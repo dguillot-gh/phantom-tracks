@@ -100,6 +100,8 @@ constexpr int kScales[] = {2, 4, 6, 8};
 constexpr int kSlots = 12;  // save state slots
 constexpr int kWideExtra = 43;  // widescreen (a test): 256 + 2 x 43 = 342 pixels across 192, about 16:9
 constexpr int kUltraWideExtra = 96;  // 256 + 2 x 96 = 448 pixels across 192, 21:9
+constexpr int kBothWideExtra = 213;  // stacked dual-screen 16:9: 256 + 2 x 213 = 682 pixels across 384 (16:9)
+constexpr int kBothUltraWideExtra = 320;  // stacked dual-screen 21:9: 256 + 2 x 320 = 896 pixels across 384 (21:9)
 constexpr int kResumeSlot = 99;  // the state written at quit, for Continue (resume.*)
 constexpr uint64_t kResumeStaleFrames = 1800;  // a cartridge save after this much play makes the resume state old
 
@@ -289,7 +291,12 @@ ntr::VideoSettings video_for(const Settings& s) {
 #ifdef __ANDROID__
     if (s.compute) v.scale = std::min(v.scale, 4);  // (its tile memory at 6x: some 300 MB of a phone's graphics memory)
 #endif
-    v.wide_extra = s.gpu && s.wide ? (s.wide_mode == 2 ? kUltraWideExtra : kWideExtra) : 0;
+    const bool dual = s.layout == Layout::Both;
+    v.wide_extra = s.gpu && s.wide
+                       ? (dual ? (s.wide_mode == 2 ? kBothUltraWideExtra : kBothWideExtra)
+                               : (s.wide_mode == 2 ? kUltraWideExtra : kWideExtra))
+                       : 0;
+    v.dual_wide = dual && v.wide_extra > 0;
     v.hud_edges = v.wide_extra > 0;  // the HUD at the wide picture's edges (touches on it are mapped back: to_ds)
     v.hud_sides = v.hud_edges;       // (the rupee count with its icon, the menu bar with the Menu button)
     v.texture_smoothing = s.textures == 1 ? ntr::TextureSmoothing::Smooth
@@ -717,6 +724,7 @@ private:
         SDL_GetWindowSizeInPixels(window_, &w, &h);
         gl_->begin(w, h);
         const int extra = view.wide ? frame.wide_extra : 0;  // (0 until the renderer has made the change)
+        const bool dual_wide = extra > 0 && frame.dual_wide;
         s_.wide_extra = extra;
         s_.wide_layer = frame.wide_layer;
         std::array<ph::HudMove, 32> frame_hud{};
@@ -731,18 +739,19 @@ private:
                 frame_hud[size_t(i)] = s_.hud[size_t(i)];
             }
         }
-        const ph::Views v = ph::compute_views(float(w), float(h), view.layout, view.stretch, extra, frame.wide_layer);
+        const ph::Views v =
+            ph::compute_views(float(w), float(h), view.layout, view.stretch, extra, frame.wide_layer, dual_wide);
         if (v.top_shown) {
             gl_->screen(frame, 0, v.top, view.smooth, extra > 0);
-            const bool wide_top = extra > 0 && frame.wide_layer == 0;
-            gl_->draw_hd_text(0, v.top, wide_top ? extra : 0, wide_top ? frame_hud.data() : nullptr,
-                              wide_top ? frame_hud_count : 0);
+            const bool wide_top = extra > 0 && (dual_wide || frame.wide_layer == 0);
+            gl_->draw_hd_text(0, v.top, wide_top ? extra : 0, wide_top && frame.wide_layer == 0 ? frame_hud.data() : nullptr,
+                              wide_top && frame.wide_layer == 0 ? frame_hud_count : 0);
         }
         if (v.bottom_shown) {
             gl_->screen(frame, 1, v.bottom, view.smooth, extra > 0);
-            const bool wide_bot = extra > 0 && frame.wide_layer == 1;
-            gl_->draw_hd_text(1, v.bottom, wide_bot ? extra : 0, wide_bot ? frame_hud.data() : nullptr,
-                              wide_bot ? frame_hud_count : 0);
+            const bool wide_bot = extra > 0 && (dual_wide || frame.wide_layer == 1);
+            gl_->draw_hd_text(1, v.bottom, wide_bot ? extra : 0, wide_bot && frame.wide_layer == 1 ? frame_hud.data() : nullptr,
+                              wide_bot && frame.wide_layer == 1 ? frame_hud_count : 0);
         }
         // Frames per second: the game's frames shown, counted over a second.
         if (count_game_frame) fps_frames_++;
@@ -1262,6 +1271,7 @@ int main(int argc, char** argv) {
     auto menu_done = [&](const ph::MenuState& ms, ph::MenuResult r) {
         const bool video = ms.gpu != settings.gpu || ms.compute != settings.compute || ms.scale != settings.scale ||
                            ms.wide != settings.wide ||
+                           ((ms.layout == Layout::Both) != (settings.layout == Layout::Both) && (settings.wide || ms.wide)) ||
                            ms.textures != settings.textures || ms.fixes != settings.fixes;
         const bool lang_changed = ms.language != settings.language;
         if (r == ph::MenuResult::Quit) request_quit();
@@ -1381,12 +1391,16 @@ int main(int argc, char** argv) {
                     }
 #endif
                     shared.pressed |= key_bit(k);
+                    bool layout_video = false;
                     if (k == SDL_SCANCODE_F11 || (k == SDL_SCANCODE_RETURN && (e.key.mod & SDL_KMOD_ALT))) {
                         set_fullscreen(!settings.fullscreen);
                     } else if (k == SDL_SCANCODE_TAB) {  // swap the screen shown
+                        const bool was_both = settings.layout == Layout::Both;
                         settings.layout = settings.layout == Layout::Bottom ? Layout::Top : Layout::Bottom;
+                        layout_video = settings.wide && was_both;
                     } else if (k == SDL_SCANCODE_F2) {  // both screens, stacked
                         settings.layout = settings.layout == Layout::Both ? Layout::Bottom : Layout::Both;
+                        layout_video = settings.wide;
                     } else if (k == SDL_SCANCODE_F3) {  // sharp pixels / smooth
                         settings.smooth = !settings.smooth;
                     } else if (k == SDL_SCANCODE_F4) {  // FPS counter
@@ -1401,7 +1415,7 @@ int main(int argc, char** argv) {
                     } else if (k == SDL_SCANCODE_F9) {  // continue from where the game was quit
                         shared.state_load = kResumeSlot;
                     }
-                    publish(false);
+                    publish(layout_video);
                     break;
                 }
                 default: break;
@@ -1433,7 +1447,13 @@ int main(int argc, char** argv) {
         ntr::set_lid_closed((!menu_open && keys[SDL_SCANCODE_C]) || ph::pad::lid.load());
         // Choices from the Android app's on-screen pad and menu.
         bool changed = false;
-        if (const int want = ph::pad::show.exchange(-1); want >= 0 && want <= 2) settings.layout = Layout(want), changed = true;
+        bool video = false;
+        if (const int want = ph::pad::show.exchange(-1); want >= 0 && want <= 2) {
+            const bool was_both = settings.layout == Layout::Both;
+            settings.layout = Layout(want);
+            changed = true;
+            if (settings.wide && was_both != (settings.layout == Layout::Both)) video = true;
+        }
         if (const int want = ph::pad::smooth.exchange(-1); want >= 0) settings.smooth = want != 0, changed = true;
         if (const int want = ph::pad::hd_text.exchange(-1); want >= 0) {
             settings.hd_text = want != 0;
@@ -1441,7 +1461,6 @@ int main(int argc, char** argv) {
             changed = true;
         }
         if (const int want = ph::pad::stretch.exchange(-1); want >= 0) settings.stretch = want != 0, changed = true;
-        bool video = false;
         if (const int want = ph::pad::wide_mode.exchange(-1); want >= 0 && want <= 2) {
             const bool on = want != 0;
             const int mode = on ? want : settings.wide_mode;
@@ -1477,8 +1496,9 @@ int main(int argc, char** argv) {
         mx *= density, my *= density;  // (window coordinates to pixels)
         if (finger_down && !menu_open) down = true, mx = finger_x, my = finger_y;
         const int wide_extra = settings.wide ? shared.wide_extra.load() : 0, wide_layer = shared.wide_layer.load();
+        const bool dual_wide = wide_extra > 0 && settings.layout == Layout::Both;
         const ph::Views views =
-            ph::compute_views(float(win_pw), float(win_ph), settings.layout, settings.stretch, wide_extra, wide_layer);
+            ph::compute_views(float(win_pw), float(win_ph), settings.layout, settings.stretch, wide_extra, wide_layer, dual_wide);
         bool touching = false;
         if (down && views.bottom_shown && views.bottom.contains(mx, my) && views.bottom.w > 0) {
             touching = true;
@@ -1490,7 +1510,7 @@ int main(int argc, char** argv) {
                 hud = shared.hud;
                 hud_count = shared.hud_count;
             }
-            ph::to_ds(views.bottom, wide_layer == 1 ? wide_extra : 0, mx, my, tx, ty, hud.data(), hud_count);
+            ph::to_ds(views.bottom, (dual_wide || wide_layer == 1) ? wide_extra : 0, mx, my, tx, ty, hud.data(), hud_count);
             shared.touch_x = tx;
             shared.touch_y = ty;
         }

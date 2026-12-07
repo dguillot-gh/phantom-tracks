@@ -58,6 +58,7 @@ struct VideoSettings {
                                      // through render_between() (3D at the display's refresh rate)
     int wide_extra = 0;              // OpenGL/Compute: extra 3D pixels on each side of the 256-wide picture, at 1x (widescreen);
                                      // the game's projection must be widened to match (cfie::aspect)
+    bool dual_wide = false;          // OpenGL/Compute: with wide_extra, also widen Engine B and 256-wide display captures for stacked dual-screen
     bool hud_edges = false;          // OpenGL: the HUD's sprite clusters sit at the edges of the wide picture, not in the middle
     int hud_scale = 100;             // OpenGL: the HUD's size in percent
     bool hud_sides = false;          // with hud_edges: clusters in the HUD's top and bottom bands go to their side even
@@ -77,6 +78,7 @@ struct Frame {
     // shows engine A (the 3D one), layer `wide_layer`, fills it; the other screen's 256 pixels are in the middle.
     int wide_extra = 0;
     int wide_layer = 0;
+    bool dual_wide = false;
     // VideoSettings::hud_edges: the HUD's sprite clusters moved out to the wide picture's edges (DS pixels before the
     // move, and how far they moved): a touch on one belongs to the DS pixel it covers before the move.
     struct HudMove {

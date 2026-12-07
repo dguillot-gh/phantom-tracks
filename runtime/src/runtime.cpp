@@ -361,6 +361,7 @@ void RuntimeImpl::end_frame() {
         frame.scale = video_.scale;
         frame.wide_extra = video_.wide_extra;
         frame.wide_layer = n.GPU.ScreenSwap ? 0 : 1;  // (POWCNT1 bit 15: engine A on the top screen)
+        frame.dual_wide = video_.dual_wide && video_.wide_extra > 0;
         if (melonDS::FfccHudEdges) {
             frame.hud_moves = std::clamp(melonDS::FfccHudMovedCount, 0, 32);
             for (int i = 0; i < frame.hud_moves; i++) {
@@ -982,8 +983,10 @@ void RuntimeImpl::apply_video(VideoSettings s) {
     // (The widescreen picture is made by the OpenGL and compute renderers only.)
     if (s.renderer != Renderer::Compute) melonDS::FfccComputeOutputWidth = 0;
     if (s.renderer == Renderer::Software) s.wide_extra = 0;
-    s.wide_extra = std::clamp(s.wide_extra, 0, 256);
+    s.wide_extra = std::clamp(s.wide_extra, 0, 512);
+    s.dual_wide = s.dual_wide && s.wide_extra > 0;
     melonDS::FfccWideExtra = s.wide_extra;
+    melonDS::FfccDualWide = s.dual_wide;
     melonDS::FfccStableUV = s.stable_textures;
     melonDS::FfccSmoothTex = s.renderer == Renderer::OpenGL ? int(s.texture_smoothing) : 0;
     s.hud_scale = std::clamp(s.hud_scale, 50, 200);
@@ -991,7 +994,8 @@ void RuntimeImpl::apply_video(VideoSettings s) {
     melonDS::FfccHudScale = s.hud_scale;
     melonDS::FfccHudSides = s.hud_sides && melonDS::FfccHudEdges;
     // (A new width needs the renderer's textures made again: a new renderer does that.)
-    if (!video_applied_ || s.renderer != video_.renderer || s.wide_extra != video_.wide_extra) {
+    if (!video_applied_ || s.renderer != video_.renderer || s.wide_extra != video_.wide_extra ||
+        s.dual_wide != video_.dual_wide) {
         if (s.renderer == Renderer::Software)
             n.SetRenderer(std::make_unique<melonDS::SoftRenderer>(n));
         else
