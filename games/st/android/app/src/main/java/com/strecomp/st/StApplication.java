@@ -69,9 +69,9 @@ public final class StApplication extends NtrApplication {
                         + "D-pad or stick moves a pointer: A touches there (hold to drag), B taps the back arrow. Works with a "
                         + "controller and the on-screen buttons. (A ROM with a D-pad patch keeps its own.)")
                 .trainControls(true)
-                .openglNote("Compute draws the game at higher resolution with accurate 3D. OpenGL is much faster on older "
-                        + "phones. Software uses the DS's native picture.")
-                .wideHelp("With OpenGL or Compute, shows more of the world at the sides.")
+                .openglNote("OpenGL draws the game at higher resolution. Software uses the DS's native picture. If OpenGL cannot "
+                        + "start, the game switches to Software: pick OpenGL again after a graphics driver update.")
+                .wideHelp("With OpenGL, shows more of the world at the sides.")
                 .launcherActivityClass(LauncherActivity.class)
                 .gameActivityClass(GameActivity.class)
                 .backgroundFactory(c -> new LauncherArt())

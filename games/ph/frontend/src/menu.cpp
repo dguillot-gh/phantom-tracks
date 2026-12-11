@@ -106,8 +106,8 @@ Menu::Geometry Menu::geometry(const MenuState& s, float win_w, float win_h, floa
     r.resize(kRowCount);
     r[kCategory] = {"", {kCategoryNames, kCategoryNames + kCategories}, category, std::vector<bool>(kCategories, true), {}, {}};
     r[kScreen] = {"Screen", {"Touch", "Top", "Both"}, int(s.layout), {true, true, true}, {}, {}};
-    r[kRenderer] = {"Renderer", {"Software", "OpenGL", "Compute"}, !s.gpu ? 0 : s.compute ? 2 : 1,
-                    {true, !s.gpu_failed, !s.gpu_failed}, {}, {}};
+    // (Compute is for developers only, --renderer compute: a run on it shows OpenGL here; renderer_choice.hpp.)
+    r[kRenderer] = {"Renderer", {"Software", "OpenGL"}, s.gpu ? 1 : 0, {true, !s.gpu_failed}, {}, {}};
     {
         int chosen = 0;
         for (int i = 0; i < 4; i++)
@@ -309,7 +309,7 @@ MenuResult Menu::choose(int row, int choice, MenuState& s) {
         case kRenderer:
             if (choice >= 1 && s.gpu_failed) return MenuResult::None;
             s.gpu = choice >= 1;
-            s.compute = choice == 2;
+            s.compute = false;
             break;
         case kResolution:
             if (!s.gpu || choice == 0) return MenuResult::None;  // (1x is the software renderer's)

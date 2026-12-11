@@ -39,6 +39,12 @@ enum class Renderer {
 
 const char* renderer_name(Renderer r);
 
+// The renderer to try when `r` cannot start (no context of its OpenGL version, or a shader that does not compile or
+// link): Compute, then OpenGL, then Software (which always runs).
+constexpr Renderer fallback_renderer(Renderer r) {
+    return r == Renderer::Compute ? Renderer::OpenGL : Renderer::Software;
+}
+
 // Filtering of the game's 3D textures (OpenGL renderer): the DS reads each texture with nearest sampling, so upscaled
 // textures show their texels as blocks. Smooth blends the four texels around a point; Sharp keeps the texels crisp and
 // blends only in a band one pixel wide between them. Xbr redraws the texels' edges as lines (xBR level 2, the pixel-art

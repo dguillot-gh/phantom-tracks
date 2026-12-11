@@ -1067,8 +1067,8 @@ static bool compute_available() {
 #endif
 }
 
-// Switches melonDS's renderer (between frames). Falls back to OpenGL when the context lacks compute shaders, and to
-// Software when there is no usable context at all.
+// Switches melonDS's renderer (between frames). Falls back to OpenGL when the context lacks compute shaders or the
+// compute renderer does not start, and to Software when there is no usable context or the OpenGL one does not start.
 void RuntimeImpl::apply_video(VideoSettings s) {
     melonDS::NDS& n = *nds;
     s.scale = std::clamp(s.scale, 1, 16);
@@ -1096,13 +1096,22 @@ void RuntimeImpl::apply_video(VideoSettings s) {
     melonDS::FfccWideFollowScene = s.wide_follow_scene;
     // (A new width needs the renderer's textures made again: a new renderer does that.)
     if (!video_applied_ || s.renderer != video_.renderer || s.wide_extra != video_.wide_extra) {
-        if (s.renderer == Renderer::Software)
-            n.SetRenderer(std::make_unique<melonDS::SoftRenderer>(n));
-        else
+        // A GL renderer whose shaders do not compile or link does not start: try the next one (fallback_renderer).
+        for (;;) {
+            if (s.renderer == Renderer::Software) {
+                n.SetRenderer(std::make_unique<melonDS::SoftRenderer>(n));
+                break;
+            }
             n.SetRenderer(std::make_unique<melonDS::GLRenderer>(n, s.renderer == Renderer::Compute));
-        if (s.renderer != Renderer::Software && !dynamic_cast<melonDS::GLRenderer*>(&n.GetRenderer())) {
-            log("video: the %s renderer failed to start, using the software renderer\n", renderer_name(s.renderer));
-            s.renderer = Renderer::Software;
+            if (dynamic_cast<melonDS::GLRenderer*>(&n.GetRenderer())) break;
+            const Renderer next = fallback_renderer(s.renderer);
+            log("video: the %s renderer failed to start (a shader did not compile or link), using the %s renderer\n",
+                renderer_name(s.renderer), renderer_name(next));
+            s.renderer = next;
+            if (s.renderer != Renderer::Compute) melonDS::FfccComputeOutputWidth = 0;
+            if (s.renderer == Renderer::Software)
+                s.wide_extra = 0, melonDS::FfccWideExtra = 0, melonDS::FfccHudEdges = 0, melonDS::FfccHudSides = 0;
+            melonDS::FfccSmoothTex = s.renderer == Renderer::OpenGL ? int(s.texture_smoothing) : 0;
         }
     }
     melonDS::RendererSettings rs{s.scale, s.threaded, s.hires_coordinates, s.better_polygons};

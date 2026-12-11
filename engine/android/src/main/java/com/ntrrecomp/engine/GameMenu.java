@@ -28,7 +28,7 @@ import java.io.FileReader;
  * The game's menu (the pad's ≡ button): a scrolling panel over the right part of the screen, the game still
  * visible beside it. Tapping outside it or Back closes it. (Laid out like the PS1 recomp apps' menu.)
  *
- * Screen: touch screen, top screen or both. Display: sharp or smooth picture, FPS counter, Software or Compute
+ * Screen: touch screen, top screen or both. Display: sharp or smooth picture, FPS counter, Software or OpenGL
  * renderer and internal resolution. Save states: 12 slots with a picture of each, save and
  * load. Game: quit. Controls: each on-screen control on or off, opacity, size.
  */
@@ -187,27 +187,22 @@ final class GameMenu {
             }
         } else if (tab == 1) {
             section(list, "Graphics");
-            // Software, OpenGL (melonDS's OpenGL renderer: much faster on weak phones such as the LG V30, but its 3D can
-            // flicker in some scenes) or Compute (accurate). If a driver's compute feature is missing, the runtime falls
-            // back to OpenGL automatically; if graphics cannot start at all, it falls back to software.
+            // Software or OpenGL (melonDS's OpenGL renderer). Compute is for developers only (--renderer compute). If
+            // OpenGL cannot start, the game falls back to software and remembers it (NtrGameActivity).
             final boolean graphicsFailed = NativeInput.nativeGpuFailed();
-            final boolean computeFailed = !graphicsFailed && NativeInput.nativeComputeFailed();
             final boolean hardware = prefs.getBoolean("gpu", cfg.gpuDefault) && !graphicsFailed;
             final boolean software = !hardware;
-            final boolean opengl = hardware && (computeFailed || !prefs.getBoolean("compute", true));
+            final boolean opengl = hardware;
             final int scale = Math.min(4, prefs.getInt("scale", 2));
             list.addView(label("Renderer", graphicsFailed
-                    ? "Hardware rendering could not start; the DS software renderer is active."
-                    : computeFailed
-                        ? "Compute is unavailable on this phone; the standard GPU renderer is drawing the game."
-                        : cfg.openglNote));
-            final int current = software ? 0 : opengl ? 1 : 2;
-            chips(list, new String[] {"Software", "OpenGL", "Compute"}, current, i -> {
+                    ? "OpenGL could not start; the DS software renderer is active."
+                    : cfg.openglNote));
+            final int current = software ? 0 : 1;
+            chips(list, new String[] {"Software", "OpenGL"}, current, i -> {
                 if (i == current) return;
                 final boolean useHardware = i > 0;
-                final boolean useCompute = i == 2;
                 final int newScale = Math.min(4, prefs.getInt("scale", 2));
-                prefs.edit().putBoolean("gpu", useHardware).putBoolean("compute", useCompute)
+                prefs.edit().putBoolean("gpu", useHardware).putBoolean("compute", false)
                         .putInt("scale", newScale).apply();
                 if (useHardware) {
                     // A GPU renderer made in a running game can fail on some drivers (LG V30, Adreno 540: "Output oFlags
@@ -222,10 +217,9 @@ final class GameMenu {
                 NativeInput.nativeSetWide(0);
                 pad.setWide(0);
                 refresh();
-            }, new boolean[] {true, true, true});  // (each GPU choice restarts, so a failed start this run is no reason to grey it)
+            }, new boolean[] {true, true});  // (each GPU choice restarts, so a failed start this run is no reason to grey it)
             list.addView(label("Internal resolution", hardware ? "Higher resolution; up to 4× on Android."
                     : "Software runs at the DS's native resolution."));
-            // (Compute is capped at 4× on Android.)
             final int[] scales = {1, 2, 4};
             int chosen = 0;
             for (int i = 1; i < scales.length; i++) if (hardware && scales[i] == scale) chosen = i;
@@ -236,8 +230,7 @@ final class GameMenu {
                 refresh();
             }, new boolean[] {software, hardware, hardware});
             if (opengl) {
-                list.addView(label("3D textures", (computeFailed ? "Compute is unavailable, so the standard GPU renderer is active. "
-                        : "") + "Pixels keeps the DS's blocky texels; Smooth blends them; Sharp keeps them crisp with soft edges between; xBR redraws their edges as smooth lines, "
+                list.addView(label("3D textures", "Pixels keeps the DS's blocky texels; Smooth blends them; Sharp keeps them crisp with soft edges between; xBR redraws their edges as smooth lines, "
                         + "like an emulator's xBRZ (more work for the GPU)."));
                 final int textures = Math.max(0, Math.min(3, prefs.getInt("textures", 0)));
                 chips(list, new String[] {"Pixels", "Smooth", "Sharp", "xBR"}, textures, i -> {

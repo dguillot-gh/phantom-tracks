@@ -168,7 +168,7 @@ void library() {
 // Every line inside the window, none past its right or bottom edge; nothing lost but whole lines past the bottom.
 void overlay_fits(float w, float h, float ui) {
     const std::vector<std::string> lines = {
-        "Compute 4x  wide 21:9  layer bottom",
+        "OpenGL 4x  wide 21:9  layer bottom",
         "59.8 fps  frame 16.7 ms  game 4.2 ms  speed 1x  PAUSED",
         "course 11 isle_main (Mercay Island)  map 3",
         "warp armed: Temple of the Ocean King Lobby map 0 entrance 0 (take any exit)",

@@ -4,7 +4,9 @@
 #include <string>
 #include <vector>
 
+#include "ntr/runtime.hpp"
 #include "pc_updater.hpp"
+#include "renderer_choice.hpp"
 #include "suite_settings.hpp"
 
 namespace fs = std::filesystem;
@@ -106,9 +108,40 @@ static void test_suite_settings() {
     fs::remove_all(tmp, ec);
 }
 
+// The renderer setting: Software or OpenGL in settings.ini, Compute for one run only, and the fallback order.
+static void test_renderer_choice() {
+    using namespace ntr::renderer_choice;
+    using ntr::Renderer;
+    // settings.ini / the launcher: the old default "compute" reads as OpenGL; "gpu" and "opengl" are OpenGL.
+    for (const char* v : {"compute", "gpu", "opengl"}) {
+        const Choice c = from_setting(v);
+        assert(c.gpu && !c.compute);
+    }
+    assert(!from_setting("software").gpu);
+    // A game writes it back without Compute, in its own spelling.
+    assert(std::string(to_setting(from_setting("compute"), "gpu")) == "gpu");
+    assert(std::string(to_setting(from_setting("compute"), "opengl")) == "opengl");
+    assert(std::string(to_setting({true, true}, "opengl")) == "opengl");  // (a --renderer compute run)
+    assert(std::string(to_setting(from_setting("software"), "gpu")) == "software");
+    // --renderer: Compute only from here (developers); an unknown or missing value keeps the setting.
+    const Choice soft{false, false};
+    assert(from_arg("compute", soft).gpu && from_arg("compute", soft).compute);
+    assert(from_arg("gpu", soft).gpu && !from_arg("gpu", soft).compute);
+    assert(from_arg("opengl", soft).gpu && !from_arg("opengl", soft).compute);
+    assert(!from_arg("software", {true, true}).gpu);
+    assert(!from_arg("", soft).gpu && !from_arg("vulkan", soft).gpu);
+    // Fallback: Compute -> OpenGL -> Software, which stays.
+    static_assert(ntr::fallback_renderer(Renderer::Compute) == Renderer::OpenGL);
+    static_assert(ntr::fallback_renderer(Renderer::OpenGL) == Renderer::Software);
+    static_assert(ntr::fallback_renderer(Renderer::Software) == Renderer::Software);
+    assert(std::string(fallback_note(false)) == "OpenGL could not start: using Software");
+    assert(std::string(fallback_note(true)) == "Compute could not start: using OpenGL");
+}
+
 int main() {
     test_updater();
     test_suite_settings();
+    test_renderer_choice();
     std::puts("test_suite_launcher: ok");
     return 0;
 }

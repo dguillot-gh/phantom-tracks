@@ -54,15 +54,20 @@ public class NtrGameActivity extends SDLActivity {
         final GameConfig c = config();
         final File files = GameRegistry.filesDir(this, c);
         final SharedPreferences prefs = getSharedPreferences(c.prefsName, MODE_PRIVATE);
-        // Android offers Software, OpenGL or Compute ("gpu" = hardware, "compute" = Compute when hardware). Earlier
-        // builds kept "compute" equal to "gpu" at every launch, so existing installs keep the renderer they had.
+        // Android offers Software or OpenGL ("gpu"). The old "compute" preference is ignored: Compute is for
+        // developers only (--renderer compute on PC). A run whose OpenGL could not start leaves renderer_fallback in
+        // the files dir (main.cpp): remember Software, so later launches do not retry and fail every time.
+        final File fallback = new File(files, "renderer_fallback");
+        if (fallback.isFile()) {
+            prefs.edit().putBoolean("gpu", false).apply();
+            fallback.delete();
+        }
         final boolean hardware = prefs.getBoolean("gpu", c.gpuDefault);
-        final boolean compute = hardware && prefs.getBoolean("compute", true);
         final java.util.ArrayList<String> args = new java.util.ArrayList<>(java.util.Arrays.asList(
                 new File(files, c.romRelPath).getAbsolutePath(),
                 "--save-file", new File(files, c.saveRelPath).getAbsolutePath(),
                 "--data-dir", files.getAbsolutePath(),
-                "--renderer", compute ? "compute" : hardware ? "opengl" : "software",
+                "--renderer", hardware ? "opengl" : "software",
                 "--scale", String.valueOf(hardware ? Math.min(4, prefs.getInt("scale", 2)) : 1)));
         if (getIntent() != null && getIntent().getBooleanExtra(EXTRA_CONTINUE, false)) args.add("--continue");
         // Migrate (NtrLauncherActivity): a state made with another ROM, opened with that ROM and its own build.

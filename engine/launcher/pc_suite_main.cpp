@@ -40,6 +40,7 @@
 #include "vehicle_binds.hpp"
 #include "pc_updater.hpp"
 #include "save_pack.hpp"
+#include "renderer_choice.hpp"
 #include "suite_settings.hpp"
 #ifdef NTR_PC_CLANG
 #include "pc_optimizer.hpp"
@@ -509,8 +510,8 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
     const std::string layout = get("layout", "bottom");
     const int layout_idx = layout == "top" ? 1 : layout == "both" ? 2 : 0;
 
-    const std::string ren = get("renderer", "compute");
-    const int ren_idx = ren == "software" ? 0 : (ren == "opengl" || ren == "gpu") ? 1 : 2;
+    // Software or OpenGL: "compute" (the old default) is read as OpenGL; Compute is --renderer compute only.
+    const int ren_idx = ntr::renderer_choice::from_setting(get("renderer", "opengl")).gpu ? 1 : 0;
     const bool gpu = ren_idx != 0;
     const bool gl = ren_idx == 1;
 
@@ -560,7 +561,7 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
         {"HD text", {"Off", "On"}, is_on(get("hd_text", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Display), "Render dialogue with embedded Inter font", "hd_text"},
 
         // Graphics (1)
-        {"Renderer", {"Software", "OpenGL", "Compute"}, ren_idx, {true, true, true}, Kind::Stepper, int(Category::Graphics), "", "renderer"},
+        {"Renderer", {"Software", "OpenGL"}, ren_idx, {true, true}, Kind::Stepper, int(Category::Graphics), "", "renderer"},
         {"Resolution", {"2x", "4x", "6x", "8x"}, scale_idx, {gpu, gpu, gpu, gpu}, Kind::Stepper, int(Category::Graphics), "Internal 3D resolution", "scale"},
         {"3D textures", {"Pixels", "Smooth", "Sharp", "xBR"}, gl ? tex_idx : 0, {true, gl, gl, gl}, Kind::Stepper, int(Category::Graphics), "OpenGL renderer only", "textures"},
         {"Screen filter", {"Sharp pixels", "Smooth"}, is_on(get("smooth", "0")) ? 1 : 0, {}, Kind::Stepper, int(Category::Graphics), "", "smooth"},
@@ -613,7 +614,7 @@ std::vector<std::pair<std::string, std::string>> defaults_for_category(int categ
             return {{"layout", "bottom"}, {"fullscreen", "0"}, {"fps", "0"},
                     {"fps_corner", "1"}, {"subtitles", "0"}, {"hd_text", "0"}};
         case Category::Graphics:
-            return {{"renderer", "compute"}, {"scale", "4"}, {"textures", "0"}, {"smooth", "0"},
+            return {{"renderer", "opengl"}, {"scale", "4"}, {"textures", "0"}, {"smooth", "0"},
                     {"fixes", "0"}, {"wide", "0"}, {"wide_mode", "1"}, {"interpolate", "0"}};
         case Category::Controls:
             return {{"pad_mode", "0"}, {"pad_play", "1"}, {"stick", "0"}, {"pointer_speed", "1"}, {"choice_select", "1"},
@@ -640,8 +641,8 @@ void build_launch_args(std::vector<std::string>& args, const std::map<std::strin
     if (it != cfg.end() && !it->second.empty()) {
         args.push_back("--renderer");
         if (it->second == "software") args.push_back("software");
-        else if (it->second == "compute") args.push_back("compute");
-        else args.push_back(std::strcmp(g.id, "st") == 0 ? "opengl" : "gpu");
+        else  // (OpenGL, also for a saved "compute")
+            args.push_back(std::strcmp(g.id, "st") == 0 ? "opengl" : "gpu");
     }
     it = cfg.find("scale");
     if (it != cfg.end() && (it->second == "2" || it->second == "4" || it->second == "6" || it->second == "8")) {
@@ -1032,7 +1033,7 @@ int main(int argc, char* argv[]) {
                                                  chosen == 1 ? "top" : chosen == 2 ? "both" : "bottom");
             } else if (key == "renderer") {
                 ntr::suite_cfg::write_scoped_key(shared_ini_path, game_inis, settings_scope, "renderer",
-                                                 chosen == 0 ? "software" : chosen == 1 ? "opengl" : "compute");
+                                                 chosen == 0 ? "software" : "opengl");
             } else if (key == "scale") {
                 static constexpr const char* kScales[] = {"2", "4", "6", "8"};
                 ntr::suite_cfg::write_scoped_key(shared_ini_path, game_inis, settings_scope, "scale",
@@ -1103,7 +1104,8 @@ int main(int argc, char* argv[]) {
                 "none",
                 "(no ROM yet)",
                 "-",
-                get_cfg("renderer", "compute") + " " + get_cfg("scale", "4") + "x",
+                std::string(ntr::renderer_choice::from_setting(get_cfg("renderer", "opengl")).gpu ? "opengl" : "software") +
+                    " " + get_cfg("scale", "4") + "x",
             };
             if (!rom.empty()) {
                 const std::vector<uint8_t> bytes = read_bytes(rom);
