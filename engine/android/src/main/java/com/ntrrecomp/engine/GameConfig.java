@@ -240,7 +240,7 @@ public final class GameConfig {
         private boolean trainControls = false;
         private boolean boatControls = false;
         private String openglNote = "";
-        private String wideHelp = "With OpenGL or Compute, shows more of the world at the sides.";
+        private String wideHelp = "With OpenGL, shows more of the world at the sides.";
 
         private Class<? extends NtrLauncherActivity> launcherActivityClass;
         private Class<? extends NtrGameActivity> gameActivityClass;

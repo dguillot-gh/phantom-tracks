@@ -89,9 +89,9 @@ public final class SuiteApplication extends NtrApplication {
                 .buttonActionsHelp("A talks, picks up and attacks what is in front of Link; B swings the sword, "
                         + "Y + B spins, A + a direction rolls, the D-pad runs (Y + D-pad walks), Select + D-pad opens the menus. "
                         + "Works with a controller and the on-screen buttons. (A ROM with a D-pad patch keeps its own.)")
-                .openglNote("Compute draws the game at higher resolution with accurate 3D. OpenGL is much faster on older "
-                        + "phones, but some 3D can flicker. Software uses the DS's native picture.")
-                .wideHelp("With OpenGL or Compute, shows more of the world at the sides. Some objects may appear late at the edges.")
+                .openglNote("OpenGL draws the game at higher resolution. Software uses the DS's native picture. If OpenGL cannot "
+                        + "start, the game switches to Software: pick OpenGL again after a graphics driver update.")
+                .wideHelp("With OpenGL, shows more of the world at the sides. Some objects may appear late at the edges.")
                 .launcherActivityClass(LauncherActivity.class)
                 .gameActivityClass(GameActivity.class)
                 .backgroundFactory(c -> new GradientDrawable(
@@ -152,9 +152,9 @@ public final class SuiteApplication extends NtrApplication {
                         + "D-pad or stick moves a pointer: A touches there (hold to drag), B taps the back arrow. Works with a "
                         + "controller and the on-screen buttons. (A ROM with a D-pad patch keeps its own.)")
                 .trainControls(true)
-                .openglNote("Compute draws the game at higher resolution with accurate 3D. OpenGL is much faster on older "
-                        + "phones. Software uses the DS's native picture.")
-                .wideHelp("With OpenGL or Compute, shows more of the world at the sides.")
+                .openglNote("OpenGL draws the game at higher resolution. Software uses the DS's native picture. If OpenGL cannot "
+                        + "start, the game switches to Software: pick OpenGL again after a graphics driver update.")
+                .wideHelp("With OpenGL, shows more of the world at the sides.")
                 .launcherActivityClass(LauncherActivity.class)
                 .gameActivityClass(GameActivity.class)
                 .backgroundFactory(c -> new LauncherArt())

@@ -75,6 +75,7 @@
 #include "minimap.hpp"
 #include "ntr/rom.hpp"
 #include "ntr/runtime.hpp"
+#include "renderer_choice.hpp"
 #include "pad_input.hpp"
 #include "perf_log.hpp"
 #include "ph_stick.hpp"
@@ -303,8 +304,9 @@ struct Settings {
     bool fullscreen = false;
     bool smooth = false;  // linear filtering instead of sharp pixels
     bool fps = false;
-    bool gpu = true;      // the GPU renderer
-    bool compute = true;  // with gpu: melonDS's compute-shader renderer (OpenGL 4.3 / GLES 3.1+)
+    bool gpu = true;       // the GPU (OpenGL) renderer, else the software one
+    bool compute = false;  // with gpu: melonDS's compute-shader renderer (OpenGL 4.3 / GLES 3.1+), developers only
+                           // (--renderer compute; renderer_choice.hpp)
     int scale = 4;        // its internal resolution
     int slot = 1;         // the save state slot chosen (1-12)
     int fps_corner = 1;   // the FPS counter's corner of the picture (0 top left, 1 top right, 2 bottom left, 3 bottom right)
@@ -348,7 +350,10 @@ Settings load_settings(const fs::path& p) {
         else if (k == "fullscreen") s.fullscreen = v == "1";
         else if (k == "smooth") s.smooth = v == "1";
         else if (k == "fps") s.fps = v == "1";
-        else if (k == "renderer") s.gpu = v == "gpu" || v == "opengl" || v == "compute", s.compute = v == "compute";
+        else if (k == "renderer") {  // ("compute", the old default, is OpenGL now: renderer_choice.hpp)
+            const auto c = ntr::renderer_choice::from_setting(v);
+            s.gpu = c.gpu, s.compute = c.compute;
+        }
         else if (k == "scale") s.scale = std::atoi(v.c_str());
         else if (k == "slot") s.slot = std::clamp(std::atoi(v.c_str()), 1, kSlots);
         else if (k == "fps_corner") s.fps_corner = std::clamp(std::atoi(v.c_str()), 0, 3);
@@ -403,7 +408,7 @@ void save_settings(const fs::path& p, const Settings& s) {
     f << "fullscreen=" << (s.fullscreen ? 1 : 0) << "\n";
     f << "smooth=" << (s.smooth ? 1 : 0) << "\n";
     f << "fps=" << (s.fps ? 1 : 0) << "\n";
-    f << "renderer=" << (s.gpu ? (s.compute ? "compute" : "gpu") : "software") << "\n";
+    f << "renderer=" << ntr::renderer_choice::to_setting({s.gpu, s.compute}, "gpu") << "\n";
     f << "scale=" << s.scale << "\n";
     f << "slot=" << s.slot << "\n";
     f << "fps_corner=" << s.fps_corner << "\n";
@@ -621,6 +626,9 @@ struct Shared {
     bool video_dirty = false;
     ph::Achievements achievements;
     std::atomic<bool> gpu_failed{false};  // the GPU renderer could not start
+    // A renderer that could not start at launch, for the main thread to note once and remember (renderer_choice.hpp):
+    // 1 OpenGL (or Compute and then OpenGL) -> Software, 2 Compute -> OpenGL.
+    std::atomic<int> fallback{0};
     std::atomic<bool> compute_failed{false};  // the compute renderer was asked for and cannot run (the OpenGL one does)
     std::atomic<int> gl_display{0};       // 1: the game thread draws with OpenGL; -1: it cannot (phone fallback)
     std::atomic<bool> shot_request{false};
@@ -1363,10 +1371,13 @@ private:
         }
         // A GPU renderer that could not start falls back to software: say so in the menu. (The runtime switches
         // between frames, so until a couple of frames after a change it still reports the renderer it had.)
-        if (view.gpu && rt_->video().renderer == ntr::Renderer::Software && frames_ > video_asked_ + 2)
-            s_.gpu_failed = true;
-        if (frames_ > video_asked_ + 2)
-            s_.compute_failed = view.gpu && view.compute && rt_->video().renderer == ntr::Renderer::OpenGL;
+        if (view.gpu && rt_->video().renderer == ntr::Renderer::Software && frames_ > video_asked_ + 2 &&
+            !s_.gpu_failed.exchange(true))
+            s_.fallback = 1;
+        if (frames_ > video_asked_ + 2) {
+            const bool cf = view.gpu && view.compute && rt_->video().renderer == ntr::Renderer::OpenGL;
+            if (s_.compute_failed.exchange(cf) != cf && cf) s_.fallback = 2;
+        }
 
         // Two-screen 3D (as Spirit Tracks): the title screen (the seagulls) draws its 3D on both screens, the top one
         // frame and the bottom the next, engine A moving between them (POWCNT1); each screen meanwhile shows engine B's
@@ -1849,13 +1860,17 @@ int SDLCALL game_thread(void* p) {
         std::fprintf(stderr, "video: OpenGL %s%s\n", gl.version().c_str(), gl.gpu_ok() ? "" : " (no GPU renderer)");
         ntr::log::set_gpu("OpenGL " + gl.version() + (gl.gpu_ok() ? "" : " (no GPU renderer)"));
         a->host->set_gl(&gl);
-        if (!gl.gpu_ok()) a->options.video = ntr::VideoSettings{}, a->shared->gpu_failed = true;
+        if (!gl.gpu_ok()) {
+            if (a->options.video.renderer != ntr::Renderer::Software) a->shared->fallback = 1;
+            a->options.video = ntr::VideoSettings{}, a->shared->gpu_failed = true;
+        }
         a->shared->gl_display = 1;
     } else {
 #ifdef __ANDROID__
         // The main thread draws the software renderer's frames with SDL's renderer instead.
         std::fprintf(stderr, "video: %s: the phone's fallback display, software renderer\n", error.c_str());
         ntr::log::set_gpu("no OpenGL ES 3: " + error);
+        if (a->options.video.renderer != ntr::Renderer::Software) a->shared->fallback = 1;
         a->options.video = ntr::VideoSettings{};
         a->shared->gpu_failed = true;
         a->shared->gl_display = -1;
@@ -2387,7 +2402,7 @@ int run_launcher(const fs::path& data_dir, fs::path& rom_path, const fs::path& m
             if (kScales[i] == s.scale) res = i;
         v.options = {
             {"Screen", {"Touch", "Top", "Both"}, int(s.layout), {true, true, true}},
-            {"Renderer", {"Software", "GPU", "Compute"}, !s.gpu ? 0 : s.compute ? 2 : 1, {true, true, true}},
+            {"Renderer", {"Software", "OpenGL"}, s.gpu ? 1 : 0, {true, true}},
             {"Resolution", {"2x", "4x", "6x", "8x"}, res, {s.gpu, s.gpu, s.gpu, s.gpu}},
             {"3D textures", {"Pixels", "Smooth", "Sharp", "xBR"}, gl ? s.textures : 0, {true, gl, gl, gl}},
             {"Widescreen", {"4:3", "16:10", "16:9", "21:9"}, wide, {true, s.gpu, s.gpu, s.gpu}},
@@ -2440,7 +2455,7 @@ int run_launcher(const fs::path& data_dir, fs::path& rom_path, const fs::path& m
                 const int c = v.options[size_t(win.changed_option)].chosen;
                 switch (win.changed_option) {
                     case 0: s.layout = Layout(c); break;
-                    case 1: s.gpu = c >= 1, s.compute = c == 2; break;
+                    case 1: s.gpu = c >= 1, s.compute = false; break;
                     case 2: s.scale = kScales[c]; break;
                     case 3: s.textures = c; break;
                     case 4:
@@ -2692,9 +2707,10 @@ int main(int argc, char** argv) {
                                       std::to_string(SDL_GetNumLogicalCPUCores()) + " CPU threads");
     }
     // "opengl" = "gpu" (melonDS's OpenGL renderer), the name ST and phoneperf use.
-    if (renderer_arg == "gpu" || renderer_arg == "opengl") settings.gpu = true, settings.compute = false;
-    else if (renderer_arg == "compute") settings.gpu = settings.compute = true;
-    else if (renderer_arg == "software") settings.gpu = false;
+    {  // (--renderer compute: developers only, for this run; renderer_choice.hpp)
+        const auto c = ntr::renderer_choice::from_arg(renderer_arg, {settings.gpu, settings.compute});
+        settings.gpu = c.gpu, settings.compute = c.compute;
+    }
     if (std::find(std::begin(kScales), std::end(kScales), scale_arg) != std::end(kScales)) settings.scale = scale_arg;
 #ifdef __ANDROID__
     settings.layout = Layout::Bottom;  // (on the phone the on-screen pad chooses the screens: it starts on the touch screen)
@@ -3715,6 +3731,21 @@ int main(int argc, char** argv) {
             changed = video = true;
         }
         ntr::pad::gpu_failed = shared.gpu_failed.load();
+        // A renderer that could not start: say so once, and remember Software so later launches do not try OpenGL
+        // and fail again (a driver update is the cue to pick OpenGL again in the menu). Compute -> OpenGL needs no
+        // memory: Compute is only ever asked for by --renderer compute.
+        if (const int fb = shared.fallback.exchange(0)) {
+            shared.say(ntr::renderer_choice::fallback_note(fb == 2), 6000);
+            if (fb == 1 && settings.gpu) {
+                settings.gpu = settings.compute = false;
+                if (!testing) {
+                    save_settings(settings_path, settings);
+#ifdef __ANDROID__
+                    std::ofstream(data_dir / "renderer_fallback") << "software\n";  // (NtrGameActivity reads it)
+#endif
+                }
+            }
+        }
         if (ntr::pad::resume_request.exchange(false)) {  // (the phone's Quit, before it ends the app)
             shared.resume_done = false;
             if (testing || migration.slot || shared.started.load() != 1) shared.resume_done = true;

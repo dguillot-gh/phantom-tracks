@@ -33,7 +33,7 @@
 4. **Port PC Features to Android (Zero-Drift Audit)**
    - **Keyboard Remapping & WASD Preset:** Ensure physical keyboard remapping, WASD preset, and `Blow` / `Lid` key bindings from PC (`Controls` tab + `menu.cpp`) work and are configurable on Android too.
    - **Display / Video / Audio / Controls Parity:** Audit every setting row in `games/ph/frontend/src/menu.cpp`, `games/st/frontend/src/menu.cpp`, `LauncherLook.java`, and `GameMenu.java`:
-     - Renderer (`Software` / `OpenGL` / `Compute`), resolution scale, 3D fixes (`Seams`, `Warp`, `Both`), 60 fps interpolation, texture smoothing, layout (`Top`, `Bottom`, `Both`, `Side by side`, etc.), widescreen (`16:9`, `21:9`, `16:10`) including stacked `Layout::Both` dual-screen widescreen, FPS corner, and per-game / shared settings persistence.
+     - Renderer (`Software` / `OpenGL`, the default; Compute only with `--renderer compute`, and a renderer that cannot start falls back Compute -> OpenGL -> Software and is remembered), resolution scale, 3D fixes (`Seams`, `Warp`, `Both`), 60 fps interpolation, texture smoothing, layout (`Top`, `Bottom`, `Both`, `Side by side`, etc.), widescreen (`16:9`, `21:9`, `16:10`) including stacked `Layout::Both` dual-screen widescreen, FPS corner, and per-game / shared settings persistence.
    - **Game Files / ROM Management & Migration:** Ensure installing, uninstalling (keeping saves), and migrating standalone saves/ROMs feel consistent across PC and Android.
 
 ---

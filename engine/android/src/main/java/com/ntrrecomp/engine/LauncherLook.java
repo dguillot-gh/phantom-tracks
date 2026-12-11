@@ -583,20 +583,14 @@ final class LauncherLook {
             });
         } else if (settingsCategory == 1) { // Graphics
             final boolean gpu = sp.getBoolean("gpu", cfg.gpuDefault);
-            final boolean compute = sp.getBoolean("compute", true);
-            final int ren = !gpu ? 0 : compute ? 2 : 1;
-            final String[] rens = {"Software", "OpenGL", "Compute"};
-            stepperRow(rows, "Renderer", rens[ren], accent, () -> {
-                final int nr = (ren + 2) % 3;
-                ScopedPrefs.putBoolean(a, registry, settingsScope, "gpu", nr > 0);
-                ScopedPrefs.putBoolean(a, registry, settingsScope, "compute", nr == 2);
+            // Software or OpenGL (Compute is for developers only: --renderer compute).
+            final String[] rens = {"Software", "OpenGL"};
+            final Runnable flip = () -> {
+                ScopedPrefs.putBoolean(a, registry, settingsScope, "gpu", !gpu);
+                ScopedPrefs.putBoolean(a, registry, settingsScope, "compute", false);
                 host.onRefresh();
-            }, () -> {
-                final int nr = (ren + 1) % 3;
-                ScopedPrefs.putBoolean(a, registry, settingsScope, "gpu", nr > 0);
-                ScopedPrefs.putBoolean(a, registry, settingsScope, "compute", nr == 2);
-                host.onRefresh();
-            });
+            };
+            stepperRow(rows, "Renderer", rens[gpu ? 1 : 0], accent, flip, flip);
             final int sc = sp.getInt("scale", 2) >= 4 ? 4 : 2;
             stepperRow(rows, "Resolution", gpu ? (sc + "\u00d7") : "1\u00d7 (SW)", accent, () -> {
                 ScopedPrefs.putInt(a, registry, settingsScope, "scale", sc == 4 ? 2 : 4);
@@ -1140,9 +1134,8 @@ final class LauncherLook {
 
     static String summary(SharedPreferences p, boolean gpuDefault) {
         final boolean gpu = p.getBoolean("gpu", gpuDefault);
-        final boolean compute = gpu && p.getBoolean("compute", true);
         final int scale = p.getInt("scale", 2) >= 4 ? 4 : 2;
-        return (compute ? "Compute " + scale + "\u00d7" : gpu ? "OpenGL " + scale + "\u00d7" : "Software")
+        return (gpu ? "OpenGL " + scale + "\u00d7" : "Software")
                 + (p.getBoolean("smooth", false) ? ", smooth" : "")
                 + (p.getBoolean("wide", false) && gpu ? ", wide" : "");
     }

@@ -28,7 +28,7 @@ add_executable(test_suite_launcher
   ${NTR_ENGINE_DIR}/tests/test_suite_launcher.cpp
   ${NTR_ENGINE_DIR}/frontend/src/pc_updater.cpp
 )
-target_include_directories(test_suite_launcher PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+target_include_directories(test_suite_launcher PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
 target_link_libraries(test_suite_launcher PRIVATE SDL3::SDL3-static)
 if(WIN32)
   target_link_libraries(test_suite_launcher PRIVATE winhttp)

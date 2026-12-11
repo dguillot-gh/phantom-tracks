@@ -105,7 +105,7 @@ final class ScopedPrefs {
         } else if (category == 1) { // Graphics
             if (scope <= 0) {
                 putBoolean(ctx, registry, 0, "gpu", gpuDefault);
-                putBoolean(ctx, registry, 0, "compute", true);
+                putBoolean(ctx, registry, 0, "compute", false);
                 putInt(ctx, registry, 0, "scale", 2);
                 putInt(ctx, registry, 0, "textures", 0);
                 putBoolean(ctx, registry, 0, "smooth", false);
@@ -116,7 +116,7 @@ final class ScopedPrefs {
             } else {
                 final SharedPreferences.Editor e = prefsForScope(ctx, registry, scope).edit();
                 e.putBoolean("gpu", sh.getBoolean("gpu", gpuDefault));
-                e.putBoolean("compute", sh.getBoolean("compute", true));
+                e.putBoolean("compute", false);
                 e.putInt("scale", sh.getInt("scale", 2));
                 e.putInt("textures", sh.getInt("textures", 0));
                 e.putBoolean("smooth", sh.getBoolean("smooth", false));
