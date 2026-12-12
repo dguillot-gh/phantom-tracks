@@ -827,6 +827,14 @@ public:
         if (boat_mode == ntr::VehicleMode::Boat && boat_answers_) boat_mode = ntr::VehicleMode::Map;
         ntr::pad::vehicle_mode.store(int(boat_mode));
         const bool boat_on = boat_mode == ntr::VehicleMode::Boat;
+        // (the salvage arm: its slider is the stick's - ph_boat.hpp - and no pointer meanwhile)
+        const ph::boat::SalvageRead salvage_rd =
+            (s_.boat.load() & 1) && ph::warp::current_course() == 0
+                ? ph::boat::read_salvage(ph::boat::release_addresses(), [this](uint32_t a) { return rt_->peek32(a); })
+                : ph::boat::SalvageRead{};
+        if (salvage_rd.on != salvage_on_ && ph::padhooks::debug())
+            std::fprintf(stderr, "pad: salvage slider %s (frame %llu)\n", salvage_rd.on ? "on" : "off", (unsigned long long)f);
+        salvage_on_ = salvage_rd.on;
         ntr::set_hud_edge_controls(boat_on);  // (widescreen: the lever goes to the edge with the HUD)
         // Button actions (ph_actions.hpp): the game's own code reads the player's buttons where it reads the stylus
         // (ph_pad_hooks.cpp); the game itself no longer sees them as buttons, but for Select's screens.
@@ -1025,14 +1033,18 @@ public:
         pin.needed = pointer_on && !scene && ((!link_free && !at_block && settled) || (item && !aiming) || boat_on);
         pin.can_summon = pointer_on && live && !aiming && !boat_on;  // (aiming: the right stick is the item's)
         if (menu_put_away) pin.can_summon = false;  // (the menu selector took the bar: the pointer goes)
+        if (salvage_rd.on) pin.needed = pin.can_summon = false;
         pin.held = held, pin.pressed = pressed, pin.item = item, pin.wide_extra = bot_extra;
         // (at sea A is the ship's: a short tap where the sight points - below - not the pointer's touch held with A,
         // which the game takes for the view's drag)
         // (A going down: the phone's controller gives A as held only, no press of its own)
+        // (only where the lever is read - USA so far, ph_boat.cpp: elsewhere boat_on cannot tell the chart from the
+        // deck, so A stays the pointer's plain touch - a quick press still fires, held it draws the route on the chart)
+        const bool sea_a = boat_on && boat_rb.valid;
         const bool a_down = (held & ntr::KeyA) != 0;
-        const bool sea_fire = boat_on && ((pressed & ntr::KeyA) || (a_down && !sea_a_held_));
+        const bool sea_fire = sea_a && ((pressed & ntr::KeyA) || (a_down && !sea_a_held_));
         sea_a_held_ = a_down;
-        if (boat_on) pin.held &= ~ntr::KeyA, pin.pressed &= ~ntr::KeyA;
+        if (sea_a) pin.held &= ~ntr::KeyA, pin.pressed &= ~ntr::KeyA;
         if (live) {
             if (!choice_.active && !shop_.active) pin.stick_x = stick_x, pin.stick_y = stick_y;
             if (!boat_on) pin.right_x = float(s_.right_x.load()) / 1000.0f, pin.right_y = float(s_.right_y.load()) / 1000.0f;
@@ -1058,6 +1070,12 @@ public:
         // (the pointer up: the game does not also see its buttons - Button actions' Layout already takes them away)
         if (pointing && !pad_play) held &= ~ntr::Pointer::kKeys, pressed &= ~ntr::Pointer::kKeys;
         s_.pointer_shown = pointer_.visible(pointer_on) || aiming;
+        if (live) {
+            const float sx = std::clamp(stick_x + float(s_.right_x.load()) / 1000.0f, -1.0f, 1.0f);
+            const float sy = std::clamp(stick_y + float(s_.right_y.load()) / 1000.0f, -1.0f, 1.0f);
+            const ntr::TouchPoint slide = salvage_.step(salvage_rd, sx, sy);
+            if (slide.on && !touching) touching = true, tx = slide.x, ty = slide.y;  // (DS pixels)
+        }
         if (choice_.touch && !touching) touching = true, tx = choice_.x, ty = choice_.y;  // (DS pixels already)
         if (shop_.touch && !touching) touching = true, tx = shop_.x, ty = shop_.y;        // (the game's own pixels)
         if (menu_.touch && !touching) touching = true, tx = menu_.x, ty = menu_.y;        // (DS pixels already)
@@ -1831,6 +1849,8 @@ private:
     bool boat_going_ = false;       // ...the lever as last read (for the debug log)
     uint32_t last_vb_ = 0;     // the ship's buttons last frame (the debug log: one line a Fire press)
     bool sea_a_held_ = false;  // A held last frame (at sea A fires at the sight on going down)
+    ph::boat::Salvage salvage_;     // the salvage arm's slider, on the stick
+    bool salvage_on_ = false;
     bool boat_answers_ = false;     // a conversation's answers were up last frame (the ship's buttons give way)
     ph::actions::Pointer pointer_;  // ... and its pointer on the game's screens
     // The item-aware aiming (item_aim.hpp): on while an item is held ready, its marks drawn instead of the pointer.

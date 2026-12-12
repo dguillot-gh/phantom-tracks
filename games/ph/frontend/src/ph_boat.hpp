@@ -31,6 +31,7 @@ constexpr int kLeverX = 237, kLeverGoY = 97, kLeverStopY = 120;  // the lever's 
 constexpr int kJumpX = 128, kJumpY = 183;                        // the jump button
 constexpr int kRouteX = 240, kRouteY = 183;                      // Route: the sea chart
 constexpr int kAheadX = 128, kAheadY = 80;                       // the cannon's shot straight ahead (the Fire button)
+constexpr int kLookStart = 6, kLookMinHold = 12;  // the view: frames asked before it touches, frames it stays down
 constexpr int kLookLeft[2] = {4, 150}, kLookRight[2] = {252, 150}, kLookUp[2] = {128, 4}, kLookDown[2] = {128, 150};
 constexpr int kTapFrames = 3;        // a tap on the game's buttons (two frames is enough for the cannon)
 constexpr int kLeverSettle = 20;     // frames after a tap on the lever before it is read again
@@ -39,8 +40,9 @@ constexpr int kFireGap = 15;         // frames between two shots (the cannon tak
 // The release's sprite buffer (zero: not verified for the release, nothing is read).
 struct Addresses {
     uint32_t oam_lo = 0, oam_hi = 0;  // main RAM: the range scanned for the lever's sprite
+    uint32_t salvage = 0;             // main RAM: the salvage arm's slider (USA; 0: not measured)
 };
-Addresses addresses_for(const std::string& game_code, int revision);  // "AZEE": USA verified; Europe none yet
+Addresses addresses_for(const std::string& game_code, int revision);  // "AZEE" USA, "AZEP" Europe (two states)
 void set_release(const std::string& game_code, int revision);
 const Addresses& release_addresses();
 
@@ -86,6 +88,33 @@ private:
     int settle_ = 0;      // frames until the lever is read again
     int fire_wait_ = 0;   // frames until the cannon takes another shot
     bool looking_ = false;
+    int look_frames_ = 0;  // frames the stick has asked for the view in a row (a blip is not a touch)
+    const int* last_look_ = kLookLeft;
+    int look_held_ = 0;    // frames the view's touch has been down (released early it reads as a tap: a shot)
+};
+
+// The salvage arm (the minigame at sea): one slider on the touch screen, the handle dragged left and right steers the
+// arm, up and down speeds it or slows it. Measured on USA (five states, the handle at each end): the slider's object
+// keeps the handle's offset from its centre, x -50..50 and y -10..10 (down +), at `salvage` + 4 and + 8, with
+// `salvage` - 0x10 pointing at `salvage` + 0x760 (its own list) while it is up. Drawn at kSlideX,kSlideY + offset.
+constexpr int kSlideX = 126, kSlideY = 172, kSlideW = 50, kSlideH = 10;
+struct SalvageRead {
+    bool on = false;
+    int x = 0, y = 0;  // the handle's offset, DS pixels
+};
+SalvageRead read_salvage(const Addresses& a, const std::function<uint32_t(uint32_t)>& peek);
+
+// The stick is the handle: where it points, the handle goes (at rest: back to the middle, then let go). A touch held
+// from the handle where it is, slid toward the stick's place a few pixels a frame (a jump would miss the handle).
+class Salvage {
+public:
+    ntr::TouchPoint step(const SalvageRead& rd, float stick_x, float stick_y);
+    void reset() { down_ = false; }
+    bool down() const { return down_; }
+
+private:
+    bool down_ = false;
+    float x_ = 0, y_ = 0;  // the touch, as an offset from the slider's centre
 };
 
 }  // namespace ph::boat
