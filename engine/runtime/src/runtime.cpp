@@ -1189,6 +1189,10 @@ void RuntimeImpl::touch(int x, int y) {
 }
 void RuntimeImpl::release_touch() { touch_x_ = touch_y_ = -1; }
 
+// (POWCNT1 as the game wrote it - PowerControl9, which a save state brings back - not GPU.ScreenSwap: after a load
+// that keeps the screens of the moment before until the game writes POWCNT1 again)
+bool RuntimeImpl::screen_swap() const { return nds && (nds->PowerControl9 & 0x8000) != 0; }
+
 uint32_t RuntimeImpl::peek32(uint32_t a) const {
     const size_t page = a >> 12;
     if (page >= read_pages_.size() || !read_pages_[page]) return 0;
