@@ -20,6 +20,11 @@ find_package(Threads REQUIRED)
 target_link_libraries(test_lid_pulse PRIVATE Threads::Threads)
 add_test(NAME lid_pulse COMMAND test_lid_pulse)
 
+# The ARM9 takes VBlank after the ARM7 counts it (runtime/src/vblank_count.hpp, issue #204: the game's tick).
+add_executable(test_vblank_count ${NTR_ENGINE_DIR}/tests/test_vblank_count.cpp)
+target_include_directories(test_vblank_count PRIVATE ${NTR_ENGINE_DIR}/runtime/src)
+add_test(NAME vblank_count COMMAND test_vblank_count)
+
 # The temple's crest door: the lid closed for the player when a sea chart is opened there (frontend/src/ph_crest.hpp).
 add_executable(test_crest test_crest.cpp)
 target_include_directories(test_crest PRIVATE ${NTR_GAME_DIR}/frontend/src)

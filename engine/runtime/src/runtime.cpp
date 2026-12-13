@@ -450,6 +450,7 @@ void RuntimeImpl::mic_fast_frame() {
 void RuntimeImpl::end_frame() {
     melonDS::NDS& n = *nds;
     frames_++;
+    vblank_gate_.frame_end(vblank_count());
     const auto emulated_until = std::chrono::steady_clock::now();
 
     int avail = n.SPU.GetOutputSize();
@@ -648,6 +649,31 @@ void RuntimeImpl::halt(bool from_os_halt) {
     }
 }
 
+u32 RuntimeImpl::vblank_count() const {
+    u32 v;
+    std::memcpy(&v, nds->MainRAM + (VBlankCountGate::kAddress & nds->MainRAMMask), 4);
+    return v;
+}
+
+// The ARM9 is about to take an IRQ: if it is this frame's VBlank and the ARM7 has not counted it yet, the ARM9 waits
+// (as if halted, the system and the ARM7 running on) until it has, or kMaxWaitCycles have gone by. See vblank_count.hpp.
+void RuntimeImpl::await_vblank_count() {
+    melonDS::NDS& n = *nds;
+    if (!(n.IE[0] & n.IF[0] & (1u << melonDS::IRQ_VBlank))) return;
+    if (!vblank_gate_.should_wait(int(n.GPU.VCount), vblank_count())) return;
+    if (!vblank_gate_logged_) {
+        vblank_gate_logged_ = true;
+        log("vblank: the ARM9 takes VBlank after the ARM7 counts it (frame %llu)\n", (unsigned long long)frames_);
+    }
+    const int64_t deadline = cpu.cycles + int64_t(VBlankCountGate::kMaxWaitCycles << n.ARM9ClockShift);
+    while (!vblank_gate_.counted(vblank_count()) && cpu.cycles < deadline) {
+        const int64_t before = cpu.cycles;
+        cpu.cycles = std::min(std::max<int64_t>(cpu.cycles, int64_t(n.ARM9Target)), deadline);
+        halted_cycles_ += u64(cpu.cycles - before);
+        advance();
+    }
+}
+
 // OS_Halt's return address (cpu.r[14] in its mcr), if the call before it really is to NitroSDK's OS_Halt
 // (mov r0, #0; mcr p15, 0, r0, c7, c0, 4; bx lr), else 0.
 u32 RuntimeImpl::os_halt_return_pc() {
@@ -689,6 +715,7 @@ bool RuntimeImpl::irq_pending() const {
 // The interrupted "PC" is the current fiber's token, so if the game's handler switches threads (it rewrites
 // this frame), the PC it returns to names the fiber to resume.
 void RuntimeImpl::take_irq() {
+    await_vblank_count();
     const u32 old = cpsr();
     swap_banks(old & 0x1F, 0x12);
     cpu.cpsr_ctrl = 0x92 | (old & 0x40);
@@ -1055,6 +1082,7 @@ int RuntimeImpl::run() {
         std::string error;
         const bool ok = load_state_now(error);
         if (!ok) log("state: not loaded: %s\n", error.c_str());
+        if (ok) vblank_gate_.reset();
         host.on_state_loaded(ok, error);
         fiber_switch(root_fiber_, fibers_[current_fiber_].fiber);  // the loaded state's first thread, or the same one
     }
