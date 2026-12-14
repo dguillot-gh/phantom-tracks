@@ -123,7 +123,7 @@ if(ANDROID)
 
   add_library(st_main SHARED
     ${ST_DIR}/frontend/src/main.cpp ${ST_DIR}/frontend/src/st_game.cpp ${ST_DIR}/frontend/src/st_hooks.cpp ${ST_DIR}/frontend/src/st_warp.cpp
-    ${ST_DIR}/frontend/src/st_stick.cpp ${ST_DIR}/frontend/src/st_pad.cpp ${ST_DIR}/frontend/src/st_prompt.cpp ${ST_DIR}/frontend/src/st_zelda.cpp ${ST_DIR}/frontend/src/st_text.cpp
+    ${ST_DIR}/frontend/src/st_stick.cpp ${ST_DIR}/frontend/src/st_pad.cpp ${ST_DIR}/frontend/src/st_freecam.cpp ${ST_DIR}/frontend/src/st_prompt.cpp ${ST_DIR}/frontend/src/st_zelda.cpp ${ST_DIR}/frontend/src/st_text.cpp
     ${ST_DIR}/frontend/src/st_actions.cpp ${ST_DIR}/frontend/src/st_aim.cpp ${ST_DIR}/frontend/src/st_dev.cpp ${ST_DIR}/frontend/src/st_scenes.cpp ${NTR_ENGINE_SRC}/bmg_text.cpp ${ST_DIR}/frontend/src/st_dialogue.cpp ${ST_DIR}/frontend/src/st_dialogue_rules.cpp ${NTR_ENGINE_SRC}/dev_menu.cpp ${NTR_ENGINE_SRC}/save_sink.cpp ${NTR_ENGINE_SRC}/dev_save.cpp ${NTR_ENGINE_SRC}/dev_states.cpp
     ${ST_DIR}/frontend/src/st_train.cpp
     ${ST_HD_FONT_SRC} ${ST_BUTTON_ICONS_SRC}

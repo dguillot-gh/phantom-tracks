@@ -109,6 +109,8 @@ extern "C" void st_camera_planes(NtrCpu* c) {
 
 // The native D-pad controls (st_pad.cpp).
 extern "C" void st_pad_field(NtrCpu* c);
+extern "C" void st_freecam_apply_before(NtrCpu* c);  // (st_freecam.cpp)
+extern "C" void st_freecam_apply_after(NtrCpu* c, const uint32_t* args);
 extern "C" int st_pad_move(NtrCpu* c);
 extern "C" int st_pad_action(NtrCpu* c);
 extern "C" int st_pad_a_hold(NtrCpu* c);
@@ -333,6 +335,8 @@ void* find_hook(const char* name) {
         {"st_dsprot_detect_not", reinterpret_cast<void*>(&st_dsprot_detect_not)},
         {"st_stick_move", reinterpret_cast<void*>(&st_stick_move)},
         {"st_pad_field", reinterpret_cast<void*>(&st_pad_field)},
+        {"st_freecam_apply_before", reinterpret_cast<void*>(&st_freecam_apply_before)},
+        {"st_freecam_apply_after", reinterpret_cast<void*>(&st_freecam_apply_after)},
         {"st_pad_move", reinterpret_cast<void*>(&st_pad_move)},
         {"st_pad_action", reinterpret_cast<void*>(&st_pad_action)},
         {"st_pad_a_hold", reinterpret_cast<void*>(&st_pad_a_hold)},

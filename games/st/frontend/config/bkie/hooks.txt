@@ -23,6 +23,10 @@ main 02022bcc before st_perspective_aspect      # MTX_PerspectiveW (G3i_Perspect
 main 020249ec instead st_load_mtx44             # G3_LoadMtx44 (the wide projection: the geometry engine's only)
 # ...and the camera's view planes, which decide which actors are drawn, take in the wide picture (st_hooks.cpp).
 ov000 020764a0 before st_camera_planes           # func_ov000_020764c0: the camera's view planes
+# The free camera (frontend/src/st_freecam.hpp): the camera put in the 3D engine (r0: the camera; reached through
+# 0x02078660 only). Its position and view matrix are swung before, and put back after.
+ov000 02076674 before st_freecam_apply_before
+ov000 02076674 after  st_freecam_apply_after
 
 # IRQ dispatch: enters OS_IrqHandler_ThreadSwitch explicitly (frontend/src/st_hooks.cpp).
 itcm 01ffbd70 replace st_os_irq_handler        # OS_IrqHandler

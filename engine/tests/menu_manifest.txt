@@ -129,6 +129,7 @@ st CONTROLS main controls.button_icons toggle Button icons
 st CONTROLS main controls.stick choice Left stick
 st CONTROLS main controls.pointer_speed choice Pointer speed
 st CONTROLS main controls.choice_select toggle Choices with D-pad
+st CONTROLS main controls.free_camera toggle Free camera
 st CONTROLS main controls.aim_mode choice Item aiming
 st CONTROLS main controls.aim_speed choice Aim speed
 st CONTROLS main controls.item_hold choice Item hold

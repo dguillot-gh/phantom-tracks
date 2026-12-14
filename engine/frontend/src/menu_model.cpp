@@ -379,12 +379,12 @@ void controls_rows(const MenuState& s, std::vector<MenuRow>& out, int capture) {
                          s.pointer_speed, "How fast the right stick and the D-pad move the controller's pointer."));
     out.push_back(toggle(kRowChoiceSelect, "controls.choice_select", "Choices with D-pad", s.choice_select,
                          "In a conversation, pick the answer with the D-pad or the stick and A, instead of tapping it."));
+    // (the USA release's addresses only, ph_freecam.hpp and st_freecam.hpp)
+    r = toggle(kRowFreeCam, "controls.free_camera", "Free camera", s.free_cam && !s.europe,
+               "On foot, the right stick turns the camera around Link.");
+    if (s.europe) r.reason = "USA release only: off on this Europe ROM.";
+    out.push_back(std::move(r));
     if (ph) {
-        // (the USA release's addresses only, ph_freecam.hpp)
-        r = toggle(kRowFreeCam, "controls.free_camera", "Free camera", s.free_cam && !s.europe,
-                   "On land, the right stick turns the camera around Link.");
-        if (s.europe) r.reason = "USA release only: off on this Europe ROM.";
-        out.push_back(std::move(r));
         out.push_back(toggle(kRowRumble, "controls.rumble", "Rumble", s.rumble,
                              "The controller rumbles when Link is hurt."));
     }

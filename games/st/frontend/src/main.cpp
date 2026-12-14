@@ -90,6 +90,7 @@
 #define ST_DATA_NAME "SpiritTracks"
 #endif
 #include "st_stick.hpp"
+#include "st_freecam.hpp"
 #include "st_hooks.hpp"
 #include "st_text.hpp"
 #include "st_train.hpp"
@@ -365,6 +366,7 @@ struct Settings {
     int pad_mode = 0;      // the Controls: 0 Auto, 1 Controller, 2 Touch (menu.hpp)
     int pointer_speed = 1;  // the controller's pointer (pointer.hpp): 0 Slow, 1 Normal, 2 Fast
     bool choice_select = true;  // a conversation's choices with the D-pad / stick and A (choice_select.hpp)
+    bool free_cam = false;      // on foot the right stick turns the camera (st_freecam.hpp)
     int aim_mode = 0;  // an item held ready (L / R): 0 aimed its own way (item_aim.hpp), 1 the Classic pointer
     int aim_speed = 2;  // the item-aware aiming's speed (drawing a path, moving the reticle): 0..4, 2 the middle
     int item_hold = 0;  // L / R and the item: 0 held while they are held, 1 a press holds it ready until the next (ItemHold)
@@ -445,6 +447,7 @@ Settings load_settings(const fs::path& p) {
         else if (k == "pad_mode") s.pad_mode = std::clamp(std::atoi(v.c_str()), 0, 2);
         else if (k == "pointer_speed") s.pointer_speed = std::clamp(std::atoi(v.c_str()), 0, 2);
         else if (k == "choice_select") s.choice_select = v != "0";
+        else if (k == "free_cam") s.free_cam = v == "1";
         else if (k == "aim_mode") s.aim_mode = std::clamp(std::atoi(v.c_str()), 0, 1);
         else if (k == "aim_speed") s.aim_speed = std::clamp(std::atoi(v.c_str()), 0, 4);
         else if (k == "item_hold") s.item_hold = std::clamp(std::atoi(v.c_str()), 0, 1);
@@ -519,6 +522,7 @@ void save_settings(const fs::path& p, const Settings& s) {
     f << "pad_mode=" << s.pad_mode << "\n";
     f << "pointer_speed=" << s.pointer_speed << "\n";
     f << "choice_select=" << (s.choice_select ? 1 : 0) << "\n";
+    f << "free_cam=" << (s.free_cam ? 1 : 0) << "\n";
     f << "aim_mode=" << s.aim_mode << "\n";
     f << "aim_speed=" << s.aim_speed << "\n";
     f << "item_hold=" << s.item_hold << "\n";
@@ -703,6 +707,7 @@ struct Shared {
     std::atomic<bool> pad_connected{false};
     std::atomic<int> pointer_speed{1};  // the Pointer speed setting (pointer.hpp)
     std::atomic<bool> choice_select{true};  // the Choices with D-pad setting (choice_select.hpp)
+    std::atomic<bool> free_cam{false};      // Settings::free_cam (st_freecam.hpp)
     std::atomic<int> pad_mode{0};  // the Controls setting: 0 Auto, 1 Controller (always the pointer), 2 Touch (never)  // a controller is connected (the pointer is drawn only then, or once used)
     std::atomic<int> aim_mode{0};  // the Item aiming setting: 0 Item-aware, 1 Classic pointer
     std::atomic<int> aim_speed{2};  // the Aim speed setting: 0..4 (item_aim.hpp, aim_speed_px)
@@ -1182,6 +1187,17 @@ public:
         // is put away, on D-pad press, or when a bar opens. Off in a cutscene, dialogue, shop, flute, with an item
         // held ready or aiming, and during a touch sequence; nothing but a measured bar in st_menus.hpp turns it on.
         bool menu_put_away = false;  // (the pointer goes this frame: the selector has the bar)
+        // The free camera (the Free camera setting, st_freecam.hpp): on foot, in plain play, the right stick turns the
+        // camera round Link instead of bringing up the pointer. The USA release's hooks: off on the Europe ones.
+        bool free_cam_steer = false;
+        {
+            const bool enabled = s_.free_cam.load() && !s_.europe;
+            const bool on = enabled && !train && !flute_active && !cutscene && st::freecam::play_camera() != 0;
+            free_cam_steer = on && live && !dialogue && !talking && link_free && !aiming;
+            st::freecam::set_enabled(enabled);
+            st::freecam::state().frame(enabled, on, free_cam_steer, float(s_.right_x.load()) / 1000.0f,
+                                       float(s_.right_y.load()) / 1000.0f, 0, dialogue || cutscene);
+        }
         {
             const bool look = pointer_on && s_.choice_select.load();
             st::set_touch_objs(look || s_.zelda_ok.load());  // (Phantom Zelda's icons too: st_zelda.hpp)
@@ -1198,7 +1214,7 @@ public:
                 if (debug) log_menu(objs, seq, match, f);
             }
             ntr::MenuYield::In yi;
-            if (live && !train)  // (on the train the right stick is the view's)
+            if (live && !train && !free_cam_steer)  // (on the train the right stick is the view's; on foot the free camera's)
                 yi.right_x = float(s_.right_x.load()) / 1000.0f, yi.right_y = float(s_.right_y.load()) / 1000.0f;
             yi.pointer_up = pointer_.shown() && pointer_.summoned(), yi.looking = can, yi.bar = match.panel != nullptr;
             yi.select = (held & ntr::KeySelect) != 0;
@@ -1254,7 +1270,8 @@ public:
         pin.held = flute ? held & ~kLeftRight : held, pin.pressed = pressed;
         pin.item = item || (pad_play && train), pin.wide_extra = bot_extra;
         if (!flute) pin.stick_x = stick_x, pin.stick_y = stick_y;
-        if (live && !train) pin.right_x = float(s_.right_x.load()) / 1000.0f, pin.right_y = float(s_.right_y.load()) / 1000.0f;
+        if (live && !train && !free_cam_steer)  // (the free camera's right stick is not the pointer's)
+            pin.right_x = float(s_.right_x.load()) / 1000.0f, pin.right_y = float(s_.right_y.load()) / 1000.0f;
         pointer_.set_speed(s_.pointer_speed.load());
         const bool was_pointing = pointer_.shown();
         const st::actions::Pointer::Touch pt = pointer_.step(pin);
@@ -2187,6 +2204,7 @@ private:
             ms.pad_mode = view.pad_mode;
             ms.pointer_speed = view.pointer_speed;
             ms.choice_select = view.choice_select;
+            ms.free_cam = view.free_cam;
             ms.aim_mode = view.aim_mode;
             ms.aim_speed = view.aim_speed;
             ms.item_hold = view.item_hold;
@@ -3812,6 +3830,7 @@ int main(int argc, char** argv) {
         ms.pad_mode = settings.pad_mode;
         ms.pointer_speed = settings.pointer_speed;
         ms.choice_select = settings.choice_select;
+        ms.free_cam = settings.free_cam;
         ms.aim_mode = settings.aim_mode;
         ms.aim_speed = settings.aim_speed;
         ms.item_hold = settings.item_hold;
@@ -3889,6 +3908,7 @@ int main(int argc, char** argv) {
         settings.pad_mode = ms.pad_mode;
         settings.pointer_speed = ms.pointer_speed;
         settings.choice_select = ms.choice_select;
+        settings.free_cam = ms.free_cam;
         settings.aim_mode = ms.aim_mode;
         settings.aim_speed = ms.aim_speed;
         settings.item_hold = ms.item_hold;
@@ -4504,6 +4524,7 @@ int main(int argc, char** argv) {
         shared.pad_mode = settings.pad_mode;
         shared.pointer_speed = settings.pointer_speed;
         shared.choice_select = settings.choice_select;
+        shared.free_cam = settings.free_cam;
         shared.aim_mode = settings.aim_mode;
         shared.aim_speed = settings.aim_speed;
         shared.item_hold = settings.item_hold;
@@ -4699,6 +4720,8 @@ int main(int argc, char** argv) {
         if (const int want = ntr::pad::pointer_speed.exchange(-1); want >= 0 && want <= 2)
             settings.pointer_speed = want, changed = true;
         if (const int want = ntr::pad::choice_select.exchange(-1); want >= 0) settings.choice_select = want != 0, changed = true;
+        if (const int want = ntr::pad::free_cam.exchange(-1); want >= 0 && (want != 0) != settings.free_cam)
+            settings.free_cam = want != 0, changed = true;
         if (ntr::pad::pad_map_new.exchange(false)) {
             std::lock_guard<std::mutex> lock(ntr::pad::pad_map_mutex);
             ntr::parse_pad_map(ntr::pad::pad_map_text, settings.buttons);

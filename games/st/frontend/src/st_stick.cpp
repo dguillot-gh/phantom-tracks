@@ -6,6 +6,7 @@
 #include <cstring>
 
 #include "ntr/runtime.hpp"
+#include "st_freecam.hpp"
 #include "st_hooks.hpp"
 
 namespace st {
@@ -77,7 +78,7 @@ extern "C" int st_stick_move(NtrCpu* c) {
     float dist = t >= st::kRunFrom ? st::kRun : st::kWalkY + (t / st::kRunFrom) * (st::kWalkTop - st::kWalkY);
     if (held & st::kY) dist = std::min(dist, st::kWalkY);
     const int32_t dir = int32_t(std::lround(std::atan2(x, y) * (65536.0 / 6.283185307179586)));
-    const uint32_t angle = (yaw + uint32_t(dir)) & 0xFFFFu;
+    const uint32_t angle = (yaw + st::freecam::stick_turn(c->r[8]) + uint32_t(dir)) & 0xFFFFu;  // (the free camera's turn)
     const uint32_t obj = c->r[4];
     ntr_wr32(c, obj + st::kDist, uint32_t(std::lround(dist * 4096.0f)));
     ntr_wr16(c, obj + st::kAngle, angle);

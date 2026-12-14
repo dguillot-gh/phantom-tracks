@@ -34,6 +34,7 @@
 #include "st_prompt.hpp"
 #include "ntr/runtime.hpp"
 #include "st_actions.hpp"
+#include "st_freecam.hpp"
 #include "st_hooks.hpp"
 #include "st_stick.hpp"
 #include "st_zelda.hpp"
@@ -121,6 +122,7 @@ extern "C" int st_pad_move(NtrCpu* c) {
     if (c->r[14] != st::addresses().pad_move_ret) return 0;
     // (Link's control runs: the camera it sees is the game's own, for the action prompt - st_prompt.hpp. Only looks.)
     st::prompt::camera().note([c](uint32_t a) { return ntr_rd32(c, a); });
+    st::freecam::note_play_camera(c->r[8]);  // (the camera Link's movement goes by: the free camera turns this one)
     if (st_stick_move(c)) return 1;
     if (!g_active) return 0;
     const uint32_t h = g_held;
@@ -136,7 +138,7 @@ extern "C" int st_pad_move(NtrCpu* c) {
     if (angle > 0xFFFF) return 0;
     const uint32_t obj = c->r[4];  // (= r0)
     ntr_wr32(c, obj + 0x3C, (h & kY) ? 0x60000u : 0x5F0000u);  // the stylus's distance: 96 (walk) or 1520 pixels
-    const uint32_t a = (camera_yaw(c, c->r[8]) + angle) & 0xFFFFu;
+    const uint32_t a = (camera_yaw(c, c->r[8]) + st::freecam::stick_turn(c->r[8]) + angle) & 0xFFFFu;  // (+ the free camera's turn)
     ntr_wr16(c, obj + 0x44, a);
     ntr_wr16(c, obj + 0x40, 0);
     ntr_wr16(c, obj + 0x5C, 0);
