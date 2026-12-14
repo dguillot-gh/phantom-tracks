@@ -20,6 +20,11 @@ find_package(Threads REQUIRED)
 target_link_libraries(test_lid_pulse PRIVATE Threads::Threads)
 add_test(NAME lid_pulse COMMAND test_lid_pulse)
 
+# The ARM9 takes VBlank after the ARM7 counts it (runtime/src/vblank_count.hpp, issue #204: the game's tick).
+add_executable(test_vblank_count ${NTR_ENGINE_DIR}/tests/test_vblank_count.cpp)
+target_include_directories(test_vblank_count PRIVATE ${NTR_ENGINE_DIR}/runtime/src)
+add_test(NAME vblank_count COMMAND test_vblank_count)
+
 # The pad editor's button map: defaults, presets, rebinding with swaps, the settings file (no SDL needed).
 add_executable(test_button_map ${NTR_ENGINE_DIR}/tests/test_button_map.cpp ${NTR_ENGINE_DIR}/frontend/src/button_map.cpp)
 target_include_directories(test_button_map PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)

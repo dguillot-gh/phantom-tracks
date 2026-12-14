@@ -14,6 +14,7 @@
 #include "fiber.hpp"
 #include "gl_between.hpp"
 #include "input_latch.hpp"
+#include "vblank_count.hpp"
 #include "gx_stream.hpp"
 #include "ntr/recomp.h"
 #include "ntr/runtime.hpp"
@@ -181,6 +182,11 @@ private:
     void trace_cart_write(u32 addr, u32 value, u32 size);
     bool irq_pending() const;
     void take_irq();
+    // Holds a VBlank IRQ until the ARM7 has counted that VBlank (vblank_count.hpp).
+    void await_vblank_count();
+    u32 vblank_count() const;
+    VBlankCountGate vblank_gate_;
+    bool vblank_gate_logged_ = false;
     void swap_banks(u32 old_mode, u32 new_mode);
     void cleanup_dead_fibers();
     static void fiber_main(void* arg);
