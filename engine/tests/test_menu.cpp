@@ -380,14 +380,15 @@ void choices() {
 
 // The rows main gained in the old per-game menus while the shared menu was being made, carried into it with the same
 // labels, defaults (Off), choices and rules: the texture filter (OpenGL only), the 3D frame rate, Single, Phantom
-// Hourglass's options (sailing speed and the sea camera, the free camera, rumble, the action prompt), Button names in
-// text (both games, Spirit Tracks once it has rules) and Spirit Tracks' warp "Go now".
+// Hourglass's options (sailing speed and the sea camera, rumble, the action prompt), the free camera (both games),
+// Button names in text (both games, Spirit Tracks once it has rules) and Spirit Tracks' warp "Go now".
 void carried_rows() {
     const std::vector<std::string> m = all_manifest();
-    for (const char* k : {"ship.sail_speed", "ship.sea_camera", "controls.free_camera", "controls.rumble"}) {
+    for (const char* k : {"ship.sail_speed", "ship.sea_camera", "controls.rumble"}) {
         CHECK(has_key(m, "ph", k));
         CHECK(!has_key(m, "st", k));
     }
+    CHECK(has_key(m, "ph", "controls.free_camera") && has_key(m, "st", "controls.free_camera"));
     for (const char* k : {"controls.button_text", "controls.button_icons", "display.action_prompt", "display.prompt_style",
                           "display.two_screen"})
         CHECK(has_key(m, "ph", k) && has_key(m, "st", k));
@@ -503,7 +504,8 @@ void carried_rows() {
         CHECK(tab_of(kRowButtonText) == MenuTab::Controls && tab_of(kRowActionPrompt) == MenuTab::Display);
     }
 
-    // Spirit Tracks: Button names in text only once it has rules; no ship, camera or rumble rows. Phantom Hourglass
+    // Spirit Tracks: Button names in text only once it has rules; no ship or rumble rows (the free camera: both games,
+    // st_freecam.hpp). Phantom Hourglass
     // has no Phantom Zelda.
     CHECK(!find(s, kRowZeldaMove) && !find(s, kRowKeyZelda));
     s.game = MenuGame::SpiritTracks;
@@ -511,7 +513,8 @@ void carried_rows() {
     CHECK(!find(s, kRowButtonText) && find(s, kRowButtonIcons));  // (the prompt and the hints have icons too)
     s.button_text_rules = true;
     CHECK(find(s, kRowButtonText) && find(s, kRowButtonText)->label == "Button names in text");
-    for (int id : {int(kRowSailSpeed), int(kRowSeaCam), int(kRowFreeCam), int(kRowRumble)}) CHECK(!find(s, id));
+    for (int id : {int(kRowSailSpeed), int(kRowSeaCam), int(kRowRumble)}) CHECK(!find(s, id));
+    CHECK(find(s, kRowFreeCam) && find(s, kRowFreeCam)->label == "Free camera");
 
     // Two-screen scenes (Single's boss fights): in Display after Screen, both games.
     for (MenuGame game : {MenuGame::PhantomHourglass, MenuGame::SpiritTracks}) {
