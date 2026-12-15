@@ -547,6 +547,53 @@ void test_pacer_restarts() {
     CHECK(pacer.shown(201.0, 21) == 21.0);
 }
 
+// Phantom Hourglass's sea with its camera turning (two scenes dumped from the game): the ship, close to the camera and
+// far from the world's origin, stays where the exact blend puts it, to a small part of a DS pixel. (Blending each
+// element with its own rounding moved it by up to 0.75 pixels.)
+void test_turning_camera_far_from_origin() {
+    const uint32_t ca[12] = {0xfffffafb, 0x000000f4, 0x00000f2a, 0, 0x00000ff8, 0xfffffeff, 0xfffff0cf, 0xffffffaf, 0xfffffafd,
+                             0x0005667b, 0xffffe0d8, 0xfffe57bc};
+    const uint32_t cb[12] = {0xfffffa73, 0x00000109, 0x00000ef8, 0, 0x00000ff6, 0xfffffee5, 0xfffff0fe, 0xffffff9e, 0xfffffa77,
+                             0x00057395, 0xffffe1a5, 0xfffe896f};
+    const auto matrix = [](const uint32_t* c, bool four) {
+        std::vector<Entry> e = {{0x10, 2}};
+        for (int p = 0; p < 12; p++) {
+            e.push_back({uint8_t(four ? 0x16 : 0x17), c[p]});
+            if (four && p % 3 == 2) e.push_back({0x16, p == 11 ? 0x1000u : 0u});
+        }
+        return e;
+    };
+    const double ship[3][3] = {{51.115, -0.156, 74.024}, {50.809, 0.080, 73.968}, {48.0, 0.5, 70.0}};  // (the last: 5 units ahead)
+    const auto shown = [](const double* m, const double* w, double* at) {  // as the game projects it, in DS pixels
+        double v[3];
+        for (int k = 0; k < 3; k++) v[k] = w[0] * m[k] + w[1] * m[3 + k] + w[2] * m[6 + k] + m[9 + k];
+        at[0] = 128 + 128 * (0x1284 / 4096.0) * v[0] / -v[2];
+        at[1] = 96 - 96 * (0x18af / 4096.0) * v[1] / -v[2];
+    };
+    for (const bool four : {false, true})
+        for (const auto& [num, den] : {std::pair{1, 2}, std::pair{1, 3}, std::pair{2, 3}, std::pair{1, 4}, std::pair{3, 4}}) {
+            const std::vector<Entry> a = matrix(ca, four), b = matrix(cb, four);
+            std::vector<Entry> out = b;
+            const auto r = ntr::gx::blend(a, b, out, num, den);
+            CHECK(r.blended > 0 && r.snapped == 0 && !r.cut);
+            double got[12], exact[12];
+            for (int p = 0; p < 12; p++) {
+                const size_t i = 1 + size_t(four ? p / 3 * 4 + p % 3 : p);
+                got[p] = int32_t(out[i].param) / 4096.0;
+                exact[p] = (int32_t(ca[p]) + (double(int32_t(cb[p])) - int32_t(ca[p])) * num / den) / 4096.0;
+                if (p < 9) CHECK(std::abs(got[p] - exact[p]) <= 0.51 / 4096);  // (the turn itself element by element)
+            }
+            if (four)
+                for (const size_t w : {size_t(4), size_t(8), size_t(12), size_t(16)}) CHECK(out[w].param == b[w].param);
+            for (const auto& s : ship) {
+                double x[2], y[2];
+                shown(got, s, x);
+                shown(exact, s, y);
+                CHECK(std::abs(x[0] - y[0]) < 0.08 && std::abs(x[1] - y[1]) < 0.08);
+            }
+        }
+}
+
 int main() {
     test_param_counts();
     test_same_opcodes_blend();
@@ -576,6 +623,7 @@ int main() {
     test_halfway_unsafe_gap_left();
     test_pacer_even_pace();
     test_pacer_restarts();
+    test_turning_camera_far_from_origin();
     if (failures) {
         std::fprintf(stderr, "%d failure(s)\n", failures);
         return 1;
