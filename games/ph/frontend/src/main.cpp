@@ -66,6 +66,7 @@
 #include "achievements.hpp"
 #include "dev_menu.hpp"
 #include "save_sink.hpp"
+#include "sound_fade.hpp"
 #include "dev_save.hpp"
 #include "dev_states.hpp"
 #include "game_info.hpp"  // (NTR_GAME_SHORT)
@@ -1524,10 +1525,26 @@ public:
 
     void on_audio(const int16_t* samples, size_t frames) override {
         if (!audio_ || unpaced_ || ntr::pad::unpaced.load() || s_.fast_forward.load() || s_.debug_speed.load() != 0) return;
+        if (audio_cushion_ >= 0) {
+            const int have = std::max(0, SDL_GetAudioStreamQueued(audio_));
+            if (const int want = std::clamp(audio_cushion_ - have, 0, 48000 * 4 / 10) & ~3; want > 0) {
+                const std::vector<uint8_t> silence(size_t(want), 0);
+                SDL_PutAudioStreamData(audio_, silence.data(), want);
+            }
+            audio_cushion_ = -1;
+            fade_.restart();
+        }
         // Keep at most ~100 ms queued: if the output falls behind (a hitch), drop rather than lag.
         const int queued = SDL_GetAudioStreamQueued(audio_);
         ntr::perf::audio(double(queued) * 1000.0 / (48000.0 * 4), queued > 48000 * 4 / 10);
         if (queued > 48000 * 4 / 10) return;
+        std::vector<int16_t> in;
+        if (fade_.fading_in()) {
+            in.assign(samples, samples + frames * 2);
+            fade_.apply(in);
+            samples = in.data();
+        }
+        fade_.played(samples, frames);
         SDL_PutAudioStreamData(audio_, samples, int(frames * 2 * sizeof(int16_t)));
     }
 
@@ -2497,6 +2514,12 @@ private:
                    !s_.state_save.load() && !s_.state_load.load() && !s_.restart.load();
         };
         if (hold() && have_last_) {
+            if (audio_ && audio_cushion_ < 0) {
+                audio_cushion_ = std::max(0, SDL_GetAudioStreamQueued(audio_));
+                const std::vector<int16_t> tail = fade_.tail();
+                if (audio_cushion_ > 0)
+                    SDL_PutAudioStreamData(audio_, tail.data(), int(tail.size() * sizeof(int16_t)));
+            }
             while (hold()) {
                 if (gl_) draw(last_, false);
                 SDL_Delay(gl_ ? 1 : 16);
@@ -2589,6 +2612,8 @@ private:
     Shared& s_;
     SDL_Window* window_;  // (the window the game thread draws to)
     SDL_AudioStream* audio_;
+    ntr::SoundFade fade_;
+    int audio_cushion_ = -1;
     std::vector<ScriptStep> script_;
     uint64_t exit_after_;
     uint64_t bench_start_ns_ = 0;
