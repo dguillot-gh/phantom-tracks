@@ -34,11 +34,6 @@ bool same_opcodes(const std::vector<Entry>& a, const std::vector<Entry>& b);
 struct Chunk {
     uint64_t key = 0;
     size_t first = 0, entries = 0;
-    // Spatial summary of matrix commands in this chunk (in 1.19.12 fixed point), used by align() to tell repeated
-    // identical-key models apart (e.g. grass tufts when one enters or leaves the frustum).
-    bool has_pose = false;
-    std::array<int32_t, 9> linear = {0x1000, 0, 0, 0, 0x1000, 0, 0, 0, 0x1000};
-    int64_t tx = 0, ty = 0, tz = 0;
 };
 std::vector<Chunk> chunks(const std::vector<Entry>& e);
 
@@ -64,11 +59,12 @@ std::vector<std::pair<size_t, size_t>> align(const std::vector<Chunk>& a, const 
 // as it is (hiding a newer thing whose older one cannot be drawn would make it blink), and so is a scene whose
 // aligned chunks hold less than half of it. `out` then has another length than `b`.
 struct Blend {
-    size_t blended = 0;   // parameters changed (0: nothing to interpolate)
-    size_t snapped = 0;   // matrix commands that jumped, left as they are in `b`
+    size_t blended = 0;    // parameters changed (0: nothing to interpolate)
+    size_t snapped = 0;    // matrix commands that jumped, left as they are in `b`
     bool cut = false;
-    size_t dropped = 0;   // before half way: the newer scene's vertex lists left out (it alone has them)
-    size_t restored = 0;  // before half way: the older scene's chunks drawn (it alone had them)
+    size_t dropped = 0;    // before half way: the newer scene's vertex lists left out (it alone has them)
+    size_t restored = 0;   // before half way: the older scene's chunks drawn (it alone had them)
+    size_t reordered = 0;  // object chunks of `b` paired by where they are otherwise than by their order in the stream
     bool changed() const { return blended || dropped || restored; }
 };
 Blend blend(const std::vector<Entry>& a, const std::vector<Entry>& b, std::vector<Entry>& out, int num, int den);
