@@ -268,6 +268,43 @@ bool jumped(const std::vector<Entry>& a, size_t ia, const std::vector<Entry>& b,
     return false;
 }
 
+// The texture parameters (TEXIMAGE_PARAM) the vertices after the command at e[i] use: the last set before the first
+// vertex list after it (the game sets the texture matrix after the material, or before). `tex` is the one set at i.
+uint32_t texture_after(const std::vector<Entry>& e, size_t i, uint32_t tex) {
+    for (size_t k = i, n = 0; k < e.size() && n < 64; k += entry_count(e[k].op), n++) {
+        if (e[k].op == 0x2A) tex = e[k].param;
+        if (e[k].op == 0x40 || is_vertex_op(e[k].op)) break;
+    }
+    return tex;
+}
+
+// For parameter p of a texture matrix command: the texture coordinate it moves (0: s, 1: t) in texture coordinate
+// source mode 1, which adds rows 2 and 3 of the matrix to the coordinates; -1 for the other parameters.
+int texture_axis(uint8_t op, size_t p) {
+    switch (op) {
+    case 0x16: case 0x18: return (p == 8 || p == 12) ? 0 : (p == 9 || p == 13) ? 1 : -1;
+    case 0x17: case 0x19: return (p == 6 || p == 9) ? 0 : (p == 7 || p == 10) ? 1 : -1;
+    case 0x1C: return p < 2 ? int(p) : -1;
+    default: return -1;
+    }
+}
+
+// A texture's width (s) or height (t), in the matrix's translation: one texel is 0x10000 (texture coordinates are
+// 1/16 texel and the matrix 1/4096).
+int64_t texture_size(uint32_t tex, int axis) { return (int64_t(8) << ((tex >> (20 + 3 * axis)) & 7)) * 0x10000; }
+
+// Where a texture's coordinates repeat along an axis, in the matrix's translation: its size, twice that when mirrored.
+// 0 when it does not repeat.
+int64_t texture_period(uint32_t tex, int axis) {
+    if (!(tex >> (16 + axis) & 1)) return 0;
+    return texture_size(tex, axis) * ((tex >> (18 + axis) & 1) ? 2 : 1);
+}
+
+// The translation row of a matrix command (as jumped() counts it).
+bool translation_param(uint8_t op, size_t p) {
+    return op == 0x1C || ((op == 0x17 || op == 0x19) && p >= 9) || ((op == 0x16 || op == 0x18) && p >= 12 && p < 15);
+}
+
 // The camera: the first matrix load in position mode (a change of the projection is checked on its own:
 // projection_jumped).
 size_t camera_load(const std::vector<Entry>& e) {
@@ -759,6 +796,39 @@ Blend blend(const std::vector<Entry>& a, const std::vector<Entry>& b, std::vecto
             bool changed = false;
             for (size_t p = 0; p < len; p++) changed |= a[ja + p].param != b[jb + p].param;
             if (!changed) continue;
+            if (mode[jb] == 3) {
+                const uint32_t t = texture_after(b, jb, tex[jb]);
+                const bool coordinates = (t >> 30) == 1;
+                int64_t steps[16];
+                bool snap = false;
+                for (size_t p = 0; p < len && p < 16; p++) {
+                    const int64_t va = int32_t(a[ja + p].param), vb = int32_t(b[jb + p].param);
+                    int64_t step = vb - va, limit = translation_param(op, p) ? kJumpTranslation : kJumpLinear;
+                    if (const int axis = coordinates ? texture_axis(op, p) : -1; axis >= 0) {
+                        limit = texture_size(t, axis) / 4;
+                        if (const int64_t period = texture_period(t, axis); period > 0) {
+                            step = ((step + period / 2) % period + period) % period - period / 2;
+                            limit = period / 4;
+                        }
+                    }
+                    if (std::llabs(step) > limit) {
+                        snap = true;
+                        break;
+                    }
+                    steps[p] = step;
+                }
+                if (snap) {
+                    ++snapped;
+                    continue;
+                }
+                for (size_t p = 0; p < len && p < 16; p++) {
+                    const int64_t v = int64_t(int32_t(a[ja + p].param)) + steps[p] * num / den;
+                    const uint32_t value = uint32_t(int32_t(std::clamp<int64_t>(v, INT32_MIN, INT32_MAX)));
+                    if (value != out[jb + p].param) ++blended;
+                    out[jb + p].param = value;
+                }
+                continue;
+            }
             // Object matrices turn along the shortest arc. The camera stays element-wise: like RT64, which found
             // cameras look better that way, and its jumps are what detects cuts.
             int rows[3];

@@ -47,6 +47,43 @@ std::vector<Entry> scene(int32_t camera_x, const std::vector<Object>& objects) {
     return s;
 }
 
+// Water: a texture scrolled by the texture matrix's translation (s and t, 1/4096 of 1/16 texel: 0x10000 a texel).
+std::vector<Entry> water(int32_t s, int32_t t, uint32_t tex, int32_t scale = 0x1000) {
+    std::vector<Entry> e;
+    const auto add = [&](uint8_t op, uint32_t p) { e.push_back({op, p}); };
+    add(0x10, 2);
+    const uint32_t camera[12] = {0x1000, 0, 0, 0, 0x1000, 0, 0, 0, 0x1000, 0, 0, 0};
+    for (uint32_t p : camera) add(0x17, p);
+    add(0x29, 1);
+    add(0x2A, tex);
+    add(0x2B, 0);
+    add(0x10, 3);
+    const uint32_t m[16] = {uint32_t(scale), 0, 0, 0, 0, 0x1000, 0, 0, 0, 0, 0x1000, 0, uint32_t(s), uint32_t(t), 0,
+                            0x1000};
+    for (uint32_t p : m) add(0x16, p);
+    add(0x10, 2);
+    add(0x40, 0);
+    for (int v = 0; v < 3; v++) add(0x22, 0), add(0x23, 0x00100010), add(0x23, 0x10);
+    add(0x41, 0);
+    add(0x50, 0);
+    return e;
+}
+
+// Texture parameters: coordinates moved by the texture matrix (mode 1), 16-colour, width and height 8 << w, 8 << h
+// texels, repeated (mirrored with `mirror_t`).
+uint32_t teximage(int w, int h, bool repeat = true, bool mirror_t = false) {
+    return 1u << 30 | 3u << 26 | uint32_t(h) << 23 | uint32_t(w) << 20 | (mirror_t ? 1u << 19 : 0) |
+           (repeat ? 3u << 16 : 0);
+}
+
+// Whether two streams are the same, command for command and parameter for parameter.
+bool same_entries(const std::vector<Entry>& x, const std::vector<Entry>& y) {
+    if (x.size() != y.size()) return false;
+    for (size_t i = 0; i < x.size(); i++)
+        if (x[i].op != y[i].op || x[i].param != y[i].param) return false;
+    return true;
+}
+
 // The parameter of the n-th command with opcode `op` (its first parameter + k).
 uint32_t param(const std::vector<Entry>& s, uint8_t op, int n, int k = 0) {
     for (size_t i = 0; i < s.size(); i += ntr::gx::entry_count(s[i].op))
@@ -547,6 +584,76 @@ void test_pacer_restarts() {
     CHECK(pacer.shown(201.0, 21) == 21.0);
 }
 
+void test_texture_scroll() {
+    // A texture scrolling 6 texels a step: halfway is 3 texels on.
+    const auto a = water(0x100000, 0, teximage(4, 4)), b = water(0x160000, 0, teximage(4, 4));
+    auto out = b;
+    ntr::gx::blend(a, b, out, 1, 2);
+    CHECK(param(out, 0x16, 0, 12) == 0x130000);
+}
+
+void test_texture_wrap() {
+    // The same across the wrap of a 128-texel texture (126 texels, then 4): it keeps going forward (the translation
+    // passes 128 texels, which shows the same), not 61 texels back.
+    const auto a = water(0x7E0000, 0, teximage(4, 4)), b = water(0x40000, 0, teximage(4, 4));
+    auto out = b;
+    ntr::gx::blend(a, b, out, 1, 2);
+    CHECK(param(out, 0x16, 0, 12) == 0x810000);
+    out = b;
+    ntr::gx::blend(a, b, out, 1, 3);
+    CHECK(param(out, 0x16, 0, 12) == 0x800000);
+}
+
+void test_texture_wrap_mirrored() {
+    // Down a 64-texel texture repeated mirrored (it repeats every 128 texels): from 127 texels to 1 is 2 on.
+    const auto a = water(0, 0x7F0000, teximage(4, 3, true, true)), b = water(0, 0x10000, teximage(4, 3, true, true));
+    auto out = b;
+    ntr::gx::blend(a, b, out, 1, 2);
+    CHECK(param(out, 0x16, 0, 13) == 0x800000);
+}
+
+void test_texture_no_repeat() {
+    // A texture that does not repeat has no wrap: a small step blends as it is; what would be a wrap of a repeating
+    // texture (127.5 texels to 0.5) is a jump, left as in the new scene.
+    const uint32_t clamped = teximage(4, 4, false);
+    auto a = water(0x100000, 0, clamped), b = water(0x108000, 0, clamped);
+    auto out = b;
+    ntr::gx::blend(a, b, out, 1, 2);
+    CHECK(param(out, 0x16, 0, 12) == 0x104000);
+    a = water(0x7F8000, 0, clamped), b = water(0x8000, 0, clamped);
+    out = b;
+    ntr::gx::blend(a, b, out, 1, 2);
+    CHECK(param(out, 0x16, 0, 12) == 0x8000);
+    // The same on a repeating texture is the wrap: a texel on.
+    a = water(0x7F8000, 0, teximage(4, 4)), b = water(0x8000, 0, teximage(4, 4));
+    out = b;
+    ntr::gx::blend(a, b, out, 1, 2);
+    CHECK(param(out, 0x16, 0, 12) == 0x800000);
+}
+
+void test_texture_clamped_scroll() {
+    // An effect sliding a texture that does not repeat (32 texels) by 2.2 texels a step: a scroll, blended.
+    const auto a = water(0, 0x100000, teximage(2, 2, false)), b = water(0, 0x123380, teximage(2, 2, false));
+    auto out = b;
+    const auto r = ntr::gx::blend(a, b, out, 1, 2);
+    CHECK(r.snapped == 0);
+    CHECK(param(out, 0x16, 0, 13) == 0x1119C0);
+}
+
+void test_texture_jumps_snap() {
+    // A texture that jumps rather than scrolls is left as it is in the new scene: a flipbook cell on a texture that
+    // does not repeat, half a repeating texture, a texture scale reset.
+    const auto check_snaps = [](const std::vector<Entry>& a, const std::vector<Entry>& b) {
+        auto out = b;
+        const auto r = ntr::gx::blend(a, b, out, 1, 2);
+        CHECK(r.snapped == 1);
+        CHECK(same_entries(out, b));
+    };
+    check_snaps(water(0, 0, teximage(3, 3, false)), water(0x200000, 0, teximage(3, 3, false)));
+    check_snaps(water(0, 0, teximage(3, 3)), water(0x200000, 0, teximage(3, 3)));
+    check_snaps(water(0, 0, teximage(3, 3), 0x4000), water(0, 0, teximage(3, 3), 0x1000));
+}
+
 int main() {
     test_param_counts();
     test_same_opcodes_blend();
@@ -576,6 +683,12 @@ int main() {
     test_halfway_unsafe_gap_left();
     test_pacer_even_pace();
     test_pacer_restarts();
+    test_texture_scroll();
+    test_texture_wrap();
+    test_texture_wrap_mirrored();
+    test_texture_no_repeat();
+    test_texture_clamped_scroll();
+    test_texture_jumps_snap();
     if (failures) {
         std::fprintf(stderr, "%d failure(s)\n", failures);
         return 1;
