@@ -32,11 +32,48 @@ int param_count(uint8_t op) {
     }
 }
 
+namespace {
+
+// The camera: the first matrix load in position mode (a change of the projection is checked on its own:
+// projection_jumped).
+size_t camera_load(const std::vector<Entry>& e) {
+    uint32_t mode = 0;
+    for (size_t i = 0; i < e.size(); i += entry_count(e[i].op)) {
+        if (e[i].op == 0x10) mode = e[i].param & 3;
+        if ((e[i].op == 0x16 || e[i].op == 0x17) && (mode == 1 || mode == 2)) return i;
+    }
+    return SIZE_MAX;
+}
+
+// Whether the command at e[i] multiplies by the camera's own matrix.
+bool camera_copy(const std::vector<Entry>& e, size_t i, size_t cam) {
+    if (cam == SIZE_MAX || i == cam) return false;
+    const uint8_t load = e[cam].op;
+    if ((load != 0x17 || e[i].op != 0x19) && (load != 0x16 || e[i].op != 0x18)) return false;
+    const size_t n = size_t(entry_count(load));
+    if (i + n > e.size() || cam + n > e.size()) return false;
+    for (size_t k = 0; k < n; k++)
+        if (e[i + k].param != e[cam + k].param) return false;
+    return true;
+}
+
+// Whether the command at e[i], on identity, translates by nothing, or in the view, before the camera is multiplied on
+// (Phantom Hourglass begins its particles with one or the other): it places no object.
+bool places_nothing(const std::vector<Entry>& e, size_t i, size_t cam) {
+    if (e[i].op != 0x1C || i + 3 > e.size()) return false;
+    return (!e[i].param && !e[i + 1].param && !e[i + 2].param) || (i + 3 < e.size() && camera_copy(e, i + 3, cam));
+}
+
+}  // namespace
+
 std::vector<Chunk> chunks(const std::vector<Entry>& e) {
     std::vector<Chunk> out;
+    const size_t cam = camera_load(e);
     uint8_t prev_op = 0;
     uint32_t mode = 0;
-    uint64_t h = 0;
+    uint64_t h = 0, h_drawn = 0;  // the key so far, and as it was at the chunk's last END_VTXS
+    bool drawn = false;
+    bool at_identity = false;
     struct Pose {
         double lin[9] = {1, 0, 0, 0, 1, 0, 0, 0, 1};
         double t[3] = {0, 0, 0};
@@ -62,6 +99,8 @@ std::vector<Chunk> chunks(const std::vector<Entry>& e) {
             if (!out.empty()) store_pose(out.back());
             out.push_back({0, i, 0});
             h = 1469598103934665603ull;
+            drawn = false;
+            at_identity = false;
             pose = Pose{};
         }
         const auto mix = [&](uint64_t v) {
@@ -92,37 +131,53 @@ std::vector<Chunk> chunks(const std::vector<Entry>& e) {
             switch (op) {
             case 0x15:
                 pose = Pose{};
+                at_identity = true;
                 break;
             case 0x16: {
                 const double r[9] = {fx(0), fx(1), fx(2), fx(4), fx(5), fx(6), fx(8), fx(9), fx(10)};
                 for (int k = 0; k < 9; k++) pose.lin[k] = r[k];
                 pose.t[0] = fx(12); pose.t[1] = fx(13); pose.t[2] = fx(14);
+                at_identity = false;
                 out.back().has_pose = true;
                 break;
             }
             case 0x17: {
                 for (int k = 0; k < 9; k++) pose.lin[k] = fx(k);
                 pose.t[0] = fx(9); pose.t[1] = fx(10); pose.t[2] = fx(11);
+                at_identity = false;
                 out.back().has_pose = true;
                 break;
             }
             case 0x18: {
+                if (at_identity && camera_copy(e, i, cam)) {
+                    pose = Pose{};
+                    at_identity = false;
+                    break;
+                }
                 const double r[9] = {fx(0), fx(1), fx(2), fx(4), fx(5), fx(6), fx(8), fx(9), fx(10)};
                 add_trans(fx(12), fx(13), fx(14));
                 mul_lin(r);
+                at_identity = false;
                 out.back().has_pose = true;
                 break;
             }
             case 0x19: {
+                if (at_identity && camera_copy(e, i, cam)) {
+                    pose = Pose{};
+                    at_identity = false;
+                    break;
+                }
                 const double r[9] = {fx(0), fx(1), fx(2), fx(3), fx(4), fx(5), fx(6), fx(7), fx(8)};
                 add_trans(fx(9), fx(10), fx(11));
                 mul_lin(r);
+                at_identity = false;
                 out.back().has_pose = true;
                 break;
             }
             case 0x1A: {
                 const double r[9] = {fx(0), fx(1), fx(2), fx(3), fx(4), fx(5), fx(6), fx(7), fx(8)};
                 mul_lin(r);
+                at_identity = false;
                 out.back().has_pose = true;
                 break;
             }
@@ -130,18 +185,24 @@ std::vector<Chunk> chunks(const std::vector<Entry>& e) {
                 const double s[3] = {fx(0), fx(1), fx(2)};
                 for (int row = 0; row < 3; row++)
                     for (int col = 0; col < 3; col++) pose.lin[row * 3 + col] *= s[row];
+                at_identity = false;
                 out.back().has_pose = true;
                 break;
             }
             case 0x1C:
+                if (at_identity && places_nothing(e, i, cam)) break;
                 add_trans(fx(0), fx(1), fx(2));
+                at_identity = false;
                 out.back().has_pose = true;
                 break;
             default:
                 break;
             }
         }
-        out.back().key = h;
+        // What comes after a chunk's last vertex list sets up the next object, so leave it out of the key:
+        // the last of a run would differ from earlier ones otherwise.
+        if (op == 0x41) h_drawn = h, drawn = true;
+        out.back().key = drawn ? h_drawn : h;
         out.back().entries += n;
         prev_op = op;
         i += n;
@@ -160,12 +221,13 @@ std::vector<std::pair<size_t, size_t>> align(const std::vector<Chunk>& a, const 
     for (const Chunk& c : a) cnt_a[c.key]++;
     for (const Chunk& c : b) cnt_b[c.key]++;
 
-    // Distance between two chunks in translation units (1.19.12), scaling linear delta so 0x800 == 0x10000.
+    // Distance between two chunks in translation units (1.19.12), capping linear delta so being in another place
+    // still outweighs any turn (two rays turning 180 degrees half a unit apart stay themselves).
     const auto chunk_dist = [&](const Chunk& x, const Chunk& y) -> int64_t {
-        int64_t d = std::max({std::abs(x.tx - y.tx), std::abs(x.ty - y.ty), std::abs(x.tz - y.tz)});
+        int64_t lin = 0;
         for (int k = 0; k < 9; k++)
-            d = std::max<int64_t>(d, std::abs(int64_t(x.linear[k]) - y.linear[k]) * 32);
-        return d;
+            lin += std::abs(int64_t(x.linear[k]) - y.linear[k]);
+        return std::abs(x.tx - y.tx) + std::abs(x.ty - y.ty) + std::abs(x.tz - y.tz) + std::min<int64_t>(lin, 0x400);
     };
 
     // When a key appears more than once (e.g. identical grass tufts), track each chunk's closest pose candidate across
@@ -266,17 +328,6 @@ bool jumped(const std::vector<Entry>& a, size_t ia, const std::vector<Entry>& b,
         if (std::abs(d) > (translation ? kJumpTranslation : kJumpLinear)) return true;
     }
     return false;
-}
-
-// The camera: the first matrix load in position mode (a change of the projection is checked on its own:
-// projection_jumped).
-size_t camera_load(const std::vector<Entry>& e) {
-    uint32_t mode = 0;
-    for (size_t i = 0; i < e.size(); i += entry_count(e[i].op)) {
-        if (e[i].op == 0x10) mode = e[i].param & 3;
-        if ((e[i].op == 0x16 || e[i].op == 0x17) && (mode == 1 || mode == 2)) return i;
-    }
-    return SIZE_MAX;
 }
 
 // The projection: the first matrix load in projection mode.
@@ -756,6 +807,7 @@ Blend blend(const std::vector<Entry>& a, const std::vector<Entry>& b, std::vecto
                 continue;
             }
             if (!is_matrix_param_op(op) || len != size_t(entry_count(op))) continue;
+            if ((mode[jb] == 1 || mode[jb] == 2) && camera_copy(b, jb, cam_b)) continue;
             bool changed = false;
             for (size_t p = 0; p < len; p++) changed |= a[ja + p].param != b[jb + p].param;
             if (!changed) continue;
@@ -795,9 +847,18 @@ Blend blend(const std::vector<Entry>& a, const std::vector<Entry>& b, std::vecto
         blend_range(ca[i].first, cb[j].first, cb[j].entries);
         if (cam_b != SIZE_MAX && cam_b >= cb[j].first && cam_b < cb[j].first + cb[j].entries) cam_blended = true;
     }
-    if (!cam_blended && cam_a != SIZE_MAX && cam_b != SIZE_MAX && a[cam_a].op == b[cam_b].op) {
+    const bool cameras = cam_a != SIZE_MAX && cam_b != SIZE_MAX && a[cam_a].op == b[cam_b].op &&
+                         cam_a + entry_count(a[cam_a].op) <= a.size() && cam_b + entry_count(b[cam_b].op) <= b.size();
+    if (!cam_blended && cameras) {
+        blend_range(cam_a, cam_b, size_t(entry_count(b[cam_b].op)));
+    }
+    if (cameras) {
         const size_t n = size_t(entry_count(b[cam_b].op));
-        if (cam_a + n <= a.size() && cam_b + n <= b.size()) blend_range(cam_a, cam_b, n);
+        for (size_t i = 0; i < b.size(); i += entry_count(b[i].op)) {
+            if ((mode[i] == 1 || mode[i] == 2) && camera_copy(b, i, cam_b)) {
+                for (size_t k = 0; k < n; k++) out[i + k].param = out[cam_b + k].param;
+            }
+        }
     }
     Blend result{blended, snapped, false};
     if (int64_t(num) * 2 < den) switch_halfway(a, b, ca, cb, pairs, out, result);

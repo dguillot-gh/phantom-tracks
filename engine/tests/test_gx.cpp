@@ -47,6 +47,35 @@ std::vector<Entry> scene(int32_t camera_x, const std::vector<Object>& objects) {
     return s;
 }
 
+// The rays of one effect (an item found), as the game draws them: each set to identity, moved by nothing, then placed
+// by a matrix -- all in one place, turned each its way; or the camera multiplied onto identity and then placed. One
+// dies at the front of the run: each of the others blends with itself, not with the one that was next to it.
+std::vector<Entry> ray_scene(int32_t camera_x, const std::vector<double>& angles, bool on_camera, uint32_t lift = 0) {
+    std::vector<Entry> s = {{0x10, 2}};
+    const auto fix = [](double v) { return uint32_t(int32_t(std::lround(v * 4096))); };
+    const uint32_t camera[12] = {0x1000, 0, 0, 0, 0x1000, 0, 0, 0, 0x1000, uint32_t(camera_x), 0, 0};
+    for (const uint32_t p : camera) s.push_back({0x17, p});
+    s.push_back({0x10, 1});
+    for (const double angle : angles) {
+        s.push_back({0x29, 1});
+        s.push_back({0x15, 0});
+        for (int k = 0; k < 3; k++) s.push_back({0x1C, k == 1 ? lift : 0});
+        if (on_camera)
+            for (const uint32_t p : camera) s.push_back({0x19, p});
+        const double c = std::cos(angle) * 0.5, n = std::sin(angle) * 0.5;
+        const uint32_t m[12] = {fix(c), fix(n), 0, fix(-n), fix(c), 0, 0, 0, 0x1000,
+                                on_camera ? 0x2000u : uint32_t(0x2000 + camera_x), 0x1000, uint32_t(-0x6000)};
+        for (const uint32_t p : m) s.push_back({0x19, p});
+        s.push_back({0x20, 0x7FFF});
+        s.push_back({0x40, 0});
+        for (int v = 0; v < 3; v++) s.push_back({0x23, 0x00100010}), s.push_back({0x23, 0x10});
+        s.push_back({0x41, 0});
+    }
+    s.push_back({0x11, 0}), s.push_back({0x15, 0}), s.push_back({0x12, 1});
+    s.push_back({0x50, 0});
+    return s;
+}
+
 // The parameter of the n-th command with opcode `op` (its first parameter + k).
 uint32_t param(const std::vector<Entry>& s, uint8_t op, int n, int k = 0) {
     for (size_t i = 0; i < s.size(); i += ntr::gx::entry_count(s[i].op))
@@ -547,6 +576,96 @@ void test_pacer_restarts() {
     CHECK(pacer.shown(201.0, 21) == 21.0);
 }
 
+void test_rays_of_one_effect() {
+    const std::vector<double> all = {0.2, 1.1, 2.3, 3.0, 4.4, 5.6};
+    const std::vector<double> later(all.begin() + 1, all.end());
+    for (const bool on_camera : {false, true})
+        for (const int32_t moved : {0, 0x500}) {
+            const auto a = ray_scene(0, all, on_camera), b = ray_scene(moved, later, on_camera);
+            auto out = b;
+            const auto r = ntr::gx::blend(a, b, out, 1, 2);
+            CHECK(!r.cut && r.snapped == 0);
+            for (size_t k = 0; k < later.size(); k++) {
+                const int at = int(on_camera ? 2 * k + 1 : k);
+                for (int p = 0; p < 9; p++)  // (turned as it was: not on its way to another)
+                    CHECK(std::abs(int32_t(param(out, 0x19, at, p)) - int32_t(param(b, 0x19, at, p))) <= 2);
+                const int32_t x = on_camera ? 0x2000 : 0x2000 + moved / 2;
+                CHECK(std::abs(int32_t(param(out, 0x19, at, 9)) - x) <= 2);
+                if (on_camera)  // the camera's copy is the blended camera, as every load of it
+                    for (int p = 0; p < 12; p++) CHECK(param(out, 0x19, 2 * int(k), p) == param(out, 0x17, 0, p));
+            }
+        }
+    // The glows of flames: moved in the view first, then set on the camera. One goes out of view at the front of the run
+    // and one comes into it at the end: the others are themselves, and the new one is where it is, not moved twice.
+    {
+        const auto places = [](std::vector<Entry> s, const std::vector<uint32_t>& x) {
+            size_t n = 0;
+            for (Entry& e : s)
+                if (e.op == 0x19 && e.param == 0x2000) e.param = x[n++];
+            CHECK(n == x.size());
+            return s;
+        };
+        const auto a = places(ray_scene(0, {0, 0, 0}, true, 409), {0x8000, 0x10000, 0x18000});
+        const auto b = places(ray_scene(0x600, {0, 0, 0}, true, 409), {0x10000, 0x18000, 0x60000});
+        auto out = b;
+        const auto r = ntr::gx::blend(a, b, out, 1, 2);
+        CHECK(!r.cut && r.snapped == 0);
+        const uint32_t want[3] = {0x10000, 0x18000, 0x60000};
+        for (int k = 0; k < 3; k++) {
+            CHECK(param(out, 0x1C, k, 0) == 0 && param(out, 0x1C, k, 1) == 409 && param(out, 0x1C, k, 2) == 0);
+            CHECK(param(out, 0x19, 2 * k, 9) == 0x300);      // the camera, blended
+            CHECK(param(out, 0x19, 2 * k + 1, 9) == want[k]);  // and the glow's own place in the world
+        }
+    }
+    // The glows of torches: a step towards the viewer, and then their place in view. One comes into it at the front of the
+    // run: the others stay on their torches, as they were all in one place by that step alone.
+    {
+        const auto torches = [](std::vector<Entry> s, const std::vector<uint32_t>& x) {
+            size_t n = 0, steps = 0;
+            for (size_t i = 0; i < s.size(); i++) {
+                if (s[i].op == 0x1C && i + 2 < s.size() && s[i + 2].op == 0x1C && s[i - 1].op == 0x15) s[i + 2].param = 0x4CD, steps++;
+                if (s[i].op == 0x19 && s[i].param == 0x2000) s[i].param = x[n++];
+            }
+            CHECK(n == x.size() && steps == x.size());
+            return s;
+        };
+        const auto a = torches(ray_scene(0, {0, 0}, false), {0x8000, 0x10000});
+        const auto b = torches(ray_scene(0, {0, 0, 0}, false), {0x400, 0x8400, 0x10400});
+        auto out = b;
+        const auto r = ntr::gx::blend(a, b, out, 1, 2);
+        CHECK(!r.cut && r.snapped == 0);
+        const uint32_t want[3] = {0x400, 0x8200, 0x10200};
+        for (int k = 0; k < 3; k++) CHECK(param(out, 0x1C, k, 2) == 0x4CD && param(out, 0x19, k, 9) == want[k]);
+    }
+    // A newborn one set on the camera (its chunk pairs with nothing) is seen by the blended camera too.
+    {
+        const auto a = ray_scene(0, {0.2}, true);
+        auto b = ray_scene(0x600, {0.2, 2.0}, true);
+        int seen = 0;
+        for (size_t i = 0; i < b.size(); i++)
+            if (b[i].op == 0x19 && b[i].param == 0x2000 && ++seen == 2) b[i].param = 0x40000;  // (far from the other)
+        CHECK(seen == 2);
+        auto out = b;
+        ntr::gx::blend(a, b, out, 1, 2);
+        CHECK(param(out, 0x17, 0, 9) == 0x300);
+        for (const int at : {0, 2}) CHECK(param(out, 0x19, at, 9) == 0x300);
+        CHECK(param(out, 0x19, 3, 9) == 0x40000);
+    }
+    // Being in another place still outweighs any turn: two that each turned half round stay themselves.
+    const auto two = [](double turn) {
+        std::vector<Entry> s = ray_scene(0, {turn}, true), t = ray_scene(0, {turn + 3.14159}, true);
+        for (Entry& e : t)
+            if (e.op == 0x19 && e.param == 0x2000) e.param = 0x2800;  // (half a unit beside)
+        s.resize(s.size() - 4);
+        s.insert(s.end(), t.begin() + 14, t.end());
+        return s;
+    };
+    const auto a = two(0), b = two(3.14159);
+    auto out = b;
+    ntr::gx::blend(a, b, out, 1, 2);
+    CHECK(param(out, 0x19, 1, 9) == 0x2000 && param(out, 0x19, 3, 9) == 0x2800);
+}
+
 int main() {
     test_param_counts();
     test_same_opcodes_blend();
@@ -576,6 +695,7 @@ int main() {
     test_halfway_unsafe_gap_left();
     test_pacer_even_pace();
     test_pacer_restarts();
+    test_rays_of_one_effect();
     if (failures) {
         std::fprintf(stderr, "%d failure(s)\n", failures);
         return 1;
