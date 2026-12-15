@@ -61,6 +61,7 @@
 
 #include "cpu_info.hpp"
 #include "dev_menu.hpp"
+#include "file_write.hpp"
 #include "save_sink.hpp"
 #include "dev_save.hpp"
 #include "dev_states.hpp"
@@ -272,20 +273,7 @@ std::vector<uint8_t> read_file(const fs::path& p) {
     return out;
 }
 
-// Writes through a temporary file, so a crash mid-write never leaves a half-written save.
-bool write_file_atomic(const fs::path& p, const std::vector<uint8_t>& data) {
-    std::error_code ec;
-    fs::create_directories(p.parent_path(), ec);
-    const fs::path tmp = p.string() + ".tmp";
-    {
-        std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
-        if (!f) return false;
-        f.write(reinterpret_cast<const char*>(data.data()), std::streamsize(data.size()));
-        if (!f) return false;
-    }
-    fs::rename(tmp, p, ec);
-    return !ec;
-}
+using ntr::write_file_atomic;
 
 // ---- firmware language (DS UserData.Settings bits 0..2): -1 auto (system locale, else English) ---------------------
 // (Ported from Phantom Hourglass Recomp's language selector by Chouette, PR #6.)
@@ -487,9 +475,7 @@ Settings load_settings(const fs::path& p) {
 }
 
 void save_settings(const fs::path& p, const Settings& s) {
-    std::error_code ec;
-    fs::create_directories(p.parent_path(), ec);
-    std::ofstream f(p, std::ios::trunc);
+    std::ostringstream f;
     f << "# Spirit Tracks recomp settings\n";
     f << "layout=" << (s.layout == Layout::Top ? "top" : s.layout == Layout::Both ? "both" : s.layout == Layout::Single ? "single" : "bottom") << "\n";
     f << "fullscreen=" << (s.fullscreen ? 1 : 0) << "\n";
@@ -538,6 +524,7 @@ void save_settings(const fs::path& p, const Settings& s) {
     if (s.map_place.custom) f << "minimap_place=" << ntr::minimap::format(s.map_place) << "\n";
 #endif
     if (s.dev) f << "dev=1\n";  // (developer only: written back only when set)
+    ntr::write_file_atomic(p, f.str());
 }
 
 ntr::VideoSettings video_for(const Settings& s) {

@@ -5,8 +5,11 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <sstream>
 #include <string>
 #include <vector>
+
+#include "file_write.hpp"
 
 namespace ntr::suite_cfg {
 
@@ -24,10 +27,9 @@ inline std::map<std::string, std::string> load_ini(const std::filesystem::path& 
 }
 
 inline void save_ini(const std::filesystem::path& p, const std::map<std::string, std::string>& m) {
-    std::error_code ec;
-    std::filesystem::create_directories(p.parent_path(), ec);
-    std::ofstream f(p, std::ios::trunc);
+    std::ostringstream f;
     for (const auto& [k, v] : m) f << k << '=' << v << '\n';
+    ntr::write_file_atomic(p, f.str());
 }
 
 inline std::map<std::string, std::string> merged_for_game(const std::filesystem::path& shared_ini,
