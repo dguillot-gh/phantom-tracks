@@ -127,6 +127,9 @@ endif()
 add_executable(test_save_sink ${NTR_ENGINE_DIR}/tests/test_save_sink.cpp ${NTR_ENGINE_DIR}/frontend/src/save_sink.cpp)
 target_include_directories(test_save_sink PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME save_sink COMMAND test_save_sink)
+add_executable(test_cursor_hide ${NTR_ENGINE_DIR}/tests/test_cursor_hide.cpp)
+target_include_directories(test_cursor_hide PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME cursor_hide COMMAND test_cursor_hide)
 
 # The dev sandbox's save (frontend/src/dev_save.cpp): unpacking what tools/embed_dev_save.py packs (no SDL needed).
 add_executable(test_dev_save ${NTR_ENGINE_DIR}/tests/test_dev_save.cpp ${NTR_ENGINE_DIR}/frontend/src/dev_save.cpp)

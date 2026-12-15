@@ -60,6 +60,7 @@
 #include <vector>
 
 #include "cpu_info.hpp"
+#include "cursor_hide.hpp"
 #include "dev_menu.hpp"
 #include "save_sink.hpp"
 #include "dev_save.hpp"
@@ -3773,6 +3774,7 @@ int main(int argc, char** argv) {
 
     // ---- main loop: events, input, the menu, saving (and on Android, drawing) ----
     std::vector<SDL_Gamepad*> pads;
+    [[maybe_unused]] ntr::CursorHide cursor_hide;
     TextControls text_shown = {ntr::bmg::kPad, {{"", ""}}};  // (none yet: the first frame sets them)
     std::string title_key_shown = "Start";
     ntr::HintKeys hint_keys_shown = {"?", "?", "?", "?", "?", "?"};
@@ -4550,6 +4552,24 @@ int main(int argc, char** argv) {
             pad_held |= gamepad_buttons(p, settings.stick, settings.buttons, train_binds);
             pad_buttons |= gamepad_buttons(p, true, settings.buttons, train_binds);  // (its buttons, never its stick)
         }
+#ifndef __ANDROID__
+        if (!testing) {
+            bool pad_active = pad_held != 0;
+            if (!pad_active) {
+                for (SDL_Gamepad* p : pads) {
+                    for (const SDL_GamepadAxis ax : {SDL_GAMEPAD_AXIS_LEFTX, SDL_GAMEPAD_AXIS_LEFTY,
+                                                     SDL_GAMEPAD_AXIS_RIGHTX, SDL_GAMEPAD_AXIS_RIGHTY})
+                        if (std::abs(SDL_GetGamepadAxis(p, ax)) > 8000) pad_active = true;
+                    for (const SDL_GamepadAxis tr : {SDL_GAMEPAD_AXIS_LEFT_TRIGGER, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER})
+                        if (SDL_GetGamepadAxis(p, tr) > 12000) pad_active = true;
+                }
+            }
+            float at_x = 0, at_y = 0;
+            SDL_GetGlobalMouseState(&at_x, &at_y);
+            if (const bool hide = cursor_hide.frame(pad_active, at_x, at_y, SDL_GetTicks()); hide == SDL_CursorVisible())
+                hide ? SDL_HideCursor() : SDL_ShowCursor();
+        }
+#endif
         {  // the train's actions held: its own buttons and keys (vehicle_binds.hpp)
             uint32_t tb = 0;
             if (on_train && !menu_open) {
