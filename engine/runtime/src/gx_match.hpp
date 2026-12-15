@@ -67,6 +67,7 @@ struct Blend {
     size_t blended = 0;   // parameters changed (0: nothing to interpolate)
     size_t snapped = 0;   // matrix commands that jumped, left as they are in `b`
     bool cut = false;
+    bool camera_unaligned = false;
     size_t dropped = 0;   // before half way: the newer scene's vertex lists left out (it alone has them)
     size_t restored = 0;  // before half way: the older scene's chunks drawn (it alone had them)
     bool changed() const { return blended || dropped || restored; }

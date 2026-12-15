@@ -32,8 +32,37 @@ int param_count(uint8_t op) {
     }
 }
 
+namespace {
+
+bool keyless(uint8_t op) { return (op >= 0x11 && op <= 0x14) || (op >= 0x30 && op <= 0x34) || op == 0x60; }
+
+// The camera: the first matrix load in position mode.
+size_t camera_load(const std::vector<Entry>& e) {
+    uint32_t mode = 0;
+    for (size_t i = 0; i < e.size(); i += entry_count(e[i].op)) {
+        if (e[i].op == 0x10) mode = e[i].param & 3;
+        if ((e[i].op == 0x16 || e[i].op == 0x17) && (mode == 1 || mode == 2)) return i;
+    }
+    return SIZE_MAX;
+}
+
+}  // namespace
+
 std::vector<Chunk> chunks(const std::vector<Entry>& e) {
     std::vector<Chunk> out;
+    // End the camera load's own chunk after it so whatever object is drawn first gets the key its twins get, unless
+    // the stream is a standalone view-space sprite/model run (polygon/vertex right after load, closed by mode 0 + identity).
+    const size_t cam = camera_load(e);
+    size_t after_camera = cam == SIZE_MAX ? SIZE_MAX : cam + entry_count(e[cam].op);
+    if (after_camera < e.size() && (e[after_camera].op == 0x29 || e[after_camera].op == 0x40)) {
+        for (size_t k = after_camera; k < e.size(); k += entry_count(e[k].op)) {
+            if (e[k].op == 0x41) {
+                if (k + 2 < e.size() && e[k + 1].op == 0x10 && e[k + 1].param == 0 && e[k + 2].op == 0x15)
+                    after_camera = SIZE_MAX;
+                break;
+            }
+        }
+    }
     uint8_t prev_op = 0;
     uint32_t mode = 0;
     uint64_t h = 0;
@@ -57,7 +86,7 @@ std::vector<Chunk> chunks(const std::vector<Entry>& e) {
         // trailing matrix cleanup after an object doesn't leak into the next object's key. Keep SWAP_BUFFERS (0x50)
         // in its own chunk so the last object keeps the same key as earlier instances.
         const bool starts = op == 0x10 || op == 0x12 || op == 0x14 || op == 0x15 || op == 0x16 || op == 0x17;
-        if (out.empty() || op == 0x50 ||
+        if (out.empty() || op == 0x50 || i == after_camera ||
             (starts && (!is_matrix_op(prev_op) || prev_op == 0x13 || prev_op == 0x11 || prev_op == 0x15))) {
             if (!out.empty()) store_pose(out.back());
             out.push_back({0, i, 0});
@@ -68,7 +97,7 @@ std::vector<Chunk> chunks(const std::vector<Entry>& e) {
             h ^= v;
             h *= 1099511628211ull;
         };
-        mix(op);
+        if (!keyless(op)) mix(op);
         if (op == 0x10) {
             mode = e[i].param & 3;
             mix(e[i].param);
@@ -266,17 +295,6 @@ bool jumped(const std::vector<Entry>& a, size_t ia, const std::vector<Entry>& b,
         if (std::abs(d) > (translation ? kJumpTranslation : kJumpLinear)) return true;
     }
     return false;
-}
-
-// The camera: the first matrix load in position mode (a change of the projection is checked on its own:
-// projection_jumped).
-size_t camera_load(const std::vector<Entry>& e) {
-    uint32_t mode = 0;
-    for (size_t i = 0; i < e.size(); i += entry_count(e[i].op)) {
-        if (e[i].op == 0x10) mode = e[i].param & 3;
-        if ((e[i].op == 0x16 || e[i].op == 0x17) && (mode == 1 || mode == 2)) return i;
-    }
-    return SIZE_MAX;
 }
 
 // The projection: the first matrix load in projection mode.
@@ -682,7 +700,11 @@ Blend blend(const std::vector<Entry>& a, const std::vector<Entry>& b, std::vecto
         return uint32_t(int32_t(from + (to - from) * (den - num) / den));
     };
     // The matrix mode each command of `b` runs in: object matrices are the ones in the position modes.
-    std::vector<uint8_t> mode(b.size(), 0);
+    std::vector<uint8_t> mode_a(a.size(), 0), mode(b.size(), 0);
+    for (size_t i = 0, m = 0; i < a.size(); i += entry_count(a[i].op)) {
+        if (a[i].op == 0x10) m = a[i].param & 3;
+        mode_a[i] = uint8_t(m);
+    }
     // For texture coordinates: the texture (TEXIMAGE_PARAM) each command of `b` is drawn with, and the polygon (vertex
     // list, BEGIN_VTXS .. END_VTXS) it belongs to: texture coordinates set before a BEGIN_VTXS are for its list.
     std::vector<uint32_t> tex(b.size(), 0), list(b.size(), 0);
@@ -787,19 +809,41 @@ Blend blend(const std::vector<Entry>& a, const std::vector<Entry>& b, std::vecto
             }
         }
     };
+    const auto blend_chunks = [&](const Chunk& x, const Chunk& y) {
+        if (x.entries == y.entries) {
+            blend_range(x.first, y.first, y.entries);
+            return;
+        }
+        if (x.key != y.key) return;
+        size_t ja = x.first, jb = y.first;
+        const size_t ea = std::min(x.first + x.entries, a.size());
+        const size_t eb = std::min(y.first + y.entries, b.size());
+        for (;;) {
+            while (ja < ea && !is_matrix_param_op(a[ja].op) && a[ja].op != 0x22) ja += entry_count(a[ja].op);
+            while (jb < eb && !is_matrix_param_op(b[jb].op) && b[jb].op != 0x22) jb += entry_count(b[jb].op);
+            if (ja >= ea || jb >= eb) break;
+            if (a[ja].op != b[jb].op || mode_a[ja] != mode[jb]) break;
+            if (a[ja].op == 0x22) blended += blend_texcoord(ja, jb);
+            else blend_range(ja, jb, size_t(entry_count(b[jb].op)));
+            ja += entry_count(a[ja].op), jb += entry_count(b[jb].op);
+        }
+    };
     const std::vector<Chunk> ca = chunks(a), cb = chunks(b);
     const std::vector<std::pair<size_t, size_t>> pairs = align(ca, cb);
     bool cam_blended = false;
     for (const auto& [i, j] : pairs) {
-        if (ca[i].entries != cb[j].entries) continue;
-        blend_range(ca[i].first, cb[j].first, cb[j].entries);
+        blend_chunks(ca[i], cb[j]);
         if (cam_b != SIZE_MAX && cam_b >= cb[j].first && cam_b < cb[j].first + cb[j].entries) cam_blended = true;
     }
+    bool camera_unaligned = false;
     if (!cam_blended && cam_a != SIZE_MAX && cam_b != SIZE_MAX && a[cam_a].op == b[cam_b].op) {
         const size_t n = size_t(entry_count(b[cam_b].op));
-        if (cam_a + n <= a.size() && cam_b + n <= b.size()) blend_range(cam_a, cam_b, n);
+        if (cam_a + n <= a.size() && cam_b + n <= b.size()) {
+            camera_unaligned = true;
+            blend_range(cam_a, cam_b, n);
+        }
     }
-    Blend result{blended, snapped, false};
+    Blend result{blended, snapped, false, camera_unaligned};
     if (int64_t(num) * 2 < den) switch_halfway(a, b, ca, cb, pairs, out, result);
     return result;
 }

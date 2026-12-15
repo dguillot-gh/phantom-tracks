@@ -534,6 +534,74 @@ void test_pacer_even_pace() {
 }
 
 // Too few scenes, or a pause: the newest scene as it is, until the clock has a steady stream again.
+// The scene with a polygon attribute set before the camera load (it then belongs to the camera's run of commands).
+std::vector<Entry> with_prefix(std::vector<Entry> s, uint32_t attr) {
+    s.insert(s.begin() + 1, Entry{0x29, attr});
+    return s;
+}
+
+void test_camera_with_new_first_object() {
+    // A new object drawn first, right after the camera: the camera and the others still blend.
+    const auto a = scene(0, {{1, 0x1000}, {2, 0x1000}});
+    const auto b = scene(0x2000, {{3, 0x5000}, {1, 0x3000}, {2, 0x3000}});
+    auto out = b;
+    const auto r = ntr::gx::blend(a, b, out, 1, 2);
+    CHECK(!r.cut);
+    CHECK(param(out, 0x17, 0, 9) == 0x1000);
+    CHECK(param(out, 0x1C, 0) == 0x5000);
+    CHECK(param(out, 0x1C, 1) == 0x2000);
+    CHECK(param(out, 0x1C, 2) == 0x2000);
+    // Also when the camera load has no MTX_STORE after it (lights/first object follow directly).
+    const auto direct = [](int32_t cam_x, const std::vector<Object>& objs) {
+        std::vector<Entry> s = {{0x10, 2}};
+        const uint32_t camera[12] = {0x1000, 0, 0, 0, 0x1000, 0, 0, 0, 0x1000, uint32_t(cam_x), 0, 0};
+        for (uint32_t p : camera) s.push_back({0x17, p});
+        for (const Object& o : objs) {
+            s.push_back({0x11, 0});
+            s.push_back({0x1C, uint32_t(o.x)}), s.push_back({0x1C, 0}), s.push_back({0x1C, 0});
+            s.push_back({0x29, o.attr});
+            s.push_back({0x40, 0});
+            s.push_back({0x23, 0x00100010}), s.push_back({0x23, 0x10});
+            s.push_back({0x41, 0});
+            s.push_back({0x12, 1});
+        }
+        s.push_back({0x50, 0});
+        return s;
+    };
+    const auto da = direct(0, {{1, 0x1000}, {2, 0x1000}});
+    const auto db = direct(0x2000, {{3, 0x5000}, {1, 0x3000}, {2, 0x3000}});
+    auto dout = db;
+    const auto dr = ntr::gx::blend(da, db, dout, 1, 2);
+    CHECK(!dr.cut);
+    CHECK(param(dout, 0x17, 0, 9) == 0x1000);
+    CHECK(param(dout, 0x1C, 0) == 0x5000);
+    CHECK(param(dout, 0x1C, 1) == 0x2000);
+    CHECK(param(dout, 0x1C, 2) == 0x2000);
+}
+
+void test_camera_unaligned_run() {
+    // Whatever runs with the camera load changes: the camera still blends.
+    const auto a = with_prefix(scene(0, {{1, 0x1000}}), 1);
+    const auto b = with_prefix(scene(0x2000, {{1, 0x3000}, {2, 0x5000}}), 2);
+    auto out = b;
+    const auto r = ntr::gx::blend(a, b, out, 1, 2);
+    CHECK(!r.cut);
+    CHECK(param(out, 0x17, 0, 9) == 0x1000);
+    CHECK(param(out, 0x1C, 0) == 0x2000);
+}
+
+void test_camera_chunk_unpaired() {
+    // The camera's own chunk pairs with nothing (the matrix mode it is loaded in changed): the camera still blends.
+    auto a = scene(0, {{1, 0x1000}});
+    a[0].param = 1;  // position-only mode, where `b` uses position and vector
+    const auto b = scene(0x2000, {{1, 0x3000}});
+    auto out = b;
+    const auto r = ntr::gx::blend(a, b, out, 1, 2);
+    CHECK(!r.cut);
+    CHECK(r.camera_unaligned);
+    CHECK(param(out, 0x17, 0, 9) == 0x1000);
+}
+
 void test_pacer_restarts() {
     ntr::gx::Pacer pacer;
     pacer.arrived(1, 10);
@@ -576,6 +644,9 @@ int main() {
     test_halfway_unsafe_gap_left();
     test_pacer_even_pace();
     test_pacer_restarts();
+    test_camera_with_new_first_object();
+    test_camera_unaligned_run();
+    test_camera_chunk_unpaired();
     if (failures) {
         std::fprintf(stderr, "%d failure(s)\n", failures);
         return 1;
