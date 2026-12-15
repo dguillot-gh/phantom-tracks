@@ -47,6 +47,31 @@ std::vector<Entry> scene(int32_t camera_x, const std::vector<Object>& objects) {
     return s;
 }
 
+// A scene drawn the way Phantom Hourglass draws shadows and skinned models: each object loads the camera matrix again
+// and moves from there (scaled too, with `scaled`); its vertices come in `vertex` commands.
+std::vector<Entry> reload_scene(int32_t camera_x, const std::vector<Object>& objects, uint8_t vertex = 0x23,
+                                bool scaled = false) {
+    std::vector<Entry> s;
+    const auto add = [&](uint8_t op, uint32_t p) { s.push_back({op, p}); };
+    const uint32_t camera[12] = {0x1000, 0, 0, 0, 0x1000, 0, 0, 0, 0x1000, uint32_t(camera_x), 0, 0};
+    add(0x10, 2);
+    for (uint32_t p : camera) add(0x17, p);
+    for (const Object& o : objects) {
+        for (uint32_t p : camera) add(0x17, p);  // the camera again
+        add(0x1C, uint32_t(o.x)), add(0x1C, 0), add(0x1C, 0);
+        if (scaled) add(0x1B, 0x2000), add(0x1B, 0x2000), add(0x1B, 0x2000);
+        add(0x29, o.attr);
+        add(0x40, 0);
+        for (int v = 0; v < 3; v++) {
+            add(vertex, 0x00100010);
+            if (ntr::gx::param_count(vertex) == 2) add(vertex, 0x10);
+        }
+        add(0x41, 0);
+    }
+    add(0x50, 0);
+    return s;
+}
+
 // The parameter of the n-th command with opcode `op` (its first parameter + k).
 uint32_t param(const std::vector<Entry>& s, uint8_t op, int n, int k = 0) {
     for (size_t i = 0; i < s.size(); i += ntr::gx::entry_count(s[i].op))
@@ -547,6 +572,30 @@ void test_pacer_restarts() {
     CHECK(pacer.shown(201.0, 21) == 21.0);
 }
 
+void test_camera_reload_follows_camera() {
+    // An object that reloads the camera and pairs with nothing (new in `b`): it stays where it is in `b`, but seen
+    // through the blended camera like everything else.
+    const auto a = reload_scene(0, {{1, 0x1000}});
+    const auto b = reload_scene(0x2000, {{2, 0x3000}}, 0x23, /*scaled=*/true);
+    auto out = b;
+    const auto r = ntr::gx::blend(a, b, out, 1, 2);
+    CHECK(!r.cut);
+    CHECK(param(out, 0x17, 0, 9) == 0x1000);  // the camera
+    CHECK(param(out, 0x17, 1, 9) == 0x1000);  // its reload
+    CHECK(param(out, 0x1C, 0) == 0x3000);
+}
+
+void test_twins_after_camera_reload() {
+    // Objects that each reload the camera are told apart by where they move from there, not by the camera.
+    const auto a = reload_scene(0, {{1, 0x1000}, {1, 0x3000}, {1, 0x5000}});
+    const auto b = reload_scene(0, {{1, 0x3000}, {1, 0x5000}, {1, 0x7000}});
+    auto out = b;
+    ntr::gx::blend(a, b, out, 1, 2);
+    CHECK(param(out, 0x1C, 0) == 0x3000);
+    CHECK(param(out, 0x1C, 1) == 0x5000);
+    CHECK(param(out, 0x1C, 2) == 0x7000);
+}
+
 int main() {
     test_param_counts();
     test_same_opcodes_blend();
@@ -576,6 +625,8 @@ int main() {
     test_halfway_unsafe_gap_left();
     test_pacer_even_pace();
     test_pacer_restarts();
+    test_camera_reload_follows_camera();
+    test_twins_after_camera_reload();
     if (failures) {
         std::fprintf(stderr, "%d failure(s)\n", failures);
         return 1;

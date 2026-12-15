@@ -32,8 +32,35 @@ int param_count(uint8_t op) {
     }
 }
 
+namespace {
+
+// The camera: the first matrix load in position mode (a change of the projection is checked on its own:
+// projection_jumped).
+size_t camera_load(const std::vector<Entry>& e) {
+    uint32_t mode = 0;
+    for (size_t i = 0; i < e.size(); i += entry_count(e[i].op)) {
+        if (e[i].op == 0x10) mode = e[i].param & 3;
+        if ((e[i].op == 0x16 || e[i].op == 0x17) && (mode == 1 || mode == 2)) return i;
+    }
+    return SIZE_MAX;
+}
+
+// Whether the command at e[i] loads the camera matrix again (Phantom Hourglass does before each shadow and each
+// skinned model, then moves from there).
+bool camera_reload(const std::vector<Entry>& e, size_t i, size_t cam) {
+    if (cam == SIZE_MAX || i == cam || e[i].op != e[cam].op) return false;
+    const size_t n = size_t(entry_count(e[cam].op));
+    if (i + n > e.size() || cam + n > e.size()) return false;
+    for (size_t k = 0; k < n; k++)
+        if (e[i + k].param != e[cam + k].param) return false;
+    return true;
+}
+
+}  // namespace
+
 std::vector<Chunk> chunks(const std::vector<Entry>& e) {
     std::vector<Chunk> out;
+    const size_t cam = camera_load(e);
     uint8_t prev_op = 0;
     uint32_t mode = 0;
     uint64_t h = 0;
@@ -53,11 +80,14 @@ std::vector<Chunk> chunks(const std::vector<Entry>& e) {
     for (size_t i = 0; i < e.size();) {
         const uint8_t op = e[i].op;
         const size_t n = std::min<size_t>(entry_count(op), e.size() - i);
+        if (op == 0x10) mode = e[i].param & 3;
         // Split after store/push/identity (0x13/0x11/0x15) so camera setup stays separate from the first object and
-        // trailing matrix cleanup after an object doesn't leak into the next object's key. Keep SWAP_BUFFERS (0x50)
-        // in its own chunk so the last object keeps the same key as earlier instances.
+        // trailing matrix cleanup after an object doesn't leak into the next object's key. Also split at a matrix
+        // load in position mode unless MTX_MODE was just set before it (reloads before shadows and skinned models).
+        // Keep SWAP_BUFFERS (0x50) in its own chunk so the last object keeps the same key as earlier instances.
         const bool starts = op == 0x10 || op == 0x12 || op == 0x14 || op == 0x15 || op == 0x16 || op == 0x17;
-        if (out.empty() || op == 0x50 ||
+        const bool load = (op == 0x16 || op == 0x17) && (mode == 1 || mode == 2) && prev_op != 0x10;
+        if (out.empty() || op == 0x50 || load ||
             (starts && (!is_matrix_op(prev_op) || prev_op == 0x13 || prev_op == 0x11 || prev_op == 0x15))) {
             if (!out.empty()) store_pose(out.back());
             out.push_back({0, i, 0});
@@ -68,16 +98,16 @@ std::vector<Chunk> chunks(const std::vector<Entry>& e) {
             h ^= v;
             h *= 1099511628211ull;
         };
-        mix(op);
+        const bool reload = prev_op != 0x10 && camera_reload(e, i, cam);
+        if (!reload) mix(op);
         if (op == 0x10) {
-            mode = e[i].param & 3;
             mix(e[i].param);
         } else if (op == 0x2A || op == 0x2B) {
             mix(e[i].param);
         } else if (op == 0x29) {
             mix(e[i].param & 0xFFFF);  // without the alpha and polygon ID
         }
-        if (mode != 3 && is_matrix_op(op) && n == size_t(entry_count(op))) {
+        if (mode != 3 && !reload && is_matrix_op(op) && n == size_t(entry_count(op))) {
             const auto fx = [&](size_t k) { return int32_t(e[i + k].param) / 4096.0; };
             const auto mul_lin = [&](const double r[9]) {
                 double next[9]{};
@@ -266,17 +296,6 @@ bool jumped(const std::vector<Entry>& a, size_t ia, const std::vector<Entry>& b,
         if (std::abs(d) > (translation ? kJumpTranslation : kJumpLinear)) return true;
     }
     return false;
-}
-
-// The camera: the first matrix load in position mode (a change of the projection is checked on its own:
-// projection_jumped).
-size_t camera_load(const std::vector<Entry>& e) {
-    uint32_t mode = 0;
-    for (size_t i = 0; i < e.size(); i += entry_count(e[i].op)) {
-        if (e[i].op == 0x10) mode = e[i].param & 3;
-        if ((e[i].op == 0x16 || e[i].op == 0x17) && (mode == 1 || mode == 2)) return i;
-    }
-    return SIZE_MAX;
 }
 
 // The projection: the first matrix load in projection mode.
@@ -756,6 +775,7 @@ Blend blend(const std::vector<Entry>& a, const std::vector<Entry>& b, std::vecto
                 continue;
             }
             if (!is_matrix_param_op(op) || len != size_t(entry_count(op))) continue;
+            if ((mode[jb] == 1 || mode[jb] == 2) && camera_reload(b, jb, cam_b)) continue;
             bool changed = false;
             for (size_t p = 0; p < len; p++) changed |= a[ja + p].param != b[jb + p].param;
             if (!changed) continue;
@@ -795,9 +815,18 @@ Blend blend(const std::vector<Entry>& a, const std::vector<Entry>& b, std::vecto
         blend_range(ca[i].first, cb[j].first, cb[j].entries);
         if (cam_b != SIZE_MAX && cam_b >= cb[j].first && cam_b < cb[j].first + cb[j].entries) cam_blended = true;
     }
-    if (!cam_blended && cam_a != SIZE_MAX && cam_b != SIZE_MAX && a[cam_a].op == b[cam_b].op) {
+    const bool cameras = cam_a != SIZE_MAX && cam_b != SIZE_MAX && a[cam_a].op == b[cam_b].op &&
+                         cam_a + entry_count(a[cam_a].op) <= a.size() && cam_b + entry_count(b[cam_b].op) <= b.size();
+    if (!cam_blended && cameras) {
+        blend_range(cam_a, cam_b, size_t(entry_count(b[cam_b].op)));
+    }
+    if (cameras) {
         const size_t n = size_t(entry_count(b[cam_b].op));
-        if (cam_a + n <= a.size() && cam_b + n <= b.size()) blend_range(cam_a, cam_b, n);
+        for (size_t i = 0; i < b.size(); i += entry_count(b[i].op)) {
+            if ((mode[i] == 1 || mode[i] == 2) && camera_reload(b, i, cam_b)) {
+                for (size_t k = 0; k < n; k++) out[i + k].param = out[cam_b + k].param;
+            }
+        }
     }
     Blend result{blended, snapped, false};
     if (int64_t(num) * 2 < den) switch_halfway(a, b, ca, cb, pairs, out, result);
