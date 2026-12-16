@@ -470,7 +470,7 @@ final class GameMenu {
         final LinearLayout view;
         String label = "";
         View edge, pointer;
-        TextView name, helpView, value;
+        TextView name, helpView, value, verb;
         boolean enabled = true, focusable = true;
         Runnable activate;   // A, or a tap
         IntConsumer step;    // Left / Right (null: none)
@@ -498,6 +498,7 @@ final class GameMenu {
             enabled = false;
             if (name != null) name.setTextColor(DISABLED);
             if (value != null) value.setTextColor(DISABLED);
+            if (verb != null) { verb.setTextColor(DISABLED); verb.setBackground(outlined(CHIP, EDGE, 8)); }
             if (why != null) help(why);
             return this;
         }
@@ -842,29 +843,56 @@ final class GameMenu {
         });
     }
 
-    /** ‹ value ›, then A does it: Left / Right pick (wrapping), A runs. */
-    private Item stepperRow(LinearLayout list, String key, String label, String value, boolean more, IntConsumer move,
-                            Runnable run) {
+    /**
+     * ‹ value › over its own verb button: Left / Right (or the large arrows) only pick, wrapping; the verb, or A,
+     * runs it. A tap anywhere else in the row only focuses it, so missing an arrow can never load or play anything.
+     */
+    private Item stepperRow(LinearLayout list, String key, String label, String value, String verb, boolean more,
+                            IntConsumer move, Runnable run) {
         final LinearLayout box = new LinearLayout(activity);
-        box.setGravity(Gravity.CENTER_VERTICAL);
+        box.setOrientation(LinearLayout.VERTICAL);
+        final LinearLayout line = new LinearLayout(activity);
+        line.setGravity(Gravity.CENTER_VERTICAL);
         final TextView left = arrow("‹"), right = arrow("›");
+        for (final TextView a : new TextView[] {left, right}) {
+            a.setGravity(Gravity.CENTER);
+            a.setPadding(0, 0, 0, px(2));
+            a.setBackground(outlined(CHIP, EDGE, 8));
+        }
+        left.setContentDescription("Previous");
+        right.setContentDescription("Next");
         final TextView v = text(value, 13, TEXT);
         v.setTypeface(Typeface.DEFAULT_BOLD);
-        v.setMaxLines(2);
+        // (no line cap: a story save names the save and both its files, and long lines wrap)
+        v.setGravity(Gravity.CENTER_VERTICAL);
+        v.setMinHeight(px(56));
         v.setPadding(px(10), px(6), px(10), px(6));
         v.setBackground(outlined(CHIP, EDGE, 6));
-        box.addView(left);
-        box.addView(v, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        box.addView(right);
+        line.addView(left, new LinearLayout.LayoutParams(px(56), px(56)));
+        final LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        vlp.setMargins(px(8), 0, px(8), 0);
+        line.addView(v, vlp);
+        line.addView(right, new LinearLayout.LayoutParams(px(56), px(56)));
+        box.addView(line, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        final TextView go = text(verb, 15, INK);
+        go.setTypeface(Typeface.DEFAULT_BOLD);
+        go.setGravity(Gravity.CENTER);
+        go.setBackground(rounded(BRASS, 8));
+        final LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(48));
+        glp.setMargins(0, px(8), 0, 0);
+        box.addView(go, glp);
         final Item it = row(list, key, label, box, true);
         it.value = v;
+        it.verb = go;
         ((LinearLayout.LayoutParams) box.getLayoutParams()).width = ViewGroup.LayoutParams.MATCH_PARENT;
-        it.activate = run;
+        it.activate = run;  // (a controller's A; touch runs it only from the verb button below)
         it.step = more ? d -> {
             move.accept(d);
             refresh();
         } : null;
         final int index = items.size() - 1;
+        it.view.setOnClickListener(x -> setFocus(index, false));  // (the label, help, value and gaps: focus only)
         left.setOnClickListener(x -> {
             setFocus(index, false);
             if (it.enabled && it.step != null) it.step.accept(-1);
@@ -872,6 +900,10 @@ final class GameMenu {
         right.setOnClickListener(x -> {
             setFocus(index, false);
             if (it.enabled && it.step != null) it.step.accept(+1);
+        });
+        go.setOnClickListener(x -> {
+            setFocus(index, false);
+            if (it.enabled && it.activate != null) it.activate.run();
         });
         left.setVisibility(more ? View.VISIBLE : View.INVISIBLE);
         right.setVisibility(more ? View.VISIBLE : View.INVISIBLE);
@@ -1064,7 +1096,7 @@ final class GameMenu {
             toggleRow(list, "flute.duet", null, pad.autoDuet(), pad::setAutoDuet);
             final String[] songs = DsPad.SONG_LABELS;
             fluteSong = Math.max(0, Math.min(songs.length - 1, fluteSong));
-            final Item song = stepperRow(list, "flute.song", null, songs[fluteSong], true,
+            final Item song = stepperRow(list, "flute.song", null, songs[fluteSong], "Play", true,
                     d -> fluteSong = (fluteSong + d + songs.length) % songs.length, () -> {
                         NativeInput.nativePlayFluteSong(fluteSong);
                         close();
@@ -1558,7 +1590,7 @@ final class GameMenu {
             };
             card.setOnClickListener(v -> {
                 setFocus(index, false);
-                chooseSlot(slot);
+                it.activate.run();
             });
             final LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(cardW,
                     ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1656,10 +1688,15 @@ final class GameMenu {
         if (saves != null && saves.length > 0) {
             if (devSaveIdx >= saves.length) devSaveIdx = 0;
             stepperRow(list, "dev.sandbox_saves", "Story saves (" + (devSaveIdx + 1) + "/" + saves.length + ")",
-                    saves[devSaveIdx], saves.length > 1,
+                    saves[devSaveIdx], "Load", saves.length > 1,
                     d -> devSaveIdx = (devSaveIdx + d + saves.length) % saves.length, () -> {
-                        NativeInput.nativeLoadSandboxSave(devSaveIdx);
-                        close();
+                        final int picked = devSaveIdx;
+                        confirm("Load story save?", saves[picked]
+                                + "\n\nThe game starts again on it in the dev sandbox. Your own save is not touched.",
+                                "Load", () -> {
+                                    NativeInput.nativeLoadSandboxSave(picked);
+                                    close();
+                                });
                     });
         }
         // Dev states: a save state of this moment kept apart from the player's slots, and the newest one back.
@@ -1674,7 +1711,7 @@ final class GameMenu {
         final String[] states = NativeInput.nativeTestStates();
         if (states != null && states.length > 0) {
             if (devTestIdx >= states.length) devTestIdx = 0;
-            stepperRow(list, "dev.jump", null, states[devTestIdx] + " (" + (devTestIdx + 1) + "/" + states.length + ")",
+            stepperRow(list, "dev.jump", null, states[devTestIdx] + " (" + (devTestIdx + 1) + "/" + states.length + ")", "Load",
                     states.length > 1, d -> devTestIdx = (devTestIdx + d + states.length) % states.length, () -> {
                         NativeInput.nativeLoadTestState(states[devTestIdx]);
                         close();
@@ -1708,7 +1745,8 @@ final class GameMenu {
             // A game that can warp at once (Spirit Tracks): "Go now" starts the game's own warp there.
             final boolean canGo = NativeInput.nativeWarpNowSupported();
             stepperRow(list, "dev.warp", "Warp to (at the next exit)" + (isArmed ? ": " + armed : ""),
-                    devWarpCourse + ": " + courses[devWarpCourse], courses.length > 1,
+                    devWarpCourse + ": " + courses[devWarpCourse],
+                    isArmed ? "Cancel warp" : canGo ? "Arm or go now" : "Arm warp", courses.length > 1,
                     d -> devWarpCourse = (devWarpCourse + d + courses.length) % courses.length, () -> {
                         if (isArmed) {
                             NativeInput.nativeWarpCancel();

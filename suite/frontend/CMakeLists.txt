@@ -73,6 +73,8 @@ suite_embed_png(SUITE_MARK_SRC ${CMAKE_CURRENT_SOURCE_DIR}/res/hourglass_mark.pn
 
 # Embedded TinyCC + runtime headers + both PH and ST recompiler configs
 set(TCC_DIR ${NTR_ENGINE_DIR}/third_party/tinycc)
+include(${NTR_ENGINE_DIR}/tools/tinycc_id.cmake)  # (NTR_TCC_ID: the object cache's name for TinyCC)
+ntr_tinycc_id(NTR_TCC_ID ${TCC_DIR})
 set(SUITE_TOOLCHAIN_CPP ${CMAKE_CURRENT_BINARY_DIR}/embedded_toolchain_data.cpp)
 file(GLOB_RECURSE SUITE_TOOLCHAIN_INPUTS CONFIGURE_DEPENDS
      ${TCC_DIR}/include/* ${TCC_DIR}/win32/lib/* ${NTR_ENGINE_DIR}/runtime/include/*
@@ -98,7 +100,7 @@ add_executable(PhantomTracks
   ${NTR_ENGINE_SRC}/bug_report.cpp
   ${NTR_ENGINE_SRC}/cpu_info.cpp
   ${NTR_ENGINE_SRC}/log_file.cpp
-  ${NTR_ENGINE_SRC}/game_builder.cpp
+  ${NTR_ENGINE_SRC}/game_builder.cpp ${NTR_ENGINE_SRC}/game_compile.cpp
   ${NTR_ENGINE_SRC}/save_pack.cpp
   ${NTR_ENGINE_SRC}/embedded_toolchain.cpp
   ${SUITE_TOOLCHAIN_CPP}
@@ -119,6 +121,7 @@ target_compile_definitions(PhantomTracks PRIVATE
   NTR_SUITE_BUILD=1
   "NTR_BUILD_LABEL=\"${SUITE_BUILD_LABEL}\""
   "NTR_HD_FONT_NS=suite"
+  "NTR_TCC_ID=\"${NTR_TCC_ID}\""
 )
 target_include_directories(PhantomTracks PRIVATE
   ${NTR_ENGINE_SRC}

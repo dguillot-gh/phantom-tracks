@@ -198,7 +198,7 @@ void game_rows(const MenuState& s, std::vector<MenuRow>& out) {
         song.kind = RowKind::Stepper;
         const int at = std::clamp(s.flute_song, 0, 4);
         song.choices = {"<", kSongs[at], ">", "Play"};
-        song.enabled = {true, true, true, true};
+        song.enabled = {true, false, true, true};  // (the name only shows the pick)
         song.value = kSongs[at];
         song.verb = "Play";
         song.help = "Left and Right pick a song; A plays it and closes the menu. Only while the flute is out.";
@@ -744,7 +744,7 @@ MenuResult choose_row(int id, int c, MenuState& s) {
                 s.flute_song = (std::clamp(s.flute_song, 0, 4) + (c == 0 ? 4 : 1)) % 5;
                 break;
             }
-            return MenuResult::FluteSong;
+            return c == 3 ? MenuResult::FluteSong : MenuResult::None;  // (Play only, not the name)
         case kRowScreen:
             if (c < 0 || c > 3) return MenuResult::None;
             s.layout = ntr::Layout(c);

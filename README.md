@@ -21,6 +21,10 @@ Phantom Tracks - Discord - https://discord.gg/DAjg98HDd
 
 The **Phantom Tracks** suite runs both games from one launcher while keeping each game optional, its saves/states isolated under `games/ph/` and `games/st/`, and its runtime in a separate process. Standalone per-game builds remain supported.
 
+## Controls
+
+What the keyboard, mouse and gamepad do on PC, in both games: [docs/CONTROLS.md](docs/CONTROLS.md).
+
 ## The repository
 
 ```
@@ -41,6 +45,11 @@ python3 games/st/scripts/build.py build --rom "/path/to/your dump.nds" --tests
 ```
 
 or with CMake directly: `cmake --preset release` in `games/ph` or `games/st`.
+
+## Credits
+
+The people behind Phantom Tracks, the earlier work it grew from, and its open source parts are listed in
+[CREDITS.md](CREDITS.md), and on the launcher's About page.
 
 ## License
 

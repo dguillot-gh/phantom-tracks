@@ -161,4 +161,29 @@ public class MenuRowsTest {
         }
         assertTrue("GameMenu builds its rows from MenuRows", found > 30);
     }
+
+    /**
+     * A stepper picks and acts separately (the story saves, test states, warp and flute all share it): large
+     * arrows, its verb on its own line, and the rest of the row focus-only. There is no Android UI harness in
+     * this tree, so this pins the source shape only; the taps themselves still need a phone.
+     */
+    @Test
+    public void stepperRowPicksAndActsSeparately() throws IOException {
+        final String src = new String(Files.readAllBytes(
+                repoFile("engine/android/src/main/java/com/ntrrecomp/engine/GameMenu.java").toPath()), StandardCharsets.UTF_8);
+        final int from = src.indexOf("private Item stepperRow(");
+        final int to = src.indexOf("private Item buttonsRow(", from);
+        assertTrue("stepperRow is there", from >= 0 && to > from);
+        final String body = src.substring(from, to);
+        assertTrue("56dp previous/next targets", body.contains("new LinearLayout.LayoutParams(px(56), px(56))"));
+        assertTrue("the verb has its own 48dp line",
+                body.contains("ViewGroup.LayoutParams.MATCH_PARENT, px(48)"));
+        assertTrue("the row itself only focuses",
+                body.contains("it.view.setOnClickListener(x -> setFocus(index, false));"));
+        assertTrue("touch runs the action only from the verb", body.contains("go.setOnClickListener"));
+        assertFalse("no line cap clipping a save's files", body.contains("setMaxLines"));
+        assertTrue("a story save's Load asks first", src.contains("confirm(\"Load story save?\""));
+        for (final String verb : new String[] {"\"Load\"", "\"Play\"", "\"Cancel warp\""})
+            assertTrue("a visible verb: " + verb, src.contains(verb));
+    }
 }

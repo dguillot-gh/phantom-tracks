@@ -74,13 +74,22 @@ inline bool is_dev_row(int id) { return id >= kRowDev0 && id <= kRowDevLast; }
 inline bool is_pad_bind(int id) { return id >= kRowPadBind0 && id <= kRowPadBindLast; }
 inline bool is_key_bind(int id) { return id >= kRowKeyBind0 && id <= kRowKeyBindLast; }
 
-// A developer row's choice that loses something asks first: Delete a dev state, Debug load.
+// A developer row's choice that loses something asks first: Delete a dev state, Debug load, and a story save's Load
+// (it starts the game again, as on the phone). Cancel is the question's default.
 inline bool dev_choice_asks(int id, int choice) {
-    return (id == int(kRowDev0) + int(ntr::dev::kStateList) && choice == 5) || (id == int(kRowDev0) + int(ntr::dev::kActions) && choice == 1);
+    return (id == int(kRowDev0) + int(ntr::dev::kStateList) && choice == 5) ||
+           (id == int(kRowDev0) + int(ntr::dev::kActions) && choice == 1) ||
+           (id == int(kRowDev0) + int(ntr::dev::kSandboxSaves) && choice == 3);
 }
-inline const char* dev_choice_question(int id) {
-    return id == int(kRowDev0) + int(ntr::dev::kStateList) ? "Delete this dev state? It can't be brought back."
-                                                  : "Load the debug state? Where you are now is lost.";
+inline std::string dev_choice_question(int id, const ntr::dev::State& d) {
+    if (id == int(kRowDev0) + int(ntr::dev::kStateList)) return "Delete this dev state? It can't be brought back.";
+    if (id == int(kRowDev0) + int(ntr::dev::kSandboxSaves)) {
+        const int n = int(d.sandbox_saves.size());
+        const std::string name = n ? d.sandbox_saves[size_t(std::clamp(d.sandbox_pick, 0, n - 1))] : std::string();
+        return "Load this story save" + (name.empty() ? std::string() : " (" + name + ")") +
+               "? The game starts again on it in the dev sandbox. Your own save is not touched.";
+    }
+    return "Load the debug state? Where you are now is lost.";
 }
 
 // What a binding row is waiting for: 0-11 a DS button, 12 Blow, 13 Lid, 14 the Zelda key (Spirit Tracks).

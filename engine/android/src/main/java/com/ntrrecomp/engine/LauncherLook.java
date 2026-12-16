@@ -205,8 +205,10 @@ final class LauncherLook {
     }
 
     boolean handleBack() {
-        if (page != PAGE_CONTROLLER_MAP) return false;
-        if (selectedDsBtn >= 0) {
+        if (page == PAGE_HERO) return false;
+        if (page == PAGE_SETTINGS || page == PAGE_ABOUT) {
+            page = PAGE_HERO;  // cfg still holds the last selected game
+        } else if (selectedDsBtn >= 0) {
             selectedDsBtn = -1;
         } else {
             page = PAGE_SETTINGS;
@@ -1495,8 +1497,65 @@ final class LauncherLook {
             grid.addView(right, new LinearLayout.LayoutParams(-1, -2));
         }
         wrap.addView(grid);
+
+        // Contributor credits below the grid, inside the same scroll view.
+        // The version, GitHub and bug rows above stay separate from the credits,
+        // so updating credits never touches settings or version logic. The
+        // repository LICENSE and NOTICE files are the detailed source of truth.
+        aboutCard(wrap, "Project and contributors", new String[][]{
+                {"dguillot-gh", "Creator and maintainer, the shared engine, both games, and most of everything else."},
+                {"Eladerino", "Performance work, controller and touch controls, menus, the launcher features, and the Switch port."},
+                {"chouette-cc", "Language selection, European release support, HD dialogue text, and achievements."},
+                {"Krutonium", "Linux and Nix builds, and button-controls ROM support."},
+                {"CyrosX", "macOS support and the unified build workflows."},
+                {"Juevan", "Brazilian Portuguese release support, subtitles, and HD text fixes."},
+                {"Vizpok", "A lot of PC improvement work, still being ported over."},
+        }, null);
+        aboutCard(wrap, "Built on earlier work", new String[][]{
+                {"JonathanDC64", "FFCCEOT-Recomp, whose game-agnostic recompiler and DS runtime this engine grew from."},
+                {"LinkFarore", "PH-PC-Recomp and ST-PC-Recomp, an inspiration for this project and the origin of a long list of features and methods, credited part by part in the NOTICE files."},
+                {"zeldaret", "The zeldaret/ph and zeldaret/st decompilation projects, for names and other facts."},
+                {"melonDS", "For the parts of the DS that are not recompiled."},
+        }, null);
+        aboutCard(wrap, "Open source parts", new String[][]{
+                {"Libraries and tools", "TinyCC, LLVM clang and lld, SDL, stb, font8x8, hqx, Hyllian's xBR work, the Inter font, and Kenney's Input Prompts."},
+                {"Android and Windows compiler builds", "Work from Termux and llvm-mingw, with libxml2, zlib, Zstandard, libffi and GNU libiconv."},
+        }, "This is an unofficial fan project. It is not made by, affiliated with or endorsed by Nintendo. "
+                + "No game code, art, music or other game data comes with this program. Each game is built on "
+                + "your own device from your own copy, and anything you build from your copy should stay yours.\n\n"
+                + "Phantom Tracks is free software under GPL-3.0. The LICENSE and NOTICE files in the repository "
+                + "list every part, where it came from, and its licence.\n\n"
+                + "Thank you to everyone who tested builds, reported bugs, and told us plainly when something felt wrong.");
         sv.addView(wrap);
         return sv;
+    }
+
+    /** One full-width About credits card: a title, name and description rows, and an optional note. */
+    private void aboutCard(LinearLayout parent, String title, String[][] rows, String note) {
+        final LinearLayout card = new LinearLayout(a);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(pillDrawable(CARD, BORDER, 12));
+        card.setPadding(dp(16), dp(16), dp(16), dp(16));
+        card.addView(text(title, 15, TEXT, true));
+        for (String[] row : rows) {
+            final LinearLayout r = new LinearLayout(a);
+            r.setOrientation(LinearLayout.VERTICAL);
+            r.setBackground(pillDrawable(BG, BORDER, 8));
+            r.setPadding(dp(10), dp(8), dp(10), dp(8));
+            final LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
+            rlp.setMargins(0, dp(8), 0, 0);
+            r.addView(text(row[0], 13, TEXT, true));
+            r.addView(text(row[1], 11, MUTED, false));
+            card.addView(r, rlp);
+        }
+        if (note != null) {
+            final TextView n = text(note, 11, MUTED, false);
+            n.setPadding(0, dp(10), 0, 0);
+            card.addView(n);
+        }
+        final LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-1, -2);
+        clp.setMargins(0, dp(12), 0, 0);
+        parent.addView(card, clp);
     }
 
     // ---- Settings Row Helpers ---------------------------------------------------------------------------------------

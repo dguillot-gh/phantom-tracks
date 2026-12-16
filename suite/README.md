@@ -29,6 +29,24 @@ One app for **The Legend of Zelda: Phantom Hourglass** and **The Legend of Zelda
   - If your standalone app and `PhantomTracks` share the same signing key, tap **Move from standalone app** inside `PhantomTracks` to copy saves, save states, settings, and ROM directly.
   - If signing keys differ, tap **Move to suite** in the standalone PH/ST app to export a `.zip` save bundle (saves, states, and settings — never the ROM), then tap **Move from standalone app → Import .zip bundle…** in `PhantomTracks` and pick your `.nds` ROM.
 
+## Command Line
+
+Start one game or the other from a terminal or a shortcut, or install and build without the window:
+
+```
+PhantomTracks --game st --continue        continue Spirit Tracks where you left off
+PhantomTracks --game ph --start           start Phantom Hourglass at its title screen
+PhantomTracks --game st                   open the launcher on Spirit Tracks
+PhantomTracks --install path/to/rom.nds   install a ROM and build it, in the terminal
+PhantomTracks --game st --rebuild         build the installed game again
+PhantomTracks --list                      the games, whether each is ready, and the data folder
+PhantomTracks --help                      every option, and the exit codes
+```
+
+Anything after `--` goes to the game: `PhantomTracks --game st --continue -- --fullscreen`. A game that needs building first is built on the usual progress screen and then started. On Windows, `PhantomTracks.exe` is a windowed program, so `cmd` does not wait for it: use `start /wait PhantomTracks.exe --list` to see the output before the prompt returns.
+
+On Android, the same with `adb`: `adb shell am start -n com.phantomtracks.app/.LauncherActivity --es game st --ez continue true` (or `--ez start true`).
+
 ## Data Isolation
 
 - **PC**: `%APPDATA%\PhantomTracks\games\<ph|st>\` (`~/.local/share/PhantomTracks/games/<ph|st>/` on Linux), with shared display defaults in `shared.ini`.

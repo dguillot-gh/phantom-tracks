@@ -4194,6 +4194,7 @@ int main(int argc, char** argv) {
     // The finger on the touch screen (phones, touch PCs): the first one down is the stylus.
     SDL_FingerID finger = 0;
     bool finger_down = false;
+    bool touch_latched = false;  // a press on the touch screen: kept, clamped to its edges, until let go (as PH)
     // In a vehicle (ntr::pad::vehicle_mode) the touch zones take every finger instead (touch_zones.hpp): drawn
     // controls and the game's view. On a PC once a finger has touched the window (a mouse alone needs none).
     ntr::TouchZones zones;
@@ -5159,10 +5160,11 @@ int main(int argc, char** argv) {
         hint_was_down = down;
         if (!down) hint_press = false;
         if (hint_press) down = false;
+        if (!down || !views.bottom_shown) touch_latched = false;
         // (the menu board's corner buttons, drawn away from the touch screen: a press there is on their place on it)
         bool moved_touch = false;
         int moved_x = 0, moved_y = 0;
-        if (single_now && !menu_open && !on_touch && down) {
+        if (single_now && !menu_open && !on_touch && down && !touch_latched) {
             std::lock_guard<std::mutex> lock(shared.hint_mutex);
             moved_touch = shared.single_moved.to_ds(mx, my, moved_x, moved_y) ||
                           shared.single_hud.to_ds(mx, my, moved_x, moved_y);  // (the one-camera scene's HUD)
@@ -5170,7 +5172,7 @@ int main(int argc, char** argv) {
         if (moved_touch) down = false;
         const ntr::Rect* touch_view = ntr::touch_screen(views);
         if (!on_touch && stylus.update(down, touch_view, mx, my))
-            on_touch = true, touch_rect = *touch_view;
+            on_touch = touch_latched = true, touch_rect = *touch_view;
 #ifndef __ANDROID__
         {
             const ntr::PointRect want = ntr::mouse_frame(

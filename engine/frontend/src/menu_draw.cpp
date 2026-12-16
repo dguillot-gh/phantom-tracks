@@ -479,10 +479,20 @@ void Menu::draw(GlPresenter& gl, const MenuState& s, float win_w, float win_h, f
                     gl.round_rect(b.value, 6 * u, kChip);
                     gl.ui_text(b.value.x + b.value.w / 2, b.value.y + b.value.h / 2, 15 * u,
                                ui_fit(15 * u, b.value.w - 16 * u, v), usable ? kText : kDisabled, 1);
-                    if (on && usable) {
-                        const bool can_l = r.kind == RowKind::Stepper ? r.enabled.size() > 0 && r.enabled[0] : r.chosen > 0;
-                        const bool can_r = r.kind == RowKind::Stepper ? r.enabled.size() > 2 && r.enabled[2]
-                                                                      : r.chosen < int(r.choices.size()) - 1;
+                    if (r.kind == RowKind::Stepper) {
+                        // Always drawn as buttons, focused or not: they are the only safe place to pick with a mouse.
+                        const bool can_l = usable && r.enabled.size() > 0 && r.enabled[0];
+                        const bool can_r = usable && r.enabled.size() > 2 && r.enabled[2];
+                        for (const auto& a : {std::pair<const ntr::Rect&, std::pair<int, bool>>{b.left, {2, can_l}},
+                                              std::pair<const ntr::Rect&, std::pair<int, bool>>{b.right, {3, can_r}}}) {
+                            gl.round_rect(a.first, 6 * u, kChip);
+                            gl.round_rect(a.first, 6 * u, on && a.second.second ? kBrass : kEdge, 1 * u);
+                            arrow(gl, a.first.x + a.first.w / 2, a.first.y + a.first.h / 2, 7 * u, a.second.first,
+                                  a.second.second ? (on ? kBrass : kText) : dim(kMuted, 0.4f));
+                        }
+                    } else if (on && usable) {
+                        const bool can_l = r.chosen > 0;
+                        const bool can_r = r.chosen < int(r.choices.size()) - 1;
                         arrow(gl, b.left.x + b.left.w / 2, b.left.y + b.left.h / 2, 5 * u, 2, can_l ? kBrass : dim(kMuted, 0.4f));
                         arrow(gl, b.right.x + b.right.w / 2, b.right.y + b.right.h / 2, 5 * u, 3, can_r ? kBrass : dim(kMuted, 0.4f));
                     }

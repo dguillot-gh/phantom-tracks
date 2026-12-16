@@ -130,7 +130,7 @@ final class MenuRows {
                 "In a duet with a Lokomo, the Spirit Flute plays your part by itself. The flute's song drawer has "
                         + "the same switch.", false, ST, "");
         add("flute.song", GAME, MAIN, "", "Play a song", STEPPER,
-                "Left and Right pick a song; A plays it and closes the menu. Only while the flute is out.", false, ST,
+                "The arrows only pick a song; Play (or A) plays it and closes the menu. Only while the flute is out.", false, ST,
                 "");
         add("zelda.move", GAME, MAIN, "PHANTOM ZELDA", "Phantom Zelda", CHOICE,
                 "The Zelda key (or a controller's D-pad Up) with the stick: Drawn path draws her path, Free move hands "
@@ -297,13 +297,13 @@ final class MenuRows {
         add("dev.sandbox", DEV, MAIN, "DEVELOPER (TESTING ONLY)", "Dev sandbox", BUTTONS,
                 "Start the game again on a 100% save. Your own save is not touched.", false, BOTH_GAMES, "");
         add("dev.sandbox_saves", DEV, MAIN, "", "Story saves", STEPPER,
-                "A save at each point of the game (dev/saves/); Load starts the game again on it in the dev sandbox.",
+                "A save at each point of the game (dev/saves/). The arrows only pick one; Load asks first, then starts the game again on it in the dev sandbox.",
                 false, BOTH_GAMES, "");
         add("dev.states", DEV, MAIN, "", "Dev states", BUTTONS,
                 "A save state of this moment kept apart from your slots, and the newest one back.", false, BOTH_GAMES,
                 "");
         add("dev.jump", DEV, MAIN, "TEST STATES", "Jump to (test states)", STEPPER,
-                "Left and Right pick a test state; A loads it.", false, BOTH_GAMES, "");
+                "The arrows only pick a test state; Load (or A) loads it.", false, BOTH_GAMES, "");
         add("dev.overlay", DEV, MAIN, "DEBUG", "Debug overlay", TOGGLE,
                 "Shows the renderer, the timing and where Link is.", false, BOTH_GAMES, "");
         add("dev.speed", DEV, MAIN, "", "Game speed", CHOICE, "Run the game at 1x, 2x, 4x, or as fast as it can.",
@@ -316,7 +316,7 @@ final class MenuRows {
                 "Debug save keeps this moment as the debug state; Debug load goes back to it (asking first).", false,
                 BOTH_GAMES, "");
         add("dev.warp", DEV, MAIN, "WARP", "Warp to (at the next exit)", STEPPER,
-                "Left and Right pick a place; A arms the warp, taken at the next exit.", false, BOTH_GAMES, "");
+                "The arrows only pick a place; the button below (or A) arms the warp, taken at the next exit.", false, BOTH_GAMES, "");
         add("dev.warp_place", DEV, MAIN, "", "Warp: map and entrance", BUTTONS, "The map in that place.", false,
                 BOTH_GAMES, "");
 

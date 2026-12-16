@@ -16,6 +16,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <span>
 #include <string>
 #include <thread>
 #include <vector>
@@ -35,6 +36,7 @@
 #include "embedded_toolchain.hpp"
 #include "game_builder.hpp"
 #include "game_id.hpp"
+#include "launcher_cli.hpp"
 #include "ntr/game_registry.hpp"
 #include "ntr/rom.hpp"
 #include "pc_launcher.hpp"
@@ -282,30 +284,22 @@ void open_folder_in_os(const fs::path& dir) {
 #endif
 }
 
-bool build_game_with_progress(ntr::launcher::Window& win, const ntr::launcher::View& view, const ntr::GameDescriptor& g,
-                              const fs::path& game_dir, const fs::path& rom_path, const fs::path& mod_path,
-                              const std::string& exe_id) {
+// The first-run build itself, with no window: unpack the toolchain, recompile, compile (Clang where it can, TinyCC
+// otherwise), then note which launcher built it. Shared by the launcher's progress screen and --install / --rebuild in
+// a terminal. Returns "" on success, else what went wrong.
+std::string build_game_core(const ntr::GameDescriptor& g, const fs::path& game_dir, const fs::path& rom_path,
+                            const fs::path& mod_path, const std::string& exe_id, std::atomic<int>& stage,
+                            std::atomic<int>& sub_prog, std::atomic<bool>& using_clang) {
     std::error_code ec;
     const fs::path assets_dir = game_dir / "toolchain_tmp";
     const fs::path work_dir = game_dir / "build_work";
-
-    std::atomic<int> stage{0};       // 0=Unpack, 1=Recompile, 2=Compile, 3=Link
-    std::atomic<int> sub_prog{0};
-#ifdef NTR_PC_CLANG
-    std::atomic<bool> using_clang{ntr::pc_opt_available()};
-#else
-    std::atomic<bool> using_clang{false};
-#endif
-    std::atomic<bool> done{false};
     std::string build_err;
-
-    std::thread worker([&]() {
+    [&] {
         stage = 0;
         sub_prog = 0;
         const std::string unpack_err = ntr::unpack_toolchain(u8(assets_dir));
         if (!unpack_err.empty()) {
             build_err = unpack_err;
-            done = true;
             return;
         }
         sub_prog = 100;
@@ -346,6 +340,32 @@ bool build_game_with_progress(ntr::launcher::Window& win, const ntr::launcher::V
             stage = 3;
             sub_prog = 100;
         }
+    }();
+    fs::remove_all(assets_dir, ec);
+    fs::remove_all(work_dir, ec);
+    if (build_err.empty() && !exe_id.empty()) {
+        const fs::path id_path = ntr::game_id_path(mod_path);
+        fs::create_directories(id_path.parent_path(), ec);
+        std::ofstream(id_path) << exe_id << '\n';
+    }
+    return build_err;
+}
+
+bool build_game_with_progress(ntr::launcher::Window& win, const ntr::launcher::View& view, const ntr::GameDescriptor& g,
+                              const fs::path& game_dir, const fs::path& rom_path, const fs::path& mod_path,
+                              const std::string& exe_id) {
+    std::atomic<int> stage{0};       // 0=Unpack, 1=Recompile, 2=Compile, 3=Link
+    std::atomic<int> sub_prog{0};
+#ifdef NTR_PC_CLANG
+    std::atomic<bool> using_clang{ntr::pc_opt_available()};
+#else
+    std::atomic<bool> using_clang{false};
+#endif
+    std::atomic<bool> done{false};
+    std::string build_err;
+
+    std::thread worker([&]() {
+        build_err = build_game_core(g, game_dir, rom_path, mod_path, exe_id, stage, sub_prog, using_clang);
         done = true;
     });
 
@@ -421,19 +441,94 @@ bool build_game_with_progress(ntr::launcher::Window& win, const ntr::launcher::V
         SDL_Delay(16);
     }
     worker.join();
-    fs::remove_all(assets_dir, ec);
-    fs::remove_all(work_dir, ec);
 
     if (!build_err.empty()) {
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Build failed", build_err.c_str(), nullptr);
         return false;
     }
-    if (!exe_id.empty()) {
-        const fs::path id_path = ntr::game_id_path(mod_path);
-        fs::create_directories(id_path.parent_path(), ec);
-        std::ofstream(id_path) << exe_id << '\n';
-    }
     return true;
+}
+
+// --install / --rebuild: the same build, with its progress as lines in the terminal (a line when the stage or each 10%
+// changes, so a log or a slow ssh session is not flooded).
+bool build_game_in_terminal(const ntr::GameDescriptor& g, const fs::path& game_dir, const fs::path& rom_path,
+                            const fs::path& mod_path, const std::string& exe_id) {
+    std::atomic<int> stage{0};
+    std::atomic<int> sub_prog{0};
+    std::atomic<bool> using_clang{false};
+    std::atomic<bool> done{false};
+    std::string build_err;
+    std::thread worker([&]() {
+        build_err = build_game_core(g, game_dir, rom_path, mod_path, exe_id, stage, sub_prog, using_clang);
+        done = true;
+    });
+    static constexpr const char* kStages[] = {"Unpacking the build toolchain", "Recompiling the ROM to C", "Compiling",
+                                              "Linking"};
+    std::printf("Building %s\n", g.title);
+    int shown_stage = -1, shown_tenth = -1;
+    const auto t0 = std::chrono::steady_clock::now();
+    while (!done) {
+        const int st = std::clamp(stage.load(), 0, 3);
+        const int tenth = std::clamp(sub_prog.load(), 0, 100) / 10;
+        if (st != shown_stage || tenth != shown_tenth) {
+            std::printf("  %s%s %d%%\n", kStages[st], st == 2 ? (using_clang ? " (Clang -O2)" : " (TinyCC)") : "",
+                        tenth * 10);
+            std::fflush(stdout);
+            shown_stage = st;
+            shown_tenth = tenth;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    }
+    worker.join();
+    const auto secs = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - t0).count();
+    if (!build_err.empty()) {
+        std::fprintf(stderr, "Build failed: %s\n", build_err.c_str());
+        return false;
+    }
+    std::printf("%s is built (%lld s).\n", g.title, static_cast<long long>(secs));
+    return true;
+}
+
+// What Install does with a ROM file, for the launcher and --install alike: check it is a supported release of one of
+// the games, then keep a copy in that game's folder. Returns the game, or nullptr with error set.
+const ntr::GameDescriptor* keep_rom_copy(const fs::path& picked, const fs::path& data_root, fs::path& kept,
+                                         std::string& error, const char* only_game = nullptr) {
+    std::error_code ec;
+    const std::vector<uint8_t> bytes = read_bytes(picked);
+    if (bytes.empty()) {
+        error = "Cannot read " + u8(picked);
+        return nullptr;
+    }
+    const auto [matched_game, known] = ntr::game::identify_rom(bytes);
+    if (!matched_game || !known || !known->supported) {
+        const std::string sha = ntr::to_hex(ntr::sha1(bytes));
+        error = "That file is not a supported Phantom Hourglass or Spirit Tracks ROM.\nSHA-1: " + sha;
+        return nullptr;
+    }
+    if (only_game && std::strcmp(matched_game->id, only_game) != 0) {  // (Change ROM: checked before anything is copied)
+        error = "That is a " + std::string(matched_game->title) + " ROM. Nothing was changed.";
+        return nullptr;
+    }
+    const fs::path target_dir = data_root / "games" / matched_game->id;
+    std::string code = known->game_code ? known->game_code : "";
+    for (char& c : code) c = char(std::tolower(static_cast<unsigned char>(c)));
+    kept = target_dir / "rom" / (code + ".nds");
+    fs::create_directories(kept.parent_path(), ec);
+    // (copied beside it first, so a failed copy leaves the old ROM as it was)
+    const fs::path part = kept.string() + ".part";
+    fs::copy_file(picked, part, fs::copy_options::overwrite_existing, ec);
+    if (ec) {
+        error = "Copy failed: " + ec.message();
+        return nullptr;
+    }
+    for (const auto& e : fs::directory_iterator(kept.parent_path(), ec))
+        if (e.path() != part) fs::remove_all(e.path(), ec);
+    fs::rename(part, kept, ec);
+    if (ec) {
+        error = "Copy failed: " + ec.message();
+        return nullptr;
+    }
+    return matched_game;
 }
 
 // Where the game programs packed into this exe are written: <data>/runtime/<this launcher's sha1> (set in main).
@@ -1043,25 +1138,77 @@ int run_screenshots(ntr::launcher::Window& win, const fs::path& dir) {
     return ok == n && proof ? 0 : 1;
 }
 
+#ifdef _WIN32
+// PhantomTracks.exe is a windowed program, so Windows starts it with no console of its own. When a terminal option has
+// something to say, it goes to the console the program was started from (cmd, PowerShell), unless the output was
+// redirected to a file or a pipe, which is kept.
+void attach_parent_console() {
+    static bool attached = false;
+    if (attached) return;
+    attached = true;
+    const auto has = [](DWORD which) {
+        const HANDLE h = GetStdHandle(which);
+        return h != nullptr && h != INVALID_HANDLE_VALUE && GetFileType(h) != FILE_TYPE_UNKNOWN;
+    };
+    const bool out_ok = has(STD_OUTPUT_HANDLE), err_ok = has(STD_ERROR_HANDLE);
+    if ((out_ok && err_ok) || !AttachConsole(ATTACH_PARENT_PROCESS)) return;
+    FILE* f = nullptr;
+    if (!out_ok) freopen_s(&f, "CONOUT$", "w", stdout);
+    if (!err_ok) freopen_s(&f, "CONOUT$", "w", stderr);
+}
+#else
+void attach_parent_console() {}
+#endif
+
+// --list: each game, and whether it is installed and built for this launcher, for scripts and for bug reports.
+int print_game_list(std::span<const ntr::GameDescriptor> games, const fs::path& data_root,
+                    const std::string& exe_id) {
+    std::printf("Data folder: %s\n", u8(data_root).c_str());
+    for (const auto& g : games) {
+        const fs::path gdir = data_root / "games" / g.id;
+        const fs::path rom = kept_rom(gdir, g);
+        const fs::path mod = gdir / "game" / module_filename(g);
+        const char* state = rom.empty()                             ? "not installed"
+                            : ntr::game_is_current(mod, exe_id)     ? "ready"
+                            : fs::exists(mod)                       ? "installed, built by another version (builds on Play)"
+                                                                    : "installed, not built yet (builds on Play)";
+        std::printf("  %-3s %-22s %s\n", g.id, g.title, state);
+    }
+    return ntr::launcher_cli::kOk;
+}
+
 }  // namespace
 
 int main(int argc, char* argv[]) {
-    fs::path data_root = suite_default_data_root();
-    std::string cli_game, cli_shots;
-    bool cli_continue = false;
-    for (int i = 1; i < argc; i++) {
-        const std::string a = argv[i];
-        if (a == "--data-dir" && i + 1 < argc) data_root = fs::u8path(argv[++i]);
-        else if (a == "--game" && i + 1 < argc) cli_game = argv[++i];
-        else if (a == "--continue") cli_continue = true;
-        else if (a == "--screenshots" && i + 1 < argc) cli_shots = argv[++i];
-    }
-
+    namespace cli = ntr::launcher_cli;
     const auto games = ntr::game::registry();
     if (games.empty()) return 1;
 
-    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD | SDL_INIT_AUDIO)) return 1;
+    std::vector<std::string> ids;
+    for (const auto& g : games) ids.push_back(g.id);
+    const cli::Options opt = cli::parse(std::vector<std::string>(argv + 1, argv + argc), ids);
+    const bool terminal_mode = !opt.error.empty() || opt.mode == cli::Mode::Help || opt.mode == cli::Mode::Version ||
+                               opt.mode == cli::Mode::List || opt.mode == cli::Mode::Install ||
+                               opt.mode == cli::Mode::Rebuild;
+    if (terminal_mode) attach_parent_console();
+    if (!opt.error.empty()) {
+        std::fprintf(stderr, "PhantomTracks: %s\n\n%s", opt.error.c_str(), cli::usage_text());
+        return cli::kUsage;
+    }
+    if (opt.mode == cli::Mode::Help) {
+        std::printf("%s", cli::usage_text());
+        return cli::kOk;
+    }
+    if (opt.mode == cli::Mode::Version) {
+        std::printf("Phantom Tracks %s\n", NTR_BUILD_LABEL);
+        return cli::kOk;
+    }
 
+    // (made absolute: the game is handed these paths, and a shortcut may start the launcher from anywhere)
+    const fs::path data_root = opt.data_dir.empty() ? suite_default_data_root() : fs::absolute(fs::u8path(opt.data_dir));
+    const std::string cli_game = opt.game;
+    const bool cli_continue = opt.mode == cli::Mode::Continue;
+    const std::string cli_shots = opt.screenshots;
     const std::string exe_id = current_exe_sha1();
     if (!exe_id.empty()) g_runtime_dir = data_root / "runtime" / exe_id.substr(0, 12);
     int selected = 0;
@@ -1072,22 +1219,64 @@ int main(int argc, char* argv[]) {
             if (cli_game == games[i].id) selected = int(i);
     }
 
-    // Direct CLI launch (--game <id> --continue)
-    if (!cli_game.empty() && cli_continue) {
+    // The terminal options that need no window (they also work over ssh, or on a machine with no display).
+    if (opt.mode == cli::Mode::List) return print_game_list(games, data_root, exe_id);
+    if (opt.mode == cli::Mode::Install) {
+        fs::path kept;
+        std::string err;
+        const ntr::GameDescriptor* g = keep_rom_copy(fs::u8path(opt.rom), data_root, kept, err);
+        if (!g) {
+            std::fprintf(stderr, "%s\n", err.c_str());
+            return cli::kCannotStart;
+        }
+        const fs::path gdir = data_root / "games" / g->id;
+        return build_game_in_terminal(*g, gdir, kept, gdir / "game" / module_filename(*g), exe_id) ? cli::kOk
+                                                                                                    : cli::kCannotStart;
+    }
+    if (opt.mode == cli::Mode::Rebuild) {
+        const auto& g = games[size_t(selected)];
+        const fs::path gdir = data_root / "games" / g.id;
+        const fs::path rom = kept_rom(gdir, g);
+        if (rom.empty()) {
+            std::fprintf(stderr, "%s is not installed (PhantomTracks --install <rom.nds>)\n", g.title);
+            return cli::kCannotStart;
+        }
+        return build_game_in_terminal(g, gdir, rom, gdir / "game" / module_filename(g), exe_id) ? cli::kOk
+                                                                                               : cli::kCannotStart;
+    }
+
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD | SDL_INIT_AUDIO)) return 1;
+
+    // Straight into a game (--game <id> --continue or --start), with the player's settings as Play / Continue passes
+    // them. A game that is installed but not built for this version is built first, on the usual progress screen. With
+    // no ROM installed, or no game program beside the launcher, the launcher opens on that game instead, as before.
+    if (opt.mode == cli::Mode::Continue || opt.mode == cli::Mode::Start) {
         const auto& g = games[size_t(selected)];
         const fs::path gdir = data_root / "games" / g.id;
         const fs::path rom = kept_rom(gdir, g);
         const fs::path mod = gdir / "game" / module_filename(g);
         const fs::path exe = find_runtime_exe(g);
-        // (a game another version built: the launcher opens instead, and its Play builds it again)
-        if (!rom.empty() && ntr::game_is_current(mod, exe_id) && !exe.empty()) {
-            // The player's settings, as Play/Continue passes them.
+        if (!rom.empty() && !exe.empty()) {
+            bool ready = ntr::game_is_current(mod, exe_id);
+            if (!ready) {
+                ntr::launcher::Window bw("Phantom Tracks", suite::kHdFontData, suite::kHdFontSize);
+                ntr::launcher::View bv;
+                bv.app_name = "Phantom Tracks";
+                bv.version = NTR_BUILD_LABEL;
+                bv.selected_game = selected;
+                ready = bw.ok() && build_game_with_progress(bw, bv, g, gdir, rom, mod, exe_id);
+                if (!ready) {
+                    SDL_Quit();
+                    return cli::kCannotStart;
+                }
+            }
             const auto merged = ntr::suite_cfg::merged_for_game(data_root / "shared.ini", gdir / "settings.ini");
             std::vector<std::string> args = {u8(rom), "--no-launcher", "--data-dir", u8(gdir), "--module", u8(mod)};
-            build_launch_args(args, merged, g, false, true, "");
+            build_launch_args(args, merged, g, false, cli_continue, "");
+            args.insert(args.end(), opt.game_args.begin(), opt.game_args.end());  // (after --: the player's own)
             const int rc = spawn_and_wait(exe, args);
             SDL_Quit();
-            return rc;
+            return rc < 0 ? cli::kCannotStart : rc;
         }
     }
 
@@ -1684,17 +1873,16 @@ int main(int argc, char* argv[]) {
                 if (!err.empty()) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "ROM selection", err.c_str(), nullptr);
                 continue;
             }
-            const std::vector<uint8_t> bytes = read_bytes(fs::u8path(picked));
-            const auto [matched_game, known] = ntr::game::identify_rom(bytes);
-            if (!matched_game || !known || !known->supported) {
-                const std::string sha = bytes.empty() ? "(unreadable)" : ntr::to_hex(ntr::sha1(bytes));
-                const std::string msg = "That file is not a supported Phantom Hourglass or Spirit Tracks ROM.\nSHA-1: " + sha;
-                SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Unsupported ROM", msg.c_str(), nullptr);
-                continue;
-            }
-            if (act == ntr::launcher::Action::ChangeRom && std::strcmp(matched_game->id, active_desc.id) != 0) {
-                const std::string msg = "That is a " + std::string(matched_game->title) + " ROM. Nothing was changed.";
-                SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Wrong game", msg.c_str(), nullptr);
+            fs::path dst_rom;
+            std::string copy_err;
+            const ntr::GameDescriptor* matched_game =
+                keep_rom_copy(fs::u8path(picked), data_root, dst_rom, copy_err,
+                              act == ntr::launcher::Action::ChangeRom ? active_desc.id : nullptr);
+            if (!matched_game) {
+                const char* title = copy_err.rfind("That file", 0) == 0     ? "Unsupported ROM"
+                                    : copy_err.rfind("That is a", 0) == 0   ? "Wrong game"
+                                                                            : "ROM selection";
+                SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, title, copy_err.c_str(), nullptr);
                 continue;
             }
             for (size_t i = 0; i < games.size(); i++) {
@@ -1704,23 +1892,6 @@ int main(int argc, char* argv[]) {
                 }
             }
             const fs::path target_dir = data_root / "games" / matched_game->id;
-            std::string code = known->game_code ? known->game_code : "";
-            for (char& c : code) c = char(std::tolower(static_cast<unsigned char>(c)));
-            const fs::path dst_rom = target_dir / "rom" / (code + ".nds");
-            fs::create_directories(dst_rom.parent_path(), ec);
-            const fs::path part = dst_rom.string() + ".part";
-            fs::copy_file(fs::u8path(picked), part, fs::copy_options::overwrite_existing, ec);
-            if (ec) {  // old ROM untouched
-                SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Copy failed", ec.message().c_str(), nullptr);
-                continue;
-            }
-            for (const auto& e : fs::directory_iterator(dst_rom.parent_path(), ec))
-                if (e.path() != part) fs::remove_all(e.path(), ec);
-            fs::rename(part, dst_rom, ec);
-            if (ec) {
-                SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Copy failed", ec.message().c_str(), nullptr);
-                continue;
-            }
             if (build_game_with_progress(win, view, *matched_game, target_dir, dst_rom,
                                          target_dir / "game" / module_filename(*matched_game), exe_id)) {
                 toast_msg = std::string(matched_game->title) + " is ready to play";

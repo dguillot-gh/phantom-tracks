@@ -109,71 +109,106 @@ final class GameOptimizer {
         progress = 0;
         BugReport.buildLog(c, "optimised build: " + sources.length + " files, " + (all >> 20) + " MB of C, " + jobs + " at once, "
                 + LEVEL + (mixed ? " (hot functions only, the rest from TinyCC)" : ""));
-        final ExecutorService pool = Executors.newFixedThreadPool(jobs);
-        for (File src : sources) {
-            pool.execute(() -> {
-                if (error.get() != null) return;
-                final String name = src.getName().replace(".c", "");
-                final File o = new File(obj, name + ".o"), tmp = new File(obj, name + ".o.tmp");
-                final List<String> cmd = clang(c);
-                cmd.addAll(Arrays.asList("--target=aarch64-linux-android26", LEVEL, "-fPIC", "-w", "-c",
-                        "-ffreestanding", "-nostdinc", "-isystem", new File(opt, "inc").getPath(),
-                        "-I" + gen.getPath(), "-I" + new File(opt, "rt").getPath(), "-DNTR_GAME_MODULE=1",
-                        src.getPath(), "-o", tmp.getPath()));
-                final long t0 = System.nanoTime();
-                final String err = exec(c, cmd);
-                if (err != null || !tmp.renameTo(o)) {
-                    error.compareAndSet(null, "Compiling " + src.getName() + " failed: " + err);
-                    return;
-                }
-                Log.i(tag, src.getName() + " " + ((System.nanoTime() - t0) / 1000000) + " ms");
-                progress = (int) (95 * done.addAndGet(src.length()) / all);
-            });
-        }
-        pool.shutdown();
-        try {
-            while (!pool.awaitTermination(1, TimeUnit.SECONDS)) { /* wait */ }
-        } catch (InterruptedException e) {
-            pool.shutdownNow();
-            progress = -1;
-            return "Stopped.";
-        }
-        if (error.get() != null) {
-            progress = -1;
-            return error.get();
-        }
-        final long compiled = System.nanoTime();
-        // --threads=1: lld's parallel link can crash on Android (FF7-recomp-android saw it now and then).
+        // Objects a build before this one compiled from the same C with the same headers and the same clang are
+        // copied, not compiled again (ObjCache). The cache sits beside the module: game/objcache/clang.
+        final List<String> flags = Arrays.asList("--target=aarch64-linux-android26", LEVEL, "-fPIC", "-w", "-c",
+                "-ffreestanding", "-nostdinc");
+        final File clangBin = lib(c, "libllvm.so").isFile() ? lib(c, "libllvm.so") : lib(c, "libclang_exe.so");
+        final String clangSha1 = ObjCache.sha1(clangBin);
+        final String ctx = clangSha1 == null ? null : ObjCache.context(gen,
+                Arrays.asList(new File(opt, "inc"), new File(opt, "rt")),
+                "clang " + clangSha1 + " " + String.join(" ", flags) + " -DNTR_GAME_MODULE=1");
+        final ObjCache cache = new ObjCache(new File(module.getParentFile(), "objcache/clang"));
         final File tmp = new File(module.getPath() + ".opt");
-        final List<String> link = lld(c);
-        // -Bsymbolic: calls and pointers between the game's functions bind inside the module (TinyCC's objects need it).
-        link.addAll(Arrays.asList("--threads=1", "-shared", "-Bsymbolic", "-soname", cfg.moduleLibName, "-o", tmp.getPath()));
-        final File[] objects = obj.listFiles((d, n) -> n.endsWith(".o"));
-        if (objects == null) return "No objects.";
-        Arrays.sort(objects);
-        for (File o : objects) link.add(o.getPath());
-        if (mixed) {
-            final File[] rest = tccObj.listFiles((d, n) -> n.endsWith(".o") && !new File(obj, n).isFile());
-            if (rest == null) return "No TinyCC objects.";
-            Arrays.sort(rest);
-            for (File o : rest) link.add(o.getPath());
-        }
-        link.add("/system/lib64/libc.so");  // memcpy and friends
-        final String err = exec(c, link);
-        if (err != null) {
-            progress = -1;
-            return "Linking the optimised game failed: " + err;
+        long compiled;
+        for (int attempt = 0; ; attempt++) {
+            final ExecutorService pool = Executors.newFixedThreadPool(jobs);
+            for (File src : sources) {
+                pool.execute(() -> {
+                    if (error.get() != null) return;
+                    final String name = src.getName().replace(".c", "");
+                    final File o = new File(obj, name + ".o"), objTmp = new File(obj, name + ".o.tmp");
+                    final String key = ObjCache.key(ctx, src);
+                    if (cache.fetch(key, o)) {
+                        progress = (int) (95 * done.addAndGet(src.length()) / all);
+                        return;
+                    }
+                    final List<String> cmd = clang(c);
+                    cmd.addAll(flags);
+                    cmd.addAll(Arrays.asList("-isystem", new File(opt, "inc").getPath(),
+                            "-I" + gen.getPath(), "-I" + new File(opt, "rt").getPath(), "-DNTR_GAME_MODULE=1",
+                            src.getPath(), "-o", objTmp.getPath()));
+                    final long t0 = System.nanoTime();
+                    final String err = exec(c, cmd);
+                    if (err != null || !objTmp.renameTo(o)) {
+                        error.compareAndSet(null, "Compiling " + src.getName() + " failed: " + err);
+                        return;
+                    }
+                    cache.store(key, o);
+                    Log.i(tag, src.getName() + " " + ((System.nanoTime() - t0) / 1000000) + " ms");
+                    progress = (int) (95 * done.addAndGet(src.length()) / all);
+                });
+            }
+            pool.shutdown();
+            try {
+                while (!pool.awaitTermination(1, TimeUnit.SECONDS)) { /* wait */ }
+            } catch (InterruptedException e) {
+                pool.shutdownNow();
+                progress = -1;
+                return "Stopped.";
+            }
+            if (error.get() != null) {
+                progress = -1;
+                return error.get();
+            }
+            compiled = System.nanoTime();
+            // --threads=1: lld's parallel link can crash on Android (FF7-recomp-android saw it now and then).
+
+            final List<String> link = lld(c);
+            // -Bsymbolic: calls and pointers between the game's functions bind inside the module (TinyCC's objects need it).
+            link.addAll(Arrays.asList("--threads=1", "-shared", "-Bsymbolic", "-soname", cfg.moduleLibName, "-o", tmp.getPath()));
+            final File[] objects = obj.listFiles((d, n) -> n.endsWith(".o"));
+            if (objects == null) return "No objects.";
+            Arrays.sort(objects);
+            for (File o : objects) link.add(o.getPath());
+            if (mixed) {
+                final File[] rest = tccObj.listFiles((d, n) -> n.endsWith(".o") && !new File(obj, n).isFile());
+                if (rest == null) return "No TinyCC objects.";
+                Arrays.sort(rest);
+                for (File o : rest) link.add(o.getPath());
+            }
+            link.add("/system/lib64/libc.so");  // memcpy and friends
+            final String err = exec(c, link);
+            if (err != null && attempt == 0 && cache.hits() > 0) {
+                // A cached object should never break the link, but a damaged cache must not stop the build: drop it
+                // and compile everything again.
+                BugReport.buildLog(c, "optimised build: the link failed with " + cache.hits()
+                        + " cached objects, compiling them all again");
+                cache.clear();
+                done.set(0);
+                GameBuilder.deleteTree(obj);
+                //noinspection ResultOfMethodCallIgnored
+                obj.mkdirs();
+                continue;
+            }
+            if (err != null) {
+                progress = -1;
+                return "Linking the optimised game failed: " + err;
+            }
+            break;
         }
         if (!tmp.renameTo(module)) {
             progress = -1;
             return "Cannot store the optimised game.";
         }
         final long end = System.nanoTime();
+        final String cacheLine = ctx == null ? null : cache.finish(ctx, "clang", sources.length, (end - start) / 1e9);
         final String line = "clang " + LEVEL + (mixed ? " hot functions" : "") + ", " + jobs + " at once: compile " + ((compiled - start) / 1000000000)
-                + " s, link " + ((end - compiled) / 1000000) + " ms, " + (module.length() >> 20) + " MB";
+                + " s (" + cache.hits() + " of " + sources.length + " from the cache), link " + ((end - compiled) / 1000000) + " ms, " + (module.length() >> 20) + " MB";
         BugReport.buildLog(c, "optimised build done: " + line);
+        if (cacheLine != null) BugReport.buildLog(c, cacheLine);
         try (FileOutputStream out = new FileOutputStream(new File(module.getParentFile(), "optimised.txt"))) {
-            out.write(line.getBytes("UTF-8"));
+            out.write((cacheLine == null ? line : line + "\n" + cacheLine).getBytes("UTF-8"));
         } catch (IOException ignored) {
             // (only shown in the Game ROM dialog)
         }

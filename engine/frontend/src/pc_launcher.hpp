@@ -284,7 +284,7 @@ private:
     std::vector<SDL_Gamepad*> pads_;
     int page_ = 0;       // 0 = Hero, 1 = Settings, 2 = About, 3 = Controller Mapping
     int category_ = 0;   // Category 0..6
-    float scroll_y_ = 0; // Settings card scroll offset
+    float scroll_y_ = 0; // the Settings or About card scroll offset
     float max_scroll_ = 0;
     int focus_ = -1, hover_ = -1;
     int listening_ds_ = -1;

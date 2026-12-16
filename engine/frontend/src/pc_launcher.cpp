@@ -2163,6 +2163,10 @@ void Window::draw_about(const View& view, const std::vector<Stop>& stops, uint32
     text(lx, ly + 20.0f, "Hourglass and Spirit Tracks.", kNote, kMuted);
     text(lx, ly + 48.0f, "Includes no original Nintendo game data.", kNote, kText);
     text(lx, ly + 68.0f, "Plays exclusively from your own dumped .nds ROMs.", kNote, kMuted);
+    text(lx, ly + 96.0f, "Unofficial fan project, not made by,", kNote, kMuted);
+    text(lx, ly + 116.0f, "affiliated with or endorsed by Nintendo.", kNote, kMuted);
+    text(lx, ly + 152.0f, "The credits scroll with the mouse wheel,", kSmall, kDim);
+    text(lx, ly + 170.0f, "Page Up and Page Down, or the shoulders.", kSmall, kDim);
 
     for (size_t i = 0; i < stops.size(); i++) {
         const auto& s = stops[i];
@@ -2175,26 +2179,97 @@ void Window::draw_about(const View& view, const std::vector<Stop>& stops, uint32
         text(s.at.x + (s.at.w - tw) * 0.5f, s.at.y + 10.0f, lbl, kBody, hot ? accent : kText);
     }
 
-    // Right card: Credits & Open Source
+    // Right card: the credits, scrolled in place. CREDITS.md in the
+    // repository carries the same words with links, and the LICENSE and
+    // NOTICE files stay the detailed list of where every part came from.
+    // The version and the links stay on the left card, so updating the
+    // credits never touches them.
     const float rx = right.x + 24.0f;
-    float ry = right.y + 24.0f;
-    text(rx, ry, "Credits & Open Source", kButton, kText);
-    ry += 38.0f;
-    const struct {
-        const char* name;
-        const char* desc;
-    } credits[] = {
-        {"melonDS (GPLv3)", "ARM7, GPU, and audio core emulation"},
-        {"SDL3", "Cross-platform windowing, rendering, and input"},
-        {"TinyCC", "Embedded runtime C compiler for ROM modules"},
-        {"Inter Font", "UI and HD dialogue typography"},
-        {"stb_truetype", "Single-header TrueType font rasterizer"},
+    text(rx, right.y + 24.0f, "Credits & Open Source", kButton, kText);
+    const float body_top = right.y + 62.0f;
+    const float body_bot = right.y + right.h - 18.0f;
+    const SDL_Rect clip{int(right.x + 1), int(body_top), int(right.w - 2), int(body_bot - body_top)};
+    SDL_SetRenderClipRect(renderer_, &clip);
+
+    float ry = body_top - scroll_y_;
+    const float text_w = right.w - 62.0f;  // room for the scrollbar
+    auto wrapped = [&](const char* words, int size, uint32_t colour, float line_h) {
+        const std::string all = words;
+        std::string line;
+        size_t at = 0;
+        while (at < all.size()) {
+            const size_t sp = all.find(' ', at);
+            const std::string word = all.substr(at, sp == std::string::npos ? sp : sp - at);
+            const std::string next = line.empty() ? word : line + " " + word;
+            if (!line.empty() && text_width(next, size) > text_w) {
+                text(rx, ry, line, size, colour);
+                ry += line_h;
+                line = word;
+            } else {
+                line = next;
+            }
+            if (sp == std::string::npos) break;
+            at = sp + 1;
+        }
+        if (!line.empty()) {
+            text(rx, ry, line, size, colour);
+            ry += line_h;
+        }
     };
-    for (const auto& c : credits) {
-        round_rect({rx, ry, right.w - 48.0f, 52.0f}, 8, kBg, 200);
-        text(rx + 14.0f, ry + 8.0f, c.name, kBody, kText);
-        text(rx + 14.0f, ry + 29.0f, fit(c.desc, kSmall, right.w - 76.0f), kSmall, kMuted);
-        ry += 60.0f;
+    auto heading = [&](const char* name, bool first = false) {
+        if (!first) ry += 14.0f;
+        text(rx, ry, name, kBody, accent);
+        ry += 26.0f;
+    };
+    auto entry = [&](const char* name, const char* what) {
+        wrapped(name, kBody, kText, 20.0f);
+        wrapped(what, kNote, kMuted, 18.0f);
+        ry += 8.0f;
+    };
+
+    heading("Project and main development", true);
+    entry("dguillot-gh",
+          "Creator and maintainer, the shared engine, both games, and most of everything else.");
+    heading("Contributors");
+    entry("Eladerino",
+          "Performance work, controller and touch controls, menus, the launcher features, "
+          "and the Switch port.");
+    entry("chouette-cc",
+          "Language selection, European release support, HD dialogue text, and achievements.");
+    entry("Krutonium", "Linux and Nix builds, and button-controls ROM support.");
+    entry("CyrosX", "macOS support and the unified build workflows.");
+    entry("Juevan", "Brazilian Portuguese release support, subtitles, and HD text fixes.");
+    entry("Vizpok", "A lot of PC improvement work, still being ported over.");
+    heading("Built on earlier work");
+    entry("JonathanDC64's FFCCEOT-Recomp",
+          "The game-agnostic recompiler and DS runtime this engine grew from.");
+    entry("LinkFarore's PH-PC-Recomp and ST-PC-Recomp",
+          "An inspiration for this project, and the origin of a long list of features and methods, "
+          "credited part by part in the NOTICE files.");
+    entry("zeldaret/ph and zeldaret/st", "The decompilation projects, for names and other facts.");
+    entry("melonDS", "For the parts of the DS that are not recompiled.");
+    heading("Open source parts");
+    wrapped("TinyCC, LLVM clang and lld, SDL, stb, font8x8, hqx, Hyllian's xBR work, the Inter font, "
+            "and Kenney's Input Prompts. Android and Windows compiler builds also use work from Termux "
+            "and llvm-mingw, with libxml2, zlib, Zstandard, libffi and GNU libiconv.",
+            kNote, kMuted, 18.0f);
+    ry += 10.0f;
+    wrapped("Phantom Tracks is free software under GPL-3.0. The LICENSE and NOTICE files in the "
+            "repository list every part, where it came from, and its licence.",
+            kNote, kMuted, 18.0f);
+    ry += 10.0f;
+    wrapped("Thank you to everyone who tested builds, reported bugs, and told us plainly when "
+            "something felt wrong.",
+            kNote, kMuted, 18.0f);
+
+    const float content_h = (ry + scroll_y_) - body_top;
+    const float view_h = body_bot - body_top;
+    max_scroll_ = std::max(0.0f, content_h - view_h);
+    SDL_SetRenderClipRect(renderer_, nullptr);
+    if (max_scroll_ > 1.0f) {
+        const float bar_h = std::max(24.0f, view_h * (view_h / content_h));
+        const float bar_y = body_top + (view_h - bar_h) * (scroll_y_ / max_scroll_);
+        round_rect({right.x + right.w - 10.0f, bar_y, 6.0f, bar_h}, 3, kDim, 220);
     }
 }
 
@@ -2405,7 +2480,7 @@ Action Window::activate(View& view, const std::vector<Stop>& stops, int index) {
                 if (s.ui_arg == std::clamp(view.selected_game, 0, 1)) return Action::None;
                 view.selected_game = s.ui_arg; navigated(view); return Action::SelectGame;
             case kUiHome: page_ = 0; return Action::None;
-            case kUiAbout: return_page_ = page_; page_ = 2; return Action::None;
+            case kUiAbout: return_page_ = page_; page_ = 2; scroll_y_ = 0; return Action::None;
             case kUiContinue: return Action::Continue;
             case kUiInstall: return Action::Install;
             case kUiUpdate: return view.update_downloading ? Action::None
@@ -2643,7 +2718,7 @@ Action Window::run(View& view) {
                 if (SDL_Gamepad* p = SDL_OpenGamepad(e.gdevice.which)) pads_.push_back(p);
                 continue;
             }
-            if (e.type == SDL_EVENT_MOUSE_WHEEL && page_ == 1) {
+            if (e.type == SDL_EVENT_MOUSE_WHEEL && (page_ == 1 || page_ == 2)) {
                 scroll_y_ = std::clamp(scroll_y_ - e.wheel.y * 34.0f, 0.0f, max_scroll_);
                 continue;
             }
@@ -2734,7 +2809,7 @@ Action Window::run(View& view) {
                     page_ = (page_ == 3) ? return_page_ : (suite(view) ? return_page_ : 0);
                     continue;
                 }
-                if (page_ == 1 && (sc == SDL_SCANCODE_PAGEDOWN || sc == SDL_SCANCODE_PAGEUP))
+                if ((page_ == 1 || page_ == 2) && (sc == SDL_SCANCODE_PAGEDOWN || sc == SDL_SCANCODE_PAGEUP))
                     scroll_y_ = std::clamp(scroll_y_ + (sc == SDL_SCANCODE_PAGEDOWN ? 220.0f : -220.0f), 0.0f, max_scroll_);
                 else if (sc == SDL_SCANCODE_UP) move(view, stops, -1, 0);
                 else if (sc == SDL_SCANCODE_DOWN) move(view, stops, 1, 0);
@@ -2782,7 +2857,10 @@ Action Window::run(View& view) {
                     if (code >= 0) { const Action a = suite_key(view, code); if (a != Action::None) return a; }
                     continue;
                 }
-                if (pad_b == ntr::kPadUp) move(view, stops, -1, 0);
+                if (page_ == 2 && (pad_b == ntr::kPadLeftShoulder || pad_b == ntr::kPadRightShoulder))
+                    scroll_y_ = std::clamp(scroll_y_ + (pad_b == ntr::kPadRightShoulder ? 220.0f : -220.0f),
+                                           0.0f, max_scroll_);
+                else if (pad_b == ntr::kPadUp) move(view, stops, -1, 0);
                 else if (pad_b == ntr::kPadDown) move(view, stops, 1, 0);
                 else if (pad_b == ntr::kPadLeft) {
                     const Action a = move(view, stops, 0, -1);
