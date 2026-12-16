@@ -1188,7 +1188,8 @@ public:
             // The shop's selector (shop_select.hpp): in a shop, the D-pad or the stick moves a highlight between the
             // wares and A picks the highlighted one up (a tap on it); the shop's question after it is the choice
             // selector's again.
-            shop_ = shop_sel_.step(choice_.active ? std::vector<ntr::ShopWare>{} : wares, held, pressed, stick_x, stick_y);
+            shop_ = shop_sel_.step(choice_.active ? std::vector<ntr::ShopWare>{} : wares, held, pressed, stick_x, stick_y,
+                                   shop_page_);
             held &= ~shop_.keys, pressed &= ~shop_.keys;
             if (shop_.active != last_shop_ && ph::padhooks::debug())
                 std::fprintf(stderr, "pad: shop selector %s (%d wares, frame %llu)\n", shop_.active ? "on" : "off",

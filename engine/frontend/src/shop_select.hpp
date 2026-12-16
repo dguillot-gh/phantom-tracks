@@ -47,9 +47,11 @@ public:
     };
 
     // One frame. `wares`: the things for sale now (empty: none, or the player not choosing). The player's DS buttons;
-    // the stick (-1..1, y down).
+    // the stick (-1..1, y down). `list`: the wares are shown as a list, left to right on the counter from the top down
+    // (the Single layout's shop page): up and down go through it, and the buttons, which it does not highlight, are
+    // never moved to (the leftmost is A's when there is nothing else: Buy).
     Out step(const std::vector<ShopWare>& wares, uint32_t held, uint32_t pressed, float stick_x = 0,
-             float stick_y = 0) {
+             float stick_y = 0, bool list = false) {
         Out o;
         if (!wares.empty()) {
             bool shared = false;  // (any of them already up: the same set, moved or one gone)
@@ -92,10 +94,14 @@ public:
             stick_dir_ = 0;
         }
         int i = std::max(0, find(wares_, id_));
-        if (dir & KeyLeft) i = next(wares_, i, -1, 0);
-        if (dir & KeyRight) i = next(wares_, i, 1, 0);
-        if (dir & KeyUp) i = next(wares_, i, 0, -1);
-        if (dir & KeyDown) i = next(wares_, i, 0, 1);
+        if (list) {
+            i = in_list(wares_, i, (dir & (KeyDown | KeyRight) ? 1 : 0) - (dir & (KeyUp | KeyLeft) ? 1 : 0));
+        } else {
+            if (dir & KeyLeft) i = next(wares_, i, -1, 0);
+            if (dir & KeyRight) i = next(wares_, i, 1, 0);
+            if (dir & KeyUp) i = next(wares_, i, 0, -1);
+            if (dir & KeyDown) i = next(wares_, i, 0, 1);
+        }
         const ShopWare& w = wares_[size_t(i)];
         id_ = w.id, last_x_ = w.box.cx(), last_y_ = w.box.cy();
         if ((pressed & KeyA) && arm_ == 0) {
@@ -151,6 +157,23 @@ public:
             if (score < best_score) best_score = score, best = int(j);
         }
         return best;
+    }
+
+    // The one `by` places from `from` in the list (its ends: no further): the wares by their left edge, as the page
+    // has them. `from` a button: the first ware. Only buttons: the leftmost.
+    static int in_list(const std::vector<ShopWare>& wares, int from, int by) {
+        std::vector<int> order;
+        for (size_t j = 0; j < wares.size(); j++)
+            if (!wares[j].flat) order.push_back(int(j));
+        const bool buttons = order.empty();
+        if (buttons)
+            for (size_t j = 0; j < wares.size(); j++) order.push_back(int(j));
+        if (order.empty()) return from;
+        std::stable_sort(order.begin(), order.end(),
+                         [&](int a, int b) { return wares[size_t(a)].box.x0 < wares[size_t(b)].box.x0; });
+        const auto at = std::find(order.begin(), order.end(), from);
+        if (buttons || at == order.end()) return order.front();
+        return order[size_t(std::clamp(int(at - order.begin()) + by, 0, int(order.size()) - 1))];
     }
 
 private:

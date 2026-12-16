@@ -166,6 +166,44 @@ void buttons() {
     CHECK(highlighted(t) == 0x91);
 }
 
+// The Single layout's shop page: the wares in a list, the buttons only named below it.
+void list() {
+    ShopWare buy = ware(0x90, 100, 180), quit = ware(0x91, 160, 180);
+    buy.flat = quit.flat = true;
+    std::vector<ShopWare> w = counter();
+    w.push_back(quit);
+    ShopSelect s;
+    const auto press = [&](const std::vector<ShopWare>& now, uint32_t key) {
+        const ShopSelect::Out o = s.step(now, key, key, 0, 0, true);
+        for (int i = 0; i < ShopSelect::kTapFrames; i++) s.step(now, 0, 0, 0, 0, true);
+        return o;
+    };
+    arm(s, w);
+    // Down: every ware in its turn, then no further (not the Quit button).
+    for (const uint32_t id : {0x20u, 0x30u, 0x40u, 0x50u, 0x50u}) {
+        press(w, ntr::KeyDown);
+        CHECK(highlighted(s) == id);
+    }
+    for (const uint32_t id : {0x40u, 0x30u, 0x20u, 0x10u, 0x10u}) {
+        press(w, ntr::KeyUp);
+        CHECK(highlighted(s) == id);
+    }
+    press(w, ntr::KeyDown);
+    ShopSelect::Out o = press(w, ntr::KeyA);
+    CHECK(o.touch && o.x == 100 && o.y == 110);
+    o = press(w, ntr::KeyB);
+    CHECK(o.touch && o.x == 160 && o.y == 180);
+    // One held up: A is Buy whatever was pressed before, B puts it back.
+    const std::vector<ShopWare> b{quit, buy};
+    for (int i = 0; i < ShopSelect::kArmFrames + 1; i++) s.step(b, 0, 0, 0, 0, true);
+    press(b, ntr::KeyRight);
+    press(b, ntr::KeyDown);
+    o = press(b, ntr::KeyA);
+    CHECK(o.touch && o.x == 100 && o.y == 180);
+    o = press(b, ntr::KeyB);
+    CHECK(o.touch && o.x == 160 && o.y == 180);
+}
+
 // The wares' pictures: kept once the counter is at rest, not while one is held up; one sold: kept again.
 void pictures() {
     using ntr::ShopPictures;
@@ -210,6 +248,7 @@ int main() {
     tap();
     follow();
     buttons();
+    list();
     pictures();
     if (failures == 0) std::printf("test_shop_select: all passed\n");
     return failures == 0 ? 0 : 1;
