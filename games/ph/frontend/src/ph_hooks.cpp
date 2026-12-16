@@ -43,6 +43,7 @@ extern "C" int ph_direct_away(NtrCpu* c);
 
 #include "ntr/nitro.h"
 #include "ntr/recomp.h"
+#include "ntr/runtime.hpp"
 
 namespace {
 // AZEE (USA) and AZEP (Europe). The decomp (zeldaret/ph) leaves these unnamed; each was matched by its instructions.
