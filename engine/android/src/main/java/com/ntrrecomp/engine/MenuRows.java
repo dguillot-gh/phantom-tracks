@@ -95,6 +95,9 @@ final class MenuRows {
         add("game.menu_pause", GAME, MAIN, "", "Pause in this menu", TOGGLE,
                 "The game waits while this menu is open. Off: it keeps running behind the menu, so a change shows "
                         + "live (the game still gets no buttons).", false, BOTH_GAMES, "");
+        add("game.autosave", GAME, MAIN, "", "Autosave", CHOICE,
+                "Saves a state by itself after this many minutes of active play (rotates 3 autosave files in the "
+                        + "states folder). Off by default.", false, BOTH_GAMES, "");
         add("ship.controls", GAME, MAIN, "SHIP", "Ship controller controls", TOGGLE,
                 "At sea the buttons under Ship buttons (Controls, Gamepad buttons) go and stop, jump, fire the cannon "
                         + "and open the sea chart; the triggers go and stop too, the right stick looks around. On the "
@@ -339,6 +342,7 @@ final class MenuRows {
      */
     static final String[][] PC_ONLY = {
             {"game.continue", "the phone continues from its start screen (Continue there)"},
+            {"graphics.vsync", "Android's SurfaceFlinger paces display swaps"},
             {"display.fullscreen", "a phone game is always full screen"},
             {"display.minimap_edit", "the phone moves the minimap with a finger, or with Move and resize controls (Touch controls)"},
             {"controls.key_layout", "keyboard keys: the PC launcher sets them for the phone"},

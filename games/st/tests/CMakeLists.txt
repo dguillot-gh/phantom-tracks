@@ -25,6 +25,11 @@ add_executable(test_vblank_count ${NTR_ENGINE_DIR}/tests/test_vblank_count.cpp)
 target_include_directories(test_vblank_count PRIVATE ${NTR_ENGINE_DIR}/runtime/src)
 add_test(NAME vblank_count COMMAND test_vblank_count)
 
+# Timer-based autosave gating (frontend/src/autosave.hpp).
+add_executable(test_autosave ${NTR_ENGINE_DIR}/tests/test_autosave.cpp)
+target_include_directories(test_autosave PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME autosave COMMAND test_autosave)
+
 # The pad editor's button map: defaults, presets, rebinding with swaps, the settings file (no SDL needed).
 add_executable(test_button_map ${NTR_ENGINE_DIR}/tests/test_button_map.cpp ${NTR_ENGINE_DIR}/frontend/src/button_map.cpp)
 target_include_directories(test_button_map PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
