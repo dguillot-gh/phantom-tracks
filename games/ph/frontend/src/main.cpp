@@ -180,6 +180,7 @@ constexpr int kW = 256, kH = 192;
 constexpr double kFrameSeconds = 560190.0 / 33513982.0;  // one DS frame (59.8261 Hz)
 constexpr int kScales[] = {2, 4, 6, 8};
 constexpr int kSlots = 12;  // save state slots
+constexpr bool kSingleShopPage = false;  // the Single layout's shop page (off for now: a shop shows both screens joined)
 constexpr int kWideExtra = 43;  // widescreen (a test): 256 + 2 x 43 = 342 pixels across 192, about 16:9
 constexpr int kUltraWideExtra = 96;  // 256 + 2 x 96 = 448 pixels across 192, 21:9
 constexpr int kWide1610Extra = 26;  // 256 + 2 x 26 = 308 pixels across 192, 16:10 (Steam Deck, tablets)
@@ -1865,7 +1866,7 @@ private:
             in_shop_.frame(rt_->peek32(0x027E0618u) == 2 && ph::padhooks::shop_wares(spots, seller));
         }
         const bool in_shop = in_shop_.on(30);
-        ph::set_hd_text_paused(in_shop && ((view.layout == Layout::Single && !two_displays) || !view.hd_text));
+        ph::set_hd_text_paused(in_shop && ((kSingleShopPage && view.layout == Layout::Single && !two_displays) || !view.hd_text));
         // Two-screen 3D as one picture (the "Two-screen scenes" setting: One camera; LinkFarore's seam camera,
         // ntr/seam_camera.h): in a boss fight (ntr::boss_course_ph: not Crayk's lair) in play (gGame.mModeId 2, DTCM
         // 0x027E0618, both releases), with a GPU renderer (layer renders), whatever the Screen setting but Both: the
@@ -1947,7 +1948,7 @@ private:
             // (single_draw.hpp, his ledger). Each ware's item: ActorShopItemBase::mShopItemId (+0x158); the wallet:
             // gItemManager (DTCM 0x027E0FB4, both releases) -> mNumRupees (+0x22); a message: gMessageManager +4
             // (zeldaret-ph). Each price: the shop hook asks the ware (ActorShopItem::vfunc_c0, ph_pad_hooks.cpp).
-            if (mode == 2 && dual_3d_ && frame.gl_texture) {
+            if (kSingleShopPage && mode == 2 && dual_3d_ && frame.gl_texture) {
                 std::vector<ph::padhooks::ShopWareSpot> spots;
                 int seller = -1;
                 ntr::ShopState st;
