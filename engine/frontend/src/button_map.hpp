@@ -20,7 +20,8 @@ uint32_t ds_bit(int ds);
 enum PadButton {
     kPadNone = -1, kPadSouth = 0, kPadEast = 1, kPadWest = 2, kPadNorth = 3, kPadBack = 4, kPadGuide = 5,
     kPadStart = 6, kPadLeftStick = 7, kPadRightStick = 8, kPadLeftShoulder = 9, kPadRightShoulder = 10,
-    kPadUp = 11, kPadDown = 12, kPadLeft = 13, kPadRight = 14, kPadCount = 15
+    kPadUp = 11, kPadDown = 12, kPadLeft = 13, kPadRight = 14, kPadLeftTrigger = 15, kPadRightTrigger = 16,
+    kPadCount = 17
 };
 // Kept for other uses, never bound: the guide button (the system's), L3 (swaps the screen shown), R3 (blows).
 bool pad_reserved(int pad);
