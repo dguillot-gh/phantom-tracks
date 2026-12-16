@@ -1959,8 +1959,19 @@ private:
                 // A message on the other screen (single_draw.hpp, his message_box): its box over the field, the
                 // minimap away.
                 message_.update(layer_want_, frame, scene == ntr::SingleScene::Field, count_game_frame);
+                // A message over the map without halting the game (single_layers.hpp, MessageOverMap): HD text only, whose
+                // letters the corner map lacks.
+                if (scene == ntr::SingleScene::Field && st::hd_text_enabled()) {
+                    std::vector<st::TextBox> top_boxes;
+                    std::vector<ntr::HdGlyph> top_letters;
+                    st::text_boxes(0, top_boxes);
+                    st::hd_text_draw_list(0, top_letters);
+                    map_message_.update(top_boxes, top_letters, count_game_frame);
+                } else {
+                    map_message_.reset();
+                }
                 const bool hud_ok = !(frame.hud_absent >= 30 && map_input_quiet_ >= 60) &&
-                                    (train || ui == 1 || ui == -2) && !message_.shown;
+                                    (train || ui == 1 || ui == -2) && !message_.shown && !map_message_.on();
                 const bool map_ok = hud_ok && view.minimap;  // (the minimap setting: F6, the "Hide" key hint)
                 single_hints_ = hud_ok && scene == ntr::SingleScene::Field;
                 single_ = ntr::compute_single_views(float(w), float(h), scene, extra, dual_3d_ ? 2 : frame.wide_layer,
@@ -2032,7 +2043,7 @@ private:
                 gl_->draw_hd_text(1, whole, layer_wide(1) ? extra : 0, hud_bot ? frame_hud.data() : nullptr,
                                   hud_bot ? frame_hud_count : 0, &v.bottom);
             }
-            if (!v.top_shown && view.subtitles && !(single && message_.shown)) {
+            if (!v.top_shown && (view.subtitles || (single && map_message_.on())) && !(single && message_.shown)) {
                 gl_->draw_top_subtitles_on_bottom(v.bottom, layer_wide(1) ? extra : 0, ui);
             }
             if (!flute_single)
@@ -2600,6 +2611,7 @@ private:
     ntr::LayerRequester layer_req_;
     ntr::Recently title_banner_;     // the title's banner seen lately (the Single layout's title view)
     ntr::SingleMessage message_;     // the other screen's message box, over the field (single_draw.hpp)
+    ntr::MessageOverMap map_message_;  // a message over the other screen's map: its words as subtitles
     bool single_hints_ = false;      // the field's key hints are shown (with the HUD, no message)
     ntr::SingleBoards boards_;       // the menu board and the file select (single_draw.hpp)
     ntr::SingleOneCamera one_cam_;   // two-screen 3D as one picture (single_draw.hpp, ntr/seam_camera.h)

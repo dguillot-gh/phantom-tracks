@@ -222,6 +222,31 @@ static void test_message_box() {
     CHECK(!f.find(none.data(), 256).ok && !f.find(nullptr, 256).ok);
 }
 
+// A message over the map, its letters HD: on with its letters, through a page turn, off with its box.
+static void test_message_over_map() {
+    struct Box { float x0, y0, x1, y1; };
+    const std::vector<Box> none, msg{{8, 136, 248, 176}}, label{{8, 8, 248, 24}}, small{{152, 104, 248, 120}};
+    const auto letters = [](const Box& b) {
+        HdGlyph g;
+        g.box_x0 = b.x0, g.box_y0 = b.y0, g.box_x1 = b.x1, g.box_y1 = b.y1;
+        return std::vector<HdGlyph>{g};
+    };
+    MessageOverMap m;
+    CHECK(!m.on() && !m.update(none, {}, true));
+    CHECK(!m.update(msg, {}, true));                // (no words yet)
+    CHECK(m.update(msg, letters(msg[0]), true));
+    for (int i = 0; i < MessageOverMap::kHold - 1; i++) CHECK(m.update(msg, {}, true));  // (between two pages)
+    CHECK(m.update(msg, {}, false));                // (a picture between two game frames does not count)
+    CHECK(!m.update(msg, {}, true));                // (a box left without words)
+    CHECK(m.update(msg, letters(msg[0]), true));
+    CHECK(!m.update(none, {}, true));               // (the box gone: off at once)
+    CHECK(!m.update(msg, {}, true));
+    CHECK(!m.update(label, letters(label[0]), true) && !m.update(small, letters(small[0]), true));
+    m.update(msg, letters(msg[0]), true);
+    m.reset();
+    CHECK(!m.on());
+}
+
 static void test_board() {
     // Coverage: every 4th pixel; any alpha, or opaque only; the DS 256 of a wide picture, or the whole of it.
     std::vector<uint32_t> half(256 * 192, 0);
@@ -288,6 +313,7 @@ int main() {
     test_wants();
     test_title();
     test_message_box();
+    test_message_over_map();
     test_board();
     test_shop_text();
     test_requester();

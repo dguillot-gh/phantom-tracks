@@ -2061,8 +2061,19 @@ private:
             const bool field_ui = rt_->peek32(0x027E077Cu) == 1;
             // A message on the other screen (single_draw.hpp, his message_box): its box over the field, the minimap away.
             message_.update(layer_want_, frame, scene == ntr::SingleScene::Field, count_game_frame);
+            // A message over the map without halting the game (single_layers.hpp, MessageOverMap): HD text only, whose
+            // letters the corner map lacks.
+            if (scene == ntr::SingleScene::Field && ph::hd_text_enabled()) {
+                std::vector<ph::TextBox> top_boxes;
+                std::vector<ntr::HdGlyph> top_letters;
+                ph::text_boxes(0, top_boxes);
+                ph::hd_text_draw_list(0, top_letters);
+                map_message_.update(top_boxes, top_letters, count_game_frame);
+            } else {
+                map_message_.reset();
+            }
             const bool hud_ok = !(single_message_ && ph::hd_text_enabled()) && !hud_missing(frame) && field_ui &&
-                                !message_.shown;
+                                !message_.shown && !map_message_.on();
             const bool map_ok = hud_ok && view.minimap;  // (the minimap setting: F6, the "Hide" key hint)
             single_hints_ = hud_ok && scene == ntr::SingleScene::Field;
             single_ = ntr::compute_single_views(float(w), float(h), scene, extra, dual_3d_ ? 2 : frame.wide_layer, map_ok,
@@ -2151,7 +2162,7 @@ private:
                               wide_bot ? frame_hud_count : 0);
             // (Single: the top screen's words while the minimap is away for a message; HD text, GPU renderers.)
             if (!v.top_shown && !(single && message_.shown) && !in_shop &&
-                (view.subtitles || (single && single_message_))) {
+                (view.subtitles || (single && (single_message_ || map_message_.on())))) {
                 gl_->draw_top_subtitles_on_bottom(v.bottom, bot_extra, ui);
             }
             draw_vehicle_zones();
@@ -2591,6 +2602,7 @@ private:
     ntr::LayerRequester layer_req_;
     ntr::Recently title_logo_;       // the title's logo seen lately (the Single layout's title view)
     ntr::SingleMessage message_;     // the other screen's message box, over the field (single_draw.hpp)
+    ntr::MessageOverMap map_message_;  // a message over the other screen's map: its words as subtitles
     bool single_hints_ = false;      // the field's key hints are shown (with the HUD, no message)
     ntr::SingleBoards boards_;       // the menu board and the file select (single_draw.hpp)
     ntr::SingleOneCamera one_cam_;   // two-screen 3D as one picture (single_draw.hpp, ntr/seam_camera.h)

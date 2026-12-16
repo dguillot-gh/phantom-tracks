@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "hd_text.hpp"
 #include "ntr/runtime.hpp"
 
 namespace ntr {
@@ -241,6 +242,34 @@ public:
 private:
     std::vector<uint16_t> lab_;
     std::vector<int> stack_;
+};
+
+// A message over the other screen's map, the map still drawn behind it (Linebeck's "Enemy sighted!" at sea: the game
+// goes on, and classify_top sees a picture, not a message). With HD text its letters are not in that screen's picture:
+// the corner map would show an empty box, so it goes away meanwhile and the words are shown as subtitles. A message's
+// box is wide and low on the screen. On from its first letters until the box goes; between its pages the box has no
+// letters, which is waited out (kHold game frames, then a box left without words no longer counts).
+class MessageOverMap {
+public:
+    static constexpr int kHold = 30;
+    static bool message_shape(float x0, float y0, float x1) { return x1 - x0 >= 120.0f && y0 > 60.0f; }
+    // Each picture drawn: that screen's text boxes (the games' TextBox) and HD letters.
+    template <class Box>
+    bool update(const std::vector<Box>& boxes, const std::vector<HdGlyph>& letters, bool count_game_frame) {
+        bool box = false, words = false;
+        for (const Box& b : boxes) box |= message_shape(b.x0, b.y0, b.x1);
+        for (const HdGlyph& g : letters) words |= message_shape(g.box_x0, g.box_y0, g.box_x1);
+        if (!box) words_.reset();
+        else if (words) words_.frame(true);
+        else if (count_game_frame) words_.frame(false);
+        return on_ = box && words_.on(kHold);
+    }
+    void reset() { words_.reset(), on_ = false; }
+    bool on() const { return on_; }
+
+private:
+    Recently words_;
+    bool on_ = false;
 };
 
 // ---- The menu board and the file select (LinkFarore's single.c: coverage, a_2d_coverage, build_board,

@@ -1921,7 +1921,7 @@ void Window::draw_controls_extra(const View& view, const std::vector<Stop>& stop
     const char* p_str = pl == ntr::PadLayout::Nintendo ? "Nintendo Pad" : (pl == ntr::PadLayout::Xbox ? "Xbox Pad" : "Custom Pad");
     const char* k_str = kl == ntr::KeyLayout::Default ? "Default Keys" : (kl == ntr::KeyLayout::Wasd ? "WASD Keys" : "Custom Keys");
     text(lx, y + 5.0f, "Controller mapping", kBody, kText);
-    text(lx, y + 24.0f, std::string(p_str) + "  •  " + k_str + "  —  Visual pad & key mapper", kSmall, kMuted);
+    text(lx, y + 24.0f, std::string(p_str) + "  ·  " + k_str + "  ·  Visual pad & key mapper", kSmall, kMuted);
     for (size_t i = 0; i < stops.size(); i++) {
         if (stops[i].action != Action::OpenControllerMap) continue;
         const bool hot = int(i) == hover_ || (keys_ && int(i) == focus_);
@@ -1944,7 +1944,7 @@ void Window::draw_controller_map(const View& view, const std::vector<Stop>& stop
         scope_name = std::string(ntr::vehicle_set_game(ntr::VehicleSet(controls_mode_ - 1))) + "'s " +
                      (controls_mode_ == 1 ? "train" : "ship");
     text(px, 62.0f,
-         scope_name + "  •  Click a button or binding, then press any gamepad button or key (Esc to cancel)",
+         scope_name + "  ·  Click a button or binding, then press any gamepad button or key (Esc to cancel)",
          kNote, kMuted);
 
     const ntr::VehicleSet vset = ntr::VehicleSet(std::max(0, controls_mode_ - 1));
@@ -2098,9 +2098,9 @@ void Window::draw_controller_map(const View& view, const std::vector<Stop>& stop
     }
 
     // Legend & Presets at bottom of left card
-    const char* stick_note = !vehicle ? "L3: Swap screens  •  R3: Blow  •  L3 + R3: Shout"
-                             : vset == ntr::VehicleSet::Train ? "LT / RT: Lever   •   R stick / RMB: Look   •   A: Tap"
-                                                              : "LT / RT: Go / Stop   •   R stick / RMB: Look   •   A: Cannon";
+    const char* stick_note = !vehicle ? "L3: Swap screens  ·  R3: Blow  ·  L3 + R3: Shout"
+                             : vset == ntr::VehicleSet::Train ? "LT / RT: Lever   ·   R stick / RMB: Look   ·   A: Tap"
+                                                              : "LT / RT: Go / Stop   ·   R stick / RMB: Look   ·   A: Cannon";
     text(px + (left_w - text_width(stick_note, kSmall)) * 0.5f, card_y + card_h - 76.0f, stick_note, kSmall, kDim);
 
     const char* preset_lbls[4] = {"Nintendo Pad", "Xbox Pad", "Default Keys", "WASD Keys"};
@@ -2133,8 +2133,8 @@ void Window::draw_controller_map(const View& view, const std::vector<Stop>& stop
         round_rect({right_x, card_y, right_w, card_h}, 12, kCardBg, 255);
         round_border({right_x, card_y, right_w, card_h}, 12, kBorder, 255);
         text(right_x + 18.0f, card_y + 14.0f,
-             vset == ntr::VehicleSet::Train ? "SPIRIT TRACKS  •  ON THE TRAIN"
-                                            : "PHANTOM HOURGLASS  •  ON THE SHIP (CONTROLS TO COME)",
+             vset == ntr::VehicleSet::Train ? "SPIRIT TRACKS  ·  ON THE TRAIN"
+                                            : "PHANTOM HOURGLASS  ·  ON THE SHIP",
              kSmall, kDim);
         const float row_h = std::clamp((card_h - 52.0f) / 14.0f, 26.0f, 34.0f);
         float ry = card_y + 42.0f;
