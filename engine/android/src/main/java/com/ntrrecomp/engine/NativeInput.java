@@ -130,6 +130,8 @@ public final class NativeInput {
     public static native void nativeSetSeaCamInvert(boolean on);
     public static native void nativeSetFreeCam(boolean on);
     public static native void nativeSetRumble(boolean on);
+    public static native void nativeSetDirectPad(int mode);
+    public static native void nativeSetDrawSlow(boolean on);
     public static native void nativeSetActionPrompt(boolean on);
     public static native void nativeSetPromptStyle(int style);  // ScopedPrefs.PROMPT_STYLE_NAMES
     // Spirit Tracks: Phantom Zelda (st_zelda.hpp): the setting (0 Drawn path, 1 Free move), the ZELDA button held,
