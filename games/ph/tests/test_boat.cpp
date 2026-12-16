@@ -369,7 +369,7 @@ static void test_crane_helm_fish() {
     mem[ship + 0x28u] = 6u;
     mem[ship + 0x3C4u] = uint32_t(-30);
     Addresses eu = addresses_for("AZEP", 0);
-    FishSticks::In fin = read_fishing(eu, 2, 1, false, peek);
+    FishSticks::In fin = read_fishing(eu, 2, 1, false, false, peek);
     CHECK(fin.active && fin.gauge == -30);
     FishSticks rod;
     fin.ry = 0.8f;
