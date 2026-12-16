@@ -64,6 +64,10 @@ add_test(NAME single_layers COMMAND test_single_layers)
 add_executable(test_seam_camera ${NTR_ENGINE_DIR}/tests/test_seam_camera.cpp)
 target_include_directories(test_seam_camera PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
 add_test(NAME seam_camera COMMAND test_seam_camera)
+# HD dialogue text letter spacing (frontend/src/hd_layout.hpp, header only).
+add_executable(test_hd_layout ${NTR_ENGINE_DIR}/tests/test_hd_layout.cpp)
+target_include_directories(test_hd_layout PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME hd_layout COMMAND test_hd_layout)
 
 # The 3D texture filters (third_party/texfilter): sizes, the RGB6A5 range, on / off transparency, the soft
 # see-through fallback.
