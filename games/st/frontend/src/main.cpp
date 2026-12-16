@@ -868,7 +868,7 @@ public:
     void set_resume(bool continue_at_start, bool resume) { continue_ = continue_at_start, resume_ = resume; }
     void set_start_slot(int slot) { start_slot_ = slot; }  // (Migrate: that slot as soon as the game runs)
     void set_gl(ntr::GlPresenter* gl) { gl_ = gl; }
-    ~GameHost() {
+    ~Host() {
         if (autosave_thread_.joinable()) autosave_thread_.join();
     }
 
@@ -1402,7 +1402,7 @@ public:
         if (const int slot = s_.state_save.exchange(0)) start_save(slot);
         if (const int mins = ntr::pad::autosave_minutes.exchange(-1); mins >= 0) s_.autosave = mins;
         {
-            const bool any_input = held || down || blow || blow_sample || shout;
+            const bool any_input = held || touching || blow || blow_sample || shout;
             const bool playing = !s_.paused.load() && !ntr::pad::menu_hold.load() && !s_.fast_forward.load() &&
                                  !unpaced_ && !save_slot_ && !load_slot_;
             const bool good = frame.hud_absent < 15;
