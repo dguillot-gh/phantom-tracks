@@ -31,6 +31,8 @@ by both games and came in with the port of features from PH-PC-Recomp.
 | Closing a map the player opened in a conversation with B or A (`games/ph/frontend/src/ph_assist.hpp`, `MapInTalk`; `engine_a_on_top` in `engine/runtime/src/runtime.cpp`) | the behaviour and the method (the player's map key, then the map coming down, within 90 frames, in a conversation; a tap on the back arrow) from PH-PC-Recomp by LinkFarore (`runtime/src/assist.c`, the map opened in a conversation in `assist_frame`, commit 4797c2a) Waiting until the map is fully open (touch-screen mode 4) and staying closable until it has gone: from [ST-PC-Recomp](https://github.com/LinkFarore/ST-PC-Recomp) by LinkFarore (`runtime/src/assist.c`, commit 3c9ab82). | GPL-2.0-or-later |
 | The buttons and keys as icons (`engine/frontend/res/fonts/KenneyInputPrompts.ttf`, made from the pack's fonts by `engine/tools/make_button_icons.py`: only the icons used) | [Input Prompts](https://kenney.nl/assets/input-prompts) 1.5A by Kenney (kenney.nl) | CC0 1.0 (`engine/frontend/res/fonts/KenneyInputPrompts-License.txt`) |
 
+| Direct gamepad mode (`games/ph/frontend/src/direct_rules.hpp`, `ph_direct.hpp`, `ph_direct.cpp`), `ph_mic_breath` / `ph_mic_loud` (`games/ph/frontend/src/ph_hooks.cpp`), and Sand of Hours slow-mo (`hourglass_asked` in `games/ph/frontend/src/main.cpp`) | [Vizpok/phantom-hourglass-recomp](https://github.com/Vizpok/phantom-hourglass-recomp) (`pc-improvements` `b72356d`) | GPL-3.0 |
+
 GPL-2.0-or-later, LGPL-2.1-or-later and MIT code may be combined in a GPL-3.0 program; each file keeps its own notice.
 [`docs/st_assist_triage.md`](docs/st_assist_triage.md) records what was and was not taken from PH-PC-Recomp's Spirit
 Tracks layer.

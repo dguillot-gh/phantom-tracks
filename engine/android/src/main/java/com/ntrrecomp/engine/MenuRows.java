@@ -209,6 +209,11 @@ final class MenuRows {
                 "On land, the right stick turns the camera around Link (USA release).", false, PH, "");
         add("controls.rumble", CONTROLS, MAIN, "", "Rumble", TOGGLE, "The controller rumbles when Link is hurt.",
                 false, PH, "");
+        add("controls.direct_pad", CONTROLS, MAIN, "", "Gamepad mode", CHOICE,
+                "Classic: Button actions emulate stylus drags and taps. Direct: 3D analog movement, lock-on, and "
+                        + "direct actions.", false, PH, "");
+        add("controls.draw_slow", CONTROLS, MAIN, "", "Sand of Hours slow-mo", TOGGLE,
+                "Slows the game while drawing Bellum's hourglass with the controller pointer.", false, PH, "");
         add("controls.aim_mode", CONTROLS, "ITEMS", "Item aiming", CHOICE,
                 "Item-aware: an item held ready (L or R) is aimed its own way: the right stick aims, RT or A uses it, "
                         + "LT is its quick action, B cancels. Classic pointer: the pointer, as on the game's screens.");

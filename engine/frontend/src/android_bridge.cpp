@@ -236,6 +236,14 @@ extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetRumble)(JNIE
     ntr::pad::rumble.store(on != JNI_FALSE ? 1 : 0);
 }
 
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetDirectPad)(JNIEnv*, jclass, jint mode) {
+    ntr::pad::direct_pad.store(mode != 0 ? 1 : 0);
+}
+
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetDrawSlow)(JNIEnv*, jclass, jboolean on) {
+    ntr::pad::draw_slow.store(on != JNI_FALSE ? 1 : 0);
+}
+
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetActionPrompt)(JNIEnv*, jclass, jboolean on) {
     ntr::pad::action_prompt.store(on != JNI_FALSE ? 1 : 0);
 }

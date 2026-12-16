@@ -1288,6 +1288,15 @@ final class GameMenu {
                 prefs.edit().putBoolean("rumble", on).apply();
                 NativeInput.nativeSetRumble(on);
             });
+            choiceRow(list, "controls.direct_pad", null, new String[] {"Classic", "Direct"},
+                    prefs.getInt("direct_pad", 0), null, i -> {
+                        prefs.edit().putInt("direct_pad", i).apply();
+                        NativeInput.nativeSetDirectPad(i);
+                    });
+            toggleRow(list, "controls.draw_slow", null, prefs.getBoolean("draw_slow", false), on -> {
+                prefs.edit().putBoolean("draw_slow", on).apply();
+                NativeInput.nativeSetDrawSlow(on);
+            });
         }
         choiceRow(list, "controls.aim_mode", null, new String[] {"Item-aware", "Classic pointer"},
                 prefs.getInt("aim_mode", 0), null, i -> {
