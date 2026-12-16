@@ -224,6 +224,13 @@ bool GlPresenter::init(SDL_Window* window, std::string& error) {
     return true;
 }
 
+void GlPresenter::set_vsync(bool on) {
+    if (!SDL_GL_SetSwapInterval(on ? 1 : 0))
+        std::fprintf(stderr, "video: vsync %s failed: %s\n", on ? "on" : "off", SDL_GetError());
+    else
+        std::fprintf(stderr, "video: vsync %s\n", on ? "on" : "off");
+}
+
 void GlPresenter::shutdown() {
     if (!context_) return;
     glDeleteFramebuffers(1, &read_fbo_);
