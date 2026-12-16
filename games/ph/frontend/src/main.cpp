@@ -1622,7 +1622,7 @@ public:
         }
         if (ok) ph::hd_text_reset(), ph::dialogue::reset(), menu_sel_.reset(), menu_yield_.reset();
         if (ok) {  // (the ship's controls start afresh: no tap, lever ask or view touch from before the load)
-            boat_.reset(), vehicle_.reset(), seq_.cancel(), salvage_.reset();
+            boat_.reset(), vehicle_.reset(), seq_.cancel(), crane_.reset();
             on_boat_ = boat_going_ = sea_a_held_ = false;
         }
         if (ok) s_.achievements.on_state_loaded();
