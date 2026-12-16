@@ -330,6 +330,58 @@ static void test_salvage() {
     CHECK(!s.step(off, 1.0f, 0).on);
 }
 
+static void test_crane_helm_fish() {
+    // CraneSticks: DTCM readback on USA/Europe, two sticks, re-grab when knocked loose.
+    std::map<uint32_t, uint32_t> mem;
+    const auto peek = [&](uint32_t p) { auto it = mem.find(p); return it == mem.end() ? 0u : it->second; };
+    const uint32_t ship = 0x021B1000u;
+    mem[0x027E0F90u] = ship;
+    mem[ship + 0x32Cu] = uint32_t(-20);
+    mem[ship + 0x330u] = 0;
+    mem[ship + 0x334u] = 3;  // descending
+    CraneSticks::In cin = read_crane(CraneSticks::kScreen, false, peek);
+    CHECK(cin.active && cin.lever == -20 && cin.gear == 0);
+    CHECK(!read_crane(1, false, peek).active);
+
+    CraneSticks crane;
+    CHECK(!crane.step(cin).on);  // sticks at rest
+    cin.along = 1.0f;
+    cin.speed = 1.0f;  // fast gear
+    ntr::TouchPoint ct = crane.step(cin);
+    CHECK(ct.on && ct.x == CraneSticks::kMiddle - 20 && ct.y == CraneSticks::kLever);  // grabs first
+    for (int i = 0; i < CraneSticks::kGrabs; i++) ct = crane.step(cin);
+    CHECK(ct.on && ct.x > CraneSticks::kMiddle - 20 && ct.y == CraneSticks::kLever + CraneSticks::kFast);
+
+    // HelmSticks: strokes across the top of the wheel, lifting between strokes.
+    mem[0x027E103Cu] = 0x021C0000u;
+    mem[0x021C0010u] = 0x00u;  // no Course/Jump buttons
+    CHECK(is_helm(0, 1, false, peek));
+    mem[0x021C0010u] = 0x40u;
+    CHECK(!is_helm(0, 1, false, peek));
+
+    HelmSticks helm;
+    CHECK(!helm.step(true, 0.1f).on);
+    ntr::TouchPoint ht = helm.step(true, 1.0f);
+    CHECK(ht.on && ht.y == HelmSticks::kTop && ht.x >= HelmSticks::kMiddle - HelmSticks::kHalf);
+
+    // FishSticks: pull stroke wins over winding, gauge asks Pull when low and Wind when high.
+    mem[ship] = 0x0218AAACu;
+    mem[ship + 0x28u] = 6u;
+    mem[ship + 0x3C4u] = uint32_t(-30);
+    Addresses eu = addresses_for("AZEP", 0);
+    FishSticks::In fin = read_fishing(eu, 2, 1, false, peek);
+    CHECK(fin.active && fin.gauge == -30);
+    FishSticks rod;
+    fin.ry = 0.8f;
+    FishSticks::Out fout = rod.step(fin);
+    CHECK(fout.ask == FishSticks::Ask::Pull && fout.touch.on && fout.touch.x == FishSticks::kMiddleX);
+    fin.ry = 0.0f;
+    fin.lx = 1.0f;
+    fin.gauge = 10;
+    for (int i = 0; i < FishSticks::kSettles; i++) fout = rod.step(fin);
+    CHECK(fout.ask == FishSticks::Ask::Wind && fout.touch.on && fout.touch.x == FishSticks::kMiddleX + FishSticks::kRound);
+}
+
 int main() {
     test_lever();
     test_lever_gives_up();
@@ -340,6 +392,7 @@ int main() {
     test_look();
     test_read();
     test_salvage();
+    test_crane_helm_fish();
     test_mode();
     test_deck_from_screen();
     test_sight_tap();

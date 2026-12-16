@@ -10,7 +10,8 @@ Addresses addresses_for(const std::string& game_code, int revision) {
     // USA: the sprite buffer the game fills before it goes to the OAM; the lever's lit half was at 0x02063F9C and
     // 0x02063FAC in every state measured (the window scanned is wider: the sprites before it vary). Europe: the same
     // buffer 0x80 on, 0x0206401C and 0x0206402C (two states, Go and Stop), inside the same window.
-    if (game_code == "AZEE" || game_code == "AZEP") return {0x02063C00, 0x02064400, game_code == "AZEE" ? 0x021F56E0u : 0u};
+    if (game_code == "AZEE" || game_code == "AZEP")
+        return {0x02063C00, 0x02064400, game_code == "AZEE" ? 0x021F56E0u : 0u, game_code == "AZEP"};
     return {};
 }
 
@@ -188,6 +189,123 @@ ntr::VehicleHud Boat::hud() const {
     ntr::VehicleHud h;
     h.gear = (want_ >= 0 ? want_ == 1 : going_) ? 1 : 0;
     return h;
+}
+
+namespace {
+bool in_main_ram(uint32_t a) { return a >= 0x02000000u && a < 0x02400000u; }
+}  // namespace
+
+ntr::TouchPoint CraneSticks::step(const In& in) {
+    if (!in.active) {
+        *this = {};
+        return {};
+    }
+    const float push = std::abs(in.along) > in.dead ? in.along : 0.0f;
+    const float at = std::abs(in.speed);
+    gear_ = at > kPushed ? (in.speed < 0 ? -1 : 1) : at < kLet ? 0 : gear_;
+    const bool on = push != 0 || gear_ != 0;
+    rest_ = on ? 0 : rest_ + 1;
+    if (wait_ > 0) wait_--;
+    if (!down_) {
+        if (!on || wait_ > 0) return {};
+        down_ = true, held_ = lost_ = 0, x_ = float(in.lever);
+    } else if (rest_ > kRests) {
+        down_ = false, wait_ = kWaits;
+        return {};
+    }
+    held_++;
+    int y = 0;
+    if (held_ > kGrabs) {
+        x_ = std::clamp(x_ + push * kAlong, float(-kEnd), float(kEnd));
+        y = gear_ < 0 ? kSlow : gear_ > 0 ? kFast : 0;
+        const int gear = in.gear < 0 ? -1 : in.gear > 0 ? 1 : 0;
+        lost_ = std::abs(x_ - float(in.lever)) > 5.0f || gear != gear_ ? lost_ + 1 : 0;
+        if (lost_ > kLost) {
+            down_ = false, wait_ = kWaits;
+            return {};
+        }
+    }
+    return {true, kMiddle + int(std::lround(x_)), kLever + y};
+}
+
+CraneSticks::In read_crane(uint32_t screen, bool blocked, const std::function<uint32_t(uint32_t)>& peek) {
+    CraneSticks::In in;
+    if (screen != CraneSticks::kScreen || blocked || !peek) return in;
+    constexpr uint32_t kWho = 0x027E0F90u, kAlong = 0x32Cu, kAbove = 0x330u, kGear = 0x334u;
+    const uint32_t who = peek(kWho);
+    if (!in_main_ram(who)) return in;
+    if (peek(who + kGear) > 5u) return in;
+    in.active = true;
+    in.lever = int(int32_t(peek(who + kAlong)));
+    in.gear = int(int32_t(peek(who + kAbove)));
+    return in;
+}
+
+ntr::TouchPoint HelmSticks::step(bool active, float x, float dead) {
+    if (!active || std::abs(x) <= dead) {
+        at_ = -1, up_ = 0;
+        return {};
+    }
+    const float t = (std::abs(x) - dead) / (1.0f - dead), way = x < 0 ? -1.0f : 1.0f;
+    if (up_ > 0) {
+        up_--;
+        return {};
+    }
+    if (at_ < 0) at_ = 0;
+    at_ += 3.0f + 9.0f * t;
+    if (at_ > 2 * kHalf) {
+        at_ = -1, up_ = kLift;
+        return {};
+    }
+    return {true, kMiddle - int(std::lround(way * (kHalf - at_))), kTop};
+}
+
+bool is_helm(int course, uint32_t screen, bool blocked, const std::function<uint32_t(uint32_t)>& peek) {
+    if (course != 0 || screen != 1 || blocked || !peek) return false;
+    constexpr uint32_t kHud = 0x027E103Cu, kSeaButtons = 0x10u;
+    const uint32_t hud = peek(kHud);
+    return in_main_ram(hud) && (peek(hud + kSeaButtons) & 0xC0u) == 0;
+}
+
+FishSticks::Out FishSticks::step(const In& in) {
+    if (!in.active) {
+        *this = {};
+        return {};
+    }
+    Out out;
+    const Ask now = in.gauge == 0 || in.gauge < kLow ? Ask::Pull : Ask::Wind;
+    if (now == ask_) settle_ = 0;
+    else if (++settle_ >= kSettles || ask_ == Ask::None) ask_ = now, settle_ = 0;
+    out.ask = ask_;
+    if (in.ry > kPushed && !pulling_) pulling_ = true, y_ = kTop;
+    else if (in.ry < kLet) pulling_ = false;
+    if (pulling_) {
+        y_ = std::min(kBottom, y_ + kStroke);
+        out.touch = {true, kMiddleX, y_};
+        return out;
+    }
+    const float push = std::hypot(in.lx, in.ly);
+    winding_ = push > (winding_ ? kLet : kPushed);
+    if (winding_)
+        out.touch = {true, kMiddleX + int(std::lround(in.lx / push * kRound)),
+                     kMiddleY + int(std::lround(in.ly / push * kRound))};
+    return out;
+}
+
+FishSticks::In read_fishing(const Addresses& a, int course, uint32_t screen, bool lever_on, bool blocked,
+                            const std::function<uint32_t(uint32_t)>& peek) {
+    FishSticks::In in;
+    if ((course != 0 && course != 2) || screen != 1 || lever_on || blocked || !peek) return in;
+    constexpr uint32_t kWho = 0x027E0F90u, kShipEu = 0x0218AAACu, kDoes = 0x28u, kFishes = 6u, kGauge = 0x3C4u;
+    const uint32_t who = peek(kWho);
+    if (!in_main_ram(who)) return in;
+    if (a.is_eu && peek(who) != kShipEu) return in;
+    if (peek(who + kDoes) != kFishes) return in;
+    const int gauge = int(int32_t(peek(who + kGauge)));
+    if (gauge < -55 || gauge > 55) return in;
+    in.active = true;
+    in.gauge = gauge;
+    return in;
 }
 
 }  // namespace ph::boat
