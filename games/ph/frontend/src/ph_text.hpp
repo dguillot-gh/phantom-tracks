@@ -22,6 +22,8 @@ extern const size_t kHdFontSize;
 
 using ntr::HdGlyph;
 
+// Which release the game is (its variables are elsewhere in each): before it runs.
+void set_text_release(bool europe);
 void set_hd_text_enabled(bool enabled);
 bool hd_text_enabled();
 void set_ptbr_glyph_remap(bool enabled);

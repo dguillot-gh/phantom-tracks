@@ -47,6 +47,10 @@ add_test(NAME single_layers COMMAND test_single_layers)
 add_executable(test_seam_camera ${NTR_ENGINE_DIR}/tests/test_seam_camera.cpp)
 target_include_directories(test_seam_camera PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
 add_test(NAME seam_camera COMMAND test_seam_camera)
+# HD dialogue text letter spacing (frontend/src/hd_layout.hpp, header only).
+add_executable(test_hd_layout ${NTR_ENGINE_DIR}/tests/test_hd_layout.cpp)
+target_include_directories(test_hd_layout PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME hd_layout COMMAND test_hd_layout)
 
 # The game's text rewritten to name the player's controls (frontend/src/bmg_text.hpp): rules, page CRCs, BMG files.
 add_executable(test_bmg_text ${NTR_ENGINE_DIR}/tests/test_bmg_text.cpp ${NTR_ENGINE_DIR}/frontend/src/bmg_text.cpp)
