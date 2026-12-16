@@ -1181,8 +1181,8 @@ public:
             }
             boat_answers_ = !answers.empty();
             // (a shop's wares to choose from, no answers up: A picks one up, it does not also turn a page. The Single
-            // layout's shop page names its keys, so they work on it with no controller too, whatever the settings)
-            if (((pointer_on && s_.choice_select.load()) || shop_page_) && answers.empty()) wares = shop_wares(f);
+            // layout's keys work in a shop with no controller too, whatever the settings)
+            if (((pointer_on && s_.choice_select.load()) || shop_keys_) && answers.empty()) wares = shop_wares(f);
             if (!wares.empty()) turn_page = false;
             choice_ = choice_sel_.step(answers, held, pressed, stick_x, stick_y, turn_page ? &page : nullptr);
             held &= ~choice_.keys, pressed &= ~choice_.keys;
@@ -1866,6 +1866,7 @@ private:
             in_shop_.frame(rt_->peek32(0x027E0618u) == 2 && ph::padhooks::shop_wares(spots, seller));
         }
         const bool in_shop = in_shop_.on(30);
+        shop_keys_ = in_shop && view.layout == Layout::Single && !two_displays;
         ph::set_hd_text_paused(in_shop && ((kSingleShopPage && view.layout == Layout::Single && !two_displays) || !view.hd_text));
         // Two-screen 3D as one picture (the "Two-screen scenes" setting: One camera; LinkFarore's seam camera,
         // ntr/seam_camera.h): in a boss fight (ntr::boss_course_ph: not Crayk's lair) in play (gGame.mModeId 2, DTCM
@@ -2601,6 +2602,7 @@ private:
     // The shop monitor (single_draw.hpp): what the shop shows, its message box cut out of the top screen.
     ntr::ShopState shop_state_;
     bool shop_page_ = false;           // the Single layout's shop page is shown
+    bool shop_keys_ = false;           // in a shop in the Single layout: the selector's keys, with no controller too
     ntr::Recently shop_seen_, shop_box_seen_;
     ntr::ShopPictures shop_pictures_;  // where each ware is in the kept picture of the counter (shop_select.hpp)
     ntr::Recently in_shop_;            // a shop's wares seen lately, whatever the layout

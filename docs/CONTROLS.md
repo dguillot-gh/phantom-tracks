@@ -97,7 +97,7 @@ or drags (hold to draw), B taps the back arrow. Pushing the right stick summons 
 play where that is allowed; B or a short idle dismisses it.
 
 Conversation choices in both games: D-pad or left stick highlights, A chooses. Phantom
-Hourglass also has a shop selector (D-pad, A to pick, B for Quit) and a menu and items bar selector (D-pad, A to tap, B to
+Hourglass also has a shop selector (D-pad, A to pick, B for Quit; in the Single layout with no controller too) and a menu and items bar selector (D-pad, A to tap, B to
 close the bar). Spirit Tracks shops and bars use the pointer or mouse for now.
 
 The optional action prompt (off by default) only labels what A will do. It changes no controls.
