@@ -48,6 +48,8 @@ struct MenuState {
     int language = -1;         // DS firmware language: -1 auto (system locale), 1 EN, 2 FR, 3 DE, 4 IT, 5 ES
     bool europe = false;       // a Europe ROM (AZEP, BKIP): also carries German and Italian
     bool hd_text = false;      // HD vector dialogue text (Inter Bold TrueType font)
+    int clock = -1;            // the DS's clock: -1 the computer's time; 0-23 today at that hour
+    int mouse = 2;             // where the mouse may go during play (MouseFrame): 0 free, 1 while drawing, 2 on screen
     bool unpaced = false;      // developer option (testing only): no frame limit; not saved
     bool menu_pause = true;    // the game waits while the menu is open (off: it runs on behind it)
     bool dev_tab = false;      // the DEV tab shown (dev=1 in settings.ini; --dev shows it for one run too)
@@ -171,6 +173,7 @@ enum MenuRowId {
     kRowInfoBuild, kRowInfoRom, kRowInfoFps, kRowInfoButtons, kRowInfoMenu, kRowUnpaced, kRowDevTab,
     kRowSailSpeed, kRowSeaCam, kRowFreeCam, kRowRumble, kRowActionPrompt, kRowButtonText, kRowButtonIcons,
     kRowZeldaMove, kRowKeyZelda, kRowTwoScreen, kRowPromptStyle,
+    kRowClock, kRowMouse,
     kMenuRowCount
 };
 

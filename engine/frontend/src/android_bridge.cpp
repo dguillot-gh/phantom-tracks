@@ -116,6 +116,10 @@ extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetMenuHold)(JN
     ntr::pad::menu_hold.store(on != JNI_FALSE);
 }
 
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetClock)(JNIEnv*, jclass, jint hour) {
+    ntr::pad::clock_hour.store(hour >= -1 && hour <= 23 ? hour : -1);
+}
+
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetChoiceSelect)(JNIEnv*, jclass, jboolean on) {
     ntr::pad::choice_select.store(on ? 1 : 0);
 }

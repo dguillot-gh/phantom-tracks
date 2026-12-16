@@ -79,6 +79,7 @@
 #include "renderer_choice.hpp"
 #include "pad_icons.hpp"
 #include "pad_input.hpp"
+#include "stylus.hpp"
 #include "perf_log.hpp"
 #include "perf_hint.hpp"
 #include "second_display.hpp"
@@ -380,6 +381,8 @@ struct Settings {
     ntr::VehicleBinds train_binds = ntr::default_vehicle_binds(ntr::VehicleSet::Train);
     int language = kLangAuto;  // DS firmware language: -1 auto (system locale), 0-5 explicit DS code
     bool menu_pause = true;    // the game waits while the menu is open (Pause in this menu)
+    int clock = -1;            // the DS's clock: -1 computer's time, 0-23 hour
+    int mouse = 2;             // where the mouse may go during play (MouseFrame): 0 free, 1 drag, 2 always
     int frame_rate = 0;   // 3D frame rate: 0 Off, 1 60, 2 120, 3 144, 4 165, 5 240
     bool interp = false;  // 3D at 60 fps: the game's 30 fps 3D blended (synced with frame_rate > 0)
     bool perf_log = false;  // developer option: the frame timing log in log.txt too (perf_log.hpp)
@@ -466,6 +469,10 @@ Settings load_settings(const fs::path& p) {
             if (sc >= 0 && sc < 512) s.buttons.lid_key = sc;
         } else if (k == "menu_pause") {
             s.menu_pause = v != "0";
+        } else if (k == "clock") {
+            s.clock = v == "auto" ? -1 : std::clamp(std::atoi(v.c_str()), 0, 23);
+        } else if (k == "mouse") {
+            s.mouse = v == "free" ? 0 : v == "drag" ? 1 : 2;
         } else if (k == "zelda_key") {
             const int sc = std::atoi(v.c_str());
             if (sc >= 0 && sc < 512) s.buttons.zelda_key = sc;
@@ -532,6 +539,8 @@ void save_settings(const fs::path& p, const Settings& s) {
     f << "zelda_key=" << s.buttons.zelda_key << "\n";
     f << "language=" << language_name(s.language) << "\n";
     f << "menu_pause=" << (s.menu_pause ? 1 : 0) << "\n";
+    f << "clock=" << (s.clock < 0 ? std::string("auto") : std::to_string(s.clock)) << "\n";
+    f << "mouse=" << (s.mouse == 0 ? "free" : s.mouse == 1 ? "drag" : "screen") << "\n";
 #ifndef __ANDROID__
     f << "minimap=" << (s.minimap ? 1 : 0) << "\n";
     f << "one_camera=" << (s.one_camera ? 1 : 0) << "\n";
@@ -762,6 +771,7 @@ struct Shared {
     // Save states: a slot to save to or load (1-12, 0 none), asked for by the main thread or the phone's menu; a line
     // of text shown over the game for a moment ("Saved to slot 3"); a count of changes to the slots' files.
     std::atomic<int> state_save{0}, state_load{0};
+    std::atomic<int> clock{-1};
     fs::path state_dir;
     // Dev states (developer: dev_states.hpp): the folder, a quick save (1) or the newest one back (2) asked for by the
     // menu or a test script, and how many are kept (for the menu).
@@ -1381,6 +1391,9 @@ public:
             start_load(slot);
         }
         if (const int slot = s_.state_save.exchange(0)) start_save(slot);
+        if (const int h = ntr::pad::clock_hour.exchange(-2); h >= -1) s_.clock = h;
+        if (const int h = s_.clock.load(std::memory_order_relaxed); h != clock_chosen_ && rt_)
+            rt_->set_clock(clock_chosen_ = h);
         if (const int slot = s_.state_load.exchange(0)) start_load(slot);
         if (const int want = s_.dev_state_req.exchange(0)) {
             if (want == 1) start_save(kDevSlot);
@@ -2272,6 +2285,8 @@ private:
             ms.unpaced = ntr::pad::unpaced.load();
             ms.language = view.language;
             ms.menu_pause = view.menu_pause;
+            ms.clock = view.clock;
+            ms.mouse = view.mouse;
             ms.dev_tab = view.dev;
             ms.europe = s_.europe;
             {
@@ -2499,6 +2514,7 @@ private:
     }
     st::actions::Flute flute_;       // ...the Spirit Flute's drag
     st::actions::Layout play_;       // Button actions: what the game still sees of the buttons (st_actions.hpp)
+    int clock_chosen_ = -2;
     st::actions::Screen last_screen_ = st::actions::Screen::Other;  // (the debug log's)
     // A cutscene with nothing to touch (the controller's pointer stays away; zeldaret/st): a cutscene scene (the scene
     // state's isCS byte, UnkStruct_027e09a4 +0x0C: the game's IsCutscene) or an event inside an ordinary one (Link in
@@ -2674,6 +2690,7 @@ int SDLCALL game_thread(void* p) {
             if (a->keep_rom) rom = a->rom;
             else rom = std::move(a->rom);
             ntr::RuntimeOptions options = a->options;
+            options.clock = a->shared->clock.load(std::memory_order_relaxed);
             std::unique_ptr<ntr::Runtime> rt = ntr::Runtime::create(std::move(rom), a->code, *a->host, std::move(options));
             a->host->attach(rt.get());
             a->shared->started = 1;
@@ -3660,6 +3677,7 @@ int main(int argc, char** argv) {
     Shared shared;
     shared.zelda_ok = zelda_ok;
     shared.view = settings;
+    shared.clock = settings.clock;
     shared.europe = is_europe;
     shared.rom_patched = rom_patched;
     // The menu's pictures and the action prompt's bubble, from this ROM (nothing of the game's art is in the program:
@@ -3841,10 +3859,13 @@ int main(int argc, char** argv) {
 #endif
     bool map_capture = false;  // a left press began on the minimap (PC): the game's touch screen does not get it
     bool menu_open = false;
+    ntr::Stylus stylus;
+    ntr::PointRect last_mouse_rect;
     // Sends the settings (and the menu) to the game thread; `video`: the renderer changed too.
     auto publish = [&](bool video) {
         std::lock_guard<std::mutex> lock(shared.view_mutex);
         shared.view = settings;
+    shared.clock = settings.clock;
 #ifndef __ANDROID__
         shared.menu_open = menu.open;
         ntr::pad::menu_hold = menu.open && settings.menu_pause;  // (the game waits: Pause in this menu)
@@ -3901,6 +3922,8 @@ int main(int argc, char** argv) {
         ms.unpaced = ntr::pad::unpaced.load();
         ms.language = settings.language;
         ms.menu_pause = settings.menu_pause;
+        ms.clock = settings.clock;
+        ms.mouse = settings.mouse;
         ms.europe = is_europe;
         ms.dev.on = dev;
         ms.dev_tab = settings.dev;
@@ -3983,6 +4006,9 @@ int main(int argc, char** argv) {
         settings.compute = ms.compute;
         settings.language = ms.language;
         settings.menu_pause = ms.menu_pause;
+        settings.clock = ms.clock;
+        settings.mouse = ms.mouse;
+        shared.clock = settings.clock;
         settings.dev = ms.dev_tab;
         if (const bool now = dev_arg || settings.dev; now != dev) {  // (INFO: Developer tab)
             dev = now;
@@ -5142,8 +5168,22 @@ int main(int argc, char** argv) {
                           shared.single_hud.to_ds(mx, my, moved_x, moved_y);  // (the one-camera scene's HUD)
         }
         if (moved_touch) down = false;
-        if (!on_touch && down && views.bottom_shown && views.bottom.contains(mx, my) && views.bottom.w > 0)
-            on_touch = true, touch_rect = views.bottom;
+        const ntr::Rect* touch_view = ntr::touch_screen(views);
+        if (!on_touch && stylus.update(down, touch_view, mx, my))
+            on_touch = true, touch_rect = *touch_view;
+#ifndef __ANDROID__
+        {
+            const ntr::PointRect want = ntr::mouse_frame(
+                ntr::mouse_mode(ntr::MouseFrame(settings.mouse), false), views, density,
+                !menu_open && !map_capture && SDL_GetMouseFocus() == window && !shared.aim_active.load(),
+                stylus.dragging());
+            if (want != last_mouse_rect) {
+                last_mouse_rect = want;
+                const SDL_Rect r{want.x, want.y, want.w, want.h};
+                SDL_SetWindowMouseRect(window, want.w > 0 ? &r : nullptr);
+            }
+        }
+#endif
         bool touching = false;
         if (on_touch) {
             touching = true;

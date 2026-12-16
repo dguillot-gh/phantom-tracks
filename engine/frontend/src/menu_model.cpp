@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <ctime>
 #include <iterator>
 #include <string>
 
@@ -29,6 +30,13 @@ constexpr int kScales[] = {2, 4, 6, 8};
 constexpr int kWideModes[] = {0, 3, 1, 2};            // the Widescreen row: 4:3 (off), 16:10, 16:9, 21:9
 constexpr int kUsaLanguages[] = {-1, 1, 2, 5};        // Auto, English, French, Spanish (AZEE, BKIE)
 constexpr int kEurLanguages[] = {-1, 1, 2, 3, 4, 5};  // ...and German, Italian (AZEP, BKIP)
+
+int clock_hour(const MenuState& s) {
+    if (s.clock >= 0 && s.clock <= 23) return s.clock;
+    const std::time_t now = std::time(nullptr);
+    const std::tm* local = std::localtime(&now);
+    return local ? local->tm_hour : 12;
+}
 const char* const kSongs[5] = {"Song of Awakening", "Song of Healing", "Song of Birds", "Song of Light",
                                "Song of Discovery"};
 
@@ -146,6 +154,12 @@ void game_rows(const MenuState& s, std::vector<MenuRow>& out) {
     out.push_back(toggle(kRowMenuPause, "game.menu_pause", "Pause in this menu", s.menu_pause,
                          "The game waits while this menu is open. Off: it keeps running behind the menu, so a change "
                          "shows live (the game still gets no buttons)."));
+    {
+        const int hour = clock_hour(s);
+        out.push_back(choice(kRowClock, "game.clock", "DS clock",
+                             {"Real", "<", std::to_string(hour) + ":00", ">"}, s.clock < 0 ? 0 : 2,
+                             "The DS's clock (used by time-of-day events and shops). Real follows the computer's time."));
+    }
     if (ph) {
         MenuRow r = toggle(kRowShip, "ship.controls", "Ship controller controls", (s.boat & 1) != 0,
                            "At sea, the ship on buttons, keys and the mouse: go and stop, jump, fire the cannon at the "
@@ -381,6 +395,16 @@ void controls_rows(const MenuState& s, std::vector<MenuRow>& out, int capture) {
                          s.pointer_speed, "How fast the right stick and the D-pad move the controller's pointer."));
     out.push_back(toggle(kRowChoiceSelect, "controls.choice_select", "Choices with D-pad", s.choice_select,
                          "In a conversation, pick the answer with the D-pad or the stick and A, instead of tapping it."));
+#ifndef __ANDROID__
+    {
+        MenuRow m = choice(kRowMouse, "controls.mouse", "Mouse edge", {"Free", "While drawing", "On screen"},
+                           std::clamp(s.mouse, 0, 2),
+                           "Keeps the mouse inside the touch screen during play so dragging to an edge acts like the DS's "
+                           "bezel instead of dropping the touch.");
+        m.badge = "PC";
+        out.push_back(std::move(m));
+    }
+#endif
     if (ph) {
         // (the USA release's addresses only, ph_freecam.hpp)
         r = toggle(kRowFreeCam, "controls.free_camera", "Free camera", s.free_cam && !s.europe,
@@ -811,6 +835,12 @@ MenuResult choose_row(int id, int c, MenuState& s) {
         case kRowKeyReset: ntr::apply_default_keys(s.buttons); break;
         case kRowUnpaced: s.unpaced = c == 1; break;
         case kRowMenuPause: s.menu_pause = c == 1; break;
+        case kRowClock: {
+            const int hour = clock_hour(s);
+            s.clock = c == 0 ? -1 : c == 1 ? (hour + 23) % 24 : c == 3 ? (hour + 1) % 24 : hour;
+            break;
+        }
+        case kRowMouse: s.mouse = std::clamp(c, 0, 2); break;
         case kRowDevTab: s.dev_tab = c == 1; break;
         case kRowSailSpeed:
             if (c < 0 || c > 2 || (c != 0 && s.europe)) return MenuResult::None;

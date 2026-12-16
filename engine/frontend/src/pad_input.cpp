@@ -42,6 +42,7 @@ std::atomic<int> aim_speed{-1};
 std::atomic<int> pointer_speed{-1};
 std::atomic<int> choice_select{-1};
 std::atomic<bool> menu_hold{false};
+std::atomic<int> clock_hour{-2};
 std::atomic<int> item_hold{-1};
 std::atomic<int> sail_speed{-1};
 std::atomic<int> sea_cam_invert{-1};

@@ -141,6 +141,7 @@ RuntimeImpl::RuntimeImpl(std::vector<uint8_t> rom, const GameCode& code, Host& h
     apply_cpu_speed(options.cpu_speed);
     nds->SetupDirectBoot("game.nds");
     nds->Start();
+    apply_clock(options.clock);
     apply_video(options.video);
     if ((options.gx_probe || options.gx_check || options.gx_dump_at_frame) && !gx_) gx_ = std::make_unique<gx::Streams>(nds->GPU.GPU3D);
     if (gx_) {
@@ -571,6 +572,7 @@ void RuntimeImpl::end_frame() {
         apply_cpu_speed(pending_cpu_speed_);
         pending_cpu_speed_ = 0;
     }
+    if (const int hour = pending_clock_.exchange(kNoClock); hour != kNoClock) apply_clock(hour);
     perf_mark_ = std::chrono::steady_clock::now();  // the frontend's frame pacing is not emulation time
     age_save_request();
     if (load_requested_) {
@@ -1103,6 +1105,7 @@ int RuntimeImpl::run() {
         if (!ok) log("state: not loaded: %s\n", error.c_str());
         if (ok && gx_) gx_->reset();  // (3D interpolation: nothing from before the load is blended or put back)
         if (ok) vblank_gate_.reset();
+        if (ok) apply_clock(clock_);  // (the state's own time is that of when it was taken)
         host.on_state_loaded(ok, error);
         fiber_switch(root_fiber_, fibers_[current_fiber_].fiber);  // the loaded state's first thread, or the same one
     }
@@ -1121,6 +1124,19 @@ void RuntimeImpl::set_video(const VideoSettings& settings) {
 
 void RuntimeImpl::set_fast_cart(bool on) {
     melonDS::FfccFastCart = on;  // (read when a transfer starts)
+}
+
+void RuntimeImpl::apply_clock(int hour) {
+    if (hour < kClockLeft || hour > 23) return;
+    clock_ = hour;
+    if (hour == kClockLeft) return;
+    const std::time_t now = std::time(nullptr);
+    const std::tm* local = std::localtime(&now);
+    if (!local) return;
+    std::tm t = *local;
+    if (hour >= 0) t.tm_hour = hour, t.tm_min = 0, t.tm_sec = 0;
+    nds->RTC.SetDateTime(t.tm_year + 1900, t.tm_mon + 1, t.tm_mday, t.tm_hour, t.tm_min, t.tm_sec);
+    log("clock: %04d-%02d-%02d %02d:%02d\n", t.tm_year + 1900, t.tm_mon + 1, t.tm_mday, t.tm_hour, t.tm_min);
 }
 
 // The ARM9 clock as melonDS's shift from the system clock (33 MHz): 1 is the DS's 67 MHz. Timestamps are converted as

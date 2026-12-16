@@ -1004,6 +1004,18 @@ final class GameMenu {
             prefs.edit().putBoolean("menu_pause", on).apply();
             NativeInput.nativeSetMenuHold(on);  // (the menu is open: at once)
         });
+        {
+            final int saved = prefs.getInt("clock_hour", -1);
+            final int hour = saved >= 0 && saved <= 23 ? saved
+                    : java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
+            choiceRow(list, "game.clock", null, new String[] {"Real", "<", hour + ":00", ">"},
+                    saved < 0 ? 0 : 2, null, c -> {
+                        final int next = c == 0 ? -1 : c == 1 ? (hour + 23) % 24 : c == 3 ? (hour + 1) % 24 : hour;
+                        prefs.edit().putInt("clock_hour", next).apply();
+                        NativeInput.nativeSetClock(next);
+                        rebuild("game.clock");
+                    });
+        }
 
         if (ph) {
             toggleRow(list, "ship.controls", null, prefs.getBoolean("ship_controls", true), on -> {
