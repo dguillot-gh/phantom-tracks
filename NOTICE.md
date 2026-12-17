@@ -33,6 +33,8 @@ by both games and came in with the port of features from PH-PC-Recomp.
 
 | The train touch overhaul's state separation, one-pen ownership, complete held gestures and readback-never-assumed lessons (`engine/frontend/src/touch_zones.*`, `vehicle_input.*`, `games/st/frontend/src/st_train.*`, `main.cpp`) | the shape and lessons of the train layer in [ST-PC-Recomp](https://github.com/LinkFarore/ST-PC-Recomp) by LinkFarore (`runtime/src/assist_st.c` train frame, gestures and camera, commit 7bb67e4), changed for direct multitouch: the picture is the stylus, edges latch, assists are additions; no code, coordinates or addresses taken, and none of its third-party parts | GPL-2.0-or-later |
 
+| `GamePause` (`engine/frontend/src/game_pause.hpp`) and `Frame::veiled` (`engine/runtime/src/runtime.cpp`) | [Vizpok/phantom-hourglass-recomp](https://github.com/Vizpok/phantom-hourglass-recomp) (`pc-improvements` `b72356d`: `game_pause.hpp`, `runtime.cpp`) | GPL-3.0 |
+
 GPL-2.0-or-later, LGPL-2.1-or-later and MIT code may be combined in a GPL-3.0 program; each file keeps its own notice.
 [`docs/st_assist_triage.md`](docs/st_assist_triage.md) records what was and was not taken from PH-PC-Recomp's Spirit
 Tracks layer.

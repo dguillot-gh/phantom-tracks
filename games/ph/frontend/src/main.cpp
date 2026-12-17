@@ -69,6 +69,7 @@
 #include "dev_save.hpp"
 #include "dev_states.hpp"
 #include "game_info.hpp"  // (NTR_GAME_SHORT)
+#include "game_pause.hpp"
 #include "game.hpp"
 #include "game_module.hpp"
 #include "layout.hpp"
@@ -1472,6 +1473,9 @@ public:
         }
         if (const uint32_t picker = ph::temple::frame([this](uint32_t a) { return rt_->peek32(a); }, live ? held | pressed : 0u))
             held &= ~picker, pressed &= ~picker;  // (the temple hall's floor picker takes L and R)
+        pause_step_ = game_pause_.frame(ntr::pad::menu_hold.load(), frame.veiled, link_free && !cutscene && !message);
+        if (pause_step_.block) held = pressed = 0;
+        if (pause_step_.start) held |= ntr::KeyStart, pressed |= ntr::KeyStart;
         rt_->set_buttons(held, pressed);
         if (seq_busy && !rub_touch_.on) touching = seq_touch.on, tx = seq_touch.x, ty = seq_touch.y;  // (whatever came after)
         // Link walks by a held touch: the game slides its Menu and Items tabs away meanwhile, so the minimap's cutscene
@@ -1597,7 +1601,7 @@ public:
         if (ok) shop_pictures_.reset(), in_shop_.reset();
         if (ok) ph::hd_text_reset(), ph::dialogue::reset(), menu_sel_.reset(), menu_yield_.reset();
         if (ok) {  // (the ship's controls start afresh: no tap, lever ask or view touch from before the load)
-            boat_.reset(), vehicle_.reset(), seq_.cancel(), salvage_.reset();
+            boat_.reset(), vehicle_.reset(), seq_.cancel(), salvage_.reset(), game_pause_.loaded();
             on_boat_ = boat_going_ = sea_a_held_ = false;
         }
         if (ok) s_.achievements.on_state_loaded();
@@ -2538,8 +2542,8 @@ private:
         // over it (still inside on_frame, so the frame's pictures are the runtime's still).
         // A state saved or loaded from the menu, or a save under way, lets the game run on to do it.
         const auto hold = [this] {
-            return ntr::pad::menu_hold.load() && !s_.quit.load() && !s_.paused.load() && !save_slot_ && !load_slot_ &&
-                   !s_.state_save.load() && !s_.state_load.load() && !s_.restart.load();
+            return ntr::pad::menu_hold.load() && !pause_step_.run && !s_.quit.load() && !s_.paused.load() && !save_slot_ &&
+                   !load_slot_ && !s_.state_save.load() && !s_.state_load.load() && !s_.restart.load();
         };
         if (hold() && have_last_) {
             while (hold()) {
@@ -2696,6 +2700,8 @@ private:
     int last_boat_mode_ = 0;        // (debug: the ship's mode changes logged)             // frames the right stick asked for the view in vain (debug)
     bool boat_answers_ = false;     // a conversation's answers were up last frame (the ship's buttons give way)
     ph::actions::Pointer pointer_;  // ... and its pointer on the game's screens
+    ntr::GamePause game_pause_;
+    ntr::GamePause::Step pause_step_;
     // The item-aware aiming (item_aim.hpp): on while an item is held ready, its marks drawn instead of the pointer.
     ntr::ItemAim aim_;
     ntr::ItemHold hold_;  // (the Item hold setting's Toggle)
