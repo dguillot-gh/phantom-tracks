@@ -55,6 +55,9 @@ extern std::atomic<int> sail_speed;      // 0 Normal, 1 1.5x, 2 2x
 extern std::atomic<int> sea_cam_invert;  // 0 off, 1 on
 extern std::atomic<int> free_cam;        // 0 off, 1 on
 extern std::atomic<int> rumble;          // 0 off, 1 on
+extern std::atomic<int> frame_mode;      // 0 None, 1 Simple, 2 Console (-1 no change)
+extern std::atomic<int> ds_model;        // 0 DS, 1 DS Lite, 2 DSi, 3 DSi XL (-1 no change)
+extern std::atomic<int> frame_color;     // 0..8 (-1 no change)
 extern std::atomic<int> button_text;     // both games: button names in text (0 off, 1 on); -1: no change
 extern std::atomic<bool> button_text_rules;  // the game has rules for it (set by the game; the phone shows the row)
 extern std::atomic<int> button_icons;    // both games: buttons shown as icons (0 off, 1 on); -1: no change

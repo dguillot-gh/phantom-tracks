@@ -240,6 +240,18 @@ extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetRumble)(JNIE
     ntr::pad::rumble.store(on != JNI_FALSE ? 1 : 0);
 }
 
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetFrame)(JNIEnv*, jclass, jint mode) {
+    ntr::pad::frame_mode.store(mode >= 0 && mode <= 2 ? mode : 0);
+}
+
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetDsModel)(JNIEnv*, jclass, jint model) {
+    ntr::pad::ds_model.store(model >= 0 && model <= 3 ? model : 1);
+}
+
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetFrameColor)(JNIEnv*, jclass, jint color) {
+    ntr::pad::frame_color.store(color >= 0 && color <= 8 ? color : 0);
+}
+
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetActionPrompt)(JNIEnv*, jclass, jboolean on) {
     ntr::pad::action_prompt.store(on != JNI_FALSE ? 1 : 0);
 }

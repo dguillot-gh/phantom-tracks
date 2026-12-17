@@ -21,6 +21,9 @@ ph DISPLAY main display.prompt_style choice Prompt style
 ph DISPLAY main display.minimap toggle Minimap
 ph DISPLAY main display.minimap_edit action Move and resize minimap
 ph DISPLAY main display.fps choice FPS counter
+ph DISPLAY main display.frame choice Frame
+ph DISPLAY main display.ds_model choice Console model
+ph DISPLAY main display.frame_color choice Frame color
 ph GRAPHICS main graphics.renderer choice Renderer
 ph GRAPHICS main graphics.resolution choice Resolution
 ph GRAPHICS main graphics.textures choice Texture filter
@@ -116,6 +119,9 @@ st DISPLAY main display.prompt_style choice Prompt style
 st DISPLAY main display.minimap toggle Minimap
 st DISPLAY main display.minimap_edit action Move and resize minimap
 st DISPLAY main display.fps choice FPS counter
+st DISPLAY main display.frame choice Frame
+st DISPLAY main display.ds_model choice Console model
+st DISPLAY main display.frame_color choice Frame color
 st GRAPHICS main graphics.renderer choice Renderer
 st GRAPHICS main graphics.resolution choice Resolution
 st GRAPHICS main graphics.textures choice Texture filter

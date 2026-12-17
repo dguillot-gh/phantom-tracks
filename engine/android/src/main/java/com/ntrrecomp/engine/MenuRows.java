@@ -164,6 +164,12 @@ final class MenuRows {
                         + "screens.");
         add("display.fps", DISPLAY, "COUNTER", "FPS counter", TOGGLE,
                 "The game's frames a second. Drag it anywhere on the screen.");
+        add("display.frame", DISPLAY, "FRAME", "Frame", CHOICE,
+                "Surround drawn around the DS screens: None, Simple double border, or a drawn DS console.");
+        add("display.ds_model", DISPLAY, "", "Console model", CHOICE,
+                "Which handheld console is drawn when Frame is Console.");
+        add("display.frame_color", DISPLAY, "", "Frame color", CHOICE,
+                "Finish of the drawn console or Simple border.");
 
         // ---- GRAPHICS
         add("graphics.renderer", GRAPHICS, "RENDERER", "Renderer", CHOICE,

@@ -8,6 +8,24 @@
 
 namespace ntr {
 
+// Console models drawn around both screens when Surround::Ds is active (console_shader.hpp).
+namespace console {
+struct Model {
+    float w, h;
+    float x;
+    float top, bottom;
+};
+constexpr Model kModels[] = {{620, 556, 182, 38, 304},   // DS
+                             {554, 518, 149, 28, 292},   // DS Lite
+                             {532, 518, 138, 28, 292},   // DSi
+                             {484, 496, 114, 24, 274}};  // DSi XL
+constexpr int kModelCount = int(sizeof kModels / sizeof kModels[0]);
+constexpr float kMargin = 16;
+}  // namespace console
+
+// Frame surround around the DS screens: None (default), Simple (double border), or Ds (console shader).
+enum class Surround { None, Simple, Ds };
+
 // the touch screen, the top screen, both stacked, or Single: both made into one picture scene by scene
 // (single_screen.hpp; to compute_views it is the touch screen, the Single layout's field view)
 enum class Layout { Bottom, Top, Both, Single };
@@ -20,7 +38,26 @@ struct Rect {
 struct Views {
     bool top_shown = false, bottom_shown = false;
     Rect top, bottom;  // in window pixels
+    int console = -1;  // console model index when Surround::Ds fits
+    Rect body;         // console outer rectangle in window pixels
 };
+
+// Places both DS screens inside the chosen console model if it fits at >= 1x DS scale.
+inline Views console_views(float win_w, float win_h, int model) {
+    Views v;
+    const int idx = std::clamp(model, 0, console::kModelCount - 1);
+    const console::Model& c = console::kModels[idx];
+    const float m = std::max(8.0f, win_h * 0.015f);
+    const float k = std::min((win_w - 2 * m) / c.w, (win_h - 2 * m) / c.h);
+    if (k < 1.0f) return v;
+    const float x = std::floor((win_w - c.w * k) / 2), y = std::floor((win_h - c.h * k) / 2);
+    v.console = idx;
+    v.top_shown = v.bottom_shown = true;
+    v.body = {x, y, c.w * k, c.h * k};
+    v.top = {x + c.x * k, y + c.top * k, 256 * k, 192 * k};
+    v.bottom = {x + c.x * k, y + c.bottom * k, 256 * k, 192 * k};
+    return v;
+}
 
 // `stretch`: fill the whole window instead (the DS's shape is lost; Both splits the window between the two screens).
 // Widescreen: `wide_extra` DS pixels more on each side of the screen in layer `wide_layer` (0 top, 1 bottom, 2 both: the

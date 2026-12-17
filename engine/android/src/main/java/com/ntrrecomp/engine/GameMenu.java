@@ -1178,6 +1178,26 @@ final class GameMenu {
             prefs.edit().putBoolean("fps", on).apply();
             activity.setFpsShown(on);
         });
+        final int frameMode = Math.max(0, Math.min(2, prefs.getInt("frame", 0)));
+        choiceRow(list, "display.frame", null, new String[] {"None", "Simple", "Console"}, frameMode, null, i -> {
+            prefs.edit().putInt("frame", i).apply();
+            NativeInput.nativeSetFrame(i);
+            rebuild("display.frame");
+        });
+        final Item modelRow = choiceRow(list, "display.ds_model", null,
+                new String[] {"DS", "DS Lite", "DSi", "DSi XL"},
+                Math.max(0, Math.min(3, prefs.getInt("ds_model", 1))), null, i -> {
+                    prefs.edit().putInt("ds_model", i).apply();
+                    NativeInput.nativeSetDsModel(i);
+                });
+        if (frameMode != 2) modelRow.disable("Set Frame to Console first.");
+        final Item colorRow = choiceRow(list, "display.frame_color", null,
+                new String[] {"Gold", "Black", "White", "Silver", "Red", "Blue", "Ice blue", "Pink", "Green"},
+                Math.max(0, Math.min(8, prefs.getInt("frame_color", 0))), null, i -> {
+                    prefs.edit().putInt("frame_color", i).apply();
+                    NativeInput.nativeSetFrameColor(i);
+                });
+        if (frameMode == 0) colorRow.disable("Turn Frame on first.");
     }
 
     // ---- GRAPHICS ---------------------------------------------------------------------------------------------------

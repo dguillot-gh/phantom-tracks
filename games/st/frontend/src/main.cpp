@@ -64,6 +64,7 @@
 #include "save_sink.hpp"
 #include "dev_save.hpp"
 #include "dev_states.hpp"
+#include "frame_colors.hpp"
 #include "game_info.hpp"  // (NTR_GAME_SHORT)
 #include "game.hpp"
 #include "game_module.hpp"
@@ -354,6 +355,9 @@ struct Settings {
     int scale = 4;        // its internal resolution
     int slot = 1;         // the save state slot chosen (1-12)
     int fps_corner = 1;   // the FPS counter's corner of the picture (0 top left, 1 top right, 2 bottom left, 3 bottom right)
+    int frame = 0;        // DS surround: 0 None (default), 1 Simple, 2 Console
+    int ds_model = 1;     // Console model: 0 DS, 1 DS Lite, 2 DSi, 3 DSi XL
+    int frame_color = 0;  // Frame color index (frame_colors.hpp)
     bool stick = false;   // the analog stick moves Link (a gamepad's left stick, the phone's on-screen stick)
     bool wide = false;    // widescreen, 16:9 (a test; GPU and Compute renderers)
     int wide_mode = 1;    // 1: 16:9, 2: 21:9, 3: 16:10
@@ -413,6 +417,9 @@ Settings load_settings(const fs::path& p) {
         else if (k == "scale") s.scale = std::atoi(v.c_str());
         else if (k == "slot") s.slot = std::clamp(std::atoi(v.c_str()), 1, kSlots);
         else if (k == "fps_corner") s.fps_corner = std::clamp(std::atoi(v.c_str()), 0, 3);
+        else if (k == "frame") s.frame = std::clamp(std::atoi(v.c_str()), 0, 2);
+        else if (k == "ds_model") s.ds_model = std::clamp(std::atoi(v.c_str()), 0, 3);
+        else if (k == "frame_color") s.frame_color = std::clamp(std::atoi(v.c_str()), 0, ntr::kFrameColorCount - 1);
         else if (k == "stick") s.stick = v == "1";
         else if (k == "wide") s.wide = v == "1";
         else if (k == "wide_mode") s.wide_mode = std::clamp(std::atoi(v.c_str()), 1, 3);
@@ -500,6 +507,9 @@ void save_settings(const fs::path& p, const Settings& s) {
     f << "scale=" << s.scale << "\n";
     f << "slot=" << s.slot << "\n";
     f << "fps_corner=" << s.fps_corner << "\n";
+    f << "frame=" << s.frame << "\n";
+    f << "ds_model=" << s.ds_model << "\n";
+    f << "frame_color=" << s.frame_color << "\n";
     f << "stick=" << (s.stick ? 1 : 0) << "\n";
     f << "wide=" << (s.wide ? 1 : 0) << "\n";
     f << "wide_mode=" << s.wide_mode << "\n";
@@ -2046,6 +2056,10 @@ private:
                 v = single_.views;
             } else {
                 v = ntr::compute_views(float(w), float(h), shown, false, extra, dual_3d_ ? 2 : frame.wide_layer);
+                if (!two_displays && shown == Layout::Both && view.frame == 2) {
+                    const ntr::Views cv = ntr::console_views(float(w), float(h), view.ds_model);
+                    if (cv.console >= 0) v = cv;
+                }
             }
         }
         const bool single = (view.layout == Layout::Single || boss_cam) && !two_displays && !flute_single;
@@ -2067,6 +2081,14 @@ private:
             else layer_req_.stop(*rt_);
         }
         gl_->begin(w, h);
+        if (v.console >= 0) {
+            gl_->console(v.body, v.console, view.frame_color, s_.held.load());
+        } else if (view.frame == 1 && !two_displays && !single) {
+            const ntr::FrameColor& fc = ntr::kFrameColors[std::clamp(view.frame_color, 0, ntr::kFrameColorCount - 1)];
+            const float u = float(h) / 900.0f;
+            if (v.top_shown) gl_->gold_frame(v.top, 10.0f * u, u, fc.light, fc.deep);
+            if (v.bottom_shown) gl_->gold_frame(v.bottom, 10.0f * u, u, fc.light, fc.deep);
+        }
         ntr::HintKeys hint_keys;  // (the key hints' controls, from the window's thread)
         ntr::HintHits hint_hits;  // (where this frame's key hints are)
         {
@@ -2314,6 +2336,9 @@ private:
             ntr::MenuState ms{view.layout, view.gpu, view.scale, view.smooth, view.fps, view.fullscreen, s_.gpu_failed.load(),
                              view.slot, times_};
             ms.fps_corner = view.fps_corner;
+            ms.frame = view.frame;
+            ms.ds_model = view.ds_model;
+            ms.frame_color = view.frame_color;
             ms.resume_time = resume_time_;
             ms.latest_slot = latest_slot_;
             ms.stick = view.stick;
@@ -3945,6 +3970,9 @@ int main(int argc, char** argv) {
         ntr::MenuState ms{settings.layout, settings.gpu, settings.scale, settings.smooth, settings.fps,
                          settings.fullscreen, shared.gpu_failed.load(), settings.slot, slot_times(shared.state_dir)};
         ms.fps_corner = settings.fps_corner;
+        ms.frame = settings.frame;
+        ms.ds_model = settings.ds_model;
+        ms.frame_color = settings.frame_color;
         ms.resume_time = resume_time(shared.state_dir);
         ms.stick = settings.stick;
         ms.wide = settings.wide;
@@ -4034,6 +4062,9 @@ int main(int argc, char** argv) {
         settings.layout = ms.layout, settings.gpu = ms.gpu, settings.scale = ms.scale;
         settings.smooth = ms.smooth, settings.fps = ms.fps, settings.slot = ms.slot;
         settings.fps_corner = ms.fps_corner;
+        settings.frame = ms.frame;
+        settings.ds_model = ms.ds_model;
+        settings.frame_color = ms.frame_color;
         settings.stick = ms.stick;
         settings.buttons = ms.buttons;
         settings.pad_play = ms.pad_play;
@@ -4876,6 +4907,13 @@ int main(int argc, char** argv) {
             st::set_hd_text_enabled(settings.hd_text || settings.subtitles);
             changed = true;
         }
+        if (const int want = ntr::pad::frame_mode.exchange(-1); want >= 0 && want <= 2 && want != settings.frame)
+            settings.frame = want, changed = true;
+        if (const int want = ntr::pad::ds_model.exchange(-1); want >= 0 && want <= 3 && want != settings.ds_model)
+            settings.ds_model = want, changed = true;
+        if (const int want = ntr::pad::frame_color.exchange(-1);
+            want >= 0 && want < ntr::kFrameColorCount && want != settings.frame_color)
+            settings.frame_color = want, changed = true;
         if (const int want = ntr::pad::pad_play.exchange(-1); want >= 0) settings.pad_play = want != 0, changed = true;
         if (const int want = ntr::pad::button_text.exchange(-1); want >= 0 && (want != 0) != settings.button_text)
             settings.button_text = want != 0, changed = true;

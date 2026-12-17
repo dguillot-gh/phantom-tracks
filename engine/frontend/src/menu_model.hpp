@@ -36,6 +36,9 @@ struct MenuState {
     int slot = 1;              // the save state slot chosen (1-12)
     std::array<std::string, kStateSlots> slot_time{};  // when each slot was saved ("" = empty)
     int fps_corner = 1;        // the FPS counter's corner of the picture (0 top left .. 3 bottom right)
+    int frame = 0;             // DS surround: 0 None (default), 1 Simple, 2 Console
+    int ds_model = 1;          // Console model: 0 DS, 1 DS Lite, 2 DSi, 3 DSi XL
+    int frame_color = 0;       // Frame color index (frame_colors.hpp)
     std::string resume_time;   // when the resume state (Continue) was written ("" = none)
     bool stick = false;        // a gamepad's left stick moves Link as an analog stick (else it is the D-pad)
     bool wide = false;         // widescreen (GPU and Compute renderers)
@@ -162,6 +165,7 @@ enum MenuRowId {
     kRowResume, kRowContinue, kRowReport, kRowQuit, kRowLanguage, kRowMenuPause, kRowShip, kRowTrain, kRowTrainDetent, kRowTrainQueue,
     kRowAutoDuet, kRowFluteSong, kRowLid,
     kRowScreen, kRowFullscreen, kRowPicture, kRowHdText, kRowSubtitles, kRowMinimap, kRowMinimapEdit, kRowFps,
+    kRowFrame, kRowDsModel, kRowFrameColor,
     kRowRenderer, kRowResolution, kRowTextures, kRowFixes, kRowFrameRate, kRowWide,
     kRowPadMode, kRowPadPlay, kRowStick, kRowPointerSpeed, kRowChoiceSelect, kRowAimMode, kRowAimSpeed, kRowItemHold,
     kRowPadLayout, kRowPadPage, kRowKeyLayout, kRowKeyPage, kRowBindReset,

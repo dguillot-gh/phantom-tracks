@@ -260,6 +260,9 @@ public class NtrGameActivity extends SDLActivity {
         NativeInput.nativeSetButtonIcons(prefs.getBoolean("button_icons", true));  // (both games)
         NativeInput.nativeSetFixes(Math.max(0, Math.min(3, prefs.getInt("fixes", 0))));
         NativeInput.nativeSetFps(false);  // (the phone's counter is the FpsBadge, not drawn in the picture)
+        NativeInput.nativeSetFrame(prefs.getInt("frame", 0));
+        NativeInput.nativeSetDsModel(prefs.getInt("ds_model", 1));
+        NativeInput.nativeSetFrameColor(prefs.getInt("frame_color", 0));
         setFpsShown(prefs.getBoolean("fps", false));
         NativeInput.nativeSetStickMode(pad.stickMode());
         final int wideMode = prefs.getBoolean("wide", false) && prefs.getBoolean("gpu", c.gpuDefault)

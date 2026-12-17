@@ -263,6 +263,19 @@ void display_rows(const MenuState& s, std::vector<MenuRow>& out) {
                s.fps ? s.fps_corner + 1 : 0, "The game's frames a second, in a corner of the picture. F4 shows and hides it.");
     r.section = "COUNTER";
     out.push_back(std::move(r));
+    r = choice(kRowFrame, "display.frame", "Frame", {"None", "Simple", "Console"}, std::clamp(s.frame, 0, 2),
+               "Surround drawn around the DS screens: None, Simple double border, or a drawn DS console.");
+    r.section = "FRAME";
+    out.push_back(std::move(r));
+    r = choice(kRowDsModel, "display.ds_model", "Console model", {"DS", "DS Lite", "DSi", "DSi XL"},
+               std::clamp(s.ds_model, 0, 3), "Which handheld console is drawn when Frame is Console.");
+    if (s.frame != 2) r.reason = "Set Frame to Console first.";
+    out.push_back(std::move(r));
+    r = choice(kRowFrameColor, "display.frame_color", "Frame color",
+               {"Gold", "Black", "White", "Silver", "Red", "Blue", "Ice blue", "Pink", "Green"},
+               std::clamp(s.frame_color, 0, 8), "Finish of the drawn console or Simple border.");
+    if (s.frame == 0) r.reason = "Turn Frame on first.";
+    out.push_back(std::move(r));
 }
 
 void graphics_rows(const MenuState& s, std::vector<MenuRow>& out) {
@@ -739,6 +752,9 @@ MenuResult choose_row(int id, int c, MenuState& s) {
             s.fps = c != 0;
             if (c) s.fps_corner = c - 1;
             break;
+        case kRowFrame: s.frame = std::clamp(c, 0, 2); break;
+        case kRowDsModel: s.ds_model = std::clamp(c, 0, 3); break;
+        case kRowFrameColor: s.frame_color = std::clamp(c, 0, 8); break;
 #ifdef __SWITCH__
         case kRowRenderer:
             s.gpu = c == 1;

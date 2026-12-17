@@ -1,4 +1,5 @@
 #include "gl_present.hpp"
+#include "console_shader.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -247,6 +248,10 @@ void GlPresenter::shutdown() {
     if (label_tex_) glDeleteTextures(1, &label_tex_);
     for (int i = 0; i < kImageSlots; i++)
         if (image_tex_[i]) glDeleteTextures(1, &image_tex_[i]), image_tex_[i] = 0, image_w_[i] = image_h_[i] = 0;
+    if (console_tex_) glDeleteTextures(1, &console_tex_), console_tex_ = 0;
+    if (console_fbo_) glDeleteFramebuffers(1, &console_fbo_), console_fbo_ = 0;
+    for (unsigned& p : console_program_)
+        if (p) glDeleteProgram(p), p = 0;
     label_tex_ = 0;
     label_glyphs_.clear();
     hd_atlas_px_ = 0.0f;
@@ -263,6 +268,7 @@ void GlPresenter::shutdown() {
 void GlPresenter::begin(int width, int height) { begin_to(0, width, height); }
 
 void GlPresenter::begin_to(unsigned framebuffer, int width, int height) {
+    draw_fbo_ = framebuffer;
     width_ = width > 0 ? width : 1;
     height_ = height > 0 ? height : 1;
     // The runtime's GPU renderer leaves its own state behind: set everything this draw relies on.
@@ -754,6 +760,104 @@ void GlPresenter::fill(const Rect& where, uint32_t argb) {
     glUniform1i(u_mode_, 1);
     set_color(u_color_, argb);
     quad(where, 0, 0, 0, 0);
+}
+
+void GlPresenter::gold_frame(const Rect& r, float n, float u, uint32_t light, uint32_t deep) {
+    const auto box = [&](float grow, float t, uint32_t c) {
+        const float x0 = r.x - grow, y0 = r.y - grow, x1 = r.x + r.w + grow, y1 = r.y + r.h + grow;
+        fill({x0, y0, x1 - x0, t}, c);
+        fill({x0, y1 - t, x1 - x0, t}, c);
+        fill({x0, y0, t, y1 - y0}, c);
+        fill({x1 - t, y0, t, y1 - y0}, c);
+    };
+    box(n, std::max(1.0f, 2.0f * u), light);
+    box(n - 5.0f * u, std::max(1.0f, 1.0f * u), deep);
+}
+
+bool GlPresenter::prepare_console(int model) {
+    if (model < 0 || model >= console::kModelCount || console_failed_[size_t(model)]) return false;
+    unsigned& program = console_program_[size_t(model)];
+    if (!program) {
+        static const char* kConsoleVertex = R"(
+layout(location = 0) in vec2 aPos;
+uniform vec3 uMap;
+uniform vec2 uView;
+out vec2 vP;
+void main() {
+    vP = aPos * uMap.z + uMap.xy;
+    gl_Position = vec4(aPos.x / uView.x * 2.0 - 1.0, 1.0 - aPos.y / uView.y * 2.0, 0.0, 1.0);
+}
+)";
+        std::string error, fragment;
+        for (const char* part : kConsoleCommon) fragment += part;
+        for (const char* const* part = kConsoleModels[model]; *part; part++) fragment += *part;
+        const unsigned vs = compile(GL_VERTEX_SHADER, kConsoleVertex, error);
+        const unsigned fs = vs ? compile(GL_FRAGMENT_SHADER, fragment.c_str(), error) : 0;
+        int ok = 0;
+        if (vs && fs) {
+            program = glCreateProgram();
+            glAttachShader(program, vs);
+            glAttachShader(program, fs);
+            glLinkProgram(program);
+            glGetProgramiv(program, GL_LINK_STATUS, &ok);
+            if (!ok) error = "cannot link";
+        }
+        if (vs) glDeleteShader(vs);
+        if (fs) glDeleteShader(fs);
+        if (!ok) {
+            std::fprintf(stderr, "video: console shader %d failed: %s\n", model, error.c_str());
+            if (program) glDeleteProgram(program), program = 0;
+            console_failed_[size_t(model)] = true;
+            return false;
+        }
+    }
+    return true;
+}
+
+void GlPresenter::console(const Rect& body, int model, int color, uint32_t pressed) {
+    if (!prepare_console(model)) return;
+    const unsigned program = console_program_[size_t(model)];
+    const console::Model& c = console::kModels[model];
+    const float k = body.w / c.w;
+    const int w = int(std::ceil((c.w + 2 * console::kMargin) * k));
+    const int h = int(std::ceil((c.h + 2 * console::kMargin) * k));
+    const float corner = std::floor(console::kMargin * k);
+    if (!console_tex_) glGenTextures(1, &console_tex_);
+    if (!console_fbo_) glGenFramebuffers(1, &console_fbo_);
+    glActiveTexture(GL_TEXTURE2);
+    glBindTexture(GL_TEXTURE_2D, console_tex_);
+    if (w != console_w_ || h != console_h_ || k != console_k_ || model != console_model_ ||
+        color != console_color_ || pressed != console_pressed_) {
+        if (w != console_w_ || h != console_h_) {
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        }
+        console_w_ = w, console_h_ = h, console_k_ = k;
+        console_model_ = model, console_color_ = color, console_pressed_ = pressed;
+        glBindFramebuffer(GL_FRAMEBUFFER, console_fbo_);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, console_tex_, 0);
+        glViewport(0, 0, w, h);
+        glDisable(GL_BLEND);
+        glUseProgram(program);
+        glUniform2f(glGetUniformLocation(program, "uView"), float(w), float(h));
+        glUniform3f(glGetUniformLocation(program, "uMap"), -corner / k, -corner / k, 1.0f / k);
+        glUniform1i(glGetUniformLocation(program, "uFinish"), color);
+        glUniform1i(glGetUniformLocation(program, "uPressed"), int(pressed));
+        glUniform1f(glGetUniformLocation(program, "uSeconds"), 0.0f);
+        quad({0, 0, float(w), float(h)}, 0, 0, 1, 1);
+        glUseProgram(program_);
+        glEnable(GL_BLEND);
+        glBindFramebuffer(GL_FRAMEBUFFER, draw_fbo_);
+        glViewport(0, 0, width_, height_);
+    }
+    glUniform1i(u_mode_, 4);
+    glUniform1i(u_image_, 2);
+    set_color(u_color_, 0xFFFFFFFFu);
+    quad({body.x - corner, body.y - corner, float(w), float(h)}, 0, 1, 1, 0);
+    glActiveTexture(GL_TEXTURE0);
 }
 
 const GlPresenter::LabelGlyph* GlPresenter::get_label_glyph(uint32_t codepoint) {
@@ -1285,6 +1389,11 @@ bool GlPresenter::recover(std::string& error) {
     for (int i = 0; i < kImageSlots; i++) image_tex_[i] = 0, image_w_[i] = image_h_[i] = 0;
     label_glyphs_.clear();
     label_pen_x_ = label_pen_y_ = 1, label_row_h_ = 0;
+    console_tex_ = console_fbo_ = 0;
+    console_w_ = console_h_ = 0, console_model_ = console_color_ = -1;
+    console_k_ = 0, console_pressed_ = 0;
+    for (unsigned& p : console_program_) p = 0;
+    for (bool& f : console_failed_) f = false;
     held_w_ = held_h_ = 0;
     hd_atlas_px_ = 0.0f;
     hd_glyphs_.clear();

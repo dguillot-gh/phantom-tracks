@@ -69,6 +69,11 @@ public:
     // The top screen hidden: its HD dialogue drawn as subtitles over the bottom screen.
     void draw_top_subtitles_on_bottom(const Rect& where, int wide_extra, float ui);
     void fill(const Rect& where, uint32_t argb);
+    // Simple double-line border around a DS screen (`light` outer, `deep` inner).
+    void gold_frame(const Rect& r, float n, float u, uint32_t light = 0xFFD6B468, uint32_t deep = 0xFF96783C);
+    // Renders the DS console surround (console_shader.hpp) into a cached texture and draws it over `body`.
+    void console(const Rect& body, int model, int color, uint32_t pressed);
+    bool prepare_console(int model);
     // Lettering (the Single layout's title prompt, key hints, shop lists): the HD font with its capitals `cap`
     // pixels high, the top of the capitals at `y`; filled `fill` (the upper half `fill_top`, two-tone as
     // LinkFarore's title lettering), outlined `outline_px` thick in `outline` (0: none), times `alpha`. UTF-8.
@@ -179,6 +184,13 @@ private:
     mutable bool checked_frame_texture_valid_ = true;
     int u_view_ = -1, u_mode_ = -1, u_layer_ = -1, u_color_ = -1, u_tex_ = -1, u_font_ = -1;
     int u_swap_ = -1, u_fade_ = -1, u_shift_ = -1;
+    unsigned draw_fbo_ = 0;
+    unsigned console_program_[4] = {};
+    bool console_failed_[4] = {};
+    unsigned console_tex_ = 0, console_fbo_ = 0;
+    int console_w_ = 0, console_h_ = 0, console_model_ = -1, console_color_ = -1;
+    float console_k_ = 0;
+    uint32_t console_pressed_ = 0;
     float shift_ = 0;  // (ui_layer's dy)
     int width_ = 1, height_ = 1;
     bool gpu_ok_ = false;
