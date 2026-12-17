@@ -264,7 +264,57 @@ inline bool picture_cache_current(const PictureStamp& cached, const PictureStamp
     return now.present && cached.present && cached.path == now.path && cached.mtime == now.mtime &&
            cached.size == now.size;
 }
+// 0 off, 1 on, 2 the retired test mode: still accepted as on so an old
+// config keeps its launch sound, but never written again.
 inline int clamp_sounds(int v) { return std::clamp(v, 0, 2); }
+
+// The launch jingle, chosen once for both games, and the only launcher
+// sound there is: it plays on Play/Continue and nowhere else, never on
+// focus, selection or navigation. One row shows it, with Off as a choice;
+// the two stored keys behind the row stay for compatibility. Sounds off
+// (or missing, a fresh install) shows Off whatever launch_sound says;
+// sounds on, legacy 2 included, shows the stored choice, where missing
+// reads as the puzzle and an unknown value is the puzzle too, never a
+// surprise silence. Choosing a sound writes launcher_sounds=1 with it;
+// choosing Off writes launch_sound=5 and launcher_sounds=0.
+inline constexpr int kLaunchPuzzle = 0, kLaunchItem = 1, kLaunchSmallItem = 2,
+                     kLaunchHeart = 3, kLaunchGem = 4, kLaunchOff = 5;
+inline int clamp_launch_sound(int v) { return v >= 0 && v <= kLaunchOff ? v : kLaunchPuzzle; }
+inline int launch_row_choice(int sounds, int choice) {
+    return clamp_sounds(sounds) == 0 ? kLaunchOff : clamp_launch_sound(choice);
+}
+inline bool launch_jingle_wanted(int sounds, int choice, bool has_rom) {
+    return launch_row_choice(sounds, choice) != kLaunchOff && has_rom;
+}
+// Where a choice lives in that game's own sound archive: -1 for the puzzle
+// (a sequence-archive effect, both games) and for off, else the sequence
+// number. Numbers only, as with the music tracks: the sound itself is made
+// from the player's own ROM, in memory.
+inline int launch_sequence(const std::string& game, int choice) {
+    static constexpr int kSequences[2][4] = {{40, 41, 45, 46}, {100, 101, 103, 106}};
+    const int c = clamp_launch_sound(choice);
+    if (c == kLaunchPuzzle || c == kLaunchOff) return -1;
+    return kSequences[game == "st" ? 1 : 0][c - 1];
+}
+// The jingle's real length, capped so a bad render can never ring for ever.
+// The longest offered sound (the Spirit Tracks gem) rings for under four
+// seconds, so the cap is headroom, not a cut. Zero for anything unusable,
+// which launches at once. This bounds the sound, not the launch: the launch
+// only waits launch_head_start_ms of it.
+inline long long launch_jingle_ms(long long samples, long long rate, long long channels) {
+    if (samples < 2 || rate <= 0 || channels <= 0) return 0;
+    return std::min(4500LL, (samples / channels) * 1000LL / rate);
+}
+// How long a launch actually waits: a short head start so the first notes
+// are heard with the launcher still in front, then the game starts and the
+// rest of the jingle rings out over its first moments (the game is a
+// process of its own on both platforms, so the launcher's audio outlives
+// the handoff). Waiting the whole sound out was the bug hands-on testing
+// found: Play sat there for seconds. A sound shorter than the head start
+// is never padded, and nothing unusable waits at all.
+inline long long launch_head_start_ms(long long jingle_ms) {
+    return std::max(0LL, std::min(200LL, jingle_ms));
+}
 
 // ---- Home layout: Original / Side by side -----------------------------------
 // The same row, key and default as Android: "Home layout", launcher_layout,

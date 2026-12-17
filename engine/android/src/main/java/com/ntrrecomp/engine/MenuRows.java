@@ -115,12 +115,11 @@ final class MenuRows {
                 "Left or Right before a fork picks its branch: the switch is slid when it comes up (USA release; "
                         + "elsewhere at once).", false, ST, "");
         add("train.touch", GAME, MAIN, "", "Train touch controls", TOGGLE,
-                "On the train a throttle rail, a whistle and the switch's arrows are drawn over the picture; tap the "
-                        + "view to tap the game (the cannon), drag it to look around. Every finger works at once. Off: "
-                        + "the on-screen pad as everywhere else.", true, ST, "PHONE");
+                "The picture stays the DS stylus: drag the lever or cord, tap to fire, hold an edge to look, draw "
+                        + "the route. A wide gear rail, whistle, fork, Route, Menu and Boost controls are drawn "
+                        + "beside it. Every finger works at once. Off: the on-screen pad.", true, ST, "PHONE");
         add("train.classic_stylus", GAME, MAIN, "", "Classic stylus", TOGGLE,
-                "With the touch controls, the touch screen is the stylus as on the DS (the lever and the cord by "
-                        + "hand); the drawn controls still work beside it.", true, ST, "PHONE");
+                "Pure DS stylus on the train, with no drawn controls beside the picture.", true, ST, "PHONE");
         add("train.throttle_left", GAME, MAIN, "", "Throttle on the left", TOGGLE,
                 "The throttle rail on the left side, the whistle and the switch on the right.", true, ST, "PHONE");
         add("flute.duet", GAME, MAIN, "SPIRIT FLUTE", "Auto Duet", TOGGLE,

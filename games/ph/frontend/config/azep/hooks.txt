@@ -37,6 +37,8 @@ ov035 02182560 before  ph_rub_clash             # RYDM: ...and its other one
 ov031 0217eddc before  ph_shop_ware             # ActorShopItemBase::vfunc_14: a shop's ware, each frame (shop selector)
 ov005 0210b164 at      ph_pad_push      =ebfe9583  # LinkStateInteract, a block held: bl PlayerControl::func_020b0778 (arrows)
 ov005 0210b304 at      ph_pad_push_hold =ebfe95ea  # LinkStateInteract, a push step: bl PlayerControl::CheckNotTouching
+ov005 0210bc48 at      ph_pad_lever     =ebfe92ca  # LinkStateFollow, a pull lever held: bl PlayerControl::func_020b0778 (arrows)
+ov005 0210bdf4 at      ph_pad_lever_hold =ebfe932e # LinkStateFollow, a pull step: bl PlayerControl::CheckNotTouching
 
 # Text that names the player's controls (frontend/src/ph_dialogue.cpp; PH-PC-Recomp's hooks, the USA ones, matched by name in functions.txt): a message file
 # loaded, and every message looked up through its record.

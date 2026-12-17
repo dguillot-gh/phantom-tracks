@@ -1008,7 +1008,6 @@ SDL_FRect sbs_update() { return {20, 78, 264, 38}; }
 }  // namespace
 
 bool Window::suite(const View& view) const { return view.suite_settings && view.games.size() >= 2; }
-void Window::navigated(const View& view) { if (view.on_navigate) view.on_navigate(); }
 std::vector<int> Window::launcher_rows(const View& view) const {
     std::vector<int> rows;
     for (size_t i = 0; i < view.options.size(); i++)
@@ -1575,7 +1574,7 @@ Action Window::suite_key(View& view, int code) {
     const auto& g = view.games[size_t(sel)];
     auto select = [&](int game) {
         if (game == sel) return Action::None;
-        view.selected_game = game; navigated(view); return Action::SelectGame;
+        view.selected_game = game; return Action::SelectGame;
     };
     if (code == kInMusic && page_ != 5) return Action::ToggleMusic;
     if (page_ == 0) {
@@ -1583,8 +1582,8 @@ Action Window::suite_key(View& view, int code) {
         if (code == kInRight || code == kInDown) return select(1);
         if (code == kInFlip) return select(1 - sel);
         if (code == kInConfirm) return g.installed ? Action::Play : Action::Install;
-        if (code == kInDetails) { nav_game(); game_row_ = 0; navigated(view); }
-        if (code == kInOptions) { nav_options(); navigated(view); }
+        if (code == kInDetails) { nav_game(); game_row_ = 0; }
+        if (code == kInOptions) { nav_options(); }
         if (code == kInSettings) { nav_side(1); }
         if (code == kInQuit) return Action::Quit;
         if (code == kInContinue && g.installed && !g.resume_time.empty()) return Action::Continue;
@@ -1593,7 +1592,7 @@ Action Window::suite_key(View& view, int code) {
             return view.update_ready ? Action::ApplyUpdate : Action::DownloadUpdate;
     } else if (page_ == 4) {
         if (code == kInUp || code == kInDown) {
-            game_row_ = (game_row_ + (code == kInDown ? 1 : 3)) % 4; navigated(view);
+            game_row_ = (game_row_ + (code == kInDown ? 1 : 3)) % 4;
         } else if (code == kInConfirm) {
             if (game_row_ == 0) return g.installed ? Action::Play : Action::Install;
             if (game_row_ == 1) {
@@ -1601,10 +1600,10 @@ Action Window::suite_key(View& view, int code) {
                 return Action::Continue;
             }
             if (game_row_ == 2) { if (g.installed) return Action::Rebuild; nav_side(1); return Action::None; }
-            nav_back(); navigated(view);
-        } else if (code == kInCancel) { nav_back(); navigated(view); }
+            nav_back();
+        } else if (code == kInCancel) { nav_back(); }
         else if (code == kInFlip) return select(1 - sel);
-        else if (code == kInOptions) { nav_options(); navigated(view); }
+        else if (code == kInOptions) { nav_options(); }
         else if (code == kInSettings) { nav_side(1); }
         else if (code == kInChangeRom) return Action::ChangeRom;
         else if (code == kInQuit) return Action::Quit;
@@ -1613,7 +1612,6 @@ Action Window::suite_key(View& view, int code) {
         if (rows.empty()) { nav_back(); return Action::None; }
         if (code == kInUp || code == kInDown) {
             opt_row_ = (opt_row_ + (code == kInDown ? 1 : int(rows.size()) - 1)) % int(rows.size());
-            navigated(view);
         } else if (code == kInLeft || code == kInRight || code == kInConfirm) {
             const int idx = rows[size_t(std::clamp(opt_row_, 0, int(rows.size()) - 1))];
             auto& o = view.options[size_t(idx)];
@@ -1624,7 +1622,7 @@ Action Window::suite_key(View& view, int code) {
             std::vector<Stop> one{s};
             return activate(view, one, 0);
         } else if (code == kInFlip) return select(1 - sel);
-        else if (code == kInCancel || code == kInOptions) { nav_back(); navigated(view); }
+        else if (code == kInCancel || code == kInOptions) { nav_back(); }
         else if (code == kInSettings) { nav_side(1); }
         else if (code == kInQuit) return Action::Quit;
     }
@@ -2792,10 +2790,10 @@ Action Window::activate(View& view, const std::vector<Stop>& stops, int index) {
             case kUiSelect:  // the sidebar and the other game's card: select, go home, never launch
                 nav_home();
                 if (s.ui_arg == std::clamp(view.selected_game, 0, 1)) return Action::None;
-                view.selected_game = s.ui_arg; navigated(view); return Action::SelectGame;
+                view.selected_game = s.ui_arg; return Action::SelectGame;
             case kUiTab:  // the options tabs: select and stay
                 if (s.ui_arg == std::clamp(view.selected_game, 0, 1)) return Action::None;
-                view.selected_game = s.ui_arg; navigated(view); return Action::SelectGame;
+                view.selected_game = s.ui_arg; return Action::SelectGame;
             case kUiHome: nav_home(); return Action::None;
             case kUiAbout: if (side_page()) return to_side_page(2); nav_side(2); scroll_y_ = 0; return Action::None;
             case kUiContinue: return Action::Continue;
@@ -2809,7 +2807,7 @@ Action Window::activate(View& view, const std::vector<Stop>& stops, int index) {
             case kUiPlay: return suite_key(view, kInConfirm);
             case kUiDetails: return suite_key(view, kInDetails);
             case kUiOptions:
-                if (side_page()) { nav_options(); navigated(view); return Action::None; }
+                if (side_page()) { nav_options(); return Action::None; }
                 return page_ == 5 ? Action::None : suite_key(view, kInOptions);
             case kUiQuit: return Action::Quit;
             case kUiMusic: return Action::ToggleMusic;
@@ -2818,7 +2816,7 @@ Action Window::activate(View& view, const std::vector<Stop>& stops, int index) {
             case kUiChangeRom: return Action::ChangeRom;
             case kUiFlip: return suite_key(view, kInFlip);
             case kUiRow: game_row_ = s.ui_arg; return suite_key(view, kInConfirm);
-            case kUiOptRow: if (opt_row_ != s.ui_arg) { opt_row_ = s.ui_arg; navigated(view); } return Action::None;
+            case kUiOptRow: if (opt_row_ != s.ui_arg) { opt_row_ = s.ui_arg; } return Action::None;
             case kUiOptLess: opt_row_ = s.ui_arg; return suite_key(view, kInLeft);
             case kUiOptMore: opt_row_ = s.ui_arg; return suite_key(view, kInRight);
         }

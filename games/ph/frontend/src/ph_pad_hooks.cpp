@@ -25,11 +25,14 @@ struct Addresses {
     // A block held (LinkStateInteract's push hold, ov005): its call of PlayerControl::func_020b0778 (the stylus on
     // the push/pull arrows), and the push step's call of PlayerControl::CheckNotTouching (let go after the step).
     uint32_t push_site, push_check, hold_site, not_touching;
+    // The same two calls in LinkStateFollow (ov005): the non-block arrow hold, a wall lever's pull (ph_pad_lever).
+    // The check and CheckNotTouching are the very functions above, so only the sites are their own.
+    uint32_t lever_site, lever_hold_site;
 };
 constexpr Addresses kUsa = {0x020B79B0, 0x020B7888, 0x020AEC04, 0x020B1270, 0x0208B120, 0x0217CE7C,
-                            0x0202B8E0, 0x02034B4C, 0x0210B0E4, 0x020B0718, 0x0210B284, 0x020B0A54};
+                            0x0202B8E0, 0x02034B4C, 0x0210B0E4, 0x020B0718, 0x0210B284, 0x020B0A54, 0x0210BBC8, 0x0210BD74};
 constexpr Addresses kEur = {0x020B7A10, 0x020B78E8, 0x020AEC64, 0x020B12D0, 0x0208B180, 0x0217CF1C,
-                            0x0202B8F8, 0x02034B90, 0x0210B164, 0x020B0778, 0x0210B304, 0x020B0AB4};
+                            0x0202B8F8, 0x02034B90, 0x0210B164, 0x020B0778, 0x0210B304, 0x020B0AB4, 0x0210BC48, 0x0210BDF4};
 const Addresses* A = &kUsa;
 
 constexpr uint32_t kCameraHolder = 0x027E0F64;  // UnkStruct_027e0f64* (DTCM)
@@ -78,6 +81,8 @@ int g_goron_run = -1;            // Gongoron's run on the buttons: its touch dur
 uint64_t g_goron_frame = 0;      // ... and the frame it was given on
 uint64_t g_rub_frame = 0;        // the last frame a RUB! clash counted the stylus's turns
 bool g_pad_grip = false;         // the last push or pull was the buttons': Link keeps hold after the step
+uint64_t g_lever_frame = 0;      // the last frame Link held a pull lever (holding_lever())
+bool g_lever_grip = false;       // the last lever pull was the buttons': Link keeps hold after the step
 
 // The shop's wares (ph_shop_ware), as each was last seen: the frame (g_frame) it was seen on.
 struct SeenWare {
@@ -262,6 +267,7 @@ bool link_facing(float& x, float& y) {
 
 bool rub_clash() { return g_rub_frame != 0 && g_frame - g_rub_frame <= 4; }  // (a tick every second frame)
 bool holding_block() { return g_grab_frame != 0 && g_frame - g_grab_frame <= 2; }
+bool holding_lever() { return g_lever_frame != 0 && g_frame - g_lever_frame <= 2; }
 
 bool tap(int& x, int& y) {
     if (g_tap_frames <= 0) return false;
@@ -371,8 +377,9 @@ extern "C" int ph_pad_interact(NtrCpu* c) {
     // (his facing as the screen shows it: the world's angle less the camera's, as ph_pad_move adds it - the item-aware
     // aiming's default aim, ph_aim.cpp)
     g_facing = (int(ntr_rd16(c, kPlayerAngle)) - camera_angle(c)) & 0xFFFF;
-    // (holding a block: no tap - one off the block lets it go; the D-pad and B do the block's moves, ph_pad_push)
-    if (g_frame - g_grab_frame <= 2) return 1;
+    // (holding a block or a lever: no tap - one off it lets it go; the direction and B do its moves, ph_pad_push,
+    // ph_pad_lever)
+    if (g_frame - g_grab_frame <= 2 || holding_lever()) return 1;
     if ((g_held & kDpad) || !take(kInteract, ntr::KeyA)) return 1;
     if (g_debug) std::fprintf(stderr, "pad: A taken at the touch check\n");
     const int stored = int(ntr_rd16(c, kPlayerAngle)), cam = camera_angle(c);
@@ -579,6 +586,60 @@ extern "C" int ph_pad_push_hold(NtrCpu* c) {
     if (!g_active) return 0;
     bl(c, A->hold_site, A->not_touching);
     if (R(0) != 0 && g_pad_grip) R(0) = 0;  // (0: "touching", he keeps hold)
+    return 1;
+}
+
+// A pull lever held (the red-handled wall levers: the first is the Mercay cave's block puzzle). The game asks the
+// stylus the very question a held block asks - the same PlayerControl arrow check, with the same let-go return and
+// the same step in the same place - but from LinkStateFollow, not LinkStateInteract, and only the block's site was
+// hooked: the guest drew its down arrow and no direction on the buttons ever answered it. This is that second site,
+// kept narrower than a block's on purpose. The guest's own check runs first and the stylus wins outright (its let-go,
+// and any step it asks for); where it asks nothing, the D-pad or the stick away from the lever pulls it (down the
+// screen at a far wall, up at a near one: lever_step, the camera's turn in the way), towards it and to the side ask
+// for nothing, and B lets go with the return the guest check itself gives for a touch far away. Nothing of the
+// block's is borrowed past the check: no actor, no can-push or can-pull flags, which are a block's and may not be a
+// lever's. If another hold shares this site, the buttons can still only ask it for what its own stylus check would
+// have given it: a pull step, or letting go. PH_PAD_DEBUG logs the site and each pull, so a hands-on run says
+// whether the site is the lever's.
+extern "C" int ph_pad_lever(NtrCpu* c) {
+    const bool fresh = !holding_lever();
+    g_lever_frame = g_frame;  // (a lever is held here, hooks on or off: holding_lever())
+    if (g_debug && fresh)
+        std::fprintf(stderr, "pad: lever arrow check (facing %04x, active %d, frame %llu)\n", unsigned(R(2) & 0xFFFF),
+                     g_active ? 1 : 0, (unsigned long long)g_frame);
+    if (!g_active) return 0;
+    const uint32_t out = R(3);
+    const int facing = int(R(2) & 0xFFFF);  // the angle the arrows are built from (Link at the lever)
+    bl(c, A->lever_site, A->push_check);
+    if (R(0) == 0) return 1;  // (the stylus let go)
+    if (ntr_rd32(c, out) != 0) {
+        g_lever_grip = false;  // (the stylus asked)
+        return 1;
+    }
+    if (take(kLetGo, ntr::KeyB)) {
+        if (g_debug) std::fprintf(stderr, "pad: B lets go of the lever\n");
+        g_lever_grip = false;
+        R(0) = 0;
+        return 1;
+    }
+    if (g_held & ntr::KeySelect) return 1;  // (Select held: the D-pad is the game's screens', as for a block)
+    const int angle = pad_angle();
+    if (angle < 0) return 1;
+    if (lever_step((angle + camera_angle(c)) & 0xFFFF, facing) == kGrabPull) {
+        if (g_debug) std::fprintf(stderr, "pad: lever pull (way %04x, facing %04x)\n", unsigned(angle), unsigned(facing));
+        ntr_wr32(c, out, uint32_t(-kBlockStep));  // (the pull step the check itself gives for its far arrow)
+        g_lever_grip = true;
+    }
+    return 1;
+}
+
+// A lever pull step: after it, Link lets go where the stylus is no longer down - not when the buttons asked for it,
+// as a block's step.
+extern "C" int ph_pad_lever_hold(NtrCpu* c) {
+    g_lever_frame = g_frame;  // (still holding it through the step, hooks on or off: holding_lever())
+    if (!g_active) return 0;
+    bl(c, A->lever_hold_site, A->not_touching);
+    if (R(0) != 0 && g_lever_grip) R(0) = 0;  // (0: "touching", he keeps hold)
     return 1;
 }
 

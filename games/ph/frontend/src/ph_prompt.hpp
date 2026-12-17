@@ -9,9 +9,10 @@
 // Its place on the touch screen comes from the game's camera (ph_freecam.hpp active_camera), so it follows the free
 // camera too.
 //
-// Ported from LinkFarore's PH-PC-Recomp (commit 4797c2a): runtime/src/assist.c choose_target, actor_verb, map_verb,
-// verb_reach, cand_score, project, carrying, link_state and the prompt in assist_apply. Its addresses are the USA
-// release's (AZEE); main.cpp shows nothing on the Europe release.
+// Ported from LinkFarore's PH-PC-Recomp (commit 4797c2a; the grown bomb flower, the closed boss chest, the desk
+// book and the Grab, sign and book height gates from v0.9.7, commit ae59405): runtime/src/assist.c choose_target,
+// actor_verb, map_verb, verb_reach, cand_score, project, carrying, link_state and the prompt in assist_apply. Its
+// addresses are the USA release's (AZEE); main.cpp shows nothing on the Europe release.
 //
 // Pure: the game's memory through `peek` (tests/test_prompt.cpp).
 #pragma once

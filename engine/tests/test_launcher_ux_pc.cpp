@@ -142,6 +142,51 @@ int main() {
     assert(!picture_cache_current(was, {"states/resume.png", 0, 0, false}));       // gone
     assert(!picture_cache_current(was, {"other/resume.png", 1000, 5000, true}));
     assert(clamp_sounds(9) == 2 && clamp_sounds(-1) == 0);
+    // The launch jingle: the only launcher sound, on Play/Continue and
+    // nowhere else. One row over two stored keys, the same names in both
+    // games from each game's own archive, and the wait is the real length
+    // under a cap with headroom.
+    assert(clamp_launch_sound(0) == kLaunchPuzzle && clamp_launch_sound(5) == kLaunchOff);
+    assert(clamp_launch_sound(-1) == kLaunchPuzzle && clamp_launch_sound(99) == kLaunchPuzzle);
+    assert(launch_jingle_wanted(1, kLaunchPuzzle, true) && launch_jingle_wanted(2, kLaunchGem, true));
+    assert(!launch_jingle_wanted(0, kLaunchPuzzle, true));   // sounds off: no delay
+    assert(!launch_jingle_wanted(1, kLaunchOff, true) && !launch_jingle_wanted(2, kLaunchOff, true));
+    assert(!launch_jingle_wanted(1, kLaunchPuzzle, false));  // no ROM: silence
+    // The derived row, full migration table. Missing keys read as the
+    // callers' defaults: launcher_sounds 0, launch_sound 0 (the puzzle).
+    assert(launch_row_choice(0, 0) == kLaunchOff);            // fresh install: Off
+    assert(launch_row_choice(0, kLaunchPuzzle) == kLaunchOff);
+    assert(launch_row_choice(0, kLaunchGem) == kLaunchOff);   // sounds off wins, any choice
+    assert(launch_row_choice(0, kLaunchOff) == kLaunchOff);
+    assert(launch_row_choice(1, 0) == kLaunchPuzzle);         // on, launch_sound missing
+    assert(launch_row_choice(2, 0) == kLaunchPuzzle);         // legacy test mode, missing: puzzle
+    for (int sounds : {1, 2})
+        for (int c : {kLaunchPuzzle, kLaunchItem, kLaunchSmallItem, kLaunchHeart, kLaunchGem})
+            assert(launch_row_choice(sounds, c) == c);         // on or legacy: that sound
+    assert(launch_row_choice(1, kLaunchOff) == kLaunchOff);
+    assert(launch_row_choice(2, kLaunchOff) == kLaunchOff);
+    assert(launch_row_choice(1, 99) == kLaunchPuzzle);        // unknown choice: puzzle
+    assert(launch_row_choice(1, -1) == kLaunchPuzzle);
+    assert(launch_row_choice(9, kLaunchGem) == kLaunchGem);   // unknown sounds clamps to legacy on
+    assert(launch_row_choice(-1, kLaunchGem) == kLaunchOff);  // and below zero to off
+    assert(launch_jingle_wanted(2, 0, true));                  // legacy config still jingles
+    assert(!launch_jingle_wanted(0, kLaunchGem, true));
+    assert(launch_sequence("ph", kLaunchPuzzle) == -1 && launch_sequence("st", kLaunchOff) == -1);
+    assert(launch_sequence("ph", kLaunchItem) == 40 && launch_sequence("ph", kLaunchSmallItem) == 41);
+    assert(launch_sequence("ph", kLaunchHeart) == 45 && launch_sequence("ph", kLaunchGem) == 46);
+    assert(launch_sequence("st", kLaunchItem) == 100 && launch_sequence("st", kLaunchSmallItem) == 101);
+    assert(launch_sequence("st", kLaunchHeart) == 103 && launch_sequence("st", kLaunchGem) == 106);
+    assert(launch_jingle_ms(32000LL * 2 * 1308 / 1000, 32000, 2) == 1308);
+    assert(launch_jingle_ms(32000LL * 2 * 3300 / 1000, 32000, 2) == 3300);  // the gem, whole
+    assert(launch_jingle_ms(32000LL * 2 * 10, 32000, 2) == 4500);
+    assert(launch_jingle_ms(0, 32000, 2) == 0);
+    // The launch waits a head start, never the sound: the puzzle and the
+    // gem both launch after the same short moment and ring out over the
+    // game. A sound shorter than the head start is not padded, and
+    // nothing unusable waits at all.
+    assert(launch_head_start_ms(1308) == 200 && launch_head_start_ms(3300) == 200);
+    assert(launch_head_start_ms(4500) == 200 && launch_head_start_ms(120) == 120);
+    assert(launch_head_start_ms(0) == 0 && launch_head_start_ms(-1) == 0);
     // Home layout: Android's naming and default, suite two games only.
     assert(clamp_layout(0) == 0 && clamp_layout(1) == 1 && clamp_layout(2) == 0 && clamp_layout(-1) == 0);
     assert(!side_by_side(0, true, 2) && side_by_side(1, true, 2));

@@ -10,6 +10,7 @@
 
 #include "choice_select.hpp"
 #include "gl_present.hpp"
+#include "rom_art.hpp"
 #include "single_layers.hpp"
 #include "single_screen.hpp"
 
@@ -120,10 +121,11 @@ struct HintKeys {
 };
 
 // The field's key hints beside its minimap: "Map" (look at the map) and "Hide" / "Show" (the minimap), their places
-// added to `hits`. `mini_on`: the player's minimap setting.
+// added to `hits`, and the minimap's own (a tap on it swaps to the map). `mini_on`: the player's minimap setting.
 inline void draw_mini_hints(GlPresenter& gl, const SingleViews& s, bool mini_on, const HintKeys& keys, HintHits& hits) {
     const float h = s.picture.h * 0.062f;
     if (h <= 0 || s.mini.w <= 0) return;
+    add_single_map_hit(s, mini_on, hits);  // (before the font is needed, and before the pills: a pill on top wins)
     const char* word = mini_on ? "Hide" : "Show";
     const float wm = hint_pill(gl, 0, 0, h, keys.map, "Map", 1, false);
     const float wh = hint_pill(gl, 0, 0, h, keys.hide, word, 1, false);
@@ -358,12 +360,29 @@ struct ShopState {
     bool talking = false;        // a message is up: a press turns its page
 };
 
+constexpr int kShopRupeeSlot = 8;  // (the presenter's UI image: the menu's pictures, the prompt's bubble and the trophy
+                                   // icons are the others)
+// The game's green rupee in `box`, kept to its shape, given to the presenter the first time the shop is drawn (so PC
+// and the phones draw it alike, from this one place). Without it (a ROM it was not read from), the green mark that was
+// there before, so a price is never a number on its own.
+inline void draw_shop_rupee(GlPresenter& gl, const RomPicture& rupee, const Rect& box, float radius, float alpha = 1.0f) {
+    if (!rupee.empty()) {
+        if (!gl.has_ui_image(kShopRupeeSlot)) gl.set_ui_image(kShopRupeeSlot, rupee.w, rupee.h, rupee.argb.data());
+        if (gl.has_ui_image(kShopRupeeSlot)) {
+            gl.ui_image(kShopRupeeSlot, fit_picture(box, float(rupee.w), float(rupee.h)), alpha);
+            return;
+        }
+    }
+    gl.round_box(box, radius, (uint32_t(255 * alpha) << 24) | 0x2E9E44u);
+}
+
 // Draws the monitor. The shopkeeper: the top screen's middle (his crop, 51, 0, 154 x 140), `held_top` / `held_touch`
 // as GlPresenter::screen's `held` (two-screen 3D). `box`: the message box picture (w x h, or none). The presses it
-// takes go to `moved` (each at a point of the touch screen).
+// takes go to `moved` (each at a point of the touch screen). `rupee`: the game's own, from the player's ROM
+// (rom_art.hpp; empty: a green mark).
 inline void draw_shop(GlPresenter& gl, const Frame& f, const SingleViews& s, const ShopState& st, const HintKeys& keys,
                       const uint32_t* box, int box_w, int box_h, bool box_new, bool smooth, bool held_top,
-                      bool held_touch, MovedPieces& moved) {
+                      bool held_touch, const RomPicture& rupee, MovedPieces& moved) {
     moved.clear();
     const ShopGeo G = shop_geo(s.picture.w, s.picture.h);
     const float u = G.u;
@@ -392,7 +411,7 @@ inline void draw_shop(GlPresenter& gl, const Frame& f, const SingleViews& s, con
     // The wallet.
     if (st.rupees >= 0) {
         const float rh = 36 * u;
-        gl.round_box(G.at(116, 606 + 4, 18, 28), 6 * u, 0xFF2E9E44u);
+        draw_shop_rupee(gl, rupee, G.at(116, 606 + 4, 18, 28), 6 * u);
         float x = G.ox + 146 * u;
         x += gl.label(x, G.oy + 606 * u + rh * 0.18f, rh * 0.62f, std::to_string(st.rupees), 0xFF2E2416u) + 12 * u;
         gl.label(x, G.oy + 606 * u + rh * 0.30f, rh * 0.40f, "in your wallet", 0xFF7A6648u);
@@ -430,8 +449,7 @@ inline void draw_shop(GlPresenter& gl, const Frame& f, const SingleViews& s, con
             const std::string num = std::to_string(w.price);
             const float nw = gl.label(0, 0, cap, num, 0, 0, 0, 0, 1, false), gw = cap * 0.55f;
             const float px = G.ox + (rx + rw - 24) * u - nw, py = G.oy + y * u + (h * u - cap) * 0.5f;
-            gl.round_box({px - gw - 10 * u, py + cap * 0.08f, gw, cap * 0.84f}, gw * 0.3f,
-                         (uint32_t(255 * a) << 24) | 0x2E9E44u);
+            draw_shop_rupee(gl, rupee, {px - gw - 10 * u, py + cap * 0.08f, gw, cap * 0.84f}, gw * 0.3f, a);
             gl.label(px, py, cap, num, 0xFF2E7D32u, 0, 0, 0, a);
         }
         gl.label(G.ox + (rx + 8 + icw + 20) * u, G.oy + y * u + (h * u - cap) * 0.5f, cap, shop_item_name(w.item),

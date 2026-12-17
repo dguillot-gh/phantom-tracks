@@ -35,11 +35,13 @@ void test_layout_train() {
     CHECK(near(l.ds_px, 1080.0f / 192.0f));
     const int rail = l.find(ZoneKind::ThrottleRail), whistle = l.find(ZoneKind::Button, kVbWhistle);
     const int sl = l.find(ZoneKind::Button, kVbSwitchLeft), sr = l.find(ZoneKind::Button, kVbSwitchRight);
-    const int view = l.find(ZoneKind::Viewport);
+    const int view = l.find(ZoneKind::DsPassthrough);
     CHECK(rail >= 0 && whistle >= 0 && sl >= 0 && sr >= 0 && view >= 0);
-    CHECK(l.find(ZoneKind::DsPassthrough) < 0);
+    CHECK(l.find(ZoneKind::Viewport) < 0);  // the picture is the stylus, never a tap/camera viewport
+    CHECK(l.find(ZoneKind::Button, kVbMap) >= 0 && l.find(ZoneKind::Button, kVbMenu) >= 0 &&
+          l.find(ZoneKind::Button, kVbBoost) >= 0);
     const Rect& r = l.zones[size_t(rail)].rect;
-    CHECK(r.x > kWinW / 2);  // (on the right by default)
+    CHECK(r.x > kWinW / 2 && r.w >= 200);  // (on the right by default, a wide rail)
     CHECK(l.zones[size_t(whistle)].rect.x < kWinW / 2);
     // The drawn controls come first: a finger on the rail over the picture is the rail's, not the view's.
     CHECK(l.hit(cx(r), cy(r)) == rail);
@@ -49,32 +51,48 @@ void test_layout_train() {
     for (int i = 0; i < l.count; i++)
         for (int j = i + 1; j < l.count; j++) {
             const Rect &a = l.zones[size_t(i)].rect, &b = l.zones[size_t(j)].rect;
-            if (l.zones[size_t(i)].kind == ZoneKind::Viewport || l.zones[size_t(j)].kind == ZoneKind::Viewport) continue;
+            if (l.zones[size_t(i)].kind == ZoneKind::DsPassthrough || l.zones[size_t(j)].kind == ZoneKind::DsPassthrough) continue;
             CHECK(!(a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h));
         }
 }
 
+
 void test_layout_options() {
     VehicleOverlay o;
     o.throttle_left = true;
-    o.classic_stylus = true;
     o.scale = 1.2f;
     const VehicleLayout l = vehicle_layout(VehicleMode::Train, kWinW, kWinH, kTouch, o);
     const Rect& r = l.zones[size_t(l.find(ZoneKind::ThrottleRail))].rect;
     CHECK(r.x < kWinW / 2);
     CHECK(l.zones[size_t(l.find(ZoneKind::Button, kVbWhistle))].rect.x > kWinW / 2);
-    CHECK(l.find(ZoneKind::Viewport) < 0);
     CHECK(l.find(ZoneKind::DsPassthrough) >= 0);
-    CHECK(r.h > train().zones[size_t(train().find(ZoneKind::ThrottleRail))].rect.h);  // (bigger)
-    // The map: the stylus alone.
+    o.classic_stylus = true;
+    const VehicleLayout c = vehicle_layout(VehicleMode::Train, kWinW, kWinH, kTouch, o);
+    CHECK(c.count == 1 && c.zones[0].kind == ZoneKind::DsPassthrough);  // pure stylus stays reachable
     const VehicleLayout m = vehicle_layout(VehicleMode::Map, kWinW, kWinH, kTouch, {});
     CHECK(m.count == 1 && m.zones[0].kind == ZoneKind::DsPassthrough);
-    // Nothing on foot.
     CHECK(vehicle_layout(VehicleMode::None, kWinW, kWinH, kTouch, {}).count == 0);
-    // Upright: the controls under the picture, not over it.
     const Rect upright_touch{0, 400, 1080, 810};
     const VehicleLayout u = vehicle_layout(VehicleMode::Train, 1080, 2400, upright_touch, {});
     CHECK(u.zones[size_t(u.find(ZoneKind::ThrottleRail))].rect.y >= upright_touch.y + upright_touch.h);
+    // Layout matrix: landscape Both anchors to the bottom picture, never the seam; portrait Both fits under;
+    // Top/peek (no picture) still has every control; widescreen keeps controls on screen.
+    const Rect both{660, 540, 1080, 540};
+    const VehicleLayout b = vehicle_layout(VehicleMode::Train, kWinW, kWinH, both, {});
+    CHECK(b.zones[size_t(b.find(ZoneKind::ThrottleRail))].rect.y >= both.y - 1);
+    const Rect pboth{0, 500, 1080, 810};
+    const VehicleLayout pb = vehicle_layout(VehicleMode::Train, 1080, 2340, pboth, {});
+    CHECK(pb.zones[size_t(pb.find(ZoneKind::ThrottleRail))].rect.y >= pboth.y + pboth.h - 1);
+    const VehicleLayout top = vehicle_layout(VehicleMode::Train, kWinW, kWinH, Rect{}, {});
+    CHECK(top.find(ZoneKind::ThrottleRail) >= 0 && top.find(ZoneKind::Button, kVbWhistle) >= 0 &&
+          top.find(ZoneKind::Button, kVbBoost) >= 0 && top.find(ZoneKind::DsPassthrough) < 0);
+    for (const Rect& pic : {Rect{0, 0, 2400, 1080}, Rect{480, 0, 1440, 1080}, both}) {
+        const VehicleLayout w = vehicle_layout(VehicleMode::Train, kWinW, kWinH, pic, {});
+        for (int i = 0; i < w.count; i++) {
+            const Rect& z = w.zones[size_t(i)].rect;
+            CHECK(z.x >= 0 && z.y >= 0 && z.x + z.w <= kWinW + 1 && z.y + z.h <= kWinH + 1);
+        }
+    }
 }
 
 void test_rail() {
@@ -101,9 +119,13 @@ void test_rail() {
 
 constexpr float kDs = 1080.0f / 192.0f;  // window pixels a DS pixel
 
+VehicleLayout viewport_only() {
+    VehicleLayout l;
+    Zone z; z.kind = ZoneKind::Viewport; z.rect = kTouch; l.add(z); l.ds_px = kDs; return l;
+}
 void test_view_tap() {
     TouchZones z;
-    z.set_layout(train());
+    z.set_layout(viewport_only());
     // A tap: still, short.
     z.down(5, 1000, 500, 1000);
     z.move(5, 1000 + 3 * kDs, 500, 1050);  // (3 DS pixels: still a tap)
@@ -131,7 +153,7 @@ void test_view_tap() {
 
 void test_view_drag() {
     TouchZones z;
-    z.set_layout(train());
+    z.set_layout(viewport_only());
     z.down(1, 1000, 500, 0);
     z.move(1, 1000 + 5 * kDs, 500, 16);  // under 12 DS pixels, early: not yet anything
     TouchOutput o = z.take();
@@ -167,11 +189,13 @@ void test_many_fingers() {
     CHECK(o.throttle == 1);
     CHECK(o.buttons == kVbWhistle);
     CHECK(z.held_zones() == ((1u << whistle) | (1u << rail)));
-    z.down(300, 1200, 400, 10);
+    z.down(300, 1200, 400, 10);  // the picture: the stylus at once, held as long as the finger
+    o = z.take();
+    CHECK(o.stylus && near(o.stylus_x, 1200));
     z.up(300, 1200, 400, 60);
     z.move(100, cx(rr), rr.y + rr.h * 0.1f, 70);  // fast
     o = z.take();
-    CHECK(o.taps == 1 && near(o.tap_x, 1200));
+    CHECK(o.taps == 0 && !o.stylus);
     CHECK(o.throttle == 3);
     CHECK(o.buttons == kVbWhistle);  // (still held through all of it)
     // The whistle's finger slides off onto the view: still the whistle's.
@@ -216,10 +240,8 @@ void test_owner_fixed_across_layouts() {
 }
 
 void test_stylus() {
-    VehicleOverlay o;
-    o.classic_stylus = true;
     TouchZones z;
-    z.set_layout(vehicle_layout(VehicleMode::Train, kWinW, kWinH, kTouch, o));
+    z.set_layout(train());  // default: a slow, long, still or dragging picture touch is always the stylus
     z.down(1, 1000, 500, 0);
     TouchOutput t = z.take();
     CHECK(t.stylus && near(t.stylus_x, 1000) && near(t.stylus_y, 500));
@@ -272,30 +294,20 @@ void test_stick() {
     CHECK(!z.stick(sx, sy, fx, fy));
 }
 
+
 void test_toggle() {
-    // The train's STYLUS button: each touch flips it, it is never a held button for the game; clear() turns it off.
     TouchZones z;
-    const VehicleLayout l = train();
+    VehicleLayout l;
+    Zone t; t.kind = ZoneKind::Button; t.rect = {0, 0, 200, 100}; t.button = kVbMap; t.toggle = true; l.add(t);
     z.set_layout(l);
-    const int pen = l.find(ZoneKind::Button, kVbMap);
-    CHECK(pen >= 0 && l.zones[size_t(pen)].toggle);
-    const Rect& r = l.zones[size_t(pen)].rect;
-    z.down(1, cx(r), cy(r), 0);
-    CHECK(z.latched() == kVbMap);
-    CHECK(z.take().buttons == 0);
-    z.up(1, cx(r), cy(r), 50);
-    CHECK(z.latched() == kVbMap);
-    z.down(2, cx(r), cy(r), 100);
-    z.up(2, cx(r), cy(r), 150);
+    z.down(1, 100, 50, 0);
+    CHECK(z.latched() == kVbMap && z.take().buttons == 0);
+    z.up(1, 100, 50, 50);
+    z.down(2, 100, 50, 100); z.up(2, 100, 50, 150);
     CHECK(z.latched() == 0);
-    z.down(3, cx(r), cy(r), 200);
-    VehicleTouchLink link;
-    link.publish(true, z, z.take(), 0, 0);
-    VehicleDraw d;
-    CHECK(link.drawn(d) && d.latched == kVbMap);
-    z.clear();
-    CHECK(z.latched() == 0);
+    z.clear(); CHECK(z.latched() == 0);
 }
+
 
 void test_link() {
     TouchZones z;
@@ -304,34 +316,24 @@ void test_link() {
     VehicleTouchLink link;
     VehicleRaw raw;
     CHECK(!link.take(raw));
-    // Two main-loop turns before the game's frame: their drags add up, the tap and the rail come through once.
-    z.down(1, 1000, 500, 0);
-    z.move(1, 1000 + 20 * kDs, 500, 10);
-    link.publish(true, z, z.take(), 0, 0);
-    z.move(1, 1000 + 30 * kDs, 500, 20);
-    z.down(2, 1300, 300, 20);
-    z.up(2, 1300, 300, 40);
-    const Rect& rr = l.zones[size_t(l.find(ZoneKind::ThrottleRail))].rect;
-    z.down(3, cx(rr), rr.y + 1, 40);
-    link.publish(true, z, z.take(), 146, 53);
-    CHECK(link.take(raw));
-    CHECK(near(raw.touch_cam_dx, 30, 0.01f));
-    CHECK(raw.throttle == 3);
-    CHECK((raw.touch_buttons & kVbFire) && raw.aim_valid && raw.aim_x == 146 && raw.aim_y == 53);
-    VehicleDraw d;
-    CHECK(link.drawn(d) && d.rail_notch == 3 && d.layout.count == l.count);
-    VehicleRaw raw2;
-    CHECK(link.take(raw2));  // (the next frame: nothing new)
-    CHECK(raw2.touch_cam_dx == 0 && raw2.throttle == -1 && !raw2.aim_valid && raw2.touch_buttons == 0);
-    // Off: nothing more, and nothing pending kept for later.
-    z.move(1, 1000 + 60 * kDs, 500, 50);
-    link.publish(true, z, z.take(), 0, 0);
-    link.publish(false, z, {}, 0, 0);
-    VehicleRaw raw3;
-    CHECK(!link.take(raw3) && raw3.touch_cam_dx == 0);
-    CHECK(!link.drawn(d));
-    link.publish(true, z, z.take(), 0, 0);
-    CHECK(link.take(raw3) && raw3.touch_cam_dx == 0);
+    // A button down and up entirely between game frames: the edge still arrives.
+    const Rect& lr = l.zones[size_t(l.find(ZoneKind::Button, kVbSwitchLeft))].rect;
+    z.down(1, cx(lr), cy(lr), 0); z.up(1, cx(lr), cy(lr), 5);
+    link.publish(true, z, z.take(), {});
+    link.publish(true, z, z.take(), {});
+    CHECK(link.take(raw) && (raw.touch_pressed & kVbSwitchLeft) && !(raw.touch_buttons & kVbSwitchLeft));
+    // Rapid viewport taps queue in order, one edge a frame, never collapsed (no shipped layout uses one).
+    TouchZones v; v.set_layout(viewport_only());
+    v.down(1, 1000, 400, 0); v.up(1, 1000, 400, 20);
+    v.down(2, 1300, 300, 30); v.up(2, 1300, 300, 50);
+    VehicleTouchLink::TapDs ds{}; ds[0] = {90, 70}; ds[1] = {146, 53};
+    link.publish(true, v, v.take(), ds);
+    VehicleRaw a, b2, c;
+    CHECK(link.take(a) && a.aim_x == 90 && (a.touch_pressed & kVbFire));
+    CHECK(link.take(b2) && b2.aim_x == 146 && (b2.touch_pressed & kVbFire));
+    CHECK(link.take(c) && !c.aim_valid);
+    link.publish(false, v, {}, {});
+    VehicleRaw raw3; CHECK(!link.take(raw3));
 }
 
 void test_draw() {
@@ -342,19 +344,31 @@ void test_draw() {
     d.held_zones = 1u << l.find(ZoneKind::Button, kVbWhistle);
     std::vector<Rect> boxes;
     int texts = 0;
-    draw_vehicle_layout(d, 2, [&](const Rect& r, uint32_t) { boxes.push_back(r); },
-                        [&](float, float, float, const std::string&, uint32_t) { texts++; });
+    VehicleHud hud; hud.valid = true; hud.gear = 1; hud.target_gear = 2; hud.queued_switch = 1;
+    draw_vehicle_layout(d, hud,
+                        {[&](const Rect& r, uint32_t) { boxes.push_back(r); },
+                         [&](const Rect& r, float, uint32_t, float) { boxes.push_back(r); },
+                         [&](const Rect& r, float, const std::string&, uint32_t) { boxes.push_back(r), texts++; }});
     CHECK(!boxes.empty());
-    CHECK(texts == 4 + 4);  // the rail's four notches, the four buttons
+    CHECK(texts == 4 + 6);  // the rail's four notches, the six buttons
     for (const Rect& b : boxes) {
         bool inside = false;
         for (int i = 0; i < l.count; i++) {
             const Zone& zn = l.zones[size_t(i)];
-            if (zn.kind == ZoneKind::Viewport) continue;
+            if (zn.kind == ZoneKind::DsPassthrough) continue;
             const Rect& r = zn.rect;
             if (b.x >= r.x - 1 && b.y >= r.y - 1 && b.x + b.w <= r.x + r.w + 1 && b.y + b.h <= r.y + r.h + 1) inside = true;
         }
         CHECK(inside);
+    }
+    // And drawn no smaller: each control's outer box is its hit rectangle exactly, however it is dressed.
+    for (int i = 0; i < l.count; i++) {
+        const Zone& zn = l.zones[size_t(i)];
+        if (zn.kind == ZoneKind::DsPassthrough) continue;
+        bool exact = false;
+        for (const Rect& b : boxes)
+            if (near(b.x, zn.rect.x) && near(b.y, zn.rect.y) && near(b.w, zn.rect.w) && near(b.h, zn.rect.h)) exact = true;
+        CHECK(exact);
     }
 }
 

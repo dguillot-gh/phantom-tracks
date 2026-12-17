@@ -228,6 +228,27 @@ void test_grab_step() {
     }
 }
 
+// A pull lever held: only away from the lever asks for anything. A lever on the far wall (Link facing up the
+// screen, 0x8000) is pulled down; one on the near wall is pulled up; towards it, to the side and between, nothing
+// (no invented push, and a slip does not drop it). The ways here are the world's, the camera's turn already in them.
+void test_lever_step() {
+    using namespace ph::padhooks;
+    CHECK(lever_step(0x0000, 0x8000) == kGrabPull);   // (far wall: down pulls it back)
+    CHECK(lever_step(0x8000, 0x8000) == kGrabNone);   // (up, into the wall: nothing)
+    CHECK(lever_step(0x8000, 0x0000) == kGrabPull);   // (near wall: up pulls it back)
+    CHECK(lever_step(0x0000, 0x0000) == kGrabNone);
+    for (int facing : {0x0000, 0x4000, 0x8000, 0xC000, 0x1234}) {
+        CHECK(lever_step((facing + 0x8000) & 0xFFFF, facing) == kGrabPull);
+        CHECK(lever_step((facing + 0x6000) & 0xFFFF, facing) == kGrabPull);  // (a diagonal, away)
+        CHECK(lever_step((facing - 0x6000) & 0xFFFF, facing) == kGrabPull);
+        CHECK(lever_step(facing, facing) == kGrabNone);                        // (towards it: no push)
+        CHECK(lever_step((facing + 0x4000) & 0xFFFF, facing) == kGrabNone);   // (to the side: kept hold of)
+        CHECK(lever_step((facing - 0x4000) & 0xFFFF, facing) == kGrabNone);
+        CHECK(lever_step((facing + 0x2800) & 0xFFFF, facing) == kGrabNone);   // (between: nothing)
+        CHECK(lever_step((facing - 0x5800) & 0xFFFF, facing) == kGrabNone);
+    }
+}
+
 // Gongoron's run held on the buttons: its touch duration, which the game rolls him on from 21 (2 a frame).
 void test_goron_run() {
     using ph::padhooks::goron_touch_duration;
@@ -277,6 +298,7 @@ int main() {
     test_select_tap();
     test_select_up();
     test_grab_step();
+    test_lever_step();
     test_goron_run();
     test_patched_rom();
     if (failures) {

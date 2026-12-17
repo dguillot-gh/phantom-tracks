@@ -100,6 +100,7 @@ final class LauncherLook {
     static final class HeroState {
         boolean hasRom;
         boolean hasModule;
+        boolean moduleStale;  // built by an older app install: selecting it rebuilds it
         boolean hasResume;
         String resumeTime;
         String romSummary;
@@ -315,8 +316,10 @@ final class LauncherLook {
                 final boolean hasRom = new File(gf, g.romRelPath).isFile();
                 final boolean hasMod = !g.shell || new File(gf, "game/" + g.moduleLibName).isFile();
                 final boolean active = (page == PAGE_HERO && g == cfg);
-                final String status = (hasRom && hasMod) ? "Ready" : hasRom ? "Needs build" : "ROM required";
-                final int dotColor = (hasRom && hasMod) ? GOOD : hasRom ? WARN : DIM;
+                final int st = LauncherUx.gameStatus(hasRom, hasMod, GameBuilder.moduleStale(a, g));
+                final String status = LauncherUx.gameStatusLabel(st);
+                final int dotColor = st == LauncherUx.STATUS_READY ? GOOD
+                        : st == LauncherUx.STATUS_ROM_REQUIRED ? DIM : WARN;
                 rail.addView(navItem(g.shortTitle, status, active, g.accentColor, dotColor, g.gameId, () -> {
                     page = PAGE_HERO;
                     host.onSelectGame(g);
@@ -518,9 +521,10 @@ final class LauncherLook {
         }
 
         // Status pill
-        final String statusTxt = (hs.hasRom && hs.hasModule) ? "Ready"
-                : hs.hasRom ? "Needs build" : "ROM required";
-        final int statusCol = (hs.hasRom && hs.hasModule) ? GOOD : hs.hasRom ? WARN : MUTED;
+        final int status = LauncherUx.gameStatus(hs.hasRom, hs.hasModule, hs.moduleStale);
+        final String statusTxt = LauncherUx.gameStatusLabel(status);
+        final int statusCol = status == LauncherUx.STATUS_READY ? GOOD
+                : status == LauncherUx.STATUS_ROM_REQUIRED ? MUTED : WARN;
         final TextView pill = text("  \u2022  " + statusTxt + "  ", 11, statusCol, true);
         pill.setPadding(dp(8), dp(4), dp(8), dp(4));
         pill.setBackground(pillDrawable(CARD, BORDER, 12));
@@ -662,8 +666,10 @@ final class LauncherLook {
                 final File gf = GameRegistry.filesDir(a, g);
                 final boolean hasRom = new File(gf, g.romRelPath).isFile();
                 final boolean hasMod = !g.shell || new File(gf, "game/" + g.moduleLibName).isFile();
-                status[i] = hasRom && hasMod ? "Ready" : hasRom ? "Needs build" : "ROM required";
-                statusColour[i] = hasRom && hasMod ? 0xFF96E2AA : hasRom ? 0xFFFFE2A0 : 0xFFFFAA92;
+                final int st = LauncherUx.gameStatus(hasRom, hasMod, GameBuilder.moduleStale(a, g));
+                status[i] = LauncherUx.gameStatusLabel(st);
+                statusColour[i] = st == LauncherUx.STATUS_READY ? 0xFF96E2AA
+                        : st == LauncherUx.STATUS_ROM_REQUIRED ? 0xFFFFAA92 : 0xFFFFE2A0;
             }
         }
 
@@ -1132,17 +1138,22 @@ final class LauncherLook {
                     ux.edit().putInt(LauncherUx.KEY_VOLUME, Math.min(10, volume + 1)).apply();
                     host.onRefresh();
                 });
-                final int sounds = LauncherUx.clampSounds(ux.getInt(LauncherUx.KEY_LAUNCHER_SOUNDS, 0));
-                final String[] soundNames = {"Off", "On", "Try the fairy"};
-                stepperRow(rows, "Launcher sounds", soundNames[sounds], accent, () -> {
-                    ux.edit().putInt(LauncherUx.KEY_LAUNCHER_SOUNDS, (sounds + 2) % 3).apply();
+                final int launchSound = LauncherUx.launchRowChoice(
+                        ux.getInt(LauncherUx.KEY_LAUNCHER_SOUNDS, 0),
+                        ux.getInt(LauncherUx.KEY_LAUNCH_SOUND, LauncherUx.LAUNCH_PUZZLE));
+                final String[] launchNames = {"Puzzle solved", "Item get", "Small item",
+                        "Heart container", "Gem", "Off"};
+                final java.util.function.IntConsumer writeLaunchSound = choice -> {
+                    ux.edit().putInt(LauncherUx.KEY_LAUNCHER_SOUNDS,
+                                    choice == LauncherUx.LAUNCH_OFF ? 0 : 1)
+                            .putInt(LauncherUx.KEY_LAUNCH_SOUND, choice).apply();
                     host.onRefresh();
-                }, () -> {
-                    ux.edit().putInt(LauncherUx.KEY_LAUNCHER_SOUNDS, (sounds + 1) % 3).apply();
-                    host.onRefresh();
-                });
-                final TextView sh2 = text("Provisional sounds from your own ROM, in memory only. Puzzle jingle on Play/Resume; "
-                        + "the fairy is a candidate to hear on game select.", 11, MUTED, false);
+                };
+                stepperRow(rows, "Launch sound", launchNames[launchSound], accent,
+                        () -> writeLaunchSound.accept((launchSound + 5) % 6),
+                        () -> writeLaunchSound.accept((launchSound + 1) % 6));
+                final TextView sh2 = text("On Play, Start and Resume only, from that game's own ROM, "
+                        + "in memory only. The game starts when it ends.", 11, MUTED, false);
                 sh2.setPadding(0, 0, 0, dp(6));
                 rows.addView(sh2);
             }
@@ -1193,7 +1204,8 @@ final class LauncherLook {
                     hs.hasRom ? host::onGameRom : host::onPickRom);
             actionRow(rows, "Save file (.sav)", "Import or export battery save", "Manage", accent, host::onSaveFile);
             if (cfg.shell && hs.hasRom && hs.hasModule) {
-                actionRow(rows, "Compiled game binary", hs.hasModule ? "Built" : "Not built", "Rebuild", accent,
+                actionRow(rows, "Compiled game binary",
+                        hs.moduleStale ? "Needs update" : "Built", "Rebuild", accent,
                         host::onBuildGame);
             }
             if (registry.isSuite() && hs.hasRom) {

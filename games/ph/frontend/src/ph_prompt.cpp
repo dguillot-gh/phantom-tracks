@@ -1,4 +1,5 @@
-// The action prompt (ph_prompt.hpp). Ported from LinkFarore's PH-PC-Recomp (commit 4797c2a), runtime/src/assist.c.
+// The action prompt (ph_prompt.hpp). Ported from LinkFarore's PH-PC-Recomp (commit 4797c2a; the bomb flower,
+// boss chest, desk book and height gates from v0.9.7, commit ae59405), runtime/src/assist.c.
 #include "ph_prompt.hpp"
 
 #include <cmath>
@@ -82,6 +83,10 @@ Verb map_verb(int type, uint32_t state) {
     case kNumberSign: return Verb::Read;               // the number sign (it opens the drawing panel, mode 54)
     case 2: case 3: case 14: case 53: return Verb::Lift;  // rock, pots, barrel (type 1 is grass: cut, not lifted)
     case 10: return Verb::Open;                        // a treasure chest
+    case 36: return state == 2 ? Verb::Lift : Verb::None;  // a bomb flower with its bomb grown (0 once picked)
+    case 91: return state == 3 ? Verb::Open : Verb::None;  // the big chest a boss leaves, closed (8 once opened;
+                                                            // still rising, or opened, gets nothing)
+    case 115: return Verb::Read;                       // a book open on a desk in a house
     case 6: return state == 1 ? Verb::Blow : Verb::None;   // a candle, burning
     case 18: return state != 2 ? Verb::Blow : Verb::None;  // a windmill not yet set turning for good
     default: return Verb::None;
@@ -131,6 +136,13 @@ Shown Chooser::frame(const Peek& peek, const mapobj::Typer& types, float stick_x
     float best_s = 1e9f;
     const auto consider = [&](const Cand& c) {
         if (std::fabs(c.y - py) > 2.0f) return;  // (another floor)
+        // A block is grabbed from beside it. Link standing on top of one (a block is a unit tall) was offered
+        // "Grab" for what he stood on.
+        if (c.verb == Verb::Grab && std::fabs(c.y - py) > 0.5f) return;
+        // A sign is read standing beside it, not from a ledge above or below it (a ledge is 1.2 up). A desk
+        // book is the exception: it lies on its desk, above the floor Link stands on.
+        if (c.verb == Verb::Read && c.map_type != 115 && std::fabs(c.y - py) > 0.6f) return;
+        if (c.map_type == 115 && (c.y - py < -0.3f || c.y - py > 1.4f)) return;
         float s = score(c, px, pz, dx, dz);
         if (s < 0) return;
         if (verb_ != Verb::None && ref_ == c.ref) s *= 0.7f;  // (the target held: no flicker between neighbours)
@@ -164,6 +176,7 @@ Shown Chooser::frame(const Peek& peek, const mapobj::Typer& types, float stick_x
             if (c.verb == Verb::None) continue;
             c.x = q12(peek(o + 0x18)), c.y = q12(peek(o + 0x1C)), c.z = q12(peek(o + 0x20));
             c.head = c.verb == Verb::Read ? 1.3f : c.verb == Verb::Open ? 1.1f : c.verb == Verb::Blow ? 1.9f : 0.9f;
+            if (mt == 91) c.head = 1.6f;  // (twice a chest's size)
             consider(c);
         }
     }

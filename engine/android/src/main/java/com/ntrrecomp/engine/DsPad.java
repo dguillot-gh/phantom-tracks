@@ -513,14 +513,17 @@ public final class DsPad extends View {
             new RectF(), new RectF(), new RectF(), new RectF(), new RectF()
     };
     // The vehicle controls (the train, the ship): while the game is in a vehicle and its touch controls are on, the
-    // game draws its own (touch_zones.hpp) and takes every finger, so this view steps aside but for the menu and tools.
+    // game draws its own (touch_zones.hpp) and takes every finger, so this view steps aside but for the menu, the
+    // tools and the minimap (a tap on the corner map still swaps the screens on the train).
     private boolean vehicleActive;
     private static final int VEHICLE_TRAIN = 4;  // ntr::VehicleMode::Train: the one vehicle with on-screen touch controls
                                                  // (vehicle_touch_controls; the ship's are the game's own)
 
     /** The vehicle's touch controls are in use (a vehicle, the setting on, Controls not set to Controller). */
     private boolean vehicleTouch(int vehicleMode) {
-        return vehicleMode == VEHICLE_TRAIN && prefs.getBoolean("vehicle_touch", true) && mode != 1;
+        // Follow the zones actually up, not mode alone: Top/peek train controls count, a map or conversation
+        // keeps the picture all stylus, and no layout leaves neither zones nor pad.
+        return NativeInput.nativeVehicleZonesOn() && prefs.getBoolean("vehicle_touch", true) && mode != 1;
     }
 
     /** The vehicle's touch controls' settings to the game: the controls' size and opacity (the same as this view's),
@@ -641,8 +644,10 @@ public final class DsPad extends View {
     }
 
     private boolean visible(Control c) {
-        if ((fluteActive || vehicleActive) && c.tool != TOOL_MENU && c.tool != TOOL_MIC && c.tool != TOOL_MIC_SAMPLE
-                && c.tool != TOOL_TOP)
+        // (The flute hides the minimap too; a vehicle does not: its tap to swap is wanted most there. The MAP button
+        // that shows and hides it stays away with the rest.)
+        if ((fluteActive || (vehicleActive && c.kind != KIND_MAP)) && c.tool != TOOL_MENU && c.tool != TOOL_MIC
+                && c.tool != TOOL_MIC_SAMPLE && c.tool != TOOL_TOP)
             return false;
         if (c.kind == KIND_MAP) return mapShown(c) && !mapHidden;
         if (c.tool == TOOL_MAP && portrait()) return false;  // (portrait shows both screens: no minimap)

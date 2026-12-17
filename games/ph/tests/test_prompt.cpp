@@ -232,12 +232,73 @@ static void test_map_object() {
     CHECK(prompt::map_verb(18, 0) == prompt::Verb::Blow && prompt::map_verb(18, 2) == prompt::Verb::None);
 }
 
+// The v0.9.7 prompt gaps: a grown bomb flower, the closed boss chest, a desk book, and no Grab for a block
+// Link is standing on. One made-up object at a time, in front of Link at height `y`.
+static void test_prompt_gaps() {
+    const auto shown_map = [](int type, uint32_t state, float y) {
+        Mem m;
+        camera(m), link(m);
+        const uint32_t mm = 0x02220000, c = 0x02221000;
+        m.set32(mapobj::kMapManager, mm), m.set32(mm, c);
+        const char name[] = "isle_main";
+        for (uint32_t i = 0; i < sizeof name; i++) m.set8(c + 0xC + i, uint32_t(name[i]));
+        m.set8(c + 0x20, 1);
+        const uint32_t mgr = 0x02210000, arr = 0x02210100, o = 0x02211000;
+        m.set32(mapobj::kObjManager, mgr), m.set32(mgr + 0xC, arr), m.set32(mgr + 0x10, 1), m.set32(arr, o);
+        m.set32(o, 0x02050010), m.set32(o + 8, state), m.set8(o + 0x14, 3), m.set8(o + 0x15, 4);
+        m.setf(o + 0x18, 0), m.setf(o + 0x1C, y), m.setf(o + 0x20, 1.0f);
+        mapobj::Library lib;
+        lib["isle_main"].push_back({1, {{uint8_t(type), 3, 4}}});
+        mapobj::Typer types(&lib);
+        types.frame(m.peek());
+        prompt::Chooser ch;
+        prompt::Shown s;
+        for (int i = 0; i < 3; i++) s = ch.frame(m.peek(), types, 0, 0, kCam);
+        return s;
+    };
+    // a bomb flower: Lift only with its bomb grown, never bare
+    CHECK(shown_map(36, 2, 0).verb == prompt::Verb::Lift && shown_map(36, 2, 0).on);
+    CHECK(!shown_map(36, 0, 0).on && !shown_map(36, 1, 0).on);
+    // the big chest a boss leaves: Open only while closed, not opened or still on its way in
+    CHECK(shown_map(91, 3, 0).verb == prompt::Verb::Open && shown_map(91, 3, 0).map_type == 91);
+    CHECK(!shown_map(91, 8, 0).on && !shown_map(91, 0, 0).on);
+    // a book on a desk, above the floor: Read there, nothing well above or below Link
+    CHECK(shown_map(115, 0, 1.0f).verb == prompt::Verb::Read && shown_map(115, 0, 1.0f).on);
+    CHECK(!shown_map(115, 0, 1.5f).on && !shown_map(115, 0, -0.4f).on);
+    // a sign beside Link still reads; one a ledge below or above him does not
+    CHECK(shown_map(31, 0, 0.5f).on && shown_map(31, 0, 0).verb == prompt::Verb::Read);
+    CHECK(!shown_map(31, 0, -1.2f).on && !shown_map(31, 0, 1.2f).on);
+    CHECK(prompt::map_verb(36, 2) == prompt::Verb::Lift && prompt::map_verb(36, 0) == prompt::Verb::None);
+    CHECK(prompt::map_verb(91, 3) == prompt::Verb::Open && prompt::map_verb(91, 8) == prompt::Verb::None);
+    CHECK(prompt::map_verb(115, 0) == prompt::Verb::Read);
+
+    // a block (a Grab actor): Grab from beside it, nothing with Link a unit up on top of it
+    const auto shown_block = [](float y) {
+        Mem m;
+        camera(m), link(m);
+        const uint32_t am = 0x02200000, tab = 0x02200100, a = 0x02201000;
+        m.set32(prompt::kActorManager, am), m.set32(am, 1), m.set32(am + 0x10, tab), m.set32(tab, a);
+        m.set32(a + 4, 0x424C4F4Bu);
+        m.setf(a + 0x48, 0), m.setf(a + 0x4C, y), m.setf(a + 0x50, 1.0f);
+        m.set32(a + 0x88, 1), m.set8(a + 0x118, 1), m.set8(a + 0x11A, 1), m.set32(a + 0x12C, 3);
+        const mapobj::Typer types;
+        prompt::Chooser ch;
+        prompt::Shown s;
+        for (int i = 0; i < 3; i++) s = ch.frame(m.peek(), types, 0, 0, kCam);
+        return s;
+    };
+    CHECK(shown_block(0).on && shown_block(0).verb == prompt::Verb::Grab);
+    CHECK(!shown_block(-1.0f).on);  // (Link on top of it)
+    CHECK(!shown_block(1.0f).on);   // (or a block a floor above him)
+}
+
 int main() {
     test_lz10();
     test_map_files();
     test_project();
     test_actor();
     test_map_object();
+    test_prompt_gaps();
     if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);
     else std::printf("prompt: all tests passed\n");
     return failures ? 1 : 0;

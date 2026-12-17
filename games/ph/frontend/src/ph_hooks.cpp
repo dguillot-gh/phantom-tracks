@@ -132,6 +132,8 @@ void* find_hook(const char* name) {
         {"ph_shop_ware", reinterpret_cast<void*>(&ph_shop_ware)},
         {"ph_pad_push", reinterpret_cast<void*>(&ph_pad_push)},
         {"ph_pad_push_hold", reinterpret_cast<void*>(&ph_pad_push_hold)},
+        {"ph_pad_lever", reinterpret_cast<void*>(&ph_pad_lever)},
+        {"ph_pad_lever_hold", reinterpret_cast<void*>(&ph_pad_lever_hold)},
         {"ph_keys_read", reinterpret_cast<void*>(&ph_keys_read)},
         {"ph_keys_screens_load", reinterpret_cast<void*>(&ph_keys_screens_load)},
         {"ph_keys_screens_down", reinterpret_cast<void*>(&ph_keys_screens_down)},

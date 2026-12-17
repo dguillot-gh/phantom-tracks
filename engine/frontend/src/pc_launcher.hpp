@@ -167,7 +167,6 @@ struct View {
     // 0 = no music hint, 1 = on, 2 = off, 3 = making; read live when set.
     std::function<int()> music_hint;
     std::function<void(View&)> refresh_update;  // live updater state, polled in run()
-    std::function<void()> on_navigate;   // the provisional fairy, when asked for
     std::function<void()> on_splash_done;  // optional; the intro plays on every open
 };
 
@@ -266,7 +265,6 @@ private:
     std::vector<Stop> layout_suite(const View& view) const;
     std::vector<int> launcher_rows(const View& view) const;
     Action suite_key(View& view, int code);  // launcher_ux pages: one input vocabulary
-    void navigated(const View& view);
     void draw_background(const View& view);
     void draw_splash(const View& view);
     SDL_Texture* ensure_file_texture(const std::string& path,int* w,int* h);

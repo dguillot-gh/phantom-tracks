@@ -93,6 +93,10 @@ extern "C" JNIEXPORT jint JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeVehicleMode)(JN
     return ntr::pad::vehicle_mode.load();
 }
 
+extern "C" JNIEXPORT jboolean JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeVehicleZonesOn)(JNIEnv*, jclass) {
+    return ntr::pad::vehicle_zones_on.load() ? JNI_TRUE : JNI_FALSE;
+}
+
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetVehicleOverlay)(JNIEnv*, jclass, jint scale,
                                                                                     jint opacity, jint flags) {
     ntr::pad::vehicle_scale.store(scale >= 50 && scale <= 200 ? int(scale) : 100);

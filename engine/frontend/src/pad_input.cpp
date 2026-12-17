@@ -36,6 +36,7 @@ std::atomic<int> vehicle_mode{0};
 std::atomic<int> vehicle_scale{100};
 std::atomic<int> vehicle_opacity{60};
 std::atomic<int> vehicle_flags{1};
+std::atomic<bool> vehicle_zones_on{false};
 std::atomic<int> pad_mode{-1};
 std::atomic<int> aim_mode{-1};
 std::atomic<int> aim_speed{-1};

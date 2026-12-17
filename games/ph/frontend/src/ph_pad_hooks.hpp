@@ -34,6 +34,10 @@ bool link_facing(float& x, float& y);
 // not (ph_pad_push, ph_pad_push_hold), so it counts with Button actions off too. The controller's needed pointer
 // stays away then (main.cpp), as the D-pad and the stick are the block's.
 bool holding_block();
+// Link holds a pull lever (LinkStateFollow's arrow check, ph_pad_lever): refreshed whether the buttons' hooks are on
+// or not, like holding_block(), so the needed pointer stays away and the direction that pulls it is not taken from
+// the hook by the pointer coming up first.
+bool holding_lever();
 // A RUB! clash is on (Bellum's on the Ghost Ship, Jolene's): its own state ran in the last ticks (ph_rub_clash), whether
 // the buttons' hooks are on or not. Both releases.
 bool rub_clash();
@@ -50,6 +54,12 @@ inline GrabStep grab_step(int way, int facing) {
     if (off >= 0x3000 && off <= 0x5000) return kGrabLetGo;
     return kGrabNone;
 }
+
+// A pull lever held: only away from the way Link faces (the lever's wall) asks for anything, and it asks for the
+// pull. Towards it, to the side and between ask for nothing: a wall lever has no push to invent, and a slip of the
+// stick should not drop it (B lets go, ph_pad_lever). The same bands as a block's, so the pull is down the screen
+// at a lever on the far wall, up at one on the near wall, and the camera's turn is already in `way`.
+inline GrabStep lever_step(int way, int facing) { return grab_step(way, facing) == kGrabPull ? kGrabPull : kGrabNone; }
 
 // Gongoron (the Goron Temple, the Goron Game) has no roll gesture: he rolls once the stylus has been held far from him
 // for long enough (PlayerControl's touch duration at 21 or more, and the speed at 0.6 or more; ov023, EUR 02177e24).
@@ -113,6 +123,8 @@ extern "C" void ph_rub_clash(NtrCpu* c);    // a RUB! clash's state (before): it
 extern "C" void ph_shop_ware(NtrCpu* c);    // ActorShopItemBase::vfunc_14 (before): a shop's ware, each frame
 extern "C" int ph_pad_push(NtrCpu* c);      // LinkStateInteract (block held, ov005): bl PlayerControl::func_020b0778
 extern "C" int ph_pad_push_hold(NtrCpu* c); // LinkStateInteract (a push step, ov005): bl CheckNotTouching
+extern "C" int ph_pad_lever(NtrCpu* c);     // LinkStateFollow (a pull lever held, ov005): bl PlayerControl::func_020b0778
+extern "C" int ph_pad_lever_hold(NtrCpu* c); // LinkStateFollow (a pull step, ov005): bl CheckNotTouching
 // A patched ROM's button checks, as a clean dump's (hooks.txt says each place; USA).
 extern "C" int ph_keys_read(NtrCpu* c);             // UnkStruct_027e05f8::func_0202adf4 (instead)
 extern "C" int ph_keys_screens_load(NtrCpu* c);     // ov009: ldrh r2, [r0, #2]

@@ -87,6 +87,8 @@ ov035 021824c0 before  ph_rub_clash             # RYDM: ...and its other one
 ov031 0217ed3c before  ph_shop_ware             # ActorShopItemBase::vfunc_14: a shop's ware, each frame (shop selector)
 ov005 0210b0e4 at      ph_pad_push      =ebfe958b  # LinkStateInteract, a block held: bl PlayerControl::func_020b0778 (arrows)
 ov005 0210b284 at      ph_pad_push_hold =ebfe95f2  # LinkStateInteract, a push step: bl PlayerControl::CheckNotTouching
+ov005 0210bbc8 at      ph_pad_lever     =ebfe92d2  # LinkStateFollow, a pull lever held: bl PlayerControl::func_020b0778 (arrows)
+ov005 0210bd74 at      ph_pad_lever_hold =ebfe9336 # LinkStateFollow, a pull step: bl PlayerControl::CheckNotTouching
 # A D-pad patched ROM (StraDaMa's patch; ph_pad_hooks.hpp, patch_takes_over): while Button actions are on, the game
 # reads its buttons as a clean dump does. The patch moves Link at the hooks above (each does that instruction's own
 # work, so the patch's call there is skipped) and also changes these: its Select + D-pad screens (ov009, ov014) and

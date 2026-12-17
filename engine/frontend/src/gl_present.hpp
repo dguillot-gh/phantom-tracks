@@ -94,7 +94,7 @@ public:
     float ui_text(float x, float cy, float px, const std::string& s, uint32_t argb, int align = 0);
     // Drawing only inside `where` until clip(nullptr).
     void clip(const Rect* where);
-    // The menu's pictures (the ROM's art, rom_art.hpp): `slot` 0-7, 0xAARRGGBB rows (w = 0: none). Drawn with sharp
+    // The menu's pictures (the ROM's art, rom_art.hpp): `slot` 0-8, 0xAARRGGBB rows (w = 0: none). Drawn with sharp
     // pixels, `alpha` over the picture's own.
     void set_ui_image(int slot, int w, int h, const uint32_t* argb);
     void ui_image(int slot, const Rect& where, float alpha = 1.0f);
@@ -158,7 +158,7 @@ private:
     std::unordered_map<uint16_t, HdAtlasGlyph> hd_glyphs_;
     // The menu's text atlas (ui_text): glyphs by (size, codepoint), packed as they are first drawn; full, it starts
     // again. Its pictures: a texture each.
-    static constexpr int kUiAtlasSize = 1024, kUiImages = 8;
+    static constexpr int kUiAtlasSize = 1024, kUiImages = 9;  // (the menu's, the prompt's bubble, the trophy icons, the shop's rupee)
     unsigned ui_font_tex_ = 0;
     int ui_pen_x_ = 1, ui_pen_y_ = 1, ui_row_h_ = 0;
     std::unordered_map<uint64_t, HdAtlasGlyph> ui_glyphs_;

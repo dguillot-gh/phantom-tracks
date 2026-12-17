@@ -349,6 +349,20 @@ constexpr Recipe kStRecipes[] = {
     {kArtCursor, "English/Screen/Layout/CollectM.bin", "collectm", 17, 0, true, true},
 };
 
+// A green rupee and not something else: taller than it is wide, a price's size, and a good part of it green. A release
+// whose cell is another picture gives none, and the shop draws its own green mark instead.
+bool green_rupee(const RomPicture& p) {
+    if (p.w < 6 || p.w > 20 || p.h < 10 || p.h > 28 || p.h <= p.w) return false;
+    int shown = 0, green = 0;
+    for (const uint32_t v : p.argb) {
+        if (!(v >> 24)) continue;
+        shown++;
+        const int r = int(v >> 16 & 0xFF), g = int(v >> 8 & 0xFF), b = int(v & 0xFF);
+        if (g > r + 25 && g > b + 10) green++;
+    }
+    return shown > 0 && green * 4 >= shown;
+}
+
 }  // namespace
 
 MenuPictures menu_pictures(std::span<const uint8_t> rom, MenuGame game) {
@@ -371,8 +385,14 @@ MenuPictures menu_pictures(std::span<const uint8_t> rom, MenuGame game) {
         found++;
     }
     const bool st = game == MenuGame::SpiritTracks;
-    out.bubble = rom_art::cell(rom_art::narc(rom_art::nds_file(rom, st ? "English/Screen/Layout/CmnM.bin" : "English/Menu/UI_main/UIM.bin")),
-                               st ? "cmnm" : "uim", st ? 39 : 31);
+    const std::vector<rom_art::NarcFile> ui =
+        rom_art::narc(rom_art::nds_file(rom, st ? "English/Screen/Layout/CmnM.bin" : "English/Menu/UI_main/UIM.bin"));
+    out.bubble = rom_art::cell(ui, st ? "cmnm" : "uim", st ? 39 : 31);
+    // Phantom Hourglass's green rupee, from the same pictures as its bubble: the one the game puts beside its money.
+    if (!st) {
+        RomPicture p = rom_art::cell(ui, "uim", 0);
+        if (green_rupee(p)) out.rupee = std::move(p);
+    }
     std::fprintf(stderr, "menu: %d of %d pictures from the ROM\n", found, int(recipes.size()));
     return out;
 }

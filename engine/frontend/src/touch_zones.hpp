@@ -1,8 +1,11 @@
 // The vehicle controls on a touch screen (phones, tablets, touch PCs, the Steam Deck): every finger at once, each
-// owned by the zone it went down on until it lifts. Over the picture a few drawn controls (the train's throttle rail,
-// its whistle, the switch's arrows; the ship's floating stick), the rest of the touch screen the game's view: a quick
-// tap there is a tap for the game (the cannon fires at it, the game's buttons take it), a drag turns the camera.
-// "Classic stylus" makes the touch screen the stylus again, the drawn controls still working beside it.
+// owned by the zone it went down on until it lifts, and never reclassified mid-gesture. The picture is always the
+// DS stylus, forwarded on down, held and up: the game itself decides lever, cord, cannon tap, held camera edge,
+// route line and menus, with no tap window or camera model of ours in between. Drawn train controls are additions
+// around it where the layout allows. "Classic stylus" leaves the pure stylus with no drawn assists.
+// State separation, complete held gestures, one pen with explicit ownership and readback-never-assumed follow the
+// lessons of LinkFarore's ST-PC-Recomp train layer (commit 7bb67e4, GPL-2.0-or-later; see NOTICE.md); no code or
+// coordinates were taken from it, and a finger stays the primary device his pad layer never had.
 //
 // One VehicleLayout (rectangles in window pixels) is both what the fingers hit and what is drawn, the way the menu's
 // Geometry is. Plain logic, no SDL (tests/test_touch_zones.cpp): the main loop feeds the fingers in and hands the
@@ -13,7 +16,9 @@
 #include <atomic>
 #include <cstdint>
 #include <functional>
+#include <deque>
 #include <mutex>
+#include <utility>
 #include <string>
 
 #include "layout.hpp"
@@ -45,11 +50,11 @@ struct VehicleOverlay {
     float scale = 1.0f;          // the drawn controls' size
     float opacity = 0.6f;        // and how solid they are drawn
     bool throttle_left = false;  // the throttle rail on the left (the buttons then on the right)
-    bool classic_stylus = false; // the touch screen is the stylus (DsPassthrough), not the view
+    bool classic_stylus = false; // pure stylus: no drawn assists (the picture is the stylus either way)
 };
 
 struct VehicleLayout {
-    static constexpr int kMaxZones = 8;
+    static constexpr int kMaxZones = 12;
     std::array<Zone, kMaxZones> zones{};
     int count = 0;
     float ds_px = 1.0f;     // window pixels per DS pixel on the touch screen (the thresholds are in DS pixels)
@@ -76,10 +81,13 @@ struct TouchTuning {
 struct TouchOutput {
     float stick_x = 0, stick_y = 0;  // the floating stick, -1..1 (y down)
     uint32_t buttons = 0;            // VehicleButton bits held
+    uint32_t pressed = 0;            // bits that went down since the last take(), even if already lifted
     float cam_dx = 0, cam_dy = 0;    // the view dragged (DS pixels) since the last take()
     int throttle = -1;               // a notch moved to on the rail since the last take() (-1 none)
-    int taps = 0;                    // taps in the view since the last take()...
+    static constexpr int kMaxTaps = 8;
+    int taps = 0;                    // taps in a Viewport zone since the last take() (no shipped layout uses one)...
     float tap_x = 0, tap_y = 0;      // ...the last one's point (window pixels)
+    std::array<std::pair<float, float>, kMaxTaps> tap_points{};  // every tap, in order, never collapsed
     bool stylus = false;             // the passthrough finger is down...
     float stylus_x = 0, stylus_y = 0;  // ...there (window pixels)
 };
@@ -154,7 +162,8 @@ class VehicleTouchLink {
 public:
     // Main thread: `out` (just taken from `z`), its taps' point already in DS pixels (`tap_ds_x/y`). `on`: the zones
     // are in use (off: the game thread gets nothing and draws nothing; what was pending is dropped).
-    void publish(bool on, const TouchZones& z, const TouchOutput& out, int tap_ds_x, int tap_ds_y);
+    using TapDs = std::array<std::pair<int, int>, TouchOutput::kMaxTaps>;
+    void publish(bool on, const TouchZones& z, const TouchOutput& out, const TapDs& tap_ds);
     // Game thread, once a frame: into the vehicle's raw input (stick, buttons, camera, throttle, a tap as fire at
     // its point). False when the zones are off.
     bool take(VehicleRaw& raw);
@@ -166,17 +175,23 @@ private:
     std::atomic<bool> on_{false};
     std::mutex mutex_;
     float stick_x_ = 0, stick_y_ = 0;
-    uint32_t buttons_ = 0;
+    uint32_t buttons_ = 0, pressed_ = 0;
     float cam_dx_ = 0, cam_dy_ = 0;
     int throttle_ = -1;
-    int taps_ = 0, tap_x_ = 0, tap_y_ = 0;
+    std::deque<std::pair<int, int>> taps_;  // one delivered a frame, the rest kept
     VehicleDraw draw_;
 };
 
-// Draws the zones' controls (not the view: it is the game's picture) with `fill` (a box, ARGB) and `text` (8x8
-// letters, one square each, at a size). `rail_gear`: the notch the game's gear is at (-1 unknown), lit on the rail.
-using FillFn = std::function<void(const Rect&, uint32_t)>;
-using TextFn = std::function<void(float x, float y, float size, const std::string&, uint32_t)>;
-void draw_vehicle_layout(const VehicleDraw& d, int rail_gear, const FillFn& fill, const TextFn& text);
+// Draws the zones' controls (not the picture). `hud`: current and pending gear, queued switch and reverse cue,
+// all shown on the controls. The painter is the caller's renderer: a plain box, a rounded box (border > 0: only
+// its outline, that thick, inside the rectangle), and a label centred in its rectangle at `px`, shrunk only so
+// it is no wider than 84% of it. Every rectangle handed to the painter lies in the control's own hit rectangle,
+// and each control's outer rectangle is that hit rectangle exactly: the look can change, the touch never does.
+struct VehiclePainter {
+    std::function<void(const Rect&, uint32_t)> fill;
+    std::function<void(const Rect&, float radius, uint32_t, float border)> round;
+    std::function<void(const Rect&, float px, const std::string&, uint32_t)> label;
+};
+void draw_vehicle_layout(const VehicleDraw& d, const VehicleHud& hud, const VehiclePainter& paint);
 
 }  // namespace ntr
