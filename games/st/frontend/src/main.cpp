@@ -4726,7 +4726,11 @@ int main(int argc, char** argv) {
         static ntr::StartHold start_hold_state;
         if (settings.start_hold) {
             const bool start_down = (shared.held.load() & ntr::KeyStart) != 0;
+#ifdef __ANDROID__
+            const bool mine = !menu_open && !(menu_hold_back & ntr::KeyStart);
+#else
             const bool mine = !menu_open && !(menu_hold_back & ntr::KeyStart) && !(map_hold_back & ntr::KeyStart);
+#endif
             const ntr::StartHold::Out sh = start_hold_state.update(start_down, mine, SDL_GetTicks());
             const uint32_t sbit = sh.start ? uint32_t(ntr::KeyStart) : 0u;
             shared.held = (shared.held.load() & ~uint32_t(ntr::KeyStart)) | sbit;
