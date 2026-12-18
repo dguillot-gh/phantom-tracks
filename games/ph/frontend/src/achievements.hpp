@@ -86,6 +86,9 @@ public:
     static const std::vector<AchievementDef>& catalog();
     static int total_points();
     static const char* category_name(AchievementCategory cat);
+    // As shown: in the menu's language (tr.hpp).
+    static std::string title_of(const AchievementDef& def);
+    static std::string description_of(const AchievementDef& def);
 
 private:
     struct RuntimeTrackers {

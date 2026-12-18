@@ -106,6 +106,7 @@
 #include "touch_seq.hpp"
 #include "touch_zones.hpp"
 #include "ui_text.hpp"
+#include "tr.hpp"
 #include "choice_select.hpp"
 #include "shop_select.hpp"
 #include "menu_select.hpp"
@@ -3814,6 +3815,7 @@ int main(int argc, char** argv) {
     args.options.save_data = read_file(save_path);
     args.options.console_name = "Link";
     args.options.language = resolve_language(settings.language, is_europe);
+    ntr::set_ui_spanish(args.options.language == kLangEs);
     // Elad's performance patches (#138, #139, #140, #141), on by default:
     args.options.spi_instant = true;  // touchscreen/mic SPI transfers complete at once
     args.options.rtc_batch = 32, args.options.spu_batch = 8;  // fewer RTC/SPU scheduler events a frame
@@ -4062,6 +4064,7 @@ int main(int argc, char** argv) {
         settings.interp = settings.frame_rate > 0;
         settings.compute = ms.compute;
         settings.language = ms.language;
+        if (lang_changed) ntr::set_ui_spanish(resolve_language(settings.language, is_europe) == kLangEs);
         settings.menu_pause = ms.menu_pause;
         settings.dev = ms.dev_tab;
         if (const bool now = dev_arg || settings.dev; now != dev) {  // (INFO: Developer tab)

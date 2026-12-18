@@ -1026,8 +1026,11 @@ final class GameMenu {
         final String now = prefs.getString("language", "auto");
         int chosen = 0;
         for (int i = 0; i < values.length; i++) if (values[i].equals(now)) chosen = i;
-        choiceRow(list, "game.language", null, names, chosen, null,
-                i -> prefs.edit().putString("language", values[i]).apply());
+        choiceRow(list, "game.language", null, names, chosen, null, i -> {
+            final String v = values[i];
+            prefs.edit().putString("language", v).apply();
+            NativeInput.nativeSetUiSpanish("es".equals(v) || ("auto".equals(v) && "es".equals(Locale.getDefault().getLanguage())));
+        });
         actionRow(list, "game.lid", null, null, false, () -> {
             close();
             NativeInput.nativePulseLid();

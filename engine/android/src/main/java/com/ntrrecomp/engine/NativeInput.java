@@ -197,6 +197,9 @@ public final class NativeInput {
     /** 3D fixes bitmask (0..3: bit 1 = fewer seams, bit 2 = stable textures). */
     public static native void nativeSetFixes(int fixes);
 
+    /** Set whether native UI text (achievements, etc.) uses Spanish. */
+    public static native void nativeSetUiSpanish(boolean on);
+
     /** Physical keyboard mapping string ("key_map" as in settings.ini). */
     public static native void nativeSetKeyMap(String map);
 

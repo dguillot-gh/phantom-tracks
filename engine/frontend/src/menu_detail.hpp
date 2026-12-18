@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "menu.hpp"
+#include "tr.hpp"
 #include "ui_text.hpp"
 
 namespace ntr {
@@ -53,13 +54,15 @@ inline std::vector<const AchievementView*> filtered(const AchievementsSnapshot& 
     return out;
 }
 inline std::array<std::string, 3> filter_names(const AchievementsSnapshot& snap) {
-    return {"All", "Locked " + std::to_string(std::max(0, snap.total_count - snap.unlocked_count)),
-            "Unlocked " + std::to_string(snap.unlocked_count)};
+    return {tr("All", "Todos"),
+            tr("Locked ", "Faltan ") + std::to_string(std::max(0, snap.total_count - snap.unlocked_count)),
+            tr("Unlocked ", "Logrados ") + std::to_string(snap.unlocked_count)};
 }
 // The totals, in their three sizes: "23", " / 67", "185 of 610 points".
 inline std::array<std::string, 3> summary_words(const AchievementsSnapshot& snap) {
     return {std::to_string(snap.unlocked_count), "/ " + std::to_string(snap.total_count),
-            std::to_string(snap.unlocked_points) + " of " + std::to_string(snap.total_points) + " points"};
+            std::to_string(snap.unlocked_points) + tr(" of ", " de ") + std::to_string(snap.total_points) +
+                tr(" points", " puntos")};
 }
 
 // The shown tabs, in order.
@@ -82,14 +85,19 @@ inline bool dev_choice_asks(int id, int choice) {
            (id == int(kRowDev0) + int(ntr::dev::kSandboxSaves) && choice == 3);
 }
 inline std::string dev_choice_question(int id, const ntr::dev::State& d) {
-    if (id == int(kRowDev0) + int(ntr::dev::kStateList)) return "Delete this dev state? It can't be brought back.";
+    if (id == int(kRowDev0) + int(ntr::dev::kStateList))
+        return tr("Delete this dev state? It can't be brought back.",
+                  "¿Borrar este estado de desarrollo? No se puede recuperar.");
     if (id == int(kRowDev0) + int(ntr::dev::kSandboxSaves)) {
         const int n = int(d.sandbox_saves.size());
         const std::string name = n ? d.sandbox_saves[size_t(std::clamp(d.sandbox_pick, 0, n - 1))] : std::string();
-        return "Load this story save" + (name.empty() ? std::string() : " (" + name + ")") +
-               "? The game starts again on it in the dev sandbox. Your own save is not touched.";
+        return tr("Load this story save", "¿Cargar esta partida de la historia") +
+               (name.empty() ? std::string() : " (" + name + ")") +
+               tr("? The game starts again on it in the dev sandbox. Your own save is not touched.",
+                  "? El juego empieza de nuevo ahí en el entorno de desarrollo. Tu partida no se toca.");
     }
-    return "Load the debug state? Where you are now is lost.";
+    return tr("Load the debug state? Where you are now is lost.",
+              "¿Cargar el estado de depuración? Se perderá donde estás ahora.");
 }
 
 // What a binding row is waiting for: 0-11 a DS button, 12 Blow, 13 Lid, 14 the Zelda key (Spirit Tracks).
@@ -115,35 +123,50 @@ struct PopupEntry {
 
 // The Trophies tab's "Icons & reset" list: the icons' download, the key it needs, and Reset.
 inline std::vector<PopupEntry> trophy_entries(const MenuState& s) {
-    const char* const kNotHere = "Not on this system yet.";
-    PopupEntry icons{"Download trophy icons", s.trophy_icons_ok && s.trophy_key && s.icons_state != 1, false, 0};
-    icons.help = "Downloads each trophy's badge from RetroAchievements with your key, once, into the trophy-icons folder in "
-                 "this game's data folder. The badges belong to their makers and stay on this computer. Without them the "
-                 "list shows plain icons.";
+    const std::string not_here = tr("Not on this system yet.", "Aún no está disponible en este sistema.");
+    PopupEntry icons{tr("Download trophy icons", "Descargar iconos de trofeos"),
+                     s.trophy_icons_ok && s.trophy_key && s.icons_state != 1, false, 0};
+    icons.help = tr("Downloads each trophy's badge from RetroAchievements with your key, once, into the trophy-icons folder in "
+                    "this game's data folder. The badges belong to their makers and stay on this computer. Without them the "
+                    "list shows plain icons.",
+                    "Descarga la insignia de cada trofeo desde RetroAchievements con tu clave, una vez, a la carpeta "
+                    "trophy-icons de los datos del juego. Las insignias pertenecen a sus autores y quedan en este equipo. "
+                    "Sin ellas la lista muestra iconos simples.");
     if (s.icons_state == 1) icons.note = std::to_string(s.icons_done) + " / " + std::to_string(s.icons_total);
     else if (s.icons_state == 2) {
-        icons.note = "Done";
-        if (s.icons_missing) icons.help += "\n\nDone (" + std::to_string(s.icons_missing) + " without a badge).";
+        icons.note = tr("Done", "Listo");
+        if (s.icons_missing)
+            icons.help += tr("\n\nDone (", "\n\nListo (") + std::to_string(s.icons_missing) +
+                          tr(" without a badge).", " sin insignia).");
     } else if (s.icons_state >= 3) {
-        icons.note = "Failed";
-        icons.help += s.icons_state == 3   ? "\n\nNo key saved, or it isn't a key."
-                      : s.icons_state == 4 ? "\n\nRetroAchievements refused the key."
-                      : s.icons_state == 5 ? "\n\nCould not reach RetroAchievements."
-                                           : "\n\nThe download did not finish.";
+        icons.note = tr("Failed", "Error");
+        icons.help += s.icons_state == 3
+                          ? tr("\n\nNo key saved, or it isn't a key.", "\n\nNo hay clave guardada, o no es válida.")
+                          : s.icons_state == 4
+                              ? tr("\n\nRetroAchievements refused the key.", "\n\nRetroAchievements rechazó la clave.")
+                              : s.icons_state == 5
+                                  ? tr("\n\nCould not reach RetroAchievements.",
+                                       "\n\nNo se pudo conectar con RetroAchievements.")
+                                  : tr("\n\nThe download did not finish.", "\n\nLa descarga no terminó.");
     }
-    if (!s.trophy_icons_ok) icons.reason = kNotHere;
-    else if (!s.trophy_key) icons.reason = "Paste your RetroAchievements key first (below).", icons.note = "Needs the key";
+    if (!s.trophy_icons_ok) icons.reason = not_here;
+    else if (!s.trophy_key)
+        icons.reason = tr("Paste your RetroAchievements key first (below).", "Pega primero tu clave de RetroAchievements (abajo)."),
+        icons.note = tr("Needs the key", "Falta la clave");
 
-    PopupEntry key{"RetroAchievements key", s.trophy_icons_ok, false, 1};
-    key.note = s.trophy_key ? "Saved" : "Paste";
-    key.help = "For the trophy icons: copy your Web API key (retroachievements.org, signed in: Settings, Keys), then choose "
-               "this to paste it. It stays in this computer's settings file and is only sent to RetroAchievements.";
-    if (!s.trophy_icons_ok) key.reason = kNotHere, key.note.clear();
+    PopupEntry key{tr("RetroAchievements key", "Clave de RetroAchievements"), s.trophy_icons_ok, false, 1};
+    key.note = s.trophy_key ? tr("Saved", "Guardada") : tr("Paste", "Pegar");
+    key.help = tr("For the trophy icons: copy your Web API key (retroachievements.org, signed in: Settings, Keys), then choose "
+                  "this to paste it. It stays in this computer's settings file and is only sent to RetroAchievements.",
+                  "Para los iconos: copia tu clave de API web (retroachievements.org, con sesión: Settings, Keys) y elige "
+                  "esto para pegarla. Se guarda en el archivo de ajustes de este equipo y solo se envía a RetroAchievements.");
+    if (!s.trophy_icons_ok) key.reason = not_here, key.note.clear();
 
-    PopupEntry reset{"Reset trophies", s.achievements.unlocked_count > 0, false, 2};
+    PopupEntry reset{tr("Reset trophies", "Reiniciar trofeos"), s.achievements.unlocked_count > 0, false, 2};
     reset.danger = true;
-    reset.help = "Locks every trophy again, on this device. It asks first.";
-    if (!reset.enabled) reset.reason = "No trophy is unlocked yet.";
+    reset.help = tr("Locks every trophy again, on this device. It asks first.",
+                    "Vuelve a bloquear todos los trofeos en este dispositivo. Pregunta antes.");
+    if (!reset.enabled) reset.reason = tr("No trophy is unlocked yet.", "Aún no hay trofeos desbloqueados.");
     return {icons, key, reset};
 }
 
@@ -158,8 +181,8 @@ inline std::vector<PopupEntry> popup_entries(const Menu& m, const MenuState& s, 
     if (m.popup == Menu::kPopupTrophies) return trophy_entries(s);
     if (m.popup == Menu::kPopupSlot) {
         const bool used = !s.slot_time[size_t(std::clamp(s.slot, 1, kStateSlots) - 1)].empty();
-        e.push_back({"Load this state", used, false, 0});
-        e.push_back({used ? "Save over it" : "Save here", true, false, 1});
+        e.push_back({tr("Load this state", "Cargar este estado"), used, false, 0});
+        e.push_back({used ? tr("Save over it", "Sobrescribir") : tr("Save here", "Guardar aquí"), true, false, 1});
         return e;
     }
     const MenuRow* r = find_row(rows, m.popup);
