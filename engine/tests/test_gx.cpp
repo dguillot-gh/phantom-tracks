@@ -624,6 +624,36 @@ int main() {
     test_pacer_even_pace();
     test_pacer_restarts();
     test_turning_camera_far_from_origin();
+    {
+        // A 2-degree turn 720 units from the origin moves the raw view translation by ~25 units (> 16),
+        // which used to trigger a false camera cut. The eye itself barely moved, so it must blend (!cut).
+        auto cam_scene = [](double yaw_deg, double eye_x) {
+            const double r = yaw_deg * 3.14159265358979323846 / 180.0;
+            const double c = std::cos(r), s = std::sin(r);
+            const double ex = eye_x, ez = 0.0;
+            const double tx = -(ex * c + ez * (-s));
+            const double tz = -(ex * s + ez * c);
+            const auto fx = [](double v) { return uint32_t(int32_t(std::lround(v * 4096.0))); };
+            std::vector<Entry> e;
+            e.push_back({0x10, 2});
+            const uint32_t m[12] = {fx(c), 0, fx(s), 0, 0x1000, 0, fx(-s), 0, fx(c), fx(tx), 0, fx(tz)};
+            for (uint32_t p : m) e.push_back({0x17, p});
+            e.push_back({0x29, 1});
+            e.push_back({0x40, 0});
+            e.push_back({0x23, 0x00100010});
+            e.push_back({0x23, 0x10});
+            e.push_back({0x41, 0});
+            return e;
+        };
+        const auto a = cam_scene(0.0, 720.0);
+        const auto b = cam_scene(2.0, 720.0);
+        auto out = b;
+        CHECK(!ntr::gx::blend(a, b, out, 1, 2).cut);
+        // An actual eye teleport (> 16 units) must still cut.
+        const auto c = cam_scene(0.0, 750.0);
+        out = c;
+        CHECK(ntr::gx::blend(a, c, out, 1, 2).cut);
+    }
     if (failures) {
         std::fprintf(stderr, "%d failure(s)\n", failures);
         return 1;
