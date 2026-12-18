@@ -1153,6 +1153,12 @@ final class GameMenu {
             prefs.edit().putBoolean("subtitles", on).apply();
             NativeInput.nativeSetSubtitles(on);
         });
+        if (ph) {
+            toggleRow(list, "display.showcase", null, prefs.getBoolean("showcase", false), on -> {
+                prefs.edit().putBoolean("showcase", on).apply();
+                NativeInput.nativeSetShowcase(on);
+            });
+        }
         {
             // (both games; Phantom Hourglass's is its USA release's only: games/ph/frontend/src/ph_prompt.hpp)
             final boolean eurOnly = ph && LauncherLook.isEuropeRom(gameFilesDir(), cfg.romRelPath,

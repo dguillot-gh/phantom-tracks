@@ -76,6 +76,22 @@ public:
     // Thread-safe snapshot for PC menu & Android UI.
     AchievementsSnapshot snapshot() const;
 
+    // What the player has, as last read in Adventure (valid false before any): for the showcase.
+    struct Progress {
+        bool valid = false;
+        uint32_t item_flags[4]{};  // ItemManager::mItemFlags (word 0 bit 2 boomerang, 3 shovel, 4 bombs, 5 bow, ...)
+        uint8_t adv15 = 0;         // AdventureFlags byte 15: 0x40 Crimsonine, 0x20 Azurine, 0x80 Aquanine
+        uint32_t sand_frames = 0;  // the Phantom Hourglass's sand (90000 = 25:00)
+        uint32_t sand_left = 0;    // what is left of it (in the temple; else all of it)
+        int8_t treasure[8]{};      // each treasure type's count
+        uint16_t rupees = 0;
+        uint8_t gems[3]{};         // courage, power and wisdom gems, of 20 each
+    };
+    Progress progress() const {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return progress_;
+    }
+
     // Active toast banner (returns false if none is currently displayed).
     bool active_toast(uint64_t now_ms, AchievementToast& out) const;
 
@@ -198,6 +214,7 @@ private:
     std::vector<int> progress_cur_;
     mutable std::vector<AchievementToast> toast_queue_;
     RuntimeTrackers tr_;
+    Progress progress_;
 };
 
 // The running game's achievements (nullptr when none): the Android app's achievements page reads them.

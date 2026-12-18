@@ -154,6 +154,9 @@ final class MenuRows {
                 "The game's dialogue drawn as sharp, smooth text at your screen's resolution.");
         add("display.subtitles", DISPLAY, "", "Top text on touch", TOGGLE,
                 "While the top screen is hidden, its dialogue is shown on the touch screen as subtitles.");
+        add("display.showcase", DISPLAY, MAIN, "", "Showcase", TOGGLE,
+                "Your items, treasures, pure metals, spirits and Phantom Hourglass in a side strip where the window has room.",
+                false, PH, "");
         add("display.action_prompt", DISPLAY, MAIN, "", "Action prompt", TOGGLE,
                 "Speak, Read, Lift or Open over what is in front of Link, as A would do it.", false, BOTH_GAMES, "");
         add("display.prompt_style", DISPLAY, MAIN, "", "Prompt style", CHOICE,

@@ -824,6 +824,7 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
         {"FPS corner", {"Top left", "Top right", "Bottom left", "Bottom right"}, fps_corner, {}, Kind::Stepper, int(Category::Display), "", "fps_corner"},
         {"Subtitles", {"Off", "On"}, is_on(get("subtitles", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Display), "Mirror top-screen dialogue on touch screen", "subtitles"},
         {"HD text", {"Off", "On"}, is_on(get("hd_text", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Display), "Render dialogue with embedded Inter font", "hd_text"},
+        {"Showcase", {"Off", "On"}, is_on(get("showcase", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Display), "PH item, treasure, and hourglass progress panel", "showcase"},
 
         // Graphics (1)
         {"Renderer", {"Software", "OpenGL"}, ren_idx, {true, true}, Kind::Stepper, int(Category::Graphics), "", "renderer"},
