@@ -3850,7 +3850,6 @@ int main(int argc, char** argv) {
         }
         else if (a == "--hd-text") hd_text_arg = true;
         else if (a == "--showcase") showcase_arg = true;
-        else if (a == "--showcase") settings.showcase = true;
         else if (a == "--join-screens") join_screens_arg = true;
         else if (a == "--setup") setup_arg = true;
         else if (a == "--no-launcher") no_launcher_arg = true;  // (PC: build the game again from the kept ROM, or a new one)
