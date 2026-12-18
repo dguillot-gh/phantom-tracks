@@ -438,6 +438,7 @@ void Achievements::tick(const ntr::Runtime& rt, uint64_t now_ms) {
         const uint32_t mm_ptr = rt.peek32(kPtrMapManager);
         const bool valid_ptrs = (game_mode == 2u) && in_main_ram(im_ptr) && in_main_ram(pm_ptr) && in_main_ram(af_ptr);
         if (!valid_ptrs) {
+            progress_.in_totok = false;
             if (tr_.in_adventure) reset_trackers_locked();
             return;
         }
@@ -523,9 +524,11 @@ void Achievements::tick(const ntr::Runtime& rt, uint64_t now_ms) {
         }
         // Ignore title/file-select transition stage (0x6E = 110)
         if (stage > 64u) {
+            progress_.in_totok = false;
             if (tr_.have_prev) reset_trackers_locked();
             return;
         }
+        progress_.in_totok = (stage == kStageTotOK);
         const uint8_t room = peek8(rt, rel_addr(kRelRoom));
         const uint32_t scene = (stage << 8) | uint32_t(room);
         const uint32_t raw_hg = rt.peek32(rel_addr(kRelHourglassCurrent));

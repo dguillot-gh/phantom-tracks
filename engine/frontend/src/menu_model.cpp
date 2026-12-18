@@ -235,7 +235,8 @@ void display_rows(const MenuState& s, std::vector<MenuRow>& out) {
                          "While the top screen is hidden, its dialogue is shown on the touch screen as subtitles."));
     if (s.game == MenuGame::PhantomHourglass) {
         out.push_back(toggle(kRowShowcase, "display.showcase", "Showcase", s.showcase,
-                             "Your items, treasures, pure metals, spirits and Phantom Hourglass in a side strip where the window has room."));
+                             "Your items, treasures, pure metals, spirits and Phantom Hourglass in a side strip while in "
+                             "the Temple of the Ocean King (where the window has room)."));
     }
     {
         // Both games (ph_prompt.hpp, st_prompt.hpp); Phantom Hourglass's is its USA release's only.

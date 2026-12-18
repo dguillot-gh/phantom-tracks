@@ -79,6 +79,7 @@ public:
     // What the player has, as last read in Adventure (valid false before any): for the showcase.
     struct Progress {
         bool valid = false;
+        bool in_totok = false;     // inside the Temple of the Ocean King (kStageTotOK)
         uint32_t item_flags[4]{};  // ItemManager::mItemFlags (word 0 bit 2 boomerang, 3 shovel, 4 bombs, 5 bow, ...)
         uint8_t adv15 = 0;         // AdventureFlags byte 15: 0x40 Crimsonine, 0x20 Azurine, 0x80 Aquanine
         uint32_t sand_frames = 0;  // the Phantom Hourglass's sand (90000 = 25:00)

@@ -2344,7 +2344,7 @@ private:
             map_shown = true;
             map_r = r;
         }
-        if (view.showcase && !single && !story) {
+        if (view.showcase && !single && !story && s_.achievements.progress().in_totok) {
             turn_sand();
             float pic_x0 = float(w), pic_x1 = 0.0f;
             if (v.top_shown) pic_x0 = std::min(pic_x0, v.top.x), pic_x1 = std::max(pic_x1, v.top.x + v.top.w);

@@ -233,12 +233,14 @@ int main() {
     rt.w8(kAfBase + 3u, 0x20u | 0x80u);  // Crayk defeated!
     t += 16; ach.tick(rt, t);
     CHECK(is_unlocked(ach, "minimalist"));
+    CHECK(!ach.progress().in_totok);
 
     // 6. TotOK: Pristine Path (25:00 remaining) & Eroding Will (<= 5:30, no sand refill)
     rt.w32(kStageAddr, 37u);  // TotOK
     rt.w8(kRoomAddr, 0x00u);  // 1F (0x2500)
     rt.w32(kHgCurAddr, 90000u);
     t += 16; ach.tick(rt, t);
+    CHECK(ach.progress().in_totok);
     rt.w8(kRoomAddr, 0x01u);  // B1 (0x2501) -> starts Eroding Will timer
     t += 16; ach.tick(rt, t);
     rt.w8(kRoomAddr, 0x11u);  // B13 (0x2511) with 25:00 left and no refill!
