@@ -42,6 +42,7 @@ public:
     ntr::VideoSettings video() const override { return {}; }
     void set_fast_cart(bool) override {}
     void set_cpu_speed(int) override {}
+    void set_clock(int) override {}
     unsigned render_between(double) override { return 0; }
     void request_save_state() override {}
     void request_load_state(std::vector<uint8_t>) override {}
