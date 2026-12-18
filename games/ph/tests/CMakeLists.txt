@@ -215,3 +215,8 @@ add_test(NAME prompt COMMAND test_prompt)
 add_executable(test_rub test_rub.cpp)
 target_include_directories(test_rub PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME rub COMMAND test_rub)
+
+# Layout::Auto (auto_settle.hpp, cameras.hpp, layout.hpp).
+add_executable(test_auto_layout ${NTR_ENGINE_DIR}/tests/test_auto_layout.cpp)
+target_include_directories(test_auto_layout PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME auto_layout COMMAND test_auto_layout)

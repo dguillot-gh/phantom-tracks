@@ -134,8 +134,9 @@ final class MenuRows {
 
         // ---- DISPLAY
         add("display.screen", DISPLAY, "SCREENS", "Screen", CHOICE,
-                "Which DS screen fills the display: the touch screen, the top screen, both, one over the other, or "
-                        + "Single: both made into one picture, scene by scene. L3 swaps them while you play.");
+                "Which DS screen fills the display: the touch screen, the top screen, both, one over the other, "
+                        + "Single: both made into one picture, or Auto: chosen dynamically from what the game shows. "
+                        + "L3 swaps them while you play.");
         add("display.two_screen", DISPLAY, "", "Two-screen scenes", CHOICE,
                 "A boss fight on both screens: as the Screen setting shows it, or as one wide picture from one camera, "
                         + "the HUD at its edges, whatever the Screen setting but Both (needs OpenGL).");

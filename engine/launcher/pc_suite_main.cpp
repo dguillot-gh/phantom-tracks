@@ -776,7 +776,7 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
     };
 
     const std::string layout = get("layout", "bottom");
-    const int layout_idx = layout == "top" ? 1 : layout == "both" ? 2 : layout == "single" ? 3 : 0;
+    const int layout_idx = layout == "top" ? 1 : layout == "both" ? 2 : layout == "single" ? 3 : layout == "auto" ? 4 : 0;
 
     // Software or OpenGL: "compute" (the old default) is read as OpenGL; Compute is --renderer compute only.
     const int ren_idx = ntr::renderer_choice::from_setting(get("renderer", "opengl")).gpu ? 1 : 0;
@@ -818,7 +818,7 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
 
     std::vector<ntr::launcher::Option> opts = {
         // Display (0)
-        {"Screen layout", {"Touch", "Top", "Both", "Single"}, layout_idx, {true, true, true, true}, Kind::Stepper, int(Category::Display), "", "layout"},
+        {"Screen layout", {"Touch", "Top", "Both", "Single", "Auto"}, layout_idx, {true, true, true, true, true}, Kind::Stepper, int(Category::Display), "", "layout"},
         {"Fullscreen", {"Off", "On"}, is_on(get("fullscreen", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Display), "", "fullscreen"},
         {"FPS counter", {"Off", "On"}, is_on(get("fps", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Display), "", "fps"},
         {"FPS corner", {"Top left", "Top right", "Bottom left", "Bottom right"}, fps_corner, {}, Kind::Stepper, int(Category::Display), "", "fps_corner"},
@@ -1868,7 +1868,7 @@ int main(int argc, char* argv[]) {
                 auto write = [&](const std::string& k, const std::string& v) {
                     ntr::suite_cfg::write_scoped_key(shared_ini_path, game_inis, scope, k, v);
                 };
-                if (key == "ov_layout") write("layout", chosen == 1 ? "top" : chosen == 2 ? "both" : chosen == 3 ? "single" : "bottom");
+                if (key == "ov_layout") write("layout", chosen == 1 ? "top" : chosen == 2 ? "both" : chosen == 3 ? "single" : chosen == 4 ? "auto" : "bottom");
                 else if (key == "ov_scale") { static constexpr const char* v[] = {"2", "4", "6", "8"}; write("scale", v[std::clamp(chosen, 0, 3)]); }
                 else if (key == "ov_fps") {
                     write("fps", chosen ? "1" : "0");
@@ -1897,7 +1897,7 @@ int main(int argc, char* argv[]) {
                 ntr::suite_cfg::save_ini(shared_ini_path, sh);
             } else if (key == "layout") {
                 ntr::suite_cfg::write_scoped_key(shared_ini_path, game_inis, settings_scope, "layout",
-                                                 chosen == 1 ? "top" : chosen == 2 ? "both" : chosen == 3 ? "single" : "bottom");
+                                                 chosen == 1 ? "top" : chosen == 2 ? "both" : chosen == 3 ? "single" : chosen == 4 ? "auto" : "bottom");
             } else if (key == "renderer") {
                 ntr::suite_cfg::write_scoped_key(shared_ini_path, game_inis, settings_scope, "renderer",
                                                  chosen == 0 ? "software" : "opengl");

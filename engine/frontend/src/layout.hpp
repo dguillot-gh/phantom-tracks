@@ -8,9 +8,9 @@
 
 namespace ntr {
 
-// the touch screen, the top screen, both stacked, or Single: both made into one picture scene by scene
-// (single_screen.hpp; to compute_views it is the touch screen, the Single layout's field view)
-enum class Layout { Bottom, Top, Both, Single };
+// the touch screen, the top screen, both stacked, Single (both made into one picture scene by scene), or
+// Auto (chosen dynamically from what the game shows, AutoView).
+enum class Layout { Bottom, Top, Both, Single, Auto };
 
 struct Rect {
     float x = 0, y = 0, w = 0, h = 0;
@@ -20,7 +20,25 @@ struct Rect {
 struct Views {
     bool top_shown = false, bottom_shown = false;
     Rect top, bottom;  // in window pixels
+    int small_layer = -1;  // Layout::Auto, a big screen and a small one: the small one's layer (0 top, 1 bottom)
 };
+
+// Layout::Auto: what the game shows, decided on the game thread and read by the main thread to map touches the same way.
+struct AutoView {
+    enum Mode { Single, Stacked, BigSmall, Split } mode = BigSmall;
+    int main = 1;  // the big (or only) screen's layer: 0 top, 1 bottom
+};
+
+// AutoView::Split: both screens alike, one over the other, with `gap` between them.
+inline Views split_views(float win_w, float win_h, float gap) {
+    constexpr float kW = 256, kH = 192;
+    const float k = std::max(0.0f, std::min(win_w / kW, (win_h - gap) / (2 * kH))), w = kW * k, h = kH * k;
+    const float x = (win_w - w) / 2, y = (win_h - (2 * h + gap)) / 2;
+    Views v;
+    v.top_shown = v.bottom_shown = true;
+    v.top = {x, y, w, h}, v.bottom = {x, y + h + gap, w, h};
+    return v;
+}
 
 // `stretch`: fill the whole window instead (the DS's shape is lost; Both splits the window between the two screens).
 // Widescreen: `wide_extra` DS pixels more on each side of the screen in layer `wide_layer` (0 top, 1 bottom, 2 both: the
@@ -66,6 +84,36 @@ inline Views compute_views(float win_w, float win_h, Layout layout, bool stretch
         v.bottom_shown = true;
         v.bottom = {bx, y, bw, h};
     }
+    return v;
+}
+
+// Views for Layout::Auto from `av`. BigSmall places the secondary screen beside the main one in a side strip.
+inline Views auto_views(float win_w, float win_h, AutoView av, bool stretch = false, int wide_extra = 0,
+                        int wide_layer = 1) {
+    const Layout single = av.main == 0 ? Layout::Top : Layout::Bottom;
+    if (av.mode == AutoView::Single) return compute_views(win_w, win_h, single, stretch, wide_extra, wide_layer);
+    if (av.mode == AutoView::Stacked) return compute_views(win_w, win_h, Layout::Both, stretch, wide_extra, wide_layer);
+    if (av.mode == AutoView::Split) {
+        return stretch ? compute_views(win_w, win_h, Layout::Both, true, wide_extra, wide_layer)
+                       : split_views(win_w, win_h, std::max(6.0f, win_h * 0.01f));
+    }
+    constexpr float kW = 256, kH = 192;
+    const int small = 1 - av.main;
+    const float main_w = kW + (av.main == wide_layer || wide_layer == 2 ? 2.0f * float(wide_extra) : 0.0f);
+    const float small_w = kW + (small == wide_layer || wide_layer == 2 ? 2.0f * float(wide_extra) : 0.0f);
+    Views v = compute_views(win_w, win_h, single, false, wide_extra, wide_layer);
+    const float gap = std::max(6.0f, win_h * 0.01f);
+    constexpr float kMinSmall = 0.3f, kMaxSmall = 0.5f;  // the small screen's width, of the big one's
+    float scale = std::min(win_h / kH, (win_w - 3 * gap) / (main_w * (1 + kMinSmall)));
+    scale = std::max(scale, 0.0f);
+    Rect big{0, (win_h - kH * scale) / 2, main_w * scale, kH * scale}, little;
+    const float sw = std::min(win_w - big.w - 3 * gap, big.w * kMaxSmall), sh = sw * kH / small_w;
+    big.x = (win_w - (big.w + gap + sw)) / 2;
+    little = {big.x + big.w + gap, big.y, sw, sh};
+    v.top_shown = v.bottom_shown = true;
+    (av.main == 0 ? v.top : v.bottom) = big;
+    (av.main == 0 ? v.bottom : v.top) = little;
+    v.small_layer = small;
     return v;
 }
 

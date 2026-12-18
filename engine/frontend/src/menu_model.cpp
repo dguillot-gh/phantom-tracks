@@ -206,10 +206,10 @@ void game_rows(const MenuState& s, std::vector<MenuRow>& out) {
 }
 
 void display_rows(const MenuState& s, std::vector<MenuRow>& out) {
-    MenuRow r = choice(kRowScreen, "display.screen", "Screen", {"Touch", "Top", "Both", "Single"}, int(s.layout),
-                       "Which DS screen fills the window: the touch screen, the top screen, both, one over the other, or "
-                       "Single: both made into one picture, scene by scene. With one screen the other shows as the "
-                       "minimap. L3 swaps them while you play.");
+    MenuRow r = choice(kRowScreen, "display.screen", "Screen", {"Touch", "Top", "Both", "Single", "Auto"}, int(s.layout),
+                       "Which DS screen fills the window: the touch screen, the top screen, both, one over the other, "
+                       "Single: both made into one picture, or Auto: chosen dynamically from what the game shows. "
+                       "With one screen the other shows as the minimap. L3 swaps them while you play.");
     r.section = "SCREENS";
     out.push_back(std::move(r));
     // (A boss fight the DS splits over both screens, as the Screen setting shows it or as one picture from one camera
@@ -258,6 +258,7 @@ void display_rows(const MenuState& s, std::vector<MenuRow>& out) {
     if (!s.minimap) r.reason = "Turn the Minimap on first.";
     else if (s.layout == ntr::Layout::Both) r.reason = "No minimap while both screens are shown.";
     else if (s.layout == ntr::Layout::Single) r.reason = "No minimap with Single.";
+    else if (s.layout == ntr::Layout::Auto) r.reason = "No minimap with Auto.";
     out.push_back(std::move(r));
     r = choice(kRowFps, "display.fps", "FPS counter", {"Off", "Top left", "Top right", "Bottom left", "Bottom right"},
                s.fps ? s.fps_corner + 1 : 0, "The game's frames a second, in a corner of the picture. F4 shows and hides it.");
@@ -722,7 +723,7 @@ MenuResult choose_row(int id, int c, MenuState& s) {
             }
             return c == 3 ? MenuResult::FluteSong : MenuResult::None;  // (Play only, not the name)
         case kRowScreen:
-            if (c < 0 || c > 3) return MenuResult::None;
+            if (c < 0 || c > 4) return MenuResult::None;
             s.layout = ntr::Layout(c);
             break;
         case kRowFullscreen: s.fullscreen = c == 1; break;
@@ -732,7 +733,9 @@ MenuResult choose_row(int id, int c, MenuState& s) {
         case kRowMinimap: s.minimap = c == 1; break;
         case kRowLid: return MenuResult::PulseLid;
         case kRowMinimapEdit:
-            if (!s.minimap || s.layout == ntr::Layout::Both || s.layout == ntr::Layout::Single) return MenuResult::None;
+            if (!s.minimap || s.layout == ntr::Layout::Both || s.layout == ntr::Layout::Single ||
+                s.layout == ntr::Layout::Auto)
+                return MenuResult::None;
             return MenuResult::MinimapEdit;
         case kRowFps:
             if (c < 0 || c > 4) return MenuResult::None;

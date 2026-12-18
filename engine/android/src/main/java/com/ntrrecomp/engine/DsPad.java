@@ -108,7 +108,7 @@ public final class DsPad extends View {
     private boolean zeldaHeld;
     // The Single layout (the native side draws its own minimap in the picture), and whether the top screen was asked
     // for from it (the TOP button then goes back to Single, not to the touch screen).
-    private boolean singleShown, topFromSingle;
+    private boolean singleShown, autoShown, topFromSingle;
     private GameMenu menu;  // the ≡ button's panel (NtrGameActivity sets it)
     private boolean stickMode;   // the D-pad is an analog stick
     private int wideMode;        // 0: normal 4:3; 1: 16:9; 2: 21:9; 3: 16:10
@@ -329,7 +329,9 @@ public final class DsPad extends View {
     /** The screen(s) shown: NativeInput.SCREEN_TOUCH, SCREEN_TOP, SCREEN_BOTH or SCREEN_SINGLE. */
     int screen() {
         return bothShown ? NativeInput.SCREEN_BOTH : topShown ? NativeInput.SCREEN_TOP
-                : singleShown ? NativeInput.SCREEN_SINGLE : NativeInput.SCREEN_TOUCH;
+                : singleShown ? NativeInput.SCREEN_SINGLE
+                : autoShown   ? NativeInput.SCREEN_AUTO
+                              : NativeInput.SCREEN_TOUCH;
     }
 
     // The TOP button, a tap on the minimap, L3: the top screen, and back (to Single when it came from there).
@@ -340,6 +342,7 @@ public final class DsPad extends View {
     void setScreen(int screen) {
         topFromSingle = screen == NativeInput.SCREEN_TOP && (singleShown || (topShown && topFromSingle));
         singleShown = screen == NativeInput.SCREEN_SINGLE;
+        autoShown = screen == NativeInput.SCREEN_AUTO;
         topShown = screen == NativeInput.SCREEN_TOP;
         bothShown = screen == NativeInput.SCREEN_BOTH;
         NativeInput.nativeShowScreen(screen);
@@ -496,7 +499,7 @@ public final class DsPad extends View {
         return new RectF(x - hw, y - hh, x + hw, y + hh);
     }
 
-    private boolean mapShown(Control c) { return !portrait() && !bothShown && !singleShown && groupOn(c.group) && !c.hidden; }
+    private boolean mapShown(Control c) { return !portrait() && !bothShown && !singleShown && !autoShown && groupOn(c.group) && !c.hidden; }
 
     // The game hides its HUD (cutscenes): the frontend then leaves the minimap out, and so do its frame and its tap.
     // Asked a few times a second while the minimap is on.
@@ -690,7 +693,7 @@ public final class DsPad extends View {
         for (Control c : controls) {
             if (editing ? !shownInEditor(c) : !visible(c) || away(c)) continue;
             if (c.kind == KIND_MAP) {
-                if (!portrait() && !bothShown && !singleShown && (editing ? mapRect(c) : mapShownRect(c)).contains(x, y) && best == null) {
+                if (!portrait() && !bothShown && !singleShown && !autoShown && (editing ? mapRect(c) : mapShownRect(c)).contains(x, y) && best == null) {
                     best = c;
                     bestD = Float.MAX_VALUE / 2;  // (a round control over it still wins)
                 }
@@ -716,7 +719,7 @@ public final class DsPad extends View {
             suitArea(c);
             final float w = getWidth(), bar = (w - pictureWidth()) / 2f;
             if (!visible(c) || away(c) || !area.contains(x / w) || y < stickAreaTop()) return null;
-            final boolean beside = !singleShown && (portrait() || x < bar || x > w - bar);
+            final boolean beside = !singleShown && !autoShown && (portrait() || x < bar || x > w - bar);
             return beside || NativeInput.nativeWalking() ? c : null;
         }
         return null;
@@ -767,7 +770,7 @@ public final class DsPad extends View {
                     else drawDpad(canvas, c, alpha);
                     break;
                 case KIND_SHOULDER: drawShoulder(canvas, c, pressed, alpha); break;
-                case KIND_MAP: if (!portrait() && !bothShown && !singleShown) drawMap(canvas, c, alpha); break;
+                case KIND_MAP: if (!portrait() && !bothShown && !singleShown && !autoShown) drawMap(canvas, c, alpha); break;
                 default: drawRound(canvas, c, pressed, alpha); break;
             }
             if (editing && c == selected) {  // the selected one: a ring around it
