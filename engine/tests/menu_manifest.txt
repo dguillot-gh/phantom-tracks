@@ -34,6 +34,7 @@ ph CONTROLS main controls.button_icons toggle Button icons
 ph CONTROLS main controls.stick choice Left stick
 ph CONTROLS main controls.pointer_speed choice Pointer speed
 ph CONTROLS main controls.choice_select toggle Choices with D-pad
+ph CONTROLS main controls.start_hold toggle Hold Start for menu
 ph CONTROLS main controls.free_camera toggle Free camera
 ph CONTROLS main controls.rumble toggle Rumble
 ph CONTROLS main controls.aim_mode choice Item aiming
@@ -129,6 +130,7 @@ st CONTROLS main controls.button_icons toggle Button icons
 st CONTROLS main controls.stick choice Left stick
 st CONTROLS main controls.pointer_speed choice Pointer speed
 st CONTROLS main controls.choice_select toggle Choices with D-pad
+st CONTROLS main controls.start_hold toggle Hold Start for menu
 st CONTROLS main controls.aim_mode choice Item aiming
 st CONTROLS main controls.aim_speed choice Aim speed
 st CONTROLS main controls.item_hold choice Item hold

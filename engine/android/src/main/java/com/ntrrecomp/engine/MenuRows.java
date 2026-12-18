@@ -204,6 +204,8 @@ final class MenuRows {
                 "How fast the right stick and the D-pad move the controller's pointer.");
         add("controls.choice_select", CONTROLS, "", "Choices with D-pad", TOGGLE,
                 "In a conversation, pick the answer with the D-pad or the stick and A, instead of tapping it.");
+        add("controls.start_hold", CONTROLS, "", "Hold Start for menu", TOGGLE,
+                "Holding Start for 1.5 seconds opens this menu; a short press opens the game's own pause.");
         add("controls.free_camera", CONTROLS, MAIN, "", "Free camera", TOGGLE,
                 "On land, the right stick turns the camera around Link (USA release).", false, PH, "");
         add("controls.rumble", CONTROLS, MAIN, "", "Rumble", TOGGLE, "The controller rumbles when Link is hurt.",

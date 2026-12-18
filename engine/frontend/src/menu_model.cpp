@@ -381,6 +381,8 @@ void controls_rows(const MenuState& s, std::vector<MenuRow>& out, int capture) {
                          s.pointer_speed, "How fast the right stick and the D-pad move the controller's pointer."));
     out.push_back(toggle(kRowChoiceSelect, "controls.choice_select", "Choices with D-pad", s.choice_select,
                          "In a conversation, pick the answer with the D-pad or the stick and A, instead of tapping it."));
+    out.push_back(toggle(kRowStartHold, "controls.start_hold", "Hold Start for menu", s.start_hold,
+                         "Holding Start for 1.5 seconds opens this menu; a short press opens the game's own pause."));
     if (ph) {
         // (the USA release's addresses only, ph_freecam.hpp)
         r = toggle(kRowFreeCam, "controls.free_camera", "Free camera", s.free_cam && !s.europe,
@@ -793,6 +795,7 @@ MenuResult choose_row(int id, int c, MenuState& s) {
         case kRowStick: s.stick = c == 1; break;
         case kRowPointerSpeed: s.pointer_speed = std::clamp(c, 0, 2); break;
         case kRowChoiceSelect: s.choice_select = c == 1; break;
+        case kRowStartHold: s.start_hold = c == 1; break;
         case kRowAimMode: s.aim_mode = std::clamp(c, 0, 1); break;
         case kRowAimSpeed: s.aim_speed = std::clamp(c, 0, 4); break;
         case kRowItemHold: s.item_hold = std::clamp(c, 0, 1); break;
