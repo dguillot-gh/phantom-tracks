@@ -22,14 +22,14 @@
 020006c8 4 t RLUnCompReadNormalWrite8bit
 0200073e 4 t RLUnCompReadByCallbackWrite16bit
 020007a6 4 t WaitByLoop
-02000800 13c a Entry
-0200093c 14 a Entry_Fill32
+02000800 13c a _start
+0200093c 14 a INITi_CpuClear32
 02000950 ac a MIi_UncompressBackward
-020009fc 78 a LoadAutoloadBlocks
+020009fc 78 a do_autoload
 02000a74 4 a AutoloadCallback
 02000a78 e8 a init_cp15
 02000b60 4 a OSi_ReferSymbol
-02000bc8 14 a main
+02000bc8 14 a NitroMain
 02000bdc 34 t
 02000c10 cc t
 02000cdc 1a t
@@ -605,39 +605,39 @@
 02011c04 40 a
 02011c44 24 a
 02011c68 138 a
-02011da0 70 a
+02011da0 70 a NitroStartUp
 02011e10 94 a _Z6SysNewP16NNSiFndHeapHead_jj
 02011ea4 6c a _Z9SysDeletePv
 02011f10 20 a _Z13func_02011f10i
 02011f30 c a _Z13func_02011f30i
-02011f3c b8 a _Znwmjj
+02011f3c b8 a _Znwm9HeapIndexj
 02011ff4 c a _ZdlPv
 02012000 c a _ZdaPv
-0201200c 15c a
-02012168 198 a
-02012300 3c a
-0201233c 120 a
-0201245c 10 t
-0201246c 54 t
-020124c0 30 t
-020124f0 b4 t DisplayAssertError
-020125a4 24 t _ZN8SysFault13func_020125a4EPctS0_z
-020125c8 c t
-020125d4 21c t
-020127f0 310 t _ZN8SysFault13func_020127f0Ei
-02012b00 188 t
-02012c88 ac t
-02012d34 ce t
-02012e04 96 t
-02012e9c 2a t
-02012ec8 1c t
-02012ee4 22 t
-02012f08 1c t
-02012f24 26 t
-02012f4c 10 t
-02012f5c 10 t
-02012f6c 3a t
-02012fa8 1c t
+0201200c 15c a _ZN8SysFault16PrintCourseInfosEv
+02012168 198 a _ZN8SysFault22PrintLoadedOverlayListEPvS0_
+02012300 3c a _ZN8SysFault11PrintRegionEv
+0201233c 120 a _ZN8SysFault7PrintSPEPj
+0201245c 10 t _ZN8SysFault13func_0201245cEPv
+0201246c 54 t _ZN8SysFault13PrintLastFileEv
+020124c0 30 t _ZN8SysFault20PrintDoubleExceptionEv
+020124f0 b4 t _ZN8SysFault12VPrintAssertEPKciS1_Pc
+020125a4 24 t _ZN8SysFault11PrintAssertEPciS0_z
+020125c8 c t _ZN8SysFault13func_020125c8Ev
+020125d4 21c t _ZN8SysFault14PrintExceptionEP12OSUnkContext
+020127f0 310 t _ZN8SysFault9ShowErrorE9ErrorType
+02012b00 188 t _Z17RomFS_PrepareFileP6FSFilei9HeapIndexjbiPmPvj
+02012c88 ac t _Z18RomFS_LoadFileImpli9HeapIndexPKcPmjbPvj
+02012d34 ce t _Z21RomFS_LoadArchiveImpli9HeapIndexPKcS1_jbPvj
+02012e04 96 t _Z29RomFS_LoadLZ8ComprArchiveImpli9HeapIndexPKcS1_j
+02012e9c 2a t _Z13RomFS_GetSizePKc
+02012ec8 1c t _Z14RomFS_LoadFilei9HeapIndexPKcPmjb
+02012ee4 22 t _Z22RomFS_LoadFileToBufferPKcPvjPmb
+02012f08 1c t _Z17RomFS_LoadArchivei9HeapIndexPKcS1_jb
+02012f24 26 t _Z25RomFS_LoadArchiveToBufferPKcS0_Pvjb
+02012f4c 10 t _Z25RomFS_LoadLZ8ComprArchivei9HeapIndexPKcS1_j
+02012f5c 10 t _Z19RomFS_UnloadArchivePv
+02012f6c 3a t _Z14RomFS_02012f6cPKcPm
+02012fa8 1c t _Z21RomFS_CheckFileExistsPKc
 02012fc4 a t
 02012fd0 28 a
 02012ff8 1c a
@@ -653,17 +653,17 @@
 020131ec 28 a
 02013214 78 a
 0201328c 3c a
-020132c8 14 a
-020132dc 78 a
-02013354 1c a
+020132c8 14 a _ZN4Game13func_020132c8Ev
+020132dc 78 a _ZN4Game13func_020132dcEv
+02013354 1c a _ZN4Game13func_02013354Ev
 02013370 24 a _ZN4Game13func_02013370Ei
 02013394 390 a _ZN4Game3RunEv
 02013724 18 a _ZN4Game20TrySetCreateCallbackEPFP12GameModeBasevE
-0201373c 18 a
-02013754 14 a
+0201373c 18 a _ZN4GameD1Ev
+02013754 14 a _ZN21UnkStruct_02049a2c_1CD1Ev
 02013768 60 a _ZN18UnkStruct_02049b1813func_02013768Ev
 020137c8 1c a _ZN18UnkStruct_02049b1813func_020137c8Ei
-020137e4 5c a
+020137e4 5c a _ZN18UnkStruct_02049b1813func_020137e4Etb
 02013840 b4 a _ZN18UnkStruct_02049b1813func_02013840Eti
 020138f4 140 a _ZN18UnkStruct_02049b1813func_020138f4Ei
 02013a34 10 a
@@ -681,15 +681,15 @@
 02013d30 64 a _ZN29UnkStruct_ov017_020c3f70_BaseD0Ev
 02013d94 5c a _ZN29UnkStruct_ov017_020c3f70_BaseD2Ev
 02013df0 28 a
-02013e18 1c a _ZN21UnkStruct_02049a2c_1C13func_02013e18EPvi
-02013e34 10 a _ZN24UnkStruct_ov017_020c3f708vfunc_08Ev
+02013e18 1c a _ZN29UnkStruct_ov017_020c3f70_Base13func_02013e18EPvi
+02013e34 10 a _ZN29UnkStruct_ov017_020c3f70_Base8vfunc_08Ev
 02013e44 3c a
-02013e80 4c a
+02013e80 4c a _ZN18UnkStruct_02049b8013func_02013e80Ev
 02013ecc 1c a _ZN18UnkStruct_02049b8013func_02013eccEiPFvtEi
 02013ee8 98 a _ZN18UnkStruct_02049b8013func_02013ee8Eii
 02013f80 6c a _ZN18UnkStruct_02049b8013func_02013f80Ei
 02013fec c a _ZN18UnkStruct_02049b8013func_02013fecEiPv
-02013ff8 12c a
+02013ff8 12c a _ZN18UnkStruct_02049b8013func_02013ff8Ev
 02014124 b8 a _ZN12TouchControl11UpdateStateEP10TouchStatePK6TPData
 020141dc 3c t _ZN12TouchControl4InitEv
 02014218 18 a _ZN12TouchControl13IncreaseSpeedEt
@@ -699,18 +699,18 @@
 020143f0 24 a _ZN12TouchControl13func_020143f0Ev
 02014414 64 a _ZN12TouchControl13func_02014414Etb
 02014478 28 a _ZN12TouchControl13func_02014478EP10TouchStatet
-020144a0 10 t
-020144b0 1c t
+020144a0 10 t _ZN21UnkStruct_02011e10_2CC1Ev
+020144b0 1c t _ZN21UnkStruct_02011e10_2CD1Ev
 020144cc 6c t _ZN21UnkStruct_02011e10_2C13func_020144ccEiii
 02014538 34 t _ZN21UnkStruct_02011e10_2C13func_02014538Ev
-0201456c 44 a _ZN18UnkStruct_020499e013func_0201456cEi
+0201456c 44 a _ZN21UnkStruct_02011e10_2C13func_0201456cEi
 020145b0 80 a
 02014630 58 a
 02014688 7c a
 02014704 28 a
 0201472c 4c a _ZN21UnkStruct_02049a2c_1CC1Ev
-02014778 14 a
-0201478c 1c a _ZN13func_0201478cD0Ev
+02014778 14 a _ZN21UnkStruct_02049a2c_1C8vfunc_08Ev
+0201478c 1c a _ZN21UnkStruct_02049a2c_1CD0Ev
 020147a8 1c a _ZN14OverlayManager13func_020147a8Ev
 020147c4 1c a _ZN14OverlayManager13func_020147c4Ev
 020147e0 1c t _ZN14OverlayManager13func_020147e0Ej
@@ -732,10 +732,10 @@
 02014bf4 20 a
 02014c14 10 a
 02014c24 18 a
-02014c3c 24 a
+02014c3c 24 a _ZN18UnkStruct_02049bd4C1Ev
 02014c60 7c a _ZN18UnkStruct_02049bd413func_02014c60Ei
 02014cdc 5c a _ZN18UnkStruct_02049bd413func_02014cdcEi
-02014d38 60 a
+02014d38 60 a _ZN18UnkStruct_02049bd413func_02014d38Ei
 02014d98 108 a _ZN18UnkStruct_02049bd413func_02014d98Ev
 02014ea0 5c a
 02014efc 58 a
@@ -751,47 +751,47 @@
 0201521c 40 a _ZN22UnkStruct_PlayerGet_5013func_02015244Ev
 0201525c 7c a
 020152d8 38 a
-02015310 10 a
-02015320 38 a _ZN14UnkDataStruct2C1Ei
+02015310 10 a _ZN16SimpleWorkBuffer13func_02015338Ev
+02015320 38 a _ZN16SimpleWorkBufferC1Em
 02015358 24 a
-0201537c 20 a _ZN14UnkDataStruct2D1Ev
-0201539c 20 a _ZN17UnkFileSystem2_10D1Ev
-020153bc 18 a
-020153d4 12 t _ZN10UnkSystem3C1EPKciii
-020153e8 c t _ZN10UnkSystem313func_02015410EPKci
-020153f4 44 t _ZN10UnkSystem313func_0201541cEPKci
-02015438 1c t _ZN10UnkSystem313func_02015460EPKcPvi
-02015454 20 t _ZN10UnkSystem3D1Ev
+0201537c 20 a _ZN16SimpleWorkBufferD1Ev
+0201539c 20 a _ZN16SimpleWorkBufferD2Ev
+020153bc 18 a _ZN16SimpleWorkBuffer13func_020153e4Ev
+020153d4 12 t _ZN16SimpleNARCLoaderC1EPKcisb
+020153e8 c t _ZN16SimpleNARCLoaderC1EPKcb
+020153f4 44 t _ZN16SimpleNARCLoader11LoadArchiveEPKcj
+02015438 1c t _ZN16SimpleNARCLoader19LoadArchiveToBufferEPKcPvj
+02015454 20 t _ZN16SimpleNARCLoaderD1Ev
 02015474 14 t
-02015488 14 t _ZN10UnkStruct2C1EPKci
-0201549c 14 t _ZN10UnkStruct2D1Ev
+02015488 14 t _ZN18SimpleArchiveMountC1EPKci
+0201549c 14 t _ZN18SimpleArchiveMountD1Ev
 020154b0 14 t
-020154c4 2a t _ZN10UnkStruct213func_020154ecEPKc
-020154f0 2 t _ZN14UnkFileSystem1D1Ev
-020154f4 c t _ZN14UnkFileSystem1D0Ev
-02015500 2 t _ZN14UnkFileSystem1D2Ev
-02015504 8 t _ZN14UnkFileSystem18vfunc_0CEv
-0201550c 4 t _ZN14UnkFileSystem18vfunc_10Ei
-02015510 18 t _ZN14UnkFileSystem5C1Ev
-02015528 1c t _ZN14UnkFileSystem5C1EPKciih
-02015544 1c t _ZN14UnkFileSystem5D1Ev
-02015560 24 t _ZN14UnkFileSystem5D0Ev
-02015584 2a t _ZN14UnkFileSystem58vfunc_08Ei
-020155b0 18 t _ZN14UnkFileSystem58vfunc_0CEv
-020155c8 38 t _ZN14UnkFileSystem58vfunc_10Ei
-02015600 1c t _ZN14UnkFileSystem4C1EPKciii
-0201561c c t _ZN14UnkFileSystem4D1Ev
-02015628 12 t _ZN14UnkFileSystem4D0Ev
-0201563c 26 t _ZN14UnkFileSystem48vfunc_08Ei
-02015664 c t _ZN14UnkFileSystem3D1Ev
-02015670 12 t _ZN14UnkFileSystem3D0Ev
-02015684 1a t _ZN14UnkFileSystem38vfunc_08Ei
-020156a0 2c t _ZN14UnkFileSystem2C1EPKci
-020156cc 14 t _ZN14UnkFileSystem2D1Ev
-020156e0 1a t _ZN14UnkFileSystem2D0Ev
-020156fc 2a t _ZN14UnkFileSystem28vfunc_08Ei
-02015728 6 t _ZN14UnkFileSystem28vfunc_0CEv
-02015730 30 t _ZN14UnkFileSystem28vfunc_10Ei
+020154c4 2a t _ZN18SimpleArchiveMount13func_020154ecEPKc
+020154f0 2 t _ZN14FileLoaderBaseD1Ev
+020154f4 c t _ZN14FileLoaderBaseD0Ev
+02015500 2 t _ZN14FileLoaderBaseD2Ev
+02015504 8 t _ZN14FileLoaderBase7ReleaseEv
+0201550c 4 t _ZN14FileLoaderBase7GetSizeEi
+02015510 18 t _ZN14FileLoaderHeapC1Ev
+02015528 1c t _ZN14FileLoaderHeapC1EPKciib
+02015544 1c t _ZN14FileLoaderHeapD1Ev
+02015560 24 t _ZN14FileLoaderHeapD0Ev
+02015584 2a t _ZN14FileLoaderHeap4LoadEi
+020155b0 18 t _ZN14FileLoaderHeap7ReleaseEv
+020155c8 38 t _ZN14FileLoaderHeap7GetSizeEi
+02015600 1c t _ZN16FileLoaderBufferC1EPKcbPvi
+0201561c c t _ZN16FileLoaderBufferD1Ev
+02015628 12 t _ZN16FileLoaderBufferD0Ev
+0201563c 26 t _ZN16FileLoaderBuffer4LoadEi
+02015664 c t _ZN17FileLoaderMountedD1Ev
+02015670 12 t _ZN17FileLoaderMountedD0Ev
+02015684 1a t _ZN17FileLoaderMounted4LoadEi
+020156a0 2c t _ZN17FileLoaderWorkBufC1EPKcb
+020156cc 14 t _ZN17FileLoaderWorkBufD1Ev
+020156e0 1a t _ZN17FileLoaderWorkBufD0Ev
+020156fc 2a t _ZN17FileLoaderWorkBuf4LoadEi
+02015728 6 t _ZN17FileLoaderWorkBuf7ReleaseEv
+02015730 30 t _ZN17FileLoaderWorkBuf7GetSizeEi
 02015760 38 a
 02015798 30 a
 020157c8 30 a
@@ -839,7 +839,7 @@
 0201673c 34 a _ZN12LinkListImpl8ContainsEP12LinkListNode
 02016770 10 a
 02016780 4 a
-02016784 34 a
+02016784 34 a _ZN18UnkStruct_02049f8cC1Ev
 020167b8 d0 a
 02016888 a8 a
 02016930 38 a
@@ -854,13 +854,13 @@
 02016e4c 68 a
 02016eb4 e0 a
 02016f94 f0 a
-02017084 ac a _ZN24UnkStruct_ov032_0212251c13func_020170acEP7VecFx32
+02017084 ac a _ZN24UnkStruct_ov000_020b34c413func_020170acEP7VecFx32
 02017130 38 a
 02017168 54 a
-020171bc 4c a _ZN9UnkResultC1Ev
-02017208 16c a _ZN9UnkResultC1EPKc
-02017374 184 a _ZN9UnkResultC1EPKcS1_S1_
-020174f8 140 a _ZN9UnkResult13func_02017520EPKcS1_S1_
+020171bc 4c a _ZN12ScreenLoaderC1Ev
+02017208 16c a _ZN12ScreenLoaderC1EPKc
+02017374 184 a _ZN12ScreenLoaderC1EPKcS1_S1_
+020174f8 140 a _ZN12ScreenLoader13func_02017520EPKcS1_S1_
 02017638 1c a
 02017654 1c a
 02017670 60 a
@@ -904,7 +904,7 @@
 020180ec a0 a
 0201818c 60 a
 020181ec 54 a
-02018240 7c a
+02018240 7c a _ZN19UICounter_Items_15813func_02018268Esi
 020182bc 10 a _ZN12GameModeBaseC2Ev
 020182cc 28 a _ZN12GameModeBaseD1Ev
 020182f4 30 a _ZN12GameModeBaseD0Ev
@@ -971,7 +971,7 @@
 02018d0c 44 a _ZN18UnkStruct_0204a11013func_02018d34Ev
 02018d50 174 a _ZN18UnkStruct_0204a11013func_02018d78Ei
 02018ec4 ac a
-02018f70 368 a
+02018f70 368 a _ZN18UnkStruct_0204a11013func_02018f98Ev
 020192d8 40 a _ZN18UnkStruct_0204a11013func_02019300Ei
 02019318 10 a _ZN18UnkStruct_0204a11013func_02019340Ei
 02019328 b8 a _ZN18UnkStruct_0204a11013func_02019350Ev
@@ -980,7 +980,7 @@
 020194b4 38 a _ZN18UnkStruct_0204a11013func_020194dcEv
 020194ec 14 a _ZN18UnkStruct_0204a11013func_02019514Ev
 02019500 10 a _ZN18UnkStruct_0204a11013func_02019528Ev
-02019510 10 a _ZN18UnkStruct_0204a11013func_02019538Eii
+02019510 10 a _ZN18UnkStruct_0204a11013func_02019538Eis
 02019520 10 a _ZN18UnkStruct_0204a11013func_02019548Ev
 02019530 28 a
 02019558 10 a
@@ -1603,7 +1603,7 @@
 02028740 98 a MI_func_0002
 020287d8 68 a MI_WaitDma
 02028840 88 a MI_StopDma
-020288c8 28 a
+020288c8 28 a MI_func_0020
 020288f0 8c a MIi_CheckAnotherAutoDMA
 0202897c 54 a MIi_CheckDma0SourceAddress
 020289d0 ec a
@@ -1611,12 +1611,12 @@
 02028b64 60 a
 02028bc4 2c a
 02028bf0 18 a MI_CpuFill16
-02028c08 1c a MI_CpuCopy16
-02028c24 14 a MI_CpuFill32
-02028c38 18 a MI_CpuCopy32
+02028c08 1c a MIi_CpuCopy16
+02028c24 14 a MIi_CpuClear32
+02028c38 18 a MIi_CpuCopy32
 02028c50 18 a Stream32
-02028c68 4c a _MI_CpuFill
-02028cb4 38 a _MI_CpuCopy
+02028c68 4c a MIi_CpuClearFast
+02028cb4 38 a MIi_CpuCopyFast
 02028cec 1c a MI_Copy32B
 02028d08 1c a MI_Copy36B
 02028d24 24 a MI_Copy48B
@@ -1643,8 +1643,7 @@
 02029ec4 a4 a
 02029f68 178 a
 0202a0e0 158 a
-0202a238 70 a
-0202a2a8 4 a
+0202a238 74 a
 0202a2ac 20 a SND_StopSeq
 0202a2cc 28 a SND_PrepareSeq
 0202a2f4 20 a SND_StartPreparedSeq
@@ -1757,7 +1756,7 @@
 0202ce04 20 a FS_SetArchiveProc
 0202ce24 84 a FS_NotifyArchiveAsyncEnd
 0202cea8 28 a FS_Init
-0202ced0 10 a
+0202ced0 10 a FS_IsInitialized
 0202cee0 28 a FS_InitFile
 0202cf08 13c a FSi_FindPath
 0202d044 80 a FSi_ReadFileCore
@@ -2048,9 +2047,9 @@
 02038e24 318 a _dadd
 02039154 3b4 a _dsub
 02039508 364 a _dmul
-0203986c 104 a _fflt
+0203986c 104 a _d2f
 02039970 40 a _dflt
-020399b0 3c a
+020399b0 3c a _dfltu
 020399ec 98 a _dgr
 02039a84 a4 a _dleq
 02039b28 9c a _dls
@@ -2061,8 +2060,8 @@
 02039d94 5c a
 02039df0 68 a
 02039e58 84 a _f2d
-02039edc 48 a
-02039f24 48 a
+02039edc 48 a _fflt
+02039f24 48 a _ffltu
 02039f6c 1c0 a
 0203a12c 48 a _ll_udiv
 0203a174 20 a _ull_mul
@@ -2080,7 +2079,7 @@
 0203ad60 278 a
 0203afe4 3b8 a _fdiv
 0203b3b4 544 a _ddiv
-0203b8f8 4 a
+0203b8f8 4 a OS_func_02147c38
 0203b8fc c a _ExitProcess
 0203b908 4 a
 0203b90c 4 a
@@ -2108,7 +2107,7 @@
 0203cd48 28 a __end__catch
 0203cd70 14 a _ZN13func_0203cd98D0Ev
 0203cd84 c a
-0203cd90 30 a _Z26__call_static_initializersv
+0203cd90 30 a __call_static_initializers
 0203cdc0 44 a __destroy_global_chain
 0203ce04 c a _ZSt9dthandlerv
 0203ce10 c a _ZSt9duhandlerv
@@ -2121,7 +2120,6 @@
 0203d07c bc a __cxa_vec_newinit
 0203d138 b0 a __cxa_vec_ctor
 0203d1e8 48 a __cxa_vec_cleanup
-0203d230 14 a
 0203d244 4 a
 0203d248 30 a
 0203d278 14 a _ZN13func_0203d2a0D1Ev
@@ -2246,7 +2244,7 @@
 01ffb428 10 a FX_Div
 01ffb438 2c a FX_DivFx64c
 01ffb464 10 a FX_Inv
-01ffb474 2c a
+01ffb474 2c a FX_InvFx64c
 01ffb4a0 34 a FX_Sqrt
 01ffb4d4 60 a FX_InvSqrt
 01ffb534 24 a FX_GetDivResultFx64c
@@ -2254,7 +2252,7 @@
 01ffb58c 30 a FX_InvAsync
 01ffb5bc 34 a
 01ffb5f0 28 a
-01ffb618 2c a
+01ffb618 2c a FX_GetSqrtResult
 01ffb644 28 a FX_DivAsync
 01ffb66c 3c a FX_DivS32
 01ffb6a8 3c a FX_ModS32
@@ -2268,13 +2266,13 @@
 01ffb9cc 7c a
 01ffba48 198 a FX_Atan2
 01ffbbe0 190 a FX_Atan2Idx
-01ffbd70 58 a
-01ffbdc8 15c a
-01ffbf24 34 a
-01ffbf58 cc a
-01ffc024 14 a
-01ffc038 a4 a
-01ffc0dc d4 a
+01ffbd70 58 a OS_IrqHandler
+01ffbdc8 15c a OS_IrqHandler_ThreadSwitch
+01ffbf24 34 a OSi_DoResetSystem
+01ffbf58 cc a OSi_DoBoot
+01ffc024 14 a OSi_CpuClear32
+01ffc038 a4 a OSi_ReloadRomData
+01ffc0dc d4 a OSi_ReadCardRom32
 01ffc1b0 40 a MIi_DmaSetParams
 01ffc1f0 6c a
 01ffc25c 24 a
@@ -2351,7 +2349,7 @@
 01fff05c 58 a
 01fff0b4 94 a
 01fff148 20 a _ZN18UnkStruct_027e0ce013func_01fff148E11PlayerType_
-01fff168 14 a
+01fff168 14 a _ZN18UnkStruct_027e0ce013func_01fff168E11PlayerType_
 01fff17c 28 a
 01fff1a4 3c a _ZN18UnkStruct_027e0ce013func_01fff1a4Ev
 01fff1e0 74 a _ZN18UnkStruct_027e0ce013func_01fff1e0Ev
@@ -2468,9 +2466,9 @@
 0205791c a4 a
 020579c0 14 a _ZN19func_ov000_020579e0D1Ev
 020579d4 1c a _ZN19func_ov000_020579f4D0Ev
-020579f0 14 t
+020579f0 14 t _ZN26ModelRender_ov000_020b1a1cC2EP10G3d_Model_
 02057a04 14 t _ZN26ModelRender_ov000_020b1a1cC1EP10G3d_Model_
-02057a18 18 a
+02057a18 18 a _ZN26ModelRender_ov000_020b1a1c8vfunc_0CEv
 02057a30 1c t
 02057a4c 1c t
 02057a68 3c a _ZN24UnkStruct_ov000_020b19f08vfunc_0CEv
@@ -2548,7 +2546,7 @@
 02058a38 2c a _ZN33MapObjectProfile_Derived2_20_Base19func_ov000_02058a58Eii
 02058a64 2c a _ZN33MapObjectProfile_Derived2_20_Base19func_ov000_02058a84EiPKc
 02058a90 e8 a _ZN33MapObjectProfile_Derived2_20_Base19func_ov000_02058ab0Ev
-02058b78 1c t _ZN24PlayerLinkActor_A0_14_04C1Ei
+02058b78 1c t _ZN24PlayerLinkActor_A0_14_04C1EP10G3d_Model_
 02058b94 34 a _ZN24PlayerLinkActor_A0_14_048vfunc_08EP9G3d_Model
 02058bc8 14 a _ZN24PlayerLinkActor_A0_14_048vfunc_0CEv
 02058bdc 14 a _ZN24PlayerLinkActor_A0_14_04D1Ev
@@ -2578,10 +2576,10 @@
 02059148 28 a
 02059170 3c a
 020591ac 20 a _ZN29UnkStruct_ov000_020b4ec4_BaseC2Ev
-020591cc 54 a _ZN26UnkStruct_StackTitleScreenC1EPKci
-02059220 30 a _ZN26UnkStruct_StackTitleScreenD1Ev
-02059250 18 a _ZN26UnkStruct_StackTitleScreen19func_ov000_02059270EiPci
-02059268 18 a _ZN26UnkStruct_StackTitleScreen19func_ov000_02059288EiPci
+020591cc 54 a _ZN13TextureLoaderC1EPKci
+02059220 30 a _ZN13TextureLoaderD1Ev
+02059250 18 a _ZN13TextureLoader19func_ov000_02059270EiPci
+02059268 18 a _ZN13TextureLoader19func_ov000_02059288EiPci
 02059280 4c t _ZN18UnkStruct_027e095c19func_ov000_020592a0Ev
 020592cc 70 t _ZN18UnkStruct_027e095c19func_ov000_020592ecEv
 0205933c c t
@@ -2626,7 +2624,7 @@
 0205a50c fc a
 0205a608 10 a
 0205a618 14 a
-0205a62c 44 a
+0205a62c 44 a _ZN20ModelRender_Derived1C2EiPv
 0205a670 48 a _ZN20ModelRender_Derived1C2EP10G3d_Model_iPv
 0205a6b8 48 a
 0205a700 18 a _ZN20ModelRender_Derived18vfunc_08EP10G3d_Model_
@@ -2634,7 +2632,7 @@
 0205a758 30 a _ZN20ModelRender_Derived119func_ov000_0205a778EPKc
 0205a788 1c a _ZN20ModelRender_Derived119func_ov000_0205a7a8Ei
 0205a7a4 1c a
-0205a7c0 14 a
+0205a7c0 14 a _ZN20ModelRender_Derived119func_ov000_0205a7e0Ei
 0205a7d4 10 a
 0205a7e4 14 a _ZN20ModelRender_Derived1D1Ev
 0205a7f8 1c a _ZN20ModelRender_Derived1D0Ev
@@ -2788,7 +2786,7 @@
 0205f6c4 f0 a
 0205f7b4 114 a
 0205f8c8 338 a
-0205fc00 e8 a _ZN34UnkStruct_ov019_020d24c8_28_258_0019func_ov000_0205fc20EiiPvS0_
+0205fc00 e8 a _ZN34UnkStruct_ov019_020d24c8_28_258_0019func_ov000_0205fc20EsiPvS0_
 0205fce8 38 a
 0205fd20 90 a
 0205fdb0 28 a
@@ -2831,7 +2829,7 @@
 02060c30 2c a _ZN25UnkStruct_020d8698_2C_14C19func_ov000_02060c50EPKwP25UnkStruct_020d8698_2C_198iP34UnkStruct_ov019_020d24c8_28_258_00
 02060c5c 100 a _ZN25UnkStruct_020d8698_2C_14C19func_ov000_02060c7cEi
 02060d5c 3c a _ZN25UnkStruct_020d8698_2C_14C19func_ov000_02060d7cEit
-02060d98 84 a _ZN25UnkStruct_020d8698_2C_14C19func_ov000_02060db8Et
+02060d98 84 a _ZN25UnkStruct_020d8698_2C_14C19func_ov000_02060db8Ei
 02060e1c 88 a _ZN25UnkStruct_020d8698_2C_14C19func_ov000_02060e3cEiPKcPw
 02060ea4 20 a
 02060ec4 30 a _ZN23TitleScreenManager_BaseC2Ev
@@ -2883,8 +2881,8 @@
 02061a6c 18 a _ZN26GameModeManagerBase_104_0CD1Ev
 02061a84 20 a _ZN26GameModeManagerBase_104_0CD0Ev
 02061aa4 18 a _ZN26GameModeManagerBase_104_0CD2Ev
-02061abc 4 a _ZN26GameModeManagerBase_104_0C8vfunc_08EPv
-02061ac0 4 a _ZN26GameModeManagerBase_104_0C8vfunc_0CEPv
+02061abc 4 a _ZN26GameModeManagerBase_104_0C8vfunc_08EPK17InputInformations
+02061ac0 4 a _ZN26GameModeManagerBase_104_0C8vfunc_0CEPK10UnkStruct6
 02061ac4 48 a _ZN23GameModeManagerBase_104C2Ev
 02061b0c 48 a _ZN23GameModeManagerBase_104C1Ev
 02061b54 70 a _ZN23GameModeManagerBase_104D1Ev
@@ -2922,8 +2920,8 @@
 020626c4 124 a _ZN34UnkSystem2_UnkSubSystem11_Derived219func_ov000_020626e4EPvbPiiiii
 020627e8 30 a
 02062818 8c a _ZN34UnkSystem2_UnkSubSystem11_Derived119func_ov000_02062838EPv
-020628a4 20 a _ZN17struct_aStack_2d8C1Ev
-020628c4 cc a _ZN17struct_aStack_2d819func_ov000_020628e4Eiiiiiiiii
+020628a4 20 a _ZN34UnkSystem2_UnkSubSystem11_Derived3C1Ev
+020628c4 cc a _ZN34UnkSystem2_UnkSubSystem11_Derived319func_ov000_020628e4Eiiiiiiiii
 02062990 8c a
 02062a1c 8c a
 02062aa8 74 a _ZN29UnkSystem2_UnkSubSystem1_BaseC2Ev
@@ -3027,13 +3025,13 @@
 02065640 b4 a
 020656f4 b4 a
 020657a8 34 a
-020657dc 88 a _ZN29UnkStruct_020d8698_24_5C_BaseC2EiPKtti
-02065864 88 a _ZN29UnkStruct_020d8698_24_5C_BaseC1EiPKtti
+020657dc 88 a _ZN29UnkStruct_020d8698_24_5C_BaseC2EsPKtti
+02065864 88 a _ZN29UnkStruct_020d8698_24_5C_BaseC1EsPKtti
 020658ec 24 a _ZN29UnkStruct_020d8698_24_5C_Base19func_ov000_0206590cEti
-02065910 58 a _ZN29UnkStruct_020d8698_24_5C_Base19func_ov000_02065930Ev
+02065910 58 a _ZN29UnkStruct_020d8698_24_5C_Base19func_ov000_02065930EiPKtii
 02065968 48 a _ZN29UnkStruct_020d8698_24_5C_Base19func_ov000_02065988EtPKt
 020659b0 148 a _ZN29UnkStruct_020d8698_24_5C_Base19func_ov000_020659d0EPcP14UnkDataStruct1
-02065af8 30 a _ZN24UnkStruct_020d8698_24_5CC1EiPKtti
+02065af8 30 a _ZN24UnkStruct_020d8698_24_5CC1EsPKtti
 02065b28 44 a _ZN24UnkStruct_020d8698_24_5C19func_ov000_02065b48Eii
 02065b6c 94 a _ZN24UnkStruct_020d8698_24_5C19func_ov000_02065b8cEv
 02065c00 4c a _ZN24UnkStruct_0204a060_Base3C2Ev
@@ -3102,8 +3100,8 @@
 02067548 14 a
 0206755c 60 a
 020675bc 11c a _ZN29UnkStruct_ov000_020b504c_Sub3C1Ei
-020676d8 b8 a _ZN29UnkStruct_ov000_020b504c_Sub319func_ov000_020676f8EPKcj
-02067790 54 a _ZN29UnkStruct_ov000_020b504c_Sub319func_ov000_020677b0EPKcj
+020676d8 b8 a _ZN29UnkStruct_ov000_020b504c_Sub319func_ov000_020676f8EPKc9HeapIndex
+02067790 54 a _ZN29UnkStruct_ov000_020b504c_Sub319func_ov000_020677b0EPKc9HeapIndex
 020677e4 dc a _ZN29UnkStruct_ov000_020b504c_Sub319func_ov000_02067804EPKcPvm
 020678c0 90 a
 02067950 bc a _ZN29UnkStruct_ov000_020b504c_Sub319func_ov000_02068f0cEv
@@ -3143,10 +3141,10 @@
 02068660 4 a _ZN32UnkSystem2_UnkSubSystem5_Base_10D1Ev
 02068664 14 a _ZN32UnkSystem2_UnkSubSystem5_Base_10D0Ev
 02068678 4 a
-0206867c 8 a _ZN17struct_aStack_2d819func_ov000_0206869cEv
-02068684 34 a _ZN17struct_aStack_2d819func_ov000_020686a4Ei
+0206867c 8 a _ZN32UnkSystem2_UnkSubSystem5_Base_1019func_ov000_0206869cEPv
+02068684 34 a _ZN32UnkSystem2_UnkSubSystem5_Base_1019func_ov000_020686a4EPv
 020686b8 b4 a
-0206876c c a _ZN17struct_aStack_2d819func_ov000_0206878cEv
+0206876c c a _ZN32UnkSystem2_UnkSubSystem5_Base_1019func_ov000_0206878cEv
 02068778 1c a _ZN32UnkSystem2_UnkSubSystem5_Base_1019func_ov000_02068798EP5Vec2s
 02068794 48 a
 020687dc 6c a
@@ -3160,7 +3158,7 @@
 02068c60 b0 a
 02068d10 20 a
 02068d30 29c a
-02068fcc 1c8 a _ZN17struct_aStack_2d819func_ov000_02068fecEv
+02068fcc 1c8 a _ZN32UnkSystem2_UnkSubSystem5_Base_1019func_ov000_02068fecEv
 02069194 24 a
 020691b8 8 a
 020691c0 3f4 a _ZN32UnkSystem2_UnkSubSystem5_Base_1019func_ov000_020691e0EPv
@@ -3305,7 +3303,7 @@
 0206db24 c8 a _ZN24UnkStruct_ov000_020b521419func_ov000_0206db44Ei
 0206dbec 40 a
 0206dc2c 14 a _ZN24UnkStruct_ov000_020b521419func_ov000_0206dc4cEi
-0206dc40 54 a
+0206dc40 54 a _ZN24UnkStruct_ov000_020b521419func_ov000_0206dc60Ei
 0206dc94 58 a
 0206dcec 180 a
 0206de6c 240 a
@@ -3441,8 +3439,8 @@
 02071668 54 a
 020716bc 24 a _ZN18UnkStruct_027e09a819func_ov000_020716dcEi
 020716e0 48 a _ZN18UnkStruct_027e09a819func_ov000_02071700EiP7VecFx32
-02071728 2c a
-02071754 58 a
+02071728 2c a _ZN18UnkStruct_027e09a819func_ov000_02071748EtP7VecFx32
+02071754 58 a _ZN18UnkStruct_027e09a819func_ov000_02071774EP9RefStructiP7VecFx32
 020717ac 48 a _ZN18UnkStruct_027e09a819func_ov000_020717ccEiP7VecFx32
 020717f4 58 a
 0207184c 68 a
@@ -3451,9 +3449,9 @@
 02071974 1c a
 02071990 c4 a
 02071a54 bc a
-02071b10 a4 a _ZN18UnkStruct_027e09a819func_ov000_02071b30EiP7VecFx32i
+02071b10 a4 a _ZN18UnkStruct_027e09a819func_ov000_02071b30EtP7VecFx32i
 02071bb4 90 a _ZN18UnkStruct_027e09a819func_ov000_02071bd4EiP7VecFx32i
-02071c44 2c a
+02071c44 2c a _ZN18UnkStruct_027e09a819func_ov000_02071c64Eis
 02071c70 a4 a _ZN18UnkStruct_027e09a819func_ov000_02071c90EiP7VecFx32i
 02071d14 b0 a _ZN18UnkStruct_027e09a819func_ov000_02071d34EP9RefStructiP7VecFx32i
 02071dc4 a0 a
@@ -3475,7 +3473,7 @@
 02072a2c bc a
 02072ae8 1c a _ZN18UnkStruct_027e09ac19func_ov000_02072b08Eii
 02072b04 c a
-02072b10 78 a
+02072b10 78 a _ZN18UnkStruct_027e09ac19func_ov000_02072b30Eiii
 02072b88 24 a _ZN18UnkStruct_027e09b06CreateEv
 02072bac a4 a
 02072c50 44 a _ZN18UnkStruct_027e09b0D1Ev
@@ -3778,8 +3776,8 @@
 0207b734 80 a _ZN24UnkStruct_ov031_Items_018vfunc_0CEP5ActorP7VecFx32
 0207b7b4 40 a
 0207b7f4 80 a
-0207b874 48 a
-0207b8bc 58 a
+0207b874 48 a _ZN33UnkStruct_ov031_Items_01_Derived38vfunc_08Ev
+0207b8bc 58 a _ZN33UnkStruct_ov031_Items_01_Derived319func_ov000_0207b8dcEv
 0207b914 14 a _ZN19func_ov000_0207b934D1Ev
 0207b928 1c a _ZN19func_ov000_0207b948D0Ev
 0207b944 14 a
@@ -3788,7 +3786,7 @@
 0207b988 1c a _ZN19func_ov000_0207b9a8D0Ev
 0207b9a4 60 a
 0207ba04 60 a
-0207ba64 1c a _ZN18UnkStruct_027e09e819func_ov000_0207ba84EP14UnkFileSystem1P14MapManagerBase
+0207ba64 1c a _ZN18UnkStruct_027e09e819func_ov000_0207ba84EP14FileLoaderBaseP14MapManagerBase
 0207ba80 14 a _ZN18UnkStruct_027e09e819func_ov000_0207baa0Ev
 0207ba94 14 a _ZN18UnkStruct_027e09e819func_ov000_0207bab4EP12ZCBEntryTRIBt
 0207baa8 18 a
@@ -3800,8 +3798,8 @@
 0207bcb4 28 a
 0207bcdc 88 a
 0207bd64 260 a
-0207bfc4 4 a _ZN24UnkStruct_ov000_020b28388vfunc_00Ev
-0207bfc8 14 a _ZN24UnkStruct_ov000_020b2838D0Ev
+0207bfc4 4 a _ZN24ActorItemDropper_F0_Base8vfunc_00Ev
+0207bfc8 14 a _ZN24ActorItemDropper_F0_BaseD0Ev
 0207bfdc 4 a _ZN29UnkStruct_ov031_Items_00_BaseD2Ev
 0207bfe0 8 a _ZN26UnkStruct_027e0ce0_38_Base8vfunc_08EPK24UnkStruct_ov031_020f3310i
 0207bfe8 8 a _ZN26UnkStruct_027e0ce0_38_Base8vfunc_0CE9RefStructP24UnkStruct_ov031_020e54d4PK7VecFx32S5_
@@ -3859,12 +3857,12 @@
 0207e220 14 a _ZN18UnkStruct_027e09c019func_ov000_0207e240EP15ActorUnkSCCN_B8
 0207e234 14 a _ZN18UnkStruct_027e09c019func_ov000_0207e254EP15ActorUnkSCCN_B8
 0207e248 2c a
-0207e274 118 a _ZN5Actor19func_ov000_0207e294EPK9RefStructP6Sphere
+0207e274 118 a _ZN5Actor19func_ov000_0207e294EPK27UnkStruct_ov031_020e5d18_00P6Sphere
 0207e38c ac a
 0207e438 84 a _ZN18UnkStruct_027e09c019func_ov000_0207e458EiiP7VecFx32iS1_9RefStruct
 0207e4bc 84 a
 0207e540 2c a
-0207e56c a4 a _ZN18UnkStruct_027e09c019func_ov000_0207e58cE9RefStructihP24UnkStruct_ov031_Items_01
+0207e56c a4 a _ZN18UnkStruct_027e09c019func_ov000_0207e58cE9RefStructijP24UnkStruct_ov031_Items_01
 0207e610 38 a
 0207e648 50 a
 0207e698 14 a
@@ -3882,7 +3880,7 @@
 0207ec68 20 a _ZN15ActorUnkSCCN_B8C1Ev
 0207ec88 30 a _ZN15ActorUnkSCCN_B8D1Ev
 0207ecb8 38 a _ZN19func_ov000_0207ecd8D0Ev
-0207ecf0 30 a _ZN19func_ov000_0207ed10D2Ev
+0207ecf0 30 a _ZN15ActorUnkSCCN_B8D2Ev
 0207ed20 44 a
 0207ed64 8 a
 0207ed6c 20 a
@@ -3908,7 +3906,7 @@
 0207f4b4 14 a _ZN21UnkStruct_027e09c0_0419func_ov000_0207f4d4Ev
 0207f4c8 14 a
 0207f4dc 254 a
-0207f730 14 t
+0207f730 14 t _ZN24UnkStruct_ov000_0207f750C1Ev
 0207f744 4 t
 0207f748 98 t
 0207f7e0 78 t
@@ -4053,8 +4051,8 @@
 02082664 34 a
 02082698 90 a
 02082728 14 a _ZN21PlayerLinkActor_A0_3419func_ov000_02082748Ev
-0208273c a8 a
-020827e4 c8 a
+0208273c a8 a _ZN21PlayerLinkActor_A0_3419func_ov000_0208275cE9RefStruct
+020827e4 c8 a _ZN21PlayerLinkActor_A0_3419func_ov000_02082804Ev
 020828ac fc a
 020829a8 1a t _ZN18UnkStruct_027e0cdc6CreateEP21UnkStruct_027e0ce0_30
 020829c4 14 t
@@ -4067,7 +4065,7 @@
 02082a38 48 a
 02082a80 10 a
 02082a90 2c t
-02082abc 70 a
+02082abc 70 a _ZN18PlayerActorBase_7019func_ov000_02082adcEiiii
 02082b2c 68 a
 02082b94 1c a
 02082bb0 1c a
@@ -4119,7 +4117,7 @@
 020846c0 38 a
 020846f8 44 a
 0208473c 194 a
-020848d0 54 a
+020848d0 54 a _ZN16LinkStateBase_2C19func_ov000_020848f0E9RefStruct
 02084924 68 a
 0208498c 24 a
 020849b0 f8 a _ZN18PlayerLinkActor_9C19func_ov000_020849d0EP7VecFx32S1_
@@ -4193,46 +4191,46 @@
 02087fa8 98 a
 02088040 10c a _ZN21UnkStruct_027e0ce0_4019func_ov000_02088060Eb
 0208814c fc a
-02088248 60 a _ZN21PlayerLinkActor_A0_0419func_ov000_02088268Ev
+02088248 60 a _ZN21UnkStruct_027e0ce0_4019func_ov000_02088268Ev
 020882a8 64 a
 0208830c 20 a
 0208832c dc a
 02088408 68 a
 02088470 94 a
-02088504 e4 a
+02088504 e4 a _ZN21UnkStruct_027e0ce0_4019func_ov000_02088524EijPv
 020885e8 f8 a
-020886e0 b8 a
+020886e0 b8 a _ZN21UnkStruct_027e0ce0_4019func_ov000_02088700EP24UnkStruct_ov000_0208a38c
 02088798 30 a
 020887c8 38 a
 02088800 14 a
 02088814 20 a
-02088834 34 a
+02088834 34 a _ZN21UnkStruct_027e0ce0_4019func_ov000_02088854Ev
 02088868 40 a
 020888a8 48 a
 020888f0 198 a
 02088a88 10c a
 02088b94 15c a
-02088cf0 98 a
+02088cf0 98 a _ZN21UnkStruct_027e0ce0_4019func_ov000_02088d10EP7VecFx32
 02088d88 2c a
 02088db4 24 a
 02088dd8 34 a
 02088e0c 34 a
-02088e40 40 a _ZN27UnkStruct_ov000_02090850_60C1EP15PlayerLinkActorP27UnkStruct_ov000_0208f820_2c
+02088e40 40 a _ZN18LinkStateDamage_60C1EP15PlayerLinkActorP16LinkStateBase_2C
 02088e80 14 a
 02088e94 7c a
 02088f10 384 a
-02089294 6c a _ZN27UnkStruct_ov000_02090850_84C1EP15PlayerLinkActorP22UnkStruct_PlayerGet_50P22UnkStruct_PlayerGet_50
+02089294 6c a _ZN18LinkStateDamage_84C1EP15PlayerLinkActorP22UnkStruct_PlayerGet_50P22UnkStruct_PlayerGet_50
 02089300 14 a
 02089314 14 a
-02089328 40 a _ZN28UnkStruct_ov000_02090850_184C1EP15PlayerLinkActorP27UnkStruct_ov000_0208f820_2c
+02089328 40 a _ZN19LinkStateDamage_184C1EP15PlayerLinkActorP16LinkStateBase_2C
 02089368 60 a
 020893c8 94 a
 0208945c 40 a
 0208949c 1ac a
 02089648 84 a
-020896cc 100 a _ZN27UnkStruct_ov000_02090850_ACC1EP15PlayerLinkActorP27UnkStruct_ov000_0208f820_2c
+020896cc 100 a _ZN18LinkStateDamage_ACC1EP15PlayerLinkActorP16LinkStateBase_2C
 020897cc 3c a
-02089808 20 a _ZN27UnkStruct_ov000_02090850_AC8vfunc_00Eii
+02089808 20 a _ZN18LinkStateDamage_AC8vfunc_00Eii
 02089828 2c a _ZN19func_ov000_02089848D1Ev
 02089854 34 a _ZN19func_ov000_02089874D0Ev
 02089888 2c a _ZN19func_ov000_020898a8D2Ev
@@ -4268,14 +4266,14 @@
 0208a230 74 t
 0208a2a4 54 a _ZN18UnkStruct_027e0ce019func_ov000_0208a2c4Eii
 0208a2f8 74 a _ZN18UnkStruct_027e0ce019func_ov000_0208a318Eiii
-0208a36c 30 a
+0208a36c 30 a _ZN24UnkStruct_ov000_0208a38cC1EPK7VecFx32
 0208a39c 328 a
 0208a6c4 48 a
 0208a70c e t _ZN37UnkStruct_027e0ce0_40_Base_94_50_BaseC2EiiP7RefElemi
 0208a71c 68 a
 0208a784 28 a
 0208a7ac 60 a
-0208a80c 198 a
+0208a80c 198 a _ZN29UnkStruct_027e0ce0_40_Base_9419func_ov000_0208a82cEiiP7VecFx32
 0208a9a4 8c a
 0208aa30 7c a
 0208aaac 50 a
@@ -4339,7 +4337,7 @@
 0208be7c 2c a
 0208bea8 20 a
 0208bec8 20 a _ZN18UnkStruct_027e0ce019func_ov000_0208bee8Ev
-0208bee8 2c a
+0208bee8 2c a _ZN18UnkStruct_027e0ce019func_ov000_0208bf08Ev
 0208bf14 34 a _ZN18UnkStruct_027e0ce019func_ov000_0208bf34Ei
 0208bf48 20 a
 0208bf68 24 a _ZN18UnkStruct_027e0ce019func_ov000_0208bf88Ei
@@ -4359,8 +4357,8 @@
 0208c59c e4 a
 0208c680 14 a _ZN19func_ov000_0208c6a0D1Ev
 0208c694 1c a _ZN19func_ov000_0208c6b4D0Ev
-0208c6b0 2 t
-0208c6b4 50 a
+0208c6b0 2 t _ZN26PlayerLinkActor_A0_14_BaseD2Ev
+0208c6b4 50 a _ZN21PlayerLinkActor_A0_1019func_ov000_0208c6d4EP15ModelRenderBasei
 0208c704 68 a
 0208c76c 24 t _ZN21PlayerActorBase_70_1CC1EP18PlayerActorBase_70
 0208c790 40 a
@@ -4386,7 +4384,7 @@
 0208cde8 50 a
 0208ce38 70 a
 0208cea8 58 a
-0208cf00 20c a
+0208cf00 20c a _ZN15PlayerActorBase19func_ov000_0208cf20Eii
 0208d10c 50 a
 0208d15c 60 a
 0208d1bc 58 a
@@ -4418,7 +4416,7 @@
 0208dcd0 60 a _ZN15PlayerActorBase19func_ov000_0208dcf0Ev
 0208dd30 10 a
 0208dd40 10 a
-0208dd50 70c a _ZN15PlayerActorBase19func_ov000_0208dd70EiiP6SpherePvi
+0208dd50 70c a _ZN15PlayerActorBase19func_ov000_0208dd70EiiP6SpherePK7VecFx32i
 0208e45c bc a
 0208e518 10 a _ZN15PlayerActorBase19func_ov000_0208e538Ev
 0208e528 10 a _ZN15PlayerActorBase19func_ov000_0208e548EP7VecFx32ii
@@ -4431,7 +4429,7 @@
 0208e654 54 a
 0208e6a8 3c a
 0208e6e4 18 a _ZN21PlayerLinkActor_A0_2C19func_ov000_0208e704Ev
-0208e6fc 2c a
+0208e6fc 2c a _ZN21PlayerLinkActor_A0_2C19func_ov000_0208e71cEii
 0208e728 40 a
 0208e768 68 t _ZN24UnkStruct_027e0ce0_1C_08C1Eiii
 0208e7d0 14 a _ZN19func_ov000_0208e7f0D1Ev
@@ -4450,7 +4448,7 @@
 0208eb24 4c t
 0208eb70 104 a
 0208ec74 60 a
-0208ecd4 1c t
+0208ecd4 1c t _ZN21UnkStruct_027e0ce0_1C19func_ov000_0208ecf4Eii
 0208ecf0 20 t
 0208ed10 34 t _ZN21UnkStruct_027e0ce0_1C19func_ov000_0208ed30EiiPKc
 0208ed44 c4 t
@@ -4465,40 +4463,40 @@
 0208f41c 120 a
 0208f53c 124 a
 0208f660 1a0 a
-0208f800 8c a _ZN24UnkStruct_ov000_0208f820C2EP21PlayerLinkActor_A0_84
-0208f88c 4 a
-0208f890 14 a _ZN19func_ov000_0208f8b0D0Ev
-0208f8a4 4 a _ZN24UnkStruct_ov000_0208f820D2Ev
+0208f800 8c a _ZN13LinkStateBaseC2EP21PlayerLinkActor_A0_84
+0208f88c 4 a _ZN13LinkStateBaseD1Ev
+0208f890 14 a _ZN13LinkStateBaseD0Ev
+0208f8a4 4 a _ZN13LinkStateBaseD2Ev
 0208f8a8 8c a
 0208f934 40 a
 0208f974 11c a
 0208fa90 324 a
 0208fdb4 c8 a
-0208fe7c 58 a
+0208fe7c 58 a _ZN13LinkStateBase19func_ov000_0208fe9cEb
 0208fed4 44 a
-0208ff18 154 a
+0208ff18 154 a _ZN13LinkStateBase19func_ov000_0208ff38EiP14UnkAngleStructPv
 0209006c c8 a
 02090134 48 a
-0209017c 8 a _ZN24UnkStruct_ov000_0208f8208vfunc_00Ev
+0209017c 8 a _ZN13LinkStateBase8vfunc_00Ev
 02090184 50 a
-020901d4 55c a
+020901d4 55c a _ZN13LinkStateBase19func_ov000_020901f4EPvi
 02090730 3c a
-0209076c 30 a
-0209079c 4 a _ZN24UnkStruct_ov000_0208f8208vfunc_14Ev
-020907a0 4 a _ZN24UnkStruct_ov000_0208f8208vfunc_18Eiii
-020907a4 54 a _ZN24UnkStruct_ov000_0208f8208vfunc_1CEP7VecFx32
+0209076c 30 a _ZN13LinkStateBase19func_ov000_0209078cEi
+0209079c 4 a _ZN13LinkStateBase8vfunc_14Ev
+020907a0 4 a _ZN13LinkStateBase8vfunc_18Ei10LinkState_i
+020907a4 54 a _ZN13LinkStateBase8vfunc_1CEP7VecFx32
 020907f8 38 a
-02090830 90 a _ZN24UnkStruct_ov000_02090850C1EP21PlayerLinkActor_A0_84
-020908c0 104 a _ZN24UnkStruct_ov000_02090850D1Ev
-020909c4 10c a _ZN24UnkStruct_ov000_02090850D0Ev
+02090830 90 a _ZN15LinkStateDamageC1EP21PlayerLinkActor_A0_84
+020908c0 104 a _ZN15LinkStateDamageD1Ev
+020909c4 10c a _ZN15LinkStateDamageD0Ev
 02090ad0 44 a
 02090b14 50 a
 02090b64 2c a
-02090b90 438 a _ZN24UnkStruct_ov000_020908508vfunc_0CEP35UnkStruct_PlayerGet_vfunc_0C_param1
-02090fc8 524 a _ZN24UnkStruct_ov000_020908508vfunc_10Eii
-020914ec 68 a _ZN24UnkStruct_ov000_020908508vfunc_14Ev
-02091554 20 a _ZN24UnkStruct_ov000_020908508vfunc_18Eiii
-02091574 b4 a _ZN24UnkStruct_ov000_020908508vfunc_1CEP7VecFx32
+02090b90 438 a _ZN15LinkStateDamage8vfunc_0CEPK35UnkStruct_PlayerGet_vfunc_0C_param1
+02090fc8 524 a _ZN15LinkStateDamage8vfunc_10E10LinkState_i
+020914ec 68 a _ZN15LinkStateDamage8vfunc_14Ev
+02091554 20 a _ZN15LinkStateDamage8vfunc_18Ei10LinkState_i
+02091574 b4 a _ZN15LinkStateDamage8vfunc_1CEP7VecFx32
 02091628 34 a
 0209165c 40 a
 0209169c 48 a _ZN19func_ov000_020916bcD0Ev
@@ -4507,18 +4505,18 @@
 02091c8c 1f4 t _ZN18PlayerLinkActor_A0C1EP11ItemManagerP21UnkStruct_027e0ce0_40P15PlayerActorBaseP18PlayerLinkActor_9C
 02091e80 18 a _ZN18PlayerLinkActor_A019func_ov000_02091ea0Ev
 02091e98 50 a
-02091ee8 28 a _ZN18PlayerLinkActor_A019func_ov000_02091f08Ei
+02091ee8 28 a _ZN18PlayerLinkActor_A019func_ov000_02091f08E14LinkStateType_
 02091f10 164 a
 02092074 1c a
 02092090 34 a
 020920c4 c4 a
 02092188 3c a
-020921c4 464 a _ZN18PlayerLinkActor_A019func_ov000_020921e4Ei
+020921c4 464 a _ZN18PlayerLinkActor_A019func_ov000_020921e4E10LinkState_
 02092628 7f0 a _ZN18PlayerLinkActor_A019func_ov000_02092648Ei
 02092e18 70 a _ZN18PlayerLinkActor_A019func_ov000_02092e38Ev
 02092e88 24 a _ZN18PlayerLinkActor_A019func_ov000_02092ea8Eii
 02092eac 19c a _ZN18PlayerLinkActor_A019func_ov000_02092eccEPvb
-02093048 28 a
+02093048 28 a _ZN18PlayerLinkActor_A019func_ov000_02093068Ev
 02093070 28 a
 02093098 3c a _ZN18PlayerLinkActor_A019func_ov000_020930b8Eb
 020930d4 78 a
@@ -4548,13 +4546,13 @@
 02093ab8 2c a _ZN18PlayerLinkActor_A019func_ov000_02093ad8Ev
 02093ae4 68 a
 02093b4c 18 a
-02093b64 c a
+02093b64 c a _ZN18PlayerLinkActor_A019func_ov000_02093b84Ev
 02093b70 38 a
 02093ba8 144 a _ZN18PlayerLinkActor_A019func_ov000_02093bc8Ei
 02093cec 34 a _ZN18PlayerLinkActor_A019func_ov000_02093d0cEv
 02093d20 60 a
 02093d80 1b8 a _ZN18PlayerLinkActor_A019func_ov000_02093da0Eb
-02093f38 1c a
+02093f38 1c a _ZN18PlayerLinkActor_A019func_ov000_02093f58Ev
 02093f54 5c a _ZN18PlayerLinkActor_A019func_ov000_02093f74E9RefStruct
 02093fb0 18 a _ZN18PlayerLinkActor_A019func_ov000_02093fd0Ev
 02093fc8 2c a _ZN18PlayerLinkActor_A019func_ov000_02093fe8Ev
@@ -4782,7 +4780,7 @@
 02099f44 94 a
 02099fd8 74 a _ZN24UnkStruct_ov000_020b31a819func_ov000_02099ff8E11G3d_AnimTagi
 0209a04c 78 a _ZN24UnkStruct_ov000_020b31a88vfunc_24Ei
-0209a0c4 10 a _ZN24UnkStruct_ov000_020b31a88vfunc_18Ev
+0209a0c4 10 a _ZN24UnkStruct_ov000_020b31a88vfunc_18EiPKc
 0209a0d4 18 a _ZN24UnkStruct_ov000_020b31a88vfunc_28Ev
 0209a0ec 18 a _ZN24UnkStruct_ov000_020b31a88vfunc_2CEv
 0209a104 18 a _ZN24UnkStruct_ov000_020b31a88vfunc_34Ev
@@ -4793,7 +4791,7 @@
 0209a160 8 a
 0209a168 30 t _ZN24UnkStruct_ov000_020b31f0C2EP10UnkSystem5S1_P11ModelRenderP19UnkActorFileSystem2
 0209a198 34 t
-0209a1cc 3c t
+0209a1cc 3c t _ZN24UnkStruct_ov000_020b31f0C2EP10UnkSystem5S1_P11ModelRenderP19UnkActorFileSystem2P10G3d_Model_i
 0209a208 c t
 0209a214 12 t
 0209a228 c t _ZN24UnkStruct_ov000_020b31f0D2Ev
@@ -4808,7 +4806,7 @@
 0209a3c4 238 a _ZN24UnkStruct_ov000_020b31f08vfunc_20Ev
 0209a5fc b8 a
 0209a6b4 38 a _ZN24UnkStruct_ov000_020b31f08vfunc_34Ev
-0209a6ec 8 a _ZN24UnkStruct_ov000_020b31f08vfunc_40Ev
+0209a6ec 8 a _ZN24UnkStruct_ov000_020b31f08vfunc_40Ec
 0209a6f4 24 a
 0209a718 2c a
 0209a744 1c t _ZN24UnkStruct_ov000_020b3268C2EP10G3d_Model_
@@ -5838,7 +5836,7 @@
 020be2d4 a0 t _ZN18UnkStruct_027e09c0C1Ev
 020be374 30 t _ZN18UnkStruct_027e09c019func_ov001_020be394Ev
 020be3a4 18 t _ZN18UnkStruct_027e09c019func_ov001_020be3c4Ev
-020be3bc 24 t _ZN18UnkStruct_027e09c019func_ov001_020be3dcEP14UnkFileSystem3P14MapManagerBase
+020be3bc 24 t _ZN18UnkStruct_027e09c019func_ov001_020be3dcEP17FileLoaderMountedP14MapManagerBase
 020be3e0 3c t _ZN18UnkStruct_027e09c019func_ov001_020be400Ev
 020be41c 20 t _ZN18UnkStruct_027e09c011DestroyImplEv
 020be43c c t _ZN8InstanceI18UnkStruct_027e09c0EC2Ev
@@ -5886,7 +5884,7 @@
 020bf05c 10 a _ZN8InstanceI18UnkStruct_027e0cecEC2Ev
 020bf06c 14 a _ZN8InstanceI18UnkStruct_027e0cecED2Ev
 020bf080 14 t _ZN21UnkStruct_027e0cec_1819func_ov001_020bf0a0Em
-020bf094 f4 t _ZN21UnkStruct_027e0cec_18C1EP14UnkFileSystem1bi
+020bf094 f4 t _ZN21UnkStruct_027e0cec_18C1EP14FileLoaderBasebi
 020bf188 2 t _ZN21UnkStruct_027e0cec_18D1Ev
 020bf18c c t _ZN21UnkStruct_027e0cec_18D0Ev
 020bf198 60 t _ZN21UnkStruct_027e0ce0_34C1Ev
@@ -6017,7 +6015,7 @@
 020c24f8 58 a RC4_InitAndDecryptInstructions !dsprot
 020c2550 50 a NitroStaticInit
 020c27f4 24 t __sinit_CourseList.cpp
-020c2818 b8 t __sinit_UnkStruct_027e0cd8_0C_001.cpp
+020c2818 b8 t __sinit_Course/MapManagerBase_001.cpp
 020c28d0 10 t __sinit_code_020c099c.cpp
 
 [ov002]
@@ -6394,19 +6392,19 @@
 020b6b8c 84 a _ZN14ActorEventIcon6UpdateEv
 020b6c10 d0 a
 020b6ce0 84 a
-020b6d64 15c a
+020b6d64 15c a _ZN24UnkStruct_ov005_020ba520C1Ev
 020b6ec0 20 a _ZN19func_ov005_020b6ee0D1Ev
 020b6ee0 28 a _ZN19func_ov005_020b6f00D0Ev
 020b6f08 18 a
-020b6f20 28 a
-020b6f48 1c a
+020b6f20 28 a _ZN27AdventureModeManager_168_1419func_ov005_020b6f40Ev
+020b6f48 1c a _ZN27AdventureModeManager_168_1419func_ov005_020b6f68Ei
 020b6f64 38 a
 020b6f9c 84 a
 020b7020 20 a
 020b7040 84 a
 020b70c4 28 a
 020b70ec 34 a
-020b7120 64 a
+020b7120 64 a _ZN27AdventureModeManager_168_1C19func_ov005_020b7140Ev
 020b7184 a0 a
 020b7224 4 a
 020b7228 c0 a
@@ -6637,7 +6635,7 @@
 020b65b4 c8 a
 020b667c 70 a
 020b66ec 50 a _ZN24UnkStruct_ov031_02118fa419func_ov009_020b670cEi
-020b673c 8 a
+020b673c 8 a _ZN27AdventureModeManager_188_0C19func_ov009_020b675cEi
 020b6744 f8 a
 020b683c 10 a
 020b684c 14 a
@@ -6800,7 +6798,7 @@
 020b7e00 18 t
 020b7e18 2 t
 020b7e1c 40 t
-020b7e5c 18 t
+020b7e5c 18 t _ZN18UnkStruct_027e0cf0D1Ev
 020b7e74 30 t
 020b7ea4 6 t
 020b7eac 6 t
@@ -9569,7 +9567,7 @@
 020cb254 c a _ZN19UnkTitleCardSystem119func_ov024_020cb274EP34UnkSystem2_UnkSubSystem11_Derived2P32UnkSystem2_UnkSubSystem5_Base_10
 020cb260 4 a _ZN19UnkTitleCardSystem119func_ov024_020cb280Ev
 020cb264 20c a _ZN19UnkTitleCardSystem119func_ov024_020cb284Eii
-020cb470 11c a _ZN19UnkTitleCardSystem119func_ov024_020cb490EP14UnkDataStruct2Pi
+020cb470 11c a _ZN19UnkTitleCardSystem119func_ov024_020cb490EP16SimpleWorkBufferPi
 020cb58c 8 a _ZN19UnkTitleCardSystem18vfunc_08Ev
 020cb594 4 a _ZN19UnkTitleCardSystem18vfunc_0CEv
 020cb598 4 a _ZN19UnkTitleCardSystem18vfunc_10Ev
@@ -13688,8 +13686,8 @@
 0214d88c 24 a _ZN12ActorUnkSGMGD0Ev
 0214d8b0 10 a _ZN12ActorUnkSGMG19func_ov030_0214d8d0Ev
 0214d8c0 2d4 a _ZN12ActorUnkSGMG19func_ov030_0214d8e0Ev
-0214db94 7c a _ZN12ActorUnkSGMG19func_ov030_0214dbb4Ev
-0214dc10 50 a _ZN12ActorUnkSGMG19func_ov030_0214dc30Ev
+0214db94 7c a _ZN12ActorUnkSGMG19func_ov030_0214dbb4EP7VecFx32Pt
+0214dc10 50 a _ZN12ActorUnkSGMG19func_ov030_0214dc30Eii
 0214dc60 10 a _ZN12ActorUnkSGMG19func_ov030_0214dc80Ev
 0214dc70 14 a _ZN12ActorUnkSGMG19func_ov030_0214dc90Ev
 0214dc84 14 a _ZN19ActorProfileUnkSGMGD1Ev
@@ -13848,19 +13846,19 @@
 020d9824 10 a _ZN18UnkStruct_027e0d3419func_ov031_020d9844Ev
 020d9834 34 a _ZN18UnkStruct_027e0d3419func_ov031_020d9854EP7VecFx32i
 020d9868 34 a _ZN18UnkStruct_027e0d3419func_ov031_020d9888EP7VecFx32i14UnkAngleStruct
-020d989c 1c a _ZN18UnkStruct_027e0d3419func_ov031_020d98bcEii
-020d98b8 1c a _ZN18UnkStruct_027e0d3419func_ov031_020d98d8Eii
+020d989c 1c a _ZN18UnkStruct_027e0d3419func_ov031_020d98bcEiPK7VecFx32
+020d98b8 1c a _ZN18UnkStruct_027e0d3419func_ov031_020d98d8EiPK7VecFx32
 020d98d4 2c a _ZN18UnkStruct_027e0d3419func_ov031_020d98f4EP7VecFx3214UnkAngleStruct
 020d9900 2c a _ZN18UnkStruct_027e0d3419func_ov031_020d9920EP7VecFx3214UnkAngleStruct
 020d992c 10 a _ZN18UnkStruct_027e0d3419func_ov031_020d994cEv
 020d993c 10 a _ZN18UnkStruct_027e0d3419func_ov031_020d995cEiii
 020d994c 10 a _ZN18UnkStruct_027e0d3419func_ov031_020d996cEv
-020d995c 30 a _ZN18UnkStruct_027e0d3419func_ov031_020d997cEi
+020d995c 30 a _ZN18UnkStruct_027e0d3419func_ov031_020d997cE10LinkState_
 020d998c 10 a _ZN18UnkStruct_027e0d3419func_ov031_020d99acEc
 020d999c 10 a _ZN18UnkStruct_027e0d3419func_ov031_020d99bcEv
 020d99ac 10 a _ZN18UnkStruct_027e0d3419func_ov031_020d99ccEv
-020d99bc 10 a _ZN18UnkStruct_027e0d3419func_ov031_020d99dcEi
-020d99cc 10 a _ZN18UnkStruct_027e0d3419func_ov031_020d99ecEi
+020d99bc 10 a _ZN18UnkStruct_027e0d3419func_ov031_020d99dcEiPK7VecFx32
+020d99cc 10 a _ZN18UnkStruct_027e0d3419func_ov031_020d99ecEiPK7VecFx32
 020d99dc 20 a _ZN18UnkStruct_027e0d3419func_ov031_020d99fcEi9RefStruct
 020d99fc 18 a _ZN18UnkStruct_027e0d3419func_ov031_020d9a1cEi
 020d9a14 18 a _ZN18UnkStruct_027e0d3419func_ov031_020d9a34Ei
@@ -13905,16 +13903,16 @@
 020daacc 104 a _ZN24UnkStruct_ov031_02112b4019func_ov031_020daaecEPK27UnkStruct_ov031_020e5d18_00P6Sphere
 020dabd0 14 a _ZN24UnkStruct_ov031_02112b40D1Ev
 020dabe4 1c a _ZN24UnkStruct_ov031_02112b40D0Ev
-020dac00 20 a _ZN27UnkStruct_ov000_02090850_8419func_ov031_020dac20Ev
-020dac20 40 a _ZN27UnkStruct_ov000_02090850_8419func_ov031_020dac40Ev
-020dac60 5c a _ZN27UnkStruct_ov000_02090850_8419func_ov031_020dac80Ev
-020dacbc a4 a _ZN27UnkStruct_ov000_02090850_8419func_ov031_020dacdcEb
-020dad60 18 a _ZN27UnkStruct_ov000_02090850_AC19func_ov031_020dad80Ev
-020dad78 a4 a _ZN27UnkStruct_ov000_02090850_AC19func_ov031_020dad98Ev
-020dae1c 50 a _ZN27UnkStruct_ov000_02090850_AC19func_ov031_020dae3cEv
-020dae6c 15c a _ZN27UnkStruct_ov000_02090850_AC19func_ov031_020dae8cEi
-020dafc8 40 a _ZN27UnkStruct_ov000_02090850_AC19func_ov031_020dafe8Eb
-020db008 d4 a _ZN27UnkStruct_ov000_02090850_AC19func_ov031_020db028Ev
+020dac00 20 a _ZN18LinkStateDamage_8419func_ov031_020dac20Ev
+020dac20 40 a _ZN18LinkStateDamage_8419func_ov031_020dac40Ev
+020dac60 5c a _ZN18LinkStateDamage_8419func_ov031_020dac80Ev
+020dacbc a4 a _ZN18LinkStateDamage_8419func_ov031_020dacdcEb
+020dad60 18 a _ZN18LinkStateDamage_AC19func_ov031_020dad80Ev
+020dad78 a4 a _ZN18LinkStateDamage_AC19func_ov031_020dad98Ev
+020dae1c 50 a _ZN18LinkStateDamage_AC19func_ov031_020dae3cEv
+020dae6c 15c a _ZN18LinkStateDamage_AC19func_ov031_020dae8cEP21UnkStruct_027e0ce0_40
+020dafc8 40 a _ZN18LinkStateDamage_AC19func_ov031_020dafe8Eb
+020db008 d4 a _ZN18LinkStateDamage_AC19func_ov031_020db028Ev
 020db0dc 24 a _ZN19PlayerLinkActor_13419func_ov031_020db0fcEv
 020db100 40 a _ZN19PlayerLinkActor_13419func_ov031_020db120EP7VecFx32
 020db140 30 a _ZN19PlayerLinkActor_13419func_ov031_020db160Eb
@@ -13969,7 +13967,7 @@
 020dbf5c 24 a _ZN21UnkStruct_027e0ce0_4019func_ov031_020dbf7cE11PlayerType_
 020dbf80 b8 a _ZN21UnkStruct_027e0ce0_4019func_ov031_020dbfa0E11PlayerType_P7VecFx32
 020dc038 d4 a _ZN21UnkStruct_027e0ce0_4019func_ov031_020dc058E11PlayerType_P7VecFx3214UnkAngleStruct
-020dc10c 90 a _ZN21UnkStruct_027e0ce0_4019func_ov031_020dc12cE11PlayerType_iiP6SpherePvi
+020dc10c 90 a _ZN21UnkStruct_027e0ce0_4019func_ov031_020dc12cE11PlayerType_iiP6SpherePK7VecFx32i
 020dc19c 34 a _ZN21UnkStruct_027e0ce0_4019func_ov031_020dc1bcE11PlayerType_ii
 020dc1d0 28 a _ZN21UnkStruct_027e0ce0_4019func_ov031_020dc1f0E11PlayerType_iiP7VecFx32
 020dc1f8 3e t _ZN21UnkStruct_027e0ce0_4019func_ov031_020dc218E9RefStructi
@@ -13996,36 +13994,36 @@
 020dcaec 54 a _ZN37UnkStruct_027e0ce0_40_Base_7C_04_Base19func_ov031_020dcb0cE9RefStruct
 020dcb40 bc a _ZN37UnkStruct_027e0ce0_40_Base_7C_04_Base19func_ov031_020dcb60E9RefStruct
 020dcbfc a0 a _ZN37UnkStruct_027e0ce0_40_Base_7C_04_Base19func_ov031_020dcc1cEi
-020dcc9c 32 t
+020dcc9c 32 t _ZN15PlayerLinkActor19func_ov031_020dccbcEv
 020dccd0 30 t _ZN15PlayerLinkActor19func_ov031_020dccf0Ev
-020dcd00 3c a
-020dcd3c 12 t
-020dcd50 1e t
+020dcd00 3c a _ZN15PlayerLinkActor19func_ov031_020dcd20Ev
+020dcd3c 12 t _ZN19PlayerZeldaActor_CCC1Ev
+020dcd50 1e t _ZN19PlayerZeldaActor_CC19func_ov031_020dcd70EPK7VecFx32S2_
 020dcd70 6 t _ZN29UnkStruct_027e0ce0_40_Base_78C1Ev
 020dcd78 2 t _ZN29UnkStruct_027e0ce0_40_Base_78D1Ev
-020dcd7c 108 a
-020dce84 110 a
-020dcf94 12c a _ZN29UnkStruct_027e0ce0_40_Base_7819func_ov031_020dcfb4EPv
+020dcd7c 108 a _ZN29UnkStruct_027e0ce0_40_Base_7819func_ov031_020dcd9cEPK7VecFx32PS0_
+020dce84 110 a _ZN29UnkStruct_027e0ce0_40_Base_7819func_ov031_020dcea4EP14UnkAngleStructPS_S0_
+020dcf94 12c a _ZN29UnkStruct_027e0ce0_40_Base_7819func_ov031_020dcfb4EP7VecFx32
 020dd0c0 44 a _ZN21PlayerLinkActor_A0_14C1Ev
-020dd104 80 a
-020dd184 d0 a
+020dd104 80 a _ZN21PlayerLinkActor_A0_1419func_ov031_020dd124Ev
+020dd184 d0 a _ZN21PlayerLinkActor_A0_1419func_ov031_020dd1a4EbP7VecFx3214UnkAngleStruct
 020dd254 b8 a _ZN21PlayerLinkActor_A0_148vfunc_08Ev
 020dd30c 28 a _ZN21PlayerLinkActor_A0_14D1Ev
 020dd334 30 a _ZN21PlayerLinkActor_A0_14D0Ev
-020dd364 64 a
-020dd3c8 6c a _ZN19func_ov031_020dd3e8D1Ev
-020dd434 74 a _ZN19func_ov031_020dd454D0Ev
-020dd4a8 20 a
-020dd4c8 88 a
-020dd550 d4 a
-020dd624 1b4 a
-020dd7d8 288 a
-020dda60 14 a
+020dd364 64 a _ZN16LinkStateGrabbedC1EP21PlayerLinkActor_A0_84
+020dd3c8 6c a _ZN16LinkStateGrabbedD1Ev
+020dd434 74 a _ZN16LinkStateGrabbedD0Ev
+020dd4a8 20 a _ZN16LinkStateGrabbed19func_ov031_020dd4c8Ev
+020dd4c8 88 a _ZN16LinkStateGrabbed19func_ov031_020dd4e8Ev
+020dd550 d4 a _ZN16LinkStateGrabbed19func_ov031_020dd570Ev
+020dd624 1b4 a _ZN16LinkStateGrabbed8vfunc_0CEPK35UnkStruct_PlayerGet_vfunc_0C_param1
+020dd7d8 288 a _ZN16LinkStateGrabbed8vfunc_10E10LinkState_i
+020dda60 14 a _ZN18PlayerLinkActor_A019func_ov031_020dda80Ei
 020dda74 5c a _ZN18PlayerLinkActor_A019func_ov031_020dda94Ev
-020ddad0 20 a _ZN18PlayerLinkActor_A019func_ov031_020ddaf0Eii
-020ddaf0 d4 a
-020ddbc4 78 a _ZN18PlayerLinkActor_A019func_ov031_020ddbe4EP7VecFx32i14UnkAngleStructi
-020ddc3c 7c a _ZN18PlayerLinkActor_A019func_ov031_020ddc5cEiiii
+020ddad0 20 a _ZN18PlayerLinkActor_A019func_ov031_020ddaf0Ejj
+020ddaf0 d4 a _ZN18PlayerLinkActor_A019func_ov031_020ddb10Ev
+020ddbc4 78 a _ZN18PlayerLinkActor_A019func_ov031_020ddbe4EPK7VecFx32i14UnkAngleStructh
+020ddc3c 7c a _ZN18PlayerLinkActor_A019func_ov031_020ddc5cEiPK7VecFx3210LinkState_S3_
 020ddcb8 d0 a _ZN18PlayerLinkActor_A019func_ov031_020ddcd8EP7VecFx3214UnkAngleStruct
 020ddd88 50 a _ZN18PlayerLinkActor_A019func_ov031_020ddda8EP7VecFx3214UnkAngleStruct
 020dddd8 38 a _ZN18PlayerLinkActor_A019func_ov031_020dddf8Ev
@@ -14033,56 +14031,56 @@
 020dde4c b4 a _ZN18PlayerLinkActor_A019func_ov031_020dde6cEv
 020ddf00 24 a _ZN18PlayerLinkActor_A019func_ov031_020ddf20Ec
 020ddf24 28 a _ZN18PlayerLinkActor_A019func_ov031_020ddf44Ev
-020ddf4c 40 a _ZN18PlayerLinkActor_A019func_ov031_020ddf6cEi
-020ddf8c 40 a _ZN18PlayerLinkActor_A019func_ov031_020ddfacEi
+020ddf4c 40 a _ZN18PlayerLinkActor_A019func_ov031_020ddf6cEiPK7VecFx32
+020ddf8c 40 a _ZN18PlayerLinkActor_A019func_ov031_020ddfacEiPK7VecFx32
 020ddfcc 238 a _ZN18PlayerLinkActor_A019func_ov031_020ddfecEi9RefStruct
-020de204 ac a
-020de2b0 58 a
-020de308 60 a _ZN19func_ov031_020de328D0Ev
-020de368 d0 a
-020de438 20c a
-020de644 1a8 a
-020de7ec 2c a
-020de818 b4 a
-020de8cc 58 a
-020de924 64 a
-020de988 c8 a
-020dea50 100 a
-020deb50 388 a
-020deed8 1218 a
-020e00f0 168 a
-020e0258 c a
-020e0264 e4 a
-020e0348 1e8 a
-020e0530 ac a
-020e05dc 28 a
-020e0604 4c t
-020e0650 68 t
-020e06b8 70 t
-020e0728 24 a
+020de204 ac a _ZN12LinkStateHitC1EP21PlayerLinkActor_A0_84
+020de2b0 58 a _ZN12LinkStateHitD1Ev
+020de308 60 a _ZN12LinkStateHitD0Ev
+020de368 d0 a _ZN12LinkStateHit19func_ov031_020de388EiP7VecFx32
+020de438 20c a _ZN12LinkStateHit19func_ov031_020de458EiP7VecFx32
+020de644 1a8 a _ZN12LinkStateHit19func_ov031_020de664EiP6SphereS1_
+020de7ec 2c a _ZN12LinkStateHit19func_ov031_020de80cEi
+020de818 b4 a _ZN12LinkStateHit19func_ov031_020de838EP7VecFx32S1_P24UnkStruct_ov031_02112b40
+020de8cc 58 a _ZN12LinkStateHit19func_ov031_020de8ecEi
+020de924 64 a _ZN12LinkStateHit19func_ov031_020de944E10LinkState_
+020de988 c8 a _ZN12LinkStateHit19func_ov031_020de9a8EPK24UnkStruct_ov000_0208a38c
+020dea50 100 a _ZN12LinkStateHit8vfunc_00Ev
+020deb50 388 a _ZN12LinkStateHit8vfunc_0CEPK35UnkStruct_PlayerGet_vfunc_0C_param1
+020deed8 1218 a _ZN12LinkStateHit8vfunc_10E10LinkState_i
+020e00f0 168 a _ZN12LinkStateHit19func_ov031_020e0110Eii
+020e0258 c a _ZN15LinkStateHit_BCC1Ei
+020e0264 e4 a _ZN15LinkStateHit_BC19func_ov031_020e0284E14UnkAngleStructiP7VecFx32
+020e0348 1e8 a _ZN15LinkStateHit_BC19func_ov031_020e0368E14UnkAngleStructi
+020e0530 ac a _ZN15LinkStateHit_BC19func_ov031_020e0550E14UnkAngleStructi
+020e05dc 28 a _ZN15LinkStateHit_BC19func_ov031_020e05fcEv
+020e0604 4c t _ZN21PlayerLinkActor_A0_10C1Ev
+020e0650 68 t _ZN21PlayerLinkActor_A0_10D1Ev
+020e06b8 70 t _ZN21PlayerLinkActor_A0_10D0Ev
+020e0728 24 a _ZN31PlayerLinkActor_A0_10_14_18C_0CD1Ev
 020e074c 64 t _ZN21PlayerLinkActor_A0_1019func_ov031_020e076cEv
-020e07b0 b8 a
-020e0868 1c a
-020e0884 50 a
-020e08d4 30 a
-020e0904 48 a
+020e07b0 b8 a _ZN21PlayerLinkActor_A0_1019func_ov031_020e07d0Ev
+020e0868 1c a _ZN21PlayerLinkActor_A0_1019func_ov031_020e0888Ev
+020e0884 50 a _ZN21PlayerLinkActor_A0_1019func_ov031_020e08a4Ev
+020e08d4 30 a _ZN21PlayerLinkActor_A0_1019func_ov031_020e08f4Ev
+020e0904 48 a _ZN21PlayerLinkActor_A0_108vfunc_08Ev
 020e094c 20 a _ZN30UnkStruct_ItemManager_20_00_2019func_ov031_020e096cEv
 020e096c 60 a _ZN30UnkStruct_ItemManager_20_00_2019func_ov031_020e098cEP7VecFx32
 020e09cc e8 a _ZN30UnkStruct_ItemManager_20_00_2019func_ov031_020e09ecEbb
-020e0ab4 34 a _ZN30UnkStruct_ItemManager_20_00_2019func_ov031_020e0ad4EP7VecFx32
-020e0ae8 30 a _ZN30UnkStruct_ItemManager_20_00_2019func_ov031_020e0b08EP7VecFx32
-020e0b18 fc a _ZN30UnkStruct_ItemManager_20_00_2019func_ov031_020e0b38E9RefStructi
+020e0ab4 34 a _ZN30UnkStruct_ItemManager_20_00_2019func_ov031_020e0ad4EPK7VecFx32
+020e0ae8 30 a _ZN30UnkStruct_ItemManager_20_00_2019func_ov031_020e0b08EPK7VecFx32
+020e0b18 fc a _ZN30UnkStruct_ItemManager_20_00_2019func_ov031_020e0b38E9RefStructb
 020e0c14 44 a _ZN29UnkStruct_027e0ce0_40_Base_7419func_ov031_020e0c34Ev
-020e0c58 24 a
-020e0c7c 54 a
-020e0cd0 a8 a
-020e0d78 198 a
-020e0f10 78 a
+020e0c58 24 a _ZN5Actor21IsWhipBirdOrPropellerEj
+020e0c7c 54 a _ZN5Actor19func_ov031_020e0c9cEjb
+020e0cd0 a8 a _ZN5Actor19func_ov031_020e0cf0E9RefStruct
+020e0d78 198 a _Z19func_ov031_020e0d98i9RefStructPK7VecFx32PK6Sphere14UnkAngleStruct
+020e0f10 78 a _ZN13ActorItemWhip19func_ov031_020e0f30E9RefStruct
 020e0f88 30 a _ZN30UnkStruct_ItemManager_20_00_0819func_ov031_020e0fa8Ev
-020e0fb8 50 a
-020e1008 84 a
+020e0fb8 50 a _ZN30UnkStruct_ItemManager_20_00_0819func_ov031_020e0fd8Ej
+020e1008 84 a _ZN30UnkStruct_ItemManager_20_00_0819func_ov031_020e1028Ev
 020e108c a8 a _ZN30UnkStruct_ItemManager_20_00_0819func_ov031_020e10acE9RefStructii
-020e1134 354 a _ZN30UnkStruct_ItemManager_20_00_0819func_ov031_020e1154E9RefStruct
+020e1134 354 a _ZN30UnkStruct_ItemManager_20_00_0819func_ov031_020e1154E9RefStructPK7VecFx32PS1_
 020e1488 1c a _ZN30UnkStruct_ItemManager_20_00_0819func_ov031_020e14a8Ev
 020e14a4 c a _ZN16ActorProfileBomb10GetProfileEv
 020e14b0 24 a _ZN16ActorProfileBomb6CreateEv
@@ -14164,23 +14162,23 @@
 020e3c18 28 a _ZN10ActorBlastD1Ev
 020e3c40 30 a _ZN10ActorBlastD0Ev
 020e3c70 14 a _ZN17ActorProfileBlastD1Ev
-020e3c84 24 a
-020e3ca8 48 a
-020e3cf0 90 a
+020e3c84 24 a _ZN22ActorUnkTLKTnCLLT_Base19func_ov031_020e3ca4EP5Actor
+020e3ca8 48 a _ZN22ActorUnkTLKTnCLLT_Base19func_ov031_020e3cc8EP5ActorP14Actor_vfunc_30
+020e3cf0 90 a _ZN22ActorUnkTLKTnCLLT_Base19func_ov031_020e3d10EP5Actor
 020e3d80 30 a _ZN22ActorUnkTLKTnCLLT_BaseC2Ev
-020e3db0 28 a
+020e3db0 28 a _ZN22ActorUnkTLKTnCLLT_Base19func_ov031_020e3dd0Ev
 020e3dd8 20 a _ZN22ActorUnkTLKTnCLLT_Base19func_ov031_020e3df8Ev
 020e3df8 2c a _ZN22ActorUnkTLKTnCLLT_Base4InitEi
 020e3e24 28 a _ZN22ActorUnkTLKTnCLLT_Base5SetupEv
 020e3e4c 18 a _ZN22ActorUnkTLKTnCLLT_Base19func_ov031_020e3e6cEv
 020e3e64 54 a _ZN22ActorUnkTLKTnCLLT_Base6UpdateEv
 020e3eb8 28 a _ZN22ActorUnkTLKTnCLLT_Base8vfunc_24Ev
-020e3ee0 50 a
+020e3ee0 50 a _ZN22ActorUnkTLKTnCLLT_Base19func_ov031_020e3f00E11PlayerType_
 020e3f30 124 a _ZN22ActorUnkTLKTnCLLT_Base8vfunc_54Ev
 020e4054 4 a _ZN22ActorUnkTLKTnCLLT_Base8vfunc_58Ev
 020e4058 4 a _ZN22ActorUnkTLKTnCLLT_Base8vfunc_5CEv
 020e405c 8 a _ZN22ActorUnkTLKTnCLLT_Base8vfunc_60Es
-020e4064 24 a
+020e4064 24 a _ZN22ActorUnkTLKTnCLLT_Base19func_ov031_020e4084Ev
 020e4088 14 a _ZN22ActorUnkTLKTnCLLT_BaseD1Ev
 020e409c 1c a _ZN22ActorUnkTLKTnCLLT_BaseD0Ev
 020e40b8 c a _ZN19ActorProfileUnkTLKT10GetProfileEv
@@ -14192,13 +14190,13 @@
 020e41cc 4c a _ZN12ActorUnkTLKT8vfunc_24Ev
 020e4218 3c a _ZN12ActorUnkTLKT8vfunc_58Ev
 020e4254 38 a _ZN12ActorUnkTLKT19func_ov031_020e4274Ev
-020e428c 44 a _ZN12ActorUnkTLKT8vfunc_64Ev
-020e42d0 30 a _ZN12ActorUnkTLKT8vfunc_68Ev
+020e428c 44 a _ZN12ActorUnkTLKT9vfunc2_00Ev
+020e42d0 30 a _ZN12ActorUnkTLKT9vfunc2_08Ev
 020e4300 1f4 a _ZN12ActorUnkTLKT8vfunc_60Es
 020e44f4 5c a _ZN12ActorUnkTLKT19func_ov031_020e4514Ev
 020e4550 14 a _ZN19ActorProfileUnkTLKTD1Ev
-020e4564 10 a _ZN15ActorUnkTLKT_9C9vfunc2_08Ev
-020e4574 10 a _ZN15ActorUnkTLKT_9C9vfunc2_00Ev
+020e4564 10 a _ZThn156_N12ActorUnkTLKT9vfunc2_08Ev
+020e4574 10 a _ZThn156_N12ActorUnkTLKT9vfunc2_00Ev
 020e4584 c a _ZN25ActorProfileItemBoomerang10GetProfileEv
 020e4590 24 a _ZN25ActorProfileItemBoomerang6CreateEv
 020e45b4 28 a _ZN25ActorProfileItemBoomerangC1Ev
@@ -14210,7 +14208,7 @@
 020e4808 a8 a _ZN18ActorItemBoomerangD0Ev
 020e48b0 c4 a _ZN18ActorItemBoomerang4InitEi
 020e4974 1c a _ZN18ActorItemBoomerang8SetStateEs
-020e4990 70 a _ZN18ActorItemBoomerang19func_ov031_020e49b0Ei
+020e4990 70 a _ZN18ActorItemBoomerang19func_ov031_020e49b0Et
 020e4a00 614 a _ZN18ActorItemBoomerang6UpdateEv
 020e5014 1ec a _ZN18ActorItemBoomerang19func_ov031_020e5034Ei
 020e5200 80 a _ZN18ActorItemBoomerang19func_ov031_020e5220Ev
@@ -14250,16 +14248,16 @@
 020e640c 48 a _ZN16ActorItemTornadoD1Ev
 020e6454 50 a _ZN16ActorItemTornadoD0Ev
 020e64a4 14 a _ZN23ActorProfileItemTornadoD1Ev
-020e64b8 70 a
-020e6528 d8 a
-020e6600 cc a
-020e66cc 14 a
-020e66e0 14 a
-020e66f4 60 a _ZN19func_ov031_020e6714D1Ev
-020e6754 68 a _ZN19func_ov031_020e6774D0Ev
-020e67bc 7c a
-020e6838 64 a
-020e689c 1c a _ZN19func_ov031_020e68bcD0Ev
+020e64b8 70 a _ZN33UnkStruct_ov031_Items_01_Derived48vfunc_0CEP5ActorP7VecFx32
+020e6528 d8 a _ZN33UnkStruct_ov031_Items_01_Derived48vfunc_10EPK5Actor
+020e6600 cc a _ZN13ActorItemWhipC1Ev
+020e66cc 14 a _ZN21ActorItemWhipBase_1C8D1Ev
+020e66e0 14 a _ZN33UnkStruct_ov031_Items_01_Derived4D1Ev
+020e66f4 60 a _ZN13ActorItemWhipD1Ev
+020e6754 68 a _ZN13ActorItemWhipD0Ev
+020e67bc 7c a _ZN13ActorItemWhip19func_ov031_020e67dcEP7VecFx32
+020e6838 64 a _ZN13ActorItemWhip19func_ov031_020e6858Ev
+020e689c 1c a _ZN33UnkStruct_ov031_Items_01_Derived4D0Ev
 020e68b8 28 a _ZN15ActorUnkSWBM_948vfunc_08EPK24UnkStruct_ov031_020f3310i
 020e68e0 1c a _ZN15ActorUnkSWBM_948vfunc_0CE9RefStructP24UnkStruct_ov031_020e54d4PK7VecFx32S5_
 020e68fc 58 a _ZN15ActorUnkSWBM_988vfunc_0CEP5ActorP7VecFx32
@@ -14378,7 +14376,7 @@
 020e9d74 c8 a _ZN10ActorRupee19func_ov031_020e9d94Ev
 020e9e3c 94 a _ZN10ActorRupee19func_ov031_020e9e5cEv
 020e9ed0 38 a _ZN13ActorRupee_C4C1EP5Actor
-020e9f08 44 a _ZN13ActorRupee_C48vfunc_00E9RefStructi
+020e9f08 44 a _ZN13ActorRupee_C48vfunc_00E9RefStructb
 020e9f4c 20 a _ZN13ActorRupee_C48vfunc_04Ev
 020e9f6c 28 a _ZN13ActorRupee_C48vfunc_0CEP7VecFx32
 020e9f94 1c a _ZN13ActorRupee_C48vfunc_08Ev
@@ -14392,7 +14390,7 @@
 020ea03c 1c t _ZN19ActorProfileUnkZLSL6CreateEv
 020ea058 3c t _ZN19ActorProfileUnkZLSLC1Ev
 020ea094 30 t _ZN24UnkStruct_ov031_0211361c8vfunc_00EP5Actor
-020ea0c4 14 t _ZN26ModelRender_ov031_02113670C2EP10G3d_Model_
+020ea0c4 14 t _ZN26ModelRender_ov031_02113670C1EP10G3d_Model_
 020ea0d8 8 t _ZN26ModelRender_ov031_021136708vfunc_0CEv
 020ea0e0 40 t _ZN12ActorUnkZLSL19func_ov031_020ea100Ev
 020ea120 3b4 t _ZN12ActorUnkZLSLC1Ev
@@ -14489,20 +14487,20 @@
 020ee77c 1c a _ZN26ModelRender_ov031_02113670D0Ev
 020ee798 1c a _ZN17ActorUnkZLSL_2700D0Ev
 020ee7b4 1c a _ZN17ActorUnkZLSL_27CCD0Ev
-020ee7d0 24 a _ZN16ActorUnkZSRS_1208vfunc_3CEv
-020ee7f4 2c a _ZN16ActorUnkZSRS_1208vfunc_38Eii
+020ee7d0 24 a _ZN21ActorUnkZSRS_120_Base8vfunc_3CEv
+020ee7f4 2c a _ZN21ActorUnkZSRS_120_Base8vfunc_38Eii
 020ee820 1c a _ZN16ActorUnkZSRS_120D0Ev
 020ee83c 28 a _ZN12ActorUnkZSRSD0Ev
 020ee864 20 a _ZN12ActorUnkZSRSD1Ev
 020ee884 14 a _ZN19ActorProfileUnkZSRSD1Ev
 020ee898 14 a _ZN19ActorProfileUnkZLSLD1Ev
-020ee8ac 28 a
+020ee8ac 28 a _ZN21ActorUnkZSRS_120_Base19func_ov031_020ee8ccEi
 020ee8d4 48 t _ZN21ActorUnkZSRS_120_BaseC2EP10UnkSystem5S1_P11ModelRenderP19UnkActorFileSystem2P10G3d_Model_i
-020ee91c c t
-020ee928 12 t
+020ee91c c t _ZN21ActorUnkZSRS_120_BaseD1Ev
+020ee928 12 t _ZN21ActorUnkZSRS_120_BaseD0Ev
 020ee93c c t _ZN21ActorUnkZSRS_120_BaseD2Ev
-020ee948 17c a _ZN16ActorUnkZSRS_1208vfunc_18Ev
-020eeac4 34 a _ZN16ActorUnkZSRS_1208vfunc_40Ev
+020ee948 17c a _ZN21ActorUnkZSRS_120_Base8vfunc_18EiPKc
+020eeac4 34 a _ZN21ActorUnkZSRS_120_Base8vfunc_40Ec
 020eeaf8 40 a _ZN17ActorUnkZLSL_1690C1Ev
 020eeb38 150 a _ZN17ActorUnkZLSL_169019func_ov031_020eeb58Ev
 020eec88 40 a _ZN17ActorUnkZLSL_169019func_ov031_020eeca8Ev
@@ -14534,7 +14532,7 @@
 020ef5c8 b0 a _ZN10ActorHeart8vfunc_2CEi
 020ef678 60 a _ZN10ActorHeart19func_ov031_020ef698Ev
 020ef6d8 38 a _ZN13ActorHeart_C4C1EP5Actor
-020ef710 44 a _ZN13ActorHeart_C48vfunc_00E9RefStructi
+020ef710 44 a _ZN13ActorHeart_C48vfunc_00E9RefStructb
 020ef754 20 a _ZN13ActorHeart_C48vfunc_04Ev
 020ef774 28 a _ZN13ActorHeart_C48vfunc_0CEP7VecFx32
 020ef79c 1c a _ZN13ActorHeart_C48vfunc_08Ev
@@ -14559,48 +14557,48 @@
 020efc58 20 a _ZN12ActorUnkSCCND1Ev
 020efc78 28 a _ZN12ActorUnkSCCND0Ev
 020efca0 14 a _ZN19ActorProfileUnkSCCND1Ev
-020efcb4 98 a _ZN20Actor_ov031_02113fd4C2Ev
-020efd4c 60 a _ZN20Actor_ov031_02113fd44InitEi
-020efdac 3c a _ZN20Actor_ov031_02113fd44GrabE15ActorGrabParams
-020efde8 b8 a _ZN20Actor_ov031_02113fd44DropE15ActorGrabParamsPK7VecFx32
-020efea0 18 a
-020efeb8 2c a
-020efee4 b8 a
-020eff9c a0 a
-020f003c 4 a _ZN20Actor_ov031_02113fd46UpdateEv
-020f0040 30 a _ZN20Actor_ov031_02113fd48vfunc_24Ev
-020f0070 4 a _ZN20Actor_ov031_02113fd48vfunc_60Ev
-020f0074 4 a _ZN20Actor_ov031_02113fd419func_ov031_020f0094Ev
-020f0078 4 a _ZN20Actor_ov031_02113fd419func_ov031_020f0098Ev
-020f007c 4 a _ZN20Actor_ov031_02113fd419func_ov031_020f009cEv
-020f0080 24 a _ZN20Actor_ov031_02113fd419func_ov031_020f00a0Ev
-020f00a4 d4 a _ZN20Actor_ov031_02113fd419func_ov031_020f00c4Ev
-020f0178 14 a _ZN20Actor_ov031_02113fd419func_ov031_020f0198Ev
-020f018c 74 a _ZN20Actor_ov031_02113fd419func_ov031_020f01acEv
-020f0200 24 a _ZN20Actor_ov031_02113fd419func_ov031_020f0220Ev
-020f0224 64 a _ZN20Actor_ov031_02113fd419func_ov031_020f0244Ev
-020f0288 20 a _ZN20Actor_ov031_02113fd48vfunc_40Ev
-020f02a8 188 a _ZN20Actor_ov031_02113fd48vfunc_44Ev
-020f0430 58 a _ZN20Actor_ov031_02113fd419func_ov031_020f0450Ei
-020f0488 34 a _ZN20Actor_ov031_02113fd419func_ov031_020f04a8Ev
-020f04bc 38 a _ZN20Actor_ov031_02113fd419func_ov031_020f04dcEv
-020f04f4 124 a _ZN20Actor_ov031_02113fd419func_ov031_020f0514Ev
-020f0618 14 a
-020f062c 8 a _ZN20Actor_ov031_02113fd48vfunc_54Ev
-020f0634 8 a _ZN20Actor_ov031_02113fd48vfunc_58Ev
-020f063c 24 a _ZN20Actor_ov031_02113fd48vfunc_64Ev
-020f0660 c0 a
-020f0720 e0 a
-020f0800 1b0 a
-020f09b0 28 a
-020f09d8 1c a _ZN24UnkStruct_ov031_02113fb8D1Ev
-020f09f4 24 a _ZN24UnkStruct_ov031_02113fb8D0Ev
-020f0a18 70 a _ZN24UnkStruct_ov031_02113fb88vfunc_0CEv
-020f0a88 b4 a _ZN24UnkStruct_ov031_02113fb88vfunc_08Ev
-020f0b3c 30 a
-020f0b6c 1c a _ZN19func_ov031_020f0b8cD0Ev
-020f0b88 28 a _ZN19func_ov031_020f0ba8D1Ev
-020f0bb0 30 a _ZN19func_ov031_020f0bd0D0Ev
+020efcb4 98 a _ZN16ActorItemDropperC2Ev
+020efd4c 60 a _ZN16ActorItemDropper4InitEi
+020efdac 3c a _ZN16ActorItemDropper4GrabE15ActorGrabParams
+020efde8 b8 a _ZN16ActorItemDropper4DropE15ActorGrabParamsPK7VecFx32
+020efea0 18 a _ZN16ActorItemDropper19func_ov031_020efec0Ev
+020efeb8 2c a _ZN16ActorItemDropper19func_ov031_020efed8Ev
+020efee4 b8 a _ZN16ActorItemDropper19func_ov031_020eff04Ev
+020eff9c a0 a _ZN16ActorItemDropper19func_ov031_020effbcEPK7VecFx32
+020f003c 4 a _ZN16ActorItemDropper6UpdateEv
+020f0040 30 a _ZN16ActorItemDropper8vfunc_24Ev
+020f0070 4 a _ZN16ActorItemDropper8vfunc_60Ev
+020f0074 4 a _ZN16ActorItemDropper19func_ov031_020f0094Ev
+020f0078 4 a _ZN16ActorItemDropper19func_ov031_020f0098Ev
+020f007c 4 a _ZN16ActorItemDropper19func_ov031_020f009cEv
+020f0080 24 a _ZN16ActorItemDropper19func_ov031_020f00a0Ev
+020f00a4 d4 a _ZN16ActorItemDropper19func_ov031_020f00c4Ev
+020f0178 14 a _ZN16ActorItemDropper19func_ov031_020f0198Ev
+020f018c 74 a _ZN16ActorItemDropper19func_ov031_020f01acEv
+020f0200 24 a _ZN16ActorItemDropper19func_ov031_020f0220Ev
+020f0224 64 a _ZN16ActorItemDropper19func_ov031_020f0244Ev
+020f0288 20 a _ZN16ActorItemDropper8vfunc_40Ev
+020f02a8 188 a _ZN16ActorItemDropper8vfunc_44Ev
+020f0430 58 a _ZN16ActorItemDropper19func_ov031_020f0450Ei
+020f0488 34 a _ZN16ActorItemDropper19func_ov031_020f04a8Ev
+020f04bc 38 a _ZN16ActorItemDropper19func_ov031_020f04dcEv
+020f04f4 124 a _ZN16ActorItemDropper19func_ov031_020f0514Ev
+020f0618 14 a _ZN24UnkStruct_ov031_02113f9cD1Ev
+020f062c 8 a _ZN16ActorItemDropper8vfunc_54Ev
+020f0634 8 a _ZN16ActorItemDropper8vfunc_58Ev
+020f063c 24 a _ZN16ActorItemDropper8vfunc_64Ei
+020f0660 c0 a _ZN16ActorItemDropper19func_ov031_020f0680Ev
+020f0720 e0 a _ZN16ActorItemDropper19func_ov031_020f0740Ev
+020f0800 1b0 a _ZN16ActorItemDropper19func_ov031_020f0820Ev
+020f09b0 28 a _ZN19ActorItemDropper_F0C1EP5Actor
+020f09d8 1c a _ZN19ActorItemDropper_F0D1Ev
+020f09f4 24 a _ZN19ActorItemDropper_F0D0Ev
+020f0a18 70 a _ZN19ActorItemDropper_F08vfunc_0CE9RefStructP24UnkStruct_ov031_020e54d4PK7VecFx32S5_
+020f0a88 b4 a _ZN19ActorItemDropper_F08vfunc_08EPK24UnkStruct_ov031_020f3310i
+020f0b3c 30 a _ZN24UnkStruct_ov031_02113f9c8vfunc_08EPK24UnkStruct_ov031_020f3310i
+020f0b6c 1c a _ZN24UnkStruct_ov031_02113f9cD0Ev
+020f0b88 28 a _ZN16ActorItemDropperD1Ev
+020f0bb0 30 a _ZN16ActorItemDropperD0Ev
 020f0be0 c a _ZN15ActorProfilePot10GetProfileEv
 020f0bec 24 a _ZN15ActorProfilePot6CreateEv
 020f0c10 30 a _ZN15ActorProfilePotC1Ev
@@ -14723,53 +14721,53 @@
 020f4038 14 a _ZN12ActorUnkATTGD1Ev
 020f404c 1c a _ZN12ActorUnkATTGD0Ev
 020f4068 14 a _ZN19ActorProfileUnkATTGD1Ev
-020f407c a8 a
-020f4124 44 a
-020f4168 14 a
-020f417c 44 a
-020f41c0 44 a
-020f4204 28 a
-020f422c 1c a
-020f4248 1c a
-020f4264 9c a
-020f4300 7c a
-020f437c 90 a
-020f440c 10c a
-020f4518 100 a
-020f4618 1c a _ZN19func_ov031_020f4638D0Ev
-020f4634 28 a _ZN19func_ov031_020f4654D1Ev
-020f465c 30 a _ZN19func_ov031_020f467cD0Ev
-020f468c 14 a
-020f46a0 d0 a
-020f4770 30 a
-020f47a0 14 a
-020f47b4 4c a
-020f4800 6c a
-020f486c 3c a
-020f48a8 1c a
-020f48c4 24 a
-020f48e8 3c a
-020f4924 63c a
-020f4f60 284 a
-020f51e4 244 a
-020f5428 1c0 a
-020f55e8 1dc a
-020f57c4 48 a _ZN20Actor_ov031_0211443819func_ov031_020f57e4EP7VecFx32i
-020f580c 50 a
-020f585c 54 a
-020f58b0 8 a
-020f58b8 8 a
-020f58c0 10 a
-020f58d0 6c a
-020f593c 10 a
-020f594c 84 a
-020f59d0 4c a
-020f5a1c 40 a
-020f5a5c 100 a
-020f5b5c 18 a
-020f5b74 544 a
-020f60b8 14 a _ZN19func_ov031_020f60d8D1Ev
-020f60cc 1c a _ZN19func_ov031_020f60ecD0Ev
+020f407c a8 a _ZN17ActorItemWhipBaseC2Ev
+020f4124 44 a _ZN17ActorItemWhipBase4InitEi
+020f4168 14 a _ZN17ActorItemWhipBase6UpdateEv
+020f417c 44 a _ZN17ActorItemWhipBase19func_ov031_020f419cEv
+020f41c0 44 a _ZN17ActorItemWhipBase19func_ov031_020f41e0Ev
+020f4204 28 a _ZN21ActorItemWhipBase_1C88vfunc_08EPK24UnkStruct_ov031_020f3310i
+020f422c 1c a _ZN21ActorItemWhipBase_1C88vfunc_0CE9RefStructP24UnkStruct_ov031_020e54d4PK7VecFx32S5_
+020f4248 1c a _ZN17ActorItemWhipBase8vfunc_2CEi
+020f4264 9c a _ZN17ActorItemWhipBase19func_ov031_020f4284Ev
+020f4300 7c a _ZN17ActorItemWhipBase19func_ov031_020f4320Ev
+020f437c 90 a _ZN17ActorItemWhipBase19func_ov031_020f439cEP7VecFx32P7VecFx16j
+020f440c 10c a _ZN17ActorItemWhipBase19func_ov031_020f442cEPK7VecFx32
+020f4518 100 a _ZN17ActorItemWhipBase19func_ov031_020f4538EP6Sphere
+020f4618 1c a _ZN21ActorItemWhipBase_1C8D0Ev
+020f4634 28 a _ZN17ActorItemWhipBaseD1Ev
+020f465c 30 a _ZN17ActorItemWhipBaseD0Ev
+020f468c 14 a _ZN23Actor_Derived3_94_EntryC1Ev
+020f46a0 d0 a _ZN14Actor_Derived3C2Ev
+020f4770 30 a _ZN14Actor_Derived34InitEi
+020f47a0 14 a _ZN14Actor_Derived36UpdateEv
+020f47b4 4c a _ZN14Actor_Derived38vfunc_54Ev
+020f4800 6c a _ZN14Actor_Derived319func_ov031_020f4820EPK7VecFx32
+020f486c 3c a _ZN14Actor_Derived319func_ov031_020f488cEv
+020f48a8 1c a _ZN14Actor_Derived319func_ov031_020f48c8Ev
+020f48c4 24 a _ZN14Actor_Derived319func_ov031_020f48e4Ei
+020f48e8 3c a _ZN14Actor_Derived319func_ov031_020f4908Ei
+020f4924 63c a _ZN14Actor_Derived319func_ov031_020f4944Eb
+020f4f60 284 a _ZN14Actor_Derived319func_ov031_020f4f80Ev
+020f51e4 244 a _ZN14Actor_Derived319func_ov031_020f5204EP13UnkStructSp30S1_
+020f5428 1c0 a _ZN14Actor_Derived319func_ov031_020f5448Ev
+020f55e8 1dc a _ZN14Actor_Derived319func_ov031_020f5608Ev
+020f57c4 48 a _ZN14Actor_Derived319func_ov031_020f57e4EPK7VecFx32b
+020f580c 50 a _ZN14Actor_Derived319func_ov031_020f582cEPK7VecFx32S2_b
+020f585c 54 a _ZN14Actor_Derived319func_ov031_020f587cEP7VecFx32
+020f58b0 8 a _ZN14Actor_Derived38vfunc_58Ev
+020f58b8 8 a _ZN14Actor_Derived319func_ov031_020f58d8Ei
+020f58c0 10 a _ZN14Actor_Derived319func_ov031_020f58e0Eii
+020f58d0 6c a _ZN14Actor_Derived319func_ov031_020f58f0Ev
+020f593c 10 a _ZN14Actor_Derived38vfunc_2CEi
+020f594c 84 a _ZN14Actor_Derived319func_ov031_020f596cEv
+020f59d0 4c a _ZN14Actor_Derived319func_ov031_020f59f0Ev
+020f5a1c 40 a _ZN21ActorItemWhipBase_18CC1Ei8GXTexFmt10GXTexSizeS10GXTexSizeT
+020f5a5c 100 a _ZN21ActorItemWhipBase_18C19func_ov031_020f5a7cEv
+020f5b5c 18 a _ZN21ActorItemWhipBase_18C19func_ov031_020f5b7cEP23Actor_Derived3_94_Entry
+020f5b74 544 a _ZN21ActorItemWhipBase_18C19func_ov031_020f5b94Ev
+020f60b8 14 a _ZN14Actor_Derived3D1Ev
+020f60cc 1c a _ZN14Actor_Derived3D0Ev
 020f60e8 c a _ZN19ActorProfileUnkNTTZ10GetProfileEv
 020f60f4 24 a _ZN19ActorProfileUnkNTTZ6CreateEv
 020f6118 28 a _ZN19ActorProfileUnkNTTZC1Ev
@@ -14782,20 +14780,19 @@
 020f6220 14 a _ZN12ActorUnkNTTZD1Ev
 020f6234 1c a _ZN12ActorUnkNTTZD0Ev
 020f6250 14 a _ZN19ActorProfileUnkNTTZD1Ev
-020f6264 60 a _ZN13Actor_C4_BaseC2EPvi
-020f62c4 90 a _ZN8Actor_C48vfunc_00E9RefStructi
+020f6264 60 a _ZN8Actor_C4C2EP9RefStructb
+020f62c4 90 a _ZN8Actor_C48vfunc_00E9RefStructb
 020f6354 8 a _ZN8Actor_C48vfunc_04Ev
 020f635c 8 a _ZN8Actor_C48vfunc_08Ev
 020f6364 8 a _ZN8Actor_C48vfunc_0CEP7VecFx32
-020f636c 4c a
-020f63b8 14 a
-020f63cc 5c a
-020f6428 e0 a
-020f6508 4 a
-020f650c 98 a
-020f65a4 58 a
-020f65fc 144 a
-020f6740 d4 a
+020f636c 4c a _ZN22ActorUnkZLSL_1690_Base19func_ov031_020f638cEP13G3d_NameList_PKc
+020f63b8 14 a _ZN22ActorUnkZLSL_1690_Base19func_ov031_020f63d8EPK19G3d_SectionTexturesPKc
+020f63cc 5c a _ZN22ActorUnkZLSL_1690_Base19func_ov031_020f63ecEPK19G3d_SectionTexturesj
+020f6428 e4 a _ZN22ActorUnkZLSL_1690_Base19func_ov031_020f6448EPK19G3d_SectionTexturesj
+020f650c 98 a _ZN22ActorUnkZLSL_1690_Base19func_ov031_020f652cEPK19G3d_SectionTexturesPKciiit
+020f65a4 58 a _ZN22ActorUnkZLSL_1690_Base19func_ov031_020f65c4EPK19G3d_SectionTexturesiiit
+020f65fc 144 a _ZN22ActorUnkZLSL_1690_Base19func_ov031_020f661cEiiit
+020f6740 d4 a _ZN22ActorUnkZLSL_1690_Base19func_ov031_020f6760Ev
 020f6814 c a _ZN19ActorProfileUnkTGTZ10GetProfileEv
 020f6820 24 a _ZN19ActorProfileUnkTGTZ6CreateEv
 020f6844 44 a _ZN19ActorProfileUnkTGTZC1Ev
@@ -14816,35 +14813,35 @@
 020f73f8 20 a _ZN12ActorUnkTGTZD1Ev
 020f7418 28 a _ZN12ActorUnkTGTZD0Ev
 020f7440 14 a _ZN19ActorProfileUnkTGTZD1Ev
-020f7454 20 a
-020f7474 40 a
-020f74b4 38 a
-020f74ec 2c a _ZN24UnkStruct_ov031_02114870C2Ev
-020f7518 3c a _ZN24UnkStruct_ov031_021148704InitEi
-020f7554 20 a _ZN24UnkStruct_ov031_021148708vfunc_2CEi
-020f7574 8 a _ZN24UnkStruct_ov031_021148708vfunc_54Ev
-020f757c 50 a
-020f75cc 8 a
-020f75d4 20 a
-020f75f4 50 a
-020f7644 8 a
-020f764c 20 a
-020f766c 14 a _ZN19func_ov031_020f768cD1Ev
-020f7680 1c a _ZN19func_ov031_020f76a0D0Ev
-020f769c 20 a _ZN19func_ov031_020f76bcD1Ev
-020f76bc 28 a _ZN19func_ov031_020f76dcD0Ev
-020f76e4 20 a _ZN19func_ov031_020f7704D1Ev
-020f7704 28 a _ZN19func_ov031_020f7724D0Ev
-020f772c 20 a
-020f774c 28 a _ZN19func_ov031_020f776cD0Ev
-020f7774 68 a
-020f77dc 44 a
-020f7820 24 a
-020f7844 1bc a
-020f7a00 24 a
-020f7a24 10 a
-020f7a34 14 a _ZN19func_ov031_020f7a54D1Ev
-020f7a48 1c a _ZN19func_ov031_020f7a68D0Ev
+020f7454 20 a _ZN14Actor_Derived4C2Ev
+020f7474 40 a _ZN14Actor_Derived44InitEi
+020f74b4 38 a _ZN14Actor_Derived45SetupEv
+020f74ec 2c a _ZN14Actor_Derived5C2Ev
+020f7518 3c a _ZN14Actor_Derived54InitEi
+020f7554 20 a _ZN14Actor_Derived58vfunc_2CEi
+020f7574 8 a _ZN14Actor_Derived58vfunc_54Ev
+020f757c 50 a _ZN14Actor_Derived64InitEi
+020f75cc 8 a _ZN14Actor_Derived68vfunc_54Ev
+020f75d4 20 a _ZN14Actor_Derived68vfunc_2CEi
+020f75f4 50 a _ZN14Actor_Derived74InitEi
+020f7644 8 a _ZN14Actor_Derived78vfunc_54Ev
+020f764c 20 a _ZN14Actor_Derived78vfunc_2CEi
+020f766c 14 a _ZN14Actor_Derived4D1Ev
+020f7680 1c a _ZN14Actor_Derived4D0Ev
+020f769c 20 a _ZN14Actor_Derived5D1Ev
+020f76bc 28 a _ZN14Actor_Derived5D0Ev
+020f76e4 20 a _ZN14Actor_Derived6D1Ev
+020f7704 28 a _ZN14Actor_Derived6D0Ev
+020f772c 20 a _ZN14Actor_Derived7D1Ev
+020f774c 28 a _ZN14Actor_Derived7D0Ev
+020f7774 68 a _ZN15UnkActorSystem3C1Ev
+020f77dc 44 a _ZN15UnkActorSystem319func_ov031_020f77fcEP7VecFx32
+020f7820 24 a _ZN15UnkActorSystem4C1Ev
+020f7844 1bc a _ZN15UnkActorSystem419func_ov031_020f7864Ei
+020f7a00 24 a _ZN15UnkActorSystem419func_ov031_020f7a20Ev
+020f7a24 10 a _ZN15UnkActorSystem419func_ov031_020f7a44Ev
+020f7a34 14 a _ZN15UnkActorSystem4D1Ev
+020f7a48 1c a _ZN15UnkActorSystem4D0Ev
 020f7a64 c a _ZN19ActorProfileUnkSWCH10GetProfileEv
 020f7a70 24 a _ZN19ActorProfileUnkSWCH6CreateEv
 020f7a94 28 a _ZN19ActorProfileUnkSWCHC1Ev
@@ -14855,10 +14852,10 @@
 020f7b78 14 a _ZN12ActorUnkSWCHD1Ev
 020f7b8c 1c a _ZN12ActorUnkSWCHD0Ev
 020f7ba8 14 a _ZN19ActorProfileUnkSWCHD1Ev
-020f7bbc 30 a
+020f7bbc 30 a _ZN18ActorShotArrow_140C2EP5Actor
 020f7bec 30 a _ZN18ActorShotArrow_140C1EP5Actor
-020f7c1c 158 a
-020f7d74 28 a
+020f7c1c 158 a _ZN18ActorShotArrow_1408vfunc_04E9RefStructiiPi
+020f7d74 28 a _ZN15UnkActorSystem58vfunc_04E9RefStructiiPi
 020f7d9c c a _ZN19ActorProfileUnkSWON10GetProfileEv
 020f7da8 24 a _ZN19ActorProfileUnkSWON6CreateEv
 020f7dcc 28 a _ZN19ActorProfileUnkSWONC1Ev
@@ -14970,7 +14967,7 @@
 020fa81c c4 a _ZN13ActorItemDrop8vfunc_2CEi
 020fa8e0 f8 a _ZN13ActorItemDrop19func_ov031_020fa900Ev
 020fa9d8 38 a _ZN16ActorItemDrop_C4C1EP5Actor
-020faa10 44 a _ZN16ActorItemDrop_C48vfunc_00E9RefStructi
+020faa10 44 a _ZN16ActorItemDrop_C48vfunc_00E9RefStructb
 020faa54 20 a _ZN16ActorItemDrop_C48vfunc_04Ev
 020faa74 28 a _ZN16ActorItemDrop_C48vfunc_0CEP7VecFx32
 020faa9c 20 a _ZN16ActorItemDrop_C48vfunc_08Ev
@@ -15049,7 +15046,7 @@
 020fbb80 40 a _ZN12ActorUnkNFSP19func_ov031_020fbba0E9RefStruct
 020fbbc0 24 a _ZN12ActorUnkNFSP19func_ov031_020fbbe0Ev
 020fbbe4 38 a _ZN15ActorUnkNFSP_C0C1EP12ActorUnkNFSP
-020fbc1c 58 a _ZN15ActorUnkNFSP_C08vfunc_00E9RefStructi
+020fbc1c 58 a _ZN15ActorUnkNFSP_C08vfunc_00E9RefStructb
 020fbc74 2c a _ZN15ActorUnkNFSP_C08vfunc_04Ev
 020fbca0 30 a _ZN15ActorUnkNFSP_C08vfunc_08Ev
 020fbcd0 38 a _ZN15ActorUnkNFSP_C08vfunc_0CEP7VecFx32
@@ -15668,68 +15665,68 @@
 0210d948 30 a _ZN16MapObjectUnkSWFS19func_ov031_0210d968Ev
 0210d978 14 a _ZN23MapObjectProfileUnkSWFSD1Ev
 0210d98c 58 a _ZN24AdventureModeManager_168C1EP23GameModeManagerBase_104
-0210d9e4 14 a _ZN19func_ov031_0210da04D1Ev
-0210d9f8 1c a _ZN19func_ov031_0210da18D0Ev
-0210da14 8c a
-0210daa0 1e8 a
-0210dc88 80 a
-0210dd08 4 a
-0210dd0c 38 a
-0210dd44 1fc a
+0210d9e4 14 a _ZN24AdventureModeManager_168D1Ev
+0210d9f8 1c a _ZN24AdventureModeManager_168D0Ev
+0210da14 8c a _ZN24AdventureModeManager_1688vfunc_54Eii
+0210daa0 1e8 a _ZN24AdventureModeManager_1689vfunc2_14Ei
+0210dc88 80 a _ZN24AdventureModeManager_1689vfunc2_18Ei
+0210dd08 4 a _ZN24AdventureModeManager_1688vfunc_5CEi
+0210dd0c 38 a _ZN24AdventureModeManager_1688vfunc_58Eii
+0210dd44 1fc a _ZN24AdventureModeManager_16819func_ov031_0210dd64Ei
 0210df40 10 a _ZN24AdventureModeManager_16819func_ov031_0210df60Ei
-0210df50 5c a _ZN24AdventureModeManager_16819func_ov031_0210df70Ei
+0210df50 5c a _ZN24AdventureModeManager_16819func_ov031_0210df70Eb
 0210dfac c a _ZN24AdventureModeManager_16819func_ov031_0210dfccEv
 0210dfb8 28 a _ZN24AdventureModeManager_16819func_ov031_0210dfd8Ev
-0210dfe0 18 a
+0210dfe0 18 a _ZN27AdventureModeManager_188_148vfunc_0CEv
 0210dff8 5c a _ZN24AdventureModeManager_188C1EP23GameModeManagerBase_104
-0210e054 14 a
-0210e068 38 a
-0210e0a0 2c a
-0210e0cc 20 a
-0210e0ec 7c a
-0210e168 5c a
-0210e1c4 34 a
-0210e1f8 60 a
-0210e258 1c a _ZN19func_ov031_0210e278D0Ev
-0210e274 20 a _ZN19func_ov031_0210e294D1Ev
-0210e294 28 a _ZN19func_ov031_0210e2b4D0Ev
-0210e2bc 104 a
+0210e054 14 a _ZN27AdventureModeManager_188_14D1Ev
+0210e068 38 a _ZN24AdventureModeManager_1889vfunc2_08Ei
+0210e0a0 2c a _ZN24AdventureModeManager_1889vfunc2_0CEi
+0210e0cc 20 a _ZN24AdventureModeManager_1889vfunc2_14Ei
+0210e0ec 7c a _ZN24AdventureModeManager_1888vfunc_54Eii
+0210e168 5c a _ZN24AdventureModeManager_1889vfunc2_18Ei
+0210e1c4 34 a _ZN24AdventureModeManager_1888vfunc_5CEi
+0210e1f8 60 a _ZN24AdventureModeManager_1888vfunc_58Eii
+0210e258 1c a _ZN27AdventureModeManager_188_14D0Ev
+0210e274 20 a _ZN24AdventureModeManager_188D1Ev
+0210e294 28 a _ZN24AdventureModeManager_188D0Ev
+0210e2bc 104 a _ZN27AdventureModeManager_194_148vfunc_0CEv
 0210e3c0 74 a _ZN24AdventureModeManager_194C1EP23GameModeManagerBase_104
-0210e434 14 a
-0210e448 50 a
-0210e498 c8 a
-0210e560 178 a
-0210e6d8 64 a
-0210e73c 34 a
-0210e770 218 a
-0210e988 c a
-0210e994 40 a
-0210e9d4 3c a
-0210ea10 28 a
-0210ea38 2c a
-0210ea64 1c a _ZN19func_ov031_0210ea84D0Ev
-0210ea80 20 a _ZN19func_ov031_0210eaa0D1Ev
-0210eaa0 28 a _ZN19func_ov031_0210eac0D0Ev
+0210e434 14 a _ZN27AdventureModeManager_194_14D1Ev
+0210e448 50 a _ZN24AdventureModeManager_1949vfunc2_08Ei
+0210e498 c8 a _ZN24AdventureModeManager_1949vfunc2_0CEi
+0210e560 178 a _ZN24AdventureModeManager_1948vfunc_54Eii
+0210e6d8 64 a _ZN24AdventureModeManager_1949vfunc2_18Ei
+0210e73c 34 a _ZN24AdventureModeManager_1948vfunc_5CEi
+0210e770 218 a _ZN24AdventureModeManager_1948vfunc_58Eii
+0210e988 c a _ZN24AdventureModeManager_1948vfunc_60Ev
+0210e994 40 a _ZN24AdventureModeManager_19419func_ov031_0210e9b4Ebb
+0210e9d4 3c a _ZN24AdventureModeManager_19419func_ov031_0210e9f4Ev
+0210ea10 28 a _ZN24AdventureModeManager_19419func_ov031_0210ea30Ev
+0210ea38 2c a _ZN18UnkStruct_027e0cf07DestroyEv
+0210ea64 1c a _ZN27AdventureModeManager_194_14D0Ev
+0210ea80 20 a _ZN24AdventureModeManager_194D1Ev
+0210eaa0 28 a _ZN24AdventureModeManager_194D0Ev
 0210eac8 3cc t _ZN15UICounter_ItemsC1Ev
 0210ee94 200 a _ZN15UICounter_Items19func_ov031_0210eeb4Ev
-0210f094 580 a _ZN15UICounter_Items8vfunc_08Ev
-0210f614 1b0 a _ZN15UICounter_Items8vfunc_0CEv
+0210f094 580 a _ZN15UICounter_Items8vfunc_08EPK17InputInformations
+0210f614 1b0 a _ZN15UICounter_Items8vfunc_0CEPK10UnkStruct6
 0210f7c4 30 a _ZN15UICounter_Items19func_ov031_0210f7e4Ejb
 0210f7f4 ec a _ZN15UICounter_Items19func_ov031_0210f814Ev
 0210f8e0 14 a _ZN15UICounter_ItemsD1Ev
 0210f8f4 1c a _ZN15UICounter_ItemsD0Ev
-0210f910 ac a
-0210f9bc 4c a
-0210fa08 14 a _ZN19func_ov031_0210fa28D1Ev
-0210fa1c 1c a _ZN19func_ov031_0210fa3cD0Ev
+0210f910 ac a _ZN30AdventureModeManager_168_14_1C8vfunc_08EPK17InputInformations
+0210f9bc 4c a _ZN30AdventureModeManager_168_14_1C8vfunc_0CEPK10UnkStruct6
+0210fa08 14 a _ZN30AdventureModeManager_168_14_1CD1Ev
+0210fa1c 1c a _ZN30AdventureModeManager_168_14_1CD0Ev
 0210fa38 78 a _ZN24AdventureModeManager_1B0C1Ev
 0210fab0 114 a _ZN24AdventureModeManager_1B019func_ov031_0210fad0Ev
-0210fbc4 4 a
-0210fbc8 104 a
-0210fccc 14 a _ZN19func_ov031_0210fcecD1Ev
-0210fce0 1c a _ZN19func_ov031_0210fd00D0Ev
-02110fb0 18 a __sinit_ov031_02110fd0
-02110fc8 10 a __sinit_ov031_02110fe8
+0210fbc4 4 a _ZN24AdventureModeManager_1B08vfunc_08EP5InputP12TouchControl
+0210fbc8 104 a _ZN24AdventureModeManager_1B08vfunc_10EPc
+0210fccc 14 a _ZN24AdventureModeManager_1B0D1Ev
+0210fce0 1c a _ZN24AdventureModeManager_1B0D0Ev
+02110fb0 18 a __sinit_code_020db0fc_031.cpp
+02110fc8 10 a __sinit_UnkStruct_ItemManager_20_0C_031.cpp
 02110fd8 50 a __sinit_ActorBomb.cpp
 02111028 50 a __sinit_ActorBlast.cpp
 02111078 50 a __sinit_ActorUnkTLKT.cpp
@@ -15747,7 +15744,7 @@
 02111528 50 a __sinit_ActorShotArrow.cpp
 02111578 50 a __sinit_ActorUnkATTG.cpp
 021115c8 50 a __sinit_ActorUnkNTTZ.cpp
-02111618 24 a __sinit_ov031_02111638
+02111618 24 a __sinit_Actor_C4_031.cpp
 0211163c 64 a __sinit_ActorUnkTGTZ.cpp
 021116a0 50 a __sinit_ActorUnkSWCH.cpp
 021116f0 50 a __sinit_ActorUnkSWON.cpp
@@ -15983,7 +15980,7 @@
 02120bdc 68 a _ZN12ActorUnkNSSW19func_ov032_02120bfcEP5Actor
 02120c44 8c a _ZN12ActorUnkNSSW19func_ov032_02120c64EP16MapObjectUnkSWSW
 02120cd0 34 a _ZN16ActorUnkNSSW_0E0C1EP12ActorUnkNSSW
-02120d04 3c a _ZN16ActorUnkNSSW_0E08vfunc_00E9RefStructi
+02120d04 3c a _ZN16ActorUnkNSSW_0E08vfunc_00E9RefStructb
 02120d40 1c a _ZN16ActorUnkNSSW_0E08vfunc_04Ev
 02120d5c 40 a _ZN16ActorUnkNSSW_0E08vfunc_0CEP7VecFx32
 02120d9c 3c a _ZN16ActorUnkNSSW_104C1EP12ActorUnkNSSW
@@ -17459,7 +17456,7 @@
 0211c948 14 a _ZN16MapObjectUnkGTATD1Ev
 0211c95c 1c a _ZN16MapObjectUnkGTATD0Ev
 0211c978 14 a _ZN23MapObjectProfileUnkGTATD1Ev
-0211c98c 20 a
+0211c98c 20 a _ZN15PlayerActorBase19func_ov039_0211c9acEv
 0211c9ac e0 a
 0211cb60 50 a __sinit_ov039_0211cb60
 0211cbb0 148 a __sinit_ov039_0211cbb0
@@ -18454,8 +18451,8 @@
 021234a0 30 a
 021234d0 10 a
 021234e0 10 a
-021234f0 5c a
-0212354c a4 a
+021234f0 5c a _ZN16LinkStateGrabbed19func_ov044_02123510Ev
+0212354c a4 a _ZN16LinkStateGrabbed19func_ov044_0212356cEi
 021235f0 14 a
 02123604 14 a
 02123618 160 a
@@ -18829,8 +18826,9 @@
 02129338 30 a _ZN16MapObjectUnkRDSDD0Ev
 02129368 14 a _ZN23MapObjectProfileUnkRDSDD1Ev
 0212937c 1c a _ZN19func_ov045_0212939cD0Ev
-02129398 64 a
-021293fc a4 a
+02129398 10 a
+021293a8 54 a _ZN16LinkStateGrabbed19func_ov045_021293c8Ev
+021293fc a4 a _ZN16LinkStateGrabbed19func_ov045_0212941cEi
 02129600 244 a __sinit_ov045_02129600
 02129844 130 a __sinit_ov045_02129844
 02129974 50 a __sinit_ov045_02129974
@@ -19309,7 +19307,7 @@
 02134d58 10 a
 02134d68 118 a
 02134e80 220 a
-021350a0 b8 a
+021350a0 b8 a _ZN21LinkStateActorPush_6019func_ov048_021350c0Ev
 02135158 100 a
 02135258 40 a _ZN19func_ov048_02135278D1Ev
 02135298 48 a _ZN19func_ov048_021352b8D0Ev
@@ -19331,7 +19329,7 @@
 02136cbc 178 a
 02136e34 84 a
 02136eb8 a0 a
-02136f58 4e0 a
+02136f58 4e0 a _ZN30AdventureModeManager_168_14_1C19func_ov048_02136f78EP21LinkStateActorPush_60P12TouchControlPiS4_
 02137454 4 a __sinit_ov048_02137454
 02137458 78 a __sinit_ov048_02137458
 021374d0 50 a __sinit_ov048_021374d0
@@ -20127,7 +20125,7 @@
 0213ca30 8c a _ZN12ActorUnkRAT019func_ov053_0213ca50Ev
 0213cabc 14 a _ZN19ActorProfileUnkRAT0D1Ev
 0213cad0 98 a _ZN27UnkStruct_ItemManager_20_1419func_ov053_0213caf0Ev
-0213cb68 194 a
+0213cb68 194 a _ZN16LinkStateGrabbed19func_ov053_0213cb88Ev
 0213cd3c 50 a __sinit_ov053_0213cd3c
 0213cd8c b0 a __sinit_ov053_0213cd8c
 0213ce3c 18 a __sinit_ov053_0213ce3c
@@ -21161,7 +21159,7 @@
 0214abd0 44 a _ZN20ActorProfileWhipBirdC1Ev
 0214ac14 54 a _ZN17ActorWhipBird_32C8vfunc_08EPK24UnkStruct_ov031_020f3310i
 0214ac68 38 a _ZN17ActorWhipBird_214C1EP13ActorWhipBird
-0214aca0 34 a _ZN17ActorWhipBird_2148vfunc_00E9RefStructi
+0214aca0 34 a _ZN17ActorWhipBird_2148vfunc_00E9RefStructb
 0214acd4 238 a _ZN13ActorWhipBirdC1Ev
 0214af0c 14 a _ZN17ActorWhipBird_2CCD1Ev
 0214af20 14 a _ZN17ActorWhipBird_32CD1Ev
@@ -22749,7 +22747,7 @@
 0215ab08 48 a _ZN27ActorProfileLobarrierShieldC1Ev
 0215ab50 34 a _ZN24UnkStruct_ov063_021631a0C1EP10G3d_Model_
 0215ab84 34 a _ZN24ActorLobarrierShield_150C1EP5Actor
-0215abb8 74 a _ZN24ActorLobarrierShield_1508vfunc_00E9RefStructi
+0215abb8 74 a _ZN24ActorLobarrierShield_1508vfunc_00E9RefStructb
 0215ac2c 1c a _ZN24ActorLobarrierShield_1508vfunc_04Ev
 0215ac48 24 a _ZN24ActorLobarrierShield_1508vfunc_0CEP7VecFx32
 0215ac6c 3c a _ZN24ActorLobarrierShield_174C1EP5Actor
@@ -22858,14 +22856,14 @@
 0215c790 14 a
 0215c7a4 28 a _ZN19func_ov063_0215c7c4D1Ev
 0215c7cc 30 a _ZN19func_ov063_0215c7ecD0Ev
-0215c7fc 4c a
-0215c848 1c a
-0215c864 4c a
-0215c8b0 158 a
+0215c7fc 4c a _ZN24UnkStruct_ov063_021641c819func_ov063_0215c81cEPv
+0215c848 1c a _ZN24UnkStruct_ov063_021641c819func_ov063_0215c868Ev
+0215c864 4c a _ZN24UnkStruct_ov063_021641c819func_ov063_0215c884Ev
+0215c8b0 158 a _ZN24UnkStruct_ov063_021641c819func_ov063_0215c8d0Ev
 0215ca08 24 a _ZN24UnkStruct_ov059_021641c819func_ov063_0215ca28Ev
-0215ca2c 14 a
-0215ca40 118 a
-0215cb58 38 a
+0215ca2c 14 a _ZN24UnkStruct_ov063_021641c819func_ov063_0215ca4cEi
+0215ca40 118 a _ZN24UnkStruct_ov063_021641c819func_ov063_0215ca60Ei
+0215cb58 38 a _ZN24UnkStruct_ov063_021641c819func_ov063_0215cb78Ev
 0215cb90 80 a
 0215cc10 114 a
 0215cd24 20 a
@@ -22883,7 +22881,7 @@
 0215d8a8 4 a
 0215d8ac 4 a
 0215d8b0 1c a
-0215d8cc 6c a
+0215d8cc 6c a _ZN24UnkStruct_ov063_021641c819func_ov063_0215d8ecEv
 0215d938 68 a
 0215d9a0 168 a
 0215db08 80 a
@@ -25224,7 +25222,7 @@
 0215ff98 4 a _ZN14ActorTearLight19func_ov071_0215ffb8Ev
 0215ff9c 44 a _ZN14ActorTearLight19func_ov071_0215ffbcEv
 0215ffe0 38 a _ZN18ActorTearLight_194C2EP14ActorTearLight
-02160018 40 a _ZN18ActorTearLight_1948vfunc_00E9RefStructi
+02160018 40 a _ZN18ActorTearLight_1948vfunc_00E9RefStructb
 02160058 1c a _ZN18ActorTearLight_1948vfunc_04Ev
 02160074 24 a _ZN18ActorTearLight_1948vfunc_0CEP7VecFx32
 02160098 1c a _ZN18ActorTearLight_1948vfunc_08Ev
@@ -27301,8 +27299,8 @@
 0215853c 1c a _ZN19func_ov082_0215855cD0Ev
 02158558 dc a
 02158634 104 a _ZN18PlayerLinkActor_A019func_ov082_02158654Ev
-02158738 b8 a
-021587f0 34 a
+02158738 b8 a _ZN18PlayerLinkActor_A019func_ov082_02158758Ei
+021587f0 34 a _ZN18PlayerLinkActor_A019func_ov082_02158810Ei
 02158838 50 a __sinit_ov082_02158838
 02158888 50 a __sinit_ov082_02158888
 021588d8 50 a __sinit_ov082_021588d8
@@ -31077,7 +31075,7 @@
 0216ccb8 14 t
 0216cccc 94 a
 0216cd60 a4 a
-0216ce04 3c a _ZN15PlayerLinkActor19func_ov093_0216ce24EPi
+0216ce04 3c a _ZN15PlayerLinkActor19func_ov093_0216ce24EPK7VecFx32
 0216ce40 1bc t _ZN16PlayerZeldaActorC1EPvP21UnkStruct_027e0ce0_40P25UnkStruct_027e0ce0_40_150Pj
 0216cffc b6 t _ZN16PlayerZeldaActorD1Ev
 0216d0b4 8c t _ZN15PlayerActorBase19func_ov093_0216d0d4Ev
@@ -31115,7 +31113,7 @@
 0216e8b4 10 a
 0216e8c4 10 a
 0216e8d4 1d0 a
-0216eaa4 7d0 a _ZN15PlayerActorBase19func_ov093_0216eac4EiiP6SpherePvi
+0216eaa4 7d0 a _ZN15PlayerActorBase19func_ov093_0216eac4EiiP6SpherePK7VecFx32i
 0216f274 10 a
 0216f284 10 a _ZN15PlayerActorBase19func_ov093_0216f2a4Ev
 0216f294 84 a
@@ -31133,7 +31131,7 @@
 0216f65c 10 t
 0216f66c 7c t
 0216f6e8 12 t
-0216f6fc 50 t _ZN15PlayerActorBase19func_ov093_0216f71cEPi
+0216f6fc 50 t _ZN15PlayerActorBase19func_ov093_0216f71cEPK7VecFx32
 0216f74c c t
 0216f758 78 a
 0216f7d0 7c a
@@ -31523,15 +31521,15 @@
 0216992c a0 a _ZN12ActorUnkSYRN19func_ov094_0216994cEv
 021699cc 138 a _ZN12ActorUnkSYRN19func_ov094_021699ecEv
 02169b04 100 a _ZN12ActorUnkSYRN19func_ov094_02169b24Ev
-02169c04 8 a _ZN12ActorUnkSYRN19func_ov094_02169c24Ev
+02169c04 8 a _ZN24UnkStruct_ov094_0217728c8vfunc_30Ev
 02169c0c 18 a _ZN12ActorUnkSYRN19func_ov094_02169c2cEv
 02169c24 b8 a _ZN12ActorUnkSYRN19func_ov094_02169c44Ev
 02169cdc d4 a _ZN12ActorUnkSYRN19func_ov094_02169cfcEv
 02169db0 e4 a _ZN12ActorUnkSYRN19func_ov094_02169dd0Ev
 02169e94 a0 a _ZN12ActorUnkSYRN19func_ov094_02169eb4Ev
 02169f34 a8 a _ZN12ActorUnkSYRN19func_ov094_02169f54Ev
-02169fdc 24 a _ZN12ActorUnkSYRN19func_ov094_02169ffcEv
-0216a000 10 a _ZN12ActorUnkSYRN19func_ov094_0216a020Ev
+02169fdc 24 a _ZN24UnkStruct_ov094_0217728c8vfunc_3CEv
+0216a000 10 a _ZN24UnkStruct_ov094_0217728c8vfunc_38Eii
 0216a010 1c a _ZN12ActorUnkSYRN19func_ov094_0216a030Ev
 0216a02c 24 a _ZN12ActorUnkSYRN19func_ov094_0216a04cEv
 0216a050 2c a _ZN12ActorUnkSYRN19func_ov094_0216a070Ev
@@ -31539,34 +31537,34 @@
 0216a098 28 a _ZN12ActorUnkSYRN19func_ov094_0216a0b8Ev
 0216a0c0 20 a _ZN12ActorUnkSYRND2Ev
 0216a0e0 14 a _ZN19ActorProfileUnkSYRND1Ev
-0216a0f4 38 a
-0216a12c 1d4 a
+0216a0f4 38 a _ZN24UnkStruct_ov094_021776708vfunc_1CEP16G3d_RenderState_
+0216a12c 1d4 a _ZN24UnkStruct_ov094_021776008vfunc_04E9RefStructiiPi
 0216a300 c a _ZN19ActorProfileUnkSTTG10GetProfileEv
 0216a30c 24 a _ZN19ActorProfileUnkSTTG6CreateEv
 0216a330 4c a _ZN19ActorProfileUnkSTTGC1Ev
 0216a37c 104 a _ZN12ActorUnkSTTGC1Ev
-0216a480 14 a _ZN12ActorUnkSTTG19func_ov094_0216a4a0Ev
+0216a480 14 a _ZN24UnkStruct_ov094_02177670D1Ev
 0216a494 20 a _ZN12ActorUnkSTTGD1Ev
 0216a4b4 28 a _ZN12ActorUnkSTTGD0Ev
-0216a4dc d8 a _ZN12ActorUnkSTTG19func_ov094_0216a4fcEv
-0216a5b4 2c a _ZN12ActorUnkSTTG19func_ov094_0216a5d4Ev
-0216a5e0 14c a _ZN12ActorUnkSTTG19func_ov094_0216a600Ev
-0216a72c 14 a _ZN12ActorUnkSTTG19func_ov094_0216a74cEv
-0216a740 8 a _ZN12ActorUnkSTTG19func_ov094_0216a760Ev
-0216a748 20 a _ZN12ActorUnkSTTG19func_ov094_0216a768Ev
-0216a768 c4 a _ZN12ActorUnkSTTG19func_ov094_0216a788Ev
+0216a4dc d8 a _ZN12ActorUnkSTTG4InitEi
+0216a5b4 2c a _ZN24UnkStruct_ov094_021776108vfunc_08EPK24UnkStruct_ov031_020f3310i
+0216a5e0 14c a _ZN12ActorUnkSTTG5SetupEv
+0216a72c 14 a _ZN24UnkStruct_ov094_02177610D1Ev
+0216a740 8 a _ZN12ActorUnkSTTG19func_ov094_0216a760E18ActorUnkSTTGState_
+0216a748 20 a _ZN12ActorUnkSTTG8vfunc_24Ev
+0216a768 c4 a _ZN12ActorUnkSTTG6UpdateEv
 0216a82c 24 a _ZN12ActorUnkSTTG19func_ov094_0216a84cEv
 0216a850 b8 a _ZN12ActorUnkSTTG19func_ov094_0216a870Ev
 0216a908 150 a _ZN12ActorUnkSTTG19func_ov094_0216a928Ev
 0216aa58 6c a _ZN12ActorUnkSTTG19func_ov094_0216aa78Ev
-0216aac4 50 a _ZN12ActorUnkSTTG19func_ov094_0216aae4Ev
+0216aac4 50 a _ZN12ActorUnkSTTG8vfunc_2CEi
 0216ab14 274 a _ZN12ActorUnkSTTG19func_ov094_0216ab34Ev
 0216ad88 118 a _ZN12ActorUnkSTTG19func_ov094_0216ada8Ev
-0216aea0 28 a _ZN12ActorUnkSTTG19func_ov094_0216aec0Ev
+0216aea0 28 a _ZN12ActorUnkSTTG19func_ov094_0216aec0EP7VecFx32PS_
 0216aec8 268 a _ZN12ActorUnkSTTG19func_ov094_0216aee8Ev
-0216b130 38 a _ZN12ActorUnkSTTG19func_ov094_0216b150Ev
-0216b168 1c a _ZN12ActorUnkSTTG19func_ov094_0216b188Ev
-0216b184 1c a _ZN12ActorUnkSTTG19func_ov094_0216b1a4Ev
+0216b130 38 a _ZN12ActorUnkSTTG19func_ov094_0216b150EP7VecFx32PS_
+0216b168 1c a _ZN24UnkStruct_ov094_02177670D0Ev
+0216b184 1c a _ZN24UnkStruct_ov094_02177610D0Ev
 0216b1a0 14 a _ZN19ActorProfileUnkSTTGD1Ev
 0216b1b4 b0 a
 0216b264 c a _ZN19ActorProfileUnkPCTG10GetProfileEv
@@ -31641,16 +31639,16 @@
 0216de54 24 a _ZN19ActorProfileUnkFBRG6CreateEv
 0216de78 3c a _ZN19ActorProfileUnkFBRGC1Ev
 0216deb4 c0 a _ZN12ActorUnkFBRGC1Ev
-0216df74 14 a _ZN12ActorUnkFBRG19func_ov094_0216df94Ev
-0216df88 2e8 a _ZN12ActorUnkFBRG19func_ov094_0216dfa8Ev
-0216e270 14 a _ZN12ActorUnkFBRG19func_ov094_0216e290Ev
-0216e284 8 a _ZN12ActorUnkFBRG19func_ov094_0216e2a4Ev
-0216e28c 28 a _ZN12ActorUnkFBRG19func_ov094_0216e2acEv
-0216e2b4 20 a _ZN12ActorUnkFBRG19func_ov094_0216e2d4Ev
-0216e2d4 c a _ZN12ActorUnkFBRG19func_ov094_0216e2f4Ev
-0216e2e0 1c a _ZN12ActorUnkFBRGD0Ev
+0216df74 14 a _ZN15ActorUnkFBRG_F4D1Ev
+0216df88 2e8 a _ZN12ActorUnkFBRG4InitEi
+0216e270 14 a _ZN12ActorUnkFBRG6UpdateEv
+0216e284 8 a _ZN12ActorUnkFBRG8vfunc_54Ei
+0216e28c 28 a _ZN12ActorUnkFBRG8vfunc_2CEi
+0216e2b4 20 a _ZN27ActorProfile_ov094_021779848vfunc_18Ev
+0216e2d4 c a _ZN27ActorProfile_ov094_021779848vfunc_10Ev
+0216e2e0 1c a _ZN15ActorUnkFBRG_F4D0Ev
 0216e2fc 30 a _ZN12ActorUnkFBRGD1Ev
-0216e32c 38 a _ZN12ActorUnkFBRG19func_ov094_0216e34cEv
+0216e32c 38 a _ZN12ActorUnkFBRGD0Ev
 0216e364 20 a _ZN19ActorProfileUnkFBRGD1Ev
 0216e384 c a _ZN19ActorProfileUnkKOTA10GetProfileEv
 0216e390 24 a _ZN19ActorProfileUnkKOTA6CreateEv
@@ -31927,7 +31925,7 @@
 021767c0 5c a __sinit_ov094_021767c0
 0217681c 50 a __sinit_ov094_0217681c
 0217686c 50 a __sinit_ov094_0217686c
-021768bc 50 a __sinit_ov094_021768bc
+021768bc 50 a __sinit_ActorUnkFBRG.cpp
 0217690c 50 a __sinit_ActorUnkKOTA.cpp
 0217695c 60 a __sinit_ov094_0217695c
 021769bc 50 a __sinit_ov094_021769bc
@@ -31947,11 +31945,11 @@
 02179b00 24 a
 02179b24 40 t
 02179b64 24 t
-02179b88 40 t
+02179b88 40 t _ZN28PlayerLinkActor_A0_10_14_18C19func_ov095_02179ba8Ev
 02179bc8 b0 t
 02179c78 c a
 02179c84 2c t
-02179cb0 28 t
+02179cb0 28 t _ZN28PlayerLinkActor_A0_10_14_17419func_ov095_02179cd0Ev
 02179cd8 12 t
 02179cec 12 t
 02179d00 1a t
@@ -32066,16 +32064,16 @@
 02180790 140 a
 021808d0 14 a _ZN19func_ov095_021808f0D1Ev
 021808e4 1c a _ZN19func_ov095_02180904D0Ev
-02180900 138 t
+02180900 138 t _ZN24PlayerLinkActor_A0_10_14C1Ev
 02180a38 24 t
 02180a5c 1a t
 02180a78 1c t
 02180a94 10 t
-02180aa4 3c a
-02180ae0 70 a
-02180b50 50 a
+02180aa4 3c a _ZN24PlayerLinkActor_A0_10_1419func_ov095_02180ac4Ev
+02180ae0 70 a _ZN24PlayerLinkActor_A0_10_1419func_ov095_02180b00Ev
+02180b50 50 a _ZN24PlayerLinkActor_A0_10_1419func_ov095_02180b70Ev
 02180ba0 74 t
-02180c14 90 a
+02180c14 90 a _ZN24PlayerLinkActor_A0_10_1419func_ov095_02180c34Ev
 02180ca4 50 a
 
 [ov096]
@@ -32372,7 +32370,7 @@
 02183270 48 t _ZN21PlayerLinkActor_A0_1C19func_ov101_02183290Ev
 021832b8 50 t _ZN30UnkStruct_027e09a4_54_Derived1C2EPi
 02183308 134 t _ZN30UnkStruct_027e09a4_54_Derived18vfunc_0CEv
-0218343c 2 t _ZN30UnkStruct_027e09a4_54_Derived18vfunc_10EP26UnkStruct_StackTitleScreen
+0218343c 2 t _ZN30UnkStruct_027e09a4_54_Derived18vfunc_10EP13TextureLoader
 02183440 c t _ZN30UnkStruct_027e09a4_54_Derived1D1Ev
 0218344c 12 t _ZN30UnkStruct_027e09a4_54_Derived1D0Ev
 02183460 68 t _ZN14MapManagerLandC1EP13CourseManager
@@ -32494,7 +32492,7 @@
 02187368 40 a
 021873a8 110 a
 021874b8 110 a
-021875c8 3c a
+021875c8 3c a _ZN17ActorItemWhip_248C1Ev
 02187604 48 a
 0218764c a4 a
 021876f0 c4 a
@@ -32504,7 +32502,7 @@
 0218785c 30 a
 0218788c 50 a
 021878dc 60 a
-0218793c 50 a
+0218793c 50 a _ZN17ActorItemWhip_24CC1Ev
 0218798c 128 a
 02187ab4 8dc a
 02188390 38 a
@@ -32524,31 +32522,31 @@
 02188a14 2e0 a
 02188cf4 e4 a
 02188dd8 50 a
-02188e28 c a _ZN19ActorProfileUnkITWP10GetProfileEv
-02188e34 24 a _ZN19ActorProfileUnkITWP6CreateEv
-02188e58 44 a _ZN19ActorProfileUnkITWPC1Ev
-02188e9c 4c a _ZN12ActorUnkITWP19func_ov105_02188ebcEv
-02188ee8 5c a _ZN12ActorUnkITWP19func_ov105_02188f08Ev
-02188f44 14 a _ZN12ActorUnkITWP19func_ov105_02188f64Ev
-02188f58 10 a _ZN12ActorUnkITWP19func_ov105_02188f78Ev
-02188f68 10 a _ZN12ActorUnkITWP19func_ov105_02188f88Ev
-02188f78 2e8 a _ZN12ActorUnkITWP19func_ov105_02188f98Ev
-02189260 4 a _ZN12ActorUnkITWP19func_ov105_02189280Ev
-02189264 2a8 a _ZN12ActorUnkITWP19func_ov105_02189284Ev
-0218950c 294 a _ZN12ActorUnkITWP19func_ov105_0218952cEv
-021897a0 630 a _ZN12ActorUnkITWP19func_ov105_021897c0Ev
-02189dd0 3c a _ZN12ActorUnkITWP19func_ov105_02189df0Ev
-02189e0c 64 a _ZN12ActorUnkITWP19func_ov105_02189e2cEv
-02189e70 34 a _ZN12ActorUnkITWP19func_ov105_02189e90Ev
-02189ea4 34 a _ZN12ActorUnkITWP19func_ov105_02189ec4Ev
-02189ed8 30 a _ZN12ActorUnkITWP19func_ov105_02189ef8Ev
-02189f08 58 a _ZN12ActorUnkITWP19func_ov105_02189f28Ev
-02189f60 48 a _ZN12ActorUnkITWP19func_ov105_02189f80Ev
-02189fa8 48 a _ZN12ActorUnkITWP19func_ov105_02189fc8Ev
-02189ff0 34 a _ZN12ActorUnkITWP19func_ov105_0218a010Ev
-0218a024 34 a _ZN12ActorUnkITWP19func_ov105_0218a044Ev
-0218a058 84 a _ZN12ActorUnkITWP19func_ov105_0218a078Ev
-0218a0dc 14 a _ZN19ActorProfileUnkITWPD1Ev
+02188e28 c a _ZN20ActorProfileItemWhip10GetProfileEv
+02188e34 24 a _ZN20ActorProfileItemWhip6CreateEv
+02188e58 44 a _ZN20ActorProfileItemWhipC1Ev
+02188e9c 4c a _ZN13ActorItemWhip19func_ov105_02188ebcEv
+02188ee8 5c a _ZN13ActorItemWhip4InitEi
+02188f44 14 a _ZN13ActorItemWhip8vfunc_58Ev
+02188f58 10 a _ZN13ActorItemWhip6UpdateEv
+02188f68 10 a _ZN13ActorItemWhip8vfunc_24Ev
+02188f78 2e8 a _ZN13ActorItemWhip8vfunc_54Ev
+02189260 4 a _ZN13ActorItemWhip8vfunc_2CEi
+02189264 2a8 a _ZN13ActorItemWhip19func_ov105_02189284Ev
+0218950c 294 a _ZN13ActorItemWhip19func_ov105_0218952cEv
+021897a0 630 a _ZN13ActorItemWhip19func_ov105_021897c0Ev
+02189dd0 3c a _ZN13ActorItemWhip19func_ov105_02189df0Ev
+02189e0c 64 a _ZN13ActorItemWhip19func_ov105_02189e2cEv
+02189e70 34 a _ZN13ActorItemWhip19func_ov105_02189e90Ev
+02189ea4 34 a _ZN13ActorItemWhip19func_ov105_02189ec4Ev
+02189ed8 30 a _ZN13ActorItemWhip19func_ov105_02189ef8Ev
+02189f08 58 a _ZN13ActorItemWhip19func_ov105_02189f28Ev
+02189f60 48 a _ZN13ActorItemWhip19func_ov105_02189f80E9RefStruct
+02189fa8 48 a _ZN13ActorItemWhip19func_ov105_02189fc8E9RefStruct
+02189ff0 34 a _ZN13ActorItemWhip19func_ov105_0218a010Ev
+0218a024 34 a _ZN13ActorItemWhip19func_ov105_0218a044Ev
+0218a058 84 a _ZN13ActorItemWhip19func_ov105_0218a078Ev
+0218a0dc 14 a _ZN20ActorProfileItemWhipD1Ev
 0218a1ac 88 a __sinit_ov105_0218a1ac
 
 [ov106]
@@ -32643,7 +32641,7 @@
 02185290 16c a
 021853fc 2e0 a
 021856dc 54 a
-02185730 1c a
+02185730 1c a _ZN21LinkStateItemPanFlute19func_ov108_02185750Eiii
 0218574c 78 a
 021857c4 40 a
 02185804 30 a _ZN19func_ov108_02185824D1Ev
@@ -32674,9 +32672,9 @@
 02184dbc a0 a _ZN9PlayerGetC1EP21PlayerLinkActor_A0_84
 02184e5c c4 a _ZN9PlayerGetD1Ev
 02184f20 cc a _ZN9PlayerGetD0Ev
-02184fec 5d8 a _ZN9PlayerGet8vfunc_0CEP35UnkStruct_PlayerGet_vfunc_0C_param1
-021855c4 6d0 a _ZN9PlayerGet8vfunc_10Eii
-02185c94 7c a _ZN9PlayerGet8vfunc_18Eiii
+02184fec 5d8 a _ZN9PlayerGet8vfunc_0CEPK35UnkStruct_PlayerGet_vfunc_0C_param1
+021855c4 6d0 a _ZN9PlayerGet8vfunc_10E10LinkState_i
+02185c94 7c a _ZN9PlayerGet8vfunc_18Ei10LinkState_i
 02185d10 c a _ZN22UnkStruct_PlayerGet_ecC1Ev
 02185d1c 66 t _ZN21UnkStruct_027e0ce0_3419func_ov110_02185d3cEi
 02185d84 10 a _ZN11ItemManager16GetBmgIDFromItemEi
@@ -32720,12 +32718,12 @@
 02184ae4 58 a _ZN17PlayerSceneChangeD1Ev
 02184b3c 60 a _ZN17PlayerSceneChangeD0Ev
 02184b9c 58 a _ZN17PlayerSceneChange19func_ov112_02184bbcEs
-02184bf4 b68 a _ZN17PlayerSceneChange8vfunc_0CEP35UnkStruct_PlayerGet_vfunc_0C_param1
-0218575c 80c a _ZN17PlayerSceneChange8vfunc_10Eii
+02184bf4 b68 a _ZN17PlayerSceneChange8vfunc_0CEPK35UnkStruct_PlayerGet_vfunc_0C_param1
+0218575c 80c a _ZN17PlayerSceneChange8vfunc_10E10LinkState_i
 02185f68 84 a _ZN17PlayerSceneChange8vfunc_1CEP7VecFx32
 02185fec 40 a _ZN18PlayerSceneChange2C1EP21PlayerLinkActor_A0_84
-0218602c 25c a _ZN18PlayerSceneChange28vfunc_0CEP35UnkStruct_PlayerGet_vfunc_0C_param1
-02186288 208 a _ZN18PlayerSceneChange28vfunc_10Eii
+0218602c 25c a _ZN18PlayerSceneChange28vfunc_0CEPK35UnkStruct_PlayerGet_vfunc_0C_param1
+02186288 208 a _ZN18PlayerSceneChange28vfunc_10E10LinkState_i
 02186490 14 a _ZN18PlayerSceneChange2D1Ev
 021864a4 1c a _ZN18PlayerSceneChange2D0Ev
 

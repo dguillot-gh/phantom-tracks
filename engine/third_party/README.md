@@ -13,5 +13,8 @@ Each component keeps its own licence.
 Developer-only, not in the build: the [zeldaret/ph](https://github.com/zeldaret/ph) and
 [zeldaret/st](https://github.com/zeldaret/st) decomps' dsd configurations are the sources of
 `games/ph/frontend/config/azee/functions.txt` and `games/st/frontend/config/bk*/functions.txt` (addresses, sizes and
-names only), imported with `tools/import_dsd.py`. Spirit Tracks's names were last brought up to date from zeldaret/st
-commit 00c6fc7 (2026-11-27): names only, every address, size and mode unchanged.
+names only), imported with `tools/import_dsd.py`. Last brought up to date on 2026-12-18: Spirit Tracks from zeldaret/st
+commit aba915a (2026-12-17), about 300 functions newly named and 300 renamed in each release, and three boundary fixes in
+each (a 4-byte piece joined to the function before it at 0x0202A2A8 and in ov031, a 20-byte one at 0x0203D230 dropped,
+and ov045's `LinkStateGrabbed` function split in two; no hook or region is at any of them); Phantom Hourglass from
+zeldaret/ph commit f0799bd (2026-10-09), unchanged.
