@@ -2300,6 +2300,8 @@ private:
             gl_->screen(frame, 0, r, true, false, false, ntr::kSingleMapV0, ntr::kSingleMapV1, ntr::kSingleMapU0,
                         ntr::kSingleMapU1);
         }
+        bool map_shown = false;
+        ntr::Rect map_r{};
         if (!single && v.top_shown != v.bottom_shown && !two_displays && ntr::pad::map_w.load() > 0 && ntr::pad::map_h.load() > 0 && !hud_gone && !dual_3d_) {
             const int layer = v.top_shown ? 1 : 0;
             const int layer_extra = layer_wide(layer) ? extra : 0;
@@ -2339,8 +2341,10 @@ private:
             ntr::minimap_frame(*gl_, r, ntr::pad::map_hot.load(), float(w), float(h), ui,
                                hint_keys.place);  // (the phone's pad draws its own)
 #endif
+            map_shown = true;
+            map_r = r;
         }
-        if (view.showcase && !single && !story_view) {
+        if (view.showcase && !single && !story) {
             turn_sand();
             float pic_x0 = float(w), pic_x1 = 0.0f;
             if (v.top_shown) pic_x0 = std::min(pic_x0, v.top.x), pic_x1 = std::max(pic_x1, v.top.x + v.top.w);
@@ -2350,9 +2354,9 @@ private:
                 auto try_side = [&](float sx, float sw) -> bool {
                     if (sw < 120.0f * ui) return false;
                     float sy0 = 16.0f * ui, sy1 = float(h) - 16.0f * ui;
-                    if (map_on && r.x < sx + sw && r.x + r.w > sx) {
-                        if (r.y + r.h * 0.5f < float(h) * 0.5f) sy0 = std::max(sy0, r.y + r.h + 16.0f * ui);
-                        else sy1 = std::min(sy1, r.y - 16.0f * ui);
+                    if (map_shown && map_r.x < sx + sw && map_r.x + map_r.w > sx) {
+                        if (map_r.y + map_r.h * 0.5f < float(h) * 0.5f) sy0 = std::max(sy0, map_r.y + map_r.h + 16.0f * ui);
+                        else sy1 = std::min(sy1, map_r.y - 16.0f * ui);
                     }
                     return (sy1 - sy0) >= 150.0f * ui && draw_showcase({sx, sy0, sw, sy1 - sy0}, ui, 0xFF8B7344u);
                 };
@@ -3783,7 +3787,7 @@ int main(int argc, char** argv) {
     int warp_map_arg = 0, warp_entrance_arg = 0;
     bool join_screens_arg = false;
     bool fullscreen_arg = false, unpaced = false, read_only_save = false, continue_arg = false, wide_arg = false, wide21_arg = false, wide1610_arg = false;
-    bool fps_probe_arg = false, hd_text_arg = false, setup_arg = false, no_launcher_arg = false;
+    bool fps_probe_arg = false, hd_text_arg = false, showcase_arg = false, setup_arg = false, no_launcher_arg = false;
     int migrate_arg = 0;
     Migration migration;
     bool perf_log_arg = false;
@@ -3845,6 +3849,7 @@ int main(int argc, char** argv) {
             }
         }
         else if (a == "--hd-text") hd_text_arg = true;
+        else if (a == "--showcase") showcase_arg = true;
         else if (a == "--showcase") settings.showcase = true;
         else if (a == "--join-screens") join_screens_arg = true;
         else if (a == "--setup") setup_arg = true;
@@ -3995,6 +4000,7 @@ int main(int argc, char** argv) {
     if (fixes_arg >= 0 && fixes_arg <= 3) settings.fixes = fixes_arg;
     if (language_arg >= kLangAuto) settings.language = language_arg;
     if (hd_text_arg) settings.hd_text = true;
+    if (showcase_arg) settings.showcase = true;
     if (join_screens_arg) settings.join_screens = true;
     if (interpolate_arg) settings.frame_rate = 1;
     if (frame_rate_arg == "off" || frame_rate_arg == "0") settings.frame_rate = 0;
