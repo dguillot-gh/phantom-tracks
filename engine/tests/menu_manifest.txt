@@ -27,6 +27,8 @@ ph GRAPHICS main graphics.textures choice Texture filter
 ph GRAPHICS main graphics.fixes choice 3D fixes
 ph GRAPHICS main graphics.frame_rate choice 3D frame rate
 ph GRAPHICS main graphics.wide choice Widescreen
+ph GRAPHICS main graphics.cinema_bars choice Cinema bars
+ph GRAPHICS main graphics.cinema_dof choice Depth of field
 ph CONTROLS main controls.mode choice Controls
 ph CONTROLS main controls.pad_play toggle Button actions
 ph CONTROLS main controls.button_text toggle Button names in text
@@ -122,6 +124,8 @@ st GRAPHICS main graphics.textures choice Texture filter
 st GRAPHICS main graphics.fixes choice 3D fixes
 st GRAPHICS main graphics.frame_rate choice 3D frame rate
 st GRAPHICS main graphics.wide choice Widescreen
+st GRAPHICS main graphics.cinema_bars choice Cinema bars
+st GRAPHICS main graphics.cinema_dof choice Depth of field
 st CONTROLS main controls.mode choice Controls
 st CONTROLS main controls.pad_play toggle Button actions
 st CONTROLS main controls.button_text toggle Button names in text

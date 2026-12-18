@@ -44,6 +44,8 @@ struct MenuState {
     int fixes = 0;             // 3D fixes, bits: 1 fewer seams (GPU renderer), 2 stable textures
     bool interp = false;       // 3D at 60 fps by blending the game's 30 fps 3D (synced with frame_rate > 0)
     int frame_rate = 0;        // 3D frame rate: 0 Off, 1 60, 2 120, 3 144, 4 165, 5 240
+    int cinema_bars = 0;       // Cinema bars on the 3D view: 0 Off, 1 Cutscenes, 2 Always
+    int cinema_dof = 0;        // Depth of field (OpenGL renderer): 0 Off, 1 Cutscenes, 2 Always
     bool compute = false;      // with gpu: the compute-shader renderer (texture filtering is unavailable)
     int language = -1;         // DS firmware language: -1 auto (system locale), 1 EN, 2 FR, 3 DE, 4 IT, 5 ES
     bool europe = false;       // a Europe ROM (AZEP, BKIP): also carries German and Italian
@@ -162,7 +164,7 @@ enum MenuRowId {
     kRowResume, kRowContinue, kRowReport, kRowQuit, kRowLanguage, kRowMenuPause, kRowShip, kRowTrain, kRowTrainDetent, kRowTrainQueue,
     kRowAutoDuet, kRowFluteSong, kRowLid,
     kRowScreen, kRowFullscreen, kRowPicture, kRowHdText, kRowSubtitles, kRowMinimap, kRowMinimapEdit, kRowFps,
-    kRowRenderer, kRowResolution, kRowTextures, kRowFixes, kRowFrameRate, kRowWide,
+    kRowRenderer, kRowResolution, kRowTextures, kRowFixes, kRowFrameRate, kRowWide, kRowCinemaBars, kRowCinemaDof,
     kRowPadMode, kRowPadPlay, kRowStick, kRowPointerSpeed, kRowChoiceSelect, kRowAimMode, kRowAimSpeed, kRowItemHold,
     kRowPadLayout, kRowPadPage, kRowKeyLayout, kRowKeyPage, kRowBindReset,
     kRowPadBind0, kRowPadBindLast = kRowPadBind0 + kDsButtons - 1, kRowPadReset,

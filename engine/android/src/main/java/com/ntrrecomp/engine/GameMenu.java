@@ -1260,6 +1260,21 @@ final class GameMenu {
                     pad.setWide(mode);
                 });
         if (cfg.wideHelp != null && !cfg.wideHelp.isEmpty()) wide.help(cfg.wideHelp);
+
+        final int cinemaBars = ScopedPrefs.getCinemaBars(prefs);
+        final int cinemaDof = ScopedPrefs.getCinemaDof(prefs);
+        final Item barsItem = choiceRow(list, "graphics.cinema_bars", null, ScopedPrefs.CINEMA_NAMES,
+                hardware ? cinemaBars : 0, new boolean[] {true, hardware, hardware}, i -> {
+                    prefs.edit().putInt("cinema_bars", i).apply();
+                    NativeInput.nativeSetCinema(i, ScopedPrefs.getCinemaDof(prefs));
+                });
+        if (!hardware) barsItem.disable("Needs a GPU renderer. " + MenuRows.get("graphics.cinema_bars").help);
+        final Item dofItem = choiceRow(list, "graphics.cinema_dof", null, ScopedPrefs.CINEMA_NAMES,
+                opengl ? cinemaDof : 0, new boolean[] {true, opengl, opengl}, i -> {
+                    prefs.edit().putInt("cinema_dof", i).apply();
+                    NativeInput.nativeSetCinema(ScopedPrefs.getCinemaBars(prefs), i);
+                });
+        if (!opengl) dofItem.disable("Needs the OpenGL renderer. " + MenuRows.get("graphics.cinema_dof").help);
     }
 
     // ---- CONTROLS ---------------------------------------------------------------------------------------------------

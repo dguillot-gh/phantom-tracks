@@ -349,6 +349,22 @@ void graphics_rows(const MenuState& s, std::vector<MenuRow>& out) {
         out.push_back(std::move(r));
     }
 #endif
+    {
+        r = choice(kRowCinemaBars, "graphics.cinema_bars", "Cinema bars", {"Off", "Cutscenes", "Always"},
+                   s.gpu ? std::clamp(s.cinema_bars, 0, 2) : 0,
+                   "Black bars above and below the 3D picture (down to 2.39:1), behind dialogue text and the HUD.",
+                   {true, s.gpu, s.gpu});
+        r.section = "CINEMA";
+        if (!s.gpu) r.reason = "Needs a GPU renderer.";
+        out.push_back(std::move(r));
+        const bool dof_ok = s.gpu && !s.compute;
+        r = choice(kRowCinemaDof, "graphics.cinema_dof", "Depth of field", {"Off", "Cutscenes", "Always"},
+                   dof_ok ? std::clamp(s.cinema_dof, 0, 2) : 0,
+                   "Blurs the 3D scene away from the middle of the picture, leaving dialogue text and the HUD sharp.",
+                   {true, dof_ok, dof_ok});
+        if (!dof_ok) r.reason = "Needs the OpenGL renderer.";
+        out.push_back(std::move(r));
+    }
 }
 
 void controls_rows(const MenuState& s, std::vector<MenuRow>& out, int capture) {
@@ -785,6 +801,14 @@ MenuResult choose_row(int id, int c, MenuState& s) {
             if (s.wide) s.wide_mode = kWideModes[c];
             break;
 #endif
+        case kRowCinemaBars:
+            if (c != 0 && !s.gpu) return MenuResult::None;
+            s.cinema_bars = std::clamp(c, 0, 2);
+            break;
+        case kRowCinemaDof:
+            if (c != 0 && (!s.gpu || s.compute)) return MenuResult::None;
+            s.cinema_dof = std::clamp(c, 0, 2);
+            break;
         case kRowPadMode: s.pad_mode = std::clamp(c, 0, 2); break;
         case kRowPadPlay:
             if (c == 1 && s.rom_patched) return MenuResult::None;
