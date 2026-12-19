@@ -1054,7 +1054,7 @@ final class GameMenu {
             final int cur = prefs.getInt("clock", -1);
             final int shownHour = cur >= 0 && cur <= 23 ? cur : java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
             final String val = cur >= 0 && cur <= 23 ? String.format(Locale.US, "%02d:00", shownHour) : "Real";
-            stepperRow(list, "game.clock", null, val, cur >= 0 ? "Real" : "Fix", false, d -> {
+            stepperRow(list, "game.clock", null, val, cur >= 0 ? "Real" : "Fix", true, d -> {
                 final int next = (shownHour + (d < 0 ? 23 : 1)) % 24;
                 prefs.edit().putInt("clock", next).apply();
                 NativeInput.nativeSetClockHour(next);
