@@ -39,6 +39,8 @@ const PadName kPadNames[kPadCount] = {
     {"down", "D-pad down"},
     {"left", "D-pad left"},
     {"right", "D-pad right"},
+    {"lt", "Left Trigger (LT / L2)"},
+    {"rt", "Right Trigger (RT / R2)"},
 };
 
 // SDL scancodes (USB HID usage ids) of the default keys.
@@ -70,7 +72,7 @@ const char* pad_label(int pad) { return pad >= 0 && pad < kPadCount ? kPadNames[
 
 const char* pad_short(int pad) {
     static const char* const kShort[kPadCount] = {"Bottom", "Right", "Left", "Top", "Select", "Guide", "Start", "L3",
-                                                  "R3", "LB", "RB", "D-Up", "D-Down", "D-Left", "D-Right"};
+                                                  "R3", "LB", "RB", "D-Up", "D-Down", "D-Left", "D-Right", "LT", "RT"};
     return pad >= 0 && pad < kPadCount ? kShort[pad] : "-";
 }
 
