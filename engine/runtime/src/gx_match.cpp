@@ -435,6 +435,98 @@ Linear blend_linear(const std::vector<Entry>& a, size_t ia, std::vector<Entry>& 
     return Linear::Blended;
 }
 
+// The camera, blended element-wise (see blend): the matrix in out[ib], between a[ia] and what out[ib] holds of the new
+// scene in b[ib], by fraction t from a. Its elements are rounded, and what it draws is far from the world's origin: in
+// Phantom Hourglass's sea the ship is 1.25 units from the camera and 90 from the origin, so a rotation element off by
+// half of 1/4096 moved the ship by most of a DS pixel, in the blended frames only (it wobbled as the camera turned).
+// So, as the game builds it: the rotation rounded, and then the translation that puts the (exactly blended) eye at the
+// view's origin, where the rounding moves nothing. False (element-wise then) when it is not a rotation and a
+// translation.
+bool blend_camera(const std::vector<Entry>& a, size_t ia, const std::vector<Entry>& b, size_t ib, std::vector<Entry>& out,
+                  double t) {
+    int rows[3];
+    const uint8_t op = b[ib].op;
+    if ((op != 0x16 && op != 0x17) || !linear_rows(op, rows)) return false;
+    const int at = op == 0x16 ? 12 : 9;  // the translation's first parameter
+    const auto exact = [&](int p) {
+        const double va = int32_t(a[ia + p].param), vb = int32_t(b[ib + p].param);
+        return va + (vb - va) * t;
+    };
+    if (op == 0x16)
+        for (const int p : {3, 7, 11, 15})
+            if (a[ia + p].param != (p == 15 ? 0x1000u : 0u) || b[ib + p].param != (p == 15 ? 0x1000u : 0u)) return false;
+    Mat3 m;
+    for (int r = 0; r < 3; r++)
+        for (int k = 0; k < 3; k++) m[r][k] = exact(rows[r] + k) / 4096.0;
+    const double d = det(m);
+    if (std::abs(d) < 1e-3) return false;
+    // The eye: the world point e with e M + t = 0 (row vectors), so e = -t M^-1.
+    std::array<double, 3> tr{exact(at), exact(at + 1), exact(at + 2)}, eye{};
+    for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 3; j++) {  // M^-1[j][i] = cofactor[i][j] / d
+            const int i1 = (i + 1) % 3, i2 = (i + 2) % 3, j1 = (j + 1) % 3, j2 = (j + 2) % 3;
+            eye[size_t(i)] -= tr[size_t(j)] * (m[i1][j1] * m[i2][j2] - m[i1][j2] * m[i2][j1]) / d;
+        }
+    const auto put = [&](int p, double v) {
+        out[ib + p].param = uint32_t(int32_t(std::clamp(std::round(v), -2147483648.0, 2147483647.0)));
+    };
+    for (int r = 0; r < 3; r++)
+        for (int k = 0; k < 3; k++) put(rows[r] + k, m[r][k] * 4096.0);
+    for (int k = 0; k < 3; k++) {
+        double v = 0;
+        for (int r = 0; r < 3; r++) v -= eye[size_t(r)] * double(int32_t(out[ib + rows[r] + k].param)) / 4096.0;
+        put(at + k, v);
+    }
+    return true;
+}
+
+// Whether the camera jumped between a[ia] and b[ib]. Checking raw translation measures how far the world origin moved
+// in view space (eye_distance * turn_angle): far from the origin (the train overworld, open sea), a small 1-2 degree
+// turn exceeds kJumpTranslation and triggers a false cut. Check the 3x3 part (and 4x4 w column) plus how far a's eye
+// moved as b sees it (identical to jumped() when the camera does not turn).
+bool camera_jumped(const std::vector<Entry>& a, size_t ia, const std::vector<Entry>& b, size_t ib) {
+    const uint8_t op = b[ib].op;
+    int rows[3];
+    if (a[ia].op != op || (op != 0x16 && op != 0x17) || !linear_rows(op, rows)) return jumped(a, ia, b, ib);
+    if (op == 0x16) {
+        for (const int p : {3, 7, 11, 15})
+            if (a[ia + p].param != (p == 15 ? 0x1000u : 0u) || b[ib + p].param != (p == 15 ? 0x1000u : 0u))
+                return jumped(a, ia, b, ib);
+    }
+    const int n = entry_count(op);
+    const int at = op == 0x16 ? 12 : 9;
+    for (int k = 0; k < n; k++) {
+        const bool translation = k >= at && k < at + 3;
+        if (!translation && std::abs(int64_t(int32_t(b[ib + k].param)) - int32_t(a[ia + k].param)) > kJumpLinear)
+            return true;
+    }
+    Mat3 ma, mb;
+    for (int r = 0; r < 3; r++)
+        for (int k = 0; k < 3; k++) {
+            ma[r][k] = double(int32_t(a[ia + rows[r] + k].param)) / 4096.0;
+            mb[r][k] = double(int32_t(b[ib + rows[r] + k].param)) / 4096.0;
+        }
+    const double d = det(ma);
+    if (std::abs(d) < 1e-6) return jumped(a, ia, b, ib);
+    // World eye of a: ea * ma + ta = 0  =>  ea = -ta * ma^-1.
+    std::array<double, 3> ta, tb, ea{};
+    for (int k = 0; k < 3; k++) {
+        ta[size_t(k)] = double(int32_t(a[ia + at + k].param)) / 4096.0;
+        tb[size_t(k)] = double(int32_t(b[ib + at + k].param)) / 4096.0;
+    }
+    for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 3; j++) {
+            const int i1 = (i + 1) % 3, i2 = (i + 2) % 3, j1 = (j + 1) % 3, j2 = (j + 2) % 3;
+            ea[size_t(i)] -= ta[size_t(j)] * (ma[i1][j1] * ma[i2][j2] - ma[i1][j2] * ma[i2][j1]) / d;
+        }
+    for (int k = 0; k < 3; k++) {
+        double eye_in_b = tb[size_t(k)];
+        for (int r = 0; r < 3; r++) eye_in_b += ea[size_t(r)] * mb[r][k];
+        if (std::abs(eye_in_b) > double(kJumpTranslation) / 4096.0) return true;
+    }
+    return false;
+}
+
 // ---- Halfway switching: what is in one scene only ----
 
 inline bool is_position_op(uint8_t op) { return op >= 0x23 && op <= 0x28; }
@@ -649,9 +741,9 @@ Blend blend(const std::vector<Entry>& a, const std::vector<Entry>& b, std::vecto
             Pairs* cached) {
     // A camera cut: show the new scene as it is.
     const size_t cam_a = camera_load(a), cam_b = camera_load(b);
-    if (cam_a != SIZE_MAX && cam_b != SIZE_MAX && b[cam_b].op == a[cam_a].op &&
-        cam_b + entry_count(b[cam_b].op) <= b.size() &&
-        cam_a + entry_count(a[cam_a].op) <= a.size() && jumped(a, cam_a, b, cam_b)) {
+    const bool cameras = cam_a != SIZE_MAX && cam_b != SIZE_MAX && b[cam_b].op == a[cam_a].op &&
+                         cam_b + entry_count(b[cam_b].op) <= b.size() && cam_a + entry_count(a[cam_a].op) <= a.size();
+    if (cameras && camera_jumped(a, cam_a, b, cam_b)) {
         return {0, 0, true};
     }
     if (projection_jumped(a, b)) return {0, 0, true};
@@ -754,6 +846,10 @@ Blend blend(const std::vector<Entry>& a, const std::vector<Entry>& b, std::vecto
             }
             if (linear == Linear::Unsupported && jumped(a, ja, out, jb)) {
                 ++snapped;
+                continue;
+            }
+            if (jb == cam_b && cameras && blend_camera(a, ja, b, jb, out, double(num) / den)) {
+                ++blended;
                 continue;
             }
             for (size_t p = 0; p < len; p++) {

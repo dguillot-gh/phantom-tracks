@@ -547,6 +547,53 @@ void test_pacer_restarts() {
     CHECK(pacer.shown(201.0, 21) == 21.0);
 }
 
+// Phantom Hourglass's sea with its camera turning (two scenes dumped from the game): the ship, close to the camera and
+// far from the world's origin, stays where the exact blend puts it, to a small part of a DS pixel. (Blending each
+// element with its own rounding moved it by up to 0.75 pixels.)
+void test_turning_camera_far_from_origin() {
+    const uint32_t ca[12] = {0xfffffafb, 0x000000f4, 0x00000f2a, 0, 0x00000ff8, 0xfffffeff, 0xfffff0cf, 0xffffffaf, 0xfffffafd,
+                             0x0005667b, 0xffffe0d8, 0xfffe57bc};
+    const uint32_t cb[12] = {0xfffffa73, 0x00000109, 0x00000ef8, 0, 0x00000ff6, 0xfffffee5, 0xfffff0fe, 0xffffff9e, 0xfffffa77,
+                             0x00057395, 0xffffe1a5, 0xfffe896f};
+    const auto matrix = [](const uint32_t* c, bool four) {
+        std::vector<Entry> e = {{0x10, 2}};
+        for (int p = 0; p < 12; p++) {
+            e.push_back({uint8_t(four ? 0x16 : 0x17), c[p]});
+            if (four && p % 3 == 2) e.push_back({0x16, p == 11 ? 0x1000u : 0u});
+        }
+        return e;
+    };
+    const double ship[3][3] = {{51.115, -0.156, 74.024}, {50.809, 0.080, 73.968}, {48.0, 0.5, 70.0}};  // (the last: 5 units ahead)
+    const auto shown = [](const double* m, const double* w, double* at) {  // as the game projects it, in DS pixels
+        double v[3];
+        for (int k = 0; k < 3; k++) v[k] = w[0] * m[k] + w[1] * m[3 + k] + w[2] * m[6 + k] + m[9 + k];
+        at[0] = 128 + 128 * (0x1284 / 4096.0) * v[0] / -v[2];
+        at[1] = 96 - 96 * (0x18af / 4096.0) * v[1] / -v[2];
+    };
+    for (const bool four : {false, true})
+        for (const auto& [num, den] : {std::pair{1, 2}, std::pair{1, 3}, std::pair{2, 3}, std::pair{1, 4}, std::pair{3, 4}}) {
+            const std::vector<Entry> a = matrix(ca, four), b = matrix(cb, four);
+            std::vector<Entry> out = b;
+            const auto r = ntr::gx::blend(a, b, out, num, den);
+            CHECK(r.blended > 0 && r.snapped == 0 && !r.cut);
+            double got[12], exact[12];
+            for (int p = 0; p < 12; p++) {
+                const size_t i = 1 + size_t(four ? p / 3 * 4 + p % 3 : p);
+                got[p] = int32_t(out[i].param) / 4096.0;
+                exact[p] = (int32_t(ca[p]) + (double(int32_t(cb[p])) - int32_t(ca[p])) * num / den) / 4096.0;
+                if (p < 9) CHECK(std::abs(got[p] - exact[p]) <= 0.51 / 4096);  // (the turn itself element by element)
+            }
+            if (four)
+                for (const size_t w : {size_t(4), size_t(8), size_t(12), size_t(16)}) CHECK(out[w].param == b[w].param);
+            for (const auto& s : ship) {
+                double x[2], y[2];
+                shown(got, s, x);
+                shown(exact, s, y);
+                CHECK(std::abs(x[0] - y[0]) < 0.08 && std::abs(x[1] - y[1]) < 0.08);
+            }
+        }
+}
+
 int main() {
     test_param_counts();
     test_same_opcodes_blend();
@@ -590,6 +637,37 @@ int main() {
         std::vector<Entry> out3 = b;
         const Blend r3 = blend(a, b, out3, 2, 3, &cache);
         CHECK(r3.blended == r2.blended && param(out3, 0x1C, 0) != param(out2, 0x1C, 0));
+    }
+    test_turning_camera_far_from_origin();
+    {
+        // A 2-degree turn 720 units from the origin moves the raw view translation by ~25 units (> 16),
+        // which used to trigger a false camera cut. The eye itself barely moved, so it must blend (!cut).
+        auto cam_scene = [](double yaw_deg, double eye_x) {
+            const double r = yaw_deg * 3.14159265358979323846 / 180.0;
+            const double c = std::cos(r), s = std::sin(r);
+            const double ex = eye_x, ez = 0.0;
+            const double tx = -(ex * c + ez * (-s));
+            const double tz = -(ex * s + ez * c);
+            const auto fx = [](double v) { return uint32_t(int32_t(std::lround(v * 4096.0))); };
+            std::vector<Entry> e;
+            e.push_back({0x10, 2});
+            const uint32_t m[12] = {fx(c), 0, fx(s), 0, 0x1000, 0, fx(-s), 0, fx(c), fx(tx), 0, fx(tz)};
+            for (uint32_t p : m) e.push_back({0x17, p});
+            e.push_back({0x29, 1});
+            e.push_back({0x40, 0});
+            e.push_back({0x23, 0x00100010});
+            e.push_back({0x23, 0x10});
+            e.push_back({0x41, 0});
+            return e;
+        };
+        const auto a = cam_scene(0.0, 720.0);
+        const auto b = cam_scene(2.0, 720.0);
+        auto out = b;
+        CHECK(!ntr::gx::blend(a, b, out, 1, 2).cut);
+        // An actual eye teleport (> 16 units) must still cut.
+        const auto c = cam_scene(0.0, 750.0);
+        out = c;
+        CHECK(ntr::gx::blend(a, c, out, 1, 2).cut);
     }
     if (failures) {
         std::fprintf(stderr, "%d failure(s)\n", failures);
