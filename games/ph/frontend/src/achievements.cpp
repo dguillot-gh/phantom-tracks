@@ -412,6 +412,7 @@ void Achievements::unlock_locked(int idx, uint64_t now_ms) {
     std::fprintf(stderr, "achievement: unlocked #%02d '%s' (+%d pts)\n", def.number, def.title, def.points);
 
     AchievementToast t;
+    t.number = def.number;
     t.title = title_of(def);
     t.description = description_of(def);
     t.points = def.points;
@@ -1077,7 +1078,7 @@ bool Achievements::active_toast(uint64_t now_ms, AchievementToast& out) const {
     return false;
 }
 
-void Achievements::draw_toast(GlPresenter& gl, int win_w, int win_h, float ui, uint64_t now_ms) const {
+void Achievements::draw_toast(GlPresenter& gl, int win_w, int win_h, float ui, uint64_t now_ms, const ToastIcon& icon) const {
     AchievementToast t;
     if (!active_toast(now_ms, t)) return;
 
@@ -1138,11 +1139,14 @@ void Achievements::draw_toast(GlPresenter& gl, int win_w, int win_h, float ui, u
     const float icon_y = by + (bh - badge_w) * 0.5f;
     gl.fill({bx + pad, icon_y, badge_w, badge_w}, 0xFF2B2312u);
     gl.fill({bx + pad + 2.0f * ui, icon_y + 2.0f * ui, badge_w - 4.0f * ui, badge_w - 4.0f * ui}, 0xFF3E3114u);
-    // Simple crisp pixel trophy silhouette
-    const float ix = bx + pad + badge_w * 0.22f, iy = icon_y + badge_w * 0.18f, iw = badge_w * 0.56f;
-    gl.fill({ix, iy, iw, badge_w * 0.34f}, 0xFFF5C542u);
-    gl.fill({ix + iw * 0.32f, iy + badge_w * 0.34f, iw * 0.36f, badge_w * 0.18f}, 0xFFD9A326u);
-    gl.fill({ix + iw * 0.15f, iy + badge_w * 0.52f, iw * 0.70f, badge_w * 0.12f}, 0xFFF5C542u);
+    // The player's icon inside the frame when they have one; else a simple crisp pixel trophy silhouette
+    const float in = 2.0f * ui;
+    if (!icon || !icon(t.number, bx + pad + in, icon_y + in, badge_w - 2.0f * in)) {
+        const float ix = bx + pad + badge_w * 0.22f, iy = icon_y + badge_w * 0.18f, iw = badge_w * 0.56f;
+        gl.fill({ix, iy, iw, badge_w * 0.34f}, 0xFFF5C542u);
+        gl.fill({ix + iw * 0.32f, iy + badge_w * 0.34f, iw * 0.36f, badge_w * 0.18f}, 0xFFD9A326u);
+        gl.fill({ix + iw * 0.15f, iy + badge_w * 0.52f, iw * 0.70f, badge_w * 0.12f}, 0xFFF5C542u);
+    }
 
     const float tx = bx + pad * 2.0f + badge_w;
     float ty = by + pad;

@@ -136,9 +136,8 @@
 #include "ph_pad_hooks.hpp"
 #include "rom_art.hpp"
 #include "ph_rub.hpp"
-#ifndef __ANDROID__
-#include "trophy_icons.hpp"
-#endif
+#include "background.hpp"
+#include "trophy_icons.hpp"  // (on Android too: the unlock banner reads the icons the launcher imported)
 #ifndef __ANDROID__
 #include "background.hpp"
 #include "bug_report.hpp"
@@ -2650,7 +2649,41 @@ private:
             gl_->fill({x - 8 * ui, float(h) - size - 28 * ui, tw + 16 * ui, size + 16 * ui}, 0xC0000000);
             gl_->text(x, float(h) - size - 20 * ui, size, note, 0xFFFFFFFF);
         }
-        s_.achievements.draw_toast(*gl_, w, h, ui, SDL_GetTicks());
+        // The player's trophy icons, if they put some in the data folder (trophy_icons.hpp; on Android the launcher's
+        // import puts them there): at first, and again after a download. Read whether or not the menu is open, since
+        // the unlock banner below shows them too.
+#ifndef __ANDROID__
+        const int icons_gen = g_trophy_icons_gen.load();
+#else
+        const int icons_gen = 0;  // (no download on the phone: read once)
+#endif
+        if (trophy_icons_gen_ != icons_gen && !icons_read_.busy()) {
+            trophy_icons_gen_ = icons_gen;
+            icons_read_.start([dir = s_.state_dir.parent_path() / "trophy-icons", n = s_.achievements.snapshot().total_count] {
+                return ntr::load_trophy_icons(dir, n);
+            });
+        }
+        if (ntr::TrophyIcons icons; icons_read_.take(icons) && !icons.empty()) {
+            gl_->set_ui_image(kTrophyIconsSlot, icons.cols * ntr::TrophyIcons::kCell, icons.rows * ntr::TrophyIcons::kCell,
+                              icons.argb.data());
+            toast_icon_cols_ = icons.cols, toast_icon_rows_ = icons.rows, toast_icon_cell_ = icons.cell;
+#ifndef __ANDROID__
+            menu_art_.trophy_cols = icons.cols, menu_art_.trophy_rows = icons.rows;
+            menu_art_.trophy_cell = icons.cell, menu_art_.trophy_lock_cell = icons.lock_cell;
+#endif
+            std::fprintf(stderr, "trophy icons from %s\n", (s_.state_dir.parent_path() / "trophy-icons").string().c_str());
+        }
+        s_.achievements.draw_toast(*gl_, w, h, ui, SDL_GetTicks(), [this](int number, float x, float y, float size) {
+            const int cell = number >= 0 && size_t(number) < toast_icon_cell_.size() ? toast_icon_cell_[size_t(number)] : -1;
+            if (cell < 0 || toast_icon_cols_ <= 0 || toast_icon_rows_ <= 0) return false;
+            // (half a pixel in from the cell's edges, so the next cell's never show when it is scaled)
+            constexpr float in = 0.5f / float(ntr::TrophyIcons::kCell);
+            const float cu = 1.0f / float(toast_icon_cols_), cv = 1.0f / float(toast_icon_rows_);
+            const float cx = float(cell % toast_icon_cols_), cy = float(cell / toast_icon_cols_);
+            gl_->ui_image_part(kTrophyIconsSlot, {std::round(x), std::round(y), std::round(size), std::round(size)},
+                               (cx + in) * cu, (cy + in) * cv, (cx + 1 - in) * cu, (cy + 1 - in) * cv);
+            return true;
+        });
 #ifndef __ANDROID__
         if (menu_open) {
             // The slots' pictures, read again when a slot changed. (On a thread of its own, as the trophy icons below: this
@@ -2674,22 +2707,6 @@ private:
                     menu_art_.w[size_t(i)] = pic.w, menu_art_.h[size_t(i)] = pic.h;
                 }
                 menu_art_.section = s_.menu_pictures.section;
-            }
-            // The player's trophy icons, if they put some in the data folder (trophy_icons.hpp): at first, and again
-            // after a download.
-            if (trophy_icons_gen_ != g_trophy_icons_gen.load() && !icons_read_.busy()) {
-                trophy_icons_gen_ = g_trophy_icons_gen.load();
-                icons_read_.start([dir = s_.state_dir.parent_path() / "trophy-icons", n = s_.achievements.snapshot().total_count] {
-                    return ntr::load_trophy_icons(dir, n);
-                });
-            }
-            if (ntr::TrophyIcons icons; icons_read_.take(icons) && !icons.empty()) {
-                gl_->set_ui_image(ntr::MenuArt::kArtTrophyIcons, icons.cols * ntr::TrophyIcons::kCell,
-                                  icons.rows * ntr::TrophyIcons::kCell, icons.argb.data());
-                menu_art_.trophy_cols = icons.cols, menu_art_.trophy_rows = icons.rows;
-                menu_art_.trophy_cell = icons.cell, menu_art_.trophy_lock_cell = icons.lock_cell;
-                std::fprintf(stderr, "menu: trophy icons from %s\n",
-                             (s_.state_dir.parent_path() / "trophy-icons").string().c_str());
             }
             menu.open = true;
             ntr::MenuState ms{view.layout, view.gpu, view.scale, view.smooth, view.fps, view.fullscreen, s_.gpu_failed.load(),
@@ -3138,11 +3155,17 @@ private:
         std::fprintf(stderr, "pad: choices %zu; %zu text boxes:%s; %zu lines:%s (frame %llu)\n", answers.size(),
                      boxes.size(), list(boxes).c_str(), lines.size(), list(lines).c_str(), (unsigned long long)f);
     }
+    // The trophy icons (trophy_icons.hpp), read on a thread of their own, for the menu and the unlock banner: the
+    // presenter's picture slot (the menu's MenuArt::kArtTrophyIcons), and each trophy's cell in it by number.
+    static constexpr int kTrophyIconsSlot = 7;
+    int trophy_icons_gen_ = -1;  // the read done for this g_trophy_icons_gen (-1: none yet)
+    ntr::Background<ntr::TrophyIcons> icons_read_;
+    int toast_icon_cols_ = 0, toast_icon_rows_ = 0;
+    std::vector<int> toast_icon_cell_;
 #ifndef __ANDROID__
     bool menu_art_ready_ = false;  // the menu's pictures given to gl_
-    int trophy_icons_gen_ = -1;    // ...and the trophy icons read (g_trophy_icons_gen)
-    ntr::Background<ntr::TrophyIcons> icons_read_;
     ntr::MenuArt menu_art_;
+    static_assert(kTrophyIconsSlot == ntr::MenuArt::kArtTrophyIcons, "the menu and the banner share one picture");
     int latest_slot_ = 0;          // the slot saved last (with times_)
     ntr::MenuMotion menu_motion_;  // what moves in the menu, from frame to frame
     int thumbs_version_ = -1;  // the slot pictures in gl_, or being read (states_version)

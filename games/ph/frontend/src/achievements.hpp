@@ -6,6 +6,7 @@
 #include <atomic>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -44,6 +45,7 @@ using ntr::AchievementView;
 using ntr::AchievementsSnapshot;
 
 struct AchievementToast {
+    int number = 0;  // 1..67, so the banner can show the player's icon for it
     std::string title;
     std::string description;
     int points = 0;
@@ -96,8 +98,11 @@ public:
     // Active toast banner (returns false if none is currently displayed).
     bool active_toast(uint64_t now_ms, AchievementToast& out) const;
 
-    // Draw the active golden trophy toast banner at the top of the window (OpenGL / GLES).
-    void draw_toast(GlPresenter& gl, int win_w, int win_h, float ui, uint64_t now_ms) const;
+    // Draw the active golden trophy toast banner at the top of the window (OpenGL / GLES). `icon`, if given, draws the
+    // player's own icon for trophy `number` in the square at (x, y) and returns false when it has none, so the banner
+    // falls back to its drawn trophy.
+    using ToastIcon = std::function<bool(int number, float x, float y, float size)>;
+    void draw_toast(GlPresenter& gl, int win_w, int win_h, float ui, uint64_t now_ms, const ToastIcon& icon = {}) const;
 
     // Static catalog of all 67 achievements.
     static const std::vector<AchievementDef>& catalog();
