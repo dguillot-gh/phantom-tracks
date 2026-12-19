@@ -82,6 +82,8 @@ public final class NativeInput {
     public static native void nativeSetChoiceSelect(boolean on);
     /** The game waits between frames while set (the menu open, Pause in this menu on). */
     public static native void nativeSetMenuHold(boolean on);
+    /** Minutes of active play between autosaves (0: off). */
+    public static native void nativeSetAutosave(int minutes);
     /** The menu's picture in `slot` from the player's ROM (rom_art.hpp): {w, h, argb...}, or null. */
     public static native int[] nativeMenuPicture(int slot);
     /** Item hold: 0 Hold (L / R held), 1 Toggle (a press holds the item ready until the next). */

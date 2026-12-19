@@ -60,10 +60,12 @@
 #include <mutex>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "cpu_info.hpp"
 #include "achievements.hpp"
+#include "autosave.hpp"
 #include "dev_menu.hpp"
 #include "save_sink.hpp"
 #include "dev_save.hpp"
@@ -191,6 +193,9 @@ constexpr int kBothWide1610Extra = 179;  // stacked dual-screen 16:10: 256 + 2 x
 // Start taps it, since the game opens its menu only by touch (issue #24).
 constexpr int kMenuButtonX = 20, kMenuButtonY = 182;
 constexpr int kDevSlot = 96;  // (save_slot_ while a dev state is taken: dev_states/, not a file slot)
+constexpr int kAutosaveSlots = 3;  // rotating autosave-1..3 files (separate from the 12 manual slots)
+constexpr int kAutosaveSlotBase = 90;
+inline bool is_autosave_slot(int slot) { return slot >= kAutosaveSlotBase && slot < kAutosaveSlotBase + kAutosaveSlots; }
 constexpr int kDebugSlot = 97;  // the developer debug state (debug.state: the menu's Debug save / load)
 constexpr int kTestSlot = 98;  // (load_slot_ while a developer test state loads: not a file slot)
 constexpr int kResumeSlot = 99;  // the state written at quit, for Continue (resume.*)
@@ -206,6 +211,7 @@ fs::path slot_file(const fs::path& dir, int slot, const char* ext) {
     char name[32];
     if (slot == kResumeSlot) std::snprintf(name, sizeof name, "resume.%s", ext);
     else if (slot == kDebugSlot) std::snprintf(name, sizeof name, "debug.%s", ext);
+    else if (is_autosave_slot(slot)) std::snprintf(name, sizeof name, "autosave-%d.%s", slot - kAutosaveSlotBase + 1, ext);
     else std::snprintf(name, sizeof name, "slot-%02d.%s", slot, ext);
     return dir / name;
 }
@@ -384,6 +390,8 @@ struct Settings {
     int fixes = 0;        // 3D fixes, bits: 1 fewer seams (GPU renderer's better polygons), 2 stable textures (no warp)
     int language = kLangAuto;  // DS firmware language: -1 auto (system locale), 0-5 explicit DS code
     bool menu_pause = true;    // the game waits while the menu is open (Pause in this menu)
+    bool vsync = true;         // swaps wait for the display's refresh (no tearing)
+    int autosave = 0;          // minutes of active play between autosaves (0: off; default off)
     bool hd_text = false; // render OBJ dialogue text with an embedded vector TrueType font
     int frame_rate = 0;   // 3D frame rate: 0 Off, 1 60, 2 120, 3 144, 4 165, 5 240
     bool interp = false;  // 3D at 60 fps: the game's 30 fps 3D blended (synced with frame_rate > 0)
@@ -452,6 +460,8 @@ Settings load_settings(const fs::path& p) {
         }
         else if (k == "fixes") s.fixes = std::clamp(std::atoi(v.c_str()), 0, 3);
         else if (k == "menu_pause") s.menu_pause = v != "0";
+        else if (k == "vsync") s.vsync = v != "0";
+        else if (k == "autosave") s.autosave = std::max(0, std::atoi(v.c_str()));
         else if (k == "language") {
             const int parsed = parse_language(v);
             if (parsed >= kLangAuto) s.language = parsed;
@@ -532,6 +542,8 @@ void save_settings(const fs::path& p, const Settings& s) {
     f << "fixes=" << s.fixes << "\n";
     f << "language=" << language_name(s.language) << "\n";
     f << "menu_pause=" << (s.menu_pause ? 1 : 0) << "\n";
+    f << "vsync=" << (s.vsync ? 1 : 0) << "\n";
+    f << "autosave=" << s.autosave << "\n";
     f << "hd_text=" << (s.hd_text ? 1 : 0) << "\n";
     f << "frame_rate=" << s.frame_rate << "\n";
     f << "sail_speed=" << s.sail_speed << "\n";
@@ -787,6 +799,8 @@ struct Shared {
     // Save states: a slot to save to or load (1-12, 0 none), asked for by the main thread or the phone's menu; a line
     // of text shown over the game for a moment ("Saved to slot 3"); a count of changes to the slots' files.
     std::atomic<int> state_save{0}, state_load{0};
+    std::atomic<bool> vsync{true};
+    std::atomic<int> autosave{0};
     fs::path state_dir;
     // Dev states (developer: dev_states.hpp): the folder, a quick save (1) or the newest one back (2) asked for by the
     // menu or a test script, and how many are kept (for the menu).
@@ -879,6 +893,9 @@ public:
     void set_resume(bool continue_at_start, bool resume) { continue_ = continue_at_start, resume_ = resume; }
     void set_start_slot(int slot) { start_slot_ = slot; }  // (Migrate: that slot as soon as the game runs)
     void set_gl(ntr::GlPresenter* gl) { gl_ = gl; }
+    ~Host() {
+        if (autosave_thread_.joinable()) autosave_thread_.join();
+    }
 
     // The game was started again (the dev sandbox turned on or off): nothing of the game before is under way.
     void restarted() {
@@ -1434,6 +1451,18 @@ public:
             start_load(slot);
         }
         if (const int slot = s_.state_save.exchange(0)) start_save(slot);
+        if (const int mins = ntr::pad::autosave_minutes.exchange(-1); mins >= 0) s_.autosave = mins;
+        {
+            const bool any_input = held || touching || blow || blow_sample || shout;
+            const bool playing = !s_.paused.load() && !ntr::pad::menu_hold.load() && !s_.fast_forward.load() &&
+                                 !unpaced_ && !save_slot_ && !load_slot_;
+            const bool good = frame.hud_absent < 15;
+            const double every = double(s_.autosave.load(std::memory_order_relaxed)) * 60.0;
+            if (autosave_.frame(kFrameSeconds, any_input, playing, good, every)) {
+                start_save(kAutosaveSlotBase + autosave_next_);
+                autosave_next_ = (autosave_next_ + 1) % kAutosaveSlots;
+            }
+        }
         if (const int slot = s_.state_load.exchange(0)) start_load(slot);
         if (const int want = s_.dev_state_req.exchange(0)) {
             if (want == 1) start_save(kDevSlot);
@@ -1566,6 +1595,29 @@ public:
             if (state.empty()) return (void)std::fprintf(stderr, "state: no moment for the resume state\n");
         }
         if (resume_pending_) resume_pending_ = false, s_.state_save = kResumeSlot;  // (asked for during this one)
+        if (is_autosave_slot(slot)) {
+            if (state.empty()) {
+                autosave_.failed(double(s_.autosave.load(std::memory_order_relaxed)) * 60.0);
+                return;
+            }
+            if (autosave_thread_.joinable()) autosave_thread_.join();
+            fs::path dir = s_.state_dir;
+            std::vector<uint32_t> thumb = thumb_;
+            autosave_thread_ = std::thread([this, dir, slot, state = std::move(state), thumb = std::move(thumb)]() mutable {
+                if (!write_file_atomic(slot_file(dir, slot, "state"), state)) {
+                    s_.say("Could not write autosave");
+                    return;
+                }
+                if (!thumb.empty()) ntr::write_png(slot_file(dir, slot, "png").string(), thumb.data(), kW, kH * 2);
+                const std::time_t now = std::time(nullptr);
+                char when[32] = "saved";
+                if (const std::tm* t = std::localtime(&now)) std::strftime(when, sizeof when, "%m-%d %H:%M", t);
+                std::ofstream(slot_file(dir, slot, "txt"), std::ios::trunc) << when << "\n";
+                s_.states_version++;
+                s_.say("Autosaved");
+            });
+            return;
+        }
         if (state.empty()) return s_.say("Could not save now: try again in a moment");
         if (slot == kDevSlot) return save_dev_state(state);
         // The old continue picture goes before the new state replaces the old one, so a blank frame or a failed
@@ -1588,6 +1640,7 @@ public:
             resume_cleared_ = false;  // (a new one: the next cartridge save makes it old again)
             return (void)std::fprintf(stderr, "state: resume state written (for Continue)\n");
         }
+        autosave_.restart();
         s_.say("Saved to slot " + std::to_string(slot));
     }
 
@@ -1605,6 +1658,7 @@ public:
             on_boat_ = boat_going_ = sea_a_held_ = false;
         }
         if (ok) s_.achievements.on_state_loaded();
+        if (ok) autosave_.restart();
         std::string why = error;
 #ifdef PH_PC_SETUP
         if (!ok && why.rfind("made with another ROM", 0) == 0)
@@ -1649,6 +1703,7 @@ private:
         if (s_.sandboxed.load() && slot != kDebugSlot && slot != kDevSlot) {  // (a dev state is marked as the sandbox's)
             // The dev sandbox: no resume state and no slot of the player's gets the sandbox's save memory.
             if (slot == kResumeSlot) return (void)(s_.resume_done = true);
+            if (is_autosave_slot(slot)) return;
             return s_.say("Dev sandbox: the slots are off (the debug state works)");
         }
         if (save_slot_) {  // (one at a time; the resume state right after)
@@ -1789,6 +1844,13 @@ private:
             if (r != perf_renderer_ || perf_cutscene_ != perf_context_cutscene_) {
                 perf_renderer_ = r, perf_context_cutscene_ = perf_cutscene_;
                 ntr::perf::set_context(r, perf_cutscene_);
+            }
+        }
+        if (gl_) {
+            const bool want_vsync = s_.vsync.load(std::memory_order_relaxed);
+            if (want_vsync != vsync_) {
+                vsync_ = want_vsync;
+                gl_->set_vsync(vsync_);
             }
         }
         if (video_dirty) {
@@ -2453,6 +2515,8 @@ private:
             ms.compute = view.compute;
             ms.language = view.language;
             ms.menu_pause = view.menu_pause;
+            ms.vsync = view.vsync;
+            ms.autosave = view.autosave;
             ms.dev_tab = view.dev;
             ms.europe = s_.europe;
             ms.hd_text = view.hd_text;
@@ -2656,6 +2720,10 @@ private:
     ntr::Frame last_{};  // (a copy: the runtime's goes when on_frame returns)
     bool have_last_ = false;
     int save_slot_ = 0, load_slot_ = 0;  // a save or load under way
+    ntr::AutoSave autosave_;
+    int autosave_next_ = 0;
+    std::thread autosave_thread_;
+    bool vsync_ = true;
     bool continue_ = false, resume_ = false;  // (set_resume)
     int start_slot_ = 0;                     // (set_start_slot)
     bool resume_cleared_ = false;  // the resume state was deleted as older than a cartridge save
@@ -2876,6 +2944,7 @@ int SDLCALL game_thread(void* p) {
     std::string error;
     const bool have_gl = gl.init(a->window, error);
     if (have_gl) {
+        gl.set_vsync(a->shared->vsync.load());
         std::fprintf(stderr, "video: OpenGL %s%s\n", gl.version().c_str(), gl.gpu_ok() ? "" : " (no GPU renderer)");
         ntr::log::set_gpu("OpenGL " + gl.version() + (gl.gpu_ok() ? "" : " (no GPU renderer)"));
         a->host->set_gl(&gl);
@@ -3923,6 +3992,8 @@ int main(int argc, char** argv) {
                      rom_patched ? "off (its own controls)" : force_hooks ? "on (testing)" : "on (they take over)");
     Shared shared;
     shared.view = settings;
+    shared.vsync = settings.vsync;
+    shared.autosave = settings.autosave;
     shared.europe = is_europe;
     shared.rom_patched = rom_patched;
     // The menu's pictures and the action prompt's bubble, from this ROM (nothing of the game's art is in the program:
@@ -4022,7 +4093,7 @@ int main(int argc, char** argv) {
     if (shared.gl_display.load() < 0) {
         renderer = SDL_CreateRenderer(window, nullptr);
         if (!renderer) return error_box(std::string("Cannot draw to the window: ") + SDL_GetError(), window), 1;
-        SDL_SetRenderVSync(renderer, 1);
+        SDL_SetRenderVSync(renderer, settings.vsync ? 1 : 0);
         texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, kW, kH * 2);
         if (!texture) return error_box(std::string("Cannot create the screen texture: ") + SDL_GetError(), window), 1;
         SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_NONE);  // (the DS pictures' alpha byte is not opacity)
@@ -4103,6 +4174,8 @@ int main(int argc, char** argv) {
     auto publish = [&](bool video) {
         std::lock_guard<std::mutex> lock(shared.view_mutex);
         shared.view = settings;
+    shared.vsync = settings.vsync;
+    shared.autosave = settings.autosave;
 #ifndef __ANDROID__
         shared.menu_open = menu.open;
         ntr::pad::menu_hold = menu.open && settings.menu_pause;  // (the game waits: Pause in this menu)
@@ -4141,6 +4214,8 @@ int main(int argc, char** argv) {
         ms.compute = settings.compute;
         ms.language = settings.language;
         ms.menu_pause = settings.menu_pause;
+        ms.vsync = settings.vsync;
+        ms.autosave = settings.autosave;
         ms.europe = is_europe;
         ms.hd_text = settings.hd_text;
         ms.unpaced = ntr::pad::unpaced.load();
@@ -4240,6 +4315,8 @@ int main(int argc, char** argv) {
         settings.compute = ms.compute;
         settings.language = ms.language;
         settings.menu_pause = ms.menu_pause;
+        settings.vsync = ms.vsync;
+        settings.autosave = ms.autosave;
         settings.dev = ms.dev_tab;
         if (const bool now = dev_arg || settings.dev; now != dev) {  // (INFO: Developer tab)
             dev = now;
