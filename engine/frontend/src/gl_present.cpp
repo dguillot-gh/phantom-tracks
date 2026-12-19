@@ -61,6 +61,7 @@ uniform vec4 uRect;
 uniform float uRadius;
 uniform float uBorder;
 uniform float uFade;
+uniform vec2 uView;  // (the vertex shader's: window size, for uMode 6's gl_FragCoord flip)
 void main() {
     if (uMode == 0) {
         vec3 c = texture(uTex, vec3(vUV, uLayer)).rgb;
