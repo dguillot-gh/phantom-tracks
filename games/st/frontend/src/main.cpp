@@ -1051,7 +1051,17 @@ public:
             }
             aim = aim_.step(actx, ar, aim_tuning());
         } else if (aim_.profile() != ntr::AimProfile::None) {
-            aim_.reset();
+            // A momentary link_free dip must not destroy a stroke in progress: ST's link_free is a
+            // countdown the field update feeds, and it empties within a few frames while the item state
+            // holds Link - resetting here truncated every boomerang draw to a stub around him. Reset only
+            // when the item is put away (L/R let go, Button actions or the item aiming switched off) or
+            // the item - and with it the profile - changed; a dip with the buttons still held keeps the
+            // stroke, and step() takes it up again when Link is free. (A profile change is also caught by
+            // step() itself when aiming resumes.)
+            const bool put_away = !pad_play || !(held & (ntr::KeyL | ntr::KeyR)) || mode == 2 ||
+                                  s_.aim_mode.load() != 0;
+            const bool changed = actx.item_out && actx.profile != aim_.profile();
+            if (put_away || changed) aim_.reset();
         }
         aim_hud_ = aim.hud, aim_active_ = aiming;
         s_.aim_active = aiming;
