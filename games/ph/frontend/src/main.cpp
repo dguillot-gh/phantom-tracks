@@ -4669,7 +4669,8 @@ int main(int argc, char** argv) {
                         if (k != SDL_SCANCODE_UNKNOWN) {
                             ntr::MenuState ms = menu_state();
                             menu_done(ms, menu.key(k, ms));
-                            if (ds == ntr::kDsStart && !menu.open) start_closed_menu_at = SDL_GetTicks(), menu_hold_back |= ntr::KeyStart;
+                            if (ds == ntr::kDsStart && !menu.open) start_closed_menu_at = SDL_GetTicks();
+                            if (!menu.open) menu_hold_back = ~0u;
                         }
                         break;
                     }
@@ -4784,6 +4785,7 @@ int main(int argc, char** argv) {
                     if (menu.open) {  // the menu has the keyboard
                         ntr::MenuState ms = menu_state();
                         menu_done(ms, menu.key(k, ms));
+                        if (!menu.open) menu_hold_back = ~0u;
                         break;
                     }
                     if (k == SDL_SCANCODE_F1 || k == SDL_SCANCODE_ESCAPE) {
@@ -4874,7 +4876,7 @@ int main(int argc, char** argv) {
             }
             shared.boat_buttons = bb;
         }
-        menu_hold_back &= pad_held;  // (each button the menu took is the game's again once it is let go)
+        menu_hold_back &= keyboard_buttons(settings.buttons) | pad_held;  // (each button the menu took is the game's again once it is let go)
 #ifndef __ANDROID__
         // The menu: a direction held on a gamepad (the D-pad by the map, or the left stick) moves its choice, again and
         // again while it is held (a press let go between two looks still counts once).
