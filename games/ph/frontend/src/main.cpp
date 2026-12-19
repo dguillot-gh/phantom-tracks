@@ -595,6 +595,7 @@ ntr::VideoSettings video_for(const Settings& s) {
 //   <frame> shout [frames]   <frame> lid [frames]   (the lid closed for that many frames, default 30, then open)
 //   <frame> savestate N   <frame> loadstate N   <frame> quit
 //   <frame> devstate save|load   (a dev state, dev_states.hpp: a quick save, and the newest one back)
+//   <frame> camera DEGREES HEIGHT   (the free camera on, turned that far and at that height, -1..1: ph_freecam.hpp)
 struct ScriptStep {
     uint64_t frame = 0, frames = 4;
     uint32_t buttons = 0;
@@ -607,6 +608,8 @@ struct ScriptStep {
     int save_slot = 0, load_slot = 0;  // savestate N / loadstate N
     int sandbox = 0;  // sandbox on (1) / off (2): the dev sandbox (save_sink.hpp)
     int dev_state = 0;  // devstate save (1) / load (2): a dev state (dev_states.hpp)
+    bool camera = false;  // camera: the free camera's view set (cam_yaw degrees, cam_h -1..1)
+    float cam_yaw = 0, cam_h = 0;
 };
 
 uint32_t button_bit(std::string name) {
@@ -658,6 +661,10 @@ bool load_script(const fs::path& p, std::vector<ScriptStep>& out, std::string& e
             if (arg != "save" && arg != "load")
                 return error = p.string() + ":" + std::to_string(n) + ": devstate needs save or load", false;
             s.dev_state = arg == "save" ? 1 : 2;
+        } else if (cmd == "camera") {
+            if (!(ss >> s.cam_yaw >> s.cam_h))
+                return error = p.string() + ":" + std::to_string(n) + ": camera needs degrees and a height", false;
+            s.camera = true;
         } else if (cmd == "shot") {
             std::getline(ss >> std::ws, s.shot);
         } else if (cmd == "press" || cmd == "touch") {
@@ -935,6 +942,7 @@ public:
                 if (st.save_slot) s_.state_save = st.save_slot;
                 if (st.lid) ntr::pulse_lid_close(int(std::min<uint64_t>(st.frames, 36000)));
                 if (st.load_slot) s_.state_load = st.load_slot;
+                if (st.camera) script_cam_ = true, ph::freecam::state().set_view(st.cam_yaw * 0.0174533f, st.cam_h);
             }
             if (f >= st.frame && f < st.frame + st.frames) {
                 held |= st.buttons, held_buttons |= st.buttons;
@@ -1123,7 +1131,7 @@ public:
         // camera round Link instead of bringing up the pointer. The USA release's addresses: off on the Europe one.
         bool free_cam_steer = false;
         {
-            const bool enabled = s_.free_cam.load() && !s_.europe;
+            const bool enabled = (s_.free_cam.load() || script_cam_) && !s_.europe;
             const char* course = ph::warp::course_name(ph::warp::current_course());
             const auto is = [course](const char* name) { return course && std::strcmp(course, name) == 0; };
             const bool on = enabled && rt_->peek32(ph::freecam::kGameMode) == 2 && !is("sea") && !is("boss_last2") &&
@@ -1135,7 +1143,8 @@ public:
                                : 0;
             ph::freecam::set_enabled(enabled);
             ph::freecam::state().frame(enabled, on, cam != 0, float(s_.right_x.load()) / 1000.0f,
-                                       float(s_.right_y.load()) / 1000.0f, cam ? rt_->peek32(cam + 0x160) : 0, message || cutscene);
+                                       float(s_.right_y.load()) / 1000.0f, cam ? rt_->peek32(cam + 0x160) : 0, message || cutscene,
+                                       ph::freecam::limits_for(course));
         }
         // The action prompt and the Mercay number sign's "Read" (ph_prompt.hpp, ph_mapobj.hpp): the USA release's
         // addresses, so nothing on the Europe one. The number sign is read whatever the setting; its drawing panel
@@ -2675,6 +2684,7 @@ private:
     ph::rub::Rub rub_;              // the RUB! prompt's rubbing, on A / B (ph_rub.hpp)
     ntr::TouchPoint rub_touch_;
     bool rub_prompt_ = false;
+    bool script_cam_ = false;  // a script's camera step turned the free camera on (a test starts from the defaults)
     uint32_t rub_keys_ = 0;         // A and B as held last frame
     ph::boat::Boat boat_;           // the ship's controls (ph_boat.hpp)
     ph::assist::SailBoost sail_;    // the Sailing speed setting (ph_assist.hpp)

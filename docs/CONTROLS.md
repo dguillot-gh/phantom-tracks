@@ -85,7 +85,8 @@ keys.
 Phantom Hourglass only: A on a block holds it, pushing toward it pushes, away pulls, and
 sideways or B lets go. L in the Temple of the Ocean King lobby cycles the checkpoint floor.
 Mash A or B during a RUB! sword clash. Free camera (off by default, USA only) puts the camera
-on the right stick on land.
+on the right stick on land: all the way round on the islands, 45 degrees either way in temples and
+other rooms built for the DS's own view.
 
 With Button actions off, the buttons are plain DS buttons and movement and combat go back to
 the stylus.

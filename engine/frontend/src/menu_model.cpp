@@ -384,7 +384,7 @@ void controls_rows(const MenuState& s, std::vector<MenuRow>& out, int capture) {
     if (ph) {
         // (the USA release's addresses only, ph_freecam.hpp)
         r = toggle(kRowFreeCam, "controls.free_camera", "Free camera", s.free_cam && !s.europe,
-                   "On land, the right stick turns the camera around Link.");
+                   "On land, the right stick turns the camera around Link (a little in temples).");
         if (s.europe) r.reason = "USA release only: off on this Europe ROM.";
         out.push_back(std::move(r));
         out.push_back(toggle(kRowRumble, "controls.rumble", "Rumble", s.rumble,
