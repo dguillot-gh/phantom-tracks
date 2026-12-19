@@ -917,6 +917,12 @@ final class LauncherLook {
                 ScopedPrefs.putBoolean(a, registry, settingsScope, "hd_text", v);
                 host.onRefresh();
             });
+            if (cfg.boatControls) {
+                toggleRow(rows, "Showcase", sp.getBoolean("showcase", false), accent, v -> {
+                    ScopedPrefs.putBoolean(a, registry, settingsScope, "showcase", v);
+                    host.onRefresh();
+                });
+            }
         } else if (settingsCategory == 1) { // Graphics
             final boolean gpu = sp.getBoolean("gpu", cfg.gpuDefault);
             // Software or OpenGL (Compute is for developers only: --renderer compute).

@@ -52,6 +52,7 @@ public final class NativeInput {
 
     /** Top text on touch: with only the touch screen shown, the top screen's dialogue as subtitles on it. */
     public static native void nativeSetSubtitles(boolean on);
+    public static native void nativeSetShowcase(boolean on);
 
     /** The Single screen's two-screen scenes (a boss fight on both screens): one picture from one camera (on), or the
      *  two halves one above the other (off). */

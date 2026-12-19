@@ -42,6 +42,8 @@ by both games and came in with the port of features from PH-PC-Recomp.
 
 | `kParamCounts`, `Pairs` caching (`engine/runtime/src/gx_match.hpp`, `gx_match.cpp`), and 20 Hz `fill` (`engine/runtime/src/gx_stream.hpp`, `gx_stream.cpp`) | [Vizpok/phantom-hourglass-recomp](https://github.com/Vizpok/phantom-hourglass-recomp) (`pc-improvements` `b72356d`) | GPL-3.0 |
 
+| ROM sprite/NFTR atlas loader, Showcase panel, and SandGlass (`engine/frontend/src/rom_sprites.*`, `GlPresenter::sprite`/`rom_text`/`soft_shadow`, `games/ph/frontend/src/sand_glass.hpp`, `draw_showcase` in `games/ph/frontend/src/main.cpp`) | [phantom-hourglass-recomp](https://github.com/Vizpok/phantom-hourglass-recomp) by Vizpok (`pc-improvements`, commit `b72356d`) | GPL-3.0-or-later |
+
 GPL-2.0-or-later, LGPL-2.1-or-later and MIT code may be combined in a GPL-3.0 program; each file keeps its own notice.
 [`docs/st_assist_triage.md`](docs/st_assist_triage.md) records what was and was not taken from PH-PC-Recomp's Spirit
 Tracks layer.

@@ -15,6 +15,7 @@
 #include "hd_text.hpp"
 #include "layout.hpp"
 #include "ntr/runtime.hpp"
+#include "rom_sprites.hpp"
 
 namespace ntr {
 
@@ -71,6 +72,20 @@ public:
     // The top screen hidden: its HD dialogue drawn as subtitles over the bottom screen.
     void draw_top_subtitles_on_bottom(const Rect& where, int wide_extra, float ui);
     void fill(const Rect& where, uint32_t argb);
+    // A soft drop shadow around `box`, fading out over `reach` pixels.
+    void soft_shadow(const Rect& box, float reach, uint32_t argb);
+    // The game's own sprites (rom_sprites.hpp): the atlas uploaded once, then one drawn into `dst` in its colours (at
+    // `alpha`), or as a silhouette in `silhouette_argb` (not obtained yet). Turned by `angle` (radians, clockwise) about its middle.
+    void set_sprite_atlas(const SpriteAtlas& atlas);
+    // One of its sprites has changed: `rgba` (0xAABBGGRR, r.w x r.h).
+    void update_sprite(const SpriteRect& r, const uint32_t* rgba);
+    void sprite(const SpriteRect& src, const Rect& dst, bool silhouette, uint32_t silhouette_argb, float alpha = 1.0f,
+                float angle = 0);
+    // The game's own font (rom_sprites.hpp): text at `scale` pixels a font pixel, its box's top left at (x, y); returns
+    // the width. Without the font, the 8x8 characters at about that size.
+    void set_rom_font(const RomFont& font);
+    float rom_text(float x, float y, float scale, const std::string& s, uint32_t argb);
+    float rom_text_width(float scale, const std::string& s) const;
     // Lettering (the Single layout's title prompt, key hints, shop lists): the HD font with its capitals `cap`
     // pixels high, the top of the capitals at `y`; filled `fill` (the upper half `fill_top`, two-tone as
     // LinkFarore's title lettering), outlined `outline_px` thick in `outline` (0: none), times `alpha`. UTF-8.
@@ -132,7 +147,7 @@ private:
         int w = 0, h = 0, xoff = 0, yoff = 0;
         bool empty = true;
     };
-    void quad(const Rect& r, float u0, float v0, float u1, float v1);
+    void quad(const Rect& r, float u0, float v0, float u1, float v1, float angle = 0);
     void reset_hd_atlas(float px_height);
     const HdAtlasGlyph* get_hd_glyph(uint16_t codepoint);
     const HdAtlasGlyph* ui_glyph(uint32_t codepoint, int px);  // (the menu's atlas: each size its own glyphs)
@@ -171,6 +186,9 @@ private:
     static constexpr int kLabelAtlas = 1024;
     static constexpr float kLabelPx = 56.0f;
     unsigned label_tex_ = 0;
+    unsigned sprite_tex_ = 0, rom_font_tex_ = 0;
+    int sprite_w_ = 0, sprite_h_ = 0;
+    RomFont rom_font_;
     unsigned image_tex_[kImageSlots] = {};
     int image_w_[kImageSlots] = {}, image_h_[kImageSlots] = {};
     int label_pen_x_ = 1, label_pen_y_ = 1, label_row_h_ = 0;

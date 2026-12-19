@@ -17,6 +17,7 @@ ph DISPLAY main display.fullscreen toggle Fullscreen
 ph DISPLAY main display.picture choice Picture
 ph DISPLAY main display.hd_text toggle HD text
 ph DISPLAY main display.subtitles toggle Top text on touch
+ph DISPLAY main display.showcase toggle Showcase
 ph DISPLAY main display.action_prompt toggle Action prompt
 ph DISPLAY main display.prompt_style choice Prompt style
 ph DISPLAY main display.minimap toggle Minimap

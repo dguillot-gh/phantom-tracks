@@ -54,6 +54,7 @@ struct MenuState {
     bool menu_pause = true;    // the game waits while the menu is open (off: it runs on behind it)
     bool dev_tab = false;      // the DEV tab shown (dev=1 in settings.ini; --dev shows it for one run too)
     bool subtitles = false;    // Top screen dialogue replicated as subtitles on touch screen
+    bool showcase = false;     // Phantom Hourglass: ROM-sprite progress panel in a side strip (draw_showcase)
     bool one_camera = false;   // the Single layout's two-screen scenes as one picture ("Two-screen scenes": single_screen.hpp)
     bool minimap = true;       // the screen not shown, small in a corner (minimap.hpp); its row also opens its edit mode
     ntr::ButtonMap buttons = ntr::default_button_map();  // the pad editor's map (Controls: Gamepad buttons, Keyboard keys)
@@ -174,7 +175,7 @@ enum MenuRowId {
     kRowDev0, kRowDevLast = kRowDev0 + ntr::dev::kRowCount - 1,
     kRowInfoBuild, kRowInfoRom, kRowInfoFps, kRowInfoButtons, kRowInfoMenu, kRowUnpaced, kRowDevTab,
     kRowSailSpeed, kRowSeaCam, kRowFreeCam, kRowRumble, kRowDirectPad, kRowDrawSlow, kRowActionPrompt, kRowButtonText, kRowButtonIcons,
-    kRowZeldaMove, kRowKeyZelda, kRowTwoScreen, kRowPromptStyle,
+    kRowZeldaMove, kRowKeyZelda, kRowTwoScreen, kRowPromptStyle, kRowShowcase,
     kRowAutosave, kRowVsync,
     kMenuRowCount
 };
