@@ -10,7 +10,7 @@ add_test(NAME gx COMMAND test_gx)
 
 # What the DS sees of the host's buttons (taps, mashing) against a game that reads them every second frame.
 add_executable(test_input ${NTR_ENGINE_DIR}/tests/test_input.cpp)
-target_include_directories(test_input PRIVATE ${NTR_ENGINE_DIR}/runtime/src)
+target_include_directories(test_input PRIVATE ${NTR_ENGINE_DIR}/runtime/src ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME input COMMAND test_input)
 
 # The one-tap lid (runtime/src/lid_pulse.hpp): a pulse's length, repeated taps, the held lid alongside.

@@ -148,6 +148,7 @@ struct Frame {
     // The sprites each engine shows (OAM entries not disabled and not parked below the screen, y 192-223): a title's
     // banner is many sprites, a field's HUD a few.
     int obj_count[2]{};
+    bool veiled = false;  // the game's own pause veil (12 64x64 sprites covering engine A)
     // Measurements of the emulation up to this frame (testing, see docs/TESTING.md).
     double emu_ms = 0;               // host time spent emulating this frame (not the frontend's pacing or presenting)
     double render_ms = 0;            // of that, melonDS's renderers on the CPU (only with set_render_timing on)

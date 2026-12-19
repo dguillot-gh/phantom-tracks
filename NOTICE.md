@@ -37,6 +37,8 @@ by both games and came in with the port of features from PH-PC-Recomp.
 
 | Direct gamepad mode (`games/ph/frontend/src/direct_rules.hpp`, `ph_direct.hpp`, `ph_direct.cpp`), `ph_mic_breath` / `ph_mic_loud` (`games/ph/frontend/src/ph_hooks.cpp`), and Sand of Hours slow-mo (`hourglass_asked` in `games/ph/frontend/src/main.cpp`) | [Vizpok/phantom-hourglass-recomp](https://github.com/Vizpok/phantom-hourglass-recomp) (`pc-improvements` `b72356d`) | GPL-3.0 |
 
+| `GamePause` (`engine/frontend/src/game_pause.hpp`) and `Frame::veiled` (`engine/runtime/src/runtime.cpp`) | [Vizpok/phantom-hourglass-recomp](https://github.com/Vizpok/phantom-hourglass-recomp) (`pc-improvements` `b72356d`: `game_pause.hpp`, `runtime.cpp`) | GPL-3.0 |
+
 GPL-2.0-or-later, LGPL-2.1-or-later and MIT code may be combined in a GPL-3.0 program; each file keeps its own notice.
 [`docs/st_assist_triage.md`](docs/st_assist_triage.md) records what was and was not taken from PH-PC-Recomp's Spirit
 Tracks layer.

@@ -67,6 +67,7 @@
 #include "dev_save.hpp"
 #include "dev_states.hpp"
 #include "game_info.hpp"  // (NTR_GAME_SHORT)
+#include "game_pause.hpp"
 #include "game.hpp"
 #include "game_module.hpp"
 #include "layout.hpp"
@@ -1480,6 +1481,9 @@ public:
         ntr::set_mic_blow(blow);
         ntr::set_mic_sample(blow_sample);
         ntr::set_mic_shout(shout);  // (a shout comes first: the engine plays nothing else with it)
+        pause_step_ = game_pause_.frame(ntr::pad::menu_hold.load(), frame.veiled, link_free && !cutscene);
+        if (pause_step_.block) held = pressed = 0;
+        if (pause_step_.start) held |= ntr::KeyStart, pressed |= ntr::KeyStart;
         rt_->set_buttons(held, pressed);
         if (seq_busy) touching = seq_touch.on, tx = seq_touch.x, ty = seq_touch.y;  // (whatever came after)
         if (touching)
@@ -1630,6 +1634,7 @@ public:
             prompt_chooser_.reset(), prompt_ = {};
             shop_sel_.reset(), menu_sel_.reset(), menu_yield_.reset();
             zelda_.reset(), zelda_out_ = {}, zelda_here_ = false;
+            game_pause_.loaded();
             if (!load_hd_text_.empty()) st::hd_text_restore(load_hd_text_);
         }
         load_hd_text_.clear();
@@ -2509,8 +2514,8 @@ private:
         // over it (still inside on_frame, so the frame's pictures are the runtime's still).
         // A state saved or loaded from the menu, or a save under way, lets the game run on to do it.
         const auto hold = [this] {
-            return ntr::pad::menu_hold.load() && !s_.quit.load() && !s_.paused.load() && !save_slot_ && !load_slot_ &&
-                   !s_.state_save.load() && !s_.state_load.load() && !s_.restart.load();
+            return ntr::pad::menu_hold.load() && !pause_step_.run && !s_.quit.load() && !s_.paused.load() && !save_slot_ &&
+                   !load_slot_ && !s_.state_save.load() && !s_.state_load.load() && !s_.restart.load();
         };
         if (hold() && have_last_) {
             while (hold()) {
@@ -2616,6 +2621,8 @@ private:
     uint32_t train_choice_keys_ = 0;  // the lever's Up / Down held for the choice selector last frame (on the train)
     bool train_readback_ = false;   // ...with the game's train read back
     st::actions::Pointer pointer_;   // Button actions' pointer on the game's screens (st_actions.hpp)
+    ntr::GamePause game_pause_;
+    ntr::GamePause::Step pause_step_;
     ntr::ChoiceSelect choice_sel_;   // the selector for a conversation's choices (choice_select.hpp)
     ntr::ChoiceSelect::Out choice_;  // ... this frame
     ntr::ShopSelect shop_sel_;       // the selector for a shop's wares (shop_select.hpp)

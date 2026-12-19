@@ -7,6 +7,7 @@
 
 #include "input_latch.hpp"
 #include "mic_input.hpp"
+#include "game_pause.hpp"
 
 static int failures = 0;
 #define CHECK(cond)                                                                       \
@@ -201,6 +202,23 @@ void test_mic_generator() {
     CHECK(buf[0] == int16_t((int(ntr::mic_sample::kSamples[ntr::MicGenerator::kSampleStart]) - 128) << 8));
 }
 
+static void test_game_pause() {
+    ntr::GamePause gp;
+    // Idle when menu closed
+    auto s = gp.frame(false, false, true);
+    CHECK(!s.start && !s.run && !s.block);
+    // Opening presses Start for kPress frames and keeps running until shown
+    s = gp.frame(true, false, true);
+    CHECK(s.start && s.run && s.block && gp.ours());
+    for (int i = 0; i < 8; i++) s = gp.frame(true, true, true);
+    CHECK(!s.start && !s.run && !s.block && gp.ours());  // Held
+    // Closing presses Start again when menu closes
+    s = gp.frame(false, true, true);
+    CHECK(s.start && s.run && s.block);
+    for (int i = 0; i < 8; i++) s = gp.frame(false, false, true);
+    CHECK(!s.start && !s.run && !s.block && !gp.ours());  // Back to Idle
+}
+
 }  // namespace
 
 int main() {
@@ -211,6 +229,7 @@ int main() {
     test_no_added_delay();
     test_fast_mashing_lag_is_bounded();
     test_mic_generator();
+    test_game_pause();
     if (failures) {
         std::fprintf(stderr, "%d failure(s)\n", failures);
         return 1;
