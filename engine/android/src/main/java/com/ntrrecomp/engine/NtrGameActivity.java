@@ -240,6 +240,11 @@ public class NtrGameActivity extends SDLActivity {
         NativeInput.nativeSetChoiceSelect(prefs.getBoolean("choice_select", true));
         NativeInput.nativeSetStartHold(prefs.getBoolean("start_hold", false));
         NativeInput.nativeSetClockHour(prefs.getInt("clock", -1));
+        {
+            final String lang = prefs.getString("language", "auto");
+            NativeInput.nativeSetUiSpanish("es".equals(lang)
+                    || ("auto".equals(lang) && "es".equals(java.util.Locale.getDefault().getLanguage())));
+        }
         if (c.trainControls) NativeInput.nativeSetFluteAutoDuet(pad.autoDuet());
         if (c.trainControls) NativeInput.nativeSetFluteAutoBlow(pad.autoBlow());
         final InputManager inputs = (InputManager) getSystemService(INPUT_SERVICE);
