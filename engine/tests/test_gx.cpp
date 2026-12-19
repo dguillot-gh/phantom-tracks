@@ -576,6 +576,21 @@ int main() {
     test_halfway_unsafe_gap_left();
     test_pacer_even_pace();
     test_pacer_restarts();
+    {
+        using namespace ntr::gx;
+        // Pairs cache produces identical blended output across sub-frames and consecutive scenes.
+        const auto a = scene(0, {{1, 0x1000}});
+        const auto b = scene(0x2000, {{1, 0x3000}});
+        std::vector<Entry> out1 = b, out2 = b;
+        Pairs cache;
+        const Blend r1 = blend(a, b, out1, 1, 3);
+        const Blend r2 = blend(a, b, out2, 1, 3, &cache);
+        CHECK(r1.blended == r2.blended && out1.size() == out2.size());
+        for (size_t i = 0; i < out1.size(); i++) CHECK(out1[i].param == out2[i].param);
+        std::vector<Entry> out3 = b;
+        const Blend r3 = blend(a, b, out3, 2, 3, &cache);
+        CHECK(r3.blended == r2.blended && param(out3, 0x1C, 0) != param(out2, 0x1C, 0));
+    }
     if (failures) {
         std::fprintf(stderr, "%d failure(s)\n", failures);
         return 1;
