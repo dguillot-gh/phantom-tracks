@@ -412,7 +412,8 @@ void choices() {
 // text (both games, Spirit Tracks once it has rules) and Spirit Tracks' warp "Go now".
 void carried_rows() {
     const std::vector<std::string> m = all_manifest();
-    for (const char* k : {"ship.sail_speed", "ship.sea_camera", "controls.free_camera", "controls.rumble"}) {
+    for (const char* k : {"ship.sail_speed", "ship.sea_camera", "controls.free_camera", "controls.adventure_menu",
+                          "controls.rumble"}) {
         CHECK(has_key(m, "ph", k));
         CHECK(!has_key(m, "st", k));
     }
@@ -428,7 +429,8 @@ void carried_rows() {
         d.game = game;
         d.gpu = true;
         for (int id : {int(kRowTextures), int(kRowFrameRate), int(kRowSailSpeed), int(kRowSeaCam), int(kRowFreeCam),
-                       int(kRowRumble), int(kRowActionPrompt), int(kRowButtonText), int(kRowZeldaMove)}) {
+                       int(kRowAdventureMenu), int(kRowRumble), int(kRowActionPrompt), int(kRowButtonText),
+                       int(kRowZeldaMove)}) {
             const MenuRow* r = find(d, id);
             if (!r) continue;  // (a row the other game has)
             CHECK(r->chosen == 0);
@@ -436,7 +438,7 @@ void carried_rows() {
         CHECK(d.button_icons && find(d, kRowButtonIcons) && find(d, kRowButtonIcons)->chosen == 1);
         CHECK(!d.one_camera && find(d, kRowTwoScreen) && find(d, kRowTwoScreen)->chosen == 0);
         CHECK(d.textures == 0 && d.frame_rate == 0 && !d.interp && d.sail_speed == 0 && !d.sea_cam_invert &&
-              !d.free_cam && !d.rumble && !d.action_prompt && !d.button_text && d.zelda_move == 0);
+              !d.free_cam && !d.adventure_menu && !d.rumble && !d.action_prompt && !d.button_text && d.zelda_move == 0);
     }
 
     MenuState s;
@@ -501,18 +503,20 @@ void carried_rows() {
     CHECK(find(s, kRowSailSpeed)->chosen == 2);
     CHECK(choose_row(kRowSeaCam, 1, s) == MenuResult::Changed && s.sea_cam_invert);
     CHECK(choose_row(kRowFreeCam, 1, s) == MenuResult::Changed && s.free_cam);
+    CHECK(choose_row(kRowAdventureMenu, 1, s) == MenuResult::Changed && s.adventure_menu);
     CHECK(choose_row(kRowRumble, 1, s) == MenuResult::Changed && s.rumble);
     CHECK(choose_row(kRowActionPrompt, 1, s) == MenuResult::Changed && s.action_prompt);
     CHECK(choose_row(kRowButtonText, 1, s) == MenuResult::Changed && s.button_text);
     CHECK(choose_row(kRowButtonIcons, 0, s) == MenuResult::Changed && !s.button_icons);
-    for (int id : {int(kRowFreeCam), int(kRowActionPrompt)}) CHECK(find(s, id)->usable() && find(s, id)->chosen == 1);
+    for (int id : {int(kRowFreeCam), int(kRowAdventureMenu), int(kRowActionPrompt)})
+        CHECK(find(s, id)->usable() && find(s, id)->chosen == 1);
     // ...and on the Europe release: normal sailing, no free camera, no action prompt (the USA addresses); the settings
     // are kept for a USA ROM. The sea camera, rumble and button names work on both.
     s.europe = true;
     {
         const MenuRow* r = find(s, kRowSailSpeed);
         CHECK(r && r->chosen == 0 && r->enabled[0] && !r->enabled[1] && !r->enabled[2]);
-        for (int id : {int(kRowFreeCam), int(kRowActionPrompt)}) {
+        for (int id : {int(kRowFreeCam), int(kRowAdventureMenu), int(kRowActionPrompt)}) {
             const MenuRow* t = find(s, id);
             CHECK(t && !t->usable() && t->chosen == 0);
         }
@@ -520,6 +524,7 @@ void carried_rows() {
     }
     CHECK(choose_row(kRowSailSpeed, 1, s) == MenuResult::None && s.sail_speed == 2);
     CHECK(choose_row(kRowFreeCam, 1, s) == MenuResult::None);
+    CHECK(choose_row(kRowAdventureMenu, 1, s) == MenuResult::None);
     CHECK(choose_row(kRowSailSpeed, 0, s) == MenuResult::Changed && s.sail_speed == 0);
     CHECK(choose_row(kRowFreeCam, 0, s) == MenuResult::Changed && !s.free_cam);
     s.europe = false;
@@ -533,6 +538,7 @@ void carried_rows() {
         };
         CHECK(tab_of(kRowSailSpeed) == MenuTab::Game && tab_of(kRowSeaCam) == MenuTab::Game);
         CHECK(tab_of(kRowFreeCam) == MenuTab::Controls && tab_of(kRowRumble) == MenuTab::Controls);
+        CHECK(tab_of(kRowAdventureMenu) == MenuTab::Controls);
         CHECK(tab_of(kRowButtonText) == MenuTab::Controls && tab_of(kRowActionPrompt) == MenuTab::Display);
     }
 
@@ -544,7 +550,8 @@ void carried_rows() {
     CHECK(!find(s, kRowButtonText) && find(s, kRowButtonIcons));  // (the prompt and the hints have icons too)
     s.button_text_rules = true;
     CHECK(find(s, kRowButtonText) && find(s, kRowButtonText)->label == "Button names in text");
-    for (int id : {int(kRowSailSpeed), int(kRowSeaCam), int(kRowFreeCam), int(kRowRumble)}) CHECK(!find(s, id));
+    for (int id : {int(kRowSailSpeed), int(kRowSeaCam), int(kRowFreeCam), int(kRowAdventureMenu), int(kRowRumble)})
+        CHECK(!find(s, id));
 
     // Two-screen scenes (Single's boss fights): in Display after Screen, both games.
     for (MenuGame game : {MenuGame::PhantomHourglass, MenuGame::SpiritTracks}) {

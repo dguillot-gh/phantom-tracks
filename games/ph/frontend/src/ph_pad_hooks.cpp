@@ -1,5 +1,7 @@
 #include "ph_pad_hooks.hpp"
 
+#include <utility>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -65,7 +67,9 @@ constexpr uint32_t kBlockCanPush = 0x159, kBlockCanPull = 0x158;
 constexpr int32_t kBlockStep = 0x1000;
 
 bool g_active = false;
-bool g_clean_keys = false;  // the game reads its buttons as a clean dump does (a patched ROM's own checks set aside)
+bool g_clean_keys = false;
+bool g_adventure_select = false;  // Select opens the adventure menu, not the game's Collection
+bool g_adventure_selected = false;  // ... and it was pressed  // the game reads its buttons as a clean dump does (a patched ROM's own checks set aside)
 float g_stick_x = 0, g_stick_y = 0;  // the analog stick, when pushed past kStickDead (else 0 0)
 constexpr float kStickDead = 0.25f, kStickWalk = 0.6f;
 bool g_debug = std::getenv("PH_PAD_DEBUG") != nullptr;  // (A's presses and taps in the log)
@@ -249,6 +253,8 @@ bool shop_wares(std::vector<ShopWareSpot>& out, int& seller_state) {
 }
 void set_active(bool on) { g_active = on; }
 void set_clean_keys(bool on) { g_clean_keys = on; }
+void set_adventure_select(bool on) { g_adventure_select = on; }
+bool take_adventure_select() { return std::exchange(g_adventure_selected, false); }
 void set_debug(bool on) { g_debug = on; }
 bool debug() { return g_debug; }
 
@@ -692,11 +698,14 @@ extern "C" int ph_keys_collection_load(NtrCpu* c) {
     R(0) = keys_pressed(c);
     return 1;
 }
+// (The adventure menu: on a clean ROM the instruction is this same test of the presses, so it is done here with
+// Button actions off too.)
 extern "C" int ph_keys_collection(NtrCpu* c) {
-    if (!g_clean_keys) return 0;
-    const uint32_t res = R(0) & ntr::KeySelect;
+    if (!g_clean_keys && !g_adventure_select) return 0;
+    bool open = (R(0) & ntr::KeySelect) != 0;
+    if (open && g_adventure_select) g_adventure_selected = true, open = false;
     c->n = 0;
-    c->z = z_for_branch(ntr_rd32(c, kCollectionBranch), res == 0);
+    c->z = z_for_branch(ntr_rd32(c, kCollectionBranch), !open);
     return 1;
 }
 

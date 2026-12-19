@@ -42,6 +42,7 @@ ph CONTROLS main controls.pointer_speed choice Pointer speed
 ph CONTROLS main controls.choice_select toggle Choices with D-pad
 ph CONTROLS main controls.start_hold toggle Hold Start for menu
 ph CONTROLS main controls.free_camera toggle Free camera
+ph CONTROLS main controls.adventure_menu toggle Adventure menu
 ph CONTROLS main controls.rumble toggle Rumble
 ph CONTROLS main controls.direct_pad choice Gamepad mode
 ph CONTROLS main controls.draw_slow toggle Sand of Hours slow-mo

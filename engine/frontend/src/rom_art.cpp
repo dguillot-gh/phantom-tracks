@@ -284,6 +284,174 @@ RomPicture cell(const std::vector<NarcFile>& files, const std::string& stem, int
     return pic;
 }
 
+std::vector<NarcFile> by_kind(const std::vector<NarcFile>& files) {
+    std::vector<NarcFile> out;
+    static const char* const kMagic[4] = {"RLCN", "RGCN", "RECN", "RCSN"};
+    static const char* const kName[4] = {"a.nclr", "a.ncgr", "a.ncer", "a.nscr"};
+    for (int k = 0; k < 4; k++)
+        for (const NarcFile& f : files) {
+            const std::vector<uint8_t> d = unpack(f.data);
+            if (d.size() >= 4 && std::equal(d.begin(), d.begin() + 4, kMagic[k])) {
+                out.push_back({kName[k], d});
+                break;
+            }
+        }
+    return out;
+}
+
+RomPicture screen(const std::vector<NarcFile>& files) {
+    RomPicture pic;
+    const std::vector<NarcFile> f = by_kind(files);
+    const NarcFile* clr = by_name(f, "a.nclr");
+    const NarcFile* cgr = by_name(f, "a.ncgr");
+    const NarcFile* scr = by_name(f, "a.nscr");
+    if (!clr || !cgr || !scr) return pic;
+    std::vector<uint32_t> pal;
+    {
+        const std::span<const uint8_t> d(clr->data);
+        const size_t p = section(d, "TTLP");
+        if (!p) return pic;
+        uint32_t size = u32(d, p + 16);
+        const size_t start = p + 8 + u32(d, p + 20);
+        if (start > d.size()) return pic;
+        if (size == 0 || start + size > d.size()) size = uint32_t(d.size() - start);
+        for (size_t i = 0; i + 1 < size; i += 2) pal.push_back(bgr555(u16(d, start + i)));
+    }
+    const std::span<const uint8_t> gd(cgr->data);
+    const size_t gp = section(gd, "RAHC");
+    if (!gp) return pic;
+    const bool four = u32(gd, gp + 12) == 3;
+    const uint32_t tsize = u32(gd, gp + 24);
+    const size_t tstart = gp + 8 + u32(gd, gp + 28);
+    if (tstart + tsize > gd.size()) return pic;
+    const std::span<const uint8_t> tiles = gd.subspan(tstart, tsize);
+    const size_t tile_bytes = four ? 32 : 64;
+    const std::span<const uint8_t> sd(scr->data);
+    const size_t sp = section(sd, "NRCS");
+    if (!sp) return pic;
+    const int W = u16(sd, sp + 8), H = u16(sd, sp + 10);
+    const uint32_t ssize = u32(sd, sp + 16);
+    if (W <= 0 || H <= 0 || W > 1024 || H > 1024 || sp + 20 + ssize > sd.size()) return pic;
+    pic.w = W, pic.h = H;
+    pic.argb.assign(size_t(W) * size_t(H), 0);
+    const int bw = std::max(1, W / 256);  // (blocks across)
+    const size_t entries = ssize / 2;
+    for (size_t e = 0; e < entries; e++) {
+        const uint16_t v = u16(sd, sp + 20 + e * 2);
+        const size_t blk = e / 1024, in = e % 1024;
+        const int tx = (int(blk) % bw) * 32 + int(in % 32), ty = (int(blk) / bw) * 32 + int(in / 32);
+        if (tx * 8 >= W || ty * 8 >= H) continue;
+        const size_t t = v & 0x3FF;
+        const bool hf = v & 0x400, vf = v & 0x800;
+        const int pb = v >> 12;
+        if ((t + 1) * tile_bytes > tiles.size()) continue;
+        for (int i = 0; i < 64; i++) {
+            const int c = four ? (tiles[t * 32 + size_t(i >> 1)] >> ((i & 1) * 4)) & 15 : tiles[t * 64 + size_t(i)];
+            if (c == 0) continue;
+            const size_t ci = size_t(four ? pb * 16 + c : c);
+            int x = i & 7, y = i >> 3;
+            if (hf) x = 7 - x;
+            if (vf) y = 7 - y;
+            pic.argb[size_t(ty * 8 + y) * size_t(W) + size_t(tx * 8 + x)] = ci < pal.size() ? pal[ci] : 0xFFFF00FFu;
+        }
+    }
+    return pic;
+}
+
+RomPicture crop(const RomPicture& p, int x, int y, int w, int h) {
+    RomPicture out;
+    x = std::clamp(x, 0, p.w), y = std::clamp(y, 0, p.h);
+    w = std::clamp(w, 0, p.w - x), h = std::clamp(h, 0, p.h - y);
+    if (w <= 0 || h <= 0) return out;
+    out.w = w, out.h = h;
+    out.argb.resize(size_t(w) * size_t(h));
+    for (int r = 0; r < h; r++)
+        std::copy_n(p.argb.begin() + std::ptrdiff_t(size_t(y + r) * size_t(p.w) + size_t(x)), w,
+                    out.argb.begin() + std::ptrdiff_t(size_t(r) * size_t(w)));
+    return out;
+}
+
+const RomFont::Glyph* RomFont::find(uint16_t ch) const {
+    const auto it = std::lower_bound(map.begin(), map.end(), std::pair<uint16_t, int>(ch, -1));
+    if (it == map.end() || it->first != ch || it->second < 0 || it->second >= int(glyphs.size())) return nullptr;
+    return &glyphs[size_t(it->second)];
+}
+
+int RomFont::width(const std::string& latin1, int spacing) const {
+    int w = 0, n = 0;
+    for (const char c : latin1) {
+        const Glyph* g = find(uint8_t(c));
+        if (!g) g = find('?');
+        if (g) w += g->advance + spacing, n++;
+    }
+    return n ? w - spacing : 0;
+}
+
+RomFont font(std::span<const uint8_t> raw) {
+    RomFont out;
+    const std::vector<uint8_t> buf = unpack(raw);
+    const std::span<const uint8_t> d(buf);
+    const size_t fi = section(d, "FNIF");
+    if (d.size() < 16 || !fi) return out;
+    out.line = d.size() > fi + 9 ? d[fi + 9] : 0;
+    const uint32_t pcglp = u32(d, fi + 0x10), pcwdh = u32(d, fi + 0x14), pcmap = u32(d, fi + 0x18);
+    // Letters (CGLP).
+    if (pcglp < 8 || pcglp + 8 > d.size()) return out;
+    const size_t g = pcglp - 8;
+    const uint32_t gsize = u32(d, g + 4);
+    const int cw = d[g + 8], ch = d[g + 9], csize = u16(d, g + 10), bpp = d[g + 14];
+    if (cw <= 0 || ch <= 0 || csize <= 0 || bpp <= 0 || bpp > 8 || g + gsize > d.size()) return out;
+    const int top = (1 << bpp) - 1;
+    for (size_t o = g + 16; o + size_t(csize) <= g + gsize; o += size_t(csize)) {
+        RomFont::Glyph gl;
+        gl.px.assign(size_t(cw) * size_t(ch), 0);
+        for (int i = 0; i < cw * ch; i++) {
+            const int bit = i * bpp;
+            int v = 0;
+            for (int b = 0; b < bpp; b++) {
+                const int at = bit + b;
+                v = v << 1 | ((d[o + size_t(at >> 3)] >> (7 - (at & 7))) & 1);
+            }
+            gl.px[size_t(i)] = uint8_t(top == 3 ? v : (v * 3 + top / 2) / std::max(1, top));
+        }
+        out.glyphs.push_back(std::move(gl));
+    }
+    // Widths (CWDH), a chain.
+    for (size_t c = pcwdh >= 8 ? pcwdh - 8 : 0, guard = 0; c && c + 16 <= d.size() && guard < 64; guard++) {
+        const int first = u16(d, c + 8), last = u16(d, c + 10);
+        for (int i = first; i <= last; i++) {
+            const size_t o = c + 16 + size_t(i - first) * 3;
+            if (o + 3 > d.size() || i < 0 || i >= int(out.glyphs.size())) continue;
+            RomFont::Glyph& gl = out.glyphs[size_t(i)];
+            gl.left = int(int8_t(d[o])), gl.width = d[o + 1], gl.advance = d[o + 2];
+        }
+        const uint32_t nxt = u32(d, c + 12);
+        c = nxt >= 8 ? nxt - 8 : 0;
+    }
+    // Characters (CMAP), a chain.
+    for (size_t m = pcmap >= 8 ? pcmap - 8 : 0, guard = 0; m && m + 20 <= d.size() && guard < 256; guard++) {
+        const int first = u16(d, m + 8), last = u16(d, m + 10);
+        const uint32_t kind = u32(d, m + 12), nxt = u32(d, m + 16);
+        const size_t at = m + 20;
+        if (kind == 0) {
+            const int base = u16(d, at);
+            for (int c = first; c <= last; c++) out.map.push_back({uint16_t(c), base + c - first});
+        } else if (kind == 1) {
+            for (int c = first; c <= last; c++) {
+                const int idx = u16(d, at + size_t(c - first) * 2);
+                if (idx != 0xFFFF) out.map.push_back({uint16_t(c), idx});
+            }
+        } else {
+            const int n = u16(d, at);
+            for (int i = 0; i < n; i++) out.map.push_back({u16(d, at + 2 + size_t(i) * 4), int(u16(d, at + 4 + size_t(i) * 4))});
+        }
+        m = nxt >= 8 ? nxt - 8 : 0;
+    }
+    std::sort(out.map.begin(), out.map.end());
+    out.cell_w = cw, out.cell_h = ch;
+    return out;
+}
+
 RomPicture half_size(const RomPicture& p) {
     RomPicture out;
     if (p.empty()) return out;

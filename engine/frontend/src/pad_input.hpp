@@ -57,6 +57,11 @@ extern std::atomic<int> item_hold;  // Item hold (0 Hold, 1 Toggle); -1: no chan
 extern std::atomic<int> sail_speed;      // 0 Normal, 1 1.5x, 2 2x
 extern std::atomic<int> sea_cam_invert;  // 0 off, 1 on
 extern std::atomic<int> free_cam;        // 0 off, 1 on
+extern std::atomic<int> adventure_menu;  // 0 off, 1 on
+// A menu the game draws over itself is open (Phantom Hourglass's adventure menu): the phone's Back closes it
+// (overlay_back, taken by the game thread) instead of asking to quit.
+extern std::atomic<bool> overlay_open;
+extern std::atomic<bool> overlay_back;
 extern std::atomic<int> rumble;          // 0 off, 1 on
 extern std::atomic<int> direct_pad;      // PH: 0 Classic, 1 Direct
 extern std::atomic<int> draw_slow;       // PH: 0 off, 1 on

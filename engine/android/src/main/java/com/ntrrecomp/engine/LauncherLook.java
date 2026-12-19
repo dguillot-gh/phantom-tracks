@@ -1060,6 +1060,10 @@ final class LauncherLook {
                     ScopedPrefs.putBoolean(a, registry, settingsScope, "free_cam", v);
                     host.onRefresh();
                 });
+                toggleRow(rows, "Adventure menu (PH)", sp.getBoolean("adventure_menu", false), accent, v -> {
+                    ScopedPrefs.putBoolean(a, registry, settingsScope, "adventure_menu", v);
+                    host.onRefresh();
+                });
                 toggleRow(rows, "Rumble (PH)", sp.getBoolean("rumble", false), accent, v -> {
                     ScopedPrefs.putBoolean(a, registry, settingsScope, "rumble", v);
                     host.onRefresh();

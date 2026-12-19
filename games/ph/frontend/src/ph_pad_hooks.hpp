@@ -16,6 +16,11 @@ void set_active(bool on);       // Button actions on (and the pointer not up): L
 // Button actions' Layout gives the game its buttons (ph_actions.hpp): on a D-pad patched ROM the patch's own button
 // checks are set aside then, and the game reads them as a clean dump does (frontend/config/azee/hooks.txt, ph_keys_*).
 void set_clean_keys(bool on);
+// The adventure menu (ph_adventure.hpp) takes Select's Collection: while on (the menu could open, and the ROM's own
+// Select check is the clean one), the game's Select press does not open its Collection; it is noted instead, and
+// taken once by take_adventure_select().
+void set_adventure_select(bool on);
+bool take_adventure_select();
 void set_debug(bool on);
 bool debug();        // log A's presses and taps (PH_PAD_DEBUG, or pad-debug.txt in the data folder)
 // Each frame, before the game runs: the DS buttons the player holds and pressed (before ph::actions::Layout takes

@@ -294,6 +294,7 @@ void GlPresenter::begin(int width, int height) { begin_to(0, width, height); }
 void GlPresenter::begin_to(unsigned framebuffer, int width, int height) {
     width_ = width > 0 ? width : 1;
     height_ = height > 0 ? height : 1;
+    if (!max_texture_) glGetIntegerv(GL_MAX_TEXTURE_SIZE, &max_texture_);
     // The runtime's GPU renderer leaves its own state behind: set everything this draw relies on.
     glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
     glViewport(0, 0, width_, height_);
@@ -1225,10 +1226,11 @@ float GlPresenter::ui_text(float x, float cy, float px, const std::string& s, ui
     return width;
 }
 
-void GlPresenter::set_ui_image(int slot, int w, int h, const uint32_t* argb) {
+void GlPresenter::set_ui_image(int slot, int w, int h, const uint32_t* argb, bool smooth) {
     if (slot < 0 || slot >= kUiImages) return;
     unsigned& t = ui_image_tex_[slot];
     ui_image_w_[slot] = w > 0 && h > 0 && argb ? w : 0;
+    ui_image_smooth_[slot] = smooth;
     if (w <= 0 || h <= 0 || !argb) {
         if (t) glDeleteTextures(1, &t), t = 0;
         return;
@@ -1245,8 +1247,9 @@ void GlPresenter::set_ui_image(int slot, int w, int h, const uint32_t* argb) {
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    if (smooth) glGenerateMipmap(GL_TEXTURE_2D);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, smooth ? GL_LINEAR_MIPMAP_LINEAR : GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, smooth ? GL_LINEAR : GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     glActiveTexture(GL_TEXTURE0);
@@ -1258,8 +1261,10 @@ void GlPresenter::ui_image(int slot, const Rect& where, float alpha) {
     glBindTexture(GL_TEXTURE_2D, ui_image_tex_[slot]);
     // (drawn smaller than it is: smooth, else its pixels stay sharp)
     const GLint filter = where.w < float(ui_image_w_[slot]) - 0.5f ? GL_LINEAR : GL_NEAREST;
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
+    if (!ui_image_smooth_[slot]) {
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
+    }
     glActiveTexture(GL_TEXTURE0);
     glUniform1i(u_mode_, 4);
     set_color(u_color_, (uint32_t(std::clamp(alpha, 0.0f, 1.0f) * 255.0f) << 24) | 0xFFFFFF);
@@ -1273,8 +1278,10 @@ void GlPresenter::ui_image_part(int slot, const Rect& where, float u0, float v0,
     // (at its own size or a whole number of times larger, its pixels stay sharp; else smooth)
     const float times = where.w / std::max(1.0f, (u1 - u0) * float(ui_image_w_[slot]));
     const GLint filter = times > 0.99f && std::abs(times - std::round(times)) < 0.01f ? GL_NEAREST : GL_LINEAR;
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
+    if (!ui_image_smooth_[slot]) {  // (a smooth one keeps its own: set_ui_image())
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
+    }
     glActiveTexture(GL_TEXTURE0);
     glUniform1i(u_mode_, 4);
     set_color(u_color_, (uint32_t(std::clamp(alpha, 0.0f, 1.0f) * 255.0f) << 24) | 0xFFFFFF);
@@ -1297,6 +1304,23 @@ void GlPresenter::thumbnail(int slot, int layer, const Rect& where) {
     glUniform1i(u_swap_, kEs ? 1 : 0);
     quad(where, 0, 0, 1, 1);
     glUniform1i(u_swap_, 0);
+}
+
+bool GlPresenter::read_window(std::vector<uint32_t>& out, int& width, int& height) {
+    const int w = width_, h = height_;
+    if (w <= 0 || h <= 0) return false;
+    out.resize(size_t(w) * size_t(h));
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glPixelStorei(GL_PACK_ALIGNMENT, 4);
+    glReadPixels(0, 0, w, h, kEs ? GL_RGBA : GL_BGRA, GL_UNSIGNED_BYTE, out.data());
+    for (int y = 0; y < h / 2; y++)
+        for (int x = 0; x < w; x++) std::swap(out[size_t(y) * size_t(w) + size_t(x)], out[size_t(h - 1 - y) * size_t(w) + size_t(x)]);
+    for (uint32_t& p : out) {
+        if (kEs) p = (p & 0xFF00FF00u) | (p & 0xFFu) << 16 | (p >> 16 & 0xFFu);
+        p |= 0xFF000000u;
+    }
+    width = w, height = h;
+    return true;
 }
 
 void GlPresenter::end() {
