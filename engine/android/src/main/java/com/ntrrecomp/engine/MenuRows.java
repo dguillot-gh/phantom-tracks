@@ -123,6 +123,9 @@ final class MenuRows {
         add("flute.duet", GAME, MAIN, "SPIRIT FLUTE", "Auto Duet", TOGGLE,
                 "In a duet with a Lokomo, the Spirit Flute plays your part by itself. The flute's song drawer has "
                         + "the same switch.", false, ST, "");
+        add("flute.blow", GAME, MAIN, "", "Auto Blow", TOGGLE,
+                "While you hold the flute's pipes, Link blows by himself: slide to pick a note, lift to stop.", false, ST,
+                "");
         add("flute.song", GAME, MAIN, "", "Play a song", STEPPER,
                 "The arrows only pick a song; Play (or A) plays it and closes the menu. Only while the flute is out.", false, ST,
                 "");

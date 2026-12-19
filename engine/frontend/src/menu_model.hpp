@@ -76,6 +76,7 @@ struct MenuState {
     bool pad_play = true;      // Button actions: the game's actions on the buttons (<game>_actions.hpp)
     int train = 7;             // Spirit Tracks: the train's controls (st_train.hpp), bits: 1 on, 2 reverse detent, 4 queued switches
     bool auto_duet = false;    // Spirit Tracks: the Spirit Flute plays the player's part of a Lokomo duet (st_hooks.hpp)
+    bool auto_blow = true;     // Spirit Tracks: holding the flute's pipes blows by itself (st_hooks.hpp; no microphone)
     int flute_song = 0;        // Spirit Tracks: the song the "Play a song" row plays (FluteSong: while the flute is out)
     int boat = 1;              // Phantom Hourglass: the ship's controls (ph_boat.hpp), bits: 1 on
     // Phantom Hourglass's options (all Off / Normal at first; the USA release's addresses for sailing speed, the free
@@ -169,7 +170,7 @@ enum class Kept { Settings, Session, Nothing, OwnFile };
 // The stable ids of the rows (never an index: rows come and go with the game and the device).
 enum MenuRowId {
     kRowResume, kRowContinue, kRowReport, kRowQuit, kRowLanguage, kRowMenuPause, kRowClock, kRowShip, kRowTrain, kRowTrainDetent, kRowTrainQueue,
-    kRowAutoDuet, kRowFluteSong, kRowLid,
+    kRowAutoDuet, kRowAutoBlow, kRowFluteSong, kRowLid,
     kRowScreen, kRowFullscreen, kRowPicture, kRowHdText, kRowSubtitles, kRowMinimap, kRowMinimapEdit, kRowFps,
     kRowRenderer, kRowResolution, kRowTextures, kRowFixes, kRowFrameRate, kRowWide, kRowCinemaBars, kRowCinemaDof,
     kRowPadMode, kRowPadPlay, kRowStick, kRowPointerSpeed, kRowChoiceSelect, kRowStartHold, kRowAimMode, kRowAimSpeed, kRowItemHold,

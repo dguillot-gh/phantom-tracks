@@ -114,6 +114,7 @@ st GAME main train.controls toggle Train button controls
 st GAME main train.detent toggle Stop before reverse
 st GAME main train.queue toggle Choose switch ahead
 st GAME main flute.duet toggle Auto Duet
+st GAME main flute.blow toggle Auto Blow
 st GAME main flute.song stepper Play a song
 st GAME main zelda.move choice Phantom Zelda
 st DISPLAY main display.screen choice Screen

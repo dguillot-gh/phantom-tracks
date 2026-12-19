@@ -265,6 +265,8 @@ void game_rows(const MenuState& s, std::vector<MenuRow>& out) {
                       "En un dueto con un Lokomo, la Flauta Terrenal toca tu parte sola."));
         r.section = tr("SPIRIT FLUTE", "FLAUTA TERRENAL");
         out.push_back(std::move(r));
+        out.push_back(toggle(kRowAutoBlow, "flute.blow", "Auto Blow", s.auto_blow,
+                             "While you hold the flute's pipes, Link blows by himself: slide to pick a note, lift to stop."));
         MenuRow song;
         song.id = kRowFluteSong, song.key = "flute.song", song.label = tr("Play a song", "Tocar un canto");
         song.kind = RowKind::Stepper;
@@ -985,6 +987,7 @@ MenuResult choose_row(int id, int c, MenuState& s) {
             s.train = (s.train & ~4) | (c == 1 ? 4 : 0);
             break;
         case kRowAutoDuet: s.auto_duet = c == 1; break;
+        case kRowAutoBlow: s.auto_blow = c == 1; break;
         case kRowFluteSong:
             if (c == 0 || c == 2) {
                 s.flute_song = (std::clamp(s.flute_song, 0, 4) + (c == 0 ? 4 : 1)) % 5;

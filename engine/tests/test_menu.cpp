@@ -252,7 +252,7 @@ void old_rows_kept() {
     }
     CHECK(has_key(m, "ph", "ship.controls"));  // Ship: controller controls
     CHECK(!has_key(m, "st", "ship.controls"));
-    for (const char* k : {"train.controls", "train.detent", "train.queue", "flute.duet", "flute.song"}) {
+    for (const char* k : {"train.controls", "train.detent", "train.queue", "flute.duet", "flute.blow", "flute.song"}) {
         CHECK(has_key(m, "st", k));  // Train: button controls, stop before reverse, choose switch ahead; the flute
         CHECK(!has_key(m, "ph", k));
     }
@@ -377,6 +377,9 @@ void choices() {
     CHECK(choose_row(kRowFluteSong, 1, s) == MenuResult::None && s.flute_song == 0);  // (the name never plays)
     CHECK(choose_row(kRowFluteSong, 3, s) == MenuResult::FluteSong);
     CHECK(choose_row(kRowAutoDuet, 1, s) == MenuResult::Changed && s.auto_duet);
+    CHECK(s.auto_blow);  // (Auto Blow: on at first)
+    CHECK(choose_row(kRowAutoBlow, 0, s) == MenuResult::Changed && !s.auto_blow);
+    CHECK(choose_row(kRowAutoBlow, 1, s) == MenuResult::Changed && s.auto_blow);
 
     // The ship (Phantom Hourglass).
     s.game = MenuGame::PhantomHourglass;

@@ -386,6 +386,7 @@ struct Settings {
     bool pad_play = true;  // Button actions: the D-pad controls on the field, the pointer elsewhere (st_actions.hpp)
     int train = 7;         // the train's controls (st_train.hpp), bits: 1 on, 2 the reverse detent, 4 queued switches
     bool auto_duet = false;  // the Spirit Flute plays the player's part of a Lokomo duet (st_hooks.hpp)
+    bool auto_blow = true;   // holding the flute's pipes blows by itself (st_hooks.hpp): no microphone needed
     int zelda_move = 0;      // Phantom Zelda (st_zelda.hpp): 0 Drawn path (the DS's), 1 Free move
     ntr::ButtonMap buttons = ntr::default_button_map();  // the pad editor's map (button_map.hpp)
     // The train's own buttons and keys (vehicle_binds.hpp; the launcher's Controller Mapping, Train): while it runs they
@@ -464,6 +465,7 @@ Settings load_settings(const fs::path& p) {
         else if (k == "pad_play") s.pad_play = v == "1";
         else if (k == "train_controls") s.train = (s.train & ~1) | (v == "1" ? 1 : 0);
         else if (k == "auto_duet") s.auto_duet = v == "1";
+        else if (k == "auto_blow") s.auto_blow = v == "1";
         else if (k == "zelda_move") s.zelda_move = std::clamp(std::atoi(v.c_str()), 0, 1);
         else if (k == "reverse_detent") s.train = (s.train & ~2) | (v == "1" ? 2 : 0);
         else if (k == "queued_switches") s.train = (s.train & ~4) | (v == "1" ? 4 : 0);
@@ -548,6 +550,7 @@ void save_settings(const fs::path& p, const Settings& s) {
     f << "pad_play=" << (s.pad_play ? 1 : 0) << "\n";
     f << "train_controls=" << (s.train & 1) << "\n";
     f << "auto_duet=" << (s.auto_duet ? 1 : 0) << "\n";
+    f << "auto_blow=" << (s.auto_blow ? 1 : 0) << "\n";
     f << "zelda_move=" << s.zelda_move << "\n";
     f << "reverse_detent=" << ((s.train >> 1) & 1) << "\n";
     f << "queued_switches=" << ((s.train >> 2) & 1) << "\n";
@@ -1436,6 +1439,7 @@ public:
             train_gone_ = 0;
         }
         st::set_flute_auto_duet(ntr::pad::flute_auto_duet.load());
+        st::set_flute_auto_blow(ntr::pad::flute_auto_blow.load());
         st::duet_frame();
         const int req_song = ntr::pad::flute_song.exchange(-1);
         if (flute_active) {
@@ -2508,6 +2512,7 @@ private:
             ms.aim_speed = view.aim_speed;
             ms.item_hold = view.item_hold;
             ms.auto_duet = view.auto_duet;
+            ms.auto_blow = view.auto_blow;
             ms.flute_song = s_.menu_flute_song;
             ms.rom_patched = s_.rom_patched;
             ms.unpaced = ntr::pad::unpaced.load();
@@ -3844,6 +3849,7 @@ int main(int argc, char** argv) {
 #ifndef __ANDROID__
 #ifndef __ANDROID__
     ntr::pad::flute_auto_duet.store(settings.auto_duet);  // (the menu's Auto Duet; the phone has its own switch)
+    ntr::pad::flute_auto_blow.store(settings.auto_blow);  // (the menu's Auto Blow; the phone sends its own)
     ntr::pad::button_text_rules.store(st::dialogue::has_rules());  // (the phone's Button names in text: none without)
 #endif  // (the phone sends its own, kept as "auto_duet", before the game starts: DsPad.setAutoDuet)
 #endif
@@ -4168,6 +4174,7 @@ int main(int argc, char** argv) {
         ms.pad_play = settings.pad_play;
         ms.train = settings.train;
         ms.auto_duet = settings.auto_duet;
+        ms.auto_blow = settings.auto_blow;
         ms.zelda_move = settings.zelda_move;
         ms.zelda_ok = zelda_ok;
         ms.flute_song = flute_song_pick;
@@ -4247,6 +4254,10 @@ int main(int argc, char** argv) {
         if (settings.auto_duet != ms.auto_duet) ntr::pad::flute_auto_duet.store(ms.auto_duet);
 #endif
         settings.auto_duet = ms.auto_duet;
+#ifndef __ANDROID__
+        if (settings.auto_blow != ms.auto_blow) ntr::pad::flute_auto_blow.store(ms.auto_blow);
+#endif
+        settings.auto_blow = ms.auto_blow;
         settings.zelda_move = ms.zelda_move;
         if (r == ntr::MenuResult::FluteSong) {  // (played while the flute is out: back to the game to hear it)
             ntr::pad::flute_song.store(std::clamp(flute_song_pick, 0, 4));

@@ -172,6 +172,14 @@ Both behaviours have settings. Other releases keep their own gear count and swit
 Auto Duet is a setting, off by default. With no gamepad and Controls on Auto, 1 to 6, M and
 the mouse are the flute controls.
 
+Auto Blow is a setting, on by default: while a finger or the mouse holds the pipes, Link blows
+by himself once the pipe under his mouth has stayed put a moment, so the pipes only need sliding.
+The pipe under his mouth when you first touch waits a little longer (about 0.3 s), so you can
+grab the pipes and slide to your first note without sounding the one at rest.
+Lift to stop the note. In a Lokomo duet each pipe you land on plays one short note, so slide
+or tap from note to note; for the same note twice, lift between. Auto Blow stays out of Auto
+Duet's way.
+
 ### Phantom Zelda
 
 USA release only; other releases keep the DS stylus controls, so draw with the mouse. The

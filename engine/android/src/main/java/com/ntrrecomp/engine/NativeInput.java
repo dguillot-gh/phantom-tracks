@@ -202,6 +202,9 @@ public final class NativeInput {
     /** Enable/disable optional Lokomo duet auto-pass. */
     public static native void nativeSetFluteAutoDuet(boolean on);
 
+    /** Holding the flute's pipes blows by itself (Auto Blow, default on). */
+    public static native void nativeSetFluteAutoBlow(boolean on);
+
     /** 3D fixes bitmask (0..3: bit 1 = fewer seams, bit 2 = stable textures). */
     public static native void nativeSetFixes(int fixes);
 
