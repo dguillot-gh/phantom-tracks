@@ -970,9 +970,12 @@ noise of today's in both modes.
 Status 2026-12-13 (tracked in #71): 5.2 done. Open: 5.1 upscaler (#67), 5.3 Lossless Scaling (#123), 5.4 Android
 frame pacing (#68), 5.5 the software renderer on Android, and the VSync option (#69, with 4.4).
 
-### Phase 6: without melonDS (after 1.0.0)
+### Phase 6: without melonDS (started 2026-12-19; 1.0.0 doesn't wait for it)
 
-Decided 2026-12-03, as a long-term phase. The recompiler turns the game's ARM9 code into native code; everything else
+Decided 2026-12-03, as a long-term phase. Brought forward on 2026-12-19: it is now the main project after the test
+harness, run phase by phase from `docs/wide-arm9/PLAN.md` (its Phases 6 to 12), starting from LinkFarore's
+PH-PC-Recomp pieces where they help (GPL-2.0-or-later, credited) but with the 2D composed on the graphics card and
+ARM64 and GLES from the start. The real-game benchmark behind that choice is `docs/wide-arm9/BENCHMARKS.md`. The recompiler turns the game's ARM9 code into native code; everything else
 the DS does still comes from melonDS (`third_party/melonDS`, all of `NDS.cpp`): the ARM7 (Nintendo's sound, touch and
 firmware code, run by melonDS's interpreter), the sound chip, the 2D and 3D graphics, DMA, timers, interrupts, the
 cartridge, the clock and the save chip, plus parts neither game uses (DSi, Wi-Fi, GBA slot, Action Replay, the DSi
@@ -1101,7 +1104,8 @@ Work that landed without an item above, kept here so the plan matches `main`:
   (#66, #60's Phase 2 milestone). Then Phase 3: the 3.4 decision first, with 3.1-3.3 meanwhile; 2.9 (no rebuild when
   the game's inputs did not change) any time.
 - **After that:** Phase 4, once 4.6 and 4.8 are re-scoped against the Single layout and the button icons; Phase 5's
-  open items in any order; 1.0.0 when Phases 1-5 are done; Phase 6 after.
+  open items in any order; 1.0.0 when Phases 1-5 are done. Phase 6 (without melonDS) runs alongside from
+  2026-12-19 and doesn't hold 1.0.0 (`docs/wide-arm9/PLAN.md`).
 
 ## 5. Recommended order and first step
 
@@ -1113,7 +1117,9 @@ Work that landed without an item above, kept here so the plan matches `main`:
 4. Phase 3 (#56), with item 3.4 (56d) as the interpolation base.
 5. Phase 4 (#39), its matcher fixes ported onto item 3.4.
 6. Phase 5 (graphics extras), independent items, any order.
-7. Phase 6 (without melonDS), after 1.0.0: 6.1 and 6.2 first, then 6.3 to 6.8 in order.
+7. Phase 6 (without melonDS), alongside the rest and not holding 1.0.0: 6.1 and 6.2 first, then 6.3, 6.6, 6.7 (the
+   renderers), 6.4 (it may run alongside the renderers), 6.5 and 6.8. Each piece ships behind a setting until it matches
+   the reference build.
 
 Phase 2.1 to 2.3 (reconciling the drift in place) touch no file #47 touches and can start in parallel with Phase 1.
 

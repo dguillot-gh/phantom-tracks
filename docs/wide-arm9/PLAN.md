@@ -1,8 +1,10 @@
-# Widescreen, test harness and renderer plan
+# Widescreen, test harness and leaving melonDS
 
 A phased plan for bringing over what LinkFarore's PH-PC-Recomp and ST-PC-Recomp teams sent us (widescreen methods
-and recompiled-ARM9 lessons), measuring their renderer and CPU cores against ours, and sorting out the open pull
-requests on the way. Written 2026-12-19 against `main` at `bdc0bbb`.
+and recompiled-ARM9 lessons), sorting out the open pull requests, and then replacing melonDS piece by piece so the
+games become a true recompilation: our own code for everything the DS does, not only the ARM9. Written 2026-12-19
+against `main` at `bdc0bbb`; rewritten the same day after the real-game benchmark (`BENCHMARKS.md`) and the owner's
+decision to leave melonDS.
 
 Each phase is run by its own session. A session does one phase, opens draft PRs, writes a hand-off file, and starts
 the next session from that file (see "How a phase ends").
@@ -21,20 +23,31 @@ the next session from that file (see "How a phase ends").
 
 ## Decisions (the owner's answers, 2026-12-19)
 
-1. **End goal: a custom renderer.** If the numbers support it, their renderer (`gpu3d`/`gpu2d`/`gl3d`) is ported in
-   as a selectable renderer beside melonDS on PC and Android, brought to feature parity, then made the default. Not
-   started until the Phase 3 report is read and approved.
-2. **ARM9 / ARM7:** measure first. No port of their CPU code until the Phase 3 report is read and approved.
-3. **Benchmarks are synthetic for now.** The sessions run in the cloud with no game files. Nobody asks for a ROM, and
-   no game data is committed. Real-game numbers come later from the owner's PC.
+1. **End goal: a true recomp, without melonDS.** Our own code for every part of the DS the games use: the hardware
+   (DMA, timers, interrupts, cartridge, clock, save chip), the 2D and 3D renderers, the ARM7 and sound. melonDS stays
+   only in a reference build that the new pieces are compared with. This is `ENGINE-PLAN.md` Phase 6, brought forward
+   to start after the test harness instead of after 1.0.0. (Decided 2026-12-19, replacing "their renderer beside
+   melonDS".)
+2. **Their code is a starting point, not a drop-in.** Their `gpu2d`/`gpu3d`/`gl3d`, `arm7`/`armcore`, `spu`,
+   `dmatimer`, `io9` and `ipc_card` may be taken (GPL-2.0-or-later into GPL-3.0, credited), but rebuilt to our rules:
+   ARM64 and GLES as well as x86-64 and desktop GL, and the 2D composed on the graphics card. Their 2D is composed on
+   the processor, which forces a read-back of the HD 3D picture every frame (about 4 ms at 4x); that is the main reason
+   they are 1.5 to 1.9 times slower than us in play (`BENCHMARKS.md`). Taking their design whole would make us slower
+   and break Android.
+3. **The benchmark question is answered.** Real-game numbers from the owner's PC (`BENCHMARKS.md`, 2026-12-19) replace
+   the old synthetic Phase 3. More measuring happens inside each phase: every new piece is timed against melonDS's
+   before it becomes the default. No game data is committed; sessions in the cloud still never ask for a ROM.
 4. **Phones first, PC second** when judging whether a change is worth it. Their code is x86-64 and desktop OpenGL
    today, so the cost of ARM64 and GLES counts.
 5. **Open PRs:** rebuild the combined test branch (#278, `test/preview`) with every open PR except the superseded
    ones. It is a test bed only. New work still branches from `main` and targets `main`, one draft PR per item.
-6. **Fix now on the melonDS path, without waiting for the renderer decision:** the small widescreen fixes, 2D
-   background widening, ST USA Rev 1, and the test harness.
+6. **Fix now on the melonDS path:** the small widescreen fixes, ST USA Rev 1, and the test harness. **Not** the 2D
+   background widening: it would be written into melonDS's 2D and thrown away with it, so it is built into our own
+   2D renderer instead (Phase 8).
 7. **Branch names** follow `CLAUDE.md` (`feature/`, `fix/`, `update/`, `docs/`) and never contain the other
    project's name ("ph-pc-recomp", "st-pc-recomp" or similar). Name a branch after what it does.
+8. **1.0.0 doesn't wait.** 1.0.0 ships on the current engine when `ENGINE-PLAN.md` Phases 1-5 are done. Each piece
+   of this plan ships behind a setting in a normal release; 2.0.0 is the release without melonDS.
 
 ## Rules for every phase
 
@@ -49,6 +62,11 @@ the next session from that file (see "How a phase ends").
 - Builds run in CI. Check each PR's checks before calling it done, and report failures as they are.
 - Addresses come from `functions.txt` and `hooks.txt` per release, never from a decomp function's name.
 - What can't be checked without a game (anything played) is listed as unverified in the PR body and the hand-off.
+- From Phase 6 on: a new piece ships off by default, beside melonDS's, with a setting (PC and Android, in the
+  manifest) and an automatic fallback. It becomes the default only when the reference comparison (Phase 6) passes
+  on both games and its cost per frame and 1% low on PC, the Pixel 8 and the Moto G are no worse than melonDS's.
+- The owner reads each phase's hand-off before the next phase starts. Phases 6 to 12 are each started only on the
+  owner's go-ahead.
 
 ## Where we stand (findings)
 
@@ -89,7 +107,7 @@ recompiler, `gx_*` or ST `hooks.txt`. Ones that touch files this plan touches: #
 
 ## Phases
 
-### Phase 0: combined test branch
+### Phase 0: combined test branch (done, see `handoffs/phase-0.md`)
 
 Goal: one branch with every open PR on top of current `main`, building in CI, so conflicts between them and with
 this plan are known.
@@ -117,6 +135,9 @@ Goal: the tools the later phases are checked with. Each item its own PR.
   here (no game).
 - Scripted checks, written but unrun: ST Save and Quit, and PH leaving Nintendo WFC Setup (the re-created thread).
 - Unit tests for what widescreen already does: the squeeze maths, `unmove_hud_x` / `to_ds`, the HUD move rules.
+- Write it so Phase 6 can reuse it: the frame-hash check and the playthrough runner take a build to run, so the same
+  segment runs on the release build and on the melonDS reference build and the two outputs can be compared.
+- The owner's PC has both games, so the scripted checks can be run there, not only written.
 
 ### Phase 2: small widescreen fixes
 
@@ -131,40 +152,18 @@ Goal: the tools the later phases are checked with. Each item its own PR.
 - The ±8 px hysteresis for swinging HUD pieces (ST's whistle rope).
 - No new settings expected. If one appears, it goes on PC and Android.
 
-### Phase 3: synthetic benchmarks and the report
+### Phase 3: benchmarks (done, see `BENCHMARKS.md`)
 
-Goal: a written answer to "is their renderer, ARM9 approach or ARM7 worth porting", with numbers, for the owner to
-decide on.
+Replaced by the real-game benchmark on the owner's PC (2026-12-19): ours against their v0.9.9 on the title and four
+gameplay scenes, unpaced at 2x and 4x and paced at 60 fps. Answers: their renderer's design is slower than ours
+(the 2D on the processor and the read-back); their pieces are worth taking as a starting point (decision 2); their
+ARM7 is faster than melonDS's (an earlier finding). Still to measure, inside the later phases: phones, sailing and
+busy scenes, and each new piece against melonDS's.
 
-- 3D: hand-made GX command lists (low, typical and heavy polygon counts; textured, translucent, edge-marked) replayed
-  through melonDS's software renderer, our GL and Compute paths where a context is available, and their `gpu3d.c`
-  and `gl3d.c`. Same output size, 1x and 4x.
-- 2D: hand-made scenes (4 backgrounds, 128 sprites, windows, blending) through melonDS's 2D and their `gpu2d.c`, at
-  256 and at wide widths (their 9-slice costs 1.5x by their own figure).
-- CPU: a hand-written ARM test program (integer loops, memory, calls, Thumb) through our recompiler (TinyCC and
-  clang builds), their recompiler output, melonDS's interpreter and their interpreter. ARM7: melonDS's interpreter
-  against their interpreter and compiled blocks.
-- Report x86-64 numbers from CI or the container, and state plainly what they can't show: software GL in a
-  container says nothing about a phone's GPU. Add an ARM64 build of the benchmark (one binary or a debug screen) that
-  the owner can run on a phone later, and a one-command PC script for real-game numbers later.
-- Also compare by reading: what each renderer does that the other can't (accuracy, widescreen in software, hooks for
-  60 fps interpolation, HD text, the seam camera, texture filters, save states), and what porting theirs to ARM64
-  and GLES would take.
-- Out: `docs/wide-arm9/BENCHMARKS.md` with method, numbers, limits and a recommendation for each of the three
-  questions. The owner decides on Phases 6 and 7 from this report; Phases 4 and 5 don't wait for it.
+### Phase 4: 2D widening on the melonDS path (dropped)
 
-### Phase 4: 2D widening on the melonDS path
-
-- Background 9-slice: seam choice per screen from a strip that tiles at 8, 16 or 32 px, repeated outward; per-row
-  backdrop fill for painted art; analysis on the previous frame's DS-width picture.
-- Write the seam analysis as plain C++ in the engine with unit tests, separate from the drawing, so a later renderer
-  reuses it. Draw it in the GL and Compute paths; measure the cost on both.
-- Full-width bars: one cut at the column nearest the middle that no piece straddles, gap filled row by row with
-  pieces that repeat across 40% or more of the bar; the palette rule for PH's early sea bar.
-- ST's menu bar (a background) carried to the window's edges while it isn't sliding.
-- Touch: a tap in a side fill clamps to the DS column the fill was copied from; port-made taps use the same mapping.
-- Off where it must be: two-screen 3D scenes through capture, and scenes with an element at the DS edge by design.
-- A setting to turn the fills off, on PC and Android, both games, in the manifest.
+Moved into our own 2D renderer (Phase 8), so it isn't written twice. The design notes (seam choice, full-width bars,
+ST's menu bar, touch in the fills, where it must be off, the setting) carry over to Phase 8 unchanged.
 
 ### Phase 5: Spirit Tracks USA Rev 1
 
@@ -177,16 +176,65 @@ decide on.
 - A tool the owner can run on their own dump to produce and verify the config, since no session can. Everything not
   verified against a real dump is listed.
 
-### Phase 6 (needs approval after Phase 3): their renderer beside melonDS
+### Phase 6: trim melonDS and build the reference (`ENGINE-PLAN.md` 6.1, 6.2)
 
-Outline only; the Phase 3 report replaces this with a real plan. Bring `gpu3d`/`gpu2d`/`gl3d` in as a third
-renderer choice with the fallback chain kept, ARM64 and GLES first, then parity item by item (60 fps interpolation,
-HD text, seam camera, filters, cinema bars, save states), on PC and Android, both games, then default.
+- Drop from the build what neither game uses: DSi (`DSi*.cpp`, NAND, camera, NDMA), Wi-Fi, GBA slot, Action Replay,
+  the DSi DSP (`teakra`, `DSP_HLE`), homebrew, R4 and SD cartridge types. Measure build size and compile time before
+  and after.
+- The reference build: a CMake option that keeps melonDS for every piece, built in CI.
+- The comparison harness on top of Phase 1's runner: the same segments through the release build and the reference
+  build, frames compared at native resolution and sound within a tolerance. It must catch a deliberate one-pixel
+  change in a renderer and one in the mixer.
+- A seam per piece: one switch per part (hardware, 2D, 3D, ARM7, sound) that picks ours or melonDS's at start-up, so
+  each later phase can land behind it.
 
-### Phase 7 (needs approval after Phase 3): CPU cores
+### Phase 7: the simple hardware (`ENGINE-PLAN.md` 6.3)
 
-Outline only. Candidates in order of likely value: compiled ARM7 blocks at `runtime.cpp:340`
-(`ENGINE-PLAN.md` Phase 6.4), then anything the benchmark shows in the ARM9 path.
+- Our own DMA, timers, interrupts, cartridge reads, clock, save chip and SPI (touch screen, firmware settings). Their
+  `dmatimer.c`, `io9.c` and `ipc_card.c` as a reference.
+- Saves: today's saves load in the new code and the other way round, both games, every region.
+- Test: reference comparison identical; save round-trip; the full test matrix.
+
+### Phase 8: our own 2D renderer (`ENGINE-PLAN.md` 6.6)
+
+- Background layers, sprites, rotation and scaling, windows, blending, master brightness, capture; composed on the
+  graphics card in OpenGL and GLES, so the HD 3D picture never comes back to the processor. Their `gpu2d.c` as the
+  starting point for the DS rules, rewritten as shaders or tiled passes.
+- Widescreen built in from the start: the background 9-slice (Phase 4's design), full-width bars, ST's menu bar,
+  touch in the fills, the ±8 px hysteresis; with the seam analysis as plain C++ with unit tests.
+- Keep what we have today on top: HD text, the cinema bars, the pause veil and iris fills, two-screen layouts, the
+  filters (Smooth, xBR, HQx), 60 fps interpolation.
+- Their visual extras as settings, off by default: smooth 2D (rounded redraw of the HUD and menus) and the
+  RocknRoll One text font (SIL Open Font License, credited).
+- Test: every screen of both games identical to the reference at native resolution; the wide modes; cost per frame
+  and 1% low on PC, the Pixel 8 and the Moto G.
+
+### Phase 9: our own 3D renderer (`ENGINE-PLAN.md` 6.7)
+
+- Built on the runtime's geometry hooks (`gx_hook`, `gx_stream`): our own geometry engine and rasteriser in OpenGL
+  and GLES, replacing `GPU3D` and melonDS's texture cache. Their `gpu3d.c` and `gl3d.c` as the starting point.
+- Keep: HD at any scale, the widescreen squeeze, the seam camera, 60 fps interpolation, the texture filters, save
+  states.
+- Their visual extras as settings, off by default: sun shadows, glow, 3D item icons, the HD texture filters.
+- Test: 3D scenes identical to the reference at 1x, then checked by eye at higher scales; cost per frame and 1% low
+  on PC, the Pixel 8 and the Moto G, unpaced and at 60 fps, against today's renderer.
+
+### Phase 10: the ARM7, recompiled (`ENGINE-PLAN.md` 6.4)
+
+- Run the ARM7 binary (it is in every ROM) through our recompiler, as the ARM9 already is, with an interpreter as the
+  fallback. Their `arm7.c` (interpreter plus compiled blocks) as a reference; the goal is past it, fully recompiled.
+- Or, where simpler, handle the ARM9's commands to the ARM7 directly (high-level), piece by piece.
+- Test: sound, touch, microphone (every blow in PH), clock, both games and every region, against the reference.
+
+### Phase 11: sound (`ENGINE-PLAN.md` 6.5)
+
+- Our own mixer driven by the sound commands, replacing melonDS's SPU. Their `spu.c` as a reference.
+- Test: sound against the reference within tolerance; latency on the Pixel 8.
+
+### Phase 12: melonDS out of the release builds (`ENGINE-PLAN.md` 6.8)
+
+- Release builds stop linking melonDS; the reference build keeps it and still runs in CI.
+- Test: the full matrix; release size. Released as 2.0.0.
 
 ## Not in this plan
 
@@ -202,4 +250,7 @@ flash details, the ST shop button trap. Their question to us is also open: a rel
    why, what is unverified, decisions the owner still owes, and exact first steps for the next phase.
 3. The hand-off and any change to this plan go on the plan branch (the branch this file is on), not into item PRs.
 4. A new session is started for the next phase from the plan branch, told to read this file and the hand-off.
-   Phases 6 and 7 are not started without the owner's go-ahead: after Phase 5, stop.
+   From Phase 6 on, each phase waits for the owner's go-ahead.
+
+Order: Phase 1, then Phases 2 and 5 (either order, both small), then 6 to 12 in order. Phase 10 may run alongside
+Phases 8 and 9, since it touches different files.
