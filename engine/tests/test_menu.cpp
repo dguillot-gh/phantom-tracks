@@ -466,6 +466,9 @@ void carried_rows() {
     // Phantom Hourglass's options, on the USA release.
     s.game = MenuGame::PhantomHourglass;
     s.europe = false;
+    CHECK(find(s, kRowShowcase) && !s.showcase);
+    CHECK(choose_row(kRowShowcase, 1, s) == MenuResult::Changed && s.showcase);
+    CHECK(choose_row(kRowShowcase, 0, s) == MenuResult::Changed && !s.showcase);
     CHECK(choose_row(kRowSailSpeed, 2, s) == MenuResult::Changed && s.sail_speed == 2);
     CHECK(find(s, kRowSailSpeed)->chosen == 2);
     CHECK(choose_row(kRowSeaCam, 1, s) == MenuResult::Changed && s.sea_cam_invert);

@@ -233,6 +233,11 @@ void display_rows(const MenuState& s, std::vector<MenuRow>& out) {
                          "The game's dialogue drawn as sharp, smooth text at your screen's resolution."));
     out.push_back(toggle(kRowSubtitles, "display.subtitles", "Top text on touch", s.subtitles,
                          "While the top screen is hidden, its dialogue is shown on the touch screen as subtitles."));
+    if (s.game == MenuGame::PhantomHourglass) {
+        out.push_back(toggle(kRowShowcase, "display.showcase", "Showcase", s.showcase,
+                             "Your items, treasures, pure metals, spirits and Phantom Hourglass in a side strip while in "
+                             "the Temple of the Ocean King (where the window has room)."));
+    }
     {
         // Both games (ph_prompt.hpp, st_prompt.hpp); Phantom Hourglass's is its USA release's only.
         const bool eur_only = s.game == MenuGame::PhantomHourglass && s.europe;
@@ -729,6 +734,7 @@ MenuResult choose_row(int id, int c, MenuState& s) {
         case kRowPicture: s.smooth = c == 1; break;
         case kRowHdText: s.hd_text = c == 1; break;
         case kRowSubtitles: s.subtitles = c == 1; break;
+        case kRowShowcase: s.showcase = c == 1; break;
         case kRowMinimap: s.minimap = c == 1; break;
         case kRowLid: return MenuResult::PulseLid;
         case kRowMinimapEdit:
