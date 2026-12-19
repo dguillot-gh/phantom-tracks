@@ -86,6 +86,10 @@ Phantom Hourglass only: A on a block holds it, pushing toward it pushes, away pu
 sideways or B lets go. L in the Temple of the Ocean King lobby cycles the checkpoint floor.
 Mash A or B during a RUB! sword clash. Free camera (off by default, USA only) puts the camera
 on the right stick on land.
+The Adventure menu (off by default, USA only) replaces the game's Menu: Start (Enter) opens one
+menu with Items, Collection, Map, Sea Chart and Save tabs, and Select or the Menu bar's Collection
+opens it on Collection. L and R change tabs, the D-pad or the stick moves, A puts an item in hand or
+opens the game's map, chart, Cyclone Slate or save screen, and B, Start or the phone's Back closes it.
 
 With Button actions off, the buttons are plain DS buttons and movement and combat go back to
 the stylus.

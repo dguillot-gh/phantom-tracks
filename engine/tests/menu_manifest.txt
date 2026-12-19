@@ -35,6 +35,7 @@ ph CONTROLS main controls.stick choice Left stick
 ph CONTROLS main controls.pointer_speed choice Pointer speed
 ph CONTROLS main controls.choice_select toggle Choices with D-pad
 ph CONTROLS main controls.free_camera toggle Free camera
+ph CONTROLS main controls.adventure_menu toggle Adventure menu
 ph CONTROLS main controls.rumble toggle Rumble
 ph CONTROLS main controls.aim_mode choice Item aiming
 ph CONTROLS main controls.aim_speed choice Aim speed

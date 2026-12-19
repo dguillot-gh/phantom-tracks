@@ -117,6 +117,8 @@
 #include "ph_shop.hpp"
 #include "menu_select.hpp"
 #include "ph_menus.hpp"
+#include "ph_adventure.hpp"
+#include "ph_adventure_draw.hpp"
 #include "vehicle_input.hpp"
 #include "ph_actions.hpp"
 #include "item_aim.hpp"
@@ -390,6 +392,7 @@ struct Settings {
     int sail_speed = 0;   // PH enhancement: Sailing speed (0 Normal, 1 1.5x, 2 2x)
     bool sea_cam_invert = false;  // PH enhancement: invert sea camera rotation
     bool free_cam = false;        // PH enhancement: free land camera
+    bool adventure_menu = false;  // PH enhancement: one menu with tabs (ph_adventure.hpp)
     bool rumble = false;          // PH enhancement: controller rumble
     bool action_prompt = false;   // PH enhancement: action prompt HUD
     int prompt_style = 0;  // ... its look (prompt::Style, action_prompt.hpp)
@@ -467,6 +470,7 @@ Settings load_settings(const fs::path& p) {
         else if (k == "sail_speed") s.sail_speed = std::clamp(std::atoi(v.c_str()), 0, 2);
         else if (k == "sea_cam_invert") s.sea_cam_invert = v == "1";
         else if (k == "free_cam") s.free_cam = v == "1";
+        else if (k == "adventure_menu") s.adventure_menu = v == "1";
         else if (k == "rumble") s.rumble = v == "1";
         else if (k == "action_prompt") s.action_prompt = v == "1";
         else if (k == "prompt_style") s.prompt_style = std::clamp(std::atoi(v.c_str()), 0, ntr::prompt::kStyles - 1);
@@ -537,6 +541,7 @@ void save_settings(const fs::path& p, const Settings& s) {
     f << "sail_speed=" << s.sail_speed << "\n";
     f << "sea_cam_invert=" << (s.sea_cam_invert ? 1 : 0) << "\n";
     f << "free_cam=" << (s.free_cam ? 1 : 0) << "\n";
+    f << "adventure_menu=" << (s.adventure_menu ? 1 : 0) << "\n";
     f << "rumble=" << (s.rumble ? 1 : 0) << "\n";
     f << "action_prompt=" << (s.action_prompt ? 1 : 0) << "\n";
     f << "prompt_style=" << s.prompt_style << "\n";
@@ -711,6 +716,12 @@ struct Shared {
     std::atomic<bool> sea_cam_invert{false};      // Settings::sea_cam_invert (ph_boat.hpp)
     std::atomic<int> sail_speed{0};               // Settings::sail_speed (ph_assist.hpp)
     std::atomic<bool> free_cam{false};            // Settings::free_cam (ph_freecam.hpp)
+    std::atomic<bool> adventure_menu{false};      // Settings::adventure_menu (ph_adventure.hpp)
+    // The adventure menu: it could open now (the game thread says, for the main thread's Start); it is open (the main
+    // thread's clicks and fingers are its taps then, in window pixels, and the phone's Back closes it).
+    std::atomic<bool> adventure_ready{false}, adventure_open{false};
+    std::atomic<bool> adventure_tap{false};
+    std::atomic<int> adventure_tap_x{0}, adventure_tap_y{0};
     std::atomic<bool> action_prompt{false};       // Settings::action_prompt (ph_prompt.hpp)
     std::atomic<int> prompt_style{0};         // Settings::prompt_style
     std::atomic<uint64_t> rumble{0};  // a pulse for the controllers: lo | hi << 16 | ms << 32 (ph_assist.hpp)
@@ -769,6 +780,7 @@ struct Shared {
     // The pictures from the player's ROM (rom_art.hpp): the menu's (PC), the action prompt's bubble. Read once at start;
     // the game thread uploads them.
     ntr::MenuPictures menu_pictures;
+    ph::adventure::Art adventure_art;  // the adventure menu's pieces of the game's menus (ph_adventure_draw.hpp)
 #ifndef __ANDROID__
     ntr::Menu menu;            // (a copy of the main thread's, for the game thread to draw)
     std::string rom_name;      // ("USA (AZEE)": the menu's Info tab)
@@ -1215,7 +1227,8 @@ public:
         bool menu_put_away = false;  // (the pointer goes this frame: the selector has the bar)
         {
             const bool look = pointer_on && s_.choice_select.load();
-            ph::set_touch_objs(look || at_sea);  // (at sea: the deck is told by its sprites, above)
+            // (at sea: the deck is told by its sprites, above; the adventure menu: the Menu bar's Collection)
+            ph::set_touch_objs(look || at_sea || s_.adventure_ready.load());
             sea_objs_ = at_sea;
             // (a shop's wares are the shop selector's; a block held: the D-pad pushes and pulls it. L or R held is
             // an item held ready with Button actions off too - the selector's own gate, not `item`: that one also
@@ -1476,8 +1489,65 @@ public:
         }
         if (const uint32_t picker = ph::temple::frame([this](uint32_t a) { return rt_->peek32(a); }, live ? held | pressed : 0u))
             held &= ~picker, pressed &= ~picker;  // (the temple hall's floor picker takes L and R)
+        // The adventure menu (ph_adventure.hpp): with its setting on (the USA release), where the game's own Menu bar
+        // is the player's - Link free on land, or the ship at sea; no scene, conversation, item held ready, shop or
+        // touch sequence. Start opens it at the tab it was last on, Select (the game's own check: ph_pad_hooks.cpp)
+        // and a tap on the Menu bar's Collection on the Collection; the game does not see them. It opens below, after
+        // this frame's input, and the game waits while it is open.
+        int adv_open = -1;
+        {
+            namespace adv = ph::adventure;
+            const bool can = s_.adventure_menu.load() && s_.adventure_art.ok() && !s_.europe &&
+                             (link_free || boat_on) && !cutscene && !message && !item && !aiming && !seq_busy &&
+                             !shop_.active && !ph::padhooks::holding_block() && !ph::padhooks::holding_lever() &&
+                             rt_->peek32(adv::kGameModeId) == 2 && ph::warp::current_course() >= 0;
+            s_.adventure_ready = can;
+            ph::padhooks::set_adventure_select(can && (pad_play || !s_.rom_patched));
+            if (ph::padhooks::take_adventure_select() && can) adv_open = int(adv::Tab::Collection);
+            // (the phone's buttons come as held only: a press is a button going down)
+            const bool start_down = ((pressed | (held & ~adv_last_held_)) & ntr::KeyStart) != 0;
+            adv_last_held_ = held;
+            if (can && start_down && !(held & ntr::KeySelect)) adv_open = int(adv_last_tab_);
+            if (!can && start_down && s_.adventure_menu.load())  // (why not: the log)
+                std::fprintf(stderr, "adventure menu: not now (art %d free %d boat %d cutscene %d message %d item %d "
+                             "aim %d seq %d shop %d mode %u course %d) (frame %llu)\n", int(s_.adventure_art.ok()),
+                             int(link_free), int(boat_on), int(cutscene), int(message), int(item), int(aiming),
+                             int(seq_busy), int(shop_.active), rt_->peek32(ph::adventure::kGameModeId),
+                             ph::warp::current_course(), (unsigned long long)f);
+            if (can) held &= ~ntr::KeyStart, pressed &= ~ntr::KeyStart;
+            // (the buttons held as it closed: not the game's until let go - B would swing the sword)
+            adv_mask_ &= held;
+            held &= ~adv_mask_, pressed &= ~adv_mask_;
+        }
         rt_->set_buttons(held, pressed);
         if (seq_busy && !rub_touch_.on) touching = seq_touch.on, tx = seq_touch.x, ty = seq_touch.y;  // (whatever came after)
+        {
+            // A touch begun on the Menu bar's Collection (land or ship) opens the adventure menu instead, and the game
+            // does not see that touch (nor a touch that was down as the menu closed) until it is let go.
+            const bool begun = touching && !adv_last_touch_;
+            adv_last_touch_ = touching;
+            if (begun && s_.adventure_ready.load() && adv_open < 0) {
+                std::vector<ntr::ObjRect> objs;
+                uint32_t seq = 0;
+                ph::touch_objs(1, objs, seq);
+                for (const ntr::MenuPanel& bar : {ph::menus::land_menu(), ph::menus::boat_menu()}) {
+                    ntr::MenuMatch m;
+                    if (!ntr::match_panel(objs, bar, m)) continue;
+                    const ntr::ChoiceBox& b = bar.buttons[2].box;  // (Collection)
+                    if (tx >= b.x0 && tx < b.x1 && ty >= b.y0 && ty < b.y1) {
+                        adv_open = int(ph::adventure::Tab::Collection);
+                        adv_from_bar_ = true;
+                    }
+                    break;
+                }
+            }
+            if (adv_open >= 0) adv_touch_eaten_ = touching;
+            if (seq_busy) adv_touch_eaten_ = false;  // (the touch sequence's own taps: the game's screen asked for)
+            if (adv_touch_eaten_) {
+                if (touching) touching = false;
+                else adv_touch_eaten_ = false;
+            }
+        }
         // Link walks by a held touch: the game slides its Menu and Items tabs away meanwhile, so the minimap's cutscene
         // check does not go by a missing HUD then (nor for a second after, as they slide back). A quarter second first:
         // a tap is not a walk. It only keeps the minimap: where the HUD was gone already (the pause screen) it stays away.
@@ -1514,6 +1584,7 @@ public:
                 gl_->release();
             }
             while (s_.paused.load() && !s_.quit.load()) SDL_Delay(50);
+            adv_uploaded_ = false;  // (the presenter's pictures went with its context)
             if (gl_ && !gl_->acquire()) {
                 std::string error;
                 if (gl_->recover(error)) {
@@ -1526,8 +1597,107 @@ public:
                 }
             }
         }
+        if (adv_open >= 0) adventure_run(ph::adventure::Tab(adv_open), at_sea);
         pace();
         return !s_.quit.load();
+    }
+
+    // The adventure menu, open (ph_adventure.hpp): the game waits here, between frames, its last picture drawn again
+    // with the menu over it, until the menu closes; then the game's own screen asked for, if any, by a touch sequence
+    // on the Menu bar (its Menu button first unless the bar is up already: the menu was opened from it). Putting an
+    // item in hand is ItemManager::SetEquippedItem's writes, done here between frames.
+    void adventure_run(ph::adventure::Tab tab, bool at_sea) {
+        namespace adv = ph::adventure;
+        const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
+        adv_inv_ = adv::read(peek);
+        if (!adv_inv_.valid || !have_last_) {
+            adv_from_bar_ = false;
+            return;
+        }
+        adv_scene_.at_sea = at_sea;
+        const int course = ph::warp::current_course();
+        adv_scene_.place = at_sea ? std::string("The Great Sea") : course >= 0 ? std::string(ph::warp::course_label(course)) : "";
+        adv_.open(tab);
+        s_.adventure_open = true;
+        ntr::pad::overlay_open = true;
+        s_.adventure_tap = false, ntr::pad::overlay_back = false;
+        s_.pressed.exchange(0);
+        // (Start or Select, held still from opening it, close it only once let go and pressed again)
+        uint32_t last_held = s_.held_buttons.load() | ntr::KeyStart | ntr::KeySelect;
+        adv::Action done = adv::Action::Close;
+        std::fprintf(stderr, "adventure menu: open on %s (frame %llu)\n", adv::tab_name(tab), (unsigned long long)frames_);
+        const auto busy = [this] {
+            return s_.quit.load() || s_.paused.load() || s_.restart.load() || s_.state_save.load() || s_.state_load.load();
+        };
+        const bool scripted = !script_.empty();
+        while (!busy()) {
+            adv::Menu::In in;
+            uint32_t held = s_.held_buttons.load();
+            if (scripted) {
+                // A scripted run (--input-script): its frames go on while the game waits, a step's buttons are the
+                // menu's, a touch is a tap on the menu (its canvas pixels), a shot is the window, menu and all.
+                const uint64_t vf = ++frames_;
+                held = 0;
+                for (const ScriptStep& st : script_) {
+                    if (vf >= st.frame && vf < st.frame + st.frames) held |= st.buttons;
+                    if (st.frame != vf) continue;
+                    if (st.tx >= 0) in.tap = true, in.tap_x = st.tx, in.tap_y = st.ty;
+                    if (!st.shot.empty()) adv_shot_ = st.shot;
+                    if (st.quit) s_.quit = true;
+                }
+                s_.pressed.exchange(0);
+            }
+            in.pressed = (scripted ? 0u : s_.pressed.exchange(0)) | (held & ~last_held);
+            last_held = held;
+            in.held = held;
+            if (!scripted)
+                in.stick_x = float(s_.pointer_stick_x.load()) / 1000.0f, in.stick_y = float(s_.pointer_stick_y.load()) / 1000.0f;
+            in.back = ntr::pad::overlay_back.exchange(false);
+            if (!scripted && s_.adventure_tap.exchange(false)) {
+                int w = 0, h = 0;
+                SDL_GetWindowSizeInPixels(window_, &w, &h);
+                const adv::Fit fit = adv::fit(w, h);
+                in.tap = true;
+                in.tap_x = fit.to_canvas_x(s_.adventure_tap_x.load());
+                in.tap_y = fit.to_canvas_y(s_.adventure_tap_y.load());
+            }
+            const adv::Menu::Out out = adv_.step(in, adv_inv_, at_sea);
+            if (out.action == adv::Action::Equip) {
+                int n = 0;
+                const auto writes = adv::equip_writes(adv_inv_, out.item, n);
+                for (int i = 0; i < n; i++) rt_->poke32(writes[size_t(i)].address, writes[size_t(i)].value);
+                if (n) std::fprintf(stderr, "adventure menu: %s in hand\n", adv::item_name(out.item));
+                adv_inv_ = adv::read(peek);
+            } else if (out.action != adv::Action::None) {
+                done = out.action;
+                break;
+            }
+            if (gl_) draw(last_, false);
+            SDL_Delay(gl_ && !scripted ? 1 : 16);
+        }
+        adv_last_tab_ = adv_.tab();
+        adv_.close();
+        s_.adventure_open = false;
+        ntr::pad::overlay_open = false;
+        adv_mask_ = s_.held.load();  // (what is held now is not the game's until let go)
+        adv_touch_eaten_ = true;     // (nor a touch still down)
+        next_ = {}, perf_end_ = {};  // (the time open is not a slow frame)
+        // The game's own screen: the Menu bar's button for it (ph_menus.hpp).
+        int bx = -1, by = 0;
+        switch (done) {
+            case adv::Action::OpenMap: bx = at_sea ? 122 : 208, by = 178; break;  // (at sea: the Sea Chart)
+            case adv::Action::OpenChart: bx = at_sea ? 122 : 164, by = 178; break;
+            case adv::Action::OpenSlate: bx = 161, by = 178; break;
+            case adv::Action::OpenSave: bx = 44, by = 177; break;
+            default: break;
+        }
+        std::fprintf(stderr, "adventure menu: closed%s (frame %llu)\n", bx >= 0 ? ", opening the game's screen" : "",
+                     (unsigned long long)frames_);
+        if (bx >= 0) {
+            if (!adv_from_bar_) seq_.tap(kMenuButtonX, kMenuButtonY), seq_.wait(24);
+            seq_.tap(bx, by, 3);
+        }
+        adv_from_bar_ = false;
     }
 
     void on_audio(const int16_t* samples, size_t frames) override {
@@ -2389,6 +2559,16 @@ private:
             gl_->text(x, float(h) - size - 20 * ui, size, note, 0xFFFFFFFF);
         }
         s_.achievements.draw_toast(*gl_, w, h, ui, SDL_GetTicks());
+        if (adv_.is_open()) {
+            ph::adventure::draw(*gl_, s_.adventure_art, adv_uploaded_, adv_, adv_inv_, adv_scene_, w, h);
+            if (!adv_shot_.empty()) {  // (a scripted run's picture of it: the window)
+                std::vector<uint32_t> px;
+                int sw = 0, sh = 0;
+                if (gl_->read_window(px, sw, sh) && !ntr::write_png(adv_shot_, px.data(), sw, sh))
+                    std::fprintf(stderr, "screenshot: cannot write %s\n", adv_shot_.c_str());
+                adv_shot_.clear();
+            }
+        }
 #ifndef __ANDROID__
         if (menu_open) {
             // The slots' pictures, read again when a slot changed. (On a thread of its own, as the trophy icons below: this
@@ -2445,6 +2625,7 @@ private:
             ms.sail_speed = view.sail_speed;
             ms.sea_cam_invert = view.sea_cam_invert;
             ms.free_cam = view.free_cam;
+            ms.adventure_menu = view.adventure_menu;
             ms.rumble = view.rumble;
             ms.action_prompt = view.action_prompt;
             ms.prompt_style = view.prompt_style;
@@ -2671,6 +2852,15 @@ private:
     ph::actions::Layout play_;    // Button actions (ph_actions.hpp)
     ntr::VehicleRaw vraw_;  // the vehicle controls' input this frame (on_frame)
     ntr::TouchSeq seq_;  // the vehicle controls' taps and drags, first in the touch chain (on_frame)
+    // The adventure menu (ph_adventure.hpp): its state, what it shows, the atlas taken by the presenter; the buttons
+    // held when it closed (kept from the game until let go) and a touch begun on the bar's Collection (the same).
+    ph::adventure::Menu adv_;
+    ph::adventure::Inventory adv_inv_;
+    ph::adventure::Scene adv_scene_;
+    ph::adventure::Tab adv_last_tab_ = ph::adventure::Tab::Items;
+    bool adv_uploaded_ = false, adv_from_bar_ = false, adv_touch_eaten_ = false, adv_last_touch_ = false;
+    uint32_t adv_mask_ = 0, adv_last_held_ = 0;
+    std::string adv_shot_;  // (a scripted run: the window's picture to write, with the menu)
     ntr::VehicleInput vehicle_;     // ...blended into one intent a frame
     ph::rub::Rub rub_;              // the RUB! prompt's rubbing, on A / B (ph_rub.hpp)
     ntr::TouchPoint rub_touch_;
@@ -3631,6 +3821,7 @@ int main(int argc, char** argv) {
     fs::path rom_path, save_path, data_dir, script_path, module_path = ntr::default_module_path();
     uint64_t exit_after = 0;
     int pad_mode_arg = -1;  // --pad-mode
+    bool adventure_arg = false;  // --adventure-menu: the Adventure menu setting on (a scripted run's too)
     bool dev_arg = false;
     fs::path load_state_arg;
     std::string warp_arg;          // --warp COURSE
@@ -3682,6 +3873,7 @@ int main(int argc, char** argv) {
         else if (a == "--gx-check") gx_check_arg = true;
         else if (a == "--gx-dump-at-frame" && has) gx_dump_arg = std::strtoull(argv[++i], nullptr, 10);
         else if (a == "--textures" && has) textures_arg = argv[++i];
+        else if (a == "--adventure-menu") adventure_arg = true;
         else if (a == "--pad-mode" && has) {
             const std::string m = argv[++i];
             pad_mode_arg = m == "auto" ? 0 : m == "controller" ? 1 : m == "touch" ? 2 : -2;
@@ -3835,6 +4027,7 @@ int main(int argc, char** argv) {
     if (fullscreen_arg) settings.fullscreen = true;
     if (wide_arg) settings.wide = true;
     if (pad_mode_arg >= 0) settings.pad_mode = pad_mode_arg;
+    if (adventure_arg) settings.adventure_menu = true;
     if (wide21_arg) settings.wide_mode = 2;
     if (wide1610_arg) settings.wide_mode = 3;
     if (textures_arg == "pixels" || textures_arg == "off" || textures_arg == "0") settings.tex_filter = 0;
@@ -3928,6 +4121,7 @@ int main(int argc, char** argv) {
     // The menu's pictures and the action prompt's bubble, from this ROM (nothing of the game's art is in the program:
     // rom_art.hpp).
     shared.menu_pictures = ntr::menu_pictures(rom, ntr::MenuGame::PhantomHourglass);
+    if (!is_europe) shared.adventure_art.build(rom);  // (the USA release's file names and Select check)
 #ifndef __ANDROID__
     shared.rom_name = std::string(known->region ? known->region : "") + " (" + known->game_code + ")";
 #endif
@@ -4133,6 +4327,7 @@ int main(int argc, char** argv) {
         ms.sail_speed = settings.sail_speed;
         ms.sea_cam_invert = settings.sea_cam_invert;
         ms.free_cam = settings.free_cam;
+        ms.adventure_menu = settings.adventure_menu;
         ms.rumble = settings.rumble;
         ms.action_prompt = settings.action_prompt;
         ms.prompt_style = settings.prompt_style;
@@ -4232,6 +4427,7 @@ int main(int argc, char** argv) {
         settings.sail_speed = std::clamp(ms.sail_speed, 0, 2);
         settings.sea_cam_invert = ms.sea_cam_invert;
         settings.free_cam = ms.free_cam;
+        settings.adventure_menu = ms.adventure_menu;
         settings.rumble = ms.rumble;
         settings.action_prompt = ms.action_prompt;
         settings.prompt_style = ms.prompt_style;
@@ -4591,6 +4787,13 @@ int main(int argc, char** argv) {
                 case SDL_EVENT_FINGER_CANCELED: {
                     const float fx = e.tfinger.x * float(win_pw), fy = e.tfinger.y * float(win_ph);
                     touch_seen = true;
+                    if (shared.adventure_open.load() && !menu_open) {  // (the adventure menu: a finger is its tap)
+                        if (e.type == SDL_EVENT_FINGER_DOWN) {
+                            shared.adventure_tap_x = int(fx), shared.adventure_tap_y = int(fy);
+                            shared.adventure_tap = true;
+                        }
+                        if (!finger_down || e.tfinger.fingerID != finger) break;
+                    }
                     if (single_map_finger(e.type, uint64_t(e.tfinger.fingerID), fx, fy, float(win_pw),
                                           float(win_ph)))
                         break;
@@ -4729,13 +4932,14 @@ int main(int argc, char** argv) {
                         break;
                     }
                     // Start: also a tap on the game's Menu button, which is on the touch screen (issue #24).
-                    if (ds == ntr::kDsStart && !testing) menu_tap = 6;
+                    if (ds == ntr::kDsStart && !testing && !shared.adventure_ready.load()) menu_tap = 6;
 #else
                     // The phone, as on PC: Start also taps the game's Menu button (not with Select held: that is the
                     // app's menu, GameActivity.java).
                     if (ntr::ds_of_pad(settings.buttons, b) == ntr::kDsStart && !testing) {
                         const int select_pad = settings.buttons.pad[size_t(ntr::kDsSelect)];
-                        if (!(select_pad >= 0 && event_pad && SDL_GetGamepadButton(event_pad, SDL_GamepadButton(select_pad))))
+                        if (!(select_pad >= 0 && event_pad && SDL_GetGamepadButton(event_pad, SDL_GamepadButton(select_pad))) &&
+                            !shared.adventure_ready.load())
                             menu_tap = 6;
                     }
 #endif
@@ -4750,6 +4954,13 @@ int main(int argc, char** argv) {
 #ifndef __ANDROID__
                 case SDL_EVENT_MOUSE_BUTTON_DOWN:
                     if (testing) break;  // (a test run's input is its script's alone)
+                    if (!menu.open && shared.adventure_open.load() && e.button.button == SDL_BUTTON_LEFT) {
+                        if (e.button.which != SDL_TOUCH_MOUSEID) {  // (a finger is its own tap, above)
+                            shared.adventure_tap_x = int(e.button.x * density), shared.adventure_tap_y = int(e.button.y * density);
+                            shared.adventure_tap = true;
+                        }
+                        break;
+                    }
                     if (menu.open && e.button.button == SDL_BUTTON_LEFT) {
                         menu.pad_hints = false;
                         ntr::MenuState ms = menu_state();
@@ -5034,6 +5245,7 @@ int main(int argc, char** argv) {
         shared.sea_cam_invert = settings.sea_cam_invert;
         shared.sail_speed = settings.sail_speed;
         shared.free_cam = settings.free_cam;
+        shared.adventure_menu = settings.adventure_menu;
         shared.action_prompt = settings.action_prompt;
         shared.prompt_style = settings.prompt_style;
         // The Rumble setting: the game thread's pulse, on every controller (PC and Android alike, through SDL).
@@ -5291,6 +5503,8 @@ int main(int argc, char** argv) {
             settings.sea_cam_invert = want != 0, changed = true;
         if (const int want = ntr::pad::free_cam.exchange(-1); want >= 0 && (want != 0) != settings.free_cam)
             settings.free_cam = want != 0, changed = true;
+        if (const int want = ntr::pad::adventure_menu.exchange(-1); want >= 0 && (want != 0) != settings.adventure_menu)
+            settings.adventure_menu = want != 0, changed = true;
         if (const int want = ntr::pad::rumble.exchange(-1); want >= 0 && (want != 0) != settings.rumble)
             settings.rumble = want != 0, changed = true;
         if (const int want = ntr::pad::action_prompt.exchange(-1); want >= 0 && (want != 0) != settings.action_prompt)

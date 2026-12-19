@@ -76,6 +76,7 @@ struct MenuState {
     int sail_speed = 0;        // Sailing speed: 0 Normal, 1 1.5x, 2 2x
     bool sea_cam_invert = false;  // the sea camera turns the other way (ph_boat.hpp)
     bool free_cam = false;     // the right stick orbits the camera on land
+    bool adventure_menu = false;  // the game's Menu button, Select and the bar's Collection open one menu with tabs
     bool rumble = false;       // the controller rumbles when Link is hurt
     bool action_prompt = false;  // Speak / Read / Lift / Open over what is in front of Link
     int prompt_style = 0;        // ... its look (prompt::Style, action_prompt.hpp)
@@ -170,7 +171,7 @@ enum MenuRowId {
     kRowDev0, kRowDevLast = kRowDev0 + ntr::dev::kRowCount - 1,
     kRowInfoBuild, kRowInfoRom, kRowInfoFps, kRowInfoButtons, kRowInfoMenu, kRowUnpaced, kRowDevTab,
     kRowSailSpeed, kRowSeaCam, kRowFreeCam, kRowRumble, kRowActionPrompt, kRowButtonText, kRowButtonIcons,
-    kRowZeldaMove, kRowKeyZelda, kRowTwoScreen, kRowPromptStyle,
+    kRowZeldaMove, kRowKeyZelda, kRowTwoScreen, kRowPromptStyle, kRowAdventureMenu,
     kMenuRowCount
 };
 

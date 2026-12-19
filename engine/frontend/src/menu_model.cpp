@@ -387,6 +387,12 @@ void controls_rows(const MenuState& s, std::vector<MenuRow>& out, int capture) {
                    "On land, the right stick turns the camera around Link.");
         if (s.europe) r.reason = "USA release only: off on this Europe ROM.";
         out.push_back(std::move(r));
+        // (the USA release's addresses: the Select check and the Menu bar's buttons, ph_adventure.hpp)
+        r = toggle(kRowAdventureMenu, "controls.adventure_menu", "Adventure menu", s.adventure_menu && !s.europe,
+                   "Start, Select or the Menu bar's Collection open one menu with tabs: items to put in hand, the "
+                   "collection, the map, the sea chart and the save.");
+        if (s.europe) r.reason = "USA release only: off on this Europe ROM.";
+        out.push_back(std::move(r));
         out.push_back(toggle(kRowRumble, "controls.rumble", "Rumble", s.rumble,
                              "The controller rumbles when Link is hurt."));
     }
@@ -820,6 +826,10 @@ MenuResult choose_row(int id, int c, MenuState& s) {
         case kRowFreeCam:
             if (c == 1 && s.europe) return MenuResult::None;
             s.free_cam = c == 1;
+            break;
+        case kRowAdventureMenu:
+            if (c == 1 && s.europe) return MenuResult::None;
+            s.adventure_menu = c == 1;
             break;
         case kRowRumble: s.rumble = c == 1; break;
         case kRowActionPrompt:

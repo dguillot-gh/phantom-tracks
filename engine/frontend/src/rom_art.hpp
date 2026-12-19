@@ -58,5 +58,29 @@ RomPicture half_size(const RomPicture& p);
 // A one pixel outline of `argb` around what is drawn (a pixel wider each side).
 RomPicture outlined(const RomPicture& p, uint32_t argb);
 
+// The archive's files renamed by what they are (their magic): the first palette, tiles, cells and screen become
+// "a.nclr", "a.ncgr", "a.ncer" and "a.nscr", so cell(files, "a", n) works on archives whose files have no names.
+std::vector<NarcFile> by_kind(const std::vector<NarcFile>& files);
+// The archive's first background screen (NSCR), drawn with its first tiles and palette: the whole map, e.g. 256x256 or
+// 512x512 (a map wider than 256 pixels is kept in 256x256 blocks, as the DS does). Empty if it has none.
+RomPicture screen(const std::vector<NarcFile>& files);
+// Part of a picture (clipped to it).
+RomPicture crop(const RomPicture& p, int x, int y, int w, int h);
+
+// One of the game's fonts (an NFTR file): each letter's pixels at 2 bits (0 clear, 3 the letter, 1 and 2 its shades).
+struct RomFont {
+    struct Glyph {
+        int left = 0, width = 0, advance = 0;
+        std::vector<uint8_t> px;  // cell_w x cell_h levels
+    };
+    int cell_w = 0, cell_h = 0, line = 0;
+    std::vector<Glyph> glyphs;
+    std::vector<std::pair<uint16_t, int>> map;  // character -> glyph, sorted by character
+    bool ok() const { return cell_w > 0 && !glyphs.empty(); }
+    const Glyph* find(uint16_t ch) const;  // (nullptr: the font has no such letter)
+    int width(const std::string& latin1, int spacing = 1) const;
+};
+RomFont font(std::span<const uint8_t> nftr);
+
 }  // namespace rom_art
 }  // namespace ntr

@@ -130,6 +130,10 @@ public final class NativeInput {
     public static native void nativeSetSailSpeed(int speed);
     public static native void nativeSetSeaCamInvert(boolean on);
     public static native void nativeSetFreeCam(boolean on);
+    /** Phantom Hourglass: Start, Select and the Menu bar's Collection open the adventure menu. */
+    public static native void nativeSetAdventureMenu(boolean on);
+    /** Back: closes a menu the game draws over itself (the adventure menu) if one is open; false if none. */
+    public static native boolean nativeOverlayBack();
     public static native void nativeSetRumble(boolean on);
     public static native void nativeSetActionPrompt(boolean on);
     public static native void nativeSetPromptStyle(int style);  // ScopedPrefs.PROMPT_STYLE_NAMES
