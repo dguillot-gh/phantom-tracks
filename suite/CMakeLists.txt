@@ -83,6 +83,15 @@ if(ANDROID)
             -D OUTPUT=${PH_HD_FONT_SRC} -D NS=ph -P ${NTR_ENGINE_DIR}/cmake/EmbedFont.cmake
     DEPENDS ${NTR_ENGINE_DIR}/frontend/res/fonts/Inter-Bold.ttf ${NTR_ENGINE_DIR}/cmake/EmbedFont.cmake
     VERBATIM)
+  # The HD dialogue's font (RocknRoll One, SIL OFL 1.1): ph::kHdTextFontData, beside the menu's Inter Bold.
+  set(PH_HD_FONT_SRC_TEXT ${CMAKE_CURRENT_BINARY_DIR}/ph_hd_text_font_data.cpp)
+  add_custom_command(
+    OUTPUT ${PH_HD_FONT_SRC_TEXT}
+    COMMAND ${CMAKE_COMMAND} -D INPUT=${NTR_ENGINE_DIR}/frontend/res/fonts/RocknRollOne-Regular.ttf
+            -D OUTPUT=${PH_HD_FONT_SRC_TEXT} -D NS=ph -D NAME=kHdTextFont -P ${NTR_ENGINE_DIR}/cmake/EmbedFont.cmake
+    DEPENDS ${NTR_ENGINE_DIR}/frontend/res/fonts/RocknRollOne-Regular.ttf ${NTR_ENGINE_DIR}/cmake/EmbedFont.cmake
+    VERBATIM)
+  list(APPEND PH_HD_FONT_SRC ${PH_HD_FONT_SRC_TEXT})
   include(${NTR_ENGINE_DIR}/cmake/ButtonIcons.cmake)
   ntr_button_icons(PH_BUTTON_ICONS_SRC)
 
@@ -121,6 +130,15 @@ if(ANDROID)
             -D OUTPUT=${ST_HD_FONT_SRC} -D NS=st -P ${NTR_ENGINE_DIR}/cmake/EmbedFont.cmake
     DEPENDS ${NTR_ENGINE_DIR}/frontend/res/fonts/Inter-Bold.ttf ${NTR_ENGINE_DIR}/cmake/EmbedFont.cmake
     VERBATIM)
+  # The HD dialogue's font (RocknRoll One, SIL OFL 1.1): st::kHdTextFontData, beside the menu's Inter Bold.
+  set(ST_HD_FONT_SRC_TEXT ${CMAKE_CURRENT_BINARY_DIR}/st_hd_text_font_data.cpp)
+  add_custom_command(
+    OUTPUT ${ST_HD_FONT_SRC_TEXT}
+    COMMAND ${CMAKE_COMMAND} -D INPUT=${NTR_ENGINE_DIR}/frontend/res/fonts/RocknRollOne-Regular.ttf
+            -D OUTPUT=${ST_HD_FONT_SRC_TEXT} -D NS=st -D NAME=kHdTextFont -P ${NTR_ENGINE_DIR}/cmake/EmbedFont.cmake
+    DEPENDS ${NTR_ENGINE_DIR}/frontend/res/fonts/RocknRollOne-Regular.ttf ${NTR_ENGINE_DIR}/cmake/EmbedFont.cmake
+    VERBATIM)
+  list(APPEND ST_HD_FONT_SRC ${ST_HD_FONT_SRC_TEXT})
   include(${NTR_ENGINE_DIR}/cmake/ButtonIcons.cmake)
   ntr_button_icons(ST_BUTTON_ICONS_SRC)
 

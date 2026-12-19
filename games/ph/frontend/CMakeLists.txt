@@ -45,6 +45,15 @@ add_custom_command(
   DEPENDS ${NTR_ENGINE_DIR}/frontend/res/fonts/Inter-Bold.ttf ${NTR_ENGINE_DIR}/cmake/EmbedFont.cmake
   COMMENT "Embedding HD font (Inter-Bold.ttf)"
   VERBATIM)
+# The HD dialogue's font (RocknRoll One, SIL OFL 1.1): ph::kHdTextFontData, beside the menu's Inter Bold.
+set(PH_HD_FONT_SRC_TEXT ${CMAKE_CURRENT_BINARY_DIR}/hd_text_font_data.cpp)
+add_custom_command(
+  OUTPUT ${PH_HD_FONT_SRC_TEXT}
+  COMMAND ${CMAKE_COMMAND} -D INPUT=${NTR_ENGINE_DIR}/frontend/res/fonts/RocknRollOne-Regular.ttf
+          -D OUTPUT=${PH_HD_FONT_SRC_TEXT} -D NS=ph -D NAME=kHdTextFont -P ${NTR_ENGINE_DIR}/cmake/EmbedFont.cmake
+  DEPENDS ${NTR_ENGINE_DIR}/frontend/res/fonts/RocknRollOne-Regular.ttf ${NTR_ENGINE_DIR}/cmake/EmbedFont.cmake
+  VERBATIM)
+list(APPEND PH_HD_FONT_SRC ${PH_HD_FONT_SRC_TEXT})
 # The button and key icons (Kenney Input Prompts, CC0).
 include(${NTR_ENGINE_DIR}/cmake/ButtonIcons.cmake)
 ntr_button_icons(PH_BUTTON_ICONS_SRC)
