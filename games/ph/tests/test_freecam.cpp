@@ -1,4 +1,4 @@
-// Phantom Hourglass's free camera (frontend/src/ph_freecam.hpp): the camera found, the orbit, the easing.
+// Phantom Hourglass's free camera (frontend/src/ph_freecam.hpp): the camera found, the orbit, the easing, the limits.
 #include <cmath>
 #include <cstdio>
 #include <map>
@@ -153,6 +153,52 @@ static void test_controllers() {
     CHECK(fc.of_play(0) && fc.of_play(kItemCtrl) && !fc.of_play(40));
 }
 
+// Where it may go: all the way round on the islands; in the temples (and every other course) 45 degrees either way and
+// not below the game's own height, since their rooms are built for the DS's angle only.
+static void test_limits() {
+    CHECK(limits_for("isle_main").yaw > 3.14f && limits_for("isle_power").h_lo == -1.0f);
+    CHECK(limits_for("isle_small2").yaw > 3.14f);
+    for (const char* in : {"dngn_flame", "dngn_main", "dngn_ghost", "boss_wind", "ship", "ship_terry", "isle", "is"}) {
+        const Limits lim = limits_for(in);
+        CHECK(near(lim.yaw, 45 * 0.0174533f, 1e-5f) && lim.h_lo == 0.0f);
+    }
+    CHECK(limits_for(nullptr).yaw == kIndoorYaw);
+    // the stick stops at the limits
+    FreeCam fc;
+    for (int i = 0; i < 200; i++) fc.frame(true, true, true, -1.0f, -1.0f, 7, false, kIndoors);
+    CHECK(near(fc.yaw(), kIndoorYaw, 1e-5f) && fc.height() == 0.0f);
+    for (int i = 0; i < 200; i++) fc.frame(true, true, true, 1.0f, 1.0f, 7, false, kIndoors);
+    CHECK(near(fc.yaw(), -kIndoorYaw, 1e-5f) && fc.height() == 1.0f);  // (the high end stays)
+    // outdoors it goes round and down as before
+    fc.reset();
+    for (int i = 0; i < 50; i++) fc.frame(true, true, true, -1.0f, 0, 7, false, limits_for("isle_main"));
+    for (int i = 0; i < 50; i++) fc.frame(true, true, true, 0, -1.0f, 7, false, limits_for("isle_main"));
+    CHECK(fc.yaw() > 2.0f && fc.height() == -1.0f);
+    // into a temple from there: eased back inside, not at once; the stick meanwhile only brings it back
+    const float out = fc.yaw();
+    fc.frame(true, true, true, 0, 0, 7, false, kIndoors);
+    CHECK(fc.yaw() < out && fc.yaw() > kIndoorYaw && fc.height() < 0);
+    fc.frame(true, true, true, -1.0f, -1.0f, 7, false, kIndoors);  // (pushed further out: no further)
+    const float mid = fc.yaw();
+    CHECK(mid < out && mid > kIndoorYaw);
+    for (int i = 0; i < 120; i++) fc.frame(true, true, false, 0, 0, 7, false, kIndoors);  // (not steering: still eased)
+    CHECK(fc.yaw() == kIndoorYaw && fc.height() == 0.0f);
+    // the other way round too
+    fc.reset();
+    for (int i = 0; i < 50; i++) fc.frame(true, true, true, 1.0f, 0, 7);
+    for (int i = 0; i < 120; i++) fc.frame(true, true, true, 0, 0, 7, false, kIndoors);
+    CHECK(fc.yaw() == -kIndoorYaw);
+    // inside the limits nothing changes
+    fc.reset();
+    for (int i = 0; i < 10; i++) fc.frame(true, true, true, -1.0f, 0, 7, false, kIndoors);
+    for (int i = 0; i < 10; i++) fc.frame(true, true, true, 0, 1.0f, 7, false, kIndoors);
+    CHECK(near(fc.yaw(), 0.45f, 1e-4f) && near(fc.height(), 0.25f, 1e-4f));
+    // a scripted view (set_view) is held to them as well
+    fc.set_view(3.0f, -1.0f);
+    for (int i = 0; i < 120; i++) fc.frame(true, true, false, 0, 0, 7, false, kIndoors);
+    CHECK(fc.yaw() == kIndoorYaw && fc.height() == 0.0f);
+}
+
 int main() {
     test_active_camera();
     test_orbit();
@@ -160,6 +206,7 @@ int main() {
     test_directions();
     test_dead_zone();
     test_controllers();
+    test_limits();
     if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);
     else std::printf("freecam: all tests passed\n");
     return failures ? 1 : 0;

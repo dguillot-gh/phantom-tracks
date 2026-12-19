@@ -24,6 +24,12 @@
 // from 0x02056BA0 (68 places) and never from 0x02056BE4, which on USA is 0x44 past the table's end. So USA uses
 // 0x02056BA0. The free camera stays off on Europe until it is played there (its hook is in azee/hooks.txt only).
 //
+// Where it may turn (Limits): the islands' outdoor maps hold up from every side, so there the camera goes all the way
+// round, lower and closer, higher and farther. Everywhere else (the temples, the boss rooms, the Ghost Ship, the ships'
+// cabins) the rooms are built for the DS's own angle only: turned past about 45 degrees, or lowered toward the walls,
+// the view shows the void past a room's edge and the backs of walls the game never made. There it turns 45 degrees
+// either way and only rises from the game's height; the player's angle eases back inside when Link goes in.
+//
 // Pure here: the game's memory through `peek` (tests/test_freecam.cpp); the hook and its state are in ph_freecam.cpp.
 #pragma once
 
@@ -72,6 +78,20 @@ inline void stick_dead_zone(float& x, float& y) {
     x *= k, y *= k;
 }
 
+// How far the free camera may go where Link is: the turn either way (radians) and the lowest height (-1..0).
+struct Limits {
+    float yaw = 3.14159265f, h_lo = -1.0f;
+};
+constexpr float kIndoorYaw = 45 * 0.0174533f;
+constexpr Limits kOutdoors{};
+constexpr Limits kIndoors{kIndoorYaw, 0.0f};
+// For a course by its internal name (ph_warp.hpp's course_name; nullptr: none): the islands' (isle_*) are outdoors.
+inline Limits limits_for(const char* course) {
+    const bool isle = course && course[0] == 'i' && course[1] == 's' && course[2] == 'l' && course[3] == 'e' &&
+                      course[4] == '_';
+    return isle ? kOutdoors : kIndoors;
+}
+
 // The player's angle and the weight it is applied with, stepped once a frame on the game thread.
 class FreeCam {
 public:
@@ -80,7 +100,10 @@ public:
     // camera's controller now (+0x160), noted when steering: another controller (a cutscene's) is left alone. Play has
     // more than one and changes between them while Link is busy, a throw say: each one noted since the last `scene`
     // (a cutscene or a conversation) is play's, and so is the one for an item held ready.
-    void frame(bool enabled, bool live, bool steer, float stick_x, float stick_y, uint32_t ctrl, bool scene = false);
+    // `limits`: where it may go here (limits_for): the stick stops at them, and an angle past them (from outside)
+    // eases back inside.
+    void frame(bool enabled, bool live, bool steer, float stick_x, float stick_y, uint32_t ctrl, bool scene = false,
+               Limits limits = kOutdoors);
     float weight() const { return w_; }
     float yaw() const { return yaw_; }
     float height() const { return h_; }
@@ -91,6 +114,8 @@ public:
     bool has_ctrl() const { return have_ctrl_; }
     uint32_t ctrl() const { return ctrl_; }
     void reset() { *this = FreeCam(); }
+    // A scripted test's view (main.cpp's `camera` step): turned by `yaw` and at height `h` (-1..1).
+    void set_view(float yaw, float h) { yaw_ = yaw, h_ = h < -1 ? -1 : h > 1 ? 1 : h; }
 
 private:
     float yaw_ = 0, h_ = 0, w_ = 0;
@@ -143,7 +168,7 @@ inline bool orbit(const float p_in[3], const float l[3], float yaw, float h, flo
 }
 
 inline void FreeCam::frame(bool enabled, bool live, bool steer, float stick_x, float stick_y, uint32_t ctrl,
-                           bool scene) {
+                           bool scene, Limits limits) {
     if (!enabled) {
         reset();
         return;
@@ -154,12 +179,22 @@ inline void FreeCam::frame(bool enabled, bool live, bool steer, float stick_x, f
         ctrl_ = ctrl, have_ctrl_ = true;
         if (ctrl < 32) seen_ |= 1u << ctrl;
         stick_dead_zone(stick_x, stick_y);
+        const float yaw0 = yaw_, h0 = h_;
         yaw_ -= stick_x * 0.045f;
         if (yaw_ > 3.14159265f) yaw_ -= 6.2831853f;
         else if (yaw_ < -3.14159265f) yaw_ += 6.2831853f;
         h_ += stick_y * 0.025f;
         h_ = h_ < -1 ? -1 : h_ > 1 ? 1 : h_;
+        // not farther past a limit than it was (the stick stops there; one already past it only comes back)
+        if (std::fabs(yaw_) > limits.yaw) yaw_ = std::copysign(std::fmax(limits.yaw, std::fmin(std::fabs(yaw_), std::fabs(yaw0))), yaw_);
+        if (h_ < limits.h_lo) h_ = std::fmax(h_, std::fmin(h0, limits.h_lo));
     }
+    // past a limit (Link came in from outdoors): eased back inside, as the camera eases in and out
+    if (std::fabs(yaw_) > limits.yaw) {
+        const float y = std::copysign(limits.yaw, yaw_);
+        yaw_ = std::fabs(yaw_ - y) < 0.002f ? y : yaw_ + (y - yaw_) * 0.18f;
+    }
+    if (h_ < limits.h_lo) h_ = limits.h_lo - h_ < 0.002f ? limits.h_lo : h_ + (limits.h_lo - h_) * 0.18f;
     const float want = live ? 1.0f : 0.0f;
     w_ += (want - w_) * 0.18f;
 }

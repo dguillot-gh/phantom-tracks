@@ -219,7 +219,7 @@ final class MenuRows {
         add("controls.start_hold", CONTROLS, "", "Hold Start for menu", TOGGLE,
                 "Holding Start for 1.5 seconds opens this menu; a short press opens the game's own pause.");
         add("controls.free_camera", CONTROLS, MAIN, "", "Free camera", TOGGLE,
-                "On land, the right stick turns the camera around Link (USA release).", false, PH, "");
+                "On land, the right stick turns the camera around Link (a little in temples; USA release).", false, PH, "");
         add("controls.rumble", CONTROLS, MAIN, "", "Rumble", TOGGLE, "The controller rumbles when Link is hurt.",
                 false, PH, "");
         add("controls.direct_pad", CONTROLS, MAIN, "", "Gamepad mode", CHOICE,
