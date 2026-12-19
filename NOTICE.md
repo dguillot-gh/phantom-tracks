@@ -52,6 +52,8 @@ by both games and came in with the port of features from PH-PC-Recomp.
 
 | Intel macOS x86-64 fiber context switch (`engine/runtime/src/fiber.cpp`) | [spirit-tracks-recomp](https://github.com/jeremie84tr/spirit-tracks-recomp) by jeremie84tr (commit `7ac58ea`) | GPL-3.0 |
 
+| Stable UV subdivision winding check and geometry-engine timing restore (`engine/third_party/ffcc_stable_uv.inc`) | [spirit-tracks-recomp](https://github.com/jeremie84tr/spirit-tracks-recomp) by jeremie84tr (commit `220d540`) | GPL-3.0 |
+
 GPL-2.0-or-later, LGPL-2.1-or-later and MIT code may be combined in a GPL-3.0 program; each file keeps its own notice.
 [`docs/st_assist_triage.md`](docs/st_assist_triage.md) records what was and was not taken from PH-PC-Recomp's Spirit
 Tracks layer.
