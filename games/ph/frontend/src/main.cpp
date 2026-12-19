@@ -1006,18 +1006,25 @@ public:
         if (boat_mode == ntr::VehicleMode::Boat && boat_answers_) boat_mode = ntr::VehicleMode::Map;
         ntr::pad::vehicle_mode.store(int(boat_mode));
         const bool boat_on = boat_mode == ntr::VehicleMode::Boat;
-        // (the salvage arm: its slider is the stick's - ph_boat.hpp - and no pointer meanwhile)
-        const ph::boat::SalvageRead salvage_rd =
-            (s_.boat.load() & 1) && ph::warp::current_course() == 0
-                ? ph::boat::read_salvage(ph::boat::release_addresses(), [this](uint32_t a) { return rt_->peek32(a); })
-                : ph::boat::SalvageRead{};
+        const auto peek32 = [this](uint32_t a) { return rt_->peek32(a); };
+        const uint32_t touch_mode = rt_->peek32(0x027E077Cu);
+        const bool mg_blocked = !live || (rt_->peek32(0x027E0C68u + 0x04u) & 0xFFu) != 0;
+        ph::boat::CraneSticks::In crane_in =
+            (s_.boat.load() & 1) ? ph::boat::read_crane(touch_mode, mg_blocked, peek32) : ph::boat::CraneSticks::In{};
+        ph::boat::FishSticks::In fish_in =
+            (s_.boat.load() & 1) ? ph::boat::read_fishing(ph::boat::release_addresses(), ph::warp::current_course(),
+                                                          touch_mode, boat_rb.lever, mg_blocked, peek32)
+                                 : ph::boat::FishSticks::In{};
+        const bool helm_on = (s_.boat.load() & 1) && !crane_in.active && !fish_in.active && !boat_rb.lever &&
+                             ph::boat::is_helm(ph::warp::current_course(), touch_mode, mg_blocked, peek32);
+        const bool minigame_on = crane_in.active || fish_in.active || helm_on;
         if (int(boat_mode) != last_boat_mode_ && ph::padhooks::debug())
             std::fprintf(stderr, "pad: ship mode %d -> %d (answers %d, deck %d, hold %d, frame %llu)\n", last_boat_mode_,
                          int(boat_mode), int(boat_answers_), deck, deck_hold_, (unsigned long long)f);
         last_boat_mode_ = int(boat_mode);
-        if (salvage_rd.on != salvage_on_ && ph::padhooks::debug())
-            std::fprintf(stderr, "pad: salvage slider %s (frame %llu)\n", salvage_rd.on ? "on" : "off", (unsigned long long)f);
-        salvage_on_ = salvage_rd.on;
+        if (crane_in.active != salvage_on_ && ph::padhooks::debug())
+            std::fprintf(stderr, "pad: salvage crane %s (frame %llu)\n", crane_in.active ? "on" : "off", (unsigned long long)f);
+        salvage_on_ = crane_in.active;
         ntr::set_hud_edge_controls(boat_on);  // (widescreen: the lever goes to the edge with the HUD)
         // Button actions (ph_actions.hpp): the game's own code reads the player's buttons where it reads the stylus
         // (ph_pad_hooks.cpp); the game itself no longer sees them as buttons, but for Select's screens.
@@ -1088,7 +1095,7 @@ public:
         if (walking != ntr::pad::walking.exchange(walking) && ph::padhooks::debug())
             std::fprintf(stderr, "pad: walking %s (frame %llu)\n", walking ? "on" : "off", (unsigned long long)f);
         // (...and a menu, a map or a conversation, where its buttons may hide: DsPad waits until it has lasted a moment)
-        const bool stylus_only = (message || !link_free) && !item && !salvage_rd.on &&
+        const bool stylus_only = (message || !link_free) && !item && !minigame_on &&
                              boat_mode == ntr::VehicleMode::None && !ph::aim::using_item() && !ph::padhooks::rub_clash();
         if (stylus_only != ntr::pad::stylus_screen.exchange(stylus_only) && ph::padhooks::debug())
             std::fprintf(stderr, "pad: stylus screen %s (frame %llu)\n", stylus_only ? "on" : "off", (unsigned long long)f);
@@ -1292,7 +1299,21 @@ public:
         pin.needed = pointer_on && !scene && ((!link_free && !at_block && settled) || (item && !aiming) || boat_on);
         pin.can_summon = pointer_on && live && !aiming && !boat_on;  // (aiming: the right stick is the item's)
         if (menu_put_away) pin.can_summon = false;  // (the menu selector took the bar: the pointer goes)
-        if (salvage_rd.on) pin.needed = pin.can_summon = false;
+        if (minigame_on) pin.needed = pin.can_summon = false;
+        if (touch_mode == 17u) {  // Sea Chart: leash the pointer to the drawing pen
+            const uint32_t hud = rt_->peek32(0x027E103Cu);
+            if (hud >= 0x02000000u && hud < 0x02400000u) {
+                const uint32_t pen = rt_->peek32(hud + 0x2Cu);
+                if (pen >= 0x02000000u && pen < 0x02400000u) {
+                    const float hx = float(int32_t(rt_->peek32(pen + 0x30u))) / 4096.0f;
+                    const float hy = float(int32_t(rt_->peek32(pen + 0x34u))) / 4096.0f;
+                    if (hx >= 0.0f && hx < 256.0f && hy >= 0.0f && hy < 192.0f) {
+                        pin.pen = true, pin.hx = hx, pin.hy = hy;
+                        pin.leash = (rt_->peek32(pen + 0x58u) & 0xFFu) == 1u;
+                    }
+                }
+            }
+        }
         pin.held = held, pin.pressed = pressed, pin.item = item, pin.wide_extra = bot_extra;
         // (at sea A is the ship's: a short tap where the sight points - below - not the pointer's touch held with A,
         // which the game takes for the view's drag)
@@ -1334,10 +1355,19 @@ public:
         if (map_talk_out_.touch && !touching)  // (the map opened in a conversation: its back arrow, DS pixels)
             touching = true, tx = ph::assist::MapInTalk::kBackX, ty = ph::assist::MapInTalk::kBackY;
         if (live) {
-            const float sx = std::clamp(stick_x + float(s_.right_x.load()) / 1000.0f, -1.0f, 1.0f);
-            const float sy = std::clamp(stick_y + float(s_.right_y.load()) / 1000.0f, -1.0f, 1.0f);
-            const ntr::TouchPoint slide = salvage_.step(salvage_rd, sx, sy);
-            if (slide.on && !touching) touching = true, tx = slide.x, ty = slide.y;  // (DS pixels)
+            crane_in.along = stick_x;
+            crane_in.speed = std::abs(vraw_.ry) > std::abs(stick_y) ? vraw_.ry : stick_y;
+            const ntr::TouchPoint crane_touch = crane_.step(crane_in);
+            const ntr::TouchPoint helm_touch = helm_.step(helm_on, stick_x);
+            fish_in.lx = stick_x, fish_in.ly = stick_y, fish_in.rx = vraw_.rx, fish_in.ry = vraw_.ry;
+            const ph::boat::FishSticks::Out fish_out = rod_.step(fish_in);
+            if (crane_touch.on && !touching) touching = true, tx = crane_touch.x, ty = crane_touch.y;
+            else if (helm_touch.on && !touching) touching = true, tx = helm_touch.x, ty = helm_touch.y;
+            else if (fish_out.touch.on && !touching) touching = true, tx = fish_out.touch.x, ty = fish_out.touch.y;
+        } else {
+            crane_.reset();
+            helm_.reset();
+            rod_.reset();
         }
         if (choice_.touch && !touching) touching = true, tx = choice_.x, ty = choice_.y;  // (DS pixels already)
         if (shop_.touch && !touching) touching = true, tx = shop_.x, ty = shop_.y;        // (the game's own pixels)
@@ -1601,7 +1631,7 @@ public:
         if (ok) shop_pictures_.reset(), in_shop_.reset();
         if (ok) ph::hd_text_reset(), ph::dialogue::reset(), menu_sel_.reset(), menu_yield_.reset();
         if (ok) {  // (the ship's controls start afresh: no tap, lever ask or view touch from before the load)
-            boat_.reset(), vehicle_.reset(), seq_.cancel(), salvage_.reset();
+            boat_.reset(), vehicle_.reset(), seq_.cancel(), crane_.reset();
             on_boat_ = boat_going_ = sea_a_held_ = false;
         }
         if (ok) s_.achievements.on_state_loaded();
@@ -2695,7 +2725,9 @@ private:
     bool boat_going_ = false;       // ...the lever as last read (for the debug log)
     uint32_t last_vb_ = 0;     // the ship's buttons last frame (the debug log: one line a Fire press)
     bool sea_a_held_ = false;  // A held last frame (at sea A fires at the sight on going down)
-    ph::boat::Salvage salvage_;     // the salvage arm's slider, on the stick
+    ph::boat::CraneSticks crane_;    // the salvage crane's two-stick lever
+    ph::boat::HelmSticks helm_;      // the Ghost Ship wheel on the left stick
+    ph::boat::FishSticks rod_;       // the fishing rod on both sticks
     bool salvage_on_ = false;
     int look_miss_ = 0;
     bool sea_objs_ = false;         // (the touch screen's sprites read at sea last frame: the deck told by them)

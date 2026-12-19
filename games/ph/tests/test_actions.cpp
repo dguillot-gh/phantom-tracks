@@ -178,6 +178,26 @@ static void test_pointer_widescreen() {
     CHECK(p.x() == 255.0f);
 }
 
+static void test_pointer_leash() {
+    Pointer p;
+    Pointer::Input in;
+    in.needed = true;
+    in.pen = true;
+    in.leash = true;
+    in.hx = 100.0f;
+    in.hy = 80.0f;
+    in.held = ntr::KeyA;
+    in.pressed = ntr::KeyA;
+    // Starts at pen position when hidden and A is pressed
+    Pointer::Touch t = p.step(in);
+    CHECK(t.on && t.x == 100 && t.y == 80);
+    // Moving far right stays leashed within leash_max of (hx, hy)
+    in.pressed = 0;
+    in.stick_x = 1.0f;
+    for (int i = 0; i < 20; i++) t = p.step(in);
+    CHECK(p.x() <= 100.0f + Pointer::leash_max(1) + 0.01f);
+}
+
 static void test_unmove_hud_and_touch() {
     const ntr::HudMove moves[2] = {
         {0, 160, 48, 192, -96},
@@ -292,6 +312,7 @@ int main() {
     test_pointer_item();
     test_pointer();
     test_pointer_widescreen();
+    test_pointer_leash();
     test_unmove_hud_and_touch();
     test_select_quick_tap();
     test_select_dpad();
