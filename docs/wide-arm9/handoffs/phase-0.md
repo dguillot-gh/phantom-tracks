@@ -1,5 +1,43 @@
 # Phase 0 hand-off: combined test branch
 
+## Done (2026-12-19, finished on the owner's PC)
+
+Phase 0 is finished. Phase 1 can start.
+
+- **Plan branch:** `docs/wide-arm9-plan` is pushed, with draft PR #288 to `main`.
+- **Combined branch:** `test/preview` (#278) now holds the combined branch, `4c255f7b`. It fast-forwarded from
+  `48e6f8d9`, so the old history is kept. #278's body has the full table.
+- **CI on `4c255f7b`:** all green (Windows, Linux, Android and every tooling job).
+- **Local builds on Windows:** suite 23/23, PH 46/47, ST 41/42. The one failure in each game is `build_scripts`,
+  which needs nmake; that PC has none.
+- **Manifest:** `menu_manifest.txt` was regenerated with `test_menu --write`, with no change.
+- **Fixed on the combined branch (step 5 review):**
+  - #255's game pause pressed Start for the game when the port menu opened or closed. #283's Adventure menu Start
+    check took that Start, so with the Adventure menu on, the port menu opened the Adventure menu and the game never
+    paused. Now the Adventure menu doesn't open while the pause step presses, and the game isn't paused while the
+    Adventure menu is open. Whichever of #255 and #283 merges second needs the same change. Not tried in play.
+  - #279's Spanish wording is now "(solo un poco en los templos)".
+- **Authorship:**
+  - The cloud session's own commits (the 2 plan commits and the 14 merge commits) were re-authored to the owner
+    with the Claude trailers dropped. The code is unchanged, and PR commits were left alone.
+  - #285, #286 and #287 had work-email commits, which the pre-push hook refuses. They were re-authored on their own
+    branches at the owner's request: same code, personal email.
+- **Left out, as before:**
+  - #245 needs a rebase on #274's HD text draw loop.
+  - #232 needs re-cutting without its clock (#270 replaces it).
+  - #229 is replaced and can be closed.
+
+### Decisions the owner still owes
+- Close #229.
+- Ask #245's author for the rebase.
+- Re-cut #232 (the owner's).
+
+### First steps for Phase 1
+Start a new session from `docs/wide-arm9-plan` with the kit's Phase 1 prompt. The owner's PC has both games, so
+that session can run the scripted checks that the plan lists as "written but unrun".
+
+## What the cloud session left (original hand-off, kept below)
+
 State on 2026-12-19. **Built locally only: nothing is pushed.** GitHub refuses pushes from this account
 ("Claude doesn't have GitHub access to dguillot-gh/phantom-tracks for your organization", 403), so `test/preview`
 (#278) on GitHub is unchanged and no CI has run on the result.
