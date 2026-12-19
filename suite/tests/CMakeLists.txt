@@ -120,3 +120,7 @@ add_test(NAME launcher_ux_pc COMMAND test_launcher_ux_pc)
 add_executable(test_continue_capture ${NTR_ENGINE_DIR}/tests/test_continue_capture.cpp)
 target_include_directories(test_continue_capture PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME continue_capture COMMAND test_continue_capture)
+
+add_executable(test_hd_layout ${NTR_ENGINE_DIR}/tests/test_hd_layout.cpp)
+target_include_directories(test_hd_layout PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME hd_layout COMMAND test_hd_layout)

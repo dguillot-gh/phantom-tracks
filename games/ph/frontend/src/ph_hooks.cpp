@@ -80,11 +80,13 @@ bool select_release(const std::string& game_code) {
     if (game_code == "AZEE") {
         A = &kUsa;
         padhooks::set_release(false);
+        set_text_release(false);
         return true;
     }
     if (game_code == "AZEP") {
         A = &kEur;
         padhooks::set_release(true);
+        set_text_release(true);
         return true;
     }
     return false;

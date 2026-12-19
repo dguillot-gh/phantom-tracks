@@ -8,6 +8,7 @@
 #include "continue_capture.hpp"
 #include "font8x8_basic.h"
 #include "frontend/glad/glad.h"  // (melonDS's GL loader, which the runtime's GPU renderer uses too)
+#include "hd_layout.hpp"
 #include "stb_truetype.h"
 #include "ui_text.hpp"
 #if defined(__ANDROID__) || defined(NTR_GLES_TEST)
@@ -520,6 +521,13 @@ const GlPresenter::HdAtlasGlyph* GlPresenter::get_hd_glyph(uint16_t codepoint) {
     g.h = h;
     g.xoff = xoff;
     g.yoff = yoff;
+    if (icons::is_icon(codepoint)) {
+        g.advance = float(w + std::max(0, xoff));
+    } else {
+        int advance = 0, bearing = 0;
+        stbtt_GetCodepointHMetrics(font, int(codepoint), &advance, &bearing);
+        g.advance = float(advance) * scale;
+    }
     if (bmp && w > 0 && h > 0) {
         if (hd_pen_x_ + w + 1 > kHdAtlasSize) {
             hd_pen_x_ = 1;
@@ -578,11 +586,24 @@ void GlPresenter::draw_hd_text(int layer, const Rect& where, int wide_extra, con
     glBindTexture(GL_TEXTURE_2D, hd_font_tex_);
     glActiveTexture(GL_TEXTURE0);
 
-    for (const HdGlyph& g : hd_scratch_) {
+    // A letter's width in its place, at most a little more than the game's letter.
+    const auto ink_of = [&](const HdGlyph& g) {
+        HdInk ink;
+        if (const HdAtlasGlyph* ag = get_hd_glyph(g.codepoint)) {
+            const float k = kCapDsPx * g.cell_h / 16.0f / hd_atlas_px_;
+            ink.width = std::min(float(ag->w) * k, std::max({1.0f, g.slot_w, g.char_w}) * 1.08f);
+            ink.bearing = float(ag->xoff) * k;
+            ink.advance = ag->advance * k;
+        }
+        return ink;
+    };
+    hd_layout(hd_scratch_, hd_left_, ink_of);
+    for (size_t at = 0; at < hd_scratch_.size(); at++) {
+        const HdGlyph& g = hd_scratch_[at];
         const HdAtlasGlyph* ag = get_hd_glyph(g.codepoint);
         if (!ag || ag->empty) continue;
 
-        float ds_x = g.ds_x;
+        float ds_x = hd_left_[at];
         const float ds_y = g.ds_y;
         for (int i = 0; i < hud_count; ++i) {
             const HudMove& m = hud[i];
@@ -596,15 +617,9 @@ void GlPresenter::draw_hd_text(int layer, const Rect& where, int wide_extra, con
 
         const float cell_ratio = g.cell_h / 16.0f;
         const float scale_y = (kCapDsPx * cell_ratio * sy) / hd_atlas_px_;
-        const float scale_x = (kCapDsPx * cell_ratio * sx) / hd_atlas_px_;
-        const float slot_left = where.x + (ds_x + float(wide_extra)) * sx;
-        const float slot_w = std::max(1.0f, g.slot_w) * sx;
-        const float max_w = std::max(slot_w, std::max(1.0f, g.char_w) * sx) * 1.08f;
-
-        float draw_w = float(ag->w) * scale_x;
-        if (draw_w > max_w) draw_w = max_w;
+        const float draw_w = ink_of(g).width * sx;
         const float draw_h = float(ag->h) * scale_y;
-        const float draw_x = slot_left + (slot_w - draw_w) * 0.5f;
+        const float draw_x = where.x + (ds_x + float(wide_extra)) * sx;
         const float base_y = where.y + (ds_y + g.baseline - 1.5f) * sy;
         const float draw_y = base_y + float(ag->yoff) * scale_y;
 
