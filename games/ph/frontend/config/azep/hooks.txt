@@ -17,6 +17,8 @@ main 0200dc98 replace ntr_nitro_init_context   # OS_InitContext
 # Widescreen (a test): the projection's aspect ratio, in NitroSDK's G3i_PerspectiveW_ (r2 = aspect, 0x1555 = 4:3;
 # matched by its use of the hardware divider, every perspective scene goes through it).
 main 02005bfc before ph_perspective_aspect      # G3i_PerspectiveW_
+ov000 020870d0 before ph_camera_planes          # camera: side planes of the view from its fov and aspect
+ov000 02088074 before ph_camera_test            # camera: an actor's bounding sphere against those planes
 
 # Temple of the Ocean King floor checkpoints and the developer warp (frontend/src/ph_temple.cpp, ph_warp.cpp).
 ov000 0208039c instead ph_find_exit             # MapBase::FindExit (decomp config/eur)

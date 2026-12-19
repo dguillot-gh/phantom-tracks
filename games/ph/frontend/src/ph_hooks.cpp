@@ -39,36 +39,35 @@ const Addresses* A = &kUsa;
 }  // namespace
 
 // Main 0x02005BFC: G3i_PerspectiveW_ (r0, r1 = sin and cos of half the field of view, r2 = the aspect ratio, 4.12).
-// The game always passes the DS's 4:3 (0x1555): widescreen gives the wide one instead, and tells the geometry engine
-// (third_party/CMakeLists.txt patch) that this scene is wide. A scene of orthographic geometry only (ffcc_wide_block)
-// stays 4:3.
+// The game always passes the DS's 4:3 (0x1555), and gets it: widescreen tells the geometry engine
+// (third_party/CMakeLists.txt patch) that this scene is wide, and ph_squeeze widens it without changing game RAM.
+// A scene of orthographic geometry only (ffcc_wide_block) stays 4:3.
 extern "C" int ffcc_wide_scene;
 extern "C" int ffcc_wide_block;
 namespace {
 std::atomic<uint32_t> g_aspect{0x1555};
+bool wide_aspect(uint32_t a) { return a > 0x1555 && a < 0x4000; }
 }
 extern "C" void ph_perspective_aspect(NtrCpu* c) {
     const uint32_t aspect = g_aspect.load(std::memory_order_relaxed);
-    if (aspect == 0x1555 || ffcc_wide_block != 0) return;
-    if (c->r[2] == 0x1555) c->r[2] = aspect;
-    if (c->r[2] == aspect) ffcc_wide_scene = 8;  // (the camera's own aspect is already the wide one: ph_camera_planes)
+    if (wide_aspect(c->r[2])) c->r[2] = 0x1555;  // (a camera's own, between ph_camera_planes and ph_camera_test)
+    if (c->r[2] == 0x1555 && aspect != 0x1555 && ffcc_wide_block == 0) ffcc_wide_scene = 8;
 }
 
-// Overlay 0 0x02087070: the camera builds the four side planes of its view (at this + 0x10C) from its field of view
-// (this + 4) and aspect ratio (this + 8, the DS's 4:3), and tests every actor's bounding sphere against them
-// (0x02088014): NPCs, grass, signs outside the 4:3 view are not drawn. Widescreen gives the camera the wide aspect, so
-// its planes (and the projection it builds from the same field) take in the whole wide picture; back to 4:3, the DS's.
-namespace {
-uint32_t g_camera_aspect_written = 0;  // the wide aspect last written to a camera
-}
+// Overlay 0 0x02087070 (Europe 0x020870D0): the camera builds the four side planes of its view (at this + 0x10C) from
+// its field of view (this + 4) and aspect ratio (this + 8, the DS's 4:3), and tests every actor's bounding sphere
+// against them (0x02088014, Europe 0x02088074): NPCs, grass, signs outside the 4:3 view are not drawn. Widescreen
+// gives the camera the wide aspect while it builds its planes, so they take in the whole wide picture; the first test
+// after that gives it back its 4:3 (whatever else the game works out with it is the DS's, and so are its save states).
 extern "C" void ph_camera_planes(NtrCpu* c) {
     const uint32_t aspect = g_aspect.load(std::memory_order_relaxed);
     const uint32_t field = c->r[0] + 8u;
     const uint32_t cur = ntr_rd32(c, field);
-    if ((cur == 0x1555u || (cur == g_camera_aspect_written && cur != 0)) && cur != aspect) {
-        ntr_wr32(c, field, aspect);
-        if (aspect != 0x1555u) g_camera_aspect_written = aspect;
-    }
+    if ((cur == 0x1555u || wide_aspect(cur)) && cur != aspect) ntr_wr32(c, field, aspect);
+}
+extern "C" void ph_camera_test(NtrCpu* c) {
+    const uint32_t field = c->r[0] + 8u;
+    if (wide_aspect(ntr_rd32(c, field))) ntr_wr32(c, field, 0x1555u);
 }
 
 // ITCM 0x01FFA48C: OS_IrqHandler.
@@ -98,6 +97,7 @@ void* find_hook(const char* name) {
         {"ph_os_irq_handler", reinterpret_cast<void*>(&ph_os_irq_handler)},
         {"ph_perspective_aspect", reinterpret_cast<void*>(&ph_perspective_aspect)},
         {"ph_camera_planes", reinterpret_cast<void*>(&ph_camera_planes)},
+        {"ph_camera_test", reinterpret_cast<void*>(&ph_camera_test)},
         {"ph_camera_update", reinterpret_cast<void*>(&ph_camera_update)},
         {"ph_freecam_restore", reinterpret_cast<void*>(&ph_freecam_restore)},
         {"ph_freecam_aim", reinterpret_cast<void*>(&ph_freecam_aim)},
