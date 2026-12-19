@@ -519,6 +519,22 @@ void RuntimeImpl::end_frame() {
         }
         frame.obj_count[e] = shown;
     }
+    frame.veiled = [&]() {
+        if (!(n.GPU.GPU2D_A.DispCnt & (1u << 12))) return false;
+        const u16* oam = reinterpret_cast<const u16*>(n.GPU.OAM);
+        unsigned cells = 0;
+        int picture = -1;
+        for (int i = 0; i < 128; i++) {
+            const u16 a0 = oam[i * 4], a1 = oam[i * 4 + 1], a2 = oam[i * 4 + 2];
+            const unsigned y = a0 & 0xFFu, x = a1 & 0x1FFu;
+            if ((a0 & 0x300) != 0 || (a0 >> 14) != 0 || (a1 >> 14) != 3 || (x & 63) || (y & 63) || x > 192 || y > 128)
+                continue;
+            if (picture >= 0 && picture != a2) return false;
+            picture = a2;
+            cells |= 1u << (y / 64 * 4 + x / 64);
+        }
+        return cells == 0xFFF;
+    }();
     if (perf_mark_ != std::chrono::steady_clock::time_point{})
         frame.emu_ms = std::chrono::duration<double, std::milli>(emulated_until - perf_mark_).count();
     frame.render_ms = double(melonDS::FfccRenderNs) / 1e6;  // (0 unless set_render_timing)
