@@ -45,6 +45,7 @@ std::atomic<int> pointer_speed{-1};
 std::atomic<int> choice_select{-1};
 std::atomic<int> start_hold{-1};
 std::atomic<bool> start_menu_request{false};
+std::atomic<int> clock_hour{-3};
 std::atomic<bool> menu_hold{false};
 std::atomic<int> autosave_minutes{-1};
 std::atomic<int> item_hold{-1};

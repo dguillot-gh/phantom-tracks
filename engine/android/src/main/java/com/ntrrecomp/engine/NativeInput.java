@@ -208,6 +208,9 @@ public final class NativeInput {
     /** Returns true once when StartHold requests opening the in-game menu. */
     public static native boolean nativeTakeStartMenuRequest();
 
+    /** DS clock: -1 for real local time, or 0..23 for that hour today. */
+    public static native void nativeSetClockHour(int hour);
+
     /** Physical keyboard mapping string ("key_map" as in settings.ini). */
     public static native void nativeSetKeyMap(String map);
 

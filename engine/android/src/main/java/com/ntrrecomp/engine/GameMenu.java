@@ -1047,6 +1047,22 @@ final class GameMenu {
                         NativeInput.nativeSetAutosave(mins[i]);
                     });
         }
+        {
+            final int cur = prefs.getInt("clock", -1);
+            final int shownHour = cur >= 0 && cur <= 23 ? cur : java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
+            final String val = cur >= 0 && cur <= 23 ? String.format(Locale.US, "%02d:00", shownHour) : "Real";
+            stepperRow(list, "game.clock", null, val, cur >= 0 ? "Real" : "Fix", false, d -> {
+                final int next = (shownHour + (d < 0 ? 23 : 1)) % 24;
+                prefs.edit().putInt("clock", next).apply();
+                NativeInput.nativeSetClockHour(next);
+                rebuild("game.clock");
+            }, () -> {
+                final int next = cur >= 0 ? -1 : shownHour;
+                prefs.edit().putInt("clock", next).apply();
+                NativeInput.nativeSetClockHour(next);
+                rebuild("game.clock");
+            });
+        }
 
         if (ph) {
             toggleRow(list, "ship.controls", null, prefs.getBoolean("ship_controls", true), on -> {

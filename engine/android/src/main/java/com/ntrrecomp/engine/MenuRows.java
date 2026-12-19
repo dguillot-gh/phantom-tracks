@@ -98,6 +98,9 @@ final class MenuRows {
         add("game.autosave", GAME, MAIN, "", "Autosave", CHOICE,
                 "Saves a state by itself after this many minutes of active play (rotates 3 autosave files in the "
                         + "states folder). Off by default.", false, BOTH_GAMES, "");
+        add("game.clock", GAME, MAIN, "", "DS clock", STEPPER,
+                "The DS's clock (used by time-of-day events): Real follows your phone's clock, or Left and Right "
+                        + "choose an hour (00:00-23:00).", false, BOTH_GAMES, "");
         add("ship.controls", GAME, MAIN, "SHIP", "Ship controller controls", TOGGLE,
                 "At sea the buttons under Ship buttons (Controls, Gamepad buttons) go and stop, jump, fire the cannon "
                         + "and open the sea chart; the triggers go and stop too, the right stick looks around. On the "

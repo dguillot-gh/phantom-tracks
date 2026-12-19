@@ -140,6 +140,10 @@ extern "C" JNIEXPORT jboolean JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeTakeStartMe
     return ntr::pad::start_menu_request.exchange(false) ? JNI_TRUE : JNI_FALSE;
 }
 
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetClockHour)(JNIEnv*, jclass, jint hour) {
+    ntr::pad::clock_hour.store(int(hour));
+}
+
 // The menu's picture in `slot` (rom_art.hpp, from the player's ROM as the game started): {w, h, argb...}, or null.
 extern "C" JNIEXPORT jintArray JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeMenuPicture)(JNIEnv* env, jclass, jint slot) {
     const ntr::RomPicture p = ntr::published_menu_picture(slot);
