@@ -95,6 +95,9 @@ final class MenuRows {
         add("game.menu_pause", GAME, MAIN, "", "Pause in this menu", TOGGLE,
                 "The game waits while this menu is open. Off: it keeps running behind the menu, so a change shows "
                         + "live (the game still gets no buttons).", false, BOTH_GAMES, "");
+        add("game.clock", GAME, MAIN, "", "DS clock", STEPPER,
+                "The DS's clock (used by time-of-day events): Real follows your phone's clock, or Left and Right "
+                        + "choose an hour (00:00-23:00).", false, BOTH_GAMES, "");
         add("ship.controls", GAME, MAIN, "SHIP", "Ship controller controls", TOGGLE,
                 "At sea the buttons under Ship buttons (Controls, Gamepad buttons) go and stop, jump, fire the cannon "
                         + "and open the sea chart; the triggers go and stop too, the right stick looks around. On the "

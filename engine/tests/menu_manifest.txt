@@ -7,6 +7,7 @@ ph GAME main game.quit action Quit the game
 ph GAME main game.language choice Language
 ph GAME main game.lid action Close and open the DS lid
 ph GAME main game.menu_pause toggle Pause in this menu
+ph GAME main game.clock stepper DS clock
 ph GAME main ship.controls toggle Ship controller controls
 ph GAME main ship.sail_speed choice Sailing speed
 ph GAME main ship.sea_camera choice Sea camera
@@ -99,6 +100,7 @@ st GAME main game.quit action Quit the game
 st GAME main game.language choice Language
 st GAME main game.lid action Close and open the DS lid
 st GAME main game.menu_pause toggle Pause in this menu
+st GAME main game.clock stepper DS clock
 st GAME main train.controls toggle Train button controls
 st GAME main train.detent toggle Stop before reverse
 st GAME main train.queue toggle Choose switch ahead
