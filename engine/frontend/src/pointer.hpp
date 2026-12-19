@@ -34,7 +34,13 @@ public:
         float right_x = 0, right_y = 0;     // the right stick (0 where it is not the pointer's)
         bool item = false;          // an item is held: B is the item's then, not the back arrow
         int wide_extra = 0;         // widescreen pixels each side of the touch screen (the pointer may go there)
+        bool pen = false;           // a route's pen is present at (hx, hy); A starts from it if hidden
+        bool leash = false;         // a route is being drawn: keep pointer within leash_max of (hx, hy)
+        float hx = 0, hy = 0;
     };
+
+    static float speed_mult(int speed) { return speed == 0 ? 0.6f : speed == 2 ? 1.6f : 1.0f; }
+    static float leash_max(int speed) { return 18.0f * speed_mult(speed); }
 
     static constexpr uint32_t kDpad = KeyUp | KeyDown | KeyLeft | KeyRight;
     static constexpr uint32_t kKeys = kDpad | KeyA | KeyB;  // the pointer's buttons: the game must not see them too
@@ -55,6 +61,7 @@ public:
             shown_ = false, used_ = false, dpad_frames_ = 0, back_frames_ = 0;
             return t;
         }
+        if (!shown_ && in.pen && in.needed && (in.pressed & KeyA)) x_ = in.hx, y_ = in.hy;
         shown_ = true;
         const float sx = in.stick_x + in.right_x, sy = in.stick_y + in.right_y;
         const float m = std::hypot(sx, sy);
@@ -73,7 +80,7 @@ public:
         if (in.needed) summoned_ = false;  // (now it is up by itself: it stays as long as it is needed)
         // The D-pad: 1.5 pixels a frame, up to 4 when held a while; the stick: as far as it is pushed, up to 5.
         // (Slow: 60 %, Fast: 160 %.)
-        const float mult = speed_ == 0 ? 0.6f : speed_ == 2 ? 1.6f : 1.0f;
+        const float mult = speed_mult(speed_);
         float dx = 0, dy = 0;
         if ((in.held & kDpad) && !stick) {  // (a stick pushed may also read as the D-pad: it alone moves it then)
             const float speed = std::min(4.0f, 1.5f + float(dpad_frames_++) * 0.08f) * mult;
@@ -86,11 +93,17 @@ public:
         }
         if (stick) {
             const float mm = std::min(m, 1.0f);
-            const float speed = 5.0f * (mm - kDead) / (1.0f - kDead) * mult;
+            const float t = (mm - kDead) / (1.0f - kDead);
+            const float speed = 5.0f * (0.08f + 0.92f * t * t) * mult;
             dx += sx / m * speed, dy += sy / m * speed;
         }
         const float margin = float(std::max(0, in.wide_extra));
-        x_ = std::clamp(x_ + dx, -margin, 255.0f + margin), y_ = std::clamp(y_ + dy, 0.0f, 191.0f);
+        x_ += dx, y_ += dy;
+        if ((in.held & KeyA) && in.leash) {
+            const float ldx = x_ - in.hx, ldy = y_ - in.hy, far = std::hypot(ldx, ldy), most = leash_max(speed_);
+            if (far > most) x_ = in.hx + ldx * most / far, y_ = in.hy + ldy * most / far;
+        }
+        x_ = std::clamp(x_, -margin, 255.0f + margin), y_ = std::clamp(y_, 0.0f, 191.0f);
         if ((in.pressed & KeyB) && !in.item && in.needed) back_frames_ = 4;
         if (in.held & KeyA) {
             t.on = true, t.is_ds = false, t.x = int(std::lround(x_)), t.y = int(std::lround(y_));
