@@ -196,7 +196,7 @@ private:
     float label_scale_ = 0;  // font units to atlas pixels
     std::unordered_map<uint32_t, LabelGlyph> label_glyphs_;
     std::vector<HdGlyph> hd_scratch_;
-    std::vector<float> hd_left_;
+    std::vector<float> hd_xs_, hd_adv_, hd_left_;  // (draw_hd_text: each letter laid out again, hd_layout.hpp)
     mutable unsigned checked_frame_texture_ = 0;
     mutable bool checked_frame_texture_valid_ = true;
     int u_view_ = -1, u_mode_ = -1, u_layer_ = -1, u_color_ = -1, u_tex_ = -1, u_font_ = -1;

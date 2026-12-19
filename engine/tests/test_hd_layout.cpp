@@ -1,82 +1,121 @@
-// Unit tests for engine/frontend/src/hd_layout.hpp (evenly spaced HD text layout, no OpenGL needed).
+// HD dialogue letters at the HD font's own widths (hd_layout.hpp).
 #include <cmath>
 #include <cstdio>
-#include <cstdlib>
 #include <vector>
 
 #include "hd_layout.hpp"
 
-#define CHECK(cond)                                                              \
-    do {                                                                         \
-        if (!(cond)) {                                                           \
-            std::fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); \
-            std::exit(1);                                                        \
-        }                                                                        \
+#define CHECK(cond)                                                                       \
+    do {                                                                                  \
+        if (!(cond)) {                                                                    \
+            std::fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, #cond); \
+            return 1;                                                                     \
+        }                                                                                 \
     } while (0)
 
-namespace {
+static bool near(float a, float b) { return std::fabs(a - b) < 0.01f; }
 
-bool near(float a, float b, float eps) { return std::fabs(a - b) <= eps; }
+using ntr::HdGlyph;
 
-// A line of text as the game places it: its letters at the widths of its font.
-std::vector<ntr::HdGlyph> line_of(const char* text, float x, float y, float box = 0) {
-    std::vector<ntr::HdGlyph> out;
-    for (const char* c = text; *c; c++) {
-        const float w = *c == 'i' || *c == 'l' ? 3.0f : *c == 'm' ? 10.0f : 7.0f;
-        if (*c != ' ') {
-            ntr::HdGlyph g;
-            g.codepoint = uint16_t(*c), g.ds_x = x, g.ds_y = y, g.slot_w = w - 1, g.char_w = w, g.box_x0 = box;
-            out.push_back(g);
-        }
-        x += *c == ' ' ? 5.0f : w;
+// A line of `count` letters from DS x `x`, `step` apart (each `step` wide), on row `y`, in a box 8..248.
+static void line(std::vector<HdGlyph>& gl, std::vector<float>& xs, float x, float y, int count, float step,
+                 int space_after = -1) {
+    for (int i = 0; i < count; ++i) {
+        HdGlyph g;
+        g.ds_x = x, g.ds_y = y, g.slot_w = step, g.char_w = step;
+        g.box_x0 = 8, g.box_y0 = 140, g.box_x1 = 248, g.box_y1 = 190;
+        gl.push_back(g), xs.push_back(x);
+        x += step + (i == space_after ? 5.0f : 0.0f);
     }
-    return out;
 }
-
-ntr::HdInk ink_of(const ntr::HdGlyph& g) {  // (another font: its letters narrower, but for the wide ones)
-    const float w = g.codepoint == 'i' || g.codepoint == 'l' ? 2.5f : g.codepoint == 'm' ? 10.5f : 6.0f;
-    return {w - 0.8f, 0.4f, w};
-}
-
-}  // namespace
 
 int main() {
-    const char* texts[] = {"Deberiamos ir al templo", "mmmmmmmm", "illilli", "a", "ola m i"};
-    for (const char* text : texts) {
-        const std::vector<ntr::HdGlyph> all = line_of(text, 20, 30);
-        std::vector<float> left, part;
-        ntr::hd_layout(all, left, ink_of);
-        CHECK(left.size() == all.size());
-        for (size_t i = 0; i < all.size(); i++) {
-            const bool first = i == 0 || !ntr::hd_same_word(all[i - 1], all[i]);
-            if (first) CHECK(left[i] == all[i].ds_x);  // (a word begins where the game's does)
-            // Near the game's letter, whatever the word; after the one before it, never on it.
-            CHECK(std::fabs(left[i] - all[i].ds_x) < 3.0f);
-            if (!first) CHECK(left[i] > left[i - 1] + ink_of(all[i - 1]).width);
-            // Typed out letter by letter: those already there do not move.
-            ntr::hd_layout(std::vector<ntr::HdGlyph>(all.begin(), all.begin() + ptrdiff_t(i) + 1), part, ink_of);
-            for (size_t k = 0; k <= i; k++) CHECK(part[k] == left[k]);
-        }
+    std::vector<float> out;
+    {  // A left-aligned line: from where the game starts it, letters at the HD advances.
+        std::vector<HdGlyph> gl; std::vector<float> xs;
+        line(gl, xs, 16, 150, 4, 8);
+        const std::vector<float> adv(4, 6.0f);
+        ntr::hd_layout::tighten(gl, xs, adv, 3.0f, out);
+        CHECK(near(out[0], 16) && near(out[1], 22) && near(out[2], 28) && near(out[3], 34));
     }
-    // Even: in a word of like letters, the same from each to the next (but for the first, pulled into its place).
-    std::vector<float> left;
-    ntr::hd_layout(line_of("aaaaaaaaaaaa", 0, 0), left, ink_of);
-    for (size_t i = 6; i + 1 < left.size(); i++) CHECK(near(left[i + 1] - left[i], left[i] - left[i - 1], 0.1f));
-
-    // A space, another line, another box and a letter before it begin a word.
-    const auto words = line_of("ab cd", 0, 0);
-    CHECK(ntr::hd_same_word(words[0], words[1]) && !ntr::hd_same_word(words[1], words[2]) &&
-          ntr::hd_same_word(words[2], words[3]));
-    ntr::HdGlyph a = words[0], b = words[1];
-    b.ds_y += 16;
-    CHECK(!ntr::hd_same_word(a, b));
-    b = words[1];
-    b.box_x0 += 40;
-    CHECK(!ntr::hd_same_word(a, b) && !ntr::hd_same_word(words[1], words[0]));
-
-    ntr::hd_layout({}, left, ink_of);
-    CHECK(left.empty());
-
-    std::printf("hd_layout: all tests passed\n");
+    {  // A space in the game's line is the HD font's space.
+        std::vector<HdGlyph> gl; std::vector<float> xs;
+        line(gl, xs, 16, 150, 4, 8, 1);  // "ab cd"
+        const std::vector<float> adv(4, 6.0f);
+        ntr::hd_layout::tighten(gl, xs, adv, 3.0f, out);
+        CHECK(near(out[1], 22) && near(out[2], 31) && near(out[3], 37));
+    }
+    {  // A letter that starts well into its slot (an i, a !) is no space: the pens tell.
+        std::vector<HdGlyph> gl; std::vector<float> xs;
+        line(gl, xs, 16, 150, 3, 8);
+        gl[1].ds_left = 3, xs[1] += 3, gl[1].ds_x += 3;  // "lit": the i 3 px into its slot
+        gl[2].ds_left = 0;
+        const std::vector<float> adv(3, 6.0f);
+        ntr::hd_layout::tighten(gl, xs, adv, 3.0f, out);
+        CHECK(near(out[1], 22) && near(out[2], 28));
+    }
+    {  // The game's letter spacing (a pixel after every letter) is no space; a wider gap is.
+        std::vector<HdGlyph> gl; std::vector<float> xs;
+        line(gl, xs, 16, 150, 5, 8, 2);  // "abc de", each letter 7 wide and 1 apart, 5 more at the space
+        for (HdGlyph& g : gl) g.char_w = 7;
+        const std::vector<float> adv(5, 6.0f);
+        ntr::hd_layout::tighten(gl, xs, adv, 3.0f, out);
+        CHECK(near(out[1], 22) && near(out[2], 28) && near(out[3], 37) && near(out[4], 43));
+    }
+    {  // A symbol the DS draws (left out of the list) splits the line: the piece after it starts at its DS place.
+        std::vector<HdGlyph> gl; std::vector<float> xs;
+        line(gl, xs, 16, 150, 2, 8);  // "to", then the symbol at 32..48
+        line(gl, xs, 48, 150, 2, 8);  // "go"
+        gl[2].after_kept = true;
+        const std::vector<float> adv(4, 6.0f);
+        ntr::hd_layout::tighten(gl, xs, adv, 3.0f, out);
+        CHECK(near(out[1], 22) && near(out[2], 48) && near(out[3], 54));
+    }
+    {  // Room the game keeps for a picture (a gap wider than a space) splits the line too.
+        std::vector<HdGlyph> gl; std::vector<float> xs;
+        line(gl, xs, 16, 150, 2, 8);  // "to", then 16 px of room
+        line(gl, xs, 48, 150, 2, 8);  // "go"
+        const std::vector<float> adv(4, 6.0f);
+        ntr::hd_layout::tighten(gl, xs, adv, 3.0f, out);
+        CHECK(near(out[1], 22) && near(out[2], 48) && near(out[3], 54));
+    }
+    {  // Two rows: each starts where the game starts it.
+        std::vector<HdGlyph> gl; std::vector<float> xs;
+        line(gl, xs, 16, 150, 3, 8);
+        line(gl, xs, 16, 166, 3, 8);
+        const std::vector<float> adv(6, 6.0f);
+        ntr::hd_layout::tighten(gl, xs, adv, 3.0f, out);
+        CHECK(near(out[2], 28) && near(out[3], 16) && near(out[5], 28));
+    }
+    {  // A centred line stays centred: the game's 64 px from 96, ours 48 px, so from 104.
+        std::vector<HdGlyph> gl; std::vector<float> xs;
+        line(gl, xs, 96, 150, 8, 8);  // 96..160 in a box 8..248: 88 px each side
+        const std::vector<float> adv(8, 6.0f);
+        ntr::hd_layout::tighten(gl, xs, adv, 3.0f, out);
+        CHECK(near(out[0], 104) && near(out[7], 146));
+    }
+    {  // A right-aligned line keeps its end.
+        std::vector<HdGlyph> gl; std::vector<float> xs;
+        line(gl, xs, 216, 150, 4, 8);  // 216..248
+        const std::vector<float> adv(4, 6.0f);
+        ntr::hd_layout::tighten(gl, xs, adv, 3.0f, out);
+        CHECK(near(out[0], 224) && near(out[3], 242));
+    }
+    {  // Wider HD letters never make the line longer than the game's: squeezed to fit.
+        std::vector<HdGlyph> gl; std::vector<float> xs;
+        line(gl, xs, 16, 150, 4, 8);  // the game's 32 px
+        const std::vector<float> adv(4, 10.0f);  // ours 40
+        ntr::hd_layout::tighten(gl, xs, adv, 3.0f, out);
+        CHECK(near(out[0], 16) && near(out[3], 16 + 30 * 0.8f));
+    }
+    {  // A smaller cell: the space scales with it.
+        std::vector<HdGlyph> gl; std::vector<float> xs;
+        line(gl, xs, 16, 150, 2, 8, 0);
+        for (HdGlyph& g : gl) g.cell_h = 8;
+        const std::vector<float> adv(2, 6.0f);
+        ntr::hd_layout::tighten(gl, xs, adv, 4.0f, out);
+        CHECK(near(out[1], 24));
+    }
+    std::puts("hd_layout: ok");
     return 0;
 }

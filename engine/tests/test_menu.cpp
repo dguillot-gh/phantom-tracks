@@ -47,6 +47,7 @@ bool g_font_ok = false;
 
 namespace ntr::game {
 const stbtt_fontinfo* hd_font_info() { return g_font_ok ? &g_font : nullptr; }
+const stbtt_fontinfo* ui_font_info() { return g_font_ok ? &g_font : nullptr; }
 }  // namespace ntr::game
 
 namespace {

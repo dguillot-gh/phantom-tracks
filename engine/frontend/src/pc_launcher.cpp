@@ -2599,7 +2599,7 @@ void Window::draw_about(const View& view, const std::vector<Stop>& stops, uint32
     entry("zeldaret/ph and zeldaret/st", "The decompilation projects, for names and other facts.");
     entry("melonDS", "For the parts of the DS that are not recompiled.");
     heading("Open source parts");
-    wrapped("TinyCC, LLVM clang and lld, SDL, stb, font8x8, hqx, Hyllian's xBR work, the Inter font, "
+    wrapped("TinyCC, LLVM clang and lld, SDL, stb, font8x8, hqx, Hyllian's xBR work, the Inter and RocknRoll One fonts, "
             "and Kenney's Input Prompts. Android and Windows compiler builds also use work from Termux "
             "and llvm-mingw, with libxml2, zlib, Zstandard, libffi and GNU libiconv.",
             kNote, kMuted, 18.0f);

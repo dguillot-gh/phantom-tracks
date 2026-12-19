@@ -36,7 +36,7 @@ This is an unofficial fan project. It is not made by, affiliated with or endorse
 
 ## Open source parts
 
-TinyCC, LLVM clang and lld, SDL, stb, font8x8, hqx, Hyllian's xBR work, the Inter font, and Kenney's Input Prompts.
+TinyCC, LLVM clang and lld, SDL, stb, font8x8, hqx, Hyllian's xBR work, the Inter and RocknRoll One fonts, and Kenney's Input Prompts.
 Android and Windows compiler builds also use work from Termux and llvm-mingw, with libxml2, zlib, Zstandard, libffi
 and GNU libiconv.
 

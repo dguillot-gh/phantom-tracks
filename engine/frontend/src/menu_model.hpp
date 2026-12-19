@@ -48,7 +48,7 @@ struct MenuState {
     int language = -1;         // DS firmware language: -1 auto (system locale), 1 EN, 2 FR, 3 DE, 4 IT, 5 ES
     int clock = -1;            // DS clock (Runtime::set_clock): -1 Real (local time), 0-23 today at that hour
     bool europe = false;       // a Europe ROM (AZEP, BKIP): also carries German and Italian
-    bool hd_text = false;      // HD vector dialogue text (Inter Bold TrueType font)
+    bool hd_text = false;      // HD vector dialogue text (RocknRoll One TrueType font)
     bool vsync = true;         // swaps wait for the display's refresh (no tearing)
     int autosave = 0;          // minutes of play between autosaves (0: off; default off)
     bool unpaced = false;      // developer option (testing only): no frame limit; not saved

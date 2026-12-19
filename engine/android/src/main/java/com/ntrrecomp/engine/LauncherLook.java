@@ -1488,7 +1488,8 @@ final class LauncherLook {
                 {"melonDS (GPLv3)", "ARM7, GPU, and audio core emulation"},
                 {"SDL3", "Cross-platform windowing, rendering, and input"},
                 {"TinyCC", "Embedded runtime C compiler for ROM modules"},
-                {"Inter Font", "UI and HD dialogue typography"},
+                {"Inter Font", "UI typography"},
+                {"RocknRoll One Font", "HD dialogue typography"},
                 {"stb_truetype", "Single-header TrueType font rasterizer"},
         };
         for (String[] c : credits) {
@@ -1536,7 +1537,7 @@ final class LauncherLook {
                 {"melonDS", "For the parts of the DS that are not recompiled."},
         }, null);
         aboutCard(wrap, "Open source parts", new String[][]{
-                {"Libraries and tools", "TinyCC, LLVM clang and lld, SDL, stb, font8x8, hqx, Hyllian's xBR work, the Inter font, and Kenney's Input Prompts."},
+                {"Libraries and tools", "TinyCC, LLVM clang and lld, SDL, stb, font8x8, hqx, Hyllian's xBR work, the Inter and RocknRoll One fonts, and Kenney's Input Prompts."},
                 {"Android and Windows compiler builds", "Work from Termux and llvm-mingw, with libxml2, zlib, Zstandard, libffi and GNU libiconv."},
         }, "This is an unofficial fan project. It is not made by, affiliated with or endorsed by Nintendo. "
                 + "No game code, art, music or other game data comes with this program. Each game is built on "
