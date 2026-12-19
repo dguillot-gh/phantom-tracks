@@ -188,6 +188,12 @@ final class MenuRows {
         add("graphics.wide", GRAPHICS, "", "Widescreen", CHOICE,
                 "Shows more of the world at the sides (OpenGL). A change starts the game again where you "
                         + "are.");
+        add("graphics.cinema_bars", GRAPHICS, MAIN, "CINEMA", "Cinema bars", CHOICE,
+                "Black bars above and below the 3D picture (down to 2.39:1), behind dialogue text and the HUD.",
+                false, BOTH_GAMES, "");
+        add("graphics.cinema_dof", GRAPHICS, MAIN, "", "Depth of field", CHOICE,
+                "Blurs the 3D scene away from the middle of the picture, leaving dialogue text and the HUD sharp.",
+                false, BOTH_GAMES, "");
 
         // ---- CONTROLS
         add("controls.mode", CONTROLS, "PLAY", "Controls", CHOICE,

@@ -403,6 +403,8 @@ struct Settings {
     bool hd_text = false; // render OBJ dialogue text with an embedded vector TrueType font
     int frame_rate = 0;   // 3D frame rate: 0 Off, 1 60, 2 120, 3 144, 4 165, 5 240
     bool interp = false;  // 3D at 60 fps: the game's 30 fps 3D blended (synced with frame_rate > 0)
+    int cinema_bars = 0;  // black bars: 0 off, 1 in cutscenes, 2 always (Runtime::set_cinema)
+    int cinema_dof = 0;   // depth of field (OpenGL renderer): 0 off, 1 in cutscenes, 2 always
     int sail_speed = 0;   // PH enhancement: Sailing speed (0 Normal, 1 1.5x, 2 2x)
     bool sea_cam_invert = false;  // PH enhancement: invert sea camera rotation
     bool free_cam = false;        // PH enhancement: free land camera
@@ -485,6 +487,10 @@ Settings load_settings(const fs::path& p) {
         else if (k == "frame_rate") {
             s.frame_rate = std::clamp(std::atoi(v.c_str()), 0, 5);
             has_frame_rate = true;
+        } else if (k == "cinema_bars") {
+            s.cinema_bars = std::clamp(std::atoi(v.c_str()), 0, 2);
+        } else if (k == "cinema_dof") {
+            s.cinema_dof = std::clamp(std::atoi(v.c_str()), 0, 2);
         } else if (k == "interpolate") {
             legacy_interp = v == "1";
             has_legacy_interp = true;
@@ -566,6 +572,8 @@ void save_settings(const fs::path& p, const Settings& s) {
     f << "hd_text=" << (s.hd_text ? 1 : 0) << "\n";
     f << "showcase=" << (s.showcase ? 1 : 0) << "\n";
     f << "frame_rate=" << s.frame_rate << "\n";
+    f << "cinema_bars=" << s.cinema_bars << "\n";
+    f << "cinema_dof=" << s.cinema_dof << "\n";
     f << "sail_speed=" << s.sail_speed << "\n";
     f << "sea_cam_invert=" << (s.sea_cam_invert ? 1 : 0) << "\n";
     f << "free_cam=" << (s.free_cam ? 1 : 0) << "\n";
@@ -2019,6 +2027,12 @@ private:
             // stays at 60 fps interpolation).
             static constexpr double kDisplayHz[6] = {0, 0, 120, 144, 165, 240};
             display_hz_ = rt_->video().display_rate ? kDisplayHz[std::clamp(view.frame_rate, 0, 5)] : 0;
+            const int bars = view.gpu ? std::clamp(view.cinema_bars, 0, 2) : 0;
+            const int dof = (view.gpu && !view.compute) ? std::clamp(view.cinema_dof, 0, 2) : 0;
+            if (bars != cinema_sent_[0] || dof != cinema_sent_[1]) {
+                cinema_sent_ = {bars, dof};
+                rt_->set_cinema(bars, dof);
+            }
         }
         ph::set_dual_screen_3d(dual_3d_);
         // (Off by default: Spirit Tracks' fix for the gap its tall split view leaves between the screens. On with
@@ -2680,6 +2694,8 @@ private:
             ms.fixes = view.fixes;
             ms.frame_rate = view.frame_rate;
             ms.interp = view.frame_rate > 0 || view.interp;
+            ms.cinema_bars = view.cinema_bars;
+            ms.cinema_dof = view.cinema_dof;
             ms.sail_speed = view.sail_speed;
             ms.sea_cam_invert = view.sea_cam_invert;
             ms.free_cam = view.free_cam;
@@ -2845,6 +2861,7 @@ private:
     }
 
     double display_hz_ = 0;  // 3D at the display's rate: 120, 144, 165 or 240 pictures a second (0: off, or 60)
+    std::array<int, 2> cinema_sent_{0, 0};
     std::chrono::steady_clock::time_point next_sub_{};  // the next picture between frames (present_between)
 
     ntr::perf::Frame perf_;  // this frame's times so far (the frame timing log)
@@ -4016,7 +4033,7 @@ int main(int argc, char** argv) {
     bool perf_log_arg = false;
     bool interpolate_arg = false, gx_probe_arg = false, gx_check_arg = false;
     uint64_t gx_dump_arg = 0;
-    std::string renderer_arg, textures_arg, frame_rate_arg;
+    std::string renderer_arg, textures_arg, frame_rate_arg, cinema_arg;
     int scale_arg = 0, fixes_arg = -1, language_arg = -2;
     for (int i = 1; i < argc; i++) {
         const std::string a = argv[i];
@@ -4050,6 +4067,7 @@ int main(int argc, char** argv) {
         else if (a == "--fps-probe") fps_probe_arg = true;
         else if (a == "--interpolate") interpolate_arg = true;
         else if (a == "--frame-rate" && has) frame_rate_arg = argv[++i];
+        else if (a == "--cinema" && has) cinema_arg = argv[++i];
         else if (a == "--perf-log") perf_log_arg = true;
         else if (a == "--gx-probe") gx_probe_arg = true;
         else if (a == "--gx-check") gx_check_arg = true;
@@ -4232,6 +4250,12 @@ int main(int argc, char** argv) {
     else if (frame_rate_arg == "165" || frame_rate_arg == "4") settings.frame_rate = 4;
     else if (frame_rate_arg == "240" || frame_rate_arg == "5") settings.frame_rate = 5;
     settings.interp = settings.frame_rate > 0;
+    if (!cinema_arg.empty()) {
+        const size_t colon = cinema_arg.find(':');
+        settings.cinema_bars = std::clamp(std::atoi(cinema_arg.substr(0, colon).c_str()), 0, 2);
+        if (colon != std::string::npos)
+            settings.cinema_dof = std::clamp(std::atoi(cinema_arg.substr(colon + 1).c_str()), 0, 2);
+    }
     // The frame timing log (perf_log.hpp): always the summaries in perf.txt; the developer option (or --perf-log)
     // also writes them to the log, with every slow frame and melonDS's render time.
     // (--perf-log is for this run only, not saved. On Android the launcher's switch passes it: settings.ini's is not used.)
@@ -4519,6 +4543,8 @@ int main(int argc, char** argv) {
         ms.fixes = settings.fixes;
         ms.frame_rate = settings.frame_rate;
         ms.interp = settings.frame_rate > 0 || settings.interp;
+        ms.cinema_bars = settings.cinema_bars;
+        ms.cinema_dof = settings.cinema_dof;
         ms.sail_speed = settings.sail_speed;
         ms.sea_cam_invert = settings.sea_cam_invert;
         ms.free_cam = settings.free_cam;
@@ -4625,6 +4651,8 @@ int main(int argc, char** argv) {
         settings.fixes = ms.fixes;
         settings.frame_rate = std::clamp(ms.frame_rate, 0, 5);
         settings.interp = settings.frame_rate > 0;
+        settings.cinema_bars = std::clamp(ms.cinema_bars, 0, 2);
+        settings.cinema_dof = std::clamp(ms.cinema_dof, 0, 2);
         settings.sail_speed = std::clamp(ms.sail_speed, 0, 2);
         settings.sea_cam_invert = ms.sea_cam_invert;
         settings.free_cam = ms.free_cam;
@@ -5718,6 +5746,10 @@ int main(int argc, char** argv) {
             settings.tex_filter = want, changed = video = true;
         if (const int want = ntr::pad::fixes.exchange(-1); want >= 0 && want <= 3 && want != settings.fixes)
             settings.fixes = want, changed = video = true;
+        if (const int want = ntr::pad::cinema_bars.exchange(-1); want >= 0 && want <= 2 && want != settings.cinema_bars)
+            settings.cinema_bars = want, changed = true;
+        if (const int want = ntr::pad::cinema_dof.exchange(-1); want >= 0 && want <= 2 && want != settings.cinema_dof)
+            settings.cinema_dof = want, changed = true;
         if (const int want = ntr::pad::frame_rate.exchange(-1); want >= 0 && want <= 5) {
             ntr::pad::interpolate.exchange(-1);
             if (want != settings.frame_rate || (want > 0) != settings.interp) {

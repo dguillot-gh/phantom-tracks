@@ -118,6 +118,12 @@ public class NtrGameActivity extends SDLActivity {
             args.add("--frame-rate");
             args.add(ScopedPrefs.FRAME_RATE_ARGS[frameRate]);
         }
+        final int cinemaBars = ScopedPrefs.getCinemaBars(prefs);
+        final int cinemaDof = ScopedPrefs.getCinemaDof(prefs);
+        if (cinemaBars > 0 || cinemaDof > 0) {
+            args.add("--cinema");
+            args.add(cinemaBars + ":" + cinemaDof);
+        }
         // Developer option (the launcher's Settings, Developer): the frame timing log in log.txt too (perf_log.hpp).
         if (prefs.getBoolean("perf_log", false)) args.add("--perf-log");
         return args.toArray(new String[0]);
@@ -252,6 +258,7 @@ public class NtrGameActivity extends SDLActivity {
         }
         NativeInput.nativeSetTextures(ScopedPrefs.getTexFilter(prefs));
         NativeInput.nativeSetFrameRate(ScopedPrefs.getFrameRate(prefs));
+        NativeInput.nativeSetCinema(ScopedPrefs.getCinemaBars(prefs), ScopedPrefs.getCinemaDof(prefs));
         if (c.boatControls) {
             NativeInput.nativeSetSailSpeed(prefs.getInt("sail_speed", 0));
             NativeInput.nativeSetSeaCamInvert(prefs.getBoolean("sea_cam_invert", false));

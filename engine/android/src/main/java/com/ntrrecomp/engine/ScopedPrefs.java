@@ -17,9 +17,18 @@ final class ScopedPrefs {
     static final String[] TEX_FILTER_ARGS = {"off", "smooth", "xbr2", "xbr3", "xbr4", "hq2", "hq3", "hq4"};
     static final String[] FRAME_RATE_NAMES = {"Off", "60", "120", "144", "165", "240"};
     static final String[] FRAME_RATE_ARGS = {"off", "60", "120", "144", "165", "240"};
+    static final String[] CINEMA_NAMES = {"Off", "Cutscenes", "Always"};
     static final String[] PROMPT_STYLE_NAMES = {"Game bubble", "Smooth bubble", "Dark bubble", "No box"};
 
     private ScopedPrefs() {}
+
+    static int getCinemaBars(SharedPreferences p) {
+        return Math.max(0, Math.min(2, p.getInt("cinema_bars", 0)));
+    }
+
+    static int getCinemaDof(SharedPreferences p) {
+        return Math.max(0, Math.min(2, p.getInt("cinema_dof", 0)));
+    }
 
     static int getPromptStyle(SharedPreferences p) {
         return Math.max(0, Math.min(PROMPT_STYLE_NAMES.length - 1, p.getInt("prompt_style", 0)));
