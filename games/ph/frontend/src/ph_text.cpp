@@ -54,6 +54,7 @@ struct PendingEntry {
 };
 
 std::atomic<bool> g_enabled{false};
+std::atomic<bool> g_subtitles{false};  // Top text on touch: record the DS's letters too (set_hd_text_enabled)
 std::atomic<bool> g_paused{false};       // (set_hd_text_paused)
 std::atomic<bool> g_ptbr_remap{false};
 std::atomic<bool> g_dual_3d{false};      // two-screen 3D: engine B's text is not shown (set_dual_screen_3d)
@@ -217,8 +218,13 @@ bool is_whitespace(uint16_t cp) {
 
 }  // namespace
 
-void set_hd_text_enabled(bool enabled) {
+void set_hd_text_enabled(bool enabled, bool subtitles) {
     g_enabled.store(enabled, std::memory_order_relaxed);
+    g_subtitles.store(subtitles, std::memory_order_relaxed);
+}
+
+bool subtitles_recorded() {
+    return g_subtitles.load(std::memory_order_relaxed) && !g_paused.load(std::memory_order_relaxed);
 }
 
 bool hd_text_enabled() {
@@ -289,6 +295,13 @@ void hd_text_draw_list(int layer, std::vector<HdGlyph>& out) {
 // Phantom Hourglass's HD text for the engine's presenter (hd_text.hpp).
 namespace ntr::game {
 void hd_text_draw_list(int layer, std::vector<HdGlyph>& out) { ph::hd_text_draw_list(layer, out); }
+void text_boxes(int layer, std::vector<TextBox>& out) {
+    std::vector<ph::TextBox> boxes;
+    ph::text_boxes(layer, boxes);
+    out.clear();
+    out.reserve(boxes.size());
+    for (const auto& b : boxes) out.push_back({b.x0, b.y0, b.x1, b.y1});
+}
 const stbtt_fontinfo* hd_font_info() { return ph::hd_font_info(); }
 }  // namespace ntr::game
 
@@ -460,12 +473,15 @@ extern "C" void ph_text_obj_draw(NtrCpu* c) {
         }
     }
     const bool hd = ph::hd_text_enabled();  // (off: the DS drew the letters, not the icons)
+    const bool subtitles = ph::subtitles_recorded();
 
     auto& dst = ph::g_pending[engine];
     dst.reserve(dst.size() + it->second.glyphs.size());
     for (const ph::RecordedGlyph& g : it->second.glyphs) {
-        if (!hd && !ntr::icons::is_icon(g.codepoint)) continue;
-        if (g.color_idx & ph::kDsDrawn) continue;  // (the DS's own pixels are there: HD text was off when it was written)
+        // The DS's own pixels are there (HD text off when it was written): only the subtitles want the letter.
+        const bool ds = (g.color_idx & ph::kDsDrawn) != 0;
+        if (ds && !subtitles) continue;
+        if (!hd && !ds && !ntr::icons::is_icon(g.codepoint)) continue;
         ph::PendingEntry e;
         e.glyph.codepoint = g.codepoint;
         e.glyph.ds_x = float(screen_x + int32_t(g.x));
@@ -478,6 +494,7 @@ extern "C" void ph_text_obj_draw(NtrCpu* c) {
         e.glyph.box_y0 = float(screen_y);
         e.glyph.box_x1 = float(screen_x + std::clamp(box_w, 0, 512));
         e.glyph.box_y1 = float(screen_y + std::clamp(box_h, 0, 384));
+        e.glyph.ds_drawn = ds;
         e.pal_idx = pal_idx;
         // 2bpp NFTR: v=1..3 maps to palette cl + v - 1; solid fill (v=3) is (cl + 2) & 0xF.
         e.solid_color_idx = static_cast<uint8_t>((g.bpp >= 2 ? (g.color_idx + 2u) : g.color_idx) & 0xFu);

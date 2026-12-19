@@ -24,6 +24,7 @@ inline void hd_text_rows(int layer, int* first, int* last) {
     game::hd_text_draw_list(layer, glyphs);
     *first = *last = -1;
     for (const HdGlyph& g : glyphs) {
+        if (g.ds_drawn) continue;  // (in the picture, so the finder sees its rows there)
         const int top = int(g.ds_y) + 2, bottom = int(g.ds_y + g.baseline);
         *first = *first < 0 ? top : std::min(*first, top);
         *last = std::max(*last, bottom);
@@ -78,6 +79,56 @@ inline bool draw_message_box(GlPresenter& gl, const Frame& frame, const LayerJob
     const Rect whole{where.x - (float(cut.x0) + e) * s, where.y - float(cut.y0) * s, (256.0f + 2 * e) * s, 192.0f * s};
     gl.draw_hd_text(0, whole, top_extra, nullptr, 0, &box);
     return true;
+}
+
+// Top text on touch: the top screen without its sprites (its backgrounds and backdrop), asked for while the
+// setting is on. The white speech bubble and the text canvas are sprites, so drawing this picture over a
+// dialogue box's place leaves what the box was covering, and nothing else on the screen changes.
+inline LayerJob top_without_sprites(const Frame& frame) {
+    return LayerJob{engine_of_screen(0, frame.wide_layer), uint8_t(LayerJob::ALL & ~LayerJob::OBJ), true, false,
+                    false};
+}
+
+// The top screen's dialogue boxes taken out of a picture of it already drawn at `whole` (where its whole
+// 256 x 192 is, widescreen sides not counted), kept to `clip` when given: their words are the subtitles on the
+// touch screen, so the now-empty white box does not stay on the minimap (a warning at sea, a talk on the train).
+// Only boxes dialogue_boxes() names, and only with that layer picture in hand (the software renderer, or the
+// first frame: false, and the caller letters the box instead of leaving it empty). True: a box was taken out,
+// so the caller does not letter that screen's text there either.
+inline bool hide_relocated_boxes(GlPresenter& gl, const Frame& frame, const Rect& whole, bool smooth,
+                                 const Rect* clip = nullptr) {
+    // The canvases, not the letters: a bubble is drawn before its first letters and stands empty between
+    // pages, and finding it by its glyphs let it show for those frames.
+    static thread_local std::vector<TextBox> canvases;
+    canvases.clear();
+    game::text_boxes(0, canvases);
+    const std::vector<DialogueBox> boxes = dialogue_boxes(canvases);
+    const int index = boxes.empty() ? -1 : find_layer(frame, top_without_sprites(frame));
+    // (a layer picture is made before the screen's fade: in a fade it would stand out, so the box is lettered)
+    if (index < 0 || whole.w <= 0 || whole.h <= 0 || master_fade(frame, engine_of_screen(0, frame.wide_layer)) < 1.0f)
+        return false;
+    if (clip) gl.clip(clip);
+    for (const DialogueBox& b : boxes) {
+        const Rect r{whole.x + b.x0 / 256.0f * whole.w, whole.y + b.y0 / 192.0f * whole.h,
+                     (b.x1 - b.x0) / 256.0f * whole.w, (b.y1 - b.y0) / 192.0f * whole.h};
+        gl.layer(frame, index, r, smooth, false, b.x0 / 256.0f, b.y0 / 192.0f, b.x1 / 256.0f, b.y1 / 192.0f);
+    }
+    if (clip) gl.clip(nullptr);
+    return true;
+}
+
+// The Single layout's minimap: the top screen's map (without its parchment margin), framed, at `r`, with that
+// screen's HD text placed on the whole screen and kept to the part shown (single_map_screen_rect). `subtitles`:
+// its dialogue is on the touch screen, so its white box is taken out of the minimap (hide_relocated_boxes) and
+// not lettered there; without that picture the box is lettered rather than left empty.
+inline void draw_single_minimap(GlPresenter& gl, const Frame& frame, const Rect& r, bool subtitles) {
+    const float b = std::max(2.0f, r.h * 0.025f);
+    gl.fill({r.x - b - 1, r.y - b - 1, r.w + 2 * b + 2, r.h + 2 * b + 2}, 0xC0000000);
+    gl.fill({r.x - b, r.y - b, r.w + 2 * b, r.h + 2 * b}, 0xFFD8C8A0);
+    gl.screen(frame, 0, r, true, false, false, kSingleMapV0, kSingleMapV1, kSingleMapU0, kSingleMapU1);
+    const Rect whole = single_map_screen_rect(r);
+    if (!(subtitles && hide_relocated_boxes(gl, frame, whole, true, &r)))
+        gl.draw_hd_text(0, whole, 0, nullptr, 0, &r);
 }
 
 // A key hint (his pill): a dark rounded box `h` high with the control's keycap (`key`; none when empty: a tap on it)

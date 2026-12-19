@@ -24,7 +24,9 @@ extern const size_t kHdFontSize;
 
 using ntr::HdGlyph;
 
-void set_hd_text_enabled(bool enabled);
+// HD text itself, and Top text on touch: the second only records the letters the DS drew, for the subtitles, and
+// never takes the DS's own letters away (with HD text off a speech bubble keeps them, subtitles or not).
+void set_hd_text_enabled(bool enabled, bool subtitles = false);
 bool hd_text_enabled();
 void set_ptbr_glyph_remap(bool enabled);
 
