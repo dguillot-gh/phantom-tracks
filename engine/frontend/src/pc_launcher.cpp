@@ -3251,6 +3251,24 @@ Action Window::run(View& view) {
                     if (suite(view)) nav_back();
                     else page_ = page_ == 3 ? map_return_ : 0;
                 }
+            } else if (e.type == SDL_EVENT_GAMEPAD_AXIS_MOTION &&
+                       (e.gaxis.axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER ||
+                        e.gaxis.axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) &&
+                       e.gaxis.value > 16384) {
+                const int pad_b = e.gaxis.axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER ? ntr::kPadLeftTrigger
+                                                                                : ntr::kPadRightTrigger;
+                if (listening_action_ >= 0) {
+                    if (bind_action_pad(view, pad_b)) {
+                        listening_action_ = -1;
+                        return Action::ControlsChanged;
+                    }
+                } else if (listening_ds_ >= 0) {
+                    if (ntr::bind_pad(view.buttons, listening_ds_, pad_b)) {
+                        listening_ds_ = -1;
+                        return Action::ControlsChanged;
+                    }
+                    listening_ds_ = -1;
+                }
             }
         } while (SDL_PollEvent(&e));
     }

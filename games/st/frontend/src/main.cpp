@@ -3010,6 +3010,12 @@ uint32_t gamepad_buttons(SDL_Gamepad* pad, bool stick, const ntr::ButtonMap& m, 
         if (SDL_GetGamepadButton(pad, SDL_GamepadButton(i)) &&
             !(train && ntr::vehicle_pad_bits(*train, ntr::VehicleSet::Train, i)))
             b |= pad_button_bit(m, i);
+    if (SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 16384 &&
+        !(train && ntr::vehicle_pad_bits(*train, ntr::VehicleSet::Train, ntr::kPadLeftTrigger)))
+        b |= pad_button_bit(m, ntr::kPadLeftTrigger);
+    if (SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 16384 &&
+        !(train && ntr::vehicle_pad_bits(*train, ntr::VehicleSet::Train, ntr::kPadRightTrigger)))
+        b |= pad_button_bit(m, ntr::kPadRightTrigger);
     if (stick) return b;
     const float x = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX) / 32767.0f;
     const float y = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY) / 32767.0f;
