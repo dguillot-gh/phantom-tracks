@@ -1845,35 +1845,46 @@ final class GameMenu {
         if (root == null) return false;
         final boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
         final boolean first = down && e.getRepeatCount() == 0;
-        switch (e.getKeyCode()) {
-            case KeyEvent.KEYCODE_DPAD_UP:
+        // The phone's own keys first, then a controller button by the saved map, as on PC: the DS's A chooses
+        // wherever the player put it (the right face button in the Nintendo layout), and so on for B, X, Y, L, R
+        // and the directions. Start and Select stay the activity's.
+        if (e.getKeyCode() == KeyEvent.KEYCODE_DPAD_CENTER || e.getKeyCode() == KeyEvent.KEYCODE_ENTER) {
+            if (!down && e.getRepeatCount() == 0) activate();
+            return true;
+        }
+        if (e.getKeyCode() == KeyEvent.KEYCODE_BACK) {
+            if (!down) back();
+            return true;
+        }
+        switch (PadMap.parse(prefs.getString(PadMap.PREF, null)).dsOf(PadMap.fromKeyCode(e.getKeyCode()))) {
+            case PadMap.DS_UP:
                 if (down) move(0, -1);
                 return true;
-            case KeyEvent.KEYCODE_DPAD_DOWN:
+            case PadMap.DS_DOWN:
                 if (down) move(0, +1);
                 return true;
-            case KeyEvent.KEYCODE_DPAD_LEFT:
+            case PadMap.DS_LEFT:
                 if (down) move(-1, 0);
                 return true;
-            case KeyEvent.KEYCODE_DPAD_RIGHT:
+            case PadMap.DS_RIGHT:
                 if (down) move(+1, 0);
                 return true;
-            case KeyEvent.KEYCODE_BUTTON_A: case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_ENTER:
+            case PadMap.DS_A:
                 if (!down && e.getRepeatCount() == 0) activate();
                 return true;
-            case KeyEvent.KEYCODE_BUTTON_B: case KeyEvent.KEYCODE_BACK:
+            case PadMap.DS_B:
                 if (!down) back();
                 return true;
-            case KeyEvent.KEYCODE_BUTTON_L1:
+            case PadMap.DS_L:
                 if (first) switchTab(-1);
                 return true;
-            case KeyEvent.KEYCODE_BUTTON_R1:
+            case PadMap.DS_R:
                 if (first) switchTab(+1);
                 return true;
-            case KeyEvent.KEYCODE_BUTTON_X:
+            case PadMap.DS_X:
                 if (first && tab == MenuRows.STATES) save(focusedSlot());
                 return true;
-            case KeyEvent.KEYCODE_BUTTON_Y:
+            case PadMap.DS_Y:
                 if (first && tab == MenuRows.STATES) load(focusedSlot());
                 return true;
             default:
