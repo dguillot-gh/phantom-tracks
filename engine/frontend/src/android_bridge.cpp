@@ -132,6 +132,14 @@ extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetChoiceSelect
     ntr::pad::choice_select.store(on ? 1 : 0);
 }
 
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetStartHold)(JNIEnv*, jclass, jboolean on) {
+    ntr::pad::start_hold.store(on != JNI_FALSE ? 1 : 0);
+}
+
+extern "C" JNIEXPORT jboolean JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeTakeStartMenuRequest)(JNIEnv*, jclass) {
+    return ntr::pad::start_menu_request.exchange(false) ? JNI_TRUE : JNI_FALSE;
+}
+
 // The menu's picture in `slot` (rom_art.hpp, from the player's ROM as the game started): {w, h, argb...}, or null.
 extern "C" JNIEXPORT jintArray JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeMenuPicture)(JNIEnv* env, jclass, jint slot) {
     const ntr::RomPicture p = ntr::published_menu_picture(slot);
