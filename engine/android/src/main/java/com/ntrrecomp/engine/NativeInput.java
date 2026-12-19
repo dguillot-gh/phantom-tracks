@@ -214,6 +214,9 @@ public final class NativeInput {
     /** DS clock: -1 for real local time, or 0..23 for that hour today. */
     public static native void nativeSetClockHour(int hour);
 
+    /** Set whether native UI text (achievements, etc.) uses Spanish. */
+    public static native void nativeSetUiSpanish(boolean on);
+
     /** Physical keyboard mapping string ("key_map" as in settings.ini). */
     public static native void nativeSetKeyMap(String map);
 

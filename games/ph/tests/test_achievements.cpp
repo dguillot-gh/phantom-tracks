@@ -12,6 +12,7 @@
 #include "achievements.hpp"
 #include "gl_present.hpp"
 #include "ntr/runtime.hpp"
+#include "tr.hpp"
 
 #define CHECK(cond)                                                              \
     do {                                                                         \
@@ -268,6 +269,40 @@ int main() {
     t += 16; ach.tick(rt, t);
     CHECK(is_unlocked(ach, "defender_of_the_seas"));
     CHECK(is_unlocked(ach, "a_wish_for_freedom"));
+
+    // 7b. Spanish UI & achievements (English by default, valid Latin-1 UTF-8, distinct titles)
+    CHECK(!ntr::ui_spanish());
+    const auto english = ach.snapshot();
+    ntr::set_ui_spanish(true);
+    CHECK(ntr::ui_spanish());
+    const auto spanish = ach.snapshot();
+    CHECK(english.items.size() == size_t(ph::Achievements::kCount) && spanish.items.size() == english.items.size());
+    auto check_latin1_utf8 = [](const std::string& s) {
+        for (size_t i = 0; i < s.size(); i++) {
+            const unsigned char b0 = static_cast<unsigned char>(s[i]);
+            if (b0 < 0x80u) continue;
+            CHECK((b0 & 0xE0u) == 0xC0u && i + 1 < s.size());
+            const unsigned char b1 = static_cast<unsigned char>(s[++i]);
+            CHECK((b1 & 0xC0u) == 0x80u);
+            const uint32_t cp = ((b0 & 0x1Fu) << 6) | (b1 & 0x3Fu);
+            CHECK(cp >= 0xA0u && cp <= 0xFFu);
+        }
+    };
+    std::set<std::string> titles;
+    for (size_t i = 0; i < spanish.items.size(); i++) {
+        const auto& en = english.items[i];
+        const auto& es = spanish.items[i];
+        CHECK(es.id == en.id && es.unlocked == en.unlocked);
+        CHECK(!es.title.empty() && !es.description.empty() && es.description != en.description);
+        check_latin1_utf8(es.title);
+        check_latin1_utf8(es.description);
+        CHECK(es.description.back() == '.');
+        titles.insert(es.title);
+    }
+    CHECK(titles.size() == spanish.items.size());
+    ntr::set_ui_spanish(false);
+    CHECK(!ntr::ui_spanish());
+    CHECK(ach.snapshot().items[0].title == english.items[0].title);
 
     // 8. Persistence round-trip & reset
     const int count_before = ach.snapshot().unlocked_count;

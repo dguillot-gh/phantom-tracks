@@ -12,6 +12,7 @@
 #include "ntr/runtime.hpp"
 #include "pad_input.hpp"
 #include "rom_art.hpp"
+#include "tr.hpp"
 
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetButtons)(JNIEnv*, jclass, jint held) {
     const uint32_t was = ntr::pad::held.exchange(uint32_t(held));
@@ -363,6 +364,10 @@ extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeResetAchievemen
 
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetFixes)(JNIEnv*, jclass, jint fixes) {
     ntr::pad::fixes.store(std::clamp(int(fixes), 0, 3));
+}
+
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetUiSpanish)(JNIEnv*, jclass, jboolean on) {
+    ntr::set_ui_spanish(on != JNI_FALSE);
 }
 
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetKeyMap)(JNIEnv* env, jclass, jstring map) {

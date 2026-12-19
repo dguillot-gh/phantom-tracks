@@ -7,6 +7,7 @@
 
 #include "continue_capture.hpp"
 #include "font8x8_basic.h"
+#include "font8x8_ext_latin.h"
 #include "frontend/glad/glad.h"  // (melonDS's GL loader, which the runtime's GPU renderer uses too)
 #include "hd_layout.hpp"
 #include "stb_truetype.h"
@@ -206,16 +207,21 @@ bool GlPresenter::init(SDL_Window* window, std::string& error) {
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 
-    // The font: 128 characters of 8x8 in a 16 x 8 grid.
-    std::vector<uint8_t> atlas(128 * 64, 0);
+    // The font: 256 characters of 8x8 in a 16 x 16 grid (ASCII + Latin-1 U+00A0-U+00FF).
+    std::vector<uint8_t> atlas(128 * 128, 0);
     for (int c = 0; c < 128; c++)
         for (int y = 0; y < 8; y++)
             for (int x = 0; x < 8; x++)
                 if (font8x8_basic[c][y] & (1u << x)) atlas[size_t((c / 16) * 8 + y) * 128 + size_t((c % 16) * 8 + x)] = 255;
+    for (int c = 0xA0; c <= 0xFF; c++)
+        for (int y = 0; y < 8; y++)
+            for (int x = 0; x < 8; x++)
+                if (font8x8_ext_latin[c - 0xA0][y] & (1u << x))
+                    atlas[size_t((c / 16) * 8 + y) * 128 + size_t((c % 16) * 8 + x)] = 255;
     glGenTextures(1, &font_tex_);
     glBindTexture(GL_TEXTURE_2D, font_tex_);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, 128, 64, 0, GL_RED, GL_UNSIGNED_BYTE, atlas.data());
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, 128, 128, 0, GL_RED, GL_UNSIGNED_BYTE, atlas.data());
     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
@@ -1051,10 +1057,20 @@ float GlPresenter::text(float x, float y, float size, const std::string& s, uint
             i += 2;
             continue;
         }
-        unsigned char c = static_cast<unsigned char>(s[i]);
-        if (c >= 128) c = '?';
-        const float u0 = float(c % 16) * 8.0f / 128.0f, v0 = float(c / 16) * 8.0f / 64.0f;
-        quad({cx, y, size, size}, u0, v0, u0 + 8.0f / 128.0f, v0 + 8.0f / 64.0f);
+        const unsigned char b0 = static_cast<unsigned char>(s[i]);
+        uint32_t cp = b0;
+        if (b0 >= 0xC0) {
+            if ((b0 & 0xE0) == 0xC0 && i + 1 < s.size() && (static_cast<unsigned char>(s[i + 1]) & 0xC0) == 0x80) {
+                cp = ((b0 & 0x1Fu) << 6) | (static_cast<unsigned char>(s[i + 1]) & 0x3Fu);
+                i += 1;
+            } else {
+                while (i + 1 < s.size() && (static_cast<unsigned char>(s[i + 1]) & 0xC0) == 0x80) i++;
+                cp = '?';
+            }
+        }
+        const unsigned char c = (cp < 128 || (cp >= 0xA0 && cp <= 0xFF)) ? static_cast<unsigned char>(cp) : '?';
+        const float u0 = float(c % 16) * 8.0f / 128.0f, v0 = float(c / 16) * 8.0f / 128.0f;
+        quad({cx, y, size, size}, u0, v0, u0 + 8.0f / 128.0f, v0 + 8.0f / 128.0f);
         cx += size;
     }
     return cx - x;
@@ -1182,9 +1198,7 @@ float GlPresenter::ui_text(float x, float cy, float px, const std::string& s, ui
     const stbtt_fontinfo* font = game::ui_font_info();
     if (!font) {  // (the 8x8 font: its letters as wide as tall)
         const float size = px * kUiFallbackScale;
-        std::string ascii;
-        for (uint32_t c : utf8_codepoints(s)) ascii += c < 128 ? char(c) : '?';
-        text(std::round(x), std::round(cy - size / 2), size, ascii, argb);
+        text(std::round(x), std::round(cy - size / 2), size, s, argb);
         return width;
     }
     const int ipx = ui_font_px(px);

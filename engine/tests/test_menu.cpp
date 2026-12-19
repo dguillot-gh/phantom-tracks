@@ -22,6 +22,7 @@
 #include "hd_text.hpp"
 #include "menu.hpp"
 #include "menu_detail.hpp"
+#include "tr.hpp"
 #include "ui_text.hpp"
 
 #define STB_TRUETYPE_IMPLEMENTATION
@@ -1108,6 +1109,47 @@ void crisp_letters() {
     }
 }
 
+void spanish_ui() {
+    CHECK(!ui_spanish());
+    CHECK(std::string(menu_tab_name(MenuTab::Game)) == "GAME");
+    set_ui_spanish(true);
+    CHECK(ui_spanish());
+    CHECK(std::string(menu_tab_name(MenuTab::Game)) == "JUEGO");
+    CHECK(std::string(menu_tab_name(MenuTab::Display)) == "PANTALLA");
+    CHECK(std::string(menu_tab_name(MenuTab::Graphics)) == "GRÁFICOS");
+    CHECK(std::string(menu_tab_name(MenuTab::Controls)) == "CONTROLES");
+    CHECK(std::string(menu_tab_name(MenuTab::States)) == "GUARDADOS");
+    CHECK(std::string(menu_tab_name(MenuTab::Trophies)) == "TROFEOS");
+
+    for (MenuGame g : {MenuGame::PhantomHourglass, MenuGame::SpiritTracks}) {
+        MenuState s;
+        s.game = g;
+        for (MenuTab t : {MenuTab::Game, MenuTab::Display, MenuTab::Graphics, MenuTab::Controls, MenuTab::Info}) {
+            const auto rows = build_rows(s, t, MenuPage::Main, -1);
+            CHECK(!rows.empty());
+            for (const MenuRow& r : rows) {
+                CHECK(!r.label.empty());
+                for (uint32_t cp : utf8_codepoints(r.label)) CHECK(cp != 0xFFFDu);
+            }
+        }
+        const auto game_r = build_rows(s, MenuTab::Game, MenuPage::Main, -1);
+        CHECK(game_r[0].key == std::string("game.resume") && game_r[0].label == "Continuar");
+    }
+
+    AchievementsSnapshot snap;
+    snap.unlocked_count = 3, snap.total_count = 67, snap.unlocked_points = 15, snap.total_points = 610;
+    const auto fn = menu_detail::filter_names(snap);
+    CHECK(fn[0] == "Todos");
+    const auto sw = menu_detail::summary_words(snap);
+    CHECK(sw[2] == "15 de 610 puntos");
+
+    set_ui_spanish(false);
+    CHECK(!ui_spanish());
+    CHECK(std::string(menu_tab_name(MenuTab::Game)) == "GAME");
+    MenuState s;
+    CHECK(build_rows(s, MenuTab::Game, MenuPage::Main, -1)[0].label == "Resume");
+}
+
 int main(int argc, char** argv) {
     load_font();
     if (argc == 3 && std::strcmp(argv[1], "--write") == 0) {
@@ -1132,6 +1174,7 @@ int main(int argc, char** argv) {
     fuzz();
     button_words();
     crisp_letters();
+    spanish_ui();
     if (failures) {
         std::fprintf(stderr, "%d check(s) failed\n", failures);
         return 1;

@@ -111,6 +111,7 @@
 #include "touch_seq.hpp"
 #include "touch_zones.hpp"
 #include "ui_text.hpp"
+#include "tr.hpp"
 #include "choice_select.hpp"
 #include "start_hold.hpp"
 #include "shop_select.hpp"
@@ -3998,6 +3999,7 @@ int main(int argc, char** argv) {
     args.options.language = resolve_language(settings.language, is_europe);
     args.options.clock = testing ? ntr::Runtime::kClockLeft : settings.clock;
     host.set_clock(args.options.clock, settings.clock);
+    ntr::set_ui_spanish(args.options.language == kLangEs);
     // Elad's performance patches (#138, #139, #140, #141), on by default:
     args.options.spi_instant = true;  // touchscreen/mic SPI transfers complete at once
     args.options.rtc_batch = 32, args.options.spu_batch = 8;  // fewer RTC/SPU scheduler events a frame
@@ -4258,6 +4260,7 @@ int main(int argc, char** argv) {
         settings.compute = ms.compute;
         settings.language = ms.language;
         settings.clock = ms.clock;
+        if (lang_changed) ntr::set_ui_spanish(resolve_language(settings.language, is_europe) == kLangEs);
         settings.menu_pause = ms.menu_pause;
         settings.vsync = ms.vsync;
         settings.autosave = ms.autosave;

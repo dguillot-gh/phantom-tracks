@@ -152,7 +152,10 @@ float cells(const std::string& s) {
     float n = 0;
     for (size_t i = 0; i < s.size();) {
         if (starts_with_icon(s.substr(i, 3))) n += kCells, i += 3;
-        else n += 1, i++;
+        else {
+            n += 1, i++;
+            while (i < s.size() && (static_cast<unsigned char>(s[i]) & 0xC0) == 0x80) i++;
+        }
     }
     return n;
 }
