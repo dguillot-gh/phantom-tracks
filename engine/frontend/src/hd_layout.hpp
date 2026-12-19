@@ -20,8 +20,10 @@ namespace ntr::hd_layout {
 constexpr float kSpaceGap = 1.5f;
 // The most a game's letter spacing is taken to be (DS pixels).
 constexpr float kMaxSpacing = 2.0f;
-// A gap this wide (DS pixels) is room the game keeps for a picture drawn apart from the text (Spirit Tracks' train
-// lever in its lessons): the words after it start at their DS place, as after a symbol the DS draws.
+// Room the game keeps for a picture drawn apart from the text (Spirit Tracks' train lever in its lessons): a gap at
+// least twice its box's word gap (the smallest gap that is a space) and this wide (DS pixels), or with no word gap in
+// the box to compare, a cell's height. The words after it start at their DS place, as after a symbol the DS draws.
+// (A word gap alone can be 8 DS pixels or more: Phantom Hourglass's is.)
 constexpr float kKeptRoom = 8.0f;
 
 inline float pen_gap(const std::vector<HdGlyph>& gl, const std::vector<float>& xs, size_t i) {
@@ -40,10 +42,9 @@ inline bool same_row(const HdGlyph& a, const HdGlyph& b) {
     return std::fabs(a.ds_y - b.ds_y) < 0.5f && a.cell_h == b.cell_h && same_box(a, b);
 }
 
-// One piece of a line: on its row, after it, and no symbol or kept room between.
-inline bool same_line(const HdGlyph& a, float ax, const HdGlyph& b, float bx) {
-    return same_row(a, b) && bx > ax && !b.after_kept &&
-           (bx - b.ds_left) - (ax - a.ds_left + a.char_w) < kKeptRoom;
+// Two letters one after the other on a row, with no symbol the DS draws between.
+inline bool row_next(const HdGlyph& a, float ax, const HdGlyph& b, float bx) {
+    return same_row(a, b) && bx > ax && !b.after_kept;
 }
 
 // `xs`: each letter's DS x (its slot's left, after any HUD move). `adv`: its HD advance in DS pixels (kerning with
@@ -54,22 +55,40 @@ inline void tighten(const std::vector<HdGlyph>& gl, const std::vector<float>& xs
     const size_t n = gl.size();
     out.assign(n, 0.0f);
     std::vector<float> pos;
-    // Each text box's letter spacing: its smallest gap between two letters of a line.
-    std::vector<float> spacing(n, 0.0f);
+    // Each text box's letter spacing (its smallest gap between two letters of a row), and from it the room a picture
+    // takes (kKeptRoom).
+    std::vector<float> spacing(n, 0.0f), room(n, 0.0f);
     for (size_t a = 0; a < n;) {
         size_t z = a + 1;
+        while (z < n && same_box(gl[a], gl[z])) ++z;
         float least = 1e9f;
-        while (z < n && same_box(gl[a], gl[z])) {
-            if (same_line(gl[z - 1], xs[z - 1], gl[z], xs[z])) least = std::fmin(least, pen_gap(gl, xs, z - 1));
-            ++z;
-        }
+        for (size_t i = a + 1; i < z; ++i)
+            if (row_next(gl[i - 1], xs[i - 1], gl[i], xs[i])) least = std::fmin(least, pen_gap(gl, xs, i - 1));
         // (at most kMaxSpacing: a box whose only gap is a space, "a b", has no letter spacing to see)
-        for (size_t i = a; i < z; ++i) spacing[i] = least < 1e8f ? std::fmin(least, kMaxSpacing) : 0.0f;
+        const float sp = least < 1e8f ? std::fmin(least, kMaxSpacing) : 0.0f;
+        float word = 1e9f;
+        for (size_t i = a + 1; i < z; ++i) {
+            if (!row_next(gl[i - 1], xs[i - 1], gl[i], xs[i])) continue;
+            const float g = pen_gap(gl, xs, i - 1);
+            if (g >= sp + kSpaceGap) word = std::fmin(word, g);
+        }
+        // (with one wide gap only, it's the box's word gap too: a room then needs a cell's height)
+        float lone = 0.0f;
+        int wide = 0;
+        for (size_t i = a + 1; i < z; ++i)
+            if (row_next(gl[i - 1], xs[i - 1], gl[i], xs[i]) && pen_gap(gl, xs, i - 1) >= sp + kSpaceGap) ++wide;
+        if (wide <= 1) lone = gl[a].cell_h;
+        const float r = lone > 0.0f ? std::fmax(kKeptRoom, lone) : std::fmax(kKeptRoom, 2.0f * word);
+        for (size_t i = a; i < z; ++i) spacing[i] = sp, room[i] = r;
         a = z;
     }
+    // One piece of a line: the next letter on its row, with no symbol or kept room between.
+    auto same_line = [&](size_t i) {
+        return row_next(gl[i - 1], xs[i - 1], gl[i], xs[i]) && pen_gap(gl, xs, i - 1) < room[i];
+    };
     for (size_t a = 0; a < n;) {
         size_t b = a + 1;
-        while (b < n && same_line(gl[b - 1], xs[b - 1], gl[b], xs[b])) ++b;
+        while (b < n && same_line(b)) ++b;
 
         const float sp = space * gl[a].cell_h / 16.0f;
         pos.assign(b - a, 0.0f);

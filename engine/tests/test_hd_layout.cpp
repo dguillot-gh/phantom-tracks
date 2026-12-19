@@ -71,13 +71,29 @@ int main() {
         ntr::hd_layout::tighten(gl, xs, adv, 3.0f, out);
         CHECK(near(out[1], 22) && near(out[2], 48) && near(out[3], 54));
     }
-    {  // Room the game keeps for a picture (a gap wider than a space) splits the line too.
+    {  // Room the game keeps for a picture (twice the box's word gap) splits the line too.
         std::vector<HdGlyph> gl; std::vector<float> xs;
         line(gl, xs, 16, 150, 2, 8);  // "to", then 16 px of room
         line(gl, xs, 48, 150, 2, 8);  // "go"
-        const std::vector<float> adv(4, 6.0f);
+        line(gl, xs, 16, 166, 4, 8, 1);  // "ab cd" below: a 5 px word gap
+        const std::vector<float> adv(8, 6.0f);
         ntr::hd_layout::tighten(gl, xs, adv, 3.0f, out);
         CHECK(near(out[1], 22) && near(out[2], 48) && near(out[3], 54));
+    }
+    {  // Wide word gaps (Phantom Hourglass's are 8 px or more) are spaces, not room.
+        std::vector<HdGlyph> gl; std::vector<float> xs;
+        for (float x : {16.0f, 44.0f, 72.0f}) line(gl, xs, x, 150, 2, 8);  // "ab cd ef", 12 px between words
+        const std::vector<float> adv(6, 6.0f);
+        ntr::hd_layout::tighten(gl, xs, adv, 3.0f, out);
+        CHECK(near(out[2], 31) && near(out[4], 46));
+    }
+    {  // One gap of a cell's height in a box with no other word gap is room.
+        std::vector<HdGlyph> gl; std::vector<float> xs;
+        line(gl, xs, 16, 150, 2, 8);
+        line(gl, xs, 48, 150, 2, 8);  // 16 px after "to"
+        const std::vector<float> adv(4, 6.0f);
+        ntr::hd_layout::tighten(gl, xs, adv, 3.0f, out);
+        CHECK(near(out[2], 48));
     }
     {  // Two rows: each starts where the game starts it.
         std::vector<HdGlyph> gl; std::vector<float> xs;
