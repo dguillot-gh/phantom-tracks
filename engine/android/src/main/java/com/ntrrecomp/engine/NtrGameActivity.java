@@ -117,6 +117,12 @@ public class NtrGameActivity extends SDLActivity {
             args.add("--frame-rate");
             args.add(ScopedPrefs.FRAME_RATE_ARGS[frameRate]);
         }
+        final int cinemaBars = ScopedPrefs.getCinemaBars(prefs);
+        final int cinemaDof = ScopedPrefs.getCinemaDof(prefs);
+        if (cinemaBars > 0 || cinemaDof > 0) {
+            args.add("--cinema");
+            args.add(cinemaBars + ":" + cinemaDof);
+        }
         // Developer option (the launcher's Settings, Developer): the frame timing log in log.txt too (perf_log.hpp).
         if (prefs.getBoolean("perf_log", false)) args.add("--perf-log");
         return args.toArray(new String[0]);
@@ -216,7 +222,7 @@ public class NtrGameActivity extends SDLActivity {
         NativeInput.nativeSetSmooth(prefs.getBoolean("smooth", false));
         NativeInput.nativeSetHdText(prefs.getBoolean("hd_text", false));
         NativeInput.nativeSetSubtitles(prefs.getBoolean("subtitles", false));
-        NativeInput.nativeSetOneCamera(prefs.getBoolean("one_camera", true));
+        NativeInput.nativeSetOneCamera(prefs.getBoolean("one_camera", false));
         NativeInput.nativeSetPadPlay(prefs.getBoolean("pad_play", true));
         if (c.trainControls) GameMenu.sendTrainOptions(prefs);
         if (c.trainControls) NativeInput.nativeSetZeldaMove(prefs.getInt("zelda_move", 0));  // (Phantom Zelda)
@@ -248,6 +254,7 @@ public class NtrGameActivity extends SDLActivity {
         }
         NativeInput.nativeSetTextures(ScopedPrefs.getTexFilter(prefs));
         NativeInput.nativeSetFrameRate(ScopedPrefs.getFrameRate(prefs));
+        NativeInput.nativeSetCinema(ScopedPrefs.getCinemaBars(prefs), ScopedPrefs.getCinemaDof(prefs));
         if (c.boatControls) {
             NativeInput.nativeSetSailSpeed(prefs.getInt("sail_speed", 0));
             NativeInput.nativeSetSeaCamInvert(prefs.getBoolean("sea_cam_invert", false));
@@ -433,6 +440,14 @@ public class NtrGameActivity extends SDLActivity {
     private boolean startDown, selectDown;
     private int menuStickDirection;  // the stick's or hat's last direction in the menu (dx * 3 + dy)
     private boolean startAlone;      // Start went down in the menu without Select: its release closes the menu
+    // L3 (as on PC): let go within L3_HOLD_MS, the other screen; held that long, the minimap on / off.
+    private static final long L3_HOLD_MS = 500;
+    private boolean l3Waiting;
+    private final Runnable l3Hold = () -> {
+        if (!l3Waiting || pad == null) return;
+        l3Waiting = false;
+        if (menu == null || !menu.isOpen()) pad.toggleMinimap();
+    };
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
@@ -452,8 +467,20 @@ public class NtrGameActivity extends SDLActivity {
                 // changes nothing there.)
                 return true;
             }
-            if (key == KeyEvent.KEYCODE_BUTTON_THUMBL && down && event.getRepeatCount() == 0 && !menu.isOpen() && pad != null)
-                pad.swapScreens();  // L3: the other screen, as on PC
+            if (key == KeyEvent.KEYCODE_BUTTON_THUMBL && pad != null) {  // L3, as on PC: a tap the other screen, a hold the minimap
+                if (down && event.getRepeatCount() == 0 && !menu.isOpen()) {
+                    l3Waiting = true;
+                    pad.postDelayed(l3Hold, L3_HOLD_MS);
+                } else if (!down && l3Waiting) {
+                    l3Waiting = false;
+                    pad.removeCallbacks(l3Hold);
+                    if (!menu.isOpen()) pad.swapScreens();
+                }
+            }
+            if (key == KeyEvent.KEYCODE_BUTTON_THUMBR && down && l3Waiting) {  // (L3 + R3 is a shout: neither)
+                l3Waiting = false;
+                pad.removeCallbacks(l3Hold);
+            }
             if (menu.isOpen()) {
                 // (key ups still reach the game too, so a button held when the menu opened is let go there)
                 if (!down) super.dispatchKeyEvent(event);

@@ -130,14 +130,17 @@ Menu::Geometry Menu::geometry(const MenuState& s, float win_w, float win_h) cons
                 b.left = {b.value.x - 22 * u, chip_y, 20 * u, 28 * u};
                 b.right = {b.value.x + w + 2 * u, chip_y, 20 * u, 28 * u};
             } else if (r.kind == RowKind::Stepper) {
+                // Large, visible arrows (36 x 36, near the row's whole height): the value gives up room first, so
+                // the arrows, value and verb never overlap each other or the label in a narrow window.
                 const float vw = r.verb.empty() ? 0 : ui_text_width(15 * u, r.verb) + 28 * u;
                 if (vw > 0) b.verb = {right - vw, chip_y, vw, 28 * u};
-                const float avail = std::max(100 * u, room - vw - 50 * u);
-                const float w = std::clamp(ui_text_width(15 * u, r.value) + 28 * u, 120 * u, avail);
+                const float avail = std::max(48 * u, room - vw - 72 * u);
+                const float w = std::min(std::max(ui_text_width(15 * u, r.value) + 28 * u, 96 * u), avail);
                 const float rx = vw > 0 ? b.verb.x - 8 * u : right;
-                b.value = {rx - 20 * u - w, chip_y, w, 28 * u};
-                b.left = {b.value.x - 22 * u, chip_y, 20 * u, 28 * u};
-                b.right = {b.value.x + w + 2 * u, chip_y, 20 * u, 28 * u};
+                const float arrow_y = (kRowH - 36) / 2 * u;
+                b.right = {rx - 36 * u, arrow_y, 36 * u, 36 * u};
+                b.value = {b.right.x - 4 * u - w, chip_y, w, 28 * u};
+                b.left = {b.value.x - 40 * u, arrow_y, 36 * u, 36 * u};
             } else {  // Action, Page, Capture
                 const std::string v = r.kind == RowKind::Capture ? r.value : r.verb;
                 const float w = std::min(std::max(ui_text_width(15 * u, v) + 30 * u, 96 * u), std::max(96 * u, room));
@@ -251,7 +254,7 @@ Menu::Geometry Menu::geometry(const MenuState& s, float win_w, float win_h) cons
             q = "Save over slot " + std::to_string(s.slot) + "? The state saved " +
                 s.slot_time[size_t(std::clamp(s.slot, 1, kStateSlots) - 1)] + " is replaced.";
         else if (modal == kAskResetTrophies) q = "Reset every trophy? The ones you unlocked are locked again.";
-        else if (modal == kAskDevChoice) q = dev_choice_question(modal_arg / 16);
+        else if (modal == kAskDevChoice) q = dev_choice_question(modal_arg / 16, s.dev);
         else if (const MenuRow* r = find_row(g.rows_data, modal)) q = r->confirm;
         const float w = std::min(520 * u, p.w - 40 * u);
         g.modal_lines = ui_wrap(17 * u, w - 48 * u, q);
@@ -468,6 +471,10 @@ MenuResult Menu::activate(const MenuRow& r, MenuState& s) {
             if (verbs <= 0) return MenuResult::None;
             if (verbs == 1) {
                 if (!r.enabled[3]) return MenuResult::None;
+                if (dev_choice_asks(r.id, 3)) {  // (a story save's Load asks first, Cancel chosen)
+                    modal = kAskDevChoice, modal_arg = r.id * 16 + 3, modal_pick = 0;
+                    return MenuResult::None;
+                }
                 return result(choose_row(r.id, 3, s));
             }
             popup = r.id;  // (several: Load, Keep, Delete)
@@ -818,7 +825,9 @@ MenuResult Menu::click_at(float x, float y, float win_w, float win_h, float ui, 
                 chip = int(c);
                 return activate(r, s);
             }
-        if (r.kind == RowKind::Stepper && b.value.contains(x, y)) return MenuResult::None;
+        // A stepper: only its arrows (above) and its verb act. The label, value, gaps and the rest of the band
+        // only focus the row, so missing an arrow can never load, play or arm anything.
+        if (r.kind == RowKind::Stepper) return b.verb.w > 0 && b.verb.contains(x, y) ? activate(r, s) : MenuResult::None;
         if (r.kind == RowKind::Buttons) return MenuResult::None;
         return activate(r, s);  // (a switch flips, a list opens, an action asks or acts)
     }

@@ -37,6 +37,12 @@ bool render_sequence(const std::filesystem::path& rom, int number, Song& out, st
 bool render_archive_sequence(const std::filesystem::path& rom, int archive, int entry, Song& out, std::string& error,
                              std::vector<NoteEvent>* notes = nullptr);
 
+// One short sequence that ends (a jingle, not a track), in memory only: played until it has rung
+// out, the quiet tail cut, and anything still going at four and a half seconds faded out there,
+// so a launch is never held hostage. Unlike render_sequence a sound under a second is kept and
+// no loop is looked for. false with `error` when it cannot.
+bool render_short_sequence(const std::filesystem::path& rom, int number, Song& out, std::string& error);
+
 // A 16 bit WAV with its loop in a "smpl" chunk, written to a .part file and then put in place. `tag` (which ROM, which
 // version of this code) is kept in the file: read_wav gives it back.
 bool write_wav(const std::filesystem::path& path, const Song& song, const std::string& tag, std::string& error);

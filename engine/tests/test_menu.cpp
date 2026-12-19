@@ -350,6 +350,7 @@ void choices() {
     s.flute_song = 0;
     CHECK(choose_row(kRowFluteSong, 0, s) == MenuResult::Changed && s.flute_song == 4);
     CHECK(choose_row(kRowFluteSong, 2, s) == MenuResult::Changed && s.flute_song == 0);
+    CHECK(choose_row(kRowFluteSong, 1, s) == MenuResult::None && s.flute_song == 0);  // (the name never plays)
     CHECK(choose_row(kRowFluteSong, 3, s) == MenuResult::FluteSong);
     CHECK(choose_row(kRowAutoDuet, 1, s) == MenuResult::Changed && s.auto_duet);
 
@@ -406,7 +407,7 @@ void carried_rows() {
             CHECK(r->chosen == 0);
         }
         CHECK(d.button_icons && find(d, kRowButtonIcons) && find(d, kRowButtonIcons)->chosen == 1);
-        CHECK(d.one_camera && find(d, kRowTwoScreen) && find(d, kRowTwoScreen)->chosen == 1);
+        CHECK(!d.one_camera && find(d, kRowTwoScreen) && find(d, kRowTwoScreen)->chosen == 0);
         CHECK(d.textures == 0 && d.frame_rate == 0 && !d.interp && d.sail_speed == 0 && !d.sea_cam_invert &&
               !d.free_cam && !d.rumble && !d.action_prompt && !d.button_text && d.zelda_move == 0);
     }
@@ -521,10 +522,10 @@ void carried_rows() {
         const std::vector<MenuRow> rows = build_rows(d, MenuTab::Display, MenuPage::Main);
         CHECK(rows.size() > 1 && rows[0].id == kRowScreen && rows[1].id == kRowTwoScreen);
         CHECK(rows[1].label == "Two-screen scenes" && rows[1].choices.size() == 2 && rows[1].choices[1] == "One camera");
-        CHECK(d.one_camera && find(d, kRowTwoScreen)->chosen == 1);
-        CHECK(choose_row(kRowTwoScreen, 0, d) == MenuResult::Changed && !d.one_camera);
-        CHECK(find(d, kRowTwoScreen)->chosen == 0);
+        CHECK(!d.one_camera && find(d, kRowTwoScreen)->chosen == 0);
         CHECK(choose_row(kRowTwoScreen, 1, d) == MenuResult::Changed && d.one_camera);
+        CHECK(find(d, kRowTwoScreen)->chosen == 1);
+        CHECK(choose_row(kRowTwoScreen, 0, d) == MenuResult::Changed && !d.one_camera);
     }
 
     // Spirit Tracks' action prompt (st_prompt.hpp): on both of its releases.
@@ -880,7 +881,71 @@ struct MenuLayoutTest {
             std::fprintf(stderr, "  (tab %s page %d focus %d, %.0f x %.0f, %s)\n", menu_tab_name(m.current()), int(m.page), m.focus, w, h,
                          m.pad_hints ? "gamepad" : "keyboard");
     }
+
+    // A stepper with a mouse, both games: only the large arrows pick and only the verb acts; the label, value,
+    // gaps and the rest of the band are inert, and a story save's Load asks first with Cancel chosen.
+    static void stepper_clicks() {
+        const float sizes[][2] = {{1280, 720}, {800, 1280}, {700, 600}, {1920, 1080}};
+        for (const auto& wh : sizes)
+            for (MenuGame game : {MenuGame::PhantomHourglass, MenuGame::SpiritTracks}) {
+                MenuState s = full_state(game);
+                s.dev.sandbox_saves = {"01: Start", "07: Temple", "25: End"};
+                s.dev.sandbox_save_files = {{"File 1: Start", "File 2: Start"}, {"File 1: Temple", ""}, {"File 1: End", ""}};
+                const int id = int(kRowDev0) + int(ntr::dev::kSandboxSaves);
+                Menu m;
+                m.open = true;
+                m.tab = int(MenuTab::Dev);
+                m.reset();
+                const std::vector<MenuRow> rows = m.rows(s);
+                for (size_t i = 0; i < rows.size(); i++)
+                    if (rows[i].id == id) m.focus = int(i);
+                const auto box = [&] {
+                    const Menu::Geometry g = m.geometry(s, wh[0], wh[1]);
+                    for (size_t i = 0; i < g.rows_data.size(); i++)
+                        if (g.rows_data[i].id == id) return std::pair<Menu::Geometry::Box, float>{g.boxes[i], g.u};
+                    return std::pair<Menu::Geometry::Box, float>{};
+                };
+                const auto click = [&](float x, float y) { return m.click(x, y, wh[0], wh[1], 1, s); };
+                const auto [b, u] = box();
+                CHECK(b.visible && b.left.w >= 36 * u - 0.5f && b.left.h >= 36 * u - 0.5f && b.right.w >= 36 * u - 0.5f);
+                CHECK(b.left.x + b.left.w <= b.value.x && b.value.x + b.value.w <= b.right.x &&
+                      b.right.x + b.right.w <= b.verb.x);
+                s.dev.action = ntr::dev::Action::None;
+                // The label, the value, and the band over the value: focus only, never a load or a question.
+                CHECK(click(b.band.x + 50 * u, b.band.y + b.band.h / 2) == MenuResult::None);
+                CHECK(click(b.value.x + b.value.w / 2, b.value.y + b.value.h / 2) == MenuResult::None);
+                CHECK(click(b.value.x + b.value.w / 2, b.band.y + 2 * u) == MenuResult::None);
+                CHECK(s.dev.sandbox_pick == 0 && s.dev.action == ntr::dev::Action::None && m.modal == -1);
+                // The arrows only pick, wrapping both ways.
+                CHECK(click(b.right.x + b.right.w / 2, b.right.y + b.right.h / 2) == MenuResult::Changed &&
+                      s.dev.sandbox_pick == 1);
+                CHECK(click(box().first.left.x + 2 * u, b.left.y + b.left.h / 2) == MenuResult::Changed &&
+                      s.dev.sandbox_pick == 0);
+                CHECK(click(box().first.left.x + 2 * u, b.left.y + b.left.h / 2) == MenuResult::Changed &&
+                      s.dev.sandbox_pick == 2);
+                // Load asks first (Cancel chosen); Cancel loads nothing, the action loads the picked save.
+                s.dev.action = ntr::dev::Action::None;
+                const Rect verb = box().first.verb;
+                CHECK(click(verb.x + verb.w / 2, verb.y + verb.h / 2) == MenuResult::None);
+                CHECK(m.modal == Menu::kAskDevChoice && m.modal_pick == 0 && s.dev.action == ntr::dev::Action::None);
+                CHECK(m.key(SDL_SCANCODE_RETURN, s) == MenuResult::None && m.modal == -1);  // (Cancel)
+                CHECK(s.dev.action == ntr::dev::Action::None && s.dev.sandbox_pick == 2);
+                const Rect verb2 = box().first.verb;
+                CHECK(click(verb2.x + verb2.w / 2, verb2.y + verb2.h / 2) == MenuResult::None && m.modal >= 0);
+                m.key(SDL_SCANCODE_RIGHT, s);
+                CHECK(m.key(SDL_SCANCODE_RETURN, s) == MenuResult::Dev && s.dev.action == ntr::dev::Action::LoadSandboxSave);
+                // A controller or keyboard is unchanged: Left / Right pick, A asks.
+                s.dev.sandbox_pick = 0;
+                s.dev.action = ntr::dev::Action::None;
+                m.open = true;
+                CHECK(m.key(SDL_SCANCODE_RIGHT, s) == MenuResult::Changed && s.dev.sandbox_pick == 1);
+                CHECK(m.key(SDL_SCANCODE_LEFT, s) == MenuResult::Changed && s.dev.sandbox_pick == 0);
+                s.dev.action = ntr::dev::Action::None;
+                CHECK(m.key(SDL_SCANCODE_RETURN, s) == MenuResult::None && m.modal == Menu::kAskDevChoice && m.modal_pick == 0);
+            }
+    }
     static void run() {
+        stepper_clicks();
         const float sizes[][2] = {{1280, 720}, {1920, 1080}, {2560, 1080}, {800, 1280}, {960, 540}, {3840, 2160}, {1024, 768}, {700, 600}};
         for (const auto& wh : sizes)
             for (MenuGame game : {MenuGame::PhantomHourglass, MenuGame::SpiritTracks})

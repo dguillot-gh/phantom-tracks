@@ -48,7 +48,9 @@ using Pointer = ntr::Pointer;
 enum class Screen { Other, Train, Flute };
 constexpr uint32_t kOverlayTrain = 30, kOverlayPanFlute = 11, kOverlayPlayerPanFlute = 109;  // (OverlayIndex)
 constexpr int kOverlaySlots = 18;
-Screen screen_of(const uint32_t* loaded, int count);
+// A loaded flute overlay only counts while its update runs (`flute_running`): it stays loaded after the flute
+// is put away, and must never demote a running train.
+Screen screen_of(const uint32_t* loaded, int count, bool flute_running = false);
 
 // The Spirit Flute with buttons: Left / Right (or the stick) held drags its pipes, from the middle of the screen, so
 // the pipe on that side comes under Link's mouth (the pipes slide the other way: Right drags left). Let go: the drag

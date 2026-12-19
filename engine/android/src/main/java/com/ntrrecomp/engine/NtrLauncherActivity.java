@@ -56,22 +56,9 @@ public class NtrLauncherActivity extends Activity {
     /** The recompiled game, for a shell APK (cfg.shell): frontend main.cpp loads it from here when present. */
     private File module() { return new File(gameFiles(), "game/" + cfg.moduleLibName); }
 
-    /** Which app install the game module was built by (lastUpdateTime:versionCode); a newer app rebuilds it. */
-    private File moduleStamp() { return new File(gameFiles(), "game/built-for.txt"); }
-
-    private String appStamp() { return GameBuilder.appStamp(this); }
-
-    /** True when the app was updated since the game was built (the new engine needs the game built again). A module
-     *  without a stamp (copied in by the PC scripts, or built before stamps) is taken as current. */
-    private boolean moduleStale() {
-        if (!cfg.shell || !module().isFile() || !moduleStamp().isFile()) return false;
-        try (BufferedReader r = new BufferedReader(new FileReader(moduleStamp()))) {
-            final String line = r.readLine();
-            return line == null || !line.trim().equals(appStamp());
-        } catch (IOException e) {
-            return false;
-        }
-    }
+    /** True when the app was updated since the game was built (GameBuilder.moduleStale, the
+     *  same check the launcher status shows). */
+    private boolean moduleStale() { return GameBuilder.moduleStale(this, cfg); }
 
     private File save() { return new File(gameFiles(), cfg.saveRelPath); }
 
@@ -113,16 +100,20 @@ public class NtrLauncherActivity extends Activity {
         launching = true;
         musicSuspended = true;
         intent.putExtra(NtrGameActivity.EXTRA_GAME_ID, cfg.gameId);
-        final int sounds = getSharedPreferences(SUITE_PREFS, MODE_PRIVATE)
-                .getInt(LauncherUx.KEY_LAUNCHER_SOUNDS, 0);
+        final SharedPreferences ux = getSharedPreferences(SUITE_PREFS, MODE_PRIVATE);
+        final int sounds = ux.getInt(LauncherUx.KEY_LAUNCHER_SOUNDS, 0);
+        final int launchSound = ux.getInt(LauncherUx.KEY_LAUNCH_SOUND, LauncherUx.LAUNCH_PUZZLE);
         if (userPlayOrContinue && music != null
-                && LauncherUx.launchJingleWanted(sounds, rom().isFile(), straightToGame())) {
-            // Music stops inside; the puzzle jingle (player ROM, in memory, preloaded) plays
-            // while the launcher is still in front, then the game starts. Capped, and any
-            // failure launches at once. Sounds off never delays anything.
-            music.playLaunchJingle(rom(), () -> look.root.post(() -> {
-                if (!isFinishing()) startActivity(intent);
-            }));
+                && LauncherUx.launchJingleWanted(sounds, launchSound, rom().isFile(), straightToGame())) {
+            // Music stops inside; the chosen jingle (that game's ROM, in memory, preloaded)
+            // gets a short head start with the launcher in front, then the game starts and
+            // the rest rings out over it. Any failure launches at once, and Off never
+            // delays anything.
+            music.playLaunchJingle(cfg.gameId, launchSound, rom(),
+                    ux.getInt(LauncherUx.KEY_VOLUME, LauncherUx.DEFAULT_VOLUME),
+                    () -> look.root.post(() -> {
+                        if (!isFinishing()) startActivity(intent);
+                    }));
             return;
         }
         if (music != null) music.stop();
@@ -144,7 +135,41 @@ public class NtrLauncherActivity extends Activity {
         music.ensure(cfg.gameId, ux.getString(LauncherUx.musicKey(cfg.gameId), ""), rom(),
                 ux.getInt(LauncherUx.KEY_VOLUME, LauncherUx.DEFAULT_VOLUME));
         if (LauncherUx.launchJingleWanted(ux.getInt(LauncherUx.KEY_LAUNCHER_SOUNDS, 0),
-                rom().isFile(), false)) music.preloadPuzzle(rom());
+                ux.getInt(LauncherUx.KEY_LAUNCH_SOUND, LauncherUx.LAUNCH_PUZZLE),
+                rom().isFile(), false))
+            music.preloadLaunch(cfg.gameId,
+                    ux.getInt(LauncherUx.KEY_LAUNCH_SOUND, LauncherUx.LAUNCH_PUZZLE), rom());
+    }
+
+    /** The PC launcher's --game / --continue / --start (GitHub issue #134), as intent extras, from adb or a shortcut app:
+     *  am start -n com.phantomtracks.app/.LauncherActivity --es game st [--ez continue true | --ez start true].
+     *  A game that is not installed, or needs building first, opens on the launcher as from a tap (refresh() starts that
+     *  build); an unknown game id leaves the launcher as it was. Each extra is used once, so coming back from the game
+     *  shows the launcher. */
+    private void startFromIntent() {
+        final Intent in = getIntent();
+        if (in == null || building) return;
+        final String id = in.getStringExtra("game");
+        final boolean cont = in.getBooleanExtra("continue", false);
+        final boolean start = in.getBooleanExtra("start", false);
+        in.removeExtra("game");
+        in.removeExtra("continue");
+        in.removeExtra("start");
+        if (id != null && registry.isSuite()) {
+            boolean known = false;
+            for (GameConfig g : registry.games()) known |= g.gameId.equals(id);
+            if (!known) {
+                android.util.Log.w("NtrLauncher", "intent extra game=" + id + ": no such game");
+                return;
+            }
+            selectGame(registry.byId(id));
+        }
+        if (!cont && !start) return;
+        final boolean ready = rom().isFile() && (!cfg.shell || module().isFile()) && !moduleStale();
+        if (!ready) return;
+        final Intent game = new Intent(this, cfg.gameActivityClass);
+        if (cont) game.putExtra(NtrGameActivity.EXTRA_CONTINUE, true);
+        launchGame(game);
     }
 
     @Override
@@ -168,25 +193,13 @@ public class NtrLauncherActivity extends Activity {
     }
 
     private void selectGame(GameConfig next) {
-        if (next == cfg) return;
+        if (next == cfg) { refresh(); return; }  // page may have changed (Settings/About -> hero)
         cfg = next;
         getSharedPreferences(SUITE_PREFS, MODE_PRIVATE).edit().putString(PREF_SELECTED_GAME, cfg.gameId).apply();
         look.setGameConfig(cfg);
         refresh();
-        // Provisional launcher sounds, default off, on game select (launch jingle: see launchGame). On is the puzzle candidate from this game's ROM; try-the-fairy is the
-        // fairy candidate from Phantom Hourglass's, as on PC. In memory only, silence without
-        // a ROM.
-        final int sounds = LauncherUx.clampSounds(getSharedPreferences(SUITE_PREFS, MODE_PRIVATE)
-                .getInt(LauncherUx.KEY_LAUNCHER_SOUNDS, 0));
-        if (music != null && sounds != 0 && !straightToGame()) {
-            if (sounds == 2) {
-                final GameConfig ph = registry.byId("ph");
-                music.triggerShot(LauncherMusic.SHOT_FAIRY,
-                        new File(GameRegistry.filesDir(this, ph), ph.romRelPath));
-            } else {
-                music.triggerShot(LauncherMusic.SHOT_PUZZLE, rom());
-            }
-        }
+        // Selection only changes the game, its music and the preload (in refresh): no
+        // sound here. The launch sound is on Play, Start and Resume only (launchGame).
     }
 
     @Override
@@ -229,6 +242,7 @@ public class NtrLauncherActivity extends Activity {
             launchGame(new Intent(this, cfg.gameActivityClass).putExtra("unpaced", !paced).putExtra("exit_after", n)
                     .putExtra(NtrGameActivity.EXTRA_CONTINUE, cont));
         }
+        startFromIntent();
         if (getIntent() != null && getIntent().getBooleanExtra(EXTRA_RELAUNCH, false)) {
             getIntent().removeExtra(EXTRA_RELAUNCH);
             if (resume("state").isFile()) relaunchWhenGameGone(System.currentTimeMillis() + 4000);
@@ -239,7 +253,10 @@ public class NtrLauncherActivity extends Activity {
     protected void onPause() {
         musicSuspended = true;
         super.onPause();
-        if (music != null) music.stop();  // background or a game: silence; onResume restarts it
+        // Background or a game: silence, and onResume restarts it. The one exception is
+        // a launch jingle ringing out over the game just started: this pause is that
+        // game arriving, and the jingle thread stops it itself when it ends.
+        if (music != null && !music.launchHandoff()) music.stop();
     }
 
     @Override
@@ -267,6 +284,7 @@ public class NtrLauncherActivity extends Activity {
         final LauncherLook.HeroState hs = new LauncherLook.HeroState();
         hs.hasRom = rom().isFile();
         hs.hasModule = !cfg.shell || module().isFile();
+        hs.moduleStale = moduleStale();
         hs.hasResume = resume("state").isFile();
         if (hs.hasResume) hs.resumeTime = resumeTime();
         if (hs.hasRom) hs.romSummary = rom().getName() + " (" + (rom().length() >> 20) + " MB)";
@@ -283,7 +301,7 @@ public class NtrLauncherActivity extends Activity {
                 if (f.isFile() && f.getName().endsWith(".state")) hs.testStates.add(f);
             }
         }
-        if (moduleStale() && !building && hs.hasRom) {
+        if (hs.moduleStale && !building && hs.hasRom) {
             look.root.post(() -> buildGame(true));
         }
 
@@ -391,12 +409,24 @@ public class NtrLauncherActivity extends Activity {
         final File done = new File(gameFiles(), "game/optimised.txt");
         if (done.isFile()) {
             try (BufferedReader r = new BufferedReader(new FileReader(done))) {
-                return "\n\nBuilt with " + r.readLine();
+                final String how = r.readLine(), cache = r.readLine();  // (the second line: the object cache's)
+                return "\n\nBuilt with " + how + (cache == null ? "" : "\n\n" + cache);
             } catch (IOException ignored) {
                 // (fall through)
             }
         }
-        return module().isFile() ? "\n\nBuilt with the quick compiler (TinyCC)." : "";
+        if (!module().isFile()) return "";
+        final String cache = tccCacheLine();
+        return "\n\nBuilt with the quick compiler (TinyCC)." + (cache == null ? "" : "\n\n" + cache);
+    }
+
+    /** The TinyCC build's line from its object cache (game_compile.cpp writes it), or null. */
+    private String tccCacheLine() {
+        try (BufferedReader r = new BufferedReader(new FileReader(new File(gameFiles(), "game/objcache/tcc/last-build.txt")))) {
+            return r.readLine();
+        } catch (IOException e) {
+            return null;
+        }
     }
 
     /** When the resume state was written ("MM-DD HH:MM", from resume.txt). */
@@ -526,6 +556,8 @@ public class NtrLauncherActivity extends Activity {
             if (error == null) GameBuilder.stamp(this, cfg);
             final long ms = System.currentTimeMillis() - start;
             BugReport.buildLog(this, cfg, "TinyCC build " + (error == null ? "done" : "failed: " + error) + " in " + ms + " ms");
+            final String cache = error == null ? tccCacheLine() : null;
+            if (cache != null) BugReport.buildLog(this, cfg, cache);
             runOnUiThread(() -> finishBuild(bd.dialog, error, ms));
         }).start();
     }

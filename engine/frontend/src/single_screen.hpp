@@ -376,6 +376,44 @@ struct HintHits {
     }
 };
 
+// The Single minimap itself is a Map press: tapping the corner map swaps to it (the map peek), as the other layouts'
+// minimap does. Only while it is on and shown this frame (its place is kept in dialogue and cutscenes, but nothing is
+// drawn there to tap). Added before the Map / Hide pills, and HintHits::at takes the last added first, so a pill that
+// overlaps the minimap still wins.
+inline void add_single_map_hit(const SingleViews& s, bool mini_on, HintHits& hits) {
+    if (mini_on && s.mini_shown) hits.add(s.mini, HintAction::Map);
+}
+
+// One finger's tap on a Map hit (the minimap, the Map pill, the peek's Back pill). The polled press in the frontends
+// never sees a vehicle's fingers (the touch zones take them all), so a finger is offered here first, before the zones
+// and the stylus. Only Map is claimed: Hide and everywhere else go on as they did. A drag past a fiftieth of the
+// window's height is no tap, but the finger stays this one's until it lifts, so the game does not get its second half.
+struct HintTap {
+    // True: the finger is this tap's (it went down on a Map hit, and no other finger is already held).
+    bool down(uint64_t id, float x, float y, const HintHits& hits) {
+        if (active_ || hits.at(x, y) != HintAction::Map) return false;
+        active_ = true, dragged_ = false, id_ = id, x0_ = x, y0_ = y;
+        return true;
+    }
+    bool holds(uint64_t id) const { return active_ && id == id_; }
+    void move(uint64_t id, float x, float y, float win_h) {
+        if (holds(id) && std::hypot(x - x0_, y - y0_) > 0.02f * win_h) dragged_ = true;
+    }
+    // True: it was a tap (the lift counts too: a finger can lift far away with no move in between).
+    bool up(uint64_t id, float x, float y, float win_h) {
+        if (!holds(id)) return false;
+        move(id, x, y, win_h);
+        active_ = false;
+        return !dragged_;
+    }
+    void cancel() { active_ = false; }
+
+private:
+    uint64_t id_ = 0;
+    float x0_ = 0, y0_ = 0;
+    bool active_ = false, dragged_ = false;
+};
+
 // Pieces of the touch screen drawn somewhere else (the menu board's corner buttons): a press on one is a press on its
 // place on the touch screen (his g_moved, single_click).
 struct MovedPieces {
@@ -496,5 +534,12 @@ inline ShopGeo shop_geo(float win_w, float win_h) {
 }
 // The wares' rows: from 132 to 592 units, at most 92 each.
 inline float shop_row_height(int wares) { return wares > 0 ? std::min(92.0f, (592.0f - 132.0f) / float(wares)) : 80.0f; }
+// A picture `w` x `h` (its own pixels) in `box`: as large as the box allows, kept to its shape, in the middle. None
+// when either has no size. The shop's rupee goes in the place its green mark had, so the numbers do not move.
+inline Rect fit_picture(const Rect& box, float w, float h) {
+    if (box.w <= 0 || box.h <= 0 || w <= 0 || h <= 0) return {};
+    const float sc = std::min(box.w / w, box.h / h);
+    return {box.x + (box.w - w * sc) * 0.5f, box.y + (box.h - h * sc) * 0.5f, w * sc, h * sc};
+}
 
 }  // namespace ntr

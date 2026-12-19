@@ -16,8 +16,9 @@
 namespace ph {
 namespace {
 
-constexpr uint32_t kOamMgrEngineA = 0x02063DECu;
-constexpr uint32_t kOamMgrEngineB = 0x020660C0u;
+// (the game's OAM manager of each 2D engine: the second is 0x22D4 after the first)
+constexpr uint32_t kOamMgrUsa = 0x02063DECu, kOamMgrEurope = 0x02063E4Cu, kOamMgrStep = 0x22D4u;
+uint32_t g_oam_mgr = kOamMgrUsa;  // (set before the game runs)
 constexpr uint32_t kSingleEngineFlag = 0x027E0C54u;
 constexpr uint32_t kDispCntA = 0x04000000u;
 constexpr uint32_t kDispCntB = 0x04001000u;
@@ -54,6 +55,7 @@ struct PendingEntry {
 };
 
 std::atomic<bool> g_enabled{false};
+std::atomic<bool> g_paused{false};       // (set_hd_text_paused)
 std::atomic<bool> g_ptbr_remap{false};
 std::atomic<bool> g_dual_3d{false};      // two-screen 3D: engine B's text is not shown (set_dual_screen_3d)
 
@@ -216,13 +218,17 @@ bool is_whitespace(uint16_t cp) {
 
 }  // namespace
 
+void set_text_release(bool europe) { g_oam_mgr = europe ? kOamMgrEurope : kOamMgrUsa; }
+
 void set_hd_text_enabled(bool enabled) {
     g_enabled.store(enabled, std::memory_order_relaxed);
 }
 
 bool hd_text_enabled() {
-    return g_enabled.load(std::memory_order_relaxed);
+    return g_enabled.load(std::memory_order_relaxed) && !g_paused.load(std::memory_order_relaxed);
 }
+
+void set_hd_text_paused(bool paused) { g_paused.store(paused, std::memory_order_relaxed); }
 
 void set_dual_screen_3d(bool on) { g_dual_3d.store(on, std::memory_order_relaxed); }
 
@@ -336,7 +342,7 @@ extern "C" void ph_text_clear_area(NtrCpu* c) {
 // remain bit-identical to the original game).
 extern "C" int ph_text_draw_char(NtrCpu* c) {
     // (HD text off: the glyph is still recorded, for text_lines, and the DS draws it as ever)
-    const bool hd = ph::g_enabled.load(std::memory_order_relaxed);
+    const bool hd = ph::hd_text_enabled();
 
     const uint32_t pCC = c->r[0];
     const uint32_t pFont = c->r[1];
@@ -456,7 +462,7 @@ extern "C" void ph_text_obj_draw(NtrCpu* c) {
             if (!found) lines.push_back({x0, y0, x1, y1});
         }
     }
-    const bool hd = ph::g_enabled.load(std::memory_order_relaxed);  // (off: the DS drew the letters, not the icons)
+    const bool hd = ph::hd_text_enabled();  // (off: the DS drew the letters, not the icons)
 
     auto& dst = ph::g_pending[engine];
     dst.reserve(dst.size() + it->second.glyphs.size());
@@ -486,8 +492,8 @@ extern "C" void ph_text_obj_draw(NtrCpu* c) {
 // Commits each 2D engine's pending HD text list at exact OAM flush time and resolves live OBJ palette & brightness.
 extern "C" void ph_text_oam_flush(NtrCpu* c) {
     int engine = -1;
-    if (c->r[0] == ph::kOamMgrEngineA) engine = 0;
-    else if (c->r[0] == ph::kOamMgrEngineB) engine = 1;
+    if (c->r[0] == ph::g_oam_mgr) engine = 0;
+    else if (c->r[0] == ph::g_oam_mgr + ph::kOamMgrStep) engine = 1;
     else return;
 
     const uint32_t dispcnt = ntr_rd32(c, engine == 0 ? ph::kDispCntA : ph::kDispCntB);

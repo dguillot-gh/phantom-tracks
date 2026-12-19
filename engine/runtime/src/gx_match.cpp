@@ -9,29 +9,6 @@
 
 namespace ntr::gx {
 
-int param_count(uint8_t op) {
-    switch (op) {
-    case 0x10: case 0x12: case 0x13: case 0x14: return 1;
-    case 0x11: case 0x15: return 0;
-    case 0x16: case 0x18: return 16;
-    case 0x17: case 0x19: return 12;
-    case 0x1A: return 9;
-    case 0x1B: case 0x1C: return 3;
-    case 0x20: case 0x21: case 0x22: return 1;
-    case 0x23: return 2;
-    case 0x24: case 0x25: case 0x26: case 0x27: case 0x28: case 0x29: case 0x2A: case 0x2B: return 1;
-    case 0x30: case 0x31: case 0x32: case 0x33: return 1;
-    case 0x34: return 32;
-    case 0x40: return 1;
-    case 0x41: return 0;
-    case 0x50: case 0x60: return 1;
-    case 0x70: return 3;
-    case 0x71: return 2;
-    case 0x72: return 1;
-    default: return 0;
-    }
-}
-
 std::vector<Chunk> chunks(const std::vector<Entry>& e) {
     std::vector<Chunk> out;
     uint8_t prev_op = 0;
@@ -668,7 +645,8 @@ void switch_halfway(const std::vector<Entry>& a, const std::vector<Entry>& b, co
 
 }  // namespace
 
-Blend blend(const std::vector<Entry>& a, const std::vector<Entry>& b, std::vector<Entry>& out, int num, int den) {
+Blend blend(const std::vector<Entry>& a, const std::vector<Entry>& b, std::vector<Entry>& out, int num, int den,
+            Pairs* cached) {
     // A camera cut: show the new scene as it is.
     const size_t cam_a = camera_load(a), cam_b = camera_load(b);
     if (cam_a != SIZE_MAX && cam_b != SIZE_MAX && b[cam_b].op == a[cam_a].op &&
@@ -787,8 +765,23 @@ Blend blend(const std::vector<Entry>& a, const std::vector<Entry>& b, std::vecto
             }
         }
     };
-    const std::vector<Chunk> ca = chunks(a), cb = chunks(b);
-    const std::vector<std::pair<size_t, size_t>> pairs = align(ca, cb);
+    std::vector<Chunk> local_ca, local_cb;
+    std::vector<std::pair<size_t, size_t>> local_pairs;
+    if (cached) {
+        if (cached->a != a.data() || cached->na != a.size() || cached->b != b.data() || cached->nb != b.size()) {
+            if (cached->b == a.data() && cached->nb == a.size()) cached->ca = std::move(cached->cb);
+            else cached->ca = chunks(a);
+            cached->cb = chunks(b);
+            cached->pairs = align(cached->ca, cached->cb);
+            cached->a = a.data(), cached->na = a.size(), cached->b = b.data(), cached->nb = b.size();
+        }
+    } else {
+        local_ca = chunks(a), local_cb = chunks(b);
+        local_pairs = align(local_ca, local_cb);
+    }
+    const std::vector<Chunk>& ca = cached ? cached->ca : local_ca;
+    const std::vector<Chunk>& cb = cached ? cached->cb : local_cb;
+    const std::vector<std::pair<size_t, size_t>>& pairs = cached ? cached->pairs : local_pairs;
     bool cam_blended = false;
     for (const auto& [i, j] : pairs) {
         if (ca[i].entries != cb[j].entries) continue;

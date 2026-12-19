@@ -17,6 +17,8 @@ main 0200dc98 replace ntr_nitro_init_context   # OS_InitContext
 # Widescreen (a test): the projection's aspect ratio, in NitroSDK's G3i_PerspectiveW_ (r2 = aspect, 0x1555 = 4:3;
 # matched by its use of the hardware divider, every perspective scene goes through it).
 main 02005bfc before ph_perspective_aspect      # G3i_PerspectiveW_
+ov000 020870d0 before ph_camera_planes          # camera: side planes of the view from its fov and aspect
+ov000 02088074 before ph_camera_test            # camera: an actor's bounding sphere against those planes
 
 # Temple of the Ocean King floor checkpoints and the developer warp (frontend/src/ph_temple.cpp, ph_warp.cpp).
 ov000 0208039c instead ph_find_exit             # MapBase::FindExit (decomp config/eur)
@@ -37,6 +39,8 @@ ov035 02182560 before  ph_rub_clash             # RYDM: ...and its other one
 ov031 0217eddc before  ph_shop_ware             # ActorShopItemBase::vfunc_14: a shop's ware, each frame (shop selector)
 ov005 0210b164 at      ph_pad_push      =ebfe9583  # LinkStateInteract, a block held: bl PlayerControl::func_020b0778 (arrows)
 ov005 0210b304 at      ph_pad_push_hold =ebfe95ea  # LinkStateInteract, a push step: bl PlayerControl::CheckNotTouching
+ov005 0210bc48 at      ph_pad_lever     =ebfe92ca  # LinkStateFollow, a pull lever held: bl PlayerControl::func_020b0778 (arrows)
+ov005 0210bdf4 at      ph_pad_lever_hold =ebfe932e # LinkStateFollow, a pull step: bl PlayerControl::CheckNotTouching
 
 # Text that names the player's controls (frontend/src/ph_dialogue.cpp; PH-PC-Recomp's hooks, the USA ones, matched by name in functions.txt): a message file
 # loaded, and every message looked up through its record.
@@ -62,3 +66,12 @@ ov000 020d6aa4 instead ph_mic_breath            # the microphone: how hard it is
 ov000 020d869c instead ph_mic_loud              # and how loud it is
 ov000 020af454 instead ph_direct_fast           # PlayerControl::CheckTouchFast: the same, asked otherwise
 ov000 020aabd8 instead ph_direct_hands          # LinkStateInteract::vfunc_20: what is in his hands, put down
+
+# Optional HD vector text (frontend/src/ph_text.cpp): captures OBJ text canvases and draws crisp TrueType glyphs.
+main 0203dcfc before  ph_text_obj_init         # UnkStruct_0203dae0::Init
+main 0203ddfc before  ph_text_obj_deinit       # UnkStruct_0203dae0::Deinit
+main 020331c4 before  ph_text_clear            # UnkStruct_02032f0c::vfunc_10 (CharCanvas clear)
+main 020294c4 before  ph_text_clear_area       # NNS_G2dCharCanvasClearArea
+main 020296e0 instead ph_text_draw_char        # NNS_G2dCharCanvasDrawChar
+main 0203e1b0 before  ph_text_obj_draw         # UnkStruct_0203dae0::Draw
+main 020249dc before  ph_text_oam_flush        # NNS_G2dApplyOamManagerToProxy

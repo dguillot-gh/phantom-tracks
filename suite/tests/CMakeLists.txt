@@ -40,6 +40,44 @@ add_executable(test_game_id ${NTR_ENGINE_DIR}/tests/test_game_id.cpp)
 target_include_directories(test_game_id PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME game_id COMMAND test_game_id)
 
+# The launcher's command line (frontend/src/launcher_cli.hpp, header only, GitHub issue #134).
+add_executable(test_launcher_cli ${NTR_ENGINE_DIR}/tests/test_launcher_cli.cpp)
+target_include_directories(test_launcher_cli PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME launcher_cli COMMAND test_launcher_cli)
+
+# Portable mode (frontend/src/suite_paths.hpp, header only): which data folder the launcher uses, the copy into it.
+add_executable(test_suite_paths ${NTR_ENGINE_DIR}/tests/test_suite_paths.cpp)
+target_include_directories(test_suite_paths PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME suite_paths COMMAND test_suite_paths)
+
+# The game build's object cache (frontend/src/obj_cache.hpp), with TinyCC compiling for real.
+add_executable(test_obj_cache ${NTR_ENGINE_DIR}/tests/test_obj_cache.cpp ${NTR_ENGINE_DIR}/third_party/tinycc/libtcc.c)
+set_source_files_properties(${NTR_ENGINE_DIR}/third_party/tinycc/libtcc.c TARGET_DIRECTORY test_obj_cache
+                            PROPERTIES COMPILE_OPTIONS "-w" COMPILE_DEFINITIONS "ONE_SOURCE=1")
+target_include_directories(test_obj_cache PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/third_party/tinycc)
+if(WIN32)
+  target_include_directories(test_obj_cache PRIVATE ${NTR_ENGINE_DIR}/third_party/tinycc/config/windows)
+else()
+  target_include_directories(test_obj_cache PRIVATE ${NTR_ENGINE_DIR}/third_party/tinycc/config/linux)
+endif()
+target_compile_definitions(test_obj_cache PRIVATE "NTR_TEST_TCC_DIR=\"${NTR_ENGINE_DIR}/third_party/tinycc\"")
+target_link_libraries(test_obj_cache PRIVATE ntr_common)
+add_test(NAME obj_cache COMMAND test_obj_cache)
+
+# The game build's TinyCC half (frontend/src/game_compile.cpp) through simulated app updates: builds, loads and calls
+# a small module at each step. Not on Windows (its link needs TinyCC's lib folder from the app's assets).
+if(NOT WIN32)
+  add_executable(test_game_compile ${NTR_ENGINE_DIR}/tests/test_game_compile.cpp ${NTR_ENGINE_DIR}/frontend/src/game_compile.cpp
+    ${NTR_ENGINE_DIR}/third_party/tinycc/libtcc.c)
+  set_source_files_properties(${NTR_ENGINE_DIR}/third_party/tinycc/libtcc.c TARGET_DIRECTORY test_game_compile
+    PROPERTIES COMPILE_OPTIONS "-w" COMPILE_DEFINITIONS "ONE_SOURCE=1")
+  target_include_directories(test_game_compile PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/third_party/tinycc
+    ${NTR_ENGINE_DIR}/third_party/tinycc/config/linux)
+  target_compile_definitions(test_game_compile PRIVATE "NTR_TEST_TCC_DIR=\"${NTR_ENGINE_DIR}/third_party/tinycc\"")
+  target_link_libraries(test_game_compile PRIVATE ntr_common ${CMAKE_DL_LIBS})
+  add_test(NAME game_compile COMMAND test_game_compile)
+endif()
+
 add_executable(test_suite_launcher
   ${NTR_ENGINE_DIR}/tests/test_suite_launcher.cpp
   ${NTR_ENGINE_DIR}/frontend/src/pc_updater.cpp
@@ -82,3 +120,7 @@ add_test(NAME launcher_ux_pc COMMAND test_launcher_ux_pc)
 add_executable(test_continue_capture ${NTR_ENGINE_DIR}/tests/test_continue_capture.cpp)
 target_include_directories(test_continue_capture PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME continue_capture COMMAND test_continue_capture)
+
+add_executable(test_hd_layout ${NTR_ENGINE_DIR}/tests/test_hd_layout.cpp)
+target_include_directories(test_hd_layout PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME hd_layout COMMAND test_hd_layout)

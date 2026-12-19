@@ -22,8 +22,14 @@ extern const size_t kHdFontSize;
 
 using ntr::HdGlyph;
 
+// Which release the game is (its variables are elsewhere in each): before it runs.
+void set_text_release(bool europe);
 void set_hd_text_enabled(bool enabled);
+// Enabled, and not paused.
 bool hd_text_enabled();
+// The game draws its own letters for now, whatever the setting (a shop in the Single layout, whose page shows the game's
+// own message box).
+void set_hd_text_paused(bool paused);
 void set_ptbr_glyph_remap(bool enabled);
 
 // Initialized stb_truetype handle for the embedded HD font (nullptr if init failed).

@@ -513,23 +513,24 @@ public final class DsPad extends View {
             new RectF(), new RectF(), new RectF(), new RectF(), new RectF()
     };
     // The vehicle controls (the train, the ship): while the game is in a vehicle and its touch controls are on, the
-    // game draws its own (touch_zones.hpp) and takes every finger, so this view steps aside but for the menu and tools.
+    // game draws its own (touch_zones.hpp) and takes every finger, so this view steps aside but for the menu, the
+    // tools and the minimap (a tap on the corner map still swaps the screens on the train).
     private boolean vehicleActive;
     private static final int VEHICLE_TRAIN = 4;  // ntr::VehicleMode::Train: the one vehicle with on-screen touch controls
                                                  // (vehicle_touch_controls; the ship's are the game's own)
 
-    /** The vehicle's touch controls are in use (a vehicle, the setting on, Controls not set to Controller). */
+    /** The train has the fingers: its picture is the stylus (Controls not set to Controller). */
     private boolean vehicleTouch(int vehicleMode) {
-        return vehicleMode == VEHICLE_TRAIN && prefs.getBoolean("vehicle_touch", true) && mode != 1;
+        // Follow the zones actually up, not mode alone: Top and peek show this pad, a map or conversation
+        // keeps the picture all stylus, and no layout leaves neither zones nor pad.
+        return NativeInput.nativeVehicleZonesOn() && mode != 1;
     }
 
     /** The vehicle's touch controls' settings to the game: the controls' size and opacity (the same as this view's),
-     *  the classic stylus, the throttle's side. */
+     *  and the pure stylus: no controls are drawn beside the train's picture. */
     void sendVehicleOverlay() {
         NativeInput.nativeSetVehicleOverlay(Math.round(sizeScale() * 100), Math.round(opacity() * 100),
-                (prefs.getBoolean("vehicle_touch", true) ? 1 : 0)
-                        | (prefs.getBoolean("classic_stylus", false) ? 2 : 0)
-                        | (prefs.getBoolean("throttle_left", false) ? 4 : 0));
+                1 | 2);  // (on, classic stylus)
     }
 
     static final String[] SONG_LABELS = {"Awakening", "Healing", "Birds", "Light", "Discovery"};
@@ -641,8 +642,10 @@ public final class DsPad extends View {
     }
 
     private boolean visible(Control c) {
-        if ((fluteActive || vehicleActive) && c.tool != TOOL_MENU && c.tool != TOOL_MIC && c.tool != TOOL_MIC_SAMPLE
-                && c.tool != TOOL_TOP)
+        // (The flute hides the minimap too; a vehicle does not: its tap to swap is wanted most there. The MAP button
+        // that shows and hides it stays away with the rest.)
+        if ((fluteActive || (vehicleActive && c.kind != KIND_MAP)) && c.tool != TOOL_MENU && c.tool != TOOL_MIC
+                && c.tool != TOOL_MIC_SAMPLE && c.tool != TOOL_TOP)
             return false;
         if (c.kind == KIND_MAP) return mapShown(c) && !mapHidden;
         if (c.tool == TOOL_MAP && portrait()) return false;  // (portrait shows both screens: no minimap)
@@ -1532,9 +1535,14 @@ public final class DsPad extends View {
         invalidate();
     }
 
-    /** A controller's L3: the other screen, as the TOP button (landscape; portrait shows both). */
+    /** A controller's L3 tapped: the other screen, as the TOP button (landscape; portrait shows both). */
     public void swapScreens() {
         if (!portrait()) setScreen(otherScreen());
+    }
+
+    /** A controller's L3 held: the minimap on / off, as the MAP button and the menu's "Minimap". */
+    public void toggleMinimap() {
+        setGroup("map", !groupOn("map"));
     }
 
     /** The Controls setting: 0 Auto (the touch controls step aside while a controller is used), 1 Controller (always

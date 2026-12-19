@@ -46,6 +46,8 @@ if(ANDROID)
 
   set(NTR_ENGINE_SRC ${NTR_ENGINE_DIR}/frontend/src)
   set(TCC_DIR ${NTR_ENGINE_DIR}/third_party/tinycc)
+  include(${NTR_ENGINE_DIR}/tools/tinycc_id.cmake)  # (NTR_TCC_ID: the object cache's name for TinyCC)
+  ntr_tinycc_id(NTR_TCC_ID ${TCC_DIR})
 
   # 1. Shared on-device builder: libntrbuild.so (recompiler + TinyCC once for both PH and ST)
   set(NTR_GAME_TITLE "Phantom Tracks")
@@ -56,12 +58,12 @@ if(ANDROID)
 
   add_library(ntrbuild SHARED
     ${NTR_ENGINE_SRC}/android_build.cpp
-    ${NTR_ENGINE_SRC}/game_builder.cpp
+    ${NTR_ENGINE_SRC}/game_builder.cpp ${NTR_ENGINE_SRC}/game_compile.cpp
     ${NTR_ENGINE_SRC}/save_pack.cpp
     ${TCC_DIR}/libtcc.c
   )
   set_source_files_properties(${TCC_DIR}/libtcc.c PROPERTIES COMPILE_OPTIONS "-w" COMPILE_DEFINITIONS "ONE_SOURCE=1")
-  target_compile_definitions(ntrbuild PRIVATE NTR_SUITE_BUILD=1)
+  target_compile_definitions(ntrbuild PRIVATE NTR_SUITE_BUILD=1 "NTR_TCC_ID=\"${NTR_TCC_ID}\"")
   target_include_directories(ntrbuild PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/suite_gen ${NTR_ENGINE_SRC} ${TCC_DIR}/config/android ${TCC_DIR})
   target_compile_options(ntrbuild PRIVATE -O2)
   target_link_libraries(ntrbuild PRIVATE ntr_recomp ntr_common log)

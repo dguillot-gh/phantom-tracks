@@ -9,9 +9,12 @@
 // Its place on the touch screen comes from the game's camera (ph_freecam.hpp active_camera), so it follows the free
 // camera too.
 //
-// Ported from LinkFarore's PH-PC-Recomp (commit 4797c2a): runtime/src/assist.c choose_target, actor_verb, map_verb,
-// verb_reach, cand_score, project, carrying, link_state and the prompt in assist_apply. Its addresses are the USA
-// release's (AZEE); main.cpp shows nothing on the Europe release.
+// Ported from LinkFarore's PH-PC-Recomp (commit 4797c2a; the grown bomb flower, the closed boss chest, the desk
+// book and the Grab, sign and book height gates from v0.9.7, commit ae59405; the carry check (the held actor still
+// alive) from v0.9.6; no "Open" over an opened chest and the desk book's prompt on its desk from v0.9.9):
+// runtime/src/assist.c choose_target,
+// actor_verb, map_verb, verb_reach, cand_score, project, carrying, link_state and the prompt in assist_apply. Its
+// addresses are the USA release's (AZEE); main.cpp shows nothing on the Europe release.
 //
 // Pure: the game's memory through `peek` (tests/test_prompt.cpp).
 #pragma once
@@ -28,7 +31,7 @@ using Peek = std::function<uint32_t(uint32_t)>;
 
 constexpr uint32_t kPlayerPos = 0x027E0F94;    // gPlayerPos: x, y, z (Q12)
 constexpr uint32_t kPlayerAngle = 0x027E0FAC;  // Link's angle (u16, 0 = down the screen)
-constexpr uint32_t kPlayerLink = 0x027E0FC8;   // -> +0x3C the actor carried (id; -1 none)
+constexpr uint32_t kPlayerLink = 0x027E0FC8;   // -> +0x3C the actor carried (id; -1 none), +0x40 its table index
 constexpr uint32_t kLinkState = 0x027E0FD0;    // -> the state now; one of:
 constexpr uint32_t kLinkStates = 0x027E0FDC;   // -> 0 move, 1 item, 2 interact, 3 follow, 4 roll, 5 hurt, 6 scene
 constexpr uint32_t kActorManager = 0x027E0FE4;  // -> +0 the count (u16), +0x10 the table
@@ -38,6 +41,7 @@ using ntr::prompt::verb_name;
 
 // The map object types that are read, lifted, opened, ... (+8 its state: candles and windmills are blown at).
 Verb map_verb(int type, uint32_t state);
+constexpr int kDesk = 51;         // a desk in a house: a desk book (type 115) lies on the nearest one
 constexpr int kNumberSign = 148;  // the number sign at Oshus's sword door (Mercay): read, it opens a drawing panel
 
 // A world point on the touch screen through the camera at `cam` (DS pixels; with a wide aspect, x runs from -extra to

@@ -65,7 +65,7 @@ void story_saves() {
     s.sandbox_saves = {"01: Mercay Island", "07: Temple of Wind / before boss (Cyclok)", "25: Oshus's House"};
     CHECK(row_shown(kSandboxSaves, s));
     RowView v = row(kSandboxSaves, s);
-    CHECK(v.choices.size() == 4 && v.choices[1] == "1 / 3" && v.enabled == std::vector<bool>({true, true, true, true}));
+    CHECK(v.choices.size() == 4 && v.choices[1] == "1 / 3" && v.enabled == std::vector<bool>({true, false, true, true}));
     CHECK(v.label == "Story saves");
     CHECK(!row_shown(kSandboxFile1, s));  // (no file lines given: no lines)
     s.sandbox_save_files = {{"File 1: Mercay Island", "File 2: Mercay Island, before setting sail"},
@@ -78,16 +78,21 @@ void story_saves() {
     CHECK(row_shown(kSandboxFile1, s) && row_shown(kSandboxFile2, s));
     CHECK(row(kSandboxFile1, s).choices == std::vector<std::string>({"File 1: Temple of Wind"}) && row(kSandboxFile1, s).label.empty());
     CHECK(row(kSandboxFile2, s).choices[0] == "File 2: Temple of Wind, before boss (Cyclok)");
-    CHECK(choose(kSandboxFile2, 0, s) == Action::LoadSandboxSave);  // (a file's line loads the save too)
+    CHECK(choose(kSandboxFile1, 0, s) == Action::None && choose(kSandboxFile2, 0, s) == Action::None);  // (read-outs)
     s.sandbox_pick = 2;
     CHECK(row_shown(kSandboxFile1, s) && !row_shown(kSandboxFile2, s));  // (no second file: no line)
     s.sandbox_pick = 1;
     CHECK(choose(kSandboxSaves, 3, s) == Action::LoadSandboxSave && s.action == Action::LoadSandboxSave);
-    CHECK(choose(kSandboxSaves, 1, s) == Action::LoadSandboxSave);  // (the name loads too)
+    CHECK(choose(kSandboxSaves, 1, s) == Action::None && s.sandbox_pick == 1);  // (the count never loads)
+    CHECK(choose(kSandboxSaves, 4, s) == Action::None && choose(kSandboxSaves, -1, s) == Action::None);
     State only;  // (story saves but no 100% save: the sandbox row says to pick one)
     only.on = true;
     only.sandbox_saves = {"01: Mercay Island"};
     CHECK(row(kSandbox, only).label.find("pick a story save") != std::string::npos);
+    // One save: no arrows to use, Load still there, the count still inert.
+    CHECK(row(kSandboxSaves, only).enabled == std::vector<bool>({false, false, false, true}));
+    CHECK(choose(kSandboxSaves, 1, only) == Action::None);
+    CHECK(choose(kSandboxSaves, 3, only) == Action::LoadSandboxSave);
 }
 
 void test_states() {
@@ -105,7 +110,7 @@ void test_states() {
     CHECK(choose(kJump, 2, s) == Action::Changed && s.test_state == 1);
     CHECK(row(kJump, s).choices[1] == "Tower (2/3)");
     CHECK(choose(kJump, 3, s) == Action::LoadTestState && s.action == Action::LoadTestState);
-    CHECK(choose(kJump, 1, s) == Action::LoadTestState);  // (the name loads it too)
+    CHECK(choose(kJump, 1, s) == Action::None && choose(kJump, 4, s) == Action::None);  // (the name never loads)
 }
 
 void debug_rows() {
@@ -254,19 +259,19 @@ void dev_state_list() {
     v = row(kStateList, s);
     CHECK(v.label.empty() && v.chosen == -1);
     CHECK(v.choices == std::vector<std::string>({"<", "12-10 09:01 quick (1/2)", ">", "Load", "Keep", "Delete"}));
-    CHECK(v.enabled == std::vector<bool>({true, true, true, true, true, true}));
+    CHECK(v.enabled == std::vector<bool>({true, false, true, true, true, true}));
     CHECK(choose(kStateList, 0, s) == Action::Changed && s.dev_state == 1);  // (back from the first: the last)
     CHECK(row(kStateList, s).choices[1] == "12-10 09:00 kept [sandbox] scene 53/0 (2/2)");
     CHECK(choose(kStateList, 2, s) == Action::Changed && s.dev_state == 0);
     CHECK(choose(kStateList, 3, s) == Action::LoadDevState && s.action == Action::LoadDevState);
-    CHECK(choose(kStateList, 1, s) == Action::LoadDevState);  // (the name loads it too)
+    CHECK(choose(kStateList, 1, s) == Action::None);  // (the name never loads)
     CHECK(choose(kStateList, 4, s) == Action::KeepDevState && s.action == Action::KeepDevState);
     CHECK(choose(kStateList, 5, s) == Action::DeleteDevState);
     CHECK(choose(kStateList, 6, s) == Action::None);
     s.dev_state_labels.pop_back();  // (one left: nothing to cycle through)
     s.dev_state = 1;               // (past the end, as after a delete: the last one)
     v = row(kStateList, s);
-    CHECK(v.choices[1] == "12-10 09:01 quick (1/1)" && v.enabled == std::vector<bool>({false, true, false, true, true, true}));
+    CHECK(v.choices[1] == "12-10 09:01 quick (1/1)" && v.enabled == std::vector<bool>({false, false, false, true, true, true}));
     CHECK(choose(kStateList, 2, s) == Action::Changed && s.dev_state == 0);
 }
 

@@ -697,6 +697,34 @@ bool render_archive_sequence(const fs::path& rom, int archive, int entry, Song& 
     }
 }
 
+bool render_short_sequence(const fs::path& rom, int number, Song& out, std::string& error) {
+    try {
+        const Rom file(rom);
+        const Archive archive(file);
+        // Six seconds of rope: a jingle that ends returns as soon as it has rung out, and one
+        // that never ends is cut below rather than played for ever.
+        out = Player(archive, number, nullptr).play({}, size_t(kMusicRate) * 6);
+        while (out.frames() && std::abs(int(out.samples[out.samples.size() - 2])) <= 64 &&
+               std::abs(int(out.samples.back())) <= 64)
+            out.samples.resize(out.samples.size() - 2);
+        const size_t longest = size_t(kMusicRate) * 9 / 2;  // 4.5 s, the launch wait's cap
+        if (out.frames() > longest) {
+            out.samples.resize(longest * 2);
+            const size_t fade = size_t(kMusicRate) / 20;  // 50 ms, so the cut does not click
+            for (size_t i = longest - fade; i < longest; i++)
+                for (size_t c = 0; c < 2; c++)
+                    out.samples[i * 2 + c] =
+                        int16_t(out.samples[i * 2 + c] * double(longest - i) / double(fade));
+        }
+        if (!out.frames()) throw Bad("the sound is empty");
+        out.loop_start = 0;
+        return true;
+    } catch (const std::exception& e) {
+        error = e.what();
+        return false;
+    }
+}
+
 // RIFF: fmt, a "tag " chunk of this program's own, smpl (the loop), data.
 bool write_wav(const fs::path& path, const Song& song, const std::string& tag, std::string& error) {
     const uint32_t bytes = uint32_t(song.samples.size() * 2);

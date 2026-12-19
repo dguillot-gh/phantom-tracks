@@ -17,8 +17,23 @@ struct Entry {
 };
 
 // Parameters each GX command takes (0 for unknown opcodes).
-int param_count(uint8_t op);
-inline int entry_count(uint8_t op) { return param_count(op) > 1 ? param_count(op) : 1; }
+inline constexpr std::array<uint8_t, 256> kParamCounts = [] {
+    std::array<uint8_t, 256> n{};
+    for (int op : {0x10, 0x12, 0x13, 0x14, 0x20, 0x21, 0x22, 0x24, 0x25, 0x26, 0x27, 0x28, 0x29, 0x2A, 0x2B, 0x30, 0x31,
+                   0x32, 0x33, 0x40, 0x50, 0x60, 0x72})
+        n[size_t(op)] = 1;
+    n[0x16] = n[0x18] = 16;
+    n[0x17] = n[0x19] = 12;
+    n[0x1A] = 9;
+    n[0x1B] = n[0x1C] = 3;
+    n[0x23] = 2;
+    n[0x34] = 32;
+    n[0x70] = 3;
+    n[0x71] = 2;
+    return n;
+}();
+inline int param_count(uint8_t op) { return kParamCounts[op]; }
+inline int entry_count(uint8_t op) { return kParamCounts[op] > 1 ? kParamCounts[op] : 1; }
 inline bool is_matrix_op(uint8_t op) { return op >= 0x10 && op <= 0x1C; }
 // Commands that load or multiply a matrix with parameters from the stream (what interpolation blends).
 inline bool is_matrix_param_op(uint8_t op) { return op >= 0x16 && op <= 0x1C; }
@@ -71,7 +86,16 @@ struct Blend {
     size_t restored = 0;  // before half way: the older scene's chunks drawn (it alone had them)
     bool changed() const { return blended || dropped || restored; }
 };
-Blend blend(const std::vector<Entry>& a, const std::vector<Entry>& b, std::vector<Entry>& out, int num, int den);
+// Cached chunk breakdown and alignment for a pair of scenes (reused across sub-frame blends and consecutive scenes).
+struct Pairs {
+    const Entry* a = nullptr;
+    const Entry* b = nullptr;
+    size_t na = 0, nb = 0;
+    std::vector<Chunk> ca, cb;
+    std::vector<std::pair<size_t, size_t>> pairs;
+};
+Blend blend(const std::vector<Entry>& a, const std::vector<Entry>& b, std::vector<Entry>& out, int num, int den,
+            Pairs* pairs = nullptr);
 
 // When each scene is shown at a high frame rate (Streams::render_between). The game moves its world one step per
 // scene but holds about one scene in five for 3 frames instead of 2; timed by the frame, the pictures in between then

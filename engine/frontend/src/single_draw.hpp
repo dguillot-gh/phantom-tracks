@@ -10,6 +10,7 @@
 
 #include "choice_select.hpp"
 #include "gl_present.hpp"
+#include "rom_art.hpp"
 #include "single_layers.hpp"
 #include "single_screen.hpp"
 
@@ -116,15 +117,17 @@ inline float hint_pill(GlPresenter& gl, float x, float y, float h, const std::st
 struct HintKeys {
     std::string map, hide, act, back, zelda;
     std::string place;  // (not the Single layout's: the minimap's edit mode, its whole line, minimap_draw.hpp)
+    bool hide_hold = false;  // `hide` is held, not pressed (a controller's L3: a tap is the map, a hold the minimap)
     bool operator==(const HintKeys&) const = default;
 };
 
 // The field's key hints beside its minimap: "Map" (look at the map) and "Hide" / "Show" (the minimap), their places
-// added to `hits`. `mini_on`: the player's minimap setting.
+// added to `hits`, and the minimap's own (a tap on it swaps to the map). `mini_on`: the player's minimap setting.
 inline void draw_mini_hints(GlPresenter& gl, const SingleViews& s, bool mini_on, const HintKeys& keys, HintHits& hits) {
     const float h = s.picture.h * 0.062f;
     if (h <= 0 || s.mini.w <= 0) return;
-    const char* word = mini_on ? "Hide" : "Show";
+    add_single_map_hit(s, mini_on, hits);  // (before the font is needed, and before the pills: a pill on top wins)
+    const char* word = keys.hide_hold ? (mini_on ? "Hold: Hide" : "Hold: Show") : mini_on ? "Hide" : "Show";
     const float wm = hint_pill(gl, 0, 0, h, keys.map, "Map", 1, false);
     const float wh = hint_pill(gl, 0, 0, h, keys.hide, word, 1, false);
     if (wm <= 0) return;  // (no HD font)
@@ -339,26 +342,48 @@ private:
 
 // A thing for sale: its item (ShopItem, zeldaret-ph ActorShopItemBase::mShopItemId), its place on the touch screen.
 struct ShopRow {
+    uint32_t id = 0;       // whose it is (the game's actor)
     int item = -1;
     int price = -1;        // rupees (-1 not known: none shown)
-    ChoiceBox box;         // on the touch screen (DS pixels): its picture is cut from there
+    ChoiceBox box;         // where the game takes a touch on it (DS pixels)
+    ChoiceBox shown;       // ... and where that is on the picture (ShopPictures::unsqueezed)
     int tap_x = 0, tap_y = 0;
     bool focus = false;    // the controller's selector is on it
+    bool kept = false;     // `picture`: its place in the kept picture of the counter (ShopPictures, shop_select.hpp)
+    ChoiceBox picture;
 };
 struct ShopState {
     std::vector<ShopRow> wares;  // left to right on the counter
     bool picked = false;         // one is held up: Buy, Put back
+    bool resting = false;        // the counter is as the boxes have it: none held up, the camera still
     int buy_x = -1, buy_y = 0, back_x = -1, back_y = 0;  // the game's buttons (DS pixels; -1 none)
     int rupees = -1;             // the wallet (-1 not known)
     bool talking = false;        // a message is up: a press turns its page
 };
 
+constexpr int kShopRupeeSlot = 8;  // (the presenter's UI image: the menu's pictures, the prompt's bubble and the trophy
+                                   // icons are the others)
+// The game's green rupee in `box`, kept to its shape, given to the presenter the first time the shop is drawn (so PC
+// and the phones draw it alike, from this one place). Without it (a ROM it was not read from), the green mark that was
+// there before, so a price is never a number on its own.
+inline void draw_shop_rupee(GlPresenter& gl, const RomPicture& rupee, const Rect& box, float radius, float alpha = 1.0f) {
+    if (!rupee.empty()) {
+        if (!gl.has_ui_image(kShopRupeeSlot)) gl.set_ui_image(kShopRupeeSlot, rupee.w, rupee.h, rupee.argb.data());
+        if (gl.has_ui_image(kShopRupeeSlot)) {
+            gl.ui_image(kShopRupeeSlot, fit_picture(box, float(rupee.w), float(rupee.h)), alpha);
+            return;
+        }
+    }
+    gl.round_box(box, radius, (uint32_t(255 * alpha) << 24) | 0x2E9E44u);
+}
+
 // Draws the monitor. The shopkeeper: the top screen's middle (his crop, 51, 0, 154 x 140), `held_top` / `held_touch`
 // as GlPresenter::screen's `held` (two-screen 3D). `box`: the message box picture (w x h, or none). The presses it
-// takes go to `moved` (each at a point of the touch screen).
+// takes go to `moved` (each at a point of the touch screen). `rupee`: the game's own, from the player's ROM
+// (rom_art.hpp; empty: a green mark).
 inline void draw_shop(GlPresenter& gl, const Frame& f, const SingleViews& s, const ShopState& st, const HintKeys& keys,
                       const uint32_t* box, int box_w, int box_h, bool box_new, bool smooth, bool held_top,
-                      bool held_touch, MovedPieces& moved) {
+                      bool held_touch, const RomPicture& rupee, MovedPieces& moved) {
     moved.clear();
     const ShopGeo G = shop_geo(s.picture.w, s.picture.h);
     const float u = G.u;
@@ -387,7 +412,7 @@ inline void draw_shop(GlPresenter& gl, const Frame& f, const SingleViews& s, con
     // The wallet.
     if (st.rupees >= 0) {
         const float rh = 36 * u;
-        gl.round_box(G.at(116, 606 + 4, 18, 28), 6 * u, 0xFF2E9E44u);
+        draw_shop_rupee(gl, rupee, G.at(116, 606 + 4, 18, 28), 6 * u);
         float x = G.ox + 146 * u;
         x += gl.label(x, G.oy + 606 * u + rh * 0.18f, rh * 0.62f, std::to_string(st.rupees), 0xFF2E2416u) + 12 * u;
         gl.label(x, G.oy + 606 * u + rh * 0.30f, rh * 0.40f, "in your wallet", 0xFF7A6648u);
@@ -408,21 +433,24 @@ inline void draw_shop(GlPresenter& gl, const Frame& f, const SingleViews& s, con
         const float ich = rowh - 22, icw = ich * 1.25f;
         const uint32_t tile = focus ? 0xFFF3E6C2u : 0xFFE6D5ABu;
         gl.round_box(G.at(rx + 8, y + 6, icw, ich), 12 * u, (uint32_t(float(tile >> 24) * a) << 24) | (tile & 0xFFFFFFu));
-        // (its picture: where the counter shows it, kept to its shape in the tile)
-        const float bw = w.box.x1 - w.box.x0, bh = w.box.y1 - w.box.y0;
-        if (bw > 0 && bh > 0) {
-            const float sc = std::min(icw / bw, ich / bh) * 0.9f;
-            const Rect r = G.at(rx + 8 + (icw - bw * sc) / 2, y + 6 + (ich - bh * sc) / 2, bw * sc, bh * sc);
-            gl.screen(f, 1, r, smooth, false, held_touch, w.box.y0 / 192.0f, w.box.y1 / 192.0f, w.box.x0 / 256.0f,
-                      w.box.x1 / 256.0f);
-        }
+        // (its picture, kept to its shape in the tile: from the counter at rest. Not from the screen as it is now while
+        // a ware is held up or the camera moves: something else is there then.)
+        const auto tile_at = [&](const ChoiceBox& b) {
+            const float bw = b.w(), bh = b.h(), sc = std::min(icw / bw, ich / bh) * 0.9f;
+            return G.at(rx + 8 + (icw - bw * sc) / 2, y + 6 + (ich - bh * sc) / 2, bw * sc, bh * sc);
+        };
+        const ChoiceBox &p = w.picture, &b = w.shown;
+        const bool drawn = w.kept && p.w() > 0 && p.h() > 0 &&
+                           gl.kept_screen(tile_at(p), smooth, p.x0 / 256.0f, p.y0 / 192.0f, p.x1 / 256.0f, p.y1 / 192.0f);
+        if (!drawn && st.resting && b.w() > 0 && b.h() > 0)
+            gl.screen(f, 1, tile_at(b), smooth, false, held_touch, b.y0 / 192.0f, b.y1 / 192.0f, b.x0 / 256.0f,
+                      b.x1 / 256.0f);
         const float cap = (h > 60 ? 27.0f : h * 0.45f) * 0.72f * u;
         if (w.price > 0 && !sold) {  // (its price at the row's right: a rupee, the number)
             const std::string num = std::to_string(w.price);
             const float nw = gl.label(0, 0, cap, num, 0, 0, 0, 0, 1, false), gw = cap * 0.55f;
             const float px = G.ox + (rx + rw - 24) * u - nw, py = G.oy + y * u + (h * u - cap) * 0.5f;
-            gl.round_box({px - gw - 10 * u, py + cap * 0.08f, gw, cap * 0.84f}, gw * 0.3f,
-                         (uint32_t(255 * a) << 24) | 0x2E9E44u);
+            draw_shop_rupee(gl, rupee, {px - gw - 10 * u, py + cap * 0.08f, gw, cap * 0.84f}, gw * 0.3f, a);
             gl.label(px, py, cap, num, 0xFF2E7D32u, 0, 0, 0, a);
         }
         gl.label(G.ox + (rx + 8 + icw + 20) * u, G.oy + y * u + (h * u - cap) * 0.5f, cap, shop_item_name(w.item),
@@ -436,7 +464,8 @@ inline void draw_shop(GlPresenter& gl, const Frame& f, const SingleViews& s, con
         int x, y;
     };
     std::vector<Btn> btns;
-    if (st.talking) {
+    // (a message stays up under the game's own buttons: once they are there, they are what goes on, not a page turned)
+    if (st.talking && st.back_x < 0) {
         btns.push_back({keys.act, "Continue", 128, 96});
     } else if (st.picked) {
         if (st.buy_x >= 0) btns.push_back({keys.act, "Buy", st.buy_x, st.buy_y});

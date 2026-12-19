@@ -114,20 +114,11 @@ final class MenuRows {
         add("train.queue", GAME, MAIN, "", "Choose switch ahead", TOGGLE,
                 "Left or Right before a fork picks its branch: the switch is slid when it comes up (USA release; "
                         + "elsewhere at once).", false, ST, "");
-        add("train.touch", GAME, MAIN, "", "Train touch controls", TOGGLE,
-                "On the train a throttle rail, a whistle and the switch's arrows are drawn over the picture; tap the "
-                        + "view to tap the game (the cannon), drag it to look around. Every finger works at once. Off: "
-                        + "the on-screen pad as everywhere else.", true, ST, "PHONE");
-        add("train.classic_stylus", GAME, MAIN, "", "Classic stylus", TOGGLE,
-                "With the touch controls, the touch screen is the stylus as on the DS (the lever and the cord by "
-                        + "hand); the drawn controls still work beside it.", true, ST, "PHONE");
-        add("train.throttle_left", GAME, MAIN, "", "Throttle on the left", TOGGLE,
-                "The throttle rail on the left side, the whistle and the switch on the right.", true, ST, "PHONE");
         add("flute.duet", GAME, MAIN, "SPIRIT FLUTE", "Auto Duet", TOGGLE,
                 "In a duet with a Lokomo, the Spirit Flute plays your part by itself. The flute's song drawer has "
                         + "the same switch.", false, ST, "");
         add("flute.song", GAME, MAIN, "", "Play a song", STEPPER,
-                "Left and Right pick a song; A plays it and closes the menu. Only while the flute is out.", false, ST,
+                "The arrows only pick a song; Play (or A) plays it and closes the menu. Only while the flute is out.", false, ST,
                 "");
         add("zelda.move", GAME, MAIN, "PHANTOM ZELDA", "Phantom Zelda", CHOICE,
                 "The Zelda key (or a controller's D-pad Up) with the stick: Drawn path draws her path, Free move hands "
@@ -136,7 +127,7 @@ final class MenuRows {
         // ---- DISPLAY
         add("display.screen", DISPLAY, "SCREENS", "Screen", CHOICE,
                 "Which DS screen fills the display: the touch screen, the top screen, both, one over the other, or "
-                        + "Single: both made into one picture, scene by scene. L3 swaps them while you play.");
+                        + "Single: both made into one picture, scene by scene. L3 swaps them while you play; holding L3 shows or hides the minimap.");
         add("display.two_screen", DISPLAY, "", "Two-screen scenes", CHOICE,
                 "A boss fight on both screens: as the Screen setting shows it, or as one wide picture from one camera, "
                         + "the HUD at its edges, whatever the Screen setting but Both (needs OpenGL).");
@@ -186,6 +177,12 @@ final class MenuRows {
         add("graphics.wide", GRAPHICS, "", "Widescreen", CHOICE,
                 "Shows more of the world at the sides (OpenGL). A change starts the game again where you "
                         + "are.");
+        add("graphics.cinema_bars", GRAPHICS, MAIN, "CINEMA", "Cinema bars", CHOICE,
+                "Black bars above and below the 3D picture (down to 2.39:1), behind dialogue text and the HUD.",
+                false, BOTH_GAMES, "");
+        add("graphics.cinema_dof", GRAPHICS, MAIN, "", "Depth of field", CHOICE,
+                "Blurs the 3D scene away from the middle of the picture, leaving dialogue text and the HUD sharp.",
+                false, BOTH_GAMES, "");
 
         // ---- CONTROLS
         add("controls.mode", CONTROLS, "PLAY", "Controls", CHOICE,
@@ -299,13 +296,13 @@ final class MenuRows {
         add("dev.sandbox", DEV, MAIN, "DEVELOPER (TESTING ONLY)", "Dev sandbox", BUTTONS,
                 "Start the game again on a 100% save. Your own save is not touched.", false, BOTH_GAMES, "");
         add("dev.sandbox_saves", DEV, MAIN, "", "Story saves", STEPPER,
-                "A save at each point of the game (dev/saves/); Load starts the game again on it in the dev sandbox.",
+                "A save at each point of the game (dev/saves/). The arrows only pick one; Load asks first, then starts the game again on it in the dev sandbox.",
                 false, BOTH_GAMES, "");
         add("dev.states", DEV, MAIN, "", "Dev states", BUTTONS,
                 "A save state of this moment kept apart from your slots, and the newest one back.", false, BOTH_GAMES,
                 "");
         add("dev.jump", DEV, MAIN, "TEST STATES", "Jump to (test states)", STEPPER,
-                "Left and Right pick a test state; A loads it.", false, BOTH_GAMES, "");
+                "The arrows only pick a test state; Load (or A) loads it.", false, BOTH_GAMES, "");
         add("dev.overlay", DEV, MAIN, "DEBUG", "Debug overlay", TOGGLE,
                 "Shows the renderer, the timing and where Link is.", false, BOTH_GAMES, "");
         add("dev.speed", DEV, MAIN, "", "Game speed", CHOICE, "Run the game at 1x, 2x, 4x, or as fast as it can.",
@@ -318,7 +315,7 @@ final class MenuRows {
                 "Debug save keeps this moment as the debug state; Debug load goes back to it (asking first).", false,
                 BOTH_GAMES, "");
         add("dev.warp", DEV, MAIN, "WARP", "Warp to (at the next exit)", STEPPER,
-                "Left and Right pick a place; A arms the warp, taken at the next exit.", false, BOTH_GAMES, "");
+                "The arrows only pick a place; the button below (or A) arms the warp, taken at the next exit.", false, BOTH_GAMES, "");
         add("dev.warp_place", DEV, MAIN, "", "Warp: map and entrance", BUTTONS, "The map in that place.", false,
                 BOTH_GAMES, "");
 

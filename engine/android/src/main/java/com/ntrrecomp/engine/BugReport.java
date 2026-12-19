@@ -16,6 +16,7 @@ import android.os.ParcelFileDescriptor;
 import android.provider.OpenableColumns;
 import android.util.DisplayMetrics;
 import android.util.Log;
+import android.view.InputDevice;
 import android.widget.Toast;
 
 import java.io.File;
@@ -109,6 +110,21 @@ final class BugReport {
         }).start();
     }
 
+    /** Every controller Android sees, by name and vendor:product (one listed twice: a virtual copy). */
+    static String gamepads() {
+        final StringBuilder sb = new StringBuilder();
+        for (int id : InputDevice.getDeviceIds()) {
+            final InputDevice d = InputDevice.getDevice(id);
+            if (d == null || d.isVirtual()) continue;
+            final int s = d.getSources();
+            if ((s & InputDevice.SOURCE_GAMEPAD) != InputDevice.SOURCE_GAMEPAD
+                    && (s & InputDevice.SOURCE_JOYSTICK) != InputDevice.SOURCE_JOYSTICK) continue;
+            if (sb.length() > 0) sb.append("; ");
+            sb.append(d.getName()).append(String.format(Locale.US, " (%04x:%04x)", d.getVendorId(), d.getProductId()));
+        }
+        return sb.length() > 0 ? sb.toString() : "none";
+    }
+
     /** cache/reports/bug-report-<date>.txt (the older ones are removed). */
     static File write(Context c) throws IOException { return write(c, GameConfig.of(c)); }
 
@@ -125,6 +141,7 @@ final class BugReport {
         if (Build.VERSION.SDK_INT >= 31) out.append(", SoC ").append(Build.SOC_MANUFACTURER).append(' ').append(Build.SOC_MODEL);
         out.append('\n');
         out.append("Displays: ").append(DualDisplay.list(c)).append('\n');
+        out.append("Pads:     ").append(gamepads()).append('\n');
         out.append("Android:  ").append(Build.VERSION.RELEASE).append(" (API ").append(Build.VERSION.SDK_INT).append("), ")
                 .append(Build.SUPPORTED_ABIS.length > 0 ? Build.SUPPORTED_ABIS[0] : "?").append('\n');
         final ActivityManager am = (ActivityManager) c.getSystemService(Context.ACTIVITY_SERVICE);

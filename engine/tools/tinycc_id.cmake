@@ -1,0 +1,15 @@
+# The object cache's name for this TinyCC (engine/frontend/src/obj_cache.hpp): a hash of its sources, so objects
+# from an older TinyCC are never linked into a game built by a newer one. CMake runs again when any of them changes.
+function(ntr_tinycc_id out_var tcc_dir)
+  file(GLOB_RECURSE _tcc_files ${tcc_dir}/*.c ${tcc_dir}/*.h ${tcc_dir}/SOURCE.txt)
+  list(SORT _tcc_files)
+  set(_all "")
+  foreach(_f IN LISTS _tcc_files)
+    file(SHA1 ${_f} _h)
+    file(RELATIVE_PATH _rel ${tcc_dir} ${_f})
+    string(APPEND _all "${_rel} ${_h}\n")
+  endforeach()
+  string(SHA1 _id "${_all}")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_tcc_files})
+  set(${out_var} ${_id} PARENT_SCOPE)
+endfunction()

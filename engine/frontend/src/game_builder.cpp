@@ -4,11 +4,12 @@
 #include "game_info.hpp"
 #endif
 
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <vector>
 
-#include "libtcc.h"
+#include "game_compile.hpp"
 #include "ntr/game_registry.hpp"
 #include "ntr/rom.hpp"
 #include "recomp/recomp.hpp"
@@ -17,22 +18,6 @@ namespace fs = std::filesystem;
 
 namespace ntr {
 namespace {
-
-std::string g_tcc_error;
-
-void on_tcc_error(void*, const char* msg) {
-    if (g_tcc_error.size() < 2000) g_tcc_error += std::string(msg) + "\n";
-}
-
-TCCState* new_tcc(const std::string& tcc_dir, int type) {
-    TCCState* s = tcc_new();
-    if (!s) return nullptr;
-    tcc_set_error_func(s, nullptr, on_tcc_error);
-    tcc_set_lib_path(s, tcc_dir.c_str());
-    tcc_set_options(s, "-nostdlib -w");
-    tcc_set_output_type(s, type);
-    return s;
-}
 
 std::string u8(const fs::path& p) {
     const auto s = p.u8string();
@@ -107,61 +92,9 @@ std::string build_game_impl(const std::string& game_id, const std::string& rom_p
         return "";
     }
 
-    // ---- 2. compile each C file to an object (one TinyCC state each), then link the module ----
-    std::vector<fs::path> sources;
-    for (const auto& e : fs::directory_iterator(gen, ec))
-        if (e.path().extension() == ".c") sources.push_back(e.path());
-    if (sources.empty()) return "Recompiling wrote no C files.";
-    const std::string tcc_dir = assets + "/tcc";
-#ifdef _WIN32
-    // No CRT: the DLL's entry point and __chkstk (TinyCC calls it for big stack frames) are compiled with the game.
-    sources.push_back(fs::u8path(tcc_dir) / "lib" / "dllstart.c");
-    sources.push_back(fs::u8path(tcc_dir) / "lib" / "chkstk.S");
-#endif
-    std::vector<std::string> objects;
-    for (size_t i = 0; i < sources.size(); i++) {
-        g_tcc_error.clear();
-        TCCState* s = new_tcc(tcc_dir, TCC_OUTPUT_OBJ);
-        if (!s) return "Out of memory starting the compiler.";
-        tcc_add_include_path(s, u8(gen).c_str());
-        tcc_add_include_path(s, (assets + "/rt").c_str());
-        tcc_add_include_path(s, (tcc_dir + "/include").c_str());
-        tcc_define_symbol(s, "NTR_GAME_MODULE", "1");
-        tcc_define_symbol(s, "__builtin_memcpy", "memcpy");  // (TinyCC's PE target leaves the builtin unresolved)
-        const std::string o = u8(obj / sources[i].stem()) + ".o";
-        const bool ok = tcc_add_file(s, u8(sources[i]).c_str()) == 0 && tcc_output_file(s, o.c_str()) == 0;
-        tcc_delete(s);
-        if (!ok) return "Compiling " + u8(sources[i].filename()) + " failed:\n" + g_tcc_error;
-        objects.push_back(o);
-        progress = 20 + int(75 * (i + 1) / sources.size());
-    }
-    g_tcc_error.clear();
-    TCCState* s = new_tcc(tcc_dir, TCC_OUTPUT_DLL);
-    if (!s) return "Out of memory starting the linker.";
-    bool ok = true;
-    for (const auto& o : objects) ok = ok && tcc_add_file(s, o.c_str()) == 0;
-#ifdef _WIN32
-    tcc_add_library_path(s, (tcc_dir + "/lib").c_str());
-    ok = ok && tcc_add_library(s, "msvcrt") == 0;  // memcpy and friends
-#elif defined(__ANDROID__)
-    ok = ok && tcc_add_file(s, "/system/lib64/libc.so") == 0;  // memcpy and friends
-#else
-    // Desktop Linux: memcpy and friends from the system's C library (its path differs between distros).
-    for (const char* libc : {"/lib/x86_64-linux-gnu/libc.so.6", "/usr/lib/x86_64-linux-gnu/libc.so.6", "/usr/lib64/libc.so.6",
-                             "/lib64/libc.so.6", "/usr/lib/libc.so.6"})
-        if (fs::exists(libc, ec)) {
-            ok = ok && tcc_add_file(s, libc) == 0;
-            break;
-        }
-#endif
-    const std::string tmp = out_module + ".tmp";
-    fs::create_directories(fs::u8path(out_module).parent_path(), ec);
-    ok = ok && tcc_output_file(s, tmp.c_str()) == 0;
-    tcc_delete(s);
-    if (!ok) return "Linking the game failed:\n" + g_tcc_error;
-    fs::remove(fs::u8path(out_module), ec);
-    fs::rename(fs::u8path(tmp), fs::u8path(out_module), ec);
-    if (ec) return "Cannot store the game: " + ec.message();
+    // ---- 2. compile each C file to an object (through the object cache), then link the module ----
+    const std::string err = compile_game_module(u8(gen), assets + "/tcc", assets + "/rt", out_module, tcc_identity(), progress);
+    if (!err.empty()) return err;
     if (!keep_c.empty()) {  // (the C for the optimised rebuild, and TinyCC's objects beside it: <keep_c>/../tcc-obj)
         const fs::path keep = fs::u8path(keep_c);
         fs::remove_all(keep, ec);

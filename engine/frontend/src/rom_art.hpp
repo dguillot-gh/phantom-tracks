@@ -26,6 +26,8 @@ struct MenuPictures {
     std::array<RomPicture, kArtSlots> slot;  // (MenuArtSlot)
     std::array<std::string, 2> section{};    // the section heads kArtSection0 / 1 go beside
     RomPicture bubble;                       // the game's speech bubble, the action prompt's box (action_prompt.hpp)
+    RomPicture rupee;                        // the green rupee beside a price (Phantom Hourglass's shop, single_draw.hpp;
+                                             // empty for Spirit Tracks, which has no Single shop page yet)
 };
 
 // The menu's pictures for `game` from its ROM (the whole .nds file).

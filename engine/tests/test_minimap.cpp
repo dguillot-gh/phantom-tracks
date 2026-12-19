@@ -244,6 +244,40 @@ static void test_story_views() {
     CHECK(!compute_story_views(0, 0).top_shown);
 }
 
+// The Single minimap (PlacedMap): the layout's own larger place until dragged, a tap leaving it there, a drag
+// or pinch committing a custom place in the same format, kept on screen.
+static void test_placed() {
+    const float a = 244.0f / 170.0f;
+    const Rect own{1300, 180, 367.2f * a, 367.2f};
+    MapPlace p;
+    CHECK(close_to(PlacedMap::rect(p, own, kW, kH, a).x, own.x));
+    PlacedMap m;
+    CHECK(!m.finger_down(1, 10, 10, own, p, kW, kH, a));  // not on it
+    CHECK(m.finger_down(1, own.x + 50, own.y + 50, own, p, kW, kH, a));
+    CHECK(m.finger_up(1, p, kW, kH, a) == MapAction::Swap);
+    CHECK(!p.custom);  // a tap is the peek, not a move: the scene still places it
+    CHECK(m.finger_down(1, own.x + 50, own.y + 50, own, p, kW, kH, a));
+    CHECK(m.finger_move(1, 400, 700, p, kW, kH, a) == MapAction::Changed);
+    CHECK(m.finger_up(1, p, kW, kH, a) == MapAction::Commit);
+    const Rect r = PlacedMap::rect(p, own, kW, kH, a);
+    CHECK(p.custom && on_screen(r) && close_to(r.h, own.h, 1.0f) && r.x < own.x);
+    MapPlace q;  // the same settings text as the other minimap's
+    CHECK(minimap::parse(minimap::format(p), q) && q.custom);
+    // A pinch sizes it; a cancel puts a drag back.
+    const Rect shown = PlacedMap::rect(p, own, kW, kH, a);
+    CHECK(m.finger_down(1, shown.x + 40, shown.y + 40, shown, p, kW, kH, a));
+    CHECK(m.finger_down(2, shown.x + 140, shown.y + 40, shown, p, kW, kH, a));
+    m.finger_move(2, shown.x + 240, shown.y + 40, p, kW, kH, a);
+    m.finger_up(2, p, kW, kH, a);
+    CHECK(m.finger_up(1, p, kW, kH, a) == MapAction::Commit);
+    CHECK(PlacedMap::rect(p, own, kW, kH, a).h > shown.h);
+    // The mouse: a click swaps, a drag commits, the wheel sizes from where shown.
+    MapPlace c;
+    CHECK(m.mouse_down(own.x + 60, own.y + 60, own, c, kW, kH, a));
+    CHECK(m.mouse_up(c) == MapAction::Swap && !c.custom);
+    CHECK(PlacedMap::rect(PlacedMap::wheeled(own, c, 1.5f, kW, kH, a), own, kW, kH, a).h > own.h);
+}
+
 int main() {
     test_default();
     test_story_views();
@@ -255,6 +289,7 @@ int main() {
     test_mouse();
     test_fingers();
     test_nudged();
+    test_placed();
     if (failures) {
         std::fprintf(stderr, "%d check(s) failed\n", failures);
         return 1;

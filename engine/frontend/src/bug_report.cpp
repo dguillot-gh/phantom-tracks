@@ -127,9 +127,25 @@ fs::path write_bug_report(const BugReportInfo& info, std::string& error) {
         out << ", " << m->w << "x" << m->h << " @ " << m->refresh_rate << " Hz";
     out << "\n";
     out << "GPU:      " << first_line(read_text(d / "gpu.txt", 400)) << "  (OpenGL version, renderer)\n";
+    {  // every controller SDL sees (one PlayStation controller listed twice: a virtual copy from Steam or DS4Windows)
+        int n = 0;
+        SDL_JoystickID* ids = SDL_GetGamepads(&n);
+        out << "Pads:     ";
+        for (int i = 0; i < n; i++) {
+            const char* name = SDL_GetGamepadNameForID(ids[i]);
+            char vp[32];
+            std::snprintf(vp, sizeof vp, " (%04x:%04x)", unsigned(SDL_GetGamepadVendorForID(ids[i])),
+                          unsigned(SDL_GetGamepadProductForID(ids[i])));
+            out << (i ? "; " : "") << (name ? name : "?") << vp;
+        }
+        out << (n ? "" : "none") << "\n";
+        SDL_free(ids);
+    }
     out << "Renderer: " << info.renderer << "\n";
-    out << "Data:     " << (fs::exists(d.parent_path() / "portable.txt", ec) ? "portable (data\\ beside the program)"
-                                                                            : "per user") << "\n";
+    // (portable.txt beside the program: a game's own data\ is d; the launcher's data\games\<id> is three up)
+    const bool portable = fs::exists(d.parent_path() / "portable.txt", ec) ||
+                          fs::exists(d.parent_path().parent_path().parent_path() / "portable.txt", ec);
+    out << "Data:     " << (portable ? "portable (data\\ beside the program)" : "per user") << "\n";
     if (fs::exists(d / "game" / (NTR_GAME_SHORT "_game.dll"), ec))
         out << "Game:     game/" NTR_GAME_SHORT "_game.dll, " << (fs::file_size(d / "game" / (NTR_GAME_SHORT "_game.dll"), ec) >> 10)
             << " KB, built by the exe with SHA-1 " << first_line(read_text(d / "game" / (NTR_GAME_SHORT "_game.id"), 100)) << "\n";
@@ -157,15 +173,26 @@ bool open_bug_report(const fs::path& report, const BugReportInfo& info, std::str
     const std::string folder = "file:///" + std::string(u8.begin(), u8.end());
     if (!SDL_OpenURL(folder.c_str())) error = "Cannot open the data folder: " + std::string(SDL_GetError());
 
-    // A short summary only (the file has the rest): a long URL is refused.
+    // The repo's bug form (.github/ISSUE_TEMPLATE/bug_report.yml), its fields filled in by their ids. A short summary
+    // only (the file has the rest): a long URL is refused. A dropdown given an option it doesn't have stays unpicked.
     const std::string gpu = first_line(read_text(info.data_dir / "gpu.txt", 400)).substr(0, 100);
-    const std::string title = "Bug: ";
-    const std::string body = "**What happened** (and what you were doing):\n\n\n**Can you make it happen again?**\n\n\n"
-                             "---\nApp " NTR_BUILD_LABEL ", ROM " + info.rom_code + ", " + os_name() + ", " + gpu +
-                             ", " + info.renderer + "\n\n**Please attach " + report.filename().string() +
-                             "** (drag it here from the folder that just opened).";
-    const std::string url = "https://github.com/" NTR_REPORT_REPO "/issues/new?title=" + url_encode(title) +
-                            "&body=" + url_encode(body);
+    const std::string code = info.rom_code;
+    const char* game = code.rfind("AZE", 0) == 0 ? "Phantom Hourglass" : code.rfind("BKI", 0) == 0 ? "Spirit Tracks" : "";
+    const char region = code.size() == 4 ? code[3] : '?';
+    const char* region_name = region == 'E' ? "USA" : region == 'P' ? "Europe" : region == 'J' ? "Japan" : "";
+#ifdef _WIN32
+    const char* platform = "Windows";
+#else
+    const char* platform = "Linux";
+#endif
+    const std::string files = "**Please attach " + report.filename().string() +
+                              "** (drag it here from the folder that just opened).\n\n---\nApp " NTR_BUILD_LABEL ", ROM " +
+                              code + ", " + os_name() + ", " + gpu + ", " + info.renderer;
+    std::string url = "https://github.com/" NTR_REPORT_REPO "/issues/new?template=bug_report.yml&title=" +
+                      url_encode("Bug: ") + "&version=" + url_encode(NTR_BUILD_LABEL) + "&platform=" + platform +
+                      "&files=" + url_encode(files);
+    if (*game) url += "&game=" + url_encode(game);
+    if (*region_name) url += "&region=" + url_encode(region_name);
     if (!SDL_OpenURL(url.c_str())) {
         error = "Cannot open the browser: " + std::string(SDL_GetError());
         return false;

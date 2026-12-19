@@ -180,6 +180,22 @@ void test_edge_safe_touch() {
     CHECK(x == ntr::kSafeEdge && y < 125 && y > 70);
 }
 
+
+void test_latched_edges_and_held_look() {
+    VehicleInput v; VehicleRaw r;
+    r.touch_pressed = kVbSwitchLeft | kVbWhistle | kVbMenu;
+    r.touch_buttons = kVbBoost; r.touch_down = true;
+    VehicleIntent in = v.blend(r, kDt);
+    CHECK(in.switch_dir == -1 && in.whistle_pressed && !in.whistle && in.menu_pressed && in.boost && in.touch_down);
+    VehicleInput w; VehicleRaw m; m.mouse_look_hold = true; m.mouse_right = true; m.mouse_dx = 20;
+    CHECK(w.blend(m, kDt).cam_dx > 0.5f);
+    m.mouse_dx = 0; CHECK(w.blend(m, kDt).cam_dx > 0.5f);
+    m.mouse_dx = -20; CHECK(near(w.blend(m, kDt).cam_dx, 0));
+    m.mouse_dx = 20; w.blend(m, kDt); m.mouse_right = false; m.mouse_dx = 0;
+    CHECK(w.blend(m, kDt).cam_dx == 0);
+    VehicleInput u; VehicleRaw q; q.rx = 1; CHECK(near(u.blend(q, kDt).cam_dx, 4.0f));
+}
+
 int main() {
     test_dead_zone();
     test_steer_takes_larger_source();
@@ -191,6 +207,7 @@ int main() {
     test_reset_rearms_edges();
     test_mode_names();
     test_edge_safe_touch();
+    test_latched_edges_and_held_look();
     if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);
     else std::printf("vehicle input: all checks passed\n");
     return failures ? 1 : 0;

@@ -41,11 +41,12 @@ void Layout::step(uint32_t& held, uint32_t& pressed) {
 
 void Layout::reset() { select_down_ = false, select_used_ = false, select_tap_ = 0; }
 
-Screen screen_of(const uint32_t* loaded, int count) {
+Screen screen_of(const uint32_t* loaded, int count, bool flute_running) {
     Screen s = Screen::Other;
     for (int i = 0; i < count; i++) {
         if (loaded[i] == kOverlayTrain) s = Screen::Train;
-        if (loaded[i] == kOverlayPanFlute || loaded[i] == kOverlayPlayerPanFlute) return Screen::Flute;
+        if (flute_running && (loaded[i] == kOverlayPanFlute || loaded[i] == kOverlayPlayerPanFlute))
+            return Screen::Flute;
     }
     return s;
 }
