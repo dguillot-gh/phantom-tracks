@@ -1,5 +1,6 @@
 // The action prompt (ph_prompt.hpp). Ported from LinkFarore's PH-PC-Recomp (commit 4797c2a; the bomb flower,
-// boss chest, desk book and height gates from v0.9.7, commit ae59405), runtime/src/assist.c.
+// boss chest, desk book and height gates from v0.9.7, commit ae59405; the carry check from v0.9.6, opened chests and
+// the desk book's place from v0.9.9), runtime/src/assist.c.
 #include "ph_prompt.hpp"
 
 #include <cmath>
@@ -70,10 +71,21 @@ int link_state(const Peek& peek) {
     return -1;
 }
 
-// Link holds something over his head (a pot, a rock, the Boss Key).
+// Link holds something over his head (a pot, a rock, the Boss Key). His record keeps the held actor's reference
+// (+0x3C its id, +0x40 its index in the actor table), and the game looks it up the way ActorManager::GetActor does:
+// the actor at that index, alive (+0x118), with that id (+8). The reference can outlive the actor: a bomb that goes
+// off in his hands while he walks leaves it set, and "Throw" stayed over Link for good (with no other prompt) until
+// he lifted something else. So the actor itself is checked, as the game does.
 bool carrying(const Peek& peek) {
     const uint32_t pl = peek(kPlayerLink);
-    return (pl >> 24) == 0x02 && peek(pl + 0x3C) != 0xFFFFFFFFu;
+    if ((pl >> 24) != 0x02) return false;
+    const uint32_t id = peek(pl + 0x3C);
+    const int32_t idx = int32_t(peek(pl + 0x40));
+    if (id == 0xFFFFFFFFu || idx < 0 || idx >= 1024) return false;
+    const uint32_t am = peek(kActorManager), tab = in_ram(am) ? peek(am + 0x10) : 0;
+    if (!in_ram(tab)) return true;  // (no table to look in: trust the record)
+    const uint32_t a = peek(tab + 4 * uint32_t(idx));
+    return in_ram(a) && byte_at(peek, a + 0x118) && peek(a + 8) == id;
 }
 }  // namespace
 
@@ -82,7 +94,7 @@ Verb map_verb(int type, uint32_t state) {
     case 31: case 35: return Verb::Read;               // signs
     case kNumberSign: return Verb::Read;               // the number sign (it opens the drawing panel, mode 54)
     case 2: case 3: case 14: case 53: return Verb::Lift;  // rock, pots, barrel (type 1 is grass: cut, not lifted)
-    case 10: return Verb::Open;                        // a treasure chest
+    case 10: return state == 8 ? Verb::None : Verb::Open;  // a treasure chest (3 while closed, 8 once opened)
     case 36: return state == 2 ? Verb::Lift : Verb::None;  // a bomb flower with its bomb grown (0 once picked)
     case 91: return state == 3 ? Verb::Open : Verb::None;  // the big chest a boss leaves, closed (8 once opened;
                                                             // still rising, or opened, gets nothing)
@@ -177,6 +189,19 @@ Shown Chooser::frame(const Peek& peek, const mapobj::Typer& types, float stick_x
             c.x = q12(peek(o + 0x18)), c.y = q12(peek(o + 0x1C)), c.z = q12(peek(o + 0x20));
             c.head = c.verb == Verb::Read ? 1.3f : c.verb == Verb::Open ? 1.1f : c.verb == Verb::Blow ? 1.9f : 0.9f;
             if (mt == 91) c.head = 1.6f;  // (twice a chest's size)
+            if (mt == 115) {
+                // The book is drawn on its desk (type 51), not where its object stands (beside the desk, by the
+                // stool): in Molida's hideaway the prompt floated over the stool. It goes on the nearest desk's top
+                // instead, where a tap on the DS reads it.
+                float bd = 1.8f;
+                for (uint32_t j = 0; j < n && j < 512; j++) {
+                    const uint32_t d = peek(arr + 4 * j);
+                    if (!in_ram(d) || types.type(d, peek) != kDesk) continue;
+                    const float ex = q12(peek(d + 0x18)), ez = q12(peek(d + 0x20));
+                    const float dd = std::sqrt((ex - c.x) * (ex - c.x) + (ez - c.z) * (ez - c.z));
+                    if (dd < bd) bd = dd, c.x = ex, c.z = ez, c.y = q12(peek(d + 0x1C)) + 0.3f, c.head = 0.7f;
+                }
+            }
             consider(c);
         }
     }
