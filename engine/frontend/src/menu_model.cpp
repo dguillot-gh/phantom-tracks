@@ -389,6 +389,12 @@ void controls_rows(const MenuState& s, std::vector<MenuRow>& out, int capture) {
         out.push_back(std::move(r));
         out.push_back(toggle(kRowRumble, "controls.rumble", "Rumble", s.rumble,
                              "The controller rumbles when Link is hurt."));
+        out.push_back(choice(kRowDirectPad, "controls.direct_pad", "Gamepad mode", {"Classic", "Direct"},
+                             s.direct_pad ? 1 : 0,
+                             "Classic: Button actions emulate stylus drags and taps. Direct: 3D analog movement, "
+                             "lock-on, and direct actions."));
+        out.push_back(toggle(kRowDrawSlow, "controls.draw_slow", "Sand of Hours slow-mo", s.draw_slow,
+                             "Slows the game while drawing Bellum's hourglass with the controller pointer."));
     }
     r = choice(kRowAimMode, "controls.aim_mode", "Item aiming", {"Item-aware", "Classic pointer"}, s.aim_mode,
                "Item-aware: an item held ready aims its own way (the stick draws the boomerang's path, moves the "
@@ -822,6 +828,8 @@ MenuResult choose_row(int id, int c, MenuState& s) {
             s.free_cam = c == 1;
             break;
         case kRowRumble: s.rumble = c == 1; break;
+        case kRowDirectPad: s.direct_pad = c == 1; break;
+        case kRowDrawSlow: s.draw_slow = c == 1; break;
         case kRowActionPrompt:
             if (c == 1 && s.europe && s.game == MenuGame::PhantomHourglass) return MenuResult::None;
             s.action_prompt = c == 1;

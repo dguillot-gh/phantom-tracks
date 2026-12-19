@@ -2,6 +2,7 @@
 #include "ph_hooks.hpp"
 #include "game.hpp"
 #include "ph_dialogue.hpp"
+#include "ph_direct.hpp"
 #include "ph_pad_hooks.hpp"
 #include "ph_text.hpp"
 
@@ -19,6 +20,22 @@ extern "C" int ph_freecam_angle_1_4(NtrCpu* c);  // ph_freecam.cpp
 extern "C" int ph_freecam_angle_3_5(NtrCpu* c);  // ph_freecam.cpp
 extern "C" int ph_freecam_screen_angle(NtrCpu* c);  // ph_freecam.cpp
 extern "C" int ph_freecam_grab_angle(NtrCpu* c);  // ph_freecam.cpp
+extern "C" void ph_direct_frame(NtrCpu* c);       // ph_direct.cpp
+extern "C" void ph_direct_face(NtrCpu* c);
+extern "C" int ph_direct_rub(NtrCpu* c);
+extern "C" int ph_direct_fast(NtrCpu* c);
+extern "C" int ph_direct_hands(NtrCpu* c);
+extern "C" int ph_direct_angle(NtrCpu* c);
+extern "C" int ph_direct_aim_world(NtrCpu* c);
+extern "C" int ph_direct_speed(NtrCpu* c);
+extern "C" int ph_direct_attack(NtrCpu* c);
+extern "C" int ph_direct_roll(NtrCpu* c);
+extern "C" int ph_direct_tap(NtrCpu* c);
+extern "C" int ph_direct_throw(NtrCpu* c);
+extern "C" int ph_direct_put(NtrCpu* c);
+extern "C" int ph_direct_let_go(NtrCpu* c);
+extern "C" int ph_direct_drag(NtrCpu* c);
+extern "C" int ph_direct_away(NtrCpu* c);
 
 #include <atomic>
 #include <cstdint>
@@ -26,6 +43,7 @@ extern "C" int ph_freecam_grab_angle(NtrCpu* c);  // ph_freecam.cpp
 
 #include "ntr/nitro.h"
 #include "ntr/recomp.h"
+#include "ntr/runtime.hpp"
 
 namespace {
 // AZEE (USA) and AZEP (Europe). The decomp (zeldaret/ph) leaves these unnamed; each was matched by its instructions.
@@ -74,17 +92,35 @@ extern "C" void ph_camera_planes(NtrCpu* c) {
 // ITCM 0x01FFA48C: OS_IrqHandler.
 extern "C" void ph_os_irq_handler(NtrCpu* c) { ntr::nitro::irq_handler(c, A->os_irq_table, A->os_irq_handler_thread_switch); }
 
+// The microphone's two meters (breath and loudness) while the port's blow buttons are held.
+extern "C" int ph_mic_breath(NtrCpu* c) {
+    static int s_held = 0;
+    s_held = ntr::mic_sample_active() ? s_held + 1 : 0;
+    const uint32_t meter = c->r[0];
+    if (s_held < 2 || !ntr_rd8(c, meter) || int16_t(ntr_rd16(c, meter + 2)) <= 0) return 0;
+    ntr_wr8(c, meter + 1, 255);
+    return 1;
+}
+extern "C" int ph_mic_loud(NtrCpu* c) {
+    const uint32_t meter = c->r[0];
+    if (!ntr::mic_blow() || int16_t(ntr_rd16(c, meter)) <= 0) return 0;
+    ntr_wr16(c, meter + 2, 16000);
+    return 1;
+}
+
 namespace ph {
 
 bool select_release(const std::string& game_code) {
     if (game_code == "AZEE") {
         A = &kUsa;
         padhooks::set_release(false);
+        direct::set_release(false);
         return true;
     }
     if (game_code == "AZEP") {
         A = &kEur;
         padhooks::set_release(true);
+        direct::set_release(true);
         return true;
     }
     return false;
@@ -144,6 +180,24 @@ void* find_hook(const char* name) {
         {"ph_keys_screens2_right", reinterpret_cast<void*>(&ph_keys_screens2_right)},
         {"ph_bmg_load", reinterpret_cast<void*>(&ph_bmg_load)},
         {"ph_bmg_entry", reinterpret_cast<void*>(&ph_bmg_entry)},
+        {"ph_mic_breath", reinterpret_cast<void*>(&ph_mic_breath)},
+        {"ph_mic_loud", reinterpret_cast<void*>(&ph_mic_loud)},
+        {"ph_direct_frame", reinterpret_cast<void*>(&ph_direct_frame)},
+        {"ph_direct_face", reinterpret_cast<void*>(&ph_direct_face)},
+        {"ph_direct_rub", reinterpret_cast<void*>(&ph_direct_rub)},
+        {"ph_direct_fast", reinterpret_cast<void*>(&ph_direct_fast)},
+        {"ph_direct_hands", reinterpret_cast<void*>(&ph_direct_hands)},
+        {"ph_direct_angle", reinterpret_cast<void*>(&ph_direct_angle)},
+        {"ph_direct_aim_world", reinterpret_cast<void*>(&ph_direct_aim_world)},
+        {"ph_direct_speed", reinterpret_cast<void*>(&ph_direct_speed)},
+        {"ph_direct_attack", reinterpret_cast<void*>(&ph_direct_attack)},
+        {"ph_direct_roll", reinterpret_cast<void*>(&ph_direct_roll)},
+        {"ph_direct_tap", reinterpret_cast<void*>(&ph_direct_tap)},
+        {"ph_direct_throw", reinterpret_cast<void*>(&ph_direct_throw)},
+        {"ph_direct_put", reinterpret_cast<void*>(&ph_direct_put)},
+        {"ph_direct_let_go", reinterpret_cast<void*>(&ph_direct_let_go)},
+        {"ph_direct_drag", reinterpret_cast<void*>(&ph_direct_drag)},
+        {"ph_direct_away", reinterpret_cast<void*>(&ph_direct_away)},
     };
     for (const auto& h : kHooks)
         if (std::strcmp(h.name, name) == 0) return h.fn;

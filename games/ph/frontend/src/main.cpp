@@ -84,6 +84,7 @@
 #include "pad_icons.hpp"
 #include "pad_input.hpp"
 #include "perf_log.hpp"
+#include "ph_direct.hpp"
 #include "ph_stick.hpp"
 #include "perf_hint.hpp"
 #include "second_display.hpp"
@@ -391,6 +392,8 @@ struct Settings {
     bool sea_cam_invert = false;  // PH enhancement: invert sea camera rotation
     bool free_cam = false;        // PH enhancement: free land camera
     bool rumble = false;          // PH enhancement: controller rumble
+    bool direct_pad = false;      // PH: Direct gamepad mode (ph_direct.hpp), else Classic Button actions
+    bool draw_slow = false;       // PH: slow down while drawing the Sand of Hours hourglass
     bool action_prompt = false;   // PH enhancement: action prompt HUD
     int prompt_style = 0;  // ... its look (prompt::Style, action_prompt.hpp)
     bool button_text = false;     // the game's text names the bound keys or buttons (ph_dialogue.hpp)
@@ -468,6 +471,8 @@ Settings load_settings(const fs::path& p) {
         else if (k == "sea_cam_invert") s.sea_cam_invert = v == "1";
         else if (k == "free_cam") s.free_cam = v == "1";
         else if (k == "rumble") s.rumble = v == "1";
+        else if (k == "direct_pad") s.direct_pad = v == "1";
+        else if (k == "draw_slow") s.draw_slow = v == "1";
         else if (k == "action_prompt") s.action_prompt = v == "1";
         else if (k == "prompt_style") s.prompt_style = std::clamp(std::atoi(v.c_str()), 0, ntr::prompt::kStyles - 1);
         else if (k == "button_text") s.button_text = v == "1";
@@ -538,6 +543,8 @@ void save_settings(const fs::path& p, const Settings& s) {
     f << "sea_cam_invert=" << (s.sea_cam_invert ? 1 : 0) << "\n";
     f << "free_cam=" << (s.free_cam ? 1 : 0) << "\n";
     f << "rumble=" << (s.rumble ? 1 : 0) << "\n";
+    f << "direct_pad=" << (s.direct_pad ? 1 : 0) << "\n";
+    f << "draw_slow=" << (s.draw_slow ? 1 : 0) << "\n";
     f << "action_prompt=" << (s.action_prompt ? 1 : 0) << "\n";
     f << "prompt_style=" << s.prompt_style << "\n";
     f << "button_text=" << (s.button_text ? 1 : 0) << "\n";
@@ -699,6 +706,8 @@ struct Shared {
     std::atomic<bool> blow_pressed{false}; // latches a quick press of R3 / M / N for at least one frame
     std::atomic<bool> stick_on{false};       // the analog stick moves Link (ph_stick.hpp)
     std::atomic<bool> pad_play{false};       // the buttons act (ph_actions.hpp): on, and the ROM not patched
+    std::atomic<bool> direct_pad{false};     // Direct gamepad mode (ph_direct.hpp)
+    std::atomic<bool> draw_slow{false};      // Sand of Hours slow-mo while drawing hourglass
     std::atomic<int> stick_x{0}, stick_y{0};  // where it is, -1000..1000 (y down)
     std::atomic<int> pointer_stick_x{0}, pointer_stick_y{0};  // the stick for the pointer (always, -1000..1000)
     // Vehicle controls (vehicle_input.hpp): the pads' other axes and the mouse's motion, read for the vehicle modules.
@@ -1319,15 +1328,37 @@ public:
             std::fprintf(stderr, "pad: pointer %s%s (link_free %d needed %d ship mode %d lever %d/%d, frame %llu)\n",
                          pointing ? "on" : "off", pointer_.summoned() ? " (right stick)" : "", int(link_free),
                          int(pin.needed), int(boat_mode), int(boat_rb.valid), int(boat_rb.lever), (unsigned long long)f);
-        ph::padhooks::set_active(pad_play && !pointing);
+        const bool direct_mode = s_.direct_pad.load();
+        const bool direct_on = direct_mode && pad_play && !pointing && !boat_on && !aiming;
+        ph::padhooks::set_active(pad_play && !direct_mode && !pointing);
         ph::padhooks::set_clean_keys(pad_play);  // (Layout below gives the game its buttons: a patch's own checks aside)
         // (aiming: Link walks while the pen is up, stands while it is down; A and B are the item's, not his)
         const bool walk = !choice_.active && !shop_.active && !aim.suppress_move;
-        ph::padhooks::set_stick(walk ? stick_x : 0.0f, walk ? stick_y : 0.0f);
+        ph::padhooks::set_stick(!direct_mode && walk ? stick_x : 0.0f, !direct_mode && walk ? stick_y : 0.0f);
         constexpr uint32_t kItemKeys = ntr::KeyA | ntr::KeyB;
         ph::padhooks::set_buttons(aiming ? held & ~kItemKeys : held, aiming ? pressed & ~kItemKeys : pressed);
-        if (pad_play) play_.step(held, pressed);
-        else play_.reset();
+        if (direct_mode && pad_play) {
+            play_.reset();
+            ph::direct::Input din;
+            din.on = direct_on;
+            din.x = walk ? stick_x : 0.0f;
+            din.y = walk ? stick_y : 0.0f;
+            din.rx = vraw_.rx;
+            din.ry = vraw_.ry;
+            if (pressed & ntr::KeyA) din.pressed |= ph::direct::move_bit(ph::direct::Move::Act);
+            if (pressed & ntr::KeyB) din.pressed |= ph::direct::move_bit(ph::direct::Move::Slash);
+            if (pressed & ntr::KeyY) din.pressed |= ph::direct::move_bit(ph::direct::Move::Spin);
+            if (pressed & ntr::KeyX) din.pressed |= ph::direct::move_bit(ph::direct::Move::Target);
+            din.act_held = (held & ntr::KeyA) != 0;
+            din.lock = vraw_.lt > 0.5f;
+            din.stop = aiming;
+            ph::direct::frame(din);
+        } else {
+            ph::direct::frame({});
+            if (pad_play) play_.step(held, pressed);
+            else play_.reset();
+        }
+        if (direct_on && ph::direct::let_go_tap() && !touching) touching = true, tx = 128, ty = 120;
         // (the pointer up: the game does not also see its buttons - Button actions' Layout already takes them away)
         if (pointing && !pad_play) held &= ~ntr::Pointer::kKeys, pressed &= ~ntr::Pointer::kKeys;
         s_.pointer_shown = pointer_.visible(pointer_on) || aiming;
@@ -1352,6 +1383,7 @@ public:
             }
             touching = true, tx = px, ty = pt.y;
         }
+        slowed_ = (s_.draw_slow.load() && s_.europe && pt.on && hourglass_asked()) ? 2 : 1;
         if (int x = 0, y = 0; ph::padhooks::tap(x, y) && !touching) touching = true, tx = x, ty = y;  // (A: a tap)
         if (boat_on) {
             vraw_.buttons |= live ? s_.boat_buttons.load() : 0u;
@@ -2446,6 +2478,8 @@ private:
             ms.sea_cam_invert = view.sea_cam_invert;
             ms.free_cam = view.free_cam;
             ms.rumble = view.rumble;
+            ms.direct_pad = view.direct_pad;
+            ms.draw_slow = view.draw_slow;
             ms.action_prompt = view.action_prompt;
             ms.prompt_style = view.prompt_style;
             ms.button_text = view.button_text;
@@ -2519,7 +2553,9 @@ private:
             return;
         }
         const int speed = s_.debug_speed.load() == 2 ? 4 : s_.debug_speed.load() == 1 ? 2 : 1;  // (developer: 2x, 4x)
-        const auto period = std::chrono::duration_cast<clock::duration>(std::chrono::duration<double>(kFrameSeconds / speed));
+        const int slow = speed == 1 ? slowed_ : 1;
+        const auto period = std::chrono::duration_cast<clock::duration>(
+            std::chrono::duration<double>(kFrameSeconds * slow / speed));
         if (next_.time_since_epoch().count() == 0 || now - next_ > std::chrono::milliseconds(100)) next_ = now;
         const auto frame_start = next_;
         next_ += period;
@@ -2704,6 +2740,13 @@ private:
     int last_boat_mode_ = 0;        // (debug: the ship's mode changes logged)             // frames the right stick asked for the view in vain (debug)
     bool boat_answers_ = false;     // a conversation's answers were up last frame (the ship's buttons give way)
     ph::actions::Pointer pointer_;  // ... and its pointer on the game's screens
+    int slowed_ = 1;
+    bool hourglass_asked() const {
+        if (!rt_) return false;
+        constexpr uint32_t kTable = 0x0217A3A0u, kTableIs = 0x020C173Cu, kBoss = 0x0217A4A0u, kBossIs = 0x0216D0F8u,
+                           kAsked = 0x0217A500u;
+        return rt_->peek32(kTable) == kTableIs && rt_->peek32(kBoss) == kBossIs && (rt_->peek32(kAsked) & 0xFFu) == 1u;
+    }
     // The item-aware aiming (item_aim.hpp): on while an item is held ready, its marks drawn instead of the pointer.
     ntr::ItemAim aim_;
     ntr::ItemHold hold_;  // (the Item hold setting's Toggle)
@@ -4134,6 +4177,8 @@ int main(int argc, char** argv) {
         ms.sea_cam_invert = settings.sea_cam_invert;
         ms.free_cam = settings.free_cam;
         ms.rumble = settings.rumble;
+        ms.direct_pad = settings.direct_pad;
+        ms.draw_slow = settings.draw_slow;
         ms.action_prompt = settings.action_prompt;
         ms.prompt_style = settings.prompt_style;
         ms.button_text = settings.button_text;
@@ -4233,6 +4278,8 @@ int main(int argc, char** argv) {
         settings.sea_cam_invert = ms.sea_cam_invert;
         settings.free_cam = ms.free_cam;
         settings.rumble = ms.rumble;
+        settings.direct_pad = ms.direct_pad;
+        settings.draw_slow = ms.draw_slow;
         settings.action_prompt = ms.action_prompt;
         settings.prompt_style = ms.prompt_style;
         settings.button_text = ms.button_text;
@@ -4988,6 +5035,8 @@ int main(int argc, char** argv) {
         if (const int want = ntr::pad::stick_mode.exchange(-1); want >= 0) settings.stick = want != 0;
         shared.stick_on = settings.stick && !menu_open;
         shared.pad_play = settings.pad_play && !rom_patched && !menu_open;
+        shared.direct_pad = settings.direct_pad && !menu_open;
+        shared.draw_slow = settings.draw_slow && !menu_open;
         {  // "Button names in text": the controls the game's text names (ph_dialogue.hpp)
             ph::dialogue::set_enabled(settings.button_text && !rom_patched);
             TextControls tc = text_controls(settings.buttons, settings.pad_play && !rom_patched, settings.stick,
@@ -5293,6 +5342,10 @@ int main(int argc, char** argv) {
             settings.free_cam = want != 0, changed = true;
         if (const int want = ntr::pad::rumble.exchange(-1); want >= 0 && (want != 0) != settings.rumble)
             settings.rumble = want != 0, changed = true;
+        if (const int want = ntr::pad::direct_pad.exchange(-1); want >= 0 && (want != 0) != settings.direct_pad)
+            settings.direct_pad = want != 0, changed = true;
+        if (const int want = ntr::pad::draw_slow.exchange(-1); want >= 0 && (want != 0) != settings.draw_slow)
+            settings.draw_slow = want != 0, changed = true;
         if (const int want = ntr::pad::action_prompt.exchange(-1); want >= 0 && (want != 0) != settings.action_prompt)
             settings.action_prompt = want != 0, changed = true;
         if (const int want = ntr::pad::prompt_style.exchange(-1); want >= 0 && want != settings.prompt_style)

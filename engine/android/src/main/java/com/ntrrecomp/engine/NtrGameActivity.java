@@ -253,6 +253,8 @@ public class NtrGameActivity extends SDLActivity {
             NativeInput.nativeSetSeaCamInvert(prefs.getBoolean("sea_cam_invert", false));
             NativeInput.nativeSetFreeCam(prefs.getBoolean("free_cam", false));
             NativeInput.nativeSetRumble(prefs.getBoolean("rumble", false));
+            NativeInput.nativeSetDirectPad(prefs.getInt("direct_pad", 0));
+            NativeInput.nativeSetDrawSlow(prefs.getBoolean("draw_slow", false));
         }
         NativeInput.nativeSetActionPrompt(prefs.getBoolean("action_prompt", false));  // (both games)
         NativeInput.nativeSetPromptStyle(ScopedPrefs.getPromptStyle(prefs));  // (both games)

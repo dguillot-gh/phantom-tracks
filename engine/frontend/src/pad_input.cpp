@@ -48,6 +48,8 @@ std::atomic<int> sail_speed{-1};
 std::atomic<int> sea_cam_invert{-1};
 std::atomic<int> free_cam{-1};
 std::atomic<int> rumble{-1};
+std::atomic<int> direct_pad{-1};
+std::atomic<int> draw_slow{-1};
 std::atomic<int> action_prompt{-1};
 std::atomic<int> prompt_style{-1};
 std::atomic<int> zelda_move{-1};

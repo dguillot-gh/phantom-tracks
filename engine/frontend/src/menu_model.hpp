@@ -77,6 +77,8 @@ struct MenuState {
     bool sea_cam_invert = false;  // the sea camera turns the other way (ph_boat.hpp)
     bool free_cam = false;     // the right stick orbits the camera on land
     bool rumble = false;       // the controller rumbles when Link is hurt
+    bool direct_pad = false;   // Phantom Hourglass: Direct gamepad mode (ph_direct.hpp), else Classic Button actions
+    bool draw_slow = false;    // Phantom Hourglass: slow down while drawing the Sand of Hours hourglass
     bool action_prompt = false;  // Speak / Read / Lift / Open over what is in front of Link
     int prompt_style = 0;        // ... its look (prompt::Style, action_prompt.hpp)
     // Both games: the game's stylus instructions name the player's keys and buttons (ph_dialogue.hpp, st_dialogue.hpp).
@@ -169,7 +171,7 @@ enum MenuRowId {
     kRowKeyBind0, kRowKeyBindLast = kRowKeyBind0 + kDsButtons - 1, kRowKeyBlow, kRowKeyLid, kRowKeyReset,
     kRowDev0, kRowDevLast = kRowDev0 + ntr::dev::kRowCount - 1,
     kRowInfoBuild, kRowInfoRom, kRowInfoFps, kRowInfoButtons, kRowInfoMenu, kRowUnpaced, kRowDevTab,
-    kRowSailSpeed, kRowSeaCam, kRowFreeCam, kRowRumble, kRowActionPrompt, kRowButtonText, kRowButtonIcons,
+    kRowSailSpeed, kRowSeaCam, kRowFreeCam, kRowRumble, kRowDirectPad, kRowDrawSlow, kRowActionPrompt, kRowButtonText, kRowButtonIcons,
     kRowZeldaMove, kRowKeyZelda, kRowTwoScreen, kRowPromptStyle,
     kMenuRowCount
 };
