@@ -23,6 +23,8 @@ public:
     // Creates the window's OpenGL context (4.3 core, else 3.3 core) on the calling thread and loads its functions.
     bool init(SDL_Window* window, std::string& error);
     void shutdown();
+    // Waits for the display's refresh on each swap (no tearing) or not. The game still paces itself to 59.83 Hz.
+    void set_vsync(bool on);
     // The OpenGL version in use, e.g. "4.6.0 NVIDIA ...".
     std::string version() const { return version_; }
     // The runtime's GPU renderer can run on this context (on a phone: OpenGL ES 3.2, see gles_compat.hpp).

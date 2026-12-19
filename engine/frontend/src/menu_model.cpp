@@ -27,6 +27,7 @@ static_assert(ntr::dev::kRowCount == 13, "a developer row added: give it its key
 
 constexpr int kScales[] = {2, 4, 6, 8};
 constexpr int kWideModes[] = {0, 3, 1, 2};            // the Widescreen row: 4:3 (off), 16:10, 16:9, 21:9
+constexpr int kAutosaveMinutes[] = {0, 5, 10, 15, 30};
 constexpr int kUsaLanguages[] = {-1, 1, 2, 5};        // Auto, English, French, Spanish (AZEE, BKIE)
 constexpr int kEurLanguages[] = {-1, 1, 2, 3, 4, 5};  // ...and German, Italian (AZEP, BKIP)
 const char* const kSongs[5] = {"Song of Awakening", "Song of Healing", "Song of Birds", "Song of Light",
@@ -146,6 +147,15 @@ void game_rows(const MenuState& s, std::vector<MenuRow>& out) {
     out.push_back(toggle(kRowMenuPause, "game.menu_pause", "Pause in this menu", s.menu_pause,
                          "The game waits while this menu is open. Off: it keeps running behind the menu, so a change "
                          "shows live (the game still gets no buttons)."));
+    {
+        int chosen = 0;
+        for (int i = 0; i < 5; i++)
+            if (s.autosave >= kAutosaveMinutes[i]) chosen = i;
+        out.push_back(choice(kRowAutosave, "game.autosave", "Autosave", {"Off", "5 min", "10 min", "15 min", "30 min"},
+                             chosen,
+                             "Saves a state by itself after this many minutes of active play (rotates 3 autosave files "
+                             "in the states folder). Off by default."));
+    }
     if (ph) {
         MenuRow r = toggle(kRowShip, "ship.controls", "Ship controller controls", (s.boat & 1) != 0,
                            "At sea, the ship on buttons, keys and the mouse: go and stop, jump, fire the cannon at the "
@@ -333,6 +343,12 @@ void graphics_rows(const MenuState& s, std::vector<MenuRow>& out) {
                "Smoother 3D motion: each new 3D scene is blended with the one before, so the game's 30 fps 3D moves "
                "faster. Off: as the game draws it. One frame more lag, and more work.");
     out.push_back(std::move(r));
+    {
+        MenuRow v = toggle(kRowVsync, "graphics.vsync", "VSync", s.vsync,
+                           "Waits for the display's refresh before showing a frame, so fast motion does not tear.");
+        v.badge = "PC";
+        out.push_back(std::move(v));
+    }
 #ifdef __SWITCH__
     r = choice(kRowWide, "graphics.wide", "Widescreen", {"4:3"}, 0, "The DS's own shape.");
     r.reason = "Not on Switch yet.";
@@ -776,6 +792,7 @@ MenuResult choose_row(int id, int c, MenuState& s) {
             s.frame_rate = std::clamp(c, 0, 5);
             s.interp = s.frame_rate > 0;
             break;
+        case kRowVsync: s.vsync = c == 1; break;
         case kRowWide:
 #ifdef __SWITCH__
             return MenuResult::None;
@@ -811,6 +828,7 @@ MenuResult choose_row(int id, int c, MenuState& s) {
         case kRowKeyReset: ntr::apply_default_keys(s.buttons); break;
         case kRowUnpaced: s.unpaced = c == 1; break;
         case kRowMenuPause: s.menu_pause = c == 1; break;
+        case kRowAutosave: s.autosave = kAutosaveMinutes[std::clamp(c, 0, 4)]; break;
         case kRowDevTab: s.dev_tab = c == 1; break;
         case kRowSailSpeed:
             if (c < 0 || c > 2 || (c != 0 && s.europe)) return MenuResult::None;

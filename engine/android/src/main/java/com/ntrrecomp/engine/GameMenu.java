@@ -1036,6 +1036,17 @@ final class GameMenu {
             prefs.edit().putBoolean("menu_pause", on).apply();
             NativeInput.nativeSetMenuHold(on);  // (the menu is open: at once)
         });
+        {
+            final int[] mins = {0, 5, 10, 15, 30};
+            final int saved = prefs.getInt("autosave", 0);
+            int autoChosen = 0;
+            for (int i = 0; i < mins.length; i++) if (saved >= mins[i]) autoChosen = i;
+            choiceRow(list, "game.autosave", null, new String[] {"Off", "5 min", "10 min", "15 min", "30 min"},
+                    autoChosen, null, i -> {
+                        prefs.edit().putInt("autosave", mins[i]).apply();
+                        NativeInput.nativeSetAutosave(mins[i]);
+                    });
+        }
 
         if (ph) {
             toggleRow(list, "ship.controls", null, prefs.getBoolean("ship_controls", true), on -> {
