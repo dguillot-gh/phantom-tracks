@@ -7,6 +7,7 @@ ph GAME main game.quit action Quit the game
 ph GAME main game.language choice Language
 ph GAME main game.lid action Close and open the DS lid
 ph GAME main game.menu_pause toggle Pause in this menu
+ph GAME main game.clock choice DS clock
 ph GAME main ship.controls toggle Ship controller controls
 ph GAME main ship.sail_speed choice Sailing speed
 ph GAME main ship.sea_camera choice Sea camera
@@ -34,6 +35,7 @@ ph CONTROLS main controls.button_icons toggle Button icons
 ph CONTROLS main controls.stick choice Left stick
 ph CONTROLS main controls.pointer_speed choice Pointer speed
 ph CONTROLS main controls.choice_select toggle Choices with D-pad
+ph CONTROLS main controls.mouse choice Mouse edge
 ph CONTROLS main controls.free_camera toggle Free camera
 ph CONTROLS main controls.rumble toggle Rumble
 ph CONTROLS main controls.aim_mode choice Item aiming
@@ -99,6 +101,7 @@ st GAME main game.quit action Quit the game
 st GAME main game.language choice Language
 st GAME main game.lid action Close and open the DS lid
 st GAME main game.menu_pause toggle Pause in this menu
+st GAME main game.clock choice DS clock
 st GAME main train.controls toggle Train button controls
 st GAME main train.detent toggle Stop before reverse
 st GAME main train.queue toggle Choose switch ahead
@@ -129,6 +132,7 @@ st CONTROLS main controls.button_icons toggle Button icons
 st CONTROLS main controls.stick choice Left stick
 st CONTROLS main controls.pointer_speed choice Pointer speed
 st CONTROLS main controls.choice_select toggle Choices with D-pad
+st CONTROLS main controls.mouse choice Mouse edge
 st CONTROLS main controls.aim_mode choice Item aiming
 st CONTROLS main controls.aim_speed choice Aim speed
 st CONTROLS main controls.item_hold choice Item hold

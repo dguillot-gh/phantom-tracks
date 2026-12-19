@@ -2,6 +2,7 @@
 #pragma once
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <memory>
@@ -95,6 +96,7 @@ public:
     VideoSettings video() const override { return video_; }
     void set_fast_cart(bool on) override;
     void set_cpu_speed(int multiplier) override { pending_cpu_speed_ = multiplier; }
+    void set_clock(int hour) override { pending_clock_ = hour; }
     unsigned render_between(double x) override;
     void set_layer_jobs(const LayerJob* jobs, int count) override {
         layer_jobs_.set(jobs, count, video_.renderer != Renderer::Software);
@@ -241,6 +243,10 @@ private:
     bool video_applied_ = false;
     int pending_cpu_speed_ = 0;  // requested by set_cpu_speed() (0 = no change)
     void apply_cpu_speed(int multiplier);
+    static constexpr int kNoClock = -3;
+    std::atomic<int> pending_clock_{kNoClock};  // requested by set_clock()
+    int clock_ = kClockLeft;                    // in use
+    void apply_clock(int hour);
 
     uint32_t buttons_ = 0, presses_ = 0;  // held, and gone down since the last frame (from set_buttons)
     InputLatch latch_;                     // so that the game's 30 Hz reads see every press and release

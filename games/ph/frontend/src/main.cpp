@@ -83,6 +83,8 @@
 #include "renderer_choice.hpp"
 #include "pad_icons.hpp"
 #include "pad_input.hpp"
+#include "stylus.hpp"
+#include "touch_turns.hpp"
 #include "perf_log.hpp"
 #include "ph_stick.hpp"
 #include "perf_hint.hpp"
@@ -384,6 +386,8 @@ struct Settings {
     int fixes = 0;        // 3D fixes, bits: 1 fewer seams (GPU renderer's better polygons), 2 stable textures (no warp)
     int language = kLangAuto;  // DS firmware language: -1 auto (system locale), 0-5 explicit DS code
     bool menu_pause = true;    // the game waits while the menu is open (Pause in this menu)
+    int clock = -1;            // the DS's clock: -1 computer's time, 0-23 hour
+    int mouse = 2;             // where the mouse may go during play (MouseFrame): 0 free, 1 drag, 2 always
     bool hd_text = false; // render OBJ dialogue text with an embedded vector TrueType font
     int frame_rate = 0;   // 3D frame rate: 0 Off, 1 60, 2 120, 3 144, 4 165, 5 240
     bool interp = false;  // 3D at 60 fps: the game's 30 fps 3D blended (synced with frame_rate > 0)
@@ -452,6 +456,8 @@ Settings load_settings(const fs::path& p) {
         }
         else if (k == "fixes") s.fixes = std::clamp(std::atoi(v.c_str()), 0, 3);
         else if (k == "menu_pause") s.menu_pause = v != "0";
+        else if (k == "clock") s.clock = v == "auto" ? -1 : std::clamp(std::atoi(v.c_str()), 0, 23);
+        else if (k == "mouse") s.mouse = v == "free" ? 0 : v == "drag" ? 1 : 2;
         else if (k == "language") {
             const int parsed = parse_language(v);
             if (parsed >= kLangAuto) s.language = parsed;
@@ -532,6 +538,8 @@ void save_settings(const fs::path& p, const Settings& s) {
     f << "fixes=" << s.fixes << "\n";
     f << "language=" << language_name(s.language) << "\n";
     f << "menu_pause=" << (s.menu_pause ? 1 : 0) << "\n";
+    f << "clock=" << (s.clock < 0 ? std::string("auto") : std::to_string(s.clock)) << "\n";
+    f << "mouse=" << (s.mouse == 0 ? "free" : s.mouse == 1 ? "drag" : "screen") << "\n";
     f << "hd_text=" << (s.hd_text ? 1 : 0) << "\n";
     f << "frame_rate=" << s.frame_rate << "\n";
     f << "sail_speed=" << s.sail_speed << "\n";
@@ -787,6 +795,7 @@ struct Shared {
     // Save states: a slot to save to or load (1-12, 0 none), asked for by the main thread or the phone's menu; a line
     // of text shown over the game for a moment ("Saved to slot 3"); a count of changes to the slots' files.
     std::atomic<int> state_save{0}, state_load{0};
+    std::atomic<int> clock{-1};
     fs::path state_dir;
     // Dev states (developer: dev_states.hpp): the folder, a quick save (1) or the newest one back (2) asked for by the
     // menu or a test script, and how many are kept (for the menu).
@@ -1415,12 +1424,19 @@ public:
             deck_hold_ = 0;
             on_boat_ = boat_going_ = false;
         }
+        ntr::Touch stick_touch;
         if (live && s_.stick_on.load() && !pad_play && !pointing) {  // (a finger on the touch screen comes first; with Button
                                                           // actions the stick is theirs, ph_pad_hooks.cpp)
-            const float sx = touching ? 0.0f : float(s_.stick_x.load()) / 1000.0f;
-            const float sy = touching ? 0.0f : float(s_.stick_y.load()) / 1000.0f;
+            const float sx = float(s_.stick_x.load()) / 1000.0f;
+            const float sy = float(s_.stick_y.load()) / 1000.0f;
             int x = 0, y = 0;
-            if (stick_.touch_for(*rt_, sx, sy, x, y)) touching = true, tx = x, ty = y;
+            if (turns_.stick_free(touching) && stick_.touch_for(*rt_, sx, sy, x, y))
+                stick_touch = {true, x, y};
+        }
+        if (!live || ntr::pad::menu_hold.load()) turns_.drop();
+        else {
+            const ntr::Touch merged = turns_.frame({touching, tx, ty}, stick_touch);
+            touching = merged.down, tx = merged.x, ty = merged.y;
         }
         if (s_.shot_request.exchange(false)) {
             std::error_code ec;
@@ -1434,6 +1450,9 @@ public:
             start_load(slot);
         }
         if (const int slot = s_.state_save.exchange(0)) start_save(slot);
+        if (const int h = ntr::pad::clock_hour.exchange(-2); h >= -1) s_.clock = h;
+        if (const int h = s_.clock.load(std::memory_order_relaxed); h != clock_chosen_ && rt_)
+            rt_->set_clock(clock_chosen_ = h);
         if (const int slot = s_.state_load.exchange(0)) start_load(slot);
         if (const int want = s_.dev_state_req.exchange(0)) {
             if (want == 1) start_save(kDevSlot);
@@ -2453,6 +2472,8 @@ private:
             ms.compute = view.compute;
             ms.language = view.language;
             ms.menu_pause = view.menu_pause;
+            ms.clock = view.clock;
+            ms.mouse = view.mouse;
             ms.dev_tab = view.dev;
             ms.europe = s_.europe;
             ms.hd_text = view.hd_text;
@@ -2668,6 +2689,8 @@ private:
     std::chrono::steady_clock::time_point next_{};
     ntr::GlPresenter* gl_ = nullptr;  // (null: the phone's fallback, the main thread draws)
     ph::Stick stick_;
+    ntr::TouchTurns turns_;
+    int clock_chosen_ = -2;
     ph::actions::Layout play_;    // Button actions (ph_actions.hpp)
     ntr::VehicleRaw vraw_;  // the vehicle controls' input this frame (on_frame)
     ntr::TouchSeq seq_;  // the vehicle controls' taps and drags, first in the touch chain (on_frame)
@@ -2922,6 +2945,7 @@ int SDLCALL game_thread(void* p) {
             if (a->keep_rom) rom = a->rom;
             else rom = std::move(a->rom);
             ntr::RuntimeOptions options = a->options;
+            options.clock = a->shared->clock.load(std::memory_order_relaxed);
             std::unique_ptr<ntr::Runtime> rt = ntr::Runtime::create(std::move(rom), a->code, *a->host, std::move(options));
             a->host->attach(rt.get());
             a->shared->started = 1;
@@ -3923,6 +3947,7 @@ int main(int argc, char** argv) {
                      rom_patched ? "off (its own controls)" : force_hooks ? "on (testing)" : "on (they take over)");
     Shared shared;
     shared.view = settings;
+    shared.clock = settings.clock;
     shared.europe = is_europe;
     shared.rom_patched = rom_patched;
     // The menu's pictures and the action prompt's bubble, from this ROM (nothing of the game's art is in the program:
@@ -4099,10 +4124,13 @@ int main(int argc, char** argv) {
 #endif
     bool map_capture = false;  // a left press began on the minimap (PC): the game's touch screen does not get it
     bool menu_open = false;
+    ntr::Stylus stylus;
+    ntr::PointRect last_mouse_rect;
     // Sends the settings (and the menu) to the game thread; `video`: the renderer changed too.
     auto publish = [&](bool video) {
         std::lock_guard<std::mutex> lock(shared.view_mutex);
         shared.view = settings;
+    shared.clock = settings.clock;
 #ifndef __ANDROID__
         shared.menu_open = menu.open;
         ntr::pad::menu_hold = menu.open && settings.menu_pause;  // (the game waits: Pause in this menu)
@@ -4141,6 +4169,8 @@ int main(int argc, char** argv) {
         ms.compute = settings.compute;
         ms.language = settings.language;
         ms.menu_pause = settings.menu_pause;
+        ms.clock = settings.clock;
+        ms.mouse = settings.mouse;
         ms.europe = is_europe;
         ms.hd_text = settings.hd_text;
         ms.unpaced = ntr::pad::unpaced.load();
@@ -4240,6 +4270,9 @@ int main(int argc, char** argv) {
         settings.compute = ms.compute;
         settings.language = ms.language;
         settings.menu_pause = ms.menu_pause;
+        settings.clock = ms.clock;
+        settings.mouse = ms.mouse;
+        shared.clock = settings.clock;
         settings.dev = ms.dev_tab;
         if (const bool now = dev_arg || settings.dev; now != dev) {  // (INFO: Developer tab)
             dev = now;
@@ -5526,11 +5559,22 @@ int main(int argc, char** argv) {
                           shared.single_hud.to_ds(mx, my, moved_x, moved_y);  // (the one-camera scene's HUD)
         }
         if (moved_touch) down = false;
-        if (!on_touch && down && views.bottom_shown && views.bottom.w > 0 &&
-            (touch_latched || views.bottom.contains(mx, my))) {
-            touch_latched = true;
-            on_touch = true, touch_rect = views.bottom;
+        const ntr::Rect* touch_view = ntr::touch_screen(views);
+        if (!on_touch && stylus.update(down, touch_view, mx, my))
+            on_touch = touch_latched = true, touch_rect = *touch_view;
+#ifndef __ANDROID__
+        {
+            const ntr::PointRect want = ntr::mouse_frame(
+                ntr::mouse_mode(ntr::MouseFrame(settings.mouse), false), views, density,
+                !menu_open && !map_capture && SDL_GetMouseFocus() == window && !shared.aim_active.load(),
+                stylus.dragging());
+            if (want != last_mouse_rect) {
+                last_mouse_rect = want;
+                const SDL_Rect r{want.x, want.y, want.w, want.h};
+                SDL_SetWindowMouseRect(window, want.w > 0 ? &r : nullptr);
+            }
         }
+#endif
         bool touching = false;
         if (on_touch) {
             touching = true;
