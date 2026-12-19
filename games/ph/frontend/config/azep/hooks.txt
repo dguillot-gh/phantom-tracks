@@ -46,3 +46,23 @@ ov005 0210bdf4 at      ph_pad_lever_hold =ebfe932e # LinkStateFollow, a pull ste
 # loaded, and every message looked up through its record.
 main 020372f0 before  ph_bmg_load              # BMGGroups::func_020372f0 (Load: this, BMGFileIndex, heap)
 main 02037258 before  ph_bmg_entry             # BMGFileInfo::func_02037258 (GetEntryINF1: this, message)
+
+# Direct gamepad mode (frontend/src/ph_direct.cpp) and mic meters (ph_hooks.cpp).
+ov000 020af538 before  ph_direct_frame          # PlayerControl::func_ov00_020af538: its update
+ov000 020b0328 instead ph_direct_angle          # PlayerControl::GetTouchAngle
+ov000 020b0240 instead ph_direct_aim_world      # PlayerControl::UpdateAimWorld: where the hammer flies
+ov000 020b034c instead ph_direct_speed          # PlayerControl::func_ov00_020b034c: how fast Link is to go
+ov000 020b0b0c instead ph_direct_attack         # PlayerControl::func_ov00_020b0b0c: the attack drawn
+ov000 020b12d0 instead ph_direct_roll           # PlayerControl::func_ov00_020b12d0: a roll drawn
+ov000 020af778 instead ph_direct_tap            # PlayerControl::func_ov00_020af778: what was tapped
+ov000 020b049c instead ph_direct_throw          # PlayerControl::func_ov00_020b049c: where to throw
+ov000 020b05e8 instead ph_direct_put            # PlayerControl::func_ov00_020b05e8: where to put down
+ov000 020b0ab4 instead ph_direct_let_go         # PlayerControl::CheckNotTouching
+ov000 020b0778 instead ph_direct_drag           # PlayerControl::func_ov00_020b0778: what is grabbed, pushed or pulled
+ov000 020b13c4 instead ph_direct_away           # PlayerControl::func_ov00_020b13c4: the stylus held away (down from a post)
+ov014 0213f37c before  ph_direct_face           # PlayerLink::func_ov014_0213f37c: after Link's update
+ov000 020b134c instead ph_direct_rub            # PlayerControl::IsTouchingFast: the stylus rubs
+ov000 020d6aa4 instead ph_mic_breath            # the microphone: how hard it is blown into, each frame
+ov000 020d869c instead ph_mic_loud              # and how loud it is
+ov000 020af454 instead ph_direct_fast           # PlayerControl::CheckTouchFast: the same, asked otherwise
+ov000 020aabd8 instead ph_direct_hands          # LinkStateInteract::vfunc_20: what is in his hands, put down
