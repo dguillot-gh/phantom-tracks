@@ -16,8 +16,9 @@
 namespace ph {
 namespace {
 
-constexpr uint32_t kOamMgrEngineA = 0x02063DECu;
-constexpr uint32_t kOamMgrEngineB = 0x020660C0u;
+// (the game's OAM manager of each 2D engine: the second is 0x22D4 after the first)
+constexpr uint32_t kOamMgrUsa = 0x02063DECu, kOamMgrEurope = 0x02063E4Cu, kOamMgrStep = 0x22D4u;
+uint32_t g_oam_mgr = kOamMgrUsa;  // (set before the game runs)
 constexpr uint32_t kSingleEngineFlag = 0x027E0C54u;
 constexpr uint32_t kDispCntA = 0x04000000u;
 constexpr uint32_t kDispCntB = 0x04001000u;
@@ -216,6 +217,8 @@ bool is_whitespace(uint16_t cp) {
 }
 
 }  // namespace
+
+void set_text_release(bool europe) { g_oam_mgr = europe ? kOamMgrEurope : kOamMgrUsa; }
 
 void set_hd_text_enabled(bool enabled) {
     g_enabled.store(enabled, std::memory_order_relaxed);
@@ -489,8 +492,8 @@ extern "C" void ph_text_obj_draw(NtrCpu* c) {
 // Commits each 2D engine's pending HD text list at exact OAM flush time and resolves live OBJ palette & brightness.
 extern "C" void ph_text_oam_flush(NtrCpu* c) {
     int engine = -1;
-    if (c->r[0] == ph::kOamMgrEngineA) engine = 0;
-    else if (c->r[0] == ph::kOamMgrEngineB) engine = 1;
+    if (c->r[0] == ph::g_oam_mgr) engine = 0;
+    else if (c->r[0] == ph::g_oam_mgr + ph::kOamMgrStep) engine = 1;
     else return;
 
     const uint32_t dispcnt = ntr_rd32(c, engine == 0 ? ph::kDispCntA : ph::kDispCntB);
