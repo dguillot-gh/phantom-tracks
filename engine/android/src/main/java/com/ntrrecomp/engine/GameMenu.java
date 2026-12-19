@@ -1295,6 +1295,10 @@ final class GameMenu {
             prefs.edit().putBoolean("choice_select", on).apply();
             NativeInput.nativeSetChoiceSelect(on);
         });
+        toggleRow(list, "controls.start_hold", null, prefs.getBoolean("start_hold", false), on -> {
+            prefs.edit().putBoolean("start_hold", on).apply();
+            NativeInput.nativeSetStartHold(on);
+        });
         if (ph) {
             // (the free camera: the USA release's addresses only, games/ph/frontend/src/ph_freecam.hpp)
             final boolean eur = LauncherLook.isEuropeRom(gameFilesDir(), cfg.romRelPath, cfg.europeGameCode);

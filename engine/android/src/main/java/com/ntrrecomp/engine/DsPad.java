@@ -586,6 +586,7 @@ public final class DsPad extends View {
                 }
                 invalidate();
             }
+            if (menu != null && !menu.isOpen() && NativeInput.nativeTakeStartMenuRequest()) menu.open();
             postDelayed(this, 100);
         }
     };
