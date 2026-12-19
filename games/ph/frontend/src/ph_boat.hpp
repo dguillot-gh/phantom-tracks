@@ -43,6 +43,7 @@ constexpr int kFireGap = 15;         // frames between two shots (the cannon tak
 struct Addresses {
     uint32_t oam_lo = 0, oam_hi = 0;  // main RAM: the range scanned for the lever's sprite
     uint32_t salvage = 0;             // main RAM: the salvage arm's slider (USA, Europe; 0: not measured)
+    bool is_eu = false;               // "AZEP" Europe (vtable checks where needed)
 };
 Addresses addresses_for(const std::string& game_code, int revision);  // "AZEE" USA, "AZEP" Europe (two states)
 void set_release(const std::string& game_code, int revision);
@@ -136,5 +137,90 @@ private:
     bool down_ = false;
     float x_ = 0, y_ = 0;  // the touch, as an offset from the slider's centre
 };
+
+// The treasure hunt's crane with two sticks (DTCM 0x027E0F90, works on both USA and Europe): left stick steers
+// horizontally and holds position when released; right stick picks slow / normal / fast gear. Grabs the lever where it
+// sits and re-grabs if knocked loose.
+class CraneSticks {
+public:
+    static constexpr uint32_t kScreen = 34;
+    static constexpr int kMiddle = 128, kLever = 179, kEnd = 49;
+    static constexpr int kSlow = -24, kFast = 8;
+    static constexpr float kAlong = 1.5f;
+    static constexpr float kPushed = 0.45f, kLet = 0.3f;
+    static constexpr int kGrabs = 5;
+    static constexpr int kLost = 16, kWaits = 3;
+    static constexpr int kRests = 8;
+    struct In {
+        bool active = false;
+        int lever = 0, gear = 0;
+        float along = 0, speed = 0;
+        float dead = 0.22f;
+    };
+
+    ntr::TouchPoint step(const In& in);
+    void reset() { *this = {}; }
+    bool down() const { return down_; }
+
+private:
+    bool down_ = false;
+    int held_ = 0, lost_ = 0, wait_ = 0, rest_ = 0, gear_ = 0;
+    float x_ = 0;
+};
+
+// Reads the crane actor from DTCM 0x027E0F90 when screen == CraneSticks::kScreen (USA and Europe).
+CraneSticks::In read_crane(uint32_t screen, bool blocked, const std::function<uint32_t(uint32_t)>& peek);
+
+// The ship's wheel (Ghost Ship chase / fog): left stick X turns it with repeated strokes along its top.
+class HelmSticks {
+public:
+    static constexpr int kMiddle = 128, kTop = 165, kHalf = 45;
+    static constexpr int kLift = 2;
+
+    ntr::TouchPoint step(bool active, float x, float dead = 0.22f);
+    void reset() { at_ = -1, up_ = 0; }
+    bool down() const { return at_ >= 0 && up_ == 0; }
+
+private:
+    float at_ = -1;
+    int up_ = 0;
+};
+
+// Returns true when the sea HUD shows only Go/Stop (no Course or Jump buttons -> Ghost Ship wheel).
+bool is_helm(int course, uint32_t screen, bool blocked, const std::function<uint32_t(uint32_t)>& peek);
+
+// The fishing rod from the ship: right stick down pulls, left stick winds in a circle, and Ask reports what the
+// gauge wants (Pull or Wind).
+class FishSticks {
+public:
+    static constexpr int kMiddleX = 128, kMiddleY = 96, kRound = 56;
+    static constexpr int kTop = 40, kBottom = 180, kStroke = 16;
+    static constexpr float kPushed = 0.5f, kLet = 0.3f;
+    static constexpr int kLow = -25;
+    static constexpr int kSettles = 10;
+    enum class Ask { None, Pull, Wind };
+    struct In {
+        bool active = false;
+        float lx = 0, ly = 0, rx = 0, ry = 0;
+        int gauge = 0;
+    };
+    struct Out {
+        ntr::TouchPoint touch;
+        Ask ask = Ask::None;
+    };
+
+    Out step(const In& in);
+    void reset() { *this = {}; }
+
+private:
+    bool pulling_ = false, winding_ = false;
+    int y_ = kTop;
+    Ask ask_ = Ask::None;
+    int settle_ = 0;
+};
+
+// Reads the fishing state and gauge from DTCM 0x027E0F90 (checks AZEP vtable 0x0218AAAC when a.is_eu).
+FishSticks::In read_fishing(const Addresses& a, int course, uint32_t screen, bool lever_on, bool blocked,
+                            const std::function<uint32_t(uint32_t)>& peek);
 
 }  // namespace ph::boat

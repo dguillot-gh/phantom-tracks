@@ -2,6 +2,7 @@
 #pragma once
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <memory>
@@ -13,6 +14,7 @@
 #include "NDS.h"
 #include "fiber.hpp"
 #include "gl_between.hpp"
+#include "gl_cinema.hpp"
 #include "input_latch.hpp"
 #include "layer_jobs.hpp"
 #include "vblank_count.hpp"
@@ -95,6 +97,8 @@ public:
     VideoSettings video() const override { return video_; }
     void set_fast_cart(bool on) override;
     void set_cpu_speed(int multiplier) override { pending_cpu_speed_ = multiplier; }
+    void set_clock(int hour) override { pending_clock_ = hour; }
+    void set_cinema(int bars, int depth_of_field) override;
     unsigned render_between(double x) override;
     void set_layer_jobs(const LayerJob* jobs, int count) override {
         layer_jobs_.set(jobs, count, video_.renderer != Renderer::Software);
@@ -241,6 +245,10 @@ private:
     bool video_applied_ = false;
     int pending_cpu_speed_ = 0;  // requested by set_cpu_speed() (0 = no change)
     void apply_cpu_speed(int multiplier);
+    static constexpr int kNoClock = -3;
+    std::atomic<int> pending_clock_{kNoClock};
+    int clock_ = kClockLeft;
+    void apply_clock(int hour);
 
     uint32_t buttons_ = 0, presses_ = 0;  // held, and gone down since the last frame (from set_buttons)
     InputLatch latch_;                     // so that the game's 30 Hz reads see every press and release
@@ -277,6 +285,7 @@ private:
     // GX command streams: frame interpolation, --gx-probe, --gx-check.
     std::unique_ptr<gx::Streams> gx_;
     std::unique_ptr<GlBetween> between_;
+    std::unique_ptr<GlCinema> cinema_;    // bars and depth of field (set_cinema)
     LayerJobs layer_jobs_;  // the Single layout's layer renders (layer_jobs.hpp)  // frames between emulated frames (display_rate)
     double perf_host_s_ = 0, perf_max_s_ = 0;
     u64 perf_steps_mark_ = 0, perf_calls_mark_ = 0;

@@ -892,13 +892,13 @@ final class LauncherLook {
         }
 
         if (settingsCategory == 0) { // Display
-            final String[] scr = {"Touch", "Top", "Both", "Single"};
-            final int sIdx = Math.max(0, Math.min(3, sp.getInt("screen", 0)));
+            final String[] scr = {"Touch", "Top", "Both", "Single", "Auto"};
+            final int sIdx = Math.max(0, Math.min(4, sp.getInt("screen", 0)));
             stepperRow(rows, "Screen layout", scr[sIdx], accent, () -> {
-                ScopedPrefs.putInt(a, registry, settingsScope, "screen", (sIdx + 3) % 4);
+                ScopedPrefs.putInt(a, registry, settingsScope, "screen", (sIdx + 4) % 5);
                 host.onRefresh();
             }, () -> {
-                ScopedPrefs.putInt(a, registry, settingsScope, "screen", (sIdx + 1) % 4);
+                ScopedPrefs.putInt(a, registry, settingsScope, "screen", (sIdx + 1) % 5);
                 host.onRefresh();
             });
             toggleRow(rows, "Portrait (stacked screens)", sp.getBoolean("portrait", false), accent, v -> {
@@ -917,6 +917,12 @@ final class LauncherLook {
                 ScopedPrefs.putBoolean(a, registry, settingsScope, "hd_text", v);
                 host.onRefresh();
             });
+            if (cfg.boatControls) {
+                toggleRow(rows, "Showcase", sp.getBoolean("showcase", false), accent, v -> {
+                    ScopedPrefs.putBoolean(a, registry, settingsScope, "showcase", v);
+                    host.onRefresh();
+                });
+            }
         } else if (settingsCategory == 1) { // Graphics
             final boolean gpu = sp.getBoolean("gpu", cfg.gpuDefault);
             // Software or OpenGL (Compute is for developers only: --renderer compute).
@@ -1482,7 +1488,8 @@ final class LauncherLook {
                 {"melonDS (GPLv3)", "ARM7, GPU, and audio core emulation"},
                 {"SDL3", "Cross-platform windowing, rendering, and input"},
                 {"TinyCC", "Embedded runtime C compiler for ROM modules"},
-                {"Inter Font", "UI and HD dialogue typography"},
+                {"Inter Font", "UI typography"},
+                {"RocknRoll One Font", "HD dialogue typography"},
                 {"stb_truetype", "Single-header TrueType font rasterizer"},
         };
         for (String[] c : credits) {
@@ -1530,7 +1537,7 @@ final class LauncherLook {
                 {"melonDS", "For the parts of the DS that are not recompiled."},
         }, null);
         aboutCard(wrap, "Open source parts", new String[][]{
-                {"Libraries and tools", "TinyCC, LLVM clang and lld, SDL, stb, font8x8, hqx, Hyllian's xBR work, the Inter font, and Kenney's Input Prompts."},
+                {"Libraries and tools", "TinyCC, LLVM clang and lld, SDL, stb, font8x8, hqx, Hyllian's xBR work, the Inter and RocknRoll One fonts, and Kenney's Input Prompts."},
                 {"Android and Windows compiler builds", "Work from Termux and llvm-mingw, with libxml2, zlib, Zstandard, libffi and GNU libiconv."},
         }, "This is an unofficial fan project. It is not made by, affiliated with or endorsed by Nintendo. "
                 + "No game code, art, music or other game data comes with this program. Each game is built on "

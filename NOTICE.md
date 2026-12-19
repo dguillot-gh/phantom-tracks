@@ -32,6 +32,32 @@ by both games and came in with the port of features from PH-PC-Recomp.
 | The buttons and keys as icons (`engine/frontend/res/fonts/KenneyInputPrompts.ttf`, made from the pack's fonts by `engine/tools/make_button_icons.py`: only the icons used) and the controller illustrations on the PC launcher's mapping page (`engine/frontend/res/controller_switch_pro.png` and `controller_xbox_series.png`, the pack's Switch Pro and Xbox Series pads rendered at 1024 from its vector files, as the pack has them) | [Input Prompts](https://kenney.nl/assets/input-prompts) 1.5A by Kenney (kenney.nl) | CC0 1.0 (`engine/frontend/res/fonts/KenneyInputPrompts-License.txt`) |
 
 | The train touch overhaul's state separation, one-pen ownership, complete held gestures and readback-never-assumed lessons (`engine/frontend/src/touch_zones.*`, `vehicle_input.*`, `games/st/frontend/src/st_train.*`, `main.cpp`) | the shape and lessons of the train layer in [ST-PC-Recomp](https://github.com/LinkFarore/ST-PC-Recomp) by LinkFarore (`runtime/src/assist_st.c` train frame, gestures and camera, commit 7bb67e4), changed for direct multitouch: the picture is the stylus, edges latch, assists are additions; no code, coordinates or addresses taken, and none of its third-party parts | GPL-2.0-or-later |
+| Hold Start for menu (`engine/frontend/src/start_hold.hpp`: tap passes Start to the game, 1.5 s hold opens the port menu) | [PH-Recomp](https://github.com/Vizpok/phantom-hourglass-recomp) by Vizpok (`frontend/src/start_hold.hpp`, commit `093d56b` / `b72356d`) | GPL-3.0 |
+
+| Dynamic screens (`Layout::Auto`: `engine/frontend/src/auto_settle.hpp`, `cameras.hpp`, `auto_views`/`split_views` in `layout.hpp`, small-screen/right-click swap in `main.cpp`) | [phantom-hourglass-recomp](https://github.com/Vizpok/phantom-hourglass-recomp) by Vizpok (`frontend/src/auto_settle.hpp`, `cameras.hpp`, `layout.hpp`, commit b72356d) | GPL-3.0-or-later |
+
+| `CraneSticks`, `HelmSticks`, `FishSticks` (`games/ph/frontend/src/ph_boat.hpp`, `ph_boat.cpp`), and `Pointer` pen leash (`engine/frontend/src/pointer.hpp`) | [Vizpok/phantom-hourglass-recomp](https://github.com/Vizpok/phantom-hourglass-recomp) (`pc-improvements` `b72356d`: `crane.hpp`, `fishing.hpp`, `direct_touch.hpp`) | GPL-3.0 |
+
+| Direct gamepad mode (`games/ph/frontend/src/direct_rules.hpp`, `ph_direct.hpp`, `ph_direct.cpp`), `ph_mic_breath` / `ph_mic_loud` (`games/ph/frontend/src/ph_hooks.cpp`), and Sand of Hours slow-mo (`hourglass_asked` in `games/ph/frontend/src/main.cpp`) | [Vizpok/phantom-hourglass-recomp](https://github.com/Vizpok/phantom-hourglass-recomp) (`pc-improvements` `b72356d`) | GPL-3.0 |
+
+| `GamePause` (`engine/frontend/src/game_pause.hpp`) and `Frame::veiled` (`engine/runtime/src/runtime.cpp`) | [Vizpok/phantom-hourglass-recomp](https://github.com/Vizpok/phantom-hourglass-recomp) (`pc-improvements` `b72356d`: `game_pause.hpp`, `runtime.cpp`) | GPL-3.0 |
+
+| `kParamCounts`, `Pairs` caching (`engine/runtime/src/gx_match.hpp`, `gx_match.cpp`), and 20 Hz `fill` (`engine/runtime/src/gx_stream.hpp`, `gx_stream.cpp`) | [Vizpok/phantom-hourglass-recomp](https://github.com/Vizpok/phantom-hourglass-recomp) (`pc-improvements` `b72356d`) | GPL-3.0 |
+
+| ROM sprite/NFTR atlas loader, Showcase panel, and SandGlass (`engine/frontend/src/rom_sprites.*`, `GlPresenter::sprite`/`rom_text`/`soft_shadow`, `games/ph/frontend/src/sand_glass.hpp`, `draw_showcase` in `games/ph/frontend/src/main.cpp`) | [phantom-hourglass-recomp](https://github.com/Vizpok/phantom-hourglass-recomp) by Vizpok (`pc-improvements`, commit `b72356d`) | GPL-3.0-or-later |
+
+| Evenly spaced HD text layout (`engine/frontend/src/hd_layout.hpp`, `GlPresenter::draw_hd_text` in `gl_present.cpp`) and Europe ROM (`AZEP`) HD text support (`games/ph/frontend/src/ph_text.cpp`, `ph_hooks.cpp`, `games/ph/frontend/config/azep/hooks.txt`) | [PH-Recomp](https://github.com/Vizpok/phantom-hourglass-recomp) by Vizpok (`frontend/src/hd_layout.hpp`, `gl_present.cpp`, `ph_text.cpp`, `frontend/config/azep/hooks.txt`, commit `664f257` / `b72356d`) | GPL-3.0 |
+
+| DS clock setting (`Runtime::set_clock` in `engine/runtime/`, `game.clock` in `menu_model.cpp` and Android `GameMenu.java`) | [PH-Recomp](https://github.com/Vizpok/phantom-hourglass-recomp) by Vizpok (`runtime/src/runtime.cpp` `apply_clock`, `frontend/src/menu.cpp` `clock_hour`, commit `093d56b` / `b72356d`) | GPL-3.0 |
+
+| Intel macOS x86-64 fiber context switch (`engine/runtime/src/fiber.cpp`) | [spirit-tracks-recomp](https://github.com/jeremie84tr/spirit-tracks-recomp) by jeremie84tr (commit `7ac58ea`) | GPL-3.0 |
+
+| Stable UV subdivision winding check and geometry-engine timing restore (`engine/third_party/ffcc_stable_uv.inc`) | [spirit-tracks-recomp](https://github.com/jeremie84tr/spirit-tracks-recomp) by jeremie84tr (commit `220d540`) | GPL-3.0 |
+
+| `engine/frontend/src/font8x8_ext_latin.h` (extended Latin-1 8x8 glyphs U+00A0–U+00FF for the fallback/toast font) | [font8x8](https://github.com/dhepper/font8x8) by Daniel Hepper, after the IBM VGA fonts (via [PH-Recomp](https://github.com/Vizpok/phantom-hourglass-recomp) `b72356d`) | public domain |
+| Spanish UI & Achievements (`engine/frontend/src/tr.hpp`, `games/ph/frontend/src/achievements_es.hpp`, Spanish menu and achievement toast strings) | [PH-Recomp](https://github.com/Vizpok/phantom-hourglass-recomp) by Vizpok (`frontend/src/tr.hpp`, `frontend/src/achievements_es.hpp`, commit `664f257` / `b72356d`), adapted for Phantom Tracks' UTF-8 menu, Spirit Tracks, and Android | GPL-3.0 |
+| 3D interpolation eye-preserving camera blend (`engine/runtime/src/gx_match.cpp`) | [phantom-hourglass-recomp](https://github.com/Vizpok/phantom-hourglass-recomp) by Vizpok (`runtime/src/gx_match.cpp`, `pc-improvements` commit `1917620` / `b72356d`) | GPL-3.0 |
+| 3D interpolation false-cut fix far from world origin (`camera_jumped` in `engine/runtime/src/gx_match.cpp`) | [spirit-tracks-recomp](https://github.com/jeremie84tr/spirit-tracks-recomp) by jeremie84tr (commit `0b311c3`) | GPL-3.0 |
 
 GPL-2.0-or-later, LGPL-2.1-or-later and MIT code may be combined in a GPL-3.0 program; each file keeps its own notice.
 [`docs/st_assist_triage.md`](docs/st_assist_triage.md) records what was and was not taken from PH-PC-Recomp's Spirit

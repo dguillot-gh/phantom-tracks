@@ -1026,8 +1026,11 @@ final class GameMenu {
         final String now = prefs.getString("language", "auto");
         int chosen = 0;
         for (int i = 0; i < values.length; i++) if (values[i].equals(now)) chosen = i;
-        choiceRow(list, "game.language", null, names, chosen, null,
-                i -> prefs.edit().putString("language", values[i]).apply());
+        choiceRow(list, "game.language", null, names, chosen, null, i -> {
+            final String v = values[i];
+            prefs.edit().putString("language", v).apply();
+            NativeInput.nativeSetUiSpanish("es".equals(v) || ("auto".equals(v) && "es".equals(Locale.getDefault().getLanguage())));
+        });
         actionRow(list, "game.lid", null, null, false, () -> {
             close();
             NativeInput.nativePulseLid();
@@ -1036,6 +1039,33 @@ final class GameMenu {
             prefs.edit().putBoolean("menu_pause", on).apply();
             NativeInput.nativeSetMenuHold(on);  // (the menu is open: at once)
         });
+        {
+            final int[] mins = {0, 5, 10, 15, 30};
+            final int saved = prefs.getInt("autosave", 0);
+            int autoChosen = 0;
+            for (int i = 0; i < mins.length; i++) if (saved >= mins[i]) autoChosen = i;
+            choiceRow(list, "game.autosave", null, new String[] {"Off", "5 min", "10 min", "15 min", "30 min"},
+                    autoChosen, null, i -> {
+                        prefs.edit().putInt("autosave", mins[i]).apply();
+                        NativeInput.nativeSetAutosave(mins[i]);
+                    });
+        }
+        {
+            final int cur = prefs.getInt("clock", -1);
+            final int shownHour = cur >= 0 && cur <= 23 ? cur : java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
+            final String val = cur >= 0 && cur <= 23 ? String.format(Locale.US, "%02d:00", shownHour) : "Real";
+            stepperRow(list, "game.clock", null, val, cur >= 0 ? "Real" : "Fix", false, d -> {
+                final int next = (shownHour + (d < 0 ? 23 : 1)) % 24;
+                prefs.edit().putInt("clock", next).apply();
+                NativeInput.nativeSetClockHour(next);
+                rebuild("game.clock");
+            }, () -> {
+                final int next = cur >= 0 ? -1 : shownHour;
+                prefs.edit().putInt("clock", next).apply();
+                NativeInput.nativeSetClockHour(next);
+                rebuild("game.clock");
+            });
+        }
 
         if (ph) {
             toggleRow(list, "ship.controls", null, prefs.getBoolean("ship_controls", true), on -> {
@@ -1096,7 +1126,7 @@ final class GameMenu {
 
     private void displayTab(LinearLayout list) {
         // (Single: both screens made into one picture, scene by scene; LinkFarore's single-screen design)
-        choiceRow(list, "display.screen", null, new String[] {"Touch screen", "Top screen", "Both", "Single"},
+        choiceRow(list, "display.screen", null, new String[] {"Touch screen", "Top screen", "Both", "Single", "Auto"},
                 pad.screen(), null, i -> {
                     pad.setScreen(i);
                     prefs.edit().putInt("screen", i).apply();
@@ -1141,6 +1171,12 @@ final class GameMenu {
             prefs.edit().putBoolean("subtitles", on).apply();
             NativeInput.nativeSetSubtitles(on);
         });
+        if (ph) {
+            toggleRow(list, "display.showcase", null, prefs.getBoolean("showcase", false), on -> {
+                prefs.edit().putBoolean("showcase", on).apply();
+                NativeInput.nativeSetShowcase(on);
+            });
+        }
         {
             // (both games; Phantom Hourglass's is its USA release's only: games/ph/frontend/src/ph_prompt.hpp)
             final boolean eurOnly = ph && LauncherLook.isEuropeRom(gameFilesDir(), cfg.romRelPath,
@@ -1260,6 +1296,21 @@ final class GameMenu {
                     pad.setWide(mode);
                 });
         if (cfg.wideHelp != null && !cfg.wideHelp.isEmpty()) wide.help(cfg.wideHelp);
+
+        final int cinemaBars = ScopedPrefs.getCinemaBars(prefs);
+        final int cinemaDof = ScopedPrefs.getCinemaDof(prefs);
+        final Item barsItem = choiceRow(list, "graphics.cinema_bars", null, ScopedPrefs.CINEMA_NAMES,
+                hardware ? cinemaBars : 0, new boolean[] {true, hardware, hardware}, i -> {
+                    prefs.edit().putInt("cinema_bars", i).apply();
+                    NativeInput.nativeSetCinema(i, ScopedPrefs.getCinemaDof(prefs));
+                });
+        if (!hardware) barsItem.disable("Needs a GPU renderer. " + MenuRows.get("graphics.cinema_bars").help);
+        final Item dofItem = choiceRow(list, "graphics.cinema_dof", null, ScopedPrefs.CINEMA_NAMES,
+                opengl ? cinemaDof : 0, new boolean[] {true, opengl, opengl}, i -> {
+                    prefs.edit().putInt("cinema_dof", i).apply();
+                    NativeInput.nativeSetCinema(ScopedPrefs.getCinemaBars(prefs), i);
+                });
+        if (!opengl) dofItem.disable("Needs the OpenGL renderer. " + MenuRows.get("graphics.cinema_dof").help);
     }
 
     // ---- CONTROLS ---------------------------------------------------------------------------------------------------
@@ -1295,6 +1346,10 @@ final class GameMenu {
             prefs.edit().putBoolean("choice_select", on).apply();
             NativeInput.nativeSetChoiceSelect(on);
         });
+        toggleRow(list, "controls.start_hold", null, prefs.getBoolean("start_hold", false), on -> {
+            prefs.edit().putBoolean("start_hold", on).apply();
+            NativeInput.nativeSetStartHold(on);
+        });
         if (ph) {
             // (the free camera: the USA release's addresses only, games/ph/frontend/src/ph_freecam.hpp)
             final boolean eur = LauncherLook.isEuropeRom(gameFilesDir(), cfg.romRelPath, cfg.europeGameCode);
@@ -1307,6 +1362,15 @@ final class GameMenu {
             toggleRow(list, "controls.rumble", null, prefs.getBoolean("rumble", false), on -> {
                 prefs.edit().putBoolean("rumble", on).apply();
                 NativeInput.nativeSetRumble(on);
+            });
+            choiceRow(list, "controls.direct_pad", null, new String[] {"Classic", "Direct"},
+                    prefs.getInt("direct_pad", 0), null, i -> {
+                        prefs.edit().putInt("direct_pad", i).apply();
+                        NativeInput.nativeSetDirectPad(i);
+                    });
+            toggleRow(list, "controls.draw_slow", null, prefs.getBoolean("draw_slow", false), on -> {
+                prefs.edit().putBoolean("draw_slow", on).apply();
+                NativeInput.nativeSetDrawSlow(on);
             });
         }
         choiceRow(list, "controls.aim_mode", null, new String[] {"Item-aware", "Classic pointer"},

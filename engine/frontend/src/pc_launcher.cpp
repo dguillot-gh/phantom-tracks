@@ -304,11 +304,13 @@ Window::Window(const char* title, const unsigned char* font, size_t font_size) :
     fonts_ = std::make_unique<Fonts>();
     fit_window();
 
+    SDL_InitSubSystem(SDL_INIT_GAMEPAD);
     int count = 0;
     if (SDL_JoystickID* ids = SDL_GetGamepads(&count)) {
         for (int i = 0; i < count; i++) open_pad(ids[i]);
         SDL_free(ids);
     }
+    if (!pads_.empty()) keys_ = true;
 }
 
 // Opens a gamepad once (SDL also sends "added" for the ones open at the start) and names it in the log, so a bug
@@ -2597,7 +2599,7 @@ void Window::draw_about(const View& view, const std::vector<Stop>& stops, uint32
     entry("zeldaret/ph and zeldaret/st", "The decompilation projects, for names and other facts.");
     entry("melonDS", "For the parts of the DS that are not recompiled.");
     heading("Open source parts");
-    wrapped("TinyCC, LLVM clang and lld, SDL, stb, font8x8, hqx, Hyllian's xBR work, the Inter font, "
+    wrapped("TinyCC, LLVM clang and lld, SDL, stb, font8x8, hqx, Hyllian's xBR work, the Inter and RocknRoll One fonts, "
             "and Kenney's Input Prompts. Android and Windows compiler builds also use work from Termux "
             "and llvm-mingw, with libxml2, zlib, Zstandard, libffi and GNU libiconv.",
             kNote, kMuted, 18.0f);
@@ -3072,6 +3074,17 @@ Action Window::run(View& view) {
             }
             if (e.type == SDL_EVENT_GAMEPAD_ADDED) {
                 open_pad(e.gdevice.which);
+                if (!pads_.empty()) keys_ = true;
+                continue;
+            }
+            if (e.type == SDL_EVENT_GAMEPAD_REMOVED) {
+                for (auto it = pads_.begin(); it != pads_.end(); ++it) {
+                    if (SDL_GetGamepadID(*it) == e.gdevice.which) {
+                        SDL_CloseGamepad(*it);
+                        pads_.erase(it);
+                        break;
+                    }
+                }
                 continue;
             }
             if (e.type == SDL_EVENT_MOUSE_WHEEL && (page_ == 1 || page_ == 2)) {
@@ -3251,8 +3264,58 @@ Action Window::run(View& view) {
                     if (suite(view)) nav_back();
                     else page_ = page_ == 3 ? map_return_ : 0;
                 }
+            } else if (e.type == SDL_EVENT_GAMEPAD_AXIS_MOTION &&
+                       (e.gaxis.axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER ||
+                        e.gaxis.axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) &&
+                       e.gaxis.value > 16384) {
+                const int pad_b = e.gaxis.axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER ? ntr::kPadLeftTrigger
+                                                                                : ntr::kPadRightTrigger;
+                if (listening_action_ >= 0) {
+                    if (bind_action_pad(view, pad_b)) {
+                        listening_action_ = -1;
+                        return Action::ControlsChanged;
+                    }
+                } else if (listening_ds_ >= 0) {
+                    if (ntr::bind_pad(view.buttons, listening_ds_, pad_b)) {
+                        listening_ds_ = -1;
+                        return Action::ControlsChanged;
+                    }
+                    listening_ds_ = -1;
+                }
             }
         } while (SDL_PollEvent(&e));
+        // Left-stick navigation (with repeat) when not listening for a button bind.
+        if (listening_ds_ < 0 && listening_extra_ < 0 && listening_action_ < 0 && !pads_.empty()) {
+            int dx = 0, dy = 0;
+            constexpr int kDead = 16000;
+            for (SDL_Gamepad* pad : pads_) {
+                const int lx = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX);
+                const int ly = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY);
+                if (std::abs(lx) > kDead || std::abs(ly) > kDead) {
+                    if (std::abs(lx) >= std::abs(ly)) dx = lx < 0 ? -1 : 1;
+                    else dy = ly < 0 ? -1 : 1;
+                    break;
+                }
+            }
+            const uint64_t now_ms = SDL_GetTicks();
+            if (dx == 0 && dy == 0) {
+                stick_dx_ = stick_dy_ = 0;
+                stick_next_ms_ = 0;
+            } else if (dx != stick_dx_ || dy != stick_dy_ || now_ms >= stick_next_ms_) {
+                const bool first = (dx != stick_dx_ || dy != stick_dy_);
+                stick_dx_ = dx, stick_dy_ = dy;
+                stick_next_ms_ = now_ms + (first ? 300u : 130u);
+                keys_ = true;
+                if (suite(view) && (page_ == 0 || page_ == 4 || page_ == 5)) {
+                    const int code = dx < 0 ? kInLeft : dx > 0 ? kInRight : dy < 0 ? kInUp : kInDown;
+                    const Action a = suite_key(view, code);
+                    if (a != Action::None) return a;
+                } else {
+                    const Action a = move(view, stops, dy, dx);
+                    if (a != Action::None) return a;
+                }
+            }
+        }
     }
 }
 

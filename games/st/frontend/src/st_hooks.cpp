@@ -73,12 +73,8 @@ extern "C" int st_load_mtx44(NtrCpu* c) {
     if (now < 0x1500 || now > 0x2800) return 0;                              // (not one of ours: leave it)
     if (std::llabs(now - 0x1555) > 8) ntr_wr32(c, m + 0x00, uint32_t(int64_t(m11) * 4096 / 0x1555));  // the game's: 4:3
     const uint32_t want = ffcc_wide_block == 0 ? g_aspect.load(std::memory_order_relaxed) : 0x1555u;
-    if (want == 0x1555u) return 0;                                           // (4:3: the game's own load)
-    ntr_wr32(c, 0x04000400u, 0x16u);                                         // MTX_LOAD_4x4
-    for (uint32_t i = 0; i < 16; i++)
-        ntr_wr32(c, 0x04000400u, i == 0 ? uint32_t(int64_t(m11) * 4096 / int64_t(want)) : ntr_rd32(c, m + i * 4));
-    ffcc_wide_scene = 8;
-    return 1;
+    if (want != 0x1555u) ffcc_wide_scene = 8;  // GPU3D ph_squeeze widens the 4:3 scene
+    return 0;
 }
 
 // Overlay 0 0x020764A0 (func_ov000_020764c0), `before`: the camera builds its view planes, which decide which actors

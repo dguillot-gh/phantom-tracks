@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cstdarg>
 #include <cstdio>
+#include <ctime>
 #include <cstdlib>
 #include <cstring>
 
@@ -169,6 +170,7 @@ RuntimeImpl::RuntimeImpl(std::vector<uint8_t> rom, const GameCode& code, Host& h
     bank_svc_[2] = bank_irq_[2] = bank_abt_[2] = bank_und_[2] = bank_fiq_[7] = 0x10;
 
     cpu.cycles = int64_t(nds->ARM9Timestamp);
+    apply_clock(options.clock);
     nds->GPU.StartFrame();
     nds->ARM9Target = nds->next_target() << nds->ARM9ClockShift;
     cpu.next_event = int64_t(nds->ARM9Target);
@@ -177,6 +179,8 @@ RuntimeImpl::RuntimeImpl(std::vector<uint8_t> rom, const GameCode& code, Host& h
 }
 
 RuntimeImpl::~RuntimeImpl() {
+    melonDS::FfccPost3DHook = nullptr;  // (cinema_ goes with this object)
+    melonDS::FfccPost3DContext = nullptr;
     if (!options.profile_path.empty()) {
         if (FILE* f = std::fopen(options.profile_path.c_str(), "w")) {
             std::fprintf(f, "# address first_frame last_frame calls cycles (%llu frames)\n", (unsigned long long)frames_);
@@ -496,6 +500,8 @@ void RuntimeImpl::end_frame() {
         const bool drawn_swap = melonDS::FfccDrawnScreenSwap >= 0 ? melonDS::FfccDrawnScreenSwap != 0 : n.GPU.ScreenSwap;
         frame.wide_layer = drawn_swap ? 0 : 1;
         frame.hud_absent = melonDS::FfccHudSeen;
+        // (Bars and blur coming in or going out: the 3D is drawn again with them even if the scene did not change.)
+        if (cinema_ && cinema_->frame(melonDS::FfccHudSeen > 20)) n.GPU.GPU3D.RenderFrameIdentical = false;
         if (melonDS::FfccHudEdges) {
             frame.hud_moves = std::clamp(melonDS::FfccHudMovedCount, 0, 32);
             for (int i = 0; i < frame.hud_moves; i++) {
@@ -519,6 +525,22 @@ void RuntimeImpl::end_frame() {
         }
         frame.obj_count[e] = shown;
     }
+    frame.veiled = [&]() {
+        if (!(n.GPU.GPU2D_A.DispCnt & (1u << 12))) return false;
+        const u16* oam = reinterpret_cast<const u16*>(n.GPU.OAM);
+        unsigned cells = 0;
+        int picture = -1;
+        for (int i = 0; i < 128; i++) {
+            const u16 a0 = oam[i * 4], a1 = oam[i * 4 + 1], a2 = oam[i * 4 + 2];
+            const unsigned y = a0 & 0xFFu, x = a1 & 0x1FFu;
+            if ((a0 & 0x300) != 0 || (a0 >> 14) != 0 || (a1 >> 14) != 3 || (x & 63) || (y & 63) || x > 192 || y > 128)
+                continue;
+            if (picture >= 0 && picture != a2) return false;
+            picture = a2;
+            cells |= 1u << (y / 64 * 4 + x / 64);
+        }
+        return cells == 0xFFF;
+    }();
     if (perf_mark_ != std::chrono::steady_clock::time_point{})
         frame.emu_ms = std::chrono::duration<double, std::milli>(emulated_until - perf_mark_).count();
     frame.render_ms = double(melonDS::FfccRenderNs) / 1e6;  // (0 unless set_render_timing)
@@ -571,6 +593,7 @@ void RuntimeImpl::end_frame() {
         apply_cpu_speed(pending_cpu_speed_);
         pending_cpu_speed_ = 0;
     }
+    if (const int hour = pending_clock_.exchange(kNoClock); hour != kNoClock) apply_clock(hour);
     perf_mark_ = std::chrono::steady_clock::now();  // the frontend's frame pacing is not emulation time
     age_save_request();
     if (load_requested_) {
@@ -1103,6 +1126,7 @@ int RuntimeImpl::run() {
         if (!ok) log("state: not loaded: %s\n", error.c_str());
         if (ok && gx_) gx_->reset();  // (3D interpolation: nothing from before the load is blended or put back)
         if (ok) vblank_gate_.reset();
+        if (ok) apply_clock(clock_);  // (the state's own time is that of when it was taken)
         host.on_state_loaded(ok, error);
         fiber_switch(root_fiber_, fibers_[current_fiber_].fiber);  // the loaded state's first thread, or the same one
     }
@@ -1121,6 +1145,19 @@ void RuntimeImpl::set_video(const VideoSettings& settings) {
 
 void RuntimeImpl::set_fast_cart(bool on) {
     melonDS::FfccFastCart = on;  // (read when a transfer starts)
+}
+
+void RuntimeImpl::apply_clock(int hour) {
+    if (hour < kClockLeft || hour > 23) return;
+    clock_ = hour;
+    if (hour == kClockLeft) return;
+    const std::time_t now = std::time(nullptr);
+    const std::tm* local = std::localtime(&now);
+    if (!local) return;
+    std::tm t = *local;
+    if (hour >= 0) t.tm_hour = hour, t.tm_min = 0, t.tm_sec = 0;
+    nds->RTC.SetDateTime(t.tm_year + 1900, t.tm_mon + 1, t.tm_mday, t.tm_hour, t.tm_min, t.tm_sec);
+    log("clock: %04d-%02d-%02d %02d:%02d\n", t.tm_year + 1900, t.tm_mon + 1, t.tm_mday, t.tm_hour, t.tm_min);
 }
 
 // The ARM9 clock as melonDS's shift from the system clock (33 MHz): 1 is the DS's 67 MHz. Timestamps are converted as
@@ -1221,11 +1258,25 @@ void RuntimeImpl::apply_video(VideoSettings s) {
     }
     video_ = s;
     video_applied_ = true;
+    if (cinema_) cinema_->forget();
     log("video: %s renderer, %dx (%dx%d per screen)%s\n", renderer_name(s.renderer), s.scale,
         (256 + 2 * s.wide_extra) * s.scale, 192 * s.scale,
         s.display_rate  ? ", 3D interpolated to the display's refresh rate"
         : s.interpolate ? ", 3D interpolated to 60 fps"
                         : "");
+}
+
+void RuntimeImpl::set_cinema(int bars, int depth_of_field) {
+    if (!cinema_) {
+        if (!bars && !depth_of_field) return;
+        cinema_ = std::make_unique<GlCinema>();
+        melonDS::FfccPost3DContext = cinema_.get();
+        melonDS::FfccPost3DHook = [](void* self, unsigned color, unsigned depth, int w, int h, int scale) {
+            static_cast<GlCinema*>(self)->post(color, depth, w, h, scale);
+        };
+    }
+    cinema_->bars_mode = bars;
+    cinema_->dof_mode = depth_of_field;
 }
 
 unsigned RuntimeImpl::render_between(double x) {

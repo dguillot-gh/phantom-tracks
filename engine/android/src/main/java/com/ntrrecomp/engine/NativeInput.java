@@ -10,7 +10,7 @@ public final class NativeInput {
 
     /* Screens the game can show (frontend Layout). */
     // SCREEN_SINGLE: both screens made into one picture, scene by scene (frontend/src/single_screen.hpp).
-    public static final int SCREEN_TOUCH = 0, SCREEN_TOP = 1, SCREEN_BOTH = 2, SCREEN_SINGLE = 3;
+    public static final int SCREEN_TOUCH = 0, SCREEN_TOP = 1, SCREEN_BOTH = 2, SCREEN_SINGLE = 3, SCREEN_AUTO = 4;
 
     /** Every DS button held on the pad now. */
     public static native void nativeSetButtons(int held);
@@ -52,6 +52,7 @@ public final class NativeInput {
 
     /** Top text on touch: with only the touch screen shown, the top screen's dialogue as subtitles on it. */
     public static native void nativeSetSubtitles(boolean on);
+    public static native void nativeSetShowcase(boolean on);
 
     /** The Single screen's two-screen scenes (a boss fight on both screens): one picture from one camera (on), or the
      *  two halves one above the other (off). */
@@ -82,6 +83,8 @@ public final class NativeInput {
     public static native void nativeSetChoiceSelect(boolean on);
     /** The game waits between frames while set (the menu open, Pause in this menu on). */
     public static native void nativeSetMenuHold(boolean on);
+    /** Minutes of active play between autosaves (0: off). */
+    public static native void nativeSetAutosave(int minutes);
     /** The menu's picture in `slot` from the player's ROM (rom_art.hpp): {w, h, argb...}, or null. */
     public static native int[] nativeMenuPicture(int slot);
     /** Item hold: 0 Hold (L / R held), 1 Toggle (a press holds the item ready until the next). */
@@ -126,11 +129,16 @@ public final class NativeInput {
     /** 3D frame rate index: 0 Off, 1 60, 2 120, 3 144, 4 165, 5 240. */
     public static native void nativeSetFrameRate(int rateIndex);
 
+    /** Cinema effects (0 Off, 1 Cutscenes, 2 Always): bars (any GPU renderer) and depth of field (OpenGL only). */
+    public static native void nativeSetCinema(int bars, int dof);
+
     /** Phantom Hourglass enhancements (Phase 0 settings): Sailing speed (0 Normal, 1 1.5x, 2 2x). */
     public static native void nativeSetSailSpeed(int speed);
     public static native void nativeSetSeaCamInvert(boolean on);
     public static native void nativeSetFreeCam(boolean on);
     public static native void nativeSetRumble(boolean on);
+    public static native void nativeSetDirectPad(int mode);
+    public static native void nativeSetDrawSlow(boolean on);
     public static native void nativeSetActionPrompt(boolean on);
     public static native void nativeSetPromptStyle(int style);  // ScopedPrefs.PROMPT_STYLE_NAMES
     // Spirit Tracks: Phantom Zelda (st_zelda.hpp): the setting (0 Drawn path, 1 Free move), the ZELDA button held,
@@ -196,6 +204,18 @@ public final class NativeInput {
 
     /** 3D fixes bitmask (0..3: bit 1 = fewer seams, bit 2 = stable textures). */
     public static native void nativeSetFixes(int fixes);
+
+    /** Hold Start for 1.5 s to open this menu; tap passes Start to the game. */
+    public static native void nativeSetStartHold(boolean on);
+
+    /** Returns true once when StartHold requests opening the in-game menu. */
+    public static native boolean nativeTakeStartMenuRequest();
+
+    /** DS clock: -1 for real local time, or 0..23 for that hour today. */
+    public static native void nativeSetClockHour(int hour);
+
+    /** Set whether native UI text (achievements, etc.) uses Spanish. */
+    public static native void nativeSetUiSpanish(boolean on);
 
     /** Physical keyboard mapping string ("key_map" as in settings.ini). */
     public static native void nativeSetKeyMap(String map);

@@ -148,6 +148,7 @@ struct Frame {
     // The sprites each engine shows (OAM entries not disabled and not parked below the screen, y 192-223): a title's
     // banner is many sprites, a field's HUD a few.
     int obj_count[2]{};
+    bool veiled = false;  // the game's own pause veil (12 64x64 sprites covering engine A)
     // Measurements of the emulation up to this frame (testing, see docs/TESTING.md).
     double emu_ms = 0;               // host time spent emulating this frame (not the frontend's pacing or presenting)
     double render_ms = 0;            // of that, melonDS's renderers on the CPU (only with set_render_timing on)
@@ -178,6 +179,7 @@ struct RuntimeOptions {
     bool trace_threads = false;
     bool perf = false;         // log emulation cost and interpreter use every 60 frames
     bool fps_probe = false;    // log how often the game makes a new 3D frame, display capture and 3D screen use
+    int clock = -2;            // the DS's clock at start (Runtime::set_clock: -2 kClockLeft)
     bool gx_probe = false;     // log how well each 3D scene's GX command stream matches the previous one
     bool gx_check = false;     // replay each 3D scene's GX commands and check the polygon list comes out the same
     uint64_t gx_dump_at_frame = 0;  // write the first 3D scene swapped in at or after this frame to gx_scene.txt
@@ -240,6 +242,12 @@ public:
     // CPU only waits longer in between.
     virtual void set_cpu_speed(int multiplier) = 0;
 
+    // The DS's clock (its RTC, which the game reads for the time and the date), from the next frame and again after
+    // each state loaded (a state carries the time it was taken at): kClockReal the computer's local time; 0 to 23
+    // today at that hour, from where it goes on by itself; kClockLeft as it is (melonDS's: 1 January 2000, midnight).
+    static constexpr int kClockReal = -1, kClockLeft = -2;
+    virtual void set_clock(int hour) = 0;
+
     // With VideoSettings::display_rate, from Host::on_frame: a frame shown `x` (0 to 1) of an emulated frame after
     // the current one, its 3D blended between the game's last two scenes. Returns a GL texture laid out like
     // Frame::gl_texture (valid until the next call), or 0 when the current frame is the one to show.
@@ -278,6 +286,13 @@ public:
     virtual bool engine_a_on_top() const { return false; }
     // POWCNT1 bit 15: engine A (the 3D) on the top screen this frame. From Host::on_frame.
     virtual bool screen_swap() const { return false; }
+    // Cinema effects on the 3D picture (before 2D, so text and the HUD stay on top): black bars, and a depth of field
+    // focused on the middle of the picture (OpenGL renderer only). Each 0 off, 1 in cutscenes (the game's HUD gone),
+    // 2 always; they come in and go out over half a second.
+    virtual void set_cinema(int bars, int depth_of_field) {
+        (void)bars;
+        (void)depth_of_field;
+    }
 };
 
 // A save state's marks (Runtime::set_state_flags).

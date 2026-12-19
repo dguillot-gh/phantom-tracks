@@ -16,8 +16,9 @@
 namespace ph {
 namespace {
 
-constexpr uint32_t kOamMgrEngineA = 0x02063DECu;
-constexpr uint32_t kOamMgrEngineB = 0x020660C0u;
+// (the game's OAM manager of each 2D engine: the second is 0x22D4 after the first)
+constexpr uint32_t kOamMgrUsa = 0x02063DECu, kOamMgrEurope = 0x02063E4Cu, kOamMgrStep = 0x22D4u;
+uint32_t g_oam_mgr = kOamMgrUsa;  // (set before the game runs)
 constexpr uint32_t kSingleEngineFlag = 0x027E0C54u;
 constexpr uint32_t kDispCntA = 0x04000000u;
 constexpr uint32_t kDispCntB = 0x04001000u;
@@ -30,6 +31,8 @@ constexpr uint32_t kObjPalB = 0x05000600u;
 // RecordedGlyph::color_idx bit: written with HD text off, so the DS drew it - never drawn in HD too (text_lines
 // only). (A bit of a field, not a field of its own: the struct is kept in save states as it is.)
 constexpr uint8_t kDsDrawn = 0x80;
+// The first letter after a symbol the DS draws itself (on its row): the HD layout goes on from its DS place.
+constexpr uint8_t kAfterKept = 0x40;
 
 struct RecordedGlyph {
     uint16_t codepoint = 0;
@@ -39,12 +42,14 @@ struct RecordedGlyph {
     uint8_t baseline = 14;
     uint8_t glyph_w = 8;
     int8_t char_w = 8;
+    int8_t left = 0;        // the NFTR left bearing in x (x - left: the pen), for the HD layout
     uint8_t color_idx = 1;  // `cl` argument passed to NNS_G2dCharCanvasDrawChar (low 4 bits), kDsDrawn
     uint8_t bpp = 2;
 };
 
 struct ObjCanvas {
     std::vector<RecordedGlyph> glyphs;
+    int16_t kept_y = -1;  // the row of the last symbol left to the DS (the next letter there is kAfterKept), or -1
 };
 
 struct PendingEntry {
@@ -81,6 +86,7 @@ std::atomic<bool> g_objs_on{false};        // set_touch_objs
 std::vector<ntr::ObjRect> g_obj_visible[2];  // the sprites shown, by screen layer (touch_objs) ...
 uint32_t g_obj_seq[2] = {0, 0};              // ... and their snapshot's number
 
+// The HD dialogue's font (RocknRoll One, #271).
 stbtt_fontinfo g_font{};
 std::atomic<int> g_font_state{0};  // 0 uninit, 1 ready, -1 failed
 std::mutex g_font_init_mutex;
@@ -93,12 +99,34 @@ const stbtt_fontinfo* ensure_font() {
     st = g_font_state.load(std::memory_order_relaxed);
     if (st == 1) return &g_font;
     if (st == -1) return nullptr;
-    const int offset = stbtt_GetFontOffsetForIndex(kHdFontData, 0);
-    if (offset >= 0 && stbtt_InitFont(&g_font, kHdFontData, offset)) {
+    const int offset = stbtt_GetFontOffsetForIndex(kHdTextFontData, 0);
+    if (offset >= 0 && stbtt_InitFont(&g_font, kHdTextFontData, offset)) {
         g_font_state.store(1, std::memory_order_release);
         return &g_font;
     }
     g_font_state.store(-1, std::memory_order_release);
+    return nullptr;
+}
+
+// The menu's font (Inter Bold): the in-game menu and the screens' labels keep it.
+stbtt_fontinfo g_ui_font{};
+std::atomic<int> g_ui_font_state{0};  // 0 uninit, 1 ready, -1 failed
+std::mutex g_ui_font_init_mutex;
+
+const stbtt_fontinfo* ensure_ui_font() {
+    int st = g_ui_font_state.load(std::memory_order_acquire);
+    if (st == 1) return &g_ui_font;
+    if (st == -1) return nullptr;
+    std::lock_guard<std::mutex> lock(g_ui_font_init_mutex);
+    st = g_ui_font_state.load(std::memory_order_relaxed);
+    if (st == 1) return &g_ui_font;
+    if (st == -1) return nullptr;
+    const int offset = stbtt_GetFontOffsetForIndex(kHdFontData, 0);
+    if (offset >= 0 && stbtt_InitFont(&g_ui_font, kHdFontData, offset)) {
+        g_ui_font_state.store(1, std::memory_order_release);
+        return &g_ui_font;
+    }
+    g_ui_font_state.store(-1, std::memory_order_release);
     return nullptr;
 }
 
@@ -217,6 +245,8 @@ bool is_whitespace(uint16_t cp) {
 
 }  // namespace
 
+void set_text_release(bool europe) { g_oam_mgr = europe ? kOamMgrEurope : kOamMgrUsa; }
+
 void set_hd_text_enabled(bool enabled) {
     g_enabled.store(enabled, std::memory_order_relaxed);
 }
@@ -290,6 +320,7 @@ void hd_text_draw_list(int layer, std::vector<HdGlyph>& out) {
 namespace ntr::game {
 void hd_text_draw_list(int layer, std::vector<HdGlyph>& out) { ph::hd_text_draw_list(layer, out); }
 const stbtt_fontinfo* hd_font_info() { return ph::hd_font_info(); }
+const stbtt_fontinfo* ui_font_info() { return ph::ensure_ui_font(); }
 }  // namespace ntr::game
 
 // Main 0x0203DCB8 (before): UnkStruct_0203dae0::Init(this, engine_raw, priority, clear_color, hSpace).
@@ -362,7 +393,9 @@ extern "C" int ph_text_draw_char(NtrCpu* c) {
         ph::RecordedGlyph g;
         g.codepoint = ccode;
         // (in the middle of its step and the space put after it: icons::spaced)
-        g.x = static_cast<int16_t>(x + std::max(0, (int(step.char_w) + int(space.char_w) - wide) / 2));
+        const int icon_left = std::max(0, (int(step.char_w) + int(space.char_w) - wide) / 2);
+        g.x = static_cast<int16_t>(x + icon_left);
+        g.left = static_cast<int8_t>(std::min(icon_left, 127));
         g.y = static_cast<int16_t>(y);
         g.cell_h = m.cell_h > 0 ? m.cell_h : 16;
         g.baseline = m.baseline > 0 ? m.baseline : 14;
@@ -377,19 +410,24 @@ extern "C" int ph_text_draw_char(NtrCpu* c) {
         return 1;
     }
 
-    // Never intercept Private Use Area symbols (custom Nintendo/Zelda button & icon glyphs).
-    if (ccode >= 0xE000u && ccode <= 0xF8FFu) return 0;
-
     const stbtt_fontinfo* font = hd ? ph::ensure_font() : nullptr;
     if (hd && !font) return 0;
 
     const uint16_t render_code = ph::remap_codepoint(ccode);
     const bool space = ph::is_whitespace(render_code);
-    if (hd && !space && stbtt_FindGlyphIndex(font, int(render_code)) == 0) return 0;
-
     ph::NftrMetrics m;
     if (!ph::lookup_nftr_metrics(c, pFont, ccode, m)) return 0;
-    if (m.flags != 0) return 0;  // keep rotated/vertical glyphs on the DS rasterizer
+    // Left to the DS: a Private Use Area symbol (the game's own button and icon glyphs), a letter the HD font lacks, a
+    // rotated or vertical one. With HD text on, its row is noted: the next letter there goes on from its DS place, so
+    // the HD layout's narrower words never run under the symbol (hd_layout.hpp).
+    if ((ccode >= 0xE000u && ccode <= 0xF8FFu) || (hd && !space && stbtt_FindGlyphIndex(font, int(render_code)) == 0) ||
+        m.flags != 0) {
+        if (hd) {
+            std::lock_guard<std::mutex> lock(ph::g_mutex);
+            if (auto it = ph::g_canvases.find(this_obj); it != ph::g_canvases.end()) it->second.kept_y = static_cast<int16_t>(y);
+        }
+        return 0;
+    }
 
     {
         std::lock_guard<std::mutex> lock(ph::g_mutex);
@@ -399,6 +437,7 @@ extern "C" int ph_text_draw_char(NtrCpu* c) {
             ph::RecordedGlyph g;
             g.codepoint = render_code;
             g.x = static_cast<int16_t>(x + int32_t(m.left));
+            g.left = m.left;
             g.y = static_cast<int16_t>(y);
             g.cell_h = m.cell_h > 0 ? m.cell_h : 16;
             g.baseline = m.baseline > 0 ? m.baseline : 14;
@@ -407,6 +446,8 @@ extern "C" int ph_text_draw_char(NtrCpu* c) {
             g.color_idx = static_cast<uint8_t>(cl & 0xFu);
             g.bpp = m.bpp > 0 ? m.bpp : 2;
             if (!hd) g.color_idx |= ph::kDsDrawn;
+            if (it->second.kept_y == g.y) g.color_idx |= ph::kAfterKept;
+            it->second.kept_y = -1;
             it->second.glyphs.push_back(g);
         }
     }
@@ -474,6 +515,8 @@ extern "C" void ph_text_obj_draw(NtrCpu* c) {
         e.glyph.baseline = float(g.baseline);
         e.glyph.slot_w = float(g.glyph_w);
         e.glyph.char_w = float(g.char_w);
+        e.glyph.ds_left = float(g.left);
+        e.glyph.after_kept = (g.color_idx & ph::kAfterKept) != 0;
         e.glyph.box_x0 = float(screen_x);
         e.glyph.box_y0 = float(screen_y);
         e.glyph.box_x1 = float(screen_x + std::clamp(box_w, 0, 512));
@@ -489,8 +532,8 @@ extern "C" void ph_text_obj_draw(NtrCpu* c) {
 // Commits each 2D engine's pending HD text list at exact OAM flush time and resolves live OBJ palette & brightness.
 extern "C" void ph_text_oam_flush(NtrCpu* c) {
     int engine = -1;
-    if (c->r[0] == ph::kOamMgrEngineA) engine = 0;
-    else if (c->r[0] == ph::kOamMgrEngineB) engine = 1;
+    if (c->r[0] == ph::g_oam_mgr) engine = 0;
+    else if (c->r[0] == ph::g_oam_mgr + ph::kOamMgrStep) engine = 1;
     else return;
 
     const uint32_t dispcnt = ntr_rd32(c, engine == 0 ? ph::kDispCntA : ph::kDispCntB);

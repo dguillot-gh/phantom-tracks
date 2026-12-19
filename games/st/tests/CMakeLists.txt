@@ -10,7 +10,7 @@ add_test(NAME gx COMMAND test_gx)
 
 # What the DS sees of the host's buttons (taps, mashing) against a game that reads them every second frame.
 add_executable(test_input ${NTR_ENGINE_DIR}/tests/test_input.cpp)
-target_include_directories(test_input PRIVATE ${NTR_ENGINE_DIR}/runtime/src)
+target_include_directories(test_input PRIVATE ${NTR_ENGINE_DIR}/runtime/src ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME input COMMAND test_input)
 
 # The one-tap lid (runtime/src/lid_pulse.hpp): a pulse's length, repeated taps, the held lid alongside.
@@ -25,6 +25,11 @@ add_executable(test_vblank_count ${NTR_ENGINE_DIR}/tests/test_vblank_count.cpp)
 target_include_directories(test_vblank_count PRIVATE ${NTR_ENGINE_DIR}/runtime/src)
 add_test(NAME vblank_count COMMAND test_vblank_count)
 
+# Timer-based autosave gating (frontend/src/autosave.hpp).
+add_executable(test_autosave ${NTR_ENGINE_DIR}/tests/test_autosave.cpp)
+target_include_directories(test_autosave PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME autosave COMMAND test_autosave)
+
 # The pad editor's button map: defaults, presets, rebinding with swaps, the settings file (no SDL needed).
 add_executable(test_button_map ${NTR_ENGINE_DIR}/tests/test_button_map.cpp ${NTR_ENGINE_DIR}/frontend/src/button_map.cpp)
 target_include_directories(test_button_map PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
@@ -38,6 +43,9 @@ add_test(NAME minimap COMMAND test_minimap)
 add_executable(test_single_screen ${NTR_ENGINE_DIR}/tests/test_single_screen.cpp)
 target_include_directories(test_single_screen PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME single_screen COMMAND test_single_screen)
+add_executable(test_hd_layout ${NTR_ENGINE_DIR}/tests/test_hd_layout.cpp)
+target_include_directories(test_hd_layout PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME hd_layout COMMAND test_hd_layout)
 # The Single layout's layer renders (frontend/src/single_layers.hpp, header only): the jobs asked for, finding them.
 add_executable(test_single_layers ${NTR_ENGINE_DIR}/tests/test_single_layers.cpp)
 target_include_directories(test_single_layers PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
@@ -198,3 +206,8 @@ add_executable(test_st_zelda test_st_zelda.cpp ${NTR_GAME_DIR}/frontend/src/st_z
                ${NTR_ENGINE_DIR}/frontend/src/touch_seq.cpp)
 target_include_directories(test_st_zelda PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME st_zelda COMMAND test_st_zelda)
+
+# Layout::Auto (auto_settle.hpp, cameras.hpp, layout.hpp).
+add_executable(test_auto_layout ${NTR_ENGINE_DIR}/tests/test_auto_layout.cpp)
+target_include_directories(test_auto_layout PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME auto_layout COMMAND test_auto_layout)

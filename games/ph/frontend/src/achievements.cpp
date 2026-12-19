@@ -1,4 +1,6 @@
 #include "achievements.hpp"
+#include "achievements_es.hpp"
+#include "tr.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -38,6 +40,7 @@ constexpr int32_t kRelHourglassCurrent = +0x2D4CC; // u32 current remaining sand
 // ItemManager field offsets (zeldaret/ph include/Item/ItemManager.hpp):
 constexpr uint32_t kImHourglassFrames  = 0x00Cu;  // u32 (max 90000 = 25:00)
 constexpr uint32_t kImEquippedFairy    = 0x010u;  // s32 (-1 None, 0 Courage, 1 Power, 2 Wisdom)
+constexpr uint32_t kImRupees           = 0x022u;  // u16
 constexpr uint32_t kImNumGems          = 0x024u;  // u8[3]: [0]=Courage, [1]=Power, [2]=Wisdom
 constexpr uint32_t kImTreasure         = 0x090u;  // s8[8]
 constexpr uint32_t kImFishCount        = 0x098u;  // u8[6]: [0..4] major species, [5] Stowfish
@@ -292,7 +295,16 @@ const std::vector<AchievementDef>& build_catalog() {
 
 }  // namespace
 
+static_assert(sizeof kAchievementsSpanish / sizeof kAchievementsSpanish[0] == size_t(Achievements::kCount));
 const std::vector<AchievementDef>& Achievements::catalog() { return build_catalog(); }
+
+std::string Achievements::title_of(const AchievementDef& def) {
+    return ntr::tr(def.title, kAchievementsSpanish[size_t(def.number - 1)].title);
+}
+
+std::string Achievements::description_of(const AchievementDef& def) {
+    return ntr::tr(def.description, kAchievementsSpanish[size_t(def.number - 1)].description);
+}
 
 int Achievements::total_points() {
     static const int kTotal = [] {
@@ -400,8 +412,8 @@ void Achievements::unlock_locked(int idx, uint64_t now_ms) {
     std::fprintf(stderr, "achievement: unlocked #%02d '%s' (+%d pts)\n", def.number, def.title, def.points);
 
     AchievementToast t;
-    t.title = def.title;
-    t.description = def.description;
+    t.title = title_of(def);
+    t.description = description_of(def);
     t.points = def.points;
     t.shown_ms = toast_queue_.empty() ? now_ms : 0;
     toast_queue_.push_back(std::move(t));
@@ -437,6 +449,7 @@ void Achievements::tick(const ntr::Runtime& rt, uint64_t now_ms) {
         const uint32_t mm_ptr = rt.peek32(kPtrMapManager);
         const bool valid_ptrs = (game_mode == 2u) && in_main_ram(im_ptr) && in_main_ram(pm_ptr) && in_main_ram(af_ptr);
         if (!valid_ptrs) {
+            progress_.in_totok = false;
             if (tr_.in_adventure) reset_trackers_locked();
             return;
         }
@@ -491,6 +504,15 @@ void Achievements::tick(const ntr::Runtime& rt, uint64_t now_ms) {
             adv[i + 3] = uint8_t((w >> 24) & 0xFFu);
         }
 
+        // The progress the showcase draws (main.cpp draw_showcase): kept while the game is in Adventure.
+        progress_.valid = true;
+        for (int i = 0; i < 4; i++) progress_.item_flags[i] = item_flags[i];
+        progress_.adv15 = adv[15];
+        progress_.sand_frames = hourglass_max_frames;
+        progress_.rupees = peek16(rt, im_ptr + kImRupees);
+        progress_.gems[0] = courage_gems, progress_.gems[1] = power_gems, progress_.gems[2] = wisdom_gems;
+        for (int i = 0; i < 8; i++) progress_.treasure[i] = int8_t(peek8(rt, im_ptr + kImTreasure + uint32_t(i)));
+
         // Read PlayerManager health / ship / salvage
         const uint16_t max_health = peek16(rt, pm_ptr + kPmMaxHealth);
         const uint16_t health = peek16(rt, pm_ptr + kPmHealth);
@@ -513,13 +535,18 @@ void Achievements::tick(const ntr::Runtime& rt, uint64_t now_ms) {
         }
         // Ignore title/file-select transition stage (0x6E = 110)
         if (stage > 64u) {
+            progress_.in_totok = false;
             if (tr_.have_prev) reset_trackers_locked();
             return;
         }
+        progress_.in_totok = (stage == kStageTotOK);
         const uint8_t room = peek8(rt, rel_addr(kRelRoom));
         const uint32_t scene = (stage << 8) | uint32_t(room);
         const uint32_t raw_hg = rt.peek32(rel_addr(kRelHourglassCurrent));
         const uint32_t hourglass_cur = (raw_hg > 0u && raw_hg <= kMaxHourglassFrames) ? raw_hg : hourglass_max_frames;
+        if (stage != kStageTotOK) progress_.sand_left = std::min(hourglass_max_frames, kMaxHourglassFrames);
+        else if (raw_hg == 0u && progress_.sand_left < 600u && progress_.sand_frames) progress_.sand_left = 0;
+        else progress_.sand_left = std::min(hourglass_cur, kMaxHourglassFrames);
 
         // Read active player pointer for Dongorongo Link <-> Gongoron switch tracking
         const uint32_t player_ptr = rt.peek32(kPtrPlayer);
@@ -1018,8 +1045,8 @@ AchievementsSnapshot Achievements::snapshot() const {
         AchievementView v;
         v.number = cat[i].number;
         v.id = cat[i].id;
-        v.title = cat[i].title;
-        v.description = cat[i].description;
+        v.title = title_of(cat[i]);
+        v.description = description_of(cat[i]);
         v.points = cat[i].points;
         v.category = category_name(cat[i].category);
         v.unlocked = unlocked_[i];
@@ -1068,20 +1095,37 @@ void Achievements::draw_toast(GlPresenter& gl, int win_w, int win_h, float ui, u
     const float desc_sz = 10.0f * ui;
     const float badge_w = 34.0f * ui;
 
-    const std::string hdr = "ACHIEVEMENT UNLOCKED  +" + std::to_string(t.points) + " PTS";
+    const std::string hdr = ntr::tr("ACHIEVEMENT UNLOCKED  +", "LOGRO CONSEGUIDO  +") + std::to_string(t.points) + " PTS";
     const float max_w = std::min(float(win_w) - 24.0f * ui, 460.0f * ui);
     const float text_max_w = std::max(120.0f * ui, max_w - badge_w - pad * 3.0f);
 
-    const float hdr_draw = std::min(hdr_sz, text_max_w / float(std::max<size_t>(1, hdr.size())));
-    const float title_draw = std::min(title_sz, text_max_w / float(std::max<size_t>(1, t.title.size())));
+    auto utf8_len = [](const std::string& s) {
+        size_t n = 0;
+        for (unsigned char c : s)
+            if ((c & 0xC0u) != 0x80u) n++;
+        return n;
+    };
+    const size_t hdr_len = std::max<size_t>(1, utf8_len(hdr));
+    const size_t title_len = std::max<size_t>(1, utf8_len(t.title));
+    const float hdr_draw = std::min(hdr_sz, text_max_w / float(hdr_len));
+    const float title_draw = std::min(title_sz, text_max_w / float(title_len));
     std::string desc = t.description;
     const size_t max_chars = size_t(std::max(16.0f, text_max_w / (desc_sz * 0.85f)));
-    if (desc.size() > max_chars && max_chars > 4) desc = desc.substr(0, max_chars - 3) + "...";
-    const float desc_draw = std::min(desc_sz, text_max_w / float(std::max<size_t>(1, desc.size())));
+    if (utf8_len(desc) > max_chars && max_chars > 4) {
+        size_t pos = 0, count = 0;
+        while (pos < desc.size() && count < max_chars - 3) {
+            pos++;
+            while (pos < desc.size() && (static_cast<unsigned char>(desc[pos]) & 0xC0) == 0x80) pos++;
+            count++;
+        }
+        desc = desc.substr(0, pos) + "...";
+    }
+    const size_t desc_len = std::max<size_t>(1, utf8_len(desc));
+    const float desc_draw = std::min(desc_sz, text_max_w / float(desc_len));
 
-    const float content_w = std::max({hdr_draw * float(hdr.size()),
-                                      title_draw * float(t.title.size()),
-                                      desc_draw * float(desc.size())});
+    const float content_w = std::max({hdr_draw * float(hdr_len),
+                                      title_draw * float(title_len),
+                                      desc_draw * float(desc_len)});
     const float bw = std::min(max_w, badge_w + pad * 3.0f + content_w);
     const float bh = pad * 2.0f + hdr_draw + title_draw + desc_draw + 10.0f * ui;
     const float bx = (float(win_w) - bw) * 0.5f;

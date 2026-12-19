@@ -34,7 +34,7 @@ namespace {
 std::string sdl_key_name(int scancode) {
     if (!scancode) return "-";
     const char* n = SDL_GetScancodeName(SDL_Scancode(scancode));
-    return n && *n ? std::string(n) : "Key " + std::to_string(scancode);
+    return n && *n ? std::string(n) : tr("Key ", "Tecla ") + std::to_string(scancode);
 }
 [[maybe_unused]] const bool kSdlKeyNames = (menu_key_name = sdl_key_name, true);
 
@@ -108,11 +108,17 @@ float glyph(GlPresenter& gl, const std::string& k, bool pad, const MenuState& s,
 }
 
 void badge(GlPresenter& gl, const std::string& text, float x, float cy, float u) {
+    const std::string shown =
+        text == "RESTART"   ? tr("RESTART", "REINICIO")
+        : text == "LATEST"  ? tr("LATEST", "ÚLTIMO")
+        : text == "TEST"    ? tr("TEST", "PRUEBA")
+        : text == "SESSION" ? tr("SESSION", "SESIÓN")
+                            : text;
     const uint32_t c = text == "RESTART" || text == "LATEST" ? kBrass : text == "TEST" ? kSea : kMuted;
-    const float w = ui_text_width(kBadgePx * u, text) + 14 * u;
+    const float w = ui_text_width(kBadgePx * u, shown) + 14 * u;
     const ntr::Rect b{x, cy - 10 * u, w, 20 * u};
     gl.round_rect(b, 4 * u, c, 1 * u);
-    gl.ui_text(b.x + w / 2, cy, kBadgePx * u, text, c, 1);
+    gl.ui_text(b.x + w / 2, cy, kBadgePx * u, shown, c, 1);
 }
 
 // The row chosen: its band, a brass bar at its left.
@@ -162,7 +168,8 @@ void toggle(GlPresenter& gl, const ntr::Rect& b, bool on, bool usable, uint32_t 
     gl.round_rect(track, track.h / 2, dim(on ? acc : kSwitchOff, a));
     gl.round_rect({on ? track.x + track.w - in - knob : track.x + in, track.y + in, knob, knob}, knob / 2,
                   dim(on ? 0xFFFFFFFF : kSwitchOffKnob, a));
-    gl.ui_text(track.x - 8 * u, b.y + b.h / 2, 13 * u, on ? "ON" : "OFF", !usable ? kDisabled : on ? acc : kMuted, 2);
+    gl.ui_text(track.x - 8 * u, b.y + b.h / 2, 13 * u, on ? tr("ON", "SÍ") : tr("OFF", "NO"),
+               !usable ? kDisabled : on ? acc : kMuted, 2);
 }
 
 // A trophy's picture in `box` (square): the player's icon if there is one (its locked look, or faded), at a whole
@@ -221,12 +228,14 @@ void trophy_help(GlPresenter& gl, const MenuArt& a, const AchievementView& av, c
     }
     if (counts && y <= bottom + 8 * u) {
         progress_bar(gl, {x, y, w, 6 * u}, progress_of(av), acc);
-        gl.ui_text(x, y + 22 * u, 14 * u, std::to_string(av.progress_cur) + " of " + std::to_string(av.progress_max), kMuted);
+        gl.ui_text(x, y + 22 * u, 14 * u,
+                   std::to_string(av.progress_cur) + tr(" of ", " de ") + std::to_string(av.progress_max), kMuted);
     }
     gl.fill({p.x + 20 * u, foot, p.w - 40 * u, 1 * u}, kEdge);
     const float fy = foot + 22 * u, right = p.x + p.w - 20 * u;
-    gl.ui_text(p.x + 20 * u, fy, 15 * u, av.unlocked ? "Unlocked" : "Locked", av.unlocked ? kBrass : kMuted);
-    const std::string points = av.points == 1 ? " point" : " points";
+    gl.ui_text(p.x + 20 * u, fy, 15 * u, av.unlocked ? tr("Unlocked", "Logrado") : tr("Locked", "Bloqueado"),
+               av.unlocked ? kBrass : kMuted);
+    const std::string points = av.points == 1 ? tr(" point", " punto") : tr(" points", " puntos");
     gl.ui_text(right, fy, 15 * u, points, kMuted, 2);
     gl.ui_text(right - ui_text_width(15 * u, points), fy, 15 * u, std::to_string(av.points), kText, 2);
 }
@@ -235,7 +244,7 @@ void trophy_help(GlPresenter& gl, const MenuArt& a, const AchievementView& av, c
 std::string not_available(const std::string& reason) {
     std::string r = reason;
     if (r.size() > 1 && !std::isupper(static_cast<unsigned char>(r[1]))) r[0] = char(std::tolower(static_cast<unsigned char>(r[0])));
-    return "Not available: " + r;
+    return tr("Not available: ", "No disponible: ") + r;
 }
 
 }  // namespace
@@ -282,7 +291,7 @@ void Menu::draw(GlPresenter& gl, const MenuState& s, float win_w, float win_h, f
     gl.ui_text(title_x, hy - 2 * u, 28 * u, game_title(s), kText);
     {
         const float tw = ui_text_width(28 * u, game_title(s));
-        gl.ui_text(title_x + tw + 14 * u, hy + 1 * u, 14 * u, "MENU", acc);
+        gl.ui_text(title_x + tw + 14 * u, hy + 1 * u, 14 * u, tr("MENU", "MENÚ"), acc);
     }
     // (the rail under it: the game's colour, then brass)
     const float rail_y = g.header.y + g.header.h + 2 * u;
@@ -324,14 +333,15 @@ void Menu::draw(GlPresenter& gl, const MenuState& s, float win_w, float win_h, f
             if (chosen) gl.round_rect(c, 8 * u, kBrass, 2 * u);
             if (!when.empty()) gl.fill(th, kTabBg), thumbnail(i, th);
             else gl.round_rect(th, std::min(6 * u, th.h / 4), chosen ? kMuted : kEdge, 1.5f * u);
-            if (when.empty() && th.h >= 28 * u && th.w >= ui_text_width(14 * u, "Empty") + 12 * u) {
-                gl.ui_text(th.x + th.w / 2, th.y + th.h / 2, 14 * u, "Empty", chosen ? kMuted : kDisabled, 1);
+            if (when.empty() && th.h >= 28 * u && th.w >= ui_text_width(14 * u, tr("Empty", "Vacío")) + 12 * u) {
+                gl.ui_text(th.x + th.w / 2, th.y + th.h / 2, 14 * u, tr("Empty", "Vacío"), chosen ? kMuted : kDisabled, 1);
             }
             const float ly = th.y + th.h + 12 * u;
-            gl.ui_text(c.x + 10 * u, ly, 15 * u, "Slot " + std::to_string(i + 1), chosen ? kText : kMuted);
+            const std::string slot_lbl = tr("Slot ", "Ranura ") + std::to_string(i + 1);
+            gl.ui_text(c.x + 10 * u, ly, 15 * u, slot_lbl, chosen ? kText : kMuted);
             if (i + 1 == s.latest_slot && !when.empty()) {  // (beside its name, on the picture's corner, or a dot)
-                const float bw = ui_text_width(kBadgePx * u, "LATEST") + 14 * u, bx = c.x + c.w - 8 * u - bw;
-                const float name_end = c.x + 16 * u + ui_text_width(15 * u, "Slot " + std::to_string(i + 1));
+                const float bw = ui_text_width(kBadgePx * u, tr("LATEST", "ÚLTIMO")) + 14 * u, bx = c.x + c.w - 8 * u - bw;
+                const float name_end = c.x + 16 * u + ui_text_width(15 * u, slot_lbl);
                 if (bx > name_end) {
                     badge(gl, "LATEST", bx, ly, u);
                 } else if (th.h < 48 * u) {
@@ -350,13 +360,15 @@ void Menu::draw(GlPresenter& gl, const MenuState& s, float win_w, float win_h, f
         else gl.round_rect(g.preview, 8 * u, kEdge, 1.5f * u);
         if (when.empty()) {
             gl.ui_text(g.preview.x + g.preview.w / 2, g.preview.y + g.preview.h / 2, 15 * u,
-                       ui_fit(15 * u, g.preview.w - 12 * u, "Nothing saved here yet"), kDisabled, 1);
+                       ui_fit(15 * u, g.preview.w - 12 * u, tr("Nothing saved here yet", "Aún no hay nada aquí")),
+                       kDisabled, 1);
         }
         float y = g.preview.y + g.preview.h + 26 * u;
-        gl.ui_text(g.help.x + 20 * u, y, 19 * u, "Slot " + std::to_string(i + 1), kText);
+        gl.ui_text(g.help.x + 20 * u, y, 19 * u, tr("Slot ", "Ranura ") + std::to_string(i + 1), kText);
         y += 26 * u;
-        gl.ui_text(g.help.x + 20 * u, y, 15 * u, when.empty() ? "Empty" : "Saved " + when, kHelpText);
-        const char* labels[3] = {"Options", "Save", "Load"};
+        gl.ui_text(g.help.x + 20 * u, y, 15 * u,
+                   when.empty() ? tr("Empty", "Vacío") : tr("Saved ", "Guardado ") + when, kHelpText);
+        const std::string labels[3] = {tr("Options", "Opciones"), tr("Save", "Guardar"), tr("Load", "Cargar")};
         const char* keys[3] = {"A", "X", "Y"};
         for (int k = 0; k < 3; k++) {
             const ntr::Rect& b = g.state_buttons[k];
@@ -369,19 +381,23 @@ void Menu::draw(GlPresenter& gl, const MenuState& s, float win_w, float win_h, f
         }
         const float ny = g.state_buttons[2].y + 34 * u + 28 * u;
         const auto lines = ui_wrap(14 * u, g.help.w - 40 * u,
-                                   "Twelve states of your own, apart from the game's saves. While you play, F5 saves to "
-                                   "the chosen slot and F8 loads it.");
+                                   tr("Twelve states of your own, apart from the game's saves. While you play, F5 saves to "
+                                      "the chosen slot and F8 loads it.",
+                                      "Doce estados propios, aparte de las partidas del juego. Mientras juegas, F5 guarda en "
+                                      "la ranura elegida y F8 la carga."));
         for (size_t l = 0; l < lines.size() && ny + float(l) * 20 * u < g.help.y + g.help.h - 12 * u; l++)
             gl.ui_text(g.help.x + 20 * u, ny + float(l) * 20 * u, 14 * u, lines[l], kMuted);
     } else if (t == MenuTab::Trophies) {
         // ---- Trophies
         const AchievementsSnapshot& snap = s.achievements;
         if (snap.total_count == 0) {
-            gl.ui_text(g.rows.x + g.rows.w / 2, g.rows.y + g.rows.h / 2 - 16 * u, 24 * u, "Coming soon", kBrass, 1);
+            gl.ui_text(g.rows.x + g.rows.w / 2, g.rows.y + g.rows.h / 2 - 16 * u, 24 * u,
+                       tr("Coming soon", "Próximamente"), kBrass, 1);
             gl.ui_text(g.rows.x + g.rows.w / 2, g.rows.y + g.rows.h / 2 + 16 * u, 15 * u,
-                       "Trophies for this game are on the way.", kMuted, 1);
-            help_title = "Trophies";
-            help_body = "This game has no trophies yet.";
+                       tr("Trophies for this game are on the way.", "Los trofeos de este juego están en camino."),
+                       kMuted, 1);
+            help_title = tr("Trophies", "Trofeos");
+            help_body = tr("This game has no trophies yet.", "Este juego aún no tiene trofeos.");
         } else {
             // (the totals: three sizes on one line)
             const auto words = summary_words(snap);
@@ -432,7 +448,9 @@ void Menu::draw(GlPresenter& gl, const MenuState& s, float win_w, float win_h, f
             }
             if (n == 0) {
                 gl.ui_text(g.rows.x + g.rows.w / 2, g.ach_list.y + g.ach_list.h / 2, 15 * u,
-                           ach_filter == 2 ? "No trophies unlocked yet." : "Every trophy is unlocked.", kMuted, 1);
+                           ach_filter == 2 ? tr("No trophies unlocked yet.", "Aún no hay trofeos logrados.")
+                                           : tr("Every trophy is unlocked.", "¡Todos los trofeos conseguidos!"),
+                           kMuted, 1);
             }
         }
     } else {
@@ -524,7 +542,7 @@ void Menu::draw(GlPresenter& gl, const MenuState& s, float win_w, float win_h, f
                     break;
                 default: {  // Action, Page, Capture
                     const bool waiting = r.kind == RowKind::Capture && capture == capture_of(r.id);
-                    const std::string v = r.kind == RowKind::Capture ? (waiting ? "Press..." : r.value) : r.verb;
+                    const std::string v = r.kind == RowKind::Capture ? (waiting ? tr("Press...", "Pulsa...") : r.value) : r.verb;
                     const uint32_t fill = waiting ? kBrass : on && usable && r.kind != RowKind::Capture ? (r.danger ? kDanger : kBrass) : kChip;
                     gl.round_rect(b.value, 6 * u, fill);
                     if (fill == kChip) gl.round_rect(b.value, 6 * u, on ? kBrass : kEdge, 1 * u);
@@ -585,10 +603,17 @@ void Menu::draw(GlPresenter& gl, const MenuState& s, float win_w, float win_h, f
         const float hx = g.help.x + 20 * u, hw = g.help.w - 40 * u;
         float y = g.help.y + 30 * u;
         if (capture >= 0) {
-            help_title = "Waiting for a " + std::string(page == MenuPage::KeyboardKeys ? "key" : "button");
-            help_body = std::string("Press the ") + (page == MenuPage::KeyboardKeys ? "key" : "gamepad button or key") +
-                        " for " + (capture == kDsButtons ? "Blow" : capture == kDsButtons + 1 ? "the lid" : capture == kDsButtons + 2 ? "Phantom Zelda" : std::string("the DS's ") + kDsButtonNames[capture]) +
-                        ". One already in use swaps places with it. Esc cancels.";
+            help_title = page == MenuPage::KeyboardKeys ? tr("Waiting for a key", "Esperando una tecla")
+                                                        : tr("Waiting for a button", "Esperando un botón");
+            help_body = (page == MenuPage::KeyboardKeys ? tr("Press the key for ", "Pulsa la tecla para ")
+                                                        : tr("Press the gamepad button or key for ",
+                                                             "Pulsa el botón del mando o la tecla para ")) +
+                        (capture == kDsButtons ? tr("Blow", "Soplar")
+                         : capture == kDsButtons + 1 ? tr("the lid", "la tapa")
+                         : capture == kDsButtons + 2 ? "Phantom Zelda"
+                                                     : tr("the DS's ", "el botón ") + std::string(kDsButtonNames[capture]) + tr("", " de la DS")) +
+                        tr(". One already in use swaps places with it. Esc cancels.",
+                           ". Si ya está en uso, intercambia su lugar. Esc cancela.");
             help_reason.clear();
             help_applies = Applies::Nothing;
         }
@@ -617,10 +642,10 @@ void Menu::draw(GlPresenter& gl, const MenuState& s, float win_w, float win_h, f
         if (help_applies != Applies::Nothing && capture < 0) {
             const float ky = fy - 54 * u;
             gl.fill({hx, ky - 14 * u, hw, 1 * u}, kEdge);
-            gl.ui_text(hx, ky + 4 * u, 14 * u, "APPLIES", kMuted);
+            gl.ui_text(hx, ky + 4 * u, 14 * u, tr("APPLIES", "APLICA"), kMuted);
             gl.ui_text(hx + 80 * u, ky + 4 * u, 14 * u, applies_text(help_applies), kHelpText);
             if (help_kept != Kept::Nothing) {
-                gl.ui_text(hx, ky + 24 * u, 14 * u, "KEPT", kMuted);
+                gl.ui_text(hx, ky + 24 * u, 14 * u, tr("KEPT", "GUARDA"), kMuted);
                 gl.ui_text(hx + 80 * u, ky + 24 * u, 14 * u, kept_text(help_kept), kHelpText);
             }
         }
@@ -661,12 +686,12 @@ void Menu::draw(GlPresenter& gl, const MenuState& s, float win_w, float win_h, f
         gl.round_rect(g.modal, 12 * u, kEdge, 1 * u);
         float y = g.modal.y + 24 * u + 13 * u;
         for (const std::string& l : g.modal_lines) gl.ui_text(g.modal.x + 24 * u, y, 17 * u, l, kText), y += 26 * u;
-        std::string verb = "OK";
-        if (modal == kAskOverwrite) verb = "Save";
-        else if (modal == kAskResetTrophies) verb = "Reset";
-        else if (modal == kAskDevChoice) verb = modal_arg % 16 == 5 ? "Delete" : "Load";
-        else if (const MenuRow* r = find_row(g.rows_data, modal)) verb = r->confirm_verb.empty() ? "OK" : r->confirm_verb;
-        const std::string labels[2] = {"Cancel", verb};
+        std::string verb = tr("OK", "Aceptar");
+        if (modal == kAskOverwrite) verb = tr("Save", "Guardar");
+        else if (modal == kAskResetTrophies) verb = tr("Reset", "Reiniciar");
+        else if (modal == kAskDevChoice) verb = modal_arg % 16 == 5 ? tr("Delete", "Borrar") : tr("Load", "Cargar");
+        else if (const MenuRow* r = find_row(g.rows_data, modal)) verb = r->confirm_verb.empty() ? tr("OK", "Aceptar") : r->confirm_verb;
+        const std::string labels[2] = {tr("Cancel", "Cancelar"), verb};
         for (int k = 0; k < 2; k++) {
             const ntr::Rect& b = g.modal_buttons[k];
             const bool on = modal_pick == k;

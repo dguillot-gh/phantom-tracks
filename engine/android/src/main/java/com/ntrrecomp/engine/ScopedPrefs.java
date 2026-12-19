@@ -17,9 +17,18 @@ final class ScopedPrefs {
     static final String[] TEX_FILTER_ARGS = {"off", "smooth", "xbr2", "xbr3", "xbr4", "hq2", "hq3", "hq4"};
     static final String[] FRAME_RATE_NAMES = {"Off", "60", "120", "144", "165", "240"};
     static final String[] FRAME_RATE_ARGS = {"off", "60", "120", "144", "165", "240"};
+    static final String[] CINEMA_NAMES = {"Off", "Cutscenes", "Always"};
     static final String[] PROMPT_STYLE_NAMES = {"Game bubble", "Smooth bubble", "Dark bubble", "No box"};
 
     private ScopedPrefs() {}
+
+    static int getCinemaBars(SharedPreferences p) {
+        return Math.max(0, Math.min(2, p.getInt("cinema_bars", 0)));
+    }
+
+    static int getCinemaDof(SharedPreferences p) {
+        return Math.max(0, Math.min(2, p.getInt("cinema_dof", 0)));
+    }
 
     static int getPromptStyle(SharedPreferences p) {
         return Math.max(0, Math.min(PROMPT_STYLE_NAMES.length - 1, p.getInt("prompt_style", 0)));
@@ -127,6 +136,7 @@ final class ScopedPrefs {
                 putBoolean(ctx, registry, 0, "fps", false);
                 putBoolean(ctx, registry, 0, "subtitles", false);
                 putBoolean(ctx, registry, 0, "hd_text", false);
+                putBoolean(ctx, registry, 0, "showcase", false);
             } else {
                 final SharedPreferences.Editor e = prefsForScope(ctx, registry, scope).edit();
                 e.putInt("screen", sh.getInt("screen", 0));
@@ -135,6 +145,7 @@ final class ScopedPrefs {
                 e.putBoolean("fps", sh.getBoolean("fps", false));
                 e.putBoolean("subtitles", sh.getBoolean("subtitles", false));
                 e.putBoolean("hd_text", sh.getBoolean("hd_text", false));
+                e.putBoolean("showcase", sh.getBoolean("showcase", false));
                 e.apply();
             }
         } else if (category == 1) { // Graphics

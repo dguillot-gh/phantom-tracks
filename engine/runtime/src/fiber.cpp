@@ -46,15 +46,50 @@ void fiber_destroy(Fiber* f) {
 
 }  // namespace ntr
 
-#elif (defined(__ANDROID__) || defined(__APPLE__)) && defined(__aarch64__)
-// Android and macOS (Apple Silicon) have no working makecontext/swapcontext: use our own ARM64 context switch.
+#elif ((defined(__ANDROID__) || defined(__APPLE__)) && defined(__aarch64__)) || (defined(__APPLE__) && defined(__x86_64__))
+// Android and macOS (Apple Silicon & Intel) have no working makecontext/swapcontext: use our own context switch.
 #include <cstdint>
 
 extern "C" void ntr_fiber_swap(void** save_sp, void* new_sp);
 extern "C" void ntr_fiber_start();
 extern "C" void ntr_fiber_run(void* fiber);
 
-#ifdef __APPLE__
+#if defined(__x86_64__)
+// Intel Macs (Mach-O symbols take a leading underscore). save_sp in rdi, new_sp in rsi.
+// Frame from saved sp up: MXCSR (low 4 bytes) and x87 control word, r15, r14, r13, r12, rbx, rbp, return address.
+__asm__(
+    ".text\n"
+    ".p2align 4\n"
+    ".global _ntr_fiber_swap\n"
+    "_ntr_fiber_swap:\n"
+    "  pushq %rbp\n"
+    "  pushq %rbx\n"
+    "  pushq %r12\n"
+    "  pushq %r13\n"
+    "  pushq %r14\n"
+    "  pushq %r15\n"
+    "  subq $8, %rsp\n"
+    "  stmxcsr (%rsp)\n"
+    "  fnstcw 4(%rsp)\n"
+    "  movq %rsp, (%rdi)\n"
+    "  movq %rsi, %rsp\n"
+    "  ldmxcsr (%rsp)\n"
+    "  fldcw 4(%rsp)\n"
+    "  addq $8, %rsp\n"
+    "  popq %r15\n"
+    "  popq %r14\n"
+    "  popq %r13\n"
+    "  popq %r12\n"
+    "  popq %rbx\n"
+    "  popq %rbp\n"
+    "  ret\n"
+    // A new fiber's first switch "returns" here with its Fiber in rbx (rsp 16-byte aligned for a call).
+    ".global _ntr_fiber_start\n"
+    "_ntr_fiber_start:\n"
+    "  movq %rbx, %rdi\n"
+    "  call _ntr_fiber_run\n"
+    "  ud2\n");
+#elif defined(__APPLE__)
 __asm__(
     ".text\n"
     ".p2align 2\n"
@@ -162,13 +197,24 @@ Fiber* fiber_create(std::size_t stack_size, FiberEntry entry, void* arg) {
     f->arg = arg;
     f->stack = std::malloc(stack_size);
     if (!f->stack) std::abort();
+#if defined(__x86_64__)
+    // The first switch pops this frame: default MXCSR and x87 control word, rbx = Fiber, rbp = 0, return to start stub.
+    uintptr_t top = (reinterpret_cast<uintptr_t>(f->stack) + stack_size) & ~uintptr_t(15);
+    uint64_t* frame = reinterpret_cast<uint64_t*>(top - 80);
+    for (int i = 0; i < 10; i++) frame[i] = 0;
+    frame[0] = 0x1F80u | (uint64_t(0x037Fu) << 32);                 // MXCSR, x87 control word
+    frame[5] = reinterpret_cast<uint64_t>(f);                       // rbx
+    frame[6] = 0;                                                   // rbp
+    frame[7] = reinterpret_cast<uint64_t>(&ntr_fiber_start);        // return address
+#else
     // The first switch to it pops this frame: x19 = the Fiber, x29 = 0 (end of the frame chain), x30 = the start stub.
     uintptr_t top = (reinterpret_cast<uintptr_t>(f->stack) + stack_size) & ~uintptr_t(15);
     uint64_t* frame = reinterpret_cast<uint64_t*>(top - 160);
     for (int i = 0; i < 20; i++) frame[i] = 0;
     frame[0] = reinterpret_cast<uint64_t>(f);                       // x19
-    frame[10] = 0;                                                   // x29
+    frame[10] = 0;                                                  // x29
     frame[11] = reinterpret_cast<uint64_t>(&ntr_fiber_start);       // x30
+#endif
     f->sp = frame;
     return f;
 }

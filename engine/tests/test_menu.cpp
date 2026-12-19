@@ -10,6 +10,7 @@
 #include <cctype>
 #include <cstdio>
 #include <cstring>
+#include <ctime>
 #include <fstream>
 #include <map>
 #include <random>
@@ -21,6 +22,7 @@
 #include "hd_text.hpp"
 #include "menu.hpp"
 #include "menu_detail.hpp"
+#include "tr.hpp"
 #include "ui_text.hpp"
 
 #define STB_TRUETYPE_IMPLEMENTATION
@@ -46,6 +48,7 @@ bool g_font_ok = false;
 
 namespace ntr::game {
 const stbtt_fontinfo* hd_font_info() { return g_font_ok ? &g_font : nullptr; }
+const stbtt_fontinfo* ui_font_info() { return g_font_ok ? &g_font : nullptr; }
 }  // namespace ntr::game
 
 namespace {
@@ -292,6 +295,27 @@ void choices() {
     CHECK(choose_row(kRowLanguage, 3, s) == MenuResult::Changed && s.language == 3);
     CHECK(choose_row(kRowLanguage, 0, s) == MenuResult::Changed && s.language == -1);
 
+    // DS clock: Real (-1) by default; < / > step 0..23 wrapping; Fix/Real toggles between -1 and shown hour.
+    {
+        CHECK(s.clock == -1);
+        const MenuRow* r = find(s, kRowClock);
+        CHECK(r && r->value == "Real");
+        const std::time_t now_t = std::time(nullptr);
+        const int now_h = std::localtime(&now_t) ? std::localtime(&now_t)->tm_hour : 12;
+        CHECK(choose_row(kRowClock, 2, s) == MenuResult::Changed && s.clock == (now_h + 1) % 24);
+        s.clock = 12;
+        r = find(s, kRowClock);
+        CHECK(r && r->value == "12:00");
+        CHECK(choose_row(kRowClock, 2, s) == MenuResult::Changed && s.clock == 13);
+        CHECK(choose_row(kRowClock, 0, s) == MenuResult::Changed && s.clock == 12);
+        s.clock = 23;
+        CHECK(choose_row(kRowClock, 2, s) == MenuResult::Changed && s.clock == 0);
+        CHECK(choose_row(kRowClock, 0, s) == MenuResult::Changed && s.clock == 23);
+        CHECK(choose_row(kRowClock, 3, s) == MenuResult::Changed && s.clock == -1);
+        CHECK(choose_row(kRowClock, 3, s) == MenuResult::Changed && s.clock == now_h);
+        s.clock = -1;
+    }
+
     // The renderers: software has no resolution, textures or widescreen.
     s.gpu = false;
     CHECK(choose_row(kRowResolution, 2, s) == MenuResult::None);
@@ -450,22 +474,26 @@ void carried_rows() {
     CHECK(find(s, kRowFrameRate)->chosen == 1);
     s.interp = false;
 
-    // Screen: Single; no minimap to place then.
+    // Screen: Single / Auto; no minimap to place then.
     {
         const MenuRow* r = find(s, kRowScreen);
-        CHECK(r && r->choices.size() == 4 && r->choices[3] == "Single");
+        CHECK(r && r->choices.size() == 5 && r->choices[3] == "Single" && r->choices[4] == "Auto");
     }
     s.minimap = true;
     CHECK(choose_row(kRowScreen, 3, s) == MenuResult::Changed && s.layout == Layout::Single);
-    CHECK(choose_row(kRowScreen, 4, s) == MenuResult::None && s.layout == Layout::Single);
+    CHECK(choose_row(kRowScreen, 4, s) == MenuResult::Changed && s.layout == Layout::Auto);
+    CHECK(choose_row(kRowScreen, 5, s) == MenuResult::None && s.layout == Layout::Auto);
     CHECK(choose_row(kRowMinimapEdit, 0, s) == MenuResult::None);
     CHECK(find(s, kRowMinimapEdit) && !find(s, kRowMinimapEdit)->usable());
-    CHECK(find(s, kRowScreen)->chosen == 3);
+    CHECK(find(s, kRowScreen)->chosen == 4);
     s.layout = Layout::Bottom;
 
     // Phantom Hourglass's options, on the USA release.
     s.game = MenuGame::PhantomHourglass;
     s.europe = false;
+    CHECK(find(s, kRowShowcase) && !s.showcase);
+    CHECK(choose_row(kRowShowcase, 1, s) == MenuResult::Changed && s.showcase);
+    CHECK(choose_row(kRowShowcase, 0, s) == MenuResult::Changed && !s.showcase);
     CHECK(choose_row(kRowSailSpeed, 2, s) == MenuResult::Changed && s.sail_speed == 2);
     CHECK(find(s, kRowSailSpeed)->chosen == 2);
     CHECK(choose_row(kRowSeaCam, 1, s) == MenuResult::Changed && s.sea_cam_invert);
@@ -1081,6 +1109,47 @@ void crisp_letters() {
     }
 }
 
+void spanish_ui() {
+    CHECK(!ui_spanish());
+    CHECK(std::string(menu_tab_name(MenuTab::Game)) == "GAME");
+    set_ui_spanish(true);
+    CHECK(ui_spanish());
+    CHECK(std::string(menu_tab_name(MenuTab::Game)) == "JUEGO");
+    CHECK(std::string(menu_tab_name(MenuTab::Display)) == "PANTALLA");
+    CHECK(std::string(menu_tab_name(MenuTab::Graphics)) == "GRÁFICOS");
+    CHECK(std::string(menu_tab_name(MenuTab::Controls)) == "CONTROLES");
+    CHECK(std::string(menu_tab_name(MenuTab::States)) == "GUARDADOS");
+    CHECK(std::string(menu_tab_name(MenuTab::Trophies)) == "TROFEOS");
+
+    for (MenuGame g : {MenuGame::PhantomHourglass, MenuGame::SpiritTracks}) {
+        MenuState s;
+        s.game = g;
+        for (MenuTab t : {MenuTab::Game, MenuTab::Display, MenuTab::Graphics, MenuTab::Controls, MenuTab::Info}) {
+            const auto rows = build_rows(s, t, MenuPage::Main, -1);
+            CHECK(!rows.empty());
+            for (const MenuRow& r : rows) {
+                CHECK(!r.label.empty());
+                for (uint32_t cp : utf8_codepoints(r.label)) CHECK(cp != 0xFFFDu);
+            }
+        }
+        const auto game_r = build_rows(s, MenuTab::Game, MenuPage::Main, -1);
+        CHECK(game_r[0].key == std::string("game.resume") && game_r[0].label == "Continuar");
+    }
+
+    AchievementsSnapshot snap;
+    snap.unlocked_count = 3, snap.total_count = 67, snap.unlocked_points = 15, snap.total_points = 610;
+    const auto fn = menu_detail::filter_names(snap);
+    CHECK(fn[0] == "Todos");
+    const auto sw = menu_detail::summary_words(snap);
+    CHECK(sw[2] == "15 de 610 puntos");
+
+    set_ui_spanish(false);
+    CHECK(!ui_spanish());
+    CHECK(std::string(menu_tab_name(MenuTab::Game)) == "GAME");
+    MenuState s;
+    CHECK(build_rows(s, MenuTab::Game, MenuPage::Main, -1)[0].label == "Resume");
+}
+
 int main(int argc, char** argv) {
     load_font();
     if (argc == 3 && std::strcmp(argv[1], "--write") == 0) {
@@ -1105,6 +1174,7 @@ int main(int argc, char** argv) {
     fuzz();
     button_words();
     crisp_letters();
+    spanish_ui();
     if (failures) {
         std::fprintf(stderr, "%d check(s) failed\n", failures);
         return 1;

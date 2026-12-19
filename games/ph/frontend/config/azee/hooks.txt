@@ -19,6 +19,7 @@ main 0200dc98 replace ntr_nitro_init_context   # OS_InitContext
 main 02005bfc before ph_perspective_aspect      # G3i_PerspectiveW_
 # Widescreen: the camera's view planes, which decide which actors are drawn (frontend/src/ph_hooks.cpp).
 ov000 02087070 before ph_camera_planes          # camera: side planes of the view from its fov and aspect
+ov000 02088014 before ph_camera_test            # camera: an actor's bounding sphere against those planes
 # The free camera (frontend/src/ph_freecam.cpp; LinkFarore's PH-PC-Recomp hle.txt): the camera's update has placed it.
 # USA only: the free camera's camera table (0x02056BE4) is not known for the Europe release.
 ov000 02087040 after  ph_camera_update          # camera: update (runs its active controller)
@@ -106,3 +107,23 @@ ov014 0214414c at      ph_keys_screens2_right   # tst r0, #0x11          (the pa
 # loaded, and every message looked up through its record.
 main 020372ac before  ph_bmg_load              # BMGGroups::func_020372f0 (Load: this, BMGFileIndex, heap)
 main 02037214 before  ph_bmg_entry             # BMGFileInfo::func_02037258 (GetEntryINF1: this, message)
+
+# Direct gamepad mode (frontend/src/ph_direct.cpp) and mic meters (ph_hooks.cpp).
+ov000 020af4d8 before  ph_direct_frame          # PlayerControl::func_ov00_020af538: its update
+ov000 020b02c8 instead ph_direct_angle          # PlayerControl::GetTouchAngle
+ov000 020b01e0 instead ph_direct_aim_world      # PlayerControl::UpdateAimWorld: where the hammer flies
+ov000 020b02ec instead ph_direct_speed          # PlayerControl::func_ov00_020b034c: how fast Link is to go
+ov000 020b0aac instead ph_direct_attack         # PlayerControl::func_ov00_020b0b0c: the attack drawn
+ov000 020b1270 instead ph_direct_roll           # PlayerControl::func_ov00_020b12d0: a roll drawn
+ov000 020af718 instead ph_direct_tap            # PlayerControl::func_ov00_020af778: what was tapped
+ov000 020b043c instead ph_direct_throw          # PlayerControl::func_ov00_020b049c: where to throw
+ov000 020b0588 instead ph_direct_put            # PlayerControl::func_ov00_020b05e8: where to put down
+ov000 020b0a54 instead ph_direct_let_go         # PlayerControl::CheckNotTouching
+ov000 020b0718 instead ph_direct_drag           # PlayerControl::func_ov00_020b0778: what is grabbed, pushed or pulled
+ov000 020b1364 instead ph_direct_away           # PlayerControl::func_ov00_020b13c4: the stylus held away (down from a post)
+ov014 0213f2d8 before  ph_direct_face           # PlayerLink::func_ov014_0213f37c: after Link's update
+ov000 020b12ec instead ph_direct_rub            # PlayerControl::IsTouchingFast: the stylus rubs
+ov000 020d6a44 instead ph_mic_breath            # the microphone: how hard it is blown into, each frame
+ov000 020d863c instead ph_mic_loud              # and how loud it is
+ov000 020af3f4 instead ph_direct_fast           # PlayerControl::CheckTouchFast: the same, asked otherwise
+ov000 020aab78 instead ph_direct_hands          # LinkStateInteract::vfunc_20: what is in his hands, put down

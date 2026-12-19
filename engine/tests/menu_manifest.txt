@@ -7,6 +7,8 @@ ph GAME main game.quit action Quit the game
 ph GAME main game.language choice Language
 ph GAME main game.lid action Close and open the DS lid
 ph GAME main game.menu_pause toggle Pause in this menu
+ph GAME main game.autosave choice Autosave
+ph GAME main game.clock stepper DS clock
 ph GAME main ship.controls toggle Ship controller controls
 ph GAME main ship.sail_speed choice Sailing speed
 ph GAME main ship.sea_camera choice Sea camera
@@ -16,6 +18,7 @@ ph DISPLAY main display.fullscreen toggle Fullscreen
 ph DISPLAY main display.picture choice Picture
 ph DISPLAY main display.hd_text toggle HD text
 ph DISPLAY main display.subtitles toggle Top text on touch
+ph DISPLAY main display.showcase toggle Showcase
 ph DISPLAY main display.action_prompt toggle Action prompt
 ph DISPLAY main display.prompt_style choice Prompt style
 ph DISPLAY main display.minimap toggle Minimap
@@ -26,7 +29,10 @@ ph GRAPHICS main graphics.resolution choice Resolution
 ph GRAPHICS main graphics.textures choice Texture filter
 ph GRAPHICS main graphics.fixes choice 3D fixes
 ph GRAPHICS main graphics.frame_rate choice 3D frame rate
+ph GRAPHICS main graphics.vsync toggle VSync
 ph GRAPHICS main graphics.wide choice Widescreen
+ph GRAPHICS main graphics.cinema_bars choice Cinema bars
+ph GRAPHICS main graphics.cinema_dof choice Depth of field
 ph CONTROLS main controls.mode choice Controls
 ph CONTROLS main controls.pad_play toggle Button actions
 ph CONTROLS main controls.button_text toggle Button names in text
@@ -34,8 +40,11 @@ ph CONTROLS main controls.button_icons toggle Button icons
 ph CONTROLS main controls.stick choice Left stick
 ph CONTROLS main controls.pointer_speed choice Pointer speed
 ph CONTROLS main controls.choice_select toggle Choices with D-pad
+ph CONTROLS main controls.start_hold toggle Hold Start for menu
 ph CONTROLS main controls.free_camera toggle Free camera
 ph CONTROLS main controls.rumble toggle Rumble
+ph CONTROLS main controls.direct_pad choice Gamepad mode
+ph CONTROLS main controls.draw_slow toggle Sand of Hours slow-mo
 ph CONTROLS main controls.aim_mode choice Item aiming
 ph CONTROLS main controls.aim_speed choice Aim speed
 ph CONTROLS main controls.item_hold choice Item hold
@@ -99,6 +108,8 @@ st GAME main game.quit action Quit the game
 st GAME main game.language choice Language
 st GAME main game.lid action Close and open the DS lid
 st GAME main game.menu_pause toggle Pause in this menu
+st GAME main game.autosave choice Autosave
+st GAME main game.clock stepper DS clock
 st GAME main train.controls toggle Train button controls
 st GAME main train.detent toggle Stop before reverse
 st GAME main train.queue toggle Choose switch ahead
@@ -121,7 +132,10 @@ st GRAPHICS main graphics.resolution choice Resolution
 st GRAPHICS main graphics.textures choice Texture filter
 st GRAPHICS main graphics.fixes choice 3D fixes
 st GRAPHICS main graphics.frame_rate choice 3D frame rate
+st GRAPHICS main graphics.vsync toggle VSync
 st GRAPHICS main graphics.wide choice Widescreen
+st GRAPHICS main graphics.cinema_bars choice Cinema bars
+st GRAPHICS main graphics.cinema_dof choice Depth of field
 st CONTROLS main controls.mode choice Controls
 st CONTROLS main controls.pad_play toggle Button actions
 st CONTROLS main controls.button_text toggle Button names in text
@@ -129,6 +143,7 @@ st CONTROLS main controls.button_icons toggle Button icons
 st CONTROLS main controls.stick choice Left stick
 st CONTROLS main controls.pointer_speed choice Pointer speed
 st CONTROLS main controls.choice_select toggle Choices with D-pad
+st CONTROLS main controls.start_hold toggle Hold Start for menu
 st CONTROLS main controls.aim_mode choice Item aiming
 st CONTROLS main controls.aim_speed choice Aim speed
 st CONTROLS main controls.item_hold choice Item hold

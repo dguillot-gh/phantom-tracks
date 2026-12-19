@@ -10,7 +10,7 @@ add_test(NAME gx COMMAND test_gx)
 
 # What the DS sees of the host's buttons (taps, mashing) against a game that reads them every second frame.
 add_executable(test_input ${NTR_ENGINE_DIR}/tests/test_input.cpp)
-target_include_directories(test_input PRIVATE ${NTR_ENGINE_DIR}/runtime/src)
+target_include_directories(test_input PRIVATE ${NTR_ENGINE_DIR}/runtime/src ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME input COMMAND test_input)
 
 # The one-tap lid (runtime/src/lid_pulse.hpp): a pulse's length, repeated taps, the held lid alongside.
@@ -25,6 +25,11 @@ add_executable(test_vblank_count ${NTR_ENGINE_DIR}/tests/test_vblank_count.cpp)
 target_include_directories(test_vblank_count PRIVATE ${NTR_ENGINE_DIR}/runtime/src)
 add_test(NAME vblank_count COMMAND test_vblank_count)
 
+# Timer-based autosave gating (frontend/src/autosave.hpp).
+add_executable(test_autosave ${NTR_ENGINE_DIR}/tests/test_autosave.cpp)
+target_include_directories(test_autosave PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME autosave COMMAND test_autosave)
+
 # The temple's crest door: the lid closed for the player when a sea chart is opened there (frontend/src/ph_crest.hpp).
 add_executable(test_crest test_crest.cpp)
 target_include_directories(test_crest PRIVATE ${NTR_GAME_DIR}/frontend/src)
@@ -34,6 +39,11 @@ add_test(NAME crest COMMAND test_crest)
 add_executable(test_shop test_shop.cpp)
 target_include_directories(test_shop PRIVATE ${NTR_GAME_DIR}/frontend/src)
 add_test(NAME shop COMMAND test_shop)
+
+# PH Showcase: SandMotion, SandGlass, and ROM sprite/font helpers (frontend/src/sand_glass.hpp, rom_sprites.cpp).
+add_executable(test_sand_glass test_sand_glass.cpp ${NTR_ENGINE_DIR}/frontend/src/rom_sprites.cpp)
+target_include_directories(test_sand_glass PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME sand_glass COMMAND test_sand_glass)
 
 # Local offline achievements evaluator & persistence (RetroAchievements set #14323).
 if(TARGET SDL3::Headers)
@@ -56,6 +66,9 @@ add_test(NAME minimap COMMAND test_minimap)
 add_executable(test_single_screen ${NTR_ENGINE_DIR}/tests/test_single_screen.cpp)
 target_include_directories(test_single_screen PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME single_screen COMMAND test_single_screen)
+add_executable(test_hd_layout ${NTR_ENGINE_DIR}/tests/test_hd_layout.cpp)
+target_include_directories(test_hd_layout PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME hd_layout COMMAND test_hd_layout)
 # The Single layout's layer renders (frontend/src/single_layers.hpp, header only): the jobs asked for, finding them.
 add_executable(test_single_layers ${NTR_ENGINE_DIR}/tests/test_single_layers.cpp)
 target_include_directories(test_single_layers PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
@@ -215,3 +228,8 @@ add_test(NAME prompt COMMAND test_prompt)
 add_executable(test_rub test_rub.cpp)
 target_include_directories(test_rub PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME rub COMMAND test_rub)
+
+# Layout::Auto (auto_settle.hpp, cameras.hpp, layout.hpp).
+add_executable(test_auto_layout ${NTR_ENGINE_DIR}/tests/test_auto_layout.cpp)
+target_include_directories(test_auto_layout PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME auto_layout COMMAND test_auto_layout)

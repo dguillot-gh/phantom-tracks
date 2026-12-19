@@ -24,6 +24,10 @@ extern int FfccHudMoved[32][5];
 extern int FfccHudMovedCount;
 // Frames since the game's HUD (a sprite at a side edge, top or bottom band) was last on engine A's screen (st patch).
 extern int FfccHudSeen;
+// GPU3D_OpenGL.cpp / GPU3D_Compute.cpp: called with the finished 3D picture (colour texture, depth texture or 0, width,
+// height, scale) before engine A composites it, in the GL context (engine/runtime/src/gl_cinema.cpp).
+extern void (*FfccPost3DHook)(void*, unsigned, unsigned, int, int, int);
+extern void* FfccPost3DContext;
 // The HUD's clusters go to their side in the top and bottom bands, the bottom bar stays with the Menu button.
 extern int FfccHudSides;
 // Where the game has its HUD (ntr::HudProfile): 1 the Menu button at the right, 2 clusters hanging from the top edge,

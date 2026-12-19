@@ -112,10 +112,17 @@ public class NtrGameActivity extends SDLActivity {
         args.add("--language");
         args.add(prefs.getString("language", "auto"));
         if (prefs.getBoolean("hd_text", false)) args.add("--hd-text");
+        if (prefs.getBoolean("showcase", false)) args.add("--showcase");
         final int frameRate = ScopedPrefs.getFrameRate(prefs);
         if (frameRate > 0) {
             args.add("--frame-rate");
             args.add(ScopedPrefs.FRAME_RATE_ARGS[frameRate]);
+        }
+        final int cinemaBars = ScopedPrefs.getCinemaBars(prefs);
+        final int cinemaDof = ScopedPrefs.getCinemaDof(prefs);
+        if (cinemaBars > 0 || cinemaDof > 0) {
+            args.add("--cinema");
+            args.add(cinemaBars + ":" + cinemaDof);
         }
         // Developer option (the launcher's Settings, Developer): the frame timing log in log.txt too (perf_log.hpp).
         if (prefs.getBoolean("perf_log", false)) args.add("--perf-log");
@@ -216,6 +223,7 @@ public class NtrGameActivity extends SDLActivity {
         NativeInput.nativeSetSmooth(prefs.getBoolean("smooth", false));
         NativeInput.nativeSetHdText(prefs.getBoolean("hd_text", false));
         NativeInput.nativeSetSubtitles(prefs.getBoolean("subtitles", false));
+        NativeInput.nativeSetShowcase(prefs.getBoolean("showcase", false));
         NativeInput.nativeSetOneCamera(prefs.getBoolean("one_camera", false));
         NativeInput.nativeSetPadPlay(prefs.getBoolean("pad_play", true));
         if (c.trainControls) GameMenu.sendTrainOptions(prefs);
@@ -230,6 +238,8 @@ public class NtrGameActivity extends SDLActivity {
         NativeInput.nativeSetItemHold(prefs.getInt("item_hold", 0));
         NativeInput.nativeSetPointerSpeed(prefs.getInt("pointer_speed", 1));
         NativeInput.nativeSetChoiceSelect(prefs.getBoolean("choice_select", true));
+        NativeInput.nativeSetStartHold(prefs.getBoolean("start_hold", false));
+        NativeInput.nativeSetClockHour(prefs.getInt("clock", -1));
         if (c.trainControls) NativeInput.nativeSetFluteAutoDuet(pad.autoDuet());
         final InputManager inputs = (InputManager) getSystemService(INPUT_SERVICE);
         if (inputs != null) inputs.registerInputDeviceListener(new InputManager.InputDeviceListener() {
@@ -248,17 +258,21 @@ public class NtrGameActivity extends SDLActivity {
         }
         NativeInput.nativeSetTextures(ScopedPrefs.getTexFilter(prefs));
         NativeInput.nativeSetFrameRate(ScopedPrefs.getFrameRate(prefs));
+        NativeInput.nativeSetCinema(ScopedPrefs.getCinemaBars(prefs), ScopedPrefs.getCinemaDof(prefs));
         if (c.boatControls) {
             NativeInput.nativeSetSailSpeed(prefs.getInt("sail_speed", 0));
             NativeInput.nativeSetSeaCamInvert(prefs.getBoolean("sea_cam_invert", false));
             NativeInput.nativeSetFreeCam(prefs.getBoolean("free_cam", false));
             NativeInput.nativeSetRumble(prefs.getBoolean("rumble", false));
+            NativeInput.nativeSetDirectPad(prefs.getInt("direct_pad", 0));
+            NativeInput.nativeSetDrawSlow(prefs.getBoolean("draw_slow", false));
         }
         NativeInput.nativeSetActionPrompt(prefs.getBoolean("action_prompt", false));  // (both games)
         NativeInput.nativeSetPromptStyle(ScopedPrefs.getPromptStyle(prefs));  // (both games)
         NativeInput.nativeSetButtonText(prefs.getBoolean("button_text", false));  // (both games)
         NativeInput.nativeSetButtonIcons(prefs.getBoolean("button_icons", true));  // (both games)
         NativeInput.nativeSetFixes(Math.max(0, Math.min(3, prefs.getInt("fixes", 0))));
+        NativeInput.nativeSetAutosave(Math.max(0, prefs.getInt("autosave", 0)));
         NativeInput.nativeSetFps(false);  // (the phone's counter is the FpsBadge, not drawn in the picture)
         setFpsShown(prefs.getBoolean("fps", false));
         NativeInput.nativeSetStickMode(pad.stickMode());
@@ -269,6 +283,7 @@ public class NtrGameActivity extends SDLActivity {
         if (portrait()) pad.setScreen(NativeInput.SCREEN_BOTH);
         // (The Single layout is kept from last time, as a way to play; the others start on the touch screen.)
         else if (prefs.getInt("screen", 0) == NativeInput.SCREEN_SINGLE) pad.setScreen(NativeInput.SCREEN_SINGLE);
+        else if (prefs.getInt("screen", 0) == NativeInput.SCREEN_AUTO) pad.setScreen(NativeInput.SCREEN_AUTO);
         dual = new DualDisplay(this, prefs);
         clearBarBackgrounds();
         hideSystemBars();

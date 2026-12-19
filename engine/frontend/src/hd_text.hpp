@@ -18,6 +18,8 @@ struct HdGlyph {
     float baseline = 14.0f;  // NFTR baseline offset from cell top (DS pixels)
     float slot_w = 8.0f;     // DS glyph visual width (DS pixels)
     float char_w = 8.0f;     // DS character advance width (DS pixels)
+    float ds_left = 0.0f;    // the DS font's left bearing in ds_x (ds_x - ds_left: the pen), for hd_layout.hpp
+    bool after_kept = false; // the first letter after a symbol the DS draws itself: its line goes on from its DS place
     uint32_t argb = 0xFFFFFFFFu;
     // The whole text box on the DS screen (its canvas: x0, y0, x1, y1): its letters follow a widescreen HUD move only
     // when all of it is inside the moved piece (a choice bubble beside the train lever stays whole).
@@ -29,8 +31,10 @@ namespace game {
 // Implemented by the game, at the end of <game>_text.cpp.
 // The glyphs shown on `layer` this frame (0 top screen, 1 bottom screen).
 void hd_text_draw_list(int layer, std::vector<HdGlyph>& out);
-// The embedded HD font, set up (nullptr if that failed).
+// The embedded HD dialogue font (RocknRoll One), set up (nullptr if that failed).
 const stbtt_fontinfo* hd_font_info();
+// The menu's font (Inter Bold): the in-game menu and the screens' labels.
+const stbtt_fontinfo* ui_font_info();
 
 }  // namespace game
 
