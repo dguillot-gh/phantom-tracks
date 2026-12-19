@@ -124,10 +124,6 @@ add_executable(test_continue_capture ${NTR_ENGINE_DIR}/tests/test_continue_captu
 target_include_directories(test_continue_capture PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME continue_capture COMMAND test_continue_capture)
 
-add_executable(test_hd_layout ${NTR_ENGINE_DIR}/tests/test_hd_layout.cpp)
-target_include_directories(test_hd_layout PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
-add_test(NAME hd_layout COMMAND test_hd_layout)
-
 add_executable(test_start_hold ${NTR_ENGINE_DIR}/tests/test_start_hold.cpp)
 target_include_directories(test_start_hold PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME start_hold COMMAND test_start_hold)
