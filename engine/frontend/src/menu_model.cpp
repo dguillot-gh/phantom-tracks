@@ -599,7 +599,7 @@ void controls_rows(const MenuState& s, std::vector<MenuRow>& out, int capture) {
         // (the USA release's addresses only, ph_freecam.hpp)
         r = toggle(kRowFreeCam, "controls.free_camera", tr("Free camera", "Cámara libre"), s.free_cam && !s.europe,
                    tr("On land, the right stick turns the camera around Link (a little in temples).",
-                      "En tierra, la palanca derecha gira la cámara alrededor de Link (un poco en los templos)."));
+                      "En tierra, la palanca derecha gira la cámara alrededor de Link (solo un poco en los templos)."));
         if (s.europe) r.reason = tr("USA release only: off on this Europe ROM.",
                                     "Solo edición EE. UU.: apagado en esta ROM europea.");
         out.push_back(std::move(r));

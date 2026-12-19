@@ -1651,7 +1651,9 @@ public:
         }
         if (const uint32_t picker = ph::temple::frame([this](uint32_t a) { return rt_->peek32(a); }, live ? held | pressed : 0u))
             held &= ~picker, pressed &= ~picker;  // (the temple hall's floor picker takes L and R)
-        pause_step_ = game_pause_.frame(ntr::pad::menu_hold.load(), frame.veiled, link_free && !cutscene && !message);
+        // (while the adventure menu is open the game already waits: no pause of the game's own then)
+        pause_step_ = game_pause_.frame(ntr::pad::menu_hold.load(), frame.veiled,
+                                        link_free && !cutscene && !message && !adv_.is_open());
         if (pause_step_.block) held = pressed = 0;
         if (pause_step_.start) held |= ntr::KeyStart, pressed |= ntr::KeyStart;
         // The adventure menu (ph_adventure.hpp): with its setting on (the USA release), where the game's own Menu bar
@@ -1665,7 +1667,8 @@ public:
             const bool can = s_.adventure_menu.load() && s_.adventure_art.ok() && !s_.europe &&
                              (link_free || boat_on) && !cutscene && !message && !item && !aiming && !seq_busy &&
                              !shop_.active && !ph::padhooks::holding_block() && !ph::padhooks::holding_lever() &&
-                             rt_->peek32(adv::kGameModeId) == 2 && ph::warp::current_course() >= 0;
+                             rt_->peek32(adv::kGameModeId) == 2 && ph::warp::current_course() >= 0 &&
+                             !pause_step_.block && !game_pause_.ours();  // (the port menu's own Start is the game's)
             s_.adventure_ready = can;
             ph::padhooks::set_adventure_select(can && (pad_play || !s_.rom_patched));
             if (ph::padhooks::take_adventure_select() && can) adv_open = int(adv::Tab::Collection);
