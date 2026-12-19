@@ -450,17 +450,18 @@ void carried_rows() {
     CHECK(find(s, kRowFrameRate)->chosen == 1);
     s.interp = false;
 
-    // Screen: Single; no minimap to place then.
+    // Screen: Single / Auto; no minimap to place then.
     {
         const MenuRow* r = find(s, kRowScreen);
-        CHECK(r && r->choices.size() == 4 && r->choices[3] == "Single");
+        CHECK(r && r->choices.size() == 5 && r->choices[3] == "Single" && r->choices[4] == "Auto");
     }
     s.minimap = true;
     CHECK(choose_row(kRowScreen, 3, s) == MenuResult::Changed && s.layout == Layout::Single);
-    CHECK(choose_row(kRowScreen, 4, s) == MenuResult::None && s.layout == Layout::Single);
+    CHECK(choose_row(kRowScreen, 4, s) == MenuResult::Changed && s.layout == Layout::Auto);
+    CHECK(choose_row(kRowScreen, 5, s) == MenuResult::None && s.layout == Layout::Auto);
     CHECK(choose_row(kRowMinimapEdit, 0, s) == MenuResult::None);
     CHECK(find(s, kRowMinimapEdit) && !find(s, kRowMinimapEdit)->usable());
-    CHECK(find(s, kRowScreen)->chosen == 3);
+    CHECK(find(s, kRowScreen)->chosen == 4);
     s.layout = Layout::Bottom;
 
     // Phantom Hourglass's options, on the USA release.

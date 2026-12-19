@@ -1107,7 +1107,7 @@ final class GameMenu {
 
     private void displayTab(LinearLayout list) {
         // (Single: both screens made into one picture, scene by scene; LinkFarore's single-screen design)
-        choiceRow(list, "display.screen", null, new String[] {"Touch screen", "Top screen", "Both", "Single"},
+        choiceRow(list, "display.screen", null, new String[] {"Touch screen", "Top screen", "Both", "Single", "Auto"},
                 pad.screen(), null, i -> {
                     pad.setScreen(i);
                     prefs.edit().putInt("screen", i).apply();

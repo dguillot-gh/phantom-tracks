@@ -272,6 +272,7 @@ public class NtrGameActivity extends SDLActivity {
         if (portrait()) pad.setScreen(NativeInput.SCREEN_BOTH);
         // (The Single layout is kept from last time, as a way to play; the others start on the touch screen.)
         else if (prefs.getInt("screen", 0) == NativeInput.SCREEN_SINGLE) pad.setScreen(NativeInput.SCREEN_SINGLE);
+        else if (prefs.getInt("screen", 0) == NativeInput.SCREEN_AUTO) pad.setScreen(NativeInput.SCREEN_AUTO);
         dual = new DualDisplay(this, prefs);
         clearBarBackgrounds();
         hideSystemBars();
