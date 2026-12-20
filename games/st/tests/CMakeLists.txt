@@ -8,6 +8,12 @@ add_executable(test_gx ${NTR_ENGINE_DIR}/tests/test_gx.cpp ${NTR_ENGINE_DIR}/run
 target_include_directories(test_gx PRIVATE ${NTR_ENGINE_DIR}/runtime/src)
 add_test(NAME gx COMMAND test_gx)
 
+# The same, measured: how evenly the interpolated frames move while the camera turns round the train or follows it round
+# a curve, at 60 fps and in Free mode at 45, 50, 60 and 120 frames a second (prints a table of the jitter).
+add_executable(test_gx_jitter ${NTR_ENGINE_DIR}/tests/test_gx_jitter.cpp ${NTR_ENGINE_DIR}/runtime/src/gx_match.cpp)
+target_include_directories(test_gx_jitter PRIVATE ${NTR_ENGINE_DIR}/runtime/src)
+add_test(NAME gx_jitter COMMAND test_gx_jitter)
+
 # What the DS sees of the host's buttons (taps, mashing) against a game that reads them every second frame.
 add_executable(test_input ${NTR_ENGINE_DIR}/tests/test_input.cpp)
 target_include_directories(test_input PRIVATE ${NTR_ENGINE_DIR}/runtime/src)

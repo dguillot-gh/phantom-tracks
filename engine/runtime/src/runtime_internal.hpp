@@ -96,6 +96,8 @@ public:
     VideoSettings video() const override { return video_; }
     void set_fast_cart(bool on) override;
     void set_cpu_speed(int multiplier) override { pending_cpu_speed_ = multiplier; }
+    void set_view_offset(double yaw, double pitch, double x, double y, double dolly) override;
+    void set_smooth_cuts(bool on) override;
     void set_cinema(int bars, int depth_of_field) override;
     unsigned render_between(double x) override;
     void set_layer_jobs(const LayerJob* jobs, int count) override {
@@ -278,6 +280,7 @@ private:
 
     // GX command streams: frame interpolation, --gx-probe, --gx-check.
     std::unique_ptr<gx::Streams> gx_;
+    gx::Streams& streams();
     std::unique_ptr<GlBetween> between_;
     std::unique_ptr<GlCinema> cinema_;    // bars and depth of field (set_cinema)
     LayerJobs layer_jobs_;  // the Single layout's layer renders (layer_jobs.hpp)  // frames between emulated frames (display_rate)

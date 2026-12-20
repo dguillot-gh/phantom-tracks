@@ -241,6 +241,11 @@ ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "        if (x0 <= x1)\n        {\n    
   "        if (x0 <= x1)\n        {\n            cfg.WinPos[0] = x0;\n            cfg.WinPos[1] = x1;\n            if (FfccWideExtra && x0 <= 16 && x1 >= 240) { cfg.WinPos[0] = -FfccWideExtra; cfg.WinPos[1] = 256 + FfccWideExtra; } // ffcc patch: a letterbox spans the wide picture\n")
 ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "        if (x0 <= x1)\n        {\n            cfg.WinPos[2] = x0;\n            cfg.WinPos[3] = x1;\n"
   "        if (x0 <= x1)\n        {\n            cfg.WinPos[2] = x0;\n            cfg.WinPos[3] = x1;\n            if (FfccWideExtra && x0 <= 16 && x1 >= 240) { cfg.WinPos[2] = -FfccWideExtra; cfg.WinPos[3] = 256 + FfccWideExtra; } // ffcc patch\n")
+# Frame interpolation (runtime/src/gx_stream.cpp): the sprites the 2D engine copies out of OAM can be moved, on a frame
+# whose 3D is blended between two of the game's scenes, to where they were at that moment (they are placed by the game
+# at its 30 Hz, with its scenes).
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "        memcpy(OAM, &GPU.OAM[GPU2D.Num ? 0x400 : 0], 0x400);\n"
+  "        memcpy(OAM, &GPU.OAM[GPU2D.Num ? 0x400 : 0], 0x400);\n        { extern void (*FfccOamHook)(void*, int, u16*); extern void* FfccOamHookContext; if (FfccOamHook) FfccOamHook(FfccOamHookContext, GPU2D.Num, OAM); } // ffcc patch\n")
 # Layer jobs, for the Single screen layout (the design is LinkFarore's, PH-PC-Recomp runtime/src/gpu2d.c and
 # include/layers.h, GPL-2.0-or-later): pictures of chosen layers of one engine (BG0-3, the sprites; the backdrop kept
 # or see-through), made with the frame. The runtime sets them between frames (FfccLayerJob*, gx_hook.hpp); each time

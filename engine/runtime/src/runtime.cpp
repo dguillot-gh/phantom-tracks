@@ -499,6 +499,19 @@ void RuntimeImpl::end_frame() {
         frame.wide_layer = drawn_swap ? 0 : 1;
         frame.hud_absent = melonDS::FfccHudSeen;
         // (Bars and blur coming in or going out: the 3D is drawn again with them even if the scene did not change.)
+        if (cinema_ && gx_ && gx_->find_focus) {
+            float u = 0, v = 0, tu = 0, tv = 0, mix = 1;
+            int transition = 0;
+            gx_->focus_point(u, v, tu, tv, mix, transition);
+            cinema_->set_focus_point(u, v, tu, tv, mix, transition);
+            if (cinema_->debug_view()) {
+                gx_->show_spots = true;
+                std::vector<std::array<float, 3>> s;
+                for (const gx::FocusSpot& p : gx_->focus_spots()) s.push_back({p.u, p.v, float(p.kind)});
+                cinema_->set_focus_spots(std::move(s));
+            }
+        }
+        if (gx_) gx_->cutscene = melonDS::FfccHudSeen > 20;
         if (cinema_ && cinema_->frame(melonDS::FfccHudSeen > 20)) n.GPU.GPU3D.RenderFrameIdentical = false;
         if (melonDS::FfccHudEdges) {
             frame.hud_moves = std::clamp(melonDS::FfccHudMovedCount, 0, 32);
@@ -1218,12 +1231,8 @@ void RuntimeImpl::apply_video(VideoSettings s) {
     while (n.GetRenderer().NeedsShaderCompile()) n.GetRenderer().ShaderCompileStep(current, count);
     if (s.renderer == Renderer::Software) s.scale = 1;
     s.display_rate = s.display_rate && s.interpolate && s.renderer != Renderer::Software;
-    if (s.interpolate && !gx_) gx_ = std::make_unique<gx::Streams>(n.GPU.GPU3D);
-    if (gx_) {
-        gx_->interpolate = s.interpolate && !s.display_rate && !options.gx_check;
-        gx_->display_rate = s.display_rate && !options.gx_check;
-    }
     video_ = s;
+    if (s.interpolate || gx_) streams();
     video_applied_ = true;
     if (cinema_) cinema_->forget();
     log("video: %s renderer, %dx (%dx%d per screen)%s\n", renderer_name(s.renderer), s.scale,
@@ -1231,6 +1240,23 @@ void RuntimeImpl::apply_video(VideoSettings s) {
         s.display_rate  ? ", 3D interpolated to the display's refresh rate"
         : s.interpolate ? ", 3D interpolated to 60 fps"
                         : "");
+}
+
+// The GX command streams, recorded from here on, set as the video settings say.
+gx::Streams& RuntimeImpl::streams() {
+    if (!gx_) gx_ = std::make_unique<gx::Streams>(nds->GPU.GPU3D);
+    gx_->interpolate = video_.interpolate && !video_.display_rate && !options.gx_check;
+    gx_->display_rate = video_.display_rate && !options.gx_check;
+    return *gx_;
+}
+
+void RuntimeImpl::set_view_offset(double yaw, double pitch, double x, double y, double dolly) {
+    const gx::Streams::View view{yaw, pitch, x, y, dolly};
+    if (gx_ || view.on()) streams().set_view(view);
+}
+
+void RuntimeImpl::set_smooth_cuts(bool on) {
+    if (gx_ || on) streams().smooth_cuts = on;
 }
 
 void RuntimeImpl::set_cinema(int bars, int depth_of_field) {
@@ -1244,6 +1270,8 @@ void RuntimeImpl::set_cinema(int bars, int depth_of_field) {
     }
     cinema_->bars_mode = bars;
     cinema_->dof_mode = depth_of_field;
+    // (The depth of field follows what moves: the scenes' objects, from their GX commands.)
+    if (gx_ || depth_of_field) streams().find_focus = depth_of_field != 0;
 }
 
 unsigned RuntimeImpl::render_between(double x) {
@@ -1251,7 +1279,7 @@ unsigned RuntimeImpl::render_between(double x) {
     auto* gl = dynamic_cast<melonDS::GLRenderer*>(&nds->GetRenderer());
     if (!gl) return 0;
     if (!between_) between_ = std::make_unique<GlBetween>();
-    return gx_->render_between(x, [&] { return between_->render(*gl); });
+    return gx_->render_between(x, [&] { return between_->render(*gl, gx_->between_oam()); });
 }
 
 const char* renderer_name(Renderer r) {

@@ -278,8 +278,17 @@ public:
     virtual bool engine_a_on_top() const { return false; }
     // POWCNT1 bit 15: engine A (the 3D) on the top screen this frame. From Host::on_frame.
     virtual bool screen_swap() const { return false; }
+    // Testing the camera: the 3D seen from a view of our own, the game's turned by `yaw` and `pitch` (degrees) about the
+    // point it looks at, then moved by x, y and `dolly` (units, in the view). All 0: the game's own view. The game still
+    // decides what it draws (what its own camera does not see is missing) and reads the stylus with its own.
+    virtual void set_view_offset(double yaw, double pitch, double x, double y, double dolly) {
+        (void)yaw, (void)pitch, (void)x, (void)y, (void)dolly;
+    }
+    // Smooth cuts: a camera cut to another shot of the same place (the train leaving a station) becomes a camera move
+    // of 0.7 s from the old shot to the new one. Not across fades.
+    virtual void set_smooth_cuts(bool on) { (void)on; }
     // Cinema effects on the 3D picture (before 2D, so text and the HUD stay on top): black bars, and a depth of field
-    // focused on the middle of the picture (OpenGL renderer only). Each 0 off, 1 in cutscenes (the game's HUD gone),
+    // focused on what moves nearest the middle of the picture, else on what is there (OpenGL renderer only). Each 0 off, 1 in cutscenes (the game's HUD gone),
     // 2 always; they come in and go out over half a second.
     virtual void set_cinema(int bars, int depth_of_field) {
         (void)bars;

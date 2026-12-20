@@ -5,6 +5,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -48,6 +49,7 @@ bool same_opcodes(const std::vector<Entry>& a, const std::vector<Entry>& b);
 // object drawn in two scenes gets the same key even when its matrices (or vertices) moved.
 struct Chunk {
     uint64_t key = 0;
+    uint64_t shape = 0;  // the key without the textures and palettes: the same object with another texture
     size_t first = 0, entries = 0;
     // Spatial summary of matrix commands in this chunk (in 1.19.12 fixed point), used by align() to tell repeated
     // identical-key models apart (e.g. grass tufts when one enters or leaves the frustum).
@@ -61,11 +63,58 @@ std::vector<Chunk> chunks(const std::vector<Entry>& e);
 // indices. Empty when the scenes are too large to align.
 std::vector<std::pair<size_t, size_t>> align(const std::vector<Chunk>& a, const std::vector<Chunk>& b);
 
+// The chunks blended: the aligned ones of the same size, and between two of them, chunks of the same shape and size in
+// order (an object whose texture or palette changed between the scenes: Link blinking), which
+// were otherwise drawn as in the new scene, a scene ahead of the rest.
+std::vector<std::pair<size_t, size_t>> matched_chunks(const std::vector<Chunk>& a, const std::vector<Chunk>& b);
+
+// The chunks of the streams `a` and `b` (chunks(a), chunks(b)) that are the same object, whatever order the game drew
+// them in: each chunk is known by its model (its vertex data) and where it stands in the world (its first draw's
+// origin, the scene's camera taken out). Chunks of the same shape, size and model closer than half a unit are paired,
+// nearest first (a forest: the game hands each slot to another tree every scene as Link walks, and the trees, which
+// stand still, are found again wherever they were drawn); the rest keep the pairing by order (matched_chunks, or the
+// same index for the same opcodes). As pairs (a's chunk, b's chunk), in b's order.
+// With `found` / `placed`: how many of b's chunks were found again by place, of how many with a place.
+std::vector<std::pair<size_t, size_t>> chunk_pairs(const std::vector<Entry>& a, const std::vector<Entry>& b,
+                                                   const std::vector<Chunk>& ca, const std::vector<Chunk>& cb,
+                                                   size_t* found = nullptr, size_t* placed = nullptr);
+
+// A camera as the DS loads it: a point p is drawn at p r + t.
+struct Camera {
+    double r[3][3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+    double t[3] = {0, 0, 0};
+};
+// The scene's camera (its first whole load in a position mode). False when it has none.
+bool scene_camera(const std::vector<Entry>& e, Camera& c);
+// Whether the camera jumped from `a` to `b` (a cut: blend does not blend across it): its eye moved more than 16 units
+// (as `b` sees it), or an element of its 3x3 part more than 0.5 (a turn of some 30 degrees). (Not its translation as
+// loaded, which moves by the eye's distance from the world's origin times the turn.)
+bool camera_cut(const std::vector<Entry>& a, const std::vector<Entry>& b);
+// The share of b's objects (chunks with a place) found again where they were in `a`, in the world (0 to 1): high when
+// a cut stays in the same place, about 0 across a fade to somewhere else.
+double same_place(const std::vector<Entry>& a, const std::vector<Entry>& b);
+// A camera `s` (0 to 1) of the way from `a` to `b`, each turning about the point it looks at (straight ahead at view
+// depth `depth_a` / `depth_b`): the rotation along the shortest arc, the point looked at and its depth in straight lines.
+Camera camera_between(const Camera& a, double depth_a, const Camera& b, double depth_b, double s);
+// A camera `s` of the way from `a` to `b` that keeps looking at what they look at: the eye in a straight line, the point
+// looked at (`depth_a` / `depth_b` ahead) in a straight line, aimed at it, its up from the rotation along the shortest arc.
+Camera camera_look_between(const Camera& a, double depth_a, const Camera& b, double depth_b, double s);
+// Whether camera_look_between suits a transition: the point looked at stays well ahead of the eye all along (not a
+// turn about the same spot, where it would pass through the eye and the view would flip).
+bool camera_look_fits(const Camera& a, double depth_a, const Camera& b, double depth_b);
+// How far the camera turns from `a` to `b` (degrees, the shortest arc) and how far its eye moves (world units).
+// False when either has no rotation to read.
+bool camera_change(const Camera& a, const Camera& b, double& turn, double& moved);
+// The view-space transform that makes `game` into `want` (for apply_view: p game rot + move = p want).
+void view_from(const Camera& game, const Camera& want, double rot[3][3], double move[3]);
+
 // Blends the matrix parameters of `out` (a copy of `b`) back towards `a` by (den - num) / den, where the two streams
-// match (the same opcodes, or aligned chunks). Object matrices (position mode, other than the camera) have their 3x3
-// part blended as a rotation along the shortest arc plus a linear scale/shear; everything else is blended
-// element-wise. Matrix commands that jumped are left as they are in `b`; if the camera jumped, nothing is blended and
-// `cut` is set. Texture coordinates (TEXCOORD) that slid by less than half their polygon's span of the texture are
+// match (the same opcodes, or aligned chunks). Object matrices (position mode) have their 3x3 part blended as a
+// rotation along the shortest arc plus a linear scale/shear, and the camera as a turn about the point it looks at (so
+// the world does not shrink while it turns; its translation worked out in the world, so it is as precise far from the
+// world's origin as near it); everything else is blended element-wise. Matrix commands that jumped are left as they
+// are in `b`; if the camera jumped (camera_cut), nothing is blended and `cut` is set.
+// Texture coordinates (TEXCOORD) that slid by less than half their polygon's span of the texture are
 // blended too, the short way round a repeating texture; ones that jumped further (another picture in the sheet) are
 // left as they are in `b`.
 // Before half way (num / den < 1/2) what is in one scene only switches at half way, as in LinkFarore's PH-PC-Recomp
@@ -86,16 +135,79 @@ struct Blend {
     size_t restored = 0;  // before half way: the older scene's chunks drawn (it alone had them)
     bool changed() const { return blended || dropped || restored; }
 };
-// Cached chunk breakdown and alignment for a pair of scenes (reused across sub-frame blends and consecutive scenes).
-struct Pairs {
-    const Entry* a = nullptr;
-    const Entry* b = nullptr;
-    size_t na = 0, nb = 0;
-    std::vector<Chunk> ca, cb;
-    std::vector<std::pair<size_t, size_t>> pairs;
+// What `blend` works from: which commands of `a` and `b` are the same, worked out once for two scenes and given to
+// every blend between them (in Free mode two or three a scene, and each worked it all out again: on the train, on an
+// Intel Mac, 2.6 of a blend's 3.4 ms, and as much again for entry_map, the same pairing, at each new scene).
+struct Match {
+    std::vector<Chunk> ca, cb;                      // chunks(a), chunks(b)
+    std::vector<std::pair<size_t, size_t>> pairs;   // chunk_pairs(a, b, ca, cb)
+    // Matrix commands outside `pairs` that place a paired object (found through the matrix chains of its draws), as
+    // (index in a, index in b).
+    std::vector<std::pair<size_t, size_t>> chains;
+    std::vector<size_t> to_a;  // entry_map(a, b)
+    // What the camera turns about (camera_pivot), in a's view and in b's.
+    std::array<double, 3> pivot_a{}, pivot_b{};
 };
+Match match(const std::vector<Entry>& a, const std::vector<Entry>& b);
+// With `why` (debugging), it is sized as `b` and each matrix command's first entry gets how it was blended:
+// 'C' the camera, 'c' a copy of it, 'W' in the world (blend_in_world), 'w' the same but jumped, 'L' as a rotation,
+// 'E' element-wise, 'S' snapped, '=' unchanged, 'X' a camera that did not decompose; 0 where the streams do not match.
+//
+// With `older` (the scene before `a`) and `a_to_older` (entry_map(older, a)): an object that moves more than a unit
+// at a speed more than a unit off the one it had from `older` to `a` is not blended either: the game gave its slot to
+// another object (Link's village: as he walks, each slot of the forest is another tree every scene), which was drawn
+// sliding between the two. Something really moving keeps its speed and is blended, also faster than the 4 units a
+// scene past which an object otherwise counts as jumping (the train at full speed), as long as it keeps its speed to
+// within a quarter.
+// With `m` (match(a, b)), the pairing is not worked out again.
 Blend blend(const std::vector<Entry>& a, const std::vector<Entry>& b, std::vector<Entry>& out, int num, int den,
-            Pairs* pairs = nullptr);
+            std::vector<char>* why = nullptr, const std::vector<Entry>* older = nullptr,
+            const std::vector<size_t>* a_to_older = nullptr, const Match* m = nullptr);
+
+// A view of our own (testing the camera): every whole matrix loaded in a position mode (the camera, its copies,
+// whatever the game made with the camera in it) is followed by the view-space affine transform `rot` (3x3, rows) and
+// `move` (a point p is then drawn at (p M) rot + move). What is multiplied onto them follows; what the game draws in
+// the view itself (an identity load: some particles) stays on the screen.
+void apply_view(std::vector<Entry>& e, const double rot[3][3], const double move[3]);
+// The view depth of what is drawn in the middle of the picture (the train, Link), or NaN.
+double middle_depth_of(const std::vector<Entry>& e);
+
+// Where each entry of `b` is in `a` (SIZE_MAX where nothing matches): the same index for the same opcodes, else
+// through the matched chunks.
+std::vector<size_t> entry_map(const std::vector<Entry>& a, const std::vector<Entry>& b);
+
+// Debugging (ST_GX_TRACE): runs the matrix stacks of `a`, `b` and the blended `out` (a copy of `b`), projects the
+// first vertex of every BEGIN_VTXS to the screen (256 x 192) in each, and reports in text the draws whose blended
+// position is further than `threshold` pixels from where a straight line from `a` to `b` puts it at `t`, with the
+// matrix commands that made their position matrix (and `why` for each), plus a one-line summary.
+// Smoothness (60 fps, every scene two frames after the last, each shown blended halfway then as it is): with
+// `prev_out`, where the previous blended frame drew each draw of `a` (x, y per entry index, NaN for none), each draw's
+// four frames in a row (the previous blend, `a`, this blend, `b`) should take steps of the same size: a "smooth" line
+// gives how far they are from it (the change in step, in screen pixels: 0.1 is a tenth of a pixel), and the draws
+// worst at it. `this_out` gets where this blend drew each draw of `b`, for the next call.
+// The depth of field's focus in `b`: the solid object that moved in the world since `a` (the camera's own moves taken
+// out) nearest the middle of the picture, keeping to the one near (held_u, held_v) if it still moves. As u, v on the
+// picture (0-1, y down). False when nothing moves. `why`: each candidate, for a log. `spots`: where each object of
+// `b` is on the picture (FocusSpot, for ST_DOF_DEBUG's depth view).
+struct FocusSpot {
+    float u = 0, v = 0;
+    int kind = 0;  // 0 an object it sees, 1 one that moves (a candidate), 2 the one chosen
+};
+// `still`: when nothing moves, the solid object nearest the middle (and near the held point), still or not: what a
+// shot that stands still is of (the title's train and Link), not the bare middle of the picture (the sky).
+struct FocusPick {
+    bool on = false;
+    double u = 0, v = 0, score = 0;
+};
+// (`mid_u`, `mid_v`: the middle of the picture shown, in `b`'s 0-1, for a screen's half of a joined view; `score`:
+// the one chosen's, lower is better, to weigh it against the other screen's.)
+bool moving_focus(const std::vector<Entry>& a, const std::vector<Entry>& b, double held_u, double held_v, double& u,
+                  double& v, std::string* why = nullptr, std::vector<FocusSpot>* spots = nullptr, double mid_u = 0.5,
+                  double mid_v = 0.5, double* score = nullptr, FocusPick* still = nullptr);
+
+std::string trace_blend(const std::vector<Entry>& a, const std::vector<Entry>& b, const std::vector<Entry>& out,
+                        double t, const std::vector<char>& why, double threshold,
+                        const std::vector<double>* prev_out = nullptr, std::vector<double>* this_out = nullptr);
 
 // When each scene is shown at a high frame rate (Streams::render_between). The game moves its world one step per
 // scene but holds about one scene in five for 3 frames instead of 2; timed by the frame, the pictures in between then
