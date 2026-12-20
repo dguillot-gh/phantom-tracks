@@ -20,6 +20,7 @@ public final class StApplication extends NtrApplication {
             "Europe, Revision 0",
             new String[] {
                     "9e99cc803a14ce038eb908db585431f8254f09ee",
+                    "b0c1db2130cf04ed8c61cdaa0bb425415e435de0",
                     "25754d08acf6d38b1faf79d2817a798e740dacd1",
                     "573c95f60bc0a1e6d00076066dbf84cbd2cf52c5",
             });

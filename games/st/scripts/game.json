@@ -16,6 +16,7 @@
     "6a63d88702c34da626e273dfca4931d52ac4551b": "USA (D-pad patch)",
     "6896c1db2b3a725cb991f711a875fc2228b7620e": "USA (D-pad + QoL patch)",
     "9e99cc803a14ce038eb908db585431f8254f09ee": "Europe",
+    "b0c1db2130cf04ed8c61cdaa0bb425415e435de0": "Europe",
     "25754d08acf6d38b1faf79d2817a798e740dacd1": "Europe (PT-BR)",
     "573c95f60bc0a1e6d00076066dbf84cbd2cf52c5": "Europe (D-pad patch PT-BR)",
     "dcb221a89acb894503a461c2c7d4cfdad9a06b68": "Europe (Rev 1)",
@@ -81,6 +82,7 @@
       "apk": "SpiritTracks-eur-latest.apk",
       "roms": [
         "9e99cc803a14ce038eb908db585431f8254f09ee",
+        "b0c1db2130cf04ed8c61cdaa0bb425415e435de0",
         "25754d08acf6d38b1faf79d2817a798e740dacd1",
         "573c95f60bc0a1e6d00076066dbf84cbd2cf52c5",
         "dcb221a89acb894503a461c2c7d4cfdad9a06b68",
@@ -131,6 +133,12 @@
       "priority": 3
     },
     "9e99cc803a14ce038eb908db585431f8254f09ee": {
+      "gameCode": "BKIP",
+      "region": "eur",
+      "priority": 3,
+      "config": "bkip"
+    },
+    "b0c1db2130cf04ed8c61cdaa0bb425415e435de0": {
       "gameCode": "BKIP",
       "region": "eur",
       "priority": 3,

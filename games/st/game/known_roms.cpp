@@ -22,6 +22,9 @@ static const KnownRom kKnownRoms[] = {
     // SHA-1s are the decomp's (st_eur.sha1, st_eur1.sha1: Revision 1 has several dumps). No D-pad patch for Europe.
     {"9e99cc803a14ce038eb908db585431f8254f09ee", "", 0, "BKIP", "Europe",
      "The Legend of Zelda - Spirit Tracks (Europe) (En,Fr,De,Es,It)", true, 0},
+    // The same Revision 0 with its secure area decrypted (a common dump form): the same game, another SHA-1.
+    {"b0c1db2130cf04ed8c61cdaa0bb425415e435de0", "", 0, "BKIP", "Europe",
+     "The Legend of Zelda - Spirit Tracks (Europe) (En,Fr,De,Es,It) (decrypted secure area)", true, 0},
     {"25754d08acf6d38b1faf79d2817a798e740dacd1", "", 0, "BKIP", "Europe (PT-BR)",
      "The Legend of Zelda - Spirit Tracks (Europe) (PT-BR)", true, 0},
     {"573c95f60bc0a1e6d00076066dbf84cbd2cf52c5", "0d771b9d", 100745312, "BKIP", "Europe (D-pad patch PT-BR)",

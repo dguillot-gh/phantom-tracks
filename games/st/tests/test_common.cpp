@@ -78,6 +78,8 @@ static void test_known_roms() {
     // Europe: Revision 0 and Revision 1 (several dumps) are BKIP, told apart by the revision (their own configs).
     const ntr::KnownRom* eur = ntr::find_known_rom(digest_of("9e99cc803a14ce038eb908db585431f8254f09ee"));
     CHECK(eur && std::string(eur->game_code) == "BKIP" && eur->supported && eur->revision == 0);
+    const ntr::KnownRom* eur_dec = ntr::find_known_rom(digest_of("b0c1db2130cf04ed8c61cdaa0bb425415e435de0"));
+    CHECK(eur_dec && std::string(eur_dec->game_code) == "BKIP" && eur_dec->supported && eur_dec->revision == 0);
     const ntr::KnownRom* eur_ptbr = ntr::find_known_rom(digest_of("25754d08acf6d38b1faf79d2817a798e740dacd1"));
     CHECK(eur_ptbr && std::string(eur_ptbr->game_code) == "BKIP" && eur_ptbr->supported && eur_ptbr->revision == 0);
     const ntr::KnownRom* eur_ptbr_dpad = ntr::find_known_rom(digest_of("573c95f60bc0a1e6d00076066dbf84cbd2cf52c5"));
