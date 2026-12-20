@@ -44,6 +44,10 @@ add_executable(test_shop test_shop.cpp)
 target_include_directories(test_shop PRIVATE ${NTR_GAME_DIR}/frontend/src)
 add_test(NAME shop COMMAND test_shop)
 
+add_executable(test_pause test_pause.cpp)
+target_include_directories(test_pause PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME pause COMMAND test_pause)
+
 # Local offline achievements evaluator & persistence (RetroAchievements set #14323).
 if(TARGET SDL3::Headers)
 add_executable(test_achievements test_achievements.cpp ${NTR_GAME_DIR}/frontend/src/achievements.cpp)

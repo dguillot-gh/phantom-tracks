@@ -121,6 +121,7 @@
 #include "ph_menus.hpp"
 #include "ph_adventure.hpp"
 #include "ph_adventure_draw.hpp"
+#include "ph_pause.hpp"
 #include "vehicle_input.hpp"
 #include "ph_actions.hpp"
 #include "item_aim.hpp"
@@ -736,6 +737,7 @@ struct Shared {
     std::atomic<bool> adventure_tap{false};
     std::atomic<int> adventure_tap_x{0}, adventure_tap_y{0};
     std::atomic<bool> action_prompt{false};       // Settings::action_prompt (ph_prompt.hpp)
+    std::atomic<bool> pause_hd{false};            // the pause screen is up and gets HD buttons (ph_pause.hpp)
     std::atomic<int> prompt_style{0};         // Settings::prompt_style
     std::atomic<uint64_t> rumble{0};  // a pulse for the controllers: lo | hi << 16 | ms << 32 (ph_assist.hpp)
     std::atomic<uint32_t> boat_buttons{0};        // the ship's actions held (VehicleButton bits; the main loop, by boat_map)
@@ -1241,8 +1243,27 @@ public:
         {
             const bool look = pointer_on && s_.choice_select.load();
             // (at sea: the deck is told by its sprites, above; the adventure menu: the Menu bar's Collection)
-            ph::set_touch_objs(look || at_sea || s_.adventure_ready.load());
+            // (the pause screen's HD buttons: HD text on, the USA release, in play - its stripes are sprites)
+            const bool pause_look = ph::hd_text_enabled() && !s_.europe && rt_->peek32(ph::freecam::kGameMode) == 2;
+            ph::set_touch_objs(look || at_sea || s_.adventure_ready.load() || pause_look);
             sea_objs_ = at_sea;
+            {
+                bool paused = false;
+                if (pause_look) {
+                    std::vector<ntr::ObjRect> objs;
+                    uint32_t pseq = 0;
+                    ph::touch_objs(1, objs, pseq);
+                    const char* course = ph::warp::course_name(ph::warp::current_course());
+                    const bool title = course && std::strcmp(course, "demo_title") == 0;
+                    std::vector<ph::TextBox> boxes;  // ("Save your progress?": the game's message box, kept clear)
+                    ph::text_boxes(1, boxes);
+                    paused = boxes.empty() && ph::pause::paused(2, title, rt_->peek32(ph::pause::kFlagUsa), objs);
+                }
+                if (paused != s_.pause_hd.load())
+                    std::fprintf(stderr, "pause screen: HD buttons %s (frame %llu)\n", paused ? "on" : "off",
+                                 (unsigned long long)f);
+                s_.pause_hd = paused;
+            }
             // (a shop's wares are the shop selector's; a block held: the D-pad pushes and pulls it. L or R held is
             // an item held ready with Button actions off too - the selector's own gate, not `item`: that one also
             // brings the pointer and the aiming. Never at sea, where they are not an item; in the temple's hall
@@ -2132,6 +2153,7 @@ private:
             const bool hud_here = extra > 0 && frame.wide_layer == sl;
             gl_->draw_hd_text(sl, d.second, layer_wide(sl) ? extra : 0, hud_here ? frame_hud.data() : nullptr,
                               hud_here ? frame_hud_count : 0);
+            draw_pause_buttons(sl, d.second, layer_wide(sl) ? extra : 0);
             ntr::second::end();
         } else if (view.layout == Layout::Single || boss_cam) {
             // The Single screen layout (single_screen.hpp; LinkFarore's single-screen design): the scene from the
@@ -2368,6 +2390,7 @@ private:
             const int bot_extra = layer_wide(1) ? extra : 0;
             gl_->draw_hd_text(1, v.bottom, bot_extra, wide_bot ? frame_hud.data() : nullptr,
                               wide_bot ? frame_hud_count : 0);
+            draw_pause_buttons(1, v.bottom, bot_extra);
             // (Single: the top screen's words while the minimap is away for a message; HD text, GPU renderers.)
             if (!v.top_shown && !(single && message_.shown) && !in_shop &&
                 (view.subtitles || (single && (single_message_ || map_message_.on())))) {
@@ -2506,6 +2529,7 @@ private:
             // font's atlas would be rebuilt every frame.)
             if (!(view.subtitles && !in_shop && layer == 0))
                 gl_->draw_hd_text(layer, r, layer_extra, hud ? frame_hud.data() : nullptr, hud ? frame_hud_count : 0);
+            draw_pause_buttons(layer, r, layer_extra);
 #ifndef __ANDROID__
             ntr::minimap_frame(*gl_, r, ntr::pad::map_hot.load(), float(w), float(h), ui,
                                hint_keys.place);  // (the phone's pad draws its own)
@@ -2951,6 +2975,25 @@ private:
     const ntr::MenuPanel* last_menu_panel_ = nullptr;
     uint32_t last_menu_hash_ = 0;
     uint64_t last_menu_dump_ = 0;
+    // The pause screen's buttons in HD (ph_pause.hpp), over the touch screen (`layer` 1) drawn at `r` (`extra`: its
+    // widescreen pixels each side; the buttons are centred in the wide picture), after its HD text.
+    void draw_pause_buttons(int layer, const ntr::Rect& r, int extra) {
+        if (layer != 1 || !s_.pause_hd.load() || r.w <= 0.0f || r.h <= 0.0f) return;
+        namespace pp = ph::pause;
+        const float sx = r.w / (256.0f + 2.0f * float(extra)), sy = r.h / 192.0f, u = std::min(sx, sy);
+        for (const pp::Button& b : pp::kButtons) {
+            const float x = r.x + float(b.x0 + extra) * sx, y = r.y + float(b.y0) * sy;
+            const float w = float(b.x1 - b.x0) * sx, h = float(b.y1 - b.y0) * sy;
+            gl_->round_box({x + u, y + 1.5f * u, w, h}, h * 0.18f, pp::kShadow);
+            gl_->round_box({x, y, w, h}, h * 0.18f, pp::kRim);
+            gl_->round_box({x + 2 * u, y + 2 * u, w - 4 * u, h - 4 * u}, h * 0.14f, pp::kPlate);
+            gl_->round_box({x + 3 * u, y + 3 * u, w - 6 * u, (h - 6 * u) * 0.45f}, h * 0.12f, pp::kPlateTop);
+            const float cap = h * 0.34f, tw = gl_->label(0, 0, cap, b.word, 0, 0, 0, 0, 1, false);
+            const float tx = x + (w - tw) * 0.5f, ty = y + (h - cap) * 0.5f;
+            gl_->label(tx + u, ty + u, cap, b.word, pp::kWordDrop);
+            gl_->label(tx, ty, cap, b.word, pp::kWord);
+        }
+    }
     // The debug log (pad-debug.txt): the bar found (or none) each time that changes, and the touch screen's sprites
     // (raw attributes, box, palette, priority, mode) each time they change, at most once a second - to measure bars
     // that ph_menus.hpp does not know yet, and to check the ones it does.
