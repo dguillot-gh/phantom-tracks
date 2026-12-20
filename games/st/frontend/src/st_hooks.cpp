@@ -11,6 +11,7 @@
 
 #include "ntr/nitro.h"
 #include "ntr/recomp.h"
+#include "st_cannon.hpp"
 #include "st_stick.hpp"
 
 #include <algorithm>
@@ -111,6 +112,8 @@ extern "C" int st_pad_a_hold(NtrCpu* c);
 extern "C" int st_pad_a_tap(NtrCpu* c);
 extern "C" int st_pad_roll(NtrCpu* c);
 extern "C" int st_pad_by(NtrCpu* c);
+extern "C" int st_train_look(NtrCpu* c);  // (st_cannon.cpp)
+extern "C" void st_train_cannon(NtrCpu* c);
 extern "C" int st_pad_call_move(NtrCpu* c);
 extern "C" int st_pad_call_action(NtrCpu* c);
 extern "C" int st_pad_call_by(NtrCpu* c);
@@ -380,6 +383,8 @@ void* find_hook(const char* name) {
         {"st_pad_keys_select", reinterpret_cast<void*>(&st_pad_keys_select)},
         {"st_pad_keys_load93", reinterpret_cast<void*>(&st_pad_keys_load93)},
         {"st_pad_keys_left", reinterpret_cast<void*>(&st_pad_keys_left)},
+        {"st_train_look", reinterpret_cast<void*>(&st_train_look)},
+        {"st_train_cannon", reinterpret_cast<void*>(&st_train_cannon)},
         {"st_train_speed", reinterpret_cast<void*>(&st_train_speed)},
         {"st_zelda_step_pre", reinterpret_cast<void*>(&st_zelda_step_pre)},
         {"st_zelda_step_post", reinterpret_cast<void*>(&st_zelda_step_post)},
@@ -413,6 +418,7 @@ void* find_hook(const char* name) {
 }
 
 void set_wide_extra(int extra) {
+    train::view_extra = std::max(extra, 0);
     g_aspect = extra > 0 ? uint32_t(((256 + 2 * extra) * 4096 + 96) / 192) : 0x1555u;
 }
 

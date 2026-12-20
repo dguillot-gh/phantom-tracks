@@ -95,8 +95,9 @@ For anyone who wants to join.
   move the lever a notch, Left / Right slide the rail switch, X pulls the whistle (held: it keeps sounding), the right
   stick (or the mouse with its right button held) looks around, and the stick's pointer with A still taps (the
   cannon). *Stop before reverse*: stepping down stops at Stop, a press a moment later reverses. *Choose the switch
-  ahead*: Left / Right before a fork picks the branch, slid when the switch comes up (USA; Europe slides it at once
-  for now). The train has its own buttons and keys, apart from the On foot map (by default the D-pad / arrows, and
+  ahead*: Left / Right before a fork picks the branch, slid when the switch comes up (USA and Europe Rev 0;
+  Europe Rev 1 slides it at once for now). *Cannon aim* (off by default, Europe Rev 0): a sight in the look of your
+  train marks what the cannon can hit nearest the middle of the view, and the right trigger fires at it. The train has its own buttons and keys, apart from the On foot map (by default the D-pad / arrows, and
   X on an Xbox pad / Space for the whistle): change them on the launcher's Controller Mapping, *Train* page (beside
   *On foot*, which both games share), or *Train buttons* in the phone's Controls menu (`train_map` in `settings.ini`).
   On the train the right stick is the view, not the pointer; with a Yes / No up there, the lever's Up / Down pick the
@@ -104,6 +105,9 @@ For anyone who wants to join.
 - Plays the USA 1.0 release, not 1.1 (see [Which versions work](#which-versions-work)). Your clean dump, the
   D-pad patch or the D-pad + QoL patch: one build plays all three (built from whichever you have: the D-pad + QoL
   build when the patch is there; the QoL changes come only with the QoL ROM)
+- **Voice acting of your own** (PC and Android): recordings in the data folder's `voice` folder play over the cutscene
+  lines they belong to, the music lowered meanwhile. `engine/tools/voice_pack.py` cuts them from scenes you record and
+  writes `voice/index.txt`; without that file nothing changes. No recording or game text comes with the program.
 - 12 save-state slots with pictures, plus Continue from where you quit
 - Language: Auto (the system's), English, French or Spanish, the three the USA ROM carries, plus German and Italian
   with a European ROM; in the PC menu, the phone's settings, `settings.ini` or `--language` (applies at the next start

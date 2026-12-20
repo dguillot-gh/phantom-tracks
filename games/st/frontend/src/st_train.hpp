@@ -2,7 +2,7 @@
 // patched one's own code never sees the buttons they take on the train): the lever's gears, the
 // whistle, the rail switch and the view, each done as the player would do it with the stylus (touch_seq.hpp: a drag
 // on the lever, a pull on the cord, a slide of the switch's handle, a touch held at the screen's edge). The game's own
-// state is read back where the release's addresses are verified (USA so far, below); elsewhere the module keeps its
+// state is read back where the release's addresses are verified (USA and Europe revision 0, below); elsewhere the module keeps its
 // own count of the gear, and a junction's switch is slid at once instead of queued.
 //
 // Measured 2026-12-08 on the USA release with scripted touches from save states (the PC build), the same at 4:3,
@@ -47,7 +47,7 @@ struct Addresses {
     uint32_t train_ptr = 0;    // main RAM word (the train overlay's data): the train's object while on the train
     uint32_t ctrl_offset = 0;  // its controller, at this offset in it
 };
-// The addresses for a release ("BKIE": USA verified; the European releases none yet).
+// The addresses for a release ("BKIE" and "BKIP" revision 0 verified; Europe revision 1 not yet).
 Addresses addresses_for(const std::string& game_code, int revision);
 
 // The release being played (set once at start, from the ROM), and its addresses.

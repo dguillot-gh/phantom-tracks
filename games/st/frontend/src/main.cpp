@@ -93,7 +93,9 @@
 #include "st_stick.hpp"
 #include "st_hooks.hpp"
 #include "st_text.hpp"
+#include "st_cannon.hpp"
 #include "st_train.hpp"
+#include "st_voice.hpp"
 #include "st_warp.hpp"
 #include "st_dialogue.hpp"
 #include "st_prompt.hpp"
@@ -103,6 +105,8 @@
 #include "gl_present.hpp"
 #include "button_map.hpp"
 #include "vehicle_binds.hpp"
+#include "free_view.hpp"
+#include "script_tools.hpp"
 #include "aim_hud.hpp"
 #include "touch_seq.hpp"
 #include "touch_zones.hpp"
@@ -373,7 +377,7 @@ struct Settings {
     int aim_speed = 2;  // the item-aware aiming's speed (drawing a path, moving the reticle): 0..4, 2 the middle
     int item_hold = 0;  // L / R and the item: 0 held while they are held, 1 a press holds it ready until the next (ItemHold)
     bool pad_play = true;  // Button actions: the D-pad controls on the field, the pointer elsewhere (st_actions.hpp)
-    int train = 7;         // the train's controls (st_train.hpp), bits: 1 on, 2 the reverse detent, 4 queued switches
+    int train = 7;         // the train's controls (st_train.hpp), bits: 1 on, 2 the reverse detent, 4 queued switches, 8 cannon aim
     bool auto_duet = false;  // the Spirit Flute plays the player's part of a Lokomo duet (st_hooks.hpp)
     bool auto_blow = true;   // holding the flute's pipes blows by itself (st_hooks.hpp): no microphone needed
     int zelda_move = 0;      // Phantom Zelda (st_zelda.hpp): 0 Drawn path (the DS's), 1 Free move
@@ -388,6 +392,8 @@ struct Settings {
     bool interp = false;  // 3D at 60 fps: the game's 30 fps 3D blended (synced with frame_rate > 0)
     int cinema_bars = 0;  // black bars: 0 off, 1 in cutscenes, 2 always (Runtime::set_cinema)
     int cinema_dof = 0;   // depth of field (OpenGL renderer): 0 off, 1 in cutscenes, 2 always
+    bool smooth_cuts = false;  // a camera cut within a place becomes a camera move, with a 3D frame rate (set_smooth_cuts)
+    bool mute_unfocused = false;  // PC: silent while another window is in front (Android pauses then)
     bool perf_log = false;  // developer option: the frame timing log in log.txt too (perf_log.hpp)
     bool minimap = true;      // PC: the screen not shown, small in a corner (minimap.hpp; the phone has its own)
     bool one_camera = false;  // Single: two-screen scenes as one picture ("Two-screen scenes", single_screen.hpp)
@@ -434,6 +440,10 @@ Settings load_settings(const fs::path& p) {
         else if (k == "frame_rate") {
             s.frame_rate = std::clamp(std::atoi(v.c_str()), 0, 5);
             has_frame_rate = true;
+        } else if (k == "smooth_cuts") {
+            s.smooth_cuts = v == "1";
+        } else if (k == "mute_unfocused") {
+            s.mute_unfocused = v == "1";
         } else if (k == "cinema_bars") {
             s.cinema_bars = std::clamp(std::atoi(v.c_str()), 0, 2);
         } else if (k == "cinema_dof") {
@@ -455,6 +465,7 @@ Settings load_settings(const fs::path& p) {
         else if (k == "auto_blow") s.auto_blow = v == "1";
         else if (k == "zelda_move") s.zelda_move = std::clamp(std::atoi(v.c_str()), 0, 1);
         else if (k == "reverse_detent") s.train = (s.train & ~2) | (v == "1" ? 2 : 0);
+        else if (k == "cannon_aim") s.train = (s.train & ~8) | (v == "1" ? 8 : 0);
         else if (k == "queued_switches") s.train = (s.train & ~4) | (v == "1" ? 4 : 0);
         else if (k == "pad_mode") s.pad_mode = std::clamp(std::atoi(v.c_str()), 0, 2);
         else if (k == "pointer_speed") s.pointer_speed = std::clamp(std::atoi(v.c_str()), 0, 2);
@@ -523,6 +534,8 @@ void save_settings(const fs::path& p, const Settings& s) {
     f << "frame_rate=" << s.frame_rate << "\n";
     f << "cinema_bars=" << s.cinema_bars << "\n";
     f << "cinema_dof=" << s.cinema_dof << "\n";
+    f << "smooth_cuts=" << (s.smooth_cuts ? 1 : 0) << "\n";
+    f << "mute_unfocused=" << (s.mute_unfocused ? 1 : 0) << "\n";
     f << "perf_log=" << (s.perf_log ? 1 : 0) << "\n";
     f << "subtitles=" << (s.subtitles ? 1 : 0) << "\n";
     f << "button_text=" << (s.button_text ? 1 : 0) << "\n";
@@ -536,6 +549,7 @@ void save_settings(const fs::path& p, const Settings& s) {
     f << "zelda_move=" << s.zelda_move << "\n";
     f << "reverse_detent=" << ((s.train >> 1) & 1) << "\n";
     f << "queued_switches=" << ((s.train >> 2) & 1) << "\n";
+    f << "cannon_aim=" << ((s.train >> 3) & 1) << "\n";
     f << "pad_mode=" << s.pad_mode << "\n";
     f << "pointer_speed=" << s.pointer_speed << "\n";
     f << "choice_select=" << (s.choice_select ? 1 : 0) << "\n";
@@ -590,12 +604,21 @@ ntr::VideoSettings video_for(const Settings& s) {
 //   <frame> press A+Up [frames]   <frame> touch x,y [frames]   <frame> blow [frames]   <frame> shot file.png
 //   <frame> shout [frames]   <frame> lid [frames]   (the lid closed for that many frames, default 30, then open)
 //   <frame> savestate N   <frame> loadstate N   <frame> quit
+//   <frame> winshot file.png   (the window as shown: layout, menu, bars)   <frame> ramdump file.bin   (script_tools.hpp)
+//   <frame> view yaw pitch x y dolly   (a view of our own: free_view.hpp; all 0: the game's)
+//   <frame> drive faster|slower|left|right|whistle [frames]   <frame> fire [frames]   <frame> look X Y [frames]
+//       (on the train: its lever, the next switch, the whistle; the right trigger; the right stick, -1000..1000)
 //   <frame> devstate save|load   (a dev state, dev_states.hpp: a quick save, and the newest one back)
 struct ScriptStep {
     uint64_t frame = 0, frames = 4;
     uint32_t buttons = 0;
     int tx = -1, ty = -1;
-    std::string shot;
+    std::string shot, window_shot, ram_dump;
+    uint32_t drive = 0;  // drive: VehicleButton bits
+    bool fire = false;   // the right trigger
+    int look_x = 0, look_y = 0;  // the right stick
+    bool view = false;  // view yaw pitch x y dolly
+    ntr::FreeView::Offset offset{};
     bool quit = false;
     bool blow = false;  // the microphone hears blowing
     bool shout = false;  // ...or a shout
@@ -656,6 +679,29 @@ bool load_script(const fs::path& p, std::vector<ScriptStep>& out, std::string& e
             s.dev_state = arg == "save" ? 1 : 2;
         } else if (cmd == "shot") {
             std::getline(ss >> std::ws, s.shot);
+        } else if (cmd == "drive" || cmd == "fire" || cmd == "look") {
+            if (cmd == "fire") {
+                s.fire = true;
+            } else if (cmd == "look") {
+                if (!(ss >> s.look_x >> s.look_y))
+                    return error = p.string() + ":" + std::to_string(n) + ": look needs X Y (-1000..1000)", false;
+            } else {
+                ss >> arg;
+                s.drive = arg == "faster" ? ntr::kVbGearUp : arg == "slower" ? ntr::kVbGearDown
+                          : arg == "left" ? ntr::kVbSwitchLeft : arg == "right" ? ntr::kVbSwitchRight
+                          : arg == "whistle" ? ntr::kVbWhistle : 0u;
+                if (!s.drive) return error = p.string() + ":" + std::to_string(n) + ": cannot drive " + arg, false;
+            }
+            uint64_t frames;
+            if (ss >> frames) s.frames = frames;
+        } else if (cmd == "winshot") {
+            std::getline(ss >> std::ws, s.window_shot);
+        } else if (cmd == "ramdump") {
+            std::getline(ss >> std::ws, s.ram_dump);
+        } else if (cmd == "view") {
+            s.view = true;
+            for (double& v : s.offset)
+                if (!(ss >> v)) return error = p.string() + ":" + std::to_string(n) + ": view needs yaw pitch x y dolly", false;
         } else if (cmd == "press" || cmd == "touch") {
             ss >> arg;
             if (cmd == "press") {
@@ -690,6 +736,7 @@ struct Shared {
     std::atomic<bool> touching{false};
     std::atomic<int> touch_x{0}, touch_y{0};
     std::atomic<bool> fast_forward{false};
+    ntr::FreeView free_view;  // a view of the player's own (the numpad; a script's view)
     std::atomic<bool> blow{false};  // the player's "blow into the mic" input is held
     std::atomic<bool> blow_sample{false};
     std::atomic<bool> shout{false};  // the player's "shout into the mic" input is held (not a blow)
@@ -885,6 +932,7 @@ public:
         prompt_chooser_.reset(), prompt_ = {};
         shop_sel_.reset(), menu_sel_.reset(), menu_yield_.reset();
         zelda_.reset(), zelda_out_ = {}, zelda_here_ = false;
+        st::voice::reset();
     }
 
     bool on_frame(const ntr::Frame& frame) override {
@@ -920,6 +968,9 @@ public:
         bool blow = live && s_.blow.load();
         bool blow_sample = live && s_.blow_sample.load();
         bool shout = live && s_.shout.load();
+        uint32_t drive = 0;  // (a script's, on the train)
+        bool fire = false;
+        int look_x = 0, look_y = 0;
         // (a script's steps first, as in Phantom Hourglass: its buttons drive Button actions as a player's would)
         bool quit = false;
         for (const ScriptStep& st : script_) {
@@ -928,6 +979,10 @@ public:
                 if (st.sandbox) s_.sandbox_req = st.sandbox;
                 if (st.dev_state) s_.dev_state_req = st.dev_state;
                 if (!st.shot.empty()) shot(st.shot);
+                if (!st.window_shot.empty()) window_shot_ = st.window_shot;
+                if (!st.ram_dump.empty() && !ntr::tools::dump_ram(*rt_, st.ram_dump))
+                    std::fprintf(stderr, "ramdump: cannot write %s\n", st.ram_dump.c_str());
+                if (st.view) s_.free_view.set(st.offset);
                 if (st.save_slot) s_.state_save = st.save_slot;
                 if (st.lid) ntr::pulse_lid_close(int(std::min<uint64_t>(st.frames, 36000)));
                 if (st.load_slot) s_.state_load = st.load_slot;
@@ -938,6 +993,8 @@ public:
                 if (st.tx >= 0) touching = true, tx = st.tx, ty = st.ty;
                 if (st.blow) blow = true;
                 if (st.shout) shout = true;
+                drive |= st.drive, fire |= st.fire;
+                if (st.look_x || st.look_y) look_x = st.look_x, look_y = st.look_y;
             }
         }
         // A touch sequence in progress (touch_seq.hpp: the vehicle controls' taps and drags) comes first: nothing else
@@ -957,6 +1014,8 @@ public:
                 vraw_.lt = float(s_.trigger_l.load()) / 1000.0f, vraw_.rt = float(s_.trigger_r.load()) / 1000.0f;
                 vraw_.mouse_dx = mdx, vraw_.mouse_dy = mdy;
                 vraw_.mouse_right = s_.mouse_right.load();
+            } else {
+                vraw_.rx = float(look_x) / 1000.0f, vraw_.ry = float(look_y) / 1000.0f, vraw_.rt = fire ? 1.0f : 0.0f;
             }
         }
         // Button actions (st_actions.hpp): the game's own code reads the player's buttons where it reads the stylus
@@ -1337,7 +1396,7 @@ public:
         if (train_on && !train_driving && seq_.busy()) seq_.cancel();  // (no driving gesture plays into a map)
         if (train_driving) {
             train_gone_ = 0;
-            vraw_.buttons |= train_buttons;
+            vraw_.buttons |= train_buttons | drive;
             if (!vraw_.mouse_right) vraw_.mouse_dx = vraw_.mouse_dy = 0;  // (the mouse turns the view only with its right button)
             vraw_.mouse_look_hold = true;
             vraw_.touch_down = touching;
@@ -1352,6 +1411,18 @@ public:
                 std::fprintf(stderr, "pad: train touch take pressed %x held %x throttle %d aim %d (frame %llu)\n",
                              vraw_.touch_pressed, vraw_.touch_buttons, vraw_.throttle, int(vraw_.aim_valid),
                              (unsigned long long)f);
+            // The cannon (Cannon aim, st_cannon.hpp): the right trigger is its, once a press, while it can fire.
+            const bool aim_on = (s_.train.load() & 8) && st::train::cannon_supported();
+            st::train::cannon_aim = aim_on;
+            if (aim_on && st::train::cannon_ready()) {
+                const bool pulled = vraw_.rt >= (cannon_pulled_ ? 0.3f : 0.5f);
+                if (pulled && !cannon_pulled_ && !touching) st::train::fire = true;
+                cannon_pulled_ = pulled;
+                vraw_.rt = 0;
+            } else if (cannon_pulled_) {  // (the cannon gone with the trigger held: not a gear)
+                cannon_pulled_ = vraw_.rt >= 0.3f;
+                vraw_.rt = 0;
+            }
             const ntr::VehicleIntent in = vehicle_.blend(vraw_, 1.0f / 60.0f);
             if (in.boost) held |= ntr::KeyL;  // (the existing L/R speed preset; gated on Button actions in st_pad.cpp)
             const st::train::Readback rb =
@@ -1371,6 +1442,12 @@ public:
             }
             ntr::TouchPoint look;
             train_.step(in, rb, seq_, look);
+            if (st::train::cannon_supported()) {  // (the view by the game's own setters, as far as the stick is pushed)
+                const float full = vehicle_.tuning().stick_cam_speed;
+                const auto turn = [&](float v) { return touching ? 0 : int(std::clamp(v / full, -1.0f, 1.0f) * 1000.0f); };
+                st::train::view_x = turn(in.cam_dx), st::train::view_y = turn(in.cam_dy);
+                look = {};
+            }
             if (look.on && !touching) touching = true, tx = look.x, ty = look.y;
             if ((rb.valid != train_readback_ || !on_train_ || f % 60 == 0) && st::pad_debug()) {
                 const st::train::Addresses& ta = st::train::release_addresses();
@@ -1392,6 +1469,7 @@ public:
             on_train_ = train_readback_ = false;
             train_gone_ = 0;
         }
+        if (!train_driving) st::train::cannon_aim = false, st::train::view_x = 0, st::train::view_y = 0;
         st::set_flute_auto_duet(ntr::pad::flute_auto_duet.load());
         st::set_flute_auto_blow(ntr::pad::flute_auto_blow.load());
         st::duet_frame();
@@ -1428,6 +1506,18 @@ public:
         // not Link's.)
         constexpr uint32_t kItemKeys = ntr::KeyA | ntr::KeyB;
         st::set_buttons(aiming ? held & ~kItemKeys : held, aiming ? pressed & ~kItemKeys : pressed);
+        // Developer (ST_CUTSCENE, st_cutscene.cpp): the dialogues skip themselves - a tap in the middle of the touch
+        // screen and A, by turns, while Link is not free - once the text waits: no letter drawn for half a second, and
+        // no recorded line playing (st_voice.hpp) for a third of one.
+        if (st::cutscene_autoskip()) {
+            if (st::voice::speaking()) voice_heard_ = f;
+            if (const uint64_t n = st::voice::letters_drawn(); n != letters_seen_) letters_seen_ = n, text_drawn_ = f;
+            if (!link_free && f > voice_heard_ + 20 && f > text_drawn_ + 30) {
+                const uint64_t ph = f % 12;
+                if (ph < 2) touching = true, tx = kW / 2, ty = kH / 2;
+                if (ph == 6) held |= ntr::KeyA, pressed |= ntr::KeyA;
+            }
+        }
         if (pad_play) play_.step(held, pressed);
         else play_.reset();
         // (the pointer up: the game does not also see its buttons - Button actions' Layout already takes them away)
@@ -1463,7 +1553,7 @@ public:
         last_blow_ = blow;
         if (shout != last_shout_ && st::pad_debug()) std::fprintf(stderr, "pad: shout %s\n", shout ? "on" : "off");
         last_shout_ = shout;
-        ntr::set_mic_blow(blow);
+        ntr::set_mic_blow(blow || blow_sample);  // (a breath the game's detector takes: set_mic_breath)
         ntr::set_mic_sample(blow_sample);
         ntr::set_mic_shout(shout);  // (a shout comes first: the engine plays nothing else with it)
         rt_->set_buttons(held, pressed);
@@ -1514,11 +1604,18 @@ public:
     }
 
     void on_audio(const int16_t* samples, size_t frames) override {
-        if (!audio_ || unpaced_ || ntr::pad::unpaced.load() || s_.fast_forward.load() || s_.debug_speed.load() != 0) return;
+        ntr::tools::dump_audio(samples, frames);
+        if (!audio_ || unpaced_ || ntr::pad::unpaced.load() || s_.fast_forward.load() || s_.debug_speed.load() != 0)
+            return st::voice::skip(frames);
         // Keep at most ~100 ms queued: if the output falls behind (a hitch), drop rather than lag.
         const int queued = SDL_GetAudioStreamQueued(audio_);
         ntr::perf::audio(double(queued) * 1000.0 / (48000.0 * 4), queued > 48000 * 4 / 10);
-        if (queued > 48000 * 4 / 10) return;
+        if (queued > 48000 * 4 / 10) return st::voice::skip(frames);
+        if (st::voice::enabled()) {  // (voice acting, the player's own recordings: st_voice.hpp)
+            mixed_.assign(samples, samples + frames * 2);
+            st::voice::mix(mixed_.data(), frames);
+            samples = mixed_.data();
+        }
         SDL_PutAudioStreamData(audio_, samples, int(frames * 2 * sizeof(int16_t)));
     }
 
@@ -1588,6 +1685,7 @@ public:
             prompt_chooser_.reset(), prompt_ = {};
             shop_sel_.reset(), menu_sel_.reset(), menu_yield_.reset();
             zelda_.reset(), zelda_out_ = {}, zelda_here_ = false;
+            st::voice::reset();
             if (!load_hd_text_.empty()) st::hd_text_restore(load_hd_text_);
         }
         load_hd_text_.clear();
@@ -1643,6 +1741,7 @@ private:
     void draw_pointer(const ntr::Rect& bottom, int extra, const ntr::HintKeys& keys,
                       const ntr::HudMove* moves = nullptr, int count = 0) {
         draw_zelda(bottom, extra, keys.zelda);
+        draw_sight(bottom, extra);
         ntr::ChoiceBox b;
         const bool lit = (choice_.active && choice_sel_.highlighted(b)) || (menu_.active && menu_sel_.highlighted(b));
         if (lit) {
@@ -1704,6 +1803,98 @@ private:
                  if (const float w = ntr::ui_text_width(px, s); w > r.w * 0.84f && w > 0) px *= r.w * 0.84f / w;
                  gl_->ui_text(r.x + r.w / 2, r.y + r.h / 2, px, s, argb, 1);
              }});
+    }
+
+    // The train cannon's target (st_cannon.hpp), on the touch screen drawn at `bottom` (`extra`: its wide pixels each
+    // side): a sight around it and a dot on it - what the right trigger fires at - dark edged, in the look of the train the cannon
+    // belongs to (its part set, st::train::cannon_kind; gold when not known):
+    //   lord (the Spirit Train)  gold corners, a teal dot        wood  wood brown corners, a cream dot
+    //   iron (steel)             gunmetal corners, rivets, red   bone  ivory cross hairs, a red dot
+    //   euro                     cream diamond on maroon, gold   fest  green corners, red tips, a yellow dot
+    //   cute (sweets)            a pink ring, a caramel dot      gold  bright gold corners doubled
+    // Always shown while the cannon can fire: on its target when it has one, else (fainter) on the middle of the
+    // picture, where it aims - a target is taken only within st::train::kAimRadius of it.
+    void draw_sight(const ntr::Rect& bottom, int extra) {
+        if (!st::train::cannon_aim.load() || !st::train::cannon_ready()) return;
+        const float sx = bottom.w / (256.0f + 2.0f * float(extra)), sy = bottom.h / 192.0f;
+        const bool locked = st::train::target_on.load();
+        const int tx = locked ? st::train::target_x.load() : 128, ty = locked ? st::train::target_y.load() : 96;
+        if (tx < -extra || tx >= 256 + extra) return;
+        const float cx = bottom.x + (float(tx) + float(extra)) * sx;
+        const float cy = bottom.y + float(ty) * sy;
+        const float u = std::max(1.0f, sy);  // one DS pixel
+        constexpr uint32_t kEdge = 0xC0000000u;
+        auto box = [&](float x, float y, float w, float h, uint32_t argb) {
+            if (!locked) argb = ((argb >> 24) * 3 / 5) << 24 | (argb & 0xFFFFFFu);  // (no target: fainter)
+            gl_->fill({x, y, w, h}, argb);
+        };
+        // (a square of side 2t at offset dx, dy from the middle)
+        auto dot = [&](float dx, float dy, float t, uint32_t argb) { box(cx + dx - t, cy + dy - t, 2 * t, 2 * t, argb); };
+        // Four corners: r from the middle, arms `len` long, `t` thick.
+        auto corners = [&](float r, float len, float t, uint32_t argb) {
+            for (const float kx : {-1.0f, 1.0f})
+                for (const float ky : {-1.0f, 1.0f}) {
+                    const float x = kx < 0 ? cx - r : cx + r - t, y = ky < 0 ? cy - r : cy + r - t;
+                    box(kx < 0 ? cx - r : cx + r - len, y, len, t, argb);
+                    box(x, ky < 0 ? cy - r : cy + r - len, t, len, argb);
+                }
+        };
+        // Four ticks pointing at the middle, from r out to r + len.
+        auto ticks = [&](float r, float len, float t, uint32_t argb) {
+            box(cx - t / 2, cy - r - len, t, len, argb), box(cx - t / 2, cy + r, t, len, argb);
+            box(cx - r - len, cy - t / 2, len, t, argb), box(cx + r, cy - t / 2, len, t, argb);
+        };
+        // A square ring, r out, t thick (corners cut: rounder).
+        auto ring = [&](float r, float t, uint32_t argb) {
+            box(cx - r + t, cy - r, 2 * r - 2 * t, t, argb), box(cx - r + t, cy + r - t, 2 * r - 2 * t, t, argb);
+            box(cx - r, cy - r + t, t, 2 * r - 2 * t, argb), box(cx + r - t, cy - r + t, t, 2 * r - 2 * t, argb);
+        };
+        // A diamond outline, its tips r out, its line t thick (a square of side t every pixel along it).
+        auto diamond = [&](float r, float t, uint32_t argb) {
+            for (float k = 0; k <= r; k += u) {
+                const float w = r - k;
+                dot(-w, -k, t / 2, argb), dot(w, -k, t / 2, argb), dot(-w, k, t / 2, argb), dot(w, k, t / 2, argb);
+            }
+        };
+        switch (st::train::cannon_kind.load()) {
+        case 1:  // wood
+            corners(11 * u, 7 * u, 4 * u, kEdge), corners(10 * u, 5 * u, 2 * u, 0xFF9A6434u);
+            dot(0, 0, 2 * u, kEdge), dot(0, 0, 1 * u, 0xFFF2DDB0u);
+            break;
+        case 2:  // iron
+            corners(11 * u, 6 * u, 3 * u, kEdge), corners(10 * u, 4 * u, 1 * u, 0xFF9AA2AAu);
+            for (const float kx : {-1.0f, 1.0f})
+                for (const float ky : {-1.0f, 1.0f}) dot(kx * 7 * u, ky * 7 * u, 1.5f * u, kEdge), dot(kx * 7 * u, ky * 7 * u, 0.5f * u, 0xFFD0D6DCu);
+            dot(0, 0, 1.5f * u, kEdge), dot(0, 0, 0.5f * u, 0xFFE02828u);
+            break;
+        case 3:  // bone
+            ticks(4 * u, 7 * u, 3 * u, kEdge), ticks(5 * u, 5 * u, 1 * u, 0xFFF0EAD6u);
+            dot(0, 0, 2 * u, kEdge), dot(0, 0, 1 * u, 0xFFD83A2Au);
+            break;
+        case 4:  // euro
+            diamond(12 * u, 3 * u, kEdge), diamond(12 * u, 2 * u, 0xFF6A1818u), diamond(12 * u, 1 * u, 0xFFF4EAD0u);
+            dot(0, 0, 1.5f * u, kEdge), dot(0, 0, 0.5f * u, 0xFFE8B830u);
+            break;
+        case 5:  // fest
+            corners(11 * u, 6 * u, 3 * u, kEdge), corners(10 * u, 4 * u, 1 * u, 0xFF20B030u);
+            for (const float kx : {-1.0f, 1.0f})
+                for (const float ky : {-1.0f, 1.0f}) dot(kx * 9.5f * u, ky * 9.5f * u, 0.5f * u, 0xFFE02020u);
+            dot(0, 0, 2 * u, kEdge), dot(0, 0, 1 * u, 0xFFFFE030u);
+            break;
+        case 6:  // cute
+            ring(11 * u, 3 * u, kEdge), ring(10 * u, 1 * u, 0xFFFF8CC8u);
+            dot(0, 0, 2 * u, kEdge), dot(0, 0, 1 * u, 0xFFE09A3Cu);
+            break;
+        case 7:  // gold
+            corners(12 * u, 7 * u, 3 * u, kEdge), corners(11 * u, 5 * u, 1 * u, 0xFFFFE04Au);
+            corners(8 * u, 3 * u, 1 * u, 0xFFC89A1Cu);
+            dot(0, 0, 1.5f * u, kEdge), dot(0, 0, 0.5f * u, 0xFFFFF4B0u);
+            break;
+        default:  // lord (the Spirit Train), or not known
+            corners(11 * u, 6 * u, 3 * u, kEdge), corners(10 * u, 4 * u, 1 * u, 0xFFFFC83Cu);
+            dot(0, 0, 1.5f * u, kEdge), dot(0, 0, 0.5f * u, 0xFF30C8C0u);
+            break;
+        }
     }
 
     // A save state of the frame being shown: its picture now, the state itself when the game gives a moment.
@@ -1904,6 +2095,11 @@ private:
                 cinema_sent_ = {bars, dof};
                 rt_->set_cinema(bars, dof);
             }
+            if (const bool cuts = view.smooth_cuts && view.frame_rate > 0; cuts != smooth_cuts_sent_) {
+                smooth_cuts_sent_ = cuts;
+                rt_->set_smooth_cuts(cuts);
+            }
+            if (ntr::FreeView::Offset v; s_.free_view.take(v)) rt_->set_view_offset(v[0], v[1], v[2], v[3], v[4]);
         }
         st::set_dual_screen_3d(dual_3d_);
         ffcc_join_screens = dual_3d_ ? 1 : 0;  // (closes the gap the game leaves between the two halves: third_party)
@@ -2365,6 +2561,8 @@ private:
             ms.interp = view.frame_rate > 0 || view.interp;
             ms.cinema_bars = view.cinema_bars;
             ms.cinema_dof = view.cinema_dof;
+            ms.smooth_cuts = view.smooth_cuts;
+            ms.mute_unfocused = view.mute_unfocused;
             ms.compute = view.compute;
             ms.hd_text = view.hd_text;
             ms.subtitles = view.subtitles;
@@ -2379,7 +2577,7 @@ private:
             ms.buttons = view.buttons;
             ms.pad_face = menu.pad_face, ms.pad_family = menu.pad_family;
             ms.pad_play = view.pad_play;
-            ms.train = view.train;
+            ms.train = view.train, ms.cannon_ok = st::train::cannon_supported();
             ms.pad_mode = view.pad_mode;
             ms.pointer_speed = view.pointer_speed;
             ms.choice_select = view.choice_select;
@@ -2415,6 +2613,13 @@ private:
 #else
         (void)menu_open;
 #endif
+        if (!window_shot_.empty()) {  // (a script's winshot)
+            std::vector<uint32_t> pixels;
+            int ww = 0, wh = 0;
+            if (!gl_->read_window(pixels, ww, wh) || !ntr::write_png(window_shot_, pixels.data(), ww, wh))
+                std::fprintf(stderr, "screenshot: cannot write %s\n", window_shot_.c_str());
+            window_shot_.clear();
+        }
         const uint64_t drawn = SDL_GetTicks();
         gl_->end();
         // (a picture that held the game up: which part of it did)
@@ -2520,6 +2725,10 @@ private:
 
     double display_hz_ = 0;  // 3D at the display's rate: 120, 144, 165 or 240 pictures a second (0: off, or 60)
     std::array<int, 2> cinema_sent_{0, 0};
+    bool smooth_cuts_sent_ = false;
+    uint64_t voice_heard_ = 0, text_drawn_ = 0, letters_seen_ = 0;  // (ST_CUTSCENE's skipping: frames, a count)
+    std::vector<int16_t> mixed_;  // the game's sound with a recorded line over it (st_voice.hpp)
+    std::string window_shot_;  // a script's winshot, taken when the window is next drawn
     std::chrono::steady_clock::time_point next_sub_{};  // the next picture between frames (present_between)
 
     ntr::perf::Frame perf_;  // this frame's times so far (the frame timing log)
@@ -2564,6 +2773,7 @@ private:
     bool zelda_here_ = false;
     int last_zelda_steering_ = -1;
     ntr::VehicleInput vehicle_;     // ...blended into one intent a frame
+    bool cannon_pulled_ = false;    // the right trigger is the cannon's, held (Cannon aim)
     st::train::Train train_;        // the train's controls (st_train.hpp)
     ntr::VehicleHud train_hud_;     // ...what they show (the touch rail lights the gear)
     bool on_train_ = false;         // the train's controls ran last frame
@@ -3504,6 +3714,7 @@ int main(int argc, char** argv) {
     bool interpolate_arg = false, gx_probe_arg = false, gx_check_arg = false;
     uint64_t gx_dump_arg = 0;
     std::string renderer_arg, textures_arg, frame_rate_arg, cinema_arg;
+    bool smooth_cuts_arg = false, cannon_aim_arg = false;
     std::string warp_arg;          // --warp SCENE
     int warp_map_arg = 0, warp_entrance_arg = 0;
     int scale_arg = 0, fixes_arg = -1, language_arg = -2;
@@ -3540,6 +3751,8 @@ int main(int argc, char** argv) {
         else if (a == "--interpolate") interpolate_arg = true;
         else if (a == "--frame-rate" && has) frame_rate_arg = argv[++i];
         else if (a == "--cinema" && has) cinema_arg = argv[++i];
+        else if (a == "--smooth-cuts") smooth_cuts_arg = true;
+        else if (a == "--cannon-aim") cannon_aim_arg = true;  // (a scripted test's: the settings are not read then)
         else if (a == "--perf-log") perf_log_arg = true;
         else if (a == "--gx-probe") gx_probe_arg = true;
         else if (a == "--gx-check") gx_check_arg = true;
@@ -3662,6 +3875,7 @@ int main(int argc, char** argv) {
                          "Europe: Rev 0 or Rev 1).\nSHA-1 " +
                          rom_sha1), 1;
     st::train::set_release(known->game_code, known->revision);
+    ntr::set_mic_breath(true);  // (its breath detector: mic_input.hpp)
     st::prompt::set_release(known->game_code, known->revision);
     const bool zelda_ok = st::zelda::usable(known->game_code, known->revision);  // (Phantom Zelda: the USA release's)
     st::set_ptbr_glyph_remap(known->region && std::strstr(known->region, "PT-BR") != nullptr);
@@ -3733,6 +3947,8 @@ int main(int argc, char** argv) {
     else if (frame_rate_arg == "165" || frame_rate_arg == "4") settings.frame_rate = 4;
     else if (frame_rate_arg == "240" || frame_rate_arg == "5") settings.frame_rate = 5;
     settings.interp = settings.frame_rate > 0;
+    if (smooth_cuts_arg) settings.smooth_cuts = true;
+    if (cannon_aim_arg) settings.train |= 8;
     if (!cinema_arg.empty()) {
         const size_t colon = cinema_arg.find(':');
         settings.cinema_bars = std::clamp(std::atoi(cinema_arg.substr(0, colon).c_str()), 0, 2);
@@ -3807,6 +4023,7 @@ int main(int argc, char** argv) {
     if (std::error_code ec; fs::exists(data_dir / "pad-debug.txt", ec)) st::set_pad_debug(true);  // (testing)
     shared.shot_dir = data_dir / "screenshots";
     shared.state_dir = data_dir / "states";
+    st::voice::init(data_dir / "voice");  // (voice acting: none unless voice/index.txt is there)
     shared.dev_state_dir = ntr::dev::dev_states_dir(data_dir);
     shared.dev_states = int(ntr::dev::list_dev_states(shared.dev_state_dir).size());
     // Developer: the Dev rows on the menu (--dev, or dev=1), and a state to start from.
@@ -4010,6 +4227,8 @@ int main(int argc, char** argv) {
         ms.interp = settings.frame_rate > 0 || settings.interp;
         ms.cinema_bars = settings.cinema_bars;
         ms.cinema_dof = settings.cinema_dof;
+        ms.smooth_cuts = settings.smooth_cuts;
+        ms.mute_unfocused = settings.mute_unfocused;
         ms.compute = settings.compute;
         ms.hd_text = settings.hd_text;
         ms.subtitles = settings.subtitles;
@@ -4023,7 +4242,7 @@ int main(int argc, char** argv) {
         ms.buttons = settings.buttons;
         ms.pad_face = menu.pad_face, ms.pad_family = menu.pad_family;
         ms.pad_play = settings.pad_play;
-        ms.train = settings.train;
+        ms.train = settings.train, ms.cannon_ok = st::train::cannon_supported();
         ms.auto_duet = settings.auto_duet;
         ms.auto_blow = settings.auto_blow;
         ms.zelda_move = settings.zelda_move;
@@ -4125,6 +4344,8 @@ int main(int argc, char** argv) {
         settings.interp = settings.frame_rate > 0;
         settings.cinema_bars = std::clamp(ms.cinema_bars, 0, 2);
         settings.cinema_dof = std::clamp(ms.cinema_dof, 0, 2);
+        settings.smooth_cuts = ms.smooth_cuts;
+        settings.mute_unfocused = ms.mute_unfocused;
         settings.compute = ms.compute;
         settings.language = ms.language;
         settings.menu_pause = ms.menu_pause;
@@ -4435,6 +4656,9 @@ int main(int argc, char** argv) {
         return true;
     };
     std::vector<uint32_t> pixels(size_t(kW) * kH * 2);
+#ifndef __ANDROID__
+    bool muted = false;  // (Mute in background)
+#endif
     while (!shared.game_done) {
 #ifdef __ANDROID__
         if (shared.background_event.exchange(false)) {
@@ -4443,6 +4667,11 @@ int main(int argc, char** argv) {
         }
         if (shared.foreground_event.exchange(false)) {
             if (audio) SDL_ResumeAudioStreamDevice(audio);
+        }
+#else
+        if (audio) {  // (Mute in background: the stream keeps flowing, so the game's pace does not change)
+            const bool mute = settings.mute_unfocused && !(SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS);
+            if (mute != muted && SDL_SetAudioStreamGain(audio, mute ? 0.0f : 1.0f)) muted = mute;
         }
 #endif
         SDL_Event e;
@@ -4950,6 +5179,11 @@ int main(int argc, char** argv) {
             }
         }
         shared.fast_forward = !menu_open && keys[SDL_SCANCODE_GRAVE];
+        shared.free_view.keys(keys, !menu_open, [&](SDL_Scancode k) {
+            return key_bit(settings.buttons, k) != 0 || int(k) == settings.buttons.blow_key ||
+                   int(k) == settings.buttons.lid_key ||
+                   ntr::vehicle_key_bits(settings.train_binds, ntr::VehicleSet::Train, int(k)) != 0;
+        });
         // The microphone, two sounds (mic_input.hpp: each fails the other's check). A blow: the Blow key (M by
         // default, the bundled blow sample), the right stick's click (R3, generated noise), the pad's BLOW. A shout:
         // N, L3 + R3 together, the pad's MIC.
@@ -5025,7 +5259,7 @@ int main(int argc, char** argv) {
             settings.action_prompt = want != 0, changed = true;
         if (const int want = ntr::pad::prompt_style.exchange(-1); want >= 0 && want != settings.prompt_style)
             settings.prompt_style = want, changed = true;
-        if (const int want = ntr::pad::train_opts.exchange(-1); want >= 0) settings.train = want & 7, changed = true;
+        if (const int want = ntr::pad::train_opts.exchange(-1); want >= 0) settings.train = want & 15, changed = true;
         if (const int want = ntr::pad::pad_mode.exchange(-1); want >= 0) settings.pad_mode = want, changed = true;
         if (const int want = ntr::pad::aim_mode.exchange(-1); want >= 0 && want <= 1) settings.aim_mode = want, changed = true;
         if (const int want = ntr::pad::aim_speed.exchange(-1); want >= 0 && want <= 4) settings.aim_speed = want, changed = true;
@@ -5177,6 +5411,8 @@ int main(int argc, char** argv) {
             settings.cinema_bars = want, changed = true;
         if (const int want = ntr::pad::cinema_dof.exchange(-1); want >= 0 && want <= 2 && want != settings.cinema_dof)
             settings.cinema_dof = want, changed = true;
+        if (const int want = ntr::pad::smooth_cuts.exchange(-1); want >= 0 && (want != 0) != settings.smooth_cuts)
+            settings.smooth_cuts = want != 0, changed = true;
         if (const int want = ntr::pad::frame_rate.exchange(-1); want >= 0 && want <= 5) {
             ntr::pad::interpolate.exchange(-1);
             if (want != settings.frame_rate || (want > 0) != settings.interp) {

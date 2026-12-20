@@ -5,6 +5,8 @@
 #include <functional>
 #include <string>
 
+typedef struct NtrCpu NtrCpu;  // (ntr/recomp.h)
+
 namespace st {
 
 // The game's own addresses the frontend uses, per release (zeldaret/st config/usa, eur, eur1).
@@ -98,6 +100,14 @@ bool link_free_frame();
 // The pad's debug log (the pointer on / off, the blow): ST_PAD_DEBUG, or pad-debug.txt in the data folder.
 void set_pad_debug(bool on);
 bool pad_debug();
+// Frames run so far (counted by set_buttons).
+uint64_t pad_frame();
+
+// Developer (st_cutscene.cpp): ST_CUTSCENE=<name or index> starts that cutscene at the first field update;
+// ST_CUTSCENE=all or <name>+ plays them one after another. Called by st_pad_field (link_free: Link can move).
+void cutscene_field(NtrCpu* c, bool link_free);
+// Whether the dialogues should skip themselves (a cutscene was asked for with ST_CUTSCENE).
+bool cutscene_autoskip();
 
 // Spirit Flute accessibility (st_hooks.cpp): exact pipe (0..5, -1 none) + blow override, and optional duet auto-pass.
 void set_flute_override(int pipe, bool blow);

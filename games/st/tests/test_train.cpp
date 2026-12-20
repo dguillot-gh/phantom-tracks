@@ -280,7 +280,8 @@ static void test_look() {
 static void test_read() {
     const Addresses a = addresses_for("BKIE", 0);
     CHECK(a.train_ptr == 0x0213F558 && a.ctrl_offset == 0x80);
-    CHECK(addresses_for("BKIP", 0).train_ptr == 0 && addresses_for("BKIP", 1).train_ptr == 0);
+    CHECK(addresses_for("BKIP", 0).train_ptr == 0x0213F578 && addresses_for("BKIP", 0).ctrl_offset == 0x80);
+    CHECK(addresses_for("BKIP", 1).train_ptr == 0);
     std::map<uint32_t, uint32_t> mem;
     auto peek = [&](uint32_t addr) { return mem.count(addr) ? mem[addr] : 0u; };
     CHECK(!read(a, peek).valid);
