@@ -1259,6 +1259,10 @@ public:
                     ph::text_boxes(1, boxes);
                     paused = boxes.empty() && ph::pause::paused(2, title, rt_->peek32(ph::pause::kFlagUsa), objs);
                 }
+                // (on after it has stayed up a few frames: between the game's questions and on the way back to play
+                // the stripes stay a frame or four with no message box, and the buttons would flash)
+                pause_frames_ = paused ? pause_frames_ + 1 : 0;
+                paused = pause_frames_ >= ph::pause::kSettleFrames;
                 if (paused != s_.pause_hd.load())
                     std::fprintf(stderr, "pause screen: HD buttons %s (frame %llu)\n", paused ? "on" : "off",
                                  (unsigned long long)f);
@@ -2977,6 +2981,7 @@ private:
     uint64_t last_menu_dump_ = 0;
     // The pause screen's buttons in HD (ph_pause.hpp), over the touch screen (`layer` 1) drawn at `r` (`extra`: its
     // widescreen pixels each side; the buttons are centred in the wide picture), after its HD text.
+    int pause_frames_ = 0;  // frames the pause screen has been seen up in a row
     void draw_pause_buttons(int layer, const ntr::Rect& r, int extra) {
         if (layer != 1 || !s_.pause_hd.load() || r.w <= 0.0f || r.h <= 0.0f) return;
         namespace pp = ph::pause;
@@ -2984,7 +2989,8 @@ private:
         for (const pp::Button& b : pp::kButtons) {
             const float x = r.x + float(b.x0 + extra) * sx, y = r.y + float(b.y0) * sy;
             const float w = float(b.x1 - b.x0) * sx, h = float(b.y1 - b.y0) * sy;
-            gl_->round_box({x + u, y + 1.5f * u, w, h}, h * 0.18f, pp::kShadow);
+            // (a dark edge a pixel round and three below: the game's own button's outline and shadow stay under it)
+            gl_->round_box({x - u, y - u, w + 2 * u, h + 4 * u}, h * 0.16f, pp::kEdge);
             gl_->round_box({x, y, w, h}, h * 0.18f, pp::kRim);
             gl_->round_box({x + 2 * u, y + 2 * u, w - 4 * u, h - 4 * u}, h * 0.14f, pp::kPlate);
             gl_->round_box({x + 3 * u, y + 3 * u, w - 6 * u, (h - 6 * u) * 0.45f}, h * 0.12f, pp::kPlateTop);

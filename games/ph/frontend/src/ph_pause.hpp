@@ -20,6 +20,7 @@ namespace ph::pause {
 
 constexpr uint32_t kFlagUsa = 0x02058EFCu;  // a byte: 0 while paused (not alone: with the stripes)
 constexpr int kStripesNeeded = 12;
+constexpr int kSettleFrames = 8;  // seen this many frames in a row before the HD buttons go on
 
 // The stripes that dim the field are up: twelve or more 64x64 sprites with the same tile.
 inline bool stripes(const std::vector<ntr::ObjRect>& objs) {
@@ -41,7 +42,7 @@ struct Button {
 inline constexpr Button kButtons[2] = {{48, 47, 208, 87, "Continue"}, {48, 105, 208, 145, "Save and Quit"}};
 
 // The button's colours (PH-PC-Recomp's, after the game's gold plates).
-constexpr uint32_t kShadow = 0x5A000000u, kRim = 0xFF5A4614u, kPlate = 0xFFC9B259u, kPlateTop = 0xFFDCC874u,
+constexpr uint32_t kEdge = 0xFF1E140Au, kRim = 0xFF5A4614u, kPlate = 0xFFC9B259u, kPlateTop = 0xFFDCC874u,
                    kWord = 0xFF3A2A0Au, kWordDrop = 0x782E2208u;
 
 }  // namespace ph::pause
