@@ -25,6 +25,15 @@ add_executable(test_vblank_count ${NTR_ENGINE_DIR}/tests/test_vblank_count.cpp)
 target_include_directories(test_vblank_count PRIVATE ${NTR_ENGINE_DIR}/runtime/src)
 add_test(NAME vblank_count COMMAND test_vblank_count)
 
+# Mouse edge clamping (frontend/src/stylus.hpp) and player/stick touch arbitration (frontend/src/touch_turns.hpp).
+add_executable(test_stylus ${NTR_ENGINE_DIR}/tests/test_stylus.cpp)
+target_include_directories(test_stylus PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME stylus COMMAND test_stylus)
+
+add_executable(test_touch_turns ${NTR_ENGINE_DIR}/tests/test_touch_turns.cpp)
+target_include_directories(test_touch_turns PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME touch_turns COMMAND test_touch_turns)
+
 # The temple's crest door: the lid closed for the player when a sea chart is opened there (frontend/src/ph_crest.hpp).
 add_executable(test_crest test_crest.cpp)
 target_include_directories(test_crest PRIVATE ${NTR_GAME_DIR}/frontend/src)
