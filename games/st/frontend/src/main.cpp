@@ -81,6 +81,7 @@
 #include "renderer_choice.hpp"
 #include "pad_icons.hpp"
 #include "pad_input.hpp"
+#include "stylus.hpp"
 #include "perf_log.hpp"
 #include "perf_hint.hpp"
 #include "second_display.hpp"
@@ -390,6 +391,7 @@ struct Settings {
     bool menu_pause = true;    // the game waits while the menu is open (Pause in this menu)
     bool vsync = true;         // swaps wait for the display's refresh (no tearing)
     int autosave = 0;          // minutes of active play between autosaves (0: off; default off)
+    int mouse = 2;             // where the mouse may go during play (MouseFrame): 0 free, 1 drag, 2 always
     int frame_rate = 0;   // 3D frame rate: 0 Off, 1 60, 2 120, 3 144, 4 165, 5 240
     bool interp = false;  // 3D at 60 fps: the game's 30 fps 3D blended (synced with frame_rate > 0)
     int cinema_bars = 0;  // black bars: 0 off, 1 in cutscenes, 2 always (Runtime::set_cinema)
@@ -489,6 +491,8 @@ Settings load_settings(const fs::path& p) {
             s.vsync = v != "0";
         } else if (k == "autosave") {
             s.autosave = std::max(0, std::atoi(v.c_str()));
+        } else if (k == "mouse") {
+            s.mouse = v == "free" ? 0 : v == "drag" ? 1 : 2;
         } else if (k == "zelda_key") {
             const int sc = std::atoi(v.c_str());
             if (sc >= 0 && sc < 512) s.buttons.zelda_key = sc;
@@ -560,6 +564,7 @@ void save_settings(const fs::path& p, const Settings& s) {
     f << "menu_pause=" << (s.menu_pause ? 1 : 0) << "\n";
     f << "vsync=" << (s.vsync ? 1 : 0) << "\n";
     f << "autosave=" << s.autosave << "\n";
+    f << "mouse=" << (s.mouse == 0 ? "free" : s.mouse == 1 ? "drag" : "screen") << "\n";
 #ifndef __ANDROID__
     f << "minimap=" << (s.minimap ? 1 : 0) << "\n";
     f << "one_camera=" << (s.one_camera ? 1 : 0) << "\n";
@@ -2457,6 +2462,7 @@ private:
             ms.menu_pause = view.menu_pause;
             ms.vsync = view.vsync;
             ms.autosave = view.autosave;
+            ms.mouse = view.mouse;
             ms.dev_tab = view.dev;
             ms.europe = s_.europe;
             {
@@ -4044,6 +4050,8 @@ int main(int argc, char** argv) {
 #endif
     bool map_capture = false;  // a left press began on the minimap (PC): the game's touch screen does not get it
     bool menu_open = false;
+    ntr::Stylus stylus;
+    ntr::PointRect last_mouse_rect;
     // Sends the settings (and the menu) to the game thread; `video`: the renderer changed too.
     auto publish = [&](bool video) {
         std::lock_guard<std::mutex> lock(shared.view_mutex);
@@ -4111,6 +4119,7 @@ int main(int argc, char** argv) {
         ms.menu_pause = settings.menu_pause;
         ms.vsync = settings.vsync;
         ms.autosave = settings.autosave;
+        ms.mouse = settings.mouse;
         ms.europe = is_europe;
         ms.dev.on = dev;
         ms.dev_tab = settings.dev;
@@ -4201,6 +4210,7 @@ int main(int argc, char** argv) {
         settings.menu_pause = ms.menu_pause;
         settings.vsync = ms.vsync;
         settings.autosave = ms.autosave;
+        settings.mouse = ms.mouse;
         settings.dev = ms.dev_tab;
         if (const bool now = dev_arg || settings.dev; now != dev) {  // (INFO: Developer tab)
             dev = now;
@@ -5503,11 +5513,22 @@ int main(int argc, char** argv) {
                           shared.single_hud.to_ds(mx, my, moved_x, moved_y);  // (the one-camera scene's HUD)
         }
         if (moved_touch) down = false;
-        if (!on_touch && down && views.bottom_shown && views.bottom.w > 0 &&
-            (touch_latched || views.bottom.contains(mx, my))) {
-            touch_latched = true;
-            on_touch = true, touch_rect = views.bottom;
+        const ntr::Rect* touch_view = ntr::touch_screen(views);
+        if (!on_touch && stylus.update(down, touch_view, mx, my))
+            on_touch = touch_latched = true, touch_rect = *touch_view;
+#ifndef __ANDROID__
+        {
+            const ntr::PointRect want = ntr::mouse_frame(
+                ntr::mouse_mode(ntr::MouseFrame(settings.mouse), false), views, density,
+                !menu_open && !map_capture && SDL_GetMouseFocus() == window && !shared.aim_active.load(),
+                stylus.dragging());
+            if (want != last_mouse_rect) {
+                last_mouse_rect = want;
+                const SDL_Rect r{want.x, want.y, want.w, want.h};
+                SDL_SetWindowMouseRect(window, want.w > 0 ? &r : nullptr);
+            }
         }
+#endif
         bool touching = false;
         if (on_touch) {
             touching = true;

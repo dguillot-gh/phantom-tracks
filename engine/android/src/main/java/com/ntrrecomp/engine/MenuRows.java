@@ -346,6 +346,7 @@ final class MenuRows {
     static final String[][] PC_ONLY = {
             {"game.continue", "the phone continues from its start screen (Continue there)"},
             {"graphics.vsync", "Android's SurfaceFlinger paces display swaps"},
+            {"controls.mouse", "a phone has a touchscreen, not a mouse"},
             {"display.fullscreen", "a phone game is always full screen"},
             {"display.minimap_edit", "the phone moves the minimap with a finger, or with Move and resize controls (Touch controls)"},
             {"controls.key_layout", "keyboard keys: the PC launcher sets them for the phone"},

@@ -52,6 +52,7 @@ struct MenuState {
     bool hd_text = false;      // HD vector dialogue text (RocknRoll One TrueType font)
     bool vsync = true;         // swaps wait for the display's refresh (no tearing)
     int autosave = 0;          // minutes of play between autosaves (0: off; default off)
+    int mouse = 2;             // where the mouse may go during play (MouseFrame): 0 free, 1 while drawing, 2 on screen
     bool unpaced = false;      // developer option (testing only): no frame limit; not saved
     bool menu_pause = true;    // the game waits while the menu is open (off: it runs on behind it)
     bool dev_tab = false;      // the DEV tab shown (dev=1 in settings.ini; --dev shows it for one run too)
@@ -178,6 +179,7 @@ enum MenuRowId {
     kRowSailSpeed, kRowSeaCam, kRowFreeCam, kRowRumble, kRowActionPrompt, kRowButtonText, kRowButtonIcons,
     kRowZeldaMove, kRowKeyZelda, kRowTwoScreen, kRowPromptStyle, kRowAdventureMenu,
     kRowAutosave, kRowVsync,
+    kRowMouse,
     kMenuRowCount
 };
 

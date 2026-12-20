@@ -30,6 +30,15 @@ add_executable(test_autosave ${NTR_ENGINE_DIR}/tests/test_autosave.cpp)
 target_include_directories(test_autosave PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME autosave COMMAND test_autosave)
 
+# Mouse edge clamping (frontend/src/stylus.hpp) and player/stick touch arbitration (frontend/src/touch_turns.hpp).
+add_executable(test_stylus ${NTR_ENGINE_DIR}/tests/test_stylus.cpp)
+target_include_directories(test_stylus PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME stylus COMMAND test_stylus)
+
+add_executable(test_touch_turns ${NTR_ENGINE_DIR}/tests/test_touch_turns.cpp)
+target_include_directories(test_touch_turns PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME touch_turns COMMAND test_touch_turns)
+
 # The pad editor's button map: defaults, presets, rebinding with swaps, the settings file (no SDL needed).
 add_executable(test_button_map ${NTR_ENGINE_DIR}/tests/test_button_map.cpp ${NTR_ENGINE_DIR}/frontend/src/button_map.cpp)
 target_include_directories(test_button_map PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
