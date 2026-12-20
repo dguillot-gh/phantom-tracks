@@ -23,6 +23,7 @@ namespace {
 std::atomic<bool> g_mic_blow{false};
 std::atomic<bool> g_mic_sample{false};
 std::atomic<bool> g_mic_shout{false};
+std::atomic<bool> g_mic_breath{false};
 std::atomic<bool> g_lid_closed{false};
 std::atomic<bool> g_sleeping{false};
 LidPulse g_lid_pulse;
@@ -34,6 +35,7 @@ bool mic_blow() { return g_mic_blow.load(std::memory_order_relaxed); }
 void set_mic_sample(bool on) { g_mic_sample.store(on, std::memory_order_relaxed); }
 bool mic_sample_active() { return g_mic_sample.load(std::memory_order_relaxed); }
 void set_mic_shout(bool on) { g_mic_shout.store(on, std::memory_order_relaxed); }
+void set_mic_breath(bool on) { g_mic_breath.store(on, std::memory_order_relaxed); }
 bool mic_shout() { return g_mic_shout.load(std::memory_order_relaxed); }
 void set_lid_closed(bool closed) { g_lid_closed.store(closed, std::memory_order_relaxed); }
 bool lid_closed() { return g_lid_closed.load(std::memory_order_relaxed); }
@@ -226,7 +228,8 @@ void Mic_Stop(void*) {}
 // nothing.
 int Mic_ReadInput(s16* data, int maxlength, void*) {
     static ntr::MicGenerator gen;
-    return gen.read(data, maxlength, ntr::mic_sample_active(), ntr::mic_blow(), ntr::mic_shout());
+    return gen.read(data, maxlength, ntr::mic_sample_active(), ntr::mic_blow(), ntr::mic_shout(),
+                    ntr::g_mic_breath.load(std::memory_order_relaxed));
 }
 AACDecoder* AAC_Init() { return nullptr; }
 void AAC_DeInit(AACDecoder*) {}

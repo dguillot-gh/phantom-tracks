@@ -7,6 +7,7 @@ ph GAME main game.quit action Quit the game
 ph GAME main game.language choice Language
 ph GAME main game.lid action Close and open the DS lid
 ph GAME main game.menu_pause toggle Pause in this menu
+ph GAME main game.mute_unfocused toggle Mute in background
 ph GAME main ship.controls toggle Ship controller controls
 ph GAME main ship.sail_speed choice Sailing speed
 ph GAME main ship.sea_camera choice Sea camera
@@ -29,6 +30,7 @@ ph GRAPHICS main graphics.frame_rate choice 3D frame rate
 ph GRAPHICS main graphics.wide choice Widescreen
 ph GRAPHICS main graphics.cinema_bars choice Cinema bars
 ph GRAPHICS main graphics.cinema_dof choice Depth of field
+ph GRAPHICS main graphics.smooth_cuts toggle Smooth camera cuts
 ph CONTROLS main controls.mode choice Controls
 ph CONTROLS main controls.pad_play toggle Button actions
 ph CONTROLS main controls.button_text toggle Button names in text
@@ -103,9 +105,11 @@ st GAME main game.quit action Quit the game
 st GAME main game.language choice Language
 st GAME main game.lid action Close and open the DS lid
 st GAME main game.menu_pause toggle Pause in this menu
+st GAME main game.mute_unfocused toggle Mute in background
 st GAME main train.controls toggle Train button controls
 st GAME main train.detent toggle Stop before reverse
 st GAME main train.queue toggle Choose switch ahead
+st GAME main train.cannon toggle Cannon aim
 st GAME main flute.duet toggle Auto Duet
 st GAME main flute.blow toggle Auto Blow
 st GAME main flute.song stepper Play a song
@@ -129,6 +133,7 @@ st GRAPHICS main graphics.frame_rate choice 3D frame rate
 st GRAPHICS main graphics.wide choice Widescreen
 st GRAPHICS main graphics.cinema_bars choice Cinema bars
 st GRAPHICS main graphics.cinema_dof choice Depth of field
+st GRAPHICS main graphics.smooth_cuts toggle Smooth camera cuts
 st CONTROLS main controls.mode choice Controls
 st CONTROLS main controls.pad_play toggle Button actions
 st CONTROLS main controls.button_text toggle Button names in text

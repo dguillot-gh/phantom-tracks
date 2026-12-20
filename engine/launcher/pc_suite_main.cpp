@@ -838,6 +838,7 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
         {"3D fixes", {"Off", "Fewer seams", "Stable textures", "Both"}, fixes, {}, Kind::Stepper, int(Category::Graphics), "Reduce polygon seams or texture warp", "fixes"},
         {"Widescreen", {"4:3", "16:10", "16:9", "21:9"}, wide_idx, {true, gpu, gpu, gpu}, Kind::Stepper, int(Category::Graphics), "", "wide"},
         {"3D frame rate", {"Off", "60", "120", "144", "165", "240"}, fr_idx, {}, Kind::Stepper, int(Category::Graphics), "Interpolate 3D motion", "frame_rate"},
+        {"Smooth camera cuts", {"Off", "On"}, is_on(get("smooth_cuts", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Graphics), "Camera moves instead of cuts, with a 3D frame rate", "smooth_cuts"},
 
         // Controls (2)
         {"Input mode", {"Auto", "Controller", "Touch"}, pad_mode, {}, Kind::Stepper, int(Category::Controls), "", "pad_mode"},
@@ -848,6 +849,7 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
 
         // Game (3)
         {"Firmware language", {"Auto", "Japanese", "English", "French", "German", "Italian", "Spanish"}, lang_idx, {}, Kind::Stepper, int(Category::Game), "", "language"},
+        {"Mute in background", {"Off", "On"}, is_on(get("mute_unfocused", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Game), "No sound while another window is in front", "mute_unfocused"},
         {"Save state slot", slots, slot_idx, {}, Kind::Stepper, int(Category::Game), "", "slot"},
 
         // Launcher updates live on the Launcher options page, once.
@@ -871,6 +873,8 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
                         Kind::Toggle, int(Category::Controls), "Stepping down stops at Stop before reversing", "reverse_detent"});
         opts.push_back({"Train: choose switch ahead", {"Off", "On"}, get("queued_switches", "1") == "0" ? 0 : 1, {},
                         Kind::Toggle, int(Category::Controls), "The switch key picks the next fork's way ahead", "queued_switches"});
+        opts.push_back({"Train: cannon aim", {"Off", "On"}, is_on(get("cannon_aim", "0")) ? 1 : 0, {}, Kind::Toggle,
+                        int(Category::Controls), "The right trigger fires at the marked target (Europe Rev 0)", "cannon_aim"});
     }
     if (game_id.empty() || game_id == "st")
         opts.push_back({"Phantom Zelda", {"Drawn path (DS)", "Free move"},
@@ -920,16 +924,18 @@ std::vector<std::pair<std::string, std::string>> defaults_for_category(int categ
                     {"fps_corner", "1"}, {"subtitles", "0"}, {"hd_text", "0"}};
         case Category::Graphics:
             return {{"renderer", "opengl"}, {"scale", "4"}, {"tex_filter", "0"}, {"smooth", "0"},
-                    {"fixes", "0"}, {"wide", "0"}, {"wide_mode", "1"}, {"frame_rate", "0"}};
+                    {"fixes", "0"}, {"wide", "0"}, {"wide_mode", "1"}, {"frame_rate", "0"},
+                    {"smooth_cuts", "0"}};
         case Category::Controls:
             return {{"pad_mode", "0"}, {"pad_play", "1"}, {"stick", "0"}, {"pointer_speed", "1"}, {"choice_select", "1"},
-                    {"train_controls", "1"}, {"reverse_detent", "1"}, {"queued_switches", "1"}, {"ship_controls", "1"},
+                    {"train_controls", "1"}, {"reverse_detent", "1"}, {"queued_switches", "1"}, {"cannon_aim", "0"},
+                    {"ship_controls", "1"},
                     {"pad_map", ntr::pad_map_string(ntr::default_button_map())},
                     {"key_map", ntr::key_map_string(ntr::default_button_map())},
                     {"blow_key", "16"}, {"lid_key", "6"}, {"zelda_key", "21"}};
         case Category::Game: {
             std::vector<std::pair<std::string, std::string>> defs = {
-                {"language", "auto"}, {"slot", "1"}, {"join_screens", "0"}, {"auto_duet", "0"}, {"auto_blow", "1"}, {"action_prompt", "0"},
+                {"language", "auto"}, {"mute_unfocused", "0"}, {"slot", "1"}, {"join_screens", "0"}, {"auto_duet", "0"}, {"auto_blow", "1"}, {"action_prompt", "0"},
                 {"prompt_style", "0"}, {"button_text", "0"}, {"button_icons", "1"},
             };
             if (game_id.empty() || game_id == "st") defs.push_back({"zelda_move", "0"});

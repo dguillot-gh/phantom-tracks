@@ -1069,6 +1069,11 @@ final class GameMenu {
                 prefs.edit().putBoolean("queued_switches", on).apply();
                 sendTrainOptions(prefs);
             });
+            final Item cannon = toggleRow(list, "train.cannon", null, eur && prefs.getBoolean("cannon_aim", false), on -> {
+                prefs.edit().putBoolean("cannon_aim", on).apply();
+                sendTrainOptions(prefs);
+            });
+            if (!eur) cannon.disable("Europe release (Rev 0) only: tap to fire on this ROM.");
             toggleRow(list, "flute.duet", null, pad.autoDuet(), pad::setAutoDuet);
             toggleRow(list, "flute.blow", null, pad.autoBlow(), pad::setAutoBlow);
             final String[] songs = DsPad.SONG_LABELS;
@@ -1275,6 +1280,14 @@ final class GameMenu {
                     prefs.edit().putInt("cinema_dof", i).apply();
                     NativeInput.nativeSetCinema(ScopedPrefs.getCinemaBars(prefs), i);
                 });
+        final boolean blended = ScopedPrefs.getFrameRate(prefs) > 0;
+        final Item cutsItem = toggleRow(list, "graphics.smooth_cuts", null,
+                blended && prefs.getBoolean("smooth_cuts", false), on -> {
+                    prefs.edit().putBoolean("smooth_cuts", on).apply();
+                    NativeInput.nativeSetSmoothCuts(on);
+                });
+        if (!blended)
+            cutsItem.disable("Turn the 3D frame rate on first. " + MenuRows.get("graphics.smooth_cuts").help);
         if (!opengl) dofItem.disable("Needs the OpenGL renderer. " + MenuRows.get("graphics.cinema_dof").help);
     }
 
@@ -1514,7 +1527,8 @@ final class GameMenu {
     static void sendTrainOptions(SharedPreferences prefs) {
         NativeInput.nativeSetTrainOptions((prefs.getBoolean("train_controls", true) ? 1 : 0)
                 | (prefs.getBoolean("reverse_detent", true) ? 2 : 0)
-                | (prefs.getBoolean("queued_switches", true) ? 4 : 0));
+                | (prefs.getBoolean("queued_switches", true) ? 4 : 0)
+                | (prefs.getBoolean("cannon_aim", false) ? 8 : 0));
     }
 
     // ---- STATES -----------------------------------------------------------------------------------------------------

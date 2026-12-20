@@ -26,12 +26,19 @@ public:
 
     static constexpr int kShoutLevel = 32767;  // full scale, as a real microphone clips when shouted into
 
-    int read(int16_t* data, int maxlength, bool sample_active, bool blow_active, bool shout_active = false) {
+    int read(int16_t* data, int maxlength, bool sample_active, bool blow_active, bool shout_active = false,
+             bool breath_blow = false) {
         if (!data || maxlength <= 0) return 0;
         if (shout_active) {  // (first: a shout with a blow in it is not heard as a shout)
             source_pos_ = kSampleStart;
             rate_phase_ = 0;
             noise(data, maxlength, true);
+            return maxlength;
+        }
+        if (blow_active && breath_blow) {
+            source_pos_ = kSampleStart;
+            rate_phase_ = 0;
+            breath(data, maxlength);
             return maxlength;
         }
         if (sample_active) {
@@ -67,7 +74,27 @@ public:
         return 0;
     }
 
+    // Half periods of a breath Spirit Tracks takes (breath), in the DS microphone's samples (47.6 kHz).
+    static constexpr int kBreathHalf[3] = {24, 71, 179};
+
 private:
+    // Spirit Tracks takes a sound for a breath (BKIP ov000 0x0206FC64, on the 8-bit samples the ARM7 takes at about
+    // 8 kHz) when it is loud, much of it at full scale, and the times between its rising zero crossings fall about
+    // evenly into three bands: under 14 samples, 14 to 41, 42 and more. The recording and the noise only do now and
+    // then. So: a full-scale square wave whose periods cycle through one of each band (8, 24 and 60 of the game's
+    // samples: still in two or three bands at twice or half that rate).
+    void breath(int16_t* data, int n) {
+        was_active_ = true;
+        hold_left_ = 0;  // (the noise's own, begun again after)
+        for (int i = 0; i < n; i++) {
+            data[i] = breath_high_ ? 32767 : -32768;
+            if (--breath_left_ > 0) continue;
+            if (!breath_high_) breath_band_ = (breath_band_ + 1) % 3;  // (a whole period done: the next band)
+            breath_high_ = !breath_high_;
+            breath_left_ = kBreathHalf[breath_band_];
+        }
+    }
+
     // A square wave of random half periods (~5-9 samples at 8 kHz), at a random level or, loud, at full scale.
     void noise(int16_t* data, int n, bool loud) {
         was_active_ = true;
@@ -93,6 +120,8 @@ private:
     int16_t current_ = 0;
     bool was_active_ = false;
     bool loud_ = false;
+    int breath_band_ = 0, breath_left_ = kBreathHalf[0];
+    bool breath_high_ = true;
 };
 
 }  // namespace ntr

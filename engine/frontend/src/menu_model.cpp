@@ -146,6 +146,14 @@ void game_rows(const MenuState& s, std::vector<MenuRow>& out) {
     out.push_back(toggle(kRowMenuPause, "game.menu_pause", "Pause in this menu", s.menu_pause,
                          "The game waits while this menu is open. Off: it keeps running behind the menu, so a change "
                          "shows live (the game still gets no buttons)."));
+#ifndef __SWITCH__
+    {
+        MenuRow r = toggle(kRowMuteUnfocused, "game.mute_unfocused", "Mute in background", s.mute_unfocused,
+                           "No sound while another window is in front. The game keeps running.");
+        r.badge = "PC";
+        out.push_back(std::move(r));
+    }
+#endif
     if (ph) {
         MenuRow r = toggle(kRowShip, "ship.controls", "Ship controller controls", (s.boat & 1) != 0,
                            "At sea, the ship on buttons, keys and the mouse: go and stop, jump, fire the cannon at the "
@@ -174,6 +182,12 @@ void game_rows(const MenuState& s, std::vector<MenuRow>& out) {
         r = toggle(kRowTrainQueue, "train.queue", "Choose switch ahead", (s.train & 4) != 0,
                    "Set the next track switch before you reach it: the train takes it when it gets there.");
         if (!on) r.reason = "Needs Train button controls.";
+        out.push_back(std::move(r));
+        r = toggle(kRowTrainCannon, "train.cannon", "Cannon aim", s.cannon_ok && (s.train & 8) != 0,
+                   "Marks what the train's cannon can hit nearest the middle of the view; the right trigger fires at "
+                   "it (not the lever then). Off: tap where to fire, as on the DS.");
+        if (!s.cannon_ok) r.reason = "Europe release (Rev 0) only: tap to fire on this ROM.";
+        else if (!on) r.reason = "Needs Train button controls.";
         out.push_back(std::move(r));
         r = toggle(kRowAutoDuet, "flute.duet", "Auto Duet", s.auto_duet,
                    "In a duet with a Lokomo, the Spirit Flute plays your part by itself.");
@@ -365,6 +379,11 @@ void graphics_rows(const MenuState& s, std::vector<MenuRow>& out) {
                    "Blurs the 3D scene away from the middle of the picture, leaving dialogue text and the HUD sharp.",
                    {true, dof_ok, dof_ok});
         if (!dof_ok) r.reason = "Needs the OpenGL renderer.";
+        out.push_back(std::move(r));
+        r = toggle(kRowSmoothCuts, "graphics.smooth_cuts", "Smooth camera cuts", s.smooth_cuts && s.frame_rate > 0,
+                   "When the game's camera cuts to another view of the same place, it moves there instead. A new place "
+                   "still cuts. Part of the 3D frame rate.");
+        if (s.frame_rate <= 0) r.reason = "Turn the 3D frame rate on first.";
         out.push_back(std::move(r));
     }
 }
@@ -748,6 +767,10 @@ MenuResult choose_row(int id, int c, MenuState& s) {
             if (!(s.train & 1)) return MenuResult::None;
             s.train = (s.train & ~4) | (c == 1 ? 4 : 0);
             break;
+        case kRowTrainCannon:
+            if (!(s.train & 1) || !s.cannon_ok) return MenuResult::None;
+            s.train = (s.train & ~8) | (c == 1 ? 8 : 0);
+            break;
         case kRowAutoDuet: s.auto_duet = c == 1; break;
         case kRowAutoBlow: s.auto_blow = c == 1; break;
         case kRowFluteSong:
@@ -828,6 +851,11 @@ MenuResult choose_row(int id, int c, MenuState& s) {
             if (c != 0 && (!s.gpu || s.compute)) return MenuResult::None;
             s.cinema_dof = std::clamp(c, 0, 2);
             break;
+        case kRowSmoothCuts:
+            if (s.frame_rate <= 0) return MenuResult::None;
+            s.smooth_cuts = c == 1;
+            break;
+        case kRowMuteUnfocused: s.mute_unfocused = c == 1; break;
         case kRowPadMode: s.pad_mode = std::clamp(c, 0, 2); break;
         case kRowPadPlay:
             if (c == 1 && s.rom_patched) return MenuResult::None;

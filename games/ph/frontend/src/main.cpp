@@ -110,6 +110,8 @@
 #include "gl_present.hpp"
 #include "button_map.hpp"
 #include "vehicle_binds.hpp"
+#include "free_view.hpp"
+#include "script_tools.hpp"
 #include "aim_hud.hpp"
 #include "touch_seq.hpp"
 #include "touch_zones.hpp"
@@ -394,6 +396,8 @@ struct Settings {
     bool interp = false;  // 3D at 60 fps: the game's 30 fps 3D blended (synced with frame_rate > 0)
     int cinema_bars = 0;  // black bars: 0 off, 1 in cutscenes, 2 always (Runtime::set_cinema)
     int cinema_dof = 0;   // depth of field (OpenGL renderer): 0 off, 1 in cutscenes, 2 always
+    bool smooth_cuts = false;  // a camera cut within a place becomes a camera move, with a 3D frame rate (set_smooth_cuts)
+    bool mute_unfocused = false;  // PC: silent while another window is in front (Android pauses then)
     int sail_speed = 0;   // PH enhancement: Sailing speed (0 Normal, 1 1.5x, 2 2x)
     bool sea_cam_invert = false;  // PH enhancement: invert sea camera rotation
     bool free_cam = false;        // PH enhancement: free land camera
@@ -469,6 +473,10 @@ Settings load_settings(const fs::path& p) {
         else if (k == "frame_rate") {
             s.frame_rate = std::clamp(std::atoi(v.c_str()), 0, 5);
             has_frame_rate = true;
+        } else if (k == "smooth_cuts") {
+            s.smooth_cuts = v == "1";
+        } else if (k == "mute_unfocused") {
+            s.mute_unfocused = v == "1";
         } else if (k == "cinema_bars") {
             s.cinema_bars = std::clamp(std::atoi(v.c_str()), 0, 2);
         } else if (k == "cinema_dof") {
@@ -551,6 +559,8 @@ void save_settings(const fs::path& p, const Settings& s) {
     f << "frame_rate=" << s.frame_rate << "\n";
     f << "cinema_bars=" << s.cinema_bars << "\n";
     f << "cinema_dof=" << s.cinema_dof << "\n";
+    f << "smooth_cuts=" << (s.smooth_cuts ? 1 : 0) << "\n";
+    f << "mute_unfocused=" << (s.mute_unfocused ? 1 : 0) << "\n";
     f << "sail_speed=" << s.sail_speed << "\n";
     f << "sea_cam_invert=" << (s.sea_cam_invert ? 1 : 0) << "\n";
     f << "free_cam=" << (s.free_cam ? 1 : 0) << "\n";
@@ -612,12 +622,16 @@ ntr::VideoSettings video_for(const Settings& s) {
 //   <frame> press A+Up [frames]   <frame> touch x,y [frames]   <frame> blow [frames]   <frame> shot file.png
 //   <frame> shout [frames]   <frame> lid [frames]   (the lid closed for that many frames, default 30, then open)
 //   <frame> savestate N   <frame> loadstate N   <frame> quit
+//   <frame> winshot file.png   (the window as shown: layout, menu, bars)   <frame> ramdump file.bin   (script_tools.hpp)
+//   <frame> view yaw pitch x y dolly   (a view of our own: free_view.hpp; all 0: the game's)
 //   <frame> devstate save|load   (a dev state, dev_states.hpp: a quick save, and the newest one back)
 struct ScriptStep {
     uint64_t frame = 0, frames = 4;
     uint32_t buttons = 0;
     int tx = -1, ty = -1;
-    std::string shot;
+    std::string shot, window_shot, ram_dump;
+    bool view = false;  // view yaw pitch x y dolly
+    ntr::FreeView::Offset offset{};
     bool quit = false;
     bool blow = false;  // the microphone hears blowing
     bool shout = false;  // ...or a shout
@@ -678,6 +692,14 @@ bool load_script(const fs::path& p, std::vector<ScriptStep>& out, std::string& e
             s.dev_state = arg == "save" ? 1 : 2;
         } else if (cmd == "shot") {
             std::getline(ss >> std::ws, s.shot);
+        } else if (cmd == "winshot") {
+            std::getline(ss >> std::ws, s.window_shot);
+        } else if (cmd == "ramdump") {
+            std::getline(ss >> std::ws, s.ram_dump);
+        } else if (cmd == "view") {
+            s.view = true;
+            for (double& v : s.offset)
+                if (!(ss >> v)) return error = p.string() + ":" + std::to_string(n) + ": view needs yaw pitch x y dolly", false;
         } else if (cmd == "press" || cmd == "touch") {
             ss >> arg;
             if (cmd == "press") {
@@ -710,6 +732,7 @@ struct Shared {
     std::atomic<bool> touching{false};
     std::atomic<int> touch_x{0}, touch_y{0};
     std::atomic<bool> fast_forward{false};
+    ntr::FreeView free_view;  // a view of the player's own (the numpad; a script's view)
     std::atomic<bool> join_screens{false};  // two-screen 3D joined (ffcc_join_screens): a test, off by default
     std::atomic<bool> blow{false};         // the player's "blow into the mic" input is held
     std::atomic<bool> blow_sample{false};  // held while playing the recorded blow sample
@@ -957,6 +980,10 @@ public:
                 if (st.sandbox) s_.sandbox_req = st.sandbox;
                 if (st.dev_state) s_.dev_state_req = st.dev_state;
                 if (!st.shot.empty()) shot(st.shot);
+                if (!st.window_shot.empty()) window_shot_ = st.window_shot;
+                if (!st.ram_dump.empty() && !ntr::tools::dump_ram(*rt_, st.ram_dump))
+                    std::fprintf(stderr, "ramdump: cannot write %s\n", st.ram_dump.c_str());
+                if (st.view) s_.free_view.set(st.offset);
                 if (st.save_slot) s_.state_save = st.save_slot;
                 if (st.lid) ntr::pulse_lid_close(int(std::min<uint64_t>(st.frames, 36000)));
                 if (st.load_slot) s_.state_load = st.load_slot;
@@ -1721,6 +1748,7 @@ public:
     }
 
     void on_audio(const int16_t* samples, size_t frames) override {
+        ntr::tools::dump_audio(samples, frames);
         if (!audio_ || unpaced_ || ntr::pad::unpaced.load() || s_.fast_forward.load() || s_.debug_speed.load() != 0) return;
         // Keep at most ~100 ms queued: if the output falls behind (a hitch), drop rather than lag.
         const int queued = SDL_GetAudioStreamQueued(audio_);
@@ -2031,6 +2059,11 @@ private:
                 cinema_sent_ = {bars, dof};
                 rt_->set_cinema(bars, dof);
             }
+            if (const bool cuts = view.smooth_cuts && view.frame_rate > 0; cuts != smooth_cuts_sent_) {
+                smooth_cuts_sent_ = cuts;
+                rt_->set_smooth_cuts(cuts);
+            }
+            if (ntr::FreeView::Offset v; s_.free_view.take(v)) rt_->set_view_offset(v[0], v[1], v[2], v[3], v[4]);
         }
         ph::set_dual_screen_3d(dual_3d_);
         // (Off by default: Spirit Tracks' fix for the gap its tall split view leaves between the screens. On with
@@ -2650,6 +2683,8 @@ private:
             ms.interp = view.frame_rate > 0 || view.interp;
             ms.cinema_bars = view.cinema_bars;
             ms.cinema_dof = view.cinema_dof;
+            ms.smooth_cuts = view.smooth_cuts;
+            ms.mute_unfocused = view.mute_unfocused;
             ms.sail_speed = view.sail_speed;
             ms.sea_cam_invert = view.sea_cam_invert;
             ms.free_cam = view.free_cam;
@@ -2704,6 +2739,13 @@ private:
 #else
         (void)menu_open;
 #endif
+        if (!window_shot_.empty()) {  // (a script's winshot)
+            std::vector<uint32_t> pixels;
+            int ww = 0, wh = 0;
+            if (!gl_->read_window(pixels, ww, wh) || !ntr::write_png(window_shot_, pixels.data(), ww, wh))
+                std::fprintf(stderr, "screenshot: cannot write %s\n", window_shot_.c_str());
+            window_shot_.clear();
+        }
         const uint64_t drawn = SDL_GetTicks();
         gl_->end();
         // (a picture that held the game up: which part of it did)
@@ -2809,6 +2851,8 @@ private:
 
     double display_hz_ = 0;  // 3D at the display's rate: 120, 144, 165 or 240 pictures a second (0: off, or 60)
     std::array<int, 2> cinema_sent_{0, 0};
+    bool smooth_cuts_sent_ = false;
+    std::string window_shot_;  // a script's winshot, taken when the window is next drawn
     std::chrono::steady_clock::time_point next_sub_{};  // the next picture between frames (present_between)
 
     ntr::perf::Frame perf_;  // this frame's times so far (the frame timing log)
@@ -3866,6 +3910,7 @@ int main(int argc, char** argv) {
     bool interpolate_arg = false, gx_probe_arg = false, gx_check_arg = false;
     uint64_t gx_dump_arg = 0;
     std::string renderer_arg, textures_arg, frame_rate_arg, cinema_arg;
+    bool smooth_cuts_arg = false;
     int scale_arg = 0, fixes_arg = -1, language_arg = -2;
     for (int i = 1; i < argc; i++) {
         const std::string a = argv[i];
@@ -3900,6 +3945,7 @@ int main(int argc, char** argv) {
         else if (a == "--interpolate") interpolate_arg = true;
         else if (a == "--frame-rate" && has) frame_rate_arg = argv[++i];
         else if (a == "--cinema" && has) cinema_arg = argv[++i];
+        else if (a == "--smooth-cuts") smooth_cuts_arg = true;
         else if (a == "--perf-log") perf_log_arg = true;
         else if (a == "--gx-probe") gx_probe_arg = true;
         else if (a == "--gx-check") gx_check_arg = true;
@@ -4082,6 +4128,7 @@ int main(int argc, char** argv) {
     else if (frame_rate_arg == "165" || frame_rate_arg == "4") settings.frame_rate = 4;
     else if (frame_rate_arg == "240" || frame_rate_arg == "5") settings.frame_rate = 5;
     settings.interp = settings.frame_rate > 0;
+    if (smooth_cuts_arg) settings.smooth_cuts = true;
     if (!cinema_arg.empty()) {
         const size_t colon = cinema_arg.find(':');
         settings.cinema_bars = std::clamp(std::atoi(cinema_arg.substr(0, colon).c_str()), 0, 2);
@@ -4366,6 +4413,8 @@ int main(int argc, char** argv) {
         ms.interp = settings.frame_rate > 0 || settings.interp;
         ms.cinema_bars = settings.cinema_bars;
         ms.cinema_dof = settings.cinema_dof;
+        ms.smooth_cuts = settings.smooth_cuts;
+        ms.mute_unfocused = settings.mute_unfocused;
         ms.sail_speed = settings.sail_speed;
         ms.sea_cam_invert = settings.sea_cam_invert;
         ms.free_cam = settings.free_cam;
@@ -4469,6 +4518,8 @@ int main(int argc, char** argv) {
         settings.interp = settings.frame_rate > 0;
         settings.cinema_bars = std::clamp(ms.cinema_bars, 0, 2);
         settings.cinema_dof = std::clamp(ms.cinema_dof, 0, 2);
+        settings.smooth_cuts = ms.smooth_cuts;
+        settings.mute_unfocused = ms.mute_unfocused;
         settings.sail_speed = std::clamp(ms.sail_speed, 0, 2);
         settings.sea_cam_invert = ms.sea_cam_invert;
         settings.free_cam = ms.free_cam;
@@ -4807,6 +4858,9 @@ int main(int argc, char** argv) {
         return true;
     };
     std::vector<uint32_t> pixels(size_t(kW) * kH * 2);
+#ifndef __ANDROID__
+    bool muted = false;  // (Mute in background)
+#endif
     while (!shared.game_done) {
 #ifdef __ANDROID__
         if (shared.background_event.exchange(false)) {
@@ -4815,6 +4869,11 @@ int main(int argc, char** argv) {
         }
         if (shared.foreground_event.exchange(false)) {
             if (audio) SDL_ResumeAudioStreamDevice(audio);
+        }
+#else
+        if (audio) {  // (Mute in background: the stream keeps flowing, so the game's pace does not change)
+            const bool mute = settings.mute_unfocused && !(SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS);
+            if (mute != muted && SDL_SetAudioStreamGain(audio, mute ? 0.0f : 1.0f)) muted = mute;
         }
 #endif
         SDL_Event e;
@@ -5345,6 +5404,11 @@ int main(int argc, char** argv) {
             }
         }
         shared.fast_forward = !menu_open && keys[SDL_SCANCODE_GRAVE];
+        shared.free_view.keys(keys, !menu_open, [&](SDL_Scancode k) {
+            return key_bit(settings.buttons, k) != 0 || int(k) == settings.buttons.blow_key ||
+                   int(k) == settings.buttons.lid_key ||
+                   ntr::vehicle_key_bits(settings.boat_binds, ntr::VehicleSet::Boat, int(k)) != 0;
+        });
         // The microphone, two sounds (mic_input.hpp: each fails the other's check). A blow, the clean blow sample from
         // its attack: the Blow key (M by default), the right stick's click (R3), the pad's BLOW. A shout: N, L3 + R3
         // together, the pad's MIC.
@@ -5537,6 +5601,8 @@ int main(int argc, char** argv) {
             settings.cinema_bars = want, changed = true;
         if (const int want = ntr::pad::cinema_dof.exchange(-1); want >= 0 && want <= 2 && want != settings.cinema_dof)
             settings.cinema_dof = want, changed = true;
+        if (const int want = ntr::pad::smooth_cuts.exchange(-1); want >= 0 && (want != 0) != settings.smooth_cuts)
+            settings.smooth_cuts = want != 0, changed = true;
         if (const int want = ntr::pad::frame_rate.exchange(-1); want >= 0 && want <= 5) {
             ntr::pad::interpolate.exchange(-1);
             if (want != settings.frame_rate || (want > 0) != settings.interp) {

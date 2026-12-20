@@ -194,6 +194,27 @@ void test_mic_generator() {
     }
     CHECK(shout_flips >= 20);
     CHECK(shout_min_run >= 34);
+    // Spirit Tracks's breath: before the recording, at full scale, its rising crossings in the detector's three bands
+    // (under 14, 14 to 41, 42 and more of the game's ~8 kHz samples) about evenly; a shout still comes first.
+    {
+        ntr::MicGenerator breath;
+        std::vector<int16_t> second(47619);
+        CHECK(breath.read(second.data(), int(second.size()), true, true, false, true) == int(second.size()));
+        int band[3] = {0, 0, 0}, last_rise = -1;
+        for (size_t i = 1; i < second.size(); i++) {
+            CHECK(std::abs(int(second[i])) >= 32767);
+            if (!(second[i - 1] < 0 && second[i] >= 0)) continue;
+            if (last_rise >= 0) {
+                const double game = double(int(i) - last_rise) * 8000.0 / 47619.0;
+                band[game < 14 ? 0 : game < 42 ? 1 : 2]++;
+            }
+            last_rise = int(i);
+        }
+        for (int b : band) CHECK(b > 0 && std::abs(b - band[0]) <= 1);
+        CHECK(breath.read(buf.data(), 256, false, true, true, true) == 256);
+        CHECK(std::abs(int(buf[0])) == ntr::MicGenerator::kShoutLevel);
+        CHECK(breath.read(buf.data(), int(buf.size()), false, false, false, true) == 64);
+    }
     // Let go, it ends as the others do; a sample after it starts at its attack.
     CHECK(shout.read(buf.data(), int(buf.size()), false, false, false) == 64);
     CHECK(buf[0] == 0);

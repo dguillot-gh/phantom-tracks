@@ -320,6 +320,9 @@ bool mic_sample_active();
 // them, and a shout is not a blow). It comes before the two above. Thread-safe.
 void set_mic_shout(bool on);
 bool mic_shout();
+// Spirit Tracks: the blow (set_mic_blow) is a sound its breath detector takes every time, and comes before the recording
+// (mic_input.hpp, breath). Off at first (Phantom Hourglass: the recording and the noise). Thread-safe.
+void set_mic_breath(bool on);
 
 // The lid: closed while on (games that ask to close the DS, e.g. to stamp a map from one screen onto the other). The
 // runtime applies it at the next frame boundary. Thread-safe.

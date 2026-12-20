@@ -112,8 +112,11 @@ final class MenuRows {
                 "Pulling the lever back stops the train at Stop first; one more press a moment later goes into "
                         + "reverse, so braking never slips into it.", false, ST, "");
         add("train.queue", GAME, MAIN, "", "Choose switch ahead", TOGGLE,
-                "Left or Right before a fork picks its branch: the switch is slid when it comes up (USA release; "
-                        + "elsewhere at once).", false, ST, "");
+                "Left or Right before a fork picks its branch: the switch is slid when it comes up (USA and Europe "
+                        + "Rev 0; elsewhere at once).", false, ST, "");
+        add("train.cannon", GAME, MAIN, "", "Cannon aim", TOGGLE,
+                "Marks what the train's cannon can hit nearest the middle of the view; a controller's right trigger "
+                        + "fires at it (not the lever then). Off: tap where to fire, as on the DS.", false, ST, "");
         add("flute.duet", GAME, MAIN, "SPIRIT FLUTE", "Auto Duet", TOGGLE,
                 "In a duet with a Lokomo, the Spirit Flute plays your part by itself. The flute's song drawer has "
                         + "the same switch.", false, ST, "");
@@ -186,6 +189,9 @@ final class MenuRows {
         add("graphics.cinema_dof", GRAPHICS, MAIN, "", "Depth of field", CHOICE,
                 "Blurs the 3D scene away from the middle of the picture, leaving dialogue text and the HUD sharp.",
                 false, BOTH_GAMES, "");
+        add("graphics.smooth_cuts", GRAPHICS, MAIN, "", "Smooth camera cuts", TOGGLE,
+                "When the game's camera cuts to another view of the same place, it moves there instead. A new place "
+                        + "still cuts. Part of the 3D frame rate.", false, BOTH_GAMES, "");
 
         // ---- CONTROLS
         add("controls.mode", CONTROLS, "PLAY", "Controls", CHOICE,
@@ -343,6 +349,7 @@ final class MenuRows {
     static final String[][] PC_ONLY = {
             {"game.continue", "the phone continues from its start screen (Continue there)"},
             {"controls.mouse", "a phone has a touchscreen, not a mouse"},
+            {"game.mute_unfocused", "Android pauses the game in the background"},
             {"display.fullscreen", "a phone game is always full screen"},
             {"display.minimap_edit", "the phone moves the minimap with a finger, or with Move and resize controls (Touch controls)"},
             {"controls.key_layout", "keyboard keys: the PC launcher sets them for the phone"},
