@@ -289,6 +289,11 @@ private:
     Action activate(View& view, const std::vector<Stop>& stops, int index);
     Action move(View& view, const std::vector<Stop>& stops, int dy, int dx);
     void focus_default(const std::vector<Stop>& stops);
+    // The Settings card's scrolled rows (page 1): only the rows in view are stops, so scrolling changes which stop
+    // an index names. These keep the focus on the row the player is on.
+    bool body_stop(const Stop& s) const;
+    void scroll_settings(View& view, float new_scroll, int dy);
+    void show_focus(View& view);
     void fit_window();
     void pack_font(float scale);
     uint32_t active_accent(const View& view) const;
@@ -310,6 +315,11 @@ private:
     float scroll_y_ = 0; // the Settings or About card scroll offset
     float max_scroll_ = 0;
     int focus_ = -1, hover_ = -1;
+    // A press on the Settings or About card's scrolled part (a finger or the mouse): dragged, it scrolls the card;
+    // let go without moving, it acts on the row it went down on (so a drag that starts on a toggle never flips it).
+    bool drag_on_ = false, drag_moved_ = false;
+    float drag_y0_ = 0, drag_scroll0_ = 0;
+    int drag_stop_ = -1;
     int listening_ds_ = -1;
     int listening_extra_ = -1;  // 0 = blow_key, 1 = lid_key
     bool listening_key_ = false;

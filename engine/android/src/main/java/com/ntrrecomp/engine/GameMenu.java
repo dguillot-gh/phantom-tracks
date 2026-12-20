@@ -1070,6 +1070,7 @@ final class GameMenu {
                 sendTrainOptions(prefs);
             });
             toggleRow(list, "flute.duet", null, pad.autoDuet(), pad::setAutoDuet);
+            toggleRow(list, "flute.blow", null, pad.autoBlow(), pad::setAutoBlow);
             final String[] songs = DsPad.SONG_LABELS;
             fluteSong = Math.max(0, Math.min(songs.length - 1, fluteSong));
             final Item song = stepperRow(list, "flute.song", null, songs[fluteSong], "Play", true,
@@ -1319,6 +1320,13 @@ final class GameMenu {
                         NativeInput.nativeSetFreeCam(on);
                     });
             if (eur) cam.disable("USA release only: off on this Europe ROM.");
+            // (the adventure menu: the USA release's Select check and Menu bar, games/ph/frontend/src/ph_adventure.hpp)
+            final Item adv = toggleRow(list, "controls.adventure_menu", null,
+                    !eur && prefs.getBoolean("adventure_menu", false), on -> {
+                        prefs.edit().putBoolean("adventure_menu", on).apply();
+                        NativeInput.nativeSetAdventureMenu(on);
+                    });
+            if (eur) adv.disable("USA release only: off on this Europe ROM.");
             toggleRow(list, "controls.rumble", null, prefs.getBoolean("rumble", false), on -> {
                 prefs.edit().putBoolean("rumble", on).apply();
                 NativeInput.nativeSetRumble(on);

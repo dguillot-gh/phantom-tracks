@@ -49,6 +49,9 @@ std::atomic<int> item_hold{-1};
 std::atomic<int> sail_speed{-1};
 std::atomic<int> sea_cam_invert{-1};
 std::atomic<int> free_cam{-1};
+std::atomic<int> adventure_menu{-1};
+std::atomic<bool> overlay_open{false};
+std::atomic<bool> overlay_back{false};
 std::atomic<int> rumble{-1};
 std::atomic<int> direct_pad{-1};
 std::atomic<int> draw_slow{-1};
@@ -77,6 +80,7 @@ std::atomic<int> flute_pipe{-1};
 std::atomic<int> flute_song{-1};
 std::atomic<int> flute_single{1};
 std::atomic<bool> flute_auto_duet{false};
+std::atomic<bool> flute_auto_blow{true};
 
 std::mutex key_map_mutex;
 std::string key_map_text;

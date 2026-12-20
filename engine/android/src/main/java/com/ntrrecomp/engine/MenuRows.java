@@ -117,6 +117,9 @@ final class MenuRows {
         add("flute.duet", GAME, MAIN, "SPIRIT FLUTE", "Auto Duet", TOGGLE,
                 "In a duet with a Lokomo, the Spirit Flute plays your part by itself. The flute's song drawer has "
                         + "the same switch.", false, ST, "");
+        add("flute.blow", GAME, MAIN, "", "Auto Blow", TOGGLE,
+                "While you hold the flute's pipes, Link blows by himself: slide to pick a note, lift to stop.", false, ST,
+                "");
         add("flute.song", GAME, MAIN, "", "Play a song", STEPPER,
                 "The arrows only pick a song; Play (or A) plays it and closes the menu. Only while the flute is out.", false, ST,
                 "");
@@ -204,6 +207,9 @@ final class MenuRows {
                 "In a conversation, pick the answer with the D-pad or the stick and A, instead of tapping it.");
         add("controls.free_camera", CONTROLS, MAIN, "", "Free camera", TOGGLE,
                 "On land, the right stick turns the camera around Link (USA release).", false, PH, "");
+        add("controls.adventure_menu", CONTROLS, MAIN, "", "Adventure menu", TOGGLE,
+                "Start, Select or the Menu bar's Collection open one menu with tabs: items to put in hand, the "
+                        + "collection, the map, the sea chart and the save (USA release).", false, PH, "");
         add("controls.rumble", CONTROLS, MAIN, "", "Rumble", TOGGLE, "The controller rumbles when Link is hurt.",
                 false, PH, "");
         add("controls.direct_pad", CONTROLS, MAIN, "", "Gamepad mode", CHOICE,

@@ -133,6 +133,10 @@ public final class NativeInput {
     public static native void nativeSetSailSpeed(int speed);
     public static native void nativeSetSeaCamInvert(boolean on);
     public static native void nativeSetFreeCam(boolean on);
+    /** Phantom Hourglass: Start, Select and the Menu bar's Collection open the adventure menu. */
+    public static native void nativeSetAdventureMenu(boolean on);
+    /** Back: closes a menu the game draws over itself (the adventure menu) if one is open; false if none. */
+    public static native boolean nativeOverlayBack();
     public static native void nativeSetRumble(boolean on);
     public static native void nativeSetDirectPad(int mode);
     public static native void nativeSetDrawSlow(boolean on);
@@ -198,6 +202,9 @@ public final class NativeInput {
 
     /** Enable/disable optional Lokomo duet auto-pass. */
     public static native void nativeSetFluteAutoDuet(boolean on);
+
+    /** Holding the flute's pipes blows by itself (Auto Blow, default on). */
+    public static native void nativeSetFluteAutoBlow(boolean on);
 
     /** 3D fixes bitmask (0..3: bit 1 = fewer seams, bit 2 = stable textures). */
     public static native void nativeSetFixes(int fixes);

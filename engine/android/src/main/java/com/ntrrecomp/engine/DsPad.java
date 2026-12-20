@@ -169,6 +169,7 @@ public final class DsPad extends View {
         for (int i = 0; i < toolRects.length; i++) toolRects[i] = new RectF();
         stickMode = prefs.getBoolean("stick", false);
         autoDuet = prefs.getBoolean("auto_duet", false);
+        autoBlow = prefs.getBoolean("auto_blow", true);
         stickFloat = prefs.getBoolean("stick_float", false);
     }
 
@@ -543,6 +544,16 @@ public final class DsPad extends View {
         prefs.edit().putBoolean("auto_duet", on).apply();
         NativeInput.nativeSetFluteAutoDuet(on);
         invalidate();
+    }
+
+    /** Auto Blow (the menu's row, kept as "auto_blow"): holding the flute's pipes blows by itself. */
+    private boolean autoBlow = true;
+    boolean autoBlow() { return autoBlow; }
+
+    void setAutoBlow(boolean on) {
+        autoBlow = on;
+        prefs.edit().putBoolean("auto_blow", on).apply();
+        NativeInput.nativeSetFluteAutoBlow(on);
     }
 
     // The minimap as drawn now: its place, slid up above a text box.

@@ -1,49 +1,123 @@
-// Where the HD text's letters go. The game places its own letters, each as wide as its own font has it; another font's
-// in those places stand unevenly ("D eber ía mos"). Here a word begins where the game's does and its letters follow at
-// their own widths, with the game's pull on each so that the word ends about where the game's does. (Each letter's place
-// depends on the ones before it only: text typed out letter by letter does not move. No OpenGL: engine/tests/test_layout.cpp.)
+// HD dialogue letters at the HD font's own widths (#271). The game lays each line out for its DS font, whose letters
+// are wide-set; drawn in a narrower TrueType font at those places, the letters stood apart. So each line is laid out
+// again: its letters one after another at the HD font's advances (with kerning), a word gap the HD font's space, and
+// the line kept where the game put it: its start, or its middle (a centred line), or its end (a right-aligned one).
+// A line never comes out wider than the game's: one that would is squeezed to fit. A symbol the DS draws itself (one
+// the HD font lacks) splits its line: the piece after it starts where the game put it, so no word runs under it. No OpenGL and no font here
+// (tests/test_hd_layout.cpp): the presenter gives each letter's advance in DS pixels.
 #pragma once
 
 #include <cmath>
-#include <cstddef>
 #include <vector>
 
 #include "hd_text.hpp"
 
-namespace ntr {
+namespace ntr::hd_layout {
 
-// A letter of the HD font, in DS pixels: its ink's width, where the ink begins, and how far the next letter is.
-struct HdInk {
-    float width = 0, bearing = 0, advance = 0;
-};
+// The gap between one letter's pen step and the next letter's pen (pens, not slots: a DS letter like i, ! or ? starts
+// well into its slot). The game puts its letter spacing there too, a pixel or so after every letter: so the smallest
+// gap in a text box is its letter spacing, and a gap this much wider (DS pixels) is a space.
+constexpr float kSpaceGap = 1.5f;
+// The most a game's letter spacing is taken to be (DS pixels).
+constexpr float kMaxSpacing = 2.0f;
+// Room the game keeps for a picture drawn apart from the text (Spirit Tracks' train lever in its lessons): a gap at
+// least twice its box's word gap (the smallest gap that is a space) and this wide (DS pixels), or with no word gap in
+// the box to compare, a cell's height. The words after it start at their DS place, as after a symbol the DS draws.
+// (A word gap alone can be 8 DS pixels or more: Phantom Hourglass's is.)
+constexpr float kKeptRoom = 8.0f;
 
-// `b` goes on the word that `a` is in: the next letter of the same line of the same box, with no space between.
-// (HdGlyph: hd_text.hpp; the same line within half a pixel, a gap under 2.5 DS pixels.)
-inline bool hd_same_word(const HdGlyph& a, const HdGlyph& b) {
-    return std::fabs(a.ds_y - b.ds_y) < 0.5f && a.box_x0 == b.box_x0 && a.box_y0 == b.box_y0 && b.ds_x > a.ds_x &&
-           b.ds_x - a.ds_x - a.char_w < 2.5f;
+inline float pen_gap(const std::vector<HdGlyph>& gl, const std::vector<float>& xs, size_t i) {
+    return (xs[i + 1] - gl[i + 1].ds_left) - (xs[i] - gl[i].ds_left + gl[i].char_w);
 }
 
-// Where the ink of each letter of `text` begins (DS pixels); `ink(glyph)` is its HdInk.
-// Out: `left`, resized to text.size(), left[i] for text[i].
-template <class Ink>
-void hd_layout(const std::vector<HdGlyph>& text, std::vector<float>& left, Ink ink) {
-    constexpr float kTrack = 0.35f;  // between letters, on average (the HD font is this much the narrower)
-    constexpr float kPull = 0.35f;   // of the distance to the game's place, at each letter
-    left.resize(text.size());
-    HdInk was{};
-    for (size_t i = 0; i < text.size(); i++) {
-        const HdGlyph& g = text[i];
-        const HdInk now = ink(g);
-        if (i && hd_same_word(text[i - 1], g)) {
-            const float natural = left[i - 1] - was.bearing + was.advance + now.bearing + kTrack;
-            const float game = g.ds_x + (g.slot_w - now.width) * 0.5f;  // in the middle of the game's letter
-            left[i] = natural + (game - natural) * kPull;
-        } else {
-            left[i] = g.ds_x;  // (a line's first letters are one under the other)
+inline bool same_box(const HdGlyph& a, const HdGlyph& b) {
+    return a.box_x0 == b.box_x0 && a.box_y0 == b.box_y0 && a.box_x1 == b.box_x1 && a.box_y1 == b.box_y1;
+}
+// A line this far (DS pixels) from its box's left edge, with about as much room on its right, is centred; this far
+// from the left with its end at the box's right edge is right-aligned.
+constexpr float kAlignedAway = 12.0f;
+constexpr float kAlignSlack = 4.0f;
+
+inline bool same_row(const HdGlyph& a, const HdGlyph& b) {
+    return std::fabs(a.ds_y - b.ds_y) < 0.5f && a.cell_h == b.cell_h && same_box(a, b);
+}
+
+// Two letters one after the other on a row, with no symbol the DS draws between.
+inline bool row_next(const HdGlyph& a, float ax, const HdGlyph& b, float bx) {
+    return same_row(a, b) && bx > ax && !b.after_kept;
+}
+
+// `xs`: each letter's DS x (its slot's left, after any HUD move). `adv`: its HD advance in DS pixels (kerning with
+// the next letter included). `space`: the HD font's space in DS pixels, at a line's cell height of 16 (scaled for
+// others). `out`: the left of each letter's HD advance box, in DS pixels.
+inline void tighten(const std::vector<HdGlyph>& gl, const std::vector<float>& xs, const std::vector<float>& adv,
+                    float space, std::vector<float>& out) {
+    const size_t n = gl.size();
+    out.assign(n, 0.0f);
+    std::vector<float> pos;
+    // Each text box's letter spacing (its smallest gap between two letters of a row), and from it the room a picture
+    // takes (kKeptRoom).
+    std::vector<float> spacing(n, 0.0f), room(n, 0.0f);
+    for (size_t a = 0; a < n;) {
+        size_t z = a + 1;
+        while (z < n && same_box(gl[a], gl[z])) ++z;
+        float least = 1e9f;
+        for (size_t i = a + 1; i < z; ++i)
+            if (row_next(gl[i - 1], xs[i - 1], gl[i], xs[i])) least = std::fmin(least, pen_gap(gl, xs, i - 1));
+        // (at most kMaxSpacing: a box whose only gap is a space, "a b", has no letter spacing to see)
+        const float sp = least < 1e8f ? std::fmin(least, kMaxSpacing) : 0.0f;
+        float word = 1e9f;
+        for (size_t i = a + 1; i < z; ++i) {
+            if (!row_next(gl[i - 1], xs[i - 1], gl[i], xs[i])) continue;
+            const float g = pen_gap(gl, xs, i - 1);
+            if (g >= sp + kSpaceGap) word = std::fmin(word, g);
         }
-        was = now;
+        // (with one wide gap only, it's the box's word gap too: a room then needs a cell's height)
+        float lone = 0.0f;
+        int wide = 0;
+        for (size_t i = a + 1; i < z; ++i)
+            if (row_next(gl[i - 1], xs[i - 1], gl[i], xs[i]) && pen_gap(gl, xs, i - 1) >= sp + kSpaceGap) ++wide;
+        if (wide <= 1) lone = gl[a].cell_h;
+        const float r = lone > 0.0f ? std::fmax(kKeptRoom, lone) : std::fmax(kKeptRoom, 2.0f * word);
+        for (size_t i = a; i < z; ++i) spacing[i] = sp, room[i] = r;
+        a = z;
+    }
+    // One piece of a line: the next letter on its row, with no symbol or kept room between.
+    auto same_line = [&](size_t i) {
+        return row_next(gl[i - 1], xs[i - 1], gl[i], xs[i]) && pen_gap(gl, xs, i - 1) < room[i];
+    };
+    for (size_t a = 0; a < n;) {
+        size_t b = a + 1;
+        while (b < n && same_line(b)) ++b;
+
+        const float sp = space * gl[a].cell_h / 16.0f;
+        pos.assign(b - a, 0.0f);
+        float pen = 0.0f;
+        for (size_t i = a; i < b; ++i) {
+            pos[i - a] = pen;
+            pen += adv[i];
+            if (i + 1 < b && pen_gap(gl, xs, i) >= spacing[i] + kSpaceGap) pen += sp;
+        }
+        const float ds_start = xs[a];
+        const float ds_end = xs[b - 1] + std::fmax(gl[b - 1].slot_w, 1.0f);
+        const float ds_w = ds_end - ds_start;
+        float w = pen;
+        if (w > ds_w && w > 0.0f) {  // (wider than the game's line: squeezed to its width)
+            const float f = ds_w / w;
+            for (float& p : pos) p *= f;
+            w = ds_w;
+        }
+        const float lgap = ds_start - gl[a].box_x0, rgap = gl[a].box_x1 - ds_end;
+        // (a piece of a line beside a symbol or a kept room: from its own DS start, whatever the line's alignment)
+        const bool by_symbol = (a > 0 && same_row(gl[a - 1], gl[a]) && xs[a] > xs[a - 1]) ||
+                               (b < n && same_row(gl[a], gl[b]) && xs[b] > xs[b - 1]);
+        float start = ds_start;
+        if (by_symbol) start = ds_start;
+        else if (lgap > kAlignedAway && std::fabs(lgap - rgap) <= kAlignSlack) start = ds_start + (ds_w - w) * 0.5f;
+        else if (lgap > kAlignedAway && rgap <= kAlignSlack) start = ds_end - w;
+        for (size_t i = a; i < b; ++i) out[i] = start + pos[i - a];
+        a = b;
     }
 }
 
-}  // namespace ntr
+}  // namespace ntr::hd_layout

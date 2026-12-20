@@ -2597,7 +2597,7 @@ void Window::draw_about(const View& view, const std::vector<Stop>& stops, uint32
     entry("zeldaret/ph and zeldaret/st", "The decompilation projects, for names and other facts.");
     entry("melonDS", "For the parts of the DS that are not recompiled.");
     heading("Open source parts");
-    wrapped("TinyCC, LLVM clang and lld, SDL, stb, font8x8, hqx, Hyllian's xBR work, the Inter font, "
+    wrapped("TinyCC, LLVM clang and lld, SDL, stb, font8x8, hqx, Hyllian's xBR work, the Inter and RocknRoll One fonts, "
             "and Kenney's Input Prompts. Android and Windows compiler builds also use work from Termux "
             "and llvm-mingw, with libxml2, zlib, Zstandard, libffi and GNU libiconv.",
             kNote, kMuted, 18.0f);
@@ -2990,9 +2990,101 @@ Action Window::move(View& view, const std::vector<Stop>& stops, int dy, int dx) 
             }
         }
     }
+    // Settings: Up / Down past the rows in view scrolls the card (the rows out of view are no stops), and the row
+    // landed on is scrolled fully into view.
+    if (page_ == 1 && dy != 0 && body_stop(cur)) {
+        const int next = focus_ + dy;
+        const bool next_body = next >= 0 && size_t(next) < stops.size() && body_stop(stops[size_t(next)]);
+        if (!next_body) {
+            const float want = std::clamp(scroll_y_ + float(dy) * 40.0f, 0.0f, max_scroll_);
+            if (want != scroll_y_) {
+                scroll_settings(view, want, dy);
+                show_focus(view);  // (the row that came in may still be cut by the card's edge)
+                return Action::None;
+            }
+        }
+    }
     const int delta = (dy != 0) ? dy : dx;
     focus_ = (focus_ + delta + int(stops.size())) % int(stops.size());
+    if (page_ == 1 && dy != 0) show_focus(view);
     return Action::None;
+}
+
+// Settings: the focused row, if it is one of the card's rows, scrolled fully into view (found again in the new layout
+// by its place, as its index may change with the scroll).
+void Window::show_focus(View& view) {
+    const auto now = layout(view);
+    if (focus_ < 0 || size_t(focus_) >= now.size() || !body_stop(now[size_t(focus_)])) return;
+    const float card_y = 104.0f, card_h = h_ - card_y - 24.0f;
+    const float body_top = card_y + 62.0f, body_bot = card_y + card_h - kFooterH;
+    const SDL_FRect r = now[size_t(focus_)].at;
+    float want = scroll_y_;
+    if (r.y + r.h > body_bot - 4.0f) {
+        want += (r.y + r.h) - (body_bot - 4.0f);
+        if (max_scroll_ - want < 24.0f) want = max_scroll_;  // (near the end: all the way, the card's padding too)
+    } else if (r.y < body_top + 4.0f) {
+        want -= (body_top + 4.0f) - r.y;
+        if (want < 24.0f) want = 0.0f;  // (near the top: all the way)
+    }
+    want = std::clamp(want, 0.0f, max_scroll_);
+    if (want == scroll_y_) return;
+    const float x = r.x, y = r.y - (want - scroll_y_);
+    scroll_y_ = want;
+    const auto again = layout(view);
+    for (size_t i = 0; i < again.size(); i++) {
+        if (body_stop(again[i]) && std::fabs(again[i].at.x - x) < 1.0f && std::fabs(again[i].at.y - y) < 1.0f) {
+            focus_ = int(i);
+            break;
+        }
+    }
+}
+
+bool Window::body_stop(const Stop& s) const {
+    if (page_ != 1 || s.category >= 0 || s.rail_page >= 0 || s.rail_game >= 0 || s.ui >= 0 ||
+        s.action == Action::RestoreDefaults)
+        return false;
+    const float card_y = 104.0f, card_h = h_ - card_y - 24.0f;
+    const float body_top = card_y + 62.0f, body_bot = card_y + card_h - kFooterH;
+    return s.at.y + s.at.h > body_top && s.at.y < body_bot;
+}
+
+// Scrolls the Settings card to `new_scroll`. With the focus on one of its rows, the focus goes to the row next in
+// the way the card moved (dy: +1 down, -1 up; 0: the first row in view), found in the new layout by its place.
+void Window::scroll_settings(View& view, float new_scroll, int dy) {
+    new_scroll = std::clamp(new_scroll, 0.0f, max_scroll_);
+    const auto before = layout(view);
+    const bool focused_row = focus_ >= 0 && size_t(focus_) < before.size() && body_stop(before[size_t(focus_)]);
+    const float moved = new_scroll - scroll_y_;
+    const float cur_y = focused_row ? before[size_t(focus_)].at.y - moved : 0.0f;
+    scroll_y_ = new_scroll;
+    if (!focused_row) return;
+    const auto again = layout(view);
+    int pick = -1;
+    if (dy > 0) {
+        for (size_t i = 0; i < again.size() && pick < 0; i++)
+            if (body_stop(again[i]) && again[i].at.y > cur_y + 1.0f) pick = int(i);
+    } else if (dy < 0) {
+        for (size_t i = again.size(); i-- > 0 && pick < 0;)
+            if (body_stop(again[i]) && again[i].at.y < cur_y - 1.0f) pick = int(i);
+    }
+    if (pick < 0 && dy == 0) {  // (a page: the first row wholly in view, else the first one showing at all)
+        const float card_y = 104.0f, card_h = h_ - card_y - 24.0f;
+        const float body_top = card_y + 62.0f, body_bot = card_y + card_h - kFooterH;
+        for (size_t i = 0; i < again.size() && pick < 0; i++)
+            if (body_stop(again[i]) && again[i].at.y >= body_top && again[i].at.y + again[i].at.h <= body_bot)
+                pick = int(i);
+        for (size_t i = 0; i < again.size() && pick < 0; i++)
+            if (body_stop(again[i])) pick = int(i);
+    }
+    if (pick < 0) {  // (no row in view further that way yet: the row the focus was on, where it went)
+        float best = 1e9f;
+        for (size_t i = 0; i < again.size(); i++) {
+            if (!body_stop(again[i])) continue;
+            const float d = std::fabs(again[i].at.y - cur_y);
+            if (d < best) best = d, pick = int(i);
+        }
+    }
+    if (pick >= 0) focus_ = pick;
 }
 
 void Window::focus_default(const std::vector<Stop>& stops) {
@@ -3078,10 +3170,30 @@ Action Window::run(View& view) {
                 scroll_y_ = std::clamp(scroll_y_ - e.wheel.y * 34.0f, 0.0f, max_scroll_);
                 continue;
             }
+            if (e.type == SDL_EVENT_MOUSE_BUTTON_UP && e.button.button == SDL_BUTTON_LEFT && drag_on_) {
+                // The end of a press on the card's scrolled part: not dragged, it was a tap on the row it went down on.
+                drag_on_ = false;
+                if (drag_moved_ || drag_stop_ < 0) continue;
+                float lx = e.button.x, ly = e.button.y;
+                SDL_RenderCoordinatesFromWindow(renderer_, e.button.x, e.button.y, &lx, &ly);
+                if (size_t(drag_stop_) < stops.size() && inside(stops[size_t(drag_stop_)].at, lx, ly)) {
+                    const Action a = activate(view, stops, drag_stop_);
+                    if (a != Action::None) return a;
+                }
+                continue;
+            }
             if (e.type == SDL_EVENT_MOUSE_MOTION) {
                 keys_ = false;
                 float lx = e.motion.x, ly = e.motion.y;
                 SDL_RenderCoordinatesFromWindow(renderer_, e.motion.x, e.motion.y, &lx, &ly);
+                if (drag_on_ && (page_ == 1 || page_ == 2)) {  // (a finger or the mouse dragging the card)
+                    if (!drag_moved_ && std::fabs(ly - drag_y0_) > 10.0f) drag_moved_ = true;
+                    if (drag_moved_) {
+                        scroll_y_ = std::clamp(drag_scroll0_ - (ly - drag_y0_), 0.0f, max_scroll_);
+                        hover_ = -1;
+                        continue;
+                    }
+                }
                 hover_ = -1;
                 for (size_t i = 0; i < stops.size(); i++) {
                     if (inside(stops[i].at, lx, ly)) {
@@ -3099,12 +3211,27 @@ Action Window::run(View& view) {
                     listening_action_ = -1;
                     continue;
                 }
+                int hit = -1;
                 for (size_t i = 0; i < stops.size(); i++) {
                     if (inside(stops[i].at, lx, ly)) {
-                        const Action a = activate(view, stops, int(i));
-                        if (a != Action::None) return a;
+                        hit = int(i);
                         break;
                     }
+                }
+                // On the Settings card's rows (or on About's empty space, the credits): the press may be a drag
+                // that scrolls, so a row acts when it is let go without moving (MOUSE_BUTTON_UP above).
+                const float card_y = 104.0f, card_h = h_ - card_y - 24.0f;
+                const bool in_body = ly > card_y + 62.0f && ly < card_y + card_h - kFooterH;
+                const bool scrollable = (page_ == 1 && in_body && (hit < 0 || body_stop(stops[size_t(hit)]))) ||
+                                        (page_ == 2 && hit < 0);
+                if (scrollable) {
+                    drag_on_ = true, drag_moved_ = false;
+                    drag_y0_ = ly, drag_scroll0_ = scroll_y_, drag_stop_ = hit;
+                    continue;
+                }
+                if (hit >= 0) {
+                    const Action a = activate(view, stops, hit);
+                    if (a != Action::None) return a;
                 }
             } else if (e.type == SDL_EVENT_KEY_DOWN) {
                 keys_ = true;
@@ -3166,7 +3293,9 @@ Action Window::run(View& view) {
                     else page_ = page_ == 3 ? map_return_ : 0;
                     continue;
                 }
-                if ((page_ == 1 || page_ == 2) && (sc == SDL_SCANCODE_PAGEDOWN || sc == SDL_SCANCODE_PAGEUP))
+                if (page_ == 1 && (sc == SDL_SCANCODE_PAGEDOWN || sc == SDL_SCANCODE_PAGEUP))
+                    scroll_settings(view, scroll_y_ + (sc == SDL_SCANCODE_PAGEDOWN ? 220.0f : -220.0f), 0);
+                else if (page_ == 2 && (sc == SDL_SCANCODE_PAGEDOWN || sc == SDL_SCANCODE_PAGEUP))
                     scroll_y_ = std::clamp(scroll_y_ + (sc == SDL_SCANCODE_PAGEDOWN ? 220.0f : -220.0f), 0.0f, max_scroll_);
                 else if (sc == SDL_SCANCODE_UP) move(view, stops, -1, 0);
                 else if (sc == SDL_SCANCODE_DOWN) move(view, stops, 1, 0);
@@ -3233,7 +3362,9 @@ Action Window::run(View& view) {
                     if (code >= 0) { const Action a = suite_key(view, code); if (a != Action::None) return a; }
                     continue;
                 }
-                if (page_ == 2 && (pad_b == ntr::kPadLeftShoulder || pad_b == ntr::kPadRightShoulder))
+                if (page_ == 1 && (pad_b == ntr::kPadLeftShoulder || pad_b == ntr::kPadRightShoulder))
+                    scroll_settings(view, scroll_y_ + (pad_b == ntr::kPadRightShoulder ? 220.0f : -220.0f), 0);
+                else if (page_ == 2 && (pad_b == ntr::kPadLeftShoulder || pad_b == ntr::kPadRightShoulder))
                     scroll_y_ = std::clamp(scroll_y_ + (pad_b == ntr::kPadRightShoulder ? 220.0f : -220.0f),
                                            0.0f, max_scroll_);
                 else if (pad_b == ntr::kPadUp) move(view, stops, -1, 0);

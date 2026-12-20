@@ -241,6 +241,17 @@ extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetFreeCam)(JNI
     ntr::pad::free_cam.store(on != JNI_FALSE ? 1 : 0);
 }
 
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetAdventureMenu)(JNIEnv*, jclass, jboolean on) {
+    ntr::pad::adventure_menu.store(on != JNI_FALSE ? 1 : 0);
+}
+
+// Back with a menu the game draws open (the adventure menu): it closes that menu (true), else false.
+extern "C" JNIEXPORT jboolean JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeOverlayBack)(JNIEnv*, jclass) {
+    if (!ntr::pad::overlay_open.load()) return JNI_FALSE;
+    ntr::pad::overlay_back.store(true);
+    return JNI_TRUE;
+}
+
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetRumble)(JNIEnv*, jclass, jboolean on) {
     ntr::pad::rumble.store(on != JNI_FALSE ? 1 : 0);
 }
@@ -315,6 +326,10 @@ extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetFluteSingleS
 
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetFluteAutoDuet)(JNIEnv*, jclass, jboolean on) {
     ntr::pad::flute_auto_duet.store(on != JNI_FALSE);
+}
+
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetFluteAutoBlow)(JNIEnv*, jclass, jboolean on) {
+    ntr::pad::flute_auto_blow.store(on != JNI_FALSE);
 }
 
 extern "C" JNIEXPORT jboolean JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeResumeDone)(JNIEnv*, jclass) {

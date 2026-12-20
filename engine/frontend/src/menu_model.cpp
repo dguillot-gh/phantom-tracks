@@ -179,6 +179,8 @@ void game_rows(const MenuState& s, std::vector<MenuRow>& out) {
                    "In a duet with a Lokomo, the Spirit Flute plays your part by itself.");
         r.section = "SPIRIT FLUTE";
         out.push_back(std::move(r));
+        out.push_back(toggle(kRowAutoBlow, "flute.blow", "Auto Blow", s.auto_blow,
+                             "While you hold the flute's pipes, Link blows by himself: slide to pick a note, lift to stop."));
         MenuRow song;
         song.id = kRowFluteSong, song.key = "flute.song", song.label = "Play a song";
         song.kind = RowKind::Stepper;
@@ -401,6 +403,12 @@ void controls_rows(const MenuState& s, std::vector<MenuRow>& out, int capture) {
         // (the USA release's addresses only, ph_freecam.hpp)
         r = toggle(kRowFreeCam, "controls.free_camera", "Free camera", s.free_cam && !s.europe,
                    "On land, the right stick turns the camera around Link.");
+        if (s.europe) r.reason = "USA release only: off on this Europe ROM.";
+        out.push_back(std::move(r));
+        // (the USA release's addresses: the Select check and the Menu bar's buttons, ph_adventure.hpp)
+        r = toggle(kRowAdventureMenu, "controls.adventure_menu", "Adventure menu", s.adventure_menu && !s.europe,
+                   "Start, Select or the Menu bar's Collection open one menu with tabs: items to put in hand, the "
+                   "collection, the map, the sea chart and the save.");
         if (s.europe) r.reason = "USA release only: off on this Europe ROM.";
         out.push_back(std::move(r));
         out.push_back(toggle(kRowRumble, "controls.rumble", "Rumble", s.rumble,
@@ -737,6 +745,7 @@ MenuResult choose_row(int id, int c, MenuState& s) {
             s.train = (s.train & ~4) | (c == 1 ? 4 : 0);
             break;
         case kRowAutoDuet: s.auto_duet = c == 1; break;
+        case kRowAutoBlow: s.auto_blow = c == 1; break;
         case kRowFluteSong:
             if (c == 0 || c == 2) {
                 s.flute_song = (std::clamp(s.flute_song, 0, 4) + (c == 0 ? 4 : 1)) % 5;
@@ -850,6 +859,10 @@ MenuResult choose_row(int id, int c, MenuState& s) {
         case kRowFreeCam:
             if (c == 1 && s.europe) return MenuResult::None;
             s.free_cam = c == 1;
+            break;
+        case kRowAdventureMenu:
+            if (c == 1 && s.europe) return MenuResult::None;
+            s.adventure_menu = c == 1;
             break;
         case kRowRumble: s.rumble = c == 1; break;
         case kRowDirectPad: s.direct_pad = c == 1; break;
