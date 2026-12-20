@@ -20,6 +20,8 @@ This is an unofficial fan project. It is not made by, affiliated with or endorse
 - [Krutonium](https://github.com/Krutonium): Linux and Nix builds, and button-controls ROM support.
 - [CyrosX](https://github.com/CyrosX): macOS support and the unified build workflows.
 - [Juevan](https://github.com/Juevan): Brazilian Portuguese release support, subtitles, and HD text fixes.
+- [jeremie84tr](https://github.com/jeremie84tr): smoother 3D motion and camera cuts, cinema bars and depth of field,
+  full speed on the European release, the train's cannon aim, and voice acting support.
 - [Vizpok](https://github.com/Vizpok): a lot of PC improvement work, still being ported over.
 
 ## Built on earlier work

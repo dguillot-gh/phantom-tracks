@@ -154,14 +154,18 @@ Fishing and the Ghost Ship wheel are stylus screens: mouse or pointer, no specia
 | Slow down, reverse | D-pad Down or LT, one notch a press | Down |
 | Switch the track | D-pad Left or Right | Left or Right |
 | Whistle | Hold the left face button | Hold Space |
-| Cannon | Left stick aims, A fires | Click |
+| Cannon | Left stick aims, A fires; with Cannon aim, RT fires at the marked target | Click |
 | Camera | Right stick | Hold the right mouse button and move |
 | Boost | Hold L or R, both for more | Hold Q or W, both for more |
 | Route map | Pointer to Route, A | Click Route, draw with the mouse |
 
-Braking stops at Stop before Reverse (press again after a short pause), and on the USA release
-a track switch can be chosen before the fork; pressing the same direction again cancels it.
-Both behaviours have settings. Other releases keep their own gear count and switch right away.
+Braking stops at Stop before Reverse (press again after a short pause), and on the USA release and
+Europe Rev 0 a track switch can be chosen before the fork; pressing the same direction again cancels
+it. Both behaviours have settings. Europe Rev 1 keeps its own gear count and switches right away.
+
+On Europe Rev 0 the right stick turns the view as fast as it is pushed, and **Cannon aim** (Game, off by
+default) marks what the cannon can hit nearest the middle of the view. RT then fires at the mark instead of
+moving the lever (D-pad Up still does), or straight ahead with a faint mark when nothing is near the middle.
 
 ### Spirit Flute
 
@@ -213,6 +217,13 @@ Fixed keys, both games, while the program menu is closed:
 | F7 / Shift + F7 | Next / previous slot |
 | F9 | Continue from the resume state |
 | F12 | Screenshot of both screens |
+| Numpad 4 / 6, 8 / 2 | Turn the view about what the camera looks at, tilt it |
+| Numpad 7 / 9, 1 / 3, - / + | Closer or farther, left or right, down or up |
+| Numpad 5 | Back to the game's view |
+
+The numpad view only changes the picture: the game draws what its own camera sees, so a big turn shows empty
+edges, and the stylus still aims with the game's camera. A numpad key you have bound to something keeps that job.
+Phones have no numpad, so this one is PC only.
 | ` held | Fast-forward, as fast as the machine runs it |
 | F10 | Developer pause, only with developer tools on |
 
