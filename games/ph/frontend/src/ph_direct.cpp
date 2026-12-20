@@ -12,6 +12,7 @@
 #include <cstdlib>
 
 #include "ntr/recomp.h"
+#include "ph_freecam.hpp"
 
 namespace ph::direct {
 
@@ -609,7 +610,10 @@ extern "C" void ph_direct_frame(NtrCpu* c) {
         Guest guest(c);
         g.at_sea = guest.call(kPlace, ntr_rd32(c, kGame)) == 2;
         const uint32_t scene = ntr_rd32(c, kCamera), camera = main_ram(scene) ? guest.call(kCameraOf, scene) : 0;
-        g.view_yaw = main_ram(camera) ? ntr_rd16(c, camera + kYaw) : 0;
+        // (the free camera leaves the game's own angle as it is and adds its turn where that is read: here too)
+        g.view_yaw = main_ram(camera)
+                         ? uint16_t(ntr_rd16(c, camera + kYaw) + ph::freecam::game_angle(ph::freecam::applied_yaw()))
+                         : 0;
     }
     g.control = ntr_rd8(c, control + kMayMove) != 0 && takes_orders(c, control);
     g.asked = !g.control && choices(c) > 0;
