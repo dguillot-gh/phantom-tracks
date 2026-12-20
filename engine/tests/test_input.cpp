@@ -217,6 +217,14 @@ static void test_game_pause() {
     CHECK(s.start && s.run && s.block);
     for (int i = 0; i < 8; i++) s = gp.frame(false, false, true);
     CHECK(!s.start && !s.run && !s.block && !gp.ours());  // Back to Idle
+    // The menu opened from another thread after this frame's frame(): not seen until the next one
+    CHECK(!gp.seen());
+    s = gp.frame(true, false, true);
+    CHECK(gp.seen() && s.start && s.run);
+    // The game can't pause (a cutscene): seen at once, and held without pressing Start
+    ntr::GamePause cut;
+    s = cut.frame(true, false, false);
+    CHECK(cut.seen() && !s.start && !s.run && !cut.ours());
 }
 
 }  // namespace

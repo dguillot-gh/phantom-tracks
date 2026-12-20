@@ -70,6 +70,9 @@ public:
     }
 
     bool ours() const { return state_ == Opening || (state_ == Held && ours_); }
+    // frame() has seen the menu open: until then the game runs on, so that the next frame() sees it (the phone's
+    // menu opens from another thread, most often while the game thread waits for its next frame).
+    bool seen() const { return state_ != Idle; }
 
 private:
     enum State { Idle, Opening, Held, Closing };

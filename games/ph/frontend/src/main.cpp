@@ -2542,8 +2542,9 @@ private:
         // over it (still inside on_frame, so the frame's pictures are the runtime's still).
         // A state saved or loaded from the menu, or a save under way, lets the game run on to do it.
         const auto hold = [this] {
-            return ntr::pad::menu_hold.load() && !pause_step_.run && !s_.quit.load() && !s_.paused.load() && !save_slot_ &&
-                   !load_slot_ && !s_.state_save.load() && !s_.state_load.load() && !s_.restart.load();
+            return ntr::pad::menu_hold.load() && game_pause_.seen() && !pause_step_.run && !s_.quit.load() &&
+                   !s_.paused.load() && !save_slot_ && !load_slot_ && !s_.state_save.load() && !s_.state_load.load() &&
+                   !s_.restart.load();
         };
         if (hold() && have_last_) {
             while (hold()) {
