@@ -163,10 +163,12 @@ static void test_screen() {
     CHECK(screen_of(loaded, kOverlaySlots) == Screen::Other);
     loaded[7] = kOverlayTrain;
     CHECK(screen_of(loaded, kOverlaySlots) == Screen::Train);
-    loaded[3] = kOverlayPanFlute;  // (the flute played on the train: the flute's)
-    CHECK(screen_of(loaded, kOverlaySlots) == Screen::Flute);
+    loaded[3] = kOverlayPanFlute;  // loaded but not running: never demotes the train
+    CHECK(screen_of(loaded, kOverlaySlots) == Screen::Train);
+    CHECK(screen_of(loaded, kOverlaySlots, true) == Screen::Flute);
     loaded[3] = 0xFFFFFFFFu, loaded[7] = 32, loaded[10] = kOverlayPlayerPanFlute;
-    CHECK(screen_of(loaded, kOverlaySlots) == Screen::Flute);
+    CHECK(screen_of(loaded, kOverlaySlots, true) == Screen::Flute);
+    CHECK(screen_of(loaded, kOverlaySlots) == Screen::Other);
 }
 
 static void test_flute() {

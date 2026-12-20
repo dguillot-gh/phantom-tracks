@@ -82,14 +82,61 @@ public class LauncherUxTest {
     }
 
     @Test public void launchJingleGateAndCap() {
-        assertFalse(LauncherUx.launchJingleWanted(0, true, false));   // sounds off: no delay
-        assertTrue(LauncherUx.launchJingleWanted(1, true, false));
-        assertTrue(LauncherUx.launchJingleWanted(2, true, false));    // fairy mode still puzzles, as PC
-        assertFalse(LauncherUx.launchJingleWanted(1, false, false));  // no ROM: silence
-        assertFalse(LauncherUx.launchJingleWanted(1, true, true));    // bench / relaunch
+        assertFalse(LauncherUx.launchJingleWanted(0, 0, true, false));   // sounds off: no delay
+        assertTrue(LauncherUx.launchJingleWanted(1, 0, true, false));
+        assertTrue(LauncherUx.launchJingleWanted(2, 0, true, false));    // legacy sounds=2 is on
+        assertTrue(LauncherUx.launchJingleWanted(1, LauncherUx.LAUNCH_GEM, true, false));
+        assertFalse(LauncherUx.launchJingleWanted(1, LauncherUx.LAUNCH_OFF, true, false));
+        assertFalse(LauncherUx.launchJingleWanted(2, LauncherUx.LAUNCH_OFF, true, false));
+        assertTrue(LauncherUx.launchJingleWanted(1, 99, true, false));   // unknown: the puzzle
+        assertFalse(LauncherUx.launchJingleWanted(1, 0, false, false));  // no ROM: silence
+        assertFalse(LauncherUx.launchJingleWanted(1, 0, true, true));    // bench / relaunch
+        assertEquals(LauncherUx.LAUNCH_PUZZLE, LauncherUx.clampLaunchSound(-1));
+        assertEquals(LauncherUx.LAUNCH_PUZZLE, LauncherUx.clampLaunchSound(99));
+        assertEquals(LauncherUx.LAUNCH_OFF, LauncherUx.clampLaunchSound(LauncherUx.LAUNCH_OFF));
         assertEquals(1308, LauncherUx.launchJingleMs(32000 * 2 * 1308 / 1000, 32000, 2));
-        assertEquals(1500, LauncherUx.launchJingleMs(32000 * 2 * 10, 32000, 2)); // capped
+        assertEquals(3300, LauncherUx.launchJingleMs(32000 * 2 * 3300 / 1000, 32000, 2)); // the gem, whole
+        assertEquals(4500, LauncherUx.launchJingleMs(32000 * 2 * 10, 32000, 2)); // capped
         assertEquals(0, LauncherUx.launchJingleMs(0, 32000, 2));
+        // The launch waits a head start, never the sound: the puzzle and the gem both
+        // launch after the same short moment and ring out over the game. A sound shorter
+        // than the head start is not padded, and nothing unusable waits at all.
+        assertEquals(200, LauncherUx.launchHeadStartMs(1308));
+        assertEquals(200, LauncherUx.launchHeadStartMs(3300));
+        assertEquals(200, LauncherUx.launchHeadStartMs(4500));
+        assertEquals(120, LauncherUx.launchHeadStartMs(120));
+        assertEquals(0, LauncherUx.launchHeadStartMs(0));
+        assertEquals(0, LauncherUx.launchHeadStartMs(-1));
+    }
+
+    @Test public void launchSoundRowMigration() {
+        // Callers read a missing sounds key as 0 and a missing choice as the puzzle, so a
+        // fresh install (0, puzzle) is Off, and sounds off is Off whatever choice is stored.
+        assertEquals(LauncherUx.LAUNCH_OFF,
+                LauncherUx.launchRowChoice(0, LauncherUx.LAUNCH_PUZZLE));
+        for (int choice = 0; choice <= LauncherUx.LAUNCH_OFF; choice++)
+            assertEquals(LauncherUx.LAUNCH_OFF, LauncherUx.launchRowChoice(0, choice));
+        assertEquals(LauncherUx.LAUNCH_PUZZLE,
+                LauncherUx.launchRowChoice(1, LauncherUx.LAUNCH_PUZZLE));
+        // The legacy fairy test (sounds=2) is simply on: no stored choice stays the puzzle,
+        // and a stored sound is kept under either on value.
+        assertEquals(LauncherUx.LAUNCH_PUZZLE,
+                LauncherUx.launchRowChoice(2, LauncherUx.LAUNCH_PUZZLE));
+        for (int choice = LauncherUx.LAUNCH_ITEM; choice <= LauncherUx.LAUNCH_GEM; choice++) {
+            assertEquals(choice, LauncherUx.launchRowChoice(1, choice));
+            assertEquals(choice, LauncherUx.launchRowChoice(2, choice));
+        }
+        assertEquals(LauncherUx.LAUNCH_OFF, LauncherUx.launchRowChoice(1, LauncherUx.LAUNCH_OFF));
+        assertEquals(LauncherUx.LAUNCH_OFF, LauncherUx.launchRowChoice(2, LauncherUx.LAUNCH_OFF));
+        // Unknown values: a choice nobody offered is the puzzle, sounds below 0 is off and
+        // above 2 clamps to legacy on.
+        assertEquals(LauncherUx.LAUNCH_PUZZLE, LauncherUx.launchRowChoice(1, -1));
+        assertEquals(LauncherUx.LAUNCH_PUZZLE, LauncherUx.launchRowChoice(2, 99));
+        assertEquals(LauncherUx.LAUNCH_OFF, LauncherUx.launchRowChoice(-1, LauncherUx.LAUNCH_GEM));
+        assertEquals(LauncherUx.LAUNCH_GEM, LauncherUx.launchRowChoice(7, LauncherUx.LAUNCH_GEM));
+        // The launch gate follows the row.
+        assertFalse(LauncherUx.launchJingleWanted(0, LauncherUx.LAUNCH_GEM, true, false));
+        assertTrue(LauncherUx.launchJingleWanted(2, LauncherUx.LAUNCH_PUZZLE, true, false));
     }
 
     @Test public void layoutGate() {
@@ -215,6 +262,23 @@ public class LauncherUxTest {
         near(.52, LauncherUx.pickerLight(1, true)); near(.30, LauncherUx.pickerLight(0, true));
     }
 
+    @Test public void gameStatus() {
+        // No ROM wins over everything, whatever is lying around.
+        assertEquals(LauncherUx.STATUS_ROM_REQUIRED, LauncherUx.gameStatus(false, false, false));
+        assertEquals(LauncherUx.STATUS_ROM_REQUIRED, LauncherUx.gameStatus(false, true, true));
+        // A ROM with no built game needs a build; stale cannot apply to a module that is not there.
+        assertEquals(LauncherUx.STATUS_NEEDS_BUILD, LauncherUx.gameStatus(true, false, false));
+        assertEquals(LauncherUx.STATUS_NEEDS_BUILD, LauncherUx.gameStatus(true, false, true));
+        // The bug: a game built by an older app install showed Ready, then selecting it
+        // started the update. It needs an update, and only a current build is Ready.
+        assertEquals(LauncherUx.STATUS_NEEDS_UPDATE, LauncherUx.gameStatus(true, true, true));
+        assertEquals(LauncherUx.STATUS_READY, LauncherUx.gameStatus(true, true, false));
+        assertEquals("Ready", LauncherUx.gameStatusLabel(LauncherUx.STATUS_READY));
+        assertEquals("Needs update", LauncherUx.gameStatusLabel(LauncherUx.STATUS_NEEDS_UPDATE));
+        assertEquals("Needs build", LauncherUx.gameStatusLabel(LauncherUx.STATUS_NEEDS_BUILD));
+        assertEquals("ROM required", LauncherUx.gameStatusLabel(LauncherUx.STATUS_ROM_REQUIRED));
+    }
+
     @Test public void canonicalKeys() {
         assertEquals("splash_fade", LauncherUx.KEY_SPLASH_FADE);
         assertEquals("continue_picture", LauncherUx.KEY_CONTINUE_PICTURE);
@@ -224,6 +288,7 @@ public class LauncherUxTest {
         assertEquals("music_st", LauncherUx.musicKey("st"));
         assertEquals("volume", LauncherUx.KEY_VOLUME);
         assertEquals("launcher_sounds", LauncherUx.KEY_LAUNCHER_SOUNDS);
+        assertEquals("launch_sound", LauncherUx.KEY_LAUNCH_SOUND);
         assertEquals(8, LauncherUx.DEFAULT_VOLUME);
     }
 }

@@ -141,14 +141,14 @@ unsigned char* crisp_bitmap(const stbtt_fontinfo* font, int cap, uint32_t codepo
 }
 
 float ui_icon_px(float height) {
-    const stbtt_fontinfo* font = game::hd_font_info();
+    const stbtt_fontinfo* font = game::ui_font_info();
     const float cap = font ? ui_cap_height(font, 100.0f) / 100.0f : 0.7f;
     return height / (icons::kTimesCapital * cap);
 }
 
 float ui_text_width(float px, const std::string& s) {
     const std::vector<uint32_t> cps = utf8_codepoints(s);
-    const stbtt_fontinfo* font = game::hd_font_info();
+    const stbtt_fontinfo* font = game::ui_font_info();
     if (!font) return icons::cells(s) * px * kUiFallbackScale;
     const float scale = ui_font_scale(font, float(ui_font_px(px)));
     float w = 0;

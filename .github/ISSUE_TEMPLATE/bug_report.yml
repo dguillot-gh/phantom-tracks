@@ -1,0 +1,98 @@
+name: Bug report
+description: Something in Phantom Hourglass, Spirit Tracks or the launcher doesn't work right.
+title: "Bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! The quickest way is **Report a bug** in the app: in the PC launcher, in the game's menu, or in **About** on Android. It saves a file with your version, ROM release (never the ROM itself), system, settings and logs. Please attach that file below.
+
+        **Please don't attach a ROM or link to one.** Issues that do will be closed.
+  - type: dropdown
+    id: game
+    attributes:
+      label: Game
+      options:
+        - Phantom Hourglass
+        - Spirit Tracks
+        - Both games
+        - The launcher
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - Windows
+        - Linux
+        - Android
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Shown in About. If you use the old standalone apps, say which one.
+      placeholder: "Phantom Tracks v0.1.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: region
+    attributes:
+      label: ROM region
+      description: Some features are USA only, and the Japanese release isn't supported yet.
+      options:
+        - USA
+        - Europe
+        - Japan
+        - Not sure
+    validations:
+      required: true
+  - type: dropdown
+    id: controls
+    attributes:
+      label: What were you playing with?
+      multiple: true
+      options:
+        - Controller
+        - Keyboard and mouse
+        - Touch screen
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What went wrong, and what you expected instead. Where in the game were you?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen
+      description: Steps that bring it back, if you know them.
+      placeholder: |
+        1. Load the save at ...
+        2. ...
+  - type: dropdown
+    id: often
+    attributes:
+      label: How often does it happen?
+      options:
+        - Every time
+        - Sometimes
+        - Only once so far
+  - type: textarea
+    id: files
+    attributes:
+      label: Bug report file, screenshots or video
+      description: Drag the `bug-report-<date>.txt` file from **Report a bug** here, plus any screenshots or a short video. A save state from just before the problem helps a lot.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send
+      options:
+        - label: I searched the open issues and this isn't already reported.
+        - label: I'm not attaching or linking to a ROM.
+          required: true

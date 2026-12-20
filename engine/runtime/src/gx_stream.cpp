@@ -133,15 +133,26 @@ void Streams::reset() {
     build_vertices_.clear();
     build_polygons_.clear();
     real_count_ = 0;
+    later_blends_.clear();
+    pairs_ = {};
     pacer_.reset();
 }
 
 void Streams::on_vblank(bool flushed) {
     ++vblanks_;
-    // The frame after an interpolated one shows the real scene, unless a new scene replaced it already.
+    // The frame after an interpolated one shows the real scene, unless a new scene replaced it already, or (fill) the
+    // scene's next blend.
     if (restore_pending_) {
+        const bool next_blend = !flushed && !later_blends_.empty();
         if (!flushed) restore_real();
         restore_pending_ = false;
+        if (next_blend) {
+            replay(prev_, later_blends_.front(), prev_);
+            later_blends_.erase(later_blends_.begin());
+            ++interpolated_;
+        } else {
+            later_blends_.clear();
+        }
     }
     // (Still set at this point of a frame that captured: GPU::StartScanline clears it after GPU3D::VBlank.)
     if (g_.GPU.CaptureEnable) capture_seen_ = true;
@@ -153,6 +164,7 @@ void Streams::on_vblank(bool flushed) {
     scene.swap = g_.GPU.ScreenSwap;
     scene.capture = capture_seen_;
     capture_seen_ = false;
+    if (pairs_.b && (!have_prev_ || pairs_.b != prev_.entries.data() || pairs_.nb != prev_.entries.size())) pairs_ = {};
     if (have_prev_) {
         if (probe) add_probe(prev_, scene);
         if (dump_at_vblank && scene.vblank >= dump_at_vblank) {
@@ -278,13 +290,20 @@ void Streams::interpolate_scene(const Scene& prev, const Scene& scene) {
         ++held_;
         return;
     }
+    const int first = fill ? 1 : gap - 1;
+    later_blends_.clear();
     std::vector<Entry> entries = scene.entries;
-    const Blend b = blend(prev.entries, scene.entries, entries, gap - 1, gap);
+    const Blend b = blend(prev.entries, scene.entries, entries, first, gap, &pairs_);
     cuts_ += b.cut;
     snapped_ += int(b.snapped);
     if (b.blended == 0) {
         ++not_interpolated_;
         return;
+    }
+    for (int k = first + 1; k < gap; k++) {
+        std::vector<Entry> later = scene.entries;
+        if (blend(prev.entries, scene.entries, later, k, gap, &pairs_).blended)
+            later_blends_.push_back(std::move(later));
     }
     replay(scene, entries, scene);
     ++interpolated_;
@@ -300,7 +319,7 @@ uint32_t Streams::render_pair(const Scene& a, const Scene& b, double t, const Sc
                               const std::function<uint32_t()>& render) {
     constexpr int kDen = 1 << 12;
     std::vector<Entry> entries = b.entries;
-    const Blend bl = blend(a.entries, b.entries, entries, int(std::clamp(t, 0.0, 1.0) * kDen), kDen);
+    const Blend bl = blend(a.entries, b.entries, entries, int(std::clamp(t, 0.0, 1.0) * kDen), kDen, &pairs_);
     if (bl.cut || !bl.changed()) return 0;
     const bool identical = g_.RenderFrameIdentical;
     replay(b, entries, real);

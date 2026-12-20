@@ -15,7 +15,7 @@ enum class VehicleMode : uint8_t {
     BoatSalvage,  // the salvage arm
     BoatCannon,   // the ship's cannon game
     Train,        // the train on the rails
-    Map,          // the sea chart or the rail map is open: the stylus draws the route, as on the DS
+    Map,          // a chart, rail map or conversation is open: the stylus alone, no driving gestures
 };
 const char* vehicle_mode_name(VehicleMode m);
 // The vehicle has on-screen touch controls of its own (touch_zones.hpp): the train only. The ship's controls are the
@@ -47,6 +47,8 @@ enum VehicleButton : uint32_t {
     kVbSteerRight = 1u << 9,
     kVbSteerUp = 1u << 10,
     kVbSteerDown = 1u << 11,
+    kVbBoost = 1u << 12,       // the train's L/R speed preset, held (a port control, not a DS one)
+    kVbMenu = 1u << 13,        // the game's own Menu button
 };
 
 // One frame of the player's input, from every source. Sticks -1..1 with y down, triggers 0..1.
@@ -61,7 +63,10 @@ struct VehicleRaw {
     // (DS pixels) and its last tap.
     float touch_x = 0, touch_y = 0;
     uint32_t touch_buttons = 0;
+    uint32_t touch_pressed = 0;  // touch edges latched across threads (a down and up between frames still counts)
     float touch_cam_dx = 0, touch_cam_dy = 0;
+    bool touch_down = false;     // a real stylus or pointer touch is down (a gesture lifts before it grabs)
+    bool mouse_look_hold = false;  // right-mouse look is held position, not per-frame motion (the train)
     // Where to aim (DS pixels on the touch screen): a viewport tap or the mouse pointer.
     float aim_x = 0, aim_y = 0;
     bool aim_valid = false;
@@ -88,11 +93,14 @@ struct VehicleIntent {
     int throttle = -1;   // a gear asked for outright (touch rail), -1 none
     bool fire = false, whistle = false, jump = false, map = false;                  // held
     bool fire_pressed = false, whistle_pressed = false, jump_pressed = false, map_pressed = false;  // went down
+    bool boost = false, menu_pressed = false, touch_down = false;
 };
 
 // What the vehicle HUD shows (each game draws it from its vehicle state).
 struct VehicleHud {
-    int gear = 0;               // the train: -1 reverse, 0 stop, 1-3 (or the ship: 0 stop, 1 go)
+    bool valid = false;
+    int gear = 0;               // the train: -1 reverse, 0 stop, 1-2 (or the ship: 0 stop, 1 go), as last known
+    int target_gear = 0;        // the gear asked for, while a drag is pending or running
     bool reverse_armed = false; // stopped by the detent: one more step down enters reverse
     int queued_switch = 0;      // -1 / +1: the next junction's branch, chosen ahead
     bool reticle = false;       // the cannon's aim point is shown
@@ -119,6 +127,7 @@ private:
     VehicleTuning tuning_;
     uint32_t last_buttons_ = 0;
     bool lt_on_ = false, rt_on_ = false;
+    float look_x_ = 0, look_y_ = 0;  // right-mouse displacement from where it went down (window pixels)
 };
 
 }  // namespace ntr

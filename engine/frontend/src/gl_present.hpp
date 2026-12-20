@@ -59,6 +59,11 @@ public:
     // Widescreen, the GPU renderer: keeps a copy of this frame's wide screen (layer frame.wide_layer, engine A's
     // picture), for screen(..., held) on later frames. Call before begin().
     void hold_wide(const ntr::Frame& frame);
+    // The GPU renderer: keeps a copy of a screen's DS 256 x 192 (`held` as screen()'s), until the next one; false if it
+    // could not. Call before begin(). kept_screen() draws a part of it (0..1); false with none kept.
+    bool keep_screen(const ntr::Frame& frame, int layer, bool held);
+    bool has_kept_screen() const { return kept_tex_ != 0; }
+    bool kept_screen(const Rect& where, bool smooth, float u0, float v0, float u1, float v1);
     // Optional HD vector text overlay for layer (0 top, 1 bottom), aligned to `where` (and any widescreen HUD moves).
     // `clip`: drawn only there (a screen shown in part, e.g. ST's flute view); else the whole of `where`.
     void draw_hd_text(int layer, const Rect& where, int wide_extra, const HudMove* hud = nullptr, int hud_count = 0,
@@ -91,9 +96,12 @@ public:
     float ui_text(float x, float cy, float px, const std::string& s, uint32_t argb, int align = 0);
     // Drawing only inside `where` until clip(nullptr).
     void clip(const Rect* where);
-    // The menu's pictures (the ROM's art, rom_art.hpp): `slot` 0-7, 0xAARRGGBB rows (w = 0: none). Drawn with sharp
+    // The menu's pictures (the ROM's art, rom_art.hpp): `slot` 0-8, 0xAARRGGBB rows (w = 0: none). Drawn with sharp
     // pixels, `alpha` over the picture's own.
-    void set_ui_image(int slot, int w, int h, const uint32_t* argb);
+    // `smooth`: an already enlarged picture (the adventure menu's xBR atlas), drawn smooth at any size (with smaller
+    // copies for drawing it smaller). max_texture(): the largest picture the GPU takes (0 before begin()).
+    void set_ui_image(int slot, int w, int h, const uint32_t* argb, bool smooth = false);
+    int max_texture() const { return max_texture_; }
     void ui_image(int slot, const Rect& where, float alpha = 1.0f);
     bool has_ui_image(int slot) const { return slot >= 0 && slot < kUiImages && ui_image_tex_[slot]; }
     // A part of one (u0, v0)-(u1, v1), 0-1 across it: a cell of a picture of many (the trophy icons).
@@ -102,6 +110,9 @@ public:
     // begin() sets that). The menu fading in.
     void ui_layer(float alpha, float dy);
     void end();
+    // What is drawn so far this picture, the whole window (before end(): a scripted run's picture of a menu drawn
+    // over the game). 0xAARRGGBB rows, top to bottom.
+    bool read_window(std::vector<uint32_t>& out, int& width, int& height);
     // How long the last end()'s swap took (ms): long when the GPU is behind (the frame timing log, perf_log.hpp).
     double last_swap_ms() const { return swap_ms_; }
 
@@ -125,6 +136,7 @@ private:
     struct HdAtlasGlyph {
         float u0 = 0, v0 = 0, u1 = 0, v1 = 0;
         int w = 0, h = 0, xoff = 0, yoff = 0;
+        float advance = 0.0f;
         bool empty = true;
     };
     void quad(const Rect& r, float u0, float v0, float u1, float v1);
@@ -148,17 +160,21 @@ private:
     // a second layer), and a framebuffer to copy with
     unsigned held_tex_[2] = {0, 0}, held_fbo_ = 0;
     int held_w_ = 0, held_h_ = 0;
+    unsigned kept_tex_ = 0;  // keep_screen()'s copy
+    int kept_w_ = 0, kept_h_ = 0;
     float hd_atlas_px_ = 0.0f;
     int hd_pen_x_ = 1, hd_pen_y_ = 1, hd_row_h_ = 0;
     std::unordered_map<uint16_t, HdAtlasGlyph> hd_glyphs_;
     // The menu's text atlas (ui_text): glyphs by (size, codepoint), packed as they are first drawn; full, it starts
     // again. Its pictures: a texture each.
-    static constexpr int kUiAtlasSize = 1024, kUiImages = 8;
+    static constexpr int kUiAtlasSize = 1024, kUiImages = 10;  // (the menu's, the prompt's bubble, the trophy icons, the shop's rupee, PH's adventure menu)
     unsigned ui_font_tex_ = 0;
     int ui_pen_x_ = 1, ui_pen_y_ = 1, ui_row_h_ = 0;
     std::unordered_map<uint64_t, HdAtlasGlyph> ui_glyphs_;
     unsigned ui_image_tex_[kUiImages] = {};
     int ui_image_w_[kUiImages] = {};
+    bool ui_image_smooth_[kUiImages] = {};
+    int max_texture_ = 0;
     int u_rect_ = -1, u_radius_ = -1, u_border_ = -1, u_image_ = -1;
     // label(): its own atlas, capitals kLabelPx high, drawn scaled
     static constexpr int kLabelAtlas = 1024;
@@ -170,6 +186,7 @@ private:
     float label_scale_ = 0;  // font units to atlas pixels
     std::unordered_map<uint32_t, LabelGlyph> label_glyphs_;
     std::vector<HdGlyph> hd_scratch_;
+    std::vector<float> hd_xs_, hd_adv_, hd_left_;  // (draw_hd_text: each letter laid out again, hd_layout.hpp)
     mutable unsigned checked_frame_texture_ = 0;
     mutable bool checked_frame_texture_valid_ = true;
     int u_view_ = -1, u_mode_ = -1, u_layer_ = -1, u_color_ = -1, u_tex_ = -1, u_font_ = -1;

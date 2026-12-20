@@ -117,22 +117,14 @@
             // the edge would leave cracks); the inside is a grid, and the ring between them is fanned from the corners.
             const int N = FFCC_UV_GRID;
             const u32 savedMode = PolygonMode;
-            const auto submit = [&](int count, const int (*ij)[2])
-            {
-                for (int k = 0; k < count; k++) TempVertexBuffer[k] = grid[ij[k][1]][ij[k][0]];
-                PolygonMode = count == 4 ? 1 : 0;
-                LastStripPolygon = nullptr;
-                SubmitPolygon();
-            };
-            ffcc_subdividing = true;
-            const int polys0 = (int)NumPolygons, verts0 = (int)NumVertices;
+            // The pieces, listed first: (N-2)^2 inner quads and N-1 triangles along each side.
+            struct Piece { int count; int ij[4][2]; };
+            Piece pieces[(FFCC_UV_GRID - 2) * (FFCC_UV_GRID - 2) + 4 * (FFCC_UV_GRID - 1)];
+            int npieces = 0;
             for (int j = 1; j < N - 1; j++)
             {
                 for (int i = 1; i < N - 1; i++)
-                {
-                    const int f[4][2] = {{i, j}, {i + 1, j}, {i + 1, j + 1}, {i, j + 1}};
-                    submit(4, f);
-                }
+                    pieces[npieces++] = {4, {{i, j}, {i + 1, j}, {i + 1, j + 1}, {i, j + 1}}};
             }
             const int corner[4][2] = {{0, 0}, {N, 0}, {N, N}, {0, N}};
             for (int side = 0; side < 4; side++)
@@ -153,26 +145,58 @@
                     n++;
                 }
                 // (the points run from next to b to next to a, as the sides run round the corners)
-                {
-                    const int f[3][2] = {{a[0], a[1]}, {b[0], b[1]}, {pts[0][0], pts[0][1]}};
-                    submit(3, f);
-                }
+                pieces[npieces++] = {3, {{a[0], a[1]}, {b[0], b[1]}, {pts[0][0], pts[0][1]}, {0, 0}}};
                 for (int k = 0; k + 1 < n; k++)
-                {
-                    const int f[3][2] = {{a[0], a[1]}, {pts[k][0], pts[k][1]}, {pts[k + 1][0], pts[k + 1][1]}};
-                    submit(3, f);
-                }
+                    pieces[npieces++] = {3, {{a[0], a[1]}, {pts[k][0], pts[k][1]}, {pts[k + 1][0], pts[k + 1][1]}, {0, 0}}};
             }
-            PolygonMode = savedMode;
-            ffcc_subdividing = false;
-            if ((int)NumPolygons > polys0)
+            // The console decides which way a polygon faces from its first three corners (the sign of their (x, y, w)
+            // determinant, as SubmitPolygon's culling below): every piece must face the way the whole quad does, or the
+            // ones turned round are culled and holes open in it. A bent quad is drawn whole, the way the console does.
+            const auto facing = [](const Vertex& v0, const Vertex& v1, const Vertex& v2)
             {
-                added_p += (int)NumPolygons - polys0 - 1;  // (the quad itself would have used one polygon and its corners)
-                added_v += std::max(0, (int)NumVertices - verts0 - 4);
+                const double a0 = v0.Position[0], a1 = v0.Position[1], a3 = v0.Position[3];
+                const double b0 = v1.Position[0], b1 = v1.Position[1], b3 = v1.Position[3];
+                const double c0 = v2.Position[0], c1 = v2.Position[1], c3 = v2.Position[3];
+                return a0 * (b1 * c3 - b3 * c1) - a1 * (b0 * c3 - b3 * c0) + a3 * (b0 * c1 - b1 * c0);
+            };
+            const double whole = facing(saved[0], saved[1], saved[2]);
+            bool same = whole != 0;
+            for (int k = 0; k < npieces && same; k++)
+            {
+                const auto& ij = pieces[k].ij;
+                const double f = facing(grid[ij[0][1]][ij[0][0]], grid[ij[1][1]][ij[1][0]], grid[ij[2][1]][ij[2][0]]);
+                same = (f > 0) == (whole > 0) && f != 0;
             }
-            for (int i = 0; i < 4; i++) TempVertexBuffer[i] = saved[i];
-            LastStripPolygon = nullptr;
-            return;
+            if (same)
+            {
+                ffcc_subdividing = true;
+                const int polys0 = (int)NumPolygons, verts0 = (int)NumVertices;
+                for (int k = 0; k < npieces; k++)
+                {
+                    for (int c = 0; c < pieces[k].count; c++)
+                        TempVertexBuffer[c] = grid[pieces[k].ij[c][1]][pieces[k].ij[c][0]];
+                    PolygonMode = pieces[k].count == 4 ? 1 : 0;
+                    LastStripPolygon = nullptr;
+                    SubmitPolygon();
+                }
+                PolygonMode = savedMode;
+                // Restore the geometry engine timing as the quad itself leaves it (not the last triangle piece), so
+                // game timing does not change with Warp fixes enabled.
+                const bool stored = (int)NumPolygons > polys0;
+                PolygonPipeline = stored ? 35 : 8;
+                VertexSlotCounter = 1;
+                VertexSlotsFree = stored && (savedMode & 0x2) ? 0b11100 : 0b11110;
+                ffcc_subdividing = false;
+                if (stored)
+                {
+                    added_p += (int)NumPolygons - polys0 - 1;  // (the quad itself would have used one polygon and its corners)
+                    added_v += std::max(0, (int)NumVertices - verts0 - 4);
+                }
+                for (int i = 0; i < 4; i++) TempVertexBuffer[i] = saved[i];
+                LastStripPolygon = nullptr;
+                return;
+            }
+            for (int i = 0; i < 4; i++) TempVertexBuffer[i] = saved[i];  // (drawn whole, below)
         }
     }
 

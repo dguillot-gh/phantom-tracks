@@ -46,6 +46,15 @@ add_custom_command(
   DEPENDS ${NTR_ENGINE_DIR}/frontend/res/fonts/Inter-Bold.ttf ${NTR_ENGINE_DIR}/cmake/EmbedFont.cmake
   COMMENT "Embedding HD font (Inter-Bold.ttf)"
   VERBATIM)
+# The HD dialogue's font (RocknRoll One, SIL OFL 1.1): st::kHdTextFontData, beside the menu's Inter Bold.
+set(ST_HD_FONT_SRC_TEXT ${CMAKE_CURRENT_BINARY_DIR}/hd_text_font_data.cpp)
+add_custom_command(
+  OUTPUT ${ST_HD_FONT_SRC_TEXT}
+  COMMAND ${CMAKE_COMMAND} -D INPUT=${NTR_ENGINE_DIR}/frontend/res/fonts/RocknRollOne-Regular.ttf
+          -D OUTPUT=${ST_HD_FONT_SRC_TEXT} -D NS=st -D NAME=kHdTextFont -P ${NTR_ENGINE_DIR}/cmake/EmbedFont.cmake
+  DEPENDS ${NTR_ENGINE_DIR}/frontend/res/fonts/RocknRollOne-Regular.ttf ${NTR_ENGINE_DIR}/cmake/EmbedFont.cmake
+  VERBATIM)
+list(APPEND ST_HD_FONT_SRC ${ST_HD_FONT_SRC_TEXT})
 # The button and key icons (Kenney Input Prompts, CC0).
 include(${NTR_ENGINE_DIR}/cmake/ButtonIcons.cmake)
 ntr_button_icons(ST_BUTTON_ICONS_SRC)
@@ -57,7 +66,10 @@ if(ANDROID)
     # The shell APK: no game inside. libstbuild = the recompiler + TinyCC (LGPL, kept in its own library), which build
     # files/game/libst_game.so on the phone from the player's ROM (android_build.cpp).
     set(TCC_DIR ${NTR_ENGINE_DIR}/third_party/tinycc)
-    add_library(stbuild SHARED ${NTR_ENGINE_SRC}/android_build.cpp ${NTR_ENGINE_SRC}/game_builder.cpp ${NTR_ENGINE_SRC}/save_pack.cpp src/st_game.cpp ${TCC_DIR}/libtcc.c)
+    include(${NTR_ENGINE_DIR}/tools/tinycc_id.cmake)  # (NTR_TCC_ID: the object cache's name for TinyCC)
+    ntr_tinycc_id(NTR_TCC_ID ${TCC_DIR})
+    add_library(stbuild SHARED ${NTR_ENGINE_SRC}/android_build.cpp ${NTR_ENGINE_SRC}/game_builder.cpp ${NTR_ENGINE_SRC}/game_compile.cpp ${NTR_ENGINE_SRC}/save_pack.cpp src/st_game.cpp ${TCC_DIR}/libtcc.c)
+    target_compile_definitions(stbuild PRIVATE "NTR_TCC_ID=\"${NTR_TCC_ID}\"")
     set_source_files_properties(${TCC_DIR}/libtcc.c PROPERTIES COMPILE_OPTIONS "-w" COMPILE_DEFINITIONS "ONE_SOURCE=1")
     target_include_directories(stbuild PRIVATE src ${NTR_ENGINE_SRC} ${TCC_DIR}/config/android ${TCC_DIR})
     target_compile_options(stbuild PRIVATE -O2)
@@ -159,7 +171,12 @@ target_link_libraries(SpiritTracks PRIVATE ntr_runtime ntr_common SDL3::SDL3-sta
 option(NTR_RUNTIME_ONLY "Build lean runtime exe without embedded launcher/TinyCC/clang" OFF)
 if((WIN32 OR (UNIX AND NOT APPLE)) AND NOT NTR_RUNTIME_ONLY)  # (Windows and desktop Linux; Android returned above)
   set(TCC_DIR ${NTR_ENGINE_DIR}/third_party/tinycc)
-  target_sources(SpiritTracks PRIVATE ${NTR_ENGINE_SRC}/game_builder.cpp ${NTR_ENGINE_SRC}/pc_launcher.cpp ${TCC_DIR}/libtcc.c)
+  include(${NTR_ENGINE_DIR}/tools/tinycc_id.cmake)  # (NTR_TCC_ID: the object cache's name for TinyCC)
+  ntr_tinycc_id(NTR_TCC_ID ${TCC_DIR})
+  include(${NTR_ENGINE_DIR}/cmake/ControllerArt.cmake)
+  ntr_controller_art(ST_CONTROLLER_ART_SRC)
+  target_sources(SpiritTracks PRIVATE ${NTR_ENGINE_SRC}/game_builder.cpp ${NTR_ENGINE_SRC}/game_compile.cpp ${NTR_ENGINE_SRC}/pc_launcher.cpp ${ST_CONTROLLER_ART_SRC} ${TCC_DIR}/libtcc.c)
+  target_compile_definitions(SpiritTracks PRIVATE "NTR_TCC_ID=\"${NTR_TCC_ID}\"")
   if(WIN32)
     target_sources(SpiritTracks PRIVATE ${NTR_ENGINE_SRC}/win_pick.cpp)
     target_link_libraries(SpiritTracks PRIVATE comdlg32)
@@ -168,7 +185,7 @@ if((WIN32 OR (UNIX AND NOT APPLE)) AND NOT NTR_RUNTIME_ONLY)  # (Windows and des
     target_include_directories(SpiritTracks PRIVATE ${TCC_DIR}/config/linux)
   endif()
   set_source_files_properties(${TCC_DIR}/libtcc.c PROPERTIES COMPILE_OPTIONS "-w" COMPILE_DEFINITIONS "ONE_SOURCE=1")
-  set_source_files_properties(${NTR_ENGINE_SRC}/game_builder.cpp PROPERTIES INCLUDE_DIRECTORIES "${TCC_DIR}")
+  set_source_files_properties(${NTR_ENGINE_SRC}/game_builder.cpp ${NTR_ENGINE_SRC}/game_compile.cpp PROPERTIES INCLUDE_DIRECTORIES "${TCC_DIR}")
   target_link_libraries(SpiritTracks PRIVATE ntr_recomp)
   target_compile_definitions(SpiritTracks PRIVATE ST_PC_SETUP=1)
   # The compiler's support files are packed into the exe (unpacked to the data folder only while building).

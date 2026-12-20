@@ -29,6 +29,8 @@ ph GRAPHICS main graphics.fixes choice 3D fixes
 ph GRAPHICS main graphics.frame_rate choice 3D frame rate
 ph GRAPHICS main graphics.vsync toggle VSync
 ph GRAPHICS main graphics.wide choice Widescreen
+ph GRAPHICS main graphics.cinema_bars choice Cinema bars
+ph GRAPHICS main graphics.cinema_dof choice Depth of field
 ph CONTROLS main controls.mode choice Controls
 ph CONTROLS main controls.pad_play toggle Button actions
 ph CONTROLS main controls.button_text toggle Button names in text
@@ -37,6 +39,7 @@ ph CONTROLS main controls.stick choice Left stick
 ph CONTROLS main controls.pointer_speed choice Pointer speed
 ph CONTROLS main controls.choice_select toggle Choices with D-pad
 ph CONTROLS main controls.free_camera toggle Free camera
+ph CONTROLS main controls.adventure_menu toggle Adventure menu
 ph CONTROLS main controls.rumble toggle Rumble
 ph CONTROLS main controls.aim_mode choice Item aiming
 ph CONTROLS main controls.aim_speed choice Aim speed
@@ -106,6 +109,7 @@ st GAME main train.controls toggle Train button controls
 st GAME main train.detent toggle Stop before reverse
 st GAME main train.queue toggle Choose switch ahead
 st GAME main flute.duet toggle Auto Duet
+st GAME main flute.blow toggle Auto Blow
 st GAME main flute.song stepper Play a song
 st GAME main zelda.move choice Phantom Zelda
 st DISPLAY main display.screen choice Screen
@@ -126,6 +130,8 @@ st GRAPHICS main graphics.fixes choice 3D fixes
 st GRAPHICS main graphics.frame_rate choice 3D frame rate
 st GRAPHICS main graphics.vsync toggle VSync
 st GRAPHICS main graphics.wide choice Widescreen
+st GRAPHICS main graphics.cinema_bars choice Cinema bars
+st GRAPHICS main graphics.cinema_dof choice Depth of field
 st CONTROLS main controls.mode choice Controls
 st CONTROLS main controls.pad_play toggle Button actions
 st CONTROLS main controls.button_text toggle Button names in text

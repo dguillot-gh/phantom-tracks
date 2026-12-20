@@ -42,14 +42,14 @@ RowView row(int row, const State& s) {
             const int at = n ? std::clamp(s.sandbox_pick, 0, n - 1) : 0;
             // (the chips: short; the save's places are the two lines under it, kSandboxFile1 / 2)
             const std::string name = n ? std::to_string(at + 1) + " / " + std::to_string(n) : std::string("none");
-            return {"Story saves", {"<", name, ">", "Load"}, -1, {n > 1, n > 0, n > 1, n > 0}};
+            return {"Story saves", {"<", name, ">", "Load"}, -1, {n > 1, false, n > 1, n > 0}};  // (the count only shows the pick)
         }
         case kSandboxFile1:
         case kSandboxFile2: {
             const int n = int(s.sandbox_saves.size());
             if (n == 0 || int(s.sandbox_save_files.size()) != n) return {"", {""}, -1, {false}};
             const std::string& line = s.sandbox_save_files[size_t(std::clamp(s.sandbox_pick, 0, n - 1))][row == kSandboxFile1 ? 0 : 1];
-            return {"", {line}, -1, {true}};
+            return {"", {line}, -1, {false}};  // (a read-out: only Load loads)
         }
         // Dev states (dev_states.hpp): a save state of this moment kept apart from the player's slots (the newest few
         // quick saves are kept), and the newest one taken on the save the game is on now.
@@ -67,7 +67,7 @@ RowView row(int row, const State& s) {
             const std::string name = n ? s.dev_state_labels[size_t(at)] + " (" + std::to_string(at + 1) + "/" +
                                              std::to_string(n) + ")"
                                        : std::string("No dev states");
-            return {"", {"<", name, ">", "Load", "Keep", "Delete"}, -1, {n > 1, n > 0, n > 1, n > 0, n > 0, n > 0}};
+            return {"", {"<", name, ">", "Load", "Keep", "Delete"}, -1, {n > 1, false, n > 1, n > 0, n > 0, n > 0}};
         }
         // Jump to a test state (teststates/ in the data folder): previous, the chosen one, next, load it.
         case kJump: {
@@ -76,7 +76,7 @@ RowView row(int row, const State& s) {
             const std::string name = n ? s.test_states[size_t(at)] + " (" + std::to_string(at + 1) + "/" +
                                              std::to_string(n) + ")"
                                        : std::string("No states in teststates/");
-            return {"Jump to (test states)", {"<", name, ">", "Load"}, -1, {n > 1, n > 0, n > 1, n > 0}};
+            return {"Jump to (test states)", {"<", name, ">", "Load"}, -1, {n > 1, false, n > 1, n > 0}};
         }
         // Debug: the overlay (live info), the speed, and a debug state slot, a bug report and the log. (The pause, F10
         // pause / run and F7 one frame, is on the keyboard: the paused game thread draws the menu.)
@@ -127,11 +127,12 @@ Action choose(int row, int choice, State& s) {
             const int n = int(s.sandbox_saves.size());
             if (n == 0) a = Action::None;
             else if (choice == 0 || choice == 2) s.sandbox_pick = (std::clamp(s.sandbox_pick, 0, n - 1) + (choice == 0 ? n - 1 : 1)) % n;
-            else a = Action::LoadSandboxSave;  // (the name or Load)
+            else if (choice == 3) a = Action::LoadSandboxSave;  // (Load only: picking, and the count, never load)
+            else a = Action::None;
             break;
         }
         case kSandboxFile1:
-        case kSandboxFile2: a = s.sandbox_saves.empty() ? Action::None : Action::LoadSandboxSave; break;
+        case kSandboxFile2: a = Action::None; break;  // (the files are read-outs)
         case kStates:
             a = choice == 0 ? Action::DevQuickSave : choice == 1 && s.dev_states > 0 ? Action::DevQuickLoad : Action::None;
             break;
@@ -139,7 +140,7 @@ Action choose(int row, int choice, State& s) {
             const int n = int(s.dev_state_labels.size());
             if (n == 0) a = Action::None;
             else if (choice == 0 || choice == 2) s.dev_state = (std::clamp(s.dev_state, 0, n - 1) + (choice == 0 ? n - 1 : 1)) % n;
-            else if (choice == 1 || choice == 3) a = Action::LoadDevState;  // (the name or Load)
+            else if (choice == 3) a = Action::LoadDevState;  // (Load only, not the name)
             else if (choice == 4) a = Action::KeepDevState;
             else if (choice == 5) a = Action::DeleteDevState;
             else a = Action::None;
@@ -149,7 +150,8 @@ Action choose(int row, int choice, State& s) {
             const int n = int(s.test_states.size());
             if (n == 0) a = Action::None;
             else if (choice == 0 || choice == 2) s.test_state = (std::clamp(s.test_state, 0, n - 1) + (choice == 0 ? n - 1 : 1)) % n;
-            else a = Action::LoadTestState;  // (the name or Load)
+            else if (choice == 3) a = Action::LoadTestState;  // (Load only, not the name)
+            else a = Action::None;
             break;
         }
         case kOverlay: s.overlay = choice == 1; break;

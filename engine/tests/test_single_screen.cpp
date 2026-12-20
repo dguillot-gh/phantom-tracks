@@ -239,6 +239,46 @@ static void test_hints() {
     CHECK(std::string_view(single_scene_name(SingleScene::Peek)) == "map peek");
 }
 
+static void test_hint_tap() {
+    const float W = 1920, H = 1080;
+    // The minimap itself is a Map hit, only while it is on and shown (its place is kept when it is not).
+    const SingleViews s = compute_single_views(W, H, SingleScene::Field, k169, 1, true);
+    HintHits hits;
+    add_single_map_hit(s, true, hits);
+    CHECK(hits.count == 1 && hits.at(s.mini.x + s.mini.w / 2, s.mini.y + s.mini.h / 2) == HintAction::Map);
+    HintHits off;
+    add_single_map_hit(s, false, off);
+    const SingleViews unseen = compute_single_views(W, H, SingleScene::Field, k169, 1, false);
+    CHECK(unseen.mini.w > 0 && !unseen.mini_shown);
+    add_single_map_hit(unseen, true, off);
+    CHECK(off.count == 0);
+    // A pill added after it wins where they overlap; the rest of the minimap is still the map's.
+    hits.add({s.mini.x, s.mini.y, 80, 40}, HintAction::Hide);
+    CHECK(hits.at(s.mini.x + 1, s.mini.y + 1) == HintAction::Hide);
+    CHECK(hits.at(s.mini.x + s.mini.w - 1, s.mini.y + s.mini.h - 1) == HintAction::Map);
+    // One finger's tap: Map only, a drag is no tap, another finger is not this one's.
+    HintHits h;
+    h.add({100, 100, 200, 150}, HintAction::Map);
+    h.add({400, 100, 100, 40}, HintAction::Hide);
+    HintTap t;
+    CHECK(!t.down(1, 450, 120, h) && !t.holds(1));  // (Hide: left to the polled press)
+    CHECK(!t.down(1, 10, 10, h));
+    CHECK(t.down(7, 150, 150, h) && t.holds(7) && !t.holds(8));
+    CHECK(!t.down(8, 150, 150, h));  // (a second finger: the zones' or the stylus's, not a second tap)
+    t.move(8, 500, 500, 1000);       // (not this finger: no drag)
+    t.move(7, 170, 150, 1000);       // (a fiftieth of the height exactly: still a tap)
+    CHECK(!t.up(8, 170, 150, 1000) && t.holds(7));
+    CHECK(t.up(7, 170, 150, 1000) && !t.holds(7));
+    CHECK(t.down(7, 150, 150, h));
+    t.move(7, 171, 150, 1000);  // (past it: a drag, even lifted back where it began)
+    CHECK(t.holds(7) && !t.up(7, 150, 150, 1000) && !t.holds(7));
+    CHECK(t.down(7, 150, 150, h));
+    CHECK(!t.up(7, 220, 150, 1000));  // (lifted far away with no move in between)
+    CHECK(t.down(7, 150, 150, h));
+    t.cancel();
+    CHECK(!t.holds(7) && !t.up(7, 150, 150, 1000));
+}
+
 static void test_boards() {
     SingleFrame f;
     f.playing = 1, f.wide_layer = 0, f.board = true;
@@ -285,6 +325,15 @@ static void test_shop() {
     CHECK(close_to(g.u, 1.5f) && close_to(g.ox, 320) && close_to(g.at(100, 10, 20, 30).x, 470));
     CHECK(close_to(shop_row_height(5), 92) && close_to(shop_row_height(8), 460.0f / 8) && close_to(shop_row_height(0), 80));
     CHECK(std::string_view(single_scene_name(SingleScene::Shop)) == "shop");
+    // The rupee in its mark's place: kept to its shape, in the middle, the numbers where they were.
+    Rect r = fit_picture({100, 50, 18, 28}, 10, 16);  // (taller than it is wide: the height decides)
+    CHECK(close_to(r.h, 28) && close_to(r.w, 17.5f) && close_to(r.x, 100.25f) && close_to(r.y, 50));
+    r = fit_picture({100, 50, 18, 28}, 32, 8);  // (wide: the width decides)
+    CHECK(close_to(r.w, 18) && close_to(r.h, 4.5f) && close_to(r.x, 100) && close_to(r.y, 61.75f));
+    r = fit_picture({100, 50, 18, 28}, 9, 14);  // (the box's own shape: the box)
+    CHECK(close_to(r.x, 100) && close_to(r.y, 50) && close_to(r.w, 18) && close_to(r.h, 28));
+    CHECK(fit_picture({100, 50, 18, 28}, 0, 16).w == 0 && fit_picture({100, 50, 18, 28}, 10, 0).h == 0);
+    CHECK(fit_picture({100, 50, 0, 28}, 10, 16).w == 0 && fit_picture({100, 50, 18, -1}, 10, 16).h == 0);
 }
 
 int main() {
@@ -292,6 +341,7 @@ int main() {
     test_shop();
     test_boards();
     test_hints();
+    test_hint_tap();
     test_message_place();
     test_scenes();
     test_field();

@@ -30,6 +30,7 @@ void radial_dead_zone(float& x, float& y, float dead_zone) {
 void VehicleInput::reset() {
     last_buttons_ = 0;
     lt_on_ = rt_on_ = false;
+    look_x_ = look_y_ = 0;
 }
 
 VehicleIntent VehicleInput::blend(const VehicleRaw& raw, float dt) {
@@ -38,7 +39,7 @@ VehicleIntent VehicleInput::blend(const VehicleRaw& raw, float dt) {
 
     uint32_t b = raw.buttons | raw.touch_buttons;
     if (raw.mouse_left) b |= kVbFire;
-    const uint32_t down = b & ~last_buttons_;
+    const uint32_t down = (b & ~last_buttons_) | raw.touch_pressed;
     last_buttons_ = b;
 
     // Steering: the farther of the two sticks, then the digital directions if farther still.
@@ -58,9 +59,17 @@ VehicleIntent VehicleInput::blend(const VehicleRaw& raw, float dt) {
     float rx = raw.rx, ry = raw.ry;
     radial_dead_zone(rx, ry, t.dead_zone);
     const float frames = std::max(0.0f, dt) * 60.0f;
-    in.cam_dx = std::clamp(rx * t.stick_cam_speed * frames + raw.mouse_dx * t.mouse_cam_scale + raw.touch_cam_dx,
+    // Held-position look (the train): the DS camera is a held edge touch, so a right-mouse drag keeps looking
+    // while it is held still, by how far it is from where it went down. Other callers keep plain motion.
+    float mdx = raw.mouse_dx, mdy = raw.mouse_dy;
+    if (raw.mouse_look_hold) {
+        if (raw.mouse_right) look_x_ += raw.mouse_dx, look_y_ += raw.mouse_dy;
+        else look_x_ = look_y_ = 0;
+        mdx = look_x_, mdy = look_y_;
+    }
+    in.cam_dx = std::clamp(rx * t.stick_cam_speed * frames + mdx * t.mouse_cam_scale + raw.touch_cam_dx,
                            -t.cam_max, t.cam_max);
-    in.cam_dy = std::clamp(ry * t.stick_cam_speed * frames + raw.mouse_dy * t.mouse_cam_scale + raw.touch_cam_dy,
+    in.cam_dy = std::clamp(ry * t.stick_cam_speed * frames + mdy * t.mouse_cam_scale + raw.touch_cam_dy,
                            -t.cam_max, t.cam_max);
 
     in.aim_valid = raw.aim_valid;
@@ -81,6 +90,7 @@ VehicleIntent VehicleInput::blend(const VehicleRaw& raw, float dt) {
     in.fire = b & kVbFire, in.whistle = b & kVbWhistle, in.jump = b & kVbJump, in.map = b & kVbMap;
     in.fire_pressed = down & kVbFire, in.whistle_pressed = down & kVbWhistle;
     in.jump_pressed = down & kVbJump, in.map_pressed = down & kVbMap;
+    in.boost = b & kVbBoost, in.menu_pressed = down & kVbMenu, in.touch_down = raw.touch_down;
     return in;
 }
 

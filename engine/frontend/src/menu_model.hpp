@@ -44,17 +44,19 @@ struct MenuState {
     int fixes = 0;             // 3D fixes, bits: 1 fewer seams (GPU renderer), 2 stable textures
     bool interp = false;       // 3D at 60 fps by blending the game's 30 fps 3D (synced with frame_rate > 0)
     int frame_rate = 0;        // 3D frame rate: 0 Off, 1 60, 2 120, 3 144, 4 165, 5 240
+    int cinema_bars = 0;       // Cinema bars on the 3D view: 0 Off, 1 Cutscenes, 2 Always
+    int cinema_dof = 0;        // Depth of field (OpenGL renderer): 0 Off, 1 Cutscenes, 2 Always
     bool compute = false;      // with gpu: the compute-shader renderer (texture filtering is unavailable)
     int language = -1;         // DS firmware language: -1 auto (system locale), 1 EN, 2 FR, 3 DE, 4 IT, 5 ES
     bool europe = false;       // a Europe ROM (AZEP, BKIP): also carries German and Italian
-    bool hd_text = false;      // HD vector dialogue text (Inter Bold TrueType font)
+    bool hd_text = false;      // HD vector dialogue text (RocknRoll One TrueType font)
     bool vsync = true;         // swaps wait for the display's refresh (no tearing)
     int autosave = 0;          // minutes of play between autosaves (0: off; default off)
     bool unpaced = false;      // developer option (testing only): no frame limit; not saved
     bool menu_pause = true;    // the game waits while the menu is open (off: it runs on behind it)
     bool dev_tab = false;      // the DEV tab shown (dev=1 in settings.ini; --dev shows it for one run too)
     bool subtitles = false;    // Top screen dialogue replicated as subtitles on touch screen
-    bool one_camera = true;    // the Single layout's two-screen scenes as one picture ("Two-screen scenes": single_screen.hpp)
+    bool one_camera = false;   // the Single layout's two-screen scenes as one picture ("Two-screen scenes": single_screen.hpp)
     bool minimap = true;       // the screen not shown, small in a corner (minimap.hpp); its row also opens its edit mode
     ntr::ButtonMap buttons = ntr::default_button_map();  // the pad editor's map (Controls: Gamepad buttons, Keyboard keys)
     // The controller in use: its face buttons' own letters (bottom, right, left, top; SDL_GamepadButtonLabel: 1 A, 2 B,
@@ -71,6 +73,7 @@ struct MenuState {
     bool pad_play = true;      // Button actions: the game's actions on the buttons (<game>_actions.hpp)
     int train = 7;             // Spirit Tracks: the train's controls (st_train.hpp), bits: 1 on, 2 reverse detent, 4 queued switches
     bool auto_duet = false;    // Spirit Tracks: the Spirit Flute plays the player's part of a Lokomo duet (st_hooks.hpp)
+    bool auto_blow = true;     // Spirit Tracks: holding the flute's pipes blows by itself (st_hooks.hpp; no microphone)
     int flute_song = 0;        // Spirit Tracks: the song the "Play a song" row plays (FluteSong: while the flute is out)
     int boat = 1;              // Phantom Hourglass: the ship's controls (ph_boat.hpp), bits: 1 on
     // Phantom Hourglass's options (all Off / Normal at first; the USA release's addresses for sailing speed, the free
@@ -78,6 +81,7 @@ struct MenuState {
     int sail_speed = 0;        // Sailing speed: 0 Normal, 1 1.5x, 2 2x
     bool sea_cam_invert = false;  // the sea camera turns the other way (ph_boat.hpp)
     bool free_cam = false;     // the right stick orbits the camera on land
+    bool adventure_menu = false;  // the game's Menu button, Select and the bar's Collection open one menu with tabs
     bool rumble = false;       // the controller rumbles when Link is hurt
     bool action_prompt = false;  // Speak / Read / Lift / Open over what is in front of Link
     int prompt_style = 0;        // ... its look (prompt::Style, action_prompt.hpp)
@@ -162,9 +166,9 @@ enum class Kept { Settings, Session, Nothing, OwnFile };
 // The stable ids of the rows (never an index: rows come and go with the game and the device).
 enum MenuRowId {
     kRowResume, kRowContinue, kRowReport, kRowQuit, kRowLanguage, kRowMenuPause, kRowShip, kRowTrain, kRowTrainDetent, kRowTrainQueue,
-    kRowAutoDuet, kRowFluteSong, kRowLid,
+    kRowAutoDuet, kRowAutoBlow, kRowFluteSong, kRowLid,
     kRowScreen, kRowFullscreen, kRowPicture, kRowHdText, kRowSubtitles, kRowMinimap, kRowMinimapEdit, kRowFps,
-    kRowRenderer, kRowResolution, kRowTextures, kRowFixes, kRowFrameRate, kRowWide,
+    kRowRenderer, kRowResolution, kRowTextures, kRowFixes, kRowFrameRate, kRowWide, kRowCinemaBars, kRowCinemaDof,
     kRowPadMode, kRowPadPlay, kRowStick, kRowPointerSpeed, kRowChoiceSelect, kRowAimMode, kRowAimSpeed, kRowItemHold,
     kRowPadLayout, kRowPadPage, kRowKeyLayout, kRowKeyPage, kRowBindReset,
     kRowPadBind0, kRowPadBindLast = kRowPadBind0 + kDsButtons - 1, kRowPadReset,
@@ -172,7 +176,7 @@ enum MenuRowId {
     kRowDev0, kRowDevLast = kRowDev0 + ntr::dev::kRowCount - 1,
     kRowInfoBuild, kRowInfoRom, kRowInfoFps, kRowInfoButtons, kRowInfoMenu, kRowUnpaced, kRowDevTab,
     kRowSailSpeed, kRowSeaCam, kRowFreeCam, kRowRumble, kRowActionPrompt, kRowButtonText, kRowButtonIcons,
-    kRowZeldaMove, kRowKeyZelda, kRowTwoScreen, kRowPromptStyle,
+    kRowZeldaMove, kRowKeyZelda, kRowTwoScreen, kRowPromptStyle, kRowAdventureMenu,
     kRowAutosave, kRowVsync,
     kMenuRowCount
 };

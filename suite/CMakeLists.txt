@@ -46,6 +46,8 @@ if(ANDROID)
 
   set(NTR_ENGINE_SRC ${NTR_ENGINE_DIR}/frontend/src)
   set(TCC_DIR ${NTR_ENGINE_DIR}/third_party/tinycc)
+  include(${NTR_ENGINE_DIR}/tools/tinycc_id.cmake)  # (NTR_TCC_ID: the object cache's name for TinyCC)
+  ntr_tinycc_id(NTR_TCC_ID ${TCC_DIR})
 
   # 1. Shared on-device builder: libntrbuild.so (recompiler + TinyCC once for both PH and ST)
   set(NTR_GAME_TITLE "Phantom Tracks")
@@ -56,12 +58,12 @@ if(ANDROID)
 
   add_library(ntrbuild SHARED
     ${NTR_ENGINE_SRC}/android_build.cpp
-    ${NTR_ENGINE_SRC}/game_builder.cpp
+    ${NTR_ENGINE_SRC}/game_builder.cpp ${NTR_ENGINE_SRC}/game_compile.cpp
     ${NTR_ENGINE_SRC}/save_pack.cpp
     ${TCC_DIR}/libtcc.c
   )
   set_source_files_properties(${TCC_DIR}/libtcc.c PROPERTIES COMPILE_OPTIONS "-w" COMPILE_DEFINITIONS "ONE_SOURCE=1")
-  target_compile_definitions(ntrbuild PRIVATE NTR_SUITE_BUILD=1)
+  target_compile_definitions(ntrbuild PRIVATE NTR_SUITE_BUILD=1 "NTR_TCC_ID=\"${NTR_TCC_ID}\"")
   target_include_directories(ntrbuild PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/suite_gen ${NTR_ENGINE_SRC} ${TCC_DIR}/config/android ${TCC_DIR})
   target_compile_options(ntrbuild PRIVATE -O2)
   target_link_libraries(ntrbuild PRIVATE ntr_recomp ntr_common log)
@@ -81,6 +83,15 @@ if(ANDROID)
             -D OUTPUT=${PH_HD_FONT_SRC} -D NS=ph -P ${NTR_ENGINE_DIR}/cmake/EmbedFont.cmake
     DEPENDS ${NTR_ENGINE_DIR}/frontend/res/fonts/Inter-Bold.ttf ${NTR_ENGINE_DIR}/cmake/EmbedFont.cmake
     VERBATIM)
+  # The HD dialogue's font (RocknRoll One, SIL OFL 1.1): ph::kHdTextFontData, beside the menu's Inter Bold.
+  set(PH_HD_FONT_SRC_TEXT ${CMAKE_CURRENT_BINARY_DIR}/ph_hd_text_font_data.cpp)
+  add_custom_command(
+    OUTPUT ${PH_HD_FONT_SRC_TEXT}
+    COMMAND ${CMAKE_COMMAND} -D INPUT=${NTR_ENGINE_DIR}/frontend/res/fonts/RocknRollOne-Regular.ttf
+            -D OUTPUT=${PH_HD_FONT_SRC_TEXT} -D NS=ph -D NAME=kHdTextFont -P ${NTR_ENGINE_DIR}/cmake/EmbedFont.cmake
+    DEPENDS ${NTR_ENGINE_DIR}/frontend/res/fonts/RocknRollOne-Regular.ttf ${NTR_ENGINE_DIR}/cmake/EmbedFont.cmake
+    VERBATIM)
+  list(APPEND PH_HD_FONT_SRC ${PH_HD_FONT_SRC_TEXT})
   include(${NTR_ENGINE_DIR}/cmake/ButtonIcons.cmake)
   ntr_button_icons(PH_BUTTON_ICONS_SRC)
 
@@ -91,6 +102,8 @@ if(ANDROID)
     ${PH_DIR}/frontend/src/ph_text.cpp ${NTR_ENGINE_SRC}/bmg_text.cpp ${PH_DIR}/frontend/src/ph_dialogue.cpp ${PH_DIR}/frontend/src/ph_dialogue_rules.cpp ${PH_DIR}/frontend/src/achievements.cpp ${PH_DIR}/frontend/src/ph_actions.cpp ${PH_DIR}/frontend/src/ph_aim.cpp ${PH_DIR}/frontend/src/ph_boat.cpp
     ${PH_DIR}/frontend/src/ph_pad_hooks.cpp ${PH_DIR}/frontend/src/ph_freecam.cpp
     ${PH_DIR}/frontend/src/ph_mapobj.cpp ${PH_DIR}/frontend/src/ph_prompt.cpp
+    ${PH_DIR}/frontend/src/ph_adventure.cpp ${PH_DIR}/frontend/src/ph_adventure_art.cpp
+    ${PH_DIR}/frontend/src/ph_adventure_draw.cpp
     ${PH_HD_FONT_SRC} ${PH_BUTTON_ICONS_SRC}
     ${NTR_ENGINE_SRC}/game_module.cpp ${NTR_ENGINE_SRC}/png.cpp ${NTR_ENGINE_SRC}/android_bridge.cpp
     ${NTR_ENGINE_SRC}/pad_input.cpp ${NTR_ENGINE_SRC}/second_display.cpp ${NTR_ENGINE_SRC}/gl_present.cpp ${NTR_ENGINE_SRC}/ui_text.cpp
@@ -119,6 +132,15 @@ if(ANDROID)
             -D OUTPUT=${ST_HD_FONT_SRC} -D NS=st -P ${NTR_ENGINE_DIR}/cmake/EmbedFont.cmake
     DEPENDS ${NTR_ENGINE_DIR}/frontend/res/fonts/Inter-Bold.ttf ${NTR_ENGINE_DIR}/cmake/EmbedFont.cmake
     VERBATIM)
+  # The HD dialogue's font (RocknRoll One, SIL OFL 1.1): st::kHdTextFontData, beside the menu's Inter Bold.
+  set(ST_HD_FONT_SRC_TEXT ${CMAKE_CURRENT_BINARY_DIR}/st_hd_text_font_data.cpp)
+  add_custom_command(
+    OUTPUT ${ST_HD_FONT_SRC_TEXT}
+    COMMAND ${CMAKE_COMMAND} -D INPUT=${NTR_ENGINE_DIR}/frontend/res/fonts/RocknRollOne-Regular.ttf
+            -D OUTPUT=${ST_HD_FONT_SRC_TEXT} -D NS=st -D NAME=kHdTextFont -P ${NTR_ENGINE_DIR}/cmake/EmbedFont.cmake
+    DEPENDS ${NTR_ENGINE_DIR}/frontend/res/fonts/RocknRollOne-Regular.ttf ${NTR_ENGINE_DIR}/cmake/EmbedFont.cmake
+    VERBATIM)
+  list(APPEND ST_HD_FONT_SRC ${ST_HD_FONT_SRC_TEXT})
   include(${NTR_ENGINE_DIR}/cmake/ButtonIcons.cmake)
   ntr_button_icons(ST_BUTTON_ICONS_SRC)
 

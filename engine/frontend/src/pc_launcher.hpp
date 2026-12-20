@@ -44,6 +44,7 @@ enum class Action {
     OpenControllerMap,
     CloseControllerMap,
     ToggleMusic,
+    MakePortable,
 };
 
 enum class Category {
@@ -116,6 +117,9 @@ struct View {
     std::string rom_note;  // shown under the ROM line, in the warning colour
     std::string game_line;
     std::string data_dir;
+    std::string portable_line;       // Settings > Files > Portable copy (suite_paths.hpp)
+    bool can_make_portable = false;  // (the per-user folder is in use, or a portable copy did not finish)
+    std::string portable_button = "Make portable";  // ("Copy again" when a copy did not finish)
     std::string resume_time;
     bool can_play = false;
     bool old_build = false;  // (with can_play: another version built the game, Play builds it again)
@@ -157,12 +161,12 @@ struct View {
     bool splash_pending = false;
     bool splash_fade = false;       // reduced motion
     bool continue_picture = false;  // opt-in, default off (standalone)
+    int launcher_layout = 0;  // launcher_layout: 0 Original (default), 1 Side by side, suite two games only
     const unsigned char* mark_png = nullptr;  // shape-drawn hourglass mark
     size_t mark_png_size = 0;
     // 0 = no music hint, 1 = on, 2 = off, 3 = making; read live when set.
     std::function<int()> music_hint;
     std::function<void(View&)> refresh_update;  // live updater state, polled in run()
-    std::function<void()> on_navigate;   // the provisional fairy, when asked for
     std::function<void()> on_splash_done;  // optional; the intro plays on every open
 };
 
@@ -194,9 +198,11 @@ public:
     int active_category() const { return category_; }
     void hide();
     void show();
+    // Back from a game: the controllers again from scratch (see the .cpp).
+    void reopen_pads();
     // Headless screenshots (dummy video + software renderer): one composed
     // frame of a synthetic view to a PNG, splash time injected, no GUI.
-    bool capture(View& view, int page, const std::string& path, double splash_t = -1, bool fade_only = false, int category = -1);
+    bool capture(View& view, int page, const std::string& path, double splash_t = -1, bool fade_only = false, int category = -1, int window_w = 1280, int controls_mode = -1);
 
 private:
     struct Fonts;
@@ -231,7 +237,23 @@ private:
     std::vector<Stop> layout(const View& view) const;
     void draw(const View& view, const std::vector<Stop>& stops, bool present = true);
     bool suite(const View& view) const;
+    void rail_stops(const View& view, std::vector<Stop>& stops) const;
+    bool side_page() const;  // Settings, About or the controller map
+    Action to_side_page(int page);
+    // Page moves, all through launcher_ux::PageNav so no two pages can point at each other.
+    launcher_ux::PageNav page_nav() const;
+    void set_page_nav(const launcher_ux::PageNav& nav);
+    void nav_home();
+    void nav_game();
+    void nav_options();
+    void nav_side(int page);
+    void nav_map();
+    void nav_back();
     void draw_picker(const View& view, const std::vector<Stop>& stops);
+    void draw_side_by_side(const View& view, const std::vector<Stop>& stops);
+    bool side_by_side_home(const View& view) const;
+    double picker_travel(const View& view) const;  // seam raw 0..1, retargeted
+    double sbs_width(const View& view) const;  // wider slanted canvas, else 1280
     void draw_game_page(const View& view, const std::vector<Stop>& stops);
     void draw_launcher_options(const View& view, const std::vector<Stop>& stops);
     void draw_pc_rail(const View& view, const std::vector<Stop>& stops);
@@ -245,7 +267,6 @@ private:
     std::vector<Stop> layout_suite(const View& view) const;
     std::vector<int> launcher_rows(const View& view) const;
     Action suite_key(View& view, int code);  // launcher_ux pages: one input vocabulary
-    void navigated(const View& view);
     void draw_background(const View& view);
     void draw_splash(const View& view);
     SDL_Texture* ensure_file_texture(const std::string& path,int* w,int* h);
@@ -268,6 +289,11 @@ private:
     Action activate(View& view, const std::vector<Stop>& stops, int index);
     Action move(View& view, const std::vector<Stop>& stops, int dy, int dx);
     void focus_default(const std::vector<Stop>& stops);
+    // The Settings card's scrolled rows (page 1): only the rows in view are stops, so scrolling changes which stop
+    // an index names. These keep the focus on the row the player is on.
+    bool body_stop(const Stop& s) const;
+    void scroll_settings(View& view, float new_scroll, int dy);
+    void show_focus(View& view);
     void fit_window();
     void pack_font(float scale);
     uint32_t active_accent(const View& view) const;
@@ -282,11 +308,18 @@ private:
     size_t font_size_ = 0;
     float w_ = 960, h_ = 600;
     std::vector<SDL_Gamepad*> pads_;
+    launcher_ux::PadEcho pad_echo_;  // one press, one action: a controller Windows shows twice (launcher_ux_logic.hpp)
+    void open_pad(SDL_JoystickID id);
     int page_ = 0;       // 0 = Hero, 1 = Settings, 2 = About, 3 = Controller Mapping
     int category_ = 0;   // Category 0..6
-    float scroll_y_ = 0; // Settings card scroll offset
+    float scroll_y_ = 0; // the Settings or About card scroll offset
     float max_scroll_ = 0;
     int focus_ = -1, hover_ = -1;
+    // A press on the Settings or About card's scrolled part (a finger or the mouse): dragged, it scrolls the card;
+    // let go without moving, it acts on the row it went down on (so a drag that starts on a toggle never flips it).
+    bool drag_on_ = false, drag_moved_ = false;
+    float drag_y0_ = 0, drag_scroll0_ = 0;
+    int drag_stop_ = -1;
     int listening_ds_ = -1;
     int listening_extra_ = -1;  // 0 = blow_key, 1 = lid_key
     bool listening_key_ = false;
@@ -307,10 +340,19 @@ private:
     std::vector<PictureTex> pictures_;  // both games' continue pictures
     float smooth_build_pct_ = 0.0f;
     bool suite_canvas_ = false;  // 1280x720 design units, scaled whole
-    int game_row_ = 0, opt_row_ = 0, return_page_ = 0, options_from_ = 0;
+    int game_row_ = 0, opt_row_ = 0;
+    // The launcher_ux::PageNav state beside page_, changed only by its methods: return_page_ is where Settings
+    // and About go back to, options_from_ where Launcher options does (Home or a game's page, nothing else),
+    // map_return_ the page that opened the controller map. Kept apart on purpose: sharing the map's with
+    // Settings' left Settings going back to itself, with no way home by Esc or B.
+    int return_page_ = 0, options_from_ = 0, map_return_ = 1;
     uint64_t stick_ready_ = 0;
     std::string note_;
     bool splash_swallow_ = false;  // the skip press, until released
+    // The slanted seam's travel, kept across the view rebuild a selection
+    // causes so it moves from where it actually was (mutable: layout is const).
+    mutable double picker_from_ = 0, picker_to_ = -1;
+    mutable uint64_t picker_start_ = 0;
 };
 
 }  // namespace ntr::launcher

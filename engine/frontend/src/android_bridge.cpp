@@ -93,6 +93,10 @@ extern "C" JNIEXPORT jint JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeVehicleMode)(JN
     return ntr::pad::vehicle_mode.load();
 }
 
+extern "C" JNIEXPORT jboolean JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeVehicleZonesOn)(JNIEnv*, jclass) {
+    return ntr::pad::vehicle_zones_on.load() ? JNI_TRUE : JNI_FALSE;
+}
+
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetVehicleOverlay)(JNIEnv*, jclass, jint scale,
                                                                                     jint opacity, jint flags) {
     ntr::pad::vehicle_scale.store(scale >= 50 && scale <= 200 ? int(scale) : 100);
@@ -224,6 +228,11 @@ extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetFrameRate)(J
     ntr::pad::interpolate.store(idx > 0 ? 1 : 0);
 }
 
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetCinema)(JNIEnv*, jclass, jint bars, jint dof) {
+    ntr::pad::cinema_bars.store(std::clamp(int(bars), 0, 2));
+    ntr::pad::cinema_dof.store(std::clamp(int(dof), 0, 2));
+}
+
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetSailSpeed)(JNIEnv*, jclass, jint speed) {
     ntr::pad::sail_speed.store(std::clamp(int(speed), 0, 2));
 }
@@ -234,6 +243,17 @@ extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetSeaCamInvert
 
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetFreeCam)(JNIEnv*, jclass, jboolean on) {
     ntr::pad::free_cam.store(on != JNI_FALSE ? 1 : 0);
+}
+
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetAdventureMenu)(JNIEnv*, jclass, jboolean on) {
+    ntr::pad::adventure_menu.store(on != JNI_FALSE ? 1 : 0);
+}
+
+// Back with a menu the game draws open (the adventure menu): it closes that menu (true), else false.
+extern "C" JNIEXPORT jboolean JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeOverlayBack)(JNIEnv*, jclass) {
+    if (!ntr::pad::overlay_open.load()) return JNI_FALSE;
+    ntr::pad::overlay_back.store(true);
+    return JNI_TRUE;
 }
 
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetRumble)(JNIEnv*, jclass, jboolean on) {
@@ -302,6 +322,10 @@ extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetFluteSingleS
 
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetFluteAutoDuet)(JNIEnv*, jclass, jboolean on) {
     ntr::pad::flute_auto_duet.store(on != JNI_FALSE);
+}
+
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetFluteAutoBlow)(JNIEnv*, jclass, jboolean on) {
+    ntr::pad::flute_auto_blow.store(on != JNI_FALSE);
 }
 
 extern "C" JNIEXPORT jboolean JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeResumeDone)(JNIEnv*, jclass) {

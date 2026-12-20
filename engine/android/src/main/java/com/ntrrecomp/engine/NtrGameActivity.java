@@ -117,6 +117,12 @@ public class NtrGameActivity extends SDLActivity {
             args.add("--frame-rate");
             args.add(ScopedPrefs.FRAME_RATE_ARGS[frameRate]);
         }
+        final int cinemaBars = ScopedPrefs.getCinemaBars(prefs);
+        final int cinemaDof = ScopedPrefs.getCinemaDof(prefs);
+        if (cinemaBars > 0 || cinemaDof > 0) {
+            args.add("--cinema");
+            args.add(cinemaBars + ":" + cinemaDof);
+        }
         // Developer option (the launcher's Settings, Developer): the frame timing log in log.txt too (perf_log.hpp).
         if (prefs.getBoolean("perf_log", false)) args.add("--perf-log");
         return args.toArray(new String[0]);
@@ -216,7 +222,7 @@ public class NtrGameActivity extends SDLActivity {
         NativeInput.nativeSetSmooth(prefs.getBoolean("smooth", false));
         NativeInput.nativeSetHdText(prefs.getBoolean("hd_text", false));
         NativeInput.nativeSetSubtitles(prefs.getBoolean("subtitles", false));
-        NativeInput.nativeSetOneCamera(prefs.getBoolean("one_camera", true));
+        NativeInput.nativeSetOneCamera(prefs.getBoolean("one_camera", false));
         NativeInput.nativeSetPadPlay(prefs.getBoolean("pad_play", true));
         if (c.trainControls) GameMenu.sendTrainOptions(prefs);
         if (c.trainControls) NativeInput.nativeSetZeldaMove(prefs.getInt("zelda_move", 0));  // (Phantom Zelda)
@@ -231,6 +237,7 @@ public class NtrGameActivity extends SDLActivity {
         NativeInput.nativeSetPointerSpeed(prefs.getInt("pointer_speed", 1));
         NativeInput.nativeSetChoiceSelect(prefs.getBoolean("choice_select", true));
         if (c.trainControls) NativeInput.nativeSetFluteAutoDuet(pad.autoDuet());
+        if (c.trainControls) NativeInput.nativeSetFluteAutoBlow(pad.autoBlow());
         final InputManager inputs = (InputManager) getSystemService(INPUT_SERVICE);
         if (inputs != null) inputs.registerInputDeviceListener(new InputManager.InputDeviceListener() {
             @Override public void onInputDeviceAdded(int id) { }
@@ -248,10 +255,12 @@ public class NtrGameActivity extends SDLActivity {
         }
         NativeInput.nativeSetTextures(ScopedPrefs.getTexFilter(prefs));
         NativeInput.nativeSetFrameRate(ScopedPrefs.getFrameRate(prefs));
+        NativeInput.nativeSetCinema(ScopedPrefs.getCinemaBars(prefs), ScopedPrefs.getCinemaDof(prefs));
         if (c.boatControls) {
             NativeInput.nativeSetSailSpeed(prefs.getInt("sail_speed", 0));
             NativeInput.nativeSetSeaCamInvert(prefs.getBoolean("sea_cam_invert", false));
             NativeInput.nativeSetFreeCam(prefs.getBoolean("free_cam", false));
+            NativeInput.nativeSetAdventureMenu(prefs.getBoolean("adventure_menu", false));
             NativeInput.nativeSetRumble(prefs.getBoolean("rumble", false));
         }
         NativeInput.nativeSetActionPrompt(prefs.getBoolean("action_prompt", false));  // (both games)
@@ -432,9 +441,30 @@ public class NtrGameActivity extends SDLActivity {
     private boolean startDown, selectDown;
     private int menuStickDirection;  // the stick's or hat's last direction in the menu (dx * 3 + dy)
     private boolean startAlone;      // Start went down in the menu without Select: its release closes the menu
+    // L3 (as on PC): let go within L3_HOLD_MS, the other screen; held that long, the minimap on / off.
+    private static final long L3_HOLD_MS = 500;
+    private boolean l3Waiting;
+    private final Runnable l3Hold = () -> {
+        if (!l3Waiting || pad == null) return;
+        l3Waiting = false;
+        if (menu == null || !menu.isOpen()) pad.toggleMinimap();
+    };
+
+    private boolean overlayBackDown;  // (the Back press that closed the adventure menu: its release is kept too)
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        // Back while a menu the game draws is open (the adventure menu) closes it. Here, before SDL takes the key
+        // (SDLSurface keeps a keyboard's Back for itself: onBackPressed() is not reached).
+        if (event.getKeyCode() == KeyEvent.KEYCODE_BACK && (menu == null || !menu.isOpen())) {
+            if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+                overlayBackDown = NativeInput.nativeOverlayBack();
+                if (overlayBackDown) return true;
+            } else if (overlayBackDown) {
+                if (event.getAction() == KeyEvent.ACTION_UP) overlayBackDown = false;
+                return true;
+            }
+        }
         final boolean controller = fromController(event);
         if (pad != null && event.getKeyCode() != KeyEvent.KEYCODE_BACK && controller) pad.hideForController();
         if (controller && menu != null) {
@@ -451,8 +481,20 @@ public class NtrGameActivity extends SDLActivity {
                 // changes nothing there.)
                 return true;
             }
-            if (key == KeyEvent.KEYCODE_BUTTON_THUMBL && down && event.getRepeatCount() == 0 && !menu.isOpen() && pad != null)
-                pad.swapScreens();  // L3: the other screen, as on PC
+            if (key == KeyEvent.KEYCODE_BUTTON_THUMBL && pad != null) {  // L3, as on PC: a tap the other screen, a hold the minimap
+                if (down && event.getRepeatCount() == 0 && !menu.isOpen()) {
+                    l3Waiting = true;
+                    pad.postDelayed(l3Hold, L3_HOLD_MS);
+                } else if (!down && l3Waiting) {
+                    l3Waiting = false;
+                    pad.removeCallbacks(l3Hold);
+                    if (!menu.isOpen()) pad.swapScreens();
+                }
+            }
+            if (key == KeyEvent.KEYCODE_BUTTON_THUMBR && down && l3Waiting) {  // (L3 + R3 is a shout: neither)
+                l3Waiting = false;
+                pad.removeCallbacks(l3Hold);
+            }
             if (menu.isOpen()) {
                 // (key ups still reach the game too, so a button held when the menu opened is let go there)
                 if (!down) super.dispatchKeyEvent(event);
@@ -551,6 +593,7 @@ public class NtrGameActivity extends SDLActivity {
             menu.back();
             return;
         }
+        if (NativeInput.nativeOverlayBack()) return;  // (and a menu the game draws: the adventure menu)
         if (pad != null && pad.isEditing()) {  // and the layout editor (keeping what was moved)
             pad.stopEditing();
             return;

@@ -266,4 +266,85 @@ private:
     float x0_ = 0, y0_ = 0, dist0_ = 1;
 };
 
+
+// A minimap whose default place is the layout's own, not the corner above (the Single layout's, larger, at the
+// picture's top right or the train's left): the same drag, pinch, corner resize and thresholds as the other
+// layouts' (MapMouse, MapFingers), starting from where it is shown. A tap or click is Swap and leaves the place
+// as it was, so an unmoved minimap keeps following the scene (at sea, on the train); a drag commits a custom
+// place in the same model and format as the other minimap's, kept apart so the two layouts do not move each other.
+class PlacedMap {
+public:
+    bool active() const { return mouse_.active() || fingers_.active(); }
+    bool holds(uint64_t id) const { return fingers_.holds(id); }
+
+    // Where it is drawn: the custom place, kept on screen, or the layout's own.
+    static Rect rect(const MapPlace& place, const Rect& own, float win_w, float win_h, float aspect) {
+        return place.custom && own.w > 0 ? minimap::rect(place, win_w, win_h, aspect) : own;
+    }
+    // The place a shown rectangle is, spelled out in the model (its centre, its size against the default's).
+    static MapPlace place_of(const Rect& shown, float win_w, float win_h, float aspect) {
+        return minimap::clamp(minimap::at(shown.x + shown.w / 2, shown.y + shown.h / 2,
+                                          win_h > 0 ? shown.h / (win_h * minimap::kHeight) : 1.0f, win_w, win_h),
+                              win_w, win_h, aspect);
+    }
+
+    bool finger_down(uint64_t id, float x, float y, const Rect& shown, MapPlace& place, float win_w, float win_h,
+                     float aspect) {
+        if (mouse_.active()) return false;
+        if (!fingers_.active()) {
+            if (!shown.contains(x, y) || shown.w <= 0) return false;
+            was_ = place;
+            if (!place.custom) place = place_of(shown, win_w, win_h, aspect);
+        }
+        if (fingers_.down(id, x, y, shown, place, win_w, win_h, aspect)) return true;
+        place = was_;
+        return false;
+    }
+    MapAction finger_move(uint64_t id, float x, float y, MapPlace& place, float win_w, float win_h, float aspect) {
+        return fingers_.move(id, x, y, place, win_w, win_h, aspect);
+    }
+    MapAction finger_up(uint64_t id, MapPlace& place, float win_w, float win_h, float aspect) {
+        const MapAction a = fingers_.up(id, place, win_w, win_h, aspect);
+        if (a == MapAction::Swap) place = was_;
+        return a;
+    }
+    void finger_cancel(MapPlace& place) {
+        fingers_.cancel(place);
+        place = was_;
+    }
+    bool mouse_down(float x, float y, const Rect& shown, MapPlace& place, float win_w, float win_h, float aspect) {
+        if (fingers_.active() || !shown.contains(x, y) || shown.w <= 0) return false;
+        was_ = place;
+        if (!place.custom) place = place_of(shown, win_w, win_h, aspect);
+        if (mouse_.down(x, y, shown, place, win_w, win_h, aspect)) return true;
+        place = was_;
+        return false;
+    }
+    MapAction mouse_move(float x, float y, MapPlace& place, float win_w, float win_h, float aspect) {
+        return mouse_.move(x, y, place, win_w, win_h, aspect);
+    }
+    MapAction mouse_up(MapPlace& place) {
+        const MapAction a = mouse_.up();
+        if (a == MapAction::Swap) place = was_;
+        return a;
+    }
+    void cancel(MapPlace& place) {
+        mouse_.cancel(place);
+        fingers_.cancel(place);
+        if (active()) return;
+        place = was_;
+    }
+    // The wheel on it: sized about its centre, from where it is shown.
+    static MapPlace wheeled(const Rect& shown, const MapPlace& place, float factor, float win_w, float win_h,
+                            float aspect) {
+        return minimap::scaled(place.custom ? place : place_of(shown, win_w, win_h, aspect), factor, win_w, win_h,
+                               aspect);
+    }
+
+private:
+    MapMouse mouse_;
+    MapFingers fingers_;
+    MapPlace was_;
+};
+
 }  // namespace ntr

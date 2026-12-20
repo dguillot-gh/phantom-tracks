@@ -100,6 +100,7 @@ final class LauncherLook {
     static final class HeroState {
         boolean hasRom;
         boolean hasModule;
+        boolean moduleStale;  // built by an older app install: selecting it rebuilds it
         boolean hasResume;
         String resumeTime;
         String romSummary;
@@ -205,8 +206,10 @@ final class LauncherLook {
     }
 
     boolean handleBack() {
-        if (page != PAGE_CONTROLLER_MAP) return false;
-        if (selectedDsBtn >= 0) {
+        if (page == PAGE_HERO) return false;
+        if (page == PAGE_SETTINGS || page == PAGE_ABOUT) {
+            page = PAGE_HERO;  // cfg still holds the last selected game
+        } else if (selectedDsBtn >= 0) {
             selectedDsBtn = -1;
         } else {
             page = PAGE_SETTINGS;
@@ -313,8 +316,10 @@ final class LauncherLook {
                 final boolean hasRom = new File(gf, g.romRelPath).isFile();
                 final boolean hasMod = !g.shell || new File(gf, "game/" + g.moduleLibName).isFile();
                 final boolean active = (page == PAGE_HERO && g == cfg);
-                final String status = (hasRom && hasMod) ? "Ready" : hasRom ? "Needs build" : "ROM required";
-                final int dotColor = (hasRom && hasMod) ? GOOD : hasRom ? WARN : DIM;
+                final int st = LauncherUx.gameStatus(hasRom, hasMod, GameBuilder.moduleStale(a, g));
+                final String status = LauncherUx.gameStatusLabel(st);
+                final int dotColor = st == LauncherUx.STATUS_READY ? GOOD
+                        : st == LauncherUx.STATUS_ROM_REQUIRED ? DIM : WARN;
                 rail.addView(navItem(g.shortTitle, status, active, g.accentColor, dotColor, g.gameId, () -> {
                     page = PAGE_HERO;
                     host.onSelectGame(g);
@@ -516,9 +521,10 @@ final class LauncherLook {
         }
 
         // Status pill
-        final String statusTxt = (hs.hasRom && hs.hasModule) ? "Ready"
-                : hs.hasRom ? "Needs build" : "ROM required";
-        final int statusCol = (hs.hasRom && hs.hasModule) ? GOOD : hs.hasRom ? WARN : MUTED;
+        final int status = LauncherUx.gameStatus(hs.hasRom, hs.hasModule, hs.moduleStale);
+        final String statusTxt = LauncherUx.gameStatusLabel(status);
+        final int statusCol = status == LauncherUx.STATUS_READY ? GOOD
+                : status == LauncherUx.STATUS_ROM_REQUIRED ? MUTED : WARN;
         final TextView pill = text("  \u2022  " + statusTxt + "  ", 11, statusCol, true);
         pill.setPadding(dp(8), dp(4), dp(8), dp(4));
         pill.setBackground(pillDrawable(CARD, BORDER, 12));
@@ -660,8 +666,10 @@ final class LauncherLook {
                 final File gf = GameRegistry.filesDir(a, g);
                 final boolean hasRom = new File(gf, g.romRelPath).isFile();
                 final boolean hasMod = !g.shell || new File(gf, "game/" + g.moduleLibName).isFile();
-                status[i] = hasRom && hasMod ? "Ready" : hasRom ? "Needs build" : "ROM required";
-                statusColour[i] = hasRom && hasMod ? 0xFF96E2AA : hasRom ? 0xFFFFE2A0 : 0xFFFFAA92;
+                final int st = LauncherUx.gameStatus(hasRom, hasMod, GameBuilder.moduleStale(a, g));
+                status[i] = LauncherUx.gameStatusLabel(st);
+                statusColour[i] = st == LauncherUx.STATUS_READY ? 0xFF96E2AA
+                        : st == LauncherUx.STATUS_ROM_REQUIRED ? 0xFFFFAA92 : 0xFFFFE2A0;
             }
         }
 
@@ -1046,6 +1054,10 @@ final class LauncherLook {
                     ScopedPrefs.putBoolean(a, registry, settingsScope, "free_cam", v);
                     host.onRefresh();
                 });
+                toggleRow(rows, "Adventure menu (PH)", sp.getBoolean("adventure_menu", false), accent, v -> {
+                    ScopedPrefs.putBoolean(a, registry, settingsScope, "adventure_menu", v);
+                    host.onRefresh();
+                });
                 toggleRow(rows, "Rumble (PH)", sp.getBoolean("rumble", false), accent, v -> {
                     ScopedPrefs.putBoolean(a, registry, settingsScope, "rumble", v);
                     host.onRefresh();
@@ -1130,17 +1142,22 @@ final class LauncherLook {
                     ux.edit().putInt(LauncherUx.KEY_VOLUME, Math.min(10, volume + 1)).apply();
                     host.onRefresh();
                 });
-                final int sounds = LauncherUx.clampSounds(ux.getInt(LauncherUx.KEY_LAUNCHER_SOUNDS, 0));
-                final String[] soundNames = {"Off", "On", "Try the fairy"};
-                stepperRow(rows, "Launcher sounds", soundNames[sounds], accent, () -> {
-                    ux.edit().putInt(LauncherUx.KEY_LAUNCHER_SOUNDS, (sounds + 2) % 3).apply();
+                final int launchSound = LauncherUx.launchRowChoice(
+                        ux.getInt(LauncherUx.KEY_LAUNCHER_SOUNDS, 0),
+                        ux.getInt(LauncherUx.KEY_LAUNCH_SOUND, LauncherUx.LAUNCH_PUZZLE));
+                final String[] launchNames = {"Puzzle solved", "Item get", "Small item",
+                        "Heart container", "Gem", "Off"};
+                final java.util.function.IntConsumer writeLaunchSound = choice -> {
+                    ux.edit().putInt(LauncherUx.KEY_LAUNCHER_SOUNDS,
+                                    choice == LauncherUx.LAUNCH_OFF ? 0 : 1)
+                            .putInt(LauncherUx.KEY_LAUNCH_SOUND, choice).apply();
                     host.onRefresh();
-                }, () -> {
-                    ux.edit().putInt(LauncherUx.KEY_LAUNCHER_SOUNDS, (sounds + 1) % 3).apply();
-                    host.onRefresh();
-                });
-                final TextView sh2 = text("Provisional sounds from your own ROM, in memory only. Puzzle jingle on Play/Resume; "
-                        + "the fairy is a candidate to hear on game select.", 11, MUTED, false);
+                };
+                stepperRow(rows, "Launch sound", launchNames[launchSound], accent,
+                        () -> writeLaunchSound.accept((launchSound + 5) % 6),
+                        () -> writeLaunchSound.accept((launchSound + 1) % 6));
+                final TextView sh2 = text("On Play, Start and Resume only, from that game's own ROM, "
+                        + "in memory only. The game starts when it ends.", 11, MUTED, false);
                 sh2.setPadding(0, 0, 0, dp(6));
                 rows.addView(sh2);
             }
@@ -1191,7 +1208,8 @@ final class LauncherLook {
                     hs.hasRom ? host::onGameRom : host::onPickRom);
             actionRow(rows, "Save file (.sav)", "Import or export battery save", "Manage", accent, host::onSaveFile);
             if (cfg.shell && hs.hasRom && hs.hasModule) {
-                actionRow(rows, "Compiled game binary", hs.hasModule ? "Built" : "Not built", "Rebuild", accent,
+                actionRow(rows, "Compiled game binary",
+                        hs.moduleStale ? "Needs update" : "Built", "Rebuild", accent,
                         host::onBuildGame);
             }
             if (registry.isSuite() && hs.hasRom) {
@@ -1468,7 +1486,8 @@ final class LauncherLook {
                 {"melonDS (GPLv3)", "ARM7, GPU, and audio core emulation"},
                 {"SDL3", "Cross-platform windowing, rendering, and input"},
                 {"TinyCC", "Embedded runtime C compiler for ROM modules"},
-                {"Inter Font", "UI and HD dialogue typography"},
+                {"Inter Font", "UI typography"},
+                {"RocknRoll One Font", "HD dialogue typography"},
                 {"stb_truetype", "Single-header TrueType font rasterizer"},
         };
         for (String[] c : credits) {
@@ -1495,8 +1514,65 @@ final class LauncherLook {
             grid.addView(right, new LinearLayout.LayoutParams(-1, -2));
         }
         wrap.addView(grid);
+
+        // Contributor credits below the grid, inside the same scroll view.
+        // The version, GitHub and bug rows above stay separate from the credits,
+        // so updating credits never touches settings or version logic. The
+        // repository LICENSE and NOTICE files are the detailed source of truth.
+        aboutCard(wrap, "Project and contributors", new String[][]{
+                {"dguillot-gh", "Creator and maintainer, the shared engine, both games, and most of everything else."},
+                {"Eladerino", "Performance work, controller and touch controls, menus, the launcher features, and the Switch port."},
+                {"chouette-cc", "Language selection, European release support, HD dialogue text, and achievements."},
+                {"Krutonium", "Linux and Nix builds, and button-controls ROM support."},
+                {"CyrosX", "macOS support and the unified build workflows."},
+                {"Juevan", "Brazilian Portuguese release support, subtitles, and HD text fixes."},
+                {"Vizpok", "A lot of PC improvement work, still being ported over."},
+        }, null);
+        aboutCard(wrap, "Built on earlier work", new String[][]{
+                {"JonathanDC64", "FFCCEOT-Recomp, whose game-agnostic recompiler and DS runtime this engine grew from."},
+                {"LinkFarore", "PH-PC-Recomp and ST-PC-Recomp, an inspiration for this project and the origin of a long list of features and methods, credited part by part in the NOTICE files."},
+                {"zeldaret", "The zeldaret/ph and zeldaret/st decompilation projects, for names and other facts."},
+                {"melonDS", "For the parts of the DS that are not recompiled."},
+        }, null);
+        aboutCard(wrap, "Open source parts", new String[][]{
+                {"Libraries and tools", "TinyCC, LLVM clang and lld, SDL, stb, font8x8, hqx, Hyllian's xBR work, the Inter and RocknRoll One fonts, and Kenney's Input Prompts."},
+                {"Android and Windows compiler builds", "Work from Termux and llvm-mingw, with libxml2, zlib, Zstandard, libffi and GNU libiconv."},
+        }, "This is an unofficial fan project. It is not made by, affiliated with or endorsed by Nintendo. "
+                + "No game code, art, music or other game data comes with this program. Each game is built on "
+                + "your own device from your own copy, and anything you build from your copy should stay yours.\n\n"
+                + "Phantom Tracks is free software under GPL-3.0. The LICENSE and NOTICE files in the repository "
+                + "list every part, where it came from, and its licence.\n\n"
+                + "Thank you to everyone who tested builds, reported bugs, and told us plainly when something felt wrong.");
         sv.addView(wrap);
         return sv;
+    }
+
+    /** One full-width About credits card: a title, name and description rows, and an optional note. */
+    private void aboutCard(LinearLayout parent, String title, String[][] rows, String note) {
+        final LinearLayout card = new LinearLayout(a);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(pillDrawable(CARD, BORDER, 12));
+        card.setPadding(dp(16), dp(16), dp(16), dp(16));
+        card.addView(text(title, 15, TEXT, true));
+        for (String[] row : rows) {
+            final LinearLayout r = new LinearLayout(a);
+            r.setOrientation(LinearLayout.VERTICAL);
+            r.setBackground(pillDrawable(BG, BORDER, 8));
+            r.setPadding(dp(10), dp(8), dp(10), dp(8));
+            final LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
+            rlp.setMargins(0, dp(8), 0, 0);
+            r.addView(text(row[0], 13, TEXT, true));
+            r.addView(text(row[1], 11, MUTED, false));
+            card.addView(r, rlp);
+        }
+        if (note != null) {
+            final TextView n = text(note, 11, MUTED, false);
+            n.setPadding(0, dp(10), 0, 0);
+            card.addView(n);
+        }
+        final LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-1, -2);
+        clp.setMargins(0, dp(12), 0, 0);
+        parent.addView(card, clp);
     }
 
     // ---- Settings Row Helpers ---------------------------------------------------------------------------------------

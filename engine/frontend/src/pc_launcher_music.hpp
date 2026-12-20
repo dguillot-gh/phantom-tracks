@@ -31,20 +31,31 @@ public:
     // Before a game spawns: silence now, and no late render or jingle can
     // resurrect (the generation gate). ensure() on return starts it again.
     void stop();
-    void trigger_puzzle();                    // provisional archive 0 entry 1
-    void trigger_nav(std::filesystem::path ph_rom);  // provisional fairy candidate, PH archive 0 entry 29
+    // The chosen launch jingle (launcher_ux::kLaunch*), made ahead of time
+    // in memory so Play does not wait on a render; the same want again is a
+    // no-op. Then, on Play/Continue: the music stops, the jingle gets a
+    // short head start with the launcher still in front, and the caller
+    // spawns the game while the rest rings out over it, stopping the
+    // stream when the game returns. The samples are in hand before any of
+    // that, which is the fix for the jingle that never sounded on PC: it
+    // used to start an asynchronous render and stop() destroyed the
+    // stream a moment later, before a sample was heard. True only when a
+    // jingle is actually playing, so the caller knows not to stop() it.
+    // Off, no ROM, zero volume, no audio device or any failure: false,
+    // and no delay.
+    void preload_launch(std::filesystem::path rom, std::string game, int choice);
+    bool launch_jingle(std::filesystem::path rom, std::string game, int choice);
 private:
     static void SDLCALL callback(void* self, SDL_AudioStream* stream, int additional, int total);
     void open_stream();
     void load(Want want, uint64_t generation);
-    void shot(std::filesystem::path rom, int entry, double gain);
     std::mutex lock_;
     std::string key_;
-    std::filesystem::path rom_;
-    std::vector<int16_t> samples_, shot_;
+    std::vector<int16_t> samples_, shot_, launch_cache_;
+    std::string launch_key_, launch_pending_;
     size_t at_ = 0, loop_ = 0, shot_at_ = 0;
     double gain_ = 0, target_ = 0, volume_ = .64, shot_gain_ = 1;
-    launcher_ux::ShotGate gate_, shot_gate_;
+    launcher_ux::ShotGate gate_;
     std::atomic<Status> status_{Status::None};
     SDL_AudioStream* stream_ = nullptr;
 };

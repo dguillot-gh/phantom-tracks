@@ -3,8 +3,10 @@ package com.ntrrecomp.engine;
 import android.content.Context;
 import android.content.res.AssetManager;
 
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.FileReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -101,6 +103,24 @@ public final class GameBuilder {
     }
 
     static void stamp(Context c) { stamp(c, GameConfig.of(c)); }
+
+    /** True when the app was updated since this game was built (the new engine needs the game
+     *  built again): game/built-for.txt no longer matches this app install. A module without a
+     *  stamp (copied in by the PC scripts, or built before stamps) is taken as current, and so
+     *  is one whose stamp cannot be read. The one stale check: the launcher status and the
+     *  rebuild on select both ask here, so they can never disagree. */
+    static boolean moduleStale(Context c, GameConfig cfg) {
+        if (!cfg.shell) return false;
+        final File dir = GameRegistry.filesDir(c, cfg);
+        final File stamp = new File(dir, "game/built-for.txt");
+        if (!new File(dir, "game/" + cfg.moduleLibName).isFile() || !stamp.isFile()) return false;
+        try (BufferedReader r = new BufferedReader(new FileReader(stamp))) {
+            final String line = r.readLine();
+            return line == null || !line.trim().equals(appStamp(c));
+        } catch (IOException e) {
+            return false;
+        }
+    }
 
     /** Writes <filesDir>/game/built-for.txt for the game just built. */
     static void stamp(Context c, GameConfig cfg) {

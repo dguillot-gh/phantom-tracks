@@ -32,6 +32,8 @@ extern std::atomic<int> compute;           // the compute renderer asked for (1)
 extern std::atomic<bool> compute_failed;   // the compute renderer cannot run on this phone (the OpenGL one does)
 extern std::atomic<int> interpolate;       // the 3D at 60 fps asked for (1 on, 0 off); -1: no change
 extern std::atomic<int> frame_rate;        // 3D frame rate (0 off, 1 60, 2 120, 3 144, 4 165, 5 240); -1: no change
+extern std::atomic<int> cinema_bars;       // cinema bars (0 off, 1 cutscenes, 2 always); -1: no change
+extern std::atomic<int> cinema_dof;        // depth of field (0 off, 1 cutscenes, 2 always); -1: no change
 extern std::atomic<int> fixes;             // the 3D fixes asked for (bits: 1 fewer seams, 2 stable textures); -1: no change
 extern std::atomic<int> wide_mode;         // widescreen asked for (0 off, 1 16:9, 2 21:9, 3 16:10); -1: no change
 extern std::atomic<int> hd_text;           // HD vector dialogue text (0 off, 1 on); -1: no change
@@ -45,7 +47,8 @@ extern std::atomic<int> pad_play;          // Button actions (0 off, 1 on); -1: 
 extern std::atomic<int> vehicle_mode;
 extern std::atomic<int> vehicle_scale;    // the drawn controls' size, percent (100 normal)
 extern std::atomic<int> vehicle_opacity;  // and how solid, percent
-extern std::atomic<int> vehicle_flags;    // bits: 1 the touch zones on, 2 classic stylus, 4 the throttle on the left
+extern std::atomic<int> vehicle_flags;    // bits: 1 the touch zones on, 2 classic stylus, 4 the throttle on the left (3: no drawn train controls)
+extern std::atomic<bool> vehicle_zones_on;  // the zones are actually up (DsPad follows this, not mode alone)
 extern std::atomic<int> aim_mode;  // Item aiming (0 Item-aware, 1 Classic pointer); -1: no change
 extern std::atomic<int> aim_speed;  // Aim speed (0..4); -1: no change
 extern std::atomic<int> item_hold;  // Item hold (0 Hold, 1 Toggle); -1: no change
@@ -53,6 +56,11 @@ extern std::atomic<int> item_hold;  // Item hold (0 Hold, 1 Toggle); -1: no chan
 extern std::atomic<int> sail_speed;      // 0 Normal, 1 1.5x, 2 2x
 extern std::atomic<int> sea_cam_invert;  // 0 off, 1 on
 extern std::atomic<int> free_cam;        // 0 off, 1 on
+extern std::atomic<int> adventure_menu;  // 0 off, 1 on
+// A menu the game draws over itself is open (Phantom Hourglass's adventure menu): the phone's Back closes it
+// (overlay_back, taken by the game thread) instead of asking to quit.
+extern std::atomic<bool> overlay_open;
+extern std::atomic<bool> overlay_back;
 extern std::atomic<int> rumble;          // 0 off, 1 on
 extern std::atomic<int> button_text;     // both games: button names in text (0 off, 1 on); -1: no change
 extern std::atomic<bool> button_text_rules;  // the game has rules for it (set by the game; the phone shows the row)
@@ -96,6 +104,7 @@ extern std::atomic<int> flute_pipe;     // held pipe button 0..5 (-1: none)
 extern std::atomic<int> flute_song;     // one-shot song auto-play request 0..4 (-1: none)
 extern std::atomic<int> flute_single;   // 1: single-screen flute/duet layout on, 0: off
 extern std::atomic<bool> flute_auto_duet;  // optional Lokomo duet auto-pass (default off)
+extern std::atomic<bool> flute_auto_blow;  // holding the flute's pipes blows by itself (default on)
 
 // Physical keyboard map ("key_map" as in settings.ini), new when key_map_new is set.
 extern std::mutex key_map_mutex;

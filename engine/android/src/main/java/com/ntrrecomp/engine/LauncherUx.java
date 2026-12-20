@@ -12,7 +12,10 @@ final class LauncherUx {
     static final String KEY_SPLASH_SEEN_RETIRED = "splash_seen";
     static final String KEY_SPLASH_FADE = "splash_fade";          // reduced motion: fade only
     static final String KEY_CONTINUE_PICTURE = "continue_picture"; // legacy shared key, fallback only
-    static final String KEY_LAUNCHER_SOUNDS = "launcher_sounds";   // 0 off (default), 1 on, 2 try the fairy
+    static final String KEY_LAUNCHER_SOUNDS = "launcher_sounds";   // 0 off (default), 1 on; 2 is legacy on, never written
+    static final String KEY_LAUNCH_SOUND = "launch_sound";         // the Play, Start and Resume jingle, puzzle by default
+    static final int LAUNCH_PUZZLE = 0, LAUNCH_ITEM = 1, LAUNCH_SMALL_ITEM = 2,
+            LAUNCH_HEART = 3, LAUNCH_GEM = 4, LAUNCH_OFF = 5;
     static final String KEY_VOLUME = "volume";                     // 0..10, default 8
     static final int DEFAULT_VOLUME = 8;
     static final String KEY_LAYOUT = "launcher_layout"; // 0 original, 1 side by side
@@ -27,6 +30,29 @@ final class LauncherUx {
     static final double SPLASH_SKIP_FADE = 0.15;
 
     private LauncherUx() {}
+
+    // ---- Game status --------------------------------------------------------------------------
+
+    static final int STATUS_ROM_REQUIRED = 0, STATUS_NEEDS_BUILD = 1,
+            STATUS_NEEDS_UPDATE = 2, STATUS_READY = 3;
+
+    /** What a game needs before it can play. A built game from an older app install is not
+     *  Ready: selecting it rebuilds it first (GameBuilder.moduleStale), so the status says
+     *  Needs update up front. Stale only counts with a module there to be stale. */
+    static int gameStatus(boolean hasRom, boolean hasModule, boolean moduleStale) {
+        if (!hasRom) return STATUS_ROM_REQUIRED;
+        if (!hasModule) return STATUS_NEEDS_BUILD;
+        return moduleStale ? STATUS_NEEDS_UPDATE : STATUS_READY;
+    }
+
+    static String gameStatusLabel(int status) {
+        switch (status) {
+            case STATUS_READY: return "Ready";
+            case STATUS_NEEDS_UPDATE: return "Needs update";
+            case STATUS_NEEDS_BUILD: return "Needs build";
+            default: return "ROM required";
+        }
+    }
 
     static String musicKey(String game) { return "music_" + game; }
     static String continuePictureKey(String game) { return "continue_picture_" + game; }
@@ -174,6 +200,16 @@ final class LauncherUx {
 
     static int clampVolume(int v) { return Math.max(0, Math.min(10, v)); }
     static int clampSounds(int v) { return Math.max(0, Math.min(2, v)); }
+    /** An unknown launch sound is the puzzle, never a surprise silence (the PC rule). */
+    static int clampLaunchSound(int v) { return v >= 0 && v <= LAUNCH_OFF ? v : LAUNCH_PUZZLE; }
+    /** The one Launch sound row over the two stored keys, with no surprise migration:
+     *  sounds off (or missing, which callers read as 0) is Off whatever choice is stored;
+     *  sounds on keeps the stored choice, and the legacy sounds=2 is simply on, so a
+     *  missing choice (read as the puzzle) stays the puzzle. Writing the row writes both
+     *  keys: a sound is sounds=1 plus that choice, Off is sounds=0 plus LAUNCH_OFF. */
+    static int launchRowChoice(int sounds, int choice) {
+        return clampSounds(sounds) == 0 ? LAUNCH_OFF : clampLaunchSound(choice);
+    }
     static int clampLayout(int v) { return v == 1 ? 1 : 0; }
     static boolean focusLayout(int layout, boolean suite, int games) { return clampLayout(layout) == 1 && suite && games == 2; }
 
@@ -206,17 +242,30 @@ final class LauncherUx {
         return continuePicture ? .30 + .22 * clamp01(on) : .42 + .58 * clamp01(on);
     }
 
-    /** Puzzle jingle on a user Play/Continue only: sounds on (either mode, as on PC), a ROM
-     *  to make it from, and never in front of a benchmark or continue relaunch. */
-    static boolean launchJingleWanted(int sounds, boolean hasRom, boolean straightToGame) {
-        return clampSounds(sounds) != 0 && hasRom && !straightToGame;
+    /** The chosen jingle on a user Play, Start or Resume only: the derived Launch sound
+     *  row is not Off, a ROM to make it from, and never in front of a benchmark or continue
+     *  relaunch. No stored choice is the puzzle, as it always was. */
+    static boolean launchJingleWanted(int sounds, int choice, boolean hasRom, boolean straightToGame) {
+        return launchRowChoice(sounds, choice) != LAUNCH_OFF && hasRom && !straightToGame;
     }
 
-    /** How long the handoff waits: the jingle's real length, capped so a bad render can never
-     *  hold the launch hostage. Zero for anything unusable, which launches at once. */
+    /** The jingle's real length, capped so a bad render can never ring for ever. The longest
+     *  offered sound (the Spirit Tracks gem) rings for under four seconds, so the cap is
+     *  headroom, not a cut. Zero for anything unusable, which launches at once. This bounds
+     *  the sound, not the launch: the launch only waits launchHeadStartMs of it. */
     static long launchJingleMs(int samples, int rate, int channels) {
         if (samples < 2 || rate <= 0 || channels <= 0) return 0;
-        return Math.min(1500L, (samples / (long) channels) * 1000L / rate);
+        return Math.min(4500L, (samples / (long) channels) * 1000L / rate);
+    }
+
+    /** How long a launch actually waits: a short head start so the first notes are heard
+     *  with the launcher still in front, then the game starts and the rest of the jingle
+     *  rings out over its first moments (the game is a process of its own on both
+     *  platforms, so the launcher's audio outlives the handoff). Waiting the whole sound
+     *  out was the bug hands-on testing found: Play sat there for seconds. A sound shorter
+     *  than the head start is never padded, and nothing unusable waits at all. */
+    static long launchHeadStartMs(long jingleMs) {
+        return Math.max(0L, Math.min(200L, jingleMs));
     }
 
     /** 0..10, shown x10%, heard quadratic (the PC/picker gain). */

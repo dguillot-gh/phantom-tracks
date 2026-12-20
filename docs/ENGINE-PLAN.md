@@ -749,7 +749,10 @@ Done when: one repository holds `engine/` once and both games under `games/`, bo
 from it, and the admin stages A1-A6 are done (each approved by the maintainer). Option B, 2026-12-02.
 
 Status 2026-12-13: **Phase 2 done** (2.1-2.8). The follow-up below (2.9-2.11) is not started: a new exe or app still
-rebuilds the whole game (#194 made Play do it for a game an older version built). 2.12: the suite's APK has backup
+rebuilds the whole game (#194 made Play do it for a game an older version built). 2.10 (patch, not yet tested with a
+ROM): the object cache in `game/objcache/` for TinyCC (`obj_cache.hpp`, PC and phone) and clang (`pc_optimizer.cpp`,
+`ObjCache.java`); with 2.9 and 2.11 still to do, a rebuild still runs the recompiler and links, but compiles only the
+C files that changed. 2.12: the suite's APK has backup
 rules (`suite/android/.../backup_rules.xml`, `data_extraction_rules.xml`); the per-game apps still have none.
 
 ### Phase 2 follow-up: a game build cache (PC and phone)

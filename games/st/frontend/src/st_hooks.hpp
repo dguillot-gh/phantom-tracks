@@ -102,6 +102,9 @@ bool pad_debug();
 // Spirit Flute accessibility (st_hooks.cpp): exact pipe (0..5, -1 none) + blow override, and optional duet auto-pass.
 void set_flute_override(int pipe, bool blow);
 void set_flute_auto_duet(bool on);
+// Auto Blow: while the stylus holds the flute's pipes, the flute hears a blow, once the pipe under Link's mouth has
+// stayed put a few frames (sliding past a pipe does not sound it).
+void set_flute_auto_blow(bool on);
 void clear_duet_override();
 // Once a frame: the duet's override lapses a second after the duet's update stops running (the duet ended).
 void duet_frame();

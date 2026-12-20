@@ -1,0 +1,6 @@
+# Only the forms: a blank issue misses the game, version and ROM region. (Maintainers can still open one.)
+blank_issues_enabled: false
+contact_links:
+  - name: Moving over from the standalone apps
+    url: https://github.com/dguillot-gh/phantom-tracks/releases/tag/suite-v0.1.0
+    about: How to bring your ROM, saves and settings into Phantom Tracks.

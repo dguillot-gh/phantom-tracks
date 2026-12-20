@@ -68,6 +68,7 @@ public final class NativeInput {
     public static native void nativeSetTrainOptions(int bits);
     /** The vehicle the game is in (0 none; else ntr::VehicleMode): DsPad steps aside while its touch controls are on. */
     public static native int nativeVehicleMode();
+    public static native boolean nativeVehicleZonesOn();
     /** The vehicle's touch controls: their size and opacity (percent), and bits: 1 on, 2 classic stylus (the touch
      *  screen is the stylus), 4 the throttle on the left (DsPad.sendVehicleOverlay). */
     public static native void nativeSetVehicleOverlay(int scalePercent, int opacityPercent, int flags);
@@ -127,10 +128,17 @@ public final class NativeInput {
     /** 3D frame rate index: 0 Off, 1 60, 2 120, 3 144, 4 165, 5 240. */
     public static native void nativeSetFrameRate(int rateIndex);
 
+    /** Cinema effects (0 Off, 1 Cutscenes, 2 Always): bars (any GPU renderer) and depth of field (OpenGL only). */
+    public static native void nativeSetCinema(int bars, int dof);
+
     /** Phantom Hourglass enhancements (Phase 0 settings): Sailing speed (0 Normal, 1 1.5x, 2 2x). */
     public static native void nativeSetSailSpeed(int speed);
     public static native void nativeSetSeaCamInvert(boolean on);
     public static native void nativeSetFreeCam(boolean on);
+    /** Phantom Hourglass: Start, Select and the Menu bar's Collection open the adventure menu. */
+    public static native void nativeSetAdventureMenu(boolean on);
+    /** Back: closes a menu the game draws over itself (the adventure menu) if one is open; false if none. */
+    public static native boolean nativeOverlayBack();
     public static native void nativeSetRumble(boolean on);
     public static native void nativeSetActionPrompt(boolean on);
     public static native void nativeSetPromptStyle(int style);  // ScopedPrefs.PROMPT_STYLE_NAMES
@@ -194,6 +202,9 @@ public final class NativeInput {
 
     /** Enable/disable optional Lokomo duet auto-pass. */
     public static native void nativeSetFluteAutoDuet(boolean on);
+
+    /** Holding the flute's pipes blows by itself (Auto Blow, default on). */
+    public static native void nativeSetFluteAutoBlow(boolean on);
 
     /** 3D fixes bitmask (0..3: bit 1 = fewer seams, bit 2 = stable textures). */
     public static native void nativeSetFixes(int fixes);

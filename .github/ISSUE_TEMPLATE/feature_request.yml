@@ -1,0 +1,49 @@
+name: Feature request
+description: An idea for Phantom Hourglass, Spirit Tracks or the launcher.
+title: "Request: "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: game
+    attributes:
+      label: Game
+      options:
+        - Phantom Hourglass
+        - Spirit Tracks
+        - Both games
+        - The launcher
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      multiple: true
+      options:
+        - Windows
+        - Linux
+        - Android
+        - All of them
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like?
+      description: Describe it the way you'd use it in the game.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why?
+      description: What it would fix or make easier. Where in the game it matters, if somewhere in particular.
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: Screenshots, a mockup, or how another port or emulator does it.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send
+      options:
+        - label: I searched the open issues and this hasn't been asked for already.

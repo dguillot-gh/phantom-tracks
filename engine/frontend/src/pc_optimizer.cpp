@@ -1,5 +1,7 @@
 #include "pc_optimizer.hpp"
 
+#include "obj_cache.hpp"
+
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -104,37 +106,56 @@ std::string pc_clang_build(const fs::path& data_dir, const fs::path& out_module,
     mem.dwLength = sizeof mem;
     if (GlobalMemoryStatusEx(&mem)) jobs = unsigned(std::max<DWORDLONG>(1, std::min<DWORDLONG>(jobs, mem.ullAvailPhys / (600ull << 20))));
     log << "clang build: " << sources.size() << " files, " << (total >> 20) << " MB of C, " << jobs << " at once, -O2\n";
-    std::atomic<size_t> next{0};
-    std::atomic<uintmax_t> done{0};
+    // Objects a build before this one compiled from the same C with the same headers and the same clang are copied,
+    // not compiled again (obj_cache.hpp). The cache sits beside the module: game/objcache/clang.
+    static const std::wstring kFlags = L" --target=x86_64-w64-windows-gnu -O2 -w -c -ffreestanding -nostdinc";
+    const std::string clang_sha1 = obj_cache::file_sha1(tools / "clang.exe");
+    const std::string ctx = clang_sha1.empty() ? ""
+        : obj_cache::context(gen, {opt / "inc", opt / "rt"},
+                             "clang " + clang_sha1 + fs::path(kFlags).string() + " -DNTR_GAME_MODULE=1");
+    obj_cache::Cache cache(out_module.parent_path() / "objcache" / "clang");
     std::mutex m;
     std::string error;
-    std::vector<std::thread> pool;
-    for (unsigned j = 0; j < jobs; j++)
-        pool.emplace_back([&] {
-            for (size_t i; (i = next++) < sources.size();) {
-                {
-                    std::lock_guard<std::mutex> l(m);
-                    if (!error.empty()) return;
+    double compiled = 0;
+    // Compiles every source (from the cache where it can), then links. `use_cache` false: compile them all.
+    const auto build = [&](bool use_cache) {
+        std::atomic<size_t> next{0};
+        std::atomic<uintmax_t> done{0};
+        error.clear();
+        for (const auto& e : fs::directory_iterator(obj, ec))
+            if (e.path().extension() == ".o") fs::remove(e.path(), ec);
+        std::vector<std::thread> pool;
+        for (unsigned j = 0; j < jobs; j++)
+            pool.emplace_back([&] {
+                for (size_t i; (i = next++) < sources.size();) {
+                    {
+                        std::lock_guard<std::mutex> l(m);
+                        if (!error.empty()) return;
+                    }
+                    const Src& s = sources[i];
+                    const fs::path o = obj / (s.path.stem().wstring() + L".o"), tmp = obj / (s.path.stem().wstring() + L".o.tmp");
+                    const std::string k = use_cache ? obj_cache::key(ctx, s.path) : "";
+                    if (cache.fetch(k, o)) {
+                        progress = int(95 * (done += s.size) / std::max<uintmax_t>(1, total));
+                        continue;
+                    }
+                    const std::wstring cmd = quote(tools / "clang.exe") + kFlags + L" -isystem " + quote(opt / "inc") +
+                        L" -I" + quote(gen) + L" -I" + quote(opt / "rt") + L" -DNTR_GAME_MODULE=1 " + quote(s.path) +
+                        L" -o " + quote(tmp);
+                    const fs::path lg = obj / (s.path.stem().wstring() + L".log");
+                    std::error_code rec;
+                    if (run(cmd, lg, job) != 0 || (fs::rename(tmp, o, rec), rec)) {
+                        std::lock_guard<std::mutex> l(m);
+                        if (error.empty()) error = "compiling " + s.path.filename().string() + " failed:\n" + tail(lg);
+                        return;
+                    }
+                    cache.store(k, o);
+                    progress = int(95 * (done += s.size) / std::max<uintmax_t>(1, total));
                 }
-                const Src& s = sources[i];
-                const fs::path o = obj / (s.path.stem().wstring() + L".o"), tmp = obj / (s.path.stem().wstring() + L".o.tmp");
-                const std::wstring cmd = quote(tools / "clang.exe") +
-                    L" --target=x86_64-w64-windows-gnu -O2 -w -c -ffreestanding -nostdinc -isystem " + quote(opt / "inc") +
-                    L" -I" + quote(gen) + L" -I" + quote(opt / "rt") + L" -DNTR_GAME_MODULE=1 " + quote(s.path) +
-                    L" -o " + quote(tmp);
-                const fs::path lg = obj / (s.path.stem().wstring() + L".log");
-                std::error_code rec;
-                if (run(cmd, lg, job) != 0 || (fs::rename(tmp, o, rec), rec)) {
-                    std::lock_guard<std::mutex> l(m);
-                    if (error.empty()) error = "compiling " + s.path.filename().string() + " failed:\n" + tail(lg);
-                    return;
-                }
-                progress = int(95 * (done += s.size) / std::max<uintmax_t>(1, total));
-            }
-        });
-    for (auto& t : pool) t.join();
-    const double compiled = secs();
-    if (error.empty()) {
+            });
+        for (auto& t : pool) t.join();
+        compiled = secs();
+        if (!error.empty()) return;
         const fs::path tmp = out_module.wstring() + L".tmp";
         std::wstring cmd = quote(tools / "ld.lld.exe") + L" -m i386pep --shared -e _dllstart --no-insert-timestamp -o " +
                            quote(tmp);
@@ -150,14 +171,27 @@ std::string pc_clang_build(const fs::path& data_dir, const fs::path& out_module,
             fs::rename(tmp, out_module, ec);
             if (ec) error = "cannot store " + out_module.string() + ": " + ec.message();
         }
+    };
+    build(!ctx.empty());
+    if (!error.empty() && cache.hits() > 0) {
+        // A cached object should never break the link, but a damaged cache must not cost the player the clang build:
+        // drop it and compile everything.
+        log << "the build failed with " << cache.hits() << " cached objects (" << error << "); compiling them all again\n";
+        cache.clear();
+        build(!ctx.empty());
     }
+    std::string cache_line;
+    if (error.empty() && !ctx.empty())
+        cache_line = cache.finish(ctx, "clang", sources.size(), secs());  // (only after a build that worked)
     if (job) CloseHandle(job);
     if (error.empty()) {
         char line[160];
-        std::snprintf(line, sizeof line, "done: compile %.1f s, link %.1f s, %ju MB\n", compiled, secs() - compiled,
-                      uintmax_t(fs::file_size(out_module, ec) >> 20));
+        std::snprintf(line, sizeof line, "done: compile %.1f s (%d of %zu from the cache), link %.1f s, %ju MB\n", compiled,
+                      cache.hits(), sources.size(), secs() - compiled, uintmax_t(fs::file_size(out_module, ec) >> 20));
         log << line;
+        if (!cache_line.empty()) log << cache_line << "\n";
         std::fprintf(stderr, "clang build %s", line);
+        if (!cache_line.empty()) std::fprintf(stderr, "%s\n", cache_line.c_str());
     } else {
         log << "failed: " << error << "\n";
         std::fprintf(stderr, "clang build failed: %s\n", error.c_str());

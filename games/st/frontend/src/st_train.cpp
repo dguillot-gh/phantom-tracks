@@ -38,25 +38,49 @@ Readback read(const Addresses& a, const std::function<uint32_t(uint32_t)>& peek)
     return r;
 }
 
+int controls_side(const std::vector<ntr::ObjRect>& objs) {
+    float left = 0, right = 0;
+    for (const auto& o : objs) {
+        const float y0 = std::max(o.y0, 64.0f), y1 = std::min(o.y1, 160.0f);
+        if (y1 <= y0) continue;
+        if (o.x1 <= 64) left += (o.x1 - o.x0) * (y1 - y0);
+        else if (o.x0 >= 192) right += (o.x1 - o.x0) * (y1 - y0);
+    }
+    if (left > 400 && left > right * 2) return -1;
+    if (right > 400 && right > left * 2) return 1;
+    return 0;
+}
+
+namespace {
+// The measured right-handed touch points, mirrored for a left-handed save (measured in play, 2026-12-16: the
+// unmirrored cord turned the camera, Route tapped Menu, and the lever and Menu were dead).
+int mx(bool left, int x) { return left ? 255 - x : x; }
+}  // namespace
+
 void Train::reset() {
     gear_ = target_ = kStop;
     want_ = false, attempts_ = 0;
     stop_frames_ = kDetentFrames;
     cue_frames_ = 0;
     queued_ = 0;
-    whistle_ = looking_ = readback_ = false;
+    whistle_ = looking_ = readback_ = pending_whistle_ = pending_route_ = pending_menu_ = touch_down_ = false;
 }
 
 void Train::start(ntr::TouchSeq& seq) {
-    if (looking_) seq.release();  // (a drag must start as a new touch, not slide on from the view's)
+    // One pen, explicit ownership: any touch down (the view's, a real finger, the pointer) lifts for a frame
+    // first, so a gesture is a fresh grab, never one continuous touch jumping across the screen.
+    if (looking_ || touch_down_) seq.release();
     looking_ = false;
 }
 
 void Train::step(const ntr::VehicleIntent& in, const Readback& rb, ntr::TouchSeq& seq, ntr::TouchPoint& look) {
     look = {};
     readback_ = rb.valid;
+    touch_down_ = in.touch_down;
     if (rb.valid) gear_ = rb.gear;
-    const bool idle = !seq.busy();
+    if (in.whistle_pressed) pending_whistle_ = true;
+    if (in.map_pressed) pending_route_ = true;
+    if (in.menu_pressed) pending_menu_ = true;
 
     // The gear: one step a press, from the gear asked for so far (two quick presses are two steps).
     const int base = want_ ? target_ : gear_;
@@ -75,6 +99,19 @@ void Train::step(const ntr::VehicleIntent& in, const Readback& rb, ntr::TouchSeq
         if (next == kStop && in.gear_step < 0) stop_frames_ = 0, cue_frames_ = kDetentCueFrames;
         if (next == kReverse) cue_frames_ = 0;
     }
+    // Priority on the one stylus, explicit: gear, switch, fire and Route/Menu preempt a held whistle (the cord
+    // is let go and re-pulled after while still held), so a long whistle never starves driving. A gesture that
+    // is not the whistle is never broken.
+    if (whistle_ && seq.busy() &&
+        ((want_ && gear_ != target_) ||
+         ((in.switch_dir || queued_) && (!options_.queued_switches || !rb.valid || rb.switch_shown)) ||
+         (in.fire_pressed && in.aim_valid) ||
+         pending_route_ || pending_menu_)) {
+        seq.cancel();
+        seq.release();
+        whistle_ = false;
+    }
+    const bool idle = !seq.busy();
     if (want_ && idle) {
         if (gear_ == target_) {
             want_ = false;
@@ -82,8 +119,8 @@ void Train::step(const ntr::VehicleIntent& in, const Readback& rb, ntr::TouchSeq
             want_ = false, target_ = gear_;  // (the lever did not move: leave it to the player)
         } else {
             start(seq);
-            seq.drag(kLeverX, kNotchY[gear_], kLeverX, kNotchDragY[target_], kDragFrames);
-            seq.press(kLeverX, kNotchDragY[target_], kHoldFrames);
+            seq.drag(mx(options_.left_handed, kLeverX), kNotchY[gear_], mx(options_.left_handed, kLeverX), kNotchDragY[target_], kDragFrames);
+            seq.press(mx(options_.left_handed, kLeverX), kNotchDragY[target_], kHoldFrames);
             attempts_++;
             if (!rb.valid) gear_ = target_, want_ = false;  // (nothing to read back: taken as made)
         }
@@ -111,16 +148,24 @@ void Train::step(const ntr::VehicleIntent& in, const Readback& rb, ntr::TouchSeq
         whistle_ = false;
     }
 
+    // Route and Menu: taps on the game's own buttons, latched until the stylus is free.
+    if ((pending_route_ || pending_menu_) && !seq.busy()) {
+        start(seq);
+        if (pending_route_) seq.tap(mx(options_.left_handed, kRouteX), kRouteY), pending_route_ = false;
+        else seq.tap(mx(options_.left_handed, kMenuX), kMenuY), pending_menu_ = false;
+    }
+
     // The whistle: the cord pulled while the button is held (at least a short toot); held through a gear's drag or a
     // tap, it is pulled when they end.
-    if (!in.whistle) whistle_ = false;
-    if (in.whistle && !whistle_ && !seq.busy()) {
+    if (!in.whistle && !pending_whistle_) whistle_ = false;
+    if ((in.whistle || pending_whistle_) && !whistle_ && !seq.busy()) {
+        pending_whistle_ = false;
         start(seq);
-        seq.drag(kCordX, kCordTopY, kCordX, kCordPulledY, kDragFrames);
-        seq.press(kCordX, kCordPulledY, 2 * kHoldFrames);
+        seq.drag(mx(options_.left_handed, kCordX), kCordTopY, mx(options_.left_handed, kCordX), kCordPulledY, kDragFrames);
+        seq.press(mx(options_.left_handed, kCordX), kCordPulledY, 2 * kHoldFrames);
         whistle_ = true;
-    } else if (whistle_ && seq.frames_left() <= 2) {
-        seq.press(kCordX, kCordPulledY, 4);  // (held on: the sequence is the cord's alone meanwhile)
+    } else if (whistle_ && in.whistle && seq.frames_left() <= 2) {
+        seq.press(mx(options_.left_handed, kCordX), kCordPulledY, 4);  // (held on: the sequence is the cord's alone meanwhile)
     }
 
     // The view: a touch held at the screen's edge the stick (or the mouse) points to, the stronger way.
@@ -138,7 +183,9 @@ void Train::step(const ntr::VehicleIntent& in, const Readback& rb, ntr::TouchSeq
 ntr::VehicleHud Train::hud() const {
     ntr::VehicleHud h;
     const int g = want_ ? target_ : gear_;
-    h.gear = g - 1;  // (-1 reverse, 0 stop, 1 slow, 2 fast)
+    h.valid = true;
+    h.gear = gear_ - 1;  // (-1 reverse, 0 stop, 1 slow, 2 fast), as last known, never the wish
+    h.target_gear = g - 1;
     // (shown a while after a step down stopped there, not all the time the train stands)
     h.reverse_armed = options_.reverse_detent && g == kStop && stop_frames_ >= kDetentFrames && cue_frames_ > 0;
     h.queued_switch = queued_;

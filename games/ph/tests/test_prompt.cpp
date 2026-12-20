@@ -174,8 +174,9 @@ static void test_actor() {
     m.set32(a + 0x12C, 5), m.setf(a + 0x50, 4.0f);
     for (int i = 0; i < 4; i++) s = ch.frame(m.peek(), types, 0, 0, kCam);
     CHECK(!s.on);
-    // Link carries something: "Throw" above him
-    m.set32(prompt::kPlayerLink, 0x02400000 - 0x100), m.set32(0x02400000 - 0x100 + 0x3C, 7);
+    // Link carries something (the actor at table index 0, id 7): "Throw" above him
+    const uint32_t pl = 0x02400000 - 0x100;
+    m.set32(prompt::kPlayerLink, pl), m.set32(pl + 0x3C, 7), m.set32(pl + 0x40, 0), m.set32(a + 8, 7);
     s = ch.frame(m.peek(), types, 0, 0, kCam);
     CHECK(s.on && s.verb == prompt::Verb::Throw);
     // with an item out (state 1): nothing
@@ -232,12 +233,148 @@ static void test_map_object() {
     CHECK(prompt::map_verb(18, 0) == prompt::Verb::Blow && prompt::map_verb(18, 2) == prompt::Verb::None);
 }
 
+// What Link carries is the actor his record points at, looked up as ActorManager::GetActor does (index +0x40, id
+// +0x3C, alive +0x118). A bomb that goes off in his hands leaves the record set: no "Throw" once the actor is gone.
+static void test_carry() {
+    Mem m;
+    camera(m), link(m);
+    const uint32_t am = 0x02200000, tab = 0x02200100, pot = 0x02201000, pl = 0x02400000 - 0x100;
+    m.set32(prompt::kActorManager, am), m.set32(am, 2), m.set32(am + 0x10, tab), m.set32(tab + 4, pot);
+    m.set32(pot + 4, 0x504F5420u), m.set32(pot + 8, 42), m.set8(pot + 0x118, 1);  // (alive; no hit cylinder)
+    m.set32(prompt::kPlayerLink, pl), m.set32(pl + 0x3C, 42), m.set32(pl + 0x40, 1);
+    const mapobj::Typer types;
+    const auto throw_shown = [&] {
+        prompt::Chooser ch;
+        const prompt::Shown s = ch.frame(m.peek(), types, 0, 0, kCam);
+        return s.on && s.verb == prompt::Verb::Throw;
+    };
+    CHECK(throw_shown());
+    m.set8(pot + 0x118, 0);  // the bomb went off in his hands: the record still names it
+    CHECK(!throw_shown());
+    m.set8(pot + 0x118, 1), m.set32(pot + 8, 43);  // that slot reused by another actor
+    CHECK(!throw_shown());
+    m.set32(pot + 8, 42), m.set32(tab + 4, 0);  // the slot empty
+    CHECK(!throw_shown());
+    m.set32(tab + 4, pot), m.set32(pl + 0x40, uint32_t(-1));  // no index
+    CHECK(!throw_shown());
+    m.set32(pl + 0x40, 1), m.set32(pl + 0x3C, 0xFFFFFFFFu);  // nothing held
+    CHECK(!throw_shown());
+    m.set32(pl + 0x3C, 42), m.set32(prompt::kActorManager, 0);  // no actor table to look in: the record decides
+    CHECK(throw_shown());
+}
+
+// A desk book's prompt goes on the nearest desk's top (where the DS's tap reads it), not over the stool where its
+// object stands; with no desk near, it stays where the book's object is.
+static void test_desk_book() {
+    const auto place = [](bool with_desk, float& x, float& y) {
+        Mem m;
+        camera(m), link(m);
+        const uint32_t mm = 0x02220000, c = 0x02221000;
+        m.set32(mapobj::kMapManager, mm), m.set32(mm, c);
+        const char name[] = "isle_main";
+        for (uint32_t i = 0; i < sizeof name; i++) m.set8(c + 0xC + i, uint32_t(name[i]));
+        m.set8(c + 0x20, 1);
+        const uint32_t mgr = 0x02210000, arr = 0x02210100, book = 0x02211000, desk = 0x02212000;
+        m.set32(mapobj::kObjManager, mgr), m.set32(mgr + 0xC, arr), m.set32(mgr + 0x10, with_desk ? 2 : 1);
+        m.set32(arr, book), m.set32(arr + 4, desk);
+        m.set32(book, 0x02050010), m.set8(book + 0x14, 3), m.set8(book + 0x15, 4);
+        m.set32(desk, 0x02050020), m.set8(desk + 0x14, 5), m.set8(desk + 0x15, 6);
+        m.setf(book + 0x18, 0), m.setf(book + 0x1C, 0.4f), m.setf(book + 0x20, 1.0f);
+        m.setf(desk + 0x18, 0.8f), m.setf(desk + 0x1C, 0.2f), m.setf(desk + 0x20, 1.4f);
+        mapobj::Library lib;
+        lib["isle_main"].push_back({1, {{115, 3, 4}, {uint8_t(prompt::kDesk), 5, 6}}});
+        mapobj::Typer types(&lib);
+        types.frame(m.peek());
+        prompt::Chooser ch;
+        prompt::Shown s;
+        for (int i = 0; i < 3; i++) s = ch.frame(m.peek(), types, 0, 0, kCam);
+        x = s.x, y = s.y;
+        return s.on && s.verb == prompt::Verb::Read && s.map_type == 115;
+    };
+    Mem cam;
+    camera(cam);
+    float x = 0, y = 0, ex = 0, ey = 0;
+    CHECK(place(true, x, y));
+    CHECK(prompt::project(cam.peek(), kCam, 0.8f, 0.2f + 0.3f + 0.7f, 1.4f, ex, ey));  // (the desk's top)
+    CHECK(std::fabs(x - ex) < 0.01f && std::fabs(y - ey) < 0.01f);
+    CHECK(place(false, x, y));
+    CHECK(prompt::project(cam.peek(), kCam, 0, 0.4f + 1.3f, 1.0f, ex, ey));  // (no desk: over the book's object)
+    CHECK(std::fabs(x - ex) < 0.01f && std::fabs(y - ey) < 0.01f);
+}
+
+// The v0.9.7 prompt gaps: a grown bomb flower, the closed boss chest, a desk book, and no Grab for a block
+// Link is standing on. One made-up object at a time, in front of Link at height `y`.
+static void test_prompt_gaps() {
+    const auto shown_map = [](int type, uint32_t state, float y) {
+        Mem m;
+        camera(m), link(m);
+        const uint32_t mm = 0x02220000, c = 0x02221000;
+        m.set32(mapobj::kMapManager, mm), m.set32(mm, c);
+        const char name[] = "isle_main";
+        for (uint32_t i = 0; i < sizeof name; i++) m.set8(c + 0xC + i, uint32_t(name[i]));
+        m.set8(c + 0x20, 1);
+        const uint32_t mgr = 0x02210000, arr = 0x02210100, o = 0x02211000;
+        m.set32(mapobj::kObjManager, mgr), m.set32(mgr + 0xC, arr), m.set32(mgr + 0x10, 1), m.set32(arr, o);
+        m.set32(o, 0x02050010), m.set32(o + 8, state), m.set8(o + 0x14, 3), m.set8(o + 0x15, 4);
+        m.setf(o + 0x18, 0), m.setf(o + 0x1C, y), m.setf(o + 0x20, 1.0f);
+        mapobj::Library lib;
+        lib["isle_main"].push_back({1, {{uint8_t(type), 3, 4}}});
+        mapobj::Typer types(&lib);
+        types.frame(m.peek());
+        prompt::Chooser ch;
+        prompt::Shown s;
+        for (int i = 0; i < 3; i++) s = ch.frame(m.peek(), types, 0, 0, kCam);
+        return s;
+    };
+    // a bomb flower: Lift only with its bomb grown, never bare
+    CHECK(shown_map(36, 2, 0).verb == prompt::Verb::Lift && shown_map(36, 2, 0).on);
+    CHECK(!shown_map(36, 0, 0).on && !shown_map(36, 1, 0).on);
+    // the big chest a boss leaves: Open only while closed, not opened or still on its way in
+    CHECK(shown_map(91, 3, 0).verb == prompt::Verb::Open && shown_map(91, 3, 0).map_type == 91);
+    CHECK(!shown_map(91, 8, 0).on && !shown_map(91, 0, 0).on);
+    // a book on a desk, above the floor: Read there, nothing well above or below Link
+    CHECK(shown_map(115, 0, 1.0f).verb == prompt::Verb::Read && shown_map(115, 0, 1.0f).on);
+    CHECK(!shown_map(115, 0, 1.5f).on && !shown_map(115, 0, -0.4f).on);
+    // a sign beside Link still reads; one a ledge below or above him does not
+    CHECK(shown_map(31, 0, 0.5f).on && shown_map(31, 0, 0).verb == prompt::Verb::Read);
+    CHECK(!shown_map(31, 0, -1.2f).on && !shown_map(31, 0, 1.2f).on);
+    CHECK(prompt::map_verb(36, 2) == prompt::Verb::Lift && prompt::map_verb(36, 0) == prompt::Verb::None);
+    CHECK(prompt::map_verb(91, 3) == prompt::Verb::Open && prompt::map_verb(91, 8) == prompt::Verb::None);
+    CHECK(prompt::map_verb(115, 0) == prompt::Verb::Read);
+    // a treasure chest: Open while closed, nothing once opened (state 8: Molida's hideaway chest kept its "Open")
+    CHECK(shown_map(10, 3, 0).verb == prompt::Verb::Open && shown_map(10, 3, 0).on);
+    CHECK(!shown_map(10, 8, 0).on);
+    CHECK(prompt::map_verb(10, 3) == prompt::Verb::Open && prompt::map_verb(10, 8) == prompt::Verb::None);
+
+    // a block (a Grab actor): Grab from beside it, nothing with Link a unit up on top of it
+    const auto shown_block = [](float y) {
+        Mem m;
+        camera(m), link(m);
+        const uint32_t am = 0x02200000, tab = 0x02200100, a = 0x02201000;
+        m.set32(prompt::kActorManager, am), m.set32(am, 1), m.set32(am + 0x10, tab), m.set32(tab, a);
+        m.set32(a + 4, 0x424C4F4Bu);
+        m.setf(a + 0x48, 0), m.setf(a + 0x4C, y), m.setf(a + 0x50, 1.0f);
+        m.set32(a + 0x88, 1), m.set8(a + 0x118, 1), m.set8(a + 0x11A, 1), m.set32(a + 0x12C, 3);
+        const mapobj::Typer types;
+        prompt::Chooser ch;
+        prompt::Shown s;
+        for (int i = 0; i < 3; i++) s = ch.frame(m.peek(), types, 0, 0, kCam);
+        return s;
+    };
+    CHECK(shown_block(0).on && shown_block(0).verb == prompt::Verb::Grab);
+    CHECK(!shown_block(-1.0f).on);  // (Link on top of it)
+    CHECK(!shown_block(1.0f).on);   // (or a block a floor above him)
+}
+
 int main() {
     test_lz10();
     test_map_files();
     test_project();
     test_actor();
     test_map_object();
+    test_prompt_gaps();
+    test_carry();
+    test_desk_book();
     if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);
     else std::printf("prompt: all tests passed\n");
     return failures ? 1 : 0;

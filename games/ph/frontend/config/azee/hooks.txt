@@ -19,6 +19,7 @@ main 0200dc98 replace ntr_nitro_init_context   # OS_InitContext
 main 02005bfc before ph_perspective_aspect      # G3i_PerspectiveW_
 # Widescreen: the camera's view planes, which decide which actors are drawn (frontend/src/ph_hooks.cpp).
 ov000 02087070 before ph_camera_planes          # camera: side planes of the view from its fov and aspect
+ov000 02088014 before ph_camera_test            # camera: an actor's bounding sphere against those planes
 # The free camera (frontend/src/ph_freecam.cpp; LinkFarore's PH-PC-Recomp hle.txt): the camera's update has placed it.
 # USA only: the free camera's camera table (0x02056BE4) is not known for the Europe release.
 ov000 02087040 after  ph_camera_update          # camera: update (runs its active controller)
@@ -87,6 +88,8 @@ ov035 021824c0 before  ph_rub_clash             # RYDM: ...and its other one
 ov031 0217ed3c before  ph_shop_ware             # ActorShopItemBase::vfunc_14: a shop's ware, each frame (shop selector)
 ov005 0210b0e4 at      ph_pad_push      =ebfe958b  # LinkStateInteract, a block held: bl PlayerControl::func_020b0778 (arrows)
 ov005 0210b284 at      ph_pad_push_hold =ebfe95f2  # LinkStateInteract, a push step: bl PlayerControl::CheckNotTouching
+ov005 0210bbc8 at      ph_pad_lever     =ebfe92d2  # LinkStateFollow, a pull lever held: bl PlayerControl::func_020b0778 (arrows)
+ov005 0210bd74 at      ph_pad_lever_hold =ebfe9336 # LinkStateFollow, a pull step: bl PlayerControl::CheckNotTouching
 # A D-pad patched ROM (StraDaMa's patch; ph_pad_hooks.hpp, patch_takes_over): while Button actions are on, the game
 # reads its buttons as a clean dump does. The patch moves Link at the hooks above (each does that instruction's own
 # work, so the patch's call there is skipped) and also changes these: its Select + D-pad screens (ov009, ov014) and
