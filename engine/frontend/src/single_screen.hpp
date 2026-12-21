@@ -30,7 +30,7 @@ enum class SingleScene {
     Story,     // a picture story (Phantom Hourglass's opening): the picture, its narration under it (see compute_single_views)
     Title,     // the title, its logo on the top screen: that screen alone over the whole window, the prompt lettered under
                // the logo; a tap anywhere is a tap on the (unseen) touch screen
-    TitleJoined,  // the title over both screens (Spirit Tracks: the logo in the 3D): stitched, the prompt lettered
+    TitleJoined,  // the title over both screens (Spirit Tracks: the logo in the 3D): stitched, its own banner shown
     Peek,      // the field's map looked at (the Map key hint): the top screen alone, as the Top layout; no touch screen
     Board,     // a two-screen menu in play (the Collection...): one board the size of the window from both screens'
                // backdrops, the top screen's content on its left half, the touch screen's on its right (drawn by the
@@ -107,6 +107,14 @@ constexpr float kSingleMapU0 = 6.0f / 256.0f, kSingleMapV0 = 6.0f / 192.0f;
 constexpr float kSingleMapU1 = 250.0f / 256.0f, kSingleMapV1 = 176.0f / 192.0f;
 constexpr float kSingleMapAspect = 244.0f / 170.0f;
 constexpr float kSingleMapHeight = 0.34f;  // of the picture's height (his "Normal")
+// Where the top screen's whole 256 x 192 would be, given the minimap shows its 6, 6, 244 x 170 part at `mini`:
+// the screen's HD text is placed on this and clipped to `mini`, for what is left in that picture: a message
+// over the map takes the minimap away and is subtitled instead (single_layers.hpp, MessageOverMap), but its
+// labels and any other words would else be missing, the DS letters not drawn.
+inline Rect single_map_screen_rect(const Rect& mini) {
+    const float sx = mini.w / 244.0f, sy = mini.h / 170.0f;
+    return {mini.x - 6.0f * sx, mini.y - 6.0f * sy, 256.0f * sx, 192.0f * sy};
+}
 
 // The seam camera's framing (ntr/seam_camera.h): the view of screen `k` (0 top, 1 touch) widened `s` times and moved
 // `cy` screen heights towards the other screen. LinkFarore's seam camera takes 1.5 and 1 (three quarters of each
@@ -160,7 +168,7 @@ struct SingleViews {
     bool mini_shown = false;
     bool framed = false;  // the panes are framed (Map, Panels): the presenter draws a border round each
     bool touch_unseen = false;  // views.bottom is where touches go but is not drawn (Title: under the top screen)
-    bool title_words = false;   // the title's prompt and copyright are lettered (Title, TitleJoined), at `words_y`
+    bool title_words = false;   // the title's prompt and copyright are lettered (Title only), at `words_y`
     float words_y = 0, copyright_y = 0;  // (window pixels: the prompt's top, the copyright line's)
     bool custom = false;  // the frontend draws the screens' pictures itself (Board, FileSelect), at views.top / .bottom
     float board_scale = 0;          // Board: window pixels per DS pixel
@@ -265,11 +273,9 @@ inline SingleViews compute_single_views(float win_w, float win_h, SingleScene sc
             s.views = compute_views(win_w, win_h, Layout::Both, false, wide_extra, 2);
             s.picture = {s.views.top.x, s.views.top.y, std::max(s.views.top.w, s.views.bottom.w),
                          s.views.top.h + s.views.bottom.h};
-            if (scene == SingleScene::TitleJoined) {  // (over the lower screen, where the DS's own words were)
-                s.title_words = true;
-                s.words_y = s.picture.y + s.picture.h * 0.80f;
-                s.copyright_y = s.picture.y + s.picture.h * 0.93f;
-            }
+            // (TitleJoined letters nothing of its own: both screens are shown whole, so the game's banner --
+            // "Touch the screen!" and the copyright, in DS pixels or as HD text -- is already there. Lettering
+            // ours over it doubled both. Title, whose touch screen is unseen, still needs its words.)
             break;
         case SingleScene::Title: {
             // The top screen (the logo over its sky; with two-screen 3D its wide picture) covering the window, as

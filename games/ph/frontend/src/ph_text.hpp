@@ -27,9 +27,13 @@ using ntr::HdGlyph;
 
 // Which release the game is (its variables are elsewhere in each): before it runs.
 void set_text_release(bool europe);
-void set_hd_text_enabled(bool enabled);
+// HD text itself, and Top text on touch: the second only records the letters the DS drew, for the subtitles, and
+// never takes the DS's own letters away (with HD text off a speech bubble keeps them, subtitles or not).
+void set_hd_text_enabled(bool enabled, bool subtitles = false);
 // Enabled, and not paused.
 bool hd_text_enabled();
+// Top text on touch is recording (and not paused): the top screen's words can be shown as subtitles.
+bool subtitles_recorded();
 // The game draws its own letters for now, whatever the setting (a shop in the Single layout, whose page shows the game's
 // own message box).
 void set_hd_text_paused(bool paused);

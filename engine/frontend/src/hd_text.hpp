@@ -2,6 +2,7 @@
 // (gl_present.cpp) in a TrueType font at the window's resolution.
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <vector>
 
@@ -24,13 +25,48 @@ struct HdGlyph {
     // The whole text box on the DS screen (its canvas: x0, y0, x1, y1): its letters follow a widescreen HUD move only
     // when all of it is inside the moved piece (a choice bubble beside the train lever stays whole).
     float box_x0 = 0.0f, box_y0 = 0.0f, box_x1 = 0.0f, box_y1 = 0.0f;
+    // The DS drew this letter itself (HD text off when it was written), recorded only so Top text on touch can show
+    // it as a subtitle: never lettered over the screen it is already in.
+    bool ds_drawn = false;
 };
+
+// A text canvas shown on a DS screen (DS pixels, x1/y1 past it), whether or not any letters are in it yet:
+// the games record the canvas before they look at its glyphs, so a speech bubble is known from the frame it
+// is drawn, not from its first letters.
+struct TextBox {
+    float x0, y0, x1, y1;
+};
+
+// A dialogue box on a DS screen (DS pixels, x1/y1 past it), grown from its text canvas to the white speech
+// bubble round it (the canvas is the words' own area; the bubble's rim and tail are sprites just outside it).
+struct DialogueBox {
+    float x0, y0, x1, y1;
+    bool operator==(const DialogueBox&) const = default;
+};
+
+// The dialogue boxes among `canvases`: one per text canvas wide and tall enough to be a message (a map label, a
+// menu word or a choice is smaller, and is left alone), grown to its bubble and kept to the screen. Top text on
+// touch shows these words as subtitles, so the screen they came from is drawn without the box (single_draw.hpp);
+// with the setting off nothing here is used, and the box keeps its DS or HD letters as ever.
+inline std::vector<DialogueBox> dialogue_boxes(const std::vector<TextBox>& canvases) {
+    std::vector<DialogueBox> out;
+    for (const TextBox& g : canvases) {
+        if (g.x1 - g.x0 < 112.0f || g.y1 - g.y0 < 32.0f) continue;
+        const DialogueBox b{std::max(0.0f, g.x0 - 24.0f), std::max(0.0f, g.y0 - 20.0f),
+                            std::min(256.0f, g.x1 + 24.0f), std::min(192.0f, g.y1 + 20.0f)};
+        if (std::find(out.begin(), out.end(), b) == out.end()) out.push_back(b);
+    }
+    return out;
+}
 
 namespace game {
 
 // Implemented by the game, at the end of <game>_text.cpp.
-// The glyphs shown on `layer` this frame (0 top screen, 1 bottom screen).
+// The glyphs shown on `layer` this frame (0 top screen, 1 bottom screen), the DS-drawn ones Top text on touch
+// recorded included (HdGlyph::ds_drawn).
 void hd_text_draw_list(int layer, std::vector<HdGlyph>& out);
+// The text canvases shown on `layer` this frame, empty ones included (dialogue_boxes).
+void text_boxes(int layer, std::vector<TextBox>& out);
 // The embedded HD dialogue font (RocknRoll One), set up (nullptr if that failed).
 const stbtt_fontinfo* hd_font_info();
 // The menu's font (Inter Bold): the in-game menu and the screens' labels.
