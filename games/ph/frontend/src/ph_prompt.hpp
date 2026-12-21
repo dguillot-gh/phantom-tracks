@@ -68,4 +68,22 @@ private:
     int frames_ = 0;
 };
 
+// The map object A acts on (ph_pad_hooks.cpp): the chooser's map objects only (actors are the pad's own aim),
+// the best one the way Link faces (his world angle, radians: 0 towards +z), with the prompt's reaches, floor
+// gates and the desk book on its desk. tap_h: where a tap lands above it; score: the chooser's (nearer and straighter
+// ahead is less). Blow is not acted on: a tap is not a breath.
+// Nothing while he carries something or has an item out, as the prompt shows nothing to act on then.
+struct ActTarget {
+    bool on = false;
+    uint32_t ref = 0;
+    Verb verb = Verb::None;
+    int map_type = -1;
+    float x = 0, y = 0, z = 0, tap_h = 0, score = 0;
+};
+ActTarget act_object(const Peek& peek, const mapobj::Typer& types, float px, float py, float pz, float facing);
+// Whether that map object comes before `actor`, the one the pad's own aim found: by the chooser's score, nearer
+// or straighter ahead. The aim reaches further than the prompt, and to every floor: a sign in front of him is read, not
+// the person well behind it walked to; but a pot past an enemy or off to his side does not take A from the enemy.
+bool object_first(const Peek& peek, const ActTarget& t, uint32_t actor, float px, float py, float pz, float facing);
+
 }  // namespace ph::prompt

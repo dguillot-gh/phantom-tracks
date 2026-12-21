@@ -255,6 +255,74 @@ int main() {
         CHECK(!run(ch, m, 3).on);
     }
 
+    // A acts on the prompt's list: a ground rock (a map object) in front is a target, at its tap height; the
+    // nearer of two wins; behind Link, or past the verb's reach, is nothing.
+    {
+        Mem m;
+        link(m);
+        const uint32_t rock = object(m, 0, fcc('S', 'T', 'N', 'E'), 0, 0, 1.5f, 0);
+        const p::ActTarget t = p::act_target(m.peek(), kUsa, 0, 0, 0, 0);
+        CHECK(t.on && t.object && t.ref == rock && t.verb == Verb::Lift);
+        CHECK(std::fabs(t.tap_h - 0.4f) < 0.01f);
+        CHECK(!p::act_target(m.peek(), kUsa, 0, 0, 0, 3.14159f).on);  // (facing away)
+        const uint32_t far = object(m, 1, fcc('S', 'T', 'N', 'E'), 0, 0, 2.5f, 0);  // (past Lift's reach of 2)
+        CHECK(p::act_target(m.peek(), kUsa, 0, 0, 0, 0).ref == rock);
+        m.set(far + 12, q(1.2f));  // (nearer now: it wins)
+        CHECK(p::act_target(m.peek(), kUsa, 0, 0, 0, 0).ref == far);
+    }
+    // A person (an actor) is a target too; an actor the verb tables do not cover is not (the pad's own aim
+    // still handles those).
+    {
+        Mem m;
+        link(m);
+        const uint32_t person = actor(m, 0, fcc('N', 'P', 'C', '0'), 0, 0, 2, 3, 0x021131E4);
+        const p::ActTarget t = p::act_target(m.peek(), kUsa, 0, 0, 0, 0);
+        CHECK(t.on && !t.object && t.ref == person && t.verb == Verb::Speak);
+        Mem m2;
+        link(m2);
+        actor(m2, 0, fcc('E', 'N', 'E', 'M'), 0, 0, 1);
+        CHECK(!p::act_target(m2.peek(), kUsa, 0, 0, 0, 0).on);
+    }
+    // Zelda's spirit beside him only when nothing else is there; nothing on another floor.
+    {
+        Mem m;
+        link(m);
+        const uint32_t zelda = actor(m, 0, fcc('Z', 'L', 'S', 'L'), 0.3f, 0, 0.8f);
+        CHECK(p::act_target(m.peek(), kUsa, 0, 0, 0, 0).ref == zelda);
+        const uint32_t rock = object(m, 0, fcc('S', 'T', 'N', 'E'), 0, 0, 1.8f, 0);
+        CHECK(p::act_target(m.peek(), kUsa, 0, 0, 0, 0).ref == rock);
+        m.set(rock + 8, q(2.5f));
+        CHECK(p::act_target(m.peek(), kUsa, 0, 0, 0, 0).ref == zelda);
+    }
+    // An enemy (no verb) comes first when it is nearer or straighter ahead than the target; not past it; and an actor
+    // with a verb never does, the list has weighed it.
+    {
+        Mem m;
+        link(m);
+        const uint32_t rock = object(m, 0, fcc('S', 'T', 'N', 'E'), 1.8f, 0, 0.6f, 0);
+        const uint32_t enemy = actor(m, 0, fcc('E', 'N', 'E', 'M'), 0, 0, 1);
+        const uint32_t person = actor(m, 1, fcc('N', 'P', 'C', '0'), 0, 0, 1, 3, 0x021131E4);
+        p::ActTarget t;
+        CHECK(p::actor_first(m.peek(), kUsa, t, enemy, 0, 0, 0, 0));  // (no target)
+        t.on = true, t.object = true, t.ref = rock, t.score = 1.9f * (1.7f - 0.316f);
+        CHECK(p::actor_first(m.peek(), kUsa, t, enemy, 0, 0, 0, 0));
+        CHECK(!p::actor_first(m.peek(), kUsa, t, person, 0, 0, 0, 0));
+        t.score = 1.7f * 0.7f;  // (the rock straight ahead, past the enemy)
+        CHECK(p::actor_first(m.peek(), kUsa, t, enemy, 0, 0, 0, 0));
+        t.score = 0.9f * 0.7f;  // (before it: lifted)
+        CHECK(!p::actor_first(m.peek(), kUsa, t, enemy, 0, 0, 0, 0));
+        t.score = 1.7f * 0.7f, m.set(enemy + 8, q(3));  // (the enemy a floor up)
+        CHECK(!p::actor_first(m.peek(), kUsa, t, enemy, 0, 0, 0, 0));
+    }
+    // Carrying: A throws, it does not act on a target - even with a rock in front.
+    {
+        Mem m;
+        link(m);
+        object(m, 0, fcc('S', 'T', 'N', 'E'), 0, 0, 1.5f, 0);
+        actor(m, 0, fcc('T', 'S', 'U', 'B'), 0, 1.2f, 0, 0x103);
+        CHECK(!p::act_target(m.peek(), kUsa, 0, 0, 0, 0).on);
+    }
+
     if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);
     else std::printf("test_st_prompt: all passed\n");
     return failures ? 1 : 0;

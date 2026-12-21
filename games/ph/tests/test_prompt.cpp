@@ -366,8 +366,77 @@ static void test_prompt_gaps() {
     CHECK(!shown_block(1.0f).on);   // (or a block a floor above him)
 }
 
+// A acts on the prompt's map objects (ph_prompt::act_object): the sign in front, the nearer chest over it,
+// a pot; facing away, nothing.
+static void test_act_object() {
+    Mem m;
+    camera(m), link(m);
+    const uint32_t mm = 0x02220000, c = 0x02221000;
+    m.set32(mapobj::kMapManager, mm), m.set32(mm, c);
+    const char name[] = "isle_main";
+    for (uint32_t i = 0; i < sizeof name; i++) m.set8(c + 0xC + i, uint32_t(name[i]));
+    m.set8(c + 0x1C, 0), m.set8(c + 0x1D, 0), m.set8(c + 0x20, 1);
+    const uint32_t mgr = 0x02210000, arr = 0x02210100, o1 = 0x02211000, o2 = 0x02212000, o3 = 0x02213000;
+    m.set32(mapobj::kObjManager, mgr), m.set32(mgr + 0xC, arr), m.set32(mgr + 0x10, 3);
+    m.set32(arr, o1), m.set32(arr + 4, o2), m.set32(arr + 8, o3);
+    for (uint32_t o : {o1, o2, o3}) m.set32(o, 0x02050000 + (o >> 12 & 0xF) * 0x10);  // (their classes)
+    m.set8(o1 + 0x14, 3), m.set8(o1 + 0x15, 4), m.set8(o2 + 0x14, 3), m.set8(o2 + 0x15, 4);
+    m.set8(o3 + 0x14, 5), m.set8(o3 + 0x15, 6);
+    mapobj::Library lib;
+    lib["isle_main"].push_back({0, {{2, 3, 4}, {2, 3, 4}, {2, 5, 6}}});
+    lib["isle_main"].push_back({1, {{prompt::kNumberSign, 3, 4}, {3, 3, 4}, {10, 5, 6}}});
+    mapobj::Typer types(&lib);
+    types.frame(m.peek());
+    m.setf(o1 + 0x18, 0.2f), m.setf(o1 + 0x1C, 0), m.setf(o1 + 0x20, 1.2f);  // the number sign, in front
+    m.setf(o2 + 0x18, 0), m.setf(o2 + 0x1C, 0), m.setf(o2 + 0x20, -3);       // a pot, behind
+    m.setf(o3 + 0x18, 9), m.setf(o3 + 0x1C, 0), m.setf(o3 + 0x20, 9);        // a chest, far off
+    prompt::ActTarget t = prompt::act_object(m.peek(), types, 0, 0, 0, 0);
+    CHECK(t.on && t.ref == o1 && t.verb == prompt::Verb::Read && t.map_type == prompt::kNumberSign);
+    CHECK(std::fabs(t.tap_h - 0.35f) < 0.01f);
+    m.setf(o3 + 0x18, 0), m.setf(o3 + 0x20, 0.6f);  // (the chest, nearer and straight ahead: it wins)
+    t = prompt::act_object(m.peek(), types, 0, 0, 0, 0);
+    CHECK(t.on && t.ref == o3 && t.verb == prompt::Verb::Open);
+    m.setf(o3 + 0x18, 9), m.setf(o3 + 0x20, 9);
+    CHECK(!prompt::act_object(m.peek(), types, 0, 0, 0, 3.14159f).on);  // (facing away)
+    m.setf(o1 + 0x18, 9), m.setf(o1 + 0x20, 9), m.setf(o2 + 0x20, 1.0f);  // (the pot, in front)
+    t = prompt::act_object(m.peek(), types, 0, 0, 0, 0);
+    CHECK(t.on && t.ref == o2 && t.verb == prompt::Verb::Lift);
+    // The pot before a person past it, out of the prompt's reach or on another floor; not before anyone nearer than it.
+    const uint32_t who = 0x02214000;
+    const auto someone = [&](uint32_t category, float z, float y = 0) {
+        m.set32(who + 4, 0x4E504320u), m.set32(who + 0x12C, category), m.setf(who + 0x48, 0), m.setf(who + 0x50, z);
+        m.setf(who + 0x4C, y);
+        return prompt::object_first(m.peek(), t, who, 0, 0, 0, 0);
+    };
+    CHECK(someone(5, 2.0f) && someone(2, 1.5f) && someone(5, 0.5f, 3.0f));
+    CHECK(!someone(5, 0.8f) && !someone(2, 0.8f));
+    const float score = t.score;
+    t.score = 3.0f;
+    CHECK(someone(5, 3.5f) && !someone(5, 3.0f) && !someone(2, 3.5f));  // (Speak reaches 3.2)
+    t.score = score;
+    CHECK(!prompt::object_first(m.peek(), prompt::ActTarget{}, who, 0, 0, 0, 0));
+    // Nothing on another floor.
+    m.setf(o2 + 0x1C, 2.5f);
+    CHECK(!prompt::act_object(m.peek(), types, 0, 0, 0, 0).on);
+    m.setf(o2 + 0x1C, 0);
+    // Something over his head, the pot still in front: nothing, so A throws straight ahead (PR #135's rule).
+    const uint32_t am = 0x02200000, tab = 0x02200100, held = 0x02201000, pl = 0x02400000 - 0x100;
+    m.set32(prompt::kActorManager, am), m.set32(am, 2), m.set32(am + 0x10, tab), m.set32(tab + 4, held);
+    m.set32(held + 8, 42), m.set8(held + 0x118, 1);
+    m.set32(prompt::kPlayerLink, pl), m.set32(pl + 0x3C, 42), m.set32(pl + 0x40, 1);
+    CHECK(!prompt::act_object(m.peek(), types, 0, 0, 0, 0).on);
+    m.set8(held + 0x118, 0);  // (it is gone: the pot in front again)
+    CHECK(prompt::act_object(m.peek(), types, 0, 0, 0, 0).ref == o2);
+    m.set32(0x0230010C, 0x0230000C), m.set32(prompt::kLinkState, 0x0230000C);  // (following: still)
+    CHECK(prompt::act_object(m.peek(), types, 0, 0, 0, 0).ref == o2);
+    // An item out (another of Link's states): nothing, as the prompt.
+    m.set32(prompt::kLinkState, 0x02300004), m.set32(0x02300104, 0x02300004);
+    CHECK(!prompt::act_object(m.peek(), types, 0, 0, 0, 0).on);
+}
+
 int main() {
     test_lz10();
+    test_act_object();
     test_map_files();
     test_project();
     test_actor();
