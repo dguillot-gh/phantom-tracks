@@ -37,6 +37,7 @@ struct NtrCpu {
     uint8_t* const* read_pages;  /* host pointer per 4 KiB guest page, NULL = slow path */
     uint8_t* const* write_pages;
     void* runtime;
+    uint32_t tail_lr;       /* caller entry_lr forwarded across a tail branch to a shared epilogue */
 };
 
 /* One entry per recompiled function. `addr` has bit 0 set for Thumb functions. */
@@ -61,6 +62,7 @@ typedef struct NtrOverlayInfo {
 #define NTR_MODULE_ITCM 1
 #define NTR_MODULE_DTCM 2
 #define NTR_MODULE_ARM7 3
+#define NTR_MODULE_ARM7_STATIC 5
 #define NTR_MODULE_OVERLAY(n) (100 + (n))
 
 /* ---- the game module ----
@@ -68,7 +70,7 @@ typedef struct NtrOverlayInfo {
  * links against nothing. Its one exported function, ntr_game_load, is given the runtime's services and the game's
  * hooks by the host, and returns the tables of recompiled functions. Bump NTR_ABI_VERSION whenever this interface or
  * the generated code's meaning changes: a module built for another version is refused (and rebuilt by setup). */
-#define NTR_ABI_VERSION 4u
+#define NTR_ABI_VERSION 5u
 
 #define NTR_RUNTIME_SERVICES(X) \
     X(uint32_t, read32_slow, (NtrCpu* c, uint32_t addr)) \
@@ -118,6 +120,8 @@ typedef struct NtrGameInfo {
     const NtrOverlayInfo* overlays;
     size_t overlay_count;
     const char* rom_sha1; /* the ROM it was recompiled from (lowercase hex): code and ROM must match */
+    const NtrFuncEntry* arm7_functions; /* optional ARM7 table (NULL -> fall back to melonDS ARM7 interpreter) */
+    size_t arm7_function_count;
 } NtrGameInfo;
 
 /* The module's entry point; NULL if the module cannot work with this host. */

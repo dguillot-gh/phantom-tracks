@@ -21,6 +21,8 @@ struct GameCode {
     size_t function_count = 0;
     const NtrOverlayInfo* overlays = nullptr;
     size_t overlay_count = 0;
+    const NtrFuncEntry* arm7_functions = nullptr;
+    size_t arm7_function_count = 0;
 };
 
 // DS buttons (KEYINPUT bit order, with X and Y following L).
