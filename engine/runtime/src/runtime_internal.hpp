@@ -19,6 +19,7 @@
 #include "layer_jobs.hpp"
 #include "vblank_count.hpp"
 #include "gx_stream.hpp"
+#include "interp_census.hpp"
 #include "ntr/recomp.h"
 #include "ntr/runtime.hpp"
 
@@ -289,6 +290,8 @@ private:
     LayerJobs layer_jobs_;  // the Single layout's layer renders (layer_jobs.hpp)  // frames between emulated frames (display_rate)
     double perf_host_s_ = 0, perf_max_s_ = 0;
     u64 perf_steps_mark_ = 0, perf_calls_mark_ = 0;
+    std::unique_ptr<InterpCensus> interp_census_;
+    std::string interp_census_path_;
 };
 
 inline RuntimeImpl& rt(NtrCpu* c) { return *static_cast<RuntimeImpl*>(c->runtime); }

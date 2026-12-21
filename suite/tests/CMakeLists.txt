@@ -127,3 +127,8 @@ add_test(NAME continue_capture COMMAND test_continue_capture)
 add_executable(test_start_hold ${NTR_ENGINE_DIR}/tests/test_start_hold.cpp)
 target_include_directories(test_start_hold PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME start_hold COMMAND test_start_hold)
+
+# Interpreter attribution census (engine/runtime/src/interp_census.{hpp,cpp}).
+add_executable(test_interp_census ${NTR_ENGINE_DIR}/tests/test_interp_census.cpp ${NTR_ENGINE_DIR}/runtime/src/interp_census.cpp)
+target_include_directories(test_interp_census PRIVATE ${NTR_ENGINE_DIR}/runtime/src)
+add_test(NAME interp_census COMMAND test_interp_census)

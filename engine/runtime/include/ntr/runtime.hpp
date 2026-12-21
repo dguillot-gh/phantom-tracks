@@ -178,6 +178,7 @@ struct RuntimeOptions {
     bool trace_calls = false;
     bool trace_threads = false;
     bool perf = false;         // log emulation cost and interpreter use every 60 frames
+    std::string interp_census_path;  // optional output path (or env NTR_INTERP_CENSUS) for interpreter attribution census
     bool fps_probe = false;    // log how often the game makes a new 3D frame, display capture and 3D screen use
     int clock = -2;            // the DS's clock at start (Runtime::set_clock: -2 kClockLeft)
     bool gx_probe = false;     // log how well each 3D scene's GX command stream matches the previous one

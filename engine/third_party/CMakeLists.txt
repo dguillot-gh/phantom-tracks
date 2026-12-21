@@ -659,12 +659,36 @@ foreach(f GPU3D_OpenGL.h GPU3D_Compute.h GPU_OpenGL.h GPU3D_Texcache.cpp)
   configure_file(${MS}/${f} ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/${f} COPYONLY)
 endforeach()
 
+# ARM.cpp: opt-in interpreter attribution census (engine/runtime/src/interp_census.hpp), gated by
+# FfccInterpCensus.ctx (null by default). Kept out of NDS.h/ARM.h so no other melonDS TU changes layout or ABI.
+file(READ ${MS}/ARM.cpp arm_src)
+string(REPLACE "\r\n" "\n" arm_src "${arm_src}")
+ffcc_patch(arm_src ARM.cpp "namespace melonDS\n{\n"
+  "namespace melonDS\n{\n\n// ffcc patch: interpreter attribution census\nstruct FfccInterpCensusTap {\n    void* ctx = nullptr;\n    void (*execute)(void* ctx, u32 cpu, u32 entry_pc, u64 instructions) = nullptr;\n};\nFfccInterpCensusTap FfccInterpCensus{};\n")
+ffcc_patch(arm_src ARM.cpp "template <CPUExecuteMode mode>\nvoid ARMv5::Execute()\n{\n"
+  "template <CPUExecuteMode mode>\nvoid ARMv5::Execute()\n{\n    const bool ffcc_track = FfccInterpCensus.ctx != nullptr;\n    const u32 ffcc_entry_pc = ffcc_track ? (R[15] - ((CPSR & 0x20) ? 2 : 4)) : 0;\n    u64 ffcc_insns = 0;\n")
+ffcc_patch(arm_src ARM.cpp "            NDS.ARM9Timestamp = NDS.ARM9Target;\n            return;\n"
+  "            NDS.ARM9Timestamp = NDS.ARM9Target;\n            if (ffcc_track) FfccInterpCensus.execute(FfccInterpCensus.ctx, 9, ffcc_entry_pc, 0);\n            return;\n")
+ffcc_patch(arm_src ARM.cpp "                    AddCycles_C();\n            }\n\n            // TODO optimize this shit!!!\n            if (Halted)\n            {\n                if (Halted == 1 && NDS.ARM9Timestamp < NDS.ARM9Target)\n"
+  "                    AddCycles_C();\n            }\n            ffcc_insns++;\n\n            // TODO optimize this shit!!!\n            if (Halted)\n            {\n                if (Halted == 1 && NDS.ARM9Timestamp < NDS.ARM9Target)\n")
+ffcc_patch(arm_src ARM.cpp "    if (Halted == 2)\n        Halted = 0;\n}\ntemplate void ARMv5::Execute<CPUExecuteMode::Interpreter>();"
+  "    if (Halted == 2)\n        Halted = 0;\n    if (ffcc_track) FfccInterpCensus.execute(FfccInterpCensus.ctx, 9, ffcc_entry_pc, ffcc_insns);\n}\ntemplate void ARMv5::Execute<CPUExecuteMode::Interpreter>();")
+ffcc_patch(arm_src ARM.cpp "template <CPUExecuteMode mode>\nvoid ARMv4::Execute()\n{\n"
+  "template <CPUExecuteMode mode>\nvoid ARMv4::Execute()\n{\n    const bool ffcc_track = FfccInterpCensus.ctx != nullptr;\n    const u32 ffcc_entry_pc = ffcc_track ? (R[15] - ((CPSR & 0x20) ? 2 : 4)) : 0;\n    u64 ffcc_insns = 0;\n")
+ffcc_patch(arm_src ARM.cpp "            NDS.ARM7Timestamp = NDS.ARM7Target;\n            return;\n"
+  "            NDS.ARM7Timestamp = NDS.ARM7Target;\n            if (ffcc_track) FfccInterpCensus.execute(FfccInterpCensus.ctx, 7, ffcc_entry_pc, 0);\n            return;\n")
+ffcc_patch(arm_src ARM.cpp "                    AddCycles_C();\n            }\n\n            // TODO optimize this shit!!!\n            if (Halted)\n            {\n                if (Halted == 1 && NDS.ARM7Timestamp < NDS.ARM7Target)\n"
+  "                    AddCycles_C();\n            }\n            ffcc_insns++;\n\n            // TODO optimize this shit!!!\n            if (Halted)\n            {\n                if (Halted == 1 && NDS.ARM7Timestamp < NDS.ARM7Target)\n")
+ffcc_patch(arm_src ARM.cpp "        Halted = 2;\n    }\n}\n\ntemplate void ARMv4::Execute<CPUExecuteMode::Interpreter>();"
+  "        Halted = 2;\n    }\n    if (ffcc_track) FfccInterpCensus.execute(FfccInterpCensus.ctx, 7, ffcc_entry_pc, ffcc_insns);\n}\n\ntemplate void ARMv4::Execute<CPUExecuteMode::Interpreter>();")
+ffcc_write_patched(arm_src ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/ARM.cpp)
+
 set(melonDS_VERSION "1.1")
 set(MELONDS_VERSION_SUFFIX "-ffcc")
 configure_file(${MS}/version.h.in ${CMAKE_CURRENT_BINARY_DIR}/melonds_gen/version.h)
 
 add_library(melonds_core STATIC
-  ${MS}/ARCodeFile.cpp ${MS}/ARDatabaseDAT.cpp ${MS}/AREngine.cpp ${MS}/ARM.cpp ${MS}/ARMInterpreter.cpp
+  ${MS}/ARCodeFile.cpp ${MS}/ARDatabaseDAT.cpp ${MS}/AREngine.cpp ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/ARM.cpp ${MS}/ARMInterpreter.cpp
   ${MS}/ARMInterpreter_ALU.cpp ${MS}/ARMInterpreter_Branch.cpp ${MS}/ARMInterpreter_LoadStore.cpp ${MS}/CP15.cpp
   ${MS}/CRC32.cpp ${MS}/DMA.cpp ${MS}/DMA_Timings.cpp ${MS}/DSi.cpp ${MS}/DSi_AES.cpp ${MS}/DSi_Camera.cpp
   ${MS}/DSi_DSP.cpp ${MS}/DSi_I2C.cpp ${MS}/DSi_I2S.cpp ${MS}/DSi_NAND.cpp ${MS}/DSi_NDMA.cpp ${MS}/DSi_NWifi.cpp

@@ -10,6 +10,7 @@
 #include <ctime>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 
 #include "Args.h"
 #include "GPU.h"
@@ -30,11 +31,23 @@ extern int FfccRtcBatch;  // (RTC.cpp: RTC ticks per event, option rtc_batch)
 extern int FfccSpuBatch;  // (SPU.cpp: output samples per event, option spu_batch)
 extern bool FfccSpiInstant;  // (SPI.cpp: touchscreen/mic SPI bytes complete at once, option spi_instant)
 extern bool FfccMicIrqOff;  // (NDS.cpp SetIRQ: ARM7 timer-3 IRQ dropped while set, option mic_fast)
+struct FfccInterpCensusTap {
+    void* ctx;
+    void (*execute)(void* ctx, u32 cpu, u32 entry_pc, u64 instructions);
+};
+extern FfccInterpCensusTap FfccInterpCensus;  // (ARM.cpp: opt-in interpreter attribution census)
 }
 
 namespace ntr {
 
 using melonDS::CPUExecuteMode;
+
+namespace {
+void interp_census_execute(void* ctx, u32 cpu, u32 entry_pc, u64 instructions) {
+    static_cast<InterpCensus*>(ctx)->record_execute(cpu == 9 ? InterpCpu::Arm9 : InterpCpu::Arm7, entry_pc,
+                                                    instructions);
+}
+}  // namespace
 
 void log(const char* fmt, ...) {
     va_list ap;
@@ -96,6 +109,17 @@ RuntimeImpl::RuntimeImpl(std::vector<uint8_t> rom, const GameCode& code, Host& h
     if (options.spi_instant) log("spi: touchscreen/mic SPI transfers complete at once\n");
     melonDS::FfccMicIrqOff = false;
     if (options.mic_fast) log("mic-fast: enabled (native silent mic sampler while the game samples and no mic input)\n");
+    if (!options.interp_census_path.empty()) {
+        interp_census_path_ = options.interp_census_path;
+    } else if (const char* p = std::getenv("NTR_INTERP_CENSUS"); p && p[0]) {
+        interp_census_path_ = p;
+    }
+    if (!interp_census_path_.empty()) {
+        interp_census_ = std::make_unique<InterpCensus>();
+        melonDS::FfccInterpCensus.ctx = interp_census_.get();
+        melonDS::FfccInterpCensus.execute = &interp_census_execute;
+        log("interp-census: recording to %s\n", interp_census_path_.c_str());
+    }
     melonDS::NDSArgs args;
     args.JIT = std::nullopt;
     args.OutputSampleRate = 48000.0;
@@ -180,6 +204,20 @@ RuntimeImpl::RuntimeImpl(std::vector<uint8_t> rom, const GameCode& code, Host& h
 }
 
 RuntimeImpl::~RuntimeImpl() {
+    if (interp_census_) {
+        if (melonDS::FfccInterpCensus.ctx == interp_census_.get()) melonDS::FfccInterpCensus = {};
+        std::ofstream out(interp_census_path_, std::ios::binary | std::ios::trunc);
+        std::string error;
+        if (!out) {
+            log("interp-census: cannot open %s\n", interp_census_path_.c_str());
+        } else if (!interp_census_->write_summary(out, error)) {
+            log("interp-census: %s\n", error.c_str());
+        } else {
+            out.close();
+            if (!out) log("interp-census: failed writing %s\n", interp_census_path_.c_str());
+            else log("interp-census: wrote %s\n", interp_census_path_.c_str());
+        }
+    }
     melonDS::FfccPost3DHook = nullptr;  // (cinema_ goes with this object)
     melonDS::FfccPost3DContext = nullptr;
     if (!options.profile_path.empty()) {
