@@ -1234,13 +1234,14 @@ final class LauncherLook {
                 host.onRefresh();
             });
             // Issue #282 test build: how the OpenGL renderer sends the DS's 2D graphics to the GPU (PT_GL2D_TEST).
-            final String[] gl2d = {"Off", "1: Flush", "2: Whole", "3: Whole + wait"};
-            final int gl2dIdx = Math.max(0, Math.min(3, gamePrefs.getInt("gl2d_test", 0)));
+            final String[] gl2d = {"Off", "1: Flush", "2: Whole", "3: Whole + wait", "4: VRAM float", "5: VRAM 4 bytes",
+                    "6: BG index fixed"};
+            final int gl2dIdx = Math.max(0, Math.min(6, gamePrefs.getInt("gl2d_test", 0)));
             stepperRow(rows, "OpenGL 2D test", gl2d[gl2dIdx], accent, () -> {
-                gamePrefs.edit().putInt("gl2d_test", (gl2dIdx + 3) % 4).apply();
+                gamePrefs.edit().putInt("gl2d_test", (gl2dIdx + 6) % 7).apply();
                 host.onRefresh();
             }, () -> {
-                gamePrefs.edit().putInt("gl2d_test", (gl2dIdx + 1) % 4).apply();
+                gamePrefs.edit().putInt("gl2d_test", (gl2dIdx + 1) % 7).apply();
                 host.onRefresh();
             });
             actionRow(rows, "View / share log.txt", "Inspect runtime diagnostics", "Open", accent, host::onViewLog);

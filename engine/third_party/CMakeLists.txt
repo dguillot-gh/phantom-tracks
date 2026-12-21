@@ -346,8 +346,10 @@ void GLRenderer2D::DrawSprites(u32 line)
 # OpenGL renderer, the 3D is right. Both read the DS's VRAM from R8UI textures that are updated a few rows at a time,
 # mid-frame. A test switch, PT_GL2D_TEST in the environment (the phone launcher's Advanced, "OpenGL 2D test"):
 # 0 as before; 1 glFlush before each VRAM upload; 2 the whole texture re-made and uploaded when any of it changed;
-# 3 as 2, then glFinish.
-ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "#include <assert.h>\n" "#include <assert.h>\n#include <stdlib.h> // ph patch (PT_GL2D_TEST)\n")
+# 3 as 2, then glFinish. Those did not help on the reporters' phones, so the shader side:
+# 4 VRAM in R8 (normalized) textures read as floats, no integer texture; 5 VRAM in RGBA8UI textures a quarter as wide,
+# four bytes a texel; 6 the BG layer shader indexes its layer's settings (a UBO array of structs) with constants.
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "#include <assert.h>\n" "#include <assert.h>\n#include <stdlib.h> // ph patch (PT_GL2D_TEST)\n#include <map>\n#include <string>\n")
 ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "extern int FfccComputeOutputWidth; // ph patch\n" [=[
 extern int FfccComputeOutputWidth; // ph patch
 // ph patch (issue #282): the OpenGL 2D test switch. Uploads rows [start, end) of a VRAM texture `rows` high (1024 wide,
@@ -357,15 +359,34 @@ static int ph_gl2d_test()
     static const int mode = [] {
         const char* v = getenv("PT_GL2D_TEST");
         const int m = v ? atoi(v) : 0;
-        Platform::Log(Platform::LogLevel::Info, "GPU2D_OpenGL: OpenGL 2D test %d\n", m);
+        static const char* const what[] = {"off", "flush", "whole", "whole + wait", "VRAM float", "VRAM 4 bytes",
+                                           "BG index fixed"};
+        Platform::Log(Platform::LogLevel::Info, "GPU2D_OpenGL: OpenGL 2D test %d (%s)\n", m,
+                      m >= 0 && m <= 6 ? what[m] : "?");
         return m;
     }();
     return mode;
 }
+// The VRAM textures' format: a row of 1024 bytes is `1024 / div` texels.
+static void ph_vram_format(GLint& internal, GLenum& format, int& div)
+{
+    const int mode = ph_gl2d_test();
+    internal = mode == 4 ? GL_R8 : mode == 5 ? GL_RGBA8UI : GL_R8UI;
+    format = mode == 4 ? GL_RED : mode == 5 ? GL_RGBA_INTEGER : GL_RED_INTEGER;
+    div = mode == 5 ? 4 : 1;
+}
+static void ph_vram_teximage(int rows)
+{
+    GLint internal; GLenum format; int div;
+    ph_vram_format(internal, format, div);
+    glTexImage2D(GL_TEXTURE_2D, 0, internal, 1024 / div, rows, 0, format, GL_UNSIGNED_BYTE, nullptr);
+}
 static bool ph_vram_upload(int start, int end, int rows, const u8* vram)
 {
     const int mode = ph_gl2d_test();
-    if (mode >= 2)
+    GLint internal; GLenum format; int div;
+    ph_vram_format(internal, format, div);
+    if (mode == 2 || mode == 3)
     {
         glTexImage2D(GL_TEXTURE_2D, 0, GL_R8UI, 1024, rows, 0, GL_RED_INTEGER, GL_UNSIGNED_BYTE, nullptr);
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 1024, rows, GL_RED_INTEGER, GL_UNSIGNED_BYTE, vram);
@@ -373,8 +394,51 @@ static bool ph_vram_upload(int start, int end, int rows, const u8* vram)
         return true;
     }
     if (mode == 1) glFlush();
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, start, 1024, end - start, GL_RED_INTEGER, GL_UNSIGNED_BYTE, &vram[start * 1024]);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, start, 1024 / div, end - start, format, GL_UNSIGNED_BYTE, &vram[start * 1024]);
     return false;
+}
+// The BG and sprite pre-render shaders, changed for the test mode (each change must find its text).
+static std::string ph_replace_all(std::string s, const std::string& from, const std::string& to)
+{
+    size_t at = s.find(from);
+    if (at == std::string::npos)
+        Platform::Log(Platform::LogLevel::Error, "GPU2D_OpenGL: OpenGL 2D test: shader text not found: %s\n", from.c_str());
+    for (; at != std::string::npos; at = s.find(from, at + to.size())) s.replace(at, from.size(), to);
+    return s;
+}
+static const char* ph_vram_shader(const char* src, bool layer)
+{
+    static std::map<const char*, std::string> made;
+    const int mode = ph_gl2d_test();
+    if (mode < 4) return src;
+    std::string s = src;
+    if (mode == 4)
+    {
+        s = ph_replace_all(s, "uniform usampler2D VRAMTex;", "uniform sampler2D VRAMTex;");
+        s = ph_replace_all(s, "int(texelFetch(VRAMTex, coord, 0).r)", "int(texelFetch(VRAMTex, coord, 0).r * 255.0 + 0.5)");
+        s = ph_replace_all(s, "int(texelFetch(VRAMTex, coord+ivec2(1,0), 0).r)",
+                           "int(texelFetch(VRAMTex, coord+ivec2(1,0), 0).r * 255.0 + 0.5)");
+    }
+    else if (mode == 5)
+    {
+        s = ph_replace_all(s, "    ivec2 coord = ivec2(addr & 0x3FF, (addr >> 10) & uVRAMMask);\n"
+                              "    int val = int(texelFetch(VRAMTex, coord, 0).r);\n    return val;",
+                           "    uvec4 t = texelFetch(VRAMTex, ivec2((addr & 0x3FF) >> 2, (addr >> 10) & uVRAMMask), 0);\n"
+                           "    return int(t[addr & 3]);");
+        s = ph_replace_all(s, "    ivec2 coord = ivec2(addr & 0x3FF, (addr >> 10) & uVRAMMask);\n"
+                              "    int lo = int(texelFetch(VRAMTex, coord, 0).r);\n"
+                              "    int hi = int(texelFetch(VRAMTex, coord+ivec2(1,0), 0).r);\n    return lo | (hi << 8);",
+                           "    return VRAMRead8(addr) | (VRAMRead8(addr + 1) << 8);");
+    }
+    else if (mode == 6 && layer)
+    {
+        s = ph_replace_all(s, "    oColor = GetBGLayerPixel(uCurBG, ivec2(fTexcoord));",
+                           "    if (uCurBG == 0) oColor = GetBGLayerPixel(0, ivec2(fTexcoord));\n"
+                           "    else if (uCurBG == 1) oColor = GetBGLayerPixel(1, ivec2(fTexcoord));\n"
+                           "    else if (uCurBG == 2) oColor = GetBGLayerPixel(2, ivec2(fTexcoord));\n"
+                           "    else oColor = GetBGLayerPixel(3, ivec2(fTexcoord));");
+    }
+    return (made[src] = s).c_str();
 }
 ]=])
 ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp [=[
@@ -398,6 +462,12 @@ ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp [=[
         dirty = true;
         if (ph_all) break;
 ]=])
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "k2DLayerPreVS, k2DLayerPreFS," "k2DLayerPreVS, ph_vram_shader(k2DLayerPreFS, true), /* ph patch (issue #282) */")
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "k2DSpritePreVS, k2DSpritePreFS," "k2DSpritePreVS, ph_vram_shader(k2DSpritePreFS, false), /* ph patch (issue #282) */")
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "    glTexImage2D(GL_TEXTURE_2D, 0, GL_R8UI, 1024, bgheight, 0, GL_RED_INTEGER, GL_UNSIGNED_BYTE, nullptr);\n"
+  "    ph_vram_teximage(bgheight); // ph patch (issue #282)\n")
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "    glTexImage2D(GL_TEXTURE_2D, 0, GL_R8UI, 1024, objheight, 0, GL_RED_INTEGER, GL_UNSIGNED_BYTE, nullptr);\n"
+  "    ph_vram_teximage(objheight); // ph patch (issue #282)\n")
 ffcc_write_patched(gpu2d_gl_src ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/GPU2D_OpenGL.cpp)
 
 # NDSCart.cpp: fast cartridge transfers. The game reads the card with the CPU waiting on every word, at the card's
