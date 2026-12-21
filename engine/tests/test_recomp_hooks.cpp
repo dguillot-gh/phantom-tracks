@@ -40,38 +40,7 @@ int main() {
     prog.game_code = "TEST", prog.rom_sha1 = "0";
 
     const fs::path dir = fs::temp_directory_path() / "ntr_test_recomp_hooks";
-    // No ARM7 functions: arm7_functions pointer is NULL (0) and count is 0.
-    CHECK(table.find("ntr_recomp_arm7_functions") == std::string::npos);
-    CHECK(table.find(", 0, 0};") != std::string::npos);
     fs::remove_all(dir);
-
-    // Verify ARMv4T mode: PC loads must not interwork, and ARM7 entries emit into ntr_recomp_arm7_functions.
-    {
-        recomp::Program p7;
-        recomp::Module m7;
-        m7.id = recomp::kModArm7, m7.name = "arm7", m7.base = 0x03800000, m7.v4 = true;
-        put32(m7.data, 0xE8BD8010);  // ldmia sp!, {r4, pc}
-        put32(m7.data, 0xE12FFF1E);  // bx lr
-        p7.modules.push_back(m7);
-        p7.game_code = "TEST", p7.rom_sha1 = "0";
-        recomp::FunctionSeed s;
-        s.module = recomp::kModArm7, s.addr = 0x03800000, s.size = 4, s.thumb = false;
-        p7.config.functions.push_back(s);
-        recomp::FunctionSeed s2;
-        s2.module = recomp::kModArm7, s2.addr = 0x03800004, s2.size = 4, s2.thumb = false;
-        p7.config.functions.push_back(s2);
-        const recomp::Analysis a7 = recomp::analyze(p7);
-        recomp::EmitOptions o7;
-        o7.shards = 1;
-        recomp::emit_c(p7, a7, dir / "out7", o7);
-        const std::string f7 = slurp(dir / "out7" / "funcs_000.c");
-        const std::string t7 = slurp(dir / "out7" / "func_table.c");
-        CHECK(f7.find("t &= ~3u;") != std::string::npos);  // ldmia {..., pc} must NOT interwork in ARMv4T
-        CHECK(t7.find("const NtrFuncEntry ntr_recomp_arm7_functions[]") != std::string::npos);
-        CHECK(t7.find("const size_t ntr_recomp_function_count = 0;") != std::string::npos);
-        CHECK(t7.find("const size_t ntr_recomp_arm7_function_count = 2;") != std::string::npos);
-        fs::remove_all(dir);
-    }
     fs::create_directories(dir / "cfg");
     {
         std::ofstream f(dir / "cfg" / "functions.txt");

@@ -16,7 +16,7 @@ namespace ntr {
 class Arm7Core final : public GuestCore {
 public:
     using FunctionIndex = std::unordered_map<u32, std::vector<const NtrFuncEntry*>>;
-    Arm7Core(RuntimeImpl& rt, RecompNDS& nds, const FunctionIndex& functions);
+    Arm7Core(RecompNDS& nds, const FunctionIndex& functions);
     ~Arm7Core() override;
 
     void start();
@@ -82,7 +82,6 @@ private:
     void report();
     [[noreturn]] void die(const char* what, u32 a, u32 b);
 
-    RuntimeImpl& rt_;
     RecompNDS& nds_;
     const FunctionIndex& functions_;
     bool started_ = false;

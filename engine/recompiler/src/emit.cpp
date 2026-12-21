@@ -952,8 +952,6 @@ EmitStats emit_c(const Program& program, const Analysis& analysis, const std::fi
         for (const std::string& hk : instead_hook_names) t << "int (*ntr_hook_" << hk << ")(NtrCpu* c);\n";
         for (const std::string& hk : after_hook_names)
             t << "void (*ntr_hook_" << hk << ")(NtrCpu* c, const uint32_t* args);\n";
-        std::vector<const Function*> arm9_order, arm7_order;
-        for (const Function* f : order) (is_arm7(f->module) ? arm7_order : arm9_order).push_back(f);
         t << "\n#ifdef _WIN32\n#define NTR_GAME_EXPORT __declspec(dllexport)\n#else\n"
              "#define NTR_GAME_EXPORT __attribute__((visibility(\"default\")))\n#endif\n\n"
              "static const NtrGameInfo ntr_game_info = {NTR_ABI_VERSION, \"" << program.game_code << "\", ntr_recomp_functions, "

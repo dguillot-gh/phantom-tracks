@@ -179,8 +179,8 @@ bool arm7_hle_swi(RecompNDS& n, u32 num, u32 r[4]) {
     return false;
 }
 
-Arm7Core::Arm7Core(RuntimeImpl& rt, RecompNDS& nds, const FunctionIndex& functions)
-    : rt_(rt), nds_(nds), functions_(functions) {
+Arm7Core::Arm7Core(RecompNDS& nds, const FunctionIndex& functions)
+    : nds_(nds), functions_(functions) {
     cpu.runtime = static_cast<GuestCore*>(this);
     read_pages_.assign(1u << 20, nullptr);
     write_pages_.assign(1u << 20, nullptr);

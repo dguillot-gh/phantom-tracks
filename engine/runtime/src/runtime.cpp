@@ -216,7 +216,7 @@ RuntimeImpl::RuntimeImpl(std::vector<uint8_t> rom, const GameCode& code, Host& h
 
     fibers_.push_back({nullptr, entry, true, false});
     if (arm7_recomp_) {
-        arm7_ = std::make_unique<Arm7Core>(*this, *nds, functions7_);
+        arm7_ = std::make_unique<Arm7Core>(*nds, functions7_);
         const auto& bios7 = nds->GetARM7BIOS();
         arm7_swi_hle_check_bios(bios7.data(), bios7.size());
         log("arm7: recompiled ARM7 enabled (%zu functions)\n", code.arm7_function_count);
