@@ -85,7 +85,34 @@ struct GuestFiber {
 [[noreturn]] void fatal(const char* fmt, ...);
 void log(const char* fmt, ...);
 
-class RuntimeImpl final : public Runtime {
+class RuntimeImpl;
+class Arm7Core;
+
+// Services common to the ARM9 runtime and the recompiled ARM7 core (ntr_* C entry points dispatch through here).
+class GuestCore {
+public:
+    virtual ~GuestCore() = default;
+    virtual u32 bus_read32(u32 a) = 0;
+    virtual u32 bus_read16(u32 a) = 0;
+    virtual u32 bus_read8(u32 a) = 0;
+    virtual void bus_write32(u32 a, u32 v) = 0;
+    virtual void bus_write16(u32 a, u32 v) = 0;
+    virtual void bus_write8(u32 a, u32 v) = 0;
+    virtual void call(u32 target) = 0;
+    virtual void jump(u32 target, u32 from, u32 entry_lr) = 0;
+    virtual void swi(u32 number, u32 pc) = 0;
+    virtual void poll() = 0;
+    virtual u32* spsr_slot() = 0;
+    virtual void set_cpsr(u32 value, u32 mask) = 0;
+    virtual void exception_return(u32 target) = 0;
+    virtual u32 user_reg(u32 r) = 0;
+    virtual void set_user_reg(u32 r, u32 v) = 0;
+    virtual u32 mrc(u32 cp, u32 op1, u32 crn, u32 crm, u32 op2) = 0;
+    virtual void mcr(u32 cp, u32 op1, u32 crn, u32 crm, u32 op2, u32 v) = 0;
+    virtual void trace_enter(NtrCpu* c, u32 addr) = 0;
+};
+
+class RuntimeImpl final : public Runtime, public GuestCore {
 public:
     RuntimeImpl(std::vector<uint8_t> rom, const GameCode& code, Host& host, RuntimeOptions options);
     ~RuntimeImpl() override;
@@ -119,14 +146,14 @@ public:
     bool loading_state = false;                // melonDS's writes of the save memory are not the game's
 
     // ---- services for recompiled code ----
-    u32 bus_read32(u32 a);
-    u32 bus_read16(u32 a);
-    u32 bus_read8(u32 a);
-    void bus_write32(u32 a, u32 v);
-    void bus_write16(u32 a, u32 v);
-    void bus_write8(u32 a, u32 v);
-    void call(u32 target);
-    void jump(u32 target, u32 from, u32 entry_lr);
+    u32 bus_read32(u32 a) override;
+    u32 bus_read16(u32 a) override;
+    u32 bus_read8(u32 a) override;
+    void bus_write32(u32 a, u32 v) override;
+    void bus_write16(u32 a, u32 v) override;
+    void bus_write8(u32 a, u32 v) override;
+    void call(u32 target) override;
+    void jump(u32 target, u32 from, u32 entry_lr) override;
     // Runs guest code without a recompiled function on the melonDS interpreter until it reaches `stop`.
     bool can_interpret(u32 target) const;
     void interpret(u32 target, u32 stop);
@@ -143,22 +170,25 @@ public:
         profile_last_ = &p;
         profile_last_cycles_ = cpu.cycles;
     }
-    void poll();
+    void trace_enter(NtrCpu* c, u32 addr) override;
+    void poll() override;
     // CP15 wait for interrupt (OS_Halt) or the BIOS's Halt; `from_os_halt`: the mcr in OS_Halt, after which the IRQ
     // that wakes the CPU is taken at once, at a PC known to be OS_Halt's return.
     void halt(bool from_os_halt = false);
     u32 os_halt_return_pc();
-    void swi(u32 number, u32 pc);
-    u32 mrc(u32 cp, u32 op1, u32 crn, u32 crm, u32 op2);
-    void mcr(u32 cp, u32 op1, u32 crn, u32 crm, u32 op2, u32 v);
+    void swi(u32 number, u32 pc) override;
+    u32 mrc(u32 cp, u32 op1, u32 crn, u32 crm, u32 op2) override;
+    void mcr(u32 cp, u32 op1, u32 crn, u32 crm, u32 op2, u32 v) override;
 
     // CPU modes and banked registers.
     u32 cpsr() const { return ntr_get_cpsr(const_cast<NtrCpu*>(&cpu)); }
-    void set_cpsr(u32 value, u32 mask);
-    u32* spsr_slot();
-    u32 user_reg(u32 r);
-    void set_user_reg(u32 r, u32 v);
-    void exception_return(u32 target);
+    void set_cpsr(u32 value, u32 mask) override;
+    u32* spsr_slot() override;
+    u32 user_reg(u32 r) override;
+    void set_user_reg(u32 r, u32 v) override;
+    void exception_return(u32 target) override;
+
+    static void cleanup_dead_fibers(std::vector<GuestFiber>& fibers);
 
     // Calls guest code at `target` and returns when it returns (LR = kHleCallReturn).
     void call_guest(u32 target);
@@ -223,6 +253,9 @@ private:
 
     std::vector<uint8_t*> read_pages_, write_pages_;
     std::unordered_map<u32, std::vector<const NtrFuncEntry*>> functions_;
+    std::unordered_map<u32, std::vector<const NtrFuncEntry*>> functions7_;
+    std::unique_ptr<Arm7Core> arm7_;
+    bool arm7_recomp_ = false;
     std::vector<const NtrOverlayInfo*> overlays_by_id_;
     std::vector<const NtrOverlayInfo*> interpreted_;
     std::unordered_map<u32, const NtrFuncEntry*> call_cache_;
@@ -294,6 +327,7 @@ private:
     std::string interp_census_path_;
 };
 
-inline RuntimeImpl& rt(NtrCpu* c) { return *static_cast<RuntimeImpl*>(c->runtime); }
+inline GuestCore& core(NtrCpu* c) { return *static_cast<GuestCore*>(c->runtime); }
+inline RuntimeImpl& rt(NtrCpu* c) { return static_cast<RuntimeImpl&>(core(c)); }
 
 }  // namespace ntr

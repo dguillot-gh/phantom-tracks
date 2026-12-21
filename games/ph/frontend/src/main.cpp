@@ -4582,6 +4582,8 @@ int main(int argc, char** argv) {
 #ifdef __ANDROID__
     if (fs::exists(data_dir / "interp_census", ec))
         args.options.interp_census_path = (data_dir / "interp_census.txt").string();
+    if (fs::exists(data_dir / "arm7_recomp", ec))
+        args.options.arm7_recomp = true;
 #endif
     args.options.gx_probe = gx_probe_arg;
     args.options.gx_check = gx_check_arg;

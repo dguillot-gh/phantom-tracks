@@ -1,6 +1,7 @@
 # ntr runtime: services for recompiled ARM9 code on top of the melonDS core.
 add_library(ntr_runtime STATIC
   src/runtime.cpp
+  src/arm7core.cpp
   src/interp_census.cpp
   src/swi.cpp
   src/nitro.cpp

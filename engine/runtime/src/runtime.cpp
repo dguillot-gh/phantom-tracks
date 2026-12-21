@@ -13,6 +13,7 @@
 #include <fstream>
 
 #include "Args.h"
+#include "arm7core.hpp"
 #include "GPU.h"
 #include "GPU_OpenGL.h"
 #include "GPU_Soft.h"
@@ -109,6 +110,19 @@ RuntimeImpl::RuntimeImpl(std::vector<uint8_t> rom, const GameCode& code, Host& h
     if (options.spi_instant) log("spi: touchscreen/mic SPI transfers complete at once\n");
     melonDS::FfccMicIrqOff = false;
     if (options.mic_fast) log("mic-fast: enabled (native silent mic sampler while the game samples and no mic input)\n");
+    {
+        bool want_arm7 = options.arm7_recomp;
+        if (const char* e = std::getenv("NTR_ARM7"); e && e[0]) {
+            if (std::strcmp(e, "recomp") == 0) want_arm7 = true;
+            else if (std::strcmp(e, "interp") == 0) want_arm7 = false;
+            else log("arm7: ignoring unknown NTR_ARM7='%s' (expected 'recomp' or 'interp')\n", e);
+        }
+        if (want_arm7 && !functions7_.empty()) {
+            arm7_recomp_ = true;
+        } else if (want_arm7) {
+            log("arm7: recompiled ARM7 requested, but game module has no ARM7 table; using melonDS interpreter\n");
+        }
+    }
     if (!options.interp_census_path.empty()) {
         interp_census_path_ = options.interp_census_path;
     } else if (const char* p = std::getenv("NTR_INTERP_CENSUS"); p && p[0]) {
@@ -201,6 +215,12 @@ RuntimeImpl::RuntimeImpl(std::vector<uint8_t> rom, const GameCode& code, Host& h
     cpu.next_event = int64_t(nds->ARM9Target);
 
     fibers_.push_back({nullptr, entry, true, false});
+    if (arm7_recomp_) {
+        arm7_ = std::make_unique<Arm7Core>(*this, *nds, functions7_);
+        const auto& bios7 = nds->GetARM7BIOS();
+        arm7_swi_hle_check_bios(bios7.data(), bios7.size());
+        log("arm7: recompiled ARM7 enabled (%zu functions)\n", code.arm7_function_count);
+    }
 }
 
 RuntimeImpl::~RuntimeImpl() {
@@ -245,6 +265,9 @@ RuntimeImpl::~RuntimeImpl() {
 
 void RuntimeImpl::build_function_index(const GameCode& code) {
     for (size_t i = 0; i < code.function_count; i++) functions_[code.functions[i].addr].push_back(&code.functions[i]);
+    if (code.arm7_functions)
+        for (size_t i = 0; i < code.arm7_function_count; i++)
+            functions7_[code.arm7_functions[i].addr].push_back(&code.arm7_functions[i]);
     for (size_t i = 0; i < code.overlay_count; i++) {
         const NtrOverlayInfo& ov = code.overlays[i];
         if (ov.id >= overlays_by_id_.size()) overlays_by_id_.resize(ov.id + 1, nullptr);
@@ -377,6 +400,8 @@ void RuntimeImpl::advance() {
             n.ARM7Target = target;
             if (n.CPUStop & melonDS::CPUStop_DMA7) {
                 for (int i = 4; i < 8; i++) r.dma(i).Run();
+            } else if (arm7_ && arm7_recomp_) {
+                arm7_->run_until(target, fibers_[current_fiber_].fiber);
             } else {
                 n.ARM7.Execute<CPUExecuteMode::Interpreter>();
             }
@@ -1126,6 +1151,15 @@ void RuntimeImpl::discard_token(u32 pc) {
     cleanup_dead_fibers();
 }
 
+void RuntimeImpl::cleanup_dead_fibers(std::vector<GuestFiber>& fibers) {
+    for (GuestFiber& f : fibers) {
+        if (!f.alive && f.fiber) {
+            fiber_destroy(f.fiber);
+            f.fiber = nullptr;
+        }
+    }
+}
+
 void RuntimeImpl::cleanup_dead_fibers() {
     for (u32 i = 0; i < fibers_.size(); i++) {
         GuestFiber& f = fibers_[i];
@@ -1373,38 +1407,40 @@ void RuntimeImpl::mcr(u32 cp, u32 op1, u32 crn, u32 crm, u32 op2, u32 v) {
 
 using namespace ntr;
 
+void RuntimeImpl::trace_enter(NtrCpu* c, uint32_t addr) {
+    g_entries[g_entry_pos++ % 64] = {(current_token() - kFiberTokenBase) >> 2, addr, c->r[14], c->r[13]};
+    note_entry(addr);
+}
+
 extern "C" {
 
-void ntr_trace_enter(NtrCpu* c, uint32_t addr) {
-    g_entries[g_entry_pos++ % 64] = {(rt(c).current_token() - kFiberTokenBase) >> 2, addr, c->r[14], c->r[13]};
-    rt(c).note_entry(addr);
-}
+void ntr_trace_enter(NtrCpu* c, uint32_t addr) { core(c).trace_enter(c, addr); }
 
-uint32_t ntr_read32_slow(NtrCpu* c, uint32_t a) { return rt(c).bus_read32(a); }
-uint32_t ntr_read16_slow(NtrCpu* c, uint32_t a) { return rt(c).bus_read16(a); }
-uint32_t ntr_read8_slow(NtrCpu* c, uint32_t a) { return rt(c).bus_read8(a); }
-void ntr_write32_slow(NtrCpu* c, uint32_t a, uint32_t v) { rt(c).bus_write32(a, v); }
-void ntr_write16_slow(NtrCpu* c, uint32_t a, uint32_t v) { rt(c).bus_write16(a, v); }
-void ntr_write8_slow(NtrCpu* c, uint32_t a, uint32_t v) { rt(c).bus_write8(a, v); }
+uint32_t ntr_read32_slow(NtrCpu* c, uint32_t a) { return core(c).bus_read32(a); }
+uint32_t ntr_read16_slow(NtrCpu* c, uint32_t a) { return core(c).bus_read16(a); }
+uint32_t ntr_read8_slow(NtrCpu* c, uint32_t a) { return core(c).bus_read8(a); }
+void ntr_write32_slow(NtrCpu* c, uint32_t a, uint32_t v) { core(c).bus_write32(a, v); }
+void ntr_write16_slow(NtrCpu* c, uint32_t a, uint32_t v) { core(c).bus_write16(a, v); }
+void ntr_write8_slow(NtrCpu* c, uint32_t a, uint32_t v) { core(c).bus_write8(a, v); }
 
-void ntr_call(NtrCpu* c, uint32_t target) { rt(c).call(target); }
-void ntr_jump(NtrCpu* c, uint32_t target, uint32_t from, uint32_t entry_lr) { rt(c).jump(target, from, entry_lr); }
-void ntr_swi(NtrCpu* c, uint32_t number, uint32_t pc) { rt(c).swi(number, pc); }
-void ntr_poll(NtrCpu* c) { rt(c).poll(); }
-uint32_t ntr_get_spsr(NtrCpu* c) { return *rt(c).spsr_slot(); }
-void ntr_set_cpsr(NtrCpu* c, uint32_t value, uint32_t mask) { rt(c).set_cpsr(value, mask); }
+void ntr_call(NtrCpu* c, uint32_t target) { core(c).call(target); }
+void ntr_jump(NtrCpu* c, uint32_t target, uint32_t from, uint32_t entry_lr) { core(c).jump(target, from, entry_lr); }
+void ntr_swi(NtrCpu* c, uint32_t number, uint32_t pc) { core(c).swi(number, pc); }
+void ntr_poll(NtrCpu* c) { core(c).poll(); }
+uint32_t ntr_get_spsr(NtrCpu* c) { return *core(c).spsr_slot(); }
+void ntr_set_cpsr(NtrCpu* c, uint32_t value, uint32_t mask) { core(c).set_cpsr(value, mask); }
 void ntr_set_spsr(NtrCpu* c, uint32_t value, uint32_t mask) {
-    uint32_t* s = rt(c).spsr_slot();
+    uint32_t* s = core(c).spsr_slot();
     *s = (*s & ~mask) | (value & mask);
 }
-void ntr_exception_return(NtrCpu* c, uint32_t target) { rt(c).exception_return(target); }
-uint32_t ntr_get_user_reg(NtrCpu* c, uint32_t r) { return rt(c).user_reg(r); }
-void ntr_set_user_reg(NtrCpu* c, uint32_t r, uint32_t v) { rt(c).set_user_reg(r, v); }
+void ntr_exception_return(NtrCpu* c, uint32_t target) { core(c).exception_return(target); }
+uint32_t ntr_get_user_reg(NtrCpu* c, uint32_t r) { return core(c).user_reg(r); }
+void ntr_set_user_reg(NtrCpu* c, uint32_t r, uint32_t v) { core(c).set_user_reg(r, v); }
 uint32_t ntr_mrc(NtrCpu* c, uint32_t cp, uint32_t op1, uint32_t crn, uint32_t crm, uint32_t op2) {
-    return rt(c).mrc(cp, op1, crn, crm, op2);
+    return core(c).mrc(cp, op1, crn, crm, op2);
 }
 void ntr_mcr(NtrCpu* c, uint32_t cp, uint32_t op1, uint32_t crn, uint32_t crm, uint32_t op2, uint32_t v) {
-    rt(c).mcr(cp, op1, crn, crm, op2, v);
+    core(c).mcr(cp, op1, crn, crm, op2, v);
 }
 void ntr_undefined(NtrCpu* c, uint32_t pc, uint32_t opcode) { fatal("undefined instruction %08x at %08x", opcode, pc); }
 void ntr_bad_jump(NtrCpu* c, uint32_t pc, uint32_t target) { fatal("jump table at %08x: unexpected target %08x", pc, target); }
