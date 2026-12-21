@@ -349,6 +349,10 @@ void GLRenderer2D::DrawSprites(u32 line)
 # 3 as 2, then glFinish. Those did not help on the reporters' phones, so the shader side:
 # 4 VRAM in R8 (normalized) textures read as floats, no integer texture; 5 VRAM in RGBA8UI textures a quarter as wide,
 # four bytes a texel; 6 the BG layer shader indexes its layer's settings (a UBO array of structs) with constants.
+# Those did not help either, and the reporters' screenshot shows flat blocks and diagonal stripes (wrong rotation and
+# scale, or mosaic), so the settings the compositor and sprite shaders read per pixel from UBOs: 7 the scanline and
+# sprite settings copied out of the UBO once; 8 the scanline struct without nested arrays (same std140 layout);
+# 9 the UBOs' bool fields as ints; 10 (a check, not a fix) no rotation, scaling or mosaic at all.
 ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "#include <assert.h>\n" "#include <assert.h>\n#include <stdlib.h> // ph patch (PT_GL2D_TEST)\n#include <map>\n#include <string>\n")
 ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "extern int FfccComputeOutputWidth; // ph patch\n" [=[
 extern int FfccComputeOutputWidth; // ph patch
@@ -360,9 +364,10 @@ static int ph_gl2d_test()
         const char* v = getenv("PT_GL2D_TEST");
         const int m = v ? atoi(v) : 0;
         static const char* const what[] = {"off", "flush", "whole", "whole + wait", "VRAM float", "VRAM 4 bytes",
-                                           "BG index fixed"};
+                                           "BG index fixed", "line copy", "flat line", "bools as ints",
+                                           "no rotate/mosaic"};
         Platform::Log(Platform::LogLevel::Info, "GPU2D_OpenGL: OpenGL 2D test %d (%s)\n", m,
-                      m >= 0 && m <= 6 ? what[m] : "?");
+                      m >= 0 && m <= 10 ? what[m] : "?");
         return m;
     }();
     return mode;
@@ -440,6 +445,70 @@ static const char* ph_vram_shader(const char* src, bool layer)
     }
     return (made[src] = s).c_str();
 }
+// Modes 7 to 10: the 2D shaders' UBO reads. Every replacement that applies to `name` is made; the count is logged.
+static std::string ph_swap(std::string s, const std::string& from, const std::string& to, int& n)
+{
+    for (size_t at = s.find(from); at != std::string::npos; at = s.find(from, at + to.size()), n++)
+        s.replace(at, from.size(), to);
+    return s;
+}
+static const char* ph_ubo_shader(const char* src, const char* name)
+{
+    static std::map<const char*, std::string> made;
+    const int mode = ph_gl2d_test();
+    if (mode < 7 || mode > 10) return src;
+    std::string s = src;
+    int n = 0;
+    auto r = [&](const char* from, const char* to) { s = ph_swap(s, from, to, n); };
+    const std::string nm = name;
+    if (mode == 7 && nm == "2DCompositorFS")
+    {
+        r("uScanline[line]", "gLine");
+        r("    int line = int(fTexcoord.y);\n", "    int line = int(fTexcoord.y);\n    gLine = uScanline[line];\n");
+        r("    sScanline uScanline[192];\n};\n", "    sScanline uScanline[192];\n};\nsScanline gLine;\n");
+    }
+    else if (mode == 7 && nm == "2DSpriteFS")
+    {
+        r("uOAM[fSpriteIndex]", "gOAM");
+        r("void main()\n{\n", "sOAM gOAM;\nvoid main()\n{\n    gOAM = uOAM[fSpriteIndex];\n");
+    }
+    else if (mode == 8 && nm == "2DCompositorFS")
+    {
+        r("    ivec2 BGOffset[4];\n    ivec4 BGRotscale[2];\n",
+          "    ivec4 BGOffset0;\n    ivec4 BGOffset1;\n    ivec4 BGOffset2;\n    ivec4 BGOffset3;\n"
+          "    ivec4 BGRotscale0;\n    ivec4 BGRotscale1;\n");
+        r(".BGOffset[0]", ".BGOffset0.xy"); r(".BGOffset[1]", ".BGOffset1.xy");
+        r(".BGOffset[2]", ".BGOffset2.xy"); r(".BGOffset[3]", ".BGOffset3.xy");
+        r(".BGRotscale[0]", ".BGRotscale0"); r(".BGRotscale[1]", ".BGRotscale1");
+    }
+    else if (mode == 9)
+    {
+        r("    bool Clamp;", "    int Clamp;");
+        r("if (uBGConfig[2].Clamp)", "if (uBGConfig[2].Clamp != 0)");
+        r("if (uBGConfig[3].Clamp)", "if (uBGConfig[3].Clamp != 0)");
+        r("    bvec4 BGMosaicEnable;", "    ivec4 BGMosaicEnable;");
+        r("BGMosaicEnable[0])", "BGMosaicEnable[0] != 0)"); r("BGMosaicEnable[1])", "BGMosaicEnable[1] != 0)");
+        r("BGMosaicEnable[2])", "BGMosaicEnable[2] != 0)"); r("BGMosaicEnable[3])", "BGMosaicEnable[3] != 0)");
+        r("    bool uEnableOBJ;\n    bool uEnable3D;", "    int uEnableOBJ;\n    int uEnable3D;");
+        r("if (!uEnable3D)", "if (uEnable3D == 0)");
+        r("&& uEnable3D;", "&& (uEnable3D != 0);");
+        r("if (uEnableOBJ &&", "if ((uEnableOBJ != 0) &&");
+        r("    bvec2 Flip;", "    ivec2 Flip;");
+        r("uOAM[vSpriteIndex].Flip)", "bvec2(uOAM[vSpriteIndex].Flip))");
+        r("    bool Mosaic;", "    int Mosaic;");
+        r("if (uOAM[fSpriteIndex].Mosaic)", "if (uOAM[fSpriteIndex].Mosaic != 0)");
+    }
+    else if (mode == 10)
+    {
+        r("vec4(uScanline[line].BGRotscale[0])", "vec4(256.0, 0.0, 0.0, 256.0)");
+        r("vec4(uScanline[line].BGRotscale[1])", "vec4(256.0, 0.0, 0.0, 256.0)");
+        r("if (uScanline[line].BGMosaicEnable[", "if (false && uScanline[line].BGMosaicEnable[");
+        r("vec4(uRotscale[uOAM[fSpriteIndex].Rotscale])", "vec4(256.0, 0.0, 0.0, 256.0)");
+        r("if (uOAM[fSpriteIndex].Mosaic)", "if (false)");
+    }
+    Platform::Log(Platform::LogLevel::Info, "GPU2D_OpenGL: OpenGL 2D test %d: %s, %d changes\n", mode, name, n);
+    return (made[src] = s).c_str();
+}
 ]=])
 ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp [=[
             glTexSubImage2D(GL_TEXTURE_2D, 0,
@@ -462,8 +531,10 @@ ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp [=[
         dirty = true;
         if (ph_all) break;
 ]=])
-ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "k2DLayerPreVS, k2DLayerPreFS," "k2DLayerPreVS, ph_vram_shader(k2DLayerPreFS, true), /* ph patch (issue #282) */")
-ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "k2DSpritePreVS, k2DSpritePreFS," "k2DSpritePreVS, ph_vram_shader(k2DSpritePreFS, false), /* ph patch (issue #282) */")
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "k2DLayerPreVS, k2DLayerPreFS," "ph_ubo_shader(k2DLayerPreVS, \"2DLayerPreVS\"), ph_ubo_shader(ph_vram_shader(k2DLayerPreFS, true), \"2DLayerPreFS\"), /* ph patch (issue #282) */")
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "k2DSpritePreVS, k2DSpritePreFS," "ph_ubo_shader(k2DSpritePreVS, \"2DSpritePreVS\"), ph_ubo_shader(ph_vram_shader(k2DSpritePreFS, false), \"2DSpritePreFS\"), /* ph patch (issue #282) */")
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "k2DSpriteVS, k2DSpriteFS," "ph_ubo_shader(k2DSpriteVS, \"2DSpriteVS\"), ph_ubo_shader(k2DSpriteFS, \"2DSpriteFS\"), /* ph patch (issue #282) */")
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "k2DCompositorVS, k2DCompositorFS," "k2DCompositorVS, ph_ubo_shader(k2DCompositorFS, \"2DCompositorFS\"), /* ph patch (issue #282) */")
 ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "    glTexImage2D(GL_TEXTURE_2D, 0, GL_R8UI, 1024, bgheight, 0, GL_RED_INTEGER, GL_UNSIGNED_BYTE, nullptr);\n"
   "    ph_vram_teximage(bgheight); // ph patch (issue #282)\n")
 ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "    glTexImage2D(GL_TEXTURE_2D, 0, GL_R8UI, 1024, objheight, 0, GL_RED_INTEGER, GL_UNSIGNED_BYTE, nullptr);\n"
