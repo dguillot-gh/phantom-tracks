@@ -353,6 +353,10 @@ void GLRenderer2D::DrawSprites(u32 line)
 # scale, or mosaic), so the settings the compositor and sprite shaders read per pixel from UBOs: 7 the scanline and
 # sprite settings copied out of the UBO once; 8 the scanline struct without nested arrays (same std140 layout);
 # 9 the UBOs' bool fields as ints; 10 (a check, not a fix) no rotation, scaling or mosaic at all.
+# Measured on the reporter's screenshot, only sprites are wrong, and every one is drawn at u = 0.067x + 0.234y + half its
+# width with x, y from its corner: the vertex shader saw Rotscale == -1 (not rotated), the fragment shader did not and
+# applied some other matrix. 11 the vertex shader passes the rotation on, the fragment shader does not read it from the
+# UBO; 12 the fragment shader tests Rotscale >= 0 instead of != -1.
 ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "#include <assert.h>\n" "#include <assert.h>\n#include <stdlib.h> // ph patch (PT_GL2D_TEST)\n#include <map>\n#include <string>\n")
 ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "extern int FfccComputeOutputWidth; // ph patch\n" [=[
 extern int FfccComputeOutputWidth; // ph patch
@@ -365,9 +369,9 @@ static int ph_gl2d_test()
         const int m = v ? atoi(v) : 0;
         static const char* const what[] = {"off", "flush", "whole", "whole + wait", "VRAM float", "VRAM 4 bytes",
                                            "BG index fixed", "line copy", "flat line", "bools as ints",
-                                           "no rotate/mosaic"};
+                                           "no rotate/mosaic", "sprite rotation from VS", "sprite rotation >= 0"};
         Platform::Log(Platform::LogLevel::Info, "GPU2D_OpenGL: OpenGL 2D test %d (%s)\n", m,
-                      m >= 0 && m <= 10 ? what[m] : "?");
+                      m >= 0 && m <= 12 ? what[m] : "?");
         return m;
     }();
     return mode;
@@ -445,7 +449,7 @@ static const char* ph_vram_shader(const char* src, bool layer)
     }
     return (made[src] = s).c_str();
 }
-// Modes 7 to 10: the 2D shaders' UBO reads. Every replacement that applies to `name` is made; the count is logged.
+// Modes 7 to 12: the 2D shaders' UBO reads. Every replacement that applies to `name` is made; the count is logged.
 static std::string ph_swap(std::string s, const std::string& from, const std::string& to, int& n)
 {
     for (size_t at = s.find(from); at != std::string::npos; at = s.find(from, at + to.size()), n++)
@@ -456,21 +460,44 @@ static const char* ph_ubo_shader(const char* src, const char* name)
 {
     static std::map<const char*, std::string> made;
     const int mode = ph_gl2d_test();
-    if (mode < 7 || mode > 10) return src;
+    if (mode < 7 || mode > 12) return src;
     std::string s = src;
     int n = 0;
     auto r = [&](const char* from, const char* to) { s = ph_swap(s, from, to, n); };
     const std::string nm = name;
+    // (mode 7 copies field by field: Adreno's 2021 compiler cannot link a shader that copies the whole struct)
     if (mode == 7 && nm == "2DCompositorFS")
     {
-        r("uScanline[line]", "gLine");
-        r("    int line = int(fTexcoord.y);\n", "    int line = int(fTexcoord.y);\n    gLine = uScanline[line];\n");
-        r("    sScanline uScanline[192];\n};\n", "    sScanline uScanline[192];\n};\nsScanline gLine;\n");
+        r("uScanline[line].BGOffset[0]", "gOffset0"); r("uScanline[line].BGOffset[1]", "gOffset1");
+        r("uScanline[line].BGOffset[2]", "gOffset2"); r("uScanline[line].BGOffset[3]", "gOffset3");
+        r("uScanline[line].BGRotscale[0]", "gRotscale0"); r("uScanline[line].BGRotscale[1]", "gRotscale1");
+        r("uScanline[line].BGMosaicEnable", "gMosaicEnable"); r("uScanline[line].MosaicSize", "gMosaicSize");
+        r("uScanline[line].BackColor", "gBackColor"); r("uScanline[line].WinRegs", "gWinRegs");
+        r("uScanline[line].WinMask", "gWinMask"); r("uScanline[line].WinPos", "gWinPos");
+        r("    int line = int(fTexcoord.y);\n",
+          "    int line = int(fTexcoord.y);\n"
+          "    gOffset0 = uScanline[line].BGOffset[0]; gOffset1 = uScanline[line].BGOffset[1];\n"
+          "    gOffset2 = uScanline[line].BGOffset[2]; gOffset3 = uScanline[line].BGOffset[3];\n"
+          "    gRotscale0 = uScanline[line].BGRotscale[0]; gRotscale1 = uScanline[line].BGRotscale[1];\n"
+          "    gMosaicEnable = uScanline[line].BGMosaicEnable; gMosaicSize = uScanline[line].MosaicSize;\n"
+          "    gBackColor = uScanline[line].BackColor; gWinRegs = uScanline[line].WinRegs;\n"
+          "    gWinMask = uScanline[line].WinMask; gWinPos = uScanline[line].WinPos;\n");
+        r("    sScanline uScanline[192];\n};\n",
+          "    sScanline uScanline[192];\n};\n"
+          "ivec2 gOffset0, gOffset1, gOffset2, gOffset3;\nivec4 gRotscale0, gRotscale1, gMosaicSize, gWinPos;\n"
+          "bvec4 gMosaicEnable;\nint gBackColor, gWinMask;\nuint gWinRegs;\n");
     }
     else if (mode == 7 && nm == "2DSpriteFS")
     {
-        r("uOAM[fSpriteIndex]", "gOAM");
-        r("void main()\n{\n", "sOAM gOAM;\nvoid main()\n{\n    gOAM = uOAM[fSpriteIndex];\n");
+        r("uOAM[fSpriteIndex].", "gOAM_");
+        r("void main()\n{\n",
+          "ivec2 gOAM_Size;\nint gOAM_OBJMode, gOAM_Type, gOAM_PalOffset, gOAM_TileOffset, gOAM_TileStride, gOAM_Rotscale, "
+          "gOAM_BGPrio;\nbool gOAM_Mosaic;\nvoid main()\n{\n"
+          "    gOAM_Size = uOAM[fSpriteIndex].Size; gOAM_OBJMode = uOAM[fSpriteIndex].OBJMode;\n"
+          "    gOAM_Type = uOAM[fSpriteIndex].Type; gOAM_PalOffset = uOAM[fSpriteIndex].PalOffset;\n"
+          "    gOAM_TileOffset = uOAM[fSpriteIndex].TileOffset; gOAM_TileStride = uOAM[fSpriteIndex].TileStride;\n"
+          "    gOAM_Rotscale = uOAM[fSpriteIndex].Rotscale; gOAM_BGPrio = uOAM[fSpriteIndex].BGPrio;\n"
+          "    gOAM_Mosaic = uOAM[fSpriteIndex].Mosaic;\n");
     }
     else if (mode == 8 && nm == "2DCompositorFS")
     {
@@ -506,6 +533,21 @@ static const char* ph_ubo_shader(const char* src, const char* name)
         r("vec4(uRotscale[uOAM[fSpriteIndex].Rotscale])", "vec4(256.0, 0.0, 0.0, 256.0)");
         r("if (uOAM[fSpriteIndex].Mosaic)", "if (false)");
     }
+    else if (mode == 11 && nm == "2DSpriteVS")
+    {
+        r("flat out int fSpriteIndex;", "flat out int fSpriteIndex;\nflat out int fRotscale;\nflat out ivec4 fRotMatrix;");
+        r("    fSpriteIndex = vSpriteIndex;\n",
+          "    fSpriteIndex = vSpriteIndex;\n    int rot = uOAM[vSpriteIndex].Rotscale;\n    fRotscale = rot;\n"
+          "    fRotMatrix = ivec4(256, 0, 0, 256);\n    if (rot != -1) fRotMatrix = uRotscale[rot];\n");
+    }
+    else if (mode == 11 && nm == "2DSpriteFS")
+    {
+        r("uRotscale[uOAM[fSpriteIndex].Rotscale]", "fRotMatrix");
+        r("uOAM[fSpriteIndex].Rotscale", "fRotscale");
+        r("flat in int fSpriteIndex;", "flat in int fSpriteIndex;\nflat in int fRotscale;\nflat in ivec4 fRotMatrix;");
+    }
+    else if (mode == 12 && nm == "2DSpriteFS")
+        r("uOAM[fSpriteIndex].Rotscale != -1", "uOAM[fSpriteIndex].Rotscale >= 0");
     Platform::Log(Platform::LogLevel::Info, "GPU2D_OpenGL: OpenGL 2D test %d: %s, %d changes\n", mode, name, n);
     return (made[src] = s).c_str();
 }
