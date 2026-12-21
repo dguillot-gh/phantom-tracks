@@ -342,6 +342,62 @@ ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "    glDisable(GL_SCISSOR_TEST);\n}\n\n
 
 void GLRenderer2D::DrawSprites(u32 line)
 ]=])
+# Issue #282 (Retroid Pocket 5, Adreno 650, driver V@0746): backgrounds and sprites come out as scrambled tiles with the
+# OpenGL renderer, the 3D is right. Both read the DS's VRAM from R8UI textures that are updated a few rows at a time,
+# mid-frame. A test switch, PT_GL2D_TEST in the environment (the phone launcher's Advanced, "OpenGL 2D test"):
+# 0 as before; 1 glFlush before each VRAM upload; 2 the whole texture re-made and uploaded when any of it changed;
+# 3 as 2, then glFinish.
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "#include <assert.h>\n" "#include <assert.h>\n#include <stdlib.h> // ph patch (PT_GL2D_TEST)\n")
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "extern int FfccComputeOutputWidth; // ph patch\n" [=[
+extern int FfccComputeOutputWidth; // ph patch
+// ph patch (issue #282): the OpenGL 2D test switch. Uploads rows [start, end) of a VRAM texture `rows` high (1024 wide,
+// bound to GL_TEXTURE_2D) from `vram`. Returns true when it uploaded the whole texture (the caller's loop is done).
+static int ph_gl2d_test()
+{
+    static const int mode = [] {
+        const char* v = getenv("PT_GL2D_TEST");
+        const int m = v ? atoi(v) : 0;
+        Platform::Log(Platform::LogLevel::Info, "GPU2D_OpenGL: OpenGL 2D test %d\n", m);
+        return m;
+    }();
+    return mode;
+}
+static bool ph_vram_upload(int start, int end, int rows, const u8* vram)
+{
+    const int mode = ph_gl2d_test();
+    if (mode >= 2)
+    {
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_R8UI, 1024, rows, 0, GL_RED_INTEGER, GL_UNSIGNED_BYTE, nullptr);
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 1024, rows, GL_RED_INTEGER, GL_UNSIGNED_BYTE, vram);
+        if (mode >= 3) glFinish();
+        return true;
+    }
+    if (mode == 1) glFlush();
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, start, 1024, end - start, GL_RED_INTEGER, GL_UNSIGNED_BYTE, &vram[start * 1024]);
+    return false;
+}
+]=])
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp [=[
+            glTexSubImage2D(GL_TEXTURE_2D, 0,
+                            0, start,
+                            1024, end - start,
+                            GL_RED_INTEGER, GL_UNSIGNED_BYTE,
+                            &vram[start * 1024]);
+]=] [=[
+            if (ph_vram_upload(start, end, texlen * 32, vram)) break; // ph patch (issue #282)
+]=])
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp [=[
+        glTexSubImage2D(GL_TEXTURE_2D, 0,
+                        0, start,
+                        1024, end - start,
+                        GL_RED_INTEGER, GL_UNSIGNED_BYTE,
+                        &vram[start * 1024]);
+        dirty = true;
+]=] [=[
+        const bool ph_all = ph_vram_upload(start, end, texlen * 32, vram); // ph patch (issue #282)
+        dirty = true;
+        if (ph_all) break;
+]=])
 ffcc_write_patched(gpu2d_gl_src ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/GPU2D_OpenGL.cpp)
 
 # NDSCart.cpp: fast cartridge transfers. The game reads the card with the CPU waiting on every word, at the card's

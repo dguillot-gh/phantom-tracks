@@ -1233,6 +1233,16 @@ final class LauncherLook {
                 gamePrefs.edit().putBoolean("perf_log", v).apply();
                 host.onRefresh();
             });
+            // Issue #282 test build: how the OpenGL renderer sends the DS's 2D graphics to the GPU (PT_GL2D_TEST).
+            final String[] gl2d = {"Off", "1: Flush", "2: Whole", "3: Whole + wait"};
+            final int gl2dIdx = Math.max(0, Math.min(3, gamePrefs.getInt("gl2d_test", 0)));
+            stepperRow(rows, "OpenGL 2D test", gl2d[gl2dIdx], accent, () -> {
+                gamePrefs.edit().putInt("gl2d_test", (gl2dIdx + 3) % 4).apply();
+                host.onRefresh();
+            }, () -> {
+                gamePrefs.edit().putInt("gl2d_test", (gl2dIdx + 1) % 4).apply();
+                host.onRefresh();
+            });
             actionRow(rows, "View / share log.txt", "Inspect runtime diagnostics", "Open", accent, host::onViewLog);
             if (gamePrefs.getBoolean("dev", false)) {  // (as on PC: only with the Dev menu on)
                 actionRow(rows, "Dev saves (.zip)", "A save pack for the Dev menu's Story saves (both games)", "Import",

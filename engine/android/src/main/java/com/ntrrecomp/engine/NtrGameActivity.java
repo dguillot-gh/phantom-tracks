@@ -125,6 +125,12 @@ public class NtrGameActivity extends SDLActivity {
         }
         // Developer option (the launcher's Settings, Developer): the frame timing log in log.txt too (perf_log.hpp).
         if (prefs.getBoolean("perf_log", false)) args.add("--perf-log");
+        // Issue #282 test build: the OpenGL 2D test switch (the launcher's Advanced), read by melonDS's 2D renderer.
+        try {
+            android.system.Os.setenv("PT_GL2D_TEST", String.valueOf(Math.max(0, Math.min(3, prefs.getInt("gl2d_test", 0)))), true);
+        } catch (android.system.ErrnoException e) {
+            android.util.Log.w("NtrGame", "PT_GL2D_TEST: " + e);
+        }
         return args.toArray(new String[0]);
     }
 
