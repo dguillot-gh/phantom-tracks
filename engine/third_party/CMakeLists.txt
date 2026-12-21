@@ -125,11 +125,12 @@ ffcc_patch(gpu3d_gl_src GPU3D_OpenGL.cpp "                    Texcache.GetTextur
                     Texcache.GetTexture(texparam, texpal, curtexid, curtexlayer, halp, &ffccsmooth);
                     curtexlayer |= 0xFFFF0000 | (ffccsmooth ? 0x4000 : 0);
 ")
-# The texture's repeat and flip bits (TEXIMAGE_PARAM bits 16-19) in bits 0-3 of the vertex's attribute word, which the
-# shaders do not otherwise read: 3DRenderFS brings the texture coordinates into the texture's first repeat with them
-# (the coordinate wrap, below).
-ffcc_patch(gpu3d_gl_src GPU3D_OpenGL.cpp "        if (poly->WBuffer)    vtxattr |= (1<<9);\n"
-  "        if (poly->WBuffer)    vtxattr |= (1<<9);\n        vtxattr |= (poly->TexParam >> 16) & 0xF; // ffcc patch: repeat and flip, for 3DRenderFS\n")
+# The seams fix (better polygons) gives a polygon a centre vertex, whose texture coordinates are floats and often negative
+# (a texture that repeats). melonDS converts them straight to u16, which C++ leaves undefined below 0: x86 builds keep the
+# low 16 bits, but clang for ARM leaves out the cut to 16 bits, and a negative S then fills T with ones: streaked skies
+# and bent rails on phones. Through s16 it is the same everywhere.
+ffcc_patch(gpu3d_gl_src GPU3D_OpenGL.cpp "                *vptr++ = (u16)cS | ((u16)cT << 16);\n"
+  "                *vptr++ = (u16)(s16)cS | ((u16)(s16)cT << 16); // ffcc patch: may be negative\n")
 # The 3D textures' wrap modes through sampler objects (ph patch: smeared textures on a phone's GPU, see the code).
 ffcc_patch(gpu3d_gl_src GPU3D_OpenGL.cpp "void GLRenderer3D::SetupPolygonTexture(const RendererPolygon* poly) const\n{\n"
   "// ph patch: the 3D's textures repeat, mirror or clamp through a sampler object per mode, bound for each draw, instead\n// of changing the texture's own wrap state between draws: a phone's GPU driver (Mali, which draws a frame's draws later\n// in one go) applied a later wrap state to earlier draws, and textures that repeat smeared as if clamped.\nstatic GLuint ph_wrap_samplers[9] = {};\nstatic void ph_bind_wrap_sampler(GLuint unit, GLint s, GLint t)\n{\n    if (!ph_wrap_samplers[0])\n    {\n        const GLint modes[3] = {GL_CLAMP_TO_EDGE, GL_REPEAT, GL_MIRRORED_REPEAT};\n        glGenSamplers(9, ph_wrap_samplers);\n        for (int k = 0; k < 9; k++)\n        {\n            glSamplerParameteri(ph_wrap_samplers[k], GL_TEXTURE_WRAP_S, modes[k / 3]);\n            glSamplerParameteri(ph_wrap_samplers[k], GL_TEXTURE_WRAP_T, modes[k % 3]);\n            glSamplerParameteri(ph_wrap_samplers[k], GL_TEXTURE_MIN_FILTER, GL_NEAREST);\n            glSamplerParameteri(ph_wrap_samplers[k], GL_TEXTURE_MAG_FILTER, GL_NEAREST);\n        }\n    }\n    const int si = s == GL_CLAMP_TO_EDGE ? 0 : s == GL_REPEAT ? 1 : 2;\n    const int ti = t == GL_CLAMP_TO_EDGE ? 0 : t == GL_REPEAT ? 1 : 2;\n    glBindSampler(unit, ph_wrap_samplers[si * 3 + ti]);\n}\n// After the draw: the other passes read these texture units with their textures' own state.\nstatic void ph_unbind_wrap_samplers()\n{\n    for (GLuint unit = 0; unit < 3; unit++) glBindSampler(unit, 0);\n}\n\nvoid GLRenderer3D::SetupPolygonTexture(const RendererPolygon* poly) const\n{\n")
@@ -805,14 +806,6 @@ ffcc_patch(shader_3DRenderFS 3DRenderFS.glsl "vec4 FinalColor()\n{\n" "${ffcc_sm
 # (texture filters: fPolygonAttr.z 3 is a texture drawn smoothed, set by 3DRenderVS below)
 ffcc_patch(shader_3DRenderFS 3DRenderFS.glsl "            tcol = vec4(texture(CurTexture, texcoord)) / vec4(63,63,63,31);\n"
   "            tcol = vec4(texture(CurTexture, texcoord)) / vec4(63,63,63,31);\n        else if (fPolygonAttr.z == 3) // ffcc patch: smoothed\n            tcol = SmoothTexel(texcoord);\n")
-# The coordinate wrap: the texture coordinates are brought into the texture's first repeat (0..1, or 0..2 when it
-# flips) on each axis that repeats, before the texture is read; the sampler's repeat or mirror then does the rest, so
-# the picture is the same. The DS's coordinates reach +-2048 texels, which is up to 256 repeats of a small texture.
-# Spirit Tracks's opening sky (cloud textures up to 30 repeats out, wrapped past +-2048 on some vertices) came out in
-# long streaks on the Pixel 8's GPU (Mali-G715) only: clean on an Adreno 640, on PC and in software. Display captures
-# (fPolygonAttr.z 1 and 2) never repeat and are left alone.
-ffcc_patch(shader_3DRenderFS 3DRenderFS.glsl "        vec3 texcoord = vec3(fTexcoord, fPolygonAttr.y);\n"
-  "        vec2 wrapped = fTexcoord; // ffcc patch: the coordinate wrap\n        if (fPolygonAttr.z == 0 || fPolygonAttr.z == 3)\n        {\n            int texrepeat = fPolygonAttr.x & 0xF;\n            if ((texrepeat & 1) != 0) wrapped.x -= ((texrepeat & 4) != 0) ? 2.0 * floor(wrapped.x * 0.5) : floor(wrapped.x);\n            if ((texrepeat & 2) != 0) wrapped.y -= ((texrepeat & 8) != 0) ? 2.0 * floor(wrapped.y * 0.5) : floor(wrapped.y);\n        }\n        vec3 texcoord = vec3(wrapped, fPolygonAttr.y);\n")
 ffcc_write_patched(shader_3DRenderFS ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/OpenGL_shaders/3DRenderFS.glsl)
 # 3DRenderVS: the DS's "depth equal" test (polygon attribute bit 14) passes within a margin (0x200 in Z-buffer mode, 0xFF
 # in W-buffer mode); melonDS's OpenGL renderer uses plain GL_LEQUAL ("TODO: proper 'equal' depth test!" in
