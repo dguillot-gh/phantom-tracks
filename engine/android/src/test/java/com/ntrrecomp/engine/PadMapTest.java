@@ -42,6 +42,35 @@ public class PadMapTest {
     }
 
     @Test
+    public void dsOfFollowsTheSavedMap() {
+        // Nintendo: the DS's A is the right face button, B the bottom, X the top and Y the left, so the menu's
+        // choose, back, save and load land on the buttons printed A, B, X and Y.
+        final PadMap n = PadMap.parse(String.join(",", PadMap.NINTENDO));
+        assertEquals(PadMap.DS_A, n.dsOf(PadMap.fromKeyCode(KeyEvent.KEYCODE_BUTTON_B)));  // east
+        assertEquals(PadMap.DS_B, n.dsOf(PadMap.fromKeyCode(KeyEvent.KEYCODE_BUTTON_A)));  // south
+        assertEquals(PadMap.DS_X, n.dsOf(PadMap.fromKeyCode(KeyEvent.KEYCODE_BUTTON_Y)));  // north
+        assertEquals(PadMap.DS_Y, n.dsOf(PadMap.fromKeyCode(KeyEvent.KEYCODE_BUTTON_X)));  // west
+        assertEquals(PadMap.DS_L, n.dsOf(PadMap.fromKeyCode(KeyEvent.KEYCODE_BUTTON_L1)));
+        assertEquals(PadMap.DS_R, n.dsOf(PadMap.fromKeyCode(KeyEvent.KEYCODE_BUTTON_R1)));
+        assertEquals(PadMap.DS_UP, n.dsOf(PadMap.fromKeyCode(KeyEvent.KEYCODE_DPAD_UP)));
+
+        // Xbox is the positions the menu used to hard-code.
+        final PadMap x = new PadMap();
+        assertEquals(PadMap.DS_A, x.dsOf(PadMap.fromKeyCode(KeyEvent.KEYCODE_BUTTON_A)));
+        assertEquals(PadMap.DS_B, x.dsOf(PadMap.fromKeyCode(KeyEvent.KEYCODE_BUTTON_B)));
+        assertEquals(PadMap.DS_X, x.dsOf(PadMap.fromKeyCode(KeyEvent.KEYCODE_BUTTON_X)));
+        assertEquals(PadMap.DS_Y, x.dsOf(PadMap.fromKeyCode(KeyEvent.KEYCODE_BUTTON_Y)));
+
+        // Custom: A and L wherever they were put, an unbound button is nobody's.
+        final PadMap c = PadMap.parse("west,south,none,north,up,rb,start,back,lb,down,left,right");
+        assertEquals(PadMap.DS_A, c.dsOf(PadMap.fromKeyCode(KeyEvent.KEYCODE_BUTTON_X)));
+        assertEquals(PadMap.DS_L, c.dsOf(PadMap.fromKeyCode(KeyEvent.KEYCODE_DPAD_UP)));
+        assertEquals(PadMap.DS_UP, c.dsOf(PadMap.fromKeyCode(KeyEvent.KEYCODE_BUTTON_L1)));
+        assertEquals(-1, c.dsOf(PadMap.fromKeyCode(KeyEvent.KEYCODE_BUTTON_B)));
+        assertEquals(-1, c.dsOf(null));
+    }
+
+    @Test
     public void labelsAndKeyCodes() {
         assertEquals("Bottom face button", PadMap.label("south"));
         assertEquals("(none)", PadMap.label("none"));

@@ -11,6 +11,8 @@ import android.view.KeyEvent;
 final class PadMap {
     static final String PREF = "pad_map";
     static final String[] DS_NAMES = {"A", "B", "X", "Y", "L", "R", "Start", "Select", "Up", "Down", "Left", "Right"};
+    static final int DS_A = 0, DS_B = 1, DS_X = 2, DS_Y = 3, DS_L = 4, DS_R = 5, DS_UP = 8, DS_DOWN = 9, DS_LEFT = 10,
+            DS_RIGHT = 11;
     /** By position, as on a Nintendo pad (the DS's A is the right face button). */
     static final String[] NINTENDO = {"east", "south", "north", "west", "lb", "rb", "start", "back", "up", "down", "left", "right"};
     /** By label, as printed on an Xbox-style pad (the DS's A is the bottom face button): the game's default. */
@@ -47,6 +49,14 @@ final class PadMap {
         for (int i = 0; i < pad.length; i++)
             if (i != ds && pad[i].equals(id)) pad[i] = pad[ds];
         pad[ds] = id;
+    }
+
+    /** The DS button a controller button is in this map, or -1 for none (button_map.cpp's ds_of_pad). */
+    int dsOf(String id) {
+        if (id == null) return -1;
+        for (int i = 0; i < pad.length; i++)
+            if (pad[i].equals(id)) return i;
+        return -1;
     }
 
     static String label(String id) {
