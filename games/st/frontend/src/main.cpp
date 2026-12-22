@@ -4340,14 +4340,20 @@ int main(int argc, char** argv) {
         {
             std::lock_guard<std::mutex> lock(shared.save_mutex);
             if (!shared.save_dirty) return;
-            shared.save_dirty = false;
             data = shared.save;
             backup = shared.save_backup_pending;
-            shared.save_backup_pending = false;
         }
         // (the player's file, or the dev sandbox's; `backup`: the first save since a state was loaded keeps the
         // file as it was. save_sink.hpp)
-        if (!save_sink.write(data, backup)) std::fprintf(stderr, "save: cannot write %s\n", save_sink.path().string().c_str());
+        // The dirty flag is cleared only once the write has landed: a failed write (a full disk, a transient
+        // error) stays dirty and is retried at the next poll, instead of losing the save without a word.
+        if (!save_sink.write(data, backup)) {
+            std::fprintf(stderr, "save: cannot write %s (still dirty, will retry)\n", save_sink.path().string().c_str());
+            return;
+        }
+        std::lock_guard<std::mutex> lock(shared.save_mutex);
+        if (shared.save == data) shared.save_dirty = false;  // (the game may have saved again while we wrote)
+        if (backup) shared.save_backup_pending = false;
     };
     // Quitting: first the resume state (for Continue), at the game's next moment; quit without it after a while.
     uint64_t quit_deadline = 0;
