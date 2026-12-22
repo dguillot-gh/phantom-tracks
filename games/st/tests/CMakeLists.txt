@@ -118,6 +118,12 @@ add_executable(test_menus test_menus.cpp)
 target_include_directories(test_menus PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
 add_test(NAME menus COMMAND test_menus)
 
+# The A tap in front of Link (frontend/src/st_pad_front.hpp): the point exactly the way he faces,
+# wrapped (no game needed).
+add_executable(test_pad_front test_pad_front.cpp)
+target_include_directories(test_pad_front PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
+add_test(NAME pad_front COMMAND test_pad_front)
+
 # The developer warp (frontend/src/st_warp.cpp): the scene lookup, the EntranceInfo rewrite, nothing unless armed.
 add_executable(test_warp test_warp.cpp ${NTR_GAME_DIR}/frontend/src/st_warp.cpp ${NTR_GAME_DIR}/frontend/src/st_scenes.cpp)
 target_include_directories(test_warp PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)

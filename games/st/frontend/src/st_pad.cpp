@@ -35,6 +35,7 @@
 #include "ntr/runtime.hpp"
 #include "st_actions.hpp"
 #include "st_hooks.hpp"
+#include "st_pad_front.hpp"
 #include "st_stick.hpp"
 #include "st_zelda.hpp"
 
@@ -205,7 +206,11 @@ uint32_t aim_actor(NtrCpu* c, uint32_t link, uint32_t facing) {
     double best_score = 1e30;
     for (uint32_t i = 0; i < count; i++) {
         const uint32_t a = ntr_rd32(c, table + 4 * i);
-        if (!guest(a) || (ntr_rd32(c, a + kActorFlags) & 3) != 3) continue;  // (alive and shown)
+        if (!guest(a)) continue;
+        const uint32_t flags = ntr_rd32(c, a + kActorFlags);
+        if ((flags & 3) != 3) continue;  // (alive and shown)
+        if (flags & 0x100) continue;     // (grabbed: what Link carries is never the press's target,
+                                         // st_prompt's own rule for the same press)
         const uint32_t sphere = ntr_rd32(c, a + kActorSphere);
         if (!guest(sphere)) continue;
         const double dx = double(int32_t(ntr_rd32(c, a + kActorPos))) - lx;
@@ -223,6 +228,27 @@ uint32_t aim_actor(NtrCpu* c, uint32_t link, uint32_t facing) {
         if (score < best_score) best_score = score, best = a;
     }
     return best;
+}
+
+// What Link carries (an actor marked grabbed, close above him), or 0: the prompt's own detector
+// (st_prompt.cpp's carried), on this file's reads.
+uint32_t carried_actor(NtrCpu* c, uint32_t link) {
+    const uint32_t mgr = ntr_rd32(c, kActorManager);
+    if (!guest(mgr)) return 0;
+    const uint32_t table = ntr_rd32(c, mgr), end = ntr_rd32(c, mgr + 4);
+    if (!guest(table) || end < table) return 0;
+    const uint32_t count = std::min<uint32_t>((end - table) / 4, 1024);
+    const double lx = double(int32_t(ntr_rd32(c, link))), ly = double(int32_t(ntr_rd32(c, link + 4))),
+                 lz = double(int32_t(ntr_rd32(c, link + 8)));
+    for (uint32_t i = 0; i < count; i++) {
+        const uint32_t a = ntr_rd32(c, table + 4 * i);
+        if (!guest(a) || (ntr_rd32(c, a + kActorFlags) & 0x101) != 0x101) continue;  // (alive and grabbed)
+        const double dx = double(int32_t(ntr_rd32(c, a + kActorPos))) - lx;
+        const double dy = double(int32_t(ntr_rd32(c, a + kActorPos + 4))) - ly;
+        const double dz = double(int32_t(ntr_rd32(c, a + kActorPos + 8))) - lz;
+        if (dx * dx + dz * dz < 4096.0 * 4096.0 && dy > 0.3 * 4096.0 && dy < 3.0 * 4096.0) return a;
+    }
+    return 0;
 }
 }  // namespace
 namespace st {
@@ -266,9 +292,14 @@ int a_tap(NtrCpu* c) {
     g_facing = int((camera_yaw(c, camera) + ntr_rd16(c, touch + 0x44)) & 0xFFFFu);
     if (!g_active || (g_held & kDirs) || !take(kTap, kA)) return 0;
     // Someone or something in reach the way he faces (his heading: + 0x44, world): a tap on its middle (its hit
-    // sphere's height above it, 0.25 to 2 units), as in Phantom Hourglass.
+    // sphere's height above it, 0.25 to 2 units), as in Phantom Hourglass. But not while he carries something:
+    // then A aims at nothing at all, not even someone else in reach, and the tap in front of him below throws
+    // what he carries straight ahead (Phantom Hourglass's held-item rule, PR #135). Aiming could only pick
+    // the carried thing itself - the cone's best candidate, on his own head - and set it down instead.
     bool aimed = false;
-    if (const uint32_t actor = aim_actor(c, saved[5], ntr_rd16(c, touch + 0x44))) {
+    const bool carrying = carried_actor(c, saved[5]) != 0;
+    if (carrying && g_debug) std::fprintf(stderr, "pad: A while carrying: straight ahead\n");
+    if (const uint32_t actor = carrying ? 0 : aim_actor(c, saved[5], ntr_rd16(c, touch + 0x44))) {
         const uint32_t pos = actor + kActorPos, sphere = ntr_rd32(c, actor + kActorSphere);
         const int32_t up = std::clamp(int32_t(ntr_rd32(c, sphere + 4)), 1024, 8192);
         c->r[13] = saved[13] - 32;  // (out: a Vec2s at sp, the point: a VecFx32 at sp + 16)
@@ -285,11 +316,14 @@ int a_tap(NtrCpu* c) {
             x = tx, y = ty, aimed = true;
         }
     }
-    // Else Link's facing from the camera (not wrapped, as the patch compares it), and the patch's 30-pixel offsets.
+    // Else a tap 30 pixels in front of him, exactly the way he faces on the screen (his heading and the
+    // camera's yaw, wrapped inside st::front_tap_offset, as Phantom Hourglass computes its own point).
+    // The patch's 8-way octant here snapped up to 22.5 degrees off the true point - a share of pots
+    // simply missed - and compared the sum unwrapped, whose buckets are wrong for half the yaws.
     if (!aimed) {
-        const int32_t a = int32_t(camera_yaw(c, camera) + ntr_rd16(c, touch + 0x44));
-        x += a == 0 ? 0 : a < 0x8000 ? 30 : a > 0x8000 ? -30 : 0;
-        y += a <= 0x4000 ? (a < 0x4000 ? 30 : 0) : a > 0xC000 ? 30 : a < 0xC000 ? -30 : 0;
+        int dx = 0, dy = 0;
+        st::front_tap_offset(camera_yaw(c, camera) + ntr_rd16(c, touch + 0x44), dx, dy);
+        x += dx, y += dy;
     }
     ntr_wr8(c, touch + 0x0C, 1);
     ntr_wr16(c, touch + 0x0E, uint32_t(x) & 0xFFFFu);
