@@ -276,6 +276,29 @@ static void test_look() {
     CHECK(s2.step(x, y) && x == kLeverX);
 }
 
+// The view's left and right: the bottom corners, below the lever's box (drawn to y 156 at its edge) and its
+// handle's travel (the notches end at y 133), above the Route and Menu buttons (y 182), in a save of either
+// hand. A held look there never starts on the handle, as it did at the old mid height on the lever's own
+// side. The points are the same in both hands: the view turns toward the edge touched, so they do not
+// mirror with the controls the game moves.
+static void test_look_clear_of_lever() {
+    const Readback rb;
+    for (int hand = 0; hand < 2; hand++) {
+        Train t;
+        t.options().left_handed = hand != 0;
+        ntr::TouchSeq seq;
+        ntr::TouchPoint look;
+        ntr::VehicleIntent c;
+        c.cam_dx = -3;
+        t.step(c, rb, seq, look);
+        CHECK(look.on && look.x == 4 && look.y == 165);
+        c.cam_dx = 3;
+        t.step(c, rb, seq, look);
+        CHECK(look.on && look.x == 252 && look.y == 165);
+    }
+    CHECK(kLookLeft[1] == kLookRight[1] && kLookLeft[1] > kNotchY[kReverse]);
+}
+
 // Reading the game: the train's pointer and the controller's signature, else nothing.
 static void test_read() {
     const Addresses a = addresses_for("BKIE", 0);
@@ -366,6 +389,7 @@ int main() {
     test_whistle();
     test_tap();
     test_look();
+    test_look_clear_of_lever();
     test_read();
     test_overhaul();
     test_left_handed();

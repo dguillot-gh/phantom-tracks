@@ -32,8 +32,18 @@ constexpr int kNotchDragY[4] = {133, 118, 103, 76};
 constexpr int kCordX = 231, kCordTopY = 20, kCordPulledY = 60;  // the whistle's cord, pulled down
 constexpr int kSwitchY = 165, kSwitchLeftX = 100, kSwitchRightX = 152;  // the rail switch's handle, slid either way
 // Held there, the view turns that way (the game's own: "touch and hold at the screen's edge"). (128,150) rather than
-// the bottom edge: the switch's handle, the Route and Menu buttons are along it.
-constexpr int kLookLeft[2] = {4, 96}, kLookRight[2] = {252, 96}, kLookUp[2] = {128, 4}, kLookDown[2] = {128, 150};
+// the bottom edge: the switch's handle, the Route and Menu buttons are along it. Left and right sit at the bottom
+// corners instead, below the lever: its box is drawn at y 72..156 at its edge (either side) and its handle rests
+// at the notches (y 87..133), while the Route and Menu buttons are tapped at y 182. At the old mid height (y 96,
+// between the Fast and Slow notches) a held look on the lever's own side started on the handle in a forward gear,
+// and the game took it for the lever, never the view: a left-handed save lost look-left, a right-handed one
+// look-right (a player's report, both ways, 2026-12-19). The ship's points sit in the bottom corners too (ph_boat.hpp:
+// the bottom corners, measured clear of its lever). The look points are not mirrored for a left-handed save, as
+// the lever, cord, Route and Menu are: those are controls the game itself moves to the other side, but the view
+// turns toward the edge touched, so a mirrored look would turn it the wrong way; and mirroring changes nothing in
+// a right-handed save, where the point as it stood was on the lever. At y 165 both points are clear of the lever
+// on either side as they stand.
+constexpr int kLookLeft[2] = {4, 165}, kLookRight[2] = {252, 165}, kLookUp[2] = {128, 4}, kLookDown[2] = {128, 150};
 
 constexpr int kRouteX = 16, kRouteY = 182;    // the game's Route button (st_actions.hpp)
 constexpr int kMenuX = 236, kMenuY = 182;     // and its Menu button (a gamepad's Start taps it too)
