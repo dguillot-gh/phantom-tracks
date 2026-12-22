@@ -84,7 +84,7 @@ public:
             s.health_max = int(rd8(p + 0x01));
             s.train = peek32(p + 0x38) != 0;
             s.land = peek32(p + 0x40) != 0;
-            if (const uint32_t inv = peek32(p + 0x28); in_ram(inv)) {
+            if (const uint32_t inv = peek32(p + 0x2C); in_ram(inv)) {
                 s.inventory_ok = true;
                 s.equipped = peek32(inv + 0x00);
                 s.flags.items = {peek32(inv + 0x08), peek32(inv + 0x0C)};

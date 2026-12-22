@@ -90,6 +90,11 @@ add_test(NAME action_prompt COMMAND test_action_prompt)
 add_executable(test_actions test_actions.cpp ${NTR_GAME_DIR}/frontend/src/st_actions.cpp)
 target_include_directories(test_actions PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
 add_test(NAME actions COMMAND test_actions)
+# The item-aware aiming adapter (frontend/src/st_aim.cpp): the equipped item from the ItemManager, two hops
+# from the player struct (fake memory; Link's place and facing stubbed, no game needed).
+add_executable(test_aim test_aim.cpp ${NTR_GAME_DIR}/frontend/src/st_aim.cpp)
+target_include_directories(test_aim PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
+add_test(NAME aim COMMAND test_aim)
 # The controller's pointer (frontend/src/pointer.hpp): on demand with the right stick, its speed (no game needed).
 add_executable(test_pointer ${NTR_ENGINE_DIR}/tests/test_pointer.cpp)
 target_include_directories(test_pointer PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)

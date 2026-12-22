@@ -8,7 +8,9 @@
 namespace st::aim {
 namespace {
 constexpr uint32_t kPlayerManager = 0x027E0CE0;  // data_027e0ce0 (DTCM): UnkStruct_027e0ce0*
-constexpr uint32_t kEquippedItem = 0x04;         // its mEquippedItem (ItemFlag)
+constexpr uint32_t kItemManager = 0x2C;          // its adventure ItemManager* (mUnk_2C; the +0x28 twin is the
+                                                 // scene-init/course manager, dormant in gameplay)
+constexpr uint32_t kEquippedItem = 0x00;         // the ItemManager's mEquippedItem (ItemFlag)
 
 bool guest(uint32_t a) { return a - 0x02000000u < 0x400000u; }
 
@@ -21,7 +23,8 @@ ntr::AimCtx context(const std::function<uint32_t(uint32_t)>& peek32, uint32_t he
                     const uint32_t* loaded, int count) {
     ntr::AimCtx c;
     const uint32_t pm = peek32(kPlayerManager);
-    c.item = guest(pm) ? int(int32_t(peek32(pm + kEquippedItem))) : -1;
+    const uint32_t im = guest(pm) ? peek32(pm + kItemManager) : 0;
+    c.item = guest(im) ? int(int32_t(peek32(im + kEquippedItem))) : -1;
     g_overlay = 0;
     if (const uint32_t ov = overlay_of(c.item))
         for (int i = 0; i < count; i++)

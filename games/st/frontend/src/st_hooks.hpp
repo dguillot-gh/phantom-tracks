@@ -44,8 +44,9 @@ constexpr uint32_t kCourseList = 0x027E09A0;   // data_027e09a0: the course tabl
 constexpr uint32_t kAdventure = 0x027E09B8;    // data_027e09b8: the adventure (story) flags, u32[32] at +0x14
 constexpr uint32_t kPlayerLink = 0x027E0D34;   // data_027e0d34: PlayerLinkActor* +0, PlayerLinkActor_A0* +4 (its
                                                // LinkStateBase* +0x80: Link's state now)
-constexpr uint32_t kPlayerState = 0x027E0CE0;  // data_027e0ce0: health +0, max +1; ItemManager* +0x28; train +0x38;
-                                               // land +0x40 (each null when not in use)
+constexpr uint32_t kPlayerState = 0x027E0CE0;  // data_027e0ce0: health +0, max +1; ItemManager* +0x28 (the
+                                               // scene-init/course twin) and +0x2C (the adventure/gameplay one);
+                                               // train +0x38; land +0x40 (each null when not in use)
 const Addresses& addresses();
 
 // The game's mode, for the Single screen layout (main.cpp), per release (zeldaret/st config/usa, eur, eur1
