@@ -96,8 +96,10 @@ int main() {
     CHECK(p::release_for("BKIE", 0).person_vtable == 0x021131E4);
     CHECK(p::release_for("BKIP", 0).person_vtable == 0x02113204);
     CHECK(p::release_for("BKIP", 1).person_vtable == 0x02113344);
-    CHECK(p::release_for("BKIE", 1).person_vtable == 0);
-    CHECK(p::release_for("BKIJ", 0).person_vtable == 0);
+    CHECK(p::release_for("BKIE", 1).person_vtable == 0x02113324);  // (USA rev 1: ST-PC-Recomp's st_actor_char_vt)
+    CHECK(p::release_for("BKIE", 2).person_vtable == 0);
+    CHECK(p::release_for("BKIJ", 0).person_vtable == 0x02114FA4);  // (Japan: _ZTV18ActorCharacter_12C + 8, config/jp)
+    CHECK(p::release_for("BKIK", 0).person_vtable == 0);
     p::set_release("BKIP", 1);
     CHECK(p::release().person_vtable == 0x02113344);
 

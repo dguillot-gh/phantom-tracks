@@ -2957,7 +2957,7 @@ private:
         std::vector<ntr::ShopWare> out;
         if (!s_.shop_ok.load()) return out;
         const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
-        const int ui = st::shop::ui(peek);
+        const int ui = st::shop::ui(peek, st::mode_addresses().ui);
         st::shop::counter_wares(peek, shop_now_);
         if (ui != st::shop::kCounterUi) shop_now_.clear();  // (in the shop's room, not at its counter)
         st::prompt::Matrices cam;

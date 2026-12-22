@@ -36,7 +36,8 @@ namespace st::shop {
 using Peek = std::function<uint32_t(uint32_t)>;
 
 constexpr uint32_t kActors = 0x027E0CE4;  // -> the actor table (begin, end)
-constexpr uint32_t kUi = 0x0204A068;      // -> the touch screen's UI (+0 its number; USA)
+constexpr uint32_t kUi = 0x0204A068;      // -> the touch screen's UI (+0 its number; USA, both revisions: the
+                                          // others' is st::mode_addresses().ui, passed to ui())
 constexpr int kCounterUi = 16;            // the shop's counter
 constexpr uint32_t kTableMax = 1024;
 constexpr uint32_t kWare = 0x53484954;    // 'SHIT'
@@ -52,13 +53,18 @@ struct Ware {
 inline bool in_ram(uint32_t a) { return a >= 0x02000000 && a < 0x02400000; }
 inline float q12(uint32_t v) { return float(int32_t(v)) / 4096.0f; }
 
-// The release these addresses are measured in: the USA one (the clean dump and the D-pad patches, one recompiled game).
+// The releases it is checked in: the USA ones (Revision 0 - the clean dump and the D-pad patches - and Revision 1:
+// the UI pointer is in main's bss, which Revision 1 leaves where it was, and the wares are the same class) and Japan
+// (its UI pointer elsewhere: ui()'s `ui_ptr`; the same wares, counter and buttons).
 inline bool usable(const char* game_code, int revision) {
-    return game_code && std::string(game_code) == "BKIE" && revision == 0;
+    if (!game_code) return false;
+    const std::string code = game_code;
+    return (code == "BKIE" && (revision == 0 || revision == 1)) || (code == "BKIJ" && revision == 0);
 }
-// The touch screen's UI now (-1: none known); kCounterUi at a shop's counter.
-inline int ui(const Peek& peek) {
-    const uint32_t u = peek(kUi);
+// The touch screen's UI now (-1: none known); kCounterUi at a shop's counter. `ui_ptr`: the release's pointer to it
+// (st::mode_addresses().ui).
+inline int ui(const Peek& peek, uint32_t ui_ptr = kUi) {
+    const uint32_t u = peek(ui_ptr);
     return in_ram(u) ? int(peek(u)) : -1;
 }
 

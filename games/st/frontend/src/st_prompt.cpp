@@ -47,6 +47,8 @@ uint32_t carried(const Peek& peek, float lx, float ly, float lz) {
 Release release_for(const std::string& game_code, int revision) {
     Release r;
     if (game_code == "BKIE" && revision == 0) r.person_vtable = kPersonUsa;
+    else if (game_code == "BKIE" && revision == 1) r.person_vtable = kPersonUsa1;
+    else if (game_code == "BKIJ" && revision == 0) r.person_vtable = kPersonJp;
     else if (game_code == "BKIP" && revision == 0) r.person_vtable = kPersonEur;
     else if (game_code == "BKIP" && revision == 1) r.person_vtable = kPersonEur1;
     return r;

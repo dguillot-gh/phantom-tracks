@@ -13,8 +13,8 @@ class Adapter;
 
 namespace ntr::game {
 
-// The recompiler config folder for this dump, under config/ (one per release: "azee", "azep"; "bkie", "bkip",
-// "bkip1" for Spirit Tracks Europe Revision 1, whose overlays differ).
+// The recompiler config folder for this dump, under config/ (one per release: "azee", "azep"; "bkie", "bkip", and
+// "bkie1" / "bkip1" for Spirit Tracks's Revision 1 releases, whose overlays differ).
 std::string recompiler_config(const KnownRom& rom);
 
 // A hook of the game's hooks.txt by name, for the game module; null if there is none of that name.

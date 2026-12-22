@@ -17,6 +17,16 @@ static const KnownRom kKnownRoms[] = {
      "The Legend of Zelda - Spirit Tracks (USA) (D-pad patch v0.9c)", true},
     {"6896c1db2b3a725cb991f711a875fc2228b7620e", "44c7c45b", 94097260, "BKIE", "USA (D-pad + QoL patch)",
      "The Legend of Zelda - Spirit Tracks (USA) (D-pad + QoL patch v0.9c)", true},
+    // USA Revision 1 (the "1.1" cartridge, the more common one): its overlays differ, so it has its own config
+    // (frontend/config/bkie1: the function list and the USA hooks moved to its addresses through LinkFarore's
+    // ST-PC-Recomp's Rev 0 -> Rev 1 function map, tools/rev1) and its own build. No D-pad patch was made for it.
+    {"9953bce6ce32c35d084300c32b555b40aa013047", "319a13e5", 134217728, "BKIE", "USA (Rev 1)",
+     "The Legend of Zelda - Spirit Tracks (USA) (En,Fr,Es) (Rev 1)", true, 1},
+    // Japan (BKIJ, Zelda no Densetsu - Daichi no Kiteki): its own config (frontend/config/bkij: the decomp's config/jp,
+    // the USA hooks moved to it by the decomp's names) and its own build. The SHA-1 is the decomp's (st_jp.sha1): a raw
+    // dump whose secure area is still encrypted has another one, and needs decrypting first.
+    {"eaee3602b8a2235211b2e20cdcd4cb357956a264", "", 0, "BKIJ", "Japan",
+     "Zelda no Densetsu - Daichi no Kiteki (Japan)", true, 0},
     // Europe (BKIP, En,Fr,De,Es,It), Revision 0 and Revision 1: their overlays differ, so each has its own config
     // (frontend/config/bkip, bkip1, from the zeldaret/st decomp's config/eur and config/eur1) and its own build. The
     // SHA-1s are the decomp's (st_eur.sha1, st_eur1.sha1: Revision 1 has several dumps). No D-pad patch for Europe.

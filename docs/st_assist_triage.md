@@ -20,9 +20,11 @@ Addresses (overlay 1; each release's `functions.txt`):
 |---|---|---|
 | `bkie` (USA) | `020b6904` | `020b6738` |
 | `bkip` (Europe rev 0) | `020b6924` | `020b6758` |
+| `bkie1` (USA rev 1) | `020b6944` | `020b6778` |
 | `bkip1` (Europe rev 1) | `020b6964` | `020b6798` |
+| `bkij` (Japan) | `020b8144` | `020b7f78` |
 
-Upstream's USA rev 1 addresses (`hle_st_usa1.txt`: `020b6944` / `020b6778`) have no config here (there is no `bkie1`).
+(`bkie1`: the same as upstream's USA rev 1 addresses, `hle_st_usa1.txt`. `bkij`: by name in zeldaret/st's `config/jp`.)
 
 | Upstream | Here | Notes |
 |---|---|---|
@@ -32,10 +34,13 @@ Upstream's USA rev 1 addresses (`hle_st_usa1.txt`: `020b6944` / `020b6778`) have
 |---|---|---|
 | `bkie` (USA) | `020bb640` | `02070fe0` |
 | `bkip` (Europe rev 0) | `020bb660` | `02071000` |
+| `bkie1` (USA rev 1) | `020bb680` | `02071014` |
 | `bkip1` (Europe rev 1) | `020bb6a0` | `02071034` |
+| `bkij` (Japan) | `020bce80` | `020726b8` |
 
-(From zeldaret/st's `config/{usa,eur,eur1}` symbols; the adventure update also by name in each `functions.txt`. Upstream's
-Rev 1 handler `02071014` is USA rev 1, which has no config here.)
+(From zeldaret/st's `config/{usa,eur,eur1}` symbols; the adventure update also by name in each `functions.txt`. `bkie1`:
+moved from `bkie` through ST-PC-Recomp's Rev 0 -> Rev 1 map; upstream's Rev 1 handler is the same `02071014`. `bkij`: by
+name in `config/jp`.)
 
 **Go now, not yet run in the game.** Per release: in a scene, Dev > Warp to > a scene > Go now; Link arrives there
 without a cutscene, on foot and on the train; Go now from the title screen says "not in a scene yet" on PC (the phone arms the warp instead).

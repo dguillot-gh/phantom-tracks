@@ -46,8 +46,12 @@ int main() {
         CHECK(st->has_dev_tools);
         ntr::KnownRom bkie{"", "", 0, "BKIE", "USA", "", true, 0};
         ntr::KnownRom bkip0{"", "", 0, "BKIP", "Europe", "", true, 0};
+        ntr::KnownRom bkie1{"", "", 0, "BKIE", "USA (Rev 1)", "", true, 1};
         ntr::KnownRom bkip1{"", "", 0, "BKIP", "Europe (Rev 1)", "", true, 1};
         CHECK(st->recompiler_config(bkie) == "bkie");
+        CHECK(st->recompiler_config(bkie1) == "bkie1");
+        ntr::KnownRom bkij{"", "", 0, "BKIJ", "Japan", "", true, 0};
+        CHECK(st->recompiler_config(bkij) == "bkij");
         CHECK(st->recompiler_config(bkip0) == "bkip");
         CHECK(st->recompiler_config(bkip1) == "bkip1");
     }

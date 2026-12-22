@@ -6,12 +6,15 @@
 namespace st::train {
 
 Addresses addresses_for(const std::string& game_code, int revision) {
-    (void)revision;
     // USA: 0x0213F558 (in the train overlay's data) points to the train's object, its controller at +0x80 (also
     // pointed to from DTCM, 0x027E04D8); on foot the overlay's place holds other code, which the checks in read()
     // turn away. Europe: not measured yet (no ROM to hand), so nothing is read there and the controls keep their own
     // count.
-    if (game_code == "BKIE") return {0x0213F558, 0x80};
+    // USA Revision 1: the same place in its overlay 26, which starts 0x120 later (ST-PC-Recomp's Rev 0 -> Rev 1 map).
+    if (game_code == "BKIE") return {revision == 1 ? 0x0213F678u : 0x0213F558u, 0x80};
+    // Japan: data_ov026_0213f578 in the decomp's config/jp, loaded by the same three places of overlay 26 (checked in
+    // its code, not yet in play).
+    if (game_code == "BKIJ" && revision == 0) return {0x021418F8u, 0x80};
     return {};
 }
 
