@@ -84,8 +84,12 @@ keys.
 | Select + Down | Map |
 | Select + Left or Right | The game's other D-pad screens |
 
-Phantom Hourglass only: A on a block holds it, pushing toward it pushes, away pulls, and
-sideways or B lets go. L in the Temple of the Ocean King lobby cycles the checkpoint floor.
+Push blocks: in Phantom Hourglass, A on a block holds it, pushing toward it pushes, away pulls, and
+sideways or B lets go. In Spirit Tracks, A on a block (or a tap) grabs it; while its arrows are up the left stick or
+D-pad pushes or pulls it a square at a time (held, it keeps going; a greyed arrow is a way it cannot go), and B or A
+lets go (with a controller; the touch screen's own arrows still work by touch).
+
+Phantom Hourglass only: L in the Temple of the Ocean King lobby cycles the checkpoint floor.
 Mash A or B during a RUB! sword clash. Free camera (off by default, USA only) puts the camera
 on the right stick on land: all the way round on the islands, 45 degrees either way in temples and
 other rooms built for the DS's own view.
