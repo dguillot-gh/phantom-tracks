@@ -3,8 +3,10 @@
 // the desk book's place from v0.9.9), runtime/src/assist.c.
 #include "ph_prompt.hpp"
 
+#include <atomic>
 #include <cmath>
 #include <cstring>
+#include <vector>
 
 namespace ph::prompt {
 
@@ -19,6 +21,13 @@ bool skip_type(uint32_t t) {  // Link himself and the fairies that follow him
     const char s[5] = {char(t >> 24), char(t >> 16), char(t >> 8), char(t), 0};
     for (const char* k : kSkip)
         if (std::strcmp(s, k) == 0) return true;
+    return false;
+}
+
+// What Link has set down lit, thrown or shot: labelled, but A has never been for it (ph_pad_hooks.cpp, aim_type).
+bool shot_type(uint32_t t) {
+    for (const uint32_t id : {0x424F4D42u, 0x424D5459u, 0x41525257u, 0x504C444Du, 0x4E554C4Cu})  // BOMB BMTY ARRW PLDM NULL
+        if (t == id) return true;
     return false;
 }
 
@@ -43,23 +52,6 @@ float verb_reach(Verb v) {
     case Verb::Blow: return 2.2f;  // (the game's breath reaches about that far, the way Link faces)
     default: return 2.0f;
     }
-}
-
-struct Cand {
-    Verb verb = Verb::None;
-    uint32_t ref = 0;
-    float x = 0, y = 0, z = 0, head = 0;
-    int map_type = -1;
-};
-
-float score(const Cand& c, float px, float pz, float dx, float dz) {
-    const float ox = c.x - px, oz = c.z - pz, d = std::sqrt(ox * ox + oz * oz);
-    if (d > verb_reach(c.verb)) return -1;
-    const float cosang = d > 0.01f ? (ox * dx + oz * dz) / d : 1;
-    if (cosang < 0.25f && d > 0.9f) return -1;  // behind or beside (unless touching)
-    float s = d * (1.7f - cosang);
-    if (c.verb == Verb::Attack) s += 0.6f;  // talking or lifting beats a nearby enemy
-    return s;
 }
 
 // Link's state (gLinkState among gLinkStates): 0 move, ... 6 scene; -1 not known.
@@ -123,7 +115,14 @@ bool project(const Peek& peek, uint32_t cam, float wx, float wy, float wz, float
     return true;
 }
 
-Shown Chooser::frame(const Peek& peek, const mapobj::Typer& types, float stick_x, float stick_y, uint32_t cam) {
+namespace {
+std::atomic<uint32_t> g_held{0};
+}
+uint32_t held_target() { return g_held; }
+void Chooser::reset() { g_held = ref_ = 0, frames_ = 0; }
+
+Shown Chooser::frame(const Peek& peek, const mapobj::Typer& types, float stick_x, float stick_y, uint32_t cam,
+                     bool acts) {
     Shown out;
     const float px = q12(peek(kPlayerPos)), py = q12(peek(kPlayerPos + 4)), pz = q12(peek(kPlayerPos + 8));
     if (carrying(peek)) {  // "Throw" above Link
@@ -137,16 +136,33 @@ Shown Chooser::frame(const Peek& peek, const mapobj::Typer& types, float stick_x
         return out;
     }
     // the way the player steers (the stick), else the way Link faces
-    float dx, dz;
-    if (const float m = std::sqrt(stick_x * stick_x + stick_y * stick_y); m > 0.3f) {
-        dx = stick_x / m, dz = stick_y / m;
-    } else {
-        const float f = float(half_at(peek, kPlayerAngle)) * (6.2831853f / 65536.0f);
-        dx = std::sin(f), dz = std::cos(f);
-    }
-    Cand best;
-    float best_s = 1e9f;
-    const auto consider = [&](const Cand& c) {
+    const float facing = std::hypot(stick_x, stick_y) > 0.3f ? std::atan2(stick_x, stick_y)
+                                                             : float(half_at(peek, kPlayerAngle)) * (6.2831853f / 65536.0f);
+    const ActTarget t = choose(peek, types, px, py, pz, facing, ref_, acts).target;
+    frames_ = t.on && t.ref == ref_ ? frames_ + 1 : 0;
+    g_held = ref_ = t.ref;
+    // the prompt: held two frames, never for an enemy (A attacks anyway)
+    if (t.on && t.verb != Verb::Attack && frames_ >= 2 && project(peek, cam, t.x, t.y + t.head, t.z, out.x, out.y))
+        out.on = true, out.verb = t.verb, out.map_type = t.map_type;
+    return out;
+}
+
+Choice choose(const Peek& peek, const mapobj::Typer& types, float px, float py, float pz, float facing, uint32_t held,
+              bool foes) {
+    Choice out;
+    // Nothing where the prompt names nothing (Chooser::frame): with something over his head, which A throws straight
+    // ahead, and with an item out, where only the pads' own aim is left.
+    if (carrying(peek)) return out;
+    if (const int state = link_state(peek); state != 0 && state != 3) return out;
+    const float dx = std::sin(facing), dz = std::cos(facing);
+    const auto place = [&](float x, float z, float& d, float& cosine) {  // (flat, from Link)
+        const float ox = x - px, oz = z - pz;
+        d = std::sqrt(ox * ox + oz * oz), cosine = d > 0.01f ? (ox * dx + oz * dz) / d : 1.0f;
+    };
+    std::vector<ntr::prompt::Foe> near;
+    ActTarget& best = out.target;
+    float lost = 1e9f;  // (the best target an enemy came before)
+    const auto consider = [&](ActTarget c) {
         if (std::fabs(c.y - py) > 2.0f) return;  // (another floor)
         // A block is grabbed from beside it. Link standing on top of one (a block is a unit tall) was offered
         // "Grab" for what he stood on.
@@ -155,25 +171,44 @@ Shown Chooser::frame(const Peek& peek, const mapobj::Typer& types, float stick_x
         // book is the exception: it lies on its desk, above the floor Link stands on.
         if (c.verb == Verb::Read && c.map_type != 115 && std::fabs(c.y - py) > 0.6f) return;
         if (c.map_type == 115 && (c.y - py < -0.3f || c.y - py > 1.4f)) return;
-        float s = score(c, px, pz, dx, dz);
-        if (s < 0) return;
-        if (verb_ != Verb::None && ref_ == c.ref) s *= 0.7f;  // (the target held: no flicker between neighbours)
-        if (s < best_s) best_s = s, best = c;
+        float d, cosine;
+        place(c.x, c.z, d, cosine);
+        if (d > verb_reach(c.verb)) return;
+        if (cosine < 0.25f && d > 0.9f) return;  // behind or beside (unless touching)
+        c.score = ntr::prompt::ahead_score(d, cosine);
+        if (c.verb == Verb::Attack) c.score += 0.6f;  // talking or lifting beats a nearby enemy
+        const bool kept = held && c.ref == held;
+        if (kept) c.score *= 0.7f;  // (the target held: no flicker between neighbours)
+        // Each target against the enemies by itself: one that loses to an enemy must not hide one that does not.
+        if (const uint32_t enemy = ntr::prompt::enemy_before(near, c.score, cosine, kept)) {
+            if (c.score < lost) lost = c.score, out.enemy = enemy;
+        } else if (!best.on || c.score < best.score) {
+            best = c, best.on = true;
+        }
     };
-    // actors
+    // actors: the enemies first, when they are A's to strike, then everyone else
     if (const uint32_t am = peek(kActorManager); in_ram(am)) {
         const uint32_t n = half_at(peek, am), tab = peek(am + 0x10);
-        for (uint32_t i = 0; in_ram(tab) && i < n && i < 512; i++) {
-            const uint32_t a = peek(tab + 4 * i);
-            if (!in_ram(a) || !byte_at(peek, a + 0x118) || !byte_at(peek, a + 0x11A) || peek(a + 0x88) == 0)
-                continue;  // (alive, visible, with a hit cylinder: not scenery or effects)
-            const uint32_t t = peek(a + 4);
-            if (skip_type(t)) continue;
-            Cand c;
-            c.ref = a, c.verb = actor_verb(t, peek(a + 0x12C), c.head);
-            if (c.verb == Verb::None) continue;
-            c.x = q12(peek(a + 0x48)), c.y = q12(peek(a + 0x4C)), c.z = q12(peek(a + 0x50));
-            consider(c);
+        for (const bool enemies : {true, false}) {
+            for (uint32_t i = 0; in_ram(tab) && i < n && i < 512; i++) {
+                const uint32_t a = peek(tab + 4 * i);
+                if (!in_ram(a) || !byte_at(peek, a + 0x118) || !byte_at(peek, a + 0x11A) || peek(a + 0x88) == 0)
+                    continue;  // (alive, visible, with a hit cylinder: not scenery or effects)
+                const uint32_t t = peek(a + 4);
+                if (skip_type(t) || (foes && shot_type(t))) continue;
+                ActTarget c;
+                c.ref = a, c.verb = actor_verb(t, peek(a + 0x12C), c.head);
+                if (c.verb == Verb::None || (foes && c.verb == Verb::Attack) != enemies) continue;
+                c.x = q12(peek(a + 0x48)), c.y = q12(peek(a + 0x4C)), c.z = q12(peek(a + 0x50));
+                if (!enemies) {
+                    consider(c);
+                    continue;
+                }
+                ntr::prompt::Foe f;
+                f.ref = a, f.size = q12(peek(a + 0x88));
+                place(c.x, c.z, f.d, f.cosine);
+                if (std::fabs(c.y - py) <= 2.0f && ntr::prompt::in_aim(f)) near.push_back(f);
+            }
         }
     }
     // map objects
@@ -183,7 +218,7 @@ Shown Chooser::frame(const Peek& peek, const mapobj::Typer& types, float stick_x
             const uint32_t o = peek(arr + 4 * i);
             if (!in_ram(o)) continue;
             const int mt = types.type(o, peek);
-            Cand c;
+            ActTarget c;
             c.ref = o, c.map_type = mt, c.verb = map_verb(mt, peek(o + 8));
             if (c.verb == Verb::None) continue;
             c.x = q12(peek(o + 0x18)), c.y = q12(peek(o + 0x1C)), c.z = q12(peek(o + 0x20));
@@ -205,12 +240,7 @@ Shown Chooser::frame(const Peek& peek, const mapobj::Typer& types, float stick_x
             consider(c);
         }
     }
-    frames_ = best.verb != Verb::None && best.ref == ref_ ? frames_ + 1 : 0;
-    verb_ = best.verb, ref_ = best.ref;
-    // the prompt: held two frames, never for an enemy (A attacks anyway)
-    if (best.verb != Verb::None && best.verb != Verb::Attack && frames_ >= 2 &&
-        project(peek, cam, best.x, best.y + best.head, best.z, out.x, out.y))
-        out.on = true, out.verb = best.verb, out.map_type = best.map_type;
+    if (best.on) out.enemy = 0;
     return out;
 }
 

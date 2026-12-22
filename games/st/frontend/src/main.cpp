@@ -1346,7 +1346,7 @@ public:
                 if (st::prompt::Matrices cam; st::prompt::camera().get(peek, cam))
                     shown = prompt_chooser_.frame(peek, st::prompt::release(), cam,
                                                   float(s_.pointer_stick_x.load()) / 1000.0f,
-                                                  float(s_.pointer_stick_y.load()) / 1000.0f);
+                                                  float(s_.pointer_stick_y.load()) / 1000.0f, s_.pad_play.load());
                 else
                     prompt_chooser_.reset();
             } else {

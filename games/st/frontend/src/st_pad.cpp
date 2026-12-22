@@ -266,11 +266,32 @@ bool link_facing(float& x, float& y) {
 }  // namespace st
 
 // Overlay 17 0x020BE4E4 in func_ov017_020be44c (the touch movement; r0 = r8 = the camera, r4 = Link's touch control,
-// r5 = Link's position), `at`: A pressed, with no direction held, touches the screen 30 pixels in front of Link, as
-// the patch's 0x02044BFC does. The function then goes on as for a stylus.
+// r5 = Link's position), `at`: A pressed, with no direction held, touches the screen: on the action prompt's target
+// when there is one (st_prompt's choose: actors and map objects, the acting half of LinkFarore's design), else on
+// an actor in reach, else 30 pixels in front of Link, as the patch's 0x02044BFC does there. The function then goes on
+// as for a stylus.
+// The touch lasts this one update: the game acts when a short touch lifts, on what is under its last point
+// (func_ov017_020bd300), and one still down is a stylus he walks to.
 namespace {
 st::zelda::Mem guest_mem(NtrCpu* c) {
     return {[c](uint32_t a) { return ntr_rd32(c, a); }, [c](uint32_t a, uint32_t v) { ntr_wr32(c, a, v); }};
+}
+
+// A point of the world (Q12 words) on the touch screen, by the game's own world-to-screen: true, and the DS pixels,
+// when it lands on the screen. `saved`, the hook's registers, are put back: by reference, so that its sizeof is all 16
+// (of an array parameter it is a pointer's).
+bool project_point(NtrCpu* c, uint32_t camera, const uint32_t (&saved)[16], uint32_t wx, uint32_t wy, uint32_t wz,
+                   int& tx, int& ty) {
+    c->r[13] = saved[13] - 32;  // (out: a Vec2s at sp, the point: a VecFx32 at sp + 16)
+    const uint32_t out = c->r[13], point = out + 16;
+    ntr_wr32(c, point, wx);
+    ntr_wr32(c, point + 4, wy);
+    ntr_wr32(c, point + 8, wz);
+    c->r[0] = camera, c->r[1] = out, c->r[2] = point, c->r[3] = 0;  // (as the function's own call)
+    ntr_call(c, st::addresses().pad_world_to_screen);
+    tx = int16_t(ntr_rd16(c, out)), ty = int16_t(ntr_rd16(c, out + 2));
+    std::memcpy(c->r, saved, sizeof saved);
+    return tx >= 0 && tx < 256 && ty >= 0 && ty < 192;
 }
 
 int a_tap(NtrCpu* c) {
@@ -291,30 +312,43 @@ int a_tap(NtrCpu* c) {
     // (his heading as the screen shows it, as the patch's offsets below read it: the item-aware aiming's default aim)
     g_facing = int((camera_yaw(c, camera) + ntr_rd16(c, touch + 0x44)) & 0xFFFFu);
     if (!g_active || (g_held & kDirs) || !take(kTap, kA)) return 0;
-    // Someone or something in reach the way he faces (his heading: + 0x44, world): a tap on its middle (its hit
-    // sphere's height above it, 0.25 to 2 units), as in Phantom Hourglass. But not while he carries something:
-    // then A aims at nothing at all, not even someone else in reach, and the tap in front of him below throws
-    // what he carries straight ahead (Phantom Hourglass's held-item rule, PR #135). Aiming could only pick
-    // the carried thing itself - the cone's best candidate, on his own head - and set it down instead.
+    // Not while he carries something: then A aims at nothing at all, not even someone else in reach, and the tap in
+    // front of him below throws what he carries straight ahead (Phantom Hourglass's held-item rule, PR #135). Aiming
+    // could only pick the carried thing itself - the cone's best candidate, on his own head - and set it down instead.
     bool aimed = false;
     const bool carrying = carried_actor(c, saved[5]) != 0;
     if (carrying && g_debug) std::fprintf(stderr, "pad: A while carrying: straight ahead\n");
-    if (const uint32_t actor = carrying ? 0 : aim_actor(c, saved[5], ntr_rd16(c, touch + 0x44))) {
-        const uint32_t pos = actor + kActorPos, sphere = ntr_rd32(c, actor + kActorSphere);
-        const int32_t up = std::clamp(int32_t(ntr_rd32(c, sphere + 4)), 1024, 8192);
-        c->r[13] = saved[13] - 32;  // (out: a Vec2s at sp, the point: a VecFx32 at sp + 16)
-        const uint32_t point = c->r[13] + 16;
-        ntr_wr32(c, point, ntr_rd32(c, pos));
-        ntr_wr32(c, point + 4, ntr_rd32(c, pos + 4) + uint32_t(up));
-        ntr_wr32(c, point + 8, ntr_rd32(c, pos + 8));
-        c->r[0] = camera, c->r[1] = c->r[13], c->r[2] = point, c->r[3] = 0;  // (as the function's own call)
-        ntr_call(c, st::addresses().pad_world_to_screen);
-        const int32_t tx = int16_t(ntr_rd16(c, saved[13] - 32)), ty = int16_t(ntr_rd16(c, saved[13] - 30));
-        std::memcpy(c->r, saved, sizeof saved);
-        if (tx >= 0 && tx < 256 && ty >= 0 && ty < 192) {
-            if (g_debug) std::fprintf(stderr, "pad: A aims at an actor: link %d,%d -> touch %d,%d\n", x, y, tx, ty);
-            x = tx, y = ty, aimed = true;
+    // The action prompt's choice: its target, a tap on its own place at the height a tap lands on it; or the enemy he
+    // faces. With neither, whoever or whatever is in reach the way he faces. An actor is tapped on its middle (its hit
+    // sphere's height above it, 0.25 to 2 units), as in Phantom Hourglass.
+    if (!carrying) {
+        const auto peek = [c](uint32_t a) { return ntr_rd32(c, a); };
+        const auto world = [&](uint32_t at) { return float(int32_t(ntr_rd32(c, saved[5] + at))) / 4096.0f; };
+        const auto q12 = [](float v) { return uint32_t(int32_t(std::lround(v * 4096.0f))); };
+        // (his own angle, as the prompt has it: the touch control's stays the last touch's when the game turns him)
+        constexpr float kTurn = 65536.0f / 6.283185307179586f;
+        float facing = float(ntr_rd16(c, touch + 0x44)) / kTurn;
+        st::prompt::link_heading(peek, facing);
+        const auto [t, enemy] =
+            st::prompt::choose(peek, st::prompt::release(), world(0), world(4), world(8), facing, st::prompt::held_target());
+        int tx = 0, ty = 0;
+        if (t.on) {
+            aimed = project_point(c, camera, saved, q12(t.x), q12(t.y + t.tap_h), q12(t.z), tx, ty);
+            if (aimed && g_debug)
+                std::fprintf(stderr, "pad: A acts on a %s (verb %d): link %d,%d -> touch %d,%d\n",
+                             t.object ? "map object" : "actor", int(t.verb), x, y, tx, ty);
         }
+        const uint32_t actor =
+            aimed ? 0 : enemy ? enemy : aim_actor(c, saved[5], uint32_t(std::lround(facing * kTurn)));
+        if (actor) {
+            const uint32_t pos = actor + kActorPos, sphere = ntr_rd32(c, actor + kActorSphere);
+            const int32_t up = std::clamp(int32_t(ntr_rd32(c, sphere + 4)), 1024, 8192);
+            aimed = project_point(c, camera, saved, ntr_rd32(c, pos), ntr_rd32(c, pos + 4) + uint32_t(up),
+                                  ntr_rd32(c, pos + 8), tx, ty);
+            if (aimed && g_debug)
+                std::fprintf(stderr, "pad: A aims at an actor: link %d,%d -> touch %d,%d\n", x, y, tx, ty);
+        }
+        if (aimed) x = tx, y = ty;
     }
     // Else a tap 30 pixels in front of him, exactly the way he faces on the screen (his heading and the
     // camera's yaw, wrapped inside st::front_tap_offset, as Phantom Hourglass computes its own point).

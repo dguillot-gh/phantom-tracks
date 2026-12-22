@@ -1,11 +1,12 @@
 // Spirit Tracks's action prompt (the "Action prompt" setting, off by default; the same label and look as Phantom
 // Hourglass's, engine action_prompt.hpp): "Speak", "Read", "Lift", "Open", "Check", "Stamp", "Grab" above the person
-// or thing in front of Link that a tap on it acts on; "Throw" above Link while he carries something. It only shows:
-// A acts as before (st_pad.cpp).
+// or thing in front of Link that a tap on it acts on; "Throw" above Link while he carries something. It only shows.
+// A acts by the same choice (choose below, used by st_pad.cpp): the acting half of LinkFarore's design, whose showing half
+// this file is.
 //
 // One list of things to act on: actors (people by their talk part's vtable, and a few by their ID) and map objects (by
 // their profile's ID). The target is the best one in the direction the player steers (the stick, else the way Link
-// faces) as the screen shows it, held while it stays reasonable so the prompt does not flicker between neighbours.
+// faces), held while it stays reasonable so the prompt does not flicker between neighbours.
 // Its place on the touch screen comes from the game's camera: NitroSystem's 3D state (NNS_G3dGlb), read when it holds
 // the real camera, else the copy Link's own control saw a frame or two ago (st_pad_move notes it).
 //
@@ -103,14 +104,38 @@ struct Shown {
 class Chooser {
 public:
     // One frame where Link is the player's (no conversation, cutscene, train, aiming): the target and the prompt.
-    // `stick_x/y`: where the player steers (screen right / down, -1..1).
-    Shown frame(const Peek& peek, const Release& rel, const Matrices& cam, float stick_x, float stick_y);
-    void reset() { verb_ = Verb::None, ref_ = 0, frames_ = 0; }
+    // `stick_x/y`: where the player steers (screen right / down, -1..1). `acts`: Button actions on, so A is what the
+    // label is about; off, it is what a touch on the target does, whoever else he faces.
+    Shown frame(const Peek& peek, const Release& rel, const Matrices& cam, float stick_x, float stick_y, bool acts);
+    void reset();
 
 private:
-    Verb verb_ = Verb::None;
     uint32_t ref_ = 0;
     int frames_ = 0;
 };
+
+// What A does, for the prompt and the press alike: the best thing to act on the way he faces (`facing`, his world angle in
+// radians: 0 towards +z), actors and map objects, by actor_verb / obj_verb / reach; or, when an enemy he faces comes
+// before all of them (ntr::prompt::enemy_first), `enemy` and no target. Nothing while he carries something (A throws
+// then). `held`: the target the prompt has now, which is kept while it stays reasonable. `foes` false: the target whoever
+// else he faces.
+struct ActTarget {
+    bool on = false;
+    bool object = false;  // a map object (else an actor)
+    uint32_t ref = 0;
+    Verb verb = Verb::None;
+    float x = 0, y = 0, z = 0, head = 0, tap_h = 0;  // its place in the world; a tap lands tap_h above it
+    float score = 0;  // (ntr::prompt::ahead_score's: less comes first)
+};
+struct Choice {
+    ActTarget target;
+    uint32_t enemy = 0;
+};
+Choice choose(const Peek& peek, const Release& rel, float lx, float ly, float lz, float facing, uint32_t held = 0,
+              bool foes = true);
+// The prompt's target now (0: none, or the prompt off), for the press's `held`.
+uint32_t held_target();
+// The way Link faces (his world angle, radians), as the prompt reads it; false (and `facing` left) when not known.
+bool link_heading(const Peek& peek, float& facing);
 
 }  // namespace st::prompt

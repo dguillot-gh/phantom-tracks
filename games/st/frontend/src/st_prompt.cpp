@@ -2,8 +2,10 @@
 // runtime/src/assist_st.c.
 #include "st_prompt.hpp"
 
+#include <atomic>
 #include <cmath>
 #include <cstring>
+#include <vector>
 
 namespace st::prompt {
 
@@ -153,7 +155,34 @@ Verb obj_verb(const Peek& peek, uint32_t o, float& head, float& tap_h) {
     return Verb::None;
 }
 
-Shown Chooser::frame(const Peek& peek, const Release& rel, const Matrices& cam, float stick_x, float stick_y) {
+namespace {
+// An actor to strike, of this size: alive and shown, not grabbed, with a sphere a hit finds. The game keeps no mark of an
+// enemy that is known here, so it is whoever the prompt has no verb for, less what lies about, rolls or flies: drops, bombs,
+// boulders and Link's own shots (their IDs in zeldaret/st's ActorTable.inl).
+bool strikeable(const Peek& peek, uint32_t a, const Release& rel, float& size) {
+    static constexpr uint32_t kThings[] = {
+        fcc('R', 'U', 'P', 'E'), fcc('H', 'E', 'R', 'T'), fcc('S', 'P', 'A', 'R'), fcc('S', 'P', 'B', 'M'),
+        fcc('S', 'P', 'D', 'R'), fcc('S', 'P', 'T', 'R'), fcc('N', 'I', 'T', 'F'), fcc('B', 'O', 'M', 'B'),
+        fcc('B', 'L', 'S', 'T'), fcc('A', 'R', 'O', 'W'), fcc('I', 'T', 'B', 'M'), fcc('I', 'T', 'T', 'D'),
+        fcc('I', 'T', 'W', 'P'), fcc('E', 'V', 'I', 'C'), fcc('N', 'A', 'V', 'I'), fcc('K', 'E', 'Y', 'N'),
+        fcc('K', 'E', 'Y', 'B'), fcc('K', 'E', 'Y', 'T'), fcc('S', 'Z', 'K', 'U'), fcc('R', 'L', 'S', 'T')};
+    const uint32_t prof = peek(a + 0x90), sphere = peek(a + 0x30);
+    if ((peek(a + 0x58) & 0x103) != 3 || !in_ram(prof) || !in_ram(sphere)) return false;
+    const uint32_t id = peek(prof + 0x20);
+    for (const uint32_t t : kThings)
+        if (id == t) return false;
+    float head, tap_h;
+    if (actor_verb(peek, a, rel, head, tap_h) != Verb::None) return false;
+    size = q12(peek(sphere + 0xC));
+    return size > 0;
+}
+
+std::atomic<uint32_t> g_held{0};
+}
+uint32_t held_target() { return g_held; }
+void Chooser::reset() { g_held = ref_ = 0, frames_ = 0; }
+
+Shown Chooser::frame(const Peek& peek, const Release& rel, const Matrices& cam, float stick_x, float stick_y, bool acts) {
     Shown out;
     float lx, ly, lz, la;
     float lsx, lsy;
@@ -167,52 +196,77 @@ Shown Chooser::frame(const Peek& peek, const Release& rel, const Matrices& cam, 
         if (project(cam, lx, ly + 2.3f, lz, out.x, out.y)) out.on = true, out.verb = Verb::Throw;
         return out;
     }
-    // The way on the screen: the stick, else the way Link faces as the screen shows it.
-    float sdx = 0, sdy = 1;
-    if (const float m = std::sqrt(stick_x * stick_x + stick_y * stick_y); m > 0.3f) {
-        sdx = stick_x / m, sdy = stick_y / m;
-    } else if (float fx, fy; project(cam, lx + std::sin(la) * 0.8f, ly + 0.45f, lz + std::cos(la) * 0.8f, fx, fy)) {
-        const float dx = fx - lsx, dy = fy - lsy, m2 = std::sqrt(dx * dx + dy * dy);
-        if (m2 > 0.5f) sdx = dx / m2, sdy = dy / m2;
-    }
-    struct Cand {
-        Verb verb = Verb::None;
-        uint32_t ref = 0;
-        float x = 0, y = 0, z = 0, head = 0;
-    } best;
-    float best_s = 1e9f;
-    for (int k = 0; k < 2; k++) {
-        const uint32_t m = peek(k ? kMapObjManager : kActorManager);
-        if (!in_ram(m)) continue;
-        const uint32_t t0 = peek(m), t1 = peek(m + 4);
-        for (uint32_t p = t0; in_ram(p) && p < t1 && p < t0 + 4 * kTableMax; p += 4) {
-            const uint32_t a = peek(p);
-            if (!in_ram(a)) continue;
-            Cand c;
-            float tap_h = 0;
-            c.ref = a;
-            c.verb = k ? obj_verb(peek, a, c.head, tap_h) : actor_verb(peek, a, rel, c.head, tap_h);
-            if (c.verb == Verb::None) continue;
-            c.x = q12(peek(a + 4)), c.y = q12(peek(a + 8)), c.z = q12(peek(a + 12));
-            if (std::fabs(c.y - ly) > 2.0f) continue;  // (another floor)
-            const float ox = c.x - lx, oz = c.z - lz, d = std::sqrt(ox * ox + oz * oz);
-            if (d > reach(c.verb)) continue;
-            float sx, sy;  // (the direction as the player sees it: on the screen, from Link)
-            if (!project(cam, c.x, c.y + 0.45f, c.z, sx, sy)) continue;
-            const float vx = sx - lsx, vy = sy - lsy, vm = std::sqrt(vx * vx + vy * vy);
-            const float cosang = vm > 2 ? (vx * sdx + vy * sdy) / vm : 1;
-            if (cosang < 0.25f && d > 0.9f) continue;  // (behind or beside, unless touching)
-            float s = d * (1.7f - cosang);
-            if (!k && peek(peek(a + 0x90) + 0x20) == fcc('Z', 'L', 'S', 'L')) s += 3.0f;  // (Zelda at his side: others first)
-            if (verb_ != Verb::None && ref_ == a) s *= 0.7f;  // (the target held: no flicker between neighbours)
-            if (s < best_s) best_s = s, best = c;
-        }
-    }
-    frames_ = best.verb != Verb::None && best.ref == ref_ ? frames_ + 1 : 0;
-    verb_ = best.verb, ref_ = best.ref;
-    if (best.verb != Verb::None && frames_ >= 2 && project(cam, best.x, best.y + best.head, best.z, out.x, out.y))
-        out.on = true, out.verb = best.verb, out.ref = best.ref;
+    // The way the player steers, in the world: the stick's turned by the camera's, as st_stick.cpp turns it. Else the way
+    // Link faces, which is the press's.
+    float facing = la;
+    const float rx = cam.c[0], rz = cam.c[6];  // (the camera's right, on the ground; down the screen is (-rz, rx))
+    if (stick_x * stick_x + stick_y * stick_y > 0.09f && std::hypot(rx, rz) > 0.01f)
+        facing = std::atan2(stick_x * rx - stick_y * rz, stick_x * rz + stick_y * rx);
+    const ActTarget t = choose(peek, rel, lx, ly, lz, facing, ref_, acts).target;
+    frames_ = t.on && t.ref == ref_ ? frames_ + 1 : 0;
+    g_held = ref_ = t.on ? t.ref : 0;
+    if (t.on && frames_ >= 2 && project(cam, t.x, t.y + t.head, t.z, out.x, out.y))
+        out.on = true, out.verb = t.verb, out.ref = t.ref;
     return out;
+}
+
+Choice choose(const Peek& peek, const Release& rel, float lx, float ly, float lz, float facing, uint32_t held, bool foes) {
+    Choice out;
+    if (carried(peek, lx, ly, lz)) return out;  // (carrying: A throws, it does not act on a target)
+    const float dx = std::sin(facing), dz = std::cos(facing);
+    const auto each = [&peek](uint32_t manager, const auto& f) {
+        const uint32_t m = peek(manager);
+        if (!in_ram(m)) return;
+        const uint32_t t0 = peek(m), t1 = peek(m + 4);
+        for (uint32_t p = t0; in_ram(p) && p < t1 && p < t0 + 4 * kTableMax; p += 4)
+            if (const uint32_t a = peek(p); in_ram(a)) f(a);
+    };
+    const auto place = [&](float x, float z, float& d, float& cosine) {  // (flat, from Link)
+        const float ox = x - lx, oz = z - lz;
+        d = std::sqrt(ox * ox + oz * oz), cosine = d > 0.01f ? (ox * dx + oz * dz) / d : 1.0f;
+    };
+    std::vector<ntr::prompt::Foe> near;
+    if (foes) each(kActorManager, [&](uint32_t a) {
+        ntr::prompt::Foe f;
+        f.ref = a;
+        if (!strikeable(peek, a, rel, f.size) || std::fabs(q12(peek(a + 8)) - ly) > 2.0f) return;
+        place(q12(peek(a + 4)), q12(peek(a + 12)), f.d, f.cosine);
+        if (ntr::prompt::in_aim(f)) near.push_back(f);
+    });
+    ActTarget& best = out.target;
+    float lost = 1e9f;  // (the best target an enemy came before)
+    for (const bool object : {false, true}) {
+        each(object ? kMapObjManager : kActorManager, [&](uint32_t ref) {
+            ActTarget c;
+            c.on = true, c.object = object, c.ref = ref;
+            c.verb = object ? obj_verb(peek, ref, c.head, c.tap_h) : actor_verb(peek, ref, rel, c.head, c.tap_h);
+            if (c.verb == Verb::None) return;
+            c.x = q12(peek(ref + 4)), c.y = q12(peek(ref + 8)), c.z = q12(peek(ref + 12));
+            if (std::fabs(c.y - ly) > 2.0f) return;  // (another floor)
+            float d, cosine;
+            place(c.x, c.z, d, cosine);
+            if (d > reach(c.verb)) return;
+            if (cosine < 0.25f && d > 0.9f) return;  // (behind or beside, unless touching)
+            const bool kept = held && ref == held;
+            c.score = ntr::prompt::ahead_score(d, cosine) * (kept ? 0.7f : 1.0f);  // (no flicker between neighbours)
+            if (!object && peek(peek(ref + 0x90) + 0x20) == fcc('Z', 'L', 'S', 'L')) c.score += 3.0f;  // (Zelda at his side: others first)
+            // Each target against the enemies by itself: one that loses to an enemy must not hide one that does not.
+            if (const uint32_t enemy = ntr::prompt::enemy_before(near, c.score, cosine, kept)) {
+                if (c.score < lost) lost = c.score, out.enemy = enemy;
+            } else if (!best.on || c.score < best.score) {
+                best = c;
+            }
+        });
+    }
+    if (best.on) out.enemy = 0;
+    return out;
+}
+
+bool link_heading(const Peek& peek, float& facing) {
+    float x, y, z, ang;
+    if (!link_world(peek, x, y, z, ang)) return false;
+    facing = ang;
+    return true;
 }
 
 }  // namespace st::prompt

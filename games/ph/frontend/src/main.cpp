@@ -1279,6 +1279,7 @@ public:
         if (!s_.europe) {
             const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
             types_.frame(peek);
+            ph::padhooks::set_map_types(&types_);  // (A's map-object stage reads them from the game's side)
             const bool plain = rt_->peek32(ph::freecam::kGameMode) == 2 && !message && !cutscene && link_free &&
                                !boat_on && !aiming;
             if (plain) {
@@ -1286,7 +1287,8 @@ public:
                 float way_x = float(s_.pointer_stick_x.load()) / 1000.0f, way_z = float(s_.pointer_stick_y.load()) / 1000.0f;
                 ph::freecam::turn_stick(way_x, way_z, ph::freecam::applied_yaw());
                 const ph::prompt::Shown sh = chooser_.frame(peek, types_, way_x, way_z,
-                                                            ph::freecam::active_camera(peek, ph::freecam::camera_table(s_.europe)));
+                                                            ph::freecam::active_camera(peek, ph::freecam::camera_table(s_.europe)),
+                                                            s_.pad_play.load());
                 if (sh.on && (s_.action_prompt.load() || sh.map_type == ph::prompt::kNumberSign)) prompt_ = sh;
             } else {
                 chooser_.reset();

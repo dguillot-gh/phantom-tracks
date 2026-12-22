@@ -58,14 +58,38 @@ struct Shown {
 class Chooser {
 public:
     // One frame of plain play (Link is the player's, no message up): the target and the prompt. `stick_x/y`: where
-    // the player steers (screen right / down, -1..1); `cam`: the camera to place it with (0: none).
-    Shown frame(const Peek& peek, const mapobj::Typer& types, float stick_x, float stick_y, uint32_t cam);
-    void reset() { verb_ = Verb::None, ref_ = 0, frames_ = 0; }
+    // the player steers (screen right / down, -1..1); `cam`: the camera to place it with (0: none). `acts`: Button actions
+    // on, so A is what the label is about; off, it is what a touch on the target does.
+    Shown frame(const Peek& peek, const mapobj::Typer& types, float stick_x, float stick_y, uint32_t cam, bool acts);
+    void reset();
 
 private:
-    Verb verb_ = Verb::None;
     uint32_t ref_ = 0;
     int frames_ = 0;
 };
+
+// The prompt's target now (0: none), for the press's `held`.
+uint32_t held_target();
+
+// What A does, for the prompt and the press (ph_pad_hooks.cpp) alike: the best thing to act on the way he faces (`facing`,
+// his world angle in radians: 0 towards +z), actors and map objects; or, when an enemy he faces comes before all of them
+// (ntr::prompt::enemy_first), `enemy` and no target. Nothing while he carries something or has an item out. `held`: the
+// target the prompt has now, which is kept while it stays reasonable. `foes` false (no Button actions, so the label is about
+// a touch): an enemy is then one of the targets, which has no label.
+struct ActTarget {
+    bool on = false;
+    uint32_t ref = 0;
+    Verb verb = Verb::None;
+    int map_type = -1;                    // (-1: an actor)
+    float x = 0, y = 0, z = 0, head = 0;  // its place in the world, and the label's above it
+    float score = 0;                      // (ntr::prompt::ahead_score's: less comes first)
+};
+struct Choice {
+    ActTarget target;
+    uint32_t enemy = 0;
+};
+Choice choose(const Peek& peek, const mapobj::Typer& types, float px, float py, float pz, float facing, uint32_t held = 0,
+              bool foes = true);
+constexpr float kObjectTap = 0.35f;  // where a tap lands on a map object, above its place (LinkFarore's tap_cand)
 
 }  // namespace ph::prompt

@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "button_icons.hpp"
 #include "rom_art.hpp"
@@ -25,6 +26,36 @@ inline const char* verb_name(Verb v) {
                                          "Check", "Throw", "Attack", "Blow", "Stamp", "Ride"};
     const int i = int(v);
     return i >= 0 && i < int(sizeof kNames / sizeof kNames[0]) ? kNames[i] : "";
+}
+
+// How near and straight ahead of Link something is, `d` units off with this cosine to the way he faces: less comes first.
+inline float ahead_score(float d, float cosine) { return d * (1.7f - cosine); }
+
+// An enemy A could be for: its hit size, its distance and its cosine to the way he faces (flat, in world units).
+struct Foe {
+    uint32_t ref = 0;
+    float d = 0, size = 0, cosine = 1;
+};
+// (as far and as wide as the pads' own aim goes to an actor)
+inline bool in_aim(const Foe& f) { return f.d > 0.01f && f.size > 0 && f.d - f.size <= 5.0f && f.cosine >= 0.5f; }
+// Whether an enemy keeps A from a target of this score and cosine. By score, or when he faces it and not the target:
+// straighter ahead by half a step of his eight ways, and near enough to be struck from where he stands. That is an edge
+// within 3.5 units in Phantom Hourglass (LinkStateInteract in zeldaret/ph: size + 0x3800, the longest a leap); Spirit
+// Tracks's own is not decompiled, and is taken to be the same. An enemy further off has to be walked to, so there the
+// score alone decides. `held`: the prompt shows the target now, and a swaying enemy takes it only by a margin.
+inline bool enemy_first(const Foe& f, float score, float cosine, bool held) {
+    constexpr float kDegree = 0.01745329f;
+    if (ahead_score(f.d, f.cosine) < score) return true;
+    const auto off = [](float c) { return std::acos(std::clamp(c, -1.0f, 1.0f)); };
+    return f.d - f.size <= (held ? 3.3f : 3.5f) && off(f.cosine) + (held ? 27.5f : 22.5f) * kDegree <= off(cosine);
+}
+// The enemy that keeps A from it, the best by score, or 0.
+inline uint32_t enemy_before(const std::vector<Foe>& foes, float score, float cosine, bool held) {
+    uint32_t best = 0;
+    float best_s = 1e9f;
+    for (const Foe& f : foes)
+        if (const float s = ahead_score(f.d, f.cosine); s < best_s && enemy_first(f, score, cosine, held)) best_s = s, best = f.ref;
+    return best;
 }
 
 // What the label has in front of the verb: "A" with Button actions (A acts on it), "" without (a touch on it does).

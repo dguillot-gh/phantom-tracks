@@ -43,9 +43,11 @@ struct Mem {
     }
 };
 
-// A camera looking straight down from 10 units up: +x is screen right, +z screen down.
-void top_down(Mem& m) {
-    const float c[12] = {1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0, -10};
+// A camera 10 units off, `pitch` down from level and turned by `yaw` (radians). Straight down, as it is by itself, +x is
+// screen right and +z screen down.
+void top_down(Mem& m, float pitch = 1.5707963f, float yaw = 0) {
+    const float ps = std::sin(pitch), pc = std::cos(pitch), ys = std::sin(yaw), yc = std::cos(yaw);
+    const float c[12] = {yc, -ys * ps, ys * pc, 0, pc, ps, -ys, -yc * ps, yc * pc, 0, 0, -10};
     float pr[16] = {};
     pr[0] = 1, pr[5] = 1, pr[10] = 1, pr[11] = -1;
     for (int i = 0; i < 12; i++) m.set(p::kG3dGlb + 0x4C + 4 * i, q(c[i]));
@@ -82,11 +84,11 @@ uint32_t object(Mem& m, int n, uint32_t id, float x, float y, float z, int16_t s
 }
 const p::Release kUsa = p::release_for("BKIE", 0);
 
-p::Shown run(p::Chooser& ch, const Mem& m, int frames, float sx = 0, float sy = 0) {
+p::Shown run(p::Chooser& ch, const Mem& m, int frames, float sx = 0, float sy = 0, bool acts = true) {
     p::Matrices cam;
     p::read_glb(m.peek(), cam);
     p::Shown s;
-    for (int i = 0; i < frames; i++) s = ch.frame(m.peek(), kUsa, cam, sx, sy);
+    for (int i = 0; i < frames; i++) s = ch.frame(m.peek(), kUsa, cam, sx, sy, acts);
     return s;
 }
 }  // namespace
@@ -213,6 +215,21 @@ int main() {
         s = run(ch, m, 2, -1, 0);
         CHECK(s.on && s.ref == l);
     }
+    // ... as it moves Link, whatever the camera: turned with it, and not foreshortened by its tilt.
+    for (const float pitch : {0.7f, 1.2f})
+        for (const float yaw : {0.0f, 0.6f, -2.0f})
+            for (int way = 0; way < 8; way++) {
+                Mem m;
+                top_down(m, pitch, yaw), link(m);
+                const float a = float(way) * 0.7853982f;
+                uint32_t sign[3];
+                for (int i = 0; i < 3; i++) {
+                    const float at = a + yaw + float(i - 1) * 0.3f;
+                    sign[i] = object(m, i, fcc('K', 'N', 'B', 'N'), 2 * std::sin(at), 0, 2 * std::cos(at));
+                }
+                p::Chooser ch;
+                CHECK(run(ch, m, 3, std::sin(a), std::cos(a)).ref == sign[1]);
+            }
     // A target is held against a slightly nearer one, not a much nearer one.
     {
         Mem m;
@@ -253,6 +270,193 @@ int main() {
         top_down(m);
         p::Chooser ch;
         CHECK(!run(ch, m, 3).on);
+    }
+
+    // A acts on the prompt's list: a ground rock (a map object) in front is a target, at its tap height; the
+    // nearer of two wins; behind Link, or past the verb's reach, is nothing.
+    {
+        Mem m;
+        link(m);
+        const uint32_t rock = object(m, 0, fcc('S', 'T', 'N', 'E'), 0, 0, 1.5f, 0);
+        const p::ActTarget t = p::choose(m.peek(), kUsa, 0, 0, 0, 0).target;
+        CHECK(t.on && t.object && t.ref == rock && t.verb == Verb::Lift);
+        CHECK(std::fabs(t.tap_h - 0.4f) < 0.01f);
+        CHECK(!p::choose(m.peek(), kUsa, 0, 0, 0, 3.14159f).target.on);  // (facing away)
+        const uint32_t far = object(m, 1, fcc('S', 'T', 'N', 'E'), 0, 0, 2.5f, 0);  // (past Lift's reach of 2)
+        CHECK(p::choose(m.peek(), kUsa, 0, 0, 0, 0).target.ref == rock);
+        m.set(far + 12, q(1.2f));  // (nearer now: it wins)
+        CHECK(p::choose(m.peek(), kUsa, 0, 0, 0, 0).target.ref == far);
+    }
+    // A person (an actor) is a target too; an actor the verb tables do not cover is not (the pad's own aim
+    // still handles those).
+    {
+        Mem m;
+        link(m);
+        const uint32_t person = actor(m, 0, fcc('N', 'P', 'C', '0'), 0, 0, 2, 3, 0x021131E4);
+        const p::ActTarget t = p::choose(m.peek(), kUsa, 0, 0, 0, 0).target;
+        CHECK(t.on && !t.object && t.ref == person && t.verb == Verb::Speak);
+        Mem m2;
+        link(m2);
+        actor(m2, 0, fcc('E', 'N', 'E', 'M'), 0, 0, 1);
+        CHECK(!p::choose(m2.peek(), kUsa, 0, 0, 0, 0).target.on);
+    }
+    // Zelda's spirit beside him only when nothing else is there; nothing on another floor.
+    {
+        Mem m;
+        link(m);
+        const uint32_t zelda = actor(m, 0, fcc('Z', 'L', 'S', 'L'), 0.3f, 0, 0.8f);
+        CHECK(p::choose(m.peek(), kUsa, 0, 0, 0, 0).target.ref == zelda);
+        const uint32_t rock = object(m, 0, fcc('S', 'T', 'N', 'E'), 0, 0, 1.8f, 0);
+        CHECK(p::choose(m.peek(), kUsa, 0, 0, 0, 0).target.ref == rock);
+        m.set(rock + 8, q(2.5f));
+        CHECK(p::choose(m.peek(), kUsa, 0, 0, 0, 0).target.ref == zelda);
+    }
+    // An enemy he faces keeps A from a pot off to his side, and the prompt then shows nothing. (`who` at `ed` units, `ea`
+    // degrees to the one side; the pot at `pd`, `pa` to the other.) Returns whether the enemy has A.
+    {
+        const auto at = [](Mem& m, uint32_t where, float d, float deg, float y = 0) {
+            m.pos(where, d * std::sin(deg * 0.0174533f), y, d * std::cos(deg * 0.0174533f));
+        };
+        const auto someone = [at](Mem& m, int n, uint32_t id, float d, float deg, float y = 0, float size = 0.4f) {
+            const uint32_t a = actor(m, n, id, 0, 0, 0);
+            at(m, a + 4, d, -deg, y), m.set(a + 0x30, a + 0x380), m.set(a + 0x38C, q(size));
+            return a;
+        };
+        const uint32_t enem = fcc('E', 'N', 'E', 'M');
+        const auto fought = [](const Mem& m, uint32_t enemy, uint32_t pot) {
+            p::Chooser ch;
+            const p::Choice c = p::choose(m.peek(), kUsa, 0, 0, 0, 0);
+            const p::Shown s = run(ch, m, 3);
+            CHECK(c.target.on != (c.enemy != 0) && (c.enemy == 0 || c.enemy == enemy) && (!c.target.on || c.target.ref == pot));
+            CHECK(s.on == c.target.on && s.ref == c.target.ref);  // (the prompt is the press's)
+            ch.reset();
+            // (a touch still lifts it: without Button actions the label stays)
+            CHECK(run(ch, m, 3, 0, 0, false).ref == pot);
+            ch.reset();
+            return c.enemy != 0;
+        };
+        for (const bool as_actor : {false, true}) {
+            const auto scene = [&](float ed, float ea, float pd, float pa, float ey = 0, float size = 0.4f) {
+                Mem m;
+                top_down(m), link(m);
+                const uint32_t pot = as_actor ? actor(m, 0, fcc('N', 'T', 'U', 'B'), 0, 0, 0)
+                                              : object(m, 0, fcc('T', 'S', 'U', 'B'), 0, 0, 0);
+                at(m, pot + 4, pd, pa);
+                return fought(m, ed > 0 ? someone(m, 1, enem, ed, ea, ey, size) : 0, pot);
+            };
+            // The four places measured in play (at the first two the pot took A).
+            CHECK(scene(2.3f, 5, 1.2f, 67) && scene(2.3f, 13, 0.9f, 57));
+            CHECK(scene(1.7f, 0, 1.5f, 67) && scene(1.4f, 0, 0.85f, 82));
+            CHECK(scene(1.0f, 0, 1.7f, 0));   // (the pot past the enemy)
+            CHECK(!scene(2.3f, 0, 1.0f, 15));  // (he faces both: the nearer)
+            // The rule's ends: half a step of his eight ways, and 3.5 units to its edge. Past them, the nearer.
+            CHECK(scene(2.3f, 0, 0.9f, 23.5f) && !scene(2.3f, 0, 0.9f, 21.5f));
+            CHECK(scene(3.85f, 0, 1.0f, 60) && !scene(3.95f, 0, 1.0f, 60) && scene(3.95f, 0, 1.0f, 60, 0, 0.6f));
+            CHECK(!scene(2.3f, 5, 1.2f, 67, 2.5f));     // (on another floor)
+            CHECK(!scene(2.3f, 5, 1.2f, 67, 0, 0.0f));  // (nothing there to strike)
+            CHECK(!scene(0.001f, 0, 1.2f, 67));         // (where he stands himself)
+            for (const float a : {0.0f, 41.0f, 44.0f, 59.0f, 67.0f}) CHECK(!scene(0, 0, 1.2f, a));  // (no enemy)
+        }
+        // What lies about or flies is no enemy, nor is one he has hold of.
+        for (const char* id : {"RUPE", "HERT", "SPAR", "SPBM", "SPDR", "SPTR", "NITF", "BOMB", "BLST", "AROW", "ITBM", "ITTD",
+                               "ITWP", "EVIC", "NAVI", "KEYN", "KEYB", "KEYT", "SZKU", "RLST", "ENEM"}) {
+            Mem m;
+            top_down(m), link(m);
+            const uint32_t pot = object(m, 0, fcc('T', 'S', 'U', 'B'), 0, 0, 0);
+            at(m, pot + 4, 1.2f, 25);
+            const uint32_t it = someone(m, 1, fcc(id[0], id[1], id[2], id[3]), 0.9f, 0);
+            const bool enemy = id[0] == 'E' && id[1] == 'N';
+            CHECK(fought(m, it, pot) == enemy);
+            m.set(it + 0x58, 0x103);
+            CHECK(!fought(m, it, pot));
+        }
+        // Each target against the enemy by itself: a pot at his side, the better of two but for the enemy, does not
+        // cost him the one in front.
+        {
+            Mem m;
+            top_down(m), link(m);
+            const uint32_t front = object(m, 0, fcc('T', 'S', 'U', 'B'), 0, 0, 0), side = object(m, 1, fcc('T', 'S', 'U', 'B'), 0, 0, 0);
+            at(m, front + 4, 1.25f, 10), at(m, side + 4, 0.65f, 60);
+            CHECK(p::choose(m.peek(), kUsa, 0, 0, 0, 0).target.ref == side);
+            const uint32_t enemy = someone(m, 1, enem, 3.0f, 0);
+            const p::Choice c = p::choose(m.peek(), kUsa, 0, 0, 0, 0);
+            CHECK(c.target.ref == front && c.enemy == 0);
+            at(m, front + 4, 0.65f, 60), at(m, side + 4, 1.25f, 10);  // (the other way round in the table)
+            CHECK(p::choose(m.peek(), kUsa, 0, 0, 0, 0).target.ref == side);
+            at(m, side + 4, 1.25f, 60);  // (both lose: the enemy)
+            CHECK(p::choose(m.peek(), kUsa, 0, 0, 0, 0).enemy == enemy);
+        }
+        // Not one across the room, however little the target has for it: Zelda at his side, a person at the edge of reach.
+        {
+            Mem m;
+            top_down(m), link(m);
+            const uint32_t zelda = actor(m, 0, fcc('Z', 'L', 'S', 'L'), 0, 0, 0), enemy = someone(m, 1, enem, 6.2f, 0);
+            at(m, zelda + 4, 0.85f, 80);
+            CHECK(p::choose(m.peek(), kUsa, 0, 0, 0, 0).target.ref == zelda);
+            at(m, zelda + 4, 1.0f, 15), at(m, enemy + 4, 2.0f, 0);  // (one in reach comes before her, as others do)
+            CHECK(p::choose(m.peek(), kUsa, 0, 0, 0, 0).enemy == enemy);
+            const uint32_t nearer = someone(m, 3, enem, 1.6f, 0);  // (of two enemies, the nearer)
+            CHECK(p::choose(m.peek(), kUsa, 0, 0, 0, 0).enemy == nearer);
+            at(m, nearer + 4, 2.4f, 0);
+            CHECK(p::choose(m.peek(), kUsa, 0, 0, 0, 0).enemy == enemy);
+            m.set(nearer + 0x58, 0);
+            const uint32_t person = actor(m, 2, fcc('N', 'P', 'C', '0'), 0, 0, 0, 3, 0x021131E4);
+            at(m, person + 4, 3.1f, 75), at(m, zelda + 4, 9, 0), at(m, enemy + 4, 6.0f, 0);
+            CHECK(p::choose(m.peek(), kUsa, 0, 0, 0, 0).target.ref == person);
+        }
+        // An enemy swaying about either end of the rule: the label is there or not, and does not flicker.
+        for (const bool angle : {true, false}) {
+            Mem m;
+            top_down(m), link(m);
+            const uint32_t pot = object(m, 0, fcc('T', 'S', 'U', 'B'), 0, 0, 0), enemy = someone(m, 1, enem, 2.3f, 0);
+            at(m, pot + 4, 1.0f, angle ? 23.5f : 60.0f);
+            p::Chooser ch;
+            int changes = 0;
+            bool was = false;
+            for (int i = 0; i < 120; i++) {
+                const float sway = std::sin(float(i) * 0.314f);
+                at(m, enemy + 4, angle ? 2.3f : 3.9f + 0.05f * sway, angle ? 2 * sway : 0.0f);
+                if (const bool on = run(ch, m, 1).on; on != was) was = on, changes++;
+            }
+            CHECK(changes <= 2 && was);
+            at(m, enemy + 4, 1.5f, -8), at(m, pot + 4, 1.0f, 60);  // (well past it: the enemy)
+            CHECK(!run(ch, m, 1).on);
+        }
+    }
+    // The nearer of a person and a pot, and the prompt with it; and a person the list has weighed is no enemy.
+    {
+        Mem m;
+        top_down(m), link(m);
+        const uint32_t person = actor(m, 0, fcc('N', 'P', 'C', '0'), 0, 0, 2, 3, 0x021131E4);
+        m.set(person + 0x30, person + 0x380), m.set(person + 0x38C, q(0.4f));
+        const uint32_t pot = object(m, 0, fcc('T', 'S', 'U', 'B'), 0.2f, 0, 1.2f, 0);
+        p::Chooser ch;
+        CHECK(p::choose(m.peek(), kUsa, 0, 0, 0, 0).target.ref == pot && run(ch, m, 3).ref == pot);
+        m.pos(person + 4, 0.2f, 0, 2.29f), m.pos(pot + 4, -0.755f, 0, 0.49f);  // (faced, the pot aside)
+        CHECK(p::choose(m.peek(), kUsa, 0, 0, 0, 0).target.ref == pot && run(ch, m, 3).ref == pot);
+        m.pos(person + 4, 0, 0, 0.8f);
+        CHECK(p::choose(m.peek(), kUsa, 0, 0, 0, 0).target.ref == person && run(ch, m, 5).ref == person);
+    }
+    // The target the prompt holds is the press's too, between two as good as each other; a reset lets go of it.
+    {
+        Mem m;
+        top_down(m), link(m);
+        const uint32_t a = object(m, 0, fcc('K', 'N', 'B', 'N'), 0.3f, 0, 1.8f);
+        p::Chooser ch;
+        CHECK(run(ch, m, 3).ref == a && p::held_target() == a);
+        const uint32_t b = object(m, 1, fcc('K', 'N', 'B', 'N'), 0, 0, 1.7f);
+        CHECK(run(ch, m, 3).ref == a);
+        CHECK(p::choose(m.peek(), kUsa, 0, 0, 0, 0, p::held_target()).target.ref == a);
+        ch.reset();
+        CHECK(p::held_target() == 0 && p::choose(m.peek(), kUsa, 0, 0, 0, 0, p::held_target()).target.ref == b);
+    }
+    // Carrying: A throws, it does not act on a target - even with a rock in front.
+    {
+        Mem m;
+        link(m);
+        object(m, 0, fcc('S', 'T', 'N', 'E'), 0, 0, 1.5f, 0);
+        actor(m, 0, fcc('T', 'S', 'U', 'B'), 0, 1.2f, 0, 0x103);
+        CHECK(!p::choose(m.peek(), kUsa, 0, 0, 0, 0).target.on);
     }
 
     if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);

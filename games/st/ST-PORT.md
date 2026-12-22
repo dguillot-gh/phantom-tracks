@@ -90,7 +90,7 @@ The D-pad patch's ARM9 part changes 10 places in the clean code (found by diffin
 ROMs): 7 calls or instructions in overlays 0, 17, 24, 93 and 102 now branch into its 12 routines. `frontend/src/st_pad.cpp`
 does each routine's work by a hook at the same place, so a module built from the clean dump (or a European one) has the
 controls: movement (Link's stop call, `st_pad_move`, which also takes the stick), B slashes (`st_pad_action`), A taps
-in front of Link (`st_pad_a_tap`), A + direction rolls (`st_pad_roll`), A held as a held stylus (`st_pad_a_hold`), B + Y
+the action prompt's target or an enemy Link faces, else an actor in reach, else in front of Link (`st_pad_a_tap`), A + direction rolls (`st_pad_roll`), A held as a held stylus (`st_pad_a_hold`), B + Y
 (`st_pad_by`), and AdventureModeManager's Right / Down / Select moved to Select + Right / Down / Up and overlay 93's
 A / Left to Select + Left (`st_pad_keys_*`).
 

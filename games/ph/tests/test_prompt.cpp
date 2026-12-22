@@ -157,32 +157,41 @@ static void test_actor() {
     m.set32(a + 0x88, 1), m.set8(a + 0x118, 1), m.set8(a + 0x11A, 1), m.set32(a + 0x12C, 5);
     const mapobj::Typer types;
     prompt::Chooser ch;
-    prompt::Shown s = ch.frame(m.peek(), types, 0, 0, kCam);
+    prompt::Shown s = ch.frame(m.peek(), types, 0, 0, kCam, true);
     CHECK(!s.on);  // (held two frames before it shows)
-    ch.frame(m.peek(), types, 0, 0, kCam);
-    s = ch.frame(m.peek(), types, 0, 0, kCam);
+    ch.frame(m.peek(), types, 0, 0, kCam, true);
+    s = ch.frame(m.peek(), types, 0, 0, kCam, true);
     CHECK(s.on && s.verb == prompt::Verb::Speak && s.map_type == -1);
     CHECK(std::string(prompt::verb_name(s.verb)) == "Speak");
     // steering away (the stick pushed back): nothing in front
-    s = ch.frame(m.peek(), types, 0, -1, kCam);
+    s = ch.frame(m.peek(), types, 0, -1, kCam, true);
     CHECK(!s.on);
     // an enemy: the target, but no prompt
     m.set32(a + 0x12C, 2);
-    for (int i = 0; i < 4; i++) s = ch.frame(m.peek(), types, 0, 0, kCam);
-    CHECK(!s.on);
+    for (const bool acts : {true, false}) {
+        for (int i = 0; i < 4; i++) s = ch.frame(m.peek(), types, 0, 0, kCam, acts);
+        CHECK(!s.on);
+    }
+    // a bomb he has set: a touch lifts it, A is not for it
+    m.set32(a + 4, 0x424F4D42u), m.set32(a + 0x12C, 4);
+    for (const bool acts : {true, false}) {
+        for (int i = 0; i < 4; i++) s = ch.frame(m.peek(), types, 0, 0, kCam, acts);
+        CHECK(s.on == !acts);
+    }
+    m.set32(a + 4, 0x4E504341u);
     // out of reach
     m.set32(a + 0x12C, 5), m.setf(a + 0x50, 4.0f);
-    for (int i = 0; i < 4; i++) s = ch.frame(m.peek(), types, 0, 0, kCam);
+    for (int i = 0; i < 4; i++) s = ch.frame(m.peek(), types, 0, 0, kCam, true);
     CHECK(!s.on);
     // Link carries something (the actor at table index 0, id 7): "Throw" above him
     const uint32_t pl = 0x02400000 - 0x100;
     m.set32(prompt::kPlayerLink, pl), m.set32(pl + 0x3C, 7), m.set32(pl + 0x40, 0), m.set32(a + 8, 7);
-    s = ch.frame(m.peek(), types, 0, 0, kCam);
+    s = ch.frame(m.peek(), types, 0, 0, kCam, true);
     CHECK(s.on && s.verb == prompt::Verb::Throw);
     // with an item out (state 1): nothing
     m.set32(prompt::kPlayerLink, 0);
     m.set32(prompt::kLinkState, 0x02300004), m.set32(0x02300104, 0x02300004);
-    s = ch.frame(m.peek(), types, 0, 0, kCam);
+    s = ch.frame(m.peek(), types, 0, 0, kCam, true);
     CHECK(!s.on);
 }
 
@@ -217,11 +226,11 @@ static void test_map_object() {
     m.setf(o3 + 0x18, 9), m.setf(o3 + 0x1C, 0), m.setf(o3 + 0x20, 9);   // (far)
     prompt::Chooser ch;
     prompt::Shown s;
-    for (int i = 0; i < 3; i++) s = ch.frame(m.peek(), types, 0, 0, kCam);
+    for (int i = 0; i < 3; i++) s = ch.frame(m.peek(), types, 0, 0, kCam, true);
     CHECK(s.on && s.verb == prompt::Verb::Read && s.map_type == prompt::kNumberSign);
     // a chest near: "Open" (the chest is nearer and straight ahead)
     m.setf(o3 + 0x18, 0), m.setf(o3 + 0x1C, 0), m.setf(o3 + 0x20, 0.6f);
-    for (int i = 0; i < 3; i++) s = ch.frame(m.peek(), types, 0, 0, kCam);
+    for (int i = 0; i < 3; i++) s = ch.frame(m.peek(), types, 0, 0, kCam, true);
     CHECK(s.on && s.verb == prompt::Verb::Open && s.map_type == 10);
     // an object freed (another class there now): not known
     m.set32(o3, 0x02059999);
@@ -245,7 +254,7 @@ static void test_carry() {
     const mapobj::Typer types;
     const auto throw_shown = [&] {
         prompt::Chooser ch;
-        const prompt::Shown s = ch.frame(m.peek(), types, 0, 0, kCam);
+        const prompt::Shown s = ch.frame(m.peek(), types, 0, 0, kCam, true);
         return s.on && s.verb == prompt::Verb::Throw;
     };
     CHECK(throw_shown());
@@ -287,7 +296,7 @@ static void test_desk_book() {
         types.frame(m.peek());
         prompt::Chooser ch;
         prompt::Shown s;
-        for (int i = 0; i < 3; i++) s = ch.frame(m.peek(), types, 0, 0, kCam);
+        for (int i = 0; i < 3; i++) s = ch.frame(m.peek(), types, 0, 0, kCam, true);
         x = s.x, y = s.y;
         return s.on && s.verb == prompt::Verb::Read && s.map_type == 115;
     };
@@ -323,7 +332,7 @@ static void test_prompt_gaps() {
         types.frame(m.peek());
         prompt::Chooser ch;
         prompt::Shown s;
-        for (int i = 0; i < 3; i++) s = ch.frame(m.peek(), types, 0, 0, kCam);
+        for (int i = 0; i < 3; i++) s = ch.frame(m.peek(), types, 0, 0, kCam, true);
         return s;
     };
     // a bomb flower: Lift only with its bomb grown, never bare
@@ -358,7 +367,7 @@ static void test_prompt_gaps() {
         const mapobj::Typer types;
         prompt::Chooser ch;
         prompt::Shown s;
-        for (int i = 0; i < 3; i++) s = ch.frame(m.peek(), types, 0, 0, kCam);
+        for (int i = 0; i < 3; i++) s = ch.frame(m.peek(), types, 0, 0, kCam, true);
         return s;
     };
     CHECK(shown_block(0).on && shown_block(0).verb == prompt::Verb::Grab);
@@ -366,8 +375,129 @@ static void test_prompt_gaps() {
     CHECK(!shown_block(1.0f).on);   // (or a block a floor above him)
 }
 
+// What A does (ph_prompt::choose): the sign in front, the nearer chest over it,
+// a pot; facing away, nothing.
+static void test_choose() {
+    Mem m;
+    camera(m), link(m);
+    const uint32_t mm = 0x02220000, c = 0x02221000;
+    m.set32(mapobj::kMapManager, mm), m.set32(mm, c);
+    const char name[] = "isle_main";
+    for (uint32_t i = 0; i < sizeof name; i++) m.set8(c + 0xC + i, uint32_t(name[i]));
+    m.set8(c + 0x1C, 0), m.set8(c + 0x1D, 0), m.set8(c + 0x20, 1);
+    const uint32_t mgr = 0x02210000, arr = 0x02210100, o1 = 0x02211000, o2 = 0x02212000, o3 = 0x02213000;
+    m.set32(mapobj::kObjManager, mgr), m.set32(mgr + 0xC, arr), m.set32(mgr + 0x10, 3);
+    m.set32(arr, o1), m.set32(arr + 4, o2), m.set32(arr + 8, o3);
+    for (uint32_t o : {o1, o2, o3}) m.set32(o, 0x02050000 + (o >> 12 & 0xF) * 0x10);  // (their classes)
+    m.set8(o1 + 0x14, 3), m.set8(o1 + 0x15, 4), m.set8(o2 + 0x14, 3), m.set8(o2 + 0x15, 4);
+    m.set8(o3 + 0x14, 5), m.set8(o3 + 0x15, 6);
+    mapobj::Library lib;
+    lib["isle_main"].push_back({0, {{2, 3, 4}, {2, 3, 4}, {2, 5, 6}}});
+    lib["isle_main"].push_back({1, {{prompt::kNumberSign, 3, 4}, {3, 3, 4}, {10, 5, 6}}});
+    mapobj::Typer types(&lib);
+    types.frame(m.peek());
+    m.setf(o1 + 0x18, 0.2f), m.setf(o1 + 0x1C, 0), m.setf(o1 + 0x20, 1.2f);  // the number sign, in front
+    m.setf(o2 + 0x18, 0), m.setf(o2 + 0x1C, 0), m.setf(o2 + 0x20, -3);       // a pot, behind
+    m.setf(o3 + 0x18, 9), m.setf(o3 + 0x1C, 0), m.setf(o3 + 0x20, 9);        // a chest, far off
+    prompt::ActTarget t = prompt::choose(m.peek(), types, 0, 0, 0, 0).target;
+    CHECK(t.on && t.ref == o1 && t.verb == prompt::Verb::Read && t.map_type == prompt::kNumberSign);
+    m.setf(o3 + 0x18, 0), m.setf(o3 + 0x20, 0.6f);  // (the chest, nearer and straight ahead: it wins)
+    t = prompt::choose(m.peek(), types, 0, 0, 0, 0).target;
+    CHECK(t.on && t.ref == o3 && t.verb == prompt::Verb::Open);
+    m.setf(o3 + 0x18, 9), m.setf(o3 + 0x20, 9);
+    CHECK(!prompt::choose(m.peek(), types, 0, 0, 0, 3.14159f).target.on);  // (facing away)
+    m.setf(o1 + 0x18, 9), m.setf(o1 + 0x20, 9), m.setf(o2 + 0x20, 1.0f);  // (the pot, in front)
+    t = prompt::choose(m.peek(), types, 0, 0, 0, 0).target;
+    CHECK(t.on && t.ref == o2 && t.verb == prompt::Verb::Lift);
+    // Among actors too (`who`, of this category and hit size, `a` degrees to the other side of the pot's), the prompt with
+    // it: the label is there when A has a target, and nothing when it has an enemy.
+    const uint32_t ams = 0x02200000, tabs = 0x02200100, who = 0x02214000, set_down = 0x02215000;
+    m.set32(prompt::kActorManager, ams), m.set32(ams, 1), m.set32(ams + 0x10, tabs), m.set32(tabs, who), m.set32(tabs + 4, set_down);
+    const auto at = [&](uint32_t where, float d, float a, float y = 0) {
+        m.setf(where, d * std::sin(a * 0.0174533f)), m.setf(where + 4, y), m.setf(where + 8, d * std::cos(a * 0.0174533f));
+    };
+    const auto actor = [&](uint32_t a, uint32_t category, float size) {
+        m.set32(a + 4, 0x4E504320u), m.set32(a + 0x12C, category), m.setf(a + 0x88, size), m.set8(a + 0x118, 1), m.set8(a + 0x11A, 1);
+    };
+    const auto goes_to = [&](bool acts = true) {
+        const prompt::Choice ch_ = prompt::choose(m.peek(), types, 0, 0, 0, 0);
+        prompt::Chooser ch;
+        prompt::Shown sh;
+        for (int i = 0; i < 3; i++) sh = ch.frame(m.peek(), types, 0, 0, kCam, acts);
+        CHECK(!acts || (sh.on == ch_.target.on && sh.verb == ch_.target.verb));
+        CHECK(!ch_.target.on || ch_.enemy == 0);
+        const uint32_t shown = prompt::held_target();
+        ch.reset();
+        return !acts ? (sh.on ? shown : 0u) : ch_.target.on ? ch_.target.ref : ch_.enemy;
+    };
+    actor(who, 5, 0.4f), at(o2 + 0x18, 1.0f, 0);
+    at(who + 0x48, 2.0f, 0);
+    CHECK(goes_to() == o2);
+    at(who + 0x48, 0.8f, 0);
+    CHECK(goes_to() == who);
+    at(who + 0x48, 0.8f, 0, 3.0f);
+    CHECK(goes_to() == o2);
+    at(o2 + 0x18, 1.9f, 50), at(who + 0x48, 1.5f, -65);  // (a person well aside, whom the prompt names)
+    CHECK(goes_to() == who);
+    m.set32(who + 0x12C, 0), at(who + 0x48, 0.8f, 0);  // (a rupee, a switch: no one to talk to or strike)
+    CHECK(goes_to() == o2);
+
+    // An enemy he faces keeps A from the pot at his side: Spirit Tracks's four measured places, and the rule's ends (there
+    // too). `pot`: a map object, or one set down (an actor).
+    for (const uint32_t pot : {o2, set_down}) {
+        m.set32(ams, pot == o2 ? 1 : 2), at(o2 + 0x18, 9, 0), actor(set_down, 4, 0.3f);
+        const auto fought = [&](float ed, float ea, float pd, float pa, float ey = 0, float size = 0.4f) {
+            actor(who, 2, size), at(who + 0x48, ed, -ea, ey), at(pot == o2 ? o2 + 0x18 : set_down + 0x48, pd, pa);
+            const uint32_t to = goes_to();
+            CHECK(to == who || to == pot);
+            return to == who;
+        };
+        CHECK(fought(1.7f, 0, 1.5f, 67) && fought(2.3f, 13, 0.9f, 57) && fought(2.3f, 5, 1.2f, 67));
+        CHECK(goes_to(false) == pot);  // (a touch still lifts it: the label, without Button actions)
+        CHECK(fought(1.4f, 0, 0.85f, 82) && fought(1.0f, 0, 1.7f, 0));
+        CHECK(!fought(2.3f, 0, 1.0f, 15) && fought(2.3f, 0, 0.9f, 23.5f) && !fought(2.3f, 0, 0.9f, 21.5f));
+        CHECK(fought(3.85f, 0, 1.0f, 60) && !fought(3.95f, 0, 1.0f, 60) && fought(3.95f, 0, 1.0f, 60, 0, 0.6f));
+        CHECK(!fought(2.3f, 5, 1.2f, 67, 0, -0.1f));  // (nothing there to strike)
+        CHECK(!fought(2.3f, 5, 1.2f, 67, 2.5f) && !fought(1.0f, 65, 1.9f, 75));  // (another floor; not faced)
+        for (const float a : {41.0f, 44.0f, 59.0f, 67.0f}) {
+            CHECK(fought(2.3f, 0, 1.2f, a));
+            m.set8(who + 0x118, 0);
+            CHECK(goes_to() == pot);  // (it is gone)
+            m.set8(who + 0x118, 1), m.set8(who + 0x11A, 0);
+            CHECK(goes_to() == pot);  // (or not shown)
+        }
+        m.set8(who + 0x11A, 1);
+    }
+    // (each target against the enemy by itself: the pot at his side does not cost him the one in front)
+    actor(who, 2, 0.4f), at(who + 0x48, 3.0f, 0), at(o2 + 0x18, 1.25f, 10), at(set_down + 0x48, 0.65f, 60);
+    CHECK(goes_to() == o2);
+    // The target the prompt holds, for both, between two as good as each other.
+    m.set32(ams, 2), m.set32(tabs, 0), at(o2 + 0x18, 1.2f, 10), at(set_down + 0x48, 1.1f, 10);
+    CHECK(goes_to() == set_down);
+    CHECK(prompt::choose(m.peek(), types, 0, 0, 0, 0, o2).target.ref == o2);
+    m.set32(prompt::kActorManager, 0), at(o2 + 0x18, 1.0f, 0);
+    // Nothing on another floor.
+    m.setf(o2 + 0x1C, 2.5f);
+    CHECK(!prompt::choose(m.peek(), types, 0, 0, 0, 0).target.on);
+    m.setf(o2 + 0x1C, 0);
+    // Something over his head, the pot still in front: nothing, so A throws straight ahead (PR #135's rule).
+    const uint32_t am = 0x02200000, tab = 0x02200100, held = 0x02201000, pl = 0x02400000 - 0x100;
+    m.set32(prompt::kActorManager, am), m.set32(am, 2), m.set32(am + 0x10, tab), m.set32(tab + 4, held);
+    m.set32(held + 8, 42), m.set8(held + 0x118, 1);
+    m.set32(prompt::kPlayerLink, pl), m.set32(pl + 0x3C, 42), m.set32(pl + 0x40, 1);
+    CHECK(!prompt::choose(m.peek(), types, 0, 0, 0, 0).target.on);
+    m.set8(held + 0x118, 0);  // (it is gone: the pot in front again)
+    CHECK(prompt::choose(m.peek(), types, 0, 0, 0, 0).target.ref == o2);
+    m.set32(0x0230010C, 0x0230000C), m.set32(prompt::kLinkState, 0x0230000C);  // (following: still)
+    CHECK(prompt::choose(m.peek(), types, 0, 0, 0, 0).target.ref == o2);
+    // An item out (another of Link's states): nothing, as the prompt.
+    m.set32(prompt::kLinkState, 0x02300004), m.set32(0x02300104, 0x02300004);
+    CHECK(!prompt::choose(m.peek(), types, 0, 0, 0, 0).target.on);
+}
+
 int main() {
     test_lz10();
+    test_choose();
     test_map_files();
     test_project();
     test_actor();
