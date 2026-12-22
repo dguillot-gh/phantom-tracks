@@ -9,9 +9,17 @@
 
 #include "ntr/recomp.h"
 
+namespace ph::mapobj {
+class Typer;
+}
+
 namespace ph::padhooks {
 
 void set_release(bool europe);  // AZEP: the Europe release's addresses
+// The map objects' types (ph_mapobj.hpp), for A's map-object stage (ph_pad_interact): the USA release's
+// library, kept by the frontend (main.cpp) and noted here each frame. Nothing (and Europe, which has no
+// library): that stage finds nothing.
+void set_map_types(const ph::mapobj::Typer* types);
 void set_active(bool on);       // Button actions on (and the pointer not up): Link's moves on the buttons
 // Button actions' Layout gives the game its buttons (ph_actions.hpp): on a D-pad patched ROM the patch's own button
 // checks are set aside then, and the game reads them as a clean dump does (frontend/config/azee/hooks.txt, ph_keys_*).

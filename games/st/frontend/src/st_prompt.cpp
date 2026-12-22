@@ -215,4 +215,54 @@ Shown Chooser::frame(const Peek& peek, const Release& rel, const Matrices& cam, 
     return out;
 }
 
+ActTarget act_target(const Peek& peek, const Release& rel, float lx, float ly, float lz, float facing) {
+    ActTarget out;
+    if (carried(peek, lx, ly, lz)) return out;  // (carrying: A throws, it does not act on a target)
+    const float dx = std::sin(facing), dz = std::cos(facing);
+    float best_s = 1e9f;
+    for (int k = 0; k < 2; k++) {
+        const uint32_t m = peek(k ? kMapObjManager : kActorManager);
+        if (!in_ram(m)) continue;
+        const uint32_t t0 = peek(m), t1 = peek(m + 4);
+        for (uint32_t p = t0; in_ram(p) && p < t1 && p < t0 + 4 * kTableMax; p += 4) {
+            const uint32_t a = peek(p);
+            if (!in_ram(a)) continue;
+            float head = 0, tap_h = 0;
+            const Verb v = k ? obj_verb(peek, a, head, tap_h) : actor_verb(peek, a, rel, head, tap_h);
+            if (v == Verb::None) continue;
+            const float x = q12(peek(a + 4)), y = q12(peek(a + 8)), z = q12(peek(a + 12));
+            if (std::fabs(y - ly) > 2.0f) continue;  // (another floor, as the chooser)
+            const float ox = x - lx, oz = z - lz, d = std::sqrt(ox * ox + oz * oz);
+            if (d > reach(v)) continue;
+            const float cosang = d > 0.01f ? (ox * dx + oz * dz) / d : 1.0f;
+            if (cosang < 0.25f && d > 0.9f) continue;  // (behind or beside, unless touching, as the chooser)
+            float s = d * (1.7f - cosang);
+            if (!k && peek(peek(a + 0x90) + 0x20) == fcc('Z', 'L', 'S', 'L')) s += 3.0f;  // (Zelda at his side)
+            if (s < best_s) {
+                best_s = s;
+                out.on = true, out.object = k != 0, out.ref = a, out.verb = v;
+                out.x = x, out.y = y, out.z = z, out.tap_h = tap_h, out.score = s;
+            }
+        }
+    }
+    return out;
+}
+
+bool actor_first(const Peek& peek, const Release& rel, const ActTarget& t, uint32_t actor, float lx, float ly, float lz,
+                 float facing) {
+    if (!t.on) return true;
+    float head = 0, tap_h = 0;
+    if (actor_verb(peek, actor, rel, head, tap_h) != Verb::None || std::fabs(q12(peek(actor + 8)) - ly) > 2.0f) return false;
+    const float ox = q12(peek(actor + 4)) - lx, oz = q12(peek(actor + 12)) - lz, d = std::sqrt(ox * ox + oz * oz);
+    const float cosang = d > 0.01f ? (ox * std::sin(facing) + oz * std::cos(facing)) / d : 1.0f;
+    return d * (1.7f - cosang) < t.score;
+}
+
+bool link_heading(const Peek& peek, float& facing) {
+    float x, y, z, ang;
+    if (!link_world(peek, x, y, z, ang)) return false;
+    facing = ang;
+    return true;
+}
+
 }  // namespace st::prompt

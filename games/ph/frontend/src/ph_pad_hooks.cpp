@@ -12,6 +12,8 @@
 
 #include "ntr/runtime.hpp"
 #include "ph_freecam.hpp"
+#include "ph_mapobj.hpp"
+#include "ph_prompt.hpp"
 
 namespace ph::padhooks {
 namespace {
@@ -77,6 +79,8 @@ float g_stick_x = 0, g_stick_y = 0;  // the analog stick, when pushed past kStic
 constexpr float kStickDead = 0.25f, kStickWalk = 0.6f;
 int g_item_picture = -1;            // the item whose big picture is to be loaded (load_item_picture); -1 none
 bool g_debug = std::getenv("PH_PAD_DEBUG") != nullptr;  // (A's presses and taps in the log)
+const ph::mapobj::Typer* g_map_types = nullptr;  // the map objects' types (set_map_types); the USA release's
+bool g_europe = false;                           // the Europe release (set_release): no map-object types there
 uint32_t g_held = 0;
 uint64_t g_frame = 0;
 constexpr int kTapFrames = 4;  // A's tap in front of Link: this many frames
@@ -243,7 +247,12 @@ int camera_angle(NtrCpu* c) {
 
 }  // namespace
 
-void set_release(bool europe) { A = europe ? &kEur : &kUsa; }
+void set_release(bool europe) {
+    A = europe ? &kEur : &kUsa;
+    g_europe = europe;
+}
+
+void set_map_types(const ph::mapobj::Typer* types) { g_map_types = types; }
 
 bool shop_wares(std::vector<ShopWareSpot>& out, int& seller_state) {
     out.clear();
@@ -397,19 +406,45 @@ extern "C" int ph_pad_interact(NtrCpu* c) {
     if ((g_held & kDpad) || !take(kInteract, ntr::KeyA)) return 1;
     if (g_debug) std::fprintf(stderr, "pad: A taken at the touch check\n");
     const int stored = int(ntr_rd16(c, kPlayerAngle)), cam = camera_angle(c);
+    // A tap on a point of the world, where it is on the touch screen; false when it is not on it.
+    int tx = 0, ty = 0;
+    const auto tap_at = [&](uint32_t wx, uint32_t wy, uint32_t wz) {
+        ntr_wr32(c, point, wx);
+        ntr_wr32(c, point + 4, wy);
+        ntr_wr32(c, point + 8, wz);
+        call_kept(c, kWorldToScreen, R(5), point, out + 4, out, call_sp);
+        ty = int(int16_t(ntr_rd16(c, out))), tx = int(int16_t(ntr_rd16(c, out + 4)));
+        if (tx < 0 || tx >= 256 || ty < 0 || ty >= 192) return false;
+        g_tap_x = tx, g_tap_y = ty, g_tap_frames = kTapFrames;
+        return true;
+    };
+    const uint32_t actor = aim_actor(c, stored);
+    // A map object the prompt would name (a rock, a pot, a chest, a sign: ph_prompt's list, through the map objects'
+    // types), when it comes before the actor below: a tap on it, where a tap lands on it - the acting half of
+    // LinkFarore's design, whose showing half is the prompt. The USA release only: the types are its library's
+    // (ph_mapobj.hpp).
+    if (!g_europe && g_map_types) {
+        const auto peek = [c](uint32_t a) { return ntr_rd32(c, a); };
+        const auto world = [c](uint32_t at) { return float(int32_t(ntr_rd32(c, kPlayerPos + at))) / 4096.0f; };
+        const auto q12 = [](float v) { return uint32_t(int32_t(std::lround(v * 4096.0f))); };
+        const float facing = float(stored) * (6.283185307179586f / 65536.0f);
+        const ph::prompt::ActTarget t =
+            ph::prompt::act_object(peek, *g_map_types, world(0), world(4), world(8), facing);
+        if (t.on && (!actor || ph::prompt::object_first(peek, t, actor, world(0), world(4), world(8), facing)) &&
+            tap_at(q12(t.x), q12(t.y + t.tap_h), q12(t.z))) {
+            if (g_debug)
+                std::fprintf(stderr, "pad: A aims at a map object (type %d): link %d,%d -> touch %d,%d\n", t.map_type,
+                             x, y, tx, ty);
+            return 1;
+        }
+    }
     // Someone or something in reach the way he faces: a tap on them (on their middle, half a unit up).
-    if (const uint32_t actor = aim_actor(c, stored)) {
+    if (actor) {
         const uint32_t pos = actor + kActorPos;
         // (its hitbox's middle: the hitbox is that far above it; at most 2 units)
         const int32_t up = std::clamp(int32_t(ntr_rd32(c, actor + kActorHitbox + 4)), 1024, 8192);
-        ntr_wr32(c, point, ntr_rd32(c, pos));
-        ntr_wr32(c, point + 4, ntr_rd32(c, pos + 4) + uint32_t(up));
-        ntr_wr32(c, point + 8, ntr_rd32(c, pos + 8));
-        call_kept(c, kWorldToScreen, R(5), point, out + 4, out, call_sp);
-        const int ty = int(int16_t(ntr_rd16(c, out))), tx = int(int16_t(ntr_rd16(c, out + 4)));
-        if (tx >= 0 && tx < 256 && ty >= 0 && ty < 192) {
+        if (tap_at(ntr_rd32(c, pos), ntr_rd32(c, pos + 4) + uint32_t(up), ntr_rd32(c, pos + 8))) {
             if (g_debug) std::fprintf(stderr, "pad: A aims at an actor: link %d,%d -> touch %d,%d\n", x, y, tx, ty);
-            g_tap_x = tx, g_tap_y = ty, g_tap_frames = kTapFrames;
             return 1;
         }
     }

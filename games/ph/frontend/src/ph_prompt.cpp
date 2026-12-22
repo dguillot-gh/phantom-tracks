@@ -214,4 +214,65 @@ Shown Chooser::frame(const Peek& peek, const mapobj::Typer& types, float stick_x
     return out;
 }
 
+ActTarget act_object(const Peek& peek, const mapobj::Typer& types, float px, float py, float pz, float facing) {
+    ActTarget out;
+    // Nothing where the prompt names nothing (Chooser::frame): with something over his head A throws it straight ahead,
+    // and with an item out it is the item's tap - a pot in reach must not pull either one aside.
+    if (carrying(peek)) return out;
+    if (const int state = link_state(peek); state != 0 && state != 3) return out;
+    const float dx = std::sin(facing), dz = std::cos(facing);
+    Cand best;
+    float best_s = 1e9f;
+    const uint32_t mgr = peek(mapobj::kObjManager);
+    if (!in_ram(mgr)) return out;
+    const uint32_t arr = peek(mgr + 0xC), n = peek(mgr + 0x10);
+    if (!in_ram(arr)) return out;
+    for (uint32_t i = 0; i < n && i < 512; i++) {
+        const uint32_t o = peek(arr + 4 * i);
+        if (!in_ram(o)) continue;
+        const int mt = types.type(o, peek);
+        Cand c;
+        c.ref = o, c.map_type = mt, c.verb = map_verb(mt, peek(o + 8));
+        if (c.verb == Verb::None || c.verb == Verb::Blow) continue;  // (a tap is not a breath)
+        c.x = q12(peek(o + 0x18)), c.y = q12(peek(o + 0x1C)), c.z = q12(peek(o + 0x20));
+        c.head = c.verb == Verb::Read ? 1.3f : c.verb == Verb::Open ? 1.1f : 0.9f;
+        if (mt == 91) c.head = 1.6f;  // (twice a chest's size)
+        if (mt == 115) {
+            // The book on its desk, as the prompt has it (Chooser::frame): the tap goes where the DS's reads it.
+            float bd = 1.8f;
+            for (uint32_t j = 0; j < n && j < 512; j++) {
+                const uint32_t d = peek(arr + 4 * j);
+                if (!in_ram(d) || types.type(d, peek) != kDesk) continue;
+                const float ex = q12(peek(d + 0x18)), ez = q12(peek(d + 0x20));
+                const float dd = std::sqrt((ex - c.x) * (ex - c.x) + (ez - c.z) * (ez - c.z));
+                if (dd < bd) bd = dd, c.x = ex, c.z = ez, c.y = q12(peek(d + 0x1C)) + 0.3f, c.head = 0.7f;
+            }
+        }
+        // (the prompt's floor gates, as Chooser::frame: another floor; a sign read from beside it, not from a
+        // ledge; a book at its desk's height)
+        if (std::fabs(c.y - py) > 2.0f) continue;
+        if (c.verb == Verb::Read && mt != 115 && std::fabs(c.y - py) > 0.6f) continue;
+        if (mt == 115 && (c.y - py < -0.3f || c.y - py > 1.4f)) continue;
+        const float s = score(c, px, pz, dx, dz);
+        if (s < 0) continue;
+        if (s < best_s) best_s = s, best = c;
+    }
+    if (best.verb == Verb::None) return out;
+    out.on = true, out.ref = best.ref, out.verb = best.verb, out.map_type = best.map_type;
+    out.x = best.x, out.y = best.y, out.z = best.z, out.score = best_s;
+    out.tap_h = 0.35f;  // (LinkFarore's tap height for a map object, tap_cand)
+    return out;
+}
+
+bool object_first(const Peek& peek, const ActTarget& t, uint32_t actor, float px, float py, float pz, float facing) {
+    if (!t.on) return false;
+    if (std::fabs(q12(peek(actor + 0x4C)) - py) > 2.0f) return true;  // (another floor)
+    float head = 0;
+    const Verb v = actor_verb(peek(actor + 4), peek(actor + 0x12C), head);
+    const float ox = q12(peek(actor + 0x48)) - px, oz = q12(peek(actor + 0x50)) - pz, d = std::sqrt(ox * ox + oz * oz);
+    if (v != Verb::None && v != Verb::Attack && d > verb_reach(v)) return true;  // (the prompt would not name them)
+    const float cosang = d > 0.01f ? (ox * std::sin(facing) + oz * std::cos(facing)) / d : 1.0f;
+    return t.score < d * (1.7f - cosang);
+}
+
 }  // namespace ph::prompt

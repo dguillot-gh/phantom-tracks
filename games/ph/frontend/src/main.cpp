@@ -1279,6 +1279,7 @@ public:
         if (!s_.europe) {
             const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
             types_.frame(peek);
+            ph::padhooks::set_map_types(&types_);  // (A's map-object stage reads them from the game's side)
             const bool plain = rt_->peek32(ph::freecam::kGameMode) == 2 && !message && !cutscene && link_free &&
                                !boat_on && !aiming;
             if (plain) {

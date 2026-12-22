@@ -1,7 +1,8 @@
 // Spirit Tracks's action prompt (the "Action prompt" setting, off by default; the same label and look as Phantom
 // Hourglass's, engine action_prompt.hpp): "Speak", "Read", "Lift", "Open", "Check", "Stamp", "Grab" above the person
-// or thing in front of Link that a tap on it acts on; "Throw" above Link while he carries something. It only shows:
-// A acts as before (st_pad.cpp).
+// or thing in front of Link that a tap on it acts on; "Throw" above Link while he carries something. It only shows.
+// A acts on the same list (act_target below, used by st_pad.cpp): the acting half of LinkFarore's design, whose
+// showing half this file is.
 //
 // One list of things to act on: actors (people by their talk part's vtable, and a few by their ID) and map objects (by
 // their profile's ID). The target is the best one in the direction the player steers (the stick, else the way Link
@@ -112,5 +113,26 @@ private:
     uint32_t ref_ = 0;
     int frames_ = 0;
 };
+
+// The target A acts on: the chooser's own list (actors and map objects, through actor_verb / obj_verb / reach),
+// the best one the way Link faces (his world angle, radians: 0 towards +z, as link_world's angle). The chooser
+// steers by the stick and holds its target over frames; a press takes the best one now, by the same reaches,
+// floor gate and scoring. Nothing while he carries something (A throws then). x/y/z: its place in the world;
+// a tap lands tap_h above it; score: the chooser's (nearer and straighter ahead is less).
+struct ActTarget {
+    bool on = false;
+    bool object = false;  // a map object (else an actor)
+    uint32_t ref = 0;
+    Verb verb = Verb::None;
+    float x = 0, y = 0, z = 0, tap_h = 0, score = 0;
+};
+ActTarget act_target(const Peek& peek, const Release& rel, float lx, float ly, float lz, float facing);
+// Whether `actor`, one the pad's own aim found ahead, comes before the target `t`: it has no verb (an enemy, mostly), so
+// the list never weighed it, and by the list's own score it is nearer or straighter ahead, on his floor. A pot past an
+// enemy or off to his side does not take A from the enemy he faces.
+bool actor_first(const Peek& peek, const Release& rel, const ActTarget& t, uint32_t actor, float lx, float ly, float lz,
+                 float facing);
+// The way Link faces (his world angle, radians), as the prompt reads it; false (and `facing` left) when not known.
+bool link_heading(const Peek& peek, float& facing);
 
 }  // namespace st::prompt
