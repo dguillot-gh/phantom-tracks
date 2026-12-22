@@ -1109,14 +1109,15 @@ public:
         // A conversation: Link talking (PlayerDemo 3 or 4), or text on the train, with a text box shown - and no map
         // open (the map drawing or the world map: the touch screen is played there). The pointer stays away then, as
         // in a cutscene; the choice selector has its messages and choices.
-        // (on the train only a message's box counts, as wide as the screen nearly: not the train's own labels)
+        // (on the train only a message's box counts, as wide as the screen nearly: not the train's own labels - and
+        // only the touch screen's box: Zelda's banners on the top screen are warnings he drives under)
         bool dialogue = false, talking = false;  // (talking: Link in his talk states, words shown or not)
         if (!link_free) {
             bool text = false, message = false;
             for (int layer = 0; layer < 2; layer++) {
                 std::vector<st::TextBox> shown;
                 st::text_boxes(layer, shown);
-                for (const st::TextBox& b : shown) text = true, message |= b.x1 - b.x0 >= 160.0f;
+                for (const st::TextBox& b : shown) text = true, message |= layer == 1 && b.x1 - b.x0 >= 160.0f;
             }
             uint32_t vptr = 0;
             const int state = link_state(vptr);
