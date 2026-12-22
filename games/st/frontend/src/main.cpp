@@ -418,9 +418,15 @@ Settings load_settings(const fs::path& p) {
     bool has_frame_rate = false, has_legacy_interp = false;
     bool legacy_interp = false;
     while (std::getline(f, line)) {
+        // (a file copied from another system may end its lines CRLF, and a hand edit may pad the key or the
+        // value: neither may change what a line means)
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '\t')) line.pop_back();
         const auto eq = line.find('=');
         if (eq == std::string::npos) continue;
-        const std::string k = line.substr(0, eq), v = line.substr(eq + 1);
+        std::string k = line.substr(0, eq), v = line.substr(eq + 1);
+        while (!k.empty() && (k.back() == ' ' || k.back() == '\t')) k.pop_back();
+        const size_t v0 = v.find_first_not_of(" \t");
+        v.erase(0, v0 == std::string::npos ? v.size() : v0);
         if (k == "layout") s.layout = v == "top" ? Layout::Top : v == "both" ? Layout::Both : v == "single" ? Layout::Single : v == "auto" ? Layout::Auto : Layout::Bottom;
         else if (k == "fullscreen") s.fullscreen = v == "1";
         else if (k == "smooth") s.smooth = v == "1";
