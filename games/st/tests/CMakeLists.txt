@@ -234,6 +234,12 @@ add_executable(test_st_shop test_st_shop.cpp ${NTR_GAME_DIR}/frontend/src/st_pro
 target_include_directories(test_st_shop PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME st_shop COMMAND test_st_shop)
 
+# Push blocks by controller (frontend/src/st_block.hpp): the arrows (live or greyed), the stick's arrow, the spots to
+# let go from, the hold.
+add_executable(test_st_block test_st_block.cpp)
+target_include_directories(test_st_block PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME st_block COMMAND test_st_block)
+
 # Layout::Auto (auto_settle.hpp, cameras.hpp, layout.hpp).
 add_executable(test_auto_layout ${NTR_ENGINE_DIR}/tests/test_auto_layout.cpp)
 target_include_directories(test_auto_layout PRIVATE ${NTR_ENGINE_DIR}/frontend/src)

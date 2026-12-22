@@ -98,6 +98,7 @@
 #include "st_hooks.hpp"
 #include "st_text.hpp"
 #include "st_train.hpp"
+#include "st_block.hpp"
 #include "st_shop.hpp"
 #include "st_warp.hpp"
 #include "st_dialogue.hpp"
@@ -1290,12 +1291,57 @@ public:
             last_shop_ = shop_.active;
             if (choice_.active || shop_.active) stick_x = stick_y = 0.0f, vraw_.lx = vraw_.ly = 0.0f;
         }
+        // Push blocks (st_block.hpp, #310): with a controller, while Link holds a block (its arrows are up on the touch
+        // screen), the stick or the D-pad taps the arrow that way - a square at a time - and B or A lets go by a tap
+        // on free ground beside him (the DS's own B would leave him holding on, unable to walk). Its keys and the
+        // stick are its own meanwhile; Select + D-pad still opens the game's screens.
+        {
+            st::block::Hold::Out bo;
+            st::block::Hold::In bi;
+            if (!pointer_on) {
+                block_.reset();
+            } else if (!link_free || cutscene || train || dialogue || talking || item || aiming || flute_active ||
+                       choice_.active || shop_.active || pointer_.shown()) {
+                bi.paused = true;  // (Link is not the player's while the block slides: its keys stay its own)
+                bo = block_.frame(bi);
+            } else {
+                std::vector<ntr::ObjRect> objs;
+                uint32_t oseq = 0;
+                st::touch_objs(1, objs, oseq);
+                int lx = 0, ly = 0;
+                bi.objs = &objs, bi.link = st::link_on_screen(lx, ly), bi.lx = float(lx), bi.ly = float(ly);
+                // (the way: the stick, else the D-pad - the controller's or the keys')
+                bi.sx = live && s_.stick_on.load() ? float(s_.stick_x.load()) / 1000.0f : 0.0f;
+                bi.sy = live && s_.stick_on.load() ? float(s_.stick_y.load()) / 1000.0f : 0.0f;
+                if (std::hypot(bi.sx, bi.sy) <= 0.3f) {
+                    bi.sx = float(((held & ntr::KeyRight) ? 1 : 0) - ((held & ntr::KeyLeft) ? 1 : 0));
+                    bi.sy = float(((held & ntr::KeyDown) ? 1 : 0) - ((held & ntr::KeyUp) ? 1 : 0));
+                }
+                bi.a = (pressed & ntr::KeyA) != 0, bi.b = (pressed & ntr::KeyB) != 0;
+                bi.select = (held & ntr::KeySelect) != 0, bi.busy = seq_busy;
+                bo = block_.frame(bi);
+            }
+            if (bo.active) {
+                uint32_t mine = ntr::KeyA | ntr::KeyB;
+                if (!(held & ntr::KeySelect)) mine |= ntr::Pointer::kDpad;
+                held &= ~mine, pressed &= ~mine;
+                stick_x = stick_y = 0.0f, vraw_.lx = vraw_.ly = 0.0f;
+                if (bo.touch) seq_.tap(int(std::lround(bo.x)), int(std::lround(bo.y)), bo.frames);
+            }
+            if (bo.active != last_block_ && st::pad_debug())
+                std::fprintf(stderr, "pad: block hold %s (frame %llu)\n", bo.active ? "on" : "off",
+                             (unsigned long long)f);
+            if (bo.touch && st::pad_debug())
+                std::fprintf(stderr, "pad: block %s: tap %.0f,%.0f (frame %llu)\n", bo.letting_go ? "let go" : "move",
+                             bo.x, bo.y, (unsigned long long)f);
+            last_block_ = bo.active;
+        }
         // The action prompt (st_prompt.hpp): with the setting on, where Link is the player's - not in a conversation,
         // a cutscene, on the train, aiming an item, or with a selector up - the label above what he would act on.
         {
             st::prompt::Shown shown;
             if (s_.action_prompt.load() && link_free && !cutscene && !train && !dialogue && !talking && !aiming &&
-                !choice_.active && !shop_.active) {
+                !choice_.active && !shop_.active && !last_block_) {
                 const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
                 if (st::prompt::Matrices cam; st::prompt::camera().get(peek, cam))
                     shown = prompt_chooser_.frame(peek, st::prompt::release(), cam,
@@ -1318,7 +1364,8 @@ public:
         bool menu_put_away = false;  // (the pointer goes this frame: the selector has the bar)
         {
             const bool look = pointer_on && s_.choice_select.load();
-            st::set_touch_objs(look || s_.zelda_ok.load() || train_on);  // (Zelda's icons; the train lever's side)
+            // (Zelda's icons; the train lever's side; a block's arrows)
+            st::set_touch_objs(look || s_.zelda_ok.load() || train_on || (pointer_on && link_free));
             const bool lr_ready = link_free && !train && (held & (ntr::KeyL | ntr::KeyR));
             const bool can = look && link_free && !cutscene && !dialogue && !item && !lr_ready && !aiming &&
                              !seq_busy && !shop_.active && !flute_active;
@@ -1520,7 +1567,7 @@ public:
         // exact way and speed. Without Button actions (a patched ROM: the patch's own code reads the game's D-pad)
         // the game gets that direction itself.
         if (live && s_.stick_on.load() && (!touching || aim_touch) && !pointing && !choice_.active && !shop_.active &&
-            !aim.suppress_move && !zelda_stands) {
+            !aim.suppress_move && !zelda_stands && !last_block_) {
             const float sx = float(s_.stick_x.load()) / 1000.0f, sy = float(s_.stick_y.load()) / 1000.0f;
             st::set_stick(sx, sy);
             if (!pad_play) held |= st::stick_dpad(sx, sy);
@@ -1588,10 +1635,11 @@ public:
         const bool showcase_quiet = !cutscene && !dialogue && !talking && !flute_active && !item && !seq_busy &&
                                     !shop_.active && !question_ && !map_open();
         const bool showcase_bar = showcase_asked && showcase_quiet && !train && !link_free && land_bar_up();
-        // (a controller's D-pad Up too: not where Up moves something on the screen, nor Select + Up, the Collection, nor
-        // where it is Phantom Zelda's key; and V on the keyboard)
+        // (a controller's D-pad Up too: not where Up moves something on the screen - a held block, too - nor Select + Up,
+        // the Collection, nor where it is Phantom Zelda's key; and V on the keyboard)
         const bool showcase_up = s_.adventure_usable.load() && !menu_open_now && !s_.adventure_open.load() && showcase_quiet && (train || link_free) &&
-                                 (adv_key_down || (pad_up_down && !(held & ntr::KeySelect) && !zelda_up && (train || !pointing) && !choice_.active));
+                                 (adv_key_down || (pad_up_down && !(held & ntr::KeySelect) && !zelda_up && (train || !pointing) && !choice_.active &&
+                                                  !last_block_));
         const bool showcase_want = (showcase_asked && showcase_quiet && (train || link_free || showcase_bar)) || showcase_up;
         if (showcase_bar) showcase_from_bar_ = true;
         if (showcase_asked && !showcase_want)  // (why not: the log)
@@ -2915,6 +2963,8 @@ private:
     st::prompt::Shown prompt_;            // ... shown this frame
     ntr::prompt::Bubble prompt_bubble_;
     bool last_shop_ = false;
+    st::block::Hold block_;    // holding a push block (st_block.hpp)
+    bool last_block_ = false;  // ... this frame
     size_t last_choice_boxes_ = 0, last_choice_lines_ = 0, last_choice_answers_ = 0;  // (the debug log's: log_choices)
     ntr::MenuSelect menu_sel_;   // the selector for the touch screen's menu bars (menu_select.hpp, st_menus.hpp)
     ntr::MenuSelect::Out menu_;  // ... this frame
