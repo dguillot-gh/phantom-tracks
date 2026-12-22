@@ -167,6 +167,20 @@ void lines() {
     CHECK(ntr::find_answers({kQuestion, kGood, kYeah}, {}, 0, true).size() == 2);
 }
 
+// A question outside a conversation (Spirit Tracks's "Save your progress?"): the answers over a message's wide box
+// are its answers; a menu's labels, with no such box or one that is not under them, are not.
+void outside_conversation() {
+    const ChoiceBox message{16, 147, 240, 187}, yes{145, 98, 199, 119}, no{145, 125, 199, 146};
+    const std::vector<ChoiceBox> both = ntr::find_answers({message, yes, no}, {}, 0, true);
+    CHECK(both.size() == 2);
+    CHECK(ntr::answers_a_message({message, yes, no}, both));
+    CHECK(!ntr::answers_a_message({message, yes, no}, {}));          // (a message alone: "Saving...")
+    CHECK(!ntr::answers_a_message({yes, no}, both));                 // labels alone
+    CHECK(!ntr::answers_a_message({{100, 147, 200, 187}, yes, no}, both));  // over a narrow box
+    CHECK(!ntr::answers_a_message({{16, 4, 240, 24}, yes, no}, both));      // under a title
+    CHECK(!ntr::answers_a_message({{16, 110, 240, 130}, yes, no}, both));   // beside one, not all above it
+}
+
 // A cutscene's message, no answers: A taps it (the game not seeing that A), the D-pad stays the game's.
 void message() {
     ChoiceSelect c;
@@ -224,6 +238,7 @@ int main() {
     message();
     pointer_in_conversation();
     lines();
+    outside_conversation();
     find();
     select_and_tap();
     stick();

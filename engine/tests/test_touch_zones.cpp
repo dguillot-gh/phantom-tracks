@@ -306,6 +306,8 @@ void test_toggle() {
     z.down(2, 100, 50, 100); z.up(2, 100, 50, 150);
     CHECK(z.latched() == 0);
     z.clear(); CHECK(z.latched() == 0);
+    z.down(3, 100, 50, 200); z.lift();  // (a menu opened over it: the toggle stays on)
+    CHECK(z.latched() == kVbMap && z.fingers() == 0);
 }
 
 
@@ -417,9 +419,31 @@ void test_minimap_clear_of_controls() {
 }
 
 
+// A menu over the game (the adventure menu) opens under a finger, which lifts where the zones do not see it: no
+// finger stays down, a later one is a new one, and the toggles are as they were.
+void test_lift() {
+    const Rect picture{0, 0, 1920, 1080};
+    TouchZones z;
+    z.set_layout(vehicle_layout(VehicleMode::Map, 1920, 1080, picture, {}));
+    z.down(1, 1800, 1000, 0);
+    CHECK(z.take().stylus);
+    z.lift();
+    CHECK(z.fingers() == 0);
+    TouchOutput t = z.take();
+    CHECK(!t.stylus && t.taps == 0 && t.buttons == 0);
+    z.move(1, 1700, 900, 100);  // (the finger held on past the menu: not back until it goes down again)
+    CHECK(!z.take().stylus);
+    z.up(1, 1700, 900, 200);
+    t = z.take();
+    CHECK(!t.stylus && t.taps == 0);
+    z.down(1, 400, 500, 300);
+    CHECK(z.take().stylus);
+}
+
 }  // namespace
 
 int main() {
+    test_lift();
     test_layout_train();
     test_layout_options();
     test_rail();

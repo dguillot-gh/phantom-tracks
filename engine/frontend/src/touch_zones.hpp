@@ -115,6 +115,7 @@ public:
     void move(uint64_t id, float x, float y, uint64_t ms);
     void up(uint64_t id, float x, float y, uint64_t ms);
     void cancel(uint64_t id);  // (lifted without effect: no tap)
+    void lift();               // every finger lifted without effect (a menu over the game takes them); the toggles stay
     void clear();              // every finger forgotten (the vehicle left), the pending output and toggles too
 
     // The output: what is held now, and what happened since the last take() (then cleared).

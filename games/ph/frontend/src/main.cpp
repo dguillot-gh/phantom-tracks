@@ -6271,6 +6271,9 @@ int main(int argc, char** argv) {
             if (want != zones_on || vmode != zones_mode) zones.clear();
             zones_mode = vmode;
             zones_on = want;
+            // (the adventure menu up: the fingers are its own, their lifting too, so none stays down here - left on the
+            // Menu button, it would drag the next gesture's pen there: the train's lever down to reverse)
+            if (shared.adventure_open.load()) zones.lift();
             ntr::TouchOutput out;
             ntr::VehicleTouchLink::TapDs tap_ds{};
             if (zones_on) {

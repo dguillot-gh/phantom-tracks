@@ -225,6 +225,11 @@ void TouchZones::cancel(uint64_t id) {
     update_held();
 }
 
+void TouchZones::lift() {
+    for (Finger& f : fingers_) f.used = false;
+    update_held();
+}
+
 void TouchZones::clear() {
     for (Finger& f : fingers_) f.used = false;
     out_ = {};

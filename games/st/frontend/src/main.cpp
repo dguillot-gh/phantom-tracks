@@ -1238,7 +1238,11 @@ public:
             std::vector<ntr::ShopWare> wares;
             ntr::ChoiceBox page;
             bool turn_page = false;
-            if (pointer_on && s_.choice_select.load() && (dialogue || cutscene) && !flute_active) {
+            // (the save's question is no conversation: Link counts as free under it. Told by its boxes)
+            const bool conversation = dialogue || cutscene;
+            question_ = false;
+            if (pointer_on && s_.choice_select.load() && !flute_active &&
+                (conversation || (!train && !item && !map_open()))) {
                 // (the answers: their own boxes - bubbles - or lines of one box beside the question's)
                 std::vector<st::TextBox> top, bottom, bottom_lines;
                 st::text_boxes(0, top);
@@ -1248,6 +1252,10 @@ public:
                 for (const st::TextBox& b : bottom) boxes.push_back({b.x0, b.y0, b.x1, b.y1});
                 for (const st::TextBox& b : bottom_lines) lines.push_back({b.x0, b.y0, b.x1, b.y1});
                 answers = ntr::find_answers(boxes, lines, int(top.size()), true);
+                if (!conversation) {
+                    question_ = ntr::answers_a_message(boxes, answers);
+                    if (!question_) answers.clear();
+                }
                 // (answers up on the train: the lever's buttons are the selector's Up / Down, not the lever's)
                 if (train_on && !answers.empty()) {
                     uint32_t keys = 0;
@@ -1263,7 +1271,7 @@ public:
                 // it is - a shop's wares, a map - and its A is its own)
                 if ((cutscene || dialogue) && (!bottom.empty() || !top.empty()) && !pointer_.shown())
                     page = ntr::message_box(boxes), turn_page = true;
-                if (st::pad_debug()) log_choices(boxes, lines, answers, f);
+                if (st::pad_debug() && (conversation || question_)) log_choices(boxes, lines, answers, f);
             } else {
                 last_choice_boxes_ = last_choice_lines_ = last_choice_answers_ = 0;
                 train_choice_keys_ = 0;
@@ -1578,7 +1586,7 @@ public:
         const bool showcase_asked = s_.adventure_usable.load() && !menu_open_now && open_key != 0 &&
                                     !s_.adventure_open.load();
         const bool showcase_quiet = !cutscene && !dialogue && !talking && !flute_active && !item && !seq_busy &&
-                                    !shop_.active && !map_open();
+                                    !shop_.active && !question_ && !map_open();
         const bool showcase_bar = showcase_asked && showcase_quiet && !train && !link_free && land_bar_up();
         // (a controller's D-pad Up too: not where Up moves something on the screen, nor Select + Up, the Collection, nor
         // where it is Phantom Zelda's key; and V on the keyboard)
@@ -3184,6 +3192,7 @@ private:
         std::fprintf(stderr, "pad: choices %zu; %zu text boxes:%s; %zu lines:%s (frame %llu)\n", answers.size(),
                      boxes.size(), list(boxes).c_str(), lines.size(), list(lines).c_str(), (unsigned long long)f);
     }
+    bool question_ = false;        // a question outside a conversation is up (the save's), its answers the selector's
     uint32_t last_link_vptr_ = 0;  // (the debug log's: link_state)
     int event_hold_ = 0;           // (in_cutscene: the frames an event still goes on)
     static constexpr int kEventHold = 60;
@@ -6014,6 +6023,9 @@ int main(int argc, char** argv) {
             if (want != zones_on || vmode != zones_mode) zones.clear();
             zones_mode = vmode;
             zones_on = want;
+            // (the adventure menu up: the fingers are its own, their lifting too, so none stays down here - left on the
+            // Menu button, it would drag the next gesture's pen there: the train's lever down to reverse)
+            if (shared.adventure_open.load()) zones.lift();
             ntr::TouchOutput out;
             ntr::VehicleTouchLink::TapDs tap_ds{};
             if (zones_on) {

@@ -142,6 +142,21 @@ inline std::vector<ChoiceBox> find_answers(const std::vector<ChoiceBox>& boxes, 
     return a;
 }
 
+// Whether `answers` (find_answers' result) answer a message on the touch screen: a text box nearly as wide as the screen
+// (kMessageWidth) under all of them. For a question the game asks outside its conversations (Spirit Tracks' "Save your
+// progress?", where Link counts as free), told from a menu's labels.
+constexpr float kMessageWidth = 160.0f;
+inline bool answers_a_message(const std::vector<ChoiceBox>& boxes, const std::vector<ChoiceBox>& answers) {
+    if (answers.empty()) return false;
+    for (const ChoiceBox& m : boxes) {
+        if (m.w() < kMessageWidth) continue;
+        bool above = true;
+        for (const ChoiceBox& a : answers) above &= a.cy() < m.y0;
+        if (above) return true;
+    }
+    return false;
+}
+
 // The highlight on answer `b` (DS pixels) as drawn on the touch screen shown at `screen` (`extra`: its wide pixels
 // each side; `moves`: the HUD clusters the widescreen moved, the answer going with its cluster): a light fill and a
 // frame, dark edged as the pointer's ring. Up to kHighlightRects rectangles to fill in order; returns how many.
