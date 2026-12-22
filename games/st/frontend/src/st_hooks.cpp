@@ -18,6 +18,7 @@
 namespace {
 // BKIE (USA). The decomp (zeldaret/st) leaves the NitroSDK ones unnamed (OS_func_00nn); each was matched to Phantom
 // Hourglass's (same SDK): the same sizes in the same order, and the same literals (ST-PORT.md, "Addresses").
+// BKIE Revision 1: below, by the map from Revision 0.
 // BKIP (Europe, Revision 0 and 1): the same symbols in the decomp's config/eur and config/eur1 (main's bss sits 0x20
 // higher; overlay 0 differs between the two revisions). Mapped by name, not tested on a European ROM yet.
 using st::Addresses;
@@ -38,11 +39,29 @@ constexpr Addresses kEur1 = {0x027E0198, 0x01FFBDC8, 0x0204AF1C, 0x0204C3AC, 0x0
                           0x02043E50, 0x02102A44, 0x020D87D0, 0x02070AD0,
                           {0x02185808, 0x02185830, 0x02185858, 0x02185880}, {0x02186708, 0x02186730}, 0x02071034,
                           0x020D87B8, 0x0211645C};
+// BKIE Revision 1 (USA 1.1): USA's, each moved through LinkFarore's ST-PC-Recomp Rev 0 -> Rev 1 map (tools/rev1:
+// functions by symmap.json, data by their section's start in zeldaret/st config/usa and the Rev 1 config). The
+// GameMode vtables match the ones ST-PC-Recomp reads from the running game (gamestate.c).
+constexpr Addresses kUsa1 = {0x027E0198, 0x01FFBDC8, 0x0204AEFC, 0x0204C38C, 0x0204AEDC, 0x020786AC, 0x020764D4,
+                          0x020BE594, 0x020889B0, 0x020BCFA0, 0x0218341C, 0x0207015C, 0x01FFD43C, 0x02014230,
+                          0x02043E30, 0x02102A24, 0x020D87B0, 0x02070AB0,
+                          {0x021857E8, 0x02185810, 0x02185838, 0x02185860}, {0x021866E8, 0x02186710}, 0x02071014,
+                          0x020D8798, 0x0211643C};
+// BKIJ (Japan): USA's, each moved by the decomp's names (zeldaret/st config/usa -> config/jp: the symbol holding it and
+// the same offset); the unnamed ones (the second OAM manager, PlayerDemo's vtables) through the code that loads them, the
+// input pointer 0x20 below the first OAM manager as in the other releases. Each checked against the Japanese code.
+constexpr Addresses kJp = {0x027E0198, 0x01FFBDC8, 0x0204C49C, 0x0204D92C, 0x0204C47C, 0x02079D50, 0x02077B78,
+                        0x020BFDA0, 0x0208A058, 0x020BE7A0, 0x02184DBC, 0x02071800, 0x01FFD43C, 0x02014234,
+                        0x020453B0, 0x02104B74, 0x020DA050, 0x02072154,
+                        {0x02187188, 0x021871B0, 0x021871D8, 0x02187200}, {0x02188088, 0x021880B0}, 0x020726B8,
+                        0x020DA038, 0x021180BC};
 const Addresses* A = &kUsa;
 // gGame and the GameMode vtables + 8 (st_hooks.hpp, ModeAddresses).
 constexpr ModeAddresses kModeUsa = {0x02049A0C, 0x020C5A48, 0x020D1D6C, 0x020D7B48, 0x0204A068};
 constexpr ModeAddresses kModeEur = {0x02049A2C, 0x020C5A68, 0x020D1D8C, 0x020D7B68, 0x0204A088};
 constexpr ModeAddresses kModeEur1 = {0x02049A2C, 0x020C5AA8, 0x020D1DCC, 0x020D7C88, 0x0204A088};
+constexpr ModeAddresses kModeUsa1 = {0x02049A0C, 0x020C5A88, 0x020D1DAC, 0x020D7C68, 0x0204A068};
+constexpr ModeAddresses kModeJp = {0x0204AFAC, 0x020C7308, 0x020D35AC, 0x020D9508, 0x0204B608};
 const ModeAddresses* M = &kModeUsa;
 }  // namespace
 
@@ -347,7 +366,9 @@ int ui_mode(const std::function<uint32_t(uint32_t)>& peek32) {
 }
 
 bool select_release(const std::string& game_code, int revision) {
-    if (game_code == "BKIE") A = &kUsa, M = &kModeUsa;
+    if (game_code == "BKIE" && revision == 0) A = &kUsa, M = &kModeUsa;
+    else if (game_code == "BKIE" && revision == 1) A = &kUsa1, M = &kModeUsa1;
+    else if (game_code == "BKIJ" && revision == 0) A = &kJp, M = &kModeJp;
     else if (game_code == "BKIP" && revision == 0) A = &kEur, M = &kModeEur;
     else if (game_code == "BKIP" && revision == 1) A = &kEur1, M = &kModeEur1;
     else return false;

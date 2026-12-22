@@ -27,7 +27,7 @@ void Mem::w16(uint32_t a, uint16_t v) const {
     wr(a & ~3u, (w & ~(0xFFFFu << sh)) | uint32_t(v) << sh);
 }
 
-bool usable(const std::string& game_code, int revision) { return game_code == "BKIE" && revision == 0; }
+bool usable(const std::string& game_code, int revision) { return game_code == "BKIE" && (revision == 0 || revision == 1); }
 
 bool path_ok(const Mem& m, uint32_t p) {
     return main_ram(p) && m.r32(p + kBack) == kLand && m.r32(p + kPtsRoom) == 100 && m.r32(p + kOffsRoom) == 100 &&

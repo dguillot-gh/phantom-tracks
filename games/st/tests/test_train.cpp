@@ -303,6 +303,8 @@ static void test_look_clear_of_lever() {
 static void test_read() {
     const Addresses a = addresses_for("BKIE", 0);
     CHECK(a.train_ptr == 0x0213F558 && a.ctrl_offset == 0x80);
+    CHECK(addresses_for("BKIE", 1).train_ptr == 0x0213F678);  // (USA rev 1: overlay 26 starts 0x120 later)
+    CHECK(addresses_for("BKIJ", 0).train_ptr == 0x021418F8);  // (Japan)
     CHECK(addresses_for("BKIP", 0).train_ptr == 0 && addresses_for("BKIP", 1).train_ptr == 0);
     std::map<uint32_t, uint32_t> mem;
     auto peek = [&](uint32_t addr) { return mem.count(addr) ? mem[addr] : 0u; };

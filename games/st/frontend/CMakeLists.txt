@@ -1,5 +1,6 @@
 # Spirit Tracks: the recompiled game (st_game, from the player's ROM) and the program (SpiritTracks).
-# ST_CONFIG_CODE (the recompiler's config: bkie, bkip, or bkip1 for Europe Revision 1, whose overlays differ) is picked
+# ST_CONFIG_CODE (the recompiler's config: bkie, bkip, or bkie1 / bkip1 for the Revision 1 releases, whose overlays
+# differ) is picked
 # The engine's frontend files (engine/frontend/src), shared by the games; this folder's src/ is the game's own.
 set(NTR_ENGINE_SRC ${NTR_ENGINE_DIR}/frontend/src)
 # from scripts/game.json by the root project, after it checked the ROM.

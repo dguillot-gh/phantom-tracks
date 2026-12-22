@@ -157,7 +157,14 @@ void page() {
 }
 }  // namespace
 
+// The releases it works in: the USA ones (Revision 0, its D-pad patches, and Revision 1) and Japan.
+void releases() {
+    CHECK(sh::usable("BKIE", 0) && sh::usable("BKIE", 1) && sh::usable("BKIJ", 0));
+    CHECK(!sh::usable("BKIP", 0) && !sh::usable("BKIP", 1) && !sh::usable("BKIE", 2) && !sh::usable(nullptr, 0));
+}
+
 int main() {
+    releases();
     wares();
     raised();
     places();

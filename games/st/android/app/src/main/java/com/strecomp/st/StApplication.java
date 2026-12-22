@@ -16,6 +16,16 @@ public final class StApplication extends NtrApplication {
                     "6a63d88702c34da626e273dfca4931d52ac4551b",
                     "6896c1db2b3a725cb991f711a875fc2228b7620e",
             });
+    private static final GameConfig.RomGroup USA_REV1 = new GameConfig.RomGroup(
+            "USA, Revision 1",
+            new String[] {
+                    "9953bce6ce32c35d084300c32b555b40aa013047",
+            });
+    private static final GameConfig.RomGroup JAPAN = new GameConfig.RomGroup(
+            "Japan",
+            new String[] {
+                    "eaee3602b8a2235211b2e20cdcd4cb357956a264",
+            });
     private static final GameConfig.RomGroup EUROPE = new GameConfig.RomGroup(
             "Europe, Revision 0",
             new String[] {
@@ -60,8 +70,8 @@ public final class StApplication extends NtrApplication {
                 .builderLibName("stbuild")
                 .europeGameCode("BKIP")
                 .gpuDefault(true)
-                .romGroups(USA, EUROPE, EUROPE_REV1)
-                .allReleasesLabel("USA or Europe, clean or patched")
+                .romGroups(USA, USA_REV1, JAPAN, EUROPE, EUROPE_REV1)
+                .allReleasesLabel("USA, Japan or Europe, clean or patched")
                 .migrateRomExample("your D-pad + QoL patched dump")
                 .micSampleLabel("Blow button (the Spirit Flute)")
                 .buttonActionsHelp("On the field the D-pad runs (Y + D-pad walks), A talks and picks up, A + a "

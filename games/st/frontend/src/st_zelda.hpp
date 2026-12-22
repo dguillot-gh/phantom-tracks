@@ -56,7 +56,8 @@ constexpr uint32_t kActors = 0x027E0CE4;     // gpActorManager
 constexpr uint32_t kMapObjs = 0x027E0CE8;    // gpMapObjManager
 constexpr uint32_t kG3dGlb = prompt::kG3dGlb;  // NNS_G3dGlb: +0x08 the projection, +0x4C the camera
 
-// The controls are the USA release's (the offsets above were measured there).
+// The controls are the USA releases' (the offsets above were measured on Revision 0; Revision 1 is the same code with
+// its hooks moved, frontend/config/bkie1).
 bool usable(const std::string& game_code, int revision);
 
 // The game's memory: words, and halfwords made of them.

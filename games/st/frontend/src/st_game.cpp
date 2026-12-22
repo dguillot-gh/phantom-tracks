@@ -10,7 +10,7 @@ std::span<const KnownRom> known_roms() { return st::known_roms(); }
 #endif
 namespace game {
 
-// USA (bkie), Europe (bkip), Europe Revision 1 (bkip1: its overlays differ).
+// USA (bkie), USA Revision 1 (bkie1), Europe (bkip), Europe Revision 1 (bkip1): each Revision 1's overlays differ.
 std::string recompiler_config(const KnownRom& rom) {
     std::string code = rom.game_code;
     for (char& c : code) c = char(std::tolower(static_cast<unsigned char>(c)));

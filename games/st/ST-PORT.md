@@ -142,7 +142,14 @@ Compare; the changed bits go to `log.txt` (`dev:` lines). Every scene change the
 (`dev: scene change asked`), from a `before` hook on `func_ov000_02070a9c` in all three `hooks.txt`.
 
 Releases: the decomp's `st_usa.sha1`, `st_eur.sha1` and `st_eur1.sha1` are the clean BKIE, BKIP and BKIP rev 1
-entries in `game/known_roms.cpp` (checked 2026-12-09).
+entries in `game/known_roms.cpp` (checked 2026-12-09). USA rev 1 (`9953bce6…`, No-Intro's) has no decomp config: its
+`frontend/config/bkie1` comes from LinkFarore's ST-PC-Recomp `tools/rev1` (its function list through
+`engine/tools/import_dsd.py`; the hooks and the frontend's addresses moved from USA rev 0 by its map). Japan
+(`eaee3602…`, the decomp's `st_jp.sha1`) uses zeldaret/st's `config/jp`: `frontend/config/bkij`'s function list through
+`import_dsd.py`, the hooks and the frontend's addresses moved from USA rev 0 by the decomp's names (the symbol holding
+each and the same offset; unnamed data through the code that loads it), each hook checked by its instruction words in
+both releases. A raw dump whose ARM9 secure area is still encrypted has another hash; decrypted (as ndstool does) it
+matches.
 
 Addresses (zeldaret/st; the DTCM ones are the same in every release):
 

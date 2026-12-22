@@ -57,7 +57,8 @@ struct Addresses {
     uint32_t train_ptr = 0;    // main RAM word (the train overlay's data): the train's object while on the train
     uint32_t ctrl_offset = 0;  // its controller, at this offset in it
 };
-// The addresses for a release ("BKIE": USA verified; the European releases none yet).
+// The addresses for a release ("BKIE": USA verified, Revision 0 and 1; "BKIJ": Japan, from its code; the European
+// releases none yet).
 Addresses addresses_for(const std::string& game_code, int revision);
 
 // The release being played (set once at start, from the ROM), and its addresses.

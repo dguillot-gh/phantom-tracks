@@ -163,15 +163,19 @@ Ideas and features being considered next: [docs/WISHLIST.md](docs/WISHLIST.md).
   | **USA 1.0** — *Legend of Zelda, The - Spirit Tracks (USA, Australia) (En,Fr,Es)* | `1f0921b5e99db9d92d24710f1b004e4f3c997b73` | **Yes** (the main target) | **Yes, native**, no patch needed (tested on a phone) |
   | USA 1.0 with d0k3's D-pad patch v0.9c | `6a63d88702c34da626e273dfca4931d52ac4551b` | Yes | Yes (Button actions on: the port's, as on a clean dump; off: the patch's own code) |
   | USA 1.0 with d0k3's D-pad + QoL patch v0.9c | `6896c1db2b3a725cb991f711a875fc2228b7620e` | Yes (built by default when this dump or the patch is there) | Yes, plus the patch's QoL changes |
-  | **USA 1.1** — *Legend of Zelda, The - Spirit Tracks (USA) (En,Fr,Es) (Rev 1)* | `9953bce6ce32c35d084300c32b555b40aa013047` | **No, not supported** | — |
+  | **USA 1.1** — *Legend of Zelda, The - Spirit Tracks (USA) (En,Fr,Es) (Rev 1)* | `9953bce6ce32c35d084300c32b555b40aa013047` | **Yes** (its own build, `frontend/config/bkie1`) | **Yes, native**, as on USA 1.0 (no D-pad patch exists for it) |
+  | **Japan** — *Zelda no Densetsu - Daichi no Kiteki (Japan)* | `eaee3602b8a2235211b2e20cdcd4cb357956a264` | Yes (`--variant jp`; its own build, `frontend/config/bkij`) | Yes, native (the Japanese text in the DS's own letters: HD text has no Japanese font) |
   | Europe Rev 0 — *Legend of Zelda, The - Spirit Tracks (Europe) (En,Fr,De,Es,It)* | `9e99cc803a14ce038eb908db585431f8254f09ee` | Test (`--variant eur`), untried | Mapped, untested |
   | Europe Rev 0 (PT-BR) — *Legend of Zelda, The - Spirit Tracks (Europe) (PT-BR)* | `25754d08acf6d38b1faf79d2817a798e740dacd1` | Yes (`--variant eur`) | Mapped |
   | Europe Rev 0 (D-pad patch PT-BR) — *Legend of Zelda, The - Spirit Tracks (Europe) (D-pad patch PT-BR)* | `573c95f60bc0a1e6d00076066dbf84cbd2cf52c5` | Yes (`--variant eur`) | Mapped |
   | Europe Rev 1 — *… (Europe) (En,Fr,De,Es,It) (Rev 1)* | `dcb221a89acb894503a461c2c7d4cfdad9a06b68`, `b9096f46e9163750a9e3f6c2fc0758e6094b6135`, `b0288a880498c12508e53f4373085eb88955e14b`, `4efbff9a263fe622f3f7e7cfb7bea8046b86e57d` or `52d7f22255d5d86fc40d3a43c7de969e0365ff7d` | Test (`--variant eur`), untried | Mapped, untested |
 
-  - **Get the USA 1.0 release.** USA 1.1 (Rev 1) is a rebuild of the game: nearly all of its code moved, so the port
-    can't use it at all yet. If your dump's SHA-1 isn't in this table, it won't build.
+  - **USA 1.0 or 1.1.** USA 1.1 (Rev 1, the more common cartridge) moved most of the code, so it has a build of its
+    own: its addresses come from LinkFarore's ST-PC-Recomp's Rev 0 -> Rev 1 map, and it plays the same as 1.0 (the
+    same saves too). If your dump's SHA-1 isn't in this table, it won't build.
   - To see your dump's SHA-1 on Windows: `Get-FileHash -Algorithm SHA1 your-dump.nds` in PowerShell.
+  - A raw dump whose secure area (the first 2 KiB of the ARM9 code) is still encrypted has another SHA-1 and won't
+    build: decrypt it first (most dumpers and tools such as ndstool do).
   - Dump your own cartridge (for example with a DS homebrew dumper such as GodMode9i). No-Intro's names above are what
     a dump usually gets called; the box doesn't say which revision a cartridge is, so check the SHA-1.
   - A European dump builds as it is, with no option (`--variant eur` picks it when you have a USA one too). Its addresses come

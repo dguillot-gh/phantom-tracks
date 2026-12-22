@@ -22,8 +22,9 @@
 //   position, +0x30 the facing, u16).
 // - gpActorManager 0x027E0CE4, gpMapObjManager 0x027E0CE8 (DTCM): +0 the table, +4 its end.
 // - Actor: +4 the position, +0x58 the flags (1 alive, 2 shown, 0x100 grabbed), +0x90 the profile (+0x20 the ID);
-//   +0x12C a person's talk part, whose vtable is ov031's data_ov031_021131e4 - USA 0x021131E4, Europe 0x02113204,
-//   Europe rev 1 0x02113344 (one load each, by func_ov031_020e7454).
+//   +0x12C a person's talk part, whose vtable is ov031's data_ov031_021131e4 - USA 0x021131E4, USA rev 1 0x02113324
+//   (ST-PC-Recomp's st_actor_char_vt), Japan 0x02114FA4, Europe 0x02113204, Europe rev 1 0x02113344 (one load each,
+//   by func_ov031_020e7454).
 // - MapObject: +4 the position, +0x16 the state (s16), +0x1C the flags (u16, 1 alive), +0x3C the profile (+0x10 the
 //   ID, +0x14 the base ID). A Crested Door (DOPA) is closed while its word at +0x50 is 0.
 // The +0x12C talk part and DOPA's +0x50 are ST-PC-Recomp's measurements on the USA release (not in the decomp's
@@ -53,7 +54,8 @@ constexpr uint32_t kMapObjManager = 0x027E0CE8;  // gpMapObjManager
 struct Release {
     uint32_t person_vtable = 0;
 };
-constexpr uint32_t kPersonUsa = 0x021131E4, kPersonEur = 0x02113204, kPersonEur1 = 0x02113344;
+constexpr uint32_t kPersonUsa = 0x021131E4, kPersonUsa1 = 0x02113324, kPersonJp = 0x02114FA4;
+constexpr uint32_t kPersonEur = 0x02113204, kPersonEur1 = 0x02113344;
 Release release_for(const std::string& game_code, int revision);
 void set_release(const std::string& game_code, int revision);  // the ROM's (main.cpp, at start)
 Release release();

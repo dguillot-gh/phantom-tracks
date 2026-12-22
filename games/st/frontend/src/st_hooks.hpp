@@ -71,8 +71,8 @@ bool game_mode_file_select(const std::function<uint32_t(uint32_t)>& peek32);
 // The touch-screen UI shown (ModeAddresses::ui), or -2 when its state is not there.
 int ui_mode(const std::function<uint32_t(uint32_t)>& peek32);
 
-// Picks the addresses for the release with this game code and ROM revision ("BKIE": USA; "BKIP" rev 0 or 1:
-// Europe). False for any other.
+// Picks the addresses for the release with this game code and ROM revision ("BKIE" rev 0 or 1: USA; "BKIJ": Japan;
+// "BKIP" rev 0 or 1: Europe). False for any other.
 bool select_release(const std::string& game_code, int revision = 0);
 
 // A hook of hooks.txt by name, for the game module; null if there is none of that name.
