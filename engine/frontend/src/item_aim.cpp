@@ -65,16 +65,18 @@ ItemAim::In ItemAim::read(const AimCtx& ctx, const AimRaw& raw, const AimTuning&
     if (!past(raw.rx, raw.ry, in.ax, in.ay, in.am) && raw.a_held && !rt_on_) past(raw.lx, raw.ly, in.ax, in.ay, in.am);
     // The mouse is the aim once it moves over the touch screen or a button of it is down there; a stick pushed takes
     // the aim back.
+    bool mouse_moved = false;
     if (!raw.mouse_valid) {
         mouse_src_ = false;
     } else {
-        if (std::hypot(raw.mouse_x - mouse_last_x_, raw.mouse_y - mouse_last_y_) > 0.5f || raw.mouse_left ||
-            raw.mouse_right)
-            mouse_src_ = true;
+        mouse_moved = std::hypot(raw.mouse_x - mouse_last_x_, raw.mouse_y - mouse_last_y_) > 0.5f;
+        if (mouse_moved || raw.mouse_left || raw.mouse_right) mouse_src_ = true;
         mouse_last_x_ = raw.mouse_x, mouse_last_y_ = raw.mouse_y;
     }
     if (in.am > 0) mouse_src_ = false;
+    last_am_ = in.am;
     in.mouse = mouse_src_, in.mx = raw.mouse_x, in.my = raw.mouse_y;
+    in.mouse_draw = in.mouse && (mouse_moved || raw.mouse_left || raw.mouse_right);
     in.use = rt_on_ || raw.a_held || (raw.mouse_valid && raw.mouse_left);
     in.quick = lt_on_ || (raw.mouse_valid && raw.mouse_right);
     in.use_pressed = in.use && !use_, in.use_released = !in.use && use_;
@@ -113,7 +115,8 @@ AimOut ItemAim::step(const AimCtx& ctx, const AimRaw& raw, const AimTuning& tune
         case AimProfile::Brush: brush(ctx, in, tune, out); break;
     }
     use_ = in.use, quick_ = in.quick;
-    out.suppress_move = !pen_.idle() && !ctx.move_while_down;
+    // A Path stroke still only its seed has the pen up, but Link stands as he does while it draws.
+    out.suppress_move = (!pen_.idle() || (profile_ == AimProfile::Path && drawing_)) && !ctx.move_while_down;
     return out;
 }
 
@@ -185,25 +188,42 @@ static bool nearest_target(const AimCtx& c, float x, float y, float radius, floa
     return found;
 }
 
-// Path (the Boomerang, Bombchus): RT pressed puts the pen down on Link; held, the right stick draws at the aim speed
-// (as far as it is pushed; LT held, or near a target, slower - and a target near pulls the pen in), or the pen chases
-// the mouse; let go: the pen finishes, holds the end and lifts (thrown). B: the pen walks back to Link and lifts.
+// Path (the Boomerang, Bombchus): RT pressed seeds the stroke on Link, but the pen stays UP until the player
+// first draws - the stick deflecting, or the mouse - when it goes down on Link and the right stick draws at the
+// aim speed (as far as it is pushed; LT held, or near a target, slower - and a target near pulls the pen in), or
+// the pen chases the mouse; let go: the pen finishes, holds the end and lifts (thrown), or, still only seeded,
+// nothing was ever drawn and nothing is thrown. B: the pen walks back to Link and lifts (still seeded: no touch).
 void ItemAim::path(const AimCtx& c, const In& in, const AimTuning& t, AimOut& out) {
     bool want = false;
     if (drawing_) {
         if (in.cancel) walking_back_ = true;
-        if (walking_back_) {  // (one frame wanting the start, then let go: the pen gets there first)
-            want_x_ = pen_.start_x(), want_y_ = pen_.start_y();
-            want = true, drawing_ = false;
+        if (walking_back_) {
+            // One frame wanting the start, then let go: the pen gets there first. Still only seeded, the pen
+            // never went down, so there is no walk back to emit - the stroke just ends.
+            if (!seeded_) want_x_ = pen_.start_x(), want_y_ = pen_.start_y(), want = true;
+            drawing_ = false, walking_back_ = false, use_drop_ = 0, seeded_ = false;
         } else if (!in.use) {
-            drawing_ = false;
+            // A let-go counts only once it has lasted kDipFrames: a flicker of the use input (a trigger
+            // chattering at its hysteresis edge) ending the stroke restarts the pen at the anchor after
+            // the emitter's lift-and-press dead time, and a flicker every few frames caps the draw at
+            // that cycle's few frames of travel - a stub around Link however long the draw is held.
+            // While the drop is young the pen stays where it is: down mid-stroke, up while still seeded.
+            if (++use_drop_ >= kDipFrames) drawing_ = false, use_drop_ = 0, seeded_ = false;
+            else want = !seeded_;
         } else {
+            use_drop_ = 0;
             float vx = 0, vy = 0;
             if (in.mouse) {
                 want_x_ = in.mx, want_y_ = in.my;
+                if (in.mouse_draw) seeded_ = false;  // (drawing: the point is theirs; a hover keeps the pen up)
             } else if (in.am > 0) {
                 const float speed = t.trace_speed * in.am * (in.slow ? t.slow_factor : 1.0f);
                 vx = in.ax * speed, vy = in.ay * speed;
+                // The first deflection: the pen goes down on Link this frame (want_ is still the anchor it
+                // rode, below) and the stick's travel starts next frame, so the stroke's first point is
+                // Link himself, not a step away from him.
+                if (seeded_) vx = 0, vy = 0;
+                seeded_ = false;
             }
             // A target near: slower, and drawn in - sideways only while the stick draws on (the path is lined up
             // through its middle but goes on past it, never held there), straight in while the stick rests.
@@ -219,12 +239,26 @@ void ItemAim::path(const AimCtx& c, const In& in, const AimTuning& t, AimOut& ou
                 }
             }
             want_x_ = clamp_x(want_x_ + vx), want_y_ = clamp_y(want_y_ + vy);
-            want = true;
+            // A stroke not yet drawn is only its seed, and no pen is delivered for it. The anchor is Link's
+            // image under the camera of the moment: the draw view eases after the press, and once a path
+            // grows the guest camera pans to frame it, carrying Link's image with it. A pen latched at the
+            // press denotes another world point once the camera settles, and the guest's path runs off to
+            // it; a pen riding the anchor trails Link's image by the emitter's lag, on the side the path
+            // is growing, and the guest extends the path toward it - either way a neutral press draws the
+            // full diagonal to the corner (both flown, Dec 20). With the pen up there is no path and no
+            // pan: want_ keeps to the anchor for the HUD's seed point, and the first deflection puts the
+            // pen down on Link under a settled camera.
+            if (seeded_ && c.anchor_valid) want_x_ = clamp_x(c.anchor_x), want_y_ = clamp_y(c.anchor_y);
+            want = !seeded_;
         }
     } else if (in.use_pressed) {
-        drawing_ = true, walking_back_ = false;
+        drawing_ = true, walking_back_ = false, use_drop_ = 0;
         want_x_ = clamp_x(c.anchor_x), want_y_ = clamp_y(c.anchor_y);
-        want = true;
+        // A direction already held (or the mouse already drawing) is the player drawing from the press:
+        // the pen goes down at once, as it always has. Neutral: seeded, the pen up until they draw.
+        seeded_ = !(in.am > 0 || in.mouse_draw);
+        if (in.mouse_draw) want_x_ = clamp_x(in.mx), want_y_ = clamp_y(in.my);
+        want = !seeded_;
         trail_n_ = 0;
     }
     out.touch = pen_.step(want, want_x_, want_y_);

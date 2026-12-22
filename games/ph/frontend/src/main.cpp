@@ -1141,14 +1141,10 @@ public:
         // way of its own (then the pointer, as before).
         const ntr::AimCtx actx = ph::aim::context([this](uint32_t a) { return rt_->peek32(a); }, held, pad_play && link_free);
         const bool aiming = item && mode != 2 && s_.aim_mode.load() == 0 && ntr::ItemAim::supports(actx.profile);
-        if (ph::padhooks::debug()) {
-            const std::string line = ph::aim::debug_text() + " profile " + ntr::aim_profile_name(actx.profile) +
-                                     (aiming ? " (aimed)" : "");
-            if (line != aim_debug_) std::fprintf(stderr, "aim: %s (frame %llu)\n", line.c_str(), (unsigned long long)f);
-            aim_debug_ = line;
-        }
         ntr::AimOut aim;
-        if (aiming) {
+        // (seed_hold: the pen waits a frame or two for a fresh anchor rather than draw from a stale one -
+        // while it waits the aim is not stepped, and not reset either)
+        if (aiming && !ph::aim::seed_hold()) {
             ntr::AimRaw ar;
             ar.lx = vraw_.lx, ar.ly = vraw_.ly, ar.rx = vraw_.rx, ar.ry = vraw_.ry, ar.lt = vraw_.lt, ar.rt = vraw_.rt;
             ar.a_held = held & ntr::KeyA, ar.b_pressed = pressed & ntr::KeyB;
@@ -1158,13 +1154,30 @@ public:
                 ar.mouse_left = s_.aim_mouse_l.load(), ar.mouse_right = s_.aim_mouse_r.load();
             }
             aim = aim_.step(actx, ar, aim_tuning());
-        } else if (aim_.profile() != ntr::AimProfile::None) {
+        } else if (!aiming && aim_.profile() != ntr::AimProfile::None) {
             aim_.reset();
+        }
+        if (ph::padhooks::debug()) {
+            // (after the step, so want/pen/on/seeded/am are this frame's: a neutral Path press must show
+            // on 0 seeded 1 with the anchor still, and the deflection on 1 seeded 0 down on Link)
+            char extra[128];
+            std::snprintf(extra, sizeof extra, " want %.0f,%.0f pen %.0f,%.0f on %d seeded %d am %.2f age %llu",
+                          double(aim_.want_x()), double(aim_.want_y()), double(aim_.pen_x()), double(aim_.pen_y()),
+                          aim_.pen_down() ? 1 : 0, aim_.seeded() ? 1 : 0, double(aim_.stick_am()),
+                          (unsigned long long)ph::padhooks::link_anchor_age());
+            const std::string line = ph::aim::debug_text() + extra + " profile " +
+                                     ntr::aim_profile_name(actx.profile) + (aiming ? " (aimed)" : "");
+            if (line != aim_debug_) std::fprintf(stderr, "aim: %s (frame %llu)\n", line.c_str(), (unsigned long long)f);
+            aim_debug_ = line;
         }
         aim_hud_ = aim.hud, aim_active_ = aiming;
         s_.aim_active = aiming;
-        if (item && !pointer_.shown())
+        // (Also on the frame the item comes out, shown or not - a pointer already up for another
+        // errand (the map, a menu) otherwise keeps the place it rested at, and a draw from there runs off
+        // across the screen. On Link is where an item's pointer starts.)
+        if (item && (!pointer_.shown() || !item_was_))
             if (int lx = 0, ly = 0; ph::padhooks::link_on_screen(lx, ly)) pointer_.place(float(lx), float(ly));
+        item_was_ = item;
         const int wide_extra = s_.wide_extra.load();
         const int wide_layer = s_.wide_layer.load();
         const int bot_extra = wide_layer != 0 ? wide_extra : 0;
@@ -3207,6 +3220,7 @@ private:
     int map_walk_frames_ = 0;     // frames left in which a missing HUD is no cutscene
     bool last_cutscene_ = false;  // (the debug log's cutscene on / off: in_cutscene)
     bool last_dialogue_ = false;  // (the debug log's conversation on / off)
+    bool item_was_ = false;       // (an item held ready last frame: the pointer goes on Link as it comes out)
     static constexpr int kSceneSettle = 20;  // frames Link is held with no scene before the pointer comes up by itself
     int scene_quiet_ = 0;                    // ... so far
     bool scene_wait_ = false;                // a scene ended: the pointer waits for the D-pad or the stick

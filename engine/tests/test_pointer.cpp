@@ -139,7 +139,22 @@ static void test_keys() {
     CHECK(!(Pointer::kKeys & (ntr::KeyL | ntr::KeyR | ntr::KeyX | ntr::KeyY | ntr::KeyStart | ntr::KeySelect)));
 }
 
+// place() moves it even while it is up, and it stays where it was put: the frontend puts it on Link as an
+// item comes out, however the pointer came up - a draw must not start from where it rested.
+static void test_place_while_shown() {
+    Pointer p;
+    Pointer::Input in = idle(true);
+    in.stick_x = 1.0f;
+    p.step(in);
+    CHECK(p.shown() && p.x() > 130.0f);
+    p.place(64.0f, 50.0f);
+    CHECK(p.x() == 64.0f && p.y() == 50.0f);
+    const Pointer::Touch t = p.step(idle(true));
+    CHECK(!t.on && p.x() == 64.0f && p.y() == 50.0f);
+}
+
 int main() {
+    test_place_while_shown();
     test_summon_idle();
     test_summon_b();
     test_summon_blocked();

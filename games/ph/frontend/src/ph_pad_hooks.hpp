@@ -33,6 +33,10 @@ void set_stick(float x, float y);
 bool tap(int& x, int& y);
 // Where Link was on the touch screen when he last could move (DS pixels); false: not known yet.
 bool link_on_screen(int& x, int& y);
+// How many frames old that place is: the hook that writes it runs only while Button actions are live and
+// the pointer is down, so after the pointer has been up (a menu, the map) it can be well out of date at the
+// moment an item's aim takes it. (The largest value: never written.)
+uint64_t link_anchor_age();
 // The way Link faced on the touch screen then (a unit vector, y down); false: not known yet.
 bool link_facing(float& x, float& y);
 // Link holds a block (a rock, a box, a crate): both interact sites refresh it whether the buttons' hooks are on or

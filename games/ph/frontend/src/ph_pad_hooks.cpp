@@ -78,6 +78,7 @@ uint64_t g_frame = 0;
 constexpr int kTapFrames = 4;  // A's tap in front of Link: this many frames
 int g_tap_x = 0, g_tap_y = 0, g_tap_frames = 0;
 int g_link_x = -1, g_link_y = -1;  // Link on the touch screen, each frame he can move
+uint64_t g_link_frame = 0;         // ... and the frame that place was written on (its age: link_anchor_age)
 int g_facing = -1;                 // ... and the way he faces there (0 down the screen, 0x4000 right); -1 not known
 uint64_t g_pressed_at[16] = {};  // frame each button was last pressed
 uint64_t g_grab_frame = 0;       // the last frame Link held a block (A does not tap then: a tap away from it lets go)
@@ -264,6 +265,8 @@ bool link_on_screen(int& x, int& y) {
     return true;
 }
 
+uint64_t link_anchor_age() { return g_link_x < 0 ? ~uint64_t(0) : g_frame - g_link_frame; }
+
 bool link_facing(float& x, float& y) {
     if (g_facing < 0) return false;
     const double r = double(g_facing) * (6.283185307179586 / 65536.0);
@@ -379,7 +382,7 @@ extern "C" int ph_pad_interact(NtrCpu* c) {
     const uint32_t sp = R(13), out = sp - 0x20, point = sp - 0x30, call_sp = sp - 0x50;
     call_kept(c, kWorldToScreen, R(5), sp + 0x2C, out + 4, out, call_sp);
     int y = int(int16_t(ntr_rd16(c, out))), x = int(int16_t(ntr_rd16(c, out + 4)));
-    if (x >= 0 && x < 256 && y >= 0 && y < 192) g_link_x = x, g_link_y = y;
+    if (x >= 0 && x < 256 && y >= 0 && y < 192) g_link_x = x, g_link_y = y, g_link_frame = g_frame;
     // (his facing as the screen shows it: the world's angle less the camera's, as ph_pad_move adds it - the item-aware
     // aiming's default aim, ph_aim.cpp)
     g_facing = (int(ntr_rd16(c, kPlayerAngle)) - camera_angle(c)) & 0xFFFF;

@@ -291,6 +291,145 @@ void test_path_draws_from_link() {
     CHECK(!f.back().touch.on && !f.back().suppress_move);
 }
 
+// A flicker of the use input mid-draw (a trigger chattering at its hysteresis edge): a drop of a
+// frame or two must not lift the pen or restart the stroke at the anchor - that cycle, repeated,
+// capped the boomerang's draw at a stub around Link. A let-go that lasts ends it, as before.
+void test_path_use_flicker_survives() {
+    Rig r;
+    r.ctx = path_ctx();
+    r.tune.trace_speed = 4.0f;
+    AimRaw raw;
+    raw.rt = 1.0f, raw.rx = 1.0f;
+    const auto f = r.run(raw, 10);
+    CHECK(f.back().touch.on && f.back().touch.x > 110);  // (drawn well away from Link)
+    const TouchPoint at_dip = f.back().touch;
+    raw.rt = 0.0f;  // one frame dropped
+    const AimOut dip = r.run(raw);
+    CHECK(dip.touch == at_dip);  // (the pen down, where it was: no lift, no move)
+    raw.rt = 1.0f;
+    const auto g = r.run(raw, 10);
+    for (const AimOut& o : g) CHECK(o.touch.on);
+    CHECK(g.back().touch.x > at_dip.x + 20);  // (it drew on from where it was, not back at the anchor)
+    raw.rt = 0.0f;                            // a drop just inside the window: still the same stroke
+    const auto d2 = r.run(raw, ItemAim::kDipFrames - 1);
+    for (const AimOut& o : d2) CHECK(o.touch.on);
+    raw.rt = 1.0f;
+    const AimOut back = r.run(raw);
+    CHECK(back.touch.on);
+    const TouchPoint end = back.touch;
+    raw.rt = 0.0f, raw.rx = 0.0f;  // a genuine let-go: ends where it was drawn, held, then up
+    const auto h = r.run(raw, 24);
+    const int l = last_on(h);
+    CHECK(l >= 0 && h[l].touch == end);
+    CHECK(!h.back().touch.on && !h.back().suppress_move);
+    // and a fresh press starts a fresh stroke at the anchor, as ever (neutral: seeded, the pen
+    // up; the deflection puts it down on Link)
+    raw.rt = 1.0f;
+    CHECK(!r.run(raw).touch.on && r.aim.seeded());
+    raw.rx = 1.0f;
+    CHECK(r.run(raw).touch == (TouchPoint{true, 100, 120}));
+}
+
+// A neutral press must draw nothing. The seed is sampled under the camera of the press; the
+// draw view then eases, and once a path grows the guest camera pans to frame it, carrying
+// Link's image (the anchor) with it. A pen latched at the press denotes another world point
+// once the camera settles and the guest's path runs off to it; a pen riding the anchor trails
+// Link's image by the emitter's lag, on the side the path is growing, and the guest extends
+// the path toward it - either way the neutral press drew the full diagonal to the corner
+// (both flown, Dec 20). So while the stroke is only its seed the pen stays UP: no touch, no
+// path, no pan. The first deflection puts the pen down on Link, and from there the stroke is
+// the player's. Letting go, or B, while still seeded throws nothing - nothing was drawn.
+void test_path_seed_pen_up_until_drawn() {
+    Rig r;
+    r.ctx = path_ctx();  // (the anchor at 100,120)
+    r.tune.trace_speed = 4.0f;
+    AimRaw raw;
+    raw.rt = 1.0f;  // (a press, the stick neutral)
+    const AimOut press = r.run(raw);
+    CHECK(!press.touch.on && r.aim.seeded());       // seeded: no touch delivered
+    CHECK(press.hud.x == 100.0f && press.hud.y == 120.0f);  // (the seed point shows on Link)
+    CHECK(press.suppress_move);                     // (Link stands, as he does while it draws)
+    // The camera eases: Link's image glides a pixel a frame for a dozen frames. No touch the
+    // whole way, and want_ keeps to the anchor, ready for the deflection.
+    for (int i = 1; i <= 12; i++) {
+        r.ctx.anchor_x = 100.0f + float(i), r.ctx.anchor_y = 120.0f + float(i);
+        const AimOut o = r.run(raw);
+        CHECK(!o.touch.on && r.aim.seeded());
+        CHECK(r.aim.want_x() == r.ctx.anchor_x && r.aim.want_y() == r.ctx.anchor_y);
+    }
+    // a flicker mid-seed costs nothing (within the dip debounce's span): still seeded, still up
+    raw.rt = 0.0f;
+    CHECK(!r.run(raw).touch.on);
+    raw.rt = 1.0f;
+    r.ctx.anchor_x = 114.0f, r.ctx.anchor_y = 134.0f;
+    for (const AimOut& o : r.run(raw, 30)) CHECK(!o.touch.on);  // (a long neutral hold: no path)
+    CHECK(r.aim.seeded() && r.aim.want_x() == 114.0f && r.aim.want_y() == 134.0f);
+    // the first deflection puts the pen down on Link, then draws from there
+    raw.rx = 1.0f;
+    CHECK(r.run(raw).touch == (TouchPoint{true, 114, 134}));
+    CHECK(!r.aim.seeded());
+    const auto f = r.run(raw, 10);
+    CHECK(f.back().touch.on && f.back().touch.x > 134 && f.back().touch.y == 134);
+    const TouchPoint drawn = f.back().touch;
+    // the anchor wandering now (the pan framing the path) must not drag the stroke
+    r.ctx.anchor_x = 200.0f, r.ctx.anchor_y = 60.0f;
+    const auto g = r.run(raw, 5);
+    CHECK(g.back().touch.y == 134 && g.back().touch.x > drawn.x);
+    // and a return to neutral mid-stroke does not snap back to the anchor
+    raw.rx = 0.0f;
+    const TouchPoint rest = g.back().touch;
+    for (const AimOut& o : r.run(raw, 5)) CHECK(o.touch == rest);
+    // let go: it ends where it was drawn, as ever
+    raw.rt = 0.0f;
+    const auto h = r.run(raw, 24);
+    const int l = last_on(h);
+    CHECK(l >= 0 && h[l].touch == rest);
+    CHECK(!h.back().touch.on && !h.back().suppress_move);
+
+    // Release from neutral: no touch ever, no throw, and the next press is a fresh seed.
+    Rig n;
+    n.ctx = path_ctx();
+    AimRaw nr;
+    nr.rt = 1.0f;
+    for (const AimOut& o : n.run(nr, 30)) CHECK(!o.touch.on);
+    nr.rt = 0.0f;
+    const auto rel = n.run(nr, 10);
+    for (const AimOut& o : rel) CHECK(!o.touch.on);
+    CHECK(!rel.back().suppress_move);  // (Link free again once the dip debounce has run out)
+    CHECK(!n.aim.seeded());
+    nr.rt = 1.0f, nr.rx = 1.0f;  // (a direction already held: down on Link at the press)
+    CHECK(n.run(nr).touch == (TouchPoint{true, 100, 120}));
+
+    // B while seeded: no walk-back touch at the start point, and RT held draws nothing after.
+    Rig b;
+    b.ctx = path_ctx();
+    AimRaw br;
+    br.rt = 1.0f;
+    b.run(br, 5);
+    br.b_pressed = true;
+    CHECK(!b.run(br).touch.on);
+    br.b_pressed = false;
+    for (const AimOut& o : b.run(br, 10)) CHECK(!o.touch.on);
+    CHECK(!b.aim.seeded());
+    br.rt = 0.0f;
+    b.run(br, 5);
+    br.rt = 1.0f, br.ry = -1.0f;
+    CHECK(b.run(br).touch == (TouchPoint{true, 100, 120}));  // (the next stroke, as ever)
+
+    // The mouse hovering (still) keeps the pen up; moving it draws, down at the mouse.
+    Rig m;
+    m.ctx = path_ctx();
+    AimRaw mr;
+    mr.mouse_valid = true, mr.mouse_x = 150, mr.mouse_y = 80;
+    m.run(mr, 3);  // (the hover settles)
+    mr.rt = 1.0f;
+    for (const AimOut& o : m.run(mr, 10)) CHECK(!o.touch.on);
+    CHECK(m.aim.seeded());
+    mr.mouse_x = 160;
+    CHECK(m.run(mr).touch == (TouchPoint{true, 160, 80}));
+    CHECK(!m.aim.seeded());
+}
+
 void test_path_mouse_whip_unbroken() {
     Rig r;
     r.ctx = path_ctx();
@@ -591,6 +730,8 @@ int main() {
     test_radial_bombs_throw_and_drop();
     test_radial_b_cancels();
     test_path_draws_from_link();
+    test_path_use_flicker_survives();
+    test_path_seed_pen_up_until_drawn();
     test_path_mouse_whip_unbroken();
     test_path_b_walks_back();
     test_path_snaps_to_target();

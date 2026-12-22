@@ -1057,6 +1057,9 @@ public:
                 ar.mouse_left = s_.aim_mouse_l.load(), ar.mouse_right = s_.aim_mouse_r.load();
             }
             aim = aim_.step(actx, ar, aim_tuning());
+            // (the pen's last point, kept for an aiming gap: the touch choice below holds it)
+            if (aim.touch.on) aim_hold_x_ = aim.touch.x, aim_hold_y_ = aim.touch.y, aim_dip_ = ntr::ItemAim::kDipFrames;
+            else aim_dip_ = 0;
         } else if (aim_.profile() != ntr::AimProfile::None) {
             // A momentary link_free dip must not destroy a stroke in progress: ST's link_free is a
             // countdown the field update feeds, and it empties within a few frames while the item state
@@ -1065,10 +1068,14 @@ public:
             // the item - and with it the profile - changed; a dip with the buttons still held keeps the
             // stroke, and step() takes it up again when Link is free. (A profile change is also caught by
             // step() itself when aiming resumes.)
+            // (Only a supported profile counts as a change: the adapter reads the equipped item from
+            // the game every frame, and a flicker of that read to no item must not reset either.)
             const bool put_away = !pad_play || !(held & (ntr::KeyL | ntr::KeyR)) || mode == 2 ||
                                   s_.aim_mode.load() != 0;
-            const bool changed = actx.item_out && actx.profile != aim_.profile();
-            if (put_away || changed) aim_.reset();
+            const bool changed = actx.item_out && ntr::ItemAim::supports(actx.profile) &&
+                                 actx.profile != aim_.profile();
+            if (put_away || changed) aim_.reset(), aim_dip_ = 0;
+            else if (aim_dip_ > 0) aim_dip_--;  // (a gap inside the window ages: the pen's hold runs out)
         }
         aim_hud_ = aim.hud, aim_active_ = aiming;
         s_.aim_active = aiming;
@@ -1363,6 +1370,10 @@ public:
         if (menu_.touch && !touching) touching = true, tx = menu_.x, ty = menu_.y;        // (DS pixels already)
         bool aim_touch = false;  // (the touch is the aiming's: Link may still walk, if the item lets him)
         if (aim.touch.on && !touching) touching = aim_touch = true, tx = aim.touch.x, ty = aim.touch.y;
+        else if (!aiming && aim_dip_ > 0 && !touching)
+            // (an aiming gap inside the dip window: the pen stays down at its last point, so the game
+            // does not end the stroke the aiming kept; the release comes when the window runs out)
+            touching = aim_touch = true, tx = aim_hold_x_, ty = aim_hold_y_;
         if (aim.blow) blow_sample = true;
         if (pt.on && !touching) {
             int px = pt.x;
@@ -2961,6 +2972,8 @@ private:
     ntr::ItemHold hold_;  // (the Item hold setting's Toggle)
     ntr::AimHud aim_hud_;
     bool aim_active_ = false;
+    int aim_hold_x_ = 0, aim_hold_y_ = 0;  // the aiming pen's last point, held through a short aiming gap
+    int aim_dip_ = 0;                      // frames of that hold left (ItemAim::kDipFrames at most)
     std::string aim_debug_;  // (the ST_PAD_DEBUG line last written)
     ntr::AimTuning aim_tuning() const {
         ntr::AimTuning t;

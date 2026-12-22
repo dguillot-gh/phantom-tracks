@@ -5,7 +5,7 @@
 //
 //   Radial   (Bow, Bombs, Whirlwind)          the right stick turns the aim around Link; RT held: the pen there,
 //                                              let go: it lifts (the arrow flies; the Whirlwind blows first)
-//   Path     (Boomerang, Bombchu)             RT: the pen down on Link, the right stick draws, let go: thrown
+//   Path     (Boomerang, Bombchu)             RT held, the pen up on Link until the right stick draws, let go: thrown
 //   Reticle  (Grappling Hook, Hammer, Shovel, Whip)  a reticle kept near Link; RT tapped: a tap there; held, moved,
 //                                              let go: a drag (a tightrope between two pegs)
 //   Brush    (Sand Wand)                       RT held: painting at the reticle; LT: sand under Link's feet
@@ -106,6 +106,18 @@ public:
     // The aiming handed back to the pointer (no item, a screen, the setting): the pen up at once, all forgotten.
     void reset();
     AimProfile profile() const { return profile_; }
+    // The pad-debug line's fields (the games'): where the pen is wanted, where it is, whether it is
+    // down, whether a Path stroke is still only its seed, and the aim stick's magnitude last frame.
+    float want_x() const { return want_x_; }
+    float want_y() const { return want_y_; }
+    float pen_x() const { return pen_.pen_x(); }
+    float pen_y() const { return pen_.pen_y(); }
+    bool pen_down() const { return pen_.pen_down(); }
+    bool seeded() const { return seeded_; }
+    float stick_am() const { return last_am_; }
+    // Frames a dropped input may last before it counts as a let-go: a Path stroke's end is debounced
+    // over it (path()), and the games hold the pen through an aiming gap of the same span.
+    static constexpr int kDipFrames = 3;
 
 private:
     // One frame's input, read once (the edges against the last frame).
@@ -116,6 +128,7 @@ private:
         bool slow = false;          // LT held (with the stick drawing: slower)
         float ax = 0, ay = 0, am = 0;  // the aim stick past its dead zone (direction, 0..1 magnitude)
         bool mouse = false;         // the mouse is the aim
+        bool mouse_draw = false;    // ...and it is drawing this frame (moved, or a button down), not just hovering
         float mx = 0, my = 0;
     };
     In read(const AimCtx& ctx, const AimRaw& raw, const AimTuning& tune);
@@ -139,6 +152,9 @@ private:
     // Path, Reticle, Brush
     float want_x_ = 128, want_y_ = 96;
     bool drawing_ = false, walking_back_ = false;
+    int use_drop_ = 0;  // frames the use input has been dropped mid-stroke (the dip debounce)
+    bool seeded_ = false;  // Path: the stroke is still only its seed - the pen stays up (want_ on the anchor) until drawn
+    float last_am_ = 0;    // the aim stick's magnitude, last frame (the debug line)
     float ret_dx_ = 0, ret_dy_ = -24;  // the reticle, from Link
     bool ret_set_ = false;              // (placed in front of Link when the item comes out)
     int held_frames_ = 0;               // frames RT has been held this time

@@ -35,6 +35,10 @@ constexpr ntr::AimProfile profile_of(int item) {
 ntr::AimCtx context(const std::function<uint32_t(uint32_t)>& peek32, uint32_t held, bool link_free);
 // The last frame given to context(): the game has the item in use (its button on the touch screen too, not only L / R).
 bool using_item();
+// The last context built: hold the pen up. Its Path seed (the anchor) is older than the hooks' cadence at
+// the item's ready edge and a fresh one is awaited; the wait is bounded (a few frames, then the stale
+// anchor is used, as before). The caller skips the aim step while it holds - the aim is not reset either.
+bool seed_hold();
 // The last context's raw readings, for the PH_PAD_DEBUG line ("item 5 using 1 ...").
 std::string debug_text();
 
