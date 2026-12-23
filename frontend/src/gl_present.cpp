@@ -46,12 +46,39 @@ uniform sampler2D uFont;
 uniform float uLayer;
 uniform vec4 uColor;
 uniform int uSwap;
+uniform vec2 uTexStep;
 void main() {
     if (uMode == 0) {
         vec3 c = texture(uTex, vec3(vUV, uLayer)).rgb;
-        oColor = vec4(uSwap == 1 ? c.bgr : c, 1.0);
+        oColor = vec4(uSwap == 1 ? c.bgr : c, uColor.a);
     }
     else if (uMode == 1) oColor = uColor;
+    else if (uMode == 5) {
+        // Floating top-screen dialogue hint (no CPU readback): keep lit message box pixels and dark text strokes
+        // flanked by lit pixels on opposite sides opaque; outer black background becomes transparent.
+        vec3 c = texture(uTex, vec3(vUV, uLayer)).rgb;
+        vec3 rgb = uSwap == 1 ? c.bgr : c;
+        float lum = dot(rgb, vec3(0.299, 0.587, 0.114));
+        float a = 0.0;
+        if (lum > 0.12) {
+            a = uColor.a;
+        } else {
+            bool litL = false, litR = false, litU = false, litD = false;
+            for (int k = 1; k <= 5; k++) {
+                float off = float(k) * 4.0;
+                vec3 cl = texture(uTex, vec3(clamp(vUV - vec2(off * uTexStep.x, 0.0), 0.0, 1.0), uLayer)).rgb;
+                vec3 cr = texture(uTex, vec3(clamp(vUV + vec2(off * uTexStep.x, 0.0), 0.0, 1.0), uLayer)).rgb;
+                vec3 cu = texture(uTex, vec3(clamp(vUV - vec2(0.0, off * uTexStep.y), 0.0, 1.0), uLayer)).rgb;
+                vec3 cd = texture(uTex, vec3(clamp(vUV + vec2(0.0, off * uTexStep.y), 0.0, 1.0), uLayer)).rgb;
+                if (dot(cl, vec3(0.299, 0.587, 0.114)) > 0.24) litL = true;
+                if (dot(cr, vec3(0.299, 0.587, 0.114)) > 0.24) litR = true;
+                if (dot(cu, vec3(0.299, 0.587, 0.114)) > 0.24) litU = true;
+                if (dot(cd, vec3(0.299, 0.587, 0.114)) > 0.24) litD = true;
+            }
+            if ((litL && litR) || (litU && litD)) a = uColor.a;
+        }
+        oColor = vec4(rgb, a);
+    }
     else oColor = vec4(uColor.rgb, uColor.a * texture(uFont, vUV).r);
 }
 )";
@@ -138,6 +165,7 @@ bool GlPresenter::init(SDL_Window* window, std::string& error) {
     u_tex_ = glGetUniformLocation(program_, "uTex");
     u_font_ = glGetUniformLocation(program_, "uFont");
     u_swap_ = glGetUniformLocation(program_, "uSwap");
+    u_tex_step_ = glGetUniformLocation(program_, "uTexStep");
 
     glGenVertexArrays(1, &vao_);
     glGenBuffers(1, &vbo_);
@@ -263,9 +291,64 @@ void GlPresenter::screen(const ntr::Frame& frame, int layer, const Rect& where, 
     glUniform1i(u_mode_, 0);
     glUniform1f(u_layer_, float(layer));
     glUniform1i(u_swap_, kEs && frame.top && frame.bottom ? 1 : 0);
+    glUniform4f(u_color_, 1.0f, 1.0f, 1.0f, 1.0f);
     glDisable(GL_BLEND);
     quad(where, u0, 0, u1, 1);
     glEnable(GL_BLEND);
+    glUniform1i(u_swap_, 0);
+}
+
+void GlPresenter::screen_subrect(const ntr::Frame& frame, int layer, const Rect& where, bool smooth, float u0, float v0,
+                                 float u1, float v1, float alpha) {
+    if (where.w <= 0.0f || where.h <= 0.0f || alpha <= 0.0f) return;
+    glActiveTexture(GL_TEXTURE0);
+    if (frame.top && frame.bottom) {
+        glBindTexture(GL_TEXTURE_2D_ARRAY, soft_tex_);
+        glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, 0, 0, layer, 256, 192, 1, kEs ? GL_RGBA : GL_BGRA, GL_UNSIGNED_BYTE,
+                        layer == 0 ? frame.top : frame.bottom);
+    } else if (frame.gl_texture) {
+        glBindTexture(GL_TEXTURE_2D_ARRAY, frame.gl_texture);
+    } else {
+        return;
+    }
+    const int f = smooth ? GL_LINEAR : GL_NEAREST;
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, f);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, f);
+    glUniform1i(u_mode_, 0);
+    glUniform1f(u_layer_, float(layer));
+    glUniform1i(u_swap_, kEs && frame.top && frame.bottom ? 1 : 0);
+    glUniform4f(u_color_, 1.0f, 1.0f, 1.0f, std::clamp(alpha, 0.0f, 1.0f));
+    glEnable(GL_BLEND);
+    quad(where, u0, v0, u1, v1);
+    glUniform1i(u_swap_, 0);
+}
+
+void GlPresenter::screen_hint(const ntr::Frame& frame, int layer, const Rect& where, bool smooth, float alpha) {
+    if (where.w <= 0.0f || where.h <= 0.0f || alpha <= 0.0f) return;
+    glActiveTexture(GL_TEXTURE0);
+    if (frame.top && frame.bottom) {
+        glBindTexture(GL_TEXTURE_2D_ARRAY, soft_tex_);
+        glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, 0, 0, layer, 256, 192, 1, kEs ? GL_RGBA : GL_BGRA, GL_UNSIGNED_BYTE,
+                        layer == 0 ? frame.top : frame.bottom);
+    } else if (frame.gl_texture) {
+        glBindTexture(GL_TEXTURE_2D_ARRAY, frame.gl_texture);
+    } else {
+        return;
+    }
+    const int f = smooth ? GL_LINEAR : GL_NEAREST;
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, f);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, f);
+    const float total_w = (frame.top && frame.bottom) ? 256.0f : (256.0f + 2.0f * float(frame.wide_extra));
+    const float u0 = (frame.top && frame.bottom) ? 0.0f : float(frame.wide_extra) / total_w;
+    const float u1 = 1.0f - u0;
+    const float v0 = 64.0f / 192.0f;
+    glUniform1i(u_mode_, 5);
+    glUniform1f(u_layer_, float(layer));
+    glUniform1i(u_swap_, kEs && frame.top && frame.bottom ? 1 : 0);
+    glUniform2f(u_tex_step_, 1.0f / total_w, 1.0f / 192.0f);
+    glUniform4f(u_color_, 1.0f, 1.0f, 1.0f, std::clamp(alpha, 0.0f, 1.0f));
+    glEnable(GL_BLEND);
+    quad(where, u0, v0, u1, 1.0f);
     glUniform1i(u_swap_, 0);
 }
 
@@ -527,7 +610,7 @@ bool GlPresenter::recover(std::string& error) {
     hd_glyphs_.clear();
     checked_frame_texture_ = 0;
     checked_frame_texture_valid_ = true;
-    u_view_ = u_mode_ = u_layer_ = u_color_ = u_tex_ = u_font_ = u_swap_ = -1;
+    u_view_ = u_mode_ = u_layer_ = u_color_ = u_tex_ = u_font_ = u_swap_ = u_tex_step_ = -1;
     gpu_ok_ = false;
     errors_logged_ = 0;
     version_.clear();

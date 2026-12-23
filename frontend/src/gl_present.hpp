@@ -37,6 +37,11 @@ public:
     void begin(int width, int height);  // window pixels
     // Layer 0 top, 1 bottom. `wide`: a widescreen picture's wide screen is shown whole (else its middle 256 pixels).
     void screen(const ntr::Frame& frame, int layer, const Rect& where, bool smooth, bool wide = false);
+    // Draws a cropped sub-rectangle (UVs u0..u1, v0..v1) of `layer` with alpha blending (corner minimap / map peek).
+    void screen_subrect(const ntr::Frame& frame, int layer, const Rect& where, bool smooth, float u0, float v0, float u1,
+                        float v1, float alpha);
+    // Draws a floating top-screen dialogue hint box (keeps lit box + interior dark text opaque, outer black transparent).
+    void screen_hint(const ntr::Frame& frame, int layer, const Rect& where, bool smooth, float alpha = 0.96f);
     // Optional HD vector text overlay for layer (0 top, 1 bottom), aligned to `where` (and any widescreen HUD moves).
     void draw_hd_text(int layer, const Rect& where, int wide_extra, const HudMove* hud = nullptr, int hud_count = 0);
     void fill(const Rect& where, uint32_t argb);
@@ -75,7 +80,7 @@ private:
     mutable unsigned checked_frame_texture_ = 0;
     mutable bool checked_frame_texture_valid_ = true;
     int u_view_ = -1, u_mode_ = -1, u_layer_ = -1, u_color_ = -1, u_tex_ = -1, u_font_ = -1;
-    int u_swap_ = -1;
+    int u_swap_ = -1, u_tex_step_ = -1;
     int width_ = 1, height_ = 1;
     bool gpu_ok_ = false;
     int errors_logged_ = 0;

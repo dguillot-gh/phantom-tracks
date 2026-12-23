@@ -51,6 +51,8 @@ public class GameActivity extends SDLActivity {
         if (getIntent() != null && getIntent().getBooleanExtra("fps_probe", false)) args.add("--fps-probe");
         if (hardware && prefs.getBoolean("wide", false)) args.add("--wide");
         if (hardware && prefs.getInt("wide_mode", 1) == 2) args.add("--wide21");
+        if (hardware && prefs.getBoolean("pure_single_screen", false)) args.add("--pure-single-screen");
+        if (!prefs.getBoolean("pure_minimap", true)) args.add("--no-minimap");
         final String[] textures = {"pixels", "smooth", "sharp"};
         args.add("--textures");
         args.add(textures[Math.max(0, Math.min(2, prefs.getInt("textures", 0)))]);
@@ -74,7 +76,8 @@ public class GameActivity extends SDLActivity {
     void setPortrait(boolean on) {
         getSharedPreferences(DsPad.PREFS, MODE_PRIVATE).edit().putBoolean("portrait", on).apply();
         applyOrientation();
-        if (pad != null) pad.setScreen(on ? PhInput.SCREEN_BOTH : PhInput.SCREEN_TOUCH);
+        if (pad != null && !getSharedPreferences(DsPad.PREFS, MODE_PRIVATE).getBoolean("pure_single_screen", false))
+            pad.setScreen(on ? PhInput.SCREEN_BOTH : PhInput.SCREEN_TOUCH);
     }
 
     private void applyOrientation() {
@@ -147,9 +150,14 @@ public class GameActivity extends SDLActivity {
         PhInput.nativeSetStickMode(pad.stickMode());
         final int wideMode = prefs.getBoolean("wide", false) && prefs.getBoolean("gpu", true)
                 ? Math.max(1, Math.min(2, prefs.getInt("wide_mode", 1))) : 0;
+        final boolean pureSingle = prefs.getBoolean("gpu", true) && prefs.getBoolean("pure_single_screen", false);
+        final boolean pureMinimap = prefs.getBoolean("pure_minimap", true);
         pad.setWide(wideMode);
+        pad.setPureSingleScreen(pureSingle);
         PhInput.nativeSetWide(wideMode);
-        if (portrait()) pad.setScreen(PhInput.SCREEN_BOTH);
+        PhInput.nativeSetPureSingleScreen(pureSingle);
+        PhInput.nativeSetPureMinimap(pureMinimap);
+        if (portrait() && !pureSingle) pad.setScreen(PhInput.SCREEN_BOTH);
         hideSystemBars();
     }
 

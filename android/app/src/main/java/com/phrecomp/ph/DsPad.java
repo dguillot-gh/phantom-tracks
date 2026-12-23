@@ -95,6 +95,7 @@ public final class DsPad extends View {
     private PhMenu menu;  // the ≡ button's panel (GameActivity sets it)
     private boolean stickMode;   // the D-pad is an analog stick
     private int wideMode;        // 0: normal 4:3; 1: 16:9; 2: 21:9
+    private boolean pureSingleScreen;
     private int stickPointer = -1;
     private float knobX, knobY;  // the stick's position, -1..1 (y down)
 
@@ -141,6 +142,12 @@ public final class DsPad extends View {
     /** Widescreen: widen the game view and adjust the touch mapping. */
     void setWide(int mode) {
         wideMode = Math.max(0, Math.min(2, mode));
+        invalidate();
+    }
+
+    /** Pure Single-Screen Mode: picture always fills the viewport, so controls stay on usable edge rails. */
+    void setPureSingleScreen(boolean on) {
+        pureSingleScreen = on;
         invalidate();
     }
 
@@ -261,6 +268,7 @@ public final class DsPad extends View {
     // The picture, as frontend/src/layout.hpp places it: its width (landscape) or bottom edge (portrait: at the top, a
     // small margin, one or two DS screens the width of the phone).
     private float pictureWidth() {
+        if (pureSingleScreen) return getWidth();
         final float content = bothShown ? 384f : 192f, across = wideMode == 2 ? 448f : wideMode == 1 ? 342f : 256f;
         return across * Math.min(getWidth() / across, getHeight() / content);
     }

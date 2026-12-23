@@ -326,6 +326,9 @@ void RuntimeImpl::advance() {
     cpu.next_event = int64_t(n.ARM9Target);
 }
 
+extern "C" int ffcc_wide_scene;
+extern "C" int ffcc_wide_block;
+
 void RuntimeImpl::end_frame() {
     melonDS::NDS& n = *nds;
     frames_++;
@@ -362,6 +365,16 @@ void RuntimeImpl::end_frame() {
         frame.wide_extra = video_.wide_extra;
         frame.wide_layer = n.GPU.ScreenSwap ? 0 : 1;  // (POWCNT1 bit 15: engine A on the top screen)
         frame.dual_wide = video_.dual_wide && video_.wide_extra > 0;
+        {
+            const int top_eng = n.GPU.ScreenSwap ? 0 : 1;
+            uint16_t top_bg0 = 0;
+            std::memcpy(&top_bg0, n.GPU.Palette + (top_eng ? 0x400 : 0), 2);
+            const int tr = top_bg0 & 31, tg = (top_bg0 >> 5) & 31, tb = (top_bg0 >> 10) & 31;
+            frame.top_dark = (tr + tg + tb) < 8;
+            const uint32_t top_dc = top_eng ? n.GPU.GPU2D_B.DispCnt : n.GPU.GPU2D_A.DispCnt;
+            frame.top_has_content = (top_dc & 0x1F00u) != 0;
+            frame.wide_blocked = ffcc_wide_block > 0;
+        }
         if (melonDS::FfccHudEdges) {
             frame.hud_moves = std::clamp(melonDS::FfccHudMovedCount, 0, 32);
             for (int i = 0; i < frame.hud_moves; i++) {
@@ -987,6 +1000,7 @@ void RuntimeImpl::apply_video(VideoSettings s) {
     s.dual_wide = s.dual_wide && s.wide_extra > 0;
     melonDS::FfccWideExtra = s.wide_extra;
     melonDS::FfccDualWide = s.dual_wide;
+    melonDS::FfccPureSingleScreen = s.pure_single_screen ? 1 : 0;
     melonDS::FfccStableUV = s.stable_textures;
     melonDS::FfccSmoothTex = s.renderer == Renderer::OpenGL ? int(s.texture_smoothing) : 0;
     s.hud_scale = std::clamp(s.hud_scale, 50, 200);

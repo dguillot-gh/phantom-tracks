@@ -56,9 +56,10 @@ struct FunctionSeed {
 struct Hook {
     int module = 0;
     uint32_t addr = 0;
-    std::string replacement;  // C function name taking (NtrCpu*)
+    std::string replacement;  // C function name taking (NtrCpu*) or (NtrCpu*, NtrFunc orig) for wrap
     bool before = false;      // call it on entry, then run the recompiled body (instead of replacing the body)
     bool instead = false;     // call it on entry; it returns nonzero if it did the call, 0 to run the recompiled body
+    bool wrap = false;        // call it with (c, orig_fn) so it can run code both before and after the original body
 };
 
 struct Config {
@@ -126,6 +127,7 @@ struct Function {
     std::string hook;  // non-empty: body replaced by a call to this C function
     std::string hook_before;  // non-empty: called on entry, before the recompiled body
     std::string hook_instead;  // non-empty: called on entry; the recompiled body runs if it returns 0
+    std::string hook_wrap;    // non-empty: called with (c, orig_fn) wrapping the recompiled body
     bool encrypted = false;
     std::map<uint32_t, Instr> instrs;
     std::set<uint32_t> labels;

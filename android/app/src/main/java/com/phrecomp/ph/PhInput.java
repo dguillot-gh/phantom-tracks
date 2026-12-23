@@ -65,6 +65,12 @@ public final class PhInput {
     /** Widescreen mode: 0 off, 1 16:9, 2 21:9. */
     public static native void nativeSetWide(int mode);
 
+    /** Pure Single-Screen Mode: dynamic full-viewport aspect ratio, Hor+ FOV, zero pop-in. */
+    public static native void nativeSetPureSingleScreen(boolean on);
+
+    /** Optional corner minimap / map-peek overlay inside Pure Single-Screen Mode. */
+    public static native void nativeSetPureMinimap(boolean on);
+
     /** The on-screen analog stick: x, y in -1..1 (y down), 0, 0 at rest. */
     public static native void nativeSetStick(float x, float y);
 

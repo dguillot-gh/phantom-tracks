@@ -236,6 +236,7 @@ final class LauncherLook {
         if (p.getBoolean("smooth", false)) b.append(" · smooth");
         if (p.getBoolean("hd_text", false)) b.append(" · HD text");
         if (p.getBoolean("stretch", false)) b.append(" · stretched");
+        if (gpu && p.getBoolean("pure_single_screen", false)) b.append(" · single-screen");
         b.append(p.getBoolean("portrait", false) ? " · upright" : " · sideways");
         String lang = p.getString("language", "auto");
         if (!"auto".equals(lang)) b.append(" · ").append(lang.toUpperCase(java.util.Locale.US));
@@ -257,11 +258,12 @@ final class LauncherLook {
                 (p.getBoolean("smooth", false) ? "✓ " : "   ") + "Smooth picture",
                 (p.getBoolean("hd_text", false) ? "✓ " : "   ") + "HD dialogue text",
                 (p.getBoolean("stretch", false) ? "✓ " : "   ") + "Stretch to fill the screen",
+                (p.getBoolean("pure_single_screen", false) ? "✓ " : "   ") + "Pure Single-Screen Mode (GPU)",
                 (p.getBoolean("portrait", false) ? "✓ " : "   ") + "Hold the phone upright (both screens stacked)",
                 "Choose background image…",
                 hasCustomBackground() ? "Use the game's cover again" : null,
         };
-        int n = items[8] == null ? 8 : 9;
+        int n = items[9] == null ? 9 : 10;
         String[] shown = java.util.Arrays.copyOf(items, n);
         dialog().setTitle("Settings").setItems(shown, (d, w) -> {
             switch (w) {
@@ -288,9 +290,10 @@ final class LauncherLook {
                 case 3: p.edit().putBoolean("smooth", !p.getBoolean("smooth", false)).apply(); break;
                 case 4: p.edit().putBoolean("hd_text", !p.getBoolean("hd_text", false)).apply(); break;
                 case 5: p.edit().putBoolean("stretch", !p.getBoolean("stretch", false)).apply(); break;
-                case 6: p.edit().putBoolean("portrait", !p.getBoolean("portrait", false)).apply(); break;
-                case 7: pickBackground(); return;
-                case 8: clearBackground(); changed.run(); return;
+                case 6: p.edit().putBoolean("pure_single_screen", !p.getBoolean("pure_single_screen", false)).apply(); break;
+                case 7: p.edit().putBoolean("portrait", !p.getBoolean("portrait", false)).apply(); break;
+                case 8: pickBackground(); return;
+                case 9: clearBackground(); changed.run(); return;
                 default: return;
             }
             changed.run();

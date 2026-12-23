@@ -87,6 +87,8 @@ std::atomic<int> compute{-1};
 std::atomic<bool> compute_failed{false};
 std::atomic<bool> resume_done{false};
 std::atomic<int> wide_mode{-1};
+std::atomic<int> pure_single_screen{-1};
+std::atomic<int> pure_minimap{-1};
 std::atomic<int> hd_text{-1};
 std::atomic<ph::Achievements*> achievements{nullptr};
 }  // namespace ph::pad
@@ -102,6 +104,12 @@ constexpr int kWideExtra = 43;  // widescreen (a test): 256 + 2 x 43 = 342 pixel
 constexpr int kUltraWideExtra = 96;  // 256 + 2 x 96 = 448 pixels across 192, 21:9
 constexpr int kBothWideExtra = 213;  // stacked dual-screen 16:9: 256 + 2 x 213 = 682 pixels across 384 (16:9)
 constexpr int kBothUltraWideExtra = 320;  // stacked dual-screen 21:9: 256 + 2 x 320 = 896 pixels across 384 (21:9)
+
+// Dynamic extra pixels per side for arbitrary aspect ratio (no hardcoded 16:9).
+inline int pure_wide_extra_for_aspect(float aspect) {
+    if (aspect <= 4.0f / 3.0f) return 0;
+    return std::clamp(int(std::lround((192.0f * aspect - 256.0f) * 0.5f)), 0, 512);
+}
 constexpr int kResumeSlot = 99;  // the state written at quit, for Continue (resume.*)
 constexpr uint64_t kResumeStaleFrames = 1800;  // a cartridge save after this much play makes the resume state old
 
@@ -223,6 +231,8 @@ struct Settings {
     bool stick = false;   // the analog stick moves Link (a gamepad's left stick, the phone's on-screen stick)
     bool wide = false;    // widescreen, 16:9 (a test; GPU and Compute renderers)
     int wide_mode = 1;    // 1: 16:9, 2: 21:9
+    bool pure_single_screen = false;  // single full-viewport 3D screen with dynamic Hor+ aspect ratio
+    bool pure_minimap = true;         // optional corner minimap / map-peek in pure single-screen mode
     int textures = 0;     // the 3D's textures with the GPU renderer: 0 the DS's pixels, 1 smooth, 2 sharp
     int fixes = 0;        // 3D fixes, bits: 1 fewer seams (GPU renderer's better polygons), 2 stable textures (no warp)
     int language = kLangAuto;  // DS firmware language: -1 auto (system locale), 0-5 explicit DS code
@@ -249,6 +259,8 @@ Settings load_settings(const fs::path& p) {
         else if (k == "stick") s.stick = v == "1";
         else if (k == "wide") s.wide = v == "1";
         else if (k == "wide_mode") s.wide_mode = std::clamp(std::atoi(v.c_str()), 1, 2);
+        else if (k == "pure_single_screen") s.pure_single_screen = v == "1";
+        else if (k == "pure_minimap") s.pure_minimap = v != "0";
         else if (k == "textures") s.textures = std::clamp(std::atoi(v.c_str()), 0, 2);
         else if (k == "fixes") s.fixes = std::clamp(std::atoi(v.c_str()), 0, 3);
         else if (k == "language") {
@@ -278,6 +290,8 @@ void save_settings(const fs::path& p, const Settings& s) {
     f << "stick=" << (s.stick ? 1 : 0) << "\n";
     f << "wide=" << (s.wide ? 1 : 0) << "\n";
     f << "wide_mode=" << s.wide_mode << "\n";
+    f << "pure_single_screen=" << (s.pure_single_screen ? 1 : 0) << "\n";
+    f << "pure_minimap=" << (s.pure_minimap ? 1 : 0) << "\n";
     f << "textures=" << s.textures << "\n";
     f << "fixes=" << s.fixes << "\n";
     f << "language=" << language_name(s.language) << "\n";
@@ -291,7 +305,8 @@ ntr::VideoSettings video_for(const Settings& s) {
 #ifdef __ANDROID__
     if (s.compute) v.scale = std::min(v.scale, 4);  // (its tile memory at 6x: some 300 MB of a phone's graphics memory)
 #endif
-    const bool dual = s.layout == Layout::Both;
+    const bool dual = !s.pure_single_screen && s.layout == Layout::Both;
+    v.pure_single_screen = s.gpu && s.pure_single_screen;
     v.wide_extra = s.gpu && s.wide
                        ? (dual ? (s.wide_mode == 2 ? kBothUltraWideExtra : kBothWideExtra)
                                : (s.wide_mode == 2 ? kUltraWideExtra : kWideExtra))
@@ -395,6 +410,14 @@ struct Shared {
     std::mutex hud_mutex;  // the HUD clusters moved to the edges in the frame shown (ph::to_ds)
     std::array<ph::HudMove, 32> hud{};
     int hud_count = 0;
+    // Pure Single-Screen Mode state shared between game thread (draw) and main thread (touch/input hit-testing).
+    std::atomic<bool> pure_minimap_hidden{false};
+    std::atomic<bool> pure_map_peek{false};
+    std::mutex pure_mutex;
+    ph::Rect pure_bottom_rect{};
+    bool pure_bottom_crop_256 = false;
+    ph::Rect pure_minimap_rect{};
+    bool pure_minimap_visible = false;
     std::atomic<bool> quit{false};
     std::atomic<bool> paused{false};  // the app is in the background (Android): the game waits
     std::atomic<bool> resume_done{false};  // the resume state asked for at quit / going to the background is written (or failed)
@@ -700,11 +723,36 @@ private:
             video_dirty = s_.video_dirty;
             s_.video_dirty = false;
         }
-        if (video_dirty) {
+        int w = 0, h = 0;
+        SDL_GetWindowSizeInPixels(window_, &w, &h);
+        const float raw_aspect = h > 0 ? float(w) / float(h) : (4.0f / 3.0f);
+        const float aspect = std::clamp(raw_aspect, 0.35f, 4.5f);
+        if (view.pure_single_screen && view.gpu) {
+            const int want_extra = pure_wide_extra_for_aspect(aspect);
+            ph::set_pure_single_screen(true, aspect);
+            if (video_dirty || !rt_->video().pure_single_screen || rt_->video().wide_extra != want_extra) {
+                ntr::VideoSettings vs = video_for(view);
+                vs.pure_single_screen = true;
+                vs.dual_wide = false;
+                vs.wide_extra = want_extra;
+                vs.hud_edges = want_extra > 0;
+                vs.hud_sides = vs.hud_edges;
+                rt_->set_video(vs);
+                video_asked_ = frames_;
+                video_dirty = false;
+            }
+        } else if (video_dirty) {
+            ph::set_pure_single_screen(false, 4.0f / 3.0f);
             const ntr::VideoSettings vs = video_for(view);
             ph::set_wide_extra(vs.wide_extra);
             rt_->set_video(vs);
             video_asked_ = frames_;
+        }
+        // Track ScreenSwap (POWCNT1 bit 15) alternation to detect two-screen 3D boss cameras & dual-3D cutscenes.
+        if (count_game_frame) {
+            if (last_wide_layer_ >= 0 && frame.wide_layer != last_wide_layer_ && frames_ > 10) swap_hold_ = 45;
+            else if (swap_hold_ > 0) swap_hold_--;
+            last_wide_layer_ = frame.wide_layer;
         }
         if (!gl_->can_display(frame)) {
             if (!s_.gpu_failed.exchange(true)) {
@@ -720,11 +768,10 @@ private:
         if (frames_ > video_asked_ + 2)
             s_.compute_failed = view.gpu && view.compute && rt_->video().renderer == ntr::Renderer::OpenGL;
 
-        int w = 0, h = 0;
-        SDL_GetWindowSizeInPixels(window_, &w, &h);
         gl_->begin(w, h);
-        const int extra = view.wide ? frame.wide_extra : 0;  // (0 until the renderer has made the change)
-        const bool dual_wide = extra > 0 && frame.dual_wide;
+        const bool pure = view.pure_single_screen && view.gpu;
+        const int extra = (pure || view.wide) ? frame.wide_extra : 0;  // (0 until the renderer has made the change)
+        const bool dual_wide = !pure && extra > 0 && frame.dual_wide;
         s_.wide_extra = extra;
         s_.wide_layer = frame.wide_layer;
         std::array<ph::HudMove, 32> frame_hud{};
@@ -739,19 +786,117 @@ private:
                 frame_hud[size_t(i)] = s_.hud[size_t(i)];
             }
         }
-        const ph::Views v =
+        ph::Views v =
             ph::compute_views(float(w), float(h), view.layout, view.stretch, extra, frame.wide_layer, dual_wide);
+        bool pure_crop_256 = false;
+        bool pure_show_hint = false;
+        bool pure_show_minimap = false;
+        bool pure_peek = false;
+        ph::Rect pure_hint_rect{}, pure_mini_rect{};
+        if (pure) {
+            const ph::SceneInfo scene = ph::query_scene(*rt_);
+            const bool dual_3d = (scene.kind == ph::SceneKind::Field && swap_hold_ > 0);
+            const float fw = float(w), fh = float(h);
+            if (scene.kind == ph::SceneKind::OpeningOrTitle || dual_3d) {
+                // Opening/Title and two-screen boss cameras: stitch top & bottom seamlessly at matching 256-wide aspect.
+                const float sc = std::min(fw / 256.0f, fh / 384.0f);
+                const float sw = 256.0f * sc, sh = 192.0f * sc;
+                const float ox = (fw - sw) * 0.5f, oy = (fh - sh * 2.0f) * 0.5f;
+                v.top_shown = true;
+                v.bottom_shown = true;
+                v.top = {ox, oy, sw, sh};
+                v.bottom = {ox, oy + sh, sw, sh};
+                pure_crop_256 = true;
+            } else if (scene.kind == ph::SceneKind::FileSelect) {
+                // File select: side-by-side when wide landscape (logo left, list right), stacked when narrow/portrait.
+                if (fw >= fh * 1.35f) {
+                    const float sc = std::min(fw / 512.0f, fh / 192.0f);
+                    const float sw = 256.0f * sc, sh = 192.0f * sc;
+                    const float ox = (fw - sw * 2.0f) * 0.5f, oy = (fh - sh) * 0.5f;
+                    v.top_shown = true;
+                    v.bottom_shown = true;
+                    v.top = {ox, oy, sw, sh};
+                    v.bottom = {ox + sw, oy, sw, sh};
+                } else {
+                    const float sc = std::min(fw / 256.0f, fh / 384.0f);
+                    const float sw = 256.0f * sc, sh = 192.0f * sc;
+                    const float ox = (fw - sw) * 0.5f, oy = (fh - sh * 2.0f) * 0.5f;
+                    v.top_shown = true;
+                    v.bottom_shown = true;
+                    v.top = {ox, oy, sw, sh};
+                    v.bottom = {ox, oy + sh, sw, sh};
+                }
+                pure_crop_256 = true;
+            } else {
+                // Main gameplay: full-viewport Hor+ single screen.
+                v.top_shown = false;
+                v.bottom_shown = true;
+                v.bottom = {0.0f, 0.0f, fw, fh};
+                pure_show_hint = scene.msg_halted && frame.top_dark && frame.top_has_content;
+                const bool can_minimap = view.pure_minimap && !scene.map_ui && !pure_show_hint && !frame.top_dark;
+                pure_peek = can_minimap && s_.pure_map_peek.load(std::memory_order_relaxed);
+                pure_show_minimap = can_minimap && (pure_peek || !s_.pure_minimap_hidden.load(std::memory_order_relaxed));
+                if (pure_show_hint) {
+                    const float hw = std::min(fw * 0.72f, fh * 0.90f);
+                    const float hh = hw * (128.0f / 256.0f);
+                    pure_hint_rect = {(fw - hw) * 0.5f, fh * 0.055f, hw, hh};
+                }
+                if (pure_show_minimap) {
+                    constexpr float kMapAspect = 244.0f / 170.0f;
+                    if (pure_peek) {
+                        const float mh = std::min(fh * 0.78f, (fw * 0.85f) / kMapAspect);
+                        const float mw = mh * kMapAspect;
+                        pure_mini_rect = {(fw - mw) * 0.5f, (fh - mh) * 0.5f, mw, mh};
+                    } else {
+                        const float mh = std::min(std::min(fw, fh) * 0.28f, (fw * 0.36f) / kMapAspect);
+                        const float mw = mh * kMapAspect;
+                        const float margin = std::min(fw, fh) * 0.025f;
+                        const float my = (fw < fh) ? (fh * 0.14f) : (fh * 0.185f);
+                        pure_mini_rect = {fw - mw - margin, my, mw, mh};
+                    }
+                }
+            }
+            {
+                std::lock_guard<std::mutex> lock(s_.pure_mutex);
+                s_.pure_bottom_rect = v.bottom;
+                s_.pure_bottom_crop_256 = pure_crop_256;
+                s_.pure_minimap_rect = pure_mini_rect;
+                s_.pure_minimap_visible = pure_show_minimap && !pure_peek;
+            }
+        } else {
+            std::lock_guard<std::mutex> lock(s_.pure_mutex);
+            s_.pure_minimap_visible = false;
+        }
         if (v.top_shown) {
-            gl_->screen(frame, 0, v.top, view.smooth, extra > 0);
-            const bool wide_top = extra > 0 && (dual_wide || frame.wide_layer == 0);
+            const bool allow_wide_top = !pure_crop_256 && extra > 0;
+            gl_->screen(frame, 0, v.top, view.smooth, allow_wide_top);
+            const bool wide_top = allow_wide_top && (dual_wide || frame.wide_layer == 0);
             gl_->draw_hd_text(0, v.top, wide_top ? extra : 0, wide_top && frame.wide_layer == 0 ? frame_hud.data() : nullptr,
                               wide_top && frame.wide_layer == 0 ? frame_hud_count : 0);
         }
         if (v.bottom_shown) {
-            gl_->screen(frame, 1, v.bottom, view.smooth, extra > 0);
-            const bool wide_bot = extra > 0 && (dual_wide || frame.wide_layer == 1);
+            const bool allow_wide_bot = !pure_crop_256 && extra > 0;
+            gl_->screen(frame, 1, v.bottom, view.smooth, allow_wide_bot);
+            const bool wide_bot = allow_wide_bot && (dual_wide || frame.wide_layer == 1);
             gl_->draw_hd_text(1, v.bottom, wide_bot ? extra : 0, wide_bot && frame.wide_layer == 1 ? frame_hud.data() : nullptr,
                               wide_bot && frame.wide_layer == 1 ? frame_hud_count : 0);
+        }
+        if (pure_show_hint) {
+            gl_->screen_hint(frame, 0, pure_hint_rect, view.smooth, 0.96f);
+        }
+        if (pure_show_minimap) {
+            if (pure_peek) gl_->fill({0.0f, 0.0f, float(w), float(h)}, 0x78000000u);
+            const float pad_px = std::max(2.0f, std::min(float(w), float(h)) * 0.006f);
+            gl_->fill({pure_mini_rect.x - pad_px, pure_mini_rect.y - pad_px, pure_mini_rect.w + pad_px * 2.0f,
+                       pure_mini_rect.h + pad_px * 2.0f},
+                      pure_peek ? 0xE01A1410u : 0xB81A1410u);
+            const float map_total = (frame.top && frame.bottom) ? 256.0f : (256.0f + 2.0f * float(extra));
+            const float map_off = (frame.top && frame.bottom) ? 0.0f : float(extra);
+            const float u0 = (map_off + 6.0f) / map_total;
+            const float u1 = (map_off + 250.0f) / map_total;
+            const float v0 = 6.0f / 192.0f;
+            const float v1 = 176.0f / 192.0f;
+            gl_->screen_subrect(frame, 0, pure_mini_rect, view.smooth, u0, v0, u1, v1, pure_peek ? 0.96f : 0.88f);
         }
         // Frames per second: the game's frames shown, counted over a second.
         if (count_game_frame) fps_frames_++;
@@ -815,6 +960,8 @@ private:
             ms.resume_time = resume_time_;
             ms.stick = view.stick;
             ms.wide = view.wide;
+            ms.pure_single_screen = view.pure_single_screen;
+            ms.pure_minimap = view.pure_minimap;
             ms.textures = view.textures;
             ms.fixes = view.fixes;
             ms.compute = view.compute;
@@ -873,6 +1020,8 @@ private:
     uint64_t frames_ = 0;
     uint64_t video_asked_ = 0;  // the frame of the last renderer change asked for
     uint64_t fps_since_ = 0, fps_frames_ = 0;  // (the FPS counter)
+    int last_wide_layer_ = -1;
+    int swap_hold_ = 0;
     std::chrono::steady_clock::time_point next_{};
     ph::GlPresenter* gl_ = nullptr;  // (null: the phone's fallback, the main thread draws)
     ph::Stick stick_;
@@ -1017,7 +1166,8 @@ int main(int argc, char** argv) {
     // ---- arguments ----
     fs::path rom_path, save_path, data_dir, script_path, module_path = ph::default_module_path();
     uint64_t exit_after = 0;
-    bool fullscreen_arg = false, unpaced = false, read_only_save = false, continue_arg = false, wide_arg = false, wide21_arg = false;
+    bool fullscreen_arg = false, unpaced = false, read_only_save = false, continue_arg = false, wide_arg = false, wide21_arg = false, pure_arg = false;
+    bool no_minimap_arg = false;
     bool fps_probe_arg = false, hd_text_arg = false;
     std::string renderer_arg, textures_arg;
     int scale_arg = 0, fixes_arg = -1, language_arg = -2;
@@ -1037,6 +1187,8 @@ int main(int argc, char** argv) {
         else if (a == "--continue") continue_arg = true;
         else if (a == "--wide") wide_arg = true;
         else if (a == "--wide21") wide_arg = wide21_arg = true;
+        else if (a == "--pure-single-screen") pure_arg = true;
+        else if (a == "--no-minimap") no_minimap_arg = true;
         else if (a == "--fps-probe") fps_probe_arg = true;
         else if (a == "--textures" && has) textures_arg = argv[++i];
         else if (a == "--fixes" && has) fixes_arg = std::atoi(argv[++i]);
@@ -1110,6 +1262,8 @@ int main(int argc, char** argv) {
     if (fullscreen_arg) settings.fullscreen = true;
     if (wide_arg) settings.wide = true;
     if (wide21_arg) settings.wide_mode = 2;
+    if (pure_arg) settings.pure_single_screen = true;
+    if (no_minimap_arg) settings.pure_minimap = false;
     if (textures_arg == "pixels") settings.textures = 0;
     else if (textures_arg == "smooth") settings.textures = 1;
     else if (textures_arg == "sharp") settings.textures = 2;
@@ -1259,6 +1413,8 @@ int main(int argc, char** argv) {
         ms.resume_time = resume_time(shared.state_dir);
         ms.stick = settings.stick;
         ms.wide = settings.wide;
+        ms.pure_single_screen = settings.pure_single_screen;
+        ms.pure_minimap = settings.pure_minimap;
         ms.textures = settings.textures;
         ms.fixes = settings.fixes;
         ms.compute = settings.compute;
@@ -1270,7 +1426,7 @@ int main(int argc, char** argv) {
     };
     auto menu_done = [&](const ph::MenuState& ms, ph::MenuResult r) {
         const bool video = ms.gpu != settings.gpu || ms.compute != settings.compute || ms.scale != settings.scale ||
-                           ms.wide != settings.wide ||
+                           ms.wide != settings.wide || ms.pure_single_screen != settings.pure_single_screen ||
                            ((ms.layout == Layout::Both) != (settings.layout == Layout::Both) && (settings.wide || ms.wide)) ||
                            ms.textures != settings.textures || ms.fixes != settings.fixes;
         const bool lang_changed = ms.language != settings.language;
@@ -1280,6 +1436,8 @@ int main(int argc, char** argv) {
         settings.fps_corner = ms.fps_corner, settings.stretch = ms.stretch;
         settings.stick = ms.stick;
         settings.wide = ms.wide;
+        settings.pure_single_screen = ms.pure_single_screen;
+        settings.pure_minimap = ms.pure_minimap;
         settings.textures = ms.textures;
         settings.fixes = ms.fixes;
         settings.compute = ms.compute;
@@ -1317,6 +1475,8 @@ int main(int argc, char** argv) {
     SDL_FingerID finger = 0;
     bool finger_down = false;
     float finger_x = 0, finger_y = 0;  // window pixels
+    uint64_t map_key_down_ms = 0;
+    bool map_peek_hold = false, map_peek_tap = false, map_tap_consumed = false;
     std::vector<uint32_t> pixels(size_t(kW) * kH * 2);
     while (!shared.game_done) {
 #ifdef __ANDROID__
@@ -1343,11 +1503,34 @@ int main(int argc, char** argv) {
                 case SDL_EVENT_FINGER_MOTION:
                 case SDL_EVENT_FINGER_UP:
                 case SDL_EVENT_FINGER_CANCELED: {
-                    if (e.type == SDL_EVENT_FINGER_DOWN && !finger_down) finger = e.tfinger.fingerID, finger_down = true;
+                    if (e.type == SDL_EVENT_FINGER_DOWN && !finger_down) {
+                        finger = e.tfinger.fingerID, finger_down = true;
+                        finger_x = e.tfinger.x * float(win_pw);
+                        finger_y = e.tfinger.y * float(win_ph);
+                        if (settings.pure_single_screen && settings.gpu && !menu_open) {
+                            ph::Rect mr{};
+                            bool mv = false;
+                            {
+                                std::lock_guard<std::mutex> lock(shared.pure_mutex);
+                                mr = shared.pure_minimap_rect;
+                                mv = shared.pure_minimap_visible;
+                            }
+                            if (map_peek_tap) {
+                                map_peek_tap = false;
+                                map_tap_consumed = true;
+                            } else if (mv && mr.contains(finger_x, finger_y)) {
+                                map_peek_tap = true;
+                                map_tap_consumed = true;
+                            }
+                        }
+                    }
                     if (!finger_down || e.tfinger.fingerID != finger) break;
                     finger_x = e.tfinger.x * float(win_pw);
                     finger_y = e.tfinger.y * float(win_ph);
-                    if (e.type == SDL_EVENT_FINGER_UP || e.type == SDL_EVENT_FINGER_CANCELED) finger_down = false;
+                    if (e.type == SDL_EVENT_FINGER_UP || e.type == SDL_EVENT_FINGER_CANCELED) {
+                        finger_down = false;
+                        map_tap_consumed = false;
+                    }
                     break;
                 }
                 case SDL_EVENT_GAMEPAD_ADDED:
@@ -1356,7 +1539,23 @@ int main(int argc, char** argv) {
                 case SDL_EVENT_GAMEPAD_REMOVED:
                     if (pad && SDL_GetGamepadID(pad) == e.gdevice.which) SDL_CloseGamepad(pad), pad = nullptr;
                     break;
-                case SDL_EVENT_GAMEPAD_BUTTON_DOWN: shared.pressed |= pad_button_bit(e.gbutton.button); break;
+                case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+                    if (e.gbutton.button == SDL_GAMEPAD_BUTTON_LEFT_STICK && settings.pure_single_screen && settings.gpu &&
+                        !menu_open) {
+                        map_key_down_ms = SDL_GetTicks();
+                    }
+                    shared.pressed |= pad_button_bit(e.gbutton.button);
+                    break;
+                case SDL_EVENT_GAMEPAD_BUTTON_UP:
+                    if (e.gbutton.button == SDL_GAMEPAD_BUTTON_LEFT_STICK && map_key_down_ms != 0) {
+                        const uint64_t held_ms = SDL_GetTicks() - map_key_down_ms;
+                        map_key_down_ms = 0;
+                        map_peek_hold = false;
+                        if (held_ms < 180)
+                            shared.pure_minimap_hidden.store(!shared.pure_minimap_hidden.load(std::memory_order_relaxed),
+                                                             std::memory_order_relaxed);
+                    }
+                    break;
 #ifndef __ANDROID__
                 case SDL_EVENT_MOUSE_BUTTON_DOWN:
                     if (testing) break;  // (a test run's input is its script's alone)
@@ -1364,7 +1563,27 @@ int main(int argc, char** argv) {
                         ph::MenuState ms = menu_state();
                         menu_done(ms, menu.click(e.button.x * density, e.button.y * density, float(win_pw), float(win_ph),
                                                  ui, ms));
+                    } else if (!menu.open && e.button.button == SDL_BUTTON_LEFT && settings.pure_single_screen &&
+                               settings.gpu) {
+                        const float cx = e.button.x * density, cy = e.button.y * density;
+                        ph::Rect mr{};
+                        bool mv = false;
+                        {
+                            std::lock_guard<std::mutex> lock(shared.pure_mutex);
+                            mr = shared.pure_minimap_rect;
+                            mv = shared.pure_minimap_visible;
+                        }
+                        if (map_peek_tap) {
+                            map_peek_tap = false;
+                            map_tap_consumed = true;
+                        } else if (mv && mr.contains(cx, cy)) {
+                            map_peek_tap = true;
+                            map_tap_consumed = true;
+                        }
                     }
+                    break;
+                case SDL_EVENT_MOUSE_BUTTON_UP:
+                    if (e.button.button == SDL_BUTTON_LEFT) map_tap_consumed = false;
                     break;
                 case SDL_EVENT_MOUSE_WHEEL:
                     if (testing) break;
@@ -1394,10 +1613,14 @@ int main(int argc, char** argv) {
                     bool layout_video = false;
                     if (k == SDL_SCANCODE_F11 || (k == SDL_SCANCODE_RETURN && (e.key.mod & SDL_KMOD_ALT))) {
                         set_fullscreen(!settings.fullscreen);
-                    } else if (k == SDL_SCANCODE_TAB) {  // swap the screen shown
-                        const bool was_both = settings.layout == Layout::Both;
-                        settings.layout = settings.layout == Layout::Bottom ? Layout::Top : Layout::Bottom;
-                        layout_video = settings.wide && was_both;
+                    } else if (k == SDL_SCANCODE_TAB) {  // swap the screen shown, or minimap toggle/peek in pure single screen
+                        if (settings.pure_single_screen && settings.gpu) {
+                            map_key_down_ms = SDL_GetTicks();
+                        } else {
+                            const bool was_both = settings.layout == Layout::Both;
+                            settings.layout = settings.layout == Layout::Bottom ? Layout::Top : Layout::Bottom;
+                            layout_video = settings.wide && was_both;
+                        }
                     } else if (k == SDL_SCANCODE_F2) {  // both screens, stacked
                         settings.layout = settings.layout == Layout::Both ? Layout::Bottom : Layout::Both;
                         layout_video = settings.wide;
@@ -1416,6 +1639,17 @@ int main(int argc, char** argv) {
                         shared.state_load = kResumeSlot;
                     }
                     publish(layout_video);
+                    break;
+                }
+                case SDL_EVENT_KEY_UP: {
+                    if (e.key.scancode == SDL_SCANCODE_TAB && map_key_down_ms != 0) {
+                        const uint64_t held_ms = SDL_GetTicks() - map_key_down_ms;
+                        map_key_down_ms = 0;
+                        map_peek_hold = false;
+                        if (held_ms < 180)
+                            shared.pure_minimap_hidden.store(!shared.pure_minimap_hidden.load(std::memory_order_relaxed),
+                                                             std::memory_order_relaxed);
+                    }
                     break;
                 }
                 default: break;
@@ -1467,6 +1701,14 @@ int main(int argc, char** argv) {
             if (settings.wide != on || (on && settings.wide_mode != mode))
                 settings.wide = on, settings.wide_mode = mode, changed = video = true;
         }
+        if (const int want = ph::pad::pure_single_screen.exchange(-1); want >= 0 && (want != 0) != settings.pure_single_screen)
+            settings.pure_single_screen = want != 0, changed = video = true;
+        if (const int want = ph::pad::pure_minimap.exchange(-1); want >= 0 && (want != 0) != settings.pure_minimap)
+            settings.pure_minimap = want != 0, changed = true;
+        if (map_key_down_ms != 0 && SDL_GetTicks() - map_key_down_ms >= 180) map_peek_hold = true;
+        shared.pure_map_peek.store(settings.pure_single_screen && settings.gpu && settings.pure_minimap &&
+                                       (map_peek_hold || map_peek_tap),
+                                   std::memory_order_relaxed);
         if (const int want = ph::pad::textures.exchange(-1); want >= 0 && want <= 2 && want != settings.textures)
             settings.textures = want, changed = video = true;
         if (const int want = ph::pad::fixes.exchange(-1); want >= 0 && want <= 3 && want != settings.fixes)
@@ -1495,22 +1737,34 @@ int main(int argc, char** argv) {
         bool down = !menu_open && (SDL_GetMouseState(&mx, &my) & SDL_BUTTON_LMASK) && SDL_GetMouseFocus() == window;
         mx *= density, my *= density;  // (window coordinates to pixels)
         if (finger_down && !menu_open) down = true, mx = finger_x, my = finger_y;
-        const int wide_extra = settings.wide ? shared.wide_extra.load() : 0, wide_layer = shared.wide_layer.load();
-        const bool dual_wide = wide_extra > 0 && settings.layout == Layout::Both;
-        const ph::Views views =
+        const bool pure = settings.pure_single_screen && settings.gpu;
+        const int wide_extra = (pure || settings.wide) ? shared.wide_extra.load() : 0, wide_layer = shared.wide_layer.load();
+        const bool dual_wide = !pure && wide_extra > 0 && settings.layout == Layout::Both;
+        ph::Views views =
             ph::compute_views(float(win_pw), float(win_ph), settings.layout, settings.stretch, wide_extra, wide_layer, dual_wide);
+        bool pure_crop_256 = false;
+        if (pure) {
+            std::lock_guard<std::mutex> lock(shared.pure_mutex);
+            views.top_shown = false;
+            views.bottom_shown = shared.pure_bottom_rect.w > 0.0f;
+            views.bottom = shared.pure_bottom_rect.w > 0.0f ? shared.pure_bottom_rect
+                                                            : ph::Rect{0.0f, 0.0f, float(win_pw), float(win_ph)};
+            pure_crop_256 = shared.pure_bottom_crop_256;
+        }
         bool touching = false;
-        if (down && views.bottom_shown && views.bottom.contains(mx, my) && views.bottom.w > 0) {
+        if (down && !map_tap_consumed && !map_peek_hold && !map_peek_tap && views.bottom_shown &&
+            views.bottom.contains(mx, my) && views.bottom.w > 0) {
             touching = true;
             int tx = 0, ty = 0;
             std::array<ph::HudMove, 32> hud{};
             int hud_count = 0;
-            if (wide_layer == 1 && wide_extra) {
+            const int touch_extra = pure_crop_256 ? 0 : ((dual_wide || wide_layer == 1) ? wide_extra : 0);
+            if (touch_extra > 0 && wide_layer == 1) {
                 std::lock_guard<std::mutex> lock(shared.hud_mutex);
                 hud = shared.hud;
                 hud_count = shared.hud_count;
             }
-            ph::to_ds(views.bottom, (dual_wide || wide_layer == 1) ? wide_extra : 0, mx, my, tx, ty, hud.data(), hud_count);
+            ph::to_ds(views.bottom, touch_extra, mx, my, tx, ty, hud.data(), hud_count);
             shared.touch_x = tx;
             shared.touch_y = ty;
         }

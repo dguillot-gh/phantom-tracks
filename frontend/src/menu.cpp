@@ -25,8 +25,8 @@ std::vector<const AchievementView*> filtered_achievements(const AchievementsSnap
     return out;
 }
 
-enum RowId { kScreen, kRenderer, kResolution, kTextures, kFixes, kPicture, kHdText, kSize, kWide, kFps, kFullscreen, kStick, kLanguage,
-             kContinue, kQuit, kRowCount };
+enum RowId { kScreen, kRenderer, kResolution, kTextures, kFixes, kPicture, kHdText, kSize, kWide, kPureSingle, kPureMinimap,
+             kFps, kFullscreen, kStick, kLanguage, kContinue, kQuit, kRowCount };
 constexpr int kScales[] = {2, 4, 6, 8};
 constexpr int kUsaLanguages[] = {-1, 1, 2, 5};        // Auto, English, French, Spanish (AZEE)
 constexpr int kEurLanguages[] = {-1, 1, 2, 3, 4, 5};  // Auto, English, French, German, Italian, Spanish (AZEP)
@@ -74,6 +74,9 @@ Menu::Geometry Menu::geometry(const MenuState& s, float win_w, float win_h, floa
     r[kHdText] = {"HD text", {"Off", "On"}, s.hd_text ? 1 : 0, {true, true}, {}, {}};
     r[kSize] = {"Picture size", {"Fit", "Stretch"}, s.stretch ? 1 : 0, {true, true}, {}, {}};
     r[kWide] = {"Widescreen (test)", {"4:3", "16:9"}, s.wide && s.gpu ? 1 : 0, {true, s.gpu}, {}, {}};
+    r[kPureSingle] = {"Pure single screen", {"Off", "On"}, s.pure_single_screen && s.gpu ? 1 : 0, {true, s.gpu}, {}, {}};
+    const bool minimap_ok = s.pure_single_screen && s.gpu;
+    r[kPureMinimap] = {"Corner minimap", {"Off", "On"}, minimap_ok && s.pure_minimap ? 1 : 0, {true, minimap_ok}, {}, {}};
     r[kFps] = {"FPS counter", {"Off", "Top L", "Top R", "Bot L", "Bot R"}, s.fps ? s.fps_corner + 1 : 0,
                {true, true, true, true, true}, {}, {}};
     r[kFullscreen] = {"Fullscreen", {"Off", "On"}, s.fullscreen ? 1 : 0, {true, true}, {}, {}};
@@ -175,6 +178,14 @@ MenuResult Menu::choose(int row, int choice, MenuState& s) {
         case kWide:
             if (choice == 1 && !s.gpu) return MenuResult::None;
             s.wide = choice == 1;
+            break;
+        case kPureSingle:
+            if (choice == 1 && !s.gpu) return MenuResult::None;
+            s.pure_single_screen = choice == 1;
+            break;
+        case kPureMinimap:
+            if (choice == 1 && !(s.pure_single_screen && s.gpu)) return MenuResult::None;
+            s.pure_minimap = choice == 1;
             break;
         case kFps:
             s.fps = choice != 0;

@@ -176,6 +176,8 @@ final class PhMenu {
             PhInput.nativeSetCompute(false);
             PhInput.nativeSetVideo(false, 1);
             PhInput.nativeSetWide(0);
+            PhInput.nativeSetPureSingleScreen(false);
+            pad.setPureSingleScreen(false);
             pad.setWide(0);
             refresh();
         }, new boolean[] {true, true, true});  // (each GPU choice restarts, so a failed start this run is no reason to grey it)
@@ -243,6 +245,28 @@ final class PhMenu {
             pad.setWide(mode);
             refresh();
         }, new boolean[] {true, wideAvailable, wideAvailable});
+        final boolean pureSingle = wideAvailable && prefs.getBoolean("pure_single_screen", false);
+        toggle(list, "Pure Single-Screen Mode", "Fills 100% of any viewport (4:3 to 32:9, portrait, split-screen) with "
+                + "dynamic Hor+ FOV, +10% frustum margin, floating dialogue hints, and stitched boss cameras.",
+                pureSingle, on -> {
+                    final boolean enable = wideAvailable && on;
+                    prefs.edit().putBoolean("pure_single_screen", enable).apply();
+                    PhInput.nativeSetPureSingleScreen(enable);
+                    pad.setPureSingleScreen(enable);
+                    if (wideAvailable) {
+                        close();
+                        activity.restartWithResume();
+                        return;
+                    }
+                    refresh();
+                });
+        if (pureSingle) {
+            toggle(list, "Corner minimap", "Shows the cropped map in the top-right corner during gameplay. Tap it to "
+                    + "peek enlarged.", prefs.getBoolean("pure_minimap", true), on -> {
+                        prefs.edit().putBoolean("pure_minimap", on).apply();
+                        PhInput.nativeSetPureMinimap(on);
+                    });
+        }
         toggle(list, "Analog stick", "In place of the D-pad, like the 3DS's circle pad: Link walks the way you push it, "
                 + "running at the rim. A controller's left stick does the same.", pad.stickMode(), pad::setStickMode);
         row(list, "Move and resize controls", () -> {

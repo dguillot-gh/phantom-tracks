@@ -92,6 +92,14 @@ extern "C" JNIEXPORT void JNICALL Java_com_phrecomp_ph_PhInput_nativeSetWide(JNI
     ph::pad::wide_mode.store(std::clamp(int(mode), 0, 2));
 }
 
+extern "C" JNIEXPORT void JNICALL Java_com_phrecomp_ph_PhInput_nativeSetPureSingleScreen(JNIEnv*, jclass, jboolean on) {
+    ph::pad::pure_single_screen.store(on != JNI_FALSE ? 1 : 0);
+}
+
+extern "C" JNIEXPORT void JNICALL Java_com_phrecomp_ph_PhInput_nativeSetPureMinimap(JNIEnv*, jclass, jboolean on) {
+    ph::pad::pure_minimap.store(on != JNI_FALSE ? 1 : 0);
+}
+
 extern "C" JNIEXPORT void JNICALL Java_com_phrecomp_ph_PhInput_nativeSetStickMode(JNIEnv*, jclass, jboolean on) {
     ph::pad::stick_mode.store(on != JNI_FALSE ? 1 : 0);
 }

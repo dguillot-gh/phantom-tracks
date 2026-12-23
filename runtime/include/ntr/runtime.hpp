@@ -59,6 +59,7 @@ struct VideoSettings {
     int wide_extra = 0;              // OpenGL/Compute: extra 3D pixels on each side of the 256-wide picture, at 1x (widescreen);
                                      // the game's projection must be widened to match (cfie::aspect)
     bool dual_wide = false;          // OpenGL/Compute: with wide_extra, also widen Engine B and 256-wide display captures for stacked dual-screen
+    bool pure_single_screen = false; // Pure Single-Screen Mode: dynamic arbitrary aspect ratio, +10% frustum margin, no top screen
     bool hud_edges = false;          // OpenGL: the HUD's sprite clusters sit at the edges of the wide picture, not in the middle
     int hud_scale = 100;             // OpenGL: the HUD's size in percent
     bool hud_sides = false;          // with hud_edges: clusters in the HUD's top and bottom bands go to their side even
@@ -79,6 +80,9 @@ struct Frame {
     int wide_extra = 0;
     int wide_layer = 0;
     bool dual_wide = false;
+    bool top_dark = false;          // top screen BG0 backdrop color is near-black (blank / hint box / boss room)
+    bool top_has_content = false;   // top screen enables at least one BG or OBJ layer
+    bool wide_blocked = false;      // ortho-only 3D frame (e.g. title / UI cards) kept at 4:3
     // VideoSettings::hud_edges: the HUD's sprite clusters moved out to the wide picture's edges (DS pixels before the
     // move, and how far they moved): a touch on one belongs to the DS pixel it covers before the move.
     struct HudMove {

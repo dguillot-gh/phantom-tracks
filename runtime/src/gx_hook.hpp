@@ -19,6 +19,9 @@ extern int FfccWideExtra;
 // Dual-screen widescreen: when set with FfccWideExtra > 0, Engine B and 256-wide display captures also span
 // (256 + 2 * FfccWideExtra) pixels so stacked top+bottom 3D scenes stay widescreen without stretching.
 extern bool FfccDualWide;
+// Pure Single-Screen Mode: when set, GPU3D expands BoxTest frustum culling by +10% horizontally and avoids squeezing
+// full-screen ortho fade/skybox planes back to 4:3 so arbitrary aspect ratios never show void edges or pop-in.
+extern int FfccPureSingleScreen;
 // The HUD (engine A's sprite clusters at the screen's side edges): moved to the edges of the wide picture when
 // FfccHudEdges, and scaled by FfccHudScale percent about the screen's corner.
 extern int FfccHudEdges, FfccHudScale;
