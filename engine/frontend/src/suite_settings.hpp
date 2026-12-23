@@ -145,7 +145,9 @@ inline void restore_scoped_keys(const std::filesystem::path& shared_ini,
 // hud_safe_margin=0              # Extra HUD safe margin in logical px (notches / TV overscan)
 // enhanced_flex_font=0           # 0 = Off (Classic NFTR bitmap), 1 = Smooth SDF Flex Font
 //
-// [Phase 5: Audio / Extras]
-// remaster_enhanced_audio=0     # 0 = Classic, 1 = Enhanced audio pipeline
+// [Phase 5: 60 FPS Matrix Interpolation / Motion Vectors / Replay Clips]
+// enhanced_60fps_interp=0        # 0 = Off (Classic 30 Hz), 1 = 60 FPS gx_match matrix interpolation
+// interp_cut_threshold=4.0       # Camera translation jump threshold triggering snap to alpha=1.0
+// remaster_enhanced_audio=0      # 0 = Classic, 1 = Enhanced audio pipeline
 
 }  // namespace ntr::suite_cfg

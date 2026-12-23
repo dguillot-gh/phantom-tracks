@@ -13,6 +13,8 @@ add_library(ntr_remaster STATIC
   icon_baker.cpp
   remastered_hud_renderer.cpp
   flex_font.cpp
+  gx_interp.cpp
+  replay_recorder.cpp
 )
 
 target_include_directories(ntr_remaster PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

@@ -368,3 +368,8 @@ add_executable(test_remaster_phase4 ${NTR_ENGINE_DIR}/tests/test_remaster_phase4
 target_include_directories(test_remaster_phase4 PRIVATE ${NTR_REPO_DIR}/games/ph ${NTR_REPO_DIR}/games/st)
 target_link_libraries(test_remaster_phase4 PRIVATE ntr_remaster)
 add_test(NAME remaster_phase4 COMMAND test_remaster_phase4)
+
+# Phase 5 remaster stack: 60 FPS gx_match matrix interpolation, motion vectors, replay clips.
+add_executable(test_remaster_phase5 ${NTR_ENGINE_DIR}/tests/test_remaster_phase5.cpp)
+target_link_libraries(test_remaster_phase5 PRIVATE ntr_remaster)
+add_test(NAME remaster_phase5 COMMAND test_remaster_phase5)
