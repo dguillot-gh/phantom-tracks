@@ -1,0 +1,173 @@
+#include "remaster_tap.hpp"
+
+#include <array>
+#include <cstdlib>
+
+#include "NDS.h"
+#include "SPU.h"
+#include "runtime_internal.hpp"
+
+namespace melonDS {
+struct FfccSpuTapHooks {  // (SPU.cpp, patched in third_party/CMakeLists.txt)
+    void* ctx;
+    void (*write)(void* ctx, u32 addr, u32 val, u32 bytes);
+    void (*sample)(void* ctx, const SPUChannel* channels, u16 cnt, bool mute);
+};
+extern FfccSpuTapHooks FfccSpuTap;
+extern bool FfccAudioPerChannel;
+extern u32 FfccAudioMasterGainQ16;
+extern u32 FfccAudioChannelGainQ16[16];
+}  // namespace melonDS
+
+namespace ntr {
+
+namespace audio = pt::remaster::audio;
+
+namespace {
+audio::ReadRamFn ram_reader(melonDS::NDS& n) {
+    return [&n](uint32_t addr, void* dst, size_t size) {
+        audio::Arm7Memory m;
+        m.main = n.MainRAM, m.mainMask = n.MainRAMMask;
+        m.sharedWram = n.SWRAM_ARM7.Mem, m.sharedMask = n.SWRAM_ARM7.Mask;
+        m.wram = n.ARM7WRAM, m.wramMask = n.ARM7WRAMSize - 1;
+        return audio::readArm7Memory(m, addr, dst, size);
+    };
+}
+}  // namespace
+
+RemasterTap::RemasterTap(melonDS::NDS& nds)
+    : nds_(nds), melon_adapter_(ram_reader(nds)), native_adapter_(ram_reader(nds)) {
+    if (const char* e = std::getenv("NTR_AUDIO_CHECK")) check_ = e[0] == '1';
+}
+
+RemasterTap::~RemasterTap() {
+    if (check_)
+        log("enhanced audio: check: %llu samples, %llu channel differences from melonDS, writes %llu direct, %llu "
+            "tapped\n",
+            (unsigned long long)counts_.samples, (unsigned long long)counts_.differences, (unsigned long long)counts_.direct_writes,
+            (unsigned long long)counts_.tapped_writes);
+    hook(false);
+}
+
+void RemasterTap::hook(bool on) {
+    if (on == hooked_) return;
+    hooked_ = on;
+    melonDS::FfccSpuTap = {};
+    if (!on) return;
+    melonDS::FfccSpuTap.ctx = this;
+    melonDS::FfccSpuTap.write = [](void* self, u32 addr, u32 val, u32 bytes) {
+        RemasterTap& t = *static_cast<RemasterTap*>(self);
+        if (t.direct_) return;  // (the recompiled ARM7 gave it to the adapter itself)
+        t.counts_.tapped_writes++;
+        t.store(addr, val, bytes);
+    };
+    melonDS::FfccSpuTap.sample = [](void* self, const melonDS::SPUChannel* channels, u16 cnt, bool mute) {
+        static_cast<RemasterTap*>(self)->on_sample(channels, cnt, mute);
+    };
+}
+
+void RemasterTap::request(const audio::AudioRemasterConfig& config) {
+    std::lock_guard<std::mutex> g(lock_);
+    wanted_ = config;
+    changed_ = true;
+}
+
+void RemasterTap::set_native(bool on) {
+    if (on == native_) return;
+    native_ = on;
+    resync_ = true;
+}
+
+void RemasterTap::write(uint32_t addr, uint32_t value, uint32_t bytes) {
+    if (!hooked_ || !native_) return;
+    direct_ = true;
+    counts_.direct_writes++;
+    store(addr, value, bytes);
+}
+
+void RemasterTap::store(uint32_t addr, uint32_t value, uint32_t bytes) {
+    if (resync_) return;  // (the next sample takes over whatever the registers hold then)
+    engine_.beforeWrite();
+    if (bytes == 4) adapter().writeMmio32(addr, value);
+    else if (bytes == 2) adapter().writeMmio16(addr, uint16_t(value));
+    else adapter().writeMmio8(addr, uint8_t(value));
+}
+
+void RemasterTap::resync(const melonDS::SPUChannel* channels, uint16_t cnt) {
+    audio::SpuMasterState s;
+    s.soundCnt = cnt;
+    for (uint32_t i = 0; i < audio::kDsSpuChannelCount; i++) {
+        const melonDS::SPUChannel& c = channels[i];
+        audio::SpuChannelState& o = s.channels[i];
+        o.cnt = c.Cnt;
+        o.sourceAddr = c.SrcAddr;
+        o.timer = c.TimerReload;
+        o.loopStart = uint16_t(c.LoopPos >> 2);
+        o.length = c.Length >> 2;
+        o.position = c.Pos;
+        o.timerCount = c.Timer;
+        const bool held = o.format() == audio::SpuSampleFormat::PsgOrNoise;
+        if (c.KeyOn) o.position = held ? -1 : -3, o.timerCount = c.TimerReload;
+        else if (held && o.position > 0) o.position &= 7;
+    }
+    engine_.setSource(&adapter());
+    adapter().adopt(s);
+    resync_ = false;
+}
+
+void RemasterTap::on_sample(const melonDS::SPUChannel* channels, uint16_t cnt, bool mute) {
+    if (resync_) return resync(channels, cnt);
+    audio::SpuRegisterFile& a = adapter();
+    std::array<float, audio::kDsSpuChannelCount> gains;
+    for (size_t i = 0; i < gains.size(); i++)
+        gains[i] = melonDS::FfccAudioPerChannel ? float(melonDS::FfccAudioChannelGainQ16[i]) / 65536.0f : 1.0f;
+    a.setHostGains(float(melonDS::FfccAudioMasterGainQ16) / 65536.0f, gains);
+    a.setMuted(mute);
+    a.tick();
+    if (check_) compare(channels);
+    if (!native_) {
+        uint32_t running = 0;
+        for (uint32_t i = 0; i < audio::kDsSpuChannelCount; i++) running |= (channels[i].Cnt >> 31) << i;
+        melon_adapter_.followRunning(running);
+    }
+    engine_.tick();
+}
+
+void RemasterTap::compare(const melonDS::SPUChannel* channels) {
+    counts_.samples++;
+    for (uint32_t i = 0; i < audio::kDsSpuChannelCount; i++) {
+        const melonDS::SPUChannel& c = channels[i];
+        const audio::SpuChannelState& o = adapter().spuState().channels[i];
+        const bool held = o.format() == audio::SpuSampleFormat::PsgOrNoise;
+        bool same = c.Cnt == o.cnt && c.SrcAddr == o.sourceAddr && c.TimerReload == o.timer &&
+                    c.LoopPos == u32(o.loopStart) << 2 && c.Length == o.length << 2;
+        if (same && o.isRunning() && !c.KeyOn && !(held && i < 8))
+            same = c.Timer == o.timerCount && (held ? i >= 14 || (c.Pos & 7) == (o.position & 7) : c.Pos == o.position);
+        if (same) continue;
+        if (counts_.differences++ < 10)
+            log("enhanced audio: check: channel %u: melonDS cnt %08x pos %d timer %x, here cnt %08x pos %d timer %x\n", i,
+                c.Cnt, c.Pos, c.Timer, o.cnt, o.position, o.timerCount);
+    }
+}
+
+bool RemasterTap::end_frame(Host& host) {
+    const bool was_active = engine_.active();
+    if (was_active) {
+        const auto& sound = engine_.take();
+        const uint32_t channels = audio::channelCountForLayout(engine_.config().layout);
+        if (!sound.empty())
+            host.on_audio_enhanced(sound.data(), sound.size() / channels, int(engine_.config().outputSampleRate),
+                                   int(channels));
+    }
+    std::lock_guard<std::mutex> g(lock_);
+    if (changed_) {
+        changed_ = false;
+        engine_.configure(wanted_);
+        hook(engine_.active());
+        if (!was_active) resync_ = true;
+        if (engine_.active() != was_active) log("enhanced audio: %s\n", engine_.active() ? "on" : "off");
+    }
+    return was_active;
+}
+
+}  // namespace ntr

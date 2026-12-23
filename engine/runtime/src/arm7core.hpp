@@ -27,6 +27,9 @@ public:
     // Recompiled code could not go on, and melonDS's ARM7 has everything it needs to: this core must not run again.
     bool handed_over() const { return handed_over_; }
 
+    // Enhanced audio: gets the sound driver's register writes from the recompiled code.
+    void set_sound_tap(RemasterTap* tap) { sound_tap_ = tap; }
+
     // Save states (savestate.cpp). begin_save: puts the whole ARM7 -- its registers, and the real PCs of its parked
     // threads in place of their fibers' tokens -- into melonDS for a moment, so that its state is one the interpreter
     // could have saved. Only possible while the ARM7 waits in its idle thread's OS_Halt: false at other times. end_save
@@ -109,6 +112,7 @@ private:
     void report();
 
     RecompNDS& nds_;
+    RemasterTap* sound_tap_ = nullptr;
     const FunctionIndex& functions_;
     bool started_ = false;
     bool handed_over_ = false;

@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "../../../remaster/audio/audio_remaster_types.h"  // (enhanced audio's settings)
 #include "ntr/recomp.h"
 
 namespace ntr {
@@ -177,6 +178,11 @@ public:
     virtual bool on_frame(const Frame& frame) = 0;
     // Interleaved stereo samples at 48000 Hz produced during the last frame.
     virtual void on_audio(const int16_t* samples, size_t frames) {}
+    // Instead of on_audio while enhanced audio is on: interleaved float frames of 2, 6 or 8 channels (in SDL's order)
+    // at 48000 or 96000 Hz.
+    virtual void on_audio_enhanced(const float* samples, size_t frames, int rate, int channels) {
+        (void)samples, (void)frames, (void)rate, (void)channels;
+    }
     virtual void on_save(const uint8_t* data, size_t size) {}
     // The save state asked for with Runtime::request_save_state (empty: the game gave no moment to take it, see
     // there). Called on the game thread.
@@ -231,6 +237,8 @@ struct RuntimeOptions {
     int master_volume = 100;
     int music_volume = 100;
     int sfx_volume = 100;
+    // Enhanced audio (default off: melonDS's own sound, untouched).
+    pt::remaster::audio::AudioRemasterConfig audio;
     // Native subsystems (Track 2, opt-in): "melonds" (default), "compare", or "native".
     // Empty reads NTR_SCHED / NTR_SPI from the environment and defaults to "melonds".
     std::string sched_mode;
@@ -333,6 +341,8 @@ public:
         (void)music_percent;
         (void)sfx_percent;
     }
+    // Enhanced audio, from the next frame. Thread-safe.
+    virtual void set_enhanced_audio(const pt::remaster::audio::AudioRemasterConfig& config) { (void)config; }
 };
 
 // A save state's marks (Runtime::set_state_flags).

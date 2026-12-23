@@ -18,6 +18,7 @@
 #include "context_search.hpp"
 #include "gx_hook.hpp"
 #include "ntr/nitro.h"
+#include "remaster_tap.hpp"
 #include "runtime_internal.hpp"
 #include "sched_owner.hpp"
 #include "sched_shadow.hpp"
@@ -316,6 +317,7 @@ bool RuntimeImpl::load_state_now(std::string& error) {
     }
     loading_state = false;
     if (arm7_) arm7_->reset_for_load();
+    remaster_->state_loaded();
 
     for (u32& v : cpu.r) v = r.u32v();
     cpu.n = r.u32v(), cpu.z = r.u32v(), cpu.c = r.u32v(), cpu.v = r.u32v(), cpu.q = r.u32v(), cpu.cpsr_ctrl = r.u32v();

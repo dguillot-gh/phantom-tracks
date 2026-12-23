@@ -111,6 +111,7 @@ void log(const char* fmt, ...);
 
 class RuntimeImpl;
 class Arm7Core;
+class RemasterTap;
 
 // Services common to the ARM9 runtime and the recompiled ARM7 core (ntr_* C entry points dispatch through here).
 class GuestCore {
@@ -156,6 +157,7 @@ public:
     void set_audio_gains(int master_percent, int music_percent = 100, int sfx_percent = 100) override {
         audio_gain_.set_gains(master_percent, music_percent, sfx_percent);
     }
+    void set_enhanced_audio(const pt::remaster::audio::AudioRemasterConfig& config) override;
     unsigned render_between(double x) override;
     void set_layer_jobs(const LayerJob* jobs, int count) override {
         layer_jobs_.set(jobs, count, video_.renderer != Renderer::Software);
@@ -323,6 +325,7 @@ private:
     int touch_x_ = -1, touch_y_ = -1;
     std::vector<int16_t> audio_buf_;
     AudioGainController audio_gain_;
+    std::unique_ptr<RemasterTap> remaster_;
     uint64_t frames_ = 0;
     uint64_t interp_calls_ = 0, interp_steps_ = 0;
     struct InterpStat { u64 calls = 0, steps = 0; };

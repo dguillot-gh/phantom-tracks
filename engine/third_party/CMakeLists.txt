@@ -814,6 +814,18 @@ ffcc_patch(spu_src SPU.cpp "    leftoutput = ((s64)leftoutput * MasterVolume) >>
   "    if (FfccAudioMasterGainQ16 != 65536u) // ffcc patch (audio_gain)\n    {\n        leftoutput = FfccScaleAudio(leftoutput, FfccAudioMasterGainQ16);\n        rightoutput = FfccScaleAudio(rightoutput, FfccAudioMasterGainQ16);\n    }\n    leftoutput = ((s64)leftoutput * MasterVolume) >> 7;\n    rightoutput = ((s64)rightoutput * MasterVolume) >> 7;\n")
 ffcc_patch(spu_src SPU.cpp "    NDS.ScheduleEvent(Event_SPU, true, MixInterval, 0, MixInterval >> 1);\n}\n"
   "    if (!FfccSpuInner) NDS.ScheduleEvent(Event_SPU, true, MixInterval, 0, MixInterval >> 1);\n}\n")
+# Enhanced audio's tap (engine/runtime/src/remaster_tap.cpp): sees every register write before the SPU does, and the
+# channels after each output sample. It changes nothing; with no tap set, both are one test of a null pointer.
+ffcc_patch(spu_src SPU.cpp "int FfccSpuBatch = 1; // ffcc patch (spu_batch)\n"
+  "struct FfccSpuTapHooks // ffcc patch (enhanced audio)\n{\n    void* ctx;\n    void (*write)(void* ctx, u32 addr, u32 val, u32 bytes);\n    void (*sample)(void* ctx, const SPUChannel* channels, u16 cnt, bool mute);\n};\nFfccSpuTapHooks FfccSpuTap = {};\nint FfccSpuBatch = 1; // ffcc patch (spu_batch)\n")
+ffcc_patch(spu_src SPU.cpp "    BlipTimer += spucycles;\n"
+  "    if (FfccSpuTap.sample) FfccSpuTap.sample(FfccSpuTap.ctx, Channels.data(), Cnt, Mute); // ffcc patch (enhanced audio)\n    BlipTimer += spucycles;\n")
+ffcc_patch(spu_src SPU.cpp "void SPU::Write8(u32 addr, u8 val)\n{\n"
+  "void SPU::Write8(u32 addr, u8 val)\n{\n    if (FfccSpuTap.write) FfccSpuTap.write(FfccSpuTap.ctx, addr, val, 1); // ffcc patch (enhanced audio)\n")
+ffcc_patch(spu_src SPU.cpp "void SPU::Write16(u32 addr, u16 val)\n{\n"
+  "void SPU::Write16(u32 addr, u16 val)\n{\n    if (FfccSpuTap.write) FfccSpuTap.write(FfccSpuTap.ctx, addr, val, 2); // ffcc patch (enhanced audio)\n")
+ffcc_patch(spu_src SPU.cpp "void SPU::Write32(u32 addr, u32 val)\n{\n"
+  "void SPU::Write32(u32 addr, u32 val)\n{\n    if (FfccSpuTap.write) FfccSpuTap.write(FfccSpuTap.ctx, addr, val, 4); // ffcc patch (enhanced audio)\n")
 ffcc_write_patched(spu_src ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/SPU.cpp)
 # SPI.cpp: instant transfers to the touchscreen controller (device 2: touch and the mic). PH runs the SDK's
 # 8 kHz mic auto-sampler all game (~400 SPI bytes a frame, each a 128-cycle Event_SPITransfer the ARM7

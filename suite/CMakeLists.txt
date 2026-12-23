@@ -36,6 +36,7 @@ option(NTR_BUILD_LAUNCHER "Build the universal PC launcher (PhantomTracks)" ON)
 
 add_subdirectory(${NTR_ENGINE_DIR}/common common)
 add_subdirectory(${NTR_ENGINE_DIR}/third_party/texfilter texfilter)  # (the 3D texture filters: PC and Android)
+add_subdirectory(${NTR_ENGINE_DIR}/remaster/audio remaster_audio)  # (enhanced audio: PC and Android)
 add_subdirectory(${NTR_ENGINE_DIR}/recompiler recompiler)
 if(ANDROID)
   set(FFCC_BUILD_GAME ON CACHE BOOL "" FORCE)
