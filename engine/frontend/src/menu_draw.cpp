@@ -394,10 +394,17 @@ void Menu::draw(GlPresenter& gl, const MenuState& s, float win_w, float win_h, f
             gl.ui_text(g.rows.x + g.rows.w / 2, g.rows.y + g.rows.h / 2 - 16 * u, 24 * u,
                        tr("Coming soon", "Próximamente"), kBrass, 1);
             gl.ui_text(g.rows.x + g.rows.w / 2, g.rows.y + g.rows.h / 2 + 16 * u, 15 * u,
-                       tr("Trophies for this game are on the way.", "Los trofeos de este juego están en camino."),
+                       s.retro.here() ? tr("Or sign in to RetroAchievements in the Game tab.",
+                                           "O inicia sesión en RetroAchievements en la pestaña Juego.")
+                                      : tr("Trophies for this game are on the way.", "Los trofeos de este juego están en camino."),
                        kMuted, 1);
             help_title = tr("Trophies", "Trofeos");
-            help_body = tr("This game has no trophies yet.", "Este juego aún no tiene trofeos.");
+            help_body = s.retro.here()
+                            ? tr("This game has no trophies of its own yet. With a RetroAchievements account you can earn the ones it "
+                                 "has there.",
+                                 "Este juego aún no tiene trofeos propios. Con una cuenta de RetroAchievements puedes ganar los que "
+                                 "tiene ahí.")
+                            : tr("This game has no trophies yet.", "Este juego aún no tiene trofeos.");
         } else {
             // (the totals: three sizes on one line)
             const auto words = summary_words(snap);

@@ -39,6 +39,9 @@ For anyone who wants to join.
 - Widescreen (16:9 and 21:9) with Compute
 - HD dialogue text (vector font at screen resolution)
 - 67 offline achievements with a Trophies viewer (matching RetroAchievements set #14323)
+- **RetroAchievements**: sign in on the menu's Game tab and what you earn goes to your retroachievements.org account
+  (softcore: save states are fine). What is earned with no connection is sent later. While signed in, Trophies
+  shows the site's set
 - 12 save-state slots, plus Continue from where you quit
 - Language selector: English, French and Spanish, plus German and Italian on Europe dumps
 - Touch, keyboard and gamepad; mic and blow buttons

@@ -112,6 +112,36 @@ std::string binding_text(const ButtonMap& m, int ds, bool keys, const std::array
     return t;
 }
 
+// The RetroAchievements row's help: how it stands, then what it does.
+std::string retro_help(const RetroView& v) {
+    std::string t;
+    switch (v.state) {
+        case RetroView::SigningIn: t = tr("Connecting...", "Conectando..."); break;
+        case RetroView::Ready:
+            t = tr("Signed in as ", "Sesión iniciada como ") + v.user +
+                tr(". The Trophies tab shows the set.", ". La pestaña Trofeos muestra los logros.");
+            break;
+        case RetroView::UnknownRom:
+            t = tr("Signed in as ", "Sesión iniciada como ") + v.user +
+                tr(", but there is no set for this ROM. A patched ROM isn't on the site's list.",
+                   ", pero no hay logros para esta ROM. Una ROM parchada no está en la lista del sitio.");
+            break;
+        case RetroView::Offline: t = tr("No connection. It keeps trying.", "Sin conexión. Lo sigue intentando."); break;
+        case RetroView::Refused:
+            t = tr("The sign-in was refused. Check your name and password.",
+                   "No se aceptó el inicio de sesión. Revisa tu usuario y contraseña.");
+            break;
+        default: break;
+    }
+    if (!t.empty()) t += "\n\n";
+    if (v.waiting > 0)
+        t += tr("Waiting for a connection to be sent: ", "Esperando conexión para enviarse: ") + std::to_string(v.waiting) + "\n\n";
+    return t + tr("Earns this game's achievements on your retroachievements.org account (softcore, so save states are fine). "
+                  "Your password is only used to sign in and is not kept.",
+                  "Gana los logros de este juego en tu cuenta de retroachievements.org (softcore, así que puedes usar estados "
+                  "guardados). Tu contraseña solo se usa para iniciar sesión y no se guarda.");
+}
+
 void game_rows(const MenuState& s, std::vector<MenuRow>& out) {
     const bool ph = s.game == MenuGame::PhantomHourglass;
     {
@@ -216,6 +246,20 @@ void game_rows(const MenuState& s, std::vector<MenuRow>& out) {
                                 "Nivel general del audio del juego (0% silencia el sonido; 100% es el nivel de la DS)."));
         vol.section = tr("SOUND", "SONIDO");
         out.push_back(std::move(vol));
+    }
+    if (s.retro.here()) {
+        const bool in = s.retro.signed_in();
+        const std::string leave = tr("Sign out", "Cerrar sesión");
+        MenuRow r = action(kRowRetro, "game.retroachievements", "RetroAchievements", in ? leave : tr("Sign in", "Iniciar sesión"),
+                           retro_help(s.retro));
+        r.section = tr("ACHIEVEMENTS", "LOGROS");
+        if (in) {
+            r.danger = true;
+            r.confirm = tr("Sign out of RetroAchievements? What you earned stays on your account.",
+                           "¿Cerrar sesión en RetroAchievements? Lo que ganaste se queda en tu cuenta.");
+            r.confirm_verb = leave;
+        }
+        out.push_back(std::move(r));
     }
     if (ph) {
         MenuRow r = toggle(kRowShip, "ship.controls", tr("Ship controller controls", "Controles del barco con mando"),
@@ -1033,6 +1077,7 @@ MenuResult choose_row(int id, int c, MenuState& s) {
         case kRowSubtitles: s.subtitles = c == 1; break;
         case kRowMinimap: s.minimap = c == 1; break;
         case kRowLid: return MenuResult::PulseLid;
+        case kRowRetro: return s.retro.here() ? MenuResult::Retro : MenuResult::None;
         case kRowMinimapEdit:
             if (!s.minimap || s.layout == ntr::Layout::Both || s.layout == ntr::Layout::Single ||
                 s.layout == ntr::Layout::Auto)

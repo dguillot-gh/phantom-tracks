@@ -21,6 +21,7 @@
 
 #include "hd_text.hpp"
 #include "menu.hpp"
+#include "retro_ui.hpp"
 #include "menu_detail.hpp"
 #include "tr.hpp"
 #include "ui_text.hpp"
@@ -40,6 +41,15 @@ static int failures = 0;
 using namespace ntr;
 
 // The menu's text is measured with the game's font (Inter Bold), as in the game.
+// (what the sign-in form asks of SDL)
+extern "C" bool SDL_StartTextInput(SDL_Window*) { return true; }
+extern "C" bool SDL_StopTextInput(SDL_Window*) { return true; }
+extern "C" char* SDL_GetClipboardText(void) {
+    static char text[] = "p\xC3\xA1ss\r\n";
+    return text;
+}
+extern "C" void SDL_free(void*) {}
+
 namespace {
 std::vector<unsigned char> g_font_data;
 stbtt_fontinfo g_font;
@@ -92,6 +102,7 @@ MenuState full_state(MenuGame game) {
     s.build = "v1.0.0 (abc1234)";
     s.rom_name = game == MenuGame::SpiritTracks ? "USA (BKIE)" : "USA (AZEE)";
     s.fps_now = 59.8f;
+    s.retro.state = RetroView::SignedOut;
     s.achievements.total_count = 3;
     s.achievements.unlocked_count = 1;
     for (int i = 0; i < 3; i++) {
@@ -1094,6 +1105,56 @@ void button_words() {
     CHECK(key_word("A", true, s) == "Bottom" && pad_value("bind.pad.a") == "Bottom");
 }
 
+// RetroAchievements' sign-in form (retro_ui.hpp): typing, pasting, moving, and what it hands over.
+void retro_form() {
+    using Form = ntr::RetroForm;
+    using Did = Form::Did;
+    Form f;
+    const auto send = [&](SDL_Event& e, float x = 0, float y = 0) { return f.event(e, x, y, 1280, 720, 1); };
+    const auto text = [&](const char* t) {
+        SDL_Event e{};
+        e.type = SDL_EVENT_TEXT_INPUT, e.text.text = t;
+        return send(e);
+    };
+    const auto key = [&](SDL_Scancode c, SDL_Keycode k = 0, SDL_Keymod mod = 0) {
+        SDL_Event e{};
+        e.type = SDL_EVENT_KEY_DOWN, e.key.scancode = c, e.key.key = k, e.key.mod = mod;
+        return send(e);
+    };
+    const auto pad = [&](SDL_GamepadButton b) {
+        SDL_Event e{};
+        e.type = SDL_EVENT_GAMEPAD_BUTTON_DOWN, e.gbutton.button = uint8_t(b);
+        return send(e);
+    };
+    CHECK(text("a") == Did::Nothing);  // (closed: the event is the menu's)
+    f.open(nullptr);
+    CHECK(f.is_open());
+    text("Link\xC3\xB1"), key(SDL_SCANCODE_BACKSPACE);  // (a letter of two bytes goes whole)
+    CHECK(f.user() == "Link");
+    CHECK(key(SDL_SCANCODE_RETURN) == Did::Changed);  // to the password
+    CHECK(key(SDL_SCANCODE_RETURN) == Did::Changed);  // (empty: nothing is sent)
+    key(SDL_SCANCODE_V, SDLK_V, SDL_KMOD_LCTRL);
+    CHECK(f.password() == "p\xC3\xA1ss");  // (the pasted line's end is left out)
+    CHECK(f.view().dots == "****" && f.view().user == "Link");
+    key(SDL_SCANCODE_TAB), text("x");  // (a button takes no text)
+    CHECK(f.view().focus == Form::SignIn && f.password() == "p\xC3\xA1ss");
+    CHECK(pad(SDL_GAMEPAD_BUTTON_SOUTH) == Did::Send);
+    pad(SDL_GAMEPAD_BUTTON_DPAD_DOWN);
+    CHECK(pad(SDL_GAMEPAD_BUTTON_SOUTH) == Did::Closed);  // Cancel
+    SDL_Event click{};
+    click.type = SDL_EVENT_MOUSE_BUTTON_DOWN, click.button.button = SDL_BUTTON_LEFT;
+    CHECK(send(click, 640, 215 + 90) == Did::Changed && f.view().focus == Form::User);  // the name's field
+    CHECK(send(click, 5, 5) == Did::Changed && f.view().focus == Form::User);           // outside: nothing
+    text(std::string(200, 'a').c_str());
+    CHECK(f.user() == "Link");  // (too long)
+    SDL_Event up{};
+    up.type = SDL_EVENT_KEY_UP;
+    CHECK(send(up) == Did::Nothing);  // (a key let go still reaches the game)
+    CHECK(key(SDL_SCANCODE_ESCAPE) == Did::Closed);
+    f.close(nullptr);
+    CHECK(!f.is_open() && f.user().empty() && f.password().empty());
+}
+
 }  // namespace
 
 // The action prompt's small letters (crisp_bitmap): a stem is solid from edge to edge, with nothing half covered beside it.
@@ -1159,6 +1220,29 @@ void spanish_ui() {
     CHECK(build_rows(s, MenuTab::Game, MenuPage::Main, -1)[0].label == "Resume");
 }
 
+// The RetroAchievements row: only where it is there; signing out asks first; the site's trophies can't be reset here.
+void retro_row() {
+    const auto row = [](const MenuState& s) {
+        for (const MenuRow& r : build_rows(s, MenuTab::Game, MenuPage::Main))
+            if (r.id == kRowRetro) return r;
+        return MenuRow{};
+    };
+    for (const MenuGame game : {MenuGame::PhantomHourglass, MenuGame::SpiritTracks}) {
+        MenuState s{};
+        s.game = game;
+        CHECK(row(s).id == -1 && choose_row(kRowRetro, 0, s) == MenuResult::None);
+        s.retro.state = RetroView::SignedOut;
+        CHECK(row(s).verb == "Sign in" && !row(s).danger && choose_row(kRowRetro, 0, s) == MenuResult::Retro);
+        s.retro = {RetroView::Ready, "Alek", 2};
+        CHECK(row(s).verb == "Sign out" && row(s).danger);
+        CHECK(row(s).help.find("Signed in as Alek") != std::string::npos && row(s).help.find("sent: 2") != std::string::npos);
+        s.achievements.total_count = 3, s.achievements.unlocked_count = 1;
+        CHECK(!menu_detail::trophy_entries(s)[2].enabled);
+        s.retro.state = RetroView::SignedOut;
+        CHECK(menu_detail::trophy_entries(s)[2].enabled);
+    }
+}
+
 int main(int argc, char** argv) {
     load_font();
     if (argc == 3 && std::strcmp(argv[1], "--write") == 0) {
@@ -1176,6 +1260,8 @@ int main(int argc, char** argv) {
     old_rows_kept();
     choices();
     carried_rows();
+    retro_row();
+    retro_form();
     input();
     repeat();
     mouse();

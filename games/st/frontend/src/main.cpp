@@ -77,6 +77,7 @@
 #include "single_screen.hpp"
 #include "log_file.hpp"
 #include "minimap.hpp"
+#include "retro_ui.hpp"
 #include "ntr/rom.hpp"
 #include "ntr/runtime.hpp"
 #include "renderer_choice.hpp"
@@ -895,6 +896,16 @@ struct Shared {
         std::lock_guard<std::mutex> lock(note_mutex);
         return SDL_GetTicks() < note_until ? note : std::string();
     }
+    ntr::RetroAchievements retro;  // the player's RetroAchievements account
+#ifndef __ANDROID__
+    // Its sign-in form, as the game thread draws it.
+    std::mutex retro_form_mutex;
+    ntr::RetroFormView retro_form;
+    void show_retro_form(const ntr::RetroForm& form) {
+        std::lock_guard<std::mutex> lock(retro_form_mutex);
+        retro_form = form.view();
+    }
+#endif
 
     // The cartridge save memory as the game last wrote it.
     std::mutex save_mutex;
@@ -964,6 +975,7 @@ public:
         prompt_chooser_.reset(), prompt_ = {};
         shop_sel_.reset(), shop_reset(), menu_sel_.reset(), menu_yield_.reset();
         zelda_.reset(), zelda_out_ = {}, zelda_here_ = false;
+        s_.retro.restarted();
     }
 
     // Android, back from the background: the window has a new surface, and the presenter takes it (its old one is gone:
@@ -988,6 +1000,7 @@ public:
 
     bool on_frame(const ntr::Frame& frame) override {
         const uint64_t f = ++frames_;
+        if (rt_) s_.retro.tick(*rt_, !s_.sandboxed.load());  // (nothing is earned on the dev save)
         last_ = frame;
         have_last_ = true;
         if (frame.top && frame.bottom) {
@@ -2037,6 +2050,7 @@ public:
         if (!ok && why.rfind("made with another ROM", 0) == 0)
             why += ". Migrate in the launcher (Settings, Game files) brings its progress over";
 #endif
+        if (ok) s_.retro.restarted();
         if (slot == kResumeSlot) return s_.say(ok ? "Continued from where you left off" : "Could not continue: " + why);
         if (slot == kDebugSlot) return s_.say(ok ? "Debug state loaded" : "Debug state not loaded: " + why);
         if (slot == kTestSlot && test_is_dev_)
@@ -2811,6 +2825,7 @@ private:
             gl_->fill({x - 8 * ui, float(h) - size - 28 * ui, tw + 16 * ui, size + 16 * ui}, 0xC0000000);
             gl_->text(x, float(h) - size - 20 * ui, size, note, 0xFFFFFFFF);
         }
+        if (ntr::RetroToast t; s_.retro.toast(SDL_GetTicks(), t)) ntr::draw_retro_toast(*gl_, t, w, ui);
         if (s_.adventure_open.load())
             st::showcase::draw(*gl_, s_.adventure_art, showcase_uploaded_, showcase_, showcase_inv_, showcase_scene_, w,
                                h);
@@ -2895,6 +2910,8 @@ private:
                 std::lock_guard<std::mutex> lock(s_.dev_menu_mutex);
                 ms.dev = s_.dev_menu.dev;
             }
+            ms.retro = s_.retro.status();
+            if (ms.retro.state == ntr::RetroView::Ready && menu.on_tab(ntr::MenuTab::Trophies)) ms.achievements = s_.retro.snapshot();
             ms.game = ntr::MenuGame::SpiritTracks;
 #ifdef ST_BUILD_LABEL
             ms.build = ST_BUILD_LABEL;
@@ -2904,6 +2921,12 @@ private:
             const int layer = view.layout == Layout::Top ? 0 : 1;  // the screen the player looks at
             menu.draw(*gl_, ms, float(w), float(h), ui, menu_art_, SDL_GetTicks(),
                       [&](int slot, const ntr::Rect& r) { gl_->thumbnail(slot, layer, r); }, &menu_motion_);
+            ntr::RetroFormView form;
+            {
+                std::lock_guard<std::mutex> lock(s_.retro_form_mutex);
+                form = s_.retro_form;
+            }
+            ntr::RetroForm::draw(*gl_, form, float(w), float(h), ui);
         } else {
             menu_motion_ = {};
         }
@@ -2968,6 +2991,7 @@ private:
         };
         if (hold() && have_last_) {
             while (hold()) {
+                if (rt_) s_.retro.idle(*rt_);
                 if (gl_) draw(last_, false);
                 SDL_Delay(gl_ ? 1 : 16);
             }
@@ -4313,6 +4337,7 @@ int main(int argc, char** argv) {
     const bool zelda_ok = st::zelda::usable(known->game_code, known->revision);  // (Phantom Zelda: the USA release's)
     st::set_ptbr_glyph_remap(known->region && std::strstr(known->region, "PT-BR") != nullptr);
     ntr::GameCode code;
+    const std::string retro_hash = ntr::retro_rom_hash(rom);
     std::string error, module_rom;
     if (!ntr::load_game_module(module_path, code, module_rom, error)) return error_box(error), 1;
     // The clean, D-pad and D-pad + QoL ROMs share one recompiled game (known_roms.cpp): the module's ARM9 code decides
@@ -4508,6 +4533,17 @@ int main(int argc, char** argv) {
             return error_box("--warp: " + why), 2;
         dev_pick.warp = to, dev_pick.warp_room = warp_map_arg, dev_pick.warp_entrance = warp_entrance_arg;
     }
+    if (!read_only_save && !testing) {
+        ntr::RetroOptions ra;
+        ra.dir = data_dir / "retroachievements";
+        ra.rom_hash = retro_hash;
+        ra.version = NTR_RETRO_VERSION;
+        ra.http = ntr::retro_http();
+        ra.write = [](const fs::path& file, const std::vector<uint8_t>& bytes) { return write_file_atomic(file, bytes); };
+        ra.say = [&shared](const std::string& note) { shared.say(note, 4000); };
+        shared.retro.start(std::move(ra));
+        ntr::live_retro = &shared.retro;
+    }
     Host host(shared, window, audio, std::move(script), exit_after, unpaced);
     host.set_start_slot(migration.slot);
     // (a benchmark, --exit-after-frames without a script, may start from the resume state: --continue)
@@ -4645,6 +4681,7 @@ int main(int argc, char** argv) {
 #endif
 #ifndef __ANDROID__
     ntr::Menu menu;
+    ntr::RetroForm retro_form;  // (over the menu: RetroAchievements' name and password)
     // The minimap (minimap.hpp): the mouse on it, and its edit mode (the menu's "Move and resize minimap"), which holds
     // the game's input back as the open menu does.
     ntr::MapMouse map_mouse;
@@ -4760,6 +4797,8 @@ int main(int argc, char** argv) {
             ms.dev.flag_diff = ntr::game::dev_tools()->has_flag_diff();
             ms.dev.flag_changes = dev_pick.flag_changes;
         }
+        ms.retro = shared.retro.status();
+        if (ms.retro.state == ntr::RetroView::Ready && menu.on_tab(ntr::MenuTab::Trophies)) ms.achievements = shared.retro.snapshot();
         ms.game = ntr::MenuGame::SpiritTracks;
 #ifdef ST_BUILD_LABEL
         ms.build = ST_BUILD_LABEL;
@@ -4841,6 +4880,15 @@ int main(int argc, char** argv) {
         settings.button_icons = ms.button_icons;
         settings.action_prompt = ms.action_prompt;
         settings.prompt_style = ms.prompt_style;
+        if (r == ntr::MenuResult::Retro) {  // signs out, or opens the sign-in form over the menu
+            if (shared.retro.status().signed_in()) {
+                shared.retro.sign_out();
+                shared.say("Signed out of RetroAchievements");
+            } else {
+                retro_form.open(window);
+                shared.show_retro_form(retro_form);
+            }
+        }
         if (r == ntr::MenuResult::PulseLid) {  // "Close and open": back to the game, the DS shut for a moment
             menu.open = false;
             ntr::pulse_lid_close();
@@ -5162,6 +5210,17 @@ int main(int argc, char** argv) {
                                                 shared.adventure_open.load() || shared.menu_bar_open.load(),
                                                 shared.held_buttons.load());
         while (SDL_PollEvent(&e)) {
+#ifndef __ANDROID__
+            // RetroAchievements' sign-in form: the keyboard, the mouse and the gamepad are its own while it is open.
+            if (retro_form.is_open() && !testing) {
+                using Did = ntr::RetroForm::Did;
+                const Did did = retro_form.event(e, e.button.x * density, e.button.y * density, float(win_pw), float(win_ph), ui);
+                if (did == Did::Send) shared.retro.sign_in(retro_form.user(), retro_form.password());
+                if (did == Did::Send || did == Did::Closed || !menu.open) retro_form.close(window);
+                shared.show_retro_form(retro_form);
+                if (did != Did::Nothing) continue;
+            }
+#endif
             switch (e.type) {
                 case SDL_EVENT_QUIT: request_quit(); break;
                 case SDL_EVENT_TERMINATING: shared.quit = true; break;  // (no time left for anything)
@@ -5572,7 +5631,7 @@ int main(int argc, char** argv) {
 #ifndef __ANDROID__
         // The menu: a direction held on a gamepad (the D-pad by the map, or the left stick) moves its choice, again and
         // again while it is held (a press let go between two looks still counts once).
-        if (menu.open && !testing) {
+        if (menu.open && !testing && !retro_form.is_open()) {
             uint32_t dirs = 0;
             for (SDL_Gamepad* p : pads) dirs |= gamepad_buttons(p, false, settings.buttons);
             const int want = (dirs & ntr::KeyUp) ? 1 : (dirs & ntr::KeyDown) ? 2 : (dirs & ntr::KeyLeft) ? 3
@@ -6382,6 +6441,7 @@ int main(int argc, char** argv) {
             SDL_RenderDebugText(renderer, 4, 4, text);
             SDL_SetRenderScale(renderer, 1, 1);
         }
+        if (ntr::RetroToast t; shared.retro.toast(SDL_GetTicks(), t)) shared.say("ACHIEVEMENT: " + t.title);
         if (const std::string note = shared.current_note(); !note.empty()) {  // "Saved to slot 3"
             const float k = std::max(1.0f, float(win_ph) / 360.0f);
             const float tw = 8.0f * float(note.size()), lw = float(win_pw) / k, lh = float(win_ph) / k;
@@ -6453,6 +6513,8 @@ int main(int argc, char** argv) {
 
     shared.quit = true;
     SDL_WaitThread(thread, nullptr);
+    ntr::live_retro = nullptr;
+    shared.retro.stop();
 #ifdef __ANDROID__
     if (lifecycle_watch_registered) SDL_RemoveEventWatch(watch_android_lifecycle, &shared);
 #endif

@@ -240,7 +240,8 @@ Fixed keys, both games, while the program menu is closed:
 In the program menu: arrows move and step values, Enter or Space chooses, Esc goes back, F1
 closes from anywhere, PageUp and PageDown change tab, Home and End jump to the ends. On Save
 States, S saves and L loads. On Trophies, S cycles the filter and Delete opens Icons and
-reset. The mouse hovers, clicks and scrolls there too. On a gamepad the menu follows your map:
+reset. The mouse hovers, clicks and scrolls there too. In RetroAchievements' sign-in form, Tab or up and down
+move, Ctrl+V pastes, Enter goes on and Esc cancels. On a gamepad the menu follows your map:
 A chooses, B goes back, Start closes, L and R change tab, X and Y save and load a state.
 
 The minimap can be dragged, resized by its corner or the wheel, and clicked to swap screens.
