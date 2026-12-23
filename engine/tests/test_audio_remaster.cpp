@@ -5,10 +5,13 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <vector>
 
 #include "adapters/native_arm7_spu_adapter.h"
 #include "remaster_audio_engine.h"
+#include "samples/sample_library.h"
 
 using namespace pt::remaster::audio;
 
@@ -425,6 +428,109 @@ void hand_over() {
 
 }  // namespace
 
+// A ROM with nothing but a sound archive of three samples: a short tone, a looped one, and a looped ADPCM one.
+std::vector<uint8_t> small_rom() {
+    std::vector<uint8_t> swar(0x3C + 12);
+    const auto set = [](std::vector<uint8_t>& b, size_t at, uint32_t v, int n) {
+        if (b.size() < at + size_t(n)) b.resize(at + size_t(n));
+        for (int i = 0; i < n; i++) b[at + size_t(i)] = uint8_t(v >> (8 * i));
+    };
+    set(swar, 0x38, 3, 4);
+    const auto tone = sine(2048, 384, 9000);  // 3000 Hz at 16 kHz
+    for (uint32_t n = 0; n < 3; n++) {
+        const size_t at = swar.size();
+        set(swar, 0x3C + n * 4, uint32_t(at), 4);
+        const uint32_t loop = n == 0 ? 0 : n == 1 ? 256 : 65, words = n == 2 ? 257 : 1024;
+        set(swar, at, n == 2 ? 2 : 1, 1), set(swar, at + 1, n != 0, 1), set(swar, at + 2, 16000, 2);
+        set(swar, at + 4, 0, 2), set(swar, at + 6, loop, 2), set(swar, at + 8, words - loop, 4);
+        for (uint32_t i = 0; i < words * 4; i += 2)
+            set(swar, at + 12 + i, n == 2 ? (i < 4 ? 0 : (i * 7919) & 0x7777) : uint16_t(tone[i / 2]), 2);
+    }
+    std::vector<uint8_t> rom(0x200);
+    const uint32_t sdat = 0x200, info = 0x40, fat = 0x80, file = 0xC0;
+    set(rom, 0x48, 0x100, 4), set(rom, 0x4C, 8, 4);
+    set(rom, 0x100, sdat, 4), set(rom, 0x104, uint32_t(sdat + file + swar.size()), 4);
+    set(rom, sdat, 0x54414453, 4);
+    set(rom, sdat + 0x18, info, 4), set(rom, sdat + 0x1C, 0x40, 4), set(rom, sdat + 0x20, fat, 4), set(rom, sdat + 0x24, 0x40, 4);
+    set(rom, sdat + info + 8 + 12, 0x28, 4);                                          // the list of wave archives,
+    set(rom, sdat + info + 0x28, 1, 4), set(rom, sdat + info + 0x2C, 0x30, 4);        // one of them,
+    set(rom, sdat + info + 0x30, 0, 2);                                               // in file 0
+    set(rom, sdat + fat + 12, file, 4), set(rom, sdat + fat + 16, uint32_t(swar.size()), 4);
+    set(rom, sdat + file - 1, 0, 1);
+    rom.insert(rom.end(), swar.begin(), swar.end());
+    return rom;
+}
+
+double level_at(const std::vector<float>& v, double hz, double rate) {
+    double a = 0, b = 0;
+    size_t n = v.size() / 2;
+    for (size_t i = 0; i < n; i++) {
+        const double w = 0.5 - 0.5 * std::cos(2 * kPi * double(i) / double(n));
+        a += w * v[i * 2] * std::cos(2 * kPi * hz * double(i) / rate), b += w * v[i * 2] * std::sin(2 * kPi * hz * double(i) / rate);
+    }
+    return 4 * std::sqrt(a * a + b * b) / double(n);
+}
+
+void better_samples() {
+    const auto rom = small_rom();
+    const auto list = romSamples(rom);
+    assert(list.size() == 3 && list[1].looped && list[1].loopSample() == 512 && list[2].loopSample() == 512);
+    assert(list[0].decode().size() == 2048 && list[2].decode().size() == 2048);
+    for (size_t cut : {size_t(0), size_t(0x100), size_t(0x250), size_t(0x300), rom.size() / 2})  // (damaged: no crash)
+        romSamples(std::span(rom).first(cut));
+
+    // The original's tone stays as it is; its overtone, which the original cannot hold, is added below it.
+    const BetterSample b = addOvertones(list[1]);
+    assert(b.ratio == 2 && b.looped && b.loopEnd == b.pcm.size() && (b.loopEnd - b.loopStart) % (1536 * 2) == 0);
+    std::vector<float> loop;
+    for (uint32_t i = b.loopStart; i < b.loopEnd; i++) loop.push_back(b.level * b.pcm[i] / 32767.0f), loop.push_back(0);
+    assert(near(level_at(loop, 3000, 32000), 9000 / 32768.0, 0.005));
+    const double jump = std::fabs(loop.front() - loop[loop.size() - 2]);
+    assert(jump < 0.3);  // (no more than the tone itself moves in a sample)
+
+    const std::atomic<bool> go{false}, stop{true};
+    assert(!SampleLibrary::make(rom, {true, {}}, stop));
+    const auto made = SampleLibrary::make(rom, {true, {}}, go);
+    assert(made->made == 3 && made->fromPack == 0 && made->bytes > 0);
+
+    // A note finds its better sample by what is in the console's memory, and keeps its pitch and its loop.
+    const auto play = [&](std::shared_ptr<const SampleLibrary> lib, uint32_t timer, uint64_t better) {
+        Machine m;
+        m.engine.mixer().setSamples(std::move(lib));
+        std::memcpy(m.ram.data(), list[1].data.data(), list[1].data.size());
+        m.note(0, 1, 1, timer, list[1].loopStart, list[1].length, 0);
+        auto v = m.run(16000);
+        assert(m.engine.mixer().notes == 1 && m.engine.mixer().betterNotes == better);
+        v.erase(v.begin(), v.begin() + 4000);
+        return v;
+    };
+    const uint32_t timer = 0x10000 - 1047;  // 16004 Hz
+    const double hz = kDsArm7ClockHz / 2.0 / 1047 * 384 / 2048;
+    const auto plain = play(nullptr, timer, 0), better = play(made, timer, 1);
+    assert(near(level_at(plain, hz, 48000), 9000 / 32768.0, 0.03) && near(level_at(better, hz, 48000), 9000 / 32768.0, 0.01));
+    assert(near(level_at(play(made, 0x10000 - 700, 1), hz * 1047 / 700, 48000), 9000 / 32768.0, 0.03));
+
+    // A pack: its WAV is played instead, a broken one is reported and left out.
+    namespace fs = std::filesystem;
+    const fs::path pack = fs::temp_directory_path() / "pt_audio_pack_test";
+    fs::remove_all(pack);
+    fs::create_directories(pack / "0");
+    std::vector<uint8_t> wav;
+    const auto put = [&](uint32_t v, int n) { while (n--) wav.push_back(uint8_t(v)), v >>= 8; };
+    put(0x46464952, 4), put(0, 4), put(0x45564157, 4), put(0x20746D66, 4), put(16, 4), put(1, 2), put(1, 2);
+    put(48000, 4), put(96000, 4), put(2, 2), put(16, 2), put(0x61746164, 4), put(6144 * 2, 4);
+    for (int i = 0; i < 6144; i++) put(uint16_t(int16_t(std::lround(9000 * std::sin(2 * kPi * 768 * i / 6144)))), 2);  // 6 kHz
+    std::ofstream(pack / "0" / "0001.wav", std::ios::binary).write(reinterpret_cast<char*>(wav.data()), std::streamsize(wav.size()));
+    std::ofstream(pack / "0" / "0000.wav", std::ios::binary) << "not a sound";
+    const auto lib = SampleLibrary::make(rom, {false, pack}, go);
+    assert(lib->fromPack == 1 && lib->made == 0 && lib->problems.size() == 1);
+    const auto packed = play(lib, timer, 1);
+    assert(level_at(packed, hz, 48000) < 0.01 && near(level_at(packed, hz * 2, 48000), 9000 / 32768.0, 0.02));
+    fs::remove_all(pack);
+    const auto gone = SampleLibrary::make(rom, {true, pack}, go);
+    assert(gone->made == 3 && gone->fromPack == 0 && gone->problems.size() == 1);
+}
+
 int main() {
     settings();
     off_does_nothing();
@@ -437,5 +543,6 @@ int main() {
     headphones();
     registers();
     hand_over();
+    better_samples();
     std::puts("audio_remaster: ok");
 }

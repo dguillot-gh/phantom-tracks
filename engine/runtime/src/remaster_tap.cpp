@@ -1,8 +1,13 @@
 #include "remaster_tap.hpp"
 
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdlib>
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <utility>
 
 #include "NDS.h"
 #include "SPU.h"
@@ -42,6 +47,7 @@ RemasterTap::RemasterTap(melonDS::NDS& nds)
 }
 
 RemasterTap::~RemasterTap() {
+    stop_making();
     if (check_)
         log("enhanced audio: check: %llu samples, %llu channel differences from melonDS, sound data: %llu compared, "
             "%llu different, writes %llu direct, %llu tapped\n",
@@ -49,7 +55,44 @@ RemasterTap::~RemasterTap() {
             (unsigned long long)counts_.data, (unsigned long long)counts_.data_differences,
             (unsigned long long)counts_.direct_writes,
             (unsigned long long)counts_.tapped_writes);
+    if (check_)
+        log("enhanced audio: check: %llu notes, %llu with a better sample\n", (unsigned long long)engine_.mixer().notes,
+            (unsigned long long)engine_.mixer().betterNotes);
     hook(false);
+}
+
+void RemasterTap::stop_making() {
+    stop_making_ = true;
+    if (maker_.joinable()) maker_.join();
+    stop_making_ = false;
+}
+
+void RemasterTap::make_samples(const audio::AudioRemasterConfig& config) {
+    if (!config.active() ||
+        (samples_made_ && samples_better_ == config.betterSamples && samples_pack_ == config.packDirectory))
+        return;
+    stop_making();
+    samples_made_ = true, samples_better_ = config.betterSamples, samples_pack_ = config.packDirectory;
+    made_.reset();
+    engine_.mixer().setSamples(nullptr);
+    const auto* cart = nds_.NDSCartSlot.GetCart();
+    if (!cart || !cart->GetROM() || (!config.betterSamples && config.packDirectory.empty())) return;
+    audio::SampleLibrary::Options options;
+    options.overtones = config.betterSamples;
+    options.pack = std::filesystem::path(std::u8string(config.packDirectory.begin(), config.packDirectory.end()));
+    const std::span<const uint8_t> rom(cart->GetROM(), cart->GetROMLength());  // (stays as long as this does)
+    maker_ = std::thread([this, rom, options] {
+        const auto start = std::chrono::steady_clock::now();
+        auto library = audio::SampleLibrary::make(rom, options, stop_making_);
+        if (!library) return;
+        const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+        log("enhanced audio: %zu samples improved, %zu from the pack, %.0f MB, %.1f s\n", library->made,
+            library->fromPack, double(library->bytes) / 1048576, took);
+        for (size_t i = 0; i < library->problems.size() && i < 20; i++)
+            log("enhanced audio: pack: %s; the ROM's own is played\n", library->problems[i].c_str());
+        std::lock_guard<std::mutex> g(lock_);
+        made_ = std::move(library);
+    });
 }
 
 void RemasterTap::hook(bool on) {
@@ -184,10 +227,16 @@ bool RemasterTap::end_frame(Host& host) {
         log("enhanced audio: check: the game plays its recorded mix: %d (0 no, 1 not known yet, 2 plain, 3 wide, 4 mono)\n",
             int(recorded_));
     }
-    std::lock_guard<std::mutex> g(lock_);
-    if (changed_) {
+    std::optional<audio::AudioRemasterConfig> next;
+    {
+        std::lock_guard<std::mutex> g(lock_);
+        if (changed_) next = wanted_;
         changed_ = false;
-        engine_.configure(wanted_);
+        if (made_) engine_.mixer().setSamples(std::move(made_)), made_ = nullptr;
+    }
+    if (next) {
+        make_samples(*next);
+        engine_.configure(*next);
         hook(engine_.active());
         if (!was_active) resync_ = true;
         if (engine_.active() != was_active) log("enhanced audio: %s\n", engine_.active() ? "on" : "off");

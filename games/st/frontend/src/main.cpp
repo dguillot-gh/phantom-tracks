@@ -5277,6 +5277,7 @@ int main(int argc, char** argv) {
     std::string warp_arg;          // --warp SCENE
     int warp_map_arg = 0, warp_entrance_arg = 0;
     int scale_arg = 0, fixes_arg = -1, language_arg = -2, filter_strength_arg = -1, master_volume_arg = -1, audio_mode_arg = -1, audio_rate_arg = -1;
+    std::string audio_pack_arg;  // --audio-pack <folder> (audio_pack_dir in settings.ini)
     for (int i = 1; i < argc; i++) {
         const std::string a = argv[i];
         const bool has = i + 1 < argc;
@@ -5321,6 +5322,7 @@ int main(int argc, char** argv) {
         else if (a == "--volume" && has) master_volume_arg = std::atoi(argv[++i]);
         else if (a == "--audio-mode" && has) audio_mode_arg = std::atoi(argv[++i]);
         else if (a == "--audio-rate" && has) audio_rate_arg = std::atoi(argv[++i]);
+        else if (a == "--audio-pack" && has) audio_pack_arg = argv[++i];
         else if (a == "--perf-log") perf_log_arg = true;
         else if (a == "--gx-probe") gx_probe_arg = true;
         else if (a == "--gx-check") gx_check_arg = true;
@@ -5548,6 +5550,7 @@ int main(int argc, char** argv) {
     if (master_volume_arg >= 0) settings.master_volume = std::clamp(master_volume_arg, 0, 100);
     if (audio_mode_arg >= 0) pt::remaster::audio::setAudioMode(settings.audio, audio_mode_arg);
     if (audio_rate_arg >= 0) settings.audio.outputSampleRate = audio_rate_arg >= 96000 ? 96000 : 48000;
+    if (!audio_pack_arg.empty()) settings.audio.packDirectory = audio_pack_arg;
     // The frame timing log (perf_log.hpp): always the summaries in perf.txt; the developer option (or --perf-log)
     // also writes them to the log, with every slow frame and melonDS's render time.
     // (--perf-log is for this run only, not saved. On Android the launcher's switch passes it: settings.ini's is not used.)

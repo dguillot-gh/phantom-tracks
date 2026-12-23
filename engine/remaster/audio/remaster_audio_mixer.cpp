@@ -3,6 +3,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
+
+#include "samples/sample_library.h"
 
 namespace pt::remaster::audio {
 namespace {
@@ -216,6 +219,9 @@ void RemasterAudioMixer::startVoice(uint32_t channel) {
     v.end = INT64_MAX;
     v.ring.fill(float(v.decoder.start(*source_, channel, hw.startPosition)) / 32768.0f);
     if (v.decoder.ended()) v.end = 0;
+    v.better = samples_ ? samples_->find(*source_, hw) : nullptr;
+    if (hw.format() != SpuSampleFormat::PsgOrNoise) notes++, betterNotes += v.better != nullptr;
+    v.origin = int64_t(hw.startPosition) - (hw.format() == SpuSampleFormat::ImaAdpcm ? 8 : 0);
     v.gains = busGains(channel);
 }
 
@@ -245,6 +251,23 @@ float RemasterAudioMixer::interpolate(uint32_t channel, int64_t i, double fracti
     float sum = 0;
     for (uint32_t k = 0; k < kSincTaps; k++) sum += row[k] * at(v, i + int64_t(k) - (kSincTaps / 2 - 1));
     return sum;
+}
+
+void RemasterAudioMixer::setSamples(std::shared_ptr<const SampleLibrary> samples) {
+    for (Voice& v : voices_) v.better = nullptr;
+    samples_ = std::move(samples);
+}
+
+float RemasterAudioMixer::betterAt(const Voice& v, double place) {
+    const BetterSample& b = *v.better;
+    const double x = place * b.ratio, whole = std::floor(x);
+    const auto value = [&](int64_t i) {
+        if (i < 0) return 0.0f;
+        if (b.looped && i >= b.loopEnd) i = b.loopStart + (i - b.loopStart) % (b.loopEnd - b.loopStart);
+        return i < int64_t(b.pcm.size()) ? float(b.pcm[size_t(i)]) / 32768.0f : 0.0f;
+    };
+    const int64_t i = int64_t(whole);
+    return b.level * cubicHermite(value(i - 1), value(i), value(i + 1), value(i + 2), float(x - whole));
 }
 
 // Pulses and noise are steps, not curves: the exact average of the steps over one output frame. Moves the voice on.
@@ -474,8 +497,10 @@ void RemasterAudioMixer::renderVoice(uint32_t channel, uint32_t frames) {
     const double step = hw.sampleRateHz() / config_.outputSampleRate;
     const bool held = hw.format() == SpuSampleFormat::PsgOrNoise && config_.interpolation != InterpolationMode::Nearest;
     // Sample data faster than the output: the average of points between two frames, against aliasing.
-    const uint32_t points =
-        config_.interpolation == InterpolationMode::Nearest ? 1 : std::clamp(uint32_t(std::ceil(step - 1e-9)), 1u, 16u);
+    const double density = step * (v.better ? v.better->ratio : 1.0);
+    const uint32_t points = config_.interpolation == InterpolationMode::Nearest && !v.better
+                                ? 1
+                                : std::clamp(uint32_t(std::ceil(density - 1e-9)), 1u, 32u);
     for (uint32_t f = 0; f < frames; f++) {
         if (v.index >= v.end) {
             v.last = 0;
@@ -486,7 +511,8 @@ void RemasterAudioMixer::renderVoice(uint32_t channel, uint32_t frames) {
             s = heldAverage(channel, step);
         } else {
             for (uint32_t k = 0; k < points; k++) {
-                s += interpolate(channel, v.index, v.fraction);
+                s += v.better ? betterAt(v, double(v.origin + v.index) + v.fraction)
+                              : interpolate(channel, v.index, v.fraction);
                 v.fraction += step / points;
                 const double whole = std::floor(v.fraction);
                 v.index += int64_t(whole), v.fraction -= whole;

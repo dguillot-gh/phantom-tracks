@@ -43,6 +43,7 @@ bool readAudioSetting(AudioRemasterConfig& c, std::string_view key, std::string_
     else if (key == "audio_layout") readName(v, kLayouts, c.layout);
     else if (key == "audio_interp") readName(v, kInterps, c.interpolation);
     else if (key == "audio_surround_reverb") readFloat(v, 0.0f, 1.0f, c.surroundReverbMix);
+    else if (key == "audio_samples") c.betterSamples = v != "original";
     else if (key == "audio_pack_dir") c.packDirectory = v;
     else return false;
     return true;
@@ -57,6 +58,7 @@ std::string writeAudioSettings(const AudioRemasterConfig& c) {
     s += std::string("audio_layout=") + kLayouts[int(c.layout)].name + "\n";
     s += std::string("audio_interp=") + kInterps[int(c.interpolation)].name + "\n";
     s += std::string("audio_surround_reverb=") + reverb + "\n";
+    s += std::string("audio_samples=") + (c.betterSamples ? "better" : "original") + "\n";
     s += "audio_pack_dir=" + c.packDirectory + "\n";
     return s;
 }

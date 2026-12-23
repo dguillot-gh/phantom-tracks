@@ -4,6 +4,7 @@ add_library(pt_remaster_audio STATIC
   remaster_audio_mixer.cpp
   remaster_audio_engine.cpp
   spu_register_file.cpp
+  samples/sample_library.cpp
   adapters/melon_spu_adapter.cpp
   adapters/native_arm7_spu_adapter.cpp)
 target_include_directories(pt_remaster_audio PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

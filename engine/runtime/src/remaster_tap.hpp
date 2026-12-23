@@ -4,13 +4,16 @@
 #pragma once
 
 #include <array>
+#include <atomic>
 #include <memory>
 #include <mutex>
+#include <thread>
 
 #include "adapters/melon_spu_adapter.h"
 #include "adapters/native_arm7_spu_adapter.h"
 #include "ntr/runtime.hpp"
 #include "remaster_audio_engine.h"
+#include "samples/sample_library.h"
 
 namespace melonDS {
 class NDS;
@@ -55,6 +58,8 @@ private:
     void resync(const melonDS::SPUChannel* channels, uint16_t cnt);
     void compare(const melonDS::SPUChannel* channels);
     void hook(bool on);
+    void make_samples(const pt::remaster::audio::AudioRemasterConfig& config);  // on a thread of its own
+    void stop_making();
 
     melonDS::NDS& nds_;
     pt::remaster::audio::MelonSpuAudioAdapter melon_adapter_;
@@ -67,6 +72,12 @@ private:
     bool changed_ = false;
 
     std::array<uint16_t, 2> capture_length_{};  // as written while listening (0: not seen)
+
+    std::thread maker_;
+    std::atomic<bool> stop_making_{false};
+    std::shared_ptr<const pt::remaster::audio::SampleLibrary> made_;  // (under lock_) ready for the mixer
+    bool samples_made_ = false, samples_better_ = false;               // what the library there is was made with
+    std::string samples_pack_;
 
     bool check_ = false;
     Counts counts_;

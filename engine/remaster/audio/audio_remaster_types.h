@@ -35,7 +35,8 @@ struct AudioRemasterConfig {
     float surroundMusicWidth = 0.30f;   // 0 = front speakers only
     float surroundReverbMix = 0.25f;    // ambience in the rear speakers
     float lfeCrossoverHz = 120.0f;
-    std::string packDirectory;          // kept for sample packs; nothing reads it yet
+    bool betterSamples = true;          // the ROM's own samples with the octaves they lack (samples/sample_library.h)
+    std::string packDirectory;          // a folder of WAV files to play instead of the ROM's samples ("": none)
 
     // Off, or "classic": the sound is melonDS's own, untouched.
     bool active() const { return enhanced && layout != ChannelLayout::Classic32k; }

@@ -5,6 +5,7 @@
 
 #include <array>
 #include <cstdint>
+#include <memory>
 #include <vector>
 
 #include "iaudio_source.h"
@@ -12,6 +13,9 @@
 namespace pt::remaster::audio {
 
 // Reads one channel's sample data the way the console steps through it, one sample per next().
+struct BetterSample;
+class SampleLibrary;
+
 class ChannelDecoder {
 public:
     // Goes to `position` (SpuChannelState::startPosition); returns the sample the console holds there.
@@ -39,6 +43,11 @@ public:
     void attachSource(const IAudioSource* source);
     // Forgets every voice and echo (the next render starts each playing channel where its source says).
     void reset();
+
+    // Better versions of the samples, for the notes that start from now on (null: none).
+    void setSamples(std::shared_ptr<const SampleLibrary> samples);
+
+    uint64_t notes = 0, betterNotes = 0;  // sample notes started, and those with a better sample (for tests and logs)
 
     void updateListener(const SpatialListener3D& listener) { listener_ = listener; }
     void setChannelEmitter(uint32_t channel, const SpatialEmitter3D& emitter) {
@@ -88,6 +97,8 @@ private:
         uint64_t generation = 0;
         bool on = false;
         ChannelDecoder decoder;
+        const BetterSample* better = nullptr;  // played instead of what the decoder gives; the timing stays the decoder's
+        int64_t origin = 0;                    // the better sample's place (in the original's samples) of index 0
         std::array<float, kRing> ring{};
         int64_t index = 0;    // the sample playing now, counted from the start
         double fraction = 0;  // and how far to the next
@@ -123,6 +134,7 @@ private:
     void decodeTo(uint32_t channel, int64_t index);
     float at(const Voice& v, int64_t i) const { return v.ring[size_t(i) & (kRing - 1)]; }
     float interpolate(uint32_t channel, int64_t index, double fraction);
+    static float betterAt(const Voice& v, double place);
     float heldAverage(uint32_t channel, double step);
     Gains busGains(uint32_t channel) const;
     bool playsRecording() const;
@@ -134,6 +146,7 @@ private:
 
     AudioRemasterConfig config_{};
     const IAudioSource* source_ = nullptr;
+    std::shared_ptr<const SampleLibrary> samples_;
     SpatialListener3D listener_{};
     std::array<SpatialEmitter3D, kDsSpuChannelCount> emitters_{};
     std::array<Voice, kDsSpuChannelCount> voices_{};
