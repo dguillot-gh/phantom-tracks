@@ -14,7 +14,7 @@ namespace ntr::remaster {
 
 struct InterpSettings {
     bool enhanced_60fps_interp = false;  // Default OFF (0.0 ms Classic overhead)
-    float interp_cut_threshold = 4.0f;   // Camera translation jump threshold
+    float interp_cut_threshold = 4.0f;   // Camera eye jump threshold (world units)
     float fov_cut_threshold = 0.15f;     // Projection FOV/scale jump threshold
     float draw_cliff_ratio = 0.45f;    // > 45% draw-count cliff triggers snap
     float snap_dist_sq = 4.0f;           // Per-object teleport guard (squared distance)
@@ -28,8 +28,15 @@ struct MotionVector {
     bool valid = false;
 };
 
-// Rigid matrix interpolation: lerp translation + Gram-Schmidt orthonormalized 3x3 rotation.
+// Matrix interpolation: lerp translation, Gram-Schmidt rotation, and the axes' lengths (scale) blended and kept.
+// alpha 0 / 1 return `a` / `b` exactly; sheared or mirrored-between matrices are blended element by element.
 Mat4 lerp_rigid_matrix(const Mat4& a, const Mat4& b, float alpha) noexcept;
+
+// A camera's eye in the world (view = [R | -R eye], R orthonormal). Its translation as loaded is not the eye: that moves
+// with every turn, by the eye's distance from the world's origin (see gx_match.hpp camera_cut).
+Vec3 view_eye(const Mat4& view) noexcept;
+// A camera between two: the eye in a straight line, the rotation blended.
+Mat4 lerp_view_matrix(const Mat4& a, const Mat4& b, float alpha) noexcept;
 
 // Double-buffered 60 FPS matrix interpolator with O(N) sorted merge-join and zero per-frame
 // steady-state heap allocations.
@@ -52,7 +59,7 @@ public:
     bool detectCameraCut() const noexcept;
 
     // Executes O(N) sorted merge-join interpolation into `out_scene`.
-    // Outputs interpolated camera focus point into `out_shadow_target` for 60 FPS shadow tracking.
+    // Outputs the interpolated camera's eye (world space) into `out_shadow_target` for 60 FPS shadow tracking.
     // Returns false in Classic mode (enhanced_60fps_interp == false) or when no scene is present.
     bool buildInterpolatedScene(float alpha,
                                 CapturedScene& out_scene,

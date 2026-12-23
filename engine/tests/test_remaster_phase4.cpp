@@ -1,3 +1,4 @@
+#undef NDEBUG  // (a Release test must still run the assertions)
 // Headless unit test for Phase 4 of the Phantom Tracks remaster stack:
 //   - PH & ST HUD state adapters (zero hardcoded hex offsets, safe fallback gating)
 //   - Non-destructive DS 2D BG/OAM culling (BG0 always untouched, priority <= 1 corner bounds)

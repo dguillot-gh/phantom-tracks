@@ -3,6 +3,7 @@
 // All melonDS headers are strictly isolated inside backends/melonds/.
 #pragma once
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <mutex>
@@ -65,10 +66,11 @@ private:
     static uint32_t computeCrc32(const uint8_t* data, size_t size) noexcept;
 
     melonDS::GPU* gpu_ = nullptr;
-    GameId game_id_ = GameId::Unknown;
-    uint32_t rom_crc32_ = 0;
-    bool caching_enabled_ = false;
-    bool has_interceptor_ = false;
+    // (atomic: read on the render thread without the lock, set from the menu's or the loader's)
+    std::atomic<GameId> game_id_{GameId::Unknown};
+    std::atomic<uint32_t> rom_crc32_{0};
+    std::atomic<bool> caching_enabled_{false};
+    std::atomic<bool> has_interceptor_{false};
 
     mutable std::mutex mutex_;
     TextureUploadInterceptor interceptor_;

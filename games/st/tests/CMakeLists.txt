@@ -364,3 +364,11 @@ add_test(NAME remaster_phase4 COMMAND test_remaster_phase4)
 add_executable(test_remaster_phase5 ${NTR_ENGINE_DIR}/tests/test_remaster_phase5.cpp)
 target_link_libraries(test_remaster_phase5 PRIVATE ntr_remaster)
 add_test(NAME remaster_phase5 COMMAND test_remaster_phase5)
+
+# The melonDS adapters' logic that needs no melonDS (backends/melonds): the scene capture, the HUD cull rule.
+add_executable(test_remaster_backend ${NTR_ENGINE_DIR}/tests/test_remaster_backend.cpp
+               ${NTR_REPO_DIR}/backends/melonds/melonds_scene_capture.cpp
+               ${NTR_REPO_DIR}/backends/melonds/melonds_2d_cull.cpp ${NTR_ENGINE_DIR}/runtime/src/gx_match.cpp)
+target_include_directories(test_remaster_backend PRIVATE ${NTR_REPO_DIR}/backends/melonds ${NTR_ENGINE_DIR}/runtime/src)
+target_link_libraries(test_remaster_backend PRIVATE ntr_remaster)
+add_test(NAME remaster_backend COMMAND test_remaster_backend)

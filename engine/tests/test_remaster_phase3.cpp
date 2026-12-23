@@ -1,3 +1,4 @@
+#undef NDEBUG  // (a Release test must still run the assertions)
 // Headless unit test for Phase 3 of the Phantom Tracks remaster stack:
 //   - CPU Mesh Subdivision & Surface Smoothing (level 0/1/2: 1x/4x/16x tris, zero degenerate tris)
 //   - Hard crease preservation (> 60 deg), UV seam preservation, kDrawSkinned safety
@@ -66,6 +67,19 @@ static void test_mesh_subdivider_levels_and_creases() {
     assert(subdivide_mesh_cpu(skinned, 1, kDefaultCreaseAngleDeg, out_skin));
     assert((out_skin.draw_flags & kDrawSkinned) != 0u);
     assert(count_degenerate_triangles(out_skin) == 0);
+}
+
+static void test_damaged_input_is_refused() {
+    SubdivMeshData bad = make_hard_corner_mesh(), out;
+    bad.indices[2] = 999;  // (past the vertices)
+    assert(!subdivide_mesh_cpu(bad, 1, kDefaultCreaseAngleDeg, out));
+
+    const fs::path file = fs::temp_directory_path() / "phantom_tracks_test_damaged.psm";
+    assert(write_subdiv_mesh_file(file, make_hard_corner_mesh()));
+    assert(read_subdiv_mesh_file(file, out));
+    fs::resize_file(file, fs::file_size(file) - 4);
+    assert(!read_subdiv_mesh_file(file, out));
+    fs::remove(file);
 }
 
 static void test_mesh_bake_pipeline_cache() {
@@ -158,6 +172,7 @@ static void test_billboard_replacer_and_zero_alloc() {
 
 int main() {
     test_mesh_subdivider_levels_and_creases();
+    test_damaged_input_is_refused();
     test_mesh_bake_pipeline_cache();
     test_billboard_replacer_and_zero_alloc();
     std::printf("test_remaster_phase3: all checks passed\n");

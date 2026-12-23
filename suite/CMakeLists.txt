@@ -113,6 +113,7 @@ if(ANDROID)
     ${NTR_ENGINE_SRC}/gles_compat.cpp ${NTR_ENGINE_SRC}/log_file.cpp ${NTR_ENGINE_SRC}/perf_log.cpp
     ${NTR_ENGINE_SRC}/cpu_info.cpp ${NTR_ENGINE_SRC}/button_map.cpp ${NTR_ENGINE_SRC}/touch_seq.cpp ${NTR_ENGINE_SRC}/quick_wheel.cpp ${NTR_ENGINE_SRC}/quick_wheel_draw.cpp ${NTR_ENGINE_SRC}/aim_hud.cpp ${NTR_ENGINE_SRC}/cannon_aim.cpp ${NTR_ENGINE_SRC}/stroke.cpp ${NTR_ENGINE_SRC}/item_aim.cpp ${NTR_ENGINE_SRC}/vehicle_input.cpp ${NTR_ENGINE_SRC}/touch_zones.cpp ${NTR_ENGINE_SRC}/vehicle_binds.cpp
   )
+  add_dependencies(ph_main ntr_backend_melonds)  # (not linked yet: so that CI compiles the adapters)
   target_include_directories(ph_main PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/ph_gen ${PH_DIR}/frontend/src ${NTR_ENGINE_SRC} ${NTR_ENGINE_DIR}/third_party/stb)
   target_compile_options(ph_main PRIVATE -O2)
   target_link_libraries(ph_main PRIVATE ntr_runtime ntr_common SDL3::SDL3-static android log EGL
@@ -159,6 +160,7 @@ if(ANDROID)
     ${NTR_ENGINE_SRC}/gles_compat.cpp ${NTR_ENGINE_SRC}/log_file.cpp ${NTR_ENGINE_SRC}/perf_log.cpp
     ${NTR_ENGINE_SRC}/cpu_info.cpp ${NTR_ENGINE_SRC}/button_map.cpp ${NTR_ENGINE_SRC}/touch_seq.cpp ${NTR_ENGINE_SRC}/quick_wheel.cpp ${NTR_ENGINE_SRC}/quick_wheel_draw.cpp ${NTR_ENGINE_SRC}/aim_hud.cpp ${NTR_ENGINE_SRC}/cannon_aim.cpp ${NTR_ENGINE_SRC}/stroke.cpp ${NTR_ENGINE_SRC}/item_aim.cpp ${NTR_ENGINE_SRC}/vehicle_input.cpp ${NTR_ENGINE_SRC}/touch_zones.cpp ${NTR_ENGINE_SRC}/vehicle_binds.cpp
   )
+  add_dependencies(st_main ntr_backend_melonds)  # (not linked yet: so that CI compiles the adapters)
   target_include_directories(st_main PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/st_gen ${ST_DIR}/frontend/src ${NTR_ENGINE_SRC} ${NTR_ENGINE_DIR}/third_party/stb)
   target_compile_options(st_main PRIVATE -O2)
   target_link_libraries(st_main PRIVATE ntr_runtime ntr_common SDL3::SDL3-static android log EGL

@@ -123,7 +123,7 @@ Mat4 compute_texel_snapped_shadow_vp(const Vec3& focus_world,
 
     const float inv_e = 1.0f / extent;
     const float z_range = (settings.far_plane - settings.near_plane);
-    const float inv_z = (std::fabs(z_range) > 1e-4f) ? (-2.0f / z_range) : -0.025f;
+    const float inv_z = (std::fabs(z_range) > 1e-4f) ? (2.0f / z_range) : 0.025f;  // (`forward` points away from the sun: depth grows with it)
     const float tz = -(settings.far_plane + settings.near_plane) / ((std::fabs(z_range) > 1e-4f) ? z_range : 80.0f);
 
     Mat4 out = Mat4::identity();

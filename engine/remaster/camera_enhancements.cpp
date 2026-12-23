@@ -57,7 +57,8 @@ void CameraEnhancer::applyToProjection(const Mat4& base_proj,
         scale_x *= merge_inv;
         scale_y *= merge_inv;
         // Shift column-major clip Y offset (m[9] corresponds to Y/W clip shift in projection).
-        out_proj.m[9] = (out_proj.m[9] - connected.merge_y_offset) * merge_inv;
+        // (Scaled with the rest of the row below.)
+        out_proj.m[9] -= connected.merge_y_offset;
     }
 
     // Column-major projection scaling: column 0 (X) and column 1 (Y).

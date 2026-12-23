@@ -95,6 +95,8 @@ inline constexpr HudCullRule build_safe_hud_cull_rule(HudMode mode,
     // Never mask bit 0 (BG0 = 3D)! Only allow BG1..BG3.
     rule.cull_bg_mask = static_cast<uint8_t>(requested_hud_bg_mask & 0x0Eu);
     rule.cull_sprites = true;
+    rule.max_obj_priority = 1;     // (as should_cull_oam_sprite: world sprites stay)
+    rule.hud_corners_only = true;
     rule.x0 = 0;
     rule.y0 = 0;
     rule.x1 = 256;

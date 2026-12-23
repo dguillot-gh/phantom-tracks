@@ -30,6 +30,31 @@ inline float dist_sq_translation(const Mat4& a, const Mat4& b) noexcept {
     return dx * dx + dy * dy + dz * dz;
 }
 
+// The lengths of a matrix's axes, and whether they are at right angles (no shear) and mirrored.
+struct AxisInfo {
+    float len[3] = {1.0f, 1.0f, 1.0f};
+    bool orthogonal = false;
+    bool mirrored = false;
+};
+
+AxisInfo axis_info(const Mat4& m) noexcept {
+    AxisInfo r{};
+    const float* x = m.m;
+    const float* y = m.m + 4;
+    const float* z = m.m + 8;
+    r.len[0] = std::sqrt(dot3(x[0], x[1], x[2], x[0], x[1], x[2]));
+    r.len[1] = std::sqrt(dot3(y[0], y[1], y[2], y[0], y[1], y[2]));
+    r.len[2] = std::sqrt(dot3(z[0], z[1], z[2], z[0], z[1], z[2]));
+    if (r.len[0] < 1e-5f || r.len[1] < 1e-5f || r.len[2] < 1e-5f) return r;
+    constexpr float kSkew = 0.01f;
+    r.orthogonal = std::fabs(dot3(x[0], x[1], x[2], y[0], y[1], y[2])) < kSkew * r.len[0] * r.len[1] &&
+                   std::fabs(dot3(y[0], y[1], y[2], z[0], z[1], z[2])) < kSkew * r.len[1] * r.len[2] &&
+                   std::fabs(dot3(z[0], z[1], z[2], x[0], x[1], x[2])) < kSkew * r.len[2] * r.len[0];
+    const float cx = x[1] * y[2] - x[2] * y[1], cy = x[2] * y[0] - x[0] * y[2], cz = x[0] * y[1] - x[1] * y[0];
+    r.mirrored = dot3(cx, cy, cz, z[0], z[1], z[2]) < 0.0f;
+    return r;
+}
+
 inline void copy_scene_reuse(const CapturedScene& src, CapturedScene& dst) {
     dst.clear();
     dst.vertices.insert(dst.vertices.end(), src.vertices.begin(), src.vertices.end());
@@ -69,37 +94,57 @@ inline void project_origin_ndc(const Mat4& model,
 
 Mat4 lerp_rigid_matrix(const Mat4& a, const Mat4& b, float alpha) noexcept {
     const float t = std::clamp(alpha, 0.0f, 1.0f);
+    if (t <= 0.0f) return a;
+    if (t >= 1.0f) return b;
+
     Mat4 out = Mat4::identity();
+    for (int i = 0; i < 16; ++i) out.m[i] = a.m[i] + (b.m[i] - a.m[i]) * t;
 
-    // Linear blend of upper-left 3x3 followed by Gram-Schmidt orthonormalization.
-    float c0x = a.m[0] + (b.m[0] - a.m[0]) * t;
-    float c0y = a.m[1] + (b.m[1] - a.m[1]) * t;
-    float c0z = a.m[2] + (b.m[2] - a.m[2]) * t;
+    const AxisInfo ia = axis_info(a), ib = axis_info(b);
+    // Sheared, flattened or mirrored on one side only: no rotation to blend, the element-wise blend stands.
+    if (!ia.orthogonal || !ib.orthogonal || ia.mirrored != ib.mirrored) return out;
 
-    float c1x = a.m[4] + (b.m[4] - a.m[4]) * t;
-    float c1y = a.m[5] + (b.m[5] - a.m[5]) * t;
-    float c1z = a.m[6] + (b.m[6] - a.m[6]) * t;
+    // Rotation: blend the unit axes, Gram-Schmidt; then the blended scale goes back on.
+    float c0[3], c1[3];
+    for (int i = 0; i < 3; ++i) {
+        const float a0 = a.m[i] / ia.len[0], b0 = b.m[i] / ib.len[0];
+        const float a1 = a.m[4 + i] / ia.len[1], b1 = b.m[4 + i] / ib.len[1];
+        c0[i] = a0 + (b0 - a0) * t;
+        c1[i] = a1 + (b1 - a1) * t;
+    }
+    if (dot3(c0[0], c0[1], c0[2], c0[0], c0[1], c0[2]) < 1e-4f) return out;  // (half a turn: no shortest way)
+    normalize3(c0[0], c0[1], c0[2]);
+    const float d01 = dot3(c0[0], c0[1], c0[2], c1[0], c1[1], c1[2]);
+    for (int i = 0; i < 3; ++i) c1[i] -= c0[i] * d01;
+    if (dot3(c1[0], c1[1], c1[2], c1[0], c1[1], c1[2]) < 1e-4f) return out;
+    normalize3(c1[0], c1[1], c1[2]);
+    const float side = ia.mirrored ? -1.0f : 1.0f;
+    const float c2[3] = {(c0[1] * c1[2] - c0[2] * c1[1]) * side, (c0[2] * c1[0] - c0[0] * c1[2]) * side,
+                         (c0[0] * c1[1] - c0[1] * c1[0]) * side};
+    float len[3];
+    for (int k = 0; k < 3; ++k) len[k] = ia.len[k] + (ib.len[k] - ia.len[k]) * t;
+    for (int i = 0; i < 3; ++i) {
+        out.m[i] = c0[i] * len[0];
+        out.m[4 + i] = c1[i] * len[1];
+        out.m[8 + i] = c2[i] * len[2];
+    }
+    return out;
+}
 
-    normalize3(c0x, c0y, c0z);
-    const float d01 = dot3(c0x, c0y, c0z, c1x, c1y, c1z);
-    c1x -= c0x * d01;
-    c1y -= c0y * d01;
-    c1z -= c0z * d01;
-    normalize3(c1x, c1y, c1z);
+Vec3 view_eye(const Mat4& v) noexcept {
+    const float tx = v.m[12], ty = v.m[13], tz = v.m[14];
+    return Vec3{-dot3(v.m[0], v.m[1], v.m[2], tx, ty, tz), -dot3(v.m[4], v.m[5], v.m[6], tx, ty, tz),
+                -dot3(v.m[8], v.m[9], v.m[10], tx, ty, tz)};
+}
 
-    // c2 = c0 x c1
-    const float c2x = c0y * c1z - c0z * c1y;
-    const float c2y = c0z * c1x - c0x * c1z;
-    const float c2z = c0x * c1y - c0y * c1x;
-
-    out.m[0] = c0x; out.m[1] = c0y; out.m[2] = c0z;
-    out.m[4] = c1x; out.m[5] = c1y; out.m[6] = c1z;
-    out.m[8] = c2x; out.m[9] = c2y; out.m[10] = c2z;
-
-    // Lerp translation.
-    out.m[12] = a.m[12] + (b.m[12] - a.m[12]) * t;
-    out.m[13] = a.m[13] + (b.m[13] - a.m[13]) * t;
-    out.m[14] = a.m[14] + (b.m[14] - a.m[14]) * t;
+Mat4 lerp_view_matrix(const Mat4& a, const Mat4& b, float alpha) noexcept {
+    const float t = std::clamp(alpha, 0.0f, 1.0f);
+    if (t <= 0.0f) return a;
+    if (t >= 1.0f) return b;
+    Mat4 out = lerp_rigid_matrix(a, b, t);
+    const Vec3 ea = view_eye(a), eb = view_eye(b);
+    const float ex = ea.x + (eb.x - ea.x) * t, ey = ea.y + (eb.y - ea.y) * t, ez = ea.z + (eb.z - ea.z) * t;
+    for (int i = 0; i < 3; ++i) out.m[12 + i] = -(out.m[i] * ex + out.m[4 + i] * ey + out.m[8 + i] * ez);
     return out;
 }
 
@@ -151,8 +196,12 @@ bool GxInterpolator::detectCameraCut() const noexcept {
         return true;
     }
 
-    // 1. Camera translation jump (> interp_cut_threshold).
-    const float cam_dist_sq = dist_sq_translation(prev_.view, curr_.view);
+    // 1. The camera's eye jumped (> interp_cut_threshold), or it turned by more than some 30 degrees.
+    const Vec3 e0 = view_eye(prev_.view), e1 = view_eye(curr_.view);
+    const float cam_dist_sq =
+        (e1.x - e0.x) * (e1.x - e0.x) + (e1.y - e0.y) * (e1.y - e0.y) + (e1.z - e0.z) * (e1.z - e0.z);
+    for (int i : {0, 1, 2, 4, 5, 6, 8, 9, 10})
+        if (std::fabs(curr_.view.m[i] - prev_.view.m[i]) > 0.5f) return true;
     const float cut_sq = settings_.interp_cut_threshold * settings_.interp_cut_threshold;
     if (cam_dist_sq > cut_sq) {
         return true;
@@ -208,11 +257,11 @@ bool GxInterpolator::buildInterpolatedScene(float alpha,
     motion_vectors_.clear();
 
     if (have_prev_ && !cut) {
-        out_scene.view = lerp_rigid_matrix(prev_.view, curr_.view, eff_alpha);
+        out_scene.view = lerp_view_matrix(prev_.view, curr_.view, eff_alpha);
     }
 
-    // Interpolated camera focus point keeps Phase 2 directional shadow frustum moving at 60 FPS.
-    out_shadow_target = Vec3{out_scene.view.m[12], out_scene.view.m[13], out_scene.view.m[14]};
+    // The interpolated camera's eye, in the world, keeps the directional shadow frustum moving at 60 FPS.
+    out_shadow_target = view_eye(out_scene.view);
 
     // O(N) sorted merge-join over prev_sorted_ and curr_sorted_.
     size_t ip = 0;

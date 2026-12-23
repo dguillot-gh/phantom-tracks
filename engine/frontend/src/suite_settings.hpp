@@ -107,7 +107,7 @@ inline void restore_scoped_keys(const std::filesystem::path& shared_ini,
 }
 
 // ---------------------------------------------------------------------------
-// Remaster stack configuration scaffold (Phases 1-5).
+// Remaster stack configuration scaffold (Phases 1-5): names only, nothing reads or writes these keys yet.
 // Every Enhanced toggle MUST remain defaulted to OFF (false / Classic / 0)
 // so Classic mode runs with 0.0 ms overhead and skips ROM Asset Cache baking.
 // ---------------------------------------------------------------------------

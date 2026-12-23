@@ -35,15 +35,16 @@ bool MelonDSSceneCapture::captureFrame(CapturedScene& out_scene) {
     ntr::gx::Camera cam{};
     if (ntr::gx::scene_camera(*latest_entries_, cam)) {
         out_scene.camera_valid = true;
+        // (The DS draws p at p r + t, a row vector: its row i is this column-major matrix's column i.)
         out_scene.view = Mat4::identity();
         out_scene.view.m[0] = static_cast<float>(cam.r[0][0]);
-        out_scene.view.m[1] = static_cast<float>(cam.r[1][0]);
-        out_scene.view.m[2] = static_cast<float>(cam.r[2][0]);
-        out_scene.view.m[4] = static_cast<float>(cam.r[0][1]);
+        out_scene.view.m[1] = static_cast<float>(cam.r[0][1]);
+        out_scene.view.m[2] = static_cast<float>(cam.r[0][2]);
+        out_scene.view.m[4] = static_cast<float>(cam.r[1][0]);
         out_scene.view.m[5] = static_cast<float>(cam.r[1][1]);
-        out_scene.view.m[6] = static_cast<float>(cam.r[2][1]);
-        out_scene.view.m[8] = static_cast<float>(cam.r[0][2]);
-        out_scene.view.m[9] = static_cast<float>(cam.r[1][2]);
+        out_scene.view.m[6] = static_cast<float>(cam.r[1][2]);
+        out_scene.view.m[8] = static_cast<float>(cam.r[2][0]);
+        out_scene.view.m[9] = static_cast<float>(cam.r[2][1]);
         out_scene.view.m[10] = static_cast<float>(cam.r[2][2]);
         out_scene.view.m[12] = static_cast<float>(cam.t[0]);
         out_scene.view.m[13] = static_cast<float>(cam.t[1]);
@@ -57,12 +58,14 @@ bool MelonDSSceneCapture::captureFrame(CapturedScene& out_scene) {
     }
 
     // Partition the GX stream into chunks using gx_match::chunks() and record draw call metadata.
+    instance_counts_.clear();
     const auto gx_chunks = ntr::gx::chunks(*latest_entries_);
     for (uint32_t i = 0; i < static_cast<uint32_t>(gx_chunks.size()); ++i) {
         const auto& ch = gx_chunks[i];
         CapturedDrawCall dc{};
         dc.key.mesh_hash = ch.shape != 0 ? ch.shape : ch.key;
-        dc.key.instance_idx = i;
+        // Counted per mesh, not the place in the stream: one object more or less must not rename all those after it.
+        dc.key.instance_idx = instance_counts_[dc.key.mesh_hash]++;
         dc.flags = static_cast<uint32_t>(DrawFlags::Opaque);
         if (ch.has_pose) {
             constexpr float kInvFixed = 1.0f / 4096.0f;
@@ -90,12 +93,7 @@ void MelonDSSceneCapture::setCameraOverride(const CameraOverride& override_cam) 
 }
 
 bool MelonDSSceneCapture::submitRemasteredScene(const CapturedScene& /*scene*/) {
-    if (!enabled_) {
-        return false;
-    }
-    // Phase 0 scaffold: actual GL/Vulkan remastered scene submission lands in Phases 1-3.
-    has_submitted_scene_ = true;
-    return has_submitted_scene_;
+    return false;  // (nothing draws a submitted scene yet: unsupported, so the caller keeps the DS picture)
 }
 
 }  // namespace ntr::remaster::melonds

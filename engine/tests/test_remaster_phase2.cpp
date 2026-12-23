@@ -1,3 +1,4 @@
+#undef NDEBUG  // (a Release test must still run the assertions)
 // Headless unit test for Phase 2 of the Phantom Tracks remaster stack:
 //   - GL 3.3 / GLES 3.2 shader header generation & strict driver-safety audit
 //   - Directional Sun Shadow Map (texel snapping, resolution, wrap mode, kDrawBlobShadow)
@@ -26,6 +27,7 @@ static void check_shader_both_apis(const char* name, const char* body) {
             assert(src.rfind("#version 330 core\n", 0) == 0);
         } else {
             assert(src.rfind("#version 320 es\nprecision highp float;\n", 0) == 0);
+            assert(src.find("precision highp sampler2D;") != std::string::npos);  // (ES default: lowp)
         }
         const ShaderAuditResult audit = audit_glsl_source(src);
         if (!audit.ok) {
@@ -98,6 +100,14 @@ static void test_shadows_and_rim_defaults_and_snapping() {
     const Mat4 vp_b = compute_texel_snapped_shadow_vp(Vec3{1.0001f, 0.0f, 1.0001f}, cfg, 2048);
     assert(std::fabs(vp_a.m[12] - vp_b.m[12]) < 1e-6f);
     assert(std::fabs(vp_a.m[13] - vp_b.m[13]) < 1e-6f);
+
+    // Depth grows away from the sun: what is nearer to it casts the shadow. The near / far planes map to -1 / 1.
+    ShadowSettings noon = cfg;
+    noon.sun_dir = {0.0f, 1.0f, 0.0f};
+    const Mat4 vp = compute_texel_snapped_shadow_vp(Vec3{0.0f, 0.0f, 0.0f}, noon, 2048);
+    const auto depth_at = [&](float y) { return vp.m[6] * y + vp.m[14]; };
+    assert(depth_at(5.0f) < depth_at(0.0f));
+    assert(std::fabs(depth_at(40.0f) + 1.0f) < 1e-4f && std::fabs(depth_at(-40.0f) - 1.0f) < 1e-4f);
 
     // EGL context loss & recreation.
     pass.onContextLost();

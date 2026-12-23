@@ -4,8 +4,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <fstream>
-#include <sstream>
+#include <string>
 
 namespace ntr::remaster {
 
@@ -147,6 +148,7 @@ bool load_icon_atlas(const std::filesystem::path& icons_dir, IconAtlas& out_atla
     uint32_t header[4] = {};
     in.read(reinterpret_cast<char*>(header), sizeof(header));
     if (!in.good() || header[0] != kAtlasMagic || header[1] == 0 || header[2] == 0) return false;
+    if (header[1] > 16384u || header[2] > 16384u) return false;  // (a damaged file: no huge allocation)
 
     const size_t bytes = static_cast<size_t>(header[1]) * header[2] * 4u;
     out_atlas.rgba8.resize(bytes);
@@ -176,7 +178,8 @@ bool load_icon_atlas(const std::filesystem::path& icons_dir, IconAtlas& out_atla
                 parse_field("\"x\"", r.x) &&
                 parse_field("\"y\"", r.y) &&
                 parse_field("\"w\"", r.w) &&
-                parse_field("\"h\"", r.h)) {
+                parse_field("\"h\"", r.h) && r.w <= out_atlas.width && r.h <= out_atlas.height &&
+                r.x <= out_atlas.width - r.w && r.y <= out_atlas.height - r.h) {
                 out_atlas.rects[r.item_id] = r;
             }
         }

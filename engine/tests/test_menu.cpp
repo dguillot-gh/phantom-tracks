@@ -467,6 +467,17 @@ void carried_rows() {
     s.gpu = false, s.compute = false;
     CHECK(choose_row(kRowTextures, 1, s) == MenuResult::None);
 
+    // The remaster camera's rows say why they can't be used while the games don't read them, and change nothing.
+    if (!kEnhancedCameraWired) {
+        MenuState d;
+        for (int id : {int(kRowEnhancedCamera), int(kRowCameraZoomOut), int(kRowCameraPerspective), int(kRowConnectedScreens)}) {
+            const MenuRow* r = find(d, id);
+            CHECK(r && !r->usable() && r->chosen == 0);
+            CHECK(choose_row(id, 1, d) == MenuResult::None);
+        }
+        CHECK(!d.enhanced_camera_override && !d.enhanced_connected_screens && !d.camera_zoom_out && !d.camera_perspective);
+    }
+
     // The 3D frame rate: Off, 60, 120, 144, 165, 240; on is the blended 3D (interp).
     {
         const MenuRow* r = find(s, kRowFrameRate);

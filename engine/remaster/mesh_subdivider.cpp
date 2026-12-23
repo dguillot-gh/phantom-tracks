@@ -174,6 +174,8 @@ bool subdivide_mesh_cpu(const SubdivMeshData& src,
     if (src.vertices.empty() || src.indices.size() < 3u || (src.indices.size() % 3u) != 0u) {
         return false;
     }
+    for (uint32_t i : src.indices)
+        if (i >= src.vertices.size()) return false;
 
     const int clamped = std::clamp(level, 0, 2);
     if (clamped == 0) {
@@ -259,6 +261,11 @@ bool read_subdiv_mesh_file(const std::filesystem::path& path, SubdivMeshData& ou
     const uint32_t i_count = header[3];
     in.read(reinterpret_cast<char*>(&out_mesh.mesh_hash), sizeof(out_mesh.mesh_hash));
     if (!in.good()) return false;
+    // The counts must be the file's own size (a damaged file: no huge allocation).
+    std::error_code ec;
+    const uint64_t want = sizeof(header) + sizeof(out_mesh.mesh_hash) + uint64_t(v_count) * sizeof(Vertex) +
+                          uint64_t(i_count) * sizeof(uint32_t);
+    if (std::filesystem::file_size(path, ec) != want || ec) return false;
 
     out_mesh.vertices.resize(v_count);
     out_mesh.indices.resize(i_count);
@@ -270,7 +277,10 @@ bool read_subdiv_mesh_file(const std::filesystem::path& path, SubdivMeshData& ou
         in.read(reinterpret_cast<char*>(out_mesh.indices.data()),
                 static_cast<std::streamsize>(i_count * sizeof(uint32_t)));
     }
-    return in.good();
+    if (!in.good()) return false;
+    for (uint32_t i : out_mesh.indices)
+        if (i >= v_count) return false;
+    return true;
 }
 
 BakeStage make_mesh_subdiv_bake_stage(std::vector<SubdivMeshData> inputs,

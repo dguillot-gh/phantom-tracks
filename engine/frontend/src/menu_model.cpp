@@ -469,19 +469,16 @@ void graphics_rows(const MenuState& s, std::vector<MenuRow>& out) {
         // setting is kept for OpenGL)
         const bool gl = s.gpu && !s.compute;
         r = choice(kRowTextures, "graphics.textures", tr("Texture filter", "Filtro de texturas"),
-                   {tr("Off", "No"), tr("Smooth", "Suave"), "xBR 2x", "xBR 3x", "xBR 4x", "HQ2x", "HQ3x", "HQ4x",
-                    "Painted 2x", "Painted 4x"},
-                   gl ? std::clamp(s.textures, 0, 9) : 0,
+                   {tr("Off", "No"), tr("Smooth", "Suave"), "xBR 2x", "xBR 3x", "xBR 4x", "HQ2x", "HQ3x", "HQ4x"},
+                   gl ? std::clamp(s.textures, 0, 7) : 0,
                    tr("How the 3D's textures are drawn larger: Smooth blends their texels; xBR and HQ redraw the pixel "
-                      "art 2 to 4 times larger; Painted runs a 3-stage Kuwahara brushwork upscale from the ROM cache. "
-                      "More work for your graphics card.",
+                      "art 2 to 4 times larger. More work for your graphics card.",
                       "Cómo se amplían las texturas 3D: Suave mezcla sus píxeles; xBR y HQ redibujan el pixel art "
-                      "de 2 a 4 veces más grande; Painted aplica un escalado Kuwahara de 3 etapas desde la caché ROM. "
-                      "Exige más a tu gráfica."),
-                   {true, gl, gl, gl, gl, gl, gl, gl, gl, gl});
+                      "de 2 a 4 veces más grande. Exige más a tu gráfica."),
+                   {true, gl, gl, gl, gl, gl, gl, gl});
         if (!gl) r.reason = tr("Needs the OpenGL renderer.", "Requiere el renderizador OpenGL.");
         if (!gl && s.textures)
-            r.help += tr(" Saved: ", " Guardado: ") + std::string(r.choices[size_t(std::clamp(s.textures, 0, 9))]) +
+            r.help += tr(" Saved: ", " Guardado: ") + std::string(r.choices[size_t(std::clamp(s.textures, 0, 7))]) +
                       tr(". Off is running now.", ". Ahora está desactivado.");
         out.push_back(std::move(r));
     }
@@ -570,30 +567,42 @@ void graphics_rows(const MenuState& s, std::vector<MenuRow>& out) {
         out.push_back(std::move(r));
     }
     {
-        r = toggle(kRowEnhancedCamera, "graphics.enhanced_camera", "Camera override", s.enhanced_camera_override,
-                   "Enables remaster Camera Suite overrides (Zoom Out and Perspective). Off: exact Classic camera.");
-        r.section = "ENHANCED GRAPHICS";
+        // (greyed until the game's 3D takes them, kEnhancedCameraWired: a row that changed nothing would mislead)
+        const std::string not_yet = tr("Not available yet: the game's 3D does not use it so far.",
+                                       "Aún no disponible: el 3D del juego todavía no lo usa.");
+        r = toggle(kRowEnhancedCamera, "graphics.enhanced_camera", tr("Camera override", "Ajustar la cámara"),
+                   s.enhanced_camera_override,
+                   tr("Lets you change the camera's zoom and perspective below. Off: the game's own camera.",
+                      "Permite cambiar el zoom y la perspectiva de la cámara. No: la cámara del juego."));
+        r.section = tr("ENHANCED GRAPHICS", "GRÁFICOS MEJORADOS");
+        if (!kEnhancedCameraWired) r.reason = not_yet;
         out.push_back(std::move(r));
 
         const bool cam_on = s.enhanced_camera_override;
-        r = choice(kRowCameraZoomOut, "graphics.camera_zoom_out", "Camera zoom out",
+        const std::string first = kEnhancedCameraWired ? tr("Enable Camera override first.",
+                                                            "Activa antes Ajustar la cámara.") : not_yet;
+        r = choice(kRowCameraZoomOut, "graphics.camera_zoom_out", tr("Camera zoom out", "Alejar la cámara"),
                    {"1.0x", "1.15x", "1.30x", "1.45x"}, cam_on ? std::clamp(s.camera_zoom_out, 0, 3) : 0,
-                   "Pulls the 3D camera frustum outward to show more of the world (1.0x-1.45x).",
+                   tr("Shows more of the world around you (1.0x to 1.45x).",
+                      "Muestra más del mundo a tu alrededor (de 1.0x a 1.45x)."),
                    {true, cam_on, cam_on, cam_on});
-        if (!cam_on) r.reason = "Enable Camera override first.";
+        if (!cam_on) r.reason = first;
         out.push_back(std::move(r));
 
-        r = choice(kRowCameraPerspective, "graphics.camera_perspective", "Camera perspective",
-                   {"1.0x", "1.10x", "1.20x", "1.35x"}, cam_on ? std::clamp(s.camera_perspective, 0, 3) : 0,
-                   "Widens the 3D perspective/FOV multiplier (1.0x-1.35x).",
+        r = choice(kRowCameraPerspective, "graphics.camera_perspective",
+                   tr("Camera perspective", "Perspectiva de la cámara"), {"1.0x", "1.10x", "1.20x", "1.35x"},
+                   cam_on ? std::clamp(s.camera_perspective, 0, 3) : 0,
+                   tr("Widens the camera's angle of view (1.0x to 1.35x).",
+                      "Amplía el ángulo de visión de la cámara (de 1.0x a 1.35x)."),
                    {true, cam_on, cam_on, cam_on});
-        if (!cam_on) r.reason = "Enable Camera override first.";
+        if (!cam_on) r.reason = first;
         out.push_back(std::move(r));
 
-        r = toggle(kRowConnectedScreens, "graphics.connected_screens", "Connected dual-screen",
-                   s.enhanced_connected_screens,
-                   "Merges stacked top+bottom 3D views (tall bosses, Tower of Spirits, sailing/train vistas) into one "
-                   "unified viewport, restoring normal frustum on menus, maps and room exits.");
+        r = toggle(kRowConnectedScreens, "graphics.connected_screens",
+                   tr("Connected dual-screen", "Pantallas conectadas"), s.enhanced_connected_screens,
+                   tr("Joins the two screens' 3D into one picture where the game stacks them (tall bosses).",
+                      "Une el 3D de las dos pantallas en una sola imagen donde el juego las apila (jefes altos)."));
+        if (!kEnhancedCameraWired) r.reason = not_yet;
         out.push_back(std::move(r));
     }
 }
@@ -1123,7 +1132,7 @@ MenuResult choose_row(int id, int c, MenuState& s) {
             break;
         case kRowTextures:
             if (c != 0 && (!s.gpu || s.compute)) return MenuResult::None;  // (the OpenGL renderer only)
-            s.textures = std::clamp(c, 0, 9);
+            s.textures = std::clamp(c, 0, 7);
             break;
 #endif
         case kRowFixes:
@@ -1138,17 +1147,21 @@ MenuResult choose_row(int id, int c, MenuState& s) {
             s.smooth_cuts = c == 1;
             break;
         case kRowEnhancedCamera:
+            if (!kEnhancedCameraWired) return MenuResult::None;
             s.enhanced_camera_override = c == 1;
             break;
         case kRowCameraZoomOut:
+            if (!kEnhancedCameraWired) return MenuResult::None;
             if (c != 0 && !s.enhanced_camera_override) return MenuResult::None;
             s.camera_zoom_out = std::clamp(c, 0, 3);
             break;
         case kRowCameraPerspective:
+            if (!kEnhancedCameraWired) return MenuResult::None;
             if (c != 0 && !s.enhanced_camera_override) return MenuResult::None;
             s.camera_perspective = std::clamp(c, 0, 3);
             break;
         case kRowConnectedScreens:
+            if (!kEnhancedCameraWired) return MenuResult::None;
             s.enhanced_connected_screens = c == 1;
             break;
         case kRowWide:

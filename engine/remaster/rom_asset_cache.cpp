@@ -7,6 +7,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <exception>
 #include <fstream>
 #include <sstream>
 
@@ -21,21 +22,22 @@ namespace {
 std::mutex g_android_cache_mutex;
 std::filesystem::path g_android_cache_dir;
 
-std::string get_env_string(const char* name) {
 #ifdef _WIN32
-    char* buf = nullptr;
+// (wide: a user name outside the ANSI code page is lost in the narrow environment)
+std::filesystem::path get_env_path(const wchar_t* name) {
+    wchar_t* buf = nullptr;
     size_t len = 0;
-    if (_dupenv_s(&buf, &len, name) == 0 && buf != nullptr) {
-        std::string out(buf);
-        std::free(buf);
-        return out;
-    }
-    return {};
-#else
-    const char* val = std::getenv(name);
-    return (val && *val) ? std::string(val) : std::string{};
-#endif
+    if (_wdupenv_s(&buf, &len, name) != 0 || !buf) return {};
+    std::filesystem::path out(buf);
+    std::free(buf);
+    return out;
 }
+#elif !defined(__ANDROID__)
+std::filesystem::path get_env_path(const char* name) {
+    const char* val = std::getenv(name);
+    return (val && *val) ? std::filesystem::path(val) : std::filesystem::path{};
+}
+#endif
 
 bool extract_json_uint(const std::string& json, const char* key, uint64_t& out_val) {
     const std::string needle = std::string("\"") + key + "\"";
@@ -177,25 +179,25 @@ std::filesystem::path resolveCacheRoot() {
         }
     }
 #ifdef _WIN32
-    const std::string local_app_data = get_env_string("LOCALAPPDATA");
+    const std::filesystem::path local_app_data = get_env_path(L"LOCALAPPDATA");
     if (!local_app_data.empty()) {
-        return std::filesystem::path(local_app_data) / "phantom-tracks";
+        return local_app_data / "phantom-tracks";
     }
-    const std::string user_profile = get_env_string("USERPROFILE");
+    const std::filesystem::path user_profile = get_env_path(L"USERPROFILE");
     if (!user_profile.empty()) {
-        return std::filesystem::path(user_profile) / "AppData" / "Local" / "phantom-tracks";
+        return user_profile / "AppData" / "Local" / "phantom-tracks";
     }
     return std::filesystem::path("phantom-tracks-cache");
 #elif defined(__ANDROID__)
     return std::filesystem::path("phantom-tracks-cache");
 #else
-    const std::string xdg_cache = get_env_string("XDG_CACHE_HOME");
+    const std::filesystem::path xdg_cache = get_env_path("XDG_CACHE_HOME");
     if (!xdg_cache.empty()) {
-        return std::filesystem::path(xdg_cache) / "phantom-tracks";
+        return xdg_cache / "phantom-tracks";
     }
-    const std::string home = get_env_string("HOME");
+    const std::filesystem::path home = get_env_path("HOME");
     if (!home.empty()) {
-        return std::filesystem::path(home) / ".cache" / "phantom-tracks";
+        return home / ".cache" / "phantom-tracks";
     }
     return std::filesystem::path("phantom-tracks-cache");
 #endif
@@ -244,7 +246,8 @@ bool writeCacheManifest(const std::filesystem::path& manifest_path, const CacheM
     std::filesystem::create_directories(manifest_path.parent_path(), ec);
     if (ec) return false;
 
-    const std::filesystem::path tmp_path = manifest_path.string() + ".tmp";
+    std::filesystem::path tmp_path = manifest_path;
+    tmp_path += ".tmp";
     {
         std::ofstream out(tmp_path, std::ios::trunc);
         if (!out.is_open()) return false;
@@ -323,7 +326,7 @@ bool RomBakePipeline::needsBake(const std::filesystem::path& cache_root,
     if (!readCacheManifest(manifest_path, manifest)) {
         return true;
     }
-    if (manifest.cache_version != required_version) {
+    if (manifest.cache_version != required_version || manifest.game_id != game_id || manifest.rom_crc32 != rom_crc32) {
         return true;
     }
 
@@ -383,10 +386,12 @@ bool RomBakePipeline::bakeIfNeeded(const std::filesystem::path& cache_root,
             emitProgress(p);
         };
 
-        if (stage.run && !stage.run(rom_dir, report)) {
+        try {
+            ok = !stage.run || stage.run(rom_dir, report);
+        } catch (const std::exception&) {  // (out of memory, a full disk: no cache, and the loading screen still ends)
             ok = false;
-            break;
         }
+        if (!ok) break;
     }
 
     if (ok) {

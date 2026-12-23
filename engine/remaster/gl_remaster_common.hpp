@@ -24,7 +24,8 @@ inline constexpr const char* kDesktopGL33Header =
 inline constexpr const char* kOpenGLES32Header =
     "#version 320 es\n"
     "precision highp float;\n"
-    "precision highp int;\n";
+    "precision highp int;\n"
+    "precision highp sampler2D;\n";  // (ES default is lowp: too coarse for the depth textures)
 
 inline constexpr ShaderApi default_shader_api() noexcept {
 #ifdef __ANDROID__
@@ -45,7 +46,7 @@ struct ShaderAuditResult {
 // Strict static compliance audit for Desktop GL 3.3 and Android GLES 3.2:
 //   - Rejects integer bit-shifts (<<, >>) which break older Adreno/Mali drivers
 //   - Rejects desktop-only #extension directives
-//   - Checks balanced braces and preprocessor conditionals
+//   - Checks balanced braces
 ShaderAuditResult audit_glsl_source(const std::string& glsl);
 
 // Sampleable 3D depth attachment specification (shared across Windows, Linux, Android).
@@ -86,6 +87,7 @@ struct LazyFboState {
             height = target_h;
             dpi_scale = safe_dpi;
             needs_realloc = (target_w > 0 && target_h > 0);
+            if (!needs_realloc) initialized = false;  // (a minimised window: nothing to draw into)
             return needs_realloc;
         }
         return false;

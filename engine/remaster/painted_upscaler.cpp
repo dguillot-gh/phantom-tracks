@@ -15,6 +15,7 @@ namespace ntr::remaster {
 namespace {
 
 constexpr uint32_t kPtxMagic = 0x31585450u;  // "PTX1" little-endian
+constexpr uint32_t kMaxBakedSide = 8192u;       // (a DS texture is 1024 at most, times 4, with room to spare)
 
 struct FloatRGBA {
     float r = 0.0f;
@@ -335,6 +336,7 @@ bool read_baked_texture_file(const std::filesystem::path& path,
     uint32_t header[4] = {};
     in.read(reinterpret_cast<char*>(header), sizeof(header));
     if (!in.good() || header[0] != kPtxMagic || header[1] == 0 || header[2] == 0) return false;
+    if (header[1] > kMaxBakedSide || header[2] > kMaxBakedSide) return false;  // (a damaged file: no huge allocation)
     const size_t bytes = static_cast<size_t>(header[1]) * static_cast<size_t>(header[2]) * 4u;
     out_rgba8.resize(bytes);
     in.read(reinterpret_cast<char*>(out_rgba8.data()), static_cast<std::streamsize>(bytes));
@@ -372,7 +374,7 @@ BakeStage make_painted_bake_stage(std::vector<BakedTextureInput> inputs,
             workers = std::max(1u, std::min(workers, total));
 
             std::atomic<uint32_t> next_idx{0};
-            std::atomic<uint32_t> done_count{0};
+            uint32_t done_count = 0;  // (under report_mutex)
             std::atomic<bool> failed{false};
             std::mutex report_mutex;
 
@@ -398,9 +400,8 @@ BakeStage make_painted_bake_stage(std::vector<BakedTextureInput> inputs,
                         break;
                     }
 
-                    const uint32_t finished = done_count.fetch_add(1u, std::memory_order_acq_rel) + 1u;
                     std::lock_guard<std::mutex> lock(report_mutex);
-                    report(finished, total);
+                    report(++done_count, total);  // (counted under the lock: the progress never goes back)
                 }
             };
 
@@ -418,7 +419,7 @@ BakeStage make_painted_bake_stage(std::vector<BakedTextureInput> inputs,
 }
 
 void PaintedTextureRegistry::setEnabled(bool enabled) noexcept {
-    enabled_ = enabled;
+    enabled_.store(enabled, std::memory_order_release);
 }
 
 size_t PaintedTextureRegistry::loadFromDirectory(const std::filesystem::path& textures_dir, GameId game_id) {
@@ -426,8 +427,11 @@ size_t PaintedTextureRegistry::loadFromDirectory(const std::filesystem::path& te
     if (!std::filesystem::is_directory(textures_dir, ec)) return 0;
 
     std::unordered_map<TextureKey, Entry, TextureKeyHash> loaded;
-    for (const auto& dir_entry : std::filesystem::directory_iterator(textures_dir, ec)) {
-        if (!dir_entry.is_regular_file()) continue;
+    std::filesystem::directory_iterator it(textures_dir, ec);
+    for (; !ec && it != std::filesystem::directory_iterator(); it.increment(ec)) {
+        const auto& dir_entry = *it;
+        std::error_code file_ec;
+        if (!dir_entry.is_regular_file(file_ec)) continue;
         const std::filesystem::path& p = dir_entry.path();
         if (p.extension() != ".ptx") continue;
         const std::string stem = p.stem().string();
@@ -441,7 +445,9 @@ size_t PaintedTextureRegistry::loadFromDirectory(const std::filesystem::path& te
         }
 
         Entry e;
-        if (read_baked_texture_file(p, e.width, e.height, e.rgba8)) {
+        std::vector<uint8_t> pixels;
+        if (read_baked_texture_file(p, e.width, e.height, pixels)) {
+            e.rgba8 = std::make_shared<const std::vector<uint8_t>>(std::move(pixels));
             loaded[TextureKey{game_id, tex_hash, pal_hash}] = std::move(e);
         }
     }
@@ -455,14 +461,14 @@ size_t PaintedTextureRegistry::loadFromDirectory(const std::filesystem::path& te
 bool PaintedTextureRegistry::lookup(const TextureKey& key,
                                     uint32_t& out_width,
                                     uint32_t& out_height,
-                                    const std::vector<uint8_t>*& out_rgba8) const {
+                                    std::shared_ptr<const std::vector<uint8_t>>& out_rgba8) const {
     if (!enabled_) return false;
     std::lock_guard<std::mutex> lock(mutex_);
     auto it = entries_.find(key);
     if (it == entries_.end()) return false;
     out_width = it->second.width;
     out_height = it->second.height;
-    out_rgba8 = &it->second.rgba8;
+    out_rgba8 = it->second.rgba8;
     return true;
 }
 
@@ -486,7 +492,7 @@ void PaintedTextureRegistry::attachInterceptor(
     source.setUploadInterceptor([this, on_hit = std::move(on_hit)](const TextureUploadEvent& ev) {
         if (!enabled_) return;
         uint32_t w = 0, h = 0;
-        const std::vector<uint8_t>* rgba = nullptr;
+        std::shared_ptr<const std::vector<uint8_t>> rgba;
         if (lookup(ev.key, w, h, rgba) && rgba) {
             on_hit(ev.key, w, h, *rgba);
         }

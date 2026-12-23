@@ -1,3 +1,4 @@
+#undef NDEBUG  // (a Release test must still run the assertions)
 // Headless unit test for Phase 5 of the Phantom Tracks remaster stack:
 //   - 60 FPS gx_match matrix interpolation (O(N) sorted merge-join, rigid lerp, teleport guard)
 //   - Camera-cut detection (translation jump, FOV > 0.15, >45% draw-count cliff)
@@ -69,8 +70,8 @@ static void test_defaults_and_interpolation() {
 
     // Matched draw 0 interpolated halfway: 0.0 -> 1.0 at alpha 0.5 => 0.5.
     assert(std::fabs(out.draw_calls[0].model.m[12] - 0.5f) < 1e-4f);
-    // Interpolated shadow target tracks 60 FPS camera target.
-    assert(std::fabs(shadow_target.x - 0.25f) < 1e-4f);
+    // The shadow target is the interpolated camera's eye in the world (the view moves points by -eye).
+    assert(std::fabs(shadow_target.x + 0.25f) < 1e-4f);
     // Teleporting draw 1 snapped to curr_ (10.0).
     assert(std::fabs(out.draw_calls[1].model.m[12] - 10.0f) < 1e-4f);
     // Unmatched new draw 2 snapped to curr_.
@@ -105,6 +106,42 @@ static void test_defaults_and_interpolation() {
     // Flush prevents smear on pause/resume.
     interp.flush();
     assert(!interp.hasPair());
+}
+
+static void test_scale_and_camera_turns() {
+    // A scaled model keeps its size, at the ends exactly and between them blended.
+    Mat4 a, b;
+    a.m[0] = a.m[5] = a.m[10] = 2.0f;
+    b.m[0] = b.m[5] = b.m[10] = 4.0f;
+    assert(lerp_rigid_matrix(a, a, 1.0f) == a && lerp_rigid_matrix(a, b, 1.0f) == b);
+    assert(std::fabs(lerp_rigid_matrix(a, b, 0.5f).m[0] - 3.0f) < 1e-4f);
+    // A mirrored model stays mirrored.
+    Mat4 mir;
+    mir.m[10] = -1.0f;
+    assert(lerp_rigid_matrix(mir, mir, 0.5f).m[10] < -0.99f);
+
+    // A small turn far from the world's origin is no cut, and the eye stays where it is halfway through it.
+    const auto turned = [](float deg) {
+        CapturedScene c = make_scene(1, 4, 0.0f, 0.0f);
+        const float r = deg * 3.14159265f / 180.0f, cs = std::cos(r), sn = std::sin(r);
+        c.view = Mat4{};
+        c.view.m[0] = cs, c.view.m[2] = sn, c.view.m[8] = -sn, c.view.m[10] = cs;
+        c.view.m[12] = -cs * 100.0f, c.view.m[14] = -sn * 100.0f;  // (the eye at (100, 0, 0))
+        return c;
+    };
+    GxInterpolator interp;
+    InterpSettings cfg{};
+    cfg.enhanced_60fps_interp = true;
+    interp.setSettings(cfg);
+    interp.pushScene(turned(0.0f));
+    interp.pushScene(turned(3.0f));
+    assert(!interp.detectCameraCut());
+    CapturedScene out;
+    Vec3 eye{};
+    assert(interp.buildInterpolatedScene(0.5f, out, eye));
+    assert(std::fabs(eye.x - 100.0f) < 0.01f && std::fabs(eye.z) < 0.01f);
+    interp.pushScene(turned(60.0f));
+    assert(interp.detectCameraCut());
 }
 
 static void test_zero_alloc_and_cpu_budget() {
@@ -201,6 +238,7 @@ static void test_replay_recorder() {
 
 int main() {
     test_defaults_and_interpolation();
+    test_scale_and_camera_turns();
     test_zero_alloc_and_cpu_budget();
     test_host_60hz_pacer();
     test_replay_recorder();

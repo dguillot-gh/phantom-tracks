@@ -3,6 +3,7 @@
 // All melonDS headers are strictly isolated inside backends/melonds/.
 #pragma once
 
+#include "hud_state.hpp"
 #include "i_hud_compositor_hook.hpp"
 
 namespace ntr::remaster::melonds {
@@ -19,8 +20,11 @@ public:
         return (rule_.cull_bg_mask & (1u << bg_layer)) != 0u;
     }
 
-    bool isSpriteCulled(int engine, int x, int y) const noexcept {
+    bool isSpriteCulled(int engine, int obj_priority, int x, int y) const noexcept {
         if (!rule_.enabled || !rule_.cull_sprites || rule_.engine != engine) {
+            return false;
+        }
+        if (obj_priority > rule_.max_obj_priority || (rule_.hud_corners_only && !is_in_hud_corner(x, y))) {
             return false;
         }
         return x >= rule_.x0 && x < rule_.x1 && y >= rule_.y0 && y < rule_.y1;

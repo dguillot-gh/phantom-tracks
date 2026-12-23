@@ -1,3 +1,4 @@
+#undef NDEBUG  // (a Release test must still run the assertions)
 // Headless unit test for Phase 1 of the Phantom Tracks remaster stack:
 //   - 3-stage Painted (Kuwahara) texture upscaler (2x Medium, 4x High, alpha cutout protection)
 //   - Bounded multi-threaded RomBakePipeline integration + PaintedTextureRegistry interceptor
@@ -141,7 +142,7 @@ static void test_painted_multithreaded_bake_and_registry() {
 
     // Verify lookup returns 16x16 upscaled texture.
     uint32_t lw = 0, lh = 0;
-    const std::vector<uint8_t>* lrgba = nullptr;
+    std::shared_ptr<const std::vector<uint8_t>> lrgba;
     assert(registry.lookup(TextureKey{GameId::PH, 0x1005ULL, 0x2005ULL}, lw, lh, lrgba));
     assert(lw == 16 && lh == 16 && lrgba && lrgba->size() == 16u * 16u * 4u);
 
@@ -203,6 +204,17 @@ static void test_camera_suite_and_dual_screen_merge() {
     assert(enhancer.updateAndApply(cap, base_view, base_proj, stacked));
     assert(enhancer.isMergedActive());
     assert(cap.cameraOverride().active);
+    {   // the merge's offset is scaled once, with its row
+        CameraEnhancer merge_only;
+        CameraSuiteSettings mc{};
+        mc.enhanced_connected_screens = true;
+        merge_only.setSettings(mc);
+        ConnectedScreenState half = stacked;
+        half.merge_scale = 2.0f;
+        Mat4 p;
+        merge_only.applyToProjection(base_proj, half, p);
+        assert(std::fabs(p.m[9] + 0.25f) < 1e-5f && std::fabs(p.m[5] - 0.5f) < 1e-5f);
+    }
 
     // 5. Menu/map cleanly restores normal frustum.
     ConnectedScreenState menu = stacked;

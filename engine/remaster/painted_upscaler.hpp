@@ -2,9 +2,12 @@
 // HARD RULE: No melonDS headers may ever be included inside engine/remaster/.
 #pragma once
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
+#include <memory>
 #include <mutex>
 #include <unordered_map>
 #include <vector>
@@ -97,17 +100,18 @@ BakeStage make_painted_bake_stage(std::vector<BakedTextureInput> inputs,
 class PaintedTextureRegistry {
 public:
     void setEnabled(bool enabled) noexcept;
-    bool enabled() const noexcept { return enabled_; }
+    bool enabled() const noexcept { return enabled_.load(std::memory_order_acquire); }
 
     size_t loadFromDirectory(const std::filesystem::path& textures_dir, GameId game_id);
     bool lookup(const TextureKey& key,
                 uint32_t& out_width,
                 uint32_t& out_height,
-                const std::vector<uint8_t>*& out_rgba8) const;
+                std::shared_ptr<const std::vector<uint8_t>>& out_rgba8) const;  // (stays valid after a reload)
     void clear();
     size_t size() const;
 
-    // Installs a zero-overhead interceptor on `source` when enabled (clears it when disabled).
+    // Installs a zero-overhead interceptor on `source` when enabled (clears it when disabled). The registry must outlive
+    // it: detach (setEnabled(false), attachInterceptor again) before destroying the registry.
     void attachInterceptor(ITextureSource& source,
                            std::function<void(const TextureKey&, uint32_t, uint32_t, const std::vector<uint8_t>&)> on_hit);
 
@@ -115,10 +119,10 @@ private:
     struct Entry {
         uint32_t width = 0;
         uint32_t height = 0;
-        std::vector<uint8_t> rgba8;
+        std::shared_ptr<const std::vector<uint8_t>> rgba8;
     };
 
-    bool enabled_ = false;
+    std::atomic<bool> enabled_{false};
     mutable std::mutex mutex_;
     std::unordered_map<TextureKey, Entry, TextureKeyHash> entries_;
 };

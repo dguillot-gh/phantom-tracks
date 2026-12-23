@@ -1,6 +1,8 @@
+#undef NDEBUG  // (a Release test must still run the assertions)
 // Headless unit test for Phase 0 of the Phantom Tracks remaster stack.
 // Compiles and passes strictly WITHOUT melonDS.
 #include <cassert>
+#include <stdexcept>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -198,6 +200,23 @@ static void test_rom_bake_pipeline_versioning() {
     assert(pipeline.needsBake(temp_root, GameId::PH, crc, hd_cfg, kRomAssetCacheVersion + 1));
     assert(pipeline.bakeIfNeeded(temp_root, GameId::PH, crc, hd_cfg, kRomAssetCacheVersion + 1));
     assert(!pipeline.needsBake(temp_root, GameId::PH, crc, hd_cfg, kRomAssetCacheVersion + 1));
+
+    // A user folder whose name the ANSI code page can't hold, and another ROM's manifest copied in.
+    const fs::path wide_root = temp_root / fs::path(u"\u30bc\u30eb\u30c0");
+    assert(pipeline.bakeIfNeeded(wide_root, GameId::ST, crc, hd_cfg));
+    assert(!pipeline.needsBake(wide_root, GameId::ST, crc, hd_cfg));
+    manifest.game_id = GameId::PH;
+    assert(writeCacheManifest(romCacheDirectory(wide_root, GameId::ST, crc) / kCacheManifestFilename, manifest));
+    assert(pipeline.needsBake(wide_root, GameId::ST, crc, hd_cfg, manifest.cache_version));
+
+    // A stage that throws is a failed bake, and the loading screen ends.
+    RomBakePipeline throwing;
+    throwing.setLoadingScreenPresenter(&presenter);
+    throwing.setStages({BakeStage{"bad", [](const fs::path&, const std::function<void(uint32_t, uint32_t)>&) -> bool {
+        throw std::runtime_error("full");
+    }}});
+    assert(!throwing.bakeIfNeeded(temp_root / "throwing", GameId::PH, crc, hd_cfg));
+    assert(!presenter.snapshot().active);
 
     // 6. Platform cache root override (Android JNI path setter) works cleanly.
     const fs::path android_dir = temp_root / "android_cache";
