@@ -106,4 +106,30 @@ inline void restore_scoped_keys(const std::filesystem::path& shared_ini,
     }
 }
 
+// ---------------------------------------------------------------------------
+// Remaster stack configuration scaffold (Phases 1-5).
+// Every Enhanced toggle MUST remain defaulted to OFF (false / Classic / 0)
+// so Classic mode runs with 0.0 ms overhead and skips ROM Asset Cache baking.
+// ---------------------------------------------------------------------------
+//
+// [Phase 1: HD Texture / Asset Replacement]
+// remaster_hd_textures=0        # 0 = Off (Classic), 1 = On (requires ROM asset cache)
+// remaster_texture_pack_mode=0  # 0 = Classic, 1 = Enhanced
+//
+// [Phase 2: Remastered Lighting / Shadows / Post-FX]
+// remaster_enhanced_lighting=0  # 0 = Classic, 1 = Enhanced dynamic lighting
+// remaster_shadow_mode=0        # 0 = Classic (blob shadows), 1 = Enhanced shadows
+// remaster_post_fx=0            # 0 = Off (Classic), 1 = Enabled (bloom/tonemap)
+//
+// [Phase 3: Geometry / Material / Mesh Replacement]
+// remaster_hd_meshes=0          # 0 = Off (Classic), 1 = On (requires ROM asset cache)
+// remaster_smooth_normals=0     # 0 = Off (Classic), 1 = On
+//
+// [Phase 4: Camera / Presentation / HUD]
+// remaster_enhanced_camera=0    # 0 = Classic, 1 = Enhanced camera override
+// remaster_hud_remaster=0       # 0 = Off (Classic), 1 = On (requires ROM asset cache)
+//
+// [Phase 5: Audio / Extras]
+// remaster_enhanced_audio=0     # 0 = Classic, 1 = Enhanced audio pipeline
+
 }  // namespace ntr::suite_cfg

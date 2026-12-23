@@ -36,12 +36,14 @@ option(NTR_BUILD_LAUNCHER "Build the universal PC launcher (PhantomTracks)" ON)
 
 add_subdirectory(${NTR_ENGINE_DIR}/common common)
 add_subdirectory(${NTR_ENGINE_DIR}/third_party/texfilter texfilter)  # (the 3D texture filters: PC and Android)
+add_subdirectory(${NTR_ENGINE_DIR}/remaster remaster)  # (backend-agnostic remaster foundation: PC, Linux, Android)
 add_subdirectory(${NTR_ENGINE_DIR}/recompiler recompiler)
 if(ANDROID)
   set(FFCC_BUILD_GAME ON CACHE BOOL "" FORCE)
   set(NTR_SDL_VERSION "release-3.4.22" CACHE STRING "" FORCE)
   add_subdirectory(${NTR_ENGINE_DIR}/third_party third_party)
   add_subdirectory(${NTR_ENGINE_DIR}/runtime runtime)
+  add_subdirectory(${NTR_REPO_DIR}/backends/melonds backend_melonds)
   include(${NTR_ENGINE_DIR}/cmake/LauncherMusic.cmake)  # libntrmusic.so: the launcher's own music
 
   set(NTR_ENGINE_SRC ${NTR_ENGINE_DIR}/frontend/src)
