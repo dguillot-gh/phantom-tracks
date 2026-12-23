@@ -1,4 +1,4 @@
-# Backend-agnostic remaster foundation (Phase 0).
+# Backend-agnostic remaster foundation (Phases 0-5).
 # HARD RULE: No melonDS dependency or includes allowed in ntr_remaster.
 add_library(ntr_remaster STATIC
   rom_asset_cache.cpp
@@ -10,6 +10,9 @@ add_library(ntr_remaster STATIC
   enhanced_postfx.cpp
   mesh_subdivider.cpp
   billboard_replacer.cpp
+  icon_baker.cpp
+  remastered_hud_renderer.cpp
+  flex_font.cpp
 )
 
 target_include_directories(ntr_remaster PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

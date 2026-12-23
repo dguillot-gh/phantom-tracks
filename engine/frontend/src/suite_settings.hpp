@@ -139,9 +139,11 @@ inline void restore_scoped_keys(const std::filesystem::path& shared_ini,
 // mesh_subdiv_level=0            # 0 = Off (Classic), 1 = Medium/Android (4x tris), 2 = High/PC (16x tris)
 // enhanced_3d_billboards=0       # 0 = Off (Classic), 1 = Procedural 3D billboard replacements
 //
-// [Phase 4: Camera / Presentation / HUD]
-// remaster_enhanced_camera=0    # 0 = Classic, 1 = Enhanced camera override
-// remaster_hud_remaster=0       # 0 = Off (Classic), 1 = On (requires ROM asset cache)
+// [Phase 4: Camera / Presentation / Remastered HUD / Flex Font]
+// remaster_enhanced_camera=0     # 0 = Classic, 1 = Enhanced camera override
+// hud_mode=0                     # 0 = Classic (default), 1 = Remastered single-screen HUD
+// hud_safe_margin=0              # Extra HUD safe margin in logical px (notches / TV overscan)
+// enhanced_flex_font=0           # 0 = Off (Classic NFTR bitmap), 1 = Smooth SDF Flex Font
 //
 // [Phase 5: Audio / Extras]
 // remaster_enhanced_audio=0     # 0 = Classic, 1 = Enhanced audio pipeline

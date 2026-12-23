@@ -360,3 +360,11 @@ add_test(NAME remaster_phase2 COMMAND test_remaster_phase2)
 add_executable(test_remaster_phase3 ${NTR_ENGINE_DIR}/tests/test_remaster_phase3.cpp)
 target_link_libraries(test_remaster_phase3 PRIVATE ntr_remaster)
 add_test(NAME remaster_phase3 COMMAND test_remaster_phase3)
+
+# Phase 4 remaster stack: Single-Screen Remastered HUD, safe BG/OAM culling, Icon Baker, Flex Font.
+add_executable(test_remaster_phase4 ${NTR_ENGINE_DIR}/tests/test_remaster_phase4.cpp
+               ${NTR_REPO_DIR}/games/ph/ph_hud_adapter.cpp
+               ${NTR_REPO_DIR}/games/st/st_hud_adapter.cpp)
+target_include_directories(test_remaster_phase4 PRIVATE ${NTR_REPO_DIR}/games/ph ${NTR_REPO_DIR}/games/st)
+target_link_libraries(test_remaster_phase4 PRIVATE ntr_remaster)
+add_test(NAME remaster_phase4 COMMAND test_remaster_phase4)
