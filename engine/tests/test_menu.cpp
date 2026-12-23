@@ -467,6 +467,17 @@ void carried_rows() {
     s.gpu = false, s.compute = false;
     CHECK(choose_row(kRowTextures, 1, s) == MenuResult::None);
 
+    // The texture pack: off until chosen, and with the OpenGL renderer only.
+    CHECK(!s.texture_pack && choose_row(kRowTexturePack, 1, s) == MenuResult::None && !s.texture_pack);
+    s.gpu = true;
+    CHECK(choose_row(kRowTexturePack, 1, s) == MenuResult::Changed && s.texture_pack);
+    CHECK(find(s, kRowTexturePack) && find(s, kRowTexturePack)->chosen == 1);
+    s.compute = true;
+    CHECK(find(s, kRowTexturePack) && !find(s, kRowTexturePack)->usable() && find(s, kRowTexturePack)->chosen == 0 && s.texture_pack);
+    s.compute = false;
+    CHECK(choose_row(kRowTexturePack, 0, s) == MenuResult::Changed && !s.texture_pack);
+    s.gpu = false;
+
     // The 3D frame rate: Off, 60, 120, 144, 165, 240; on is the blended 3D (interp).
     {
         const MenuRow* r = find(s, kRowFrameRate);

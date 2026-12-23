@@ -44,6 +44,7 @@ struct MenuState {
     int fixes = 0;             // 3D fixes, bits: 1 fewer seams (GPU renderer), 2 stable textures
     bool interp = false;       // 3D at 60 fps by blending the game's 30 fps 3D (synced with frame_rate > 0)
     int frame_rate = 0;        // 3D frame rate: 0 Off, 1 60, 2 120, 3 144, 4 165, 5 240
+    bool texture_pack = false; // Texture pack: textures/pack/ in the data folder (OpenGL renderer)
     bool smooth_cuts = false;  // Smooth camera cuts within the same place (0.7 s move)
     int cinema_bars = 0;       // Cinema bars on the 3D view: 0 Off, 1 Cutscenes, 2 Always
     int cinema_dof = 0;        // Depth of field (OpenGL renderer): 0 Off, 1 Cutscenes, 2 Always
@@ -173,7 +174,7 @@ enum MenuRowId {
     kRowResume, kRowContinue, kRowReport, kRowQuit, kRowLanguage, kRowMenuPause, kRowClock, kRowShip, kRowTrain, kRowTrainDetent, kRowTrainQueue,
     kRowAutoDuet, kRowAutoBlow, kRowFluteSong, kRowLid,
     kRowScreen, kRowFullscreen, kRowPicture, kRowHdText, kRowSubtitles, kRowMinimap, kRowMinimapEdit, kRowFps,
-    kRowRenderer, kRowResolution, kRowTextures, kRowFixes, kRowFrameRate, kRowSmoothCuts, kRowWide, kRowCinemaBars, kRowCinemaDof,
+    kRowRenderer, kRowResolution, kRowTextures, kRowTexturePack, kRowFixes, kRowFrameRate, kRowSmoothCuts, kRowWide, kRowCinemaBars, kRowCinemaDof,
     kRowPadMode, kRowPadPlay, kRowStick, kRowPointerSpeed, kRowChoiceSelect, kRowStartHold, kRowAimMode, kRowAimSpeed, kRowItemHold,
     kRowPadLayout, kRowPadPage, kRowKeyLayout, kRowKeyPage, kRowBindReset,
     kRowPadBind0, kRowPadBindLast = kRowPadBind0 + kDsButtons - 1, kRowPadReset,

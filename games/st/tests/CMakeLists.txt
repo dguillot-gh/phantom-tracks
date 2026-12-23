@@ -236,6 +236,17 @@ add_executable(test_texfilter ${NTR_ENGINE_DIR}/tests/test_texfilter.cpp)
 target_link_libraries(test_texfilter PRIVATE ntr_texfilter)
 add_test(NAME texfilter COMMAND test_texfilter)
 
+# Texture packs (runtime/src/texture_pack.cpp): names, transparency, smaller levels, reading in the background, the dump.
+find_package(Threads REQUIRED)
+add_executable(test_texture_pack ${NTR_ENGINE_DIR}/tests/test_texture_pack.cpp ${NTR_ENGINE_DIR}/runtime/src/texture_pack.cpp)
+target_include_directories(test_texture_pack PRIVATE ${NTR_ENGINE_DIR}/runtime/include)
+target_link_libraries(test_texture_pack PRIVATE Threads::Threads)
+add_test(NAME texture_pack COMMAND test_texture_pack)
+# ...and the .zip they can come in (frontend/src/zip_file.cpp).
+add_executable(test_zip_file ${NTR_ENGINE_DIR}/tests/test_zip_file.cpp ${NTR_ENGINE_DIR}/frontend/src/zip_file.cpp ${NTR_ENGINE_DIR}/frontend/src/save_pack.cpp)
+target_include_directories(test_zip_file PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME zip_file COMMAND test_zip_file)
+
 # Button names in text (frontend/src/st_dialogue_rules.cpp): the rules parse, the INF1 groups' names.
 add_executable(test_st_dialogue test_st_dialogue.cpp ${NTR_GAME_DIR}/frontend/src/st_dialogue_rules.cpp ${NTR_ENGINE_DIR}/frontend/src/bmg_text.cpp)
 target_include_directories(test_st_dialogue PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)

@@ -17,7 +17,7 @@
 //
 //   PhantomHourglass.exe <rom.nds> [--save-file F] [--data-dir D] [--input-script S] [--exit-after-frames N]
 //                        [--fullscreen] [--unpaced] [--module M] [--read-only-save] [--renderer software|gpu|compute]
-//                        [--scale 2|4|6|8] [--continue] [--wide] [--wide21] [--wide1610] [--textures off|smooth|xbr2|xbr3|xbr4|hq2|hq3|hq4]
+//                        [--scale 2|4|6|8] [--continue] [--wide] [--wide21] [--wide1610] [--textures off|smooth|xbr2|xbr3|xbr4|hq2|hq3|hq4] [--texture-pack] [--dump-textures]
 //                        [--fixes 0-3] [--language auto|en|fr|de|it|es] [--hd-text] [--setup] [--no-launcher]
 //                        [--pad-mode auto|controller|touch] [--interpolate] [--frame-rate off|60|120|144|165|240] [--fps-probe] [--gx-probe] [--gx-check] [--gx-dump-at-frame N]
 //                        [--dev] [--load-state FILE] [--warp COURSE [MAP [ENTRANCE]]] [--join-screens]
@@ -79,6 +79,7 @@
 #include "title_words.hpp"
 #include "single_screen.hpp"
 #include "log_file.hpp"
+#include "texture_files.hpp"
 #include "minimap.hpp"
 #include "ntr/rom.hpp"
 #include "ntr/runtime.hpp"
@@ -401,6 +402,7 @@ struct Settings {
     bool hd_text = false; // render OBJ dialogue text with an embedded vector TrueType font
     int frame_rate = 0;   // 3D frame rate: 0 Off, 1 60, 2 120, 3 144, 4 165, 5 240
     bool interp = false;  // 3D at 60 fps: the game's 30 fps 3D blended (synced with frame_rate > 0)
+    bool texture_pack = false;  // the pictures in textures/pack replace the 3D's textures (OpenGL renderer)
     bool smooth_cuts = false;  // smooth camera cuts within the same place (0.7 s move)
     int cinema_bars = 0;  // black bars: 0 off, 1 in cutscenes, 2 always (Runtime::set_cinema)
     int cinema_dof = 0;   // depth of field (OpenGL renderer): 0 off, 1 in cutscenes, 2 always
@@ -491,6 +493,8 @@ Settings load_settings(const fs::path& p) {
         else if (k == "frame_rate") {
             s.frame_rate = std::clamp(std::atoi(v.c_str()), 0, 5);
             has_frame_rate = true;
+        } else if (k == "texture_pack") {
+            s.texture_pack = v == "1" || v == "true";
         } else if (k == "smooth_cuts") {
             s.smooth_cuts = v == "1" || v == "true";
         } else if (k == "cinema_bars") {
@@ -581,6 +585,7 @@ void save_settings(const fs::path& p, const Settings& s) {
     f << "mouse=" << (s.mouse == 0 ? "free" : s.mouse == 1 ? "drag" : "screen") << "\n";
     f << "hd_text=" << (s.hd_text ? 1 : 0) << "\n";
     f << "frame_rate=" << s.frame_rate << "\n";
+    f << "texture_pack=" << (s.texture_pack ? 1 : 0) << "\n";
     f << "smooth_cuts=" << (s.smooth_cuts ? 1 : 0) << "\n";
     f << "cinema_bars=" << s.cinema_bars << "\n";
     f << "cinema_dof=" << s.cinema_dof << "\n";
@@ -643,6 +648,7 @@ ntr::VideoSettings video_for(const Settings& s) {
     v.interpolate = s.frame_rate > 0;  // (all renderers: the 3D's matrices are blended before it is drawn)
     v.display_rate = s.frame_rate >= 2;  // 120-240 Hz: a picture for each of the display's frames (GL renderers; render_between)
     v.smooth_cuts = s.smooth_cuts;
+    v.texture_source = ntr::texture_files::source(s.texture_pack);  // (OpenGL only: apply_video)
     return v;
 }
 
@@ -2846,6 +2852,7 @@ private:
             ms.fixes = view.fixes;
             ms.frame_rate = view.frame_rate;
             ms.interp = view.frame_rate > 0 || view.interp;
+            ms.texture_pack = view.texture_pack;
             ms.smooth_cuts = view.smooth_cuts;
             ms.cinema_bars = view.cinema_bars;
             ms.cinema_dof = view.cinema_dof;
@@ -4120,6 +4127,8 @@ int main(int argc, char** argv) {
     Migration migration;
     bool perf_log_arg = false;
     bool interpolate_arg = false, gx_probe_arg = false, gx_check_arg = false;
+    bool texture_pack_arg = false;
+    bool dump_textures_arg = false;  // the 3D's textures written to textures/dump, for making packs
     int smooth_cuts_arg = -1;  // -1 unset, 0 off, 1 on
     uint64_t gx_dump_arg = 0;
     std::string renderer_arg, textures_arg, frame_rate_arg, cinema_arg, screen_filter_arg;
@@ -4155,6 +4164,8 @@ int main(int argc, char** argv) {
         else if (a == "--wide1610") wide_arg = wide1610_arg = true;
         else if (a == "--fps-probe") fps_probe_arg = true;
         else if (a == "--interpolate") interpolate_arg = true;
+        else if (a == "--texture-pack") texture_pack_arg = true;
+        else if (a == "--dump-textures") dump_textures_arg = true;
         else if (a == "--smooth-cuts") smooth_cuts_arg = 1;
         else if (a == "--no-smooth-cuts") smooth_cuts_arg = 0;
         else if (a == "--frame-rate" && has) frame_rate_arg = argv[++i];
@@ -4339,6 +4350,7 @@ int main(int argc, char** argv) {
     if (hd_text_arg) settings.hd_text = true;
     if (join_screens_arg) settings.join_screens = true;
     if (interpolate_arg) settings.frame_rate = 1;
+    if (texture_pack_arg) settings.texture_pack = true;
     if (smooth_cuts_arg >= 0) settings.smooth_cuts = smooth_cuts_arg != 0;
     if (frame_rate_arg == "off" || frame_rate_arg == "0") settings.frame_rate = 0;
     else if (frame_rate_arg == "60" || frame_rate_arg == "1") settings.frame_rate = 1;
@@ -4511,6 +4523,7 @@ int main(int argc, char** argv) {
     args.options.gx_check = gx_check_arg;
     args.options.gx_dump_at_frame = gx_dump_arg;
     args.options.master_volume = settings.master_volume;
+    ntr::texture_files::set_up(data_dir, dump_textures_arg);
     args.options.video = video_for(settings);
     ph::set_wide_extra(args.options.video.wide_extra);
     std::fprintf(stderr, "save: %s (%zu bytes), language: %s\n", save_path.string().c_str(), args.options.save_data.size(),
@@ -4655,6 +4668,7 @@ int main(int argc, char** argv) {
         ms.fixes = settings.fixes;
         ms.frame_rate = settings.frame_rate;
         ms.interp = settings.frame_rate > 0 || settings.interp;
+        ms.texture_pack = settings.texture_pack;
         ms.smooth_cuts = settings.smooth_cuts;
         ms.cinema_bars = settings.cinema_bars;
         ms.cinema_dof = settings.cinema_dof;
@@ -4743,7 +4757,7 @@ int main(int argc, char** argv) {
                            ((ms.layout == Layout::Both) != (settings.layout == Layout::Both) && (settings.wide || ms.wide)) ||
                            ms.textures != settings.tex_filter || ms.fixes != settings.fixes ||
                            ms.frame_rate != settings.frame_rate || ms.interp != settings.interp ||
-                           ms.smooth_cuts != settings.smooth_cuts;
+                           ms.smooth_cuts != settings.smooth_cuts || ms.texture_pack != settings.texture_pack;
         const bool lang_changed = ms.language != settings.language;
         if (r == ntr::MenuResult::Quit) request_quit();
         settings.layout = ms.layout, settings.gpu = ms.gpu, settings.scale = ms.scale;
@@ -4767,6 +4781,7 @@ int main(int argc, char** argv) {
         settings.frame_rate = std::clamp(ms.frame_rate, 0, 5);
         settings.interp = settings.frame_rate > 0;
         settings.smooth_cuts = ms.smooth_cuts;
+        settings.texture_pack = ms.texture_pack;
         settings.cinema_bars = std::clamp(ms.cinema_bars, 0, 2);
         settings.cinema_dof = std::clamp(ms.cinema_dof, 0, 2);
         settings.screen_filter = std::clamp(ms.screen_filter, 0, ntr::kScreenFilterCount - 1);

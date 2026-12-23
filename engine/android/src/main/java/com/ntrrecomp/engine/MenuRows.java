@@ -359,6 +359,7 @@ final class MenuRows {
      */
     static final String[][] PC_ONLY = {
             {"game.continue", "the phone continues from its start screen (Continue there)"},
+            {"graphics.texture_pack", "not on the phone yet: its pictures need smaller sizes there, and a way to put the files in place"},
             {"controls.mouse", "a phone has a touchscreen, not a mouse"},
             {"display.fullscreen", "a phone game is always full screen"},
             {"display.minimap_edit", "the phone moves the minimap with a finger, or with Move and resize controls (Touch controls)"},

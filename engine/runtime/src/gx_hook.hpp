@@ -4,6 +4,10 @@
 
 #include "types.h"
 
+namespace ntr {
+class TextureSource;
+}
+
 namespace melonDS {
 // Called for every GX command FIFO entry the geometry engine executes (not while replaying).
 extern void (*FfccGxCommandHook)(void* context, u8 command, u32 param);
@@ -50,6 +54,8 @@ extern int FfccWideFollowScene;
 extern int FfccStableUV;
 // GPU3D_Texcache.h (OpenGL renderer): the texture filter (ntr::TextureFilter: 0 off, 1 smooth, 2-4 xBR, 5-7 HQx).
 extern int FfccTexFilter;
+// ...and where it gets replacement pictures (ntr/texture_source.h; null: nowhere).
+extern ntr::TextureSource* FfccTexSource;
 // NDSCart.cpp: cartridge transfers without gaps, at 4 cycles a word.
 extern bool FfccFastCart;
 // GPU.cpp: the renderers' CPU time (ns) since last taken, measured while FfccRenderTiming is set (frame timing log).

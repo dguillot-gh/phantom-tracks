@@ -36,6 +36,11 @@ For anyone who wants to join.
 ## Features
 
 - Software, OpenGL and Compute renderers, up to 8x on PC and 4x on Android
+- Texture packs (PC, OpenGL renderer; Graphics: **Texture pack**): your own pictures in place of the 3D's textures. Start the
+  game with `--dump-textures` and it writes each texture it draws to `textures/dump` in the data folder, as
+  `64x64_0123456789abcdef.png`. Put your picture in `textures/pack` (any size, any folder inside) with a name that ends in
+  the same 16 digits: `grass_0123456789abcdef.png`. A `.zip` of them works too, left as it is.
+  Turning the row off and on reads the folder again. Share only pictures you made or may share, never the dump
 - Widescreen (16:9 and 21:9) with Compute
 - HD dialogue text (vector font at screen resolution)
 - 67 offline achievements with a Trophies viewer (matching RetroAchievements set #14323)
