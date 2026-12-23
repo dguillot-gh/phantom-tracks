@@ -135,9 +135,9 @@ inline void restore_scoped_keys(const std::filesystem::path& shared_ini,
 // remaster_dof=0                 # 0 = Off (Classic), 1 = 4-tap Tilt-Shift DoF (before 2D)
 // remaster_aces_grading=0        # 0 = Off (Classic), 1 = Warm Wind Waker + ACES grading
 //
-// [Phase 3: Geometry / Material / Mesh Replacement]
-// remaster_hd_meshes=0          # 0 = Off (Classic), 1 = On (requires ROM asset cache)
-// remaster_smooth_normals=0     # 0 = Off (Classic), 1 = On
+// [Phase 3: Geometry / CPU Subdivision / 3D Billboards]
+// mesh_subdiv_level=0            # 0 = Off (Classic), 1 = Medium/Android (4x tris), 2 = High/PC (16x tris)
+// enhanced_3d_billboards=0       # 0 = Off (Classic), 1 = Procedural 3D billboard replacements
 //
 // [Phase 4: Camera / Presentation / HUD]
 // remaster_enhanced_camera=0    # 0 = Classic, 1 = Enhanced camera override

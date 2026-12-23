@@ -204,3 +204,8 @@ add_test(NAME remaster_phase1 COMMAND test_remaster_phase1)
 add_executable(test_remaster_phase2 ${NTR_ENGINE_DIR}/tests/test_remaster_phase2.cpp)
 target_link_libraries(test_remaster_phase2 PRIVATE ntr_remaster)
 add_test(NAME remaster_phase2 COMMAND test_remaster_phase2)
+
+# Phase 3 remaster stack: CPU mesh subdivision & billboard-to-3D replacement meshes.
+add_executable(test_remaster_phase3 ${NTR_ENGINE_DIR}/tests/test_remaster_phase3.cpp)
+target_link_libraries(test_remaster_phase3 PRIVATE ntr_remaster)
+add_test(NAME remaster_phase3 COMMAND test_remaster_phase3)

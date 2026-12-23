@@ -8,6 +8,8 @@ add_library(ntr_remaster STATIC
   enhanced_shadows.cpp
   enhanced_ao.cpp
   enhanced_postfx.cpp
+  mesh_subdivider.cpp
+  billboard_replacer.cpp
 )
 
 target_include_directories(ntr_remaster PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
