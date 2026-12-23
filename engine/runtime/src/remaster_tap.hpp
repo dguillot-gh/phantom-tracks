@@ -38,7 +38,7 @@ public:
     // Tests: compare every channel with melonDS's at every sample (NTR_AUDIO_CHECK=1), and what came of it.
     void set_check(bool on) { check_ = on; }
     struct Counts {
-        uint64_t samples = 0, differences = 0, direct_writes = 0, tapped_writes = 0;
+        uint64_t samples = 0, differences = 0, data = 0, data_differences = 0, direct_writes = 0, tapped_writes = 0;
     };
     const Counts& counts() const { return counts_; }
 

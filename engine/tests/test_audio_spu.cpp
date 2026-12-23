@@ -267,6 +267,7 @@ void native_and_hand_over() {
         tap.end_frame(host);
     }
     CHECK(tap.counts().differences == 0);
+    CHECK(tap.counts().data > 200000 && tap.counts().data_differences == 0);
     CHECK(tap.counts().samples > 200000 && tap.counts().tapped_writes > 1000);
     CHECK(host.rate == 96000 && host.channels == 6 && host.classic == 0);
     CHECK(host.enhanced > 630000 && host.enhanced < 645000);
@@ -279,6 +280,49 @@ void native_and_hand_over() {
     CHECK(!tap.end_frame(host) && host.enhanced == before);
 }
 
+// Both games' echo and width: the sound chip records its own mix into two short buffers, and channels 1 and 3 play
+// them, just ahead of the recording. Read a moment too late they hold the new sound, and the echo is gone.
+void echo_keeps_its_delay() {
+    for (int layout : {1, 2}) {
+        auto n = console();
+        n->ARM7Write16(0x04000304, 3);
+        ntr::RemasterTap tap(*n);
+        tap.set_check(true);
+        Sound host;
+        audio::AudioRemasterConfig c;
+        c.enhanced = true, c.layout = audio::ChannelLayout(layout);
+        tap.request(c);
+        tap.end_frame(host);
+        const u32 buffer[2] = {0x02100000, 0x02101000}, words = 0x180, timer = 0x10000 - 512;
+        for (u32 a = 0; a < 0x2000; a += 4) n->ARM7Write32(buffer[0] + a, 0);
+        n->ARM7Write16(0x04000500, 0xB97F);  // left: channel 1, right: channel 3, neither in the mix they record
+        for (u32 i = 0; i < 2; i++) {
+            const u32 r = 0x04000410 + i * 0x20;
+            n->ARM7Write32(r + 4, buffer[i]);
+            n->ARM7Write16(r + 8, u16(timer));
+            n->ARM7Write16(r + 10, 0);
+            n->ARM7Write32(r + 12, words);
+            n->ARM7Write32(0x04000510 + i * 8, buffer[i]);
+            n->ARM7Write16(0x04000514 + i * 8, u16(words));
+        }
+        n->ARM7Write32(0x04000440, 0);  // a note of random samples to record, a little to the left
+        n->ARM7Write32(0x04000444, 0x02000000);
+        n->ARM7Write16(0x04000448, u16(0x10000 - 700));
+        n->ARM7Write32(0x0400044C, 0x2000);
+        n->ARM7Write32(0x04000440, 0xA8300000 | 100);
+        n->ARM7Write32(0x04000410, 0xA800007F);
+        n->ARM7Write32(0x04000430, 0xA87F007F);
+        n->ARM7Write16(0x04000508, 0x8080);
+        for (int frame = 0; frame < 120; frame++) {
+            for (int i = 0; i < 547; i++) n->SPU.Mix(512);
+            tap.end_frame(host);
+        }
+        CHECK(tap.counts().differences == 0);
+        CHECK(tap.counts().data > 150000 && tap.counts().data_differences == 0);
+        CHECK(host.peak > 0.05f);
+    }
+}
+
 }  // namespace
 
 int main() {
@@ -286,6 +330,7 @@ int main() {
     levels_match();
     output_untouched();
     native_and_hand_over();
+    echo_keeps_its_delay();
     std::printf("audio_spu: %d failures\n", failures);
     return failures != 0;
 }

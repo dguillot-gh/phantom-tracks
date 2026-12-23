@@ -21,6 +21,7 @@ void SpuRegisterFile::writeWord(uint32_t addr, uint32_t value) {
                     // The console waits 3 samples (1 for a pulse or noise) before the first one.
                     s.position = s.startPosition = s.format() == SpuSampleFormat::PsgOrNoise ? -1 : -3;
                     s.startFraction = 0;
+                    s.advanced = 0;
                     timerPending_[ch] = true;
                     generation_[ch]++;
                 }
@@ -89,6 +90,7 @@ void SpuRegisterFile::tick() {
         const uint32_t period = s.timerPeriod(), over = s.timerCount - 0x10000;
         int64_t position = int64_t(s.position) + 1 + over / period;
         s.timerCount = s.timer + over % period;
+        s.advanced += 1 + over / period;
 
         if (format == SpuSampleFormat::PsgOrNoise) {
             s.position = int32_t(position & 7);
@@ -114,6 +116,7 @@ void SpuRegisterFile::adopt(const SpuMasterState& from) {
         SpuChannelState& s = state_.channels[ch];
         s.keyed = s.isRunning();
         s.startPosition = s.position;
+        s.advanced = 0;
         s.startFraction = s.timerCount > s.timer ? float(s.timerCount - s.timer) / float(s.timerPeriod()) : 0.0f;
         timerPending_[ch] = false;
         generation_[ch]++;

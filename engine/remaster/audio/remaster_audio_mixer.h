@@ -20,7 +20,7 @@ public:
     bool ended() const { return ended_; }
 
 private:
-    uint8_t byteAt(const IAudioSource& source, uint32_t addr);
+    uint8_t byteAt(const IAudioSource& source, uint32_t start, uint32_t offset);
     void adpcmNibble(uint32_t nibble);
 
     int64_t position_ = 0;
@@ -28,8 +28,8 @@ private:
     bool ended_ = false;
     uint16_t noise_ = 0x7FFF;
     int32_t adpcmValue_ = 0, adpcmIndex_ = 0, adpcmLoopValue_ = 0, adpcmLoopIndex_ = 0;
-    std::array<uint8_t, 16> cache_{};  // (the console reads ahead 32 bytes)
-    uint32_t cacheAddr_ = ~0u;
+    std::array<uint8_t, 16> cache_{};  // (16 bytes at a time, as the console reads)
+    uint32_t cacheAt_ = ~0u;
 };
 
 class RemasterAudioMixer {
@@ -47,6 +47,13 @@ public:
     void clearChannelEmitter(uint32_t channel) {
         if (channel < kDsSpuChannelCount) emitters_[channel].active = false;
     }
+
+    // Once a console sample: reads the sample data the console has read by now. It has to be at that moment, not when
+    // the sound is rendered: games play buffers that are filled again as they play, and both games' echo is one the
+    // sound chip itself records into, right behind the channel that plays it.
+    void readAhead();
+    // Tests: the sample (-1..1) the console's channel is at now. False: this voice does not have it.
+    bool sampleNow(uint32_t channel, float& out) const;
 
     // `frameCount` interleaved frames of channelCountForLayout(config().layout) floats, at config().outputSampleRate.
     // False, with `out` and every voice untouched, when the config is not active().
@@ -67,7 +74,7 @@ public:
     static std::array<float, 8> speakerGains(const Placement& p, const AudioRemasterConfig& config, bool lfe);
 
 private:
-    static constexpr uint32_t kRing = 32, kSincTaps = 16, kSincPhases = 512, kBlock = 128, kMaxDelay = 128;
+    static constexpr uint32_t kRing = 256, kSincTaps = 16, kSincPhases = 512, kBlock = 128, kMaxDelay = 128;
     using Gains = std::array<float, 8>;
 
     struct Voice {
@@ -103,6 +110,7 @@ private:
 
     void renderBlock(float* out, uint32_t frames);
     void renderVoice(uint32_t channel, uint32_t frames);
+    bool followNote(uint32_t channel);  // starts or stops the voice as the channel says; true: it plays
     void startVoice(uint32_t channel);
     void stopVoice(Voice& v);
     void decodeTo(uint32_t channel, int64_t index);

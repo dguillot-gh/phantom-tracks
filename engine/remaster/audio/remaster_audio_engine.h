@@ -18,7 +18,8 @@ public:
     void setSource(const IAudioSource* source);
     void beforeWrite() { flush(); }
     void tick() {
-        if (++ticks_ >= kMaxTicks) flush();  // (soon: a game may refill a playing buffer behind the console)
+        if (active()) mixer_.readAhead();
+        if (++ticks_ >= kMaxTicks) flush();
     }
     void reset();
     // Everything rendered since the last call, interleaved.

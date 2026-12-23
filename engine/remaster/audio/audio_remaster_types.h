@@ -74,6 +74,7 @@ struct SpuChannelState {
     bool keyed = false;         // the driver started it and has not stopped it (a one-shot that ended is still keyed)
     int32_t startPosition = 0;  // `position` when channelKeyOnGeneration last changed,
     float startFraction = 0;    // and how far to the next sample it was
+    int64_t advanced = 0;       // samples since then (it does not go back at a loop)
 
     bool isRunning() const { return (cnt >> 31) != 0; }
     uint32_t volume() const { return full(cnt & 0x7F); }

@@ -50,14 +50,14 @@ float onePoleFor(double hz, uint32_t rate) { return float(1.0 - std::exp(-2 * kP
 
 // ---- sample data ----
 
-uint8_t ChannelDecoder::byteAt(const IAudioSource& source, uint32_t addr) {
-    const uint32_t base = addr & ~uint32_t(cache_.size() - 1);
-    if (base != cacheAddr_) {
-        const size_t got = source.readGuestRam(base, cache_.data(), cache_.size());
+uint8_t ChannelDecoder::byteAt(const IAudioSource& source, uint32_t start, uint32_t offset) {
+    const uint32_t base = offset & ~uint32_t(cache_.size() - 1);
+    if (base != cacheAt_) {
+        const size_t got = source.readGuestRam(start + base, cache_.data(), cache_.size());
         std::fill(cache_.begin() + std::ptrdiff_t(got), cache_.end(), uint8_t(0));
-        cacheAddr_ = base;
+        cacheAt_ = base;
     }
-    return cache_[addr - base];
+    return cache_[offset - base];
 }
 
 void ChannelDecoder::adpcmNibble(uint32_t nibble) {
@@ -109,18 +109,17 @@ int32_t ChannelDecoder::next(const IAudioSource& source, uint32_t channel) {
     if (position_ >= end) {
         if (repeat & 1) {
             position_ = loop, looped = true;
-            cacheAddr_ = ~0u;  // (a buffer the game keeps refilling)
+            cacheAt_ = ~0u;  // (a buffer the game keeps refilling)
         } else if (repeat & 2) {
             ended_ = true;
             return held_ = 0;
         }
     }
     const uint32_t at = uint32_t(position_);
-    if (format == SpuSampleFormat::Pcm8) return held_ = int32_t(int8_t(byteAt(source, hw.sourceAddr + at))) * 256;
+    if (format == SpuSampleFormat::Pcm8) return held_ = int32_t(int8_t(byteAt(source, hw.sourceAddr, at))) * 256;
     if (format == SpuSampleFormat::Pcm16) {
-        const uint32_t a = hw.sourceAddr + at * 2;
-        const uint32_t lo = byteAt(source, a);
-        return held_ = int16_t(lo | (uint32_t(byteAt(source, a + 1)) << 8));
+        const uint32_t lo = byteAt(source, hw.sourceAddr, at * 2);
+        return held_ = int16_t(lo | (uint32_t(byteAt(source, hw.sourceAddr, at * 2 + 1)) << 8));
     }
     if (looped) {
         adpcmValue_ = adpcmLoopValue_, adpcmIndex_ = adpcmLoopIndex_;
@@ -129,13 +128,13 @@ int32_t ChannelDecoder::next(const IAudioSource& source, uint32_t channel) {
     if (position_ < 8) {
         if (position_ == 0) {
             uint32_t header = 0;
-            for (uint32_t i = 0; i < 4; i++) header |= uint32_t(byteAt(source, hw.sourceAddr + i)) << (i * 8);
+            for (uint32_t i = 0; i < 4; i++) header |= uint32_t(byteAt(source, hw.sourceAddr, i)) << (i * 8);
             adpcmValue_ = adpcmLoopValue_ = int16_t(header);
             adpcmIndex_ = adpcmLoopIndex_ = std::min(int32_t((header >> 16) & 0x7F), 88);
         }
         return held_;
     }
-    adpcmNibble((byteAt(source, hw.sourceAddr + at / 2) >> ((at & 1) * 4)) & 0xF);
+    adpcmNibble((byteAt(source, hw.sourceAddr, at / 2) >> ((at & 1) * 4)) & 0xF);
     if (position_ == loop) adpcmLoopValue_ = adpcmValue_, adpcmLoopIndex_ = adpcmIndex_;
     return held_ = adpcmValue_;
 }
@@ -335,23 +334,49 @@ RemasterAudioMixer::Gains RemasterAudioMixer::busGains(uint32_t channel) const {
     return g;
 }
 
-void RemasterAudioMixer::renderVoice(uint32_t channel, uint32_t frames) {
+bool RemasterAudioMixer::followNote(uint32_t channel) {
     Voice& v = voices_[channel];
     const SpuChannelState& hw = source_->spuState().channels[channel];
     const uint64_t generation = source_->channelKeyOnGeneration(channel);
     if (!hw.keyed) {
         stopVoice(v);
         v.generation = generation;
-        return;
+        return false;
     }
-    if (!playable(hw, channel)) return stopVoice(v);
+    if (!playable(hw, channel)) return stopVoice(v), false;
     if (generation != v.generation) {
         stopVoice(v);
         v.generation = generation;
         startVoice(channel);
     }
-    if (!v.on) return;
+    return v.on;
+}
 
+void RemasterAudioMixer::readAhead() {
+    if (!source_ || !source_->spuState().masterEnable()) return;
+    for (uint32_t ch = 0; ch < kDsSpuChannelCount; ch++) {
+        const SpuChannelState& hw = source_->spuState().channels[ch];
+        if (!followNote(ch) || hw.format() == SpuSampleFormat::PsgOrNoise) continue;
+        // The console holds the 16 bytes it plays and the 16 after them.
+        const int64_t per = hw.format() == SpuSampleFormat::Pcm8 ? 16 : hw.format() == SpuSampleFormat::Pcm16 ? 8 : 32;
+        const int64_t played = std::max<int64_t>(0, hw.startPosition + hw.advanced + 1);
+        const int64_t held = per * (played / per + 2) - 1 - hw.startPosition;
+        decodeTo(ch, std::min(held, voices_[ch].index + int64_t(kRing - kSincTaps)));
+    }
+}
+
+bool RemasterAudioMixer::sampleNow(uint32_t channel, float& out) const {
+    const Voice& v = voices_[channel];
+    const int64_t now = source_->spuState().channels[channel].advanced;
+    if (!v.on || now > v.decoded || now + int64_t(kRing) <= v.decoded) return false;
+    out = at(v, now);
+    return true;
+}
+
+void RemasterAudioMixer::renderVoice(uint32_t channel, uint32_t frames) {
+    if (!followNote(channel)) return;
+    Voice& v = voices_[channel];
+    const SpuChannelState& hw = source_->spuState().channels[channel];
     const Gains target = busGains(channel);
     const double step = hw.sampleRateHz() / config_.outputSampleRate;
     const bool held = hw.format() == SpuSampleFormat::PsgOrNoise && config_.interpolation != InterpolationMode::Nearest;

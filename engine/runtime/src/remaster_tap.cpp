@@ -1,6 +1,7 @@
 #include "remaster_tap.hpp"
 
 #include <array>
+#include <cmath>
 #include <cstdlib>
 
 #include "NDS.h"
@@ -42,9 +43,11 @@ RemasterTap::RemasterTap(melonDS::NDS& nds)
 
 RemasterTap::~RemasterTap() {
     if (check_)
-        log("enhanced audio: check: %llu samples, %llu channel differences from melonDS, writes %llu direct, %llu "
-            "tapped\n",
-            (unsigned long long)counts_.samples, (unsigned long long)counts_.differences, (unsigned long long)counts_.direct_writes,
+        log("enhanced audio: check: %llu samples, %llu channel differences from melonDS, sound data: %llu compared, "
+            "%llu different, writes %llu direct, %llu tapped\n",
+            (unsigned long long)counts_.samples, (unsigned long long)counts_.differences,
+            (unsigned long long)counts_.data, (unsigned long long)counts_.data_differences,
+            (unsigned long long)counts_.direct_writes,
             (unsigned long long)counts_.tapped_writes);
     hook(false);
 }
@@ -124,13 +127,13 @@ void RemasterTap::on_sample(const melonDS::SPUChannel* channels, uint16_t cnt, b
     a.setHostGains(float(melonDS::FfccAudioMasterGainQ16) / 65536.0f, gains);
     a.setMuted(mute);
     a.tick();
-    if (check_) compare(channels);
     if (!native_) {
         uint32_t running = 0;
         for (uint32_t i = 0; i < audio::kDsSpuChannelCount; i++) running |= (channels[i].Cnt >> 31) << i;
         melon_adapter_.followRunning(running);
     }
     engine_.tick();
+    if (check_) compare(channels);
 }
 
 void RemasterTap::compare(const melonDS::SPUChannel* channels) {
@@ -143,6 +146,16 @@ void RemasterTap::compare(const melonDS::SPUChannel* channels) {
                     c.LoopPos == u32(o.loopStart) << 2 && c.Length == o.length << 2;
         if (same && o.isRunning() && !c.KeyOn && !(held && i < 8))
             same = c.Timer == o.timerCount && (held ? i >= 14 || (c.Pos & 7) == (o.position & 7) : c.Pos == o.position);
+        // The sample itself. (Not a channel taken over in the middle, until what the console had read by then is played.)
+        float sample = 0;
+        const bool adpcm = o.format() == audio::SpuSampleFormat::ImaAdpcm;
+        if (same && o.isRunning() && !c.KeyOn && !held && (o.startPosition < 0 || (!adpcm && o.advanced > 64)) &&
+            engine_.mixer().sampleNow(i, sample)) {
+            counts_.data++;
+            if (std::fabs(sample * 32768.0f - float(c.CurSample)) > 0.5f && counts_.data_differences++ < 10)
+                log("enhanced audio: check: channel %u at %d: melonDS plays %d, here %.0f (cnt %08x)\n", i, c.Pos,
+                    c.CurSample, double(sample * 32768.0f), c.Cnt);
+        }
         if (same) continue;
         if (counts_.differences++ < 10)
             log("enhanced audio: check: channel %u: melonDS cnt %08x pos %d timer %x, here cnt %08x pos %d timer %x\n", i,
