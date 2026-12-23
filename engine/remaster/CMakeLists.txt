@@ -4,6 +4,10 @@ add_library(ntr_remaster STATIC
   rom_asset_cache.cpp
   painted_upscaler.cpp
   camera_enhancements.cpp
+  gl_remaster_common.cpp
+  enhanced_shadows.cpp
+  enhanced_ao.cpp
+  enhanced_postfx.cpp
 )
 
 target_include_directories(ntr_remaster PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

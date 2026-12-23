@@ -121,10 +121,19 @@ inline void restore_scoped_keys(const std::filesystem::path& shared_ini,
 // camera_perspective=1.0         # [1.0 .. 1.35] Perspective/FOV multiplier (applied when override is enabled)
 // enhanced_connected_screens=0   # 0 = Off (Classic), 1 = Merge stacked dual-screen 3D views
 //
-// [Phase 2: Remastered Lighting / Shadows / Post-FX]
-// remaster_enhanced_lighting=0  # 0 = Classic, 1 = Enhanced dynamic lighting
-// remaster_shadow_mode=0        # 0 = Classic (blob shadows), 1 = Enhanced shadows
-// remaster_post_fx=0            # 0 = Off (Classic), 1 = Enabled (bloom/tonemap)
+// [Phase 2: Remastered Lighting / Shadows / AO / Post-FX]
+// remaster_enhanced_lighting=0   # 0 = Classic, 1 = Enhanced dynamic lighting
+// remaster_shadow_mode=0         # 0 = Classic (blob shadows), 1 = Directional sun shadow map
+// remaster_suppress_blob=0       # 0 = Keep DS blob shadows, 1 = Suppress via kDrawBlobShadow
+// remaster_rim_lighting=0        # 0 = Off (Classic), 1 = Stylized Fresnel rim lighting
+// remaster_ao_enabled=0          # 0 = Off (Classic), 1 = Half-res MXAO/SSAO
+// remaster_ao_strength=0.60      # [0.0 .. 1.5] AO strength
+// remaster_ao_distance=1.00      # [0.25 .. 4.0] AO sample distance
+// remaster_flatten_vertex_ao=0   # 0 = Off (Classic), 1 = Flatten blotchy baked DS vertex AO
+// remaster_post_fx=0             # 0 = Off (Classic), 1 = Master 3D Post-FX toggle
+// remaster_bloom=0               # 0 = Off (Classic), 1 = Half-res ping-pong Bloom
+// remaster_dof=0                 # 0 = Off (Classic), 1 = 4-tap Tilt-Shift DoF (before 2D)
+// remaster_aces_grading=0        # 0 = Off (Classic), 1 = Warm Wind Waker + ACES grading
 //
 // [Phase 3: Geometry / Material / Mesh Replacement]
 // remaster_hd_meshes=0          # 0 = Off (Classic), 1 = On (requires ROM asset cache)

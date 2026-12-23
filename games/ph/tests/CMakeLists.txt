@@ -350,3 +350,8 @@ add_executable(test_remaster_phase1 ${NTR_ENGINE_DIR}/tests/test_remaster_phase1
 target_include_directories(test_remaster_phase1 PRIVATE ${NTR_REPO_DIR}/games/ph/frontend/src ${NTR_REPO_DIR}/games/st/frontend/src)
 target_link_libraries(test_remaster_phase1 PRIVATE ntr_remaster)
 add_test(NAME remaster_phase1 COMMAND test_remaster_phase1)
+
+# Phase 2 remaster stack: GL 3.3 / GLES 3.2 shader audit, Shadows, Rim, Half-Res AO, 3D Post-FX.
+add_executable(test_remaster_phase2 ${NTR_ENGINE_DIR}/tests/test_remaster_phase2.cpp)
+target_link_libraries(test_remaster_phase2 PRIVATE ntr_remaster)
+add_test(NAME remaster_phase2 COMMAND test_remaster_phase2)
