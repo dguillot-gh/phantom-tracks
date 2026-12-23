@@ -251,7 +251,7 @@ void Menu::move(int dir) {
     }
 }
 
-Menu::Out Menu::step(const In& in, const Inventory& inv, bool on_train) {
+Menu::Out Menu::step(const In& in, const Inventory& inv) {
     Out out;
     if (!open_) return out;
 
@@ -272,10 +272,7 @@ Menu::Out Menu::step(const In& in, const Inventory& inv, bool on_train) {
                 }
                 break;
             case Tab::Map: out.action = Action::OpenMap; break;
-            case Tab::RailMap:
-                // (by the land Menu bar's Rail Map button; the train's bar is not measured yet)
-                if (!on_train) out.action = Action::OpenRailMap;
-                break;
+            case Tab::RailMap: out.action = Action::OpenRailMap; break;
             case Tab::Saves: out.action = Action::OpenSave; break;
             default: break;
         }

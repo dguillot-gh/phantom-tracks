@@ -36,7 +36,7 @@ Fixed gamepad inputs, never remapped:
 
 | Input | Does |
 |---|---|
-| Left stick | Move, pointer, selectors, cannon sight |
+| Left stick | Move, pointer, selectors, cannon crosshair |
 | Right stick | Summon and move the pointer, aim items, vehicle camera |
 | LT / RT | Item actions, vehicle speed steps |
 | L3 | Swap screens (map peek in Single layout); hold to show or hide the minimap |
@@ -110,7 +110,11 @@ play where that is allowed; B or a short idle dismisses it.
 Conversation choices in both games: D-pad or left stick highlights, A chooses. Phantom
 Hourglass also has a shop selector (D-pad, A to pick, B for Quit; on the Single layout's shop page with no controller too) and a menu and items bar selector (D-pad, A to tap, B to
 close the bar). Spirit Tracks has the same shop selector at a shop's counter (the USA release: D-pad, A to pick and
-then A to Buy, B for Quit; after a purchase A or B turns the item-get pages); its bars use the pointer or mouse for now.
+then A to Buy, B for Quit; after a purchase A or B turns the item-get pages) and, on the USA release, the same selector
+on its menu bar, on land and on the train, right- or left-handed: it starts on the item in hand, the D-pad moves, A
+taps, B closes the bar. On land the right stick brings the pointer there instead. Other releases play their bar with the
+pointer or the mouse. The mouse moves these highlights too: pointing at a button highlights it, a click taps it,
+and a mouse left still does not take the highlight from the D-pad.
 
 The optional action prompt (off by default) only labels what A will do. It changes no controls.
 
@@ -145,10 +149,14 @@ There is no free steering. The ship follows the route you draw on the sea chart.
 | Go | RT | Up |
 | Stop | LT | Down |
 | Jump | Left face button | Space |
-| Fire the cannon | Bottom face button, at the sight | F, or click the sea |
-| Move the sight | Left stick | Click where you want to fire |
-| Sea chart | Top face button | R, or click Route |
+| Fire the cannon | Bottom face button (A), at the crosshair; hold to keep firing | F, or left-click the sea; hold to keep firing |
+| Move the crosshair | Left stick | Move the mouse |
+| Sea chart | Top face button (Y) | R, or click Route |
 | Camera | Right stick | Hold the right mouse button and move |
+
+The crosshair appears once the ship has its cannon. The mouse still works the lever, Jump, Menu and Route as the
+stylus does. On releases other than USA and Europe the mouse and the pointer stay the stylus at sea, and Fire shoots
+at the pointer, or straight ahead without one.
 
 On the chart, and on land and dungeon maps, hold A with the pointer or drag the mouse to draw.
 The salvage arm slider is on either stick on the USA release, and a mouse drag elsewhere.
@@ -162,10 +170,14 @@ Fishing and the Ghost Ship wheel are stylus screens: mouse or pointer, no specia
 | Slow down, reverse | LT, one notch a press | Down |
 | Switch the track | D-pad Left or Right | Left or Right |
 | Whistle | Hold the left face button | Hold Space |
-| Cannon | Left stick aims, A fires | Click |
+| Fire the cannon | Bottom face button (A), at the crosshair; hold to keep firing | F, or left-click the view; hold to keep firing |
+| Move the crosshair | Left stick | Move the mouse |
 | Camera | Right stick | Hold the right mouse button and move |
 | Boost | Hold L or R, both for more | Hold Q or W, both for more |
-| Route map | Pointer to Route, A | Click Route, draw with the mouse |
+| Route map | Top face button (Y) | R, or click Route |
+
+The mouse still works the lever, the whistle's cord, the rail switch, Menu and Route as the stylus does: a press that
+starts on one of them drags it, anywhere else it fires.
 
 Braking stops at Stop before Reverse (press again after a short pause), and on the USA release
 a track switch can be chosen before the fork; pressing the same direction again cancels it.
@@ -252,8 +264,9 @@ mouse, without the suite letter shortcuts.
 - **On foot:** the 12 DS buttons, on the gamepad and the keyboard, plus the blow, lid and
   Zelda keys. In game under Controls, or in the suite launcher's Controller mapping. Guide,
   L3 and R3 stay reserved, and sticks and triggers are not DS-bindable.
-- **Train and Boat:** their five actions each (Go, Stop and the lever are always on the triggers too), gamepad and keyboard, in the suite launcher's
-  Controller mapping only. Sticks, triggers and the mouse camera stay fixed. While you are
+- **Train and Boat:** their actions (seven for the train, five for the ship; Go, Stop and the lever are always on the
+  triggers too), gamepad and keyboard in the suite launcher's Controller mapping, the gamepad's on the phone under
+  Controls, Gamepad buttons. Sticks, triggers and the mouse camera stay fixed. While you are
   driving, a vehicle button wins over the on-foot map.
 - Binding something already in use swaps the two, so nothing is lost. Reset rows put the
   on-foot map, the keyboard, or one vehicle set back to default.

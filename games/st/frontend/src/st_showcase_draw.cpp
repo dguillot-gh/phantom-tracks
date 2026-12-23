@@ -263,9 +263,7 @@ void draw_plain(ntr::GlPresenter& gl, const Menu& menu, const Inventory& inv, co
             draw_action_tab(p, Tab::Map, "Map", "Open the game's floor map.", "Open Map", true);
             break;
         case Tab::RailMap:
-            draw_action_tab(p, Tab::RailMap, "Rail Map",
-                            scene.on_train ? "Open the Spirit Tracks rail map." : "Available while riding the train.",
-                            "Open Rail Map", scene.on_train);
+            draw_action_tab(p, Tab::RailMap, "Rail Map", "Open the Spirit Tracks rail map.", "Open Rail Map", true);
             break;
         case Tab::Saves:
             draw_action_tab(p, Tab::Saves, "Save", "Open the game's save prompt.", "Open Save", true);
@@ -604,9 +602,8 @@ void draw(ntr::GlPresenter& gl, const Art& art, bool& uploaded, const Menu& menu
                      scene);
             break;
         case Tab::RailMap:
-            art_page(P, Tab::RailMap, kPicRealms, "Rail Map",
-                     scene.on_train ? "Open it from the train's own Menu." : "The Spirit Tracks of every realm.",
-                     "Open the Rail Map", !scene.on_train, scene);
+            art_page(P, Tab::RailMap, kPicRealms, "Rail Map", "The Spirit Tracks of every realm.", "Open the Rail Map",
+                     true, scene);
             break;
         case Tab::Saves:
             art_page(P, Tab::Saves, kPicTabSave, "Save", "Saves with the game's own save screen.", "Save", true,

@@ -15,6 +15,13 @@ main 020270f8 replace ntr_nitro_save_context   # OS_SaveContext (OS_func_0063)
 main 02027144 replace ntr_nitro_load_context   # OS_LoadContext (OS_func_0064)
 main 0202708c replace ntr_nitro_init_context   # OS_InitContext (OS_func_0062)
 
+# The ARM7's OS functions (engine/tools/arm7_seeds.py --hooks; used with NTR_ARM7=recomp)
+arm7 037fc64c replace ntr_arm7_save_context    # ARM7 OS_SaveContext
+arm7 037fc680 replace ntr_arm7_load_context    # ARM7 OS_LoadContext
+arm7 037fc5c8 replace ntr_arm7_init_context    # ARM7 OS_InitContext
+arm7 037fb488 replace ntr_arm7_irq_handler     # ARM7 OS_IrqHandler
+arm7 038060e8 at ntr_arm7_nested_switch =e12fff10 # nested interrupts: on to the thread switch
+
 # Widescreen: the projection's aspect ratio, in NitroSDK's G3i_PerspectiveW_ (r2 = aspect, 0x1555 = 4:3). Unnamed in
 # the decomp; matched to Phantom Hourglass's (0x02005bfc): the same arguments, the hardware divider, the same scaling.
 main 02022bcc before st_perspective_aspect      # MTX_PerspectiveW (G3i_PerspectiveW_)

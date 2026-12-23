@@ -198,7 +198,7 @@ public:
     int cursor() const { return cursor_[size_t(tab_)]; }
     void set_cursor(int c) { cursor_[size_t(tab_)] = c; }
 
-    Out step(const In& in, const Inventory& inv, bool on_train);
+    Out step(const In& in, const Inventory& inv);
 
 private:
     bool open_ = false;

@@ -2137,8 +2137,8 @@ void Window::draw_controller_map(const View& view, const std::vector<Stop>& stop
 
     // Legend & Presets at bottom of left card
     const char* stick_note = !vehicle ? "L3: Swap screens (hold: minimap)  ·  R3: Blow  ·  L3 + R3: Shout"
-                             : vset == ntr::VehicleSet::Train ? "LT / RT: Lever   ·   R stick / RMB: Look   ·   A: Tap"
-                                                              : "LT / RT: Go / Stop   ·   R stick / RMB: Look   ·   A: Cannon";
+                             : vset == ntr::VehicleSet::Train ? "LT / RT: Lever   ·   L stick / Mouse: Aim   ·   R stick / RMB: Look"
+                                                              : "LT / RT: Stop / Go   ·   L stick / Mouse: Aim   ·   R stick / RMB: Look";
     text(px + (left_w - text_width(stick_note, kSmall)) * 0.5f, card_y + card_h - 76.0f, stick_note, kSmall, kDim);
 
     const char* preset_lbls[4] = {"Nintendo Pad", "Xbox Pad", "Default Keys", "WASD Keys"};

@@ -57,9 +57,10 @@ const Addresses& addresses();
 // (_ZTV19GameModeTitleScreen, _ZTV18GameModeFileSelect, _ZTV17GameModeAdventure, each + 8); and data_0204a088 (its
 // name has the Europe address; USA's is 0x0204A068), a pointer to the touch-screen UI state, +0 the UI shown (an index
 // into the game's 23 touch-screen overlays: 1 the field, 2 the map view, 9 the flute; -1 while one changes;
-// PH-PC-Recomp gamestate.c).
+// PH-PC-Recomp gamestate.c). `hand`: the save's handedness (data_0204a110 + 0, which the options screen writes and a
+// loaded save sets): 0 right-handed, 1 left-handed.
 struct ModeAddresses {
-    uint32_t game, vt_title, vt_file_select, vt_adventure, ui;
+    uint32_t game, vt_title, vt_file_select, vt_adventure, ui, hand;
 };
 const ModeAddresses& mode_addresses();
 // 1 the adventure (in play), 0 the title or the file select, -1 anything else (a mode changing, the start-up).
@@ -70,6 +71,8 @@ bool game_mode_title(const std::function<uint32_t(uint32_t)>& peek32);
 bool game_mode_file_select(const std::function<uint32_t(uint32_t)>& peek32);
 // The touch-screen UI shown (ModeAddresses::ui), or -2 when its state is not there.
 int ui_mode(const std::function<uint32_t(uint32_t)>& peek32);
+// The save in play is left-handed: the game's Menu button and close arrow are at the left.
+bool left_handed(const std::function<uint32_t(uint32_t)>& peek32);
 
 // Picks the addresses for the release with this game code and ROM revision ("BKIE": USA; "BKIP" rev 0 or 1:
 // Europe). False for any other.

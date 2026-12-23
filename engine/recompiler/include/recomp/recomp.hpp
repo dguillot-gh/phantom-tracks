@@ -19,6 +19,12 @@ constexpr int kModMain = 0;
 constexpr int kModItcm = 1;
 constexpr int kModDtcm = 2;
 constexpr int kModArm7 = 3;
+// ARM7 (ARMv4T; Module::v4): kModArm7 is the ARM7 binary's first autoload (its main code, in WRAM), kModArm7Static the
+// part that stays at the load address (startup), kModArm7Extra + n its further autoloads (the wireless code, in main RAM).
+constexpr int kModArm7Static = 5;
+constexpr int kModArm7Extra = 6;
+constexpr int kModArm7End = 10;  // (exclusive)
+inline bool is_arm7(int module) { return module == kModArm7 || (module >= kModArm7Static && module < kModArm7End); }
 constexpr int kModOverlayBase = 100;
 // Code regions (regions.txt): code carried inside an overlay and copied elsewhere (ITCM) at run time. They are
 // overlay-like for the runtime, which tells them apart from what else lives at that address by probe words.
@@ -34,6 +40,7 @@ struct Module {
     uint32_t base = 0;
     int parent = -1;   // regions: the module that carries the code and calls into it
     bool interpret = false;  // regions: not recompiled; the runtime interprets it while it is resident
+    bool v4 = false;         // ARM7 (ARMv4T): loading the PC (LDR, LDM, Thumb POP) does not switch ARM/Thumb, only BX does
     std::vector<uint8_t> data;
 
     uint32_t end() const { return base + uint32_t(data.size()); }
@@ -69,6 +76,8 @@ struct Hook {
 struct Config {
     std::vector<FunctionSeed> functions;
     std::vector<Hook> hooks;
+    // labels.txt: targets of computed jumps inside a function (case labels reached with "bx rX"); (module, address).
+    std::vector<std::pair<int, uint32_t>> labels;
 };
 
 struct Program {
@@ -76,17 +85,25 @@ struct Program {
     Config config;
     std::string game_code; // the ROM header's game code, written into the module
     std::string rom_sha1;  // the ROM's SHA-1 (hex), written into the module so it only runs with that ROM
+    std::string arm7_sha1; // the SHA-1 (hex) of the ROM's ARM7 program: its recompiled code runs only with that one
+    std::string arm7_note; // why the ARM7 was not recompiled (melonDS runs it then); empty if it was
 
     const Module* find_module(int id) const;
     const Module* module_by_name(const std::string& name) const;
 };
 
-// Build the module list from a ROM: ARM9 static ("main"), autoloads ("itcm"/"dtcm") and all ARM9 overlays.
-Program load_program(const ntr::Rom& rom);
+// Build the module list from a ROM: ARM9 static ("main"), autoloads ("itcm"/"dtcm") and all ARM9 overlays. Also the
+// ARM7's code (its static part and autoloads), if arm7.txt in the config directory `arm7` is for this ROM's ARM7 program;
+// else it is left out, with the reason in arm7_note, and the game is built all the same.
+Program load_program(const ntr::Rom& rom, const std::filesystem::path& arm7 = {});
 // Add the code regions listed in regions.txt (optional) as modules.
 void load_regions(Program& program, const std::filesystem::path& dir);
 // Load functions.txt and hooks.txt from a per-game config directory.
 Config load_config(const Program& program, const std::filesystem::path& dir);
+// The SHA-1 of the ARM7 program that arm7.txt in `dir` is for ("!sha1 <hex>"); "" without one.
+std::string arm7_data_sha1(const std::filesystem::path& dir);
+// Why ARM7 data for `data_sha1` cannot be used with a ROM whose ARM7 program is `rom_sha1`; "" if it can.
+std::string arm7_mismatch(const std::string& data_sha1, const std::string& rom_sha1);
 
 // ---- analysis ----
 
@@ -137,6 +154,7 @@ struct Function {
     bool encrypted = false;
     std::map<uint32_t, Instr> instrs;
     std::set<uint32_t> labels;
+    std::set<uint32_t> computed_targets;  // labels.txt entries owned by this function (checked at indirect jumps)
     std::vector<std::string> warnings;
 
     std::string c_name() const;
@@ -147,6 +165,7 @@ struct Analysis {
     std::map<std::pair<int, uint32_t>, size_t> index;  // (module, entry) -> functions[]
     std::vector<std::string> warnings;
     size_t discovered = 0;  // functions found beyond the config seeds
+    std::string arm7_note;  // why the ARM7's functions must not be used (a hook they need has no place); empty if usable
 
     const Function* find(int module, uint32_t entry) const;
 };

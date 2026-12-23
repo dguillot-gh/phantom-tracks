@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <map>
@@ -74,7 +75,7 @@ int main(int argc, char** argv) {
             if (!allow_unknown) return 1;
         }
 
-        recomp::Program program = recomp::load_program(rom);
+        recomp::Program program = recomp::load_program(rom, config_dir);
         program.rom_sha1 = ntr::to_hex(rom.sha1());
         recomp::load_regions(program, config_dir);
         program.config = recomp::load_config(program, config_dir);
@@ -90,6 +91,8 @@ int main(int argc, char** argv) {
         }
 
         recomp::EmitStats stats = recomp::emit_c(program, analysis, out_dir);
+        const std::string& no_arm7 = program.arm7_note.empty() ? analysis.arm7_note : program.arm7_note;
+        if (!no_arm7.empty()) std::printf("ARM7 not recompiled (melonDS runs it): %s\n", no_arm7.c_str());
         double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
         std::printf("functions: %zu (%zu seeded, %zu discovered), instructions: %zu, jump tables: %zu\n",
                     stats.functions, program.config.functions.size(), analysis.discovered, stats.instructions, tables);

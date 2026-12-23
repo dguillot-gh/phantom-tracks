@@ -70,11 +70,13 @@ public:
         out_ += "void " + fn_.c_name() + "(NtrCpu* c) {\n";
         if (!fn_.name.empty()) out_ = "/* " + fn_.name + " */\n" + out_;
         if (!fn_.hook.empty()) {
-            out_ += "    " + fn_.hook + "(c);\n}\n\n";
+            // (An ARM7 hook learns its own address, so that melonDS can run the original in its place.)
+            if (mod_.v4) out_ += "    c->r[15] = " + hexc(fn_.entry | (fn_.thumb ? 1u : 0u)) + ";\n";
+            out_ += "    c->tail_lr = 0;\n    " + fn_.hook + "(c);\n}\n\n";
             return out_;
         }
         if (fn_.encrypted || fn_.instrs.empty()) {
-            out_ += "    ntr_unimplemented(c, " + hexc(fn_.entry) + ");\n}\n\n";
+            out_ += "    ntr_unimplemented(c, " + hexc(fn_.entry | (mod_.v4 && fn_.thumb ? 1u : 0u)) + ");\n}\n\n";
             return out_;
         }
         if (!fn_.hook_after.empty()) {  // an "after" hook: the body runs as a function of its own, then the hook
@@ -83,7 +85,8 @@ public:
                    "void " + fn_.c_name() + "(NtrCpu* c) {\n    const uint32_t args[4] = {R(0), R(1), R(2), R(3)};\n    " +
                    body + "(c);\n    " + fn_.hook_after + "(c, args);\n}\nstatic void " + body + "(NtrCpu* c) {\n";
         }
-        out_ += "    const uint32_t entry_lr = R(14);\n    (void)entry_lr;\n    NTR_ENTER(" + hexc(fn_.entry | (fn_.thumb ? 1u : 0u)) + ");\n    POLL();\n";
+        out_ += "    uint32_t entry_lr = R(14);\n    if (c->tail_lr) { entry_lr = c->tail_lr; c->tail_lr = 0; }\n    (void)entry_lr;\n    NTR_ENTER(" +
+                hexc(fn_.entry | (fn_.thumb ? 1u : 0u)) + ");\n    " + poll(fn_.entry, fn_.thumb) + "\n";
         if (!fn_.hook_before.empty()) out_ += "    " + fn_.hook_before + "(c);\n";
         if (!fn_.hook_instead.empty()) out_ += "    if (" + fn_.hook_instead + "(c)) return;\n";
         for (const std::string& w : fn_.warnings) out_ += "    /* warning: " + w + " */\n";
@@ -160,15 +163,42 @@ private:
 
     // ---- control flow helpers ----
 
+    // An interrupt can come here, and execution goes on at `pc`. The ARM7's code says where that is: it can then leave
+    // the recompiled code at any interrupt, for melonDS to go on.
+    std::string poll(uint32_t pc, bool thumb) {
+        return mod_.v4 ? "POLL_AT(" + hexc(pc | (thumb ? 1u : 0u)) + ");" : "POLL();";
+    }
+    // The address of the current instruction as the runtime is told it (ARM7: with the Thumb bit).
+    std::string here() { return hexc(cur_->addr | (mod_.v4 && cur_->thumb ? 1u : 0u)); }
+
     // Code for transferring control to a static target (bit 0 of target ignored; `thumb` gives the mode).
     std::string tail_call(uint32_t target, bool thumb) {
         if (thumb == fn_.thumb && fn_.instrs.count(target)) return fmt("goto L_%08x;", target);
         auto tm = static_target_module(prog_, fn_.module, target);
         if (tm) {
-            if (const Function* f = an_.find(*tm, target); f && f->thumb == thumb)
-                return f->c_name() + "(c); return;";
+            if (const Function* f = an_.find(*tm, target); f && f->thumb == thumb) {
+                if (std::string inl = inline_epilogue(*f); !inl.empty()) return inl;
+                return "c->tail_lr = entry_lr; " + f->c_name() + "(c); return;";
+            }
         }
-        return fmt("ntr_call(c, %s); return;", hexc(target | (thumb ? 1 : 0)).c_str());
+        return fmt("ntr_jump(c, %s, %s, entry_lr); return;", hexc(target | (thumb ? 1 : 0)).c_str(),
+                   hexc(cur_ ? cur_->addr : fn_.entry).c_str());
+    }
+
+    // The code of `f`'s first instruction when it is a function return on its own (pop/ldm with pc, bx lr), else "".
+    std::string inline_epilogue(const Function& f) {
+        if (&f == &fn_ || f.instrs.empty()) return {};
+        const Instr& first = f.instrs.begin()->second;
+        if (first.addr != f.entry) return {};
+        const uint32_t op = first.op;
+        if (f.thumb) {
+            if ((op & 0xFF00) == 0xBD00) return thumb_push_pop(op) + " return;";
+            if (op == 0x4770) return indirect_jump("R(14)", true);
+        } else {
+            if ((op & 0xFFFF8000) == 0xE8BD8000) return arm_ldm_stm(op, first.addr) + " return;";
+            if (op == 0xE12FFF1E) return indirect_jump("R(14)", true);
+        }
+        return {};
     }
 
     std::string call(uint32_t target, bool thumb) {
@@ -183,13 +213,19 @@ private:
     std::string indirect_jump(const std::string& t_expr, bool interwork) {
         std::string s = "{ uint32_t t = " + t_expr + "; ";
         if (!interwork) s += fn_.thumb ? "t |= 1u; " : "t &= ~3u; ";
+        if (!fn_.computed_targets.empty()) {
+            s += "switch (t & ~1u) { ";
+            for (uint32_t la : fn_.computed_targets)
+                if (fn_.instrs.count(la)) s += fmt("case %s: goto L_%08x; ", hexc(la).c_str(), la);
+            s += "default: break; } ";
+        }
         s += "if (t == entry_lr) return; ntr_jump(c, t, " + hexc(cur_->addr) + ", entry_lr); return; }";
         return s;
     }
 
     std::string branch_to(uint32_t target, bool thumb) {
         std::string s;
-        if (target <= cur_->addr && thumb == fn_.thumb && fn_.instrs.count(target)) s = "POLL(); ";
+        if (target <= cur_->addr && thumb == fn_.thumb && fn_.instrs.count(target)) s = poll(target, thumb) + " ";
         return s + tail_call(target, thumb);
     }
 
@@ -209,7 +245,7 @@ private:
             if (!seen.insert(t).second) continue;
             s += fmt(" case %s: ", hexc(t).c_str()) + tail_call(t, fn_.thumb);
         }
-        s += " default: ntr_bad_jump(c, " + hexc(in.addr) + ", t); return; } }";
+        s += " default: ntr_bad_jump(c, " + here() + ", t); return; } }";
         line(s);
     }
 
@@ -276,7 +312,8 @@ private:
             body = fmt("ntr_undefined(c, %s, %s); return;", hexc(a).c_str(), hexc(op).c_str());
         } else if (in.flow == Flow::JumpTable) {
             if (cond) out_ += std::string("    if (") + cond_expr(in.cond) + ")\n";
-            emit_jump_table(in, fmt("%s + (R(%u) << 2)", hexc(a + 8).c_str(), op & 15));
+            if ((op & 0xFF0) == 0x000) emit_jump_table(in, fmt("%s + R(%u)", hexc(a + 8).c_str(), op & 15));
+            else emit_jump_table(in, fmt("%s + (R(%u) << 2)", hexc(a + 8).c_str(), op & 15));
             return;
         } else {
             body = arm_body(op, a);
@@ -469,7 +506,7 @@ private:
             else v = "(uint32_t)(int32_t)(int16_t)ntr_rd16(c, ea)";
             b += "uint32_t v = " + v + "; ";
             if (wb) b += fmt("R(%u) = moved; ", rn);
-            if (rd == 15) b += indirect_jump("v", true) + " ";
+            if (rd == 15) b += indirect_jump("v", !mod_.v4) + " ";
             else b += fmt("R(%u) = v; ", rd);
         } else if (sh == 1) {  // STRH
             b += fmt("ntr_wr16(c, ea, %s); ", reg(rd, a + 12).c_str());
@@ -496,7 +533,7 @@ private:
             uint32_t ea = a + 8 + (u ? (op & 0xFFF) : uint32_t(-int32_t(op & 0xFFF)));
             if (mod_.contains(ea, 4) && !(ea & 3)) {
                 uint32_t v = mod_.read32(ea);
-                if (rd == 15) return indirect_jump(hexc(v), true);
+                if (rd == 15) return indirect_jump(hexc(v), !mod_.v4);
                 return fmt("R(%u) = %s;", rd, hexc(v).c_str());
             }
         }
@@ -506,7 +543,7 @@ private:
         if (l) {
             b += std::string("uint32_t v = ") + (byte ? "ntr_rd8(c, ea)" : "ntr_ldr(c, ea)") + "; ";
             if (wb) b += fmt("R(%u) = moved; ", rn);
-            if (rd == 15) b += indirect_jump("v", true) + " ";
+            if (rd == 15) b += indirect_jump("v", !mod_.v4) + " ";
             else b += fmt("R(%u) = v; ", rd);
         } else {
             b += std::string(byte ? "ntr_wr8" : "ntr_wr32") + "(c, ea, " + reg(rd, a + 12) + "); ";
@@ -541,13 +578,13 @@ private:
             }
             if (list & 0x8000) {
                 if (s) b += "ntr_exception_return(c, pcv); return; ";
-                else b += indirect_jump("pcv", true) + " ";
+                else b += indirect_jump("pcv", !mod_.v4) + " ";
             }
         } else {
             for (int i = 0; i < 16; i++) {
                 if (!(list & (1u << i))) continue;
                 std::string v = i == 15 ? hexc(a + 12) : user ? fmt("ntr_get_user_reg(c, %d)", i) : fmt("R(%d)", i);
-                if (i == int(rn)) v = "base";
+                if (i == int(rn) && !user) v = "base";  // (with ^, the user mode's own register, not this mode's base)
                 b += fmt("ntr_wr32(c, ea, %s); ea += 4; ", v.c_str());
             }
             if (w) b += fmt("R(%u) = %s; ", rn, wbv.c_str());
@@ -565,7 +602,7 @@ private:
             return;
         }
         if (in.flow == Flow::Undefined) {
-            line(fmt("ntr_undefined(c, %s, %s); return;", hexc(a).c_str(), hexc(in.op).c_str()));
+            line(fmt("ntr_undefined(c, %s, %s); return;", here().c_str(), hexc(in.op).c_str()));
             return;
         }
         if (in.flow == Flow::JumpTable) {
@@ -654,7 +691,7 @@ private:
             break;
         default: break;
         }
-        return fmt("ntr_undefined(c, %s, %s); return;", hexc(a).c_str(), hexc(op).c_str());
+        return fmt("ntr_undefined(c, %s, %s); return;", here().c_str(), hexc(op).c_str());
     }
 
     std::string thumb_alu(uint32_t op) {
@@ -697,6 +734,13 @@ private:
                     return fmt("R(14) = %s; ", hexc((a + 2) | 1).c_str()) + call(k->second & ~1u, k->second & 1);
                 return fmt("{ uint32_t t = %s; R(14) = %s; ntr_call(c, t); }", m.c_str(), hexc((a + 2) | 1).c_str());
             }
+            // BX after `mov lr, rN` holding the address after it: a call (analysis marked it).
+            if (cur_->flow == Flow::IndirectCall) {
+                const std::string cont = cur_->target == a + 4 ? fmt(" goto L_%08x;", a + 4) : "";
+                if (auto k = known_.find(int(rm)); k != known_.end() && rm != 14)
+                    return call(k->second & ~1u, k->second & 1) + cont;
+                return fmt("{ uint32_t t = %s; ntr_call(c, t); }", m.c_str()) + cont;
+            }
             // BX: a constant target loaded from a literal pool is a static tail call (thunks).
             if (auto k = known_.find(int(rm)); k != known_.end() && rm != 14) return tail_call(k->second & ~1u, k->second & 1);
             return indirect_jump(m, true);
@@ -720,7 +764,7 @@ private:
         for (int i = 0; i < 8; i++)
             if (list & (1u << i)) b += fmt("R(%d) = ntr_rd32(c, ea); ea += 4; ", i);
         if (extra) {
-            b += "{ uint32_t pcv = ntr_rd32(c, ea); R(13) = ea + 4; " + indirect_jump("pcv", true) + " } ";
+            b += "{ uint32_t pcv = ntr_rd32(c, ea); R(13) = ea + 4; " + indirect_jump("pcv", !mod_.v4) + " } ";
         } else {
             b += "R(13) = ea; ";
         }
@@ -730,7 +774,7 @@ private:
     std::string thumb_ldm_stm(uint32_t op) {
         uint32_t rb = bits(op, 10, 8), list = op & 0xFF;
         bool load = op & 0x800;
-        if (!list) return fmt("ntr_undefined(c, %s, %s); return;", hexc(cur_->addr).c_str(), hexc(op).c_str());
+        if (!list) return fmt("ntr_undefined(c, %s, %s); return;", here().c_str(), hexc(op).c_str());
         int n = 0;
         for (int i = 0; i < 8; i++) n += (list >> i) & 1;
         std::string b = fmt("{ uint32_t base = R(%u); uint32_t ea = base; ", rb);
@@ -817,12 +861,24 @@ EmitStats emit_c(const Program& program, const Analysis& analysis, const std::fi
     if (!hot.empty()) write_shards(hot, std::min(options.hot_shards, hot.size()), "hot_%03zu.c");
 
     {
+        std::vector<const Function*> arm9_order, arm7_order;
+        for (const Function* f : order)
+            if (!is_arm7(f->module)) arm9_order.push_back(f);
+            else if (analysis.arm7_note.empty()) arm7_order.push_back(f);
         std::ofstream t(out_dir / "func_table.c", std::ios::binary);
         t << banner << "#include \"funcs.h\"\n#include <stddef.h>\n\nconst NtrFuncEntry ntr_recomp_functions[] = {\n";
-        for (const Function* f : order)
+        for (const Function* f : arm9_order)
             t << "    {0x" << std::hex << (f->entry | (f->thumb ? 1 : 0)) << std::dec << "u, " << f->module << ", "
               << f->c_name() << "},\n";
-        t << "};\nconst size_t ntr_recomp_function_count = " << order.size() << ";\n\n";
+        if (arm9_order.empty()) t << "    {0, 0, 0},\n";
+        t << "};\nconst size_t ntr_recomp_function_count = " << arm9_order.size() << ";\n\n";
+        if (!arm7_order.empty()) {
+            t << "const NtrFuncEntry ntr_recomp_arm7_functions[] = {\n";
+            for (const Function* f : arm7_order)
+                t << "    {0x" << std::hex << (f->entry | (f->thumb ? 1 : 0)) << std::dec << "u, " << f->module << ", "
+                  << f->c_name() << "},\n";
+            t << "};\nconst size_t ntr_recomp_arm7_function_count = " << arm7_order.size() << ";\n\n";
+        }
 
         // Overlays share run addresses, so the runtime identifies the resident one by up to four probe words: it
         // is resident when they all match. Every other module covering the same addresses must fail at least one,
@@ -911,7 +967,10 @@ EmitStats emit_c(const Program& program, const Analysis& analysis, const std::fi
         t << "\n#ifdef _WIN32\n#define NTR_GAME_EXPORT __declspec(dllexport)\n#else\n"
              "#define NTR_GAME_EXPORT __attribute__((visibility(\"default\")))\n#endif\n\n"
              "static const NtrGameInfo ntr_game_info = {NTR_ABI_VERSION, \"" << program.game_code << "\", ntr_recomp_functions, "
-          << order.size() << ", ntr_recomp_overlays, " << ovs.size() << ", \"" << program.rom_sha1 << "\"};\n\n"
+          << arm9_order.size() << ", ntr_recomp_overlays, " << ovs.size() << ", \"" << program.rom_sha1 << "\", "
+          << (arm7_order.empty() ? "0" : "ntr_recomp_arm7_functions") << ", " << arm7_order.size() << ", \""
+          << program.arm7_sha1 << "\", \"" << (program.arm7_note.empty() ? analysis.arm7_note : program.arm7_note)
+          << "\"};\n\n"
           << "#define NTR_COPY_SERVICE(ret, name, args) ntr_host.name = api->name;\n\n"
           << "NTR_GAME_EXPORT const NtrGameInfo* ntr_game_load(const NtrHostApi* api) {\n"
              "    if (!api || api->abi != NTR_ABI_VERSION || api->size != sizeof(NtrHostApi) || !api->find_hook) return 0;\n"

@@ -24,12 +24,17 @@ namespace ntr {
 //   (f) arming an event pulls in the target of the CPU that armed it
 //   (g) the target is clamped to SysTimestamp + max_iteration_cycles (default 64), with an 8-cycle margin
 //   (h) the savestate layout is deadline/funcid/param per id in id order, then the mask
+//   (i) asleep (NDS::NextTargetSleep, NDS::RunSystemSleep) only the RTC runs. The target is the earlier of
+//       the SPU's and the RTC's deadlines, not clamped; any other event that falls due is not run but
+//       moves on by the time slept in that step
 class Sched {
 public:
     using EventFn = void (*)(void* that, uint32_t param);
 
     static constexpr uint32_t kMaxEvents = 25;  // melonDS::Event_MAX in the vendored tree
     static constexpr uint32_t kMaxFuncs = 3;    // melonDS::MaxEventFunctions
+    static constexpr uint32_t kEventSpu = 1;    // melonDS::Event_SPU
+    static constexpr uint32_t kEventRtc = 3;    // melonDS::Event_RTC
 
     // (g) melonDS NDS.cpp kMaxIterationCycles / kIterationCycleMargin.
     static constexpr uint64_t kMaxIterationCycles = 64;
@@ -68,6 +73,9 @@ public:
     // `max_iteration_cycles` tracks melonDS::FfccMaxIterationCycles (sync_cycles option, default 64).
     uint64_t next_target(uint64_t sys_timestamp, uint64_t max_iteration_cycles = kMaxIterationCycles) const;
 
+    // (i) UINT64_MAX when neither is armed: the caller ends the sleeping frame there.
+    uint64_t next_target_sleep() const;
+
     // (e) One dispatch pass. The caller invokes the body between steps, as melonDS's RunSystem
     // does, so a body that arms or cancels an event mid-pass is seen exactly as melonDS sees it:
     // against a snapshot of the mask taken when the pass began.
@@ -80,12 +88,20 @@ public:
     private:
         friend class Sched;
         Pass(Sched& s, uint32_t snapshot) : s_(&s), snapshot_(snapshot) {}
+        Pass(Sched& s, uint32_t snapshot, uint64_t slept)
+            : s_(&s), snapshot_(snapshot), asleep_(true), slept_(slept) {}
         Sched* s_ = nullptr;
         uint32_t snapshot_ = 0;
         uint32_t i_ = 0;
+        bool asleep_ = false;
+        uint64_t slept_ = 0;
     };
 
     Pass begin_pass(uint64_t timestamp);
+
+    // (i) A pass asleep, from `sys_timestamp` (the caller's clock before the step) to `timestamp`. next()
+    // yields at most the RTC and moves the other due events on; run it to its end, as the caller does.
+    Pass begin_sleep_pass(uint64_t sys_timestamp, uint64_t timestamp);
 
     // Calls the body. False: no function is registered for that (id, funcid) -- a programming
     // error, where melonDS would call through a null pointer.
@@ -110,6 +126,16 @@ public:
     // id in id order, then SchedListMask.
     void save(uint64_t* deadlines, uint32_t* funcids, uint32_t* params, uint32_t& mask) const;
     void load(const uint64_t* deadlines, const uint32_t* funcids, const uint32_t* params, uint32_t mask);
+
+    // A loaded state without the RTC's event: the RTC re-arms itself at every tick, so its clock would stand still
+    // for good. (Builds that lost the event in a sleep under NTR_SCHED=native saved such states.) Arms the next
+    // tick after `now`, a 32768 Hz period on; false, and nothing changed, when the event is there.
+    static bool restart_rtc(uint64_t now, uint64_t& deadline, uint32_t& funcid, uint32_t& param, uint32_t& mask) {
+        if (mask & (1u << kEventRtc)) return false;
+        deadline = now + (33513982u >> 15), funcid = 0, param = 0;
+        mask |= 1u << kEventRtc;
+        return true;
+    }
 
 private:
     struct Slot {

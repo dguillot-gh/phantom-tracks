@@ -23,7 +23,7 @@ public:
     SchedShadow(const SchedShadow&) = delete;
     SchedShadow& operator=(const SchedShadow&) = delete;
 
-    // Copies melonDS's current deadlines and armed mask (the events NDS::Reset armed, or after savestate load/sleep).
+    // Copies melonDS's current deadlines and armed mask (the events NDS::Reset armed, or after a savestate load).
     void seed(const melonDS::SchedEvent* slots, uint32_t mask);
 
     // melonDS::NtrSched observation callbacks.
@@ -38,6 +38,8 @@ public:
     static void on_pass_begin(void* ctx, uint64_t timestamp, uint32_t mask);
     static void on_pass_end(void* ctx, uint32_t mask);
     static void on_target(void* ctx, uint64_t sys_timestamp, uint64_t result);
+    static void on_sleep_pass_begin(void* ctx, uint64_t sys_timestamp, uint64_t timestamp, uint32_t mask);
+    static void on_sleep_target(void* ctx, uint64_t result);
 
     // Detaches and returns 0 only if at least one dispatch and one target were compared and no
     // mismatch was found.
@@ -78,6 +80,8 @@ private:
     decltype(melonDS::NtrSchedTap::pass_begin) prev_pass_begin_ = nullptr;
     decltype(melonDS::NtrSchedTap::pass_end) prev_pass_end_ = nullptr;
     decltype(melonDS::NtrSchedTap::target) prev_target_ = nullptr;
+    decltype(melonDS::NtrSchedTap::sleep_pass_begin) prev_sleep_pass_begin_ = nullptr;
+    decltype(melonDS::NtrSchedTap::sleep_target) prev_sleep_target_ = nullptr;
 };
 
 }  // namespace ntr

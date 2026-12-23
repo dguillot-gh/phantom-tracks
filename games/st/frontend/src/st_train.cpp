@@ -57,6 +57,16 @@ namespace {
 int mx(bool left, int x) { return left ? 255 - x : x; }
 }  // namespace
 
+bool control_at(int x, int y, bool left_handed, bool switch_shown) {
+    if (x < 0 || x > 255) return false;  // (a widescreen margin)
+    if (y >= 168) return true;           // (Route, Menu and its bar)
+    if (switch_shown && y >= 148 && y < 182 && x >= 84 && x < 168) return true;
+    x = mx(left_handed, x);
+    // The lever's box and the cord, a little past where the game takes hold of them (x 209..255 and 222..246, tried on
+    // the game): a press beside them is a tap on the view for it all the same.
+    return (x >= 206 && y >= 72 && y < 160) || (x >= 218 && x < 250 && y < 72);
+}
+
 void Train::reset() {
     gear_ = target_ = kStop;
     want_ = false, attempts_ = 0;

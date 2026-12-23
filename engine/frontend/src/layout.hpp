@@ -155,6 +155,12 @@ inline int unmove_hud_x(int wx, int y, const HudMove* moves = nullptr, int count
     return wx;
 }
 
+// The same for an exact point (to_ds_aim's): how far it is into its pixel is kept.
+inline float unmove_hud_exact(float x, float y, const HudMove* moves = nullptr, int count = 0) {
+    const int wx = int(std::floor(x));
+    return x + float(unmove_hud_x(wx, int(std::floor(y)), moves, count) - wx);
+}
+
 // The other way: where the widescreen picture has the DS's pixel (x, y) - moved with the HUD cluster that covers it.
 inline int move_hud_x(int x, int y, const HudMove* moves = nullptr, int count = 0) {
     for (int i = 0; i < count; i++) {

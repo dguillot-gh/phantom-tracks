@@ -37,6 +37,8 @@ SchedShadow::SchedShadow() {
     prev_pass_begin_ = tap.pass_begin;
     prev_pass_end_ = tap.pass_end;
     prev_target_ = tap.target;
+    prev_sleep_pass_begin_ = tap.sleep_pass_begin;
+    prev_sleep_target_ = tap.sleep_target;
 
     tap.ctx = this;
     tap.schedule = &SchedShadow::on_schedule;
@@ -46,6 +48,8 @@ SchedShadow::SchedShadow() {
     tap.pass_begin = &SchedShadow::on_pass_begin;
     tap.pass_end = &SchedShadow::on_pass_end;
     tap.target = &SchedShadow::on_target;
+    tap.sleep_pass_begin = &SchedShadow::on_sleep_pass_begin;
+    tap.sleep_target = &SchedShadow::on_sleep_target;
     attached_ = true;
 }
 
@@ -66,6 +70,8 @@ void SchedShadow::detach() {
         tap.pass_begin = prev_pass_begin_;
         tap.pass_end = prev_pass_end_;
         tap.target = prev_target_;
+        tap.sleep_pass_begin = prev_sleep_pass_begin_;
+        tap.sleep_target = prev_sleep_target_;
     }
 }
 
@@ -168,6 +174,16 @@ void SchedShadow::on_pass_begin(void* ctx, uint64_t timestamp, uint32_t mask) {
     if (self->prev_pass_begin_) self->prev_pass_begin_(self->prev_ctx_, timestamp, mask);
 }
 
+void SchedShadow::on_sleep_pass_begin(void* ctx, uint64_t sys_timestamp, uint64_t timestamp, uint32_t mask) {
+    auto* self = static_cast<SchedShadow*>(ctx);
+    if (self->sched_.mask() != mask)
+        self->fail("armed-mask-at-sleep-pass-begin", 0, self->sched_.mask(), mask, nullptr);
+    self->pass_ = self->sched_.begin_sleep_pass(sys_timestamp, timestamp);
+    self->passes_++;
+    if (self->prev_sleep_pass_begin_)
+        self->prev_sleep_pass_begin_(self->prev_ctx_, sys_timestamp, timestamp, mask);
+}
+
 void SchedShadow::on_dispatch(void* ctx, uint32_t id, uint64_t timestamp, uint64_t deadline,
                               uint32_t funcid, uint32_t param) {
     auto* self = static_cast<SchedShadow*>(ctx);
@@ -224,6 +240,15 @@ void SchedShadow::on_target(void* ctx, uint64_t sys_timestamp, uint64_t result) 
     // (g) the clamp and its margin.
     if (ours != result) self->fail("next-target", 0, ours, result, "iteration clamp or margin differs");
     if (self->prev_target_) self->prev_target_(self->prev_ctx_, sys_timestamp, result);
+}
+
+void SchedShadow::on_sleep_target(void* ctx, uint64_t result) {
+    auto* self = static_cast<SchedShadow*>(ctx);
+    const uint64_t ours = self->sched_.next_target_sleep();
+    self->targets_++;
+    // (i) the SPU's or the RTC's deadline: also checks that the SPU's was moved on as melonDS moved it.
+    if (ours != result) self->fail("sleep-target", 0, ours, result, nullptr);
+    if (self->prev_sleep_target_) self->prev_sleep_target_(self->prev_ctx_, result);
 }
 
 int SchedShadow::finish_compare() {

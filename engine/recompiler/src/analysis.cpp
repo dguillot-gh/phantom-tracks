@@ -10,9 +10,16 @@ namespace recomp {
 
 std::string Function::c_name() const {
     char buf[64];
-    const char* mod = module == kModMain ? "main" : module == kModItcm ? "itcm" : module == kModDtcm ? "dtcm" : nullptr;
+    const char* mod = module == kModMain         ? "main"
+                      : module == kModItcm       ? "itcm"
+                      : module == kModDtcm       ? "dtcm"
+                      : module == kModArm7       ? "arm7"
+                      : module == kModArm7Static ? "arm7s"
+                                                 : nullptr;
     if (mod)
         std::snprintf(buf, sizeof buf, "fn_%s_%08x", mod, entry);
+    else if (is_arm7(module))
+        std::snprintf(buf, sizeof buf, "fn_arm7_%d_%08x", module - kModArm7Extra + 1, entry);
     else if (is_region(module))
         std::snprintf(buf, sizeof buf, "fn_rg%d_%08x", module - kModRegionBase, entry);
     else
@@ -41,8 +48,10 @@ std::optional<int> static_target_module(const Program& program, int from_module,
         const Module* p = program.find_module(from->parent);
         if (p && p->contains(addr)) return p->id;
     }
+    // (never into the other CPU's code: the ARM9 and the ARM7 see different memory at some addresses)
+    const bool v4 = from && from->v4;
     for (const Module& m : program.modules) {
-        if (is_overlay(m.id) || !m.contains(addr)) continue;
+        if (is_overlay(m.id) || !m.contains(addr) || m.v4 != v4) continue;
         return m.id;
     }
     return std::nullopt;
@@ -97,6 +106,19 @@ struct Builder {
         std::set<uint32_t> labels;
         std::vector<std::string> warnings;
         std::vector<uint32_t> work{entry};
+        // Declared computed-jump targets owned by this function: the nearest seeded entry before them.
+        std::set<uint32_t> computed;
+        for (const auto& [lm, la] : program.config.labels) {
+            if (lm != module || la <= entry) continue;
+            uint32_t owner = 0;
+            for (const FunctionSeed& sd : program.config.functions)
+                if (sd.module == module && sd.addr <= la && sd.addr > owner) owner = sd.addr;
+            if (owner == entry) {
+                computed.insert(la);
+                labels.insert(la);
+                work.push_back(la);
+            }
+        }
 
         auto enqueue_local = [&](uint32_t target) {
             // Branches to another function's entry are tail calls, not part of this body.
@@ -135,6 +157,30 @@ struct Builder {
                     if (m->contains(t, 4)) add_function(module, t, false);
                 }
             }
+            // Thumb hand-made call: `ldr rN, =ret|1` ... `mov lr, rN` then `bx rM`, where ret is the instruction after
+            // the BX (common in hand-written ARM7 SDK code). Execution comes back to the next instruction.
+            if (thumb && in.flow == Flow::IndirectJump && (in.op & 0xFF87) == 0x4700 && a >= m->base + 8) {
+                uint32_t mov = 0, mov_at = 0;
+                for (uint32_t b = a - 2; b + 8 >= a && b >= m->base; b -= 2) {
+                    const uint32_t op = m->read16(b);
+                    if ((op & 0xFFC7) == 0x4686) { mov = op; mov_at = b; break; }
+                    if ((op & 0xF800) != 0x4800) break;
+                }
+                if (mov) {
+                    const uint32_t rn = (mov >> 3) & 7;
+                    for (uint32_t b = mov_at - 2; b >= m->base && b + 16 >= mov_at; b -= 2) {
+                        const uint32_t op = m->read16(b);
+                        if ((op & 0xFF00) != (0x4800u | (rn << 8))) continue;
+                        const uint32_t lit = ((b + 4) & ~3u) + (op & 0xFF) * 4;
+                        const uint32_t ret = m->read16(a + 2) == 0 ? a + 4 : a + 2;
+                        if (m->contains(lit, 4) && (m->read32(lit) == ((a + 2) | 1) || m->read32(lit) == (ret | 1))) {
+                            in.flow = Flow::IndirectCall;
+                            in.target = m->read32(lit) & ~1u;
+                        }
+                        break;
+                    }
+                }
+            }
             // Unbounded `add pc, pc, rX, lsl #2`: a computed jump into straight-line code (the unrolled loops of
             // the mwcc division helpers). Any later word of the function is a possible target.
             if (!thumb && in.flow == Flow::IndirectJump && (in.op & 0x0FFFFFF0) == 0x008FF100) {
@@ -171,6 +217,10 @@ struct Builder {
                 break;
             }
             if (in.falls_through()) work.push_back(a + in.size);
+            if (thumb && in.flow == Flow::IndirectCall && (in.op & 0xFF87) == 0x4700 && in.target == a + 4) {
+                labels.insert(a + 4);
+                work.push_back(a + 4);
+            }
         }
 
         // A fallthrough that is not the next emitted instruction needs a label.
@@ -190,6 +240,7 @@ struct Builder {
         Function& f = out.functions[fi];
         f.instrs = std::move(instrs);
         f.labels = std::move(labels);
+        f.computed_targets = std::move(computed);
         f.warnings = std::move(warnings);
     }
 };
@@ -257,6 +308,7 @@ Analysis analyze(const Program& program) {
                 out.warnings.push_back("hook left out (other code at " + hex(h->addr) + "): " + h->replacement);
             else if (!placed)
                 out.warnings.push_back("hook target is not a known instruction: " + hex(h->addr));
+            if (!placed && is_arm7(h->module)) out.arm7_note = h->replacement + " has no place at " + hex(h->addr);
             continue;
         }
         auto it = out.index.find({h->module, h->addr});

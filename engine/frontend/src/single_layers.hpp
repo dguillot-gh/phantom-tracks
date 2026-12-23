@@ -117,14 +117,18 @@ inline int find_layer(const Frame& f, const LayerJob& job) {
         if (f.layer[i].job == job && f.layer[i].gl_texture && f.layer[i].width > 0) return i;
     return -1;
 }
-// Its pixels at 1x (LayerJob::cpu, from the frame before), and their width; null if none yet.
-inline const uint32_t* find_layer_pixels(const Frame& f, const LayerJob& job, int* width) {
+// Its picture with pixels at 1x (LayerJob::cpu) and the frame they are of (LayerPicture::from, the frame before or an
+// older one); null if none yet.
+inline const Frame::LayerPicture* find_layer_read(const Frame& f, const LayerJob& job) {
     for (int i = 0; i < f.layer_count && i < kMaxLayerJobs; i++)
-        if (f.layer[i].job == job && f.layer[i].pixels) {
-            if (width) *width = f.layer[i].pixels_width;
-            return f.layer[i].pixels;
-        }
+        if (f.layer[i].job == job && f.layer[i].pixels) return &f.layer[i];
     return nullptr;
+}
+// Its pixels alone, and their width; null if none yet.
+inline const uint32_t* find_layer_pixels(const Frame& f, const LayerJob& job, int* width) {
+    const Frame::LayerPicture* p = find_layer_read(f, job);
+    if (p && width) *width = p->pixels_width;
+    return p ? p->pixels : nullptr;
 }
 
 // ---- The message box (LinkFarore's single.c: classify_top, message_box; PH-PC-Recomp 4797c2a, GPL-2.0-or-later;

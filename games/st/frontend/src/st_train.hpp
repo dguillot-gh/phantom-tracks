@@ -84,6 +84,11 @@ struct Options {
 // The lever box is the tall sprite cluster in its band at one edge; the switch is central and the timer is above it.
 int controls_side(const std::vector<ntr::ObjRect>& objs);
 
+// Whether (x, y) (DS pixels) is on one of the train's own touch controls: the lever, the whistle's cord, Route and Menu,
+// and the rail switch's handle while it is up. The mouse works those as the stylus does; anywhere else it is the
+// cannon's (cannon_aim.hpp).
+bool control_at(int x, int y, bool left_handed, bool switch_shown);
+
 // The train's controls, one frame at a time (pure: tests/test_train.cpp).
 class Train {
 public:

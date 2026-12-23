@@ -40,9 +40,9 @@ constexpr Addresses kEur1 = {0x027E0198, 0x01FFBDC8, 0x0204AF1C, 0x0204C3AC, 0x0
                           0x020D87B8, 0x0211645C};
 const Addresses* A = &kUsa;
 // gGame and the GameMode vtables + 8 (st_hooks.hpp, ModeAddresses).
-constexpr ModeAddresses kModeUsa = {0x02049A0C, 0x020C5A48, 0x020D1D6C, 0x020D7B48, 0x0204A068};
-constexpr ModeAddresses kModeEur = {0x02049A2C, 0x020C5A68, 0x020D1D8C, 0x020D7B68, 0x0204A088};
-constexpr ModeAddresses kModeEur1 = {0x02049A2C, 0x020C5AA8, 0x020D1DCC, 0x020D7C88, 0x0204A088};
+constexpr ModeAddresses kModeUsa = {0x02049A0C, 0x020C5A48, 0x020D1D6C, 0x020D7B48, 0x0204A068, 0x0204A0F0};
+constexpr ModeAddresses kModeEur = {0x02049A2C, 0x020C5A68, 0x020D1D8C, 0x020D7B68, 0x0204A088, 0x0204A110};
+constexpr ModeAddresses kModeEur1 = {0x02049A2C, 0x020C5AA8, 0x020D1DCC, 0x020D7C88, 0x0204A088, 0x0204A110};
 const ModeAddresses* M = &kModeUsa;
 }  // namespace
 
@@ -346,6 +346,8 @@ int ui_mode(const std::function<uint32_t(uint32_t)>& peek32) {
     return int(peek32(ui));
 }
 
+bool left_handed(const std::function<uint32_t(uint32_t)>& peek32) { return peek32(M->hand) == 1; }
+
 bool select_release(const std::string& game_code, int revision) {
     if (game_code == "BKIE") A = &kUsa, M = &kModeUsa;
     else if (game_code == "BKIP" && revision == 0) A = &kEur, M = &kModeEur;
@@ -395,6 +397,11 @@ void* find_hook(const char* name) {
         {"ntr_nitro_save_context", reinterpret_cast<void*>(&ntr_nitro_save_context)},
         {"ntr_nitro_load_context", reinterpret_cast<void*>(&ntr_nitro_load_context)},
         {"ntr_nitro_init_context", reinterpret_cast<void*>(&ntr_nitro_init_context)},
+        {"ntr_arm7_save_context", reinterpret_cast<void*>(&ntr_arm7_save_context)},
+        {"ntr_arm7_load_context", reinterpret_cast<void*>(&ntr_arm7_load_context)},
+        {"ntr_arm7_init_context", reinterpret_cast<void*>(&ntr_arm7_init_context)},
+        {"ntr_arm7_irq_handler", reinterpret_cast<void*>(&ntr_arm7_irq_handler)},
+        {"ntr_arm7_nested_switch", reinterpret_cast<void*>(&ntr_arm7_nested_switch)},
         {"st_text_obj_init", reinterpret_cast<void*>(&st_text_obj_init)},
         {"st_text_obj_deinit", reinterpret_cast<void*>(&st_text_obj_deinit)},
         {"st_text_clear", reinterpret_cast<void*>(&st_text_clear)},

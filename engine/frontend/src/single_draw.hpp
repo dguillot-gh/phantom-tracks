@@ -231,7 +231,8 @@ public:
         }
     }
 
-    // Once a game frame: whether the pictures this frame brought are a menu board / the file select (his tests).
+    // Once a game frame: whether the pictures this frame brought are a menu board / the file select (his tests). A frame
+    // that brought none (the GPU is behind) changes nothing.
     void judge(const Frame& f, bool count_game_frame) {
         if (!count_game_frame) return;
         if (!menu_ok_) {
@@ -240,11 +241,17 @@ public:
             int w[6] = {};
             const uint32_t* px[6];
             const LayerJob jobs[6] = {a2d_, mb_[0], mb_[1], mc_[0], mc_[1], mobj_};
-            bool all = true;
-            for (int i = 0; i < 6; i++) all = (px[i] = find_layer_pixels(f, jobs[i], &w[i])) != nullptr && all;
+            bool all = true, fresh = false;
+            for (int i = 0; i < 6; i++) {
+                const Frame::LayerPicture* p = find_layer_read(f, jobs[i]);
+                px[i] = p ? p->pixels : nullptr;
+                w[i] = p ? p->pixels_width : 0;
+                all = p && all;
+                fresh = (p && p->pixels_new) || fresh;
+            }
             if (!all) {
                 board_seen_.skip();
-            } else {
+            } else if (fresh) {
                 const bool seen = coverage_pct(px[0], w[0], 2) > 70 && coverage_pct(px[1], w[1], 4) >= 95 &&
                                   coverage_pct(px[2], w[2], 4) >= 95;
                 board_seen_.frame(seen);
@@ -259,13 +266,13 @@ public:
         if (!fs_ok_) {
             fs_seen_.reset();
         } else {
-            int bw = 0, tw = 0;
-            const uint32_t* bg = find_layer_pixels(f, fsbg_, &bw);
+            int tw = 0;
+            const Frame::LayerPicture* bg = find_layer_read(f, fsbg_);
             const uint32_t* top = find_layer_pixels(f, fstop_, &tw);
             if (!bg) {
                 fs_seen_.skip();
-            } else {
-                fs_seen_.frame(coverage_pct(bg, bw, 4, true, true) >= 94);  // (his: 15/16 of it opaque)
+            } else if (bg->pixels_new) {
+                fs_seen_.frame(coverage_pct(bg->pixels, bg->pixels_width, 4, true, true) >= 94);  // (his: 15/16 of it opaque)
             }
             if (top) logo_ok_ = content_box(top, tw, &logo_[0], &logo_[1], &logo_[2], &logo_[3]);
         }
@@ -561,28 +568,25 @@ public:
         on_ = true;
         for (const LayerJob& j : {k3d_, k2d_[0], k2d_[1]}) wants.add(j);
     }
-    // Once a game frame: keeps each screen's 2D from the pictures this frame brought (from the frame before, when engine
-    // A was on screen `wide_layer_before`).
-    void judge(const Frame& f, int wide_layer_before, bool count_game_frame) {
+    // Once a game frame: keeps each screen's 2D from the pictures this frame brought (of the frame before or an older
+    // one: each says which screen engine A was on then, and the HUD's moves).
+    void judge(const Frame& f, bool count_game_frame) {
         if (!on_ || !count_game_frame) return;
         for (int e = 0; e < 2; e++) {
-            int w = 0;
-            if (const uint32_t* px = find_layer_pixels(f, k2d_[e], &w)) {
-                held_.keep(e, wide_layer_before, px, w);
-                if (e == 0 && wide_layer_before == 1) {  // (the touch screen's HUD: where its pixels are, its moves)
-                    hud_.opaque.resize(size_t(w) * 192u);
-                    for (size_t i = 0; i < hud_.opaque.size(); i++) hud_.opaque[i] = (px[i] >> 24) != 0;
-                    hud_.width = w;
-                    hud_.moves = moves_before_;
-                    hud_.moves_count = moves_before_count_;
-                }
+            const Frame::LayerPicture* p = find_layer_read(f, k2d_[e]);
+            if (!p || !p->pixels_new || !p->from) continue;
+            const int w = p->pixels_width;
+            held_.keep(e, p->from->wide_layer, p->pixels, w);
+            if (e != 0 || p->from->wide_layer != 1) continue;
+            // (the touch screen's HUD: where its pixels are, its moves)
+            hud_.opaque.resize(size_t(w) * 192u);
+            for (size_t i = 0; i < hud_.opaque.size(); i++) hud_.opaque[i] = (p->pixels[i] >> 24) != 0;
+            hud_.width = w;
+            hud_.moves_count = std::min(p->from->hud_moves, int(hud_.moves.size()));
+            for (int i = 0; i < hud_.moves_count; i++) {
+                const auto& m = p->from->hud_move[i];
+                hud_.moves[size_t(i)] = {m.x0, m.y0, m.x1, m.y1, m.dx};
             }
-        }
-        // (the pictures read back are a frame old: the HUD's moves kept for the next frame's)
-        moves_before_count_ = std::min(f.hud_moves, int(moves_before_.size()));
-        for (int i = 0; i < moves_before_count_; i++) {
-            const auto& m = f.hud_move[i];
-            moves_before_[size_t(i)] = {m.x0, m.y0, m.x1, m.y1, m.dx};
         }
     }
     // Another scene drawn this frame: the image slots may hold its pictures, so the kept ones are uploaded again.
@@ -630,8 +634,6 @@ private:
     bool on_ = false;
     HeldScreens2D held_;
     OneCameraHud hud_;  // (the touch screen's HUD as kept: its pixels and moves; `where` set when drawn)
-    std::array<HudMove, 32> moves_before_{};
-    int moves_before_count_ = 0;
     // The 3D (engine A's BG0, its backdrop where it is clear) and each engine's 2D without bitmaps, read back.
     const LayerJob k3d_{0, LayerJob::BG0, true, false, false};
     const LayerJob k2d_[2] = {

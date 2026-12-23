@@ -465,6 +465,82 @@ void stick() {
     }
 }
 
+void mouse() {
+    // Button 3 is (150..182, 162..194), its middle (166, 178); the highlight starts on 1.
+    struct Mouse : Rig {
+        MenuSelect::Out at(bool valid, float x, float y, bool click = false, uint32_t pressed = 0, bool open = true) {
+            seq++;
+            MenuSelect::In in;
+            in.wanted = true, in.match = open ? &match : nullptr, in.seq = seq;
+            in.mouse_valid = valid, in.mouse_x = x, in.mouse_y = y, in.mouse_click = in.touching = click;
+            in.pressed = pressed, in.held = pressed;
+            return sel.step(in);
+        }
+    };
+    {
+        Mouse r;
+        r.settle();
+        // Where it was when it came is no move; moved onto a button, it takes the highlight.
+        r.at(true, 165, 175);
+        CHECK(r.sel.focus() == 1);
+        r.at(true, 60, 175), r.at(true, 165, 175);
+        CHECK(r.sel.focus() == 3);
+        // The D-pad takes it back, and a mouse at rest (or jittering) leaves it there.
+        r.at(true, 165, 175, false, ntr::KeyLeft);
+        CHECK(r.sel.focus() == 2);
+        for (int i = 0; i < 60; i++) r.at(true, 165 + (i & 1) * 0.25f, 175);
+        CHECK(r.sel.focus() == 2);
+        // A slow move, less than that a frame, counts once it adds up.
+        for (int i = 0; i < 8; i++) r.at(true, 165 + float(i) * 0.125f, 175);
+        CHECK(r.sel.focus() == 3);
+        // Off the buttons, or off the screen, the highlight stays; coming back in is no move by itself.
+        r.at(true, 10, 10);
+        CHECK(r.sel.focus() == 3);
+        r.at(true, 165, 175), r.at(true, 165, 175, false, ntr::KeyLeft);
+        r.at(false, 0, 0), r.at(true, 165, 175);
+        CHECK(r.sel.focus() == 2);
+        // A button's right and bottom edges are the next one's, as the game has them.
+        r.at(true, 10, 10), r.at(true, 60, 175);
+        const int before = r.sel.focus();
+        r.at(true, 182, 175);
+        CHECK(r.sel.focus() == before);
+        r.at(true, 181, 175);
+        CHECK(r.sel.focus() == 3);
+    }
+    {
+        // A click is the stylus's own touch, where it points: it takes the highlight, and the selector taps nothing.
+        Mouse r;
+        r.settle();
+        for (int i = 0; i < MenuSelect::kArmFrames + 1; i++) r.at(true, 165, 175);
+        CHECK(r.sel.focus() == 1);
+        MenuSelect::Out o = r.at(true, 165, 175, true);
+        CHECK(r.sel.focus() == 3 && !o.touch);
+        // (held: not another click)
+        r.at(true, 165, 175, true, ntr::KeyLeft);
+        CHECK(r.sel.focus() == 2);
+        for (int i = 0; i < 5; i++) CHECK(!r.at(true, 165, 175, true).touch && r.sel.focus() == 2);
+        for (int i = 0; i < 5; i++) CHECK(!r.at(true, 165, 175).touch);
+        // The pad's A still taps the highlighted button, wherever the mouse is.
+        CHECK(r.at(true, 165, 175, false, ntr::KeyA).touch);
+    }
+    {
+        // Moved, or its button pressed, before the bar opened: neither takes the highlight as it opens.
+        Mouse r;
+        for (int i = 0; i < 30; i++) r.at(true, 60 + float(i) * 3.0f, 175, i > 20, 0, false);
+        for (int i = 0; i < 6; i++) r.at(true, 165, 175, true);
+        CHECK(r.sel.active() && r.sel.focus() == 1);
+        // Nor does one at rest as a state is loaded.
+        r.sel.reset();
+        for (int i = 0; i < 6; i++) r.at(true, 165, 175, true);
+        CHECK(r.sel.active() && r.sel.focus() == 1);
+    }
+    // A cluster moved out 53 for widescreen: the exact point on it is where the game has it, and nothing else moves.
+    const ntr::HudMove move{200, 160, 256, 192, 53};
+    CHECK(ntr::unmove_hud_exact(280.25f, 170.5f, &move, 1) == 227.25f);
+    CHECK(ntr::unmove_hud_exact(280.25f, 100.0f, &move, 1) == 280.25f);
+    CHECK(ntr::unmove_hud_exact(-0.5f, 170.0f, &move, 1) == -0.5f && ntr::unmove_hud_exact(100.75f, 170.0f) == 100.75f);
+}
+
 }  // namespace
 
 int main() {
@@ -474,6 +550,7 @@ int main() {
     contract();
     stick();
     yield();
+    mouse();
     if (failures) {
         std::fprintf(stderr, "%d failure(s)\n", failures);
         return 1;

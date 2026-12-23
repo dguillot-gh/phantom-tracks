@@ -32,6 +32,9 @@ struct AimHud {
 // Button actions' pointer: a ring with a dot, dark edged, at (x, y) on the touch screen drawn at `bottom` (`extra`:
 // its wide pixels each side; x in -extra..255 + extra, DS pixels).
 void draw_reticle(GlPresenter& gl, const Rect& bottom, int extra, float x, float y);
+// Vehicle cannon crosshair: distinct from draw_reticle's stylus ring (four outer ticks around an open centre, warm
+// amber over a dark outline) at (x, y) on the touch screen drawn at `bottom` (`extra` as above).
+void draw_cannon_reticle(GlPresenter& gl, const Rect& bottom, int extra, float x, float y);
 // The item-aware aiming's marks (above), on the touch screen drawn at `bottom` (`extra` as above).
 void draw_aim_hud(GlPresenter& gl, const Rect& bottom, int extra, const AimHud& hud);
 

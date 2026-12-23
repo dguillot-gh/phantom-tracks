@@ -1439,9 +1439,10 @@ final class GameMenu {
         final VehicleMap vm = VehicleMap.parse(set, prefs.getString(VehicleMap.pref(set), null));
         final String help = set == VehicleMap.TRAIN
                 ? "While the train runs these buttons are its own, whatever they are on foot; the rest work as on "
-                + "foot. The triggers move the lever, the right stick looks around."
+                + "foot. The triggers move the lever, the left stick moves the cannon's crosshair, the right stick looks "
+                + "around."
                 : "While the ship sails these buttons are its own, whatever they are on foot; the rest work as on foot. "
-                + "The triggers go and stop, the right stick looks around, the pointer and A fire where it points.";
+                + "The triggers go and stop, the left stick moves the cannon's crosshair, the right stick looks around.";
         for (int i = 0; i < vm.count(); i++) {
             final int action = i;
             captureRow(list, "bind.vehicle", vm.label(i), vm.padText(i), () -> captureVehicle(vm, action))

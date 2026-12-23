@@ -377,7 +377,7 @@ file(READ ${MS}/NDS.h nds_h_src)
 string(REPLACE "\r\n" "\n" nds_h_src "${nds_h_src}")
 # Opt-in scheduler shadow/native tap (zero state added to NDS; ODR-safe).
 ffcc_patch(nds_h_src NDS.h "    u32 Param;\n};\n"
-  "    u32 Param;\n};\n\nstruct NtrSchedTap\n{\n    void* ctx = nullptr;\n    void (*schedule)(void* ctx, u32 id, bool periodic, s32 delay, u32 funcid, u32 param,\n                     u32 curcpu, u64 arm9ts, u64 arm7ts, u64 deadline) = nullptr;\n    void (*schedule_dropped)(void* ctx, u32 id, bool periodic, s32 delay, u32 funcid, u32 param,\n                             u32 curcpu, u64 arm9ts, u64 arm7ts) = nullptr;\n    void (*cancel)(void* ctx, u32 id) = nullptr;\n    void (*dispatch)(void* ctx, u32 id, u64 timestamp, u64 deadline, u32 funcid, u32 param) = nullptr;\n    void (*pass_begin)(void* ctx, u64 timestamp, u32 mask) = nullptr;\n    void (*pass_end)(void* ctx, u32 mask) = nullptr;\n    void (*target)(void* ctx, u64 sys_timestamp, u64 result) = nullptr;\n\n    void* own_ctx = nullptr;\n    bool (*own_schedule)(void* ctx, u32 id, bool periodic, s32 delay, u32 funcid, u32 param,\n                         u32 curcpu, u64 arm9ts, u64 arm7ts, u64* deadline, u32* pull_cpu) = nullptr;\n    void (*own_cancel)(void* ctx, u32 id) = nullptr;\n    u64 (*own_next_target)(void* ctx, u64 sys_timestamp) = nullptr;\n    void (*own_run_system)(void* ctx, u64 timestamp) = nullptr;\n    void (*own_reset)(void* ctx) = nullptr;\n    void (*own_register_funcs)(void* ctx, u32 id, void* that, const EventFunc* funcs, u32 count) = nullptr;\n    void (*own_unregister_funcs)(void* ctx, u32 id) = nullptr;\n};\nextern NtrSchedTap NtrSched; // ffcc patch (ntr::sched hooks)\n")
+  "    u32 Param;\n};\n\nstruct NtrSchedTap\n{\n    void* ctx = nullptr;\n    void (*schedule)(void* ctx, u32 id, bool periodic, s32 delay, u32 funcid, u32 param,\n                     u32 curcpu, u64 arm9ts, u64 arm7ts, u64 deadline) = nullptr;\n    void (*schedule_dropped)(void* ctx, u32 id, bool periodic, s32 delay, u32 funcid, u32 param,\n                             u32 curcpu, u64 arm9ts, u64 arm7ts) = nullptr;\n    void (*cancel)(void* ctx, u32 id) = nullptr;\n    void (*dispatch)(void* ctx, u32 id, u64 timestamp, u64 deadline, u32 funcid, u32 param) = nullptr;\n    void (*pass_begin)(void* ctx, u64 timestamp, u32 mask) = nullptr;\n    void (*pass_end)(void* ctx, u32 mask) = nullptr;\n    void (*target)(void* ctx, u64 sys_timestamp, u64 result) = nullptr;\n    void (*sleep_pass_begin)(void* ctx, u64 sys_timestamp, u64 timestamp, u32 mask) = nullptr; // (then dispatch and pass_end)\n    void (*sleep_target)(void* ctx, u64 result) = nullptr;\n\n    void* own_ctx = nullptr;\n    bool (*own_schedule)(void* ctx, u32 id, bool periodic, s32 delay, u32 funcid, u32 param,\n                         u32 curcpu, u64 arm9ts, u64 arm7ts, u64* deadline, u32* pull_cpu) = nullptr;\n    void (*own_cancel)(void* ctx, u32 id) = nullptr;\n    u64 (*own_next_target)(void* ctx, u64 sys_timestamp) = nullptr;\n    void (*own_run_system)(void* ctx, u64 timestamp) = nullptr;\n    u64 (*own_next_target_sleep)(void* ctx) = nullptr;\n    void (*own_run_system_sleep)(void* ctx, u64 sys_timestamp, u64 timestamp) = nullptr;\n    void (*own_reset)(void* ctx) = nullptr;\n    void (*own_register_funcs)(void* ctx, u32 id, void* that, const EventFunc* funcs, u32 count) = nullptr;\n    void (*own_unregister_funcs)(void* ctx, u32 id) = nullptr;\n};\nextern NtrSchedTap NtrSched; // ffcc patch (ntr::sched hooks)\n")
 ffcc_patch(nds_h_src NDS.h "    void CancelEvent(u32 id);\n"
   "    void CancelEvent(u32 id);\n    void RescheduleFor(u64 target) { Reschedule(target); } // ffcc patch (sched_native)\n")
 ffcc_write_patched(nds_h_src ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/NDS.h)
@@ -402,6 +402,15 @@ ffcc_patch(nds_src NDS.cpp "void NDS::RunSystem(u64 timestamp)\n{\n    SysTimest
   "void NDS::RunSystem(u64 timestamp)\n{\n    SysTimestamp = timestamp;\n\n    if (NtrSched.own_run_system) // ffcc patch (sched_native)\n    {\n        NtrSched.own_run_system(NtrSched.own_ctx, timestamp);\n        return;\n    }\n\n    if (NtrSched.pass_begin) NtrSched.pass_begin(NtrSched.ctx, timestamp, SchedListMask); // ffcc patch (sched_compare)\n\n    u32 mask = SchedListMask;\n")
 ffcc_patch(nds_src NDS.cpp "                EventFunc func = evt.Funcs[evt.FuncID];\n                func(evt.That, evt.Param);\n            }\n        }\n\n        mask >>= 1;\n    }\n}\n\nu64 NDS::NextTargetSleep()"
   "                if (NtrSched.dispatch) NtrSched.dispatch(NtrSched.ctx, (u32)i, SysTimestamp, evt.Timestamp, evt.FuncID, evt.Param); // ffcc patch (sched_compare)\n\n                EventFunc func = evt.Funcs[evt.FuncID];\n                func(evt.That, evt.Param);\n            }\n        }\n\n        mask >>= 1;\n    }\n\n    if (NtrSched.pass_end) NtrSched.pass_end(NtrSched.ctx, SchedListMask); // ffcc patch (sched_compare)\n}\n\nu64 NDS::NextTargetSleep()")
+# Asleep (lid closed): the same choice, or the RTC would re-arm in one list and be looked for in the other.
+ffcc_patch(nds_src NDS.cpp "u64 NDS::NextTargetSleep()\n{\n    u64 minEvent = UINT64_MAX;\n"
+  "u64 NDS::NextTargetSleep()\n{\n    if (NtrSched.own_next_target_sleep) return NtrSched.own_next_target_sleep(NtrSched.own_ctx); // ffcc patch (sched_native)\n\n    u64 minEvent = UINT64_MAX;\n")
+ffcc_patch(nds_src NDS.cpp "    return minEvent;\n}\n\nvoid NDS::RunSystemSleep(u64 timestamp)\n{\n    u64 offset = timestamp - SysTimestamp;\n    SysTimestamp = timestamp;\n\n"
+  "    if (NtrSched.sleep_target) NtrSched.sleep_target(NtrSched.ctx, minEvent); // ffcc patch (sched_compare)\n    return minEvent;\n}\n\nvoid NDS::RunSystemSleep(u64 timestamp)\n{\n    u64 offset = timestamp - SysTimestamp;\n    SysTimestamp = timestamp;\n\n    if (NtrSched.own_run_system_sleep) // ffcc patch (sched_native)\n    {\n        NtrSched.own_run_system_sleep(NtrSched.own_ctx, timestamp - offset, timestamp);\n        return;\n    }\n\n    if (NtrSched.sleep_pass_begin) NtrSched.sleep_pass_begin(NtrSched.ctx, timestamp - offset, timestamp, SchedListMask); // ffcc patch (sched_compare)\n\n")
+ffcc_patch(nds_src NDS.cpp "                    SchedListMask &= ~(1<<i);\n\n                    EventFunc func = evt.Funcs[evt.FuncID];\n"
+  "                    SchedListMask &= ~(1<<i);\n                    if (NtrSched.dispatch) NtrSched.dispatch(NtrSched.ctx, (u32)i, SysTimestamp, evt.Timestamp, evt.FuncID, evt.Param); // ffcc patch (sched_compare)\n\n                    EventFunc func = evt.Funcs[evt.FuncID];\n")
+ffcc_patch(nds_src NDS.cpp "                SchedList[i].Timestamp += offset;\n            }\n        }\n\n        mask >>= 1;\n    }\n}\n"
+  "                SchedList[i].Timestamp += offset;\n            }\n        }\n\n        mask >>= 1;\n    }\n\n    if (NtrSched.pass_end) NtrSched.pass_end(NtrSched.ctx, SchedListMask); // ffcc patch (sched_compare)\n}\n")
 ffcc_patch(nds_src NDS.cpp "    }\n}\n\nvoid NDS::UnregisterEventFuncs(u32 id)\n"
   "    }\n    if (NtrSched.own_register_funcs) NtrSched.own_register_funcs(NtrSched.own_ctx, id, that, evt.Funcs.data(), (u32)funcs.size()); // ffcc patch (sched_native)\n}\n\nvoid NDS::UnregisterEventFuncs(u32 id)\n")
 ffcc_patch(nds_src NDS.cpp "    for (int i = 0; i < MaxEventFunctions; i++)\n        evt.Funcs[i] = nullptr;\n}\n"
@@ -1042,6 +1051,30 @@ foreach(f GPU3D_Compute.h GPU_OpenGL.h GPU3D_Texcache.cpp)
   configure_file(${MS}/${f} ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/${f} COPYONLY)
 endforeach()
 
+# ARM.cpp: opt-in interpreter attribution census (engine/runtime/src/interp_census.hpp), gated by
+# FfccInterpCensus.ctx (null by default). Kept out of NDS.h/ARM.h so no other melonDS TU changes layout or ABI.
+file(READ ${MS}/ARM.cpp arm_src)
+string(REPLACE "\r\n" "\n" arm_src "${arm_src}")
+ffcc_patch(arm_src ARM.cpp "namespace melonDS\n{\n"
+  "namespace melonDS\n{\n\n// ffcc patch: interpreter attribution census\nstruct FfccInterpCensusTap {\n    void* ctx = nullptr;\n    void (*execute)(void* ctx, u32 cpu, u32 entry_pc, u64 instructions) = nullptr;\n};\nFfccInterpCensusTap FfccInterpCensus{};\n")
+ffcc_patch(arm_src ARM.cpp "template <CPUExecuteMode mode>\nvoid ARMv5::Execute()\n{\n"
+  "template <CPUExecuteMode mode>\nvoid ARMv5::Execute()\n{\n    const bool ffcc_track = FfccInterpCensus.ctx != nullptr;\n    const u32 ffcc_entry_pc = ffcc_track ? (R[15] - ((CPSR & 0x20) ? 2 : 4)) : 0;\n    u64 ffcc_insns = 0;\n")
+ffcc_patch(arm_src ARM.cpp "            NDS.ARM9Timestamp = NDS.ARM9Target;\n            return;\n"
+  "            NDS.ARM9Timestamp = NDS.ARM9Target;\n            if (ffcc_track) FfccInterpCensus.execute(FfccInterpCensus.ctx, 9, ffcc_entry_pc, 0);\n            return;\n")
+ffcc_patch(arm_src ARM.cpp "                    AddCycles_C();\n            }\n\n            // TODO optimize this shit!!!\n            if (Halted)\n            {\n                if (Halted == 1 && NDS.ARM9Timestamp < NDS.ARM9Target)\n"
+  "                    AddCycles_C();\n            }\n            ffcc_insns++;\n\n            // TODO optimize this shit!!!\n            if (Halted)\n            {\n                if (Halted == 1 && NDS.ARM9Timestamp < NDS.ARM9Target)\n")
+ffcc_patch(arm_src ARM.cpp "    if (Halted == 2)\n        Halted = 0;\n}\ntemplate void ARMv5::Execute<CPUExecuteMode::Interpreter>();"
+  "    if (Halted == 2)\n        Halted = 0;\n    if (ffcc_track) FfccInterpCensus.execute(FfccInterpCensus.ctx, 9, ffcc_entry_pc, ffcc_insns);\n}\ntemplate void ARMv5::Execute<CPUExecuteMode::Interpreter>();")
+ffcc_patch(arm_src ARM.cpp "template <CPUExecuteMode mode>\nvoid ARMv4::Execute()\n{\n"
+  "template <CPUExecuteMode mode>\nvoid ARMv4::Execute()\n{\n    const bool ffcc_track = FfccInterpCensus.ctx != nullptr;\n    const u32 ffcc_entry_pc = ffcc_track ? (R[15] - ((CPSR & 0x20) ? 2 : 4)) : 0;\n    u64 ffcc_insns = 0;\n")
+ffcc_patch(arm_src ARM.cpp "            NDS.ARM7Timestamp = NDS.ARM7Target;\n            return;\n"
+  "            NDS.ARM7Timestamp = NDS.ARM7Target;\n            if (ffcc_track) FfccInterpCensus.execute(FfccInterpCensus.ctx, 7, ffcc_entry_pc, 0);\n            return;\n")
+ffcc_patch(arm_src ARM.cpp "                    AddCycles_C();\n            }\n\n            // TODO optimize this shit!!!\n            if (Halted)\n            {\n                if (Halted == 1 && NDS.ARM7Timestamp < NDS.ARM7Target)\n"
+  "                    AddCycles_C();\n            }\n            ffcc_insns++;\n\n            // TODO optimize this shit!!!\n            if (Halted)\n            {\n                if (Halted == 1 && NDS.ARM7Timestamp < NDS.ARM7Target)\n")
+ffcc_patch(arm_src ARM.cpp "        Halted = 2;\n    }\n}\n\ntemplate void ARMv4::Execute<CPUExecuteMode::Interpreter>();"
+  "        Halted = 2;\n    }\n    if (ffcc_track) FfccInterpCensus.execute(FfccInterpCensus.ctx, 7, ffcc_entry_pc, ffcc_insns);\n}\n\ntemplate void ARMv4::Execute<CPUExecuteMode::Interpreter>();")
+ffcc_write_patched(arm_src ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/ARM.cpp)
+
 # ---- Software 3D renderer: save states ----
 # Its 3D is drawn on a thread of its own. melonDS starts that thread again after every save or load, also when the frame
 # was already finished; from then on it is a frame ahead of the emulation, and reads polygons while they are replaced (a
@@ -1076,7 +1109,7 @@ set(MELONDS_VERSION_SUFFIX "-ffcc")
 configure_file(${MS}/version.h.in ${CMAKE_CURRENT_BINARY_DIR}/melonds_gen/version.h)
 
 add_library(melonds_core STATIC
-  ${MS}/ARCodeFile.cpp ${MS}/ARDatabaseDAT.cpp ${MS}/AREngine.cpp ${MS}/ARM.cpp ${MS}/ARMInterpreter.cpp
+  ${MS}/ARCodeFile.cpp ${MS}/ARDatabaseDAT.cpp ${MS}/AREngine.cpp ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/ARM.cpp ${MS}/ARMInterpreter.cpp
   ${MS}/ARMInterpreter_ALU.cpp ${MS}/ARMInterpreter_Branch.cpp ${MS}/ARMInterpreter_LoadStore.cpp ${MS}/CP15.cpp
   ${MS}/CRC32.cpp ${MS}/DMA.cpp ${MS}/DMA_Timings.cpp ${MS}/DSi.cpp ${MS}/DSi_AES.cpp ${MS}/DSi_Camera.cpp
   ${MS}/DSi_DSP.cpp ${MS}/DSi_I2C.cpp ${MS}/DSi_I2S.cpp ${MS}/DSi_NAND.cpp ${MS}/DSi_NDMA.cpp ${MS}/DSi_NWifi.cpp

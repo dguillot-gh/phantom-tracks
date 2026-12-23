@@ -59,8 +59,8 @@ std::string vehicle_pad_text(const VehicleBinds& b, VehicleSet set, int action);
 std::string vehicle_binds_string(const VehicleBinds& b, VehicleSet set);
 void parse_vehicle_binds(const std::string& s, VehicleSet set, VehicleBinds& b);
 
-// Whether the vehicle's buttons and keys are its own now: not while the Adventure menu is up (they are the menu's: A
-// chooses, the D-pad moves), nor after it until a face button held as it closed is let go (the A that chose does not fire).
+// Whether the vehicle's buttons and keys are its own now: not while the Adventure menu or the game's own menu bar is up
+// (they are the menu's: A chooses, the D-pad moves), nor after it until a face button held as it closed is let go (the A that chose does not fire).
 class VehicleOwnButtons {
 public:
     bool update(bool driving, bool menu_up, uint32_t held) {  // held: the DS buttons down

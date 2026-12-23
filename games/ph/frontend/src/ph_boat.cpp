@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "ph_adventure.hpp"
+
 namespace ph::boat {
 
 Addresses addresses_for(const std::string& game_code, int revision) {
@@ -78,6 +80,21 @@ ntr::TouchPoint Salvage::step(const SalvageRead& rd, float stick_x, float stick_
         return {};
     }
     return {true, kSlideX + int(std::lround(x_)), kSlideY + int(std::lround(y_))};
+}
+
+bool control_at(int x, int y, bool lever) {
+    if (x < 0 || x > 255) return false;  // (a widescreen margin)
+    if (y >= 168) return true;           // (Menu, its bar, Jump, Route)
+    return lever && x >= 214 && y >= 64 && y < 138;
+}
+
+bool has_cannon(const std::function<uint32_t(uint32_t)>& peek) {
+    namespace adv = ph::adventure;
+    // (the item flags' addresses are the USA release's, as the salvage arm's: Europe's are elsewhere)
+    if (!g_release.salvage || !peek || peek(adv::kGameModeId) != 2u) return true;
+    const uint32_t im = peek(adv::kItemManagerPtr);
+    if (im - 0x02000000u >= 0x400000u || (im & 3)) return true;
+    return peek(im + adv::kImFlags + uint32_t(adv::kCannon >> 5) * 4) >> (adv::kCannon & 31) & 1;
 }
 
 void sight_tap(float ox, float oy, float sx, float sy, int& tx, int& ty) {

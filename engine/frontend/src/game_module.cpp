@@ -50,6 +50,10 @@ bool load_game_module(const std::filesystem::path& path, ntr::GameCode& code, st
     code.function_count = info->function_count;
     code.overlays = info->overlays;
     code.overlay_count = info->overlay_count;
+    code.arm7_functions = info->arm7_functions;
+    code.arm7_function_count = info->arm7_function_count;
+    code.arm7_sha1 = info->arm7_sha1 ? info->arm7_sha1 : "";
+    code.arm7_note = info->arm7_note ? info->arm7_note : "";
     return true;  // (never unloaded: the game's code runs until exit)
 }
 

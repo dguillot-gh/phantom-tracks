@@ -60,7 +60,7 @@ std::string build_game_impl(const std::string& game_id, const std::string& rom_p
         }
         if (!fs::is_directory(fs::u8path(config), ec)) return "No recompiler config for " + std::string(known->game_code) + ".";
         progress = 2;
-        recomp::Program program = recomp::load_program(rom);
+        recomp::Program program = recomp::load_program(rom, fs::u8path(config));
         program.rom_sha1 = ntr::to_hex(rom.sha1());
         // One recompiler config per release (config/<azee|azep>, config/<bkie|bkip|bkip1>): the game picks it.
         recomp::load_regions(program, config);

@@ -102,7 +102,8 @@ final class MenuRows {
                 "Overall game audio level (0% mutes sound; 100% is the DS's own level).");
         add("ship.controls", GAME, MAIN, "SHIP", "Ship controller controls", TOGGLE,
                 "At sea the buttons under Ship buttons (Controls, Gamepad buttons) go and stop, jump, fire the cannon "
-                        + "and open the sea chart; the triggers go and stop too, the right stick looks around. On the "
+                        + "and open the sea chart; the triggers go and stop too, the left stick moves the crosshair, the "
+                        + "right stick looks around. On the "
                         + "touch screen the ship is the game's own. On foot nothing changes.", false, PH, "");
         add("ship.sail_speed", GAME, MAIN, "", "Sailing speed", CHOICE,
                 "How fast the ship sails: 1.5 or 2 times its own speed (USA release; normal speed on a Europe ROM).",
@@ -111,7 +112,8 @@ final class MenuRows {
                 "");
         add("train.controls", GAME, MAIN, "TRAIN", "Train button controls", TOGGLE,
                 "On the train the buttons under Train buttons (Controls, Gamepad buttons) move the lever, slide the "
-                        + "rail switch and pull the whistle; the triggers change gear too, the right stick looks around.",
+                        + "rail switch, pull the whistle, fire the cannon and open the rail map; the triggers change gear "
+                        + "too, the left stick moves the crosshair, the right stick looks around.",
                 false, ST, "");
         add("train.detent", GAME, MAIN, "", "Stop before reverse", TOGGLE,
                 "Pulling the lever back stops the train at Stop first; one more press a moment later goes into "

@@ -13,6 +13,8 @@
 
 #include "NDSCart.h"
 #include "Savestate.h"
+#include "arm7core.hpp"
+#include "context_search.hpp"
 #include "ntr/nitro.h"
 #include "runtime_internal.hpp"
 #include "sched_owner.hpp"
@@ -26,7 +28,7 @@ namespace {
 constexpr u32 kStateMagic = 0x5354524Eu;  // "NTRS"
 constexpr u32 kStateVersion = 2;         // 2: melonDS's part packed (1: as it is)
 constexpr u32 kStateVersionMarked = 3;   // 3: as 2, then a word of marks (kStateSandbox...); only for a state with marks
-constexpr u32 kCtxPcPlus4 = 0x40;         // OSContext: the PC + 4 (nitro.cpp)
+constexpr u32 kCtxPcPlus4 = kOsContextPcPlus4;  // OSContext: the PC + 4 (nitro.cpp)
 constexpr int kSaveGiveUpFrames = 300;     // about five seconds without a moment to take the state
 
 struct Writer {
@@ -129,19 +131,9 @@ void RuntimeImpl::request_load_state(std::vector<uint8_t> state) {
     load_requested_ = true;
 }
 
-// The OSContext whose PC slot holds `token` (+ 4): the one word in main RAM with that value, else 0 (none, or more
-// than one: not sure which).
+// The OSContext whose PC slot holds `token` (+ 4), else 0 (none, or more than one: not sure which).
 u32 RuntimeImpl::find_token_context(u32 token) {
-    const u32 want = token + 4;
-    const u32* ram = reinterpret_cast<const u32*>(nds->MainRAM);
-    const size_t words = (size_t(nds->MainRAMMask) + 1) / 4;
-    u32 found = 0;
-    for (size_t i = 0; i < words; i++) {
-        if (ram[i] != want) continue;
-        if (found) return 0;
-        found = 0x02000000u + u32(i * 4) - kCtxPcPlus4;
-    }
-    return found;
+    return find_os_context(reinterpret_cast<const u32*>(nds->MainRAM), (size_t(nds->MainRAMMask) + 1) / 4, token + 4);
 }
 
 // OS_SaveContext: the thread's state is all in its OSContext, the real PC being `lr`.
@@ -194,12 +186,16 @@ void RuntimeImpl::try_save_state(u32 next_ctx) {
         if (!found) return;
     }
 
+    if (arm7_ && !arm7_->begin_save()) return;  // (recompiled, it can be saved only while idle, which it mostly is)
+
     save_requested_ = false;
     save_wait_frames_ = 0;
     if (sched_owner_) sched_owner_->push_mirror();
     nds->ARM9Timestamp = u64(cpu.cycles);
     melonDS::Savestate st(24u << 20);  // (melonDS keeps 16 MB of main RAM: room for all of it)
-    if (!nds->DoSavestate(&st) || st.Error) {
+    const bool saved = nds->DoSavestate(&st) && !st.Error;
+    if (arm7_) arm7_->end_save();
+    if (!saved) {
         log("state: melonDS could not save its state\n");
         host.on_state_saved({});
         return;
@@ -292,6 +288,7 @@ bool RuntimeImpl::load_state_now(std::string& error) {
         return error = "melonDS could not load the save state", false;
     }
     loading_state = false;
+    if (arm7_) arm7_->reset_for_load();
 
     for (u32& v : cpu.r) v = r.u32v();
     cpu.n = r.u32v(), cpu.z = r.u32v(), cpu.c = r.u32v(), cpu.v = r.u32v(), cpu.q = r.u32v(), cpu.cpsr_ctrl = r.u32v();
@@ -340,6 +337,9 @@ bool RuntimeImpl::load_state_now(std::string& error) {
     frames_unread_ = 0;
     save_requested_ = false;
     save_wait_frames_ = 0;
+    if (melonDS::SchedEvent& rtc = nds->sched_list()[Sched::kEventRtc];
+        Sched::restart_rtc(nds->ARM7Timestamp, rtc.Timestamp, rtc.FuncID, rtc.Param, *nds->sched_mask()))
+        log("state: its clock had stopped (saved by an older build after a sleep): started again\n");
     if (sched_owner_) sched_owner_->pull_mirror();
     if (sched_shadow_) sched_shadow_->seed(nds->sched_list(), *nds->sched_mask());
     if (spi_native_) spi_native_->sync_from_nds();

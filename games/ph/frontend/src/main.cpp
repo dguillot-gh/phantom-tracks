@@ -116,6 +116,7 @@
 #include "button_map.hpp"
 #include "vehicle_binds.hpp"
 #include "aim_hud.hpp"
+#include "cannon_aim.hpp"
 #include "touch_seq.hpp"
 #include "touch_zones.hpp"
 #include "ui_text.hpp"
@@ -788,6 +789,7 @@ struct Shared {
     // The adventure menu: it could open now (the game thread says, for the main thread's Start); it is open (the main
     // thread's clicks and fingers are its taps then, in window pixels, and the phone's Back closes it).
     std::atomic<bool> adventure_ready{false}, adventure_open{false};
+    std::atomic<bool> menu_bar_open{false};  // the game's menu bar is up: A, B and the D-pad are its own (VehicleOwnButtons)
     std::atomic<uint32_t> pad_dpad{0};          // the directions held on a controller's D-pad alone (not the stick, the keys)
     std::atomic<bool> pad_up{false};            // a controller's D-pad Up is held (it opens the adventure menu)
     std::atomic<bool> adventure_key{false};     // ...and V on the keyboard, which closes it too
@@ -804,6 +806,11 @@ struct Shared {
     // The item-aware aiming (item_aim.hpp) is on: the mouse aims and its buttons are the item's (not the stylus; a
     // finger still is). Where it is over the touch screen (DS pixels x16, widescreen margins included) and its buttons.
     std::atomic<bool> aim_active{false};
+    // The vehicle's cannon is aimed now (cannon_aim.hpp): the mouse aims and fires, but on the game's own controls it is
+    // the stylus. Which of those are up (1 the lever), and the mouse then.
+    std::atomic<bool> cannon_active{false};
+    std::atomic<int> cannon_controls{0};
+    std::atomic<bool> cannon_mouse_valid{false}, cannon_mouse_l{false};
     std::atomic<int> aim_mouse_x{0}, aim_mouse_y{0};
     std::atomic<bool> aim_mouse_valid{false}, aim_mouse_l{false}, aim_mouse_r{false};
     std::atomic<bool> pad_connected{false};
@@ -847,6 +854,7 @@ struct Shared {
     std::atomic<bool> paused{false};  // the app is in the background (Android): the game waits
     std::atomic<bool> resume_done{false};  // the resume state asked for at quit / going to the background is written (or failed)
     std::atomic<bool> background_event{false}, foreground_event{false};
+    std::atomic<bool> window_lost{false};  // Android took the window's surface away; the game thread takes the new one
 
     // The last finished frame from the software renderer, both screens stacked (top, then bottom).
     std::mutex frame_mutex;
@@ -944,6 +952,7 @@ bool SDLCALL watch_android_lifecycle(void* userdata, SDL_Event* event) {
         case SDL_EVENT_WILL_ENTER_BACKGROUND:
         case SDL_EVENT_DID_ENTER_BACKGROUND:
             if (!shared.paused.exchange(true)) shared.resume_done = false;
+            shared.window_lost = true;
             shared.background_event = true;
             std::fprintf(stderr, "android: lifecycle background event %u\n", unsigned(event->type));
             break;
@@ -985,6 +994,26 @@ public:
         s_.achievements.on_state_loaded();
     }
 
+    // Android, back from the background: the window has a new surface, and the presenter takes it (its old one is gone:
+    // a context still bound to it shows nothing more).
+    void retake_window() {
+        s_.window_lost = false;
+        adv_uploaded_ = false;  // (the presenter's pictures went with its context)
+        if (!gl_) return;
+        ntr::second::release();
+        gl_->release();
+        if (gl_->acquire()) return;
+        std::string error;
+        if (gl_->recover(error)) {
+            std::fprintf(stderr, "video: Android GL context recovered; using software renderer for this run\n");
+            rt_->set_video(ntr::VideoSettings{});
+            s_.gpu_failed = true;
+        } else {
+            std::fprintf(stderr, "video: could not recover Android GL context: %s\n", error.c_str());
+            s_.quit = true;
+        }
+    }
+
     bool on_frame(const ntr::Frame& frame) override {
         const uint64_t f = ++frames_;
         if (rt_ && !s_.sandboxed.load()) s_.achievements.tick(*rt_, SDL_GetTicks());  // (not on the dev save)
@@ -996,6 +1025,9 @@ public:
             std::memcpy(s_.frame.data() + kW * kH, frame.bottom, sizeof(uint32_t) * kW * kH);
             s_.frame_new = true;
         }
+        // Back from the background before the resume state was written: the wait below never came, and the window has a
+        // new surface all the same.
+        if (s_.window_lost.load() && !s_.paused.load()) retake_window();
         // The frame timing log (perf_log.hpp): the game's part and melonDS's rendering, then the picture and its swap.
         perf_.game = std::max(0.0, frame.emu_ms - frame.render_ms), perf_.render = frame.render_ms;
         perf_.draw = perf_.swap = 0;
@@ -1113,7 +1145,8 @@ public:
         if (boat_mode == ntr::VehicleMode::Boat && boat_answers_) boat_mode = ntr::VehicleMode::Map;
         ntr::pad::vehicle_mode.store(int(boat_mode));
         const bool boat_on = boat_mode == ntr::VehicleMode::Boat;
-        if (boat_on) held &= ~pad_dpad, pressed &= ~pad_dpad;  // (nor do they move the cannon's sight: the stick's)
+        // (nor do they move the cannon's sight: the stick's. With the ship's menu bar open they are its selector's)
+        if (boat_on && !s_.menu_bar_open.load()) held &= ~pad_dpad, pressed &= ~pad_dpad;
         // (the salvage arm: its slider is the stick's - ph_boat.hpp - and no pointer meanwhile)
         const ph::boat::SalvageRead salvage_rd =
             (s_.boat.load() & 1) && ph::warp::current_course() == 0
@@ -1407,7 +1440,18 @@ public:
             mi.held = ntr::MenuSelect::buttons_held(held, held_buttons), mi.pressed = pressed;
             mi.select = (held & ntr::KeySelect) != 0;
             mi.touching = touching;
+            if (live) {
+                mi.mouse_valid = s_.aim_mouse_valid.load();
+                mi.mouse_x = float(s_.aim_mouse_x.load()) / 16.0f;
+                mi.mouse_y = float(s_.aim_mouse_y.load()) / 16.0f;
+                if (wide_layer == 1 && wide_extra > 0) {  // (a button moved out for widescreen: where the game has it)
+                    std::lock_guard<std::mutex> lock(s_.hud_mutex);
+                    mi.mouse_x = ntr::unmove_hud_exact(mi.mouse_x, mi.mouse_y, s_.hud.data(), s_.hud_count);
+                }
+                mi.mouse_click = s_.aim_mouse_l.load();
+            }
             menu_ = menu_sel_.step(mi);
+            s_.menu_bar_open = menu_.active;
             held &= ~menu_.keys, pressed &= ~menu_.keys;
             held &= ~ntr::MenuSelect::stick_keys(menu_.active, mi.select);  // (the stick's directions: not the game's)
             // (the debug log: the highlighted button and each tap, so a scripted run can check them)
@@ -1435,9 +1479,8 @@ public:
         else if ((pressed & ntr::Pointer::kDpad) || std::hypot(stick_x, stick_y) > 0.5f || link_free || item)
             scene_wait_ = false;
         const bool settled = !s_.choice_select.load() || (scene_quiet_ >= kSceneSettle && !scene_wait_);
-        // (at sea it is the cannon's sight: up whenever a controller is in use, the left stick - free there, the ship
-        // keeps to its route - moves it and A fires where it points; the right stick is the view's)
-        pin.needed = pointer_on && !scene && ((!link_free && !at_block && settled) || (item && !aiming) || boat_on);
+        // (at sea, CannonAim owns the cannon reticle; pointer_ stays off while boat_rb.valid tells deck from chart)
+        pin.needed = pointer_on && !scene && ((!link_free && !at_block && !(boat_on && boat_rb.valid) && settled) || (item && !aiming));
         pin.can_summon = pointer_on && live && !aiming && !boat_on;  // (aiming: the right stick is the item's)
         if (menu_put_away) pin.can_summon = false;  // (the menu selector took the bar: the pointer goes)
         if (salvage_rd.on) pin.needed = pin.can_summon = false;
@@ -1508,32 +1551,43 @@ public:
             vraw_.buttons |= live ? s_.boat_buttons.load() : 0u;
             if (!vraw_.mouse_right) vraw_.mouse_dx = vraw_.mouse_dy = 0;  // (the mouse turns the view only with its right button)
             if (live) s_.vtouch.take(vraw_);  // (the touch zones: Go, Stop, Jump, the view's taps and drags)
-            if (sea_fire && !pointing && ph::padhooks::debug())
-                std::fprintf(stderr, "pad: A at sea, the sight not up (frame %llu)\n", (unsigned long long)f);
-            // (the ship's Fire button - the left face button, F - with the sight up fires at the sight too)
-            const bool fire_btn = (vraw_.buttons & ntr::kVbFire) && !vraw_.aim_valid;
-            if ((sea_fire || fire_btn) && pointing) {  // (the cannon fires at the sight, or the game's button there acts)
-                const int sx = int(std::lround(pointer_.x()));
-                const int sy = int(std::lround(pointer_.y()));
-                int px = sx, py = sy;
-                if (wide_layer == 1 && wide_extra > 0) {
-                    std::lock_guard<std::mutex> lock(s_.hud_mutex);
-                    px = ntr::unmove_hud_x(sx, py, s_.hud.data(), s_.hud_count);
+            int lx = 128, ly = 125;  // (Link on the deck, as the aim log shows it at sea, until known)
+            ph::padhooks::link_on_screen(lx, ly);
+            ntr::CannonRaw craw;
+            // (not where the lever is not read: there the chart cannot be told from the deck, so the mouse and the
+            // pointer stay the stylus's. Nor before the ship has its cannon)
+            craw.active = boat_rb.valid && ph::boat::has_cannon([this](uint32_t a) { return rt_->peek32(a); });
+            craw.show_idle = pointer_on;
+            craw.fire_pressed = sea_fire && pointer_on;
+            craw.mouse_valid = live && s_.cannon_mouse_valid.load();
+            craw.mouse_x = float(s_.aim_mouse_x.load()) / 16.0f;
+            craw.mouse_y = float(s_.aim_mouse_y.load()) / 16.0f;
+            craw.mouse_left = live && s_.cannon_mouse_l.load();
+            craw.origin_x = float(lx), craw.origin_y = float(ly);
+            craw.ahead_x = float(ph::boat::kAheadX), craw.ahead_y = float(ph::boat::kAheadY);
+            craw.wide_extra = bot_extra;
+            craw.aim_speed = s_.aim_speed.load();
+            ntr::CannonOut cout;
+            {
+                std::lock_guard<std::mutex> lock(s_.hud_mutex);
+                const bool moved = wide_layer == 1 && wide_extra > 0;
+                cout = ntr::cannon_frame(cannon_aim_, craw, vraw_, moved ? s_.hud.data() : nullptr, moved ? s_.hud_count : 0);
+                // (the Fire button there: at the pointer, as ever)
+                if (!craw.active && !boat_rb.valid && pointing && (vraw_.buttons & ntr::kVbFire) && !vraw_.aim_valid) {
+                    const int sx = int(std::lround(pointer_.x())), sy = int(std::lround(pointer_.y()));
+                    int px = ntr::unmove_hud_x(sx, sy, moved ? s_.hud.data() : nullptr, moved ? s_.hud_count : 0), py = sy;
+                    if (px == sx) ph::boat::sight_tap(float(lx), float(ly), float(sx), float(sy), px, py);
+                    vraw_.aim_valid = true, vraw_.aim_x = float(std::clamp(px, 0, kW - 1)), vraw_.aim_y = float(py);
                 }
-                // (on a HUD cluster moved out for widescreen: its button, where the game has it; else the sea - the
-                // tap on the line from Link to the sight, kept off the screen's edges, ph_boat.hpp)
-                if (px == sx) {
-                    int lx = 128, ly = 125;  // (Link on the deck, as the aim log shows it at sea, until known)
-                    ph::padhooks::link_on_screen(lx, ly);
-                    ph::boat::sight_tap(float(lx), float(ly), float(sx), float(sy), px, py);
-                }
-                vraw_.buttons |= ntr::kVbFire;
-                vraw_.aim_valid = true, vraw_.aim_x = float(std::clamp(px, 0, kW - 1)), vraw_.aim_y = float(py);
-                if (ph::padhooks::debug())
-                    if (!(fire_btn && !sea_fire && (last_vb_ & ntr::kVbFire)))
-                        std::fprintf(stderr, "pad: ship fires at the sight %d,%d -> tap %d,%d (%s, frame %llu)\n", sx,
-                                     sy, px, py, sea_fire ? "A" : "Fire", (unsigned long long)f);
             }
+            cannon_shown_ = cout.shown, cannon_x_ = cout.x, cannon_y_ = cout.y;
+            s_.cannon_controls = boat_rb.lever ? 1 : 0;
+            s_.cannon_active = cout.active;
+            s_.pointer_shown = pointer_.visible(pointer_on) || aiming || cannon_shown_;
+            if (ph::padhooks::debug() && cout.fire_pressed)
+                std::fprintf(stderr, "pad: ship fires at cannon aim %.0f,%.0f -> tap %.0f,%.0f (src %d, frame %llu)\n",
+                             double(cout.x), double(cout.y), double(vraw_.aim_x), double(vraw_.aim_y), int(cout.source),
+                             (unsigned long long)f);
             last_vb_ = vraw_.buttons;
             const ntr::VehicleIntent in = vehicle_.blend(vraw_, 1.0f / 60.0f);
             ntr::TouchPoint look;
@@ -1561,6 +1615,9 @@ public:
             on_boat_ = true;
         } else if (on_boat_) {  // (off the ship, or its controls turned off: the next trip starts afresh)
             boat_.reset();
+            cannon_aim_.reset();
+            cannon_shown_ = false;
+            s_.cannon_active = false;
             vehicle_.reset();
             seq_.cancel();
             deck_hold_ = 0;
@@ -1735,18 +1792,7 @@ public:
                 gl_->release();
             }
             while (s_.paused.load() && !s_.quit.load()) SDL_Delay(50);
-            adv_uploaded_ = false;  // (the presenter's pictures went with its context)
-            if (gl_ && !gl_->acquire()) {
-                std::string error;
-                if (gl_->recover(error)) {
-                    std::fprintf(stderr, "video: Android GL context recovered; using software renderer for this run\n");
-                    rt_->set_video(ntr::VideoSettings{});
-                    s_.gpu_failed = true;
-                } else {
-                    std::fprintf(stderr, "video: could not recover Android GL context: %s\n", error.c_str());
-                    s_.quit = true;
-                }
-            }
+            retake_window();
         }
         if (adv_open >= 0) adventure_run(ph::adventure::Tab(adv_open), at_sea);
         pace();
@@ -1925,7 +1971,8 @@ public:
         if (ok) shop_pictures_.reset(), in_shop_.reset();
         if (ok) ph::hd_text_reset(), ph::dialogue::reset(), menu_sel_.reset(), menu_yield_.reset();
         if (ok) {  // (the ship's controls start afresh: no tap, lever ask or view touch from before the load)
-            boat_.reset(), vehicle_.reset(), seq_.cancel(), salvage_.reset();
+            boat_.reset(), cannon_aim_.reset(), vehicle_.reset(), seq_.cancel(), salvage_.reset();
+            cannon_shown_ = false, s_.cannon_active = false;
             on_boat_ = boat_going_ = sea_a_held_ = false;
         }
         if (ok) s_.achievements.on_state_loaded();
@@ -2152,7 +2199,6 @@ private:
         const int extra = (view.wide || boss_cam_extra_ > 0) ? frame.wide_extra : 0;  // (0 until the renderer has made the change)
         // (Once per emulated frame: the pictures between frames at 120-240 Hz show the same screens.)
         const bool moved = count_game_frame && last_wide_layer_ >= 0 && frame.wide_layer != last_wide_layer_;
-        const int before_wide_layer = last_wide_layer_;  // (the screen engine A was on in the frame before this one)
         if (count_game_frame) {
             last_wide_layer_ = frame.wide_layer;
             dual_run_ = moved ? std::min(dual_run_ + 1, 1000) : 0;
@@ -2341,8 +2387,8 @@ private:
                 if (shop_now) shop_state_ = st;
                 if (count_game_frame) shop_seen_.frame(shop_now);
                 if (!shop_seen_.on(10)) shop_pictures_.reset();
-                // The message box: the 2D of the engine that was on the top screen the frame before (its picture comes
-                // a frame late), no captures; cut out on the CPU.
+                // The message box: the 2D of the engine that was on the top screen in the frame the pictures are of (they
+                // come a frame late or more), no captures; cut out on the CPU.
                 for (int e = 0; e < 2; e++) {
                     shop_text_[e] = ntr::LayerJob{e, uint8_t(e == 0 ? ntr::LayerJob::ALL & ~ntr::LayerJob::BG0
                                                                      : ntr::LayerJob::ALL),
@@ -2350,11 +2396,14 @@ private:
                     layer_want_.add(shop_text_[e]);
                 }
                 shop_box_new_ = false;
-                if (count_game_frame && before_wide_layer >= 0) {
-                    int pw = 0;
-                    const ntr::LayerJob& j = shop_text_[ntr::engine_of_screen(0, before_wide_layer)];
-                    if (const uint32_t* px = ntr::find_layer_pixels(frame, j, &pw)) {
-                        const bool got = ntr::cut_text_box(px, pw, shop_finder_, shop_box_, &shop_box_w_, &shop_box_h_);
+                if (count_game_frame) {
+                    const ntr::Frame::LayerPicture* p = nullptr;
+                    for (int e = 0; e < 2 && !p; e++) {
+                        p = ntr::find_layer_read(frame, shop_text_[e]);
+                        if (p && (!p->pixels_new || ntr::engine_of_screen(0, p->from->wide_layer) != e)) p = nullptr;
+                    }
+                    if (p) {
+                        const bool got = ntr::cut_text_box(p->pixels, p->pixels_width, shop_finder_, shop_box_, &shop_box_w_, &shop_box_h_);
                         shop_box_seen_.frame(got);
                         shop_box_new_ = got;
                     }
@@ -2365,16 +2414,16 @@ private:
             sf.shop = shop_seen_.on(10) && dual_3d_ && !shop_state_.wares.empty();
             // The title (mode 1, StartupScreen, with two-screen 3D: the seagulls): the logo over its sky, covering the
             // window (LinkFarore's title view). The logo is engine A's 2D layers on the top screen: asked for each frame
-            // (read back the next, so judged when engine A was on top the frame before), seen when it covers a part of
+            // (read back later, so judged when engine A was on top in the frame it is of), seen when it covers a part of
             // the screen, not none of it nor all of it (a fade). Until then, and after it, the stitched view.
             if (mode == 1 && dual_3d_ && frame.gl_texture) {
                 const ntr::LayerJob logo{0, ntr::LayerJob::BG1 | ntr::LayerJob::BG2 | ntr::LayerJob::BG3 | ntr::LayerJob::OBJ,
                                          false, false, true};
                 layer_want_.add(logo);
                 if (count_game_frame) {
-                    int lw = 0;
-                    const uint32_t* px = ntr::find_layer_pixels(frame, logo, &lw);
-                    if (px && before_wide_layer == 0) title_logo_.frame(ntr::title_logo_share(ntr::opaque_share(px, lw)));
+                    const ntr::Frame::LayerPicture* p = ntr::find_layer_read(frame, logo);
+                    if (p && p->pixels_new && p->from->wide_layer == 0)
+                        title_logo_.frame(ntr::title_logo_share(ntr::opaque_share(p->pixels, p->pixels_width)));
                     else title_logo_.skip();
                 }
                 if (title_logo_.on(8)) sf.title = 1;
@@ -2383,7 +2432,7 @@ private:
             }
             // Two-screen 3D as one picture: boss_cam (above).
             one_cam_.want(layer_want_, boss_cam);
-            one_cam_.judge(frame, before_wide_layer, count_game_frame);
+            one_cam_.judge(frame, count_game_frame);
             sf.one_camera = boss_cam;
             sf.peek = s_.single_peek.load();
             if (ntr::single_scene_of(sf) != ntr::SingleScene::Field) s_.single_peek = false;  // (the peek is the field's)
@@ -2571,8 +2620,10 @@ private:
                                                         flat && wide_bot ? frame_hud.data() : nullptr,
                                                         flat && wide_bot ? frame_hud_count : 0);
                     for (int i = 0; i < n; i++) gl_->fill(rects[i].r, rects[i].argb);
-                } else if (aim_active_) {  // the item-aware aiming's marks, else Button actions' pointer (aim_hud.hpp)
+                } else if (aim_active_) {  // the item-aware aiming's marks, else cannon crosshair, else pointer (aim_hud.hpp)
                     ntr::draw_aim_hud(*gl_, v.bottom, bot_extra, aim_hud_);
+                } else if (cannon_shown_) {
+                    ntr::draw_cannon_reticle(*gl_, v.bottom, bot_extra, cannon_x_, cannon_y_);
                 } else if (s_.pointer_shown.load()) {
                     ntr::draw_reticle(*gl_, v.bottom, bot_extra, pointer_.x(), pointer_.y());
                 }
@@ -3118,6 +3169,9 @@ private:
     bool script_cam_ = false;  // a script's camera step turned the free camera on (a test starts from the defaults)
     uint32_t rub_keys_ = 0;         // A and B as held last frame
     ph::boat::Boat boat_;           // the ship's controls (ph_boat.hpp)
+    ntr::CannonAim cannon_aim_;     // decoupled cannon crosshair (cannon_aim.hpp)
+    bool cannon_shown_ = false;
+    float cannon_x_ = 128.0f, cannon_y_ = 80.0f;
     ph::assist::SailBoost sail_;    // the Sailing speed setting (ph_assist.hpp)
     ph::assist::HurtRumble hurt_;   // the Rumble setting: Link hurt
     ph::mapobj::Library maplib_;    // the map files' objects (set_map_library)
@@ -4514,6 +4568,10 @@ int main(int argc, char** argv) {
     args.options.mic_fast = true;  // the silent mic auto-sampler natively (the real one on any mismatch)
     args.options.fps_probe = fps_probe_arg;
 #ifdef __ANDROID__
+    if (fs::exists(data_dir / "interp_census", ec))
+        args.options.interp_census_path = (data_dir / "interp_census.txt").string();
+    if (fs::exists(data_dir / "arm7_recomp", ec))
+        args.options.arm7_recomp = true;
     if (std::error_code ec; fs::exists(data_dir / "sched_native", ec)) args.options.sched_mode = "native";
     else if (fs::exists(data_dir / "sched_compare", ec)) args.options.sched_mode = "compare";
     if (std::error_code ec; fs::exists(data_dir / "spi_native", ec)) args.options.spi_mode = "native";
@@ -4557,6 +4615,7 @@ int main(int argc, char** argv) {
     TextControls text_shown = {ntr::bmg::kPad, {{"", ""}}};  // (none yet: the first frame sets them)
     std::string title_key_shown = "Start";
     ntr::HintKeys hint_keys_shown = {"?", "?", "?", "?", "?", "?"};
+    ntr::CannonMouse cannon_mouse;  // on a vehicle: whose the mouse's press is, the cannon's or the stylus's
     bool hint_press = false, hint_was_down = false;  // a press on a Single key hint: not the touch screen's
     auto open_pad = [&](SDL_JoystickID id) {
         for (SDL_Gamepad* p : pads)
@@ -5149,9 +5208,10 @@ int main(int argc, char** argv) {
         const float ui = std::max(1.0f, SDL_GetWindowDisplayScale(window));
 #endif
         // On the ship (the game thread says, ntr::pad::vehicle_mode): its own buttons and keys are the ship's.
-        // (not while the adventure menu is up: they are the menu's)
+        // (not while the adventure menu or the game's menu bar is up: they are the menu's)
         const bool on_boat = vehicle_own.update(ntr::pad::vehicle_mode.load() == int(ntr::VehicleMode::Boat),
-                                                shared.adventure_open.load(), shared.held_buttons.load());
+                                                shared.adventure_open.load() || shared.menu_bar_open.load(),
+                                                shared.held_buttons.load());
         while (SDL_PollEvent(&e)) {
             switch (e.type) {
                 case SDL_EVENT_QUIT: request_quit(); break;
@@ -5358,7 +5418,7 @@ int main(int argc, char** argv) {
                     } else if (!menu.open && e.button.button == SDL_BUTTON_RIGHT &&
                                settings.layout == Layout::Auto &&
                                shared.auto_mode.load() == int(ntr::AutoView::BigSmall) &&
-                               !shared.aim_active.load()) {
+                               !shared.aim_active.load() && !shared.cannon_active.load()) {
                         shared.auto_swapped = !shared.auto_swapped.load();
                     }
                     break;
@@ -6211,6 +6271,24 @@ int main(int argc, char** argv) {
             shared.aim_mouse_l = mouse_here && !press_from_menu && (mouse_buttons & SDL_BUTTON_LMASK);
             shared.aim_mouse_r = mouse_here && (mouse_buttons & SDL_BUTTON_RMASK);
         }
+        {  // (on a vehicle: the cannon's, but for a press that begins on the game's own controls, a hint or a HUD piece
+            // drawn elsewhere, or the small screen, which is the stylus's until let go - cannon_aim.hpp)
+            const bool over = shared.aim_mouse_valid.load();
+            const float ax = float(shared.aim_mouse_x.load()) / 16.0f, ay = float(shared.aim_mouse_y.load()) / 16.0f;
+            const int dy = int(ay), dx = ntr::unmove_hud_x(int(std::floor(ax)), dy, hud.data(), hud_count);
+            const int up = shared.cannon_controls.load();
+            bool control = hint_press || ph::boat::control_at(dx, dy, (up & 1) != 0);
+            if (single_now && !control) {
+                int x = 0, y = 0;
+                std::lock_guard<std::mutex> lock(shared.hint_mutex);
+                control = shared.hint_hits.at(hover_x, hover_y) != ntr::HintAction::None ||
+                          shared.single_moved.to_ds(hover_x, hover_y, x, y) || shared.single_hud.to_ds(hover_x, hover_y, x, y);
+            }
+            cannon_mouse.update(shared.aim_mouse_l.load(), shared.cannon_active.load(), over, control);
+            if (cannon_mouse.fires() && mx == hover_x && my == hover_y) down = false;  // (a finger is still the stylus)
+            shared.cannon_mouse_valid = cannon_mouse.aims();
+            shared.cannon_mouse_l = cannon_mouse.fires();
+        }
         // The Single layout's key hints (single_draw.hpp): a press that begins on one is the hint's (the mouse or a
         // finger, PC and phone alike), not the touch screen's; in the map peek a press anywhere closes it.
         if (single_now && !menu_open && down && !hint_was_down) {
@@ -6251,7 +6329,8 @@ int main(int argc, char** argv) {
         {
             const ntr::PointRect want = ntr::mouse_frame(
                 ntr::mouse_mode(ntr::MouseFrame(settings.mouse), false), views, density,
-                !menu_open && !map_capture && SDL_GetMouseFocus() == window && !shared.aim_active.load(),
+                !menu_open && !map_capture && SDL_GetMouseFocus() == window && !shared.aim_active.load() &&
+                    !shared.cannon_active.load(),
                 stylus.dragging());
             if (want != last_mouse_rect) {
                 last_mouse_rect = want;

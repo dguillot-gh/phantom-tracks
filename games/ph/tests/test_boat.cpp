@@ -330,7 +330,38 @@ static void test_salvage() {
     CHECK(!s.step(off, 1.0f, 0).on);
 }
 
+// The mouse on the deck's own controls is the stylus; the lever only while it is shown.
+static void test_control_at() {
+    CHECK(control_at(kLeverX, kLeverGoY, true) && control_at(kLeverX, kLeverStopY, true));
+    CHECK(!control_at(kLeverX, kLeverGoY, false));
+    CHECK(control_at(kJumpX, kJumpY, false) && control_at(kRouteX, kRouteY, false) && control_at(16, 178, false));
+    CHECK(!control_at(kAheadX, kAheadY, true) && !control_at(280, 100, true) && !control_at(-10, 180, true));
+}
+
+// The cannon: the item flag, in the game; true where it cannot be read.
+static void test_has_cannon() {
+    uint32_t mode = 2, im = 0x02100000, flags = 0;
+    const auto peek = [&](uint32_t a) -> uint32_t {
+        return a == 0x027E0618 ? mode : a == 0x027E0FB4 ? im : a == im + 0x12C ? flags : 0;
+    };
+    set_release("AZEE", 0);
+    CHECK(!has_cannon(peek));
+    flags = 1u << 9;
+    CHECK(has_cannon(peek));
+    flags = 0, mode = 0;
+    CHECK(has_cannon(peek));
+    mode = 2, im = 0;
+    CHECK(has_cannon(peek));
+    im = 0x02100000;
+    for (const char* other : {"AZEP", "AZEJ"}) {  // (the USA addresses mean nothing there)
+        set_release(other, 0);
+        CHECK(has_cannon(peek));
+    }
+}
+
 int main() {
+    test_control_at();
+    test_has_cannon();
     test_lever();
     test_lever_gives_up();
     test_no_readback();

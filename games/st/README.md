@@ -98,11 +98,11 @@ For anyone who wants to join.
   conversations.
 - **Train controls** (Game settings and the launcher's Controls, on by default; patched ROMs too): on the train Up / Down (or the triggers)
   move the lever a notch, Left / Right slide the rail switch, X pulls the whistle (held: it keeps sounding), the right
-  stick (or the mouse with its right button held) looks around, and the stick's pointer with A still taps (the
-  cannon). *Stop before reverse*: stepping down stops at Stop, a press a moment later reverses. *Choose the switch
+  stick (or the mouse with its right button held) looks around, the left stick or the mouse moves the cannon's
+  crosshair, A (F, a left click) fires there and Y (R) opens the rail map. *Stop before reverse*: stepping down stops at Stop, a press a moment later reverses. *Choose the switch
   ahead*: Left / Right before a fork picks the branch, slid when the switch comes up (USA; Europe slides it at once
   for now). The train has its own buttons and keys, apart from the On foot map (by default the triggers and D-pad Left / Right, or the arrows, and
-  X on an Xbox pad / Space for the whistle): change them on the launcher's Controller Mapping, *Train* page (beside
+  X on an Xbox pad / Space for the whistle, A / F to fire, Y / R for the rail map): change them on the launcher's Controller Mapping, *Train* page (beside
   *On foot*, which both games share), or *Train buttons* in the phone's Controls menu (`train_map` in `settings.ini`).
   On the train the right stick is the view, not the pointer; with a Yes / No up there, the lever's Up / Down pick the
   answer.

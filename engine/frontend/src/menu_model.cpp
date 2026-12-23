@@ -221,7 +221,7 @@ void game_rows(const MenuState& s, std::vector<MenuRow>& out) {
         MenuRow r = toggle(kRowShip, "ship.controls", tr("Ship controller controls", "Controles del barco con mando"),
                            (s.boat & 1) != 0,
                            tr("At sea, the ship on buttons, keys and the mouse: go and stop, jump, fire the cannon at the "
-                              "sight, the chart and the view. On foot nothing changes.",
+                              "crosshair, the chart and the view. On foot nothing changes.",
                               "En el mar, el barco con botones, teclas y ratón: avanzar y frenar, saltar, disparar "
                               "el cañón a la mira, la carta y la cámara. A pie nada cambia."));
         r.section = tr("SHIP", "BARCO");
@@ -243,8 +243,10 @@ void game_rows(const MenuState& s, std::vector<MenuRow>& out) {
     } else {
         const bool on = (s.train & 1) != 0;
         MenuRow r = toggle(kRowTrain, "train.controls", tr("Train button controls", "Controles del tren con botones"), on,
-                           tr("The train on buttons: the triggers work the lever, the D-pad the switch and X the whistle.",
-                              "El tren con botones: los gatillos manejan la palanca, la cruceta el desvío y X el silbato."));
+                           tr("The train on buttons, keys and the mouse: the triggers work the lever, the D-pad the switch, X the "
+                              "whistle, A fires the cannon at the crosshair and Y opens the rail map.",
+                              "El tren con botones, teclas y ratón: los gatillos manejan la palanca, la cruceta el desvío, X el "
+                              "silbato, A dispara el cañón a la mira e Y abre el mapa de vías."));
         r.section = tr("TRAIN", "TREN");
         out.push_back(std::move(r));
         r = toggle(kRowTrainDetent, "train.detent", tr("Stop before reverse", "Parar antes de retroceder"),

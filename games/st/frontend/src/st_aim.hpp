@@ -51,6 +51,8 @@ constexpr uint32_t overlay_of(int item) {
 // move this frame (st::link_free_frame); `loaded`, `count`: the overlays loaded (gOverlayManager's slots).
 ntr::AimCtx context(const std::function<uint32_t(uint32_t)>& peek32, uint32_t held, bool link_free,
                     const uint32_t* loaded, int count);
+// The item in hand now (ItemFlag; -1 none, or not to be read).
+int equipped(const std::function<uint32_t(uint32_t)>& peek32);
 // The last context's raw readings, for the ST_PAD_DEBUG line ("item 3 overlay 1 ...").
 std::string debug_text();
 

@@ -1,5 +1,7 @@
 #include "sched.hpp"
 
+#include <initializer_list>
+
 namespace ntr {
 
 void Sched::reset() {
@@ -83,9 +85,22 @@ uint64_t Sched::next_target(uint64_t sys_timestamp, uint64_t max_iteration_cycle
     return max;
 }
 
+uint64_t Sched::next_target_sleep() const {
+    uint64_t min_event = UINT64_MAX;
+    for (const uint32_t id : {kEventSpu, kEventRtc}) {
+        if (is_armed(id) && slots_[id].timestamp < min_event) min_event = slots_[id].timestamp;
+    }
+    return min_event;
+}
+
 Sched::Pass Sched::begin_pass(uint64_t timestamp) {
     sys_timestamp_ = timestamp;
     return Pass(*this, mask_);
+}
+
+Sched::Pass Sched::begin_sleep_pass(uint64_t sys_timestamp, uint64_t timestamp) {
+    sys_timestamp_ = timestamp;
+    return Pass(*this, mask_, timestamp - sys_timestamp);
 }
 
 bool Sched::Pass::next(Dispatch& out) {
@@ -109,6 +124,11 @@ bool Sched::Pass::next(Dispatch& out) {
         // cancelled by an earlier body in this pass still runs.
         Slot& e = s.slots_[id];
         if (e.timestamp > s.sys_timestamp_) continue;
+
+        if (asleep_ && id != kEventRtc) {  // (i)
+            e.timestamp += slept_;
+            continue;
+        }
 
         s.mask_ &= ~(1u << id);
         out.id = id;

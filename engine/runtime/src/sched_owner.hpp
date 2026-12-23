@@ -13,7 +13,7 @@ namespace ntr {
 // the armed mask, including the events NDS::Reset already armed), installs the own_* hooks, and
 // from then on melonDS asks ntr::Sched for every deadline, the next target and each dispatch
 // pass. SchedList and SchedListMask become a mirror, pushed and pulled by the runtime at
-// savestate and sleep boundaries so melonDS's savestate layout stays the state of record.
+// savestate boundaries so melonDS's savestate layout stays the state of record.
 class SchedOwner {
 public:
     SchedOwner(melonDS::SchedEvent* slots, uint32_t* mask);
@@ -24,7 +24,7 @@ public:
     Sched& sched() { return sched_; }
     const Sched& sched() const { return sched_; }
 
-    // Mirror between ntr::Sched and melonDS's SchedList/SchedListMask (savestate/sleep boundaries).
+    // Mirror between ntr::Sched and melonDS's SchedList/SchedListMask (savestate boundaries).
     void push_mirror();
     void pull_mirror();
 
@@ -38,10 +38,14 @@ private:
     static void on_own_cancel(void* ctx, uint32_t id);
     static uint64_t on_own_next_target(void* ctx, uint64_t sys_timestamp);
     static void on_own_run_system(void* ctx, uint64_t timestamp);
+    static uint64_t on_own_next_target_sleep(void* ctx);
+    static void on_own_run_system_sleep(void* ctx, uint64_t sys_timestamp, uint64_t timestamp);
     static void on_own_reset(void* ctx);
     static void on_own_register_funcs(void* ctx, uint32_t id, void* that,
                                       const melonDS::EventFunc* funcs, uint32_t count);
     static void on_own_unregister_funcs(void* ctx, uint32_t id);
+
+    void run_pass(Sched::Pass pass, uint64_t timestamp);
 
     melonDS::SchedEvent* slots_;  // melonDS's array: the mirror, and the savestate of record
     uint32_t* mask_;

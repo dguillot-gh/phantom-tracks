@@ -110,6 +110,10 @@ bool install_gles_compat() {
     load(glad_glBindSampler, "glBindSampler");
     load(glad_glSamplerParameteri, "glSamplerParameteri");
     load(glad_glDeleteSamplers, "glDeleteSamplers");
+    // (Fences, ES 3.0, which glad loads for 3.2 up: layer_jobs.cpp asks with them whether the GPU is done.)
+    load(glad_glFenceSync, "glFenceSync");
+    load(glad_glClientWaitSync, "glClientWaitSync");
+    load(glad_glDeleteSync, "glDeleteSync");
     // (The compute renderer, ES 3.1 / 3.2; without them the runtime keeps to the OpenGL one.)
     load(glad_glDispatchCompute, "glDispatchCompute");
     load(glad_glDispatchComputeIndirect, "glDispatchComputeIndirect");

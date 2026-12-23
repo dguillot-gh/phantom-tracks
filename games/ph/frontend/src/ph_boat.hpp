@@ -57,6 +57,12 @@ struct Readback {
 // Reads it through `peek` (a 32-bit read of the game's memory).
 Readback read(const Addresses& a, const std::function<uint32_t(uint32_t)>& peek);
 
+// Whether (x, y) (DS pixels) is on one of the deck's own touch controls: Menu, Jump and Route along the bottom, and the
+// lever while it is shown. The mouse works those as the stylus does; anywhere else it is the cannon's (cannon_aim.hpp).
+bool control_at(int x, int y, bool lever);
+// The ship has its cannon (bought from Eddo): the item flag, where the release's memory is read. True if not known.
+bool has_cannon(const std::function<uint32_t(uint32_t)>& peek);
+
 // The cannon's tap for the controller's sight. Tested on the Pixel 8, 2026-12-10: a tap at the touch screen's very edge
 // (x 0 or 255, y near 0) is the game's "turn the view" strip, so a shot there turned the camera and went off at an
 // angle. In widescreen the sight can also be beside the DS's 256 pixels, where the game takes no touch. So a sight

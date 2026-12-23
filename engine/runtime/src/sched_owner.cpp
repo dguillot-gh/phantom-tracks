@@ -14,6 +14,8 @@ namespace {
 
 static_assert(Sched::kMaxEvents == melonDS::Event_MAX, "kMaxEvents must match melonDS::Event_MAX");
 static_assert(Sched::kMaxFuncs == melonDS::MaxEventFunctions, "kMaxFuncs must match MaxEventFunctions");
+static_assert(Sched::kEventSpu == melonDS::Event_SPU && Sched::kEventRtc == melonDS::Event_RTC,
+              "the events of a sleeping DS must match melonDS's ids");
 static_assert(Sched::kMaxIterationCycles == 64, "the iteration clamp is load-bearing: see sched.hpp");
 
 }  // namespace
@@ -32,6 +34,8 @@ SchedOwner::SchedOwner(melonDS::SchedEvent* slots, uint32_t* mask) : slots_(slot
     melonDS::NtrSched.own_cancel = &SchedOwner::on_own_cancel;
     melonDS::NtrSched.own_next_target = &SchedOwner::on_own_next_target;
     melonDS::NtrSched.own_run_system = &SchedOwner::on_own_run_system;
+    melonDS::NtrSched.own_next_target_sleep = &SchedOwner::on_own_next_target_sleep;
+    melonDS::NtrSched.own_run_system_sleep = &SchedOwner::on_own_run_system_sleep;
     melonDS::NtrSched.own_reset = &SchedOwner::on_own_reset;
     melonDS::NtrSched.own_register_funcs = &SchedOwner::on_own_register_funcs;
     melonDS::NtrSched.own_unregister_funcs = &SchedOwner::on_own_unregister_funcs;
@@ -52,6 +56,8 @@ void SchedOwner::detach() {
         melonDS::NtrSched.own_cancel = nullptr;
         melonDS::NtrSched.own_next_target = nullptr;
         melonDS::NtrSched.own_run_system = nullptr;
+        melonDS::NtrSched.own_next_target_sleep = nullptr;
+        melonDS::NtrSched.own_run_system_sleep = nullptr;
         melonDS::NtrSched.own_reset = nullptr;
         melonDS::NtrSched.own_register_funcs = nullptr;
         melonDS::NtrSched.own_unregister_funcs = nullptr;
@@ -120,23 +126,37 @@ uint64_t SchedOwner::on_own_next_target(void* ctx, uint64_t sys_timestamp) {
 void SchedOwner::on_own_run_system(void* ctx, uint64_t timestamp) {
     auto* self = static_cast<SchedOwner*>(ctx);
     const melonDS::NtrSchedTap& tap = melonDS::NtrSched;
-
-    Sched::Pass pass = self->sched_.begin_pass(timestamp);
-    self->pass_open_ = true;
     if (tap.pass_begin) tap.pass_begin(tap.ctx, timestamp, self->sched_.mask());
+    self->run_pass(self->sched_.begin_pass(timestamp), timestamp);
+}
+
+uint64_t SchedOwner::on_own_next_target_sleep(void* ctx) {
+    return static_cast<SchedOwner*>(ctx)->sched_.next_target_sleep();
+}
+
+void SchedOwner::on_own_run_system_sleep(void* ctx, uint64_t sys_timestamp, uint64_t timestamp) {
+    auto* self = static_cast<SchedOwner*>(ctx);
+    const melonDS::NtrSchedTap& tap = melonDS::NtrSched;
+    if (tap.sleep_pass_begin) tap.sleep_pass_begin(tap.ctx, sys_timestamp, timestamp, self->sched_.mask());
+    self->run_pass(self->sched_.begin_sleep_pass(sys_timestamp, timestamp), timestamp);
+}
+
+void SchedOwner::run_pass(Sched::Pass pass, uint64_t timestamp) {
+    const melonDS::NtrSchedTap& tap = melonDS::NtrSched;
+    pass_open_ = true;
 
     Sched::Dispatch d;
     while (pass.next(d)) {
         if (tap.dispatch) tap.dispatch(tap.ctx, d.id, timestamp, d.deadline, d.funcid, d.param);
-        self->dispatches_++;
-        if (!self->sched_.invoke(d)) {
+        dispatches_++;
+        if (!sched_.invoke(d)) {
             ntr::fatal("sched native: event %u has no body for funcid %u (registration was missed)",
                        d.id, d.funcid);
         }
     }
 
-    if (tap.pass_end) tap.pass_end(tap.ctx, self->sched_.mask());
-    self->pass_open_ = false;
+    if (tap.pass_end) tap.pass_end(tap.ctx, sched_.mask());
+    pass_open_ = false;
 }
 
 void SchedOwner::on_own_reset(void* ctx) {

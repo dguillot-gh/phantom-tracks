@@ -8,6 +8,10 @@
 // sprites of its buttons, each of a palette, at its place. Nothing else is taken for a menu: a screen with no
 // matching panel has no selector, so the playfield, maps, conversations and the game's full screens are left alone.
 // Each game also says when the selector may look at all (a controller, no scene, the pointer not called up).
+// (Spirit Tracks draws its bars on a background: it hands over a panel read from the game's own bar, st_menus.hpp.)
+//
+// The mouse stays the stylus: a click is a touch where it points, as anywhere. Here it only moves the highlight,
+// to the button it is moved onto or clicked on; a mouse at rest leaves the highlight to the D-pad.
 //
 // The sprites are read before the game sends its next ones (up to a flush old, a flush every three frames in
 // Phantom Hourglass's adventure), so a panel counts only once it has been seen in two snapshots, its buttons are
@@ -125,19 +129,27 @@ inline bool find_panel(const std::vector<ObjRect>& objs, const std::vector<MenuP
 }
 
 // The button from `from` in a direction (dx, dy: one of them -1 or 1), or -1 if there is none that way: the nearest
-// one ahead, a button straight ahead before one off to the side.
+// one ahead, a button straight ahead before one off to the side. One in the same row (or column: half of the smaller
+// box beside it) comes before any other, so a gap in a row - a button that is not there - is stepped over.
 inline int menu_neighbour(const std::vector<MenuTarget>& t, int from, int dx, int dy) {
     if (from < 0 || from >= int(t.size())) return -1;
     const float fx = t[size_t(from)].box.cx(), fy = t[size_t(from)].box.cy();
+    const auto in_line = [&](const ChoiceBox& a, const ChoiceBox& b) {
+        const float a0 = dx ? a.y0 : a.x0, a1 = dx ? a.y1 : a.x1, b0 = dx ? b.y0 : b.x0, b1 = dx ? b.y1 : b.x1;
+        return std::min(a1, b1) - std::max(a0, b0) >= 0.5f * std::min(a1 - a0, b1 - b0);
+    };
     int best = -1;
     float best_score = 0;
+    bool best_line = false;
     for (int i = 0; i < int(t.size()); i++) {
         if (i == from) continue;
         const float ex = t[size_t(i)].box.cx() - fx, ey = t[size_t(i)].box.cy() - fy;
         const float along = ex * float(dx) + ey * float(dy), side = std::fabs(ex * float(dy) - ey * float(dx));
         if (along < 2.0f || side > along * 2.5f) continue;  // (behind, beside, or well off to the side)
         const float score = along + side * 2.0f;
-        if (best < 0 || score < best_score) best = i, best_score = score;
+        const bool line = in_line(t[size_t(from)].box, t[size_t(i)].box);
+        if (best < 0 || (line && !best_line) || (line == best_line && score < best_score))
+            best = i, best_score = score, best_line = line;
     }
     return best;
 }
@@ -153,6 +165,7 @@ public:
     static constexpr int kStaleFrames = 15;  // frames with no new snapshot before the last one no longer counts
     static constexpr int kRepeatDelay = 16;  // a direction held: steps again after this many frames ...
     static constexpr int kRepeatEvery = 5;   // ... then every this many
+    static constexpr float kMouseMove = 0.5f;  // DS pixels the mouse moves before it takes the highlight (not a jitter)
 
     // A left stick set to the D-pad reads as directions held in the player's buttons, and the stick still walks
     // Link: the selector is given the buttons' own directions only (buttons_held), never the stick's, so walking
@@ -170,11 +183,15 @@ public:
         uint32_t held = 0, pressed = 0;    // the player's DS buttons (held by buttons_held: no stick directions)
         bool select = false;               // Select held: the D-pad is the game's (Select + D-pad, its screens)
         bool touching = false;             // a finger or the mouse on the touch screen: the selector does not tap
+        bool mouse_valid = false;          // the mouse is over the touch screen ...
+        float mouse_x = 0, mouse_y = 0;    // ... here (DS pixels, a HUD button moved out for widescreen moved back)
+        bool mouse_click = false;          // its left button is down
     };
     using Out = ChoiceSelect::Out;
 
     Out step(const In& in) {
         Out o;
+        const bool pointed = mouse_pointed(in);  // (watched with no panel too: a move made before one opened is not one)
         // (a tap goes on if the panel went - it was started on a panel that was there - but not once the game says
         // no: a conversation, a cutscene; the stylus is lifted then)
         if (tap_ > 0 && !in.wanted) tap_ = 0;
@@ -241,6 +258,8 @@ public:
                 const int n = menu_neighbour(targets_, index_of(focus_), dx, dy);
                 if (n >= 0) focus_ = targets_[size_t(n)].id;
             }
+            if (const int hit = pointed ? target_at(in.mouse_x, in.mouse_y) : -1; hit >= 0)
+                focus_ = targets_[size_t(hit)].id;
             if (arm_ == 0 && tap_ == 0 && !in.touching) {
                 if ((in.pressed & KeyA) && !(ignore_ & KeyA)) start_tap(focus_box(), o);
                 else if ((in.pressed & KeyB) && !(ignore_ & KeyB) && index_of(back_) >= 0)
@@ -256,8 +275,11 @@ public:
     // the game until let go.)
     void reset() {
         const uint32_t keep = swallow_;
+        const bool mouse = mouse_known_, click = mouse_click_;
+        const float x = mouse_x_, y = mouse_y_;
         *this = MenuSelect{};
         swallow_ = keep;
+        mouse_known_ = mouse, mouse_click_ = click, mouse_x_ = x, mouse_y_ = y;  // (a mouse at rest still is)
     }
     bool active() const { return ready_ || tap_ > 0; }
     const MenuPanel* panel() const { return ready_ ? panel_ : nullptr; }
@@ -275,6 +297,26 @@ private:
     int index_of(int id) const {
         for (size_t i = 0; i < targets_.size(); i++)
             if (targets_[i].id == id) return int(i);
+        return -1;
+    }
+    // The mouse was moved, or clicked, this frame: its button gets the highlight. (Measured from where it last counted
+    // as moved, so a slow move in a big window, a fraction of a DS pixel a frame, still adds up to one.)
+    bool mouse_pointed(const In& in) {
+        const bool click = in.mouse_click && !mouse_click_;
+        mouse_click_ = in.mouse_click;
+        if (!in.mouse_valid) {
+            mouse_known_ = false;
+            return false;
+        }
+        const bool moved = mouse_known_ && std::hypot(in.mouse_x - mouse_x_, in.mouse_y - mouse_y_) > kMouseMove;
+        if (!mouse_known_ || moved || click) mouse_x_ = in.mouse_x, mouse_y_ = in.mouse_y, mouse_known_ = true;
+        return moved || click;
+    }
+    int target_at(float x, float y) const {
+        for (size_t i = 0; i < targets_.size(); i++) {
+            const ChoiceBox& b = targets_[i].box;
+            if (x >= b.x0 && x < b.x1 && y >= b.y0 && y < b.y1) return int(i);
+        }
         return -1;
     }
     ChoiceBox focus_box() const {
@@ -307,6 +349,8 @@ private:
     int age_ = 0;           // ... and frames since it came
     uint32_t swallow_ = 0;  // keys kept from the game until let go
     uint32_t ignore_ = 0;   // keys held when the panel was taken: not input until let go
+    bool mouse_known_ = false, mouse_click_ = false;
+    float mouse_x_ = 0, mouse_y_ = 0;  // where it last counted as moved
 };
 
 // The pointer and the selector with a bar open: one of them has the D-pad, A and B. The right stick brings the
