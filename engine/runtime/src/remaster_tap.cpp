@@ -89,6 +89,8 @@ void RemasterTap::write(uint32_t addr, uint32_t value, uint32_t bytes) {
 }
 
 void RemasterTap::store(uint32_t addr, uint32_t value, uint32_t bytes) {
+    for (uint32_t i = 0; i < 2; i++)  // (melonDS does not give these back)
+        if (addr == 0x04000514 + i * 8) capture_length_[i] = uint16_t(value);
     if (resync_) return;  // (the next sample takes over whatever the registers hold then)
     engine_.beforeWrite();
     if (bytes == 4) adapter().writeMmio32(addr, value);
@@ -99,6 +101,11 @@ void RemasterTap::store(uint32_t addr, uint32_t value, uint32_t bytes) {
 void RemasterTap::resync(const melonDS::SPUChannel* channels, uint16_t cnt) {
     audio::SpuMasterState s;
     s.soundCnt = cnt;
+    for (uint32_t i = 0; i < 2; i++) {
+        s.capture[i].cnt = nds_.SPU.Read8(0x04000508 + i);
+        s.capture[i].destAddr = nds_.SPU.Read32(0x04000510 + i * 8);
+        s.capture[i].length = capture_length_[i];
+    }
     for (uint32_t i = 0; i < audio::kDsSpuChannelCount; i++) {
         const melonDS::SPUChannel& c = channels[i];
         audio::SpuChannelState& o = s.channels[i];
@@ -171,6 +178,11 @@ bool RemasterTap::end_frame(Host& host) {
         if (!sound.empty())
             host.on_audio_enhanced(sound.data(), sound.size() / channels, int(engine_.config().outputSampleRate),
                                    int(channels));
+    }
+    if (check_ && was_active && recorded() != recorded_) {
+        recorded_ = recorded();
+        log("enhanced audio: check: the game plays its recorded mix: %d (0 no, 1 not known yet, 2 plain, 3 wide, 4 mono)\n",
+            int(recorded_));
     }
     std::lock_guard<std::mutex> g(lock_);
     if (changed_) {

@@ -162,6 +162,7 @@ void RemasterAudioMixer::attachSource(const IAudioSource* source) {
 void RemasterAudioMixer::reset() {
     voices_ = {};
     residue_ = {};
+    recorded_ = Recorded::No;
     earDelay_ = {};
     earShadow_ = {};
     rearShade_ = {};
@@ -316,8 +317,27 @@ RemasterAudioMixer::Gains RemasterAudioMixer::busGains(uint32_t channel) const {
     const SpuChannelState& hw = spu.channels[channel];
     const SpatialEmitter3D& e = emitters_[channel];
     Placement p = place(hw, config_, listener_, e);
-    if (!spu.reachesLeft(channel)) p.left = 0;
-    if (!spu.reachesRight(channel)) p.right = 0;
+    if (recorded_ > Recorded::Unknown) {
+        if (channel == 1 || channel == 3) return {};
+        const float l = p.left, r = p.right;
+        if (recorded_ == Recorded::Mono) {
+            p.left = p.right = (l + r) / 2;
+        } else if (recorded_ == Recorded::Wide && config_.layout == ChannelLayout::Stereo) {
+            p.left = 2 * l - r, p.right = 2 * r - l;
+        } else if (recorded_ == Recorded::Wide) {
+            // (what it inverts on the far side is a trick for two speakers in front)
+            p.left = std::max(0.0f, 2 * l - r), p.right = std::max(0.0f, 2 * r - l);
+        }
+        const auto level = [&](uint32_t ch) {
+            const SpuChannelState& c = spu.channels[ch];
+            return float(c.volume()) / 128.0f / float(1u << c.volumeDivShift());
+        };
+        p.left *= level(1) * float(128 - spu.channels[1].pan()) / 128.0f;
+        p.right *= level(3) * float(spu.channels[3].pan()) / 128.0f;
+    } else {
+        if (!spu.reachesLeft(channel)) p.left = 0;
+        if (!spu.reachesRight(channel)) p.right = 0;
+    }
     Gains g{};
     if (config_.layout == ChannelLayout::HrtfBinaural) {
         // What both ears share stays dry, so centred sounds keep their colour; only the rest is a side.
@@ -363,6 +383,79 @@ void RemasterAudioMixer::readAhead() {
         const int64_t held = per * (played / per + 2) - 1 - hw.startPosition;
         decodeTo(ch, std::min(held, voices_[ch].index + int64_t(kRing - kSincTaps)));
     }
+    if (!playsRecording()) {
+        recorded_ = Recorded::No;
+        return;
+    }
+    if (recorded_ == Recorded::No)
+        recorded_ = Recorded::Unknown, mixedCount_ = studied_ = misses_ = 0, misfit_ = {}, playedPower_ = 0;
+    studyRecording();
+}
+
+// The left speaker plays channel 1 only, the right one channel 3, and they play what the two capture units record.
+bool RemasterAudioMixer::playsRecording() const {
+    const SpuMasterState& spu = source_->spuState();
+    if ((spu.soundCnt & 0x3F00) != 0x3900) return false;
+    for (uint32_t i = 0; i < 2; i++) {
+        const SpuChannelState& hw = spu.channels[1 + i * 2];
+        const SpuCaptureState& rec = spu.capture[i];
+        const uint32_t words = hw.loopStart + hw.length;
+        if (!hw.isRunning() || hw.format() != SpuSampleFormat::Pcm16 || hw.loopMode() != SpuLoopMode::LoopInfinite ||
+            hw.loopStart != 0 || words * 2 * hw.timerPeriod() / kDsTimerPerTick + 8 > kHistory)
+            return false;
+        if ((rec.cnt & 0x8E) != 0x80 || rec.destAddr != hw.sourceAddr || (rec.length && rec.length != words)) return false;
+    }
+    return true;
+}
+
+bool RemasterAudioMixer::consoleSample(uint32_t channel, float& out) const {
+    const SpuChannelState& hw = source_->spuState().channels[channel];
+    if (!hw.isRunning()) return false;
+    if (hw.format() != SpuSampleFormat::PsgOrNoise) return sampleNow(channel, out);
+    if (channel < 8 || channel >= 14 || hw.position < 0) return false;
+    out = hw.psgDuty() != 7 && uint32_t(hw.position & 7) >= 7 - hw.psgDuty() ? 1.0f : -1.0f;
+    return true;
+}
+
+// What was mixed one buffer ago, against what is played now.
+void RemasterAudioMixer::studyRecording() {
+    const SpuMasterState& spu = source_->spuState();
+    float left = 0, right = 0, played[2] = {};
+    for (uint32_t ch = 0; ch < kDsSpuChannelCount; ch++) {
+        float s = 0;
+        if (!consoleSample(ch, s)) continue;
+        if (ch == 1 || ch == 3) {
+            played[ch / 2] = s;
+            continue;
+        }
+        const SpuChannelState& hw = spu.channels[ch];
+        s *= float(hw.volume()) / 128.0f / float(1u << hw.volumeDivShift());
+        left += s * float(128 - hw.pan()) / 128.0f, right += s * float(hw.pan()) / 128.0f;
+    }
+    mixed_[0][mixedAt_] = left, mixed_[1][mixedAt_] = right;
+    const SpuChannelState& one = spu.channels[1];
+    const uint32_t delay = one.length * 2 * one.timerPeriod() / kDsTimerPerTick + 2;
+    const uint32_t then = (mixedAt_ + kHistory - delay) % kHistory;
+    mixedAt_ = (mixedAt_ + 1) % kHistory;
+    if (mixedCount_ <= delay + 64) {
+        mixedCount_++;
+        return;
+    }
+    const auto clip = [](float x) { return std::clamp(x, -1.0f, 1.0f); };
+    const float l = mixed_[0][then], r = mixed_[1][then];
+    const float guess[3][2] = {{l, r}, {clip(2 * l - r), clip(2 * r - l)}, {(l + r) / 2, (l + r) / 2}};
+    for (int i = 0; i < 3; i++)
+        for (int side = 0; side < 2; side++) misfit_[i] += (played[side] - guess[i][side]) * (played[side] - guess[i][side]);
+    playedPower_ += played[0] * played[0] + played[1] * played[1];
+    if (++studied_ < kStudy) return;
+    const int best = int(std::min_element(misfit_.begin(), misfit_.end()) - misfit_.begin());
+    if (playedPower_ > 1e-6 * kStudy) {  // (silence says nothing)
+        if (misfit_[best] < 0.2 * playedPower_)
+            recorded_ = Recorded(int(Recorded::Plain) + best), misses_ = 0;
+        else if (++misses_ >= 5)
+            recorded_ = Recorded::Unknown;
+    }
+    studied_ = 0, misfit_ = {}, playedPower_ = 0;
 }
 
 bool RemasterAudioMixer::sampleNow(uint32_t channel, float& out) const {

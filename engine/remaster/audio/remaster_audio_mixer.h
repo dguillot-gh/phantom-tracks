@@ -55,6 +55,13 @@ public:
     // Tests: the sample (-1..1) the console's channel is at now. False: this voice does not have it.
     bool sampleNow(uint32_t channel, float& out) const;
 
+    // Both games, at sea and on the train, play nothing but a recording: the sound chip records its mix into two
+    // buffers, the game widens them there (left = 2 left - right), and channels 1 and 3 play the result. This mixer
+    // then plays its own mix, widened the same way, instead of that 16-bit copy. What the game does to the
+    // recording is found by comparing (readAhead); for anything but the known ways the recording itself is played.
+    enum class Recorded : uint8_t { No, Unknown, Plain, Wide, Mono };
+    Recorded recorded() const { return recorded_; }
+
     // `frameCount` interleaved frames of channelCountForLayout(config().layout) floats, at config().outputSampleRate.
     // False, with `out` and every voice untouched, when the config is not active().
     bool renderFrames(float* out, uint32_t frameCount);
@@ -118,6 +125,9 @@ private:
     float interpolate(uint32_t channel, int64_t index, double fraction);
     float heldAverage(uint32_t channel, double step);
     Gains busGains(uint32_t channel) const;
+    bool playsRecording() const;
+    void studyRecording();
+    bool consoleSample(uint32_t channel, float& out) const;
     void headphones(float* out, uint32_t frames);
     void surround(float* out, uint32_t frames);
     float echo(std::array<Echo, 3>& lines, float in);
@@ -127,6 +137,13 @@ private:
     SpatialListener3D listener_{};
     std::array<SpatialEmitter3D, kDsSpuChannelCount> emitters_{};
     std::array<Voice, kDsSpuChannelCount> voices_{};
+
+    Recorded recorded_ = Recorded::No;
+    static constexpr uint32_t kHistory = 4096, kStudy = 3277;  // console samples; a tenth of a second
+    std::array<std::array<float, kHistory>, 2> mixed_{};
+    uint32_t mixedAt_ = 0, mixedCount_ = 0, studied_ = 0, misses_ = 0;
+    std::array<double, 3> misfit_{};
+    double playedPower_ = 0;
 
     uint32_t buses_ = 2;
     std::array<std::array<float, kBlock>, 8> bus_{};

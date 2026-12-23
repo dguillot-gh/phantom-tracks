@@ -3,6 +3,7 @@
 // reads it and records from it); only its finished sound is not played. While it is off, nothing here runs.
 #pragma once
 
+#include <array>
 #include <memory>
 #include <mutex>
 
@@ -41,6 +42,7 @@ public:
         uint64_t samples = 0, differences = 0, data = 0, data_differences = 0, direct_writes = 0, tapped_writes = 0;
     };
     const Counts& counts() const { return counts_; }
+    pt::remaster::audio::RemasterAudioMixer::Recorded recorded() { return engine_.mixer().recorded(); }
 
     // Once a frame, on the game's thread. True: enhanced sound is on, and went to the host.
     bool end_frame(Host& host);
@@ -64,8 +66,11 @@ private:
     pt::remaster::audio::AudioRemasterConfig wanted_;
     bool changed_ = false;
 
+    std::array<uint16_t, 2> capture_length_{};  // as written while listening (0: not seen)
+
     bool check_ = false;
     Counts counts_;
+    pt::remaster::audio::RemasterAudioMixer::Recorded recorded_{};
 };
 
 }  // namespace ntr

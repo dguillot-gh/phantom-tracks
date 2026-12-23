@@ -173,10 +173,12 @@ struct Sound final : ntr::Host {
     size_t classic = 0, enhanced = 0;
     float peak = 0;
     int rate = 0, channels = 0;
+    std::vector<float> last;
     bool on_frame(const ntr::Frame&) override { return true; }
     void on_audio(const int16_t*, size_t frames) override { classic += frames; }
     void on_audio_enhanced(const float* s, size_t frames, int r, int ch) override {
         enhanced += frames, rate = r, channels = ch;
+        last.assign(s, s + frames * size_t(ch));
         for (size_t i = 0; i < frames * size_t(ch); i++) peak = std::max(peak, std::fabs(s[i]));
     }
 };
@@ -280,47 +282,88 @@ void native_and_hand_over() {
     CHECK(!tap.end_frame(host) && host.enhanced == before);
 }
 
-// Both games' echo and width: the sound chip records its own mix into two short buffers, and channels 1 and 3 play
-// them, just ahead of the recording. Read a moment too late they hold the new sound, and the echo is gone.
-void echo_keeps_its_delay() {
-    for (int layout : {1, 2}) {
-        auto n = console();
-        n->ARM7Write16(0x04000304, 3);
-        ntr::RemasterTap tap(*n);
-        tap.set_check(true);
-        Sound host;
-        audio::AudioRemasterConfig c;
-        c.enhanced = true, c.layout = audio::ChannelLayout(layout);
-        tap.request(c);
-        tap.end_frame(host);
-        const u32 buffer[2] = {0x02100000, 0x02101000}, words = 0x180, timer = 0x10000 - 512;
-        for (u32 a = 0; a < 0x2000; a += 4) n->ARM7Write32(buffer[0] + a, 0);
-        n->ARM7Write16(0x04000500, 0xB97F);  // left: channel 1, right: channel 3, neither in the mix they record
-        for (u32 i = 0; i < 2; i++) {
-            const u32 r = 0x04000410 + i * 0x20;
-            n->ARM7Write32(r + 4, buffer[i]);
-            n->ARM7Write16(r + 8, u16(timer));
-            n->ARM7Write16(r + 10, 0);
-            n->ARM7Write32(r + 12, words);
-            n->ARM7Write32(0x04000510 + i * 8, buffer[i]);
-            n->ARM7Write16(0x04000514 + i * 8, u16(words));
-        }
-        n->ARM7Write32(0x04000440, 0);  // a note of random samples to record, a little to the left
-        n->ARM7Write32(0x04000444, 0x02000000);
-        n->ARM7Write16(0x04000448, u16(0x10000 - 700));
-        n->ARM7Write32(0x0400044C, 0x2000);
-        n->ARM7Write32(0x04000440, 0xA8300000 | 100);
-        n->ARM7Write32(0x04000410, 0xA800007F);
-        n->ARM7Write32(0x04000430, 0xA87F007F);
-        n->ARM7Write16(0x04000508, 0x8080);
-        for (int frame = 0; frame < 120; frame++) {
-            for (int i = 0; i < 547; i++) n->SPU.Mix(512);
+// Both games' width: the sound chip records its own mix into two short buffers, the game works on them there, and
+// channels 1 and 3 play them, just ahead of the recording. Read a moment too late they hold the new sound; and the
+// enhanced mixer must play its own mix the same way, not the 16-bit copy.
+void recorded_mix() {
+    using Recorded = audio::RemasterAudioMixer::Recorded;
+    for (int effect = 0; effect < 3; effect++)
+        for (int layout : {0, 1, 2}) {
+            auto n = console();
+            n->ARM7Write16(0x04000304, 3);
+            ntr::RemasterTap tap(*n);
+            tap.set_check(true);
+            Sound host;
+            audio::AudioRemasterConfig c;
+            c.enhanced = layout != 0, c.layout = audio::ChannelLayout(layout);
+            tap.request(c);
             tap.end_frame(host);
+            const u32 buffer[2] = {0x02100000, 0x02101000}, words = 0x180, timer = 0x10000 - 512, half = words;
+            for (u32 a = 0; a < 0x2000; a += 4) n->ARM7Write32(buffer[0] + a, 0);
+            for (int i = 0; i < 0x4000; i++)  // (a tone to record)
+                n->ARM7Write16(0x02200000 + i * 2, u16(int16_t(std::lround(9000 * std::sin(i * 2 * 3.14159265 * 20 / 0x4000 * 8)))));
+            n->ARM7Write16(0x04000504, 0x200);
+            n->ARM7Write16(0x04000500, 0xB97F);  // left: channel 1, right: channel 3, neither in the mix they record
+            for (u32 i = 0; i < 2; i++) {
+                const u32 r = 0x04000410 + i * 0x20;
+                n->ARM7Write32(r + 4, buffer[i]);
+                n->ARM7Write16(r + 8, u16(timer));
+                n->ARM7Write16(r + 10, 0);
+                n->ARM7Write32(r + 12, words);
+                n->ARM7Write32(0x04000510 + i * 8, buffer[i]);
+                n->ARM7Write16(0x04000514 + i * 8, u16(words));
+            }
+            n->ARM7Write32(0x04000440, 0);
+            n->ARM7Write32(0x04000444, 0x02200000);
+            n->ARM7Write16(0x04000448, u16(0x10000 - 700));
+            n->ARM7Write32(0x0400044C, 0x2000);
+            n->ARM7Write32(0x04000440, 0xA8300000 | 100);  // (a little to the left)
+            n->ARM7Write32(0x04000410, 0xA800007F);
+            n->ARM7Write32(0x04000430, 0xA87F007F);
+            n->ARM7Write16(0x04000508, 0x8080);
+            u32 tick = 0;
+            double left = 0, right = 0, cross = 0;
+            for (int frame = 0; frame < 120; frame++) {
+                for (int i = 0; i < 547; i++) {
+                    n->SPU.Mix(512);
+                    // The game: each half of the buffers, once it is recorded.
+                    if (++tick < half + 24 || (tick - 24) % half || !effect) continue;
+                    const u32 at = ((tick - 24) / half - 1) % 2 * half * 2;
+                    for (u32 a = at; a < at + half * 2; a += 2) {
+                        const int l = int16_t(n->ARM7Read16(buffer[0] + a)), r = int16_t(n->ARM7Read16(buffer[1] + a));
+                        const auto clip = [](int v) { return u16(int16_t(std::clamp(v, -32768, 32767))); };
+                        n->ARM7Write16(buffer[0] + a, clip(effect == 1 ? 2 * l - r : (l + r) / 2));
+                        n->ARM7Write16(buffer[1] + a, clip(effect == 1 ? 2 * r - l : (l + r) / 2));
+                    }
+                }
+                host.last.clear();
+                tap.end_frame(host);
+                if (!layout) {
+                    std::vector<int16_t> part(size_t(n->SPU.GetOutputSize()) * 2);
+                    part.resize(size_t(n->SPU.ReadOutput(part.data(), int(part.size() / 2))) * 2);
+                    for (int16_t v : part) host.last.push_back(float(v) / 32768.0f);
+                }
+                if (frame < 40) continue;
+                for (size_t f = 0; f + 1 < host.last.size(); f += 2)
+                    left += host.last[f] * host.last[f], right += host.last[f + 1] * host.last[f + 1],
+                        cross += host.last[f] * host.last[f + 1];
+            }
+            static double console_left, console_right, console_cross;
+            if (!layout) {
+                console_left = left, console_right = right, console_cross = cross;
+                continue;
+            }
+            CHECK(tap.counts().differences == 0);
+            CHECK(tap.counts().data > 150000 && tap.counts().data_differences == 0);
+            std::printf("recorded mix: effect %d layout %d: left %.3f right %.3f shared %.3f of the console's\n", effect, layout, left / console_left, right / console_right, cross / console_cross);
+            CHECK(tap.recorded() == Recorded(int(Recorded::Plain) + effect));
+            if (layout == 1) {
+                CHECK(std::fabs(left / console_left - 1) < 0.03 && std::fabs(right / console_right - 1) < 0.03);
+                CHECK(std::fabs(cross - console_cross) < 0.03 * std::sqrt(console_left * console_right));
+            } else {
+                CHECK(left + right > 0.6 * (console_left + console_right) && left + right < 1.7 * (console_left + console_right));
+            }
         }
-        CHECK(tap.counts().differences == 0);
-        CHECK(tap.counts().data > 150000 && tap.counts().data_differences == 0);
-        CHECK(host.peak > 0.05f);
-    }
 }
 
 }  // namespace
@@ -330,7 +373,7 @@ int main() {
     levels_match();
     output_untouched();
     native_and_hand_over();
-    echo_keeps_its_delay();
+    recorded_mix();
     std::printf("audio_spu: %d failures\n", failures);
     return failures != 0;
 }
