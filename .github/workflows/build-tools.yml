@@ -23,6 +23,8 @@ jobs:
         working-directory: games/${{ matrix.game }}
     steps:
       - uses: actions/checkout@v5
+      - name: rcheevos (for the retro test; the other submodules are not needed)
+        run: git submodule update --init --depth 1 ../../engine/third_party/rcheevos
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}

@@ -29,4 +29,22 @@ struct AchievementsSnapshot {
     int total_points = 0;
 };
 
+// How the player's RetroAchievements account stands (retro_achievements.hpp), for the menus.
+struct RetroView {
+    enum State {
+        NotHere,     // this system has no RetroAchievements
+        SignedOut,
+        SigningIn,   // asking the site (signing in, or reading the game's set)
+        Ready,       // the set is loaded and counting
+        UnknownRom,  // signed in, but the site has no set for this ROM (a patched one)
+        Offline,     // the site can't be reached and nothing is kept from before: tried again by itself
+        Refused,     // the site did not take the name and password (or the token is no longer good)
+    };
+    int state = NotHere;
+    std::string user;
+    int waiting = 0;  // achievements earned that the site has not confirmed yet
+    bool here() const { return state != NotHere; }
+    bool signed_in() const { return state == SigningIn || state == Ready || state == UnknownRom || state == Offline; }
+};
+
 }  // namespace ntr

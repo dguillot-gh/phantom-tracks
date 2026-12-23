@@ -1,3 +1,6 @@
 [submodule "third_party/melonDS"]
 	path = engine/third_party/melonDS
 	url = https://github.com/melonDS-emu/melonDS
+[submodule "third_party/rcheevos"]
+	path = engine/third_party/rcheevos
+	url = https://github.com/RetroAchievements/rcheevos

@@ -11,6 +11,7 @@
 #include "game_info.hpp"
 #include "ntr/runtime.hpp"
 #include "pad_input.hpp"
+#include "retro_achievements.hpp"
 #include "rom_art.hpp"
 #include "tr.hpp"
 
@@ -360,20 +361,59 @@ extern "C" JNIEXPORT jboolean JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeResumeDone)
     return ntr::pad::resume_done.load() && !ntr::pad::resume_request.load() ? JNI_TRUE : JNI_FALSE;
 }
 
+// A header line, then a line an achievement, by tabs.
+static std::string achievement_lines(const ntr::AchievementsSnapshot& snap) {
+    std::string out;
+    out.reserve(snap.items.size() * 120);
+    out += std::to_string(snap.unlocked_count) + "\t" + std::to_string(snap.total_count) + "\t" +
+           std::to_string(snap.unlocked_points) + "\t" + std::to_string(snap.total_points) + "\n";
+    for (const auto& a : snap.items) {
+        out += std::to_string(a.number) + "\t" + a.id + "\t" + a.title + "\t" + a.description + "\t" +
+               std::to_string(a.points) + "\t" + a.category + "\t" +
+               (a.unlocked ? "1" : "0") + "\t" + std::to_string(a.progress_cur) + "\t" +
+               std::to_string(a.progress_max) + "\n";
+    }
+    return out;
+}
+
 extern "C" JNIEXPORT jstring JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeAchievementsData)(JNIEnv* env, jclass) {
     std::string out;
-    if (ntr::AchievementsSnapshot snap; ntr::game::achievements(snap)) {
-        out.reserve(snap.items.size() * 120);
-        out += std::to_string(snap.unlocked_count) + "\t" + std::to_string(snap.total_count) + "\t" +
-               std::to_string(snap.unlocked_points) + "\t" + std::to_string(snap.total_points) + "\n";
-        for (const auto& a : snap.items) {
-            out += std::to_string(a.number) + "\t" + a.id + "\t" + a.title + "\t" + a.description + "\t" +
-                   std::to_string(a.points) + "\t" + a.category + "\t" +
-                   (a.unlocked ? "1" : "0") + "\t" + std::to_string(a.progress_cur) + "\t" +
-                   std::to_string(a.progress_max) + "\n";
-        }
-    }
+    if (ntr::AchievementsSnapshot snap; ntr::game::achievements(snap)) out = achievement_lines(snap);
     return env->NewStringUTF(out.c_str());
+}
+
+// RetroAchievements (retro_achievements.hpp). Text from the player or the site goes as bytes: JNI's own strings are not
+// plain UTF-8.
+static std::string bytes_text(JNIEnv* env, jbyteArray a) {
+    std::string s(a ? size_t(env->GetArrayLength(a)) : 0, '\0');
+    if (!s.empty()) env->GetByteArrayRegion(a, 0, jsize(s.size()), reinterpret_cast<jbyte*>(s.data()));
+    return s;
+}
+
+extern "C" JNIEXPORT jstring JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeRetroStatus)(JNIEnv* env, jclass) {
+    ntr::RetroAchievements* r = ntr::live_retro.load();
+    const ntr::RetroView v = r ? r->status() : ntr::RetroView{};
+    return env->NewStringUTF((std::to_string(v.state) + "\t" + std::to_string(v.waiting) + "\t" + v.user).c_str());
+}
+
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeRetroSignIn)(JNIEnv* env, jclass, jbyteArray user,
+                                                                              jbyteArray password) {
+    std::string p = bytes_text(env, password);
+    if (ntr::RetroAchievements* r = ntr::live_retro.load()) r->sign_in(bytes_text(env, user), p);
+    std::fill(p.begin(), p.end(), '\0');
+}
+
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeRetroSignOut)(JNIEnv*, jclass) {
+    if (ntr::RetroAchievements* r = ntr::live_retro.load()) r->sign_out();
+}
+
+extern "C" JNIEXPORT jbyteArray JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeRetroData)(JNIEnv* env, jclass) {
+    ntr::RetroAchievements* r = ntr::live_retro.load();
+    if (!r || !r->active()) return nullptr;
+    const std::string out = achievement_lines(r->snapshot());
+    jbyteArray a = env->NewByteArray(jsize(out.size()));
+    if (a) env->SetByteArrayRegion(a, 0, jsize(out.size()), reinterpret_cast<const jbyte*>(out.data()));
+    return a;
 }
 
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeResetAchievements)(JNIEnv*, jclass) {

@@ -71,6 +71,7 @@ struct MenuState {
     // (TrophyDownload::State), how far it is, and the trophies it found no badge for. trophy_icons_ok: it can run here.
     bool trophy_key = false, trophy_icons_ok = false;
     int icons_state = 0, icons_done = 0, icons_total = 0, icons_missing = 0;
+    RetroView retro;           // the RetroAchievements account; Ready: the trophies shown are the site's
     int pad_mode = 0;          // the controls: 0 Auto (a controller in use: the pointer, no on-screen buttons), 1 Controller, 2 Touch
     int pointer_speed = 1;     // the controller's pointer (pointer.hpp): 0 Slow, 1 Normal, 2 Fast
     bool choice_select = true;  // a conversation's choices with the D-pad / stick and A (choice_select.hpp)
@@ -139,7 +140,7 @@ struct MenuArt {
 };
 
 enum class MenuResult { None, Changed, Quit, SaveState, LoadState, Continue, ResetAchievements, ReportBug, Dev,
-                        MinimapEdit, FluteSong, Close, TrophyKey, TrophyIcons,  // (MinimapEdit: the menu closes into the minimap's edit mode)
+                        MinimapEdit, FluteSong, Close, TrophyKey, TrophyIcons, Retro,  // (MinimapEdit: the menu closes into the minimap's edit mode)
                         PulseLid };  // (PulseLid: the menu closes and the DS's lid is shut for a moment)
 
 // The tabs, in the order shown (L / R). Dev only with the developer flag.
@@ -171,7 +172,7 @@ enum class Kept { Settings, Session, Nothing, OwnFile };
 // The stable ids of the rows (never an index: rows come and go with the game and the device).
 enum MenuRowId {
     kRowResume, kRowContinue, kRowReport, kRowQuit, kRowLanguage, kRowMenuPause, kRowClock, kRowShip, kRowTrain, kRowTrainDetent, kRowTrainQueue,
-    kRowAutoDuet, kRowAutoBlow, kRowFluteSong, kRowLid,
+    kRowAutoDuet, kRowAutoBlow, kRowFluteSong, kRowLid, kRowRetro,
     kRowScreen, kRowFullscreen, kRowPicture, kRowHdText, kRowSubtitles, kRowMinimap, kRowMinimapEdit, kRowFps,
     kRowRenderer, kRowResolution, kRowTextures, kRowFixes, kRowFrameRate, kRowSmoothCuts, kRowWide, kRowCinemaBars, kRowCinemaDof,
     kRowPadMode, kRowPadPlay, kRowStick, kRowPointerSpeed, kRowChoiceSelect, kRowStartHold, kRowAimMode, kRowAimSpeed, kRowItemHold,

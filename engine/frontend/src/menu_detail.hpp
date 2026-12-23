@@ -167,6 +167,10 @@ inline std::vector<PopupEntry> trophy_entries(const MenuState& s) {
     reset.help = tr("Locks every trophy again, on this device. It asks first.",
                     "Vuelve a bloquear todos los trofeos en este dispositivo. Pregunta antes.");
     if (!reset.enabled) reset.reason = tr("No trophy is unlocked yet.", "Aún no hay trofeos desbloqueados.");
+    if (s.retro.state == RetroView::Ready) {  // (the list is the site's: what is earned there stays earned)
+        reset.enabled = false;
+        reset.reason = tr("These are on your RetroAchievements account.", "Estos están en tu cuenta de RetroAchievements.");
+    }
     return {icons, key, reset};
 }
 

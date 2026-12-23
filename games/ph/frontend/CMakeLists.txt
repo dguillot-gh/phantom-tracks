@@ -93,6 +93,8 @@ if(ANDROID)
   target_include_directories(main PRIVATE src ${NTR_ENGINE_SRC} ${NTR_ENGINE_DIR}/third_party/stb)
   ntr_dev_save(main)  # (developer builds: a save for the dev sandbox, cmake/DevSave.cmake)
   target_compile_options(main PRIVATE -O2)
+  include(${NTR_ENGINE_DIR}/cmake/Rcheevos.cmake)
+  ntr_retro(main "${PROJECT_VERSION}")
   target_link_libraries(main PRIVATE ntr_runtime ntr_common SDL3::SDL3-static android log EGL
                         "$<LINK_GROUP:RESCAN,ntr_runtime,melonds_core>")
   if(NOT PH_SHELL)
@@ -168,6 +170,8 @@ ntr_dev_save(PhantomHourglass)  # (developer builds: a save for the dev sandbox,
 if(PH_ROM)
   add_dependencies(PhantomHourglass ph_game)  # (built together, next to the program)
 endif()
+include(${NTR_ENGINE_DIR}/cmake/Rcheevos.cmake)
+ntr_retro(PhantomHourglass "${PROJECT_VERSION}")
 target_link_libraries(PhantomHourglass PRIVATE ntr_runtime ntr_common SDL3::SDL3-static)
 
 # ---- first-run setup: the program builds ph_game from the player's ROM itself (game_builder.cpp: the recompiler +

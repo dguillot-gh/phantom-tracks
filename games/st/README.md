@@ -104,6 +104,9 @@ For anyone who wants to join.
 - Plays the USA 1.0 release, not 1.1 (see [Which versions work](#which-versions-work)). Your clean dump, the
   D-pad patch or the D-pad + QoL patch: one build plays all three (built from whichever you have: the D-pad + QoL
   build when the patch is there; the QoL changes come only with the QoL ROM)
+- **RetroAchievements**: sign in on the menu's Game tab and what you earn goes to your retroachievements.org account
+  (softcore: save states are fine). What is earned with no connection is sent later. The Trophies tab shows the site's
+  set while signed in
 - 12 save-state slots with pictures, plus Continue from where you quit
 - Language: Auto (the system's), English, French or Spanish, the three the USA ROM carries, plus German and Italian
   with a European ROM; in the PC menu, the phone's settings, `settings.ini` or `--language` (applies at the next start

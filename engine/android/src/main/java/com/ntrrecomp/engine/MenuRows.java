@@ -100,6 +100,9 @@ final class MenuRows {
                         + "choose an hour (00:00-23:00).", false, BOTH_GAMES, "");
         add("game.master_volume", GAME, "SOUND", "Master volume", CHOICE,
                 "Overall game audio level (0% mutes sound; 100% is the DS's own level).");
+        add("game.retroachievements", GAME, "ACHIEVEMENTS", "RetroAchievements", ACTION,
+                "Earns this game's achievements on your retroachievements.org account (softcore, so save states are fine). "
+                        + "Your password is only used to sign in and is not kept.");
         add("ship.controls", GAME, MAIN, "SHIP", "Ship controller controls", TOGGLE,
                 "At sea the buttons under Ship buttons (Controls, Gamepad buttons) go and stop, jump, fire the cannon "
                         + "and open the sea chart; the triggers go and stop too, the left stick moves the crosshair, the "

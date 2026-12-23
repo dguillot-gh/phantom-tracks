@@ -214,6 +214,17 @@ public final class NativeInput {
     /** 3D fixes bitmask (0..3: bit 1 = fewer seams, bit 2 = stable textures). */
     public static native void nativeSetFixes(int fixes);
 
+    /** RetroAchievements: how the account stands (RETRO_*), the achievements waiting for a connection, and the name, by tabs. */
+    public static native String nativeRetroStatus();
+    /** RetroView's states (engine/frontend/src/achievement_view.hpp). */
+    public static final int RETRO_NOT_HERE = 0, RETRO_SIGNED_OUT = 1, RETRO_SIGNING_IN = 2, RETRO_READY = 3,
+            RETRO_UNKNOWN_ROM = 4, RETRO_OFFLINE = 5, RETRO_REFUSED = 6;
+    /** Signs in (UTF-8 bytes; the password is not kept). */
+    public static native void nativeRetroSignIn(byte[] user, byte[] password);
+    public static native void nativeRetroSignOut();
+    /** The site's set, in nativeAchievementsData's form (UTF-8 bytes); null until it is loaded. */
+    public static native byte[] nativeRetroData();
+
     /** Set whether native UI text (achievements, etc.) uses Spanish. */
     public static native void nativeSetUiSpanish(boolean on);
 

@@ -17,6 +17,7 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.InputType;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextUtils;
@@ -27,6 +28,8 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.inputmethod.EditorInfo;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
@@ -37,6 +40,7 @@ import android.widget.TextView;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileReader;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -452,6 +456,11 @@ final class GameMenu {
             if (frames > 1) {
                 emblemFrame = (emblemFrame + 1) % frames;
                 showEmblem();
+            }
+            // (RetroAchievements answered: its row, or its list, as it is now)
+            if ((tab == MenuRows.GAME || tab == MenuRows.TROPHIES) && !NativeInput.nativeRetroStatus().equals(retroShown)) {
+                retroShown = NativeInput.nativeRetroStatus();
+                refresh();
             }
             handler.postDelayed(this, TICK_MS);
         }
@@ -1062,6 +1071,7 @@ final class GameMenu {
                     prefs.edit().putInt("master_volume", pct).apply();
                     NativeInput.nativeSetMasterVolume(pct);
                 });
+        retroRow(list);
 
         if (ph) {
             toggleRow(list, "ship.controls", null, prefs.getBoolean("ship_controls", true), on -> {
@@ -1720,6 +1730,14 @@ final class GameMenu {
     // ---- TROPHIES ---------------------------------------------------------------------------------------------------
 
     private void trophiesTab(LinearLayout list) {
+        final byte[] site = NativeInput.nativeRetroData();
+        if (site != null) {  // (signed in to RetroAchievements: its set)
+            final String[] lines = new String(site, StandardCharsets.UTF_8).split("\n");
+            final String[] sum = lines[0].split("\t");
+            actionRow(list, "trophies.open", "RetroAchievements",
+                    sum[0] + " / " + sum[1] + "  ·  " + sum[2] + " / " + sum[3] + " pts", false, () -> retroList(lines));
+            return;
+        }
         if (cfg.achievementsHandler == null) {
             section(list, "TROPHIES");
             note(list, "This game has no trophies yet.");
@@ -1728,6 +1746,93 @@ final class GameMenu {
         final File achFile = new File(gameFilesDir(), "saves/achievements.txt");
         actionRow(list, "trophies.open", null, cfg.achievementsHandler.menuLabel(achFile, true), false,
                 () -> cfg.achievementsHandler.show(activity, achFile, true, this::refresh));
+    }
+
+    // ---- RetroAchievements (engine/frontend/src/retro_achievements.hpp) -----------------------------------------------
+
+    private String retroShown = "";  // the status the row was built with (the tick builds it again when it changes)
+
+    private void retroRow(LinearLayout list) {
+        retroShown = NativeInput.nativeRetroStatus();
+        final String[] s = retroShown.split("\t", 3);
+        final int state = Integer.parseInt(s[0]), waiting = Integer.parseInt(s[1]);
+        final boolean in = state == NativeInput.RETRO_SIGNING_IN || state == NativeInput.RETRO_READY
+                || state == NativeInput.RETRO_UNKNOWN_ROM || state == NativeInput.RETRO_OFFLINE;
+        final Item it = actionRow(list, "game.retroachievements", null, in ? "Sign out" : "Sign in", in, () -> {
+            if (in) {
+                confirm("RetroAchievements", "Sign out of RetroAchievements? What you earned stays on your account.", "Sign out", () -> {
+                    NativeInput.nativeRetroSignOut();
+                    refresh();
+                });
+            } else {
+                retroSignIn();
+            }
+        });
+        String now = "";
+        if (state == NativeInput.RETRO_NOT_HERE) now = "Not available right now.";
+        else if (state == NativeInput.RETRO_SIGNING_IN) now = "Connecting...";
+        else if (state == NativeInput.RETRO_READY) now = "Signed in as " + s[2] + ". The TROPHIES tab shows the set.";
+        else if (state == NativeInput.RETRO_UNKNOWN_ROM)
+            now = "Signed in as " + s[2] + ", but there is no set for this ROM. A patched ROM isn't on the site's list.";
+        else if (state == NativeInput.RETRO_OFFLINE) now = "No connection. It keeps trying.";
+        else if (state == NativeInput.RETRO_REFUSED) now = "The sign-in was refused. Check your name and password.";
+        if (waiting > 0) now += (now.isEmpty() ? "" : " ") + "Waiting for a connection to be sent: " + waiting + ".";
+        if (!now.isEmpty()) it.help(now);
+    }
+
+    private void retroSignIn() {
+        final LinearLayout form = new LinearLayout(activity);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(px(20), px(8), px(20), 0);
+        final EditText user = new EditText(activity), password = new EditText(activity);
+        user.setHint("User name");
+        user.setSingleLine(true);
+        user.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        password.setHint("Password");
+        password.setSingleLine(true);
+        password.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        password.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        password.setSaveEnabled(false);
+        form.addView(user);
+        form.addView(password);
+        form.addView(text("Your password is only sent to retroachievements.org to sign in, and is not kept.", 12, MUTED));
+        final ScrollView scrolled = new ScrollView(activity);  // (the keyboard leaves little room, held sideways)
+        scrolled.addView(form);
+        new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("RetroAchievements")
+                .setView(scrolled)
+                .setPositiveButton("Sign in", (d, w) -> {
+                    final String name = user.getText().toString().trim(), pass = password.getText().toString();
+                    password.setText("");
+                    if (name.isEmpty() || pass.isEmpty()) return;
+                    NativeInput.nativeRetroSignIn(name.getBytes(StandardCharsets.UTF_8), pass.getBytes(StandardCharsets.UTF_8));
+                    refresh();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    /** The site's set, in its own order. */
+    private void retroList(String[] lines) {
+        final LinearLayout list = new LinearLayout(activity);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(px(20), px(8), px(20), px(8));
+        for (int i = 1; i < lines.length; i++) {
+            final String[] p = lines[i].split("\t", -1);
+            if (p.length < 9) continue;
+            final boolean earned = p[6].equals("1");
+            final TextView name = text((earned ? "\u2713  " : "") + p[2] + "  ·  " + p[4] + " pts", 15, earned ? BRASS : TEXT);
+            name.setPadding(0, px(8), 0, 0);
+            list.addView(name);
+            list.addView(text(p[3] + (!earned && !p[8].equals("0") ? "  (" + p[7] + " / " + p[8] + ")" : ""), 12, MUTED));
+        }
+        final ScrollView scrolled = new ScrollView(activity);
+        scrolled.addView(list);
+        new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("RetroAchievements")
+                .setView(scrolled)
+                .setPositiveButton("OK", null)
+                .show();
     }
 
     // ---- DEV --------------------------------------------------------------------------------------------------------
