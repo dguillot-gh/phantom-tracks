@@ -2,6 +2,8 @@
 # HARD RULE: No melonDS dependency or includes allowed in ntr_remaster.
 add_library(ntr_remaster STATIC
   rom_asset_cache.cpp
+  painted_upscaler.cpp
+  camera_enhancements.cpp
 )
 
 target_include_directories(ntr_remaster PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

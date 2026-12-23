@@ -183,7 +183,8 @@ final class MenuRows {
                         + "DS's own size (the Software renderer).");
         add("graphics.textures", GRAPHICS, "", "Texture filter", CHOICE,
                 "How the 3D's textures are drawn larger (the OpenGL renderer): Smooth blends their texels; xBR and HQ "
-                        + "redraw the pixel art 2 to 4 times larger, and are more work.");
+                        + "redraw the pixel art 2 to 4 times larger; Painted runs a 3-stage Kuwahara brushwork upscale "
+                        + "from the ROM cache (2x Medium on Android, 4x High on PC).");
         add("graphics.fixes", GRAPHICS, "3D", "3D fixes", CHOICE,
                 "Seams: fewer gaps between the 3D's polygons (GPU renderers). Warp: steadier textures on surfaces the "
                         + "camera looks along.");
@@ -209,6 +210,19 @@ final class MenuRows {
                         + "Edge Smoothing, or DS Colour.", false, BOTH_GAMES, "");
         add("graphics.filter_strength", GRAPHICS, MAIN, "", "Filter strength", CHOICE,
                 "How strong the screen filter effect is (0% turns the effect off).", false, BOTH_GAMES, "");
+        add("graphics.enhanced_camera", GRAPHICS, MAIN, "ENHANCED GRAPHICS", "Camera override", TOGGLE,
+                "Enables remaster Camera Suite overrides (Zoom Out and Perspective). Off: exact Classic camera.",
+                false, BOTH_GAMES, "");
+        add("graphics.camera_zoom_out", GRAPHICS, MAIN, "", "Camera zoom out", CHOICE,
+                "Pulls the 3D camera frustum outward to show more of the world (1.0x-1.45x).",
+                false, BOTH_GAMES, "");
+        add("graphics.camera_perspective", GRAPHICS, MAIN, "", "Camera perspective", CHOICE,
+                "Widens the 3D perspective/FOV multiplier (1.0x-1.35x).",
+                false, BOTH_GAMES, "");
+        add("graphics.connected_screens", GRAPHICS, MAIN, "", "Connected dual-screen", TOGGLE,
+                "Merges stacked top+bottom 3D views (tall bosses, Tower of Spirits, sailing/train vistas) into one "
+                        + "unified viewport, restoring normal frustum on menus, maps and room exits.",
+                false, BOTH_GAMES, "");
 
         // ---- CONTROLS
         add("controls.mode", CONTROLS, "PLAY", "Controls", CHOICE,

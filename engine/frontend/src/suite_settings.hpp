@@ -112,9 +112,14 @@ inline void restore_scoped_keys(const std::filesystem::path& shared_ini,
 // so Classic mode runs with 0.0 ms overhead and skips ROM Asset Cache baking.
 // ---------------------------------------------------------------------------
 //
-// [Phase 1: HD Texture / Asset Replacement]
-// remaster_hd_textures=0        # 0 = Off (Classic), 1 = On (requires ROM asset cache)
-// remaster_texture_pack_mode=0  # 0 = Classic, 1 = Enhanced
+// [Phase 1: HD Texture / Asset Replacement & Camera Suite]
+// tex_filter_mode=0              # 0 = Off, 1 = Smooth, 2-4 = xBR, 5-7 = HQx, 8 = Painted 2x, 9 = Painted 4x
+// remaster_hd_textures=0         # 0 = Off (Classic), 1 = On (requires ROM asset cache)
+// remaster_texture_pack_mode=0   # 0 = Classic, 1 = Enhanced
+// enhanced_camera_override=0     # 0 = Off (Classic), 1 = Enable Zoom Out / Perspective overrides
+// camera_zoom_out=1.0            # [1.0 .. 1.45] Zoom Out multiplier (applied when override is enabled)
+// camera_perspective=1.0         # [1.0 .. 1.35] Perspective/FOV multiplier (applied when override is enabled)
+// enhanced_connected_screens=0   # 0 = Off (Classic), 1 = Merge stacked dual-screen 3D views
 //
 // [Phase 2: Remastered Lighting / Shadows / Post-FX]
 // remaster_enhanced_lighting=0  # 0 = Classic, 1 = Enhanced dynamic lighting

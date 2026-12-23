@@ -343,3 +343,10 @@ add_test(NAME input_mode COMMAND test_input_mode)
 add_executable(test_remaster_phase0 ${NTR_ENGINE_DIR}/tests/test_remaster_phase0.cpp)
 target_link_libraries(test_remaster_phase0 PRIVATE ntr_remaster)
 add_test(NAME remaster_phase0 COMMAND test_remaster_phase0)
+
+# Phase 1 remaster stack: 3-stage Painted (Kuwahara) upscaler, multi-threaded bake, Camera Suite.
+# Zero melonDS dependency.
+add_executable(test_remaster_phase1 ${NTR_ENGINE_DIR}/tests/test_remaster_phase1.cpp)
+target_include_directories(test_remaster_phase1 PRIVATE ${NTR_REPO_DIR}/games/ph/frontend/src ${NTR_REPO_DIR}/games/st/frontend/src)
+target_link_libraries(test_remaster_phase1 PRIVATE ntr_remaster)
+add_test(NAME remaster_phase1 COMMAND test_remaster_phase1)
