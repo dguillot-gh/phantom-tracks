@@ -49,6 +49,11 @@ For anyone who wants to join.
   (from Phantom Hourglass Recomp, by chouette-cc)
 - 3D texture filter (OpenGL renderer): the DS's pixels, smooth, or each texture enlarged once by xBR or HQx at 2x-4x
   (from LinkFarore's PH-PC-Recomp)
+- Texture packs (PC, OpenGL renderer; Graphics: **Texture pack**): your own pictures in place of the 3D's textures. Start the
+  game with `--dump-textures` and it writes each texture it draws to `textures/dump` in the data folder, as
+  `64x64_0123456789abcdef.png`. Put your picture in `textures/pack` (any size, any folder inside) with a name that ends in
+  the same 16 digits: `grass_0123456789abcdef.png`. A `.zip` of them works too, left as it is.
+  Turning the row off and on reads the folder again. Share only pictures you made or may share, never the dump
 - Sharp or smooth filtering
 
 **Play**

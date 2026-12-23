@@ -17,6 +17,7 @@ add_library(ntr_runtime STATIC
   src/sched_owner.cpp
   src/sched_shadow.cpp
   src/spi.cpp
-  src/spi_shadow.cpp)
+  src/spi_shadow.cpp
+  src/texture_pack.cpp)
 target_include_directories(ntr_runtime PUBLIC include PRIVATE src)
 target_link_libraries(ntr_runtime PUBLIC melonds_core ntr_common)

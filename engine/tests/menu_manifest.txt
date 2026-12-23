@@ -26,6 +26,7 @@ ph DISPLAY main display.fps choice FPS counter
 ph GRAPHICS main graphics.renderer choice Renderer
 ph GRAPHICS main graphics.resolution choice Resolution
 ph GRAPHICS main graphics.textures choice Texture filter
+ph GRAPHICS main graphics.texture_pack choice Texture pack
 ph GRAPHICS main graphics.fixes choice 3D fixes
 ph GRAPHICS main graphics.frame_rate choice 3D frame rate
 ph GRAPHICS main graphics.smooth_cuts choice Camera cuts
@@ -132,6 +133,7 @@ st DISPLAY main display.fps choice FPS counter
 st GRAPHICS main graphics.renderer choice Renderer
 st GRAPHICS main graphics.resolution choice Resolution
 st GRAPHICS main graphics.textures choice Texture filter
+st GRAPHICS main graphics.texture_pack choice Texture pack
 st GRAPHICS main graphics.fixes choice 3D fixes
 st GRAPHICS main graphics.frame_rate choice 3D frame rate
 st GRAPHICS main graphics.smooth_cuts choice Camera cuts

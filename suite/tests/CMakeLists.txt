@@ -138,6 +138,17 @@ add_executable(test_texfilter ${NTR_ENGINE_DIR}/tests/test_texfilter.cpp)
 target_link_libraries(test_texfilter PRIVATE ntr_texfilter)
 add_test(NAME texfilter COMMAND test_texfilter)
 
+# Texture packs (runtime/src/texture_pack.cpp): names, transparency, smaller levels, reading in the background, the dump.
+find_package(Threads REQUIRED)
+add_executable(test_texture_pack ${NTR_ENGINE_DIR}/tests/test_texture_pack.cpp ${NTR_ENGINE_DIR}/runtime/src/texture_pack.cpp)
+target_include_directories(test_texture_pack PRIVATE ${NTR_ENGINE_DIR}/runtime/include)
+target_link_libraries(test_texture_pack PRIVATE Threads::Threads)
+add_test(NAME texture_pack COMMAND test_texture_pack)
+# ...and the .zip they can come in (frontend/src/zip_file.cpp).
+add_executable(test_zip_file ${NTR_ENGINE_DIR}/tests/test_zip_file.cpp ${NTR_ENGINE_DIR}/frontend/src/zip_file.cpp ${NTR_ENGINE_DIR}/frontend/src/save_pack.cpp)
+target_include_directories(test_zip_file PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME zip_file COMMAND test_zip_file)
+
 # The recompiler's hooks (engine/recompiler): hooks.txt's kinds, and the code an "after" hook makes (no game needed).
 add_executable(test_recomp_hooks ${NTR_ENGINE_DIR}/tests/test_recomp_hooks.cpp)
 target_link_libraries(test_recomp_hooks PRIVATE ntr_recomp)

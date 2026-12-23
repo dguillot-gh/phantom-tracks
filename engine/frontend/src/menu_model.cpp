@@ -470,6 +470,15 @@ void graphics_rows(const MenuState& s, std::vector<MenuRow>& out) {
             r.help += tr(" Saved: ", " Guardado: ") + std::string(r.choices[size_t(std::clamp(s.textures, 0, 7))]) +
                       tr(". Off is running now.", ". Ahora está desactivado.");
         out.push_back(std::move(r));
+        r = choice(kRowTexturePack, "graphics.texture_pack", tr("Texture pack", "Paquete de texturas"),
+                   {tr("Off", "No"), tr("On", "Sí")}, gl && s.texture_pack ? 1 : 0,
+                   tr("Replaces the 3D's textures with the pictures in textures/pack in your data folder (PNGs, or a .zip of "
+                      "them). Textures the pack does not have stay the game's own.",
+                      "Reemplaza las texturas 3D con las imágenes de textures/pack en tu carpeta de datos (PNG, o un .zip "
+                      "con ellos). Las que el paquete no tenga se quedan como las del juego."),
+                   {true, gl});
+        if (!gl) r.reason = tr("Needs the OpenGL renderer.", "Requiere el renderizador OpenGL.");
+        out.push_back(std::move(r));
     }
 #endif
     r = choice(kRowFixes, "graphics.fixes", tr("3D fixes", "Correcciones 3D"),
@@ -1070,6 +1079,10 @@ MenuResult choose_row(int id, int c, MenuState& s) {
         case kRowTextures:
             if (c != 0 && (!s.gpu || s.compute)) return MenuResult::None;  // (the OpenGL renderer only)
             s.textures = std::clamp(c, 0, 7);
+            break;
+        case kRowTexturePack:
+            if (c != 0 && (!s.gpu || s.compute)) return MenuResult::None;  // (the OpenGL renderer only)
+            s.texture_pack = c == 1;
             break;
 #endif
         case kRowFixes:

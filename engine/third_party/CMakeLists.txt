@@ -72,9 +72,9 @@ string(REPLACE "\r\n" "\n" ffcc_stable_uv_body "${ffcc_stable_uv_body}")
 ffcc_patch(gpu3d_src GPU3D.cpp "void GPU3D::SubmitPolygon() noexcept\n{\n"
   "void GPU3D::SubmitPolygon() noexcept\n{\n${ffcc_stable_uv_body}")
 ffcc_patch(gpu3d_src GPU3D.cpp "#include <algorithm>\n"
-  "#include <algorithm>\n#include <cmath>\n")
+  "#include <algorithm>\n#include <cmath>\n#include \"ntr/texture_source.h\" // ffcc patch\n")
 ffcc_patch(gpu3d_src GPU3D.cpp "bool FfccGxReplaying = false;\n"
-  "bool FfccGxReplaying = false;\nint FfccStableUV = 0; // ffcc patch\nint FfccTexFilter = 0; // ffcc patch: the texture filter (third_party/texfilter: 0 off, 1 smooth, 2-4 xBR, 5-7 HQx)\nstatic bool ffcc_subdividing = false;\nstatic int ffcc_added_p = 0, ffcc_added_v = 0, ffcc_replay_added_p = 0, ffcc_replay_added_v = 0, ffcc_base_p = 0, ffcc_base_v = 0, ffcc_last_p = 0, ffcc_last_v = 0;\n#define FFCC_UV_GRID 4\n")
+  "bool FfccGxReplaying = false;\nint FfccStableUV = 0; // ffcc patch\nint FfccTexFilter = 0; // ffcc patch: the texture filter (third_party/texfilter: 0 off, 1 smooth, 2-4 xBR, 5-7 HQx)\nntr::TextureSource* FfccTexSource = nullptr; // ffcc patch: a texture pack\nstatic bool ffcc_subdividing = false;\nstatic int ffcc_added_p = 0, ffcc_added_v = 0, ffcc_replay_added_p = 0, ffcc_replay_added_v = 0, ffcc_base_p = 0, ffcc_base_v = 0, ffcc_last_p = 0, ffcc_last_v = 0;\n#define FFCC_UV_GRID 4\n")
 # Two-screen 3D shown joined (the frontend sets ffcc_join_screens: Spirit Tracks): the game splits one tall view between
 # the screens, the top one's projection shifted up by 2.19 screen heights (_21 = 8960) for the DS's gap between them.
 # Shown one above the other that gap was a seam; shifted by exactly 2 (8192) the two halves meet.
@@ -117,13 +117,17 @@ extern int FfccWideExtra; // ffcc patch
 ")
 # Texture filters: the texture cache (GPU3D_Texcache.h, patched below) says whether a texture is drawn smoothed (Smooth,
 # or a texture the enlarging filters left at its size); the polygon's texture layer word carries it to 3DRenderVS in bit
-# 14 (layers are < 64; 0xFFFF stays "no texture").
+# 14 (layers are < 64; 0xFFFF stays "no texture"). Bit 13 instead: a texture pack's picture, which has smaller levels.
 ffcc_patch(gpu3d_gl_src GPU3D_OpenGL.cpp "                    Texcache.GetTexture(texparam, texpal, curtexid, curtexlayer, halp);
                     curtexlayer |= 0xFFFF0000;
 "
-"                    bool ffccsmooth = false; // ffcc patch: texture filters
-                    Texcache.GetTexture(texparam, texpal, curtexid, curtexlayer, halp, &ffccsmooth);
-                    curtexlayer |= 0xFFFF0000 | (ffccsmooth ? 0x4000 : 0);
+"                    int ffcchow = 0; // ffcc patch: texture filters and packs
+                    Texcache.GetTexture(texparam, texpal, curtexid, curtexlayer, halp, &ffcchow);
+                    curtexlayer |= 0xFFFF0000 | (ffcchow == 2 ? 0x2000 : ffcchow == 1 ? 0x4000 : 0);
+")
+ffcc_patch(gpu3d_gl_src GPU3D_OpenGL.cpp "        rp->TexID = curtexid;
+" "        rp->TexID = curtexid;
+        rp->FfccPack = (curtexlayer >> 16) == 0xFFFF && curtexlayer != 0xFFFFFFFF && (curtexlayer & 0x2000); // ffcc patch
 ")
 # The seams fix (better polygons) gives a polygon a centre vertex, whose texture coordinates are floats and often negative
 # (a texture that repeats). melonDS converts them straight to u16, which C++ leaves undefined below 0: x86 builds keep the
@@ -133,9 +137,9 @@ ffcc_patch(gpu3d_gl_src GPU3D_OpenGL.cpp "                *vptr++ = (u16)cS | ((
   "                *vptr++ = (u16)(s16)cS | ((u16)(s16)cT << 16); // ffcc patch: may be negative\n")
 # The 3D textures' wrap modes through sampler objects (ph patch: smeared textures on a phone's GPU, see the code).
 ffcc_patch(gpu3d_gl_src GPU3D_OpenGL.cpp "void GLRenderer3D::SetupPolygonTexture(const RendererPolygon* poly) const\n{\n"
-  "// ph patch: the 3D's textures repeat, mirror or clamp through a sampler object per mode, bound for each draw, instead\n// of changing the texture's own wrap state between draws: a phone's GPU driver (Mali, which draws a frame's draws later\n// in one go) applied a later wrap state to earlier draws, and textures that repeat smeared as if clamped.\nstatic GLuint ph_wrap_samplers[9] = {};\nstatic void ph_bind_wrap_sampler(GLuint unit, GLint s, GLint t)\n{\n    if (!ph_wrap_samplers[0])\n    {\n        const GLint modes[3] = {GL_CLAMP_TO_EDGE, GL_REPEAT, GL_MIRRORED_REPEAT};\n        glGenSamplers(9, ph_wrap_samplers);\n        for (int k = 0; k < 9; k++)\n        {\n            glSamplerParameteri(ph_wrap_samplers[k], GL_TEXTURE_WRAP_S, modes[k / 3]);\n            glSamplerParameteri(ph_wrap_samplers[k], GL_TEXTURE_WRAP_T, modes[k % 3]);\n            glSamplerParameteri(ph_wrap_samplers[k], GL_TEXTURE_MIN_FILTER, GL_NEAREST);\n            glSamplerParameteri(ph_wrap_samplers[k], GL_TEXTURE_MAG_FILTER, GL_NEAREST);\n        }\n    }\n    const int si = s == GL_CLAMP_TO_EDGE ? 0 : s == GL_REPEAT ? 1 : 2;\n    const int ti = t == GL_CLAMP_TO_EDGE ? 0 : t == GL_REPEAT ? 1 : 2;\n    glBindSampler(unit, ph_wrap_samplers[si * 3 + ti]);\n}\n// After the draw: the other passes read these texture units with their textures' own state.\nstatic void ph_unbind_wrap_samplers()\n{\n    for (GLuint unit = 0; unit < 3; unit++) glBindSampler(unit, 0);\n}\n\nvoid GLRenderer3D::SetupPolygonTexture(const RendererPolygon* poly) const\n{\n")
+  "// ph patch: the 3D's textures repeat, mirror or clamp through a sampler object per mode, bound for each draw, instead\n// of changing the texture's own wrap state between draws: a phone's GPU driver (Mali, which draws a frame's draws later\n// in one go) applied a later wrap state to earlier draws, and textures that repeat smeared as if clamped.\n// The last nine: a texture pack's pictures, read with their smaller levels.\nstatic GLuint ph_wrap_samplers[18] = {};\nstatic void ph_bind_wrap_sampler(GLuint unit, GLint s, GLint t, bool levels)\n{\n    if (!ph_wrap_samplers[0])\n    {\n        const GLint modes[3] = {GL_CLAMP_TO_EDGE, GL_REPEAT, GL_MIRRORED_REPEAT};\n        glGenSamplers(18, ph_wrap_samplers);\n        for (int k = 0; k < 18; k++)\n        {\n            glSamplerParameteri(ph_wrap_samplers[k], GL_TEXTURE_WRAP_S, modes[k % 9 / 3]);\n            glSamplerParameteri(ph_wrap_samplers[k], GL_TEXTURE_WRAP_T, modes[k % 3]);\n            glSamplerParameteri(ph_wrap_samplers[k], GL_TEXTURE_MIN_FILTER, k < 9 ? GL_NEAREST : GL_NEAREST_MIPMAP_NEAREST);\n            glSamplerParameteri(ph_wrap_samplers[k], GL_TEXTURE_MAG_FILTER, GL_NEAREST);\n        }\n    }\n    const int si = s == GL_CLAMP_TO_EDGE ? 0 : s == GL_REPEAT ? 1 : 2;\n    const int ti = t == GL_CLAMP_TO_EDGE ? 0 : t == GL_REPEAT ? 1 : 2;\n    glBindSampler(unit, ph_wrap_samplers[si * 3 + ti + (levels ? 9 : 0)]);\n}\n// After the draw: the other passes read these texture units with their textures' own state.\nstatic void ph_unbind_wrap_samplers()\n{\n    for (GLuint unit = 0; unit < 3; unit++) glBindSampler(unit, 0);\n}\n\nvoid GLRenderer3D::SetupPolygonTexture(const RendererPolygon* poly) const\n{\n")
 ffcc_patch(gpu3d_gl_src GPU3D_OpenGL.cpp "    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, repeatS);\n    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, repeatT);\n}\n"
-  "    ph_bind_wrap_sampler(iscap ? (poly->TexID == (GLuint)-1 ? 1 : 2) : 0, repeatS, repeatT); // ph patch\n}\n")
+  "    ph_bind_wrap_sampler(iscap ? (poly->TexID == (GLuint)-1 ? 1 : 2) : 0, repeatS, repeatT, poly->FfccPack && !iscap); // ph patch\n}\n")
 ffcc_patch(gpu3d_gl_src GPU3D_OpenGL.cpp "    glDrawElements(rp->PrimType, rp->NumIndices, GL_UNSIGNED_SHORT, (void*)(uintptr_t)(rp->IndicesOffset * 2));\n"
   "    glDrawElements(rp->PrimType, rp->NumIndices, GL_UNSIGNED_SHORT, (void*)(uintptr_t)(rp->IndicesOffset * 2));\n    ph_unbind_wrap_samplers(); // ph patch\n")
 ffcc_patch(gpu3d_gl_src GPU3D_OpenGL.cpp "    glDrawElements(primtype, numindices, GL_UNSIGNED_SHORT, (void*)(uintptr_t)(rp->IndicesOffset * 2));\n"
@@ -784,7 +788,7 @@ set(melonDS_HOMEPAGE_URL "https://melonds.kuribo64.net")
 file(READ ${MS}/GPU3D_Texcache.h texcache_h)
 string(REPLACE "\r\n" "\n" texcache_h "${texcache_h}")
 ffcc_patch(texcache_h GPU3D_Texcache.h "#include \"xxhash/xxhash.h\"\n"
-  "#include \"xxhash/xxhash.h\"\n#include \"texfilter.h\" // ffcc patch: texture filters\n")
+  "#include \"xxhash/xxhash.h\"\n#include \"texfilter.h\" // ffcc patch: texture filters\n#include \"ntr/texture_source.h\" // ffcc patch: texture packs\n#include <map>\n")
 # A change of filter empties the cache (the next frame decodes every texture again) and reports a change, so a still
 # scene (RenderFrameIdentical) is drawn again. The frame count feeds the animated-texture check.
 ffcc_patch(texcache_h GPU3D_Texcache.h "    bool Update(u8& clrBitmapDirty)
@@ -792,11 +796,27 @@ ffcc_patch(texcache_h GPU3D_Texcache.h "    bool Update(u8& clrBitmapDirty)
 " "    bool Update(u8& clrBitmapDirty)
     {
         FfccFrame++; // ffcc patch: texture filters
-        const bool ffccChanged = TexLoader.FfccFilter() != FfccLastFilter;
+        bool ffccChanged = TexLoader.FfccFilter() != FfccLastFilter || TexLoader.FfccSource() != FfccLastSource;
         if (ffccChanged)
         {
             Reset();
             FfccLastFilter = TexLoader.FfccFilter();
+            FfccLastSource = TexLoader.FfccSource();
+        }
+        // ffcc patch: texture packs: the textures whose picture has been read since are decoded again, and get it
+        if (FfccLastSource && FfccLastSource->poll())
+        {
+            for (auto it = Cache.begin(); it != Cache.end();)
+            {
+                if (!it->second.FfccWaiting || !FfccLastSource->arrived(it->second.FfccWaiting))
+                {
+                    it++;
+                    continue;
+                }
+                FfccFree(it->second);
+                it = Cache.erase(it);
+                ffccChanged = true;
+            }
         }
 
 ")
@@ -812,17 +832,17 @@ ffcc_patch(texcache_h GPU3D_Texcache.h "            return true;
     }
 ")
 ffcc_patch(texcache_h GPU3D_Texcache.h "                FreeTextures[entry.WidthLog2][entry.HeightLog2].push_back(entry.Texture);"
-  "                FreeTextures[entry.FfccScale][entry.WidthLog2][entry.HeightLog2].push_back(entry.Texture); // ffcc patch")
-# GetTexture: smooth (optional) says whether the texture is to be drawn smoothed.
+  "                FfccFree(entry); // ffcc patch")
+# GetTexture: how (optional) says how the texture is to be drawn: 0 as it is, 1 smoothed, 2 a texture pack's picture.
 ffcc_patch(texcache_h GPU3D_Texcache.h "    void GetTexture(u32 texParam, u32 palBase, TexHandleT& textureHandle, u32& layer, u32*& helper)
     {
-" "    void GetTexture(u32 texParam, u32 palBase, TexHandleT& textureHandle, u32& layer, u32*& helper, bool* smooth = nullptr) // ffcc patch
+" "    void GetTexture(u32 texParam, u32 palBase, TexHandleT& textureHandle, u32& layer, u32*& helper, int* how = nullptr) // ffcc patch
     {
 ")
 ffcc_patch(texcache_h GPU3D_Texcache.h "            helper = &it->second.LastVariant;
             return;
 " "            helper = &it->second.LastVariant;
-            if (smooth) *smooth = it->second.FfccSmooth; // ffcc patch
+            if (how) *how = it->second.FfccPackSize ? 2 : it->second.FfccSmooth ? 1 : 0; // ffcc patch
             return;
 ")
 # Enlarge (texfilter_run) unless the texture keeps changing (texfilter_changing), the result would pass the largest
@@ -837,10 +857,41 @@ ffcc_patch(texcache_h GPU3D_Texcache.h "        auto& texArrays = TexArrays[widt
         const int ffccMode = TexLoader.FfccFilter();
         const int ffccK = texfilter_scale(ffccMode);
         entry.FfccSmooth = ffccMode == TF_SMOOTH;
-        if (ffccK > 1)
+        ntr::TextureSource* const ffccSource = TexLoader.FfccSource();
+        bool changing = false;
+        if (ffccK > 1 || ffccSource)
         {
             const u64 picture = entry.TextureHash[0] ^ (entry.TextureHash[1] * 0x9E3779B97F4A7C15ull) ^ (entry.TexPalHash * 0xC2B2AE3D27D4EB4Full);
-            const bool changing = texfilter_changing(&FfccAnim, texParam, palBase, picture, FfccFrame) != 0;
+            changing = texfilter_changing(&FfccAnim, texParam, palBase, picture, FfccFrame) != 0;
+        }
+        // Texture packs: the pack's picture instead, of any size, in arrays of its size with every smaller level.
+        if (ffccSource)
+        {
+            if (const ntr::TexturePicture* pic = ffccSource->get((const uint8_t*)DecodingBuffer, width, height, changing, entry.FfccWaiting))
+            {
+                entry.FfccPackSize = (u64)pic->width << 32 | pic->height;
+                auto& ffccFree = FfccPackFree[entry.FfccPackSize];
+                if (ffccFree.empty())
+                {
+                    const u32 layers = std::max<u32>(1, std::min<u32>((8*1024*1024) / (pic->width*pic->height*4), 16));
+                    const TexHandleT array = TexLoader.FfccGeneratePack(*pic, layers);
+                    FfccPackArrays.push_back(array);
+                    for (u32 i = 0; i < layers; i++)
+                        ffccFree.push_back(TexArrayEntry{array, i});
+                }
+                entry.Texture = ffccFree.back();
+                ffccFree.pop_back();
+                TexLoader.FfccUploadPack(entry.Texture.TextureID, *pic, entry.Texture.Layer);
+                textureHandle = entry.Texture.TextureID;
+                layer = entry.Texture.Layer;
+                TexCacheEntry& kept = Cache.emplace(std::make_pair(key, entry)).first->second;
+                helper = &kept.LastVariant;
+                if (how) *how = 2;
+                return;
+            }
+        }
+        if (ffccK > 1)
+        {
             const u32 maxSide = std::min<u32>(TexLoader.FfccMaxSide(), 2048);
             uint8_t* big = nullptr;
             int bigW = 0, bigH = 0;
@@ -868,7 +919,7 @@ ffcc_patch(texcache_h GPU3D_Texcache.h "        TexLoader.UploadTexture(storageP
   "        TexLoader.UploadTexture(storagePlace.TextureID, texW, texH, storagePlace.Layer, ffccData); // ffcc patch")
 ffcc_patch(texcache_h GPU3D_Texcache.h "        helper = &Cache.emplace(std::make_pair(key, entry)).first->second.LastVariant;
 " "        helper = &Cache.emplace(std::make_pair(key, entry)).first->second.LastVariant;
-        if (smooth) *smooth = entry.FfccSmooth; // ffcc patch
+        if (how) *how = entry.FfccSmooth ? 1 : 0; // ffcc patch
 ")
 ffcc_patch(texcache_h GPU3D_Texcache.h "        for (u32 i = 0; i < 8; i++)
         {
@@ -896,6 +947,8 @@ ffcc_patch(texcache_h GPU3D_Texcache.h "        u8 WidthLog2 {}, HeightLog2 {};
 " "        u8 WidthLog2 {}, HeightLog2 {};
         u8 FfccScale {};    // ffcc patch: 0 at its size, 1-3 enlarged 2x-4x
         bool FfccSmooth {}; // ffcc patch: drawn smoothed
+        u64 FfccPackSize {}; // ffcc patch: a texture pack's picture (width << 32 | height), else 0
+        uint64_t FfccWaiting {}; // ffcc patch: the picture being read for it (0: none)
 ")
 # (FfccAnim: the animated-texture places, kept across Reset(); a fixed 1024 places.)
 ffcc_patch(texcache_h GPU3D_Texcache.h "    std::vector<TexArrayEntry> FreeTextures[8][8] {};
@@ -904,7 +957,29 @@ ffcc_patch(texcache_h GPU3D_Texcache.h "    std::vector<TexArrayEntry> FreeTextu
     std::vector<TexHandleT> TexArrays[4][8][8] {};
     u32 FfccFrame = 0;
     int FfccLastFilter = 0;
+    ntr::TextureSource* FfccLastSource = nullptr;
+    std::map<u64, std::vector<TexArrayEntry>> FfccPackFree; // by FfccPackSize
+    std::vector<TexHandleT> FfccPackArrays;
+    // The entry's place in its texture array can be used again.
+    void FfccFree(const TexCacheEntry& entry)
+    {
+        if (entry.FfccPackSize) FfccPackFree[entry.FfccPackSize].push_back(entry.Texture);
+        else FreeTextures[entry.FfccScale][entry.WidthLog2][entry.HeightLog2].push_back(entry.Texture);
+    }
     tf_anim FfccAnim {};
+")
+ffcc_patch(texcache_h GPU3D_Texcache.h "        Cache.clear();
+    }
+
+private:
+" "        Cache.clear();
+        // ffcc patch: texture packs
+        for (TexHandleT array : FfccPackArrays) TexLoader.DeleteTexture(array);
+        FfccPackArrays.clear();
+        FfccPackFree.clear();
+    }
+
+private:
 ")
 ffcc_write_patched(texcache_h ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/GPU3D_Texcache.h)
 # The loader says which filter applies (none for the Compute renderer) and the largest texture side.
@@ -913,6 +988,9 @@ string(REPLACE "\r\n" "\n" texcache_gl_h "${texcache_gl_h}")
 ffcc_patch(texcache_gl_h GPU3D_TexcacheOpenGL.h "    void DeleteTexture(GLuint handle);
 " "    void DeleteTexture(GLuint handle);
     int FfccFilter() const; // ffcc patch: texture filters
+    ntr::TextureSource* FfccSource() const; // ffcc patch: texture packs
+    GLuint FfccGeneratePack(const ntr::TexturePicture& pic, u32 layers);
+    void FfccUploadPack(GLuint handle, const ntr::TexturePicture& pic, u32 layer);
     u32 FfccMaxSide() const;
 ")
 ffcc_write_patched(texcache_gl_h ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/GPU3D_TexcacheOpenGL.h)
@@ -925,6 +1003,34 @@ int TexcacheOpenGLLoader::FfccFilter() const
     return IsCompute ? 0 : FfccTexFilter;
 }
 
+extern ntr::TextureSource* FfccTexSource; // ffcc patch: texture packs (OpenGL renderer only)
+ntr::TextureSource* TexcacheOpenGLLoader::FfccSource() const
+{
+    return IsCompute ? nullptr : FfccTexSource;
+}
+
+GLuint TexcacheOpenGLLoader::FfccGeneratePack(const ntr::TexturePicture& pic, u32 layers)
+{
+    GLuint texarray;
+    glGenTextures(1, &texarray);
+    glBindTexture(GL_TEXTURE_2D_ARRAY, texarray);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_NEAREST_MIPMAP_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAX_LEVEL, (GLint)pic.levels.size() - 1);
+    for (u32 i = 0; i < pic.levels.size(); i++)
+        glTexImage3D(GL_TEXTURE_2D_ARRAY, i, GL_RGBA8UI, std::max(1u, pic.width >> i), std::max(1u, pic.height >> i), layers, 0,
+            GL_RGBA_INTEGER, GL_UNSIGNED_BYTE, nullptr);
+    return texarray;
+}
+
+void TexcacheOpenGLLoader::FfccUploadPack(GLuint handle, const ntr::TexturePicture& pic, u32 layer)
+{
+    glBindTexture(GL_TEXTURE_2D_ARRAY, handle);
+    for (u32 i = 0; i < pic.levels.size(); i++)
+        glTexSubImage3D(GL_TEXTURE_2D_ARRAY, i, 0, 0, layer, std::max(1u, pic.width >> i), std::max(1u, pic.height >> i), 1,
+            GL_RGBA_INTEGER, GL_UNSIGNED_BYTE, pic.levels[i].data());
+}
+
 u32 TexcacheOpenGLLoader::FfccMaxSide() const
 {
     GLint side = 0;
@@ -935,7 +1041,13 @@ u32 TexcacheOpenGLLoader::FfccMaxSide() const
 void TexcacheOpenGLLoader::DeleteTexture(GLuint handle)
 ")
 ffcc_write_patched(texcache_gl_src ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/GPU3D_TexcacheOpenGL.cpp)
-foreach(f GPU3D_OpenGL.h GPU3D_Compute.h GPU_OpenGL.h GPU3D_Texcache.cpp)
+file(READ ${MS}/GPU3D_OpenGL.h gpu3d_gl_h)
+ffcc_patch(gpu3d_gl_h GPU3D_OpenGL.h "        u32 TexRepeat {};
+" "        u32 TexRepeat {};
+        bool FfccPack {}; // ffcc patch: its texture is a texture pack's picture
+")
+ffcc_write_patched(gpu3d_gl_h ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/GPU3D_OpenGL.h)
+foreach(f GPU3D_Compute.h GPU_OpenGL.h GPU3D_Texcache.cpp)
   configure_file(${MS}/${f} ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/${f} COPYONLY)
 endforeach()
 
@@ -1022,7 +1134,7 @@ target_include_directories(melonds_core SYSTEM PUBLIC ${MS} ${CMAKE_CURRENT_BINA
 target_include_directories(melonds_core SYSTEM BEFORE PUBLIC ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched)
 target_link_libraries(melonds_core PUBLIC ntr_texfilter)
 # (the seam camera's clip transform and render choice: runtime/include/ntr/seam_camera.h, in GPU3D.cpp and GPU.cpp)
-target_include_directories(melonds_core PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../runtime/include)  # (engine/third_party/texfilter; its header is in the cache's)
+target_include_directories(melonds_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/../runtime/include)  # (ntr/texture_source.h is in the cache's header, as texfilter.h)
 # (PlatformOGL.h's fallback for MELONDS_GL_HEADER is double-quoted, so define it as melonDS's frontend does.)
 target_compile_definitions(melonds_core PUBLIC OGLRENDERER_ENABLED MELONDS_GL_HEADER=\"frontend/glad/glad.h\")
 
@@ -1133,12 +1245,15 @@ ffcc_write_patched(shader_CaptureFS ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/ffcc_smooth_tex.glsl)
 file(READ ${CMAKE_CURRENT_SOURCE_DIR}/ffcc_smooth_tex.glsl ffcc_smooth_tex_body)
 string(REPLACE "\r\n" "\n" ffcc_smooth_tex_body "${ffcc_smooth_tex_body}")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/ffcc_pack_tex.glsl)
+file(READ ${CMAKE_CURRENT_SOURCE_DIR}/ffcc_pack_tex.glsl ffcc_pack_tex_body)
+string(REPLACE "\r\n" "\n" ffcc_pack_tex_body "${ffcc_pack_tex_body}")
 file(READ ${MS}/OpenGL_shaders/3DRenderFS.glsl shader_3DRenderFS)
 string(REPLACE "\r\n" "\n" shader_3DRenderFS "${shader_3DRenderFS}")
-ffcc_patch(shader_3DRenderFS 3DRenderFS.glsl "vec4 FinalColor()\n{\n" "${ffcc_smooth_tex_body}vec4 FinalColor()\n{\n")
+ffcc_patch(shader_3DRenderFS 3DRenderFS.glsl "vec4 FinalColor()\n{\n" "${ffcc_smooth_tex_body}${ffcc_pack_tex_body}vec4 FinalColor()\n{\n    vec2 ffccdx = dFdx(fTexcoord), ffccdy = dFdy(fTexcoord); // ffcc patch: (outside any branch)\n")
 # (texture filters: fPolygonAttr.z 3 is a texture drawn smoothed, set by 3DRenderVS below)
 ffcc_patch(shader_3DRenderFS 3DRenderFS.glsl "            tcol = vec4(texture(CurTexture, texcoord)) / vec4(63,63,63,31);\n"
-  "            tcol = vec4(texture(CurTexture, texcoord)) / vec4(63,63,63,31);\n        else if (fPolygonAttr.z == 3) // ffcc patch: smoothed\n            tcol = SmoothTexel(texcoord);\n")
+  "            tcol = vec4(texture(CurTexture, texcoord)) / vec4(63,63,63,31);\n        else if (fPolygonAttr.z == 3) // ffcc patch: smoothed\n            tcol = SmoothTexel(texcoord);\n        else if (fPolygonAttr.z == 4) // ffcc patch: a texture pack's picture\n            tcol = PackTexel(texcoord, ffccdx, ffccdy);\n")
 ffcc_write_patched(shader_3DRenderFS ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/OpenGL_shaders/3DRenderFS.glsl)
 # 3DRenderVS: the DS's "depth equal" test (polygon attribute bit 14) passes within a margin (0x200 in Z-buffer mode, 0xFF
 # in W-buffer mode); melonDS's OpenGL renderer uses plain GL_LEQUAL ("TODO: proper 'equal' depth test!" in
@@ -1152,7 +1267,7 @@ ffcc_patch(shader_3DRenderVS 3DRenderVS.glsl "    fpos.z = (float(vPosition.z <<
 # Texture filters: bit 14 of the texture layer word marks a texture drawn smoothed (GPU3D_OpenGL.cpp): fPolygonAttr.z 3
 # (0 is a texture read as it is; 1 and 2 the display captures, whose word has a y offset above, never -1).
 ffcc_patch(shader_3DRenderVS 3DRenderVS.glsl "    int capyoffset = vPolygonAttr.y >> 16;\n    int attrz = 0;\n"
-  "    int capyoffset = vPolygonAttr.y >> 16;\n    int attrz = 0;\n    int texlayer = vPolygonAttr.y & 0xFFFF; // ffcc patch: texture filters\n    if (capyoffset == -1 && texlayer != 0xFFFF && (texlayer & 0x4000) != 0)\n    {\n        attrz = 3;\n        texlayer = texlayer & 0x3FFF;\n    }\n")
+  "    int capyoffset = vPolygonAttr.y >> 16;\n    int attrz = 0;\n    int texlayer = vPolygonAttr.y & 0xFFFF; // ffcc patch: texture filters\n    if (capyoffset == -1 && texlayer != 0xFFFF && (texlayer & 0x4000) != 0)\n    {\n        attrz = 3;\n        texlayer = texlayer & 0x3FFF;\n    }\n    else if (capyoffset == -1 && texlayer != 0xFFFF && (texlayer & 0x2000) != 0) // ffcc patch: texture packs\n    {\n        attrz = 4;\n        texlayer = texlayer & 0x1FFF;\n    }\n")
 ffcc_patch(shader_3DRenderVS 3DRenderVS.glsl "    fPolygonAttr = ivec3(vPolygonAttr.x, vPolygonAttr.y & 0xFFFF, attrz);\n"
   "    fPolygonAttr = ivec3(vPolygonAttr.x, texlayer, attrz); // ffcc patch\n")
 ffcc_write_patched(shader_3DRenderVS ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/OpenGL_shaders/3DRenderVS.glsl)
