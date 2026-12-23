@@ -103,6 +103,12 @@ final class MenuRows {
                         + "live (the game still gets no buttons).", false, BOTH_GAMES, "");
         add("game.master_volume", GAME, "AUDIO", "Master volume", CHOICE,
                 "Overall game audio level (0% mutes sound; 100% is the DS's own level).");
+        add("game.audio_mode", GAME, "", "Enhanced audio", CHOICE,
+                "The game's own music and sounds, mixed cleaner than the DS could. Pick what you listen on; 5.1 and "
+                        + "7.1 need that many speakers, else stereo plays. Off is the DS's own sound.");
+        add("game.audio_quality", GAME, "", "Audio quality", CHOICE,
+                "How finely enhanced audio is mixed. 96 kHz takes more processor time and battery, and most people "
+                        + "hear no difference.");
         add("ship.controls", GAME, MAIN, "SHIP", "Ship controller controls", TOGGLE,
                 "At sea the buttons under Ship buttons (Controls, Gamepad buttons) go and stop, jump, fire the cannon "
                         + "and open the sea chart; the triggers go and stop too, the left stick moves the crosshair, the "

@@ -1073,6 +1073,18 @@ final class GameMenu {
                     prefs.edit().putInt("master_volume", pct).apply();
                     NativeInput.nativeSetMasterVolume(pct);
                 });
+        choiceRow(list, "game.audio_mode", null, ScopedPrefs.AUDIO_MODE_NAMES, ScopedPrefs.getAudioMode(prefs),
+                null, i -> {
+                    prefs.edit().putInt("audio_mode", i).apply();
+                    NativeInput.nativeSetEnhancedAudio(i, ScopedPrefs.getAudioQuality(prefs));
+                    rebuild("game.audio_mode");
+                });
+        final Item audioQuality = choiceRow(list, "game.audio_quality", null, ScopedPrefs.AUDIO_QUALITY_NAMES,
+                ScopedPrefs.getAudioQuality(prefs), null, i -> {
+                    prefs.edit().putInt("audio_quality", i).apply();
+                    NativeInput.nativeSetEnhancedAudio(ScopedPrefs.getAudioMode(prefs), i);
+                });
+        if (ScopedPrefs.getAudioMode(prefs) == 0) audioQuality.disable("Turn on Enhanced audio first.");
 
         if (ph) {
             toggleRow(list, "ship.controls", null, prefs.getBoolean("ship_controls", true), on -> {

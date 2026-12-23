@@ -113,6 +113,10 @@ public class NtrGameActivity extends SDLActivity {
         args.add(String.valueOf(ScopedPrefs.getFilterStrength(prefs)));
         args.add("--volume");
         args.add(String.valueOf(ScopedPrefs.getMasterVolume(prefs)));
+        args.add("--audio-mode");
+        args.add(String.valueOf(ScopedPrefs.getAudioMode(prefs)));
+        args.add("--audio-rate");
+        args.add(ScopedPrefs.getAudioQuality(prefs) == 1 ? "96000" : "48000");
         args.add("--fixes");
         args.add(String.valueOf(Math.max(0, Math.min(3, prefs.getInt("fixes", 0)))));
         args.add("--language");
@@ -275,6 +279,7 @@ public class NtrGameActivity extends SDLActivity {
         NativeInput.nativeSetTextures(ScopedPrefs.getTexFilter(prefs));
         NativeInput.nativeSetScreenFilter(ScopedPrefs.getScreenFilter(prefs), ScopedPrefs.getFilterStrength(prefs));
         NativeInput.nativeSetMasterVolume(ScopedPrefs.getMasterVolume(prefs));
+        NativeInput.nativeSetEnhancedAudio(ScopedPrefs.getAudioMode(prefs), ScopedPrefs.getAudioQuality(prefs));
         NativeInput.nativeSetFrameRate(ScopedPrefs.getFrameRate(prefs));
         NativeInput.nativeSetAutosave(prefs.getInt("autosave", 0));
         NativeInput.nativeSetSmoothCuts(prefs.getBoolean("smooth_cuts", false));

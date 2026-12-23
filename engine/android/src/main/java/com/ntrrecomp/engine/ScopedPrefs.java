@@ -23,6 +23,8 @@ final class ScopedPrefs {
             "LCD Grid", "Handheld Color", "LCD + Handheld", "CRT Plus", "Edge Smoothing", "DS Colour"};
     static final String[] SCREEN_FILTER_ARGS = {"none", "sharp", "smooth", "crt", "scanlines", "lcd", "handheld",
             "lcdhandheld", "crtplus", "edgesmoothing", "dscolour"};
+    static final String[] AUDIO_MODE_NAMES = {"Off", "Stereo", "Headphones", "5.1", "7.1"};
+    static final String[] AUDIO_QUALITY_NAMES = {"48 kHz", "96 kHz"};
     static final String[] PERCENT_NAMES = {"0%", "10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%",
             "100%"};
 
@@ -42,6 +44,14 @@ final class ScopedPrefs {
 
     static int getMasterVolume(SharedPreferences p) {
         return Math.max(0, Math.min(100, p.getInt("master_volume", 100)));
+    }
+
+    static int getAudioMode(SharedPreferences p) {
+        return Math.max(0, Math.min(AUDIO_MODE_NAMES.length - 1, p.getInt("audio_mode", 0)));
+    }
+
+    static int getAudioQuality(SharedPreferences p) {
+        return Math.max(0, Math.min(1, p.getInt("audio_quality", 0)));
     }
 
     static int masterVolumeIndex(SharedPreferences p) {
@@ -223,6 +233,8 @@ final class ScopedPrefs {
             if (scope <= 0) {
                 putString(ctx, registry, 0, "language", "auto");
                 putInt(ctx, registry, 0, "master_volume", 100);
+                putInt(ctx, registry, 0, "audio_mode", 0);
+                putInt(ctx, registry, 0, "audio_quality", 0);
                 putInt(ctx, registry, 0, "sail_speed", 0);
                 putBoolean(ctx, registry, 0, "sea_cam_invert", false);
                 putBoolean(ctx, registry, 0, "fishing_assist", false);
@@ -242,6 +254,8 @@ final class ScopedPrefs {
                 final SharedPreferences.Editor e = prefsForScope(ctx, registry, scope).edit();
                 e.putString("language", sh.getString("language", "auto"));
                 e.putInt("master_volume", getMasterVolume(sh));
+                e.putInt("audio_mode", getAudioMode(sh));
+                e.putInt("audio_quality", getAudioQuality(sh));
                 e.putBoolean("action_prompt", sh.getBoolean("action_prompt", false));  // (both games)
                 e.putInt("prompt_style", getPromptStyle(sh));  // (both games)
                 e.putBoolean("button_text", sh.getBoolean("button_text", false));  // (both games)

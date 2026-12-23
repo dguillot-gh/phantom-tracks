@@ -81,6 +81,12 @@ extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetMasterVolume
     ntr::pad::master_volume.store(std::clamp(int(percent), 0, 100));
 }
 
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetEnhancedAudio)(JNIEnv*, jclass, jint mode,
+                                                                                  jint quality) {
+    ntr::pad::audio_mode.store(std::clamp(int(mode), 0, 4));
+    ntr::pad::audio_quality.store(std::clamp(int(quality), 0, 1));
+}
+
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetHdText)(JNIEnv*, jclass, jboolean on) {
     ntr::pad::hd_text.store(on != JNI_FALSE ? 1 : 0);
 }

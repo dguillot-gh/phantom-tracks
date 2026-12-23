@@ -1055,6 +1055,20 @@ final class LauncherLook {
                 ScopedPrefs.putInt(a, registry, settingsScope, "master_volume", ((mvi + 1) % 11) * 10);
                 host.onRefresh();
             });
+            final int audioMode = ScopedPrefs.getAudioMode(sp), audioModes = ScopedPrefs.AUDIO_MODE_NAMES.length;
+            stepperRow(rows, "Enhanced audio", ScopedPrefs.AUDIO_MODE_NAMES[audioMode], accent, () -> {
+                ScopedPrefs.putInt(a, registry, settingsScope, "audio_mode", (audioMode + audioModes - 1) % audioModes);
+                host.onRefresh();
+            }, () -> {
+                ScopedPrefs.putInt(a, registry, settingsScope, "audio_mode", (audioMode + 1) % audioModes);
+                host.onRefresh();
+            });
+            final int audioQuality = ScopedPrefs.getAudioQuality(sp);
+            final Runnable otherQuality = () -> {
+                ScopedPrefs.putInt(a, registry, settingsScope, "audio_quality", 1 - audioQuality);
+                host.onRefresh();
+            };
+            stepperRow(rows, "Audio quality", ScopedPrefs.AUDIO_QUALITY_NAMES[audioQuality], accent, otherQuality, otherQuality);
             final boolean showPh = !registry.isSuite() ? cfg.boatControls
                     : (settingsScope == 0 || registry.games().get(
                             Math.max(0, Math.min(registry.games().size() - 1, settingsScope - 1))).boatControls);

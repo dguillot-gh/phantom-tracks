@@ -148,6 +148,9 @@ public final class NativeInput {
     /** Host master audio volume (0..100%). */
     public static native void nativeSetMasterVolume(int percent);
 
+    /** Enhanced audio (0 Off, 1 Stereo, 2 Headphones, 3 5.1, 4 7.1) and its rate (0 48 kHz, 1 96 kHz). */
+    public static native void nativeSetEnhancedAudio(int mode, int quality);
+
     /** Cinema effects (0 Off, 1 Cutscenes, 2 Always): bars (any GPU renderer) and depth of field (OpenGL only). */
     public static native void nativeSetCinema(int bars, int dof);
 

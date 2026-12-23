@@ -1,0 +1,113 @@
+// The game's sound to the speakers (both games, PC and Android): the DS's own mix as 16-bit stereo at 48 kHz, or
+// enhanced audio (engine/remaster/audio) as floats at 48 or 96 kHz in 2, 6 or 8 channels.
+#pragma once
+
+#include <SDL3/SDL.h>
+
+#include <cstdint>
+#include <cstdio>
+#include <mutex>
+
+#include "../../remaster/audio/audio_remaster_types.h"
+#include "perf_log.hpp"
+
+namespace ntr {
+
+class GameAudio {
+public:
+    using Config = pt::remaster::audio::AudioRemasterConfig;
+
+    GameAudio() = default;
+    GameAudio(const GameAudio&) = delete;
+    GameAudio& operator=(const GameAudio&) = delete;
+    ~GameAudio() { close(); }
+
+    void open() {
+        std::lock_guard<std::mutex> lock(mutex_);
+        open_with(2);
+        if (!stream_) std::fprintf(stderr, "audio: %s (playing without sound)\n", SDL_GetError());
+    }
+    void close() {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (stream_) SDL_DestroyAudioStream(stream_);
+        stream_ = nullptr;
+    }
+    void pause() {
+        std::lock_guard<std::mutex> lock(mutex_);
+        paused_ = true;
+        if (stream_) SDL_PauseAudioStreamDevice(stream_);
+    }
+    void resume() {
+        std::lock_guard<std::mutex> lock(mutex_);
+        paused_ = false;
+        if (stream_) SDL_ResumeAudioStreamDevice(stream_);
+    }
+
+    // What to ask the runtime for: the player's choice, with no more speakers than the device has.
+    Config fit(Config c) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (!stream_ || !c.active()) return c;
+        const uint32_t wanted = pt::remaster::audio::channelCountForLayout(c.layout);
+        if (wanted <= 2) return c;
+        SDL_AudioSpec device{};
+        int frames = 0;
+        if (!SDL_GetAudioDeviceFormat(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &device, &frames)) device.channels = 2;
+        c.layout = pt::remaster::audio::layoutForDevice(c.layout, uint32_t(device.channels));
+        const int use = int(pt::remaster::audio::channelCountForLayout(c.layout));
+        if (use < int(wanted))
+            std::fprintf(stderr, "audio: the sound device has %d channels: %d used, not %u\n", device.channels, use, wanted);
+        // (it was opened for stereo: some systems then give no more than that)
+        SDL_AudioSpec out{};
+        if (use > 2 && SDL_GetAudioStreamFormat(stream_, nullptr, &out) && out.channels < use) {
+            SDL_DestroyAudioStream(stream_);
+            open_with(use);
+            if (!stream_) open_with(2);
+        }
+        return c;
+    }
+
+    void classic(const int16_t* samples, size_t frames) { put({SDL_AUDIO_S16, 2, 48000}, samples, frames); }
+    void enhanced(const float* samples, size_t frames, int rate, int channels) {
+        put({SDL_AUDIO_F32, channels, rate}, samples, frames);
+    }
+
+private:
+    void open_with(int channels) {
+        format_ = {SDL_AUDIO_S16, channels, 48000};
+        stream_ = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &format_, nullptr, nullptr);
+        if (stream_ && !paused_) SDL_ResumeAudioStreamDevice(stream_);
+    }
+
+    void put(const SDL_AudioSpec& f, const void* samples, size_t frames) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (!stream_) return;
+        if (f.format != format_.format || f.channels != format_.channels || f.freq != format_.freq) {
+            if (!SDL_SetAudioStreamFormat(stream_, &f, nullptr)) {
+                std::fprintf(stderr, "audio: %s\n", SDL_GetError());
+                return;
+            }
+            format_ = f;
+            settling_ = 8;
+        }
+        const int frame_bytes = SDL_AUDIO_FRAMESIZE(f);
+        const int limit = f.freq * frame_bytes / 10;
+        // Keep at most ~100 ms queued: if the output falls behind (a hitch), drop rather than lag. (Just after a
+        // change of format the queue still holds the old one's bytes, so its size says nothing.)
+        if (settling_ > 0) {
+            settling_--;
+        } else {
+            const int queued = SDL_GetAudioStreamQueued(stream_);
+            perf::audio(double(queued) * 1000.0 / (double(f.freq) * frame_bytes), queued > limit);
+            if (queued > limit) return;
+        }
+        SDL_PutAudioStreamData(stream_, samples, int(frames) * frame_bytes);
+    }
+
+    std::mutex mutex_;
+    SDL_AudioStream* stream_ = nullptr;
+    SDL_AudioSpec format_{SDL_AUDIO_S16, 2, 48000};
+    int settling_ = 0;
+    bool paused_ = false;
+};
+
+}  // namespace ntr

@@ -231,6 +231,23 @@ void game_rows(const MenuState& s, std::vector<MenuRow>& out) {
                                 "Nivel general del audio del juego (0% silencia el sonido; 100% es el nivel de la DS)."));
         vol.section = tr("AUDIO", "AUDIO");
         out.push_back(std::move(vol));
+        const int mode = std::clamp(s.audio_mode, 0, 4);
+        out.push_back(choice(kRowAudioMode, "game.audio_mode", tr("Enhanced audio", "Audio mejorado"),
+                             {tr("Off", "No"), tr("Stereo", "Estéreo"), tr("Headphones", "Auriculares"), "5.1", "7.1"},
+                             mode,
+                             tr("The game's own music and sounds, mixed cleaner than the DS could. Pick what you listen "
+                                "on; 5.1 and 7.1 need that many speakers, else stereo plays. Off is the DS's own sound.",
+                                "La música y los sonidos del juego, mezclados con más limpieza que en la DS. Elige con "
+                                "qué escuchas; 5.1 y 7.1 necesitan esos altavoces, si no suena en estéreo. No es el "
+                                "sonido propio de la DS.")));
+        MenuRow quality = choice(kRowAudioQuality, "game.audio_quality", tr("Audio quality", "Calidad de audio"),
+                                 {"48 kHz", "96 kHz"}, std::clamp(s.audio_quality, 0, 1),
+                                 tr("How finely enhanced audio is mixed. 96 kHz takes more processor time, and most "
+                                    "people hear no difference.",
+                                    "Con qué detalle se mezcla el audio mejorado. 96 kHz usa más procesador, y casi "
+                                    "nadie nota la diferencia."));
+        if (mode == 0) quality.reason = tr("Turn on Enhanced audio first.", "Primero activa Audio mejorado.");
+        out.push_back(std::move(quality));
     }
     if (ph) {
         MenuRow r = toggle(kRowShip, "ship.controls", tr("Ship controller controls", "Controles del barco con mando"),
@@ -1214,6 +1231,11 @@ MenuResult choose_row(int id, int c, MenuState& s) {
             break;
         case kRowMasterVolume:
             s.master_volume = std::clamp(c, 0, 10) * 10;
+            break;
+        case kRowAudioMode: s.audio_mode = std::clamp(c, 0, 4); break;
+        case kRowAudioQuality:
+            if (s.audio_mode == 0) return MenuResult::None;
+            s.audio_quality = std::clamp(c, 0, 1);
             break;
         case kRowPadMode: s.pad_mode = std::clamp(c, 0, 2); break;
         case kRowPadPlay:

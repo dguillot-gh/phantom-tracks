@@ -835,6 +835,15 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
     const int screen_filter_idx = std::clamp(std::atoi(get("screen_filter", "0").c_str()), 0, 10);
     const int filter_strength_idx = std::clamp((std::atoi(get("filter_strength", "100").c_str()) + 5) / 10, 0, 10);
     const int master_volume_idx = std::clamp((std::atoi(get("master_volume", "100").c_str()) + 5) / 10, 0, 10);
+    static constexpr const char* kAudioLayouts[] = {"classic", "stereo", "hrtf", "5.1", "7.1"};
+    int audio_mode_idx = 0;  // Off, else audio_layout
+    if (get("audio_enhanced", "0") == "1") {
+        const std::string layout = get("audio_layout", "stereo");
+        audio_mode_idx = layout == "classic" ? 0 : 1;
+        for (int i = 1; i < 5; i++)
+            if (layout == kAudioLayouts[i]) audio_mode_idx = i;
+    }
+    const int audio_rate_idx = std::atoi(get("audio_sample_rate", "48000").c_str()) >= 96000 ? 1 : 0;
     static const std::vector<std::string> kPercentSteps = {"0%",  "10%", "20%", "30%", "40%", "50%",
                                                            "60%", "70%", "80%", "90%", "100%"};
     std::vector<std::string> slots;
@@ -882,6 +891,8 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
         // Game (3)
         {"Firmware language", {"Auto", "Japanese", "English", "French", "German", "Italian", "Spanish"}, lang_idx, {}, Kind::Stepper, int(Category::Game), "", "language"},
         {"Master volume", kPercentSteps, master_volume_idx, {}, Kind::Stepper, int(Category::Game), "Overall game audio volume", "master_volume"},
+        {"Enhanced audio", {"Off", "Stereo", "Headphones", "5.1", "7.1"}, audio_mode_idx, {}, Kind::Stepper, int(Category::Game), "Cleaner mixing of the game's own sound; pick what you listen on", "audio_mode"},
+        {"Audio quality", {"48 kHz", "96 kHz"}, audio_rate_idx, {}, Kind::Stepper, int(Category::Game), "Enhanced audio only", "audio_sample_rate"},
         {"Save state slot", slots, slot_idx, {}, Kind::Stepper, int(Category::Game), "", "slot"},
 
         // Launcher updates live on the Launcher options page, once.
@@ -985,7 +996,7 @@ std::vector<std::pair<std::string, std::string>> defaults_for_category(int categ
                     {"blow_key", "16"}, {"lid_key", "6"}, {"zelda_key", "21"}};
         case Category::Game: {
             std::vector<std::pair<std::string, std::string>> defs = {
-                {"language", "auto"}, {"master_volume", "100"}, {"slot", "1"}, {"join_screens", "0"}, {"auto_duet", "0"}, {"auto_blow", "1"}, {"action_prompt", "0"},
+                {"language", "auto"}, {"master_volume", "100"}, {"audio_enhanced", "0"}, {"audio_layout", "stereo"}, {"audio_sample_rate", "48000"}, {"slot", "1"}, {"join_screens", "0"}, {"auto_duet", "0"}, {"auto_blow", "1"}, {"action_prompt", "0"},
                 {"prompt_style", "0"}, {"button_text", "0"}, {"button_icons", "1"}, {"adventure_menu", "1"}, {"free_cam", "0"},
             };
             if (game_id.empty() || game_id == "st") defs.push_back({"zelda_move", "0"});
@@ -1049,6 +1060,16 @@ void build_launch_args(std::vector<std::string>& args, const std::map<std::strin
     if (auto mv = cfg.find("master_volume"); mv != cfg.end() && !mv->second.empty()) {
         args.push_back("--volume");
         args.push_back(mv->second);
+    }
+    if (auto on = cfg.find("audio_enhanced"); on != cfg.end()) {
+        const auto layout = cfg.find("audio_layout");
+        const std::string l = layout == cfg.end() ? "stereo" : layout->second;
+        args.push_back("--audio-mode");
+        args.push_back(on->second != "1" || l == "classic" ? "0" : l == "hrtf" ? "2" : l == "5.1" ? "3" : l == "7.1" ? "4" : "1");
+    }
+    if (auto rate = cfg.find("audio_sample_rate"); rate != cfg.end() && !rate->second.empty()) {
+        args.push_back("--audio-rate");
+        args.push_back(rate->second);
     }
     it = cfg.find("fixes");
     if (it != cfg.end() && !it->second.empty()) {
@@ -2019,6 +2040,16 @@ int main(int argc, char* argv[]) {
             } else if (key == "slot") {
                 ntr::suite_cfg::write_scoped_key(shared_ini_path, game_inis, settings_scope, "slot",
                                                  std::to_string(std::clamp(chosen + 1, 1, 12)));
+            } else if (key == "audio_mode") {
+                static constexpr const char* kLayouts[] = {"stereo", "stereo", "hrtf", "5.1", "7.1"};
+                ntr::suite_cfg::write_scoped_key(shared_ini_path, game_inis, settings_scope, "audio_enhanced",
+                                                 chosen > 0 ? "1" : "0");
+                if (chosen > 0)
+                    ntr::suite_cfg::write_scoped_key(shared_ini_path, game_inis, settings_scope, "audio_layout",
+                                                     kLayouts[std::clamp(chosen, 0, 4)]);
+            } else if (key == "audio_sample_rate") {
+                ntr::suite_cfg::write_scoped_key(shared_ini_path, game_inis, settings_scope, key,
+                                                 chosen == 1 ? "96000" : "48000");
             } else if (key == "filter_strength" || key == "master_volume") {
                 ntr::suite_cfg::write_scoped_key(shared_ini_path, game_inis, settings_scope, key,
                                                  std::to_string(std::clamp(chosen, 0, 10) * 10));
