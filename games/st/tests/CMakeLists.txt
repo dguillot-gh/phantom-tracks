@@ -314,9 +314,11 @@ target_include_directories(test_screen_filter PRIVATE ${NTR_ENGINE_DIR}/frontend
 add_test(NAME screen_filter COMMAND test_screen_filter)
 
 # RetroAchievements (frontend/src/retro_achievements.cpp) against a server made up here: signing in, earning, no
-# connection, what is kept.
+# connection, what is kept. (Skipped in a checkout without the submodule.)
+if(EXISTS ${NTR_ENGINE_DIR}/third_party/rcheevos/include/rc_client.h)
 include(${NTR_ENGINE_DIR}/cmake/Rcheevos.cmake)
 add_executable(test_retro ${NTR_ENGINE_DIR}/tests/test_retro.cpp ${NTR_ENGINE_DIR}/frontend/src/retro_achievements.cpp)
 target_include_directories(test_retro PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 target_link_libraries(test_retro PRIVATE rcheevos)
 add_test(NAME retro COMMAND test_retro)
+endif()
