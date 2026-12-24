@@ -168,16 +168,16 @@ Menu::Geometry Menu::geometry(const MenuState& s, float win_w, float win_h) cons
         }
     }
 
-    // ---- States: a grid of the twelve slots; the chosen one large in the help pane, with its actions
+    // ---- States: a grid of the twelve slots (and the autosaves); the chosen one large in the help pane, with its actions
     if (t == MenuTab::States) {
-        const int cols = g.narrow && g.rows.w < 520 * u ? 3 : 4, lines = (kStateSlots + cols - 1) / cols;
+        const int cols = g.narrow && g.rows.w < 520 * u ? 3 : 4, count = state_cards(s), lines = (count + cols - 1) / cols;
         const float gap = 10 * u, inset = 12 * u;
         const float cw_w = (g.rows.w - 2 * inset - gap * float(cols - 1)) / float(cols);
         const float cap = 42 * u;  // (its name and time, under the picture)
         const float cw_h = (g.rows.h - 2 * inset - gap * float(lines - 1)) / float(lines);
         const float th = std::min(cw_w * 0.75f, cw_h - cap);
         const float tw = th / 0.75f;
-        for (int i = 0; i < kStateSlots; i++) {
+        for (int i = 0; i < count; i++) {
             const float cx = g.rows.x + inset + float(i % cols) * (cw_w + gap), cy = g.rows.y + inset + float(i / cols) * (th + cap + gap);
             g.cards[size_t(i)] = {cx, cy, cw_w, th + cap};
             g.thumbs[size_t(i)] = {cx + (cw_w - tw) / 2, cy + 4 * u, tw, th - 4 * u};
@@ -518,7 +518,7 @@ MenuResult Menu::pick_popup(int entry, MenuState& s) {
     if (entry < 0 || entry >= int(e.size()) || !e[size_t(entry)].enabled) return MenuResult::None;
     const int c = e[size_t(entry)].choice;
     if (id == kPopupSlot) {
-        const bool used = !s.slot_time[size_t(std::clamp(s.slot, 1, kStateSlots) - 1)].empty();
+        const bool used = !s.slot_time[size_t(state_card(s))].empty();
         if (c == 0) return MenuResult::LoadState;
         if (used) {
             modal = kAskOverwrite, modal_pick = 0;
@@ -549,17 +549,22 @@ MenuResult Menu::answer_modal(MenuState& s) {
 
 MenuResult Menu::states_key(SDL_Scancode key, MenuState& s) {
     constexpr int cols = 4;
-    const int i = std::clamp(s.slot, 1, kStateSlots) - 1;
+    const int i = state_card(s), n = state_cards(s);
+    s.slot = i + 1;  // (an autosave was chosen and there are none now: the card shown as chosen)
     int to = i;
-    if (key == SDL_SCANCODE_LEFT) to = (i + kStateSlots - 1) % kStateSlots;
-    if (key == SDL_SCANCODE_RIGHT) to = (i + 1) % kStateSlots;
-    if (key == SDL_SCANCODE_UP) to = (i + kStateSlots - cols) % kStateSlots;
-    if (key == SDL_SCANCODE_DOWN) to = (i + cols) % kStateSlots;
+    if (key == SDL_SCANCODE_LEFT) to = (i + n - 1) % n;
+    if (key == SDL_SCANCODE_RIGHT) to = (i + 1) % n;
+    if (key == SDL_SCANCODE_UP) {
+        to = i - cols;
+        if (to < 0) to = i + (n - 1 - i) / cols * cols;  // (round to the last line that has this column)
+    }
+    if (key == SDL_SCANCODE_DOWN) to = i + cols < n ? i + cols : i % cols;
     if (to != i) {
         s.slot = to + 1;
         return MenuResult::Changed;
     }
     const bool used = !s.slot_time[size_t(i)].empty();
+    if (on_autosave(s) && (key == SDL_SCANCODE_S || !used)) return MenuResult::None;  // (loaded, never saved to)
     if (key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_KP_ENTER || key == SDL_SCANCODE_SPACE) {
         popup = kPopupSlot;
         popup_pick = used ? 0 : 1;
@@ -803,7 +808,7 @@ MenuResult Menu::click_at(float x, float y, float win_w, float win_h, float ui, 
         if (g.hint_rects[i].contains(x, y) && g.hints[i].send != SDL_SCANCODE_UNKNOWN) return key(g.hints[i].send, s);
 
     if (on_tab(MenuTab::States)) {
-        for (int i = 0; i < kStateSlots; i++)
+        for (int i = 0; i < state_cards(s); i++)
             if (g.cards[size_t(i)].contains(x, y)) {
                 if (s.slot == i + 1) return key(SDL_SCANCODE_RETURN, s);  // (the chosen one again: its options)
                 s.slot = i + 1;

@@ -132,6 +132,14 @@ target_include_directories(test_shop_select PRIVATE ${NTR_ENGINE_DIR}/frontend/s
 add_test(NAME shop_select COMMAND test_shop_select)
 
 # The touch menus' selector (frontend/src/menu_select.hpp): OAM boxes, panels by their pieces, the input contract.
+add_executable(test_autosave ${NTR_ENGINE_DIR}/tests/test_autosave.cpp)
+target_include_directories(test_autosave PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME autosave COMMAND test_autosave)
+
+add_executable(test_vsync ${NTR_ENGINE_DIR}/tests/test_vsync.cpp)
+target_include_directories(test_vsync PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME vsync COMMAND test_vsync)
+
 add_executable(test_menu_select ${NTR_ENGINE_DIR}/tests/test_menu_select.cpp)
 target_include_directories(test_menu_select PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
 add_test(NAME menu_select COMMAND test_menu_select)

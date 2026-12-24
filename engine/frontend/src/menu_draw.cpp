@@ -324,7 +324,7 @@ void Menu::draw(GlPresenter& gl, const MenuState& s, float win_w, float win_h, f
 
     if (t == MenuTab::States) {
         // ---- States
-        for (int i = 0; i < kStateSlots; i++) {
+        for (int i = 0; i < state_cards(s); i++) {
             const ntr::Rect& c = g.cards[size_t(i)];
             const ntr::Rect& th = g.thumbs[size_t(i)];
             const bool chosen = i + 1 == s.slot;
@@ -337,7 +337,7 @@ void Menu::draw(GlPresenter& gl, const MenuState& s, float win_w, float win_h, f
                 gl.ui_text(th.x + th.w / 2, th.y + th.h / 2, 14 * u, tr("Empty", "Vacío"), chosen ? kMuted : kDisabled, 1);
             }
             const float ly = th.y + th.h + 12 * u;
-            const std::string slot_lbl = tr("Slot ", "Ranura ") + std::to_string(i + 1);
+            const std::string slot_lbl = ui_fit(15 * u, c.w - 20 * u, card_name(i));
             gl.ui_text(c.x + 10 * u, ly, 15 * u, slot_lbl, chosen ? kText : kMuted);
             if (i + 1 == s.latest_slot && !when.empty()) {  // (beside its name, on the picture's corner, or a dot)
                 const float bw = ui_text_width(kBadgePx * u, tr("LATEST", "ÚLTIMO")) + 14 * u, bx = c.x + c.w - 8 * u - bw;
@@ -354,7 +354,7 @@ void Menu::draw(GlPresenter& gl, const MenuState& s, float win_w, float win_h, f
             if (!when.empty()) gl.ui_text(c.x + 10 * u, ly + 18 * u, 13 * u, ui_fit(13 * u, c.w - 20 * u, when), kMuted);
         }
         // The chosen slot, large, with its actions.
-        const int i = std::clamp(s.slot, 1, kStateSlots) - 1;
+        const int i = state_card(s);
         const std::string& when = s.slot_time[size_t(i)];
         if (!when.empty()) gl.fill(g.preview, kTabBg), thumbnail(i, g.preview);
         else gl.round_rect(g.preview, 8 * u, kEdge, 1.5f * u);
@@ -364,7 +364,7 @@ void Menu::draw(GlPresenter& gl, const MenuState& s, float win_w, float win_h, f
                        kDisabled, 1);
         }
         float y = g.preview.y + g.preview.h + 26 * u;
-        gl.ui_text(g.help.x + 20 * u, y, 19 * u, tr("Slot ", "Ranura ") + std::to_string(i + 1), kText);
+        gl.ui_text(g.help.x + 20 * u, y, 19 * u, card_name(i), kText);
         y += 26 * u;
         gl.ui_text(g.help.x + 20 * u, y, 15 * u,
                    when.empty() ? tr("Empty", "Vacío") : tr("Saved ", "Guardado ") + when, kHelpText);
@@ -372,7 +372,7 @@ void Menu::draw(GlPresenter& gl, const MenuState& s, float win_w, float win_h, f
         const char* keys[3] = {"A", "X", "Y"};
         for (int k = 0; k < 3; k++) {
             const ntr::Rect& b = g.state_buttons[k];
-            const bool can = k != 2 || !when.empty();
+            const bool can = on_autosave(s) ? k != 1 && !when.empty() : k != 2 || !when.empty();
             gl.round_rect(b, 8 * u, kChip);
             gl.round_rect(b, 8 * u, can ? kEdge : dim(kEdge, 0.5f), 1 * u);
             const float gw = glyph(gl, keys[k], pad_hints, s, b.x + 6 * u, b.y + b.h / 2, u);
@@ -380,7 +380,11 @@ void Menu::draw(GlPresenter& gl, const MenuState& s, float win_w, float win_h, f
             gl.ui_text(b.x + gw + 12 * u, b.y + b.h / 2, 14 * u, labels[k], can ? kText : kDisabled);
         }
         const float ny = g.state_buttons[2].y + 34 * u + 28 * u;
-        const auto lines = ui_wrap(14 * u, g.help.w - 40 * u,
+        const auto lines = ui_wrap(14 * u, g.help.w - 40 * u, on_autosave(s) ?
+                                   tr("Kept by the game as you play (Game, Autosave). A new one takes the place of the oldest. "
+                                      "To keep one, load it and save it to a slot.",
+                                      "Los guarda el juego mientras juegas (Juego, Autoguardado). Uno nuevo ocupa el lugar del "
+                                      "más antiguo. Para conservar uno, cárgalo y guárdalo en una ranura.") :
                                    tr("Twelve states of your own, apart from the game's saves. While you play, F5 saves to "
                                       "the chosen slot and F8 loads it.",
                                       "Doce estados propios, aparte de las partidas del juego. Mientras juegas, F5 guarda en "

@@ -10,6 +10,7 @@
 // on the interpreter (it is in the middle of a function) until the functions on its stack return; every call it
 // makes meanwhile runs recompiled, so in practice only the few instructions between calls are interpreted.
 #include <cstring>
+#include <memory>
 
 #include "NDSCart.h"
 #include "Savestate.h"
@@ -192,8 +193,8 @@ void RuntimeImpl::try_save_state(u32 next_ctx) {
     save_wait_frames_ = 0;
     if (sched_owner_) sched_owner_->push_mirror();
     nds->ARM9Timestamp = u64(cpu.cycles);
-    melonDS::Savestate st(24u << 20);  // (melonDS keeps 16 MB of main RAM: room for all of it)
-    const bool saved = nds->DoSavestate(&st) && !st.Error;
+    const auto st = std::make_shared<melonDS::Savestate>(24u << 20);  // (melonDS keeps 16 MB of main RAM: room for it all)
+    const bool saved = nds->DoSavestate(st.get()) && !st->Error;
     if (arm7_) arm7_->end_save();
     if (!saved) {
         log("state: melonDS could not save its state\n");
@@ -218,17 +219,26 @@ void RuntimeImpl::try_save_state(u32 next_ctx) {
     w.u32v(u32(fixups.size()));
     for (const Fixup& x : fixups) w.u32v(x.ctx), w.u32v(x.slot);
 
-    std::vector<u8> out;
-    Writer o{out};
-    o.u32v(kStateMagic);
-    o.u32v(state_flags_ ? kStateVersionMarked : kStateVersion);  // (no marks: the format other builds read)
-    o.u32v(cart_id());
-    o.u32v(u32(rt.size()));
-    const std::vector<u8> melon = pack(static_cast<const u8*>(st.Buffer()), st.Length());
-    o.u32v(u32(melon.size()));
-    if (state_flags_) o.u32v(state_flags_);
-    out.insert(out.end(), rt.begin(), rt.end());
-    out.insert(out.end(), melon.begin(), melon.end());
+    // (all by value: it may run on another thread, later)
+    auto file = [st, rt = std::move(rt), flags = state_flags_, id = cart_id()] {
+        std::vector<u8> out;
+        Writer o{out};
+        o.u32v(kStateMagic);
+        o.u32v(flags ? kStateVersionMarked : kStateVersion);  // (no marks: the format other builds read)
+        o.u32v(id);
+        o.u32v(u32(rt.size()));
+        const std::vector<u8> melon = pack(static_cast<const u8*>(st->Buffer()), st->Length());
+        o.u32v(u32(melon.size()));
+        if (flags) o.u32v(flags);
+        out.insert(out.end(), rt.begin(), rt.end());
+        out.insert(out.end(), melon.begin(), melon.end());
+        return out;
+    };
+    if (host.pack_state_later()) {
+        log("state: taken at frame %llu (%zu threads parked)\n", (unsigned long long)frames_, fixups.size());
+        return host.on_state_taken(std::move(file));
+    }
+    std::vector<u8> out = file();
     log("state: saved at frame %llu (%zu threads parked, %zu KB)\n", (unsigned long long)frames_, fixups.size(),
         out.size() / 1024);
     host.on_state_saved(std::move(out));

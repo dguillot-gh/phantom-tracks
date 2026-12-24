@@ -468,6 +468,22 @@ void carried_rows() {
     s.gpu = false, s.compute = false;
     CHECK(choose_row(kRowTextures, 1, s) == MenuResult::None);
 
+    // Autosave: off until it is turned on; minutes.
+    {
+        const MenuRow* r = find(s, kRowAutosave);
+        CHECK(r && r->chosen == 0 && r->choices.size() == 5 && s.autosave == 0);
+    }
+    CHECK(choose_row(kRowAutosave, 2, s) == MenuResult::Changed && s.autosave == 10 && find(s, kRowAutosave)->chosen == 2);
+    CHECK(choose_row(kRowAutosave, 0, s) == MenuResult::Changed && s.autosave == 0);
+
+    // VSync: a PC row, off until it is turned on.
+    {
+        const MenuRow* r = find(s, kRowVsync);
+        CHECK(r && r->usable() && r->chosen == 0 && r->badge == "PC" && !s.vsync);
+    }
+    CHECK(choose_row(kRowVsync, 1, s) == MenuResult::Changed && s.vsync && find(s, kRowVsync)->chosen == 1);
+    CHECK(choose_row(kRowVsync, 0, s) == MenuResult::Changed && !s.vsync);
+
     // The 3D frame rate: Off, 60, 120, 144, 165, 240; on is the blended 3D (interp).
     {
         const MenuRow* r = find(s, kRowFrameRate);
@@ -778,6 +794,35 @@ void input() {
     keys(m, s, {SDL_SCANCODE_RETURN});
     CHECK(m.popup == Menu::kPopupSlot && m.popup_pick == 0);  // ("Load this state")
     CHECK(keys(m, s, {SDL_SCANCODE_RETURN}) == MenuResult::LoadState);
+    // The autosaves: three cards after the slots, once Autosave is on or there is one. Loaded, never saved to.
+    CHECK(menu_detail::state_cards(s) == kStateSlots);
+    s.autosave = 10;
+    CHECK(menu_detail::state_cards(s) == kStateCards);
+    s.autosave = 0, s.slot_time[size_t(kStateSlots)] = "12-12 10:00";
+    CHECK(menu_detail::state_cards(s) == kStateCards);
+    s.slot = 1;
+    CHECK(keys(m, s, {SDL_SCANCODE_LEFT}) == MenuResult::Changed && s.slot == 15);
+    CHECK(keys(m, s, {SDL_SCANCODE_DOWN}) == MenuResult::Changed && s.slot == 3);
+    CHECK(keys(m, s, {SDL_SCANCODE_UP}) == MenuResult::Changed && s.slot == 15);
+    {  // An autosave chosen, then none left: Save is for the slot the menu shows, and goes there.
+        MenuState t = s;
+        t.autosave = 0, t.slot = kStateSlots + 2;
+        for (int i = kStateSlots; i < kStateCards; i++) t.slot_time[size_t(i)].clear();
+        CHECK(m.key(SDL_SCANCODE_S, t) == MenuResult::SaveState && t.slot == kStateSlots);
+    }
+    s.slot = 4;  // (its column has no autosave under it)
+    CHECK(keys(m, s, {SDL_SCANCODE_UP}) == MenuResult::Changed && s.slot == 12);
+    CHECK(keys(m, s, {SDL_SCANCODE_DOWN}) == MenuResult::Changed && s.slot == 4);
+    s.slot = 13;
+    CHECK(keys(m, s, {SDL_SCANCODE_S}) == MenuResult::None && m.modal == -1);
+    CHECK(keys(m, s, {SDL_SCANCODE_L}) == MenuResult::LoadState);
+    keys(m, s, {SDL_SCANCODE_RETURN});
+    CHECK(m.popup == Menu::kPopupSlot && menu_detail::popup_entries(m, s, {}).size() == 1);  // (Load alone)
+    CHECK(keys(m, s, {SDL_SCANCODE_RETURN}) == MenuResult::LoadState);
+    s.slot = 14;
+    CHECK(keys(m, s, {SDL_SCANCODE_RETURN}) == MenuResult::None && m.popup == -1);
+    CHECK(keys(m, s, {SDL_SCANCODE_L}) == MenuResult::None);
+    s.slot_time[size_t(kStateSlots)].clear(), s.slot = 1;
 
     // Trophies: X goes through the filters (All, Locked, Unlocked), Left / Right too; the list holds only trophies.
     m.tab = int(MenuTab::Trophies);
@@ -1060,7 +1105,7 @@ void fuzz() {
                 failures++;
                 m.focus = 0;
             }
-            CHECK(s.slot >= 1 && s.slot <= kStateSlots);
+            CHECK(s.slot >= 1 && s.slot <= kStateCards);
         }
     }
 }

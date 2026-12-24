@@ -5,6 +5,7 @@ ph GAME main game.continue action Continue
 ph GAME main game.report action Report a bug
 ph GAME main game.quit action Quit the game
 ph GAME main game.language choice Language
+ph GAME main game.autosave choice Autosave
 ph GAME main game.clock stepper DS clock
 ph GAME main game.menu_pause toggle Pause in this menu
 ph GAME main game.master_volume choice Master volume
@@ -27,6 +28,7 @@ ph GRAPHICS main graphics.resolution choice Resolution
 ph GRAPHICS main graphics.textures choice Texture filter
 ph GRAPHICS main graphics.fixes choice 3D fixes
 ph GRAPHICS main graphics.frame_rate choice 3D frame rate
+ph GRAPHICS main graphics.vsync toggle VSync
 ph GRAPHICS main graphics.smooth_cuts choice Camera cuts
 ph GRAPHICS main graphics.wide choice Widescreen
 ph GRAPHICS main graphics.cinema_bars choice Cinema bars
@@ -111,6 +113,7 @@ st GAME main game.continue action Continue
 st GAME main game.report action Report a bug
 st GAME main game.quit action Quit the game
 st GAME main game.language choice Language
+st GAME main game.autosave choice Autosave
 st GAME main game.clock stepper DS clock
 st GAME main game.menu_pause toggle Pause in this menu
 st GAME main game.master_volume choice Master volume
@@ -135,6 +138,7 @@ st GRAPHICS main graphics.resolution choice Resolution
 st GRAPHICS main graphics.textures choice Texture filter
 st GRAPHICS main graphics.fixes choice 3D fixes
 st GRAPHICS main graphics.frame_rate choice 3D frame rate
+st GRAPHICS main graphics.vsync toggle VSync
 st GRAPHICS main graphics.smooth_cuts choice Camera cuts
 st GRAPHICS main graphics.wide choice Widescreen
 st GRAPHICS main graphics.cinema_bars choice Cinema bars

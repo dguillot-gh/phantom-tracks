@@ -35,6 +35,10 @@ public:
     bool acquire();
     // Rebuild the presenter after Android replaces or loses its EGL context.
     bool recover(std::string& error);
+    // The swap waits for the monitor's refresh (vsync.hpp), from the next picture on; a new context starts without. On
+    // this thread, with the context current. vsync(): it does wait (the driver took it).
+    void set_vsync(bool on);
+    bool vsync() const { return vsync_; }
     bool can_display(const ntr::Frame& frame) const;
 
     // One displayed frame: begin, draw, end (shows it).
@@ -201,7 +205,7 @@ private:
     SDL_Window* window_ = nullptr;
     SDL_GLContext context_ = nullptr;
     std::string version_;
-    static constexpr int kThumbLayers = 24;
+    static constexpr int kThumbLayers = 30;  // (12 slots and 3 autosaves)
     static constexpr int kHdAtlasSize = 1024;
     unsigned program_ = 0, vao_ = 0, vbo_ = 0, soft_tex_ = 0, font_tex_ = 0, hd_font_tex_ = 0, read_fbo_ = 0, thumb_tex_ = 0;
     // hold_wide(): each screen's last wide picture, a one-layer texture each (an Adreno 710 driver copies nothing into
@@ -253,6 +257,7 @@ private:
     FilterProgram filter_programs_[kScreenFilterCount]{};
     bool gpu_ok_ = false;
     int errors_logged_ = 0;
+    bool vsync_asked_ = false, vsync_ = false;
     double swap_ms_ = 0;  // the last SDL_GL_SwapWindow (the frame timing log)
 };
 

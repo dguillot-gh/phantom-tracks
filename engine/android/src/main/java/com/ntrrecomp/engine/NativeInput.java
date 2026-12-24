@@ -86,6 +86,8 @@ public final class NativeInput {
     public static native void nativeSetChoiceSelect(boolean on);
     /** The game waits between frames while set (the menu open, Pause in this menu on). */
     public static native void nativeSetMenuHold(boolean on);
+    /** Minutes of play between autosaves (0: off). */
+    public static native void nativeSetAutosave(int minutes);
     /** The menu's picture in `slot` from the player's ROM (rom_art.hpp): {w, h, argb...}, or null. */
     public static native int[] nativeMenuPicture(int slot);
     /** Item hold: 0 Hold (L / R held), 1 Toggle (a press holds the item ready until the next). */
@@ -110,7 +112,7 @@ public final class NativeInput {
     /** Save states: save to slot 1-12 (at the next moment the game allows, within a frame or two), or load one. The
      *  files are files/states/slot-NN.state, .png (both screens) and .txt (when). */
     public static native void nativeSaveState(int slot);
-    public static native void nativeLoadState(int slot);
+    public static native void nativeLoadState(int slot);  // (or an autosave, 90-92: autosave.hpp)
 
     /** Set the hardware renderer (GPU) and its internal resolution. Android requests Compute separately. */
     public static native void nativeSetVideo(boolean gpu, int scale);

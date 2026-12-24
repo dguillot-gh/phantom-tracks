@@ -34,6 +34,7 @@ extern std::atomic<int> textures;          // 3D texture filter (0 off, 1 smooth
 extern std::atomic<int> compute;           // the compute renderer asked for (1) or the OpenGL one (0); -1: no change
 extern std::atomic<bool> compute_failed;   // the compute renderer cannot run on this phone (the OpenGL one does)
 extern std::atomic<int> interpolate;       // the 3D at 60 fps asked for (1 on, 0 off); -1: no change
+extern std::atomic<int> autosave_minutes;  // minutes of play between autosaves (0: off); -1: no change
 extern std::atomic<int> frame_rate;        // 3D frame rate (0 off, 1 60, 2 120, 3 144, 4 165, 5 240); -1: no change
 extern std::atomic<int> smooth_cuts;       // smooth camera cuts (0 off, 1 on); -1: no change
 extern std::atomic<int> cinema_bars;       // cinema bars (0 off, 1 cutscenes, 2 always); -1: no change

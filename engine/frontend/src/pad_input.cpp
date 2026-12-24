@@ -26,6 +26,7 @@ std::atomic<int> textures{-1};
 std::atomic<int> fixes{-1};
 std::atomic<int> interpolate{-1};
 std::atomic<int> frame_rate{-1};
+std::atomic<int> autosave_minutes{-1};
 std::atomic<int> smooth_cuts{-1};
 std::atomic<int> cinema_bars{-1};
 std::atomic<int> cinema_dof{-1};

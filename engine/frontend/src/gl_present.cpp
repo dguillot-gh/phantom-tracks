@@ -204,7 +204,8 @@ bool GlPresenter::init(SDL_Window* window, std::string& error) {
         error = "cannot load the OpenGL functions";
         return false;
     }
-    SDL_GL_SetSwapInterval(0);  // (the game paces itself to the DS's 59.83 Hz)
+    SDL_GL_SetSwapInterval(0);  // (the game paces itself to the DS's 59.83 Hz; set_vsync turns the wait on)
+    vsync_asked_ = vsync_ = false;
     if (const char* v = reinterpret_cast<const char*>(glGetString(GL_VERSION))) version_ = v;
     if (const char* r = reinterpret_cast<const char*>(glGetString(GL_RENDERER))) version_ += std::string(" (") + r + ")";
 #if defined(__ANDROID__)
@@ -1507,6 +1508,15 @@ bool GlPresenter::read_window(std::vector<uint32_t>& out, int& width, int& heigh
     }
     width = w, height = h;
     return true;
+}
+
+void GlPresenter::set_vsync(bool on) {
+    if (on == vsync_asked_) return;
+    vsync_asked_ = on;
+    const bool ok = SDL_GL_SetSwapInterval(on ? 1 : 0);
+    vsync_ = on && ok;
+    if (ok) std::fprintf(stderr, "video: vsync %s\n", on ? "on" : "off");
+    else std::fprintf(stderr, "video: vsync %s failed: %s\n", on ? "on" : "off", SDL_GetError());
 }
 
 void GlPresenter::end() {

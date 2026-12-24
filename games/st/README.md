@@ -325,6 +325,11 @@ phone: `android build`, then `android install` over USB with your ROM. Every com
 
 **PC:** the mouse is the stylus. Arrows = D-pad, X/Z/S/A = A/B/X/Y, Q/W = L/R, Enter/Right Shift = Start/Select.
 M (hold) = blow into the microphone, N (hold) = shout into it, C = close and open the lid (a tap; hold it to keep the DS shut; also in the menu's Game page). F1 or Esc opens the menu. F5/F8 save/load a state.
+
+**VSync** (menu, Graphics; PC, off by default) makes each picture wait for the monitor, so none is torn; it adds a little lag. It does nothing on a monitor slower than 60 Hz or while fast-forwarding, and with a 3D frame rate above the monitor's only the pictures the monitor can show are drawn. `--vsync` / `--no-vsync` set it for a start.
+
+**Autosave** (menu, Game; off by default) keeps a state by itself every 5, 10, 15 or 30 minutes of play. Only play counts: not a pause, a menu, a cutscene, or the game left alone. The last three are in the States tab after your slots (`states/autosave-1..3`); they can be loaded, and never touch your slots, Continue or the game's own saves.
+
 Tab/F2 switch screens, F3 sharp/smooth, F4 FPS counter, F11 fullscreen, F12 screenshot, \` (hold) fast-forward.
 Gamepads work too (the menu can make the left stick an analog stick).
 

@@ -89,6 +89,9 @@ final class MenuRows {
         add("game.language", GAME, MAIN, "GAME", "Language", CHOICE,
                 "The language the game speaks. Auto follows your phone. The game reads it as it starts, so it applies "
                         + "the next time you start from the title screen (not Continue).", false, BOTH_GAMES, "RESTART");
+        add("game.autosave", GAME, MAIN, "", "Autosave", CHOICE,
+                "Keeps a state by itself after this much play. The last three are in States, apart from your slots and "
+                        + "the game's own saves.", false, BOTH_GAMES, "");
         add("game.clock", GAME, MAIN, "", "DS clock", STEPPER,
                 "The DS's clock (used by time-of-day events): Real follows your phone's clock, or Left and Right "
                         + "choose an hour (00:00-23:00).", false, BOTH_GAMES, "");
@@ -371,6 +374,7 @@ final class MenuRows {
      */
     static final String[][] PC_ONLY = {
             {"game.continue", "the phone continues from its start screen (Continue there)"},
+            {"graphics.vsync", "Android shows whole pictures whatever the game asks: there is no tearing to stop"},
             {"controls.mouse", "a phone has a touchscreen, not a mouse"},
             {"controls.vehicle_buttons", "the phone's Gamepad buttons page holds the vehicle's own buttons"},
             {"display.fullscreen", "a phone game is always full screen"},
