@@ -15,6 +15,7 @@
 #include "null_backends.hpp"
 #include "remaster_types.hpp"
 #include "rom_asset_cache.hpp"
+#include "remaster_test_dir.hpp"
 
 namespace fs = std::filesystem;
 using namespace ntr::remaster;
@@ -131,7 +132,7 @@ static void test_captured_scene_zero_per_frame_alloc() {
 }
 
 static void test_rom_bake_pipeline_versioning() {
-    const fs::path temp_root = fs::temp_directory_path() / "phantom_tracks_test_remaster_phase0";
+    const fs::path temp_root = remaster_test_path("phantom_tracks_test_remaster_phase0");
     std::error_code ec;
     fs::remove_all(temp_root, ec);
 

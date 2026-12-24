@@ -20,6 +20,7 @@
 #include "remastered_hud_renderer.hpp"
 #include "rom_asset_cache.hpp"
 #include "st_hud_adapter.hpp"
+#include "remaster_test_dir.hpp"
 
 namespace fs = std::filesystem;
 using namespace ntr::remaster;
@@ -101,7 +102,7 @@ static void test_ph_and_st_transitions_and_culling() {
 }
 
 static void test_icon_baker_atlas() {
-    const fs::path temp_root = fs::temp_directory_path() / "phantom_tracks_test_remaster_phase4";
+    const fs::path temp_root = remaster_test_path("phantom_tracks_test_remaster_phase4");
     std::error_code ec;
     fs::remove_all(temp_root, ec);
 

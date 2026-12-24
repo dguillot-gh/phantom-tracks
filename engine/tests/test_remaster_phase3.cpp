@@ -15,6 +15,7 @@
 #include "billboard_replacer.hpp"
 #include "mesh_subdivider.hpp"
 #include "rom_asset_cache.hpp"
+#include "remaster_test_dir.hpp"
 
 namespace fs = std::filesystem;
 using namespace ntr::remaster;
@@ -74,7 +75,7 @@ static void test_damaged_input_is_refused() {
     bad.indices[2] = 999;  // (past the vertices)
     assert(!subdivide_mesh_cpu(bad, 1, kDefaultCreaseAngleDeg, out));
 
-    const fs::path file = fs::temp_directory_path() / "phantom_tracks_test_damaged.psm";
+    const fs::path file = remaster_test_path("phantom_tracks_test_damaged.psm");
     assert(write_subdiv_mesh_file(file, make_hard_corner_mesh()));
     assert(read_subdiv_mesh_file(file, out));
     fs::resize_file(file, fs::file_size(file) - 4);
@@ -83,7 +84,7 @@ static void test_damaged_input_is_refused() {
 }
 
 static void test_mesh_bake_pipeline_cache() {
-    const fs::path temp_root = fs::temp_directory_path() / "phantom_tracks_test_remaster_phase3";
+    const fs::path temp_root = remaster_test_path("phantom_tracks_test_remaster_phase3");
     std::error_code ec;
     fs::remove_all(temp_root, ec);
 

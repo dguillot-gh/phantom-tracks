@@ -19,6 +19,7 @@
 #include "ph_connected_camera.hpp"
 #include "rom_asset_cache.hpp"
 #include "st_connected_camera.hpp"
+#include "remaster_test_dir.hpp"
 
 namespace fs = std::filesystem;
 using namespace ntr::remaster;
@@ -96,7 +97,7 @@ static void test_painted_upscaler_and_alpha_safety() {
 }
 
 static void test_painted_multithreaded_bake_and_registry() {
-    const fs::path temp_root = fs::temp_directory_path() / "phantom_tracks_test_remaster_phase1";
+    const fs::path temp_root = remaster_test_path("phantom_tracks_test_remaster_phase1");
     std::error_code ec;
     fs::remove_all(temp_root, ec);
 
