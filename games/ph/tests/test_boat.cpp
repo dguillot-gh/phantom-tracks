@@ -279,8 +279,13 @@ static void test_mode() {
     CHECK(mode(0, r, 1) == ntr::VehicleMode::Boat);  // (no lever, no chart: the deck, no route)
     CHECK(mode(0, r, 0) == ntr::VehicleMode::Map);     // (the chart open)
     CHECK(mode(11, r) == ntr::VehicleMode::None);
+    CHECK(mode(kShipBattle, r, 1) == ntr::VehicleMode::Boat);     // (the Ghost Ship fight: never a lever)
+    CHECK(mode(kShipBattle, r, 0) == ntr::VehicleMode::None);     // (its scenes)
+    CHECK(mode(kShipBattle, r) == ntr::VehicleMode::None);        // (not known yet)
     const Readback none_read;
     CHECK(mode(0, none_read) == ntr::VehicleMode::Boat);
+    CHECK(mode(kShipBattle, none_read) == ntr::VehicleMode::Boat);
+    CHECK(mode(kShipBattle, none_read, 0) == ntr::VehicleMode::None);
     CHECK(mode(0, lever(true), 0) == ntr::VehicleMode::Map);   // (the slate over the deck, a route set)
     CHECK(mode(0, lever(true), -1) == ntr::VehicleMode::Boat);
     CHECK(mode(-1, none_read) == ntr::VehicleMode::None);

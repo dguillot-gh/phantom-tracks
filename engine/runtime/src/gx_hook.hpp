@@ -63,4 +63,7 @@ extern bool FfccFastCart;
 // GPU.cpp: the renderers' CPU time (ns) since last taken, measured while FfccRenderTiming is set (frame timing log).
 extern long long FfccRenderNs;
 extern int FfccRenderTiming;
+// GPU.cpp: what each texture slot (128 KB) held when its memory was taken away: read there while no bank is mapped.
+extern u8 FfccTexKept[4][128 * 1024];
+extern bool FfccTexKeptOn[4];
 }  // namespace melonDS

@@ -228,6 +228,7 @@ private:
     void build_function_index(const GameCode& code);
     const NtrFuncEntry* lookup(u32 target);
     bool overlay_resident(const NtrOverlayInfo& ov);
+    bool overlay_part_resident(const NtrOverlayInfo& ov, u32 target);
     void map_pages();
     void sync_after_io(u32 addr);
     void advance();

@@ -72,12 +72,14 @@ bool has_cannon(const std::function<uint32_t(uint32_t)>& peek);
 constexpr int kSightEdge = ntr::kSafeEdge, kSightTop = ntr::kSafeTop;  // the safe box: x 16..239, y 12..191 (vehicle_input.hpp)
 void sight_tap(float ox, float oy, float sx, float sy, int& tx, int& ty);
 
+constexpr int kShipBattle = 50;  // the course of the fight with Bellum's Ghost Ship (boss_last2)
 // What the ship's controls are for this frame, from the course (ph_warp.hpp: 0 the sea) and the lever: the ship
 // (Boat), the stylus's own (Map: the chart, a scene at sea), or nothing (None).
 // `deck`: the deck's own touch screen up (deck_from_screen: 1, 0, -1 not known). Down, the touch screen is the stylus's
 // even with the lever still read (the slate with a route set: the lever stays in the sprite buffer). The caller also
 // gives 0 with the 3D on the top screen (POWCNT1: the chart opened from Route) and with a message box open. Without a
 // route the deck shows no lever, but it is still the ship (the view, the cannon), not the stylus's chart.
+// The fight with the Ghost Ship never shows a lever (the ship sails itself): there the deck alone tells it from the scenes.
 ntr::VehicleMode mode(int course, const Readback& rb, int deck = -1);
 
 // The ship's controls, one frame at a time (pure: tests/test_boat.cpp).

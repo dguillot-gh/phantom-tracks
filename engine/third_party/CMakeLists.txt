@@ -937,6 +937,18 @@ ffcc_patch(gpu_src GPU.cpp "#include <chrono> // ffcc patch\n"
   "#include <chrono> // ffcc patch\n#include <algorithm>\n#include <array>\n#include <cstdlib>\n#include <memory>\n#include \"ntr/seam_camera.h\" // ffcc patch: the seam camera\n#include \"ntr/seam_union.h\" // ffcc patch: the union (Phantom Hourglass)\n")
 ffcc_patch(gpu_src GPU.cpp "int FfccRenderTiming = 0;\n"
   "int FfccRenderTiming = 0;\nbool FfccSeamSkip3D = false; // ffcc patch: the seam camera skips this frame's 3D render (GL and Compute renderers)\nstatic int ffcc_seam_drawn_swap = 0;\n#include \"ntr/seam_union_melonds.hpp\" // ffcc patch: the union (in namespace melonDS)\nstatic FfccUnion* ffcc_union = nullptr;\n")
+# Textures outlive their memory: a slot of texture memory whose bank is taken away reads as the bank was then, not as
+# zeros. Phantom Hourglass's fights with 3D on both screens leave the textures two of the four slots. Through a door the
+# game packs them into those two; a file that starts in such an arena has loaded its shared ones (Link's eyes, the bombs)
+# with all four, and their upper half went away: a black bar over his eyes, bombs without a body.
+ffcc_patch(gpu_src GPU.cpp "int FfccRenderTiming = 0;\n"
+  "int FfccRenderTiming = 0;\nalignas(8) u8 FfccTexKept[4][128 * 1024]; // ffcc patch: what a texture slot last held\nbool FfccTexKeptOn[4] = {};\nstatic void ffcc_keep_texture(u32 slot, u32 mapped, u32 bankmask, const u8* bank)\n{\n    if (mapped != bankmask) return; // (another bank is still there)\n    memcpy(FfccTexKept[slot], bank, sizeof FfccTexKept[slot]);\n    FfccTexKeptOn[slot] = true;\n}\n")
+ffcc_patch(gpu_src GPU.cpp "            VRAMMap_Texture[oldofs] &= ~bankmask;\n"
+  "            ffcc_keep_texture(oldofs & 3, VRAMMap_Texture[oldofs & 3], bankmask, VRAM[bank]); // ffcc patch\n            VRAMMap_Texture[oldofs] &= ~bankmask;\n")
+ffcc_patch(gpu_src GPU.cpp "    memset(VRAMMap_Texture, 0, sizeof(VRAMMap_Texture));\n"
+  "    memset(VRAMMap_Texture, 0, sizeof(VRAMMap_Texture));\n    memset(FfccTexKeptOn, 0, sizeof(FfccTexKeptOn)); // ffcc patch\n")
+ffcc_patch(gpu_src GPU.cpp "    return CopyLinearVRAM<128*1024>(VRAMFlat_Texture, VRAMMap_Texture, dirty, &GPU::ReadVRAM_Texture<u64>);\n"
+  "    const bool ffcc_change = CopyLinearVRAM<128*1024>(VRAMFlat_Texture, VRAMMap_Texture, dirty, &GPU::ReadVRAM_Texture<u64>); // ffcc patch\n    for (u32 i = 0; i < 4 && ffcc_change; i++) // (a slot is dirty as its mapping changes)\n        if (!VRAMMap_Texture[i] && FfccTexKeptOn[i] && dirty.CheckRange(i * (128*1024 / VRAMDirtyGranularity), 128*1024 / VRAMDirtyGranularity))\n            memcpy(&VRAMFlat_Texture[i * 128*1024], FfccTexKept[i], sizeof FfccTexKept[i]);\n    return ffcc_change;\n")
 ffcc_write_patched(gpu_src ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/GPU.cpp)
 
 set(melonDS_HOMEPAGE_URL "https://melonds.kuribo64.net")

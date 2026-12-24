@@ -1241,6 +1241,7 @@ public:
         // ship's own touches are down and a moment after, as the game slides the Menu button away meanwhile; never with
         // the 3D up top - the chart from Route - nor with a message box open, Linebeck talking)
         const bool at_sea = (s_.boat.load() & 1) && ph::warp::current_course() == 0;
+        const bool ship_battle = (s_.boat.load() & 1) && ph::warp::current_course() == ph::boat::kShipBattle;
         int deck = -1;
         bool wheel_seen = false;
         if (rt_->screen_swap() || (rt_->peek32(0x027E0C68 + 0x04) & 0xFF) != 0) {
@@ -1272,6 +1273,8 @@ public:
         // Free sailing (ph_sailing.hpp): the left stick steers the ship, so the crosshair is the right stick's.
         // (not where the ship has a wheel to steer it by, the fog before the Ghost Ship)
         const bool free_sea = at_sea && !wheel_seen && s_.free_sailing.load() && !s_.europe && ph::sailing::release_addresses().known();
+        // (the fight with the Ghost Ship steers itself; the crosshair is the same stick's as at sea)
+        const bool right_sight = free_sea || (ship_battle && s_.free_sailing.load() && !s_.europe);
         const bool sea_chart = free_sea && !boat_on && rt_->screen_swap() && (rt_->peek32(0x027E0C68 + 0x04) & 0xFF) == 0;
         // (nor do they move the cannon's sight: the stick's. With the ship's menu bar open they are its selector's)
         if (boat_on && !s_.menu_bar_open.load()) held &= ~pad_dpad, pressed &= ~pad_dpad;
@@ -1295,7 +1298,7 @@ public:
         // (widescreen: the lever goes to the edge with the HUD; so do fishing's gauge and back arrow, not a message's box)
         ntr::set_hud_edge_controls(boat_on, ph::warp::current_course() == ph::minigames::kCourseFishing &&
                                                 (rt_->peek32(0x027E0C68u + 0x04u) & 0xFFu) == 0, gauge_in_);
-        ntr::set_no_letterbox(fishing_wide_ || single_seam_ || single_far_);  // (the catch fills the window; so does Single's one camera)
+        ntr::set_no_letterbox(fishing_wide_ || one_cam_up_ || single_far_);  // (the catch fills the window; so does the one camera, whose two screens have a bar each)
         // Button actions (ph_actions.hpp): the game's own code reads the player's buttons where it reads the stylus
         // (ph_pad_hooks.cpp); the game itself no longer sees them as buttons, but for Select's screens.
         const bool pad_play = s_.pad_play.load();
@@ -1562,8 +1565,8 @@ public:
             // (at sea: the deck is told by its sprites, above; the adventure menu: the Menu bar's Collection)
             // (the pause screen's HD buttons: HD text on, the USA release, in play - its stripes are sprites)
             const bool pause_look = ph::hd_text_enabled() && !s_.europe && rt_->peek32(ph::freecam::kGameMode) == 2;
-            ph::set_touch_objs(look || at_sea || fishing_on_ || s_.adventure_ready.load() || wheel_free_ || pause_look);
-            sea_objs_ = at_sea;
+            ph::set_touch_objs(look || at_sea || ship_battle || fishing_on_ || s_.adventure_ready.load() || wheel_free_ || pause_look);
+            sea_objs_ = at_sea || ship_battle;
             {
                 bool paused = false;
                 if (pause_look) {
@@ -1829,6 +1832,7 @@ public:
                 vraw_.lx = vraw_.ly = vraw_.rx = vraw_.ry = 0.0f;
                 vraw_.mouse_right = false;
             }
+            if (ship_battle) vraw_.buttons &= ~(ntr::kVbJump | ntr::kVbMap);  // (the game shows neither there: a tap would be a shot)
             if (!vraw_.mouse_right) vraw_.mouse_dx = vraw_.mouse_dy = 0;  // (the mouse turns the view only with its right button)
             if (live) s_.vtouch.take(vraw_);  // (the touch zones: Go, Stop, Jump, the view's taps and drags)
             int lx = 128, ly = 125;  // (Link on the deck, as the aim log shows it at sea, until known)
@@ -1836,7 +1840,7 @@ public:
             ntr::CannonRaw craw;
             // (not where the lever is not read: there the chart cannot be told from the deck, so the mouse and the
             // pointer stay the stylus's. Nor before the ship has its cannon)
-            craw.use_right_stick = free_sea;
+            craw.use_right_stick = right_sight;
             craw.active = !wheel_on && boat_rb.valid && ph::boat::has_cannon([this](uint32_t a) { return rt_->peek32(a); });
             craw.show_idle = pointer_on;
             craw.fire_pressed = sea_fire && pointer_on;
@@ -1871,7 +1875,7 @@ public:
                              (unsigned long long)f);
             last_vb_ = vraw_.buttons;
             // (free sailing: the right stick is the crosshair's, and turns the view once that is at the screen's edge)
-            if (free_sea && cout.active) {
+            if (right_sight && cout.active) {
                 const float right = 255.0f + float(bot_extra);
                 if (!(cout.x <= float(-bot_extra) + 1 && vraw_.rx < 0) && !(cout.x >= right - 1 && vraw_.rx > 0)) vraw_.rx = 0;
                 if (!(cout.y <= 1 && vraw_.ry < 0) && !(cout.y >= 190 && vraw_.ry > 0)) vraw_.ry = 0;
@@ -2084,10 +2088,9 @@ public:
                              !seq_busy && !shop_.active && !ph::padhooks::holding_block() && !ph::padhooks::holding_lever() &&
                              rt_->peek32(adv::kGameModeId) == 2 && ph::warp::current_course() >= 0;
             s_.adventure_ready = can;
-            static const int kShipBattle = ph::warp::parse_course("boss_last2");
             travel_.set_now({boat_on && at_sea,
                              (link_free || boat_on) && !cutscene && !message && !item && !aiming && !shop_.active && !save_flow_.active(),
-                             false, ph::warp::current_course() == kShipBattle});
+                             false, ph::warp::current_course() == ph::boat::kShipBattle});
             ph::padhooks::set_adventure_select(can && (pad_play || !s_.rom_patched));
             if (ph::padhooks::take_adventure_select() && can) adv_open = int(adv::Tab::Collection);
             // (the phone's buttons come as held only: a press is a button going down)
@@ -3356,6 +3359,7 @@ private:
         s_.single_now = single;
         // The seam camera's view for the geometry engine (melonDS; from the next 3D on): only in the one-camera scene.
         const bool seam = single && single_.scene == ntr::SingleScene::OneCamera;
+        one_cam_up_ = seam;
         single_seam_ = seam && view.layout == Layout::Single && !range_cam_;  // (the range has its own framing: its walls)
         if (!single_seam_) seam_fit_.reset();
         else if (count_game_frame && ffcc_union_have_good && !seam_set_by_test()) seam_fit_.frame(ffcc_union_ytop);
@@ -4085,6 +4089,7 @@ private:
     bool single_at_sea_ = false;
     ntr::EyeScene eye_scene_;         // Single: Crayk's lair
     bool single_far_ = false;         // ... the opening or the title, one camera from further off, or Crayk's lair
+    bool one_cam_up_ = false;         // two-screen 3D is one picture, whatever the layout
     bool single_seam_ = false;        // the Single layout's one camera is up
     ntr::TitleEase title_ease_{ntr::SeamView{1.35f, 0.0f, 1}, ntr::SeamView{2.0f, 1.0f, 1}};  // the opening's view to the title's
     ntr::SeamFit seam_fit_;           // ...its framing, fitted to the scene

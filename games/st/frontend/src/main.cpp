@@ -1326,7 +1326,7 @@ public:
         }
         if (aim_.by_keys()) held &= ~ntr::Pointer::kDpad, pressed &= ~ntr::Pointer::kDpad;  // (they aim: they do not walk Link)
         aim_hud_ = aim.hud, aim_active_ = aiming;
-        ntr::set_no_letterbox(single_seam_ || single_far_);  // (Single's one camera fills the window: no cutscene bars)
+        ntr::set_no_letterbox(one_cam_up_ || single_far_);  // (the one camera fills the window: no cutscene bars, its two screens have one each)
         s_.aim_active = aiming;
         if (item && !pointer_.shown())
             if (int lx = 0, ly = 0; st::link_on_screen(lx, ly)) pointer_.place(float(lx), float(ly));
@@ -3328,6 +3328,7 @@ private:
         s_.single_now = single;
         // The seam camera's view for the geometry engine (melonDS; from the next 3D on): only in the one-camera scene.
         const bool seam = single && single_.scene == ntr::SingleScene::OneCamera;
+        one_cam_up_ = seam;
         single_seam_ = seam && view.layout == Layout::Single;
         if (!single_seam_) seam_fit_.reset();
         else if (count_game_frame && ffcc_union_have_good && !seam_set_by_test()) seam_fit_.frame(ffcc_union_ytop);
@@ -4269,6 +4270,7 @@ private:
     ntr::MiniMapFade mini_fade_;     // Single: how strongly its minimap shows
     ntr::MiniMapFade hint_fade_;     // ... and its key hints
     bool single_far_ = false;        // ... the opening or the title, one camera from further off
+    bool one_cam_up_ = false;         // two-screen 3D is one picture, whatever the layout
     bool single_seam_ = false;       // the Single layout's one camera is up
     ntr::TitleEase title_ease_{ntr::kTitleViewST, ntr::kTitleLogoViewST};      // the opening's view, and the title's once its logo is up
     ntr::SeamFit seam_fit_;          // ...its framing, fitted to the scene

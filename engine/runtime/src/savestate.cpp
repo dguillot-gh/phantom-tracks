@@ -16,6 +16,7 @@
 #include "Savestate.h"
 #include "arm7core.hpp"
 #include "context_search.hpp"
+#include "gx_hook.hpp"
 #include "ntr/nitro.h"
 #include "runtime_internal.hpp"
 #include "sched_owner.hpp"
@@ -218,9 +219,25 @@ void RuntimeImpl::try_save_state(u32 next_ctx) {
     w.u32v(next_ctx);
     w.u32v(u32(fixups.size()));
     for (const Fixup& x : fixups) w.u32v(x.ctx), w.u32v(x.slot);
+    // The textures a scene still uses in slots whose memory was taken away (gx_hook.hpp, FfccTexKept). After the rest: a
+    // build that does not know them reads the state all the same.
+    std::vector<u8> kept;
+    u32 kept_slots = 0;
+    for (u32 i = 0; i < 4; i++) {
+        if (nds->GPU.VRAMMap_Texture[i] || !melonDS::FfccTexKeptOn[i]) continue;
+        kept_slots |= 1u << i;
+        kept.insert(kept.end(), melonDS::FfccTexKept[i], melonDS::FfccTexKept[i] + sizeof melonDS::FfccTexKept[i]);
+    }
 
     // (all by value: it may run on another thread, later)
-    auto file = [st, rt = std::move(rt), flags = state_flags_, id = cart_id()] {
+    auto file = [st, rt = std::move(rt), kept = std::move(kept), kept_slots, flags = state_flags_, id = cart_id()]() mutable {
+        if (kept_slots) {
+            Writer k{rt};
+            const std::vector<u8> packed = pack(kept.data(), kept.size());
+            k.u32v(kept_slots), k.u32v(u32(packed.size()));
+            rt.insert(rt.end(), packed.begin(), packed.end());
+            kept_slots = 0;  // (asked twice, it is there already)
+        }
         std::vector<u8> out;
         Writer o{out};
         o.u32v(kStateMagic);
@@ -319,6 +336,20 @@ bool RuntimeImpl::load_state_now(std::string& error) {
         fixups.emplace_back(ctx, r.u32v());
     }
     if (!r.ok) fatal("save state: the runtime's part is cut short (the console was loaded already)");
+    std::memset(melonDS::FfccTexKeptOn, 0, sizeof melonDS::FfccTexKeptOn);
+    if (r.at < r.n) {
+        const u32 slots = r.u32v(), len = r.u32v();
+        std::vector<u8> kept;
+        size_t at = 0;
+        if (r.ok && len <= r.n - r.at && unpack(r.p + r.at, len, kept))
+            for (u32 i = 0; i < 4; i++) {
+                constexpr size_t n = sizeof melonDS::FfccTexKept[0];
+                if (!(slots & (1u << i)) || at + n > kept.size()) continue;
+                std::memcpy(melonDS::FfccTexKept[i], kept.data() + at, n);
+                melonDS::FfccTexKeptOn[i] = true;
+                at += n;
+            }
+    }
 
     // melonDS's clock is in the state's ARM9 speed: convert it to the one in use.
     nds->ARM9ClockShift = shift;

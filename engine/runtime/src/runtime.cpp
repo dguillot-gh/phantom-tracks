@@ -1039,35 +1039,58 @@ bool RuntimeImpl::overlay_resident(const NtrOverlayInfo& ov) {
     return true;
 }
 
+// Whether the part of `ov` that holds `target` is still in memory under a shorter overlay loaded over the rest: the
+// probe words that differ are all in overlays that are resident and do not reach `target`, and two others match.
+bool RuntimeImpl::overlay_part_resident(const NtrOverlayInfo& ov, u32 target) {
+    u32 matched = 0;
+    for (u32 i = 0; i < ov.nprobes; i++) {
+        const u32 at = ov.probe_addr[i];
+        if (ntr_rd32(&cpu, at) == ov.probe_val[i]) {
+            matched++;
+            continue;
+        }
+        bool covered = false;
+        for (const NtrOverlayInfo* o : overlays_by_id_)
+            if (o && o != &ov && o->nprobes && at - o->base < o->size && (target & ~1u) - o->base >= o->size && overlay_resident(*o)) {
+                covered = true;
+                break;
+            }
+        if (!covered) return false;
+    }
+    return matched >= 2;
+}
+
 const NtrFuncEntry* RuntimeImpl::lookup(u32 target) {
     for (const NtrOverlayInfo* ov : interpreted_)
         if ((target & ~1u) - ov->base < ov->size && overlay_resident(*ov)) return nullptr;
     auto it = functions_.find(target);
     if (it == functions_.end()) return nullptr;
     const auto& cands = it->second;
-    if (cands.size() == 1) {
-        // A function of one overlay only: still only if that overlay is the one in memory. Overlays share run
-        // addresses, so another one may be resident with real code there that the recompiler has no entry for; it is
-        // then interpreted. (Dragon Quest IX: a call to 021d8e1c ran overlay 29's "function" there, which is data,
-        // while another overlay of the 021d8a40 slot was loaded.)
-        const NtrFuncEntry* e = cands[0];
-        if (e->module >= NTR_MODULE_OVERLAY(0)) {
-            const u32 id = e->module - NTR_MODULE_OVERLAY(0);
-            if (id < overlays_by_id_.size() && overlays_by_id_[id] && !overlay_resident(*overlays_by_id_[id])) return nullptr;
-        }
-        return e;
-    }
-    // A resident overlay (or code region copied over static code) wins over the static module beneath it.
+    const auto overlay_of = [&](const NtrFuncEntry* e) -> const NtrOverlayInfo* {
+        const u32 id = e->module - NTR_MODULE_OVERLAY(0);
+        return id < overlays_by_id_.size() ? overlays_by_id_[id] : nullptr;
+    };
+    // A resident overlay (or code region copied over static code) wins over the static module beneath it. A function of
+    // one overlay only counts, too, only if that overlay is the one in memory. Overlays share run addresses, so another
+    // one may be resident with real code there that the recompiler has no entry for; it is then interpreted. (Dragon
+    // Quest IX: a call to 021d8e1c ran overlay 29's "function" there, which is data, while another overlay of the
+    // 021d8a40 slot was loaded.)
     const NtrFuncEntry* fixed = nullptr;
     for (const NtrFuncEntry* e : cands) {
         if (e->module < NTR_MODULE_OVERLAY(0)) {
             fixed = e;
             continue;
         }
-        u32 id = e->module - NTR_MODULE_OVERLAY(0);
-        if (id < overlays_by_id_.size() && overlays_by_id_[id] && overlay_resident(*overlays_by_id_[id])) return e;
+        const NtrOverlayInfo* ov = overlay_of(e);
+        if (ov ? overlay_resident(*ov) : cands.size() == 1) return e;
     }
-    return fixed;
+    if (fixed) return fixed;
+    // Phantom Hourglass's last fight calls into the end of overlay 40 with the shorter overlay 39 loaded over its start.
+    // (Interpreted, the message code there was slow, and what it calls ran without its hooks: the speech bubbles were
+    // empty with HD text on.)
+    for (const NtrFuncEntry* e : cands)
+        if (const NtrOverlayInfo* ov = overlay_of(e); ov && overlay_part_resident(*ov, target)) return e;
+    return nullptr;
 }
 
 void RuntimeImpl::call(u32 target) {
