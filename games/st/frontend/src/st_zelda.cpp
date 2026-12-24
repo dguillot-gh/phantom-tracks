@@ -203,6 +203,12 @@ Icons find_icons(const std::vector<ntr::ObjRect>& objs) {
     return out;
 }
 
+bool icon_sprite(const ntr::ObjRect& o) {
+    if (o.x1 > 64 || o.y0 < 112) return false;
+    const int tile = o.a2 & 0x3FF;
+    return tile == 0x133 || (tile >= 0x170 && tile <= 0x17F) || (tile >= 0x1A3 && tile <= 0x1B6);  // the face, Call, the ring
+}
+
 Steer& steer() {
     static Steer s;
     return s;

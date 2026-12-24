@@ -240,6 +240,14 @@ int main() {
         CHECK(std::fabs(a.view_box.cx() - 26) < 0.5f && std::fabs(a.call_box.cy() - 128) < 0.5f);
         CHECK(icons(true, false).on_her && !icons(true, false).call);
         CHECK(!z::find_icons({obj(0, 150, 64, 32, 1, 3, 2)}).view);
+        // Sliding in from the left edge they are known by their pictures.
+        ntr::ObjRect s = obj(-16, 156, 32, 32, 0, 2, 12);
+        s.a2 = 0xC133;
+        CHECK(z::icon_sprite(s));
+        s.a2 = 0xC199;
+        CHECK(!z::icon_sprite(s));
+        s.a2 = 0xC133, s.x0 = 100, s.x1 = 132;
+        CHECK(!z::icon_sprite(s));
     }
 
     // Free move: a press hands the stick to her (the view turned to her); pushed, a short path starts her walk and

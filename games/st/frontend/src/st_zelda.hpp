@@ -128,6 +128,9 @@ struct Icons {
     Box view_box, call_box;
 };
 Icons find_icons(const std::vector<ntr::ObjRect>& objs);
+// One of those icons' sprites by its picture, wherever it is as they slide in or out at the left edge (find_icons knows
+// them only in place). USA release.
+bool icon_sprite(const ntr::ObjRect& o);
 
 // What the frontend steers and the step hook reads (the game thread: on_frame and the hooks).
 struct Steer {

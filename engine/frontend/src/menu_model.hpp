@@ -104,8 +104,8 @@ struct MenuState {
     bool button_text_rules = true;
     // Both games: buttons and keys shown as icons instead of their names (button_icons.hpp).
     bool button_icons = true;
-    // Spirit Tracks: Phantom Zelda's controls (st_zelda.hpp): 0 Drawn path (the DS's), 1 Free move; zelda_ok: the USA
-    // release (else the row is greyed and stays on Drawn path).
+    // Spirit Tracks: Phantom Zelda's controls (st_zelda.hpp): 0 Drawn path (the DS's), 1 Free move, 2 Direct
+    // (phantom_control.hpp); zelda_ok: the USA release (else the row is greyed and stays on Drawn path).
     int zelda_move = 0;
     bool zelda_ok = false;
     int aim_mode = 0;  // Item aiming: 0 Item-aware (item_aim.hpp), 1 the Classic pointer for items too

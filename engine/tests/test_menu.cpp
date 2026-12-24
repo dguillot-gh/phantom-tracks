@@ -615,13 +615,15 @@ void carried_rows() {
         d.zelda_ok = true;
         const MenuRow* r = find(d, kRowZeldaMove);
         CHECK(r && r->label == "Phantom Zelda controls" && r->section == "PHANTOM ZELDA" && r->usable() && r->chosen == 0);
-        CHECK(r->choices.size() == 2 && r->choices[0] == "Drawn path (DS)" && r->choices[1] == "Free move");
+        CHECK(r->choices.size() == 3 && r->choices[0] == "Drawn path (DS)" && r->choices[1] == "Free move" && r->choices[2] == "Direct");
         CHECK(row_of(build_rows(d, MenuTab::Game, MenuPage::Main), kRowZeldaMove));
         CHECK(choose_row(kRowZeldaMove, 1, d) == MenuResult::Changed && d.zelda_move == 1);
         CHECK(find(d, kRowZeldaMove)->chosen == 1);
+        CHECK(choose_row(kRowZeldaMove, 2, d) == MenuResult::Changed && d.zelda_move == 2 && find(d, kRowZeldaMove)->chosen == 2);
+        CHECK(choose_row(kRowZeldaMove, 1, d) == MenuResult::Changed && d.zelda_move == 1);
         d.zelda_ok = false;  // (Europe: the DS's stylus; the setting is kept for a USA ROM)
         r = find(d, kRowZeldaMove);
-        CHECK(r && r->chosen == 0 && r->enabled[0] && !r->enabled[1] && !r->reason.empty());
+        CHECK(r && r->chosen == 0 && r->enabled[0] && !r->enabled[1] && !r->enabled[2] && !r->reason.empty());
         CHECK(choose_row(kRowZeldaMove, 1, d) == MenuResult::None && d.zelda_move == 1);
         // The Zelda key: the Keyboard keys page, after Blow and Lid; it swaps with a key already in use.
         const std::vector<MenuRow> keys = build_rows(d, MenuTab::Controls, MenuPage::KeyboardKeys);

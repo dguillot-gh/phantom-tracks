@@ -907,9 +907,9 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
                         Kind::Toggle, int(Category::Controls), "The switch key picks the next fork's way ahead", "queued_switches"});
     }
     if (game_id.empty() || game_id == "st")
-        opts.push_back({"Phantom Zelda", {"Drawn path (DS)", "Free move"},
-                        std::clamp(std::atoi(get("zelda_move", "0").c_str()), 0, 1), {}, Kind::Stepper,
-                        int(Category::Game), "Zelda key + stick: draw her path, or walk her (USA release)", "zelda_move"});
+        opts.push_back({"Phantom Zelda", {"Drawn path (DS)", "Free move", "Direct"},
+                        std::clamp(std::atoi(get("zelda_move", "0").c_str()), 0, 2), {}, Kind::Stepper,
+                        int(Category::Game), "Draw her path, walk her, or Direct: every order on buttons (USA release)", "zelda_move"});
     if (game_id.empty() || game_id == "st") {
         opts.push_back({"Spirit Flute Auto Duet", {"Off", "On"}, is_on(get("auto_duet", "0")) ? 1 : 0, {}, Kind::Toggle,
                         int(Category::Game), "Plays your part of the Lokomo duets", "auto_duet"});

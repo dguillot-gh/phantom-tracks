@@ -2,6 +2,7 @@
 #include "stb_truetype.h"
 
 #include "st_text.hpp"
+#include "st_zelda.hpp"
 #include "st_hooks.hpp"
 
 #include <algorithm>
@@ -93,6 +94,7 @@ std::vector<TextBox> g_box_visible[2];   // ... as shown, by screen layer
 std::vector<TextBox> g_line_pending[2];  // the lines of text in them, by 2D engine (text_lines)
 std::vector<TextBox> g_line_visible[2];  // ... as shown, by screen layer
 std::atomic<bool> g_objs_on{false};        // set_touch_objs
+std::atomic<bool> g_hide_zelda{false};     // hide_zelda_icons
 std::vector<ntr::ObjRect> g_obj_visible[2];  // the sprites shown, by screen layer (touch_objs) ...
 uint32_t g_obj_seq[2] = {0, 0};              // ... and their snapshot's number
 TextBox g_top_bubble{0, 0, 0, 0};            // the top screen's speech bubble, empty when none (top_speech_bubble)
@@ -352,6 +354,7 @@ bool top_speech_bubble(TextBox& out) {
     return out.x1 > out.x0;
 }
 
+void hide_zelda_icons(bool hide) { g_hide_zelda.store(hide); }
 void set_touch_objs(bool on) {
     if (g_objs_on.exchange(on) == on || on) return;
     std::lock_guard<std::mutex> lock(g_mutex);  // (off: nothing kept that a later look could take as now)
@@ -629,6 +632,29 @@ extern "C" void st_text_obj_draw(NtrCpu* c) {
     }
 }
 
+// The sprites the game is about to show, out of its OAM manager (NNSG2dOamManagerInstance): +0x00 the lists by priority,
+// 0x18 bytes each, +0x0C how many; a list's sprites at +0x08, its affine ones at +0x0C; a sprite: its attributes 0
+// and 1, attribute 2 at +0x04, the next at +0x0C. Zelda's two icons among them are hidden.
+static void hide_zelda_sprites(NtrCpu* c, uint32_t mgr) {
+    const auto ram = [](uint32_t a) { return a >= 0x02000000u && a < 0x02400000u && !(a & 3); };
+    static thread_local std::vector<uint32_t> at;
+    static thread_local std::vector<ntr::ObjRect> objs;
+    at.clear(), objs.clear();
+    const uint32_t lists = ntr_rd32(c, mgr), count = ntr_rd16(c, mgr + 0x0C);
+    if (!ram(lists) || count > 256) return;
+    for (uint32_t i = 0; i < count; i++)
+        for (const uint32_t head : {8u, 12u})
+            for (uint32_t n = ntr_rd32(c, lists + i * 0x18 + head), left = 256; ram(n) && left; n = ntr_rd32(c, n + 0x0C), left--)
+                if (ntr::ObjRect r; ntr::obj_rect(ntr_rd16(c, n), ntr_rd16(c, n + 2), ntr_rd16(c, n + 4), r)) at.push_back(n), objs.push_back(r);
+    const st::zelda::Icons icons = st::zelda::find_icons(objs);
+    const auto in = [](const st::zelda::Box& b, const ntr::ObjRect& r) { return r.x0 >= b.x0 && r.x1 <= b.x1 && r.y0 >= b.y0 && r.y1 <= b.y1; };
+    for (size_t k = 0; k < objs.size(); k++)
+        if (st::zelda::icon_sprite(objs[k]) || (icons.view && in(icons.view_box, objs[k])) ||
+            (icons.call && in(icons.call_box, objs[k])) ||
+            (icons.view && objs[k].x1 <= 6 && objs[k].y1 > icons.view_box.y0))  // (the last: their black backing, at the screen's edge)
+            ntr_wr16(c, at[k], uint16_t((ntr_rd16(c, at[k]) & ~0x0300u) | 0x0200u));
+}
+
 // Main 0x02009B18 (before): func_02009b18(oam_mgr), Phantom Hourglass's NNS_G2dApplyOamManagerToProxy (matched by
 // its code), called with each engine's OAM manager after the frame's OBJs are placed.
 // Commits each 2D engine's pending HD text list at exact OAM flush time and resolves live OBJ palette & brightness.
@@ -648,6 +674,7 @@ extern "C" void st_text_oam_flush(NtrCpu* c) {
     // POWCNT1 bit 15: 1 => Engine A on top screen (layer 0); 0 => Engine A on bottom screen (layer 1).
     const bool swap = ((ntr_rd32(c, st::kPowCnt1) >> 15) & 1u) != 0;
     const int layer = (engine == 0) ? (swap ? 0 : 1) : (swap ? 1 : 0);
+    if (layer == 1 && st::g_hide_zelda.load(std::memory_order_relaxed)) hide_zelda_sprites(c, c->r[0]);
 
     std::lock_guard<std::mutex> lock(st::g_mutex);
     auto& pending = st::g_pending[engine];

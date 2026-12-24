@@ -1128,9 +1128,9 @@ final class GameMenu {
             toggleRow(list, "flute.blow", null, pad.autoBlow(), pad::setAutoBlow);
             toggleRow(list, "flute.duet", null, pad.autoDuet(), pad::setAutoDuet);
             // Phantom Zelda (st_zelda.hpp; the ZELDA button on the touch screen): the USA release's only
-            final int zm = eur ? 0 : Math.max(0, Math.min(1, prefs.getInt("zelda_move", 0)));
-            final Item zelda = choiceRow(list, "zelda.move", null, new String[] {"Drawn path (DS)", "Free move"}, zm,
-                    new boolean[] {true, !eur}, i -> {
+            final int zm = eur ? 0 : Math.max(0, Math.min(2, prefs.getInt("zelda_move", 0)));
+            final Item zelda = choiceRow(list, "zelda.move", null,
+                    new String[] {"Drawn path (DS)", "Free move", "Direct"}, zm, new boolean[] {true, !eur, !eur}, i -> {
                         if (eur) return;
                         prefs.edit().putInt("zelda_move", i).apply();
                         NativeInput.nativeSetZeldaMove(i);

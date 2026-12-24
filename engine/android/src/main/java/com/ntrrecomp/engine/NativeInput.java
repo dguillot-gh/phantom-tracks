@@ -157,8 +157,8 @@ public final class NativeInput {
     public static native void nativeSetRumble(boolean on);
     public static native void nativeSetActionPrompt(boolean on);
     public static native void nativeSetPromptStyle(int style);  // ScopedPrefs.PROMPT_STYLE_NAMES
-    // Spirit Tracks: Phantom Zelda (st_zelda.hpp): the setting (0 Drawn path, 1 Free move), the ZELDA button held,
-    // and what the key does now (0: she is not there; else 1 + the steering, pad_input.hpp).
+    // Spirit Tracks: Phantom Zelda (st_zelda.hpp): the setting (0 Drawn path, 1 Free move, 2 Direct), the ZELDA button
+    // held, and what the key does now (0: she is not there; else 1 + the steering, pad_input.hpp).
     public static native void nativeSetZeldaMove(int mode);
     public static native void nativeSetZeldaKey(boolean held);
     public static native int nativeZeldaHud();

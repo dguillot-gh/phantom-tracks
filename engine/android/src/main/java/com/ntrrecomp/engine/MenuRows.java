@@ -138,7 +138,8 @@ final class MenuRows {
                         + "the same switch.", false, ST, "");
         add("zelda.move", GAME, MAIN, "PHANTOM ZELDA", "Phantom Zelda controls", CHOICE,
                 "The Zelda key (or a controller's LT) with the stick: Drawn path draws her path, Free move hands "
-                        + "her the stick. A tap turns the view; held, it calls her.", false, ST, "");
+                        + "her the stick. A tap turns the view; held, it calls her. Direct swaps to her with a tap, "
+                        + "with every order on buttons, keys or the mouse.", false, ST, "");
 
         // ---- DISPLAY
         add("display.screen", DISPLAY, "SCREENS", "Screen", CHOICE,

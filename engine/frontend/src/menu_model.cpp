@@ -294,15 +294,17 @@ void game_rows(const MenuState& s, std::vector<MenuRow>& out) {
                                 "En un dueto con un Lokomo, la Flauta Terrenal toca tu parte sola.")));
         // Phantom Zelda (st_zelda.hpp; the Zelda key is on the Keyboard keys page): the USA release's only.
         r = choice(kRowZeldaMove, "zelda.move", "Phantom Zelda controls",
-                   {tr("Drawn path (DS)", "Ruta trazada (DS)"), tr("Free move", "Movimiento libre")},
-                   s.zelda_ok ? std::clamp(s.zelda_move, 0, 1) : 0,
+                   {tr("Drawn path (DS)", "Ruta trazada (DS)"), tr("Free move", "Movimiento libre"), tr("Direct", "Directo")},
+                   s.zelda_ok ? std::clamp(s.zelda_move, 0, 2) : 0,
                    tr("The Zelda key (or a controller's LT) with the stick: Drawn path draws her path, Free move "
-                      "hands her the stick. A tap turns the view; held, it calls her.",
+                      "hands her the stick. A tap turns the view; held, it calls her. Direct swaps to her with a "
+                      "tap, with every order on buttons, keys or the mouse.",
                       "La tecla Zelda (o LT en el mando) con la palanca: Ruta trazada dibuja su camino, "
-                      "Movimiento libre le pasa la palanca. Un toque gira la cámara; mantenida, la llama."));
+                      "Movimiento libre le pasa la palanca. Un toque gira la cámara; mantenida, la llama. Directo cambia "
+                      "a ella con un toque, con todas las órdenes en botones, teclas o ratón."));
         r.section = "PHANTOM ZELDA";
         if (!s.zelda_ok) {
-            r.enabled = {true, false};
+            r.enabled = {true, false, false};
             r.reason = tr("USA release only: the DS's stylus on this Europe ROM.",
                           "Solo edición EE. UU.: el lápiz de la DS en esta ROM europea.");
         }
@@ -1236,7 +1238,7 @@ MenuResult choose_row(int id, int c, MenuState& s) {
         case kRowTwoScreen: (s.layout == Layout::Single ? s.single_one_camera : s.one_camera) = c == 1; break;
         case kRowZeldaMove:
             if (!s.zelda_ok) return MenuResult::None;
-            s.zelda_move = c == 1 ? 1 : 0;
+            s.zelda_move = std::clamp(c, 0, 2);
             break;
         default: return MenuResult::None;
     }

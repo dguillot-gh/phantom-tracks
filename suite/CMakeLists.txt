@@ -146,7 +146,7 @@ if(ANDROID)
 
   add_library(st_main SHARED
     ${ST_DIR}/frontend/src/main.cpp ${ST_DIR}/frontend/src/st_game.cpp ${ST_DIR}/frontend/src/st_hooks.cpp ${ST_DIR}/frontend/src/st_warp.cpp
-    ${ST_DIR}/frontend/src/st_stick.cpp ${ST_DIR}/frontend/src/st_pad.cpp ${ST_DIR}/frontend/src/st_prompt.cpp ${ST_DIR}/frontend/src/st_zelda.cpp ${ST_DIR}/frontend/src/st_fast_travel.cpp ${ST_DIR}/frontend/src/st_fast_travel_hook.cpp ${NTR_ENGINE_SRC}/fast_travel.cpp ${ST_DIR}/frontend/src/st_showcase.cpp ${ST_DIR}/frontend/src/st_showcase_draw.cpp ${ST_DIR}/frontend/src/st_showcase_art.cpp ${ST_DIR}/frontend/src/st_text.cpp
+    ${ST_DIR}/frontend/src/st_stick.cpp ${ST_DIR}/frontend/src/st_pad.cpp ${ST_DIR}/frontend/src/st_prompt.cpp ${ST_DIR}/frontend/src/st_zelda.cpp ${NTR_ENGINE_DIR}/remaster/src/phantom_control.cpp ${NTR_ENGINE_DIR}/../backends/melonds/src/phantom_zelda_st.cpp ${ST_DIR}/frontend/src/st_fast_travel.cpp ${ST_DIR}/frontend/src/st_fast_travel_hook.cpp ${NTR_ENGINE_SRC}/fast_travel.cpp ${ST_DIR}/frontend/src/st_showcase.cpp ${ST_DIR}/frontend/src/st_showcase_draw.cpp ${ST_DIR}/frontend/src/st_showcase_art.cpp ${ST_DIR}/frontend/src/st_text.cpp
     ${ST_DIR}/frontend/src/st_actions.cpp ${ST_DIR}/frontend/src/st_aim.cpp ${ST_DIR}/frontend/src/st_dev.cpp ${ST_DIR}/frontend/src/st_scenes.cpp ${NTR_ENGINE_SRC}/bmg_text.cpp ${ST_DIR}/frontend/src/st_dialogue.cpp ${ST_DIR}/frontend/src/st_dialogue_rules.cpp ${NTR_ENGINE_SRC}/dev_menu.cpp ${NTR_ENGINE_SRC}/save_sink.cpp ${NTR_ENGINE_SRC}/dev_save.cpp ${NTR_ENGINE_SRC}/dev_states.cpp
     ${ST_DIR}/frontend/src/st_train.cpp
     ${ST_DIR}/frontend/src/st_rail_route.cpp
@@ -157,7 +157,7 @@ if(ANDROID)
     ${NTR_ENGINE_SRC}/gles_compat.cpp ${NTR_ENGINE_SRC}/log_file.cpp ${NTR_ENGINE_SRC}/perf_log.cpp
     ${NTR_ENGINE_SRC}/cpu_info.cpp ${NTR_ENGINE_SRC}/button_map.cpp ${NTR_ENGINE_SRC}/touch_seq.cpp ${NTR_ENGINE_SRC}/quick_wheel.cpp ${NTR_ENGINE_SRC}/quick_wheel_draw.cpp ${NTR_ENGINE_SRC}/aim_hud.cpp ${NTR_ENGINE_SRC}/cannon_aim.cpp ${NTR_ENGINE_SRC}/stroke.cpp ${NTR_ENGINE_SRC}/item_aim.cpp ${NTR_ENGINE_SRC}/vehicle_input.cpp ${NTR_ENGINE_SRC}/touch_zones.cpp ${NTR_ENGINE_SRC}/vehicle_binds.cpp
   )
-  target_include_directories(st_main PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/st_gen ${ST_DIR}/frontend/src ${NTR_ENGINE_SRC} ${NTR_ENGINE_DIR}/third_party/stb)
+  target_include_directories(st_main PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/st_gen ${ST_DIR}/frontend/src ${NTR_ENGINE_SRC} ${NTR_ENGINE_DIR}/remaster/src ${NTR_ENGINE_DIR}/../backends/melonds/src ${NTR_ENGINE_DIR}/third_party/stb)
   target_compile_options(st_main PRIVATE -O2)
   target_link_libraries(st_main PRIVATE ntr_runtime ntr_common SDL3::SDL3-static android log EGL
                         "$<LINK_GROUP:RESCAN,ntr_runtime,melonds_core>")

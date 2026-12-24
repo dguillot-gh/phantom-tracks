@@ -60,6 +60,8 @@ void text_lines(int layer, std::vector<TextBox>& out);
 // the touch menus' selector knows the game's menu bars by them (menu_select.hpp, st_menus.hpp). Read only while
 // set_touch_objs(true) (a controller and the setting on). `seq`: the snapshot's number, new with each flush.
 void set_touch_objs(bool on);
+// Phantom Zelda's view and Call icons on the touch screen are not drawn (her Direct control on one screen).
+void hide_zelda_icons(bool hide);
 void touch_objs(int layer, std::vector<ntr::ObjRect>& out, uint32_t& seq);
 
 // Two-screen 3D (main.cpp): while the game draws its 3D on the top and bottom screens on alternate frames, each screen

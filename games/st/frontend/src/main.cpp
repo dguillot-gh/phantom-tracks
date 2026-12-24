@@ -19,7 +19,7 @@
 //                        [--fullscreen] [--unpaced] [--module M] [--read-only-save] [--renderer software|compute|opengl]
 //                        [--scale 2|4|6|8] [--continue] [--wide] [--wide21] [--wide1610] [--textures off|smooth|xbr2|xbr3|xbr4|hq2|hq3|hq4]
 //                        [--fixes 0-3] [--hd-text] [--language auto|en|fr|de|it|es] [--setup] [--no-launcher]
-//                        [--pad-mode auto|controller|touch] [--virtual-stylus off|fallback|always] [--interpolate] [--frame-rate off|60|120|144|165|240] [--fps-probe] [--gx-probe] [--gx-check] [--gx-dump-at-frame N]
+//                        [--pad-mode auto|controller|touch] [--zelda-move path|free|direct] [--virtual-stylus off|fallback|always] [--interpolate] [--frame-rate off|60|120|144|165|240] [--fps-probe] [--gx-probe] [--gx-check] [--gx-dump-at-frame N]
 //                        [--dev] [--load-state FILE]
 // --dev (or dev=1 in settings.ini, or the launcher's Dev menu option): the developer-only rows on the menu's Dev
 // category, shared with Phantom Hourglass (dev_menu.hpp; this game's side is st_dev.cpp): the test state library
@@ -31,6 +31,7 @@
 // --virtual-stylus: the Virtual stylus setting for this run (input_mode.hpp).
 // --pad-mode: the Controls setting for this run (a scripted test starts from the defaults, Auto, which uses Button
 // actions' pointer only while a controller is connected; controller: the script's D-pad and A drive the pointer).
+// --zelda-move: the Phantom Zelda setting for this run (path, free or direct; a scripted test starts from Drawn path).
 // --interpolate: the 3D at 60 fps, blended between the game's 30 Hz scenes (runtime/src/gx_stream.cpp). The probes
 // (testing, docs/TESTING.md) log how often a new 3D scene comes, how well consecutive scenes match and how many were
 // interpolated or cut (--gx-probe), whether replaying a scene gives the real polygon list (--gx-check, which turns
@@ -118,6 +119,7 @@
 #include "st_showcase.hpp"
 #include "st_showcase_art.hpp"
 #include "st_showcase_draw.hpp"
+#include "phantom_zelda_st.hpp"
 #include "st_zelda.hpp"
 #include "continue_capture.hpp"
 #include "png.hpp"
@@ -408,7 +410,7 @@ struct Settings {
     int train = 7;         // the train's controls (st_train.hpp), bits: 1 on, 2 the reverse detent, 4 queued switches
     bool auto_duet = false;  // the Spirit Flute plays the player's part of a Lokomo duet (st_hooks.hpp)
     bool auto_blow = true;   // holding the flute's pipes blows by itself (st_hooks.hpp): no microphone needed
-    int zelda_move = 0;      // Phantom Zelda (st_zelda.hpp): 0 Drawn path (the DS's), 1 Free move
+    int zelda_move = 0;      // Phantom Zelda (st_zelda.hpp): 0 Drawn path (the DS's), 1 Free move, 2 Direct (phantom_control.hpp)
     ntr::ButtonMap buttons = ntr::default_button_map();  // the pad editor's map (button_map.hpp)
     // The train's own buttons and keys (vehicle_binds.hpp; the launcher's Controller Mapping, Train): while it runs they
     // are the train's, not the DS buttons the On foot map makes them.
@@ -510,7 +512,7 @@ Settings load_settings(const fs::path& p) {
         else if (k == "train_controls") s.train = (s.train & ~1) | (v == "1" ? 1 : 0);
         else if (k == "auto_duet") s.auto_duet = v == "1";
         else if (k == "auto_blow") s.auto_blow = v == "1";
-        else if (k == "zelda_move") s.zelda_move = std::clamp(std::atoi(v.c_str()), 0, 1);
+        else if (k == "zelda_move") s.zelda_move = std::clamp(std::atoi(v.c_str()), 0, 2);
         else if (k == "reverse_detent") s.train = (s.train & ~2) | (v == "1" ? 2 : 0);
         else if (k == "queued_switches") s.train = (s.train & ~4) | (v == "1" ? 4 : 0);
         else if (k == "pad_mode") s.pad_mode = std::clamp(std::atoi(v.c_str()), 0, 2);
@@ -667,6 +669,7 @@ ntr::VideoSettings video_for(const Settings& s) {
 
 // ---- --input-script: scripted input and screenshots for unattended tests --------------------------------------------
 //   <frame> press A+Up [frames]   <frame> touch x,y [frames]   <frame> blow [frames]   <frame> shot file.png
+//   <frame> rclick x,y [frames]   (the right mouse button, over the touch screen)   <frame> rstick x,y [frames]   (-100..100)
 //   <frame> shout [frames]   <frame> lid [frames]   (the lid closed for that many frames, default 30, then open)
 //   <frame> savestate N   <frame> loadstate N   <frame> quit
 //   <frame> devstate save|load   (a dev state, dev_states.hpp: a quick save, and the newest one back)
@@ -675,6 +678,8 @@ struct ScriptStep {
     uint64_t frame = 0, frames = 4;
     uint32_t buttons = 0;
     int tx = -1, ty = -1;
+    int mx = 0, my = 0, rx = 0, ry = 0;  // rclick, rstick
+    bool mouse = false;
     std::string shot;
     int go_to[3] = {-1, 0, 0};  // goto SCENE ROOM SPAWN: the game's own warp at once (st_warp.hpp)
     bool map = false;   // map: the Single layout's map key (the map looked at, and back)
@@ -689,8 +694,10 @@ struct ScriptStep {
     double autosave = -1;  // autosave SECONDS
 };
 
-// (a script's "press padup" and so on: a controller's own D-pad, 16 bits up from the DS's; "press lt": its LT)
-constexpr uint32_t kScriptPadDpad = (ntr::KeyUp | ntr::KeyDown | ntr::KeyLeft | ntr::KeyRight) << 16, kScriptLt = 1u << 30;
+// (a script's "press padup" and so on: a controller's own D-pad, 16 bits up from the DS's; "press lt": its LT; and
+// Phantom Zelda's Direct keys: "press zkey", "shift" and "call", the keyboard's R, left Shift and G)
+constexpr uint32_t kScriptPadDpad = (ntr::KeyUp | ntr::KeyDown | ntr::KeyLeft | ntr::KeyRight) << 16, kScriptLt = 1u << 30,
+                   kScriptZelda = 1u << 29, kScriptShift = 1u << 28, kScriptCall = 1u << 27;
 
 uint32_t button_bit(std::string name) {
     for (char& c : name) c = char(std::tolower(static_cast<unsigned char>(c)));
@@ -698,7 +705,8 @@ uint32_t button_bit(std::string name) {
         {"a", ntr::KeyA}, {"b", ntr::KeyB}, {"x", ntr::KeyX}, {"y", ntr::KeyY}, {"l", ntr::KeyL}, {"r", ntr::KeyR},
         {"start", ntr::KeyStart}, {"select", ntr::KeySelect}, {"up", ntr::KeyUp}, {"down", ntr::KeyDown},
         {"left", ntr::KeyLeft}, {"right", ntr::KeyRight}, {"padup", ntr::KeyUp << 16}, {"paddown", ntr::KeyDown << 16},
-        {"padleft", ntr::KeyLeft << 16}, {"padright", ntr::KeyRight << 16}, {"lt", kScriptLt}};
+        {"padleft", ntr::KeyLeft << 16}, {"padright", ntr::KeyRight << 16}, {"lt", kScriptLt}, {"zkey", kScriptZelda},
+        {"shift", kScriptShift}, {"call", kScriptCall}};
     const auto it = kBits.find(name);
     return it == kBits.end() ? 0 : it->second;
 }
@@ -754,6 +762,13 @@ bool load_script(const fs::path& p, std::vector<ScriptStep>& out, std::string& e
             s.map = true;
         } else if (cmd == "wshot") {
             std::getline(ss >> std::ws, s.wshot);
+        } else if (cmd == "rclick" || cmd == "rstick") {
+            ss >> arg;
+            s.mouse = cmd == "rclick";
+            if (std::sscanf(arg.c_str(), "%d,%d", s.mouse ? &s.mx : &s.rx, s.mouse ? &s.my : &s.ry) != 2)
+                return error = p.string() + ":" + std::to_string(n) + ": " + cmd + " needs x,y", false;
+            uint64_t frames;
+            if (ss >> frames) s.frames = frames;
         } else if (cmd == "press" || cmd == "touch") {
             ss >> arg;
             if (cmd == "press") {
@@ -812,6 +827,10 @@ struct Shared {
     std::atomic<bool> left_handed{false};  // the save in play: its Menu button is at the left (st::left_handed)
     std::atomic<int> zelda_move{0};
     std::atomic<bool> zelda_key{false}, zelda_pad_up{false}, zelda_lt{false};
+    std::atomic<bool> touch_only{false};  // the phone, with no controller in use
+    // ...and Direct's own keys: left Shift (her shield), G (Call; with Shift: Stay); she is there, so the right mouse
+    // button is hers.
+    std::atomic<bool> zelda_shift{false}, zelda_call{false}, zelda_mouse{false};
     std::atomic<uint32_t> train_buttons{0};       // the train's actions held (VehicleButton bits; the main loop, by train_map)
     ntr::VehicleTouchLink vtouch;                 // the vehicle's touch zones: the main loop's fingers (touch_zones.hpp)
     std::atomic<int> train_hud_gear{0}, train_hud_target{0}, train_hud_queued{0};
@@ -1029,7 +1048,7 @@ public:
         st::hd_text_reset(), st::dialogue::reset(), st::prompt::camera().reset();
         prompt_chooser_.reset(), prompt_ = {};
         shop_sel_.reset(), shop_reset(), menu_sel_.reset(), menu_yield_.reset();
-        zelda_.reset(), zelda_out_ = {}, zelda_here_ = false;
+        direct_reset(), zelda_.reset(), zelda_out_ = {}, zelda_here_ = false;
     }
 
     // Android, back from the background: the window has a new surface, and the presenter takes it (its old one is gone:
@@ -1090,6 +1109,7 @@ public:
         bool shout = live && s_.shout.load();
         // (a script's steps first, as in Phantom Hourglass: its buttons drive Button actions as a player's would)
         bool quit = false, pad_up = live && s_.pad_up.load();  // (a controller's D-pad Up)
+        script_mouse_ = false, script_rx_ = script_ry_ = 0;
         for (const ScriptStep& st : script_) {
             if (st.frame == f) {
                 if (st.quit) quit = true;
@@ -1110,6 +1130,8 @@ public:
                 if (st.tx >= 0) touching = true, tx = st.tx, ty = st.ty;
                 if (st.blow) blow = true;
                 if (st.shout) shout = true;
+                if (st.mouse) script_mouse_ = true, script_mx_ = st.mx, script_my_ = st.my;
+                if (st.rx || st.ry) script_rx_ = float(st.rx) / 100.0f, script_ry_ = float(st.ry) / 100.0f;
             }
         }
         // (the directions held on a controller's own D-pad and nowhere else: the stick walks Link, so not those)
@@ -1117,10 +1139,11 @@ public:
         if (!live) {
             pad_up = (pad_dpad & ntr::KeyUp) != 0;
             const auto own = [](uint32_t& b) { b = (b & 0xFFFFu) | (b & kScriptPadDpad) >> 16; };
-            script_lt_ = (held & kScriptLt) != 0;
+            script_lt_ = (held & kScriptLt) != 0, script_zelda_ = (held & kScriptZelda) != 0;
+            script_shift_ = (held & kScriptShift) != 0, script_call_ = (held & kScriptCall) != 0;
             own(held), own(held_buttons), own(pressed);
         }
-        const bool pad_up_down = pad_up && !last_pad_up_;  // (going down)
+        bool pad_up_down = pad_up && !last_pad_up_;  // (going down)
         last_pad_up_ = pad_up;
         const bool adv_key = live && s_.adventure_key.load(), adv_key_down = adv_key && !last_adv_key_;
         last_adv_key_ = adv_key;
@@ -1387,12 +1410,18 @@ public:
                 if (const float m = std::hypot(sx, sy); m > 1.0f) sx /= m, sy /= m;
             }
             zi.sx = sx, zi.sy = sy;
-            zi.key = usable && ((live && s_.zelda_key.load()) || zelda_up || lt);
+            zi.key = usable && ((live && s_.zelda_key.load()) || script_zelda_ || zelda_up || lt);
             zi.action = (held & ntr::KeyA) != 0, zi.slash = (held & ntr::KeyB) != 0;
             zi.touching = live && s_.touching.load();
             int lx = 0, ly = 0;
             zi.link_screen = st::link_on_screen(lx, ly), zi.link_x = float(lx), zi.link_y = float(ly);
-            zelda_out_ = zelda_.frame(mem, zi, seq_);
+            if (s_.zelda_move.load() == 2)
+                zelda_direct(mem, zi, {live, lt, zi.on && !item && !map_open() && !question_ && !choice_.active && !menu_.active &&
+                                                 !shop_.active && !overlay_input,
+                                       !train && !flute_active, cutscene},
+                             held, pressed, pad_dpad);
+            else
+                direct_reset(), zelda_out_ = zelda_.frame(mem, zi, seq_);
             zelda_here_ = zelda_out_.active;
             zelda_stands = zelda_out_.link_stands;
             if (zelda_out_.toast) s_.say(zelda_out_.toast);
@@ -1406,12 +1435,14 @@ public:
                              zelda_out_.viewed ? "hers" : "Link's", (unsigned long long)f);
             last_zelda_steering_ = zelda_out_.steering;
         }
+        if (phantom_out_.takes_dpad) pad_up_down = false;  // (D-pad Up with LT held: she stays)
         const int wide_extra = s_.wide_extra.load();
         const int wide_layer = s_.wide_layer.load();
         const int bot_extra = wide_layer != 0 ? wide_extra : 0;
         const bool flute = pointer_.shown() && flute_active;
         float stick_x = live ? float((overlay_input ? 0 : s_.pointer_stick_x.load())) / 1000.0f : 0.0f;
         float stick_y = live ? float((overlay_input ? 0 : s_.pointer_stick_y.load())) / 1000.0f : 0.0f;
+        if (phantom_out_.takes_camera) vraw_.rx = vraw_.ry = 0.0f;  // (the right stick chooses an eye)
         // The selector for a conversation's choices (choice_select.hpp): with a controller, Up / Down (the D-pad or
         // the stick) highlight an answer and A chooses it - the game sees a tap on it. In a conversation or a
         // cutscene, the answers on the touch screen and the question shown too (another text box). Its keys are neither the
@@ -2508,7 +2539,7 @@ public:
             st::hd_text_reset(), st::dialogue::reset(), st::prompt::camera().reset();
             prompt_chooser_.reset(), prompt_ = {};
             shop_sel_.reset(), shop_reset(), menu_sel_.reset(), menu_yield_.reset();
-            zelda_.reset(), zelda_out_ = {}, zelda_here_ = false;
+            direct_reset(), zelda_.reset(), zelda_out_ = {}, zelda_here_ = false;
             // (the train's controls start afresh, as the ship's: no gear, switch, shot or aim from before the load)
             train_.reset(), cannon_aim_.reset(), vehicle_.reset(), seq_.cancel(), travel_.cancel();
             cannon_shown_ = false, s_.cannon_active = false;
@@ -2546,7 +2577,120 @@ private:
         gl_->fill({px, py, w, h}, 0xC0000000u);
         gl_->text(px + pad, py + pad, size, s, 0xFFFFFFFFu);
     }
-    void draw_zelda(const ntr::Rect& bottom, int extra, const std::string& key) {
+    // Zelda's Direct control, one frame: the player's input to the controller, and what it takes out of the game's.
+    struct DirectNow {
+        bool live, lt, ui_free, on_foot, cutscene;
+    };
+    void direct_reset() {
+        if (!direct_on_) return;
+        phantom_.reset(), phantom_game_.reset(), phantom_out_ = {}, st::zelda::steer() = {}, zelda_.reset();
+        st::hide_zelda_icons(false);
+        direct_on_ = false, direct_drop_ = direct_dpad_ = 0, direct_health_ = direct_state_ = -1;
+        s_.zelda_mouse = false;
+    }
+    void zelda_direct(const st::zelda::Mem& mem, const st::zelda::In& zi, const DirectNow& now, uint32_t& held, uint32_t& pressed,
+                      uint32_t& pad_dpad) {
+        using ntr::remaster::PhantomState;
+        if (!direct_on_) zelda_.reset(), st::zelda::steer() = {}, direct_on_ = true;
+        const bool usable = s_.zelda_ok.load();
+        st::zelda::steer().on = usable;
+        st::zelda::PhantomAdapter::Frame f;
+        f.build_ok = usable, f.on_foot = now.on_foot, f.ui_free = now.ui_free, f.cutscene = now.cutscene;
+        f.scene = st::warp::current_course(), f.room = st::warp::current_map(), f.cam = zi.cam;
+        f.link_screen = zi.link_screen, f.link_x = zi.link_x, f.link_y = zi.link_y;
+        const uint32_t player = usable ? mem.r32(st::zelda::kPlayers) : 0;
+        const int health = player >= 0x02000000u && player < 0x02400000u ? int(mem.r32(player) & 0xFF) : -1;
+        f.link_hurt = direct_health_ > 0 && health >= 0 && health < direct_health_;
+        direct_health_ = health;
+
+        ntr::remaster::PhantomInput in;
+        in.lx = zi.sx, in.ly = zi.sy, in.rx = now.live ? vraw_.rx : script_rx_, in.ry = now.live ? vraw_.ry : script_ry_;
+        const bool shift = now.live ? s_.zelda_shift.load() : script_shift_, g = now.live ? s_.zelda_call.load() : script_call_;
+        in.swap = zi.key, in.swap_is_shield = now.lt || ntr::pad::zelda_key.load(), in.shield = shift;  // (held LT, or the phone's ZELDA button)
+        in.attack = zi.slash, in.action = zi.action, in.eyes = (held & ntr::KeyY) != 0;
+        in.call = (g && !shift) || (zi.key && (pad_dpad & ntr::KeyDown));
+        in.stay = (g && shift) || (zi.key && now.lt && (pad_dpad & ntr::KeyUp));
+        in.go = zi.key && (pad_dpad & ntr::KeyRight);
+        if (now.live && s_.aim_mouse_valid.load()) {
+            in.mouse = true, in.right_button = s_.aim_mouse_r.load();
+            in.mx = float(s_.aim_mouse_x.load()) / 16.0f, in.my = float(s_.aim_mouse_y.load()) / 16.0f;
+        }
+        if (!now.live && script_mouse_) script_last_x_ = float(script_mx_), script_last_y_ = float(script_my_);
+        if (!now.live) in.mouse = true, in.right_button = script_mouse_, in.mx = script_last_x_, in.my = script_last_y_;
+        phantom_game_.begin(mem, f, seq_);
+        phantom_out_ = phantom_.step(phantom_game_, in, usable);
+        if (phantom_out_.state != PhantomState::Off) phantom_game_.end();
+        const char* const toast = phantom_out_.state != PhantomState::Off ? phantom_game_.toast() : nullptr;
+
+        const auto& o = phantom_out_;
+        const uint32_t raw = held;
+        uint32_t take = 0;
+        if (o.takes_stick) take |= ntr::KeyA | ntr::KeyUp | ntr::KeyDown | ntr::KeyLeft | ntr::KeyRight;
+        if (o.takes_attack) take |= ntr::KeyB;
+        if (o.takes_eyes) take |= ntr::KeyY;
+        if (o.swapped) direct_drop_ = raw & (ntr::KeyA | ntr::KeyB | ntr::KeyY);  // (a press begun for the one is not the other's)
+        direct_drop_ &= raw, take |= direct_drop_;
+        direct_dpad_ = (direct_dpad_ | (o.takes_dpad ? pad_dpad : 0u)) & pad_dpad;
+        take |= direct_dpad_, pad_dpad &= ~direct_dpad_;
+        held &= ~take, pressed &= ~take;
+
+        st::zelda::Out z;
+        z.active = o.state != PhantomState::Off;
+        z.link_stands = o.takes_stick;
+        z.toast = toast;
+        z.icons = zi.icons, z.viewed = zi.icons.on_her;
+        z.steering = !z.active ? -1 : o.state == PhantomState::ZeldaTacticalPath ? 3 : o.state == PhantomState::ZeldaDirect ? 1 : 0;
+        zelda_out_ = z;
+        s_.zelda_mouse = z.active;
+        // (one screen shows who has the stick by itself: the DS's view and Call icons are left out, but not for a
+        // player with only the phone's touch screen, who taps them)
+        st::hide_zelda_icons(z.active && s_.single_now.load() && !s_.touch_only.load());
+        if (st::pad_debug() && int(o.state) != direct_state_)
+            std::fprintf(stderr, "pad: phantom control %s (%s, gate %d)\n", ntr::remaster::phantom_state_name(o.state),
+                         ntr::remaster::phantom_form_name(o.form), int(ntr::remaster::phantom_gate(phantom_game_.context())));
+        direct_state_ = int(o.state);
+    }
+    // ...and what it shows: who has the stick and her Phantom's kind, and the thing A, a send or the path would use.
+    void draw_direct(const ntr::Rect& bottom, int extra, const std::string& key, const ntr::HudMove* moves, int count) {
+        using Kind = ntr::remaster::PhantomTargetKind;
+        using ntr::remaster::PhantomState;
+        const auto& o = phantom_out_;
+        if (o.state == PhantomState::Off || o.form == ntr::remaster::PhantomForm::None) return;  // (paused: a menu, a warp)
+        const float left = float(-extra), right = float(256 + extra);  // (the picture's edges: widescreen shows more)
+        const bool seen = o.marker.sx >= left && o.marker.sx < right && o.marker.sy >= 0 && o.marker.sy < 192;
+        if (o.has_marker && (seen || o.aiming_eye)) {
+            const char* verb = o.marker.kind == Kind::Eye       ? "Warp"
+                               : o.marker.kind == Kind::Torch   ? "Light"
+                               : o.marker.kind == Kind::Door    ? "Grab"
+                               : o.marker.kind == Kind::Switch  ? "Hit"
+                               : o.marker.kind == Kind::Phantom ? "Talk"
+                                                                : "Attack";
+            if (seen) {
+                draw_label(bottom, extra, std::clamp(o.marker.sx, left + 26.0f, right - 26.0f), std::clamp(o.marker.sy - 10.0f, 10.0f, 180.0f), verb, true);
+            } else {  // (an eye off the picture: an arrow at the edge it is past, clear of the hearts, the map and the badge)
+                const float dx = o.marker.sx - 128.0f, dy = o.marker.sy - 96.0f;
+                const bool side = std::fabs(dx) * 0.75f > std::fabs(dy);
+                const std::string s = side ? (dx < 0 ? std::string("< ") + verb : std::string(verb) + " >")
+                                           : std::string(dy < 0 ? "^ " : "v ") + verb;
+                const float x = std::clamp(o.marker.sx, left + 34.0f, right - 34.0f);
+                draw_label(bottom, extra, x, std::clamp(o.marker.sy, x > right - 116.0f ? 114.0f : 44.0f, 156.0f), s, true);
+            }
+        }
+        const bool hers = o.state != PhantomState::LinkActive;
+        std::string who = hers ? std::string("Zelda: ") + ntr::remaster::phantom_form_name(o.form) : "Link";
+        if (!key.empty()) who = key + " " + who;
+        // Where the DS's icons were, or beside them: at the picture's edge, as they are in widescreen. While they slide in
+        // or out, beside their last place.
+        if (s_.single_now.load() && !s_.touch_only.load()) return draw_label(bottom, extra, left + 6, 176, who, false);
+        if (zelda_out_.icons.view) {
+            direct_icon_ = zelda_out_.icons.view_box;
+            const int cx = int(direct_icon_.cx());
+            direct_icon_dx_ = ntr::move_hud_x(cx, int(direct_icon_.cy()), moves, count) - cx;
+        }
+        draw_label(bottom, extra, direct_icon_.x1 + 2 + float(std::max(direct_icon_dx_, -extra)), direct_icon_.cy(), who, false);
+    }
+    void draw_zelda(const ntr::Rect& bottom, int extra, const std::string& key, const ntr::HudMove* moves, int count) {
+        if (direct_on_) return draw_direct(bottom, extra, key, moves, count);
         const st::zelda::Out& z = zelda_out_;
         if (!z.active) return;
         if (z.marker && z.verb) draw_label(bottom, extra, z.mx, z.my, z.verb, true);
@@ -2583,7 +2727,7 @@ private:
     // draw_pointer's marks on the picture. False: none, so the action prompt may show.
     bool draw_marks(const ntr::Rect& bottom, int extra, const ntr::HintKeys& keys, const ntr::HudMove* moves, int count) {
         const ntr::GlPresenter::BentOver bent(*gl_, bottom);
-        draw_zelda(bottom, extra, keys.zelda);
+        draw_zelda(bottom, extra, keys.zelda, moves, count);
         ntr::ChoiceBox b;
         const bool lit = (choice_.active && choice_sel_.highlighted(b)) || (menu_.active && menu_sel_.highlighted(b));
         if (lit) {
@@ -3734,8 +3878,20 @@ private:
     ntr::TouchSeq seq_;  // the vehicle controls' taps and drags, first in the touch chain (on_frame)
     st::zelda::Controller zelda_;  // Phantom Zelda's controls (st_zelda.hpp), and what they showed this frame
     st::zelda::TriggerKey zelda_lt_;  // a controller's LT as her key
-    bool script_lt_ = false;
+    bool script_lt_ = false, script_zelda_ = false, script_shift_ = false, script_call_ = false, script_mouse_ = false;
+    int script_mx_ = 0, script_my_ = 0;
+    float script_last_x_ = 128, script_last_y_ = 96;
+    float script_rx_ = 0, script_ry_ = 0;
     st::zelda::Out zelda_out_;
+    // Phantom Zelda's Direct control (phantom_control.hpp, phantom_zelda_st.hpp).
+    ntr::remaster::PhantomControlController phantom_;
+    st::zelda::PhantomAdapter phantom_game_;
+    ntr::remaster::PhantomOutput phantom_out_;
+    bool direct_on_ = false;
+    st::zelda::Box direct_icon_{0, 156, 47, 188};  // the DS's view icon, where last seen, and how far widescreen moved it
+    int direct_icon_dx_ = 0;
+    uint32_t direct_drop_ = 0, direct_dpad_ = 0;  // (presses and D-pad ways taken until they are let go)
+    int direct_health_ = -1, direct_state_ = -1;
     bool zelda_here_ = false;
     int last_zelda_steering_ = -1;
     ntr::VehicleInput vehicle_;     // ...blended into one intent a frame
@@ -4854,6 +5010,7 @@ int main(int argc, char** argv) {
     fs::path rom_path, save_path, data_dir, script_path, load_state_arg, module_path = ntr::default_module_path();
     uint64_t exit_after = 0;
     int pad_mode_arg = -1;  // --pad-mode
+    int zelda_move_arg = -1;  // --zelda-move
     int virtual_stylus_arg = -1;  // --virtual-stylus
     bool adventure_menu_arg = false;  // --adventure-menu
     bool fullscreen_arg = false, unpaced = false, dev_arg = false, read_only_save = false, continue_arg = false, wide_arg = false, wide21_arg = false, wide1610_arg = false;
@@ -4932,6 +5089,14 @@ int main(int argc, char** argv) {
             pad_mode_arg = m == "auto" ? 0 : m == "controller" ? 1 : m == "touch" ? 2 : -2;
             if (pad_mode_arg == -2) {
                 std::fprintf(stderr, "--pad-mode takes auto, controller or touch, not %s\n", m.c_str());
+                return 2;
+            }
+        }
+        else if (a == "--zelda-move" && has) {
+            const std::string m = argv[++i];
+            zelda_move_arg = m == "path" ? 0 : m == "free" ? 1 : m == "direct" ? 2 : -2;
+            if (zelda_move_arg == -2) {
+                std::fprintf(stderr, "--zelda-move takes path, free or direct, not %s\n", m.c_str());
                 return 2;
             }
         }
@@ -5096,6 +5261,7 @@ int main(int argc, char** argv) {
     if (fullscreen_arg) settings.fullscreen = true;
     if (wide_arg) settings.wide = true;
     if (pad_mode_arg >= 0) settings.pad_mode = pad_mode_arg;
+    if (zelda_move_arg >= 0) settings.zelda_move = zelda_move_arg;
     if (virtual_stylus_arg >= 0) settings.virtual_stylus = virtual_stylus_arg;
     if (adventure_menu_arg) settings.adventure_menu = true;
     if (wide21_arg) settings.wide_mode = 2;
@@ -5182,7 +5348,7 @@ int main(int argc, char** argv) {
     // ---- the game, on its own thread with a large stack (the recompiled code nests deeply) ----
     const bool is_europe = std::strcmp(known->game_code, "BKIP") == 0;  // (German and Italian too)
     Shared shared;
-    shared.zelda_ok = zelda_ok;
+    shared.zelda_ok = zelda_ok, shared.zelda_move = settings.zelda_move;
     shared.shop_ok = st::shop::usable(known->game_code, known->revision);
     shared.rail_ok = st::rail::known_release(known->game_code);
     shared.menus_ok = st::menus::usable(known->game_code, known->revision);
@@ -6128,7 +6294,7 @@ int main(int argc, char** argv) {
                     } else if (!menu.open && e.button.button == SDL_BUTTON_RIGHT &&
                                settings.layout == Layout::Auto &&
                                shared.auto_mode.load() == int(ntr::AutoView::BigSmall) &&
-                               !shared.aim_active.load() && !shared.cannon_active.load()) {
+                               !shared.aim_active.load() && !shared.cannon_active.load() && !shared.zelda_mouse.load()) {
                         shared.auto_swapped = !shared.auto_swapped.load();
                     }
                     break;
@@ -6458,8 +6624,11 @@ int main(int argc, char** argv) {
                 ntr::HintKeys hk;
                 SDL_Gamepad* pad = pads.empty() ? nullptr : pads.front();
 #ifdef __ANDROID__
-                (void)pad;
                 hk.map = hk.hide = "";  // (touch: the hints are tapped; L3 and F6 are the PC's)
+                // (Direct's badge names a connected controller's Zelda button; the on-screen ZELDA button says its own)
+                shared.touch_only = !pad || settings.pad_mode == 2;
+                if (!shared.touch_only.load())
+                    hk.zelda = pad_text_name(pad, shared.zelda_lt.load() && has_stick(pad) ? ntr::kPadLeftTrigger : ntr::kPadUp, settings.button_icons);
 #else
                 const bool pad_used = pad && settings.pad_mode != 2;
                 const bool icons = settings.button_icons;
@@ -6572,8 +6741,15 @@ int main(int argc, char** argv) {
                             ntr::pad::lid.load());
         // Phantom Zelda's key (st_zelda.hpp): the keyboard's (R by default), the phone's ZELDA button, a controller's
         // LT, or its D-pad Up if it has no stick or its LT is a DS button (the game thread takes it only while she is there).
-        if (const int want = ntr::pad::zelda_move.exchange(-1); want >= 0) settings.zelda_move = want != 0 ? 1 : 0;
+        if (const int want = ntr::pad::zelda_move.exchange(-1); want >= 0) settings.zelda_move = std::clamp(want, 0, 2);
         shared.zelda_move = settings.zelda_move;
+        {  // (Direct's own keys, where the player gave them no other job)
+            const auto own = [&](SDL_Scancode k) {
+                return !menu_open && keys[k] && key_bit(settings.buttons, k) == 0 && settings.buttons.blow_key != k &&
+                       settings.buttons.lid_key != k && settings.buttons.zelda_key != k;
+            };
+            shared.zelda_shift = own(SDL_SCANCODE_LSHIFT), shared.zelda_call = own(SDL_SCANCODE_G);
+        }
         shared.zelda_key = !menu_open && ((settings.buttons.zelda_key > 0 && keys[settings.buttons.zelda_key]) ||
                                           ntr::pad::zelda_key.load());
         {
