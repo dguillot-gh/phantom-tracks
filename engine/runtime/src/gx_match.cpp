@@ -309,10 +309,31 @@ std::vector<std::pair<size_t, size_t>> align(const std::vector<Chunk>& a, const 
     std::unordered_set<uint64_t> models_a, models_b;
     for (const Chunk& c : a) models_a.insert(c.key ^ c.model);
     for (const Chunk& c : b) models_b.insert(c.key ^ c.model);
+    // Nor is it one that moved when another of the same model stood just where it is now, or stands where it was: two
+    // that stand still. The first tree of a wood is drawn with the camera's load (another key); as it went out of view
+    // the next one, less than a step away, became the first, and slid there from the place of the one that was gone.
+    std::unordered_multimap<uint64_t, size_t> stand_a, stand_b;
+    for (size_t i = 0; i < n; i++)
+        if (a[i].placed && a[i].head) stand_a.insert({a[i].model, i});
+    for (size_t j = 0; j < m; j++)
+        if (b[j].placed && b[j].head) stand_b.insert({b[j].model, j});
+    const auto stands_there = [](const std::unordered_multimap<uint64_t, size_t>& by, const std::vector<Chunk>& c,
+                                 const Chunk& here) {
+        constexpr double kExact = 0.004;  // (units: the rounding of the camera taken out)
+        const auto [lo, hi] = by.equal_range(here.model);
+        return std::any_of(lo, hi, [&](const auto& it) {
+            const Chunk& o = c[it.second];
+            if (world_distance(o, here) > kExact) return false;
+            for (size_t k = 0; k < 9; k++)
+                if (std::abs(o.world_linear[k] - here.world_linear[k]) > kExact) return false;
+            return true;
+        });
+    };
     const auto apart = [&](const Chunk& x, const Chunk& y) {
         if (!x.placed || !y.placed) return false;
         const double d = world_distance(x, y);
         if (d <= kStandsStill || chunk_dist(x, y) == 0) return false;
+        if (d <= kMaxStep && x.model == y.model && (stands_there(stand_a, a, y) || stands_there(stand_b, b, x))) return true;
         return d > kMaxStep + 0.001 ||
                (x.model != y.model && (models_b.count(x.key ^ x.model) || models_a.count(y.key ^ y.model)));
     };
@@ -1074,6 +1095,126 @@ void drop_unsure(const std::vector<Chunk>& ca, const std::vector<Chunk>& cb,
     for (auto* v : {&pairs, &moved}) std::erase_if(*v, [&](const auto& p) { return out[p.first]; });
 }
 
+// Two chunks as runs of commands that are the same (by opcode), and steps: commands multiplying the matrix that are
+// written another way in each. The game writes a bone as one 4x3 matrix, or as a translation, a scale and a rotation
+// in the frames of an animation where the bone is stretched a little.
+struct Runs {
+    std::vector<std::array<size_t, 3>> same;   // where in a, where in b, how many entries
+    std::vector<std::array<size_t, 4>> steps;  // where in a, how many entries, where in b, how many
+};
+bool runs_of(const std::vector<Entry>& a, const Chunk& x, const std::vector<Entry>& b, const Chunk& y, Runs& out) {
+    const size_t ea = x.first + x.entries, eb = y.first + y.entries;
+    if (ea > a.size() || eb > b.size()) return false;
+    const auto step_end = [](const std::vector<Entry>& e, size_t i, size_t end) {
+        while (i < end && e[i].op >= 0x19 && e[i].op <= 0x1C) i += size_t(entry_count(e[i].op));
+        return i;
+    };
+    // (a scale does not act on normals, as the 3x3 part of a matrix does: only ones that hardly matter)
+    const auto small_scales = [](const std::vector<Entry>& e, size_t i, size_t end) {
+        for (; i < end; i += size_t(entry_count(e[i].op)))
+            if (e[i].op == 0x1B)
+                for (size_t k = 0; k < 3; k++)
+                    if (std::abs(int64_t(int32_t(e[i + k].param)) - 4096) > kJumpLinear) return false;
+        return true;
+    };
+    size_t i = x.first, j = y.first;
+    while (i < ea || j < eb) {
+        const size_t i1 = step_end(a, i, ea), j1 = step_end(b, j, eb);
+        if (i1 > ea || j1 > eb) return false;
+        if (i1 == i && j1 == j) {
+            if (i >= ea || j >= eb || a[i].op != b[j].op) return false;
+            const size_t n = size_t(entry_count(a[i].op));
+            if (i + n > ea || j + n > eb) return false;
+            out.same.push_back({i, j, n});
+            i += n, j += n;
+            continue;
+        }
+        if (i1 - i == j1 - j && std::equal(a.begin() + ptrdiff_t(i), a.begin() + ptrdiff_t(i1), b.begin() + ptrdiff_t(j),
+                                           [](const Entry& p, const Entry& q) { return p.op == q.op; })) {
+            out.same.push_back({i, j, i1 - i});
+        } else {
+            // (blended, it is written as one 4x3 matrix in b's place)
+            if (j1 - j < size_t(entry_count(0x19)) || !small_scales(a, i, i1) || !small_scales(b, j, j1)) return false;
+            out.steps.push_back({i, i1 - i, j, j1 - j});
+        }
+        i = i1, j = j1;
+    }
+    return true;
+}
+
+// What the commands of a step (4x3 and 3x3 matrices, scales, translations) multiply the matrix by, as one 4x3 command.
+std::vector<Entry> step_matrix(const std::vector<Entry>& e, size_t i, size_t n) {
+    Affine m;
+    for (size_t k = 0; k < 3; k++) m.r[k][k] = 1;
+    const auto fx = [&](size_t k) { return int32_t(e[k].param) / 4096.0; };
+    for (const size_t end = i + n; i < end; i += size_t(entry_count(e[i].op))) {
+        Affine c;
+        for (size_t k = 0; k < 3; k++) c.r[k][k] = 1;
+        const uint8_t op = e[i].op;
+        if (op == 0x19 || op == 0x1A)
+            for (size_t r = 0; r < 3; r++)
+                for (size_t k = 0; k < 3; k++) c.r[r][k] = fx(i + r * 3 + k);
+        if (op == 0x1B)
+            for (size_t k = 0; k < 3; k++) c.r[k][k] = fx(i + k);
+        if (op == 0x19 || op == 0x1C)
+            for (size_t k = 0; k < 3; k++) c.t[k] = fx(i + (op == 0x19 ? 9 : 0) + k);
+        const std::array<double, 3> t = vec_mul(c.t, m.r);
+        for (size_t k = 0; k < 3; k++) m.t[k] += t[k];
+        m.r = mul(c.r, m.r);
+    }
+    std::vector<Entry> out(12, Entry{0x19, 0});
+    const auto put = [&](size_t k, double v) {
+        out[k].param = uint32_t(int32_t(std::clamp(std::round(v * 4096.0), -2147483648.0, 2147483647.0)));
+    };
+    for (size_t r = 0; r < 3; r++)
+        for (size_t k = 0; k < 3; k++) put(r * 3 + k, m.r[r][k]);
+    for (size_t k = 0; k < 3; k++) put(9 + k, m.t[k]);
+    return out;
+}
+
+// Adds to the pairs of align() the chunks between two of them that draw the same thing in the same place and differ
+// only in how they write their matrices (runs_of). The commands after a chunk's last vertex are the next thing's:
+// Link's whole skeleton came with the last piece of the ground, and in a scene where one more of his bones was
+// stretched, none of him was blended.
+void pair_rewritten(const std::vector<Entry>& a, const std::vector<Entry>& b, const std::vector<Chunk>& ca,
+                    const std::vector<Chunk>& cb, std::vector<std::pair<size_t, size_t>>& pairs) {
+    // (the polygon attributes, the texture and its palette each list is drawn with, as in the chunks' keys)
+    const auto drawn_alike = [&](const Chunk& x, const Chunk& y) {
+        const auto look = [](const std::vector<Entry>& e, const Chunk& c) {
+            std::vector<uint32_t> v;
+            for (size_t i = c.first; i < c.first + c.head; i += size_t(entry_count(e[i].op)))
+                if (e[i].op == 0x40)
+                    for (const uint8_t op : {uint8_t(0x29), uint8_t(0x2A), uint8_t(0x2B)}) {
+                        const size_t at = last_before(e, i, op);
+                        v.push_back(at == SIZE_MAX ? 0 : op == 0x29 ? e[at].param & 0xFFFF : e[at].param);
+                    }
+            return v;
+        };
+        return look(a, x) == look(b, y);
+    };
+    std::vector<std::pair<size_t, size_t>> out;
+    size_t i = 0, j = 0;
+    for (size_t k = 0; k <= pairs.size(); k++) {
+        const size_t i1 = k < pairs.size() ? pairs[k].first : ca.size(), j1 = k < pairs.size() ? pairs[k].second : cb.size();
+        for (; j < j1; j++) {
+            if (!cb[j].head) continue;
+            for (size_t c = i; c < i1; c++) {
+                if (ca[c].model != cb[j].model || ca[c].head != cb[j].head || ca[c].placed != cb[j].placed ||
+                    ca[c].key == cb[j].key || (ca[c].placed && world_distance(ca[c], cb[j]) > kMaxStep))
+                    continue;
+                Runs r;
+                if (!runs_of(a, ca[c], b, cb[j], r) || !drawn_alike(ca[c], cb[j])) continue;
+                out.push_back({c, j});
+                i = c + 1;
+                break;
+            }
+        }
+        if (k < pairs.size()) out.push_back(pairs[k]);
+        i = i1 + 1, j = j1 + 1;
+    }
+    pairs = std::move(out);
+}
+
 // See blend(): before half way, what the newer scene has alone is left out and what the older one had alone is drawn,
 // gap by gap between the aligned chunks, where that can be done exactly; a gap where it cannot is left as it is (a
 // newer thing whose older one cannot be drawn would vanish for half the time).
@@ -1385,6 +1526,7 @@ Blend blend(const std::vector<Entry>& a, const std::vector<Entry>& b, std::vecto
             else cached->ca = chunks(a);
             cached->cb = chunks(b);
             cached->pairs = align(cached->ca, cached->cb);
+            pair_rewritten(a, b, cached->ca, cached->cb, cached->pairs);
             cached->moved = reordered(a, b, cached->ca, cached->cb, cached->pairs);
             drop_unsure(cached->ca, cached->cb, cached->pairs, cached->moved);
             cached->a = a.data(), cached->na = a.size(), cached->b = b.data(), cached->nb = b.size();
@@ -1392,6 +1534,7 @@ Blend blend(const std::vector<Entry>& a, const std::vector<Entry>& b, std::vecto
     } else {
         local_ca = chunks(a), local_cb = chunks(b);
         local_pairs = align(local_ca, local_cb);
+        pair_rewritten(a, b, local_ca, local_cb, local_pairs);
         local_moved = reordered(a, b, local_ca, local_cb, local_pairs);
         drop_unsure(local_ca, local_cb, local_pairs, local_moved);
     }
@@ -1411,16 +1554,60 @@ Blend blend(const std::vector<Entry>& a, const std::vector<Entry>& b, std::vecto
     for (const auto& [i, j] : moved) blend_range(ca[i].first, cb[j].first, same(i, j));
     bool cam_blended = false;
     for (const auto& [i, j] : pairs) {
-        const size_t n = same(i, j);
-        blend_range(ca[i].first, cb[j].first, n);
+        size_t n = same(i, j);
+        Runs runs;
+        if (ca[i].key != cb[j].key && runs_of(a, ca[i], b, cb[j], runs)) {
+            for (const auto& [x, y, count] : runs.same) blend_range(x, y, count);
+            for (const auto& [x, nx, y, ny] : runs.steps) {
+                const std::vector<Entry> old = step_matrix(a, x, nx);
+                std::vector<Entry> now = step_matrix(b, y, ny);
+                if ((mode[y] != 1 && mode[y] != 2) || jumped(old, 0, now, 0, /*outside_3x3=*/true) ||
+                    blend_linear(old, 0, now, 0, double(num) / den) != Linear::Blended) {
+                    ++snapped;
+                    continue;
+                }
+                for (size_t p = 9; p < 12; p++) now[p].param = lerp(old[p].param, now[p].param);
+                for (size_t p = 0; p < ny; p++) out[y + p] = p < now.size() ? now[p] : Entry{0x00, 0};
+                ++blended;
+            }
+            n = cb[j].entries;
+        } else {
+            blend_range(ca[i].first, cb[j].first, n);
+        }
         if (cam_b != SIZE_MAX && cam_b >= cb[j].first && cam_b < cb[j].first + n) cam_blended = true;
     }
     if (!cam_blended && cam_a != SIZE_MAX && cam_b != SIZE_MAX && a[cam_a].op == b[cam_b].op) {
         const size_t n = size_t(entry_count(b[cam_b].op));
         if (cam_a + n <= a.size() && cam_b + n <= b.size()) blend_range(cam_a, cam_b, n);
     }
+    // The camera is loaded again for each layer (the shadows on the ground, the effects), in one chunk with the layer's
+    // first thing. When that thing went out of view the chunk has no pair, and its camera stayed at the newer scene's:
+    // every shadow stepped ahead of its tree. Each of those loads is the camera, wherever it is.
+    std::vector<Entry> old;  // (`a` with the blended camera: what is drawn from it before half way stands with the rest)
+    const auto same_load = [](const std::vector<Entry>& e, size_t cam, size_t i, size_t n) {
+        return e[i].op == e[cam].op && i + n <= e.size() &&
+               std::equal(e.begin() + ptrdiff_t(cam), e.begin() + ptrdiff_t(cam + n), e.begin() + ptrdiff_t(i),
+                          [](const Entry& x, const Entry& y) { return x.param == y.param; });
+    };
+    const bool halfway = int64_t(num) * 2 < den;
+    if (cam_a != SIZE_MAX && cam_b != SIZE_MAX && a[cam_a].op == b[cam_b].op) {
+        const size_t n = size_t(entry_count(b[cam_b].op));
+        const std::vector<Entry> camera(out.begin() + ptrdiff_t(cam_b), out.begin() + ptrdiff_t(cam_b + n));
+        for (size_t i = cam_b + n; i < b.size(); i += entry_count(b[i].op))
+            if ((mode[i] == 1 || mode[i] == 2) && same_load(b, cam_b, i, n))
+                std::copy(camera.begin(), camera.end(), out.begin() + ptrdiff_t(i));
+        if (halfway) {
+            old = a;
+            uint32_t m = 0;
+            for (size_t i = 0; i < a.size(); i += entry_count(a[i].op)) {
+                if (a[i].op == 0x10) m = a[i].param & 3;
+                if ((m == 1 || m == 2) && same_load(a, cam_a, i, n))
+                    std::copy(camera.begin(), camera.end(), old.begin() + ptrdiff_t(i));
+            }
+        }
+    }
     Blend result{blended, snapped, false};
-    if (int64_t(num) * 2 < den) switch_halfway(a, b, ca, cb, pairs, moved, out, result);
+    if (halfway) switch_halfway(old.empty() ? a : old, b, ca, cb, pairs, moved, out, result);
     return result;
 }
 

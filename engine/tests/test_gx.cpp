@@ -910,6 +910,119 @@ void test_row_of_statues_chunk_pairs() {
     }
 }
 
+// A wood seen by a camera at `eye`: a layer of trees and one of their shadows. Each layer loads the camera again, in one
+// chunk with its first thing; the others take it back from the stack.
+std::vector<Entry> wood(double eye, const std::vector<double>& trees, const std::vector<double>& shadows) {
+    std::vector<Entry> e;
+    const auto fx = [](double v) { return uint32_t(int32_t(std::lround(v * 4096.0))); };
+    const auto add = [&](uint8_t op, uint32_t p) { e.push_back({op, p}); };
+    const auto layer = [&](const std::vector<double>& xs, uint32_t texture, uint32_t vertex) {
+        add(0x10, 2);
+        for (size_t k = 0; k < 12; k++) add(0x17, fx(k == 0 || k == 4 || k == 8 ? 1 : k == 9 ? -eye : k == 11 ? -30 : 0));
+        for (size_t i = 0; i < xs.size(); i++) {
+            if (i) add(0x12, 1);
+            add(0x2A, texture);
+            add(0x11, 0);
+            for (const double v : {xs[i], 0.0, 0.0}) add(0x1C, fx(v));
+            add(0x40, 0);
+            for (uint32_t k = 0; k < 3; k++) add(0x24, vertex + k);
+            add(0x41, 0);
+        }
+        add(0x12, 1);
+    };
+    layer(trees, 7, 0x100), layer(shadows, 9, 0x200);
+    add(0x50, 0);
+    return e;
+}
+
+// Where the lists of texture `texture` are drawn on the screen (x, in the order drawn).
+std::vector<double> drawn_at(const std::vector<Entry>& e, uint32_t texture) {
+    std::vector<double> out;
+    double x = 0, top = 0;
+    uint32_t tex = 0;
+    for (size_t i = 0; i < e.size(); i += size_t(ntr::gx::entry_count(e[i].op))) {
+        if (e[i].op == 0x17) x = int32_t(e[i + 9].param) / 4096.0;
+        if (e[i].op == 0x11) top = x;
+        if (e[i].op == 0x12) x = top;
+        if (e[i].op == 0x1C) x += int32_t(e[i].param) / 4096.0;
+        if (e[i].op == 0x2A) tex = e[i].param;
+        if (e[i].op == 0x24 && e[i - 1].op == 0x40 && tex == texture) out.push_back(x);
+    }
+    return out;
+}
+
+// The first shadow goes out of view: the others stay under their trees. (The camera's load went with the first one's
+// chunk, which has no pair: every shadow stepped ahead of its tree.)
+void test_shadows_stay_under_trees() {
+    const auto a = wood(0, {0, 5, 9}, {0, 5, 9});
+    const auto b = wood(1, {0, 5, 9}, {5, 9});
+    for (int t = 1; t < 4; t++) {
+        std::vector<Entry> out = b;
+        ntr::gx::blend(a, b, out, t, 4);
+        const auto trees = drawn_at(out, 7), shadows = drawn_at(out, 9);
+        CHECK(trees.size() == 3 && shadows.size() >= 2);
+        for (const double s : shadows) {
+            bool under = false;
+            for (const double x : trees) under |= std::abs(x - s) < 0.002;
+            CHECK(under);
+        }
+        CHECK(std::abs(trees[1] - (5 - t / 4.0)) < 0.002);
+    }
+}
+
+// The first tree goes out of view, and the next, less than a step away, is drawn first: it does not slide there.
+void test_next_tree_does_not_slide() {
+    const auto a = wood(0, {0, 0.9, 6}, {0, 0.9, 6});
+    const auto b = wood(0.5, {0.9, 6}, {0.9, 6});
+    for (int t = 1; t < 4; t++) {
+        std::vector<Entry> out = b;
+        ntr::gx::blend(a, b, out, t, 4);
+        for (const uint32_t texture : {7u, 9u})
+            for (const double x : drawn_at(out, texture)) {
+                const double world = x + t / 8.0;
+                CHECK(std::abs(world) < 0.002 || std::abs(world - 0.9) < 0.002 || std::abs(world - 6) < 0.002);
+            }
+    }
+}
+
+// A bone written as one 4x3 matrix in one scene and as a translation, a scale and a rotation in the other, after the
+// last vertex of the thing before it: blended, both ways round.
+void test_bone_written_another_way() {
+    const auto fx = [](double v) { return uint32_t(int32_t(std::lround(v * 4096.0))); };
+    const auto make = [&](bool stretched, double deg, double x) {
+        std::vector<Entry> e = wood(0, {0}, {});
+        e.pop_back();
+        while (e.back().op != 0x41) e.pop_back();
+        const double c = std::cos(deg * 3.14159265358979 / 180), s = std::sin(deg * 3.14159265358979 / 180);
+        const double r[9] = {c, s, 0, -s, c, 0, 0, 0, 1};
+        if (stretched) {
+            for (const double v : {x, 0.0, 0.0}) e.push_back({0x1C, fx(v)});
+            for (int k = 0; k < 3; k++) e.push_back({0x1B, fx(1.002)});
+            for (const double v : r) e.push_back({0x1A, fx(v)});
+        } else {
+            for (const double v : r) e.push_back({0x19, fx(v)});
+            for (const double v : {x, 0.0, 0.0}) e.push_back({0x19, fx(v)});
+        }
+        e.push_back({0x13, 5});
+        e.push_back({0x50, 0});
+        return e;
+    };
+    for (const bool first : {false, true}) {
+        const auto a = make(first, 0, 1), b = make(!first, 40, 2);
+        std::vector<Entry> out = b;
+        const ntr::gx::Blend r = ntr::gx::blend(a, b, out, 1, 2);
+        CHECK(r.snapped == 0 && out.size() == b.size());
+        const size_t at = size_t(std::find_if(out.begin(), out.end(), [](const Entry& e) { return e.op == 0x19; }) - out.begin());
+        CHECK(at < out.size());
+        if (at >= out.size()) continue;
+        CHECK(std::abs(int32_t(out[at].param) / 4096.0 - std::cos(20 * 3.14159265358979 / 180)) < 0.004);
+        CHECK(std::abs(int32_t(out[at + 9].param) / 4096.0 - 1.5) < 0.004);
+        size_t n = 0;
+        for (size_t i = 0; i < out.size(); i += size_t(ntr::gx::entry_count(out[i].op))) n += out[i].op == 0x1A || out[i].op == 0x1B;
+        CHECK(n == 0);
+    }
+}
+
 int main() {
     test_param_counts();
     test_same_opcodes_blend();
@@ -950,6 +1063,9 @@ int main() {
     test_cut_transition();
     test_cut_transition_aimed();
     test_row_of_statues_chunk_pairs();
+    test_shadows_stay_under_trees();
+    test_next_tree_does_not_slide();
+    test_bone_written_another_way();
     {
         using namespace ntr::gx;
         // Pairs cache produces identical blended output across sub-frames and consecutive scenes.
