@@ -25,6 +25,7 @@
 
 #include <cstdint>
 #include <cstring>
+#include <initializer_list>
 
 #include "free_camera.hpp"
 
