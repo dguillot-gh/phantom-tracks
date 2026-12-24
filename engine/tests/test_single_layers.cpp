@@ -127,6 +127,11 @@ static void test_registers() {
     f.master_bright[0] = uint16_t((1 << 14) | 31);  // (up, past 16: all the way)
     CHECK(master_fade(f, 0, &white) == 0.0f && white);
     CHECK(master_fade(f, 1) == 1.0f);
+    // (engine A faded: that is the touch screen's fade while engine A is on it, the top's while it is there)
+    f.wide_layer = 1;
+    CHECK(screen_fade(f, 1, &white) == 0.0f && white && screen_fade(f, 0) == 1.0f);
+    f.wide_layer = 0;
+    CHECK(screen_fade(f, 0) == 0.0f && screen_fade(f, 1) == 1.0f);
 }
 
 static void test_title() {

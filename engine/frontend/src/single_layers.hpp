@@ -46,6 +46,12 @@ inline float master_fade(const Frame& f, int engine, bool* white = nullptr) {
     if (white) *white = mode == 1;
     return (mode == 1 || mode == 2) ? 1.0f - float(k) / 16.0f : 1.0f;
 }
+// The same of a screen (0 top, 1 touch), whichever engine it is on. A picture of 3D on both screens takes its view's
+// screen's: engine A is on the other one every second frame, and a game that fades one screen alone (Phantom Hourglass
+// as Cubus's fight begins) made the picture flash between dark and light.
+inline float screen_fade(const Frame& f, int screen, bool* white = nullptr) {
+    return master_fade(f, engine_of_screen(screen, f.wide_layer), white);
+}
 
 // ---- what a picture shows (LayerJob::cpu pixels, 1x, `width` x 192) ----
 
