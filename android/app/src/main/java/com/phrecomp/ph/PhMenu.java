@@ -247,7 +247,8 @@ final class PhMenu {
         }, new boolean[] {true, wideAvailable, wideAvailable});
         final boolean pureSingle = wideAvailable && prefs.getBoolean("pure_single_screen", false);
         toggle(list, "Pure Single-Screen Mode", "Fills 100% of any viewport (4:3 to 32:9, portrait, split-screen) with "
-                + "dynamic Hor+ FOV, +10% frustum margin, floating dialogue hints, and stitched boss cameras.",
+                + "dynamic Hor+ FOV, +10% frustum margin, floating dialogue hints, and stitched boss cameras."
+                + (wideAvailable ? "" : " (GPU renderer only.)"),
                 pureSingle, on -> {
                     final boolean enable = wideAvailable && on;
                     prefs.edit().putBoolean("pure_single_screen", enable).apply();
@@ -259,7 +260,7 @@ final class PhMenu {
                         return;
                     }
                     refresh();
-                });
+                }, wideAvailable);
         if (pureSingle) {
             toggle(list, "Corner minimap", "Shows the cropped map in the top-right corner during gameplay. Tap it to "
                     + "peek enlarged.", prefs.getBoolean("pure_minimap", true), on -> {
@@ -414,9 +415,15 @@ final class PhMenu {
     }
 
     private void toggle(LinearLayout list, String name, String hint, boolean on, OnToggle onToggle) {
+        toggle(list, name, hint, on, onToggle, true);
+    }
+
+    private void toggle(LinearLayout list, String name, String hint, boolean on, OnToggle onToggle, boolean enabled) {
         final LinearLayout row = new LinearLayout(activity);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.addView(label(name, hint), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        final LinearLayout lab = label(name, hint);
+        if (!enabled) lab.setAlpha(0.45f);
+        row.addView(lab, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         final Switch sw = new Switch(activity);
         // (The app's theme is the old pre-Holo one, whose switch is a faint ON / OFF label: a track and knob of our own.)
         final android.content.res.ColorStateList trackColors = new android.content.res.ColorStateList(
@@ -435,9 +442,13 @@ final class PhMenu {
         sw.setShowText(false);
         sw.setText(null);
         sw.setChecked(on);
-        sw.setOnCheckedChangeListener((b, checked) -> onToggle.set(checked));
+        sw.setEnabled(enabled);
+        if (!enabled) sw.setAlpha(0.45f);
+        if (enabled) {
+            sw.setOnCheckedChangeListener((b, checked) -> onToggle.set(checked));
+            row.setOnClickListener(v -> sw.toggle());
+        }
         row.addView(sw);
-        row.setOnClickListener(v -> sw.toggle());
         list.addView(row);
     }
 

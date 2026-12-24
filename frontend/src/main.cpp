@@ -418,6 +418,7 @@ struct Shared {
     bool pure_bottom_crop_256 = false;
     ph::Rect pure_minimap_rect{};
     bool pure_minimap_visible = false;
+    std::atomic<bool> pure_minimap_allowed{false};
     std::atomic<bool> quit{false};
     std::atomic<bool> paused{false};  // the app is in the background (Android): the game waits
     std::atomic<bool> resume_done{false};  // the resume state asked for at quit / going to the background is written (or failed)
@@ -863,9 +864,13 @@ private:
                 s_.pure_minimap_rect = pure_mini_rect;
                 s_.pure_minimap_visible = pure_show_minimap && !pure_peek;
             }
+            const bool can_peek_now = !pure_crop_256 && view.pure_minimap &&
+                                      (pure_show_minimap || (pure_peek && !s_.pure_minimap_hidden.load(std::memory_order_relaxed)));
+            s_.pure_minimap_allowed.store(can_peek_now, std::memory_order_relaxed);
         } else {
             std::lock_guard<std::mutex> lock(s_.pure_mutex);
             s_.pure_minimap_visible = false;
+            s_.pure_minimap_allowed.store(false, std::memory_order_relaxed);
         }
         if (v.top_shown) {
             const bool allow_wide_top = !pure_crop_256 && extra > 0;
@@ -1706,6 +1711,10 @@ int main(int argc, char** argv) {
         if (const int want = ph::pad::pure_minimap.exchange(-1); want >= 0 && (want != 0) != settings.pure_minimap)
             settings.pure_minimap = want != 0, changed = true;
         if (map_key_down_ms != 0 && SDL_GetTicks() - map_key_down_ms >= 180) map_peek_hold = true;
+        if (!settings.pure_single_screen || !settings.gpu || !settings.pure_minimap || menu_open ||
+            !shared.pure_minimap_allowed.load(std::memory_order_relaxed)) {
+            map_peek_tap = false;
+        }
         shared.pure_map_peek.store(settings.pure_single_screen && settings.gpu && settings.pure_minimap &&
                                        (map_peek_hold || map_peek_tap),
                                    std::memory_order_relaxed);

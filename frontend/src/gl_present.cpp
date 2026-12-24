@@ -70,6 +70,7 @@ void main() {
                 vec3 cr = texture(uTex, vec3(clamp(vUV + vec2(off * uTexStep.x, 0.0), 0.0, 1.0), uLayer)).rgb;
                 vec3 cu = texture(uTex, vec3(clamp(vUV - vec2(0.0, off * uTexStep.y), 0.0, 1.0), uLayer)).rgb;
                 vec3 cd = texture(uTex, vec3(clamp(vUV + vec2(0.0, off * uTexStep.y), 0.0, 1.0), uLayer)).rgb;
+                if (uSwap == 1) { cl = cl.bgr; cr = cr.bgr; cu = cu.bgr; cd = cd.bgr; }
                 if (dot(cl, vec3(0.299, 0.587, 0.114)) > 0.24) litL = true;
                 if (dot(cr, vec3(0.299, 0.587, 0.114)) > 0.24) litR = true;
                 if (dot(cu, vec3(0.299, 0.587, 0.114)) > 0.24) litU = true;

@@ -258,7 +258,7 @@ final class LauncherLook {
                 (p.getBoolean("smooth", false) ? "✓ " : "   ") + "Smooth picture",
                 (p.getBoolean("hd_text", false) ? "✓ " : "   ") + "HD dialogue text",
                 (p.getBoolean("stretch", false) ? "✓ " : "   ") + "Stretch to fill the screen",
-                (p.getBoolean("pure_single_screen", false) ? "✓ " : "   ") + "Pure Single-Screen Mode (GPU)",
+                (gpu && p.getBoolean("pure_single_screen", false) ? "✓ " : "   ") + "Pure Single-Screen Mode" + (gpu ? "" : " (GPU only)"),
                 (p.getBoolean("portrait", false) ? "✓ " : "   ") + "Hold the phone upright (both screens stacked)",
                 "Choose background image…",
                 hasCustomBackground() ? "Use the game's cover again" : null,
@@ -290,7 +290,7 @@ final class LauncherLook {
                 case 3: p.edit().putBoolean("smooth", !p.getBoolean("smooth", false)).apply(); break;
                 case 4: p.edit().putBoolean("hd_text", !p.getBoolean("hd_text", false)).apply(); break;
                 case 5: p.edit().putBoolean("stretch", !p.getBoolean("stretch", false)).apply(); break;
-                case 6: p.edit().putBoolean("pure_single_screen", !p.getBoolean("pure_single_screen", false)).apply(); break;
+                case 6: if (gpu) p.edit().putBoolean("pure_single_screen", !p.getBoolean("pure_single_screen", false)).apply(); break;
                 case 7: p.edit().putBoolean("portrait", !p.getBoolean("portrait", false)).apply(); break;
                 case 8: pickBackground(); return;
                 case 9: clearBackground(); changed.run(); return;
