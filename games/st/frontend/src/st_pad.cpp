@@ -36,6 +36,7 @@
 #include "st_prompt.hpp"
 #include "ntr/runtime.hpp"
 #include "st_actions.hpp"
+#include "st_freecam.hpp"
 #include "st_hooks.hpp"
 #include "st_pad_front.hpp"
 #include "st_stick.hpp"
@@ -119,6 +120,11 @@ uint32_t camera_yaw(NtrCpu* c, uint32_t camera) {
 }
 
 bool g_carrying = false;  // Link carries something (A and B are then a_tap's)
+// A heading in the world as the screen shows it, as the patch's offsets read it (the camera's yaw added); the free
+// camera's turn, which that yaw has in it (st_freecam_angle), comes off instead.
+uint32_t screen_heading(NtrCpu* c, uint32_t camera, uint32_t heading) {
+    return camera_yaw(c, camera) - 2 * st::freecam::turn_of(camera) + heading;
+}
 
 // Calls a hooked function's own body from its `instead` hook (the hook sees `inside` set and lets it run).
 thread_local bool inside = false;
@@ -182,6 +188,7 @@ extern "C" int st_pad_move(NtrCpu* c) {
     if (c->r[14] != st::addresses().pad_move_ret) return 0;
     // (Link's control runs: the camera it sees is the game's own, for the action prompt - st_prompt.hpp. Only looks.)
     st::prompt::camera().note([c](uint32_t a) { return ntr_rd32(c, a); });
+    st::freecam::note_play_camera(c->r[8]);  // (the camera Link's movement goes by: the free camera turns this one)
     if (st_stick_move(c)) return g_act.walked(g_frame), 1;
     if (!g_active) return 0;
     const uint32_t h = g_held;
@@ -397,7 +404,7 @@ int a_tap(NtrCpu* c) {
     std::memcpy(c->r, saved, sizeof saved);
     if (x >= 0 && x < 256 && y >= 0 && y < 192) g_link_x = x, g_link_y = y;
     // (his heading as the screen shows it, as the patch's offsets below read it: the item-aware aiming's default aim)
-    g_facing = int((camera_yaw(c, camera) + ntr_rd16(c, touch + 0x44)) & 0xFFFFu);
+    g_facing = int(screen_heading(c, camera, ntr_rd16(c, touch + 0x44)) & 0xFFFFu);
     if (!g_active) return 0;
     const auto peek = [c](uint32_t a) { return ntr_rd32(c, a); };
     const auto world = [&](uint32_t at) { return float(int32_t(ntr_rd32(c, saved[5] + at))) / 4096.0f; };
@@ -407,7 +414,7 @@ int a_tap(NtrCpu* c) {
     const auto facing_way = [&] {  // (his own angle, on the screen)
         float a = float(ntr_rd16(c, touch + 0x44)) / kTurn;
         st::prompt::link_heading(peek, a);
-        a += float(camera_yaw(c, camera)) / kTurn;
+        a += float(int32_t(screen_heading(c, camera, 0))) / kTurn;  // (with the free camera's turn off it)
         return std::pair<float, float>{std::sin(a), std::cos(a)};
     };
     bool due = false;
@@ -502,7 +509,7 @@ int a_tap(NtrCpu* c) {
     // simply missed - and compared the sum unwrapped, whose buckets are wrong for half the yaws.
     if (!aimed) {
         int dx = 0, dy = 0;
-        st::front_tap_offset(camera_yaw(c, camera) + ntr_rd16(c, touch + 0x44), dx, dy);
+        st::front_tap_offset(screen_heading(c, camera, ntr_rd16(c, touch + 0x44)), dx, dy);
         x += dx, y += dy;
     }
     ntr_wr8(c, touch + 0x0C, 1);

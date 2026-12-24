@@ -232,7 +232,8 @@ final class MenuRows {
                 "The Menu button, Start, Select, V or a controller's D-pad up open one menu with tabs: items, collection, map, "
                         + "chart/rail map and save (USA release).", false, BOTH_GAMES, "");
         add("controls.free_camera", CONTROLS, MAIN, "", "Free camera", TOGGLE,
-                "On land, the right stick turns the camera around Link (a little in temples; USA release).", false, PH, "");
+                "On foot, the right stick turns the camera around Link (a little in temples; USA release).", false,
+                BOTH_GAMES, "");
         add("controls.rumble", CONTROLS, MAIN, "", "Rumble", TOGGLE, "The controller rumbles when Link is hurt.",
                 false, PH, "");
         add("controls.button_text", CONTROLS, "LABELS", "Button names in text", TOGGLE,

@@ -8,7 +8,11 @@
 namespace ph::freecam {
 
 namespace {
-FreeCam g_state;
+FreeCam g_state = [] {
+    FreeCam fc;
+    fc.set_item_ctrl(kItemCtrl);  // (an item held ready: play's too)
+    return fc;
+}();
 bool g_enabled = false;
 float g_applied = 0;  // the turn on the active camera (applied_yaw)
 // The last camera swung: the position the game gave it, and the one put in its place.

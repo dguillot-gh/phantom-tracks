@@ -163,10 +163,15 @@ add_test(NAME pad_front COMMAND test_pad_front)
 # A's tap itself (frontend/src/st_pad.cpp): its hook run on fake memory, with the game's touch and projection modelled
 # (no game needed): every register put back, where the tap lands, one update long.
 add_executable(test_pad_tap test_pad_tap.cpp ${NTR_GAME_DIR}/frontend/src/st_pad.cpp ${NTR_GAME_DIR}/frontend/src/st_prompt.cpp
-               ${NTR_GAME_DIR}/frontend/src/st_stick.cpp ${NTR_GAME_DIR}/frontend/src/st_zelda.cpp
+               ${NTR_GAME_DIR}/frontend/src/st_freecam.cpp ${NTR_GAME_DIR}/frontend/src/st_stick.cpp ${NTR_GAME_DIR}/frontend/src/st_zelda.cpp
                ${NTR_ENGINE_DIR}/frontend/src/touch_seq.cpp)
 target_include_directories(test_pad_tap PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
 add_test(NAME pad_tap COMMAND test_pad_tap)
+
+# The free camera's hooks (frontend/src/st_freecam.cpp) on fake memory: off writes nothing, on turns Link's camera only.
+add_executable(test_freecam test_freecam.cpp ${NTR_GAME_DIR}/frontend/src/st_freecam.cpp)
+target_include_directories(test_freecam PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
+add_test(NAME freecam COMMAND test_freecam)
 
 # The developer warp (frontend/src/st_warp.cpp): the scene lookup, the EntranceInfo rewrite, nothing unless armed.
 add_executable(test_warp test_warp.cpp ${NTR_GAME_DIR}/frontend/src/st_warp.cpp ${NTR_GAME_DIR}/frontend/src/st_scenes.cpp)

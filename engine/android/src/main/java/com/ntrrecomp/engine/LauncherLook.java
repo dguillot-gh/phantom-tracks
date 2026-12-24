@@ -1080,18 +1080,18 @@ final class LauncherLook {
                     ScopedPrefs.putBoolean(a, registry, settingsScope, "fishing_assist", v);
                     host.onRefresh();
                 });
-                toggleRow(rows, "Free camera (PH)", sp.getBoolean("free_cam", false), accent, v -> {
-                    ScopedPrefs.putBoolean(a, registry, settingsScope, "free_cam", v);
-                    host.onRefresh();
-                });
                 toggleRow(rows, "Rumble (PH)", sp.getBoolean("rumble", false), accent, v -> {
                     ScopedPrefs.putBoolean(a, registry, settingsScope, "rumble", v);
                     host.onRefresh();
                 });
             }
-            // (both games: the same row, as on the PC's launcher)
+            // (both games: the same rows, as on the PC's launcher)
             toggleRow(rows, "Adventure menu", sp.getBoolean("adventure_menu", true), accent, v -> {
                 ScopedPrefs.putBoolean(a, registry, settingsScope, "adventure_menu", v);
+                host.onRefresh();
+            });
+            toggleRow(rows, "Free camera", sp.getBoolean("free_cam", false), accent, v -> {
+                ScopedPrefs.putBoolean(a, registry, settingsScope, "free_cam", v);
                 host.onRefresh();
             });
             toggleRow(rows, "Action prompt", sp.getBoolean("action_prompt", false), accent, v -> {

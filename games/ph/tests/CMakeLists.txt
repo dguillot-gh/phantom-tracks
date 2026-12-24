@@ -311,7 +311,7 @@ add_test(NAME assist COMMAND test_assist)
 
 # The free camera (frontend/src/ph_freecam.hpp): the camera found, the orbit round the look-at point, the easing.
 add_executable(test_freecam test_freecam.cpp)
-target_include_directories(test_freecam PRIVATE ${NTR_GAME_DIR}/frontend/src)
+target_include_directories(test_freecam PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME freecam COMMAND test_freecam)
 
 # The action prompt and map objects (frontend/src/ph_prompt.hpp, ph_mapobj.hpp): made-up map files and memory.

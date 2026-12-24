@@ -107,6 +107,7 @@
 #endif
 #include "st_fast_travel.hpp"
 #include "st_stick.hpp"
+#include "st_freecam.hpp"
 #include "st_hooks.hpp"
 #include "st_text.hpp"
 #include "st_rail_route.hpp"
@@ -401,6 +402,7 @@ struct Settings {
     int virtual_stylus = 1; // when the controller's pointer comes up (input_mode.hpp): 0 Off, 1 Fallback, 2 Always
     bool choice_select = true;  // a conversation's choices with the D-pad / stick and A (choice_select.hpp)
     bool start_hold = false;    // holding Start for 1.5 s opens the menu; a tap passes Start to the game
+    bool free_cam = false;      // on foot the right stick turns the camera (st_freecam.hpp)
     bool adventure_menu = true;  // ST Adventure Menu Showcase / Collection panel (st_showcase.hpp)
     int aim_mode = 0;  // an item held ready (L / R): 0 aimed its own way (item_aim.hpp), 1 the Classic pointer
     int aim_speed = 2;  // the item-aware aiming's speed (drawing a path, moving the reticle): 0..4, 2 the middle
@@ -520,6 +522,7 @@ Settings load_settings(const fs::path& p) {
         else if (k == "virtual_stylus") s.virtual_stylus = std::clamp(std::atoi(v.c_str()), 0, 2);
         else if (k == "choice_select") s.choice_select = v != "0";
         else if (k == "start_hold") s.start_hold = v != "0";
+        else if (k == "free_cam") s.free_cam = v == "1";
         else if (k == "adventure_menu") s.adventure_menu = v != "0";
         else if (k == "aim_mode") s.aim_mode = std::clamp(std::atoi(v.c_str()), 0, 1);
         else if (k == "aim_speed") s.aim_speed = std::clamp(std::atoi(v.c_str()), 0, 4);
@@ -614,6 +617,7 @@ void save_settings(const fs::path& p, const Settings& s) {
     f << "virtual_stylus=" << s.virtual_stylus << "\n";
     f << "choice_select=" << (s.choice_select ? 1 : 0) << "\n";
     f << "start_hold=" << (s.start_hold ? 1 : 0) << "\n";
+    f << "free_cam=" << (s.free_cam ? 1 : 0) << "\n";
     f << "adventure_menu=" << (s.adventure_menu ? 1 : 0) << "\n";
     f << "aim_mode=" << s.aim_mode << "\n";
     f << "aim_speed=" << s.aim_speed << "\n";
@@ -674,11 +678,14 @@ ntr::VideoSettings video_for(const Settings& s) {
 //   <frame> savestate N   <frame> loadstate N   <frame> quit
 //   <frame> devstate save|load   (a dev state, dev_states.hpp: a quick save, and the newest one back)
 //   <frame> autosave SECONDS   (an autosave every so many seconds of play from there on; 0: none)
+//   <frame> camera DEGREES HEIGHT   (the free camera on, turned that far and at that height, -1..1: st_freecam.hpp)
+//   <frame> warp SCENE ROOM SPAWN   (there now, as the developer warp's Go: st_warp.hpp)
+//   <frame> rstick X,Y [frames]   (the right stick, -1..1, y down: the free camera's)
 struct ScriptStep {
     uint64_t frame = 0, frames = 4;
     uint32_t buttons = 0;
     int tx = -1, ty = -1;
-    int mx = 0, my = 0, rx = 0, ry = 0;  // rclick, rstick
+    int mx = 0, my = 0;  // rclick
     bool mouse = false;
     std::string shot;
     int go_to[3] = {-1, 0, 0};  // goto SCENE ROOM SPAWN: the game's own warp at once (st_warp.hpp)
@@ -692,6 +699,10 @@ struct ScriptStep {
     int sandbox = 0;  // sandbox on (1) / off (2): the dev sandbox (save_sink.hpp)
     int dev_state = 0;  // devstate save (1) / load (2): a dev state (dev_states.hpp)
     double autosave = -1;  // autosave SECONDS
+    bool camera = false;  // camera: the free camera on, at this view
+    float cam_yaw = 0, cam_h = 0;
+    float rx = 0, ry = 0;  // rstick
+    int warp[3] = {-1, 0, 0};  // warp: scene, room, spawn
 };
 
 // (a script's "press padup" and so on: a controller's own D-pad, 16 bits up from the DS's; "press lt": its LT; and
@@ -753,6 +764,21 @@ bool load_script(const fs::path& p, std::vector<ScriptStep>& out, std::string& e
             if (arg != "save" && arg != "load")
                 return error = p.string() + ":" + std::to_string(n) + ": devstate needs save or load", false;
             s.dev_state = arg == "save" ? 1 : 2;
+        } else if (cmd == "camera") {
+            s.camera = true;
+            if (!(ss >> s.cam_yaw >> s.cam_h))
+                return error = p.string() + ":" + std::to_string(n) + ": camera needs degrees and a height", false;
+        } else if (cmd == "warp") {
+            ss >> arg >> s.warp[1] >> s.warp[2];
+            if (!ss || (s.warp[0] = st::warp::parse_course(arg)) < 0)
+                return error = p.string() + ":" + std::to_string(n) + ": warp needs a scene, a room and a spawn", false;
+        } else if (cmd == "rstick") {
+            ss >> arg;
+            if (std::sscanf(arg.c_str(), "%f,%f", &s.rx, &s.ry) != 2)
+                return error = p.string() + ":" + std::to_string(n) + ": rstick needs x,y", false;
+            if (std::hypot(s.rx, s.ry) > 1.5f) s.rx /= 100.0f, s.ry /= 100.0f;  // (or in hundredths)
+            uint64_t frames;
+            if (ss >> frames) s.frames = frames;
         } else if (cmd == "shot") {
             std::getline(ss >> std::ws, s.shot);
         } else if (cmd == "goto") {
@@ -762,10 +788,10 @@ bool load_script(const fs::path& p, std::vector<ScriptStep>& out, std::string& e
             s.map = true;
         } else if (cmd == "wshot") {
             std::getline(ss >> std::ws, s.wshot);
-        } else if (cmd == "rclick" || cmd == "rstick") {
+        } else if (cmd == "rclick") {
             ss >> arg;
-            s.mouse = cmd == "rclick";
-            if (std::sscanf(arg.c_str(), "%d,%d", s.mouse ? &s.mx : &s.rx, s.mouse ? &s.my : &s.ry) != 2)
+            s.mouse = true;
+            if (std::sscanf(arg.c_str(), "%d,%d", &s.mx, &s.my) != 2)
                 return error = p.string() + ":" + std::to_string(n) + ": " + cmd + " needs x,y", false;
             uint64_t frames;
             if (ss >> frames) s.frames = frames;
@@ -873,6 +899,7 @@ struct Shared {
     std::atomic<int> pointer_speed{1};  // the Pointer speed setting (pointer.hpp)
     std::atomic<int> virtual_stylus{1}; // the Virtual stylus setting (input_mode.hpp)
     std::atomic<bool> choice_select{true};  // the Choices with D-pad setting (choice_select.hpp)
+    std::atomic<bool> free_cam{false};      // Settings::free_cam (st_freecam.hpp)
     std::atomic<int> pad_mode{0};  // the Controls setting: 0 Auto, 1 Controller (always the pointer), 2 Touch (never)  // a controller is connected (the pointer is drawn only then, or once used)
     std::atomic<int> aim_mode{0};  // the Item aiming setting: 0 Item-aware, 1 Classic pointer
     std::atomic<int> aim_speed{2};  // the Aim speed setting: 0..4 (item_aim.hpp, aim_speed_px)
@@ -1116,6 +1143,8 @@ public:
                 if (st.sandbox) s_.sandbox_req = st.sandbox;
                 if (st.dev_state) s_.dev_state_req = st.dev_state;
                 if (st.autosave >= 0) script_autosave_ = st.autosave;
+                if (st.warp[0] >= 0) st::warp::go(st.warp[0], st.warp[1], st.warp[2]);
+                if (st.camera) script_cam_ = true, st::freecam::state().set_view(st.cam_yaw * 0.0174533f, st.cam_h);
                 if (!st.shot.empty()) shot(st.shot);
                 if (!st.wshot.empty()) window_shot_ = st.wshot;
                 if (st.go_to[0] >= 0) st::warp::go(st.go_to[0], st.go_to[1], st.go_to[2]);
@@ -1131,7 +1160,7 @@ public:
                 if (st.blow) blow = true;
                 if (st.shout) shout = true;
                 if (st.mouse) script_mouse_ = true, script_mx_ = st.mx, script_my_ = st.my;
-                if (st.rx || st.ry) script_rx_ = float(st.rx) / 100.0f, script_ry_ = float(st.ry) / 100.0f;
+                if (st.rx || st.ry) script_rx_ = st.rx, script_ry_ = st.ry;
             }
         }
         // (the directions held on a controller's own D-pad and nowhere else: the stick walks Link, so not those)
@@ -1181,6 +1210,8 @@ public:
                 vraw_.mouse_dx = mdx, vraw_.mouse_dy = mdy;
                 vraw_.mouse_right = s_.mouse_right.load();
             }
+            for (const ScriptStep& st : script_)
+                if (f >= st.frame && f < st.frame + st.frames) vraw_.rx += st.rx, vraw_.ry += st.ry;
         }
         // The Save question and the taps on the game's bar (save_flow.hpp): while one is up the sticks and the buttons are
         // its own - Link, the camera and the pointer rest. (After the quick wheel the right stick rests until it is let
@@ -1581,6 +1612,24 @@ public:
         const bool field_stylus = ntr::field_needs_stylus(pad_play, s_.choice_select.load());
         const bool field_summon = ntr::pointer_policy(ntr::InputMode::Field, vstylus, field_stylus).allow_summon;
         bool menu_put_away = false;  // (the pointer goes this frame: the selector has the bar)
+        // The free camera (the Free camera setting, st_freecam.hpp): on foot, in plain play, the right stick turns the
+        // camera round Link instead of bringing up the pointer. The USA release's hooks: off on the Europe ones.
+        bool free_cam_steer = false;
+        {
+            const bool enabled = (s_.free_cam.load() || script_cam_) && !s_.europe;
+            const bool on = enabled && !train && !flute_active && !cutscene && st::freecam::play_camera() != 0 &&
+                            (link_free || st::freecam::following());  // (a caught boomerang has a mode of its own)
+            free_cam_steer = on && !dialogue && !talking && link_free && !aiming;
+            if (script_cam_ && f % 60 == 0 && st::pad_debug())
+                std::fprintf(stderr, "camera: %s, turned %.0f, height %.2f, weight %.2f, steer %d (frame %llu)\n",
+                             st::warp::where_text().c_str(), double(st::freecam::state().yaw()) * 57.29578,
+                             double(st::freecam::state().height()), double(st::freecam::state().weight()),
+                             int(free_cam_steer), (unsigned long long)f);
+            st::freecam::set_enabled(enabled);
+            st::freecam::state().frame(enabled, on, free_cam_steer, vraw_.rx, vraw_.ry, 0, dialogue || cutscene,
+                                       st::freecam::limits_for(st::warp::course_name(st::warp::current_course()),
+                                                               st::warp::current_map()));
+        }
         bool menu_bar = false;       // (a bar is open that the selector may play)
         {
             const bool look = pointer_on && s_.choice_select.load();
@@ -1601,7 +1650,7 @@ public:
                 log_menu(objs, oseq, match, f);
             }
             ntr::MenuYield::In yi;
-            if (live && field_summon && !train)  // (on the train the right stick is the view's)
+            if (live && field_summon && !train && !free_cam_steer)  // (on the train the right stick is the view's; on foot the free camera's)
                 yi.right_x = float((right_rests ? 0 : s_.right_x.load())) / 1000.0f, yi.right_y = float((right_rests ? 0 : s_.right_y.load())) / 1000.0f;
             yi.pointer_up = pointer_.shown() && pointer_.summoned(), yi.looking = can, yi.bar = match.panel != nullptr;
             yi.select = (held & ntr::KeySelect) != 0;
@@ -1698,7 +1747,7 @@ public:
         // (driving, B and the right stick are the train's; on its rail map B is the back arrow and the stick the pointer's)
         pin.item = item || (pad_play && train_driving), pin.wide_extra = bot_extra;
         if (!flute) pin.stick_x = stick_x, pin.stick_y = stick_y;
-        if (live && !train_driving) pin.right_x = float((right_rests ? 0 : s_.right_x.load())) / 1000.0f, pin.right_y = float((right_rests ? 0 : s_.right_y.load())) / 1000.0f;
+        if (live && !train_driving && !free_cam_steer) pin.right_x = float((right_rests ? 0 : s_.right_x.load())) / 1000.0f, pin.right_y = float((right_rests ? 0 : s_.right_y.load())) / 1000.0f;
         pointer_.set_speed(s_.pointer_speed.load());
         // The Rail Map with buttons (st_rail_route.hpp): the D-pad goes from station to station, A draws the route there.
         // The stick still moves the pointer freely, and A anywhere else is its touch. With no controller (the keys, the
@@ -3651,6 +3700,7 @@ private:
             ms.virtual_stylus = view.virtual_stylus;
             ms.choice_select = view.choice_select;
             ms.start_hold = view.start_hold;
+            ms.free_cam = view.free_cam;
             ms.adventure_menu = view.adventure_menu;
             ms.aim_mode = view.aim_mode;
             ms.aim_speed = view.aim_speed;
@@ -4054,6 +4104,7 @@ private:
     st::travel::GateTravel travel_{[this](uint32_t a) { return rt_->peek32(a); }};  // fast travel, by the Warp Gates
     st::showcase::Tab showcase_last_tab_ = st::showcase::Tab::Collection;
     st::rail::Picker rail_picker_;           // the Rail Map with buttons (st_rail_route.hpp)
+    bool script_cam_ = false;  // a script's camera step turned the free camera on (a test starts from the defaults)
     bool rail_pointer_ = false;              // ... the pointer up there with no controller
     bool rail_push_ = false;                 // ... the on-screen stick is pushed (a station a push)
     st::menus::BarPress bar_press_;           // ... the Menu bar's button it asked for, once that bar is open
@@ -5629,6 +5680,7 @@ int main(int argc, char** argv) {
         ms.virtual_stylus = settings.virtual_stylus;
         ms.choice_select = settings.choice_select;
         ms.start_hold = settings.start_hold;
+        ms.free_cam = settings.free_cam;
         ms.adventure_menu = settings.adventure_menu;
         ms.aim_mode = settings.aim_mode;
         ms.aim_speed = settings.aim_speed;
@@ -5721,6 +5773,7 @@ int main(int argc, char** argv) {
         settings.virtual_stylus = ms.virtual_stylus;
         settings.choice_select = ms.choice_select;
         settings.start_hold = ms.start_hold;
+        settings.free_cam = ms.free_cam;
         settings.adventure_menu = ms.adventure_menu;
         settings.aim_mode = ms.aim_mode;
         settings.aim_speed = ms.aim_speed;
@@ -6559,6 +6612,7 @@ int main(int argc, char** argv) {
         shared.pointer_speed = settings.pointer_speed;
         shared.virtual_stylus = settings.virtual_stylus;
         shared.choice_select = settings.choice_select;
+        shared.free_cam = settings.free_cam;
         shared.aim_mode = settings.aim_mode;
         shared.aim_speed = settings.aim_speed;
         shared.item_hold = settings.item_hold;
@@ -6815,6 +6869,8 @@ int main(int argc, char** argv) {
         if (const int want = ntr::pad::adventure_menu.exchange(-1); want >= 0 && (want != 0) != settings.adventure_menu)
             settings.adventure_menu = want != 0, changed = true;
         if (const int want = ntr::pad::clock_hour.exchange(-3); want >= -1 && want <= 23) settings.clock = want, changed = true;
+        if (const int want = ntr::pad::free_cam.exchange(-1); want >= 0 && (want != 0) != settings.free_cam)
+            settings.free_cam = want != 0, changed = true;
         if (ntr::pad::pad_map_new.exchange(false)) {
             std::lock_guard<std::mutex> lock(ntr::pad::pad_map_mutex);
             ntr::parse_pad_map(ntr::pad::pad_map_text, settings.buttons);

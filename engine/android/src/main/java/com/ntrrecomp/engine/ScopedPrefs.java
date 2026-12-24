@@ -244,12 +244,12 @@ final class ScopedPrefs {
                 e.putInt("prompt_style", getPromptStyle(sh));  // (both games)
                 e.putBoolean("button_text", sh.getBoolean("button_text", false));  // (both games)
                 e.putBoolean("button_icons", sh.getBoolean("button_icons", true));  // (both games)
+                e.putBoolean("free_cam", sh.getBoolean("free_cam", false));  // (both games)
                 e.putBoolean("adventure_menu", sh.getBoolean("adventure_menu", true));  // (both games)
                 if (games.get(idx).boatControls) {
                     e.putInt("sail_speed", sh.getInt("sail_speed", 0));
                     e.putBoolean("sea_cam_invert", sh.getBoolean("sea_cam_invert", false));
                     e.putBoolean("fishing_assist", sh.getBoolean("fishing_assist", false));
-                    e.putBoolean("free_cam", sh.getBoolean("free_cam", false));
                     e.putBoolean("rumble", sh.getBoolean("rumble", false));
                 }
                 if (games.get(idx).trainControls) e.putInt("zelda_move", sh.getInt("zelda_move", 0));

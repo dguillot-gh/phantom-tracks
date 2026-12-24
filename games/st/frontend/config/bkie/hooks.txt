@@ -30,6 +30,11 @@ main 02022bcc before st_perspective_aspect      # MTX_PerspectiveW (G3i_Perspect
 main 020249ec instead st_load_mtx44             # G3_LoadMtx44 (the wide projection: the geometry engine's only)
 # ...and the camera's view planes, which decide which actors are drawn, take in the wide picture (st_hooks.cpp).
 ov000 020764a0 before st_camera_planes           # func_ov000_020764c0: the camera's view planes
+# The free camera (frontend/src/st_freecam.hpp), in the camera's update (r0, then r10: the camera): the game's own position
+# back in, and the turned one put in once it has this frame's; and the turn in the camera's angle.
+ov000 02077c24 before st_freecam_restore         # func_ov000_02077c44
+ov000 02077e7c at     st_freecam_place =e59a212c  # ...ldr r2, [r10, #0x12c]
+ov000 02078678 after  st_freecam_angle           # UnkStruct_027e09bc_0C::func_ov000_02078698: the angle for a way on the screen
 
 # IRQ dispatch: enters OS_IrqHandler_ThreadSwitch explicitly (frontend/src/st_hooks.cpp).
 itcm 01ffbd70 replace st_os_irq_handler        # OS_IrqHandler

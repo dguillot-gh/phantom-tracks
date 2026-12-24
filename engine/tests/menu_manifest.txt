@@ -155,6 +155,7 @@ st CONTROLS main controls.choice_select toggle Choices with D-pad
 st CONTROLS main controls.start_hold toggle Hold Start for menu
 st CONTROLS main controls.mouse choice Mouse edge
 st CONTROLS main controls.adventure_menu toggle Adventure menu
+st CONTROLS main controls.free_camera toggle Free camera
 st CONTROLS main controls.button_text toggle Button names in text
 st CONTROLS main controls.button_icons toggle Button icons
 st CONTROLS main display.action_prompt toggle Action prompt
