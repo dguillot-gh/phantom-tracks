@@ -231,7 +231,8 @@ void old_rows_kept() {
                  "controls.aim_mode", "controls.aim_speed", "controls.item_hold", "controls.quick_cycle",
                  "controls.pad_layout", "controls.pad_page", "controls.key_layout", "controls.key_page",
                  "controls.reset",                                             // Reset all buttons and keys
-                 "bind.pad_reset", "bind.key_reset", "bind.blow", "bind.lid",  // (the pages' resets, Blow, the lid)
+                 "bind.key_reset", "bind.blow", "bind.lid",  // (the keys page's reset, Blow, the lid; the pad page's
+                                                              // duplicate reset went with the menu reorganization)
                  "info.unpaced",                                               // 3D frame rate unpaced (testing)
              }) {
             if (!has_key(m, g, k)) std::fprintf(stderr, "old row missing in %s: %s\n", g, k), failures++;
@@ -528,7 +529,8 @@ void carried_rows() {
     CHECK(choose_row(kRowFreeCam, 0, s) == MenuResult::Changed && !s.free_cam);
     s.europe = false;
 
-    // Where they are: the ship's beside the ship, the camera, rumble and button names in Controls, the prompt in Display.
+    // Where they are: the ship's beside the ship, the camera, rumble, button names and the prompt in Controls
+    // (the prompt moved out of Display in the menu reorganization: it labels what A will do).
     {
         auto tab_of = [&](int id) {
             for (int t = 0; t < kMenuTabs; t++)
@@ -539,7 +541,8 @@ void carried_rows() {
               tab_of(kRowFishing) == MenuTab::Game);
         CHECK(tab_of(kRowFreeCam) == MenuTab::Controls && tab_of(kRowRumble) == MenuTab::Controls);
         CHECK(tab_of(kRowAdventureMenu) == MenuTab::Controls);
-        CHECK(tab_of(kRowButtonText) == MenuTab::Controls && tab_of(kRowActionPrompt) == MenuTab::Display);
+        CHECK(tab_of(kRowButtonText) == MenuTab::Controls && tab_of(kRowActionPrompt) == MenuTab::Controls);
+        CHECK(tab_of(kRowLid) == MenuTab::Controls);
     }
 
     // Spirit Tracks: Button names in text only once it has rules; no ship, camera or rumble rows. Phantom Hourglass
@@ -588,7 +591,7 @@ void carried_rows() {
         d.game = MenuGame::SpiritTracks;
         d.zelda_ok = true;
         const MenuRow* r = find(d, kRowZeldaMove);
-        CHECK(r && r->label == "Phantom Zelda" && r->section == "PHANTOM ZELDA" && r->usable() && r->chosen == 0);
+        CHECK(r && r->label == "Phantom Zelda controls" && r->section == "PHANTOM ZELDA" && r->usable() && r->chosen == 0);
         CHECK(r->choices.size() == 2 && r->choices[0] == "Drawn path (DS)" && r->choices[1] == "Free move");
         CHECK(row_of(build_rows(d, MenuTab::Game, MenuPage::Main), kRowZeldaMove));
         CHECK(choose_row(kRowZeldaMove, 1, d) == MenuResult::Changed && d.zelda_move == 1);

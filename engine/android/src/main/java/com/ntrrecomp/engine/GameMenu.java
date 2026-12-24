@@ -1031,14 +1031,6 @@ final class GameMenu {
             prefs.edit().putString("language", v).apply();
             NativeInput.nativeSetUiSpanish("es".equals(v) || ("auto".equals(v) && "es".equals(Locale.getDefault().getLanguage())));
         });
-        actionRow(list, "game.lid", null, null, false, () -> {
-            close();
-            NativeInput.nativePulseLid();
-        });
-        toggleRow(list, "game.menu_pause", null, menuPause(), on -> {
-            prefs.edit().putBoolean("menu_pause", on).apply();
-            NativeInput.nativeSetMenuHold(on);  // (the menu is open: at once)
-        });
         {
             final int cur = prefs.getInt("clock", -1);
             final int shownHour = cur >= 0 && cur <= 23 ? cur : java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
@@ -1055,6 +1047,10 @@ final class GameMenu {
                 rebuild("game.clock");
             });
         }
+        toggleRow(list, "game.menu_pause", null, menuPause(), on -> {
+            prefs.edit().putBoolean("menu_pause", on).apply();
+            NativeInput.nativeSetMenuHold(on);  // (the menu is open: at once)
+        });
 
         choiceRow(list, "game.master_volume", null, ScopedPrefs.PERCENT_NAMES, ScopedPrefs.masterVolumeIndex(prefs),
                 null, i -> {
@@ -1108,8 +1104,6 @@ final class GameMenu {
                 prefs.edit().putBoolean("queued_switches", on).apply();
                 sendTrainOptions(prefs);
             });
-            toggleRow(list, "flute.duet", null, pad.autoDuet(), pad::setAutoDuet);
-            toggleRow(list, "flute.blow", null, pad.autoBlow(), pad::setAutoBlow);
             final String[] songs = DsPad.SONG_LABELS;
             fluteSong = Math.max(0, Math.min(songs.length - 1, fluteSong));
             final Item song = stepperRow(list, "flute.song", null, songs[fluteSong], "Play", true,
@@ -1120,6 +1114,8 @@ final class GameMenu {
             if (!NativeInput.nativeFluteActive())
                 song.disable("Left and Right pick a song; A plays it and closes the menu. Only while the flute is out: "
                         + "take it out first.");
+            toggleRow(list, "flute.blow", null, pad.autoBlow(), pad::setAutoBlow);
+            toggleRow(list, "flute.duet", null, pad.autoDuet(), pad::setAutoDuet);
             // Phantom Zelda (st_zelda.hpp; the ZELDA button on the touch screen): the USA release's only
             final int zm = eur ? 0 : Math.max(0, Math.min(1, prefs.getInt("zelda_move", 0)));
             final Item zelda = choiceRow(list, "zelda.move", null, new String[] {"Drawn path (DS)", "Free move"}, zm,
@@ -1181,26 +1177,6 @@ final class GameMenu {
             prefs.edit().putBoolean("subtitles", on).apply();
             NativeInput.nativeSetSubtitles(on);
         });
-        {
-            // (both games; Phantom Hourglass's is its USA release's only: games/ph/frontend/src/ph_prompt.hpp)
-            final boolean eurOnly = ph && LauncherLook.isEuropeRom(gameFilesDir(), cfg.romRelPath,
-                    cfg.europeGameCode);
-            final boolean shown = !eurOnly && prefs.getBoolean("action_prompt", false);
-            final Item prompt = toggleRow(list, "display.action_prompt", null, shown, on -> {
-                prefs.edit().putBoolean("action_prompt", on).apply();
-                NativeInput.nativeSetActionPrompt(on);
-                rebuild("display.action_prompt");  // (the style's row below)
-            });
-            final Item style = choiceRow(list, "display.prompt_style", null, ScopedPrefs.PROMPT_STYLE_NAMES,
-                    ScopedPrefs.getPromptStyle(prefs), null, i -> {
-                        prefs.edit().putInt("prompt_style", i).apply();
-                        NativeInput.nativeSetPromptStyle(i);
-                    });
-            if (eurOnly) {
-                prompt.disable("USA release only: off on this Europe ROM.");
-                style.disable("USA release only: off on this Europe ROM.");
-            } else if (!shown) style.disable("Turn the Action prompt on first.");
-        }
         toggleRow(list, "display.minimap", null, pad.groupOn("map"), on -> pad.setGroup("map", on));
         toggleRow(list, "display.fps", null, prefs.getBoolean("fps", false), on -> {
             prefs.edit().putBoolean("fps", on).apply();
@@ -1365,15 +1341,6 @@ final class GameMenu {
             prefs.edit().putBoolean("pad_play", on).apply();
             NativeInput.nativeSetPadPlay(on);
         }).help(cfg.buttonActionsHelp);
-        if (NativeInput.nativeButtonTextRules())  // (Spirit Tracks: once it has rules, st_dialogue_rules.cpp)
-            toggleRow(list, "controls.button_text", null, prefs.getBoolean("button_text", false), on -> {
-                prefs.edit().putBoolean("button_text", on).apply();
-                NativeInput.nativeSetButtonText(on);
-            });
-        toggleRow(list, "controls.button_icons", null, prefs.getBoolean("button_icons", true), on -> {
-            prefs.edit().putBoolean("button_icons", on).apply();
-            NativeInput.nativeSetButtonIcons(on);
-        });
         choiceRow(list, "controls.stick", null, new String[] {"D-pad", "Analog"}, pad.stickMode() ? 1 : 0, null,
                 i -> pad.setStickMode(i == 1));
         choiceRow(list, "controls.pointer_speed", null, new String[] {"Slow", "Normal", "Fast"},
@@ -1417,6 +1384,35 @@ final class GameMenu {
                 NativeInput.nativeSetRumble(on);
             });
         }
+        if (NativeInput.nativeButtonTextRules())  // (Spirit Tracks: once it has rules, st_dialogue_rules.cpp)
+            toggleRow(list, "controls.button_text", null, prefs.getBoolean("button_text", false), on -> {
+                prefs.edit().putBoolean("button_text", on).apply();
+                NativeInput.nativeSetButtonText(on);
+            });
+        toggleRow(list, "controls.button_icons", null, prefs.getBoolean("button_icons", true), on -> {
+            prefs.edit().putBoolean("button_icons", on).apply();
+            NativeInput.nativeSetButtonIcons(on);
+        });
+        {
+            // (both games; Phantom Hourglass's is its USA release's only: games/ph/frontend/src/ph_prompt.hpp)
+            final boolean eurOnly = ph && LauncherLook.isEuropeRom(gameFilesDir(), cfg.romRelPath,
+                    cfg.europeGameCode);
+            final boolean shown = !eurOnly && prefs.getBoolean("action_prompt", false);
+            final Item prompt = toggleRow(list, "display.action_prompt", null, shown, on -> {
+                prefs.edit().putBoolean("action_prompt", on).apply();
+                NativeInput.nativeSetActionPrompt(on);
+                rebuild("display.action_prompt");  // (the style's row below)
+            });
+            final Item style = choiceRow(list, "display.prompt_style", null, ScopedPrefs.PROMPT_STYLE_NAMES,
+                    ScopedPrefs.getPromptStyle(prefs), null, i -> {
+                        prefs.edit().putInt("prompt_style", i).apply();
+                        NativeInput.nativeSetPromptStyle(i);
+                    });
+            if (eurOnly) {
+                prompt.disable("USA release only: off on this Europe ROM.");
+                style.disable("USA release only: off on this Europe ROM.");
+            } else if (!shown) style.disable("Turn the Action prompt on first.");
+        }
         choiceRow(list, "controls.aim_mode", null, new String[] {"Item-aware", "Classic pointer"},
                 prefs.getInt("aim_mode", 0), null, i -> {
                     prefs.edit().putInt("aim_mode", i).apply();
@@ -1443,6 +1439,10 @@ final class GameMenu {
                     savePadMap(map);
                 });
         pageRow(list, "controls.pad_page", null, MenuRows.PAD);
+        actionRow(list, "game.lid", null, null, false, () -> {
+            close();
+            NativeInput.nativePulseLid();
+        });
         actionRow(list, "controls.reset", null, null, true, this::askResetButtons);
         pageRow(list, "controls.touch_page", null, MenuRows.TOUCH);
     }
@@ -1455,7 +1455,6 @@ final class GameMenu {
             captureRow(list, "bind.pad." + PadMap.DS_NAMES[i].toLowerCase(Locale.US), null, PadMap.label(map.pad[i]),
                     () -> capturePad(map, ds));
         }
-        actionRow(list, "bind.pad_reset", null, null, true, this::askResetButtons);
         final int set = vehicleSet();
         if (set < 0) return;
         final VehicleMap vm = VehicleMap.parse(set, prefs.getString(VehicleMap.pref(set), null));
@@ -1867,6 +1866,10 @@ final class GameMenu {
     // ---- INFO -------------------------------------------------------------------------------------------------------
 
     private void infoTab(LinearLayout list) {
+        infoRow(list, "info.buttons", null, "Select + Start, or ≡ on the touch controls: this menu. L3: the other "
+                + "screen (hold: the minimap). Back: asks before the game closes.");
+        infoRow(list, "info.menu", null, "L and R: tabs. Up and Down: rows. Left and Right: a row's value. A: choose. "
+                + "B: back. Start: close.");
         final String version = cfg.versionName + (cfg.commit != null && !cfg.commit.isEmpty() ? " (" + cfg.commit + ")"
                                                                                                : "");
         infoRow(list, "info.build", null, version);
@@ -1874,10 +1877,6 @@ final class GameMenu {
         final String game = cfg.title.substring(cfg.title.lastIndexOf('\n') + 1);
         infoRow(list, "info.rom", null, game + (eur ? " (Europe)" : ""));
         infoRow(list, "info.fps", null, fps());
-        infoRow(list, "info.buttons", null, "Select + Start, or ≡ on the touch controls: this menu. L3: the other "
-                + "screen (hold: the minimap). Back: asks before the game closes.");
-        infoRow(list, "info.menu", null, "L and R: tabs. Up and Down: rows. Left and Right: a row's value. A: choose. "
-                + "B: back. Start: close.");
         toggleRow(list, "info.unpaced", null, NativeInput.unpacedOn, on -> {
             NativeInput.unpacedOn = on;
             NativeInput.nativeSetUnpaced(on);
