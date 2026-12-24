@@ -297,13 +297,13 @@ void test_radial_whirlwind_steers_during_the_blow() {
     r.ctx.facing_x = 1, r.ctx.facing_y = 0;
     AimRaw raw;
     raw.rt = 1.0f, raw.rx = 1.0f;
-    CHECK(r.run(raw, 3).back().touch == (TouchPoint{true, 168, 96}));
+    CHECK(r.run(raw, 3).back().touch == (TouchPoint{true, 200, 96}));  // (a full push: the reach)
     raw.rt = 0.0f, raw.rx = 0.0f;  // let go, the stick centred for the blow's first frame
     const AimOut first = r.run(raw);
-    CHECK(first.blow && first.touch == (TouchPoint{true, 168, 96}));
+    CHECK(first.blow && first.touch == (TouchPoint{true, 200, 96}));
     raw.ry = 1.0f;  // steer down through the rest of the blow: the pen sets off after the stick
     const auto f = r.run(raw, 8);
-    int blows = 0, px = 168, py = 96;
+    int blows = 0, px = 200, py = 96;
     for (const AimOut& o : f) {
         if (!o.blow) break;
         CHECK(o.touch.on);
