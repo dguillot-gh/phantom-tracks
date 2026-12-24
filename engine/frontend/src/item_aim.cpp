@@ -137,7 +137,8 @@ float clamp_y(float y) { return std::clamp(y, 0.0f, 191.0f); }
 
 // Radial (the Bow, the Whirlwind; Bombs with `throws`): the aim turns around the origin - the stick's way (kept for
 // the rest of a hold once turned, so a stick springing back as the trigger is let go does not swing the shot), the
-// mouse's from the origin, else the way Link faces. RT held: the pen down there, following the aim; let go: it lifts
+// mouse's from the origin, else the way Link faces. The pen's distance follows the stick's push, from radius_px out
+// to range_px. RT held: the pen down there, following the aim; let go: it lifts
 // (the shot). The Whirlwind turns Link only while the pen is down, and not at once: the direction keys hold it down as
 // they aim, and let go it stays until he faces the aim (turn_frames at most), then blows blow_frames. Bombs: RT taps where the aim is, as far as
 // the stick is pushed (the mouse: where it is, up to the reach); LT drops one at Link's feet.
@@ -160,10 +161,18 @@ void ItemAim::radial(const AimCtx& c, const In& in, const AimTuning& t, AimOut& 
     } else if (!dir_kept_) {
         dir_x_ = c.facing_x, dir_y_ = c.facing_y;
     }
+    // The pen's distance follows the stick's push, from radius_px out to range_px (as Bombs' throws always did),
+    // and is kept with the direction for the rest of the hold, so a stick springing back does not pull the aim
+    // in either. The mouse's distance is its own for a throw, and only its direction counts for the rest.
     float dist = c.radius_px;
-    if (c.throws) {
-        if (in.mouse) dist = std::clamp(mouse_d, 0.0f, c.range_px);
-        else if (in.am > 0) dist = c.radius_px + (c.range_px - c.radius_px) * in.am;
+    if (in.mouse) {
+        dist_kept_ = false;
+        if (c.throws) dist = std::clamp(mouse_d, 0.0f, c.range_px);
+    } else if (in.am > 0) {
+        dist = dist_ = c.radius_px + (c.range_px - c.radius_px) * in.am;
+        dist_kept_ = true;
+    } else if (dist_kept_) {
+        dist = dist_;
     }
     const float ax = clamp_x(ox + dir_x_ * dist), ay = clamp_y(oy + dir_y_ * dist);
 
@@ -186,7 +195,8 @@ void ItemAim::radial(const AimCtx& c, const In& in, const AimTuning& t, AimOut& 
     out.blow = blow_left_ > 0 && turn_left_ == 0 && out.touch.on;
     if (turn_left_ > 0) turn_left_--;
     else if (blow_left_ > 0) blow_left_--;
-    if (!in.use && pen_.idle() && blow_left_ == 0) dir_kept_ = in.mouse || keys_;  // (the next hold starts from the facing)
+    if (!in.use && pen_.idle() && blow_left_ == 0)
+        dir_kept_ = in.mouse || keys_, dist_kept_ = false;  // (the next hold starts from the facing, at the radius)
 
     AimHud& h = out.hud;
     h.shown = true;
@@ -306,7 +316,7 @@ void ItemAim::path(const AimCtx& c, const In& in, const AimTuning& t, AimOut& ou
     std::copy(trail_y_, trail_y_ + trail_n_, h.trail_y);
 }
 // The reticle: placed in front of Link when the item comes out; while the pen is up it is kept from Link (it follows
-// him), within the item's reach and the screen; while it is down (`fixed`) it is a point on the screen. The stick
+// him), the screen its only fence; while it is down (`fixed`) it is a point on the screen. The stick
 // moves it at the aim speed; the mouse puts it where it is.
 void ItemAim::move_reticle(const AimCtx& c, const In& in, const AimTuning& t, bool fixed) {
     if (!ret_set_) {
@@ -323,11 +333,11 @@ void ItemAim::move_reticle(const AimCtx& c, const In& in, const AimTuning& t, bo
     }
     if (in.mouse) ret_dx_ = in.mx - c.anchor_x, ret_dy_ = in.my - c.anchor_y;
     else if (in.am > 0) ret_dx_ += in.ax * t.reticle_speed * in.am, ret_dy_ += in.ay * t.reticle_speed * in.am;
-    if (!in.mouse) {  // (the mouse goes anywhere on the screen; the stick within the reach)
-        const float d = std::hypot(ret_dx_, ret_dy_);
-        if (d > c.range_px && d > 0) ret_dx_ *= c.range_px / d, ret_dy_ *= c.range_px / d;
-    }
     want_x_ = clamp_x(c.anchor_x + ret_dx_), want_y_ = clamp_y(c.anchor_y + ret_dy_);
+    // (the screen is the only fence, for the stick as for the mouse: the reach is the game's own to apply, and
+    // the ring drawn for it is a guide. The offset is kept to the point shown, so a reticle rested on the
+    // screen's edge answers at once when the stick comes back the other way.)
+    ret_dx_ = want_x_ - c.anchor_x, ret_dy_ = want_y_ - c.anchor_y;
 }
 
 // Reticle (the Grappling Hook, the Hammer, the Shovel, the Whip): RT tapped is a 4-frame tap at the reticle (a peg,

@@ -163,17 +163,17 @@ void test_radial_stick_turns_and_is_kept() {
     r.ctx = radial_ctx();
     AimRaw raw;
     raw.rt = 1.0f, raw.rx = 1.0f;
-    CHECK(r.run(raw).touch == (TouchPoint{true, 168, 96}));  // (aimed right before the press)
+    CHECK(r.run(raw).touch == (TouchPoint{true, 200, 96}));  // (aimed right before the press, a full push: the reach)
     raw.rx = 0.0f, raw.ry = -1.0f;                           // turned up: the pen goes round, capped
     auto f = r.run(raw, 30);
     for (size_t i = 1; i < f.size(); i++) {
         CHECK(f[i].touch.on);
         CHECK(std::hypot(float(f[i].touch.x - f[i - 1].touch.x), float(f[i].touch.y - f[i - 1].touch.y)) <= 7.5f);
     }
-    CHECK(f.back().touch == (TouchPoint{true, 128, 56}));
+    CHECK(f.back().touch == (TouchPoint{true, 128, 24}));
     raw.ry = 0.0f;  // the stick springs back, RT still held: the aim stays
     f = r.run(raw, 5);
-    CHECK(f.back().touch == (TouchPoint{true, 128, 56}));
+    CHECK(f.back().touch == (TouchPoint{true, 128, 24}));
     raw.rt = 0.0f;  // (held there long enough for the game to see it: up at once - the shot where it was aimed)
     f = r.run(raw, 6);
     CHECK(last_on(f) == -1);
@@ -193,12 +193,30 @@ void test_radial_mouse_and_a() {
     CHECK(r.run(raw).touch == (TouchPoint{true, 152, 64}));  // the radius the mouse's way
     raw.mouse_left = false;
     r.run(raw, 6);
-    // A as the use button; with the right stick idle, the left one aims
+    // A as the use button; with the right stick idle, the left one aims (a full push: out to the reach)
     Rig a;
     a.ctx = radial_ctx();
     AimRaw ra;
     ra.a_held = true, ra.lx = -1.0f;
-    CHECK(a.run(ra).touch == (TouchPoint{true, 88, 96}));
+    CHECK(a.run(ra).touch == (TouchPoint{true, 56, 96}));
+}
+
+// The pen's distance follows the stick's push - at rest the radius, half pushed halfway out, all the way the
+// reach - where a touch player's stylus already goes. (The stick's pen was pinned to the radius ring before,
+// however hard it was pushed.)
+void test_radial_distance_follows_push() {
+    Rig r;
+    r.ctx = radial_ctx();  // radius 40, range 72, origin (128,96), facing down
+    AimRaw raw;
+    raw.rt = 1.0f, raw.rx = 0.6f;  // (half the dead zone's span past it: magnitude 0.5)
+    auto f = r.run(raw, 30);
+    CHECK(f.back().touch == (TouchPoint{true, 184, 96}));  // 128 + 40 + (72 - 40) * 0.5
+    raw.rx = 1.0f;                                        // all the way: the reach
+    f = r.run(raw, 30);
+    CHECK(f.back().touch == (TouchPoint{true, 200, 96}));
+    raw.rx = 0.0f;  // centred again: the push is kept with the turned way (a springing-back stick pulls nothing in)
+    f = r.run(raw, 30);
+    CHECK(f.back().touch == (TouchPoint{true, 200, 96}));
 }
 
 void test_radial_whirlwind_blows() {
@@ -558,7 +576,7 @@ AimCtx reticle_ctx() {
     return c;
 }
 
-void test_reticle_follows_link_within_reach() {
+void test_reticle_follows_link_and_roams_free() {
     CHECK(ItemAim::supports(AimProfile::Reticle));
     Rig r;
     r.ctx = reticle_ctx();
@@ -570,10 +588,43 @@ void test_reticle_follows_link_within_reach() {
     r.ctx.anchor_x = 100, r.ctx.anchor_y = 80;  // Link walks: the reticle with him
     o = r.run(raw);
     CHECK(o.hud.x == 124.0f && o.hud.y == 80.0f);
-    raw.rx = 1.0f;  // pushed right for long: kept to the reach
+    raw.rx = 1.0f;  // pushed right for long: past the reach (164), to the screen's edge - the ring only a guide now
     for (int i = 0; i < 40; i++) o = r.run(raw);
-    CHECK(std::fabs(o.hud.x - 164.0f) < 0.01f && o.hud.y == 80.0f);
-    CHECK(!o.touch.on && !o.suppress_move);  // (Link may walk while it aims)
+    CHECK(o.hud.x == 255.0f && o.hud.y == 80.0f);
+    CHECK(o.hud.ring && o.hud.ring_r == 64.0f);  // (still drawn, at the reach, while the reticle is beyond it)
+    CHECK(!o.touch.on && !o.suppress_move);      // (Link may walk while it aims)
+    raw.rx = -1.0f;  // and it comes back off the edge at once, no unwinding of a runaway offset
+    for (int i = 0; i < 3; i++) o = r.run(raw);
+    CHECK(o.hud.x == 243.0f && o.hud.y == 80.0f);
+}
+
+// The stick's reticle goes anywhere the mouse's goes (the reach fenced the stick only): the same point both
+// ways, and a tap lands there.
+void test_reticle_stick_reaches_mouse_points() {
+    Rig m;
+    m.ctx = reticle_ctx();
+    AimRaw mr;
+    mr.mouse_valid = true, mr.mouse_x = 224, mr.mouse_y = 100;
+    CHECK(m.run(mr).hud.x == 224.0f);
+    Rig r;
+    r.ctx = reticle_ctx();
+    r.tune.reticle_speed = 4.0f;
+    AimRaw raw;
+    raw.rx = 1.0f;  // (from 24 in front of Link, 20 frames at 4 a frame: 104 from him, past the 64 reach)
+    AimOut o;
+    for (int i = 0; i < 20; i++) o = r.run(raw);
+    CHECK(o.hud.x == 224.0f && o.hud.y == 100.0f);
+    raw.rx = 0.0f, raw.rt = 1.0f;
+    std::vector<AimOut> f = r.run(raw, 1);  // pulled and let go: a tap there
+    raw.rt = 0.0f;
+    for (const AimOut& oo : r.run(raw, 8)) f.push_back(oo);
+    int on = 0;
+    for (const AimOut& oo : f)
+        if (oo.touch.on) {
+            CHECK(oo.touch == (TouchPoint{true, 224, 100}));
+            on++;
+        }
+    CHECK(on == ntr::StrokeEmitter::kTap);
 }
 
 void test_reticle_quick_tap() {
@@ -687,6 +738,18 @@ AimCtx brush_ctx() {
     AimCtx c = reticle_ctx();
     c.profile = AimProfile::Brush;
     return c;
+}
+
+void test_brush_stick_roams_free() {
+    Rig r;
+    r.ctx = brush_ctx();  // (the Sand Wand: the same 64 reach as the Whip's)
+    r.tune.reticle_speed = 4.0f;
+    AimRaw raw;
+    raw.rx = 1.0f;
+    AimOut o;
+    for (int i = 0; i < 20; i++) o = r.run(raw);
+    CHECK(o.hud.x == 224.0f && o.hud.y == 100.0f);  // (past the reach, as the mouse paints)
+    CHECK(o.hud.ring && o.hud.ring_r == 64.0f);
 }
 
 void test_brush_paints_and_lifts() {
@@ -851,6 +914,7 @@ int main() {
     test_radial_facing_and_release();
     test_radial_stick_turns_and_is_kept();
     test_radial_mouse_and_a();
+    test_radial_distance_follows_push();
     test_radial_whirlwind_blows();
     test_radial_whirlwind_turns_first();
     test_radial_bombs_throw_and_drop();
@@ -862,7 +926,9 @@ int main() {
     test_path_mouse_whip_unbroken();
     test_path_b_walks_back();
     test_path_snaps_to_target();
-    test_reticle_follows_link_within_reach();
+    test_reticle_follows_link_and_roams_free();
+    test_reticle_stick_reaches_mouse_points();
+    test_brush_stick_roams_free();
     test_reticle_quick_tap();
     test_reticle_tightrope_drag();
     test_reticle_hammer_holds_still();

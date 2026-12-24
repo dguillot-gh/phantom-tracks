@@ -6,7 +6,8 @@
 //   Radial   (Bow, Bombs, Whirlwind)          the right stick turns the aim around Link; RT held: the pen there,
 //                                              let go: it lifts (the arrow flies; the Whirlwind blows first)
 //   Path     (Boomerang, Bombchu)             RT held, the pen up on Link until the right stick draws, let go: thrown
-//   Reticle  (Grappling Hook, Hammer, Shovel, Whip)  a reticle kept near Link; RT tapped: a tap there; held, moved,
+//   Reticle  (Grappling Hook, Hammer, Shovel, Whip)  a reticle Link carries with him, anywhere on the screen (the
+//                                              reach ring is a guide only); RT tapped: a tap there; held, moved,
 //                                              let go: a drag (a tightrope between two pegs)
 //   Brush    (Sand Wand)                       RT held: painting at the reticle; LT: sand under Link's feet
 //
@@ -39,8 +40,9 @@ struct AimCtx {
     bool anchor_valid = false;              // ... known (else the screen's middle)
     float origin_x = 128, origin_y = 96;    // where the game measures the aim from (Radial)
     float facing_x = 0, facing_y = -1;      // the way Link faces, on the screen
-    float radius_px = 40;                   // Radial: the pen's distance from the origin
-    float range_px = 96;                    // the farthest the reticle (or a bomb) goes from Link
+    float radius_px = 40;                   // Radial: the pen's distance from the origin at rest (a push takes it out)
+    float range_px = 96;                    // Radial: the pen's distance at a full push; Reticle/Brush: the reach
+                                            // ring's radius (a guide - the game applies its own reach)
     float max_step = 0;                     // the pen's speed cap for this item (0: StrokeEmitter's)
     bool needs_mic = false;                 // Radial: blows on release (the Whirlwind)
     bool throws = false;                    // Radial: a tap at the aim instead of a hold (bombs; LT drops at Link)
@@ -179,6 +181,8 @@ private:
     // Radial
     float dir_x_ = 0, dir_y_ = -1;
     bool dir_kept_ = false;  // turned by the stick or the mouse during this hold (kept when the stick springs back)
+    float dist_ = 0;         // the pen's distance at the stick's last push...
+    bool dist_kept_ = false;  // ...kept with the direction for the rest of the hold
     int blow_left_ = 0, turn_left_ = 0;
     bool hold_cancelled_ = false;  // B during this hold: nothing more until the use button is let go
     // Path, Reticle, Brush
