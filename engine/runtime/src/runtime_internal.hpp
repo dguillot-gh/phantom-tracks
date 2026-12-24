@@ -238,6 +238,7 @@ private:
     int mic_fast_state_ = -1;  // -1 unknown, 0 real IRQ, 1 native
     const char* mic_fast_why_ = nullptr;
     void apply_video(VideoSettings settings);
+    void restart_video();  // after a save state is loaded: nothing left of the pictures before it
     void report_perf();
     void trace_cart_write(u32 addr, u32 value, u32 size);
     bool irq_pending() const;

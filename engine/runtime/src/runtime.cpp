@@ -1432,6 +1432,19 @@ void RuntimeImpl::apply_video(VideoSettings s) {
                         : "");
 }
 
+// A GL renderer is kept: loading the console's state has reset it and marked all of VRAM, OAM and the palettes changed
+// (melonDS's GPU::DoSavestate). A new one for each load cost some 7 MB that never came back, though it
+// frees all it made (so the graphics driver's, it seems), and the time to compile the shaders again.
+void RuntimeImpl::restart_video() {
+    if (video_applied_ && dynamic_cast<melonDS::GLRenderer*>(&nds->GetRenderer())) {
+        layer_jobs_.reset(true);
+        if (cinema_) cinema_->forget();
+        return;
+    }
+    video_applied_ = false;
+    apply_video(video_);
+}
+
 void RuntimeImpl::set_cinema(int bars, int depth_of_field) {
     if (!cinema_) {
         if (!bars && !depth_of_field) return;

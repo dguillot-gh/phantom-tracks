@@ -165,6 +165,10 @@ ffcc_patch(gpu3d_gl_src GPU3D_OpenGL.cpp "    if (GPU3D.RenderDispCnt & 0x00A0) 
   "    if (GPU3D.RenderDispCnt & 0x00A0) // fog/edge enabled\n    {\n        if (!ph_final_fb) glGenFramebuffers(1, &ph_final_fb); // ph patch\n        glBindFramebuffer(GL_FRAMEBUFFER, ph_final_fb);\n        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, ColorBufferTex, 0);\n")
 ffcc_patch(gpu3d_gl_src GPU3D_OpenGL.cpp "    }\n    if (FfccTranslucentDepth) // ffcc patch\n"
   "        glBindFramebuffer(GL_FRAMEBUFFER, MainFramebuffer); // ph patch\n    }\n    if (FfccTranslucentDepth) // ffcc patch\n")
+# A renderer that goes away (another one chosen, another width) frees everything it made: melonDS left four programs and the
+# index buffer behind.
+ffcc_patch(gpu3d_gl_src GPU3D_OpenGL.cpp "    glDeleteBuffers(1, &ShaderConfigUBO);\n"
+  "    glDeleteBuffers(1, &ShaderConfigUBO);\n    glDeleteBuffers(1, &IndexBufferID); // ph patch: these were left behind\n    for (GLuint program : {ClearShaderPlain, ClearShaderBitmap, FinalPassEdgeShader, FinalPassFogShader}) glDeleteProgram(program);\n")
 ffcc_write_patched(gpu3d_gl_src ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/GPU3D_OpenGL.cpp)
 
 # GPU_OpenGL.cpp: with FfccWideExtra set, the final output (both screens' layers) is (256 + 2 * extra) pixels wide: engine
@@ -723,6 +727,9 @@ ffcc_write_patched(spi_src ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/SPI.cpp)
 # tools/check_gles_compute.py checks them.
 file(READ ${MS}/GPU3D_Compute.cpp gpu3d_compute_src)
 string(REPLACE "\r\n" "\n" gpu3d_compute_src "${gpu3d_compute_src}")
+# The compute renderer's programs go with it (melonDS deletes them only when its settings change; see GPU3D_OpenGL.cpp above).
+ffcc_patch(gpu3d_compute_src GPU3D_Compute.cpp "ComputeRenderer3D::~ComputeRenderer3D()\n{\n    Texcache.Reset();\n"
+  "ComputeRenderer3D::~ComputeRenderer3D()\n{\n    DeleteShaders(); // ph patch\n    Texcache.Reset();\n")
 ffcc_patch(gpu3d_compute_src GPU3D_Compute.cpp "namespace melonDS\n{\n\nComputeRenderer3D::ComputeRenderer3D"
   "namespace melonDS\n{\n\nextern int FfccWideExtra; // ph patch\nint FfccComputeOutputWidth = 0; // ph patch: padded width in DS pixels for the 2D compositor's texture coordinates\n\nComputeRenderer3D::ComputeRenderer3D")
 ffcc_patch(gpu3d_compute_src GPU3D_Compute.cpp "    shaderSource += \"#version 430 core\\n\";\n"

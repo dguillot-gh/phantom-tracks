@@ -330,8 +330,7 @@ bool RuntimeImpl::load_state_now(std::string& error) {
     fibers_.push_back({fiber_create(1u << 20, &RuntimeImpl::boot_main, this), 0, true, false});
 
     // The renderer starts afresh from the loaded VRAM and 3D state; the input latch too.
-    video_applied_ = false;
-    apply_video(video_);
+    restart_video();
     latch_ = InputLatch{};
     keys_read_ = false;
     frames_unread_ = 0;
