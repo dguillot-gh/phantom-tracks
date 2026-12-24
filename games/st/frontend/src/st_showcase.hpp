@@ -3,7 +3,7 @@
 //
 // Plain logic and verified memory reads (no SDL, no OpenGL, no ROM art committed):
 // - 640 x 360 DS-pixel canvas geometry matching PH's Adventure Menu tabs & parchment/wood chrome:
-//   Items | Collection | Map | Rail Map | Save.
+//   Items | Collection | Map | Rail Map | Fast Travel | Save.
 // - Reads ST's verified state from st_hooks.hpp / st_dev.cpp:
 //   hearts, rupees, tears of light, small keys, ammo, potions, equipped item, item flags,
 //   spirit track flags, letters read, stamps (20), and Spirit Flute songs (5).
@@ -15,6 +15,8 @@
 #include <array>
 #include <cstdint>
 #include <functional>
+
+#include "fast_travel.hpp"
 
 namespace st::showcase {
 
@@ -147,10 +149,10 @@ std::array<Write, 2> icon_writes(const std::function<uint32_t(uint32_t)>& peek32
                                  uint32_t items_vtable, int& count);
 
 // ---- tabbed panel layout & input (640 x 360 canvas, matching PH Adventure Menu) ----------------------------------------
-enum class Tab : int { Items, Collection, Map, RailMap, Saves, Count };
+enum class Tab : int { Items, Collection, Map, RailMap, Travel, Saves, Count };
 const char* tab_name(Tab t);
 
-enum class Action : int { None, Close, Equip, DrinkPotion, PlaySong, OpenMap, OpenRailMap, OpenSave, AskQuit };
+enum class Action : int { None, Close, Equip, DrinkPotion, PlaySong, OpenMap, OpenRailMap, OpenSave, AskQuit, Travel };
 
 struct Box {
     int x = 0, y = 0, w = 0, h = 0;
@@ -191,6 +193,7 @@ public:
         int item = -1;         // Equip: which ST item
         int song = -1;         // PlaySong: 0..4 matching st::actions::Flute::start_song
         int potion_slot = -1;  // DrinkPotion: 0 or 1
+        int destination = -1;  // Travel: where (FastTravelDestination::id)
     };
 
     void open(Tab tab = Tab::Collection);
@@ -199,6 +202,9 @@ public:
     Tab tab() const { return tab_; }
     int cursor() const { return cursor_[size_t(tab_)]; }
     void set_cursor(int c) { cursor_[size_t(tab_)] = c; }
+    // The Fast Travel tab's places (fast_travel.hpp), given as the menu opens.
+    void set_travel(ntr::travel::View v);
+    const ntr::travel::View& travel() const { return travel_; }
 
     Out step(const In& in, const Inventory& inv);
 
@@ -208,6 +214,7 @@ private:
     std::array<int, size_t(Tab::Count)> cursor_{};
     int repeat_ = 0;
     int held_dir_ = 0;
+    ntr::travel::View travel_;
     void move(int dir);
 };
 

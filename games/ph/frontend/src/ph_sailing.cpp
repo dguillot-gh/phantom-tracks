@@ -42,6 +42,11 @@ Route read_route(const Addresses& a, const Peek& peek) {
     return r;
 }
 
+ph::boat::Readback lever_with_route(ph::boat::Readback rb, const Route& route) {
+    if (route.ok && route.next < 0) rb.lever = rb.going = false;
+    return rb;
+}
+
 bool write_route(const Route& r, const Point* p, int n, const Poke& poke) {
     if (!r.ok || n < 2 || n > kRoutePoints) return false;
     for (int i = 0; i < n; i++) {

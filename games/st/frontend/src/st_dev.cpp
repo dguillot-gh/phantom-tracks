@@ -8,6 +8,7 @@
 #include "dev_menu.hpp"
 #include "game.hpp"
 #include "st_actions.hpp"
+#include "st_fast_travel.hpp"
 #include "st_hooks.hpp"
 #include "st_scenes.hpp"
 #include "st_warp.hpp"
@@ -347,9 +348,10 @@ bool go_now(NtrCpu* c, uint32_t handler) {
 extern "C" void st_warp_scene_request(NtrCpu* c) { st::warp::take(c, c->r[1], false); }
 extern "C" void st_warp_scene_load(NtrCpu* c) { st::warp::take(c, c->r[1], true); }
 // Hook (hooks.txt, before UnkStruct_027e09a4::func_ov017_020bb660, the adventure update, once a game frame while
-// playing): a queued go now (st_warp.hpp). Nothing otherwise.
+// playing): a queued go now (st_warp.hpp), or fast travel's gate (st_fast_travel.hpp). Nothing otherwise.
 extern "C" void st_warp_adv_update(NtrCpu* c) {
     if (st::warp::go_pending()) st::warp::go_now(c, st::addresses().warp_handler);
+    st::travel::guest_update(c);
 }
 
 namespace ntr::game {

@@ -19,6 +19,8 @@ extern "C" int ph_freecam_angle_1_4(NtrCpu* c);  // ph_freecam.cpp
 extern "C" int ph_freecam_angle_3_5(NtrCpu* c);  // ph_freecam.cpp
 extern "C" int ph_freecam_screen_angle(NtrCpu* c);  // ph_freecam.cpp
 extern "C" int ph_freecam_grab_angle(NtrCpu* c);  // ph_freecam.cpp
+extern "C" void ph_slate_update(NtrCpu* c);  // ph_fast_travel_hooks.cpp
+extern "C" int ph_slate_frog(NtrCpu* c);  // ph_fast_travel_hooks.cpp
 
 #include <atomic>
 #include <cstdint>
@@ -101,6 +103,8 @@ void* find_hook(const char* name) {
         {"ph_camera_planes", reinterpret_cast<void*>(&ph_camera_planes)},
         {"ph_camera_test", reinterpret_cast<void*>(&ph_camera_test)},
         {"ph_camera_update", reinterpret_cast<void*>(&ph_camera_update)},
+        {"ph_slate_update", reinterpret_cast<void*>(&ph_slate_update)},
+        {"ph_slate_frog", reinterpret_cast<void*>(&ph_slate_frog)},
         {"ph_freecam_restore", reinterpret_cast<void*>(&ph_freecam_restore)},
         {"ph_freecam_aim", reinterpret_cast<void*>(&ph_freecam_aim)},
         {"ph_freecam_touch_angle", reinterpret_cast<void*>(&ph_freecam_touch_angle)},

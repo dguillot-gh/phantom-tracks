@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <utility>
 
 #include "ntr/runtime.hpp"
 
@@ -98,6 +99,7 @@ const char* tab_name(Tab t) {
         case Tab::Collection: return "Collection";
         case Tab::Map: return "Map";
         case Tab::SeaChart: return "Sea Chart";
+        case Tab::Travel: return "Fast Travel";
         case Tab::Saves: return "Save";
         default: return "";
     }
@@ -130,7 +132,7 @@ const char* item_text(int item) {
 }
 
 // ---- layout (canvas pixels) --------------------------------------------------------------------------------------------
-Box tab_box(int tab) { return {74 + tab * 100, 4, 98, 28}; }
+Box tab_box(int tab) { return {66 + tab * 85, 4, 83, 28}; }
 Box slot_box(int slot) {
     int cx, cy;
     if (slot < 7) cx = 66 + (slot % 4) * 54, cy = 106 + (slot / 4) * 54;
@@ -174,6 +176,12 @@ void Menu::open(Tab tab) {
     cursor_[size_t(Tab::Saves)] = 0;  // (never left on Quit)
 }
 
+void Menu::set_travel(ntr::travel::View v) {
+    travel_ = std::move(v);
+    int& c = cursor_[size_t(Tab::Travel)];
+    if (c >= int(travel_.places.size()) || !ntr::travel::usable(travel_, c)) c = ntr::travel::first_row(travel_);
+}
+
 void Menu::move(int dir, bool at_sea) {
     (void)at_sea;
     int& c = cursor_[size_t(tab_)];
@@ -188,6 +196,8 @@ void Menu::move(int dir, bool at_sea) {
             const int nr = (r + (dir == 1 ? 2 : 1)) % 3;
             c = kStart[nr] + std::min(col, kLen[nr] - 1);
         }
+    } else if (tab_ == Tab::Travel) {
+        c = ntr::travel::move(travel_, c, dir);
     } else if (const int n = buttons_on(tab_); n > 1) {
         if (tab_ == Tab::Saves && (dir == 1 || dir == 2)) dir += 2;  // (one under the other)
         if (dir == 3) c = (c + n - 1) % n;
@@ -213,6 +223,9 @@ Menu::Out Menu::step(const In& in, const Inventory& inv, bool at_sea) {
             case Tab::SeaChart:
                 if (c == 0) out.action = Action::OpenChart;
                 else if (at_sea && inv.has(kCycloneSlate)) out.action = Action::OpenSlate;
+                break;
+            case Tab::Travel:
+                if (ntr::travel::usable(travel_, c)) out.action = Action::Travel, out.destination = travel_.places[size_t(c)].id;
                 break;
             case Tab::Saves: out.action = c == 1 ? Action::AskQuit : Action::OpenSave; break;
             default: break;
@@ -260,6 +273,13 @@ Menu::Out Menu::step(const In& in, const Inventory& inv, bool at_sea) {
                     set_cursor(s);
                     if (again) act();  // (a second tap on the chosen item puts it in hand)
                 }
+        }
+        if (tab_ == Tab::Travel) {
+            if (const int r = ntr::travel::row_at(travel_, in.tap_x, in.tap_y); r >= 0) {
+                const bool again = cursor() == r;
+                set_cursor(r);
+                if (again) act();  // (a second tap on the chosen place goes there)
+            }
         }
         for (int b = 0; b < buttons_on(tab_); b++)
             if (button_box(tab_, b).contains(in.tap_x, in.tap_y)) {

@@ -117,3 +117,8 @@ ov014 0214414c at      ph_keys_screens2_right   # tst r0, #0x11          (the pa
 # loaded, and every message looked up through its record.
 main 020372ac before  ph_bmg_load              # BMGGroups::func_020372f0 (Load: this, BMGFileIndex, heap)
 main 02037214 before  ph_bmg_entry             # BMGFileInfo::func_02037258 (GetEntryINF1: this, message)
+
+# Fast travel (frontend/src/ph_fast_travel.hpp): the Cyclone Slate's object, seen as it updates, and the frog it read
+# from the symbol drawn, about to be stored (r8): the one chosen in the menu while its warp is on, nothing otherwise.
+ov015 0217e5cc before ph_slate_update =e92d4070  # the Slate's update: push {r4-r6, lr}
+ov015 0217ec70 at     ph_slate_frog   =e584801c  # its reading state: str r8, [r4, #0x1c]

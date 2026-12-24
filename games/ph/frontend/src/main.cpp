@@ -94,6 +94,7 @@
 #include "stylus.hpp"
 #include "touch_turns.hpp"
 #include "perf_log.hpp"
+#include "ph_fast_travel.hpp"
 #include "ph_stick.hpp"
 #include "fast_cores.hpp"
 #include "perf_hint.hpp"
@@ -1118,8 +1119,11 @@ public:
         last_adv_key_ = adv_key;
         // A touch sequence in progress (touch_seq.hpp: the vehicle controls' taps and drags) comes first: nothing else
         // touches the screen until it ends, so a finger or the pointer cannot break a drag half way.
-        const bool seq_busy = seq_.busy();
-        const ntr::TouchPoint seq_touch = seq_.resolve({});
+        // Fast travel (ph_fast_travel.hpp) is one too: the Slate opened and the frog's symbol drawn, until the ship is there.
+        travel_.TickFrame();
+        const bool travelling = travel_.IsWarpInProgress();
+        const bool seq_busy = seq_.busy() || travelling;
+        const ntr::TouchPoint seq_touch = travelling ? travel_.touch() : seq_.resolve({});
         if (seq_busy) touching = seq_touch.on, tx = seq_touch.x, ty = seq_touch.y;
         // The RUB! prompt of a sword clash (ph_rub.hpp), and Link frozen, whose rubbing the same sweep answers
         // (ph::padhooks::frozen, USA), or held by an enemy (ph::rub::held_by: a Like Like, Gels, a sandworm): mashing A
@@ -1177,8 +1181,10 @@ public:
         // Map: the touch screen is the stylus's, the pointer's on a controller. The mode is published
         // for the main loop (its keys, the touch zones) and drawn from on the next frame.
         // (dev_tools()->frame below reads the course; last frame's is used here)
+        const auto sea_peek = [this](uint32_t a) { return rt_->peek32(a); };
         const ph::boat::Readback boat_rb =
-            ph::boat::read(ph::boat::release_addresses(), [this](uint32_t a) { return rt_->peek32(a); });
+            ph::sailing::lever_with_route(ph::boat::read(ph::boat::release_addresses(), sea_peek),
+                                          ph::sailing::read_route(ph::sailing::release_addresses(), sea_peek));
         // (the deck: the touch screen's own sprites, read at sea - ph_boat.hpp deck_from_screen - and kept while the
         // ship's own touches are down and a moment after, as the game slides the Menu button away meanwhile; never with
         // the 3D up top - the chart from Route - nor with a message box open, Linebeck talking)
@@ -1966,6 +1972,9 @@ public:
                              !seq_busy && !shop_.active && !ph::padhooks::holding_block() && !ph::padhooks::holding_lever() &&
                              rt_->peek32(adv::kGameModeId) == 2 && ph::warp::current_course() >= 0;
             s_.adventure_ready = can;
+            travel_.set_now({boat_on && at_sea,
+                             (link_free || boat_on) && !cutscene && !message && !item && !aiming && !shop_.active && !save_flow_.active(),
+                             false});
             ph::padhooks::set_adventure_select(can && (pad_play || !s_.rom_patched));
             if (ph::padhooks::take_adventure_select() && can) adv_open = int(adv::Tab::Collection);
             // (the phone's buttons come as held only: a press is a button going down)
@@ -1988,6 +1997,7 @@ public:
             adv_mask_ &= held;
             held &= ~adv_mask_, pressed &= ~adv_mask_;
         }
+        if (travelling) held = 0, pressed = 0, seq_.cancel();  // (nor a gesture queued meanwhile, later)
         rt_->set_buttons(held, pressed);
         if (seq_busy && !rub_touch_.on) touching = seq_touch.on, tx = seq_touch.x, ty = seq_touch.y;  // (whatever came after)
         {
@@ -2209,6 +2219,7 @@ public:
         adv_scene_.at_sea = at_sea;
         const int course = ph::warp::current_course();
         adv_scene_.place = at_sea ? std::string("The Great Sea") : course >= 0 ? std::string(ph::warp::course_label(course)) : "";
+        adv_.set_travel(ntr::travel::view(travel_));
         adv_.open(tab);
         s_.adventure_open = true;
         ntr::pad::overlay_open = true;
@@ -2217,6 +2228,7 @@ public:
         // (Start or Select, held still from opening it, close it only once let go and pressed again)
         uint32_t last_held = s_.held_buttons.load() | ntr::KeyStart | ntr::KeySelect;
         int potion_slot = -1;  // (DrinkPotion: which)
+        int destination = -1;  // (Travel: where)
         adv::Action done = adv::Action::Close;
         std::fprintf(stderr, "adventure menu: open on %s (frame %llu)\n", adv::tab_name(tab), (unsigned long long)frames_);
         const auto busy = [this] {
@@ -2265,7 +2277,7 @@ public:
                 if (n) std::fprintf(stderr, "adventure menu: %s in hand\n", adv::item_name(out.item));
                 adv_inv_ = adv::read(peek);
             } else if (out.action != adv::Action::None) {
-                done = out.action, potion_slot = out.potion_slot;
+                done = out.action, potion_slot = out.potion_slot, destination = out.destination;
                 break;
             }
             if (gl_) draw(last_, false);
@@ -2287,6 +2299,13 @@ public:
             case adv::Action::OpenSlate: bx = 161, by = 178; break;
             case adv::Action::OpenSave: ask_save(adv_from_bar_); break;
             case adv::Action::AskQuit: ask_save(false, true); break;
+            case adv::Action::Travel: {
+                ph::travel::FrogTravel::Now now = travel_.now();
+                now.bar_up = adv_from_bar_;
+                travel_.set_now(now);
+                travel_.StartWarp(destination);
+                break;
+            }
             case adv::Action::DrinkPotion: drink_potion(potion_slot, adv_inv_.hearts >= adv_inv_.max_hearts, items_bar_up()); break;
             default: break;
         }
@@ -2413,7 +2432,7 @@ public:
         if (ok) shop_pictures_.reset(), in_shop_.reset();
         if (ok) ph::hd_text_reset(), ph::dialogue::reset(), menu_sel_.reset(), menu_yield_.reset();
         if (ok) {  // (the ship's controls start afresh: no tap, lever ask or view touch from before the load)
-            boat_.reset(), cannon_aim_.reset(), vehicle_.reset(), seq_.cancel(), salvage_.reset();
+            boat_.reset(), cannon_aim_.reset(), vehicle_.reset(), seq_.cancel(), travel_.cancel(), salvage_.reset();
             cannon_shown_ = false, s_.cannon_active = false;
             on_boat_ = boat_going_ = sea_a_held_ = false;
         }
@@ -3746,6 +3765,7 @@ private:
     ph::adventure::Menu adv_;
     ph::adventure::Inventory adv_inv_;
     ph::adventure::Scene adv_scene_;
+    ph::travel::FrogTravel travel_{[this](uint32_t a) { return rt_->peek32(a); }};  // fast travel, by the Cyclone Slate
     ph::adventure::Tab adv_last_tab_ = ph::adventure::Tab::Items;
     bool adv_uploaded_ = false, adv_from_bar_ = false, adv_touch_eaten_ = false, adv_last_touch_ = false;
     ntr::SaveFlow save_flow_;

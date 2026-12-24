@@ -72,7 +72,7 @@ void draw_chrome(const Painter& p, const Menu& menu, int w, int h) {
     p.round(18, 38, kCanvasW - 36, kCanvasH - 84, 6, kParchment);
     p.round(24, 44, kCanvasW - 48, kCanvasH - 96, 4, kBorder, 1.5f);
 
-    // Tab bar (Items | Collection | Map | Rail Map | Save).
+    // Tab bar (Items | Collection | Map | Rail Map | Fast Travel | Save).
     p.text(44, 18, 12, "[L]", kPlainCream, 1);
     for (int t = 0; t < int(Tab::Count); t++) {
         const Box b = tab_box(t);
@@ -94,6 +94,7 @@ void draw_chrome(const Painter& p, const Menu& menu, int w, int h) {
     p.round(352, 324, 274, 26, 4, kGoldFrame, 1.2f);
     const char* hint = menu.tab() == Tab::Items        ? "A Equip  L/R Tabs  B Close"
                        : menu.tab() == Tab::Collection ? "A Play Song  L/R Tabs  B Close"
+                       : menu.tab() == Tab::Travel     ? "A Travel  L/R Tabs  B Close"
                                                        : "A Open  L/R Tabs  B Close";
     p.text(489, 337, 10, hint, kPlainCream, 1);
 }
@@ -238,6 +239,26 @@ void draw_collection(const Painter& p, const Menu& menu, const Inventory& inv, c
     p.text(475, 272, 9, "Plays automatically when Flute opens.", kInkDim, 1);
 }
 
+// The Warp Gates by realm (fast_travel.hpp): those not opened yet have no name.
+void draw_travel(const Painter& p, const Menu& m) {
+    namespace tr = ntr::travel;
+    const tr::View& v = m.travel();
+    for (int i = 0; i < tr::kPanels; i++) {
+        const tr::Box b = tr::panel_box(i);
+        p.round(float(b.x), float(b.y), float(b.w), float(b.h), 6, kParchmentIn);
+        p.round(float(b.x), float(b.y), float(b.w), float(b.h), 6, kBorder, 1.5f);
+        p.text(float(b.x + 14), float(b.y + tr::kTitleY), 12, tr::panel_title(v, i), kPlainInk);
+    }
+    for (int i = 0; i < int(v.places.size()); i++) {
+        const tr::Box b = tr::row_box(v, i);
+        const ntr::FastTravelDestination& d = v.places[size_t(i)];
+        if (i == m.cursor()) p.round(float(b.x), float(b.y), float(b.w), float(b.h), 4, kRowOn);
+        p.text(float(b.x + 8), float(b.y + b.h / 2), 10, d.unlocked ? d.name : "???", tr::usable(v, i) ? kPlainInk : kInkDim);
+        if (!d.unlocked) p.text(float(b.x + b.w - 8), float(b.y + b.h / 2), 9, "Not opened yet", kInkDim, 2);
+    }
+    p.text(320, float(tr::kLineY), 11, tr::line(v, m.cursor()), kPlainInk, 1);
+}
+
 void draw_action_tab(const Painter& p, Tab tab, const char* title, const char* subtitle, const char* btn_label,
                      bool enabled) {
     p.round(80, 74, 480, 210, 6, kParchmentIn);
@@ -260,6 +281,7 @@ void draw_plain(ntr::GlPresenter& gl, const Menu& menu, const Inventory& inv, co
     switch (menu.tab()) {
         case Tab::Items: draw_items(p, menu, inv); break;
         case Tab::Collection: draw_collection(p, menu, inv, scene); break;
+        case Tab::Travel: draw_travel(p, menu); break;
         case Tab::Map:
             draw_action_tab(p, Tab::Map, "Map", "Open the game's floor map.", "Open Map", true);
             break;
@@ -567,6 +589,29 @@ void art_collection(const ArtPainter& P, const Menu& m, const Inventory& inv, co
     P.hints({{"A", "Play song"}, {"L R", "Tabs"}, {"B", "Close"}});
 }
 
+// The Warp Gates by realm (fast_travel.hpp): those not opened yet have no name.
+void art_travel(const ArtPainter& P, const Menu& m) {
+    namespace tr = ntr::travel;
+    const tr::View& v = m.travel();
+    P.cloth(16, 36, 624, 320);
+    for (int p = 0; p < tr::kPanels; p++) {
+        const tr::Box b = tr::panel_box(p);
+        P.panel(float(b.x), float(b.y), float(b.x + b.w), float(b.y + b.h));
+        P.text(float(b.x + 14), float(b.y + tr::kTitleY), tr::panel_title(v, p), kGold);
+    }
+    for (int i = 0; i < int(v.places.size()); i++) {
+        const tr::Box b = tr::row_box(v, i);
+        const ntr::FastTravelDestination& d = v.places[size_t(i)];
+        const float y = float(b.y + b.h / 2);
+        P.text(float(b.x + 10), y, d.unlocked ? d.name : "???", tr::usable(v, i) ? kCream : kDim);
+        if (!d.unlocked) P.text(float(b.x + b.w - 8), y, "Not opened yet", kDim, 2);
+        if (i == m.cursor()) P.corners(Box{b.x, b.y, b.w, b.h}, 1);
+    }
+    P.text(320, float(tr::kLineY), tr::line(v, m.cursor()), kCream, 1);
+    if (tr::usable(v, m.cursor())) P.hints({{"A", "Travel"}, {"L R", "Tabs"}, {"B", "Close"}});
+    else P.hints({{"L R", "Tabs"}, {"B", "Close"}});
+}
+
 void art_page(const ArtPainter& P, Tab tab, int pic, const std::string& title, const std::string& line,
               const std::string& button, bool usable, const Scene& sc, int chosen = 0) {
     P.cloth(16, 36, 624, 320);
@@ -612,6 +657,7 @@ void draw(ntr::GlPresenter& gl, const Art& art, bool& uploaded, const Menu& menu
     switch (menu.tab()) {
         case Tab::Items: art_items(P, menu, inv); break;
         case Tab::Collection: art_collection(P, menu, inv, scene); break;
+        case Tab::Travel: art_travel(P, menu); break;
         case Tab::Map:
             art_page(P, Tab::Map, kPicTabMap, "Map", "The game's own map of where Link is.", "Open the map", true,
                      scene);

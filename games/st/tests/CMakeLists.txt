@@ -224,6 +224,10 @@ add_test(NAME save_flow COMMAND test_save_flow)
 add_executable(test_quick_wheel ${NTR_ENGINE_DIR}/tests/test_quick_wheel.cpp ${NTR_ENGINE_DIR}/frontend/src/quick_wheel.cpp)
 target_include_directories(test_quick_wheel PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
 add_test(NAME quick_wheel COMMAND test_quick_wheel)
+# Fast travel, the tab both games share (frontend/src/fast_travel.hpp).
+add_executable(test_fast_travel ${NTR_ENGINE_DIR}/tests/test_fast_travel.cpp ${NTR_ENGINE_DIR}/frontend/src/fast_travel.cpp)
+target_include_directories(test_fast_travel PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME fast_travel COMMAND test_fast_travel)
 add_executable(test_vehicle_input ${NTR_ENGINE_DIR}/tests/test_vehicle_input.cpp ${NTR_ENGINE_DIR}/frontend/src/vehicle_input.cpp)
 target_include_directories(test_vehicle_input PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME vehicle_input COMMAND test_vehicle_input)
@@ -293,10 +297,19 @@ target_include_directories(test_auto_layout PRIVATE ${NTR_ENGINE_DIR}/frontend/s
 add_test(NAME auto_layout COMMAND test_auto_layout)
 
 # Adventure Menu Showcase / Collection panel (frontend/src/st_showcase.hpp): verified ST memory reads, layout, navigation.
-add_executable(test_st_showcase test_st_showcase.cpp ${NTR_GAME_DIR}/frontend/src/st_showcase.cpp)
+add_executable(test_st_showcase test_st_showcase.cpp ${NTR_GAME_DIR}/frontend/src/st_showcase.cpp
+                                ${NTR_ENGINE_DIR}/frontend/src/fast_travel.cpp)
 target_include_directories(test_st_showcase PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src
                            ${NTR_ENGINE_DIR}/runtime/include)
 add_test(NAME st_showcase COMMAND test_st_showcase)
+
+# Fast travel by the Warp Gates (frontend/src/st_fast_travel.hpp).
+add_executable(test_st_fast_travel test_st_fast_travel.cpp ${NTR_GAME_DIR}/frontend/src/st_fast_travel.cpp
+                                   ${NTR_GAME_DIR}/frontend/src/st_showcase.cpp ${NTR_GAME_DIR}/frontend/src/st_scenes.cpp
+                                   ${NTR_ENGINE_DIR}/frontend/src/fast_travel.cpp)
+target_include_directories(test_st_fast_travel PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src
+                                                       ${NTR_ENGINE_DIR}/runtime/include)
+add_test(NAME st_fast_travel COMMAND test_st_fast_travel)
 
 # The recompiled ARM7's core around code that was not recompiled, and its hand-over to melonDS (runtime/src/arm7core.cpp).
 # Only with melonDS and the runtime: the tooling checks (preset tools-check) build the tests without them.

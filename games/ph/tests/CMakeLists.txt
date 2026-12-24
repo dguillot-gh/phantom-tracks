@@ -222,6 +222,10 @@ add_test(NAME save_flow COMMAND test_save_flow)
 add_executable(test_quick_wheel ${NTR_ENGINE_DIR}/tests/test_quick_wheel.cpp ${NTR_ENGINE_DIR}/frontend/src/quick_wheel.cpp)
 target_include_directories(test_quick_wheel PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
 add_test(NAME quick_wheel COMMAND test_quick_wheel)
+# Fast travel, the tab both games share (frontend/src/fast_travel.hpp).
+add_executable(test_fast_travel ${NTR_ENGINE_DIR}/tests/test_fast_travel.cpp ${NTR_ENGINE_DIR}/frontend/src/fast_travel.cpp)
+target_include_directories(test_fast_travel PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME fast_travel COMMAND test_fast_travel)
 add_executable(test_vehicle_input ${NTR_ENGINE_DIR}/tests/test_vehicle_input.cpp ${NTR_ENGINE_DIR}/frontend/src/vehicle_input.cpp)
 target_include_directories(test_vehicle_input PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME vehicle_input COMMAND test_vehicle_input)
@@ -262,12 +266,21 @@ add_test(NAME sailing COMMAND test_sailing)
 # The adventure menu (frontend/src/ph_adventure.hpp, ph_adventure_art.hpp): its memory reads, the item put in hand, the
 # tabs, cursor and taps, and the game's font and backgrounds (rom_art.hpp). PH_TEST_ROM: also the ROM's pieces.
 add_executable(test_adventure test_adventure.cpp ${NTR_GAME_DIR}/frontend/src/ph_adventure.cpp
+                              ${NTR_ENGINE_DIR}/frontend/src/fast_travel.cpp
                               ${NTR_GAME_DIR}/frontend/src/ph_adventure_art.cpp
                               ${NTR_ENGINE_DIR}/frontend/src/rom_art.cpp)
 target_include_directories(test_adventure PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src
                                                   ${NTR_ENGINE_DIR}/runtime/include)
 target_link_libraries(test_adventure PRIVATE ntr_texfilter)
 add_test(NAME adventure COMMAND test_adventure)
+
+# Fast travel by the Cyclone Slate (frontend/src/ph_fast_travel.hpp).
+add_executable(test_ph_fast_travel test_ph_fast_travel.cpp ${NTR_GAME_DIR}/frontend/src/ph_fast_travel.cpp
+                                   ${NTR_GAME_DIR}/frontend/src/ph_adventure.cpp ${NTR_ENGINE_DIR}/frontend/src/fast_travel.cpp
+                                   ${NTR_ENGINE_DIR}/frontend/src/touch_seq.cpp)
+target_include_directories(test_ph_fast_travel PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src
+                                                       ${NTR_ENGINE_DIR}/runtime/include)
+add_test(NAME ph_fast_travel COMMAND test_ph_fast_travel)
 
 # The 3D texture filters (third_party/texfilter): sizes, the RGB6A5 range, on / off transparency, the soft
 # see-through fallback.

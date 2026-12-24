@@ -40,6 +40,12 @@ static void test_route() {
     CHECK(r.ok && r.last == 14 && r.next == 1 && r.points == 0x021F8FCC);
     mem.m[0x021F8F80] = 0xFFFF0000;
     CHECK(read_route(usa, mem.peek).next == -1);
+    // The lever's sprite a cyclone left behind, with no route: no lever. Sailing, or no route known: as read.
+    const ph::boat::Readback on{true, true, true};
+    const auto after = ph::sailing::lever_with_route(on, read_route(usa, mem.peek));
+    CHECK(after.valid && !after.lever && !after.going);
+    CHECK(ph::sailing::lever_with_route(on, r).lever && ph::sailing::lever_with_route(on, r).going);
+    CHECK(ph::sailing::lever_with_route(on, Route{}).lever);
     const Point p[3] = {{128.7f, 96.5f}, {129.7f, 96.5f}, {129.7f, 94.5f}};
     CHECK(write_route(r, p, 3, mem.poke));
     CHECK(mem.m[0x021F8F80] == 0x00010002);

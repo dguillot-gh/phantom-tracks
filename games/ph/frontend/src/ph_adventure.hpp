@@ -1,5 +1,5 @@
 // The adventure menu (the Adventure menu setting): Phantom Hourglass's own menu pieces (read from the player's ROM:
-// ph_adventure_art.hpp) put together as one screen with tabs - Items, Collection, Map, Sea Chart, Saves - opened in
+// ph_adventure_art.hpp) put together as one screen with tabs - Items, Collection, Map, Sea Chart, Fast Travel, Saves - opened in
 // place of the game's touch-screen Menu bar: Start (the game's Menu button), Select (its Collection), or a tap on the
 // bar's Collection button. The game waits while it is open (Host::on_frame). Its Map, Sea Chart and Saves tabs hand
 // over to the game's own screens, which are drawn on (the map's notes, the ship's route) or save (the game's save):
@@ -14,6 +14,8 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+
+#include "fast_travel.hpp"
 
 namespace ph::adventure {
 
@@ -78,7 +80,7 @@ std::array<Write, 3> equip_writes(const Inventory& inv, int item, int& count);
 const char* potion_name(int potion_kind);
 
 // ---- the menu -----------------------------------------------------------------------------------------------------------
-enum class Tab : int { Items, Collection, Map, SeaChart, Saves, Count };
+enum class Tab : int { Items, Collection, Map, SeaChart, Travel, Saves, Count };
 const char* tab_name(Tab t);
 
 // The Items tab's slots, in order: the field items, then the two potions.
@@ -88,7 +90,7 @@ const char* item_name(int item);
 const char* item_text(int item);  // a line or two about it ("\n" between lines)
 
 // What the menu asks of the game: nothing, its close, an item in hand, or one of the game's own screens.
-enum class Action : int { None, Close, Equip, DrinkPotion, OpenMap, OpenChart, OpenSlate, OpenSave, AskQuit };
+enum class Action : int { None, Close, Equip, DrinkPotion, OpenMap, OpenChart, OpenSlate, OpenSave, AskQuit, Travel };
 
 // Canvas geometry (640 x 360 DS pixels): shared by the drawing and the taps.
 struct Box {
@@ -126,6 +128,7 @@ public:
         Action action = Action::None;
         int item = -1;         // Equip: which
         int potion_slot = -1;  // DrinkPotion: 0 or 1
+        int destination = -1;  // Travel: where (FastTravelDestination::id)
     };
 
     void open(Tab tab);
@@ -134,6 +137,9 @@ public:
     Tab tab() const { return tab_; }
     int cursor() const { return cursor_[size_t(tab_)]; }
     void set_cursor(int c) { cursor_[size_t(tab_)] = c; }
+    // The Fast Travel tab's places (fast_travel.hpp), given as the menu opens.
+    void set_travel(ntr::travel::View v);
+    const ntr::travel::View& travel() const { return travel_; }
 
     // One frame of input. `inv`: what is there to pick (an item not found cannot be equipped).
     Out step(const In& in, const Inventory& inv, bool at_sea);
@@ -143,6 +149,7 @@ private:
     Tab tab_ = Tab::Items;
     std::array<int, size_t(Tab::Count)> cursor_{};
     int repeat_ = 0, held_dir_ = 0;
+    ntr::travel::View travel_;
     void move(int dir, bool at_sea);
 };
 

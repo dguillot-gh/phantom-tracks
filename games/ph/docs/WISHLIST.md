@@ -44,8 +44,8 @@ status or caution note; nothing here is promised.
 - **Faster travel.**
   - *Phantom Hourglass:* a configurable boat cruise speed multiplier, and an option to skip the salvage crane after the
     first time, to pair with the Temple of the Ocean King floor checkpoints.
-  - *Spirit Tracks:* a train speed boost toggle (independent of the QoL ROM patch) and a "warp to unlocked gates" menu
-    option, to cut late-game rail backtracking.
+  - *Spirit Tracks:* a train speed boost toggle (independent of the QoL ROM patch), to cut late-game rail
+    backtracking. (Warping to unlocked gates is in: the Adventure menu's Fast Travel tab.)
 - **Challenge toggles.** Switches in the menu: Hero Mode (double damage taken, no heart drops), one-hit KO, infinite
   ship / train health. A built-in randomizer is a much bigger project; the toggles come first.
 - **Portable saves and backups.** Keep the `.sav`, save states and `settings.ini` together in one `userdata/` folder,

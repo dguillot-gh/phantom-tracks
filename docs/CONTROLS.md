@@ -98,7 +98,7 @@ Free camera (off by default, USA only) puts the camera on the right stick on lan
 islands, 45 degrees either way in temples and other rooms built for the DS's own view.
 The Adventure menu (on by default, USA only; Controls > Adventure menu) replaces the game's Menu: Start (Enter), a
 click or tap on the Menu button, V, or D-pad Up on a gamepad opens one menu with Items, Collection,
-Map, Sea Chart and Save tabs, and Select or the Menu bar's Collection opens it on Collection. L and R change tabs, the D-pad or the stick moves, A puts an item in hand or
+Map, Sea Chart (Rail Map in Spirit Tracks), Fast Travel and Save tabs, and Select or the Menu bar's Collection opens it on Collection. L and R change tabs, the D-pad or the stick moves, A puts an item in hand or
 opens the game's map, chart, Cyclone Slate or save screen, and B, Start, V or the phone's Back closes it.
 
 With Button actions off, the buttons are plain DS buttons and movement and combat go back to
@@ -182,6 +182,20 @@ screen, which is answered for you. "Saved!" shows once it is done.
 
 Quit, under it, asks "Quit the game?" and leaves as Quit in the main menu does: Continue brings you back to that
 moment. The question starts on Cancel.
+
+### Fast travel (USA releases)
+
+The Adventure menu's Fast Travel tab takes you to the places you have already opened in the game. Pick one with the
+D-pad, the stick or a tap, and press A (or tap it again). The others show as ???.
+
+- Phantom Hourglass, while sailing: the Golden Frogs you have hit with the cannon, once you have the Cyclone Slate and
+  that sea's chart. The game opens the Slate and draws the frog's symbol for you.
+- Spirit Tracks, while driving the train: the Warp Gates you have opened with the whistle. You can go to any of them
+  from anywhere on the rails but a tunnel, not only to the gate's partner. The picture fades to white and you come out
+  of the gate.
+
+It is the game's own warp, and your buttons and touches wait until you arrive.
+When it cannot be used, the tab says why.
 
 ## Phantom Hourglass: the ship
 

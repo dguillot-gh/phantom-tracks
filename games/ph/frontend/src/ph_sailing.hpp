@@ -27,6 +27,7 @@
 #include <string>
 #include <vector>
 
+#include "ph_boat.hpp"
 #include "touch_seq.hpp"
 
 namespace ph::sailing {
@@ -65,6 +66,9 @@ struct Route {
 };
 constexpr int kRoutePoints = 250;  // most points written (the game has room for 257)
 Route read_route(const Addresses& a, const Peek& peek);
+// The Go / Stop lever as read back, without the one a cyclone leaves behind: it carries a moving ship off with no route,
+// and the lever's sprite stays in the game's buffer, on Go, though it is no longer drawn. (No route: no lever.)
+ph::boat::Readback lever_with_route(ph::boat::Readback rb, const Route& route);
 // The whole route: `n` points, the ship going to the second.
 bool write_route(const Route& r, const Point* p, int n, const Poke& poke);
 

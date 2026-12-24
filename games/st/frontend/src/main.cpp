@@ -100,6 +100,7 @@
 #ifndef ST_DATA_NAME
 #define ST_DATA_NAME "SpiritTracks"
 #endif
+#include "st_fast_travel.hpp"
 #include "st_stick.hpp"
 #include "st_hooks.hpp"
 #include "st_text.hpp"
@@ -1077,8 +1078,11 @@ public:
         last_adv_key_ = adv_key;
         // A touch sequence in progress (touch_seq.hpp: the vehicle controls' taps and drags) comes first: nothing else
         // touches the screen until it ends, so a finger or the pointer cannot break a drag half way.
-        const bool seq_busy = seq_.busy();
-        const ntr::TouchPoint seq_touch = seq_.resolve({});
+        // Fast travel (st_fast_travel.hpp) keeps them off it too, until the train is out of the gate chosen.
+        travel_.TickFrame();
+        const bool travelling = travel_.IsWarpInProgress();
+        const bool seq_busy = seq_.busy() || travelling;
+        const ntr::TouchPoint seq_touch = travelling ? ntr::TouchPoint{} : seq_.resolve({});
         if (seq_busy) touching = seq_touch.on, tx = seq_touch.x, ty = seq_touch.y;
         // Rubbing to get Link free (st::rub_asked): mashing A or B rubs, and nothing below sees the presses.
         {
@@ -1944,6 +1948,9 @@ public:
                                     !s_.adventure_open.load();
         const bool showcase_quiet = !cutscene && !dialogue && !talking && !flute_active && !item && !seq_busy &&
                                     !shop_.active && !question_ && !map_open() && !minigame;
+        travel_.set_now({train, !cutscene && !dialogue && !talking && !flute_active && !item && !shop_.active && !question_ && !map_open() &&
+                                    !save_flow_.active() && !menu_open_now,
+                         st::warp::current_course(), have_last_ && game_white(last_)});
         const bool showcase_bar = showcase_asked && showcase_quiet && !train && !link_free && bar.panel == &st::menus::land_panel();
         // (a controller's D-pad Up too: not where Up moves something on the screen - a held block, too - nor Select + Up,
         // the Collection, nor where it is Phantom Zelda's key; and V on the keyboard)
@@ -1969,6 +1976,7 @@ public:
         showcase_hold_back_ &= held;
         held &= ~showcase_hold_back_, pressed &= ~showcase_hold_back_;
         if (showcase_hold_back_ & ntr::KeySelect) play_.reset();  // (nor its Select, let go, the game's Collection)
+        if (travelling) held = 0, pressed = 0, seq_.cancel();  // (nor a gesture queued meanwhile, later)
         rt_->set_buttons(held, pressed);
         if (seq_busy) touching = seq_touch.on, tx = seq_touch.x, ty = seq_touch.y;  // (whatever came after)
         // As in Phantom Hourglass: a touch begun on the land Menu bar's Collection opens the adventure menu instead
@@ -2194,6 +2202,7 @@ public:
         const int course = st::warp::current_course();
         showcase_scene_.place = on_train ? std::string("Spirit Train")
                                          : (course >= 0 ? std::string(st::warp::course_label(course)) : "");
+        showcase_.set_travel(ntr::travel::view(travel_));
         showcase_.open(tab);
         s_.adventure_open = true;
         ntr::pad::overlay_open = true;
@@ -2206,6 +2215,7 @@ public:
         };
         std::fprintf(stderr, "showcase: open on %s%s\n", sc::tab_name(tab), showcase_from_bar_ ? " (the Menu bar)" : "");
         int potion_slot = -1;  // (DrinkPotion: which)
+        int destination = -1;  // (Travel: where)
         sc::Action done = sc::Action::None;
         // A scripted run: the script's steps go on while the menu is open, counted in the menu's own frames (frames_
         // goes on with them), so a test can turn the tabs, take shots and close it; the player's input is not read.
@@ -2268,7 +2278,7 @@ public:
                 done = out.action, potion_slot = out.potion_slot;
                 break;
             } else if (out.action != sc::Action::None) {
-                done = out.action, potion_slot = out.potion_slot;
+                done = out.action, potion_slot = out.potion_slot, destination = out.destination;
                 break;
             }
             if (gl_) draw(last_, false);
@@ -2291,6 +2301,7 @@ public:
             case sc::Action::OpenSave: ask_save(showcase_from_bar_); break;
             case sc::Action::AskQuit: ask_save(false, true); break;
             case sc::Action::DrinkPotion: drink_potion(potion_slot, showcase_inv_.hearts >= showcase_inv_.max_hearts, showcase_from_bar_); break;
+            case sc::Action::Travel: travel_.StartWarp(destination); break;
             case sc::Action::OpenMap: button = st::menus::kMap; break;
             case sc::Action::OpenRailMap: button = st::menus::kRailMap; break;
             case sc::Action::PlaySong: button = on_train ? -1 : int(st::menus::kFlute); break;
@@ -2409,7 +2420,7 @@ public:
             shop_sel_.reset(), shop_reset(), menu_sel_.reset(), menu_yield_.reset();
             zelda_.reset(), zelda_out_ = {}, zelda_here_ = false;
             // (the train's controls start afresh, as the ship's: no gear, switch, shot or aim from before the load)
-            train_.reset(), cannon_aim_.reset(), vehicle_.reset(), seq_.cancel();
+            train_.reset(), cannon_aim_.reset(), vehicle_.reset(), seq_.cancel(), travel_.cancel();
             cannon_shown_ = false, s_.cannon_active = false;
             on_train_ = train_readback_ = train_switch_known_ = false, train_gone_ = 0;
             if (!load_hd_text_.empty()) st::hd_text_restore(load_hd_text_);
@@ -2666,6 +2677,12 @@ private:
     }
 
     // Shows the frame (and the FPS counter, a note, the PC's menu) and applies a renderer change asked for in the menu.
+    // The game has faded its screens to white (MASTER_BRIGHT: 1 in the top bits, up; 16 is all the way).
+    static bool game_white(const ntr::Frame& f) {
+        for (const uint16_t mb : f.master_bright)
+            if (mb >> 14 == 1 && (mb & 31) >= 16) return true;
+        return false;
+    }
     void draw(const ntr::Frame& frame, bool count_game_frame = true) {
         const uint64_t draw_began = SDL_GetTicks();
         Settings view;
@@ -3195,6 +3212,8 @@ private:
             gl_->fill({x - 8 * ui, float(h) - size - 28 * ui, tw + 16 * ui, size + 16 * ui}, 0xC0000000);
             gl_->text(x, float(h) - size - 20 * ui, size, note, 0xFFFFFFFF);
         }
+        if (const float white = travel_.white(); white > 0)  // (fast travel: until the game's own white)
+            gl_->fill({0, 0, float(w), float(h)}, uint32_t(white * 255.0f) << 24 | 0xFCFCFCu);  // (as white as the DS gets)
         if (quick_wheel_.is_open()) {
             st::showcase::draw_wheel(*gl_, s_.adventure_art, showcase_uploaded_, quick_wheel_, quick_wheel_slots_, w, h);
             if (!wheel_shot_.empty()) {  // (a scripted run's picture of it: the window)
@@ -3618,6 +3637,7 @@ private:
     st::showcase::Menu showcase_;             // ST Adventure Menu Showcase / Collection panel
     st::showcase::Inventory showcase_inv_;
     st::showcase::Scene showcase_scene_;
+    st::travel::GateTravel travel_{[this](uint32_t a) { return rt_->peek32(a); }};  // fast travel, by the Warp Gates
     st::showcase::Tab showcase_last_tab_ = st::showcase::Tab::Collection;
     st::rail::Picker rail_picker_;           // the Rail Map with buttons (st_rail_route.hpp)
     bool rail_pointer_ = false;              // ... the pointer up there with no controller

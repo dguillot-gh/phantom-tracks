@@ -27,17 +27,17 @@ constexpr Addresses kUsa = {0x027E0198, 0x01FFBDC8, 0x0204AEFC, 0x0204C38C, 0x02
                          0x02043E30, 0x02102904, 0x020D8690, 0x02070A7C,
                          {0x021855E8, 0x02185610, 0x02185638, 0x02185660},  // (player_demo: read in the ROM's ov113)
                          {0x021864E8, 0x02186510},                           // (and ov112)
-                         0x02070FE0, 0x020D8678, 0x021162FC};
+                         0x02070FE0, 0x020D8678, 0x021162FC, 0x020DEA58, 0x02138ED4, 0x02077570};
 constexpr Addresses kEur = {0x027E0198, 0x01FFBDC8, 0x0204AF1C, 0x0204C3AC, 0x0204AEFC, 0x02078698, 0x020764C0,
                          0x020BE574, 0x02088984, 0x020BCF80, 0x0218323C, 0x02070148, 0x01FFD43C, 0x02014230,
                          0x02043E50, 0x02102924, 0x020D86B0, 0x02070A9C,
                          {0x02185608, 0x02185630, 0x02185658, 0x02185680}, {0x02186508, 0x02186530}, 0x02071000,
-                         0x020D8698, 0x0211631C};
+                         0x020D8698, 0x0211631C, 0, 0, 0};
 constexpr Addresses kEur1 = {0x027E0198, 0x01FFBDC8, 0x0204AF1C, 0x0204C3AC, 0x0204AEFC, 0x020786CC, 0x020764F4,
                           0x020BE5B4, 0x020889D0, 0x020BCFC0, 0x0218343C, 0x0207017C, 0x01FFD43C, 0x02014230,
                           0x02043E50, 0x02102A44, 0x020D87D0, 0x02070AD0,
                           {0x02185808, 0x02185830, 0x02185858, 0x02185880}, {0x02186708, 0x02186730}, 0x02071034,
-                          0x020D87B8, 0x0211645C};
+                          0x020D87B8, 0x0211645C, 0, 0, 0};
 const Addresses* A = &kUsa;
 // gGame and the GameMode vtables + 8 (st_hooks.hpp, ModeAddresses).
 constexpr ModeAddresses kModeUsa = {0x02049A0C, 0x020C5A48, 0x020D1D6C, 0x020D7B48, 0x0204A068, 0x0204A0F0};

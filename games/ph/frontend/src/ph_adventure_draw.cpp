@@ -458,6 +458,30 @@ void draw_sea(const Painter& P, const Menu& m, const Inventory& inv, const Scene
     P.hints({{{"A"}, "Open"}, {{"L", "R"}, "Tabs"}, {{"B"}, "Close"}});
 }
 
+// The golden frogs' places by the sea's quarters (fast_travel.hpp): those not found yet have no name.
+void draw_travel(const Painter& P, const Menu& m) {
+    namespace tr = ntr::travel;
+    const tr::View& v = m.travel();
+    P.sand_frame(16, 36, 624, 320);
+    for (int p = 0; p < tr::kPanels; p++) {
+        const tr::Box b = tr::panel_box(p);
+        P.panel(float(b.x), float(b.y), float(b.x + b.w), float(b.y + b.h));
+        P.text(float(b.x + 14), float(b.y + tr::kTitleY), tr::panel_title(v, p), kGold);
+    }
+    for (int i = 0; i < int(v.places.size()); i++) {
+        const tr::Box b = tr::row_box(v, i);
+        const ntr::FastTravelDestination& d = v.places[size_t(i)];
+        const float y = float(b.y + b.h / 2);
+        P.icon(kPicCyclone, float(b.x + 12), y, d.unlocked);
+        P.text(float(b.x + 24), y, d.unlocked ? d.name : "???", tr::usable(v, i) ? kInk : kDim);
+        if (!d.unlocked) P.text(float(b.x + b.w - 6), y, "Not found yet", kDim, 2);
+        if (i == m.cursor()) P.corners(Box{b.x, b.y, b.w, b.h}, 1);
+    }
+    P.text(320, float(tr::kLineY), tr::line(v, m.cursor()), kInk, 1);
+    if (tr::usable(v, m.cursor())) P.hints({{{"A"}, "Travel"}, {{"L", "R"}, "Tabs"}, {{"B"}, "Close"}});
+    else P.hints({{{"L", "R"}, "Tabs"}, {{"B"}, "Close"}});
+}
+
 void draw_saves(const Painter& P, int chosen) {
     P.sand_frame(16, 36, 624, 320);
     P.panel(150, 80, 490, 290);
@@ -498,6 +522,7 @@ void draw(ntr::GlPresenter& gl, const Art& art, bool& uploaded, const Menu& menu
         case Tab::Collection: draw_collection(P, inv); break;
         case Tab::Map: draw_map(P, inv, scene); break;
         case Tab::SeaChart: draw_sea(P, menu, inv, scene); break;
+        case Tab::Travel: draw_travel(P, menu); break;
         case Tab::Saves: draw_saves(P, menu.cursor()); break;
         default: break;
     }
