@@ -177,6 +177,7 @@ Ideas and features being considered next: [docs/WISHLIST.md](docs/WISHLIST.md).
   - A European dump builds as it is, with no option (`--variant eur` picks it when you have a USA one too). Its addresses come
     from the zeldaret/st decomp and haven't been tried on a real European ROM yet: reports welcome. An APK plays the
     revision it was built from.
+  - A dump whose secure area is still encrypted, as on the cartridge, builds only if its SHA-1 is in this table.
 
 - Optional: d0k3's *DPAD & QoL Hack v0.9c* (the folder `loz_st_dpad_qol-v0.9c` with its BPS files), for its QoL
   changes (L / R blow the Spirit Flute and speed up the train, and more). It applies to USA 1.0 only. The D-pad

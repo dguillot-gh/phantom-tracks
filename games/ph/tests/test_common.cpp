@@ -68,6 +68,8 @@ static void test_known_roms() {
     const ntr::KnownRom* patched = ntr::find_known_rom(digest_of("8915d99da2dd99bd2c05bc7a79fd2660a5e8ce5e"));
     const ntr::KnownRom* eur = ntr::find_known_rom(digest_of("02be55db55cf254bd064d2b3eb368b92a5b4156d"));
     const ntr::KnownRom* eur_dpad = ntr::find_known_rom(digest_of("8e3bbda6056c47f06fecf1a06d9f144a19283d88"));
+    const ntr::KnownRom* eur_wiiu = ntr::find_known_rom(digest_of("54741ac9ee867ec5022196d09e21d1ead8ccdadb"));
+    CHECK(eur_wiiu && std::string(eur_wiiu->game_code) == "AZEP" && eur_wiiu->supported && !ntr::is_dpad_patched(eur_wiiu));
     CHECK(clean && dpad && patched && eur && eur_dpad);
     if (clean && dpad && patched && eur && eur_dpad) {
         CHECK(std::string(clean->game_code) == "AZEE" && clean->supported);
@@ -94,8 +96,34 @@ static void test_known_roms() {
             if (&a != &b) CHECK(std::strcmp(a.game_code, b.game_code) != 0 || std::strcmp(a.sha1_hex, b.sha1_hex) != 0);
 }
 
+// An encrypted secure area is written anew from the table: the same BIOS calls, at the same places, as the config's.
+static void test_secure_area() {
+    for (const ntr::KnownRom& r : ntr::known_roms()) {
+        CHECK(r.secure_calls);
+        if (!r.secure_calls) continue;
+        std::vector<uint8_t> area(ntr::kSecureAreaSize, 0x5A);
+        ntr::write_secure_area(area, *r.secure_calls);
+        const auto at16 = [&](size_t at) { return uint32_t(area[at] | area[at + 1] << 8); };
+        CHECK(at16(0) == 0xDEFF && at16(2) == 0xE7FF && at16(4) == 0xDEFF && at16(6) == 0xE7FF && at16(16) != 0x5A5A);
+        int calls = 0;
+        for (size_t at = 8; at < area.size(); at += 2) calls += at16(at) >> 8 == 0xDF;
+        CHECK(calls == 18);  // (none on top of another)
+        for (const uint16_t at : r.secure_calls->swi) CHECK(at16(at + 2) == 0x4770 || at16(at + 4) == 0x4770);
+    }
+    std::vector<uint8_t> rom(0x5000, 0x5A);
+    const auto put32 = [&](size_t at, uint32_t v) { for (int i = 0; i < 4; i++) rom[at + i] = uint8_t(v >> 8 * i); };
+    put32(0x20, 0x4000);
+    CHECK(ntr::secure_area_encrypted(rom));
+    CHECK(!ntr::rebuild_secure_area(rom) && rom[0x4000] == 0x5A);  // (not a dump we know: left alone)
+    put32(0x4000, 0xE7FFDEFF), put32(0x4004, 0xE7FFDEFF);
+    CHECK(!ntr::secure_area_encrypted(rom));
+    put32(0x4000, 0), put32(0x20, 0x8000);
+    CHECK(!ntr::secure_area_encrypted(rom));  // (no secure area there)
+}
+
 int main() {
     test_known_roms();
+    test_secure_area();
     test_sha1();
     test_crc32();
     test_blz();

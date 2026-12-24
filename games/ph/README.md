@@ -163,11 +163,12 @@ Save states and the in-game save: a save state holds the game's save as it was w
   | USA, D-pad patch (PT-BR) | `2e61c66d449c64e4d79a4b8694712803f45878c1` |
   | USA, Button controls patch | `8915d99da2dd99bd2c05bc7a79fd2660a5e8ce5e` |
   | Europe | `02be55db55cf254bd064d2b3eb368b92a5b4156d` |
+  | Europe (Wii U) | `54741ac9ee867ec5022196d09e21d1ead8ccdadb` |
   | Europe, D-pad patch | `8e3bbda6056c47f06fecf1a06d9f144a19283d88` |
 
   A clean dump is the one to use: the D-pad patch's controls are built in. The USA D-pad patch plays as a clean dump
   (Button actions take over from the patch's code); the other patched dumps still work, with the patch's own controls. Controller play is tested on the USA release; Europe uses the same code at its own addresses
-  (reports welcome).
+  (reports welcome). The Wii U dump, whose secure area is still encrypted, plays as it is.
 - Windows 10/11 64-bit or Linux, about 10 GB of disk, and an OpenGL 3.3 GPU for the GPU renderer.
 - For Android: an Android 8+ arm64 phone (OpenGL ES 3.2 for the GPU renderer) and a USB cable.
 

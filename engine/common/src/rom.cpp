@@ -148,6 +148,46 @@ std::optional<NitroFile> Rom::find_file(std::string_view path) const {
     return std::nullopt;
 }
 
+namespace {
+constexpr uint32_t kDecryptedMark = 0xE7FFDEFF;  // twice at the start of a decrypted secure area
+// SoftReset, WaitByLoop, IntrWait, VBlankIntrWait, Halt, Div, Mod, CpuSet, CpuFastSet, Sqrt, GetCRC16, IsDebugger,
+// BitUnPack, LZ77 (8 bit), LZ77 (callback, 16 bit), Huffman (callback), RL (8 bit), RL (callback, 16 bit)
+constexpr std::array<uint8_t, 18> kSecureAreaSwi = {0x00, 0x03, 0x04, 0x05, 0x06, 0x09, 0x09, 0x0B, 0x0C,
+                                                    0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15};
+constexpr size_t kIntrWait = 2, kVBlankIntrWait = 3, kMod = 6;
+}  // namespace
+
+bool secure_area_encrypted(std::span<const uint8_t> rom) {
+    if (rom.size() < 0x200) return false;
+    const uint32_t at = rd32(rom, 0x20);  // the ARM9 program
+    if (at < 0x4000 || at >= 0x8000 || rom.size() < at + kSecureAreaSize) return false;
+    return rd32(rom, at) != kDecryptedMark || rd32(rom, at + 4) != kDecryptedMark;
+}
+
+void write_secure_area(std::span<uint8_t> area, const SecureAreaCalls& calls) {
+    if (area.size() < kSecureAreaSize) return;
+    const auto put16 = [&](size_t at, uint16_t v) {
+        if (at + 2 <= kSecureAreaSize) area[at] = uint8_t(v), area[at + 1] = uint8_t(v >> 8);
+    };
+    for (size_t at = 0; at < kSecureAreaSize; at += 2) put16(at, 0xDEFF);  // (undefined: nothing runs it)
+    put16(2, 0xE7FF), put16(6, 0xE7FF);
+    for (size_t i = 0; i < calls.swi.size(); i++) {
+        size_t at = calls.swi[i];
+        if (i == kIntrWait || i == kVBlankIntrWait) put16(at - 2, 0x2200);  // movs r2, #0
+        put16(at, uint16_t(0xDF00 | kSecureAreaSwi[i]));                    // swi n
+        if (i == kMod) put16(at += 2, 0x1C08);                              // adds r0, r1, #0 (Div's remainder)
+        put16(at + 2, 0x4770);                                              // bx lr
+    }
+}
+
+bool rebuild_secure_area(std::span<uint8_t> rom) {
+    if (!secure_area_encrypted(rom)) return false;
+    const KnownRom* known = find_known_rom(std::span<const uint8_t>(rom));
+    if (!known || !known->secure_calls) return false;
+    write_secure_area(rom.subspan(rd32(rom, 0x20), kSecureAreaSize), *known->secure_calls);
+    return true;
+}
+
 Arm9Image Rom::load_arm9() const {
     return load_static(header_.arm9_rom_offset, header_.arm9_size, header_.arm9_ram_addr, header_.arm9_entry, "ARM9");
 }
@@ -189,6 +229,13 @@ Arm9Image Rom::load_static(uint32_t rom_offset, uint32_t size, uint32_t ram_addr
     img.ram_addr = ram_addr;
     img.entry = entry;
     auto raw = slice(rom_offset, size);
+    std::vector<uint8_t> rebuilt;  // (the ARM9 program with its secure area written anew)
+    if (rom_offset == header_.arm9_rom_offset && raw.size() >= kSecureAreaSize && secure_area_encrypted(data_))
+        if (const KnownRom* known = find_known_rom(std::span<const uint8_t>(data_)); known && known->secure_calls) {
+            rebuilt.assign(raw.begin(), raw.end());
+            write_secure_area(rebuilt, *known->secure_calls);
+            raw = rebuilt;
+        }
 
     // Locate the module params by the "nitrocode" pair that follows them.
     const size_t search_end = std::min<size_t>(raw.size(), 0x4000);
