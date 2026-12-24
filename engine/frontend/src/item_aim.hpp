@@ -76,7 +76,7 @@ struct AimTuning {
     float reticle_speed = 4.0f;   // Reticle, Brush: the same for the reticle
     float slow_factor = 0.5f;     // LT held while drawing, or near a target
     float snap_radius = 12.0f;    // a target this near slows the pen and pulls it in
-    int blow_frames = 30;         // the Whirlwind's blow after the release
+    int blow_frames = 4;          // the Whirlwind's blow after the release (long enough for the guest to read, no longer: stroke.hpp's tap)
     int turn_frames = 60;         // ...and the longest it waits for Link to face the aim first
     float key_turn = 0.07f;       // Radial: radians a frame the direction keys turn the aim (about 4 degrees)
 };

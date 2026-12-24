@@ -267,6 +267,53 @@ void test_radial_whirlwind_turns_first() {
     }
 }
 
+// The blow's pen used to stay down for thirty frames past the release, parked on the aim point: the guest's
+// own aim camera is pen-driven, so the view sat on that point all the while, and the tornado could not be
+// steered after the blow. The default blow is now the port's short tap (stroke.hpp's kTap: long enough for
+// the guest, reading at 30 Hz, not to miss it), and the pen follows the stick through it.
+void test_radial_whirlwind_lifts_after_the_blow() {
+    Rig r;
+    r.ctx = radial_ctx();
+    r.ctx.needs_mic = true;
+    CHECK(r.tune.blow_frames == 4);  // (the default is the short tap now, not thirty)
+    AimRaw raw;
+    raw.rt = 1.0f;
+    r.run(raw, 5);
+    raw.rt = 0.0f;
+    const auto f = r.run(raw, 12);
+    int blows = 0, i = 0;
+    while (i < int(f.size()) && f[i].blow) {
+        CHECK(f[i].touch.on);  // the pen down while it blows
+        blows++, i++;
+    }
+    CHECK(blows == r.tune.blow_frames);
+    CHECK(!f[i + 1].touch.on);  // (and up again at once: no thirty-frame park past the release)
+}
+
+void test_radial_whirlwind_steers_during_the_blow() {
+    Rig r;
+    r.ctx = radial_ctx();
+    r.ctx.needs_mic = true;
+    r.ctx.facing_x = 1, r.ctx.facing_y = 0;
+    AimRaw raw;
+    raw.rt = 1.0f, raw.rx = 1.0f;
+    CHECK(r.run(raw, 3).back().touch == (TouchPoint{true, 168, 96}));
+    raw.rt = 0.0f, raw.rx = 0.0f;  // let go, the stick centred for the blow's first frame
+    const AimOut first = r.run(raw);
+    CHECK(first.blow && first.touch == (TouchPoint{true, 168, 96}));
+    raw.ry = 1.0f;  // steer down through the rest of the blow: the pen sets off after the stick
+    const auto f = r.run(raw, 8);
+    int blows = 0, px = 168, py = 96;
+    for (const AimOut& o : f) {
+        if (!o.blow) break;
+        CHECK(o.touch.on);
+        CHECK(o.touch.x < px || o.touch.y > py);  // (travelling toward the steered point, not parked at the old one)
+        px = o.touch.x, py = o.touch.y;
+        blows++;
+    }
+    CHECK(1 + blows == r.tune.blow_frames);
+}
+
 void test_radial_bombs_throw_and_drop() {
     Rig r;
     r.ctx = radial_ctx();
@@ -917,6 +964,8 @@ int main() {
     test_radial_distance_follows_push();
     test_radial_whirlwind_blows();
     test_radial_whirlwind_turns_first();
+    test_radial_whirlwind_lifts_after_the_blow();
+    test_radial_whirlwind_steers_during_the_blow();
     test_radial_bombs_throw_and_drop();
     test_radial_b_cancels();
     test_radial_stands();
