@@ -584,6 +584,13 @@ void carried_rows() {
         CHECK(choose_row(kRowTwoScreen, 1, d) == MenuResult::Changed && d.one_camera);
         CHECK(find(d, kRowTwoScreen)->chosen == 1);
         CHECK(choose_row(kRowTwoScreen, 0, d) == MenuResult::Changed && !d.one_camera);
+        // (Single has its own choice, on at first; the other layouts' stays as it was)
+        d.layout = Layout::Single;
+        CHECK(d.single_one_camera && find(d, kRowTwoScreen)->chosen == 1);
+        CHECK(choose_row(kRowTwoScreen, 0, d) == MenuResult::Changed && !d.single_one_camera && !d.one_camera);
+        CHECK(choose_row(kRowTwoScreen, 1, d) == MenuResult::Changed && d.single_one_camera && !d.one_camera);
+        d.layout = Layout::Bottom;
+        CHECK(find(d, kRowTwoScreen)->chosen == 0);
     }
 
     // Spirit Tracks' action prompt (st_prompt.hpp): on both of its releases.

@@ -78,6 +78,7 @@
 #include "autosave.hpp"
 #include "cameras.hpp"
 #include "single_layers.hpp"
+#include "focus_ring.hpp"
 #include "single_draw.hpp"
 #include "title_words.hpp"
 #include "single_screen.hpp"
@@ -430,6 +431,7 @@ struct Settings {
     bool perf_log = false;  // developer option: the frame timing log in log.txt too (perf_log.hpp)
     bool minimap = true;      // PC: the screen not shown, small in a corner (minimap.hpp; the phone has its own)
     bool one_camera = false;  // Single: two-screen scenes as one picture ("Two-screen scenes", single_screen.hpp)
+    bool single_one_camera = true;  // ...and every two-screen scene in Single (on unless turned off there)
     ntr::MapPlace map_place;  // ...where, and how big (minimap_place=side,mx,my,scale; absent: the default place)
     ntr::MapPlace single_map_place;  // the Single minimap, once dragged (single_minimap_place=...; absent: the scene's own)
     bool dev = false;       // developer only, by hand (dev=1) or the launcher: the Dev rows on the menu (--dev for one run)
@@ -527,6 +529,7 @@ Settings load_settings(const fs::path& p) {
 #ifndef __ANDROID__
         else if (k == "minimap") s.minimap = v == "1";
         else if (k == "one_camera") s.one_camera = v == "1";
+        else if (k == "single_one_camera") s.single_one_camera = v == "1";
         else if (k == "minimap_place") ntr::minimap::parse(v, s.map_place);
 #endif
         else if (k == "single_minimap_place") ntr::minimap::parse(v, s.single_map_place);  // (the phone too: its drag is native)
@@ -628,6 +631,7 @@ void save_settings(const fs::path& p, const Settings& s) {
 #ifndef __ANDROID__
     f << "minimap=" << (s.minimap ? 1 : 0) << "\n";
     f << "one_camera=" << (s.one_camera ? 1 : 0) << "\n";
+    f << "single_one_camera=" << (s.single_one_camera ? 1 : 0) << "\n";
     if (s.map_place.custom) f << "minimap_place=" << ntr::minimap::format(s.map_place) << "\n";
 #endif
     if (s.single_map_place.custom) f << "single_minimap_place=" << ntr::minimap::format(s.single_map_place) << "\n";
@@ -672,6 +676,9 @@ struct ScriptStep {
     uint32_t buttons = 0;
     int tx = -1, ty = -1;
     std::string shot;
+    int go_to[3] = {-1, 0, 0};  // goto SCENE ROOM SPAWN: the game's own warp at once (st_warp.hpp)
+    bool map = false;   // map: the Single layout's map key (the map looked at, and back)
+    std::string wshot;  // wshot PATH: the window, as drawn (shot: the two screens)
     bool quit = false;
     bool blow = false;  // the microphone hears blowing
     bool shout = false;  // ...or a shout
@@ -740,6 +747,13 @@ bool load_script(const fs::path& p, std::vector<ScriptStep>& out, std::string& e
             s.dev_state = arg == "save" ? 1 : 2;
         } else if (cmd == "shot") {
             std::getline(ss >> std::ws, s.shot);
+        } else if (cmd == "goto") {
+            if (!(ss >> s.go_to[0] >> s.go_to[1] >> s.go_to[2]))
+                return error = p.string() + ":" + std::to_string(n) + ": goto needs a scene, a room and a spawn", false;
+        } else if (cmd == "map") {
+            s.map = true;
+        } else if (cmd == "wshot") {
+            std::getline(ss >> std::ws, s.wshot);
         } else if (cmd == "press" || cmd == "touch") {
             ss >> arg;
             if (cmd == "press") {
@@ -1083,6 +1097,9 @@ public:
                 if (st.dev_state) s_.dev_state_req = st.dev_state;
                 if (st.autosave >= 0) script_autosave_ = st.autosave;
                 if (!st.shot.empty()) shot(st.shot);
+                if (!st.wshot.empty()) window_shot_ = st.wshot;
+                if (st.go_to[0] >= 0) st::warp::go(st.go_to[0], st.go_to[1], st.go_to[2]);
+                if (st.map) s_.single_peek = !s_.single_peek.load();
                 if (st.save_slot) s_.state_save = st.save_slot;
                 if (st.lid) ntr::pulse_lid_close(int(std::min<uint64_t>(st.frames, 36000)));
                 if (st.load_slot) s_.state_load = st.load_slot;
@@ -1255,6 +1272,7 @@ public:
         }
         if (aim_.by_keys()) held &= ~ntr::Pointer::kDpad, pressed &= ~ntr::Pointer::kDpad;  // (they aim: they do not walk Link)
         aim_hud_ = aim.hud, aim_active_ = aiming;
+        ntr::set_no_letterbox(single_seam_ || single_far_);  // (Single's one camera fills the window: no cutscene bars)
         s_.aim_active = aiming;
         if (item && !pointer_.shown())
             if (int lx = 0, ly = 0; st::link_on_screen(lx, ly)) pointer_.place(float(lx), float(ly));
@@ -2571,14 +2589,14 @@ private:
         if (lit) {
             ntr::HighlightRect rects[ntr::kHighlightRects];
             const int n = ntr::choice_highlight(b, bottom, extra, rects, moves, count);
-            for (int i = 0; i < n; i++) gl_->fill(rects[i].r, rects[i].argb);
+            draw_choice(rects, n);
             return true;
         }
         if (ntr::ChoiceBox w; shop_.active && shop_sel_.highlighted(w)) {
             ntr::HighlightRect rects[ntr::kHighlightRects];
             const bool flat = shop_sel_.highlighted_flat();
             const int n = ntr::choice_highlight(w, bottom, extra, rects, flat ? moves : nullptr, flat ? count : 0);
-            for (int i = 0; i < n; i++) gl_->fill(rects[i].r, rects[i].argb);
+            draw_choice(rects, n);
             return true;
         }
         if (aim_active_) return ntr::draw_aim_hud(*gl_, bottom, extra, aim_hud_), true;  // (the item-aware aiming's marks)
@@ -2797,7 +2815,7 @@ private:
     void set_scene_video(const Settings& view) {
         ntr::VideoSettings vs = video_for(view);
         const int set_extra = vs.wide_extra;
-        if (boss_cam_extra_ > 0 && view.gpu) vs.wide_extra = boss_cam_extra_;
+        if ((boss_cam_extra_ > 0 || single_width_) && view.gpu) vs.wide_extra = boss_cam_extra_;
         if (joined_wide_ && view.gpu) vs.hud_edges = vs.hud_sides = true;
         st::set_wide_extra(joined_wide_ ? vs.wide_extra : set_extra);
         rt_->set_video(vs);
@@ -2926,23 +2944,37 @@ private:
             const bool playing = st::game_mode_playing(peek) == 1;
             const bool play = playing && st::ui_mode(peek) == 1 && !last_cutscene_;
             const bool boss = playing && ntr::boss_course_st(course);
+            // (Single: every two-screen scene in play, but the ones that are two shots: LinkFarore's st_halves_scene, and a
+            // shop's counter, UI 16)
+            const bool in_single = view.layout == Layout::Single;
+            const bool single_cam = in_single && dual_3d_ && playing && st::ui_mode(peek) != 16 &&
+                                    ntr::single_one_camera_st(course) &&
+                                    !st::warp::joined_minigame(st::warp::current_course());
             if (union_latch_.course != (course ? course : "")) ffcc_union_have_good = 0;  // (a new course: a new fit)
-            ffcc_union_keep = boss && play ? 1 : 0;
-            union_off_ = union_latch_.update(course ? course : "", play, ffcc_union_good, ffcc_union_bad);
+            ffcc_union_keep = (boss && play) || single_cam ? 1 : 0;
+            union_off_ = union_latch_.update(course ? course : "", play, ffcc_union_good, ffcc_union_bad,
+                                              single_cam && !play && ffcc_union_have_good);
             if (union_off_) ffcc_union_have_good = 0;  // (fell back to halves: don't reuse an older phase's map on resume)
             const bool wide_view = extra > 0 || (h > 0 && float(w) * 3.0f > float(h) * 4.0f + 0.5f);
-            want_boss_cam = ntr::one_camera_on(view.one_camera, boss, dual_3d_, frame.gl_texture,
-                                               view.layout == Layout::Both, two_displays, false, wide_view);
+            want_boss_cam = ntr::one_camera_on(in_single ? view.single_one_camera : view.one_camera,
+                                               in_single ? single_cam : boss, dual_3d_, frame.gl_texture,
+                                               view.layout == Layout::Both, two_displays, false, wide_view || in_single);
             boss_cam = want_boss_cam && !union_off_;
             // (the Whip Race and the Pirate Hideout are one view over both screens: the two joined, drawn as wide as the
             // window - ntr::fishing_wide_extra - whatever the Screen setting but Both)
             const bool joined = view.gpu && dual_3d_ && frame.gl_texture && !two_displays && !boss_cam && playing &&
                                 view.layout != Layout::Both && st::warp::joined_minigame(st::warp::current_course());
-            const int want_cam_extra = boss_cam ? ntr::one_camera_wide_extra(w, h)
-                                       : joined ? ntr::fishing_wide_extra(w, h, view.wide)
-                                                : 0;
-            if (want_cam_extra != boss_cam_extra_) {
-                boss_cam_extra_ = want_cam_extra, joined_wide_ = joined && want_cam_extra > 0;
+            // (Single: as wide as the window for every scene, SceneWidth; the scene is the last frame's)
+            const bool single_width = in_single && view.gpu && frame.gl_texture && !two_displays;
+            if (!single_width) scene_width_.reset();
+            const int want_cam_extra = boss_cam && !single_width ? ntr::one_camera_wide_extra(w, h)
+                                       : boss_cam ? scene_width_.frame(ntr::SingleScene::OneCamera, w, h, view.wide)
+                                       : joined   ? ntr::fishing_wide_extra(w, h, view.wide)
+                                       : single_width ? scene_width_.frame(single_scene_, w, h, view.wide)
+                                                      : 0;
+            const bool want_joined = joined && want_cam_extra > 0;
+            if (want_cam_extra != boss_cam_extra_ || want_joined != joined_wide_ || single_width != single_width_) {
+                boss_cam_extra_ = want_cam_extra, joined_wide_ = want_joined, single_width_ = single_width;
                 set_scene_video(view);
                 video_asked_ = frames_;
             }
@@ -3039,7 +3071,10 @@ private:
                     if (title_mode) title_banner_.frame(ntr::title_banner(frame));
                     else title_banner_.reset();
                 }
-                if (title_mode && title_banner_.on(4)) sf.title = 2;
+                // (his: the upper screen's camera from further off and lower, so that the lower screen's scene is in it too:
+                // the opening flight, then the logo, which is in the 3D, with our words under it)
+                if (title_mode && frame.gl_texture) (title_banner_.on(4) ? sf.title = 1 : int(sf.opening = true));
+                else if (title_mode && title_banner_.on(4)) sf.title = 2;
                 // Two-screen 3D as one picture: boss_cam (above). (His also frames the title so; here the title keeps
                 // its joined view, TitleJoined, which comes first.)
                 one_cam_.want(layer_want_, boss_cam);
@@ -3100,8 +3135,30 @@ private:
         s_.single_now = single;
         // The seam camera's view for the geometry engine (melonDS; from the next 3D on): only in the one-camera scene.
         const bool seam = single && single_.scene == ntr::SingleScene::OneCamera;
-        if (seam) ffcc_seam_s = ntr::seam_view().fixed_s(), ffcc_seam_cy = ntr::seam_view().fixed_cy();
-        ffcc_seam_k = seam ? ntr::seam_view().k : -1;
+        single_seam_ = seam && view.layout == Layout::Single;
+        if (!single_seam_) seam_fit_.reset();
+        else if (count_game_frame && ffcc_union_have_good && !seam_set_by_test()) seam_fit_.frame(ffcc_union_ytop);
+        // (the opening and the title: one screen's camera from further off)
+        ntr::SeamView fixed;
+        const bool far_view = single && dual_3d_ && frame.gl_texture && ntr::single_fixed_view(single_.scene, fixed);
+        if (far_view) {
+            // (the logo is up: eased to the screens' own centre, further off - sky above it, the prompt over the grass)
+            if (count_game_frame) title_ease_.frame(single_.scene == ntr::SingleScene::Title);
+            fixed = title_ease_.view(ntr::cover_title(single_, float(w), float(h)));
+            v = single_.views;
+            static const char* const title_test = std::getenv("PT_TITLE_VIEW");  // ("s,cy,k": another framing, a test)
+            ntr::parse_seam_view(title_test, fixed);
+        } else {
+            title_ease_.reset();
+        }
+        single_far_ = far_view;
+        const ntr::SeamView cam_view = far_view ? fixed : ntr::seam_view_now();
+        if (seam || far_view) ffcc_seam_s = cam_view.fixed_s(), ffcc_seam_cy = cam_view.fixed_cy();
+        ffcc_seam_k = seam || far_view ? cam_view.k : -1;
+        ntr::set_even_veil(single && view.layout == Layout::Single);
+        ntr::set_full_bars(single && view.layout == Layout::Single);
+        ring_h_ = single && view.layout == Layout::Single ? float(h) : 0.0f;
+        ffcc_seam_raw_read = single_seam_ || far_view ? 1 : 0;
         // (the union: from the touch screen's list only, k 1; PT_UNION=0 leaves it out, a test)
         static const bool union_test_off = [] { const char* e = std::getenv("PT_UNION"); return e && e[0] == '0'; }();
         ffcc_seam_union = seam && ntr::seam_view().k == 1 && !union_test_off ? 1 : 0;
@@ -3132,32 +3189,40 @@ private:
         ntr::OneCameraHud cam_hud;     // (the one-camera scene's HUD)
         if (single && single_.custom)  // (the menu board, the file select: drawn from layer renders)
             boards_.draw(*gl_, frame, single_, view.smooth, board_moved);
+        bool far_drawn = false;
         if (seam) {  // (two-screen 3D as one picture; its first frame, before the 3D's layer render: the view's screen)
-            if (!one_cam_.draw(*gl_, frame, single_, view.smooth, &cam_hud))
+            if (!one_cam_.draw(*gl_, frame, single_, view.smooth, &cam_hud, single_seam_))
                 gl_->screen(frame, ntr::seam_view().k, single_.picture, view.smooth, extra > 0,
                             layer_held(ntr::seam_view().k));
+        } else if (far_view) {
+            far_drawn = one_cam_.draw_view(*gl_, frame, single_, view.smooth);
         } else {
             one_cam_.not_drawn();
         }
-        if (single && single_.framed) {  // (the panes' frames: a border a little outside each)
-            const float b = std::max(2.0f, float(h) * 0.006f);
-            for (const ntr::Rect* r : {&v.top, &v.bottom})
-                gl_->fill({r->x - b, r->y - b, r->w + 2 * b, r->h + 2 * b}, 0xFF6A6A78);
+        // (the panes, his single.c: the scene out of focus and darkened behind them, the 3D's a framed panel; the map
+        // drawn on at full height, plain)
+        const bool panes = single && single_.framed, map_pane = panes && single_.scene == ntr::SingleScene::Map;
+        if (panes) {
+            const int behind = frame.wide_layer == 1 ? 1 : 0;
+            gl_->backdrop(frame, behind, {0, 0, float(w), float(h)}, 106.0f / 256.0f, layer_wide(behind), layer_held(behind));
         }
+        // (Single's one camera: the touch screen's 2D is over the whole window, OneCameraHud, and what goes on it too)
+        const ntr::Rect& flat = single_seam_ ? single_.hud : v.bottom;
         const float ui = std::max(1.0f, SDL_GetWindowDisplayScale(window_));
-        if (v.top_shown) {
-            if (!(single && single_.custom)) gl_->screen(frame, 0, v.top, view.smooth, extra > 0, layer_held(0));
+        if (v.top_shown && !single_seam_ && !far_drawn) {
+            if (panes) gl_->framed_screen(frame, 0, v.top, float(h), 1.0f, extra > 0 && !map_pane, layer_held(0));
+            else if (!(single && single_.custom)) gl_->screen(frame, 0, v.top, view.smooth, extra > 0, layer_held(0));
             const bool hud_top = extra > 0 && frame.wide_layer == 0;
-            gl_->draw_hd_text(0, v.top, layer_wide(0) ? extra : 0, hud_top ? frame_hud.data() : nullptr,
+            gl_->draw_hd_text(0, v.top, layer_wide(0) && !map_pane ? extra : 0, hud_top ? frame_hud.data() : nullptr,
                               hud_top ? frame_hud_count : 0);
         }
-        if (v.bottom_shown && !(single && single_.touch_unseen)) {
+        if (v.bottom_shown && !(single && single_.touch_unseen) && !far_drawn) {
             if (!(single && single_.custom))
                 gl_->screen(frame, 1, v.bottom, view.smooth, extra > 0, layer_held(1),
                             flute_single ? ntr::kFluteCropV0 : 0.0f, 1.0f);
             const bool hud_bot = extra > 0 && frame.wide_layer == 1;
             if (!flute_single) {
-                gl_->draw_hd_text(1, v.bottom, layer_wide(1) ? extra : 0, hud_bot ? frame_hud.data() : nullptr,
+                gl_->draw_hd_text(1, flat, layer_wide(1) ? extra : 0, hud_bot ? frame_hud.data() : nullptr,
                                   hud_bot ? frame_hud_count : 0);
             } else {  // (the flute's view shows the screen's lower part: its text placed on the whole screen, clipped)
                 const float px = v.bottom.h / float(192 - ntr::kFluteCropY);  // (one DS line, in pixels)
@@ -3166,7 +3231,9 @@ private:
                                   hud_bot ? frame_hud_count : 0, &v.bottom);
             }
             if (!v.top_shown && (view.subtitles || (single && map_message_.on())) && !(single && message_.shown)) {
-                gl_->draw_top_subtitles_on_bottom(v.bottom, layer_wide(1) ? extra : 0, ui);
+                // (Single: a remark over the scene - Zelda's on the train - in a box of its own, at the top)
+                gl_->draw_top_subtitles_on_bottom(v.bottom, layer_wide(1) ? extra : 0, ui,
+                                                  single && single_.scene == ntr::SingleScene::Field ? -0.035f : 0.0f);
             }
             if (!flute_single)
                 draw_pointer(v.bottom, layer_wide(1) ? extra : 0, hint_keys, hud_bot ? frame_hud.data() : nullptr,
@@ -3174,17 +3241,20 @@ private:
         }
         if (!flute_single) draw_vehicle_zones();  // (Top and peek too: controls without a touch picture)
         if (single && single_hints_)  // (the key hints beside the minimap: "Map", "Hide")
-            ntr::draw_mini_hints(*gl_, single_, view.minimap, hint_keys, hint_hits);
-        if (single && single_.scene == ntr::SingleScene::Peek) {  // (the map peek: "Back", top right)
-            const float hh = single_.picture.h * 0.062f, m = single_.picture.h * 0.025f;
+            ntr::draw_mini_hints(*gl_, single_, view.minimap, hint_keys, hint_hits, single_.mini_shown ? hint_fade_.shown() : 1.0f);
+        if (single && single_.scene == ntr::SingleScene::Peek) {  // (the map peek: the big map over the darkened scene)
+            gl_->fill({0, 0, float(w), float(h)}, 0x6E000000u);
+            ntr::draw_single_minimap(*gl_, frame, single_.mini, view.subtitles, float(h), 1.0f);
+            const float uh = std::min(float(h), float(w) * 0.75f), hh = uh * 0.062f, m = uh * 0.02f;  // (a phone held upright; "Back", in its corner)
             const float bw = ntr::hint_pill(*gl_, 0, 0, hh, hint_keys.map, "Back", 1, false);
-            const ntr::Rect r{single_.picture.x + single_.picture.w - bw - m, single_.picture.y + m, bw, hh};
+            const ntr::Rect r = ntr::peek_back_rect(single_.mini, float(w), float(h), bw, hh, m);
             if (bw > 0) ntr::hint_pill(*gl_, r.x, r.y, hh, hint_keys.map, "Back", 0.9f), hint_hits.add(r, ntr::HintAction::Map);
         }
         {
             std::lock_guard<std::mutex> lock(s_.hint_mutex);
             s_.hint_hits = hint_hits;
-            s_.single_mini = single && single_.mini_shown ? single_.mini : ntr::Rect{};
+            // (not the big map of the peek: a tap on that closes it)
+            s_.single_mini = single && single_.mini_shown && single_.scene != ntr::SingleScene::Peek ? single_.mini : ntr::Rect{};
             s_.single_moved = board_moved;
             s_.single_hud = cam_hud;
         }
@@ -3226,10 +3296,27 @@ private:
         const bool a_on_map = !dual_3d_ && dual_still_ >= 4 && map_layer >= 0 && frame.wide_layer == map_layer;
         const bool map_off = frame.hud_absent >= 30 && map_input_quiet_ >= 60 && !map_editing && !a_on_map;
         ntr::pad::map_hidden.store(map_off || dual_3d_ || two_displays || flute_single || single);  // (two displays: each shows its screen)  // (two-screen 3D: both screens are shown, joined)
-        if (single && single_.mini_shown) {
+        if (single && single_.mini_shown && single_.scene == ntr::SingleScene::Field) {
             // The Single layout's minimap (single_draw.hpp, its HD text with it), at the picture's top
             // right, under the item icon.
-            ntr::draw_single_minimap(*gl_, frame, single_.mini, view.subtitles);
+            // (it makes room for the action prompt, the aim and answers: MiniMapFade)
+            if (count_game_frame) {
+                const float px = v.bottom.w / (256.0f + 2.0f * float(extra)), py = v.bottom.h / 192.0f;
+                auto over = ntr::MiniMapFade::Clear;
+                if (prompt_.on && ntr::MiniMapFade::hides(single_.mini, float(h), v.bottom.x + (prompt_.x + float(extra)) * px,
+                                                          v.bottom.y + prompt_.y * py, 1.0f, 2.0f))
+                    over = ntr::MiniMapFade::Under;
+                if (aim_active_ || choice_.active) over = ntr::MiniMapFade::Aside;
+                // (a place's or a boss's name, an answer: the map and its key hints step aside for the words)
+                std::vector<st::TextBox> words;
+                st::text_boxes(1, words);
+                const bool named = ntr::text_over_map(single_, v.bottom, float(extra), words);
+                if (named) over = ntr::MiniMapFade::Aside;
+                mini_fade_.frame(over);
+                hint_fade_.frame(named || choice_.active ? ntr::MiniMapFade::Aside : ntr::MiniMapFade::Clear);
+            }
+            ntr::draw_single_minimap(*gl_, frame, single_.mini, view.subtitles || map_message_.on(), float(h),
+                                     mini_fade_.now() * ntr::master_fade(frame, ntr::engine_of_screen(0, frame.wide_layer)));
         }
         if (!single && !flute_single && v.top_shown != v.bottom_shown && !two_displays && ntr::pad::map_w.load() > 0 && ntr::pad::map_h.load() > 0 && !map_off) {
             const int layer = v.top_shown ? 1 : 0;
@@ -3410,7 +3497,7 @@ private:
             ms.prompt_style = view.prompt_style;
             ms.zelda_move = view.zelda_move, ms.zelda_ok = s_.zelda_ok.load();
             ms.minimap = view.minimap;
-            ms.one_camera = view.one_camera;
+            ms.one_camera = view.one_camera, ms.single_one_camera = view.single_one_camera;
             ms.buttons = view.buttons;
             ms.pad_face = menu.pad_face, ms.pad_family = menu.pad_family;
             ms.pad_play = view.pad_play;
@@ -3457,6 +3544,13 @@ private:
         (void)menu_open;
 #endif
         const uint64_t drawn = SDL_GetTicks();
+        if (!window_shot_.empty()) {  // (a scripted run's picture of the window)
+            std::vector<uint32_t> px;
+            int sw = 0, sh = 0;
+            if (gl_->read_window(px, sw, sh) && !ntr::write_png(window_shot_, px.data(), sw, sh))
+                std::fprintf(stderr, "screenshot: cannot write %s\n", window_shot_.c_str());
+            window_shot_.clear();
+        }
         // VSync: on or off as the menu has it, and off while the game runs free of the clock.
         const double refresh = s_.refresh_hz.load();
         swaps_.set_refresh(refresh);
@@ -3826,6 +3920,7 @@ private:
     int wheel_touch_x_ = 0, wheel_touch_y_ = 0;
     int menu_touch_waits_ = 0;              // frames a touch on the Menu button has waited for its picture
     std::string wheel_shot_;                // (a scripted run's picture)
+    std::string window_shot_;               // (the same, of the window: wshot)
     // (where the picture read back has a DS pixel across: widescreen moves the HUD's clusters out)
     int shown_x(int x, int y) {
         std::lock_guard<std::mutex> lock(s_.hud_mutex);
@@ -3954,10 +4049,28 @@ private:
     ntr::MessageOverMap map_message_;  // a message over the other screen's map: its words as subtitles
     bool single_hints_ = false;      // the field's key hints are shown (with the HUD, no message)
     ntr::SingleBoards boards_;       // the menu board and the file select (single_draw.hpp)
+    // A selector's highlight: the gold ring in Single (focus_ring.hpp; `rects[0]` is the thing itself), else its frame.
+    void draw_choice(const ntr::HighlightRect* rects, int n) {
+        if (ring_h_ > 0 && n > 0) return ntr::focus_ring(*gl_, rects[0].r, ring_h_, double(SDL_GetTicks()) / 1000.0);
+        for (int i = 0; i < n; i++) gl_->fill(rects[i].r, rects[i].argb);
+    }
+    float ring_h_ = 0;  // (the window's height in Single, else 0)
     ntr::SingleOneCamera one_cam_;   // two-screen 3D as one picture (single_draw.hpp, ntr/seam_camera.h)
     bool union_off_ = false;         // its halves were not one camera: the two halves for now (ntr::UnionLatch)
     ntr::UnionLatch union_latch_;
     int boss_cam_extra_ = 0;         // (exact wide_extra requested for OneCamera's or a joined mini-game's window aspect ratio)
+    ntr::MiniMapFade mini_fade_;     // Single: how strongly its minimap shows
+    ntr::MiniMapFade hint_fade_;     // ... and its key hints
+    bool single_far_ = false;        // ... the opening or the title, one camera from further off
+    bool single_seam_ = false;       // the Single layout's one camera is up
+    ntr::TitleEase title_ease_{ntr::kTitleViewST, ntr::kTitleLogoViewST};      // the opening's view, and the title's once its logo is up
+    ntr::SeamFit seam_fit_;          // ...its framing, fitted to the scene
+    ntr::SceneWidth scene_width_;    // Single: the width its scene is drawn at
+    bool single_width_ = false;      // (boss_cam_extra_ is Single's, 0 too)
+    static bool seam_set_by_test() {
+        static const bool set = std::getenv("PT_SEAM") != nullptr;
+        return set;
+    }
     bool joined_wide_ = false;       // (it is a mini-game's: the two screens joined)
     int one_cam_why_ = 0;            // (one camera: last logged reason bits)
     uint64_t one_cam_logged_ = 0;    // (and frame of the last 2s union log)
@@ -4744,6 +4857,8 @@ int main(int argc, char** argv) {
     int virtual_stylus_arg = -1;  // --virtual-stylus
     bool adventure_menu_arg = false;  // --adventure-menu
     bool fullscreen_arg = false, unpaced = false, dev_arg = false, read_only_save = false, continue_arg = false, wide_arg = false, wide21_arg = false, wide1610_arg = false;
+    int window_arg_w = 0, window_arg_h = 0;  // --window WxH: the window's size at the start
+    bool test_settings_arg = false;            // --test-settings: a scripted run reads settings.ini (it never writes it)
     bool fps_probe_arg = false, hd_text_arg = false, setup_arg = false, no_launcher_arg = false;
     int migrate_arg = 0;
     Migration migration;
@@ -4779,6 +4894,8 @@ int main(int argc, char** argv) {
             number(warp_entrance_arg);
         }
         else if (a == "--read-only-save") read_only_save = true;
+        else if (a == "--window" && has) std::sscanf(argv[++i], "%dx%d", &window_arg_w, &window_arg_h);  // (tests: WxH)
+        else if (a == "--test-settings") test_settings_arg = true;
         else if (a == "--continue") continue_arg = true;
         else if (a == "--start-slot" && has) migration.slot = std::atoi(argv[++i]);  // (Android Migrate: ROM, --module given)
         else if (a == "--migrate" && has) migrate_arg = std::atoi(argv[++i]);  // (PC: Migrate that slot, no launcher)
@@ -4962,7 +5079,7 @@ int main(int argc, char** argv) {
     std::vector<ScriptStep> script;
     if (!script_path.empty() && !load_script(script_path, script, error)) return error_box(error), 1;
 
-    Settings settings = testing ? Settings{} : load_settings(settings_path);
+    Settings settings = testing && !test_settings_arg ? Settings{} : load_settings(settings_path);
     // (the Single layout's seam camera, another framing to try in game: PT_SEAM="s,cy,k", single_screen.hpp)
     if (const char* seam = std::getenv("PT_SEAM"); seam && !ntr::parse_seam_view(seam, ntr::seam_view()))
         std::fprintf(stderr, "PT_SEAM=%s: not s,cy,k (s 1-4, cy 0-2, k 0 or 1); left as it was\n", seam);
@@ -5049,7 +5166,8 @@ int main(int argc, char** argv) {
 #else
     const SDL_WindowFlags window_flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_OPENGL;
 #endif
-    SDL_Window* window = SDL_CreateWindow(kTitle, kW * scale, kH * scale, window_flags);
+    SDL_Window* window = SDL_CreateWindow(kTitle, window_arg_w > 0 ? window_arg_w : kW * scale,
+                                          window_arg_h > 0 ? window_arg_h : kH * scale, window_flags);
     if (!window) return error_box(std::string("Cannot open a window: ") + SDL_GetError()), 1;
     SDL_SetWindowMinimumSize(window, kW, kH);
     if (settings.fullscreen) SDL_SetWindowFullscreen(window, true);
@@ -5330,7 +5448,7 @@ int main(int argc, char** argv) {
         ms.action_prompt = settings.action_prompt;
         ms.prompt_style = settings.prompt_style;
         ms.minimap = settings.minimap;
-        ms.one_camera = settings.one_camera;
+        ms.one_camera = settings.one_camera, ms.single_one_camera = settings.single_one_camera;
         ms.buttons = settings.buttons;
         ms.pad_face = menu.pad_face, ms.pad_family = menu.pad_family;
         ms.pad_play = settings.pad_play;
@@ -5469,7 +5587,7 @@ int main(int argc, char** argv) {
         }
         ntr::pad::unpaced = ms.unpaced;  // (not saved: every start is paced again)
         settings.minimap = ms.minimap;
-        settings.one_camera = ms.one_camera;
+        settings.one_camera = ms.one_camera, settings.single_one_camera = ms.single_one_camera;
         settings.button_text = ms.button_text;
         settings.button_icons = ms.button_icons;
         settings.action_prompt = ms.action_prompt;
@@ -5688,6 +5806,7 @@ int main(int argc, char** argv) {
         }
         return true;
     };
+    uint64_t map_key_at = 0;  // when Tab went down on the Single layout's map peek (0: not)
     uint64_t start_closed_menu_at = 0;  // when a gamepad's Start (alone) last closed this menu
     // L3, let go within kL3Hold: swaps the screen shown (Single: the map peek); held that long: the minimap on / off.
     // When it went down (0: none waiting) and on which gamepad. R3 while it waits makes it a shout, neither.
@@ -6103,6 +6222,7 @@ int main(int argc, char** argv) {
                         set_fullscreen(!settings.fullscreen);
                     } else if (k == SDL_SCANCODE_TAB && settings.layout == Layout::Single) {  // Single: the map peek
                         shared.single_peek = !shared.single_peek.load();
+                        map_key_at = SDL_GetTicks();  // (held: the map until it is let go)
                     } else if (k == SDL_SCANCODE_TAB) {  // swap the screen shown
                         const bool was_both = settings.layout == Layout::Both;
                         settings.layout = settings.layout == Layout::Bottom ? Layout::Top : Layout::Bottom;
@@ -6149,6 +6269,10 @@ int main(int argc, char** argv) {
         }
 
 #ifndef __ANDROID__
+        if (map_key_at && !SDL_GetKeyboardState(nullptr)[SDL_SCANCODE_TAB]) {  // (the map key held to look: let go)
+            if (SDL_GetTicks() - map_key_at >= 250) shared.single_peek = false;
+            map_key_at = 0;
+        }
         if (l3_down_at) {  // L3 (issue #28): a tap swaps the screen shown, a hold turns the minimap on or off
             SDL_Gamepad* p = SDL_GetGamepadFromID(l3_pad);
             const bool held = p && SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_LEFT_STICK);
@@ -6485,6 +6609,7 @@ int main(int argc, char** argv) {
             changed = true;
         }
         if (const int want = ntr::pad::one_camera.exchange(-1); want >= 0) settings.one_camera = want != 0, changed = true;
+        if (const int want = ntr::pad::single_one_camera.exchange(-1); want >= 0) settings.single_one_camera = want != 0, changed = true;
         if (const int want = ntr::pad::subtitles.exchange(-1); want >= 0) {
             settings.subtitles = want != 0;
             st::set_hd_text_enabled(settings.hd_text, settings.subtitles);

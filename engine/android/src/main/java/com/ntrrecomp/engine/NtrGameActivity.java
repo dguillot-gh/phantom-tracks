@@ -229,7 +229,8 @@ public class NtrGameActivity extends SDLActivity {
         NativeInput.nativeSetSmooth(prefs.getBoolean("smooth", false));
         NativeInput.nativeSetHdText(prefs.getBoolean("hd_text", false));
         NativeInput.nativeSetSubtitles(prefs.getBoolean("subtitles", false));
-        NativeInput.nativeSetOneCamera(prefs.getBoolean("one_camera", false));
+        NativeInput.nativeSetOneCamera(false, prefs.getBoolean("one_camera", false));
+        NativeInput.nativeSetOneCamera(true, prefs.getBoolean("single_one_camera", true));
         NativeInput.nativeSetPadPlay(prefs.getBoolean("pad_play", true));
         if (c.trainControls) GameMenu.sendTrainOptions(prefs);
         if (c.trainControls) NativeInput.nativeSetZeldaMove(prefs.getInt("zelda_move", 0));  // (Phantom Zelda)

@@ -330,8 +330,13 @@ void display_rows(const MenuState& s, std::vector<MenuRow>& out) {
     // GPU renderer.)
     out.push_back(choice(kRowTwoScreen, "display.two_screen", tr("Two-screen scenes", "Escenas en dos pantallas"),
                          {tr("Two halves", "Dos mitades"), tr("One camera", "Una cámara")},
-                         s.one_camera ? 1 : 0,
-                         tr("A boss fight on both screens: as the Screen setting shows it, or as one wide picture from "
+                         (s.layout == Layout::Single ? s.single_one_camera : s.one_camera) ? 1 : 0,
+                         s.layout == Layout::Single
+                             ? tr("A scene on both screens (boss fights, some cutscenes): one wide picture from one camera, "
+                                  "or its two halves joined (needs OpenGL).",
+                                  "Una escena en ambas pantallas (jefes, algunas escenas): una sola imagen amplia con una "
+                                  "cámara, o sus dos mitades unidas (requiere OpenGL).")
+                             : tr("A boss fight on both screens: as the Screen setting shows it, or as one wide picture from "
                             "one camera, the HUD at its edges, whatever the Screen setting but Both (needs OpenGL).",
                             "Un jefe en ambas pantallas: como indica Pantalla, o como una sola imagen amplia con "
                             "una cámara y el HUD en los bordes, salvo en Ambas (requiere OpenGL).")));
@@ -1228,7 +1233,7 @@ MenuResult choose_row(int id, int c, MenuState& s) {
         case kRowPromptStyle: s.prompt_style = std::clamp(c, 0, 3); break;
         case kRowButtonText: s.button_text = c == 1; break;
         case kRowButtonIcons: s.button_icons = c == 1; break;
-        case kRowTwoScreen: s.one_camera = c == 1; break;
+        case kRowTwoScreen: (s.layout == Layout::Single ? s.single_one_camera : s.one_camera) = c == 1; break;
         case kRowZeldaMove:
             if (!s.zelda_ok) return MenuResult::None;
             s.zelda_move = c == 1 ? 1 : 0;

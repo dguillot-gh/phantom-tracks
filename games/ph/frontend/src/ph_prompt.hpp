@@ -48,6 +48,9 @@ constexpr int kNumberSign = 148;  // the number sign at Oshus's sword door (Merc
 // 256 + extra). False when behind the camera or no camera.
 bool project(const Peek& peek, uint32_t cam, float wx, float wy, float wz, float& sx, float& sy);
 
+// Where Link's middle is on the touch screen (as project). USA addresses.
+bool link_at(const Peek& peek, uint32_t cam, float& sx, float& sy);
+
 struct Shown {
     bool on = false;
     float x = 0, y = 0;  // where it points (DS pixels of the touch screen)

@@ -115,6 +115,10 @@ bool project(const Peek& peek, uint32_t cam, float wx, float wy, float wz, float
     return true;
 }
 
+bool link_at(const Peek& peek, uint32_t cam, float& sx, float& sy) {
+    return project(peek, cam, q12(peek(kPlayerPos)), q12(peek(kPlayerPos + 4)) + 0.7f, q12(peek(kPlayerPos + 8)), sx, sy);
+}
+
 namespace {
 std::atomic<uint32_t> g_held{0};
 }

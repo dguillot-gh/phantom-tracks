@@ -58,7 +58,7 @@ public final class NativeInput {
 
     /** The Single screen's two-screen scenes (a boss fight on both screens): one picture from one camera (on), or the
      *  two halves one above the other (off). */
-    public static native void nativeSetOneCamera(boolean on);
+    public static native void nativeSetOneCamera(boolean single, boolean on);
 
     /** The pad editor's controller map (PadMap's text: the gamepad button each DS button is). */
     public static native void nativeSetPadMap(String map);

@@ -26,6 +26,8 @@ extern "C" {
 // whose list is drawn; `s` and `cy` in 20.12 fixed point. melonDS keeps them (GPU3D.cpp).
 extern int ffcc_seam_k;
 extern int32_t ffcc_seam_s, ffcc_seam_cy;
+// 1: the game reads its clip matrix back without the seam camera's change (the Single layout).
+extern int ffcc_seam_raw_read;
 // With the union (ntr/seam_union.h): the screen (0 top, 1 touch) whose list the geometry engine is filling, -1 not
 // known. Each list's view is then moved its own screen's way (the top's down, the touch screen's up): GPU.cpp sets it
 // when a render starts (the other screen's list is next), GPU3D.cpp turns it round at each buffer swap.

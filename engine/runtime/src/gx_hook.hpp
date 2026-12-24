@@ -41,6 +41,8 @@ extern int FfccHudEdgeMid;
 extern int FfccHudColumnIn;
 // A cutscene's letterbox window counts as open on every row: no bars (ntr::set_no_letterbox).
 extern int FfccNoBars;
+extern int FfccVeilEven;
+extern int FfccFullBars;
 // GPU2D_OpenGL.cpp: layer jobs (ntr::LayerJob), set between frames: job k draws engine FfccLayerJobEngine[k]'s layers
 // FfccLayerJobMask[k] (bits 0-3 BG, 4 sprites, 5 backdrop kept, 6 no bitmaps) into FfccLayerJobTex[k], a one-layer
 // GL_TEXTURE_2D_ARRAY of FfccLayerJobW x FfccLayerJobH texels; FfccLayerJobDone[k] is set when its last line is drawn.

@@ -337,6 +337,25 @@ static void test_union() {
         ffcc_union_screen(b, &bx, &by);
         CHECK(std::fabs(ax - bx) < 1 && std::fabs(ay - by) < 1);
     }
+    {   // A turning camera: a third of the shared polygons (the sky's pieces, the boss) are elsewhere on the other list,
+        // all pulled one way; the fit still finds the camera of the rest.
+        UnionLists L;
+        for (int i = 0; i < 90; i++) {
+            std::array<int32_t, 4> v[3], m[3];
+            L.triangle(v);
+            for (int k = 0; k < 3; k++) {
+                ffcc_union_map(truth, v[k].data(), m[k].data());
+                if (i % 3 == 0) m[k][0] += m[k][3] / 8;
+            }
+            L.top.push_back(L.poly(2000 + i * 2, v, 3));
+            L.touch.push_back(L.poly(2000 + i * 2, m, 3));
+        }
+        double m[4][4];
+        std::memcpy(m, ident, sizeof m);
+        std::vector<unsigned char> only(L.top.size());
+        CHECK(ffcc_union_merge(L.touch.data(), int(L.touch.size()), L.top.data(), int(L.top.size()), m, only.data()) == 1);
+        CHECK(map_near(m, truth, 1e-2));
+    }
     {   // Two different shots (the touch screen's polygons nowhere near the fit): not one camera.
         UnionLists L;
         for (int i = 0; i < 30; i++) {
@@ -638,7 +657,60 @@ static void test_boss_fights() {
     CHECK(ffcc_union_pick(0, 1, 4, 0, &have, fit, last) == nullptr);
 }
 
+// Single's framing (SeamFit) follows how high the top screen's picture reaches; ffcc_union_reach finds that.
+static void test_fit() {
+    const SeamView saved = seam_view();
+    seam_view() = SeamView{};
+    SeamFit fit;
+    CHECK(near(seam_view_now().s, 2.0f, 0.001f));
+    for (int i = 0; i < 400; i++) fit.frame(4.0f);  // (a tall boss: from -1 to 4.1)
+    CHECK(near(seam_view_now().s, 2.55f, 0.02f) && near(seam_view_now().cy, 1.55f, 0.02f));
+    fit.frame(1.0f);
+    CHECK(near(seam_view_now().s, 2.55f, 0.02f));  // (held: he is out of sight for a moment)
+    for (int i = 0; i < 1500; i++) fit.frame(0.5f);
+    CHECK(near(seam_view_now().s, 1.3f, 0.02f) && near(seam_view_now().cy, 0.3f, 0.02f));
+    for (int i = 0; i < 1500; i++) fit.frame(50.0f);
+    CHECK(near(seam_view_now().s, 3.5f, 0.02f));
+    // (the touch screen's bottom edge stays at the picture's bottom in every framing)
+    CHECK(near((-1.0f - seam_view_now().cy) / seam_view_now().s, -1.0f, 0.01f));
+    fit.reset();
+    CHECK(near(seam_view_now().s, 2.0f, 0.001f));
+    seam_view() = saved;
+
+    static int32_t at[8][3][4];
+    double id[4][4] = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}};
+    for (int i = 0; i < 8; i++) {
+        for (int k = 0; k < 3; k++) at[i][k][1] = i * 0x200, at[i][k][3] = 0x1000;
+    }
+    FfccUPoly list[8] = {};
+    for (int i = 0; i < 8; i++) {
+        list[i].nv = 3;
+        for (int k = 0; k < 3; k++) list[i].pos[k] = at[i][k];
+    }
+    float reach = 9.0f;
+    CHECK(!ffcc_union_reach(list, 2, id, 1.0, 0.0, &reach) && reach == 9.0f);  // (too few to tell)
+    CHECK(ffcc_union_reach(list, 8, id, 1.0, 0.0, &reach) && near(reach, 0.875f, 0.001f));
+    id[1][1] = 1000.0;  // (a cut's frame, its halves from two shots: no height to frame)
+    CHECK(!ffcc_union_reach(list, 8, id, 1.0, 0.0, &reach) && near(reach, 0.875f, 0.001f));
+}
+
+// A cutscene that fitted once stays one camera through cuts that do not fit.
+static void test_latch_stay() {
+    UnionLatch l;
+    int bad = 0;
+    CHECK(!l.update("boss_wind", false, 1, bad, true));
+    bad = 9;
+    CHECK(!l.update("boss_wind", false, 0, bad, true) && bad == 0);
+    bad = 9;
+    CHECK(l.update("boss_wind", false, 0, bad, false));
+    CHECK(single_one_camera_ph("boss_wind", false) && single_one_camera_ph("isle_main", false));
+    CHECK(!single_one_camera_ph("isle_main", true) && !single_one_camera_ph("boss_pluck", false));
+    CHECK(!single_one_camera_ph("sea_fishing", false) && !single_one_camera_ph("demo_title", false));
+}
+
 int main() {
+    test_fit();
+    test_latch_stay();
     test_clip();
     test_render_choice();
     test_touch();

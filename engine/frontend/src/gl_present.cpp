@@ -48,6 +48,7 @@ void main() {
 // smoothed; 4: a picture (uImage, RGBA), uColor.a over its own alpha; 5: a layer job's picture (Frame::layer) or a
 // CPU-made one (image()), its alpha kept, times uColor; 6: soft shadow around uRect (x0, y0, x1, y1), reach uRadius;
 // 7: a ROM sprite (uImage, RGBA): in its colours (alpha uBorder), or as a silhouette in uColor (uRadius > 0.5).
+// 9: a DS screen (as 0) with rounded corners (uRect, uRadius) at uColor.a.
 // 8: a wide picture's bare sides (continue_sides): where uTex shows only the backdrop beyond the scene's own edge, that
 // edge's colours carried on, toward uColor. uRect: the edge from the left (0..1), a DS pixel across, a DS pixel down.
 // uSwap: the texture holds the software renderer's BGRA bytes uploaded as RGBA (ES has no GL_BGRA uploads).
@@ -150,6 +151,13 @@ void main() {
             return;
         }
         oColor = vec4(mix(e, uColor.rgb, clamp(out_by / uRect.x, 0.0, 1.0) * 0.7), 1.0);
+    }
+    else if (uMode == 9) {
+        vec2 h = uRect.zw * 0.5;
+        vec2 q = abs(vPos - uRect.xy - h) - (h - vec2(uRadius));
+        float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - uRadius;
+        vec3 c = texture(uTex, vec3(vUV, uLayer)).rgb;
+        oColor = vec4(uSwap == 1 ? c.bgr : c, uColor.a * clamp(0.5 - d, 0.0, 1.0));
     }
     else oColor = vec4(uColor.rgb, uColor.a * texture(uFont, vUV).r);
     oColor.a *= uFade;
@@ -306,6 +314,8 @@ void GlPresenter::shutdown() {
     for (unsigned& t : held_tex_)
         if (t) glDeleteTextures(1, &t), t = 0;
     held_fbo_ = 0;
+    if (blur_tex_[0]) glDeleteTextures(kBlurSteps, blur_tex_);
+    for (unsigned& t : blur_tex_) t = 0;
     if (kept_tex_) glDeleteTextures(1, &kept_tex_);
     kept_tex_ = 0, kept_w_ = kept_h_ = 0;
     held_w_ = held_h_ = 0;
@@ -614,17 +624,107 @@ void GlPresenter::screen(const ntr::Frame& frame, int layer, const Rect& where, 
     }
     const float layer_idx = from_held ? 0.0f : float(layer);
     const int swap = kEs && frame.top && frame.bottom ? 1 : 0;
-    if (draw_screen_filtered(where, u0, v0, u1, v1, tex_w, tex_h, ds_w, 192, layer_idx, swap)) return;
+    const bool rounded = round_.alpha > 0.0f;
+    if (!rounded && draw_screen_filtered(where, u0, v0, u1, v1, tex_w, tex_h, ds_w, 192, layer_idx, swap)) return;
     const int f = smooth ? GL_LINEAR : GL_NEAREST;
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, f);
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, f);
-    glUniform1i(u_mode_, 0);
+    glUniform1i(u_mode_, rounded ? 9 : 0);
     glUniform1f(u_layer_, layer_idx);
     glUniform1i(u_swap_, swap);
-    glDisable(GL_BLEND);
+    if (rounded) {
+        glUniform4f(u_rect_, where.x, where.y, where.w, where.h);
+        glUniform1f(u_radius_, round_.radius);
+        glUniform4f(u_color_, 1.0f, 1.0f, 1.0f, std::clamp(round_.alpha, 0.0f, 1.0f));
+    } else {
+        glDisable(GL_BLEND);
+    }
     quad(where, u0, v0, u1, v1);
     glEnable(GL_BLEND);
     glUniform1i(u_swap_, 0);
+}
+
+void GlPresenter::framed_screen(const ntr::Frame& frame, int layer, const Rect& where, float unit, float alpha,
+                                bool wide, bool held, float v0, float v1, float c0, float c1) {
+    if (where.w <= 0 || where.h <= 0 || alpha <= 0.0f) return;
+    const auto a = [&](float k) { return uint32_t(std::clamp(alpha * k, 0.0f, 1.0f) * 255.0f + 0.5f) << 24; };
+    const float radius = unit * 0.02f, b = std::max(1.0f, unit * 0.006f);
+    const Rect rim{where.x - b, where.y - b, where.w + 2 * b, where.h + 2 * b};
+    round_rect({rim.x + unit * 0.006f, rim.y + unit * 0.008f, rim.w, rim.h}, radius + b, a(1.0f / 3.0f));
+    round_rect(rim, radius + b, a(1.0f) | 0x2A2018u);
+    round_ = {radius, alpha};
+    screen(frame, layer, where, true, wide, held, v0, v1, c0, c1);
+    round_ = {};
+}
+
+void GlPresenter::round_glass(const ntr::Frame& frame, int layer, const Rect& where, float unit, bool wide, bool held) {
+    const float d = where.h, rim = unit * 0.012f;
+    if (d <= 0) return;
+    const auto disc = [&](float grow, float dx, float dy, uint32_t argb) {
+        round_rect({where.x - grow + dx, where.y - grow + dy, d + 2 * grow, d + 2 * grow}, d * 0.5f + grow, argb);
+    };
+    disc(rim * 1.6f, unit * 0.006f, unit * 0.01f, 0x5A2A2018u);
+    disc(rim, 0, 0, 0xFF2A2018u);
+    round_ = {d * 0.5f, 1.0f};
+    // (the DS picture's middle 192 columns: a square)
+    screen(frame, layer, {where.x, where.y, d, d}, true, false, held, 0.0f, 1.0f, 0.125f, 0.875f);
+    round_ = {};
+    (void)wide;
+}
+
+void GlPresenter::backdrop(const ntr::Frame& frame, int layer, const Rect& where, float light, bool wide, bool held) {
+    fill(where, 0xFF000000u);
+    if (!frame.gl_texture || layer < 0 || layer > 1) return;
+    const bool from_held = held && held_tex_[layer];
+    int w = 0, h = 0;
+    const unsigned from = from_held ? held_tex_[layer] : frame.gl_texture;
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D_ARRAY, from);
+    glGetTexLevelParameteriv(GL_TEXTURE_2D_ARRAY, 0, GL_TEXTURE_WIDTH, &w);
+    glGetTexLevelParameteriv(GL_TEXTURE_2D_ARRAY, 0, GL_TEXTURE_HEIGHT, &h);
+    int x0 = 0, x1 = w;
+    if (frame.wide_extra > 0 && !wide) {  // (the DS's 256 pixels, the middle ones)
+        x0 = w * frame.wide_extra / (256 + 2 * frame.wide_extra);
+        x1 = w - x0;
+    }
+    if (x1 <= x0 || h <= 0) return;
+    if (!held_fbo_) glGenFramebuffers(1, &held_fbo_);
+    // (halved until 32 x 24 is left, so each of its pixels is the mean of what it stands for)
+    static constexpr int kSizes[kBlurSteps][2] = {{256, 192}, {128, 96}, {64, 48}, {32, 24}};
+    if (!blur_tex_[0]) {
+        glGenTextures(kBlurSteps, blur_tex_);
+        for (int i = 0; i < kBlurSteps; i++) {
+            glBindTexture(GL_TEXTURE_2D_ARRAY, blur_tex_[i]);
+            glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_RGBA8, kSizes[i][0], kSizes[i][1], 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+            glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        }
+    }
+    int draw_fbo = 0;
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &draw_fbo);
+    glDisable(GL_SCISSOR_TEST);
+    for (int i = 0; i < kBlurSteps; i++) {
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, read_fbo_);
+        if (i == 0) glFramebufferTextureLayer(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, from, 0, from_held ? 0 : layer);
+        else glFramebufferTextureLayer(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, blur_tex_[i - 1], 0, 0);
+        glReadBuffer(GL_COLOR_ATTACHMENT0);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, held_fbo_);
+        glFramebufferTextureLayer(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, blur_tex_[i], 0, 0);
+        const GLenum attachment = GL_COLOR_ATTACHMENT0;
+        glDrawBuffers(1, &attachment);
+        glBlitFramebuffer(i ? 0 : x0, 0, i ? kSizes[i - 1][0] : x1, i ? kSizes[i - 1][1] : h, 0, 0, kSizes[i][0],
+                          kSizes[i][1], GL_COLOR_BUFFER_BIT, GL_LINEAR);
+    }
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, unsigned(draw_fbo));
+    glBindTexture(GL_TEXTURE_2D_ARRAY, blur_tex_[kBlurSteps - 1]);
+    glUniform1i(u_mode_, 5);
+    glUniform1f(u_layer_, 0.0f);
+    glUniform1i(u_swap_, 0);
+    glUniform4f(u_color_, light, light, light, 1.0f);
+    quad(where, 0.0f, 0.0f, 1.0f, 1.0f);
 }
 
 void GlPresenter::continue_sides(const ntr::Frame& frame, int layer, const Rect& where, bool held, int half, uint32_t deep) {
@@ -881,7 +981,7 @@ void GlPresenter::draw_hd_text(int layer, const Rect& where, int wide_extra, con
     glDisable(GL_SCISSOR_TEST);
 }
 
-void GlPresenter::draw_top_subtitles_on_bottom(const Rect& where, int wide_extra, float ui) {
+void GlPresenter::draw_top_subtitles_on_bottom(const Rect& where, int wide_extra, float ui, float box) {
     game::hd_text_draw_list(0, hd_scratch_);
     if (hd_scratch_.empty() || where.w <= 0.0f || where.h <= 0.0f || !game::hd_font_info()) return;
 
@@ -892,7 +992,7 @@ void GlPresenter::draw_top_subtitles_on_bottom(const Rect& where, int wide_extra
     constexpr float kLineTopPad = 5.0f;
     constexpr float kLineSpacing = 13.5f;
     constexpr float kLineMergeTol = 3.5f;
-    constexpr float kCapDsPx = 7.4f;
+    const float kCapDsPx = box != 0 ? 9.0f : 7.4f;
     constexpr uint32_t kOutlineColor = 0xF0000000u;
 
     const float sx = where.w / (kDsW + 2.0f * float(wide_extra));
@@ -950,6 +1050,20 @@ void GlPresenter::draw_top_subtitles_on_bottom(const Rect& where, int wide_extra
     }
     if (!has_visible_text) return;
 
+    // (`box`: a remark's own pale box, as LinkFarore's top_remark, PH-PC-Recomp runtime/src/single.c)
+    constexpr uint32_t kInk = 0xFF2A241Au;
+    float box_dy = 0;
+    if (box != 0) {
+        float widest = 0;
+        for (const SubLine& line : lines) widest = std::max(widest, line.max_x - line.min_x);
+        const float pad = 7.0f * sy, bw = widest * sx + 2 * pad, bh = (float(lines.size()) * kLineSpacing + 6.0f) * sy;
+        const float by = box > 0 ? where.y + where.h * box - bh : where.y - where.h * box;
+        const Rect b{where.x + (where.w - bw) * 0.5f, by, bw, bh};
+        round_rect({b.x + sy * 0.6f, b.y + sy * 1.2f, b.w, b.h}, bh * 0.3f, 0x5A10140Cu);
+        round_rect(b, bh * 0.3f, 0xF0F3F0E2u);
+        box_dy = by - (where.y + (kBoxY0 + kLineTopPad - 2.0f) * sy);
+    }
+
     // 3. Render centered HD glyphs with multi-directional outline + drop shadow
     const int sc_x = std::clamp(int(std::floor(where.x)), 0, width_);
     const int sc_y = std::clamp(int(std::floor(float(height_) - (where.y + where.h))), 0, height_);
@@ -989,8 +1103,15 @@ void GlPresenter::draw_top_subtitles_on_bottom(const Rect& where, int wide_extra
             const float draw_w = std::min(float(ag->w) * scale_x, max_w);
             const float draw_h = float(ag->h) * scale_y;
             const float draw_x = slot_left + (slot_w - draw_w) * 0.5f;
-            const float base_y = where.y + (line_ds_y + g.baseline * baseline_scale - 1.0f) * sy;
+            const float base_y = where.y + (line_ds_y + g.baseline * baseline_scale - 1.0f) * sy + box_dy;
             const float draw_y = base_y + float(ag->yoff) * scale_y;
+            if (box != 0) {  // (dark letters; a coloured word keeps its colour)
+                const int r = int(g.argb >> 16 & 0xFF), gr = int(g.argb >> 8 & 0xFF), bl = int(g.argb & 0xFF);
+                const bool plain = std::max({r, gr, bl}) - std::min({r, gr, bl}) < 48;
+                set_color(u_color_, plain ? kInk : g.argb);
+                quad({draw_x, draw_y, draw_w, draw_h}, ag->u0, ag->v0, ag->u1, ag->v1);
+                continue;
+            }
 
             set_color(u_color_, kOutlineColor);
             for (const auto& [ox, oy] : kOutlineOffsets) {
@@ -1670,6 +1791,7 @@ bool GlPresenter::recover(std::string& error) {
     for (unsigned& t : ui_image_tex_) t = 0;
     for (int& w : ui_image_w_) w = 0;
     held_tex_[0] = held_tex_[1] = held_fbo_ = 0;
+    for (unsigned& t : blur_tex_) t = 0;
     kept_tex_ = 0, kept_w_ = kept_h_ = 0;
     label_tex_ = 0;
     for (int i = 0; i < kImageSlots; i++) image_tex_[i] = 0, image_w_[i] = image_h_[i] = 0;

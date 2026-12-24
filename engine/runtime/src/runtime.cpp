@@ -1387,8 +1387,13 @@ void RuntimeImpl::apply_video(VideoSettings s) {
     melonDS::FfccHudProfile = (s.hud_profile.menu_bar_right ? 1 : 0) | (s.hud_profile.hanging_from_top ? 2 : 0) |
                               (s.hud_profile.hearts_top_left ? 4 : 0);
     melonDS::FfccWideFollowScene = s.wide_follow_scene;
-    // (A new width needs the renderer's textures made again: a new renderer does that.)
-    if (!video_applied_ || s.renderer != video_.renderer || s.wide_extra != video_.wide_extra) {
+    // A new width needs the renderer's textures made again. The OpenGL renderer does that by itself (SetRenderSettings
+    // below; a scene of the Single layout with a width of its own then comes without the pause of a new renderer, its
+    // shaders compiled again); the others are made anew.
+    const bool resize = video_applied_ && s.renderer == Renderer::OpenGL && video_.renderer == Renderer::OpenGL &&
+                        s.wide_extra != video_.wide_extra && dynamic_cast<melonDS::GLRenderer*>(&n.GetRenderer());
+    if (resize) layer_jobs_.reset(true);
+    if (!resize && (!video_applied_ || s.renderer != video_.renderer || s.wide_extra != video_.wide_extra)) {
         // (the layer jobs' textures: deleted in the context they were made in while a GL renderer follows one; with
         // the software renderer next they are forgotten, as after Android's lost context)
         layer_jobs_.reset(video_applied_ && video_.renderer != Renderer::Software && s.renderer != Renderer::Software);

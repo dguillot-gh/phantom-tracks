@@ -98,6 +98,13 @@ inline bool ffcc_union_finish(const GPU3D& g, Polygon& p) {
     return true;
 }
 
+// A picture on the screen rather than in the scene: one distance for all its corners, at the very front (z 0).
+inline bool ffcc_union_flat(const Polygon& p) {
+    for (u32 k = 0; k < p.NumVertices; k++)
+        if (p.Vertices[k]->Position[2] != 0 || p.Vertices[k]->Position[3] != p.Vertices[0]->Position[3]) return false;
+    return p.NumVertices >= 3;
+}
+
 inline FfccUPoly ffcc_union_poly(const Polygon& p, uint64_t key, unsigned char clipped) {
     FfccUPoly u{};
     u.key = key, u.clipped = clipped, u.nv = (int)std::min<u32>(p.NumVertices, 10);
@@ -140,6 +147,12 @@ inline void ffcc_union_before(GPU3D& g, FfccUnion*& u, int screen, int probe_onl
         return;
     }
     if (u->top.n == 0 || u->frame - u->top.frame > 3 || n == 0) return;
+    static const double same[4][4] = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}};
+    const double(*use)[4] = same;
+    const bool flat_only = ffcc_seam_union == 2 && !probe_only;
+    if (flat_only) {  // (the title's logo alone: no fit, its place is on the screen, not in the scene)
+        for (int i = 0; i < u->top.n; i++) u->top_only[i] = ffcc_union_flat(u->top.poly[i]) ? 1 : 0;
+    } else {
     for (int i = 0; i < n; i++) {
         uint64_t key;
         unsigned char clipped;
@@ -159,12 +172,15 @@ inline void ffcc_union_before(GPU3D& g, FfccUnion*& u, int screen, int probe_onl
             ffcc_union_good = 1, ffcc_union_model = 2, ffcc_union_matched = sm, ffcc_union_inliers = si;
         }
     }
+    if (ffcc_union_good)
+        ffcc_union_reach(u->t, u->top.n, u->m, ffcc_seam_s / 4096.0, ffcc_seam_cy / 4096.0, &ffcc_union_ytop);
     if (probe_only) return;
     ffcc_union_added = 0;
-    const double(*use)[4] = ffcc_union_pick(ffcc_union_good, ffcc_union_keep, ffcc_union_matched, ffcc_union_inliers,
+    use = ffcc_union_pick(ffcc_union_good, ffcc_union_keep, ffcc_union_matched, ffcc_union_inliers,
                                             &ffcc_union_have_good, u->m, u->good_m);
     ffcc_union_bad = use ? 0 : ffcc_union_bad + 1;
     if (!use) return;
+    }
     int nm = 0;
     for (int i = 0; i < u->top.n && n + nm < 2048; i++) {
         if (!u->top_only[i]) continue;

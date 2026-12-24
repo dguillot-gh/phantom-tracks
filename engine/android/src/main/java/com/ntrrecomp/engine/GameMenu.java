@@ -1147,12 +1147,16 @@ final class GameMenu {
                 pad.screen(), null, i -> {
                     pad.setScreen(i);
                     prefs.edit().putInt("screen", i).apply();
+                    refresh();  // (Two-screen scenes: Single's own choice)
                 });
-        // (Single's scenes on both DS screens, a boss fight: two halves or one picture from one camera; the PC's row)
+        // (scenes on both DS screens, a boss fight: two halves or one picture from one camera; the PC's row. The Single
+        // layout has a choice of its own, one camera unless turned off)
+        final boolean single = pad.screen() == NativeInput.SCREEN_SINGLE;
+        final String twoScreen = single ? "single_one_camera" : "one_camera";
         choiceRow(list, "display.two_screen", null, new String[] {"Two halves", "One camera"},
-                prefs.getBoolean("one_camera", false) ? 1 : 0, null, i -> {
-                    prefs.edit().putBoolean("one_camera", i == 1).apply();
-                    NativeInput.nativeSetOneCamera(i == 1);
+                prefs.getBoolean(twoScreen, single) ? 1 : 0, null, i -> {
+                    prefs.edit().putBoolean(twoScreen, i == 1).apply();
+                    NativeInput.nativeSetOneCamera(single, i == 1);
                 });
         toggleRow(list, "display.portrait", null, activity.portrait(), on -> {
             close();

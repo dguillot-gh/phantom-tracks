@@ -107,6 +107,9 @@ target_include_directories(test_read_ring PRIVATE ${NTR_ENGINE_DIR}/runtime/src)
 add_test(NAME read_ring COMMAND test_read_ring)
 # The seam camera (runtime/include/ntr/seam_camera.h, frontend/src/single_screen.hpp, header only): the clip matrix's
 # move to the one wide view, which 3D renders are made, touches on the one picture.
+add_executable(test_wide_bar ${NTR_ENGINE_DIR}/tests/test_wide_bar.cpp)
+target_include_directories(test_wide_bar PRIVATE ${NTR_ENGINE_DIR}/runtime/include)
+add_test(NAME wide_bar COMMAND test_wide_bar)
 add_executable(test_seam_camera ${NTR_ENGINE_DIR}/tests/test_seam_camera.cpp)
 target_include_directories(test_seam_camera PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
 add_test(NAME seam_camera COMMAND test_seam_camera)

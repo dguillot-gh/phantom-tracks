@@ -48,7 +48,7 @@ extern "C" int ffcc_wide_scene;
 extern "C" int ffcc_wide_block;
 namespace {
 std::atomic<uint32_t> g_aspect{0x1555};
-bool wide_aspect(uint32_t a) { return a > 0x1555 && a < 0x4000; }
+bool wide_aspect(uint32_t a) { return a > 0x1555 && a < 0x6000; }
 }
 extern "C" void ph_perspective_aspect(NtrCpu* c) {
     const uint32_t aspect = g_aspect.load(std::memory_order_relaxed);

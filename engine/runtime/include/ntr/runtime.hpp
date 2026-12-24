@@ -349,6 +349,10 @@ void set_render_timing(bool on);
 void set_hud_edge_controls(bool on, bool left_column = false, int column_in = 0);
 // A cutscene's black bars above and below are left out: the scene fills the screens. From the game thread too.
 void set_no_letterbox(bool on);
+// The pause screen's veil (every other row dark) as an even half shade (the GPU renderers). From the game thread too.
+void set_even_veil(bool on);
+// A bar as wide as the DS screen (the Items and Menu bars) spans the wide picture (wide_bar.hpp). From there too.
+void set_full_bars(bool on);
 bool mic_blow();
 // Play the embedded blow sample while held (separate from generated noise for shout interactions).
 void set_mic_sample(bool on);

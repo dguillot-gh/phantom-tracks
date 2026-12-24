@@ -147,7 +147,8 @@ final class MenuRows {
                         + "L3 swaps them while you play; holding L3 shows or hides the minimap.");
         add("display.two_screen", DISPLAY, "", "Two-screen scenes", CHOICE,
                 "A boss fight on both screens: as the Screen setting shows it, or as one wide picture from one camera, "
-                        + "the HUD at its edges, whatever the Screen setting but Both (needs OpenGL).");
+                        + "the HUD at its edges, whatever the Screen setting but Both (needs OpenGL). Single has its own "
+                        + "choice, for every scene on both screens.");
         add("display.portrait", DISPLAY, MAIN, "", "Portrait", TOGGLE,
                 "Hold the phone upright: both screens stacked, like a DS held open, the controls under them (also the "
                         + "⟳ button).", true, BOTH_GAMES, "PHONE");
