@@ -161,6 +161,11 @@ void set_buttons(uint32_t held, uint32_t pressed) {
 }
 uint32_t pad_held() { return g_held; }
 bool stick_waits() { return g_act.on(); }
+void drop_presses() {
+    g_act.end(), g_act_press = false;
+    g_kept_b = g_roll_next = 0;
+    for (const int b : {0, 1, 11}) g_pressed_at[b] = 0;  // (A, B, Y)
+}
 bool rub_asked() { return g_rub_asked != 0 && g_frame - g_rub_asked <= 4; }  // (the field may update every second frame)
 void set_rub(bool press) {
     if (!rub_asked()) g_rub_press = 0;

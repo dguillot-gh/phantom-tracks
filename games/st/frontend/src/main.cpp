@@ -2677,7 +2677,7 @@ private:
         if (o.takes_stick) take |= ntr::KeyA | ntr::KeyUp | ntr::KeyDown | ntr::KeyLeft | ntr::KeyRight;
         if (o.takes_attack) take |= ntr::KeyB;
         if (o.takes_eyes) take |= ntr::KeyY;
-        if (o.swapped) direct_drop_ = raw & (ntr::KeyA | ntr::KeyB | ntr::KeyY);  // (a press begun for the one is not the other's)
+        if (o.swapped) st::drop_presses(), direct_drop_ = raw & (ntr::KeyA | ntr::KeyB | ntr::KeyY);  // (a press begun for the one is not the other's)
         direct_drop_ &= raw, take |= direct_drop_;
         direct_dpad_ = (direct_dpad_ | (o.takes_dpad ? pad_dpad : 0u)) & pad_dpad;
         take |= direct_dpad_, pad_dpad &= ~direct_dpad_;
