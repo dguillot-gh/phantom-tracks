@@ -36,6 +36,10 @@ ph GRAPHICS main graphics.cinema_bars choice Cinema bars
 ph GRAPHICS main graphics.cinema_dof choice Depth of field
 ph GRAPHICS main graphics.screen_filter choice Screen filter
 ph GRAPHICS main graphics.filter_strength choice Filter strength
+ph GRAPHICS main graphics.enhanced_camera toggle Camera override
+ph GRAPHICS main graphics.camera_zoom_out choice Camera zoom out
+ph GRAPHICS main graphics.camera_perspective choice Camera perspective
+ph GRAPHICS main graphics.connected_screens toggle Connected dual-screen
 ph CONTROLS main controls.mode choice Controls
 ph CONTROLS main controls.pad_play toggle Button actions
 ph CONTROLS main controls.button_text toggle Button names in text
@@ -144,6 +148,10 @@ st GRAPHICS main graphics.cinema_bars choice Cinema bars
 st GRAPHICS main graphics.cinema_dof choice Depth of field
 st GRAPHICS main graphics.screen_filter choice Screen filter
 st GRAPHICS main graphics.filter_strength choice Filter strength
+st GRAPHICS main graphics.enhanced_camera toggle Camera override
+st GRAPHICS main graphics.camera_zoom_out choice Camera zoom out
+st GRAPHICS main graphics.camera_perspective choice Camera perspective
+st GRAPHICS main graphics.connected_screens toggle Connected dual-screen
 st CONTROLS main controls.mode choice Controls
 st CONTROLS main controls.pad_play toggle Button actions
 st CONTROLS main controls.button_text toggle Button names in text

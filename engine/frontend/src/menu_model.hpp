@@ -25,6 +25,9 @@ constexpr int kStateSlots = 12;
 enum class MenuGame { PhantomHourglass, SpiritTracks };
 
 // What the menu shows and changes (the main thread builds it from the settings; the game thread draws from a copy).
+// Do the games use MenuState's remaster camera settings (and save them)? Until then their rows are greyed.
+inline constexpr bool kEnhancedCameraWired = false;
+
 struct MenuState {
     ntr::Layout layout = ntr::Layout::Bottom;
     bool gpu = false;          // the GPU (OpenGL) renderer, else the software one
@@ -41,6 +44,11 @@ struct MenuState {
     bool wide = false;         // widescreen (GPU and Compute renderers)
     int wide_mode = 1;         // with wide: 1 16:9, 2 21:9, 3 16:10
     int textures = 0;          // 3D texture filter (OpenGL renderer): 0 Off, 1 Smooth, 2..4 xBR 2x..4x, 5..7 HQ2x..4x
+    // The remaster camera (all off / 1.0x: the game's own). Not saved, loaded or used yet: kEnhancedCameraWired.
+    bool enhanced_camera_override = false;
+    int camera_zoom_out = 0;      // 0: 1.0x, 1: 1.15x, 2: 1.30x, 3: 1.45x
+    int camera_perspective = 0;   // 0: 1.0x, 1: 1.10x, 2: 1.20x, 3: 1.35x
+    bool enhanced_connected_screens = false;
     int fixes = 0;             // 3D fixes, bits: 1 fewer seams (GPU renderer), 2 stable textures
     bool interp = false;       // 3D at 60 fps by blending the game's 30 fps 3D (synced with frame_rate > 0)
     int frame_rate = 0;        // 3D frame rate: 0 Off, 1 60, 2 120, 3 144, 4 165, 5 240
@@ -187,6 +195,7 @@ enum MenuRowId {
     kRowSailSpeed, kRowSeaCam, kRowFreeSailing, kRowFreeCam, kRowRumble, kRowActionPrompt, kRowButtonText, kRowButtonIcons,
     kRowZeldaMove, kRowKeyZelda, kRowTwoScreen, kRowPromptStyle, kRowAdventureMenu,
     kRowMouse, kRowScreenFilter, kRowFilterStrength, kRowMasterVolume, kRowQuickCycle, kRowFishing,
+    kRowEnhancedCamera, kRowCameraZoomOut, kRowCameraPerspective, kRowConnectedScreens,
     kMenuRowCount
 };
 

@@ -566,6 +566,45 @@ void graphics_rows(const MenuState& s, std::vector<MenuRow>& out) {
         }
         out.push_back(std::move(r));
     }
+    {
+        // (greyed until the game's 3D takes them, kEnhancedCameraWired: a row that changed nothing would mislead)
+        const std::string not_yet = tr("The game's 3D does not use it yet.",
+                                       "El 3D del juego todavía no lo usa.");
+        r = toggle(kRowEnhancedCamera, "graphics.enhanced_camera", tr("Camera override", "Ajustar la cámara"),
+                   s.enhanced_camera_override,
+                   tr("Lets you change the camera's zoom and perspective below. Off: the game's own camera.",
+                      "Permite cambiar el zoom y la perspectiva de la cámara. No: la cámara del juego."));
+        r.section = tr("ENHANCED GRAPHICS", "GRÁFICOS MEJORADOS");
+        if (!kEnhancedCameraWired) r.reason = not_yet;
+        out.push_back(std::move(r));
+
+        const bool cam_on = s.enhanced_camera_override;
+        const std::string first = kEnhancedCameraWired ? tr("Enable Camera override first.",
+                                                            "Activa antes Ajustar la cámara.") : not_yet;
+        r = choice(kRowCameraZoomOut, "graphics.camera_zoom_out", tr("Camera zoom out", "Alejar la cámara"),
+                   {"1.0x", "1.15x", "1.30x", "1.45x"}, cam_on ? std::clamp(s.camera_zoom_out, 0, 3) : 0,
+                   tr("Shows more of the world around you (1.0x to 1.45x).",
+                      "Muestra más del mundo a tu alrededor (de 1.0x a 1.45x)."),
+                   {true, cam_on, cam_on, cam_on});
+        if (!cam_on) r.reason = first;
+        out.push_back(std::move(r));
+
+        r = choice(kRowCameraPerspective, "graphics.camera_perspective",
+                   tr("Camera perspective", "Perspectiva de la cámara"), {"1.0x", "1.10x", "1.20x", "1.35x"},
+                   cam_on ? std::clamp(s.camera_perspective, 0, 3) : 0,
+                   tr("Widens the camera's angle of view (1.0x to 1.35x).",
+                      "Amplía el ángulo de visión de la cámara (de 1.0x a 1.35x)."),
+                   {true, cam_on, cam_on, cam_on});
+        if (!cam_on) r.reason = first;
+        out.push_back(std::move(r));
+
+        r = toggle(kRowConnectedScreens, "graphics.connected_screens",
+                   tr("Connected dual-screen", "Pantallas conectadas"), s.enhanced_connected_screens,
+                   tr("Joins the two screens' 3D into one picture where the game stacks them (tall bosses).",
+                      "Une el 3D de las dos pantallas en una sola imagen donde el juego las apila (jefes altos)."));
+        if (!kEnhancedCameraWired) r.reason = not_yet;
+        out.push_back(std::move(r));
+    }
 }
 
 void controls_rows(const MenuState& s, std::vector<MenuRow>& out, int capture) {
@@ -1106,6 +1145,24 @@ MenuResult choose_row(int id, int c, MenuState& s) {
             break;
         case kRowSmoothCuts:
             s.smooth_cuts = c == 1;
+            break;
+        case kRowEnhancedCamera:
+            if (!kEnhancedCameraWired) return MenuResult::None;
+            s.enhanced_camera_override = c == 1;
+            break;
+        case kRowCameraZoomOut:
+            if (!kEnhancedCameraWired) return MenuResult::None;
+            if (c != 0 && !s.enhanced_camera_override) return MenuResult::None;
+            s.camera_zoom_out = std::clamp(c, 0, 3);
+            break;
+        case kRowCameraPerspective:
+            if (!kEnhancedCameraWired) return MenuResult::None;
+            if (c != 0 && !s.enhanced_camera_override) return MenuResult::None;
+            s.camera_perspective = std::clamp(c, 0, 3);
+            break;
+        case kRowConnectedScreens:
+            if (!kEnhancedCameraWired) return MenuResult::None;
+            s.enhanced_connected_screens = c == 1;
             break;
         case kRowWide:
 #ifdef __SWITCH__

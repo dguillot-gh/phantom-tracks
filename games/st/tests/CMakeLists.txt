@@ -341,3 +341,47 @@ add_test(NAME screen_filter COMMAND test_screen_filter)
 add_executable(test_input_mode ${NTR_ENGINE_DIR}/tests/test_input_mode.cpp)
 target_include_directories(test_input_mode PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
 add_test(NAME input_mode COMMAND test_input_mode)
+
+# Phase 0 remaster foundation (engine/remaster): null backends, CapturedScene reuse, RomBakePipeline versioning.
+# Zero melonDS dependency.
+add_executable(test_remaster_phase0 ${NTR_ENGINE_DIR}/tests/test_remaster_phase0.cpp)
+target_link_libraries(test_remaster_phase0 PRIVATE ntr_remaster)
+add_test(NAME remaster_phase0 COMMAND test_remaster_phase0)
+
+# Phase 1 remaster stack: 3-stage Painted (Kuwahara) upscaler, multi-threaded bake, Camera Suite.
+# Zero melonDS dependency.
+add_executable(test_remaster_phase1 ${NTR_ENGINE_DIR}/tests/test_remaster_phase1.cpp)
+target_include_directories(test_remaster_phase1 PRIVATE ${NTR_REPO_DIR}/games/ph/frontend/src ${NTR_REPO_DIR}/games/st/frontend/src)
+target_link_libraries(test_remaster_phase1 PRIVATE ntr_remaster)
+add_test(NAME remaster_phase1 COMMAND test_remaster_phase1)
+
+# Phase 2 remaster stack: GL 3.3 / GLES 3.2 shader audit, Shadows, Rim, Half-Res AO, 3D Post-FX.
+add_executable(test_remaster_phase2 ${NTR_ENGINE_DIR}/tests/test_remaster_phase2.cpp)
+target_link_libraries(test_remaster_phase2 PRIVATE ntr_remaster)
+add_test(NAME remaster_phase2 COMMAND test_remaster_phase2)
+
+# Phase 3 remaster stack: CPU mesh subdivision & billboard-to-3D replacement meshes.
+add_executable(test_remaster_phase3 ${NTR_ENGINE_DIR}/tests/test_remaster_phase3.cpp)
+target_link_libraries(test_remaster_phase3 PRIVATE ntr_remaster)
+add_test(NAME remaster_phase3 COMMAND test_remaster_phase3)
+
+# Phase 4 remaster stack: Single-Screen Remastered HUD, safe BG/OAM culling, Icon Baker, Flex Font.
+add_executable(test_remaster_phase4 ${NTR_ENGINE_DIR}/tests/test_remaster_phase4.cpp
+               ${NTR_REPO_DIR}/games/ph/ph_hud_adapter.cpp
+               ${NTR_REPO_DIR}/games/st/st_hud_adapter.cpp)
+target_include_directories(test_remaster_phase4 PRIVATE ${NTR_REPO_DIR}/games/ph ${NTR_REPO_DIR}/games/st)
+target_link_libraries(test_remaster_phase4 PRIVATE ntr_remaster)
+add_test(NAME remaster_phase4 COMMAND test_remaster_phase4)
+
+# Phase 5 remaster stack: 60 FPS gx_match matrix interpolation, motion vectors, replay clips.
+add_executable(test_remaster_phase5 ${NTR_ENGINE_DIR}/tests/test_remaster_phase5.cpp)
+target_link_libraries(test_remaster_phase5 PRIVATE ntr_remaster)
+add_test(NAME remaster_phase5 COMMAND test_remaster_phase5)
+
+# The melonDS adapters' logic that needs no melonDS (backends/melonds): the scene capture, the HUD cull rule.
+add_executable(test_remaster_backend ${NTR_ENGINE_DIR}/tests/test_remaster_backend.cpp
+               ${NTR_REPO_DIR}/backends/melonds/melonds_scene_capture.cpp
+               ${NTR_REPO_DIR}/backends/melonds/melonds_2d_cull.cpp ${NTR_ENGINE_DIR}/runtime/src/gx_match.cpp)
+target_include_directories(test_remaster_backend PRIVATE ${NTR_REPO_DIR}/backends/melonds ${NTR_ENGINE_DIR}/runtime/src)
+target_link_libraries(test_remaster_backend PRIVATE ntr_remaster)
+add_test(NAME remaster_backend COMMAND test_remaster_backend)

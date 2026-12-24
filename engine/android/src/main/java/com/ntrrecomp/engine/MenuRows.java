@@ -209,6 +209,19 @@ final class MenuRows {
                         + "Edge Smoothing, or DS Colour.", false, BOTH_GAMES, "");
         add("graphics.filter_strength", GRAPHICS, MAIN, "", "Filter strength", CHOICE,
                 "How strong the screen filter effect is (0% turns the effect off).", false, BOTH_GAMES, "");
+        // (GameMenu does not build these four yet: the games do not use them, and the PC menu shows them greyed)
+        add("graphics.enhanced_camera", GRAPHICS, MAIN, "ENHANCED GRAPHICS", "Camera override", TOGGLE,
+                "Lets you change the camera's zoom and perspective below. Off: the game's own camera.",
+                false, BOTH_GAMES, "");
+        add("graphics.camera_zoom_out", GRAPHICS, MAIN, "", "Camera zoom out", CHOICE,
+                "Shows more of the world around you (1.0x to 1.45x).",
+                false, BOTH_GAMES, "");
+        add("graphics.camera_perspective", GRAPHICS, MAIN, "", "Camera perspective", CHOICE,
+                "Widens the camera's angle of view (1.0x to 1.35x).",
+                false, BOTH_GAMES, "");
+        add("graphics.connected_screens", GRAPHICS, MAIN, "", "Connected dual-screen", TOGGLE,
+                "Joins the two screens' 3D into one picture where the game stacks them (tall bosses).",
+                false, BOTH_GAMES, "");
 
         // ---- CONTROLS
         add("controls.mode", CONTROLS, "PLAY", "Controls", CHOICE,
