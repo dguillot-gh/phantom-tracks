@@ -2674,7 +2674,7 @@ private:
         const auto& o = phantom_out_;
         const uint32_t raw = held;
         uint32_t take = 0;
-        if (o.takes_stick) take |= ntr::KeyA | ntr::KeyUp | ntr::KeyDown | ntr::KeyLeft | ntr::KeyRight;
+        if (o.takes_stick) take |= ntr::KeyA | ntr::KeyB | ntr::KeyY | ntr::KeyUp | ntr::KeyDown | ntr::KeyLeft | ntr::KeyRight;
         if (o.takes_attack) take |= ntr::KeyB;
         if (o.takes_eyes) take |= ntr::KeyY;
         if (o.swapped) st::drop_presses(), direct_drop_ = raw & (ntr::KeyA | ntr::KeyB | ntr::KeyY);  // (a press begun for the one is not the other's)
