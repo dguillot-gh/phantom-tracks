@@ -568,8 +568,8 @@ void graphics_rows(const MenuState& s, std::vector<MenuRow>& out) {
     }
     {
         // (greyed until the game's 3D takes them, kEnhancedCameraWired: a row that changed nothing would mislead)
-        const std::string not_yet = tr("Not available yet: the game's 3D does not use it so far.",
-                                       "Aún no disponible: el 3D del juego todavía no lo usa.");
+        const std::string not_yet = tr("The game's 3D does not use it yet.",
+                                       "El 3D del juego todavía no lo usa.");
         r = toggle(kRowEnhancedCamera, "graphics.enhanced_camera", tr("Camera override", "Ajustar la cámara"),
                    s.enhanced_camera_override,
                    tr("Lets you change the camera's zoom and perspective below. Off: the game's own camera.",
