@@ -12,10 +12,13 @@
 #include "ntr/recomp.h"
 #include "st_hooks.hpp"
 #include "st_prompt.hpp"
+#include "st_stick.hpp"
 
 extern "C" void st_pad_field(NtrCpu* c);
 extern "C" int st_pad_a_tap(NtrCpu* c);
 extern "C" int st_pad_action(NtrCpu* c);
+extern "C" int st_pad_roll(NtrCpu* c);
+extern "C" int st_pad_move(NtrCpu* c);
 
 static int failures = 0;
 #define CHECK(cond)                                                                       \
@@ -123,7 +126,7 @@ static Tap update(bool controls = true) {
     for (int i = 0; i < 16; i++) CHECK(c.r[i] == was.r[i]);
     return t;
 }
-constexpr uint32_t kA = 0x001, kDown = 0x080;
+constexpr uint32_t kA = 0x001, kB = 0x002, kRight = 0x010, kDown = 0x080;
 static void buttons(uint32_t held, uint32_t pressed) {  // (a field update is two frames)
     st::set_buttons(held, pressed), st::set_buttons(held, 0);
 }
@@ -154,6 +157,16 @@ static int asked(uint32_t ret) {
     c.read_pages = c.write_pages = pages;
     c.r[0] = kTouch, c.r[14] = ret;
     return st_pad_action(&c) ? int(c.r[0]) : -1;
+}
+
+// Whether a B just pressed is a sword stroke.
+static bool slashes() {
+    static uint8_t* pages[1 << 20] = {};
+    addrs.pad_action_ret = 0x02088964;
+    NtrCpu c = {};
+    c.read_pages = c.write_pages = pages;
+    c.r[0] = kTouch, c.r[14] = 0x02088964;
+    return st_pad_action(&c) && c.r[4] != 0;
 }
 
 // Rubbing to get Link free: asked by anyone but the slash, a mashed button answers yes; the slash never hears of it.
@@ -192,7 +205,115 @@ static void test_rub() {
     st::set_pad_patched(false);
 }
 
+// Whether the roll is asked for now (st_pad_roll), and whether the buttons walk Link (st_pad_move).
+static bool rolls() {
+    static uint8_t* pages[1 << 20] = {};
+    NtrCpu c = {};
+    c.read_pages = c.write_pages = pages;
+    c.r[7] = 0x02304000;
+    st_pad_roll(&c);
+    return (c.r[12] & 2) != 0;
+}
+static bool walks() {
+    static uint8_t* pages[1 << 20] = {};
+    NtrCpu c = {};
+    c.read_pages = c.write_pages = pages;
+    c.r[4] = kTouch, c.r[8] = kCamera, c.r[13] = kStack, c.r[14] = addrs.pad_move_ret;
+    return st_pad_move(&c) != 0;
+}
+struct Pressed {
+    int roll = -1, tap = -1, walk = -1, x = 0, y = 0;  // the update it first happened on; the tap's place
+};
+// Down held for a while, then A too.
+static Pressed walk_and_press(int updates = 65, uint32_t turned = kDown, int turn_at = 1000) {
+    Pressed p;
+    for (int i = 0; i < 10; i++) {
+        buttons(kDown, 0), update();
+        CHECK(walks());
+    }
+    for (int i = 0; i < updates; i++) {
+        buttons((i >= turn_at ? turned : kDown) | (i < 4 ? kA : 0u), i == 0 ? kA : 0u);
+        const Tap t = update();
+        if (t.down && p.tap < 0) p.tap = i, p.x = t.x, p.y = t.y;
+        if (rolls() && p.roll < 0) p.roll = i;
+        if (walks() && i > 0 && p.walk < 0) p.walk = i;
+    }
+    return p;
+}
+// A second stroke or roll pressed during the first is kept until the game takes it.
+static void test_kept() {
+    // B again so many updates after the first (an update is two frames): both strokes come, the second no sooner than the
+    // game can chain it.
+    for (const int later : {2, 5, 9}) {
+        start(), rest(20);
+        buttons(kB, kB);
+        CHECK(slashes());
+        int second = -1, count = 0;
+        for (int i = 1; i < 25; i++) {
+            buttons(i == later ? kB : 0u, i == later ? kB : 0u);
+            if (slashes()) second = i, count++;
+        }
+        CHECK(count == 1 && second >= 7 && second <= 9);
+    }
+    // A near the end of a roll: the next begins when it is over. Early in it: nothing, as ever.
+    for (const int later : {16, 13}) {
+        start(), rest(20);
+        for (int i = 0; i < 10; i++) {
+            buttons(kDown, 0), update();
+            CHECK(!rolls());
+        }
+        buttons(kDown | kA, kA);
+        CHECK(rolls());
+        int first = -1, count = 0;
+        for (int i = 1; i < 40; i++) {
+            buttons(kDown | (i == later ? kA : 0u), i == later ? kA : 0u);
+            if (rolls()) first = first < 0 ? i : first, count++;
+        }
+        CHECK(count == 1 && first == 19);
+    }
+    // (the stick let go meanwhile: no roll)
+    start(), rest(20);
+    buttons(kDown | kA, kA);
+    CHECK(rolls());
+    for (int i = 1; i < 40; i++) {
+        buttons((i <= 16 ? kDown : 0u) | (i == 16 ? kA : 0u), i == 16 ? kA : 0u);
+        CHECK(!rolls());
+    }
+}
+static void test_walking() {
+    addrs.pad_move_ret = 0x4000;
+    start();
+    Pressed p = walk_and_press();
+    CHECK(p.roll == 0 && p.tap < 0 && p.walk == 1);
+    // A rock or a pot ahead: he stands, the tap is on it, no roll, and the direction has him back in the end.
+    for (const bool object : {true, false}) {
+        start(), object ? add_object() : add_actor();
+        p = walk_and_press();
+        CHECK(p.roll < 0 && p.tap == 4 && p.x == kLinkX - 8 && std::abs(p.y - (kLinkY + 24 - 6)) <= 1);
+        CHECK(p.walk > 45 && p.walk < 55);
+    }
+    // Behind him, or with an enemy near: a roll.
+    start(), add_object(), place(kObjectAt, 0, -1.5);
+    CHECK(walk_and_press().roll == 0);
+    for (const auto& [x, z] : {std::pair{0.0, 3.0}, {3.0, 0.0}, {0.0, -3.0}}) {
+        start(), add_object(), add_enemy(x, z);
+        p = walk_and_press();
+        CHECK(p.roll == 0 && p.tap < 0);
+    }
+    start(), add_object(), add_enemy(0, -6);
+    CHECK(walk_and_press().roll < 0);
+    // Turned back: the direction has him at once, with no tap.
+    start(), add_object();
+    p = walk_and_press(20, 0x040, 2);
+    CHECK(p.walk == 2 && p.tap < 0 && p.roll < 0);
+    start();
+}
+
 int main() {
+    // The stick's three speeds: a walk, a jog, a run.
+    CHECK(st::stick_distance(0.25f) == 96.0f && st::stick_distance(0.44f) == 96.0f);
+    CHECK(st::stick_distance(0.5f) == 112.0f && st::stick_distance(0.69f) == 112.0f);
+    CHECK(st::stick_distance(0.7f) == 1520.0f && st::stick_distance(1.0f) == 1520.0f);
     addrs.camera_yaw = 0x1000, addrs.pad_world_to_screen = 0x2000, addrs.pad_touch_update = 0x3000;
 
     test_rub();
@@ -245,15 +366,35 @@ int main() {
     wr(kActorAt + 4, 0, 4), wr(kActorAt + 8, 4915, 4), wr(kActorAt + 12, 0, 4), wr(kActorAt + 0x58, 0x103, 4);
     buttons(kA, kA);
     t = update();
-    CHECK(t.down && t.x == kLinkX && t.y == kLinkY + 30);
+    CHECK(lands(t, kLinkX, kLinkY + 80));
     CHECK(none(rest(6)));
+    // (B: by his feet, once, and no sword stroke)
+    buttons(kB, kB);
+    CHECK(lands(update(), kLinkX, kLinkY + 12));
+    CHECK(!slashes());
+    CHECK(none(rest(6)));
+    // (with the stick or the D-pad: he stands a moment, the tap is that way, and he does not roll)
+    for (const uint32_t b : {kA, kB}) {
+        int taps = 0;
+        for (int i = 0; i < 10; i++) buttons(kRight, 0), update(), walks();
+        for (int i = 0; i < 20; i++) {
+            buttons(kRight | (i < 4 ? b : 0u), i == 0 ? b : 0u);
+            const Tap at = update();
+            CHECK(!rolls());
+            if (!at.down) continue;
+            CHECK(i == 4 && lands(at, kLinkX + (b == kA ? 80 : 12), kLinkY));
+            taps++;
+        }
+        CHECK(taps == 1);
+        CHECK(none(rest(6)));
+    }
     // (nor at an enemy off to one side)
     start(), add_enemy(0.8, 1.2);
     const uint32_t pot = kActorAt + 0x800;
     wr(0x02320004, 0x02320108, 4), wr(0x02320104, pot, 4);
     wr(pot + 8, 4915, 4), wr(pot + 0x58, 0x103, 4);
     t = press();
-    CHECK(t.down && t.x == kLinkX && t.y == kLinkY + 30);
+    CHECK(lands(t, kLinkX, kLinkY + 80));
 
     // Between two as good as each other, the one the prompt holds.
     start(), add_object(), place(kObjectAt, 0.5, 1.5);
@@ -274,10 +415,12 @@ int main() {
     CHECK(none(rest(3)));
     CHECK(lands(press(), kLinkX - 6, kLinkY + 22 - 6));
 
-    // Held with a direction A is a roll, not a tap.
-    start(), add_object();
+    // Held with a direction A is a roll, not a tap, with nothing there.
+    start();
     buttons(kA | kDown, kA);
     CHECK(!update().down);
+    test_walking();
+    test_kept();
 
     // An enemy alone: the pad's own aim, on its middle. In front of him it keeps A from a pot off to his side; a pot
     // in front of him is lifted with the enemy past it.

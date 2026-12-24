@@ -44,6 +44,8 @@ struct AimCtx {
     float range_px = 96;                    // Radial: the pen's distance at a full push; Reticle/Brush: the reach
                                             // ring's radius (a guide - the game applies its own reach)
     float max_step = 0;                     // the pen's speed cap for this item (0: StrokeEmitter's)
+    bool lock = false;                      // locked on to something, there: aimed at until the player aims
+    float lock_x = 0, lock_y = 0;
     bool needs_mic = false;                 // Radial: blows on release (the Whirlwind)
     bool throws = false;                    // Radial: a tap at the aim instead of a hold (bombs; LT drops at Link)
     bool hold_charges = false;              // Reticle: held still is a charge (the Hammer), not a drag
@@ -190,8 +192,10 @@ private:
     bool drawing_ = false, walking_back_ = false;
     int use_drop_ = 0;  // frames the use input has been dropped mid-stroke (the dip debounce)
     bool seeded_ = false;  // Path: the stroke is still only its seed - the pen stays up (want_ on the anchor) until drawn
+    bool to_lock_ = false;  // Path: drawn by itself to what Link is locked on to (AimCtx::lock), until the player draws
     float last_am_ = 0;    // the aim stick's magnitude, last frame (the debug line)
     float ret_dx_ = 0, ret_dy_ = -24;  // the reticle, from Link
+    bool ret_kept_ = false;             // the player has moved it since (it leaves what he is locked on to)
     bool ret_set_ = false;              // (placed in front of Link when the item comes out)
     int held_frames_ = 0;               // frames RT has been held this time
     bool held_moved_ = false;           // the reticle moved while held (a drag, not a tap)

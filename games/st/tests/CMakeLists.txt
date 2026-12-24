@@ -50,6 +50,11 @@ add_executable(test_stylus ${NTR_ENGINE_DIR}/tests/test_stylus.cpp)
 target_include_directories(test_stylus PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME stylus COMMAND test_stylus)
 
+# A with the stick pushed (frontend/src/act_commit.hpp): when the tap comes, when the stick has Link back.
+add_executable(test_act_commit ${NTR_ENGINE_DIR}/tests/test_act_commit.cpp)
+target_include_directories(test_act_commit PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME act_commit COMMAND test_act_commit)
+
 add_executable(test_touch_turns ${NTR_ENGINE_DIR}/tests/test_touch_turns.cpp)
 target_include_directories(test_touch_turns PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME touch_turns COMMAND test_touch_turns)

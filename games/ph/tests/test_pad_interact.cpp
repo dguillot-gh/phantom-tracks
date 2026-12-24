@@ -15,6 +15,8 @@
 #include "ph_prompt.hpp"
 
 extern "C" int ph_pad_interact(NtrCpu* c);
+extern "C" int ph_pad_roll(NtrCpu* c);
+extern "C" int ph_pad_move(NtrCpu* c);
 
 static int failures = 0;
 #define CHECK(cond)                                                                       \
@@ -47,7 +49,9 @@ void ntr_write32_slow(NtrCpu*, uint32_t a, uint32_t v) { wr(a, v, 4); }
 void ntr_write16_slow(NtrCpu*, uint32_t a, uint32_t v) { wr(a, v, 2); }
 void ntr_write8_slow(NtrCpu*, uint32_t a, uint32_t v) { wr(a, v, 1); }
 // World-to-screen (r1 the point, r2 and r3 where x and y go): 16 pixels to a unit from the middle, height not seen.
-void ntr_call(NtrCpu* c, uint32_t) {
+constexpr uint32_t kPutsDown = 0x02077770;  // (the stand-in for Actor::vfunc_2c of what can be put down)
+void ntr_call(NtrCpu* c, uint32_t target) {
+    if (target == kPutsDown) return void(c->r[0] = 0xFFFFFFFFu);
     const auto at = [&](uint32_t o) { return double(int32_t(rd(c->r[1] + o, 4))) / 4096.0; };
     const int x = 128 + int(std::lround(at(0) * 16)), y = 96 + int(std::lround(at(8) * 16));
     wr(c->r[2], uint32_t(x) & 0xFFFF, 2), wr(c->r[3], uint32_t(y) & 0xFFFF, 2);
@@ -105,9 +109,356 @@ static bool taps(double d, double deg) {
     return std::abs(x - 128 - 16 * d * std::sin(r)) <= 1.01 && std::abs(y - 96 - 16 * d * std::cos(r)) <= 1.01;
 }
 
+// One frame of the game with these buttons and this stick, its hooks in the game's order: Link walks, the touch check, the roll.
+struct Frame {
+    bool walks = false, rolls = false, tap = false;
+    int x = 0, y = 0;
+};
+static bool asks_roll = true;  // (the game does not ask for a roll in the middle of one)
+static Frame frame(uint32_t held, uint32_t pressed, float sx, float sy, bool control = true) {
+    static uint8_t* pages[1 << 20] = {};
+    Frame out;
+    padhooks::set_stick(sx, sy), padhooks::set_buttons(held, pressed);
+    out.tap = padhooks::tap(out.x, out.y);
+    if (!control) return out;
+    const auto cpu = [] {
+        NtrCpu c = {};
+        c.read_pages = c.write_pages = pages;
+        c.r[1] = 0x02370000, c.r[2] = 0x02370100, c.r[3] = 0x02370104;
+        c.r[4] = kPlayer, c.r[13] = 0x02350000, c.r[5] = 0x02360000;
+        return c;
+    };
+    NtrCpu c = cpu();
+    c.r[1] = 0, ph_pad_interact(&c);
+    c = cpu(), wr(kPlayer + 0x58, 0, 4), ph_pad_move(&c), out.walks = rd(kPlayer + 0x58, 4) != 0;
+    if (asks_roll) c = cpu(), ph_pad_roll(&c), out.rolls = c.r[0] == 1;
+    return out;
+}
+// The stick held down the screen for a while, then A too: the frame it rolls on or taps on (-1: not), where, and the frame
+// he walks again.
+struct Pressed {
+    int roll = -1, tap = -1, walk = -1, x = 0, y = 0;
+};
+static Pressed walk_and_press(int frames = 130, float turn_x = 0, float turn_y = 1, int turn_at = 1000, int let_go = 1000) {
+    Pressed p;
+    for (int i = 0; i < 20; i++) frame(0, 0, 0, 0);
+    for (int i = 0; i < 20; i++) CHECK(frame(0, 0, 0, 1).walks);
+    for (int i = 0; i < frames; i++) {
+        const bool gone = i >= let_go, turned = i >= turn_at;
+        const Frame f = frame(i < 6 ? ntr::KeyA : 0u, i == 0 ? ntr::KeyA : 0u, gone ? 0 : turned ? turn_x : 0, gone ? 0 : turned ? turn_y : 1);
+        if (f.rolls && p.roll < 0) p.roll = i;
+        if (f.tap && p.tap < 0) p.tap = i, p.x = f.x, p.y = f.y;
+        if (f.walks && i > 0 && p.walk < 0) p.walk = i;
+    }
+    return p;
+}
+static void test_walking() {
+    // Nothing there, or something behind him: a roll, at once, and no tap.
+    start();
+    Pressed p = walk_and_press();
+    CHECK(p.roll == 0 && p.tap < 0 && p.walk == 1);
+    start(), put(kPot + 0x18, 1.5, 180);
+    p = walk_and_press();
+    CHECK(p.roll == 0 && p.tap < 0);
+    // A pot or a person ahead: no roll; he stands, the tap is on it, and the stick has him back in the end.
+    for (const bool person : {false, true}) {
+        start(), person ? actor(5, 2.0, 0) : put(kPot + 0x18, 1.5, 0);
+        p = walk_and_press();
+        CHECK(p.roll < 0 && p.tap == 9 && p.x == 128 && p.y == 96 + (person ? 32 : 24));
+        CHECK(p.walk > 90 && p.walk < 110);
+    }
+    // The way the stick points, not the way he faces: a pot to his right while he is steered left is not it.
+    start(), put(kPot + 0x18, 1.5, 90), wr(prompt::kPlayerAngle, 0x4000, 2);
+    CHECK(walk_and_press().roll == 0);
+    // An enemy near, on any side: always the roll. Far, or on another floor, it does not matter.
+    for (const double deg : {0.0, 90.0, 180.0}) {
+        start(), actor(2, 3.0, deg), put(kPot + 0x18, 1.2, 0);
+        CHECK(walk_and_press().roll == 0);
+    }
+    start(), actor(2, 6.0, 180), put(kPot + 0x18, 1.2, 0);
+    CHECK(walk_and_press().roll < 0);
+    start(), actor(2, 2.0, 180), wf(0x02300800 + 0x4C, 3), put(kPot + 0x18, 1.2, 0);
+    CHECK(walk_and_press().roll < 0);
+    // A candle is not A's: a roll.
+    start(), put(kCandle + 0x18, 1.0, 0);
+    CHECK(walk_and_press().roll == 0);
+    // Turned back, the stick has him at once and nothing is tapped; let go before the tap, the tap still comes.
+    start(), put(kPot + 0x18, 1.5, 0);
+    p = walk_and_press(40, 0, -1, 4);
+    CHECK(p.walk == 4 && p.tap < 0 && p.roll < 0);
+    start(), put(kPot + 0x18, 1.5, 0);
+    p = walk_and_press(40, 0, 1, 1000, 3);
+    CHECK(p.tap == 9 && p.roll < 0 && p.walk < 0);
+    // Done (Link was at it, state 2, and is free again), he walks on at once.
+    start(), put(kPot + 0x18, 1.5, 0);
+    walk_and_press(12);
+    wr(0x02300108, 0x02300200, 4), wr(prompt::kLinkState, 0x02300200, 4);
+    for (int i = 0; i < 20; i++) CHECK(!frame(0, 0, 0, 1).walks);
+    wr(prompt::kLinkState, 0x02300000, 4);
+    frame(0, 0, 0, 1);
+    CHECK(frame(0, 0, 0, 1).walks);
+    // The Europe release knows people, not map objects.
+    padhooks::set_release(true);
+    start(), actor(5, 2.0, 0);
+    CHECK(walk_and_press().tap == 9);
+    start(), put(kPot + 0x18, 1.2, 0);
+    CHECK(walk_and_press().roll == 0);
+    padhooks::set_release(false);
+    for (int i = 0; i < 100; i++) frame(0, 0, 0, 0);
+}
+
+// What the game is told of what he carries, after that button (the stick held that way too): 0 nothing, 1 thrown, 2 put down;
+// and where, from him.
+static int dropped(uint32_t button, float sx, float sy, double& x, double& z) {
+    static uint8_t* pages[1 << 20] = {};
+    for (int i = 0; i < 8; i++) frame(0, 0, sx, sy);
+    CHECK(!frame(button, button, sx, sy).rolls);
+    int out = 0;
+    for (const bool put_down : {true, false}) {  // (the game asks in this order)
+        NtrCpu c = {};
+        c.read_pages = c.write_pages = pages;
+        c.r[0] = 0x027E0FB8, c.r[1] = 0x02371000;
+        if (!out && (put_down ? ph_pad_put(&c) : ph_pad_throw(&c))) {
+            CHECK(c.r[0] == 1);
+            out = put_down ? 2 : 1;
+            x = int32_t(rd(0x02371000, 4)) / 4096.0, z = int32_t(rd(0x02371008, 4)) / 4096.0;
+        }
+    }
+    return out;
+}
+static bool at(double x, double z, double wx, double wz) { return std::abs(x - wx) < 0.01 && std::abs(z - wz) < 0.01; }
+// Link carries something of this type.
+static void carry(uint32_t type, bool puts_down) {
+    start(), actor(4, 0.05, 0, true, type);
+    const uint32_t a = 0x02300800;
+    wf(a + 0x4C, 1.14), wr(a, 0x02372000, 4), wr(0x0237202C, puts_down ? kPutsDown : 0x02077700, 4), wr(a + 8, 0x1234, 4);
+    wr(prompt::kPlayerLink, 0x02373000, 4), wr(0x0237303C, 0x1234, 4), wr(0x02373040, 0, 4);
+}
+static void test_carrying() {
+    constexpr uint32_t kTsub = 0x54535542, kBomb = 0x424F4D42, kKey = 0x424B4559;
+    double x = 0, z = 0;
+    // A pot: A throws it far, the way he faces or the stick points; B drops it as near as it goes.
+    carry(kTsub, false);
+    CHECK(dropped(ntr::KeyA, 0, 0, x, z) == 1 && at(x, z, 0, 8));
+    CHECK(dropped(ntr::KeyA, -1, 0, x, z) == 1 && at(x, z, -8, 0));
+    CHECK(dropped(ntr::KeyB, 0, 0, x, z) == 1 && at(x, z, 0, 1.25));
+    // A bomb: B puts it down.
+    carry(kBomb, true);
+    CHECK(dropped(ntr::KeyA, 1, 0, x, z) == 1 && at(x, z, 8, 0));
+    CHECK(dropped(ntr::KeyB, 0, 0, x, z) == 2 && at(x, z, 0, 0.6));
+    CHECK(dropped(ntr::KeyB, 1, 0, x, z) == 2 && at(x, z, 0.6, 0));
+    // An enemy the way he throws: at it. Off to the side, too far or gone: not.
+    actor(2, 4, 10);
+    CHECK(dropped(ntr::KeyA, 0, 0, x, z) == 1 && at(x, z, 4 * std::sin(0.174533), 4 * std::cos(0.174533)));
+    CHECK(dropped(ntr::KeyA, 1, 0, x, z) == 1 && at(x, z, 8, 0));
+    for (const auto& [d, deg, shown] : {std::array{4.0, 45.0, 1.0}, {7.5, 0.0, 1.0}, {4.0, 0.0, 0.0}}) {
+        carry(kBomb, true), actor(2, d, deg, shown != 0);
+        CHECK(dropped(ntr::KeyA, 0, 0, x, z) == 1 && at(x, z, 0, 8));
+    }
+    // The Boss Key: A standing is the tap in front of him it always was, and no enemy is thrown it; with the stick, as far
+    // as that tap throws.
+    carry(kKey, true), actor(2, 4, 0);
+    CHECK(dropped(ntr::KeyA, 0, 0, x, z) == 0);
+    CHECK(taps(1.875, 0));  // (30 pixels)
+    CHECK(dropped(ntr::KeyA, 0, 1, x, z) == 1 && at(x, z, 0, 1.9));
+    // Nothing carried, Select held, or Button actions off: the game's own.
+    start();
+    CHECK(dropped(ntr::KeyB, 0, 0, x, z) == 0);
+    carry(kTsub, false);
+    CHECK(dropped(ntr::KeyA | ntr::KeySelect, 0, 0, x, z) == 0);
+    padhooks::set_active(false);
+    CHECK(dropped(ntr::KeyA, 0, 0, x, z) == 0);
+    padhooks::set_active(true);
+}
+
+// Link in this state of his seven (3 follow, with what he does there: 10 on a post; 4 roll).
+static void link_is(uint32_t state, uint32_t does = 0) {
+    for (uint32_t i = 0; i < 7; i++) wr(0x02300100 + 4 * i, 0x02300000 + 0x10 * i, 4);
+    wr(prompt::kLinkState, 0x02300000 + 0x10 * state, 4), wr(0x02300000 + 0x10 * state + 4, does, 4);
+}
+static bool slashes() {
+    static uint8_t* pages[1 << 20] = {};
+    NtrCpu c = {};
+    c.read_pages = c.write_pages = pages;
+    c.r[5] = 0x02371000;
+    return ph_pad_slash(&c) == 1;
+}
+// A press during a roll or a stroke: kept 14 frames; anywhere else, 3.
+static void test_kept() {
+    for (const int later : {2, 5, 12, 16}) {
+        for (const bool rolling : {true, false}) {
+            for (const bool b : {false, true}) {
+                start(), link_is(rolling ? 4 : 0);
+                for (int i = 0; i < 40; i++) frame(0, 0, 0, 1);
+                asks_roll = false;
+                frame(b ? ntr::KeyB : ntr::KeyA, b ? ntr::KeyB : ntr::KeyA, 0, 1);
+                for (int i = 1; i < later; i++) frame(0, 0, 0, 1);
+                asks_roll = true, link_is(0);
+                const bool acts = b ? (frame(0, 0, 0, 1), slashes()) : frame(0, 0, 0, 1).rolls;
+                CHECK(acts == (later <= (rolling ? 12 : 2)));
+                CHECK(!frame(0, 0, 0, 1).rolls && !slashes());  // (once)
+            }
+        }
+    }
+    // A roll kept is no roll once the stick is let go, nor after a message.
+    for (const bool message : {false, true}) {
+        start(), link_is(4);
+        for (int i = 0; i < 40; i++) frame(0, 0, 0, 1);
+        asks_roll = false, frame(ntr::KeyA, ntr::KeyA, 0, 1), asks_roll = true;
+        for (int i = 0; i < 6; i++) message ? frame(0, 0, 0, 1, false) : (link_is(0), frame(0, 0, 0, 0));
+        link_is(0);
+        CHECK(!frame(0, 0, 0, message ? 1.0f : 0.0f).rolls);
+    }
+    // A second stroke during the first.
+    start(), link_is(0);
+    for (int i = 0; i < 40; i++) frame(0, 0, 0, 0);
+    frame(ntr::KeyB, ntr::KeyB, 0, 0);
+    CHECK(slashes());
+    for (int i = 0; i < 6; i++) frame(0, 0, 0, 0);
+    frame(ntr::KeyB, ntr::KeyB, 0, 0);
+    for (int i = 0; i < 9; i++) frame(0, 0, 0, 0);
+    CHECK(slashes() && !slashes());
+}
+// Whether he hops down, asked as the game does when the stick is pushed.
+static bool hops() {
+    static uint8_t* pages[1 << 20] = {};
+    NtrCpu c = {};
+    c.read_pages = c.write_pages = pages;
+    return ph_pad_post(&c) == 1 && c.r[0] == 1;
+}
+static void test_posts() {
+    const auto post = [](double d, double deg) { start(), link_is(0), wr(kPot + 0x12, 13, 1), put(kPot + 0x18, d, deg); };
+    const auto taps_in = [](int frames, float sx, float sy) {
+        for (int i = 0; i < 20; i++) frame(0, 0, 0, 0);
+        for (int i = 0; i < frames; i++)
+            if (const Frame f = frame(0, 0, sx, sy); f.tap) return i;
+        return -1;
+    };
+    // The stick pushed against one: he hops on, once. Not pushed far, away from it, or one out of reach: not.
+    post(0.77, 0);
+    const int at = taps_in(60, 0, 1);
+    CHECK(at >= 6 && at <= 24);
+    post(0.77, 0);
+    CHECK(taps_in(60, 0, 0.4f) < 0);
+    post(0.77, 0);
+    CHECK(taps_in(60, 1, 0) < 0);
+    post(1.2, 0);
+    CHECK(taps_in(60, 0, 1) < 0);
+    // A pot is not one.
+    start(), link_is(0), put(kPot + 0x18, 0.77, 0);
+    CHECK(taps_in(60, 0, 1) < 0);
+    // A at one, standing: on it.
+    post(1.2, 0);
+    CHECK(taps(1.2, 0));
+
+    // On it, the stick held as it got him up: he stays. Another way, or let go and pushed again: down, after a moment.
+    const auto on = [&] {
+        post(0.77, 0), taps_in(24, 0, 1), put(kPot + 0x18, 0, 0), wf(kPot + 0x1C, -0.9), link_is(3, 10);
+    };
+    on();
+    for (int i = 0; i < 80; i++) {
+        frame(0, 0, 0, 1);
+        CHECK(!hops());
+    }
+    for (const bool let_go : {true, false}) {
+        on();
+        for (int i = 0; i < 20; i++) frame(0, 0, 0, let_go ? 0.0f : 1.0f);
+        int off = -1;
+        for (int i = 0; i < 40 && off < 0; i++) {
+            frame(0, 0, 0, let_go ? 1.0f : -1.0f);
+            if (hops()) off = i;
+        }
+        CHECK(off >= 12 && off <= 18);
+    }
+    // (a light push only turns him; the stylus is the game's own)
+    on();
+    for (int i = 0; i < 20; i++) frame(0, 0, 0, 0);
+    CHECK(!hops());
+    for (int i = 0; i < 60; i++) {
+        frame(0, 0, 0.4f, 0);
+        CHECK(!hops());
+    }
+    // A: at once, the stick pushed or not.
+    for (const float x : {0.0f, 1.0f}) {
+        on();
+        for (int i = 0; i < 20; i++) frame(0, 0, 0, 0);
+        const Frame f = frame(ntr::KeyA, ntr::KeyA, x, 0);
+        CHECK(f.walks && !f.rolls && hops() && !hops());
+        CHECK(!frame(0, 0, 0, 0).tap);
+    }
+    // Button actions off: the game's own.
+    on(), padhooks::set_active(false);
+    CHECK(!hops());
+    padhooks::set_active(true);
+}
+
+// Locked on to something to his right, 3 units off: he looks at it after his update and walks as pushed in the next; the
+// sword and a throw go its way.
+static void test_locked() {
+    static uint8_t* pages[1 << 20] = {};
+    const auto face = [] {
+        NtrCpu c = {};
+        c.read_pages = c.write_pages = pages;
+        ph_pad_face(&c);
+        return rd(prompt::kPlayerAngle, 2);
+    };
+    const padhooks::Locked to{1.5707963f, 3.0f};
+    start(), link_is(0), padhooks::set_lock(nullptr);
+    for (int i = 0; i < 20; i++) frame(0, 0, 0, 0);
+    frame(0, 0, 0, 1);
+    const uint32_t run = rd(kPlayer + 0x58, 4);
+    CHECK(face() == 0);
+    padhooks::set_lock(&to);
+    CHECK(frame(0, 0, 0, 1).walks);
+    CHECK(rd(kPlayer + 0x58, 4) < run && rd(kPlayer + 0x6A, 2) == 0);  // (slower past it, still the way he is steered)
+    CHECK(face() == 0x4000);
+    frame(0, 0, 0, 1);
+    CHECK(rd(prompt::kPlayerAngle, 2) == 0);
+    CHECK(face() == 0x4000);
+    frame(0, 0, 1, 0);
+    CHECK(rd(kPlayer + 0x58, 4) == run);  // (towards it: a run)
+    float x = 0, y = 0;
+    CHECK(padhooks::link_facing(x, y) && x > 0.99f);
+    wr(prompt::kPlayerAngle, 0, 2);
+    for (int i = 0; i < 6; i++) frame(0, 0, 0, 0);
+    frame(ntr::KeyB, ntr::KeyB, 0, 0);
+    CHECK(slashes() && rd(prompt::kPlayerAngle, 2) == 0x4000);
+    // Not in the middle of something else.
+    link_is(4), wr(prompt::kPlayerAngle, 0, 2);
+    CHECK(face() == 0);
+    link_is(0), padhooks::set_active(false);
+    CHECK(face() == 0);
+    padhooks::set_active(true);
+    constexpr uint32_t kBomb = 0x424F4D42;
+    double tx = 0, tz = 0;
+    carry(kBomb, true);
+    CHECK(dropped(ntr::KeyA, 0, 0, tx, tz) == 1 && at(tx, tz, 3, 0));
+    CHECK(dropped(ntr::KeyA, 0, 1, tx, tz) == 1 && at(tx, tz, 3, 0));
+    padhooks::set_lock(nullptr);
+    CHECK(dropped(ntr::KeyA, 0, 0, tx, tz) == 1 && at(tx, tz, 0, 8));
+}
+
+// The stick's speed: the game's own rule for a touch just begun (its square, less 1) on the distance asked.
+static void test_speed() {
+    const auto speed = [](float tilt) {
+        const double d = padhooks::stick_distance(tilt) / 4096.0 / 80.0;
+        return std::clamp(d * d - 1.0, 0.0, 1.0);
+    };
+    CHECK(std::abs(speed(0.25f) - 0.36) < 0.01);  // (a walk, at the edge of the dead zone)
+    CHECK(speed(0.83f) == 1.0 && speed(1.0f) == 1.0 && speed(1.4f) == 1.0);
+    for (float t = 0.25f; t < 0.8f; t += 0.05f) CHECK(speed(t + 0.05f) > speed(t));
+}
+
 int main() {
     library["isle_main"].push_back({1, {{3, 3, 4}, {6, 5, 6}}});
     padhooks::set_active(true), padhooks::set_map_types(&types), padhooks::set_release(false);
+
+    test_walking();
+    test_carrying();
+    test_speed();
+    test_kept();
+    test_posts();
+    test_locked();
 
     // A pot, a map object: where it is, also well to his side. A pot set down (an actor) there too.
     start(), put(kPot + 0x18, 1.2, 67);

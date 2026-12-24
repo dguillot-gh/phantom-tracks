@@ -106,6 +106,8 @@ void set_buttons(uint32_t held, uint32_t pressed);
 bool rub_asked();
 void set_rub(bool press);
 uint32_t pad_held();
+// Link is on his way to what A was for, pressed with the stick pushed (act_commit.hpp): the stick waits.
+bool stick_waits();
 // Link on the touch screen (DS pixels) as last seen on the field (st_pad_a_tap): where an item's pointer starts.
 bool link_on_screen(int& x, int& y);
 // The way Link faced on the touch screen then (a unit vector, y down; st_pad_a_tap); false: not known yet.

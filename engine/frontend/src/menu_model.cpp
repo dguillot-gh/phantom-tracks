@@ -587,6 +587,16 @@ void controls_rows(const MenuState& s, std::vector<MenuRow>& out, int capture) {
     if (s.rom_patched)
         r.reason = tr("Your patched ROM has its own controls.", "Tu ROM parcheada tiene sus propios controles.");
     out.push_back(std::move(r));
+    if (ph) {
+        r = toggle(kRowLockOn, "controls.lock_on", tr("Lock-on", "Fijar objetivo"), s.lock_on && s.pad_play,
+                   tr("LT held: Link faces the nearest enemy and walks round it. LT again: the next one. For a "
+                      "controller, with Button actions on. LT set as a DS button stays that button.",
+                      "LT mantenido: Link mira al enemigo más cercano y camina a su alrededor. LT otra vez: el "
+                      "siguiente. Para un mando, con Acciones con botones. LT asignado a un botón de la DS sigue "
+                      "siendo ese botón."));
+        if (!s.pad_play) r.reason = tr("Turn Button actions on first.", "Activa primero Acciones con botones.");
+        out.push_back(std::move(r));
+    }
     out.push_back(choice(kRowStick, "controls.stick", tr("Left stick", "Palanca izquierda"),
                          {tr("D-pad", "Cruceta"), tr("Analog", "Analógico")}, s.stick ? 1 : 0,
                          tr("Analog: the left stick moves Link at its own speed, as the stylus does. D-pad: the stick is "
@@ -1185,6 +1195,7 @@ MenuResult choose_row(int id, int c, MenuState& s) {
         case kRowAimSpeed: s.aim_speed = std::clamp(c, 0, 4); break;
         case kRowItemHold: s.item_hold = std::clamp(c, 0, 1); break;
         case kRowQuickCycle: s.quick_cycle = c == 1; break;
+        case kRowLockOn: s.lock_on = c == 1; break;
         case kRowPadLayout:
             if (c == 0) s.buttons.pad = ntr::nintendo_button_map().pad;
             else if (c == 1) s.buttons.pad = ntr::xbox_button_map().pad;

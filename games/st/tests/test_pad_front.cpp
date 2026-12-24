@@ -45,6 +45,20 @@ int main() {
         st::front_tap_offset(0x1000, dx, dy);
         CHECK(dx == 11 && dy == 28);
     }
+    // A throw: 80 pixels that way, nearer where that leaves the touch screen or meets a corner's button.
+    {
+        int x = 0, y = 0;
+        st::throw_tap_point(128, 96, 1, 0, x, y);
+        CHECK(x == 208 && y == 96);
+        st::throw_tap_point(128, 120, 0, 1, x, y);
+        CHECK(x == 128 && y == 176);
+        st::throw_tap_point(200, 96, 1, 0, x, y);
+        CHECK(x == 240 && y == 96);
+        st::throw_tap_point(180, 80, 0.70711f, -0.70711f, x, y);  // (the item's button, top right)
+        CHECK(x <= 211 || y >= 40);
+        st::throw_tap_point(240, 96, 1, 0, x, y);  // (never nearer than 24: a tap by him is a drop)
+        CHECK(x == 255 && y == 96);
+    }
     if (failures) std::fprintf(stderr, "test_pad_front: %d failures\n", failures);
     return failures ? 1 : 0;
 }

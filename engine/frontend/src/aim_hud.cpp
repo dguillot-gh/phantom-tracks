@@ -24,6 +24,29 @@ void draw_reticle(GlPresenter& gl, const Rect& bottom, int extra, float x, float
     gl.fill({cx - 0.5f * u, cy - 0.5f * u, 1.0f * u, 1.0f * u}, 0xFFFFFFFFu);
 }
 
+void draw_lock_mark(GlPresenter& gl, const Rect& bottom, int extra, float x, float y, float tx, float ty, float beat) {
+    float cx = 0, cy = 0, ax = 0, ay = 0;
+    from_ds(bottom, extra, x, y, cx, cy), from_ds(bottom, extra, tx, ty, ax, ay);
+    const float u = std::max(1.0f, bottom.h / 192.0f);  // one DS pixel
+    const uint32_t bg = 0xC8000000u, fg = 0xFFFFC020u;
+    const float r = 11.0f * u, len = 5.0f * u;
+    for (const float t : {2.6f * u, 1.2f * u}) {  // (its dark edge, then the corner)
+        const float o = (t - 1.2f * u) / 2, l = len + 2 * o;
+        const uint32_t argb = t > 2.0f * u ? bg : fg;
+        for (const float sx : {-1.0f, 1.0f})
+            for (const float sy : {-1.0f, 1.0f}) {
+                const float px = cx + sx * r, py = cy + sy * r;
+                gl.fill({sx < 0 ? px - o : px + o - l, sy < 0 ? py - o : py + o - t, l, t}, argb);
+                gl.fill({sx < 0 ? px - o : px + o - t, sy < 0 ? py - o : py + o - l, t, l}, argb);
+            }
+    }
+    // (kept inside the picture: the head may be over its top)
+    ay = std::max(ay - 3.0f * u * beat, bottom.y + 9.0f * u);
+    ax = std::clamp(ax, bottom.x + 7.0f * u, bottom.x + bottom.w - 7.0f * u);
+    gl.triangle(ax - 6.5f * u, ay - 8.5f * u, ax + 6.5f * u, ay - 8.5f * u, ax, ay + 1.5f * u, bg);
+    gl.triangle(ax - 4.5f * u, ay - 7.4f * u, ax + 4.5f * u, ay - 7.4f * u, ax, ay - 0.6f * u, fg);
+}
+
 void draw_cannon_reticle(GlPresenter& gl, const Rect& bottom, int extra, float x, float y) {
     float cx = 0, cy = 0;
     from_ds(bottom, extra, x, y, cx, cy);

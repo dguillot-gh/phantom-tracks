@@ -202,6 +202,10 @@ Shown Chooser::frame(const Peek& peek, const Release& rel, const Matrices& cam, 
     // The way the player steers, in the world: the stick's turned by the camera's, as st_stick.cpp turns it. Else the way
     // Link faces, which is the press's.
     float facing = la;
+    if (acts && stick_x * stick_x + stick_y * stick_y > 0.09f && enemy_near(peek, rel, lx, ly, lz)) {  // (A rolls)
+        reset();
+        return out;
+    }
     const float rx = cam.c[0], rz = cam.c[6];  // (the camera's right, on the ground; down the screen is (-rz, rx))
     if (stick_x * stick_x + stick_y * stick_y > 0.09f && std::hypot(rx, rz) > 0.01f)
         facing = std::atan2(stick_x * rx - stick_y * rz, stick_x * rz + stick_y * rx);
@@ -211,6 +215,19 @@ Shown Chooser::frame(const Peek& peek, const Release& rel, const Matrices& cam, 
     if (t.on && frames_ >= 2 && project(cam, t.x, t.y + t.head, t.z, out.x, out.y))
         out.on = true, out.verb = t.verb, out.ref = t.ref;
     return out;
+}
+
+bool enemy_near(const Peek& peek, const Release& rel, float lx, float ly, float lz) {
+    const uint32_t m = peek(kActorManager);
+    if (!in_ram(m)) return false;
+    const uint32_t t0 = peek(m), t1 = peek(m + 4);
+    for (uint32_t p = t0; in_ram(p) && p < t1 && p < t0 + 4 * kTableMax; p += 4) {
+        const uint32_t a = peek(p);
+        float size;
+        if (!in_ram(a) || !strikeable(peek, a, rel, size) || std::fabs(q12(peek(a + 8)) - ly) > 2.0f) continue;
+        if (std::hypot(q12(peek(a + 4)) - lx, q12(peek(a + 12)) - lz) - size <= ntr::prompt::kEnemyNear) return true;
+    }
+    return false;
 }
 
 Choice choose(const Peek& peek, const Release& rel, float lx, float ly, float lz, float facing, uint32_t held, bool foes) {

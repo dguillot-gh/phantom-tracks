@@ -24,8 +24,12 @@ void set_stick(float x, float y);
 
 // The D-pad direction (ntr::Key* bits, 8 ways) the stick points to, 0 inside its dead zone.
 uint32_t stick_dpad(float x, float y);
+// How far from Link the stylus would be for the stick at this tilt (0 to 1), in pixels: a walk, a jog or a run.
+float stick_distance(float tilt);
 // The direction the stick set last (set_stick) points to: st::set_buttons adds it to the buttons held.
 uint32_t stick_held();
+// ... and where it is (x, y as set_stick has them).
+void stick_at(float& x, float& y);
 
 }  // namespace st
 

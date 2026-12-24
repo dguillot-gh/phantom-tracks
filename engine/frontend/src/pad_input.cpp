@@ -57,6 +57,7 @@ std::atomic<bool> start_menu_request{false};
 std::atomic<int> clock_hour{-3};
 std::atomic<bool> menu_hold{false};
 std::atomic<int> item_hold{-1};
+std::atomic<int> lock_on{-1};
 std::atomic<int> quick_cycle{-1};
 std::atomic<int> sail_speed{-1};
 std::atomic<int> sea_cam_invert{-1};

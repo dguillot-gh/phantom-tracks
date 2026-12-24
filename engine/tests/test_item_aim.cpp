@@ -951,9 +951,76 @@ void test_keys_or_mouse() {
     CHECK(k.x() == 1);  // (at rest long enough)
 }
 
+// Locked on to something: every item starts aimed there, and is the player's as soon as they aim.
+void test_locked_on() {
+    const AimTuning tune;
+    AimCtx c;
+    c.item_out = true, c.anchor_valid = true, c.anchor_x = 128, c.anchor_y = 96, c.facing_x = 0, c.facing_y = 1;
+    c.lock = true, c.lock_x = 188, c.lock_y = 96;
+    AimRaw raw;
+    // Path: a quick press draws from Link to it, then lets go.
+    c.profile = AimProfile::Path, c.range_px = 128;
+    {
+        ItemAim aim;
+        for (int i = 0; i < 5; i++) CHECK(!aim.step(c, raw, tune).touch.on);
+        int first = -1, last = -1, y0 = 0, y1 = 0;
+        bool ended = false;
+        for (int i = 0; i < 200; i++) {
+            raw.rt = i < 6 ? 1.0f : 0.0f;
+            const AimOut o = aim.step(c, raw, tune);
+            if (o.touch.on) {
+                CHECK(!ended);
+                if (first < 0) first = o.touch.x, y0 = o.touch.y;
+                last = o.touch.x, y1 = o.touch.y;
+            } else if (first >= 0) ended = true;
+        }
+        CHECK(std::abs(first - 128) <= 1 && std::abs(y0 - 96) <= 1);
+        CHECK(std::abs(last - 188) <= 2 && std::abs(y1 - 96) <= 2 && ended);
+    }
+    // ... the stick draws its own way
+    {
+        ItemAim aim;
+        int last_x = 0, last_y = 0;
+        aim.step(c, raw = AimRaw{}, tune);
+        for (int i = 0; i < 40; i++) {
+            raw.rt = 1.0f, raw.ry = 1.0f;
+            const AimOut o = aim.step(c, raw, tune);
+            if (o.touch.on) last_x = o.touch.x, last_y = o.touch.y;
+        }
+        CHECK(std::abs(last_x - 128) <= 2 && last_y > 120);
+    }
+    // Reticle: on it, and with it when it moves; the stick takes it from there.
+    c.profile = AimProfile::Reticle, c.range_px = 96;
+    {
+        ItemAim aim;
+        raw = AimRaw{};
+        AimOut o;
+        for (int i = 0; i < 5; i++) o = aim.step(c, raw, tune);
+        CHECK(std::abs(o.hud.x - 188) < 2 && std::abs(o.hud.y - 96) < 2);
+        c.lock_x = 168;
+        for (int i = 0; i < 5; i++) o = aim.step(c, raw, tune);
+        CHECK(std::abs(o.hud.x - 168) < 2);
+        raw.ry = 1.0f;
+        for (int i = 0; i < 10; i++) o = aim.step(c, raw, tune);
+        raw.ry = 0, c.lock_x = 200;
+        for (int i = 0; i < 5; i++) o = aim.step(c, raw, tune);
+        CHECK(std::abs(o.hud.x - 168) < 3 && o.hud.y > 100);
+    }
+    // Radial: that way, whichever way Link looks.
+    c.profile = AimProfile::Radial, c.radius_px = 48, c.range_px = 96;
+    {
+        ItemAim aim;
+        raw = AimRaw{};
+        AimOut o;
+        for (int i = 0; i < 12; i++) raw.rt = i > 2 ? 1.0f : 0.0f, o = aim.step(c, raw, tune);
+        CHECK(o.touch.on && o.touch.x > 160 && std::abs(o.touch.y - 96) <= 2);
+    }
+}
+
 }  // namespace
 
 int main() {
+    test_locked_on();
     test_names_and_speeds();
     test_none_passes_through();
     test_mouse_mapping_every_aspect();

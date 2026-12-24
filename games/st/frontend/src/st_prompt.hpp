@@ -135,6 +135,9 @@ Choice choose(const Peek& peek, const Release& rel, float lx, float ly, float lz
               bool foes = true);
 // The prompt's target now (0: none, or the prompt off), for the press's `held`.
 uint32_t held_target();
+// An enemy near Link, whichever way he faces: A with the stick pushed is a roll then, whatever lies about, and the prompt
+// says nothing meanwhile.
+bool enemy_near(const Peek& peek, const Release& rel, float lx, float ly, float lz);
 // The way Link faces (his world angle, radians), as the prompt reads it; false (and `facing` left) when not known.
 bool link_heading(const Peek& peek, float& facing);
 

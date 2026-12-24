@@ -50,6 +50,11 @@ add_executable(test_stylus ${NTR_ENGINE_DIR}/tests/test_stylus.cpp)
 target_include_directories(test_stylus PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME stylus COMMAND test_stylus)
 
+# A with the stick pushed (frontend/src/act_commit.hpp): when the tap comes, when the stick has Link back.
+add_executable(test_act_commit ${NTR_ENGINE_DIR}/tests/test_act_commit.cpp)
+target_include_directories(test_act_commit PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME act_commit COMMAND test_act_commit)
+
 add_executable(test_touch_turns ${NTR_ENGINE_DIR}/tests/test_touch_turns.cpp)
 target_include_directories(test_touch_turns PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME touch_turns COMMAND test_touch_turns)
@@ -313,6 +318,12 @@ add_test(NAME freecam COMMAND test_freecam)
 add_executable(test_prompt test_prompt.cpp ${NTR_GAME_DIR}/frontend/src/ph_prompt.cpp ${NTR_GAME_DIR}/frontend/src/ph_mapobj.cpp)
 target_include_directories(test_prompt PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME prompt COMMAND test_prompt)
+
+# Lock-on (frontend/src/ph_lock.hpp): which enemy, and when it is let go, on a made-up memory.
+add_executable(test_lock test_lock.cpp ${NTR_GAME_DIR}/frontend/src/ph_lock.cpp ${NTR_GAME_DIR}/frontend/src/ph_prompt.cpp
+               ${NTR_GAME_DIR}/frontend/src/ph_mapobj.cpp)
+target_include_directories(test_lock PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME lock COMMAND test_lock)
 
 # A's tap on what the prompt names (frontend/src/ph_pad_hooks.cpp, ph_pad_interact), on a made-up memory.
 add_executable(test_pad_interact test_pad_interact.cpp ${NTR_GAME_DIR}/frontend/src/ph_pad_hooks.cpp

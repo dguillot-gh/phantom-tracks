@@ -90,12 +90,16 @@ ov000 020b0d74 at      ph_pad_slash             # PlayerControl::func_ov00_020b0
 ov000 020a9480 at      ph_pad_spin              # TouchGesture::Update: strb r1, [r0, #4] (the circle)
 ov000 020aec04 at      ph_pad_roll              # LinkStateRoll::vfunc_20: bl (the stylus asks for a roll)
 ov000 020b7938 at      ph_pad_interact          # PlayerControl::func_ov000_020b7924: strh r1, [r4, #0x62]
+ov000 020b043c instead ph_pad_throw             # PlayerControl::func_ov000_020b049c (is what he carries thrown, and where to?)
+ov000 020b0588 instead ph_pad_put               # PlayerControl::func_ov000_020b05e8 (is it put down, and where?)
+ov000 020b1364 instead ph_pad_post              # PlayerControl::func_ov00_020b13c4 (on a post: is the stylus held away, to hop down?)
 main  0203a474 at      ph_pad_dialog            # a message: ldrh r1, [r0, #0x34] (its touch)
 ov039 021821e4 before  ph_rub_clash             # GOCT (Bellum on the Ghost Ship's deck): the RUB! clash, each tick
 ov027 021703e0 before  ph_rub_clash             # PRLD (Jolene aboard the ship): the RUB! clash, each tick
 ov035 021816ac before  ph_rub_clash             # RYDM: its RUB! clash, each tick
 ov035 021824c0 before  ph_rub_clash             # RYDM: ...and its other one
 ov031 0217ed3c before  ph_shop_ware             # ActorShopItemBase::vfunc_14: a shop's ware, each frame (shop selector)
+ov014 0213f2d8 before  ph_pad_face              # PlayerLink::func_ov014_0213f37c, after Link's update (locked on: the way he looks)
 ov005 0210b0e4 at      ph_pad_push      =ebfe958b  # LinkStateInteract, a block held: bl PlayerControl::func_020b0778 (arrows)
 ov005 0210b284 at      ph_pad_push_hold =ebfe95f2  # LinkStateInteract, a push step: bl PlayerControl::CheckNotTouching
 ov005 0210bbc8 at      ph_pad_lever     =ebfe92d2  # LinkStateFollow, a pull lever held: bl PlayerControl::func_020b0778 (arrows)

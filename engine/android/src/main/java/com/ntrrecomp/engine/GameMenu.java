@@ -1356,6 +1356,11 @@ final class GameMenu {
             prefs.edit().putBoolean("pad_play", on).apply();
             NativeInput.nativeSetPadPlay(on);
         }).help(cfg.buttonActionsHelp);
+        if (ph)  // (ph_lock.hpp)
+            toggleRow(list, "controls.lock_on", null, prefs.getBoolean("lock_on", false), on -> {
+                prefs.edit().putBoolean("lock_on", on).apply();
+                NativeInput.nativeSetLockOn(on);
+            });
         choiceRow(list, "controls.stick", null, new String[] {"D-pad", "Analog"}, pad.stickMode() ? 1 : 0, null,
                 i -> pad.setStickMode(i == 1));
         choiceRow(list, "controls.pointer_speed", null, new String[] {"Slow", "Normal", "Fast"},

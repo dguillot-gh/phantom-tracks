@@ -48,6 +48,16 @@ void set_buttons(uint32_t held, uint32_t pressed);
 // The analog stick (-1..1, y down; 0 0 at rest), before set_buttons: Link goes exactly that way, walking when it is
 // pushed a little; it also counts as the D-pad's direction (a roll, a long slash).
 void set_stick(float x, float y);
+// Locked on to something (ph_lock.hpp): how far away it is and the way there in the world (radians, 0 down the map), each
+// frame; null: not. Link faces it, whichever way he walks, a little slower but towards it; the sword goes its way and so
+// does what he throws; and link_facing() is that way, so an item is aimed there until the player aims it.
+struct Locked {
+    float angle = 0, distance = 0;
+};
+void set_lock(const Locked* to);
+// How far from Link the stylus would be for the stick at this tilt (0 to 1), in the game's q12 pixels: from a walk to a run,
+// the further the faster (LinkFarore's curve, PH-PC-Recomp), full speed from about 0.82 on.
+uint32_t stick_distance(float tilt);
 // A's tap in front of Link (ph_pad_interact): true, and where (DS pixels), while the touch screen should be touched.
 bool tap(int& x, int& y);
 // Where Link was on the touch screen when he last could move (DS pixels); false: not known yet.
@@ -70,7 +80,7 @@ bool holding_lever();
 // the buttons' hooks are on or not. Both releases.
 bool rub_clash();
 // Link is frozen and rubbing gets free: LinkStateDamage's frozen branch ran in the last ticks, rubbed or not
-// (ph_rub_frozen). USA only: Europe's hooks record no such site. Kept apart from rub_clash():
+// (ph_rub_frozen). Kept apart from rub_clash():
 // the clash's other readers (the pointer staying away, the walking stylus) must not change while frozen.
 bool frozen();
 
@@ -150,9 +160,13 @@ extern "C" int ph_pad_slash(NtrCpu* c);     // PlayerControl::func_020b0b0c: mov
 extern "C" int ph_pad_spin(NtrCpu* c);      // TouchGesture::Update: strb r1, [r0, #4] (the circle drawn)
 extern "C" int ph_pad_roll(NtrCpu* c);      // LinkStateRoll::vfunc_20: bl (the stylus asks for a roll)
 extern "C" int ph_pad_interact(NtrCpu* c);  // PlayerControl::func_020b7924: strh r1, [r4, #0x62]
+extern "C" int ph_pad_throw(NtrCpu* c);     // PlayerControl::func_020b049c (instead): is what he carries thrown, and where?
+extern "C" void ph_pad_face(NtrCpu* c);
+extern "C" int ph_pad_post(NtrCpu* c);
+extern "C" int ph_pad_put(NtrCpu* c);       // PlayerControl::func_020b05e8 (instead): is it put down, and where?
 extern "C" int ph_pad_dialog(NtrCpu* c);    // UnkStruct_020397f8::vfunc_44: ldrh r1, [r0, #0x34] (a message)
 extern "C" void ph_rub_clash(NtrCpu* c);    // a RUB! clash's state (before): it counts the stylus's turns, each tick
-extern "C" int ph_rub_frozen(NtrCpu* c);    // LinkStateDamage's frozen branch (at, USA): its start, each tick
+extern "C" int ph_rub_frozen(NtrCpu* c);    // LinkStateDamage's frozen branch (at): its start, each tick
 extern "C" void ph_shop_ware(NtrCpu* c);    // ActorShopItemBase::vfunc_14 (before): a shop's ware, each frame
 extern "C" int ph_pad_push(NtrCpu* c);      // LinkStateInteract (block held, ov005): bl PlayerControl::func_020b0778
 extern "C" int ph_pad_push_hold(NtrCpu* c); // LinkStateInteract (a push step, ov005): bl CheckNotTouching

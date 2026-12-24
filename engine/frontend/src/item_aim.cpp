@@ -160,11 +160,13 @@ void ItemAim::radial(const AimCtx& c, const In& in, const AimTuning& t, AimOut& 
         dir_x_ = in.ax, dir_y_ = in.ay, dir_kept_ = true;
     } else if (!dir_kept_) {
         dir_x_ = c.facing_x, dir_y_ = c.facing_y;
+        if (const float lx = c.lock_x - ox, ly = c.lock_y - oy, d = std::hypot(lx, ly); c.lock && d > 2.0f) dir_x_ = lx / d, dir_y_ = ly / d;
     }
     // The pen's distance follows the stick's push, from radius_px out to range_px (as Bombs' throws always did),
     // and is kept with the direction for the rest of the hold, so a stick springing back does not pull the aim
     // in either. The mouse's distance is its own for a throw, and only its direction counts for the rest.
     float dist = c.radius_px;
+    if (c.throws && c.lock && !dir_kept_) dist = std::clamp(std::hypot(c.lock_x - ox, c.lock_y - oy), 0.0f, c.range_px);
     if (in.mouse) {
         dist_kept_ = false;
         if (c.throws) dist = std::clamp(mouse_d, 0.0f, c.range_px);
@@ -233,6 +235,12 @@ static bool nearest_target(const AimCtx& c, float x, float y, float radius, floa
 // nothing was ever drawn and nothing is thrown. B: the pen walks back to Link and lifts (still seeded: no touch).
 void ItemAim::path(const AimCtx& c, const In& in, const AimTuning& t, AimOut& out) {
     bool want = false;
+    // Locked on to something, the use button with the aim stick at rest draws the way there; a quick press is enough.
+    if (in.cancel || in.am > 0 || in.mouse || !c.lock) to_lock_ = false;
+    const bool lock_start = c.lock && drawing_ && seeded_ && in.use && !in.cancel && !(in.am > 0) && !in.mouse;
+    if (lock_start) to_lock_ = true, seeded_ = false;
+    const float lock_dx = clamp_x(c.lock_x) - want_x_, lock_dy = clamp_y(c.lock_y) - want_y_, lock_d = std::hypot(lock_dx, lock_dy);
+    const bool on_way = to_lock_ && (lock_d > 1.5f || std::hypot(pen_.pen_x() - want_x_, pen_.pen_y() - want_y_) > 1.5f);
     if (drawing_) {
         if (in.cancel) walking_back_ = true;
         if (walking_back_) {
@@ -240,6 +248,10 @@ void ItemAim::path(const AimCtx& c, const In& in, const AimTuning& t, AimOut& ou
             // never went down, so there is no walk back to emit - the stroke just ends.
             if (!seeded_) want_x_ = pen_.start_x(), want_y_ = pen_.start_y(), want = true;
             drawing_ = false, walking_back_ = false, use_drop_ = 0, seeded_ = false;
+        } else if (to_lock_ && (in.use || on_way)) {
+            const float v = lock_start ? 0.0f : std::min(lock_d, t.trace_speed);  // (the pen goes down on Link first)
+            if (lock_d > 0.01f) want_x_ += lock_dx / lock_d * v, want_y_ += lock_dy / lock_d * v;
+            want = true, use_drop_ = 0;
         } else if (!in.use) {
             // A let-go counts only once it has lasted kDipFrames: a flicker of the use input (a trigger
             // chattering at its hysteresis edge) ending the stroke restarts the pen at the anchor after
@@ -290,7 +302,7 @@ void ItemAim::path(const AimCtx& c, const In& in, const AimTuning& t, AimOut& ou
             want = !seeded_;
         }
     } else if (in.use_pressed) {
-        drawing_ = true, walking_back_ = false, use_drop_ = 0;
+        drawing_ = true, walking_back_ = false, use_drop_ = 0, to_lock_ = false;
         want_x_ = clamp_x(c.anchor_x), want_y_ = clamp_y(c.anchor_y);
         // A direction already held (or the mouse already drawing) is the player drawing from the press:
         // the pen goes down at once, as it always has. Neutral: seeded, the pen up until they draw.
@@ -331,6 +343,8 @@ void ItemAim::move_reticle(const AimCtx& c, const In& in, const AimTuning& t, bo
         if (std::hypot(want_x_ - bx, want_y_ - by) > 0.25f) held_moved_ = true;
         return;
     }
+    if (in.mouse || in.am > 0) ret_kept_ = true;
+    else if (c.lock && !ret_kept_) ret_dx_ = c.lock_x - c.anchor_x, ret_dy_ = c.lock_y - c.anchor_y;
     if (in.mouse) ret_dx_ = in.mx - c.anchor_x, ret_dy_ = in.my - c.anchor_y;
     else if (in.am > 0) ret_dx_ += in.ax * t.reticle_speed * in.am, ret_dy_ += in.ay * t.reticle_speed * in.am;
     want_x_ = clamp_x(c.anchor_x + ret_dx_), want_y_ = clamp_y(c.anchor_y + ret_dy_);

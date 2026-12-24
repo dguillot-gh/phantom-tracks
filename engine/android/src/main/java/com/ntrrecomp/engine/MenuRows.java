@@ -212,6 +212,9 @@ final class MenuRows {
                 "Auto: a controller in use brings the pointer for menus and hides the on-screen buttons; a touch "
                         + "brings them back. Controller and Touch keep one way.");
         add("controls.pad_play", CONTROLS, "", "Button actions", TOGGLE, "");
+        add("controls.lock_on", CONTROLS, MAIN, "", "Lock-on", TOGGLE,
+                "LT held: Link faces the nearest enemy and walks round it. LT again: the next one. For a controller, "
+                        + "with Button actions on. LT set as a DS button stays that button.", false, PH, "");
         add("controls.stick", CONTROLS, "", "Left stick", CHOICE,
                 "Analog: Link walks the way you push it, running at the rim (the on-screen pad too, like the 3DS's "
                         + "circle pad). D-pad: the stick is the D-pad.");

@@ -38,6 +38,9 @@ void draw_reticle(GlPresenter& gl, const Rect& bottom, int extra, float x, float
 // Vehicle cannon crosshair: distinct from draw_reticle's stylus ring (four outer ticks around an open centre, warm
 // amber over a dark outline) at (x, y) on the touch screen drawn at `bottom` (`extra` as above).
 void draw_cannon_reticle(GlPresenter& gl, const Rect& bottom, int extra, float x, float y);
+// What Link is locked on to: four corners round its middle (x, y) and an arrow over its head (tx, ty), `extra` as above;
+// `beat` 0 to 1 moves the arrow.
+void draw_lock_mark(GlPresenter& gl, const Rect& bottom, int extra, float x, float y, float tx, float ty, float beat);
 // The item-aware aiming's marks (above), on the touch screen drawn at `bottom` (`extra` as above).
 void draw_aim_hud(GlPresenter& gl, const Rect& bottom, int extra, const AimHud& hud);
 

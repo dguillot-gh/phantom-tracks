@@ -1,7 +1,7 @@
 #pragma once
 // The RUB! prompt of a sword clash (Bellum's on the Ghost Ship's deck, Jolene's on her ship's): the stylus rubbed left
 // and right before the time is up wins it. With a controller or the keyboard, mashing A or B rubs. When one is on:
-// ph_pad_hooks.hpp, rub_clash(). The same sweep answers Link frozen (LinkStateDamage rubbing to get free, USA),
+// ph_pad_hooks.hpp, rub_clash(). The same sweep answers Link frozen (LinkStateDamage rubbing to get free),
 // which counts the same turns (15 of them): ph_pad_hooks.hpp, frozen(). And an enemy that has hold of him: held_by().
 #include <cstdint>
 
