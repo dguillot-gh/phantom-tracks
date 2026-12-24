@@ -62,9 +62,9 @@ bool control_at(int x, int y, bool left_handed, bool switch_shown) {
     if (y >= 168) return true;           // (Route, Menu and its bar)
     if (switch_shown && y >= 148 && y < 182 && x >= 84 && x < 168) return true;
     x = mx(left_handed, x);
-    // The lever's box and the cord, a little past where the game takes hold of them (x 209..255 and 222..246, tried on
-    // the game): a press beside them is a tap on the view for it all the same.
-    return (x >= 206 && y >= 72 && y < 160) || (x >= 218 && x < 250 && y < 72);
+    // The lever's box and the cord, where the game takes hold of them (x 209..255 and 222..246, tried on the game):
+    // a press beside them is the cannon's, not a grab at either.
+    return (x >= 209 && y >= 72 && y < 160) || (x >= 222 && x < 247 && y < 72);
 }
 
 void Train::reset() {
@@ -74,6 +74,7 @@ void Train::reset() {
     cue_frames_ = 0;
     queued_ = 0;
     whistle_ = looking_ = readback_ = pending_whistle_ = pending_route_ = pending_menu_ = touch_down_ = false;
+    look_frames_ = look_held_ = 0;
 }
 
 void Train::start(ntr::TouchSeq& seq) {
@@ -181,12 +182,21 @@ void Train::step(const ntr::VehicleIntent& in, const Readback& rb, ntr::TouchSeq
     // The view: a touch held at the screen's edge the stick (or the mouse) points to, the stronger way.
     if (!seq.busy()) {
         const float dx = in.cam_dx, dy = in.cam_dy;
-        if (std::max(std::fabs(dx), std::fabs(dy)) > 0.5f) {
-            const int* p = std::fabs(dx) >= std::fabs(dy) ? (dx < 0 ? kLookLeft : kLookRight)
-                                                           : (dy < 0 ? kLookUp : kLookDown);
+        // (a stick flicked past the edge and let go at once must not touch the view: a touch let go at once is the
+        // game's tap, a shot at the screen's edge, and one held turns the view on its own. So the stick must ask a
+        // few frames running, and once down the touch is held long enough to read as the view's drag, never a tap.
+        // The ship's guard, ph_boat.cpp, the same numbers.)
+        const bool ask_look = std::max(std::fabs(dx), std::fabs(dy)) > 0.5f;
+        look_frames_ = ask_look ? std::min(look_frames_ + 1, kLookStart) : 0;
+        if ((ask_look && look_frames_ >= kLookStart) || (looking_ && look_held_ < kLookMinHold)) {
+            const int* p = !ask_look && looking_ ? last_look_
+                           : std::fabs(dx) >= std::fabs(dy) ? (dx < 0 ? kLookLeft : kLookRight)
+                                                            : (dy < 0 ? kLookUp : kLookDown);
             look = {true, p[0], p[1]};
+            last_look_ = p;
         }
     }
+    look_held_ = look.on ? look_held_ + 1 : 0;
     looking_ = look.on;
 }
 

@@ -44,6 +44,7 @@ constexpr int kSwitchY = 165, kSwitchLeftX = 100, kSwitchRightX = 152;  // the r
 // a right-handed save, where the point as it stood was on the lever. At y 165 both points are clear of the lever
 // on either side as they stand.
 constexpr int kLookLeft[2] = {4, 165}, kLookRight[2] = {252, 165}, kLookUp[2] = {128, 4}, kLookDown[2] = {128, 150};
+constexpr int kLookStart = 3, kLookMinHold = 12;  // the view: frames asked before it touches, frames it stays down (the ship's, ph_boat.hpp)
 
 constexpr int kRouteX = 16, kRouteY = 182;    // the game's Route button (st_actions.hpp)
 constexpr int kMenuX = 236, kMenuY = 182;     // and its Menu button (a gamepad's Start taps it too)
@@ -118,6 +119,9 @@ private:
     bool pending_route_ = false, pending_menu_ = false;
     bool touch_down_ = false;       // a real touch was down this frame (lift before grabbing)
     bool looking_ = false;   // the view's touch was down last frame
+    int look_frames_ = 0;    // frames the stick has asked for the view in a row (a blip is not a touch)
+    const int* last_look_ = kLookLeft;
+    int look_held_ = 0;      // frames the view's touch has been down (released early it reads as a tap: a shot)
     bool readback_ = false;  // the last frame's state was read back
 };
 

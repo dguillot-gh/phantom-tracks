@@ -254,13 +254,15 @@ static void test_look() {
     const Readback rb;
     ntr::VehicleIntent c;
     c.cam_dx = -3, c.cam_dy = 1;
-    t.step(c, rb, seq, look);
+    for (int i = 0; i < kLookStart; i++) t.step(c, rb, seq, look);  // (asked a few frames running: then it touches)
     CHECK(look.on && look.x == kLookLeft[0] && look.y == kLookLeft[1]);
     c.cam_dx = 0.1f, c.cam_dy = 4;
     t.step(c, rb, seq, look);
     CHECK(look.on && look.x == kLookDown[0] && look.y == kLookDown[1]);
-    c.cam_dy = 0.2f;
+    c.cam_dy = 0.2f;  // (let go early: the touch stays down for its minimum, at the last point)
     t.step(c, rb, seq, look);
+    CHECK(look.on && look.x == kLookDown[0] && look.y == kLookDown[1]);
+    for (int i = 0; i < kLookMinHold; i++) t.step(c, rb, seq, look);
     CHECK(!look.on);
     c.cam_dy = -2, c.gear_step = 1;
     t.step(c, rb, seq, look);  // (the drag queued first: no view this frame)
@@ -269,11 +271,54 @@ static void test_look() {
     Train u;
     ntr::VehicleIntent l;
     l.cam_dx = 5;
-    u.step(l, rb, s2, look);
+    for (int i = 0; i < kLookStart; i++) u.step(l, rb, s2, look);
+    CHECK(look.on);
     u.step(gear(+1), rb, s2, look);
     int x, y;
     CHECK(!s2.step(x, y));  // (lifted for a frame first)
     CHECK(s2.step(x, y) && x == kLeverX);
+}
+
+// The ship's tap guard, ported: a right-stick flick at the corner must not deliver the game's tap (a shot).
+// A blip shorter than kLookStart never touches at all, and a touch that does start is held to kLookMinHold
+// even if the stick is let go at once, so it reads as the view's drag, never a tap.
+static void test_look_tap_guard() {
+    const Readback rb;
+    for (const int blip : {1, kLookStart - 1}) {
+        Train t;
+        ntr::TouchSeq seq;
+        ntr::TouchPoint look;
+        ntr::VehicleIntent c;
+        c.cam_dx = 3;  // (a flick to the right corner)
+        for (int i = 0; i < blip; i++) {
+            t.step(c, rb, seq, look);
+            CHECK(!look.on);
+        }
+        c.cam_dx = 0;  // let go at once: nothing ever touched, so no tap was delivered
+        for (int i = 0; i < kLookMinHold + 2; i++) {
+            t.step(c, rb, seq, look);
+            CHECK(!look.on);
+        }
+    }
+    Train t;
+    ntr::TouchSeq seq;
+    ntr::TouchPoint look;
+    ntr::VehicleIntent c;
+    c.cam_dx = 3;
+    for (int i = 0; i < kLookStart; i++) t.step(c, rb, seq, look);
+    CHECK(look.on && look.x == kLookRight[0] && look.y == kLookRight[1]);
+    c.cam_dx = 0;  // (let go the moment it touched: held to the minimum all the same)
+    int held = 1;
+    for (int i = 0; i < kLookMinHold; i++) {
+        t.step(c, rb, seq, look);
+        if (look.on) {
+            held++;
+            CHECK(look.x == kLookRight[0] && look.y == kLookRight[1]);
+        }
+    }
+    CHECK(held == kLookMinHold);
+    t.step(c, rb, seq, look);
+    CHECK(!look.on);
 }
 
 // The view's left and right: the bottom corners, below the lever's box (drawn to y 156 at its edge) and its
@@ -290,7 +335,7 @@ static void test_look_clear_of_lever() {
         ntr::TouchPoint look;
         ntr::VehicleIntent c;
         c.cam_dx = -3;
-        t.step(c, rb, seq, look);
+        for (int i = 0; i < kLookStart; i++) t.step(c, rb, seq, look);
         CHECK(look.on && look.x == 4 && look.y == 165);
         c.cam_dx = 3;
         t.step(c, rb, seq, look);
@@ -427,6 +472,8 @@ static void test_control_at() {
     for (const bool left : {false, true}) {
         const auto at = [&](int x, int y, bool sw = false) { return control_at(left ? 255 - x : x, y, left, sw); };
         for (int y : kNotchY) CHECK(at(kLeverX, y) && at(209, y) && at(253, y));  // (all of the lever the game takes)
+        CHECK(!at(208, kNotchY[1]) && !at(206, kNotchY[1]));  // (beside the lever is the cannon's now, not a grab)
+        CHECK(at(222, 40) && at(246, 40) && !at(221, 40) && !at(247, 40));  // (the cord, exactly where the game takes it)
         CHECK(at(kCordX, kCordTopY) && at(kCordX, kCordPulledY) && at(kRouteX, kRouteY) && at(kMenuX, kMenuY));
         CHECK(at(kSwitchLeftX, kSwitchY, true) && at(kSwitchRightX, kSwitchY, true) && !at(kSwitchLeftX, kSwitchY));
         CHECK(!at(128, 80) && !at(20, 100) && !at(20, 40));  // (the view, the other side's too)
@@ -444,6 +491,7 @@ int main() {
     test_whistle();
     test_tap();
     test_look();
+    test_look_tap_guard();
     test_look_clear_of_lever();
     test_read();
     test_overhaul();
