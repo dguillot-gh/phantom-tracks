@@ -33,7 +33,7 @@ struct Memory {
 
 static void test_route() {
     const Addresses usa = addresses_for("AZEE");
-    CHECK(usa.known() && !addresses_for("AZEP").known() && !addresses_for("AZEJ").known());
+    CHECK(usa.known() && addresses_for("AZEP").known() && addresses_for("AZEP").route == usa.route + 0x80 && !addresses_for("AZEJ").known());
     // As the game has it (a save at sea: 15 points, on the way to the second).
     Memory mem;
     CHECK(!read_route(usa, mem.peek).ok);
@@ -380,8 +380,8 @@ static void test_calls() {
     for (uint32_t call = 0; call < 40; call++) n += routine(call);
     CHECK(n == 5 && routine(24) && routine(28) && routine(29) && routine(30) && routine(31));
     CHECK(!routine(25) && !routine(26) && !routine(23) && !routine(0));  // (a hazard, an enemy, a hit)
-    CHECK(left_out(true, false, false));
-    CHECK(!left_out(false, false, false) && !left_out(true, true, false) && !left_out(true, false, true));
+    CHECK(left_out(true, false));
+    CHECK(!left_out(false, false) && !left_out(true, true));
 }
 
 int main() {

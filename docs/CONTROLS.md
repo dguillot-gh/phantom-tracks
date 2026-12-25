@@ -116,10 +116,10 @@ is drawn for you; so it is when you tap the icon yourself. The fight goes on whi
 blow can still break it off. With Lock-on on too, a quick tap of LT draws and LT held locks on. LT does nothing here if you mapped it to a DS button, nor R if you gave it another job.
 
 Phantom Hourglass only: in the Temple of the Ocean King lobby, L goes to the next checkpoint floor and R back.
-Free camera (off by default, USA only, both games) puts the camera on the right stick on land: all the way round
+Free camera (off by default, both games; in Spirit Tracks the USA release only) puts the camera on the right stick on land: all the way round
 outdoors, 45 degrees either way in temples and other rooms built for the DS's own view. It needs a controller.
 In Spirit Tracks a scene or a conversation shows the game's own view, and the train's camera is not touched.
-The Adventure menu (on by default, USA only; Controls > Adventure menu) replaces the game's Menu: Start (Enter), a
+The Adventure menu (on by default, in Spirit Tracks on the USA release only; Controls > Adventure menu) replaces the game's Menu: Start (Enter), a
 click or tap on the Menu button, V, or D-pad Up on a gamepad opens one menu with Items, Collection,
 Map, Sea Chart (Rail Map in Spirit Tracks), Fast Travel and Save tabs, and Select or the Menu bar's Collection opens it on Collection. L and R change tabs, the D-pad or the stick moves, A puts an item in hand or
 opens the game's map, chart, Cyclone Slate or save screen, and B, Start, Select, V or the phone's Back closes it.
@@ -208,7 +208,7 @@ with the mouse you can click a target anywhere in the picture.
 | Potions | The quick wheel, the Adventure menu, or pointer or mouse |
 | Anything else | Pointer or mouse |
 
-### The quick wheel (on foot, USA releases)
+### The quick wheel (on foot; Spirit Tracks: the USA release)
 
 A ring of the items and potions Link has, with the game's own pictures. What he does not have yet is not there. The
 game waits while it is open. In Spirit Tracks the Spirit Flute is on it too: taking it brings the flute out.
@@ -237,7 +237,7 @@ screen, which is answered for you. "Saved!" shows once it is done.
 Quit, under it, asks "Quit the game?" and leaves as Quit in the main menu does: Continue brings you back to that
 moment. The question starts on Cancel.
 
-### Fast travel (USA releases)
+### Fast travel (Spirit Tracks: the USA release)
 
 The Adventure menu's Fast Travel tab takes you to the places you have already opened in the game. Pick one with the
 D-pad, the stick or a tap, and press A (or tap it again). The others show as ???.
@@ -273,7 +273,7 @@ With Lock-on on as well, a tap of LT swaps and holding it locks Link on; Gongoro
 
 ## Phantom Hourglass: the ship
 
-With Free sailing on (Game menu, USA release only), the ship goes where you point the left stick. Go sets off without
+With Free sailing on (Game menu), the ship goes where you point the left stick. Go sets off without
 drawing a route: the chart comes up for a moment, then the ship is yours. Let go of the stick and it holds its course.
 The view comes round behind it. Land, rocks, enemies, cyclones and harbours work as they always have, and the ship
 sails on by itself into the next sea.

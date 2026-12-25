@@ -445,7 +445,7 @@ struct Settings {
     bool fishing_assist = false;  // A held plays the hooked fish (ph_minigames.hpp)
     bool auto_hourglass = false;  // the Phantom Sphere's drawing, by itself (ph_sphere.hpp)
     bool goron_direct = false;    // Gongoron on buttons: LT or R swaps, B rolls at an enemy (gongoron_ph.hpp)
-    bool free_sailing = true;     // PH enhancement: free sailing (ph_sailing.hpp; USA only)
+    bool free_sailing = true;     // PH enhancement: free sailing (ph_sailing.hpp)
     bool sailing_calls = false;   // Linebeck's sailing calls with it on (ph_sea_calls.hpp)
     bool free_cam = false;        // PH enhancement: free land camera
     bool adventure_menu = true;  // PH enhancement: one menu with tabs (ph_adventure.hpp)
@@ -1090,7 +1090,7 @@ public:
 
     void attach(ntr::Runtime* rt) { rt_ = rt; }
     void set_clock(int start, int chosen) { clock_live_ = start != ntr::Runtime::kClockLeft, clock_chosen_ = chosen; }
-    // The course's map files' objects (ph_mapobj.hpp), read from the ROM once at start (the USA release only).
+    // The course's map files' objects (ph_mapobj.hpp), read from the ROM once at start.
     void set_map_library(ph::mapobj::Library lib) { maplib_ = std::move(lib), types_.set_library(&maplib_); }
     // Continue: load the resume state as soon as the game runs. `resume`: write one when the app quits or goes to the
     // background (not in scripted test runs).
@@ -1352,10 +1352,10 @@ public:
         wheel_on_ = wheel_on;
         // Free sailing (ph_sailing.hpp): the left stick steers the ship, so the crosshair is the right stick's.
         // (not where the ship has a wheel to steer it by, the fog before the Ghost Ship)
-        const bool free_sea = at_sea && !wheel_seen && s_.free_sailing.load() && !s_.europe && ph::sailing::release_addresses().known();
+        const bool free_sea = at_sea && !wheel_seen && s_.free_sailing.load() && ph::sailing::release_addresses().known();
         // (the fight with the Ghost Ship steers itself; the crosshair is the same stick's as at sea)
         // (the Cannon Game: nothing to steer, so the right stick always, and the left one and the arrow keys as well)
-        const bool right_sight = free_sea || cannon_game || (ship_battle && s_.free_sailing.load() && !s_.europe);
+        const bool right_sight = free_sea || cannon_game || (ship_battle && s_.free_sailing.load());
         const bool sea_chart = free_sea && !boat_on && rt_->screen_swap() && (rt_->peek32(0x027E0C68 + 0x04) & 0xFF) == 0;
         float sight_x = 0.0f, sight_y = 0.0f;
         if (cannon_game && boat_on) {
@@ -1587,10 +1587,10 @@ public:
         // message's page (a tap on it: the same on every ROM). A finger or the mouse on the touch screen still comes
         // first.
         // The free camera (the Free camera setting, ph_freecam.hpp): in plain play on land the right stick turns the
-        // camera round Link instead of bringing up the pointer. The USA release's addresses: off on the Europe one.
+        // camera round Link instead of bringing up the pointer. Both releases.
         bool free_cam_steer = false;
         {
-            const bool enabled = (s_.free_cam.load() || script_cam_) && !s_.europe;
+            const bool enabled = s_.free_cam.load() || script_cam_;
             const char* course = ph::warp::course_name(ph::warp::current_course());
             const auto is = [course](const char* name) { return course && std::strcmp(course, name) == 0; };
             const bool on = enabled && rt_->peek32(ph::freecam::kGameMode) == 2 && !is("sea") && !is("boss_last2") &&
@@ -1628,13 +1628,13 @@ public:
             const ph::padhooks::Locked to{lock_.angle(), lock_.distance()};
             ph::padhooks::set_lock(lock_.on() ? &to : nullptr);
         }
-        // The action prompt and the Mercay number sign's "Read" (ph_prompt.hpp, ph_mapobj.hpp): the USA release's
-        // addresses, so nothing on the Europe one. The number sign is read whatever the setting; its drawing panel,
-        // a symbol door and the postman's slip get a guide while the controller's pointer is up.
+        // The action prompt and the Mercay number sign's "Read" (ph_prompt.hpp, ph_mapobj.hpp). The number sign is read
+        // whatever the setting; its drawing panel, a symbol door and the postman's slip get a guide while the controller's
+        // pointer is up.
         prompt_ = {};
         draw_panel_ = draw_spot == ph::assist::DrawSpot::Sign ? 2 : draw_spot == ph::assist::DrawSpot::Door ? 1 : 0;
         link_seen_ = false;
-        if (!s_.europe) {
+        {
             const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
             types_.frame(peek);
             ph::padhooks::set_map_types(&types_);  // (A's map-object stage reads them from the game's side)
@@ -1728,8 +1728,8 @@ public:
         {
             const bool look = buttons_on && s_.choice_select.load();
             // (at sea: the deck is told by its sprites, above; the adventure menu: the Menu bar's Collection)
-            // (the pause screen's HD buttons: HD text on, the USA release, in play - its stripes are sprites)
-            const bool pause_look = ph::hd_text_enabled() && !s_.europe && rt_->peek32(ph::freecam::kGameMode) == 2;
+            // (the pause screen's HD buttons: HD text on, in play - its stripes are sprites)
+            const bool pause_look = ph::hd_text_enabled() && rt_->peek32(ph::freecam::kGameMode) == 2;
             ph::set_touch_objs(look || pointer_on || picture || at_sea || ship_battle || cannon_game || fishing_on_ || s_.adventure_ready.load() || wheel_free_ || pause_look || cutscene || talk_page || talk_screen_);
             sea_objs_ = at_sea || ship_battle || cannon_game;
             {
@@ -1742,7 +1742,7 @@ public:
                     const bool title = course && std::strcmp(course, "demo_title") == 0;
                     std::vector<ph::TextBox> boxes;  // ("Save your progress?": the game's message box, kept clear)
                     ph::text_boxes(1, boxes);
-                    paused = boxes.empty() && ph::pause::paused(2, title, rt_->peek32(ph::pause::kFlagUsa), objs);
+                    paused = boxes.empty() && ph::pause::paused(2, title, rt_->peek32(s_.europe ? ph::pause::kFlagEurope : ph::pause::kFlagUsa), objs);
                 }
                 // (on after it has stayed up a few frames: between the game's questions and on the way back to play
                 // the stripes stay a frame or four with no message box, and the buttons would flash)
@@ -2234,9 +2234,9 @@ public:
         ntr::set_mic_shout(shout);  // (a shout comes first: the engine plays nothing else with it)
         // (developer: where Link is, for the debug overlay and the warp; dev_menu.hpp)
         ntr::game::dev_tools()->frame([this](uint32_t a) { return rt_->peek32(a); });
-        // Faster sailing (the Sailing speed setting) and the rumble when Link is hurt (ph_assist.hpp): the USA
-        // release's addresses, so not on the Europe release. Sailing: the ship's lever on the touch screen.
-        if (!s_.europe) {
+        // Faster sailing (the Sailing speed setting) and the rumble when Link is hurt (ph_assist.hpp; the
+        // same addresses in both releases). Sailing: the ship's lever on the touch screen.
+        {
             const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
             sail_.step(boat_rb.valid && boat_rb.lever && !reverse_.on(), ph::assist::sail_percent(s_.sail_speed.load()), peek,
                        [this](uint32_t a, uint32_t v) { return rt_->poke32(a, v); });
@@ -2255,8 +2255,8 @@ public:
         s_.floor_picker = link_free && !cutscene && !message;  // (its text: not on the stairs, nor in the hourglass's scene)
         // The quick wheel (quick_wheel.hpp): on foot, a controller's own D-pad Down or F on the keyboard opens it (a finger
         // held on the game's own button, below, too); Left / Right on that D-pad take the item before or after without it
-        // (the D-pad quick-cycle setting). Never the stick or the keys that walk, nor where the D-pad is a selector's. The
-        // USA release only (its addresses). It opens after this frame's input, and the game waits meanwhile (wheel_run()).
+        // (the D-pad quick-cycle setting). Never the stick or the keys that walk, nor where the D-pad is a selector's.
+        // It opens after this frame's input, and the game waits meanwhile (wheel_run()).
         // Nor in a mini-game: fishing's D-pad pulls and eases the line, though Link counts as walking there.
         const bool minigame = ph::minigames::menus_closed(ph::warp::current_course(), ph::warp::current_map(),
                                                           ph::aim::bow_in_hand([this](uint32_t a) { return rt_->peek32(a); }));
@@ -2266,7 +2266,7 @@ public:
             wheel_last_dpad_ = pad_dpad;
             const bool key = live && s_.wheel_key.load(), key_down = key && !wheel_last_key_;
             wheel_last_key_ = key;
-            wheel_free_ = pad_play && gl_ && !s_.europe && !save_flow_.active() && !errand_.active() &&
+            wheel_free_ = pad_play && gl_ && !save_flow_.active() && !errand_.active() &&
                           !(overlay_held & ntr::KeySelect) && walking && !minigame && !pointing && !seq_busy &&
                           !choice_.active && !menu_.active && !shop_.active && !ph::padhooks::holding_block() &&
                           !ph::padhooks::holding_lever() && rt_->peek32(ph::adventure::kGameModeId) == 2;
@@ -2331,7 +2331,7 @@ public:
                 sea_a_held_ = true;  // (nor does the A that answered fire the cannon)
             }
         }
-        // The adventure menu (ph_adventure.hpp): with its setting on (the USA release), where the game's own Menu bar
+        // The adventure menu (ph_adventure.hpp): with its setting on, where the game's own Menu bar
         // is the player's - Link free on land, or the ship at sea; no scene, conversation, item held ready, shop or
         // touch sequence. Start opens it at the tab it was last on, Select (the game's own check: ph_pad_hooks.cpp)
         // and a tap on the Menu bar's Collection on the Collection; the game does not see them. It opens below, after
@@ -2341,7 +2341,7 @@ public:
             namespace adv = ph::adventure;
             // (the buttons held as it closed: not the game's until let go - B would swing the sword, Start open it again)
             adv_hold_.step(held, pressed);
-            const bool can = s_.adventure_menu.load() && gl_ && s_.adventure_art.ok() && !s_.europe &&
+            const bool can = s_.adventure_menu.load() && gl_ && s_.adventure_art.ok() &&
                              (link_free || boat_on) && !minigame && !cutscene && !message && !item && !aiming &&
                              !seq_busy && !shop_.active && !ph::padhooks::holding_block() && !ph::padhooks::holding_lever() &&
                              rt_->peek32(adv::kGameModeId) == 2 && ph::warp::current_course() >= 0;
@@ -4868,8 +4868,8 @@ int SDLCALL game_thread(void* p) {
 #endif
     }
     // The action prompt's map objects (ph_mapobj.hpp): each course's map files' object lists, read from the ROM once
-    // (only their types and tiles are kept). The USA release only: its addresses.
-    if (!a->shared->europe && !a->rom.empty()) {
+    // (only their types and tiles are kept).
+    if (!a->rom.empty()) {
         try {
             const ntr::Rom r = ntr::Rom::from_bytes(a->rom);
             std::vector<std::string> paths;
@@ -5973,7 +5973,7 @@ int main(int argc, char** argv) {
     // The menu's pictures and the action prompt's bubble, from this ROM (nothing of the game's art is in the program:
     // rom_art.hpp).
     shared.menu_pictures = ntr::menu_pictures(rom, ntr::MenuGame::PhantomHourglass);
-    if (!is_europe) shared.adventure_art.build(rom);  // (the USA release's file names and Select check)
+    shared.adventure_art.build(rom);  // (the same files in both releases)
 #ifndef __ANDROID__
     shared.rom_name = std::string(known->region ? known->region : "") + " (" + known->game_code + ")";
 #endif
@@ -7374,7 +7374,7 @@ int main(int argc, char** argv) {
         shared.auto_hourglass = settings.auto_hourglass;
         shared.goron_direct = settings.goron_direct;
         shared.free_sailing = settings.free_sailing;
-        ph::seacalls::set_quiet(ph::seacalls::left_out(settings.free_sailing, is_europe, settings.sailing_calls));
+        ph::seacalls::set_quiet(ph::seacalls::left_out(settings.free_sailing, settings.sailing_calls));
         shared.sail_speed = settings.sail_speed;
         shared.free_cam = settings.free_cam;
         shared.adventure_menu = settings.adventure_menu;

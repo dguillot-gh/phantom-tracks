@@ -63,3 +63,68 @@ main 020296e0 instead ph_text_draw_char        # NNS_G2dCharCanvasDrawChar
 main 0203e1b0 before  ph_text_obj_draw         # UnkStruct_0203dae0::Draw
 ov000 020d1324 instead ph_text_sea_draw =e92d4078  # a message over the sea chart: its bubble and words
 main 020249dc before  ph_text_oam_flush        # NNS_G2dApplyOamManagerToProxy
+
+# The USA release's own improvements (free camera, adventure menu, fast travel), at this release's addresses: found by
+# lining up both releases' functions.txt (sizes, in order), each instruction checked against the Europe ROM.
+# The free camera (frontend/src/ph_freecam.cpp; LinkFarore's PH-PC-Recomp hle.txt): the camera's update has placed it.
+ov000 020870a0 after  ph_camera_update          # camera: update (runs its active controller)
+# The game's own camera code works from the position the game gave the camera, not the free camera's: its step, its update,
+# and a change of its controller.
+ov000 02086da8 at     ph_freecam_restore =e92d4038      # camera: step: push {r3-r5, lr}
+ov000 020870a0 at     ph_freecam_restore =e92d4008      # camera: update: push {r3, lr}
+ov000 02087b78 at     ph_freecam_restore =e92d40f8      # camera: another controller starts: push {r3-r7, lr}
+ov000 020876bc at     ph_freecam_restore =e92d47f0      # ...with a blend from where the camera is: push {r4-r10, lr}
+ov000 02087850 at     ph_freecam_restore =e92d47f0      # ...and back
+ov000 020b7c04 at     ph_freecam_touch_angle =e1d052f6  # PlayerControl::func_ov000_020b7924: ldrsh r5, [r0, #0x26] (the camera's angle)
+main  0202b9a0 at     ph_freecam_point_angle =e1d002f6  # func_0202b8f8 (a touch on a point of the world?): ldrsh r0, [r0, #0x26]
+main  0202b9b0 at     ph_freecam_point_angle =e1d002f6  # ...and again, for the area's other corner
+ov000 020b0de8 after  ph_freecam_aim           # PlayerControl::func_ov00_020b0de8(Vec3p*): an item's aim, from the touch screen's middle
+# What else reads the camera's angle (ldrsh rD, [rB, #0x26]): the hook's name has rB and rD.
+ov000 020ba9b4 at     ph_freecam_angle_1_1 =e1d112f6  # ActorNaviBase::vfunc_bc: where the fairy hovers
+ov000 020ce9a8 at     ph_freecam_angle_0_0 =e1d002f6  # a sound's place, left to right
+ov024 021785f0 at     ph_freecam_angle_0_1 =e1d012f6  # PlayerControl::func_ov024_02178348: where the hammer aims
+# (overlay 15: effects and actors that face the camera)
+ov015 02121c84 at     ph_freecam_angle_0_0 =e1d002f6
+ov015 02122568 at     ph_freecam_angle_0_0 =e1d002f6
+ov015 021309ac at     ph_freecam_angle_3_5 =e1d352f6
+ov015 02135a38 at     ph_freecam_angle_0_0 =e1d002f6
+ov015 021362c4 at     ph_freecam_angle_0_0 =e1d002f6
+ov015 0214a214 at     ph_freecam_angle_1_1 =e1d112f6
+ov015 0214a570 at     ph_freecam_angle_1_1 =e1d112f6
+ov015 0214abd4 at     ph_freecam_angle_0_0 =e1d002f6
+ov015 0214b0b4 at     ph_freecam_angle_1_1 =e1d112f6
+ov015 02151c1c at     ph_freecam_angle_0_0 =e1d002f6
+ov015 0215e16c at     ph_freecam_angle_0_4 =e1d042f6
+ov015 02165588 at     ph_freecam_angle_1_4 =e1d142f6
+ov015 02166d84 at     ph_freecam_angle_0_0 =e1d002f6
+ov015 0217515c at     ph_freecam_angle_1_1 =e1d112f6
+ov015 021856fc at     ph_freecam_angle_1_1 =e1d112f6
+# The stylus's way on the screen, next to a direction of the world.
+ov000 020b0c9c at     ph_freecam_screen_angle =e59d1038  # PlayerControl::func_ov00_020b0b0c: a sword swing's direction, a fast one: ldr r1, [sp, #0x38]
+ov000 020b0ce4 at     ph_freecam_screen_angle =e1d6e0f0  # ...and a slow one: ldrsh lr, [r6]
+ov005 0210ef88 at     ph_freecam_screen_angle =e1a00800  # LinkStateDamage: rubbing to get free: mov r0, r0, lsl #16
+ov000 020b0778 at     ph_freecam_grab_angle =e92d43f8    # PlayerControl::func_ov00_020b0778: a touch beside a thing Link holds: push {r3-r9, lr}
+# A D-pad patched ROM (StraDaMa's patch; ph_pad_hooks.hpp, patch_takes_over): while Button actions are on, the game
+# reads its buttons as a clean dump does. The patch moves Link at the hooks above (each does that instruction's own
+# work, so the patch's call there is skipped) and also changes these: its Select + D-pad screens (ov009, ov014) and
+# reading the buttons on every frame (main). Each hook does the clean ROM's instruction (on a clean ROM: the same work).
+main  0202adf4 instead ph_keys_read             # UnkStruct_027e05f8::func_0202adf4 (no new presses on a skipped frame)
+ov009 0211b1b0 at      ph_keys_screens_load     # ldrh r2, [r0, #2]     (the patch: ldrh r2, [r0])
+ov009 0211b1b4 at      ph_keys_screens_down     # tst r2, #0x82          (the patch: bl, Select + Down)
+ov009 0211b294 at      ph_keys_screens_left     # tst r2, #0x820         (the patch: bl, Select + Left)
+ov009 0211b330 at      ph_keys_collection_load  # ldrh r0, [r0, #2]     (the patch: ldrh r0, [r0])
+ov009 0211b334 at      ph_keys_collection       # tst r0, #4; beq        (the patch: bl, Select + Up held; bne)
+ov014 021441ec at      ph_keys_screens2_load    # ldrh r0, [r0, #2]     (the patch: ldrh r2, [r0])
+ov014 021441f0 at      ph_keys_screens2_right   # tst r0, #0x11          (the patch: bl, Select + Right)
+# Fast travel (frontend/src/ph_fast_travel.hpp): the Cyclone Slate's object, seen as it updates, and the frog it read
+# from the symbol drawn, about to be stored (r8): the one chosen in the menu while its warp is on, nothing otherwise.
+ov015 0217e64c before ph_slate_update =e92d4070  # the Slate's update: push {r4-r6, lr}
+ov015 0217ecf0 at     ph_slate_frog   =e584801c  # its reading state: str r8, [r4, #0x1c]
+
+# The fog of the north-west sea (frontend/src/ph_fog.hpp): its count of the gates the ship crosses sees the whole way
+# sailed, with Faster sailing and backing up too.
+ov015 0214f9d4 before ph_fog_before =e92d4ff8    # the count: push {r3-r11, lr}
+ov015 0214f9d4 after  ph_fog_after
+
+# Linebeck's sailing calls (frontend/src/ph_sea_calls.hpp): "Hard turn to port!" and such, by their number.
+ov015 02185a70 instead ph_sea_call =e92d4038    # push {r3-r5, lr}

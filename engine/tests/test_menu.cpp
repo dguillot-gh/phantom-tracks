@@ -534,24 +534,19 @@ void carried_rows() {
     CHECK(choose_row(kRowButtonIcons, 0, s) == MenuResult::Changed && !s.button_icons);
     for (int id : {int(kRowFreeCam), int(kRowAdventureMenu), int(kRowActionPrompt)})
         CHECK(find(s, id)->usable() && find(s, id)->chosen == 1);
-    // ...and on the Europe release: normal sailing, no free camera, no action prompt (the USA addresses); the settings
-    // are kept for a USA ROM. The sea camera, rumble and button names work on both.
+    // ...and the same on the Europe release.
     s.europe = true;
-    {
-        const MenuRow* r = find(s, kRowSailSpeed);
-        CHECK(r && r->chosen == 0 && r->enabled[0] && !r->enabled[1] && !r->enabled[2]);
-        for (int id : {int(kRowFreeCam), int(kRowAdventureMenu), int(kRowActionPrompt)}) {
-            const MenuRow* t = find(s, id);
-            CHECK(t && !t->usable() && t->chosen == 0);
-        }
-        for (int id : {int(kRowSeaCam), int(kRowRumble), int(kRowButtonText)}) CHECK(find(s, id)->usable());
-    }
-    CHECK(choose_row(kRowSailSpeed, 1, s) == MenuResult::None && s.sail_speed == 2);
-    CHECK(!find(s, kRowSailingCalls)->usable() && find(s, kRowSailingCalls)->chosen == 1);
-    CHECK(choose_row(kRowFreeCam, 1, s) == MenuResult::None);
-    CHECK(choose_row(kRowAdventureMenu, 1, s) == MenuResult::None);
+    CHECK(find(s, kRowSailSpeed)->chosen == 2 && find(s, kRowFreeSailing)->usable());
+    for (int id : {int(kRowFreeCam), int(kRowAdventureMenu), int(kRowActionPrompt)})
+        CHECK(find(s, id)->usable() && find(s, id)->chosen == 1);
+    for (int id : {int(kRowSeaCam), int(kRowRumble), int(kRowButtonText)}) CHECK(find(s, id)->usable());
+    CHECK(choose_row(kRowSailSpeed, 1, s) == MenuResult::Changed && s.sail_speed == 1);
     CHECK(choose_row(kRowSailSpeed, 0, s) == MenuResult::Changed && s.sail_speed == 0);
     CHECK(choose_row(kRowFreeCam, 0, s) == MenuResult::Changed && !s.free_cam);
+    // (Spirit Tracks' Europe release: neither of the two)
+    s.game = MenuGame::SpiritTracks;
+    for (int id : {int(kRowFreeCam), int(kRowAdventureMenu)}) CHECK(!find(s, id)->usable());
+    s.game = MenuGame::PhantomHourglass;
     s.europe = false;
 
     // Linebeck's sailing calls: off with Free sailing; without it always on, and what was chosen is kept.

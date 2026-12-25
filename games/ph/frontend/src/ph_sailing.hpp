@@ -1,4 +1,4 @@
-// Free sailing (the "Free sailing" setting; the USA release): the ship goes where the stick points, with no route drawn
+// Free sailing (the "Free sailing" setting): the ship goes where the stick points, with no route drawn
 // on the sea chart first.
 //
 // The game's ship only ever follows a route, and it stays that way: the route is rewritten a little ahead of the ship
@@ -55,7 +55,7 @@ struct Addresses {
     uint32_t player_angle = 0;  // the ship's heading (16 bits)
     bool known() const { return player_pos && route; }
 };
-Addresses addresses_for(const std::string& game_code);  // (known for "AZEE" alone)
+Addresses addresses_for(const std::string& game_code);  // ("AZEE" and "AZEP")
 void set_release(const std::string& game_code);
 const Addresses& release_addresses();
 

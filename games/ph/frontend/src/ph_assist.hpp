@@ -5,7 +5,7 @@
 //
 // Ported from LinkFarore's PH-PC-Recomp (commit 4797c2a): runtime/src/assist.c sail_boost and the map opened in a
 // conversation (assist_frame), and runtime/src/frontend_sdl.c rumble_frame's hearts. The sailing and hearts addresses
-// are its, for the USA release (AZEE); the Europe release's are not known, so main.cpp runs neither there. MapInTalk
+// are its (DTCM: the same in both releases). MapInTalk
 // reads no address of its own (main.cpp gives it the conversation and the screens).
 #pragma once
 

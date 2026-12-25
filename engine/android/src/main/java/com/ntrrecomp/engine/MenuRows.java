@@ -109,7 +109,7 @@ final class MenuRows {
                         + "right stick looks around. On the "
                         + "touch screen the ship is the game's own. On foot nothing changes.", false, PH, "");
         add("ship.sail_speed", GAME, MAIN, "", "Sailing speed", CHOICE,
-                "How fast the ship sails: 1.5 or 2 times its own speed (USA release; normal speed on a Europe ROM).",
+                "How fast the ship sails: 1.5 or 2 times its own speed.",
                 false, PH, "");
         add("ship.sea_camera", GAME, MAIN, "", "Sea camera", CHOICE,
                 "Which way the camera turns at sea. (The field's Free camera is under Controls.)", false, PH, "");
@@ -123,8 +123,7 @@ final class MenuRows {
                 "Where Gongoron is with you: a tap of LT (R on a keyboard) swaps with him, and B rolls him at an enemy. "
                         + "No tap on his portrait needed.", false, PH, "");
         add("ship.free_sailing", GAME, MAIN, "", "Free sailing", TOGGLE,
-                "Steer the ship directly at sea without drawing a route on the Sea Chart; hold Stop to back up (USA "
-                        + "release; classic route mode on a Europe ROM).", false, PH, "");
+                "Steer the ship directly at sea without drawing a route on the Sea Chart; hold Stop to back up.", false, PH, "");
         add("ship.sailing_calls", GAME, MAIN, "", "Linebeck's sailing calls", TOGGLE,
                 "\"Hard turn to port!\" and such while you steer. The story, warnings and hits are always heard. "
                         + "Always on without Free sailing.", false, PH, "");
@@ -246,9 +245,9 @@ final class MenuRows {
                 "Holding Start for 1.5 seconds opens this menu; a short press is Start as ever.");
         add("controls.adventure_menu", CONTROLS, MAIN, "", "Adventure menu", TOGGLE,
                 "The Menu button, Start, Select, V or a controller's D-pad up open one menu with tabs: items, collection, map, "
-                        + "chart/rail map and save (USA release).", false, BOTH_GAMES, "");
+                        + "chart/rail map and save.", false, BOTH_GAMES, "");
         add("controls.free_camera", CONTROLS, MAIN, "", "Free camera", TOGGLE,
-                "On foot, the right stick turns the camera around Link (a little in temples; USA release).", false,
+                "On foot, the right stick turns the camera around Link (a little in temples).", false,
                 BOTH_GAMES, "");
         add("controls.rumble", CONTROLS, MAIN, "", "Rumble", TOGGLE, "The controller rumbles when Link is hurt.",
                 false, PH, "");
