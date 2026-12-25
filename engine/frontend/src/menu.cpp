@@ -463,7 +463,7 @@ MenuResult Menu::activate(const MenuRow& r, MenuState& s) {
             popup_pick = std::max(r.chosen, 0);
             return MenuResult::None;
         case RowKind::Action:
-            if (r.danger) {
+            if (!r.confirm.empty()) {
                 modal = r.id;
                 modal_pick = 0;
                 return MenuResult::None;

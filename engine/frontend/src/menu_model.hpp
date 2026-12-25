@@ -217,8 +217,8 @@ struct MenuRow {
     std::string badge;          // "RESTART", "TEST", "SESSION", "PC" ("" : none)
     Applies applies = Applies::AtOnce;
     Kept kept = Kept::Settings;
-    bool danger = false;        // A asks first (a modal: Cancel is the default)
-    std::string confirm;        // the modal's question
+    bool danger = false;        // drawn in red (and it has a question, below)
+    std::string confirm;        // the modal's question: A asks it first, Cancel chosen (empty: A acts at once)
     std::string confirm_verb;   // its button ("Quit")
     bool usable() const { return reason.empty(); }
     bool focusable() const { return kind != RowKind::Info; }

@@ -131,12 +131,15 @@ void game_rows(const MenuState& s, std::vector<MenuRow>& out) {
                                     "al salir.")
                                : tr("Loads the moment you last quit (", "Carga el momento en que saliste (") +
                                      s.resume_time +
-                                     tr("). What you did since the last save state is lost.",
-                                        "). Lo que hiciste desde el último estado guardado se pierde."));
+                                     tr("). It asks first: what you did since then is lost.",
+                                        "). Pregunta antes: lo que hiciste desde entonces se pierde."));
         if (s.resume_time.empty())
             r.reason = tr("Nothing to continue yet: it is written when you quit.",
                           "Aún no hay nada para seguir: se guarda al salir.");
         else r.value = s.resume_time;
+        r.confirm = tr("Go back to the moment you last quit (", "¿Volver al momento en que saliste (") + s.resume_time +
+                    tr(")? What you did since then is lost.", ")? Lo que hiciste desde entonces se pierde.");
+        r.confirm_verb = tr("Load", "Cargar");
         out.push_back(std::move(r));
     }
     out.push_back(action(kRowReport, "game.report", tr("Report a bug", "Reportar un error"),
