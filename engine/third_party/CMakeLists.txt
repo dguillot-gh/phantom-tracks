@@ -236,6 +236,13 @@ ffcc_patch(gpu3d_gl_src GPU3D_OpenGL.cpp "    glDeleteBuffers(1, &ShaderConfigUB
 # down by heat the swap took 0.7 ms instead of 3.6 (Spirit Tracks' train, Single: 57.3 to 59.4 fps).
 ffcc_patch(gpu3d_gl_src GPU3D_OpenGL.cpp "    FfccDofDepthFresh = false; // ffcc patch\n}\n"
   "    FfccDofDepthFresh = false; // ffcc patch\n    glFlush(); // ffcc patch\n}\n")
+# A phone's tiled GPU reads what a framebuffer held back into its tile memory before it draws there, and writes everything
+# out after: at 4x and 120 pictures a second, gigabytes a second of nothing. The clear quad covers all of it, so what was there
+# is not needed; nor are the depth and the attributes after, when no edge or fog pass and no depth of field reads them.
+ffcc_patch(gpu3d_gl_src GPU3D_OpenGL.cpp "    // clear buffers\n    // TODO: check whether"
+  "    if (glInvalidateFramebuffer) // ph patch\n    {\n        const GLenum gone[3] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, GL_DEPTH_STENCIL_ATTACHMENT};\n        glInvalidateFramebuffer(GL_DRAW_FRAMEBUFFER, 3, gone);\n    }\n    // clear buffers\n    // TODO: check whether")
+ffcc_patch(gpu3d_gl_src GPU3D_OpenGL.cpp "    FfccDofBackTex = DepthBufferTex, FfccDofAlphaTex ="
+  "    if (glInvalidateFramebuffer && !(GPU3D.RenderDispCnt & 0x00A0) && !FfccTranslucentDepth) // ph patch\n    {\n        const GLenum gone[2] = {GL_COLOR_ATTACHMENT1, GL_DEPTH_STENCIL_ATTACHMENT};\n        glInvalidateFramebuffer(GL_DRAW_FRAMEBUFFER, 2, gone);\n    }\n    FfccDofBackTex = DepthBufferTex, FfccDofAlphaTex =")
 ffcc_write_patched(gpu3d_gl_src ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/GPU3D_OpenGL.cpp)
 
 # GPU_OpenGL.cpp: with FfccWideExtra set, the final output (both screens' layers) is (256 + 2 * extra) pixels wide: engine

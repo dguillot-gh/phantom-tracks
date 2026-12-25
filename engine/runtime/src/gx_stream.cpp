@@ -175,7 +175,10 @@ void Streams::on_vblank(bool flushed) {
     scene.capture = capture_seen_;
     scene.fade = fade_of(g_.GPU);
     capture_seen_ = false;
-    if (pairs_.b && (!have_prev_ || pairs_.b != prev_.entries.data() || pairs_.nb != prev_.entries.size())) pairs_ = {};
+    // (Known by where the newer scene's commands are: forgotten when that scene goes. At the display's rate the pair being
+    // shown is a scene behind, and is still shown after this one arrived.)
+    const auto cached = [&](const Scene& s) { return pairs_.b == s.entries.data() && pairs_.nb == s.entries.size(); };
+    if (pairs_.b && !(have_prev_ && cached(prev_)) && !(display_rate && have_older_ && cached(older_))) pairs_ = {};
     if (have_prev_) {
         if (probe) add_probe(prev_, scene);
         if (dump_at_vblank && scene.vblank >= dump_at_vblank) {

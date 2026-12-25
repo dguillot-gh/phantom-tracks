@@ -28,7 +28,7 @@ private:
     void release();
 
     int w_ = 0, h_ = 0;
-    uint32_t saved_3d_ = 0;   // the renderer's own 3D output, kept while the extra frame is drawn
+    uint32_t saved_3d_ = 0;   // the extra frame's own 3D output (or a copy of the renderer's, kept while it is drawn)
     uint32_t out_tex_ = 0;    // the composited screens
     uint32_t out_fb_ = 0;
     uint32_t read_fb_ = 0, draw_fb_ = 0;  // for copying 3D outputs

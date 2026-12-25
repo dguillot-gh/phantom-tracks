@@ -5,6 +5,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <utility>
 #include <vector>
 
@@ -139,7 +140,9 @@ struct Blend {
     size_t restored = 0;  // before half way: the older scene's chunks drawn (it alone had them)
     bool changed() const { return blended || dropped || restored; }
 };
-// Cached chunk breakdown and alignment for a pair of scenes (reused across sub-frame blends and consecutive scenes).
+// Cached chunk breakdown, alignment and plan for a pair of scenes (reused across sub-frame blends; the newer scene's
+// chunks also for the pair after it).
+struct Plan;
 struct Pairs {
     const Entry* a = nullptr;
     const Entry* b = nullptr;
@@ -147,6 +150,7 @@ struct Pairs {
     std::vector<Chunk> ca, cb;
     std::vector<std::pair<size_t, size_t>> pairs;
     std::vector<std::pair<size_t, size_t>> moved;  // the same thing drawn at another point of the stream
+    std::shared_ptr<Plan> plan;
 };
 Blend blend(const std::vector<Entry>& a, const std::vector<Entry>& b, std::vector<Entry>& out, int num, int den,
             Pairs* pairs = nullptr);
