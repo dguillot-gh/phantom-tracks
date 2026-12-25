@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "GPU3D.h"
+#include "gx_ahead.hpp"
 #include "gx_match.hpp"
 
 namespace ntr::gx {
@@ -35,6 +36,9 @@ struct Scene {
     int fade = 0;                  // how far the 3D's screen was faded to black or white then, 0..16 (fade_of)
     Registers regs;
 };
+
+// Runs `entries` from `scene`'s start state through `engine`, which is not the console's; its render list is the result.
+void replay_other(melonDS::GPU3D& engine, const Scene& scene, const std::vector<Entry>& entries);
 
 // How far engine A's screen (the 3D's) is faded to black or white, 0..16 (gx_stream.cpp).
 int fade_of(const melonDS::GPU& gpu);
@@ -86,6 +90,11 @@ public:
     // after a load show the loaded scene and are never blended with one from before it.
     void reset();
 
+    // Once the current frame's pictures are drawn: starts on the next frame's, on another thread (gx_ahead.hpp), for the
+    // same moments of it.
+    void prepare_next();
+    bool second_thread = true;  // (off: every picture is made when it is drawn, on the game thread)
+
     // Logs the statistics every 60 frames.
     void report(uint64_t frame);
 
@@ -107,11 +116,15 @@ private:
     // Whether scenes a and b (one after the other) can be blended for render_between().
     bool pair_ok(const Scene& a, bool have_a, const Scene& b) const;
     // Renders `a` blended towards `b` by t (0 to 1) with `render`, the real render list being `real`. 0 when it cannot.
-    uint32_t render_pair(const Scene& a, const Scene& b, double t, const Scene& real,
+    uint32_t render_pair(const Kept& a, const Kept& b, double t, const Scene& real,
                          const std::function<uint32_t()>& render);
     // Renders one scene with these commands (its own, or a blend).
     uint32_t render_scene(const Scene& scene, const std::vector<Entry>& entries, const Scene& real,
                           const std::function<uint32_t()>& render);
+    uint32_t render_whole(const Kept& scene, const Scene& real, const std::function<uint32_t()>& render);
+    // The same with a picture made in an engine of its own (ahead_).
+    uint32_t render_made(const Ahead::Picture& p, const std::function<uint32_t()>& render);
+    bool own_engine() const;  // pictures can be made so now: not with the seam camera, nor during a smooth cut
     uint32_t between(double x, const std::function<uint32_t()>& render);
     int drawn_ = 0;           // frames in a row whose pictures were all drawn here (steady())
     uint64_t drawn_at_ = 0;   // the last of them
@@ -123,7 +136,27 @@ private:
     melonDS::GPU3D& g_;
     // prev_: the latest scene (B); with display_rate, older_ the one before it (A) and oldest_ the one before that (Z);
     // before_ (what came before Z) is for render_dual().
-    Scene current_, prev_, older_, oldest_, before_;
+    // (Shared: the other thread may still be reading one the game has gone past.)
+    Scene current_;
+    Kept prev_ = none(), older_ = none(), oldest_ = none(), before_ = none();
+    static Kept none() { return std::make_shared<const Scene>(); }
+    // The pictures made ahead, and what the current frame's were asked for (between: its x; dual: its t).
+    Ahead ahead_;
+    std::vector<double> asked_;
+    bool asked_dual_ = false;
+    uint64_t asked_at_ = 0;    // the VBlank those were in
+    uint64_t planned_at_ = 0;  // the VBlank whose pictures were started
+    int found_ = 0, unused_ = 0, rest_ = 0;  // used this frame; frames in a row none was; frames left without any
+    void asked(double at, bool dual);
+    static Ahead::Want picture(const Kept& a, const Kept& b, double t);
+    // The picture between() makes for the moment `c` (Pacer) from the scenes there are now. False: not one of two scenes.
+    bool wanted_at(double c, Ahead::Want& out) const;
+    // A scene arrived: the pictures of this frame that had to wait for it are started too, while the first is drawn.
+    void prepare_more();
+    // A picture made for a moment this near (of Ahead::kDen a scene) is the same to the eye: a scene that arrives moves
+    // the clock that little (Pacer).
+    static constexpr int kNear = Ahead::kDen / 50;
+    uint64_t ahead_found_ = 0, ahead_made_ = 0;  // (statistics)
     std::vector<Scene> done_;
     bool have_prev_ = false, prev_flushed_ = false, have_older_ = false, have_oldest_ = false,
          have_before_ = false;
@@ -166,6 +199,7 @@ private:
     uint64_t diff_matrix_ = 0, diff_vertex_ = 0, diff_other_ = 0;  // of which changed
     uint64_t diff_projection_ = 0;                                  // of which in the projection matrix
     uint64_t chunk_entries_ = 0, chunk_matched_ = 0;                // in the other pairs
+    std::unique_ptr<melonDS::GPU3D> check_engine_;  // (--gx-check)
     int checked_ = 0, check_failed_ = 0;
     int interpolated_ = 0, not_interpolated_ = 0, cuts_ = 0, snapped_ = 0, held_ = 0;
     double replay_ms_ = 0;

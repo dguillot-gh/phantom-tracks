@@ -108,6 +108,37 @@ ffcc_patch(gpu3d_src GPU3D.cpp "    Polygon* poly = &CurPolygonRAM[NumPolygons++
   "    Polygon* poly = &CurPolygonRAM[NumPolygons++];\n    {   // ffcc patch: the union's key\n        const ptrdiff_t ffcc_at = poly - &PolygonRAM[0];\n        bool ffcc_cut = nverts != ffcc_n0;\n        for (int i = 0; i < nverts; i++) ffcc_cut = ffcc_cut || clippedvertices[i].Clipped;\n        if (ffcc_at >= 0 && ffcc_at < 4096) ffcc_poly_key[ffcc_at] = ffcc_key, ffcc_poly_clipped[ffcc_at] = ffcc_cut ? 1 : 0;\n    }\n")
 ffcc_patch(gpu3d_src GPU3D.cpp "        if (FlushRequest)\n        {\n            CurRAMBank = CurRAMBank?0:1;\n"
   "        if (FlushRequest)\n        {\n            if (ffcc_seam_build_half >= 0) ffcc_seam_build_half ^= 1; // ffcc patch: the union (the other screen's list next)\n            CurRAMBank = CurRAMBank?0:1;\n")
+# A second geometry engine (runtime/src/gx_ahead.hpp) replays scenes on another thread while the console's own (FfccGxLive)
+# runs: what the patches above keep outside the engine is the console's alone, and the other one has its own or does
+# without (it is not used with the seam camera).
+string(REPLACE "FfccGxReplaying" "FFCC_REPLAY" gpu3d_src "${gpu3d_src}")
+ffcc_patch(gpu3d_src GPU3D.cpp "bool FFCC_REPLAY = false;\n"
+  "bool FfccGxReplaying = false;\nGPU3D* FfccGxLive = nullptr;\nbool FfccOtherWide = false;\nint FfccOtherBase[2] = {0, 0}, FfccSceneBase[2] = {0, 0}, FfccOtherIris[2] = {0, 0};\nstatic int ffcc_other_iris_now[3] = {1, 0, 0};\n#define FFCC_OTHER (FfccGxLive && this != FfccGxLive)\n#define FFCC_REPLAY (FFCC_OTHER || FfccGxReplaying)\n")
+ffcc_patch(gpu3d_src GPU3D.cpp "#define FFCC_WIDE_ACTIVE (ffcc_wide_scene > 0 && ffcc_wide_block == 0)\n"
+  "#define FFCC_WIDE_ACTIVE (FFCC_OTHER ? FfccOtherWide : (ffcc_wide_scene > 0 && ffcc_wide_block == 0))\n")
+ffcc_patch(gpu3d_src GPU3D.cpp "static bool ffcc_subdividing = false;\n"
+  "static bool ffcc_subdividing_of[2] = {false, false};\n#define ffcc_subdividing ffcc_subdividing_of[FFCC_OTHER ? 1 : 0]\n")
+ffcc_patch(gpu3d_src GPU3D.cpp "ffcc_base_p = 0, ffcc_base_v = 0, " "")
+ffcc_patch(gpu3d_src GPU3D.cpp "added_p + 16 + ffcc_base_p + ffcc_base_p / 8 + 128 <= 2048"
+  "added_p + 16 + ffcc_base[0] + ffcc_base[0] / 8 + 128 <= 2048")
+ffcc_patch(gpu3d_src GPU3D.cpp "added_v + 54 + ffcc_base_v + ffcc_base_v / 8 + 384 <= 6144"
+  "added_v + 54 + ffcc_base[1] + ffcc_base[1] / 8 + 384 <= 6144")
+ffcc_patch(gpu3d_src GPU3D.cpp "ffcc_base_p = ffcc_last_p - ffcc_added_p;" "FfccSceneBase[0] = ffcc_last_p - ffcc_added_p;")
+ffcc_patch(gpu3d_src GPU3D.cpp "ffcc_base_v = ffcc_last_v - ffcc_added_v;" "FfccSceneBase[1] = ffcc_last_v - ffcc_added_v;")
+ffcc_patch(gpu3d_src GPU3D.cpp "    int& added_p = FFCC_REPLAY ?"
+  "    const int* ffcc_base = FFCC_OTHER ? FfccOtherBase : FfccSceneBase;\n    int& added_p = FFCC_REPLAY ?")
+ffcc_patch(gpu3d_src GPU3D.cpp "static int (&ph_iris_now)[3] = FfccIrisNow, &ph_iris_fill = FfccIrisNow[2];\n"
+  "#define ph_iris_now (FFCC_OTHER ? ffcc_other_iris_now : FfccIrisNow)\n#define ph_iris_fill ph_iris_now[2]\n")
+ffcc_patch(gpu3d_src GPU3D.cpp "FfccIris[0] = ph_iris ? ph_iris_now[0] : 0; FfccIris[1] = ph_iris ? ph_iris_now[1] : ph_shut ? 256 : 0;"
+  "int* const iris = FFCC_OTHER ? FfccOtherIris : FfccIris;\n                iris[0] = ph_iris ? ph_iris_now[0] : 0; iris[1] = ph_iris ? ph_iris_now[1] : ph_shut ? 256 : 0;")
+ffcc_patch(gpu3d_src GPU3D.cpp "void GPU3D::UpdateClipMatrix() noexcept\n{\n"
+  "void GPU3D::UpdateClipMatrix() noexcept\n{\n    if (FFCC_OTHER)\n    {\n        if (!ClipMatrixDirty) return;\n        ClipMatrixDirty = false;\n        memcpy(ClipMatrix, ProjMatrix, 16*4);\n        MatrixMult4x4(ClipMatrix, PosMatrix);\n        return;\n    }\n")
+ffcc_patch(gpu3d_src GPU3D.cpp "    if (ffcc_seam_k >= 0) ffcc_seam_vp_tail = 2; else if"
+  "    if (FFCC_OTHER) {} else if (ffcc_seam_k >= 0) ffcc_seam_vp_tail = 2; else if")
+ffcc_patch(gpu3d_src GPU3D.cpp "if (ffcc_seam_build_half >= 0) ffcc_seam_build_half ^= 1;"
+  "if (!FFCC_OTHER && ffcc_seam_build_half >= 0) ffcc_seam_build_half ^= 1;")
+ffcc_patch(gpu3d_src GPU3D.cpp "    {   // ffcc patch: the union's key\n"
+  "    if (!FFCC_OTHER) {   // ffcc patch: the union's key\n")
 ffcc_write_patched(gpu3d_src ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/GPU3D.cpp)
 
 # GPU3D_OpenGL.cpp: with FfccWideExtra set, the 3D texture is (256 + 2 * extra) pixels wide (a widescreen picture; the

@@ -12,6 +12,14 @@ extern void (*FfccGxVBlankHook)(void* context, bool flushed);
 extern void* FfccGxCommandHookContext;  // passed to both hooks
 // While set, the geometry engine raises no GX FIFO interrupts or DMA requests (commands fed to it by the runtime).
 extern bool FfccGxReplaying;
+// The console's own geometry engine. Any other one (gx_ahead.hpp) replays scenes on another thread meanwhile, and keeps to
+// its own: it touches nothing of the console's, and reads these, set before it starts: whether its scenes are widened, and
+// what the previous scene used of polygon and vertex RAM (FfccSceneBase, for FfccStableUV). FfccOtherIris: FfccIris of the
+// scene it replayed.
+class GPU3D;
+extern GPU3D* FfccGxLive;
+extern bool FfccOtherWide;
+extern int FfccOtherBase[2], FfccSceneBase[2], FfccOtherIris[2];
 // Widescreen: extra pixels on each side of the top screen's picture, at 1x (0 = 4:3). The geometry engine widens a
 // full-screen viewport by it, and the OpenGL renderer's 3D texture, engine A's 2D (sprites, composite) and the final
 // output follow (with the 256 DS pixels in the middle). Set before the renderer is made.

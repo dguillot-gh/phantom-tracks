@@ -9,6 +9,8 @@
 
 #include "GPU.h"
 #include "gx_hook.hpp"
+#include "ntr/seam_camera.h"
+#include "ntr/seam_union.h"
 #include "runtime_internal.hpp"
 
 namespace ntr::gx {
@@ -43,6 +45,14 @@ void load_state(GPU3D& g, const std::vector<uint8_t>& in) {
     const auto [tb, tn] = tail(g);
     std::memcpy(hb, in.data(), hn);
     std::memcpy(tb, in.data() + hn, tn);
+}
+
+// Pointers in a state are the console's engine's: another one takes its own.
+void own_pointers(GPU3D& g) {
+    g.CurVertexRAM = &g.VertexRAM[g.CurRAMBank ? 6144 : 0];
+    g.CurPolygonRAM = &g.PolygonRAM[g.CurRAMBank ? 2048 : 0];
+    g.LastStripPolygon = nullptr;  // (of a list begun before the scene: none)
+    g.ClipMatrixDirty = true;
 }
 
 Registers registers(const GPU3D& g) {
@@ -103,26 +113,47 @@ uint64_t hash_render_list(const GPU3D& g) {
 
 }  // namespace
 
+void replay_other(melonDS::GPU3D& g, const Scene& scene, const std::vector<Entry>& entries) {
+    load_state(g, scene.start);
+    own_pointers(g);
+    g.CmdFIFO.Clear();
+    g.CmdPIPE.Clear();
+    g.CmdStallQueue.Clear();
+    g.ExecParamCount = 0;
+    melonDS::FfccOtherIris[0] = melonDS::FfccOtherIris[1] = 0;
+    for (const Entry& e : entries) {
+        CmdEntry c{};
+        c.Command = e.op;
+        c.Param = e.param;
+        g.CmdPIPE.Write(c);
+        g.ExecuteCommand();
+    }
+    g.VBlank();
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Recording
 
-Streams::Streams(melonDS::GPU3D& gpu3d) : g_(gpu3d) {
+Streams::Streams(melonDS::GPU3D& gpu3d) : g_(gpu3d), ahead_(gpu3d) {
     const char* obj = reinterpret_cast<const char*>(&g_);
     const auto [hb, hn] = head(g_);
     const auto [tb, tn] = tail(g_);
     if (hb < obj || hb + hn != reinterpret_cast<const char*>(&g_.VertexRAM) ||
         reinterpret_cast<const char*>(&g_.PolygonRAM) + sizeof g_.PolygonRAM > tb || tb + tn > obj + sizeof g_)
         fatal("melonDS's GPU3D layout changed: update runtime/src/gx_stream.cpp");
+    melonDS::FfccGxLive = &g_;
     melonDS::FfccGxCommandHookContext = this;
     melonDS::FfccGxCommandHook = &Streams::command_hook;
     melonDS::FfccGxVBlankHook = &Streams::vblank_hook;
 }
 
 Streams::~Streams() {
+    ahead_.forget();
     if (restore_pending_) restore_real();
     melonDS::FfccGxCommandHook = nullptr;
     melonDS::FfccGxVBlankHook = nullptr;
     melonDS::FfccGxCommandHookContext = nullptr;
+    melonDS::FfccGxLive = nullptr;
     melonDS::FfccMaySkip3D = false;
 }
 
@@ -148,11 +179,11 @@ void Streams::on_command(uint8_t op, uint32_t param) {
 }
 
 void Streams::reset() {
+    ahead_.forget();
+    asked_.clear();
+    planned_at_ = 0;
     current_ = {};
-    prev_ = {};
-    older_ = {};
-    oldest_ = {};
-    before_ = {};
+    prev_ = older_ = oldest_ = before_ = none();
     done_.clear();
     have_prev_ = prev_flushed_ = have_older_ = have_oldest_ = have_before_ = false;
     capture_seen_ = false;
@@ -180,7 +211,7 @@ void Streams::on_vblank(bool flushed) {
         if (!flushed) restore_real();
         restore_pending_ = false;
         if (next_blend) {
-            replay(prev_, cut_.on ? viewed(later_blends_.front()) : later_blends_.front(), prev_);
+            replay(*prev_, cut_.on ? viewed(later_blends_.front()) : later_blends_.front(), *prev_);
             later_blends_.erase(later_blends_.begin());
             ++interpolated_;
         } else {
@@ -193,8 +224,8 @@ void Streams::on_vblank(bool flushed) {
         // No new scene this frame: the one shown is the last again, its camera still on the way from the old shot.
         // (The real scene was just put back above, so without this every other frame showed the game's camera.)
         if (!flushed && cut_.on && !display_rate && !restore_pending_ && have_prev_ && prev_flushed_ &&
-            !prev_.start.empty())
-            replay(prev_, viewed(prev_.entries), prev_);
+            !prev_->start.empty())
+            replay(*prev_, viewed(prev_->entries), *prev_);
         return;
     }
     Scene scene = std::move(done_.back());
@@ -209,18 +240,18 @@ void Streams::on_vblank(bool flushed) {
     // (Known by where the newer scene's commands are: forgotten when that scene goes. At the display's rate the pair being
     // shown is a scene behind, and is still shown after this one arrived.)
     const auto cached = [&](const Scene& s) { return pairs_.b == s.entries.data() && pairs_.nb == s.entries.size(); };
-    if (pairs_.b && !(have_prev_ && cached(prev_)) && !(display_rate && have_older_ && cached(older_))) pairs_ = {};
+    if (pairs_.b && !(have_prev_ && cached(*prev_)) && !(display_rate && have_older_ && cached(*older_))) pairs_ = {};
     if (have_prev_) {
-        if (probe) add_probe(prev_, scene);
+        if (probe) add_probe(*prev_, scene);
         if (dump_at_vblank && scene.vblank >= dump_at_vblank) {
-            dump(prev_, scene);
+            dump(*prev_, scene);
             dump_at_vblank = 0;
         }
         if (flushed && check && !scene.start.empty()) check_replay(scene);
         else {
-            if (flushed && smooth_cuts && !scene.start.empty()) check_cut(prev_, scene);
+            if (flushed && smooth_cuts && !scene.start.empty()) check_cut(*prev_, scene);
             if (flushed && interpolate && !scene.start.empty()) {
-                interpolate_scene(prev_, scene);
+                interpolate_scene(*prev_, scene);
                 if (!restore_pending_ && cut_.on) replay(scene, viewed(scene.entries), scene);
             } else if (flushed && cut_.on && !display_rate && !scene.start.empty()) {
                 replay(scene, viewed(scene.entries), scene);
@@ -228,21 +259,22 @@ void Streams::on_vblank(bool flushed) {
         }
     }
     if (!flushed && cut_.on && !display_rate && !restore_pending_ && have_prev_ && prev_flushed_ &&
-        !prev_.start.empty()) {
-        replay(prev_, viewed(prev_.entries), prev_);
+        !prev_->start.empty()) {
+        replay(*prev_, viewed(prev_->entries), *prev_);
     }
     if (display_rate) {
-        before_ = std::move(oldest_);
+        before_ = oldest_;
         have_before_ = have_oldest_;
-        oldest_ = std::move(older_);
+        oldest_ = older_;
         have_oldest_ = have_older_;
-        older_ = std::move(prev_);
+        older_ = prev_;
         have_older_ = have_prev_ && prev_flushed_;
         if (flushed) pacer_.arrived(scene.serial, scene.vblank);
     }
-    prev_ = std::move(scene);
+    prev_ = std::make_shared<const Scene>(std::move(scene));
     have_prev_ = true;
     prev_flushed_ = flushed;
+    prepare_more();
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -326,8 +358,12 @@ void Streams::check_replay(const Scene& scene) {
     restore_real();
     restore_pending_ = false;
     g_.RenderFrameIdentical = identical;
+    // (and in an engine that is not the console's, as the pictures between scenes are made)
+    if (!check_engine_) check_engine_ = std::make_unique<melonDS::GPU3D>(g_.GPU);
+    Ahead::set_other();
+    replay_other(*check_engine_, scene, scene.entries);
     ++checked_;
-    if (replayed != real) ++check_failed_;
+    if (replayed != real || hash_render_list(*check_engine_) != real) ++check_failed_;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -380,9 +416,47 @@ bool Streams::pair_ok(const Scene& a, bool have_a, const Scene& b) const {
     return b.vblank > a.vblank && gap <= 4 && blendable(a, b);
 }
 
-uint32_t Streams::render_pair(const Scene& a, const Scene& b, double t, const Scene& real,
+bool Streams::own_engine() const { return !cut_.on && ffcc_seam_k < 0 && !ffcc_seam_union; }
+
+uint32_t Streams::render_made(const Ahead::Picture& p, const std::function<uint32_t()>& render) {
+    if (!p.made) return 0;
+    const bool identical = g_.RenderFrameIdentical;
+    const uint32_t count = g_.RenderNumPolygons;
+    int iris[2];
+    std::copy_n(melonDS::FfccIris, 2, iris);
+    std::copy_n(g_.RenderPolygonRAM.begin(), p.count, real_list_.begin());
+    std::copy_n(p.list.begin(), p.count, g_.RenderPolygonRAM.begin());
+    std::copy_n(p.iris, 2, melonDS::FfccIris);
+    g_.RenderNumPolygons = p.count;
+    g_.RenderFrameIdentical = false;
+    const uint32_t out = render();
+    std::copy_n(real_list_.begin(), p.count, g_.RenderPolygonRAM.begin());
+    std::copy_n(iris, 2, melonDS::FfccIris);
+    g_.RenderNumPolygons = count;
+    g_.RenderFrameIdentical = identical;
+    return out;
+}
+
+uint32_t Streams::render_whole(const Kept& scene, const Scene& real, const std::function<uint32_t()>& render) {
+    if (own_engine()) return render_made(ahead_.make({nullptr, scene, 0}), render);
+    ahead_.forget();
+    return render_scene(*scene, scene->entries, real, render);
+}
+
+uint32_t Streams::render_pair(const Kept& from, const Kept& to, double t, const Scene& real,
                               const std::function<uint32_t()>& render) {
-    constexpr int kDen = 1 << 12;
+    if (own_engine()) {
+        const Ahead::Want want = picture(from, to, t);
+        const Ahead::Picture* p = planned_at_ == vblanks_ ? ahead_.find(want, kNear) : nullptr;
+        if (p) ++found_, ++ahead_found_;
+        else p = &ahead_.make(want), ++ahead_made_;
+        const uint32_t out = render_made(*p, render);
+        interpolated_ += out != 0;
+        return out;
+    }
+    ahead_.forget();
+    constexpr int kDen = Ahead::kDen;
+    const Scene &a = *from, &b = *to;
     std::vector<Entry> entries = b.entries;
     const Blend bl = blend(a.entries, b.entries, entries, int(std::clamp(t, 0.0, 1.0) * kDen), kDen, &pairs_);
     if (bl.cut || !bl.changed()) return 0;
@@ -402,17 +476,80 @@ uint32_t Streams::render_scene(const Scene& scene, const std::vector<Entry>& ent
     return out;
 }
 
+void Streams::asked(double at, bool dual) {
+    if (asked_at_ != vblanks_ || asked_dual_ != dual) asked_.clear();
+    asked_at_ = vblanks_, asked_dual_ = dual;
+    asked_.push_back(at);
+}
+
+Ahead::Want Streams::picture(const Kept& a, const Kept& b, double t) {
+    return {a, b, int(std::clamp(t, 0.0, 1.0) * Ahead::kDen)};
+}
+
+bool Streams::wanted_at(double c, Ahead::Want& out) const {
+    if (c >= double(prev_->serial) - 0.001 || !pair_ok(*older_, have_older_, *prev_)) return false;
+    if (c >= double(older_->serial)) return out = picture(older_, prev_, c - double(older_->serial)), true;
+    if (!pair_ok(*oldest_, have_oldest_, *older_)) return false;
+    return out = picture(oldest_, older_, c - double(oldest_->serial)), true;
+}
+
+void Streams::prepare_more() {
+    if (planned_at_ != vblanks_ || asked_dual_ || asked_at_ + 1 != vblanks_ || !have_older_ || !prev_flushed_ ||
+        !own_engine() || prev_->swap != older_->swap)
+        return;
+    Pacer clock = pacer_;
+    for (const double x : asked_) {
+        Ahead::Want w;
+        if (wanted_at(clock.shown(double(vblanks_) + x, prev_->serial), w)) ahead_.add(w, kNear);
+    }
+}
+
+void Streams::prepare_next() {
+    // (None of the last ones used: the moments are not the same from frame to frame, or nothing moves. Again in a second.)
+    if (planned_at_ == vblanks_ && planned_at_) {
+        unused_ = found_ ? 0 : unused_ + 1;
+        if (unused_ >= 3) unused_ = 0, rest_ = 60;
+    }
+    found_ = 0;
+    if (rest_ > 0) {
+        --rest_;
+        return;
+    }
+    if (!second_thread || !display_rate || asked_at_ != vblanks_ || asked_.empty() || !own_engine() || restore_pending_ ||
+        !have_prev_ || !prev_flushed_ || !have_older_ || !have_oldest_)
+        return;
+    std::vector<Ahead::Want> wants;
+    if (asked_dual_) {
+        // (the next frame's screen is the one the latest scene is for: render_dual, a scene later)
+        if (oldest_->start.empty() || prev_->start.empty() || prev_->vblank != vblanks_ || oldest_->swap != prev_->swap ||
+            older_->swap == prev_->swap)
+            return;
+        for (const double t : asked_) wants.push_back(picture(oldest_, prev_, t));
+    } else {
+        // (as between() will, with the scenes there are now; it does the rest itself)
+        Pacer clock = pacer_;
+        for (const double x : asked_) {
+            const double c = clock.shown(double(vblanks_ + 1) + x, prev_->serial);
+            Ahead::Want w;
+            if (wanted_at(c, w)) wants.push_back(std::move(w));
+        }
+    }
+    planned_at_ = vblanks_ + 1;
+    ahead_.start(std::move(wants));
+}
+
 uint32_t Streams::render_dual(double t, const std::function<uint32_t()>& render) {
+    asked(t, true);
     if (!have_prev_ || !prev_flushed_ || restore_pending_ || !have_older_ || !have_oldest_ || !have_before_) return 0;
     // The latest scene is the next frame's (the DS composites the 3D rendered during the frame before): the current
     // frame's is the one before it, and that screen's own before that two further back.
-    const Scene &a = before_, &b = older_;
-    if (a.start.empty() || b.start.empty() || prev_.vblank != vblanks_ || b.vblank + 1 != prev_.vblank ||
-        oldest_.vblank + 1 != b.vblank || a.vblank + 1 != oldest_.vblank || a.swap != b.swap || oldest_.swap == b.swap ||
-        prev_.swap == b.swap)
+    const Scene &a = *before_, &b = *older_;
+    if (a.start.empty() || b.start.empty() || prev_->vblank != vblanks_ || b.vblank + 1 != prev_->vblank ||
+        oldest_->vblank + 1 != b.vblank || a.vblank + 1 != oldest_->vblank || a.swap != b.swap || oldest_->swap == b.swap ||
+        prev_->swap == b.swap)
         return 0;
     const Registers latest = registers(g_);
-    const uint32_t out = render_pair(a, b, t, prev_, [&] {
+    const uint32_t out = render_pair(before_, older_, t, *prev_, [&] {
         set_registers(g_, b.regs);  // (the replay put the engine's own back)
         return render();
     });
@@ -421,6 +558,7 @@ uint32_t Streams::render_dual(double t, const std::function<uint32_t()>& render)
 }
 
 uint32_t Streams::render_between(double x, const std::function<uint32_t()>& render) {
+    asked(std::clamp(x, 0.0, 1.0), false);
     const uint32_t out = between(x, render);
     if (!out) drawn_ = 0;
     else if (drawn_at_ != vblanks_) drawn_ = drawn_at_ + 1 == vblanks_ ? std::min(drawn_ + 1, 1000) : 1;
@@ -430,21 +568,21 @@ uint32_t Streams::render_between(double x, const std::function<uint32_t()>& rend
 
 bool Streams::steady() const {
     // (a scene late: perhaps the last for a while, to be drawn while its textures are still there)
-    if (vblanks_ > prev_.vblank + 1) return false;
+    if (vblanks_ > prev_->vblank + 1) return false;
     return display_rate && !probe && !check && drawn_ >= 12 && drawn_at_ + 1 == vblanks_ && have_prev_ && prev_flushed_ &&
-           have_older_ && !cut_.on && !capture_seen_ && !g_.GPU.CaptureEnable && blendable(older_, prev_) &&
-           bool(g_.GPU.ScreenSwap) == bool(prev_.swap);
+           have_older_ && !cut_.on && !capture_seen_ && !g_.GPU.CaptureEnable && blendable(*older_, *prev_) &&
+           bool(g_.GPU.ScreenSwap) == bool(prev_->swap);
 }
 
 uint32_t Streams::render_shown(const std::function<uint32_t()>& render) {
     drawn_ = 0;
     if (!have_prev_ || !prev_flushed_ || restore_pending_) return 0;
     // (the DS composites the 3D rendered during the frame before: a scene that has just arrived is the next frame's)
-    const Scene& shown = prev_.vblank == vblanks_ && have_older_ ? older_ : prev_;
-    if (shown.start.empty()) return 0;
+    const Kept& shown = prev_->vblank == vblanks_ && have_older_ ? older_ : prev_;
+    if (shown->start.empty()) return 0;
     const Registers latest = registers(g_);
-    const uint32_t out = render_scene(shown, shown.entries, prev_, [&] {
-        set_registers(g_, shown.regs);
+    const uint32_t out = render_whole(shown, *prev_, [&] {
+        set_registers(g_, shown->regs);
         return render();
     });
     set_registers(g_, latest);
@@ -456,32 +594,32 @@ uint32_t Streams::between(double x, const std::function<uint32_t()>& render) {
     if (!have_prev_ || !prev_flushed_ || restore_pending_) return 0;
     between_x_ = std::clamp(x, 0.0, 1.0);
     // The 3D goes to the other screen with the next frame: the latest scene is not for the one it is on now.
-    if (have_older_ && prev_.vblank == vblanks_ && prev_.swap != older_.swap) return 0;
+    if (have_older_ && prev_->vblank == vblanks_ && prev_->swap != older_->swap) return 0;
     // The scene to show, by the game-frame clock (Pacer): B (prev_) itself, between A (older_) and B, or between Z
     // (oldest_) and A. From LinkFarore's PH-PC-Recomp (runtime/src/interp3d.c, interp3d_show; GPL-2.0-or-later).
-    const double c = pacer_.shown(double(vblanks_) + between_x_, prev_.serial);
-    if (c < double(prev_.serial) - 0.001) {
+    const double c = pacer_.shown(double(vblanks_) + between_x_, prev_->serial);
+    if (c < double(prev_->serial) - 0.001) {
         uint32_t out = 0;
-        if (c >= double(older_.serial)) {
-            if (pair_ok(older_, have_older_, prev_)) out = render_pair(older_, prev_, c - double(older_.serial), prev_, render);
-        } else if (pair_ok(older_, have_older_, prev_)) {
-            if (pair_ok(oldest_, have_oldest_, older_))
-                out = render_pair(oldest_, older_, c - double(oldest_.serial), prev_, render);
+        if (c >= double(older_->serial)) {
+            if (pair_ok(*older_, have_older_, *prev_)) out = render_pair(older_, prev_, c - double(older_->serial), *prev_, render);
+        } else if (pair_ok(*older_, have_older_, *prev_)) {
+            if (pair_ok(*oldest_, have_oldest_, *older_))
+                out = render_pair(oldest_, older_, c - double(oldest_->serial), *prev_, render);
             // Nothing to blend there (nothing moved, a cut, a long gap): A as it is. B now would be a step ahead, and the
             // next pictures, on their way from A to B, a step back: a jolt whenever something starts to move.
             const auto same = [](const Entry& x, const Entry& y) { return x.op == y.op && x.param == y.param; };
-            if (!out && !std::equal(older_.entries.begin(), older_.entries.end(), prev_.entries.begin(), prev_.entries.end(), same))
-                out = render_scene(older_, older_.entries, prev_, render);
+            if (!out && !std::equal(older_->entries.begin(), older_->entries.end(), prev_->entries.begin(), prev_->entries.end(), same))
+                out = render_whole(older_, *prev_, render);
         }
         if (out) return out;
     }
-    if (cut_.on && !prev_.start.empty()) {
-        return render_scene(prev_, prev_.entries, prev_, render);
+    if (cut_.on && !prev_->start.empty()) {
+        return render_scene(*prev_, prev_->entries, *prev_, render);
     }
     // The latest scene as it is (it is due, or there is nothing to blend: a cut, a long gap, no steady stream of
     // scenes). From the frame after it arrived, that is what the emulated frame shows (the DS composites the 3D
     // rendered during the frame before).
-    if (vblanks_ > prev_.vblank) return 0;
+    if (vblanks_ > prev_->vblank) return 0;
     const bool identical = g_.RenderFrameIdentical;
     g_.RenderFrameIdentical = false;
     const uint32_t out = render();
