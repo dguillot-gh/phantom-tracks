@@ -1,6 +1,7 @@
 #include "gx_ahead.hpp"
 
 #include <algorithm>
+#include <cstdio>
 #include <cstring>
 #include <utility>
 
@@ -133,9 +134,19 @@ void Ahead::keep_cores() {
         std::lock_guard lock(mutex_);
         id = thread_id_;
     }
+    // (Read from /proc: sched_getaffinity leaves out the cores that rest at that moment.)
+    unsigned long long mask = 0;
+    if (std::FILE* f = std::fopen("/proc/thread-self/status", "r")) {
+        char line[256];
+        while (std::fgets(line, sizeof line, f))
+            if (std::sscanf(line, "Cpus_allowed: %llx", &mask) == 1) break;
+        std::fclose(f);
+    }
     cpu_set_t cores;
     CPU_ZERO(&cores);
-    if (id && sched_getaffinity(0, sizeof cores, &cores) == 0) sched_setaffinity(id, sizeof cores, &cores);
+    for (int i = 0; i < 64; i++)
+        if ((mask >> i) & 1) CPU_SET(i, &cores);
+    if (id && mask) sched_setaffinity(id, sizeof cores, &cores);
 #endif
 }
 
