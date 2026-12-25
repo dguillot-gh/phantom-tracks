@@ -162,14 +162,15 @@ constexpr bool back_arrow(uint32_t mode) { return mode == 4 || mode == 17 || mod
 // pointer, though the talk goes on all the while; what looks like answers there (the Teller's two tabs) is tapped, too.
 // A shop holds the same touch screen up (26) while its wares are chosen from and one is held up, and there the choice and
 // shop selectors have the buttons. So 26 is a page only by what is on it: the shipyard's red back arrow in the corner,
-// or the Teller's own buttons at the bottom, and no ware in the room (`wares`: ph::padhooks::shop_wares).
+// or the Teller's two tabs at the top (there before his buttons) or buttons at the bottom, and no ware in the room (`wares`: ph::padhooks::shop_wares).
 constexpr uint32_t kTalkScreen = 26;
 inline bool talk_screen_page(const std::vector<ntr::ObjRect>& objs) {
-    constexpr int kRedArrow = 8, kButtons = 2;  // (the palettes)
+    constexpr int kRedArrow = 8, kButtons = 2, kTab = 3;  // (the palettes; the tab in front has the buttons')
     for (const ntr::ObjRect& o : objs) {
         if (o.affine || o.h() != 32) continue;
         if (o.palette == kRedArrow && o.w() == 32 && o.x0 >= -8 && o.x0 <= 8 && o.y0 >= 150 && o.y0 <= 168) return true;
         if (o.palette == kButtons && o.w() == 64 && o.y0 >= 152 && o.y0 <= 168) return true;
+        if ((o.palette == kButtons || o.palette == kTab) && o.w() == 64 && o.y0 >= -32 && o.y0 <= 8) return true;
     }
     return false;
 }

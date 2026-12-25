@@ -228,6 +228,8 @@ static void test_talk_page() {
     for (const uint32_t mode : {19u, 20u, 21u, 31u}) CHECK(TalkPage().step(true, mode, none, false));
     for (const uint32_t mode : {0u, 1u, 4u, 24u, 25u, 27u, 28u, 29u, 33u, 55u}) CHECK(!TalkPage().step(true, mode, yard, false));
     CHECK(TalkPage().step(true, 26, yard, false) && TalkPage().step(true, 26, teller, false));
+    // (the Teller's two tabs, up before his Quit: an answer's frame was on one for a second)
+    CHECK(TalkPage().step(true, 26, {sprite(-2, 3, 64, 32, 2), sprite(62, 3, 64, 32, 2), sprite(128, 3, 64, 32, 3)}, false));
     // The shop's is no page, by its sprites and by its wares (a player was stuck there: neither A nor B did a thing).
     CHECK(!TalkPage().step(true, 26, shop, true) && !TalkPage().step(true, 26, shop, false));
     CHECK(!TalkPage().step(true, 26, teller, true) && !TalkPage().step(true, 26, none, false) && !TalkPage().step(false, 26, yard, false));
