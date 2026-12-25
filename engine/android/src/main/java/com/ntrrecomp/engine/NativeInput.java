@@ -108,6 +108,12 @@ public final class NativeInput {
     /** The game's frames per second over the last second. */
     public static native float nativeGameFps();
 
+    /** The pictures a second given to the display: the game's and those between them (0: not counted). */
+    public static native float nativePictureFps();
+
+    /** The panel's refresh: when an even one came (ns) and the seconds from one to the next. */
+    public static native void nativeRefresh(long at, double every);
+
     /** Where the FPS counter sits on the picture: 0 top left, 1 top right, 2 bottom left, 3 bottom right. */
     public static native void nativeSetFpsCorner(int corner);
 

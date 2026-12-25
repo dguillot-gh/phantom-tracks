@@ -129,6 +129,7 @@
 #include "button_map.hpp"
 #include "vehicle_binds.hpp"
 #include "vsync.hpp"
+#include "panel_clock.hpp"
 #include "aim_hud.hpp"
 #include "cannon_aim.hpp"
 #include "touch_seq.hpp"
@@ -1116,6 +1117,7 @@ public:
     // a context still bound to it shows nothing more).
     void retake_window() {
         s_.window_lost = false;
+        swap_due_ = false;  // (gone with the surface)
         adv_uploaded_ = false;  // (the presenter's pictures went with its context)
         if (!gl_) return;
         ntr::second::release();
@@ -1154,8 +1156,10 @@ public:
         perf_cutscene_ = frame.gl_texture && frame.hud_absent > 20;  // (the HUD gone: a cutscene)
         if (gl_ && !s_.paused.load()) {
             const uint64_t draw_start = SDL_GetTicksNS();
-            present(frame, frame_x(), true);  // (in the background the window may be gone)
-            perf_.swap = gl_->last_swap_ms();
+            swap_sum_ = 0;
+            hand_over();
+            if (!panel_present(frame)) present(frame, frame_x(), true);  // (in the background the window may be gone)
+            perf_.swap = swap_sum_;
             perf_.draw = std::max(0.0, double(SDL_GetTicksNS() - draw_start) / 1e6 - perf_.swap);
         }
 
@@ -2448,6 +2452,7 @@ public:
         }
         if (s_.paused.load()) {  // (Android: the window's surface goes in the background)
             if (gl_) {
+                swap_due_ = false;
                 ntr::second::release();  // (Java may take its window away while the game waits: it does not wait for us)
                 gl_->release();
             }
@@ -3232,7 +3237,16 @@ private:
     }
 
     // Shows the frame (and the FPS counter, a note, the PC's menu) and applies a renderer change asked for in the menu.
+    // The picture drawn last, to the display (draw() leaves it to be handed over later while swap_later_).
+    void hand_over() {
+        if (!std::exchange(swap_due_, false)) return;
+        ntr::second::window_timing(window_, swap_at_);
+        gl_->end();
+        swap_sum_ += gl_->last_swap_ms();
+    }
+
     void draw(const ntr::Frame& frame, bool count_game_frame = true) {
+        hand_over();
         const uint64_t draw_began = SDL_GetTicks();
         Settings view;
         bool menu_open, video_dirty;
@@ -3437,6 +3451,7 @@ private:
                                                            dual_3d_ ? 2 : frame.wide_layer);
             v = d.views;
             const int sl = d.second_layer;
+            if (!ntr::second::skipped()) {
             gl_->begin(second_w, second_h);
             gl_->screen(frame, sl, d.second, view.smooth, extra > 0, layer_held(sl));
             if (sl == 1 && layer_wide(1) && dual_3d_ && ph::warp::current_course() == ph::minigames::kCourseSalvage)
@@ -3446,6 +3461,7 @@ private:
                               hud_here ? frame_hud_count : 0);
             draw_pause_buttons(sl, d.second, layer_wide(sl) ? extra : 0);
             ntr::second::end();
+            }
         } else if (view.layout == Layout::Single || boss_cam || fishing_wide_) {
             // The Single screen layout (single_screen.hpp; LinkFarore's single-screen design): the scene from the
             // frame and the game's mode (gGame.mModeId 2: Adventure; DTCM 0x027E0618, the same in USA and Europe).
@@ -4034,9 +4050,11 @@ private:
                                          : view.subtitles));
         // Frames per second: the game's frames shown, counted over a second.
         if (count_game_frame) fps_frames_++;
+        fps_pictures_++;
         if (count_game_frame) if (const uint64_t now = SDL_GetTicks(); now - fps_since_ >= 1000) {
             ntr::pad::game_fps10 = int(fps_frames_ * 10000 / (now - fps_since_));
-            fps_frames_ = 0;
+            ntr::pad::picture_fps10 = int(fps_pictures_ * 10000 / (now - fps_since_));
+            fps_frames_ = fps_pictures_ = 0;
             fps_since_ = now;
         }
         if (ntr::pad::fps.load()) {  // (the PC menu, F4 and the phone menu all set it)
@@ -4293,7 +4311,9 @@ private:
                                          s_.window_focus.load(), gl_->last_swap_ms() / 1000.0, 1.0 / swaps_.hz(),
                                          seconds(std::chrono::steady_clock::now())));
         if (gl_->vsync()) swaps_.shown(seconds(std::chrono::steady_clock::now()));
-        gl_->end();
+        swap_at_ = picture_at_, swap_due_ = true;
+        if (swap_later_) gl_->flush();
+        else hand_over();
         // (a picture that held the game up: which part of it did)
         if (const uint64_t now = SDL_GetTicks(); now - draw_began > 500)
             std::fprintf(stderr, "video: a picture took %d ms (drawing %d, handing it over %d; menu %s)\n", int(now - draw_began),
@@ -4318,12 +4338,14 @@ private:
             return;
         }
         const int speed = s_.debug_speed.load() == 2 ? 4 : s_.debug_speed.load() == 1 ? 2 : 1;  // (developer: 2x, 4x)
-        const auto period = std::chrono::duration_cast<clock::duration>(std::chrono::duration<double>(kFrameSeconds / speed));
+        const auto period = std::chrono::duration_cast<clock::duration>(std::chrono::duration<double>((locked_ ? panel_.frame : kFrameSeconds) / speed));
         if (next_.time_since_epoch().count() == 0 || now - next_ > std::chrono::milliseconds(100)) next_ = now;
         const auto frame_start = next_;
         next_ += period;
+        // (the frame's start drawn slowly onto the refresh)
+        if (locked_) next_ -= std::chrono::duration_cast<clock::duration>(std::chrono::duration<double>(std::clamp(panel_.phase * 0.05, -0.0002, 0.0002)));
         const bool late = next_ <= now;
-        if (display_hz_ > 0 && speed == 1 && gl_ && have_last_ && !s_.paused.load()) present_between(frame_start, now);
+        if (!locked_ && display_hz_ > 0 && speed == 1 && gl_ && have_last_ && !s_.paused.load()) present_between(frame_start, now);
         const auto wake = clock::now();
         if (next_ > wake) SDL_DelayPrecise(uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(next_ - wake).count()));
         work_start_ = clock::now();
@@ -4387,6 +4409,49 @@ private:
         draw(between, game_frame);
     }
 
+    // In step with the panel (panel_clock.hpp): all of the frame's pictures now, each for its refresh. False: the
+    // panel's refresh does not suit, or is not known (a PC): present() and present_between() by the clock.
+    bool panel_present(const ntr::Frame& frame) {
+        locked_ = false;
+        const ntr::PanelRefresh panel{ntr::pad::panel_at.load(), ntr::pad::panel_every.load()};
+        if (display_hz_ > 0 && gl_ && !runs_free() && s_.debug_speed.load() == 0 && next_.time_since_epoch().count()) {
+            using clock = std::chrono::steady_clock;  // (CLOCK_MONOTONIC, as the panel's)
+            const auto ns = [](clock::time_point t) { return int64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(t.time_since_epoch()).count()); };
+            panel_ = ntr::plan_panel(panel, ns(next_), display_hz_, kFrameSeconds);
+            locked_ = panel_.locked;
+            if (locked_) {
+                next_ += std::chrono::duration_cast<clock::duration>(std::chrono::nanoseconds(panel_.shift));
+                for (int k = 0; k < panel_.pictures; k++) {
+                    // Behind: the pictures in between go first, not the game's speed.
+                    if (k && ns(clock::now()) > ns(next_) + int64_t(panel_.frame * 1.5e9)) break;
+                    picture_at_ = panel_.at(panel, k);
+                    // The driver holds the thread that hands over a picture until the GPU is done with the one before: 4
+                    // to 5 ms at 4x, which the game needs. So the last one goes when the next frame is emulated: the
+                    // GPU has had that time, and the picture is not due before.
+                    swap_later_ = k > 0 && k == panel_.pictures - 1;
+                    ntr::second::timing(picture_at_, k > 0);
+                    present(frame, double(k) / panel_.pictures, k == 0);
+                }
+                picture_at_ = 0, swap_later_ = false;
+                ntr::second::timing(0, false);
+            }
+        }
+        // (the game a little faster or slower than the DS, to keep in step: its sound too)
+        // And in step the sound keeps kSoundQueue waiting, by up to 0.5% (a twelfth of a semitone): frames of uneven length
+        // would find it empty, and nothing else would ever fill it again.
+        double ratio = 1.0;
+        if (audio_ && locked_) {
+            constexpr double kSoundQueue = 0.060;  // s
+            const double queued = double(SDL_GetAudioStreamQueued(audio_)) / (48000.0 * 4);
+            queued_ += (queued - queued_) * 0.05;
+            ratio = kFrameSeconds / panel_.frame * (1.0 + std::round(std::clamp((queued_ - kSoundQueue) * 0.25, -0.005, 0.005) * 2000.0) / 2000.0);
+        } else {
+            queued_ = 0;
+        }
+        if (audio_ && std::fabs(ratio - audio_ratio_) > 1e-4) SDL_SetAudioStreamFrequencyRatio(audio_, float(audio_ratio_ = ratio));
+        return locked_;
+    }
+
     // 3D at 120-240 Hz: the pictures between this emulated frame and the next, while pace() waits. They are drawn on a
     // clock of their own at the display's rate (144 and 165 are not multiples of the DS's rate, so a frame gets two
     // or three); a moment that passed while the game ran is skipped. The swap does not wait for the display,
@@ -4413,6 +4478,13 @@ private:
 
     ntr::SwapBudget swaps_;  // VSync: the pictures the monitor has room for
     ntr::SwapWatch swap_watch_;  // (and whether waiting for it holds the game up)
+    ntr::PanelPlan panel_;       // this frame's pictures, in step with the panel (panel_present)
+    bool locked_ = false;        // ... it is
+    int64_t picture_at_ = 0;     // the moment the picture being drawn is for (0: at once)
+    bool swap_later_ = false, swap_due_ = false;  // hand_over()
+    int64_t swap_at_ = 0;
+    double audio_ratio_ = 1, queued_ = 0;  // the sound's speed, and how much of it waits (s, smoothed)
+    double swap_sum_ = 0;        // this frame's swaps (ms)
     double display_hz_ = 0;  // 3D at the display's rate: 120, 144, 165 or 240 pictures a second (0: off, or 60)
     std::array<int, 2> cinema_sent_{0, 0};
     int audio_sent_ = 100;
@@ -4532,7 +4604,7 @@ private:
     ntr::continue_capture::Picture resume_picture_;  // the launcher continue picture, the resume slot only
     uint64_t frames_ = 0;
     uint64_t video_asked_ = 0;  // the frame of the last renderer change asked for
-    uint64_t fps_since_ = 0, fps_frames_ = 0;  // (the FPS counter)
+    uint64_t fps_since_ = 0, fps_frames_ = 0, fps_pictures_ = 0;  // (the FPS counter)
     std::chrono::steady_clock::time_point next_{};
     ntr::GlPresenter* gl_ = nullptr;  // (null: the phone's fallback, the main thread draws)
     ph::Stick stick_;

@@ -135,6 +135,15 @@ ffcc_patch(gpu3d_gl_src GPU3D_OpenGL.cpp "                    Texcache.GetTextur
                     ffccseams = (ffccsmooth & 1) ? ffccsmooth >> 1 : 0;
                     curtexlayer |= 0xFFFF0000 | ((ffccsmooth & 1) ? 0x4000 : 0);
 ")
+# GPU3D_OpenGL.cpp: several scenes are drawn a frame (the pictures in between). Writing into a buffer the GPU still reads
+# for the one before made the game thread wait for it: each gets new storage instead.
+ffcc_patch(gpu3d_gl_src GPU3D_OpenGL.cpp "    void* unibuf = glMapBuffer(GL_UNIFORM_BUFFER, GL_WRITE_ONLY);\n    if (unibuf) memcpy(unibuf, &ShaderConfig, sizeof(ShaderConfig));\n    glUnmapBuffer(GL_UNIFORM_BUFFER);\n"
+  "    glBufferData(GL_UNIFORM_BUFFER, sizeof(ShaderConfig), &ShaderConfig, GL_STREAM_DRAW); // ffcc patch\n")
+ffcc_patch(gpu3d_gl_src GPU3D_OpenGL.cpp "        glBufferSubData(GL_ARRAY_BUFFER, 0, NumVertices*7*4, VertexBuffer);\n"
+  "        glBufferData(GL_ARRAY_BUFFER, NumVertices*7*4, VertexBuffer, GL_STREAM_DRAW); // ffcc patch\n")
+ffcc_patch(gpu3d_gl_src GPU3D_OpenGL.cpp "        glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, 0, NumIndices * 2, IndexBuffer);\n"
+  "        glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(IndexBuffer), nullptr, GL_STREAM_DRAW); // ffcc patch\n        glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, 0, NumIndices * 2, IndexBuffer);\n")
+
 # Smoothed textures whose opposite edges do not meet (TexCacheEntry::FfccSmooth, bits 1 and 2) on a polygon that shows one
 # copy of them: bits 13 (across) and 12 (down) of the layer word tell the shader not to blend the far edge in. The DS
 # repeats textures by default, so the smoothing drew a thin line of the far edge's colours along such a polygon's side

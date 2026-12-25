@@ -1696,6 +1696,8 @@ void GlPresenter::set_vsync(bool on) {
     else std::fprintf(stderr, "video: vsync %s failed: %s\n", on ? "on" : "off", SDL_GetError());
 }
 
+void GlPresenter::flush() { glFlush(); }
+
 void GlPresenter::end() {
 #if defined(NTR_GL_DIAGNOSTICS)
     // OpenGL error polling can force driver work on some phones; enable only for diagnosis.

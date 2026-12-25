@@ -228,6 +228,16 @@ extern "C" JNIEXPORT jfloat JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeGameFps)(JNIE
     return jfloat(ntr::pad::game_fps10.load()) / 10.0f;
 }
 
+extern "C" JNIEXPORT jfloat JNICALL NTR_JNI(NTR_INPUT_CLASS, nativePictureFps)(JNIEnv*, jclass) {
+    return jfloat(ntr::pad::picture_fps10.load()) / 10.0f;
+}
+
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeRefresh)(JNIEnv*, jclass, jlong at, jdouble every) {
+    // (two refreshes more or less with the other's value: the next frame has both)
+    ntr::pad::panel_every.store(double(every));
+    ntr::pad::panel_at.store(int64_t(at));
+}
+
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSaveState)(JNIEnv*, jclass, jint slot) {
     ntr::pad::state_save.store(int(slot));
 }

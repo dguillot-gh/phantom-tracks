@@ -7,6 +7,7 @@ import android.content.pm.ActivityInfo;
 import android.hardware.input.InputManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.Choreographer;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -386,10 +387,45 @@ public class NtrGameActivity extends SDLActivity {
     protected void onStart() {
         super.onStart();
         if (dual != null) dual.start();
+        Choreographer.getInstance().postFrameCallback(refresh);
     }
+
+    /** The panel's real refresh, measured over half a second at a time: the game keeps in step with it (panel_clock.hpp). */
+    private final Choreographer.FrameCallback refresh = new Choreographer.FrameCallback() {
+        private long first, last, total;
+        private int count;
+        private double period;
+        private float rate;
+
+        @Override
+        public void doFrame(long t) {
+            final float now = getWindowManager().getDefaultDisplay().getRefreshRate();
+            if (Math.abs(now - rate) > 1f) { rate = now; period = 0; last = 0; }  // (another display mode)
+            final long gap = t - last;
+            if (last == 0 || gap > 3_000_000_000L) {
+                first = last = t;
+                count = 0;
+            } else {
+                // (a callback can miss refreshes: count them)
+                final int n = Math.max(1, (int) Math.round(gap / 1e9 / (period > 0 ? period : 1.0 / rate)));
+                count += n;
+                total += n;
+                last = t;
+                if (count >= 60 && total % 2 == 0) {  // (always an even refresh: a 60 Hz second display goes by twos)
+                    final double one = (last - first) / 1e9 / count;
+                    period = period > 0 && Math.abs(one / period - 1) < 0.01 ? period + (one - period) * 0.2 : one;
+                    if (!mBrokenLibraries) NativeInput.nativeRefresh(last, period);
+                    first = last;
+                    count = 0;
+                }
+            }
+            Choreographer.getInstance().postFrameCallback(this);
+        }
+    };
 
     @Override
     protected void onStop() {
+        Choreographer.getInstance().removeFrameCallback(refresh);
         if (dual != null) dual.stop();  // (before SDL lets its own surface go)
         super.onStop();
     }

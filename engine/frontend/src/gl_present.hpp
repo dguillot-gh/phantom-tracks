@@ -166,6 +166,7 @@ public:
     // begin() sets that). The menu fading in.
     void ui_layer(float alpha, float dy);
     void end();
+    void flush();  // (what is drawn, to the GPU: end() comes later)
     // What is drawn so far this picture, the whole window (before end(): a scripted run's picture of a menu drawn
     // over the game). 0xAARRGGBB rows, top to bottom.
     bool read_window(std::vector<uint32_t>& out, int& width, int& height);
