@@ -110,8 +110,9 @@ void SpuRegisterFile::tick() {
 void SpuRegisterFile::adopt(const SpuMasterState& from) {
     const float gain = state_.hostGain;
     const auto gains = state_.hostChannelGain;
+    const uint32_t silenced = state_.silenced;
     state_ = from;
-    state_.hostGain = gain, state_.hostChannelGain = gains;
+    state_.hostGain = gain, state_.hostChannelGain = gains, state_.silenced = silenced;
     for (uint32_t ch = 0; ch < kDsSpuChannelCount; ch++) {
         SpuChannelState& s = state_.channels[ch];
         s.keyed = s.isRunning();

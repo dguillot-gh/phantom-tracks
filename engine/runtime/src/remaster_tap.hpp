@@ -8,6 +8,7 @@
 #include <memory>
 #include <mutex>
 #include <thread>
+#include <vector>
 
 #include "adapters/melon_spu_adapter.h"
 #include "adapters/native_arm7_spu_adapter.h"
@@ -48,7 +49,7 @@ public:
     pt::remaster::audio::RemasterAudioMixer::Recorded recorded() { return engine_.mixer().recorded(); }
 
     // Once a frame, on the game's thread. True: enhanced sound is on, and went to the host.
-    bool end_frame(Host& host);
+    bool end_frame(Host& host, class MusicSwap* music = nullptr);
 
 private:
     using Adapter = pt::remaster::audio::SpuRegisterFile;
@@ -79,6 +80,7 @@ private:
     bool samples_made_ = false, samples_better_ = false;               // what the library there is was made with
     std::string samples_pack_;
 
+    std::vector<float> with_music_;
     bool check_ = false;
     Counts counts_;
     pt::remaster::audio::RemasterAudioMixer::Recorded recorded_{};

@@ -1069,6 +1069,10 @@ final class LauncherLook {
                 host.onRefresh();
             };
             stepperRow(rows, "Audio quality", ScopedPrefs.AUDIO_QUALITY_NAMES[audioQuality], accent, otherQuality, otherQuality);
+            toggleRow(rows, "Own music", sp.getBoolean("own_music", false), accent, v -> {
+                ScopedPrefs.putBoolean(a, registry, settingsScope, "own_music", v);
+                host.onRefresh();
+            });
             final boolean showPh = !registry.isSuite() ? cfg.boatControls
                     : (settingsScope == 0 || registry.games().get(
                             Math.max(0, Math.min(registry.games().size() - 1, settingsScope - 1))).boatControls);

@@ -14,6 +14,7 @@ std::atomic<int> filter_strength{-1};
 std::atomic<int> master_volume{-1};
 std::atomic<int> audio_mode{-1};
 std::atomic<int> audio_quality{-1};
+std::atomic<int> own_music{-1};
 std::atomic<bool> fps{false};
 std::atomic<int> fps_corner{1};
 std::atomic<int> game_fps10{0};

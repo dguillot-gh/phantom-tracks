@@ -151,6 +151,9 @@ public final class NativeInput {
     /** Enhanced audio (0 Off, 1 Stereo, 2 Headphones, 3 5.1, 4 7.1) and its rate (0 48 kHz, 1 96 kHz). */
     public static native void nativeSetEnhancedAudio(int mode, int quality);
 
+    /** The player's own music files instead of the game's songs. */
+    public static native void nativeSetOwnMusic(boolean on);
+
     /** Cinema effects (0 Off, 1 Cutscenes, 2 Always): bars (any GPU renderer) and depth of field (OpenGL only). */
     public static native void nativeSetCinema(int bars, int dof);
 

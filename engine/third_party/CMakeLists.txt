@@ -618,6 +618,7 @@ u32 FfccAudioChannelGainQ16[16] = {
     65536u, 65536u, 65536u, 65536u, 65536u, 65536u, 65536u, 65536u,
     65536u, 65536u, 65536u, 65536u, 65536u, 65536u, 65536u, 65536u
 };
+u32 FfccAudioSilenced = 0; // (own music) channels left out of everything, one bit each; they run on
 void* FfccAudioContext = nullptr;
 void (*FfccAudioTickHook)(void*) = nullptr;
 void (*FfccAudioKeyOnHook)(void*, int ch, u32 src_addr) = nullptr;
@@ -673,6 +674,14 @@ ffcc_patch(spu_src SPU.cpp [=[
         s32 ch1 = Channels[1].DoRun(spucycles);
         s32 ch2 = Channels[2].DoRun(spucycles);
         s32 ch3 = Channels[3].DoRun(spucycles);
+        const u32 ffcc_silenced = FfccAudioSilenced;
+        if (ffcc_silenced & 0xF)
+        {
+            if (ffcc_silenced & 1) ch0 = 0;
+            if (ffcc_silenced & 2) ch1 = 0;
+            if (ffcc_silenced & 4) ch2 = 0;
+            if (ffcc_silenced & 8) ch3 = 0;
+        }
 
         // TODO: addition from capture registers
         Channels[0].PanOutput(ch0, left, right);
@@ -699,6 +708,7 @@ ffcc_patch(spu_src SPU.cpp [=[
             SPUChannel* chan = &Channels[i];
 
             s32 channel = chan->DoRun(spucycles);
+            if (ffcc_silenced >> i & 1) continue;
             chan->PanOutput(channel, left, right);
             if (ffcc_per_ch) chan->PanOutput(FfccScaleAudio(channel, FfccAudioChannelGainQ16[i]), ffcc_hleft, ffcc_hright);
         }

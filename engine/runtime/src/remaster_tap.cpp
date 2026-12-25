@@ -11,6 +11,7 @@
 
 #include "NDS.h"
 #include "SPU.h"
+#include "music_swap.hpp"
 #include "runtime_internal.hpp"
 
 namespace melonDS {
@@ -23,6 +24,7 @@ extern FfccSpuTapHooks FfccSpuTap;
 extern bool FfccAudioPerChannel;
 extern u32 FfccAudioMasterGainQ16;
 extern u32 FfccAudioChannelGainQ16[16];
+extern u32 FfccAudioSilenced;
 }  // namespace melonDS
 
 namespace ntr {
@@ -176,6 +178,7 @@ void RemasterTap::on_sample(const melonDS::SPUChannel* channels, uint16_t cnt, b
         gains[i] = melonDS::FfccAudioPerChannel ? float(melonDS::FfccAudioChannelGainQ16[i]) / 65536.0f : 1.0f;
     a.setHostGains(float(melonDS::FfccAudioMasterGainQ16) / 65536.0f, gains);
     a.setMuted(mute);
+    a.setSilenced(melonDS::FfccAudioSilenced);
     a.tick();
     if (!native_) {
         uint32_t running = 0;
@@ -213,13 +216,21 @@ void RemasterTap::compare(const melonDS::SPUChannel* channels) {
     }
 }
 
-bool RemasterTap::end_frame(Host& host) {
+bool RemasterTap::end_frame(Host& host, MusicSwap* music) {
     const bool was_active = engine_.active();
     if (was_active) {
         const auto& sound = engine_.take();
         const uint32_t channels = audio::channelCountForLayout(engine_.config().layout);
+        const float* samples = sound.data();
+        if (music && music->on() && !sound.empty()) {
+            with_music_ = sound;
+            music->mix(with_music_.data(), uint32_t(with_music_.size() / channels), channels,
+                      engine_.config().outputSampleRate);
+            for (float& v : with_music_) v = audio::RemasterAudioMixer::softLimit(v);
+            samples = with_music_.data();
+        }
         if (!sound.empty())
-            host.on_audio_enhanced(sound.data(), sound.size() / channels, int(engine_.config().outputSampleRate),
+            host.on_audio_enhanced(samples, sound.size() / channels, int(engine_.config().outputSampleRate),
                                    int(channels));
     }
     if (check_ && was_active && recorded() != recorded_) {

@@ -326,6 +326,7 @@ private:
     std::vector<int16_t> audio_buf_;
     AudioGainController audio_gain_;
     std::unique_ptr<RemasterTap> remaster_;
+    std::unique_ptr<class MusicSwap> music_;
     uint64_t frames_ = 0;
     uint64_t interp_calls_ = 0, interp_steps_ = 0;
     struct InterpStat { u64 calls = 0, steps = 0; };

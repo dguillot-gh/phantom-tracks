@@ -1085,6 +1085,10 @@ final class GameMenu {
                     NativeInput.nativeSetEnhancedAudio(ScopedPrefs.getAudioMode(prefs), i);
                 });
         if (ScopedPrefs.getAudioMode(prefs) == 0) audioQuality.disable("Turn on Enhanced audio first.");
+        toggleRow(list, "game.own_music", null, prefs.getBoolean("own_music", false), on -> {
+            prefs.edit().putBoolean("own_music", on).apply();
+            NativeInput.nativeSetOwnMusic(on);
+        });
 
         if (ph) {
             toggleRow(list, "ship.controls", null, prefs.getBoolean("ship_controls", true), on -> {

@@ -49,6 +49,15 @@ public class NtrGameActivity extends SDLActivity {
         return new String[] {config().mainLibName};
     }
 
+    /** Where the player puts music files for a game: Android/data/<app>/files/my-music/<ph or st>, open to a PC over USB. */
+    private File musicFolder(GameConfig c) {
+        final File shared = getExternalFilesDir("my-music");
+        if (shared == null) return null;
+        final File folder = new File(shared, c.boatControls ? "ph" : "st");
+        folder.mkdirs();
+        return folder;
+    }
+
     @Override
     protected String[] getArguments() {
         final GameConfig c = config();
@@ -117,6 +126,10 @@ public class NtrGameActivity extends SDLActivity {
         args.add(String.valueOf(ScopedPrefs.getAudioMode(prefs)));
         args.add("--audio-rate");
         args.add(ScopedPrefs.getAudioQuality(prefs) == 1 ? "96000" : "48000");
+        args.add("--own-music");
+        args.add(prefs.getBoolean("own_music", false) ? "1" : "0");
+        final File music = musicFolder(c);
+        if (music != null) args.addAll(java.util.Arrays.asList("--music-dir", music.getAbsolutePath()));
         args.add("--fixes");
         args.add(String.valueOf(Math.max(0, Math.min(3, prefs.getInt("fixes", 0)))));
         args.add("--language");
@@ -280,6 +293,7 @@ public class NtrGameActivity extends SDLActivity {
         NativeInput.nativeSetScreenFilter(ScopedPrefs.getScreenFilter(prefs), ScopedPrefs.getFilterStrength(prefs));
         NativeInput.nativeSetMasterVolume(ScopedPrefs.getMasterVolume(prefs));
         NativeInput.nativeSetEnhancedAudio(ScopedPrefs.getAudioMode(prefs), ScopedPrefs.getAudioQuality(prefs));
+        NativeInput.nativeSetOwnMusic(prefs.getBoolean("own_music", false));
         NativeInput.nativeSetFrameRate(ScopedPrefs.getFrameRate(prefs));
         NativeInput.nativeSetAutosave(prefs.getInt("autosave", 0));
         NativeInput.nativeSetSmoothCuts(prefs.getBoolean("smooth_cuts", false));

@@ -1,6 +1,7 @@
 // Enhanced audio against melonDS's sound chip: the same register writes to both, and after every output sample the same
 // registers, timers, positions and sample values. Then the same through the recompiled ARM7's core, and a hand-over.
 #undef NDEBUG
+#include <algorithm>
 #include <cstdio>
 #include <memory>
 #include <random>
@@ -23,6 +24,7 @@ struct FfccSpuTapHooks {
     void (*sample)(void* ctx, const SPUChannel* channels, u16 cnt, bool mute);
 };
 extern FfccSpuTapHooks FfccSpuTap;
+extern u32 FfccAudioSilenced;
 }  // namespace melonDS
 
 static int failures = 0;
@@ -225,6 +227,44 @@ void output_untouched() {
     CHECK(plain == melon_output(2));
 }
 
+// Own music: the sound chip leaves a channel out of its sound and of its recording, and the channel itself runs on.
+void left_out() {
+    std::vector<int16_t> sound[3];
+    std::vector<u32> state[3];
+    for (int run = 0; run < 3; run++) {  // 0: everything plays; 1: nothing; 2: all but channels 4 to 15
+        auto n = console();
+        melonDS::FfccAudioSilenced = run == 0 ? 0u : run == 1 ? 0xFFFFu : 0xFFF0u;
+        Driver driver;
+        const auto write = [&](u32 a, u32 v, u32 bytes) {
+            if (bytes == 4) n->ARM7Write32(a, v);
+            else if (bytes == 2) n->ARM7Write16(a, u16(v));
+            else n->ARM7Write8(a, u8(v));
+        };
+        write(0x04000304, 3, 2);
+        write(0x04000504, 0x200, 2);  // (the middle; without it the output starts far off it)
+        write(0x04000500, 0x807F, 2);
+        for (int frame = 0; frame < 100; frame++) {
+            for (int i = 0; i < 547; i++) {
+                if (!driver.pick(12)) driver.step(write);
+                n->SPU.Mix(512);
+            }
+            std::vector<int16_t> part(size_t(n->SPU.GetOutputSize()) * 2);
+            part.resize(size_t(n->SPU.ReadOutput(part.data(), int(part.size() / 2))) * 2);
+            sound[run].insert(sound[run].end(), part.begin(), part.end());
+            for (u32 ch = 0; ch < 16; ch++) state[run].push_back(n->SPU.Read32(0x04000400 + ch * 16));
+        }
+        melonDS::FfccAudioSilenced = 0;
+    }
+    CHECK(state[0] == state[1] && state[0] == state[2]);
+    const auto loud = [](const std::vector<int16_t>& s) {
+        return std::count_if(s.begin(), s.end(), [](int16_t v) { return std::abs(int(v)) > 1; });
+    };
+    std::printf("left out: %lld of %zu samples sound, %lld with every channel left out\n", (long long)loud(sound[0]),
+                sound[0].size(), (long long)loud(sound[1]));
+    CHECK(loud(sound[0]) > 20000 && loud(sound[1]) == 0);
+    CHECK(loud(sound[2]) > 0 && sound[2] != sound[0]);
+}
+
 // The recompiled ARM7's writes, straight from its core; then melonDS's ARM7 takes over in the middle.
 void native_and_hand_over() {
     auto n = console();
@@ -372,6 +412,7 @@ int main() {
     channels_match();
     levels_match();
     output_untouched();
+    left_out();
     native_and_hand_over();
     recorded_mix();
     std::printf("audio_spu: %d failures\n", failures);

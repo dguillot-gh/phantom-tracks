@@ -722,7 +722,7 @@ ntr::VideoSettings video_for(const Settings& s) {
 // ---- --input-script: scripted input and screenshots for unattended tests --------------------------------------------
 //   <frame> press A+Up [frames]   <frame> touch x,y [frames]   <frame> blow [frames]   <frame> shot file.png
 //   <frame> shout [frames]   <frame> lid [frames]   (the lid closed for that many frames, default 30, then open)
-//   <frame> savestate N   <frame> loadstate N   <frame> audio N (enhanced audio, 0-4)   <frame> quit
+//   <frame> savestate N   <frame> loadstate N   <frame> audio N (enhanced audio, 0-4)   <frame> ownmusic 0|1   <frame> quit
 //   <frame> devstate save|load   (a dev state, dev_states.hpp: a quick save, and the newest one back)
 //   <frame> autosave SECONDS   (an autosave every so many seconds of play from there on; 0: none)
 //   <frame> stick LX,LY,RX,RY,LT,RT [frames]   (the controller's sticks and triggers for the ship: -1..1, y down)
@@ -742,6 +742,7 @@ struct ScriptStep {
     bool lid = false;  // the lid closed for `frames` frames (ntr::pulse_lid_close)
     int save_slot = 0, load_slot = 0;  // savestate N / loadstate N
     int audio_mode = -1;  // enhanced audio (0 Off .. 4 7.1)
+    int own_music = -1;   // own music (0 Off, 1 On)
     int sandbox = 0;  // sandbox on (1) / off (2): the dev sandbox (save_sink.hpp)
     int dev_state = 0;  // devstate save (1) / load (2): a dev state (dev_states.hpp)
     double autosave = -1;  // autosave SECONDS
@@ -792,6 +793,9 @@ bool load_script(const fs::path& p, std::vector<ScriptStep>& out, std::string& e
             (cmd == "blow" ? s.blow : s.shout) = true;
             uint64_t frames;
             if (ss >> frames) s.frames = frames;
+        } else if (cmd == "ownmusic") {
+            if (!(ss >> s.own_music) || s.own_music < 0 || s.own_music > 1)
+                return error = p.string() + ":" + std::to_string(n) + ": ownmusic needs 0 or 1", false;
         } else if (cmd == "audio") {
             if (!(ss >> s.audio_mode) || s.audio_mode < 0 || s.audio_mode >= pt::remaster::audio::kAudioModes)
                 return error = p.string() + ":" + std::to_string(n) + ": audio needs a mode 0-4", false;
@@ -1196,6 +1200,7 @@ public:
                 if (st.lid) ntr::pulse_lid_close(int(std::min<uint64_t>(st.frames, 36000)));
                 if (st.load_slot) s_.state_load = st.load_slot;
                 if (st.audio_mode >= 0) ntr::pad::audio_mode = st.audio_mode;
+                if (st.own_music >= 0) ntr::pad::own_music = st.own_music;
                 if (st.camera) script_cam_ = true, ph::freecam::state().set_view(st.cam_yaw * 0.0174533f, st.cam_h);
             }
             if (f >= st.frame && f < st.frame + st.frames) {
@@ -4222,6 +4227,7 @@ private:
             ms.master_volume = view.master_volume;
             ms.audio_mode = pt::remaster::audio::audioMode(view.audio);
             ms.audio_quality = pt::remaster::audio::audioQuality(view.audio);
+            ms.own_music = view.audio.ownMusic;
             ms.sail_speed = view.sail_speed;
             ms.sea_cam_invert = view.sea_cam_invert;
             ms.fishing_assist = view.fishing_assist;
@@ -5668,6 +5674,8 @@ int main(int argc, char** argv) {
     std::string renderer_arg, textures_arg, frame_rate_arg, cinema_arg, screen_filter_arg;
     int scale_arg = 0, fixes_arg = -1, language_arg = -2, filter_strength_arg = -1, master_volume_arg = -1, audio_mode_arg = -1, audio_rate_arg = -1;
     std::string audio_pack_arg;  // --audio-pack <folder> (audio_pack_dir in settings.ini)
+    fs::path music_dir_arg;      // --music-dir <folder>: the player's own music, if not <data dir>/my-music
+    int own_music_arg = -1;
     for (int i = 1; i < argc; i++) {
         const std::string a = argv[i];
         const bool has = i + 1 < argc;
@@ -5714,6 +5722,8 @@ int main(int argc, char** argv) {
         else if (a == "--audio-mode" && has) audio_mode_arg = std::atoi(argv[++i]);
         else if (a == "--audio-rate" && has) audio_rate_arg = std::atoi(argv[++i]);
         else if (a == "--audio-pack" && has) audio_pack_arg = argv[++i];
+        else if (a == "--own-music" && has) own_music_arg = std::atoi(argv[++i]);
+        else if (a == "--music-dir" && has) music_dir_arg = argv[++i];
         else if (a == "--perf-log") perf_log_arg = true;
         else if (a == "--gx-probe") gx_probe_arg = true;
         else if (a == "--gx-check") gx_check_arg = true;
@@ -5926,6 +5936,7 @@ int main(int argc, char** argv) {
     if (audio_mode_arg >= 0) pt::remaster::audio::setAudioMode(settings.audio, audio_mode_arg);
     if (audio_rate_arg >= 0) settings.audio.outputSampleRate = audio_rate_arg >= 96000 ? 96000 : 48000;
     if (!audio_pack_arg.empty()) settings.audio.packDirectory = audio_pack_arg;
+    if (own_music_arg >= 0) settings.audio.ownMusic = own_music_arg == 1;
     // The frame timing log (perf_log.hpp): always the summaries in perf.txt; the developer option (or --perf-log)
     // also writes them to the log, with every slow frame and melonDS's render time.
     // (--perf-log is for this run only, not saved. On Android the launcher's switch passes it: settings.ini's is not used.)
@@ -5972,6 +5983,7 @@ int main(int argc, char** argv) {
 
     // ---- sound: 48 kHz stereo, as the runtime makes it, or enhanced audio (game_audio.hpp) ----
     ntr::GameAudio audio;
+    audio.set_music_folder(music_dir_arg.empty() ? data_dir / "my-music" : music_dir_arg);
     audio.open();
 
     // ---- the game, on its own thread with a large stack (the recompiled code nests deeply) ----
@@ -6242,6 +6254,7 @@ int main(int argc, char** argv) {
         ms.master_volume = settings.master_volume;
         ms.audio_mode = pt::remaster::audio::audioMode(settings.audio);
         ms.audio_quality = pt::remaster::audio::audioQuality(settings.audio);
+        ms.own_music = settings.audio.ownMusic;
         ms.sail_speed = settings.sail_speed;
         ms.sea_cam_invert = settings.sea_cam_invert;
         ms.fishing_assist = settings.fishing_assist;
@@ -6372,6 +6385,7 @@ int main(int argc, char** argv) {
         settings.master_volume = std::clamp(ms.master_volume, 0, 100);
         pt::remaster::audio::setAudioMode(settings.audio, ms.audio_mode);
         pt::remaster::audio::setAudioQuality(settings.audio, ms.audio_quality);
+        settings.audio.ownMusic = ms.own_music;
         settings.sail_speed = std::clamp(ms.sail_speed, 0, 2);
         settings.sea_cam_invert = ms.sea_cam_invert;
         settings.fishing_assist = ms.fishing_assist;
@@ -7507,6 +7521,8 @@ int main(int argc, char** argv) {
         if (const int want = ntr::pad::audio_quality.exchange(-1);
             want >= 0 && want != pt::remaster::audio::audioQuality(settings.audio))
             pt::remaster::audio::setAudioQuality(settings.audio, want), changed = true;
+        if (const int want = ntr::pad::own_music.exchange(-1); want >= 0 && (want == 1) != settings.audio.ownMusic)
+            settings.audio.ownMusic = want == 1, changed = true;
         if (const int want = ntr::pad::hd_text.exchange(-1); want >= 0) {
             settings.hd_text = want != 0;
             ph::set_hd_text_enabled(settings.hd_text, settings.subtitles);

@@ -6,7 +6,9 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <filesystem>
 #include <mutex>
+#include <string>
 
 #include "../../remaster/audio/audio_remaster_types.h"
 #include "perf_log.hpp"
@@ -43,9 +45,17 @@ public:
         if (stream_) SDL_ResumeAudioStreamDevice(stream_);
     }
 
+    // Where the player's own music is when the settings name no folder.
+    void set_music_folder(const std::filesystem::path& folder) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        const auto name = folder.u8string();
+        music_folder_.assign(name.begin(), name.end());
+    }
+
     // What to ask the runtime for: the player's choice, with no more speakers than the device has.
     Config fit(Config c) {
         std::lock_guard<std::mutex> lock(mutex_);
+        if (c.musicDirectory.empty()) c.musicDirectory = music_folder_;
         if (!stream_ || !c.active()) return c;
         const uint32_t wanted = pt::remaster::audio::channelCountForLayout(c.layout);
         if (wanted <= 2) return c;
@@ -107,6 +117,7 @@ private:
     SDL_AudioStream* stream_ = nullptr;
     SDL_AudioSpec format_{SDL_AUDIO_S16, 2, 48000};
     int settling_ = 0;
+    std::string music_folder_;
     bool paused_ = false;
 };
 

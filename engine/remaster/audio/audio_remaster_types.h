@@ -37,6 +37,9 @@ struct AudioRemasterConfig {
     float lfeCrossoverHz = 120.0f;
     bool betterSamples = true;          // the ROM's own samples with the octaves they lack (samples/sample_library.h)
     std::string packDirectory;          // a folder of WAV files to play instead of the ROM's samples ("": none)
+    // Whole songs from the player's own files (music/music_pack.h). Works with the enhanced mixer on or off.
+    bool ownMusic = false;
+    std::string musicDirectory;  // ("": the program's own place for them)
 
     // Off, or "classic": the sound is melonDS's own, untouched.
     bool active() const { return enhanced && layout != ChannelLayout::Classic32k; }
@@ -109,6 +112,7 @@ struct SpuMasterState {
     // The player's own volume settings, not the console's.
     float hostGain = 1.0f;
     std::array<float, kDsSpuChannelCount> hostChannelGain = filled();
+    uint32_t silenced = 0;  // one bit a channel: the sound chip leaves it out (own music plays instead)
 
     bool masterEnable() const { return (soundCnt & 0x8000) != 0; }
     uint32_t masterVolume() const { return SpuChannelState::full(soundCnt & 0x7F); }

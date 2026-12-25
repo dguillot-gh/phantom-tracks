@@ -23,6 +23,7 @@
 #include "ntr/hash.hpp"
 #include "ntr/log_redaction.hpp"
 #include "ntr/rom.hpp"
+#include "music_swap.hpp"
 #include "remaster_tap.hpp"
 #include "runtime_internal.hpp"
 #include "sched_owner.hpp"
@@ -176,13 +177,15 @@ RuntimeImpl::RuntimeImpl(std::vector<uint8_t> rom, const GameCode& code, Host& h
     audio_gain_.set_gains(options.master_volume, options.music_volume, options.sfx_volume);
     melonDS::FfccAudioPerChannel = false;
     melonDS::FfccAudioMasterGainQ16 = 65536u;
-    melonDS::FfccAudioContext = &audio_gain_;
+    melonDS::FfccAudioContext = this;
     melonDS::FfccAudioTickHook = [](void* self) {
-        static_cast<AudioGainController*>(self)->tick(
+        static_cast<RuntimeImpl*>(self)->audio_gain_.tick(
             melonDS::FfccAudioMasterGainQ16, melonDS::FfccAudioPerChannel, melonDS::FfccAudioChannelGainQ16);
     };
     melonDS::FfccAudioKeyOnHook = [](void* self, int ch, u32 src_addr) {
-        static_cast<AudioGainController*>(self)->on_key_on(ch, src_addr);
+        RuntimeImpl& rt = *static_cast<RuntimeImpl*>(self);
+        rt.audio_gain_.on_key_on(ch, src_addr);
+        if (rt.music_) rt.music_->key_on(uint32_t(ch));
     };
     melonDS::NDSArgs args;
     args.JIT = std::nullopt;
@@ -218,6 +221,8 @@ RuntimeImpl::RuntimeImpl(std::vector<uint8_t> rom, const GameCode& code, Host& h
     nds = std::make_unique<RecompNDS>(std::move(args), this);
     remaster_ = std::make_unique<RemasterTap>(*nds);
     remaster_->request(options.audio);
+    music_ = std::make_unique<MusicSwap>(*nds);
+    music_->request(options.audio.ownMusic, options.audio.musicDirectory);
 
     melonDS::NDSCart::NDSCartArgs cart_args;
     if (!options.save_data.empty()) {
@@ -335,7 +340,7 @@ RuntimeImpl::~RuntimeImpl() {
     spi_native_.reset();
     melonDS::FfccPost3DHook = nullptr;  // (cinema_ goes with this object)
     melonDS::FfccPost3DContext = nullptr;
-    if (melonDS::FfccAudioContext == &audio_gain_) {
+    if (melonDS::FfccAudioContext == this) {
         melonDS::FfccAudioTickHook = nullptr;
         melonDS::FfccAudioKeyOnHook = nullptr;
         melonDS::FfccAudioContext = nullptr;
@@ -628,6 +633,7 @@ void RuntimeImpl::mic_fast_frame() {
 
 void RuntimeImpl::set_enhanced_audio(const pt::remaster::audio::AudioRemasterConfig& config) {
     remaster_->request(config);
+    music_->request(config.ownMusic, config.musicDirectory);
 }
 
 void RuntimeImpl::end_frame() {
@@ -636,12 +642,16 @@ void RuntimeImpl::end_frame() {
     vblank_gate_.frame_end(vblank_count());
     const auto emulated_until = std::chrono::steady_clock::now();
 
-    const bool enhanced = remaster_->end_frame(host);
+    music_->end_frame();
+    const bool enhanced = remaster_->end_frame(host, music_.get());
     int avail = n.SPU.GetOutputSize();
     if (avail > 0) {
         audio_buf_.resize(size_t(avail) * 2);
         int got = n.SPU.ReadOutput(audio_buf_.data(), avail);
-        if (!enhanced && got > 0) host.on_audio(audio_buf_.data(), size_t(got));
+        if (!enhanced && got > 0) {
+            music_->mix(audio_buf_.data(), uint32_t(got));
+            host.on_audio(audio_buf_.data(), size_t(got));
+        }
     }
 
     if (options.sync_after_frame && frames_ == options.sync_after_frame) {

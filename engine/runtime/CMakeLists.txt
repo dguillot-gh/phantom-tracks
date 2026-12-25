@@ -6,6 +6,7 @@ add_library(ntr_runtime STATIC
   src/swi.cpp
   src/nitro.cpp
   src/remaster_tap.cpp
+  src/music_swap.cpp
   src/fiber.cpp
   src/gl_between.cpp
   src/gl_cinema.cpp

@@ -109,6 +109,10 @@ final class MenuRows {
         add("game.audio_quality", GAME, "", "Audio quality", CHOICE,
                 "How finely enhanced audio is mixed. 96 kHz takes more processor time and battery, and most people "
                         + "hear no difference.");
+        add("game.own_music", GAME, "", "Own music", TOGGLE,
+                "Plays your own music files instead of the game's songs. Copy them from a PC into the my-music folder "
+                        + "of this app (Android/data), each named after its song's number. Songs without a file stay "
+                        + "as they are.");
         add("ship.controls", GAME, MAIN, "SHIP", "Ship controller controls", TOGGLE,
                 "At sea the buttons under Ship buttons (Controls, Gamepad buttons) go and stop, jump, fire the cannon "
                         + "and open the sea chart; the triggers go and stop too, the left stick moves the crosshair, the "

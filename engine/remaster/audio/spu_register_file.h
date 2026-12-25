@@ -36,6 +36,7 @@ public:
         state_.hostGain = master, state_.hostChannelGain = channels;
     }
     void setMuted(bool muted) { state_.muted = muted; }
+    void setSilenced(uint32_t channels) { state_.silenced = channels; }
 
     // Takes everything over from another copy of the registers (a loaded state, the other ARM7): every voice goes on
     // from that copy's positions.

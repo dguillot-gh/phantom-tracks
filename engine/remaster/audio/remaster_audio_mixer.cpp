@@ -370,7 +370,7 @@ RemasterAudioMixer::Gains RemasterAudioMixer::busGains(uint32_t channel) const {
     } else {
         g = speakerGains(p, config_, config_.enableSpatial3dSfx && e.active && e.isLfeHeavy);
     }
-    const float level = spu.muted ? 0.0f
+    const float level = spu.muted || (spu.silenced >> channel & 1) ? 0.0f
                                   : float(hw.volume()) / 128.0f / float(1u << hw.volumeDivShift()) *
                                         float(spu.masterVolume()) / 128.0f * spu.hostGain * spu.hostChannelGain[channel];
     for (float& v : g) v *= level;
@@ -433,7 +433,7 @@ bool RemasterAudioMixer::playsRecording() const {
 
 bool RemasterAudioMixer::consoleSample(uint32_t channel, float& out) const {
     const SpuChannelState& hw = source_->spuState().channels[channel];
-    if (!hw.isRunning()) return false;
+    if (!hw.isRunning() || (source_->spuState().silenced >> channel & 1)) return false;
     if (hw.format() != SpuSampleFormat::PsgOrNoise) return sampleNow(channel, out);
     if (channel < 8 || channel >= 14 || hw.position < 0) return false;
     out = hw.psgDuty() != 7 && uint32_t(hw.position & 7) >= 7 - hw.psgDuty() ? 1.0f : -1.0f;

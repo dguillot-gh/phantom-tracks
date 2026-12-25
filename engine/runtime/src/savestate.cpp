@@ -17,6 +17,7 @@
 #include "arm7core.hpp"
 #include "context_search.hpp"
 #include "gx_hook.hpp"
+#include "music_swap.hpp"
 #include "ntr/nitro.h"
 #include "remaster_tap.hpp"
 #include "runtime_internal.hpp"
@@ -31,6 +32,7 @@ namespace {
 constexpr u32 kStateMagic = 0x5354524Eu;  // "NTRS"
 constexpr u32 kStateVersion = 2;         // 2: melonDS's part packed (1: as it is)
 constexpr u32 kStateVersionMarked = 3;   // 3: as 2, then a word of marks (kStateSandbox...); only for a state with marks
+constexpr u32 kStateMusic = 0x4353554Du;  // "MUSC": after the kept textures, own music's places
 constexpr u32 kCtxPcPlus4 = kOsContextPcPlus4;  // OSContext: the PC + 4 (nitro.cpp)
 constexpr int kSaveGiveUpFrames = 300;     // about five seconds without a moment to take the state
 
@@ -231,13 +233,18 @@ void RuntimeImpl::try_save_state(u32 next_ctx) {
     }
 
     // (all by value: it may run on another thread, later)
-    auto file = [st, rt = std::move(rt), kept = std::move(kept), kept_slots, flags = state_flags_, id = cart_id()]() mutable {
-        if (kept_slots) {
+    auto file = [st, rt = std::move(rt), kept = std::move(kept), kept_slots, music = music_->save(), flags = state_flags_, id = cart_id()]() mutable {
+        if (kept_slots || !music.empty()) {
             Writer k{rt};
             const std::vector<u8> packed = pack(kept.data(), kept.size());
             k.u32v(kept_slots), k.u32v(u32(packed.size()));
             rt.insert(rt.end(), packed.begin(), packed.end());
-            kept_slots = 0;  // (asked twice, it is there already)
+            // (own music: where it is; only in a state made while it plays)
+            if (!music.empty()) {
+                k.u32v(kStateMusic), k.u32v(u32(music.size()));
+                for (const u32 v : music) k.u32v(v);
+            }
+            kept_slots = 0, music.clear();  // (asked twice, it is there already)
         }
         std::vector<u8> out;
         Writer o{out};
@@ -318,6 +325,7 @@ bool RuntimeImpl::load_state_now(std::string& error) {
     loading_state = false;
     if (arm7_) arm7_->reset_for_load();
     remaster_->state_loaded();
+    std::vector<u32> music;
 
     for (u32& v : cpu.r) v = r.u32v();
     cpu.n = r.u32v(), cpu.z = r.u32v(), cpu.c = r.u32v(), cpu.v = r.u32v(), cpu.q = r.u32v(), cpu.cpsr_ctrl = r.u32v();
@@ -351,7 +359,14 @@ bool RuntimeImpl::load_state_now(std::string& error) {
                 melonDS::FfccTexKeptOn[i] = true;
                 at += n;
             }
+        r.at += std::min(size_t(len), r.n - r.at);
     }
+    if (r.at < r.n && r.u32v() == kStateMusic) {
+        const u32 words = r.u32v();
+        for (u32 i = 0; i < words && r.ok; i++) music.push_back(r.u32v());
+        if (!r.ok) music.clear();
+    }
+    music_->load(music);
 
     // melonDS's clock is in the state's ARM9 speed: convert it to the one in use.
     nds->ARM9ClockShift = shift;

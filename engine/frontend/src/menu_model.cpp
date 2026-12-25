@@ -248,6 +248,11 @@ void game_rows(const MenuState& s, std::vector<MenuRow>& out) {
                                     "nadie nota la diferencia."));
         if (mode == 0) quality.reason = tr("Turn on Enhanced audio first.", "Primero activa Audio mejorado.");
         out.push_back(std::move(quality));
+        out.push_back(toggle(kRowOwnMusic, "game.own_music", tr("Own music", "Música propia"), s.own_music,
+                             tr("Plays your own music files instead of the game's songs. Put them in the my-music "
+                                "folder, each named after its song's number. Songs without a file stay as they are.",
+                                "Pone tus propios archivos de música en lugar de las canciones del juego. Déjalos en la "
+                                "carpeta my-music, cada uno con el número de su canción. Las demás no cambian.")));
     }
     if (ph) {
         MenuRow r = toggle(kRowShip, "ship.controls", tr("Ship controller controls", "Controles del barco con mando"),
@@ -1233,6 +1238,7 @@ MenuResult choose_row(int id, int c, MenuState& s) {
             s.master_volume = std::clamp(c, 0, 10) * 10;
             break;
         case kRowAudioMode: s.audio_mode = std::clamp(c, 0, 4); break;
+        case kRowOwnMusic: s.own_music = c == 1; break;
         case kRowAudioQuality:
             if (s.audio_mode == 0) return MenuResult::None;
             s.audio_quality = std::clamp(c, 0, 1);

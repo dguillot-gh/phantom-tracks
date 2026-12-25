@@ -235,6 +235,7 @@ final class ScopedPrefs {
                 putInt(ctx, registry, 0, "master_volume", 100);
                 putInt(ctx, registry, 0, "audio_mode", 0);
                 putInt(ctx, registry, 0, "audio_quality", 0);
+                putBoolean(ctx, registry, 0, "own_music", false);
                 putInt(ctx, registry, 0, "sail_speed", 0);
                 putBoolean(ctx, registry, 0, "sea_cam_invert", false);
                 putBoolean(ctx, registry, 0, "fishing_assist", false);
@@ -256,6 +257,7 @@ final class ScopedPrefs {
                 e.putInt("master_volume", getMasterVolume(sh));
                 e.putInt("audio_mode", getAudioMode(sh));
                 e.putInt("audio_quality", getAudioQuality(sh));
+                e.putBoolean("own_music", sh.getBoolean("own_music", false));
                 e.putBoolean("action_prompt", sh.getBoolean("action_prompt", false));  // (both games)
                 e.putInt("prompt_style", getPromptStyle(sh));  // (both games)
                 e.putBoolean("button_text", sh.getBoolean("button_text", false));  // (both games)

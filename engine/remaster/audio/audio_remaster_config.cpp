@@ -45,6 +45,8 @@ bool readAudioSetting(AudioRemasterConfig& c, std::string_view key, std::string_
     else if (key == "audio_surround_reverb") readFloat(v, 0.0f, 1.0f, c.surroundReverbMix);
     else if (key == "audio_samples") c.betterSamples = v != "original";
     else if (key == "audio_pack_dir") c.packDirectory = v;
+    else if (key == "audio_own_music") c.ownMusic = v == "1";
+    else if (key == "audio_music_dir") c.musicDirectory = v;
     else return false;
     return true;
 }
@@ -60,6 +62,8 @@ std::string writeAudioSettings(const AudioRemasterConfig& c) {
     s += std::string("audio_surround_reverb=") + reverb + "\n";
     s += std::string("audio_samples=") + (c.betterSamples ? "better" : "original") + "\n";
     s += "audio_pack_dir=" + c.packDirectory + "\n";
+    s += std::string("audio_own_music=") + (c.ownMusic ? "1" : "0") + "\n";
+    s += "audio_music_dir=" + c.musicDirectory + "\n";
     return s;
 }
 
