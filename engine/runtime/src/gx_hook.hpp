@@ -54,10 +54,11 @@ extern int FfccHudColumnIn;
 // A cutscene's letterbox window counts as open on every row: no bars (ntr::set_no_letterbox).
 extern int FfccNoBars;
 extern int FfccVeilEven;
-// GPU3D.cpp: where the picture of a door's closing circle is in the scene shown, left and right in DS pixels (none:
-// equal): on the widescreen sides the compositor draws black beyond it. FfccIrisNow: the same of the scene being built. A
-// replay measures its own, and gives the game's back.
-extern int FfccIris[2], FfccIrisNow[3];
+// Where the picture of a door's closing circle is in the scene shown, left and right in DS pixels (none: equal): on the
+// widescreen sides the compositor draws black beyond it. FfccIrisNow: the same of the scene being built. A replay measures
+// its own, and gives the game's back. FfccIrisShown: of the 3D picture the compositor has, taken as that is rendered (the
+// last lines of a frame are put together after the next scene is in: its circle beside this picture left strips open).
+extern int FfccIris[2], FfccIrisShown[2], FfccIrisNow[3];
 extern int FfccFullBars;
 // GPU2D_OpenGL.cpp: layer jobs (ntr::LayerJob), set between frames: job k draws engine FfccLayerJobEngine[k]'s layers
 // FfccLayerJobMask[k] (bits 0-3 BG, 4 sprites, 5 backdrop kept, 6 no bitmaps) into FfccLayerJobTex[k], a one-layer

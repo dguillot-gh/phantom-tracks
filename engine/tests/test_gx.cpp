@@ -1003,6 +1003,42 @@ void test_shadows_stay_under_trees() {
     }
 }
 
+// The same with an identity loaded, and something drawn with it, before the camera (Spirit Tracks' boss tunnels): the
+// camera is the load after it.
+void test_identity_before_camera() {
+    const auto with_identity = [](const std::vector<Entry>& scene) {
+        std::vector<Entry> e;
+        e.push_back({0x10, 2});
+        for (uint32_t k = 0; k < 12; k++) e.push_back({0x17, k == 0 || k == 4 || k == 8 ? 0x1000u : 0u});
+        e.push_back({0x2A, 3}), e.push_back({0x40, 0});
+        for (uint32_t k = 0; k < 3; k++) e.push_back({0x24, 0x300 + k});
+        e.push_back({0x41, 0});
+        e.insert(e.end(), scene.begin(), scene.end());
+        return e;
+    };
+    const auto a = with_identity(wood(0, {0, 5, 9}, {0, 5, 9}));
+    const auto b = with_identity(wood(1, {0, 5, 9}, {5, 9}));
+    for (int t = 1; t < 4; t++) {
+        std::vector<Entry> out = b;
+        ntr::gx::blend(a, b, out, t, 4);
+        const auto trees = drawn_at(out, 7), shadows = drawn_at(out, 9);
+        CHECK(trees.size() == 3 && shadows.size() >= 2);
+        for (const double s : shadows)
+            CHECK(std::any_of(trees.begin(), trees.end(), [&](double x) { return std::abs(x - s) < 0.002; }));
+    }
+    // A jump of that camera is a cut.
+    std::vector<Entry> far = with_identity(wood(100, {0, 5, 9}, {5, 9}));
+    CHECK(ntr::gx::camera_cut(a, far));
+}
+
+// A thing whose drawn sides change (the culling bits of its attributes) is the same thing.
+void test_other_sides_drawn() {
+    const auto a = scene(0, {{0x1F0080, 0x1000}}), b = scene(0, {{0x1F00C0, 0x2000}});
+    std::vector<Entry> out = b;
+    ntr::gx::blend(a, b, out, 3, 4);
+    CHECK(param(out, 0x1C, 0) == 0x1C00);
+}
+
 // The first tree goes out of view, and the next, less than a step away, is drawn first: it does not slide there.
 void test_next_tree_does_not_slide() {
     const auto a = wood(0, {0, 0.9, 6}, {0, 0.9, 6});
@@ -1131,6 +1167,8 @@ int main() {
     test_cut_transition_aimed();
     test_row_of_statues_chunk_pairs();
     test_shadows_stay_under_trees();
+    test_identity_before_camera();
+    test_other_sides_drawn();
     test_next_tree_does_not_slide();
     test_bone_written_another_way();
     test_flame_stays_in_its_bowl();

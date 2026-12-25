@@ -13,9 +13,20 @@ namespace ntr::gx {
 
 namespace {
 
-// Where each chunk's first vertex list stands in the world: the position matrix there, the camera (the first whole load
-// in a position mode) taken out. The matrix stack is followed as the DS does; a chunk drawn with a matrix from before
-// the stream has no place. Nor has any when that first load is not kept (stored or pushed) before something is drawn or
+// Whether the whole matrix load at e[i] is the identity.
+bool loads_identity(const std::vector<Entry>& e, size_t i) {
+    const size_t w = e[i].op == 0x16 ? 4 : 3, n = size_t(entry_count(e[i].op));
+    if (i + n > e.size()) return false;
+    for (size_t k = 0; k < n; k++)
+        if (e[i + k].param != (k / w == k % w ? 0x1000u : 0u)) return false;
+    return true;
+}
+
+size_t camera_load(const std::vector<Entry>& e);
+
+// Where each chunk's first vertex list stands in the world: the position matrix there, the camera (camera_load) taken
+// out. The matrix stack is followed as the DS does; a chunk drawn with a matrix from before
+// the stream has no place. Nor has any when that load is not kept (stored or pushed) before something is drawn or
 // loaded: it is then a thing's own matrix, not a camera (sprites).
 void place(const std::vector<Entry>& e, std::vector<Chunk>& c) {
     struct M {
@@ -25,6 +36,7 @@ void place(const std::vector<Entry>& e, std::vector<Chunk>& c) {
     };
     M pos, inv;  // (inv: the camera's inverse)
     std::array<M, 32> stack;
+    const size_t cam = camera_load(e);
     bool camera = false, kept = false;
     int sp = 0;
     uint32_t mode = 0;
@@ -84,7 +96,7 @@ void place(const std::vector<Entry>& e, std::vector<Chunk>& c) {
                 }
                 std::copy(r, r + 9, pos.r), std::copy(t, t + 3, pos.t);
                 pos.known = true;
-                if (camera) break;
+                if (camera || i != cam) break;
                 const double d = r[0] * (r[4] * r[8] - r[5] * r[7]) - r[1] * (r[3] * r[8] - r[5] * r[6]) +
                                  r[2] * (r[3] * r[7] - r[4] * r[6]);
                 if (std::abs(d) < 1e-9) return;
@@ -187,7 +199,8 @@ std::vector<Chunk> chunks(const std::vector<Entry>& e) {
         } else if (op == 0x2B) {
             pal = e[i].param;
         } else if (op == 0x29) {
-            attr = e[i].param & 0xFFFF;  // without the alpha and polygon ID
+            attr = e[i].param & 0xFF3F;  // without the alpha and polygon ID, nor which sides are drawn: a train's track
+                                         // changes that as it nears, and unpaired it was under the ground for a moment
         } else if (op == 0x40) {
             for (const uint32_t v : {attr, tex, pal}) mix(h, v);
             mix(g, attr);
@@ -443,14 +456,28 @@ bool jumped(const std::vector<Entry>& a, size_t ia, const std::vector<Entry>& b,
 }
 
 // The camera: the first matrix load in position mode (a change of the projection is checked on its own:
-// projection_jumped).
+// projection_jumped). Not an identity, when the next other load is one the scene loads again (as it does the camera, for
+// each layer): Spirit Tracks loads an identity first in the tunnels a boss chases the train through, and with that for
+// the camera nothing had a place in the world there, no cut was seen, and the track, a mesh a length longer or shorter
+// every few scenes, stood still for those while the ground over it moved.
 size_t camera_load(const std::vector<Entry>& e) {
     uint32_t mode = 0;
+    size_t first = SIZE_MAX, next = SIZE_MAX;
     for (size_t i = 0; i < e.size(); i += entry_count(e[i].op)) {
         if (e[i].op == 0x10) mode = e[i].param & 3;
-        if ((e[i].op == 0x16 || e[i].op == 0x17) && (mode == 1 || mode == 2)) return i;
+        if ((e[i].op != 0x16 && e[i].op != 0x17) || (mode != 1 && mode != 2)) continue;
+        if (first == SIZE_MAX) {
+            if (!loads_identity(e, i)) return i;
+            first = i;
+        } else if (next == SIZE_MAX) {
+            if (!loads_identity(e, i)) next = i;
+        } else if (const size_t n = size_t(entry_count(e[i].op)); e[i].op == e[next].op && i + n <= e.size() &&
+                   std::equal(e.begin() + ptrdiff_t(i), e.begin() + ptrdiff_t(i + n), e.begin() + ptrdiff_t(next),
+                              [](const Entry& x, const Entry& y) { return x.param == y.param; })) {
+            return next;
+        }
     }
-    return SIZE_MAX;
+    return first;
 }
 
 // The projection: the first matrix load in projection mode.
@@ -1207,7 +1234,7 @@ void pair_rewritten(const std::vector<Entry>& a, const std::vector<Entry>& b, co
                 if (e[i].op == 0x40)
                     for (const uint8_t op : {uint8_t(0x29), uint8_t(0x2A), uint8_t(0x2B)}) {
                         const size_t at = last_before(e, i, op);
-                        v.push_back(at == SIZE_MAX ? 0 : op == 0x29 ? e[at].param & 0xFFFF : e[at].param);
+                        v.push_back(at == SIZE_MAX ? 0 : op == 0x29 ? e[at].param & 0xFF3F : e[at].param);
                     }
             return v;
         };
@@ -1812,7 +1839,7 @@ std::vector<std::pair<size_t, size_t>> chunk_pairs(const std::vector<Entry>& a, 
                 }
                 if (op >= 0x20 && op != 0x50) {
                     l ^= op, l *= 1099511628211ull;
-                    l ^= op == 0x29 ? e[i].param & 0xFFFF : e[i].param, l *= 1099511628211ull;
+                    l ^= op == 0x29 ? e[i].param & 0xFF3F : e[i].param, l *= 1099511628211ull;
                 }
             }
             out[k].model = h, out[k].look = l;

@@ -1,5 +1,6 @@
 #include "gl_between.hpp"
 
+#include <algorithm>
 #include <memory>
 
 #include "GPU.h"
@@ -159,6 +160,8 @@ uint32_t GlBetween::render(melonDS::GLRenderer& r) {
     if (!jobs_3d) melonDS::FfccLayerJobCount = 0;
     melonDS::FfccShown3D = true;
     r.Start3DRendering();  // the 3D of the current render list, into the renderer's 3D output
+    const int iris[2] = {melonDS::FfccIrisShown[0], melonDS::FfccIrisShown[1]};
+    std::copy_n(melonDS::FfccIris, 2, melonDS::FfccIrisShown);
     auto& engine_a = static_cast<melonDS::GLRenderer2D&>(*(r.*get(Engine2DA{})));
     (engine_a.*get(Composite2D{}))(0, 192);  // engine A's screen again, with that 3D
     // The final pass (screen order, master brightness) into our output instead of the renderer's back buffer.
@@ -168,6 +171,7 @@ uint32_t GlBetween::render(melonDS::GLRenderer& r) {
     fbs[back] = out_fb_;
     (r.*get(FinalPass{}))(0, 192);
     fbs[back] = own;
+    std::copy_n(iris, 2, melonDS::FfccIrisShown);
     melonDS::FfccShown3D = false;
     melonDS::FfccLayerJobCount = jobs;
     if (own_target) draw_3d_to(tex3d);
