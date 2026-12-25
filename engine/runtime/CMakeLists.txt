@@ -9,6 +9,7 @@ add_library(ntr_runtime STATIC
   src/gl_between.cpp
   src/gl_cinema.cpp
   src/gx_match.cpp
+  src/gx_ahead.cpp
   src/gx_stream.cpp
   src/layer_jobs.cpp
   src/melon_platform.cpp

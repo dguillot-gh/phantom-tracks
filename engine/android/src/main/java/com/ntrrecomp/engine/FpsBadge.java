@@ -25,7 +25,10 @@ class FpsBadge extends TextView {
     private final Runnable tick = new Runnable() {
         @Override
         public void run() {
-            setText(String.format(Locale.US, "%.1f", NativeInput.nativeGameFps()));
+            // (3D at 120 Hz and up: the pictures shown first, then the game's own frames)
+            final float game = NativeInput.nativeGameFps(), pictures = NativeInput.nativePictureFps();
+            setText(pictures > game * 1.2f ? String.format(Locale.US, "%.0f (%.1f)", pictures, game)
+                                           : String.format(Locale.US, "%.1f", game));
             if (shown) postDelayed(this, 500);
         }
     };

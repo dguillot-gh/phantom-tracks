@@ -665,6 +665,8 @@ void RuntimeImpl::end_frame() {
         const bool drawn_swap = melonDS::FfccDrawnScreenSwap >= 0 ? melonDS::FfccDrawnScreenSwap != 0 : n.GPU.ScreenSwap;
         frame.wide_layer = drawn_swap ? 0 : 1;
         frame.hud_absent = melonDS::FfccHudSeen;
+        frame.no_3d = owed_3d_;
+        owed_3d_ = melonDS::FfccOwed3D;
         // (Bars and blur coming in or going out: the 3D is drawn again with them even if the scene did not change.)
         if (cinema_ && cinema_->frame(melonDS::FfccHudSeen > 20)) n.GPU.GPU3D.RenderFrameIdentical = false;
         if (melonDS::FfccHudEdges) {
@@ -709,6 +711,7 @@ void RuntimeImpl::end_frame() {
         quit_ = true;
         fiber_switch(fibers_[current_fiber_].fiber, root_fiber_);
     }
+    if (gx_) gx_->prepare_next();  // (the next frame's pictures, on another thread)
     // The input the host set during on_frame, which ends when the next frame is due: the freshest sample for the
     // frame about to run.
     // (Half a second without the game reading the keys counts as a read, so that no button can stay stuck.)
@@ -1493,6 +1496,23 @@ unsigned RuntimeImpl::render_between(double x) {
     if (!gl) return 0;
     if (!between_) between_ = std::make_unique<GlBetween>();
     return gx_->render_between(x, [&] { return between_->render(*gl); });
+}
+
+unsigned RuntimeImpl::render_dual(double t) {
+    if (!gx_ || !gx_->display_rate) return 0;
+    auto* gl = dynamic_cast<melonDS::GLRenderer*>(&nds->GetRenderer());
+    if (!gl) return 0;
+    if (!between_) between_ = std::make_unique<GlBetween>();
+    return gx_->render_dual(t, [&] { return between_->render(*gl); });
+}
+
+unsigned RuntimeImpl::render_shown() {
+    if (!gx_) return 0;
+    auto* gl = dynamic_cast<melonDS::GLRenderer*>(&nds->GetRenderer());
+    if (!gl) return 0;
+    if (!between_) between_ = std::make_unique<GlBetween>();
+    if (const unsigned tex = gx_->render_shown([&] { return between_->render(*gl); })) return tex;
+    return between_->last();  // (just after a state was loaded: what was shown until now, for this one frame)
 }
 
 const char* renderer_name(Renderer r) {

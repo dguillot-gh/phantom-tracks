@@ -34,6 +34,12 @@ bool finger(float& x, float& y);
 bool begin(int& w, int& h);
 // Shows what was drawn (its own swap, not waiting for that display's refresh) and makes SDL's window current again.
 void end();
+// The next picture is for the moment `at` (ns; 0: at once). `skip`: this display (60 Hz) shows no picture of its own
+// for it: begin() then only gives the size, skipped() says so and there is nothing to draw nor end().
+void timing(int64_t at, bool skip);
+bool skipped();
+// The same for SDL's window, current on this thread: just before its swap.
+void window_timing(SDL_Window* window, int64_t at);
 // The app goes to the background or the game ends: the EGL surface goes (the window is kept for later).
 void release();
 #else
@@ -44,6 +50,9 @@ inline void size(int& width, int& height) { width = height = 0; }
 inline bool finger(float&, float&) { return false; }
 inline bool begin(int&, int&) { return false; }
 inline void end() {}
+inline void timing(int64_t, bool) {}
+inline bool skipped() { return false; }
+inline void window_timing(SDL_Window*, int64_t) {}
 inline void release() {}
 #endif
 

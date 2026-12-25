@@ -70,6 +70,7 @@ uniform float uFade;
 uniform vec2 uView;  // (the vertex shader's: window size, for uMode 6's gl_FragCoord flip)
 // uMode 8's backdrop, a on the left and b on the right: as it is, as the floor's haze darkens it, or with a fish's white
 // jet over it.
+vec3 bluer(vec3 a, vec3 b) { return b.b > a.b + 0.02 && b.r < 0.75 * b.b ? b : a; }
 bool is_backdrop(vec3 c, vec3 a, vec3 b) {
     float ka = dot(c, a) / max(dot(a, a), 0.0001), kb = dot(c, b) / max(dot(b, b), 0.0001);
     vec3 w = vec3(1.0) - a;
@@ -83,6 +84,23 @@ bool bare_column(float x, vec3 a, vec3 b) {
     int n = 0;
     for (int i = 0; i < 5; i++) n += is_backdrop(texture(uTex, vec3(x, 0.3 + 0.12 * float(i), uLayer)).rgb, a, b) ? 1 : 0;
     return n >= 3;
+}
+
+// (as the dive begins, with the sea's surface at the top: the scene's own wall hides the surface's lower part, the bare
+// sides do not. So where the edge is the wall's dark blue from this height down, the surface beyond it goes as well; not
+// the HUD's top left corner, nor anything that is not the sea's colours)
+bool below_surface(vec3 c, float out_by, bool left, vec3 a, vec3 b) {
+    if (out_by <= 0.0 || vUV.y > 0.4 || (left && vUV.y < 17.0 * uRect.z) || c.r > c.g + 0.04) return false;
+    if (is_backdrop(texture(uTex, vec3(left ? 0.5 * uRect.y : 1.0 - 0.5 * uRect.y, 0.5 * uRect.z, uLayer)).rgb, a, b)) return false;
+    for (int i = 0; i < 8; i++) {
+        float y = vUV.y + float(i) * 2.5 * uRect.z;
+        for (int k = 0; k < 3; k++) {
+            float x = uRect.x + (3.0 + 5.0 * float(k)) * uRect.y;
+            vec3 w = texture(uTex, vec3(left ? x : 1.0 - x, y, uLayer)).rgb;
+            if (max(w.r, w.g) > 0.16) return false;
+        }
+    }
+    return true;
 }
 
 void main() {
@@ -123,8 +141,15 @@ void main() {
         float out_by = uRect.x - (left ? vUV.x : 1.0 - vUV.x);  // (how far beyond the edge)
         // The backdrop: the outermost pixels near the top, on either side (something may be passing one of them; the sea's
         // floor comes up to a quarter of the way down).
+        // As the dive begins it is the other way round: the sea's surface is at the top, the backdrop from there down. So
+        // the bluest of a few heights (the backdrop is a light blue; the sea is dark, a jet white).
         vec3 a = texture(uTex, vec3(0.5 * uRect.y, 0.5 * uRect.z, uLayer)).rgb;
         vec3 b = texture(uTex, vec3(1.0 - 0.5 * uRect.y, 0.1, uLayer)).rgb;
+        for (int i = 1; i <= 4; i++) {
+            float v = 0.2 * float(i);
+            a = bluer(a, texture(uTex, vec3(0.5 * uRect.y, v, uLayer)).rgb);
+            b = bluer(b, texture(uTex, vec3(1.0 - 0.5 * uRect.y, v, uLayer)).rgb);
+        }
         // (a mine's blow shakes the scene sideways, and for a moment the backdrop shows within its edge as well: a column
         // of it, or the one its smoothing mixes with it)
         float outward = left ? -uRect.y : uRect.y;
@@ -141,7 +166,7 @@ void main() {
         vec3 d = a - e;
         float t = clamp(dot(c - e, d) / max(dot(d, d), 0.0001), 0.0, 1.0);
         vec3 mixed = e + d * t;
-        bool bare = is_backdrop(c, a, b);
+        bool bare = is_backdrop(c, a, b) || below_surface(c, out_by, left, a, b);
         // (shaken the other way, the scene's own edge comes further out: its last column, with only the backdrop beyond)
         bool last = out_by < 7.0 * uRect.y && bare_column(vUV.x + outward, a, b) && !bare_column(vUV.x - outward, a, b);
         if (!bare && out_by >= 3.0 * uRect.y && !last) discard;
@@ -311,14 +336,12 @@ void GlPresenter::shutdown() {
     if (!context_) return;
     glDeleteFramebuffers(1, &read_fbo_);
     if (held_fbo_) glDeleteFramebuffers(1, &held_fbo_);
-    for (unsigned& t : held_tex_)
-        if (t) glDeleteTextures(1, &t), t = 0;
+    forget_held(true);
     held_fbo_ = 0;
     if (blur_tex_[0]) glDeleteTextures(kBlurSteps, blur_tex_);
     for (unsigned& t : blur_tex_) t = 0;
     if (kept_tex_) glDeleteTextures(1, &kept_tex_);
     kept_tex_ = 0, kept_w_ = kept_h_ = 0;
-    held_w_ = held_h_ = 0;
     glDeleteTextures(1, &soft_tex_);
     glDeleteTextures(1, &thumb_tex_);
     glDeleteTextures(1, &font_tex_);
@@ -408,39 +431,70 @@ void GlPresenter::quad(const Rect& r, float u0, float v0, float u1, float v1, fl
 }
 
 void GlPresenter::hold_wide(const ntr::Frame& frame) {
-    if (!frame.gl_texture || frame.wide_extra <= 0 || frame.wide_layer < 0 || frame.wide_layer > 1) return;
+    if (frame.wide_layer == 0 || frame.wide_layer == 1) copy_wide(frame, held_tex_[frame.wide_layer]);
+}
+
+void GlPresenter::keep_ahead(const ntr::Frame& frame, int slot) {
+    if (slot < 0 || slot >= kAhead || (frame.wide_layer != 0 && frame.wide_layer != 1)) return;
+    if (copy_wide(frame, ahead_tex_[frame.wide_layer][slot])) ahead_have_[frame.wide_layer][slot] = true;
+}
+
+bool GlPresenter::hold_ahead(int layer, int slot) {
+    if (slot < 0 || slot >= kAhead || layer < 0 || layer > 1 || !ahead_have_[layer][slot]) return false;
+    std::swap(held_tex_[layer], ahead_tex_[layer][slot]);
+    ahead_have_[layer][slot] = false;
+    return true;
+}
+
+void GlPresenter::forget_held(bool delete_them) {
+    if (delete_them) {
+        glDeleteTextures(2, held_tex_);  // (0s are left alone)
+        glDeleteTextures(2 * kAhead, ahead_tex_[0]);
+    }
+    held_tex_[0] = held_tex_[1] = 0;
+    for (int i = 0; i < 2; i++) {
+        for (unsigned& t : ahead_tex_[i]) t = 0;
+        forget_ahead(i);
+    }
+    held_w_ = held_h_ = 0;
+}
+
+// Copies the frame's screen with the 3D, whole, into the texture `to` (made here when it is 0).
+bool GlPresenter::copy_wide(const ntr::Frame& frame, unsigned& to) {
+    if (!frame.gl_texture) return false;
     int w = 0, h = 0;
     glBindTexture(GL_TEXTURE_2D_ARRAY, frame.gl_texture);
     glGetTexLevelParameteriv(GL_TEXTURE_2D_ARRAY, 0, GL_TEXTURE_WIDTH, &w);
     glGetTexLevelParameteriv(GL_TEXTURE_2D_ARRAY, 0, GL_TEXTURE_HEIGHT, &h);
-    if (w <= 0 || h <= 0) return;
-    if (!held_tex_[0] || w != held_w_ || h != held_h_) {
-        if (!held_fbo_) glGenFramebuffers(1, &held_fbo_);
-        for (unsigned& t : held_tex_) {
-            if (!t) glGenTextures(1, &t);
-            glBindTexture(GL_TEXTURE_2D_ARRAY, t);
-            glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_RGBA8, w, h, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
-            glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-            glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-        }
-        held_w_ = w, held_h_ = h;
+    if (w <= 0 || h <= 0) return false;
+    if (w != held_w_ || h != held_h_) forget_held(true);
+    held_w_ = w, held_h_ = h;
+    if (!held_fbo_) glGenFramebuffers(1, &held_fbo_);
+    if (!to) {
+        glGenTextures(1, &to);
+        glBindTexture(GL_TEXTURE_2D_ARRAY, to);
+        glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_RGBA8, w, h, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     }
     glDisable(GL_SCISSOR_TEST);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, read_fbo_);
     glFramebufferTextureLayer(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, frame.gl_texture, 0, frame.wide_layer);
     glReadBuffer(GL_COLOR_ATTACHMENT0);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, held_fbo_);
-    glFramebufferTextureLayer(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, held_tex_[frame.wide_layer], 0, 0);
+    glFramebufferTextureLayer(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, to, 0, 0);
     const GLenum attachment = GL_COLOR_ATTACHMENT0;
     glDrawBuffers(1, &attachment);
+    glInvalidateFramebuffer(GL_DRAW_FRAMEBUFFER, 1, &attachment);
     glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+    return true;
 }
 
 bool GlPresenter::keep_screen(const ntr::Frame& frame, int layer, bool held) {
     if (!frame.gl_texture || layer < 0 || layer > 1) return false;
-    const bool from_held = held && frame.wide_extra > 0 && held_tex_[layer];
+    const bool from_held = held && held_tex_[layer];
     const unsigned from = from_held ? held_tex_[layer] : frame.gl_texture;
     int w = 0, h = 0;
     glActiveTexture(GL_TEXTURE0);
@@ -1671,6 +1725,8 @@ void GlPresenter::set_vsync(bool on) {
     else std::fprintf(stderr, "video: vsync %s failed: %s\n", on ? "on" : "off", SDL_GetError());
 }
 
+void GlPresenter::flush() { glFlush(); }
+
 void GlPresenter::end() {
 #if defined(NTR_GL_DIAGNOSTICS)
     // OpenGL error polling can force driver work on some phones; enable only for diagnosis.
@@ -1821,14 +1877,14 @@ bool GlPresenter::recover(std::string& error) {
     ui_glyphs_.clear();
     for (unsigned& t : ui_image_tex_) t = 0;
     for (int& w : ui_image_w_) w = 0;
-    held_tex_[0] = held_tex_[1] = held_fbo_ = 0;
+    forget_held(false);
+    held_fbo_ = 0;
     for (unsigned& t : blur_tex_) t = 0;
     kept_tex_ = 0, kept_w_ = kept_h_ = 0;
     label_tex_ = 0;
     for (int i = 0; i < kImageSlots; i++) image_tex_[i] = 0, image_w_[i] = image_h_[i] = 0;
     label_glyphs_.clear();
     label_pen_x_ = label_pen_y_ = 1, label_row_h_ = 0;
-    held_w_ = held_h_ = 0;
     hd_atlas_px_ = 0.0f;
     hd_glyphs_.clear();
     checked_frame_texture_ = 0;

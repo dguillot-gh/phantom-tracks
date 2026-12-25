@@ -12,6 +12,14 @@ extern void (*FfccGxVBlankHook)(void* context, bool flushed);
 extern void* FfccGxCommandHookContext;  // passed to both hooks
 // While set, the geometry engine raises no GX FIFO interrupts or DMA requests (commands fed to it by the runtime).
 extern bool FfccGxReplaying;
+// The console's own geometry engine. Any other one (gx_ahead.hpp) replays scenes on another thread meanwhile, and keeps to
+// its own: it touches nothing of the console's, and reads these, set before it starts: whether its scenes are widened, and
+// what the previous scene used of polygon and vertex RAM (FfccSceneBase, for FfccStableUV). FfccOtherIris: FfccIris of the
+// scene it replayed.
+class GPU3D;
+extern GPU3D* FfccGxLive;
+extern bool FfccOtherWide;
+extern int FfccOtherBase[2], FfccSceneBase[2], FfccOtherIris[2];
 // Widescreen: extra pixels on each side of the top screen's picture, at 1x (0 = 4:3). The geometry engine widens a
 // full-screen viewport by it, and the OpenGL renderer's 3D texture, engine A's 2D (sprites, composite) and the final
 // output follow (with the 256 DS pixels in the middle). Set before the renderer is made.
@@ -28,6 +36,9 @@ extern int FfccHudSeen;
 // height, scale) before engine A composites it, in the GL context (engine/runtime/src/gl_cinema.cpp).
 extern void (*FfccPost3DHook)(void*, unsigned, unsigned, int, int, int);
 extern void* FfccPost3DContext;
+// GPU3D_OpenGL.cpp: the emulated frame's own 3D is not drawn while FfccMaySkip3D (every picture shown has its 3D from
+// GlBetween, which sets FfccShown3D); FfccOwed3D: the renderer's 3D output is not the latest scene for that.
+extern bool FfccMaySkip3D, FfccOwed3D, FfccShown3D;
 // The HUD's clusters go to their side in the top and bottom bands, the bottom bar stays with the Menu button.
 extern int FfccHudSides;
 // Where the game has its HUD (ntr::HudProfile): 1 the Menu button at the right, 2 clusters hanging from the top edge,
@@ -43,6 +54,11 @@ extern int FfccHudColumnIn;
 // A cutscene's letterbox window counts as open on every row: no bars (ntr::set_no_letterbox).
 extern int FfccNoBars;
 extern int FfccVeilEven;
+// Where the picture of a door's closing circle is in the scene shown, left and right in DS pixels (none: equal): on the
+// widescreen sides the compositor draws black beyond it. FfccIrisNow: the same of the scene being built. A replay measures
+// its own, and gives the game's back. FfccIrisShown: of the 3D picture the compositor has, taken as that is rendered (the
+// last lines of a frame are put together after the next scene is in: its circle beside this picture left strips open).
+extern int FfccIris[2], FfccIrisShown[2], FfccIrisNow[3];
 extern int FfccFullBars;
 // GPU2D_OpenGL.cpp: layer jobs (ntr::LayerJob), set between frames: job k draws engine FfccLayerJobEngine[k]'s layers
 // FfccLayerJobMask[k] (bits 0-3 BG, 4 sprites, 5 backdrop kept, 6 no bitmaps) into FfccLayerJobTex[k], a one-layer

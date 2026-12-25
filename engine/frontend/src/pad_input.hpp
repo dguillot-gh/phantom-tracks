@@ -22,6 +22,9 @@ extern std::atomic<int> master_volume;    // master volume 0..100%; -1: none
 extern std::atomic<bool> fps;       // the FPS counter is shown
 extern std::atomic<int> fps_corner; // where, on the picture: 0 top left, 1 top right, 2 bottom left, 3 bottom right
 extern std::atomic<int> game_fps10; // the game's frames per second over the last second, x10 (for the menu)
+extern std::atomic<int> picture_fps10; // the pictures a second given to the display, x10 (those between frames too)
+extern std::atomic<int64_t> panel_at;    // the panel's refresh, from Java (panel_clock.hpp)
+extern std::atomic<double> panel_every;
 extern std::atomic<int> state_save;  // save a state to this slot (1-12; 0: none)
 extern std::atomic<int> state_load;  // load the state in this slot
 extern std::atomic<int> video;       // a renderer asked for: (GPU ? 1 : 0) << 8 | internal resolution; -1: none

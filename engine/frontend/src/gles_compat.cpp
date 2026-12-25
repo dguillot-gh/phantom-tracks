@@ -114,6 +114,8 @@ bool install_gles_compat() {
     load(glad_glFenceSync, "glFenceSync");
     load(glad_glClientWaitSync, "glClientWaitSync");
     load(glad_glDeleteSync, "glDeleteSync");
+    // (ES 3.0: what a framebuffer held is not needed. Desktop: from 4.3; where it is missing nothing is said.)
+    load(glad_glInvalidateFramebuffer, "glInvalidateFramebuffer");
     // (The compute renderer, ES 3.1 / 3.2; without them the runtime keeps to the OpenGL one.)
     load(glad_glDispatchCompute, "glDispatchCompute");
     load(glad_glDispatchComputeIndirect, "glDispatchComputeIndirect");

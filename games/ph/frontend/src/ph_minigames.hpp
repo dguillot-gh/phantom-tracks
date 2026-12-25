@@ -18,6 +18,11 @@ constexpr int kCourseFishing = 2;  // sea_fishing (ph_warp.cpp)
 constexpr int kCourseSalvage = 3;  // sea_salvage: the arm under the sea
 constexpr int kSeaHalf = 142;           // ...the sea it builds reaches this far from the middle (DS pixels)
 constexpr uint32_t kDeepSea = 0xFF081233;  // ...and past it goes toward this, the deep's colour
+// The dream a file's story opens with (a cutscene played over Mercay Island): past the DS's sides its tunnel ends and the
+// sky shows, so it stays 4:3.
+constexpr int kCourseDream = 11, kMapDream = 0, kSceneDream = 110;
+constexpr uint32_t kDreamNewGame = 2, kDreamLoaded = 30;  // ...its scene's number, in the opening and as a file loads
+                                                          // (29 is the beach after it, wide as any other)
 constexpr int kCourseMolida = 12, kMapRange = 11;  // the Shooting Range's room
 
 // The mini-games with 3D on both screens, and what fills the window. Joined: one view over the two screens, each drawn

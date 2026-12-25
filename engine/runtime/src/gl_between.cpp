@@ -1,10 +1,17 @@
 #include "gl_between.hpp"
 
+#include <algorithm>
 #include <memory>
 
 #include "GPU.h"
 #include "GPU2D_OpenGL.h"
+#include "GPU3D_OpenGL.h"
 #include "GPU_OpenGL.h"
+#include "gx_hook.hpp"
+
+namespace melonDS {
+extern bool FfccSeamSkip3D;  // (third_party/CMakeLists.txt)
+}
 
 namespace ntr {
 
@@ -43,6 +50,22 @@ struct Composite2D {
     friend type get(Composite2D);
 };
 
+struct Engine3D {
+    using type = std::unique_ptr<melonDS::Renderer3D> melonDS::Renderer::*;
+    friend type get(Engine3D);
+};
+struct Color3D {
+    using type = GLuint melonDS::GLRenderer3D::*;
+    friend type get(Color3D);
+};
+struct Frame3D {
+    using type = GLuint melonDS::GLRenderer3D::*;
+    friend type get(Frame3D);
+};
+
+template struct Grant<Engine3D, &melonDS::Renderer::Rend3D>;
+template struct Grant<Color3D, &melonDS::GLRenderer3D::ColorBufferTex>;
+template struct Grant<Frame3D, &melonDS::GLRenderer3D::MainFramebuffer>;
 template struct Grant<Output3D, &melonDS::GLRenderer::OutputTex3D>;
 template struct Grant<OutputFBs, &melonDS::GLRenderer::FPOutputFB>;
 template struct Grant<BackBuffer, &melonDS::Renderer::BackBuffer>;
@@ -92,6 +115,8 @@ void GlBetween::ensure_size(int w, int h) {
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     // Laid out like the renderer's final output: one layer per screen, written as two colour attachments.
     glBindTexture(GL_TEXTURE_2D_ARRAY, out_tex_);
     glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_RGBA8, w, h, 2, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
@@ -114,8 +139,29 @@ uint32_t GlBetween::render(melonDS::GLRenderer& r) {
     if (w <= 0 || h <= 0) return 0;
     ensure_size(w, h);
 
-    copy_texture(read_fb_, draw_fb_, tex3d, saved_3d_, w, h);
+    // The renderer's own 3D output stays as it is: melonDS's OpenGL renderer draws into a texture of ours in its place.
+    // (Copied away and back, at 4x and 120 pictures a second, that was a good part of a phone's GPU.) The compute one
+    // cannot, nor a frame that keeps the last 3D (the seam camera): there it is copied.
+    auto* gl3d = dynamic_cast<melonDS::GLRenderer3D*>((r.*get(Engine3D{})).get());
+    const bool own_target = gl3d && gl3d->*get(Color3D{}) == tex3d && !melonDS::FfccSeamSkip3D;
+    const auto draw_3d_to = [&](GLuint tex) {
+        gl3d->*get(Color3D{}) = tex;
+        r.*get(Output3D{}) = tex;
+        glBindFramebuffer(GL_FRAMEBUFFER, gl3d->*get(Frame3D{}));
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    };
+    if (own_target) draw_3d_to(saved_3d_);
+    else copy_texture(read_fb_, draw_fb_, tex3d, saved_3d_, w, h);
+    // The layer pictures (the HUD, the texts) are the emulated frame's: the same, but for one with the 3D's layer in it.
+    const int jobs = melonDS::FfccLayerJobCount;
+    bool jobs_3d = false;
+    for (int k = 0; k < jobs; k++) jobs_3d |= melonDS::FfccLayerJobEngine[k] == 0 && (melonDS::FfccLayerJobMask[k] & 1);
+    if (!jobs_3d) melonDS::FfccLayerJobCount = 0;
+    melonDS::FfccShown3D = true;
     r.Start3DRendering();  // the 3D of the current render list, into the renderer's 3D output
+    const int iris[2] = {melonDS::FfccIrisShown[0], melonDS::FfccIrisShown[1]};
+    std::copy_n(melonDS::FfccIris, 2, melonDS::FfccIrisShown);
     auto& engine_a = static_cast<melonDS::GLRenderer2D&>(*(r.*get(Engine2DA{})));
     (engine_a.*get(Composite2D{}))(0, 192);  // engine A's screen again, with that 3D
     // The final pass (screen order, master brightness) into our output instead of the renderer's back buffer.
@@ -125,7 +171,11 @@ uint32_t GlBetween::render(melonDS::GLRenderer& r) {
     fbs[back] = out_fb_;
     (r.*get(FinalPass{}))(0, 192);
     fbs[back] = own;
-    copy_texture(read_fb_, draw_fb_, saved_3d_, tex3d, w, h);
+    std::copy_n(iris, 2, melonDS::FfccIrisShown);
+    melonDS::FfccShown3D = false;
+    melonDS::FfccLayerJobCount = jobs;
+    if (own_target) draw_3d_to(tex3d);
+    else copy_texture(read_fb_, draw_fb_, saved_3d_, tex3d, w, h);
     return out_tex_;
 }
 

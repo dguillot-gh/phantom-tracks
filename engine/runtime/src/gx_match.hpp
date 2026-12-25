@@ -5,6 +5,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <utility>
 #include <vector>
 
@@ -50,6 +51,7 @@ struct Chunk {
     uint64_t key = 0;
     uint64_t shape = 0;  // the key without the textures and palettes: the same object with another texture
     uint64_t model = 0;  // its vertices
+    uint64_t look = 0;   // its vertices and what they are drawn with, whatever the commands before them
     size_t first = 0, entries = 0;
     size_t head = 0;  // up to its last vertex (0: it has none); what follows sets up the next thing and is not in the key
     // Spatial summary of matrix commands in this chunk (in 1.19.12 fixed point), used by align() to tell repeated
@@ -138,7 +140,9 @@ struct Blend {
     size_t restored = 0;  // before half way: the older scene's chunks drawn (it alone had them)
     bool changed() const { return blended || dropped || restored; }
 };
-// Cached chunk breakdown and alignment for a pair of scenes (reused across sub-frame blends and consecutive scenes).
+// Cached chunk breakdown, alignment and plan for a pair of scenes (reused across sub-frame blends; the newer scene's
+// chunks also for the pair after it).
+struct Plan;
 struct Pairs {
     const Entry* a = nullptr;
     const Entry* b = nullptr;
@@ -146,6 +150,7 @@ struct Pairs {
     std::vector<Chunk> ca, cb;
     std::vector<std::pair<size_t, size_t>> pairs;
     std::vector<std::pair<size_t, size_t>> moved;  // the same thing drawn at another point of the stream
+    std::shared_ptr<Plan> plan;
 };
 Blend blend(const std::vector<Entry>& a, const std::vector<Entry>& b, std::vector<Entry>& out, int num, int den,
             Pairs* pairs = nullptr);
