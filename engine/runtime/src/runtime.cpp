@@ -1510,7 +1510,8 @@ unsigned RuntimeImpl::render_shown() {
     auto* gl = dynamic_cast<melonDS::GLRenderer*>(&nds->GetRenderer());
     if (!gl) return 0;
     if (!between_) between_ = std::make_unique<GlBetween>();
-    return gx_->render_shown([&] { return between_->render(*gl); });
+    if (const unsigned tex = gx_->render_shown([&] { return between_->render(*gl); })) return tex;
+    return between_->last();  // (just after a state was loaded: what was shown until now, for this one frame)
 }
 
 const char* renderer_name(Renderer r) {

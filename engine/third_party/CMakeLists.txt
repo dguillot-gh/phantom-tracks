@@ -262,6 +262,10 @@ ffcc_patch(gpu_gl_src GPU_OpenGL.cpp "namespace melonDS\n{\n"
 # The screens the frame was drawn with (POWCNT1 bit 15 at its last line), for the runtime: a game that moves engine A
 # between the screens every frame (Spirit Tracks' two-screen 3D) changes it again in its VBlank handler, before the
 # frame is handed over, so GPU.ScreenSwap then is the next frame's.
+ffcc_patch(gpu_gl_src GPU_OpenGL.cpp "        glBindBuffer(GL_ARRAY_BUFFER, FPVertexBufferID);\n        glBindVertexArray(FPVertexArrayID);\n        glDrawArrays(GL_TRIANGLES, 0, 2*3);\n    }\n\n    glDisable(GL_SCISSOR_TEST);\n"
+  "        glBindBuffer(GL_ARRAY_BUFFER, FPVertexBufferID);\n        glBindVertexArray(FPVertexArrayID);\n        if (!FfccOwed3D || FfccShown3D) glDrawArrays(GL_TRIANGLES, 0, 2*3); // ffcc patch: nobody sees it\n    }\n\n    glDisable(GL_SCISSOR_TEST);\n")
+ffcc_patch(gpu_gl_src GPU_OpenGL.cpp "void GLRenderer::RenderScreen(int ystart, int yend)\n"
+  "extern bool FfccOwed3D, FfccShown3D; // ffcc patch\nvoid GLRenderer::RenderScreen(int ystart, int yend)\n")
 # A frame whose 3D render was left out (FfccMaySkip3D, gx_hook.hpp): drawn after all when the game captures the screen.
 ffcc_patch(gpu_gl_src GPU_OpenGL.cpp "void GLRenderer::DrawScanline(u32 line)\n{\n"
   "extern bool FfccMaySkip3D, FfccOwed3D; // ffcc patch\nvoid GLRenderer::DrawScanline(u32 line)\n{\n    if (line == 0 && FfccOwed3D && (GPU.CaptureCnt & (1u << 31))) // ffcc patch\n    {\n        const bool ffcc_may = FfccMaySkip3D;\n        FfccMaySkip3D = false;\n        Rend3D->RenderFrame();\n        FfccMaySkip3D = ffcc_may;\n    }\n")
@@ -565,6 +569,12 @@ ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "        glClear(GL_COLOR_BUFFER_BIT);\
         glDisable(GL_SCISSOR_TEST);
         return;
 ]=])
+# A frame whose 3D was left out (FfccOwed3D, gx_hook.hpp) is not seen, so neither is engine A's screen nor the final pass
+# drawn for it: Runtime::render_between() draws both with the 3D it shows. (Engine B's screen and the layer jobs are.)
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "    if (ph_adreno5) glFlush();\n    glBindBuffer(GL_ARRAY_BUFFER, Parent.RectVtxBuffer);\n    glBindVertexArray(Parent.RectVtxArray);\n    glDrawArrays(GL_TRIANGLES, 0, 2*3);\n"
+  "    const bool ph_unseen = GPU2D.Num == 0 && FfccOwed3D && !FfccShown3D; // ffcc patch\n    if (ph_adreno5) glFlush();\n    glBindBuffer(GL_ARRAY_BUFFER, Parent.RectVtxBuffer);\n    glBindVertexArray(Parent.RectVtxArray);\n    if (!ph_unseen) glDrawArrays(GL_TRIANGLES, 0, 2*3);\n")
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "void GLRenderer2D::RenderScreen(int ystart, int yend)\n"
+  "extern bool FfccOwed3D, FfccShown3D; // ffcc patch\nvoid GLRenderer2D::RenderScreen(int ystart, int yend)\n")
 ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "    glDisable(GL_SCISSOR_TEST);\n}\n\nvoid GLRenderer2D::DrawSprites(u32 line)\n" [=[
     if (FfccLayerJobCount > 0) // ffcc patch: layer jobs, this section again with only their layers
     {
