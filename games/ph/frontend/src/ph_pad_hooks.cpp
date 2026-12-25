@@ -91,8 +91,8 @@ constexpr float kStickDead = 0.25f, kStickWalk = 0.6f;
 int g_item_picture = -1;            // the item whose big picture is to be loaded (load_item_picture); -1 none
 bool g_debug = std::getenv("PH_PAD_DEBUG") != nullptr;  // (A's presses and taps in the log)
 const ph::mapobj::Typer kNoTypes;  // (no library: every map object unknown)
-const ph::mapobj::Typer* g_map_types = nullptr;  // the map objects' types (set_map_types); the USA release's
-bool g_europe = false;                           // the Europe release (set_release): no map-object types there
+const ph::mapobj::Typer* g_map_types = nullptr;  // the map objects' types (set_map_types)
+bool g_europe = false;                           // the Europe release (set_release)
 uint32_t g_held = 0;
 uint64_t g_frame = 0;
 ntr::ActCommit g_act;   // A with the stick pushed, for what the prompt names: the stick waits (act_commit.hpp)
@@ -747,7 +747,7 @@ extern "C" int ph_pad_interact(NtrCpu* c) {
         // (A with nothing to act on that way)
         const int way = pad_angle();
         const double to = way >= 0 ? double((way + camera_angle(c)) & 0xFFFF) : look;
-        const auto [t, enemy] = ph::prompt::choose(peek, g_europe || !g_map_types ? kNoTypes : *g_map_types, world(0), world(4),
+        const auto [t, enemy] = ph::prompt::choose(peek, !g_map_types ? kNoTypes : *g_map_types, world(0), world(4),
                                                    world(8), float(to) * (6.283185307179586f / 65536.0f), 0);
         if ((!t.on || t.verb == ph::prompt::Verb::Blow) && !enemy) {
             take(kInteract, ntr::KeyA), take(kRoll, ntr::KeyA);
@@ -759,7 +759,7 @@ extern "C" int ph_pad_interact(NtrCpu* c) {
         if ((!pressed_for(kInteract, ntr::KeyA) && !(g_kept[0] && pressed_for(kRoll, ntr::KeyA))) || (g_held & ntr::KeySelect)) return 1;
         look = double((way + camera_angle(c)) & 0xFFFF);
         if (ph::prompt::enemy_near(peek, world(0), world(4), world(8))) return 1;
-        const auto t = ph::prompt::choose(peek, g_europe || !g_map_types ? kNoTypes : *g_map_types, world(0), world(4), world(8),
+        const auto t = ph::prompt::choose(peek, !g_map_types ? kNoTypes : *g_map_types, world(0), world(4), world(8),
                                           float(look) * (6.283185307179586f / 65536.0f), ph::prompt::held_target()).target;
         if (!t.on || t.verb == ph::prompt::Verb::Blow) return 1;  // (a roll)
         take(kInteract, ntr::KeyA), take(kRoll, ntr::KeyA);
@@ -775,7 +775,7 @@ extern "C" int ph_pad_interact(NtrCpu* c) {
     if (g_debug) std::fprintf(stderr, "pad: A taken at the touch check\n");
     const int stored = int(ntr_rd16(c, kPlayerAngle)), cam = camera_angle(c);
     // What the prompt would name (ph_prompt's choose, the acting half of LinkFarore's design, whose showing half is the
-    // prompt), or the enemy he faces. The USA release only: the map objects' types are its library's (ph_mapobj.hpp).
+    // prompt), or the enemy he faces. The map objects' types: ph_mapobj.hpp.
     // A candle or a windmill is blown at, which a tap does not do.
     uint32_t actor = 0;
     if (due && ph::prompt::is_post(peek, g_act_ref)) {
@@ -783,9 +783,9 @@ extern "C" int ph_pad_interact(NtrCpu* c) {
         if (!tap_at(ntr_rd32(c, g_act_ref + 0x18), ntr_rd32(c, g_act_ref + 0x1C) + up, ntr_rd32(c, g_act_ref + 0x20))) g_act.end();
         return 1;
     }
-    if (due || (!g_europe && g_map_types)) {
+    if (due || g_map_types) {
         const auto q12 = [](float v) { return uint32_t(int32_t(std::lround(v * 4096.0f))); };
-        const auto [t, enemy] = ph::prompt::choose(peek, g_europe || !g_map_types ? kNoTypes : *g_map_types, world(0), world(4),
+        const auto [t, enemy] = ph::prompt::choose(peek, !g_map_types ? kNoTypes : *g_map_types, world(0), world(4),
                                                    world(8), float(look) * (6.283185307179586f / 65536.0f),
                                                    due ? g_act_ref : ph::prompt::held_target());
         if (due && !t.on) {  // (it is gone)
@@ -1064,7 +1064,7 @@ extern "C" int ph_pad_lever_hold(NtrCpu* c) {
 // runs: its controls.
 namespace {
 constexpr uint32_t kKeys = 0x027E05F8;  // UnkStruct_027e05f8 (DTCM): u16 held +0, pressed +2, released +4
-constexpr uint32_t kCollectionBranch = 0x0211B2B8;  // ov009 (USA): the branch after ph_keys_collection's tst
+constexpr uint32_t kCollectionBranch = 0x0211B2B8, kCollectionBranchEurope = 0x0211B338;  // ov009: the branch after ph_keys_collection's tst
 uint32_t keys_pressed(NtrCpu* c) { return ntr_rd16(c, kKeys + 2); }
 // tst rN, #mask (an immediate with no rotation leaves C; a rotated one sets C to its bit 31: 0 here)
 void tst(NtrCpu* c, uint32_t value, uint32_t mask, bool rotated) {
@@ -1118,7 +1118,7 @@ extern "C" int ph_keys_collection(NtrCpu* c) {
     bool open = (R(0) & ntr::KeySelect) != 0;
     if (open && g_adventure_select) g_adventure_selected = true, open = false;
     c->n = 0;
-    c->z = z_for_branch(ntr_rd32(c, kCollectionBranch), !open);
+    c->z = z_for_branch(ntr_rd32(c, g_europe ? kCollectionBranchEurope : kCollectionBranch), !open);
     return 1;
 }
 

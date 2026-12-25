@@ -1079,14 +1079,12 @@ final class GameMenu {
                 prefs.edit().putBoolean("ship_controls", on).apply();
                 sendShipOptions(prefs);
             });
-            // (faster sailing: the USA release's addresses only, games/ph/frontend/src/ph_assist.hpp)
-            final int sail = eur ? 0 : Math.max(0, Math.min(2, prefs.getInt("sail_speed", 0)));
-            final Item sailRow = choiceRow(list, "ship.sail_speed", null, new String[] {"Normal", "1.5x", "2x"}, sail,
-                    new boolean[] {true, !eur, !eur}, i -> {
+            final int sail = Math.max(0, Math.min(2, prefs.getInt("sail_speed", 0)));
+            choiceRow(list, "ship.sail_speed", null, new String[] {"Normal", "1.5x", "2x"}, sail,
+                    null, i -> {
                         prefs.edit().putInt("sail_speed", i).apply();
                         NativeInput.nativeSetSailSpeed(i);
                     });
-            if (eur) sailRow.help("How fast the ship sails. USA release only: normal speed on this Europe ROM.");
             choiceRow(list, "ship.sea_camera", null, new String[] {"Normal", "Inverted"},
                     prefs.getBoolean("sea_cam_invert", false) ? 1 : 0, null, i -> {
                         prefs.edit().putBoolean("sea_cam_invert", i == 1).apply();
@@ -1104,17 +1102,13 @@ final class GameMenu {
                 prefs.edit().putBoolean("goron_direct", on).apply();
                 NativeInput.nativeSetGoronDirect(on);
             });
-            final Item freeSailRow = toggleRow(list, "ship.free_sailing", null,
-                    !eur && prefs.getBoolean("free_sailing", true), on -> {
+            toggleRow(list, "ship.free_sailing", null,
+                    prefs.getBoolean("free_sailing", true), on -> {
                         prefs.edit().putBoolean("free_sailing", on).apply();
                         NativeInput.nativeSetFreeSailing(on);
                     });
-            if (eur) {
-                freeSailRow.enabled = false;
-                freeSailRow.help("Steer the ship directly at sea. USA release only: classic route mode on this Europe ROM.");
-            }
             // (without Free sailing the calls are the game's own, always on: games/ph/frontend/src/ph_sea_calls.hpp)
-            final boolean freeSea = !eur && prefs.getBoolean("free_sailing", true);
+            final boolean freeSea = prefs.getBoolean("free_sailing", true);
             final Item callsRow = toggleRow(list, "ship.sailing_calls", null,
                     !freeSea || prefs.getBoolean("sailing_calls", false), on -> {
                         prefs.edit().putBoolean("sailing_calls", on).apply();
@@ -1405,16 +1399,15 @@ final class GameMenu {
             prefs.edit().putBoolean("start_hold", on).apply();
             NativeInput.nativeSetStartHold(on);
         });
-        final boolean eur = LauncherLook.isEuropeRom(gameFilesDir(), cfg.romRelPath, cfg.europeGameCode);
+        final boolean eur = !ph && LauncherLook.isEuropeRom(gameFilesDir(), cfg.romRelPath, cfg.europeGameCode);
         {
-            // (the adventure menu: both games, USA releases: ph_adventure.hpp and st_showcase.hpp)
+            // (the adventure menu and the free camera: not on ST's Europe release)
             final Item adv = toggleRow(list, "controls.adventure_menu", null,
                     !eur && prefs.getBoolean("adventure_menu", true), on -> {
                         prefs.edit().putBoolean("adventure_menu", on).apply();
                         NativeInput.nativeSetAdventureMenu(on);
                     });
             if (eur) adv.disable("USA release only: off on this Europe ROM.");
-            // (the free camera: the USA release's addresses only, ph_freecam.hpp and st_freecam.hpp)
             final Item cam = toggleRow(list, "controls.free_camera", null, !eur && prefs.getBoolean("free_cam", false),
                     on -> {
                         prefs.edit().putBoolean("free_cam", on).apply();
@@ -1438,10 +1431,7 @@ final class GameMenu {
             NativeInput.nativeSetButtonIcons(on);
         });
         {
-            // (both games; Phantom Hourglass's is its USA release's only: games/ph/frontend/src/ph_prompt.hpp)
-            final boolean eurOnly = ph && LauncherLook.isEuropeRom(gameFilesDir(), cfg.romRelPath,
-                    cfg.europeGameCode);
-            final boolean shown = !eurOnly && prefs.getBoolean("action_prompt", false);
+            final boolean shown = prefs.getBoolean("action_prompt", false);
             final Item prompt = toggleRow(list, "display.action_prompt", null, shown, on -> {
                 prefs.edit().putBoolean("action_prompt", on).apply();
                 NativeInput.nativeSetActionPrompt(on);
@@ -1452,10 +1442,7 @@ final class GameMenu {
                         prefs.edit().putInt("prompt_style", i).apply();
                         NativeInput.nativeSetPromptStyle(i);
                     });
-            if (eurOnly) {
-                prompt.disable("USA release only: off on this Europe ROM.");
-                style.disable("USA release only: off on this Europe ROM.");
-            } else if (!shown) style.disable("Turn the Action prompt on first.");
+            if (!shown) style.disable("Turn the Action prompt on first.");
         }
         choiceRow(list, "controls.aim_mode", null, new String[] {"Item-aware", "Classic pointer"},
                 prefs.getInt("aim_mode", 0), null, i -> {

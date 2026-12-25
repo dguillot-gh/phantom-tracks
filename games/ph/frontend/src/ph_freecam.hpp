@@ -22,7 +22,7 @@
 // 0x027E077C (both in DTCM, the same on Europe). The reference reads the per-mode table at 0x02056BE4, but that is the
 // Europe release's address (the decomp's `data_02056be4`, byte[64]): its relocs.txt has the USA code load the table
 // from 0x02056BA0 (68 places) and never from 0x02056BE4, which on USA is 0x44 past the table's end. So USA uses
-// 0x02056BA0. The free camera stays off on Europe until it is played there (its hook is in azee/hooks.txt only).
+// 0x02056BA0. Europe uses its own.
 //
 // Where it may turn (Limits): the islands' outdoor maps hold up from every side, so there the camera goes all the way
 // round, lower and closer, higher and farther. Everywhere else (the temples, the boss rooms, the Ghost Ship, the ships'
@@ -48,15 +48,16 @@ constexpr uint32_t kCameraCtrl = 0x160;          // in a camera: the controller 
 constexpr uint32_t kUiMode = 0x027E077C;         // the touch screen's mode: 1 in play
 // Per touch-screen mode, a byte; bit 0: the camera at +8 (decomp `data_02056be4`, byte[64], main RAM, so it moves).
 constexpr uint32_t kCameraTableUsa = 0x02056BA0;     // AZEE
-constexpr uint32_t kCameraTableEurope = 0x02056BE4;  // AZEP (not used yet: the free camera and prompt are USA-only)
-constexpr uint32_t kCameraTable = kCameraTableUsa;
+constexpr uint32_t kCameraTableEurope = 0x02056BE4;  // AZEP
+inline uint32_t g_camera_table = kCameraTableUsa;  // this release's (set_release, ph_hooks.cpp)
 constexpr uint32_t kItemCtrl = 13;          // the camera's controller (+0x160) while an item is held ready
 constexpr uint32_t kGameMode = 0x027E0618;  // 2: in the game
 
 constexpr uint32_t camera_table(bool europe) { return europe ? kCameraTableEurope : kCameraTableUsa; }
+inline void set_release(bool europe) { g_camera_table = camera_table(europe); }
 
 // The camera the game projects the field through (0: none), as the reference's camera().
-uint32_t active_camera(const Peek& peek, uint32_t table = kCameraTable);
+uint32_t active_camera(const Peek& peek, uint32_t table = g_camera_table);
 
 using ntr::freecam::FreeCam;
 using ntr::freecam::Limits;

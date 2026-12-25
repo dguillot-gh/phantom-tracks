@@ -16,9 +16,8 @@ class Typer;
 namespace ph::padhooks {
 
 void set_release(bool europe);  // AZEP: the Europe release's addresses
-// The map objects' types (ph_mapobj.hpp), for A's map-object stage (ph_pad_interact): the USA release's
-// library, kept by the frontend (main.cpp) and noted here each frame. Nothing (and Europe, which has no
-// library): that stage finds nothing.
+// The map objects' types (ph_mapobj.hpp), for A's map-object stage (ph_pad_interact): the frontend's
+// library (main.cpp), noted here each frame. Nothing: that stage finds nothing.
 void set_map_types(const ph::mapobj::Typer* types);
 void set_placing(bool on);      // Button actions on, the pointer up or not: a gem let go at its pedestal goes in (ph_pad_release)
 void set_active(bool on);       // Button actions on (and the pointer not up): Link's moves on the buttons

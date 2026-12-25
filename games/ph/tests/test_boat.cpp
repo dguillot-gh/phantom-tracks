@@ -519,10 +519,13 @@ static void test_has_cannon() {
     mode = 2, im = 0;
     CHECK(has_cannon(peek));
     im = 0x02100000;
-    for (const char* other : {"AZEP", "AZEJ"}) {  // (the USA addresses mean nothing there)
-        set_release(other, 0);
-        CHECK(has_cannon(peek));
-    }
+    set_release("AZEJ", 0);  // (not known there)
+    CHECK(has_cannon(peek));
+    set_release("AZEP", 0);  // (Europe: the same place)
+    flags = 0;
+    CHECK(!has_cannon(peek));
+    flags = 1u << 9;
+    CHECK(has_cannon(peek));
 }
 
 // The view's stick held on while a button is pressed: the tap is one of its own, on a button that is there. The stylus is

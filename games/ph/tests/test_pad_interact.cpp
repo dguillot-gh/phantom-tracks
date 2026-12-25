@@ -218,12 +218,10 @@ static void test_walking() {
     wr(prompt::kLinkState, 0x02300000, 4);
     frame(0, 0, 0, 1);
     CHECK(frame(0, 0, 0, 1).walks);
-    // The Europe release knows people, not map objects.
+    // The Europe release: people and map objects too.
     padhooks::set_release(true);
     start(), actor(5, 2.0, 0);
     CHECK(walk_and_press().tap == 9);
-    start(), put(kPot + 0x18, 1.2, 0);
-    CHECK(walk_and_press().roll == 0);
     padhooks::set_release(false);
     for (int i = 0; i < 100; i++) frame(0, 0, 0, 0);
 }
@@ -641,10 +639,10 @@ int main() {
         start(), actor(2, 0.5, deg), actor(2, 1.3, 0);
         CHECK(taps(1.3, 0));
     }
-    // The Europe release: the pads' own aim alone.
+    // The Europe release: the same.
     padhooks::set_release(true);
-    start(), put(kPot + 0x18, 1.2, 0), actor(5, 2.5, 20);
-    CHECK(taps(2.5, 20));
+    start(), put(kPot + 0x18, 1.2, 0);
+    CHECK(taps(1.2, 0));
     padhooks::set_release(false);
     CHECK(taps(1.2, 0));
 
