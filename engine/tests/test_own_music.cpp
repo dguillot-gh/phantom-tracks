@@ -219,6 +219,14 @@ int main() {
         assert(std::fabs(p.out[800] - 0.25f) < 0.001f && p.music.playing());
         p.frames(180);
         assert(!p.music.playing());
+        // faded to nothing and stopped between two pieces of sound: it does not hang on
+        p.players[2] = {first, false, false, 0};
+        p.frames(3);
+        p.players[2].decibels = -100;
+        p.music.update(p.players);
+        p.players[2] = {};
+        p.frames(6);
+        assert(!p.music.playing());
         // a file at another rate, and output at 96 kHz
         wav(dir / "3.wav", 44100, [](int64_t i) { return 0.5 * std::sin(double(i) * 2 * 3.14159265358979 * 441 / 44100); }, 44100);
         p.music.setPack(MusicPack::open(dir, game));

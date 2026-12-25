@@ -81,6 +81,7 @@ void MusicPlayer::update(const std::array<DriverPlayer, kPlayers>& players) {
         const auto found = p.song ? pack_->songs.find(p.song) : pack_->songs.end();
         if (v.stream && (found == pack_->songs.end() || p.song != v.hash)) {
             v.stopping = true, v.paused = false;
+            v.target = std::max(v.target, v.gain);  // (the stop fade goes down from here, also amid a fade to nothing)
             v.tail = p.ended && !p.song && v.at < v.stream->song->loopEnd;  // (its last notes may ring on)
             if (leaving_.size() >= kMostLeaving) drop(leaving_.front()), leaving_.erase(leaving_.begin());
             leaving_.push_back(std::exchange(v, {}));
