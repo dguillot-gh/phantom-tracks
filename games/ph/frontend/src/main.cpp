@@ -3434,6 +3434,8 @@ private:
             const int sl = d.second_layer;
             gl_->begin(second_w, second_h);
             gl_->screen(frame, sl, d.second, view.smooth, extra > 0, layer_held(sl));
+            if (sl == 1 && layer_wide(1) && dual_3d_ && ph::warp::current_course() == ph::minigames::kCourseSalvage)
+                gl_->continue_sides(frame, 1, d.second, layer_held(1), ph::minigames::kSeaHalf, ph::minigames::kDeepSea);
             const bool hud_here = extra > 0 && frame.wide_layer == sl;
             gl_->draw_hd_text(sl, d.second, layer_wide(sl) ? extra : 0, hud_here ? frame_hud.data() : nullptr,
                               hud_here ? frame_hud_count : 0);
@@ -3811,7 +3813,9 @@ private:
         }
         if (v.bottom_shown && !story && !(single && single_.touch_unseen) && !far_drawn) {
             if (!(single && single_.custom)) gl_->screen(frame, 1, v.bottom, view.smooth, extra > 0, layer_held(1));
-            if (single && extra > 0 && single_.scene == ntr::SingleScene::Catch && ph::warp::current_course() == ph::minigames::kCourseSalvage)
+            // (the salvage dive: its sea ends within the wide picture. In every layout, not Single's view of it alone)
+            if (extra > 0 && (single ? single_.scene == ntr::SingleScene::Catch : layer_wide(1)) && dual_3d_ &&
+                ph::warp::current_course() == ph::minigames::kCourseSalvage)
                 gl_->continue_sides(frame, 1, v.bottom, layer_held(1), ph::minigames::kSeaHalf, ph::minigames::kDeepSea);
             const bool wide_bot = extra > 0 && frame.wide_layer == 1;
             const int bot_extra = layer_wide(1) ? extra : 0;
