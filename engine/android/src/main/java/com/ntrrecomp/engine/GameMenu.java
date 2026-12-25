@@ -1932,7 +1932,7 @@ final class GameMenu {
 
     private void infoTab(LinearLayout list) {
         infoRow(list, "info.buttons", null, "Select + Start, or ≡ on the touch controls: this menu. L3: the other "
-                + "screen (hold: the minimap). R3: blow. L3 + R3: shout. Back: asks before the game closes.");
+                + "screen (hold: the minimap). Back: asks before the game closes.");
         infoRow(list, "info.menu", null, "L and R: tabs. Up and Down: rows. Left and Right: a row's value. A: choose. "
                 + "B: back. Start: close.");
         final String version = cfg.versionName + (cfg.commit != null && !cfg.commit.isEmpty() ? " (" + cfg.commit + ")"

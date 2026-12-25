@@ -402,7 +402,9 @@ void choices() {
         ntr::apply_default_keys(d);
         CHECK(d.key == s.buttons.key);
     }
+    CHECK(!s.vehicle_reset);  // (only "Reset all" touches the train's or the ship's)
     CHECK(choose_row(kRowBindReset, 0, s) == MenuResult::Changed);
+    CHECK(s.vehicle_reset);
     CHECK(s.buttons.pad == ntr::default_button_map().pad && s.buttons.key == ntr::default_button_map().key);
 
     // A developer row's choice says what it asks for.

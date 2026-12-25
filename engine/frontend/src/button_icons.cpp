@@ -80,13 +80,6 @@ std::string ds_button_icon(int ds) {
     }
 }
 
-std::string shoulder_name(Family family, int pad_button) {
-    static const char* const kNames[3][4] = {{"LB", "RB", "LT", "RT"}, {"L1", "R1", "L2", "R2"}, {"L", "R", "ZL", "ZR"}};
-    const int i = pad_button == kPadLeftShoulder ? 0 : pad_button == kPadRightShoulder ? 1
-                : pad_button == kPadLeftTrigger ? 2 : pad_button == kPadRightTrigger ? 3 : -1;
-    return i < 0 ? pad_short(pad_button) : kNames[int(family)][i];
-}
-
 std::string key_icon(int scancode) {
     if (scancode >= 4 && scancode < 4 + int(kLetters)) return utf8(kKeys + uint32_t(scancode - 4));
     if (scancode >= 30 && scancode < 30 + int(kDigits)) return utf8(kKeys + kLetters + uint32_t(scancode - 30));
@@ -103,8 +96,9 @@ std::string place_hint(bool pad, bool use_icons, const PlaceIcons& i) {
     };
     const auto or_name = [](const std::string& icon, const char* name) { return icon.empty() ? std::string(name) : icon; };
     if (pad) {
+        if (!use_icons) return line("Stick", "L/R", "A", "B", "Y");
         // (two icons side by side need nothing between them; a name does)
-        const bool both = use_icons && starts_with_icon(i.l) && starts_with_icon(i.r);
+        const bool both = !i.l.empty() && !i.r.empty();
         return line(or_name(i.move, "Stick"), or_name(i.l, "L") + (both ? "" : "/") + or_name(i.r, "R"), or_name(i.a, "A"),
                     or_name(i.b, "B"), or_name(i.y, "Y"));
     }

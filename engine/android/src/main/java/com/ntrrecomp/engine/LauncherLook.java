@@ -1351,7 +1351,7 @@ final class LauncherLook {
         titleCol.addView(text("Controller Mapping", 19, TEXT, true));
         final String hintText = selectedDsBtn >= 0
                 ? "Selected DS \"" + PadMap.DS_NAMES[selectedDsBtn] + "\" — press a gamepad button or tap a target"
-                : "Applies to every game • Tap a button to swap";
+                : "Applies to " + scopeLabel() + " • Tap a button to swap";
         titleCol.addView(text(hintText, 11.5f, selectedDsBtn >= 0 ? accent : MUTED, selectedDsBtn >= 0));
         header.addView(titleCol, new LinearLayout.LayoutParams(0, -2, 1));
 

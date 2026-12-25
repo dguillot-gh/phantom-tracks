@@ -32,7 +32,7 @@ The default layout is Xbox. A Nintendo layout and full remapping are under Contr
 | Start / Select | Menu / View | + / - |
 | D-pad | D-pad | D-pad |
 
-Fixed gamepad inputs (the triggers can also be DS buttons, see Remapping):
+Fixed gamepad inputs, never remapped:
 
 | Input | Does |
 |---|---|
@@ -42,7 +42,7 @@ Fixed gamepad inputs (the triggers can also be DS buttons, see Remapping):
 | L3 | Swap screens (map peek in Single layout); hold to show or hide the minimap |
 | R3 (hold) | Blow |
 | L3 + R3 (hold) | Shout |
-| Select + Start, or Guide | Program menu. Select and Start follow the DS map on a PC; on a phone they are the controller's own two, and Guide stays Android's |
+| Select + Start, or Guide | Program menu |
 
 ### Keyboard
 
@@ -73,7 +73,7 @@ keys.
 |---|---|
 | Left stick, or the arrow keys | Run. The further the stick, the faster, from a slow walk to a run, in any direction. In Spirit Tracks that needs Left stick set to Analog; else it is eight-way and runs. A gamepad's D-pad is for menus and does not walk (unless the gamepad has no stick) |
 | Y held + direction | Walk |
-| A | What the action prompt says: talk, look, pick up, throw, climb, or attack in front. Also the next page of dialogue, as B is |
+| A | What the action prompt says: talk, look, pick up, throw, climb, or attack in front. Also the next page of dialogue |
 | A + direction | The same when there is something to act on that way; else, or with an enemy near, roll that way |
 | A or B, carrying something | A throws it far (at an enemy in the way, in Phantom Hourglass), B drops it at his feet (a pot breaks, as it does with the stylus) |
 | A, carrying a Force Gem or the Boss Key (Phantom Hourglass) | Near a free pedestal, or the lock, it goes in, whichever side Link is on. The action prompt says Place there. With two in reach, the one he faces or the stick points at. With the pointer or a finger, tap the pedestal |
@@ -82,7 +82,7 @@ keys.
 | B + direction | The other swing (long slash in Phantom Hourglass) |
 | X, or Y + B | Spin attack |
 | L or R held | Hold the equipped item ready (see Items) |
-| Start (Enter) | The Adventure menu while it is on (see below); else the game's Menu button, and DS Start |
+| Start (gamepad) | The game's Menu button, and DS Start |
 | D-pad Up (gamepad), V (keyboard), or a click on the Menu button | The Adventure menu, while it is on (see below) |
 | Select, or Select + Up | Collection |
 | Select + Down | Map |
@@ -103,7 +103,7 @@ out of sight or far off, and in a conversation, a scene or a new room. With an i
 quick action, and an LT set as a DS button stays that button.
 
 Push blocks: in Phantom Hourglass, A on a block holds it, pushing toward it pushes, away pulls, and
-sideways or B lets go; levers that are pulled work the same way. In Spirit Tracks, A on a block (or a tap) grabs it; while its arrows are up the left stick or
+sideways or B lets go. In Spirit Tracks, A on a block (or a tap) grabs it; while its arrows are up the left stick or
 D-pad pushes or pulls it a square at a time (held, it keeps going; a greyed arrow is a way it cannot go), and B or A
 lets go (with a controller or the keyboard, not in Input mode Touch; the touch screen's own arrows still work by touch).
 
@@ -122,8 +122,7 @@ In Spirit Tracks a scene or a conversation shows the game's own view, and the tr
 The Adventure menu (on by default, USA only; Controls > Adventure menu) replaces the game's Menu: Start (Enter), a
 click or tap on the Menu button, V, or D-pad Up on a gamepad opens one menu with Items, Collection,
 Map, Sea Chart (Rail Map in Spirit Tracks), Fast Travel and Save tabs, and Select or the Menu bar's Collection opens it on Collection. L and R change tabs, the D-pad or the stick moves, A puts an item in hand or
-opens the game's map, chart, Cyclone Slate or save screen, and B, Start, Select, V or the phone's Back closes it.
-On a potion A drinks it, on land. A D-pad Up that is mapped to another DS button does that instead, and does not open the menu.
+opens the game's map, chart, Cyclone Slate or save screen, and B, Start, V or the phone's Back closes it.
 In Phantom Hourglass "The game's Collection" on the Collection tab ("Choose a spirit" once there is one) opens the game's
 own screen, where the spirits are chosen. At sea the Sea Chart tab also has Salvage and Fish, once Link has the salvage arm
 or the rod: the same as those buttons in the game's Menu bar.
@@ -145,8 +144,7 @@ or drags (hold to draw), B taps the back arrow. **Virtual stylus**, under Contro
 - **Always:** the same, and pushing the right stick summons it anywhere but on the ship or train and
   while aiming an item; B or a short idle dismisses it.
 - **Off:** never, but on the two Phantom Hourglass pages with no way back but the pen (below). Other screens without a
-  button scheme then need touch or the mouse, but B still taps the back arrow. On Spirit Tracks' Rail Map the D-pad still
-  goes from station to station; its flute then blows with R3, M and 1 to 6 only.
+  button scheme then need touch or the mouse, but B still taps the back arrow.
 
 The shipyard, the Treasure Teller, and in Spirit Tracks Alfonzo's train cars and Linebeck's trades are played with the pointer
 too. B goes back as the page's own arrow or Quit does.
@@ -160,9 +158,8 @@ The setting is only about the controller's pointer: a finger and the mouse are a
   connected, and on the Collection's pages (letters, stamps, treasure, spirits) and the shops' below once a direction key is
   pressed: A opens, B goes back. A phone with no controller is played by touch.
 - **Controller:** the same, and the pointer is there with no controller connected too.
-- **Touch:** no pointer, no item aiming, and no buttons for choices, shops, menu bars, Spirit Tracks' held blocks and Phantom
-  Hourglass's fishing: those are touched or clicked. (Phantom Hourglass's blocks and levers, and the Single layout's
-  shop page, keep their buttons.)
+- **Touch:** no pointer, no item aiming, and no buttons for choices, shops, menu bars, held blocks and Phantom
+  Hourglass's fishing: those are touched or clicked.
 
 To skip a scene in either game, press Start: "Skip" comes up in the corner for a moment. Press Start again
 while it is there (a second press within half a second does not count). In Spirit Tracks' file select, the
@@ -175,7 +172,7 @@ close the bar). Spirit Tracks has the same shop selector at a shop's counter (th
 then A to Buy, B for Quit; after a purchase A or B turns the item-get pages) and, on the USA release, the same selector
 on its menu bar, on land and on the train, right- or left-handed: it starts on the item in hand, the D-pad moves, A
 taps, B closes the bar. On land the right stick brings the pointer there instead, where Virtual stylus lets it. Other releases play their bar with the
-pointer or the mouse. The mouse moves the menu bars' highlight too: pointing at a button highlights it, a click taps it,
+pointer or the mouse. The mouse moves these highlights too: pointing at a button highlights it, a click taps it,
 and a mouse left still does not take the highlight from the D-pad.
 
 The optional action prompt (off by default) only labels what A will do. It changes no controls.
@@ -191,7 +188,7 @@ with the mouse you can click a target anywhere in the picture.
 - **Use:** RT, A, or left mouse button
 - **Quick action:** LT or right mouse button
 - **Cancel:** B
-- **Aim:** right stick (the left one too while A is held as Use), the mouse position, or the keyboard's direction keys. The keys aim once the
+- **Aim:** right stick, the mouse position, or the keyboard's direction keys. The keys aim once the
   mouse has been still for a second and a half, and Link stands while they do; with the mouse in use they walk Link
   (not with Phantom Hourglass's bow out: the game shoots when Link walks, so he stands)
 
@@ -202,7 +199,7 @@ with the mouse you can click a target anywhere in the picture.
 | Boomerang, Bombchu | Hold Use and draw the path, release to throw. LT slows the pen, B walks it back |
 | Grappling Hook, Whip | Move the reticle, tap Use, or hold, move and release to drag. Quick taps just in front of Link |
 | Hammer | Reticle, tap Use, or hold to charge |
-| Shovel | Reticle, starting just in front of Link; tap Use to dig |
+| Shovel | Short-range reticle, tap Use to dig |
 | Whirlwind | Aim, hold Use, release. The blow is supplied for you |
 | Sand Rod | Hold Use to paint, move the stick or mouse, release. Quick lifts Link himself |
 | Potions | The quick wheel, the Adventure menu, or pointer or mouse |
@@ -338,7 +335,7 @@ the picture or the slate. This works with every Controls and Virtual stylus sett
 log.txt has a line starting "screen:" for each B or map press there, saying what it was taken for.
 
 The salvage arm: the left stick, the D-pad or Left and Right move it along, and it stays where you leave it. The right
-stick, the left one's up and down, or Up and Down set its speed (up slower, down faster), as do LT (slower) and RT (faster). B is the Back button, and
+stick or Up and Down set its speed (up slower, down faster), as do LT (slower) and RT (faster). B is the Back button, and
 the mouse can drag the lever. The arm's view under water fills the window.
 
 ### Fishing
@@ -381,7 +378,7 @@ In the fog before the Ghost Ship, and nowhere else, the ship has a wheel to stee
 | Boost | Hold L or R, both for more | Hold Q or W, both for more |
 | Route map | Top face button (Y) | R, or click Route |
 
-Catching a rabbit: either stick or the arrow keys move the crosshair, and the Fire button (the bottom face button), X or F throws the net; with
+Catching a rabbit: either stick or the arrow keys move the crosshair and A (X on the keyboard) or F throws the net; with
 the mouse, click where it should land. The train's other controls do nothing until the rabbit is caught or gone.
 
 The mouse still works the lever, the whistle's cord, the rail switch, Menu and Route as the stylus does: a press that
@@ -507,15 +504,13 @@ minimap itself still work.
 In the Phantom Tracks suite launcher: arrows or the left stick move, Enter or Space confirms,
 Esc goes back, Tab switches game, D is the game page, O launcher options, S settings, M music,
 C change ROM, R continue, U update, Q quit. Settings and About scroll with the wheel or
-PageUp and PageDown. Tab and the letters work on Home, a game's page and launcher options (R and U on Home, C not on the
-options). Any key or button skips the intro. Dropping a ROM file on the window
+PageUp and PageDown. Any key or button skips the intro. Dropping a ROM file on the window
 installs it.
 
 Gamepad navigation in the launcher is fixed by position and does not follow the DS map: the
-bottom face button or Start confirms, the right face button goes back, the left one is the game page, the top one music,
-and Select the launcher options. LB or RB switches game; in Settings and About they scroll.
+bottom face button confirms, the right face button goes back, LB or RB switches game.
 
-The standalone single-game launchers (Phantom Hourglass's has a mapping page for the buttons on foot) have the arrows, Enter, Esc, PageUp and PageDown and the
+The standalone single-game launchers have the arrows, Enter, Esc, PageUp and PageDown and the
 mouse, without the suite letter shortcuts.
 
 ## Remapping
@@ -529,6 +524,7 @@ mouse, without the suite letter shortcuts.
   Controls, Gamepad buttons. Sticks, triggers and the mouse camera stay fixed. While you are
   driving, a vehicle button wins over the on-foot map.
 - Binding something already in use swaps the two, so nothing is lost. Reset rows put the
-  on-foot map, the keyboard, or one vehicle set back to default.
+  on-foot map, the keyboard, or one vehicle set back to default. Reset all buttons and keys, in game, puts the
+  on-foot map, the keyboard and that game's vehicle back.
 - Everything else on this page is fixed. Take care binding a DS button onto a hotkey like F5
   or Tab: both can fire.

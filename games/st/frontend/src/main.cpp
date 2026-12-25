@@ -3775,7 +3775,7 @@ private:
         if (const float white = travel_.white(); white > 0)  // (fast travel: until the game's own white)
             gl_->fill({0, 0, float(w), float(h)}, uint32_t(white * 255.0f) << 24 | 0xFCFCFCu);  // (as white as the DS gets)
         if (quick_wheel_.is_open()) {
-            st::showcase::draw_wheel(*gl_, s_.adventure_art, showcase_uploaded_, quick_wheel_, quick_wheel_slots_, w, h, hint_keys.menu);
+            st::showcase::draw_wheel(*gl_, s_.adventure_art, showcase_uploaded_, quick_wheel_, quick_wheel_slots_, w, h);
             if (!wheel_shot_.empty()) {  // (a scripted run's picture of it: the window)
                 std::vector<uint32_t> px;
                 int sw = 0, sh = 0;
@@ -3786,7 +3786,7 @@ private:
         }
         if (s_.adventure_open.load())
             st::showcase::draw(*gl_, s_.adventure_art, showcase_uploaded_, showcase_, showcase_inv_, showcase_scene_, w,
-                               h, hint_keys.menu);
+                               h);
 #ifndef __ANDROID__
         if (menu_open) {
             // The slots' pictures, read again when a slot changed. (On a thread of its own, as the trophy icons below: this
@@ -4590,7 +4590,7 @@ std::string pad_text_name(SDL_Gamepad* pad, int button, bool icons) {
             case SDL_GAMEPAD_BUTTON_LABEL_TRIANGLE: return "Triangle";
             default: break;
         }
-    return ntr::icons::shoulder_name(ntr::icons::pad_family(pad), button);
+    return ntr::pad_short(button);
 }
 
 // A key's name, or its icon.
@@ -5931,6 +5931,7 @@ int main(int argc, char** argv) {
         settings.fps_corner = ms.fps_corner;
         settings.stick = ms.stick;
         settings.buttons = ms.buttons;
+        if (ms.vehicle_reset) settings.train_binds = ntr::default_vehicle_binds(ntr::VehicleSet::Train);
         settings.pad_play = ms.pad_play;
         settings.train = ms.train;
         flute_song_pick = ms.flute_song;
@@ -6635,7 +6636,7 @@ int main(int argc, char** argv) {
                         train_tap |= v, train_tap_until = SDL_GetTicks() + 50;
                     if (!(on_train && ntr::vehicle_key_bits(settings.train_binds, ntr::VehicleSet::Train, k)))
                         shared.pressed |= key_bits & ~uint32_t(ntr::KeySelect), key_chord.press(key_bits & ~uint32_t(ntr::KeyStart));  // (on the train: the train's)
-                    if ((key_bits & ntr::KeyStart) && !menu_open && !settings.start_hold) menu_tap = 6;  // (keyboard Start: Menu too)
+                    if ((key_bits & ntr::KeyStart) && !menu_open) menu_tap = 6;  // (keyboard Start: Menu too)
                     // The Lid key: a tap closes and opens the DS (a tap shorter than a frame would be lost to the
                     // held-key check below); held longer, it stays shut until let go.
                     if (settings.buttons.lid_key > 0 && int(k) == settings.buttons.lid_key && !menu_open)
@@ -6910,13 +6911,13 @@ int main(int argc, char** argv) {
 #else
                 const bool pad_used = pad && settings.pad_mode != 2;
                 const bool icons = settings.button_icons;
-                hk.map = pad ? pad_text_name(pad, ntr::kPadLeftStick, icons) : key_text_name(SDL_SCANCODE_TAB, icons);
-                hk.hide = pad ? hk.map : key_text_name(SDL_SCANCODE_F6, icons);
-                hk.hide_hold = pad;  // (with a controller: "Hold: Show", L3 held)
+                hk.map = pad_used ? pad_text_name(pad, ntr::kPadLeftStick, icons) : key_text_name(SDL_SCANCODE_TAB, icons);
+                hk.hide = pad_used ? hk.map : key_text_name(SDL_SCANCODE_F6, icons);
+                hk.hide_hold = pad_used;  // (with a controller: "Hold: Show", L3 held)
                 ntr::icons::PlaceIcons pi;
-                if (pad_used) {
-                    const auto of = [&](int ds) { return pad_text_name(pad, settings.buttons.pad[size_t(ds)], icons); };
-                    pi = {icons ? ntr::icons::pad_icon(ntr::icons::pad_family(pad), ntr::icons::kStick) : "", of(ntr::kDsL), of(ntr::kDsR),
+                if (pad_used && icons) {
+                    const auto of = [&](int ds) { return ntr::icons::button_icon(pad, settings.buttons.pad[size_t(ds)]); };
+                    pi = {ntr::icons::pad_icon(ntr::icons::pad_family(pad), ntr::icons::kStick), of(ntr::kDsL), of(ntr::kDsR),
                           of(ntr::kDsA), of(ntr::kDsB), of(ntr::kDsY)};
                 }
                 hk.place = ntr::icons::place_hint(pad_used, icons, pi);
@@ -6924,20 +6925,6 @@ int main(int argc, char** argv) {
                 hk.zelda = key_text_name(settings.buttons.zelda_key, icons);
                 if (pad) hk.zelda += (hk.zelda.empty() ? "" : "/") + pad_text_name(pad, shared.zelda_lt.load() && has_stick(pad) ? ntr::kPadLeftTrigger : ntr::kPadUp, icons);
 #endif
-#ifdef __ANDROID__
-                const bool pad_names = pad, key_names = false;
-#else
-                const bool pad_names = pad, key_names = !pad;
-#endif
-                {  // (the Adventure menu's and the quick wheel's buttons, in Input mode Touch too: they work
-                   // there; a phone without a controller: the DS's letters)
-                    const auto set = [&](std::string& s, int ds) {
-                        std::string n = pad_names ? pad_text_name(pad, settings.buttons.pad[size_t(ds)], false)
-                                        : key_names ? key_text_name(settings.buttons.key[size_t(ds)], false) : "";
-                        if (!n.empty()) s = std::move(n);
-                    };
-                    set(hk.menu.a, ntr::kDsA), set(hk.menu.b, ntr::kDsB), set(hk.menu.l, ntr::kDsL), set(hk.menu.r, ntr::kDsR);
-                }
                 hk.act = tc.scheme == ntr::bmg::kTouch ? "" : tc.names["A"];
                 hk.back = tc.scheme == ntr::bmg::kTouch ? "" : tc.names["B"];
                 if (!(hk == hint_keys_shown)) {

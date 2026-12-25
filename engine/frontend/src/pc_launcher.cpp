@@ -1449,7 +1449,7 @@ void Window::draw_game_page(const View& view, const std::vector<Stop>& stops) {
         {"X / Y", keys({kDsX, kDsY})},
         {"L / R", keys({kDsL, kDsR}) + "  (shoulders on a pad)"},
         {"Start / Select", keys({kDsStart, kDsSelect})},
-        {"Touch screen", "Mouse; a controller gets a pointer where needed"},
+        {"Touch screen", "Mouse; the right stick brings up a pointer"},
         {sel == 0 ? "Blow, swap screen" : "Blow, Zelda, swap",
          key_label(b.blow_key) + (sel == 0 ? " key / R3; L3 swaps screens"
                                            : " / " + key_label(b.zelda_key) + " keys; R3 blows, L3 swaps")},
@@ -2153,7 +2153,7 @@ void Window::draw_controller_map(const View& view, const std::vector<Stop>& stop
         if (s.control_preset < 0) continue;
         const bool hot = int(i) == hover_ || (keys_ && int(i) == focus_);
         if (s.control_preset == 4) {  // (a vehicle's page: its defaults)
-            const char* rl = "Reset buttons and keys";
+            const char* rl = vset == ntr::VehicleSet::Train ? "Reset train buttons" : "Reset ship buttons";
             round_rect(s.at, 6, hot ? kCardHover : kBg, 255);
             round_border(s.at, 6, hot ? accent : kBorder, 255);
             text(s.at.x + (s.at.w - text_width(rl, kSmall)) * 0.5f, s.at.y + 8.0f, rl, kSmall, hot ? kText : kMuted);

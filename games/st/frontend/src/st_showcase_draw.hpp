@@ -8,7 +8,6 @@
 #include <string>
 #include <vector>
 
-#include "menu_keys.hpp"
 #include "quick_wheel.hpp"
 #include "st_showcase.hpp"
 #include "st_showcase_art.hpp"
@@ -27,12 +26,11 @@ struct Scene {
 // Draws the open panel centered over a window of size `w` x `h` pixels: with the game's own pictures from the ROM
 // (st_showcase_art.hpp, uploading the atlas the first time), or in plain shapes when the ROM has none.
 void draw(ntr::GlPresenter& gl, const Art& art, bool& uploaded, const Menu& menu, const Inventory& inv,
-          const Scene& scene, int w, int h, const ntr::MenuKeys& keys = {});
+          const Scene& scene, int w, int h);
 
 // The quick wheel (quick_wheel.hpp) over the window, with the same pictures: the items in a ring in the game's own
 // slots, its selection corners round the chosen one, whose name is in the middle.
 void draw_wheel(ntr::GlPresenter& gl, const Art& art, bool& uploaded, const ntr::QuickWheel& wheel,
-                const std::vector<ntr::QuickWheelSlot>& slots, int w, int h,
-                const ntr::MenuKeys& keys = {});
+                const std::vector<ntr::QuickWheelSlot>& slots, int w, int h);
 
 }  // namespace st::showcase

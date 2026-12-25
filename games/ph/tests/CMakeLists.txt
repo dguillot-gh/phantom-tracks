@@ -144,8 +144,7 @@ target_include_directories(test_button_icons PRIVATE ${NTR_ENGINE_DIR}/frontend/
 add_test(NAME button_icons COMMAND test_button_icons)
 
 # The action prompt's box (frontend/src/action_prompt.hpp): the game's speech bubble made as wide as the label.
-add_executable(test_action_prompt ${NTR_ENGINE_DIR}/tests/test_action_prompt.cpp
-               ${NTR_ENGINE_DIR}/frontend/src/button_map.cpp ${ICONS_TEST_SRC})
+add_executable(test_action_prompt ${NTR_ENGINE_DIR}/tests/test_action_prompt.cpp ${ICONS_TEST_SRC})
 target_include_directories(test_action_prompt PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include
                            ${NTR_ENGINE_DIR}/third_party/stb)
 add_test(NAME action_prompt COMMAND test_action_prompt)

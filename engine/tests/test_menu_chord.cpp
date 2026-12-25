@@ -3,6 +3,7 @@
 #include <cstdlib>
 #include <initializer_list>
 
+#include "hold_back.hpp"
 #include "menu_chord.hpp"
 
 #define CHECK(cond)                                                              \
@@ -13,7 +14,41 @@
         }                                                                        \
     } while (0)
 
+// (hold_back.hpp: the press that closes the Adventure menu or the quick wheel is not the game's)
+static void test_hold_back() {
+    using ntr::HoldBack;
+    HoldBack h;
+    uint32_t held = 8, pressed = 0;
+    h.set(8);  // (held as the menu closed: the game's again once let go and pressed anew)
+    h.step(held, pressed);
+    CHECK(held == 0 && pressed == 0);
+    held = 0, pressed = 8;  // (let go, and its press only arriving now: the menu's still)
+    h.step(held, pressed);
+    CHECK(pressed == 0);
+    held = 8, pressed = 8;
+    h.step(held, pressed);
+    CHECK(held == 8 && pressed == 8);
+
+    h.set(8);  // (the menu closed on the press, before the button read as held)
+    held = 0, pressed = 0;
+    h.step(held, pressed);
+    held = 8, pressed = 8;
+    h.step(held, pressed);
+    CHECK(held == 0 && pressed == 0);
+    held = 8 | 1, pressed = 1;  // (another button is the game's)
+    h.step(held, pressed);
+    CHECK(held == 1 && pressed == 1);
+    held = 0, pressed = 0;
+    h.step(held, pressed);
+    CHECK(h.mask() == 0);
+
+    h.set(8);  // (never held at all: forgotten after the wait)
+    for (int i = 0; i < HoldBack::kWait; i++) held = 0, pressed = 0, h.step(held, pressed);
+    CHECK(h.mask() == 0);
+}
+
 int main() {
+    test_hold_back();
     using ntr::MenuChord;
     constexpr uint32_t kSelect = MenuChord::kSelect, kStart = MenuChord::kStart, kBoth = MenuChord::kBoth, kUp = 1u << 6;
     MenuChord c;

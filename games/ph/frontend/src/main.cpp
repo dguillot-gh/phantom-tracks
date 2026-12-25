@@ -3864,7 +3864,7 @@ private:
                 float x = prompt_.x, y = prompt_.y;
                 ntr::unbend_ds(v.bottom, bot_extra, gl_->screen_bend(), x, y);
                 ntr::prompt::draw_label(*gl_, v.bottom, bot_extra, ui, x, y,
-                                        ntr::prompt::label_key(s_.pad_play.load(), hint_keys.act),
+                                        ntr::prompt::label_key(s_.pad_play.load(), hint_keys.act, single),
                                         ph::prompt::verb_name(prompt_.verb),
                                         s_.prompt_style.load(), s_.menu_pictures.bubble, prompt_bubble_);
             }
@@ -4130,7 +4130,7 @@ private:
             return true;
         });
         if (quick_wheel_.is_open()) {
-            ph::adventure::draw_wheel(*gl_, s_.adventure_art, adv_uploaded_, quick_wheel_, quick_wheel_slots_, w, h, hint_keys.menu);
+            ph::adventure::draw_wheel(*gl_, s_.adventure_art, adv_uploaded_, quick_wheel_, quick_wheel_slots_, w, h);
             if (!wheel_shot_.empty()) {  // (a scripted run's picture of it: the window)
                 std::vector<uint32_t> px;
                 int sw = 0, sh = 0;
@@ -4140,7 +4140,7 @@ private:
             }
         }
         if (adv_.is_open()) {
-            ph::adventure::draw(*gl_, s_.adventure_art, adv_uploaded_, adv_, adv_inv_, adv_scene_, w, h, hint_keys.menu);
+            ph::adventure::draw(*gl_, s_.adventure_art, adv_uploaded_, adv_, adv_inv_, adv_scene_, w, h);
             if (!adv_shot_.empty()) {  // (a scripted run's picture of it: the window)
                 std::vector<uint32_t> px;
                 int sw = 0, sh = 0;
@@ -4953,7 +4953,7 @@ std::string pad_text_name(SDL_Gamepad* pad, int button, bool icons) {
             case SDL_GAMEPAD_BUTTON_LABEL_TRIANGLE: return "Triangle";
             default: break;
         }
-    return ntr::icons::shoulder_name(ntr::icons::pad_family(pad), button);
+    return ntr::pad_short(button);
 }
 
 // A key's name, or its icon.
@@ -6306,6 +6306,7 @@ int main(int argc, char** argv) {
         settings.fps_corner = ms.fps_corner;
         settings.stick = ms.stick;
         settings.buttons = ms.buttons;
+        if (ms.vehicle_reset) settings.boat_binds = ntr::default_vehicle_binds(ntr::VehicleSet::Boat);
         settings.pad_play = ms.pad_play;
         settings.boat = ms.boat;
         settings.pad_mode = ms.pad_mode;
@@ -7299,31 +7300,17 @@ int main(int argc, char** argv) {
 #else
                 const bool pad_used = pad && settings.pad_mode != 2;
                 const bool icons = settings.button_icons;
-                hk.map = pad ? pad_text_name(pad, ntr::kPadLeftStick, icons) : key_text_name(SDL_SCANCODE_TAB, icons);
-                hk.hide = pad ? hk.map : key_text_name(SDL_SCANCODE_F6, icons);
-                hk.hide_hold = pad;  // (with a controller: "Hold: Show", L3 held)
+                hk.map = pad_used ? pad_text_name(pad, ntr::kPadLeftStick, icons) : key_text_name(SDL_SCANCODE_TAB, icons);
+                hk.hide = pad_used ? hk.map : key_text_name(SDL_SCANCODE_F6, icons);
+                hk.hide_hold = pad_used;  // (with a controller: "Hold: Show", L3 held)
                 ntr::icons::PlaceIcons pi;
-                if (pad_used) {
-                    const auto of = [&](int ds) { return pad_text_name(pad, settings.buttons.pad[size_t(ds)], icons); };
-                    pi = {icons ? ntr::icons::pad_icon(ntr::icons::pad_family(pad), ntr::icons::kStick) : "", of(ntr::kDsL), of(ntr::kDsR),
+                if (pad_used && icons) {
+                    const auto of = [&](int ds) { return ntr::icons::button_icon(pad, settings.buttons.pad[size_t(ds)]); };
+                    pi = {ntr::icons::pad_icon(ntr::icons::pad_family(pad), ntr::icons::kStick), of(ntr::kDsL), of(ntr::kDsR),
                           of(ntr::kDsA), of(ntr::kDsB), of(ntr::kDsY)};
                 }
                 hk.place = ntr::icons::place_hint(pad_used, icons, pi);
 #endif
-#ifdef __ANDROID__
-                const bool pad_names = pad, key_names = false;
-#else
-                const bool pad_names = pad, key_names = !pad;
-#endif
-                {  // (the Adventure menu's and the quick wheel's buttons, in Input mode Touch too: they work
-                   // there; a phone without a controller: the DS's letters)
-                    const auto set = [&](std::string& s, int ds) {
-                        std::string n = pad_names ? pad_text_name(pad, settings.buttons.pad[size_t(ds)], false)
-                                        : key_names ? key_text_name(settings.buttons.key[size_t(ds)], false) : "";
-                        if (!n.empty()) s = std::move(n);
-                    };
-                    set(hk.menu.a, ntr::kDsA), set(hk.menu.b, ntr::kDsB), set(hk.menu.l, ntr::kDsL), set(hk.menu.r, ntr::kDsR);
-                }
                 hk.act = tc.scheme == ntr::bmg::kTouch ? "" : tc.names["A"];
                 hk.back = tc.scheme == ntr::bmg::kTouch ? "" : tc.names["B"];
                 if (!(hk == hint_keys_shown)) {

@@ -60,8 +60,9 @@ int main() {
     CHECK(prompt::bubble(RomPicture{}, 40, 14, 20).empty());
     CHECK(prompt::bubble(art(26), 8, 14, 4).empty());
     const std::string icon = icons::key_icon(44), name = "Space";
-    CHECK(prompt::label_key(false, icon).empty() && prompt::label_key(false, name).empty());
-    CHECK(prompt::label_key(true, icon) == icon && prompt::label_key(true, name) == name && prompt::label_key(true, "") == "A");
+    CHECK(prompt::label_key(false, icon).empty() && prompt::label_key(false, name, true).empty());
+    CHECK(prompt::label_key(true, icon) == icon && prompt::label_key(true, name) == "A" && prompt::label_key(true, "") == "A");
+    CHECK(prompt::label_key(true, name, true) == name && prompt::label_key(true, "", true) == "A");
     if (!failures) std::puts("action prompt: all checks passed");
     return failures ? 1 : 0;
 }
