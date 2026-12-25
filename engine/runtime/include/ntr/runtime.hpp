@@ -279,6 +279,9 @@ public:
     // the current one, its 3D blended between the game's last two scenes. Returns a GL texture laid out like
     // Frame::gl_texture (valid until the next call), or 0 when the current frame is the one to show.
     virtual unsigned render_between(double x) = 0;
+    // The same in two-screen 3D (each screen's scene every second frame), for the screen with the 3D in the current frame
+    // (Frame::wide_layer) alone: `t` (0 to 1) of the way from its scene before to its latest. 0: nothing to blend.
+    virtual unsigned render_dual(double t) = 0;
 
     // Layer jobs (GL renderers) for the frames after this one, until set again (`count` 0: none). Call from
     // Host::on_frame: the next frame draws them, and its Frame::layer holds the pictures. Asking one frame ahead

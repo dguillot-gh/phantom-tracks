@@ -45,6 +45,26 @@ void load_state(GPU3D& g, const std::vector<uint8_t>& in) {
     std::memcpy(tb, in.data() + hn, tn);
 }
 
+Registers registers(const GPU3D& g) {
+    Registers r;
+    r.disp_cnt = g.RenderDispCnt, r.alpha_ref = g.RenderAlphaRef;
+    r.fog_color = g.RenderFogColor, r.fog_offset = g.RenderFogOffset, r.fog_shift = g.RenderFogShift;
+    r.clear1 = g.RenderClearAttr1, r.clear2 = g.RenderClearAttr2;
+    std::copy_n(g.RenderToonTable, r.toon.size(), r.toon.begin());
+    std::copy_n(g.RenderEdgeTable, r.edge.size(), r.edge.begin());
+    std::copy_n(g.RenderFogDensityTable, r.fog.size(), r.fog.begin());
+    return r;
+}
+
+void set_registers(GPU3D& g, const Registers& r) {
+    g.RenderDispCnt = r.disp_cnt, g.RenderAlphaRef = r.alpha_ref;
+    g.RenderFogColor = r.fog_color, g.RenderFogOffset = r.fog_offset, g.RenderFogShift = r.fog_shift;
+    g.RenderClearAttr1 = r.clear1, g.RenderClearAttr2 = r.clear2;
+    std::copy(r.toon.begin(), r.toon.end(), g.RenderToonTable);
+    std::copy(r.edge.begin(), r.edge.end(), g.RenderEdgeTable);
+    std::copy(r.fog.begin(), r.fog.end(), g.RenderFogDensityTable);
+}
+
 // The type of a GX FIFO entry (private to GPU3D, but its FIFOs are public).
 template <typename T, melonDS::u32 N>
 T fifo_entry_type(const melonDS::FIFO<T, N>&);
@@ -125,8 +145,9 @@ void Streams::reset() {
     prev_ = {};
     older_ = {};
     oldest_ = {};
+    before_ = {};
     done_.clear();
-    have_prev_ = prev_flushed_ = have_older_ = have_oldest_ = false;
+    have_prev_ = prev_flushed_ = have_older_ = have_oldest_ = have_before_ = false;
     capture_seen_ = false;
     restore_pending_ = false;  // (not restore_real(): the loaded state has its own vertex and polygon RAM)
     real_vertices_.clear();
@@ -174,6 +195,7 @@ void Streams::on_vblank(bool flushed) {
     scene.swap = g_.GPU.ScreenSwap;
     scene.capture = capture_seen_;
     scene.fade = fade_of(g_.GPU);
+    scene.regs = registers(g_);
     capture_seen_ = false;
     // (Known by where the newer scene's commands are: forgotten when that scene goes. At the display's rate the pair being
     // shown is a scene behind, and is still shown after this one arrived.)
@@ -201,6 +223,8 @@ void Streams::on_vblank(bool flushed) {
         replay(prev_, viewed(prev_.entries), prev_);
     }
     if (display_rate) {
+        before_ = std::move(oldest_);
+        have_before_ = have_oldest_;
         oldest_ = std::move(older_);
         have_oldest_ = have_older_;
         older_ = std::move(prev_);
@@ -353,13 +377,37 @@ uint32_t Streams::render_pair(const Scene& a, const Scene& b, double t, const Sc
     std::vector<Entry> entries = b.entries;
     const Blend bl = blend(a.entries, b.entries, entries, int(std::clamp(t, 0.0, 1.0) * kDen), kDen, &pairs_);
     if (bl.cut || !bl.changed()) return 0;
+    const uint32_t out = render_scene(b, entries, real, render);
+    ++interpolated_;
+    return out;
+}
+
+uint32_t Streams::render_scene(const Scene& scene, const std::vector<Entry>& entries, const Scene& real,
+                               const std::function<uint32_t()>& render) {
     const bool identical = g_.RenderFrameIdentical;
-    replay(b, cut_.on ? viewed(entries) : entries, real);
+    replay(scene, cut_.on ? viewed(entries) : entries, real);
     const uint32_t out = render();
     restore_real();
     restore_pending_ = false;
     g_.RenderFrameIdentical = identical;
-    ++interpolated_;
+    return out;
+}
+
+uint32_t Streams::render_dual(double t, const std::function<uint32_t()>& render) {
+    if (!have_prev_ || !prev_flushed_ || restore_pending_ || !have_older_ || !have_oldest_ || !have_before_) return 0;
+    // The latest scene is the next frame's (the DS composites the 3D rendered during the frame before): the current
+    // frame's is the one before it, and that screen's own before that two further back.
+    const Scene &a = before_, &b = older_;
+    if (a.start.empty() || b.start.empty() || prev_.vblank != vblanks_ || b.vblank + 1 != prev_.vblank ||
+        oldest_.vblank + 1 != b.vblank || a.vblank + 1 != oldest_.vblank || a.swap != b.swap || oldest_.swap == b.swap ||
+        prev_.swap == b.swap)
+        return 0;
+    const Registers latest = registers(g_);
+    const uint32_t out = render_pair(a, b, t, prev_, [&] {
+        set_registers(g_, b.regs);  // (the replay put the engine's own back)
+        return render();
+    });
+    set_registers(g_, latest);
     return out;
 }
 
@@ -374,19 +422,19 @@ uint32_t Streams::render_between(double x, const std::function<uint32_t()>& rend
         uint32_t out = 0;
         if (c >= double(older_.serial)) {
             if (pair_ok(older_, have_older_, prev_)) out = render_pair(older_, prev_, c - double(older_.serial), prev_, render);
-        } else if (pair_ok(oldest_, have_oldest_, older_) && pair_ok(older_, have_older_, prev_)) {
-            out = render_pair(oldest_, older_, c - double(oldest_.serial), prev_, render);
+        } else if (pair_ok(older_, have_older_, prev_)) {
+            if (pair_ok(oldest_, have_oldest_, older_))
+                out = render_pair(oldest_, older_, c - double(oldest_.serial), prev_, render);
+            // Nothing to blend there (nothing moved, a cut, a long gap): A as it is. B now would be a step ahead, and the
+            // next pictures, on their way from A to B, a step back: a jolt whenever something starts to move.
+            const auto same = [](const Entry& x, const Entry& y) { return x.op == y.op && x.param == y.param; };
+            if (!out && !std::equal(older_.entries.begin(), older_.entries.end(), prev_.entries.begin(), prev_.entries.end(), same))
+                out = render_scene(older_, older_.entries, prev_, render);
         }
         if (out) return out;
     }
     if (cut_.on && !prev_.start.empty()) {
-        const bool identical = g_.RenderFrameIdentical;
-        replay(prev_, viewed(prev_.entries), prev_);
-        const uint32_t out = render();
-        restore_real();
-        restore_pending_ = false;
-        g_.RenderFrameIdentical = identical;
-        return out;
+        return render_scene(prev_, prev_.entries, prev_, render);
     }
     // The latest scene as it is (it is due, or there is nothing to blend: a cut, a long gap, no steady stream of
     // scenes). From the frame after it arrived, that is what the emulated frame shows (the DS composites the 3D

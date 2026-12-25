@@ -1495,6 +1495,14 @@ unsigned RuntimeImpl::render_between(double x) {
     return gx_->render_between(x, [&] { return between_->render(*gl); });
 }
 
+unsigned RuntimeImpl::render_dual(double t) {
+    if (!gx_ || !gx_->display_rate) return 0;
+    auto* gl = dynamic_cast<melonDS::GLRenderer*>(&nds->GetRenderer());
+    if (!gl) return 0;
+    if (!between_) between_ = std::make_unique<GlBetween>();
+    return gx_->render_dual(t, [&] { return between_->render(*gl); });
+}
+
 const char* renderer_name(Renderer r) {
     switch (r) {
     case Renderer::Software: return "software";

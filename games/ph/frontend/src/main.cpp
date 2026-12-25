@@ -3330,9 +3330,9 @@ private:
         // (Off by default: Spirit Tracks' fix for the gap its tall split view leaves between the screens. On with
         // --join-screens / join_screens=1 to see whether Phantom Hourglass's opening needs it.)
         ffcc_join_screens = dual_3d_ && s_.join_screens.load() ? 1 : 0;
-        if (count_game_frame && extra > 0 && frame.gl_texture && (moved || dual_3d_)) gl_->hold_wide(frame);
+        if (count_game_frame && frame.gl_texture && (extra > 0 ? moved || dual_3d_ : display_hz_ > 0 && dual_3d_)) gl_->hold_wide(frame);
         const auto layer_wide = [&](int layer) { return extra > 0 && (dual_3d_ || layer == frame.wide_layer); };
-        const auto layer_held = [&](int layer) { return dual_3d_ && layer != frame.wide_layer; };
+        const auto layer_held = [&](int layer) { return dual_3d_ && layer != frame.wide_layer && (extra > 0 || display_hz_ > 0); };
 
         int w = 0, h = 0;
         SDL_GetWindowSizeInPixels(window_, &w, &h);
@@ -4399,7 +4399,8 @@ private:
     // every picture, the first of a frame too, has its 3D from render_between(), so the 3D is always the same time
     // behind; otherwise the frame as it is.
     void present(const ntr::Frame& frame, double x, bool game_frame) {
-        const unsigned tex = rt_ && !dual_3d_ && rt_->video().display_rate ? rt_->render_between(x) : 0;
+        const bool display_rate = rt_ && rt_->video().display_rate;
+        const unsigned tex = !display_rate ? 0 : dual_3d_ ? dual_picture(frame, x, game_frame) : rt_->render_between(x);
         if (!tex) {
             draw(frame, game_frame);
             return;
@@ -4408,6 +4409,26 @@ private:
         between.gl_texture = tex;
         draw(between, game_frame);
     }
+
+    // Two-screen 3D at the display's rate: the game draws the two screens in turn, a frame each. The screen of this frame
+    // gets its picture now, and the one for the same moment of the next frame, when its 2D is the other screen's; that
+    // screen shows what was kept for it the frame before. Returns this frame's screen, or 0 (as the emulated frame has it).
+    unsigned dual_picture(const ntr::Frame& frame, double x, bool game_frame) {
+        dual_slot_ = game_frame ? 0 : dual_slot_ + 1;
+        if (frame.wide_layer != 0 && frame.wide_layer != 1) return 0;
+        const int slot = std::min(dual_slot_, ntr::GlPresenter::kAhead - 1);
+        if (game_frame) gl_->forget_ahead(frame.wide_layer);
+        // (one camera for both screens has only the one's 3D: the seam camera)
+        if (ffcc_seam_k >= 0) return gl_->forget_ahead(0), gl_->forget_ahead(1), 0u;
+        gl_->hold_ahead(1 - frame.wide_layer, slot);
+        ntr::Frame ahead = frame;
+        // (the second display shows only a frame's first picture: panel_present)
+        if (slot > 0 && locked_ && ntr::second::active() && ntr::second::layer() == frame.wide_layer) return 0;
+        ahead.gl_texture = rt_->render_dual((1.0 + x) / 2);
+        if (ahead.gl_texture) gl_->keep_ahead(ahead, slot);
+        return rt_->render_dual(x / 2);
+    }
+    int dual_slot_ = 0;  // which picture of the frame is being drawn
 
     // In step with the panel (panel_clock.hpp): all of the frame's pictures now, each for its refresh. False: the
     // panel's refresh does not suit, or is not known (a PC): present() and present_between() by the clock.

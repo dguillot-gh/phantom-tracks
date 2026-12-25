@@ -100,6 +100,15 @@ public:
     // Widescreen, the GPU renderer: keeps a copy of this frame's wide screen (layer frame.wide_layer, engine A's
     // picture), for screen(..., held) on later frames. Call before begin().
     void hold_wide(const ntr::Frame& frame);
+    // Two-screen 3D at the display's rate (Runtime::render_dual): keeps that screen of `frame` for the next frame's
+    // picture `slot`, when the game draws the other one; hold_ahead() makes it the one screen(..., held) shows. False when
+    // there is none (each is shown once).
+    static constexpr int kAhead = 4;
+    void keep_ahead(const ntr::Frame& frame, int slot);
+    bool hold_ahead(int layer, int slot);
+    void forget_ahead(int layer) {
+        for (bool& have : ahead_have_[layer]) have = false;
+    }
     // The GPU renderer: keeps a copy of a screen's DS 256 x 192 (`held` as screen()'s), until the next one; false if it
     // could not. Call before begin(). kept_screen() draws a part of it (0..1); false with none kept.
     bool keep_screen(const ntr::Frame& frame, int layer, bool held);
@@ -226,6 +235,10 @@ private:
     // a second layer), and a framebuffer to copy with
     unsigned held_tex_[2] = {0, 0}, held_fbo_ = 0;
     int held_w_ = 0, held_h_ = 0;
+    unsigned ahead_tex_[2][kAhead] = {};
+    bool ahead_have_[2][kAhead] = {};
+    bool copy_wide(const ntr::Frame& frame, unsigned& to);
+    void forget_held(bool delete_them);
     static constexpr int kBlurSteps = 4;
     unsigned blur_tex_[kBlurSteps] = {};  // backdrop()'s, each half the one before
     struct {

@@ -157,6 +157,7 @@ public:
         audio_gain_.set_gains(master_percent, music_percent, sfx_percent);
     }
     unsigned render_between(double x) override;
+    unsigned render_dual(double t) override;
     void set_layer_jobs(const LayerJob* jobs, int count) override {
         layer_jobs_.set(jobs, count, video_.renderer != Renderer::Software);
     }

@@ -15,6 +15,15 @@
 
 namespace ntr::gx {
 
+// The 3D registers a scene is drawn with (fog, the toon and edge colours, what is behind it), latched as it was swapped in.
+struct Registers {
+    uint32_t disp_cnt = 0, fog_color = 0, fog_offset = 0, fog_shift = 0, clear1 = 0, clear2 = 0;
+    uint8_t alpha_ref = 0;
+    std::array<uint16_t, 32> toon{};
+    std::array<uint16_t, 8> edge{};
+    std::array<uint8_t, 34> fog{};
+};
+
 struct Scene {
     std::vector<Entry> entries;    // up to and including the flush (0x50)
     std::vector<uint8_t> start;    // the geometry engine's state when its first command ran (see save_state)
@@ -24,6 +33,7 @@ struct Scene {
     bool swap = false;             // engine A (the 3D) was on the top screen then (POWCNT1 bit 15)
     bool capture = false;          // a display capture ran since the scene before (3D on both screens, effects)
     int fade = 0;                  // how far the 3D's screen was faded to black or white then, 0..16 (fade_of)
+    Registers regs;
 };
 
 // How far engine A's screen (the 3D's) is faded to black or white, 0..16 (gx_stream.cpp).
@@ -56,6 +66,13 @@ public:
     // as the emulated frame shows it is right (no steady stream of scenes yet, a cut, a long gap).
     uint32_t render_between(double x, const std::function<uint32_t()>& render);
 
+    // Two-screen 3D: the game draws one screen's scene in one frame and the other's in the next, so each screen has a new
+    // one every second frame, and consecutive scenes are of different screens. The screen engine A draws in the current
+    // frame, `t` (0 to 1) of the way from its scene before to its latest: its pictures for this frame and the next are
+    // 0 <= t < 1, all of them drawn now, while engine A's 2D is that screen's. 0 when there is no such pair (the scene
+    // as the emulated frame shows it is right).
+    uint32_t render_dual(double t, const std::function<uint32_t()>& render);
+
     // After a save state is loaded: forgets the scenes kept so far (they are of the time before the load), and a
     // blended render list waiting to be swapped back for the real one (the load replaced both), so the first frames
     // after a load show the loaded scene and are never blended with one from before it.
@@ -84,16 +101,21 @@ private:
     // Renders `a` blended towards `b` by t (0 to 1) with `render`, the real render list being `real`. 0 when it cannot.
     uint32_t render_pair(const Scene& a, const Scene& b, double t, const Scene& real,
                          const std::function<uint32_t()>& render);
+    // Renders one scene with these commands (its own, or a blend).
+    uint32_t render_scene(const Scene& scene, const std::vector<Entry>& entries, const Scene& real,
+                          const std::function<uint32_t()>& render);
     void restore_real();
     std::vector<Entry> viewed(const std::vector<Entry>& e);  // `e` with an active smooth-cut transition applied
     void check_cut(const Scene& prev, const Scene& scene);   // at a new scene: start a smooth-cut transition?
     double cut_progress() const;                             // 0 to 1 of the transition at the frame being drawn
 
     melonDS::GPU3D& g_;
-    // prev_: the latest scene (B); with display_rate, older_ the one before it (A) and oldest_ the one before that (Z).
-    Scene current_, prev_, older_, oldest_;
+    // prev_: the latest scene (B); with display_rate, older_ the one before it (A) and oldest_ the one before that (Z);
+    // before_ (what came before Z) is for render_dual().
+    Scene current_, prev_, older_, oldest_, before_;
     std::vector<Scene> done_;
-    bool have_prev_ = false, prev_flushed_ = false, have_older_ = false, have_oldest_ = false;
+    bool have_prev_ = false, prev_flushed_ = false, have_older_ = false, have_oldest_ = false,
+         have_before_ = false;
     uint64_t serial_ = 0;  // scenes so far
     Pacer pacer_;          // when to show which scene (display_rate)
     bool capture_seen_ = false;  // a display capture ran since the last scene arrived
