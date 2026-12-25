@@ -419,7 +419,12 @@ public class NtrGameActivity extends SDLActivity {
                     count = 0;
                 }
             }
-            Choreographer.getInstance().postFrameCallback(this);
+            // Once the period is known, a callback every 16 refreshes or so tells as much as one at each: those between
+            // are counted from the time gone by (above). Not further apart: the count must come out right even with a
+            // period 3% off (at 62 refreshes, 0.8% was enough for one too many, and the wrong period then kept itself).
+            // Each callback wakes this thread and asks the system for a vsync: at every one, about 4% of the game's CPU.
+            if (period > 0 && count < 60) Choreographer.getInstance().postFrameCallbackDelayed(this, 125);
+            else Choreographer.getInstance().postFrameCallback(this);
         }
     };
 

@@ -7698,7 +7698,11 @@ int main(int argc, char** argv) {
             if (ntr::pad::debug_step_req.exchange(0) > 0 && shared.debug_hold.load()) shared.debug_step = true;
             if (const int want = ntr::pad::sandbox_req.exchange(0)) shared.sandbox_req = want;  // (the phone's menu)
             ntr::pad::sandbox_state.store(shared.sandboxed.load());
-            ntr::pad::sandbox_available.store(ntr::dev::has_sandbox_save(data_dir));
+            static uint64_t sandbox_check = 0;  // (it asks the disk: not at every turn)
+            if (const uint64_t now = SDL_GetTicks(); now >= sandbox_check) {
+                sandbox_check = now + 500;
+                ntr::pad::sandbox_available.store(ntr::dev::has_sandbox_save(data_dir));
+            }
             if (const int want = ntr::pad::dev_state_req.exchange(0)) shared.dev_state_req = want;
             ntr::pad::dev_states_count.store(shared.dev_states.load());
             if (ntr::pad::debug_save_req.exchange(false)) shared.state_save = kDebugSlot;
@@ -8150,7 +8154,7 @@ int main(int argc, char** argv) {
 
 #ifdef __ANDROID__
         if (!renderer) {  // (the game thread draws)
-            SDL_Delay(2);
+            SDL_Delay(4);  // (this loop only reads input: four looks a DS frame; each asks SDL for every pad's buttons)
         } else {
         // The fallback: draw the newest frame (vsync paces this loop to the display).
         bool fresh = false;
