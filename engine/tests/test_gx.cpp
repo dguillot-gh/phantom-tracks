@@ -985,6 +985,39 @@ void test_next_tree_does_not_slide() {
     }
 }
 
+// A flame in a bowl, its own matrix whole and seen from the camera (the camera is taken into it before it is sent), as
+// its picture changes or as another flame takes its place, while the camera moves: it keeps to its bowl.
+void test_flame_stays_in_its_bowl() {
+    const auto fx = [](double v) { return uint32_t(int32_t(std::lround(v * 4096.0))); };
+    const auto make = [&](double camera, double flame, uint32_t picture, int sides) {
+        std::vector<Entry> e = wood(camera, {0, 5}, {});
+        e.pop_back();
+        for (const Entry& v : std::vector<Entry>{{0x2A, picture}, {0x2B, picture}}) e.push_back(v);
+        for (int k = 0; k < 9; k++) e.push_back({0x17, k % 4 ? 0u : 0x1000u});
+        for (const double v : {flame - camera, 0.0, 0.0}) e.push_back({0x17, fx(v)});
+        e.push_back({0x40, 1});
+        for (int k = 0; k < sides; k++) e.push_back({0x24, 0x00100010u * uint32_t(k + 1)});
+        e.push_back({0x41, 0});
+        // (and something after it, so that what is gone can be drawn before that)
+        for (int k = 0; k < 9; k++) e.push_back({0x17, k % 4 ? 0u : 0x1000u});
+        for (const double v : {5 - camera, 0.0, 0.0}) e.push_back({0x17, fx(v)});
+        for (const Entry& v : std::vector<Entry>{{0x2A, 77}, {0x40, 1}, {0x24, 0x00100010}, {0x41, 0}, {0x50, 0}})
+            e.push_back(v);
+        return e;
+    };
+    for (const int sides : {3, 4})  // (the same flame with another picture; another one)
+        for (int t = 1; t < 4; t++) {
+            const auto a = make(0, 0, 20, 3), b = make(0.8, 0, 21, sides);
+            std::vector<Entry> out = b;
+            ntr::gx::blend(a, b, out, t, 4);
+            const auto trees = drawn_at(out, 7);
+            auto flames = drawn_at(out, 20);
+            for (const double x : drawn_at(out, 21)) flames.push_back(x);
+            CHECK(flames.size() == 1);
+            for (const double x : flames) CHECK(std::abs(x - trees[0]) < 0.002);
+        }
+}
+
 // A bone written as one 4x3 matrix in one scene and as a translation, a scale and a rotation in the other, after the
 // last vertex of the thing before it: blended, both ways round.
 void test_bone_written_another_way() {
@@ -1066,6 +1099,7 @@ int main() {
     test_shadows_stay_under_trees();
     test_next_tree_does_not_slide();
     test_bone_written_another_way();
+    test_flame_stays_in_its_bowl();
     {
         using namespace ntr::gx;
         // Pairs cache produces identical blended output across sub-frames and consecutive scenes.

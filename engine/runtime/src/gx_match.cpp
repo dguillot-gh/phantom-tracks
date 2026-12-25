@@ -1004,7 +1004,7 @@ bool inherited_state(const std::vector<Entry>& e, size_t chunk_first, size_t chu
 
 // Chunks left over by align() that are the same thing standing (nearly) still in both scenes, drawn at another point of
 // the stream (the game sorts what it draws): blended where they are in `b`. Only chunks that hold their vertex lists
-// whole; nearest first.
+// whole; nearest first. Then those that differ in their texture or palette alone (the next picture of a flame).
 std::vector<std::pair<size_t, size_t>> reordered(const std::vector<Entry>& a, const std::vector<Entry>& b,
                                                  const std::vector<Chunk>& ca, const std::vector<Chunk>& cb,
                                                  const std::vector<std::pair<size_t, size_t>>& pairs) {
@@ -1014,16 +1014,17 @@ std::vector<std::pair<size_t, size_t>> reordered(const std::vector<Entry>& a, co
     for (const auto& [i, j] : pairs) ua[i] = ub[j] = true;
     std::unordered_multimap<uint64_t, size_t> left;
     for (size_t i = 0; i < ca.size(); i++)
-        if (!ua[i] && ca[i].placed) left.insert({ca[i].key, i});
+        if (!ua[i] && ca[i].placed) left.insert({ca[i].shape, i});
     if (left.empty()) return out;
     constexpr double kStill = 0.5;  // units
-    std::vector<std::tuple<double, size_t, size_t>> near;
+    std::vector<std::tuple<bool, double, size_t, size_t>> near;  // (first: drawn with another texture)
     for (size_t j = 0; j < cb.size(); j++) {
         if (ub[j] || !cb[j].placed) continue;
-        const auto [lo, hi] = left.equal_range(cb[j].key);
+        const auto [lo, hi] = left.equal_range(cb[j].shape);
         for (auto it = lo; it != hi; ++it)
             if (ca[it->second].head == cb[j].head && ca[it->second].model == cb[j].model)
-                if (const double d = world_distance(ca[it->second], cb[j]); d < kStill) near.push_back({d, it->second, j});
+                if (const double d = world_distance(ca[it->second], cb[j]); d < kStill)
+                    near.push_back({ca[it->second].key != cb[j].key, d, it->second, j});
     }
     if (near.empty()) return out;
     const auto split = [](const std::vector<Entry>& e, const std::vector<Chunk>& c) {
@@ -1036,7 +1037,7 @@ std::vector<std::pair<size_t, size_t>> reordered(const std::vector<Entry>& a, co
     };
     const std::vector<bool> sa = split(a, ca), sb = split(b, cb);
     std::sort(near.begin(), near.end());
-    for (const auto& [d, i, j] : near)
+    for (const auto& [other, d, i, j] : near)
         if (!ua[i] && !ub[j] && !sa[i] && !sb[j]) out.push_back({i, j}), ua[i] = ub[j] = true;
     return out;
 }
@@ -1396,6 +1397,74 @@ void switch_halfway(const std::vector<Entry>& a, const std::vector<Entry>& b, co
     result.restored = restored;
 }
 
+bool same_load(const std::vector<Entry>& e, size_t i, const std::vector<Entry>& camera, size_t cam, size_t n) {
+    return e[i].op == camera[cam].op && i + n <= e.size() &&
+           std::equal(camera.begin() + ptrdiff_t(cam), camera.begin() + ptrdiff_t(cam + n), e.begin() + ptrdiff_t(i),
+                      [](const Entry& x, const Entry& y) { return x.param == y.param; });
+}
+
+// Where the chunks not in `paired` load a matrix of their own in the camera's view: whole, under the projection the
+// camera is seen with, and not one the other scene loads just the same (that stays on the screen as the camera moves).
+std::vector<size_t> own_loads(const std::vector<Entry>& e, size_t cam, size_t cam_n, const std::vector<Chunk>& c,
+                              const std::vector<bool>& paired, const std::vector<Entry>& other) {
+    std::vector<size_t> out;
+    std::vector<uint32_t> proj, first;
+    uint32_t mode = 0;
+    size_t k = 0;
+    for (size_t i = 0; i < e.size(); i += entry_count(e[i].op)) {
+        const uint8_t op = e[i].op;
+        const size_t n = size_t(entry_count(op));
+        if (i + n > e.size()) break;
+        while (k + 1 < c.size() && c[k + 1].first <= i) k++;
+        if (op == 0x10) mode = e[i].param & 3;
+        if (mode == 0 && is_matrix_op(op)) {
+            if (op >= 0x15 && op <= 0x17) proj.clear();
+            proj.push_back(op);
+            for (size_t p = 0; p < n; p++) proj.push_back(e[i + p].param);
+        }
+        if (i == cam) first = proj;
+        if (i <= cam || (mode != 1 && mode != 2) || (op != 0x16 && op != 0x17) || paired[k] || !c[k].placed) continue;
+        if (proj == first && !same_load(e, i, e, cam, cam_n)) out.push_back(i);
+    }
+    if (out.empty()) return out;
+    std::vector<size_t> loads;
+    for (size_t i = 0; i < other.size(); i += entry_count(other[i].op))
+        if (other[i].op == 0x16 || other[i].op == 0x17) loads.push_back(i);
+    std::erase_if(out, [&](size_t i) {
+        return std::any_of(loads.begin(), loads.end(),
+                           [&](size_t j) { return same_load(other, j, e, i, size_t(entry_count(e[i].op))); });
+    });
+    return out;
+}
+
+// What takes a matrix seen from one camera to the same place seen from another; false if they are the same.
+bool camera_step(const std::vector<Entry>& from, size_t i, const std::vector<Entry>& to, Affine& step) {
+    Affine x, y, inv;
+    if (std::equal(to.begin(), to.end(), from.begin() + ptrdiff_t(i),
+                   [](const Entry& p, const Entry& q) { return p.param == q.param; }))
+        return false;
+    if (!read_affine(from, i, x) || !read_affine(to, 0, y) || !inverse(x, inv)) return false;
+    step.r = mul(inv.r, y.r);
+    step.t = vec_mul(inv.t, y.r);
+    for (size_t k = 0; k < 3; k++) step.t[k] += y.t[k];
+    return true;
+}
+
+void apply_step(std::vector<Entry>& e, size_t i, const Affine& step) {
+    Affine m;
+    if (!read_affine(e, i, m)) return;
+    const size_t cols = e[i].op == 0x16 ? 4 : 3;
+    const Mat3 r = mul(m.r, step.r);
+    std::array<double, 3> t = vec_mul(m.t, step.r);
+    const auto fx = [](double v) {
+        return uint32_t(int32_t(std::clamp(std::round(v * 4096.0), -2147483648.0, 2147483647.0)));
+    };
+    for (size_t k = 0; k < 3; k++) {
+        for (size_t j = 0; j < 3; j++) e[i + k * cols + j].param = fx(r[k][j]);
+        e[i + 3 * cols + k].param = fx(t[k] + step.t[k]);
+    }
+}
+
 }  // namespace
 
 Blend blend(const std::vector<Entry>& a, const std::vector<Entry>& b, std::vector<Entry>& out, int num, int den,
@@ -1584,26 +1653,31 @@ Blend blend(const std::vector<Entry>& a, const std::vector<Entry>& b, std::vecto
     // first thing. When that thing went out of view the chunk has no pair, and its camera stayed at the newer scene's:
     // every shadow stepped ahead of its tree. Each of those loads is the camera, wherever it is.
     std::vector<Entry> old;  // (`a` with the blended camera: what is drawn from it before half way stands with the rest)
-    const auto same_load = [](const std::vector<Entry>& e, size_t cam, size_t i, size_t n) {
-        return e[i].op == e[cam].op && i + n <= e.size() &&
-               std::equal(e.begin() + ptrdiff_t(cam), e.begin() + ptrdiff_t(cam + n), e.begin() + ptrdiff_t(i),
-                          [](const Entry& x, const Entry& y) { return x.param == y.param; });
-    };
     const bool halfway = int64_t(num) * 2 < den;
     if (cam_a != SIZE_MAX && cam_b != SIZE_MAX && a[cam_a].op == b[cam_b].op) {
         const size_t n = size_t(entry_count(b[cam_b].op));
         const std::vector<Entry> camera(out.begin() + ptrdiff_t(cam_b), out.begin() + ptrdiff_t(cam_b + n));
         for (size_t i = cam_b + n; i < b.size(); i += entry_count(b[i].op))
-            if ((mode[i] == 1 || mode[i] == 2) && same_load(b, cam_b, i, n))
+            if ((mode[i] == 1 || mode[i] == 2) && same_load(b, i, b, cam_b, n))
                 std::copy(camera.begin(), camera.end(), out.begin() + ptrdiff_t(i));
+        // So does a thing without a pair whose own matrix has the camera in it (a flame, in the frame its picture
+        // changes): left as it was it stood ahead of the room, or behind it, and its depth among what is around it
+        // changed for a moment.
+        std::vector<bool> pa(ca.size(), false), pb(cb.size(), false);
+        for (const auto* v : {&pairs, &moved})
+            for (const auto& [i, j] : *v) pa[i] = pb[j] = true;
+        if (Affine step; camera_step(b, cam_b, camera, step))
+            for (const size_t i : own_loads(b, cam_b, n, cb, pb, a)) apply_step(out, i, step);
         if (halfway) {
             old = a;
             uint32_t m = 0;
             for (size_t i = 0; i < a.size(); i += entry_count(a[i].op)) {
                 if (a[i].op == 0x10) m = a[i].param & 3;
-                if ((m == 1 || m == 2) && same_load(a, cam_a, i, n))
+                if ((m == 1 || m == 2) && same_load(a, i, a, cam_a, n))
                     std::copy(camera.begin(), camera.end(), old.begin() + ptrdiff_t(i));
             }
+            if (Affine step; camera_step(a, cam_a, camera, step))
+                for (const size_t i : own_loads(a, cam_a, n, ca, pa, b)) apply_step(old, i, step);
         }
     }
     Blend result{blended, snapped, false};
