@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <mutex>
 #include <string>
@@ -22,7 +23,10 @@ public:
     GameAudio() = default;
     GameAudio(const GameAudio&) = delete;
     GameAudio& operator=(const GameAudio&) = delete;
-    ~GameAudio() { close(); }
+    ~GameAudio() {
+        close();
+        if (record_) std::fclose(record_);
+    }
 
     void open() {
         std::lock_guard<std::mutex> lock(mutex_);
@@ -90,6 +94,7 @@ private:
 
     void put(const SDL_AudioSpec& f, const void* samples, size_t frames) {
         std::lock_guard<std::mutex> lock(mutex_);
+        if (record_) std::fwrite(samples, SDL_AUDIO_FRAMESIZE(f), frames, record_);
         if (!stream_) return;
         if (f.format != format_.format || f.channels != format_.channels || f.freq != format_.freq) {
             if (!SDL_SetAudioStreamFormat(stream_, &f, nullptr)) {
@@ -117,6 +122,8 @@ private:
     SDL_AudioStream* stream_ = nullptr;
     SDL_AudioSpec format_{SDL_AUDIO_S16, 2, 48000};
     int settling_ = 0;
+    // NTR_SOUND_FILE=<file> (tests): every sample the game makes, raw, also what a busy PC's output would drop.
+    std::FILE* record_ = std::getenv("NTR_SOUND_FILE") ? std::fopen(std::getenv("NTR_SOUND_FILE"), "wb") : nullptr;
     std::string music_folder_;
     bool paused_ = false;
 };
