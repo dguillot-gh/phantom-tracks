@@ -144,13 +144,16 @@ std::vector<Chunk> chunks(const std::vector<Entry>& e) {
         // Split after store/push/identity (0x13/0x11/0x15) so camera setup stays separate from the first object and
         // trailing matrix cleanup after an object doesn't leak into the next object's key. Keep SWAP_BUFFERS (0x50)
         // in its own chunk so the last object keeps the same key as earlier instances.
+        // A whole matrix loaded once the chunk has drawn is the next thing's, whatever matrix work came between (Phantom
+        // Hourglass scales the last matrix once more before the first shadow, which was a part of the room then).
         const bool starts = op == 0x10 || op == 0x12 || op == 0x14 || op == 0x15 || op == 0x16 || op == 0x17;
         if (out.empty() || op == 0x50 ||
+            ((op == 0x16 || op == 0x17) && mode != 3 && out.back().head) ||
             (starts && (!is_matrix_op(prev_op) || prev_op == 0x13 || prev_op == 0x11 || prev_op == 0x15))) {
             if (!out.empty()) store_pose(out.back());
             out.push_back({});
             out.back().first = i;
-            out.back().model = 1469598103934665603ull;
+            out.back().model = out.back().look = 1469598103934665603ull;
             later.clear();
             h = 1469598103934665603ull;
             g = h;
@@ -189,9 +192,10 @@ std::vector<Chunk> chunks(const std::vector<Entry>& e) {
             for (const uint32_t v : {attr, tex, pal}) mix(h, v);
             mix(g, attr);
             mix(out.back().model, e[i].param);
+            for (const uint32_t v : {attr, tex, pal, e[i].param}) mix(out.back().look, v);
             out.back().head = i + n - out.back().first;
         } else if (op >= 0x23 && op <= 0x28) {  // (positions)
-            for (size_t k = 0; k < n; k++) mix(out.back().model, e[i + k].param);
+            for (size_t k = 0; k < n; k++) mix(out.back().model, e[i + k].param), mix(out.back().look, e[i + k].param);
             out.back().head = i + n - out.back().first;
         }
         if (mode != 3 && is_matrix_op(op) && n == size_t(entry_count(op))) {
@@ -1061,11 +1065,11 @@ void drop_unsure(const std::vector<Chunk>& ca, const std::vector<Chunk>& cb,
         for (const auto& [i, j] : *v)
             if (steps(i, j)) movers.push_back({i, j});
     if (movers.empty()) return;
-    std::unordered_map<uint64_t, std::vector<size_t>> like_a, like_b;
+    std::unordered_map<uint64_t, std::vector<size_t>> like_a, like_b, look_a, look_b;
     for (size_t i = 0; i < ca.size(); i++)
-        if (ca[i].placed) like_a[ca[i].shape].push_back(i);
+        if (ca[i].placed) like_a[ca[i].shape].push_back(i), look_a[ca[i].look].push_back(i);
     for (size_t j = 0; j < cb.size(); j++)
-        if (cb[j].placed) like_b[cb[j].shape].push_back(j);
+        if (cb[j].placed) like_b[cb[j].shape].push_back(j), look_b[cb[j].look].push_back(j);
     std::vector<size_t> to(ca.size(), SIZE_MAX), from(cb.size(), SIZE_MAX);
     for (const auto* v : {&pairs, &moved})
         for (const auto& [i, j] : *v) to[i] = j, from[j] = i;
@@ -1085,6 +1089,12 @@ void drop_unsure(const std::vector<Chunk>& ca, const std::vector<Chunk>& cb,
             if (i != pi && world_distance(ca[i], x) < 2 * d) ++(off(i, to[i]) < 0.35 ? with : others);
         for (const size_t j : like_b[y.shape])
             if (j != pj && world_distance(cb[j], y) < 2 * d) ++(off(from[j], j) < 0.35 ? with : others);
+        // (the same picture after other commands: the first of the shadows loads the camera, the others only pop it, so
+        // when the first is gone the next one stands in its place)
+        for (const size_t i : look_a[x.look])
+            if (ca[i].shape != x.shape && world_distance(ca[i], x) < 2 * d) ++(off(i, to[i]) < 0.35 ? with : others);
+        for (const size_t j : look_b[y.look])
+            if (cb[j].shape != y.shape && world_distance(cb[j], y) < 2 * d) ++(off(from[j], j) < 0.35 ? with : others);
         if (others <= 3 * with) return false;
         return std::none_of(movers.begin(), movers.end(), [&](const auto& m) {
             return m.first != pi && world_distance(ca[m.first], x) < 2 * d &&

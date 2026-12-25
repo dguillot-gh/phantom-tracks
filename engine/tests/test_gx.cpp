@@ -706,6 +706,39 @@ void test_unsure_pairs_not_blended() {
                {0, 0x480, 1}, {0x1000, 0x480, 1}, {0x2000, 0x480, 1}, {0x3000, 0x480, 1}}));
 }
 
+// Phantom Hourglass's shadows after the room: the last matrix is scaled once more before the first shadow loads the camera,
+// and the shadows after it only pop it. The fairy's, the first, goes: Link's is the first then, and is never drawn between
+// where the fairy's was and his own. (Paired by their place in the stream, his shadow left his feet and slid across.)
+void test_first_shadow_gone() {
+    const auto shadows = [](const std::vector<std::array<int32_t, 2>>& at) {
+        std::vector<Entry> e = {{0x10, 2}};
+        const auto camera = [&] {
+            for (uint32_t k = 0; k < 12; k++) e.push_back({0x17, k % 4 == 0 && k < 9 ? 0x1000u : 0u});
+        };
+        const auto add = [&](std::initializer_list<Entry> v) { e.insert(e.end(), v); };
+        camera();
+        add({{0x13, 0}, {0x29, 1}, {0x40, 0}, {0x24, 0x7}, {0x24, 0x8}, {0x24, 0x9}, {0x41, 0}, {0x00, 0}});  // the room
+        add({{0x1B, 0x400}, {0x1B, 0x400}, {0x1B, 0x400}});
+        camera();
+        for (const auto& [x, z] : at) {
+            add({{0x2A, 5}, {0x2B, 5}, {0x29, 0x80}, {0x11, 0}, {0x1C, uint32_t(x)}, {0x1C, 0}, {0x1C, uint32_t(z)}});
+            add({{0x40, 1}, {0x24, 0x00100010}, {0x24, 0x00200020}, {0x41, 0}, {0x12, 1}});
+        }
+        add({{0x50, 0}});
+        return e;
+    };
+    const auto a = shadows({{0x2600, 0x8300}, {0x0980, 0xAF00}}), b = shadows({{0x0990, 0xAF00}});
+    for (int t = 1; t < 4; t++) {
+        auto out = b;
+        ntr::gx::blend(a, b, out, t, 4);
+        for (size_t i = 0; i < out.size(); i += size_t(ntr::gx::entry_count(out[i].op)))
+            if (out[i].op == 0x1C) {
+                const auto x = int32_t(out[i].param);
+                CHECK((x >= 0x0980 && x <= 0x0990) || (t < 2 && x == 0x2600));
+            }
+    }
+}
+
 // A skinned thing (one vertex list, another bone's matrix restored between its vertices) vanishes: its chunks are put
 // back together.
 void test_halfway_vanishing_skinned() {
@@ -1090,6 +1123,7 @@ int main() {
     test_drawn_in_another_order();
     test_puff_of_smoke_gone();
     test_unsure_pairs_not_blended();
+    test_first_shadow_gone();
     test_pacer_even_pace();
     test_pacer_restarts();
     test_camera_turn_far_from_origin();
