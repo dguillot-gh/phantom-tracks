@@ -73,6 +73,14 @@ public:
     // as the emulated frame shows it is right).
     uint32_t render_dual(double t, const std::function<uint32_t()>& render);
 
+    // The picture of the current frame as the emulated one should be, for one whose 3D was left out (steady()). 0: no
+    // scene to draw it from.
+    uint32_t render_shown(const std::function<uint32_t()>& render);
+
+    // Every picture of the last frames came from render_between(), and the scenes keep coming on the same screen, with no
+    // display capture: the emulated frame's own 3D is not looked at.
+    bool steady() const;
+
     // After a save state is loaded: forgets the scenes kept so far (they are of the time before the load), and a
     // blended render list waiting to be swapped back for the real one (the load replaced both), so the first frames
     // after a load show the loaded scene and are never blended with one from before it.
@@ -104,6 +112,9 @@ private:
     // Renders one scene with these commands (its own, or a blend).
     uint32_t render_scene(const Scene& scene, const std::vector<Entry>& entries, const Scene& real,
                           const std::function<uint32_t()>& render);
+    uint32_t between(double x, const std::function<uint32_t()>& render);
+    int drawn_ = 0;           // frames in a row whose pictures were all drawn here (steady())
+    uint64_t drawn_at_ = 0;   // the last of them
     void restore_real();
     std::vector<Entry> viewed(const std::vector<Entry>& e);  // `e` with an active smooth-cut transition applied
     void check_cut(const Scene& prev, const Scene& scene);   // at a new scene: start a smooth-cut transition?

@@ -123,10 +123,17 @@ Streams::~Streams() {
     melonDS::FfccGxCommandHook = nullptr;
     melonDS::FfccGxVBlankHook = nullptr;
     melonDS::FfccGxCommandHookContext = nullptr;
+    melonDS::FfccMaySkip3D = false;
 }
 
 void Streams::command_hook(void* self, uint8_t op, uint32_t param) { static_cast<Streams*>(self)->on_command(op, param); }
-void Streams::vblank_hook(void* self, bool flushed) { static_cast<Streams*>(self)->on_vblank(flushed); }
+void Streams::vblank_hook(void* self, bool flushed) {
+    static_cast<Streams*>(self)->on_vblank(flushed);
+    // The emulated frame's own 3D, drawn a little after this: left out while nothing shows it.
+    bool layers = false;  // (a layer picture with the 3D in it)
+    for (int k = 0; k < melonDS::FfccLayerJobCount; k++) layers |= melonDS::FfccLayerJobEngine[k] == 0 && (melonDS::FfccLayerJobMask[k] & 1);
+    melonDS::FfccMaySkip3D = !layers && static_cast<Streams*>(self)->steady();
+}
 
 void Streams::on_command(uint8_t op, uint32_t param) {
     if (current_.entries.empty() && (check || interpolate || display_rate || smooth_cuts)) save_state(g_, current_.start);
@@ -158,6 +165,8 @@ void Streams::reset() {
     later_blends_.clear();
     cut_ = {};
     between_x_ = 0;
+    drawn_ = 0;
+    melonDS::FfccMaySkip3D = false;
     pairs_ = {};
     pacer_.reset();
 }
@@ -412,9 +421,42 @@ uint32_t Streams::render_dual(double t, const std::function<uint32_t()>& render)
 }
 
 uint32_t Streams::render_between(double x, const std::function<uint32_t()>& render) {
+    const uint32_t out = between(x, render);
+    if (!out) drawn_ = 0;
+    else if (drawn_at_ != vblanks_) drawn_ = drawn_at_ + 1 == vblanks_ ? std::min(drawn_ + 1, 1000) : 1;
+    drawn_at_ = vblanks_;
+    return out;
+}
+
+bool Streams::steady() const {
+    // (a scene late: perhaps the last for a while, to be drawn while its textures are still there)
+    if (vblanks_ > prev_.vblank + 1) return false;
+    return display_rate && !probe && !check && drawn_ >= 12 && drawn_at_ + 1 == vblanks_ && have_prev_ && prev_flushed_ &&
+           have_older_ && !cut_.on && !capture_seen_ && !g_.GPU.CaptureEnable && blendable(older_, prev_) &&
+           bool(g_.GPU.ScreenSwap) == bool(prev_.swap);
+}
+
+uint32_t Streams::render_shown(const std::function<uint32_t()>& render) {
+    drawn_ = 0;
+    if (!have_prev_ || !prev_flushed_ || restore_pending_) return 0;
+    // (the DS composites the 3D rendered during the frame before: a scene that has just arrived is the next frame's)
+    const Scene& shown = prev_.vblank == vblanks_ && have_older_ ? older_ : prev_;
+    if (shown.start.empty()) return 0;
+    const Registers latest = registers(g_);
+    const uint32_t out = render_scene(shown, shown.entries, prev_, [&] {
+        set_registers(g_, shown.regs);
+        return render();
+    });
+    set_registers(g_, latest);
+    return out;
+}
+
+uint32_t Streams::between(double x, const std::function<uint32_t()>& render) {
     // The render list is the latest scene until the next flush (the game builds the next one in the other bank).
     if (!have_prev_ || !prev_flushed_ || restore_pending_) return 0;
     between_x_ = std::clamp(x, 0.0, 1.0);
+    // The 3D goes to the other screen with the next frame: the latest scene is not for the one it is on now.
+    if (have_older_ && prev_.vblank == vblanks_ && prev_.swap != older_.swap) return 0;
     // The scene to show, by the game-frame clock (Pacer): B (prev_) itself, between A (older_) and B, or between Z
     // (oldest_) and A. From LinkFarore's PH-PC-Recomp (runtime/src/interp3d.c, interp3d_show; GPL-2.0-or-later).
     const double c = pacer_.shown(double(vblanks_) + between_x_, prev_.serial);

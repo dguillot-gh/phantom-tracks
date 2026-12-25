@@ -3162,7 +3162,7 @@ private:
 
     // Both screens of the frame being shown, stacked (at the renderer's resolution).
     void screens(std::vector<uint32_t>& pixels, int& w, int& h) {
-        if (gl_ && have_last_ && gl_->read_screens(last_, pixels, w, h)) return;
+        if (gl_ && have_last_ && gl_->read_screens(with_3d(last_), pixels, w, h)) return;
         std::lock_guard<std::mutex> lock(s_.frame_mutex);
         pixels = s_.frame;
         w = kW, h = kH * 2;
@@ -3245,7 +3245,16 @@ private:
         swap_sum_ += gl_->last_swap_ms();
     }
 
-    void draw(const ntr::Frame& frame, bool count_game_frame = true) {
+    // A frame whose own 3D was left out (Frame::no_3d), with it.
+    ntr::Frame with_3d(ntr::Frame frame) {
+        if (!frame.no_3d || !rt_) return frame;
+        if (const unsigned tex = rt_->render_shown()) frame.gl_texture = tex;
+        frame.no_3d = false;
+        return frame;
+    }
+
+    void draw(const ntr::Frame& emulated, bool count_game_frame = true) {
+        const ntr::Frame frame = with_3d(emulated);
         hand_over();
         const uint64_t draw_began = SDL_GetTicks();
         Settings view;
@@ -3310,7 +3319,7 @@ private:
             last_wide_layer_ = frame.wide_layer;
             dual_run_ = moved ? std::min(dual_run_ + 1, 1000) : 0;
             dual_still_ = moved ? 0 : std::min(dual_still_ + 1, 1000);
-            dual_3d_ = frame.gl_texture && (dual_run_ >= 4 || (dual_3d_ && dual_still_ < 3));
+            dual_3d_ = frame.gl_texture && (dual_run_ >= 2 || (dual_3d_ && dual_still_ < 3));
             // 3D at the display's rate (frame_rate 2..5) when the renderer took it (a GL renderer; the software one
             // stays at 60 fps interpolation).
             static constexpr double kDisplayHz[6] = {0, 0, 120, 144, 165, 240};
@@ -4407,6 +4416,7 @@ private:
         }
         ntr::Frame between = frame;
         between.gl_texture = tex;
+        between.no_3d = false;
         draw(between, game_frame);
     }
 

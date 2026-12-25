@@ -28,6 +28,9 @@ extern int FfccHudSeen;
 // height, scale) before engine A composites it, in the GL context (engine/runtime/src/gl_cinema.cpp).
 extern void (*FfccPost3DHook)(void*, unsigned, unsigned, int, int, int);
 extern void* FfccPost3DContext;
+// GPU3D_OpenGL.cpp: the emulated frame's own 3D is not drawn while FfccMaySkip3D (every picture shown has its 3D from
+// GlBetween, which sets FfccShown3D); FfccOwed3D: the renderer's 3D output is not the latest scene for that.
+extern bool FfccMaySkip3D, FfccOwed3D, FfccShown3D;
 // The HUD's clusters go to their side in the top and bottom bands, the bottom bar stays with the Menu button.
 extern int FfccHudSides;
 // Where the game has its HUD (ntr::HudProfile): 1 the Menu button at the right, 2 clusters hanging from the top edge,

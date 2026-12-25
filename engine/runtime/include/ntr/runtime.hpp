@@ -123,6 +123,9 @@ struct Frame {
     // shows engine A (the 3D one), layer `wide_layer`, fills it; the other screen's 256 pixels are in the middle.
     int wide_extra = 0;
     int wide_layer = 0;
+    // The picture's 3D is not this frame's: with VideoSettings::display_rate it is left out while every picture shown comes
+    // from Runtime::render_between(). For the frame itself, Runtime::render_shown().
+    bool no_3d = false;
     // VideoSettings::hud_edges: the HUD's sprite clusters moved out to the wide picture's edges (DS pixels before the
     // move, and how far they moved): a touch on one belongs to the DS pixel it covers before the move.
     struct HudMove {
@@ -282,6 +285,8 @@ public:
     // The same in two-screen 3D (each screen's scene every second frame), for the screen with the 3D in the current frame
     // (Frame::wide_layer) alone: `t` (0 to 1) of the way from its scene before to its latest. 0: nothing to blend.
     virtual unsigned render_dual(double t) = 0;
+    // The current frame's picture as it should be, when Frame::no_3d. 0: there is none better.
+    virtual unsigned render_shown() = 0;
 
     // Layer jobs (GL renderers) for the frames after this one, until set again (`count` 0: none). Call from
     // Host::on_frame: the next frame draws them, and its Frame::layer holds the pictures. Asking one frame ahead

@@ -208,7 +208,7 @@ ffcc_patch(gpu3d_gl_src GPU3D_OpenGL.cpp "    glDrawElements(GL_LINES, numindice
 # Post-3D hook for cinema bars and depth of field (engine/runtime/src/gl_cinema.cpp): runs before engine A composites 3D
 # with 2D, so dialogue text and the HUD stay sharp on top.
 ffcc_patch(gpu3d_gl_src GPU3D_OpenGL.cpp "void GLRenderer3D::RenderFrame()\n{\n"
-  "extern bool FfccSeamSkip3D; // ffcc patch\nvoid (*FfccPost3DHook)(void*, unsigned, unsigned, int, int, int) = nullptr; // ffcc patch\nvoid* FfccPost3DContext = nullptr; // ffcc patch\nvoid GLRenderer3D::RenderFrame()\n{\n    if (FfccSeamSkip3D) return; // ffcc patch: the seam camera shows the other screen's view\n")
+  "extern bool FfccSeamSkip3D; // ffcc patch\nbool FfccMaySkip3D = false, FfccOwed3D = false, FfccShown3D = false; // ffcc patch\nvoid (*FfccPost3DHook)(void*, unsigned, unsigned, int, int, int) = nullptr; // ffcc patch\nvoid* FfccPost3DContext = nullptr; // ffcc patch\nvoid GLRenderer3D::RenderFrame()\n{\n    if (FfccSeamSkip3D) return; // ffcc patch: the seam camera shows the other screen's view\n    if (FfccMaySkip3D && !FfccShown3D && (FfccOwed3D || !GPU3D.RenderFrameIdentical)) { FfccOwed3D = true; return; } // ffcc patch: the pictures between frames show it\n    if (FfccOwed3D && !FfccShown3D) { GPU3D.RenderFrameIdentical = false; FfccOwed3D = false; }\n")
 ffcc_patch(gpu3d_gl_src GPU3D_OpenGL.cpp "        RenderSceneChunk(0, 192);\n    }\n}\n"
   "        RenderSceneChunk(0, 192);\n    }\n    FfccDofBackTex = DepthBufferTex, FfccDofAlphaTex = FfccDofDepthFresh ? FfccDofAlphaTexOwn : 0; // ffcc patch\n    if (FfccPost3DHook) FfccPost3DHook(FfccPost3DContext, ColorBufferTex, FfccDofDepthFresh ? FfccDofDepthTex : DepthBufferTex, ScreenW, ScreenH, ScaleFactor); // ffcc patch\n    FfccDofDepthFresh = false; // ffcc patch\n}\n")
 # Translucent depth pass for DOF (enabled by FfccTranslucentDepth, set by gl_cinema.cpp): records the frontmost
@@ -262,6 +262,9 @@ ffcc_patch(gpu_gl_src GPU_OpenGL.cpp "namespace melonDS\n{\n"
 # The screens the frame was drawn with (POWCNT1 bit 15 at its last line), for the runtime: a game that moves engine A
 # between the screens every frame (Spirit Tracks' two-screen 3D) changes it again in its VBlank handler, before the
 # frame is handed over, so GPU.ScreenSwap then is the next frame's.
+# A frame whose 3D render was left out (FfccMaySkip3D, gx_hook.hpp): drawn after all when the game captures the screen.
+ffcc_patch(gpu_gl_src GPU_OpenGL.cpp "void GLRenderer::DrawScanline(u32 line)\n{\n"
+  "extern bool FfccMaySkip3D, FfccOwed3D; // ffcc patch\nvoid GLRenderer::DrawScanline(u32 line)\n{\n    if (line == 0 && FfccOwed3D && (GPU.CaptureCnt & (1u << 31))) // ffcc patch\n    {\n        const bool ffcc_may = FfccMaySkip3D;\n        FfccMaySkip3D = false;\n        Rend3D->RenderFrame();\n        FfccMaySkip3D = ffcc_may;\n    }\n")
 ffcc_patch(gpu_gl_src GPU_OpenGL.cpp "    FinalPassConfig.uScreenSwap[line] = GPU.ScreenSwap;\n"
   "    FinalPassConfig.uScreenSwap[line] = GPU.ScreenSwap;\n    if (line == 191) FfccDrawnScreenSwap = GPU.ScreenSwap; // ffcc patch\n")
 ffcc_patch(gpu_gl_src GPU_OpenGL.cpp "extern int FfccWideExtra; // ffcc patch\n"

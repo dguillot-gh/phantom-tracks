@@ -665,6 +665,8 @@ void RuntimeImpl::end_frame() {
         const bool drawn_swap = melonDS::FfccDrawnScreenSwap >= 0 ? melonDS::FfccDrawnScreenSwap != 0 : n.GPU.ScreenSwap;
         frame.wide_layer = drawn_swap ? 0 : 1;
         frame.hud_absent = melonDS::FfccHudSeen;
+        frame.no_3d = owed_3d_;
+        owed_3d_ = melonDS::FfccOwed3D;
         // (Bars and blur coming in or going out: the 3D is drawn again with them even if the scene did not change.)
         if (cinema_ && cinema_->frame(melonDS::FfccHudSeen > 20)) n.GPU.GPU3D.RenderFrameIdentical = false;
         if (melonDS::FfccHudEdges) {
@@ -1501,6 +1503,14 @@ unsigned RuntimeImpl::render_dual(double t) {
     if (!gl) return 0;
     if (!between_) between_ = std::make_unique<GlBetween>();
     return gx_->render_dual(t, [&] { return between_->render(*gl); });
+}
+
+unsigned RuntimeImpl::render_shown() {
+    if (!gx_) return 0;
+    auto* gl = dynamic_cast<melonDS::GLRenderer*>(&nds->GetRenderer());
+    if (!gl) return 0;
+    if (!between_) between_ = std::make_unique<GlBetween>();
+    return gx_->render_shown([&] { return between_->render(*gl); });
 }
 
 const char* renderer_name(Renderer r) {

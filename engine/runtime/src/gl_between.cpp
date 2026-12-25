@@ -157,7 +157,9 @@ uint32_t GlBetween::render(melonDS::GLRenderer& r) {
     bool jobs_3d = false;
     for (int k = 0; k < jobs; k++) jobs_3d |= melonDS::FfccLayerJobEngine[k] == 0 && (melonDS::FfccLayerJobMask[k] & 1);
     if (!jobs_3d) melonDS::FfccLayerJobCount = 0;
+    melonDS::FfccShown3D = true;
     r.Start3DRendering();  // the 3D of the current render list, into the renderer's 3D output
+    melonDS::FfccShown3D = false;
     auto& engine_a = static_cast<melonDS::GLRenderer2D&>(*(r.*get(Engine2DA{})));
     (engine_a.*get(Composite2D{}))(0, 192);  // engine A's screen again, with that 3D
     // The final pass (screen order, master brightness) into our output instead of the renderer's back buffer.
