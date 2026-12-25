@@ -17,25 +17,26 @@ public:
         uint32_t held = 0;     // of the two, what the game has held now
         uint32_t pressed = 0;  // ...and what it has pressed: once a press
     };
-    // A button going down (an event): one let go again before the next update() still counts.
-    void press(uint32_t bits) { latch_ |= bits & kBoth; }
+    // A button going down (an event): one let go again before the next update() still counts, a direction with Select too.
+    void press(uint32_t bits) { latch_ |= bits & (kBoth | kDpad); }
     // Once a frame, `now` in milliseconds.
     // `pad`: the controllers' buttons held; `taken`: those that are the menu's; `start_now`: Start does not wait here
     // (StartHold, start_hold.hpp, has its own wait for it).
     Out update(uint32_t pad, uint32_t taken, bool start_now, uint64_t now) {
         Out out;
-        const uint32_t down = pad & kBoth, seen = down | latch_, fresh = seen & ~was_;
+        const uint32_t down = pad & kBoth, seen = down | (latch_ & kBoth), fresh = seen & ~was_;
+        const bool dpad = ((pad | latch_) & kDpad) != 0;
         latch_ = 0, was_ = down;
         if (fresh & kStart) since_ = now;
         wait_ |= fresh;
         if (seen == kBoth) wait_ = 0, passed_ = 0;  // the two together: neither, until pressed anew
         wait_ &= ~taken, passed_ &= ~taken;
+        if ((wait_ & kSelect) && dpad) pass(kSelect), out.held = kSelect;  // (let go already: held this once, no tap)
         out.pressed = wait_ & ~down;  // let go alone: a tap
         wait_ &= down;
         if ((wait_ & kStart) && (start_now || now - since_ >= kStartWait)) pass(kStart), out.pressed |= kStart;
-        if ((wait_ & kSelect) && (pad & kDpad)) pass(kSelect);
         passed_ &= down;
-        out.held = passed_;
+        out.held |= passed_;
         return out;
     }
 

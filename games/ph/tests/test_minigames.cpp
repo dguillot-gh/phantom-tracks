@@ -219,6 +219,18 @@ void test_floors() {
     CHECK(ph::temple::next_floor(floors, -1, -1) == 5);
     CHECK(ph::temple::next_floor(floors, 9, 1) == 2);  // (a floor no longer there: from B1)
     CHECK(ph::temple::next_floor({}, 3, 1) == 3);
+    // The names are the game's own map's (its corner), not the map numbers.
+    const char* const names[] = {"1F", "B1", "B2", "B3", nullptr, "B4", "B5", "B6", nullptr, nullptr,
+                                 "B7", "B8", "B9", nullptr, "B10", "B11", "B12", "B13", nullptr};
+    for (int m = 0; m <= ph::temple::kLastMap; m++) {
+        const std::string name = ph::temple::floor_name(m);
+        if (names[m]) CHECK(name == names[m]);
+        else CHECK(name.size() > 3 && name != "?");  // (the rooms without one there)
+    }
+    CHECK(std::string(ph::temple::floor_name(-1)) == "?" && std::string(ph::temple::floor_name(19)) == "?");
+    // A player's temple_floors.txt: B1 first; the crest room only until the halfway room is known.
+    CHECK((ph::temple::picker_choices({{0, 0}, {1, 0}, {3, 0}, {8, 0}}) == std::vector<int>{-1, 3, 8}));
+    CHECK((ph::temple::picker_choices({{1, 0}, {8, 0}, {9, 0}, {13, 0}, {200, 0}}) == std::vector<int>{-1, 9, 13}));
 }
 // Where the quick wheel and the Adventure menu stay closed.
 void test_menus_closed() {

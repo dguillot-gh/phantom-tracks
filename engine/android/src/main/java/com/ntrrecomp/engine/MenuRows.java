@@ -120,7 +120,7 @@ final class MenuRows {
                 "In the last fights, with the Phantom Sphere ready: LT on a controller (a quick tap, with Lock-on) or a tap on its icon stops "
                         + "time, the hourglass drawn for you.", false, PH, "");
         add("goron.direct", GAME, MAIN, "", "Gongoron on buttons", TOGGLE,
-                "Where Gongoron is with you: a tap of LT or R swaps with him, and B rolls him at an enemy. "
+                "Where Gongoron is with you: a tap of LT (R on a keyboard) swaps with him, and B rolls him at an enemy. "
                         + "No tap on his portrait needed.", false, PH, "");
         add("ship.free_sailing", GAME, MAIN, "", "Free sailing", TOGGLE,
                 "Steer the ship directly at sea without drawing a route on the Sea Chart; hold Stop to back up (USA "
@@ -150,8 +150,8 @@ final class MenuRows {
                         + "the same switch.", false, ST, "");
         add("zelda.move", GAME, MAIN, "PHANTOM ZELDA", "Phantom Zelda controls", CHOICE,
                 "The Zelda key (or a controller's LT) with the stick: Drawn path draws her path, Free move hands "
-                        + "her the stick. A tap turns the view; held, it calls her. Direct swaps to her with a tap, "
-                        + "with every order on buttons, keys or the mouse.", false, ST, "");
+                        + "her the stick with a tap. In Drawn path a tap turns the view; held, it calls her. Direct swaps to her with "
+                        + "a tap, with every order on buttons, keys or the mouse.", false, ST, "");
 
         // ---- DISPLAY
         add("display.screen", DISPLAY, "SCREENS", "Screen", CHOICE,
@@ -243,7 +243,7 @@ final class MenuRows {
         add("controls.choice_select", CONTROLS, "", "Choices with D-pad", TOGGLE,
                 "In a conversation, pick the answer with the D-pad or the stick and A, instead of tapping it.");
         add("controls.start_hold", CONTROLS, "", "Hold Start for menu", TOGGLE,
-                "Holding Start for 1.5 seconds opens this menu; a short press opens the game's own pause.");
+                "Holding Start for 1.5 seconds opens this menu; a short press is Start as ever.");
         add("controls.adventure_menu", CONTROLS, MAIN, "", "Adventure menu", TOGGLE,
                 "The Menu button, Start, Select, V or a controller's D-pad up open one menu with tabs: items, collection, map, "
                         + "chart/rail map and save (USA release).", false, BOTH_GAMES, "");
@@ -276,10 +276,11 @@ final class MenuRows {
                 "Nintendo: the right face button is the DS's A (by position). Xbox: the button labeled A is the DS's "
                         + "A. Custom: your own, from Gamepad buttons.");
         add("controls.pad_page", CONTROLS, "", "Gamepad buttons", PAGE,
-                "Change which controller button is each DS button, and the vehicle's own buttons. A button already "
+                "Change which controller button is each DS button, and the train's or ship's own: the cannon's Fire and "
+                        + "the others. A button already "
                         + "in use swaps places.");
         add("controls.reset", CONTROLS, "", "Reset all buttons and keys", ACTION,
-                "Puts every controller button and key back as it was at first.");
+                "Puts every controller button back as it was at first, the vehicle's too.");
         add("controls.touch_page", CONTROLS, MAIN, "TOUCH", "Touch controls", PAGE,
                 "The on-screen controls: which are shown, how solid and how large, and where they are.", true,
                 BOTH_GAMES, "PHONE");
@@ -289,8 +290,8 @@ final class MenuRows {
         for (int i = 0; i < ds.length; i++)
             add("bind.pad." + ds[i].toLowerCase(java.util.Locale.US), CONTROLS, PAD,
                     i == 0 ? "DS BUTTONS ON YOUR GAMEPAD" : "", "DS " + ds[i], CAPTURE,
-                    "Press A, then the controller button for the DS's " + ds[i] + ". B cancels. L3, R3 and Home keep "
-                            + "their own uses.", false, BOTH_GAMES, "");
+                    "Press A, then the controller button for the DS's " + ds[i] + ". L3, R3 and Home keep their own "
+                            + "uses. Cancel leaves it as it was.", false, BOTH_GAMES, "");
         add("bind.vehicle", CONTROLS, PAD, "VEHICLE BUTTONS", "Vehicle buttons", CAPTURE,
                 "While the train runs (or the ship sails) these buttons are its own, whatever they are on foot; the "
                         + "rest work as on foot.", true, BOTH_GAMES, "PHONE");

@@ -1449,7 +1449,7 @@ void Window::draw_game_page(const View& view, const std::vector<Stop>& stops) {
         {"X / Y", keys({kDsX, kDsY})},
         {"L / R", keys({kDsL, kDsR}) + "  (shoulders on a pad)"},
         {"Start / Select", keys({kDsStart, kDsSelect})},
-        {"Touch screen", "Mouse; the right stick brings up a pointer"},
+        {"Touch screen", "Mouse; a controller gets a pointer where needed"},
         {sel == 0 ? "Blow, swap screen" : "Blow, Zelda, swap",
          key_label(b.blow_key) + (sel == 0 ? " key / R3; L3 swaps screens"
                                            : " / " + key_label(b.zelda_key) + " keys; R3 blows, L3 swaps")},
@@ -1959,7 +1959,7 @@ void Window::draw_controls_extra(const View& view, const std::vector<Stop>& stop
     const char* p_str = pl == ntr::PadLayout::Nintendo ? "Nintendo Pad" : (pl == ntr::PadLayout::Xbox ? "Xbox Pad" : "Custom Pad");
     const char* k_str = kl == ntr::KeyLayout::Default ? "Default Keys" : (kl == ntr::KeyLayout::Wasd ? "WASD Keys" : "Custom Keys");
     text(lx, y + 5.0f, "Controller mapping", kBody, kText);
-    text(lx, y + 24.0f, std::string(p_str) + "  ·  " + k_str + "  ·  Visual pad & key mapper", kSmall, kMuted);
+    text(lx, y + 24.0f, std::string(p_str) + "  ·  " + k_str + (view.vehicle_pages ? "  ·  On foot, train and boat (cannon)" : "  ·  Visual pad & key mapper"), kSmall, kMuted);
     for (size_t i = 0; i < stops.size(); i++) {
         if (stops[i].action != Action::OpenControllerMap) continue;
         const bool hot = int(i) == hover_ || (keys_ && int(i) == focus_);
@@ -1984,6 +1984,8 @@ void Window::draw_controller_map(const View& view, const std::vector<Stop>& stop
     text(px, 62.0f,
          scope_name + "  ·  Click a button or binding, then press any gamepad button or key (Esc to cancel)",
          kNote, kMuted);
+    if (view.vehicle_pages && !vehicle)
+        text(px, 80.0f, "The cannon's Fire, the whistle and the rest: the Train and Boat pages, top right", kNote, kMuted);
 
     const ntr::VehicleSet vset = ntr::VehicleSet(std::max(0, controls_mode_ - 1));
     const ntr::VehicleBinds& vbinds = view.vehicle_binds[size_t(vset)];
@@ -2153,7 +2155,7 @@ void Window::draw_controller_map(const View& view, const std::vector<Stop>& stop
         if (s.control_preset < 0) continue;
         const bool hot = int(i) == hover_ || (keys_ && int(i) == focus_);
         if (s.control_preset == 4) {  // (a vehicle's page: its defaults)
-            const char* rl = vset == ntr::VehicleSet::Train ? "Reset train buttons" : "Reset ship buttons";
+            const char* rl = "Reset buttons and keys";
             round_rect(s.at, 6, hot ? kCardHover : kBg, 255);
             round_border(s.at, 6, hot ? accent : kBorder, 255);
             text(s.at.x + (s.at.w - text_width(rl, kSmall)) * 0.5f, s.at.y + 8.0f, rl, kSmall, hot ? kText : kMuted);
@@ -2224,9 +2226,11 @@ void Window::draw_controller_map(const View& view, const std::vector<Stop>& stop
             round_rect(s.at, 6, listening ? accent : (hot ? kCardHover : kBg), listening ? 40 : 255);
             round_border(s.at, 6, listening ? accent : kBorder, 255);
             const std::string lbl = listening
-                                        ? "Press button or key..."
+                                        ? (listen_note_.empty() ? std::string("Press button or key...") : listen_note_)
                                         : (std::string(ntr::pad_short(view.buttons.pad[size_t(ds)])) + "  /  " +
-                                           key_label(view.buttons.key[size_t(ds)]));
+                                           key_label(view.buttons.key[size_t(ds)]) +
+                                           (ds == ntr::kDsSelect && view.buttons.select_key2 > 0
+                                                ? ", " + key_label(view.buttons.select_key2) : std::string()));
             const std::string flbl = fit(lbl, kNote, s.at.w - 12.0f);
             const float tw = text_width(flbl, kNote);
             text(s.at.x + (s.at.w - tw) * 0.5f, s.at.y + (s.at.h - 14.0f) * 0.5f, flbl, kNote,
@@ -2946,7 +2950,7 @@ bool Window::bind_action_pad(View& view, int pad) {
     if (controls_mode_ <= 0) return false;
     const ntr::VehicleSet set = ntr::VehicleSet(controls_mode_ - 1);
     if (ntr::bind_vehicle_pad(view.vehicle_binds[size_t(set)], set, listening_action_, pad)) return true;
-    listen_note_ = "L3, R3 and Home keep their own uses";
+    listen_note_ = ntr::pad_is_trigger(pad) ? "LT and RT stay the lever" : "L3, R3 and Home keep their own uses";
     return false;
 }
 
@@ -3086,6 +3090,7 @@ Action Window::activate(View& view, const std::vector<Stop>& stops, int index) {
     }
     if (s.control_ds >= 0) {
         listening_ds_ = s.control_ds;
+        listen_note_.clear();
         listening_extra_ = -1;
         listening_action_ = -1;
         return Action::None;
@@ -3274,7 +3279,8 @@ Action Window::run(View& view) {
                 for(int i=0;i<nk;i++) held=held||ks[i];
                 for(SDL_Gamepad* pad:pads_) for(int i=0;i<SDL_GAMEPAD_BUTTON_COUNT;i++) held=held||SDL_GetGamepadButton(pad,SDL_GamepadButton(i));
                 if(!held) splash_swallow_=false; }
-            SDL_Event e; while(SDL_PollEvent(&e)){ if(e.type==SDL_EVENT_QUIT) return Action::Quit; if(e.type==SDL_EVENT_WINDOW_RESIZED) fit_window(); }
+            SDL_Event e; while(SDL_PollEvent(&e)){ if(e.type==SDL_EVENT_QUIT) return Action::Quit; if(e.type==SDL_EVENT_WINDOW_RESIZED) fit_window();
+                if(e.type==SDL_EVENT_GAMEPAD_ADDED) open_pad(e.gdevice.which); }  // (one connected meanwhile)
             if(splash_active_||splash_swallow_){ SDL_Delay(8); continue; } }
 
         if (suite(view) && (page_ == 0 || page_ == 4 || page_ == 5) && SDL_GetTicks() >= stick_ready_) {
@@ -3500,7 +3506,7 @@ Action Window::run(View& view) {
                         listening_ds_ = -1;
                         return Action::ControlsChanged;
                     }
-                    listening_ds_ = -1;
+                    listen_note_ = "L3, R3 and Home keep their own uses";  // (still waiting)
                     continue;
                 }
                 // A keyboard-only row waiting (Mic blow, Lid close, Phantom Zelda): a controller press never navigates
@@ -3567,7 +3573,9 @@ Action Window::run(View& view) {
             }
         } while (SDL_PollEvent(&e));
         // Left-stick navigation (with repeat) when not listening for a button bind.
-        if (edit_option_ < 0 && listening_ds_ < 0 && listening_extra_ < 0 && listening_action_ < 0 && !pads_.empty()) {
+        // (not on Home, a game's page and Launcher options: those read it at the top of the loop, and one push moved two steps)
+        if (edit_option_ < 0 && listening_ds_ < 0 && listening_extra_ < 0 && listening_action_ < 0 && !pads_.empty() &&
+            !(suite(view) && (page_ == 0 || page_ == 4 || page_ == 5))) {
             int dx = 0, dy = 0;
             constexpr int kDead = 16000;
             for (SDL_Gamepad* pad : pads_) {
@@ -3588,14 +3596,8 @@ Action Window::run(View& view) {
                 stick_dx_ = dx, stick_dy_ = dy;
                 stick_next_ms_ = now_ms + (first ? 300u : 130u);
                 keys_ = true;
-                if (suite(view) && (page_ == 0 || page_ == 4 || page_ == 5)) {
-                    const int code = dx < 0 ? kInLeft : dx > 0 ? kInRight : dy < 0 ? kInUp : kInDown;
-                    const Action a = suite_key(view, code);
-                    if (a != Action::None) return a;
-                } else {
-                    const Action a = move(view, stops, dy, dx);
-                    if (a != Action::None) return a;
-                }
+                const Action a = move(view, stops, dy, dx);
+                if (a != Action::None) return a;
             }
         }
     }

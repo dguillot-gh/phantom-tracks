@@ -64,9 +64,9 @@ public final class StApplication extends NtrApplication {
                 .allReleasesLabel("USA or Europe, clean or patched")
                 .migrateRomExample("your D-pad + QoL patched dump")
                 .micSampleLabel("Blow button (the Spirit Flute)")
-                .buttonActionsHelp("On the field the D-pad runs (Y + D-pad walks), A talks and picks up, A + a "
-                        + "direction rolls, B swings the sword. On the game's screens, in a conversation and on the train, the "
-                        + "D-pad or stick moves a pointer: A touches there (hold to drag), B taps the back arrow. Works with a "
+                .buttonActionsHelp("On the field the stick or on-screen D-pad runs (with Y held he walks), A talks and picks up, A + a "
+                        + "direction rolls, B swings the sword, Select + D-pad opens the menus. On the game's screens the "
+                        + "stick moves a pointer: A touches there (hold to drag), B taps the back arrow. Works with a "
                         + "controller and the on-screen buttons, on a clean dump or the USA D-pad patch. (Other patched ROMs keep their own.)")
                 .trainControls(true)
                 .openglNote("OpenGL draws the game at higher resolution. Software uses the DS's native picture. If OpenGL cannot "

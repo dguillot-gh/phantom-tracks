@@ -63,11 +63,10 @@ inline uint32_t enemy_before(const std::vector<Foe>& foes, float score, float co
 }
 
 // What the label has in front of the verb: "A" with Button actions (A acts on it), "" without (a touch on it does).
-// `key`: the control that is A, shown instead of the letter when it is an icon (Button icons, button_icons.hpp) or
-// `named` (the Single layout: "Space Read").
-inline std::string label_key(bool button_actions, const std::string& key, bool named = false) {
+// `key`: the control that is A, by name or, with Button icons, its icon ("Space Read"); "" (not known): the letter.
+inline std::string label_key(bool button_actions, const std::string& key) {
     if (!button_actions) return "";
-    return icons::starts_with_icon(key) || (named && !key.empty()) ? key : std::string("A");
+    return key.empty() ? std::string("A") : key;
 }
 
 // The game's speech bubble `art` made `w` x `h` (its own pixels; the pointer's kTip rows are under that), its pointer's

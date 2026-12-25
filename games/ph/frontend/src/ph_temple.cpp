@@ -16,9 +16,8 @@ namespace {
 
 constexpr int32_t kTempleCourse = 37;  // dngn_main: the temple's floors (one map each)
 constexpr int32_t kLobbyCourse = 38;   // dngn_main_f: the lobby
-// The temple's floors: 1F (map 0) to B18. Each floor's stairs down arrive at the next floor's entrance 0 (the ROM's
+// The temple's maps: 1F (map 0) to Bellum's stairs, with rooms between the floors (floor_name). Each floor's stairs down arrive at the next floor's entrance 0 (the ROM's
 // exit tables, Map/dngn_main/mapNN.bin: every floor's exit down leads to map NN+1 entrance 0).
-constexpr int kLastFloor = 18;
 constexpr int kStairsEntrance = 0;
 using ph::kMapManager;
 
@@ -39,13 +38,6 @@ int32_t course_index(uint32_t mm_field0, uint32_t deref) {
     // 0x027E0E60 holds the MapManager itself (its first field: the Course pointer) or a pointer to it.
     if (deref < 0x100u) return int32_t(deref);  // (it held the Course: deref is its index)
     return -1;
-}
-
-std::string floor_label(int map) {
-    char text[16];
-    if (map == 0) return "1F";
-    std::snprintf(text, sizeof text, "B%d", map);
-    return text;
 }
 
 }  // namespace
@@ -116,7 +108,7 @@ void set_dir(const std::filesystem::path& dir, bool all_floors) {
     while (f >> map >> entrance)
         if (map >= 0 && map < 256 && entrance >= 0 && entrance < 256) g_floors[map] = entrance;
     if (all_floors)  // (the dev sandbox: any floor, from any story save; arriving by the stairs from the floor above)
-        for (int map = 0; map <= kLastFloor; map++) g_floors[map] = kStairsEntrance;
+        for (int map = 0; map <= ph::temple::kLastMap; map++) g_floors[map] = kStairsEntrance;
 }
 
 uint32_t frame(const std::function<uint32_t(uint32_t)>& peek32, uint32_t held) {
@@ -141,11 +133,7 @@ uint32_t frame(const std::function<uint32_t(uint32_t)>& peek32, uint32_t held) {
     std::lock_guard<std::mutex> lock(g_mutex);
     if (g_floors.empty() || g_floors.rbegin()->first < 2) return 0;  // (nothing past B1 yet)
     if (!(pressed & kKeys)) return kKeys;
-    // The choices: B1 (the game's own, -1), then every floor reached past it, in order.
-    std::vector<int> choices{-1};
-    for (const auto& [map, entrance] : g_floors)
-        if (map >= 2) choices.push_back(map);
-    g_selected = next_floor(choices, g_selected, pressed & kKeyL ? 1 : -1);  // (L: the next floor down; R: back up)
+    g_selected = next_floor(picker_choices(g_floors), g_selected, pressed & kKeyL ? 1 : -1);  // (L: the next floor down; R: back up)
     return kKeys;  // (they choose the floor here: the game does not see them)
 }
 
@@ -153,8 +141,7 @@ std::string picker_text() {
     if (g_course.load() != kLobbyCourse) return {};
     std::lock_guard<std::mutex> lock(g_mutex);
     if (g_floors.empty() || g_floors.rbegin()->first < 2) return {};
-    const std::string where = g_selected < 2 ? std::string("B1") : floor_label(g_selected);
-    return "1F Stairs Down: " + where + "   (L / R)";
+    return std::string("1F stairs lead to ") + floor_name(g_selected < 2 ? 1 : g_selected);
 }
 
 }  // namespace ph::temple

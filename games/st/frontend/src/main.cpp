@@ -66,6 +66,7 @@
 
 #include "cpu_info.hpp"
 #include "dev_menu.hpp"
+#include "hold_back.hpp"
 #include "save_sink.hpp"
 #include "dev_save.hpp"
 #include "dev_states.hpp"
@@ -139,6 +140,7 @@
 #include "choice_select.hpp"
 #include "scene_skip.hpp"
 #include "menu_chord.hpp"
+#include "pad_buttons.hpp"
 #include "start_hold.hpp"
 #include "shop_select.hpp"
 #include "menu_select.hpp"
@@ -925,6 +927,7 @@ struct Shared {
     std::string title_key = "Start";
     // The Single layout's key hints (single_draw.hpp): the controls they name (the window's thread), the places a press
     // takes them (the game thread), and the map peek they open (Tab, L3, a press on "Map").
+    std::atomic<bool> lt_mapped{false}, rt_mapped{false};  // LT / RT is a DS button: no Quick or Use of an item
     std::mutex hint_mutex;
     ntr::HintKeys hint_keys;
     ntr::HintHits hint_hits;
@@ -1304,7 +1307,7 @@ public:
         ntr::AimOut aim;
         if (aiming) {
             ntr::AimRaw ar;
-            ar.lx = vraw_.lx, ar.ly = vraw_.ly, ar.rx = vraw_.rx, ar.ry = vraw_.ry, ar.lt = vraw_.lt, ar.rt = vraw_.rt;
+            ar.lx = vraw_.lx, ar.ly = vraw_.ly, ar.rx = vraw_.rx, ar.ry = vraw_.ry, ar.lt = s_.lt_mapped.load() ? 0.0f : vraw_.lt, ar.rt = s_.rt_mapped.load() ? 0.0f : vraw_.rt;
             ar.a_held = held & ntr::KeyA, ar.b_pressed = pressed & ntr::KeyB;
             if (live) {
                 ar.mouse_valid = s_.aim_mouse_valid.load();
@@ -1403,6 +1406,7 @@ public:
         if (dialogue != last_dialogue_ && st::pad_debug())
             std::fprintf(stderr, "pad: dialogue %s (frame %llu)\n", dialogue ? "on" : "off", (unsigned long long)f);
         last_dialogue_ = dialogue;
+        const bool words_up = st::menus::words_up(dialogue, touch_mode);
         // The game's own menu bar, open and at rest (st_menus.hpp): the game waits under it, on land and on the train.
         ntr::MenuMatch bar;
         bool bar_opening = false;
@@ -1804,7 +1808,7 @@ public:
         gate.right_stick_taken = aiming || train;
         gate.field_needs_stylus = field_stylus;
         const ntr::PointerWant want = ntr::keyboard_want(ntr::pointer_want(msig, gate, vstylus), pointer_on, buttons_on, vstylus,
-                                                         st::menus::ui_back_arrow(touch_mode),
+                                                         st::menus::ui_back_arrow(touch_mode) || train_map,  // (the Rail Map while driving: 3)
                                                          st::menus::ui_collection(touch_mode) || plates);
         pin.needed = want.needed, pin.can_summon = want.can_summon, pin.back_only = want.back_only;
         if (st::menus::ui_shop_page(touch_mode)) {
@@ -2118,7 +2122,7 @@ public:
             std::lock_guard<std::mutex> lock(s_.view_mutex);
             menu_open_now = s_.menu_open;
         }
-        const uint32_t open_key = pressed & (ntr::KeyStart | ntr::KeySelect);
+        const uint32_t open_key = pressed & ~showcase_hold_back_.mask() & (ntr::KeyStart | ntr::KeySelect);
         // The quick wheel (quick_wheel.hpp): on foot, a controller's own D-pad Down or F on the keyboard opens it (a finger
         // held on the game's own button, below, too); Left / Right on that D-pad take the item before or after without it
         // (the D-pad quick-cycle setting). Never the stick or the keys that walk, nor where the D-pad is a selector's. The
@@ -2144,7 +2148,7 @@ public:
             const bool key = live && s_.wheel_key.load(), key_down = key && !wheel_last_key_;
             wheel_last_key_ = key;
             wheel_free_ = pad_play && gl_ && !s_.europe && !save_flow_.active() && !errand_.active() &&
-                          !(overlay_held & ntr::KeySelect) && ((walking && !talking) || listening) && !minigame && !pointing && !seq_busy && !dialogue &&
+                          !(overlay_held & ntr::KeySelect) && ((walking && !talking) || listening) && !minigame && !pointing && !seq_busy && !words_up &&
                           !question_ && !zelda_stands && !choice_.active && !menu_.active && !shop_.active && !last_block_;
             const uint32_t sides = s_.quick_cycle.load() ? dpad_down & (ntr::KeyLeft | ntr::KeyRight) : 0u;
             if (wheel_free_ && ((dpad_down & ntr::KeyDown) || key_down)) wheel_open = true;
@@ -2201,7 +2205,7 @@ public:
             if (was_dialog && !save_flow_.dialog_open()) {  // (closed: what is still down is not the game's)
                 s_.save_dialog = false;
                 ntr::pad::overlay_open = false;
-                showcase_hold_back_ |= overlay_held, showcase_touch_eaten_ = true;
+                showcase_hold_back_.add(overlay_held), showcase_touch_eaten_ = true;
             }
         }
         // As in Phantom Hourglass, only while the player controls Link or drives the train: over a message (a song's too,
@@ -2210,9 +2214,9 @@ public:
         s_.adventure_usable = s_.adventure_menu.load() && !s_.europe && gl_;  // (no gl_: it would open unseen)
         const bool showcase_asked = s_.adventure_usable.load() && !menu_open_now && open_key != 0 &&
                                     !s_.adventure_open.load();
-        const bool showcase_quiet = !cutscene && !dialogue && (!talking || listening) && !flute_active && !item && !seq_busy &&
+        const bool showcase_quiet = !cutscene && !words_up && (!talking || listening) && !flute_active && !item && !seq_busy &&
                                     !shop_.active && !question_ && !map_open() && !minigame;
-        travel_.set_now({train, !cutscene && !dialogue && !talking && !flute_active && !item && !shop_.active && !question_ && !map_open() &&
+        travel_.set_now({train, !cutscene && !words_up && !talking && !flute_active && !item && !shop_.active && !question_ && !map_open() &&
                                     !save_flow_.active() && !menu_open_now,
                          st::warp::current_course(), have_last_ && game_white(last_)});
         const bool showcase_bar = showcase_asked && showcase_quiet && !train && !link_free && bar.panel == &st::menus::land_panel();
@@ -2246,9 +2250,8 @@ public:
         }
         // (the key that closed the panel, still down: the game does not see it until it is let go, or its own
         // Start menu would open as the panel closes)
-        showcase_hold_back_ &= held;
-        held &= ~showcase_hold_back_, pressed &= ~showcase_hold_back_;
-        if (showcase_hold_back_ & ntr::KeySelect) play_.reset();  // (nor its Select, let go, the game's Collection)
+        showcase_hold_back_.step(held, pressed);
+        if (showcase_hold_back_.mask() & ntr::KeySelect) play_.reset();  // (nor its Select, let go, the game's Collection)
         if (travelling) held = 0, pressed = 0, seq_.cancel();  // (nor a gesture queued meanwhile, later)
         rt_->set_buttons(held, pressed);
         if (seq_busy) touching = seq_touch.on, tx = seq_touch.x, ty = seq_touch.y;  // (whatever came after)
@@ -2284,7 +2287,7 @@ public:
             const bool begun = touching && !showcase_last_touch_;
             showcase_last_touch_ = touching;
             if (begun && !seq_busy && s_.adventure_usable.load() && !menu_open_now && !cutscene &&
-                !dialogue && !flute_active && !train && !s_.adventure_open.load() &&
+                !words_up && !flute_active && !train && !s_.adventure_open.load() &&
                 st::menus::on_collection(bar, tx, ty)) {
                 bar_open = true;
                 showcase_from_bar_ = true;
@@ -2460,7 +2463,7 @@ public:
         s_.pressed.exchange(0);
         wheel_last_dpad_ = s_.pad_dpad.load(), wheel_last_key_ = s_.wheel_key.load();
         wheel_stick_rest_ = true;
-        showcase_hold_back_ = last & ~kWalk;  // (what is held now is not the game's until let go; the keys that walk are)
+        showcase_hold_back_.set(last & ~kWalk);  // (what is held now is not the game's until let go; the keys that walk are)
         showcase_touch_eaten_ = true;         // (nor a touch still down)
         next_ = {}, perf_end_ = {};  // (the time open is not a slow frame)
         std::fprintf(stderr, "quick wheel: closed (frame %llu)\n", (unsigned long long)frames_);
@@ -2569,7 +2572,7 @@ public:
             SDL_Delay(scripted ? 16 : gl_ ? 1 : 16);  // (a scripted run's menu frames at about the game's rate)
         }
         showcase_last_tab_ = showcase_.tab();
-        showcase_hold_back_ = last_held & (ntr::KeyStart | ntr::KeySelect | ntr::KeyA | ntr::KeyB | ntr::KeyUp);
+        showcase_hold_back_.set(last_held & (ntr::KeyStart | ntr::KeySelect | ntr::KeyA | ntr::KeyB | ntr::KeyUp));
         showcase_.close();
         s_.adventure_open = false;
         ntr::pad::overlay_open = false;
@@ -3776,7 +3779,7 @@ private:
         if (const float white = travel_.white(); white > 0)  // (fast travel: until the game's own white)
             gl_->fill({0, 0, float(w), float(h)}, uint32_t(white * 255.0f) << 24 | 0xFCFCFCu);  // (as white as the DS gets)
         if (quick_wheel_.is_open()) {
-            st::showcase::draw_wheel(*gl_, s_.adventure_art, showcase_uploaded_, quick_wheel_, quick_wheel_slots_, w, h);
+            st::showcase::draw_wheel(*gl_, s_.adventure_art, showcase_uploaded_, quick_wheel_, quick_wheel_slots_, w, h, hint_keys.menu);
             if (!wheel_shot_.empty()) {  // (a scripted run's picture of it: the window)
                 std::vector<uint32_t> px;
                 int sw = 0, sh = 0;
@@ -3787,7 +3790,7 @@ private:
         }
         if (s_.adventure_open.load())
             st::showcase::draw(*gl_, s_.adventure_art, showcase_uploaded_, showcase_, showcase_inv_, showcase_scene_, w,
-                               h);
+                               h, hint_keys.menu);
 #ifndef __ANDROID__
         if (menu_open) {
             // The slots' pictures, read again when a slot changed. (On a thread of its own, as the trophy icons below: this
@@ -4307,7 +4310,7 @@ private:
     }
     bool last_pad_up_ = false, last_adv_key_ = false;
     bool showcase_uploaded_ = false;  // the atlas given to the presenter (again after its context goes)
-    uint32_t showcase_hold_back_ = 0;  // the keys down as the panel closed, kept from the game until let go
+    ntr::HoldBack showcase_hold_back_;  // the keys down as the panel closed, kept from the game until let go
     st::actions::Layout play_;       // Button actions: what the game still sees of the buttons (st_actions.hpp)
     st::actions::Screen last_screen_ = st::actions::Screen::Other;  // (the debug log's)
     // A cutscene with nothing to touch (the controller's pointer stays away; zeldaret/st): a cutscene scene (the scene
@@ -4592,7 +4595,7 @@ std::string pad_text_name(SDL_Gamepad* pad, int button, bool icons) {
             case SDL_GAMEPAD_BUTTON_LABEL_TRIANGLE: return "Triangle";
             default: break;
         }
-    return ntr::pad_short(button);
+    return ntr::icons::shoulder_name(ntr::icons::pad_family(pad), button);
 }
 
 // A key's name, or its icon.
@@ -4716,16 +4719,9 @@ uint32_t stick_dirs(SDL_Gamepad* pad) {
 uint32_t gamepad_buttons(SDL_Gamepad* pad, bool stick, const ntr::ButtonMap& m, const ntr::VehicleBinds* train = nullptr) {
     if (!pad) return 0;
     uint32_t b = 0;
-    for (int i = 0; i < SDL_GAMEPAD_BUTTON_COUNT; i++)
-        if (SDL_GetGamepadButton(pad, SDL_GamepadButton(i)) &&
-            !(train && ntr::vehicle_pad_bits(*train, ntr::VehicleSet::Train, i)))
+    for (int i = 0; i < ntr::kPadCount; i++)  // (LT and RT among them)
+        if (ntr::pad_down(pad, i) && !(train && ntr::vehicle_pad_bits(*train, ntr::VehicleSet::Train, i)))
             b |= pad_button_bit(m, i);
-    if (SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 16384 &&
-        !(train && ntr::vehicle_pad_bits(*train, ntr::VehicleSet::Train, ntr::kPadLeftTrigger)))
-        b |= pad_button_bit(m, ntr::kPadLeftTrigger);
-    if (SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 16384 &&
-        !(train && ntr::vehicle_pad_bits(*train, ntr::VehicleSet::Train, ntr::kPadRightTrigger)))
-        b |= pad_button_bit(m, ntr::kPadRightTrigger);
     return stick ? b : b | stick_dirs(pad);
 }
 
@@ -5940,6 +5936,7 @@ int main(int argc, char** argv) {
         settings.fps_corner = ms.fps_corner;
         settings.stick = ms.stick;
         settings.buttons = ms.buttons;
+        if (ms.vehicle_reset) settings.train_binds = ntr::default_vehicle_binds(ntr::VehicleSet::Train);
         settings.pad_play = ms.pad_play;
         settings.train = ms.train;
         flute_song_pick = ms.flute_song;
@@ -6228,6 +6225,13 @@ int main(int argc, char** argv) {
     // When this menu last opened or closed from a gamepad (the chord or Guide). Some pads and drivers also report
     // Guide for Select + Start (or the chord for Guide), so a second toggle this soon is the same press, not a new one.
     uint64_t menu_toggled_at = 0;
+    ntr::TriggerPresses trigger_presses;
+    // The train's actions pressed: held a moment even if let go at once, so a tap between two looks at the buttons counts.
+    uint32_t train_tap = 0;
+    uint64_t train_tap_until = 0;
+    // The keyboard's Select: the same wait as a gamepad's, so Select + a direction does not open the Collection first.
+    ntr::MenuChord key_chord;
+    uint32_t key_taken = 0;  // DS keys that were part of a hotkey (Alt + Enter, Shift + F7): the game's again once let go
     ntr::MenuChord menu_chord;  // a gamepad's Select and Start: held back from the game while they may be the chord
     ntr::VehicleOwnButtons vehicle_own;
     static_assert(ntr::MenuChord::kSelect == ntr::KeySelect && ntr::MenuChord::kStart == ntr::KeyStart &&
@@ -6330,6 +6334,7 @@ int main(int argc, char** argv) {
                                                 shared.held_buttons.load());
         while (SDL_PollEvent(&e)) {
             note_input(last_input, e);
+            trigger_presses.take(e);  // (LT and RT, as buttons)
             switch (e.type) {
                 case SDL_EVENT_QUIT: request_quit(); break;
                 case SDL_EVENT_TERMINATING: shared.quit = true; break;  // (no time left for anything)
@@ -6409,7 +6414,7 @@ int main(int argc, char** argv) {
                     // Select + Start, either one first: opens or closes this menu (issue #24).
                     const auto held_ds = [&](int d) {
                         const int other = settings.buttons.pad[size_t(d)];
-                        return other >= 0 && SDL_GetGamepadButton(event_pad, SDL_GamepadButton(other));
+                        return other >= 0 && ntr::pad_down(event_pad, other);
                     };
                     const bool combo = event_pad && ((ds == ntr::kDsStart && held_ds(ntr::kDsSelect)) ||
                                                      (ds == ntr::kDsSelect && held_ds(ntr::kDsStart)));
@@ -6486,6 +6491,8 @@ int main(int argc, char** argv) {
                         break;
                     }
 #endif
+                    if (const uint32_t v = on_train ? ntr::vehicle_pad_bits(settings.train_binds, ntr::VehicleSet::Train, b) : 0)
+                        train_tap |= v, train_tap_until = SDL_GetTicks() + 50;
                     if (!(on_train && ntr::vehicle_pad_bits(settings.train_binds, ntr::VehicleSet::Train, b))) {  // (on the train: the train's)
                         const uint32_t bits = pad_button_bit(settings.buttons, b);
                         shared.pressed |= bits & ~ntr::MenuChord::kBoth;
@@ -6627,15 +6634,20 @@ int main(int argc, char** argv) {
                         break;
                     }
 #endif
+                    const bool alt_enter = k == SDL_SCANCODE_RETURN && (e.key.mod & SDL_KMOD_ALT);
+                    const uint32_t key_bits = alt_enter ? 0 : key_bit(settings.buttons, k);
+                    if (alt_enter) key_taken |= key_bit(settings.buttons, k);
+                    if (const uint32_t v = on_train && !menu_open && !alt_enter ? ntr::vehicle_key_bits(settings.train_binds, ntr::VehicleSet::Train, k) : 0)
+                        train_tap |= v, train_tap_until = SDL_GetTicks() + 50;
                     if (!(on_train && ntr::vehicle_key_bits(settings.train_binds, ntr::VehicleSet::Train, k)))
-                        shared.pressed |= key_bit(settings.buttons, k);  // (on the train: the train's)
-                    if ((key_bit(settings.buttons, k) & ntr::KeyStart) && !menu_open) menu_tap = 6;  // (keyboard Start: Menu too)
+                        shared.pressed |= key_bits & ~uint32_t(ntr::KeySelect), key_chord.press(key_bits & ~uint32_t(ntr::KeyStart));  // (on the train: the train's)
+                    if ((key_bits & ntr::KeyStart) && !menu_open && !settings.start_hold) menu_tap = 6;  // (keyboard Start: Menu too)
                     // The Lid key: a tap closes and opens the DS (a tap shorter than a frame would be lost to the
                     // held-key check below); held longer, it stays shut until let go.
                     if (settings.buttons.lid_key > 0 && int(k) == settings.buttons.lid_key && !menu_open)
                         ntr::pulse_lid_close();
                     bool layout_video = false;
-                    if (k == SDL_SCANCODE_F11 || (k == SDL_SCANCODE_RETURN && (e.key.mod & SDL_KMOD_ALT))) {
+                    if (k == SDL_SCANCODE_F11 || alt_enter) {
                         set_fullscreen(!settings.fullscreen);
                     } else if (k == SDL_SCANCODE_TAB && settings.layout == Layout::Single) {  // Single: the map peek
                         shared.single_peek = !shared.single_peek.load();
@@ -6674,6 +6686,7 @@ int main(int argc, char** argv) {
                         shared.debug_step = true;
                     } else if (k == SDL_SCANCODE_F7) {  // the next save state slot (Shift: the one before), for F5 / F8
                         const int step = (e.key.mod & SDL_KMOD_SHIFT) ? kSlots - 1 : 1;
+                        key_taken |= ntr::KeySelect;  // (the right Shift is Select)
                         settings.slot = (settings.slot - 1 + step) % kSlots + 1;
                         save_settings(settings_path, settings);
                         shared.say("State slot " + std::to_string(settings.slot));
@@ -6740,7 +6753,17 @@ int main(int argc, char** argv) {
                     if (on) tb |= ntr::vehicle_action(ntr::VehicleSet::Train, a).bit;
                 }
             }
-            shared.train_buttons = tb;
+            if (menu_open || !on_train) train_tap = 0;
+            if (SDL_GetTicks() >= train_tap_until) train_tap = 0;
+            shared.train_buttons = tb | train_tap;
+        }
+        uint32_t kb_held = keyboard_buttons(settings.buttons, train_binds);
+        {
+            const ntr::MenuChord::Out sel = key_chord.update(kb_held & ~uint32_t(ntr::KeyStart),
+                                                             menu_open ? ntr::MenuChord::kBoth : key_taken, false, SDL_GetTicks());
+            key_taken &= kb_held;
+            kb_held = (kb_held & ~(key_taken | ntr::KeySelect)) | (sel.held & ntr::KeySelect);
+            shared.pressed |= sel.pressed & ntr::KeySelect;
         }
 #ifdef __ANDROID__
         if (chord_taken) menu_hold_back |= ntr::KeyStart | ntr::KeySelect;
@@ -6777,7 +6800,8 @@ int main(int argc, char** argv) {
             // A controller's own D-pad Up (never its stick, nor the arrow keys) opens the adventure menu: the sticks
             // move Link and the view, the D-pad is for menus. Driving, a player's own binding on it comes first.
             bool up = false;
-            if (!menu_open && !up_is_vehicles)
+            // (nor when the player made it another DS button than Up)
+            if (!menu_open && !up_is_vehicles && !(pad_button_bit(settings.buttons, ntr::kPadUp) & ~uint32_t(ntr::KeyUp)))
                 for (SDL_Gamepad* p : pads) up |= has_stick(p) && SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_DPAD_UP);
             shared.pad_up = up;
             // (V on the keyboard, unless the player gave V another job)
@@ -6793,7 +6817,7 @@ int main(int argc, char** argv) {
         // stick has only its D-pad, which does).
         uint32_t pad_dpad = 0;
         if (!menu_open) {
-            uint32_t other = keyboard_buttons(settings.buttons, train_binds) | ntr::pad::held.load();
+            uint32_t other = kb_held | ntr::pad::held.load();
             for (SDL_Gamepad* p : pads) {
                 if (!has_stick(p)) {
                     other |= gamepad_buttons(p, true, settings.buttons, train_binds);
@@ -6806,6 +6830,8 @@ int main(int argc, char** argv) {
             pad_dpad &= ~other;
         }
         shared.pad_dpad |= pad_dpad;  // (known before the game sees them held, and until after)
+        shared.lt_mapped = pad_button_bit(settings.buttons, ntr::kPadLeftTrigger) != 0;
+        shared.rt_mapped = pad_button_bit(settings.buttons, ntr::kPadRightTrigger) != 0;
         shared.pad_mode = settings.pad_mode;
         shared.pointer_speed = settings.pointer_speed;
         shared.virtual_stylus = settings.virtual_stylus;
@@ -6815,10 +6841,10 @@ int main(int argc, char** argv) {
         shared.aim_speed = settings.aim_speed;
         shared.item_hold = settings.item_hold;
         shared.quick_cycle = settings.quick_cycle;
-        shared.held = (menu_open ? 0u : keyboard_buttons(settings.buttons, train_binds) | pad_held) | ntr::pad::held.load();
+        shared.held = (menu_open ? 0u : kb_held | pad_held) | ntr::pad::held.load();
         // (the same, the buttons alone - the keyboard's, the pads', the on-screen pad's, whose stick holds no buttons)
         shared.held_buttons =
-            (menu_open ? 0u : keyboard_buttons(settings.buttons, train_binds) | pad_buttons) | ntr::pad::held.load();
+            (menu_open ? 0u : kb_held | pad_buttons) | ntr::pad::held.load();
         shared.pad_dpad = pad_dpad;
         if (const uint32_t p = ntr::pad::pressed.exchange(0); p && !menu_open) shared.pressed |= p;
         if (menu_hold_back)
@@ -6890,13 +6916,13 @@ int main(int argc, char** argv) {
 #else
                 const bool pad_used = pad && settings.pad_mode != 2;
                 const bool icons = settings.button_icons;
-                hk.map = pad_used ? pad_text_name(pad, ntr::kPadLeftStick, icons) : key_text_name(SDL_SCANCODE_TAB, icons);
-                hk.hide = pad_used ? hk.map : key_text_name(SDL_SCANCODE_F6, icons);
-                hk.hide_hold = pad_used;  // (with a controller: "Hold: Show", L3 held)
+                hk.map = pad ? pad_text_name(pad, ntr::kPadLeftStick, icons) : key_text_name(SDL_SCANCODE_TAB, icons);
+                hk.hide = pad ? hk.map : key_text_name(SDL_SCANCODE_F6, icons);
+                hk.hide_hold = pad;  // (with a controller: "Hold: Show", L3 held)
                 ntr::icons::PlaceIcons pi;
-                if (pad_used && icons) {
-                    const auto of = [&](int ds) { return ntr::icons::button_icon(pad, settings.buttons.pad[size_t(ds)]); };
-                    pi = {ntr::icons::pad_icon(ntr::icons::pad_family(pad), ntr::icons::kStick), of(ntr::kDsL), of(ntr::kDsR),
+                if (pad_used) {
+                    const auto of = [&](int ds) { return pad_text_name(pad, settings.buttons.pad[size_t(ds)], icons); };
+                    pi = {icons ? ntr::icons::pad_icon(ntr::icons::pad_family(pad), ntr::icons::kStick) : "", of(ntr::kDsL), of(ntr::kDsR),
                           of(ntr::kDsA), of(ntr::kDsB), of(ntr::kDsY)};
                 }
                 hk.place = ntr::icons::place_hint(pad_used, icons, pi);
@@ -6904,6 +6930,20 @@ int main(int argc, char** argv) {
                 hk.zelda = key_text_name(settings.buttons.zelda_key, icons);
                 if (pad) hk.zelda += (hk.zelda.empty() ? "" : "/") + pad_text_name(pad, shared.zelda_lt.load() && has_stick(pad) ? ntr::kPadLeftTrigger : ntr::kPadUp, icons);
 #endif
+#ifdef __ANDROID__
+                const bool pad_names = pad, key_names = false;
+#else
+                const bool pad_names = pad, key_names = !pad;
+#endif
+                {  // (the Adventure menu's and the quick wheel's buttons, in Input mode Touch too: they work
+                   // there; a phone without a controller: the DS's letters)
+                    const auto set = [&](std::string& s, int ds) {
+                        std::string n = pad_names ? pad_text_name(pad, settings.buttons.pad[size_t(ds)], false)
+                                        : key_names ? key_text_name(settings.buttons.key[size_t(ds)], false) : "";
+                        if (!n.empty()) s = std::move(n);
+                    };
+                    set(hk.menu.a, ntr::kDsA), set(hk.menu.b, ntr::kDsB), set(hk.menu.l, ntr::kDsL), set(hk.menu.r, ntr::kDsR);
+                }
                 hk.act = tc.scheme == ntr::bmg::kTouch ? "" : tc.names["A"];
                 hk.back = tc.scheme == ntr::bmg::kTouch ? "" : tc.names["B"];
                 if (!(hk == hint_keys_shown)) {

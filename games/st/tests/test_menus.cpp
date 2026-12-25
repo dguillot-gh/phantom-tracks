@@ -467,6 +467,8 @@ static void back_arrow_screens() {
     for (const int ui : {14, 19, 20}) CHECK(ui_shop_page(ui));  // (Alfonzo's cars, Linebeck's, the treasure he buys)
     for (const int ui : {-1, 1, 2, 5, 12, 13, kUiMenuBar, kUiRabbit}) CHECK(!ui_shop_page(ui));
     for (const int ui : {-1, 0, 1, 2, kUiGameOver, kUiMenuBar, kUiRabbit}) CHECK(!ui_collection(ui));
+    CHECK(words_up(false, kUiGameOver) && words_up(true, 1));  // (Game Over holds the Adventure menu off as a talk does)
+    for (const int ui : {-1, 0, 1, 2, 5, kUiMenuBar, kUiRabbit}) CHECK(!words_up(false, ui));
     // The shops' questions, as the game drew them: Quit and Buy, then how many to sell. B is the purple button's.
     const auto sprite = [](float px, float py, int palette, int tile) {
         ntr::ObjRect o;

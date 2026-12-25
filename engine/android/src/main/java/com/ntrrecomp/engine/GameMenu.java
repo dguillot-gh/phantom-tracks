@@ -1591,7 +1591,9 @@ final class GameMenu {
         final AlertDialog dialog = new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle(vm.label(action))
                 .setMessage("Press the controller button for " + vm.label(action) + ".\n\n"
-                        + "Another action that had it swaps places with this one.")
+                        + "Another action that had it swaps places with this one. LT and RT stay the "
+                        + (vm.set == VehicleMap.TRAIN ? "train's lever" : "ship's Go and Stop")
+                        + "; L3, R3 and Home keep their own uses.")
                 .setNegativeButton("Cancel", null)
                 .create();
         dialog.setOnKeyListener((d, keyCode, event) -> {
@@ -1620,7 +1622,7 @@ final class GameMenu {
         final AlertDialog dialog = new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle("DS " + PadMap.DS_NAMES[ds])
                 .setMessage("Press the controller button for the DS's " + PadMap.DS_NAMES[ds] + ".\n\n"
-                        + "A button another DS button had swaps places with this one. L3, R3 and Home keep their own uses.")
+                        + "A button another DS button had swaps places with this one. LT, RT, L3, R3 and Home keep their own uses.")
                 .setNegativeButton("Cancel", null)
                 .create();
         dialog.setOnKeyListener((d, keyCode, event) -> {
@@ -1932,7 +1934,7 @@ final class GameMenu {
 
     private void infoTab(LinearLayout list) {
         infoRow(list, "info.buttons", null, "Select + Start, or ≡ on the touch controls: this menu. L3: the other "
-                + "screen (hold: the minimap). Back: asks before the game closes.");
+                + "screen (hold: the minimap). R3: blow. L3 + R3: shout. Back: asks before the game closes.");
         infoRow(list, "info.menu", null, "L and R: tabs. Up and Down: rows. Left and Right: a row's value. A: choose. "
                 + "B: back. Start: close.");
         final String version = cfg.versionName + (cfg.commit != null && !cfg.commit.isEmpty() ? " (" + cfg.commit + ")"

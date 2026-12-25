@@ -94,6 +94,9 @@ static void test_settings_file() {
     CHECK(bind_pad(trig, kDsR, kPadRightTrigger));
     CHECK(pad_bits(trig, kPadLeftTrigger) == ntr::KeyL);
     CHECK(pad_bits(trig, kPadRightTrigger) == ntr::KeyR);
+    // SDL's own buttons at the triggers' numbers (Share, a back paddle) and after them are none.
+    CHECK(pad_of_sdl(0) == kPadSouth && pad_of_sdl(14) == kPadRight && pad_of_sdl(15) == kPadNone && pad_of_sdl(16) == kPadNone &&
+          pad_of_sdl(20) == kPadNone && pad_of_sdl(-1) == kPadNone);
     ButtonMap trig_back = default_button_map();
     parse_pad_map(pad_map_string(trig), trig_back);
     CHECK(trig_back == trig);

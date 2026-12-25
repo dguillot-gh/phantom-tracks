@@ -16,13 +16,17 @@ enum DsButton { kDsA, kDsB, kDsX, kDsY, kDsL, kDsR, kDsStart, kDsSelect, kDsUp, 
 extern const char* const kDsButtonNames[kDsButtons];
 uint32_t ds_bit(int ds);
 
-// Gamepad buttons, by position (SDL_GamepadButton's values).
+// Gamepad buttons, by position (SDL_GamepadButton's values, but for the two triggers).
 enum PadButton {
     kPadNone = -1, kPadSouth = 0, kPadEast = 1, kPadWest = 2, kPadNorth = 3, kPadBack = 4, kPadGuide = 5,
     kPadStart = 6, kPadLeftStick = 7, kPadRightStick = 8, kPadLeftShoulder = 9, kPadRightShoulder = 10,
     kPadUp = 11, kPadDown = 12, kPadLeft = 13, kPadRight = 14, kPadLeftTrigger = 15, kPadRightTrigger = 16,
     kPadCount = 17
 };
+// LT and RT have no SDL button: 15 and 16 are Share and a back paddle there. An SDL_GamepadButton as a PadButton: those
+// and the ones after them are none.
+constexpr int pad_of_sdl(int button) { return button >= 0 && button <= kPadRight ? button : kPadNone; }
+constexpr bool pad_is_trigger(int pad) { return pad == kPadLeftTrigger || pad == kPadRightTrigger; }
 // Kept for other uses, never bound: the guide button (the system's), L3 (swaps the screen shown), R3 (blows).
 bool pad_reserved(int pad);
 // A pad button's name in the settings file ("south", "lb", "up"...) and as shown to the player ("Bottom (A on Xbox)").

@@ -76,6 +76,7 @@ static void test_bind() {
     CHECK(vehicle_key_bits(t, VehicleSet::Train, kUp) == kVbWhistle);
     CHECK(!bind_vehicle_pad(t, VehicleSet::Train, 0, kPadGuide));      // (reserved)
     CHECK(!bind_vehicle_pad(t, VehicleSet::Train, 0, kPadRightStick));  // (reserved: R3 blows)
+    CHECK(!bind_vehicle_pad(t, VehicleSet::Train, 4, kPadRightTrigger) && !bind_vehicle_pad(t, VehicleSet::Train, 0, kPadLeftTrigger));  // (the lever's)
     CHECK(!bind_vehicle_pad(t, VehicleSet::Train, 7, kPadSouth));       // (no eighth action)
     CHECK(!bind_vehicle_key(t, VehicleSet::Train, 0, 0));
     CHECK(!bind_vehicle_pad(t, VehicleSet::Boat, 7, kPadSouth));        // (the ship has seven)
@@ -93,6 +94,11 @@ static void test_settings() {
     CHECK(vehicle_key_bits(t, VehicleSet::Train, kKeyY) == kVbGearUp);
     CHECK(vehicle_pad_bits(t, VehicleSet::Train, kPadSouth) == kVbFire);
     CHECK(vehicle_key_bits(t, VehicleSet::Train, 21) == kVbMap);
+    // A trigger, from a launcher that took it: the action's own button, or none once that is another's; the rest stays.
+    parse_vehicle_binds("rt:82,none:81,left:80,right:79,west:44,rt:9,back:21", VehicleSet::Train, t);
+    CHECK(vehicle_binds_string(t, VehicleSet::Train) == "none:82,none:81,left:80,right:79,west:44,south:9,back:21");
+    parse_vehicle_binds("none:82,none:81,left:80,right:79,south:44,lt:9,north:21", VehicleSet::Train, t);
+    CHECK(vehicle_binds_string(t, VehicleSet::Train) == "none:82,none:81,left:80,right:79,south:44,none:9,north:21");
     // The whistle on A (or on F): it keeps it, and Fire gets the button (the key) the whistle left.
     parse_vehicle_binds("none:82,none:81,left:80,right:79,south:9", VehicleSet::Train, t);
     CHECK(vehicle_binds_string(t, VehicleSet::Train) == "none:82,none:81,left:80,right:79,south:9,west:44,north:21");

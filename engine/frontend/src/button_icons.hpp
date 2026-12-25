@@ -40,6 +40,8 @@ std::string button_icon(Family family, int pad_button, int face);
 // One of the phone's on-screen DS buttons (ntr::DsButton).
 std::string ds_button_icon(int ds);
 std::string key_icon(int scancode);
+// A pad button's name without an icon, the shoulders and triggers as the controller has them (LB, L1, L; LT, L2, ZL).
+std::string shoulder_name(Family family, int pad_button);
 // The minimap's edit mode, its controls in a line (minimap_draw.hpp): a controller's, given its icons for moving (the
 // stick), L, R, A, B and Y as bound ("" for one: its DS name), or with `pad` false the keyboard's keys. `use_icons`:
 // the setting.

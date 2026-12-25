@@ -54,7 +54,7 @@ public final class PhApplication extends NtrApplication {
                 .migrateRomExample("your D-pad patched dump")
                 .micSampleLabel("Blow sample button")
                 .buttonActionsHelp("A talks, picks up and attacks what is in front of Link; B swings the sword, "
-                        + "Y + B spins, A + a direction rolls, the D-pad runs (Y + D-pad walks), Select + D-pad opens the menus. "
+                        + "Y + B spins, A + a direction rolls, the stick or on-screen D-pad runs (with Y held he walks), Select + D-pad opens the menus. "
                         + "Works with a controller and the on-screen buttons, on a clean dump or the USA D-pad patch. (Other patched ROMs keep their own.)")
                 .openglNote("OpenGL draws the game at higher resolution. Software uses the DS's native picture. If OpenGL cannot "
                         + "start, the game switches to Software: pick OpenGL again after a graphics driver update.")

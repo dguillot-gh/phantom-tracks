@@ -466,7 +466,7 @@ public class NtrGameActivity extends SDLActivity {
 
     /* A gamepad or keyboard drives the game through SDL; the touch controls step aside until the screen is touched.
      * Select + Start (either first) opens or closes the menu, as on PC; while it is open the controller drives it. */
-    private boolean startDown, selectDown;
+    private boolean startDown, selectDown, r3Down;
     private int menuStickDirection;  // the stick's or hat's last direction in the menu (dx * 3 + dy)
     private boolean startAlone;      // Start went down in the menu without Select: its release closes the menu
     // L3 (as on PC): let go within L3_HOLD_MS, the other screen; held that long, the minimap on / off.
@@ -523,8 +523,9 @@ public class NtrGameActivity extends SDLActivity {
                 // changes nothing there.)
                 return true;
             }
+            if (key == KeyEvent.KEYCODE_BUTTON_THUMBR) r3Down = down;
             if (key == KeyEvent.KEYCODE_BUTTON_THUMBL && pad != null) {  // L3, as on PC: a tap the other screen, a hold the minimap
-                if (down && event.getRepeatCount() == 0 && !menu.isOpen()) {
+                if (down && event.getRepeatCount() == 0 && !menu.isOpen() && !r3Down) {  // (not with R3 held: a shout)
                     l3Waiting = true;
                     pad.postDelayed(l3Hold, L3_HOLD_MS);
                 } else if (!down && l3Waiting) {
