@@ -6,6 +6,7 @@
 // - RetroAchievements Hardcore eligibility evaluator (every assist toggle detected & reversible)
 // - 5-step FirstTimeSetupWizard state machine (Quick Start, Custom walkthrough, Cancel safety, version bump)
 // - Settings round-trip persistence via ntr::suite_cfg (shared.ini + per-game settings.ini 1:1 parity)
+#undef NDEBUG  // (a Release test must still run the assertions)
 #include <cassert>
 #include <cstdio>
 #include <filesystem>
