@@ -8,7 +8,7 @@ int BossLoadoutInjector::default_ammo_for(const std::string& item) {
     if (item == "bombs") return 20;
     if (item == "bombchus") return 20;
     if (item == "bow" || item == "arrows") return 30;
-    if (item == "phantom_sphere") return 100;
+    if (item == "phantom_sphere" || item == "phantom_hourglass") return 100;
     return 0;
 }
 
@@ -76,6 +76,7 @@ BossLoadoutState BossLoadoutInjector::build_loadout(const BossLoadoutState& curr
                 if (report) report->injected_required.push_back(req);
             } else {
                 if (report) report->missing_required.push_back(req);
+                continue;  // do not refill ammo for unowned items
             }
         }
         const int ammo = default_ammo_for(req);
@@ -129,7 +130,11 @@ BossLoadoutState BossLoadoutInjector::build_loadout(const BossLoadoutState& curr
             target.sword_damage_mult = config.sword_damage_mult > 1.0f ? config.sword_damage_mult : 1.0f;
             break;
         case DifficultyPreset::CurrentSaveLoadout:
-            // Preserve player's hearts and potions from save.
+            // Preserve player's hearts and potions from save, but never spawn at 0 HP on retry.
+            if (target.max_quarter_hearts < 4) target.max_quarter_hearts = 12;
+            if (target.current_quarter_hearts <= 0) {
+                target.current_quarter_hearts = std::min(target.max_quarter_hearts, 12);
+            }
             break;
         case DifficultyPreset::Custom: {
             const int clamped_hearts = std::clamp(config.starting_hearts, 3, 16);
@@ -176,10 +181,8 @@ LoadoutApplyReport BossLoadoutInjector::apply(IGameStateAdapter& adapter, const 
     const BossLoadoutState next = build_loadout(current, boss, config, is_first_boss, &report);
     adapter.write_loadout(next);
 
-    if (config.skip_intro_cutscenes) {
-        for (const auto& flag : boss.intro_cutscene_skip_flags) {
-            adapter.set_flag(flag, true);
-        }
+    for (const auto& flag : boss.intro_cutscene_skip_flags) {
+        adapter.set_flag(flag, config.skip_intro_cutscenes);
     }
     return report;
 }

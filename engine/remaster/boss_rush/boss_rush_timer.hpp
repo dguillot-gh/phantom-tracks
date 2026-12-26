@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -35,7 +36,9 @@ struct CategoryRecord {
 
 class BossRushRecordStore {
 public:
-    static std::string make_category_key(BossGame game, BossRushMode mode, DifficultyPreset preset);
+    static std::string make_category_key(BossGame game, BossRushMode mode, DifficultyPreset preset,
+                                         const std::string& practice_boss_id = {},
+                                         BossOrder order = BossOrder::Canonical);
 
     const CategoryRecord* find(const std::string& category_key) const;
     CategoryRecord& get_or_create(const std::string& category_key);
@@ -86,7 +89,7 @@ private:
     uint64_t total_frames_ = 0;
     uint64_t current_segment_frames_ = 0;
     std::vector<BossSplitResult> splits_;
-    const CategoryRecord* baseline_pb_ = nullptr;
+    std::optional<CategoryRecord> baseline_pb_;
 };
 
 }  // namespace ntr::remaster::boss_rush

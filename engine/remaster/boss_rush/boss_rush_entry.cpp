@@ -35,7 +35,8 @@ bool BossRushCoordinator::dispatch(BossRushAction action, std::string& error_out
     switch (action) {
         case BossRushAction::StartRun: {
             const BossRushConfig cfg = menu_.build_config();
-            active_category_key_ = BossRushRecordStore::make_category_key(manifest_.game, cfg.mode, cfg.preset);
+            active_category_key_ = BossRushRecordStore::make_category_key(
+                manifest_.game, cfg.mode, cfg.preset, cfg.practice_boss_id, cfg.order);
             last_run_new_pb_ = false;
             timer_.reset(records_.find(active_category_key_));
             return session_.start(manifest_, cfg, error_out);
@@ -56,6 +57,7 @@ bool BossRushCoordinator::dispatch(BossRushAction action, std::string& error_out
             return true;
         case BossRushAction::ToggleHud:
             menu_.toggle_hud_overlay();
+            session_.set_hud_overlay_visible(menu_.config().show_hud_overlay);
             return true;
         case BossRushAction::AbortRun:
             session_.abort();
@@ -66,7 +68,7 @@ bool BossRushCoordinator::dispatch(BossRushAction action, std::string& error_out
 
 bool BossRushCoordinator::tick_frame() {
     const bool active = session_.tick();
-    if (session_.state() == BossRushState::ActiveCombat) {
+    if (session_.is_combat_frame_countable()) {
         timer_.set_running(true);
         timer_.tick_active_frame(1);
     } else {

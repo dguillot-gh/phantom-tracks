@@ -55,6 +55,8 @@ public:
 
     void set_event_callback(BossRushEventCallback cb) { on_event_ = std::move(cb); }
 
+    void set_hud_overlay_visible(bool visible) { config_.show_hud_overlay = visible; }
+
     BossRushState state() const { return state_; }
     const BossRushConfig& config() const { return config_; }
     const std::vector<BossManifestEntry>& playlist() const { return playlist_; }
@@ -62,6 +64,7 @@ public:
     const BossManifestEntry* current_boss() const;
     int damage_taken_quarter_hearts() const { return damage_taken_quarter_hearts_; }
     bool is_ranked() const { return ranked_; }
+    bool is_combat_frame_countable() const { return combat_frame_countable_; }
     bool is_active() const {
         return state_ != BossRushState::Idle && state_ != BossRushState::Aborted &&
                state_ != BossRushState::GauntletComplete;
@@ -87,6 +90,7 @@ private:
     int last_player_qh_ = -1;
     int damage_taken_quarter_hearts_ = 0;
     bool ranked_ = true;
+    bool combat_frame_countable_ = false;
     BossRushEventCallback on_event_;
 };
 

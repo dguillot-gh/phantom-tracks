@@ -218,7 +218,7 @@
         "entrance": 0,
         "sandbox_snapshot": "ph_boss_08_bellum_p1.state"
       },
-      "required_items": ["phantom_sword", "grappling_hook", "bow", "phantom_sphere"],
+      "required_items": ["phantom_sword", "grappling_hook", "bow", "phantom_hourglass", "phantom_sphere"],
       "optional_items": ["bombs", "bombchus", "hammer", "shield", "red_potion"],
       "recommended_hearts": 12,
       "intro_cutscene_skip_flags": ["ph_intro_bellum_p1_seen"],

@@ -26,19 +26,24 @@ std::string format_hearts_qh(int quarter_hearts) {
 }  // namespace
 
 HudRect compute_hud_rect(float viewport_w, float viewport_h, bool dual_screen, HudCorner corner, float ui_scale) {
+    const float safe_vw = std::max(1.0f, viewport_w);
+    const float safe_vh = std::max(1.0f, viewport_h);
     const float scale = std::max(0.75f, ui_scale);
-    const float margin = 12.0f * scale;
-    const float max_w = dual_screen ? viewport_w * 0.28f : viewport_w * 0.34f;
-    const float w = std::clamp(220.0f * scale, 150.0f, std::max(150.0f, max_w));
-    const float h = std::clamp((dual_screen ? 128.0f : 148.0f) * scale, 96.0f, viewport_h * 0.45f);
+    const float margin = std::min(12.0f * scale, std::min(safe_vw, safe_vh) * 0.05f);
+    const float max_w = std::max(1.0f, dual_screen ? safe_vw * 0.28f : safe_vw * 0.34f);
+    const float min_w = std::min(150.0f, max_w);
+    const float w = std::clamp(220.0f * scale, min_w, max_w);
+    const float max_h = std::max(1.0f, safe_vh * 0.45f);
+    const float min_h = std::min(96.0f, max_h);
+    const float h = std::clamp((dual_screen ? 128.0f : 148.0f) * scale, min_h, max_h);
 
     float x = margin;
     float y = margin;
     if (corner == HudCorner::TopRight || corner == HudCorner::BottomRight) {
-        x = std::max(margin, viewport_w - w - margin);
+        x = std::max(margin, safe_vw - w - margin);
     }
     if (corner == HudCorner::BottomLeft || corner == HudCorner::BottomRight) {
-        y = std::max(margin, viewport_h - h - margin);
+        y = std::max(margin, safe_vh - h - margin);
     }
     return {x, y, w, h};
 }
@@ -110,7 +115,7 @@ SplitHudViewModel build_hud_view_model(const BossRushSession& session, const Bos
 
 RunSummaryCard build_summary_card(const BossRushSession& session, const BossRushTimer& timer, bool is_new_pb) {
     RunSummaryCard card;
-    card.title = is_new_pb ? "Boss Rush Complete — NEW PB!" : "Boss Rush Complete";
+    card.title = is_new_pb ? "Boss Rush Complete - NEW PB!" : "Boss Rush Complete";
     card.mode_label = boss_rush_mode_name(session.config().mode);
     card.preset_label = difficulty_preset_name(session.config().preset);
     card.total_igt_text = BossRushTimer::format_igt(timer.total_frames(), timer.tick_hz());

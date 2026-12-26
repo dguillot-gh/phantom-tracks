@@ -44,8 +44,16 @@ void BossRushMenuState::set_game_manifest(const BossManifest& manifest) {
 }
 
 void BossRushMenuState::cycle_mode(int dir) {
-    const int cur = static_cast<int>(config_.mode);
-    config_.mode = static_cast<BossRushMode>(wrap_index(cur, dir, 3));
+    if (!bosses_.empty()) {
+        const BossRushMode gauntlet_mode =
+            (bosses_[0].game == BossGame::SpiritTracks) ? BossRushMode::FullStGauntlet : BossRushMode::FullPhGauntlet;
+        if (dir != 0) {
+            config_.mode = (config_.mode == BossRushMode::Practice) ? gauntlet_mode : BossRushMode::Practice;
+        }
+    } else {
+        const int cur = static_cast<int>(config_.mode);
+        config_.mode = static_cast<BossRushMode>(wrap_index(cur, dir, 3));
+    }
     if (config_.mode == BossRushMode::Practice && !bosses_.empty()) {
         config_.practice_boss_id = bosses_[practice_index_].boss_id;
     }
@@ -56,9 +64,15 @@ void BossRushMenuState::cycle_preset(int dir) {
     const auto next = static_cast<DifficultyPreset>(wrap_index(cur, dir, 5));
     const std::string saved_practice = config_.practice_boss_id;
     const bool saved_hud = config_.show_hud_overlay;
+    const bool saved_skip_intros = config_.skip_intro_cutscenes;
+    const BossOrder saved_order = config_.order;
+    const uint32_t saved_seed = config_.shuffle_seed;
     config_ = BossRushConfig::for_preset(config_.mode, next);
     config_.practice_boss_id = saved_practice;
     config_.show_hud_overlay = saved_hud;
+    config_.skip_intro_cutscenes = saved_skip_intros;
+    config_.order = saved_order;
+    config_.shuffle_seed = saved_seed;
 }
 
 void BossRushMenuState::cycle_practice_boss(int dir) {

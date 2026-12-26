@@ -38,6 +38,15 @@ bool BossRushSession::start(const BossManifest& manifest, const BossRushConfig& 
         return false;
     }
 
+    if (config.mode == BossRushMode::FullPhGauntlet && manifest.game != BossGame::PhantomHourglass) {
+        error_out = "FullPhGauntlet requires a Phantom Hourglass manifest";
+        return false;
+    }
+    if (config.mode == BossRushMode::FullStGauntlet && manifest.game != BossGame::SpiritTracks) {
+        error_out = "FullStGauntlet requires a Spirit Tracks manifest";
+        return false;
+    }
+
     const auto list = build_playlist(manifest, config);
     if (list.empty()) {
         error_out = (config.mode == BossRushMode::Practice)
@@ -46,7 +55,7 @@ bool BossRushSession::start(const BossManifest& manifest, const BossRushConfig& 
         return false;
     }
 
-    if (!sandbox_.enter_sandbox(manifest.game)) {
+    if (!sandbox_.is_active() && !sandbox_.enter_sandbox(manifest.game)) {
         error_out = "failed to enter sandbox session";
         return false;
     }
@@ -58,7 +67,8 @@ bool BossRushSession::start(const BossManifest& manifest, const BossRushConfig& 
     current_index_ = 0;
     damage_taken_quarter_hearts_ = 0;
     last_player_qh_ = -1;
-    ranked_ = (config.preset != DifficultyPreset::Custom || config.order == BossOrder::Canonical);
+    combat_frame_countable_ = false;
+    ranked_ = (config.order == BossOrder::Canonical);
 
     emit(BossRushEvent::Type::RunStarted);
     if (!enter_current_boss(true)) {
@@ -88,6 +98,7 @@ bool BossRushSession::enter_current_boss(bool is_first_boss) {
 }
 
 bool BossRushSession::tick() {
+    combat_frame_countable_ = false;
     if (!is_active()) return false;
     if (state_ == BossRushState::Paused) return true;
 
@@ -101,7 +112,7 @@ bool BossRushSession::tick() {
         if (sandbox_.is_warp_complete()) {
             const BossFrameTelemetry tel = adapter_.sample_telemetry(*boss);
             if (!tel.is_loading_or_fading && tel.in_boss_arena) {
-                last_player_qh_ = tel.player_quarter_hearts;
+                last_player_qh_ = std::max(0, tel.player_quarter_hearts);
                 state_ = BossRushState::ActiveCombat;
                 emit(BossRushEvent::Type::BossCombatStarted);
             }
@@ -111,10 +122,15 @@ bool BossRushSession::tick() {
 
     if (state_ == BossRushState::ActiveCombat) {
         const BossFrameTelemetry tel = adapter_.sample_telemetry(*boss);
-        if (last_player_qh_ >= 0 && tel.player_quarter_hearts < last_player_qh_) {
-            damage_taken_quarter_hearts_ += (last_player_qh_ - tel.player_quarter_hearts);
+        if (tel.is_paused || tel.is_loading_or_fading || tel.is_cutscene_active) {
+            return true;
         }
-        last_player_qh_ = tel.player_quarter_hearts;
+
+        const int clamped_qh = std::max(0, tel.player_quarter_hearts);
+        if (last_player_qh_ >= 0 && clamped_qh < last_player_qh_) {
+            damage_taken_quarter_hearts_ += (last_player_qh_ - clamped_qh);
+        }
+        last_player_qh_ = clamped_qh;
 
         if (death_.update(tel)) {
             state_ = BossRushState::PlayerDead;
@@ -126,6 +142,7 @@ bool BossRushSession::tick() {
             emit(BossRushEvent::Type::BossCleared);
             return true;
         }
+        combat_frame_countable_ = true;
     }
 
     return true;
@@ -133,9 +150,10 @@ bool BossRushSession::tick() {
 
 void BossRushSession::set_paused(bool paused) {
     if (!is_active()) return;
-    if (paused && state_ != BossRushState::Paused) {
+    if (paused && (state_ == BossRushState::ActiveCombat || state_ == BossRushState::LoadingBoss)) {
         state_before_pause_ = state_;
         state_ = BossRushState::Paused;
+        combat_frame_countable_ = false;
         emit(BossRushEvent::Type::PausedChanged, true);
     } else if (!paused && state_ == BossRushState::Paused) {
         state_ = state_before_pause_;
@@ -150,6 +168,9 @@ void BossRushSession::advance_after_clear() {
         enter_current_boss(false);
     } else {
         state_ = BossRushState::GauntletComplete;
+        combat_frame_countable_ = false;
+        sandbox_.set_ra_hardcore_suppressed(false);
+        sandbox_.exit_sandbox();
         emit(BossRushEvent::Type::GauntletCompleted);
     }
 }
@@ -164,10 +185,13 @@ bool BossRushSession::retry_current_boss(bool mark_unranked) {
 
 bool BossRushSession::retry_gauntlet() {
     if (playlist_.empty()) return false;
+    if (!sandbox_.is_active() && !sandbox_.enter_sandbox(manifest_.game)) return false;
+    sandbox_.set_ra_hardcore_suppressed(true);
     current_index_ = 0;
     damage_taken_quarter_hearts_ = 0;
     last_player_qh_ = -1;
-    ranked_ = (config_.preset != DifficultyPreset::Custom || config_.order == BossOrder::Canonical);
+    combat_frame_countable_ = false;
+    ranked_ = (config_.order == BossOrder::Canonical);
     emit(BossRushEvent::Type::RunStarted);
     return enter_current_boss(true);
 }
@@ -175,8 +199,11 @@ bool BossRushSession::retry_gauntlet() {
 void BossRushSession::abort() {
     if (state_ == BossRushState::Idle || state_ == BossRushState::Aborted) return;
     state_ = BossRushState::Aborted;
+    combat_frame_countable_ = false;
     sandbox_.set_ra_hardcore_suppressed(false);
-    sandbox_.exit_sandbox();
+    if (sandbox_.is_active()) {
+        sandbox_.exit_sandbox();
+    }
     emit(BossRushEvent::Type::RunAborted);
 }
 

@@ -338,10 +338,13 @@ bool read_req_string(const JsonValue& obj, const char* key, std::string& out, st
     return true;
 }
 
-bool read_opt_string(const JsonValue& obj, const char* key, std::string& out) {
+bool read_opt_string(const JsonValue& obj, const char* key, std::string& out, std::string& err) {
     const JsonValue* v = obj.get(key);
     if (!v) return true;
-    if (v->type != JsonValue::Type::String) return false;
+    if (v->type != JsonValue::Type::String) {
+        err = std::string("field '") + key + "' must be a string";
+        return false;
+    }
     out = v->str_val;
     return true;
 }
@@ -356,10 +359,24 @@ bool read_req_int(const JsonValue& obj, const char* key, int& out, std::string& 
     return true;
 }
 
-bool read_opt_bool(const JsonValue& obj, const char* key, bool& out) {
+bool read_opt_int(const JsonValue& obj, const char* key, int& out, std::string& err) {
     const JsonValue* v = obj.get(key);
     if (!v) return true;
-    if (v->type != JsonValue::Type::Bool) return false;
+    if (v->type != JsonValue::Type::Number) {
+        err = std::string("field '") + key + "' must be numeric";
+        return false;
+    }
+    out = static_cast<int>(v->num_val);
+    return true;
+}
+
+bool read_opt_bool(const JsonValue& obj, const char* key, bool& out, std::string& err) {
+    const JsonValue* v = obj.get(key);
+    if (!v) return true;
+    if (v->type != JsonValue::Type::Bool) {
+        err = std::string("field '") + key + "' must be a boolean";
+        return false;
+    }
     out = v->bool_val;
     return true;
 }
@@ -408,7 +425,7 @@ bool parse_boss_manifest_json(const std::string& json_text, BossManifest& out, s
         error_out = "unknown manifest game '" + game_str + "'";
         return false;
     }
-    read_opt_string(root, "title", manifest.title);
+    if (!read_opt_string(root, "title", manifest.title, error_out)) return false;
 
     const JsonValue* bosses_val = root.get("bosses");
     if (!bosses_val || bosses_val->type != JsonValue::Type::Array) {
@@ -425,7 +442,7 @@ bool parse_boss_manifest_json(const std::string& json_text, BossManifest& out, s
         BossManifestEntry entry;
         if (!read_req_string(bv, "boss_id", entry.boss_id, error_out)) return false;
         if (!read_req_string(bv, "name", entry.name, error_out)) return false;
-        read_opt_string(bv, "dungeon", entry.dungeon);
+        if (!read_opt_string(bv, "dungeon", entry.dungeon, error_out)) return false;
         std::string entry_game;
         if (!read_req_string(bv, "game", entry_game, error_out)) return false;
         if (!parse_boss_game(entry_game, entry.game)) {
@@ -446,10 +463,10 @@ bool parse_boss_manifest_json(const std::string& json_text, BossManifest& out, s
             error_out = "missing 'warp_request' for " + entry.boss_id;
             return false;
         }
-        if (!read_req_string(*warp, "scene", entry.warp_request.scene, error_out)) return false;
-        read_req_int(*warp, "room", entry.warp_request.room, error_out);
-        read_req_int(*warp, "entrance", entry.warp_request.entrance, error_out);
-        read_opt_string(*warp, "sandbox_snapshot", entry.warp_request.sandbox_snapshot);
+        if (!read_opt_string(*warp, "scene", entry.warp_request.scene, error_out)) return false;
+        if (!read_opt_int(*warp, "room", entry.warp_request.room, error_out)) return false;
+        if (!read_opt_int(*warp, "entrance", entry.warp_request.entrance, error_out)) return false;
+        if (!read_opt_string(*warp, "sandbox_snapshot", entry.warp_request.sandbox_snapshot, error_out)) return false;
 
         const JsonValue* vic = bv.get("victory_condition");
         if (!vic || vic->type != JsonValue::Type::Object) {
@@ -462,22 +479,19 @@ bool parse_boss_manifest_json(const std::string& json_text, BossManifest& out, s
             error_out = "unknown victory kind '" + kind_str + "' for " + entry.boss_id;
             return false;
         }
-        read_opt_string(*vic, "flag_key", entry.victory_condition.flag_key);
-        const JsonValue* phase = vic->get("target_phase");
-        if (phase && phase->type == JsonValue::Type::Number) {
-            entry.victory_condition.target_phase = static_cast<int>(phase->num_val);
-        }
+        if (!read_opt_string(*vic, "flag_key", entry.victory_condition.flag_key, error_out)) return false;
+        if (!read_opt_int(*vic, "target_phase", entry.victory_condition.target_phase, error_out)) return false;
 
         const JsonValue* reset = bv.get("arena_reset_state");
         if (!reset || reset->type != JsonValue::Type::Object) {
             error_out = "missing 'arena_reset_state' for " + entry.boss_id;
             return false;
         }
-        read_opt_bool(*reset, "reset_entities", entry.arena_reset_state.reset_entities);
-        read_opt_bool(*reset, "refill_arena_ammo", entry.arena_reset_state.refill_arena_ammo);
-        read_opt_string(*reset, "companion_state", entry.arena_reset_state.companion_state);
-        read_opt_string(*reset, "vehicle_mode", entry.arena_reset_state.vehicle_mode);
-        read_opt_string(*reset, "notes", entry.arena_reset_state.notes);
+        if (!read_opt_bool(*reset, "reset_entities", entry.arena_reset_state.reset_entities, error_out)) return false;
+        if (!read_opt_bool(*reset, "refill_arena_ammo", entry.arena_reset_state.refill_arena_ammo, error_out)) return false;
+        if (!read_opt_string(*reset, "companion_state", entry.arena_reset_state.companion_state, error_out)) return false;
+        if (!read_opt_string(*reset, "vehicle_mode", entry.arena_reset_state.vehicle_mode, error_out)) return false;
+        if (!read_opt_string(*reset, "notes", entry.arena_reset_state.notes, error_out)) return false;
 
         manifest.bosses.push_back(std::move(entry));
     }
@@ -536,6 +550,16 @@ ManifestValidationResult validate_boss_manifest(const BossManifest& manifest) {
         }
         if (b.victory_condition.kind == VictoryKind::DeathFlag && b.victory_condition.flag_key.empty()) {
             res.errors.push_back(b.boss_id + ": death_flag victory condition requires flag_key");
+        }
+        if (b.victory_condition.kind == VictoryKind::PhaseTransition && b.victory_condition.target_phase < 1) {
+            res.errors.push_back(b.boss_id + ": phase_transition requires target_phase >= 1");
+        }
+    }
+
+    // Verify contiguous ordering 1..N when all orders are unique.
+    if (seen_orders.size() == manifest.bosses.size() && !seen_orders.empty()) {
+        if (*seen_orders.begin() != 1 || *seen_orders.rbegin() != static_cast<int>(manifest.bosses.size())) {
+            res.errors.push_back("boss orders must be contiguous from 1 to " + std::to_string(manifest.bosses.size()));
         }
     }
 

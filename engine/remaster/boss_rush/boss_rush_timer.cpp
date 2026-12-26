@@ -38,6 +38,14 @@ std::string json_escape(const std::string& s) {
         if (c == '"' || c == '\\') {
             out.push_back('\\');
             out.push_back(c);
+        } else if (c == '\n') {
+            out += "\\n";
+        } else if (c == '\r') {
+            out += "\\r";
+        } else if (c == '\t') {
+            out += "\\t";
+        } else if (static_cast<unsigned char>(c) < 0x20) {
+            out.push_back(' ');
         } else {
             out.push_back(c);
         }
@@ -55,7 +63,13 @@ bool parse_json_string(const std::string& s, size_t& pos, std::string& out) {
         const char c = s[pos++];
         if (c == '"') return true;
         if (c == '\\' && pos < s.size()) {
-            out.push_back(s[pos++]);
+            const char e = s[pos++];
+            switch (e) {
+                case 'n': out.push_back('\n'); break;
+                case 'r': out.push_back('\r'); break;
+                case 't': out.push_back('\t'); break;
+                default: out.push_back(e); break;
+            }
         } else {
             out.push_back(c);
         }
@@ -101,8 +115,15 @@ bool parse_u64_map(const std::string& s, size_t& pos, std::unordered_map<std::st
 
 }  // namespace
 
-std::string BossRushRecordStore::make_category_key(BossGame game, BossRushMode mode, DifficultyPreset preset) {
-    return std::string(boss_game_code(game)) + "|" + mode_key(mode) + "|" + preset_key(preset);
+std::string BossRushRecordStore::make_category_key(BossGame game, BossRushMode mode, DifficultyPreset preset,
+                                                   const std::string& practice_boss_id, BossOrder order) {
+    std::string key = std::string(boss_game_code(game)) + "|" + mode_key(mode) + "|" + preset_key(preset);
+    if (mode == BossRushMode::Practice && !practice_boss_id.empty()) {
+        key += "|" + practice_boss_id;
+    } else if (order == BossOrder::Shuffled) {
+        key += "|shuffled";
+    }
+    return key;
 }
 
 const CategoryRecord* BossRushRecordStore::find(const std::string& category_key) const {
@@ -280,6 +301,9 @@ bool BossRushRecordStore::load_from_file(const std::filesystem::path& path, std:
                     if (!expect_char(s, pos, ',')) return false;
                 }
             }
+        } else {
+            error_out = "unknown top-level key in records JSON: " + top_key;
+            return false;
         }
         if (expect_char(s, pos, '}')) break;
         if (!expect_char(s, pos, ',')) return false;
@@ -294,7 +318,11 @@ void BossRushTimer::reset(const CategoryRecord* baseline_pb) {
     total_frames_ = 0;
     current_segment_frames_ = 0;
     splits_.clear();
-    baseline_pb_ = baseline_pb;
+    if (baseline_pb) {
+        baseline_pb_ = *baseline_pb;
+    } else {
+        baseline_pb_.reset();
+    }
 }
 
 void BossRushTimer::tick_active_frame(uint64_t frame_count) {

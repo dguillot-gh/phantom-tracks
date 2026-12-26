@@ -122,13 +122,20 @@ void test_manifests_and_schema() {
     }
     assert(has_lokomo && has_bow_light && has_zelda && has_flute);
 
-    // Invalid manifest rejection.
+    // Invalid manifest rejection: empty required_items, duplicate boss_id, non-contiguous order, wrong field type.
     BossManifest bad = ph;
     bad.bosses[0].required_items.clear();
     assert(!validate_boss_manifest(bad).ok);
     bad = ph;
     bad.bosses[1].boss_id = bad.bosses[0].boss_id;
     assert(!validate_boss_manifest(bad).ok);
+    bad = ph;
+    bad.bosses[9].order = 99;
+    assert(!validate_boss_manifest(bad).ok);
+    BossManifest parsed_bad;
+    assert(!parse_boss_manifest_json(
+        R"({"schema_version":1,"game":"ph","bosses":[{"boss_id":"b1","name":"B","game":"ph","order":1,"recommended_hearts":4,"required_items":["sword"],"warp_request":{"scene":"s","room":"bad","entrance":0},"victory_condition":{"kind":"boss_hp_zero"},"arena_reset_state":{}}]})",
+        parsed_bad, err));
     std::printf("[PASS] test_manifests_and_schema\n");
 }
 
@@ -165,13 +172,16 @@ void test_loadout_injector_presets() {
     assert(adapter.loadout.current_quarter_hearts == 1);
     assert(std::fabs(adapter.loadout.sword_damage_mult - 1.5f) < 0.001f);
 
-    // Current Save Loadout with auto-supplement OFF reports missing tools.
+    // Current Save Loadout with auto-supplement OFF reports missing tools and does NOT inject unowned ammo.
     MockAdapter empty_adapter(BossGame::PhantomHourglass);
     auto cur_cfg = BossRushConfig::for_preset(BossRushMode::FullPhGauntlet, DifficultyPreset::CurrentSaveLoadout);
     cur_cfg.auto_supplement_required = false;
+    cur_cfg.skip_intro_cutscenes = false;
     auto missing_rep = BossLoadoutInjector::apply(empty_adapter, *bellum, cur_cfg, true);
     assert(!missing_rep.missing_required.empty());
     assert(!BossLoadoutInjector::has_all_required_items(empty_adapter.loadout, *bellum));
+    assert(empty_adapter.loadout.ammo.find("bow") == empty_adapter.loadout.ammo.end());
+    assert(!empty_adapter.get_flag("ph_intro_bellum_p1_seen"));
     std::printf("[PASS] test_loadout_injector_presets\n");
 }
 
@@ -209,6 +219,13 @@ void test_timer_splits_and_persistence() {
     assert(!r2.is_gold_split && r2.delta_vs_pb_frames == 60);
     assert(BossRushTimer::format_delta(r2.delta_vs_pb_frames, 60.0) == "+01.00");
 
+    // Practice mode category keys are isolated per boss_id.
+    const std::string p1 = BossRushRecordStore::make_category_key(
+        BossGame::PhantomHourglass, BossRushMode::Practice, DifficultyPreset::Standard, "ph_blaaz");
+    const std::string p2 = BossRushRecordStore::make_category_key(
+        BossGame::PhantomHourglass, BossRushMode::Practice, DifficultyPreset::Standard, "ph_bellumbeck");
+    assert(p1 != p2);
+
     // Persistence round-trip.
     const auto tmp = std::filesystem::temp_directory_path() / "pt_boss_rush_test_records.json";
     std::string err;
@@ -234,23 +251,36 @@ void test_coordinator_mock_gauntlet_and_practice() {
     std::string err;
     assert(coord.load_manifest(root / "data/boss_rush/st_bosses.json", err));
 
-    // Practice mode: start on Stagnox, die, verify death prompt and instant retry.
+    // Practice mode: start on Stagnox, die, verify death prompt, live HUD toggle, telemetry pause, and instant retry.
     coord.menu().cycle_mode(1);  // FullStGauntlet -> Practice Mode
     assert(coord.menu().config().mode == BossRushMode::Practice);
     assert(coord.dispatch(BossRushAction::StartRun, err));
     assert(sandbox.is_active() && sandbox.is_ra_hardcore_suppressed());
 
     adapter.telemetry = {true, true, 100, 100, 1, false, false, false, 16, 100, false, false, false, false};
-    coord.tick_frame();  // enters ActiveCombat and counts first active frame
+    coord.tick_frame();  // transitions LoadingBoss -> ActiveCombat (load frame not counted as combat)
     assert(coord.session().state() == BossRushState::ActiveCombat);
+    assert(coord.timer().total_frames() == 0);
+    coord.tick_frame();  // first active combat frame
     assert(coord.timer().total_frames() == 1);
-    coord.tick_frame();  // counts second active frame
-    assert(coord.timer().total_frames() == 2);
+
+    // In-game cutscene/pause telemetry freezes IGT.
+    adapter.telemetry.is_cutscene_active = true;
+    coord.tick_frame();
+    assert(coord.timer().total_frames() == 1);
+    adapter.telemetry.is_cutscene_active = false;
+
+    // Live ToggleHud updates running session's HUD visibility immediately.
+    assert(coord.hud_view().visible);
+    coord.dispatch(BossRushAction::ToggleHud, err);
+    assert(!coord.hud_view().visible);
+    coord.dispatch(BossRushAction::ToggleHud, err);
+    assert(coord.hud_view().visible);
 
     // Pause freezes IGT.
     coord.dispatch(BossRushAction::TogglePause, err);
     coord.tick_frame();
-    assert(coord.timer().total_frames() == 2);
+    assert(coord.timer().total_frames() == 1);
     coord.dispatch(BossRushAction::TogglePause, err);
 
     // Trigger player death.
@@ -268,10 +298,48 @@ void test_coordinator_mock_gauntlet_and_practice() {
     coord.dispatch(BossRushAction::AbortRun, err);
     assert(!sandbox.is_active() && !sandbox.is_ra_hardcore_suppressed());
 
-    // HUD layout rect checks for single-screen and dual-screen.
+    // Full ST Gauntlet run end-to-end: clears all 7 bosses, exits sandbox, saves PB, ASCII summary card.
+    coord.menu().cycle_mode(1);  // Practice -> FullStGauntlet
+    assert(coord.menu().config().mode == BossRushMode::FullStGauntlet);
+    assert(coord.dispatch(BossRushAction::StartRun, err));
+    assert(sandbox.is_active() && sandbox.is_ra_hardcore_suppressed());
+    for (int i = 0; i < 7; ++i) {
+        adapter.telemetry = {true, true, 100, 100, 1, false, false, false, 16, 100, false, false, false, false};
+        coord.tick_frame();  // LoadingBoss -> ActiveCombat
+        assert(coord.session().state() == BossRushState::ActiveCombat);
+        coord.tick_frame();  // 1 active combat frame
+        // Trigger victory according to current boss's victory_condition.
+        const auto* b = coord.session().current_boss();
+        assert(b != nullptr);
+        switch (b->victory_condition.kind) {
+            case VictoryKind::BossHpZero: adapter.telemetry.boss_hp = 0; break;
+            case VictoryKind::DeathFlag: adapter.telemetry.death_flag_set = true; break;
+            case VictoryKind::HeartContainerSpawn: adapter.telemetry.heart_container_spawned = true; break;
+            case VictoryKind::PhaseTransition:
+                adapter.telemetry.phase_transition_triggered = true;
+                adapter.telemetry.boss_phase = b->victory_condition.target_phase;
+                break;
+        }
+        coord.tick_frame();  // clears boss & advances
+    }
+    assert(coord.session().state() == BossRushState::GauntletComplete);
+    assert(!sandbox.is_active() && !sandbox.is_ra_hardcore_suppressed());
+    assert(coord.last_run_was_new_pb());
+    const auto card = coord.summary_card();
+    assert(card.is_new_pb && card.title == "Boss Rush Complete - NEW PB!");
+    assert(card.splits.size() == 7);
+
+    // Mode/game mismatch is rejected.
+    BossRushSession mismatch_sess(adapter, sandbox);
+    auto wrong_cfg = BossRushConfig::for_preset(BossRushMode::FullPhGauntlet, DifficultyPreset::Standard);
+    assert(!mismatch_sess.start(coord.manifest(), wrong_cfg, err));
+
+    // HUD layout rect checks for single-screen, dual-screen, and tiny native DS 256x192 viewport.
     const auto r_single = compute_hud_rect(1280.0f, 720.0f, false, HudCorner::TopRight, 1.0f);
     const auto r_dual = compute_hud_rect(1280.0f, 720.0f, true, HudCorner::TopLeft, 1.0f);
+    const auto r_tiny = compute_hud_rect(256.0f, 192.0f, false, HudCorner::BottomRight, 1.0f);
     assert(r_single.x > 0 && r_single.w > 0 && r_dual.w > 0);
+    assert(r_tiny.w > 0 && r_tiny.w <= 256.0f && r_tiny.h > 0 && r_tiny.h <= 192.0f);
 
     std::filesystem::remove_all(tmp_dir, ec);
     std::printf("[PASS] test_coordinator_mock_gauntlet_and_practice\n");
