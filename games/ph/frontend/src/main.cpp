@@ -4435,7 +4435,6 @@ private:
             ms.build = PH_BUILD_LABEL;
 #endif
             ms.rom_name = s_.rom_name;
-            ms.fps_now = float(ntr::pad::game_fps10.load()) / 10.0f;
             const int layer = view.layout == Layout::Top ? 0 : 1;  // the screen the player looks at
             menu.draw(*gl_, ms, float(w), float(h), ui, menu_art_, SDL_GetTicks(),
                       [&](int slot, const ntr::Rect& r) { gl_->thumbnail(slot, layer, r); }, &menu_motion_);
@@ -6503,7 +6502,6 @@ int main(int argc, char** argv) {
         ms.build = PH_BUILD_LABEL;
 #endif
         ms.rom_name = shared.rom_name;
-        ms.fps_now = float(ntr::pad::game_fps10.load()) / 10.0f;
         {  // (for the game thread, which draws the menu; off too, so it drops the DEV tab)
             std::lock_guard<std::mutex> lock(shared.dev_menu_mutex);
             if (dev) shared.dev_menu = ms;
