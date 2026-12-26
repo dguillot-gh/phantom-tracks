@@ -1,3 +1,4 @@
+#undef NDEBUG  // (a Release test must still run the assertions)
 #include <cassert>
 #include <cmath>
 #include <cstdint>
