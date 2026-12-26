@@ -64,6 +64,11 @@ add_executable(test_chart_rub test_chart_rub.cpp)
 target_include_directories(test_chart_rub PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME chart_rub COMMAND test_chart_rub)
 
+# Astrid's torch map, marked for a player without a stylus (frontend/src/ph_torch_map.hpp, map_tap_runner.hpp).
+add_executable(test_torch_map test_torch_map.cpp)
+target_include_directories(test_torch_map PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME torch_map COMMAND test_torch_map)
+
 # The temple's crest door: the lid closed for the player when a sea chart is opened there (frontend/src/ph_crest.hpp).
 add_executable(test_crest test_crest.cpp)
 target_include_directories(test_crest PRIVATE ${NTR_GAME_DIR}/frontend/src)
@@ -412,3 +417,6 @@ add_test(NAME input_mode COMMAND test_input_mode)
 add_executable(test_last_input ${NTR_ENGINE_DIR}/tests/test_last_input.cpp)
 target_include_directories(test_last_input PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME last_input COMMAND test_last_input)
+add_executable(test_mouse_cursor ${NTR_ENGINE_DIR}/tests/test_mouse_cursor.cpp)
+target_include_directories(test_mouse_cursor PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME mouse_cursor COMMAND test_mouse_cursor)

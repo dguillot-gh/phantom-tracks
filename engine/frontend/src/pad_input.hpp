@@ -69,6 +69,7 @@ extern std::atomic<int> sail_speed;      // 0 Normal, 1 1.5x, 2 2x
 extern std::atomic<int> sea_cam_invert;  // 0 off, 1 on
 extern std::atomic<int> fishing_assist;  // 0 off, 1 on
 extern std::atomic<int> auto_hourglass;  // 0 off, 1 on
+extern std::atomic<int> auto_puzzles;  // 0 off, 1 on
 extern std::atomic<int> goron_direct;  // 0 off, 1 on (gongoron_ph.hpp)
 extern std::atomic<int> free_sailing;    // 0 off, 1 on (ph_sailing.hpp; USA only)
 extern std::atomic<int> sailing_calls;   // 0 off, 1 on (ph_sea_calls.hpp)
@@ -117,6 +118,8 @@ extern std::atomic<int> map_x, map_y, map_w, map_h;
 extern std::atomic<int> left_clear;  // the phone's own buttons at the upper left reach this far in (pixels; 0: none shown)
 extern std::atomic<int> top_clear;   // ...and those of the row along the top, at its left end
 extern std::atomic<int> map_dy;      // the minimap is drawn this far up from its place (pixels): a text box is under it
+// The game's own file list as drawn in the Single layout (window pixels; w 0: not up): DsPad's buttons over it step aside.
+extern std::atomic<int> list_x, list_y, list_w, list_h;
 extern std::atomic<bool> map_hidden;  // the game shows no HUD now (a cutscene): the minimap is not drawn
 extern std::atomic<bool> stylus_screen;  // a menu, a map or a conversation: the stylus does everything there (DsPad, Hide in menus)
 extern std::atomic<bool> walking;    // Link walks (no scene, conversation, map, vehicle, or item held ready): the phone's

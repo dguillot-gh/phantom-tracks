@@ -410,6 +410,38 @@ static void test_union() {
 // window (his place_one_camera), and the touch screen's HUD is over the window's height, touched where it has pixels.
 // The seam's shift (ffcc_union_shift_fit): the halves one camera, y moved by b w, a room's polygons all on one plane
 // (its floor: the 4x4 fit has no hold off it), a boss above it on the top list only.
+// The Shooting Range's targets: copies of one model, one of them in the touch screen's list, are told apart by place.
+static void test_union_copies() {
+    const double ident[4][4] = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}};
+    std::vector<std::array<int32_t, 4>> store;
+    store.reserve(64);
+    const auto target = [&](double x, double y, int clipped = 0, bool facing = false) {  // (its middle, in pixels)
+        FfccUPoly p{};
+        p.key = 77, p.nv = 4, p.clipped = clipped;
+        for (int k = 0; k < 4; k++) {
+            const double px = x + (k == 1 || k == 2 ? 5 : -5), py = y + (k >= 2 ? 5 : -5);
+            const int32_t w = facing || k < 2 ? 4096 : 4500;  // (leaning, as all but a picture turned to the camera is)
+            store.push_back({int32_t((px / 128 - 1) * w), int32_t((1 - py / 96) * w), 0, w});
+            p.pos[k] = store.back().data();
+        }
+        return p;
+    };
+    const auto added = [&](std::vector<FfccUPoly> touch, std::vector<FfccUPoly> top) {
+        std::vector<unsigned char> only(top.size(), 0);
+        ffcc_union_copies(touch.data(), int(touch.size()), top.data(), int(top.size()), ident, only.data());
+        return only;
+    };
+    using V = std::vector<unsigned char>;
+    CHECK((added({target(60, 90)}, {target(62, 90)}) == V{0}));                    // one, moved on a little: not twice
+    CHECK((added({target(60, 90)}, {target(100, 60)}) == V{1}));                   // another one, higher up
+    CHECK((added({target(60, 90)}, {target(60, 75)}) == V{1}));                    // ...in the next row, right above
+    CHECK((added({target(60, 90)}, {target(61, 90), target(100, 60)}) == V{0, 1}));
+    CHECK((added({target(60, 90)}, {target(60, 90), target(63, 90)}) == V{0, 1}));  // two on one: it stands for one only
+    CHECK((added({target(60, 90, 1)}, {target(100, 60)}) == V{0}));                // cut by the view: as before
+    CHECK((added({target(60, 90)}, {target(100, 60, 1)}) == V{0}));
+    CHECK((added({target(60, 90, 0, true)}, {target(100, 60, 0, true)}) == V{0}));  // the fairy, always turned to the camera
+}
+
 static void test_union_shift() {
     const double b = -0.9;
     const double truth[4][4] = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, b, 0, 1}};
@@ -757,6 +789,7 @@ static void test_latch_stay() {
 }
 
 int main() {
+    test_union_copies();
     test_fit();
     test_latch_stay();
     test_clip();
