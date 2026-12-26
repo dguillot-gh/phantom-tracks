@@ -99,6 +99,15 @@ const char* item_name(int item);
 const char* item_text(int item);
 const char* song_name(int song);
 
+// The row under the hearts in the Single layout: the Tears of Light and small keys Link has, which the DS shows on the
+// map screen (LinkFarore's ST-PC-Recomp, assist_st.c st_counters). Read from the item manager; nothing off the land.
+struct Counts {
+    int tears = 0, keys = 0;
+    int heart_rows = 1;
+    bool any() const { return tears > 0 || keys > 0; }
+};
+Counts read_counts(const std::function<uint32_t(uint32_t)>& peek32);
+
 // Snapshot of Spirit Tracks's inventory & showcase state, read once per frame while open.
 struct Inventory {
     bool valid = false;
