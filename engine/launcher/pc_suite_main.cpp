@@ -1004,7 +1004,7 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
             return key == "auto_blow" || key == "item_hold" || key == "subtitles" || key == "button_text" || key == "lid_key";
         };
         for (const auto* f : ob::FeaturesForSection(ob::SettingsSection::Accessibility, ob::kShowPendingWizardOptions)) {
-            if (!f->settings_key.empty() && already_in_launcher(f->settings_key)) continue;
+            if (f->setting_key && *f->setting_key && already_in_launcher(f->setting_key)) continue;
             const ob::WizardItemView iv = ob::BuildFeatureItemView(*f, ss, ob::PlatformProfile::Desktop);
             ntr::launcher::Option o;
             o.label = iv.label;
@@ -1093,9 +1093,6 @@ std::vector<std::pair<std::string, std::string>> defaults_for_category(int categ
             }
             return defs;
         }
-        case Category::Accessibility:
-            return {{"auto_blow", "1"}, {"blow_key", "16"}, {"lid_key", "6"}, {"item_hold", "0"},
-                    {"subtitles", "0"}, {"button_text", "0"}, {"action_prompt", "0"}, {"button_icons", "1"}};
         case Category::Launcher:
             return {{"update_auto", "1"}};
         case Category::Advanced:

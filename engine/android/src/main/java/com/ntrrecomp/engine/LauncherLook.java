@@ -1207,9 +1207,9 @@ final class LauncherLook {
                     "Re-run", accent, () -> openWizard(true));
             for (OnboardingModel.FeatureDescriptor fd : OnboardingModel.featuresForSection(
                     OnboardingModel.SECTION_ACCESSIBILITY, OnboardingModel.SHOW_PENDING_OPTIONS)) {
-                if ("auto_blow".equals(fd.settingsKey) || "item_hold".equals(fd.settingsKey)
-                        || "subtitles".equals(fd.settingsKey) || "button_text".equals(fd.settingsKey)
-                        || "lid_key".equals(fd.settingsKey)) {
+                if ("auto_blow".equals(fd.settingKey) || "item_hold".equals(fd.settingKey)
+                        || "subtitles".equals(fd.settingKey) || "button_text".equals(fd.settingKey)
+                        || "lid_key".equals(fd.settingKey)) {
                     continue;
                 }
                 if (fd.isPending()) {
