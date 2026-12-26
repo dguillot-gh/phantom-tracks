@@ -54,6 +54,21 @@ void up() {
     CHECK(s.up());
     s.step(true, {}, 0, 0);
     CHECK(!s.up());
+    // Half slid in it counts, but is not tapped yet; and from the Start that brings it up, but only in a scene.
+    auto high = phantom();
+    for (ObjRect& o : high) o.y0 -= 12, o.y1 -= 12;
+    int x = 0, y = 0;
+    CHECK(!find_skip(high, x, y));
+    s.step(true, high, 0, 0);
+    CHECK(s.up());
+    SceneSkip b;
+    b.step(false, {}, KeyStart, KeyStart);
+    CHECK(!b.up());
+    b.step(true, {}, KeyStart, 0);
+    CHECK(!b.up());
+    b.step(true, {}, KeyStart, KeyStart);
+    CHECK(b.up());
+    CHECK(SceneSkip::kUpFrames > 30);  // (hud_missing's half second)
 }
 
 void start() {
