@@ -67,6 +67,7 @@ std::atomic<int> sail_speed{-1};
 std::atomic<int> sea_cam_invert{-1};
 std::atomic<int> fishing_assist{-1};
 std::atomic<int> auto_hourglass{-1};
+std::atomic<int> auto_puzzles{-1};
 std::atomic<int> goron_direct{-1};
 std::atomic<int> free_sailing{-1};
 std::atomic<int> sailing_calls{-1};
@@ -91,6 +92,7 @@ std::string vehicle_map_text[3];
 std::atomic<bool> vehicle_map_new[3] = {false, false, false};
 std::atomic<bool> unpaced{false};  // developer option (testing only): no frame limit
 std::atomic<int> map_x{0}, map_y{0}, map_w{0}, map_h{0};
+std::atomic<int> list_x{0}, list_y{0}, list_w{0}, list_h{0};
 std::atomic<bool> map_hidden{false};
 std::atomic<int> left_clear{0}, top_clear{0};
 std::atomic<int> map_dy{0};
