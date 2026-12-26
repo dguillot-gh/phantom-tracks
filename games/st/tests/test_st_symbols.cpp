@@ -17,7 +17,10 @@ int main() {
     const auto see = [&](bool tower, bool ocean) {
         return symbols::page([&](uint32_t a) { return ram.count(a) ? ram[a] : 0u; }, {tower, ocean});
     };
-    for (const uint32_t state : {0u, 1u, 2u, 4u, 5u, 6u, 7u}) ram[kDoor + 0x50] = state, CHECK(!see(true, true).open);
+    for (const uint32_t state : {0u, 1u, 2u, 4u, 5u, 6u, 7u}) {
+        ram[kDoor + 0x50] = state;
+        CHECK(!see(true, true).open);
+    }
     ram[kDoor + 0x50] = 3;
     CHECK(see(false, true).open && see(false, true).count == 0 && see(false, true).id == kDoor);
     CHECK(see(true, false).count == 1 && see(true, false).options[0] == &symbols::kZ);
