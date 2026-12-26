@@ -102,8 +102,13 @@ public:
     // `pair`: the two screens are shown joined as one picture. The games draw a tick's touch screen first and its top
     // screen a frame later: the touch screen's new picture then waits for the top one's (waiting(): screen(..., held)
     // still has the one before), so the picture never has halves of two ticks.
-    void hold_wide(const ntr::Frame& frame, bool pair = false);
+    // `tick` (a game frame's number, 1 or more; 0: off): when the picture's width changes, the renderer's first pictures
+    // are partly the old ones. The last whole pair then stays until both screens have a new picture: changing(), both
+    // screens `held`, held_extra() columns at each side. Any width, 0 too.
+    void hold_wide(const ntr::Frame& frame, bool pair = false, uint64_t tick = 0);
     bool waiting() const { return waiting_; }
+    bool changing() const { return changing_; }
+    int held_extra() const { return held_extra_; }
     // The GPU renderer: keeps a copy of a screen's DS 256 x 192 (`held` as screen()'s), until the next one; false if it
     // could not. Call before begin(). kept_screen() draws a part of it (0..1); false with none kept.
     bool keep_screen(const ntr::Frame& frame, int layer, bool held);
@@ -230,7 +235,18 @@ private:
     unsigned held_tex_[2] = {0, 0}, held_fbo_ = 0;
     unsigned wait_tex_ = 0;  // (the touch screen's, waiting for the top one's: hold_wide's `pair`)
     bool waiting_ = false;
-    int held_w_ = 0, held_h_ = 0;
+    int held_w_ = 0, held_h_ = 0, held_extra_ = 0;
+    uint64_t held_at_[2] = {0, 0};  // (the tick each was kept at)
+    // (hold_wide's `tick`: the pair at the new width, until it is whole)
+    static constexpr int kNextSkip = 2, kNextMax = 20;
+    bool hold_next(const ntr::Frame& frame, int w, int h, uint64_t tick);
+    void drop_next();
+    int ds_extra(const ntr::Frame& frame, bool from_held) const {
+        return std::max(0, from_held && changing_ ? held_extra_ : frame.wide_extra);
+    }
+    unsigned next_tex_[2] = {0, 0};
+    int next_w_ = 0, next_h_ = 0, next_extra_ = 0, next_run_ = 0;
+    bool changing_ = false, next_touch_ = false;
     static constexpr int kBlurSteps = 4;
     unsigned blur_tex_[kBlurSteps] = {};  // backdrop()'s, each half the one before
     struct {
