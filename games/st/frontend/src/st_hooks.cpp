@@ -214,13 +214,17 @@ int forced_pipe() {
 // shows that pipe, hands it to the flute's sound (0x020B8114) and records it for the songs: the pipe forced here, so
 // the game hears the song's notes, not the pipe the slide rests on (else every song came out as the Song of
 // Awakening, the two middle pipes).
-constexpr int kSlideBack = 20;  // (updates)
 extern "C" void st_flute_screen(NtrCpu* c) {
-    // (a pipe played by a button lifts the flute, which moves the slide by itself: read again only once it is back)
-    static int still = 0;
+    // (a pipe played by a button lifts the flute and puts it down again, which can move the slide on by itself: the
+    // buttons keep to their pipe until the player slides, or takes the flute out anew)
+    static int since = 0;       // updates since a button's note
+    static bool noted = false;  // ...and no slide after it
     const int pipe = forced_pipe();
-    still = pipe >= 0 ? 0 : std::min(still + 1, kSlideBack);
-    if (still == kSlideBack && c->r[2] < 6u) g_mouth_pipe.store(int(c->r[2]), std::memory_order_relaxed);
+    if (g_flute_age.load(std::memory_order_relaxed) > 5) noted = false;
+    if (pipe >= 0) since = 0, noted = true;
+    else if (since < 3) since++;
+    else if (g_flute_self && ntr_rd8(c, g_flute_self + 10u) != 0) noted = false;
+    if (!noted && c->r[2] < 6u) g_mouth_pipe.store(int(c->r[2]), std::memory_order_relaxed);
     if (pipe >= 0) c->r[2] = uint32_t(pipe);
     // A button's note is over once another pipe comes under the mouth: the game would still take the last update's sound
     // for one note more, on that pipe.
