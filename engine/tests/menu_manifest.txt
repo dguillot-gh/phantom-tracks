@@ -13,9 +13,6 @@ ph GAME main game.master_volume choice Master volume
 ph GAME main ship.controls toggle Ship controller controls
 ph GAME main ship.sail_speed choice Sailing speed
 ph GAME main ship.sea_camera choice Sea camera
-ph GAME main ship.fishing_assist toggle Fishing assist
-ph GAME main fight.auto_hourglass toggle Auto hourglass
-ph GAME main puzzle.auto_solve toggle Auto Puzzle Solve
 ph GAME main goron.direct toggle Gongoron on buttons
 ph GAME main ship.free_sailing toggle Free sailing
 ph GAME main ship.sailing_calls toggle Linebeck's sailing calls
@@ -23,10 +20,7 @@ ph DISPLAY main display.screen choice Screen
 ph DISPLAY main display.two_screen choice Two-screen scenes
 ph DISPLAY main display.fullscreen toggle Fullscreen
 ph DISPLAY main display.picture choice Pixel scaling
-ph DISPLAY main display.hd_text toggle HD text
-ph DISPLAY main display.subtitles toggle Subtitles (top screen text)
 ph DISPLAY main display.minimap toggle Minimap
-ph DISPLAY main display.minimap_hints toggle Minimap hints
 ph DISPLAY main display.minimap_edit action Move and resize minimap
 ph DISPLAY main display.fps choice FPS counter
 ph GRAPHICS main graphics.renderer choice Renderer
@@ -54,10 +48,6 @@ ph CONTROLS main controls.mouse_cursor choice Mouse cursor
 ph CONTROLS main controls.adventure_menu toggle Adventure menu
 ph CONTROLS main controls.free_camera toggle Free camera
 ph CONTROLS main controls.rumble toggle Rumble
-ph CONTROLS main controls.button_text toggle Button names in text
-ph CONTROLS main controls.button_icons toggle Button icons
-ph CONTROLS main display.action_prompt toggle Action prompt
-ph CONTROLS main display.prompt_style choice Prompt style
 ph CONTROLS main controls.aim_mode choice Item aiming
 ph CONTROLS main controls.aim_speed choice Aim speed
 ph CONTROLS main controls.item_hold choice Item ready (L / R)
@@ -103,6 +93,16 @@ ph CONTROLS keys bind.blow capture Blow (microphone)
 ph CONTROLS keys bind.lid capture Close the lid
 ph CONTROLS keys bind.cursor capture Show / hide mouse cursor
 ph CONTROLS keys bind.key_reset action Reset keyboard keys
+ph ACCESSIBILITY main puzzle.auto_solve toggle Auto Puzzle Solve
+ph ACCESSIBILITY main ship.fishing_assist toggle Fishing assist
+ph ACCESSIBILITY main fight.auto_hourglass toggle Auto hourglass
+ph ACCESSIBILITY main display.hd_text toggle HD text
+ph ACCESSIBILITY main display.subtitles toggle Subtitles (top screen text)
+ph ACCESSIBILITY main display.minimap_hints toggle Minimap hints
+ph ACCESSIBILITY main controls.button_text toggle Button names in text
+ph ACCESSIBILITY main controls.button_icons toggle Button icons
+ph ACCESSIBILITY main display.action_prompt toggle Action prompt
+ph ACCESSIBILITY main display.prompt_style choice Prompt style
 ph DEV main dev.sandbox buttons Dev sandbox (a 100% save)
 ph DEV main dev.sandbox_saves stepper Story saves
 ph DEV main dev.sandbox_file1 info File 1
@@ -137,17 +137,12 @@ st GAME main train.controls toggle Train button controls
 st GAME main train.detent toggle Stop before reverse
 st GAME main train.queue toggle Choose switch ahead
 st GAME main flute.song stepper Play a song
-st GAME main flute.blow toggle Auto Blow
-st GAME main flute.duet toggle Auto Duet
 st GAME main zelda.move choice Phantom Zelda controls
 st DISPLAY main display.screen choice Screen
 st DISPLAY main display.two_screen choice Two-screen scenes
 st DISPLAY main display.fullscreen toggle Fullscreen
 st DISPLAY main display.picture choice Pixel scaling
-st DISPLAY main display.hd_text toggle HD text
-st DISPLAY main display.subtitles toggle Subtitles (top screen text)
 st DISPLAY main display.minimap toggle Minimap
-st DISPLAY main display.minimap_hints toggle Minimap hints
 st DISPLAY main display.minimap_edit action Move and resize minimap
 st DISPLAY main display.fps choice FPS counter
 st GRAPHICS main graphics.renderer choice Renderer
@@ -173,10 +168,6 @@ st CONTROLS main controls.mouse choice Mouse edge
 st CONTROLS main controls.mouse_cursor choice Mouse cursor
 st CONTROLS main controls.adventure_menu toggle Adventure menu
 st CONTROLS main controls.free_camera toggle Free camera
-st CONTROLS main controls.button_text toggle Button names in text
-st CONTROLS main controls.button_icons toggle Button icons
-st CONTROLS main display.action_prompt toggle Action prompt
-st CONTROLS main display.prompt_style choice Prompt style
 st CONTROLS main controls.aim_mode choice Item aiming
 st CONTROLS main controls.aim_speed choice Aim speed
 st CONTROLS main controls.item_hold choice Item ready (L / R)
@@ -223,6 +214,15 @@ st CONTROLS keys bind.lid capture Close the lid
 st CONTROLS keys bind.zelda capture Phantom Zelda
 st CONTROLS keys bind.cursor capture Show / hide mouse cursor
 st CONTROLS keys bind.key_reset action Reset keyboard keys
+st ACCESSIBILITY main flute.blow toggle Auto Blow
+st ACCESSIBILITY main flute.duet toggle Auto Duet
+st ACCESSIBILITY main display.hd_text toggle HD text
+st ACCESSIBILITY main display.subtitles toggle Subtitles (top screen text)
+st ACCESSIBILITY main display.minimap_hints toggle Minimap hints
+st ACCESSIBILITY main controls.button_text toggle Button names in text
+st ACCESSIBILITY main controls.button_icons toggle Button icons
+st ACCESSIBILITY main display.action_prompt toggle Action prompt
+st ACCESSIBILITY main display.prompt_style choice Prompt style
 st DEV main dev.sandbox buttons Dev sandbox (a 100% save)
 st DEV main dev.sandbox_saves stepper Story saves
 st DEV main dev.sandbox_file1 info File 1
