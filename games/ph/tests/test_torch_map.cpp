@@ -87,6 +87,27 @@ int main() {
         CHECK(g.state() == 5 && g.right() && taps == 3 && first >= 30 && f < 240);
         for (int i = 0; i < 200; i++) CHECK(!run.step(g.see(), true).on);  // (over: the stylus stays up)
     }
+    {  // Its words, before the marks and after them: left up to be read, then one tap turns the page; not by hand, nor
+       // while the game judges.
+        for (const uint32_t s : {3u, 6u}) {
+            Game g;
+            g.state() = s;
+            CHECK(g.see().text && !g.see().open);
+            ntr::MapTapRunner run;
+            int first = -1, taps = 0;
+            bool was = false;
+            for (int f = 0; f < 200; f++) {
+                const auto t = run.step(g.see(), true);
+                if (t.on && !was) taps++, first = first < 0 ? f : first;
+                was = t.on;
+            }
+            CHECK(taps == 1 && first >= 120 && first <= 180);
+            for (int f = 0; f < 400; f++) CHECK(!run.step(g.see(), false).on);
+        }
+        Game g;
+        g.state() = 5;
+        CHECK(!g.see().text && !g.see().open);
+    }
     {  // Interrupted after the first tap (a state loaded, the scene gone): the stylus up at once, then again from the start.
         Game g;
         ntr::MapTapRunner run;

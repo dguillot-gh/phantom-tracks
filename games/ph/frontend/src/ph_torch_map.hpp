@@ -24,7 +24,7 @@ constexpr uint32_t kObjects = 0x027E0F68u;     // -> +0xC the map's objects, u16
 constexpr uint32_t kClassLo = 0x02178800u, kClassHi = 0x02179500u;  // the class's routines are listed in here
 constexpr uint32_t kSetState = 0x80, kToSetState = 0x56C4;  // one of them, and how far before the list it is
 constexpr uint32_t kToTable = 0x48;            // the table, before the list
-constexpr uint32_t kTakesTaps = 4;
+constexpr uint32_t kTakesTaps = 4, kAsks = 3, kRight = 6;  // its states: waiting for the taps; its words before, and after three right ones
 
 template <class Peek32>
 ntr::MapTapPuzzle read(int course, int map, Peek32&& peek32) {
@@ -35,9 +35,12 @@ ntr::MapTapPuzzle read(int course, int map, Peek32&& peek32) {
     const uint32_t list = ram(om) ? peek32(om + 0xC) : 0, count = ram(list) ? peek32(om + 0x10) & 0xFFFFu : 0;
     for (uint32_t i = 0; i < count && i < 512; i++) {
         const uint32_t obj = peek32(list + 4 * i);
-        if (!ram(obj) || peek32(obj + 8) != kTakesTaps) continue;
+        if (!ram(obj)) continue;
+        const uint32_t state = peek32(obj + 8);
+        if (state != kTakesTaps && state != kAsks && state != kRight) continue;
         const uint32_t cls = peek32(obj);
         if (!ram(cls) || cls < kClassLo || cls >= kClassHi || (peek32(cls + kSetState) & ~1u) != cls - kToSetState) continue;
+        if (state != kTakesTaps) return out.text = true, out;
         const uint32_t puzzle = peek32(obj + 0x68);
         if (puzzle > 1) return out;
         const uint32_t row = cls - kToTable + 32 * puzzle;
