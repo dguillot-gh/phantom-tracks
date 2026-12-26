@@ -294,10 +294,10 @@ void game_rows(const MenuState& s, std::vector<MenuRow>& out) {
         out.push_back(toggle(kRowAutoPuzzles, "puzzle.auto_solve", tr("Auto Puzzle Solve", "Resolver puzles automáticamente"),
                              s.auto_puzzles,
                              tr("With a controller or the keyboard, touch screen puzzles (the first sea chart, the map in Astrid's basement) solve themselves, "
-                                "and A draws the symbol on a crested door once you have been shown it. On Oshus's sign you pick the number, and A draws it. "
+                                "and A draws the symbol on a crested door once the story lets you open it. On Oshus's sign you pick the number, and A draws it. "
                                 "Off: the pointer comes up there, to do them by hand.",
                                 "Con mando o teclado, los puzles de la pantalla táctil (la primera carta náutica, el mapa del sótano de Astrid) se resuelven "
-                                "solos, y A dibuja el símbolo de una puerta cuando ya te lo han mostrado. En el cartel de Oshus eliges el número y A lo dibuja. "
+                                "solos, y A dibuja el símbolo de una puerta cuando la historia ya te deja abrirla. En el cartel de Oshus eliges el número y A lo dibuja. "
                                 "Desactivado: aparece el puntero para hacerlos a mano.")));
     } else {
         const bool on = (s.train & 1) != 0;
@@ -342,9 +342,9 @@ void game_rows(const MenuState& s, std::vector<MenuRow>& out) {
                                 "En un dueto con un Lokomo, la Flauta Terrenal toca tu parte sola.")));
         r = toggle(kRowAutoPuzzles, "puzzle.auto_solve", tr("Auto Puzzle Solve", "Resolver puzles automáticamente"),
                              s.auto_puzzles,
-                             tr("With a controller or the keyboard, A draws the symbol on a crested door once you have been shown it. "
+                             tr("With a controller or the keyboard, A draws the symbol on a crested door once the story lets you open it. "
                                 "Off: the pointer comes up there, to do it by hand.",
-                                "Con mando o teclado, A dibuja el símbolo de una puerta cuando ya te lo han mostrado. "
+                                "Con mando o teclado, A dibuja el símbolo de una puerta cuando la historia ya te deja abrirla. "
                                 "Desactivado: aparece el puntero para hacerlo a mano."));
         // (what it does here so far is for the USA release: st_symbols.hpp)
         if (s.europe) r.reason = tr("USA release only.", "Solo edición EE. UU.");

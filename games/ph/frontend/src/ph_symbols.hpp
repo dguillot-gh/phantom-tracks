@@ -47,10 +47,9 @@ inline constexpr ntr::Symbol kDigits[10] = {symbol("0", k0At), symbol("1", k1At)
 // The kinds of door symbol the game knows (its own numbers; 0, a star, is on no door).
 enum Kind : uint32_t { kKindRuins = 1, kKindTriforce = 2, kKindHourglass = 3 };
 
-// What the player has been shown, where the game itself keeps no flag of it.
-struct Seen {
-    bool ruins = false;  // the five star tablets of the Isle of Ruins
-};
+// The ruins' crest: the story flag the first knight sets as he sends Link to draw it on the corridor door. (The game keeps no
+// flag of the star tablets that show it: with the story there, it is drawn whether they were read or not.)
+constexpr int kRuinsStory = 0x4B;
 
 constexpr uint32_t kTempleDoor = 0x0217AA5Cu, kRuinsDoor = 0x021566E8u;  // the two doors' classes
 constexpr uint32_t kTempleCounts = 0x021793DCu, kTempleKinds = 0x021793E0u;  // u16 a variant; two u32 a variant
@@ -76,7 +75,7 @@ bool tablets_read(const Peek32& peek) {
 // The page up now (its options empty: the player draws it by hand). `spot`: assist::draw_spot; `object`: the one it found;
 // `flag(n)`: an adventure flag.
 template <class Peek32, class Flag>
-ntr::SymbolPage page(assist::DrawSpot spot, uint32_t object, const Peek32& peek, const Flag& flag, const Seen& seen) {
+ntr::SymbolPage page(assist::DrawSpot spot, uint32_t object, const Peek32& peek, const Flag& flag) {
     ntr::SymbolPage p;
     if (spot == assist::DrawSpot::None || !object) return p;
     p.open = true, p.id = object;
@@ -88,7 +87,7 @@ ntr::SymbolPage page(assist::DrawSpot spot, uint32_t object, const Peek32& peek,
     p.place = kDoorPlace;
     const uint32_t cls = peek(object);
     if (cls == kRuinsDoor) {
-        if (peek(object + 0xB0) == kKindRuins && seen.ruins) p.options[p.count++] = &kRuins;
+        if (peek(object + 0xB0) == kKindRuins && flag(kRuinsStory)) p.options[p.count++] = &kRuins;
     } else if (cls == kTempleDoor) {
         const uint32_t variant = peek(object + 0x124);
         if (variant != 0) return p;  // (the only one on any map)

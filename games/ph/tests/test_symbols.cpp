@@ -20,8 +20,7 @@ int main() {
     ram[0x0220C36C + 0xD0] = 0x0225744C, ram[0x0225744C] = 0x009C0701;
     const auto see = [&](DrawSpot s, bool hourglass, bool ruins) {
         ram[0x0225744C + 0x20] = hourglass ? 0x00017800 : 0x00017000;  // (three of the four tablets, and one more flag)
-        return symbols::page(s, kDoor, [&](uint32_t a) { return ram.count(a) ? ram[a] : 0u; }, [&](int f) { return f == set; },
-                             {ruins});
+        return symbols::page(s, kDoor, [&](uint32_t a) { return ram.count(a) ? ram[a] : 0u; }, [&](int f) { return f == set || (ruins && f == symbols::kRuinsStory); });
     };
     CHECK(!see(DrawSpot::None, true, true).open);
     // The temple: nothing shown, the hourglass, the Triforce by the game's own flag, both (the Triforce first).

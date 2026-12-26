@@ -1,4 +1,4 @@
-// The doors opened by a symbol (st_symbols.hpp): which one takes the pen, and its symbol only once it was shown.
+// The doors opened by a symbol (st_symbols.hpp): which one takes the pen, and its symbol only once the story is there.
 #include <cstdio>
 #include <map>
 
@@ -11,12 +11,14 @@ static int fails = 0;
 using namespace st;
 
 int main() {
-    constexpr uint32_t kOm = 0x0236A000, kList = 0x0236A100, kPot = 0x0233DE00, kDoor = 0x0233EBDC;
+    constexpr uint32_t kOm = 0x0236A000, kList = 0x0236A100, kPot = 0x0233DE00, kDoor = 0x0233EBDC, kStory = 0x02264CE0;
     std::map<uint32_t, uint32_t> ram = {{symbols::kMapObjects, kOm}, {kOm, kList}, {kOm + 4, kList + 12}, {kList, kPot},
                                         {kList + 8, kDoor}, {kPot, 0x02115C7C}, {kPot + 0x50, 3}, {kDoor, symbols::kDoorClass},
-                                        {kDoor + 0x4C, 6}, {kDoor + 0x50, 0}};
+                                        {kDoor + 0x4C, 6}, {kDoor + 0x50, 0}, {symbols::kStoryFlags, kStory}};
     const auto see = [&](bool tower, bool ocean) {
-        return symbols::page([&](uint32_t a) { return ram.count(a) ? ram[a] : 0u; }, {tower, ocean});
+        ram[kStory + 0x14 + 4 * (0x14B >> 5)] = tower ? 1u << (0x14B & 31) : ~(1u << (0x14B & 31));
+        ram[kStory + 0x14 + 4 * (0x4D >> 5)] = ocean ? 1u << (0x4D & 31) : ~(1u << (0x4D & 31));
+        return symbols::page([&](uint32_t a) { return ram.count(a) ? ram[a] : 0u; });
     };
     for (const uint32_t state : {0u, 1u, 2u, 4u, 5u, 6u, 7u}) {
         ram[kDoor + 0x50] = state;

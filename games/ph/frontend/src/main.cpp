@@ -1645,8 +1645,7 @@ public:
         {
             const ntr::SymbolPage page = ph::symbols::page(
                 draw_spot, draw_object, [this](uint32_t a) { return rt_->peek32(a); },
-                [this](int flag) { return ph::adventure::read([this](uint32_t a) { return rt_->peek32(a); }).adventure_flag(flag); },
-                symbols_seen_);
+                [this](int flag) { return ph::adventure::read([this](uint32_t a) { return rt_->peek32(a); }).adventure_flag(flag); });
             if (!live && (touching || held)) script_stylus_ = touching;
             const bool hand = touching || pointer_.shown() || (live ? s_.stylus_used.load() : script_stylus_);
             constexpr uint32_t kKeys = ntr::KeyA | ntr::KeyLeft | ntr::KeyRight | ntr::KeyUp | ntr::KeyDown;
@@ -2025,9 +2024,8 @@ public:
             pin.draw = pin.no_back = true, pin.draw_ready = slip_frames_ >= ph::assist::kSlipOpens, draw_panel_ = 1;
             if (slip_frames_ == 0) pointer_.place(float(ph::assist::kSlipX), float(ph::assist::kSlipY));
         } else if (draw_spot != ph::assist::DrawSpot::None) {
-            // A symbol door: the same. The number sign can be left (B, WallPicture's), so there the setting's Off holds.
-            pin.needed = (pointer_on || (buttons_on && !puzzle_hand)) &&
-                         (draw_spot == ph::assist::DrawSpot::Door || vstylus != ntr::VirtualStylusMode::Off);
+            // A symbol door, or the number sign (B leaves it, WallPicture's): the same.
+            pin.needed = pointer_on || (buttons_on && !puzzle_hand);
             pin.can_summon = pin.back_only = false;
             pin.draw = pin.no_back = true;
             if (draw_spot_was_ == ph::assist::DrawSpot::None)
@@ -4817,7 +4815,6 @@ private:
     ntr::MapTapRunner torch_run_;   // Astrid's torch map marked for the player (ph_torch_map.hpp)
     ntr::SymbolDrawer symbol_draw_;  // a symbol door or the number sign drawn for the player (ph_symbols.hpp)
     ntr::SymbolDrawer::Out symbol_;
-    ph::symbols::Seen symbols_seen_;
     uint32_t symbol_keys_ = 0;       // the buttons held last frame
     bool torch_map_on_ = false, torch_map_was_ = false;  // ...it takes taps now; last frame, for the pointer
     int torch_taken_ = 0;

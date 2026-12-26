@@ -15,7 +15,7 @@ final class MenuRows {
     private MenuRows() { }
 
     /** Auto Puzzle Solve, on or off by default (as engine/frontend/src/setting_defaults.hpp). */
-    static final boolean AUTO_PUZZLES_DEFAULT = true;
+    static final boolean AUTO_PUZZLES_DEFAULT = false;
 
     // The tabs, in the order shown (L / R), as on PC. DEV only for a developer.
     static final String[] TABS = {"GAME", "DISPLAY", "GRAPHICS", "CONTROLS", "STATES", "TROPHIES", "DEV", "INFO"};
@@ -153,7 +153,7 @@ final class MenuRows {
                         + "the same switch.", false, ST, "");
         add("puzzle.auto_solve", GAME, MAIN, "", "Auto Puzzle Solve", TOGGLE,
                 "With a controller, touch screen puzzles solve themselves, and A draws the symbol on a crested door once "
-                        + "you have been shown it. On Oshus's sign you pick the number, and A draws it. Off: the pointer "
+                        + "the story lets you open it. On Oshus's sign you pick the number, and A draws it. Off: the pointer "
                         + "comes up there, to do them by hand.", false, BOTH_GAMES, "");
         add("zelda.move", GAME, MAIN, "PHANTOM ZELDA", "Phantom Zelda controls", CHOICE,
                 "The Zelda key (or a controller's LT) with the stick: Drawn path draws her path, Free move hands "

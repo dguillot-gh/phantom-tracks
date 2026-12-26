@@ -1289,7 +1289,7 @@ public:
         const bool symbol_was = symbol_page_;
         {
             const ntr::SymbolPage page = s_.europe ? ntr::SymbolPage{}
-                                                   : st::symbols::page([this](uint32_t a) { return rt_->peek32(a); }, symbols_seen_);
+                                                   : st::symbols::page([this](uint32_t a) { return rt_->peek32(a); });
             if (!live && (touching || held)) symbol_hand_ = touching;
             const bool hand = touching || pointer_.shown() || (live ? s_.stylus_used.load() : symbol_hand_);
             const bool go = ((pressed | (held & ~symbol_keys_)) & ntr::KeyA) != 0;  // (the phone's controller: held only)
@@ -1889,9 +1889,14 @@ public:
             if (symbol_.offered) pin.can_summon = pin.needed, pin.needed = false;
             else if (symbol_.drawing) pin.needed = false;
         }
-        // The stamp book at a station (st_stamp.hpp): the pointer starts on the page, so that A stamps it.
+        // The stamp book at a station (st_stamp.hpp): the pointer starts on the page, so that A stamps it. Whatever
+        // Virtual stylus says: nothing but the pen stamps.
         const st::stamp::Page stamp = s_.europe ? st::stamp::Page{} : st::stamp::page([this](uint32_t a) { return rt_->peek32(a); }, touch_mode);
-        if (stamp.open) pin.draw = true;  // (the A that opened the book is not the stamp)
+        if (stamp.open) {
+            pin.needed = pointer_on || (buttons_on && !(live ? s_.stylus_used.load() : symbol_hand_));
+            pin.can_summon = pin.back_only = false;
+            pin.draw = true;  // (the A that opened the book is not the stamp)
+        }
         if (stamp.open && !stamp_page_) pointer_.place(float(stamp.x), float(stamp.y));
         stamp_page_ = stamp.open;
         const ntr::InputMode input_mode = ntr::classify_input_mode(msig);
@@ -4229,7 +4234,6 @@ private:
     uint32_t rub_keys_ = 0;    // A and B as held last frame, for it
     ntr::SymbolDrawer symbol_draw_;  // Auto Puzzle Solve: symbol doors drawn for the player (st_symbols.hpp)
     ntr::SymbolDrawer::Out symbol_;
-    st::symbols::Seen symbols_seen_;
     bool symbol_page_ = false;       // such a door takes the pen now
     bool symbol_hand_ = false;       // a scripted run: its last input was a touch, no button
     uint32_t symbol_keys_ = 0;       // the buttons held last frame

@@ -152,7 +152,7 @@ or drags (hold to draw), B taps the back arrow. **Virtual stylus**, under Contro
   Button actions off (or a patched ROM, which turns them off) or Choices with D-pad off.
 - **Always:** the same, and pushing the right stick summons it anywhere but on the ship or train and
   while aiming an item; B or a short idle dismisses it.
-- **Off:** never, but on the two Phantom Hourglass pages with no way back but the pen (below). Other screens without a
+- **Off:** never, but where only the pen will do: pages to be drawn on, rubbed or marked, and the stamp book (below). Other screens without a
   button scheme then need touch or the mouse, but B still taps the back arrow. On Spirit Tracks' Rail Map the D-pad still
   goes from station to station; its flute then blows with R3, M and 1 to 6 only.
 
@@ -329,33 +329,33 @@ at the pointer, or straight ahead without one.
 
 On the chart, and on land and dungeon maps, hold A with the pointer or drag the mouse to draw.
 
-Three pages of Phantom Hourglass are drawn on in the middle of a scene, and the pointer comes up on them by itself: the
-number sign by Oshus's sword door, the doors opened by a symbol drawn "in a single stroke", and the slip the postman
+Three pages of Phantom Hourglass are drawn on in the middle of a scene, and the pointer comes up on them by itself, with
+Virtual stylus Off too (USA release): the number sign by Oshus's sword door, the doors opened by a symbol drawn "in a single stroke", and the slip the postman
 has you sign. Hold A and move the stick or the D-pad to draw, let go to lift the pen; a door judges the drawing as soon
 as you let go. The A that opened the page draws nothing: let it go first. On the slip, OK and Rewrite are pressed with
-the same pointer; on the sign, B goes back. The slip and the doors have no way back, so there the pointer comes up even
-with Virtual stylus Off (USA release).
+the same pointer; on the sign, B goes back. The slip and the doors have no way back. The two doors of Spirit Tracks that
+want a symbol (the Ocean Sanctuary, the Tower of Spirits) work the same.
 
-With Auto Puzzle Solve on (below; both games, USA releases), a controller or the keyboard needs no drawing there: A draws
-the symbol on a door that wants one, in a single stroke, once the game has shown it to you. Not shown, or not known to be
-shown (an older save may need the clue read again): the pointer comes up and you draw. The game judges the line as it would
-yours; if it does not take it twice, the pointer comes up. Phantom Hourglass's temple door knows two symbols: once you have
-been shown both, the D-pad picks. On Oshus's number sign the D-pad picks 0 to 9 and A draws it: which number is right is
+With Auto Puzzle Solve on (below; it is off by default; both games, USA releases), a controller or the keyboard needs no
+drawing there: A draws the symbol on a door that wants one, in a single stroke, once the story lets you open it, even if you
+have not read every clue. Before that the pointer comes up and you draw. The game judges the line as it would yours; if it
+does not take it twice, the pointer comes up. Phantom Hourglass's temple door knows two symbols: once you may have both, the
+D-pad picks. On Oshus's number sign the D-pad picks 0 to 9 and A draws it: which number is right is
 for you to find. The right stick brings the pointer up instead at any time, and a finger or the mouse draws as ever.
 
 At a stamp station in Spirit Tracks (USA release) the pointer starts in the middle of the page to be stamped: A stamps it
-there, or move it first to stamp elsewhere on the page. B closes the book.
+there, or move it first to stamp elsewhere on the page. B closes the book. This works with Virtual stylus Off too.
 
-The first sea chart, whose corner Oshus asks you to rub before you sail to the Isle of Ember, is rubbed for you when you
-play with a controller or the keyboard: read his text, and a moment later the island appears. Touch the chart, or press
+The first sea chart, whose corner Oshus asks you to rub before you sail to the Isle of Ember, is rubbed for you with
+Auto Puzzle Solve on when you play with a controller or the keyboard: read his text, and a moment later the island appears. Touch the chart, or press
 the mouse on it, and it is yours to rub.
 
-The map by Astrid's door, in her basement on the Isle of Ember, wants the island's three torches marked. With a controller
-or the keyboard, walk up to it and press A, and the rest happens by itself: its text is left up to be read (A turns the
+The map by Astrid's door, in her basement on the Isle of Ember, wants the island's three torches marked. With Auto
+Puzzle Solve on, and a controller or the keyboard, walk up to it and press A, and the rest happens by itself: its text is left up to be read (A turns the
 page sooner), the three marks are made and the door opens. The game takes no marks before Kayo has told you the secret,
 so nothing is skipped.
 
-**Auto Puzzle Solve** (Game settings, on by default) is one setting for these and for the symbols above. Off, nothing is
+**Auto Puzzle Solve** (Game settings, off by default) is one setting for these and for the symbols above. Off, nothing is
 rubbed, marked or drawn for you: the pointer comes up there by itself, whatever Virtual stylus says. Move it with the stick, the D-pad or the arrow keys; hold
 A to rub the chart, press A to mark a place on the map. It can be changed in the middle of a puzzle. A finger or the mouse
 does them by hand either way.
