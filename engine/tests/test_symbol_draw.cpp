@@ -55,6 +55,17 @@ int main() {
         }
         CHECK(touched == int(symbol_path(kZ, p.place).size()));
     }
+    {  // Not taken, and the page still up: offered again at once, no frame without either (the pointer would come up).
+        SymbolDrawer d;
+        const SymbolPage p = door(&kZ);
+        for (int i = 0; i < 10; i++) d.step(p, true, false, 0);
+        CHECK(d.step(p, true, true, 0).drawing);
+        for (int i = 0; i < 300; i++) {
+            const auto o = d.step(p, true, false, 0);
+            CHECK(o.drawing || o.offered == &kZ);
+        }
+        CHECK(!d.busy());
+    }
     {  // Nothing they have not been shown, nothing with the setting off: the page is theirs.
         SymbolDrawer d;
         for (int i = 0; i < 20; i++) CHECK(!d.step(door(nullptr), true, true, 0).offered && !d.busy());

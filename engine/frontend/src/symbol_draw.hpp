@@ -92,8 +92,10 @@ public:
         Out o;
         if (!path_.empty()) {
             // (the page closes by itself once the pen lifts; before that something else took it away)
-            if (!allowed || at_ >= path_.size() || (!page.open && path_[at_].on)) return stop(), o;
+            if (!allowed || (!page.open && path_[at_].on)) return stop(), o;
             o.touch = path_[at_++], o.drawing = true;
+            // (the next frame offers it again: one with neither would bring the pointer up, as if the player had asked for it)
+            if (at_ >= path_.size()) stop();
             return o;
         }
         if (!page.open) return settled_ = 0, pick_ = -1, o;

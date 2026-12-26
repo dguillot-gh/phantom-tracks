@@ -2943,7 +2943,7 @@ public:
         if (ok) {  // (the ship's controls start afresh: no tap, lever ask or view touch from before the load)
             boat_.reset(), again_.cancel(), cannon_aim_.reset(), vehicle_.reset(), seq_.cancel(), travel_.cancel(), crane_.reset();
             sphere_.reset();
-            symbol_draw_.reset(), symbol_ = {};
+            symbol_draw_.reset(), symbol_ = {}, script_stylus_ = false, pointer_.put_away();
             cannon_shown_ = false, s_.cannon_active = false;
             on_boat_ = boat_going_ = sea_a_held_ = false;
             if (!load_hd_text_.empty()) ph::hd_text_restore(load_hd_text_);

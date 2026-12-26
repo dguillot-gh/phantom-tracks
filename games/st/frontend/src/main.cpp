@@ -2764,7 +2764,7 @@ public:
             st::hd_text_reset(), st::dialogue::reset(), st::prompt::camera().reset();
             prompt_chooser_.reset(), prompt_ = {};
             shop_sel_.reset(), shop_reset(), menu_sel_.reset(), menu_yield_.reset();
-            symbol_draw_.reset(), symbol_ = {}, stamp_page_ = false;
+            symbol_draw_.reset(), symbol_ = {}, stamp_page_ = symbol_hand_ = false, pointer_.put_away();
             direct_reset(), zelda_.reset(), zelda_out_ = {}, zelda_here_ = false;
             // (the train's controls start afresh, as the ship's: no gear, switch, shot or aim from before the load)
             train_.reset(), cannon_aim_.reset(), vehicle_.reset(), seq_.cancel(), travel_.cancel();
