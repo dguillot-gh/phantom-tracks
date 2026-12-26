@@ -1842,10 +1842,16 @@ public:
             st::touch_objs(1, objs, oseq);
             st::menus::shop_page_exit(touch_mode, objs, pin.back_x, pin.back_y);  // (else the back arrow)
         }
-        // (a door whose symbol A draws: the pointer only when asked for, with the right stick. Any other time as it always was)
-        if (symbol_.offered || symbol_.drawing) {
-            pin.can_summon = pointer_on && symbol_.offered;
-            pin.needed = pin.back_only = false;
+        // A symbol door has no way out but to draw: the pointer is up at once, whatever Virtual stylus says (as in Phantom
+        // Hourglass), with the keyboard alone too unless the mouse was used last. (draw: the A that closed the text before
+        // it draws nothing.) Where A draws the symbol it waits for the right stick.
+        if (symbol_page_) {
+            pin.needed = pointer_on || (buttons_on && !(live ? s_.stylus_used.load() : symbol_hand_));
+            pin.can_summon = pin.back_only = false;
+            pin.draw = pin.no_back = true;
+            if (!symbol_was) pointer_.place(st::symbols::kPlace.cx, st::symbols::kPlace.cy);
+            if (symbol_.offered) pin.can_summon = pin.needed, pin.needed = false;
+            else if (symbol_.drawing) pin.needed = false;
         }
         const ntr::InputMode input_mode = ntr::classify_input_mode(msig);
         if (input_mode != last_input_mode_ && st::pad_debug())
