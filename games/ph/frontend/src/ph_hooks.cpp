@@ -62,13 +62,18 @@ extern "C" void ph_perspective_aspect(NtrCpu* c) {
 // Overlay 0 0x02087070 (Europe 0x020870D0): the camera builds the four side planes of its view (at this + 0x10C) from
 // its field of view (this + 4) and aspect ratio (this + 8, the DS's 4:3), and tests every actor's bounding sphere
 // against them (0x02088014, Europe 0x02088074): NPCs, grass, signs outside the 4:3 view are not drawn. Widescreen
-// gives the camera the wide aspect while it builds its planes, so they take in the whole wide picture; the first test
-// after that gives it back its 4:3 (whatever else the game works out with it is the DS's, and so are its save states).
+// gives the camera the wide aspect while it builds its planes, so they take in the whole wide picture, and its own 4:3 back
+// right after (whatever else the game works out with it is the DS's: the line drawn on a crested door, where no actor is
+// tested; and so are its save states). The test does too: a state from before that was so.
 extern "C" void ph_camera_planes(NtrCpu* c) {
     const uint32_t aspect = g_aspect.load(std::memory_order_relaxed);
     const uint32_t field = c->r[0] + 8u;
     const uint32_t cur = ntr_rd32(c, field);
     if ((cur == 0x1555u || wide_aspect(cur)) && cur != aspect) ntr_wr32(c, field, aspect);
+}
+extern "C" void ph_camera_planes_built(NtrCpu* c, const uint32_t* args) {
+    const uint32_t field = args[0] + 8u;
+    if (wide_aspect(ntr_rd32(c, field))) ntr_wr32(c, field, 0x1555u);
 }
 extern "C" void ph_camera_test(NtrCpu* c) {
     const uint32_t field = c->r[0] + 8u;
@@ -122,6 +127,7 @@ void* find_hook(const char* name) {
         {"ph_perspective_aspect", reinterpret_cast<void*>(&ph_perspective_aspect)},
         {"ph_camera_planes", reinterpret_cast<void*>(&ph_camera_planes)},
         {"ph_camera_test", reinterpret_cast<void*>(&ph_camera_test)},
+        {"ph_camera_planes_built", reinterpret_cast<void*>(&ph_camera_planes_built)},
         {"ph_camera_update", reinterpret_cast<void*>(&ph_camera_update)},
         {"ph_fog_before", reinterpret_cast<void*>(&ph_fog_before)},
         {"ph_fog_after", reinterpret_cast<void*>(&ph_fog_after)},
