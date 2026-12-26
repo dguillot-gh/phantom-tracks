@@ -2068,7 +2068,7 @@ public:
             if (const int play = pending_song_.poll(true); play >= 0) flute_.start_song(play);
             int key = live && !touching ? s_.flute_pipe.load() : -1;
             if (key < 0 && live && !touching) key = pipe_pressed;  // (a tap already over)
-            if (key < 0) pipe_wait_ = false;
+            if (s_.flute_pipe.load() < 0) pipe_wait_ = false;  // (let go, not only while the pen is down)
             const int pipe = pipe_tap_.step(pipe_wait_ ? -1 : key);
             if (touching) {
                 pipe_tap_.reset();
