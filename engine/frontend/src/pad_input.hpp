@@ -117,6 +117,8 @@ extern std::atomic<int> map_x, map_y, map_w, map_h;
 extern std::atomic<int> left_clear;  // the phone's own buttons at the upper left reach this far in (pixels; 0: none shown)
 extern std::atomic<int> top_clear;   // ...and those of the row along the top, at its left end
 extern std::atomic<int> map_dy;      // the minimap is drawn this far up from its place (pixels): a text box is under it
+// The game's own file list as drawn in the Single layout (window pixels; w 0: not up): DsPad's buttons over it step aside.
+extern std::atomic<int> list_x, list_y, list_w, list_h;
 extern std::atomic<bool> map_hidden;  // the game shows no HUD now (a cutscene): the minimap is not drawn
 extern std::atomic<bool> stylus_screen;  // a menu, a map or a conversation: the stylus does everything there (DsPad, Hide in menus)
 extern std::atomic<bool> walking;    // Link walks (no scene, conversation, map, vehicle, or item held ready): the phone's
