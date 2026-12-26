@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "layout.hpp"
+#include "obj_rect.hpp"
 
 namespace ntr {
 
@@ -542,10 +543,79 @@ inline Rect place_message_box(const Rect& picture, int w, int h) {
 // The key hints beside the field's minimap (his single.c, draw_field_hud): "Map" and "Hide" ("Show" when it is off),
 // stacked, `h` high, right-aligned just left of the minimap's top-left corner; with the minimap on the left (the train)
 // left-aligned to its right. Off, they go into the picture's corner instead. Widths `w_map`, `w_hide`.
+// `item`: the equipped item in the top right corner as shown (CornerItem), empty with none there. Off, the hints are
+// just under it, wherever the minimap was dragged to; beside a shown minimap they go under it only if they would be on it.
 struct MiniHintRects {
     Rect map, hide;
 };
-inline MiniHintRects place_mini_hints(const SingleViews& s, bool mini_on, float w_map, float w_hide, float h) {
+
+struct CornerBox {
+    float x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+};
+// The equipped item in the touch screen's top right corner on foot, both games, from the screen's sprites: its icon in its
+// frame, the ammunition's number, and while the item is out the bigger icon with "Put Away" under it. They are the
+// sprites that touch one another from the top edge down, in the corner; other sprites there are not of it.
+inline bool corner_item_box(const std::vector<ObjRect>& objs, CornerBox& out) {
+    constexpr float kLeft = 192.0f, kDown = 90.0f, kGap = 4.0f, kLeast = 24.0f;  // (kLeast: a row of hearts is lower)
+    std::vector<const ObjRect*> left;
+    for (const ObjRect& o : objs)
+        if (o.mode == 0 && o.x0 >= kLeft && o.y1 <= kDown && o.w() <= 32 && o.h() <= 32) left.push_back(&o);
+    bool any = false;
+    CornerBox b{};
+    for (bool grew = true; grew;) {
+        grew = false;
+        for (const ObjRect*& o : left) {
+            if (!o) continue;
+            if (any ? o->x0 > b.x1 + kGap || o->x1 < b.x0 - kGap || o->y0 > b.y1 + kGap || o->y1 < b.y0 - kGap
+                    : o->y0 > 4.0f || o->x1 < 240.0f)
+                continue;
+            if (any) b = {std::min(b.x0, o->x0), std::min(b.y0, o->y0), std::max(b.x1, o->x1), std::max(b.y1, o->y1)};
+            else b = {o->x0, o->y0, o->x1, o->y1};
+            any = grew = true, o = nullptr;
+        }
+    }
+    if (!any || b.y1 < kLeast) return false;
+    out = {b.x0, std::max(b.y0, 0.0f), std::min(b.x1, 256.0f), b.y1};
+    return true;
+}
+
+// ... held steady for what is placed under it: it grows at once, and is smaller or gone only after kHold game frames
+// (the icon bobs while the item is out). DS pixels.
+class CornerItem {
+public:
+    static constexpr int kHold = 30;
+    void reset() { *this = {}; }
+    void frame(const std::vector<ObjRect>& objs) {
+        CornerBox b{};
+        const bool now = corner_item_box(objs, b);
+        if (now && (!on_ || b.y1 >= box_.y1)) {
+            box_ = b, on_ = true, count_ = 0, next_on_ = false;
+            return;
+        }
+        if (!on_) return;
+        if (now && (!next_on_ || b.y1 > next_.y1)) next_ = b, next_on_ = true;
+        if (++count_ < kHold) return;
+        box_ = next_, on_ = next_on_, count_ = 0, next_on_ = false;
+    }
+    bool on() const { return on_; }
+    // Where it is in the window: `screen` the touch screen's place, `extra` its widescreen DS pixels a side, `moves` the
+    // HUD pieces moved out to the edges. Empty: no item.
+    Rect rect(const Rect& screen, int extra, const HudMove* moves = nullptr, int count = 0) const {
+        if (!on_ || screen.w <= 0) return {};
+        const float px = screen.w / (256.0f + 2.0f * float(extra)), py = screen.h / 192.0f;
+        const int cx = int((box_.x0 + box_.x1) / 2), cy = int((box_.y0 + box_.y1) / 2);
+        const float dx = float(move_hud_x(cx, cy, moves, count) - cx + extra);
+        return {screen.x + (box_.x0 + dx) * px, screen.y + box_.y0 * py, (box_.x1 - box_.x0) * px, (box_.y1 - box_.y0) * py};
+    }
+
+private:
+    CornerBox box_{}, next_{};
+    bool on_ = false, next_on_ = false;
+    int count_ = 0;
+};
+
+inline MiniHintRects place_mini_hints(const SingleViews& s, bool mini_on, float w_map, float w_hide, float h,
+                                      const Rect& item = {}) {
     MiniHintRects r;
     const Rect& m = s.mini;
     const Rect& p = s.picture;
@@ -556,8 +626,13 @@ inline MiniHintRects place_mini_hints(const SingleViews& s, bool mini_on, float 
     if (left) x = mini_on ? m.x + m.w + gap : p.x + corner;
     else x = mini_on ? m.x - gap - wmax : p.x + p.w - corner - wmax;
     const float a = left ? x : x + wmax - w_map, b = left ? x : x + wmax - w_hide;
-    r.map = {a, m.y, w_map, h};
-    r.hide = {b, m.y + h + gap, w_hide, h};
+    float y = m.y;
+    if (item.w > 0 && item.h > 0) {
+        const bool on_it = x < item.x + item.w && item.x < x + wmax && y < item.y + item.h && item.y < y + 2 * h + gap;
+        if (on_it || (!mini_on && !left)) y = item.y + item.h + gap;
+    }
+    r.map = {a, y, w_map, h};
+    r.hide = {b, y + h + gap, w_hide, h};
     return r;
 }
 

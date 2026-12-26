@@ -98,6 +98,9 @@ struct Options {
 // Which side the game's own train controls are on, from the touch screen's sprites: -1 left, +1 right, 0 not clear.
 // The lever box is the tall sprite cluster in its band at one edge; the switch is central and the timer is above it.
 int controls_side(const std::vector<ntr::ObjRect>& objs);
+// Whether the lever stands on its side of the picture, from the same sprites: gone while the train is destroyed and in
+// scenes that keep the train's mode.
+bool lever_shown(const std::vector<ntr::ObjRect>& objs, bool left_handed);
 
 // Whether (x, y) (DS pixels) is on one of the train's own touch controls: the lever, the whistle's cord, Route and Menu,
 // and the rail switch's handle while it is up. The mouse works those as the stylus does; anywhere else it is the

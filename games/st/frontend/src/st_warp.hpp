@@ -41,6 +41,9 @@ int current_course();  // -1: none (title, file select)
 int current_map();     // the room
 // The mini-games drawn as one view over both screens: the Whip Race (f_forest3) and the Pirate Hideout.
 constexpr bool joined_minigame(int course) { return course == 56 || course == 59; }
+// The Tower of Spirits' scenes drawn as one view over both screens: the outer stairs (d_main_s), the top (d_main_a), the
+// stairwell (d_main_w) and the boss room behind the outer stairs (b_deago). Its floors have their 3D on one screen.
+constexpr bool joined_tower(int course) { return (course >= 21 && course <= 23) || course == 35; }
 // A touch on its upper screen (y below 0): the point on the touch screen the same way from Link, so that a finger on a
 // pirate aims at him as one near Link does.
 inline void joined_touch(float& x, float& y, float link_x, float link_y) {

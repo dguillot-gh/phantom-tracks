@@ -13,6 +13,7 @@ namespace {
 // (the ship's Menu button and its bar's Cyclone Slate: as the adventure menu's own Cyclone Slate button, main.cpp)
 constexpr int kMenuX = 20, kMenuY = 182, kSlateX = 161, kSlateY = 178;
 constexpr int kOpenFrames = 360, kJudgeFrames = 240, kLeaveFrames = 1200;  // (then the controls go back regardless)
+constexpr int kAgainFrames = 100;
 constexpr int kAwayFrames = 30;  // (after the symbol is taken, before the arrival is looked for)
 constexpr int kStaleFrames = 4;  // (the Slate's object not run for this long: it is not there to be read)
 
@@ -82,7 +83,7 @@ bool FrogTravel::CanFastTravelNow() const { return !*WhyNot(); }
 const char* FrogTravel::WhyNot() const {
     const ph::adventure::Inventory inv = ph::adventure::read(peek_);
     if (!inv.valid || !inv.has(ph::adventure::kCycloneSlate)) return "Requires the Cyclone Slate.";
-    if (!now_.sailing) return now_.battle ? "Not available during this battle." : "Available while sailing.";
+    if (!now_.sailing) return now_.battle ? "Not available during this battle." : "From your ship, out at sea.";
     if (!now_.free || IsWarpInProgress()) return "Not available right now.";
     return "";
 }
@@ -97,13 +98,17 @@ bool FrogTravel::StartWarp(int dest_id) {
     if (!CanFastTravelNow() || !unlocked(dest_id)) return false;
     frog_ = dest_id, tries_ = 0;
     path_ = stroke(frog_);
-    seq_.cancel();
-    if (!now_.bar_up) seq_.tap(kMenuX, kMenuY), seq_.wait(24);
-    seq_.tap(kSlateX, kSlateY, 3);
+    open_slate();
     g_chosen = frog_;
     go(Step::OpenSlate);
     std::fprintf(stderr, "fast travel: to %s\n", ph::adventure::frog_place(frog_));
     return true;
+}
+
+void FrogTravel::open_slate() {
+    seq_.cancel();
+    if (!now_.bar_up) seq_.tap(kMenuX, kMenuY), seq_.wait(24);
+    seq_.tap(kSlateX, kSlateY, 3);
 }
 
 void FrogTravel::go(Step s) { step_ = s, frames_ = 0, at_ = 0; }
@@ -132,6 +137,8 @@ void FrogTravel::TickFrame() {
             touch_ = seq_.resolve({});
             if (!seq_.busy() && state == kSlateReady) go(Step::Draw);
             else if (frames_ > kOpenFrames) fail("the Slate did not open");
+            // (the bar was on its way in or out as the trip began, and the taps went wrong: again, by what is there now)
+            else if (!seq_.busy() && state <= kSlateClosed && frames_ % kAgainFrames == 0) open_slate();
             break;
         case Step::Draw:
             // (a point a frame: the game keeps each one it sees)
