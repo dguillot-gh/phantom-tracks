@@ -7,6 +7,7 @@
 // - StatusUpdate(CLIENT_GOAL) on victory
 // - DataPackage cache & APWorldMap loading for tloz_ph / tloz_st
 // - APSession safe item delivery queue, sidecar persistence, RA Hardcore gating, and UI state
+#undef NDEBUG  // (a Release test must still run the assertions)
 #include <cassert>
 #include <cstdio>
 #include <filesystem>
