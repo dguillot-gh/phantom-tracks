@@ -1,0 +1,386 @@
+#include "ap_session.hpp"
+
+#include "ap_json.hpp"
+
+#include <cctype>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+
+namespace ntr::ap {
+
+namespace fs = std::filesystem;
+
+namespace {
+
+std::string sanitize_key(const std::string& s) {
+    std::string out;
+    out.reserve(s.size());
+    for (unsigned char c : s) {
+        if (std::isalnum(c) || c == '-' || c == '_') {
+            out.push_back(static_cast<char>(c));
+        } else {
+            out.push_back('_');
+        }
+    }
+    return out.empty() ? "default" : out;
+}
+
+bool write_file_atomic(const fs::path& path, const std::string& content) {
+    std::error_code ec;
+    fs::create_directories(path.parent_path(), ec);
+    fs::path tmp = path;
+    tmp += ".tmp";
+    {
+        std::ofstream ofs(tmp, std::ios::binary | std::ios::trunc);
+        if (!ofs) return false;
+        ofs.write(content.data(), static_cast<std::streamsize>(content.size()));
+        if (!ofs.good()) return false;
+    }
+    fs::rename(tmp, path, ec);
+    if (ec) {
+        fs::remove(tmp, ec);
+        return false;
+    }
+    return true;
+}
+
+}  // namespace
+
+APSession::APSession(APClient& client, APWorldMap& world_map, IGameStateAdapter* adapter)
+    : client_(client), world_map_(world_map), adapter_(adapter) {
+    if (adapter_) {
+        adapter_->register_check_intercept(
+            [this](const RandoLocationId& id) { on_local_check_completed(id); });
+    }
+}
+
+void APSession::set_adapter(IGameStateAdapter* adapter) {
+    adapter_ = adapter;
+    if (adapter_) {
+        adapter_->register_check_intercept(
+            [this](const RandoLocationId& id) { on_local_check_completed(id); });
+    }
+}
+
+void APSession::set_toast_callback(ToastCallback cb) {
+    toast_cb_ = std::move(cb);
+}
+
+void APSession::set_print_callback(std::function<void(const APPrintMessage&)> cb) {
+    print_cb_ = std::move(cb);
+}
+
+void APSession::start(const APSessionConfig& config) {
+    config_ = config;
+    if (config_.client.game_name.empty()) {
+        config_.client.game_name = world_map_.ap_game_name();
+    }
+    datapackage_cache_.set_cache_dir(config_.datapackage_dir);
+    death_link_enabled_ = config_.death_link_enabled || config_.client.death_link;
+    config_.client.death_link = death_link_enabled_;
+
+    active_ = true;
+    suppress_next_local_death_ = false;
+    last_stage_sent_.clear();
+    pending_items_.clear();
+    slot_data_ = {};
+    sidecar_ = {};
+    sidecar_.slot_name = config_.client.slot_name;
+    world_map_.reset_progressive_tiers();
+
+    client_.connect(config_.client);
+    push_toast("Archipelago: connecting to " + config_.client.server_address);
+}
+
+void APSession::stop() {
+    if (active_) {
+        save_sidecar();
+    }
+    active_ = false;
+    client_.disconnect();
+    push_toast("Archipelago: disconnected");
+}
+
+void APSession::tick() {
+    if (!active_) return;
+
+    // 1. Drain inbound protocol events without blocking the emulation loop.
+    auto events = client_.poll();
+    for (const auto& ev : events) {
+        handle_event(ev);
+    }
+
+    // 2. Deliver at most one buffered item per frame when the game state is safe.
+    deliver_one_pending_item();
+
+    if (!adapter_) return;
+
+    // 3. Outbound DeathLink detection (skip echo caused by remote DeathLink).
+    if (adapter_->consume_local_death_event()) {
+        if (suppress_next_local_death_) {
+            suppress_next_local_death_ = false;
+        } else if (death_link_enabled_ && client_.is_connected()) {
+            const std::string source = config_.client.slot_name.empty()
+                                           ? "Player"
+                                           : config_.client.slot_name;
+            client_.send_death_link(source, source + " ran out of hearts");
+            push_toast("DeathLink sent!");
+        }
+    }
+
+    // 4. Victory detection -> automatic StatusUpdate(CLIENT_GOAL).
+    if (!sidecar_.goal_sent && client_.is_connected() && adapter_->is_goal_completed()) {
+        sidecar_.goal_sent = true;
+        client_.send_status_update(APClientStatus::Goal);
+        save_sidecar();
+        push_toast("Goal completed! Sent CLIENT_GOAL to Archipelago.");
+    }
+
+    // 5. PopTracker auto-tracking stage sync.
+    if (client_.is_connected()) {
+        sync_poptracker_stage();
+    }
+}
+
+void APSession::on_local_check_completed(const RandoLocationId& location_id) {
+    if (!active_) return;
+    const MappedLocation* loc = world_map_.find_location_by_rando_id(location_id);
+    if (!loc) return;
+    if (sidecar_.sent_locations.count(loc->ap_id) > 0) return;
+
+    sidecar_.sent_locations.insert(loc->ap_id);
+    client_.send_location_checks({loc->ap_id});
+    if (loc->is_goal && !sidecar_.goal_sent) {
+        sidecar_.goal_sent = true;
+        client_.send_status_update(APClientStatus::Goal);
+    }
+    sync_poptracker_checked_locations();
+    save_sidecar();
+}
+
+void APSession::send_chat(const std::string& text) {
+    if (!active_ || text.empty()) return;
+    client_.send_say(text);
+}
+
+void APSession::set_death_link_enabled(bool enabled) {
+    death_link_enabled_ = enabled;
+    config_.death_link_enabled = enabled;
+    config_.client.death_link = enabled;
+}
+
+void APSession::handle_event(const APClientEvent& ev) {
+    switch (ev.kind) {
+        case APEventKind::RoomInfoReceived: {
+            room_checksums_ = ev.room_info.datapackage_checksums;
+            if (!ev.room_info.seed_name.empty()) {
+                load_sidecar(ev.room_info.seed_name, config_.client.slot_name);
+                client_.set_last_received_index(sidecar_.last_received_index);
+            }
+            // Request DataPackage only for games missing from the local cache.
+            std::vector<std::string> missing_games;
+            for (const auto& [game, checksum] : room_checksums_) {
+                if (!datapackage_cache_.has_game(game, checksum)) {
+                    missing_games.push_back(game);
+                }
+            }
+            if (!missing_games.empty()) {
+                client_.request_data_package(missing_games);
+            }
+            break;
+        }
+        case APEventKind::Connected: {
+            slot_data_ = ev.slot_data;
+            if (slot_data_.death_link) {
+                death_link_enabled_ = true;
+            }
+            if (!slot_data_.seed_name.empty()) {
+                load_sidecar(slot_data_.seed_name, slot_data_.slot_name);
+                client_.set_last_received_index(sidecar_.last_received_index);
+            }
+            client_.send_status_update(APClientStatus::Playing);
+            // Re-send any checked locations in case of reconnect.
+            if (!sidecar_.sent_locations.empty()) {
+                std::vector<int64_t> ids(sidecar_.sent_locations.begin(),
+                                         sidecar_.sent_locations.end());
+                client_.send_location_checks(ids);
+            }
+            sync_poptracker_checked_locations();
+            push_toast("Archipelago: connected as " + slot_data_.slot_name);
+            break;
+        }
+        case APEventKind::ConnectionRefused: {
+            std::string reason = "Connection refused";
+            if (!ev.refuse_reasons.empty()) {
+                reason += ": " + ev.refuse_reasons.front();
+            }
+            push_toast(reason);
+            break;
+        }
+        case APEventKind::ReceivedItems: {
+            for (const auto& item : ev.received_items) {
+                if (item.index < sidecar_.last_received_index) continue;
+                pending_items_.push_back(item);
+            }
+            break;
+        }
+        case APEventKind::PrintMessage: {
+            push_log(ev.print_message);
+            break;
+        }
+        case APEventKind::DeathLinkReceived: {
+            if (!death_link_enabled_) break;
+            if (ev.death_link.source == config_.client.slot_name) break;
+            std::string msg = "DeathLink from " + ev.death_link.source;
+            if (!ev.death_link.cause.empty()) msg += ": " + ev.death_link.cause;
+            push_toast(msg);
+            if (adapter_) {
+                suppress_next_local_death_ = true;
+                adapter_->trigger_remote_death(ev.death_link.source, ev.death_link.cause);
+            }
+            break;
+        }
+        case APEventKind::DataPackageReceived: {
+            datapackage_cache_.ingest_datapackage_json(ev.datapackage_json, room_checksums_);
+            break;
+        }
+        case APEventKind::Error: {
+            push_toast("Archipelago error: " + ev.message);
+            break;
+        }
+        case APEventKind::StateChanged:
+        case APEventKind::DataStorageRetrieved:
+            break;
+    }
+}
+
+void APSession::deliver_one_pending_item() {
+    if (pending_items_.empty()) return;
+    if (adapter_ && !adapter_->is_safe_to_grant_item()) return;
+
+    APReceivedItem next = std::move(pending_items_.front());
+    pending_items_.pop_front();
+
+    if (next.index < sidecar_.last_received_index) return;
+
+    const MappedItem* mapped = world_map_.find_item_by_ap_id(next.item.item_id);
+    std::string display_name = mapped ? mapped->name : next.item_name;
+    if (display_name.empty()) {
+        display_name = datapackage_cache_.item_name(config_.client.game_name, next.item.item_id);
+    }
+    if (display_name.empty()) {
+        display_name = "Item #" + std::to_string(next.item.item_id);
+    }
+
+    if (mapped && adapter_) {
+        int32_t tier = 1;
+        if (mapped->kind == "progressive") {
+            tier = world_map_.advance_progressive_tier(mapped->rando_id);
+        }
+        if (!adapter_->grant_item(mapped->rando_id, tier)) {
+            // Re-queue at front to retry on the next safe frame tick.
+            pending_items_.push_front(std::move(next));
+            return;
+        }
+    }
+
+    if (next.index + 1 > sidecar_.last_received_index) {
+        sidecar_.last_received_index = next.index + 1;
+        client_.set_last_received_index(sidecar_.last_received_index);
+    }
+    save_sidecar();
+
+    const std::string sender = next.sender_name.empty() ? "Multiworld" : next.sender_name;
+    push_toast("Received " + display_name + " from " + sender);
+}
+
+void APSession::push_toast(const std::string& msg) {
+    last_toast_ = msg;
+    if (toast_cb_) toast_cb_(msg);
+}
+
+void APSession::push_log(const APPrintMessage& msg) {
+    message_log_.push_back(msg);
+    while (message_log_.size() > kMaxLogEntries) {
+        message_log_.pop_front();
+    }
+    if (print_cb_) print_cb_(msg);
+}
+
+void APSession::sync_poptracker_stage() {
+    if (!adapter_) return;
+    const auto& keys = world_map_.poptracker_keys();
+    if (keys.current_stage_key.empty()) return;
+    const std::string stage = adapter_->current_stage_id();
+    if (stage.empty() || stage == last_stage_sent_) return;
+    last_stage_sent_ = stage;
+    client_.send_data_storage_set(keys.current_stage_key, json_quote_string(stage));
+}
+
+void APSession::sync_poptracker_checked_locations() {
+    const auto& keys = world_map_.poptracker_keys();
+    if (keys.checked_locations_key.empty()) return;
+    JsonValue arr = JsonValue::make_array();
+    for (int64_t id : sidecar_.sent_locations) {
+        arr.arr_val.push_back(JsonValue::make_int(id));
+    }
+    client_.send_data_storage_set(keys.checked_locations_key, json_stringify(arr));
+}
+
+std::string APSession::sidecar_file_path(const std::string& dir,
+                                         const std::string& seed_name,
+                                         const std::string& slot_name) {
+    if (dir.empty()) return {};
+    fs::path p(dir);
+    p /= "ap_" + sanitize_key(seed_name) + "_" + sanitize_key(slot_name) + ".json";
+    return p.string();
+}
+
+bool APSession::load_sidecar(const std::string& seed_name, const std::string& slot_name) {
+    sidecar_.seed_name = seed_name;
+    sidecar_.slot_name = slot_name;
+    if (config_.sidecar_dir.empty()) return false;
+
+    const std::string path = sidecar_file_path(config_.sidecar_dir, seed_name, slot_name);
+    std::ifstream ifs(path, std::ios::binary);
+    if (!ifs) return false;
+    std::ostringstream oss;
+    oss << ifs.rdbuf();
+
+    JsonValue root;
+    if (!json_parse(oss.str(), root) || !root.is_object()) return false;
+
+    if (const auto* idx = root.find("last_received_index")) {
+        sidecar_.last_received_index = static_cast<int32_t>(idx->as_int(0));
+    }
+    if (const auto* gs = root.find("goal_sent")) {
+        sidecar_.goal_sent = gs->as_bool(false);
+    }
+    if (const auto* locs = root.find("sent_locations"); locs && locs->is_array()) {
+        for (const auto& v : locs->arr_val) {
+            if (v.is_int()) sidecar_.sent_locations.insert(v.as_int());
+        }
+    }
+    return true;
+}
+
+bool APSession::save_sidecar() const {
+    if (config_.sidecar_dir.empty() || sidecar_.seed_name.empty()) return false;
+    const std::string path = sidecar_file_path(config_.sidecar_dir,
+                                               sidecar_.seed_name,
+                                               sidecar_.slot_name);
+    JsonValue obj = JsonValue::make_object();
+    obj["seed_name"] = JsonValue::make_string(sidecar_.seed_name);
+    obj["slot_name"] = JsonValue::make_string(sidecar_.slot_name);
+    obj["last_received_index"] = JsonValue::make_int(sidecar_.last_received_index);
+    obj["goal_sent"] = JsonValue::make_bool(sidecar_.goal_sent);
+    JsonValue arr = JsonValue::make_array();
+    for (int64_t id : sidecar_.sent_locations) {
+        arr.arr_val.push_back(JsonValue::make_int(id));
+    }
+    obj["sent_locations"] = std::move(arr);
+    return write_file_atomic(path, json_stringify(obj));
+}
+
+}  // namespace ntr::ap
