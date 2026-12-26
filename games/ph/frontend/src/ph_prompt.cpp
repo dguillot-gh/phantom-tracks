@@ -43,6 +43,10 @@ Verb actor_verb(uint32_t type, uint32_t category, float& head) {
     }
 }
 
+// The chests two units wide: a dungeon's big one (the Temple of Courage's Bow) and the one a boss leaves.
+constexpr int kBigChest = 90, kBossChest = 91;
+bool wide_chest(int map_type) { return map_type == kBigChest || map_type == kBossChest; }
+
 constexpr int kPost = 25;  // (a post's map object type; the ones by Gleeok are 144)
 
 float verb_reach(Verb v) {
@@ -92,8 +96,8 @@ Verb map_verb(int type, uint32_t state) {
     case 2: case 3: case 14: case 53: return Verb::Lift;  // rock, pots, barrel (type 1 is grass: cut, not lifted)
     case 10: return state == 8 ? Verb::None : Verb::Open;  // a treasure chest (3 while closed, 8 once opened)
     case 36: return state == 2 ? Verb::Lift : Verb::None;  // a bomb flower with its bomb grown (0 once picked)
-    case 91: return state == 3 ? Verb::Open : Verb::None;  // the big chest a boss leaves, closed (8 once opened;
-                                                            // still rising, or opened, gets nothing)
+    case kBigChest: case kBossChest:
+        return state == 3 ? Verb::Open : Verb::None;  // closed (8 once opened; still rising, or opened, gets nothing)
     case 115: return Verb::Read;                       // a book open on a desk in a house
     case 6: return state == 1 ? Verb::Blow : Verb::None;   // a candle, burning
     case 18: return state != 2 ? Verb::Blow : Verb::None;  // a windmill not yet set turning for good
@@ -302,7 +306,8 @@ Choice choose(const Peek& peek, const mapobj::Typer& types, float px, float py, 
         if (c.map_type == 115 && (c.y - py < -0.3f || c.y - py > 1.4f)) return;
         float d, cosine;
         place(c.x, c.z, d, cosine);
-        if (d > verb_reach(c.verb)) return;
+        // (Link stands further from a wide chest's middle than from a small one's)
+        if (d > verb_reach(c.verb) + (wide_chest(c.map_type) ? 1.0f : 0.0f)) return;
         if (cosine < 0.25f && d > 0.9f) return;  // behind or beside (unless touching)
         c.score = ntr::prompt::ahead_score(d, cosine);
         if (c.verb == Verb::Attack) c.score += 0.6f;  // talking or lifting beats a nearby enemy
@@ -354,7 +359,7 @@ Choice choose(const Peek& peek, const mapobj::Typer& types, float px, float py, 
             if (c.verb == Verb::None) continue;
             c.x = q12(peek(o + 0x18)), c.y = q12(peek(o + 0x1C)), c.z = q12(peek(o + 0x20));
             c.head = c.verb == Verb::Read ? 1.3f : c.verb == Verb::Open ? 1.1f : c.verb == Verb::Blow ? 1.9f : c.verb == Verb::Climb ? 1.4f : 0.9f;
-            if (mt == 91) c.head = 1.6f;  // (twice a chest's size)
+            if (wide_chest(mt)) c.head = 1.6f;  // (twice a chest's size)
             if (mt == 115) {
                 // The book is drawn on its desk (type 51), not where its object stands (beside the desk, by the
                 // stool): in Molida's hideaway the prompt floated over the stool. It goes on the nearest desk's top

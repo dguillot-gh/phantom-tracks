@@ -334,7 +334,7 @@ static void test_desk_book() {
 // The v0.9.7 prompt gaps: a grown bomb flower, the closed boss chest, a desk book, and no Grab for a block
 // Link is standing on. One made-up object at a time, in front of Link at height `y`.
 static void test_prompt_gaps() {
-    const auto shown_map = [](int type, uint32_t state, float y) {
+    const auto shown_map = [](int type, uint32_t state, float y, float z = 1.0f) {
         Mem m;
         camera(m), link(m);
         const uint32_t mm = 0x02220000, c = 0x02221000;
@@ -345,7 +345,7 @@ static void test_prompt_gaps() {
         const uint32_t mgr = 0x02210000, arr = 0x02210100, o = 0x02211000;
         m.set32(mapobj::kObjManager, mgr), m.set32(mgr + 0xC, arr), m.set32(mgr + 0x10, 1), m.set32(arr, o);
         m.set32(o, 0x02050010), m.set32(o + 8, state), m.set8(o + 0x14, 3), m.set8(o + 0x15, 4);
-        m.setf(o + 0x18, 0), m.setf(o + 0x1C, y), m.setf(o + 0x20, 1.0f);
+        m.setf(o + 0x18, 0), m.setf(o + 0x1C, y), m.setf(o + 0x20, z);
         mapobj::Library lib;
         lib["isle_main"].push_back({1, {{uint8_t(type), 3, 4}}});
         mapobj::Typer types(&lib);
@@ -361,6 +361,11 @@ static void test_prompt_gaps() {
     // the big chest a boss leaves: Open only while closed, not opened or still on its way in
     CHECK(shown_map(91, 3, 0).verb == prompt::Verb::Open && shown_map(91, 3, 0).map_type == 91);
     CHECK(!shown_map(91, 8, 0).on && !shown_map(91, 0, 0).on);
+    // a dungeon's big chest (the Temple of Courage's Bow): the same; two units wide, so its middle is further off
+    CHECK(shown_map(90, 3, 0).verb == prompt::Verb::Open && shown_map(90, 3, 0).map_type == 90);
+    CHECK(!shown_map(90, 8, 0).on && !shown_map(90, 0, 0).on);
+    CHECK(shown_map(90, 3, 0, 2.8f).on && shown_map(91, 3, 0, 2.8f).on && !shown_map(90, 3, 0, 3.2f).on);
+    CHECK(shown_map(10, 3, 0, 1.9f).on && !shown_map(10, 3, 0, 2.8f).on);
     // a book on a desk, above the floor: Read there, nothing well above or below Link
     CHECK(shown_map(115, 0, 1.0f).verb == prompt::Verb::Read && shown_map(115, 0, 1.0f).on);
     CHECK(!shown_map(115, 0, 1.5f).on && !shown_map(115, 0, -0.4f).on);
