@@ -1932,7 +1932,8 @@ public:
             if (!flute || touching) flute_back_ = 0;
             else if (--flute_back_ < 4) touching = true, tx = st::actions::Pointer::kBackX, ty = st::actions::Pointer::kBackY;
         }
-        if (flute && ((held | pressed) & (ntr::KeyL | ntr::KeyR | ntr::KeyX))) blow = true;  // (R3 blows anywhere: the main loop)
+        // (also before the stick has woken the pointer; R3 blows anywhere: the main loop)
+        if (flute_active && ((held | pressed) & (ntr::KeyL | ntr::KeyR | ntr::KeyX))) blow = true;
         if (!flute_active) {
             blow_tap_.reset(), blow_wait_ = true, blow_note_ = false;
             st::set_flute_breath(st::Breath::None);
