@@ -3734,7 +3734,8 @@ private:
             else layer_req_.stop(*rt_);
         }
         halves_joined_ = dual_3d_ && !two_displays && !seam && !far_view && v.top_shown && v.bottom_shown &&
-                         (!single || single_.scene == ntr::SingleScene::Stitched);
+                         (!single || single_.scene == ntr::SingleScene::Stitched) &&
+                         ntr::halves_wait_ph(ph::warp::course_name(ph::warp::current_course()));
         gl_->begin(w, h);
         gl_->set_screen_filter(
             ntr::ScreenFilter(std::clamp(view.screen_filter, 0, ntr::kScreenFilterCount - 1)),
@@ -4421,7 +4422,7 @@ private:
 
     // The Single screen layout: this frame's scene and places, and whether a message halts the game (its words shown
     // as subtitles while the minimap is away).
-    bool halves_joined_ = false;  // the last frame showed 3D on both screens as its two halves, joined
+    bool halves_joined_ = false;  // the last frame showed 3D as its two halves, joined, in a fight where they wait
     ntr::SingleScene single_scene_ = ntr::SingleScene::Field;
     ntr::SingleViews single_;
     ntr::LayerWants layer_want_;     // the layer renders this frame's scene wants next (single_layers.hpp)
