@@ -3,8 +3,8 @@
 //
 // At start the sprite program draws a sheet of known sprites from a texture whose colours are its own coordinates, so
 // each pixel read back says which texel the driver took; the CPU works out the right one. The same is done with other
-// spellings of the same shader ("variants"), and the game is drawn with the first variant that is right: the
-// original wherever it works. The log names what came out wrong, with the matrix fitted to it. Later, a few times
+// spellings of the same shader ("variants"), and the game is drawn with the fix meant for every GPU (5, the fragment
+// shader reads nothing of a sprite from the uniform buffer), or another variant that is right if that one is not. The log names what came out wrong, with the matrix fitted to it. Later, a few times
 // while playing, the game's own sprites are drawn with every variant and the pictures compared.
 // PT_GL2D_TEST: 0 or unset automatic, 1 the original always, 2.. variant N-1 always. PT_GL2D_FAULT=1 (tests): breaks the
 // original on purpose, the way the reporters' driver does.
@@ -340,17 +340,20 @@ static void ph282_init(GLuint& shader, GLint& transLoc)
     glBindBuffer(GL_UNIFORM_BUFFER, ph282.mosUbo);
     glBufferData(GL_UNIFORM_BUFFER, sizeof(mos), mos, GL_STREAM_DRAW);
 
-    int first = -1;
+    bool right[kPhVariants] = {};
     for (int v = 0; complete && v < kPhVariants; v++)
     {
         if (!ph282.prog[v]) { Log(LogLevel::Info, "GL2D check: %d %s: DOES NOT COMPILE\n", v, kPhVariantName[v]); continue; }
         std::string why;
         const int bad = ph282_sheet(ph282.prog[v], cfg, 64, ph282.ubo, ph282.mosUbo, mos, why);
         Log(LogLevel::Info, "GL2D check: %d %s: %s, %d of 64 known sprites wrong%s\n", v, kPhVariantName[v], bad ? "WRONG" : "right", bad, why.c_str());
-        if (!bad && first < 0) first = v;
+        right[v] = !bad;
     }
+    // (5 is the fix meant for every GPU, so it is the one to try; the others only where it is not right)
+    int first = -1;
+    for (int v : {5, 6, 7, 1, 3, 4, 2, 0}) if (first < 0 && right[v]) first = v;
     const int mode = ph282_env("PT_GL2D_TEST");
-    ph282.chosen = mode >= 1 && mode <= kPhVariants && ph282.prog[mode - 1] ? mode - 1 : first >= 0 ? first : 0;
+    ph282.chosen = mode >= 1 && mode <= kPhVariants && ph282.prog[mode - 1] ? mode - 1 : first >= 0 ? first : 5;
     if (!ph282.prog[ph282.chosen]) { ph282.chosen = 0; ph282.prog[0] = shader; }
     Log(LogLevel::Info, "GL2D check: the game's sprites are drawn with %d %s (%s)%s, gl error 0x%x\n", ph282.chosen, kPhVariantName[ph282.chosen],
         mode ? "set by hand" : "chosen", complete ? "" : ", NO FRAMEBUFFER", glGetError());
