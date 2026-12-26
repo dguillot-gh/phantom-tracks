@@ -106,6 +106,17 @@ final class MenuRows {
                         + "live (the game still gets no buttons).", false, BOTH_GAMES, "");
         add("game.master_volume", GAME, "AUDIO", "Master volume", CHOICE,
                 "Overall game audio level (0% mutes sound; 100% is the DS's own level).");
+        add("theater.open", GAME, "THEATER", "Theater Mode", ACTION,
+                "Replay unlocked cutscenes in an isolated sandbox without touching your real save. "
+                        + "Pauses RetroAchievements Hardcore mode while active.");
+        add("theater.cinematic", GAME, "", "Cinematic preset", TOGGLE,
+                "Use widescreen/single-screen framing, texture upscaling, post-FX, and remastered audio "
+                        + "during Theater playback without changing normal gameplay settings.");
+        add("theater.auto_dialogue", GAME, "", "Auto-dialogue speed", CHOICE,
+                "Automatically advance cutscene text and canonical dialogue choices at a readable pace. "
+                        + "Manual turns auto-advance off.");
+        add("theater.unlock_all", GAME, "", "Unlock all cutscenes", TOGGLE,
+                "Show and unlock every Theater cutscene immediately (may contain spoilers). Off by default.");
         add("ship.controls", GAME, MAIN, "SHIP", "Ship controller controls", TOGGLE,
                 "At sea the buttons under Ship buttons (Controls, Gamepad buttons) go and stop, jump, fire the cannon "
                         + "and open the sea chart; the triggers go and stop too, the left stick moves the crosshair, the "
