@@ -15,7 +15,12 @@ View view(const IFastTravelAdapter& game) {
     return v;
 }
 
-Box panel_box(int panel) { return {panel % 2 ? 324 : 28, panel / 2 ? 171 : 44, 288, 123}; }
+Box panel_box(const View& v, int panel) {
+    const int last = v.places.empty() ? -1 : panel_of(v, int(v.places.size()) - 1);
+    if (last == 0) return panel ? Box{} : Box{176, 107, 288, 123};
+    if (last > 0 && panel > last) return {};
+    return {panel % 2 ? 324 : 28, panel / 2 ? 171 : 44, 288, 123};
+}
 
 namespace {
 // The place's panel, and how many of its region come before it.
@@ -45,7 +50,7 @@ const char* panel_title(const View& v, int panel) {
 Box row_box(const View& v, int row) {
     int panel = 0, line = 0;
     if (!find(v, row, panel, line)) return {};
-    const Box p = panel_box(panel);
+    const Box p = panel_box(v, panel);
     return {p.x + 10, p.y + 23 + line * 18, p.w - 20, 17};
 }
 
@@ -79,6 +84,8 @@ int move(const View& v, int row, int dir) {
 
 int first_row(const View& v) {
     for (int i = 0; i < int(v.places.size()); i++)
+        if (v.marked >= 0 && v.places[size_t(i)].id == v.marked) return i;
+    for (int i = 0; i < int(v.places.size()); i++)
         if (v.places[size_t(i)].unlocked) return i;
     return 0;
 }
@@ -91,7 +98,7 @@ std::string line(const View& v, int row) {
     if (!v.can) return v.why;
     if (row < 0 || row >= int(v.places.size())) return "";
     if (!v.places[size_t(row)].unlocked) return v.locked_hint;
-    return std::string("Travel to ") + v.places[size_t(row)].name;
+    return std::string(v.go) + v.places[size_t(row)].name;
 }
 
 }  // namespace ntr::travel

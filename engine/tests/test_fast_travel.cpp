@@ -42,7 +42,7 @@ int main() {
     CHECK(!std::strcmp(panel_title(v, 2), "C") && !*panel_title(v, 4));
     // Each row in its panel, none over another, and a tap in it finds it.
     for (int i = 0; i < 6; i++) {
-        const Box b = row_box(v, i), p = panel_box(panels[i]);
+        const Box b = row_box(v, i), p = panel_box(v, panels[i]);
         CHECK(b.x >= p.x && b.x + b.w <= p.x + p.w && b.y >= p.y && b.y + b.h <= p.y + p.h);
         CHECK(row_at(v, b.x + 3, b.y + 3) == i);
         for (int k = 0; k < i; k++) CHECK(row_box(v, k).x != b.x || row_box(v, k).y + row_box(v, k).h <= b.y);
@@ -51,7 +51,9 @@ int main() {
     // (a full panel fits, too)
     View full;
     for (int i = 0; i < kRowsInPanel; i++) full.places.push_back({i, "X", "X", true});
-    CHECK(row_box(full, kRowsInPanel - 1).y + row_box(full, kRowsInPanel - 1).h <= panel_box(0).y + panel_box(0).h);
+    CHECK(row_box(full, kRowsInPanel - 1).y + row_box(full, kRowsInPanel - 1).h <= panel_box(full, 0).y + panel_box(full, 0).h);
+    // One region: its panel in the middle, and no other.
+    CHECK(panel_box(full, 0).x * 2 + panel_box(full, 0).w == 640 && panel_box(full, 1).w == 0 && panel_box(v, 3).w > 0);
     // The cursor: down and up a column and round it, across to the nearest row.
     CHECK(move(v, 0, 2) == 1 && move(v, 1, 2) == 3 && move(v, 4, 2) == 0 && move(v, 0, 1) == 4);
     CHECK(move(v, 1, 4) == 2 && move(v, 2, 3) == 0 && move(v, 4, 4) == 5 && move(v, 5, 2) == 2);

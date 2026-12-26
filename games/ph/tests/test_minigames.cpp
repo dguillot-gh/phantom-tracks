@@ -231,6 +231,17 @@ void test_floors() {
     // A player's temple_floors.txt: B1 first; the crest room only until the halfway room is known.
     CHECK((ph::temple::picker_choices({{0, 0}, {1, 0}, {3, 0}, {8, 0}}) == std::vector<int>{-1, 3, 8}));
     CHECK((ph::temple::picker_choices({{1, 0}, {8, 0}, {9, 0}, {13, 0}, {200, 0}}) == std::vector<int>{-1, 9, 13}));
+    // The Fast Travel tab in the hall: the floors reached, each with a row of its own, the one chosen marked.
+    std::map<int, int> all;
+    for (int m = 0; m <= ph::temple::kLastMap; m++) all[m] = 0;
+    const std::vector<int> every = ph::temple::picker_choices(all);
+    const ntr::travel::View v = ph::temple::floor_view(every, 10);
+    CHECK(v.can && v.places.size() == every.size() && v.places[0].id == 1 && std::string(v.places[0].name) == "B1");
+    for (int i = 0; i < int(v.places.size()); i++) CHECK(ntr::travel::row_box(v, i).w > 0 && ntr::travel::usable(v, i));
+    CHECK(v.places[size_t(ntr::travel::first_row(v))].id == 10);
+    CHECK(ntr::travel::line(v, 0) == "1F stairs lead to B1" && std::string(v.verb) == "Choose");
+    const ntr::travel::View few = ph::temple::floor_view({-1, 2}, -1);
+    CHECK(few.marked == 1 && few.places.size() == 2 && ntr::travel::first_row(few) == 0);
 }
 // Where the quick wheel and the Adventure menu stay closed.
 void test_menus_closed() {

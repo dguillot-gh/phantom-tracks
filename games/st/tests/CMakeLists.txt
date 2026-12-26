@@ -351,7 +351,7 @@ target_include_directories(test_st_showcase PRIVATE ${NTR_GAME_DIR}/frontend/src
 add_test(NAME st_showcase COMMAND test_st_showcase)
 
 # Fast travel by the Warp Gates (frontend/src/st_fast_travel.hpp).
-add_executable(test_st_fast_travel test_st_fast_travel.cpp ${NTR_GAME_DIR}/frontend/src/st_fast_travel.cpp
+add_executable(test_st_fast_travel test_st_fast_travel.cpp ${NTR_GAME_DIR}/frontend/src/st_fast_travel.cpp ${NTR_GAME_DIR}/frontend/src/st_tower.cpp
                                    ${NTR_GAME_DIR}/frontend/src/st_showcase.cpp ${NTR_GAME_DIR}/frontend/src/st_scenes.cpp
                                    ${NTR_ENGINE_DIR}/frontend/src/fast_travel.cpp)
 target_include_directories(test_st_fast_travel PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src

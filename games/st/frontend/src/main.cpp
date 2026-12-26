@@ -110,6 +110,7 @@
 #define ST_DATA_NAME "SpiritTracks"
 #endif
 #include "st_fast_travel.hpp"
+#include "st_tower.hpp"
 #include "st_stick.hpp"
 #include "st_freecam.hpp"
 #include "st_hooks.hpp"
@@ -1212,15 +1213,32 @@ public:
         }
         bool pad_up_down = pad_up && !last_pad_up_;  // (going down)
         last_pad_up_ = pad_up;
-        const bool adv_key = live && s_.adventure_key.load(), adv_key_down = adv_key && !last_adv_key_;
+        const bool adv_key = live && s_.adventure_key.load();
+        const bool adv_key_down = adv_key && !last_adv_key_ && !travel_.IsWarpInProgress();
         last_adv_key_ = adv_key;
         // A touch sequence in progress (touch_seq.hpp: the vehicle controls' taps and drags) comes first: nothing else
         // touches the screen until it ends, so a finger or the pointer cannot break a drag half way.
         // Fast travel (st_fast_travel.hpp) keeps them off it too, until the train is out of the gate chosen.
         travel_.TickFrame();
         const bool travelling = travel_.IsWarpInProgress();
+        // (the train's Menu bar in the way of the trip: closed by its own Menu button)
+        if (!travelling) trip_tap_ = 0;
+        else if (travel_.wants_bar_closed()) trip_tap_ = 3;
+        const ntr::TouchPoint trip_touch = trip_tap_ > 0 ? st::menus::menu_button(s_.left_handed.load()) : ntr::TouchPoint{};
+        if (trip_tap_ > 0) trip_tap_--;
         const bool seq_busy = seq_.busy() || travelling;
-        const ntr::TouchPoint seq_touch = travelling ? ntr::TouchPoint{} : seq_.resolve({});
+        const ntr::TouchPoint seq_touch = travelling ? trip_touch : seq_.resolve({});
+        // Nothing of the player's gets past here on the way: neither to the game nor to a menu, and what is still down
+        // as the trip ends is not the game's until it is let go.
+        if (travelling) {
+            showcase_hold_back_.add(held | pressed);
+            held = held_buttons = pressed = pad_dpad = 0;
+            pad_up = pad_up_down = blow = blow_sample = shout = false;
+            s_.single_peek = false;
+        } else if (was_travelling_) {
+            showcase_touch_eaten_ = touching;
+        }
+        was_travelling_ = travelling;
         if (seq_busy) touching = seq_touch.on, tx = seq_touch.x, ty = seq_touch.y;
         // Rubbing to get Link free (st::rub_asked): mashing A or B rubs, and nothing below sees the presses.
         {
@@ -1251,6 +1269,7 @@ public:
             for (const ScriptStep& st : script_)
                 if (f >= st.frame && f < st.frame + st.frames) vraw_.rx += st.rx, vraw_.ry += st.ry;
         }
+        if (travelling) vraw_ = {};
         // The Save question and the taps on the game's bar (save_flow.hpp): while one is up the sticks and the buttons are
         // its own - Link, the camera and the pointer rest. (After the quick wheel the right stick rests until it is let
         // go: the push that chose would turn the camera or bring the pointer.)
@@ -2295,7 +2314,7 @@ public:
                                     !shop_.active && !question_ && !map_open() && !minigame;
         travel_.set_now({train, !cutscene && !words_up && !talking && !flute_active && !item && !shop_.active && !question_ && !map_open() &&
                                     !save_flow_.active() && !menu_open_now,
-                         st::warp::current_course(), have_last_ && game_white(last_)});
+                         st::warp::current_course(), have_last_ && game_white(last_), game_bar || bar_opening});
         const bool showcase_bar = showcase_asked && showcase_quiet && !train && !link_free && bar.panel == &st::menus::land_panel();
         // (a controller's D-pad Up too: not where Up moves something on the screen - a held block, too - nor Select + Up,
         // the Collection, nor where it is Phantom Zelda's key; and V on the keyboard)
@@ -2374,7 +2393,8 @@ public:
                 (train || link_free) && !s_.adventure_open.load() &&
                 st::menus::on_menu_button(tx, ty, left_handed) && menu_button_up(left_handed))
                 button_open = true;
-            if (bar_open || button_open) showcase_touch_eaten_ = true;
+            // (nor one begun with the button that opens it: on the Menu button, the game's bar would slide in as it closes)
+            if (bar_open || button_open || (showcase_want && begun)) showcase_touch_eaten_ = true;
             if (seq_busy) showcase_touch_eaten_ = false;  // (the panel's own taps on the game's screen)
             if (showcase_touch_eaten_) {
                 if (touching) touching = false;
@@ -2564,7 +2584,7 @@ public:
         const int course = st::warp::current_course();
         showcase_scene_.place = on_train ? std::string("Spirit Train")
                                          : (course >= 0 ? std::string(st::warp::course_label(course)) : "");
-        showcase_.set_travel(ntr::travel::view(travel_));
+        showcase_.set_travel(st::tower::inside(course) ? st::tower::travel_view(st::tower::lifts(peek), course) : ntr::travel::view(travel_));
         showcase_.open(tab);
         s_.adventure_open = true;
         ntr::pad::overlay_open = true;
@@ -2665,7 +2685,11 @@ public:
             case sc::Action::OpenSave: ask_save(showcase_from_bar_); break;
             case sc::Action::AskQuit: ask_save(false, true); break;
             case sc::Action::DrinkPotion: drink_potion(potion_slot, showcase_inv_.hearts >= showcase_inv_.max_hearts, showcase_from_bar_); break;
-            case sc::Action::Travel: travel_.StartWarp(destination); break;
+            case sc::Action::Travel:
+                if (const int scene = st::warp::current_course(); st::tower::inside(scene))
+                    st::tower::go(st::tower::lifts([this](uint32_t a) { return rt_->peek32(a); }), scene, destination);
+                else travel_.StartWarp(destination);
+                break;
             case sc::Action::OpenCollection: button = st::menus::kCollection; break;
             case sc::Action::OpenMap: button = st::menus::kMap; break;
             case sc::Action::OpenRailMap: button = st::menus::kRailMap; break;
@@ -4369,6 +4393,8 @@ private:
     bool rail_pointer_ = false;              // ... the pointer up there with no controller
     bool rail_push_ = false;                 // ... the on-screen stick is pushed (a station a push)
     st::menus::BarPress bar_press_;           // ... the Menu bar's button it asked for, once that bar is open
+    int trip_tap_ = 0;             // frames left of the tap that closes the train's Menu bar for a trip
+    bool was_travelling_ = false;
     bool showcase_from_bar_ = false, showcase_touch_eaten_ = false, showcase_last_touch_ = false;
     ntr::SaveFlow save_flow_;
     std::atomic<bool> save_observed_{false};

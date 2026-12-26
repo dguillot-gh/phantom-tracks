@@ -45,6 +45,11 @@ struct View {
     std::vector<FastTravelDestination> places;
     bool can = false;
     std::string why, locked_hint;
+    int marked = -1;                 // the place already chosen (its id), where one stays chosen: a temple's floor
+    const char* mark = "";           // ...and the word at the end of its row
+    const char* go = "Travel to ";   // the line under the panels, before the place's name
+    const char* verb = "Travel";     // the A button's hint
+    const char* locked = "Not opened yet";  // at the end of a locked place's row
 };
 View view(const IFastTravelAdapter& game);
 
@@ -56,14 +61,14 @@ struct Box {
 constexpr int kPanels = 4, kRowsInPanel = 5;
 constexpr int kTitleY = 14;  // (the middle of a panel's title, from its top)
 constexpr int kLineY = 307;  // the middle of the line under the panels
-Box panel_box(int panel);
+Box panel_box(const View& v, int panel);     // (a list of one region has its panel in the middle; the unused ones have no size)
 int panel_of(const View& v, int row);          // the panel a place is in, or -1
 const char* panel_title(const View& v, int panel);
 Box row_box(const View& v, int row);
 int row_at(const View& v, int x, int y);       // -1: none
 // Where the cursor goes from `row`: dir 1 up, 2 down (round the column), 3 left, 4 right (the row beside it).
 int move(const View& v, int row, int dir);
-// The row the cursor starts on: the first unlocked, or 0.
+// The row the cursor starts on: the one marked, else the first unlocked, or 0.
 int first_row(const View& v);
 // Can the row be chosen now?
 bool usable(const View& v, int row);

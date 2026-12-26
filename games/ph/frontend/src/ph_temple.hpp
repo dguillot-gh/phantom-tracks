@@ -2,8 +2,10 @@
 //
 // The game finds the exit Link takes in MapBase::FindExit (overlay 0 0x0208033C, hooked: ph_find_exit). Every exit
 // into the temple (course 37, dngn_main) is recorded: its map (the floor) and entrance, kept in a file beside the
-// settings. In the hall (course 38, dngn_main_f) a picker on the game screen chooses the floor (L and R), and 1F's stairs
-// down (course 37, map 0) then lead there instead of B1: Link still passes through 1F, where the sand timer starts.
+// settings. In the hall (course 38, dngn_main_f) the Adventure menu's Fast Travel tab lists the floors reached
+// (travel_view), and 1F's stairs down (course 37, map 0) then lead to the one chosen instead of B1: Link still passes
+// through 1F, where the sand timer starts. A line on the game screen says which it is (picker_text), and a press on its
+// halves steps through them. L and R stay the items'.
 #pragma once
 
 #include <cstdint>
@@ -14,15 +16,17 @@
 #include <string>
 #include <vector>
 
+#include "fast_travel.hpp"
+
 namespace ph::temple {
 
 // Where the floors reached are kept (the data folder; the dev sandbox's own folder while it is on); loads them.
 // all_floors (the dev sandbox): every floor is offered, as if each had been reached.
 void set_dir(const std::filesystem::path& dir, bool all_floors = false);
 
-// Once a frame (game thread): reads where Link is (peek32 reads the game's memory) and takes the DS buttons held
-// (L and R choose the floor while the picker is shown). Returns the buttons the game must not see this frame.
-uint32_t frame(const std::function<uint32_t(uint32_t)>& peek32, uint32_t held);
+// Once a frame (game thread): reads where Link is (peek32 reads the game's memory). `step`, in the hall: 1 chooses the
+// next floor down, -1 the one before.
+void frame(const std::function<uint32_t(uint32_t)>& peek32, int step);
 
 // The temple's maps that matter below: B6's red door leads to kCrestRoom until its crest is done, then to kHalfwayRoom
 // (the yellow light) instead.
@@ -48,6 +52,27 @@ inline std::vector<int> picker_choices(const std::map<int, int>& reached) {
         if (map >= 2 && map <= kLastMap && !(map == kCrestRoom && reached.count(kHalfwayRoom))) choices.push_back(map);
     return choices;
 }
+
+// The floors as the Fast Travel tab's rows (fast_travel.hpp), three or four storeys to a panel: B1 is place 1.
+inline const char* floor_group(int map) {
+    return map <= 4 ? "B1 to B3" : map <= 9 ? "B4 to B6" : map <= 13 ? "B7 to B9" : "B10 to B13";
+}
+inline ntr::travel::View floor_view(const std::vector<int>& choices, int selected) {
+    ntr::travel::View v;
+    for (const int c : choices) {
+        const int map = c < 1 ? 1 : c;
+        v.places.push_back({map, floor_name(map), floor_group(map), true});
+    }
+    v.can = true;
+    v.marked = selected < 2 ? 1 : selected, v.mark = "Chosen";
+    v.go = "1F stairs lead to ", v.verb = "Choose";
+    return v;
+}
+// In the hall, with a floor past B1 reached: the tab shows them, and choose() takes a place's id.
+bool choosing();
+bool in_temple();  // in the hall or on a floor: the Fast Travel tab shows the floors, chosen in the hall only
+ntr::travel::View travel_view();
+void choose(int map);
 
 // The choice after (dir 1) or before (dir -1) the one selected, around at the ends.
 inline int next_floor(const std::vector<int>& choices, int selected, int dir) {

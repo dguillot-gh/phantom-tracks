@@ -9,6 +9,8 @@
 
 #include "st_fast_travel.hpp"
 #include "st_showcase.hpp"
+#include "st_tower.hpp"
+#include "st_warp.hpp"
 
 static int failures = 0;
 #define CHECK(cond)                                                                       \
@@ -18,6 +20,10 @@ static int failures = 0;
             failures++;                                                                   \
         }                                                                                 \
     } while (0)
+
+// (the game's own change of scene: only asked for here)
+static int gone_to = 0;
+void st::warp::go(int scene, int room, int spawn) { gone_to = scene * 10000 + room * 100 + spawn; }
 
 using namespace st::travel;
 namespace sc = st::showcase;
@@ -167,6 +173,31 @@ void test_gives_up() {
     CHECK(!g.t.IsWarpInProgress());
 }
 
+// The train's Menu bar, up as the trip starts or coming in under the fade: closed first, and never a trip under it.
+void test_bar() {
+    Game g;
+    g.open(0x183);
+    Request r;
+    const int to = id_of("Anouki Village");
+    g.t.set_now({true, true, kForest, false, true});
+    CHECK(g.t.StartWarp(to));
+    int taps = 0;
+    for (int i = 0; i < 60; i++) g.t.TickFrame(), taps += g.t.wants_bar_closed();
+    CHECK(taps == 2 && g.t.white() == 0 && !take(r));  // (tapped again when it stays, and nothing asked under it)
+    g.t.set_now({true, true, kForest});
+    g.t.TickFrame();
+    fade(g);
+    CHECK(!g.t.wants_bar_closed() && take(r));
+    g.t.cancel();
+    CHECK(g.t.StartWarp(to));
+    for (int i = 0; i < 5; i++) g.t.TickFrame();
+    g.t.set_now({true, true, kForest, false, true});
+    for (int i = 0; i < 20; i++) g.t.TickFrame();
+    CHECK(!take(r) && g.t.white() == 0 && g.t.IsWarpInProgress());
+    for (int i = 0; i < 200; i++) g.t.TickFrame();
+    CHECK(!g.t.IsWarpInProgress());  // (it will not close: given up)
+}
+
 void test_menu() {
     Game g;
     g.open(0x18A);
@@ -195,11 +226,27 @@ void test_menu() {
 }
 }  // namespace
 
+// The Tower of Spirits: the landings the game's own lifts are at, from the stairs or the entrance only.
+static void test_tower() {
+    namespace tw = st::tower;
+    const ntr::travel::View none = tw::travel_view(0, tw::kStairwell), some = tw::travel_view(0x06, tw::kEntrance);
+    CHECK(none.places.size() == 5 && !none.can && !none.why.empty());
+    CHECK(some.can && ntr::travel::usable(some, 0) && ntr::travel::usable(some, 2) && !ntr::travel::usable(some, 3));
+    CHECK(ntr::travel::line(some, 1) == "To the door of Floor 4" && ntr::travel::panel_box(some, 1).w == 0);
+    CHECK(!tw::travel_view(0x1E, tw::kFloors).can && tw::travel_view(0x1E, tw::kStairwell).can);
+    CHECK(tw::inside(19) && tw::inside(22) && !tw::inside(4) && !tw::inside(-1));
+    CHECK(!tw::go(0x06, tw::kStairwell, 4) && !tw::go(0x06, tw::kFloors, 2) && !tw::go(0, tw::kStairwell, 1) && !tw::go(0x1E, tw::kStairwell, 6) && !gone_to);
+    CHECK(tw::go(0x06, tw::kStairwell, 3) && gone_to == 230003);
+    for (int i = 0; i < tw::kLandings; i++) CHECK(!std::string(some.places[size_t(i)].name).empty());
+}
+
 int main() {
+    test_tower();
     test_table();
     test_when();
     test_warp();
     test_gives_up();
+    test_bar();
     test_menu();
     if (failures) return std::fprintf(stderr, "%d failure(s)\n", failures), 1;
     std::puts("fast travel by the Warp Gates: ok");

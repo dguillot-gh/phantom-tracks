@@ -1234,9 +1234,8 @@ public:
             const auto own = [](uint32_t& b) { b = (b & 0xFFFFu) | (b & kScriptPadDpad) >> 16; };
             own(held), own(held_buttons), own(pressed);
         }
-        const bool pad_up_down = pad_up && !last_pad_up_;  // (going down)
-        last_pad_up_ = pad_up;
-        const bool adv_key = live && s_.adventure_key.load(), adv_key_down = adv_key && !last_adv_key_;
+        const bool adv_key = live && s_.adventure_key.load();
+        const bool adv_key_down = adv_key && !last_adv_key_ && !travel_.IsWarpInProgress();
         last_adv_key_ = adv_key;
         // A touch sequence in progress (touch_seq.hpp: the vehicle controls' taps and drags) comes first: nothing else
         // touches the screen until it ends, so a finger or the pointer cannot break a drag half way.
@@ -1245,6 +1244,19 @@ public:
         const bool travelling = travel_.IsWarpInProgress();
         bool seq_busy = seq_.busy() || travelling;
         ntr::TouchPoint seq_touch = travelling ? travel_.touch() : seq_.resolve({});
+        // Nothing of the player's gets past here on the way: neither to the game nor to a menu, and what is still down
+        // as the trip ends is not the game's until it is let go.
+        if (travelling) {
+            adv_hold_.add(held | pressed);
+            held = held_buttons = pressed = pad_dpad = 0;
+            pad_up = blow = blow_sample = shout = false;
+            s_.single_peek = false;
+        } else if (was_travelling_) {
+            adv_touch_eaten_ = touching;
+        }
+        const bool pad_up_down = pad_up && !last_pad_up_;  // (going down)
+        last_pad_up_ = pad_up;
+        was_travelling_ = travelling;
         if (seq_busy) touching = seq_touch.on, tx = seq_touch.x, ty = seq_touch.y;
         // The RUB! prompt of a sword clash (ph_rub.hpp), and Link frozen, whose rubbing the same sweep answers
         // (ph::padhooks::frozen, USA), or held by an enemy (ph::rub::held_by: a Like Like, Gels, a sandworm): mashing A
@@ -1325,6 +1337,7 @@ public:
                     vraw_.lt += st.stick[4], vraw_.rt += st.stick[5];
                 }
         }
+        if (travelling) vraw_ = {};
         // The Save question and the taps on the game's bar (save_flow.hpp): while one is up the sticks and the buttons are
         // its own - Link, the camera and the pointer rest. (After the quick wheel the right stick rests until it is let
         // go: the push that chose would turn the camera or bring the pointer.)
@@ -1479,9 +1492,8 @@ public:
             std::fprintf(stderr, "pad: touch screen %u -> %u (Link free %d, frame %llu)\n", last_touch_mode_, touch_mode,
                          int(link_free), (unsigned long long)f);
         last_touch_mode_ = touch_mode, last_link_free_ = link_free;
-        // (the Item hold setting's Toggle: a press of L or R keeps it held for the game until pressed again - not in
-        // the temple's hall, where they choose the floor)
-        hold_.step(live && pad_play && s_.item_hold.load() == 1, link_free && ph::temple::picker_text().empty(),
+        // (the Item hold setting's Toggle: a press of L or R keeps it held for the game until pressed again)
+        hold_.step(live && pad_play && s_.item_hold.load() == 1, link_free,
                    ntr::KeyL | ntr::KeyR, held, pressed);
         const bool cutscene = in_cutscene();
         if (cutscene != last_cutscene_ && ph::padhooks::debug())
@@ -1975,7 +1987,7 @@ public:
         }
         msig.save_screen = save_flow_.active();
         msig.cutscene = cutscene;
-        msig.minigame = crane_in.active || !ph::temple::picker_text().empty();
+        msig.minigame = crane_in.active;
         msig.shop = shop_.active;
         msig.dialogue = scene || choice_.active;
         msig.menu_bar = menu_.active;
@@ -2381,11 +2393,19 @@ public:
                          (unsigned long long)f);
             ntr::pulse_lid_close(ph::crest::kLidFrames);
         }
-        const int floor_step = s_.floor_step.exchange(0);  // (its pill pressed: L, the next floor down, or R)
-        const uint32_t floor_key = !live || !floor_step ? 0u : floor_step > 0 ? uint32_t(ntr::KeyL) : uint32_t(ntr::KeyR);
-        if (const uint32_t picker = ph::temple::frame([this](uint32_t a) { return rt_->peek32(a); }, live ? held | pressed | floor_key : 0u))
-            held &= ~picker, pressed &= ~picker;  // (the temple hall's floor picker takes L and R)
+        // The temple hall's floors (ph_temple.hpp): the button that opens the Adventure menu (a controller's D-pad Up, V)
+        // opens it on them there (below); with no Adventure menu (switched off, or the Europe release) it steps to the
+        // next floor, round to B1 after the last. Its line's halves, pressed, step too.
         s_.floor_picker = link_free && !cutscene && !message;  // (its text: not on the stairs, nor in the hourglass's scene)
+        {
+            int step = s_.floor_step.exchange(0);
+            const bool menu = s_.adventure_menu.load() && gl_ && s_.adventure_art.ok() && !s_.europe;
+            if (!menu && s_.floor_picker.load() && !item && !pointing && ph::temple::choosing()) {
+                if (adv_key_down || (pad_up_down && !(held & ntr::KeySelect))) step = 1;
+                if (pad_up && !(held & ntr::KeySelect)) held &= ~ntr::KeyUp, pressed &= ~ntr::KeyUp;
+            }
+            ph::temple::frame([this](uint32_t a) { return rt_->peek32(a); }, step);
+        }
         // The quick wheel (quick_wheel.hpp): on foot, a controller's own D-pad Down or F on the keyboard opens it (a finger
         // held on the game's own button, below, too); Left / Right on that D-pad take the item before or after without it
         // (the D-pad quick-cycle setting). Never the stick or the keys that walk, nor where the D-pad is a selector's. The
@@ -2481,7 +2501,7 @@ public:
             s_.adventure_ready = can;
             travel_.set_now({boat_on && at_sea,
                              (link_free || boat_on) && !cutscene && !message && !item && !aiming && !shop_.active && !save_flow_.active(),
-                             false, ph::warp::current_course() == ph::boat::kShipBattle});
+                             travelling && boat_bar_up(), ph::warp::current_course() == ph::boat::kShipBattle});
             ph::padhooks::set_adventure_select(can && (pad_play || !s_.rom_patched));
             if (ph::padhooks::take_adventure_select() && can) adv_open = int(adv::Tab::Collection);
             // (the phone's buttons come as held only: a press is a button going down)
@@ -2489,9 +2509,10 @@ public:
             adv_last_held_ = held;
             if (can && start_down && !(held & ntr::KeySelect)) adv_open = int(adv_last_tab_);
             // (a controller's D-pad Up too: not where Up moves something on the screen, nor Select + Up, the Collection)
-            if (can && adv_key_down) adv_open = int(adv_last_tab_);
+            const int quick_tab = int(ph::temple::choosing() ? adv::Tab::Travel : adv_last_tab_);  // (the hall: the floors)
+            if (can && adv_key_down) adv_open = quick_tab;
             if (can && adv_open < 0 && pad_up_down && !(held & ntr::KeySelect) && (boat_on || !pointing) && !choice_.active && !menu_.active)  // (at sea the pointer is the cannon's sight: the stick's)
-                adv_open = int(adv_last_tab_);
+                adv_open = quick_tab;
             if (can && adv_open >= 0 && pad_up) held &= ~ntr::KeyUp, pressed &= ~ntr::KeyUp;
             if (!can && start_down && s_.adventure_menu.load())  // (why not: the log)
                 std::fprintf(stderr, "adventure menu: not now (art %d free %d boat %d cutscene %d message %d item %d "
@@ -2712,6 +2733,15 @@ public:
     // with the menu over it, until the menu closes; then the game's own screen asked for, if any, by a touch sequence
     // on the Menu bar (its Menu button first unless the bar is up already: the menu was opened from it). Putting an
     // item in hand is ItemManager::SetEquippedItem's writes, done here between frames.
+    // The ship's Menu bar is on the touch screen, all the way in.
+    bool boat_bar_up() const {
+        std::vector<ntr::ObjRect> objs;
+        uint32_t seq = 0;
+        ph::touch_objs(1, objs, seq);
+        ntr::MenuMatch m;
+        return ntr::match_panel(objs, ph::menus::boat_menu(), m);
+    }
+
     void adventure_run(ph::adventure::Tab tab, bool at_sea) {
         namespace adv = ph::adventure;
         const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
@@ -2723,7 +2753,7 @@ public:
         adv_scene_.at_sea = at_sea;
         const int course = ph::warp::current_course();
         adv_scene_.place = at_sea ? std::string("The Great Sea") : course >= 0 ? std::string(ph::warp::course_label(course)) : "";
-        adv_.set_travel(ntr::travel::view(travel_));
+        adv_.set_travel(ph::temple::in_temple() ? ph::temple::travel_view() : ntr::travel::view(travel_));
         adv_.open(tab);
         s_.adventure_open = true;
         ntr::pad::overlay_open = true;
@@ -2802,8 +2832,12 @@ public:
             case adv::Action::OpenSave: ask_save(adv_from_bar_); break;
             case adv::Action::AskQuit: ask_save(false, true); break;
             case adv::Action::Travel: {
+                if (ph::temple::choosing()) {
+                    ph::temple::choose(destination);
+                    break;
+                }
                 ph::travel::FrogTravel::Now now = travel_.now();
-                now.bar_up = adv_from_bar_;
+                now.bar_up = adv_from_bar_ || boat_bar_up();
                 travel_.set_now(now);
                 travel_.StartWarp(destination);
                 break;
@@ -4205,7 +4239,7 @@ private:
             const ntr::Rect pic = v.bottom_shown ? v.bottom : v.top;
             float bh = std::max(20 * ui, std::min(pic.h, pic.w * 0.75f) * 0.07f), y = pic.y + pic.h * 0.11f;
             // (touch: arrows; a press on either half works everywhere, choice_pill_at)
-            const std::string key = hint_keys.lr.empty() ? "<" : hint_keys.lr, key2 = hint_keys.lr.empty() ? ">" : "";
+            const std::string key = hint_keys.floors.empty() ? "<" : hint_keys.floors, key2 = hint_keys.floors.empty() ? ">" : "";
             ntr::Rect pill;
             float pw = ntr::hint_pill(*gl_, 0, 0, bh, key, pick, 1, false, key2);
             if (pw > pic.w * 0.94f) bh *= pic.w * 0.94f / pw, pw = pic.w * 0.94f;
@@ -4703,6 +4737,7 @@ private:
     ph::adventure::Scene adv_scene_;
     ph::travel::FrogTravel travel_{[this](uint32_t a) { return rt_->peek32(a); }};  // fast travel, by the Cyclone Slate
     ph::adventure::Tab adv_last_tab_ = ph::adventure::Tab::Items;
+    bool was_travelling_ = false;  // (a trip was under way last frame)
     bool adv_uploaded_ = false, adv_from_bar_ = false, adv_touch_eaten_ = false, adv_last_touch_ = false;
     ntr::SaveFlow save_flow_;
     std::atomic<bool> save_observed_{false};
@@ -7591,24 +7626,11 @@ int main(int argc, char** argv) {
                     set(hk.menu.a, ntr::kDsA), set(hk.menu.b, ntr::kDsB), set(hk.menu.l, ntr::kDsL), set(hk.menu.r, ntr::kDsR);
                 }
                 hk.act = tc.scheme == ntr::bmg::kTouch ? "" : tc.names["A"];
-                {  // (L and R by the buttons or keys they are on; a phone without a controller: its on-screen ones)
-                    const auto name = [&](int ds) {
-                        const bool icons = settings.button_icons;
-                        std::string n;
-                        if (pad && settings.pad_mode != 2) n = pad_text_name(pad, settings.buttons.pad[size_t(ds)], icons);
-#ifdef __ANDROID__
-                        else if (icons) n = ntr::icons::ds_button_icon(ds);
-#else
-                        else n = key_text_name(settings.buttons.key[size_t(ds)], icons);
+                // (what opens the Adventure menu on the temple's floors: a controller's own D-pad Up, V on the keyboard)
+                if (pad && settings.pad_mode != 2) hk.floors = pad_text_name(pad, SDL_GAMEPAD_BUTTON_DPAD_UP, settings.button_icons);
+#ifndef __ANDROID__
+                else hk.floors = key_text_name(SDL_SCANCODE_V, settings.button_icons);
 #endif
-                        return n.empty() ? std::string(ntr::kDsButtonNames[ds]) : n;
-                    };
-                    const std::string l = name(ntr::kDsL), r = name(ntr::kDsR);
-                    hk.lr = l + (ntr::icons::starts_with_icon(l) && ntr::icons::starts_with_icon(r) ? " " : " / ") + r;
-#ifdef __ANDROID__
-                    if (!pad) hk.lr = "";  // (L and R are not among a phone's buttons unless switched on: arrows to tap)
-#endif
-                }
                 hk.back = tc.scheme == ntr::bmg::kTouch ? "" : tc.names["B"];
                 if (!(hk == hint_keys_shown)) {
                     hint_keys_shown = hk;

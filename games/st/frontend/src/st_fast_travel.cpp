@@ -11,7 +11,7 @@
 namespace st::travel {
 
 namespace {
-constexpr int kFadeFrames = 14, kAskFrames = 30;
+constexpr int kFadeFrames = 14, kAskFrames = 30, kBarFrames = 180;
 constexpr int kCoverFrames = 180, kLeaveFrames = 1200;  // (then the picture, and the controls, come back regardless)
 
 // The rows' order: the realms as they lie on the Rail Map (Snow and Fire above, Forest and Ocean below).
@@ -95,7 +95,7 @@ bool GateTravel::in_tunnel() const {
 }
 
 const char* GateTravel::WhyNot() const {
-    if (!now_.driving) return "Available while driving the train.";
+    if (!now_.driving) return "From your train, out on the rails.";
     if (realm_of(now_.scene) < 0 || !now_.free || !on_the_rails() || IsWarpInProgress()) return "Not available right now.";
     if (in_tunnel()) return "Drive out of the tunnel first.";
     for (int i = 0; i < kGates; i++)
@@ -112,7 +112,7 @@ std::vector<ntr::FastTravelDestination> GateTravel::GetDestinations() const {
 
 bool GateTravel::StartWarp(int dest_id) {
     if (!CanFastTravelNow() || !unlocked(dest_id)) return false;
-    id_ = dest_id, frames_ = 0, left_ = false, covered_ = true, step_ = Step::Fade;
+    id_ = dest_id, frames_ = 0, left_ = false, covered_ = !now_.bar, step_ = now_.bar ? Step::Bar : Step::Fade;
     std::fprintf(stderr, "fast travel: to %s, %s\n", kGateList[id_].name, realm_name(kGateList[id_].realm));
     return true;
 }
@@ -134,7 +134,16 @@ void GateTravel::TickFrame() {
     white_ = covered_ ? std::min(1.0f, white_ + step) : std::max(0.0f, white_ - step);
     if (step_ == Step::Idle) return;
     frames_++;
+    if (step_ == Step::Bar) {  // (the Menu bar was up: nothing moves until it is gone)
+        if (!now_.bar && now_.free) covered_ = true, step_ = Step::Fade, frames_ = 0;
+        else if (frames_ > kBarFrames) give_up("the Menu bar stays open");
+        return;
+    }
     if (step_ == Step::Fade) {
+        if (now_.bar) {  // (it opened as the trip began)
+            covered_ = false, step_ = Step::Bar, frames_ = 0;
+            return;
+        }
         if (frames_ < kFadeFrames) return;
         const int here = realm_of(now_.scene);
         if (here < 0 || !now_.driving || !on_the_rails() || in_tunnel()) return give_up("the train is not driving now");
@@ -158,7 +167,7 @@ void GateTravel::TickFrame() {
     if (covered_ && now_.white) covered_ = false, white_ = 0;  // (the game's own white is under it)
     if (frames_ > kCoverFrames) covered_ = false;
     if (!now_.driving || !now_.free) left_ = true;
-    if (left_ && now_.driving && now_.free && now_.scene == realm_scene(kGateList[id_].realm)) {
+    if (left_ && now_.driving && now_.free && !now_.bar && now_.scene == realm_scene(kGateList[id_].realm)) {
         std::fprintf(stderr, "fast travel: arrived (%d frames)\n", frames_);
         cancel();
     } else if (frames_ > kLeaveFrames) {
