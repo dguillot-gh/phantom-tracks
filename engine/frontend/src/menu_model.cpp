@@ -339,13 +339,15 @@ void game_rows(const MenuState& s, std::vector<MenuRow>& out) {
         out.push_back(toggle(kRowAutoDuet, "flute.duet", tr("Auto Duet", "Dueto automático"), s.auto_duet,
                              tr("In a duet with a Lokomo, the Spirit Flute plays your part by itself.",
                                 "En un dueto con un Lokomo, la Flauta Terrenal toca tu parte sola.")));
-        if (!s.europe)  // (what it does so far is for the USA release: st_symbols.hpp)
-            out.push_back(toggle(kRowAutoPuzzles, "puzzle.auto_solve", tr("Auto Puzzle Solve", "Resolver puzles automáticamente"),
-                                 s.auto_puzzles,
-                                 tr("With a controller or the keyboard, A draws the symbol on a crested door once you have been shown it. "
-                                    "Off: the pointer comes up there, to do it by hand.",
-                                    "Con mando o teclado, A dibuja el símbolo de una puerta cuando ya te lo han mostrado. "
-                                    "Desactivado: aparece el puntero para hacerlo a mano.")));
+        r = toggle(kRowAutoPuzzles, "puzzle.auto_solve", tr("Auto Puzzle Solve", "Resolver puzles automáticamente"),
+                             s.auto_puzzles,
+                             tr("With a controller or the keyboard, A draws the symbol on a crested door once you have been shown it. "
+                                "Off: the pointer comes up there, to do it by hand.",
+                                "Con mando o teclado, A dibuja el símbolo de una puerta cuando ya te lo han mostrado. "
+                                "Desactivado: aparece el puntero para hacerlo a mano."));
+        // (what it does here so far is for the USA release: st_symbols.hpp)
+        if (s.europe) r.reason = tr("USA release only.", "Solo edición EE. UU.");
+        out.push_back(std::move(r));
         // Phantom Zelda (st_zelda.hpp; the Zelda key is on the Keyboard keys page): the USA release's only.
         r = choice(kRowZeldaMove, "zelda.move", tr("Phantom Zelda controls", "Controles de Phantom Zelda"),
                    {tr("Drawn path (DS)", "Ruta trazada (DS)"), tr("Free move", "Movimiento libre"), tr("Direct", "Directo")},
@@ -1298,7 +1300,10 @@ MenuResult choose_row(int id, int c, MenuState& s) {
         case kRowSeaCam: s.sea_cam_invert = c == 1; break;
         case kRowFishing: s.fishing_assist = c == 1; break;
         case kRowAutoHourglass: s.auto_hourglass = c == 1; break;
-        case kRowAutoPuzzles: s.auto_puzzles = c == 1; break;
+        case kRowAutoPuzzles:
+            if (s.europe && s.game == MenuGame::SpiritTracks) return MenuResult::None;
+            s.auto_puzzles = c == 1;
+            break;
         case kRowGoron: s.goron_direct = c == 1; break;
         case kRowFreeSailing:
             if (c == 1 && s.europe) return MenuResult::None;

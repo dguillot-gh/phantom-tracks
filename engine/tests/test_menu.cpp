@@ -612,7 +612,7 @@ void carried_rows() {
     // (Auto Puzzle Solve: the symbol doors; the USA release's only)
     CHECK(find(s, kRowAutoPuzzles) && choose_row(kRowAutoPuzzles, 0, s) == MenuResult::Changed && !s.auto_puzzles);
     s.europe = true;
-    CHECK(!find(s, kRowAutoPuzzles));
+    CHECK(find(s, kRowAutoPuzzles) && !find(s, kRowAutoPuzzles)->reason.empty() && choose_row(kRowAutoPuzzles, 1, s) == MenuResult::None);
     s.europe = false;
 
     // Two-screen scenes (Single's boss fights): in Display after Screen, both games.
