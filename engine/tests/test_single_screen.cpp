@@ -539,7 +539,31 @@ void test_cut_screen() {
     CHECK(c.screen.x + 20 * 2 == c.shown.x && c.screen.y + (60 + 70) * 2 == c.shown.y + c.shown.h);
 }
 
+// The temple hall's floor picker pressed: its left half the floor before, its right half the next, with a finger's room
+// above and below; nothing while it is not drawn.
+void test_choice_pill() {
+    const ntr::Rect pill{100, 50, 200, 20};
+    CHECK(ntr::choice_pill_at(pill, 110, 60) == -1 && ntr::choice_pill_at(pill, 290, 60) == 1);
+    CHECK(ntr::choice_pill_at(pill, 110, 43) == -1 && ntr::choice_pill_at(pill, 290, 77) == 1);
+    CHECK(!ntr::choice_pill_at(pill, 110, 41) && !ntr::choice_pill_at(pill, 290, 79));
+    CHECK(!ntr::choice_pill_at(pill, 99, 60) && !ntr::choice_pill_at(pill, 301, 60));
+    CHECK(!ntr::choice_pill_at({}, 0, 0));
+}
+
+// The phone's buttons over the game's file list.
+void test_file_list() {
+    const ntr::SingleViews v = ntr::compute_single_views(2400, 1080, ntr::SingleScene::FileSelect, 43, 1);
+    const ntr::Rect& list = v.views.bottom;
+    const float h = 1080;
+    CHECK(ntr::button_over(list, 2400 - 0.24f * h, 0.76f * h, 0.065f * h));   // (B: on Start)
+    CHECK(!ntr::button_over(list, 0.24f * h, 0.62f * h, 0.17f * h));          // (the D-pad, over the logo)
+    CHECK(ntr::button_over(list, list.x - 10, list.y + 50, 11) && !ntr::button_over(list, list.x - 10, list.y + 50, 9));
+    CHECK(!ntr::button_over({}, 0, 0, 100));
+}
+
 int main() {
+    test_choice_pill();
+    test_file_list();
     test_dialogue_boxes();
     test_covered_boxes();
     test_speech_bubble();

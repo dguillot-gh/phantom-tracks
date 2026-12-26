@@ -944,6 +944,8 @@ struct Shared {
     std::mutex hint_mutex;
     ntr::HintKeys hint_keys;
     ntr::HintHits hint_hits;
+    ntr::Rect floor_pill;                 // (hint_mutex too) the floor picker as drawn, w 0 while it is not: its halves are pressed
+    std::atomic<int> floor_step{0};       // ...one was: 1 the next floor down, -1 back up
     ntr::Rect single_mini;  // the Single minimap as drawn (empty: not shown), for its drag (minimap.hpp)
     ntr::MovedPieces single_moved;  // (the menu board's corner buttons: where a press on them goes)
     ntr::OneCameraHud single_hud;   // (the one-camera scene's HUD, drawn full size: a press on it goes to its piece)
@@ -2250,7 +2252,9 @@ public:
                          (unsigned long long)f);
             ntr::pulse_lid_close(ph::crest::kLidFrames);
         }
-        if (const uint32_t picker = ph::temple::frame([this](uint32_t a) { return rt_->peek32(a); }, live ? held | pressed : 0u))
+        const int floor_step = s_.floor_step.exchange(0);  // (its pill pressed: L, the next floor down, or R)
+        const uint32_t floor_key = !live || !floor_step ? 0u : floor_step > 0 ? uint32_t(ntr::KeyL) : uint32_t(ntr::KeyR);
+        if (const uint32_t picker = ph::temple::frame([this](uint32_t a) { return rt_->peek32(a); }, live ? held | pressed | floor_key : 0u))
             held &= ~picker, pressed &= ~picker;  // (the temple hall's floor picker takes L and R)
         s_.floor_picker = link_free && !cutscene && !message;  // (its text: not on the stairs, nor in the hourglass's scene)
         // The quick wheel (quick_wheel.hpp): on foot, a controller's own D-pad Down or F on the keyboard opens it (a finger
@@ -3684,6 +3688,10 @@ private:
                         : 0;
         const bool single = (view.layout == Layout::Single || boss_cam || fishing_wide_) && !two_displays;
         s_.single_now = single;
+        {  // (the phone's buttons step aside over the file list, DsPad)
+            const ntr::Rect list = single && single_.scene == ntr::SingleScene::FileSelect ? single_.views.bottom : ntr::Rect{};
+            ntr::pad::list_x = int(list.x), ntr::pad::list_y = int(list.y), ntr::pad::list_w = int(list.w), ntr::pad::list_h = int(list.h);
+        }
         // The seam camera's view for the geometry engine (melonDS; from the next 3D on): only in the one-camera scene.
         const bool seam = single && single_.scene == ntr::SingleScene::OneCamera;
         one_cam_up_ = seam;
@@ -4050,19 +4058,29 @@ private:
         }
         // The temple hall's floor picker, on the screen Link walks on, under the hearts: a key hint like the minimap's.
         if (const std::string pick = s_.floor_picker.load() ? ph::temple::picker_text() : std::string();
-            !pick.empty() && !(single && single_.scene != ntr::SingleScene::Field)) {
+            pick.empty() || (single && single_.scene != ntr::SingleScene::Field)) {
+            std::lock_guard<std::mutex> lock(s_.hint_mutex);
+            s_.floor_pill = {};
+        } else {
             const ntr::Rect pic = v.bottom_shown ? v.bottom : v.top;
             float bh = std::max(20 * ui, std::min(pic.h, pic.w * 0.75f) * 0.07f), y = pic.y + pic.h * 0.11f;
-            float pw = ntr::hint_pill(*gl_, 0, 0, bh, hint_keys.lr, pick, 1, false);
+            // (touch: arrows; a press on either half works everywhere, choice_pill_at)
+            const std::string key = hint_keys.lr.empty() ? "<" : hint_keys.lr, key2 = hint_keys.lr.empty() ? ">" : "";
+            ntr::Rect pill;
+            float pw = ntr::hint_pill(*gl_, 0, 0, bh, key, pick, 1, false, key2);
             if (pw > pic.w * 0.94f) bh *= pic.w * 0.94f / pw, pw = pic.w * 0.94f;
             if (pw > 0) {
-                ntr::hint_pill(*gl_, pic.x + (pic.w - pw) / 2, y, bh, hint_keys.lr, pick, 0.95f);
+                pill = {pic.x + (pic.w - pw) / 2, y, pw, bh};
+                ntr::hint_pill(*gl_, pill.x, y, bh, key, pick, 0.95f, true, key2);
             } else {  // (no HD font)
                 const float size = std::min(bh * 0.6f, pic.w * 0.9f / float(pick.size())), tw = size * float(pick.size());
                 const float x = pic.x + (pic.w - tw) / 2;
-                gl_->fill({x - size / 2, y - size / 2, tw + size, size * 2}, 0xC0000000);
+                pill = {x - size / 2, y - size / 2, tw + size, size * 2};
+                gl_->fill(pill, 0xC0000000);
                 gl_->text(x, y, size, pick, 0xFFFFFFFF);
             }
+            std::lock_guard<std::mutex> lock(s_.hint_mutex);
+            s_.floor_pill = pill;
         }
         if (s_.sandboxed.load()) {  // Developer: the game is on the sandbox's save, not the player's (always shown)
             const char* const label = "DEV SANDBOX SAVE";
@@ -7351,6 +7369,9 @@ int main(int argc, char** argv) {
                     };
                     const std::string l = name(ntr::kDsL), r = name(ntr::kDsR);
                     hk.lr = l + (ntr::icons::starts_with_icon(l) && ntr::icons::starts_with_icon(r) ? " " : " / ") + r;
+#ifdef __ANDROID__
+                    if (!pad) hk.lr = "";  // (L and R are not among a phone's buttons unless switched on: arrows to tap)
+#endif
                 }
                 hk.back = tc.scheme == ntr::bmg::kTouch ? "" : tc.names["B"];
                 if (!(hk == hint_keys_shown)) {
@@ -7939,7 +7960,11 @@ int main(int argc, char** argv) {
         }
         // The Single layout's key hints (single_draw.hpp): a press that begins on one is the hint's (the mouse or a
         // finger, PC and phone alike), not the touch screen's; in the map peek a press anywhere closes it.
-        if (single_now && !menu_open && down && !hint_was_down) {
+        if (!menu_open && down && !hint_was_down) {  // (the temple hall's floor picker, any layout)
+            std::lock_guard<std::mutex> lock(shared.hint_mutex);
+            if (const int step = ntr::choice_pill_at(shared.floor_pill, mx, my)) shared.floor_step = step, hint_press = true;
+        }
+        if (single_now && !menu_open && down && !hint_was_down && !hint_press) {
             ntr::HintAction a;
             {
                 std::lock_guard<std::mutex> lock(shared.hint_mutex);

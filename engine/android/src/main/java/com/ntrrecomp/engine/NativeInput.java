@@ -43,6 +43,8 @@ public final class NativeInput {
 
     /** A menu, a map or a conversation is on, where the stylus does everything. */
     public static native boolean nativeStylusScreen();
+    /** Whether a round button (its middle and reach, pixels) lies over the game's file list (the Single layout). */
+    public static native boolean nativeOverFileList(float x, float y, float reach);
 
     /** How far up (pixels, negative) the minimap is drawn this frame: a text box is under its place. */
     public static native int nativeMapOffset();
