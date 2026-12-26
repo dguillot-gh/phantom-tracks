@@ -82,6 +82,7 @@ public:
         }
         if (wares_.empty()) {
             stick_dir_ = 0;
+            swallow_ &= ~kMove;  // (a direction held as the shop closes walks Link at once; A waits to be let go)
             o.keys = swallow_;
             return o;
         }

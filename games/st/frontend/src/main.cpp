@@ -139,6 +139,7 @@
 #include "ui_text.hpp"
 #include "tr.hpp"
 #include "choice_select.hpp"
+#include "scene_change.hpp"
 #include "scene_skip.hpp"
 #include "menu_chord.hpp"
 #include "pad_buttons.hpp"
@@ -456,7 +457,8 @@ Settings load_settings(const fs::path& p) {
     int legacy_textures = 0;
     bool has_frame_rate = false, has_legacy_interp = false;
     bool legacy_interp = false;
-    std::string cursor_pad, cursor_key;
+    std::string cursor_key;
+    std::array<std::string, ntr::kPadSlots> optional_pads;  // (cursor_pad, save_pad... by their PadSlot)
     while (std::getline(f, line)) {
         // (a file copied from another system may end its lines CRLF, and a hand edit may pad the key or the
         // value: neither may change what a line means)
@@ -561,10 +563,10 @@ Settings load_settings(const fs::path& p) {
             s.mouse = v == "lock" ? 2 : v == "drag" ? 1 : 0;  // ("screen": the old default, free now)
         } else if (k == "mouse_cursor") {
             s.mouse_cursor = v == "1";
-        } else if (k == "cursor_pad") {
-            cursor_pad = v;
         } else if (k == "cursor_key") {
             cursor_key = v;
+        } else if (const int slot = ntr::optional_slot(k); slot >= 0) {
+            optional_pads[size_t(slot)] = v;
         } else if (k == "zelda_key") {
             const int sc = std::atoi(v.c_str());
             if (sc >= 0 && sc < 512) s.buttons.zelda_key = sc;
@@ -576,7 +578,8 @@ Settings load_settings(const fs::path& p) {
         }
     }
     // Settings from before tex_filter / frame_rate: the old 3D textures (2 sharp -> Smooth, 3 xBR -> xBR 2x) and 60 fps 3D.
-    ntr::parse_cursor_pad(cursor_pad, s.buttons), ntr::parse_cursor_key(cursor_key, s.buttons);  // (after the maps)
+    ntr::parse_cursor_key(cursor_key, s.buttons);  // (after the maps)
+    for (int slot = ntr::kSlotCursor; slot < ntr::kPadSlots; slot++) ntr::parse_optional_pad(slot, optional_pads[size_t(slot)], s.buttons);
     if (!has_tex_filter && has_legacy_textures) {
         s.tex_filter = legacy_textures == 1 ? 1 : legacy_textures == 2 ? 1 : legacy_textures == 3 ? 2 : 0;
     }
@@ -651,7 +654,8 @@ void save_settings(const fs::path& p, const Settings& s) {
     f << "menu_pause=" << (s.menu_pause ? 1 : 0) << "\n";
     f << "mouse=" << (s.mouse == 0 ? "free" : s.mouse == 1 ? "drag" : "lock") << "\n";
     f << "mouse_cursor=" << s.mouse_cursor << "\n";
-    f << "cursor_pad=" << ntr::pad_id(s.buttons.cursor_pad) << "\n";
+    for (int slot = ntr::kSlotCursor; slot < ntr::kPadSlots; slot++)
+        f << ntr::optional_pad_id(slot) << "=" << ntr::pad_id(ntr::slot_pad(s.buttons, slot)) << "\n";
     f << "cursor_key=" << s.buttons.cursor_key << "\n";
 #ifndef __ANDROID__
     f << "minimap=" << (s.minimap ? 1 : 0) << "\n";
@@ -1255,7 +1259,7 @@ public:
         const uint32_t overlay_held = held, overlay_pressed = pressed | (held & ~overlay_last_held_);
         overlay_last_held_ = held | pressed;
         if (std::hypot(overlay_raw.rx, overlay_raw.ry) < 0.3f) wheel_stick_rest_ = false;
-        const bool right_rests = overlay_input || wheel_stick_rest_;
+        bool right_rests = overlay_input || wheel_stick_rest_;
         if (overlay_input) vraw_ = {}, held = held_buttons = pressed = 0, pad_up = false;
         if (right_rests) vraw_.rx = vraw_.ry = 0.0f;
         if (save_flow_.dialog_open()) touching = false;
@@ -1315,6 +1319,10 @@ public:
         actx.range_px = st::aim::reach(st::warp::current_course(), actx.item, actx.range_px);
         s_.link_x = int(actx.anchor_x), s_.link_y = int(actx.anchor_y);
         const bool aiming = item && mode != 2 && s_.aim_mode.load() == 0 && ntr::ItemAim::supports(actx.profile);
+        // (The right stick that aimed rests until it is let go: it would turn the free camera as the item is put away.)
+        if (item) aim_stick_rest_ = std::hypot(overlay_raw.rx, overlay_raw.ry) >= 0.3f;
+        else if (std::hypot(overlay_raw.rx, overlay_raw.ry) < 0.3f) aim_stick_rest_ = false;
+        else if (aim_stick_rest_) right_rests = true, vraw_.rx = vraw_.ry = 0.0f;
         if (st::pad_debug()) {
             const std::string line = st::aim::debug_text() + " profile " + ntr::aim_profile_name(actx.profile) +
                                      (aiming ? " (aimed)" : "");
@@ -1336,7 +1344,9 @@ public:
             {  // (widescreen: a HUD piece moved out is pressed where it is drawn, never by aiming where it was)
                 std::lock_guard<std::mutex> lock(s_.hud_mutex);
                 const int mx = int(std::floor(ar.mouse_x)), my = int(std::floor(ar.mouse_y));
-                const int on = ar.mouse_valid && ar.mouse_left ? ntr::unmove_hud_x(mx, my, s_.hud.data(), s_.hud_count) : mx;
+                const int on = ar.mouse_valid && ar.mouse_left && touch_hud_moved()
+                                   ? ntr::unmove_hud_x(mx, my, s_.hud.data(), s_.hud_count)
+                                   : mx;
                 if (!aim.touch.on) aim_shift_x_ = aim_shift_y_ = 0;
                 else if (!aim_touched_) {
                     int x = aim.touch.x, y = aim.touch.y;
@@ -1542,7 +1552,7 @@ public:
         {
             std::vector<ntr::ObjRect> objs;
             uint32_t skip_seq = 0;
-            if (cutscene && (pressed & ntr::KeyStart)) st::touch_objs(1, objs, skip_seq);
+            if (cutscene) st::touch_objs(1, objs, skip_seq);
             skip = scene_skip_.step(cutscene, objs, held, pressed);
             held &= ~skip.keys, pressed &= ~skip.keys;
         }
@@ -1759,7 +1769,7 @@ public:
                 mi.mouse_valid = s_.aim_mouse_valid.load();
                 mi.mouse_x = float(s_.aim_mouse_x.load()) / 16.0f;
                 mi.mouse_y = float(s_.aim_mouse_y.load()) / 16.0f;
-                if (wide_layer == 1 && wide_extra > 0) {  // (a button moved out for widescreen: where the game has it)
+                if (touch_hud_moved()) {  // (a button moved out for widescreen: where the game has it)
                     std::lock_guard<std::mutex> lock(s_.hud_mutex);
                     mi.mouse_x = ntr::unmove_hud_exact(mi.mouse_x, mi.mouse_y, s_.hud.data(), s_.hud_count);
                 }
@@ -1801,6 +1811,11 @@ public:
             scene_wait_ = false;  // (a shop's page of things to tap: at once, the talk brought it up)
         else if ((pressed & ntr::KeyB) && st::menus::ui_back_arrow(touch_mode))
             scene_wait_ = false;  // (B is the back arrow's: a controller leaves a screen with no stick pushed first)
+        // (Through a door the pointer stays away, a stick held or not, until he is the player's again there.)
+        const uint32_t exits = st::warp::exits_asked();
+        const bool door = door_.step(exits != door_asked_, link_free, train || st::menus::ui_back_arrow(touch_mode));
+        door_asked_ = exits;
+        if (door) scene_quiet_ = 0;
         const bool settled = !s_.choice_select.load() || (scene_quiet_ >= kSceneSettle && !scene_wait_);
         // What the player is doing, and whether the pointer may come up for it (input_mode.hpp, the Virtual stylus setting).
         const auto mode_peek = [this](uint32_t a) { return rt_->peek32(a); };
@@ -1821,13 +1836,15 @@ public:
         msig.item_aiming = aiming;
         msig.item_unmapped = item && !aiming;
         ntr::PointerGate gate;
-        gate.pointer_on = pointer_on, gate.scene = scene, gate.settled = settled, gate.live = live;
+        gate.pointer_on = pointer_on, gate.scene = scene || door, gate.settled = settled, gate.live = live;
         gate.right_stick_taken = aiming || train;
         gate.field_needs_stylus = field_stylus;
         const ntr::PointerWant want = ntr::keyboard_want(ntr::pointer_want(msig, gate, vstylus), pointer_on, buttons_on, vstylus,
                                                          st::menus::ui_back_arrow(touch_mode) || train_map,  // (the Rail Map while driving: 3)
                                                          st::menus::ui_collection(touch_mode) || plates);
-        pin.needed = want.needed, pin.can_summon = want.can_summon, pin.back_only = want.back_only;
+        pin.needed = want.needed, pin.can_summon = want.can_summon && (!door || msig.main_menu), pin.back_only = want.back_only;
+        // (Link's stick puts a pointer brought up on demand away)
+        pin.walks = link_free && !cutscene && !train && !flute_active && !block_.active();
         if (st::menus::ui_shop_page(touch_mode)) {
             std::vector<ntr::ObjRect> objs;
             uint32_t oseq = 0;
@@ -1965,7 +1982,7 @@ public:
         if (aim.blow) blow_sample = true;
         if (pt.on && !touching) {
             int px = pt.x;
-            if (!pt.is_ds && wide_layer == 1 && wide_extra > 0) {  // (a moved HUD button: where the game has it)
+            if (!pt.is_ds && touch_hud_moved()) {  // (a moved HUD button: where the game has it)
                 std::lock_guard<std::mutex> lock(s_.hud_mutex);
                 px = ntr::unmove_hud_x(pt.x, pt.y, s_.hud.data(), s_.hud_count);
             }
@@ -2122,6 +2139,13 @@ public:
             if (!pad_play) held |= st::stick_dpad(sx, sy);
         } else {
             st::set_stick(0.0f, 0.0f);
+        }
+        if (st::pad_debug()) {  // (what keeps a stick pushed from Link)
+            const char* by = std::hypot(vraw_.lx, vraw_.ly) < 0.3f ? "" : !live ? "script" : overlay_input ? "overlay" : !s_.stick_on.load() ? "setting"
+                             : touching && !aim_touch ? "touch" : pointing ? "pointer" : choice_.active ? "choice" : shop_.active ? "shop"
+                             : aim.suppress_move ? "aim" : zelda_stands ? "Zelda" : last_block_ ? "block" : st::stick_waits() ? "A" : "nothing";
+            if (by != last_stick_by_) std::fprintf(stderr, "pad: stick kept by: %s (Link free %d, frame %llu)\n", *by ? by : "(at rest)", int(link_free), (unsigned long long)f);
+            last_stick_by_ = by;
         }
         // The hooks get the player's buttons, then the game what Layout leaves it. (Aiming: A and B are the item's,
         // not Link's.)
@@ -2768,7 +2792,7 @@ public:
         }
         if (ok) autosave_.restart();
         if (ok) {
-            st::hd_text_reset(), st::dialogue::reset(), st::prompt::camera().reset();
+            st::hd_text_reset(), st::dialogue::reset(), st::prompt::camera().reset(), door_.reset();
             prompt_chooser_.reset(), prompt_ = {};
             shop_sel_.reset(), shop_reset(), menu_sel_.reset(), menu_yield_.reset();
             direct_reset(), zelda_.reset(), zelda_out_ = {}, zelda_here_ = false;
@@ -3289,9 +3313,10 @@ private:
         }
         st::set_dual_screen_3d(dual_3d_);
         ffcc_join_screens = dual_3d_ ? 1 : 0;  // (closes the gap the game leaves between the two halves: third_party)
-        if (count_game_frame && extra > 0 && frame.gl_texture && (moved || dual_3d_)) gl_->hold_wide(frame);
+        if (count_game_frame && extra > 0 && frame.gl_texture && (moved || dual_3d_))
+            gl_->hold_wide(frame, dual_3d_ && halves_joined_);
         const auto layer_wide = [&](int layer) { return extra > 0 && (dual_3d_ || layer == frame.wide_layer); };
-        const auto layer_held = [&](int layer) { return dual_3d_ && layer != frame.wide_layer; };
+        const auto layer_held = [&](int layer) { return dual_3d_ && (layer != frame.wide_layer || (layer == 1 && gl_->waiting())); };
 
         int w = 0, h = 0;
         SDL_GetWindowSizeInPixels(window_, &w, &h);
@@ -3303,14 +3328,18 @@ private:
         int frame_hud_count = 0;
         {
             std::lock_guard<std::mutex> lock(s_.hud_mutex);
-            frame_hud_count = extra ? frame.hud_moves : 0;
-            s_.hud_count = touch_extra ? frame_hud_count : 0;
+            touch_hud_.frame(dual_3d_, frame.wide_layer, extra, frame.hud_move, frame.hud_moves);
+            s_.hud = touch_hud_.moves, s_.hud_count = touch_extra ? touch_hud_.count : 0;
+            frame_hud_count = extra ? std::clamp(int(frame.hud_moves), 0, int(frame_hud.size())) : 0;
             for (int i = 0; i < frame_hud_count; i++) {
                 const auto& m = frame.hud_move[i];
-                s_.hud[size_t(i)] = {m.x0, m.y0, m.x1, m.y1, m.dx};
-                frame_hud[size_t(i)] = s_.hud[size_t(i)];
+                frame_hud[size_t(i)] = {m.x0, m.y0, m.x1, m.y1, m.dx};
             }
         }
+        // (what goes on the touch screen's picture: with that picture's moves, also while the top one is the new one)
+        const bool touch_hud = extra > 0 && (dual_3d_ || frame.wide_layer == 1);
+        const ntr::HudMove* const touch_moves = touch_hud ? touch_hud_.moves.data() : nullptr;
+        const int touch_move_count = touch_hud ? touch_hud_.count : 0;
         // A second display (dual-screen handhelds, second_display.hpp): one screen there, the other in the window,
         // whatever the layout asked for. Drawn first, into its own EGL surface; then SDL's window is current again.
         ntr::Views v;
@@ -3401,8 +3430,7 @@ private:
                     std::lock_guard<std::mutex> lock(s_.hint_mutex);
                     keys = s_.hint_keys;
                 }
-                draw_pointer(d.second, layer_wide(1) ? extra : 0, keys, hud_here ? frame_hud.data() : nullptr,
-                             hud_here ? frame_hud_count : 0);
+                draw_pointer(d.second, layer_wide(1) ? extra : 0, keys, touch_moves, touch_move_count);
             }
             ntr::second::end();
         } else {
@@ -3576,6 +3604,9 @@ private:
             if ((single || layer_want_.count() > 0) && frame.gl_texture) layer_req_.send(*rt_, layer_want_);
             else layer_req_.stop(*rt_);
         }
+        halves_joined_ = dual_3d_ && !two_displays && !seam && !far_view && v.top_shown && v.bottom_shown &&
+                         (!single || single_.scene == ntr::SingleScene::Stitched) &&
+                         ntr::halves_wait_st(st::warp::course_name(st::warp::current_course()));
         gl_->begin(w, h);
         gl_->set_screen_filter(
             ntr::ScreenFilter(std::clamp(view.screen_filter, 0, ntr::kScreenFilterCount - 1)),
@@ -3623,15 +3654,14 @@ private:
             if (!(single && single_.custom))
                 gl_->screen(frame, 1, v.bottom, view.smooth, extra > 0, layer_held(1),
                             flute_single ? ntr::kFluteCropV0 : 0.0f, 1.0f);
-            const bool hud_bot = text_extra > 0 && frame.wide_layer == 1;
+            const ntr::HudMove* const hud_moves = text_extra > 0 ? touch_moves : nullptr;
+            const int hud_move_count = text_extra > 0 ? touch_move_count : 0;
             if (!flute_single) {
-                gl_->draw_hd_text(1, flat, layer_wide(1) ? text_extra : 0, hud_bot ? frame_hud.data() : nullptr,
-                                  hud_bot ? frame_hud_count : 0);
+                gl_->draw_hd_text(1, flat, layer_wide(1) ? text_extra : 0, hud_moves, hud_move_count);
             } else {  // (the flute's view shows the screen's lower part: its text placed on the whole screen, clipped)
                 const float px = v.bottom.h / float(192 - ntr::kFluteCropY);  // (one DS line, in pixels)
                 const ntr::Rect whole{v.bottom.x, v.bottom.y - float(ntr::kFluteCropY) * px, v.bottom.w, 192.0f * px};
-                gl_->draw_hd_text(1, whole, layer_wide(1) ? extra : 0, hud_bot ? frame_hud.data() : nullptr,
-                                  hud_bot ? frame_hud_count : 0, &v.bottom);
+                gl_->draw_hd_text(1, whole, layer_wide(1) ? extra : 0, hud_moves, hud_move_count, &v.bottom);
             }
             // (Single's file select: the top screen's words in the part of it drawn beside the list, not over the list)
             ntr::Rect fs_top, fs_shown;
@@ -3643,8 +3673,7 @@ private:
                                                   single && single_.scene == ntr::SingleScene::Field ? -0.035f : 0.0f);
             }
             if (!flute_single)
-                draw_pointer(v.bottom, layer_wide(1) ? text_extra : 0, hint_keys, hud_bot ? frame_hud.data() : nullptr,
-                             hud_bot ? frame_hud_count : 0);
+                draw_pointer(v.bottom, layer_wide(1) ? text_extra : 0, hint_keys, hud_moves, hud_move_count);
         }
         if (!flute_single) draw_vehicle_zones();  // (Top and peek too: controls without a touch picture)
         if (single && single_hints_)  // (the key hints beside the minimap: "Map", "Hide")
@@ -3704,7 +3733,9 @@ private:
         const bool a_on_map = !dual_3d_ && dual_still_ >= 4 && map_layer >= 0 && frame.wide_layer == map_layer;
         // (Nor while the game has that screen black: an open letter, whose first words the black box covered.)
         const bool map_black = map_blank_.frame(map_layer < 0 ? 1.0f : ntr::screen_fade(frame, map_layer), count_game_frame);
-        const bool map_off = ((frame.hud_absent >= 30 && map_input_quiet_ >= 60 && !a_on_map) || map_black) && !map_editing;
+        // (Nor over a scene's "Skip" - scene_skip.hpp - where that screen is the one shown.)
+        const bool map_off = ((frame.hud_absent >= 30 && map_input_quiet_ >= 60 && !a_on_map) || map_black ||
+                              (scene_skip_.up() && v.bottom_shown)) && !map_editing;
         ntr::pad::map_hidden.store(map_off || dual_3d_ || two_displays || flute_single || single);  // (two displays: each shows its screen)  // (two-screen 3D: both screens are shown, joined)
         if (single && single_.mini_shown && single_.scene == ntr::SingleScene::Field) {
             // The Single layout's minimap (single_draw.hpp, its HD text with it), at the picture's top
@@ -4176,6 +4207,8 @@ private:
     st::actions::Pointer pointer_;   // Button actions' pointer on the game's screens (st_actions.hpp)
     ntr::ChoiceSelect choice_sel_;   // the selector for a conversation's choices (choice_select.hpp)
     ntr::SceneSkip scene_skip_;      // a scene's "Skip", by Start (scene_skip.hpp)
+    ntr::SceneChange door_;          // Link goes through a door (scene_change.hpp)
+    uint32_t door_asked_ = 0;        // ... the exits asked for so far
     ntr::ChoiceSelect::Out choice_;  // ... this frame
     ntr::ShopSelect shop_sel_;       // the selector for a shop's wares (shop_select.hpp)
     ntr::ShopSelect::Out shop_;      // ... this frame
@@ -4185,6 +4218,7 @@ private:
     bool last_shop_ = false;
     st::block::Hold block_;    // holding a push block (st_block.hpp)
     bool last_block_ = false;  // ... this frame
+    const char* last_stick_by_ = "";  // (the log: what kept the stick from Link)
     size_t last_choice_boxes_ = 0, last_choice_lines_ = 0, last_choice_answers_ = 0;  // (the debug log's: log_choices)
     ntr::MenuSelect menu_sel_;   // the selector for the touch screen's menu bars (menu_select.hpp, st_menus.hpp)
     ntr::MenuSelect::Out menu_;  // ... this frame
@@ -4345,6 +4379,7 @@ private:
     uint32_t overlay_last_held_ = 0;        // last frame's buttons, for the wheel's and the question's presses
     uint32_t wheel_last_dpad_ = 0;          // ... and its D-pad
     bool wheel_stick_rest_ = false;         // the right stick chose on the wheel: at rest until let go
+    bool aim_stick_rest_ = false;           // ... or it aimed an item
     bool save_stick_was_ = false;           // the stick is already pushed (one step a push)
     ntr::QuickWheel quick_wheel_;
     std::vector<ntr::QuickWheelSlot> quick_wheel_slots_;
@@ -4489,6 +4524,7 @@ private:
     int map_input_quiet_ = 1000;  // frames since the player last moved Link (the minimap's cutscene check)
     int map_touch_frames_ = 0;    // frames the touch screen has been held (the same check)
     // The Single screen layout: this frame's scene and places.
+    bool halves_joined_ = false;  // the last frame showed 3D as its two halves, joined, in a fight where they wait
     ntr::SingleScene single_scene_ = ntr::SingleScene::Field;
     ntr::SingleViews single_;
     ntr::LayerWants layer_want_;     // the layer renders this frame's scene wants next (single_layers.hpp)
@@ -4530,6 +4566,12 @@ private:
     int last_wide_layer_ = -1;    // two-screen 3D: the screen engine A was on last frame,
     int dual_run_ = 0;            // frames in a row it changed screens,
     int dual_still_ = 0;          // frames since it last did,
+    ntr::TouchHudMoves touch_hud_;  // the HUD pieces moved out on the touch screen's picture as shown
+    // Whether a point on that picture is mapped back by them (not in the one-camera scene, OneCameraHud).
+    bool touch_hud_moved() const {
+        return ntr::touch_hud_moved(s_.wide_layer.load(), s_.wide_extra.load(),
+                                    s_.single_now.load() && ntr::SingleScene(s_.single_scene.load()) == ntr::SingleScene::OneCamera);
+    }
     bool dual_3d_ = false;        // and whether the game is drawing its 3D on both screens
     ntr::TwoPictures two_pictures_;
     ntr::AutoSettle auto_settle_;
@@ -6305,6 +6347,8 @@ int main(int argc, char** argv) {
     uint64_t l3_down_at = 0;
     SDL_JoystickID l3_pad = 0;
     constexpr uint64_t kL3Hold = 500;
+    uint64_t load_down_at = 0;  // the Load state button, held (0: not)
+    SDL_JoystickID load_pad_id = 0;
 #endif
     // DS buttons this menu took (its Select + Start chord, or Start closing it): the game doesn't get them until they
     // are let go.
@@ -6576,6 +6620,22 @@ int main(int argc, char** argv) {
                         flip_mouse_cursor();
                         break;
                     }
+                    // The player's own buttons for a save state, the lid and a shout (none at first; the shout's and the
+                    // lid's while held: below, with the keys).
+                    if (b == play.save_pad && !testing) {
+                        shared.state_save = settings.slot;
+                        break;
+                    }
+                    if (b == play.load_pad && !testing) {  // (held for a moment: a stray press loses nothing)
+                        load_down_at = SDL_GetTicks(), load_pad_id = e.gbutton.which;
+                        shared.say("Keep holding: load state " + std::to_string(settings.slot));
+                        break;
+                    }
+                    if (b == play.lid_pad && !testing) {
+                        ntr::pulse_lid_close();
+                        break;
+                    }
+                    if (b == play.shout_pad && !testing) break;
                     // (L3 and R3 here and below: the buttons they are in the player's map, button_map.hpp)
                     // R3 with L3 held: the two together are a shout, so the L3 press waiting is neither a tap nor a hold.
                     if (b == play.blow_pad && l3_down_at) l3_down_at = 0;
@@ -6806,6 +6866,14 @@ int main(int argc, char** argv) {
         if (map_key_at && !SDL_GetKeyboardState(nullptr)[SDL_SCANCODE_TAB]) {  // (the map key held to look: let go)
             if (SDL_GetTicks() - map_key_at >= 250) shared.single_peek = false;
             map_key_at = 0;
+        }
+        if (load_down_at) {  // the Load state button: held long enough, or let go
+            if (menu_open || testing || !ntr::pad_down(SDL_GetGamepadFromID(load_pad_id), play.load_pad)) {
+                load_down_at = 0;
+            } else if (SDL_GetTicks() - load_down_at >= 500) {
+                load_down_at = 0;
+                shared.state_load = settings.slot;
+            }
         }
         if (l3_down_at) {  // L3 (issue #28): a tap swaps the screen shown, a hold turns the minimap on or off
             SDL_Gamepad* p = SDL_GetGamepadFromID(l3_pad);
@@ -7119,6 +7187,10 @@ int main(int argc, char** argv) {
                     (ntr::pad_down(p, play.swap_pad) ? pad_shout : pad_blow) = true;
                     break;
                 }
+        bool pad_lid = false;
+        if (!menu_open)
+            for (SDL_Gamepad* p : pads)
+                pad_shout = pad_shout || ntr::pad_down(p, play.shout_pad), pad_lid = pad_lid || ntr::pad_down(p, play.lid_pad);
         const bool key_blow = !menu_open && play.blow_key > 0 && keys[play.blow_key];
         // (N shouts unless the player gave N another job)
         const bool key_shout = !menu_open && play.blow_key != SDL_SCANCODE_N &&
@@ -7140,7 +7212,7 @@ int main(int argc, char** argv) {
         }
         shared.flute_pipe = pipe;
         // The lid: closed while the Lid key is held (or the pad's Lid button is on); a tap's pulse is the runtime's.
-        ntr::set_lid_closed((!menu_open && play.lid_key > 0 && keys[play.lid_key]) ||
+        ntr::set_lid_closed((!menu_open && play.lid_key > 0 && keys[play.lid_key]) || pad_lid ||
                             ntr::pad::lid.load());
         // Phantom Zelda's key (st_zelda.hpp): the keyboard's (R by default), the phone's ZELDA button, a controller's
         // LT, or its D-pad Up if it has no stick or its LT is a DS button (the game thread takes it only while she is there).
@@ -7544,7 +7616,8 @@ int main(int argc, char** argv) {
         }
         std::array<ntr::HudMove, 32> hud{};
         int hud_count = 0;
-        if (wide_layer == 1 && wide_extra) {  // (the HUD moves are engine A's: not in two-screen 3D, 2)
+        if (ntr::touch_hud_moved(wide_layer, wide_extra,
+                                 single_now && ntr::SingleScene(shared.single_scene.load()) == ntr::SingleScene::OneCamera)) {
             std::lock_guard<std::mutex> lock(shared.hud_mutex);
             hud = shared.hud;
             hud_count = shared.hud_count;
@@ -7593,10 +7666,19 @@ int main(int argc, char** argv) {
             const bool joined = single_now && wide_layer == 2 && views.top_shown &&
                                 ntr::SingleScene(shared.single_scene.load()) == ntr::SingleScene::Stitched;
             float ax = 0, ay = 0;
-            const bool over = mouse_here && !flute_single && views.bottom_shown && views.bottom.w > 0 &&
-                              (views.bottom.contains(hover_x, hover_y) || (joined && views.top.contains(hover_x, hover_y)));
+            // An item or the cannon aimed: beside the picture is its nearest edge, but for the other screen and what is
+            // drawn over the bars (a hint, the small screen, a HUD piece), which keep their own clicks.
+            bool bars = (shared.aim_active.load() || shared.cannon_active.load()) && !hint_press &&
+                        !(views.top_shown && views.top.contains(hover_x, hover_y));
+            if (bars && single_now) {
+                int x = 0, y = 0;
+                std::lock_guard<std::mutex> lock(shared.hint_mutex);
+                bars = shared.hint_hits.at(hover_x, hover_y) == ntr::HintAction::None &&
+                       !shared.single_moved.to_ds(hover_x, hover_y, x, y) && !shared.single_hud.to_ds(hover_x, hover_y, x, y);
+            }
+            float px = hover_x, py = hover_y;
+            const bool over = mouse_here && !flute_single && views.bottom_shown && ntr::aim_at(views.bottom, joined ? &views.top : nullptr, bars, px, py);
             if (over) {
-                float px = hover_x, py = hover_y;
                 ntr::bend_point(views.bottom, bend, px, py);
                 ntr::to_ds_aim(views.bottom, wide_layer != 0 ? wide_extra : 0, px, py, ax, ay);
             }

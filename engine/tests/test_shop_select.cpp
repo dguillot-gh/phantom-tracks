@@ -371,7 +371,21 @@ void order() {
     CHECK(is(r, {9, 3, 1}));
 }
 
+// A direction held as the shop closes (its Quit tapped) walks Link again at once; the A still held is not his.
+void held_through_closing() {
+    const std::vector<ShopWare> w = counter();
+    ShopSelect s;
+    arm(s, w);
+    const uint32_t both = ntr::KeyDown | ntr::KeyA;
+    CHECK(s.step(w, both, both).keys == both);
+    ShopSelect::Out o;
+    for (int i = 0; i < ShopSelect::kTapFrames + ShopSelect::kLostFrames + 2; i++) o = s.step({}, both, 0);
+    CHECK(!o.active && o.keys == ntr::KeyA);
+    CHECK(s.step({}, ntr::KeyDown, 0).keys == 0);
+}
+
 int main() {
+    held_through_closing();
     move();
     reach();
     tap();

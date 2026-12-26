@@ -157,16 +157,35 @@ static void test_settings_file() {
         CHECK(bind_pad(c, ntr::kSlotCursor, kPadRightStick) && c.blow_pad == kPadNone);
         CHECK(bind_pad(c, ntr::kSlotBlow, kPadRightStick) && c.cursor_pad == kPadNone);
         ButtonMap read = default_button_map();
-        ntr::parse_cursor_pad("paddle3", read), ntr::parse_cursor_key("60", read);
+        ntr::parse_optional_pad(ntr::kSlotCursor, "paddle3", read), ntr::parse_cursor_key("60", read);
         CHECK(read.cursor_pad == ntr::kPadPaddle3 && read.cursor_key == 60);
-        ntr::parse_cursor_pad("south", read), ntr::parse_cursor_key("27", read);  // (a DS button has them)
+        ntr::parse_optional_pad(ntr::kSlotCursor, "south", read), ntr::parse_cursor_key("27", read);  // (a DS button has them)
         CHECK(read.cursor_pad == kPadNone && read.cursor_key == 0);
-        ntr::parse_cursor_pad("", read), ntr::parse_cursor_key("", read);
+        ntr::parse_optional_pad(ntr::kSlotCursor, "", read), ntr::parse_cursor_key("", read);
         CHECK(read == default_button_map());
         CHECK(ntr::bind_extra_key(read.cursor_key, read, 27) && read.cursor_key == 27 && read.key[ntr::kDsA] == 0);
         CHECK(bind_key(read, ntr::kDsA, 27) && read.cursor_key == 0 && read == default_button_map());
         CHECK(ntr::bind_extra_key(read.cursor_key, read, 60) && ntr::bind_extra_key(read.cursor_key, read, 60) && read.cursor_key == 0);
     }
+    // Save state, Load state, the lid and Shout: the same, each with a line of its own.
+    for (int slot = ntr::kSlotSave; slot < ntr::kPadSlots; slot++) {
+        ButtonMap c = default_button_map();
+        CHECK(ntr::slot_optional(slot) && slot_pad(c, slot) == kPadNone && ntr::optional_slot(ntr::optional_pad_id(slot)) == slot);
+        CHECK(!bind_pad(c, slot, kPadSouth) && !bind_pad(c, slot, kPadUp) && !bind_pad(c, slot, kPadLeftTrigger) && c == default_button_map());
+        CHECK(bind_pad(c, slot, ntr::kPadPaddle1) && ntr::slot_of_pad(c, ntr::kPadPaddle1) == slot);
+        CHECK(pad_map_string(c) == pad_map_string(default_button_map()));
+        ButtonMap read = default_button_map();
+        ntr::parse_optional_pad(slot, "paddle1", read);
+        CHECK(read == c);
+        // (one taken from another optional one: that one has none, or what this one had)
+        CHECK(bind_pad(c, ntr::kSlotCursor, ntr::kPadPaddle1) && slot_pad(c, slot) == kPadNone && c.cursor_pad == ntr::kPadPaddle1);
+        CHECK(bind_pad(c, slot, ntr::kPadRightStick) && c.blow_pad == kPadNone);
+        apply_pad_layout(c, PadLayout::Xbox);
+        CHECK(slot_pad(c, slot) == kPadNone && c.blow_pad == kPadRightStick && c.cursor_pad == ntr::kPadPaddle1);
+        ntr::parse_optional_pad(slot, "paddle1", c);  // (in use: not taken)
+        CHECK(slot_pad(c, slot) == kPadNone);
+    }
+    CHECK(ntr::optional_slot("pad_map") == -1 && !ntr::slot_optional(ntr::kSlotBlow) && !ntr::slot_optional(ntr::kPadSlots));
     ButtonMap trig_back = default_button_map();
     parse_pad_map(pad_map_string(trig), trig_back);
     CHECK(trig_back == trig);
