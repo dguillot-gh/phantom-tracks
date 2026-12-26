@@ -132,7 +132,9 @@
 #include "png.hpp"
 #include "gl_present.hpp"
 #include "button_map.hpp"
+#include "ph_boat_hints.hpp"
 #include "vehicle_binds.hpp"
+#include "vehicle_hints_draw.hpp"
 #include "vsync.hpp"
 #include "aim_hud.hpp"
 #include "cannon_aim.hpp"
@@ -487,6 +489,7 @@ struct Settings {
     bool join_screens = false;  // a test, off by default: two-screen 3D joined as in Spirit Tracks (join_screens=1)
     bool minimap = true;      // PC: the screen not shown, small in a corner (minimap.hpp; the phone has its own)
     bool minimap_hints = true;  // Single: the hints beside it ("Map", "Hide")
+    bool vehicle_hints = true;  // the buttons' names beside the ship's own controls (vehicle_hints.hpp)
     bool one_camera = false;  // boss fights as one picture in the Touch and Top layouts ("Two-screen scenes", single_screen.hpp)
     bool single_one_camera = true;  // ...and every two-screen scene in Single (on unless turned off there)
     ntr::MapPlace map_place;  // ...where, and how big (minimap_place=side,mx,my,scale; absent: the default place)
@@ -590,6 +593,7 @@ Settings load_settings(const fs::path& p) {
 #ifndef __ANDROID__
         else if (k == "minimap") s.minimap = v == "1";
         else if (k == "minimap_hints") s.minimap_hints = v == "1";
+        else if (k == "vehicle_hints") s.vehicle_hints = v == "1";
         else if (k == "one_camera") s.one_camera = v == "1";
         else if (k == "single_one_camera") s.single_one_camera = v == "1";
         else if (k == "minimap_place") ntr::minimap::parse(v, s.map_place);
@@ -707,6 +711,7 @@ void save_settings(const fs::path& p, const Settings& s) {
 #ifndef __ANDROID__
     f << "minimap=" << (s.minimap ? 1 : 0) << "\n";
     f << "minimap_hints=" << (s.minimap_hints ? 1 : 0) << "\n";
+    f << "vehicle_hints=" << (s.vehicle_hints ? 1 : 0) << "\n";
     f << "one_camera=" << (s.one_camera ? 1 : 0) << "\n";
     f << "single_one_camera=" << (s.single_one_camera ? 1 : 0) << "\n";
     if (s.map_place.custom) f << "minimap_place=" << ntr::minimap::format(s.map_place) << "\n";
@@ -1245,9 +1250,8 @@ public:
             const auto own = [](uint32_t& b) { b = (b & 0xFFFFu) | (b & kScriptPadDpad) >> 16; };
             own(held), own(held_buttons), own(pressed);
         }
-        const bool pad_up_down = pad_up && !last_pad_up_;  // (going down)
-        last_pad_up_ = pad_up;
-        const bool adv_key = live && s_.adventure_key.load(), adv_key_down = adv_key && !last_adv_key_;
+        const bool adv_key = live && s_.adventure_key.load();
+        const bool adv_key_down = adv_key && !last_adv_key_ && !travel_.IsWarpInProgress();
         last_adv_key_ = adv_key;
         // A touch sequence in progress (touch_seq.hpp: the vehicle controls' taps and drags) comes first: nothing else
         // touches the screen until it ends, so a finger or the pointer cannot break a drag half way.
@@ -1256,6 +1260,19 @@ public:
         const bool travelling = travel_.IsWarpInProgress();
         bool seq_busy = seq_.busy() || travelling;
         ntr::TouchPoint seq_touch = travelling ? travel_.touch() : seq_.resolve({});
+        // Nothing of the player's gets past here on the way: neither to the game nor to a menu, and what is still down
+        // as the trip ends is not the game's until it is let go.
+        if (travelling) {
+            adv_hold_.add(held | pressed);
+            held = held_buttons = pressed = pad_dpad = 0;
+            pad_up = blow = blow_sample = shout = false;
+            s_.single_peek = false;
+        } else if (was_travelling_) {
+            adv_touch_eaten_ = touching;
+        }
+        const bool pad_up_down = pad_up && !last_pad_up_;  // (going down)
+        last_pad_up_ = pad_up;
+        was_travelling_ = travelling;
         if (seq_busy) touching = seq_touch.on, tx = seq_touch.x, ty = seq_touch.y;
         // The RUB! prompt of a sword clash (ph_rub.hpp), and Link frozen, whose rubbing the same sweep answers
         // (ph::padhooks::frozen, USA), or held by an enemy (ph::rub::held_by: a Like Like, Gels, a sandworm): mashing A
@@ -1335,6 +1352,7 @@ public:
                     vraw_.lt += st.stick[4], vraw_.rt += st.stick[5];
                 }
         }
+        if (travelling) vraw_ = {};
         // The Save question and the taps on the game's bar (save_flow.hpp): while one is up the sticks and the buttons are
         // its own - Link, the camera and the pointer rest. (After the quick wheel the right stick rests until it is let
         // go: the push that chose would turn the camera or bring the pointer.)
@@ -1431,6 +1449,7 @@ public:
         if (wheel_on != wheel_on_ && ph::padhooks::debug())
             std::fprintf(stderr, "pad: ship's wheel %s (frame %llu)\n", wheel_on ? "on" : "off", (unsigned long long)f);
         wheel_on_ = wheel_on;
+        ship_hints_ = boat_on && !s_.menu_bar_open.load(), ship_lever_ = boat_rb.lever, ship_left_ = left_handed, ship_bottom_ = bottom;
         // Free sailing (ph_sailing.hpp): the left stick steers the ship, so the crosshair is the right stick's.
         // (not where the ship has a wheel to steer it by, the fog before the Ghost Ship)
         const bool free_sea = at_sea && !wheel_seen && s_.free_sailing.load() && !s_.europe && ph::sailing::release_addresses().known();
@@ -1489,9 +1508,8 @@ public:
             std::fprintf(stderr, "pad: touch screen %u -> %u (Link free %d, frame %llu)\n", last_touch_mode_, touch_mode,
                          int(link_free), (unsigned long long)f);
         last_touch_mode_ = touch_mode, last_link_free_ = link_free;
-        // (the Item hold setting's Toggle: a press of L or R keeps it held for the game until pressed again - not in
-        // the temple's hall, where they choose the floor)
-        hold_.step(live && pad_play && s_.item_hold.load() == 1, link_free && ph::temple::picker_text().empty(),
+        // (the Item hold setting's Toggle: a press of L or R keeps it held for the game until pressed again)
+        hold_.step(live && pad_play && s_.item_hold.load() == 1, link_free,
                    ntr::KeyL | ntr::KeyR, held, pressed);
         const bool cutscene = in_cutscene();
         if (cutscene != last_cutscene_ && ph::padhooks::debug())
@@ -2010,7 +2028,7 @@ public:
         }
         msig.save_screen = save_flow_.active();
         msig.cutscene = cutscene;
-        msig.minigame = crane_in.active || !ph::temple::picker_text().empty();
+        msig.minigame = crane_in.active;
         msig.shop = shop_.active;
         msig.dialogue = scene || choice_.active;
         msig.menu_bar = menu_.active;
@@ -2423,11 +2441,19 @@ public:
                          (unsigned long long)f);
             ntr::pulse_lid_close(ph::crest::kLidFrames);
         }
-        const int floor_step = s_.floor_step.exchange(0);  // (its pill pressed: L, the next floor down, or R)
-        const uint32_t floor_key = !live || !floor_step ? 0u : floor_step > 0 ? uint32_t(ntr::KeyL) : uint32_t(ntr::KeyR);
-        if (const uint32_t picker = ph::temple::frame([this](uint32_t a) { return rt_->peek32(a); }, live ? held | pressed | floor_key : 0u))
-            held &= ~picker, pressed &= ~picker;  // (the temple hall's floor picker takes L and R)
+        // The temple hall's floors (ph_temple.hpp): the button that opens the Adventure menu (a controller's D-pad Up, V)
+        // opens it on them there (below); with no Adventure menu (switched off, or the Europe release) it steps to the
+        // next floor, round to B1 after the last. Its line's halves, pressed, step too.
         s_.floor_picker = link_free && !cutscene && !message;  // (its text: not on the stairs, nor in the hourglass's scene)
+        {
+            int step = s_.floor_step.exchange(0);
+            const bool menu = s_.adventure_menu.load() && gl_ && s_.adventure_art.ok() && !s_.europe;
+            if (!menu && s_.floor_picker.load() && !item && !pointing && ph::temple::choosing()) {
+                if (adv_key_down || (pad_up_down && !(held & ntr::KeySelect))) step = 1;
+                if (pad_up && !(held & ntr::KeySelect)) held &= ~ntr::KeyUp, pressed &= ~ntr::KeyUp;
+            }
+            ph::temple::frame([this](uint32_t a) { return rt_->peek32(a); }, step);
+        }
         // The quick wheel (quick_wheel.hpp): on foot, a controller's own D-pad Down or F on the keyboard opens it (a finger
         // held on the game's own button, below, too); Left / Right on that D-pad take the item before or after without it
         // (the D-pad quick-cycle setting). Never the stick or the keys that walk, nor where the D-pad is a selector's. The
@@ -2523,7 +2549,7 @@ public:
             s_.adventure_ready = can;
             travel_.set_now({boat_on && at_sea,
                              (link_free || boat_on) && !cutscene && !message && !item && !aiming && !shop_.active && !save_flow_.active(),
-                             false, ph::warp::current_course() == ph::boat::kShipBattle});
+                             travelling && boat_bar_up(), ph::warp::current_course() == ph::boat::kShipBattle});
             ph::padhooks::set_adventure_select(can && (pad_play || !s_.rom_patched));
             if (ph::padhooks::take_adventure_select() && can) adv_open = int(adv::Tab::Collection);
             // (the phone's buttons come as held only: a press is a button going down)
@@ -2531,9 +2557,10 @@ public:
             adv_last_held_ = held;
             if (can && start_down && !(held & ntr::KeySelect)) adv_open = int(adv_last_tab_);
             // (a controller's D-pad Up too: not where Up moves something on the screen, nor Select + Up, the Collection)
-            if (can && adv_key_down) adv_open = int(adv_last_tab_);
+            const int quick_tab = int(ph::temple::choosing() ? adv::Tab::Travel : adv_last_tab_);  // (the hall: the floors)
+            if (can && adv_key_down) adv_open = quick_tab;
             if (can && adv_open < 0 && pad_up_down && !(held & ntr::KeySelect) && (boat_on || !pointing) && !choice_.active && !menu_.active)  // (at sea the pointer is the cannon's sight: the stick's)
-                adv_open = int(adv_last_tab_);
+                adv_open = quick_tab;
             if (can && adv_open >= 0 && pad_up) held &= ~ntr::KeyUp, pressed &= ~ntr::KeyUp;
             if (!can && start_down && s_.adventure_menu.load())  // (why not: the log)
                 std::fprintf(stderr, "adventure menu: not now (art %d free %d boat %d cutscene %d message %d item %d "
@@ -2754,6 +2781,15 @@ public:
     // with the menu over it, until the menu closes; then the game's own screen asked for, if any, by a touch sequence
     // on the Menu bar (its Menu button first unless the bar is up already: the menu was opened from it). Putting an
     // item in hand is ItemManager::SetEquippedItem's writes, done here between frames.
+    // The ship's Menu bar is on the touch screen, all the way in.
+    bool boat_bar_up() const {
+        std::vector<ntr::ObjRect> objs;
+        uint32_t seq = 0;
+        ph::touch_objs(1, objs, seq);
+        ntr::MenuMatch m;
+        return ntr::match_panel(objs, ph::menus::boat_menu(), m);
+    }
+
     void adventure_run(ph::adventure::Tab tab, bool at_sea) {
         namespace adv = ph::adventure;
         const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
@@ -2765,7 +2801,7 @@ public:
         adv_scene_.at_sea = at_sea;
         const int course = ph::warp::current_course();
         adv_scene_.place = at_sea ? std::string("The Great Sea") : course >= 0 ? std::string(ph::warp::course_label(course)) : "";
-        adv_.set_travel(ntr::travel::view(travel_));
+        adv_.set_travel(ph::temple::in_temple() ? ph::temple::travel_view(peek(adv_inv_.im + adv::kImFlags + 4)) : ntr::travel::view(travel_));
         adv_.open(tab);
         s_.adventure_open = true;
         ntr::pad::overlay_open = true;
@@ -2844,8 +2880,12 @@ public:
             case adv::Action::OpenSave: ask_save(adv_from_bar_); break;
             case adv::Action::AskQuit: ask_save(false, true); break;
             case adv::Action::Travel: {
+                if (ph::temple::choosing()) {
+                    ph::temple::choose(destination);
+                    break;
+                }
                 ph::travel::FrogTravel::Now now = travel_.now();
-                now.bar_up = adv_from_bar_;
+                now.bar_up = adv_from_bar_ || boat_bar_up();
                 travel_.set_now(now);
                 travel_.StartWarp(destination);
                 break;
@@ -4051,6 +4091,16 @@ private:
             const int bot_extra = layer_wide(1) ? text_extra : 0;
             gl_->draw_hd_text(1, flat, bot_extra, hud_moves, hud_move_count);
             draw_pause_buttons(1, flat, bot_extra);
+            if (view.vehicle_hints && ship_hints_) {  // (the buttons' names beside the ship's own controls)
+                const float px = v.bottom.h / 192.0f;
+                const ntr::Rect keep[3] = {
+                    single ? (single_.mini_shown ? single_.mini : ntr::Rect{})
+                           : ntr::Rect{float(ntr::pad::map_x.load()), float(ntr::pad::map_y.load()), float(ntr::pad::map_w.load()), float(ntr::pad::map_h.load())},
+                    cannon_shown_ ? ntr::Rect{v.bottom.x + (cannon_x_ + float(bot_extra) - 9) * px, v.bottom.y + (cannon_y_ - 9) * px, 18 * px, 18 * px} : ntr::Rect{},
+                    s_.pointer_shown.load() && !cannon_shown_ ? ntr::Rect{v.bottom.x + (pointer_.x() + float(bot_extra) - 9) * px, v.bottom.y + (pointer_.y() - 9) * px, 18 * px, 18 * px} : ntr::Rect{}};
+                ntr::draw_vehicle_hints(*gl_, ph::boat::hint_spots(hint_keys.vehicle, ship_lever_, ship_left_, ship_bottom_), v.bottom, bot_extra,
+                                        hud_moves, hud_move_count, keep, 3);
+            }
             // (Single's file select: the top screen's words in the part of it drawn beside the list, not over the list)
             ntr::Rect fs_top, fs_shown;
             const bool fs_words = single && single_.scene == ntr::SingleScene::FileSelect && boards_.top_screen(fs_top, fs_shown);
@@ -4294,7 +4344,7 @@ private:
             const ntr::Rect pic = v.bottom_shown ? v.bottom : v.top;
             float bh = std::max(20 * ui, std::min(pic.h, pic.w * 0.75f) * 0.07f), y = pic.y + pic.h * 0.11f;
             // (touch: arrows; a press on either half works everywhere, choice_pill_at)
-            const std::string key = hint_keys.lr.empty() ? "<" : hint_keys.lr, key2 = hint_keys.lr.empty() ? ">" : "";
+            const std::string key = hint_keys.floors.empty() ? "<" : hint_keys.floors, key2 = hint_keys.floors.empty() ? ">" : "";
             ntr::Rect pill;
             float pw = ntr::hint_pill(*gl_, 0, 0, bh, key, pick, 1, false, key2);
             if (pw > pic.w * 0.94f) bh *= pic.w * 0.94f / pw, pw = pic.w * 0.94f;
@@ -4478,7 +4528,7 @@ private:
             ms.hd_text = view.hd_text;
             ms.unpaced = ntr::pad::unpaced.load();
             ms.subtitles = view.subtitles;
-            ms.minimap = view.minimap, ms.minimap_hints = view.minimap_hints;
+            ms.minimap = view.minimap, ms.minimap_hints = view.minimap_hints, ms.vehicle_hints = view.vehicle_hints;
             ms.one_camera = view.one_camera, ms.single_one_camera = view.single_one_camera;
             ms.buttons = view.buttons;
             ms.pad_face = menu.pad_face, ms.pad_family = menu.pad_family;
@@ -4792,6 +4842,7 @@ private:
     ph::adventure::Scene adv_scene_;
     ph::travel::FrogTravel travel_{[this](uint32_t a) { return rt_->peek32(a); }};  // fast travel, by the Cyclone Slate
     ph::adventure::Tab adv_last_tab_ = ph::adventure::Tab::Items;
+    bool was_travelling_ = false;  // (a trip was under way last frame)
     bool adv_uploaded_ = false, adv_from_bar_ = false, adv_touch_eaten_ = false, adv_last_touch_ = false;
     ntr::SaveFlow save_flow_;
     std::atomic<bool> save_observed_{false};
@@ -4857,6 +4908,8 @@ private:
     bool lock_lt_ = false, lock_lt_was_ = false;  // LT is held for it; ... is down
     ph::prompt::Shown prompt_;      // ... shown this frame
     ntr::prompt::Bubble prompt_bubble_;
+    bool ship_hints_ = false, ship_lever_ = false, ship_left_ = false;  // the ship's controls are up, for their buttons' names
+    ph::boat::Bottom ship_bottom_ = ph::boat::Bottom::Bar;
     int draw_panel_ = 0;            // a page drawn on is up, its guide shown: 1, 2 with a way back; 3 to 5 a Phantom Sphere, 6 the torch map, 7 the first sea chart
     ph::assist::MapInTalk map_talk_;           // the map opened in a conversation: B or A closes it
     ph::assist::WallPicture wall_picture_;       // a picture on a wall, up close
@@ -6530,7 +6583,7 @@ int main(int argc, char** argv) {
         ms.hd_text = settings.hd_text;
         ms.unpaced = ntr::pad::unpaced.load();
         ms.subtitles = settings.subtitles;
-        ms.minimap = settings.minimap, ms.minimap_hints = settings.minimap_hints;
+        ms.minimap = settings.minimap, ms.minimap_hints = settings.minimap_hints, ms.vehicle_hints = settings.vehicle_hints;
         ms.one_camera = settings.one_camera, ms.single_one_camera = settings.single_one_camera;
         ms.buttons = settings.buttons;
         ms.pad_face = menu.pad_face, ms.pad_family = menu.pad_family;
@@ -6663,7 +6716,7 @@ int main(int argc, char** argv) {
             ntr::game::dev_tools()->set_on(dev);
         }
         ntr::pad::unpaced = ms.unpaced;  // (not saved: every start is paced again)
-        settings.minimap = ms.minimap, settings.minimap_hints = ms.minimap_hints;
+        settings.minimap = ms.minimap, settings.minimap_hints = ms.minimap_hints, settings.vehicle_hints = ms.vehicle_hints;
         settings.one_camera = ms.one_camera, settings.single_one_camera = ms.single_one_camera;
         if (r == ntr::MenuResult::PulseLid) {  // "Close the DS": back to the game, the DS shut for a moment
             menu.open = false;
@@ -7690,25 +7743,31 @@ int main(int argc, char** argv) {
                     set(hk.menu.a, ntr::kDsA), set(hk.menu.b, ntr::kDsB), set(hk.menu.l, ntr::kDsL), set(hk.menu.r, ntr::kDsR);
                 }
                 hk.act = tc.scheme == ntr::bmg::kTouch ? "" : tc.names["A"];
-                {  // (L and R by the buttons or keys they are on; a phone without a controller: its on-screen ones)
-                    const auto name = [&](int ds) {
-                        const bool icons = settings.button_icons;
-                        std::string n;
-                        if (pad && settings.pad_mode != 2) n = pad_text_name(pad, settings.buttons.pad[size_t(ds)], icons);
-#ifdef __ANDROID__
-                        else if (icons) n = ntr::icons::ds_button_icon(ds);
-#else
-                        else n = key_text_name(settings.buttons.key[size_t(ds)], icons);
+                // (what opens the Adventure menu on the temple's floors: a controller's own D-pad Up, V on the keyboard)
+                if (pad && settings.pad_mode != 2) hk.floors = pad_text_name(pad, SDL_GAMEPAD_BUTTON_DPAD_UP, settings.button_icons);
+#ifndef __ANDROID__
+                else hk.floors = key_text_name(SDL_SCANCODE_V, settings.button_icons);
 #endif
-                        return n.empty() ? std::string(ntr::kDsButtonNames[ds]) : n;
-                    };
-                    const std::string l = name(ntr::kDsL), r = name(ntr::kDsR);
-                    hk.lr = l + (ntr::icons::starts_with_icon(l) && ntr::icons::starts_with_icon(r) ? " " : " / ") + r;
-#ifdef __ANDROID__
-                    if (!pad) hk.lr = "";  // (L and R are not among a phone's buttons unless switched on: arrows to tap)
-#endif
-                }
                 hk.back = tc.scheme == ntr::bmg::kTouch ? "" : tc.names["B"];
+                if (tc.scheme != ntr::bmg::kTouch && (pad_names || key_names)) {  // (the ship's own controls: vehicle_binds.hpp)
+                    const bool icons_on = settings.button_icons;
+                    const auto of = [&](uint32_t bit) {
+                        constexpr auto set = ntr::VehicleSet::Boat;
+                        for (int i = 0; i < ntr::vehicle_action_count(set); i++) {
+                            if (ntr::vehicle_action(set, i).bit != bit) continue;
+                            if (!pad_names) return key_text_name(settings.boat_binds.key[size_t(i)], icons_on);
+                            // (the lever: the triggers, always)
+                            const int b = bit == ntr::kVbGearUp ? ntr::kPadRightTrigger : bit == ntr::kVbGearDown ? ntr::kPadLeftTrigger
+                                                                                        : settings.boat_binds.pad[size_t(i)];
+                            return b == ntr::kPadNone ? std::string() : pad_text_name(pad, b, icons_on);
+                        }
+                        return std::string();
+                    };
+                    hk.vehicle.up = of(ntr::kVbGearUp), hk.vehicle.down = of(ntr::kVbGearDown), hk.vehicle.map = of(ntr::kVbMap);
+                    hk.vehicle.act = of(ntr::kVbJump);
+                    hk.vehicle.menu = pad_names ? pad_text_name(pad, settings.buttons.pad[size_t(ntr::kDsStart)], icons_on)
+                                                : key_text_name(settings.buttons.key[size_t(ntr::kDsStart)], icons_on);
+                }
                 if (!(hk == hint_keys_shown)) {
                     hint_keys_shown = hk;
                     std::lock_guard<std::mutex> lock(shared.hint_mutex);
@@ -7840,6 +7899,7 @@ int main(int argc, char** argv) {
         }
         if (const int want = ntr::pad::minimap.exchange(-1); want >= 0) settings.minimap = want != 0, changed = true;
         if (const int want = ntr::pad::minimap_hints.exchange(-1); want >= 0) settings.minimap_hints = want != 0, changed = true;
+        if (const int want = ntr::pad::vehicle_hints.exchange(-1); want >= 0) settings.vehicle_hints = want != 0, changed = true;
         if (const int want = ntr::pad::one_camera.exchange(-1); want >= 0) settings.one_camera = want != 0, changed = true;
         if (const int want = ntr::pad::single_one_camera.exchange(-1); want >= 0) settings.single_one_camera = want != 0, changed = true;
         if (const int want = ntr::pad::subtitles.exchange(-1); want >= 0) {

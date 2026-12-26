@@ -363,7 +363,7 @@ target_include_directories(test_st_showcase PRIVATE ${NTR_GAME_DIR}/frontend/src
 add_test(NAME st_showcase COMMAND test_st_showcase)
 
 # Fast travel by the Warp Gates (frontend/src/st_fast_travel.hpp).
-add_executable(test_st_fast_travel test_st_fast_travel.cpp ${NTR_GAME_DIR}/frontend/src/st_fast_travel.cpp
+add_executable(test_st_fast_travel test_st_fast_travel.cpp ${NTR_GAME_DIR}/frontend/src/st_fast_travel.cpp ${NTR_GAME_DIR}/frontend/src/st_tower.cpp
                                    ${NTR_GAME_DIR}/frontend/src/st_showcase.cpp ${NTR_GAME_DIR}/frontend/src/st_scenes.cpp
                                    ${NTR_ENGINE_DIR}/frontend/src/fast_travel.cpp)
 target_include_directories(test_st_fast_travel PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src
@@ -404,6 +404,9 @@ add_test(NAME input_mode COMMAND test_input_mode)
 add_executable(test_last_input ${NTR_ENGINE_DIR}/tests/test_last_input.cpp)
 target_include_directories(test_last_input PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME last_input COMMAND test_last_input)
+add_executable(test_vehicle_hints ${NTR_ENGINE_DIR}/tests/test_vehicle_hints.cpp)
+target_include_directories(test_vehicle_hints PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME vehicle_hints COMMAND test_vehicle_hints)
 add_executable(test_mouse_cursor ${NTR_ENGINE_DIR}/tests/test_mouse_cursor.cpp)
 target_include_directories(test_mouse_cursor PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME mouse_cursor COMMAND test_mouse_cursor)

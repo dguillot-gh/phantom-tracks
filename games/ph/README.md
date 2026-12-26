@@ -208,12 +208,15 @@ LID (a tap closes and opens the DS, held it stays shut; the menu's Game page has
 The menu has the renderer, save states and "Move and resize controls".
 
 **Temple of the Ocean King checkpoints:** every floor Link walks down to is remembered (in `temple_floors.txt`, in
-the data folder). Once he has been past B1, the Entry Hall (before 1F) shows *1F stairs lead to B1* with your L and R
-buttons at the top of the screen: L steps through the floors reached (B1, then the deeper ones), R steps back. By touch or with the mouse, press the right half of the line for the next floor and
-its left half for the one before (a phone shows an arrow at each end). Then go down to 1F as usual, where
-the sand timer starts, and 1F's stairs down lead to the floor picked instead of B1. Link arrives as if he had come
-down that floor's own stairs: the floor starts fresh, and keys from floors above are not carried down. In the hall, L and
-R only choose the floor; everything else goes to the game. The floors are kept for every save file alike.
+the data folder). Once he has been past B1, a line at the top of the Entry Hall (before 1F) says where 1F's stairs down
+lead: *1F stairs lead to B1*. To change it, press the button the line shows (D-pad Up on a controller, V on the
+keyboard): the Adventure menu opens on its Fast Travel tab, which lists the floors reached, the chosen one marked. Pick
+one with A or a tap. Pressing the line itself works too, by touch or with the mouse: its right half goes to the next
+floor, its left half to the one before (a phone without a controller shows an arrow at each end). With the Adventure
+menu switched off, and in the Europe release, which has none, the same button goes to the next floor each time, and from
+the last back to B1. Then go down to 1F as usual, where the sand timer starts, and 1F's stairs down lead to the floor
+picked instead of B1. Link arrives as if he had come down that floor's own stairs: the floor starts fresh, and keys from
+floors above are not carried down. L and R use the items in the hall as everywhere else. The floors are kept for every save file alike.
 
 ## Testing and reporting issues
 

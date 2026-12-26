@@ -312,7 +312,8 @@ add_test(NAME boat COMMAND test_boat)
 
 # Fishing with a stick or the keys (frontend/src/ph_minigames.hpp).
 add_executable(test_minigames test_minigames.cpp ${NTR_GAME_DIR}/frontend/src/ph_minigames.cpp
-               ${NTR_ENGINE_DIR}/frontend/src/stroke.cpp ${NTR_ENGINE_DIR}/frontend/src/touch_seq.cpp)
+               ${NTR_ENGINE_DIR}/frontend/src/stroke.cpp ${NTR_ENGINE_DIR}/frontend/src/touch_seq.cpp
+               ${NTR_ENGINE_DIR}/frontend/src/fast_travel.cpp)
 target_include_directories(test_minigames PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME minigames COMMAND test_minigames)
 
@@ -434,6 +435,9 @@ add_test(NAME input_mode COMMAND test_input_mode)
 add_executable(test_last_input ${NTR_ENGINE_DIR}/tests/test_last_input.cpp)
 target_include_directories(test_last_input PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME last_input COMMAND test_last_input)
+add_executable(test_vehicle_hints ${NTR_ENGINE_DIR}/tests/test_vehicle_hints.cpp)
+target_include_directories(test_vehicle_hints PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME vehicle_hints COMMAND test_vehicle_hints)
 add_executable(test_mouse_cursor ${NTR_ENGINE_DIR}/tests/test_mouse_cursor.cpp)
 target_include_directories(test_mouse_cursor PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME mouse_cursor COMMAND test_mouse_cursor)

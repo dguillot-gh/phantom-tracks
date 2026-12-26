@@ -46,6 +46,7 @@ extern std::atomic<int> subtitles;         // top text on touch (0 off, 1 on); -
 extern std::atomic<int> minimap;           // the phone's Minimap switch, for the Single layout's (0 off, 1 on); -1: no change
 extern std::atomic<int> minimap_told;      // ...and back: switched in the picture ("Hide"), for the phone's menu; -1: nothing new
 extern std::atomic<int> minimap_hints;     // the hints beside the Single minimap (0 off, 1 on); -1: no change
+extern std::atomic<int> vehicle_hints;     // the buttons' names on the ship and the train (0 off, 1 on); -1: no change
 extern std::atomic<int> one_camera;        // boss fights over both screens (0 two halves, 1 one camera); -1: no change
 extern std::atomic<int> single_one_camera; // ...every such scene in the Single layout
 extern std::atomic<int> pad_mode;          // the controls (0 Auto, 1 Controller, 2 Touch); -1: no change
