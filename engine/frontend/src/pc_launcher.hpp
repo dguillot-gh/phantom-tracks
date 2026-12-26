@@ -52,11 +52,12 @@ enum class Category {
     Display = 0,
     Graphics = 1,
     Controls = 2,
-    Game = 3,
-    Launcher = 4,
-    Games = 5,
-    Advanced = 6,
-    Count = 7,
+    Accessibility = 3,
+    Game = 4,  // (up to here: settings, with the "Settings for" row)
+    Launcher = 5,
+    Games = 6,
+    Advanced = 7,
+    Count = 8,
 };
 
 struct GameEntry {
@@ -143,7 +144,7 @@ struct View {
     std::vector<GameEntry> games;
     int selected_game = 0;
     int settings_scope = 0;  // 0 = All games (shared), 1..N = games[i-1]
-    bool suite_settings = false;  // true when using 7-category unified Settings
+    bool suite_settings = false;  // true when using the unified Settings
     const unsigned char* suite_icon_png = nullptr;
     size_t suite_icon_png_size = 0;
     std::string dropped_rom_path;
@@ -323,7 +324,7 @@ private:
     launcher_ux::PadEcho pad_echo_;  // one press, one action: a controller Windows shows twice (launcher_ux_logic.hpp)
     void open_pad(SDL_JoystickID id);
     int page_ = 0;       // 0 = Hero, 1 = Settings, 2 = About, 3 = Controller Mapping
-    int category_ = 0;   // Category 0..6
+    int category_ = 0;   // Category
     float scroll_y_ = 0; // the Settings or About card scroll offset
     float max_scroll_ = 0;
     int focus_ = -1, hover_ = -1;

@@ -849,8 +849,6 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
         {"Fullscreen", {"Off", "On"}, is_on(get("fullscreen", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Display), "", "fullscreen"},
         {"FPS counter", {"Off", "On"}, is_on(get("fps", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Display), "", "fps"},
         {"FPS corner", {"Top left", "Top right", "Bottom left", "Bottom right"}, fps_corner, {}, Kind::Stepper, int(Category::Display), "", "fps_corner"},
-        {"Subtitles", {"Off", "On"}, is_on(get("subtitles", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Display), "Mirror top-screen dialogue on touch screen", "subtitles"},
-        {"HD text", {"Off", "On"}, is_on(get("hd_text", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Display), "Render dialogue in the RocknRoll One font", "hd_text"},
 
         // Graphics (1)
         {"Renderer", {"Software", "OpenGL"}, ren_idx, {true, true}, Kind::Stepper, int(Category::Graphics), "", "renderer"},
@@ -881,14 +879,14 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
         {"Choices with D-pad", {"Off", "On"}, get("choice_select", "1") == "0" ? 0 : 1, {}, Kind::Toggle, int(Category::Controls), "Up / Down picks an answer, A chooses it", "choice_select"},
         {"Mouse cursor", {"Show", "Hide while playing"}, is_on(get("mouse_cursor", "0")) ? 1 : 0, {}, Kind::Stepper, int(Category::Controls), "Hide it for a gyro used as a mouse; it stays where you must point", "mouse_cursor"},
 
-        // Game (3)
+        // Game (4)
         {"Firmware language", {"Auto", "Japanese", "English", "French", "German", "Italian", "Spanish"}, lang_idx, {}, Kind::Stepper, int(Category::Game), "", "language"},
         {"Master volume", kPercentSteps, master_volume_idx, {}, Kind::Stepper, int(Category::Game), "Overall game audio volume", "master_volume"},
         {"Save state slot", slots, slot_idx, {}, Kind::Stepper, int(Category::Game), "", "slot"},
 
         // Launcher updates live on the Launcher options page, once.
 
-        // Advanced (6)
+        // Advanced (7)
         {"Dev menu", {"Off", "On"}, is_on(get("dev", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Advanced), "Enable in-game Dev menu and test states", "dev"},
         {"Performance log", {"Off", "On"}, is_on(get("perf_log", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Advanced), "Write frame timing summary to log", "perf_log"},
         {"Frame pacing (session)", {"60 fps", "Unpaced"}, unpaced_run ? 1 : 0, {}, Kind::Stepper, int(Category::Advanced), "Testing only; not saved across restarts", "unpaced"},
@@ -912,12 +910,6 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
         opts.push_back({"Phantom Zelda", {"Drawn path (DS)", "Free move", "Direct"},
                         std::clamp(std::atoi(get("zelda_move", "0").c_str()), 0, 2), {}, Kind::Stepper,
                         int(Category::Game), "Draw her path, walk her, or Direct: every order on buttons (USA release)", "zelda_move"});
-    if (game_id.empty() || game_id == "st") {
-        opts.push_back({"Spirit Flute Auto Duet", {"Off", "On"}, is_on(get("auto_duet", "0")) ? 1 : 0, {}, Kind::Toggle,
-                        int(Category::Game), "Plays your part of the Lokomo duets", "auto_duet"});
-        opts.push_back({"Spirit Flute Auto Blow", {"Off", "On"}, get("auto_blow", "1") == "0" ? 0 : 1, {}, Kind::Toggle,
-                        int(Category::Game), "Holding the pipes blows by itself: just slide them", "auto_blow"});
-    }
     if (game_id.empty() || game_id == "ph") {
         opts.push_back({"Ship controls", {"Off", "On"}, get("ship_controls", "1") == "0" ? 0 : 1, {}, Kind::Toggle,
                         int(Category::Controls), "Go, stop, jump, cannon and view on the controller and keys", "ship_controls"});
@@ -925,12 +917,6 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
                         {}, Kind::Stepper, int(Category::Game), "Ship speed multiplier while sailing (PH)", "sail_speed"});
         opts.push_back({"Sea camera", {"Normal", "Inverted"}, is_on(get("sea_cam_invert", "0")) ? 1 : 0,
                         {}, Kind::Stepper, int(Category::Game), "Invert sea camera rotation (PH)", "sea_cam_invert"});
-        opts.push_back({"Fishing assist", {"Off", "On"}, is_on(get("fishing_assist", "0")) ? 1 : 0,
-                        {}, Kind::Toggle, int(Category::Game), "Hold A to play a hooked fish (PH)", "fishing_assist"});
-        opts.push_back({"Auto hourglass", {"Off", "On"}, is_on(get("auto_hourglass", "0")) ? 1 : 0,
-                        {}, Kind::Toggle, int(Category::Game), "Draws the Phantom Sphere's hourglass (PH)", "auto_hourglass"});
-        opts.push_back({"Auto Puzzle Solve", {"Off", "On"}, is_on(get("auto_puzzles", ntr::kAutoPuzzlesDefault ? "1" : "0")) ? 1 : 0,
-                        {}, Kind::Toggle, int(Category::Game), "Touch puzzles solve themselves; off: the pointer (PH)", "auto_puzzles"});
         opts.push_back({"Gongoron on buttons", {"Off", "On"}, is_on(get("goron_direct", "0")) ? 1 : 0,
                         {}, Kind::Toggle, int(Category::Game), "LT (R key) swaps with him, B rolls at an enemy (PH)", "goron_direct"});
         opts.push_back({"Rumble", {"Off", "On"}, is_on(get("rumble", "0")) ? 1 : 0,
@@ -941,18 +927,32 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
                     {}, Kind::Toggle, int(Category::Game), "Start opens one menu with tabs (USA)", "adventure_menu"});
     opts.push_back({"Free camera", {"Off", "On"}, is_on(get("free_cam", "0")) ? 1 : 0, {}, Kind::Toggle,
                     int(Category::Game), "On foot, the right stick turns the camera (USA)", "free_cam"});
-    opts.push_back({"Action prompt", {"Off", "On"}, is_on(get("action_prompt", "0")) ? 1 : 0, {}, Kind::Toggle,
-                    int(Category::Game), "Speak / Read / Lift / Open above what A acts on", "action_prompt"});
-    opts.push_back({"Prompt style", {"Game bubble", "Smooth bubble", "Dark bubble", "No box"},
-                    std::clamp(std::atoi(get("prompt_style", "0").c_str()), 0, 3), {}, Kind::Stepper, int(Category::Game),
-                    "How the action prompt looks", "prompt_style"});
-    opts.push_back({"Button names in text", {"Off", "On"}, is_on(get("button_text", "0")) ? 1 : 0, {}, Kind::Toggle,
-                    int(Category::Game), "The game's stylus instructions name your keys and buttons", "button_text"});
-    opts.push_back({"Button icons", {"Off", "On"}, is_on(get("button_icons", "1")) ? 1 : 0, {}, Kind::Toggle,
-                    int(Category::Game), "Keys and buttons shown as icons, not names", "button_icons"});
-    if (scope == 0 || scope == 1) {
-        opts.push_back({"Join dual-screen 3D (PH test)", {"Off", "On"}, is_on(get("join_screens", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Game), "", "join_screens"});
+    // Accessibility (3): the in-game tab's rows and order.
+    if (game_id.empty() || game_id == "ph") {
+        opts.push_back({"Auto Puzzle Solve", {"Off", "On"}, is_on(get("auto_puzzles", ntr::kAutoPuzzlesDefault ? "1" : "0")) ? 1 : 0,
+                        {}, Kind::Toggle, int(Category::Accessibility), "Touch puzzles solve themselves; off: the pointer (PH)", "auto_puzzles"});
+        opts.push_back({"Fishing assist", {"Off", "On"}, is_on(get("fishing_assist", "0")) ? 1 : 0,
+                        {}, Kind::Toggle, int(Category::Accessibility), "Hold A to play a hooked fish (PH)", "fishing_assist"});
+        opts.push_back({"Auto hourglass", {"Off", "On"}, is_on(get("auto_hourglass", "0")) ? 1 : 0,
+                        {}, Kind::Toggle, int(Category::Accessibility), "Draws the Phantom Sphere's hourglass (PH)", "auto_hourglass"});
     }
+    if (game_id.empty() || game_id == "st") {
+        opts.push_back({"Spirit Flute Auto Blow", {"Off", "On"}, get("auto_blow", "1") == "0" ? 0 : 1, {}, Kind::Toggle,
+                        int(Category::Accessibility), "Holding the pipes blows by itself: just slide them", "auto_blow"});
+        opts.push_back({"Spirit Flute Auto Duet", {"Off", "On"}, is_on(get("auto_duet", "0")) ? 1 : 0, {}, Kind::Toggle,
+                        int(Category::Accessibility), "Plays your part of the Lokomo duets", "auto_duet"});
+    }
+    opts.push_back({"HD text", {"Off", "On"}, is_on(get("hd_text", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Accessibility), "Render dialogue in the RocknRoll One font", "hd_text"});
+    opts.push_back({"Subtitles", {"Off", "On"}, is_on(get("subtitles", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Accessibility), "Mirror top-screen dialogue on touch screen", "subtitles"});
+    opts.push_back({"Button names in text", {"Off", "On"}, is_on(get("button_text", "0")) ? 1 : 0, {}, Kind::Toggle,
+                    int(Category::Accessibility), "The game's stylus instructions name your keys and buttons", "button_text"});
+    opts.push_back({"Button icons", {"Off", "On"}, is_on(get("button_icons", "1")) ? 1 : 0, {}, Kind::Toggle,
+                    int(Category::Accessibility), "Keys and buttons shown as icons, not names", "button_icons"});
+    opts.push_back({"Action prompt", {"Off", "On"}, is_on(get("action_prompt", "0")) ? 1 : 0, {}, Kind::Toggle,
+                    int(Category::Accessibility), "Speak / Read / Lift / Open above what A acts on", "action_prompt"});
+    opts.push_back({"Prompt style", {"Game bubble", "Smooth bubble", "Dark bubble", "No box"},
+                    std::clamp(std::atoi(get("prompt_style", "0").c_str()), 0, 3), {}, Kind::Stepper, int(Category::Accessibility),
+                    "How the action prompt looks", "prompt_style"});
     return opts;
 }
 
@@ -982,8 +982,7 @@ std::vector<std::pair<std::string, std::string>> defaults_for_category(int categ
     using ntr::launcher::Category;
     switch (static_cast<Category>(category)) {
         case Category::Display:
-            return {{"layout", "bottom"}, {"fullscreen", "0"}, {"fps", "0"},
-                    {"fps_corner", "1"}, {"subtitles", "0"}, {"hd_text", "0"}};
+            return {{"layout", "bottom"}, {"fullscreen", "0"}, {"fps", "0"}, {"fps_corner", "1"}};
         case Category::Graphics:
             return {{"renderer", "opengl"}, {"scale", "4"}, {"tex_filter", "0"}, {"smooth", "0"},
                     {"screen_filter", "0"}, {"filter_strength", "100"},
@@ -994,18 +993,32 @@ std::vector<std::pair<std::string, std::string>> defaults_for_category(int categ
                     {"pad_map", ntr::pad_map_string(ntr::default_button_map())},
                     {"key_map", ntr::key_map_string(ntr::default_button_map())},
                     {"blow_key", "16"}, {"lid_key", "6"}, {"zelda_key", "21"}, {"cursor_key", "0"}, {"cursor_pad", "none"}, {"save_pad", "none"}, {"load_pad", "none"}, {"lid_pad", "none"}, {"shout_pad", "none"}};
+        case Category::Accessibility: {
+            std::vector<std::pair<std::string, std::string>> defs = {
+                {"hd_text", "0"}, {"subtitles", "0"}, {"button_text", "0"}, {"button_icons", "1"}, {"action_prompt", "0"},
+                {"prompt_style", "0"},
+            };
+            if (game_id.empty() || game_id == "ph") {
+                defs.push_back({"auto_puzzles", ntr::kAutoPuzzlesDefault ? "1" : "0"});
+                defs.push_back({"fishing_assist", "0"});
+                defs.push_back({"auto_hourglass", "0"});
+            }
+            if (game_id.empty() || game_id == "st") {
+                defs.push_back({"auto_blow", "1"});
+                defs.push_back({"auto_duet", "0"});
+            }
+            return defs;
+        }
         case Category::Game: {
             std::vector<std::pair<std::string, std::string>> defs = {
-                {"language", "auto"}, {"master_volume", "100"}, {"slot", "1"}, {"join_screens", "0"}, {"auto_duet", "0"}, {"auto_blow", "1"}, {"action_prompt", "0"},
-                {"prompt_style", "0"}, {"button_text", "0"}, {"button_icons", "1"}, {"adventure_menu", "1"}, {"free_cam", "0"},
+                {"language", "auto"}, {"master_volume", "100"}, {"slot", "1"},
+                {"join_screens", "0"},  // (a test without a row: this turns it off where it was left on)
+                {"adventure_menu", "1"}, {"free_cam", "0"},
             };
             if (game_id.empty() || game_id == "st") defs.push_back({"zelda_move", "0"});
             if (game_id.empty() || game_id == "ph") {
                 defs.push_back({"sail_speed", "0"});
                 defs.push_back({"sea_cam_invert", "0"});
-                defs.push_back({"fishing_assist", "0"});
-                defs.push_back({"auto_hourglass", "0"});
-                defs.push_back({"auto_puzzles", ntr::kAutoPuzzlesDefault ? "1" : "0"});
                 defs.push_back({"goron_direct", "0"});
                 defs.push_back({"rumble", "0"});
             }
@@ -1247,9 +1260,10 @@ int run_screenshots(ntr::launcher::Window& win, const fs::path& dir) {
     shot(make(0), 1, "settings-display.png", -1, false, 0);
     shot(make(0), 1, "settings-graphics.png", -1, false, 1);
     shot(make(0), 1, "settings-controls.png", -1, false, 2);
-    shot(make(0), 1, "settings-gameplay.png", -1, false, 3);
-    shot(make(0), 1, "settings-files.png", -1, false, 5);
-    shot(make(0), 1, "settings-advanced.png", -1, false, 6);
+    shot(make(0), 1, "settings-accessibility.png", -1, false, 3);
+    shot(make(0), 1, "settings-gameplay.png", -1, false, 4);
+    shot(make(0), 1, "settings-files.png", -1, false, 6);
+    shot(make(0), 1, "settings-advanced.png", -1, false, 7);
     for (const bool open : {false, true}) {  // Linux's Launch options: its row, and its text field
         auto v = make(1);
         v.options.push_back(launch_options_row("obs-gamecapture %command%"));
