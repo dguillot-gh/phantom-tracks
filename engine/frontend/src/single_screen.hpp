@@ -580,6 +580,22 @@ struct HintHits {
     }
 };
 
+// A hint with a choice at each end ("< 1F stairs lead to B4 >", the temple hall's floors), any layout: a press on its
+// left half is the one before (-1), on its right half the next (1), elsewhere none (0). A finger's room above and below.
+inline int choice_pill_at(const Rect& pill, float x, float y) {
+    if (pill.w <= 0 || pill.h <= 0) return 0;
+    const float room = pill.h * 0.4f;
+    if (!Rect{pill.x, pill.y - room, pill.w, pill.h + 2 * room}.contains(x, y)) return 0;
+    return x < pill.x + pill.w / 2 ? -1 : 1;
+}
+
+// Whether a round button of the phone's (its middle and reach, window pixels) lies over the game's own list there.
+inline bool button_over(const Rect& list, float x, float y, float reach) {
+    if (list.w <= 0 || list.h <= 0) return false;
+    const float dx = x - std::clamp(x, list.x, list.x + list.w), dy = y - std::clamp(y, list.y, list.y + list.h);
+    return dx * dx + dy * dy < reach * reach;
+}
+
 // The Single minimap itself is a Map press: tapping the corner map swaps to it (the map peek), as the other layouts'
 // minimap does. Only while it is on and shown this frame (its place is kept in dialogue and cutscenes, but nothing is
 // drawn there to tap). Added before the Map / Hide pills, and HintHits::at takes the last added first, so a pill that
