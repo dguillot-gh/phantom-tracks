@@ -223,6 +223,25 @@ inline void to_ds_aim(const Rect& r, int extra, float px, float py, float& x, fl
     y = (py - r.y) / r.h * 192.0f;
 }
 
+// Whether the mouse at (x, y) aims on `screen`, the touch screen as shown (or on `joined`, the top one as one view with
+// it; null: not so). `bars`: a mouse beside the picture counts as at its nearest edge, and x, y are moved there - else
+// the black bars would stop the aim dead.
+inline bool aim_at(const Rect& screen, const Rect* joined, bool bars, float& x, float& y) {
+    if (screen.w <= 0 || screen.h <= 0) return false;
+    if (screen.contains(x, y) || (joined && joined->contains(x, y))) return true;
+    if (!bars) return false;
+    float best = -1, bx = x, by = y;
+    for (const Rect* r : {&screen, joined}) {
+        if (!r || r->w <= 0 || r->h <= 0) continue;
+        const float inx = r->w / 1024.0f, iny = r->h / 1024.0f;  // (just inside: a rect's right and bottom are not its own)
+        const float nx = std::clamp(x, r->x, r->x + r->w - inx), ny = std::clamp(y, r->y, r->y + r->h - iny);
+        const float d = (nx - x) * (nx - x) + (ny - y) * (ny - y);
+        if (best < 0 || d < best) best = d, bx = nx, by = ny;
+    }
+    x = bx, y = by;
+    return true;
+}
+
 // The other way: a DS pixel (`dx` in `[-extra, 255 + extra]` with `extra` wide pixels each side, `dy` 0-191) to the
 // window point in a shown screen `r` (its top-left corner; add half a pixel's size for its centre). For drawing on
 // top of the game: a pointer, the vehicle HUD.

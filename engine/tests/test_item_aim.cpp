@@ -90,6 +90,36 @@ void test_mouse_mapping_every_aspect() {
                 }
 }
 
+// Beside the picture (its black bars) the mouse aims at the nearest edge, while something is aimed; else not at all.
+void test_mouse_in_the_bars() {
+    struct Win { float w, h; };
+    for (const Win& win : {Win{1920, 1080}, Win{1280, 800}, Win{640, 400}, Win{1080, 2400}})
+        for (int extra : {0, 43})
+            for (ntr::Layout layout : {ntr::Layout::Bottom, ntr::Layout::Both}) {
+                const ntr::Rect r = ntr::compute_views(win.w, win.h, layout, false, extra, 1).bottom;
+                const float mid_x = r.x + r.w / 2, mid_y = r.y + r.h / 2, off = 5000;
+                const float pts[][4] = {{r.x - off, mid_y, -float(extra), 96}, {r.x + r.w + off, mid_y, 256.0f + float(extra), 96},
+                                        {mid_x, r.y - off, 128, 0}, {mid_x, r.y + r.h + off, 128, 192},
+                                        {r.x - off, r.y - off, -float(extra), 0}};
+                for (const auto& p : pts) {
+                    float x = p[0], y = p[1], dx = 0, dy = 0;
+                    CHECK(!ntr::aim_at(r, nullptr, false, x, y) && x == p[0] && y == p[1]);
+                    CHECK(ntr::aim_at(r, nullptr, true, x, y) && r.contains(x, y));
+                    ntr::to_ds_aim(r, extra, x, y, dx, dy);
+                    CHECK(std::fabs(dx - p[2]) < 0.5f && std::fabs(dy - p[3]) < 0.5f);
+                }
+                float x = mid_x, y = mid_y;
+                CHECK(ntr::aim_at(r, nullptr, true, x, y) && x == mid_x && y == mid_y);
+            }
+    // One view over both screens: the nearer of the two.
+    const ntr::Rect low{100, 200, 256, 192}, high{100, 8, 256, 192};
+    float x = 20, y = 50;
+    CHECK(ntr::aim_at(low, &high, true, x, y) && x == 100 && y == 50);
+    x = 150, y = 60;
+    CHECK(ntr::aim_at(low, &high, false, x, y) && x == 150 && y == 60);
+    CHECK(!ntr::aim_at(ntr::Rect{}, nullptr, true, x, y));
+}
+
 // A test rig: one context, frames stepped with the input given.
 struct Rig {
     ItemAim aim;
@@ -1074,6 +1104,7 @@ int main() {
     test_names_and_speeds();
     test_none_passes_through();
     test_mouse_mapping_every_aspect();
+    test_mouse_in_the_bars();
     test_radial_sight();
     test_radial_facing_and_release();
     test_radial_stick_turns_and_is_kept();
