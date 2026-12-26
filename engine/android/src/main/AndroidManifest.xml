@@ -10,6 +10,7 @@
     <!-- App updates only (UpdateCheck.java): ask GitHub for a newer release, download it, hand it to Android's
          installer (which asks the player). Nothing from the game is downloaded. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- The optimised game build (OptimizeService): runs on with a notification while the player plays. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
