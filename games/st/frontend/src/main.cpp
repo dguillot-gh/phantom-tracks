@@ -117,6 +117,7 @@
 #include "st_train.hpp"
 #include "st_block.hpp"
 #include "st_shop.hpp"
+#include "st_stamp.hpp"
 #include "st_symbols.hpp"
 #include "symbol_guide.hpp"
 #include "st_warp.hpp"
@@ -1853,6 +1854,11 @@ public:
             if (symbol_.offered) pin.can_summon = pin.needed, pin.needed = false;
             else if (symbol_.drawing) pin.needed = false;
         }
+        // The stamp book at a station (st_stamp.hpp): the pointer starts on the page, so that A stamps it.
+        const st::stamp::Page stamp = s_.europe ? st::stamp::Page{} : st::stamp::page([this](uint32_t a) { return rt_->peek32(a); }, touch_mode);
+        if (stamp.open) pin.draw = true;  // (the A that opened the book is not the stamp)
+        if (stamp.open && !stamp_page_) pointer_.place(float(stamp.x), float(stamp.y));
+        stamp_page_ = stamp.open;
         const ntr::InputMode input_mode = ntr::classify_input_mode(msig);
         if (input_mode != last_input_mode_ && st::pad_debug())
             std::fprintf(stderr, "pad: mode %s -> %s (virtual stylus %s, needed %d, summon %d, frame %llu)\n",
@@ -1863,7 +1869,7 @@ public:
         if (menu_put_away) pin.can_summon = false;  // (the menu selector took the bar: the pointer goes)
         pin.held = flute ? held & ~kLeftRight : held, pin.pressed = pressed;
         // (on a page to be drawn on it is seen at once with the keyboard alone too: nothing else there says what to do)
-        const bool pointer_seen = pointer_on || symbol_page_;
+        const bool pointer_seen = pointer_on || symbol_page_ || (stamp_page_ && !(live ? s_.stylus_used.load() : symbol_hand_));
         if (!pointer_seen && pin.needed && !pointer_.visible(false)) pin.held &= ~ntr::KeyA, pin.pressed &= ~ntr::KeyA;  // (no touch before it is seen)
         // (driving, B and the right stick are the train's; on its rail map B is the back arrow and the stick the pointer's)
         // (a symbol door's page ends at the DS picture's edge: beyond it a mark would not be where the pointer is)
@@ -2758,7 +2764,7 @@ public:
             st::hd_text_reset(), st::dialogue::reset(), st::prompt::camera().reset();
             prompt_chooser_.reset(), prompt_ = {};
             shop_sel_.reset(), shop_reset(), menu_sel_.reset(), menu_yield_.reset();
-            symbol_draw_.reset(), symbol_ = {};
+            symbol_draw_.reset(), symbol_ = {}, stamp_page_ = false;
             direct_reset(), zelda_.reset(), zelda_out_ = {}, zelda_here_ = false;
             // (the train's controls start afresh, as the ship's: no gear, switch, shot or aim from before the load)
             train_.reset(), cannon_aim_.reset(), vehicle_.reset(), seq_.cancel(), travel_.cancel();
@@ -4139,6 +4145,7 @@ private:
     bool symbol_page_ = false;       // such a door takes the pen now
     bool symbol_hand_ = false;       // a scripted run: its last input was a touch, no button
     uint32_t symbol_keys_ = 0;       // the buttons held last frame
+    bool stamp_page_ = false;        // the stamp book waits for a stamp (st_stamp.hpp)
     ntr::TouchSeq seq_;  // the vehicle controls' taps and drags, first in the touch chain (on_frame)
     st::zelda::Controller zelda_;  // Phantom Zelda's controls (st_zelda.hpp), and what they showed this frame
     st::zelda::TriggerKey zelda_lt_;  // a controller's LT as her key

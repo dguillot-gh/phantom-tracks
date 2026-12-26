@@ -335,6 +335,9 @@ yours; if it does not take it twice, the pointer comes up. Phantom Hourglass's t
 been shown both, the D-pad picks. On Oshus's number sign the D-pad picks 0 to 9 and A draws it: which number is right is
 for you to find. The right stick brings the pointer up instead at any time, and a finger or the mouse draws as ever.
 
+At a stamp station in Spirit Tracks (USA release) the pointer starts in the middle of the page to be stamped: A stamps it
+there, or move it first to stamp elsewhere on the page. B closes the book.
+
 The first sea chart, whose corner Oshus asks you to rub before you sail to the Isle of Ember, is rubbed for you when you
 play with a controller or the keyboard: read his text, and a moment later the island appears. Touch the chart, or press
 the mouse on it, and it is yours to rub.

@@ -2,6 +2,7 @@
 #include <cstdio>
 #include <map>
 
+#include "st_stamp.hpp"
 #include "st_symbols.hpp"
 
 static int fails = 0;
@@ -33,6 +34,14 @@ int main() {
     CHECK(!see(true, true).open);
     ram[symbols::kMapObjects] = 0;
     CHECK(!see(true, true).open);
+    // The stamp book: the page that takes a touch, and only while the book is what the touch screen shows.
+    ram = {{stamp::kPages[0], stamp::kPageClass}, {stamp::kPages[1], stamp::kPageClass}, {stamp::kPages[1] + 0x18, 0x00180092},
+           {stamp::kPages[1] + 0x1C, 0x006C004F}, {stamp::kPages[1] + 0x28, 0x00010000}};
+    const auto book = [&](int ui) { return stamp::page([&](uint32_t a) { return ram.count(a) ? ram[a] : 0u; }, ui); };
+    CHECK(book(12).open && book(12).x == 185 && book(12).y == 78);
+    CHECK(!book(5).open);
+    ram[stamp::kPages[1] + 0x28] = 0;  // (stamped, or only looked at)
+    CHECK(!book(12).open);
     if (!fails) std::puts("symbols: all checks passed");
     return fails != 0;
 }
