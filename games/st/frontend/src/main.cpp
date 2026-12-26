@@ -1906,9 +1906,19 @@ public:
             else if (--flute_back_ < 4) touching = true, tx = st::actions::Pointer::kBackX, ty = st::actions::Pointer::kBackY;
         }
         if (flute && ((held | pressed) & (ntr::KeyL | ntr::KeyR | ntr::KeyX))) blow = true;  // (R3 blows anywhere: the main loop)
-        if (!flute_active) blow_tap_.reset();
-        else if (blow_tap_.step(blow || blow_sample ? 0 : -1) >= 0 && !blow_sample) blow = true;  // (a tap: its whole note)
-        st::set_flute_breath(flute_active && (blow || blow_sample));
+        if (!flute_active) {
+            blow_tap_.reset(), blow_wait_ = true;
+            st::set_flute_breath(st::Breath::None);
+        } else {
+            // On the flute a blow button is the game's own breath, not a sound in the microphone, which is heard some
+            // frames late and still for some after. A button held since before the flute was out (RB of the quick wheel)
+            // blows once it is pressed again.
+            const bool on = blow || blow_sample;
+            if (!on) blow_wait_ = false;
+            const int note = blow_tap_.step(on && !blow_wait_ ? 0 : -1);  // (a tap: its whole note)
+            st::set_flute_breath(note < 0 ? st::Breath::None : on ? st::Breath::Held : st::Breath::Tail);
+            blow = blow_sample = false;
+        }
         st::set_pad_active(pad_play && !pointing);
         st::set_pad_play(pad_play);
         s_.pointer_shown = pointer_.visible(pointer_on) || aiming;
@@ -2047,7 +2057,9 @@ public:
         if (req_song >= 0) pending_song_.queue(req_song);
         if (flute_active) {
             if (const int play = pending_song_.poll(true); play >= 0) flute_.start_song(play);
-            const int pipe = pipe_tap_.step(live && !touching ? s_.flute_pipe.load() : -1);
+            const int key = live && !touching ? s_.flute_pipe.load() : -1;
+            if (key < 0) pipe_wait_ = false;
+            const int pipe = pipe_tap_.step(pipe_wait_ ? -1 : key);
             if (touching) {
                 pipe_tap_.reset();
                 flute_.stop_song();
@@ -2055,13 +2067,12 @@ public:
             } else {
                 const auto pr = flute_.step_pipe(pipe);
                 st::set_flute_override(pr.pipe, pr.blow);
-                if (pr.blow) blow_sample = true;
             }
         } else {
             pending_song_.poll(false);
             st::set_flute_override(-1, false);
             st::clear_duet_override();
-            flute_.reset(), pipe_tap_.reset();
+            flute_.reset(), pipe_tap_.reset(), pipe_wait_ = true;
         }
         // The analog stick (st_stick.hpp: the game's code reads it this frame); a finger on the touch screen comes first.
         // The hooks get it with the buttons, its direction among them (st::set_buttons, as Phantom Hourglass's
@@ -4260,6 +4271,7 @@ private:
     }
     st::actions::Flute flute_;       // ...the Spirit Flute's drag
     st::actions::NoteTap blow_tap_, pipe_tap_;  // ...and a short tap's whole note
+    bool blow_wait_ = true, pipe_wait_ = true;  // ...and a button held since before the flute was out: not yet a note
     int flute_gap_ = 0;              // ...frames with the pen up after it, before another touch
     int flute_back_ = 0;             // ...frames until B's tap on the back arrow is over
     st::showcase::PendingSong pending_song_;  // ...and a song queued before the flute opens

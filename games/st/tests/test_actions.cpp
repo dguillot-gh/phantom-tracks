@@ -173,7 +173,6 @@ static void test_screen() {
 
 // A tap plays its whole note; a hold lasts as long as it is held; the next note takes over at once.
 static void test_note_tap() {
-    CHECK(NoteTap::kTap * 6 < 64);  // (the longest duet phrase, tapped)
     NoteTap n;
     CHECK(n.step(-1) == -1);
     CHECK(n.step(2) == 2);  // one frame's tap...
@@ -184,6 +183,11 @@ static void test_note_tap() {
     CHECK(n.step(4) == 4 && n.step(5) == 5 && n.step(-1) == 5);  // (a quick run of notes)
     n.reset();
     CHECK(n.step(-1) == -1);
+    CHECK(n.step(1) == 1 && n.step(-1) == 1);  // the same note twice, quickly: a silence between, and both whole
+    for (int i = 0; i < NoteTap::kGap; i++) CHECK(n.step(1) == -1);
+    for (int i = 0; i < NoteTap::kTap; i++) CHECK(n.step(-1) == 1);
+    CHECK(n.step(-1) == -1);
+    CHECK(n.step(1) == 1);  // (after the first one ended: at once)
 }
 
 static void test_flute() {

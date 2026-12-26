@@ -94,24 +94,26 @@ private:
 
 // A tap on a blow button or a pipe plays its whole note. The game counts a note only once it has heard some frames of
 // blowing with the pipe under the mouthpiece, so a tap let go sooner was lost: a Lokomo duet played in time failed. A
-// press is kept for kTap frames; held longer, it is as long as it is held. No longer than this: a
-// phrase blown for 64 frames or more is failed (ov063 0x0215E968), and the longest has six notes. (The fault and the cure: ST-PC-Recomp 0.9.8.)
+// press is kept for kTap frames; held longer, it is as long as it is held. The same note again while the last one is
+// still kept: silence for kGap frames first, or the two are one note to the game (it counts a note as it starts).
+// (The fault and the cure: ST-PC-Recomp 0.9.8.)
 class NoteTap {
 public:
-    static constexpr int kTap = 10;
+    static constexpr int kTap = 10, kGap = 3;
 
     // `now`: what is pressed this frame (a pipe 0..5, or 0 for a button that only blows; -1 none). What is played.
     int step(int now) {
-        if (now >= 0 && now != last_) note_ = now, left_ = kTap;
+        if (now >= 0 && now != last_) gap_ = now == note_ && left_ > 0 ? kGap : 0, note_ = now, left_ = kTap + gap_;
         last_ = now;
         if (left_ > 0) left_--;
         else note_ = -1;
+        if (gap_ > 0) return gap_--, -1;
         return now >= 0 ? now : note_;
     }
     void reset() { *this = NoteTap{}; }
 
 private:
-    int last_ = -1, note_ = -1, left_ = 0;
+    int last_ = -1, note_ = -1, left_ = 0, gap_ = 0;
 };
 
 // A game built from a patched ROM where Button actions take over from the patch's own code (the ROM's SHA-1, lower-case

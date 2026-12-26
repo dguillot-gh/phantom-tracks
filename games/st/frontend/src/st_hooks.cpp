@@ -150,7 +150,8 @@ std::atomic<int> g_flute_pipe{-1};
 std::atomic<bool> g_flute_blow{false};
 std::atomic<bool> g_flute_auto_duet{false};
 std::atomic<bool> g_flute_auto_blow{true};
-std::atomic<bool> g_flute_breath{false};
+std::atomic<st::Breath> g_flute_breath{st::Breath::None};
+int g_breath_pipe = -1;  // (the game thread's: the pipe a blow button sounded last)
 // Auto Blow's pipe watch (the game thread's alone: st_flute_update): the pipe under Link's mouth last update and how
 // many updates it has stayed there. A pipe the slide only passes is not blown (the songs would hear it).
 // In a Lokomo duet each landing on a pipe gives one short note (kBlowDuetNote updates): the duet's judge fails a
@@ -222,10 +223,13 @@ extern "C" void st_flute_update(NtrCpu* c) {
         g_blow_pipe = -2, g_blow_steady = 0, g_blow_slid = false;
         return;
     }
-    // A blow button: the same breath as Auto Blow's below, at once. The microphone alone was heard some frames late, or not
-    // at all when the button was let go again by then.
-    if (g_flute_breath.load(std::memory_order_relaxed) && ntr_rd8(c, self + 10u) != 0 && ntr_rd32(c, self + 16u) < 6u)
-        ntr_wr8(c, self + 13u, 1u);
+    // A blow button: the same breath as Auto Blow's below, at once.
+    const st::Breath breath = g_flute_breath.load(std::memory_order_relaxed);
+    if (breath == st::Breath::None) g_breath_pipe = -1;
+    else if (const uint32_t at = ntr_rd32(c, self + 16u); ntr_rd8(c, self + 10u) != 0 && at < 6u) {
+        if (breath == st::Breath::Held || g_breath_pipe < 0) g_breath_pipe = int(at);
+        if (g_breath_pipe == int(at)) ntr_wr8(c, self + 13u, 1u);
+    }
     // Auto Blow: the update reads the microphone only while the stylus holds the flute (self + 10) on a pipe
     // (self + 16 >= 0), and hears 120 when self + 13 is set (it clears it after). Set here once the pipe has stayed
     // put for kBlowSettle updates, so the player only slides the pipes; lifting the stylus stops the note.
@@ -441,7 +445,7 @@ void set_flute_override(int pipe, bool blow) {
     g_flute_blow.store(blow, std::memory_order_relaxed);
 }
 
-void set_flute_breath(bool on) { g_flute_breath.store(on, std::memory_order_relaxed); }
+void set_flute_breath(Breath breath) { g_flute_breath.store(breath, std::memory_order_relaxed); }
 
 void set_flute_auto_blow(bool on) { g_flute_auto_blow.store(on, std::memory_order_relaxed); }
 
