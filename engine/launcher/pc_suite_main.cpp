@@ -936,7 +936,7 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
     }
     // (both games: the same rows; Phantom Hourglass's prompt on its USA release only)
     opts.push_back({"Auto Puzzle Solve", {ntr::kPuzzleSolveNames[0], ntr::kPuzzleSolveNames[1], ntr::kPuzzleSolveNames[2]},
-                    std::clamp(std::atoi(get("puzzle_solve", std::to_string(ntr::kPuzzleSolveDefault)).c_str()), 0, 2),
+                    std::clamp(std::atoi(get("puzzle_solve", std::to_string(ntr::kPuzzleSolveDefault).c_str()).c_str()), 0, 2),
                     {}, Kind::Stepper, int(Category::Game), "A solves touch puzzles; off: you draw with the pointer", "puzzle_solve"});
     opts.push_back({"Adventure menu", {"Off", "On"}, is_on(get("adventure_menu", "1")) ? 1 : 0,
                     {}, Kind::Toggle, int(Category::Game), "Start opens one menu with tabs (USA)", "adventure_menu"});
@@ -999,6 +999,7 @@ std::vector<std::pair<std::string, std::string>> defaults_for_category(int categ
             std::vector<std::pair<std::string, std::string>> defs = {
                 {"language", "auto"}, {"master_volume", "100"}, {"slot", "1"}, {"join_screens", "0"}, {"auto_duet", "0"}, {"auto_blow", "1"}, {"action_prompt", "0"},
                 {"prompt_style", "0"}, {"button_text", "0"}, {"button_icons", "1"}, {"adventure_menu", "1"}, {"free_cam", "0"},
+                {"puzzle_solve", std::to_string(ntr::kPuzzleSolveDefault)},
             };
             if (game_id.empty() || game_id == "st") defs.push_back({"zelda_move", "0"});
             if (game_id.empty() || game_id == "ph") {
@@ -1006,7 +1007,6 @@ std::vector<std::pair<std::string, std::string>> defaults_for_category(int categ
                 defs.push_back({"sea_cam_invert", "0"});
                 defs.push_back({"fishing_assist", "0"});
                 defs.push_back({"auto_hourglass", "0"});
-                defs.push_back({"puzzle_solve", std::to_string(ntr::kPuzzleSolveDefault)});
                 defs.push_back({"goron_direct", "0"});
                 defs.push_back({"rumble", "0"});
             }
