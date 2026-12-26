@@ -84,8 +84,9 @@ std::atomic<bool> button_text_rules{true};
 std::mutex pad_map_mutex;
 std::string pad_map_text;
 std::atomic<bool> pad_map_new{false};
-std::string vehicle_map_text[2];
-std::atomic<bool> vehicle_map_new[2] = {false, false};
+std::atomic<bool> swap_taken{false};
+std::string vehicle_map_text[3];
+std::atomic<bool> vehicle_map_new[3] = {false, false, false};
 std::atomic<bool> unpaced{false};  // developer option (testing only): no frame limit
 std::atomic<int> map_x{0}, map_y{0}, map_w{0}, map_h{0};
 std::atomic<bool> map_hidden{false};
