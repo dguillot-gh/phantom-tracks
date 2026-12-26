@@ -1090,9 +1090,9 @@ final class GameMenu {
                     prefs.edit().putInt("music", i).apply();
                     NativeInput.nativeSetMusic(i);
                 });
-        final int made = NativeInput.nativeMusicMade(), songs = made & 0xFFFF;
-        if (ScopedPrefs.getMusic(prefs) == 1 && made >> 16 < songs) {
-            music.help("Ready so far: " + (made >> 16) + " of " + songs + ". The others are the game's own until then.");
+        final int made = NativeInput.nativeMusicMade(), toMake = made & 0xFFFF;
+        if (ScopedPrefs.getMusic(prefs) == 1 && made >> 16 < toMake) {
+            music.help("Ready so far: " + (made >> 16) + " of " + toMake + ". The others are the game's own until then.");
         }
 
         if (ph) {
