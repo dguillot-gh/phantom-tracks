@@ -199,7 +199,7 @@ with the mouse you can click a target anywhere in the picture.
 - **Use:** RT, A, or left mouse button
 - **Quick action:** LT or right mouse button
 - **Cancel:** B
-- **Aim:** right stick (the left one too while A is held as Use), the mouse position, or the keyboard's direction keys. The keys aim once the
+- **Aim:** right stick (the left one too while A is held as Use), the mouse position (beside the picture, in the black bars, its nearest edge), or the keyboard's direction keys. The keys aim once the
   mouse has been still for a second and a half, and Link stands while they do; with the mouse in use they walk Link
   (not with Phantom Hourglass's bow out: the game shoots when Link walks, so he stands)
 
