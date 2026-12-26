@@ -205,6 +205,7 @@ add_test(NAME mouse_cursor COMMAND test_mouse_cursor)
 
 add_executable(test_sandbox_theater
   ${NTR_ENGINE_DIR}/tests/test_sandbox_theater.cpp
+  ${NTR_ENGINE_DIR}/frontend/src/save_sink.cpp
   ${NTR_ENGINE_DIR}/remaster/sandbox/SandboxSession.cpp
   ${NTR_ENGINE_DIR}/remaster/theater/CutsceneManifest.cpp
   ${NTR_ENGINE_DIR}/remaster/theater/TheaterUnlockTracker.cpp
@@ -213,6 +214,7 @@ add_executable(test_sandbox_theater
   ${NTR_ENGINE_DIR}/remaster/theater/TheaterUiModel.cpp
 )
 target_include_directories(test_sandbox_theater PRIVATE
+  ${NTR_ENGINE_DIR}/frontend/src
   ${NTR_ENGINE_DIR}/remaster/hooks
   ${NTR_ENGINE_DIR}/remaster/sandbox
   ${NTR_ENGINE_DIR}/remaster/theater

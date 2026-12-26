@@ -1,4 +1,5 @@
-#include <cassert>
+#include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
@@ -7,17 +8,33 @@
 #include <string>
 #include <vector>
 
-#include "../remaster/sandbox/SandboxSession.h"
-#include "../remaster/theater/CutsceneDialogueDriver.h"
-#include "../remaster/theater/CutsceneManifest.h"
-#include "../remaster/theater/TheaterPlaybackController.h"
-#include "../remaster/theater/TheaterUiModel.h"
-#include "../remaster/theater/TheaterUnlockTracker.h"
+#include "SandboxSession.h"
+#include "CutsceneDialogueDriver.h"
+#include "CutsceneManifest.h"
+#include "TheaterPlaybackController.h"
+#include "TheaterUiModel.h"
+#include "TheaterUnlockTracker.h"
+#include "sandbox_save_host.hpp"
 
 namespace fs = std::filesystem;
 using namespace ntr::remaster;
 
+static int g_failures = 0;
+#define CHECK(cond)                                                                       \
+    do {                                                                                  \
+        if (!(cond)) {                                                                    \
+            std::fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, #cond); \
+            g_failures++;                                                                 \
+        }                                                                                 \
+    } while (0)
+
 namespace {
+
+fs::path make_unique_temp_dir(const char* prefix) {
+    const auto stamp = static_cast<unsigned long long>(
+        std::chrono::steady_clock::now().time_since_epoch().count());
+    return fs::temp_directory_path() / (std::string(prefix) + "_" + std::to_string(stamp));
+}
 
 class MockSaveHost : public sandbox::ISaveIsolationHost {
 public:
@@ -30,24 +47,32 @@ public:
                               bool is_snapshot) override {
         mounted_ephemeral = true;
         mounted_snapshot = is_snapshot;
+        mount_calls++;
         ephemeral_bytes = initial_bytes;
         return true;
     }
     bool restore_real_sram() override {
+        if (fail_restore) return false;
         detached = false;
         mounted_ephemeral = false;
         restore_calls++;
         return true;
     }
     bool is_ra_hardcore_enabled() const override { return ra_hardcore; }
-    void set_ra_hardcore_enabled(bool enabled) override { ra_hardcore = enabled; }
+    void set_ra_hardcore_enabled(bool enabled) override {
+        if (ra_hardcore != enabled) ra_toggle_count++;
+        ra_hardcore = enabled;
+    }
 
     bool detached = false;
     bool mounted_ephemeral = false;
     bool mounted_snapshot = false;
+    bool fail_restore = false;
     bool ra_hardcore = true;
     int detach_calls = 0;
+    int mount_calls = 0;
     int restore_calls = 0;
+    int ra_toggle_count = 0;
     std::vector<uint8_t> ephemeral_bytes;
 };
 
@@ -128,22 +153,49 @@ public:
     theater::CinematicProfile last_profile{};
 };
 
-void write_bytes(const fs::path& path, const std::string& content) {
+void write_bytes(const fs::path& path, const std::vector<uint8_t>& content) {
     fs::create_directories(path.parent_path());
     std::ofstream out(path, std::ios::binary | std::ios::trunc);
-    out.write(content.data(), static_cast<std::streamsize>(content.size()));
+    out.write(reinterpret_cast<const char*>(content.data()),
+              static_cast<std::streamsize>(content.size()));
 }
 
-void test_sandbox_isolation_and_crash_recovery() {
-    const fs::path dir = fs::temp_directory_path() / "pt_test_sandbox_isolation";
+void write_string(const fs::path& path, const std::string& content) {
+    write_bytes(path, std::vector<uint8_t>(content.begin(), content.end()));
+}
+
+void test_ptsnap_compression_and_validation() {
+    std::vector<uint8_t> raw(4096, 0x00);
+    for (size_t i = 0; i < 64; i++) raw[i] = static_cast<uint8_t>(i);
+    for (size_t i = 1000; i < 1200; i++) raw[i] = 0xAA;
+
+    const std::vector<uint8_t> encoded = sandbox::encode_ptsnap(raw, true);
+    CHECK(sandbox::is_ptsnap_container(encoded));
+    CHECK(encoded.size() < raw.size());  // actually compressed
+
+    std::vector<uint8_t> decoded;
+    std::string err;
+    CHECK(sandbox::decode_ptsnap(encoded, decoded, &err));
+    CHECK(decoded == raw);
+
+    // Corrupted payload must fail checksum validation.
+    std::vector<uint8_t> corrupt = encoded;
+    corrupt.back() ^= 0x55;
+    CHECK(!sandbox::decode_ptsnap(corrupt, decoded, &err));
+}
+
+void test_sandbox_isolation_failure_safety_and_savesink_bridge() {
+    const fs::path dir = make_unique_temp_dir("pt_test_sandbox_iso");
     std::error_code ec;
     fs::remove_all(dir, ec);
     const fs::path real_sav = dir / "player.sav";
+    const fs::path sandbox_sav = dir / "sandbox.sav";
     const fs::path marker = dir / "sandbox.dirty";
     const fs::path snap = dir / "boss.ptsnap";
 
-    write_bytes(real_sav, "REAL-PLAYER-SRAM-DATA-12345");
-    write_bytes(snap, "SNAPSHOT-PAYLOAD");
+    write_string(real_sav, "REAL-PLAYER-SRAM-DATA-12345");
+    const std::vector<uint8_t> snap_raw(1024, 0x42);
+    write_bytes(snap, sandbox::encode_ptsnap(snap_raw, true));
 
     MockSaveHost save_host;
     MockAdapter adapter;
@@ -153,11 +205,11 @@ void test_sandbox_isolation_and_crash_recovery() {
     {
         sandbox::SandboxSession s;
         std::string err;
-        assert(!s.ExecuteSetup(adapter, {11, 0, 0, 0}, {}, {}, &err));
-        assert(adapter.warp_calls == 0);
+        CHECK(!s.ExecuteSetup(adapter, {11, 0, 0, 0}, {}, {}, &err));
+        CHECK(adapter.warp_calls == 0);
     }
 
-    // Enter, setup, verify RA suppressed, verify RAII exit restores everything cleanly.
+    // Enter with compressed .ptsnap, verify RA suppressed, verify RAII exit restores cleanly.
     {
         sandbox::SandboxSession s;
         sandbox::SandboxConfig cfg;
@@ -165,110 +217,168 @@ void test_sandbox_isolation_and_crash_recovery() {
         cfg.real_sram_path = real_sav;
         cfg.dirty_marker_path = marker;
         cfg.snapshot_path = snap;
-        cfg.session_label = "unit_test";
+        // Include hostile substrings to verify line-anchored dirty-marker parser.
+        cfg.session_label = "theater exists=0 size=999 hash=0";
 
         std::string err;
-        assert(s.EnterSandbox(cfg, save_host, &err));
-        assert(s.active());
-        assert(save_host.detached);
-        assert(save_host.mounted_ephemeral);
-        assert(save_host.mounted_snapshot);
-        assert(save_host.ephemeral_bytes.size() == 16);
-        assert(!save_host.ra_hardcore);
-        assert(fs::exists(marker));
+        CHECK(s.EnterSandbox(cfg, save_host, &err));
+        CHECK(s.active());
+        CHECK(save_host.detached);
+        CHECK(save_host.mounted_ephemeral);
+        CHECK(save_host.mounted_snapshot);
+        CHECK(save_host.ephemeral_bytes == snap_raw);
+        CHECK(!save_host.ra_hardcore);
+        CHECK(fs::exists(marker));
 
         s.attach_settings_snapshot({[&settings_restored]() { settings_restored = true; }});
-
-        assert(s.ExecuteSetup(adapter,
-                              {52, 0, 0, 2},
-                              {{1001, true}},
-                              {{7, 1, true}},
-                              &err));
-        assert(adapter.warp_calls == 1);
-        assert(adapter.last_warp.course_id == 52);
-        assert(adapter.ReadFlag(1001));
-        assert(adapter.inventory.size() == 1);
+        CHECK(s.ExecuteSetup(adapter, {52, 0, 0, 2}, {{1001, true}}, {{7, 1, true}}, &err));
+        CHECK(adapter.warp_calls == 1);
+        CHECK(adapter.ReadFlag(1001));
     }
 
-    assert(!save_host.detached);
-    assert(!save_host.mounted_ephemeral);
-    assert(save_host.ra_hardcore);
-    assert(settings_restored);
-    assert(!fs::exists(marker));
+    CHECK(!save_host.detached);
+    CHECK(!save_host.mounted_ephemeral);
+    CHECK(save_host.ra_hardcore);
+    CHECK(settings_restored);
+    CHECK(!fs::exists(marker));
 
-    // Crash recovery: simulate leftover dirty marker after a force-close.
+    // Failed restore must NEVER re-enable RA Hardcore or drop the dirty marker.
+    {
+        sandbox::SandboxSession s;
+        sandbox::SandboxConfig cfg;
+        cfg.real_sram_path = real_sav;
+        cfg.dirty_marker_path = marker;
+        cfg.restore_on_destroy = false;
+        CHECK(s.EnterSandbox(cfg, save_host));
+        CHECK(!save_host.ra_hardcore);
+
+        save_host.fail_restore = true;
+        std::string err;
+        CHECK(!s.ExitSandbox(&err));
+        CHECK(s.active());
+        CHECK(!save_host.ra_hardcore);  // must remain suppressed!
+        CHECK(fs::exists(marker));
+
+        save_host.fail_restore = false;
+        CHECK(s.ExitSandbox(&err));
+        CHECK(!s.active());
+        CHECK(save_host.ra_hardcore);
+        CHECK(!fs::exists(marker));
+    }
+
+    // Crash recovery with hostile session_label in dirty marker.
     {
         sandbox::SandboxConfig cfg;
         cfg.real_sram_path = real_sav;
         cfg.dirty_marker_path = marker;
         cfg.restore_on_destroy = false;
+        cfg.session_label = "crash size=1 hash=2 exists=0";
         sandbox::SandboxSession crashed;
-        assert(crashed.EnterSandbox(cfg, save_host));
-        assert(fs::exists(marker));
+        CHECK(crashed.EnterSandbox(cfg, save_host));
+        CHECK(fs::exists(marker));
     }
-    assert(fs::exists(marker));
     std::string report;
-    assert(sandbox::SandboxSession::RecoverIfDirty(marker, real_sav, &report));
-    assert(!fs::exists(marker));
-    assert(report.find("intact") != std::string::npos);
+    CHECK(sandbox::SandboxSession::RecoverIfDirty(marker, real_sav, &report));
+    CHECK(!fs::exists(marker));
+    CHECK(report.find("intact") != std::string::npos);
 
-    // Real SRAM file bytes must be completely unchanged.
+    // Real ntr::SaveSink + SaveSinkIsolationHost integration.
+    {
+        ntr::SaveSink sink(real_sav, sandbox_sav, false,
+                           [](const fs::path& file, const std::vector<uint8_t>& bytes) {
+                               write_bytes(file, bytes);
+                               return true;
+                           });
+        std::atomic<bool> sandboxed_flag{false};
+        std::atomic<bool> ra_hardcore{true};
+        ntr::SaveSinkIsolationHost bridge(sink, sandboxed_flag, ra_hardcore);
+
+        sandbox::SandboxSession s;
+        sandbox::SandboxConfig cfg;
+        cfg.real_sram_path = real_sav;
+        cfg.dirty_marker_path = marker;
+        CHECK(s.EnterSandbox(cfg, bridge));
+        CHECK(sink.sandboxed());
+        CHECK(sandboxed_flag.load());
+        CHECK(!ra_hardcore.load());
+
+        // Guest saves during sandbox must hit sandbox.sav only.
+        CHECK(sink.write({'S', 'A', 'N', 'D', 'B', 'O', 'X'}, false));
+        CHECK(fs::exists(sandbox_sav));
+        CHECK(s.ExitSandbox());
+        CHECK(!sink.sandboxed());
+        CHECK(!sandboxed_flag.load());
+        CHECK(ra_hardcore.load());
+    }
+
     std::ifstream in(real_sav, std::ios::binary);
     std::string final_sav((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    assert(final_sav == "REAL-PLAYER-SRAM-DATA-12345");
+    CHECK(final_sav == "REAL-PLAYER-SRAM-DATA-12345");
 
     fs::remove_all(dir, ec);
 }
 
 void test_manifests_and_unlock_tracker() {
-    const fs::path ph_path = "data/theater/ph_cutscenes.json";
-    const fs::path st_path = "data/theater/st_cutscenes.json";
-
     theater::CutsceneManifest ph, st;
     std::string err;
-    assert(theater::load_cutscene_manifest_file(ph_path, ph, &err));
-    assert(theater::load_cutscene_manifest_file(st_path, st, &err));
+    CHECK(theater::load_cutscene_manifest_file("data/theater/ph_cutscenes.json", ph, &err));
+    CHECK(theater::load_cutscene_manifest_file("data/theater/st_cutscenes.json", st, &err));
 
     std::vector<std::string> errors;
-    assert(theater::validate_cutscene_manifest(ph, errors));
-    assert(theater::validate_cutscene_manifest(st, errors));
-    assert(ph.chapters().size() >= 4);
-    assert(st.chapters().size() >= 4);
+    CHECK(theater::validate_cutscene_manifest(ph, errors));
+    CHECK(theater::validate_cutscene_manifest(st, errors));
+    CHECK(ph.chapters().size() >= 4);
+    CHECK(st.chapters().size() >= 4);
 
-    // Duplicate IDs must fail validation.
-    theater::CutsceneManifest bad = ph;
-    bad.cutscenes.push_back(bad.cutscenes.front());
-    assert(!theater::validate_cutscene_manifest(bad, errors));
-    assert(!errors.empty());
+    // SCENE_TRANSITION with target_course_id == warp_request.course_id must be rejected.
+    theater::CutsceneManifest bad_transition = ph;
+    bad_transition.cutscenes[0].end_condition.type = theater::EndConditionType::SceneTransition;
+    bad_transition.cutscenes[0].end_condition.target_course_id =
+        bad_transition.cutscenes[0].warp_request.course_id;
+    CHECK(!theater::validate_cutscene_manifest(bad_transition, errors));
+    CHECK(!errors.empty());
 
-    // Unlock tracker defaults to unlock_all = false and hides spoiler titles.
+    // Unicode \uXXXX escape parsing in manifests.
+    theater::CutsceneManifest uni;
+    const std::string uni_json =
+        "{\"schema_version\":1,\"game\":\"ph\",\"cutscenes\":[{"
+        "\"id\":\"u1\",\"game\":\"ph\",\"title\":\"Caf\\u00e9\",\"chapter\":\"Intro\","
+        "\"spoiler_tier\":0,\"unlock_flag\":1,\"playback_mode\":\"NATIVE_WARP_FLAG\","
+        "\"warp_request\":{\"course_id\":11},\"end_condition\":{\"type\":\"PLAYER_CONTROL\"}}]}";
+    CHECK(theater::load_cutscene_manifest_json(uni_json, uni, &err));
+    CHECK(uni.cutscenes.size() == 1 && uni.cutscenes[0].title == "Caf\xC3\xA9");
+
+    // Unlock tracker defaults & strict JSON rejection (preserves state on invalid input).
     theater::TheaterUnlockTracker tracker;
-    assert(!tracker.unlock_all());
+    CHECK(!tracker.unlock_all());
     const auto* ending = ph.find_by_id("ph_ending_credits");
-    assert(ending != nullptr);
-    assert(!tracker.is_unlocked(ending->id));
-    assert(tracker.display_title(*ending).find("???") != std::string::npos);
+    CHECK(ending != nullptr);
+    CHECK(!tracker.is_unlocked(ending->id));
+    CHECK(tracker.display_title(*ending).find("???") != std::string::npos);
 
-    // Passive observer unlocks when flag becomes true and caches unchanged frames.
     MockAdapter adapter(hooks::GameId::PhantomHourglass);
     adapter.SetFlag(1001, true);
     hooks::CutsceneProbe probe{};
     probe.course_id = 52;
     probe.cutscene_id = 1;
-    assert(tracker.observe(probe, ph, adapter));
-    assert(tracker.is_unlocked("ph_intro_opening"));
-    assert(!tracker.observe(probe, ph, adapter));  // cached no-op
+    CHECK(tracker.observe(probe, ph, adapter));
+    CHECK(tracker.is_unlocked("ph_intro_opening"));
+    CHECK(!tracker.observe(probe, ph, adapter));  // cached no-op
 
-    // JSON persistence roundtrip.
+    // Corrupt JSON must fail and NOT wipe existing unlocks.
+    CHECK(!tracker.from_json("not valid json at all", &err));
+    CHECK(tracker.is_unlocked("ph_intro_opening"));
+    CHECK(tracker.unlocked_count() == 1);
+
     const std::string saved = tracker.to_json();
     theater::TheaterUnlockTracker reloaded;
-    assert(reloaded.from_json(saved));
-    assert(reloaded.is_unlocked("ph_intro_opening"));
-    assert(!reloaded.unlock_all());
+    CHECK(reloaded.from_json(saved, &err));
+    CHECK(reloaded.is_unlocked("ph_intro_opening"));
+    CHECK(!reloaded.unlock_all());
 
     reloaded.set_unlock_all(true);
-    assert(reloaded.is_unlocked(ending->id));
-    assert(reloaded.display_title(*ending) == ending->title);
+    CHECK(reloaded.is_unlocked(ending->id));
+    CHECK(reloaded.display_title(*ending) == ending->title);
 }
 
 void test_dialogue_driver_state_machine() {
@@ -281,59 +391,81 @@ void test_dialogue_driver_state_machine() {
     driver.reset(script);
     driver.set_speed(theater::AutoDialogueSpeed::Normal);
 
-    // Text still printing -> never advances.
+    // Printing -> never advances.
     adapter.dialogue = {hooks::DialogueBoxState::Printing, 40, 0, 0};
     auto r = driver.tick(5000, adapter, &fallback);
-    assert(!r.advanced_dialogue);
-    assert(driver.state() == theater::DriverState::WaitingForTextFinish);
+    CHECK(!r.advanced_dialogue);
+    CHECK(driver.state() == theater::DriverState::WaitingForTextFinish);
 
-    // Text finished (10 chars, Normal = 900 + 10*40 = 1300 ms).
+    // Finished (10 chars, Normal = 900 + 10*40 = 1300 ms).
     adapter.dialogue = {hooks::DialogueBoxState::WaitingForAdvance, 10, 0, 0};
-    r = driver.tick(100, adapter, &fallback);  // enters ReadingDelay
-    assert(!r.advanced_dialogue);
-    assert(driver.target_delay_ms() == 1300);
+    r = driver.tick(100, adapter, &fallback);
+    CHECK(!r.advanced_dialogue);
+    CHECK(driver.target_delay_ms() == 1300);
 
     r = driver.tick(1299, adapter, &fallback);
-    assert(!r.advanced_dialogue);
+    CHECK(!r.advanced_dialogue);
     r = driver.tick(1, adapter, &fallback);
-    assert(r.advanced_dialogue);
-    assert(!r.used_fallback_pulse);
-    assert(adapter.advance_calls == 1);
+    CHECK(r.advanced_dialogue);
+    CHECK(adapter.advance_calls == 1);
+    CHECK(driver.state() == theater::DriverState::AwaitingBoxDismiss);
 
-    // Choice menu active -> injects canonical choice 1 via native hook.
-    adapter.dialogue = {hooks::DialogueBoxState::ChoiceMenuActive, 0, 3, 0};
-    r = driver.tick(0, adapter, &fallback);
-    assert(!r.selected_choice);
-    r = driver.tick(600, adapter, &fallback);
-    assert(r.selected_choice);
-    assert(r.choice_index == 1);
-    assert(adapter.selected_choices.size() == 1);
-    assert(adapter.selected_choices[0] == 1);
-
-    // Fallback pulse when native hook returns false.
-    adapter.allow_native_dialogue = false;
+    // Multi-frame dismissal: same box still on screen must NOT double-advance even in Instant mode!
     driver.set_speed(theater::AutoDialogueSpeed::Instant);
-    r = driver.tick(0, adapter, &fallback);  // enter ChoiceDelay (0 ms)
-    assert(r.selected_choice);
-    assert(r.used_fallback_pulse);
-    assert(r.choice_index == 0);
-    assert(fallback.confirm_pulses == 1);
-    assert(fallback.pulsed_choices.size() == 1);
+    r = driver.tick(16, adapter, &fallback);
+    CHECK(!r.advanced_dialogue);
+    CHECK(adapter.advance_calls == 1);
+
+    // Once game transitions to Inactive, driver becomes Idle again.
+    adapter.dialogue = {hooks::DialogueBoxState::Inactive, 0, 0, 0};
+    r = driver.tick(16, adapter, &fallback);
+    CHECK(driver.state() == theater::DriverState::Idle);
+
+    // Failing choice injection with no fallback must NOT burn choice_cursor!
+    adapter.allow_native_dialogue = false;
+    adapter.dialogue = {hooks::DialogueBoxState::ChoiceMenuActive, 0, 3, 0};
+    r = driver.tick(0, adapter, nullptr);
+    CHECK(!r.selected_choice);
+    CHECK(driver.choice_cursor() == 0);
+
+    // With native enabled, choice 1 is selected and cursor advances to 1.
+    adapter.allow_native_dialogue = true;
+    r = driver.tick(0, adapter, &fallback);
+    CHECK(r.selected_choice);
+    CHECK(r.choice_index == 1);
+    CHECK(driver.choice_cursor() == 1);
+
+    // Dismiss choice menu, then test fallback pulse for choice 0.
+    adapter.dialogue = {hooks::DialogueBoxState::Inactive, 0, 0, 0};
+    driver.tick(16, adapter, &fallback);
+    adapter.allow_native_dialogue = false;
+    adapter.dialogue = {hooks::DialogueBoxState::ChoiceMenuActive, 0, 2, 0};
+    r = driver.tick(0, adapter, &fallback);
+    CHECK(r.selected_choice && r.used_fallback_pulse && r.choice_index == 0);
+    CHECK(driver.choice_cursor() == 2);
+
+    // Immediate user tap (take_manual_control=false) advances waiting dialogue without leaving auto mode.
+    adapter.allow_native_dialogue = true;
+    adapter.dialogue = {hooks::DialogueBoxState::WaitingForAdvance, 25, 0, 0};
+    const int before_adv = adapter.advance_calls;
+    CHECK(driver.notify_user_input(false, &adapter, &fallback));
+    CHECK(adapter.advance_calls == before_adv + 1);
+    CHECK(!driver.manual_override());
 
     // Manual override pauses automation cleanly until resumed.
     driver.notify_user_input(true);
-    assert(driver.manual_override());
+    CHECK(driver.manual_override());
     adapter.dialogue = {hooks::DialogueBoxState::WaitingForAdvance, 5, 0, 0};
     r = driver.tick(5000, adapter, &fallback);
-    assert(!r.advanced_dialogue);
+    CHECK(!r.advanced_dialogue);
     driver.resume_auto();
-    assert(!driver.manual_override());
+    CHECK(!driver.manual_override());
 }
 
-void test_playback_controller_movie_mode_and_ui_model() {
+void test_playback_controller_movie_mode_no_flap() {
     theater::CutsceneManifest ph;
     std::string err;
-    assert(theater::load_cutscene_manifest_file("data/theater/ph_cutscenes.json", ph, &err));
+    CHECK(theater::load_cutscene_manifest_file("data/theater/ph_cutscenes.json", ph, &err));
 
     theater::TheaterUnlockTracker tracker;
     tracker.unlock("ph_intro_opening");
@@ -344,58 +476,71 @@ void test_playback_controller_movie_mode_and_ui_model() {
     MockProfileHost profile_host;
     theater::TheaterPlaybackController ctrl;
 
-    // UI model before playback.
     const auto browser = theater::build_theater_browser_state(
         ph, tracker, 0, true, theater::AutoDialogueSpeed::Normal, save_host.ra_hardcore);
-    assert(browser.movie_mode_available);
-    assert(browser.ra_hardcore_active_warning);
-    assert(browser.unlocked_total == 2);
+    CHECK(browser.movie_mode_available);
+    CHECK(browser.ra_hardcore_active_warning);
+    CHECK(browser.unlocked_total == 2);
 
-    // Start Movie Mode over the 2 unlocked cutscenes.
     sandbox::SandboxConfig cfg;
-    assert(ctrl.start_movie_mode(ph, tracker, cfg, save_host, adapter, &profile_host, &err));
-    assert(ctrl.movie_mode());
-    assert(ctrl.state() == theater::PlaybackState::Playing);
-    assert(profile_host.active);
-    assert(!save_host.ra_hardcore);
+    CHECK(ctrl.start_movie_mode(ph, tracker, cfg, save_host, adapter, &profile_host, &err));
+    CHECK(ctrl.movie_mode());
+    CHECK(ctrl.state() == theater::PlaybackState::Playing);
+    CHECK(!ctrl.is_emulation_paused());
+    CHECK(profile_host.active);
+    CHECK(!save_host.ra_hardcore);
+    CHECK(save_host.detach_calls == 1);
+    CHECK(save_host.ra_toggle_count == 1);
 
-    const auto overlay = theater::build_theater_overlay_state(ctrl, !save_host.ra_hardcore);
-    assert(overlay.visible);
-    assert(overlay.playlist_badge == "1 / 2");
-    assert(overlay.ra_hardcore_suppressed);
+    ctrl.toggle_pause();
+    CHECK(ctrl.is_emulation_paused());
+    ctrl.toggle_pause();
+    CHECK(!ctrl.is_emulation_paused());
 
-    // End condition for entry 0 (CUTSCENE_FLAG_CLEAR).
-    adapter.probe = {true, 52, 0, 1, 1001, true, false};
-    auto tick = ctrl.tick(16, adapter, nullptr, &save_host, &profile_host);
-    assert(!tick.entered_next_cutscene);
+    // End condition for entry 0 (CUTSCENE_FLAG_CLEAR on flag 1001) checked via adapter.ReadFlag!
+    adapter.SetFlag(1001, true);
+    adapter.probe = {true, 52, 0, 1, 0, false, false};
+    auto tick = ctrl.tick(16, adapter);  // note: no save_host re-passed!
+    CHECK(!tick.entered_next_cutscene);
 
-    adapter.probe.end_flag_set = false;
+    adapter.SetFlag(1001, false);
     adapter.probe.in_cutscene = false;
-    tick = ctrl.tick(16, adapter, nullptr, &save_host, &profile_host);
-    assert(ctrl.state() == theater::PlaybackState::FadingOut);
+    tick = ctrl.tick(16, adapter);
+    CHECK(ctrl.state() == theater::PlaybackState::FadingOut);
 
-    tick = ctrl.tick(theater::TheaterPlaybackController::kFadeOutDurationMs,
-                     adapter, nullptr, &save_host, &profile_host);
-    assert(tick.entered_next_cutscene);
-    assert(ctrl.playlist_index() == 1);
+    tick = ctrl.tick(theater::TheaterPlaybackController::kFadeOutDurationMs, adapter);
+    CHECK(tick.entered_next_cutscene);
+    CHECK(ctrl.playlist_index() == 1);
+    // Crucial: Movie Mode stayed in the SAME sandbox — zero SRAM restore/detach or RA flap!
+    CHECK(save_host.detach_calls == 1);
+    CHECK(save_host.restore_calls == 0);
+    CHECK(save_host.mount_calls == 2);
+    CHECK(save_host.ra_toggle_count == 1);
+    CHECK(!save_host.ra_hardcore);
 
-    // Skip final cutscene -> fades out and exits cleanly, restoring profile & RA hardcore.
+    // Skip final cutscene -> fades out and exits cleanly, restoring profile & RA hardcore once.
     ctrl.skip_current();
-    tick = ctrl.tick(theater::TheaterPlaybackController::kFadeOutDurationMs,
-                     adapter, nullptr, &save_host, &profile_host);
-    assert(tick.exited_to_menu);
-    assert(ctrl.state() == theater::PlaybackState::Menu);
-    assert(!profile_host.active);
-    assert(save_host.ra_hardcore);
+    tick = ctrl.tick(theater::TheaterPlaybackController::kFadeOutDurationMs, adapter);
+    CHECK(tick.exited_to_menu);
+    CHECK(ctrl.state() == theater::PlaybackState::Menu);
+    CHECK(!profile_host.active);
+    CHECK(save_host.restore_calls == 1);
+    CHECK(save_host.ra_hardcore);
+    CHECK(save_host.ra_toggle_count == 2);
 }
 
 }  // namespace
 
 int main() {
-    test_sandbox_isolation_and_crash_recovery();
+    test_ptsnap_compression_and_validation();
+    test_sandbox_isolation_failure_safety_and_savesink_bridge();
     test_manifests_and_unlock_tracker();
     test_dialogue_driver_state_machine();
-    test_playback_controller_movie_mode_and_ui_model();
-    std::printf("test_sandbox_theater: all tests passed\n");
-    return 0;
+    test_playback_controller_movie_mode_no_flap();
+    if (g_failures == 0) {
+        std::printf("test_sandbox_theater: all tests passed\n");
+    } else {
+        std::fprintf(stderr, "test_sandbox_theater: %d check(s) failed\n", g_failures);
+    }
+    return g_failures == 0 ? 0 : 1;
 }

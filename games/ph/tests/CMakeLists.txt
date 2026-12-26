@@ -424,3 +424,22 @@ add_test(NAME last_input COMMAND test_last_input)
 add_executable(test_mouse_cursor ${NTR_ENGINE_DIR}/tests/test_mouse_cursor.cpp)
 target_include_directories(test_mouse_cursor PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME mouse_cursor COMMAND test_mouse_cursor)
+
+add_executable(test_sandbox_theater
+  ${NTR_ENGINE_DIR}/tests/test_sandbox_theater.cpp
+  ${NTR_ENGINE_DIR}/frontend/src/save_sink.cpp
+  ${NTR_ENGINE_DIR}/remaster/sandbox/SandboxSession.cpp
+  ${NTR_ENGINE_DIR}/remaster/theater/CutsceneManifest.cpp
+  ${NTR_ENGINE_DIR}/remaster/theater/TheaterUnlockTracker.cpp
+  ${NTR_ENGINE_DIR}/remaster/theater/CutsceneDialogueDriver.cpp
+  ${NTR_ENGINE_DIR}/remaster/theater/TheaterPlaybackController.cpp
+  ${NTR_ENGINE_DIR}/remaster/theater/TheaterUiModel.cpp
+)
+target_include_directories(test_sandbox_theater PRIVATE
+  ${NTR_ENGINE_DIR}/frontend/src
+  ${NTR_ENGINE_DIR}/remaster/hooks
+  ${NTR_ENGINE_DIR}/remaster/sandbox
+  ${NTR_ENGINE_DIR}/remaster/theater
+)
+add_test(NAME sandbox_theater COMMAND test_sandbox_theater)
+set_tests_properties(sandbox_theater PROPERTIES WORKING_DIRECTORY "${NTR_REPO_DIR}")
