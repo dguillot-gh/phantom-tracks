@@ -216,15 +216,18 @@ int forced_pipe() {
 // Awakening, the two middle pipes).
 extern "C" void st_flute_screen(NtrCpu* c) {
     // (a pipe played by a button lifts the flute and puts it down again, which can move the slide on by itself: the
-    // buttons keep to their pipe until the player slides, or takes the flute out anew)
+    // buttons keep to the pipe they had until the player slides, or takes the flute out anew)
     static int since = 0;       // updates since a button's note
     static bool noted = false;  // ...and no slide after it
     const int pipe = forced_pipe();
+    const bool held = g_flute_self && ntr_rd8(c, g_flute_self + 10u) != 0;  // (the last update's: a button's note too)
     if (g_flute_age.load(std::memory_order_relaxed) > 5) noted = false;
     if (pipe >= 0) since = 0, noted = true;
     else if (since < 3) since++;
-    else if (g_flute_self && ntr_rd8(c, g_flute_self + 10u) != 0) noted = false;
+    else if (held) noted = false;
     if (!noted && c->r[2] < 6u) g_mouth_pipe.store(int(c->r[2]), std::memory_order_relaxed);
+    if (noted && pipe < 0 && (since == 1 || !held))  // (and it shows that pipe)
+        c->r[2] = uint32_t(g_mouth_pipe.load(std::memory_order_relaxed));
     if (pipe >= 0) c->r[2] = uint32_t(pipe);
     // A button's note is over once another pipe comes under the mouth: the game would still take the last update's sound
     // for one note more, on that pipe.
