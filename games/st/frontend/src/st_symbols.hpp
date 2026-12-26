@@ -27,8 +27,7 @@ inline constexpr ntr::Symbol kZ{"symbol", kZAt, 4}, kEight{"symbol", kEightAt, 9
 
 enum Kind : uint32_t { kKindEight = 5, kKindZ = 6 };
 
-// Story flags. The Ocean's: set as Carben goes ahead to the Ocean Sanctuary. The Tower's: the blue door of the same floor is
-// open, the way to the tablet that tells of the symbol.
+// The Ocean's story flag: set as Carben goes ahead to the Ocean Sanctuary.
 constexpr int kOceanStory = 0x4D;  // (the Tower's has none: whoever stands at it has come far enough)
 
 // Their clues, noticed by the port (clue_memory.hpp): 0 to 5 the six statues around the Ocean Sanctuary's door, seen once Link
