@@ -502,6 +502,10 @@ controller's buttons only while a controller is what you last used, and the keyb
 click. In Single, Minimap hints (Display, on PC and phone) turns off the Map and Hide buttons; their keys, L3 and the
 minimap itself still work.
 
+**Ship and train hints** (Display, both games, on by default): your own buttons or keys beside the game's controls on the
+ship (Go, Stop, Menu, Jump, Route) and on the train (the lever, the whistle, Route, Menu, and the rail switch while it is
+up), as you have mapped them. Not when you play by touch alone, and never over the minimap or the crosshair.
+
 ## The launcher
 
 In the Phantom Tracks suite launcher: arrows or the left stick move, Enter or Space confirms,

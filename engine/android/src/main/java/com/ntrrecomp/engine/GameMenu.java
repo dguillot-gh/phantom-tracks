@@ -1217,6 +1217,10 @@ final class GameMenu {
             prefs.edit().putBoolean("minimap_hints", on).apply();
             NativeInput.nativeSetMinimapHints(on);
         });
+        toggleRow(list, "display.vehicle_hints", null, prefs.getBoolean("vehicle_hints", true), on -> {
+            prefs.edit().putBoolean("vehicle_hints", on).apply();
+            NativeInput.nativeSetVehicleHints(on);
+        });
         toggleRow(list, "display.fps", null, prefs.getBoolean("fps", false), on -> {
             prefs.edit().putBoolean("fps", on).apply();
             activity.setFpsShown(on);

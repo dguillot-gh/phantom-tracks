@@ -183,6 +183,9 @@ final class MenuRows {
         add("display.minimap_hints", DISPLAY, "", "Minimap hints", TOGGLE,
                 "In Single, the Map and Hide buttons shown beside the minimap. Off hides them; tapping the minimap itself "
                         + "still works.");
+        add("display.vehicle_hints", DISPLAY, "", "Ship and train hints", TOGGLE,
+                "With a controller, your buttons beside the ship's and the train's own controls: the lever, Jump or the "
+                        + "whistle, Route and Menu.");
         add("display.fps", DISPLAY, "COUNTER", "FPS counter", TOGGLE,
                 "The game's frames a second. Drag it anywhere on the screen.");
 

@@ -26,6 +26,7 @@ ph DISPLAY main display.hd_text toggle HD text
 ph DISPLAY main display.subtitles toggle Subtitles (top screen text)
 ph DISPLAY main display.minimap toggle Minimap
 ph DISPLAY main display.minimap_hints toggle Minimap hints
+ph DISPLAY main display.vehicle_hints toggle Ship and train hints
 ph DISPLAY main display.minimap_edit action Move and resize minimap
 ph DISPLAY main display.fps choice FPS counter
 ph GRAPHICS main graphics.renderer choice Renderer
@@ -138,6 +139,7 @@ st DISPLAY main display.hd_text toggle HD text
 st DISPLAY main display.subtitles toggle Subtitles (top screen text)
 st DISPLAY main display.minimap toggle Minimap
 st DISPLAY main display.minimap_hints toggle Minimap hints
+st DISPLAY main display.vehicle_hints toggle Ship and train hints
 st DISPLAY main display.minimap_edit action Move and resize minimap
 st DISPLAY main display.fps choice FPS counter
 st GRAPHICS main graphics.renderer choice Renderer
