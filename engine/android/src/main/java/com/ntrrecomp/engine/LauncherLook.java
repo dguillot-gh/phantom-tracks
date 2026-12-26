@@ -1084,10 +1084,6 @@ final class LauncherLook {
                     ScopedPrefs.putBoolean(a, registry, settingsScope, "auto_hourglass", v);
                     host.onRefresh();
                 });
-                toggleRow(rows, "Auto Puzzle Solve (PH)", sp.getBoolean("auto_puzzles", MenuRows.AUTO_PUZZLES_DEFAULT), accent, v -> {
-                    ScopedPrefs.putBoolean(a, registry, settingsScope, "auto_puzzles", v);
-                    host.onRefresh();
-                });
                 toggleRow(rows, "Gongoron on buttons (PH)", sp.getBoolean("goron_direct", false), accent, v -> {
                     ScopedPrefs.putBoolean(a, registry, settingsScope, "goron_direct", v);
                     host.onRefresh();
@@ -1098,6 +1094,10 @@ final class LauncherLook {
                 });
             }
             // (both games: the same rows, as on the PC's launcher)
+            toggleRow(rows, "Auto Puzzle Solve", sp.getBoolean("auto_puzzles", MenuRows.AUTO_PUZZLES_DEFAULT), accent, v -> {
+                ScopedPrefs.putBoolean(a, registry, settingsScope, "auto_puzzles", v);
+                host.onRefresh();
+            });
             toggleRow(rows, "Adventure menu", sp.getBoolean("adventure_menu", true), accent, v -> {
                 ScopedPrefs.putBoolean(a, registry, settingsScope, "adventure_menu", v);
                 host.onRefresh();

@@ -436,11 +436,11 @@ void choices() {
 // text (both games, Spirit Tracks once it has rules) and Spirit Tracks' warp "Go now".
 void carried_rows() {
     const std::vector<std::string> m = all_manifest();
-    for (const char* k : {"ship.sail_speed", "ship.sea_camera", "ship.fishing_assist", "fight.auto_hourglass", "puzzle.auto_solve", "controls.rumble"}) {
+    for (const char* k : {"ship.sail_speed", "ship.sea_camera", "ship.fishing_assist", "fight.auto_hourglass", "controls.rumble"}) {
         CHECK(has_key(m, "ph", k));
         CHECK(!has_key(m, "st", k));
     }
-    for (const char* k : {"controls.button_text", "controls.button_icons", "controls.adventure_menu", "controls.free_camera",
+    for (const char* k : {"puzzle.auto_solve", "controls.button_text", "controls.button_icons", "controls.adventure_menu", "controls.free_camera",
                           "display.action_prompt", "display.prompt_style", "display.two_screen"})
         CHECK(has_key(m, "ph", k) && has_key(m, "st", k));
     for (const char* k : {"zelda.move", "bind.zelda"}) CHECK(has_key(m, "st", k) && !has_key(m, "ph", k));
@@ -606,9 +606,14 @@ void carried_rows() {
     CHECK(!find(s, kRowButtonText) && find(s, kRowButtonIcons));  // (the prompt and the hints have icons too)
     s.button_text_rules = true;
     CHECK(find(s, kRowButtonText) && find(s, kRowButtonText)->label == "Button names in text");
-    for (int id : {int(kRowSailSpeed), int(kRowSeaCam), int(kRowFishing), int(kRowAutoHourglass), int(kRowAutoPuzzles), int(kRowGoron), int(kRowRumble), int(kRowSailingCalls)}) CHECK(!find(s, id));
+    for (int id : {int(kRowSailSpeed), int(kRowSeaCam), int(kRowFishing), int(kRowAutoHourglass), int(kRowGoron), int(kRowRumble), int(kRowSailingCalls)}) CHECK(!find(s, id));
     CHECK(find(s, kRowAdventureMenu) && find(s, kRowAdventureMenu)->label == "Adventure menu");
     CHECK(find(s, kRowFreeCam) && find(s, kRowFreeCam)->label == "Free camera");
+    // (Auto Puzzle Solve: the symbol doors; the USA release's only)
+    CHECK(find(s, kRowAutoPuzzles) && choose_row(kRowAutoPuzzles, 0, s) == MenuResult::Changed && !s.auto_puzzles);
+    s.europe = true;
+    CHECK(!find(s, kRowAutoPuzzles));
+    s.europe = false;
 
     // Two-screen scenes (Single's boss fights): in Display after Screen, both games.
     for (MenuGame game : {MenuGame::PhantomHourglass, MenuGame::SpiritTracks}) {

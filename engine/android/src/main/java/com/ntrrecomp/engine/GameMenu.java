@@ -1109,10 +1109,6 @@ final class GameMenu {
                 prefs.edit().putBoolean("auto_hourglass", on).apply();
                 NativeInput.nativeSetAutoHourglass(on);
             });
-            toggleRow(list, "puzzle.auto_solve", null, prefs.getBoolean("auto_puzzles", MenuRows.AUTO_PUZZLES_DEFAULT), on -> {
-                prefs.edit().putBoolean("auto_puzzles", on).apply();
-                NativeInput.nativeSetAutoPuzzles(on);
-            });
             toggleRow(list, "goron.direct", null, prefs.getBoolean("goron_direct", false), on -> {
                 prefs.edit().putBoolean("goron_direct", on).apply();
                 NativeInput.nativeSetGoronDirect(on);
@@ -1134,6 +1130,10 @@ final class GameMenu {
                         NativeInput.nativeSetSailingCalls(on);
                     });
             if (!freeSea) callsRow.disable("Always on without Free sailing.");
+            toggleRow(list, "puzzle.auto_solve", null, prefs.getBoolean("auto_puzzles", MenuRows.AUTO_PUZZLES_DEFAULT), on -> {
+                prefs.edit().putBoolean("auto_puzzles", on).apply();
+                NativeInput.nativeSetAutoPuzzles(on);
+            });
         }
         if (st) {
             toggleRow(list, "train.controls", null, prefs.getBoolean("train_controls", true), on -> {
@@ -1160,6 +1160,10 @@ final class GameMenu {
                         + "take it out first.");
             toggleRow(list, "flute.blow", null, pad.autoBlow(), pad::setAutoBlow);
             toggleRow(list, "flute.duet", null, pad.autoDuet(), pad::setAutoDuet);
+            if (!eur) toggleRow(list, "puzzle.auto_solve", null, prefs.getBoolean("auto_puzzles", MenuRows.AUTO_PUZZLES_DEFAULT), on -> {
+                prefs.edit().putBoolean("auto_puzzles", on).apply();
+                NativeInput.nativeSetAutoPuzzles(on);
+            });
             // Phantom Zelda (st_zelda.hpp; the ZELDA button on the touch screen): the USA release's only
             final int zm = eur ? 0 : Math.max(0, Math.min(2, prefs.getInt("zelda_move", 0)));
             final Item zelda = choiceRow(list, "zelda.move", null,

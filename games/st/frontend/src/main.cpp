@@ -417,7 +417,7 @@ struct Settings {
     bool pad_play = true;  // Button actions: the D-pad controls on the field, the pointer elsewhere (st_actions.hpp)
     int train = 7;         // the train's controls (st_train.hpp), bits: 1 on, 2 the reverse detent, 4 queued switches
     bool auto_duet = false;  // the Spirit Flute plays the player's part of a Lokomo duet (st_hooks.hpp)
-    bool auto_puzzles = ntr::kAutoPuzzlesDefault;  // a symbol door drawn for the player (st_symbols.hpp)
+    bool auto_puzzles = ntr::kAutoPuzzlesDefault;  // Auto Puzzle Solve: symbol doors drawn for the player (st_symbols.hpp)
     bool auto_blow = true;   // holding the flute's pipes blows by itself (st_hooks.hpp): no microphone needed
     int zelda_move = 0;      // Phantom Zelda (st_zelda.hpp): 0 Drawn path (the DS's), 1 Free move, 2 Direct (phantom_control.hpp)
     ntr::ButtonMap buttons = ntr::default_button_map();  // the pad editor's map (button_map.hpp)
@@ -4116,7 +4116,7 @@ private:
     ntr::VehicleRaw vraw_;  // the vehicle controls' input this frame (on_frame)
     bool rub_prompt_ = false;  // the game wants the stylus rubbed (st::rub_asked)
     uint32_t rub_keys_ = 0;    // A and B as held last frame, for it
-    ntr::SymbolDrawer symbol_draw_;  // a symbol door drawn for the player (st_symbols.hpp)
+    ntr::SymbolDrawer symbol_draw_;  // Auto Puzzle Solve: symbol doors drawn for the player (st_symbols.hpp)
     ntr::SymbolDrawer::Out symbol_;
     st::symbols::Seen symbols_seen_;
     bool symbol_page_ = false;       // such a door takes the pen now

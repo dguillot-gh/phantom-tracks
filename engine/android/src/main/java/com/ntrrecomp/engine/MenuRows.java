@@ -122,9 +122,6 @@ final class MenuRows {
         add("fight.auto_hourglass", GAME, MAIN, "", "Auto hourglass", TOGGLE,
                 "In the last fights, with the Phantom Sphere ready: LT on a controller (a quick tap, with Lock-on) or a tap on its icon stops "
                         + "time, the hourglass drawn for you.", false, PH, "");
-        add("puzzle.auto_solve", GAME, MAIN, "", "Auto Puzzle Solve", TOGGLE,
-                "With a controller, touch screen puzzles (the first sea chart, the map in Astrid's basement) solve "
-                        + "themselves. Off: the pointer comes up there, to do them by hand.", false, PH, "");
         add("goron.direct", GAME, MAIN, "", "Gongoron on buttons", TOGGLE,
                 "Where Gongoron is with you: a tap of LT (R on a keyboard) swaps with him, and B rolls him at an enemy. "
                         + "No tap on his portrait needed.", false, PH, "");
@@ -154,6 +151,10 @@ final class MenuRows {
         add("flute.duet", GAME, MAIN, "", "Auto Duet", TOGGLE,
                 "In a duet with a Lokomo, the Spirit Flute plays your part by itself. The flute's song drawer has "
                         + "the same switch.", false, ST, "");
+        add("puzzle.auto_solve", GAME, MAIN, "", "Auto Puzzle Solve", TOGGLE,
+                "With a controller, touch screen puzzles solve themselves, and A draws the symbol on a crested door once "
+                        + "you have been shown it. On Oshus's sign you pick the number, and A draws it. Off: the pointer "
+                        + "comes up there, to do them by hand.", false, BOTH_GAMES, "");
         add("zelda.move", GAME, MAIN, "PHANTOM ZELDA", "Phantom Zelda controls", CHOICE,
                 "The Zelda key (or a controller's LT) with the stick: Drawn path draws her path, Free move hands "
                         + "her the stick with a tap. In Drawn path a tap turns the view; held, it calls her. Direct swaps to her with "

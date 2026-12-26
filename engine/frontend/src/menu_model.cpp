@@ -270,12 +270,6 @@ void game_rows(const MenuState& s, std::vector<MenuRow>& out) {
                                 "the hourglass drawn for you.",
                                 "En los últimos combates, con la esfera espectral lista: LT (un toque breve, con Fijar objetivo), la tecla R o un toque en su icono "
                                 "detienen el tiempo; el reloj de arena se dibuja solo.")));
-        out.push_back(toggle(kRowAutoPuzzles, "puzzle.auto_solve", tr("Auto Puzzle Solve", "Resolver puzles automáticamente"),
-                             s.auto_puzzles,
-                             tr("With a controller or the keyboard, touch screen puzzles (the first sea chart, the map in Astrid's basement) solve themselves. "
-                                "Off: the pointer comes up there, to do them by hand.",
-                                "Con mando o teclado, los puzles de la pantalla táctil (la primera carta náutica, el mapa del sótano de Astrid) se resuelven "
-                                "solos. Desactivado: aparece el puntero para hacerlos a mano.")));
         out.push_back(toggle(kRowGoron, "goron.direct", tr("Gongoron on buttons", "Gongoron con botones"), s.goron_direct,
                              tr("Where Gongoron is with you: a tap of LT (R on the keyboard) swaps with him, and B rolls him at an enemy. No tap on his portrait needed.",
                                 "Donde Gongoron te acompaña: un toque de LT (R en el teclado) cambia con él, y B lo hace rodar contra un enemigo. Sin tocar su retrato.")));
@@ -296,6 +290,14 @@ void game_rows(const MenuState& s, std::vector<MenuRow>& out) {
                       "Siempre activados sin Navegación libre."));
         if (!free_sea) r.reason = tr("Always on without Free sailing.", "Siempre activados sin Navegación libre.");
         out.push_back(std::move(r));
+        out.push_back(toggle(kRowAutoPuzzles, "puzzle.auto_solve", tr("Auto Puzzle Solve", "Resolver puzles automáticamente"),
+                             s.auto_puzzles,
+                             tr("With a controller or the keyboard, touch screen puzzles (the first sea chart, the map in Astrid's basement) solve themselves, "
+                                "and A draws the symbol on a crested door once you have been shown it. On Oshus's sign you pick the number, and A draws it. "
+                                "Off: the pointer comes up there, to do them by hand.",
+                                "Con mando o teclado, los puzles de la pantalla táctil (la primera carta náutica, el mapa del sótano de Astrid) se resuelven "
+                                "solos, y A dibuja el símbolo de una puerta cuando ya te lo han mostrado. En el cartel de Oshus eliges el número y A lo dibuja. "
+                                "Desactivado: aparece el puntero para hacerlos a mano.")));
     } else {
         const bool on = (s.train & 1) != 0;
         MenuRow r = toggle(kRowTrain, "train.controls", tr("Train button controls", "Controles del tren con botones"), on,
@@ -337,6 +339,13 @@ void game_rows(const MenuState& s, std::vector<MenuRow>& out) {
         out.push_back(toggle(kRowAutoDuet, "flute.duet", tr("Auto Duet", "Dueto automático"), s.auto_duet,
                              tr("In a duet with a Lokomo, the Spirit Flute plays your part by itself.",
                                 "En un dueto con un Lokomo, la Flauta Terrenal toca tu parte sola.")));
+        if (!s.europe)  // (what it does so far is for the USA release: st_symbols.hpp)
+            out.push_back(toggle(kRowAutoPuzzles, "puzzle.auto_solve", tr("Auto Puzzle Solve", "Resolver puzles automáticamente"),
+                                 s.auto_puzzles,
+                                 tr("With a controller or the keyboard, A draws the symbol on a crested door once you have been shown it. "
+                                    "Off: the pointer comes up there, to do it by hand.",
+                                    "Con mando o teclado, A dibuja el símbolo de una puerta cuando ya te lo han mostrado. "
+                                    "Desactivado: aparece el puntero para hacerlo a mano.")));
         // Phantom Zelda (st_zelda.hpp; the Zelda key is on the Keyboard keys page): the USA release's only.
         r = choice(kRowZeldaMove, "zelda.move", tr("Phantom Zelda controls", "Controles de Phantom Zelda"),
                    {tr("Drawn path (DS)", "Ruta trazada (DS)"), tr("Free move", "Movimiento libre"), tr("Direct", "Directo")},

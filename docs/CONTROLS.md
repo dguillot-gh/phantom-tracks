@@ -328,12 +328,12 @@ as you let go. The A that opened the page draws nothing: let it go first. On the
 the same pointer; on the sign, B goes back. The slip and the doors have no way back, so there the pointer comes up even
 with Virtual stylus Off (USA release).
 
-**Auto Puzzle Solve** (both games; Game settings, on by default) also draws symbols: with a controller or the keyboard, A draws the symbol on a door
-that wants one, in a single stroke, once the game has shown it to you. Before that the pointer comes up and you draw. The
-game judges the line as it would yours; if it does not take it twice, the pointer comes up. Phantom Hourglass's temple door
-knows two symbols: once you have been shown both, the D-pad picks. On Oshus's number sign the D-pad picks 0 to 9 and A draws
-it: which number is right is for you to find. The right stick brings the pointer up instead at any time, and a finger or the
-mouse draws as ever (USA releases).
+With Auto Puzzle Solve on (below; both games, USA releases), a controller or the keyboard needs no drawing there: A draws
+the symbol on a door that wants one, in a single stroke, once the game has shown it to you. Not shown, or not known to be
+shown (an older save may need the clue read again): the pointer comes up and you draw. The game judges the line as it would
+yours; if it does not take it twice, the pointer comes up. Phantom Hourglass's temple door knows two symbols: once you have
+been shown both, the D-pad picks. On Oshus's number sign the D-pad picks 0 to 9 and A draws it: which number is right is
+for you to find. The right stick brings the pointer up instead at any time, and a finger or the mouse draws as ever.
 
 The first sea chart, whose corner Oshus asks you to rub before you sail to the Isle of Ember, is rubbed for you when you
 play with a controller or the keyboard: read his text, and a moment later the island appears. Touch the chart, or press
@@ -344,8 +344,8 @@ or the keyboard, walk up to it and press A, and the rest happens by itself: its 
 page sooner), the three marks are made and the door opens. The game takes no marks before Kayo has told you the secret,
 so nothing is skipped.
 
-**Auto Puzzle Solve** (Game settings, on by default) is one setting for both. Off, nothing is rubbed or marked for you: the
-pointer comes up there by itself, whatever Virtual stylus says. Move it with the stick, the D-pad or the arrow keys; hold
+**Auto Puzzle Solve** (Game settings, on by default) is one setting for these and for the symbols above. Off, nothing is
+rubbed, marked or drawn for you: the pointer comes up there by itself, whatever Virtual stylus says. Move it with the stick, the D-pad or the arrow keys; hold
 A to rub the chart, press A to mark a place on the map. It can be changed in the middle of a puzzle. A finger or the mouse
 does them by hand either way.
 
