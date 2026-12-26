@@ -199,11 +199,13 @@ void test_layout_and_fit() {
         CHECK(b.w == 40 && b.h == 40);
         CHECK(b.contains(b.x + 20, b.y + 20));
     }
-    for (int i = 0; i < kTotalSongs; i++) {
-        const Box b = song_box(i);
+    for (int i = 0; i < kCollectionRows; i++) {
+        const Box b = list_box(i);
         CHECK(b.w > 0 && b.h > 0 && b.x >= 0 && b.x + b.w <= kCanvasW);
         CHECK(b.contains(b.x + 10, b.y + 10));
+        CHECK(i == 0 || list_box(i - 1).y + list_box(i - 1).h < b.y);  // (no row over another)
     }
+    CHECK(song_box(0).y == list_box(kSongRow).y && song_box(-1).w == 0 && song_box(kTotalSongs).w == 0);
 }
 
 void test_menu_navigation_and_actions() {
@@ -253,6 +255,22 @@ void test_menu_navigation_and_actions() {
     move.pressed = ntr::KeyDown;
     m.step(move, inv);
     CHECK(m.cursor() == 1 && m.step(in, inv).action == Action::AskQuit);
+    // No way round: Down again and again stays on Quit, Up on Save; and so with the stick held.
+    for (int i = 0; i < 3; i++) {
+        m.step(move, inv);
+        CHECK(m.cursor() == 1);
+    }
+    move.pressed = ntr::KeyUp;
+    for (int i = 0; i < 3; i++) {
+        m.step(move, inv);
+        CHECK(m.cursor() == 0);
+    }
+    move = {};
+    move.stick_y = 1.0f;
+    for (int i = 0; i < 90; i++) {
+        m.step(move, inv);
+        CHECK(m.cursor() == 1);
+    }
     m.open(Tab::Saves);
     CHECK(m.cursor() == 0);
     in = {};
@@ -286,10 +304,13 @@ void test_collection_song_selection() {
 
     Menu m;
     m.open(Tab::Collection);
-    CHECK(m.cursor() == 0);
+    CHECK(m.cursor() == kFluteRow);
 
-    // Pressing A on learned song 0 plays Awakening.
+    // Down from the flute: pressing A on learned song 0 plays Awakening.
     Menu::In in;
+    in.pressed = ntr::KeyDown;
+    m.step(in, inv);
+    CHECK(m.cursor() == kSongRow);
     in.pressed = ntr::KeyA;
     auto out = m.step(in, inv);
     CHECK(out.action == Action::PlaySong && out.song == 0);
@@ -297,17 +318,23 @@ void test_collection_song_selection() {
     // Down moves to song 1 (Healing, unlearned): A does nothing.
     in.pressed = ntr::KeyDown;
     m.step(in, inv);
-    CHECK(m.cursor() == 1);
+    CHECK(m.cursor() == kSongRow + 1);
     in.pressed = ntr::KeyA;
     out = m.step(in, inv);
     CHECK(out.action == Action::None && out.song == -1);
 
-    // Up twice wraps around 0 -> 4 (Discovery).
+    // Up four times goes round: Awakening, the flute, the game's own Collection, Discovery.
     in.pressed = ntr::KeyUp;
     m.step(in, inv);
-    CHECK(m.cursor() == 0);
     m.step(in, inv);
-    CHECK(m.cursor() == 4);
+    CHECK(m.cursor() == kFluteRow);
+    m.step(in, inv);
+    CHECK(m.cursor() == kGameRow);
+    in.pressed = ntr::KeyA;
+    CHECK(m.step(in, inv).action == Action::OpenCollection);
+    in.pressed = ntr::KeyUp;
+    m.step(in, inv);
+    CHECK(m.cursor() == kSongRow + 4);
 
     // Tap once selects song 2 (Birds), tap again plays it.
     in = {};
@@ -316,9 +343,44 @@ void test_collection_song_selection() {
     in.tap_x = birds.x + 10;
     in.tap_y = birds.y + 10;
     out = m.step(in, inv);
-    CHECK(m.cursor() == 2 && out.action == Action::None);
+    CHECK(m.cursor() == kSongRow + 2 && out.action == Action::None);
     out = m.step(in, inv);
     CHECK(out.action == Action::PlaySong && out.song == 2);
+}
+
+// The Spirit Flute taken out with nothing played: from the moment Link has it, with no song learned (a song stone).
+void test_flute_row() {
+    using namespace st::showcase;
+    Inventory inv;
+    inv.valid = true, inv.have_misc = true;
+    Menu m;
+    m.open(Tab::Collection);
+    Menu::In a, tap;
+    a.pressed = ntr::KeyA;
+    tap.tap = true, tap.tap_x = list_box(kFluteRow).x + 10, tap.tap_y = list_box(kFluteRow).y + 10;
+    CHECK(!inv.has_flute() && m.step(a, inv).action == Action::None);  // (not his yet)
+
+    inv.item_flags[0] = 0x008B0000u;  // (a save with the sword, the shield and the flute, no item and no song)
+    CHECK(inv.has_flute() && inv.song_count() == 0);
+    const auto out = m.step(a, inv);
+    CHECK(out.action == Action::TakeFlute && out.song == -1);
+    m.set_cursor(kSongRow);
+    CHECK(m.step(a, inv).action == Action::None);
+    CHECK(m.step(tap, inv).action == Action::None && m.cursor() == kFluteRow);  // (the first tap chooses it)
+    CHECK(m.step(tap, inv).action == Action::TakeFlute);
+
+    // The train's bar has no flute: neither it nor a song there.
+    inv.songs = 1, inv.on_train = true;
+    CHECK(m.step(a, inv).action == Action::None);
+    m.set_cursor(kSongRow);
+    CHECK(m.step(a, inv).action == Action::None);
+    m.set_cursor(kGameRow);
+    CHECK(m.step(a, inv).action == Action::OpenCollection);  // (its bar has that one)
+    m.set_cursor(kSongRow);
+    inv.on_train = false;
+    CHECK(m.step(a, inv).action == Action::PlaySong);
+    inv.item_flags[0] = 0;
+    CHECK(inv.has_flute());  // (a song learned: on it)
 }
 
 void test_pending_song_queue() {
@@ -381,6 +443,7 @@ int main() {
     test_layout_and_fit();
     test_menu_navigation_and_actions();
     test_collection_song_selection();
+    test_flute_row();
     test_pending_song_queue();
     test_potion_drinking();
     std::printf("test_st_showcase: %d checks passed\n", g_checks);

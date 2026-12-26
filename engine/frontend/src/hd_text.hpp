@@ -28,6 +28,8 @@ struct HdGlyph {
     // The DS drew this letter itself (HD text off when it was written), recorded only so Top text on touch can show
     // it as a subtitle: never lettered over the screen it is already in.
     bool ds_drawn = false;
+    // The rows of the screen (DS pixels) it is drawn in: less than all where a sprite covers it (hd_cover.hpp).
+    float clip_y0 = -1000.0f, clip_y1 = 1000.0f;
 };
 
 // A text canvas shown on a DS screen (DS pixels, x1/y1 past it), whether or not any letters are in it yet:
@@ -56,6 +58,19 @@ inline std::vector<DialogueBox> dialogue_boxes(const std::vector<TextBox>& canva
                             std::min(256.0f, g.x1 + 24.0f), std::min(192.0f, g.y1 + 20.0f)};
         if (std::find(out.begin(), out.end(), b) == out.end()) out.push_back(b);
     }
+    return out;
+}
+
+// What a talk covers on its screen: the speech bubble's own sprites where they are known (`bubble`: their place, null for
+// none), else the boxes round its canvases. (Those are guessed larger than the bubble: a part of the map beside it
+// would lose its sprites too.)
+inline std::vector<DialogueBox> covered_boxes(const std::vector<TextBox>& canvases, const TextBox* bubble) {
+    std::vector<DialogueBox> out = dialogue_boxes(canvases);
+    if (!bubble || bubble->x1 <= bubble->x0) return out;
+    out.erase(std::remove_if(out.begin(), out.end(), [&](const DialogueBox& b) {
+        return b.x0 < bubble->x1 && b.x1 > bubble->x0 && b.y0 < bubble->y1 && b.y1 > bubble->y0;
+    }), out.end());
+    out.push_back({bubble->x0, bubble->y0, bubble->x1, bubble->y1});
     return out;
 }
 

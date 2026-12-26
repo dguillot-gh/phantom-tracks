@@ -43,18 +43,24 @@ inline bool is_vertex_op(uint8_t op) { return op >= 0x20 && op <= 0x28; }
 bool same_opcodes(const std::vector<Entry>& a, const std::vector<Entry>& b);
 
 // A run of commands drawn with one matrix setup: it starts where the stream sets the matrix mode or loads or restores
-// a matrix after something that was not matrix work. Its key covers the opcodes and the polygon/texture attributes
-// (not the alpha or polygon ID, which change as an object fades or as others come and go before it), so the same
-// object drawn in two scenes gets the same key even when its matrices (or vertices) moved.
+// a matrix after something that was not matrix work. Its key covers the opcodes and the polygon/texture attributes its
+// vertex lists are drawn with (not the alpha or polygon ID, which change as an object fades or as others come and go
+// before it), so the same object drawn in two scenes gets the same key even when its matrices (or vertices) moved.
 struct Chunk {
     uint64_t key = 0;
     uint64_t shape = 0;  // the key without the textures and palettes: the same object with another texture
+    uint64_t model = 0;  // its vertices
     size_t first = 0, entries = 0;
+    size_t head = 0;  // up to its last vertex (0: it has none); what follows sets up the next thing and is not in the key
     // Spatial summary of matrix commands in this chunk (in 1.19.12 fixed point), used by align() to tell repeated
     // identical-key models apart (e.g. grass tufts when one enters or leaves the frustum).
     bool has_pose = false;
     std::array<int32_t, 9> linear = {0x1000, 0, 0, 0, 0x1000, 0, 0, 0, 0x1000};
     int64_t tx = 0, ty = 0, tz = 0;
+    // Where its first vertex list stands in the world (its matrix with the scene's camera taken out), when known.
+    bool placed = false;
+    std::array<float, 9> world_linear = {1, 0, 0, 0, 1, 0, 0, 0, 1};
+    std::array<float, 3> world = {0, 0, 0};
 };
 std::vector<Chunk> chunks(const std::vector<Entry>& e);
 
@@ -139,6 +145,7 @@ struct Pairs {
     size_t na = 0, nb = 0;
     std::vector<Chunk> ca, cb;
     std::vector<std::pair<size_t, size_t>> pairs;
+    std::vector<std::pair<size_t, size_t>> moved;  // the same thing drawn at another point of the stream
 };
 Blend blend(const std::vector<Entry>& a, const std::vector<Entry>& b, std::vector<Entry>& out, int num, int den,
             Pairs* pairs = nullptr);

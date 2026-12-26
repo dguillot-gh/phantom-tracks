@@ -33,6 +33,16 @@ void test_confirm_and_cancel() {
     auto out = sf.step(in);
     CHECK(sf.choice() == 1);
     CHECK(!out.start_seq);
+    // No way round: a direction that repeats while held stays at its end.
+    for (uint32_t key : {ntr::SaveFlowKeys::kRight, ntr::SaveFlowKeys::kDown}) {
+        in.pressed = key, sf.step(in);
+        CHECK(sf.choice() == 1);
+    }
+    for (uint32_t key : {ntr::SaveFlowKeys::kLeft, ntr::SaveFlowKeys::kUp, ntr::SaveFlowKeys::kUp}) {
+        in.pressed = key, sf.step(in);
+        CHECK(sf.choice() == 0);
+    }
+    in.pressed = ntr::SaveFlowKeys::kRight, sf.step(in);
 
     in.pressed = ntr::SaveFlowKeys::kA;
     out = sf.step(in);

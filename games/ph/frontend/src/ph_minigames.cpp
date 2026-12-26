@@ -10,7 +10,7 @@ FishingHud read_fishing(const std::vector<ntr::ObjRect>& objs) {
     for (const ntr::ObjRect& o : objs) {
         if (o.affine || o.w() != 16 || o.h() != 16) continue;
         const int tile = o.a2 & 0x3FF;
-        if (tile == 0x020 && (o.palette == 10 || o.palette == 11) && o.x0 == 7) h.gauge = true, h.marker = int(o.y0);
+        if (tile == 0x020 && (o.palette == 10 || o.palette == 11) && (o.x0 == 7 || o.x0 == 233)) h.gauge = true, h.marker = int(o.y0);
         if (tile == 0x050 && o.palette == 7) h.distance = true;  // (the arrow under the number)
     }
     return h;

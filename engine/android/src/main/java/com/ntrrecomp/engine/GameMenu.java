@@ -57,6 +57,9 @@ final class GameMenu {
             HELP_TEXT = 0xFFC7D3DD, BRASS = 0xFFE8B84B, INK = 0xFF161106, SEA = 0xFF5BC8D6, SIGNAL = 0xFF8FD07A,
             ON_GREEN = 0xFF6FCE6B, OFF = 0xFF9AA9B5, DISABLED = 0xFF8A9AA8, DANGER = 0xFFFF8A7A, TAB_TEXT = 0xFFB7C5D1;
     private static final int SLOTS = 12, COLUMNS = 3;
+    /** The autosaves (autosave.hpp): cards 13-15 under the slots, load only; their numbers to the game from 90. */
+    private static final int AUTOSAVES = 3, AUTOSAVE_SLOT = 90;
+    private static final int[] AUTOSAVE_MINUTES = {0, 5, 10, 15, 30};
     private static final long REPEAT_FIRST_MS = 380, REPEAT_NEXT_MS = 90, TICK_MS = 900;
 
     private final NtrGameActivity activity;
@@ -283,6 +286,8 @@ final class GameMenu {
             });
         }
         final int pads = NtrGameActivity.controllerConnected() ? View.VISIBLE : View.GONE;
+        tabLeft.setText(printed(PadMap.DS_L).isEmpty() ? "\u25C0" : printed(PadMap.DS_L));  // (tapped, too)
+        tabRight.setText(printed(PadMap.DS_R).isEmpty() ? "\u25B6" : printed(PadMap.DS_R));
         tabLeft.setVisibility(pads);
         tabRight.setVisibility(pads);
     }
@@ -290,12 +295,13 @@ final class GameMenu {
     private void buildFooter() {
         final SpannableStringBuilder s = new SpannableStringBuilder();
         if (NtrGameActivity.controllerConnected()) {
-            hint(s, "A", "Choose");
-            hint(s, "B", page.equals(MenuRows.MAIN) ? "Close" : "Back");
-            hint(s, "L R", "Tabs");
+            // (the buttons they are on, by the player's map; Start is the activity's, always)
+            hint(s, printed(PadMap.DS_A), "Choose");
+            hint(s, printed(PadMap.DS_B), page.equals(MenuRows.MAIN) ? "Close" : "Back");
+            hint(s, (printed(PadMap.DS_L) + " " + printed(PadMap.DS_R)).trim(), "Tabs");
             if (tab == MenuRows.STATES) {
-                hint(s, "X", "Save");
-                hint(s, "Y", "Load");
+                hint(s, printed(PadMap.DS_X), "Save");
+                hint(s, printed(PadMap.DS_Y), "Load");
             }
             hint(s, "START", "Resume");
         } else {
@@ -305,7 +311,13 @@ final class GameMenu {
         footer.setText(s);
     }
 
+    /** What is printed on the controller button a DS button (or PadMap.SWAP, BLOW) is on; "" when it is on none. */
+    private String printed(int slot) {
+        return PadMap.printed(PadMap.parse(prefs.getString(PadMap.PREF, null)).pad[slot], NtrGameActivity.controllerMaker());
+    }
+
     private void hint(SpannableStringBuilder s, String button, String verb) {
+        if (button.isEmpty()) return;  // (on no button)
         if (s.length() > 0) s.append("    ");
         final int at = s.length();
         s.append(button);
@@ -565,6 +577,7 @@ final class GameMenu {
                 else if (page.equals(MenuRows.TOUCH)) touchPage(list);
                 else controlsTab(list);
                 break;
+            case MenuRows.ACCESSIBILITY: accessibilityTab(list); break;
             case MenuRows.STATES: statesTab(list); break;
             case MenuRows.TROPHIES: trophiesTab(list); break;
             case MenuRows.DEV: devTab(list); break;
@@ -1012,6 +1025,10 @@ final class GameMenu {
 
     private void gameTab(LinearLayout list) {
         actionRow(list, "game.resume", null, null, false, this::close);
+        actionRow(list, "game.lid", null, null, false, () -> {
+            close();
+            NativeInput.nativePulseLid();
+        });
         actionRow(list, "game.report", null, null, false, () -> BugReport.share(activity, cfg));
         actionRow(list, "game.quit", null, null, true, () -> {
             close();
@@ -1031,14 +1048,14 @@ final class GameMenu {
             prefs.edit().putString("language", v).apply();
             NativeInput.nativeSetUiSpanish("es".equals(v) || ("auto".equals(v) && "es".equals(Locale.getDefault().getLanguage())));
         });
-        actionRow(list, "game.lid", null, null, false, () -> {
-            close();
-            NativeInput.nativePulseLid();
-        });
-        toggleRow(list, "game.menu_pause", null, menuPause(), on -> {
-            prefs.edit().putBoolean("menu_pause", on).apply();
-            NativeInput.nativeSetMenuHold(on);  // (the menu is open: at once)
-        });
+        int every = 0;
+        for (int i = 0; i < AUTOSAVE_MINUTES.length; i++)
+            if (prefs.getInt("autosave", 0) >= AUTOSAVE_MINUTES[i]) every = i;
+        choiceRow(list, "game.autosave", null, new String[] {"Off", "5 min", "10 min", "15 min", "30 min"}, every, null,
+                i -> {
+                    prefs.edit().putInt("autosave", AUTOSAVE_MINUTES[i]).apply();
+                    NativeInput.nativeSetAutosave(AUTOSAVE_MINUTES[i]);
+                });
         {
             final int cur = prefs.getInt("clock", -1);
             final int shownHour = cur >= 0 && cur <= 23 ? cur : java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
@@ -1055,6 +1072,10 @@ final class GameMenu {
                 rebuild("game.clock");
             });
         }
+        toggleRow(list, "game.menu_pause", null, menuPause(), on -> {
+            prefs.edit().putBoolean("menu_pause", on).apply();
+            NativeInput.nativeSetMenuHold(on);  // (the menu is open: at once)
+        });
 
         choiceRow(list, "game.master_volume", null, ScopedPrefs.PERCENT_NAMES, ScopedPrefs.masterVolumeIndex(prefs),
                 null, i -> {
@@ -1081,9 +1102,9 @@ final class GameMenu {
                         prefs.edit().putBoolean("sea_cam_invert", i == 1).apply();
                         NativeInput.nativeSetSeaCamInvert(i == 1);
                     });
-            toggleRow(list, "ship.fishing_assist", null, prefs.getBoolean("fishing_assist", false), on -> {
-                prefs.edit().putBoolean("fishing_assist", on).apply();
-                NativeInput.nativeSetFishingAssist(on);
+            toggleRow(list, "goron.direct", null, prefs.getBoolean("goron_direct", false), on -> {
+                prefs.edit().putBoolean("goron_direct", on).apply();
+                NativeInput.nativeSetGoronDirect(on);
             });
             final Item freeSailRow = toggleRow(list, "ship.free_sailing", null,
                     !eur && prefs.getBoolean("free_sailing", true), on -> {
@@ -1094,6 +1115,14 @@ final class GameMenu {
                 freeSailRow.enabled = false;
                 freeSailRow.help("Steer the ship directly at sea. USA release only: classic route mode on this Europe ROM.");
             }
+            // (without Free sailing the calls are the game's own, always on: games/ph/frontend/src/ph_sea_calls.hpp)
+            final boolean freeSea = !eur && prefs.getBoolean("free_sailing", true);
+            final Item callsRow = toggleRow(list, "ship.sailing_calls", null,
+                    !freeSea || prefs.getBoolean("sailing_calls", false), on -> {
+                        prefs.edit().putBoolean("sailing_calls", on).apply();
+                        NativeInput.nativeSetSailingCalls(on);
+                    });
+            if (!freeSea) callsRow.disable("Always on without Free sailing.");
         }
         if (st) {
             toggleRow(list, "train.controls", null, prefs.getBoolean("train_controls", true), on -> {
@@ -1108,8 +1137,6 @@ final class GameMenu {
                 prefs.edit().putBoolean("queued_switches", on).apply();
                 sendTrainOptions(prefs);
             });
-            toggleRow(list, "flute.duet", null, pad.autoDuet(), pad::setAutoDuet);
-            toggleRow(list, "flute.blow", null, pad.autoBlow(), pad::setAutoBlow);
             final String[] songs = DsPad.SONG_LABELS;
             fluteSong = Math.max(0, Math.min(songs.length - 1, fluteSong));
             final Item song = stepperRow(list, "flute.song", null, songs[fluteSong], "Play", true,
@@ -1121,9 +1148,9 @@ final class GameMenu {
                 song.disable("Left and Right pick a song; A plays it and closes the menu. Only while the flute is out: "
                         + "take it out first.");
             // Phantom Zelda (st_zelda.hpp; the ZELDA button on the touch screen): the USA release's only
-            final int zm = eur ? 0 : Math.max(0, Math.min(1, prefs.getInt("zelda_move", 0)));
-            final Item zelda = choiceRow(list, "zelda.move", null, new String[] {"Drawn path (DS)", "Free move"}, zm,
-                    new boolean[] {true, !eur}, i -> {
+            final int zm = eur ? 0 : Math.max(0, Math.min(2, prefs.getInt("zelda_move", 0)));
+            final Item zelda = choiceRow(list, "zelda.move", null,
+                    new String[] {"Drawn path (DS)", "Free move", "Direct"}, zm, new boolean[] {true, !eur, !eur}, i -> {
                         if (eur) return;
                         prefs.edit().putInt("zelda_move", i).apply();
                         NativeInput.nativeSetZeldaMove(i);
@@ -1140,12 +1167,16 @@ final class GameMenu {
                 pad.screen(), null, i -> {
                     pad.setScreen(i);
                     prefs.edit().putInt("screen", i).apply();
+                    refresh();  // (Two-screen scenes: Single's own choice)
                 });
-        // (Single's scenes on both DS screens, a boss fight: two halves or one picture from one camera; the PC's row)
+        // (scenes on both DS screens, a boss fight: two halves or one picture from one camera; the PC's row. The Single
+        // layout has a choice of its own, one camera unless turned off)
+        final boolean single = pad.screen() == NativeInput.SCREEN_SINGLE;
+        final String twoScreen = single ? "single_one_camera" : "one_camera";
         choiceRow(list, "display.two_screen", null, new String[] {"Two halves", "One camera"},
-                prefs.getBoolean("one_camera", false) ? 1 : 0, null, i -> {
-                    prefs.edit().putBoolean("one_camera", i == 1).apply();
-                    NativeInput.nativeSetOneCamera(i == 1);
+                prefs.getBoolean(twoScreen, single) ? 1 : 0, null, i -> {
+                    prefs.edit().putBoolean(twoScreen, i == 1).apply();
+                    NativeInput.nativeSetOneCamera(single, i == 1);
                 });
         toggleRow(list, "display.portrait", null, activity.portrait(), on -> {
             close();
@@ -1173,34 +1204,6 @@ final class GameMenu {
                     prefs.edit().putBoolean("smooth", i == 1).apply();
                     NativeInput.nativeSetSmooth(i == 1);
                 });
-        toggleRow(list, "display.hd_text", null, prefs.getBoolean("hd_text", false), on -> {
-            prefs.edit().putBoolean("hd_text", on).apply();
-            NativeInput.nativeSetHdText(on);
-        });
-        toggleRow(list, "display.subtitles", null, prefs.getBoolean("subtitles", false), on -> {
-            prefs.edit().putBoolean("subtitles", on).apply();
-            NativeInput.nativeSetSubtitles(on);
-        });
-        {
-            // (both games; Phantom Hourglass's is its USA release's only: games/ph/frontend/src/ph_prompt.hpp)
-            final boolean eurOnly = ph && LauncherLook.isEuropeRom(gameFilesDir(), cfg.romRelPath,
-                    cfg.europeGameCode);
-            final boolean shown = !eurOnly && prefs.getBoolean("action_prompt", false);
-            final Item prompt = toggleRow(list, "display.action_prompt", null, shown, on -> {
-                prefs.edit().putBoolean("action_prompt", on).apply();
-                NativeInput.nativeSetActionPrompt(on);
-                rebuild("display.action_prompt");  // (the style's row below)
-            });
-            final Item style = choiceRow(list, "display.prompt_style", null, ScopedPrefs.PROMPT_STYLE_NAMES,
-                    ScopedPrefs.getPromptStyle(prefs), null, i -> {
-                        prefs.edit().putInt("prompt_style", i).apply();
-                        NativeInput.nativeSetPromptStyle(i);
-                    });
-            if (eurOnly) {
-                prompt.disable("USA release only: off on this Europe ROM.");
-                style.disable("USA release only: off on this Europe ROM.");
-            } else if (!shown) style.disable("Turn the Action prompt on first.");
-        }
         toggleRow(list, "display.minimap", null, pad.groupOn("map"), on -> pad.setGroup("map", on));
         toggleRow(list, "display.fps", null, prefs.getBoolean("fps", false), on -> {
             prefs.edit().putBoolean("fps", on).apply();
@@ -1365,15 +1368,11 @@ final class GameMenu {
             prefs.edit().putBoolean("pad_play", on).apply();
             NativeInput.nativeSetPadPlay(on);
         }).help(cfg.buttonActionsHelp);
-        if (NativeInput.nativeButtonTextRules())  // (Spirit Tracks: once it has rules, st_dialogue_rules.cpp)
-            toggleRow(list, "controls.button_text", null, prefs.getBoolean("button_text", false), on -> {
-                prefs.edit().putBoolean("button_text", on).apply();
-                NativeInput.nativeSetButtonText(on);
+        if (ph)  // (ph_lock.hpp)
+            toggleRow(list, "controls.lock_on", null, prefs.getBoolean("lock_on", false), on -> {
+                prefs.edit().putBoolean("lock_on", on).apply();
+                NativeInput.nativeSetLockOn(on);
             });
-        toggleRow(list, "controls.button_icons", null, prefs.getBoolean("button_icons", true), on -> {
-            prefs.edit().putBoolean("button_icons", on).apply();
-            NativeInput.nativeSetButtonIcons(on);
-        });
         choiceRow(list, "controls.stick", null, new String[] {"D-pad", "Analog"}, pad.stickMode() ? 1 : 0, null,
                 i -> pad.setStickMode(i == 1));
         choiceRow(list, "controls.pointer_speed", null, new String[] {"Slow", "Normal", "Fast"},
@@ -1403,15 +1402,15 @@ final class GameMenu {
                         NativeInput.nativeSetAdventureMenu(on);
                     });
             if (eur) adv.disable("USA release only: off on this Europe ROM.");
-        }
-        if (ph) {
-            // (the free camera: the USA release's addresses only, games/ph/frontend/src/ph_freecam.hpp)
+            // (the free camera: the USA release's addresses only, ph_freecam.hpp and st_freecam.hpp)
             final Item cam = toggleRow(list, "controls.free_camera", null, !eur && prefs.getBoolean("free_cam", false),
                     on -> {
                         prefs.edit().putBoolean("free_cam", on).apply();
                         NativeInput.nativeSetFreeCam(on);
                     });
             if (eur) cam.disable("USA release only: off on this Europe ROM.");
+        }
+        if (ph) {
             toggleRow(list, "controls.rumble", null, prefs.getBoolean("rumble", false), on -> {
                 prefs.edit().putBoolean("rumble", on).apply();
                 NativeInput.nativeSetRumble(on);
@@ -1426,11 +1425,6 @@ final class GameMenu {
                 null, i -> {
                     prefs.edit().putInt("aim_speed", i).apply();
                     NativeInput.nativeSetAimSpeed(i);
-                });
-        choiceRow(list, "controls.item_hold", null, new String[] {"Hold", "Toggle"}, prefs.getInt("item_hold", 0), null,
-                i -> {
-                    prefs.edit().putInt("item_hold", i).apply();
-                    NativeInput.nativeSetItemHold(i);
                 });
         toggleRow(list, "controls.quick_cycle", null, prefs.getBoolean("quick_cycle", true), on -> {
             prefs.edit().putBoolean("quick_cycle", on).apply();
@@ -1447,6 +1441,79 @@ final class GameMenu {
         pageRow(list, "controls.touch_page", null, MenuRows.TOUCH);
     }
 
+    // ---- ACCESSIBILITY (gathered from the other tabs: each of these settings is here only) --------------------------
+
+    private void accessibilityTab(LinearLayout list) {
+        if (ph) {
+            toggleRow(list, "puzzle.auto_solve", null, prefs.getBoolean("auto_puzzles", MenuRows.AUTO_PUZZLES_DEFAULT), on -> {
+                prefs.edit().putBoolean("auto_puzzles", on).apply();
+                NativeInput.nativeSetAutoPuzzles(on);
+            });
+            toggleRow(list, "ship.fishing_assist", null, prefs.getBoolean("fishing_assist", false), on -> {
+                prefs.edit().putBoolean("fishing_assist", on).apply();
+                NativeInput.nativeSetFishingAssist(on);
+            });
+            toggleRow(list, "fight.auto_hourglass", null, prefs.getBoolean("auto_hourglass", false), on -> {
+                prefs.edit().putBoolean("auto_hourglass", on).apply();
+                NativeInput.nativeSetAutoHourglass(on);
+            });
+        }
+        if (st) {
+            toggleRow(list, "flute.blow", null, pad.autoBlow(), pad::setAutoBlow);
+            toggleRow(list, "flute.duet", null, pad.autoDuet(), pad::setAutoDuet);
+        }
+        choiceRow(list, "controls.item_hold", null, new String[] {"Hold", "Toggle"}, prefs.getInt("item_hold", 0), null,
+                i -> {
+                    prefs.edit().putInt("item_hold", i).apply();
+                    NativeInput.nativeSetItemHold(i);
+                });
+        toggleRow(list, "display.hd_text", null, prefs.getBoolean("hd_text", false), on -> {
+            prefs.edit().putBoolean("hd_text", on).apply();
+            NativeInput.nativeSetHdText(on);
+        });
+        toggleRow(list, "display.subtitles", null, prefs.getBoolean("subtitles", false), on -> {
+            prefs.edit().putBoolean("subtitles", on).apply();
+            NativeInput.nativeSetSubtitles(on);
+        });
+        toggleRow(list, "display.minimap_hints", null, prefs.getBoolean("minimap_hints", true), on -> {
+            prefs.edit().putBoolean("minimap_hints", on).apply();
+            NativeInput.nativeSetMinimapHints(on);
+        });
+        toggleRow(list, "display.vehicle_hints", null, prefs.getBoolean("vehicle_hints", true), on -> {
+            prefs.edit().putBoolean("vehicle_hints", on).apply();
+            NativeInput.nativeSetVehicleHints(on);
+        });
+        if (NativeInput.nativeButtonTextRules())  // (Spirit Tracks: once it has rules, st_dialogue_rules.cpp)
+            toggleRow(list, "controls.button_text", null, prefs.getBoolean("button_text", false), on -> {
+                prefs.edit().putBoolean("button_text", on).apply();
+                NativeInput.nativeSetButtonText(on);
+            });
+        toggleRow(list, "controls.button_icons", null, prefs.getBoolean("button_icons", true), on -> {
+            prefs.edit().putBoolean("button_icons", on).apply();
+            NativeInput.nativeSetButtonIcons(on);
+        });
+        {
+            // (both games; Phantom Hourglass's is its USA release's only: games/ph/frontend/src/ph_prompt.hpp)
+            final boolean eurOnly = ph && LauncherLook.isEuropeRom(gameFilesDir(), cfg.romRelPath,
+                    cfg.europeGameCode);
+            final boolean shown = !eurOnly && prefs.getBoolean("action_prompt", false);
+            final Item prompt = toggleRow(list, "display.action_prompt", null, shown, on -> {
+                prefs.edit().putBoolean("action_prompt", on).apply();
+                NativeInput.nativeSetActionPrompt(on);
+                rebuild("display.action_prompt");  // (the style's row below)
+            });
+            final Item style = choiceRow(list, "display.prompt_style", null, ScopedPrefs.PROMPT_STYLE_NAMES,
+                    ScopedPrefs.getPromptStyle(prefs), null, i -> {
+                        prefs.edit().putInt("prompt_style", i).apply();
+                        NativeInput.nativeSetPromptStyle(i);
+                    });
+            if (eurOnly) {
+                prompt.disable("USA release only: off on this Europe ROM.");
+                style.disable("USA release only: off on this Europe ROM.");
+            } else if (!shown) style.disable("Turn the Action prompt on first.");
+        }
+    }
+
     /** The Gamepad buttons page: the DS's buttons, then the vehicle's own. */
     private void padPage(LinearLayout list) {
         final PadMap map = PadMap.parse(prefs.getString(PadMap.PREF, null));
@@ -1455,7 +1522,8 @@ final class GameMenu {
             captureRow(list, "bind.pad." + PadMap.DS_NAMES[i].toLowerCase(Locale.US), null, PadMap.label(map.pad[i]),
                     () -> capturePad(map, ds));
         }
-        actionRow(list, "bind.pad_reset", null, null, true, this::askResetButtons);
+        captureRow(list, "bind.pad.swap", null, PadMap.label(map.pad[PadMap.SWAP]), () -> capturePad(map, PadMap.SWAP));
+        captureRow(list, "bind.pad.blow", null, PadMap.label(map.pad[PadMap.BLOW]), () -> capturePad(map, PadMap.BLOW));
         final int set = vehicleSet();
         if (set < 0) return;
         final VehicleMap vm = VehicleMap.parse(set, prefs.getString(VehicleMap.pref(set), null));
@@ -1471,9 +1539,20 @@ final class GameMenu {
             captureRow(list, "bind.vehicle", vm.label(i), vm.padText(i), () -> captureVehicle(vm, action))
                     .id(String.valueOf(i)).help(i == 0 ? help : "");
         }
+        if (set == VehicleMap.BOAT) {
+            final VehicleMap arm = armMap(map);
+            for (int i = 0; i < arm.count(); i++) {
+                final int action = i;
+                captureRow(list, "bind.vehicle", "Salvage arm: " + arm.label(i), arm.padText(i), () -> captureVehicle(arm, action))
+                        .id("arm" + i).help(i > 0 ? "" : "The arm's own buttons while it is down. Until you change one they "
+                                + "are the DS buttons' (Left, Right, Down, Up and B). The sticks and the triggers always move it.");
+            }
+        }
         actionRow(list, "bind.vehicle_reset", "Reset " + (set == VehicleMap.TRAIN ? "train" : "ship") + " buttons",
                 null, true, () -> confirm("Reset " + (set == VehicleMap.TRAIN ? "train" : "ship") + " buttons",
-                        "Put the vehicle's buttons back as they were at first?", "Reset", () -> {
+                        set == VehicleMap.BOAT ? "Put the ship's buttons and its salvage arm's back as they were at first?"
+                                : "Put the train's buttons back as they were at first?", "Reset", () -> {
+                            if (set == VehicleMap.BOAT) resetVehicle(VehicleMap.SALVAGE);
                             vm.reset();
                             saveVehicleMap(vm);
                         }));
@@ -1531,14 +1610,21 @@ final class GameMenu {
         confirm("Reset all buttons", "Put every controller button back as it was at first (the vehicle's too)?",
                 "Reset", () -> {
                     final int set = vehicleSet();
-                    if (set >= 0) {
-                        final VehicleMap vm = VehicleMap.parse(set, prefs.getString(VehicleMap.pref(set), null));
-                        vm.reset();
-                        prefs.edit().putString(VehicleMap.pref(set), vm.toString()).apply();
-                        NativeInput.nativeSetVehicleMap(set, vm.toString());
-                    }
+                    if (set >= 0) resetVehicle(set);
+                    if (set == VehicleMap.BOAT) resetVehicle(VehicleMap.SALVAGE);
                     savePadMap(PadMap.parse(null));
                 });
+    }
+
+    private void resetVehicle(int set) {
+        final VehicleMap vm = VehicleMap.parse(set, null);
+        prefs.edit().putString(VehicleMap.pref(set), vm.toString()).apply();
+        NativeInput.nativeSetVehicleMap(set, vm.toString());
+    }
+
+    /** The ship's salvage arm as it is now: the On foot map's buttons until it has its own. */
+    private VehicleMap armMap(PadMap foot) {
+        return VehicleMap.parse(VehicleMap.SALVAGE, prefs.getString(VehicleMap.pref(VehicleMap.SALVAGE), null)).following(foot);
     }
 
     private void saveVehicleMap(VehicleMap vm) {
@@ -1552,7 +1638,9 @@ final class GameMenu {
         final AlertDialog dialog = new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle(vm.label(action))
                 .setMessage("Press the controller button for " + vm.label(action) + ".\n\n"
-                        + "Another action that had it swaps places with this one.")
+                        + "Another action that had it swaps places with this one. LT and RT stay the "
+                        + (vm.set == VehicleMap.TRAIN ? "train's lever" : vm.set == VehicleMap.BOAT ? "ship's Go and Stop"
+                        : "arm's Faster and Slower") + "; Home keeps its own use.")
                 .setNegativeButton("Cancel", null)
                 .create();
         dialog.setOnKeyListener((d, keyCode, event) -> {
@@ -1579,9 +1667,9 @@ final class GameMenu {
     /** Waits for the controller button the DS button becomes; Cancel (or the screen's Back) leaves it as it was. */
     private void capturePad(PadMap map, int ds) {
         final AlertDialog dialog = new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle("DS " + PadMap.DS_NAMES[ds])
-                .setMessage("Press the controller button for the DS's " + PadMap.DS_NAMES[ds] + ".\n\n"
-                        + "A button another DS button had swaps places with this one. L3, R3 and Home keep their own uses.")
+                .setTitle((ds < PadMap.SWAP ? "DS " : "") + PadMap.SLOT_NAMES[ds])
+                .setMessage("Press the controller button for " + (ds < PadMap.SWAP ? "the DS's " : "") + PadMap.SLOT_NAMES[ds]
+                        + ".\n\nA button already in use swaps places with this one. LT, RT and Home keep their own uses.")
                 .setNegativeButton("Cancel", null)
                 .create();
         dialog.setOnKeyListener((d, keyCode, event) -> {
@@ -1611,7 +1699,20 @@ final class GameMenu {
     // ---- STATES -----------------------------------------------------------------------------------------------------
 
     private File slotFile(int slot, String ext) {
-        return new File(new File(gameFilesDir(), "states"), String.format(Locale.US, "slot-%02d.%s", slot, ext));
+        return new File(new File(gameFilesDir(), "states"), slot > SLOTS
+                ? String.format(Locale.US, "autosave-%d.%s", slot - SLOTS, ext)
+                : String.format(Locale.US, "slot-%02d.%s", slot, ext));
+    }
+
+    private static String slotName(int slot) {
+        return slot > SLOTS ? "Autosave " + (slot - SLOTS) : "Slot " + slot;
+    }
+
+    /** The cards shown: the slots, and the autosaves once there is one (or Autosave is on). */
+    private int cards() {
+        boolean any = prefs.getInt("autosave", 0) > 0;
+        for (int i = SLOTS + 1; i <= SLOTS + AUTOSAVES; i++) any |= slotFile(i, "state").isFile();
+        return any ? SLOTS + AUTOSAVES : SLOTS;
     }
 
     /** When the slot was saved, or null if it is empty. */
@@ -1640,7 +1741,9 @@ final class GameMenu {
         final int chosen = chosenSlot();
         final int cardW = (panelW - px(28) - px(6) * (COLUMNS - 1)) / COLUMNS;
         LinearLayout line = null;
-        for (int i = 1; i <= SLOTS; i++) {
+        final int cards = cards();
+        for (int i = 1; i <= cards; i++) {
+            if (i == SLOTS + 1) section(list, "AUTOSAVES");
             if ((i - 1) % COLUMNS == 0) {
                 line = new LinearLayout(activity);
                 line.setPadding(px(14), 0, px(14), 0);
@@ -1660,18 +1763,18 @@ final class GameMenu {
             if (b != null) pic.setImageBitmap(b);
             card.addView(pic, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                     (cardW - px(6)) * 3 / 4));
-            final TextView name = text(slot + (when == null ? "  empty" : "  " + when), 11,
+            final TextView name = text((slot > SLOTS ? "Auto " + (slot - SLOTS) : slot) + (when == null ? "  empty" : "  " + when), 11,
                     when == null ? DISABLED : TEXT);
             name.setSingleLine(true);
             name.setEllipsize(TextUtils.TruncateAt.END);
             name.setPadding(px(3), px(3), 0, px(1));
             if (sel) name.setTypeface(Typeface.DEFAULT_BOLD);
             card.addView(name);
-            card.setContentDescription("Slot " + slot + ", " + (when == null ? "empty" : "saved " + when)
+            card.setContentDescription(slotName(slot) + ", " + (when == null ? "empty" : "saved " + when)
                     + (sel ? ", chosen" : ""));
             final Item it = new Item("states.slot", card).id(String.valueOf(slot));
             it.grid = slot - 1;
-            it.label = "Slot " + slot;
+            it.label = slotName(slot);
             final int index = items.size();
             items.add(it);
             it.activate = () -> {
@@ -1691,13 +1794,13 @@ final class GameMenu {
         buttons(list, null, "states.actions", "Slot " + chosen, new String[] {"Save to " + chosen, "Load " + chosen},
                 new boolean[] {true, used}, i -> {
                     if (i == 0) save(chosen);
-                    else load(chosen);
+                    else askLoad(chosen);
                 }).help("A state is the whole game at that moment. Loading one never changes your save in the game "
                         + "itself.");
     }
 
     private void chooseSlot(int slot) {
-        if (slot == chosenSlot()) return;
+        if (slot == chosenSlot() || slot > SLOTS) return;  // (an autosave is not a slot to save to)
         prefs.edit().putInt("slot", slot).apply();
         refresh();
     }
@@ -1711,10 +1814,11 @@ final class GameMenu {
     private void slotDialog(int slot) {
         final String when = slotTime(slot);
         final AlertDialog.Builder b = new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle("Slot " + slot)
-                .setMessage(when == null ? "Empty." : "Saved " + when + ".")
-                .setPositiveButton("Save here", (d, w) -> save(slot))
+                .setTitle(slotName(slot))
+                .setMessage((when == null ? "Empty." : "Saved " + when + ".") + (slot > SLOTS
+                        ? " The game keeps these itself: a new one takes the place of the oldest." : ""))
                 .setNegativeButton("Cancel", null);
+        if (slot <= SLOTS) b.setPositiveButton("Save here", (d, w) -> save(slot));
         if (when != null) b.setNeutralButton("Load", (d, w) -> load(slot));
         final AlertDialog d = b.show();
         final View cancel = d.getButton(AlertDialog.BUTTON_NEGATIVE);
@@ -1722,6 +1826,7 @@ final class GameMenu {
     }
 
     private void save(int slot) {
+        if (slot > SLOTS) return;
         final String when = slotTime(slot);
         final Runnable go = () -> {
             prefs.edit().putInt("slot", slot).apply();
@@ -1733,10 +1838,18 @@ final class GameMenu {
                 "Save over it", go);
     }
 
+    /** Y, or the page's Load button: one press, so it asks (the slot's own window is a second one already). */
+    private void askLoad(int slot) {
+        final String when = slotTime(slot);
+        if (when == null) return;
+        confirm("Load " + slotName(slot) + "?", "It was saved " + when + ". What you did since then is lost.", "Load",
+                () -> load(slot));
+    }
+
     private void load(int slot) {
         if (slotTime(slot) == null) return;
-        prefs.edit().putInt("slot", slot).apply();
-        NativeInput.nativeLoadState(slot);
+        if (slot <= SLOTS) prefs.edit().putInt("slot", slot).apply();
+        NativeInput.nativeLoadState(slot > SLOTS ? AUTOSAVE_SLOT + slot - SLOTS - 1 : slot);
         close();
     }
 
@@ -1810,6 +1923,10 @@ final class GameMenu {
         toggleRow(list, "dev.overlay", null, NativeInput.nativeDebugOverlay(), NativeInput::nativeSetDebugOverlay);
         choiceRow(list, "dev.speed", null, new String[] {"1x", "2x", "4x", "Max"}, NativeInput.nativeDebugSpeed(), null,
                 NativeInput::nativeSetDebugSpeed);
+        toggleRow(list, "info.unpaced", null, NativeInput.unpacedOn, on -> {
+            NativeInput.unpacedOn = on;
+            NativeInput.nativeSetUnpaced(on);
+        });
         final boolean held = NativeInput.nativeDebugHold();
         toggleRow(list, "dev.hold", null, held, NativeInput::nativeSetDebugHold);
         if (held) actionRow(list, "dev.step", "Frame step (+1 frame)", null, false, NativeInput::nativeDebugStep);
@@ -1864,24 +1981,26 @@ final class GameMenu {
         }
     }
 
+    private String slotText(int slot) {
+        final String b = printed(slot);
+        return b.isEmpty() ? PadMap.SLOT_NAMES[slot] + " (no button)" : b;
+    }
+
     // ---- INFO -------------------------------------------------------------------------------------------------------
 
     private void infoTab(LinearLayout list) {
+        infoRow(list, "info.buttons", null, "Select + Start, or ≡ on the touch controls: this menu. "
+                + slotText(PadMap.SWAP) + ": the other screen (hold: the minimap). " + slotText(PadMap.BLOW) + ": blow. "
+                + slotText(PadMap.SWAP) + " + " + slotText(PadMap.BLOW) + ": shout. Back: asks before the game closes.");
+        infoRow(list, "info.menu", null, slotText(PadMap.DS_L) + " and " + slotText(PadMap.DS_R) + ": tabs. Up and Down: rows. "
+                + "Left and Right: a row's value. " + slotText(PadMap.DS_A) + ": choose. " + slotText(PadMap.DS_B)
+                + ": back. Start: close.");
         final String version = cfg.versionName + (cfg.commit != null && !cfg.commit.isEmpty() ? " (" + cfg.commit + ")"
                                                                                                : "");
         infoRow(list, "info.build", null, version);
         final boolean eur = LauncherLook.isEuropeRom(gameFilesDir(), cfg.romRelPath, cfg.europeGameCode);
         final String game = cfg.title.substring(cfg.title.lastIndexOf('\n') + 1);
         infoRow(list, "info.rom", null, game + (eur ? " (Europe)" : ""));
-        infoRow(list, "info.fps", null, fps());
-        infoRow(list, "info.buttons", null, "Select + Start, or ≡ on the touch controls: this menu. L3: the other "
-                + "screen (hold: the minimap). Back: asks before the game closes.");
-        infoRow(list, "info.menu", null, "L and R: tabs. Up and Down: rows. Left and Right: a row's value. A: choose. "
-                + "B: back. Start: close.");
-        toggleRow(list, "info.unpaced", null, NativeInput.unpacedOn, on -> {
-            NativeInput.unpacedOn = on;
-            NativeInput.nativeSetUnpaced(on);
-        });
         toggleRow(list, "info.dev", null, prefs.getBoolean("dev", false),
                 on -> prefs.edit().putBoolean("dev", on).apply());
         note(list, "The game's own code runs natively (recompiled for this phone); melonDS provides the DS hardware. "
@@ -1935,7 +2054,7 @@ final class GameMenu {
                 if (first && tab == MenuRows.STATES) save(focusedSlot());
                 return true;
             case PadMap.DS_Y:
-                if (first && tab == MenuRows.STATES) load(focusedSlot());
+                if (first && tab == MenuRows.STATES) askLoad(focusedSlot());
                 return true;
             default:
                 return true;
@@ -1980,11 +2099,12 @@ final class GameMenu {
             if (it.grid >= 0) {  // a save slot: a line of the grid up or down
                 final int to = it.grid + dy * COLUMNS;
                 if (to < 0) return;
-                if (to < SLOTS) {
+                final int cards = cards();
+                if (to < cards) {
                     setFocus(gridIndex(to), true);
                     return;
                 }
-                final int after = nextFocusable(gridIndex(SLOTS - 1), +1);
+                final int after = nextFocusable(gridIndex(cards - 1), +1);
                 if (after >= 0) setFocus(after, true);
                 return;
             }
@@ -1993,7 +2113,7 @@ final class GameMenu {
         } else if (dx != 0) {
             if (it.grid >= 0) {  // a save slot: the next one in its line
                 final int to = it.grid + dx;
-                if (to >= 0 && to < SLOTS && to / COLUMNS == it.grid / COLUMNS) setFocus(gridIndex(to), true);
+                if (to >= 0 && to < cards() && to / COLUMNS == it.grid / COLUMNS) setFocus(gridIndex(to), true);
                 return;
             }
             if (it.enabled && it.step != null) it.step.accept(dx);

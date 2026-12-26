@@ -100,13 +100,15 @@ inline std::string dev_choice_question(int id, const ntr::dev::State& d) {
               "¿Cargar el estado de depuración? Se perderá donde estás ahora.");
 }
 
-// What a binding row is waiting for: 0-11 a DS button, 12 Blow, 13 Lid, 14 the Zelda key (Spirit Tracks).
+// What a binding row is waiting for: 0-11 a DS button, 12 Blow, 13 Lid, 14 the Zelda key (Spirit Tracks), 15 the mouse cursor; on
+// the controller, kCapturePort on: the screen swap, the blow and the optional ones (button_map.hpp's PadSlot).
 inline int capture_of(int id) {
-    if (is_pad_bind(id)) return id - kRowPadBind0;
+    if (is_pad_bind(id)) return pad_capture(id - kRowPadBind0);
     if (is_key_bind(id)) return id - kRowKeyBind0;
     if (id == kRowKeyBlow) return kDsButtons;
     if (id == kRowKeyLid) return kDsButtons + 1;
     if (id == kRowKeyZelda) return kDsButtons + 2;
+    if (id == kRowKeyCursor) return kDsButtons + 3;
     return -1;
 }
 
@@ -170,6 +172,19 @@ inline std::vector<PopupEntry> trophy_entries(const MenuState& s) {
     return {icons, key, reset};
 }
 
+// The states shown: the player's slots, and the autosaves once there is one (or Autosave is on).
+inline int state_cards(const MenuState& s) {
+    bool any = s.autosave > 0;
+    for (int i = kStateSlots; i < kStateCards; i++) any = any || !s.slot_time[size_t(i)].empty();
+    return any ? kStateCards : kStateSlots;
+}
+inline int state_card(const MenuState& s) { return std::clamp(s.slot, 1, state_cards(s)) - 1; }
+inline bool on_autosave(const MenuState& s) { return state_card(s) >= kStateSlots; }
+inline std::string card_name(int i) {
+    return i < kStateSlots ? tr("Slot ", "Ranura ") + std::to_string(i + 1)
+                           : tr("Autosave ", "Autoguardado ") + std::to_string(i - kStateSlots + 1);
+}
+
 inline const MenuRow* find_row(const std::vector<MenuRow>& rows, int id) {
     for (const MenuRow& r : rows)
         if (r.id == id) return &r;
@@ -180,8 +195,9 @@ inline std::vector<PopupEntry> popup_entries(const Menu& m, const MenuState& s, 
     std::vector<PopupEntry> e;
     if (m.popup == Menu::kPopupTrophies) return trophy_entries(s);
     if (m.popup == Menu::kPopupSlot) {
-        const bool used = !s.slot_time[size_t(std::clamp(s.slot, 1, kStateSlots) - 1)].empty();
+        const bool used = !s.slot_time[size_t(state_card(s))].empty();
         e.push_back({tr("Load this state", "Cargar este estado"), used, false, 0});
+        if (on_autosave(s)) return e;  // (the game writes those)
         e.push_back({used ? tr("Save over it", "Sobrescribir") : tr("Save here", "Guardar aquí"), true, false, 1});
         return e;
     }
@@ -295,7 +311,7 @@ struct Menu::Geometry {
     bool more_above = false, more_below = false;
     float scroll_total = 0, scroll_view = 0, scroll_at = 0;  // the list's length, how much shows, from where (one unit)
     // States
-    std::array<ntr::Rect, kStateSlots> cards{}, thumbs{};
+    std::array<ntr::Rect, kStateCards> cards{}, thumbs{};
     ntr::Rect preview, state_buttons[3];  // the chosen slot's picture; Options, Save, Load
     // Trophies
     ntr::Rect ach_summary, ach_bar, ach_list;

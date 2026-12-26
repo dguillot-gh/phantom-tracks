@@ -52,6 +52,18 @@ public:
     melonDS::DMA& dma(int i) { return DMAs[i]; }
     melonDS::SchedEvent* sched_list() { return SchedList; }
     uint32_t* sched_mask() { return &SchedListMask; }
+    // One instruction of the ARM9 on the interpreter, whatever it costs. (melonDS counts every second one of Thumb code
+    // as free and runs on until time has passed. Two in a step hid the call that a BL makes from interpret_resume: the
+    // callee was interpreted too, and OS_DisableInterrupts, seeing the interpreter's mask and not the game's, said the
+    // IRQs were off already; the game then put them back to off, for good: white screens in states saved between areas.)
+    void step_arm9() {
+        const u64 target = ARM9Target;
+        ARM9Target = ARM9Timestamp + 1;
+        ARM9.Cycles = 1;
+        ARM9.Execute<melonDS::CPUExecuteMode::Interpreter>();
+        ARM9Timestamp--;
+        ARM9Target = target;
+    }
     // One DS frame asleep, as melonDS's NDS::RunFrame runs it: the CPUs, timers and the LCD are stopped, only the RTC
     // runs (the other events wait). True when the whole frame went by asleep (the frame is blank), false when woken
     // during it.
@@ -152,6 +164,7 @@ public:
     void request_load_state(std::vector<uint8_t> state) override;
     void set_state_flags(uint32_t flags) override { state_flags_ = flags; }
     uint32_t peek32(uint32_t address) const override;
+    uint16_t video16(uint32_t address) const override;
     bool poke32(uint32_t address, uint32_t value) override;
     bool engine_a_on_top() const override;
     bool screen_swap() const override;
@@ -228,6 +241,7 @@ private:
     void build_function_index(const GameCode& code);
     const NtrFuncEntry* lookup(u32 target);
     bool overlay_resident(const NtrOverlayInfo& ov);
+    bool overlay_part_resident(const NtrOverlayInfo& ov, u32 target);
     void map_pages();
     void sync_after_io(u32 addr);
     void advance();
@@ -238,6 +252,7 @@ private:
     int mic_fast_state_ = -1;  // -1 unknown, 0 real IRQ, 1 native
     const char* mic_fast_why_ = nullptr;
     void apply_video(VideoSettings settings);
+    void restart_video();  // after a save state is loaded: nothing left of the pictures before it
     void report_perf();
     void trace_cart_write(u32 addr, u32 value, u32 size);
     bool irq_pending() const;

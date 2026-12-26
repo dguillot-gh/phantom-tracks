@@ -53,8 +53,9 @@ constexpr int kOverlaySlots = 18;
 Screen screen_of(const uint32_t* loaded, int count, bool flute_running = false);
 
 // The Spirit Flute with buttons: Left / Right (or the stick) held drags its pipes, from the middle of the screen, so
-// the pipe on that side comes under Link's mouth (the pipes slide the other way: Right drags left). Let go: the drag
-// ends, the pipe stays. (Measured 2026-11-30: a 48-pixel drag moves about one pipe; the hand and the line on the top
+// the pipe on that side comes under Link's mouth (the pipes slide the other way: Right drags left). Let go: the touch
+// rests there for kRest frames, as a finger would - the game slides the flute back to the middle without one, before the
+// pipe is blown - and the next slide goes on from there. (Measured 2026-11-30: a 48-pixel drag moves about one pipe; the hand and the line on the top
 // screen show which.)
 class Flute {
 public:
@@ -66,8 +67,9 @@ public:
     static constexpr int kPipeCount = 6;
     static constexpr int kSongCount = 5;  // 0 Awakening, 1 Healing, 2 Birds, 3 Light, 4 Discovery
 
-    // One frame on the flute's screen: the touch to make (on while a direction is held). `stick_x`: -1..1.
-    Pointer::Touch step(uint32_t held, float stick_x);
+    // One frame on the flute's screen: the touch to make (on while a direction is held, and resting after).
+    // `stick_x`: -1..1; `other`: another touch is wanted (a finger, the mouse, B's back arrow): this one ends.
+    Pointer::Touch step(uint32_t held, float stick_x, bool other = false);
     // One frame for the 6-pipe accessibility bar (`target_pipe`: 0..5, -1 none) or active auto-play song.
     PipeResult step_pipe(int target_pipe);
     void start_song(int song_index);
@@ -76,16 +78,42 @@ public:
     void reset();
 
     static constexpr int kY = 130;  // (on the pipes, clear of the back arrow)
+    static constexpr int kRest = 90;
 
 private:
     bool dragging_ = false;
     float x_ = 128.0f;
+    int rest_ = 0;  // frames the touch still rests
 
     int song_idx_ = -1;
     int song_note_ = 0;
     int song_len_ = 0;
     int song_blow_frames_ = 0;
     int song_pause_frames_ = 0;
+};
+
+// A tap on a blow button or a pipe plays its whole note. The game counts a note only once it has heard some frames of
+// blowing with the pipe under the mouthpiece, so a tap let go sooner was lost: a Lokomo duet played in time failed. A
+// press is kept for kTap frames; held longer, it is as long as it is held. The same note again while the last one is
+// still kept: silence for kGap frames first, or the two are one note to the game (it counts a note as it starts).
+// (The fault and the cure: ST-PC-Recomp 0.9.8.)
+class NoteTap {
+public:
+    static constexpr int kTap = 10, kGap = 3;
+
+    // `now`: what is pressed this frame (a pipe 0..5, or 0 for a button that only blows; -1 none). What is played.
+    int step(int now) {
+        if (now >= 0 && now != last_) gap_ = now == note_ && left_ > 0 ? kGap : 0, note_ = now, left_ = kTap + gap_;
+        last_ = now;
+        if (left_ > 0) left_--;
+        else note_ = -1;
+        if (gap_ > 0) return gap_--, -1;
+        return now >= 0 ? now : note_;
+    }
+    void reset() { *this = NoteTap{}; }
+
+private:
+    int last_ = -1, note_ = -1, left_ = 0, gap_ = 0;
 };
 
 // A game built from a patched ROM where Button actions take over from the patch's own code (the ROM's SHA-1, lower-case

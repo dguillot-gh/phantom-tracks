@@ -1,5 +1,6 @@
 #include "pc_optimizer.hpp"
 
+#include "build_folder.hpp"
 #include "obj_cache.hpp"
 
 #include <algorithm>
@@ -196,7 +197,7 @@ std::string pc_clang_build(const fs::path& data_dir, const fs::path& out_module,
         log << "failed: " << error << "\n";
         std::fprintf(stderr, "clang build failed: %s\n", error.c_str());
     }
-    fs::remove_all(opt, ec);
+    build_folder::clear(opt);
     progress = 100;
     return error;
 }

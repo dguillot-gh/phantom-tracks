@@ -90,6 +90,36 @@ void test_mouse_mapping_every_aspect() {
                 }
 }
 
+// Beside the picture (its black bars) the mouse aims at the nearest edge, while something is aimed; else not at all.
+void test_mouse_in_the_bars() {
+    struct Win { float w, h; };
+    for (const Win& win : {Win{1920, 1080}, Win{1280, 800}, Win{640, 400}, Win{1080, 2400}})
+        for (int extra : {0, 43})
+            for (ntr::Layout layout : {ntr::Layout::Bottom, ntr::Layout::Both}) {
+                const ntr::Rect r = ntr::compute_views(win.w, win.h, layout, false, extra, 1).bottom;
+                const float mid_x = r.x + r.w / 2, mid_y = r.y + r.h / 2, off = 5000;
+                const float pts[][4] = {{r.x - off, mid_y, -float(extra), 96}, {r.x + r.w + off, mid_y, 256.0f + float(extra), 96},
+                                        {mid_x, r.y - off, 128, 0}, {mid_x, r.y + r.h + off, 128, 192},
+                                        {r.x - off, r.y - off, -float(extra), 0}};
+                for (const auto& p : pts) {
+                    float x = p[0], y = p[1], dx = 0, dy = 0;
+                    CHECK(!ntr::aim_at(r, nullptr, false, x, y) && x == p[0] && y == p[1]);
+                    CHECK(ntr::aim_at(r, nullptr, true, x, y) && r.contains(x, y));
+                    ntr::to_ds_aim(r, extra, x, y, dx, dy);
+                    CHECK(std::fabs(dx - p[2]) < 0.5f && std::fabs(dy - p[3]) < 0.5f);
+                }
+                float x = mid_x, y = mid_y;
+                CHECK(ntr::aim_at(r, nullptr, true, x, y) && x == mid_x && y == mid_y);
+            }
+    // One view over both screens: the nearer of the two.
+    const ntr::Rect low{100, 200, 256, 192}, high{100, 8, 256, 192};
+    float x = 20, y = 50;
+    CHECK(ntr::aim_at(low, &high, true, x, y) && x == 100 && y == 50);
+    x = 150, y = 60;
+    CHECK(ntr::aim_at(low, &high, false, x, y) && x == 150 && y == 60);
+    CHECK(!ntr::aim_at(ntr::Rect{}, nullptr, true, x, y));
+}
+
 // A test rig: one context, frames stepped with the input given.
 struct Rig {
     ItemAim aim;
@@ -122,6 +152,26 @@ int last_on(const std::vector<AimOut>& f) {
     return last;
 }
 
+// A view joined above the touch screen (AimCtx::sight_y): the pen near Link as ever, the mark and its line on to the
+// mouse, or as far as the sight with a stick.
+void test_radial_sight() {
+    Rig r;
+    r.ctx = radial_ctx();
+    r.ctx.facing_y = -1;
+    CHECK(!r.run(AimRaw{}).hud.far_on);
+    r.ctx.sight_y = -104;
+    AimOut o = r.run(AimRaw{});
+    CHECK(o.hud.far_on && o.hud.far_x == 128 && std::fabs(o.hud.far_y + 104) < 0.01f);
+    AimRaw raw;
+    raw.mouse_valid = raw.mouse_left = true, raw.mouse_x = 188, raw.mouse_y = -4;
+    o = r.run(raw, 12).back();
+    CHECK(o.hud.far_x == 188 && o.hud.far_y == -4);
+    CHECK(o.touch.on && std::abs(std::hypot(o.touch.x - 128.0f, o.touch.y - 96.0f) - 40) < 1.5f);
+    raw.mouse_valid = raw.mouse_left = false, raw.ry = 1.0f;  // (away from the view above: a short line)
+    o = r.run(raw);
+    CHECK(o.hud.far_on && o.hud.far_y == 96 + 80);
+}
+
 void test_radial_facing_and_release() {
     CHECK(ItemAim::supports(AimProfile::Radial));
     Rig r;
@@ -143,17 +193,17 @@ void test_radial_stick_turns_and_is_kept() {
     r.ctx = radial_ctx();
     AimRaw raw;
     raw.rt = 1.0f, raw.rx = 1.0f;
-    CHECK(r.run(raw).touch == (TouchPoint{true, 168, 96}));  // (aimed right before the press)
+    CHECK(r.run(raw).touch == (TouchPoint{true, 200, 96}));  // (aimed right before the press, a full push: the reach)
     raw.rx = 0.0f, raw.ry = -1.0f;                           // turned up: the pen goes round, capped
     auto f = r.run(raw, 30);
     for (size_t i = 1; i < f.size(); i++) {
         CHECK(f[i].touch.on);
         CHECK(std::hypot(float(f[i].touch.x - f[i - 1].touch.x), float(f[i].touch.y - f[i - 1].touch.y)) <= 7.5f);
     }
-    CHECK(f.back().touch == (TouchPoint{true, 128, 56}));
+    CHECK(f.back().touch == (TouchPoint{true, 128, 24}));
     raw.ry = 0.0f;  // the stick springs back, RT still held: the aim stays
     f = r.run(raw, 5);
-    CHECK(f.back().touch == (TouchPoint{true, 128, 56}));
+    CHECK(f.back().touch == (TouchPoint{true, 128, 24}));
     raw.rt = 0.0f;  // (held there long enough for the game to see it: up at once - the shot where it was aimed)
     f = r.run(raw, 6);
     CHECK(last_on(f) == -1);
@@ -161,6 +211,32 @@ void test_radial_stick_turns_and_is_kept() {
     raw.rt = 1.0f;
     r.run(raw, 2);
     CHECK(r.run(raw).touch == (TouchPoint{true, 128, 136}));
+}
+
+// Whether the mouse aims where no mark shows (the Mouse cursor setting keeps the cursor then): a Path before its pen
+// is down, and only with the mouse.
+void test_mouse_unmarked() {
+    AimCtx c;
+    c.anchor_x = 128, c.anchor_y = 96, c.anchor_valid = true, c.facing_y = 1, c.range_px = 128;
+    AimRaw raw;
+    raw.mouse_valid = true, raw.mouse_x = 60, raw.mouse_y = 50;
+    for (const AimProfile p : {AimProfile::Radial, AimProfile::Reticle, AimProfile::Brush}) {
+        ItemAim other;
+        c.profile = p;
+        for (int i = 0; i < 4; i++) other.step(c, raw, AimTuning{});
+        CHECK(!other.mouse_unmarked());
+    }
+    c.profile = AimProfile::Path;
+    ItemAim aim;
+    AimRaw stick;
+    stick.rx = 1.0f;
+    for (int i = 0; i < 4; i++) aim.step(c, stick, AimTuning{});
+    CHECK(!aim.mouse_unmarked());
+    for (int i = 0; i < 4; i++) raw.mouse_x += 2, aim.step(c, raw, AimTuning{});
+    CHECK(aim.mouse_unmarked());
+    raw.mouse_left = true;
+    for (int i = 0; i < 4; i++) aim.step(c, raw, AimTuning{});
+    CHECK(aim.pen_down() && !aim.mouse_unmarked());
 }
 
 void test_radial_mouse_and_a() {
@@ -173,12 +249,54 @@ void test_radial_mouse_and_a() {
     CHECK(r.run(raw).touch == (TouchPoint{true, 152, 64}));  // the radius the mouse's way
     raw.mouse_left = false;
     r.run(raw, 6);
-    // A as the use button; with the right stick idle, the left one aims
+    // A as the use button; with the right stick idle, the left one aims (a full push: out to the reach)
     Rig a;
     a.ctx = radial_ctx();
     AimRaw ra;
     ra.a_held = true, ra.lx = -1.0f;
-    CHECK(a.run(ra).touch == (TouchPoint{true, 88, 96}));
+    CHECK(a.run(ra).touch == (TouchPoint{true, 56, 96}));
+}
+
+// The pen's distance follows the stick's push - at rest the radius, half pushed halfway out, all the way the
+// reach - where a touch player's stylus already goes. (The stick's pen was pinned to the radius ring before,
+// however hard it was pushed.)
+void test_radial_distance_follows_push() {
+    Rig r;
+    r.ctx = radial_ctx();  // radius 40, range 72, origin (128,96), facing down
+    AimRaw raw;
+    raw.rt = 1.0f, raw.rx = 0.6f;  // (half the dead zone's span past it: magnitude 0.5)
+    auto f = r.run(raw, 30);
+    CHECK(f.back().touch == (TouchPoint{true, 184, 96}));  // 128 + 40 + (72 - 40) * 0.5
+    raw.rx = 1.0f;                                        // all the way: the reach
+    f = r.run(raw, 30);
+    CHECK(f.back().touch == (TouchPoint{true, 200, 96}));
+    raw.rx = 0.0f;  // centred again: the push is kept with the turned way (a springing-back stick pulls nothing in)
+    f = r.run(raw, 30);
+    CHECK(f.back().touch == (TouchPoint{true, 200, 96}));
+}
+
+// Bombs with the whole screen as their reach: a full push throws to the edge that way, never bent off it, half a push
+// half way there, and the mouse wherever it is.
+void test_radial_throws_to_the_edge() {
+    const auto thrown = [](float rx, float ry, bool mouse, float mx, float my) {
+        Rig r;
+        r.ctx = radial_ctx();
+        r.ctx.throws = true, r.ctx.radius_px = 24, r.ctx.range_px = AimCtx::kWholeScreen;
+        AimRaw raw;
+        raw.rx = rx, raw.ry = ry, raw.mouse_valid = mouse, raw.mouse_x = mx, raw.mouse_y = my;
+        r.run(raw);
+        if (mouse) raw.mouse_x = mx + 1, raw.mouse_left = true;
+        else raw.rt = 1.0f;
+        auto o = r.run(raw);
+        CHECK(o.touch.on && !o.hud.ring);
+        return o.touch;
+    };
+    CHECK(thrown(0, -1.0f, false, 0, 0) == (TouchPoint{true, 128, 0}));   // (from Link, 128,100)
+    CHECK(thrown(1.0f, 0, false, 0, 0) == (TouchPoint{true, 255, 100}));
+    CHECK(thrown(0, -0.6f, false, 0, 0) == (TouchPoint{true, 128, 38}));  // (24, then half of the 76 left)
+    const TouchPoint d = thrown(0.70710678f, 0.70710678f, false, 0, 0);
+    CHECK(d.y == 191 && std::abs(d.x - (128 + 91)) <= 1);                 // (still 45 degrees: the lower edge)
+    CHECK(thrown(0, 0, true, 40, 20) == (TouchPoint{true, 41, 20}));
 }
 
 void test_radial_whirlwind_blows() {
@@ -227,6 +345,53 @@ void test_radial_whirlwind_turns_first() {
         }
         CHECK(first == std::min(turned, r.tune.turn_frames) && blows == r.tune.blow_frames);
     }
+}
+
+// The blow's pen used to stay down for thirty frames past the release, parked on the aim point: the guest's
+// own aim camera is pen-driven, so the view sat on that point all the while, and the tornado could not be
+// steered after the blow. The default blow is now the port's short tap (stroke.hpp's kTap: long enough for
+// the guest, reading at 30 Hz, not to miss it), and the pen follows the stick through it.
+void test_radial_whirlwind_lifts_after_the_blow() {
+    Rig r;
+    r.ctx = radial_ctx();
+    r.ctx.needs_mic = true;
+    CHECK(r.tune.blow_frames == 4);  // (the default is the short tap now, not thirty)
+    AimRaw raw;
+    raw.rt = 1.0f;
+    r.run(raw, 5);
+    raw.rt = 0.0f;
+    const auto f = r.run(raw, 12);
+    int blows = 0, i = 0;
+    while (i < int(f.size()) && f[i].blow) {
+        CHECK(f[i].touch.on);  // the pen down while it blows
+        blows++, i++;
+    }
+    CHECK(blows == r.tune.blow_frames);
+    CHECK(!f[i + 1].touch.on);  // (and up again at once: no thirty-frame park past the release)
+}
+
+void test_radial_whirlwind_steers_during_the_blow() {
+    Rig r;
+    r.ctx = radial_ctx();
+    r.ctx.needs_mic = true;
+    r.ctx.facing_x = 1, r.ctx.facing_y = 0;
+    AimRaw raw;
+    raw.rt = 1.0f, raw.rx = 1.0f;
+    CHECK(r.run(raw, 3).back().touch == (TouchPoint{true, 200, 96}));
+    raw.rt = 0.0f, raw.rx = 0.0f;  // let go, the stick centred for the blow's first frame
+    const AimOut first = r.run(raw);
+    CHECK(first.blow && first.touch == (TouchPoint{true, 200, 96}));
+    raw.ry = 1.0f;  // steer down through the rest of the blow: the pen sets off after the stick
+    const auto f = r.run(raw, 8);
+    int blows = 0, px = 200, py = 96;
+    for (const AimOut& o : f) {
+        if (!o.blow) break;
+        CHECK(o.touch.on);
+        CHECK(o.touch.x < px || o.touch.y > py);  // (travelling toward the steered point, not parked at the old one)
+        px = o.touch.x, py = o.touch.y;
+        blows++;
+    }
+    CHECK(1 + blows == r.tune.blow_frames);
 }
 
 void test_radial_bombs_throw_and_drop() {
@@ -538,7 +703,7 @@ AimCtx reticle_ctx() {
     return c;
 }
 
-void test_reticle_follows_link_within_reach() {
+void test_reticle_follows_link_and_roams_free() {
     CHECK(ItemAim::supports(AimProfile::Reticle));
     Rig r;
     r.ctx = reticle_ctx();
@@ -550,10 +715,43 @@ void test_reticle_follows_link_within_reach() {
     r.ctx.anchor_x = 100, r.ctx.anchor_y = 80;  // Link walks: the reticle with him
     o = r.run(raw);
     CHECK(o.hud.x == 124.0f && o.hud.y == 80.0f);
-    raw.rx = 1.0f;  // pushed right for long: kept to the reach
+    raw.rx = 1.0f;  // pushed right for long: past the reach (164), to the screen's edge - the ring only a guide now
     for (int i = 0; i < 40; i++) o = r.run(raw);
-    CHECK(std::fabs(o.hud.x - 164.0f) < 0.01f && o.hud.y == 80.0f);
-    CHECK(!o.touch.on && !o.suppress_move);  // (Link may walk while it aims)
+    CHECK(o.hud.x == 255.0f && o.hud.y == 80.0f);
+    CHECK(o.hud.ring && o.hud.ring_r == 64.0f);  // (still drawn, at the reach, while the reticle is beyond it)
+    CHECK(!o.touch.on && !o.suppress_move);      // (Link may walk while it aims)
+    raw.rx = -1.0f;  // and it comes back off the edge at once, no unwinding of a runaway offset
+    for (int i = 0; i < 3; i++) o = r.run(raw);
+    CHECK(o.hud.x == 243.0f && o.hud.y == 80.0f);
+}
+
+// The stick's reticle goes anywhere the mouse's goes (the reach fenced the stick only): the same point both
+// ways, and a tap lands there.
+void test_reticle_stick_reaches_mouse_points() {
+    Rig m;
+    m.ctx = reticle_ctx();
+    AimRaw mr;
+    mr.mouse_valid = true, mr.mouse_x = 224, mr.mouse_y = 100;
+    CHECK(m.run(mr).hud.x == 224.0f);
+    Rig r;
+    r.ctx = reticle_ctx();
+    r.tune.reticle_speed = 4.0f;
+    AimRaw raw;
+    raw.rx = 1.0f;  // (from 24 in front of Link, 20 frames at 4 a frame: 104 from him, past the 64 reach)
+    AimOut o;
+    for (int i = 0; i < 20; i++) o = r.run(raw);
+    CHECK(o.hud.x == 224.0f && o.hud.y == 100.0f);
+    raw.rx = 0.0f, raw.rt = 1.0f;
+    std::vector<AimOut> f = r.run(raw, 1);  // pulled and let go: a tap there
+    raw.rt = 0.0f;
+    for (const AimOut& oo : r.run(raw, 8)) f.push_back(oo);
+    int on = 0;
+    for (const AimOut& oo : f)
+        if (oo.touch.on) {
+            CHECK(oo.touch == (TouchPoint{true, 224, 100}));
+            on++;
+        }
+    CHECK(on == ntr::StrokeEmitter::kTap);
 }
 
 void test_reticle_quick_tap() {
@@ -667,6 +865,18 @@ AimCtx brush_ctx() {
     AimCtx c = reticle_ctx();
     c.profile = AimProfile::Brush;
     return c;
+}
+
+void test_brush_stick_roams_free() {
+    Rig r;
+    r.ctx = brush_ctx();  // (the Sand Wand: the same 64 reach as the Whip's)
+    r.tune.reticle_speed = 4.0f;
+    AimRaw raw;
+    raw.rx = 1.0f;
+    AimOut o;
+    for (int i = 0; i < 20; i++) o = r.run(raw);
+    CHECK(o.hud.x == 224.0f && o.hud.y == 100.0f);  // (past the reach, as the mouse paints)
+    CHECK(o.hud.ring && o.hud.ring_r == 64.0f);
 }
 
 void test_brush_paints_and_lifts() {
@@ -821,18 +1031,92 @@ void test_keys_or_mouse() {
     CHECK(k.x() == 1);  // (at rest long enough)
 }
 
+// Locked on to something: every item starts aimed there, and is the player's as soon as they aim.
+void test_locked_on() {
+    const AimTuning tune;
+    AimCtx c;
+    c.item_out = true, c.anchor_valid = true, c.anchor_x = 128, c.anchor_y = 96, c.facing_x = 0, c.facing_y = 1;
+    c.lock = true, c.lock_x = 188, c.lock_y = 96;
+    AimRaw raw;
+    // Path: a quick press draws from Link to it, then lets go.
+    c.profile = AimProfile::Path, c.range_px = 128;
+    {
+        ItemAim aim;
+        for (int i = 0; i < 5; i++) CHECK(!aim.step(c, raw, tune).touch.on);
+        int first = -1, last = -1, y0 = 0, y1 = 0;
+        bool ended = false;
+        for (int i = 0; i < 200; i++) {
+            raw.rt = i < 6 ? 1.0f : 0.0f;
+            const AimOut o = aim.step(c, raw, tune);
+            if (o.touch.on) {
+                CHECK(!ended);
+                if (first < 0) first = o.touch.x, y0 = o.touch.y;
+                last = o.touch.x, y1 = o.touch.y;
+            } else if (first >= 0) ended = true;
+        }
+        CHECK(std::abs(first - 128) <= 1 && std::abs(y0 - 96) <= 1);
+        CHECK(std::abs(last - 188) <= 2 && std::abs(y1 - 96) <= 2 && ended);
+    }
+    // ... the stick draws its own way
+    {
+        ItemAim aim;
+        int last_x = 0, last_y = 0;
+        aim.step(c, raw = AimRaw{}, tune);
+        for (int i = 0; i < 40; i++) {
+            raw.rt = 1.0f, raw.ry = 1.0f;
+            const AimOut o = aim.step(c, raw, tune);
+            if (o.touch.on) last_x = o.touch.x, last_y = o.touch.y;
+        }
+        CHECK(std::abs(last_x - 128) <= 2 && last_y > 120);
+    }
+    // Reticle: on it, and with it when it moves; the stick takes it from there.
+    c.profile = AimProfile::Reticle, c.range_px = 96;
+    {
+        ItemAim aim;
+        raw = AimRaw{};
+        AimOut o;
+        for (int i = 0; i < 5; i++) o = aim.step(c, raw, tune);
+        CHECK(std::abs(o.hud.x - 188) < 2 && std::abs(o.hud.y - 96) < 2);
+        c.lock_x = 168;
+        for (int i = 0; i < 5; i++) o = aim.step(c, raw, tune);
+        CHECK(std::abs(o.hud.x - 168) < 2);
+        raw.ry = 1.0f;
+        for (int i = 0; i < 10; i++) o = aim.step(c, raw, tune);
+        raw.ry = 0, c.lock_x = 200;
+        for (int i = 0; i < 5; i++) o = aim.step(c, raw, tune);
+        CHECK(std::abs(o.hud.x - 168) < 3 && o.hud.y > 100);
+    }
+    // Radial: that way, whichever way Link looks.
+    c.profile = AimProfile::Radial, c.radius_px = 48, c.range_px = 96;
+    {
+        ItemAim aim;
+        raw = AimRaw{};
+        AimOut o;
+        for (int i = 0; i < 12; i++) raw.rt = i > 2 ? 1.0f : 0.0f, o = aim.step(c, raw, tune);
+        CHECK(o.touch.on && o.touch.x > 160 && std::abs(o.touch.y - 96) <= 2);
+    }
+}
+
 }  // namespace
 
 int main() {
+    test_locked_on();
     test_names_and_speeds();
     test_none_passes_through();
     test_mouse_mapping_every_aspect();
+    test_mouse_in_the_bars();
+    test_radial_sight();
     test_radial_facing_and_release();
     test_radial_stick_turns_and_is_kept();
     test_radial_mouse_and_a();
+    test_mouse_unmarked();
+    test_radial_distance_follows_push();
     test_radial_whirlwind_blows();
     test_radial_whirlwind_turns_first();
+    test_radial_whirlwind_lifts_after_the_blow();
+    test_radial_whirlwind_steers_during_the_blow();
     test_radial_bombs_throw_and_drop();
+    test_radial_throws_to_the_edge();
     test_radial_b_cancels();
     test_radial_stands();
     test_path_draws_from_link();
@@ -841,7 +1125,9 @@ int main() {
     test_path_mouse_whip_unbroken();
     test_path_b_walks_back();
     test_path_snaps_to_target();
-    test_reticle_follows_link_within_reach();
+    test_reticle_follows_link_and_roams_free();
+    test_reticle_stick_reaches_mouse_points();
+    test_brush_stick_roams_free();
     test_reticle_quick_tap();
     test_reticle_tightrope_drag();
     test_reticle_hammer_holds_still();

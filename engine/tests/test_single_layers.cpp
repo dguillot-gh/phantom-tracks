@@ -117,6 +117,14 @@ static void test_registers() {
     CHECK(engine_has_3d(f, 0));
     CHECK(!engine_has_3d(f, 1));
     CHECK(backdrop_bg(f, 0) == 2);
+    // A letter's photo: one background alone, not 3 (Spirit Tracks' registers); a menu page, a plain letter: no.
+    Frame l;
+    l.dispcnt[0] = 0x00210218u, l.bgcnt[0][1] = 0x2F01;
+    CHECK(lone_picture(l, 0) && !lone_picture(l, 1));
+    l.dispcnt[0] = 0x00211C18u, l.bgcnt[0][1] = 0xAB01, l.bgcnt[0][2] = 0x2E02, l.bgcnt[0][3] = 0x2F03;
+    CHECK(!lone_picture(l, 0));
+    l.dispcnt[0] = 0x00210818u;
+    CHECK(!lone_picture(l, 0));  // (the wallpaper alone)
     // The screen each engine is on.
     CHECK(engine_of_screen(1, 1) == 0 && engine_of_screen(0, 1) == 1);
     CHECK(engine_of_screen(0, 0) == 0 && engine_of_screen(1, 0) == 1);
@@ -127,6 +135,11 @@ static void test_registers() {
     f.master_bright[0] = uint16_t((1 << 14) | 31);  // (up, past 16: all the way)
     CHECK(master_fade(f, 0, &white) == 0.0f && white);
     CHECK(master_fade(f, 1) == 1.0f);
+    // (engine A faded: that is the touch screen's fade while engine A is on it, the top's while it is there)
+    f.wide_layer = 1;
+    CHECK(screen_fade(f, 1, &white) == 0.0f && white && screen_fade(f, 0) == 1.0f);
+    f.wide_layer = 0;
+    CHECK(screen_fade(f, 0) == 0.0f && screen_fade(f, 1) == 1.0f);
 }
 
 static void test_title() {

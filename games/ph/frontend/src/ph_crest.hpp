@@ -6,13 +6,14 @@
 // to the overview and opening the Southwestern chart closes it again.
 // Header only (tests/test_crest.cpp).
 //
-// What the game shows, from RAM (found by comparing save states in that room: playing, the floor map down, the Sea
-// Chart's overview down, the Southwestern chart down, an island's map down):
-// - gGame + 0xF0 (DTCM 0x027E0708, both releases): its low half is 6 while playing, 9 with a map on the touch screen
-//   (the floor map or the Sea Chart).
-// - The Sea Chart's view, in the main binary's bss: 1 on the four-quadrant overview, 2 with a sea chart opened from it,
-//   0 otherwise (an island's map too) (USA 0x020679D8; Europe's bss is 0x60 further on, not yet checked on a Europe
-//   game).
+// What the game shows, from RAM (DTCM, the same addresses on both releases; read in that room in play, by both ways to the
+// chart: the tablet's own Sea Chart button and the menu bar's):
+// - gGame + 0xF0 (0x027E0708): its low half is 6 while playing, 9 with a map on the touch screen (the floor map or the
+//   Sea Chart).
+// - The touch screen's mode (0x027E077C, ph_assist.hpp's kTouchMode): 44 on the four-quadrant overview, 45 while a sea
+//   chart zooms in, 3 as it settles, then 4 with it open. The floor map is 3 and 4 too, but it never comes through 45.
+// (Until 2026-12-24 this read a word of the main binary's bss, 0x020679D8 on the USA release. It stayed 0 in that room by
+// either way when checked, so the lid never closed.)
 #pragma once
 
 #include <cstdint>
@@ -23,20 +24,19 @@ constexpr int kTempleCourse = 37;  // dngn_main
 constexpr int kCrestMap = 8;       // the crest door's floor
 constexpr uint32_t kGameScreen = 0x027E0708u;
 constexpr uint32_t kMapScreen = 9;
-constexpr uint32_t kChartViewUsa = 0x020679D8u, kChartViewEur = 0x02067A38u;
-constexpr uint32_t kOverview = 1, kSeaChart = 2;
+constexpr uint32_t kTouchMode = 0x027E077Cu;
+constexpr uint32_t kOverview = 44, kZooming = 45, kSettling = 3, kMapOpen = 4;
 constexpr int kSettleFrames = 60;  // the chart open this long before the lid (its zoom in is done well before; seen on a phone)
 constexpr int kLidFrames = 60;     // the lid kept closed (a second; a tap of C or LID is half that)
 
 struct Seen {
     int course = -1, map = -1;
     uint32_t game_screen = 0;  // gGame + 0xF0
-    uint32_t chart_view = 0;   // the Sea Chart's view
+    uint32_t touch_mode = 0;   // the touch screen's mode
 };
 
-inline bool chart_at_crest(const Seen& s) {
-    return s.course == kTempleCourse && s.map == kCrestMap && (s.game_screen & 0xFFFFu) == kMapScreen &&
-           s.chart_view == kSeaChart;
+inline bool map_at_crest(const Seen& s) {
+    return s.course == kTempleCourse && s.map == kCrestMap && (s.game_screen & 0xFFFFu) == kMapScreen;
 }
 
 // Once a frame: true on the frame a sea chart opened at the crest door has been in view for kSettleFrames (then not
@@ -44,7 +44,12 @@ inline bool chart_at_crest(const Seen& s) {
 class AutoLid {
 public:
     bool step(const Seen& s) {
-        if (!chart_at_crest(s)) {
+        if (map_at_crest(s) && s.touch_mode == kZooming) {
+            chart_ = true, open_ = 0;
+            return false;
+        }
+        if (!map_at_crest(s) || (s.touch_mode != kSettling && s.touch_mode != kMapOpen)) chart_ = false;
+        if (!chart_ || s.touch_mode != kMapOpen) {
             open_ = 0;
             return false;
         }
@@ -53,16 +58,17 @@ public:
     }
 
 private:
-    int open_ = 0;  // frames the chart has been in view (stops past kSettleFrames)
+    bool chart_ = false;  // the map up (or coming up) is a sea chart: it zoomed in from the overview
+    int open_ = 0;        // frames the chart has been in view (stops past kSettleFrames)
 };
 
 template <class Peek32>
-Seen read(Peek32&& peek32, int course, int map, bool europe) {
+Seen read(Peek32&& peek32, int course, int map) {
     Seen s;
     s.course = course, s.map = map;
     if (course != kTempleCourse || map != kCrestMap) return s;  // (nothing else is read anywhere else)
     s.game_screen = peek32(kGameScreen);
-    s.chart_view = peek32(europe ? kChartViewEur : kChartViewUsa);
+    s.touch_mode = peek32(kTouchMode) & 0xFFu;
     return s;
 }
 

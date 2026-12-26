@@ -1,6 +1,7 @@
 // Spirit Tracks's action prompt (the "Action prompt" setting, off by default; the same label and look as Phantom
 // Hourglass's, engine action_prompt.hpp): "Speak", "Read", "Lift", "Open", "Check", "Stamp", "Grab" above the person
-// or thing in front of Link that a tap on it acts on; "Throw" above Link while he carries something. It only shows.
+// or thing in front of Link that a tap on it acts on; "Throw" above Link while he carries something, "Place" above the
+// door the Boss Key he carries belongs in. It only shows.
 // A acts by the same choice (choose below, used by st_pad.cpp): the acting half of LinkFarore's design, whose showing half
 // this file is.
 //
@@ -135,6 +136,17 @@ Choice choose(const Peek& peek, const Release& rel, float lx, float ly, float lz
               bool foes = true);
 // The prompt's target now (0: none, or the prompt off), for the press's `held`.
 uint32_t held_target();
+// Where what he carries belongs, in reach of him: the closed door ('DRBK') of a temple's Boss Key ('KEYB'). A taps
+// its lock then, as a stylus does: a throw goes in only from straight in front of it, a step or more away. (The Tower's key,
+// 'KEYT', only Phantom Zelda can carry.) `lock`: how far above the door's place the tap and the label go.
+struct Place {
+    float x = 0, y = 0, z = 0;
+    static constexpr float lock = 1.0f, label = 1.9f;
+};
+bool place_by(const Peek& peek, uint32_t held, float facing, Place& out);
+// An enemy near Link, whichever way he faces: A with the stick pushed is a roll then, whatever lies about, and the prompt
+// says nothing meanwhile.
+bool enemy_near(const Peek& peek, const Release& rel, float lx, float ly, float lz);
 // The way Link faces (his world angle, radians), as the prompt reads it; false (and `facing` left) when not known.
 bool link_heading(const Peek& peek, float& facing);
 

@@ -50,10 +50,19 @@ Ram counter() {
     return r;
 }
 
-// A camera at the origin looking down -z: a point (x, y, -d) is at (128 + 128 x / d, 96 - 96 y / d).
-st::prompt::Matrices camera(float shift = 0) {
+// The counter's close-up: a camera at the origin looking straight down. A point (x, -d, z) is at (128 + 128 x / d,
+// 96 + 96 z / d).
+st::prompt::Matrices close_up() {
     st::prompt::Matrices m;
-    m.c[0] = m.c[4] = m.c[8] = 1, m.c[9] = shift;
+    m.c[0] = m.c[5] = 1, m.c[7] = -1;
+    m.p[0] = m.p[5] = 1, m.p[11] = -1;
+    return m;
+}
+// The shopkeeper's view: a camera 3 back, looking level across the counter. A point (x, y, z) is at
+// (128 + 128 x / d, 96 - 96 y / d), d = 3 - z.
+st::prompt::Matrices level() {
+    st::prompt::Matrices m;
+    m.c[0] = m.c[4] = m.c[8] = 1, m.c[11] = -3;
     m.p[0] = m.p[5] = 1, m.p[11] = -1;
     return m;
 }
@@ -99,11 +108,30 @@ void raised() {
     CHECK(!sh::ware_raised(one, rest.frame(one)));  // (first seen raised: nothing to compare with)
 }
 
-// Their places: taken on a frame whose camera puts every ware on the touch screen (the close-up's), kept through the
-// other camera's frames, stale after kStale frames without the close-up, gone with the wares.
+// A ware picked up, as the buttons came in the game: the choosing's Quit a moment more, none, then Quit and Buy; Buy
+// refused: Quit alone, until the ware is back on the counter.
+void turned_down() {
+    sh::TurnedDown t;
+    CHECK(!t.frame(false, 1));
+    for (int i = 0; i < 4; i++) CHECK(!t.frame(true, 1));
+    for (int i = 0; i < 8; i++) CHECK(!t.frame(true, 0));
+    CHECK(!t.frame(true, 2));
+    CHECK(t.frame(true, 1) && t.frame(true, 1));
+    CHECK(!t.frame(false, 1));
+    CHECK(!t.frame(true, 1));  // (the next one picked up)
+    CHECK(!t.frame(true, 0) && t.frame(true, 1));  // (refused at once, Buy never shown)
+}
+
+// Their places: taken on the close-up's frames, kept through the other camera's (even where that one has every ware on
+// the screen too, as in the Goron Village), stale after kStale frames without the close-up, gone with the wares.
 void places() {
-    std::vector<sh::Ware> w{{0x10, 0x43, 0, 0, -2}, {0x20, 0x4B, -1, 0.5f, -2}};
-    const st::prompt::Matrices close = camera(), other = camera(3);  // (the other: the first ware off the screen)
+    std::vector<sh::Ware> w{{0x10, 0x43, 0, -2, 0}, {0x20, 0x4B, -1, -2, -0.5f}};
+    const st::prompt::Matrices close = close_up(), other = level();
+    CHECK(sh::close_up(close) && !sh::close_up(other));
+    for (const sh::Ware& i : w) {  // (the other has them all on the screen: 128, 160 and 91, 151)
+        float x = 0, y = 0;
+        CHECK(st::prompt::project(other, i.x, i.y, i.z, x, y) && x > 4 && x < 252 && y > 4 && y < 188);
+    }
     sh::Places p;
     CHECK(!p.fresh());
     p.frame(w, &other);
@@ -115,8 +143,10 @@ void places() {
                std::fabs(p.places()[i].y - y) < 0.01f;
     };
     CHECK(at(0, 0x10, 128, 96) && at(1, 0x20, 64, 72));
-    for (int i = 0; i < sh::Places::kStale; i++) p.frame(w, i % 2 ? &close : &other);  // (alternate frames)
-    CHECK(p.fresh() && std::fabs(p.places()[0].x - 128) < 0.01f);
+    for (int i = 0; i < sh::Places::kStale; i++) {  // (alternate frames: they stay where the close-up has them)
+        p.frame(w, i % 2 ? &close : &other);
+        CHECK(p.fresh() && at(0, 0x10, 128, 96) && at(1, 0x20, 64, 72));
+    }
     for (int i = 0; i < sh::Places::kStale; i++) p.frame(w, &other);
     CHECK(p.fresh());
     p.frame(w, &other);
@@ -160,6 +190,7 @@ void page() {
 int main() {
     wares();
     raised();
+    turned_down();
     places();
     buttons();
     page();

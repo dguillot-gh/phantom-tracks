@@ -58,7 +58,7 @@ For anyone who wants to join.
   the path (LT held: slower), let go to throw; B takes the pen back. Grappling Hook, Hammer, Shovel: a reticle near Link; tap RT to use it
   there; hold RT, move and let go to drag (a tightrope from one peg to the next; the Hammer charges instead). LT taps just in front of Link (a quick hammer or dig). Link walks with the left stick while the pen is up.
   *Classic pointer* keeps the pointer for items too. **Aim speed** sets how fast the stick draws or moves the
-  reticle; **Item hold** *Toggle* makes a press of L or R hold the item ready until the next press.
+  reticle; **Item ready** *Toggle* (Accessibility) makes a press of L or R hold the item ready until the next press.
 - **Controls** setting (Buttons): *Auto* (a controller in use brings the pointer and hides the phone's on-screen
   buttons; a touch brings them back), *Controller* (always: handhelds with built-in controls such as the AYN Thor or
   Odin), *Touch* (never). Xbox button layout by default (the button labelled A is the DS's A); Nintendo is a choice.
@@ -163,11 +163,12 @@ Save states and the in-game save: a save state holds the game's save as it was w
   | USA, D-pad patch (PT-BR) | `2e61c66d449c64e4d79a4b8694712803f45878c1` |
   | USA, Button controls patch | `8915d99da2dd99bd2c05bc7a79fd2660a5e8ce5e` |
   | Europe | `02be55db55cf254bd064d2b3eb368b92a5b4156d` |
+  | Europe (Wii U) | `54741ac9ee867ec5022196d09e21d1ead8ccdadb` |
   | Europe, D-pad patch | `8e3bbda6056c47f06fecf1a06d9f144a19283d88` |
 
   A clean dump is the one to use: the D-pad patch's controls are built in. The USA D-pad patch plays as a clean dump
   (Button actions take over from the patch's code); the other patched dumps still work, with the patch's own controls. Controller play is tested on the USA release; Europe uses the same code at its own addresses
-  (reports welcome).
+  (reports welcome). The Wii U dump, whose secure area is still encrypted, plays as it is.
 - Windows 10/11 64-bit or Linux, about 10 GB of disk, and an OpenGL 3.3 GPU for the GPU renderer.
 - For Android: an Android 8+ arm64 phone (OpenGL ES 3.2 for the GPU renderer) and a USB cable.
 
@@ -192,21 +193,30 @@ See [the complete build guide](scripts/README.md) for setup, packaging, ROM sele
 ## Controls
 
 **PC:** mouse is the stylus. Arrows = D-pad, X/Z/S/A = A/B/X/Y, Q/W = L/R, Enter/Right Shift = Start/Select.
-M (hold) = blow into the microphone, N (hold) = shout into it (a blow and a shout are different sounds to the game: Eddo's Salvage Arm wants a shout), C = close and open the lid (a tap; hold it to keep the DS shut, the menu's Game page has "DS lid: Close and open" too: at the Temple of the Ocean King's crest door, opening the Southwestern sea chart from the Sea Chart closes the lid for a second by itself once the chart is in view, which stamps the crest). F1 or Esc opens the menu. F5/F8 save/load a state, F9 continues.
+M (hold) = blow into the microphone, N (hold) = shout into it (a blow and a shout are different sounds to the game: Eddo's Salvage Arm wants a shout), C = close and open the lid (a tap; hold it to keep the DS shut, the menu's Game page has "Close the DS" too: at the Temple of the Ocean King's crest door, opening the Southwestern sea chart from the Sea Chart closes the lid for a second by itself once the chart is in view, which stamps the crest). F1 or Esc opens the menu. F5/F8 save/load a state, F9 continues.
+
+**VSync** (menu, Graphics; PC, off by default) makes each picture wait for the monitor, so none is torn; it adds a little lag. It does nothing on a monitor slower than 60 Hz or while fast-forwarding, and with a 3D frame rate above the monitor's only the pictures the monitor can show are drawn. `--vsync` / `--no-vsync` set it for a start.
+
+**Autosave** (menu, Game; off by default) keeps a state by itself every 5, 10, 15 or 30 minutes of play. Only play counts: not a pause, a menu, a cutscene, or the game left alone. The last three are in the States tab after your slots (`states/autosave-1..3`); they can be loaded, and never touch your slots, Continue or the game's own saves.
+
 Tab/F2 switch screens, F11 fullscreen, \` (hold) fast-forward. Gamepads work too.
 
-**Gamepad (PC and Android):** see Features for Link's moves, the pointer and Item aiming (right stick, RT, LT). Start taps the game's Menu button (on the touch screen), Select + Start (either first) opens or closes the menu, L3 swaps the screen shown (hold it to show or hide the minimap), R3 blows into the microphone, L3 + R3 together shout into it. In the menu: D-pad, A to choose, B to close, L / R for the settings' categories (Display, Graphics, Game, Dev), Select for the next page.
+**Gamepad (PC and Android):** see Features for Link's moves, the pointer and Item aiming (right stick, RT, LT). Start taps the game's Menu button (on the touch screen), Select + Start (either first) opens or closes the menu, L3 swaps the screen shown (hold it to show or hide the minimap), R3 blows into the microphone, L3 + R3 together shout into it (L3 and R3 can be changed: Controls, Gamepad buttons). In the menu: D-pad, A to choose, B to close, L / R for the settings' categories (Display, Graphics, Game, Dev), Select for the next page.
 
 **Android:** touch is the stylus. The small buttons are the menu (≡), TOP (top screen), ⟳ (portrait), MAP (the minimap), MIC (a shout), BLOW (a blow) and
 LID (a tap closes and opens the DS, held it stays shut; the menu's Game page has the same).
 The menu has the renderer, save states and "Move and resize controls".
 
 **Temple of the Ocean King checkpoints:** every floor Link walks down to is remembered (in `temple_floors.txt`, in
-the data folder). Once he has been past B1, the Entry Hall (before 1F) shows *1F Stairs Down: B1 (L)* at the top of
-the screen: press L to step through the floors reached (B1, then the deeper ones). Then go down to 1F as usual, where
-the sand timer starts, and 1F's stairs down lead to the floor picked instead of B1. Link arrives as if he had come
-down that floor's own stairs: the floor starts fresh, and keys from floors above are not carried down. L is used only
-while the picker is shown; R and everything else go to the game. The floors are kept for every save file alike.
+the data folder). Once he has been past B1, a line at the top of the Entry Hall (before 1F) says where 1F's stairs down
+lead: *1F stairs lead to B1*. To change it, press the button the line shows (D-pad Up on a controller, V on the
+keyboard): the Adventure menu opens on its Fast Travel tab, which lists the floors reached, the chosen one marked. Pick
+one with A or a tap. Pressing the line itself works too, by touch or with the mouse: its right half goes to the next
+floor, its left half to the one before (a phone without a controller shows an arrow at each end). With the Adventure
+menu switched off, and in the Europe release, which has none, the same button goes to the next floor each time, and from
+the last back to B1. Then go down to 1F as usual, where the sand timer starts, and 1F's stairs down lead to the floor
+picked instead of B1. Link arrives as if he had come down that floor's own stairs: the floor starts fresh, and keys from
+floors above are not carried down. L and R use the items in the hall as everywhere else. The floors are kept for every save file alike.
 
 ## Testing and reporting issues
 

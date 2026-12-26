@@ -10,11 +10,15 @@
 #include <cstdint>
 #include <string>
 
+#include "button_map.hpp"
 #include "vehicle_input.hpp"
 
 namespace ntr {
 
-enum class VehicleSet : uint8_t { Train, Boat };
+// Salvage: the ship's salvage arm. Until one of its actions is given a button of its own it has none here, and the On
+// foot map's Left, Right, Up, Down and B work it; its keys the same.
+enum class VehicleSet : uint8_t { Train, Boat, Salvage };
+constexpr int kVehicleSets = 3;
 
 // One action of a vehicle: its VehicleButton bit, its name as shown (and short, on the controller drawing), its
 // default controller button and key.
@@ -29,9 +33,9 @@ struct VehicleAction {
 constexpr int kMaxVehicleActions = 8;
 int vehicle_action_count(VehicleSet set);
 const VehicleAction& vehicle_action(VehicleSet set, int i);
-const char* vehicle_set_name(VehicleSet set);  // "Train", "Boat"
+const char* vehicle_set_name(VehicleSet set);  // "Train", "Boat", "Salvage"
 const char* vehicle_set_game(VehicleSet set);  // "Spirit Tracks", "Phantom Hourglass"
-const char* vehicle_set_key(VehicleSet set);   // "train_map", "boat_map"
+const char* vehicle_set_key(VehicleSet set);   // "train_map", "boat_map", "salvage_map"
 
 // Each action's controller button (kPadNone: none) and key (0: none), in vehicle_action order.
 struct VehicleBinds {
@@ -41,7 +45,7 @@ struct VehicleBinds {
 };
 VehicleBinds default_vehicle_binds(VehicleSet set);
 // Binds an action's controller button / key; another action that had it gets this one's old one (a swap). False (no
-// change) for an action out of range, a reserved pad button (Home, L3, R3: button_map.hpp) or no key.
+// change) for an action out of range, a reserved pad button (Home: button_map.hpp), a trigger or no key.
 bool bind_vehicle_pad(VehicleBinds& b, VehicleSet set, int action, int pad);
 bool bind_vehicle_key(VehicleBinds& b, VehicleSet set, int action, int scancode);
 // The action a controller button is (-1: none).
@@ -49,6 +53,16 @@ int vehicle_action_of_pad(const VehicleBinds& b, VehicleSet set, int pad);
 // The VehicleButton bits a controller button / a key presses (0: none).
 uint32_t vehicle_pad_bits(const VehicleBinds& b, VehicleSet set, int pad);
 uint32_t vehicle_key_bits(const VehicleBinds& b, VehicleSet set, int scancode);
+
+// The salvage arm. Its buttons and keys as they are now (the On foot map's while it has none of its own): what the
+// pages show, and what a rebind starts from. And the DS buttons while the arm is down, with its own in their places: a
+// button or key that is one of the arm's does nothing else.
+VehicleBinds salvage_binds(const VehicleBinds& b, const ButtonMap& foot);
+ButtonMap salvage_buttons(const VehicleBinds& b, const ButtonMap& foot);
+
+// The On foot map while a vehicle is driven: the screen swap's and the blow's buttons are not theirs where an action has
+// them. (The DS buttons' are told apart by vehicle_pad_bits.)
+ButtonMap driving_buttons(const ButtonMap& foot, const VehicleBinds& b, VehicleSet set);
 
 // An action's controller button in words: the lever's are the triggers, always, with any button put on them.
 std::string vehicle_pad_text(const VehicleBinds& b, VehicleSet set, int action);

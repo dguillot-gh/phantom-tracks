@@ -64,23 +64,23 @@ void test_param_counts() {
 
 void test_same_opcodes_blend() {
     const auto a = scene(0, {{1, 0x1000}});
-    const auto b = scene(0x2000, {{1, 0x3000}});
+    const auto b = scene(0x2000, {{1, 0x2000}});
     auto out = b;
     const auto r = ntr::gx::blend(a, b, out, 1, 2);
     CHECK(!r.cut);
     CHECK(r.blended == 2);
     CHECK(param(out, 0x17, 0, 9) == 0x1000);  // camera halfway
-    CHECK(param(out, 0x1C, 0) == 0x2000);     // object halfway
+    CHECK(param(out, 0x1C, 0) == 0x1800);     // object halfway
     CHECK(param(out, 0x17, 0, 0) == 0x1000);  // unchanged parameters stay
 }
 
 void test_blend_fraction() {
     const auto a = scene(0, {{1, 0}});
-    const auto b = scene(0x3000, {{1, -0x3000}});
+    const auto b = scene(0x3000, {{1, -0xC00}});
     auto out = b;
     ntr::gx::blend(a, b, out, 2, 3);  // two thirds of the way from a to b
     CHECK(param(out, 0x17, 0, 9) == 0x2000);
-    CHECK(int32_t(param(out, 0x1C, 0)) == -0x2000);
+    CHECK(int32_t(param(out, 0x1C, 0)) == -0x800);
 }
 
 void test_camera_cut() {
@@ -95,27 +95,27 @@ void test_camera_cut() {
 
 void test_teleport() {
     const auto a = scene(0, {{1, 0x1000}, {2, 0x1000}});
-    const auto b = scene(0x2000, {{1, 0x41000}, {2, 0x3000}});  // object 1 jumped 64 units
+    const auto b = scene(0x2000, {{1, 0x41000}, {2, 0x2000}});  // object 1 jumped 64 units
     auto out = b;
     const auto r = ntr::gx::blend(a, b, out, 1, 2);
     CHECK(!r.cut);
     CHECK(param(out, 0x1C, 0) == 0x41000);  // snaps
-    CHECK(param(out, 0x1C, 1) == 0x2000);   // the others still blend
+    CHECK(param(out, 0x1C, 1) == 0x1800);   // the others still blend
     CHECK(param(out, 0x17, 0, 9) == 0x1000);
 }
 
 void test_chunk_alignment() {
     // An object appears between two others: the opcode sequences differ, the common objects still line up.
     const auto a = scene(0, {{1, 0x1000}, {2, 0x1000}});
-    const auto b = scene(0, {{1, 0x3000}, {3, 0x5000}, {2, 0x7000}});
+    const auto b = scene(0, {{1, 0x2000}, {3, 0x5000}, {2, 0x1800}});
     CHECK(!ntr::gx::same_opcodes(a, b));
     auto out = b;
     const auto r = ntr::gx::blend(a, b, out, 1, 2);
     CHECK(!r.cut);
     CHECK(r.blended == 2);
-    CHECK(param(out, 0x1C, 0) == 0x2000);  // object 1
+    CHECK(param(out, 0x1C, 0) == 0x1800);  // object 1
     CHECK(param(out, 0x1C, 1) == 0x5000);  // the new object as it is
-    CHECK(param(out, 0x1C, 2) == 0x4000);  // object 2
+    CHECK(param(out, 0x1C, 2) == 0x1400);  // object 2
 }
 
 void test_chunk_alignment_sprites() {
@@ -326,12 +326,12 @@ void test_repeated_view_model_first_culled() {
 void test_camera_preserved_when_first_object_culled() {
     // Culling the first object right after 0x13 (MTX_STORE) must not prevent the camera from blending.
     const auto a = scene(0x0000, {{1, 0x1000}, {2, 0x1000}});
-    const auto b = scene(0x2000, {{2, 0x3000}});
+    const auto b = scene(0x2000, {{2, 0x2000}});
     auto out = b;
     const auto r = ntr::gx::blend(a, b, out, 1, 2);
     CHECK(!r.cut);
     CHECK(param(out, 0x17, 0, 9) == 0x1000);  // camera still blended
-    CHECK(param(out, 0x1C, 0) == 0x2000);     // object 2 still blended
+    CHECK(param(out, 0x1C, 0) == 0x1800);     // object 2 still blended
 }
 
 
@@ -428,7 +428,7 @@ std::vector<uint32_t> drawn(const std::vector<Entry>& e) {
 // Something appears: before half way its vertices are left out (its matrix commands stay); from half way it is drawn.
 void test_halfway_appearing() {
     const auto a = scene(0, {{1, 0x1000}});
-    const auto b = scene(0x2000, {{1, 0x3000}, {2, 0x5000}});
+    const auto b = scene(0x2000, {{1, 0x2000}, {2, 0x5000}});
     auto early = b;
     const auto r = ntr::gx::blend(a, b, early, 1, 4);
     CHECK(!r.cut);
@@ -436,7 +436,7 @@ void test_halfway_appearing() {
     CHECK((drawn(early) == std::vector<uint32_t>{1}));
     CHECK(count_op(early, 0x23) == 1);         // (one vertex: object 1's)
     CHECK(param(early, 0x1C, 1) == 0x5000);    // object 2's matrix commands kept
-    CHECK(param(early, 0x1C, 0) == 0x1800);    // object 1 still blended, a quarter of the way
+    CHECK(param(early, 0x1C, 0) == 0x1400);    // object 1 still blended, a quarter of the way
     auto half = b;
     const auto h = ntr::gx::blend(a, b, half, 1, 2);  // (exactly half way: as before, the 60 fps path)
     CHECK(h.dropped == 0 && h.restored == 0);
@@ -450,7 +450,7 @@ void test_halfway_appearing() {
 // Something vanishes: before half way it is drawn from the older scene, where it was, under the newer camera.
 void test_halfway_vanishing() {
     const auto a = scene(0, {{1, 0x1000}, {2, 0x5000}});
-    const auto b = scene(0x2000, {{1, 0x3000}});
+    const auto b = scene(0x2000, {{1, 0x2000}});
     auto early = b;
     const auto r = ntr::gx::blend(a, b, early, 1, 4);
     CHECK(r.restored == 1 && r.dropped == 0);
@@ -487,13 +487,13 @@ void test_halfway_unsafe_gap_left() {
             a.insert(a.begin() + ptrdiff_t(i) + 1, Entry{0x33, 0x7FFF});
             break;
         }
-    const auto b = scene(0x2000, {{1, 0x3000}, {8, 0x5000}});
+    const auto b = scene(0x2000, {{1, 0x2000}, {8, 0x5000}});
     auto early = b;
     const auto r = ntr::gx::blend(a, b, early, 1, 4);
     CHECK(r.restored == 0 && r.dropped == 0);
     CHECK(early.size() == b.size());
     CHECK((drawn(early) == std::vector<uint32_t>{1, 8}));
-    CHECK(param(early, 0x1C, 0) == 0x1800);  // the rest still blended
+    CHECK(param(early, 0x1C, 0) == 0x1400);  // the rest still blended
 }
 
 // A row of things each drawn from the camera on the stack (POP 1, PUSH, then its own move), as Aboda's palm trees.
@@ -527,7 +527,7 @@ std::vector<Entry> row_scene(int32_t camera_x, const std::vector<Object>& object
 // popping back to the camera as there, and the stack is left as it was.
 void test_halfway_vanishing_popped() {
     const auto a = row_scene(0, {{1, 0x1000}, {2, 0x5000}});
-    const auto b = row_scene(0x2000, {{1, 0x3000}});
+    const auto b = row_scene(0x2000, {{1, 0x2000}});
     auto early = b;
     const auto r = ntr::gx::blend(a, b, early, 1, 4);
     CHECK(r.restored == 1 && r.dropped == 0);
@@ -545,17 +545,165 @@ void test_halfway_vanishing_popped() {
     // Several in a row (each popping back to what the one before it pushed again: the camera), attributes set before
     // the PUSH.
     const auto f = row_scene(0, {{1, 0x1000}, {2, 0x5000}, {3, 0x6000}}, false, true);
-    const auto g = row_scene(0x2000, {{1, 0x3000}}, false, true);
+    const auto g = row_scene(0x2000, {{1, 0x2000}}, false, true);
     auto early3 = g;
     CHECK(ntr::gx::blend(f, g, early3, 1, 4).restored == 2);
     CHECK((drawn(early3) == std::vector<uint32_t>{1, 2, 3}));
     // What the stack holds is not known after a STORE (it may have written over the pushed camera): left as it is.
     const auto c = row_scene(0, {{2, 0x5000}, {1, 0x1000}}, true);
-    const auto d = row_scene(0x2000, {{1, 0x3000}}, true);
+    const auto d = row_scene(0x2000, {{1, 0x2000}}, true);
     auto early2 = d;
     const auto r2 = ntr::gx::blend(c, d, early2, 1, 4);
     CHECK(r2.restored == 0 && r2.dropped == 0);
     CHECK((drawn(early2) == std::vector<uint32_t>{1}));
+}
+
+// Where the vertices with polygon attributes `attr` are drawn: their translation in scene().
+std::vector<int32_t> places(const std::vector<Entry>& e, uint32_t attr) {
+    std::vector<int32_t> out;
+    int32_t x = 0;
+    uint32_t at = 0;
+    for (size_t i = 0; i < e.size(); i += ntr::gx::entry_count(e[i].op)) {
+        if (e[i].op == 0x1C) x = int32_t(e[i].param);
+        if (e[i].op == 0x29) at = e[i].param;
+        if (e[i].op == 0x40 && at == attr) out.push_back(x);
+    }
+    return out;
+}
+
+// A tree goes out of view as another of the same model comes in, 8 units away: two trees, not one that moved. (Paired,
+// a tree stood half way between them for one picture, in the open: Spirit Tracks, the Forest Sanctuary.)
+void test_one_leaves_as_its_like_enters() {
+    const auto a = scene(0, {{1, 0x1000}, {2, 0x2000}, {7, 0}});
+    const auto b = scene(0x400, {{1, 0x1400}, {2, 0x2400}, {7, 0x8000}});
+    for (int t = 1; t < 8; t++) {
+        auto out = b;
+        const auto r = ntr::gx::blend(a, b, out, t, 8);
+        CHECK(!r.cut);
+        CHECK((places(out, 7) == std::vector<int32_t>{t < 4 ? 0 : 0x8000}));
+        CHECK((places(out, 1) == std::vector<int32_t>{0x1000 + 0x80 * t}));  // what did move is still blended
+    }
+    // The same with more of them in view.
+    const auto c = scene(0, {{1, 0x1000}, {2, 0x2000}, {7, 0}, {7, 0x20000}});
+    const auto d = scene(0x400, {{1, 0x1400}, {2, 0x2400}, {7, 0x8000}, {7, 0x20000}});
+    auto half = d;
+    ntr::gx::blend(c, d, half, 1, 2);
+    CHECK((places(half, 7) == std::vector<int32_t>{0x8000, 0x20000}));
+}
+
+// Trees 1.5 units apart, 30 units ahead, each with its whole matrix (the camera in it). The camera turns 3 degrees, so
+// in its view all of them shift by about as much as they stand apart, and the first goes out of view: each still pairs
+// with itself.
+void test_row_with_whole_matrices_camera_turns() {
+    const auto row = [](double deg, const std::vector<double>& xs) {
+        const double an = deg * 3.14159265358979323846 / 180.0, c = std::cos(an), s = std::sin(an);
+        const auto fx = [](double v) { return uint32_t(int32_t(std::lround(v * 4096.0))); };
+        std::vector<Entry> e;
+        const auto add = [&](uint8_t op, uint32_t p) { e.push_back({op, p}); };
+        const auto load = [&](double x, double z) {
+            for (double v : {c, 0.0, -s, 0.0, 1.0, 0.0, s, 0.0, c, x * c + z * s, 0.0, z * c - x * s}) add(0x17, fx(v));
+        };
+        add(0x10, 2);
+        load(0, 0);
+        add(0x13, 0);
+        for (double x : xs) {
+            load(x, -30);
+            add(0x29, 7), add(0x40, 0), add(0x23, 0x00100010), add(0x23, 0x10), add(0x41, 0);
+        }
+        add(0x50, 0);
+        return e;
+    };
+    const auto a = row(0, {0, 1.5, 3, 4.5, 6}), b = row(3, {1.5, 3, 4.5, 6});
+    // (Chunk 0 is the camera; then one chunk each: b's k-th tree is a's k + 1-th.)
+    int trees = 0;
+    for (const auto& [i, j] : ntr::gx::align(ntr::gx::chunks(a), ntr::gx::chunks(b))) {
+        if (j < 1 || j > 4) continue;
+        ++trees;
+        CHECK(i == j + 1);
+    }
+    CHECK(trees == 4);
+}
+
+// The same things drawn in another order (the game sorts what it draws): all blended, none left out.
+void test_drawn_in_another_order() {
+    const auto a = scene(0, {{1, 0x1000}, {2, 0x2000}, {3, 0x3000}, {4, 0x4000}});
+    const auto b = scene(0, {{1, 0x1000}, {3, 0x3400}, {4, 0x4000}, {2, 0x2400}});
+    auto early = b;
+    const auto r = ntr::gx::blend(a, b, early, 1, 4);
+    CHECK(r.dropped == 0 && r.restored == 0);
+    CHECK((drawn(early) == std::vector<uint32_t>{1, 3, 4, 2}));
+    CHECK((places(early, 2) == std::vector<int32_t>{0x2100}));
+    CHECK((places(early, 3) == std::vector<int32_t>{0x3100}));
+}
+
+// Puffs of smoke: one flat picture each, (x, y, texture), the texture and palette sent after the puff before it.
+std::vector<Entry> smoke(const std::vector<std::array<int32_t, 3>>& puffs) {
+    std::vector<Entry> e = {{0x10, 2}, {0x17, 0x1000}, {0x17, 0}, {0x17, 0}, {0x17, 0}, {0x17, 0x1000}, {0x17, 0},
+                            {0x17, 0}, {0x17, 0}, {0x17, 0x1000}, {0x17, 0}, {0x17, 0}, {0x17, 0}, {0x13, 0}};
+    uint32_t last = 0;
+    for (const auto& [x, y, tex] : puffs) {
+        if (uint32_t(tex) != last) e.push_back({0x2A, uint32_t(tex)}), e.push_back({0x2B, uint32_t(tex)});
+        last = uint32_t(tex);
+        for (const Entry& v : std::vector<Entry>{{0x14, 0}, {0x1C, uint32_t(x)}, {0x1C, uint32_t(y)}, {0x1C, 0},
+                                                 {0x40, 1}, {0x24, 0x00100010}, {0x24, 0x00200020}, {0x41, 0}})
+            e.push_back(v);
+    }
+    e.push_back({0x50, 0});
+    return e;
+}
+// Where each puff is drawn: (x, y, texture), in order of x.
+std::vector<std::array<int32_t, 3>> puffs_drawn(const std::vector<Entry>& e) {
+    std::vector<std::array<int32_t, 3>> out;
+    int32_t x = 0, y = 0, tex = 0;
+    for (size_t i = 0; i < e.size(); i += size_t(ntr::gx::entry_count(e[i].op))) {
+        if (e[i].op == 0x1C) x = int32_t(e[i].param), y = int32_t(e[i + 1].param);
+        if (e[i].op == 0x2A) tex = int32_t(e[i].param);
+        if (e[i].op == 0x40) out.push_back({x, y, tex});
+    }
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
+// A cloud of puffs of three textures, close together and rising a little; one is gone in the newer scene and another
+// has come. Each stays with itself, though the commands after it (the next one's texture) changed. (Paired with a
+// neighbour, a puff right in front of the camera was missing for one picture: Phantom Hourglass, the ship's cannon.)
+void test_puff_of_smoke_gone() {
+    const auto a = smoke({{0, 0, 1}, {0x400, 0, 2}, {0x800, 0, 3}, {0xC00, 0, 1}, {0x1000, 0, 3}, {0x1400, 0, 1}});
+    const auto b = smoke({{0, 0x80, 1}, {0x400, 0x80, 2}, {0xC00, 0x80, 1}, {0x1000, 0x80, 3}, {0x1400, 0x80, 1},
+                          {0x1800, 0, 1}});
+    auto early = b, half = b;
+    ntr::gx::blend(a, b, early, 1, 4);
+    CHECK((puffs_drawn(early) == std::vector<std::array<int32_t, 3>>{
+               {0, 0x20, 1}, {0x400, 0x20, 2}, {0x800, 0, 3}, {0xC00, 0x20, 1}, {0x1000, 0x20, 3}, {0x1400, 0x20, 1}}));
+    ntr::gx::blend(a, b, half, 1, 2);
+    CHECK((puffs_drawn(half) == std::vector<std::array<int32_t, 3>>{
+               {0, 0x40, 1}, {0x400, 0x40, 2}, {0xC00, 0x40, 1}, {0x1000, 0x40, 3}, {0x1400, 0x40, 1}, {0x1800, 0, 1}}));
+}
+
+// Not certain to be the same puff: among others that stay, one is gone and one has come 0.75 units from it. Never drawn
+// between the two. (A lone thing that moves as far is blended, and so are the links of a chain that move together.)
+void test_unsure_pairs_not_blended() {
+    const std::vector<std::array<int32_t, 3>> still = {{0, 0, 1}, {0x2000, 0, 1}, {0x1000, 0x400, 1}};
+    auto pa = still, pb = still;
+    pa.push_back({0x1000, 0x1000, 1}), pb.push_back({0x1C00, 0x1000, 1});
+    const auto a = smoke(pa), b = smoke(pb);
+    for (int t = 1; t < 4; t++) {
+        auto out = b;
+        ntr::gx::blend(a, b, out, t, 4);
+        auto want = t < 2 ? pa : pb;
+        std::sort(want.begin(), want.end());
+        CHECK(puffs_drawn(out) == want);
+    }
+    const auto c = smoke({{0x1000, 0, 1}}), d = smoke({{0x1C00, 0, 1}});
+    auto lone = d;
+    ntr::gx::blend(c, d, lone, 1, 2);
+    CHECK((puffs_drawn(lone) == std::vector<std::array<int32_t, 3>>{{0x1600, 0, 1}}));
+    const auto e = smoke({{0, 0, 1}, {0x1000, 0, 1}, {0x2000, 0, 1}, {0x3000, 0, 1}});
+    const auto f = smoke({{0, 0x900, 1}, {0x1000, 0x900, 1}, {0x2000, 0x900, 1}, {0x3000, 0x900, 1}});
+    auto chain = f;
+    ntr::gx::blend(e, f, chain, 1, 2);
+    CHECK((puffs_drawn(chain) == std::vector<std::array<int32_t, 3>>{
+               {0, 0x480, 1}, {0x1000, 0x480, 1}, {0x2000, 0x480, 1}, {0x3000, 0x480, 1}}));
 }
 
 // A skinned thing (one vertex list, another bone's matrix restored between its vertices) vanishes: its chunks are put
@@ -566,7 +714,7 @@ void test_halfway_vanishing_skinned() {
         {0x14, 0}, {0x1C, 0x5000}, {0x1C, 0}, {0x1C, 0}, {0x29, 9}, {0x40, 0}, {0x23, 0x00100010}, {0x23, 0x10},
         {0x14, 0}, {0x1C, 0x6000}, {0x1C, 0}, {0x1C, 0}, {0x23, 0x00200020}, {0x23, 0x20}, {0x41, 0}};
     a.insert(a.end() - 1, skinned.begin(), skinned.end());
-    const auto b = scene(0x2000, {{1, 0x3000}});
+    const auto b = scene(0x2000, {{1, 0x2000}});
     auto early = b;
     const auto r = ntr::gx::blend(a, b, early, 1, 4);
     CHECK(r.restored == 1 && r.dropped == 0);
@@ -791,6 +939,11 @@ int main() {
     test_halfway_unsafe_gap_left();
     test_halfway_vanishing_popped();
     test_halfway_vanishing_skinned();
+    test_one_leaves_as_its_like_enters();
+    test_row_with_whole_matrices_camera_turns();
+    test_drawn_in_another_order();
+    test_puff_of_smoke_gone();
+    test_unsure_pairs_not_blended();
     test_pacer_even_pace();
     test_pacer_restarts();
     test_camera_turn_far_from_origin();
@@ -801,7 +954,7 @@ int main() {
         using namespace ntr::gx;
         // Pairs cache produces identical blended output across sub-frames and consecutive scenes.
         const auto a = scene(0, {{1, 0x1000}});
-        const auto b = scene(0x2000, {{1, 0x3000}});
+        const auto b = scene(0x2000, {{1, 0x2000}});
         std::vector<Entry> out1 = b, out2 = b;
         Pairs cache;
         const Blend r1 = blend(a, b, out1, 1, 3);

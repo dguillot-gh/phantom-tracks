@@ -6,7 +6,8 @@
 //   Radial   (Bow, Bombs, Whirlwind)          the right stick turns the aim around Link; RT held: the pen there,
 //                                              let go: it lifts (the arrow flies; the Whirlwind blows first)
 //   Path     (Boomerang, Bombchu)             RT held, the pen up on Link until the right stick draws, let go: thrown
-//   Reticle  (Grappling Hook, Hammer, Shovel, Whip)  a reticle kept near Link; RT tapped: a tap there; held, moved,
+//   Reticle  (Grappling Hook, Hammer, Shovel, Whip)  a reticle Link carries with him, anywhere on the screen (the
+//                                              reach ring is a guide only); RT tapped: a tap there; held, moved,
 //                                              let go: a drag (a tightrope between two pegs)
 //   Brush    (Sand Wand)                       RT held: painting at the reticle; LT: sand under Link's feet
 //
@@ -39,13 +40,19 @@ struct AimCtx {
     bool anchor_valid = false;              // ... known (else the screen's middle)
     float origin_x = 128, origin_y = 96;    // where the game measures the aim from (Radial)
     float facing_x = 0, facing_y = -1;      // the way Link faces, on the screen
-    float radius_px = 40;                   // Radial: the pen's distance from the origin
-    float range_px = 96;                    // the farthest the reticle (or a bomb) goes from Link
+    float radius_px = 40;                   // Radial: the pen's distance from the origin at rest (a push takes it out)
+    static constexpr float kWholeScreen = 320;  // a reach with no end but the screen's edges, as the stylus has
+    float range_px = 96;                    // Radial: the pen's distance at a full push; Reticle/Brush: the reach
+                                            // ring's radius (a guide - the game applies its own reach)
     float max_step = 0;                     // the pen's speed cap for this item (0: StrokeEmitter's)
+    bool lock = false;                      // locked on to something, there: aimed at until the player aims
+    float lock_x = 0, lock_y = 0;
     bool needs_mic = false;                 // Radial: blows on release (the Whirlwind)
     bool throws = false;                    // Radial: a tap at the aim instead of a hold (bombs; LT drops at Link)
     bool hold_charges = false;              // Reticle: held still is a charge (the Hammer), not a drag
     bool move_while_down = false;           // Link may walk while the pen is down
+    float sight_y = 0;                      // Radial: below 0, the aim is drawn on to this height, over the top screen
+                                            // joined above (the mouse: to where it is), the pen still near Link
     bool stand = false;            // Link stands still with it out (Phantom Hourglass's bow: the game shoots on a walk)
     static constexpr int kMaxTargets = 8;
     int target_count = 0;                   // things to snap to (pegs, switches), DS pixels
@@ -72,7 +79,7 @@ struct AimTuning {
     float reticle_speed = 4.0f;   // Reticle, Brush: the same for the reticle
     float slow_factor = 0.5f;     // LT held while drawing, or near a target
     float snap_radius = 12.0f;    // a target this near slows the pen and pulls it in
-    int blow_frames = 30;         // the Whirlwind's blow after the release
+    int blow_frames = 4;          // the Whirlwind's blow after the release (long enough for the guest to read, no longer: stroke.hpp's tap)
     int turn_frames = 60;         // ...and the longest it waits for Link to face the aim first
     float key_turn = 0.07f;       // Radial: radians a frame the direction keys turn the aim (about 4 degrees)
 };
@@ -143,6 +150,8 @@ public:
     bool seeded() const { return seeded_; }
     float stick_am() const { return last_am_; }
     bool by_keys() const { return keys_; }
+    // The mouse aims and no mark shows where: a Path's stroke begins where the mouse is, its mark on Link until then.
+    bool mouse_unmarked() const { return profile_ == AimProfile::Path && mouse_src_ && !pen_down(); }
     // Frames a dropped input may last before it counts as a let-go: a Path stroke's end is debounced
     // over it (path()), and the games hold the pen through an aiming gap of the same span.
     static constexpr int kDipFrames = 3;
@@ -177,6 +186,8 @@ private:
     // Radial
     float dir_x_ = 0, dir_y_ = -1;
     bool dir_kept_ = false;  // turned by the stick or the mouse during this hold (kept when the stick springs back)
+    float dist_ = 0;         // the pen's distance at the stick's last push...
+    bool dist_kept_ = false;  // ...kept with the direction for the rest of the hold
     int blow_left_ = 0, turn_left_ = 0;
     bool hold_cancelled_ = false;  // B during this hold: nothing more until the use button is let go
     // Path, Reticle, Brush
@@ -184,8 +195,10 @@ private:
     bool drawing_ = false, walking_back_ = false;
     int use_drop_ = 0;  // frames the use input has been dropped mid-stroke (the dip debounce)
     bool seeded_ = false;  // Path: the stroke is still only its seed - the pen stays up (want_ on the anchor) until drawn
+    bool to_lock_ = false;  // Path: drawn by itself to what Link is locked on to (AimCtx::lock), until the player draws
     float last_am_ = 0;    // the aim stick's magnitude, last frame (the debug line)
     float ret_dx_ = 0, ret_dy_ = -24;  // the reticle, from Link
+    bool ret_kept_ = false;             // the player has moved it since (it leaves what he is locked on to)
     bool ret_set_ = false;              // (placed in front of Link when the item comes out)
     int held_frames_ = 0;               // frames RT has been held this time
     bool held_moved_ = false;           // the reticle moved while held (a drag, not a tap)

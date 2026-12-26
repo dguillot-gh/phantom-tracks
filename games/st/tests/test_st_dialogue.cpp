@@ -77,6 +77,9 @@ int main() {
     CHECK(std::strcmp(d::group_name(0x07), "field") == 0 && std::strcmp(d::group_name(0x09), "train") == 0);
     CHECK(std::strcmp(d::group_name(0x20), "train_extra") == 0);
     CHECK(d::group_name(0x21) == nullptr && d::group_name(-1) == nullptr);
+    // (erasing a file and copying over one start on "No"; a new file's questions, and other text, do not)
+    CHECK(d::loses_a_file("select", 29) && d::loses_a_file("select", 39));
+    CHECK(!d::loses_a_file("select", 38) && !d::loses_a_file("field", 39));
 
     if (failures) return std::fprintf(stderr, "%d failure(s)\n", failures), 1;
     std::printf("st dialogue: ok (%zu rules)\n", rules.size());

@@ -222,6 +222,7 @@ RuntimeImpl::RuntimeImpl(std::vector<uint8_t> rom, const GameCode& code, Host& h
         cart_args.SRAM = std::make_unique<u8[]>(options.save_data.size());
         std::memcpy(cart_args.SRAM.get(), options.save_data.data(), options.save_data.size());
     }
+    if (rebuild_secure_area(rom)) log("rom: encrypted secure area, its BIOS calls written anew\n");
     auto cart = melonDS::NDSCart::ParseROM(rom.data(), u32(rom.size()), this, std::move(cart_args));
     if (!cart) fatal("melonDS could not parse the ROM");
     nds->SetNDSCart(std::move(cart));
@@ -1038,35 +1039,58 @@ bool RuntimeImpl::overlay_resident(const NtrOverlayInfo& ov) {
     return true;
 }
 
+// Whether the part of `ov` that holds `target` is still in memory under a shorter overlay loaded over the rest: the
+// probe words that differ are all in overlays that are resident and do not reach `target`, and two others match.
+bool RuntimeImpl::overlay_part_resident(const NtrOverlayInfo& ov, u32 target) {
+    u32 matched = 0;
+    for (u32 i = 0; i < ov.nprobes; i++) {
+        const u32 at = ov.probe_addr[i];
+        if (ntr_rd32(&cpu, at) == ov.probe_val[i]) {
+            matched++;
+            continue;
+        }
+        bool covered = false;
+        for (const NtrOverlayInfo* o : overlays_by_id_)
+            if (o && o != &ov && o->nprobes && at - o->base < o->size && (target & ~1u) - o->base >= o->size && overlay_resident(*o)) {
+                covered = true;
+                break;
+            }
+        if (!covered) return false;
+    }
+    return matched >= 2;
+}
+
 const NtrFuncEntry* RuntimeImpl::lookup(u32 target) {
     for (const NtrOverlayInfo* ov : interpreted_)
         if ((target & ~1u) - ov->base < ov->size && overlay_resident(*ov)) return nullptr;
     auto it = functions_.find(target);
     if (it == functions_.end()) return nullptr;
     const auto& cands = it->second;
-    if (cands.size() == 1) {
-        // A function of one overlay only: still only if that overlay is the one in memory. Overlays share run
-        // addresses, so another one may be resident with real code there that the recompiler has no entry for; it is
-        // then interpreted. (Dragon Quest IX: a call to 021d8e1c ran overlay 29's "function" there, which is data,
-        // while another overlay of the 021d8a40 slot was loaded.)
-        const NtrFuncEntry* e = cands[0];
-        if (e->module >= NTR_MODULE_OVERLAY(0)) {
-            const u32 id = e->module - NTR_MODULE_OVERLAY(0);
-            if (id < overlays_by_id_.size() && overlays_by_id_[id] && !overlay_resident(*overlays_by_id_[id])) return nullptr;
-        }
-        return e;
-    }
-    // A resident overlay (or code region copied over static code) wins over the static module beneath it.
+    const auto overlay_of = [&](const NtrFuncEntry* e) -> const NtrOverlayInfo* {
+        const u32 id = e->module - NTR_MODULE_OVERLAY(0);
+        return id < overlays_by_id_.size() ? overlays_by_id_[id] : nullptr;
+    };
+    // A resident overlay (or code region copied over static code) wins over the static module beneath it. A function of
+    // one overlay only counts, too, only if that overlay is the one in memory. Overlays share run addresses, so another
+    // one may be resident with real code there that the recompiler has no entry for; it is then interpreted. (Dragon
+    // Quest IX: a call to 021d8e1c ran overlay 29's "function" there, which is data, while another overlay of the
+    // 021d8a40 slot was loaded.)
     const NtrFuncEntry* fixed = nullptr;
     for (const NtrFuncEntry* e : cands) {
         if (e->module < NTR_MODULE_OVERLAY(0)) {
             fixed = e;
             continue;
         }
-        u32 id = e->module - NTR_MODULE_OVERLAY(0);
-        if (id < overlays_by_id_.size() && overlays_by_id_[id] && overlay_resident(*overlays_by_id_[id])) return e;
+        const NtrOverlayInfo* ov = overlay_of(e);
+        if (ov ? overlay_resident(*ov) : cands.size() == 1) return e;
     }
-    return fixed;
+    if (fixed) return fixed;
+    // Phantom Hourglass's last fight calls into the end of overlay 40 with the shorter overlay 39 loaded over its start.
+    // (Interpreted, the message code there was slow, and what it calls ran without its hooks: the speech bubbles were
+    // empty with HD text on.)
+    for (const NtrFuncEntry* e : cands)
+        if (const NtrOverlayInfo* ov = overlay_of(e); ov && overlay_part_resident(*ov, target)) return e;
+    return nullptr;
 }
 
 void RuntimeImpl::call(u32 target) {
@@ -1387,8 +1411,13 @@ void RuntimeImpl::apply_video(VideoSettings s) {
     melonDS::FfccHudProfile = (s.hud_profile.menu_bar_right ? 1 : 0) | (s.hud_profile.hanging_from_top ? 2 : 0) |
                               (s.hud_profile.hearts_top_left ? 4 : 0);
     melonDS::FfccWideFollowScene = s.wide_follow_scene;
-    // (A new width needs the renderer's textures made again: a new renderer does that.)
-    if (!video_applied_ || s.renderer != video_.renderer || s.wide_extra != video_.wide_extra) {
+    // A new width needs the renderer's textures made again. The OpenGL renderer does that by itself (SetRenderSettings
+    // below; a scene of the Single layout with a width of its own then comes without the pause of a new renderer, its
+    // shaders compiled again); the others are made anew.
+    const bool resize = video_applied_ && s.renderer == Renderer::OpenGL && video_.renderer == Renderer::OpenGL &&
+                        s.wide_extra != video_.wide_extra && dynamic_cast<melonDS::GLRenderer*>(&n.GetRenderer());
+    if (resize) layer_jobs_.reset(true);
+    if (!resize && (!video_applied_ || s.renderer != video_.renderer || s.wide_extra != video_.wide_extra)) {
         // (the layer jobs' textures: deleted in the context they were made in while a GL renderer follows one; with
         // the software renderer next they are forgotten, as after Android's lost context)
         layer_jobs_.reset(video_applied_ && video_.renderer != Renderer::Software && s.renderer != Renderer::Software);
@@ -1432,6 +1461,19 @@ void RuntimeImpl::apply_video(VideoSettings s) {
                         : "");
 }
 
+// A GL renderer is kept: loading the console's state has reset it and marked all of VRAM, OAM and the palettes changed
+// (melonDS's GPU::DoSavestate). A new one for each load cost some 7 MB that never came back, though it
+// frees all it made (so the graphics driver's, it seems), and the time to compile the shaders again.
+void RuntimeImpl::restart_video() {
+    if (video_applied_ && dynamic_cast<melonDS::GLRenderer*>(&nds->GetRenderer())) {
+        layer_jobs_.reset(true);
+        if (cinema_) cinema_->forget();
+        return;
+    }
+    video_applied_ = false;
+    apply_video(video_);
+}
+
 void RuntimeImpl::set_cinema(int bars, int depth_of_field) {
     if (!cinema_) {
         if (!bars && !depth_of_field) return;
@@ -1470,6 +1512,16 @@ void RuntimeImpl::release_touch() { touch_x_ = touch_y_ = -1; }
 // (POWCNT1 as the game wrote it - PowerControl9, which a save state brings back - not GPU.ScreenSwap: after a load
 // that keeps the screens of the moment before until the game writes POWCNT1 again)
 bool RuntimeImpl::screen_swap() const { return nds && (nds->PowerControl9 & 0x8000) != 0; }
+
+uint16_t RuntimeImpl::video16(uint32_t a) const {
+    const bool regs = (a & ~0x1000u) - 0x04000000u < 0x70u;
+    if (!nds || !(regs || (a >= 0x05000000u && a < 0x08000000u))) return 0;
+    if (const uint32_t r = a & 0xFFEu; regs && r >= 0x10 && r < 0x20) {  // (the layers' scroll: the DS cannot read it back)
+        const auto& engine = (a & 0x1000u) ? nds->GPU.GPU2D_B : nds->GPU.GPU2D_A;
+        return (r & 2) ? engine.BGYPos[(r - 0x10) / 4] : engine.BGXPos[(r - 0x10) / 4];
+    }
+    return nds->ARM9Read16(a & ~1u);
+}
 
 uint32_t RuntimeImpl::peek32(uint32_t a) const {
     const size_t page = a >> 12;

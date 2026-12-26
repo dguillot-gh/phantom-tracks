@@ -114,6 +114,27 @@ static void test_pointer() {
     CHECK(p.x() == 0.0f && p.y() == 0.0f);  // (kept on the screen)
 }
 
+// A page left by another button than the back arrow (a Quit, the arrow of a page under another).
+static void test_pointer_exit() {
+    // B's touch stays where it began, though the button goes at once.
+    Pointer p;
+    Pointer::Input in;
+    in.needed = true, in.pressed = in.held = ntr::KeyB, in.back_x = 178, in.back_y = 176;
+    Pointer::Touch t = p.step(in);
+    CHECK(t.on && t.is_ds && t.x == 178 && t.y == 176);
+    in = {}, in.needed = true;
+    t = p.step(in);
+    CHECK(t.on && t.x == 178 && t.y == 176);
+    for (int i = 0; i < 4; i++) t = p.step(in);
+    CHECK(!t.on);
+    in.pressed = ntr::KeyB, t = p.step(in);
+    CHECK(t.on && t.x == Pointer::kBackX && t.y == Pointer::kBackY);
+    in = {}, in.back_only = true, in.pressed = ntr::KeyB, in.back_x = 178, in.back_y = 176;  // (Virtual stylus Off)
+    Pointer off;
+    t = off.step(in);
+    CHECK(t.on && t.x == 178 && t.y == 176 && !off.shown());
+}
+
 // Select + Start (the program's menu): the game gets neither, and no Collection after; reset() forgets a Select.
 static void test_select_start() {
     Layout l;
@@ -191,6 +212,14 @@ static void test_unmove_hud_and_touch() {
     CHECK(ntr::move_hud_x(224, 176, moves, 2) == 320);
     CHECK(ntr::move_hud_x(50, 180, moves, 2) == 50);
     CHECK(ntr::move_hud_x(224, 100, moves, 2) == 224);
+    // ...and a touch aimed at the scene goes beside where a moved piece was, not onto its button
+    int ax = 215, ay = 176;
+    CHECK(ntr::clear_of_moved_hud(ax, ay, moves, 2) && ax == 195 && ay == 176);
+    ax = 240, ay = 158;
+    CHECK(ntr::clear_of_moved_hud(ax, ay, moves, 2) && ax == 240 && ay == 143);
+    ax = 128, ay = 100;
+    CHECK(!ntr::clear_of_moved_hud(ax, ay, moves, 2) && ax == 128 && ay == 100);
+    CHECK(ntr::moved_hud_was_at(16, 176, moves, 2) && !ntr::moved_hud_was_at(128, 176, moves, 2) && !ntr::moved_hud_was_at(16, 176));
 
     const ntr::Rect r{0.0f, 0.0f, 448.0f, 192.0f};
     int tx = 0, ty = 0;
@@ -314,6 +343,7 @@ int main() {
     test_select_start();
     test_pointer_item();
     test_pointer();
+    test_pointer_exit();
     test_pointer_widescreen();
     test_unmove_hud_and_touch();
     test_select_quick_tap();

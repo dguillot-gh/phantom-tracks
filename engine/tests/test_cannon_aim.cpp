@@ -3,6 +3,7 @@
 // touch viewport tap, and clean device handoff.
 #include <cmath>
 #include <cstdio>
+#include <utility>
 
 #include "cannon_aim.hpp"
 #include "vehicle_input.hpp"
@@ -197,34 +198,39 @@ static void test_repeat() {
 
 // The glue both games use: the shot put back in the vehicle's input, HUD clusters moved out for widescreen, touch taps.
 static void test_frame() {
-    const HudMove moved{216, 64, 256, 160, 20};  // (a lever moved out 20 pixels: drawn at 236..275)
-    {
+    const auto lever = [](int x, int y) { return x <= 255 && (y >= 168 || (x >= 214 && y >= 64 && y < 138)); };  // (the ship's controls)
+    {  // widescreen, the mouse beside the lever's place: a shot that way, not a press of it
         CannonAim aim;
         CannonRaw r;
         r.active = true, r.wide_extra = 26, r.mouse_valid = r.mouse_left = true, r.mouse_x = 270, r.mouse_y = 100;
         VehicleRaw v;
-        cannon_frame(aim, r, v, &moved, 1);
+        cannon_frame(aim, r, v, lever);
         CHECK(v.aim_valid && (v.buttons & kVbFire) && (v.touch_pressed & kVbFire));
-        CHECK(near(v.aim_x, 250) && near(v.aim_y, 100));  // (on the cluster: its own place, not the edge-safe one)
+        CHECK(near(v.aim_x, 213) && v.aim_y >= 100 && v.aim_y <= 120 && !lever(int(v.aim_x), int(v.aim_y)));
         v = {};
-        cannon_frame(aim, r, v, &moved, 1);  // (still held: no new shot yet)
+        cannon_frame(aim, r, v, lever);  // (still held: no new shot yet)
         CHECK((v.buttons & kVbFire) && !(v.touch_pressed & kVbFire));
     }
-    {  // a finger's tap is a DS pixel already: not taken off the cluster a second time
+    {  // a finger's tap on a control is the control's; beside one it is a shot
         CannonAim aim;
         CannonRaw r;
         r.active = true, r.wide_extra = 26, r.origin_x = 128, r.origin_y = 100;
         VehicleRaw v;
         v.touch_buttons = v.touch_pressed = kVbFire;
         v.aim_valid = true, v.aim_x = 237, v.aim_y = 100;
-        cannon_frame(aim, r, v, &moved, 1);
+        cannon_frame(aim, r, v, lever);
         CHECK(near(v.aim_x, 237) && near(v.aim_y, 100));
+        v = {};
+        v.touch_buttons = v.touch_pressed = kVbFire;
+        v.aim_valid = true, v.aim_x = 275, v.aim_y = 100;  // (the wide picture's margin)
+        cannon_frame(aim, r, v, lever);
+        CHECK(near(v.aim_x, 213) && near(v.aim_y, 100));
     }
     {  // no cannon now: the input is left as it was
         CannonAim aim;
         VehicleRaw v;
         v.buttons = kVbFire;
-        CHECK(!cannon_frame(aim, CannonRaw{}, v, nullptr, 0).active && !v.aim_valid && !v.touch_pressed);
+        CHECK(!cannon_frame(aim, CannonRaw{}, v).active && !v.aim_valid && !v.touch_pressed);
     }
     {  // the stick and Fire from the vehicle's input
         CannonAim aim;
@@ -232,11 +238,26 @@ static void test_frame() {
         r.active = true;
         VehicleRaw v;
         v.lx = 1.0f;
-        for (int i = 0; i < 10; i++) cannon_frame(aim, r, v, nullptr, 0);
+        for (int i = 0; i < 10; i++) cannon_frame(aim, r, v);
         v.lx = 0, v.buttons = kVbFire;
-        cannon_frame(aim, r, v, nullptr, 0);
+        cannon_frame(aim, r, v);
         CHECK(v.aim_valid && near(v.aim_x, 168) && near(v.aim_y, 80));
     }
+}
+
+// A shot taken off the game's controls: along the line to the cannon.
+static void test_clear_of() {
+    const auto at = [](const CannonControls& c, float ox, float oy, int x, int y) {
+        shot_clear_of(ox, oy, c, x, y);
+        return std::pair<int, int>{x, y};
+    };
+    using P = std::pair<int, int>;
+    const auto box = [](int x, int y) { return x >= 200 && y >= 60 && y < 140; };
+    CHECK(at(box, 128, 100, 150, 100) == P(150, 100) && at({}, 128, 100, 239, 100) == P(239, 100));  // (clear already)
+    CHECK(at(box, 128, 100, 239, 100) == P(199, 100));  // level with the cannon: straight back
+    CHECK(at(box, 100, 180, 220, 60) == P(199, 81));    // at an angle: the same direction
+    CHECK(at(box, 230, 100, 239, 65) == P(239, 59));    // the cannon behind the control: the nearest clear place
+    CHECK(at([](int, int) { return true; }, 128, 100, 239, 100) == P(239, 100));  // (no place at all: left alone)
 }
 
 // Whose the mouse's press is: decided where it begins, kept until let go.
@@ -250,21 +271,99 @@ static void test_mouse_owner() {
     CHECK(m.fires() && !m.aims());
     m.update(false, false, true, false);
     m.update(true, false, true, false);  // a line drawn on the chart
-    m.update(true, true, true, false);   // the chart closed meanwhile: not a shot, and the crosshair stays
-    CHECK(!m.fires() && !m.aims());
+    m.update(true, true, true, false);   // the chart closed meanwhile: not a shot, but the crosshair is the mouse's
+    CHECK(!m.fires() && m.aims());
     m.update(false, true, true, false);
     m.update(true, true, true, true);    // the lever: dragged as with the stylus, off it too
     m.update(true, true, true, false);
-    CHECK(!m.fires() && !m.aims());
-    m.update(false, true, true, true);   // over a control: the crosshair is left where it was
-    CHECK(!m.aims());
+    CHECK(!m.fires() && m.aims());
+    m.update(false, true, true, true);   // over a control: the crosshair is there too
+    CHECK(!m.fires() && m.aims());
     m.update(true, true, false, false);  // off the touch screen
     CHECK(!m.fires() && !m.aims());
 }
 
+// The crosshair goes with the mouse over a control and off it, with no stop and no jump; a click there is no shot, Fire is.
+static void test_mouse_over_control() {
+    const auto lever = [](int x, int y) { return x >= 214 && x <= 255 && y >= 64 && y < 138; };
+    CannonMouse m;
+    CannonAim aim;
+    CannonRaw r;
+    r.active = true, r.wide_extra = 43;
+    const auto frame = [&](float x, bool left, VehicleRaw& v) {
+        m.update(left, true, true, lever(int(x), 100));
+        r.mouse_valid = m.aims(), r.mouse_left = m.fires(), r.mouse_x = x, r.mouse_y = 100;
+        return cannon_frame(aim, r, v, lever);
+    };
+    for (float x = 150; x < 290; x += 5) {
+        VehicleRaw v;
+        const CannonOut o = frame(x, false, v);
+        CHECK(o.shown && near(o.x, x) && !o.fire_pressed);
+    }
+    VehicleRaw v;
+    frame(237, false, v);
+    CHECK(near(frame(237, true, v).x, 237) && !v.touch_pressed && !v.aim_valid);  // (the stylus's press)
+    CHECK(near(frame(180, true, v).x, 180) && !v.touch_pressed);                  // (dragged off it)
+    frame(237, false, v);
+    v.buttons = kVbFire;
+    const CannonOut o = frame(237, false, v);  // Fire there: a shot, beside the lever
+    CHECK(o.fire_pressed && v.aim_valid && !lever(int(v.aim_x), int(v.aim_y)));
+}
+
+// From one device to another in the middle of aiming: the crosshair stays shown; it goes on from where it was for the stick
+// and the keys, and to the pointer for the mouse, once that moves.
+static void test_change_device() {
+    for (const bool pad : {false, true}) {
+        CannonAim aim;
+        CannonRaw r;
+        r.active = true, r.wide_extra = 43, r.show_idle = pad, r.mouse_valid = true, r.mouse_x = 60, r.mouse_y = 50;
+        CannonOut o = aim.step(r);
+        CHECK(o.shown && near(o.x, 60) && near(o.y, 50));
+        for (int turn = 0; turn < 6; turn++) {
+            const bool keys = turn & 1;
+            float lx = o.x, ly = o.y;
+            for (int i = 0; i < 12; i++) {
+                (keys ? r.kb_dx : r.lx) = 1.0f;
+                o = aim.step(r);
+                CHECK(o.shown && o.x - lx > 0 && o.x - lx < 9 && near(o.y, ly));  // (no jump: a step at a time)
+                lx = o.x, ly = o.y;
+            }
+            r.kb_dx = r.lx = 0;
+            r.fire_held = true, o = aim.step(r), r.fire_held = false;  // a shot there; the resting mouse does not take it back
+            CHECK(o.shown && o.fire_pressed && near(o.x, lx));
+            o = aim.step(r);
+            CHECK(o.shown && near(o.x, lx) && near(o.y, ly));
+            r.mouse_x += 3, o = aim.step(r);
+            CHECK(o.shown && near(o.x, r.mouse_x) && near(o.y, r.mouse_y));
+        }
+    }
+}
+
+// A mouse moved very slowly, less than kMouseMoveEps a frame, is followed all the same; one at rest takes nothing back.
+static void test_slow_mouse() {
+    CannonAim aim;
+    CannonRaw r;
+    r.active = true, r.mouse_valid = true, r.mouse_x = 100, r.mouse_y = 80;
+    aim.step(r);
+    for (int i = 0; i < 600; i++) {
+        r.mouse_x += 0.1f;
+        CHECK(std::fabs(aim.step(r).x - r.mouse_x) <= CannonAim::kMouseMoveEps + 0.01f);
+    }
+    r.lx = 1, aim.step(r), r.lx = 0;
+    const float x = aim.step(r).x;
+    for (int i = 0; i < 60; i++) {
+        r.mouse_x += i & 1 ? 0.1f : -0.1f;  // (a sensor's tremble)
+        CHECK(near(aim.step(r).x, x));
+    }
+}
+
 int main() {
+    test_slow_mouse();
+    test_change_device();
+    test_mouse_over_control();
     test_repeat();
     test_frame();
+    test_clear_of();
     test_mouse_owner();
     test_stick_and_deadzone();
     test_widescreen_and_edge_safe();

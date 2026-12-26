@@ -6,11 +6,14 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdint>
+#include <cstring>
+#include <functional>
 #include <mutex>
 #include <unordered_map>
 #include <vector>
 
 #include "button_icons.hpp"
+#include "hd_cover.hpp"
 #include "ntr/recomp.h"
 
 namespace ph {
@@ -78,6 +81,10 @@ uint16_t remap_codepoint(uint16_t ccode) {
 std::mutex g_mutex;
 std::unordered_map<uint32_t, ObjCanvas> g_canvases;
 std::vector<PendingEntry> g_pending[2];  // indexed by 2D engine (0 = A, 1 = B)
+// The words follow their sprites (hd_text_frame): the game flushes at the vertical blank, the sprites go to the OAM right
+// after, and to the screen with the picture that comes next.
+std::vector<PendingEntry> g_flushed[2];  // the last flush's
+std::vector<HdGlyph> g_next[2];  // the letters of the next picture
 std::vector<HdGlyph> g_visible[2];       // indexed by screen layer (0 = top, 1 = bottom)
 std::vector<TextBox> g_box_pending[2];   // the text boxes drawn this frame, by 2D engine
 std::vector<TextBox> g_box_visible[2];   // ... as shown, by screen layer
@@ -87,6 +94,9 @@ std::atomic<bool> g_objs_on{false};        // set_touch_objs
 std::vector<ntr::ObjRect> g_obj_visible[2];  // the sprites shown, by screen layer (touch_objs) ...
 uint32_t g_obj_seq[2] = {0, 0};              // ... and their snapshot's number
 TextBox g_top_bubble{0, 0, 0, 0};            // the top screen's speech bubble, empty when none (top_speech_bubble)
+std::atomic<bool> g_leave_out{false};        // set_message_left_out
+bool g_left_out_pending[2] = {};             // a message not drawn this frame, by 2D engine ...
+bool g_left_out = false;                     // ... and on the top screen as shown (message_left_out)
 
 // The HD dialogue's font (RocknRoll One, #271).
 stbtt_fontinfo g_font{};
@@ -241,6 +251,31 @@ uint32_t rgb555_to_argb(uint16_t c15, uint8_t bright_mode, uint8_t bright_factor
     return 0xFF000000u | (uint32_t(r) << 16) | (uint32_t(g) << 8) | uint32_t(b);
 }
 
+using Read16 = std::function<uint16_t(uint32_t)>;
+
+// Word lists into the letters to draw: in the colours their palette has now, less what the DS hides of them.
+void resolve_text(const Read16& rd16, int engine, uint32_t dispcnt, const std::vector<PendingEntry>& glyphs,
+                  std::vector<HdGlyph>& out) {
+    if (glyphs.empty()) return;
+    const uint16_t mb = rd16(engine == 0 ? kMasterBrightA : kMasterBrightB);
+    const uint32_t pal_ram = engine == 0 ? kObjPalA : kObjPalB;
+    out.reserve(out.size() + glyphs.size());
+    const ntr::ObjCover<Read16> cover(rd16, engine, dispcnt);
+    for (size_t i = 0; i < glyphs.size();) {
+        const PendingEntry& box = glyphs[i];
+        const size_t from = out.size();
+        for (; i < glyphs.size() && glyphs[i].pal_idx == box.pal_idx && glyphs[i].glyph.box_x0 == box.glyph.box_x0 &&
+               glyphs[i].glyph.box_y0 == box.glyph.box_y0; i++) {
+            const PendingEntry& e = glyphs[i];
+            HdGlyph g = e.glyph;
+            const uint16_t c15 = rd16(pal_ram + uint32_t(e.pal_idx) * 32u + uint32_t(e.solid_color_idx) * 2u);
+            g.argb = rgb555_to_argb(c15, uint8_t((mb >> 14) & 3u), uint8_t(mb & 0x1Fu));
+            out.push_back(g);
+        }
+        if (!cover.cut(out.data() + from, out.data() + out.size(), box.pal_idx)) out.resize(from);
+    }
+}
+
 bool is_whitespace(uint16_t cp) {
     return cp == 0x0020u || cp == 0x00A0u || cp == 0x3000u;
 }
@@ -279,11 +314,80 @@ void hd_text_reset() {
     g_canvases.clear();
     g_pending[0].clear();
     g_pending[1].clear();
+    for (int e = 0; e < 2; e++) g_flushed[e] = {}, g_next[e].clear();
     g_visible[0].clear();
     g_visible[1].clear();
     g_obj_visible[0].clear();
     g_obj_visible[1].clear();
     g_top_bubble = {0, 0, 0, 0};
+    g_left_out_pending[0] = g_left_out_pending[1] = g_left_out = false;
+}
+
+namespace {
+constexpr uint32_t kHdStateMagic = 0x31544850u;  // "PHT1"
+}
+
+std::vector<uint8_t> hd_text_save() {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    std::vector<uint8_t> out;
+    auto put = [&](const void* p, size_t n) {
+        const auto* b = static_cast<const uint8_t*>(p);
+        out.insert(out.end(), b, b + n);
+    };
+    const uint32_t head[3] = {kHdStateMagic, uint32_t(sizeof(RecordedGlyph)), uint32_t(g_canvases.size())};
+    put(head, sizeof head);
+    for (const auto& [addr, canvas] : g_canvases) {
+        const uint32_t h2[2] = {addr, uint32_t(canvas.glyphs.size())};
+        put(h2, sizeof h2);
+        if (!canvas.glyphs.empty()) put(canvas.glyphs.data(), canvas.glyphs.size() * sizeof(RecordedGlyph));
+    }
+    return out;
+}
+
+bool hd_text_restore(const std::vector<uint8_t>& data) {
+    size_t at = 0;
+    auto get = [&](void* p, size_t n) {
+        if (at + n > data.size()) return false;
+        std::memcpy(p, data.data() + at, n);
+        at += n;
+        return true;
+    };
+    uint32_t head[3];
+    if (!get(head, sizeof head) || head[0] != kHdStateMagic || head[1] != sizeof(RecordedGlyph)) return false;
+    std::unordered_map<uint32_t, ObjCanvas> canvases;
+    for (uint32_t i = 0; i < head[2]; i++) {
+        uint32_t h2[2];
+        if (!get(h2, sizeof h2) || h2[1] > 4096) return false;
+        ObjCanvas& c = canvases[h2[0]];
+        c.glyphs.resize(h2[1]);
+        if (h2[1] && !get(c.glyphs.data(), h2[1] * sizeof(RecordedGlyph))) return false;
+    }
+    std::lock_guard<std::mutex> lock(g_mutex);
+    g_canvases = std::move(canvases);
+    g_pending[0].clear();
+    g_pending[1].clear();
+    for (int e = 0; e < 2; e++) g_flushed[e] = {}, g_next[e].clear();
+    return true;
+}
+
+void hd_text_frame(const std::function<uint16_t(uint32_t)>& video16, const ntr::Frame& frame, bool a_on_top) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    if (g_dual_3d.load(std::memory_order_relaxed)) {  // (there each flush's words are shown at once: ph_text_oam_flush)
+        for (int e = 0; e < 2; e++) g_flushed[e] = {}, g_next[e].clear();
+        return;
+    }
+    g_visible[0].clear(), g_visible[1].clear();
+    for (int e = 0; e < 2; e++) {
+        // This picture's, as they were worked out when its sprites came...
+        const uint16_t mb = frame.master_bright[e];
+        const bool dark = (mb >> 14 & 3u) != 0 && (mb & 0x1Fu) >= 16;
+        if ((frame.dispcnt[e] & (1u << 12)) && !dark) g_visible[(e == 0) == a_on_top ? 0 : 1].swap(g_next[e]);
+        // ...and the next one's: its sprites, colours and patterns are in place now. (The flushed words are kept: a game
+        // that draws every second frame shows its sprites, and these, twice.)
+        g_next[e].clear();
+        const uint32_t regs = e == 0 ? 0x04000000u : 0x04001000u;
+        resolve_text(video16, e, video16(regs) | uint32_t(video16(regs + 2)) << 16, g_flushed[e], g_next[e]);
+    }
 }
 
 void text_boxes(int layer, std::vector<TextBox>& out) {
@@ -297,6 +401,13 @@ bool top_speech_bubble(TextBox& out) {
     std::lock_guard<std::mutex> lock(g_mutex);
     out = g_top_bubble;
     return out.x1 > out.x0;
+}
+
+void set_message_left_out(bool on) { g_leave_out.store(on, std::memory_order_relaxed); }
+
+bool message_left_out() {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    return g_left_out;
 }
 
 void set_touch_objs(bool on) {
@@ -559,6 +670,34 @@ extern "C" void ph_text_obj_draw(NtrCpu* c) {
     }
 }
 
+// Overlay 0 0x020D12C4 (USA) / 0x020D1324 (Europe) (instead): a message over the sea chart drawn (this, x, y): its bubble
+// and its words (the canvas it is itself). While its words are shown elsewhere it is only noted (set_message_left_out).
+// Nothing but the picture changes: the message runs on as ever.
+extern "C" int ph_text_sea_draw(NtrCpu* c) {
+    if (!ph::g_leave_out.load(std::memory_order_relaxed)) return 0;
+    if (!ph::hd_text_enabled() && !ph::subtitles_recorded()) return 0;
+    const uint32_t self = c->r[0], way = ntr_rd32(c, self + 0x124u);
+    const auto s16 = [c](uint32_t at) { return int32_t(static_cast<int16_t>(ntr_rd16(c, at))); };
+    if (s16(self + 0x15Cu) <= 0 || !ph::valid_main_ram(way)) return 0;  // (not shown)
+    const int phase = static_cast<int8_t>(ntr_rd8(c, way + 0x29u));
+    if (phase == 4) return 0;  // (a small balloon over the ship, on the touch screen, before the bubble opens)
+    const int engine = (ntr_rd8(c, ph::kSingleEngineFlag) != 0) ? 0 : (ntr_rd8(c, self + 0x50u) ? 1 : 0);
+    const bool swap = ((ntr_rd32(c, ph::kPowCnt1) >> 15) & 1u) != 0;
+    if (swap != (engine == 0)) return 0;  // (the touch screen's)
+    if (phase == 2 && s16(way + 4u) >= 4) {  // (the bubble is open: the game draws the words from here on)
+        // Round its middle (+0x158, +0x15A; its size in characters at +0x14, +0x18). The bubble's last bit of way is
+        // not counted: the words are not shown there.
+        const uint32_t r1 = c->r[1], r2 = c->r[2];
+        c->r[1] = uint32_t(int32_t(r1) + s16(self + 0x158u) - int32_t(ntr_rd32(c, self + 0x14u)) * 4);
+        c->r[2] = uint32_t(int32_t(r2) + s16(self + 0x15Au) - int32_t(ntr_rd32(c, self + 0x18u)) * 4);
+        ph_text_obj_draw(c);
+        c->r[1] = r1, c->r[2] = r2;
+    }
+    std::lock_guard<std::mutex> lock(ph::g_mutex);
+    ph::g_left_out_pending[engine] = true;
+    return 1;
+}
+
 // Main 0x020249DC (before): NNS_G2dApplyOamManagerToProxy(oam_mgr).
 // Commits each 2D engine's pending HD text list at exact OAM flush time and resolves live OBJ palette & brightness.
 extern "C" void ph_text_oam_flush(NtrCpu* c) {
@@ -572,7 +711,6 @@ extern "C" void ph_text_oam_flush(NtrCpu* c) {
     const uint16_t mb = ntr_rd16(c, engine == 0 ? ph::kMasterBrightA : ph::kMasterBrightB);
     const uint8_t bright_mode = static_cast<uint8_t>((mb >> 14) & 3u);
     const uint8_t bright_factor = static_cast<uint8_t>(mb & 0x1Fu);
-    const uint32_t pal_ram = (engine == 0) ? ph::kObjPalA : ph::kObjPalB;
 
     // POWCNT1 bit 15: 1 => Engine A on top screen (layer 0); 0 => Engine A on bottom screen (layer 1).
     const bool swap = ((ntr_rd32(c, ph::kPowCnt1) >> 15) & 1u) != 0;
@@ -589,12 +727,14 @@ extern "C" void ph_text_oam_flush(NtrCpu* c) {
     auto& visible = unshown ? unshown_glyphs : ph::g_visible[layer];
     auto& boxes = unshown ? unshown_boxes : ph::g_box_visible[layer];
     auto& lines = unshown ? unshown_lines : ph::g_line_visible[layer];
-    visible.clear();
+    if (ph::g_dual_3d.load(std::memory_order_relaxed)) visible.clear();  // (else: hd_text_frame)
     boxes.clear();
     lines.clear();
     if (obj_on && !(bright_mode != 0 && bright_factor >= 16)) boxes = ph::g_box_pending[engine], lines = ph::g_line_pending[engine];
     ph::g_box_pending[engine].clear();
     ph::g_line_pending[engine].clear();
+    if (!unshown && layer == 0) ph::g_left_out = ph::g_left_out_pending[engine];
+    ph::g_left_out_pending[engine] = false;
     // The engine's sprites, for the touch menus' selector (touch_objs): its OAM as the screen shows it now, before
     // this flush's sprites reach it. Only while asked for; not for a copy that is not shown (two-screen 3D's engine B).
     if (!unshown && ph::g_objs_on.load(std::memory_order_relaxed)) {
@@ -616,15 +756,11 @@ extern "C" void ph_text_oam_flush(NtrCpu* c) {
         }
     }
 
-    if (obj_on && !pending.empty() && !(bright_mode != 0 && bright_factor >= 16)) {
-        visible.reserve(pending.size());
-        for (const ph::PendingEntry& e : pending) {
-            ntr::HdGlyph g = e.glyph;
-            const uint32_t addr = pal_ram + uint32_t(e.pal_idx) * 32u + uint32_t(e.solid_color_idx) * 2u;
-            const uint16_t c15 = ntr_rd16(c, addr);
-            g.argb = ph::rgb555_to_argb(c15, bright_mode, bright_factor);
-            visible.push_back(g);
-        }
+    if (!ph::g_dual_3d.load(std::memory_order_relaxed)) {
+        ph::g_flushed[engine].swap(pending);
+    } else if (obj_on && !(bright_mode != 0 && bright_factor >= 16)) {
+        const ph::Read16 rd16 = [c](uint32_t a) { return uint16_t(ntr_rd16(c, a)); };
+        ph::resolve_text(rd16, engine, dispcnt, pending, visible);
     }
     pending.clear();
 }

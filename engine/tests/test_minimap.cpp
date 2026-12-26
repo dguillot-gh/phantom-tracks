@@ -310,7 +310,32 @@ static void test_placed() {
     CHECK(PlacedMap::rect(PlacedMap::wheeled(own, c, 1.5f, kW, kH, a), own, kW, kH, a).h > own.h);
 }
 
+// Over a text box: up at once, down only once the box has had time to close, counted in the game's own frames.
+void test_text_lift() {
+    TextLift t;
+    CHECK(t.frame(0, true) == 0);
+    CHECK(t.frame(-50, true) == -50);
+    for (int i = 0; i < 20; i++) CHECK(t.frame(0, false) == -50);  // (the same game frame drawn again)
+    for (int i = 0; i < TextLift::kHold - 1; i++) CHECK(t.frame(0, true) == -50);
+    CHECK(t.frame(0, true) == 0);
+    CHECK(t.frame(0, true) == 0);
+    CHECK(t.frame(-50, true) == -50 && t.frame(-30, true) == -30);  // (the next box, lower)
+    CHECK(t.frame(0, true) == -30);
+}
+
+// The other screen black (an open letter): no minimap after a moment, back with the first light.
+void test_blank_screen() {
+    BlankScreen b;
+    CHECK(!b.frame(1, true) && !b.frame(0.5f, true));
+    for (int i = 0; i < BlankScreen::kFrames - 1; i++) CHECK(!b.frame(0, true));  // (a scene change's fade)
+    CHECK(!b.frame(0, false));  // (the same game frame drawn again)
+    CHECK(b.frame(0, true) && b.frame(0, false) && b.frame(0, true));
+    CHECK(!b.frame(0.1f, false) && !b.frame(0, true));
+}
+
 int main() {
+    test_text_lift();
+    test_blank_screen();
     test_default();
     test_lift();
     test_story_views();

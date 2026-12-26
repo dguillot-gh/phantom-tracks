@@ -9,9 +9,13 @@ public class ShipButtonsTest {
     private static final float W = 2280, H = 1080, FACE = 0.065f, SMALL = 0.045f;
 
     private static boolean covers(float across, boolean fromRight, float x, float y, float r) {
+        return covers(across, fromRight, x, y, r, false);
+    }
+
+    private static boolean covers(float across, boolean fromRight, float x, float y, float r, boolean leverLeft) {
         final float scale = Math.min(W / across, H / 192), width = across * scale;
         return ShipButtons.covers(fromRight ? W - x * H : x * H, y * H, r * H * 1.2f, (W - width) / 2,
-                (H - 192 * scale) / 2, width, scale);
+                (H - 192 * scale) / 2, width, scale, leverLeft);
     }
 
     private static void all(boolean want, float across) {
@@ -35,6 +39,18 @@ public class ShipButtonsTest {
 
     @Test
     public void theOpenSeaIsNot() {
-        assertEquals(false, ShipButtons.covers(W / 2, H / 2, 80, 0, 51, W, 5.09f));
+        assertEquals(false, ShipButtons.covers(W / 2, H / 2, 80, 0, 51, W, 5.09f, false));
+    }
+
+    /** The game's Left-handed: the lever under A B X Y only when those are on the left too (the app's Left-handed). */
+    @Test
+    public void theLeverAtTheLeft() {
+        for (float across : new float[] {308, 342, 448}) {
+            assertEquals("X at the right", false, covers(across, true, 0.24f, 0.48f, FACE, true));
+            assertEquals("X at the left", true, covers(across, false, 0.24f, 0.48f, FACE, true));
+            assertEquals("X at the left, the lever at the right", false, covers(across, false, 0.24f, 0.48f, FACE, false));
+            assertEquals("Start on Route", true, covers(across, true, 0.24f, 0.92f, SMALL, true));
+            assertEquals("Select on Menu", true, covers(across, false, 0.24f, 0.92f, SMALL, true));
+        }
     }
 }

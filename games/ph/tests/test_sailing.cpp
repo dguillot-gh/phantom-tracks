@@ -5,7 +5,9 @@
 #include <cstdio>
 #include <map>
 
+#include "ph_fog.hpp"
 #include "ph_sailing.hpp"
+#include "ph_sea_calls.hpp"
 #include "ph_sea_chart.hpp"
 
 static int failures = 0;
@@ -215,6 +217,31 @@ static void test_launch() {
     l.ask(), in.player = false;
     for (int i = 0; i < Launch::kGiveUp + 5; i++) l.step(in);
     CHECK(!l.busy() && !l.started());
+    // A touch once GO! is pressed does not take the ship from the helm: it has set off. With the chart still up long
+    // after, GO! was missed: the player draws.
+    const auto to_go = [&] {
+        in = {}, in.deck = true, in.ship = {114, 111}, in.heading = kPi;
+        l.ask(), l.step(in);
+        in.deck = false, in.chart = true;
+        int taps = 0;
+        for (int i = 0; i < 150 && taps < Launch::kTap; i++) {
+            const ntr::TouchPoint p = l.step(in);
+            taps += p.on && p.x == Launch::kGoX && p.y == Launch::kGoY;
+        }
+        l.step(in);
+        return taps == Launch::kTap && l.busy();
+    };
+    CHECK(to_go());
+    in.player = true;
+    for (int i = 0; i < 40; i++) l.step(in);
+    in.chart = false, in.deck = true, l.step(in);
+    CHECK(l.busy());
+    in.lever = true, l.step(in);
+    CHECK(!l.busy() && l.started());
+    CHECK(to_go());
+    in.player = true;
+    for (int i = 0; i < Launch::kLeave + 2; i++) l.step(in);
+    CHECK(!l.busy() && !l.started());
     // At the sea's edge, or by land, the line goes where there is water.
     CHECK(clear_way({114, 176}, 0, 14, {}).y < 0.1f);
     CHECK(clear_way({100, 100}, kPi, 14, [](int, int y) { return y > 98; }).y > -0.2f);
@@ -276,11 +303,94 @@ static void test_way() {
     CHECK(w.way({50, 50}, {200, 50}).empty());
 }
 
+// The fog's gates (ph_fog.hpp), with the game's count played by hand: gate i is the line x = 1000 * (i + 1).
+static void test_fog() {
+    constexpr uint32_t kObj = 0x02200000, kShipAt = 0x02201000, kX = ph::fog::kShipPos;
+    Memory mem;
+    ph::fog::Gates g;
+    const auto count = [&] { return int(mem.m[kObj + ph::fog::kGates] >> 8 & 0xFF); };
+    const auto place = [&](int32_t x) { mem.m[kX] = uint32_t(x); };
+    const auto reset = [&](int32_t x) {
+        mem.m.clear(), g = {};
+        mem.m[ph::fog::kShip] = kShipAt, mem.m[kObj + ph::fog::kGates] = 7, place(x);
+    };
+    // A frame of the game: the ship sails `dx`, and the count as the game does it (0x0214F954).
+    const auto frame = [&](int32_t dx) {
+        const int32_t from = int32_t(mem.m[kX]);
+        mem.m[kShipAt + 0x14] = uint32_t(from), place(from + dx);
+        g.before(kObj, mem.peek, mem.poke);
+        const int32_t a = int32_t(mem.m[kShipAt + 0x14]), b = int32_t(mem.m[kX]);
+        int n = count();
+        for (int i = 0; i < 7 && n != 7; i++) {
+            const int32_t at = 1000 * (i + 1);
+            if ((a < at) == (b < at)) continue;
+            if (n == i) n++;
+            else if (!(n == 1 && i == 0)) n = 0;
+        }
+        mem.poke(kObj + ph::fog::kGates, 7u | uint32_t(n) << 8);
+        const int said = g.after(kObj, mem.peek, mem.poke);
+        CHECK(int32_t(mem.m[kShipAt + 0x14]) == from);  // (the game's word is as it was)
+        return said;
+    };
+    const auto astern = [&](int32_t dx, int frames) {
+        for (int i = 0; i < frames; i++) place(int32_t(mem.m[kX]) - dx), g.backed(), frame(0);
+    };
+    // As the game sails it: each gate once, and said once.
+    reset(0);
+    int said = 0;
+    for (int i = 0; i < 80; i++) said += frame(100) >= 0;
+    CHECK(count() == 7 && said == 7);
+    // Moved on between the frames, as fast again (2x) and half as fast (1.5x), from many starting points.
+    for (const int32_t more : {100, 50})
+        for (int32_t from = 0; from < 200; from += 7) {
+            reset(from);
+            for (int i = 0; i < 80; i++) frame(100), place(int32_t(mem.m[kX]) + more);
+            CHECK(count() == 7);
+        }
+    // Astern over the last two gates and on again; astern over none; out over the first one.
+    reset(50);
+    for (int i = 0; i < 35; i++) frame(100);
+    CHECK(count() == 3);
+    astern(90, 5);
+    CHECK(count() == 3);
+    astern(90, 13);
+    CHECK(count() == 1);
+    for (int i = 0; i < 60; i++) frame(100);
+    CHECK(count() == 7);
+    reset(50);
+    for (int i = 0; i < 12; i++) frame(100);
+    astern(90, 8);
+    CHECK(count() == 0);
+    // The game's own rule stands: a gate sailed over again starts the count anew.
+    reset(50);
+    for (int i = 0; i < 22; i++) frame(100);
+    CHECK(count() == 2);
+    for (int i = 0; i < 4; i++) frame(-100);
+    CHECK(count() == 0);
+    // A jump (sent back, a warp, a state loaded) is no way sailed: the gates between do not count.
+    reset(50);
+    frame(100), place(2500), frame(100);
+    CHECK(count() == 0);
+}
+
+// Linebeck's calls (ph_sea_calls.hpp): only the five about sailing are left out, and only with Free sailing.
+static void test_calls() {
+    using namespace ph::seacalls;
+    int n = 0;
+    for (uint32_t call = 0; call < 40; call++) n += routine(call);
+    CHECK(n == 5 && routine(24) && routine(28) && routine(29) && routine(30) && routine(31));
+    CHECK(!routine(25) && !routine(26) && !routine(23) && !routine(0));  // (a hazard, an enemy, a hit)
+    CHECK(left_out(true, false, false));
+    CHECK(!left_out(false, false, false) && !left_out(true, true, false) && !left_out(true, false, true));
+}
+
 int main() {
+    test_calls();
     test_route();
     test_camera();
     test_helm();
     test_reverse();
+    test_fog();
     test_launch();
     test_chart();
     test_way();

@@ -154,7 +154,9 @@ bool Launch::started() {
 
 ntr::TouchPoint Launch::step(const In& in) {
     if (stage_ == Stage::Idle) return {};
-    if (in.player) return cancel(), ntr::TouchPoint{};
+    // (after GO! the ship is on its way: a touch then - A on the pointer, a finger - takes nothing over, and must not leave
+    // it with the short line alone. The chart still up long after: GO! missed, and the player draws)
+    if (in.player && (stage_ != Stage::Lever || (in.chart && t_ > kLeave))) return cancel(), ntr::TouchPoint{};
     if (in.lever) return cancel(), started_ = true, ntr::TouchPoint{};
     if (++t_ > kGiveUp) return cancel(), ntr::TouchPoint{};
     switch (stage_) {

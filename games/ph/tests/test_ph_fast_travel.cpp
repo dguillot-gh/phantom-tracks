@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <map>
+#include <string>
 
 #include "ph_adventure.hpp"
 #include "ph_fast_travel.hpp"
@@ -58,6 +59,10 @@ void test_when() {
     CHECK(g.t.CanFastTravelNow());
     g.t.set_now({false, true, false});  // on land
     CHECK(!g.t.CanFastTravelNow() && !g.t.StartWarp(0));
+    CHECK(std::string(g.t.WhyNot()) == "From your ship, out at sea.");
+    g.t.set_now({false, true, false, true});  // the ship's fight with Bellum's Ghost Ship
+    CHECK(!g.t.CanFastTravelNow() && !g.t.StartWarp(0));
+    CHECK(std::string(g.t.WhyNot()) == "Not available during this battle.");
     g.t.set_now({true, false, false});  // a scene, a message
     CHECK(!g.t.CanFastTravelNow() && !g.t.StartWarp(0));
     g.t.set_now({true, true, false});

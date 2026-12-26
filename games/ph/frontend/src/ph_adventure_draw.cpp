@@ -28,6 +28,7 @@ struct Painter {
     ntr::GlPresenter& gl;
     const Art& art;
     Fit f;
+    const ntr::MenuKeys& keys;
     bool hd = ph::hd_font_info() != nullptr;  // (the game's HD text font: letters made at the window's own size)
 
     ntr::Rect win(float x, float y, float w, float h) const {
@@ -108,7 +109,7 @@ struct Painter {
         float cap = 9.0f * f.scale;
         const float room = float(art.text_width(s)) * 1.06f * f.scale;
         float w = gl.sharp_label(0, 0, cap, s, 0, 0, 0, false);
-        if (w > room && room > 0) {
+        if (w > room && room > 0 && s.size() > 2) {  // (a letter, a key's name, keeps its size: the ROM font's J is narrow)
             cap = std::max(5.0f, cap * room / w);
             w = gl.sharp_label(0, 0, cap, s, 0, 0, 0, false);
         }
@@ -192,8 +193,10 @@ struct Painter {
         fill(x0, y0, 1, y1 - y0, 0xFF6E4A22), fill(x1 - 1, y0, 1, y1 - y0, 0xFF6E4A22);
         if (!label.empty()) text((x0 + x1) / 2, (y0 + y1) / 2, label, kInk, 1);
     }
-    // A DS button's name on a small teal bubble, centred at (cx, cy); its width.
-    float key(float cx, float cy, const std::string& k) const {
+    float key_width(const std::string& ds) const { return std::max(18.0f, width(keys.text(ds)) + 12); }
+    // A DS button's name (the player's control for it) on a small teal bubble, centred at (cx, cy); its width.
+    float key(float cx, float cy, const std::string& ds) const {
+        const std::string k = keys.text(ds);
         const float w = std::max(18.0f, width(k) + 12);
         const Art::Piece& p = art.piece(kPicTabTeal);
         if (!p.empty()) {
@@ -208,16 +211,16 @@ struct Painter {
     void hints(const std::vector<std::pair<std::vector<std::string>, std::string>>& items) const {
         center(kPicBack, 30, 338);
         float total = 8;
-        for (const auto& [keys, t] : items) {
-            for (const std::string& k : keys) total += std::max(18.0f, width(k) + 12) + 3;
+        for (const auto& [names, t] : items) {
+            for (const std::string& k : names) total += std::max(18.0f, width(keys.text(k)) + 12) + 3;
             total += width(t) + 14;
         }
         const float x0 = float(kCanvasW) - 16 - total;
         plank(x0, 326, float(kCanvasW) - 16, 350);
         float x = x0 + 8;
-        for (const auto& [keys, t] : items) {
-            for (const std::string& k : keys) {
-                const float w = std::max(18.0f, width(k) + 12);
+        for (const auto& [names, t] : items) {
+            for (const std::string& k : names) {
+                const float w = std::max(18.0f, width(keys.text(k)) + 12);
                 key(x + w / 2, 338, k);
                 x += w + 3;
             }
@@ -253,7 +256,7 @@ void draw_tabs(const Painter& P, const Menu& m) {
     P.key(610, 16, "R");
 }
 
-void draw_items(const Painter& P, const Menu& m, const Inventory& inv) {
+void draw_items(const Painter& P, const Menu& m, const Inventory& inv, bool at_sea) {
     P.sand_frame(16, 36, 624, 320);
     P.panel(28, 46, 390, 312);
     P.text(42, 62, "Items", kGold);
@@ -305,7 +308,7 @@ void draw_items(const Painter& P, const Menu& m, const Inventory& inv) {
                 P.center(bag, 432, 258);
                 P.text(452, 258, std::to_string(inv.ammo[size_t(item)]) + " / " + std::to_string(mx), kInk);
             }
-            P.text(506, 292, item == inv.equipped ? "In hand" : "A: put in hand", kInk, 1);
+            P.text(506, 292, item == inv.equipped ? "In hand" : P.keys.text("A: put in hand"), kInk, 1);
         } else {
             P.text(506, 200, "Not found yet.", kDim, 1);
         }
@@ -313,12 +316,17 @@ void draw_items(const Painter& P, const Menu& m, const Inventory& inv) {
         P.center(pic, 506, 104, 4);
         static const char* const kNames[4] = {"", "Red Potion", "Purple Potion", "Yellow Potion"};
         P.plank(416, 150, 596, 172, kNames[std::clamp(inv.potions[size_t(c - 7)], 0, 3)]);
-        P.text(416, 194, "Drink it from the Items bar", kInk);
-        P.text(416, 210, "when your hearts run low.", kInk);
+        P.text(416, 194, "Drink it when your hearts", kInk);
+        P.text(416, 210, "run low.", kInk);
+        P.text(506, 292, at_sea ? "On land only" : P.keys.text("A: drink it"), at_sea ? kDim : kInk, 1);
     } else {
         P.plank(416, 150, 596, 172, "Empty bottle");
     }
-    P.hints({{{"A"}, "Put in hand"}, {{"L", "R"}, "Tabs"}, {{"B"}, "Close"}});
+    // (what A does there: nothing on an item not found or in hand, an empty bottle, or a potion at sea)
+    const bool can_take = c < 7 && inv.has(kItemSlots[size_t(c)]) && kItemSlots[size_t(c)] != inv.equipped;
+    const bool potion = c >= 7 && !at_sea && inv.potions[size_t(c - 7)] > 0;
+    if (can_take || potion) P.hints({{{"A"}, can_take ? "Put in hand" : "Drink"}, {{"L", "R"}, "Tabs"}, {{"B"}, "Close"}});
+    else P.hints({{{"L", "R"}, "Tabs"}, {{"B"}, "Close"}});
 }
 
 void draw_collection(const Painter& P, const Inventory& inv) {
@@ -392,7 +400,11 @@ void draw_collection(const Painter& P, const Inventory& inv) {
         const int n = inv.ship_parts[size_t(k)];
         P.text(x + 20, y + 12, std::to_string(n) + "/9", n ? kCream : kDim);
     }
-    P.hints({{{"L", "R"}, "Tabs"}, {{"B"}, "Close"}});
+    // the game's own Collection: a spirit is chosen there
+    const Box b = button_box(Tab::Collection, 0);
+    P.plank(float(b.x), float(b.y), float(b.x + b.w), float(b.y + b.h), inv.has(kSpiritPower) || inv.has(kSpiritWisdom) || inv.has(kSpiritCourage) ? "Choose a spirit" : "The game's Collection");
+    P.corners(b, 4);
+    P.hints({{{"A"}, "Open"}, {{"L", "R"}, "Tabs"}, {{"B"}, "Close"}});
 }
 
 void draw_map(const Painter& P, const Inventory& inv, const Scene& sc) {
@@ -448,11 +460,13 @@ void draw_sea(const Painter& P, const Menu& m, const Inventory& inv, const Scene
         P.text(366, y, on ? frog_place(k) : "???", on ? kGold : kDim);
         if (!on) P.text(594, y, "Not found yet", kDim, 2);
     }
-    for (int b = 0; b < 2; b++) {
+    static const char* const kButtons[4] = {"Sea Chart", "Cyclone Slate", "Salvage", "Fish"};
+    for (int b = 0; b < buttons_on(Tab::SeaChart); b++) {
+        if (!button_shown(Tab::SeaChart, b, inv, sc.at_sea)) continue;
         const Box bx = button_box(Tab::SeaChart, b);
-        const bool usable = b == 0 || (sc.at_sea && inv.has(kCycloneSlate));
+        const bool usable = b != 1 || (sc.at_sea && inv.has(kCycloneSlate));
         P.plank(float(bx.x), float(bx.y), float(bx.x + bx.w), float(bx.y + bx.h));
-        P.text(float(bx.x + bx.w / 2), float(bx.y + bx.h / 2), b == 0 ? "Sea Chart" : "Cyclone Slate", usable ? kInk : kDim, 1);
+        P.text(float(bx.x + bx.w / 2), float(bx.y + bx.h / 2), kButtons[b], usable ? kInk : kDim, 1);
         if (m.cursor() == b) P.corners(bx, 4);
     }
     P.hints({{{"A"}, "Open"}, {{"L", "R"}, "Tabs"}, {{"B"}, "Close"}});
@@ -464,7 +478,8 @@ void draw_travel(const Painter& P, const Menu& m) {
     const tr::View& v = m.travel();
     P.sand_frame(16, 36, 624, 320);
     for (int p = 0; p < tr::kPanels; p++) {
-        const tr::Box b = tr::panel_box(p);
+        const tr::Box b = tr::panel_box(v, p);
+        if (!b.w) continue;
         P.panel(float(b.x), float(b.y), float(b.x + b.w), float(b.y + b.h));
         P.text(float(b.x + 14), float(b.y + tr::kTitleY), tr::panel_title(v, p), kGold);
     }
@@ -472,13 +487,15 @@ void draw_travel(const Painter& P, const Menu& m) {
         const tr::Box b = tr::row_box(v, i);
         const ntr::FastTravelDestination& d = v.places[size_t(i)];
         const float y = float(b.y + b.h / 2);
-        P.icon(kPicCyclone, float(b.x + 12), y, d.unlocked);
-        P.text(float(b.x + 24), y, d.unlocked ? d.name : "???", tr::usable(v, i) ? kInk : kDim);
+        const bool floors = v.marked >= 0;  // (the temple's, no cyclone's)
+        if (!floors) P.icon(kPicCyclone, float(b.x + 12), y, d.unlocked);
+        if (floors && d.id == v.marked) P.text(float(b.x + b.w - 6), y, v.mark, kGold, 2);
+        P.text(float(b.x + (floors ? 8 : 24)), y, d.row(), tr::usable(v, i) ? kInk : kDim);
         if (!d.unlocked) P.text(float(b.x + b.w - 6), y, "Not found yet", kDim, 2);
         if (i == m.cursor()) P.corners(Box{b.x, b.y, b.w, b.h}, 1);
     }
     P.text(320, float(tr::kLineY), tr::line(v, m.cursor()), kInk, 1);
-    if (tr::usable(v, m.cursor())) P.hints({{{"A"}, "Travel"}, {{"L", "R"}, "Tabs"}, {{"B"}, "Close"}});
+    if (tr::usable(v, m.cursor())) P.hints({{{"A"}, v.verb}, {{"L", "R"}, "Tabs"}, {{"B"}, "Close"}});
     else P.hints({{{"L", "R"}, "Tabs"}, {{"B"}, "Close"}});
 }
 
@@ -511,14 +528,14 @@ void upload(ntr::GlPresenter& gl, const Art& art, bool& uploaded) {
 }  // namespace
 
 void draw(ntr::GlPresenter& gl, const Art& art, bool& uploaded, const Menu& menu, const Inventory& inv,
-          const Scene& scene, int w, int h) {
+          const Scene& scene, int w, int h, const ntr::MenuKeys& keys) {
     if (!art.ok() || !menu.is_open()) return;
     upload(gl, art, uploaded);
     gl.fill({0, 0, float(w), float(h)}, 0xB8140C04);  // (the game behind, darkened)
-    const Painter P{gl, art, fit(w, h)};
+    const Painter P{gl, art, fit(w, h), keys};
     draw_tabs(P, menu);
     switch (menu.tab()) {
-        case Tab::Items: draw_items(P, menu, inv); break;
+        case Tab::Items: draw_items(P, menu, inv, scene.at_sea); break;
         case Tab::Collection: draw_collection(P, inv); break;
         case Tab::Map: draw_map(P, inv, scene); break;
         case Tab::SeaChart: draw_sea(P, menu, inv, scene); break;
@@ -529,7 +546,8 @@ void draw(ntr::GlPresenter& gl, const Art& art, bool& uploaded, const Menu& menu
 }
 
 void draw_wheel(ntr::GlPresenter& gl, const Art& art, bool& uploaded, const ntr::QuickWheel& wheel,
-                const std::vector<ntr::QuickWheelSlot>& slots, int w, int h) {
+                const std::vector<ntr::QuickWheelSlot>& slots, int w, int h,
+                const ntr::MenuKeys& keys) {
     if (!wheel.is_open() || slots.empty() || w <= 0 || h <= 0) return;
     if (!art.ok()) {
         ntr::draw_quick_wheel_plain(gl, w, h, wheel, slots);
@@ -540,7 +558,7 @@ void draw_wheel(ntr::GlPresenter& gl, const Art& art, bool& uploaded, const ntr:
     const int n = int(slots.size());
     const ntr::QuickWheelLayout l = ntr::QuickWheelLayout::at(w, h, n);
     // (its canvas has (0, 0) in the ring's middle)
-    const Painter P{gl, art, {l.scale, int(std::lround(l.cx)), int(std::lround(l.cy))}};
+    const Painter P{gl, art, {l.scale, int(std::lround(l.cx)), int(std::lround(l.cy))}, keys};
     const float side = l.icon / l.scale;
     for (int i = 0; i < n; i++) {
         const ntr::QuickWheelSlot& s = slots[size_t(i)];
@@ -562,10 +580,11 @@ void draw_wheel(ntr::GlPresenter& gl, const Art& art, bool& uploaded, const ntr:
     // (A takes, B leaves: under the name)
     const char* const take = slots[size_t(sel)].is_potion ? "Drink" : "Take";
     const float a = P.width(take), b = P.width("Close");
-    float x = -(18 + 4 + a + 12 + 18 + 4 + b) / 2;
-    P.key(x + 9, 18, "A"), x += 22;
+    const float ka = P.key_width("A"), kb = P.key_width("B");
+    float x = -(ka + 4 + a + 12 + kb + 4 + b) / 2;
+    P.key(x + ka / 2, 18, "A"), x += ka + 4;
     P.text(x, 17, take, kCream), x += a + 12;
-    P.key(x + 9, 18, "B"), x += 22;
+    P.key(x + kb / 2, 18, "B"), x += kb + 4;
     P.text(x, 17, "Close", kCream);
 }
 

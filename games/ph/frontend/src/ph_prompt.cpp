@@ -43,6 +43,16 @@ Verb actor_verb(uint32_t type, uint32_t category, float& head) {
     }
 }
 
+// The chests two units wide: a dungeon's big one (the Temple of Courage's Bow) and the one a boss leaves.
+constexpr int kBigChest = 90, kBossChest = 91;
+bool wide_chest(int map_type) { return map_type == kBigChest || map_type == kBossChest; }
+
+// A pull handle, a unit up its wall: that is where a tap takes hold of it (LinkFarore's kObjectTap and this much more).
+constexpr int kPullHandle = 71;
+constexpr float kHandleUp = 0.55f;
+
+constexpr int kPost = 25;  // (a post's map object type; the ones by Gleeok are 144)
+
 float verb_reach(Verb v) {
     switch (v) {
     case Verb::Speak: return 3.2f;
@@ -53,6 +63,8 @@ float verb_reach(Verb v) {
     default: return 2.0f;
     }
 }
+
+}  // namespace
 
 // Link's state (gLinkState among gLinkStates): 0 move, ... 6 scene; -1 not known.
 int link_state(const Peek& peek) {
@@ -68,28 +80,29 @@ int link_state(const Peek& peek) {
 // the actor at that index, alive (+0x118), with that id (+8). The reference can outlive the actor: a bomb that goes
 // off in his hands while he walks leaves it set, and "Throw" stayed over Link for good (with no other prompt) until
 // he lifted something else. So the actor itself is checked, as the game does.
-bool carrying(const Peek& peek) {
+uint32_t carried(const Peek& peek) {
     const uint32_t pl = peek(kPlayerLink);
-    if ((pl >> 24) != 0x02) return false;
+    if ((pl >> 24) != 0x02) return 0;
     const uint32_t id = peek(pl + 0x3C);
     const int32_t idx = int32_t(peek(pl + 0x40));
-    if (id == 0xFFFFFFFFu || idx < 0 || idx >= 1024) return false;
+    if (id == 0xFFFFFFFFu || idx < 0 || idx >= 1024) return 0;
     const uint32_t am = peek(kActorManager), tab = in_ram(am) ? peek(am + 0x10) : 0;
-    if (!in_ram(tab)) return true;  // (no table to look in: trust the record)
+    if (!in_ram(tab)) return 1;  // (no table to look in: trust the record)
     const uint32_t a = peek(tab + 4 * uint32_t(idx));
-    return in_ram(a) && byte_at(peek, a + 0x118) && peek(a + 8) == id;
+    return in_ram(a) && byte_at(peek, a + 0x118) && peek(a + 8) == id ? a : 0;
 }
-}  // namespace
+bool carrying(const Peek& peek) { return carried(peek) != 0; }
 
 Verb map_verb(int type, uint32_t state) {
     switch (type) {
+    case kPullHandle: return Verb::Grab;               // the red handle on a wall or a block's side
     case 31: case 35: return Verb::Read;               // signs
     case kNumberSign: return Verb::Read;               // the number sign (it opens the drawing panel, mode 54)
     case 2: case 3: case 14: case 53: return Verb::Lift;  // rock, pots, barrel (type 1 is grass: cut, not lifted)
     case 10: return state == 8 ? Verb::None : Verb::Open;  // a treasure chest (3 while closed, 8 once opened)
     case 36: return state == 2 ? Verb::Lift : Verb::None;  // a bomb flower with its bomb grown (0 once picked)
-    case 91: return state == 3 ? Verb::Open : Verb::None;  // the big chest a boss leaves, closed (8 once opened;
-                                                            // still rising, or opened, gets nothing)
+    case kBigChest: case kBossChest:
+        return state == 3 ? Verb::Open : Verb::None;  // closed (8 once opened; still rising, or opened, gets nothing)
     case 115: return Verb::Read;                       // a book open on a desk in a house
     case 6: return state == 1 ? Verb::Blow : Verb::None;   // a candle, burning
     case 18: return state != 2 ? Verb::Blow : Verb::None;  // a windmill not yet set turning for good
@@ -115,6 +128,10 @@ bool project(const Peek& peek, uint32_t cam, float wx, float wy, float wz, float
     return true;
 }
 
+bool link_at(const Peek& peek, uint32_t cam, float& sx, float& sy) {
+    return project(peek, cam, q12(peek(kPlayerPos)), q12(peek(kPlayerPos + 4)) + 0.7f, q12(peek(kPlayerPos + 8)), sx, sy);
+}
+
 namespace {
 std::atomic<uint32_t> g_held{0};
 }
@@ -125,8 +142,19 @@ Shown Chooser::frame(const Peek& peek, const mapobj::Typer& types, float stick_x
                      bool acts) {
     Shown out;
     const float px = q12(peek(kPlayerPos)), py = q12(peek(kPlayerPos + 4)), pz = q12(peek(kPlayerPos + 8));
-    if (carrying(peek)) {  // "Throw" above Link
+    const bool steered = std::hypot(stick_x, stick_y) > 0.3f;
+    // the way the player steers (the stick), else the way Link faces
+    const float facing = steered ? std::atan2(stick_x, stick_y)
+                                 : float(half_at(peek, kPlayerAngle)) * (6.2831853f / 65536.0f);
+    if (const uint32_t held = carried(peek)) {  // "Place" above where it goes, else "Throw" above Link
         reset();
+        Place p;
+        if (place_by(peek, held, px, py, pz, facing, p)) {
+            out.on = project(peek, cam, p.x, p.y + 1.1f, p.z, out.x, out.y) && out.y > 8 && out.y < 184;
+            if (!out.on) out.on = project(peek, cam, px, py + 2.1f, pz, out.x, out.y);
+            if (out.on) out.verb = Verb::Place;
+            return out;
+        }
         if (project(peek, cam, px, py + 2.1f, pz, out.x, out.y)) out.on = true, out.verb = Verb::Throw;
         return out;
     }
@@ -135,9 +163,10 @@ Shown Chooser::frame(const Peek& peek, const mapobj::Typer& types, float stick_x
         reset();
         return out;
     }
-    // the way the player steers (the stick), else the way Link faces
-    const float facing = std::hypot(stick_x, stick_y) > 0.3f ? std::atan2(stick_x, stick_y)
-                                                             : float(half_at(peek, kPlayerAngle)) * (6.2831853f / 65536.0f);
+    if (acts && steered && enemy_near(peek, px, py, pz)) {  // (A rolls)
+        reset();
+        return out;
+    }
     const ActTarget t = choose(peek, types, px, py, pz, facing, ref_, acts).target;
     frames_ = t.on && t.ref == ref_ ? frames_ + 1 : 0;
     g_held = ref_ = t.ref;
@@ -145,6 +174,114 @@ Shown Chooser::frame(const Peek& peek, const mapobj::Typer& types, float stick_x
     if (t.on && t.verb != Verb::Attack && frames_ >= 2 && project(peek, cam, t.x, t.y + t.head, t.z, out.x, out.y))
         out.on = true, out.verb = t.verb, out.map_type = t.map_type;
     return out;
+}
+
+namespace {
+// Calls back with each free place of what he holds: a Force Gem's pedestal (class 21), the Boss Key's lock (33). Asked of the
+// object's class as the game's own check does (func_ov017_0215e338, func_ov017_0215dff0): the function at +0x1C of its table,
+// "mov r0, #type; bx lr". So neither release needs the map files for it. A place is free while its state (+8) is 0 (4: a gem
+// is set; 5: the lock is open); a pedestal also names no gem (+0x64) and has none lying on it.
+template <class F>
+void each_place(const Peek& peek, uint32_t held, F&& found) {
+    constexpr uint32_t kForceGem = 0x464F5243, kBossKey = 0x424B4559;  // 'FORC', 'BKEY'
+    const uint32_t what = in_ram(held) ? peek(held + 4) : 0;
+    if (what != kForceGem && what != kBossKey) return;
+    const uint32_t type = what == kForceGem ? 21 : 33;
+    const uint32_t am = peek(kActorManager);
+    const uint32_t n = in_ram(am) ? half_at(peek, am) : 0, tab = in_ram(am) ? peek(am + 0x10) : 0;
+    const uint32_t mgr = peek(mapobj::kObjManager);
+    const uint32_t arr = in_ram(mgr) ? peek(mgr + 0xC) : 0, count = in_ram(mgr) ? peek(mgr + 0x10) : 0;
+    for (uint32_t i = 0; in_ram(arr) && i < count && i < 512; i++) {
+        const uint32_t o = peek(arr + 4 * i), table = in_ram(o) ? peek(o) : 0, fn = in_ram(table) ? peek(table + 0x1C) : 0;
+        if (!in_ram(fn) || (fn & 3) || peek(fn) != (0xE3A00000u | type) || peek(fn + 4) != 0xE12FFF1Eu) continue;
+        const Place p{q12(peek(o + 0x18)), q12(peek(o + 0x1C)), q12(peek(o + 0x20))};
+        bool taken = peek(o + 8) != 0 || (what == kForceGem && peek(o + 0x64) != 0xFFFFFFFFu);
+        for (uint32_t k = 0; what == kForceGem && in_ram(tab) && k < n && k < 512 && !taken; k++) {
+            const uint32_t a = peek(tab + 4 * k);
+            if (!in_ram(a) || a == held || !byte_at(peek, a + 0x118) || peek(a + 4) != kForceGem) continue;
+            taken = std::hypot(q12(peek(a + 0x48)) - p.x, q12(peek(a + 0x50)) - p.z) < 0.8f;
+        }
+        if (!taken) found(p);
+    }
+}
+// How near a place is by him: whichever way he faces (LinkFarore's, and about the game's own for a tap, 3.0), and when he
+// faces it. That is what the last pedestal needs from between the two in front of it (4.2).
+constexpr float kPlaceReach = 3.4f, kPlaceAhead = 5.0f, kPlaceAheadCos = 0.7f;
+constexpr float kPlaceHigh = 2.5f;  // (up or down)
+}  // namespace
+
+bool place_by(const Peek& peek, uint32_t held, float px, float py, float pz, float facing, Place& out) {
+    const float fx = std::sin(facing), fz = std::cos(facing);
+    float best = 1e9f;
+    each_place(peek, held, [&](const Place& p) {
+        const float d = std::hypot(p.x - px, p.z - pz);
+        const float ahead = d > 0.05f ? ((p.x - px) * fx + (p.z - pz) * fz) / d : 1.0f;
+        if (std::fabs(p.y - py) > kPlaceHigh || d > (ahead >= kPlaceAheadCos ? kPlaceAhead : kPlaceReach)) return;
+        if (const float score = d * (1.6f - ahead); score < best) best = score, out = p;
+    });
+    return best < 1e9f;
+}
+
+bool place_at(const Peek& peek, uint32_t held, float px, float py, float pz, float x, float z, Place& out) {
+    float best = 1.5f;  // (the block it stands on, not only its top)
+    each_place(peek, held, [&](const Place& p) {
+        if (std::fabs(p.y - py) > kPlaceHigh || std::hypot(p.x - px, p.z - pz) > kPlaceAhead) return;
+        if (const float d = std::hypot(p.x - x, p.z - z); d < best) best = d, out = p;
+    });
+    return best < 1.5f;
+}
+
+bool throw_target(const Peek& peek, uint32_t thrown, float px, float py, float pz, float facing, float& dx, float& dz) {
+    const float fx = std::sin(facing), fz = std::cos(facing);
+    const uint32_t am = peek(kActorManager);
+    const uint32_t n = in_ram(am) ? half_at(peek, am) : 0, tab = in_ram(am) ? peek(am + 0x10) : 0;
+    const auto actor = [&](uint32_t i) { const uint32_t a = peek(tab + 4 * i); return in_ram(a) && byte_at(peek, a + 0x118) ? a : 0u; };
+    float best = 1e9f;
+    for (uint32_t i = 0; in_ram(tab) && i < n && i < 512; i++) {
+        const uint32_t a = actor(i);
+        if (!a || a == thrown || !byte_at(peek, a + 0x11A) || peek(a + 0x12C) != 2 || shot_type(peek(a + 4)) ||
+            int32_t(peek(a + 0x88)) <= 0) continue;
+        const float x = q12(peek(a + 0x48)) - px, z = q12(peek(a + 0x50)) - pz, d = std::hypot(x, z);
+        if (std::fabs(q12(peek(a + 0x4C)) - py) > 2.5f || d > 7.0f || d < 1.0f || (x * fx + z * fz) / d < 0.87f) continue;
+        if (d < best) best = d, dx = x, dz = z;  // (30 degrees each side)
+    }
+    return best < 1e9f;
+}
+
+bool is_post(const Peek& peek, uint32_t at) { return in_ram(at) && byte_at(peek, at + 0x12) == 13; }
+
+uint32_t post_ahead(const Peek& peek, float px, float py, float pz, float facing, float reach) {
+    const uint32_t mgr = peek(mapobj::kObjManager);
+    const uint32_t arr = in_ram(mgr) ? peek(mgr + 0xC) : 0, n = in_ram(mgr) ? peek(mgr + 0x10) : 0;
+    uint32_t found = 0;
+    for (uint32_t i = 0; in_ram(arr) && i < n && i < 512; i++) {
+        const uint32_t o = peek(arr + 4 * i);
+        if (!is_post(peek, o) || std::fabs(q12(peek(o + 0x1C)) - py) > 0.5f) continue;
+        const float x = q12(peek(o + 0x18)) - px, z = q12(peek(o + 0x20)) - pz, d = std::hypot(x, z);
+        if (d < 0.3f || d > reach || (x * std::sin(facing) + z * std::cos(facing)) / d < 0.8f) continue;
+        found = o, reach = d;
+    }
+    return found;
+}
+
+bool on_post(const Peek& peek) { return link_state(peek) == 3 && peek(peek(kLinkState) + 4) == 10; }
+
+bool is_enemy(const Peek& peek, uint32_t actor) { return peek(actor + 0x12C) == 2 && !shot_type(peek(actor + 4)); }
+
+bool enemy_near(const Peek& peek, float px, float py, float pz) {
+    const uint32_t am = peek(kActorManager);
+    if (!in_ram(am)) return false;
+    const uint32_t n = half_at(peek, am), tab = peek(am + 0x10);
+    for (uint32_t i = 0; in_ram(tab) && i < n && i < 512; i++) {
+        const uint32_t a = peek(tab + 4 * i);
+        if (!in_ram(a) || !byte_at(peek, a + 0x118) || !byte_at(peek, a + 0x11A)) continue;
+        const float size = q12(peek(a + 0x88));
+        if (size <= 0 || peek(a + 0x12C) != 2 || shot_type(peek(a + 4))) continue;
+        if (std::fabs(q12(peek(a + 0x4C)) - py) > 2.0f) continue;
+        const float d = std::hypot(q12(peek(a + 0x48)) - px, q12(peek(a + 0x50)) - pz);
+        if (d - size <= ntr::prompt::kEnemyNear) return true;
+    }
+    return false;
 }
 
 Choice choose(const Peek& peek, const mapobj::Typer& types, float px, float py, float pz, float facing, uint32_t held,
@@ -166,14 +303,16 @@ Choice choose(const Peek& peek, const mapobj::Typer& types, float px, float py, 
         if (std::fabs(c.y - py) > 2.0f) return;  // (another floor)
         // A block is grabbed from beside it. Link standing on top of one (a block is a unit tall) was offered
         // "Grab" for what he stood on.
-        if (c.verb == Verb::Grab && std::fabs(c.y - py) > 0.5f) return;
+        if (c.verb == Verb::Grab && std::fabs(c.y - (c.map_type == kPullHandle ? kHandleUp : 0.0f) - py) > 0.5f) return;
         // A sign is read standing beside it, not from a ledge above or below it (a ledge is 1.2 up). A desk
         // book is the exception: it lies on its desk, above the floor Link stands on.
         if (c.verb == Verb::Read && c.map_type != 115 && std::fabs(c.y - py) > 0.6f) return;
+        if (c.verb == Verb::Climb && std::fabs(c.y - py) > 0.5f) return;  // (the one he stands on, or another floor)
         if (c.map_type == 115 && (c.y - py < -0.3f || c.y - py > 1.4f)) return;
         float d, cosine;
         place(c.x, c.z, d, cosine);
-        if (d > verb_reach(c.verb)) return;
+        // (Link stands further from a wide chest's middle than from a small one's)
+        if (d > verb_reach(c.verb) + (wide_chest(c.map_type) ? 1.0f : 0.0f)) return;
         if (cosine < 0.25f && d > 0.9f) return;  // behind or beside (unless touching)
         c.score = ntr::prompt::ahead_score(d, cosine);
         if (c.verb == Verb::Attack) c.score += 0.6f;  // talking or lifting beats a nearby enemy
@@ -220,10 +359,14 @@ Choice choose(const Peek& peek, const mapobj::Typer& types, float px, float py, 
             const int mt = types.type(o, peek);
             ActTarget c;
             c.ref = o, c.map_type = mt, c.verb = map_verb(mt, peek(o + 8));
+            // (known by its kind, not its type: in Europe too, where the types are not)
+            if (is_post(peek, o)) c.map_type = kPost, c.verb = Verb::Climb;
+            if (mt == kPullHandle && link_state(peek) == 3) continue;  // (one is held: pulled, or let go with B)
             if (c.verb == Verb::None) continue;
             c.x = q12(peek(o + 0x18)), c.y = q12(peek(o + 0x1C)), c.z = q12(peek(o + 0x20));
-            c.head = c.verb == Verb::Read ? 1.3f : c.verb == Verb::Open ? 1.1f : c.verb == Verb::Blow ? 1.9f : 0.9f;
-            if (mt == 91) c.head = 1.6f;  // (twice a chest's size)
+            c.head = c.verb == Verb::Read ? 1.3f : c.verb == Verb::Open ? 1.1f : c.verb == Verb::Blow ? 1.9f : c.verb == Verb::Climb ? 1.4f : 0.9f;
+            if (mt == kPullHandle) c.y += kHandleUp, c.head = 0.6f;
+            if (wide_chest(mt)) c.head = 1.6f;  // (twice a chest's size)
             if (mt == 115) {
                 // The book is drawn on its desk (type 51), not where its object stands (beside the desk, by the
                 // stool): in Molida's hideaway the prompt floated over the stool. It goes on the nearest desk's top

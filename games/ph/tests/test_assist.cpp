@@ -4,6 +4,7 @@
 #include <map>
 
 #include "ph_assist.hpp"
+#include "ph_chu_map.hpp"
 
 static int failures = 0;
 #define CHECK(cond)                                                                       \
@@ -203,17 +204,289 @@ static void test_map_in_talk() {
     }
 }
 
+// A picture on a wall up close (WallPicture). The sprites are the smith's Triforce's, as the game drew them.
+static void test_back_arrow() {
+    for (const uint32_t mode : {4u, 17u, 19u, 20u, 21u, 31u, 44u}) CHECK(back_arrow(mode));
+    for (const uint32_t mode : {0u, 1u, 2u, 6u, 18u, 25u, 34u, 40u, 54u, 55u, 59u}) CHECK(!back_arrow(mode));
+    for (const uint32_t mode : {19u, 20u, 21u, 31u}) CHECK(collection_screen(mode));
+    for (const uint32_t mode : {0u, 1u, 4u, 17u, 18u, 22u, 44u}) CHECK(!collection_screen(mode));
+}
+
+// The shipyard's and the Treasure Teller's pages, and B's way out of them. The sprites are the game's, as it drew them (USA).
+static void test_talk_page() {
+    const auto sprite = [](float x, float y, float w, float h, int palette) {
+        ntr::ObjRect o;
+        o.x0 = x, o.y0 = y, o.x1 = x + w, o.y1 = y + h, o.palette = palette;
+        return o;
+    };
+    const std::vector<ntr::ObjRect> none;
+    const std::vector<ntr::ObjRect> yard = {sprite(-1, 159, 32, 32, 8), sprite(63, 124, 64, 32, 6), sprite(127, 124, 64, 32, 6)};
+    const std::vector<ntr::ObjRect> teller = {sprite(88, 160, 64, 32, 2), sprite(152, 160, 16, 32, 2)};
+    // Beedle's shop with a ware held up (Buy, Quit), the same touch screen, 26.
+    const std::vector<ntr::ObjRect> shop = {sprite(208, 129, 32, 64, 15), sprite(144, 129, 64, 64, 15), sprite(16, 129, 64, 64, 15),
+                                            sprite(16, 160, 64, 32, 14), sprite(176, 160, 64, 32, 14), sprite(74, 160, 64, 32, 14),
+                                            sprite(118, 160, 64, 32, 14), sprite(118, 130, 64, 32, 14)};
+    for (const uint32_t mode : {19u, 20u, 21u, 31u}) CHECK(TalkPage().step(true, mode, none, false));
+    for (const uint32_t mode : {0u, 1u, 4u, 24u, 25u, 27u, 28u, 29u, 33u, 55u}) CHECK(!TalkPage().step(true, mode, yard, false));
+    CHECK(TalkPage().step(true, 26, yard, false) && TalkPage().step(true, 26, teller, false));
+    // (the Teller's two tabs, up before his Quit: an answer's frame was on one for a second)
+    CHECK(TalkPage().step(true, 26, {sprite(-2, 3, 64, 32, 2), sprite(62, 3, 64, 32, 2), sprite(128, 3, 64, 32, 3)}, false));
+    // The shop's is no page, by its sprites and by its wares (a player was stuck there: neither A nor B did a thing).
+    CHECK(!TalkPage().step(true, 26, shop, true) && !TalkPage().step(true, 26, shop, false));
+    CHECK(!TalkPage().step(true, 26, teller, true) && !TalkPage().step(true, 26, none, false) && !TalkPage().step(false, 26, yard, false));
+    {  // Known, it stays while its sprites slide; a part's page and back; then the talk goes on, and the next shop is none.
+        TalkPage p;
+        CHECK(!p.step(true, 26, none, false) && p.step(true, 26, yard, false) && p.step(true, 26, none, false));
+        CHECK(p.step(true, 21, none, false) && p.step(true, 26, none, false));
+        CHECK(p.step(true, 27, none, false) && p.step(true, 28, none, false) && !p.step(true, 1, none, false) && !p.step(true, 26, shop, false));  // (fading out, still the page)
+        CHECK(p.step(true, 26, yard, false) && !p.step(true, 26, shop, true) && !p.step(true, 26, shop, false));
+    }
+    int x = 16, y = 180;
+    // The shipyard's first page and the parts: the red arrow, where B taps anyway.
+    CHECK(!page_exit(26, {sprite(-1, 159, 32, 32, 8), sprite(63, 124, 64, 32, 6), sprite(127, 124, 64, 32, 6)}, x, y));
+    CHECK(!page_exit(21, {sprite(-2, 160, 32, 32, 2)}, x, y));
+    CHECK(x == 16 && y == 180);
+    // One kind of part: the blue arrow, not Attach or Explanation.
+    CHECK(page_exit(21, {sprite(139, 160, 64, 32, 2), sprite(37, 160, 64, 32, 2), sprite(1, 135, 32, 32, 12), sprite(216, 140, 32, 16, 12)}, x, y));
+    CHECK(x == 17 && y == 151);
+    // The Teller: Quit, and beside Sell the one on the right.
+    CHECK(page_exit(26, {sprite(88, 160, 64, 32, 2), sprite(152, 160, 16, 32, 2)}, x, y) && x == 120 && y == 176);
+    CHECK(page_exit(26, {sprite(146, 160, 64, 32, 2), sprite(210, 160, 16, 32, 2), sprite(30, 160, 64, 32, 2)}, x, y) && x == 178 && y == 176);
+}
+
+// The postman's slip, found in the game's memory (as it was on Zauz's Island, USA).
+static void test_letter_slip() {
+    constexpr uint32_t kKeeper = 0x021BA6A0, kMap = 0x021CC97C, kSlip = 0x02295274, kBox = 0x0220C968;
+    std::map<uint32_t, uint32_t> ram = {{0x027E103C, kKeeper}, {kKeeper, kMap}, {kMap + 0x48, kSlip}, {0x027E0C90, kBox}};
+    const auto slip = [&] { return letter_slip([&](uint32_t a) { return ram.count(a) ? ram[a] : 0u; }); };
+    ram[kSlip + 0x588] = 0x5600003C;
+    CHECK(!slip());  // (there, but not up: the postman still talks)
+    ram[kSlip + 0x554] = kBox, ram[kSlip + 0x588] = 0x5601003C;
+    CHECK(slip());
+    ram[0x027E0C90] = kBox + 4;  // another message box
+    CHECK(!slip());
+    ram[0x027E0C90] = kBox, ram[kMap + 0x48] = 0x12345678;  // another map's object, with something else there
+    CHECK(!slip());
+    ram.clear();
+    CHECK(!slip());
+    CHECK(draw_page(59));
+    for (const uint32_t mode : {0u, 1u, 4u, 17u, 54u, 55u, 58u, 60u}) CHECK(!draw_page(mode));
+}
+
+static void test_phantom_sphere() {
+    constexpr uint32_t kItems = 0x021B0000;
+    std::map<uint32_t, uint32_t> ram;
+    const auto at = [&] { return phantom_sphere([&](uint32_t a) { return ram.count(a) ? ram[a] : 0u; }); };
+    ram[0x027E0FB4] = kItems, ram[kItems + 0xB8] = 0x10000;
+    ram[0x0217A460] = 0x100;
+    CHECK(at() == Sphere::None);  // (other code there: not in the battle)
+    ram[0x0217A40C] = 0x021797C8;
+    CHECK(at() == Sphere::Ready);
+    ram[kItems + 0xB8] = 0xFFFF;  // (none charged)
+    CHECK(at() == Sphere::None);
+    ram[kItems + 0xB8] = 0x10000, ram[0x0217A460] = 0;  // (not given yet)
+    CHECK(at() == Sphere::None);
+    ram[0x0217A460] = 0x101;
+    CHECK(at() == Sphere::Open);
+    ram[0x0217A460] = 0x10101;  // (kept shut)
+    CHECK(at() == Sphere::None);
+    ram[0x0217A460] = 0x101, ram[0x0217A44C] = 171;  // (time stands still)
+    CHECK(at() == Sphere::None);
+    ram[0x0217A44C] = 0, ram[0x0217A444] = 1;  // (the drawing just taken)
+    CHECK(at() == Sphere::None);
+}
+
+static void test_draw_spot() {
+    constexpr uint32_t kManager = 0x021B0000, kList = 0x021B1000, kPot = 0x021C0000, kDoor = 0x021C0100, kSign = 0x021C0200;
+    std::map<uint32_t, uint32_t> ram = {
+        {0x027E0F68, kManager}, {kManager + 0xC, kList}, {kManager + 0x10, 4},
+        {kList, kPot}, {kList + 4, 0}, {kList + 8, kDoor}, {kList + 12, kSign},
+        {kPot, 0x02156B28}, {kPot + 8, 11},  // (another kind of object, in a state of the same number)
+        {kDoor, 0x0217AA5C}, {0x0217AA5C + 0x30, 0x02128D20}, {kDoor + 8, 2},
+        {kSign, 0x0217ABB0}, {0x0217ABB0 + 0x80, 0x02174C0C}, {kSign + 8, 0}};
+    const auto spot = [&] { return draw_spot([&](uint32_t a) { return ram.count(a) ? ram[a] : 0u; }); };
+    CHECK(spot() == DrawSpot::None);
+    ram[kDoor + 8] = 10;  // (its "draw the symbol" still being said)
+    CHECK(spot() == DrawSpot::None);
+    ram[kDoor + 8] = 11;
+    CHECK(spot() == DrawSpot::Door);
+    ram[kDoor + 8] = 5, ram[kSign + 8] = 5;
+    CHECK(spot() == DrawSpot::Sign);
+    ram[kManager + 0x10] = 3;  // (the sign is not among the objects any more)
+    CHECK(spot() == DrawSpot::None);
+    ram.clear();
+    CHECK(spot() == DrawSpot::None);
+}
+
+static void test_wall_picture() {
+    using W = WallPicture;
+    constexpr uint32_t B = W::kKeyB, Select = W::kKeySelect, Down = W::kKeyDown;
+    const auto sprite = [](float x, float y, float w, float h, int palette) {
+        ntr::ObjRect o;
+        o.x0 = x, o.y0 = y, o.x1 = x + w, o.y1 = y + h, o.palette = palette;
+        return o;
+    };
+    const std::vector<ntr::ObjRect> shown = {sprite(245, 175, 8, 16, 9), sprite(213, 159, 32, 32, 9), sprite(213, 158, 32, 32, 10),
+                                             sprite(245, 158, 8, 32, 10), sprite(-1, 159, 32, 32, 7)};
+    // The number sign: Rewrite across from the arrow, in the arrow's palette. B is the arrow's, the map key nobody's.
+    for (const bool mirrored : {false, true}) {
+        const std::vector<ntr::ObjRect> sign =
+            mirrored ? std::vector<ntr::ObjRect>{sprite(3, 158, 32, 32, 7), sprite(35, 158, 8, 32, 7), sprite(225, 159, 32, 32, 7)}
+                     : std::vector<ntr::ObjRect>{sprite(-1, 159, 32, 32, 7), sprite(213, 158, 32, 32, 7), sprite(245, 158, 8, 32, 7)};
+        W w;
+        W::In in;
+        in.mode = W::kUp, in.objs = &sign, in.no_map = true, in.map_key = true;
+        CHECK(!w.step(in).touch);
+        in.map_key = false, in.held = in.pressed = B;
+        const W::Out o = w.step(in);
+        CHECK(o.touch && (mirrored ? o.x > 224 : o.x < 32) && o.y > 158 && o.keys == B);
+    }
+    const auto step = [&](W& w, uint32_t mode, uint32_t held = 0, uint32_t pressed = 0, bool map = false, bool busy = false,
+                          const std::vector<ntr::ObjRect>* objs = nullptr) {
+        W::In in;
+        in.mode = mode, in.held = held, in.pressed = pressed, in.map_key = map, in.busy = busy, in.objs = objs ? objs : &shown;
+        return w.step(in);
+    };
+    {  // the buttons where they are drawn; none in play
+        int x = 0, y = 0;
+        CHECK(W::find(shown, true, x, y) && x == 15 && y == 175);
+        CHECK(W::find(shown, false, x, y) && x == 233 && y == 174);
+        CHECK(!W::find({}, true, x, y));
+    }
+    {  // B: the arrow for a few frames, and nothing else sees that B, even held past the picture
+        W w;
+        CHECK(!step(w, 1).touch && !w.active());
+        CHECK(!step(w, W::kUp).touch && w.active());
+        W::Out o = step(w, W::kUp, B, B);
+        CHECK(o.touch && o.x == 15 && o.y == 175 && o.keys == B);
+        int taps = 1;
+        for (int i = 0; i < 20; i++) {
+            o = step(w, i < 10 ? W::kUp : 1u, B);
+            taps += o.touch;
+            CHECK(o.keys == B);
+        }
+        CHECK(taps == W::kTapFrames);
+        CHECK(step(w, 1).keys == 0 && !w.active());
+        CHECK(step(w, 1, B, B).keys == 0);  // (in play B is the sword's)
+    }
+    {  // the map key: the Map button; again, once the map is open: its arrow, back to the picture
+        W w;
+        step(w, W::kUp);
+        W::Out o = step(w, W::kUp, Select | Down, Down, true);
+        CHECK(o.touch && o.x == 233 && o.y == 174 && o.keys == Down);
+        for (int i = 0; i < 6; i++) step(w, W::kUp);
+        CHECK(!step(w, 2, 0, 0, true).touch && w.active());  // (still sliding in: kept for later)
+        CHECK(!step(w, 3).touch);
+        o = step(w, 4);
+        CHECK(o.touch && o.x == W::kBackX && o.y == W::kBackY);
+        for (int i = 0; i < 6; i++) step(w, 4);
+        CHECK(step(w, 4, B, B).keys == 0);  // (the map's B is the pointer's)
+    }
+    {  // a map opened in play is left alone, and so is everything while a finger or a message is there
+        W w;
+        CHECK(!step(w, 4, 0, 0, true).touch && !w.active());
+        step(w, W::kUp);
+        const W::Out o = step(w, W::kUp, B, B, false, true);
+        CHECK(!o.touch && o.keys == 0);
+    }
+    {  // the Cyclone Slate: the same, and its Sea Chart button; the chart slides in through modes of its own
+        W w;
+        W::Out o = step(w, W::kSlate, B, B);
+        CHECK(o.touch && o.x == W::kBackX && o.y == W::kBackY && o.keys == B);
+        for (int i = 0; i < 6; i++) step(w, W::kSlate);
+        o = step(w, W::kSlate, 0, 0, true);
+        CHECK(o.touch && o.x == W::kMapX && o.y == W::kMapY);
+        for (const uint32_t mode : {59u, 59u, 59u, 59u, 40u, 2u}) CHECK(step(w, mode).keys == 0 && w.active());
+        o = step(w, W::kChartOpen, 0, 0, true);
+        CHECK(o.touch && o.x == W::kBackX && o.y == W::kBackY);
+        step(w, 1);
+        CHECK(!step(w, W::kChartOpen, 0, 0, true).touch && !w.active());  // (the chart opened in play)
+    }
+    {  // the sprites not known: where the game has the buttons
+        W w;
+        const std::vector<ntr::ObjRect> none;
+        const W::Out o = step(w, W::kUp, B, B, false, false, &none);
+        CHECK(o.touch && o.x == W::kBackX && o.y == W::kBackY);
+    }
+}
+
 static void test_main_menu() {
     CHECK(main_menu(1, false) && main_menu(2, true) && main_menu(3, false));  // start-up, the title, the file select
     CHECK(main_menu(3, true));                                                // (the course of the title just left)
     CHECK(!main_menu(0, false) && !main_menu(2, false) && !main_menu(6, false));  // loading, in the game, a battle
 }
 
+// The Bombchu's map by controller: the pointer on Link until it is moved, RT the pen as A, the D-pad to GO!.
+static void test_chu_map() {
+    using namespace ph::chumap;
+    CHECK(!up(4) && up(11) && up(13) && !up(14));
+    std::vector<ntr::ObjRect> objs(1);  // (sprites as logged: Link's picture, the boat's, then the two plates)
+    CHECK(ntr::obj_rect(0x0059, 0x4078, 0x4404, objs[0]));
+    Seen s = look(objs);
+    CHECK(s.link && s.link_x == 128 && s.link_y == 97 && !s.asks);
+    CHECK(ntr::obj_rect(0x00a5, 0x405f, 0xbcb0, objs[0]) && !look(objs).link);
+    objs.resize(2);
+    CHECK(ntr::obj_rect(0x408c, 0xc03b, 0x00b2, objs[0]) && ntr::obj_rect(0x408c, 0xc083, 0x10c1, objs[1]) && look(objs).asks);
+    objs.pop_back();
+    CHECK(!look(objs).asks);
+    ChuMap m;
+    ChuMap::In in;
+    in.on = true, in.seen.link = true, in.seen.link_x = 100, in.seen.link_y = 80;
+    in.rt = 1.0f;  // (held as the map comes up: no line yet, and the pointer still goes to Link)
+    ChuMap::Out o = m.step(in);
+    CHECK(o.move && o.x == 100 && o.y == 80 && !o.a);
+    in.seen.link_y = 90;  // (the map still scrolls: with it)
+    CHECK(m.step(in).y == 90 && !m.step(in).a);
+    in.rt = 0;
+    CHECK(m.step(in).move);
+    in.rt = 1.0f;  // pulled again: the pen, and the pointer is the player's from here
+    o = m.step(in);
+    CHECK(o.a && o.a_pressed && !o.move);
+    o = m.step(in);
+    CHECK(o.a && !o.a_pressed && !o.move);
+    in.rt = 0;
+    o = m.step(in);
+    CHECK(!o.a && !o.move && !o.keys);
+    in.seen.asks = true;  // GO! or CANCEL: on GO! at once, the D-pad goes between them
+    o = m.step(in);
+    CHECK(o.move && o.x == kGoX && o.y == kGoY && o.keys == kDpad);
+    CHECK(!m.step(in).move);
+    in.held = in.pressed = kKeyRight;
+    o = m.step(in);
+    CHECK(o.move && o.x == kCancelX);
+    in.pressed = 0;
+    CHECK(!m.step(in).move);
+    in.held = in.pressed = kKeyLeft;
+    CHECK(m.step(in).x == kGoX);
+    in.held = in.pressed = 0, in.rt = 1.0f;  // RT taps it
+    o = m.step(in);
+    CHECK(o.a && o.a_pressed && !o.move);
+    in.seen.asks = false;  // CANCEL: back on Link, though RT is still down
+    m.step(in);
+    o = m.step(in);
+    CHECK(o.move && o.x == 100);
+    in.rt = 0, in.stick = 0.5f;  // the stick moves it: it stays the player's
+    CHECK(!m.step(in).move);
+    in.stick = 0;
+    CHECK(!m.step(in).move);
+    in.on = false;
+    CHECK(!m.step(in).move);
+    in.on = true;  // the map again: on Link again
+    CHECK(m.step(in).move);
+}
+
 int main() {
     test_main_menu();
+    test_chu_map();
     test_sail();
     test_hurt();
     test_map_in_talk();
+    test_back_arrow();
+    test_talk_page();
+    test_letter_slip();
+    test_draw_spot();
+    test_phantom_sphere();
+    test_wall_picture();
     if (failures) {
         std::fprintf(stderr, "%d check(s) failed\n", failures);
         return 1;

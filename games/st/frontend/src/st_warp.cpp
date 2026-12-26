@@ -15,6 +15,7 @@ namespace {
 static_assert(st::warp::kCourseCount == st::kSceneCount, "the warp list is the scene table");
 
 std::atomic<int> g_scene{-1}, g_room{-1};
+std::atomic<uint32_t> g_exits{0};
 std::mutex g_mutex;
 bool g_armed = false;
 int g_dest_scene = 0, g_dest_room = 0, g_dest_spawn = 0;
@@ -55,6 +56,8 @@ void frame(const std::function<uint32_t(uint32_t)>& peek32) {
 
 int current_course() { return g_scene.load(); }
 int current_map() { return g_room.load(); }
+uint32_t exits_asked() { return g_exits.load(); }
+void note_exit() { g_exits++; }
 
 std::string where_text() {
     const int scene = g_scene.load();

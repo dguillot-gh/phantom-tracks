@@ -141,6 +141,7 @@ static void test_dead_zone() {
 // The controllers the camera is turned under: play's own, the item view's too, and not a cutscene's.
 static void test_controllers() {
     FreeCam fc;
+    fc.set_item_ctrl(kItemCtrl);  // (PH's state() sets it: ph_freecam.cpp)
     CHECK(fc.of_play(3));  // (none noted yet)
     fc.frame(true, true, true, 0, 0, 0);
     CHECK(fc.of_play(0) && fc.of_play(kItemCtrl) && !fc.of_play(3));

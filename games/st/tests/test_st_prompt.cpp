@@ -264,6 +264,29 @@ int main() {
         m.set(kM + 0x3C, 0x02140000);        // (a cutscene's records)
         CHECK(!run(ch, m, 5).on);
     }
+    // The Boss Key by its closed door: "Place" above the door, from any side in reach, farther when he faces it. Not at
+    // another door, an open one, one out of reach or a floor away, nor for a pot.
+    for (const uint32_t what : {fcc('K', 'E', 'Y', 'B'), fcc('T', 'S', 'U', 'B')}) {
+        const uint32_t own = fcc('D', 'R', 'B', 'K'), other = fcc('D', 'R', 'T', 'K');
+        const bool key = what != fcc('T', 'S', 'U', 'B');
+        const auto by = [&](uint32_t door, float x, float y, float z, int state) {
+            Mem m;
+            top_down(m), link(m);
+            object(m, 0, door, x, y, z, state);
+            const uint32_t held = actor(m, 0, what, 0, 1.2f, 0, 0x103);
+            p::Chooser ch;
+            const p::Shown s = run(ch, m, 1);
+            p::Place at;
+            const bool place = p::place_by(m.peek(), held, 0, at);
+            CHECK(s.on && s.verb == (place ? Verb::Place : Verb::Throw));
+            CHECK(!place || (at.x == x && std::fabs(at.y - y) < 0.001f && at.z == z));
+            return place;
+        };
+        CHECK(by(own, 0, 0, 1.5f, 0) == key && by(own, 3, 0, 0, 0) == key && by(own, -2, 0, -2, 0) == key);
+        CHECK(by(own, 0, 0.6f, 4.5f, 0) == key);
+        CHECK(!by(other, 0, 0, 1.5f, 0) && !by(own, 0, 0, 1.5f, 5) && !by(own, 0, 0, 1.5f, 1));
+        CHECK(!by(own, 0, 0, 5.5f, 0) && !by(own, 0, 0, -4, 0) && !by(own, 0, 1, 1.5f, 0));
+    }
     // No player at all: nothing, and no crash.
     {
         Mem m;

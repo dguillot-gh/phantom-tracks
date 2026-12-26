@@ -34,6 +34,7 @@ extern std::atomic<int> textures;          // 3D texture filter (0 off, 1 smooth
 extern std::atomic<int> compute;           // the compute renderer asked for (1) or the OpenGL one (0); -1: no change
 extern std::atomic<bool> compute_failed;   // the compute renderer cannot run on this phone (the OpenGL one does)
 extern std::atomic<int> interpolate;       // the 3D at 60 fps asked for (1 on, 0 off); -1: no change
+extern std::atomic<int> autosave_minutes;  // minutes of play between autosaves (0: off); -1: no change
 extern std::atomic<int> frame_rate;        // 3D frame rate (0 off, 1 60, 2 120, 3 144, 4 165, 5 240); -1: no change
 extern std::atomic<int> smooth_cuts;       // smooth camera cuts (0 off, 1 on); -1: no change
 extern std::atomic<int> cinema_bars;       // cinema bars (0 off, 1 cutscenes, 2 always); -1: no change
@@ -42,13 +43,19 @@ extern std::atomic<int> fixes;             // the 3D fixes asked for (bits: 1 fe
 extern std::atomic<int> wide_mode;         // widescreen asked for (0 off, 1 16:9, 2 21:9, 3 16:10); -1: no change
 extern std::atomic<int> hd_text;           // HD vector dialogue text (0 off, 1 on); -1: no change
 extern std::atomic<int> subtitles;         // top text on touch (0 off, 1 on); -1: no change
-extern std::atomic<int> one_camera;        // the Single layout's two-screen scenes (0 two halves, 1 one camera); -1: no change
+extern std::atomic<int> minimap;           // the phone's Minimap switch, for the Single layout's (0 off, 1 on); -1: no change
+extern std::atomic<int> minimap_told;      // ...and back: switched in the picture ("Hide"), for the phone's menu; -1: nothing new
+extern std::atomic<int> minimap_hints;     // the hints beside the Single minimap (0 off, 1 on); -1: no change
+extern std::atomic<int> vehicle_hints;     // the buttons' names on the ship and the train (0 off, 1 on); -1: no change
+extern std::atomic<int> one_camera;        // boss fights over both screens (0 two halves, 1 one camera); -1: no change
+extern std::atomic<int> single_one_camera; // ...every such scene in the Single layout
 extern std::atomic<int> pad_mode;          // the controls (0 Auto, 1 Controller, 2 Touch); -1: no change
 extern std::atomic<int> train_opts;        // Spirit Tracks' Train controls (bits: 1 on, 2 reverse detent, 4 queued switches), or Phantom Hourglass's Ship controls (bit 1 on); -1: no change
 extern std::atomic<int> pad_play;          // Button actions (0 off, 1 on); -1: no change
 // The vehicle controls on the touch screen (touch_zones.hpp). The game sets the mode (ntr::VehicleMode, 0 none) every
 // frame; DsPad.java asks for it (nativeVehicleMode) and steps aside while it is set, so every finger is the game's.
 extern std::atomic<int> vehicle_mode;
+extern std::atomic<bool> ship_left;       // Phantom Hourglass's lever is at the left edge (its Hand Setting: Left-handed)
 extern std::atomic<int> vehicle_scale;    // the drawn controls' size, percent (100 normal)
 extern std::atomic<int> vehicle_opacity;  // and how solid, percent
 extern std::atomic<int> vehicle_flags;    // bits: 1 the touch zones on, 2 classic stylus, 4 the throttle on the left (3: no drawn train controls)
@@ -56,12 +63,17 @@ extern std::atomic<bool> vehicle_zones_on;  // the zones are actually up (DsPad 
 extern std::atomic<int> aim_mode;  // Item aiming (0 Item-aware, 1 Classic pointer); -1: no change
 extern std::atomic<int> aim_speed;  // Aim speed (0..4); -1: no change
 extern std::atomic<int> item_hold;  // Item hold (0 Hold, 1 Toggle); -1: no change
+extern std::atomic<int> lock_on;      // Lock-on (Phantom Hourglass; 0 off, 1 on); -1: no change
 extern std::atomic<int> quick_cycle;  // D-pad quick-cycle (0 off, 1 on); -1: no change
 // Phantom Hourglass Phase 0 enhancement settings (-1: no change):
 extern std::atomic<int> sail_speed;      // 0 Normal, 1 1.5x, 2 2x
 extern std::atomic<int> sea_cam_invert;  // 0 off, 1 on
 extern std::atomic<int> fishing_assist;  // 0 off, 1 on
+extern std::atomic<int> auto_hourglass;  // 0 off, 1 on
+extern std::atomic<int> auto_puzzles;  // 0 off, 1 on
+extern std::atomic<int> goron_direct;  // 0 off, 1 on (gongoron_ph.hpp)
 extern std::atomic<int> free_sailing;    // 0 off, 1 on (ph_sailing.hpp; USA only)
+extern std::atomic<int> sailing_calls;   // 0 off, 1 on (ph_sea_calls.hpp)
 extern std::atomic<int> free_cam;        // 0 off, 1 on
 extern std::atomic<int> adventure_menu;  // 0 off, 1 on
 // A menu the game draws over itself is open (Phantom Hourglass's adventure menu): the phone's Back closes it
@@ -94,16 +106,21 @@ extern std::atomic<int> zelda_hud;
 extern std::mutex pad_map_mutex;
 extern std::string pad_map_text;
 extern std::atomic<bool> pad_map_new;
+// The screen swap's button (the phone's activity takes it) is an action of the vehicle driven now, not the swap.
+extern std::atomic<bool> swap_taken;
 // The vehicles' buttons from the phone's menu ("train_map", "boat_map" as in settings.ini; index: ntr::VehicleSet),
 // new when vehicle_map_new is set (under pad_map_mutex too).
-extern std::string vehicle_map_text[2];
-extern std::atomic<bool> vehicle_map_new[2];
+extern std::string vehicle_map_text[3];
+extern std::atomic<bool> vehicle_map_new[3];
 extern std::atomic<bool> unpaced;          // developer option (testing only): no 60 fps limit, no sound; not saved
 // The minimap (Android, landscape): the screen not shown, drawn small in this rectangle of the window (pixels; w 0: off).
 // DsPad.java places it (the bottom-left corner by default) and swaps the screens when it is tapped.
 extern std::atomic<int> map_x, map_y, map_w, map_h;
 extern std::atomic<int> left_clear;  // the phone's own buttons at the upper left reach this far in (pixels; 0: none shown)
+extern std::atomic<int> top_clear;   // ...and those of the row along the top, at its left end
 extern std::atomic<int> map_dy;      // the minimap is drawn this far up from its place (pixels): a text box is under it
+// The game's own file list as drawn in the Single layout (window pixels; w 0: not up): DsPad's buttons over it step aside.
+extern std::atomic<int> list_x, list_y, list_w, list_h;
 extern std::atomic<bool> map_hidden;  // the game shows no HUD now (a cutscene): the minimap is not drawn
 extern std::atomic<bool> stylus_screen;  // a menu, a map or a conversation: the stylus does everything there (DsPad, Hide in menus)
 extern std::atomic<bool> walking;    // Link walks (no scene, conversation, map, vehicle, or item held ready): the phone's

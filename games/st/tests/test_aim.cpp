@@ -94,7 +94,20 @@ static void test_item_missing() {
     CHECK(c.item == -1 && c.profile == ntr::AimProfile::None);
 }
 
+// The Whip Race and the Pirate Hideout keep an item out: aimed without L or R there, and only there.
+static void test_game_holds_item() {
+    g_mem.clear();
+    CHECK(!st::aim::game_holds_item(56, peek) && !st::aim::game_holds_item(59, peek));  // (put away)
+    g_mem[0x027E057C] = 0x304;
+    CHECK(st::aim::game_holds_item(56, peek) && st::aim::game_holds_item(59, peek));
+    CHECK(st::aim::reach(56, 2, 64) == 320.0f && st::aim::reach(56, 3, 96) == 96.0f && st::aim::reach(0, 2, 64) == 64.0f);
+    CHECK(!st::aim::game_holds_item(74, peek) && !st::aim::game_holds_item(-1, peek));
+    g_mem[0x027E057C] = 4;
+    CHECK(!st::aim::game_holds_item(56, peek));
+}
+
 int main() {
+    test_game_holds_item();
     test_item_from_item_manager();
     test_item_missing();
     if (failures) {

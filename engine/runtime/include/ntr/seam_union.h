@@ -30,6 +30,10 @@ extern "C" {
 #endif
 
 // 1 while the frontend asks for the union (with the seam camera on: ffcc_seam_k 1). melonDS keeps it (GPU3D.cpp).
+// (2: of the top screen's list only what is flat on the screen, Phantom Hourglass's title logo; its halves are one camera
+// at two tilts, which no map joins.)
+// (3: copies of one model told apart by where they are, ffcc_union_copies: Phantom Hourglass's Shooting Range, whose
+// targets all look the same.)
 extern int ffcc_seam_union;
 // The last fit: -1 none yet, 1 the halves are one camera, 0 they are not. ffcc_union_bad: fits in a row that were not
 // (the frontend leaves the one camera after a few; it sets it back to 0).
@@ -44,6 +48,10 @@ extern int ffcc_union_matched, ffcc_union_inliers, ffcc_union_model, ffcc_union_
 // frontend sets it back to 0 when the course changes or the latch falls back). ffcc_union_probe: 1 while the latch fell
 // back to the halves and probes whether the halves are one camera again (GPU.cpp runs the fit without merging).
 extern int ffcc_union_keep, ffcc_union_have_good, ffcc_union_probe;
+
+// How high the top screen's picture reaches in the touch screen's own view after the last good fit (1 the touch screen's
+// top edge, 3 one whole screen more), a few stray far vertices aside: the frontend fits the view to it (SeamFit).
+extern float ffcc_union_ytop;
 
 // A polygon's key: the polygon itself (attributes, texture, palette, vertex count, each vertex's texture coordinates),
 // the same in both screens' lists, whatever view each was drawn with.
@@ -117,12 +125,20 @@ static inline int ffcc_union_solve4(double A[4][4], double Y[4][4], double X[4][
 }
 
 enum { FFCC_UNION_SLOTS = 8192 };  // the key table (the touch screen's list: at most half of it)
+enum { FFCC_UNION_PAIRS = 2048 };  // polygons to fit on
+
+static inline int ffcc_union_cmp_double(const void* a, const void* b) {
+    const double x = *(const double*)a, y = *(const double*)b;
+    return x < y ? -1 : x > y ? 1 : 0;
+}
 
 // Fits `m` (top clip position x m = touch clip position) on the polygons both lists have (by key; a key the touch
-// list has more than once is not used), in two passes, the second without what moved between the two frames (more than
-// 1.5 pixels off); keeps the last `m` when there are too few. Marks in `top_only` (nt entries) the top list's polygons
-// the touch list does not have. Returns 1 when the halves are one camera: at least 8 shared polygons, 60% of them
-// where the fit puts them.
+// list has more than once is not used). The lists are a frame apart, and share what moved between them (the boss, Link)
+// or hangs on each screen's own camera (pieces of sky): a fit over all of them is pulled off, and most polygons then
+// disagree with it. So, as LinkFarore's (union_add_top): fit, keep what lands within the median error (1.5 pixels at
+// least), fit again, five times. Keeps the last `m` when there are too few. Marks in `top_only` (nt entries) the top
+// list's polygons the touch list does not have. Returns 1 when the halves are one camera: at least 8 shared polygons
+// where the fit puts them, and half of all.
 static inline int ffcc_union_merge_counted(const FfccUPoly* B, int nb, const FfccUPoly* T, int nt, double m[4][4],
                                            unsigned char* top_only, int* matched_out, int* inliers_out) {
     static uint64_t keys[FFCC_UNION_SLOTS];
@@ -136,42 +152,50 @@ static inline int ffcc_union_merge_counted(const FfccUPoly* B, int nb, const Ffc
         if (!keys[j]) keys[j] = B[i].key, idx[j] = i;
         else idx[j] = -1;  // (more than one)
     }
+    // The polygons to fit on: in both lists, once in the touch list, whole in both.
+    static int ti[FFCC_UNION_PAIRS], bi[FFCC_UNION_PAIRS];
+    static unsigned char use[FFCC_UNION_PAIRS];
+    static double err[FFCC_UNION_PAIRS], sorted[FFCC_UNION_PAIRS];
     int matched = 0, inliers = 0;
-    for (int pass = 0; pass < 2; pass++) {
-        double A[4][4] = {{0}}, Y[4][4] = {{0}};
+    for (int i = 0; i < nt && matched < FFCC_UNION_PAIRS; i++) {
+        if (T[i].clipped) continue;
+        unsigned j = (unsigned)T[i].key & mask;
+        while (keys[j] && keys[j] != T[i].key) j = (j + 1) & mask;
+        if (!keys[j] || idx[j] < 0) continue;
+        const FfccUPoly* b = &B[idx[j]];
+        if (b->clipped || b->nv != T[i].nv) continue;
+        ti[matched] = i, bi[matched] = idx[j], use[matched] = 1, matched++;
+    }
+    for (int pass = 0; pass < 5 && matched >= 8; pass++) {
+        double A[4][4] = {{0}}, Y[4][4] = {{0}}, X[4][4];
         int rows = 0;
-        for (int i = 0; i < nt; i++) {
-            if (T[i].clipped) continue;
-            unsigned j = (unsigned)T[i].key & mask;
-            while (keys[j] && keys[j] != T[i].key) j = (j + 1) & mask;
-            if (!keys[j] || idx[j] < 0) continue;
-            const FfccUPoly* b = &B[idx[j]];
-            if (b->clipped || b->nv != T[i].nv) continue;
-            if (pass == 0) matched++;
-            if (pass == 1) {
-                double e = 0;
-                for (int k = 0; k < T[i].nv; k++) {
-                    int32_t q[4];
-                    double tx, ty, bx, by;
-                    ffcc_union_map((const double(*)[4])m, T[i].pos[k], q);
-                    ffcc_union_screen(q, &tx, &ty);
-                    ffcc_union_screen(b->pos[k], &bx, &by);
-                    e = fmax(e, fabs(tx - bx) + fabs(ty - by));
-                }
-                if (e > 1.5) continue;
-                inliers++;
-            }
-            for (int k = 0; k < T[i].nv; k++) {
-                const int32_t* c = T[i].pos[k];
-                const int32_t* d = b->pos[k];
+        for (int i = 0; i < matched; i++) {
+            if (!use[i]) continue;
+            const FfccUPoly *t = &T[ti[i]], *b = &B[bi[i]];
+            for (int k = 0; k < t->nv; k++, rows++)
                 for (int r = 0; r < 4; r++)
-                    for (int q = 0; q < 4; q++) A[r][q] += (double)c[r] * c[q], Y[r][q] += (double)c[r] * d[q];
-                rows++;
-            }
+                    for (int q = 0; q < 4; q++)
+                        A[r][q] += (double)t->pos[k][r] * t->pos[k][q], Y[r][q] += (double)t->pos[k][r] * b->pos[k][q];
         }
-        double X[4][4];
-        if (rows >= 24 && ffcc_union_solve4(A, Y, X)) memcpy(m, X, sizeof X);
-        else break;
+        if (rows < 24 || !ffcc_union_solve4(A, Y, X)) break;
+        memcpy(m, X, sizeof X);
+        for (int i = 0; i < matched; i++) {
+            const FfccUPoly *t = &T[ti[i]], *b = &B[bi[i]];
+            double e = 0;
+            for (int k = 0; k < t->nv; k++) {
+                int32_t q[4];
+                double tx, ty, bx, by;
+                ffcc_union_map((const double(*)[4])m, t->pos[k], q);
+                ffcc_union_screen(q, &tx, &ty);
+                ffcc_union_screen(b->pos[k], &bx, &by);
+                e = fmax(e, fabs(tx - bx) + fabs(ty - by));
+            }
+            err[i] = sorted[i] = e;
+        }
+        qsort(sorted, (size_t)matched, sizeof sorted[0], ffcc_union_cmp_double);
+        const double lim = fmax(1.5, sorted[matched / 2]);
+        inliers = 0;
+        for (int i = 0; i < matched; i++) use[i] = err[i] <= lim, inliers += err[i] <= 1.5;
     }
     for (int i = 0; i < nt; i++) {
         unsigned j = (unsigned)T[i].key & mask;
@@ -180,12 +204,86 @@ static inline int ffcc_union_merge_counted(const FfccUPoly* B, int nb, const Ffc
     }
     if (matched_out) *matched_out = matched;
     if (inliers_out) *inliers_out = inliers;
-    return matched >= 8 && inliers * 10 >= matched * 6;
+    return inliers >= 8 && inliers * 10 >= matched * 5;
 }
 
-static inline int ffcc_union_cmp_double(const void* a, const void* b) {
-    const double x = *(const double*)a, y = *(const double*)b;
-    return x < y ? -1 : x > y ? 1 : 0;
+// Copies of one model (the Shooting Range's targets): the same key, so the merge above takes the top list's one for the
+// touch list's one when they are two different ones, and leaves it out. Here a top polygon counts as the touch list's only
+// where `m` puts it on one of the same key (its middle at most FFCC_UNION_COPY pixels away: the lists are a frame apart),
+// each of those taken once; the others are marked in `top_only` too. What the view cut has no middle of its own to compare
+// and stays as it was, and so does a picture always turned to the camera (the fairy's: all corners at one distance), which
+// the two halves draw in two places: it would be there twice. Not for a boss, which may move further than that in a frame and would be drawn twice.
+#define FFCC_UNION_COPY 8.0
+static inline void ffcc_union_middle(const int32_t* const* pos, int nv, const double (*m)[4], double* x, double* y) {
+    *x = *y = 0;
+    for (int k = 0; k < nv; k++) {
+        int32_t q[4];
+        double px, py;
+        if (m) ffcc_union_map(m, pos[k], q);
+        else memcpy(q, pos[k], sizeof q);
+        ffcc_union_screen(q, &px, &py);
+        *x += px / nv, *y += py / nv;
+    }
+}
+static inline int ffcc_union_facing(const FfccUPoly* p) {
+    for (int k = 1; k < p->nv; k++)
+        if (p->pos[k][3] != p->pos[0][3]) return 0;
+    return 1;
+}
+static inline void ffcc_union_copies(const FfccUPoly* B, int nb, const FfccUPoly* T, int nt, const double m[4][4],
+                                     unsigned char* top_only) {
+    static int head[FFCC_UNION_SLOTS], next[FFCC_UNION_SLOTS / 2];
+    static unsigned char taken[FFCC_UNION_SLOTS / 2];
+    const unsigned mask = FFCC_UNION_SLOTS - 1;
+    if (nb > FFCC_UNION_SLOTS / 2) nb = FFCC_UNION_SLOTS / 2;
+    for (int i = 0; i < FFCC_UNION_SLOTS; i++) head[i] = -1;
+    for (int i = nb - 1; i >= 0; i--) {
+        const unsigned j = (unsigned)B[i].key & mask;
+        next[i] = head[j], head[j] = i, taken[i] = 0;
+    }
+    for (int i = 0; i < nt; i++) {
+        if (top_only[i] || T[i].clipped || T[i].nv <= 0 || ffcc_union_facing(&T[i])) continue;
+        double x, y, best = FFCC_UNION_COPY;
+        int at = -1, cut = 0;
+        ffcc_union_middle(T[i].pos, T[i].nv, m, &x, &y);
+        for (int j = head[(unsigned)T[i].key & mask]; j >= 0 && !cut; j = next[j]) {
+            if (B[j].key != T[i].key) continue;
+            if (B[j].clipped || B[j].nv != T[i].nv) cut = 1;
+            if (cut || taken[j]) continue;
+            double bx, by;
+            ffcc_union_middle(B[j].pos, B[j].nv, NULL, &bx, &by);
+            const double d = fmax(fabs(bx - x), fabs(by - y));
+            if (d <= best) best = d, at = j;
+        }
+        if (cut) continue;
+        if (at >= 0) taken[at] = 1;
+        else top_only[i] = 1;
+    }
+}
+
+// The top screen's reach (ffcc_union_ytop; LinkFarore's gpu3d.c, union_add_top): the vertices the top screen itself
+// showed, mapped by `m` into the touch screen's view; both lists are in the seam camera's view, widened `s` times and
+// moved `cy` screen heights. Its nearly highest one, in `*reach`; false, and nothing changed, with too few or when it is
+// out of any screen's reach.
+static inline int ffcc_union_reach(const FfccUPoly* T, int nt, const double m[4][4], double s, double cy, float* reach) {
+    static double ys[4096];
+    int n = 0;
+    for (int i = 0; i < nt && n < 4096; i++)
+        for (int k = 0; k < T[i].nv && n < 4096; k++) {
+            const int32_t* p = T[i].pos[k];
+            int32_t q[4];
+            if (p[3] <= 0) continue;
+            const double x = (double)p[0] / p[3] * s, y = (double)p[1] / p[3] * s - cy;  // (the top screen's own)
+            if (x < -1 || x > 1 || y < -1 || y > 1) continue;
+            ffcc_union_map(m, p, q);
+            ys[n++] = (double)q[1] / q[3] * s + cy;
+        }
+    if (n < 16) return 0;
+    qsort(ys, (size_t)n, sizeof ys[0], ffcc_union_cmp_double);
+    const double top = ys[n * 995 / 1000 < n ? n * 995 / 1000 : n - 1];
+    if (!(top > -1 && top < 5)) return 0;  // (nowhere a screen is: the frame of a cut, its halves from two shots)
+    *reach = (float)top;
+    return 1;
 }
 
 // The halves as one camera with only the seam between them: the same x, z and w, y moved by b w (the two screens'

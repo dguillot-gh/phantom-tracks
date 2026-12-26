@@ -74,6 +74,17 @@ int main() {
     c.press(kSelect | 1);
     g = run(0, 300);
     CHECK(g.pressed == kSelect && g.presses == 1);
+    // Select + a direction, the direction down and up between two looks: the game's still, and no tap after.
+    CHECK(run(kSelect, 60).nothing());
+    c.press(kUp);
+    g = run(kSelect, 100);
+    CHECK(g.held == kSelect && !g.pressed);
+    CHECK(run(0, 300).nothing());
+    // ...and the two of them down and up between two looks.
+    c.press(kSelect);
+    c.press(kUp);
+    g = run(0, 300);
+    CHECK(g.held == kSelect && !g.pressed);
     // (its event and its state seen in the same look: one too)
     c.press(kStart);
     CHECK(run(kStart, 60).nothing());

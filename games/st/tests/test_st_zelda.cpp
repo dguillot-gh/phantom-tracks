@@ -240,6 +240,16 @@ int main() {
         CHECK(std::fabs(a.view_box.cx() - 26) < 0.5f && std::fabs(a.call_box.cy() - 128) < 0.5f);
         CHECK(icons(true, false).on_her && !icons(true, false).call);
         CHECK(!z::find_icons({obj(0, 150, 64, 32, 1, 3, 2)}).view);
+        // A message's box lies over them; a floor's name at the top and the game's small labels do not.
+        CHECK(z::covers_icons({16, 128, 240, 188}) && !z::covers_icons({40, 24, 216, 48}) && !z::covers_icons({8, 160, 90, 176}));
+        // Sliding in from the left edge they are known by their pictures.
+        ntr::ObjRect s = obj(-16, 156, 32, 32, 0, 2, 12);
+        s.a2 = 0xC133;
+        CHECK(z::icon_sprite(s));
+        s.a2 = 0xC199;
+        CHECK(!z::icon_sprite(s));
+        s.a2 = 0xC133, s.x0 = 100, s.x1 = 132;
+        CHECK(!z::icon_sprite(s));
     }
 
     // Free move: a press hands the stick to her (the view turned to her); pushed, a short path starts her walk and
@@ -348,6 +358,20 @@ int main() {
         CHECK(words(r, PHTM) == "Hit Talk");
         CHECK(words(r, fcc('P', 'M', 'T', 'C')) == "Warp Hit Talk");
     }
+    // The Tower's big key: "Lift" on it, "Place" on its closed door once she carries it.
+    {
+        const uint32_t PHTM = fcc('P', 'H', 'T', 'M'), KEYT = fcc('K', 'E', 'Y', 'T'), DRTK = fcc('D', 'R', 'T', 'K');
+        for (const bool held : {false, true})
+            for (const int state : {0, 5}) {
+                Ram r;
+                world(r);
+                float hx, hy, hz;
+                CHECK(z::her_world(r.mem(), hx, hy, hz));
+                actor(r, 1, KEYT, held ? hx : -3, held ? hy + 1.3f : 0, held ? hz : 2, held ? 0x103 : 3);
+                mapobj(r, 0, DRTK, 2, 0, 1, state);
+                CHECK(words(r, PHTM) == (!held ? "Lift" : state == 0 ? "Place" : ""));
+            }
+    }
     // The Tower's two-ringed doors: "Grab" on a free ring (+0x16 0), only when there is no Warp eye or torch.
     {
         Ram r;
@@ -405,6 +429,57 @@ int main() {
         c.frame(r.mem(), in, seq);
         int x = 0, y = 0;
         CHECK(first_touch(seq, x, y) && x == 26 && y == 166);
+    }
+    // A message over the field (Link holding up an item): no hint while its box is up, and afterwards the stick is still
+    // hers (Free move), however long it was read and with the icons a moment late.
+    {
+        Ram r;
+        world(r);
+        z::steer() = {}, z::steer().on = true, z::steer().mode = true;
+        z::Controller c;
+        ntr::TouchSeq seq;
+        z::In in = field(r, true);
+        in.free_move = true, in.sx = 1;
+        z::Out o = c.frame(r.mem(), in, seq);
+        CHECK(o.active && o.steering == 1 && z::steer().push);
+        z::In message = in;
+        message.on = false, message.icons = {};
+        for (int i = 0; i < 600; i++) o = c.frame(r.mem(), message, seq);
+        CHECK(!o.active && !o.link_stands && !o.icons.view && !o.marker && z::steer().mode && !z::steer().push && !seq.busy());
+        z::In late = in;
+        late.icons = {};
+        for (int i = 0; i < 20; i++) c.frame(r.mem(), late, seq);
+        o = c.frame(r.mem(), in, seq);
+        CHECK(o.active && o.steering == 1 && o.icons.view && o.link_stands && z::steer().mode && z::steer().push);
+    }
+    // ... and Drawn path: the points drawn before it stay, and a key let go under the message is no part of the next press.
+    {
+        Ram r;
+        world(r);
+        z::steer() = {}, z::steer().on = true;
+        z::Controller c;
+        ntr::TouchSeq seq;
+        z::In in = field(r, true);
+        in.key = true, in.sx = 1;
+        for (int i = 0; i < 15; i++) c.frame(r.mem(), in, seq);
+        CHECK(z::steer().drawing);
+        const int n = z::points(r.mem(), kPath);
+        CHECK(n > 1);
+        z::In message = in;
+        message.on = false, message.icons = {};
+        CHECK(!c.frame(r.mem(), message, seq).active && !z::steer().drawing);
+        message.key = false, message.sx = 0;
+        for (int i = 0; i < 60; i++) c.frame(r.mem(), message, seq);
+        CHECK(z::points(r.mem(), kPath) == n && !seq.busy());
+        in = field(r);
+        z::Out o = c.frame(r.mem(), in, seq);
+        CHECK(o.active && o.steering == 2 && o.icons.view && !seq.busy());
+        in.key = true;
+        for (int i = 0; i < 10; i++) c.frame(r.mem(), in, seq);
+        in.key = false;
+        c.frame(r.mem(), in, seq);
+        int x = 0, y = 0;
+        CHECK(first_touch(seq, x, y) && x == 26 && y == 166);  // (a press: the view to her)
     }
     // Off the field, or with no Zelda: nothing.
     {

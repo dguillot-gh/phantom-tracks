@@ -193,24 +193,69 @@ Shown Chooser::frame(const Peek& peek, const Release& rel, const Matrices& cam, 
         reset();
         return out;
     }
-    // Carrying: "Throw" above Link.
-    if (carried(peek, lx, ly, lz)) {
-        reset();
-        if (project(cam, lx, ly + 2.3f, lz, out.x, out.y)) out.on = true, out.verb = Verb::Throw;
-        return out;
-    }
     // The way the player steers, in the world: the stick's turned by the camera's, as st_stick.cpp turns it. Else the way
     // Link faces, which is the press's.
     float facing = la;
     const float rx = cam.c[0], rz = cam.c[6];  // (the camera's right, on the ground; down the screen is (-rz, rx))
     if (stick_x * stick_x + stick_y * stick_y > 0.09f && std::hypot(rx, rz) > 0.01f)
         facing = std::atan2(stick_x * rx - stick_y * rz, stick_x * rz + stick_y * rx);
+    // Carrying: "Place" above the door it opens, else "Throw" above Link.
+    if (const uint32_t held = carried(peek, lx, ly, lz)) {
+        reset();
+        if (Place p; acts && place_by(peek, held, facing, p)) {
+            out.on = project(cam, p.x, p.y + Place::label, p.z, out.x, out.y) && out.y > 8 && out.y < 184;
+            if (!out.on) out.on = project(cam, lx, ly + 2.3f, lz, out.x, out.y);
+            if (out.on) out.verb = Verb::Place;
+            return out;
+        }
+        if (project(cam, lx, ly + 2.3f, lz, out.x, out.y)) out.on = true, out.verb = Verb::Throw;
+        return out;
+    }
+    if (acts && stick_x * stick_x + stick_y * stick_y > 0.09f && enemy_near(peek, rel, lx, ly, lz)) {  // (A rolls)
+        reset();
+        return out;
+    }
     const ActTarget t = choose(peek, rel, lx, ly, lz, facing, ref_, acts).target;
     frames_ = t.on && t.ref == ref_ ? frames_ + 1 : 0;
     g_held = ref_ = t.on ? t.ref : 0;
     if (t.on && frames_ >= 2 && project(cam, t.x, t.y + t.head, t.z, out.x, out.y))
         out.on = true, out.verb = t.verb, out.ref = t.ref;
     return out;
+}
+
+bool place_by(const Peek& peek, uint32_t held, float facing, Place& out) {
+    float lx, ly, lz, la;
+    if (!link_world(peek, lx, ly, lz, la)) return false;
+    constexpr float kReach = 3.4f, kAhead = 5.0f, kAheadCos = 0.7f;  // (whichever way he faces, or facing it)
+    constexpr float kHigh = 0.7f;  // (lower on the Ocean Temple's stairs the game does not take it: a throw, as ever)
+    const uint32_t prof = in_ram(held) ? peek(held + 0x90) : 0, m = peek(kMapObjManager);
+    if (!in_ram(prof) || peek(prof + 0x20) != fcc('K', 'E', 'Y', 'B') || !in_ram(m)) return false;
+    const uint32_t t0 = peek(m), t1 = peek(m + 4);
+    float best = 1e9f;
+    for (uint32_t p = t0; in_ram(p) && p < t1 && p < t0 + 4 * kTableMax; p += 4) {
+        const uint32_t o = peek(p), op = in_ram(o) ? peek(o + 0x3C) : 0;
+        if (!in_ram(op) || peek(op + 0x10) != fcc('D', 'R', 'B', 'K') || !(half_at(peek, o + 0x1C) & 1)) continue;
+        if (half_at(peek, o + 0x16) != 0) continue;  // (0 closed; the key going in, opening, 5 open)
+        const Place at{q12(peek(o + 4)), q12(peek(o + 8)), q12(peek(o + 12))};
+        const float dx = at.x - lx, dz = at.z - lz, d = std::hypot(dx, dz);
+        const float ahead = d > 0.05f ? (dx * std::sin(facing) + dz * std::cos(facing)) / d : 1.0f;
+        if (std::fabs(at.y - ly) > kHigh || d > (ahead >= kAheadCos ? kAhead : kReach)) continue;
+        if (const float score = d * (1.6f - ahead); score < best) best = score, out = at;
+    }
+    return best < 1e9f;
+}
+
+bool enemy_near(const Peek& peek, const Release& rel, float lx, float ly, float lz) {
+    const uint32_t m = peek(kActorManager);
+    if (!in_ram(m)) return false;
+    const uint32_t t0 = peek(m), t1 = peek(m + 4);
+    for (uint32_t p = t0; in_ram(p) && p < t1 && p < t0 + 4 * kTableMax; p += 4) {
+        const uint32_t a = peek(p);
+        float size;
+        if (!in_ram(a) || !strikeable(peek, a, rel, size) || std::fabs(q12(peek(a + 8)) - ly) > 2.0f) continue;
+        if (std::hypot(q12(peek(a + 4)) - lx, q12(peek(a + 12)) - lz) - size <= ntr::prompt::kEnemyNear) return true;
+    }
+    return false;
 }
 
 Choice choose(const Peek& peek, const Release& rel, float lx, float ly, float lz, float facing, uint32_t held, bool foes) {

@@ -52,11 +52,12 @@ enum class Category {
     Display = 0,
     Graphics = 1,
     Controls = 2,
-    Game = 3,
-    Launcher = 4,
-    Games = 5,
-    Advanced = 6,
-    Count = 7,
+    Accessibility = 3,
+    Game = 4,  // (up to here: settings, with the "Settings for" row)
+    Launcher = 5,
+    Games = 6,
+    Advanced = 7,
+    Count = 8,
 };
 
 struct GameEntry {
@@ -135,14 +136,15 @@ struct View {
     // The Controller Mapping page's vehicle pages beside On foot (vehicle_binds.hpp): the train's and the ship's
     // buttons (index: ntr::VehicleSet), each kept in its own game's settings.ini. Shown when vehicle_pages is set.
     bool vehicle_pages = false;
-    std::array<ntr::VehicleBinds, 2> vehicle_binds{ntr::default_vehicle_binds(ntr::VehicleSet::Train),
-                                                   ntr::default_vehicle_binds(ntr::VehicleSet::Boat)};
+    std::array<ntr::VehicleBinds, ntr::kVehicleSets> vehicle_binds{ntr::default_vehicle_binds(ntr::VehicleSet::Train),
+                                                                   ntr::default_vehicle_binds(ntr::VehicleSet::Boat),
+                                                                   ntr::default_vehicle_binds(ntr::VehicleSet::Salvage)};
 
     // Suite mode fields
     std::vector<GameEntry> games;
     int selected_game = 0;
     int settings_scope = 0;  // 0 = All games (shared), 1..N = games[i-1]
-    bool suite_settings = false;  // true when using 7-category unified Settings
+    bool suite_settings = false;  // true when using the unified Settings
     const unsigned char* suite_icon_png = nullptr;
     size_t suite_icon_png_size = 0;
     std::string dropped_rom_path;
@@ -224,15 +226,15 @@ private:
         int scope_delta = 0;    // -1 / +1 on Game scope stepper
         int option = -1;        // index into view.options
         int option_delta = 0;   // -1 / +1 for stepper or toggle
-        int control_ds = -1;    // 0..11 DsButton
-        int control_extra = -1; // 0 = blow_key, 1 = lid_key, 2 = zelda_key
+        int control_ds = -1;    // 0..13 ntr::PadSlot (the DS buttons, the screen swap, the blow)
+        int control_extra = -1; // 1 = lid_key, 2 = zelda_key
         int control_preset = -1; // 0=Nintendo, 1=Xbox, 2=DefaultKeys, 3=WasdKeys, 4=the vehicle's defaults
         int test_state = -1;    // index into view.test_states
         std::string text;
         bool enabled = true;
         bool primary = false;
         // (after the rest: some stops are built with the fields in order)
-        int control_mode = -1;   // the mapping page's chips: 0 On foot, 1 Train, 2 Boat
+        int control_mode = -1;   // the mapping page's chips: 0 On foot, 1 Train, 2 Boat, 3 Salvage
         int control_action = -1; // a vehicle action's row (vehicle_binds.hpp)
         int ui = -1;             // suite home / game page / options control
         int ui_arg = 0;
@@ -295,6 +297,8 @@ private:
     float text(float x, float y, const std::string& s, int size, uint32_t rgb, int alpha = 255);
     float text_width(const std::string& s, int size) const;
     std::string fit(const std::string& s, int size, float max_w) const;
+    // In lines `line_h` apart, `max_lines` at most (the last cut to fit); returns the y after them.
+    float text_lines(float x, float y, const std::string& s, int size, uint32_t rgb, float max_w, float line_h, size_t max_lines = 2);
     Action activate(View& view, const std::vector<Stop>& stops, int index);
     Action move(View& view, const std::vector<Stop>& stops, int dy, int dx);
     void focus_default(const std::vector<Stop>& stops);
@@ -320,7 +324,7 @@ private:
     launcher_ux::PadEcho pad_echo_;  // one press, one action: a controller Windows shows twice (launcher_ux_logic.hpp)
     void open_pad(SDL_JoystickID id);
     int page_ = 0;       // 0 = Hero, 1 = Settings, 2 = About, 3 = Controller Mapping
-    int category_ = 0;   // Category 0..6
+    int category_ = 0;   // Category
     float scroll_y_ = 0; // the Settings or About card scroll offset
     float max_scroll_ = 0;
     int focus_ = -1, hover_ = -1;
@@ -330,15 +334,18 @@ private:
     float drag_y0_ = 0, drag_scroll0_ = 0;
     int drag_stop_ = -1;
     int listening_ds_ = -1;
-    int listening_extra_ = -1;  // 0 = blow_key, 1 = lid_key
+    int listening_extra_ = -1;  // 1 = lid_key, 2 = zelda_key
     bool listening_key_ = false;
-    int controls_mode_ = 0;      // the mapping page shown: 0 On foot, 1 Train, 2 Boat (vehicle set + 1)
+    int controls_mode_ = 0;      // the mapping page shown: 0 On foot, 1 Train, 2 Boat, 3 Salvage (vehicle set + 1)
     int listening_action_ = -1;  // a vehicle action waiting for its button
     int edit_option_ = -1;       // the option whose text field is open
     ntr::launch_options::LineEdit edit_;
     int edit_hover_ = -1;        // the mouse over 0 Save, 1 Cancel
     std::string listen_note_;    // why the last button pressed for it was not taken
     // A vehicle action takes the DS button a pad button / key is; false (and a note) for one that is no DS button.
+    // The shown vehicle page's buttons as they are now (the salvage arm's: the On foot map's until it has its own).
+    void turn_map_page(const View& view, int by);  // the mapping page's chips, one on (LB / RB)
+    ntr::VehicleBinds shown_binds(const View& view) const;
     bool bind_action_pad(View& view, int pad);
     bool bind_action_key(View& view, int scancode);
     int stick_dx_ = 0, stick_dy_ = 0;

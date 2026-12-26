@@ -10,7 +10,9 @@ if(NOT SUITE_GIT_COMMIT)
 elseif(SUITE_GIT_DIRTY)
   string(APPEND SUITE_GIT_COMMIT "-dirty")
 endif()
-set(SUITE_VERSION "${PROJECT_VERSION}" CACHE STRING "Version shown in Phantom Tracks launcher")
+# (a release build gets its number from its tag. Any other is a test of the next one: newer than the last release, so
+# the launcher does not offer that as an update, and older than the next, which it does offer)
+set(SUITE_VERSION "0.2.0-test" CACHE STRING "Version shown in Phantom Tracks launcher")
 set(SUITE_BUILD_LABEL "v${SUITE_VERSION} (${SUITE_GIT_COMMIT})")
 
 set(NTR_GAME_TITLE "Phantom Tracks")

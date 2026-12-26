@@ -1,7 +1,8 @@
 package com.ntrrecomp.engine;
 
 /** At sea (Phantom Hourglass), which on-screen buttons would cover the game's own: the Go / Stop lever, Route and Menu
- *  are at the picture's edges, so a wide picture puts them under A B X Y, Start and Select. Without Android's classes:
+ *  are at the picture's edges, so a wide picture puts them under A B X Y, Start and Select. With the game's own Hand
+ *  Setting on Left-handed the lever is at the left edge; Route and Menu stay. Without Android's classes:
  *  a unit test covers it. Pixels of the window; the game's places in the DS's pixels, from the picture's edges. */
 final class ShipButtons {
     private static final float LEVER_W = 40, LEVER_TOP = 66, LEVER_BOTTOM = 137;
@@ -17,10 +18,12 @@ final class ShipButtons {
      * @param top    the picture's top edge
      * @param width  the picture's width
      * @param scale  the window's pixels to one of the DS's
+     * @param leverLeft  the lever is at the left edge
      */
-    static boolean covers(float x, float y, float reach, float left, float top, float width, float scale) {
-        final float right = left + width;
-        return touches(x, y, reach, right - LEVER_W * scale, top + LEVER_TOP * scale, right, top + LEVER_BOTTOM * scale)
+    static boolean covers(float x, float y, float reach, float left, float top, float width, float scale,
+                          boolean leverLeft) {
+        final float right = left + width, lever = leverLeft ? left : right - LEVER_W * scale;
+        return touches(x, y, reach, lever, top + LEVER_TOP * scale, lever + LEVER_W * scale, top + LEVER_BOTTOM * scale)
                 || touches(x, y, reach, right - ROUTE_W * scale, top + ROUTE_TOP * scale, right, top + HEIGHT * scale)
                 || touches(x, y, reach, left, top + MENU_TOP * scale, left + MENU_W * scale, top + HEIGHT * scale);
     }

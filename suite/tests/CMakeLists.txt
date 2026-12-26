@@ -84,6 +84,11 @@ add_executable(test_suite_paths ${NTR_ENGINE_DIR}/tests/test_suite_paths.cpp)
 target_include_directories(test_suite_paths PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME suite_paths COMMAND test_suite_paths)
 
+# The folder the clang build works in (frontend/src/build_folder.hpp, header only): one left behind by another version.
+add_executable(test_build_folder ${NTR_ENGINE_DIR}/tests/test_build_folder.cpp)
+target_include_directories(test_build_folder PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME build_folder COMMAND test_build_folder)
+
 # The game build's object cache (frontend/src/obj_cache.hpp), with TinyCC compiling for real.
 add_executable(test_obj_cache ${NTR_ENGINE_DIR}/tests/test_obj_cache.cpp ${NTR_ENGINE_DIR}/third_party/tinycc/libtcc.c)
 set_source_files_properties(${NTR_ENGINE_DIR}/third_party/tinycc/libtcc.c TARGET_DIRECTORY test_obj_cache
@@ -191,6 +196,16 @@ add_executable(test_input_mode ${NTR_ENGINE_DIR}/tests/test_input_mode.cpp)
 target_include_directories(test_input_mode PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
 add_test(NAME input_mode COMMAND test_input_mode)
 
+add_executable(test_last_input ${NTR_ENGINE_DIR}/tests/test_last_input.cpp)
+target_include_directories(test_last_input PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME last_input COMMAND test_last_input)
+add_executable(test_vehicle_hints ${NTR_ENGINE_DIR}/tests/test_vehicle_hints.cpp)
+target_include_directories(test_vehicle_hints PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME vehicle_hints COMMAND test_vehicle_hints)
+add_executable(test_mouse_cursor ${NTR_ENGINE_DIR}/tests/test_mouse_cursor.cpp)
+target_include_directories(test_mouse_cursor PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME mouse_cursor COMMAND test_mouse_cursor)
+
 # Phase 0 remaster foundation (engine/remaster): null backends, CapturedScene reuse, RomBakePipeline versioning.
 # Zero melonDS dependency.
 add_executable(test_remaster_phase0 ${NTR_ENGINE_DIR}/tests/test_remaster_phase0.cpp)
@@ -200,7 +215,7 @@ add_test(NAME remaster_phase0 COMMAND test_remaster_phase0)
 # Phase 1 remaster stack: 3-stage Painted (Kuwahara) upscaler, multi-threaded bake, Camera Suite.
 # Zero melonDS dependency.
 add_executable(test_remaster_phase1 ${NTR_ENGINE_DIR}/tests/test_remaster_phase1.cpp)
-target_include_directories(test_remaster_phase1 PRIVATE ${NTR_REPO_DIR}/games/ph/frontend/src ${NTR_REPO_DIR}/games/st/frontend/src)
+target_include_directories(test_remaster_phase1 PRIVATE ${NTR_REPO_DIR}/games/ph/frontend/src ${NTR_REPO_DIR}/games/st/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
 target_link_libraries(test_remaster_phase1 PRIVATE ntr_remaster)
 add_test(NAME remaster_phase1 COMMAND test_remaster_phase1)
 

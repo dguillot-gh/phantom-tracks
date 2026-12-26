@@ -19,6 +19,8 @@ struct AimHud {
     bool down = false;      // the pen is on the screen (the reticle drawn solid)
     bool lag = false;       // the pen catches up with where it is wanted (a faint mark there)
     float lag_x = 0, lag_y = 0;
+    bool far_on = false;    // the line goes on past the reticle to here, the mark drawn there (y above 0: over a top screen
+    float far_x = 0, far_y = 0;  // joined to this one)
     bool line = false;      // a dotted aim line from here to the reticle
     float line_x = 0, line_y = 0;
     bool ring = false;      // the item's reach around here
@@ -31,10 +33,14 @@ struct AimHud {
 
 // Button actions' pointer: a ring with a dot, dark edged, at (x, y) on the touch screen drawn at `bottom` (`extra`:
 // its wide pixels each side; x in -extra..255 + extra, DS pixels). At an edge it is drawn just inside the picture.
-void draw_reticle(GlPresenter& gl, const Rect& bottom, int extra, float x, float y);
+// `within`: kept inside this instead (a view joined above it).
+void draw_reticle(GlPresenter& gl, const Rect& bottom, int extra, float x, float y, const Rect* within = nullptr);
 // Vehicle cannon crosshair: distinct from draw_reticle's stylus ring (four outer ticks around an open centre, warm
 // amber over a dark outline) at (x, y) on the touch screen drawn at `bottom` (`extra` as above).
 void draw_cannon_reticle(GlPresenter& gl, const Rect& bottom, int extra, float x, float y);
+// What Link is locked on to: four corners round its middle (x, y) and an arrow over its head (tx, ty), `extra` as above;
+// `beat` 0 to 1 moves the arrow.
+void draw_lock_mark(GlPresenter& gl, const Rect& bottom, int extra, float x, float y, float tx, float ty, float beat);
 // The item-aware aiming's marks (above), on the touch screen drawn at `bottom` (`extra` as above).
 void draw_aim_hud(GlPresenter& gl, const Rect& bottom, int extra, const AimHud& hud);
 

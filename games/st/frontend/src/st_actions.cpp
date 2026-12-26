@@ -51,19 +51,27 @@ Screen screen_of(const uint32_t* loaded, int count, bool flute_running) {
     return s;
 }
 
-Pointer::Touch Flute::step(uint32_t held, float stick_x) {
+Pointer::Touch Flute::step(uint32_t held, float stick_x, bool other) {
     Pointer::Touch t;
+    if (other) {
+        dragging_ = false;
+        return t;
+    }
     // The way: the D-pad's, else the stick's (pushed past a third); speed 2 pixels a frame, the stick up to 4.
     float dx = 0;
     if ((held & ntr::KeyRight) && !(held & ntr::KeyLeft)) dx = -2.0f;
     else if ((held & ntr::KeyLeft) && !(held & ntr::KeyRight)) dx = 2.0f;
     else if (std::fabs(stick_x) > 0.33f) dx = -4.0f * stick_x;
     if (dx == 0) {
-        dragging_ = false;
-        return t;
+        if (!dragging_ || --rest_ <= 0) {
+            dragging_ = false;
+            return t;
+        }
+    } else {
+        if (!dragging_) dragging_ = true, x_ = 128.0f;  // (from the middle, where the flute is: room both ways)
+        else x_ = std::clamp(x_ + dx, 8.0f, 247.0f);
+        rest_ = kRest;
     }
-    if (!dragging_) dragging_ = true, x_ = 128.0f;  // (each drag from the middle: room both ways)
-    else x_ = std::clamp(x_ + dx, 8.0f, 247.0f);
     t.on = true, t.x = int(std::lround(x_)), t.y = kY;
     return t;
 }

@@ -43,6 +43,7 @@ KNOWN_ROM_SHA1 = {
     "2e61c66d449c64e4d79a4b8694712803f45878c1",  # Phantom Hourglass (USA), D-pad patch (PT-BR)
     "8915d99da2dd99bd2c05bc7a79fd2660a5e8ce5e",  # Phantom Hourglass (USA), Button controls patch
     "02be55db55cf254bd064d2b3eb368b92a5b4156d",  # Phantom Hourglass (Europe)
+    "54741ac9ee867ec5022196d09e21d1ead8ccdadb",  # Phantom Hourglass (Europe), Wii U Virtual Console
     "8e3bbda6056c47f06fecf1a06d9f144a19283d88",  # Phantom Hourglass (Europe), D-pad patch
     "1f0921b5e99db9d92d24710f1b004e4f3c997b73",  # Spirit Tracks (USA, Australia)
     "6a63d88702c34da626e273dfca4931d52ac4551b",  # Spirit Tracks (USA), D-pad patch v0.9c

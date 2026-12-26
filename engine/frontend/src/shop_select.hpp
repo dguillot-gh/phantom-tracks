@@ -82,6 +82,7 @@ public:
         }
         if (wares_.empty()) {
             stick_dir_ = 0;
+            swallow_ &= ~kMove;  // (a direction held as the shop closes walks Link at once; A waits to be let go)
             o.keys = swallow_;
             return o;
         }
@@ -143,21 +144,26 @@ public:
 
     // The next one from `from` in a direction on the screen: (dx, 0) the nearest across that way (the next to the
     // right or left, however high), (0, dy) the nearest up or down that way, a step across counting half as much.
+    // Across goes from ware to ware and passes the buttons by: Quit stands right under the middle ware of the back row,
+    // and would be taken for it every time (Down goes to Quit). From a button: another button first, else a ware.
     // None that way: `from`.
     static int next(const std::vector<ShopWare>& wares, int from, int dx, int dy) {
         constexpr float kSame = 2.0f;  // (closer than this along the way asked: not that way)
         const ChoiceBox& a = wares[size_t(from)].box;
         int best = from;
         float best_score = 1e30f;
+        bool best_alike = false;  // (across: a ware from a ware, a button from a button)
         for (size_t j = 0; j < wares.size(); j++) {
             if (int(j) == from) continue;
             const float ox = wares[j].box.cx() - a.cx(), oy = wares[j].box.cy() - a.cy();
             const float along = dx != 0 ? ox * float(dx) : oy * float(dy);
             const float across = dx != 0 ? std::fabs(oy) : std::fabs(ox);
             if (along < kSame) continue;
+            const bool alike = dx == 0 || wares[j].flat == wares[size_t(from)].flat;
+            if (!alike && (best_alike || !wares[size_t(from)].flat)) continue;
             // (across: the next one over that way, whatever its height; up / down: the nearest that way)
             const float score = dx != 0 ? along + across * 0.01f : along + across * 0.5f;
-            if (score < best_score) best_score = score, best = int(j);
+            if (score < best_score || (alike && !best_alike)) best_score = score, best = int(j), best_alike = alike;
         }
         return best;
     }
@@ -220,6 +226,31 @@ private:
     uint32_t swallow_ = 0;
 };
 
+// The order of the Single layout's list of wares (single_draw.hpp): left to right on the counter, as they stood at rest.
+// A ware held up is off its place, and by where it is now it could change places in the list (the ship parts of PH's
+// Beedle went to the end). Rows: anything with an id and a box.
+class WareOrder {
+public:
+    // `rest`: the player is choosing, none held up. A ware not seen at rest: all by where they are now.
+    template <class Row>
+    void sort(std::vector<Row>& rows, bool rest) {
+        std::stable_sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) { return a.box.x0 < b.box.x0; });
+        if (rest) {
+            ids_.clear();
+            for (const Row& r : rows) ids_.push_back(r.id);
+            return;
+        }
+        const auto place = [this](const Row& r) { return std::find(ids_.begin(), ids_.end(), r.id); };
+        for (const Row& r : rows)
+            if (place(r) == ids_.end()) return;
+        std::stable_sort(rows.begin(), rows.end(), [&](const Row& a, const Row& b) { return place(a) < place(b); });
+    }
+    void reset() { ids_.clear(); }
+
+private:
+    std::vector<uint32_t> ids_;
+};
+
 // The wares' pictures (the Single layout's shop page, single_draw.hpp): when to keep a picture of the counter, and where
 // each ware is in it. The counter is kept at rest - the player choosing, none held up - and the wares' pictures are cut
 // from that one: while a ware is held up to look at, or the camera moves, the same places on the screen show it, not them.
@@ -232,16 +263,9 @@ public:
     struct Ware {
         uint32_t id = 0;  // the game's actor
         int item = -1;
-        ChoiceBox box;    // where the game takes a touch on it, on the picture (DS pixels; unsqueezed, below)
+        ChoiceBox box;    // where the game takes a touch on it (DS pixels), widescreen or not: the wide sides are added
+                          // by the renderer, and the picture kept is the DS's own middle
     };
-
-    // In widescreen the game's camera squeezes the 3D's 256 + 2 * extra pixels across into the DS's 256: where a touch
-    // box on the 3D is on the picture.
-    static ChoiceBox unsqueezed(ChoiceBox b, int extra) {
-        const float k = (256.0f + 2.0f * float(extra)) / 256.0f;
-        b.x0 = 128.0f + (b.x0 - 128.0f) * k, b.x1 = 128.0f + (b.x1 - 128.0f) * k;
-        return b;
-    }
 
     // One game frame. `resting`: the counter is at rest, `wares` as they are on it; `have`: the kept picture is there.
     // True: keep the screen as it is now (once they are still, then every kAgain frames: the fade over, one sold).

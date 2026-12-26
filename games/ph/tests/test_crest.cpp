@@ -1,5 +1,5 @@
 // The crest door's automatic lid (frontend/src/ph_crest.hpp): fired once when a sea chart is opened in that room,
-// never for the Sea Chart's overview, the floor map, another room or another course. The RAM values are those of save states taken there.
+// never for the Sea Chart's overview, the floor map, another room or another course. The RAM values are those read there in play.
 #include <cstdint>
 #include <cstdio>
 #include <map>
@@ -19,70 +19,81 @@ namespace {
 
 using ph::crest::Seen;
 
-// The screens of the save states, at the crest door (course 37, map 8).
-Seen playing() { return {37, 8, 0x20006u, 0}; }
-Seen floor_map() { return {37, 8, 0x20009u, 0}; }
-Seen overview() { return {37, 8, 0x20009u, 1}; }   // the Sea Chart's four quadrants: closing here stamps nothing
-Seen sea_chart() { return {37, 8, 0x20009u, 2}; }  // the Southwestern chart opened from it
-Seen island() { return {37, 8, 0x20009u, 0}; }     // an island's map
+// The screens at the crest door (course 37, map 8), as read there in play.
+Seen playing() { return {37, 8, 0x20006u, 1}; }
+Seen tablet() { return {37, 8, 0x20006u, 55}; }   // the crest's picture on the touch screen
+Seen opening() { return {37, 8, 0x20009u, 2}; }   // a map coming down (the floor map, or the Sea Chart)
+Seen settling() { return {37, 8, 0x20009u, 3}; }  // either of the two maps, about to open
+Seen floor_map() { return {37, 8, 0x20009u, 4}; }
+Seen overview() { return {37, 8, 0x20009u, 44}; }  // the Sea Chart's four quadrants: closing here stamps nothing
+Seen zooming() { return {37, 8, 0x20009u, 45}; }
+Seen sea_chart() { return {37, 8, 0x20009u, 4}; }  // the chart opened from it (the floor map's own mode)
+Seen zoom_out() { return {37, 8, 0x20009u, 46}; }
 
-void test_only_the_sea_chart_at_the_door() {
-    CHECK(!ph::crest::chart_at_crest(playing()));
-    CHECK(!ph::crest::chart_at_crest(floor_map()));
-    CHECK(!ph::crest::chart_at_crest(overview()));
-    CHECK(!ph::crest::chart_at_crest(island()));
-    CHECK(ph::crest::chart_at_crest(sea_chart()));
-    Seen other_floor = sea_chart();
-    other_floor.map = 6;
-    CHECK(!ph::crest::chart_at_crest(other_floor));
-    Seen other_course = sea_chart();
-    other_course.course = 0;  // (the sea)
-    CHECK(!ph::crest::chart_at_crest(other_course));
-    Seen stray_view = playing();
-    stray_view.chart_view = 2;  // (the value without a map screen: not the chart)
-    CHECK(!ph::crest::chart_at_crest(stray_view));
+// How many times the lid closes over `frames` frames of `s`.
+int fires(ph::crest::AutoLid& lid, const Seen& s, int frames) {
+    int n = 0;
+    for (int i = 0; i < frames; i++) n += lid.step(s);
+    return n;
 }
 
-void test_fires_once_per_opening() {
+void test_both_ways_to_the_chart() {
+    for (const Seen& from : {tablet(), playing()}) {  // (the tablet's own Sea Chart button; the menu bar's)
+        ph::crest::AutoLid lid;
+        CHECK(fires(lid, from, 200) == 0);
+        CHECK(fires(lid, opening(), 40) == 0);
+        CHECK(fires(lid, overview(), 300) == 0);  // the overview: not yet
+        CHECK(fires(lid, zooming(), 37) == 0);
+        CHECK(fires(lid, settling(), 10) == 0);
+        CHECK(fires(lid, sea_chart(), ph::crest::kSettleFrames - 1) == 0);
+        CHECK(lid.step(sea_chart()));                  // fully in view: the lid
+        CHECK(fires(lid, sea_chart(), 1000) == 0);     // (asleep and after: still up, not again)
+        CHECK(fires(lid, zoom_out(), 40) == 0);
+        CHECK(fires(lid, overview(), 100) == 0);
+        CHECK(fires(lid, zooming(), 40) == 0);
+        CHECK(fires(lid, sea_chart(), 100) == 1);      // another chart: again
+    }
+}
+
+void test_only_the_sea_chart_at_the_door() {
     ph::crest::AutoLid lid;
-    CHECK(!lid.step(playing()));
-    CHECK(!lid.step(floor_map()));
-    CHECK(!lid.step(overview()));   // the overview: not yet
-    for (int i = 1; i < ph::crest::kSettleFrames; i++) CHECK(!lid.step(sea_chart()));  // zooming in: not yet
-    CHECK(lid.step(sea_chart()));   // fully in view: the lid
-    for (int i = 0; i < 100; i++) CHECK(!lid.step(sea_chart()));  // (asleep and after: still up, not again)
-    CHECK(!lid.step(overview()));   // back to the overview (another quadrant was opened, say),
-    for (int i = 1; i < ph::crest::kSettleFrames; i++) CHECK(!lid.step(sea_chart()));
-    CHECK(lid.step(sea_chart()));   // a chart again: again
-    CHECK(!lid.step(playing()));
-    for (int i = 1; i < ph::crest::kSettleFrames; i++) CHECK(!lid.step(sea_chart()));
-    CHECK(!lid.step(overview()));   // gone before it settled (backed out mid-zoom): never
-    CHECK(!lid.step(sea_chart()));
+    CHECK(fires(lid, opening(), 40) == 0);
+    CHECK(fires(lid, settling(), 10) == 0);
+    CHECK(fires(lid, floor_map(), 500) == 0);  // the floor's own map: the same mode, but it never zoomed in
+    CHECK(fires(lid, zooming(), 40) == 0);     // backed out before it settled: never
+    CHECK(fires(lid, sea_chart(), 10) == 0);
+    CHECK(fires(lid, overview(), 200) == 0);
+    CHECK(fires(lid, zooming(), 40) == 0);     // gone back to play: forgotten
+    CHECK(fires(lid, playing(), 1) == 0);
+    CHECK(fires(lid, floor_map(), 500) == 0);
+    for (int other = 0; other < 2; other++) {  // another floor, another course (the sea)
+        Seen z = zooming(), c = sea_chart();
+        if (other) z.course = c.course = 0;
+        else z.map = c.map = 6;
+        CHECK(fires(lid, z, 40) == 0);
+        CHECK(fires(lid, c, 500) == 0);
+    }
 }
 
 void test_reads_only_at_the_door() {
-    std::map<uint32_t, uint32_t> ram = {{ph::crest::kGameScreen, 0x20009u},
-                                        {ph::crest::kChartViewUsa, 2},
-                                        {ph::crest::kChartViewEur, 0}};
+    std::map<uint32_t, uint32_t> ram = {{ph::crest::kGameScreen, 0x20009u}, {ph::crest::kTouchMode, 45}};
     int reads = 0;
     auto peek = [&](uint32_t a) {
         reads++;
         return ram[a];
     };
-    Seen s = ph::crest::read(peek, 37, 8, false);
-    CHECK(ph::crest::chart_at_crest(s));
-    s = ph::crest::read(peek, 37, 8, true);  // Europe: its own slot (0 here)
-    CHECK(!ph::crest::chart_at_crest(s));
+    Seen s = ph::crest::read(peek, 37, 8);
+    CHECK(ph::crest::map_at_crest(s) && s.touch_mode == ph::crest::kZooming);
     reads = 0;
-    s = ph::crest::read(peek, 11, 0, false);  // elsewhere: nothing is read
-    CHECK(reads == 0 && !ph::crest::chart_at_crest(s));
+    s = ph::crest::read(peek, 11, 0);  // elsewhere: nothing is read
+    CHECK(reads == 0 && !ph::crest::map_at_crest(s));
 }
 
 }  // namespace
 
 int main() {
     test_only_the_sea_chart_at_the_door();
-    test_fires_once_per_opening();
+    test_both_ways_to_the_chart();
     test_reads_only_at_the_door();
     if (failures) {
         std::fprintf(stderr, "%d failure(s)\n", failures);

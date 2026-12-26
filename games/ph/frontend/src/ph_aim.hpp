@@ -35,6 +35,9 @@ constexpr ntr::AimProfile profile_of(int item) {
 ntr::AimCtx context(const std::function<uint32_t(uint32_t)>& peek32, uint32_t held, bool link_free);
 // The last frame given to context(): the game has the item in use (its button on the touch screen too, not only L / R).
 bool using_item();
+// The Shooting Range (Molida, course 12, map 11) lends Link a bow and keeps it in his hands, whatever item he has
+// equipped: it is aimed at once, as if L or R were held.
+bool range_bow(int course, int map, const std::function<uint32_t(uint32_t)>& peek32);
 // The bow is out now, his own or one lent to him (the Shooting Range's).
 bool bow_in_hand(const std::function<uint32_t(uint32_t)>& peek32);
 // The last context built: hold the pen up. Its Path seed (the anchor) is older than the hooks' cadence at

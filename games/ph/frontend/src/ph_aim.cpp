@@ -36,6 +36,7 @@ ntr::AimCtx context(const std::function<uint32_t(uint32_t)>& peek32, uint32_t he
     ntr::AimCtx c;
     const uint32_t im = peek32(kItemManager);
     c.item = guest(im) ? int(int32_t(peek32(im + kEquippedItem))) : -1;
+    if (guest(im) && peek32(im + kItemOut) == uint32_t(kBow)) c.item = kBow;  // (lent: the Shooting Range)
     const uint32_t pc = peek32(kPlayerControl);
     g_using = guest(pc) ? int((peek32(pc + (kUsingEquipItem & ~3u)) >> (8 * (kUsingEquipItem & 3))) & 0xFF) : -1;
     c.item_out = link_free && (held & (ntr::KeyL | ntr::KeyR));
@@ -47,16 +48,15 @@ ntr::AimCtx context(const std::function<uint32_t(uint32_t)>& peek32, uint32_t he
     // (where the game measures an aim from: the screen's middle, the plan's lead - compare with Link in the debug line)
     c.origin_x = 128, c.origin_y = 96;
     if (!ph::padhooks::link_facing(c.facing_x, c.facing_y)) c.facing_x = 0, c.facing_y = -1;
-    // The temple's hall: L and R are the floor picker's (ph_temple.hpp).
     if (!c.item_out) g_out_was = false, g_seed_wait = 0, g_seed_settled = true;
-    if (!c.item_out || !ph::temple::picker_text().empty()) {
+    if (!c.item_out) {
         g_seed_hold = false;
         return c;
     }
     c.profile = profile_of(c.item);
     switch (c.item) {
         case kBow: c.radius_px = 48, c.range_px = 96, c.stand = true; break;
-        case kBombBag: c.radius_px = 24, c.range_px = 72, c.throws = true; break;
+        case kBombBag: c.radius_px = 24, c.range_px = ntr::AimCtx::kWholeScreen, c.throws = true; break;
         case kBoomerang: c.range_px = 128; break;
         case kBombchuBag: c.range_px = 128, c.max_step = 4; break;  // (its path: points 1 unit apart at least)
         case kGrapplingHook: c.range_px = 96; break;
@@ -92,6 +92,10 @@ ntr::AimCtx context(const std::function<uint32_t(uint32_t)>& peek32, uint32_t he
 }
 
 bool using_item() { return g_using > 0; }
+
+bool range_bow(int course, int map, const std::function<uint32_t(uint32_t)>& peek32) {
+    return course == 12 && map == 11 && peek32 && bow_in_hand(peek32);
+}
 
 bool seed_hold() { return g_seed_hold; }
 

@@ -90,7 +90,7 @@ const char* item_name(int item);
 const char* item_text(int item);  // a line or two about it ("\n" between lines)
 
 // What the menu asks of the game: nothing, its close, an item in hand, or one of the game's own screens.
-enum class Action : int { None, Close, Equip, DrinkPotion, OpenMap, OpenChart, OpenSlate, OpenSave, AskQuit, Travel };
+enum class Action : int { None, Close, Equip, DrinkPotion, OpenCollection, OpenMap, OpenChart, OpenSlate, Salvage, Fish, OpenSave, AskQuit, Travel };
 
 // Canvas geometry (640 x 360 DS pixels): shared by the drawing and the taps.
 struct Box {
@@ -100,9 +100,18 @@ struct Box {
 constexpr int kCanvasW = 640, kCanvasH = 360;
 Box tab_box(int tab);
 Box slot_box(int slot);         // Items: slot's gold frame
-Box button_box(Tab tab, int i);  // a tab's buttons (Map: 0 open; Sea Chart: 0 chart, 1 slate; Saves: 0 save, 1 quit)
+// A tab's buttons. Collection: 0 the game's own (where a spirit is chosen); Map: 0 open; Sea Chart: 0 chart, 1 slate, and at
+// sea 2 salvage, 3 fish (button_shown); Saves: 0 save, 1 quit.
+Box button_box(Tab tab, int i);
 Box back_box();                  // the red back arrow, bottom left
 int buttons_on(Tab tab);         // how many buttons the tab has
+// Salvage and Fish are there as on the game's own bar: at sea, once the ship has the arm and Link the rod.
+bool button_shown(Tab tab, int i, const Inventory& inv, bool at_sea);
+// Where the game's own Menu bar has the button for `a` (DS pixels, ph_menus.hpp; the same left-handed); x -1: none.
+struct BarSpot {
+    int x = -1, y = 0;
+};
+BarSpot bar_spot(Action a, bool at_sea);
 
 // The window and the canvas: the canvas `scale` times its size, its top left at (x, y) window pixels. A whole number
 // of times from 2x up (the game's pixels sharp); below that, as large as fits (a small window).
@@ -150,7 +159,7 @@ private:
     std::array<int, size_t(Tab::Count)> cursor_{};
     int repeat_ = 0, held_dir_ = 0;
     ntr::travel::View travel_;
-    void move(int dir, bool at_sea);
+    void move(int dir, const Inventory& inv, bool at_sea);
 };
 
 }  // namespace ph::adventure

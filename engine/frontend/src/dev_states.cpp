@@ -203,6 +203,7 @@ bool delete_dev_state(const fs::path& state_file) {
     fs::remove(state_file, ec);
     fs::remove(beside(state_file, ".json"), ec);
     fs::remove(beside(state_file, ".png"), ec);
+    fs::remove(beside(state_file, ".hdtext"), ec);
     return !fs::exists(state_file, ec);
 }
 

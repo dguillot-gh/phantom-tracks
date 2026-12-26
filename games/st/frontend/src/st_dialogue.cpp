@@ -39,6 +39,7 @@ uint32_t g_gen = 0;
 std::atomic<bool> g_on{false};
 std::atomic<bool> g_reset{false};
 std::atomic<bool> g_log{false};
+std::atomic<uint32_t> g_last{~0u};  // the message looked up last: group << 16 | message
 
 // The game thread's own: the rules, and the rewritten messages made (0: the rules changed nothing for those controls).
 std::vector<bmg::Rule> g_rules;
@@ -131,6 +132,7 @@ void lookup(NtrCpu* c, uint32_t record, int msg) {
     const uint32_t n = ntr_rd16(c, inf + 8), esz = ntr_rd16(c, inf + 10);
     const int group = int(ntr_rd16(c, inf + 0x0C));
     if (esz < 4 || n > 4000 || msg < 0 || uint32_t(msg) >= n) return;
+    g_last.store(uint32_t(group) << 16 | uint32_t(msg), std::memory_order_relaxed);
     const bool log = g_log.load(std::memory_order_relaxed);
     if (!log && !g_on.load(std::memory_order_relaxed)) {
         if (g_made.empty()) return;  // (off, and nothing was ever pointed at a copy)
@@ -211,7 +213,13 @@ void set_controls(bmg::Scheme scheme, const std::map<std::string, std::string>& 
     for (auto& [k, v] : g_names) v = ntr::icons::spaced(v);  // (room for a button's icon: button_icons.hpp)
 }
 
-void reset() { g_reset.store(true); }
+void reset() { g_reset.store(true), g_last.store(~0u); }
+
+bool may_lose_a_file() {
+    const uint32_t last = g_last.load(std::memory_order_relaxed);
+    const char* name = last == ~0u ? nullptr : group_name(int(last >> 16));
+    return name && loses_a_file(name, int(last & 0xFFFF));
+}
 
 void set_page_log(bool on) { g_log.store(on); }
 

@@ -122,22 +122,39 @@ void actor_targets(const Mem& m, float up, const char* verb, Target* out, int& n
     const uint32_t t = m.r32(mgr), e = m.r32(mgr + 4);
     for (uint32_t q = t; in_ram(q) && q < e && q < t + 4 * kTableMax && n < kMaxTargets; q += 4) {
         const uint32_t a = m.r32(q), pr = in_ram(a) ? m.r32(a + 0x90) : 0;
-        if (!in_ram(pr) || (m.r32(a + 0x58) & 3) != 3 || !pick(m.r32(pr + 0x20))) continue;
+        if (!in_ram(pr) || (m.r32(a + 0x58) & 3) != 3 || !pick(m.r32(pr + 0x20), a)) continue;
         out[n++] = {q12(m.r32(a + 4)), q12(m.r32(a + 8)) + up, q12(m.r32(a + 12)), verb};
     }
 }
-bool phantom_id(uint32_t id) {
+bool phantom_id(uint32_t id, uint32_t) {
     return id == fcc('P', 'H', 'T', 'M') || id == fcc('P', 'M', 'T', 'B') || id == fcc('P', 'M', 'T', 'C') ||
            id == fcc('P', 'M', 'T', 'D');
 }
+constexpr uint32_t kBigKey = fcc('K', 'E', 'Y', 'T');
 }  // namespace
+
+bool carries_key(const Mem& m) {
+    float x, y, z;
+    if (!her_world(m, x, y, z)) return false;
+    Target t[kMaxTargets];
+    int n = 0;
+    actor_targets(m, 0, nullptr, t, n, [&m](uint32_t id, uint32_t a) { return id == kBigKey && (m.r32(a + 0x58) & 0x100); });
+    return n && std::hypot(t[0].x - x, t[0].z - z) < 1.0f && t[0].y > y + 0.3f;  // (+0x58 0x100: carried, over her head)
+}
 
 int line_targets(const Mem& m, uint32_t k, Target* out, const char** verb) {
     int n = 0;
     *verb = nullptr;
     const bool in = k != 0 || in_phantom(m);
+    if (in && carries_key(m)) {  // (the big key in her hands: its door, and nothing else)
+        map_targets(m, fcc('D', 'R', 'T', 'K'), 0.4f, "Place", out, n, [&m](uint32_t a) {
+            return int16_t(m.r16(a + 0x16)) == 0 && (m.r16(a + 0x1C) & 1);
+        });
+        if (n) *verb = out[0].verb;
+        return n;
+    }
     if (k == fcc('P', 'M', 'T', 'C')) {  // a Warp Phantom: its eyes
-        actor_targets(m, 0.5f, "Warp", out, n, [](uint32_t id) { return id == fcc('P', 'H', 'E', 'Y'); });
+        actor_targets(m, 0.5f, "Warp", out, n, [](uint32_t id, uint32_t) { return id == fcc('P', 'H', 'E', 'Y'); });
     } else if (k == fcc('P', 'M', 'T', 'B')) {  // a Torch Phantom: unlit torches
         map_targets(m, fcc('S', 'K', 'D', 'I'), 0.6f, "Light", out, n, [&m](uint32_t a) {
             return int16_t(m.r16(a + 0x16)) != 1 && (m.r16(a + 0x1C) & 1);
@@ -153,6 +170,8 @@ int line_targets(const Mem& m, uint32_t k, Target* out, const char** verb) {
         });
     if (in && k != fcc('P', 'M', 'T', 'D'))  // the other Phantoms (the one she is in is not shown)
         actor_targets(m, 1.0f, "Talk", out, n, phantom_id);
+    if (in)  // the Tower's big key
+        actor_targets(m, 0.5f, "Lift", out, n, [&m](uint32_t id, uint32_t a) { return id == kBigKey && !(m.r32(a + 0x58) & 0x100); });
     if (n) *verb = out[0].verb;
     return n;
 }
@@ -201,6 +220,14 @@ Icons find_icons(const std::vector<ntr::ObjRect>& objs) {
     out.call = out.view && nc && c.x0 >= -4 && c.x1 - c.x0 >= 20 && c.y1 - c.y0 >= 12;
     if (out.view) out.view_box = v, out.call_box = c, out.on_her = face == ring;
     return out;
+}
+
+bool covers_icons(const Box& text) { return text.x1 - text.x0 >= 160.0f && text.y1 > 112.0f; }
+
+bool icon_sprite(const ntr::ObjRect& o) {
+    if (o.x1 > 64 || o.y0 < 112) return false;
+    const int tile = o.a2 & 0x3FF;
+    return tile == 0x133 || (tile >= 0x170 && tile <= 0x17F) || (tile >= 0x1A3 && tile <= 0x1B6);  // the face, Call, the ring
 }
 
 Steer& steer() {
@@ -383,6 +410,7 @@ Out Controller::frame(const Mem& m, const In& in, ntr::TouchSeq& seq) {
     };
     if (!in.on) {  // (not a field now: her mode is kept through a message or a menu)
         icons_ = {}, s.push = false, s.drawing = false, pen_.on = false;
+        if (!in.key) hold_ = 0, called_ = false;  // (a press let go meanwhile is over: the next one starts afresh)
         return finish();
     }
     if (in.icons.view) icons_ = in.icons;

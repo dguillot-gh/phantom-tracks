@@ -5,6 +5,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 #include <utility>
@@ -180,6 +181,10 @@ public:
     // The save state asked for with Runtime::request_save_state (empty: the game gave no moment to take it, see
     // there). Called on the game thread.
     virtual void on_state_saved(std::vector<uint8_t> state) {}
+    // Asked as a state is taken: may its packing (a good 10 ms) be done later, on another thread? Then on_state_taken gets
+    // it in place of on_state_saved; the call it is given packs it, once, on any thread, the game running on meanwhile.
+    virtual bool pack_state_later() { return false; }
+    virtual void on_state_taken(std::function<std::vector<uint8_t>()> pack) { on_state_saved(pack()); }
     // The state given to Runtime::request_load_state was loaded, or not (`error` says why; the game then goes on as
     // it was). Called on the game thread.
     virtual void on_state_loaded(bool ok, const std::string& error) {}
@@ -299,6 +304,12 @@ public:
     // Reads the ARM9's view of main RAM, DTCM or ITCM (a game hook in the frontend looking at the game's state),
     // without touching the bus: 0 elsewhere. From Host::on_frame.
     virtual uint32_t peek32(uint32_t address) const = 0;
+    // A halfword of the picture's own memory as the frame that ended had it: the 2D engines' registers that can be read and
+    // their layers' scroll, the palettes, video memory and the sprites (OAM). 0 elsewhere. From Host::on_frame.
+    virtual uint16_t video16(uint32_t address) const {
+        (void)address;
+        return 0;
+    }
     // Writes a word of main RAM (0x02000000-0x023FFFFF) or DTCM (0x027E0000-0x027E3FFF), aligned down to 4, between
     // frames, as a game hook in the frontend changing the game's state (where Phantom Hourglass's ship is). False, and
     // nothing written, elsewhere.
@@ -339,10 +350,16 @@ void set_render_timing(bool on);
 // Widescreen with the HUD at the sides: a cluster at a side edge half way down the touch screen goes to that edge too
 // (a vehicle's controls - Phantom Hourglass's Go / Stop lever; never on foot, where such sprites are the scene's).
 // From the game thread (Host::on_frame), which also draws.
-// `left_column`: the sprites in the left 48 columns too (fishing's gauge), `column_in` DS pixels in from the edge.
-void set_hud_edge_controls(bool on, bool left_column = false, int column_in = 0);
+// `columns` 1: the sprites in the left 48 columns too (fishing's gauge), `column_in` DS pixels in from the edge
+// (neither: all of the HUD's left side that far in). 2: those in the right 48 columns too, to the right edge (the gauge
+// in a left-handed save).
+void set_hud_edge_controls(bool on, int columns = 0, int column_in = 0);
 // A cutscene's black bars above and below are left out: the scene fills the screens. From the game thread too.
 void set_no_letterbox(bool on);
+// The pause screen's veil (every other row dark) as an even half shade (the GPU renderers). From the game thread too.
+void set_even_veil(bool on);
+// A bar as wide as the DS screen (the Items and Menu bars) spans the wide picture (wide_bar.hpp). From there too.
+void set_full_bars(bool on);
 bool mic_blow();
 // Play the embedded blow sample while held (separate from generated noise for shout interactions).
 void set_mic_sample(bool on);

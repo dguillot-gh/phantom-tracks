@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <string>
 
 namespace ntr {
 
@@ -58,6 +59,13 @@ inline const char* virtual_stylus_mode_name(VirtualStylusMode v) {
         case VirtualStylusMode::Always: return "Always";
     }
     return "Fallback";
+}
+
+// Whether buttons play what the game wants touched: a conversation's answers, a shop's wares, the menu bars, a held
+// block. `controls`: the Input mode setting (0 Auto, 1 Controller, 2 Touch). In Auto a keyboard's do as well as a
+// controller's; without either (a phone) the screen is touched.
+inline bool buttons_play(int controls, bool pad, bool keyboard) {
+    return controls == 1 || (controls == 0 && (pad || keyboard));
 }
 
 // What the game's host sees this frame.
@@ -138,6 +146,7 @@ struct PointerGate {
 
 struct PointerWant {
     bool needed = false, can_summon = false;
+    bool back_only = false;  // the setting keeps it away from a screen that needs it: B still taps the back arrow
 };
 
 inline PointerWant pointer_want(const InputModeSignals& s, const PointerGate& g, VirtualStylusMode setting) {
@@ -146,7 +155,45 @@ inline PointerWant pointer_want(const InputModeSignals& s, const PointerGate& g,
     PointerWant w;
     w.needed = g.pointer_on && p.allow_auto && (s.main_menu || (!g.scene && (held || s.item_unmapped)));
     w.can_summon = g.pointer_on && p.allow_summon && g.live && !g.right_stick_taken;
+    if (setting == VirtualStylusMode::Off && !s.main_menu && !s.item_unmapped)  // (no arrow there)
+        w.back_only = pointer_want(s, g, VirtualStylusMode::Fallback).needed;
     return w;
+}
+
+// The same with no controller (the pointer not in use): the keyboard alone. On the Collection's pages, which only a touch
+// works, and at Game Over, the pointer waits for the keyboard too - it is drawn once a direction is pressed (Pointer::visible), so a mouse
+// player never sees it - unless Virtual stylus is Off. Elsewhere B alone taps the back arrow.
+// `buttons`: they play here (buttons_play: not on a phone, nor with Input mode Touch); `arrow`: the screen has a back arrow; `collection`: it is one of
+// the Collection's, or Game Over.
+inline PointerWant keyboard_want(PointerWant w, bool pointer_on, bool buttons, VirtualStylusMode setting, bool arrow,
+                                 bool collection) {
+    if (pointer_on) return w;
+    if (collection && buttons && setting != VirtualStylusMode::Off) w.needed = true, w.back_only = false;
+    else w.back_only = w.back_only || arrow;
+    return w;
+}
+
+// The log's line for a B or map press while one of the game's own screens fills the touch screen: what it was taken for,
+// so that a player's log.txt shows why a controller is stuck there. One line a press, always on.
+struct ScreenPress {
+    bool b = false, map = false;  // which was pressed
+    int screen = 0;               // the game's number for the touch screen's mode
+    bool link_free = false, pad = false, pointer = false;  // Link may move; a controller is seen; the pointer is shown
+    int controls = 0, stylus = 0;  // the Controls setting (0 Auto, 1 Controller, 2 Touch) and Virtual stylus
+    bool finger = false;          // the player's own finger or mouse button is down
+    bool tap = false;             // the press became a tap at (x, y)
+    int x = 0, y = 0;
+};
+
+inline std::string screen_press_line(const ScreenPress& p) {
+    std::string s = std::string("screen: ") + (p.b ? "B" : "the map button") + " on touch screen " + std::to_string(p.screen);
+    s += p.tap ? ": tap at " + std::to_string(p.x) + "," + std::to_string(p.y)
+         : p.finger ? ": not used, a finger or the mouse is down"
+                    : ": left to the game";
+    s += std::string(" (controller ") + (p.pad ? "seen" : "not seen") + ", Controls " +
+         (p.controls == 1 ? "Controller" : p.controls == 2 ? "Touch" : "Auto") + ", Virtual stylus " + std::to_string(p.stylus) +
+         ", pointer " + (p.pointer ? "shown" : "hidden") + ", Link " + (p.link_free ? "free" : "held") + ")";
+    return s;
 }
 
 }  // namespace ntr

@@ -39,10 +39,23 @@ int parse_course(const std::string& text);
 void frame(const std::function<uint32_t(uint32_t)>& peek32);
 int current_course();  // -1: none (title, file select)
 int current_map();     // the room
+// The mini-games drawn as one view over both screens: the Whip Race (f_forest3) and the Pirate Hideout.
+constexpr bool joined_minigame(int course) { return course == 56 || course == 59; }
+// A touch on its upper screen (y below 0): the point on the touch screen the same way from Link, so that a finger on a
+// pirate aims at him as one near Link does.
+inline void joined_touch(float& x, float& y, float link_x, float link_y) {
+    constexpr float kTop = 8;
+    if (y >= kTop || link_y <= kTop) return;
+    x = link_x + (x - link_x) * (link_y - kTop) / (link_y - y), y = kTop;
+}
 // A mini-game's own scene: during its round the game has no Menu button up, and the quick wheel and the Adventure menu stay
 // closed too.
 // The Goron Target Range (t_minigame), the Whip Race (f_forest3) and the Pirate Hideout (f_ajito2).
 constexpr bool minigame(int course) { return course == 14 || course == 56 || course == 59; }
+
+// How often the game has asked for another scene or room (a door, a map's edge).
+uint32_t exits_asked();
+void note_exit();  // (the scene-change hooks)
 
 // "scene 41 f_htown  room 0", or "scene: none".
 std::string where_text();

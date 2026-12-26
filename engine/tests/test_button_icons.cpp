@@ -65,8 +65,11 @@ static void keys() {
 
 static void lines() {
     CHECK(place_hint(true, false) == "Stick: move  L/R: size  A: done  B: cancel  Y: reset");
+    CHECK(place_hint(true, false, {"", "LB", "RB", "B", "A", "X"}) == "Stick: move  LB/RB: size  B: done  A: cancel  X: reset");
+    CHECK(shoulder_name(Family::Xbox, kPadLeftTrigger) == "LT" && shoulder_name(Family::PlayStation, kPadRightShoulder) == "R1" &&
+          shoulder_name(Family::Nintendo, kPadRightTrigger) == "ZR" && shoulder_name(Family::Xbox, kPadStart) == "Start");
     CHECK(place_hint(true, true) == place_hint(true, false));  // (no icon known: the names)
-    CHECK(place_hint(true, true, {"s", "l", "r", "a", "b", "y"}) == "s: move  lr: size  a: done  b: cancel  y: reset");
+    CHECK(place_hint(true, true, {"s", "l", "r", "a", "b", "y"}) == "s: move  l/r: size  a: done  b: cancel  y: reset");
     CHECK(place_hint(false, false) == "Arrows: move  -/=: size  Enter: done  Esc: cancel  R: reset");
     const std::string keys = place_hint(false, true);
     CHECK(starts_with_icon(keys) && keys.find("Arrows") == std::string::npos);

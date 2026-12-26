@@ -211,6 +211,9 @@ static void test_fishing() {
     CHECK(fishing_wide_extra(960, 720, true) == 128 && fishing_wide_extra(1280, 720, false) == 128);
     CHECK(fishing_wide_extra(1080, 2400, true) == 0 && fishing_wide_extra(5000, 720, true) == 352);
     CHECK(fishing_wide_extra(0, 0, true) == 0);
+    // One screen alone over the window (the salvage dive): no strip left at the sides, 21:9 and wider included.
+    CHECK(touch_wide_extra(1280, 720) == 43 && touch_wide_extra(960, 720) == 0 && touch_wide_extra(1280, 540) == 100);
+    CHECK(touch_wide_extra(1080, 2400) == 0 && touch_wide_extra(0, 0) == 0 && touch_wide_extra(9000, 720) == 176);
     // The gauge beside the phone's buttons: 195 of 2280 pixels at 810 across; none shown, or bars wider than they reach: 0.
     CHECK(gauge_inset(195, Rect{0, 540, 2280, 540}, 277) == 70 && gauge_inset(0, Rect{0, 540, 2280, 540}, 277) == 0);
     CHECK(gauge_inset(195, Rect{420, 540, 1440, 540}, 128) == 0 && gauge_inset(2000, Rect{0, 540, 2280, 540}, 277) == 100);
@@ -334,6 +337,25 @@ static void test_union() {
         ffcc_union_screen(b, &bx, &by);
         CHECK(std::fabs(ax - bx) < 1 && std::fabs(ay - by) < 1);
     }
+    {   // A turning camera: a third of the shared polygons (the sky's pieces, the boss) are elsewhere on the other list,
+        // all pulled one way; the fit still finds the camera of the rest.
+        UnionLists L;
+        for (int i = 0; i < 90; i++) {
+            std::array<int32_t, 4> v[3], m[3];
+            L.triangle(v);
+            for (int k = 0; k < 3; k++) {
+                ffcc_union_map(truth, v[k].data(), m[k].data());
+                if (i % 3 == 0) m[k][0] += m[k][3] / 8;
+            }
+            L.top.push_back(L.poly(2000 + i * 2, v, 3));
+            L.touch.push_back(L.poly(2000 + i * 2, m, 3));
+        }
+        double m[4][4];
+        std::memcpy(m, ident, sizeof m);
+        std::vector<unsigned char> only(L.top.size());
+        CHECK(ffcc_union_merge(L.touch.data(), int(L.touch.size()), L.top.data(), int(L.top.size()), m, only.data()) == 1);
+        CHECK(map_near(m, truth, 1e-2));
+    }
     {   // Two different shots (the touch screen's polygons nowhere near the fit): not one camera.
         UnionLists L;
         for (int i = 0; i < 30; i++) {
@@ -388,6 +410,38 @@ static void test_union() {
 // window (his place_one_camera), and the touch screen's HUD is over the window's height, touched where it has pixels.
 // The seam's shift (ffcc_union_shift_fit): the halves one camera, y moved by b w, a room's polygons all on one plane
 // (its floor: the 4x4 fit has no hold off it), a boss above it on the top list only.
+// The Shooting Range's targets: copies of one model, one of them in the touch screen's list, are told apart by place.
+static void test_union_copies() {
+    const double ident[4][4] = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}};
+    std::vector<std::array<int32_t, 4>> store;
+    store.reserve(64);
+    const auto target = [&](double x, double y, int clipped = 0, bool facing = false) {  // (its middle, in pixels)
+        FfccUPoly p{};
+        p.key = 77, p.nv = 4, p.clipped = clipped;
+        for (int k = 0; k < 4; k++) {
+            const double px = x + (k == 1 || k == 2 ? 5 : -5), py = y + (k >= 2 ? 5 : -5);
+            const int32_t w = facing || k < 2 ? 4096 : 4500;  // (leaning, as all but a picture turned to the camera is)
+            store.push_back({int32_t((px / 128 - 1) * w), int32_t((1 - py / 96) * w), 0, w});
+            p.pos[k] = store.back().data();
+        }
+        return p;
+    };
+    const auto added = [&](std::vector<FfccUPoly> touch, std::vector<FfccUPoly> top) {
+        std::vector<unsigned char> only(top.size(), 0);
+        ffcc_union_copies(touch.data(), int(touch.size()), top.data(), int(top.size()), ident, only.data());
+        return only;
+    };
+    using V = std::vector<unsigned char>;
+    CHECK((added({target(60, 90)}, {target(62, 90)}) == V{0}));                    // one, moved on a little: not twice
+    CHECK((added({target(60, 90)}, {target(100, 60)}) == V{1}));                   // another one, higher up
+    CHECK((added({target(60, 90)}, {target(60, 75)}) == V{1}));                    // ...in the next row, right above
+    CHECK((added({target(60, 90)}, {target(61, 90), target(100, 60)}) == V{0, 1}));
+    CHECK((added({target(60, 90)}, {target(60, 90), target(63, 90)}) == V{0, 1}));  // two on one: it stands for one only
+    CHECK((added({target(60, 90, 1)}, {target(100, 60)}) == V{0}));                // cut by the view: as before
+    CHECK((added({target(60, 90)}, {target(100, 60, 1)}) == V{0}));
+    CHECK((added({target(60, 90, 0, true)}, {target(100, 60, 0, true)}) == V{0}));  // the fairy, always turned to the camera
+}
+
 static void test_union_shift() {
     const double b = -0.9;
     const double truth[4][4] = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, b, 0, 1}};
@@ -500,6 +554,47 @@ static void test_wide() {
     CHECK(!hud.to_ds(10 * 4, 6 * 4, tx, ty));
 }
 
+// The joined halves of two-screen 3D, wide: a press lands on the HUD piece drawn there (Menu, the item, the hearts at the
+// picture's edges), whichever screen engine A drew last, and beside them on the scene under it.
+void joined_hud_touch() {
+    const HudMove menu{216, 172, 255, 191, 85}, menu_left{1, 172, 40, 191, -85}, item{220, 2, 254, 30, 85}, top{100, 10, 120, 20, 50};
+    const struct { float w, h; int extra; } shapes[] = {{1280, 720, 85}, {1920, 1080, 85}, {1720, 720, 144}, {1280, 720, 0}, {2400, 1080, 171}};
+    for (const auto& s : shapes)
+        for (const HudMove& m : {menu, menu_left, item}) {
+            const int dx = m.dx < 0 ? -s.extra : s.extra;
+            const HudMove own{m.x0, m.y0, m.x1, m.y1, dx};
+            const Views v = compute_views(s.w, s.h, Layout::Bottom, false, s.extra, 2);
+            TouchHudMoves hud;
+            hud.frame(true, 0, s.extra, &top, 1);
+            CHECK(hud.count == 0);  // (no picture of the touch screen yet: not the top one's moves)
+            for (int layer : {1, 0, 1, 0, 0}) {
+                hud.frame(true, layer, s.extra, layer == 1 ? &own : &top, 1);
+                CHECK(hud.count == (s.extra ? 1 : 0));
+                const bool moved = touch_hud_moved(2, s.extra, false);
+                const auto press = [&](int wx, int y, int& x, int& ty) {  // (a pixel of the wide picture as shown)
+                    const float px = v.bottom.x + (float(wx + s.extra) + 0.5f) * v.bottom.w / float(256 + 2 * s.extra);
+                    to_ds(v.bottom, s.extra, px, v.bottom.y + (float(y) + 0.5f) * v.bottom.h / 192.0f, x, ty,
+                          moved ? hud.moves.data() : nullptr, moved ? hud.count : 0);
+                };
+                int x = 0, y = 0;
+                const int cx = (m.x0 + m.x1) / 2, cy = (m.y0 + m.y1) / 2;
+                press(cx + (s.extra ? dx : 0), cy, x, y);
+                CHECK(std::abs(x - cx) <= 1 && std::abs(y - cy) <= 1);
+                press(128, 96, x, y);
+                CHECK(std::abs(x - 128) <= 1 && std::abs(y - 96) <= 1);
+            }
+        }
+    CHECK(touch_hud_moved(1, 85, false) && touch_hud_moved(1, 85, true) && touch_hud_moved(2, 85, false));
+    CHECK(!touch_hud_moved(2, 85, true) && !touch_hud_moved(0, 85, false) && !touch_hud_moved(1, 0, false));
+    TouchHudMoves one;  // (one screen of 3D: each frame's own, and none without the wide picture)
+    one.frame(false, 1, 85, &menu, 1);
+    CHECK(one.count == 1 && one.moves[0].dx == 85);
+    one.frame(true, 0, 85, &top, 1);
+    CHECK(one.count == 1 && one.moves[0].dx == 85);
+    one.frame(false, 1, 0, &menu, 1);
+    CHECK(one.count == 0);
+}
+
 // The one camera is for boss fights, in any Screen setting but Both; the union's fallback to the halves lasts until play
 // begins again (after a boss's opening cutscene) or the course changes.
 static void test_boss_fights() {
@@ -514,6 +609,13 @@ static void test_boss_fights() {
         CHECK(boss_course_st(c));
     for (const char* c : {"d_main", "battle01", "t_area0", "e3_boss", "b_", "f_hyral"}) CHECK(!boss_course_st(c));
     CHECK(!boss_course_st(nullptr));
+    // The halves wait for each other where that mends the join.
+    for (const char* c : {"b_last1", "b_last22", "b_last23", "b_sand", "d_main_w", "d_main_s", "d_main_a", "f_ajito2"})
+        CHECK(ntr::halves_wait_st(c));
+    CHECK(!ntr::halves_wait_st("f_forest3"));
+    CHECK(ntr::halves_wait_ph("boss_wind") && ntr::halves_wait_ph("sea_fishing"));
+    for (const char* c : {"boss_ghost", "boss_last1", "boss_flame", "boss_water", ""}) CHECK(!ntr::halves_wait_ph(c));
+    CHECK(!ntr::halves_wait_st(nullptr) && !ntr::halves_wait_ph(nullptr));
 
     // (setting, boss fight, dual 3D, GPU, Both, two displays, halves, wide > 4:3)
     CHECK(one_camera_on(true, true, true, true, false, false, false, true));   // Touch, Top or Single alike when > 4:3
@@ -635,7 +737,61 @@ static void test_boss_fights() {
     CHECK(ffcc_union_pick(0, 1, 4, 0, &have, fit, last) == nullptr);
 }
 
+// Single's framing (SeamFit) follows how high the top screen's picture reaches; ffcc_union_reach finds that.
+static void test_fit() {
+    const SeamView saved = seam_view();
+    seam_view() = SeamView{};
+    SeamFit fit;
+    CHECK(near(seam_view_now().s, 2.0f, 0.001f));
+    for (int i = 0; i < 400; i++) fit.frame(4.0f);  // (a tall boss: from -1 to 4.1)
+    CHECK(near(seam_view_now().s, 2.55f, 0.02f) && near(seam_view_now().cy, 1.55f, 0.02f));
+    fit.frame(1.0f);
+    CHECK(near(seam_view_now().s, 2.55f, 0.02f));  // (held: he is out of sight for a moment)
+    for (int i = 0; i < 1500; i++) fit.frame(0.5f);
+    CHECK(near(seam_view_now().s, 1.3f, 0.02f) && near(seam_view_now().cy, 0.3f, 0.02f));
+    for (int i = 0; i < 1500; i++) fit.frame(50.0f);
+    CHECK(near(seam_view_now().s, 3.5f, 0.02f));
+    // (the touch screen's bottom edge stays at the picture's bottom in every framing)
+    CHECK(near((-1.0f - seam_view_now().cy) / seam_view_now().s, -1.0f, 0.01f));
+    fit.reset();
+    CHECK(near(seam_view_now().s, 2.0f, 0.001f));
+    seam_view() = saved;
+
+    static int32_t at[8][3][4];
+    double id[4][4] = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}};
+    for (int i = 0; i < 8; i++) {
+        for (int k = 0; k < 3; k++) at[i][k][1] = i * 0x200, at[i][k][3] = 0x1000;
+    }
+    FfccUPoly list[8] = {};
+    for (int i = 0; i < 8; i++) {
+        list[i].nv = 3;
+        for (int k = 0; k < 3; k++) list[i].pos[k] = at[i][k];
+    }
+    float reach = 9.0f;
+    CHECK(!ffcc_union_reach(list, 2, id, 1.0, 0.0, &reach) && reach == 9.0f);  // (too few to tell)
+    CHECK(ffcc_union_reach(list, 8, id, 1.0, 0.0, &reach) && near(reach, 0.875f, 0.001f));
+    id[1][1] = 1000.0;  // (a cut's frame, its halves from two shots: no height to frame)
+    CHECK(!ffcc_union_reach(list, 8, id, 1.0, 0.0, &reach) && near(reach, 0.875f, 0.001f));
+}
+
+// A cutscene that fitted once stays one camera through cuts that do not fit.
+static void test_latch_stay() {
+    UnionLatch l;
+    int bad = 0;
+    CHECK(!l.update("boss_wind", false, 1, bad, true));
+    bad = 9;
+    CHECK(!l.update("boss_wind", false, 0, bad, true) && bad == 0);
+    bad = 9;
+    CHECK(l.update("boss_wind", false, 0, bad, false));
+    CHECK(single_one_camera_ph("boss_wind", false) && single_one_camera_ph("isle_main", false));
+    CHECK(!single_one_camera_ph("isle_main", true) && !single_one_camera_ph("boss_pluck", false));
+    CHECK(!single_one_camera_ph("sea_fishing", false) && !single_one_camera_ph("demo_title", false));
+}
+
 int main() {
+    test_union_copies();
+    test_fit();
+    test_latch_stay();
     test_clip();
     test_render_choice();
     test_touch();
@@ -646,6 +802,7 @@ int main() {
     test_union_shift();
     test_wide();
     test_boss_fights();
+    joined_hud_touch();
     if (failures) {
         std::fprintf(stderr, "%d check(s) failed\n", failures);
         return 1;

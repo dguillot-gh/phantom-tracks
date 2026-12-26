@@ -57,7 +57,7 @@ bool read_dev_state_info(const std::filesystem::path& state_file, DevStateInfo& 
 // The states in the folder, newest first.
 std::vector<DevState> list_dev_states(const std::filesystem::path& dir);
 
-// Removes the quick saves past the newest `keep` (their .state, .json and .png). Returns how many were removed.
+// Removes the quick saves past the newest `keep` (their .state, .json, .png and .hdtext). Returns how many were removed.
 int prune_quick_states(const std::filesystem::path& dir, int keep = kQuickStatesKept);
 
 // One short line for the menu: "12-10 08:59 quick [sandbox] scene 53/0" (the date and minute it was taken, its name,
@@ -69,7 +69,7 @@ std::string dev_state_label(const DevStateInfo& info);
 // state that is already not a quick save. False if the state is not there or its .json cannot be written.
 bool keep_dev_state(const std::filesystem::path& state_file);
 
-// Removes a state's .state, .json and .png. False if the .state is still there.
+// Removes a state's .state, .json, .png and .hdtext. False if the .state is still there.
 bool delete_dev_state(const std::filesystem::path& state_file);
 
 }  // namespace ntr::dev

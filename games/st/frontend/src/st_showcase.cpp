@@ -59,6 +59,9 @@ bool Inventory::has_song(int song) const {
     return ((uint32_t(songs) >> uint32_t(song)) & 1u) != 0u;
 }
 
+// (a song learned says it as well: they are learned on it)
+bool Inventory::has_flute() const { return ((item_flags[0] >> uint32_t(kFluteFlag)) & 1u) != 0u || song_count() > 0; }
+
 int Inventory::stamp_count() const {
     constexpr uint32_t kMask = (1u << kTotalStamps) - 1u;
     return std::popcount(stamps & kMask);
@@ -194,10 +197,10 @@ Box slot_box(int slot) {
     return {cx - 20, cy - 20, 40, 40};
 }
 
-Box song_box(int song) {
-    if (song < 0 || song >= kTotalSongs) return {};
-    // Right-hand list of Spirit Flute songs on the Collection tab (matches PH Collection panel layout).
-    return {356, 92 + song * 28, 224, 24};
+Box list_box(int row) {
+    if (row < 0 || row >= kCollectionRows) return {};
+    // Right-hand list on the Collection tab (matches PH Collection panel layout).
+    return {356, 84 + row * 25, 224, 23};
 }
 
 Box button_box(Tab tab, int i) {
@@ -260,13 +263,14 @@ void Menu::move(int dir) {
             c = kStart[nr] + std::min(col, kLen[nr] - 1);
         }
     } else if (tab_ == Tab::Collection) {
-        if (dir == 1) c = (c + kTotalSongs - 1) % kTotalSongs;
-        else if (dir == 2) c = (c + 1) % kTotalSongs;
+        if (dir == 1) c = (c + kCollectionRows - 1) % kCollectionRows;
+        else if (dir == 2) c = (c + 1) % kCollectionRows;
     } else if (tab_ == Tab::Travel) {
         c = ntr::travel::move(travel_, c, dir);
     } else if (const int n = buttons_on(tab_); n > 1) {
-        if (tab_ == Tab::Saves && (dir == 1 || dir == 2)) dir += 2;  // (one under the other)
-        if (dir == 3) c = (c + n - 1) % n;
+        if (tab_ == Tab::Saves) {  // (one under the other, no way round: held, it stays at the end)
+            c = dir == 1 || dir == 3 ? 0 : n - 1;
+        } else if (dir == 3) c = (c + n - 1) % n;
         else if (dir == 4) c = (c + 1) % n;
     }
 }
@@ -289,9 +293,13 @@ Menu::Out Menu::step(const In& in, const Inventory& inv) {
                 }
                 break;
             case Tab::Collection:
-                if (c >= 0 && c < kTotalSongs && inv.has_song(c)) {
+                if (c == kGameRow) out.action = Action::OpenCollection;
+                else if (inv.on_train) break;  // (its bar has no flute)
+                else if (c == kFluteRow) {
+                    if (inv.has_flute()) out.action = Action::TakeFlute;
+                } else if (inv.has_song(c - kSongRow)) {
                     out.action = Action::PlaySong;
-                    out.song = c;
+                    out.song = c - kSongRow;
                 }
                 break;
             case Tab::Map: out.action = Action::OpenMap; break;
@@ -365,11 +373,11 @@ Menu::Out Menu::step(const In& in, const Inventory& inv) {
                 }
             }
         } else if (tab_ == Tab::Collection) {
-            for (int s = 0; s < kTotalSongs; s++) {
-                if (song_box(s).contains(in.tap_x, in.tap_y)) {
+            for (int s = 0; s < kCollectionRows; s++) {
+                if (list_box(s).contains(in.tap_x, in.tap_y)) {
                     const bool again = cursor() == s;
                     set_cursor(s);
-                    if (again) act();  // (second tap on the selected song plays it)
+                    if (again) act();  // (second tap on the selected row: the flute out, its song, the game's screen)
                 }
             }
         }

@@ -38,6 +38,14 @@ inline int backdrop_bg(const Frame& f, int engine) {
     }
     return best;
 }
+// Spirit Tracks: a screen that is one picture and no menu page (the photo that comes with a letter): a single background,
+// and not 3, where every menu page has its wallpaper.
+inline bool lone_picture(const Frame& f, int engine) {
+    int on = 0;
+    for (int bg = 0; bg < 4; bg++) on += bg_on(f, engine, bg) && !(bg == 0 && engine_has_3d(f, engine));
+    return on == 1 && backdrop_bg(f, engine) != 3;
+}
+
 // MASTER_BRIGHT as a colour factor (the layer jobs are made before the screens' fade): 1 none, 0 faded out. `white`
 // says which way (brightness up fades to white).
 inline float master_fade(const Frame& f, int engine, bool* white = nullptr) {
@@ -45,6 +53,12 @@ inline float master_fade(const Frame& f, int engine, bool* white = nullptr) {
     const int mode = mb >> 14, k = std::min(16, int(mb & 31));
     if (white) *white = mode == 1;
     return (mode == 1 || mode == 2) ? 1.0f - float(k) / 16.0f : 1.0f;
+}
+// The same of a screen (0 top, 1 touch), whichever engine it is on. A picture of 3D on both screens takes its view's
+// screen's: engine A is on the other one every second frame, and a game that fades one screen alone (Phantom Hourglass
+// as Cubus's fight begins) made the picture flash between dark and light.
+inline float screen_fade(const Frame& f, int screen, bool* white = nullptr) {
+    return master_fade(f, engine_of_screen(screen, f.wide_layer), white);
 }
 
 // ---- what a picture shows (LayerJob::cpu pixels, 1x, `width` x 192) ----
@@ -433,8 +447,9 @@ inline const char* shop_item_name(int item) {
 
 // The other screen's message box, cut out on the CPU (his text_box_of + message_box): a box of a reasonable size,
 // its lower edge completed. `out` gets w x h pixels; false when there is none.
+// `text_first`, `text_last`: the rows of its HD letters, not in the picture (-1: none); `where`: the cut's place.
 inline bool cut_text_box(const uint32_t* px, int width, MessageBoxFinder& finder, std::vector<uint32_t>& out, int* w,
-                         int* h) {
+                         int* h, int text_first = -1, int text_last = -1, MessageBoxCut* where = nullptr) {
     if (!px || width < 256) return false;
     const int off = (width - 256) / 2;
     int x0 = 256, y0 = 192, x1 = -1, y1 = -1;
@@ -442,8 +457,9 @@ inline bool cut_text_box(const uint32_t* px, int width, MessageBoxFinder& finder
         for (int x = 0; x < 256; x += 2)
             if (px[y * width + off + x] >> 24) x0 = std::min(x0, x), x1 = std::max(x1, x), y0 = std::min(y0, y), y1 = std::max(y1, y);
     if (x1 < 0 || x1 - x0 < 120 || y1 - y0 < 24 || y1 - y0 > 110) return false;
-    const MessageBoxCut c = finder.find(px, width);
+    const MessageBoxCut c = finder.find(px, width, text_first, text_last);
     if (!c.ok) return false;
+    if (where) *where = c;
     const int H = c.h + c.extra;
     out.assign(size_t(c.w) * size_t(H), 0);
     for (int y = 0; y < H; y++) {

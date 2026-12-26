@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <iterator>
 
 #include "ph_minigames.hpp"
 #include "ph_temple.hpp"
@@ -119,6 +120,9 @@ void test_hud() {
     CHECK(h.gauge && h.marker == 86 && h.distance);
     h = read_fishing({sprite(7, 149, 0x020, 11)});
     CHECK(h.gauge && h.marker == 149 && !h.distance);
+    h = read_fishing({sprite(233, 143, 0x020, 11), sprite(129, 31, 0x050, 7)});  // (a left-handed save)
+    CHECK(h.gauge && h.marker == 143 && h.distance);
+    CHECK(!read_fishing({sprite(120, 86, 0x020, 10)}).gauge);
 }
 
 // A held with the assist on: what it does for each thing the game shows.
@@ -215,6 +219,38 @@ void test_floors() {
     CHECK(ph::temple::next_floor(floors, -1, -1) == 5);
     CHECK(ph::temple::next_floor(floors, 9, 1) == 2);  // (a floor no longer there: from B1)
     CHECK(ph::temple::next_floor({}, 3, 1) == 3);
+    // The names are the game's own map's (its corner), not the map numbers.
+    const char* const names[] = {"1F", "B1", "B2", "B3", nullptr, "B4", "B5", "B6", nullptr, nullptr,
+                                 "B7", "B8", "B9", nullptr, "B10", "B11", "B12", "B13", nullptr};
+    for (int m = 0; m <= ph::temple::kLastMap; m++) {
+        const std::string name = ph::temple::floor_name(m);
+        if (names[m]) CHECK(name == names[m]);
+        else CHECK(name.size() > 3 && name != "?");  // (the rooms without one there)
+    }
+    CHECK(std::string(ph::temple::floor_name(-1)) == "?" && std::string(ph::temple::floor_name(19)) == "?");
+    // A player's temple_floors.txt: B1 first; the crest room only until the halfway room is known.
+    CHECK((ph::temple::picker_choices({{0, 0}, {1, 0}, {3, 0}, {8, 0}}) == std::vector<int>{-1, 3, 8}));
+    CHECK((ph::temple::picker_choices({{1, 0}, {8, 0}, {9, 0}, {13, 0}, {200, 0}}) == std::vector<int>{-1, 9, 13}));
+    // The Fast Travel tab in the hall: the floors reached, each with a row of its own, the one chosen marked.
+    std::map<int, int> all;
+    for (int m = 0; m <= ph::temple::kLastMap; m++) all[m] = 0;
+    const std::vector<int> every = ph::temple::picker_choices(all);
+    const ntr::travel::View v = ph::temple::floor_view(every, 10);
+    CHECK(v.can && v.places.size() == every.size() && v.places[0].id == 1 && std::string(v.places[0].name) == "B1");
+    for (int i = 0; i < int(v.places.size()); i++) CHECK(ntr::travel::row_box(v, i).w > 0 && ntr::travel::usable(v, i));
+    CHECK(v.places[size_t(ntr::travel::first_row(v))].id == 10);
+    CHECK(ntr::travel::line(v, 0) == "1F stairs lead to B1" && std::string(v.verb) == "Choose");
+    // The sea charts' names only once Link has them.
+    const auto labels = [&](uint32_t items) {
+        std::string s;
+        for (const auto& p : ph::temple::floor_view(every, 10, items).places)
+            if (p.label) s += std::to_string(p.id) + " ";
+        return s;
+    };
+    CHECK(labels(0) == "" && labels(1u << 2) == "4 " && labels(1u << 3) == "13 " && labels(0x1E) == "4 13 17 ");
+    CHECK(ntr::travel::line(ph::temple::floor_view(every, 4, 0x1E), 3) == "1F stairs lead to the room below B3");
+    const ntr::travel::View few = ph::temple::floor_view({-1, 2}, -1);
+    CHECK(few.marked == 1 && few.places.size() == 2 && ntr::travel::first_row(few) == 0);
 }
 // Where the quick wheel and the Adventure menu stay closed.
 void test_menus_closed() {
@@ -227,7 +263,36 @@ void test_menus_closed() {
 }
 }  // namespace
 
+// Which mini-games fill the window, and how: joined, or the touch screen's view alone.
+static void test_wide_view() {
+    using ph::minigames::WideView;
+    CHECK(ph::minigames::wide_view(ph::minigames::kCourseFishing, 0) == WideView::Joined);
+    CHECK(ph::minigames::wide_view(ph::minigames::kCourseMolida, ph::minigames::kMapRange) == WideView::Joined);
+    CHECK(ph::minigames::wide_view(ph::minigames::kCourseMolida, 0) == WideView::None);  // (the island itself)
+    CHECK(ph::minigames::wide_view(ph::minigames::kCourseSalvage, 0) == WideView::Touch);
+    CHECK(ph::minigames::wide_view(0, 0) == WideView::None && ph::minigames::wide_view(-1, 0) == WideView::None);
+}
+
+static void test_range() {
+    using namespace ph::minigames;
+    // (the hut's outlines go down the whole picture, each on its own side)
+    const auto down = [](const auto& o, float side) {
+        bool ok = o[0].y == 0 && std::end(o)[-1].y == 192;
+        for (size_t i = 0; i < std::size(o); i++) ok = ok && o[i].x * side > 0 && (i == 0 || o[i].y >= o[i - 1].y);
+        return ok;
+    };
+    CHECK(down(kHutLeft, -1) && down(kHutRight, 1));
+    float x = 60, y = 100;  // (on the touch screen, near Link: as it is)
+    range_touch(x, y);
+    CHECK(x == 60 && y == 100);
+    x = 203, y = -56;  // (a target up in the hut: half as far across, at half the height)
+    range_touch(x, y);
+    CHECK(x > 164 && x < 167 && y == kRangeTouchTop);
+}
+
 int main() {
+    test_range();
+    test_wide_view();
     test_menus_closed();
     test_floors();
     test_at_wheel();

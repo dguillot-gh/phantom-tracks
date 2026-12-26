@@ -141,8 +141,9 @@ Box slot_box(int slot) {
 }
 Box button_box(Tab tab, int i) {
     switch (tab) {
+        case Tab::Collection: return {56, 326, 196, 24};
         case Tab::Map: return {416, 268, 180, 24};
-        case Tab::SeaChart: return i == 0 ? Box{344, 276, 124, 24} : Box{476, 276, 124, 24};
+        case Tab::SeaChart: return {344 + (i & 1) * 132, i < 2 ? 276 : 246, 124, 24};
         case Tab::Saves: return {230, 200 + i * 40, 180, 28};
         default: return {};
     }
@@ -150,10 +151,28 @@ Box button_box(Tab tab, int i) {
 Box back_box() { return {16, 322, 28, 32}; }
 int buttons_on(Tab tab) {
     switch (tab) {
+        case Tab::Collection:
         case Tab::Map: return 1;
-        case Tab::Saves:
-        case Tab::SeaChart: return 2;
+        case Tab::Saves: return 2;
+        case Tab::SeaChart: return 4;
         default: return 0;
+    }
+}
+bool button_shown(Tab tab, int i, const Inventory& inv, bool at_sea) {
+    if (i < 0 || i >= buttons_on(tab)) return false;
+    if (tab != Tab::SeaChart || i < 2) return true;
+    return at_sea && inv.has(i == 2 ? kSalvageArm : kFishingRod);
+}
+
+BarSpot bar_spot(Action a, bool at_sea) {
+    switch (a) {
+        case Action::OpenCollection: return {at_sea ? 84 : 120, 178};
+        case Action::OpenMap: return {at_sea ? 122 : 208, 178};  // (at sea: the Sea Chart)
+        case Action::OpenChart: return {at_sea ? 122 : 164, 178};
+        case Action::OpenSlate: return {161, 178};
+        case Action::Salvage: return {199, 178};
+        case Action::Fish: return {236, 178};
+        default: return {};
     }
 }
 
@@ -179,11 +198,10 @@ void Menu::open(Tab tab) {
 void Menu::set_travel(ntr::travel::View v) {
     travel_ = std::move(v);
     int& c = cursor_[size_t(Tab::Travel)];
-    if (c >= int(travel_.places.size()) || !ntr::travel::usable(travel_, c)) c = ntr::travel::first_row(travel_);
+    if (travel_.marked >= 0 || c >= int(travel_.places.size()) || !ntr::travel::usable(travel_, c)) c = ntr::travel::first_row(travel_);
 }
 
-void Menu::move(int dir, bool at_sea) {
-    (void)at_sea;
+void Menu::move(int dir, const Inventory& inv, bool at_sea) {
     int& c = cursor_[size_t(tab_)];
     if (tab_ == Tab::Items) {
         // rows: 0-3, 4-6, potions 7-8
@@ -198,9 +216,14 @@ void Menu::move(int dir, bool at_sea) {
         }
     } else if (tab_ == Tab::Travel) {
         c = ntr::travel::move(travel_, c, dir);
+    } else if (tab_ == Tab::SeaChart) {  // (two rows of two: Salvage and Fish over the Chart and the Slate)
+        const int across = c ^ 1, over = c ^ 2;
+        if (const int to = dir <= 2 ? over : across; button_shown(tab_, to, inv, at_sea)) c = to;
+        else if (dir <= 2 && button_shown(tab_, over ^ 1, inv, at_sea)) c = over ^ 1;  // (the one there is)
     } else if (const int n = buttons_on(tab_); n > 1) {
-        if (tab_ == Tab::Saves && (dir == 1 || dir == 2)) dir += 2;  // (one under the other)
-        if (dir == 3) c = (c + n - 1) % n;
+        if (tab_ == Tab::Saves) {  // (one under the other, no way round: held, it stays at the end)
+            c = dir == 1 || dir == 3 ? 0 : n - 1;
+        } else if (dir == 3) c = (c + n - 1) % n;
         else if (dir == 4) c = (c + 1) % n;
     }
 }
@@ -209,6 +232,7 @@ Menu::Out Menu::step(const In& in, const Inventory& inv, bool at_sea) {
     Out out;
     if (!open_) return out;
     const int tabs = int(Tab::Count);
+    if (int& c = cursor_[size_t(Tab::SeaChart)]; !button_shown(Tab::SeaChart, c, inv, at_sea)) c = 0;  // (left on Fish at sea, now on land)
     const auto act = [&]() {
         const int c = cursor();
         switch (tab_) {
@@ -219,10 +243,12 @@ Menu::Out Menu::step(const In& in, const Inventory& inv, bool at_sea) {
                     out.action = Action::DrinkPotion, out.potion_slot = c - 7;
                 }
                 break;
+            case Tab::Collection: out.action = Action::OpenCollection; break;
             case Tab::Map: out.action = Action::OpenMap; break;
             case Tab::SeaChart:
                 if (c == 0) out.action = Action::OpenChart;
-                else if (at_sea && inv.has(kCycloneSlate)) out.action = Action::OpenSlate;
+                else if (c == 1 && at_sea && inv.has(kCycloneSlate)) out.action = Action::OpenSlate;
+                else if (c >= 2 && button_shown(tab_, c, inv, at_sea)) out.action = c == 2 ? Action::Salvage : Action::Fish;
                 break;
             case Tab::Travel:
                 if (ntr::travel::usable(travel_, c)) out.action = Action::Travel, out.destination = travel_.places[size_t(c)].id;
@@ -247,16 +273,16 @@ Menu::Out Menu::step(const In& in, const Inventory& inv, bool at_sea) {
     else if (in.pressed & ntr::KeyLeft) dir = 3;
     else if (in.pressed & ntr::KeyRight) dir = 4;
     if (dir) {
-        move(dir, at_sea);
+        move(dir, inv, at_sea);
         held_dir_ = sdir, repeat_ = 18;
     } else if (!sdir) {
         held_dir_ = 0, repeat_ = 0;
     } else if (sdir != held_dir_) {
         held_dir_ = sdir, repeat_ = 18;
-        move(sdir, at_sea);
+        move(sdir, inv, at_sea);
     } else if (--repeat_ <= 0) {
         repeat_ = 6;
-        move(sdir, at_sea);
+        move(sdir, inv, at_sea);
     }
     if (in.pressed & ntr::KeyA) act();
     if (in.tap) {
@@ -282,7 +308,7 @@ Menu::Out Menu::step(const In& in, const Inventory& inv, bool at_sea) {
             }
         }
         for (int b = 0; b < buttons_on(tab_); b++)
-            if (button_box(tab_, b).contains(in.tap_x, in.tap_y)) {
+            if (button_shown(tab_, b, inv, at_sea) && button_box(tab_, b).contains(in.tap_x, in.tap_y)) {
                 set_cursor(b);
                 act();
             }

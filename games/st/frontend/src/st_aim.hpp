@@ -53,6 +53,13 @@ ntr::AimCtx context(const std::function<uint32_t(uint32_t)>& peek32, uint32_t he
                     const uint32_t* loaded, int count);
 // The item in hand now (ItemFlag; -1 none, or not to be read).
 int equipped(const std::function<uint32_t(uint32_t)>& peek32);
+// The Whip Race (f_forest3, course 56) and the Pirate Hideout (59) put the whip or the bow in Link's hands and keep it
+// there: it is aimed at once, as if L or R were held. The game marks an item so kept out with the bits of both (DTCM
+// 0x027E057C; clear once Put Away is tapped).
+bool game_holds_item(int course, const std::function<uint32_t(uint32_t)>& peek32);
+// How far from Link the reticle goes: `range`, but across the whole screen for the whip in the Whip Race (its first pole
+// is 165 pixels away, and the ledges' are no nearer).
+constexpr float reach(int course, int item, float range) { return course == 56 && item == 2 ? 320.0f : range; }
 // The last context's raw readings, for the ST_PAD_DEBUG line ("item 3 overlay 1 ...").
 std::string debug_text();
 

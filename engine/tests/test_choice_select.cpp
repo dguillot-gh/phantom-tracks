@@ -207,6 +207,33 @@ void message() {
     CHECK(e.step({}, ntr::KeyA, ntr::KeyA).keys == 0);
 }
 
+// A treasure held up, in no conversation: A and B both turn its page, with no pointer.
+void item_message() {
+    ntr::HeldMessage h;
+    h.message = true;
+    CHECK(ntr::held_message(h));
+    h.link_free = true;  // (a sign's or a label's box while Link walks: not one)
+    CHECK(!ntr::held_message(h));
+    h.link_free = false, h.conversation = true;
+    CHECK(!ntr::held_message(h));
+    h.conversation = false, h.other_screen = true;  // (the Collection's letters, a map, the menu bar)
+    CHECK(!ntr::held_message(h));
+    CHECK(!ntr::held_message({}));
+    CHECK(ntr::held_message_keys(ntr::KeyB | ntr::KeyUp) == (ntr::KeyA | ntr::KeyUp));
+    CHECK(ntr::held_message_keys(ntr::KeyA) == ntr::KeyA && ntr::held_message_keys(0) == 0);
+    const ChoiceBox m = ntr::message_box({kQuestion});
+    for (const uint32_t key : {uint32_t(ntr::KeyA), uint32_t(ntr::KeyB)}) {
+        ChoiceSelect c;
+        const uint32_t k = ntr::held_message_keys(key);
+        const ChoiceSelect::Out o = c.step({}, k, k, 0, 0, &m);  // (at once, nothing pushed first)
+        CHECK(o.touch && o.x == 128 && o.y == 156);
+        for (int i = 1; i < ChoiceSelect::kTapFrames; i++) CHECK(c.step({}, k, 0, 0, 0, &m).touch);
+        CHECK(!c.step({}, k, 0, 0, 0, &m).touch);  // (held: one page)
+        c.step({}, 0, 0, 0, 0, &m);
+        CHECK(c.step({}, k, k, 0, 0, &m).touch);  // (the next page)
+    }
+}
+
 // A conversation that stays open while the player taps around (a shop): the games pass no message while the pointer is
 // up, so A is the pointer's there - and the page's again once the pointer is put away. Answers still take A.
 void pointer_in_conversation() {
@@ -232,10 +259,39 @@ void pointer_in_conversation() {
     o = e.step(answers(), ntr::KeyA, ntr::KeyA, 0, 0, nullptr);
     CHECK(o.active && (o.keys & ntr::KeyA));
 }
+// A question that may erase a file: it starts on the last answer ("No"), and Up still reaches the first.
+void starts_on_the_last() {
+    ChoiceSelect c;
+    const int last = int(answers().size()) - 1;
+    c.step(answers(), 0, 0, 0, 0, nullptr, true);
+    CHECK(last > 0 && c.index() == last);
+    c.step(answers(), 0, 0, 0, 0, nullptr, true);  // (still up: it stays where the player has it)
+    c.step(answers(), ntr::KeyUp, ntr::KeyUp, 0, 0, nullptr, true);
+    CHECK(c.index() == last - 1);
+    c.step(answers(), 0, 0, 0, 0, nullptr, true);
+    CHECK(c.index() == last - 1);
+}
 }  // namespace
 
+// A direction held while A turns the last page is the game's again once the tap is over; the A still held is not.
+static void test_direction_held_through_talk() {
+    ntr::ChoiceSelect c;
+    const ntr::ChoiceBox page{40, 140, 216, 172};
+    const uint32_t both = ntr::KeyLeft | ntr::KeyA;
+    CHECK(c.step({}, ntr::KeyLeft, ntr::KeyLeft, 0, 0, &page).keys == 0);
+    CHECK(c.step({}, both, ntr::KeyA, 0, 0, &page).touch);
+    for (int i = 0; i < ntr::ChoiceSelect::kTapFrames; i++) c.step({}, both, 0, 0, 0, nullptr);
+    const auto o = c.step({}, both, 0, 0, 0, nullptr);
+    CHECK((o.keys & ntr::KeyLeft) == 0);
+    CHECK(o.keys & ntr::KeyA);
+    CHECK(c.step({}, ntr::KeyLeft, 0, 0, 0, nullptr).keys == 0);
+}
+
 int main() {
+    test_direction_held_through_talk();
+    starts_on_the_last();
     message();
+    item_message();
     pointer_in_conversation();
     lines();
     outside_conversation();

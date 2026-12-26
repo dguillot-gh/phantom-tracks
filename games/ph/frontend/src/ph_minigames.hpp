@@ -15,6 +15,36 @@
 namespace ph::minigames {
 
 constexpr int kCourseFishing = 2;  // sea_fishing (ph_warp.cpp)
+constexpr int kCourseSalvage = 3;  // sea_salvage: the arm under the sea
+constexpr int kSeaHalf = 142;           // ...the sea it builds reaches this far from the middle (DS pixels)
+constexpr uint32_t kDeepSea = 0xFF081233;  // ...and past it goes toward this, the deep's colour
+constexpr int kCourseMolida = 12, kMapRange = 11;  // the Shooting Range's room
+
+// The mini-games with 3D on both screens, and what fills the window. Joined: one view over the two screens, each drawn
+// wider (fishing, the Shooting Range). Touch: the touch screen's view alone (the salvage dive: the top screen is the
+// ship above, another view).
+enum class WideView { None, Joined, Touch };
+constexpr WideView wide_view(int course, int map) {
+    if (course == kCourseFishing || (course == kCourseMolida && map == kMapRange)) return WideView::Joined;
+    return course == kCourseSalvage ? WideView::Touch : WideView::None;
+}
+
+// The Shooting Range as one picture (the seam camera, single_screen.hpp): the hut's own walls in it, from the top down, in
+// DS pixels (192 high, x from the middle; measured in the game, whose camera stands still there).
+struct Outline { float x, y; };
+constexpr Outline kHutLeft[] = {{-75.2f, 0}, {-89.6f, 71.6f}, {-75.7f, 71.6f}, {-75.7f, 77}, {-72.4f, 83.5f}, {-82.4f, 142},
+                                {-81.0f, 145}, {-69.0f, 168}, {-61.5f, 192}};
+constexpr Outline kHutRight[] = {{76.5f, 0}, {90.4f, 70.2f}, {65.2f, 70.6f}, {69.0f, 80}, {77.8f, 142.6f}, {83.1f, 146.6f},
+                                 {76.0f, 159}, {63.2f, 192}};
+// A touch on the hut above the touch screen (y below 0): the point on the touch screen the same way from Link, who shoots
+// from its middle, so that a finger on a target aims at it as one near him does.
+constexpr float kRangeLinkX = 127, kRangeLinkY = 96, kRangeTouchTop = 20;
+inline void range_touch(float& x, float& y) {
+    if (y >= kRangeTouchTop) return;
+    x = kRangeLinkX + (x - kRangeLinkX) * (kRangeLinkY - kRangeTouchTop) / (kRangeLinkY - y), y = kRangeTouchTop;
+}
+constexpr float kHutHud = 112;  // the timer and the high score beside its roof (the phone's buttons are in the corners)
+constexpr float kRangeSight = -110.0f;  // the aim's line drawn as far as the targets' back row
 
 // A mini-game is on, and the game has no Menu button up: the quick wheel and the Adventure menu stay closed too. The
 // Cannon Game, fishing, salvage, and the Shooting Range (Molida Island, room 11) once its bow is in Link's hands; the hut
@@ -23,9 +53,9 @@ constexpr bool menus_closed(int course, int map, bool range_bow) {
     return course == 1 || course == kCourseFishing || course == 3 || (course == 12 && map == 11 && range_bow);
 }
 
-// What the game shows of the fight, from its sprites (ph_text.hpp touch_objs): the tension gauge at the left edge, its
-// marker's height (27 at the top, safe; past 130 it is in the red and the line breaks), and the fish's distance, which
-// goes while "LET GO!" (or "PULL!") is up. The game shows them every other frame.
+// What the game shows of the fight, from its sprites (ph_text.hpp touch_objs): the tension gauge at the left edge
+// (at the right in a left-handed save), its marker's height (27 at the top, safe; past 130 it is in the red and the line
+// breaks), and the fish's distance, which goes while "LET GO!" (or "PULL!") is up. The game shows them every other frame.
 struct FishingHud {
     bool gauge = false;
     int marker = 0;

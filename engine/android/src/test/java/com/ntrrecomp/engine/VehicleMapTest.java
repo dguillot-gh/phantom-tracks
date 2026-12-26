@@ -35,6 +35,19 @@ public class VehicleMapTest {
     }
 
     @Test
+    public void salvageFollowsOnFoot() {
+        final PadMap foot = new PadMap();
+        assertEquals("none:0,none:0,none:0,none:0,none:0", VehicleMap.parse(VehicleMap.SALVAGE, null).toString());
+        final VehicleMap m = VehicleMap.parse(VehicleMap.SALVAGE, null).following(foot);
+        assertEquals("left:0,right:0,down:0,up:0,east:0", m.toString());
+        m.bind(4, "south");
+        m.bind(0, "lb");
+        assertEquals("lb:0,right:0,down:0,up:0,south:0", VehicleMap.parse(VehicleMap.SALVAGE, m.toString()).following(foot).toString());
+        // (Up and Down on the first two stay: the train's old default is not the arm's)
+        assertEquals("up:0,down:0,left:0,right:0,east:0", VehicleMap.parse(VehicleMap.SALVAGE, "up:0,down:0,left:0,right:0,east:0").toString());
+    }
+
+    @Test
     public void bindSwaps() {
         final VehicleMap m = VehicleMap.parse(VehicleMap.TRAIN, null);
         m.bind(4, "south");

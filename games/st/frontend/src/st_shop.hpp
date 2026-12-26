@@ -9,9 +9,9 @@
 // - Each ware on the counter is an actor of profile SHIT (the actor table *0x027E0CE4; the actor's +0x90 -> +0x20 the
 //   profile; +0xE4 the item, the game's ItemId), shown while +0x58 & 3 == 3. Its position is the actor's +4..+12 (q12).
 // - The counter has 3D on both screens: the game draws the touch screen's close-up and the shopkeeper's view on
-//   alternate frames, with their own cameras. On the close-up's frames every ware lands on the touch screen (the other
-//   camera puts some off it): a ware is where it projects then, and the game takes a touch on it within about 20 px of
-//   that point (measured: the red potion at 128, 59).
+//   alternate frames, with their own cameras. The close-up's looks down on the counter, the same in every shop; the
+//   shopkeeper's looks across it (close_up below). A ware is where it projects on the close-up's frames, and the game
+//   takes a touch on it within about 20 px of that point (measured: the red potion at 128, 59).
 // - The counter is the game's touch-screen UI 16: *(*0x0204A068) (USA; +0 the current UI, an index into the game's
 //   table of touch-screen overlays). The wares' actors are already shown while Link walks in the shop, so this, not
 //   the wares, says the player is at the counter.
@@ -100,7 +100,29 @@ private:
     float y_ = std::numeric_limits<float>::quiet_NaN();
 };
 
-// Where each ware is on the touch screen: taken on a frame whose camera puts every ware on it (the close-up's), and
+// A purchase turned down: a ware held up with Quit alone below it. As a ware is lifted the Quit of the choosing is still
+// there for a moment, then no button, then Quit and Buy: that first Quit is not one of a refusal. `buttons`: how many
+// are up (ButtonHold).
+class TurnedDown {
+public:
+    bool frame(bool raised, int buttons) {
+        if (!raised) return changed_ = false;
+        if (buttons != 1) changed_ = true;
+        return changed_ && buttons == 1;
+    }
+    void reset() { changed_ = false; }
+
+private:
+    bool changed_ = false;  // the buttons have changed since the ware was lifted
+};
+
+// The counter's close-up, not the shopkeeper's view: its camera looks steeply down (the world's up is mostly towards
+// the camera). Measured in Castle Town's, Whittleton's, Papuchia's, the Goron Village's and Beedle's shops: 0.96 for
+// the close-up in all five, -0.29..0.26 for the other. That the wares all fit on the screen does not tell them apart: in
+// the Goron Village they fit in both.
+inline bool close_up(const prompt::Matrices& cam) { return cam.c[5] > 0.7f; }
+
+// Where each ware is on the touch screen: taken on a frame of the close-up's that has every ware on the screen, and
 // kept until the next such frame; forgotten when no such frame has come for kStale frames (the counter's camera gone).
 class Places {
 public:
@@ -116,7 +138,7 @@ public:
             places_.clear();
             return;
         }
-        if (!cam) return;
+        if (!cam || !close_up(*cam)) return;
         std::vector<Place> now;
         for (const Ware& w : wares) {
             float sx, sy;

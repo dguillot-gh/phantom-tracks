@@ -76,6 +76,9 @@ static void test_field() {
     // At sea it goes up to the top.
     const SingleViews sea = compute_single_views(W, H, SingleScene::Field, k169, 1, true, true);
     CHECK(sea.mini.y < s.mini.y && close_to(sea.mini.y, p.y + p.h * 0.035f));
+    // (Phantom Hourglass left-handed has the hearts in that corner, two rows of eight, 31 DS pixels: at the land's place
+    // it is clear of them, which is where the frontend then keeps it.)
+    CHECK(s.mini.y > p.y + p.h * 31 / 192 && sea.mini.y < p.y + p.h * 31 / 192);
     // The minimap's HD text: placed on the whole top screen, of which the minimap is the 6, 6, 244 x 170 part,
     // so a letter at a DS point lands where that point's pixels are (and one in the margin is clipped away).
     {
@@ -113,7 +116,7 @@ static void test_map() {
     CHECK(close_to(s.views.bottom.w, H * 4 / 3));
     CHECK(s.views.top.x >= s.views.bottom.x + s.views.bottom.w);
     CHECK(inside(s.views.top, W, H) && !overlap(s.views.top, s.views.bottom));
-    CHECK(close_to(s.views.top.w / s.views.top.h, (256 + 2 * k169) / 192.0f, 0.01f));
+    CHECK(close_to(s.views.top.w / s.views.top.h, 256 / 192.0f, 0.01f));
     // A click on the map's centre: the DS's centre.
     int x = 0, y = 0;
     to_ds(s.views.bottom, 0, s.views.bottom.x + s.views.bottom.w / 2, H / 2, x, y);
@@ -216,8 +219,118 @@ static void test_message_place() {
     CHECK(r.w == 0 && r.h == 0);
 }
 
+// The scenes with a view of their own (LinkFarore's single.c): the opening, the title, Crayk's fight.
+static void test_own_views() {
+    SingleFrame f;
+    f.playing = 0, f.dual_3d = true, f.opening = true;
+    CHECK(single_scene(f) == SingleScene::Opening);
+    f.title = 1;
+    CHECK(single_scene(f) == SingleScene::Title);
+    f = SingleFrame{};
+    f.playing = 1, f.dual_3d = true, f.eye = 1;
+    CHECK(single_scene(f) == SingleScene::EyeIntro);
+    f.eye = 2;
+    CHECK(single_scene(f) == SingleScene::Eye);
+    f.dual_3d = false;
+    CHECK(single_scene(f) == SingleScene::Field);
+    SeamView v;
+    CHECK(single_fixed_view(SingleScene::Opening, v) && v.k == 1 && v.s > 1 && v.cy == 0);
+    CHECK(single_fixed_view(SingleScene::Title, v) && v.k == 1 && v.s > 1 && v.cy == 1);
+    CHECK(!single_fixed_view(SingleScene::OneCamera, v) && !single_fixed_view(SingleScene::Field, v));
+    // Each covers the window at any shape; the glass stays inside it.
+    for (const auto& win : {std::pair<float, float>{1920, 1080}, {1280, 960}, {2560, 1080}, {2400, 1080}}) {
+        const float W = win.first, H = win.second;
+        for (SingleScene sc : {SingleScene::Opening, SingleScene::Eye, SingleScene::EyeIntro}) {
+            const int extra = single_wide_extra(sc, int(W), int(H), true);
+            const SingleViews s = compute_single_views(W, H, sc, extra, 2);
+            CHECK(s.picture.x < 4 && s.picture.y < 4 && s.picture.w > W - 8 && s.picture.h > H - 8);
+            CHECK(s.views.bottom_shown && s.touch_unseen == (sc == SingleScene::EyeIntro));
+            if (sc == SingleScene::Eye)
+                CHECK(s.mini.x > W / 2 && s.mini.x + s.mini.w < W && s.mini.y + s.mini.h < H && close_to(s.mini.w, s.mini.h));
+        }
+    }
+    // Crayk: his entrance until his eye's camera or the player has Link, then through short losses of control.
+    EyeScene e;
+    CHECK(e.frame(3, false, 19.0f) == 1);
+    CHECK(e.frame(3, true, 19.0f) == 2);
+    for (int i = 0; i < 200; i++) CHECK(e.frame(3, false, 19.0f) == 2);
+    for (int i = 0; i < 60; i++) e.frame(3, false, 19.0f);
+    CHECK(e.now() == 1);
+    CHECK(e.frame(3, false, 1.6f) == 2);
+    e.frame(3, true, 19.0f);
+    CHECK(e.frame(4, false, 19.0f) == 1);  // (a new visit)
+}
+
+// The corner map makes room: eased, never stepping; and how it tells what is under it.
+static void test_mini_fade() {
+    MiniMapFade m;
+    CHECK(close_to(m.now(), MiniMapFade::kFull));
+    float last = m.now();
+    for (int i = 0; i < 60; i++) {
+        const float a = m.frame(MiniMapFade::Under);
+        CHECK(a <= last && last - a < 0.2f);
+        last = a;
+    }
+    CHECK(close_to(last, MiniMapFade::kUnder * MiniMapFade::kFull));
+    for (int i = 0; i < 60; i++) m.frame(MiniMapFade::Aside);
+    CHECK(m.now() == 0);
+    for (int i = 0; i < 60; i++) m.frame(MiniMapFade::Clear);
+    CHECK(close_to(m.now(), MiniMapFade::kFull));
+    const Rect r{1400, 200, 500, 350};
+    CHECK(MiniMapFade::hides(r, 1080, 1600, 300, 1, 1) && MiniMapFade::hides(r, 1080, 1380, 300, 1, 1));
+    CHECK(!MiniMapFade::hides(r, 1080, 1000, 300, 1, 1) && !MiniMapFade::hides(r, 1080, 1600, 700, 1, 1));
+}
+
+// The corner map steps aside for a name or an answer that reaches it or its key hints, not for a button's number.
+static void test_text_over_map() {
+    struct B { float x0, y0, x1, y1; };
+    SingleViews s;
+    s.picture = {0, 0, 1280, 720};
+    s.mini = {907, 170, 347, 205}, s.mini_shown = true;
+    const Rect touch{0, 0, 1280, 720};
+    const auto over = [&](B b) { return text_over_map(s, touch, 43.0f, std::vector<B>{b}); };
+    CHECK(over({64, 40, 192, 56}));    // (a temple's name: its ribbon is under the hints)
+    CHECK(!over({64, 150, 192, 180})); // (a message at the bottom)
+    CHECK(!over({20, 40, 90, 56}));    // (on the other side)
+    CHECK(!over({200, 50, 220, 60}));  // (a number)
+    s.mini_shown = false;
+    CHECK(!over({64, 40, 192, 56}));
+}
+
+// The title covers a square and a tall window, further off once the logo would not fit; a wide one is left as it was.
+static void test_cover_title() {
+    SingleViews s = compute_single_views(1280, 720, SingleScene::Title, 43, 2);
+    const Rect was = s.views.top;
+    CHECK(cover_title(s, 1280, 720) == 1.0f && close_to(s.views.top.w, was.w));
+    s = compute_single_views(720, 720, SingleScene::Title, 0, 2);
+    CHECK(cover_title(s, 720, 720) == 1.0f && close_to(s.views.top.h, 720) && close_to(s.views.top.x, -120));
+    s = compute_single_views(540, 960, SingleScene::Title, 0, 2);
+    const float far = cover_title(s, 540, 960);
+    CHECK(far > 1.4f && far < 1.6f && close_to(s.views.bottom.h, 960));
+}
+
+// The renderer's width in Single: the window's shape for every scene, a dragged window's when it has come to rest.
+static void test_width() {
+    CHECK(single_wide_extra(SingleScene::Field, 1920, 1080, true) == 43);
+    CHECK(single_wide_extra(SingleScene::OneCamera, 1920, 1080, true) == 43);
+    CHECK(single_wide_extra(SingleScene::Stitched, 1920, 1080, true) == 213);
+    CHECK(single_wide_extra(SingleScene::Field, 1920, 1080, false) == 0);
+    CHECK(single_wide_extra(SingleScene::OneCamera, 1920, 1080, false) == 43);
+    CHECK(single_wide_extra(SingleScene::Field, 1024, 768, true) == 0);
+    CHECK(single_wide_extra(SingleScene::Field, 1080, 2400, true) == 0);
+    CHECK(single_wide_extra(SingleScene::Field, 9000, 1080, true) == kOneViewMaxExtra);
+    CHECK(single_wide_extra(SingleScene::Field, 0, 0, true) == 0);
+    SceneWidth w;
+    CHECK(w.frame(SingleScene::Field, 1920, 1080, true) == 43);
+    for (int i = 0; i < SceneWidth::kStill; i++) CHECK(w.frame(SingleScene::Field, 1920 + 40 * i, 1080, true) == 43);
+    int now = 43;
+    for (int i = 0; i < SceneWidth::kStill + 1; i++) now = w.frame(SingleScene::Field, 2560, 1080, true);
+    CHECK(now == single_wide_extra(SingleScene::Field, 2560, 1080, true) && now > 43);
+    CHECK(w.frame(SingleScene::Stitched, 2560, 1080, true) == single_wide_extra(SingleScene::Stitched, 2560, 1080, true));
+}
+
 static void test_hints() {
-    // The map peek: Field only; the top screen alone (no touch screen).
+    // The map peek: Field only; the map 80% of the height, in the middle, over the scene.
     SingleFrame f;
     f.playing = 1, f.wide_layer = 1, f.peek = true;
     CHECK(single_scene(f) == SingleScene::Peek);
@@ -227,7 +340,15 @@ static void test_hints() {
     CHECK(single_scene(f) == SingleScene::Stitched);
     const float W = 1920, H = 1080;
     SingleViews p = compute_single_views(W, H, SingleScene::Peek, k169, 1);
-    CHECK(p.views.top_shown && !p.views.bottom_shown && p.views.top.h > H * 0.9f);
+    CHECK(!p.views.top_shown && p.views.bottom_shown && p.mini_shown && close_to(p.mini.h, H * 0.8f));
+    CHECK(close_to(p.mini.x + p.mini.w / 2, W / 2) && close_to(p.mini.y + p.mini.h / 2, H / 2));
+    p = compute_single_views(1080, 2400, SingleScene::Peek, 0, 1);  // (a phone upright: its width)
+    CHECK(p.mini.y >= p.picture.y && p.mini.y + p.mini.h <= p.picture.y + p.picture.h);  // (not over the phone's buttons)
+    // Back: clear of the phone's FPS counter where that starts (its middle at 0.9, 0.06 of the window).
+    const Rect up = peek_back_rect(p.mini, 1080, 2400, 120, 50, 16);
+    CHECK(up.y > 2400 * 0.06f + 100 && up.y + up.h < p.mini.y + p.mini.h && up.x + up.w < p.mini.x + p.mini.w);
+    CHECK(close_to(peek_back_rect({100, 50, 800, 600}, 1920, 1080, 120, 50, 16).y, 66));
+    CHECK(p.mini.x > 0 && p.mini.w < 1080 && close_to(p.mini.w / p.mini.h, kSingleMapAspect));
     // The minimap's place is kept when it is not shown (the hints go beside it).
     SingleViews s = compute_single_views(W, H, SingleScene::Field, k169, 1, false);
     CHECK(!s.mini_shown && s.mini.w > 0);
@@ -314,6 +435,10 @@ static void test_boards() {
     CHECK(s.views.top.x + s.views.top.w < s.views.bottom.x);
     s = compute_single_views(1200, 1000, SingleScene::FileSelect, 0, 1);
     CHECK(!s.side && close_to(s.views.bottom.h, 660) && s.views.top.y + s.views.top.h < s.views.bottom.y);
+    // (a tall window: the whole list, no wider than the window)
+    s = compute_single_views(540, 960, SingleScene::FileSelect, 0, 1);
+    CHECK(!s.side && close_to(s.views.bottom.w, 540) && close_to(s.views.bottom.h, 405) && inside(s.views.bottom, 540, 960));
+    CHECK(s.views.top.h > 0 && s.views.top.y + s.views.top.h < s.views.bottom.y);
     // A corner button drawn elsewhere: a press on it is on its place on the touch screen.
     MovedPieces m;
     m.add(220, 160, 256, 192, {1800, 960, 72, 64});
@@ -351,6 +476,12 @@ static void test_shop() {
 }
 
 
+// The scenes with no wide sides.
+void test_plain_screens() {
+    CHECK(ntr::plain_screens(ntr::SingleScene::Board) && ntr::plain_screens(ntr::SingleScene::FileSelect));
+    CHECK(!ntr::plain_screens(ntr::SingleScene::Field) && !ntr::plain_screens(ntr::SingleScene::OneCamera));
+}
+
 static void test_dialogue_boxes() {
     // Top text on touch: a message canvas is one box grown to the bubble round it, known before any letters
     // are in it (the canvases are the input, not the glyphs: a bubble drawn empty, or standing empty between
@@ -364,6 +495,20 @@ static void test_dialogue_boxes() {
     CHECK(e.size() == 1 && e[0].x0 == 0 && e[0].y0 == 0 && e[0].x1 == 256);
     CHECK(dialogue_boxes({}).empty());
     CHECK(dialogue_boxes({{100, 10, 164, 26}}).empty());
+}
+
+// What a talk covers: the bubble itself, not the larger guess round its canvas.
+static void test_covered_boxes() {
+    const std::vector<TextBox> talk = {{24, 144, 232, 184}};
+    CHECK(covered_boxes(talk, nullptr) == dialogue_boxes(talk));
+    CHECK(dialogue_boxes(talk).size() == 1 && dialogue_boxes(talk)[0].y0 == 124);
+    const TextBox bubble{16, 136, 240, 192}, none{0, 0, 0, 0};
+    const std::vector<DialogueBox> only = {{16, 136, 240, 192}};
+    CHECK(covered_boxes(talk, &bubble) == only);
+    CHECK(covered_boxes({}, &bubble) == only);  // (it fades in before its canvas is there)
+    CHECK(covered_boxes(talk, &none) == dialogue_boxes(talk));
+    CHECK(covered_boxes({{24, 4, 232, 44}, {24, 144, 232, 184}}, &bubble).size() == 2);  // (another box stays)
+    CHECK(covered_boxes({}, nullptr).empty());
 }
 
 static void test_speech_bubble() {
@@ -391,12 +536,53 @@ static void test_speech_bubble() {
     CHECK(!speech_bubble({obj(20, 130, 64, 32, 14, 0, 1), obj(70, 130, 32, 32, 14, 0, 1)}, x0, y0, x1, y1));
 }
 
+// The file select: the part of the top screen drawn beside the list, and where its words go (its whole 256 x 192).
+void test_cut_screen() {
+    const CutScreen c = cut_screen_place(100, 50, 2.0f, 20, 60, 200, 70);
+    CHECK(c.shown.x == 100 && c.shown.y == 50 && c.shown.w == 400 && c.shown.h == 140);
+    CHECK(c.screen.x == 60 && c.screen.y == -70 && c.screen.w == 512 && c.screen.h == 384);
+    // (the part's first and last DS pixel are at the drawn part's corners)
+    CHECK(c.screen.x + 20 * 2 == c.shown.x && c.screen.y + (60 + 70) * 2 == c.shown.y + c.shown.h);
+}
+
+// The temple hall's floor picker pressed: its left half the floor before, its right half the next, with a finger's room
+// above and below; nothing while it is not drawn.
+void test_choice_pill() {
+    const ntr::Rect pill{100, 50, 200, 20};
+    CHECK(ntr::choice_pill_at(pill, 110, 60) == -1 && ntr::choice_pill_at(pill, 290, 60) == 1);
+    CHECK(ntr::choice_pill_at(pill, 110, 43) == -1 && ntr::choice_pill_at(pill, 290, 77) == 1);
+    CHECK(!ntr::choice_pill_at(pill, 110, 41) && !ntr::choice_pill_at(pill, 290, 79));
+    CHECK(!ntr::choice_pill_at(pill, 99, 60) && !ntr::choice_pill_at(pill, 301, 60));
+    CHECK(!ntr::choice_pill_at({}, 0, 0));
+}
+
+// The phone's buttons over the game's file list.
+void test_file_list() {
+    const ntr::SingleViews v = ntr::compute_single_views(2400, 1080, ntr::SingleScene::FileSelect, 43, 1);
+    const ntr::Rect& list = v.views.bottom;
+    const float h = 1080;
+    CHECK(ntr::button_over(list, 2400 - 0.24f * h, 0.76f * h, 0.065f * h));   // (B: on Start)
+    CHECK(!ntr::button_over(list, 0.24f * h, 0.62f * h, 0.17f * h));          // (the D-pad, over the logo)
+    CHECK(ntr::button_over(list, list.x - 10, list.y + 50, 11) && !ntr::button_over(list, list.x - 10, list.y + 50, 9));
+    CHECK(!ntr::button_over({}, 0, 0, 100));
+}
+
 int main() {
+    test_choice_pill();
+    test_file_list();
     test_dialogue_boxes();
+    test_plain_screens();
+    test_covered_boxes();
     test_speech_bubble();
     test_title();
     test_shop();
     test_boards();
+    test_cut_screen();
+    test_own_views();
+    test_mini_fade();
+    test_text_over_map();
+    test_cover_title();
+    test_width();
     test_hints();
     test_hint_tap();
     test_message_place();

@@ -29,7 +29,15 @@ constexpr int kNotchY[4] = {133, 118, 103, 87};  // reverse, stop, slow, fast (e
 // Where a drag to each notch ends: Fast only takes when the drag goes past its notch (ending at 87 it stays in Slow;
 // at 80 and above it shifts, measured 2026-12-09).
 constexpr int kNotchDragY[4] = {133, 118, 103, 76};
-constexpr int kCordX = 231, kCordTopY = 20, kCordPulledY = 60;  // the whistle's cord, pulled down
+// The whistle's cord, pulled down. The game counts the pull in 8 steps, all of them only some 64 pixels below where the
+// cord was taken, and most of what listens wants nearly all of them for a few of its frames running: cows all 8, a
+// whistle sign 7. (Ending at 60 the pull was 3 or 4: a whistle that sounds and scares nothing.) After 5 seconds (150 of
+// its frames) the game ends the whistle: held longer, the cord is pulled again, so that a Warp Gate, lit only while it
+// sounds, stays lit until the train is there. (It rests at the top first and goes well past the full pull: the game looks
+// at the stylus every other frame, and may take the cord a little below the top.)
+constexpr int kCordX = 231, kCordTopY = 20, kCordPulledY = 120;
+constexpr int kCordTopFrames = 2, kCordFrames = 8, kTootFrames = 20;  // taken, pulled, and the shortest whistle after it
+constexpr int kBlowFrames = 300;                  // pulled again after this long
 constexpr int kSwitchY = 165, kSwitchLeftX = 100, kSwitchRightX = 152;  // the rail switch's handle, slid either way
 // Held there, the view turns that way (the game's own: "touch and hold at the screen's edge"). (128,150) rather than
 // the bottom edge: the switch's handle, the Route and Menu buttons are along it. Left and right sit at the bottom
@@ -44,9 +52,16 @@ constexpr int kSwitchY = 165, kSwitchLeftX = 100, kSwitchRightX = 152;  // the r
 // a right-handed save, where the point as it stood was on the lever. At y 165 both points are clear of the lever
 // on either side as they stand.
 constexpr int kLookLeft[2] = {4, 165}, kLookRight[2] = {252, 165}, kLookUp[2] = {128, 4}, kLookDown[2] = {128, 150};
+constexpr int kLookStart = 3, kLookMinHold = 12;  // the view: frames asked before it touches, frames it stays down (the ship's, ph_boat.hpp)
 
 constexpr int kRouteX = 16, kRouteY = 182;    // the game's Route button (st_actions.hpp)
 constexpr int kMenuX = 236, kMenuY = 182;     // and its Menu button (a gamepad's Start taps it too)
+// They begin to take touches at y 166 (Route; Menu there or a pixel higher), measured with taps a pixel nearer each time
+// (USA, 2026-12-24): two pixels to spare, in the corners they are in.
+constexpr int kBottomY = 163, kRouteEnd = 34, kMenuFrom = 200;
+// Between two gestures the stylus is up this long: the game looks at it every other frame, and one that it does not see
+// lifted is dragged on to the next place (the lever, with the cord's pull or the view's touch: another gear).
+constexpr int kLiftFrames = 2;
 constexpr int kDragFrames = 10, kHoldFrames = 6;  // a drag of the lever or the switch, then held at its end
 constexpr int kDetentFrames = 20;                  // at Stop this long before a step down enters Reverse
 constexpr int kDetentCueFrames = 120;              // the HUD's "Down: reverse" after a step down stopped at Stop
@@ -83,6 +98,9 @@ struct Options {
 // Which side the game's own train controls are on, from the touch screen's sprites: -1 left, +1 right, 0 not clear.
 // The lever box is the tall sprite cluster in its band at one edge; the switch is central and the timer is above it.
 int controls_side(const std::vector<ntr::ObjRect>& objs);
+// Whether the lever stands on its side of the picture, from the same sprites: gone while the train is destroyed and in
+// scenes that keep the train's mode.
+bool lever_shown(const std::vector<ntr::ObjRect>& objs, bool left_handed);
 
 // Whether (x, y) (DS pixels) is on one of the train's own touch controls: the lever, the whistle's cord, Route and Menu,
 // and the rail switch's handle while it is up. The mouse works those as the stylus does; anywhere else it is the
@@ -103,7 +121,7 @@ public:
     Options& options() { return options_; }
 
 private:
-    void start(ntr::TouchSeq& seq);  // a new gesture: lifted first if the view's touch was down
+    void start(ntr::TouchSeq& seq);  // a new gesture: lifted first if a touch was just down
 
     Options options_;
     int gear_ = kStop;       // the gear as last known
@@ -114,10 +132,16 @@ private:
     int cue_frames_ = 0;     // frames left of the detent's cue
     int queued_ = 0;         // -1 / +1: the switch asked for
     bool whistle_ = false;   // the cord is being held down
+    int whistle_frames_ = 0; // for this long
     bool pending_whistle_ = false;  // a toot pressed while another gesture ran: never lost
     bool pending_route_ = false, pending_menu_ = false;
     bool touch_down_ = false;       // a real touch was down this frame (lift before grabbing)
+    bool played_ = false;           // a gesture had this frame's touch
+    int lifted_ = kLiftFrames + 1;  // frames since any of them was down
     bool looking_ = false;   // the view's touch was down last frame
+    int look_frames_ = 0;    // frames the stick has asked for the view in a row (a blip is not a touch)
+    const int* last_look_ = kLookLeft;
+    int look_held_ = 0;      // frames the view's touch has been down (released early it reads as a tap: a shot)
     bool readback_ = false;  // the last frame's state was read back
 };
 

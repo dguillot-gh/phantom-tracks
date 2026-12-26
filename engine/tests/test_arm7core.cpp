@@ -138,6 +138,28 @@ int main() {
         const std::vector<u8> other(0x4000, 0);
         CHECK_EQ(t.core->check_bios(other.data(), other.size()), false);
     }
+    {  // the ARM9 a step at a time (a loaded state's threads): one instruction each, Thumb's free ones too, so that a
+       // BL is seen as the call it is, wherever it lies
+        for (const u32 start : {0x02002000u, 0x02002002u}) {
+            Console t(kStart);
+            const melonDS::u16 code[] = {0x2001, 0x2002, 0xF000, 0xF87C, 0x2003, 0x2004};  // movs; movs; bl +0x100; movs; movs
+            for (u32 i = 0; i < 6; i++) t.nds.ARM9Write16(start + i * 2, code[i]);
+            t.nds.ARM9.CPSR = 0xDF;
+            t.nds.ARM9Timestamp = 0;
+            t.nds.ARM9.JumpTo(start | 1);
+            t.nds.ARM9.Cycles = 0;
+            const auto pc9 = [&] { return t.nds.ARM9.R[15] - 2; };
+            for (u32 i = 0; i < 3; i++) {
+                CHECK_EQ(pc9(), start + i * 2);
+                t.nds.step_arm9();
+                CHECK_EQ(t.nds.ARM9.R[0], i ? 2 : 1);
+            }
+            CHECK_EQ(pc9(), start + 6);
+            t.nds.step_arm9();
+            CHECK_EQ(pc9(), start + 8 + 0xF8);
+            CHECK_EQ(t.nds.ARM9.R[14], (start + 8) | 1);
+        }
+    }
     if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);
     else std::printf("arm7core: all tests passed\n");
     return failures ? 1 : 0;

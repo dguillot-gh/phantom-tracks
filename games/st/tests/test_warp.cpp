@@ -126,6 +126,14 @@ int main() {
     in_scene(41, 0);
     CHECK(w::kGoTransition == 7);
 
+    // A mini-game's touch: near Link as it is; on the upper screen, the same way from him at the touch screen's top.
+    float x = 60, y = 50;
+    w::joined_touch(x, y, 128, 93);
+    CHECK(x == 60 && y == 50);
+    x = 60, y = -50;
+    w::joined_touch(x, y, 128, 93);
+    CHECK(y == 8 && x > 87 && x < 88);
+
     // The mini-games' scenes, where the quick wheel and the Adventure menu stay closed.
     for (const char* name : {"t_minigame", "f_forest3", "f_ajito2"}) CHECK(w::minigame(w::parse_course(name)));
     for (const char* name : {"t_area0", "f_htown", "f_ajito", "f_rabbit"}) CHECK(!w::minigame(w::parse_course(name)));

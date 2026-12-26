@@ -17,6 +17,8 @@ static void test_updater() {
     assert(clean_version("v0.2.0-dirty") == "0.2.0");
     assert(compare_versions("0.1.0-pre1", "0.1.0-pre2") < 0);
     assert(compare_versions("0.1.0-pre2", "0.1.0") < 0);
+    assert(compare_versions("0.1.2", clean_version("v0.2.0-test (11d0a8b)")) < 0);  // (a test build: no way back)
+    assert(compare_versions("0.2.0", clean_version("v0.2.0-test (11d0a8b)")) > 0);
     assert(compare_versions("0.2.0", "0.1.9") > 0);
     assert(compare_versions("0.1.0", "0.1.0") == 0);
 
@@ -119,12 +121,18 @@ static void test_suite_settings() {
         {"tex_filter", "0"}, {"frame_rate", "0"},
     };
     const std::vector<std::pair<std::string, std::string>> ph_enh_defs = {
-        {"sail_speed", "0"}, {"sea_cam_invert", "0"}, {"fishing_assist", "0"}, {"free_cam", "0"}, {"rumble", "0"},
+        {"sail_speed", "0"}, {"sea_cam_invert", "0"}, {"fishing_assist", "0"}, {"auto_hourglass", "0"},
+        {"free_cam", "0"}, {"rumble", "0"},
         {"action_prompt", "0"},
         {"prompt_style", "0"},
+        {"goron_direct", "0"},
     };
     restore_scoped_keys(shared, games, 0, gfx_defs);
     restore_scoped_keys(shared, games, 0, ph_enh_defs);
+    restore_scoped_keys(shared, games, 0, {{"auto_puzzles", "0"}});  // (off by default)
+    assert(merged_for_game(shared, ph)["auto_puzzles"] == "0");
+    write_scoped_key(shared, games, 1, "auto_puzzles", "1");
+    assert(merged_for_game(shared, ph)["auto_puzzles"] == "1");
     for (const auto& [k, def_v] : gfx_defs) {
         (void)k;
         (void)def_v;

@@ -46,6 +46,12 @@ bool has_rules();
 // The file name rules use for an INF1 group (BMGGroup_ in zeldaret/st: "field", "train"...); nullptr if unknown.
 const char* group_name(int group);
 
+// The file select's questions that may lose a saved game: 29 copies over a file, 39 erases one. Their highlight starts
+// on "No" (choice_select.hpp); the others (a new file's name and hand) start on the first answer, as everywhere.
+inline bool loses_a_file(std::string_view file, int msg) { return file == "select" && (msg == 29 || msg == 39); }
+// Whether the message looked up last is one of them.
+bool may_lose_a_file();
+
 // The rules (st_dialogue_rules.cpp).
 extern const char* const kRules;
 

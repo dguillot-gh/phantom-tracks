@@ -51,12 +51,14 @@ ffcc_patch(gpu3d_src GPU3D.cpp "            Viewport[4] = (Viewport[2] - Viewpor
 # Widescreen: the projection stays 4:3 in game RAM and the geometry engine squeezes X by 256 / (256 + 2 * FfccWideExtra)
 # into the wide viewport (ph_squeeze), so touch-to-world picking and actor math stay exact. BoxTest is squeezed to
 # match. A frame with flat geometry and no perspective at all (the title) stays 4:3 for a while (ffcc_wide_block).
+# Flat sheets over the whole screen are not squeezed: corners on the screen's edges (fades), or beyond both by the same
+# small amount, in the middle (Spirit Tracks's blizzard: a sheet of 1.1 screens, w = 0x100).
 # For the door-closing circle (w = 0x80), FfccIris records its horizontal bounds in DS pixels so the compositor can
 # fill black outside it on the widescreen sides.
 ffcc_patch(gpu3d_src GPU3D.cpp "bool FfccGxReplaying = false;\n"
   "bool FfccGxReplaying = false;\nint FfccIris[2] = {0, 0}; // ph patch: where the picture of a door's closing circle is, left and right, in DS pixels (none: equal)\nstatic int ph_iris_now[2] = {1, 0}; // (none yet)\nstatic bool ph_iris_fill = false; // the game fills in black beside it\nstatic s32 ph_squeeze(s32 x) // ph patch: to the nearest\n{\n    const s64 d = 256 + 2 * FfccWideExtra, n = (s64)x * 256;\n    return (s32)((n + (n < 0 ? -d : d) / 2) / d);\n}\n")
 ffcc_patch(gpu3d_src GPU3D.cpp "    vertextrans->Position[3] = (vertex[0]*ClipMatrix[3] + vertex[1]*ClipMatrix[7] + vertex[2]*ClipMatrix[11] + vertex[3]*ClipMatrix[15]) >> 12;\n"
-  "    vertextrans->Position[3] = (vertex[0]*ClipMatrix[3] + vertex[1]*ClipMatrix[7] + vertex[2]*ClipMatrix[11] + vertex[3]*ClipMatrix[15]) >> 12;\n    if (FfccWideExtra) // ffcc patch, ph patch\n    {\n        const bool flat = ProjMatrix[3] == 0 && ProjMatrix[7] == 0 && ProjMatrix[11] == 0 && ProjMatrix[15] > 0;\n        if (!FfccGxReplaying) (flat ? ffcc_ortho_verts : ffcc_persp_verts)++;\n        if (FFCC_WIDE_ACTIVE && (!flat || ProjMatrix[15] == 0x1000 || ffcc_seam_k >= 0 || std::abs(vertextrans->Position[0]) != vertextrans->Position[3] || (ProjMatrix[15] != 0x80 && std::abs(vertextrans->Position[1]) != vertextrans->Position[3])))\n            vertextrans->Position[0] = ph_squeeze(vertextrans->Position[0]);\n        if (FFCC_WIDE_ACTIVE && !FfccGxReplaying && flat && ProjMatrix[15] == 0x80 && (TexParam >> 26 & 7) == 0) ph_iris_fill = true;\n        if (FFCC_WIDE_ACTIVE && !FfccGxReplaying && flat && ProjMatrix[15] == 0x80 && (TexParam >> 26 & 7) != 0 && (TexParam & 0x000F0000) == 0x000F0000 && vertextrans->Position[3] > 0)\n        {\n            const int at = (int)((s64)vertextrans->Position[0] * (128 + FfccWideExtra) / vertextrans->Position[3]) + 128; // in DS pixels\n            if (ph_iris_now[0] > ph_iris_now[1]) ph_iris_now[0] = ph_iris_now[1] = at;\n            ph_iris_now[0] = std::min(ph_iris_now[0], at);\n            ph_iris_now[1] = std::max(ph_iris_now[1], at);\n        }\n    }\n")
+  "    vertextrans->Position[3] = (vertex[0]*ClipMatrix[3] + vertex[1]*ClipMatrix[7] + vertex[2]*ClipMatrix[11] + vertex[3]*ClipMatrix[15]) >> 12;\n    if (FfccWideExtra) // ffcc patch, ph patch\n    {\n        const bool flat = ProjMatrix[3] == 0 && ProjMatrix[7] == 0 && ProjMatrix[11] == 0 && ProjMatrix[15] > 0;\n        if (!FfccGxReplaying) (flat ? ffcc_ortho_verts : ffcc_persp_verts)++;\n        const s32 ffcc_x = std::abs(vertextrans->Position[0]), ffcc_y = std::abs(vertextrans->Position[1]);\n        const bool ffcc_over = ProjMatrix[15] != 0x80 && ClipMatrix[12] == 0 && ClipMatrix[13] == 0 && ffcc_x > vertextrans->Position[3] && ffcc_x <= vertextrans->Position[3] + vertextrans->Position[3] / 8 && std::abs(ffcc_x - ffcc_y) <= 1; // (a corner of a sheet in the middle, a little larger than the screen)\n        if (FFCC_WIDE_ACTIVE && (!flat || ProjMatrix[15] == 0x1000 || ffcc_seam_k >= 0 || (!ffcc_over && (ffcc_x != vertextrans->Position[3] || (ProjMatrix[15] != 0x80 && ffcc_y != vertextrans->Position[3])))))\n            vertextrans->Position[0] = ph_squeeze(vertextrans->Position[0]);\n        if (FFCC_WIDE_ACTIVE && !FfccGxReplaying && flat && ProjMatrix[15] == 0x80 && (TexParam >> 26 & 7) == 0) ph_iris_fill = true;\n        if (FFCC_WIDE_ACTIVE && !FfccGxReplaying && flat && ProjMatrix[15] == 0x80 && (TexParam >> 26 & 7) != 0 && (TexParam & 0x000F0000) == 0x000F0000 && vertextrans->Position[3] > 0)\n        {\n            const int at = (int)((s64)vertextrans->Position[0] * (128 + FfccWideExtra) / vertextrans->Position[3]) + 128; // in DS pixels\n            if (ph_iris_now[0] > ph_iris_now[1]) ph_iris_now[0] = ph_iris_now[1] = at;\n            ph_iris_now[0] = std::min(ph_iris_now[0], at);\n            ph_iris_now[1] = std::max(ph_iris_now[1], at);\n        }\n    }\n")
 ffcc_patch(gpu3d_src GPU3D.cpp "        cube[i].Position[0] = ((s64)x*ClipMatrix[0] + (s64)y*ClipMatrix[4] + (s64)z*ClipMatrix[8] + (s64)0x1000*ClipMatrix[12]) >> 12;\n"
   "        cube[i].Position[0] = ((s64)x*ClipMatrix[0] + (s64)y*ClipMatrix[4] + (s64)z*ClipMatrix[8] + (s64)0x1000*ClipMatrix[12]) >> 12;\n        if (FfccWideExtra && FFCC_WIDE_ACTIVE) cube[i].Position[0] = ph_squeeze(cube[i].Position[0]); // ph patch\n")
 # The vertices' X positions wrap at 9 bits (13 for the hi-res ones): a picture wider than 511 pixels needs more.
@@ -74,7 +76,7 @@ ffcc_patch(gpu3d_src GPU3D.cpp "void GPU3D::SubmitPolygon() noexcept\n{\n"
 ffcc_patch(gpu3d_src GPU3D.cpp "#include <algorithm>\n"
   "#include <algorithm>\n#include <cmath>\n")
 ffcc_patch(gpu3d_src GPU3D.cpp "bool FfccGxReplaying = false;\n"
-  "bool FfccGxReplaying = false;\nint FfccStableUV = 0; // ffcc patch\nint FfccTexFilter = 0; // ffcc patch: the texture filter (third_party/texfilter: 0 off, 1 smooth, 2-4 xBR, 5-7 HQx)\nstatic bool ffcc_subdividing = false;\nstatic int ffcc_added_p = 0, ffcc_added_v = 0, ffcc_replay_added_p = 0, ffcc_replay_added_v = 0, ffcc_base_p = 0, ffcc_base_v = 0, ffcc_last_p = 0, ffcc_last_v = 0;\n#define FFCC_UV_GRID 4\n")
+  "bool FfccGxReplaying = false;\nint FfccStableUV = 0; // ffcc patch\nint FfccTexFilter = 0; // ffcc patch: the texture filter (third_party/texfilter: 0 off, 1 smooth, 2-4 xBR, 5-7 HQx)\nstatic bool ffcc_subdividing = false;\nstatic int ffcc_added_p = 0, ffcc_added_v = 0, ffcc_replay_added_p = 0, ffcc_replay_added_v = 0, ffcc_base_p = 0, ffcc_base_v = 0, ffcc_last_p = 0, ffcc_last_v = 0, ffcc_before_p = 0, ffcc_before_v = 0;\n#define FFCC_UV_GRID 4\n")
 # Two-screen 3D shown joined (the frontend sets ffcc_join_screens: Spirit Tracks): the game splits one tall view between
 # the screens, the top one's projection shifted up by 2.19 screen heights (_21 = 8960) for the DS's gap between them.
 # Shown one above the other that gap was a seam; shifted by exactly 2 (8192) the two halves meet.
@@ -89,7 +91,12 @@ ffcc_patch(gpu3d_src GPU3D.cpp "bool FfccGxReplaying = false;\n"
 ffcc_patch(gpu3d_src GPU3D.cpp "void GPU3D::UpdateClipMatrix() noexcept\n{\n    if (!ClipMatrixDirty) return;\n    ClipMatrixDirty = false;\n\n    memcpy(ClipMatrix, ProjMatrix, 16*4);\n    MatrixMult4x4(ClipMatrix, PosMatrix);\n}\n"
   "void GPU3D::UpdateClipMatrix() noexcept\n{\n    // ffcc patch: the seam camera's view the matrix was made for (with the union, each list's own screen's: ffcc_seam_half)\n    const int ffcc_half = ffcc_seam_half(ffcc_seam_k, ffcc_seam_union, ffcc_seam_build_half);\n    // (and, when the game did not widen its projection, the wide texture's extra columns: x narrowed to 256 of them)\n    const int ffcc_wx = ffcc_seam_k >= 0 && FfccWideExtra > 0 && !FFCC_WIDE_ACTIVE ? FfccWideExtra : 0;\n    static int ffcc_seam_was[5] = {-1, 0x1000, 0, -1, 0};\n    const bool ffcc_seam_moved = ffcc_seam_was[0] != ffcc_seam_k || ffcc_seam_was[1] != ffcc_seam_s || ffcc_seam_was[2] != ffcc_seam_cy || ffcc_seam_was[3] != ffcc_half || ffcc_seam_was[4] != ffcc_wx;\n    if (!ClipMatrixDirty && !ffcc_seam_moved) return;\n    ClipMatrixDirty = false;\n    ffcc_seam_was[0] = ffcc_seam_k; ffcc_seam_was[1] = ffcc_seam_s; ffcc_seam_was[2] = ffcc_seam_cy; ffcc_seam_was[3] = ffcc_half; ffcc_seam_was[4] = ffcc_wx;\n\n    memcpy(ClipMatrix, ProjMatrix, 16*4);\n    MatrixMult4x4(ClipMatrix, PosMatrix);\n    if (ffcc_seam_k >= 0) ffcc_seam_clip(ClipMatrix, ffcc_seam_s, ffcc_seam_cy, ffcc_half); // ffcc patch\n    if (ffcc_wx) ffcc_seam_narrow_x(ClipMatrix, ffcc_wx); // ffcc patch\n}\n")
 ffcc_patch(gpu3d_src GPU3D.cpp "bool FfccGxReplaying = false;\n"
-  "bool FfccGxReplaying = false;\n}\n#include \"ntr/seam_camera.h\" // ffcc patch: the seam camera\n#include \"ntr/seam_union.h\" // ffcc patch: the union (Phantom Hourglass)\nextern \"C\" { int ffcc_seam_k = -1; int32_t ffcc_seam_s = 0x1000, ffcc_seam_cy = 0; int ffcc_seam_build_half = -1, ffcc_seam_union = 0, ffcc_union_good = -1, ffcc_union_bad = 0;\n    int ffcc_union_matched = 0, ffcc_union_inliers = 0, ffcc_union_keep = 0, ffcc_union_have_good = 0, ffcc_union_probe = 0, ffcc_union_model = 0, ffcc_union_added = 0;\n    uint64_t ffcc_poly_key[4096]; unsigned char ffcc_poly_clipped[4096]; } // (each polygon RAM entry's key, and whether the view cut it)\n// The seam camera's picture is as wide as the wide texture whether or not the game widened its projection (a boss\n// fight's camera may not be the one the widescreen hook widens): the viewport fills it, and UpdateClipMatrix widens x.\n#define FFCC_WIDE_VIEW (FFCC_WIDE_ACTIVE || ffcc_seam_k >= 0)\nstatic int ffcc_seam_vp_tail = 0; // VBlanks the full-screen viewport still follows the scene after the seam camera\nnamespace melonDS\n{\n")
+  "bool FfccGxReplaying = false;\n}\n#include \"ntr/seam_camera.h\" // ffcc patch: the seam camera\n#include \"ntr/seam_union.h\" // ffcc patch: the union (Phantom Hourglass)\nextern \"C\" { int ffcc_seam_k = -1; int32_t ffcc_seam_s = 0x1000, ffcc_seam_cy = 0; int ffcc_seam_raw_read = 0, ffcc_seam_build_half = -1, ffcc_seam_union = 0, ffcc_union_good = -1, ffcc_union_bad = 0;\n    int ffcc_union_matched = 0, ffcc_union_inliers = 0, ffcc_union_keep = 0, ffcc_union_have_good = 0, ffcc_union_probe = 0, ffcc_union_model = 0, ffcc_union_added = 0; float ffcc_union_ytop = 3.0f;\n    uint64_t ffcc_poly_key[4096]; unsigned char ffcc_poly_clipped[4096]; } // (each polygon RAM entry's key, and whether the view cut it)\n// The seam camera's picture is as wide as the wide texture whether or not the game widened its projection (a boss\n// fight's camera may not be the one the widescreen hook widens): the viewport fills it, and UpdateClipMatrix widens x.\n#define FFCC_WIDE_VIEW (FFCC_WIDE_ACTIVE || ffcc_seam_k >= 0)\nstatic int ffcc_seam_vp_tail = 0; // VBlanks the full-screen viewport still follows the scene after the seam camera\nnamespace melonDS\n{\n")
+# The game reading its own clip matrix back gets it without the seam camera's change when ffcc_seam_raw_read is set (the
+# Single layout; LinkFarore's gpu3d.c gx_read): NNS's billboards (smoke, sparkles, bombs) read it and load it back as the
+# projection, which would apply the change twice.
+ffcc_patch(gpu3d_src GPU3D.cpp "        UpdateClipMatrix();\n        return ClipMatrix[(addr & 0x3C) >> 2];\n"
+  "        UpdateClipMatrix();\n        if (ffcc_seam_k >= 0 && ffcc_seam_raw_read) // ffcc patch\n        {\n            s32 raw[16];\n            memcpy(raw, ProjMatrix, 16*4);\n            MatrixMult4x4(raw, PosMatrix);\n            return raw[(addr & 0x3C) >> 2];\n        }\n        return ClipMatrix[(addr & 0x3C) >> 2];\n")
 # The union (runtime/include/ntr/seam_union.h; Phantom Hourglass): each polygon's key (attributes, texture, palette and
 # its vertices' texture coordinates, before the view cuts it) and whether the view cut it, kept by its place in polygon
 # RAM (GPU.cpp matches the two screens' lists by it); the list being filled is the other screen's after each swap.
@@ -156,6 +163,24 @@ ffcc_patch(gpu3d_gl_src GPU3D_OpenGL.cpp "GLRenderer3D::~GLRenderer3D()\n{\n"
   "int FfccTranslucentDepth = 0; // ffcc patch: the depth of field wants the translucent polygons' depth\nstatic GLuint FfccDofDepthTex = 0, FfccDofDepthFB = 0; // ffcc patch\nstatic int FfccDofDepthW = 0, FfccDofDepthH = 0;\nstatic bool FfccDofDepthFresh = false;\nstatic GLuint FfccDofAlphaTexOwn = 0; // ffcc patch: the frontmost translucent polygon's alpha, where one is\nunsigned FfccDofBackTex = 0, FfccDofAlphaTex = 0; // ffcc patch: opaque depth and that alpha (0: none this frame)\n\nGLRenderer3D::~GLRenderer3D()\n{\n    if (FfccDofDepthTex) { glDeleteTextures(1, &FfccDofDepthTex); glDeleteTextures(1, &FfccDofAlphaTexOwn); glDeleteFramebuffers(1, &FfccDofDepthFB); } // ffcc patch\n    FfccDofDepthTex = FfccDofDepthFB = FfccDofAlphaTexOwn = 0, FfccDofDepthW = FfccDofDepthH = 0, FfccDofDepthFresh = false;\n")
 ffcc_patch(gpu3d_gl_src GPU3D_OpenGL.cpp "            glDrawArrays(GL_TRIANGLES, 0, 2*3);\n        }\n    }\n}\n"
   "            glDrawArrays(GL_TRIANGLES, 0, 2*3);\n        }\n    }\n    if (FfccTranslucentDepth) // ffcc patch\n    {\n        if (!FfccDofDepthTex || FfccDofDepthW != ScreenW || FfccDofDepthH != ScreenH)\n        {\n            if (!FfccDofDepthTex) { glGenTextures(1, &FfccDofDepthTex); glGenTextures(1, &FfccDofAlphaTexOwn); glGenFramebuffers(1, &FfccDofDepthFB); }\n            glBindTexture(GL_TEXTURE_2D, FfccDofAlphaTexOwn);\n            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);\n            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);\n            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);\n            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);\n            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, ScreenW, ScreenH, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);\n            glBindTexture(GL_TEXTURE_2D, FfccDofDepthTex);\n            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);\n            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);\n            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);\n            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);\n            glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH24_STENCIL8, ScreenW, ScreenH, 0, GL_DEPTH_STENCIL, GL_UNSIGNED_INT_24_8, NULL);\n            glBindFramebuffer(GL_FRAMEBUFFER, FfccDofDepthFB);\n            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_TEXTURE_2D, FfccDofDepthTex, 0);\n            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, FfccDofAlphaTexOwn, 0);\n            const GLenum bufs[2] = {GL_COLOR_ATTACHMENT0, GL_NONE};\n            glDrawBuffers(2, bufs);\n            glReadBuffer(GL_NONE);\n            FfccDofDepthW = ScreenW, FfccDofDepthH = ScreenH;\n        }\n        glBindFramebuffer(GL_READ_FRAMEBUFFER, MainFramebuffer);\n        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, FfccDofDepthFB);\n        glBlitFramebuffer(0, 0, ScreenW, ScreenH, 0, 0, ScreenW, ScreenH, GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT, GL_NEAREST);\n        glBindFramebuffer(GL_FRAMEBUFFER, FfccDofDepthFB);\n        { const GLfloat zero[4] = {0, 0, 0, 0}; glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE); glClearBufferfv(GL_COLOR, 0, zero); }\n        CurShaderID = -1; // (edge marking and fog passes just used their own programs: UseRenderShader would skip)\n        UseRenderShader(flags);\n        glUniform1i(RenderModeULoc, RenderMode_Translucent);\n        glBindVertexArray(VertexArrayID);\n        glDisable(GL_BLEND);\n        glDisable(GL_STENCIL_TEST);\n        glDepthMask(GL_TRUE);\n        for (int i = 0; i < NumFinalPolys; i++)\n        {\n            const RendererPolygon* rp = &PolygonList[i];\n            if (!rp->PolyData->Translucent || rp->PolyData->IsShadowMask || rp->PolyData->IsShadow) continue;\n            if (((rp->PolyData->Attr >> 16) & 0x1F) < 2) continue;\n            { // (a veil over the picture, fog or a shadow: more than a quarter of the screen, left out)\n                s32 x0 = 1 << 30, y0 = 1 << 30, x1 = -(1 << 30), y1 = -(1 << 30);\n                for (u32 j = 0; j < rp->PolyData->NumVertices; j++)\n                {\n                    const s32* f = rp->PolyData->Vertices[j]->FinalPosition;\n                    x0 = std::min(x0, f[0]), x1 = std::max(x1, f[0]), y0 = std::min(y0, f[1]), y1 = std::max(y1, f[1]);\n                }\n                if (s64(std::min(x1, 256) - std::max(x0, 0)) * (std::min(y1, 192) - std::max(y0, 0)) > 256 * 192 / 4) continue;\n            }\n            glDepthFunc((rp->PolyData->Attr & (1<<14)) ? GL_LEQUAL : GL_LESS);\n            RenderSinglePolygon(i);\n        }\n        glEnable(GL_STENCIL_TEST);\n        glEnable(GL_BLEND);\n        glBindFramebuffer(GL_FRAMEBUFFER, MainFramebuffer);\n        FfccDofDepthFresh = true;\n    }\n}\n")
+# The edge and fog passes read the depth and attribute textures: into a framebuffer of the colour alone. melonDS leaves them
+# attached to the one it draws to, which OpenGL leaves undefined. PCs take it; a phone's tiled GPU (Adreno 710) reads what was
+# there before the frame: with 3D on both screens the other screen's, so the fog had the shapes of that one and its own was gone.
+ffcc_patch(gpu3d_gl_src GPU3D_OpenGL.cpp "GLRenderer3D::~GLRenderer3D()\n{\n"
+  "static GLuint ph_final_fb = 0; // ph patch: the colour buffer alone, for the edge and fog passes\n\nGLRenderer3D::~GLRenderer3D()\n{\n    if (ph_final_fb) { glDeleteFramebuffers(1, &ph_final_fb); ph_final_fb = 0; } // ph patch\n")
+ffcc_patch(gpu3d_gl_src GPU3D_OpenGL.cpp "    if (GPU3D.RenderDispCnt & 0x00A0) // fog/edge enabled\n    {\n"
+  "    if (GPU3D.RenderDispCnt & 0x00A0) // fog/edge enabled\n    {\n        if (!ph_final_fb) glGenFramebuffers(1, &ph_final_fb); // ph patch\n        glBindFramebuffer(GL_FRAMEBUFFER, ph_final_fb);\n        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, ColorBufferTex, 0);\n")
+ffcc_patch(gpu3d_gl_src GPU3D_OpenGL.cpp "    }\n    if (FfccTranslucentDepth) // ffcc patch\n"
+  "        glBindFramebuffer(GL_FRAMEBUFFER, MainFramebuffer); // ph patch\n    }\n    if (FfccTranslucentDepth) // ffcc patch\n")
+# A renderer that goes away (another one chosen, another width) frees everything it made: melonDS left four programs and the
+# index buffer behind.
+ffcc_patch(gpu3d_gl_src GPU3D_OpenGL.cpp "    glDeleteBuffers(1, &ShaderConfigUBO);\n"
+  "    glDeleteBuffers(1, &ShaderConfigUBO);\n    glDeleteBuffers(1, &IndexBufferID); // ph patch: these were left behind\n    for (GLuint program : {ClearShaderPlain, ClearShaderBitmap, FinalPassEdgeShader, FinalPassFogShader}) glDeleteProgram(program);\n")
+# The 3D is sent to the GPU as soon as it is drawn (glFlush), at the DS's line 215, not with the rest of the frame at the
+# swap: the GPU works while the game's next frame is computed, instead of the swap waiting for it. On a Galaxy S10+ slowed
+# down by heat the swap took 0.7 ms instead of 3.6 (Spirit Tracks' train, Single: 57.3 to 59.4 fps).
+ffcc_patch(gpu3d_gl_src GPU3D_OpenGL.cpp "    FfccDofDepthFresh = false; // ffcc patch\n}\n"
+  "    FfccDofDepthFresh = false; // ffcc patch\n    glFlush(); // ffcc patch\n}\n")
 ffcc_write_patched(gpu3d_gl_src ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/GPU3D_OpenGL.cpp)
 
 # GPU_OpenGL.cpp: with FfccWideExtra set, the final output (both screens' layers) is (256 + 2 * extra) pixels wide: engine
@@ -179,6 +204,13 @@ ffcc_patch(gpu_gl_src GPU_OpenGL.cpp "    FinalPassConfig.uScreenSwap[line] = GP
   "    FinalPassConfig.uScreenSwap[line] = GPU.ScreenSwap;\n    if (line == 191) FfccDrawnScreenSwap = GPU.ScreenSwap; // ffcc patch\n")
 ffcc_patch(gpu_gl_src GPU_OpenGL.cpp "extern int FfccWideExtra; // ffcc patch\n"
   "extern int FfccWideExtra; // ffcc patch\nextern int FfccComputeOutputWidth; // ph patch\nint FfccDrawnScreenSwap = -1; // ffcc patch: GPU.ScreenSwap at the frame's last line (-1: none yet)\n")
+# (a new width alone leaves the captures, the DS's 256 pixels: in two-screen 3D they hold the other screen's picture)
+ffcc_patch(gpu_gl_src GPU_OpenGL.cpp "        return;\n\n    ScaleFactor = scale;\n    ScreenW = (256"
+  "        return;\n\n    const bool ffcc_rescale = scale != ScaleFactor; // ffcc patch\n    ScaleFactor = scale;\n    ScreenW = (256")
+ffcc_patch(gpu_gl_src GPU_OpenGL.cpp "GL_COLOR_ATTACHMENT1};\n\n    glBindTexture(GL_TEXTURE_2D_ARRAY, CaptureOutput256Tex);\n    glTexImage3D("
+  "GL_COLOR_ATTACHMENT1};\n\n    if (ffcc_rescale) // ffcc patch\n    {\n    glBindTexture(GL_TEXTURE_2D_ARRAY, CaptureOutput256Tex);\n    glTexImage3D(")
+ffcc_patch(gpu_gl_src GPU_OpenGL.cpp "CaptureVRAMTex, 0, 0);\n    glReadBuffer(GL_COLOR_ATTACHMENT0);\n    glDrawBuffer(GL_COLOR_ATTACHMENT0);\n\n    for (int i = 0; i < 2; i++)"
+  "CaptureVRAMTex, 0, 0);\n    glReadBuffer(GL_COLOR_ATTACHMENT0);\n    glDrawBuffer(GL_COLOR_ATTACHMENT0);\n    }\n\n    for (int i = 0; i < 2; i++)")
 ffcc_write_patched(gpu_gl_src ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/GPU_OpenGL.cpp)
 
 # GPU2D_OpenGL.cpp: the compositor reads the 3D layer's middle 256 pixels when that texture is wider.
@@ -199,12 +231,12 @@ ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "            cfg.Size[0] = 256; cfg.Siz
 ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "namespace melonDS\n{\n"
   "namespace melonDS\n{\nextern int FfccWideExtra, FfccHudEdges, FfccHudScale; // ffcc patch\nextern int FfccComputeOutputWidth; // ph patch\n// The HUD's pickup text (a line of the engine A background layer 2 beside the HUD's item icon) follows the HUD: the\n// rectangle (x0, y0, x1, y1) of DS pixels is moved like the HUD cluster is (anchor.xy, x offset, scale), 0 if none.\nstatic float ffcc_text_hud[4] = {0, 192, 0, 1}, ffcc_text_rect[4] = {0, 0, 0, 0}, ffcc_text_none[4] = {0, 0, 0, 0};\n")
 ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "void GLRenderer2D::SetScaleFactor(int scale)\n{\n    if (scale == ScaleFactor)\n        return;\n\n    ScaleFactor = scale;\n    ScreenW = 256 * scale;\n"
-  "void GLRenderer2D::SetScaleFactor(int scale)\n{\n    const int extra = (GPU2D.Num == 0) ? FfccWideExtra : 0; // ffcc patch\n    if (scale == ScaleFactor && ScreenW == (256 + 2 * extra) * scale)\n        return;\n\n    ScaleFactor = scale;\n    ScreenW = (256 + 2 * extra) * scale;\n")
+  "void GLRenderer2D::SetScaleFactor(int scale)\n{\n    const int extra = (GPU2D.Num == 0) ? FfccWideExtra : 0; // ffcc patch\n    if (scale == ScaleFactor && ScreenW == (256 + 2 * extra) * scale)\n        return;\n\n    ScaleFactor = scale;\n    ScreenW = (256 + 2 * extra) * scale;\n    LayerConfigDirty = true; // ph patch: its 3D layer's width (uBGConfig[0].Size) is this one's; else only a changed layer writes it again\n")
 # (engine B shares engine A's compositor and sprite programs, so the extra width is set per draw, from this renderer's)
 ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "    glUseProgram(SpriteShader);\n\n    glDisable(GL_DEPTH_TEST);\n"
   "    glUseProgram(SpriteShader);\n    glUniform1i(glGetUniformLocation(SpriteShader, \"uExtra\"), (ScreenW / ScaleFactor - 256) / 2); // ffcc patch\n\n    glDisable(GL_DEPTH_TEST);\n")
 ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "    glUseProgram(CompositorShader);\n\n    glBindBufferBase(GL_UNIFORM_BUFFER, 20, LayerConfigUBO);\n"
-  "    glUseProgram(CompositorShader);\n    glUniform1i(glGetUniformLocation(CompositorShader, \"uExtra\"), (ScreenW / ScaleFactor - 256) / 2); // ffcc patch\n    glUniform1i(glGetUniformLocation(CompositorShader, \"uVeil\"), GPU2D.Num == 0 && FfccWideExtra && ph_veil); // ph patch\n    glUniform1i(glGetUniformLocation(CompositorShader, \"uWideScene\"), GPU2D.Num == 0 && FfccWideExtra && ffcc_wide_scene > 0 && ffcc_wide_block == 0 && ffcc_seam_k < 0); // ph patch\n    glUniform2i(glGetUniformLocation(CompositorShader, \"uIris\"), GPU2D.Num == 0 ? FfccIris[0] : 0, GPU2D.Num == 0 ? FfccIris[1] : 0); // ph patch\n    glUniform4fv(glGetUniformLocation(CompositorShader, \"uTextHud\"), 1, ffcc_text_hud);\n    glUniform4fv(glGetUniformLocation(CompositorShader, \"uTextRect\"), 1, GPU2D.Num == 0 ? ffcc_text_rect : ffcc_text_none);\n\n    glBindBufferBase(GL_UNIFORM_BUFFER, 20, LayerConfigUBO);\n")
+  "    glUseProgram(CompositorShader);\n    glUniform1i(glGetUniformLocation(CompositorShader, \"uExtra\"), (ScreenW / ScaleFactor - 256) / 2); // ffcc patch\n    glUniform1i(glGetUniformLocation(CompositorShader, \"uVeil\"), GPU2D.Num == 0 && FfccWideExtra && ph_veil); // ph patch\n    glUniform1i(glGetUniformLocation(CompositorShader, \"uVeilEven\"), GPU2D.Num == 0 && FfccVeilEven && ph_veil); // ph patch\n    glUniform1i(glGetUniformLocation(CompositorShader, \"uWideScene\"), GPU2D.Num == 0 && FfccWideExtra && ffcc_wide_scene > 0 && ffcc_wide_block == 0 && ffcc_seam_k < 0); // ph patch\n    glUniform2i(glGetUniformLocation(CompositorShader, \"uIris\"), GPU2D.Num == 0 ? FfccIris[0] : 0, GPU2D.Num == 0 ? FfccIris[1] : 0); // ph patch\n    glUniform4fv(glGetUniformLocation(CompositorShader, \"uTextHud\"), 1, ffcc_text_hud);\n    glUniform4fv(glGetUniformLocation(CompositorShader, \"uTextRect\"), 1, GPU2D.Num == 0 ? ffcc_text_rect : ffcc_text_none);\n\n    glBindBufferBase(GL_UNIFORM_BUFFER, 20, LayerConfigUBO);\n")
 ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "u16* vtxbuf = SpriteVtxData;\n    int vtxnum = 0;\n"
   "u16* vtxbuf = SpriteVtxData;\n    int vtxnum = 0;\n    // ffcc patch: the HUD of engine A. A cluster of touching sprites at the left or right edge of the screen is scaled\n    // (FfccHudScale %) about the screen's corner, and with FfccHudEdges moved out to the edge of the wide picture.\n    {\n        float hud[128][4];\n        for (int i = 0; i < 128; i++) { hud[i][0] = hud[i][1] = hud[i][2] = 0; hud[i][3] = 1; }\n        if (GPU2D.Num == 0 && !window) ffcc_text_rect[0] = ffcc_text_rect[2] = 0;\n        if (GPU2D.Num == 0 && !window && (FfccHudEdges || FfccHudScale != 100))\n        {\n            const int n = NumSprites;\n            int x0[128], y0[128], x1[128], y1[128], par[128];\n            bool ok[128];\n            for (int i = 0; i < n; i++)\n            {\n                auto& sp = SpriteConfig.uOAM[i];\n                par[i] = i;\n                x0[i] = sp.Position[0]; y0[i] = sp.Position[1] & 0xFF;  // (melonDS keeps the wrapped copy: -92 is 164)\n                if (y0[i] >= 224) y0[i] -= 256;\n                x1[i] = x0[i] + sp.BoundSize[0]; y1[i] = y0[i] + sp.BoundSize[1];\n                ok[i] = sp.OBJMode != 2 && x1[i] > 0 && x0[i] < 256 && y1[i] > 0 && y0[i] < 192;\n            }\n            auto find = [&](int a) { while (par[a] != a) a = par[a] = par[par[a]]; return a; };\n            for (int i = 0; i < n; i++)\n                for (int j = i + 1; j < n; j++)\n                    if (ok[i] && ok[j] && x0[i] <= x1[j] + 1 && x0[j] <= x1[i] + 1 && y0[i] <= y1[j] + 1 && y0[j] <= y1[i] + 1)\n                        par[find(j)] = find(i);\n            int cx0[128], cy0[128], cx1[128], cy1[128];\n            for (int i = 0; i < n; i++) { cx0[i] = cy0[i] = 1 << 20; cx1[i] = cy1[i] = -(1 << 20); }\n            for (int i = 0; i < n; i++)\n            {\n                if (!ok[i]) continue;\n                const int r = find(i);\n                cx0[r] = std::min(cx0[r], x0[i]); cy0[r] = std::min(cy0[r], y0[i]);\n                cx1[r] = std::max(cx1[r], x1[i]); cy1[r] = std::max(cy1[r], y1[i]);\n            }\n            const float scale = FfccHudScale / 100.0f;\n            for (int i = 0; i < n; i++)\n            {\n                if (!ok[i]) continue;\n                const int r = find(i);\n                if (cx1[r] - cx0[r] > 150 || cy1[r] - cy0[r] > 110) continue;\n                const bool left = cx0[r] <= 4, right = cx1[r] >= 252;\n                if (left == right) continue;\n                const bool top = cy0[r] <= 24, bottom = !top && cy1[r] >= 168;\n                hud[i][0] = left ? 0.0f : 256.0f;\n                hud[i][1] = top ? 0.0f : bottom ? 192.0f : (cy0[r] + cy1[r]) * 0.5f;\n                hud[i][2] = FfccHudEdges ? (left ? (float)(ffcc_column_in(cy0[r], cx1[r]) - FfccWideExtra) : (float)FfccWideExtra) : 0.0f;\n                hud[i][3] = scale;\n                // The item icon is up: the pickup text is beside it. (The HUD cluster is 145 pixels wide, a dialog's speaker\n                // portrait, also at the bottom left, only 64: its text must stay where the dialog put it.)\n                if (left && bottom && cy0[r] < 152 && cx1[r] - cx0[r] >= 100)\n                {\n                    ffcc_text_hud[0] = 0; ffcc_text_hud[1] = 192; ffcc_text_hud[2] = hud[i][2]; ffcc_text_hud[3] = scale;\n                    ffcc_text_rect[0] = 0; ffcc_text_rect[1] = (float)cy0[r]; ffcc_text_rect[2] = 200; ffcc_text_rect[3] = 162;\n                }\n            }\n        }\n        glUniform4fv(glGetUniformLocation(SpriteShader, \"uHud\"), 128, &hud[0][0]);\n    }\n")
 # The HUD clusters moved out to the wide picture's edges this frame (engine A), so the frontend can map a touch on one
@@ -220,7 +252,7 @@ ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "extern int FfccWideExtra, FfccHudEdges
 # (ntr::set_hud_edge_controls): a cluster at a side edge in the middle band goes to its edge too - a vehicle's
 # controls, set by the game while it runs (Phantom Hourglass's Go / Stop lever), never on foot (torches stay put).
 ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "            const float scale = FfccHudScale / 100.0f;\n"
-  "            const float scale = FfccHudScale / 100.0f;\n            bool ph_bot_left = false, ph_bot_right = false; // ph patch: bottom-band non-edge sprites only follow a real bottom-edge HUD anchor\n            for (int r = 0; r < n; r++)\n            {\n                if (!ok[r] || par[r] != r) continue;\n                const int cw = cx1[r] - cx0[r], ch = cy1[r] - cy0[r];\n                if (cw >= 32 && cw <= 150 && (cx0[r] <= 4 || cx1[r] >= 252) && (cy1[r] <= 56 || cy0[r] >= 150)) { ph_seen = true; FfccHudSeen = 0; }\n                const bool mbar = FfccHudSides && cy0[r] >= 150 && ch <= 48;\n                if ((cw <= 150 || mbar) && ch <= 110 && cy0[r] >= 150)\n                {\n                    bool bl = cx0[r] <= 4, br = cx1[r] >= 252;\n                    if (mbar && bl && br) { if (FfccHudProfile & 1) bl = false; else br = false; }\n                    if (bl) ph_bot_left = true;\n                    if (br) ph_bot_right = true;\n                }\n            }\n            const bool ph_hud_active = !FfccHudSides || ph_seen;\n")
+  "            const float scale = FfccHudScale / 100.0f;\n            bool ph_bot_left = false, ph_bot_right = false; // ph patch: bottom-band non-edge sprites only follow a real bottom-edge HUD anchor\n            for (int r = 0; r < n; r++)\n            {\n                if (!ok[r] || par[r] != r) continue;\n                const int cw = cx1[r] - cx0[r], ch = cy1[r] - cy0[r];\n                if (cw >= 32 && cw <= 150 && (cx0[r] <= 4 || cx1[r] >= 252) && (cy1[r] <= 56 || cy0[r] >= 150)) { ph_seen = true; FfccHudSeen = 0; }\n                const bool mbar = FfccHudSides && cy0[r] >= 150 && ch <= 48;\n                if ((cw <= 150 || mbar) && ch <= 110 && cy0[r] >= 150)\n                {\n                    bool bl = cx0[r] <= 4, br = cx1[r] >= 252;\n                    if (mbar && bl && br) { if (FfccHudProfile & 1) bl = false; else br = false; }\n                    if (bl) ph_bot_left = true;\n                    if (br) ph_bot_right = true;\n                }\n            }\n            for (int i = 0; i < n; i++) // the rabbit catch's rounded corners: the HUD is up, whatever sprites touch them (the stars of a catch)\n                if (ok[i] && x1[i] - x0[i] == 64 && y1[i] - y0[i] == 64 && (x0[i] == -2 || x1[i] == 258) && (y0[i] == -2 || y1[i] == 194)) { ph_seen = true; FfccHudSeen = 0; }\n            const bool ph_hud_active = !FfccHudSides || ph_seen;\n")
 ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "                if (cx1[r] - cx0[r] > 150 || cy1[r] - cy0[r] > 110) continue;\n                const bool left = cx0[r] <= 4, right = cx1[r] >= 252;\n"
   "                if (!ph_hud_active) continue; // ph patch: keep sprites in place outside active HUD (e.g. Shop Buy/Quit)\n                const bool menu_bar = FfccHudSides && cy0[r] >= 150 && cy1[r] - cy0[r] <= 48; // ffcc patch (FfccHudSides, FfccHudProfile)\n                const bool hanging = FfccHudSides && (FfccHudProfile & 2) && cy0[r] <= 2; // from the top edge (the horn cord: pulled down it is long and joins the train lever at the right edge, 52 wide)\n                if ((cx1[r] - cx0[r] > 150 && !menu_bar) || (cy1[r] - cy0[r] > 110 && !(hanging && cx1[r] - cx0[r] <= 64))) continue;\n                const bool edge_mid = FfccHudEdgeMid && (cx0[r] <= 4 || cx1[r] >= 252) && cx1[r] - cx0[r] <= 64; // (a vehicle's controls at the edge: the ship's lever)\n                if (FfccHudSides && cy0[r] > 56 && cy1[r] < 150 && !hanging && !edge_mid) continue; // ph patch: keep mid-screen sprites in place (e.g. torch flames)\n                bool left = cx0[r] <= 4, right = cx1[r] >= 252;\n                if (FfccHudSides && !left && !right)\n                {\n                    if (cy1[r] <= 56 || hanging) { left = cx1[r] <= 128; right = cx0[r] >= 128; }\n                    else if (cy0[r] >= 150) { left = ph_bot_left && cx1[r] <= 128; right = ph_bot_right && cx0[r] >= 128; }\n                }\n                if (menu_bar && left && right) { if (FfccHudProfile & 1) left = false; else right = false; } // (with the Menu button)\n")
 ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "                if (left && bottom && cy0[r] < 152 && cx1[r] - cx0[r] >= 100)\n"
@@ -233,18 +265,19 @@ ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "                hud[i][3] = scale;\n"
 # when it now touches something too big to move (the Menu button under a dialogue box).
 ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "                }\n            }\n        }\n        glUniform4fv(glGetUniformLocation(SpriteShader, \"uHud\"), 128, &hud[0][0]);\n"
   "                }\n            }\n            if (FfccHudSides) // ph patch\n            {\n                static int ph_prev_n = 0;\n                static int ph_prev[128][5];  // tile, palette, x, y, offset\n                if (!ph_hud_active) ph_prev_n = 0;\n                else\n                {\n                    for (int i = 0; i < n; i++)\n                    {\n                        if (!ok[i] || hud[i][2] != 0.0f) continue;\n                        const auto& sp = SpriteConfig.uOAM[i];\n                        for (int k = 0; k < ph_prev_n; k++)\n                        {\n                            if (ph_prev[k][0] != (int)sp.TileOffset || ph_prev[k][1] != (int)sp.PalOffset || ph_prev[k][2] != x0[i] || ph_prev[k][3] != y0[i]) continue;\n                            hud[i][0] = 0; hud[i][1] = 0; hud[i][2] = (float)ph_prev[k][4]; hud[i][3] = scale;\n                            if (FfccHudMovedCount < 32)\n                            {\n                                int* m = FfccHudMoved[FfccHudMovedCount++];\n                                m[0] = x0[i]; m[1] = y0[i]; m[2] = x1[i]; m[3] = y1[i]; m[4] = ph_prev[k][4];\n                            }\n                            break;\n                        }\n                    }\n                    ph_prev_n = 0;\n                    for (int i = 0; i < n; i++)\n                    {\n                        if (!ok[i] || hud[i][2] == 0.0f) continue;\n                        const auto& sp = SpriteConfig.uOAM[i];\n                        int* q = ph_prev[ph_prev_n++];\n                        q[0] = (int)sp.TileOffset; q[1] = (int)sp.PalOffset; q[2] = x0[i]; q[3] = y0[i]; q[4] = (int)hud[i][2];\n                    }\n                }\n            }\n        }\n        glUniform4fv(glGetUniformLocation(SpriteShader, \"uHud\"), 128, &hud[0][0]);\n")
-# FfccHudEdgeMid 2 (ntr::set_hud_edge_controls, left_column): the sprites in the left 48 columns are one HUD group of
+# FfccHudEdgeMid 2 (ntr::set_hud_edge_controls, columns 1): the sprites in the left 48 columns are one HUD group of
 # their own, however tall, hearts or not (Phantom Hourglass's fishing: the strain gauge, "Danger!", the back arrow).
+# 3: those in the right 48 columns too, to the right edge (the gauge in a left-handed save; the back arrow stays left).
 ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "                    if (ok[i] && ok[j] && x0[i] <= x1[j] + 1"
-  "                    if (ok[i] && ok[j] && (FfccHudEdgeMid != 2 || (x1[i] <= 48) == (x1[j] <= 48)) && x0[i] <= x1[j] + 1")
+  "                    if (ok[i] && ok[j] && ffcc_column(x0[i], x1[i]) == ffcc_column(x0[j], x1[j]) && x0[i] <= x1[j] + 1")
 ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "                if (!ph_hud_active) continue; // ph patch: keep"
-  "                const bool column = FfccHudEdgeMid == 2 && cx1[r] <= 48; // ph patch: the left column (gx_hook.hpp)\n                if (!ph_hud_active && !column) continue; // ph patch: keep")
+  "                const int column = ffcc_column(cx0[r], cx1[r]); // ph patch: the left or right column (gx_hook.hpp)\n                if (!ph_hud_active && !column) continue; // ph patch: keep")
 ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "(cy1[r] - cy0[r] > 110 && !(hanging && cx1[r] - cx0[r] <= 64))) continue;"
   "(cy1[r] - cy0[r] > 110 && !column && !(hanging && cx1[r] - cx0[r] <= 64))) continue;")
 ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "cy1[r] < 150 && !hanging && !edge_mid) continue;"
   "cy1[r] < 150 && !hanging && !edge_mid && !column) continue;")
 ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "                bool left = cx0[r] <= 4, right = cx1[r] >= 252;\n                if (FfccHudSides"
-  "                bool left = cx0[r] <= 4 || column, right = cx1[r] >= 252;\n                if (FfccHudSides")
+  "                bool left = cx0[r] <= 4 || column == 1, right = cx1[r] >= 252 || column == 2;\n                if (FfccHudSides")
 # The 2018 Adreno 5xx driver (LG V30, Snapdragon 835: OpenGL ES 3.2 V@251.0) crashes inside its own buffer checks
 # (EsxContext::ValidateBufferBindings / BufferObjectDisableReorderCheck, a null pointer) on the compositor's second draw of
 # a frame, with the GPU and Compute renderers alike. Sending the queued work first (glFlush) avoids it; only on Adreno 5xx,
@@ -263,7 +296,131 @@ ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "        if (x0 <= x1)\n        {\n    
 # bars above and below were (Phantom Hourglass's fishing as one picture).
 ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "    if ((GPU2D.DispCnt & (1<<13)) && (GPU2D.Win0Active & 0x1))\n"
   "    if ((GPU2D.DispCnt & (1<<13)) && ((GPU2D.Win0Active & 0x1) || (FfccNoBars && GPU2D.Win0Coords[0] <= 16 && GPU2D.Win0Coords[1] >= 240))) // ph patch\n")
-ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "int FfccHudEdgeMid = 0;" "int FfccNoBars = 0; // ph patch: a letterbox window is open on every row (gx_hook.hpp)\nint FfccHudColumnIn = 0; // ph patch: the left column's gauge this far in from the edge (gx_hook.hpp)\nint FfccHudEdgeMid = 0;\nstatic int ffcc_column_in(int y0, int x1) { return FfccHudEdgeMid == 2 && x1 <= 48 && y0 < 150 ? FfccHudColumnIn : 0; }")
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "static bool ph_veil = false;" "int FfccVeilEven = 0; // ph patch: ntr::set_even_veil\nstatic bool ph_veil = false;")
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "int FfccHudEdgeMid = 0;" "int FfccNoBars = 0; // ph patch: a letterbox window is open on every row (gx_hook.hpp)\nint FfccHudColumnIn = 0; // ph patch: the left column's gauge this far in from the edge (gx_hook.hpp)\nint FfccHudEdgeMid = 0;\nstatic int ffcc_column(int x0, int x1) { return FfccHudEdgeMid >= 2 && x1 <= 48 ? 1 : FfccHudEdgeMid == 3 && x0 >= 208 ? 2 : 0; }\nstatic int ffcc_column_in(int y0, int x1) { return FfccHudEdgeMid == 0 || (FfccHudEdgeMid == 2 && x1 <= 48 && y0 < 150) ? FfccHudColumnIn : 0; }")
+# FfccFullBars (ntr::set_full_bars, the Single layout): a bar as wide as the DS screen (Phantom Hourglass's Items and
+# Menu bars) is cut once and widened to the wide picture (runtime/include/ntr/wide_bar.hpp, after LinkFarore's), instead
+# of going to one side. Its copies are the same sprites drawn again further along.
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "int FfccVeilEven = 0;" "int FfccFullBars = 0; // ph patch: ntr::set_full_bars\nint FfccVeilEven = 0;")
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "namespace melonDS\n{\n" "#include \"ntr/wide_bar.hpp\" // ph patch\nnamespace melonDS\n{\n")
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "u16* vtxbuf = SpriteVtxData;\n    int vtxnum = 0;\n" [=[
+u16* vtxbuf = SpriteVtxData;
+    int vtxnum = 0;
+    struct { int sprite, x0, y0, x1, y1; } ph_copy[64]; // ph patch: a widened bar's copies (FfccFullBars)
+    int ph_copies = 0;
+]=])
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "                if (menu_bar && left && right) { if (FfccHudProfile & 1)" [=[
+                static ntr::BarTab ph_tab[2]; // ph patch: the closed bars' tabs, left and right
+                if (FfccFullBars && !window && menu_bar && left != right && cx1[r] - cx0[r] <= 96)
+                {
+                    ntr::BarPiece piece[16];
+                    int np = 0;
+                    for (int j = 0; j < n && np < 16; j++)
+                        if (ok[j] && find(j) == r) piece[np++] = {x0[j], y0[j], x1[j], y1[j], 0, (int)SpriteConfig.uOAM[j].TileOffset};
+                    ph_tab[right].see(piece, np);
+                }
+                if (FfccFullBars && FfccHudEdges && menu_bar && left && right && scale == 1.0f && FfccWideExtra > 0) // ph patch: the whole width
+                {
+                    ntr::BarPiece piece[128];
+                    int at[128], np = 0, cut = 128;
+                    for (int j = 0; j < n; j++)
+                        if (ok[j] && find(j) == r)
+                        {
+                            const auto& sp = SpriteConfig.uOAM[j];
+                            at[np] = j;
+                            piece[np++] = {x0[j], y0[j], x1[j], y1[j], (int)(sp.PalOffset > 16 ? sp.PalOffset >> 4 : sp.PalOffset), (int)sp.TileOffset};
+                        }
+                    const int slide = ntr::bar_sliding(piece, np, ph_tab[1]) ? 1 : ntr::bar_sliding(piece, np, ph_tab[0]) ? -1 : 0;
+                    if (slide)
+                    {
+                        for (int k = 0; k < np; k++)
+                        {
+                            float* q = hud[at[k]];
+                            q[0] = q[1] = 0; q[2] = (float)(slide * FfccWideExtra); q[3] = 1;
+                            ph_bar[at[k]] = true;
+                        }
+                        if (!window && FfccHudMovedCount < 32)
+                        {
+                            int* m = FfccHudMoved[FfccHudMovedCount++];
+                            m[0] = cx0[r]; m[1] = cy0[r]; m[2] = cx1[r]; m[3] = cy1[r]; m[4] = slide * FfccWideExtra;
+                        }
+                        continue;
+                    }
+                    ntr::BarCopy copy[64];
+                    const int nc = ntr::widen_bar(piece, np, FfccWideExtra, copy, 64 - ph_copies, &cut);
+                    for (int k = 0; k < np; k++)
+                    {
+                        float* q = hud[at[k]];
+                        q[0] = q[1] = 0; q[2] = (float)piece[k].dx; q[3] = 1;
+                        ph_bar[at[k]] = true;
+                    }
+                    for (int k = 0; k < nc; k++)
+                    {
+                        const auto& q = piece[copy[k].piece];
+                        const int x = copy[k].x - q.dx;  // (the sprite's own move is added again when it is drawn)
+                        ph_copy[ph_copies++] = {at[copy[k].piece], x, q.y0, x + q.x1 - q.x0, q.y1};
+                    }
+                    for (int side = 0; side < 2 && !window && FfccHudMovedCount < 32; side++)
+                    {
+                        int* m = FfccHudMoved[FfccHudMovedCount++];
+                        m[0] = side ? cut : cx0[r]; m[1] = cy0[r]; m[2] = side ? cx1[r] : cut; m[3] = cy1[r]; m[4] = side ? FfccWideExtra : -FfccWideExtra;
+                    }
+                    continue;
+                }
+                if (menu_bar && left && right) { if (FfccHudProfile & 1)]=])
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "            const bool ph_hud_active = !FfccHudSides || ph_seen;\n            for (int i = 0; i < n; i++)\n            {\n                if (!ok[i]) continue;\n"
+  "            const bool ph_hud_active = !FfccHudSides || ph_seen;\n            bool ph_bar[128] = {};\n            for (int i = 0; i < n; i++)\n            {\n                if (!ok[i] || ph_bar[i]) continue;\n")
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "                const bool menu_bar = FfccHudSides" [=[
+                if (FfccFullBars && FfccHudEdges && (FfccHudProfile & 1) && scale == 1.0f && FfccWideExtra > 0 && cx0[r] <= 0 && cx1[r] >= 256 && cy0[r] >= 80 && cy1[r] >= 191) // ph patch: Spirit Tracks' menu dock
+                {
+                    ntr::BarPiece piece[128], tab;
+                    int at[128], np = 0;
+                    for (int j = 0; j < n; j++)
+                        if (ok[j] && find(j) == r)
+                        {
+                            at[np] = j;
+                            piece[np++] = {x0[j], y0[j], x1[j], y1[j], 0, (int)SpriteConfig.uOAM[j].TileOffset};
+                        }
+                    ntr::BarCopy copy[64];
+                    const int nc = ntr::widen_dock(piece, np, FfccWideExtra, copy, 64 - ph_copies, &tab);
+                    for (int k = 0; k < np; k++)
+                    {
+                        float* q = hud[at[k]];
+                        q[0] = q[1] = 0; q[2] = (float)piece[k].dx; q[3] = 1;
+                        ph_bar[at[k]] = true;
+                    }
+                    for (int k = 0; k < nc; k++)
+                    {
+                        const auto& q = piece[copy[k].piece];
+                        const int x = copy[k].x - q.dx;  // (the sprite's own move is added again when it is drawn)
+                        ph_copy[ph_copies++] = {at[copy[k].piece], x, q.y0, x + q.x1 - q.x0, q.y1};
+                    }
+                    if (!window && tab.x0 < tab.x1 && FfccHudMovedCount < 32)
+                    {
+                        int* m = FfccHudMoved[FfccHudMovedCount++];
+                        m[0] = tab.x0; m[1] = tab.y0; m[2] = tab.x1; m[3] = tab.y1; m[4] = FfccWideExtra;
+                    }
+                    continue;
+                }
+                const bool menu_bar = FfccHudSides]=])
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "    if (vtxnum == 0) return;\n\n    glBindBuffer(GL_ARRAY_BUFFER, SpriteVtxBuffer);\n" [=[
+    for (int k = 0; k < ph_copies && !window && vtxnum + 6 <= 256 * 6; k++) // ph patch: a widened bar's copies
+    {
+        const auto& c = ph_copy[k];
+        if (c.y1 <= ystart || c.y0 >= yend) continue;
+        const int q[6][4] = {{c.x0, c.y1, 0, 1}, {c.x1, c.y0, 1, 0}, {c.x1, c.y1, 1, 1}, {c.x0, c.y1, 0, 1}, {c.x0, c.y0, 0, 0}, {c.x1, c.y0, 1, 0}};
+        for (const auto& v : q)
+        {
+            for (int j = 0; j < 4; j++) *vtxbuf++ = (u16)v[j];
+            *vtxbuf++ = c.sprite;
+        }
+        vtxnum += 6;
+    }
+
+    if (vtxnum == 0) return;
+
+    glBindBuffer(GL_ARRAY_BUFFER, SpriteVtxBuffer);
+]=])
 # Layer jobs, for the Single screen layout (the design is LinkFarore's, PH-PC-Recomp runtime/src/gpu2d.c and
 # include/layers.h, GPL-2.0-or-later): pictures of chosen layers of one engine (BG0-3, the sprites; the backdrop kept
 # or see-through), made with the frame. The runtime sets them between frames (FfccLayerJob*, gx_hook.hpp); each time
@@ -714,6 +871,9 @@ ffcc_write_patched(spi_src ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/SPI.cpp)
 # tools/check_gles_compute.py checks them.
 file(READ ${MS}/GPU3D_Compute.cpp gpu3d_compute_src)
 string(REPLACE "\r\n" "\n" gpu3d_compute_src "${gpu3d_compute_src}")
+# The compute renderer's programs go with it (melonDS deletes them only when its settings change; see GPU3D_OpenGL.cpp above).
+ffcc_patch(gpu3d_compute_src GPU3D_Compute.cpp "ComputeRenderer3D::~ComputeRenderer3D()\n{\n    Texcache.Reset();\n"
+  "ComputeRenderer3D::~ComputeRenderer3D()\n{\n    DeleteShaders(); // ph patch\n    Texcache.Reset();\n")
 ffcc_patch(gpu3d_compute_src GPU3D_Compute.cpp "namespace melonDS\n{\n\nComputeRenderer3D::ComputeRenderer3D"
   "namespace melonDS\n{\n\nextern int FfccWideExtra; // ph patch\nint FfccComputeOutputWidth = 0; // ph patch: padded width in DS pixels for the 2D compositor's texture coordinates\n\nComputeRenderer3D::ComputeRenderer3D")
 ffcc_patch(gpu3d_compute_src GPU3D_Compute.cpp "    shaderSource += \"#version 430 core\\n\";\n"
@@ -785,6 +945,18 @@ ffcc_patch(gpu_src GPU.cpp "#include <chrono> // ffcc patch\n"
   "#include <chrono> // ffcc patch\n#include <algorithm>\n#include <array>\n#include <cstdlib>\n#include <memory>\n#include \"ntr/seam_camera.h\" // ffcc patch: the seam camera\n#include \"ntr/seam_union.h\" // ffcc patch: the union (Phantom Hourglass)\n")
 ffcc_patch(gpu_src GPU.cpp "int FfccRenderTiming = 0;\n"
   "int FfccRenderTiming = 0;\nbool FfccSeamSkip3D = false; // ffcc patch: the seam camera skips this frame's 3D render (GL and Compute renderers)\nstatic int ffcc_seam_drawn_swap = 0;\n#include \"ntr/seam_union_melonds.hpp\" // ffcc patch: the union (in namespace melonDS)\nstatic FfccUnion* ffcc_union = nullptr;\n")
+# Textures outlive their memory: a slot of texture memory whose bank is taken away reads as the bank was then, not as
+# zeros. Phantom Hourglass's fights with 3D on both screens leave the textures two of the four slots. Through a door the
+# game packs them into those two; a file that starts in such an arena has loaded its shared ones (Link's eyes, the bombs)
+# with all four, and their upper half went away: a black bar over his eyes, bombs without a body.
+ffcc_patch(gpu_src GPU.cpp "int FfccRenderTiming = 0;\n"
+  "int FfccRenderTiming = 0;\nalignas(8) u8 FfccTexKept[4][128 * 1024]; // ffcc patch: what a texture slot last held\nbool FfccTexKeptOn[4] = {};\nstatic void ffcc_keep_texture(u32 slot, u32 mapped, u32 bankmask, const u8* bank)\n{\n    if (mapped != bankmask) return; // (another bank is still there)\n    memcpy(FfccTexKept[slot], bank, sizeof FfccTexKept[slot]);\n    FfccTexKeptOn[slot] = true;\n}\n")
+ffcc_patch(gpu_src GPU.cpp "            VRAMMap_Texture[oldofs] &= ~bankmask;\n"
+  "            ffcc_keep_texture(oldofs & 3, VRAMMap_Texture[oldofs & 3], bankmask, VRAM[bank]); // ffcc patch\n            VRAMMap_Texture[oldofs] &= ~bankmask;\n")
+ffcc_patch(gpu_src GPU.cpp "    memset(VRAMMap_Texture, 0, sizeof(VRAMMap_Texture));\n"
+  "    memset(VRAMMap_Texture, 0, sizeof(VRAMMap_Texture));\n    memset(FfccTexKeptOn, 0, sizeof(FfccTexKeptOn)); // ffcc patch\n")
+ffcc_patch(gpu_src GPU.cpp "    return CopyLinearVRAM<128*1024>(VRAMFlat_Texture, VRAMMap_Texture, dirty, &GPU::ReadVRAM_Texture<u64>);\n"
+  "    const bool ffcc_change = CopyLinearVRAM<128*1024>(VRAMFlat_Texture, VRAMMap_Texture, dirty, &GPU::ReadVRAM_Texture<u64>); // ffcc patch\n    for (u32 i = 0; i < 4 && ffcc_change; i++) // (a slot is dirty as its mapping changes)\n        if (!VRAMMap_Texture[i] && FfccTexKeptOn[i] && dirty.CheckRange(i * (128*1024 / VRAMDirtyGranularity), 128*1024 / VRAMDirtyGranularity))\n            memcpy(&VRAMFlat_Texture[i * 128*1024], FfccTexKept[i], sizeof FfccTexKept[i]);\n    return ffcc_change;\n")
 ffcc_write_patched(gpu_src ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/GPU.cpp)
 
 set(melonDS_HOMEPAGE_URL "https://melonds.kuribo64.net")
@@ -1068,7 +1240,7 @@ ffcc_patch(shader_2DCompositorFS 2DCompositorFS.glsl "    if (uScanline[line].Mo
 ffcc_patch(shader_2DCompositorFS 2DCompositorFS.glsl "    layercol[3] = BG3CalcAndFetch(bgcoord, line);\n"
   "    layercol[3] = BG3CalcAndFetch(bgcoord, line);\n    if (outside)\n    {\n        layercol[1] = vec4(0);\n        layercol[2] = vec4(0);\n        layercol[3] = vec4(0);\n        if (!uEnable3D) layercol[0] = vec4(0);\n    }\n")
 ffcc_patch(shader_2DCompositorFS 2DCompositorFS.glsl "uniform int uExtra;\n"
-  "uniform int uExtra;\nuniform vec4 uTextHud, uTextRect; // the pickup text: (anchor.xy, x offset, scale), (x0, y0, x1, y1)\nuniform bool uVeil, uWideScene; // ph patch\nuniform ivec2 uIris; // ph patch: where a closing circle's picture is: black beyond it\n")
+  "uniform int uExtra;\nuniform vec4 uTextHud, uTextRect; // the pickup text: (anchor.xy, x offset, scale), (x0, y0, x1, y1)\nuniform bool uVeil, uWideScene; // ph patch\nuniform bool uVeilEven; // ph patch: the pause veil as an even half shade\nuniform ivec2 uIris; // ph patch: where a closing circle's picture is: black beyond it\n")
 ffcc_patch(shader_2DCompositorFS 2DCompositorFS.glsl "        if (!uEnable3D) layercol[0] = vec4(0);\n    }\n"
   "        if (!uEnable3D) layercol[0] = vec4(0);\n    }\n    if (uTextRect.z > uTextRect.x)  // (the pickup text of background 2, moved like the HUD)\n    {\n        vec2 a = uTextHud.xy, o = vec2(uTextHud.z, 0);\n        vec2 lo = a + (uTextRect.xy - a) * uTextHud.w + o, hi = a + (uTextRect.zw - a) * uTextHud.w + o;\n        vec2 p = fTexcoord.xy;\n        if (all(greaterThanEqual(p, lo)) && all(lessThan(p, hi)))\n        {\n            vec2 q = a + (p - o - a) / uTextHud.w;\n            layercol[2] = BG2CalcAndFetch(vec2(q.x, fract(q.y)), clamp(int(q.y), 0, 191));\n        }\n        else if (all(greaterThanEqual(p, uTextRect.xy)) && all(lessThan(p, uTextRect.zw)))\n            layercol[2] = vec4(0);\n    }\n")
 ffcc_patch(shader_2DCompositorFS 2DCompositorFS.glsl "    if (uScanline[line].MosaicSize.z > 0)\n    {\n        CalcSpriteMosaic("
@@ -1101,6 +1273,26 @@ ffcc_patch(shader_2DCompositorFS 2DCompositorFS.glsl "    int winmask = uScanlin
         layercol[5] = texelFetch(OBJLayerTex, ivec3(edge, 1), 0);
         objflags = ivec4(layercol[5] * 255.0);
     }
+    // ph patch: the pause veil, one picture whose every other row is dark, as the even half shade it stands for (the
+    // Single layout, much larger than the DS; LinkFarore's darkens the scene evenly). A row of it is the same colour two
+    // rows on with nothing between.
+    vec4 veil = vec4(0.0);
+    if (uVeilEven)
+    {
+        int vx = outside ? ((fTexcoord.x < 0.0 ? 0 : 255) + uExtra) * uScaleFactor : coord.x, vh = 192 * uScaleFactor;
+        vec4 row[7]; // (from three rows up to three down)
+        for (int i = 0; i < 7; i++)
+        {
+            int vy = coord.y + (i - 3) * uScaleFactor;
+            row[i] = vy < 0 || vy >= vh ? vec4(0.0) : texelFetch(OBJLayerTex, ivec3(vx, vy, 0), 0);
+        }
+        if (row[3].a > 0.0)
+        {
+            if ((row[2].a == 0.0 && row[1] == row[3]) || (row[4].a == 0.0 && row[5] == row[3])) veil = row[3], layercol[4] = vec4(0.0);
+        }
+        else if (row[2].a > 0.0 && row[1].a == 0.0 && row[0] == row[2]) veil = row[2];
+        else if (row[4].a > 0.0 && row[5].a == 0.0 && row[6] == row[4]) veil = row[4];
+    }
     if (uWideScene && outside && uIris.x < uIris.y && (fTexcoord.x < float(min(uIris.x, 0)) || fTexcoord.x >= float(max(uIris.y, 256)))) return vec4(0, 0, 0, 1);
 
     int winmask = uScanline[line].WinMask;
@@ -1118,6 +1310,7 @@ ffcc_patch(shader_2DCompositorFS 2DCompositorFS.glsl "    return vec4(vec3(col1.
             return vec4(vec3(jobtop.rgb << 2) / 255.0, share);
         }
     }
+    if (veil.a > 0.0) return vec4(mix(vec3(col1.rgb << 2) / 255.0, veil.rgb, 0.5), 1); // ph patch
     return vec4(vec3(col1.rgb << 2) / 255.0, 1);
 ]=])
 ffcc_write_patched(shader_2DCompositorFS ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/OpenGL_shaders/2DCompositorFS.glsl)

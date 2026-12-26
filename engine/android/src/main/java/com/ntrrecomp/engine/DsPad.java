@@ -278,6 +278,7 @@ public final class DsPad extends View {
 
     void setGroup(String group, boolean on) {
         prefs.edit().putBoolean("show_" + group, on).apply();
+        if (group.equals("map")) NativeInput.nativeSetMinimap(on);  // (Single: the game draws its own)
         // A switched-off Lid or Top button must not leave the DS closed or the top screen up.
         if (!on && group.equals("lid") && lidClosed) {
             lidClosed = false;
@@ -410,7 +411,12 @@ public final class DsPad extends View {
     // small margin, one or two DS screens the width of the phone).
     private float pictureWidth() { return pictureAcross() * pictureScale(); }
 
-    private float pictureAcross() { return wideMode == 2 ? 448f : wideMode == 1 ? 342f : wideMode == 3 ? 308f : 256f; }
+    // (Both: widescreen makes the two screens together that wide, so each is twice as wide as alone and more:
+    // kBothWideExtra and the others in the games' main.cpp)
+    private float pictureAcross() {
+        if (bothShown && !portrait()) return wideMode == 2 ? 896f : wideMode == 1 ? 682f : wideMode == 3 ? 614f : 256f;
+        return wideMode == 2 ? 448f : wideMode == 1 ? 342f : wideMode == 3 ? 308f : 256f;
+    }
 
     private float pictureScale() { return Math.min(getWidth() / pictureAcross(), getHeight() / (bothShown ? 384f : 192f)); }
 
@@ -592,6 +598,11 @@ public final class DsPad extends View {
             pollScreen();
             final boolean h = NativeInput.nativeMapHidden();
             final int dy = NativeInput.nativeMapOffset();
+            final int told = NativeInput.nativeTakeMinimap();
+            if (told >= 0 && groupOn("map") != (told == 1)) {
+                prefs.edit().putBoolean("show_map", told == 1).apply();
+                invalidate();
+            }
             final boolean f = NativeInput.nativeFluteActive();
             final boolean v = vehicleTouch(NativeInput.nativeVehicleMode());
             final int z = NativeInput.nativeZeldaHud();
@@ -659,23 +670,26 @@ public final class DsPad extends View {
         NativeInput.nativeSetMap(x, y, mw, mh);
     }
 
-    private int sentLeftClear = -1;
+    private int sentLeftClear = -1, sentTopClear = -1;
 
     // Tells the frontend how far in the buttons shown at the upper left reach: a gauge the game has there (Phantom
     // Hourglass's fishing) is drawn beside them, not under them. Not the row along the top: only the gauge's top end
-    // reaches it, and further in the gauge would be far from the edge.
+    // reaches it, and further in the gauge would be far from the edge. That row is told apart, for a HUD in the corner
+    // (the salvage arm's marks).
     private void sendLeftClear() {
         final float w = getWidth(), h = getHeight();
-        float in = 0;
+        float in = 0, top = 0;
         for (Control c : controls) {
             if (c.kind == KIND_MAP || !visible(c) || away(c)) continue;
             final float r = radius(c) * (c.kind == KIND_SHOULDER ? 1.9f : 1f), x = cx(c), y = cy(c);
             if (x < w * 0.25f && y - r < h * 0.46f && y + r > h * 0.12f) in = Math.max(in, x + r);
+            if (x < w * 0.25f && y - r < h * 0.12f) top = Math.max(top, x + r);
         }
-        final int px = Math.round(in);
-        if (px == sentLeftClear) return;
+        final int px = Math.round(in), topPx = Math.round(top);
+        if (px == sentLeftClear && topPx == sentTopClear) return;
         sentLeftClear = px;
-        NativeInput.nativeSetLeftClear(px);
+        sentTopClear = topPx;
+        NativeInput.nativeSetLeftClear(px, topPx);
     }
 
     private void drawMap(Canvas canvas, Control c, int alpha) {
@@ -720,17 +734,39 @@ public final class DsPad extends View {
     // At sea in Phantom Hourglass, a wide picture has the game's lever, Route and Menu button under these: a group that
     // covers one of them is away as a whole, so a tap on Stop stops the ship. Beside the picture they stay.
     private static final int VEHICLE_BOAT = 1;  // ntr::VehicleMode::Boat
-    private boolean atSea;
+    private boolean atSea, shipLeft;
 
     private boolean coversShip(String group) {
         final float ds = pictureScale(), wide = pictureWidth();
         for (Control c : controls)
             if (group.equals(c.group) && visible(c) && ShipButtons.covers(cx(c), cy(c), radius(c) * HIT_GROW,
-                    (getWidth() - wide) / 2f, (getHeight() - 192f * ds) / 2f, wide, ds)) return true;
+                    (getWidth() - wide) / 2f, (getHeight() - 192f * ds) / 2f, wide, ds, shipLeft)) return true;
+        return false;
+    }
+
+    // On the file select (the Single layout) the game's list is under these, and is all taps: a group that covers a part
+    // of it is away as a whole. Never while a control is held.
+    private static final String[] LIST_GROUPS = {"dpad", "face", "shoulders", "startselect"};
+    private int overList;  // (a bit for each of those)
+
+    private int groupsOverList() {
+        int bits = 0;
+        for (Control c : controls)
+            for (int i = 0; i < LIST_GROUPS.length; i++)
+                if (LIST_GROUPS[i].equals(c.group) && visible(c)
+                        && NativeInput.nativeOverFileList(cx(c), cy(c), radius(c) * (c.kind == KIND_SHOULDER ? 1.8f : 1f)))
+                    bits |= 1 << i;
+        return bits;
+    }
+
+    private boolean awayOverList(Control c) {
+        for (int i = 0; i < LIST_GROUPS.length; i++)
+            if ((overList & 1 << i) != 0 && LIST_GROUPS[i].equals(c.group)) return true;
         return false;
     }
 
     private boolean away(Control c) {
+        if (overList != 0 && awayOverList(c)) return true;
         if (atSea && !portrait() && !bothShown && ("face".equals(c.group) || "startselect".equals(c.group))
                 && coversShip(c.group)) return true;
         return away && (c.kind == KIND_DPAD || "face".equals(c.group) || "shoulders".equals(c.group));
@@ -738,8 +774,15 @@ public final class DsPad extends View {
 
     private void pollScreen() {
         final boolean sea = NativeInput.nativeVehicleMode() == VEHICLE_BOAT;
-        if (sea != atSea && (!sea || (fingers.size() == 0 && !stick.held()))) {  // (never while a control is held)
+        final boolean left = sea && NativeInput.nativeShipLeft();
+        if ((sea != atSea || left != shipLeft) && (!sea || (fingers.size() == 0 && !stick.held()))) {  // (never while a control is held)
             atSea = sea;
+            shipLeft = left;
+            invalidate();
+        }
+        final int list = groupsOverList();
+        if (list != overList && (list == 0 || (fingers.size() == 0 && !stick.held()))) {
+            overList = list;
             invalidate();
         }
         final boolean on = hideInMenus() && NativeInput.nativeStylusScreen();
@@ -1612,7 +1655,7 @@ public final class DsPad extends View {
         invalidate();
     }
 
-    /** A controller's L3 tapped: the other screen, as the TOP button (landscape; portrait shows both). */
+    /** A controller's L3 (or the button made the screen swap's) tapped: the other screen, as the TOP button (landscape; portrait shows both). */
     public void swapScreens() {
         if (!portrait()) setScreen(otherScreen());
     }

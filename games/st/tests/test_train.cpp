@@ -1,9 +1,14 @@
 // The train's controls (frontend/src/st_train.cpp): gears with the reverse detent, the queued rail switch, the
 // whistle, the view, and reading the game's train back.
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <map>
+#include <utility>
+#include <vector>
 
+#include "cannon_aim.hpp"
+#include "layout.hpp"
 #include "st_train.hpp"
 
 static int failures = 0;
@@ -208,6 +213,49 @@ static void test_whistle() {
     CHECK(p.frames <= 6);  // (let go: what is queued runs out)
 }
 
+// A tap is a whistle the game's creatures hear: the cord all the way down (72 pixels or more below where it was taken)
+// for 8 of the game's frames, whichever of our frames it looks at (every other one). Held past the game's 5 seconds, the cord is let go and pulled again.
+static void test_whistle_full() {
+    for (const int sees : {0, 1, 2, 3}) {
+        Train t;
+        t.options().left_handed = sees >= 2;
+        ntr::TouchSeq seq;
+        ntr::TouchPoint look;
+        const Readback rb;
+        ntr::VehicleIntent w;
+        w.whistle = w.whistle_pressed = true;
+        int full = 0, taken = -1, x, y;
+        for (int i = 0; i < 80; i++) {
+            t.step(i ? none() : w, rb, seq, look);
+            if (!seq.step(x, y) || i % 2 != sees % 2) continue;
+            if (taken < 0) taken = y;
+            if (y >= taken + 72) full++;
+        }
+        CHECK(full >= 8 && full < 20 && !seq.busy());
+    }
+    Train t;
+    ntr::TouchSeq seq;
+    ntr::TouchPoint look;
+    const Readback rb;
+    ntr::VehicleIntent w;
+    w.whistle = w.whistle_pressed = true;
+    int pulls = 0, longest = 0, run = 0, up = 0, x, y;
+    for (int i = 0; i < 1000; i++) {
+        t.step(w, rb, seq, look);
+        w.whistle_pressed = false;
+        if (seq.step(x, y)) {
+            if (!run++) {
+                pulls++;
+                CHECK(y == kCordTopY);
+            }
+            longest = std::max(longest, run);
+        } else {
+            run = 0, up++;
+        }
+    }
+    CHECK(pulls == 4 && longest <= 306 && up <= 2 * (pulls - 1));
+}
+
 // A tap on the view (the touch zones): a tap there for the game, after what is queued; the whistle pulled again after.
 static void test_tap() {
     Train t;
@@ -246,6 +294,37 @@ static void test_tap() {
     CHECK(tapped && repulled);
 }
 
+// The stylus is seen lifted between any two gestures (the game looks every other frame): the lever let go before the
+// cord is pulled again, or before the view's touch, else the lever goes along to it.
+static void test_lift() {
+    for (const bool view : {false, true}) {
+        Train t;
+        ntr::TouchSeq seq;
+        ntr::TouchPoint look;
+        Readback rb;
+        rb.valid = true, rb.gear = kSlow;
+        ntr::VehicleIntent in;
+        in.whistle = !view, in.cam_dx = view ? 1.0f : 0.0f;
+        int last = -1, up = 0, changes = 0;
+        for (int i = 0; i < 120; i++) {
+            in.gear_step = i == 40 ? 1 : 0;
+            in.whistle_pressed = !view && i == 0;
+            int x = 0, y = 0;
+            bool on = seq.step(x, y);  // (as the game's frame does: what was queued plays, then this step's view)
+            t.step(in, rb, seq, look);
+            if (!on && look.on) on = true, x = look.x, y = look.y;
+            if (on && x == kLeverX && y == kNotchDragY[kFast]) rb.gear = kFast;
+            if (on && last >= 0 && x != last) {
+                changes++;
+                CHECK(up >= kLiftFrames);
+            }
+            if (on) last = x, up = 0;
+            else up++;
+        }
+        CHECK(changes == 2 && rb.gear == kFast);  // (to the lever, and back)
+    }
+}
+
 // The view: the stronger way of the stick to that edge; nothing while a gesture runs; a gesture after it lifts first.
 static void test_look() {
     Train t;
@@ -254,13 +333,15 @@ static void test_look() {
     const Readback rb;
     ntr::VehicleIntent c;
     c.cam_dx = -3, c.cam_dy = 1;
-    t.step(c, rb, seq, look);
+    for (int i = 0; i < kLookStart; i++) t.step(c, rb, seq, look);  // (asked a few frames running: then it touches)
     CHECK(look.on && look.x == kLookLeft[0] && look.y == kLookLeft[1]);
     c.cam_dx = 0.1f, c.cam_dy = 4;
     t.step(c, rb, seq, look);
     CHECK(look.on && look.x == kLookDown[0] && look.y == kLookDown[1]);
-    c.cam_dy = 0.2f;
+    c.cam_dy = 0.2f;  // (let go early: the touch stays down for its minimum, at the last point)
     t.step(c, rb, seq, look);
+    CHECK(look.on && look.x == kLookDown[0] && look.y == kLookDown[1]);
+    for (int i = 0; i < kLookMinHold; i++) t.step(c, rb, seq, look);
     CHECK(!look.on);
     c.cam_dy = -2, c.gear_step = 1;
     t.step(c, rb, seq, look);  // (the drag queued first: no view this frame)
@@ -269,11 +350,54 @@ static void test_look() {
     Train u;
     ntr::VehicleIntent l;
     l.cam_dx = 5;
-    u.step(l, rb, s2, look);
+    for (int i = 0; i < kLookStart; i++) u.step(l, rb, s2, look);
+    CHECK(look.on);
     u.step(gear(+1), rb, s2, look);
     int x, y;
-    CHECK(!s2.step(x, y));  // (lifted for a frame first)
+    for (int i = 0; i < kLiftFrames; i++) CHECK(!s2.step(x, y));  // (lifted first)
     CHECK(s2.step(x, y) && x == kLeverX);
+}
+
+// The ship's tap guard, ported: a right-stick flick at the corner must not deliver the game's tap (a shot).
+// A blip shorter than kLookStart never touches at all, and a touch that does start is held to kLookMinHold
+// even if the stick is let go at once, so it reads as the view's drag, never a tap.
+static void test_look_tap_guard() {
+    const Readback rb;
+    for (const int blip : {1, kLookStart - 1}) {
+        Train t;
+        ntr::TouchSeq seq;
+        ntr::TouchPoint look;
+        ntr::VehicleIntent c;
+        c.cam_dx = 3;  // (a flick to the right corner)
+        for (int i = 0; i < blip; i++) {
+            t.step(c, rb, seq, look);
+            CHECK(!look.on);
+        }
+        c.cam_dx = 0;  // let go at once: nothing ever touched, so no tap was delivered
+        for (int i = 0; i < kLookMinHold + 2; i++) {
+            t.step(c, rb, seq, look);
+            CHECK(!look.on);
+        }
+    }
+    Train t;
+    ntr::TouchSeq seq;
+    ntr::TouchPoint look;
+    ntr::VehicleIntent c;
+    c.cam_dx = 3;
+    for (int i = 0; i < kLookStart; i++) t.step(c, rb, seq, look);
+    CHECK(look.on && look.x == kLookRight[0] && look.y == kLookRight[1]);
+    c.cam_dx = 0;  // (let go the moment it touched: held to the minimum all the same)
+    int held = 1;
+    for (int i = 0; i < kLookMinHold; i++) {
+        t.step(c, rb, seq, look);
+        if (look.on) {
+            held++;
+            CHECK(look.x == kLookRight[0] && look.y == kLookRight[1]);
+        }
+    }
+    CHECK(held == kLookMinHold);
+    t.step(c, rb, seq, look);
+    CHECK(!look.on);
 }
 
 // The view's left and right: the bottom corners, below the lever's box (drawn to y 156 at its edge) and its
@@ -290,7 +414,7 @@ static void test_look_clear_of_lever() {
         ntr::TouchPoint look;
         ntr::VehicleIntent c;
         c.cam_dx = -3;
-        t.step(c, rb, seq, look);
+        for (int i = 0; i < kLookStart; i++) t.step(c, rb, seq, look);
         CHECK(look.on && look.x == 4 && look.y == 165);
         c.cam_dx = 3;
         t.step(c, rb, seq, look);
@@ -313,7 +437,7 @@ static void test_read() {
     mem[c + 0x0C] = c + 0x10;
     mem[c + 0x1FC] = kSlow;
     mem[c + 0x354] = 0x00000001;
-    mem[c + 0x33C] = 4;
+    mem[c + 0x338] = 12;
     Readback r = read(a, peek);
     CHECK(r.valid && r.gear == kSlow && r.switch_shown && r.whistling);
     mem[c + 0x1FC] = 7;
@@ -351,9 +475,9 @@ static void test_overhaul() {
     bool lever=false, repull=false;
     for (int i=0;i<60;i++){int x,y; bool on=s2.step(x,y); if(on&&x==kLeverX)lever=true; if(on&&lever&&x==kCordX&&y==kCordTopY)repull=true; u.step(h,rb,s2,look);}
     CHECK(lever && repull && u.gear()==kSlow);
-    // Real finger down: release frame first.
+    // Real finger down: lifted first.
     Train v; ntr::TouchSeq s3; ntr::VehicleIntent g=gear(+1); g.touch_down=true;
-    v.step(g,rb,s3,look); int x,y; CHECK(!s3.step(x,y)); CHECK(s3.step(x,y)&&x==kLeverX);
+    v.step(g,rb,s3,look); int x,y; for (int i=0;i<kLiftFrames;i++) CHECK(!s3.step(x,y)); CHECK(s3.step(x,y)&&x==kLeverX);
     // HUD: current never the wish, pending separate.
     Train q; ntr::TouchSeq s4; Readback ok; ok.valid=true; ok.gear=kStop;
     q.step(gear(+1),ok,s4,look); CHECK(q.hud().valid && q.hud().gear==0 && q.hud().target_gear==1);
@@ -367,6 +491,8 @@ static void test_left_handed() {
     CHECK(controls_side({obj(224,72,256,156),obj(208,104,256,128),obj(0,4,80,36)})==1);
     CHECK(controls_side({})==0);
     CHECK(controls_side({obj(96,156,160,180)})==0);
+    CHECK(lever_shown({obj(0,72,32,156),obj(176,4,256,36)},true) && lever_shown({obj(224,72,256,156)},false));
+    CHECK(!lever_shown({},false) && !lever_shown({obj(96,156,160,180)},false) && !lever_shown({obj(224,72,256,156)},true));
     Train t; t.options().left_handed=true; ntr::TouchSeq seq; ntr::TouchPoint look; const Readback rb;
     ntr::VehicleIntent th; th.throttle=kFast; t.step(th,rb,seq,look); Played p=play(seq);
     CHECK(p.first.x==255-kLeverX && p.first.y==kNotchY[kStop] && p.last.y==kNotchDragY[kFast]);
@@ -423,27 +549,100 @@ static void test_route_and_fire_latch() {
 }
 
 // The mouse on the game's own controls is the stylus: every point the module itself taps is on one, both ways round.
+// The bottom buttons take a tap from y 165 or 166.
+static void test_bottom_row() { CHECK(st::train::control_at(16, 165, false, false) && !st::train::control_at(16, 162, false, false)); }
+
+// A shot is no press of the lever, the cord, the switch, Route or Menu, wherever the crosshair is.
+static void test_shot_off_controls() {
+    for (const bool left : {false, true})
+        for (const bool shown : {false, true}) {
+            const auto control = [&](int x, int y) { return st::train::control_at(x, y, left, shown); };
+            for (int extra : {0, 43, 96})
+                for (int y = 0; y < 192; y += 3)
+                    for (int x = -extra; x <= 255 + extra; x += 3) {
+                        int tx, ty;
+                        ntr::edge_safe_touch(128, 120, float(x), float(y), tx, ty);
+                        const int bx = tx, by = ty;
+                        ntr::shot_clear_of(128, 120, control, tx, ty);
+                        CHECK(!control(tx, ty) && tx >= 16 && tx <= 239 && ty >= 12);
+                        CHECK(control(bx, by) || (tx == bx && ty == by));
+                    }
+        }
+}
+
 static void test_control_at() {
     for (const bool left : {false, true}) {
         const auto at = [&](int x, int y, bool sw = false) { return control_at(left ? 255 - x : x, y, left, sw); };
         for (int y : kNotchY) CHECK(at(kLeverX, y) && at(209, y) && at(253, y));  // (all of the lever the game takes)
+        CHECK(!at(208, kNotchY[1]) && !at(206, kNotchY[1]));  // (beside the lever is the cannon's now, not a grab)
+        CHECK(at(222, 40) && at(246, 40) && !at(221, 40) && !at(247, 40));  // (the cord, exactly where the game takes it)
         CHECK(at(kCordX, kCordTopY) && at(kCordX, kCordPulledY) && at(kRouteX, kRouteY) && at(kMenuX, kMenuY));
         CHECK(at(kSwitchLeftX, kSwitchY, true) && at(kSwitchRightX, kSwitchY, true) && !at(kSwitchLeftX, kSwitchY));
+        for (int y : {170, 180, 191}) CHECK(!at(34, y) && !at(128, y) && !at(198, y) && at(33, y) && at(200, y));  // (Route | view | Menu)
         CHECK(!at(128, 80) && !at(20, 100) && !at(20, 40));  // (the view, the other side's too)
     }
     CHECK(!control_at(270, 100, false, true) && !control_at(-20, 180, false, true));  // (the widescreen margins)
 }
 
+// The mouse over every pixel of every picture shape, either hand, as the main loop does it: the crosshair is where the
+// mouse is; a click works a control where one is drawn and fires anywhere else; Fire always fires; no shot is on a control.
+static void test_mouse_grid() {
+    long shots = 0, presses = 0;
+    for (const int extra : {0, 26, 43, 96, 179, 213, 320})  // (4:3, 16:10, 16:9, 21:9, then 32:9 and the Both layout's)
+        for (const bool left : {false, true})
+            for (const bool fork : {false, true}) {
+                const auto control = [&](int x, int y) { return st::train::control_at(x, y, left, fork); };
+                // (the pieces moved out to the picture's edges, as the renderer gives them)
+                std::vector<ntr::HudMove> moves;
+                if (extra) {
+                    moves = {{0, 168, 32, 192, -extra}, {202, 168, 256, 192, extra}, {209, 72, 256, 160, extra}, {222, 0, 247, 72, extra}};
+                    if (left) for (ntr::HudMove& m : moves) m = {256 - m.x1, m.y0, 256 - m.x0, m.y1, -m.dx};
+                }
+                ntr::CannonAim aim;
+                ntr::CannonMouse mouse;
+                ntr::CannonRaw r;
+                r.active = true, r.wide_extra = extra;
+                for (int y = 0; y < 192; y += 1)
+                    for (int x = -extra; x <= 255 + extra; x += 1) {
+                        const bool at = ntr::control_shown_at(x, y, moves.data(), int(moves.size()), control);
+                        const auto frame = [&](bool click, bool fire, ntr::VehicleRaw& v) {
+                            mouse.update(click, true, true, at);
+                            r.mouse_valid = mouse.aims(), r.mouse_left = mouse.fires(), r.mouse_x = float(x), r.mouse_y = float(y);
+                            r.fire_held = fire;
+                            return ntr::cannon_frame(aim, r, v, control);
+                        };
+                        ntr::VehicleRaw idle, click, up, fire;
+                        const ntr::CannonOut o = frame(false, false, idle);
+                        CHECK(o.shown && o.x == float(x) && o.y == float(y) && !idle.aim_valid);
+                        frame(true, false, click), frame(false, false, up), frame(false, true, fire);
+                        CHECK(click.aim_valid == !at && (!at || mouse.aims()));
+                        CHECK(fire.aim_valid && !control(int(fire.aim_x), int(fire.aim_y)));
+                        CHECK(at || !control(int(click.aim_x), int(click.aim_y)));
+                        // (a control is only ever where its picture is: in the wide picture never at its old place)
+                        for (const ntr::HudMove& m : moves)
+                            if (at && std::abs(m.dx) >= 60) CHECK(!(x >= m.x0 && x < m.x1 && y >= m.y0 && y < m.y1));
+                        (at ? presses : shots)++;
+                    }
+            }
+    CHECK(shots > presses && presses > 0);
+}
+
 int main() {
+    test_mouse_grid();
     test_control_at();
+    test_shot_off_controls();
+    test_bottom_row();
     test_gear_steps();
     test_gear_quick_presses();
     test_reverse_detent();
     test_gear_readback();
     test_switch_queue();
     test_whistle();
+    test_whistle_full();
+    test_lift();
     test_tap();
     test_look();
+    test_look_tap_guard();
     test_look_clear_of_lever();
     test_read();
     test_overhaul();

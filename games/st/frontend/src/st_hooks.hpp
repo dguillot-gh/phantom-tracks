@@ -72,6 +72,14 @@ const ModeAddresses& mode_addresses();
 int game_mode_playing(const std::function<uint32_t(uint32_t)>& peek32);
 // The title (GameModeTitleScreen, its attract scenes too).
 bool game_mode_title(const std::function<uint32_t(uint32_t)>& peek32);
+// The title's own clock (GameModeTitleScreen + 0x31C: a step every other frame from the opening flight's start), -1
+// outside it. It is never set back: the title left alone goes round the train's scenes, the flight and the logo in
+// kTitleRound steps.
+int title_clock(const std::function<uint32_t(uint32_t)>& peek32);
+constexpr int kTitleRound = 1798;
+// The logo is about to be there: it begins to fade in at step 1395 of a round, some 30 frames before the banner's sprites
+// are up (SingleScene::Title from then on).
+constexpr bool title_logo_soon(int clock) { return clock >= 1389 && (clock - 1389) % kTitleRound < 30; }
 // The file select's GameMode is up (its vtable, ModeAddresses::vt_file_select): the Single layout's file select board.
 bool game_mode_file_select(const std::function<uint32_t(uint32_t)>& peek32);
 // The touch-screen UI shown (ModeAddresses::ui), or -2 when its state is not there.
@@ -106,6 +114,10 @@ void set_buttons(uint32_t held, uint32_t pressed);
 bool rub_asked();
 void set_rub(bool press);
 uint32_t pad_held();
+// Link is on his way to what A was for, pressed with the stick pushed (act_commit.hpp): the stick waits.
+bool stick_waits();
+// Presses Link has not acted on yet are forgotten (A's wait, a kept slash or roll): the stick went to Zelda or came back.
+void drop_presses();
 // Link on the touch screen (DS pixels) as last seen on the field (st_pad_a_tap): where an item's pointer starts.
 bool link_on_screen(int& x, int& y);
 // The way Link faced on the touch screen then (a unit vector, y down; st_pad_a_tap); false: not known yet.
@@ -121,6 +133,14 @@ void set_flute_override(int pipe, bool blow);
 void set_flute_auto_duet(bool on);
 // Auto Blow: while the stylus holds the flute's pipes, the flute hears a blow, once the pipe under Link's mouth has
 // stayed put a few frames (sliding past a pipe does not sound it).
+// The blow buttons: the pipe the flute is held at sounds at once. Held: any pipe, also while sliding. Tail: the button is
+// let go and the tap's note plays on, only on the pipe it started on.
+enum class Breath { None, Held, Tail };
+void set_flute_breath(Breath breath);
+int flute_pipe();  // the pipe the slide has under Link's mouth (0..5)
+// What touches the flute's screen: the stick's own stylus, or a finger, the mouse or another touch.
+enum class Pen { Up, Stick, Touch };
+void set_flute_pen(Pen pen);
 void set_flute_auto_blow(bool on);
 void clear_duet_override();
 // Once a frame: the duet's override lapses a second after the duet's update stops running (the duet ended).

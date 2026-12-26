@@ -2,7 +2,9 @@
 #include "ph_hooks.hpp"
 #include "game.hpp"
 #include "ph_dialogue.hpp"
+#include "ph_fog.hpp"
 #include "ph_pad_hooks.hpp"
+#include "ph_sea_calls.hpp"
 #include "ph_text.hpp"
 
 extern "C" int ph_find_exit(NtrCpu* c);  // ph_temple.cpp
@@ -24,6 +26,7 @@ extern "C" int ph_slate_frog(NtrCpu* c);  // ph_fast_travel_hooks.cpp
 
 #include <atomic>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 
 #include "ntr/nitro.h"
@@ -48,7 +51,7 @@ extern "C" int ffcc_wide_scene;
 extern "C" int ffcc_wide_block;
 namespace {
 std::atomic<uint32_t> g_aspect{0x1555};
-bool wide_aspect(uint32_t a) { return a > 0x1555 && a < 0x4000; }
+bool wide_aspect(uint32_t a) { return a > 0x1555 && a < 0x6000; }
 }
 extern "C" void ph_perspective_aspect(NtrCpu* c) {
     const uint32_t aspect = g_aspect.load(std::memory_order_relaxed);
@@ -74,6 +77,23 @@ extern "C" void ph_camera_test(NtrCpu* c) {
 
 // ITCM 0x01FFA48C: OS_IrqHandler.
 extern "C" void ph_os_irq_handler(NtrCpu* c) { ntr::nitro::irq_handler(c, A->os_irq_table, A->os_irq_handler_thread_switch); }
+
+// Overlay 15 0x0214F954: the fog of the north-west sea counts the gates the ship crosses (r0: its object; ph_fog.hpp).
+namespace ph::fog {
+Gates& gates() {
+    static Gates g;
+    return g;
+}
+}  // namespace ph::fog
+extern "C" void ph_fog_before(NtrCpu* c) {
+    ph::fog::gates().before(c->r[0], [c](uint32_t a) { return ntr_rd32(c, a); }, [c](uint32_t a, uint32_t v) { ntr_wr32(c, a, v); });
+}
+extern "C" void ph_fog_after(NtrCpu* c, const uint32_t* args) {
+    const int n = ph::fog::gates().after(args[0], [c](uint32_t a) { return ntr_rd32(c, a); },
+                                         [c](uint32_t a, uint32_t v) { ntr_wr32(c, a, v); });
+    // (always in the log, a line a gate: the game itself tells the player nothing before the fog's end)
+    if (n >= 0) std::fprintf(stderr, "fog: %d gates crossed in order\n", n);
+}
 
 namespace ph {
 
@@ -103,6 +123,8 @@ void* find_hook(const char* name) {
         {"ph_camera_planes", reinterpret_cast<void*>(&ph_camera_planes)},
         {"ph_camera_test", reinterpret_cast<void*>(&ph_camera_test)},
         {"ph_camera_update", reinterpret_cast<void*>(&ph_camera_update)},
+        {"ph_fog_before", reinterpret_cast<void*>(&ph_fog_before)},
+        {"ph_fog_after", reinterpret_cast<void*>(&ph_fog_after)},
         {"ph_slate_update", reinterpret_cast<void*>(&ph_slate_update)},
         {"ph_slate_frog", reinterpret_cast<void*>(&ph_slate_frog)},
         {"ph_freecam_restore", reinterpret_cast<void*>(&ph_freecam_restore)},
@@ -132,12 +154,19 @@ void* find_hook(const char* name) {
         {"ph_text_draw_char", reinterpret_cast<void*>(&ph_text_draw_char)},
         {"ph_find_exit", reinterpret_cast<void*>(&ph_find_exit)},
         {"ph_text_obj_draw", reinterpret_cast<void*>(&ph_text_obj_draw)},
+        {"ph_text_sea_draw", reinterpret_cast<void*>(&ph_text_sea_draw)},
+        {"ph_sea_call", reinterpret_cast<void*>(&ph_sea_call)},
         {"ph_text_oam_flush", reinterpret_cast<void*>(&ph_text_oam_flush)},
         {"ph_pad_move", reinterpret_cast<void*>(&ph_pad_move)},
         {"ph_pad_slash", reinterpret_cast<void*>(&ph_pad_slash)},
         {"ph_pad_spin", reinterpret_cast<void*>(&ph_pad_spin)},
         {"ph_pad_roll", reinterpret_cast<void*>(&ph_pad_roll)},
         {"ph_pad_interact", reinterpret_cast<void*>(&ph_pad_interact)},
+        {"ph_pad_throw", reinterpret_cast<void*>(&ph_pad_throw)},
+        {"ph_pad_put", reinterpret_cast<void*>(&ph_pad_put)},
+        {"ph_pad_release", reinterpret_cast<void*>(&ph_pad_release)},
+        {"ph_pad_face", reinterpret_cast<void*>(&ph_pad_face)},
+        {"ph_pad_post", reinterpret_cast<void*>(&ph_pad_post)},
         {"ph_pad_dialog", reinterpret_cast<void*>(&ph_pad_dialog)},
         {"ph_rub_clash", reinterpret_cast<void*>(&ph_rub_clash)},
         {"ph_rub_frozen", reinterpret_cast<void*>(&ph_rub_frozen)},

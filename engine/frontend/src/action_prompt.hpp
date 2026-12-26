@@ -19,11 +19,12 @@
 namespace ntr::prompt {
 
 // (Phantom Hourglass's first ten keep their order: ph_prompt.hpp's tests and tables use them.)
-enum class Verb { None, Speak, Read, Lift, Open, Grab, Check, Throw, Attack, Blow, Stamp, Ride };
+enum class Verb { None, Speak, Read, Lift, Open, Grab, Check, Throw, Attack, Blow, Stamp, Ride, Climb, Place };
 
 inline const char* verb_name(Verb v) {
     static const char* const kNames[] = {"",      "Speak", "Read",   "Lift", "Open",  "Grab",
-                                         "Check", "Throw", "Attack", "Blow", "Stamp", "Ride"};
+                                         "Check", "Throw", "Attack", "Blow", "Stamp", "Ride", "Climb",
+                                         "Place"};
     const int i = int(v);
     return i >= 0 && i < int(sizeof kNames / sizeof kNames[0]) ? kNames[i] : "";
 }
@@ -49,6 +50,9 @@ inline bool enemy_first(const Foe& f, float score, float cosine, bool held) {
     const auto off = [](float c) { return std::acos(std::clamp(c, -1.0f, 1.0f)); };
     return f.d - f.size <= (held ? 3.3f : 3.5f) && off(f.cosine) + (held ? 27.5f : 22.5f) * kDegree <= off(cosine);
 }
+// With the stick pushed A acts on what the prompt names, but not with an enemy's edge this near, wherever he faces: in a
+// fight it is always the roll.
+constexpr float kEnemyNear = 4.0f;
 // The enemy that keeps A from it, the best by score, or 0.
 inline uint32_t enemy_before(const std::vector<Foe>& foes, float score, float cosine, bool held) {
     uint32_t best = 0;
@@ -59,11 +63,10 @@ inline uint32_t enemy_before(const std::vector<Foe>& foes, float score, float co
 }
 
 // What the label has in front of the verb: "A" with Button actions (A acts on it), "" without (a touch on it does).
-// `key`: the control that is A, shown instead of the letter when it is an icon (Button icons, button_icons.hpp) or
-// `named` (the Single layout: "Space Read").
-inline std::string label_key(bool button_actions, const std::string& key, bool named = false) {
+// `key`: the control that is A, by name or, with Button icons, its icon ("Space Read"); "" (not known): the letter.
+inline std::string label_key(bool button_actions, const std::string& key) {
     if (!button_actions) return "";
-    return icons::starts_with_icon(key) || (named && !key.empty()) ? key : std::string("A");
+    return key.empty() ? std::string("A") : key;
 }
 
 // The game's speech bubble `art` made `w` x `h` (its own pixels; the pointer's kTip rows are under that), its pointer's

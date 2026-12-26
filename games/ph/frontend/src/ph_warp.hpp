@@ -30,6 +30,10 @@ void frame(const std::function<uint32_t(uint32_t)>& peek32);
 int current_course();  // -1: none (title, file select)
 int current_map();
 
+// How often the game has looked up an exit (a door, stairs, a map's edge): every few frames while Link walks through one.
+uint32_t exits_asked();
+void note_exit();  // (the FindExit hook)
+
 // "course 11 isle_main (Mercay Island)  map 3", or "course: none".
 std::string where_text();
 

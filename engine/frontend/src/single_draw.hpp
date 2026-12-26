@@ -9,10 +9,12 @@
 #include <vector>
 
 #include "choice_select.hpp"
+#include "menu_keys.hpp"
 #include "gl_present.hpp"
 #include "rom_art.hpp"
 #include "single_layers.hpp"
 #include "single_screen.hpp"
+#include "vehicle_hints.hpp"
 
 namespace ntr {
 
@@ -37,11 +39,12 @@ struct SingleMessage {
     MessageBoxFinder finder;
     MessageBoxCut cut;
     bool shown = false;
+    bool empty = false;  // that screen shows nothing (a boss's lair before the fight): no map
     // Once a game frame, in the Field scene: asks for the other screen's picture (2D, no backdrop, read back) and looks
     // for a message in the one this frame brought. Outside Field (or software renderer) none.
     void update(LayerWants& wants, const Frame& frame, bool field, bool count_game_frame) {
         if (!field || !frame.gl_texture) {
-            shown = false;
+            shown = empty = false;
             return;
         }
         job = LayerJob{engine_of_screen(0, frame.wide_layer), LayerJob::ALL, false, false, true};
@@ -50,7 +53,9 @@ struct SingleMessage {
         int width = 0;
         const uint32_t* px = find_layer_pixels(frame, job, &width);
         shown = false;
-        if (px && classify_top(px, width) == TopKind::Text) {
+        const TopKind kind = px ? classify_top(px, width) : TopKind::Picture;
+        if (px) empty = kind == TopKind::Empty;
+        if (px && kind == TopKind::Text) {
             int first = -1, last = -1;
             hd_text_rows(0, &first, &last);
             cut = finder.find(px, width, first, last);
@@ -94,21 +99,26 @@ inline LayerJob top_without_sprites(const Frame& frame) {
 // touch screen, so the now-empty white box does not stay on the minimap (a warning at sea, a talk on the train).
 // Only boxes dialogue_boxes() names, and only with that layer picture in hand (the software renderer, or the
 // first frame: false, and the caller letters the box instead of leaving it empty). True: a box was taken out,
-// so the caller does not letter that screen's text there either.
-inline bool hide_relocated_boxes(GlPresenter& gl, const Frame& frame, const Rect& whole, bool smooth,
-                                 const Rect* clip = nullptr) {
+// so the caller does not letter that screen's text there either. (relocated_boxes: those boxes, and the layer picture
+// without them, -1 for none.)
+inline int relocated_boxes(const Frame& frame, std::vector<DialogueBox>& boxes) {
     // The canvases, not the letters: a bubble is drawn before its first letters and stands empty between
     // pages, and finding it by its glyphs let it show for those frames.
     static thread_local std::vector<TextBox> canvases;
     canvases.clear();
     game::text_boxes(0, canvases);
-    std::vector<DialogueBox> boxes = dialogue_boxes(canvases);
     // (and the bubble's own sprites: it fades in before its canvas is made, and goes a frame after it)
-    if (TextBox b; game::top_speech_bubble(b)) boxes.push_back({b.x0, b.y0, b.x1, b.y1});
+    TextBox b;
+    boxes = covered_boxes(canvases, game::top_speech_bubble(b) ? &b : nullptr);
     const int index = boxes.empty() ? -1 : find_layer(frame, top_without_sprites(frame));
     // (a layer picture is made before the screen's fade: in a fade it would stand out, so the box is lettered)
-    if (index < 0 || whole.w <= 0 || whole.h <= 0 || master_fade(frame, engine_of_screen(0, frame.wide_layer)) < 1.0f)
-        return false;
+    return master_fade(frame, engine_of_screen(0, frame.wide_layer)) < 1.0f ? -1 : index;
+}
+inline bool hide_relocated_boxes(GlPresenter& gl, const Frame& frame, const Rect& whole, bool smooth,
+                                 const Rect* clip = nullptr) {
+    std::vector<DialogueBox> boxes;
+    const int index = relocated_boxes(frame, boxes);
+    if (index < 0 || whole.w <= 0 || whole.h <= 0) return false;
     if (clip) gl.clip(clip);
     const GlPresenter::BentOver bent(gl, clip ? *clip : whole);
     for (const DialogueBox& b : boxes) {
@@ -122,23 +132,36 @@ inline bool hide_relocated_boxes(GlPresenter& gl, const Frame& frame, const Rect
 
 // The Single layout's minimap: the top screen's map (without its parchment margin), framed, at `r`, with that
 // screen's HD text placed on the whole screen and kept to the part shown (single_map_screen_rect). `subtitles`:
-// its dialogue is on the touch screen, so its white box is taken out of the minimap (hide_relocated_boxes) and
-// not lettered there; without that picture the box is lettered rather than left empty.
-inline void draw_single_minimap(GlPresenter& gl, const Frame& frame, const Rect& r, bool subtitles) {
-    const float b = std::max(2.0f, r.h * 0.025f);
-    gl.fill({r.x - b - 1, r.y - b - 1, r.w + 2 * b + 2, r.h + 2 * b + 2}, 0xC0000000);
-    gl.fill({r.x - b, r.y - b, r.w + 2 * b, r.h + 2 * b}, 0xFFD8C8A0);
-    gl.screen(frame, 0, r, true, false, false, kSingleMapV0, kSingleMapV1, kSingleMapU0, kSingleMapU1);
+// its dialogue is on the touch screen, so its white box is left out of the minimap (relocated_boxes) and not lettered
+// there; without that picture the box is lettered rather than left empty. (Its place is drawn from the other picture
+// in the first place: the minimap is a little see-through, and a patch over it was a brighter band across the map.)
+// `unit`: the window's height; `alpha`: see MiniMapFade. `left_out`: the game drew that screen without the message in
+// the first place, so there is no box to take out.
+inline void draw_single_minimap(GlPresenter& gl, const Frame& frame, const Rect& r, bool subtitles, float unit,
+                                float alpha, bool left_out = false) {
     const Rect whole = single_map_screen_rect(r);
-    if (!(subtitles && hide_relocated_boxes(gl, frame, whole, true, &r)))
-        gl.draw_hd_text(0, whole, 0, nullptr, 0, &r);
+    std::vector<DialogueBox> boxes;
+    const int index = subtitles && !left_out ? relocated_boxes(frame, boxes) : -1;
+    Rect inside;
+    if (index >= 0) {  // (more than one: the place of them all)
+        DialogueBox b = boxes[0];
+        for (const DialogueBox& o : boxes)
+            b = {std::min(b.x0, o.x0), std::min(b.y0, o.y0), std::max(b.x1, o.x1), std::max(b.y1, o.y1)};
+        inside = {whole.x + b.x0 / 256.0f * whole.w, whole.y + b.y0 / 192.0f * whole.h, (b.x1 - b.x0) / 256.0f * whole.w,
+                  (b.y1 - b.y0) / 192.0f * whole.h};
+    }
+    gl.framed_screen(frame, 0, r, unit, alpha, false, false, kSingleMapV0, kSingleMapV1, kSingleMapU0, kSingleMapU1,
+                     index >= 0 ? &inside : nullptr, index);
+    if (alpha < 0.5f) return;  // (its labels are not faded)
+    if (index < 0 && !left_out) gl.draw_hd_text(0, whole, 0, nullptr, 0, &r);
 }
 
 // A key hint (his pill): a dark rounded box `h` high with the control's keycap (`key`; none when empty: a tap on it)
 // and what it does; a button's icon (button_icons.hpp) is drawn as it is, without the keycap. Returns the width (with
 // `draw` false, only that).
+// `key2`: a second keycap after the word.
 inline float hint_pill(GlPresenter& gl, float x, float y, float h, const std::string& key, const std::string& word,
-                       float alpha = 1.0f, bool draw = true) {
+                       float alpha = 1.0f, bool draw = true, const std::string& key2 = {}) {
     const float pad = h * 0.2f, cap = h * 0.36f, kcap = h * 0.30f, kh = h * 0.70f;
     const bool icon = icons::starts_with_icon(key);
     const float icap = kh / icons::kTimesCapital;  // (the icon as tall as the keycap)
@@ -146,22 +169,27 @@ inline float hint_pill(GlPresenter& gl, float x, float y, float h, const std::st
                      : icon      ? gl.label(0, 0, icap, key, 0, 0, 0, 0, 1, false)
                                  : gl.label(0, 0, kcap, key, 0, 0, 0, 0, 1, false) + h * 0.36f;
     const float ww = gl.label(0, 0, cap, word, 0, 0, 0, 0, 1, false);
-    const float w = pad + (kw > 0 ? kw + pad : 0.0f) + ww + pad;
+    const float kw2 = key2.empty() ? 0.0f : gl.label(0, 0, kcap, key2, 0, 0, 0, 0, 1, false) + h * 0.36f;
+    const float w = pad + (kw > 0 ? kw + pad : 0.0f) + ww + pad + (kw2 > 0 ? kw2 + pad : 0.0f);
     if (!draw || ww <= 0) return ww > 0 ? w : 0.0f;
     const auto a = [&](uint32_t argb) { return (uint32_t(float(argb >> 24) * alpha) << 24) | (argb & 0xFFFFFFu); };
     gl.round_box({x, y, w, h}, h * 0.3f, a(0xC81B1D24u));
+    const auto keycap = [&](float at, float width, const std::string& name) {
+        const float ky = y + (h - kh) / 2;
+        gl.round_box({at, ky + kh * 0.08f, width, kh}, kh * 0.22f, a(0xBE15130Fu));
+        gl.round_box({at, ky, width, kh * 0.92f}, kh * 0.22f, a(0xFFEDE6D2u));
+        gl.label(at + h * 0.18f, ky + (kh * 0.92f - kcap) / 2, kcap, name, 0xFF2A241Au, 0, 0, 0, alpha);
+    };
     float cx = x + pad;
     if (kw > 0 && icon) {
         gl.label(cx, y + (h - icap) / 2, icap, key, 0xFFEDE6D2u, 0, 0, 0, alpha);
         cx += kw + pad;
     } else if (kw > 0) {
-        const float ky = y + (h - kh) / 2;
-        gl.round_box({cx, ky + kh * 0.08f, kw, kh}, kh * 0.22f, a(0xBE15130Fu));
-        gl.round_box({cx, ky, kw, kh * 0.92f}, kh * 0.22f, a(0xFFEDE6D2u));
-        gl.label(cx + h * 0.18f, ky + (kh * 0.92f - kcap) / 2, kcap, key, 0xFF2A241Au, 0, 0, 0, alpha);
+        keycap(cx, kw, key);
         cx += kw + pad;
     }
     gl.label(cx, y + (h - cap) / 2, cap, word, 0xFFF6F1E4u, 0, 0, 0, alpha);
+    if (kw2 > 0) keycap(cx + ww + pad, kw2, key2);
     return w;
 }
 
@@ -171,22 +199,30 @@ inline float hint_pill(GlPresenter& gl, float x, float y, float h, const std::st
 struct HintKeys {
     std::string map, hide, act, back, zelda;
     std::string place;  // (not the Single layout's: the minimap's edit mode, its whole line, minimap_draw.hpp)
+    std::string floors;  // Phantom Hourglass: what opens the temple hall's floors ("" on a phone without a controller:
+                         // arrows to tap)
+    MenuKeys menu;           // (nor these: the Adventure menu's and the quick wheel's, menu_keys.hpp)
+    VehicleHintKeys vehicle; // (nor these: the ship's and the train's, vehicle_hints.hpp)
     bool hide_hold = false;  // `hide` is held, not pressed (a controller's L3: a tap is the map, a hold the minimap)
     bool operator==(const HintKeys&) const = default;
 };
 
 // The field's key hints beside its minimap: "Map" (look at the map) and "Hide" / "Show" (the minimap), their places
 // added to `hits`, and the minimap's own (a tap on it swaps to the map). `mini_on`: the player's minimap setting.
-inline void draw_mini_hints(GlPresenter& gl, const SingleViews& s, bool mini_on, const HintKeys& keys, HintHits& hits) {
+// `shown`, 0..1: less while they step aside for the game's words (text_over_map). `pills`: the Minimap hints setting;
+// off, the minimap itself is still tapped.
+inline void draw_mini_hints(GlPresenter& gl, const SingleViews& s, bool mini_on, const HintKeys& keys, HintHits& hits,
+                            float shown = 1.0f, bool pills = true) {
     const float h = s.picture.h * 0.062f;
-    if (h <= 0 || s.mini.w <= 0) return;
+    if (h <= 0 || s.mini.w <= 0 || shown < 0.02f) return;
     add_single_map_hit(s, mini_on, hits);  // (before the font is needed, and before the pills: a pill on top wins)
+    if (!pills) return;
     const char* word = keys.hide_hold ? (mini_on ? "Hold: Hide" : "Hold: Show") : mini_on ? "Hide" : "Show";
     const float wm = hint_pill(gl, 0, 0, h, keys.map, "Map", 1, false);
     const float wh = hint_pill(gl, 0, 0, h, keys.hide, word, 1, false);
     if (wm <= 0) return;  // (no HD font)
     const MiniHintRects r = place_mini_hints(s, mini_on && s.mini_shown, wm, wh, h);
-    const float alpha = mini_on && s.mini_shown ? 0.9f : 0.75f;
+    const float alpha = (mini_on && s.mini_shown ? 0.9f : 0.75f) * shown;
     hint_pill(gl, r.map.x, r.map.y, h, keys.map, "Map", alpha);
     hint_pill(gl, r.hide.x, r.hide.y, h, keys.hide, word, alpha);
     hits.add(r.map, HintAction::Map);
@@ -217,6 +253,7 @@ public:
                 mc_[k] = LayerJob{e, content, false, false, true};
             }
             mobj_ = LayerJob{engine_of_screen(1, f.wide_layer), LayerJob::OBJ, false, false, true};
+            photo_ = !ph && menu_ok_ && lone_picture(f, mb_[0].engine);
             if (menu_ok_)
                 for (const LayerJob& j : {a2d_, mb_[0], mb_[1], mc_[0], mc_[1], mobj_}) wants.add(j);
         }
@@ -224,7 +261,9 @@ public:
             const int te = engine_of_screen(1, f.wide_layer), oe = engine_of_screen(0, f.wide_layer);
             const int board = ph ? LayerJob::BG2 : LayerJob::BG3;
             fsbg_ = LayerJob{te, uint8_t(board), false, false, true};
-            fstop_ = LayerJob{oe, LayerJob::BG0 | LayerJob::BG1 | LayerJob::BG3 | LayerJob::OBJ, false, false, true};
+            // (Spirit Tracks' frieze is two backgrounds, 1 and 2, the second carrying the part that has scrolled in)
+            fstop_ = LayerJob{oe, uint8_t(LayerJob::BG0 | LayerJob::BG1 | LayerJob::BG3 | LayerJob::OBJ |
+                                          (ph ? 0 : LayerJob::BG2)), false, false, true};
             fstouch_ = LayerJob{te, uint8_t(LayerJob::ALL & ~board & ~(ph ? 0 : LayerJob::BG2)), false, false, false};
             fs_ok_ = true;
             for (const LayerJob& j : {fsbg_, fstop_, fstouch_}) wants.add(j);
@@ -256,8 +295,11 @@ public:
                                   coverage_pct(px[2], w[2], 4) >= 95;
                 board_seen_.frame(seen);
                 if (seen) {
-                    copy_ds256(px[1], w[1], mb_px_[0]), copy_ds256(px[2], w[2], mb_px_[1]);
-                    copy_ds256(px[3], w[3], mc_px_[0]), copy_ds256(px[4], w[4], mc_px_[1]);
+                    copy_ds256(px[2], w[2], mb_px_[1]), copy_ds256(px[4], w[4], mc_px_[1]);
+                    // (a letter's photo is no wallpaper: whole in the top screen's place, on the board as it was)
+                    copy_ds256(px[photo_ ? 1 : 3], w[photo_ ? 1 : 3], mc_px_[0]);
+                    if (!photo_) copy_ds256(px[1], w[1], mb_px_[0]);
+                    else if (mb_px_[0].empty()) mb_px_[0] = mb_px_[1];
                     copy_ds256(px[5], w[5], obj_px_);
                     board_dirty_ = true;
                 }
@@ -272,7 +314,8 @@ public:
             if (!bg) {
                 fs_seen_.skip();
             } else if (bg->pixels_new) {
-                fs_seen_.frame(coverage_pct(bg->pixels, bg->pixels_width, 4, true, true) >= 94);  // (his: 15/16 of it opaque)
+                // (his: 15/16 of it opaque; Spirit Tracks' board is the DS's 256 pixels, whatever the picture's width)
+                fs_seen_.frame(coverage_pct(bg->pixels, bg->pixels_width, 4, ph_, true) >= 94);
             }
             if (top) logo_ok_ = content_box(top, tw, &logo_[0], &logo_[1], &logo_[2], &logo_[3]);
         }
@@ -280,6 +323,12 @@ public:
 
     bool board() const { return board_seen_.on(3) && !mb_px_[0].empty(); }
     bool file_select() const { return fs_seen_.on(3); }
+    // Where the file select's last picture has the top screen: `screen` its whole 256 x 192, `shown` the part drawn. Its
+    // HD text ("Enter a name.", "Choose a mode to play.") goes there. False: nothing of it was drawn.
+    bool top_screen(Rect& screen, Rect& shown) const {
+        screen = fs_top_.screen, shown = fs_top_.shown;
+        return shown.w > 0 && shown.h > 0;
+    }
 
     // Draws the scene's pictures (Board, FileSelect) under the screens' HD text, which the frontend draws at
     // s.views.top / .bottom as usual. The menu board's corner buttons go to `moved`.
@@ -340,6 +389,7 @@ private:
 
     void draw_file_select(GlPresenter& gl, const Frame& f, const SingleViews& s, bool smooth) {
         const float cw = s.picture.w, ch = s.picture.h;
+        fs_top_ = {};
         const int bi = find_layer(f, fsbg_);
         if (bi >= 0 && f.layer[bi].width > 0) {
             const int bw = f.layer[bi].width;
@@ -386,6 +436,7 @@ private:
         }
         gl.layer(f, oi, {lx, ly, float(w) * ls, float(h) * ls}, smooth, false, float(x0) / 256.0f, float(y0) / 192.0f,
                  float(x0 + w) / 256.0f, float(y0 + h) / 192.0f);
+        fs_top_ = cut_screen_place(lx, ly, ls, x0, y0, w, h);
     }
 
     bool ph_ = true, menu_ok_ = false, fs_ok_ = false;
@@ -395,7 +446,9 @@ private:
     std::vector<uint8_t> mask_;
     CornerPiece corner_[2];
     bool board_dirty_ = false, logo_ok_ = false;
+    bool photo_ = false;  // the top screen is a letter's photo (lone_picture)
     int built_w_ = 0, built_h_ = 0, logo_[4] = {};
+    CutScreen fs_top_;
 };
 
 // ---- The shop monitor (his ledger: place_ledger; PH-PC-Recomp 4797c2a, GPL-2.0-or-later; rewritten). The frontend
@@ -407,7 +460,6 @@ struct ShopRow {
     int item = -1;
     int price = -1;        // rupees (-1 not known: none shown)
     ChoiceBox box;         // where the game takes a touch on it (DS pixels)
-    ChoiceBox shown;       // ... and where that is on the picture (ShopPictures::unsqueezed)
     int tap_x = 0, tap_y = 0;
     bool focus = false;    // the controller's selector is on it
     bool kept = false;     // `picture`: its place in the kept picture of the counter (ShopPictures, shop_select.hpp)
@@ -500,7 +552,7 @@ inline void draw_shop(GlPresenter& gl, const Frame& f, const SingleViews& s, con
             const float bw = b.w(), bh = b.h(), sc = std::min(icw / bw, ich / bh) * 0.9f;
             return G.at(rx + 8 + (icw - bw * sc) / 2, y + 6 + (ich - bh * sc) / 2, bw * sc, bh * sc);
         };
-        const ChoiceBox &p = w.picture, &b = w.shown;
+        const ChoiceBox &p = w.picture, &b = w.box;
         const bool drawn = w.kept && p.w() > 0 && p.h() > 0 &&
                            gl.kept_screen(tile_at(p), smooth, p.x0 / 256.0f, p.y0 / 192.0f, p.x1 / 256.0f, p.y1 / 192.0f);
         if (!drawn && st.resting && b.w() > 0 && b.h() > 0)
@@ -555,13 +607,26 @@ inline void draw_shop(GlPresenter& gl, const Frame& f, const SingleViews& s, con
 // Menu, Items) at the field's size over the window's height, its pieces at the edges, as his draw_hud (a touch on them:
 // OneCameraHud). The 3D is engine A's BG0 alone (its 2D layers are not in it); the 2D comes from the engines without
 // their bitmaps (the copies of the other screen's last picture the DS shows meanwhile).
+// A one-camera room seen past its own walls (Phantom Hourglass's Shooting Range: the painted sky boards behind its windows
+// and the bare edges of its model): what is outside two outlines, from the top down, is covered, and the top screen's
+// HUD goes to the picture's edges, its outer quarters each to their side.
+struct OneCameraRoom {
+    struct Point { float x, y; };  // DS pixels of the picture (192 high), x from its middle
+    const Point* left = nullptr;
+    int left_count = 0;
+    const Point* right = nullptr;
+    int right_count = 0;
+    float hud = 0;  // the HUD's two sides reach out this far from the middle instead (0: to the picture's edges)
+    uint32_t outside = 0xFF000000u;
+};
+
 class SingleOneCamera {
 public:
     // Once a frame in Single with a GL frame: the layer renders the scene needs from the next frame on (`on`: the
     // scene is up or may come; off forgets what was kept).
     void want(LayerWants& wants, bool on) {
         if (!on) {
-            if (on_) held_.clear(), hud_.clear();
+            if (on_) held_.clear(), hud_.clear(), box_[0].shown = box_[1].shown = false;
             on_ = false;
             return;
         }
@@ -577,6 +642,13 @@ public:
             if (!p || !p->pixels_new || !p->from) continue;
             const int w = p->pixels_width;
             held_.keep(e, p->from->wide_layer, p->pixels, w);
+            if ((e == 0 ? p->from->wide_layer : 1 - p->from->wide_layer) == 0) {  // (the top screen's message box)
+                int first = -1, last = -1;
+                hd_text_rows(0, &first, &last);
+                Box& b = box_[e];
+                b.shown = cut_text_box(p->pixels, w, b.finder, b.px, &b.w, &b.h, first, last, &b.cut);
+                b.dirty = b.shown;
+            }
             if (e != 0 || p->from->wide_layer != 1) continue;
             // (the touch screen's HUD: where its pixels are, its moves)
             hud_.opaque.resize(size_t(w) * 192u);
@@ -593,27 +665,59 @@ public:
     void not_drawn() {
         for (int screen = 0; screen < 2; screen++)
             for (int e = 0; e < 2; e++) held_.at(screen, e).dirty = held_.at(screen, e).width > 0;
+        for (Box& b : box_) b.dirty = b.shown;
+    }
+    // The touch screen's own 2D (engine A's: a boss's name) over another screen's picture at `r`, as wide as that is.
+    void draw_touch_2d(GlPresenter& gl, const Frame& f, const Rect& r, bool smooth) {
+        HeldScreens2D::Picture& p = held_.at(1, 0);
+        if (p.width <= 0 || r.w <= 0) return;
+        const float width = 256.0f + 2.0f * float(f.wide_extra), side = (width - float(p.width)) * 0.5f / width;
+        const float fade = screen_fade(f, 1);
+        gl.image(2, p.dirty ? p.px.data() : nullptr, p.width, 192,
+                 {r.x + r.w * side, r.y, r.w * float(p.width) / width, r.h}, smooth, std::clamp(fade, 0.0f, 1.0f));
+        p.dirty = false;
     }
     // Draws the scene: false when the frame has no 3D picture yet (the frontend then draws the screen the view is of).
     // `hud`: where the touch screen's HUD is this frame, for touches (cleared when it is not drawn).
-    bool draw(GlPresenter& gl, const Frame& f, const SingleViews& s, bool smooth, OneCameraHud* hud = nullptr) {
+    // `boxes` (the Single layout; LinkFarore's place_one_camera): of the top screen's 2D its message box alone, at
+    // reading size near the window's top, its HD letters with it.
+    bool draw(GlPresenter& gl, const Frame& f, const SingleViews& s, bool smooth, OneCameraHud* hud = nullptr,
+              bool boxes = false, const OneCameraRoom* room = nullptr) {
         if (hud) hud->clear();
         const int i3d = find_layer(f, k3d_);
         if (i3d < 0 || s.picture.w <= 0) return false;
         gl.fill(s.picture, 0xFF000000u);
         gl.layer(f, i3d, s.picture, smooth, true);
+        if (room) {
+            cover(gl, s.picture, room->left, room->left_count, s.picture.x, room->outside);
+            cover(gl, s.picture, room->right, room->right_count, s.picture.x + s.picture.w, room->outside);
+        }
         const float width = 256.0f + 2.0f * float(f.wide_extra);
         for (int screen = 0; screen < 2; screen++) {
             // (the touch screen: engine A's 2D, the HUD, over the window's height; engine B's there is not shown, as on
             // his: in two-screen 3D it is the copy of the last picture's)
             const Rect& r = screen == 0 ? s.views.top : s.hud.w > 0 ? s.hud : s.views.bottom;
+            if (boxes && screen == 0) {
+                draw_top_box(gl, s.hud, smooth);
+                continue;
+            }
             for (int e = 1; e >= 0; e--) {  // (engine B's under engine A's)
                 HeldScreens2D::Picture& p = held_.at(screen, e);
                 if (p.width <= 0 || (screen == 1 && e == 1 && s.hud.w > 0)) continue;
                 // (a 256-pixel picture is the screen's DS pixels, the middle of its wide place)
                 const float side = (width - float(p.width)) * 0.5f / width;
                 const Rect where{r.x + r.w * side, r.y, r.w * float(p.width) / width, r.h};
-                gl.image(screen * 2 + e, p.dirty ? p.px.data() : nullptr, p.width, 192, where, smooth);
+                if (room && screen == 0) {
+                    const float q = where.w * 0.25f, mid = s.picture.x + s.picture.w * 0.5f, u = s.picture.h / 192.0f;
+                    const float out = room->hud > 0 ? std::min(room->hud * u, s.picture.w * 0.5f) : s.picture.w * 0.5f;
+                    const float from = mid - out, end = mid + out;
+                    const uint32_t* px = p.dirty ? p.px.data() : nullptr;
+                    gl.image(e, px, p.width, 192, {from, where.y, q, where.h}, smooth, 1.0f, 0.0f, 0.0f, 0.25f, 1.0f);
+                    gl.image(e, nullptr, p.width, 192, {where.x + q, where.y, 2 * q, where.h}, smooth, 1.0f, 0.25f, 0.0f, 0.75f, 1.0f);
+                    gl.image(e, nullptr, p.width, 192, {end - q, where.y, q, where.h}, smooth, 1.0f, 0.75f, 0.0f, 1.0f, 1.0f);
+                } else {
+                    gl.image(screen * 2 + e, p.dirty ? p.px.data() : nullptr, p.width, 192, where, smooth);
+                }
                 p.dirty = false;
                 if (hud && screen == 1 && e == 0 && s.hud.w > 0 && hud_.width == p.width) {
                     *hud = hud_;
@@ -621,17 +725,63 @@ public:
                 }
             }
         }
-        // (the layer renders are made before the screens' fade, MASTER_BRIGHT: faded here as the DS screen would be)
+        // (the layer renders are made before the screens' fade, MASTER_BRIGHT: faded here as the DS screen would be.)
         bool white = false;
-        const float fade = master_fade(f, 0, &white);
+        const float fade = screen_fade(f, seam_view().k, &white);
         if (fade < 1.0f)
             gl.fill(s.picture, (uint32_t(std::clamp(1.0f - fade, 0.0f, 1.0f) * 255.0f) << 24) |
                                    (white ? 0xFFFFFFu : 0u));
         return true;
     }
 
+    // One screen's camera from a little further off (single_fixed_view): its 3D over s.picture (a logo is in the 3D, both
+    // games'). False as draw.
+    bool draw_view(GlPresenter& gl, const Frame& f, const SingleViews& s, bool smooth) {
+        const int i3d = find_layer(f, k3d_);
+        const Rect& p = s.views.bottom;
+        if (i3d < 0 || p.w <= 0) return false;
+        gl.fill(p, 0xFF000000u);
+        gl.layer(f, i3d, p, smooth, true);
+        bool white = false;
+        const float fade = screen_fade(f, seam_view().k, &white);
+        if (fade < 1.0f)
+            gl.fill(p, (uint32_t(std::clamp(1.0f - fade, 0.0f, 1.0f) * 255.0f) << 24) | (white ? 0xFFFFFFu : 0u));
+        return true;
+    }
+
 private:
+    struct Box {
+        MessageBoxFinder finder;
+        MessageBoxCut cut;
+        std::vector<uint32_t> px;
+        int w = 0, h = 0;
+        bool shown = false, dirty = false;
+    };
+    void draw_top_box(GlPresenter& gl, const Rect& picture, bool smooth) {
+        for (int e = 0; e < 2; e++) {
+            Box& b = box_[e];
+            if (!b.shown) continue;
+            const Rect r = place_message_box(picture, b.w, b.h);
+            gl.image(e, b.dirty ? b.px.data() : nullptr, b.w, b.h, r, smooth, 0.98f);
+            b.dirty = false;
+            const float k = r.w / float(b.w);
+            gl.draw_hd_text(0, {r.x - float(b.cut.x0) * k, r.y - float(b.cut.y0) * k, 256.0f * k, 192.0f * k}, 0, nullptr, 0, &r);
+            return;
+        }
+    }
+    // From an outline (its points from the top down) out to the picture's side at `edge`.
+    static void cover(GlPresenter& gl, const Rect& p, const OneCameraRoom::Point* line, int n, float edge, uint32_t argb) {
+        const float u = p.h / 192.0f, cx = p.x + p.w * 0.5f;
+        for (int i = 0; i + 1 < n; i++) {
+            const float x0 = cx + line[i].x * u, y0 = p.y + line[i].y * u;
+            const float x1 = cx + line[i + 1].x * u, y1 = p.y + line[i + 1].y * u;
+            if (y1 <= y0) continue;  // (a step across)
+            gl.triangle(edge, y0, x0, y0, x1, y1, argb);
+            gl.triangle(edge, y0, x1, y1, edge, y1, argb);
+        }
+    }
     bool on_ = false;
+    Box box_[2];  // (the top screen's message box, on either engine)
     HeldScreens2D held_;
     OneCameraHud hud_;  // (the touch screen's HUD as kept: its pixels and moves; `where` set when drawn)
     // The 3D (engine A's BG0, its backdrop where it is clear) and each engine's 2D without bitmaps, read back.

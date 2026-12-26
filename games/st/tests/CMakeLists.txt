@@ -50,6 +50,11 @@ add_executable(test_stylus ${NTR_ENGINE_DIR}/tests/test_stylus.cpp)
 target_include_directories(test_stylus PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME stylus COMMAND test_stylus)
 
+# A with the stick pushed (frontend/src/act_commit.hpp): when the tap comes, when the stick has Link back.
+add_executable(test_act_commit ${NTR_ENGINE_DIR}/tests/test_act_commit.cpp)
+target_include_directories(test_act_commit PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME act_commit COMMAND test_act_commit)
+
 add_executable(test_touch_turns ${NTR_ENGINE_DIR}/tests/test_touch_turns.cpp)
 target_include_directories(test_touch_turns PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME touch_turns COMMAND test_touch_turns)
@@ -70,6 +75,11 @@ add_test(NAME single_screen COMMAND test_single_screen)
 add_executable(test_hd_layout ${NTR_ENGINE_DIR}/tests/test_hd_layout.cpp)
 target_include_directories(test_hd_layout PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME hd_layout COMMAND test_hd_layout)
+
+# HD letters behind the game's sprites (frontend/src/hd_cover.hpp, header only): a list's rows past its edge.
+add_executable(test_hd_cover ${NTR_ENGINE_DIR}/tests/test_hd_cover.cpp)
+target_include_directories(test_hd_cover PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME hd_cover COMMAND test_hd_cover)
 
 # The fast cores the game thread keeps to on a phone (frontend/src/fast_cores.hpp).
 add_executable(test_fast_cores ${NTR_ENGINE_DIR}/tests/test_fast_cores.cpp)
@@ -104,7 +114,8 @@ target_include_directories(test_button_icons PRIVATE ${NTR_ENGINE_DIR}/frontend/
 add_test(NAME button_icons COMMAND test_button_icons)
 
 # The action prompt's box (frontend/src/action_prompt.hpp): the game's speech bubble made as wide as the label.
-add_executable(test_action_prompt ${NTR_ENGINE_DIR}/tests/test_action_prompt.cpp ${ICONS_TEST_SRC})
+add_executable(test_action_prompt ${NTR_ENGINE_DIR}/tests/test_action_prompt.cpp
+               ${NTR_ENGINE_DIR}/frontend/src/button_map.cpp ${ICONS_TEST_SRC})
 target_include_directories(test_action_prompt PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include
                            ${NTR_ENGINE_DIR}/third_party/stb)
 add_test(NAME action_prompt COMMAND test_action_prompt)
@@ -127,11 +138,27 @@ add_test(NAME pointer COMMAND test_pointer)
 add_executable(test_choice_select ${NTR_ENGINE_DIR}/tests/test_choice_select.cpp)
 target_include_directories(test_choice_select PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
 add_test(NAME choice_select COMMAND test_choice_select)
+# Start on a scene's "Skip" (frontend/src/scene_skip.hpp, header only).
+add_executable(test_scene_skip ${NTR_ENGINE_DIR}/tests/test_scene_skip.cpp)
+target_include_directories(test_scene_skip PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
+add_test(NAME scene_skip COMMAND test_scene_skip)
+# Going through a door: the pointer stays away (frontend/src/scene_change.hpp, header only).
+add_executable(test_scene_change ${NTR_ENGINE_DIR}/tests/test_scene_change.cpp)
+target_include_directories(test_scene_change PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME scene_change COMMAND test_scene_change)
 add_executable(test_shop_select ${NTR_ENGINE_DIR}/tests/test_shop_select.cpp)
 target_include_directories(test_shop_select PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
 add_test(NAME shop_select COMMAND test_shop_select)
 
 # The touch menus' selector (frontend/src/menu_select.hpp): OAM boxes, panels by their pieces, the input contract.
+add_executable(test_autosave ${NTR_ENGINE_DIR}/tests/test_autosave.cpp)
+target_include_directories(test_autosave PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME autosave COMMAND test_autosave)
+
+add_executable(test_vsync ${NTR_ENGINE_DIR}/tests/test_vsync.cpp)
+target_include_directories(test_vsync PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME vsync COMMAND test_vsync)
+
 add_executable(test_menu_select ${NTR_ENGINE_DIR}/tests/test_menu_select.cpp)
 target_include_directories(test_menu_select PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
 add_test(NAME menu_select COMMAND test_menu_select)
@@ -150,10 +177,15 @@ add_test(NAME pad_front COMMAND test_pad_front)
 # A's tap itself (frontend/src/st_pad.cpp): its hook run on fake memory, with the game's touch and projection modelled
 # (no game needed): every register put back, where the tap lands, one update long.
 add_executable(test_pad_tap test_pad_tap.cpp ${NTR_GAME_DIR}/frontend/src/st_pad.cpp ${NTR_GAME_DIR}/frontend/src/st_prompt.cpp
-               ${NTR_GAME_DIR}/frontend/src/st_stick.cpp ${NTR_GAME_DIR}/frontend/src/st_zelda.cpp
+               ${NTR_GAME_DIR}/frontend/src/st_freecam.cpp ${NTR_GAME_DIR}/frontend/src/st_stick.cpp ${NTR_GAME_DIR}/frontend/src/st_zelda.cpp
                ${NTR_ENGINE_DIR}/frontend/src/touch_seq.cpp)
 target_include_directories(test_pad_tap PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
 add_test(NAME pad_tap COMMAND test_pad_tap)
+
+# The free camera's hooks (frontend/src/st_freecam.cpp) on fake memory: off writes nothing, on turns Link's camera only.
+add_executable(test_freecam test_freecam.cpp ${NTR_GAME_DIR}/frontend/src/st_freecam.cpp)
+target_include_directories(test_freecam PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
+add_test(NAME freecam COMMAND test_freecam)
 
 # The developer warp (frontend/src/st_warp.cpp): the scene lookup, the EntranceInfo rewrite, nothing unless armed.
 add_executable(test_warp test_warp.cpp ${NTR_GAME_DIR}/frontend/src/st_warp.cpp ${NTR_GAME_DIR}/frontend/src/st_scenes.cpp)
@@ -236,7 +268,8 @@ target_include_directories(test_touch_zones PRIVATE ${NTR_ENGINE_DIR}/frontend/s
 add_test(NAME touch_zones COMMAND test_touch_zones)
 
 # The train's controls (frontend/src/st_train.cpp): gears with the reverse detent, the queued switch, the whistle, the view.
-add_executable(test_train test_train.cpp ${NTR_GAME_DIR}/frontend/src/st_train.cpp ${NTR_ENGINE_DIR}/frontend/src/touch_seq.cpp)
+add_executable(test_train test_train.cpp ${NTR_GAME_DIR}/frontend/src/st_train.cpp ${NTR_ENGINE_DIR}/frontend/src/touch_seq.cpp ${NTR_ENGINE_DIR}/frontend/src/cannon_aim.cpp
+                         ${NTR_ENGINE_DIR}/frontend/src/item_aim.cpp ${NTR_ENGINE_DIR}/frontend/src/stroke.cpp ${NTR_ENGINE_DIR}/frontend/src/vehicle_input.cpp)
 target_include_directories(test_train PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME train COMMAND test_train)
 # The Rail Map with buttons (frontend/src/st_rail_route.cpp): the map read back, routes along the rails, the D-pad's stations.
@@ -279,6 +312,20 @@ add_executable(test_st_zelda test_st_zelda.cpp ${NTR_GAME_DIR}/frontend/src/st_z
 target_include_directories(test_st_zelda PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME st_zelda COMMAND test_st_zelda)
 
+# Direct control of her Phantom: the controller (engine/remaster) against a made-up game, and Spirit Tracks' side of it
+# (backends/melonds/src/phantom_zelda_st.cpp) on a made-up memory (no game needed).
+add_executable(test_phantom_control ${NTR_ENGINE_DIR}/tests/test_phantom_control.cpp ${NTR_ENGINE_DIR}/remaster/src/phantom_control.cpp
+               ${NTR_ENGINE_DIR}/remaster/src/companion_control.cpp)
+target_include_directories(test_phantom_control PRIVATE ${NTR_ENGINE_DIR}/remaster/src)
+add_test(NAME phantom_control COMMAND test_phantom_control)
+add_executable(test_phantom_zelda test_phantom_zelda.cpp ${NTR_ENGINE_DIR}/../backends/melonds/src/phantom_zelda_st.cpp
+               ${NTR_ENGINE_DIR}/remaster/src/phantom_control.cpp ${NTR_ENGINE_DIR}/remaster/src/companion_control.cpp
+               ${NTR_GAME_DIR}/frontend/src/st_zelda.cpp
+               ${NTR_GAME_DIR}/frontend/src/st_prompt.cpp ${NTR_ENGINE_DIR}/frontend/src/touch_seq.cpp)
+target_include_directories(test_phantom_zelda PRIVATE ${NTR_ENGINE_DIR}/../backends/melonds/src ${NTR_ENGINE_DIR}/remaster/src
+                           ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME phantom_zelda COMMAND test_phantom_zelda)
+
 # The shops for the controller's shop selector (frontend/src/st_shop.hpp): the wares and their places, the buttons, the
 # page arrow.
 add_executable(test_st_shop test_st_shop.cpp ${NTR_GAME_DIR}/frontend/src/st_prompt.cpp)
@@ -304,7 +351,7 @@ target_include_directories(test_st_showcase PRIVATE ${NTR_GAME_DIR}/frontend/src
 add_test(NAME st_showcase COMMAND test_st_showcase)
 
 # Fast travel by the Warp Gates (frontend/src/st_fast_travel.hpp).
-add_executable(test_st_fast_travel test_st_fast_travel.cpp ${NTR_GAME_DIR}/frontend/src/st_fast_travel.cpp
+add_executable(test_st_fast_travel test_st_fast_travel.cpp ${NTR_GAME_DIR}/frontend/src/st_fast_travel.cpp ${NTR_GAME_DIR}/frontend/src/st_tower.cpp
                                    ${NTR_GAME_DIR}/frontend/src/st_showcase.cpp ${NTR_GAME_DIR}/frontend/src/st_scenes.cpp
                                    ${NTR_ENGINE_DIR}/frontend/src/fast_travel.cpp)
 target_include_directories(test_st_fast_travel PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src
@@ -342,6 +389,16 @@ add_executable(test_input_mode ${NTR_ENGINE_DIR}/tests/test_input_mode.cpp)
 target_include_directories(test_input_mode PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
 add_test(NAME input_mode COMMAND test_input_mode)
 
+add_executable(test_last_input ${NTR_ENGINE_DIR}/tests/test_last_input.cpp)
+target_include_directories(test_last_input PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME last_input COMMAND test_last_input)
+add_executable(test_vehicle_hints ${NTR_ENGINE_DIR}/tests/test_vehicle_hints.cpp)
+target_include_directories(test_vehicle_hints PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME vehicle_hints COMMAND test_vehicle_hints)
+add_executable(test_mouse_cursor ${NTR_ENGINE_DIR}/tests/test_mouse_cursor.cpp)
+target_include_directories(test_mouse_cursor PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME mouse_cursor COMMAND test_mouse_cursor)
+
 # Phase 0 remaster foundation (engine/remaster): null backends, CapturedScene reuse, RomBakePipeline versioning.
 # Zero melonDS dependency.
 add_executable(test_remaster_phase0 ${NTR_ENGINE_DIR}/tests/test_remaster_phase0.cpp)
@@ -351,7 +408,7 @@ add_test(NAME remaster_phase0 COMMAND test_remaster_phase0)
 # Phase 1 remaster stack: 3-stage Painted (Kuwahara) upscaler, multi-threaded bake, Camera Suite.
 # Zero melonDS dependency.
 add_executable(test_remaster_phase1 ${NTR_ENGINE_DIR}/tests/test_remaster_phase1.cpp)
-target_include_directories(test_remaster_phase1 PRIVATE ${NTR_REPO_DIR}/games/ph/frontend/src ${NTR_REPO_DIR}/games/st/frontend/src)
+target_include_directories(test_remaster_phase1 PRIVATE ${NTR_REPO_DIR}/games/ph/frontend/src ${NTR_REPO_DIR}/games/st/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
 target_link_libraries(test_remaster_phase1 PRIVATE ntr_remaster)
 add_test(NAME remaster_phase1 COMMAND test_remaster_phase1)
 

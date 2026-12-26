@@ -34,21 +34,35 @@ Readback read(const Addresses& a, const std::function<uint32_t(uint32_t)>& peek)
     r.valid = true;
     r.gear = int(gear);
     r.switch_shown = (peek(c + 0x354) & 0xFF) == 1;  // (the handle up: a fork ahead)
-    r.whistling = peek(c + 0x33C) == 4;
+    r.whistling = int32_t(peek(c + 0x338)) > 0;  // (its frames so far; -1: over, the cord not yet let go. +0x33C: the pull, 0..8)
     return r;
 }
 
-int controls_side(const std::vector<ntr::ObjRect>& objs) {
-    float left = 0, right = 0;
+namespace {
+// How much of the lever's band the sprites cover at each edge.
+void lever_area(const std::vector<ntr::ObjRect>& objs, float& left, float& right) {
+    left = right = 0;
     for (const auto& o : objs) {
         const float y0 = std::max(o.y0, 64.0f), y1 = std::min(o.y1, 160.0f);
         if (y1 <= y0) continue;
         if (o.x1 <= 64) left += (o.x1 - o.x0) * (y1 - y0);
         else if (o.x0 >= 192) right += (o.x1 - o.x0) * (y1 - y0);
     }
+}
+}  // namespace
+
+int controls_side(const std::vector<ntr::ObjRect>& objs) {
+    float left = 0, right = 0;
+    lever_area(objs, left, right);
     if (left > 400 && left > right * 2) return -1;
     if (right > 400 && right > left * 2) return 1;
     return 0;
+}
+
+bool lever_shown(const std::vector<ntr::ObjRect>& objs, bool left_handed) {
+    float left = 0, right = 0;
+    lever_area(objs, left, right);
+    return (left_handed ? left : right) > 400;
 }
 
 namespace {
@@ -59,12 +73,14 @@ int mx(bool left, int x) { return left ? 255 - x : x; }
 
 bool control_at(int x, int y, bool left_handed, bool switch_shown) {
     if (x < 0 || x > 255) return false;  // (a widescreen margin)
-    if (y >= 168) return true;           // (Route, Menu and its bar)
     if (switch_shown && y >= 148 && y < 182 && x >= 84 && x < 168) return true;
     x = mx(left_handed, x);
-    // The lever's box and the cord, a little past where the game takes hold of them (x 209..255 and 222..246, tried on
-    // the game): a press beside them is a tap on the view for it all the same.
-    return (x >= 206 && y >= 72 && y < 160) || (x >= 218 && x < 250 && y < 72);
+    // Route and Menu, in the corners: between them is the view, where the game fires (tapped, 2026-12-25). With the menu's
+    // bar open the train is not driven.
+    if (y >= kBottomY) return x < kRouteEnd || x >= kMenuFrom;
+    // The lever's box and the cord, where the game takes hold of them (x 209..255 and 222..246, tried on the game):
+    // a press beside them is the cannon's, not a grab at either.
+    return (x >= 209 && y >= 72 && y < 160) || (x >= 222 && x < 247 && y < 72);
 }
 
 void Train::reset() {
@@ -73,20 +89,23 @@ void Train::reset() {
     stop_frames_ = kDetentFrames;
     cue_frames_ = 0;
     queued_ = 0;
-    whistle_ = looking_ = readback_ = pending_whistle_ = pending_route_ = pending_menu_ = touch_down_ = false;
+    whistle_ = looking_ = readback_ = pending_whistle_ = pending_route_ = pending_menu_ = touch_down_ = played_ = false;
+    lifted_ = kLiftFrames + 1;
+    look_frames_ = look_held_ = whistle_frames_ = 0;
 }
 
 void Train::start(ntr::TouchSeq& seq) {
-    // One pen, explicit ownership: any touch down (the view's, a real finger, the pointer) lifts for a frame
+    // One pen, explicit ownership: any touch down (the view's, a real finger, the pointer, the gesture before) lifts
     // first, so a gesture is a fresh grab, never one continuous touch jumping across the screen.
-    if (looking_ || touch_down_) seq.release();
-    looking_ = false;
+    if (lifted_ < kLiftFrames) seq.wait(kLiftFrames - lifted_);
+    looking_ = false, lifted_ = kLiftFrames;
 }
 
 void Train::step(const ntr::VehicleIntent& in, const Readback& rb, ntr::TouchSeq& seq, ntr::TouchPoint& look) {
     look = {};
     readback_ = rb.valid;
     touch_down_ = in.touch_down;
+    lifted_ = played_ || looking_ || touch_down_ ? 0 : std::min(lifted_ + 1, kLiftFrames + 1);
     if (rb.valid) gear_ = rb.gear;
     if (in.whistle_pressed) pending_whistle_ = true;
     if (in.map_pressed) pending_route_ = true;
@@ -118,7 +137,6 @@ void Train::step(const ntr::VehicleIntent& in, const Readback& rb, ntr::TouchSeq
          (in.fire_pressed && in.aim_valid) ||
          pending_route_ || pending_menu_)) {
         seq.cancel();
-        seq.release();
         whistle_ = false;
     }
     const bool idle = !seq.busy();
@@ -152,7 +170,7 @@ void Train::step(const ntr::VehicleIntent& in, const Readback& rb, ntr::TouchSeq
     // game's own buttons take it. After what is queued, lifted first (a gesture is never broken, and two touches in a
     // row are two); a cord held down is let go for it and pulled again after while the whistle is still held.
     if (in.fire_pressed && in.aim_valid) {
-        if (seq.busy()) seq.release();
+        if (seq.busy()) seq.wait(kLiftFrames);
         else start(seq);
         seq.tap(int(in.aim_x), int(in.aim_y));
         whistle_ = false;
@@ -168,12 +186,17 @@ void Train::step(const ntr::VehicleIntent& in, const Readback& rb, ntr::TouchSeq
     // The whistle: the cord pulled while the button is held (at least a short toot); held through a gear's drag or a
     // tap, it is pulled when they end.
     if (!in.whistle && !pending_whistle_) whistle_ = false;
+    if (whistle_ && ++whistle_frames_ >= kBlowFrames) {  // (the game is about to end it: a new one)
+        seq.cancel();
+        whistle_ = false;
+    }
     if ((in.whistle || pending_whistle_) && !whistle_ && !seq.busy()) {
         pending_whistle_ = false;
         start(seq);
-        seq.drag(mx(options_.left_handed, kCordX), kCordTopY, mx(options_.left_handed, kCordX), kCordPulledY, kDragFrames);
-        seq.press(mx(options_.left_handed, kCordX), kCordPulledY, 2 * kHoldFrames);
-        whistle_ = true;
+        seq.press(mx(options_.left_handed, kCordX), kCordTopY, kCordTopFrames);
+        seq.drag(mx(options_.left_handed, kCordX), kCordTopY, mx(options_.left_handed, kCordX), kCordPulledY, kCordFrames);
+        seq.press(mx(options_.left_handed, kCordX), kCordPulledY, kTootFrames);
+        whistle_ = true, whistle_frames_ = 0;
     } else if (whistle_ && in.whistle && seq.frames_left() <= 2) {
         seq.press(mx(options_.left_handed, kCordX), kCordPulledY, 4);  // (held on: the sequence is the cord's alone meanwhile)
     }
@@ -181,13 +204,25 @@ void Train::step(const ntr::VehicleIntent& in, const Readback& rb, ntr::TouchSeq
     // The view: a touch held at the screen's edge the stick (or the mouse) points to, the stronger way.
     if (!seq.busy()) {
         const float dx = in.cam_dx, dy = in.cam_dy;
-        if (std::max(std::fabs(dx), std::fabs(dy)) > 0.5f) {
-            const int* p = std::fabs(dx) >= std::fabs(dy) ? (dx < 0 ? kLookLeft : kLookRight)
-                                                           : (dy < 0 ? kLookUp : kLookDown);
+        // (a stick flicked past the edge and let go at once must not touch the view: a touch let go at once is the
+        // game's tap, a shot at the screen's edge, and one held turns the view on its own. So the stick must ask a
+        // few frames running, and once down the touch is held long enough to read as the view's drag, never a tap.
+        // The ship's guard, ph_boat.cpp, the same numbers.)
+        const bool ask_look = std::max(std::fabs(dx), std::fabs(dy)) > 0.5f;
+        look_frames_ = ask_look ? std::min(look_frames_ + 1, kLookStart) : 0;
+        // (its touch is this frame's, a gesture's the next one's: so one more frame up)
+        const bool free = looking_ || lifted_ > kLiftFrames;
+        if ((ask_look && look_frames_ >= kLookStart && free) || (looking_ && look_held_ < kLookMinHold)) {
+            const int* p = !ask_look && looking_ ? last_look_
+                           : std::fabs(dx) >= std::fabs(dy) ? (dx < 0 ? kLookLeft : kLookRight)
+                                                            : (dy < 0 ? kLookUp : kLookDown);
             look = {true, p[0], p[1]};
+            last_look_ = p;
         }
     }
+    look_held_ = look.on ? look_held_ + 1 : 0;
     looking_ = look.on;
+    played_ = seq.busy();
 }
 
 ntr::VehicleHud Train::hud() const {

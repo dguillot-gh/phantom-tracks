@@ -35,6 +35,56 @@ inline bool paused(uint32_t game_mode, bool title, uint32_t flag_word, const std
     return game_mode == 2 && !title && (flag_word & 0xFF) == 0 && stripes(objs);
 }
 
+// The pause screen or one of its questions, for the controller's pointer: Link counts as free under it, so it would
+// stay away and the buttons could not be pressed. By the stripes alone, which every release has; `message`: a message box
+// is open (its answers are the choice selector's).
+inline bool needs_pointer(uint32_t game_mode, bool title, bool message, const std::vector<ntr::ObjRect>& objs) {
+    return game_mode == 2 && !title && !message && stripes(objs);
+}
+
+// Game Over's two plates (Continue above Save and Quit): the game still counts it as Link's last scene, where the pointer
+// stays away, so a controller could not press them. Each is 160 wide in the middle of the touch screen, its two ends the
+// same 16x32 sprite, and the two are the same but for their words (another tile), one some 55 pixels under the other.
+inline bool game_over(const std::vector<ntr::ObjRect>& objs) {
+    for (const ntr::ObjRect& a : objs) {
+        if (a.w() != 16.0f || a.h() != 32.0f || a.x0 != 48.0f) continue;
+        const auto has = [&](float x, float y) {
+            for (const ntr::ObjRect& o : objs)
+                if (o.x0 == x && o.y0 == y && o.w() == 16.0f && o.h() == 32.0f && o.a2 == a.a2) return true;
+            return false;
+        };
+        if (!has(192.0f, a.y0)) continue;
+        for (const ntr::ObjRect& b : objs)
+            if (b.x0 == 48.0f && b.y0 >= a.y0 + 40.0f && b.y0 <= a.y0 + 80.0f && has(48.0f, b.y0) && has(192.0f, b.y0))
+                return true;
+    }
+    return false;
+}
+
+// Game Over from its plates to its end: Save and Quit's questions after them ("Save your progress?", "End the game?")
+// come without the game's message flag, so nothing else brings up a way to answer them. Not by Link's hearts: a sunk ship
+// ends the game with all of them left. All of it is one scene, over as an answer is taken (Continue, or the title), which
+// ends this too; so does another `course`. The plates are still drawn for some frames after: they count again only once
+// they have gone, or the scene Link comes back with would be taken for Game Over.
+struct GameOver {
+    bool up = false;
+    bool step(bool cutscene, int course, const std::vector<ntr::ObjRect>& objs) {
+        const bool plates = game_over(objs) && !stripes(objs);  // (the pause screen's two buttons are such plates too)
+        if (!plates) seen_ = false;
+        if (up) {
+            up = cutscene && course == course_;
+        } else if (cutscene && plates && !seen_) {
+            up = seen_ = true, course_ = course;
+        }
+        return up;
+    }
+    bool ended() const { return !up && !seen_; }  // nothing to follow any more
+
+private:
+    bool seen_ = false;  // these plates have had their Game Over
+    int course_ = -1;
+};
+
 struct Button {
     int x0, y0, x1, y1;  // DS pixels on the touch screen, x1 / y1 past it
     const char* word;

@@ -156,7 +156,8 @@ private:
 // GO!. From the chart it starts at the line.
 class Launch {
 public:
-    static constexpr int kChartWait = 40, kDraw = 8, kGoWait = 24, kTap = 5, kGiveUp = 420;
+    static constexpr int kChartWait = 40, kDraw = 8, kGoWait = 24, kTap = 5, kGiveUp = 420, kLeave = 90;
+    // (kLeave: frames the chart may take to go after GO!; measured 45)
     static constexpr int kGoX = 91, kGoY = 128;  // GO! (DS pixels)
     static constexpr float kLine = 14.0f;        // the line's length
 

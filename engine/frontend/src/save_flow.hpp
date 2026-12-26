@@ -63,7 +63,7 @@ public:
     static constexpr int kFailToastFrames = 150;       // ~2.5 s at 60 fps
 
     // Open the confirmation dialog (from Idle, Done, or Failed).
-    // Default choice is 0 (Save) so A confirms quickly, Left/Right toggles to Cancel.
+    // Default choice is 0 (Save) so A confirms quickly, Right goes to Cancel.
     void request() {
         if (state_ == State::Confirm || state_ == State::Running) return;
         state_ = State::Confirm;
@@ -110,9 +110,9 @@ public:
                     state_ = State::Idle;
                     return out;
                 }
-                if (in.pressed & (SaveFlowKeys::kLeft | SaveFlowKeys::kRight | SaveFlowKeys::kUp | SaveFlowKeys::kDown)) {
-                    choice_ = choice_ == 0 ? 1 : 0;
-                }
+                // (Save, then Cancel, no way round: a direction held stays at its end)
+                if (in.pressed & (SaveFlowKeys::kLeft | SaveFlowKeys::kUp)) choice_ = 0;
+                else if (in.pressed & (SaveFlowKeys::kRight | SaveFlowKeys::kDown)) choice_ = 1;
                 if (quitting_) {
                     if (in.tap && (in.tap_choice == 0 || in.tap_choice == 1)) choice_ = in.tap_choice;
                     else if (!(in.pressed & SaveFlowKeys::kA)) return out;

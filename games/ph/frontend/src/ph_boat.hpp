@@ -8,6 +8,8 @@
 //   half. So the controls read which way it is before tapping (Readback).
 // - Its state is in the game's sprite buffer in main RAM (where it builds the OAM): the lit half is a sprite at x 222,
 //   palette 8 (Go, y 87 and 103) or palette 9 (Stop, y 111 and 127). No other sprite matches, at sea or elsewhere.
+// - With the game's own Hand Setting (Options, on the title's file screen) on Left-handed the lever is at the left edge,
+//   mirrored: its lit half at x 2, the same rows and palettes (2026-12-24). Menu, Jump, Route and GO! stay where they are.
 // - The jump button (bottom centre, 128,183): a tap jumps (Link's height -180 -> 1057 -> 2437 over 16 frames).
 // - The cannon fires toward a tapped point of the view; taps 15 frames apart each fire.
 // - Held at (4,150), (252,150), (128,4), (128,150) the view turns left, right, up, down; none of them touches the
@@ -30,11 +32,19 @@ namespace ph::boat {
 
 // Where the ship's screen takes its touches (DS pixels).
 constexpr int kLeverX = 237, kLeverGoY = 97, kLeverStopY = 120;  // the lever's two halves (either flips it)
+constexpr int kLeverLeftX = 255 - kLeverX;                       // ...left-handed
 constexpr int kJumpX = 128, kJumpY = 183;                        // the jump button
 constexpr int kRouteX = 240, kRouteY = 183;                      // Route: the sea chart
+// Where the buttons along the bottom begin to take touches, two pixels to spare. Measured with taps a pixel nearer each
+// time (USA, 2026-12-24): Menu from y 167 (to x 55), Jump from 169 (from x 108), Route from 170 (from x 208); the lever
+// x 218 on, y 83..136.
+constexpr int kBottomY = 165, kMenuEnd = 58, kJumpFrom = 104, kJumpEnd = 152, kRouteFrom = 206;
 constexpr int kAheadX = 128, kAheadY = 80;                       // the cannon's shot straight ahead (the Fire button)
 constexpr int kLookStart = 3, kLookMinHold = 12, kLookGap = 4;  // the view: frames asked before it touches, frames it stays down
 constexpr int kLookLeft[2] = {4, 150}, kLookRight[2] = {252, 150}, kLookUp[2] = {128, 4}, kLookDown[2] = {128, 150};
+// Route slides off the screen while the view is turned and is back 8 frames after (7: now and then); a tap sooner is lost.
+constexpr int kRouteGap = 8;
+constexpr int kTapGap = 3;    // frames after a tap before the view's touch (two of them up, 2026-12-24)
 constexpr int kTapFrames = 3;        // a tap on the game's buttons (two frames is enough for the cannon)
 constexpr int kLeverSettle = 20;     // frames after a tap on the lever before it is read again
 constexpr int kFireGap = 15;         // frames between two shots (the cannon takes taps this far apart)
@@ -42,7 +52,8 @@ constexpr int kFireGap = 15;         // frames between two shots (the cannon tak
 // The release's sprite buffer (zero: not verified for the release, nothing is read).
 struct Addresses {
     uint32_t oam_lo = 0, oam_hi = 0;  // main RAM: the range scanned for the lever's sprite
-    uint32_t salvage = 0;             // main RAM: the salvage arm's slider (USA, Europe; 0: not measured)
+    bool usa = false;                 // the USA release: where the item flags are known (has_cannon)
+    uint32_t hand = 0;                // main RAM: the word with the save's Hand Setting (left_handed)
 };
 Addresses addresses_for(const std::string& game_code, int revision);  // "AZEE" USA, "AZEP" Europe (two states)
 void set_release(const std::string& game_code, int revision);
@@ -53,13 +64,22 @@ struct Readback {
     bool valid = false;  // the release's addresses are known (else nothing below is)
     bool lever = false;  // the Go / Stop lever is on the touch screen (sailing, not the chart or a scene)
     bool going = false;  // ...on Go
+    bool left = false;   // ...at the left edge (the game's Hand Setting: Left-handed)
 };
 // Reads it through `peek` (a 32-bit read of the game's memory).
 Readback read(const Addresses& a, const std::function<uint32_t(uint32_t)>& peek);
 
+// The save in play is left-handed (the game's Hand Setting, which a loaded save sets): on every screen the hearts are at
+// the top right and the item box at the top left, and the ship's lever is at the left edge. Menu, Items, Route and the
+// back arrows stay where they are. False if not known.
+bool left_handed(const Addresses& a, const std::function<uint32_t(uint32_t)>& peek);
+
 // Whether (x, y) (DS pixels) is on one of the deck's own touch controls: Menu, Jump and Route along the bottom, and the
-// lever while it is shown. The mouse works those as the stylus does; anywhere else it is the cannon's (cannon_aim.hpp).
-bool control_at(int x, int y, bool lever);
+// lever while it is shown (`left`: at the left edge). `bottom`: the three stand at rest, with the sea between them; there
+// is no Route (the Ghost Ship's fight), or only Jump (the Cannon Game); or all of it is taken (the Menu bar is open over it). The mouse works those as the stylus does; anywhere else it is
+// the cannon's (cannon_aim.hpp).
+enum class Bottom { Bar = 0, Buttons = 1, Jump = 2, NoRoute = 3 };
+bool control_at(int x, int y, bool lever, bool left = false, Bottom bottom = Bottom::Bar);
 // The ship has its cannon (bought from Eddo): the item flag, where the release's memory is read. True if not known.
 bool has_cannon(const std::function<uint32_t(uint32_t)>& peek);
 
@@ -72,12 +92,44 @@ bool has_cannon(const std::function<uint32_t(uint32_t)>& peek);
 constexpr int kSightEdge = ntr::kSafeEdge, kSightTop = ntr::kSafeTop;  // the safe box: x 16..239, y 12..191 (vehicle_input.hpp)
 void sight_tap(float ox, float oy, float sx, float sy, int& tx, int& ty);
 
+// The newest ball from the ship's cannon among the game's actors (its id: they only grow), 0 with none, -1 not known (not
+// the USA release).
+int64_t newest_ball(const std::function<uint32_t(uint32_t)>& peek);
+
+// The crosshair can rest where the game takes no shot: on the water beside the ship itself (sailing, all of the screen's
+// lower part; how much depends on the view, 2026-12-24). A ball is there within 5 frames of a tap that was taken. With none, the
+// shot is tapped again higher up, straight above the crosshair, until the game takes it. Not while the cannon is
+// loading (a tap is lost for some 40 frames after a ball), nor for a finger, which shows the place itself.
+class ShotAgain {
+public:
+    static constexpr int kWait = 5;     // frames after the tap's end without a ball: not taken
+    static constexpr int kReload = 45;  // frames after a ball in which a tap may be lost to loading
+    static constexpr int kRows[3] = {122, 100, 80};  // where it is tried again (DS pixels; the last always fires)
+    // One frame. `shot`: tapped at (x, y) in this frame; `ball`: newest_ball (looked at only on a shot and while
+    // watching); `tapping`: the tap is still to be made or down. True: tap (x, y) now.
+    bool step(bool shot, int& x, int& y, int64_t ball, bool tapping);
+    bool watching() const { return watch_ > 0; }  // a while after every shot: also one made while loading may fire
+    bool busy() const { return on_; }  // a shot is not answered yet: a new press is this one's
+    void cancel() { on_ = false; }
+
+private:
+    bool on_ = false;
+    int x_ = 0, y_ = 0, quiet_ = 0;
+    int64_t ball_ = 0;           // the newest ball so far
+    int watch_ = 0;
+    int since_ball_ = kReload;
+};
+
+constexpr int kCannonGame = 1;   // the Cannon Game's own sea (sea_minigame): the ship sails itself, no lever, no Route
+constexpr int kShipBattle = 50;  // the course of the fight with Bellum's Ghost Ship (boss_last2)
 // What the ship's controls are for this frame, from the course (ph_warp.hpp: 0 the sea) and the lever: the ship
 // (Boat), the stylus's own (Map: the chart, a scene at sea), or nothing (None).
 // `deck`: the deck's own touch screen up (deck_from_screen: 1, 0, -1 not known). Down, the touch screen is the stylus's
 // even with the lever still read (the slate with a route set: the lever stays in the sprite buffer). The caller also
 // gives 0 with the 3D on the top screen (POWCNT1: the chart opened from Route) and with a message box open. Without a
 // route the deck shows no lever, but it is still the ship (the view, the cannon), not the stylus's chart.
+// The fight with the Ghost Ship and the Cannon Game never show a lever (the ship sails itself): there the deck alone
+// tells them from the scenes (in the Cannon Game by jump_shown: it has no Menu button either).
 ntr::VehicleMode mode(int course, const Readback& rb, int deck = -1);
 
 // The ship's controls, one frame at a time (pure: tests/test_boat.cpp).
@@ -96,7 +148,7 @@ public:
     bool fired() const { return fired_; }
 
 private:
-    void start(ntr::TouchSeq& seq);
+    void start(ntr::TouchSeq& seq, int gap = kLookGap);  // a new tap: the stylus up `gap` frames after the view's touch
 
     bool going_ = false;
     int want_ = -1;
@@ -108,39 +160,56 @@ private:
     bool fired_ = false;
     int look_frames_ = 0;  // frames the stick has asked for the view in a row (a blip is not a touch)
     const int* last_look_ = kLookLeft;
+    int since_look_ = kRouteGap;  // frames since the view's touch was down
+    int rest_ = 0;         // frames left after a tap before the view's touch
     int look_held_ = 0;    // frames the view's touch has been down (released early it reads as a tap: a shot)
 };
 
-// The salvage arm (the minigame at sea): one slider on the touch screen, the handle dragged left and right steers the
-// arm, up and down speeds it or slows it. Measured on USA (five states, the handle at each end): the slider's object
-// keeps the handle's offset from its centre, x -50..50 and y -10..10 (down +), at `salvage` + 4 and + 8, with
-// `salvage` - 0x10 pointing at `salvage` + 0x760 (its own list) while it is up. Drawn at kSlideX,kSlideY + offset.
-constexpr int kSlideX = 126, kSlideY = 172, kSlideW = 50, kSlideH = 10;
-struct SalvageRead {
-    bool on = false;
-    int x = 0, y = 0;  // the handle's offset, DS pixels
-};
 // The deck's own touch screen, from the sprites shown on it (`objs`: ph_text.hpp touch_objs, the touch screen's OAM as
 // shown): its Menu button bottom left (a 32x16 sprite at y 168, tile 0x013; slid a little left while the Menu bar opens
-// over it) or the lever's lit half (x 222, palette 8 or 9). The chart, the slate and salvage show neither (USA: 23 save
-// states and the debug log's sprite lists). 1 the deck, 0 not. The game slides the Menu button away while the view is
+// over it) or the lever's lit half (x 222, or 2 left-handed, palette 8 or 9). The chart, the slate and salvage show neither
+// (USA: 23 save states and the debug log's sprite lists). 1 the deck, 0 not. The game slides the Menu button away while the view is
 // dragged, so the caller keeps the deck while the ship's own touches are down and a moment after. (A byte in main RAM,
 // 0x02060D78 on USA, looked like the deck's flag but stayed 0 on the deck after the slate was opened and closed, and
 // read 1 on a slate with a line drawn.)
 int deck_from_screen(const std::vector<ntr::ObjRect>& objs);
-SalvageRead read_salvage(const Addresses& a, const std::function<uint32_t(uint32_t)>& peek);
+// The Jump button on it (32x16 at 127,176, tile 0x089): the Cannon Game is being played. It is there from the countdown on,
+// through a jump too, and not in the talk or the scene before (USA, a whole round's sprite lists, 2026-12-24).
+bool jump_shown(const std::vector<ntr::ObjRect>& objs);
+// The Route button is up: anything the game draws in the bottom right corner.
+bool route_shown(const std::vector<ntr::ObjRect>& objs);
 
-// The stick is the handle: where it points, the handle goes (at rest: back to the middle, then let go). A touch held
-// from the handle where it is, slid toward the stick's place a few pixels a frame (a jump would miss the handle).
-class Salvage {
+// The salvage arm (the treasure hunt under the sea, course 3): one lever on the touch screen. Left and right move the
+// arm along and stay where they are put; up slows its fall, down speeds it. The lever is held as the stylus would hold
+// it, taken where it is, and taken again when something knocks the arm loose. Read from the game itself (DTCM
+// 0x027E0F90, what the player is in), the same in USA and Europe. By Vizpok (PH-Recomp, GPL-3.0; see NOTICE.md).
+class Crane {
 public:
-    ntr::TouchPoint step(const SalvageRead& rd, float stick_x, float stick_y);
-    void reset() { down_ = false; }
+    static constexpr uint32_t kScreen = 34;  // the touch screen's mode while the arm is down
+    static constexpr int kMiddle = 128, kLever = 179, kEnd = 49;
+    static constexpr int kSlow = -24, kFast = 8;
+    static constexpr float kAlong = 1.5f;                // DS pixels a frame at full push
+    static constexpr float kPushed = 0.45f, kLet = 0.3f;  // the speed's push, and where it is let go
+    static constexpr int kGrabs = 5;                     // frames held still before the lever follows
+    static constexpr int kLost = 16, kWaits = 3;         // frames it may not follow; frames up before the next take
+    static constexpr int kRests = 8;                     // frames at rest before the pen lifts
+    static constexpr int kBackX = 25, kBackY = 170;      // the game's own Back button
+    struct In {
+        bool active = false;
+        int lever = 0, gear = 0;      // where the lever is (-49..49), its height (below 0 slow, above 0 fast)
+        float along = 0, speed = 0;   // the player's push, -1..1
+        float dead = 0.22f;
+    };
+    ntr::TouchPoint step(const In& in);
+    void reset() { *this = {}; }
     bool down() const { return down_; }
 
 private:
     bool down_ = false;
-    float x_ = 0, y_ = 0;  // the touch, as an offset from the slider's centre
+    int held_ = 0, lost_ = 0, wait_ = 0, rest_ = 0, gear_ = 0;
+    float x_ = 0;
 };
+// The arm as the game has it: active only on its screen and while it can be steered. `blocked`: a message is up.
+Crane::In read_crane(uint32_t screen, bool blocked, const std::function<uint32_t(uint32_t)>& peek);
 
 }  // namespace ph::boat

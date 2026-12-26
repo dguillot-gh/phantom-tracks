@@ -63,7 +63,7 @@ public:
     int tab = 0;                     // the tab shown (MenuTab)
     MenuPage page = MenuPage::Main;  // the Controls tab's binding pages
     int focus = 0;                   // the row chosen (an index into the tab's rows); States: unused (the slot is s.slot)
-    int capture = -1;                // a binding waiting for its button or key: 0-11 the DS's buttons, 12 Blow, 13 Lid
+    int capture = -1;                // a binding waiting for its button or key: menu_detail.hpp's capture_of
     int chip = 0;                    // a row of buttons (developer rows): the one chosen
     int popup = -1;                  // a list open over the rows: the row's id, or kPopupSlot (-1: none)
     int popup_pick = 0;              // the entry chosen in it
@@ -83,6 +83,7 @@ public:
     static constexpr int kPopupTrophies = kPopupSlot + 1;  // Trophies: the icons' download, their key, Reset
     static constexpr int kAskOverwrite = 1 << 21;     // States: save over a slot that has a state
     static constexpr int kAskResetTrophies = (1 << 21) + 1;
+    static constexpr int kAskLoad = (1 << 21) + 3;     // States: load at one press (Y, L, the Load button)
     static constexpr int kAskDevChoice = (1 << 21) + 2;  // a developer row's choice that loses something (modal_arg)
 
     MenuTab current() const { return MenuTab(tab); }
@@ -92,7 +93,7 @@ public:
 
     MenuResult key(SDL_Scancode key, MenuState& s);
     // While `capture` waits: the gamepad button (or -1) or key (or 0) pressed. Esc cancels; a reserved pad button
-    // (L3, R3, Guide) is ignored, so the editor keeps waiting.
+    // (Guide; a trigger for the screen swap or the blow) is ignored, so the editor keeps waiting.
     MenuResult bind_input(int pad, int scancode, MenuState& s);
     // A click at window pixel (x, y); a click beside the panel closes it.
     MenuResult click(float x, float y, float win_w, float win_h, float ui, MenuState& s);

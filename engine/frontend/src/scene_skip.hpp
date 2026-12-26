@@ -1,0 +1,83 @@
+// Skipping a scene with the buttons, the same in both games. In a scene the DS's Start brings up "Skip" for a moment, in
+// the touch screen's top right corner, and only a tap on it skips: a controller, whose pointer stays away in a scene, had
+// no way to. Start again while it is up taps it, and the game does not see that Start (which would only put it away).
+// The first press never skips, nor one too soon after it (a button that bounces, a press twice by accident).
+// Plain logic, no SDL (engine/tests/test_scene_skip.cpp).
+#pragma once
+
+#include <algorithm>
+#include <cstdint>
+#include <vector>
+
+#include "ntr/runtime.hpp"
+#include "obj_rect.hpp"
+
+namespace ntr {
+
+// "Skip" among the touch screen's sprites `objs`: 16 pixel high pieces of one palette in a row along the top edge, up to
+// the right edge (Phantom Hourglass: x 180-253, y 2; Spirit Tracks: 155-253, y 0). The word is a picture, wider or
+// narrower in another language. False: not up. `x`, `y`: where to tap it (DS pixels). `top`: how far above the edge it may
+// still be (it slides in and out).
+inline bool find_skip(const std::vector<ObjRect>& objs, int& x, int& y, float top = -1.0f) {
+    std::vector<ObjRect> row;
+    for (const ObjRect& o : objs)
+        if (o.h() == 16.0f && o.y0 >= top && o.y0 <= 4.0f && o.x0 >= 100.0f && !o.affine) row.push_back(o);
+    if (row.size() < 2) return false;
+    std::sort(row.begin(), row.end(), [](const ObjRect& a, const ObjRect& b) { return a.x1 > b.x1; });
+    const float right = row[0].x1;
+    if (right < 232.0f) return false;
+    float left = row[0].x0;
+    for (const ObjRect& o : row) {
+        if (o.palette != row[0].palette) return false;
+        if (o.x1 < left - 4.0f) return false;  // (a gap: other things up there)
+        left = std::min(left, o.x0);
+    }
+    if (right - left < 40.0f) return false;
+    x = int(std::min(right, 256.0f)) - 16, y = int(row[0].y0) + 8;
+    return true;
+}
+
+class SceneSkip {
+public:
+    static constexpr int kTapFrames = 4;
+    static constexpr int kSettleFrames = 30;  // half a second after the first Start is let go
+    struct Out {
+        bool touch = false;  // the touch screen is touched this frame, at x, y (DS pixels)
+        int x = 0, y = 0;
+        uint32_t keys = 0;  // the keys the game must not see this frame
+    };
+    // It counts as up this long after it was last seen: the word counts as a HUD to the games' own check for a scene, which
+    // finds none again only half a second later (hud_missing, 30 frames), and the minimap would blink in between.
+    static constexpr int kUpFrames = 40;
+    // "Skip" is on the touch screen: what is drawn over that screen's corner (the minimap) leaves it alone.
+    bool up() const { return up_ > 0; }
+    // One frame. `scene`: a scene plays; `objs`: the touch screen's sprites; the player's DS buttons.
+    Out step(bool scene, const std::vector<ObjRect>& objs, uint32_t held, uint32_t pressed) {
+        Out o;
+        int sx = 0, sy = 0;
+        if (scene && (find_skip(objs, sx, sy, -15.0f) || (pressed & KeyStart))) up_ = kUpFrames;  // (Start: from before it shows)
+        else if (up_ > 0) up_--;
+        if (tap_ == 0 && !mine_ && scene && (pressed & KeyStart)) {
+            if (quiet_ < kSettleFrames) mine_ = true;  // (too soon: nobody's, "Skip" stays up)
+            else if (find_skip(objs, x_, y_)) tap_ = kTapFrames, mine_ = true;
+            else first_ = true, quiet_ = 0;  // (the game's: it brings "Skip" up)
+        }
+        if (!(held & KeyStart)) first_ = false;
+        if (!first_ && quiet_ < kSettleFrames) quiet_++;
+        if (tap_ > 0) tap_--, o.touch = true, o.x = x_, o.y = y_;
+        if (mine_) {
+            o.keys = KeyStart;  // (until it is let go)
+            if (!(held & KeyStart) && tap_ == 0) mine_ = false;
+        }
+        return o;
+    }
+
+private:
+    int tap_ = 0, x_ = 0, y_ = 0;
+    int up_ = 0;                 // frames "Skip" still counts as up
+    int quiet_ = kSettleFrames;  // frames since the first Start was let go
+    bool mine_ = false;          // this Start is not the game's
+    bool first_ = false;         // the first Start is still held
+};
+
+}  // namespace ntr

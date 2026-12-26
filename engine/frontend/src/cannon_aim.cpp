@@ -123,7 +123,8 @@ CannonOut CannonAim::step(const CannonRaw& raw) {
     out.shown = raw.show_idle || source_ == CannonSource::Stick || source_ == CannonSource::Keyboard ||
                 (source_ == CannonSource::Mouse && raw.mouse_valid);
 
-    if (raw.mouse_valid) {
+    // (measured from where it last moved, so that a slow hand adds up to a move too)
+    if (raw.mouse_valid && (mouse_moved || raw.mouse_right || !has_last_mouse_)) {
         last_mouse_x_ = raw.mouse_x;
         last_mouse_y_ = raw.mouse_y;
         has_last_mouse_ = true;
@@ -133,7 +134,27 @@ CannonOut CannonAim::step(const CannonRaw& raw) {
     return out;
 }
 
-CannonOut cannon_frame(CannonAim& aim, CannonRaw raw, VehicleRaw& v, const HudMove* moves, int move_count) {
+void shot_clear_of(float ox, float oy, const CannonControls& control, int& tx, int& ty) {
+    if (!control || !control(tx, ty)) return;
+    constexpr int x0 = kSafeEdge, x1 = 255 - kSafeEdge, y0 = kSafeTop, y1 = 191;
+    ox = std::clamp(ox, float(x0), float(x1)), oy = std::clamp(oy, float(y0), float(y1));
+    const float dx = ox - float(tx), dy = oy - float(ty);
+    const int steps = int(std::ceil(std::max(std::fabs(dx), std::fabs(dy))));
+    for (int i = 1; i <= steps; i++) {
+        const float t = float(i) / float(steps);
+        const int x = int(std::lround(float(tx) + dx * t)), y = int(std::lround(float(ty) + dy * t));
+        if (!control(x, y)) return void((tx = x, ty = y));
+    }
+    int bx = tx, by = ty, best = 1 << 30;  // (the cannon itself behind a control)
+    for (int y = y0; y <= y1; y++)
+        for (int x = x0; x <= x1; x++) {
+            const int d = (x - tx) * (x - tx) + (y - ty) * (y - ty);
+            if (d < best && !control(x, y)) best = d, bx = x, by = y;
+        }
+    tx = bx, ty = by;
+}
+
+CannonOut cannon_frame(CannonAim& aim, CannonRaw raw, VehicleRaw& v, const CannonControls& control) {
     raw.lx = v.lx, raw.ly = v.ly, raw.rx = v.rx, raw.ry = v.ry;
     raw.mouse_right = v.mouse_right, raw.mouse_dx = v.mouse_dx, raw.mouse_dy = v.mouse_dy;
     raw.touch_tap = v.aim_valid && (v.touch_pressed & kVbFire);
@@ -142,10 +163,8 @@ CannonOut cannon_frame(CannonAim& aim, CannonRaw raw, VehicleRaw& v, const HudMo
     const CannonOut out = aim.step(raw);
     if (!out.active || !(out.fire_pressed || out.fire_held)) return out;
     int tx = out.tap_x, ty = out.tap_y;
-    if (!raw.touch_tap) {
-        const int sx = int(std::lround(out.x)), sy = int(std::lround(out.y));
-        if (const int px = unmove_hud_x(sx, sy, moves, move_count); px != sx) tx = std::clamp(px, 0, 255), ty = sy;
-    }
+    if (!raw.touch_tap || !control || !control(int(raw.touch_x), int(raw.touch_y)))
+        shot_clear_of(raw.origin_x, raw.origin_y, control, tx, ty);
     v.buttons |= kVbFire;
     if (out.fire_pressed) v.touch_pressed |= kVbFire;
     v.aim_valid = true, v.aim_x = float(tx), v.aim_y = float(ty);
