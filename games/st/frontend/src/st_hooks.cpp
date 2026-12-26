@@ -151,6 +151,7 @@ std::atomic<bool> g_flute_blow{false};
 std::atomic<bool> g_flute_auto_duet{false};
 std::atomic<bool> g_flute_auto_blow{true};
 std::atomic<st::Breath> g_flute_breath{st::Breath::None};
+std::atomic<int> g_mouth_pipe{-1};  // the pipe the slide has under the mouth
 // (the game thread's:)
 int g_breath_pipe = -1;     // the pipe a blow button sounds
 int g_sounded_pipe = -1;    // the pipe a button (or a song played by itself) sounded in the last update
@@ -213,6 +214,7 @@ int forced_pipe() {
 // the game hears the song's notes, not the pipe the slide rests on (else every song came out as the Song of
 // Awakening, the two middle pipes).
 extern "C" void st_flute_screen(NtrCpu* c) {
+    if (c->r[2] < 6u) g_mouth_pipe.store(int(c->r[2]), std::memory_order_relaxed);
     if (const int pipe = forced_pipe(); pipe >= 0) c->r[2] = uint32_t(pipe);
     // A button's note is over once another pipe comes under the mouth: the game would still take the last update's sound
     // for one note more, on that pipe.
@@ -457,6 +459,8 @@ void set_flute_override(int pipe, bool blow) {
 }
 
 void set_flute_breath(Breath breath) { g_flute_breath.store(breath, std::memory_order_relaxed); }
+
+int flute_pipe() { return g_mouth_pipe.load(std::memory_order_relaxed); }
 
 void set_flute_auto_blow(bool on) { g_flute_auto_blow.store(on, std::memory_order_relaxed); }
 

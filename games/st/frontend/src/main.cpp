@@ -1907,7 +1907,7 @@ public:
         }
         if (flute && ((held | pressed) & (ntr::KeyL | ntr::KeyR | ntr::KeyX))) blow = true;  // (R3 blows anywhere: the main loop)
         if (!flute_active) {
-            blow_tap_.reset(), blow_wait_ = true;
+            blow_tap_.reset(), blow_wait_ = true, blow_note_ = false;
             st::set_flute_breath(st::Breath::None);
         } else {
             // On the flute a blow button is the game's own breath, not a sound in the microphone, which is heard some
@@ -1916,6 +1916,7 @@ public:
             const bool on = blow || blow_sample;
             if (!on) blow_wait_ = false;
             const int note = blow_tap_.step(on && !blow_wait_ ? 0 : -1);  // (a tap: its whole note)
+            blow_note_ = note >= 0;
             st::set_flute_breath(note < 0 ? st::Breath::None : on ? st::Breath::Held : st::Breath::Tail);
             blow = blow_sample = false;
         }
@@ -2065,7 +2066,10 @@ public:
                 flute_.stop_song();
                 st::set_flute_override(-1, false);
             } else {
-                const auto pr = flute_.step_pipe(pipe);
+                auto pr = flute_.step_pipe(pipe);
+                // (a blow button with no touch on the flute, as when it has just been taken out: the game hears a breath only
+                // while it is held, so the pipe under the mouth is played as a pipe key's)
+                if (blow_note_ && !pr.blow && !flute_.song_playing()) pr = {st::flute_pipe(), true};
                 st::set_flute_override(pr.pipe, pr.blow);
             }
         } else {
@@ -4271,6 +4275,7 @@ private:
     }
     st::actions::Flute flute_;       // ...the Spirit Flute's drag
     st::actions::NoteTap blow_tap_, pipe_tap_;  // ...and a short tap's whole note
+    bool blow_note_ = false;                    // ...a blow button's note plays this frame
     bool blow_wait_ = true, pipe_wait_ = true;  // ...and a button held since before the flute was out: not yet a note
     int flute_gap_ = 0;              // ...frames with the pen up after it, before another touch
     int flute_back_ = 0;             // ...frames until B's tap on the back arrow is over
