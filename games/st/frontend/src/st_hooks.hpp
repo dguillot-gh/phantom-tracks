@@ -137,7 +137,10 @@ void set_flute_auto_duet(bool on);
 // let go and the tap's note plays on, only on the pipe it started on.
 enum class Breath { None, Held, Tail };
 void set_flute_breath(Breath breath);
-int flute_pipe();  // the pipe the slide has under Link's mouth (0..5) while no button plays one
+int flute_pipe();  // the pipe the slide has under Link's mouth (0..5)
+// What touches the flute's screen: the stick's own stylus, or a finger, the mouse or another touch.
+enum class Pen { Up, Stick, Touch };
+void set_flute_pen(Pen pen);
 void set_flute_auto_blow(bool on);
 void clear_duet_override();
 // Once a frame: the duet's override lapses a second after the duet's update stops running (the duet ended).

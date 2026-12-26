@@ -16,6 +16,8 @@
 //   *(*0x027E0CD8 + 0x10)   the realm's map in squares, as the game's own actors ask it (ov026 0x02131A04, 0x020E95F4):
 //                           u16 +4 and +6 its size, +8 a square's side, +0x0C and +0x10 its origin, +0x14 a pointer
 //                           for each column, 20 bytes a square, whose first is the kind: 6 is a tunnel
+// The train's Menu bar stops all this, the train standing still under it with the state it was given, so a trip never
+// starts under it: it is closed first (the menu opens over it, too), and again should it ever be there on the way.
 // So the picture fades to white before the train is given the event, both shots are cut short under it, and the game's
 // own white (MASTER_BRIGHT), as the realm is left, takes over.
 #pragma once
@@ -57,6 +59,7 @@ public:
         bool free = false;     // the train's own Menu bar is the player's (no scene, talk, song, touch)
         int scene = -1;        // (st_scenes.hpp)
         bool white = false;    // the game's own fade has its screens white
+        bool bar = false;      // the train's Menu bar is open, or on its way: the train stands still under it
     };
     explicit GateTravel(Peek peek) : peek_(std::move(peek)) {}
     void set_now(const Now& n) { now_ = n; }
@@ -69,10 +72,13 @@ public:
     void TickFrame() override;
     bool IsWarpInProgress() const override { return step_ != Step::Idle; }
     void cancel();
+    // The bar is to be closed (a tap on its Menu button): the frontend's to do, with the bar at rest.
+    bool wants_bar_closed() const { return step_ != Step::Idle && now_.bar && frames_ % kBarEvery == kBarTap; }
     float white() const { return white_; }  // how much of the picture the white over it hides, 0 to 1
 
 private:
-    enum class Step { Idle, Fade, Ask, Leave };
+    static constexpr int kBarEvery = 40, kBarTap = 2;  // (tapped again if it is still there: a tap may come too early)
+    enum class Step { Idle, Bar, Fade, Ask, Leave };
     void give_up(const char* why);
     bool unlocked(int id) const;
     bool on_the_rails() const;
