@@ -395,6 +395,23 @@ void choices() {
     s.buttons = ntr::xbox_button_map();
     CHECK(choose_row(kRowPadLayout, 0, s) == MenuResult::Changed && s.buttons.pad == ntr::nintendo_button_map().pad);
     CHECK(choose_row(kRowPadLayout, 2, s) == MenuResult::None);
+    {  // The screen swap and the blow: rows of the Gamepad buttons page, bound by a controller's button alone.
+        MenuState d = s;
+        const std::vector<MenuRow> pads = build_rows(d, MenuTab::Controls, MenuPage::PadButtons);
+        CHECK(pads.size() == size_t(ntr::kPadSlots));
+        const MenuRow* swap = row_of(pads, kRowPadBind0 + ntr::kSlotSwap);
+        CHECK(swap && swap->value == "L3" && pads.back().value == "R3");
+        Menu menu;
+        menu.open = true, menu.tab = int(MenuTab::Controls), menu.page = MenuPage::PadButtons;
+        menu.capture = ntr::menu_detail::capture_of(kRowPadBind0 + ntr::kSlotBlow);
+        CHECK(menu.capture > kDsButtons + 2);  // (not Blow, the lid or the Zelda key of the keys page)
+        CHECK(row_of(build_rows(d, MenuTab::Controls, MenuPage::PadButtons, menu.capture), kRowPadBindLast)->value == "Press a button...");
+        CHECK(menu.bind_input(-1, SDL_SCANCODE_P, d) == MenuResult::None && menu.bind_input(ntr::kPadLeftTrigger, 0, d) == MenuResult::None);
+        CHECK(menu.bind_input(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, 0, d) == MenuResult::Changed && menu.capture == -1);
+        CHECK(d.buttons.blow_pad == ntr::kPadLeftShoulder && d.buttons.pad[ntr::kDsL] == ntr::kPadRightStick);
+        CHECK(row_of(build_rows(d, MenuTab::Controls, MenuPage::Main), kRowPadLayout)->chosen == 2);
+        CHECK(choose_row(kRowPadLayout, 0, d) == MenuResult::Changed && d.buttons.blow_pad == ntr::kPadRightStick);
+    }
     ntr::apply_wasd_keys(s.buttons);
     CHECK(choose_row(kRowKeyReset, 0, s) == MenuResult::Changed);
     {
@@ -419,7 +436,7 @@ void choices() {
 // text (both games, Spirit Tracks once it has rules) and Spirit Tracks' warp "Go now".
 void carried_rows() {
     const std::vector<std::string> m = all_manifest();
-    for (const char* k : {"ship.sail_speed", "ship.sea_camera", "ship.fishing_assist", "fight.auto_hourglass", "puzzle.auto_torches", "controls.rumble"}) {
+    for (const char* k : {"ship.sail_speed", "ship.sea_camera", "ship.fishing_assist", "fight.auto_hourglass", "puzzle.stylus", "controls.rumble"}) {
         CHECK(has_key(m, "ph", k));
         CHECK(!has_key(m, "st", k));
     }
@@ -524,7 +541,8 @@ void carried_rows() {
     CHECK(choose_row(kRowSeaCam, 1, s) == MenuResult::Changed && s.sea_cam_invert);
     CHECK(find(s, kRowFishing)->chosen == 0 && choose_row(kRowFishing, 1, s) == MenuResult::Changed && s.fishing_assist);
     CHECK(find(s, kRowAutoHourglass)->chosen == 0 && choose_row(kRowAutoHourglass, 1, s) == MenuResult::Changed && s.auto_hourglass);
-    CHECK(find(s, kRowAutoTorches)->chosen == int(ntr::kAutoTorchesDefault) && choose_row(kRowAutoTorches, 0, s) == MenuResult::Changed && !s.auto_torches);
+    CHECK(find(s, kRowStylusPuzzles)->chosen == (ntr::kAutoPuzzlesDefault ? 0 : 1) && choose_row(kRowStylusPuzzles, 1, s) == MenuResult::Changed && !s.auto_puzzles);
+    CHECK(find(s, kRowStylusPuzzles)->chosen == 1 && choose_row(kRowStylusPuzzles, 0, s) == MenuResult::Changed && s.auto_puzzles);
     CHECK(find(s, kRowGoron)->chosen == 0 && choose_row(kRowGoron, 1, s) == MenuResult::Changed && s.goron_direct);
     CHECK(choose_row(kRowFreeCam, 1, s) == MenuResult::Changed && s.free_cam);
     CHECK(choose_row(kRowAdventureMenu, 0, s) == MenuResult::Changed && !s.adventure_menu);
@@ -588,7 +606,7 @@ void carried_rows() {
     CHECK(!find(s, kRowButtonText) && find(s, kRowButtonIcons));  // (the prompt and the hints have icons too)
     s.button_text_rules = true;
     CHECK(find(s, kRowButtonText) && find(s, kRowButtonText)->label == "Button names in text");
-    for (int id : {int(kRowSailSpeed), int(kRowSeaCam), int(kRowFishing), int(kRowAutoHourglass), int(kRowAutoTorches), int(kRowGoron), int(kRowRumble), int(kRowSailingCalls)}) CHECK(!find(s, id));
+    for (int id : {int(kRowSailSpeed), int(kRowSeaCam), int(kRowFishing), int(kRowAutoHourglass), int(kRowStylusPuzzles), int(kRowGoron), int(kRowRumble), int(kRowSailingCalls)}) CHECK(!find(s, id));
     CHECK(find(s, kRowAdventureMenu) && find(s, kRowAdventureMenu)->label == "Adventure menu");
     CHECK(find(s, kRowFreeCam) && find(s, kRowFreeCam)->label == "Free camera");
 
@@ -796,7 +814,7 @@ void input() {
     keys(m, s, {SDL_SCANCODE_RETURN});
     CHECK(m.capture == first);
     CHECK(keys(m, s, {SDL_SCANCODE_DOWN}) == MenuResult::None && m.capture == first);  // (waiting: keys do nothing)
-    CHECK(m.bind_input(SDL_GAMEPAD_BUTTON_LEFT_STICK, 0, s) == MenuResult::None && m.capture == first);  // (reserved)
+    CHECK(m.bind_input(SDL_GAMEPAD_BUTTON_GUIDE, 0, s) == MenuResult::None && m.capture == first);  // (reserved)
     CHECK(m.bind_input(SDL_GAMEPAD_BUTTON_NORTH, 0, s) == MenuResult::Changed && m.capture == -1);
     CHECK(s.buttons.pad[size_t(first)] == SDL_GAMEPAD_BUTTON_NORTH);
     keys(m, s, {SDL_SCANCODE_RETURN});

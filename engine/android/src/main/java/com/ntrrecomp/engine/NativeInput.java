@@ -65,7 +65,9 @@ public final class NativeInput {
 
     /** The pad editor's controller map (PadMap's text: the gamepad button each DS button is). */
     public static native void nativeSetPadMap(String map);
-    /** A vehicle's buttons (VehicleMap's text: the DS button each action is); set: 0 the train, 1 the ship. */
+    /** The screen swap's button is an action of the vehicle driven now (its own buttons come first). */
+    public static native boolean nativeSwapTaken();
+    /** A vehicle's buttons (VehicleMap's text); set: 0 the train, 1 the ship, 2 its salvage arm. */
     public static native void nativeSetVehicleMap(int set, String map);
 
     /** Button actions: controller and on-screen buttons. */
@@ -156,7 +158,7 @@ public final class NativeInput {
     public static native void nativeSetSeaCamInvert(boolean on);
     public static native void nativeSetFishingAssist(boolean on);
     public static native void nativeSetAutoHourglass(boolean on);
-    public static native void nativeSetAutoTorches(boolean on);
+    public static native void nativeSetAutoPuzzles(boolean on);
     // Phantom Hourglass: Gongoron on buttons (gongoron_ph.hpp)
     public static native void nativeSetGoronDirect(boolean on);
     public static native void nativeSetFreeSailing(boolean on);

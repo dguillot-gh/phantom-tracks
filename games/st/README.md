@@ -335,7 +335,7 @@ Tab/F2 switch screens, F3 sharp/smooth, F4 FPS counter, F11 fullscreen, F12 scre
 Gamepads work too (the menu can make the left stick an analog stick).
 
 **Gamepad (PC):** with an item held ready (L / R), the right stick aims, RT uses it and LT is its quick action
-(Item aiming, in Features). Start taps the game's Menu button (on the touch screen), Select + Start opens the menu (on Android too, which a controller then drives the same way), L3 swaps the screen shown (hold it to show or hide the minimap), R3 blows into the microphone, L3 + R3 together shout into it. In the menu: D-pad, A to choose, B to close, L / R for the settings' categories (Display, Graphics, Game, Dev), Select for the next page.
+(Item aiming, in Features). Start taps the game's Menu button (on the touch screen), Select + Start opens the menu (on Android too, which a controller then drives the same way), L3 swaps the screen shown (hold it to show or hide the minimap), R3 blows into the microphone, L3 + R3 together shout into it (L3 and R3 can be changed: Controls, Gamepad buttons). In the menu: D-pad, A to choose, B to close, L / R for the settings' categories (Display, Graphics, Game, Dev), Select for the next page.
 
 **Android:** touch is the stylus. The small buttons are the menu (≡), TOP (the top screen), ⟳ (portrait), MAP (the
 minimap), MIC, BLOW and LID. The menu has the renderer, widescreen, HD text, save states, the joystick and

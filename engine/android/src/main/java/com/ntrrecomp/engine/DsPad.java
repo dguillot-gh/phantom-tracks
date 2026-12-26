@@ -1617,7 +1617,7 @@ public final class DsPad extends View {
         invalidate();
     }
 
-    /** A controller's L3 tapped: the other screen, as the TOP button (landscape; portrait shows both). */
+    /** A controller's L3 (or the button made the screen swap's) tapped: the other screen, as the TOP button (landscape; portrait shows both). */
     public void swapScreens() {
         if (!portrait()) setScreen(otherScreen());
     }

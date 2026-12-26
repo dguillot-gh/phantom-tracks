@@ -15,7 +15,7 @@ ph GAME main ship.sail_speed choice Sailing speed
 ph GAME main ship.sea_camera choice Sea camera
 ph GAME main ship.fishing_assist toggle Fishing assist
 ph GAME main fight.auto_hourglass toggle Auto hourglass
-ph GAME main puzzle.auto_torches toggle Auto torch map
+ph GAME main puzzle.stylus choice Stylus puzzles
 ph GAME main goron.direct toggle Gongoron on buttons
 ph GAME main ship.free_sailing toggle Free sailing
 ph GAME main ship.sailing_calls toggle Linebeck's sailing calls
@@ -79,6 +79,8 @@ ph CONTROLS pad bind.pad.up capture DS Up
 ph CONTROLS pad bind.pad.down capture DS Down
 ph CONTROLS pad bind.pad.left capture DS Left
 ph CONTROLS pad bind.pad.right capture DS Right
+ph CONTROLS pad bind.pad.swap capture Swap screens
+ph CONTROLS pad bind.pad.blow capture Blow (microphone)
 ph CONTROLS keys bind.key.a capture DS A
 ph CONTROLS keys bind.key.b capture DS B
 ph CONTROLS keys bind.key.x capture DS X
@@ -189,6 +191,8 @@ st CONTROLS pad bind.pad.up capture DS Up
 st CONTROLS pad bind.pad.down capture DS Down
 st CONTROLS pad bind.pad.left capture DS Left
 st CONTROLS pad bind.pad.right capture DS Right
+st CONTROLS pad bind.pad.swap capture Swap screens
+st CONTROLS pad bind.pad.blow capture Blow (microphone)
 st CONTROLS keys bind.key.a capture DS A
 st CONTROLS keys bind.key.b capture DS B
 st CONTROLS keys bind.key.x capture DS X

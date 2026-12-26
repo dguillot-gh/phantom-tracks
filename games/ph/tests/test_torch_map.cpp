@@ -5,6 +5,7 @@
 #include <map>
 
 #include "ph_torch_map.hpp"
+#include "setting_defaults.hpp"
 
 static int fails = 0;
 #define CHECK(x) do { if (!(x)) std::printf("FAIL line %d: %s\n", __LINE__, #x), fails++; } while (0)
@@ -142,7 +143,7 @@ int main() {
     {  // Never with the setting off.
         Game g;
         ntr::MapTapRunner run;
-        for (int f = 0; f < 600; f++) CHECK(!run.step(g.see(), ph::torch_map::auto_allowed(false)).on);
+        for (int f = 0; f < 600; f++) CHECK(!run.step(g.see(), ntr::puzzles_automatic(false, false)).on);
     }
     std::printf(fails ? "torch map: %d failures\n" : "torch map: ok\n", fails);
     return fails != 0;

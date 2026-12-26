@@ -610,9 +610,11 @@ void Menu::draw(GlPresenter& gl, const MenuState& s, float win_w, float win_h, f
             help_title = page == MenuPage::KeyboardKeys ? tr("Waiting for a key", "Esperando una tecla")
                                                         : tr("Waiting for a button", "Esperando un botón");
             help_body = (page == MenuPage::KeyboardKeys ? tr("Press the key for ", "Pulsa la tecla para ")
+                         : capture >= kCapturePort      ? tr("Press the gamepad button for ", "Pulsa el botón del mando para ")
                                                         : tr("Press the gamepad button or key for ",
                                                              "Pulsa el botón del mando o la tecla para ")) +
-                        (capture == kDsButtons ? tr("Blow", "Soplar")
+                        (capture == kDsButtons || capture == kCapturePort + 1 ? tr("Blow", "Soplar")
+                         : capture == kCapturePort ? tr("Swap screens", "Cambiar pantallas")
                          : capture == kDsButtons + 1 ? tr("the lid", "la tapa")
                          : capture == kDsButtons + 2 ? "Phantom Zelda"
                                                      : tr("the DS's ", "el botón ") + std::string(kDsButtonNames[capture]) + tr("", " de la DS")) +

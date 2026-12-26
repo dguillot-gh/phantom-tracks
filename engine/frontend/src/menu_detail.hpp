@@ -100,9 +100,10 @@ inline std::string dev_choice_question(int id, const ntr::dev::State& d) {
               "¿Cargar el estado de depuración? Se perderá donde estás ahora.");
 }
 
-// What a binding row is waiting for: 0-11 a DS button, 12 Blow, 13 Lid, 14 the Zelda key (Spirit Tracks).
+// What a binding row is waiting for: 0-11 a DS button, 12 Blow, 13 Lid, 14 the Zelda key (Spirit Tracks); on the
+// controller, kCapturePort on: the screen swap, the blow (button_map.hpp's PadSlot).
 inline int capture_of(int id) {
-    if (is_pad_bind(id)) return id - kRowPadBind0;
+    if (is_pad_bind(id)) return pad_capture(id - kRowPadBind0);
     if (is_key_bind(id)) return id - kRowKeyBind0;
     if (id == kRowKeyBlow) return kDsButtons;
     if (id == kRowKeyLid) return kDsButtons + 1;

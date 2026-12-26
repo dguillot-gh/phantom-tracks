@@ -2,6 +2,7 @@
 #include <cstdio>
 
 #include "button_map.hpp"
+#include "ntr/runtime.hpp"
 #include "pad_triggers.hpp"
 #include "vehicle_binds.hpp"
 
@@ -75,7 +76,13 @@ static void test_bind() {
     CHECK(vehicle_key_bits(t, VehicleSet::Train, kSpace) == kVbGearUp);
     CHECK(vehicle_key_bits(t, VehicleSet::Train, kUp) == kVbWhistle);
     CHECK(!bind_vehicle_pad(t, VehicleSet::Train, 0, kPadGuide));      // (reserved)
-    CHECK(!bind_vehicle_pad(t, VehicleSet::Train, 0, kPadRightStick));  // (reserved: R3 blows)
+    {   // (R3, the blow on foot: an action's as any other button)
+        VehicleBinds r = t;
+        CHECK(bind_vehicle_pad(r, VehicleSet::Train, 0, kPadRightStick) && vehicle_pad_bits(r, VehicleSet::Train, kPadRightStick) == kVbGearUp);
+        const ButtonMap foot = default_button_map(), on = driving_buttons(foot, r, VehicleSet::Train);
+        CHECK(on.blow_pad == kPadNone && on.swap_pad == kPadLeftStick && on.pad == foot.pad);
+        CHECK(driving_buttons(foot, t, VehicleSet::Train) == foot);
+    }
     CHECK(!bind_vehicle_pad(t, VehicleSet::Train, 4, kPadRightTrigger) && !bind_vehicle_pad(t, VehicleSet::Train, 0, kPadLeftTrigger));  // (the lever's)
     CHECK(!bind_vehicle_pad(t, VehicleSet::Train, 7, kPadSouth));       // (no eighth action)
     CHECK(!bind_vehicle_key(t, VehicleSet::Train, 0, 0));
@@ -83,6 +90,52 @@ static void test_bind() {
     // The train's and the ship's are apart.
     const VehicleBinds b = default_vehicle_binds(VehicleSet::Boat);
     CHECK(vehicle_pad_bits(b, VehicleSet::Boat, kPadUp) == 0);
+}
+
+// The salvage arm: the On foot map's buttons until it has its own.
+static void test_salvage() {
+    constexpr VehicleSet S = VehicleSet::Salvage;
+    ButtonMap foot = default_button_map();
+    VehicleBinds b = default_vehicle_binds(S);
+    CHECK(vehicle_action_count(S) == 5);
+    CHECK(vehicle_binds_string(b, S) == "none:0,none:0,none:0,none:0,none:0");
+    CHECK(salvage_buttons(b, foot) == foot);
+    CHECK(vehicle_binds_string(salvage_binds(b, foot), S) == "left:80,right:79,down:81,up:82,east:29");
+    bind_pad(foot, kDsB, kPadNorth);  // (followed)
+    CHECK(vehicle_pad_text(salvage_binds(b, foot), S, 4) == "Top");
+    foot = default_button_map();
+    // Back on A's button and on Space: B is there while the arm is down, and A is nowhere.
+    b = salvage_binds(b, foot);
+    CHECK(bind_vehicle_pad(b, S, 4, kPadSouth) && bind_vehicle_key(b, S, 4, kSpace));
+    ButtonMap m = salvage_buttons(b, foot);
+    CHECK(pad_bits(m, kPadSouth) == ntr::KeyB && pad_bits(m, kPadEast) == 0 && m.pad[kDsA] == kPadNone);
+    CHECK(key_bits(m, kSpace) == ntr::KeyB && key_bits(m, 29) == 0 && key_bits(m, 27) == ntr::KeyA);
+    CHECK(pad_bits(m, kPadLeft) == ntr::KeyLeft && key_bits(m, 82) == ntr::KeyUp && pad_bits(m, kPadStart) == ntr::KeyStart);
+    {  // Buttons alone (as the phone's menu saves them): the keys still follow. Keys alone: the buttons do.
+        VehicleBinds half;
+        parse_vehicle_binds("lb:0,rb:0,down:0,up:0,south:0", S, half);
+        const ButtonMap h = salvage_buttons(half, foot);
+        CHECK(h.key == foot.key && pad_bits(h, kPadSouth) == ntr::KeyB && pad_bits(h, kPadLeftShoulder) == ntr::KeyLeft);
+        CHECK(vehicle_binds_string(salvage_binds(half, foot), S) == "lb:80,rb:79,down:81,up:82,south:29");
+        parse_vehicle_binds("none:4,none:7,none:22,none:26,none:44", S, half);
+        CHECK(salvage_buttons(half, foot).pad == foot.pad && key_bits(salvage_buttons(half, foot), 4) == ntr::KeyLeft);
+        ButtonMap trig = foot;  // (B on a trigger stays there while nothing of the arm's is changed)
+        bind_pad(trig, kDsB, kPadLeftTrigger);
+        CHECK(salvage_buttons(default_vehicle_binds(S), trig) == trig);
+    }
+    // Left on LB and Right on RB, Faster on L3, Slower on the blow key.
+    CHECK(bind_vehicle_pad(b, S, 0, kPadLeftShoulder) && bind_vehicle_pad(b, S, 1, kPadRightShoulder));
+    CHECK(bind_vehicle_pad(b, S, 2, kPadLeftStick) && bind_vehicle_key(b, S, 3, foot.blow_key));
+    m = salvage_buttons(b, foot);
+    CHECK(pad_bits(m, kPadLeftShoulder) == ntr::KeyLeft && pad_bits(m, kPadRightShoulder) == ntr::KeyRight);
+    CHECK(pad_bits(m, kPadLeft) == 0 && m.swap_pad == kPadNone && m.blow_pad == kPadRightStick && m.blow_key == 0);
+    CHECK(!bind_vehicle_pad(b, S, 0, kPadLeftTrigger) && !bind_vehicle_pad(b, S, 5, kPadSouth));  // (the lever's; five actions)
+    VehicleBinds back;
+    parse_vehicle_binds(vehicle_binds_string(b, S), S, back);
+    CHECK(back == b);
+    // Up and Down on the first two stay (the train's old default is not the arm's).
+    parse_vehicle_binds("up:80,down:79,left:81,right:82,east:29", S, back);
+    CHECK(back.pad[0] == kPadUp && back.pad[1] == kPadDown);
 }
 
 static void test_settings() {
@@ -168,6 +221,7 @@ int main() {
     test_button_triggers();
     test_defaults();
     test_bind();
+    test_salvage();
     test_settings();
     if (failures) {
         std::fprintf(stderr, "%d check(s) failed\n", failures);

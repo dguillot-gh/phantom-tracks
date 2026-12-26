@@ -67,7 +67,7 @@ extern std::atomic<int> sail_speed;      // 0 Normal, 1 1.5x, 2 2x
 extern std::atomic<int> sea_cam_invert;  // 0 off, 1 on
 extern std::atomic<int> fishing_assist;  // 0 off, 1 on
 extern std::atomic<int> auto_hourglass;  // 0 off, 1 on
-extern std::atomic<int> auto_torches;  // 0 off, 1 on
+extern std::atomic<int> auto_puzzles;  // 0 off, 1 on
 extern std::atomic<int> goron_direct;  // 0 off, 1 on (gongoron_ph.hpp)
 extern std::atomic<int> free_sailing;    // 0 off, 1 on (ph_sailing.hpp; USA only)
 extern std::atomic<int> sailing_calls;   // 0 off, 1 on (ph_sea_calls.hpp)
@@ -103,10 +103,12 @@ extern std::atomic<int> zelda_hud;
 extern std::mutex pad_map_mutex;
 extern std::string pad_map_text;
 extern std::atomic<bool> pad_map_new;
+// The screen swap's button (the phone's activity takes it) is an action of the vehicle driven now, not the swap.
+extern std::atomic<bool> swap_taken;
 // The vehicles' buttons from the phone's menu ("train_map", "boat_map" as in settings.ini; index: ntr::VehicleSet),
 // new when vehicle_map_new is set (under pad_map_mutex too).
-extern std::string vehicle_map_text[2];
-extern std::atomic<bool> vehicle_map_new[2];
+extern std::string vehicle_map_text[3];
+extern std::atomic<bool> vehicle_map_new[3];
 extern std::atomic<bool> unpaced;          // developer option (testing only): no 60 fps limit, no sound; not saved
 // The minimap (Android, landscape): the screen not shown, drawn small in this rectangle of the window (pixels; w 0: off).
 // DsPad.java places it (the bottom-left corner by default) and swaps the screens when it is tapped.

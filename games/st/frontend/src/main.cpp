@@ -417,7 +417,7 @@ struct Settings {
     bool pad_play = true;  // Button actions: the D-pad controls on the field, the pointer elsewhere (st_actions.hpp)
     int train = 7;         // the train's controls (st_train.hpp), bits: 1 on, 2 the reverse detent, 4 queued switches
     bool auto_duet = false;  // the Spirit Flute plays the player's part of a Lokomo duet (st_hooks.hpp)
-    bool auto_symbols = ntr::kAutoSymbolsDefault;  // a symbol door drawn for the player (st_symbols.hpp)
+    bool auto_puzzles = ntr::kAutoPuzzlesDefault;  // a symbol door drawn for the player (st_symbols.hpp)
     bool auto_blow = true;   // holding the flute's pipes blows by itself (st_hooks.hpp): no microphone needed
     int zelda_move = 0;      // Phantom Zelda (st_zelda.hpp): 0 Drawn path (the DS's), 1 Free move, 2 Direct (phantom_control.hpp)
     ntr::ButtonMap buttons = ntr::default_button_map();  // the pad editor's map (button_map.hpp)
@@ -521,7 +521,7 @@ Settings load_settings(const fs::path& p) {
         else if (k == "pad_play") s.pad_play = v == "1";
         else if (k == "train_controls") s.train = (s.train & ~1) | (v == "1" ? 1 : 0);
         else if (k == "auto_duet") s.auto_duet = v == "1";
-        else if (k == "auto_symbols") s.auto_symbols = v == "1";
+        else if (k == "auto_puzzles") s.auto_puzzles = v == "1";
         else if (k == "auto_blow") s.auto_blow = v == "1";
         else if (k == "zelda_move") s.zelda_move = std::clamp(std::atoi(v.c_str()), 0, 2);
         else if (k == "reverse_detent") s.train = (s.train & ~2) | (v == "1" ? 2 : 0);
@@ -618,7 +618,7 @@ void save_settings(const fs::path& p, const Settings& s) {
     f << "pad_play=" << (s.pad_play ? 1 : 0) << "\n";
     f << "train_controls=" << (s.train & 1) << "\n";
     f << "auto_duet=" << (s.auto_duet ? 1 : 0) << "\n";
-    f << "auto_symbols=" << (s.auto_symbols ? 1 : 0) << "\n";
+    f << "auto_puzzles=" << (s.auto_puzzles ? 1 : 0) << "\n";
     f << "auto_blow=" << (s.auto_blow ? 1 : 0) << "\n";
     f << "zelda_move=" << s.zelda_move << "\n";
     f << "reverse_detent=" << ((s.train >> 1) & 1) << "\n";
@@ -886,7 +886,7 @@ struct Shared {
     std::atomic<bool> action_prompt{false};  // Settings::action_prompt (st_prompt.hpp)
     std::atomic<int> prompt_style{0};         // Settings::prompt_style
     std::atomic<bool> adventure_menu{false};  // Settings::adventure_menu (st_showcase.hpp)
-    std::atomic<bool> auto_symbols{ntr::kAutoSymbolsDefault};  // Settings::auto_symbols (st_symbols.hpp)
+    std::atomic<bool> auto_puzzles{ntr::kAutoPuzzlesDefault};  // Settings::auto_puzzles (st_symbols.hpp)
     std::atomic<bool> stylus_used{false};  // a finger or the mouse was used last, no button (last_input.hpp)
     std::atomic<bool> adventure_usable{false};  // ...and it can open: the USA release, and something to draw it with
     std::atomic<uint32_t> pad_dpad{0};          // the directions held on a controller's D-pad alone (not the stick, the keys)
@@ -1272,7 +1272,7 @@ public:
             const bool go = ((pressed | (held & ~symbol_keys_)) & ntr::KeyA) != 0;  // (the phone's controller: held only)
             symbol_keys_ = held;
             const bool drew = symbol_.drawing;
-            symbol_ = symbol_draw_.step(page, s_.auto_symbols.load() && !hand && !seq_busy, go, 0);
+            symbol_ = symbol_draw_.step(page, ntr::puzzles_automatic(s_.auto_puzzles.load(), hand) && !seq_busy, go, 0);
             if (page.open != symbol_was || symbol_.drawing != drew)
                 std::fprintf(stderr, "symbol door: %s, %s (frame %llu)\n", page.open ? "takes the pen" : "not now",
                              symbol_.drawing ? "drawing" : symbol_.offered ? "offered" : "by hand", (unsigned long long)f);
@@ -3897,7 +3897,7 @@ private:
             ms.item_hold = view.item_hold;
             ms.quick_cycle = view.quick_cycle;
             ms.auto_duet = view.auto_duet;
-            ms.auto_symbols = view.auto_symbols;
+            ms.auto_puzzles = view.auto_puzzles;
             ms.auto_blow = view.auto_blow;
             ms.flute_song = s_.menu_flute_song;
             ms.rom_patched = s_.rom_patched;
@@ -5896,7 +5896,7 @@ int main(int argc, char** argv) {
         ms.pad_play = settings.pad_play;
         ms.train = settings.train;
         ms.auto_duet = settings.auto_duet;
-        ms.auto_symbols = settings.auto_symbols;
+        ms.auto_puzzles = settings.auto_puzzles;
         ms.auto_blow = settings.auto_blow;
         ms.zelda_move = settings.zelda_move;
         ms.zelda_ok = zelda_ok;
@@ -5986,7 +5986,7 @@ int main(int argc, char** argv) {
         if (settings.auto_duet != ms.auto_duet) ntr::pad::flute_auto_duet.store(ms.auto_duet);
 #endif
         settings.auto_duet = ms.auto_duet;
-        settings.auto_symbols = ms.auto_symbols;
+        settings.auto_puzzles = ms.auto_puzzles;
 #ifndef __ANDROID__
         if (settings.auto_blow != ms.auto_blow) ntr::pad::flute_auto_blow.store(ms.auto_blow);
 #endif
@@ -6375,6 +6375,9 @@ int main(int argc, char** argv) {
         const bool on_train = vehicle_own.update(ntr::pad::vehicle_mode.load() == int(ntr::VehicleMode::Train),
                                                 shared.adventure_open.load() || shared.save_dialog.load() || shared.menu_bar_open.load(),
                                                 shared.held_buttons.load());
+        const ntr::ButtonMap play = on_train ? ntr::driving_buttons(settings.buttons, settings.train_binds, ntr::VehicleSet::Train)
+                                             : settings.buttons;  // (the map as it is while playing; the menus' is settings.buttons)
+        ntr::pad::swap_taken = play.swap_pad != settings.buttons.swap_pad;  // (the phone's activity: its screen swap)
         while (SDL_PollEvent(&e)) {
             note_input(last_input, e);
             trigger_presses.take(e);  // (LT and RT, as buttons)
@@ -6525,11 +6528,12 @@ int main(int argc, char** argv) {
                         }
                         break;
                     }
+                    // (L3 and R3 here and below: the buttons they are in the player's map, button_map.hpp)
                     // R3 with L3 held: the two together are a shout, so the L3 press waiting is neither a tap nor a hold.
-                    if (b == SDL_GAMEPAD_BUTTON_RIGHT_STICK && l3_down_at) l3_down_at = 0;
-                    if (b == SDL_GAMEPAD_BUTTON_LEFT_STICK && !testing) {  // L3: a tap or a hold (below, after the events)
+                    if (b == play.blow_pad && l3_down_at) l3_down_at = 0;
+                    if (b == play.swap_pad && !testing) {  // L3: a tap or a hold (below, after the events)
                         // (not with R3 held: L3 + R3 is a shout)
-                        if (event_pad && SDL_GetGamepadButton(event_pad, SDL_GAMEPAD_BUTTON_RIGHT_STICK)) break;
+                        if (ntr::pad_down(event_pad, play.blow_pad)) break;
                         l3_down_at = SDL_GetTicks(), l3_pad = e.gbutton.which;
                         break;
                     }
@@ -6537,7 +6541,7 @@ int main(int argc, char** argv) {
                     if (const uint32_t v = on_train ? ntr::vehicle_pad_bits(settings.train_binds, ntr::VehicleSet::Train, b) : 0)
                         train_tap |= v, train_tap_until = SDL_GetTicks() + 50;
                     if (!(on_train && ntr::vehicle_pad_bits(settings.train_binds, ntr::VehicleSet::Train, b))) {  // (on the train: the train's)
-                        const uint32_t bits = pad_button_bit(settings.buttons, b);
+                        const uint32_t bits = pad_button_bit(play, b);
                         shared.pressed |= bits & ~ntr::MenuChord::kBoth;
                         menu_chord.press(bits);  // (Select and Start: the game's once they are not the menu's)
                     }
@@ -6678,8 +6682,8 @@ int main(int argc, char** argv) {
                     }
 #endif
                     const bool alt_enter = k == SDL_SCANCODE_RETURN && (e.key.mod & SDL_KMOD_ALT);
-                    const uint32_t key_bits = alt_enter ? 0 : key_bit(settings.buttons, k);
-                    if (alt_enter) key_taken |= key_bit(settings.buttons, k);
+                    const uint32_t key_bits = alt_enter ? 0 : key_bit(play, k);
+                    if (alt_enter) key_taken |= key_bit(play, k);
                     if (const uint32_t v = on_train && !menu_open && !alt_enter ? ntr::vehicle_key_bits(settings.train_binds, ntr::VehicleSet::Train, k) : 0)
                         train_tap |= v, train_tap_until = SDL_GetTicks() + 50;
                     if (!(on_train && ntr::vehicle_key_bits(settings.train_binds, ntr::VehicleSet::Train, k)))
@@ -6687,7 +6691,7 @@ int main(int argc, char** argv) {
                     if ((key_bits & ntr::KeyStart) && !menu_open && !settings.start_hold) menu_tap = 6;  // (keyboard Start: Menu too)
                     // The Lid key: a tap closes and opens the DS (a tap shorter than a frame would be lost to the
                     // held-key check below); held longer, it stays shut until let go.
-                    if (settings.buttons.lid_key > 0 && int(k) == settings.buttons.lid_key && !menu_open)
+                    if (play.lid_key > 0 && int(k) == play.lid_key && !menu_open)
                         ntr::pulse_lid_close();
                     bool layout_video = false;
                     if (k == SDL_SCANCODE_F11 || alt_enter) {
@@ -6748,7 +6752,7 @@ int main(int argc, char** argv) {
         }
         if (l3_down_at) {  // L3 (issue #28): a tap swaps the screen shown, a hold turns the minimap on or off
             SDL_Gamepad* p = SDL_GetGamepadFromID(l3_pad);
-            const bool held = p && SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_LEFT_STICK);
+            const bool held = ntr::pad_down(p, play.swap_pad);
             if (menu_open || testing) {
                 l3_down_at = 0;
             } else if (held && SDL_GetTicks() - l3_down_at >= kL3Hold) {
@@ -6781,8 +6785,8 @@ int main(int argc, char** argv) {
         const bool up_is_vehicles = on_train && ntr::vehicle_pad_bits(settings.train_binds, ntr::VehicleSet::Train, ntr::kPadUp) != 0;
         const ntr::VehicleBinds* train_binds = on_train ? &settings.train_binds : nullptr;
         for (SDL_Gamepad* p : pads) {
-            pad_held |= gamepad_buttons(p, settings.stick, settings.buttons, train_binds);
-            pad_buttons |= gamepad_buttons(p, true, settings.buttons, train_binds);  // (its buttons, never its stick)
+            pad_held |= gamepad_buttons(p, settings.stick, play, train_binds);
+            pad_buttons |= gamepad_buttons(p, true, play, train_binds);  // (its buttons, never its stick)
         }
         {  // the train's actions held: its own buttons and keys (vehicle_binds.hpp)
             uint32_t tb = 0;
@@ -6800,7 +6804,7 @@ int main(int argc, char** argv) {
             if (SDL_GetTicks() >= train_tap_until) train_tap = 0;
             shared.train_buttons = tb | train_tap;
         }
-        uint32_t kb_held = keyboard_buttons(settings.buttons, train_binds);
+        uint32_t kb_held = keyboard_buttons(play, train_binds);
         {
             const ntr::MenuChord::Out sel = key_chord.update(kb_held & ~uint32_t(ntr::KeyStart),
                                                              menu_open ? ntr::MenuChord::kBoth : key_taken, false, SDL_GetTicks());
@@ -6843,12 +6847,13 @@ int main(int argc, char** argv) {
             // A controller's own D-pad Up (never its stick, nor the arrow keys) opens the adventure menu: the sticks
             // move Link and the view, the D-pad is for menus. Driving, a player's own binding on it comes first.
             bool up = false;
-            // (nor when the player made it another DS button than Up)
-            if (!menu_open && !up_is_vehicles && !(pad_button_bit(settings.buttons, ntr::kPadUp) & ~uint32_t(ntr::KeyUp)))
+            // (nor when the player made it another DS button than Up, the screen swap or the blow)
+            const int up_slot = ntr::slot_of_pad(play, ntr::kPadUp);
+            if (!menu_open && !up_is_vehicles && (up_slot < 0 || up_slot == ntr::kDsUp))
                 for (SDL_Gamepad* p : pads) up |= has_stick(p) && SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_DPAD_UP);
             shared.pad_up = up;
             // (V on the keyboard, unless the player gave V another job)
-            const ntr::ButtonMap& m = settings.buttons;
+            const ntr::ButtonMap& m = play;
             // (F: the quick wheel, the same way)
             shared.wheel_key = !menu_open && keys[SDL_SCANCODE_F] && key_bit(m, SDL_SCANCODE_F) == 0 && m.blow_key != SDL_SCANCODE_F &&
                                m.lid_key != SDL_SCANCODE_F && m.zelda_key != SDL_SCANCODE_F;
@@ -6863,11 +6868,11 @@ int main(int argc, char** argv) {
             uint32_t other = kb_held | ntr::pad::held.load();
             for (SDL_Gamepad* p : pads) {
                 if (!has_stick(p)) {
-                    other |= gamepad_buttons(p, true, settings.buttons, train_binds);
+                    other |= gamepad_buttons(p, true, play, train_binds);
                     continue;
                 }
                 for (int i = SDL_GAMEPAD_BUTTON_DPAD_UP; i <= SDL_GAMEPAD_BUTTON_DPAD_RIGHT; i++)
-                    if (SDL_GetGamepadButton(p, SDL_GamepadButton(i))) pad_dpad |= pad_button_bit(settings.buttons, i) & ntr::Pointer::kDpad;
+                    if (SDL_GetGamepadButton(p, SDL_GamepadButton(i))) pad_dpad |= pad_button_bit(play, i) & ntr::Pointer::kDpad;
                 if (!settings.stick) other |= stick_dirs(p);
             }
             pad_dpad &= ~other;
@@ -6934,7 +6939,7 @@ int main(int argc, char** argv) {
         shared.train = settings.train;
         shared.action_prompt = settings.action_prompt;
         shared.adventure_menu = settings.adventure_menu;
-        shared.auto_symbols = settings.auto_symbols;
+        shared.auto_puzzles = settings.auto_puzzles;
         shared.stylus_used = last_input.stylus();
         shared.europe = is_europe;
         shared.prompt_style = settings.prompt_style;
@@ -6961,7 +6966,7 @@ int main(int argc, char** argv) {
 #else
                 const bool pad_used = pad && settings.pad_mode != 2;
                 const bool icons = settings.button_icons;
-                hk.map = pad ? pad_text_name(pad, ntr::kPadLeftStick, icons) : key_text_name(SDL_SCANCODE_TAB, icons);
+                hk.map = pad ? (play.swap_pad < 0 ? std::string() : pad_text_name(pad, play.swap_pad, icons)) : key_text_name(SDL_SCANCODE_TAB, icons);
                 hk.hide = pad ? hk.map : key_text_name(SDL_SCANCODE_F6, icons);
                 hk.hide_hold = pad;  // (with a controller: "Hold: Show", L3 held)
                 ntr::icons::PlaceIcons pi;
@@ -7055,15 +7060,15 @@ int main(int argc, char** argv) {
         bool pad_blow = false, pad_shout = false;
         if (!menu_open)
             for (SDL_Gamepad* p : pads)
-                if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_RIGHT_STICK)) {
-                    (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_LEFT_STICK) ? pad_shout : pad_blow) = true;
+                if (ntr::pad_down(p, play.blow_pad)) {
+                    (ntr::pad_down(p, play.swap_pad) ? pad_shout : pad_blow) = true;
                     break;
                 }
-        const bool key_blow = !menu_open && settings.buttons.blow_key > 0 && keys[settings.buttons.blow_key];
+        const bool key_blow = !menu_open && play.blow_key > 0 && keys[play.blow_key];
         // (N shouts unless the player gave N another job)
-        const bool key_shout = !menu_open && settings.buttons.blow_key != SDL_SCANCODE_N &&
-                               key_bit(settings.buttons, SDL_SCANCODE_N) == 0 &&
-                               settings.buttons.lid_key != SDL_SCANCODE_N && keys[SDL_SCANCODE_N];
+        const bool key_shout = !menu_open && play.blow_key != SDL_SCANCODE_N &&
+                               key_bit(play, SDL_SCANCODE_N) == 0 &&
+                               play.lid_key != SDL_SCANCODE_N && keys[SDL_SCANCODE_N];
         shared.blow = key_blow || pad_blow;
         shared.blow_sample = key_blow || ntr::pad::blow_sample.load();
         shared.shout = key_shout || pad_shout || ntr::pad::blow.load();
@@ -7080,7 +7085,7 @@ int main(int argc, char** argv) {
         }
         shared.flute_pipe = pipe;
         // The lid: closed while the Lid key is held (or the pad's Lid button is on); a tap's pulse is the runtime's.
-        ntr::set_lid_closed((!menu_open && settings.buttons.lid_key > 0 && keys[settings.buttons.lid_key]) ||
+        ntr::set_lid_closed((!menu_open && play.lid_key > 0 && keys[play.lid_key]) ||
                             ntr::pad::lid.load());
         // Phantom Zelda's key (st_zelda.hpp): the keyboard's (R by default), the phone's ZELDA button, a controller's
         // LT, or its D-pad Up if it has no stick or its LT is a DS button (the game thread takes it only while she is there).
@@ -7098,7 +7103,7 @@ int main(int argc, char** argv) {
         {
             const bool lt_free = pad_button_bit(settings.buttons, ntr::kPadLeftTrigger) == 0;
             bool up = false;
-            if (!menu_open)
+            if (!menu_open && play.swap_pad != ntr::kPadUp && play.blow_pad != ntr::kPadUp)
                 for (SDL_Gamepad* p : pads)
                     up |= !(lt_free && has_stick(p)) && SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_DPAD_UP);
             shared.zelda_pad_up = up, shared.zelda_lt = lt_free;
@@ -7158,8 +7163,8 @@ int main(int argc, char** argv) {
         if (const int want = ntr::pad::start_hold.exchange(-1); want >= 0) settings.start_hold = want != 0, changed = true;
         if (const int want = ntr::pad::adventure_menu.exchange(-1); want >= 0 && (want != 0) != settings.adventure_menu)
             settings.adventure_menu = want != 0, changed = true;
-        if (const int want = ntr::pad::auto_symbols.exchange(-1); want >= 0 && (want != 0) != settings.auto_symbols)
-            settings.auto_symbols = want != 0, changed = true;
+        if (const int want = ntr::pad::auto_puzzles.exchange(-1); want >= 0 && (want != 0) != settings.auto_puzzles)
+            settings.auto_puzzles = want != 0, changed = true;
         if (const int want = ntr::pad::clock_hour.exchange(-3); want >= -1 && want <= 23) settings.clock = want, changed = true;
         if (const int want = ntr::pad::free_cam.exchange(-1); want >= 0 && (want != 0) != settings.free_cam)
             settings.free_cam = want != 0, changed = true;

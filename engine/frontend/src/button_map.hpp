@@ -27,7 +27,7 @@ enum PadButton {
 // and the ones after them are none.
 constexpr int pad_of_sdl(int button) { return button >= 0 && button <= kPadRight ? button : kPadNone; }
 constexpr bool pad_is_trigger(int pad) { return pad == kPadLeftTrigger || pad == kPadRightTrigger; }
-// Kept for other uses, never bound: the guide button (the system's), L3 (swaps the screen shown), R3 (blows).
+// Kept for another use, never bound: the guide button (the system's).
 bool pad_reserved(int pad);
 // A pad button's name in the settings file ("south", "lb", "up"...) and as shown to the player ("Bottom (A on Xbox)").
 const char* pad_id(int pad);
@@ -35,8 +35,14 @@ int pad_from_id(const std::string& id);
 const char* pad_label(int pad);
 const char* pad_short(int pad);  // ("Right", "LB", "D-Up": the menu's list of bindings)
 
+// The controller's buttons in the pad editor: the DS's 12, then the port's own two.
+enum PadSlot { kSlotSwap = kDsButtons, kSlotBlow, kPadSlots };
+extern const char* const kPadSlotNames[kPadSlots];
+
 struct ButtonMap {
     std::array<int, kDsButtons> pad{};   // a PadButton, or kPadNone
+    int swap_pad = kPadLeftStick;        // swaps the screen shown (held: the minimap); never a trigger
+    int blow_pad = kPadRightStick;       // blows (with the one above: a shout); never a trigger
     std::array<int, kDsButtons> key{};   // a scancode, or 0
     int select_key2 = 0;                 // a second key for Select (Backspace by default), dropped when Select is rebound
     int blow_key = 16;                   // mic blow key (SDL_SCANCODE_M by default)
@@ -54,14 +60,17 @@ ButtonMap xbox_button_map();      // = the default
 ButtonMap nintendo_button_map();  // by position, as on a Nintendo pad (the DS's A is the right face button)
 enum class PadLayout { Nintendo, Xbox, Custom };
 PadLayout pad_layout(const ButtonMap& m);
+void apply_pad_layout(ButtonMap& m, PadLayout layout);  // (the controller's buttons alone; Custom changes nothing)
 enum class KeyLayout { Default, Wasd, Custom };
 KeyLayout key_layout(const ButtonMap& m);
 void apply_default_keys(ButtonMap& m);
 void apply_wasd_keys(ButtonMap& m);
 
-// Binds a DS button; another DS button that had it gets this one's old pad button or key (a swap), so nothing is
-// lost. False (no change) for a reserved pad button or an out-of-range DS button.
-bool bind_pad(ButtonMap& m, int ds, int pad);
+// Binds a DS button (bind_pad: any PadSlot); another one that had it gets this one's old pad button or key (a swap), so
+// nothing is lost - but for a trigger, which the two of the port's own cannot be: that one is left with none. False (no
+// change) for a reserved pad button, a trigger for one of those two, or an out-of-range button.
+bool bind_pad(ButtonMap& m, int slot, int pad);
+int slot_pad(const ButtonMap& m, int slot);  // (the PadButton a PadSlot is)
 bool bind_key(ButtonMap& m, int ds, int scancode);
 bool bind_extra_key(int& slot, ButtonMap& m, int scancode);
 
@@ -70,9 +79,11 @@ uint32_t pad_bits(const ButtonMap& m, int pad);
 uint32_t key_bits(const ButtonMap& m, int scancode);
 // The DS button a pad button is (-1: none): the menu follows the map (the DS's A chooses, B goes back).
 int ds_of_pad(const ButtonMap& m, int pad);
+int slot_of_pad(const ButtonMap& m, int pad);  // (the PadSlot, -1: none)
 
 // settings.ini: "pad_map=east,south,north,west,lb,rb,start,back,up,down,left,right" (DS A, B, X, Y, L, R, Start,
-// Select, Up, Down, Left, Right; "none" unbound), "key_map=27,29,..." (scancodes, a second Select key after a +).
+// Select, Up, Down, Left, Right; "none" unbound; then the screen swap and the blow, written when they are not L3 and
+// R3), "key_map=27,29,..." (scancodes, a second Select key after a +).
 // Parsing starts from the default, so a missing or bad entry keeps the default for that button.
 std::string pad_map_string(const ButtonMap& m);
 std::string key_map_string(const ButtonMap& m);

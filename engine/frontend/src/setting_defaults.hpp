@@ -4,7 +4,14 @@
 
 namespace ntr {
 
-// Phantom Hourglass's torch map (games/ph/frontend/src/ph_torch_map.hpp) marked for a controller or keyboard player.
-constexpr bool kAutoTorchesDefault = true;
+// "Stylus puzzles" (auto_puzzles), one setting for all of them: what a puzzle wants rubbed, marked or drawn on the touch
+// screen is done for a controller or keyboard player (Automatic), or the pointer comes up there by itself (By hand). A
+// finger, the mouse or the stylus does it by hand either way.
+constexpr bool kAutoPuzzlesDefault = true;
+
+// May a puzzle do itself now? Every one of them asks here, each frame, so the setting may change in the middle of one.
+// (The one place to say no: RetroAchievements' Hardcore belongs here, once the games have it.) `hand`: a finger, the
+// mouse or the stylus is on the touch screen, or was used last.
+constexpr bool puzzles_automatic(bool setting, bool hand) { return setting && !hand; }
 
 }  // namespace ntr

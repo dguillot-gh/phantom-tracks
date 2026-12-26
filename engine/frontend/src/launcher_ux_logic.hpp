@@ -17,6 +17,33 @@ inline double out_cubic(double x) { x = clamp01(x); return 1 - (1 - x) * (1 - x)
 inline double in_out(double x) { x = clamp01(x); return .5 - .5 * std::cos(3.14159265358979 * x); }
 inline double lerp(double a, double b, double x) { return a + (b - a) * x; }
 
+// `s` in lines of at most `max_w`, broken at its spaces, a word too wide by itself (a file name) inside it but never
+// inside a UTF-8 character. Of more than `max_lines` the last holds all the rest, for the caller to cut (Window::fit).
+template <class Width>
+std::vector<std::string> wrap_lines(const std::string& s, double max_w, size_t max_lines, Width width) {
+    std::vector<std::string> out;
+    size_t at = 0;
+    while (at < s.size()) {
+        if (out.size() + 1 >= max_lines || width(s.substr(at)) <= max_w) {
+            out.push_back(s.substr(at));
+            break;
+        }
+        size_t end = at, space = std::string::npos;  // (end: the most that fits, a character at least)
+        while (end < s.size()) {
+            size_t next = end + 1;
+            while (next < s.size() && (uint8_t(s[next]) & 0xC0) == 0x80) next++;
+            if (end > at && width(s.substr(at, next - at)) > max_w) break;
+            if (s[end] == ' ' && end > at) space = end;
+            end = next;
+        }
+        if (end < s.size() && s[end] == ' ') space = end;
+        const size_t cut = space != std::string::npos ? space : end;
+        out.push_back(s.substr(at, cut - at));
+        for (at = cut; at < s.size() && s[at] == ' ';) at++;
+    }
+    return out;
+}
+
 // ---- PC layout geometry (1280x720 design units, scaled whole) ------------
 // A Windows library: the 220-unit sidebar stays, the
 // selected game gets a spacious main pane, and the 2000x1440 scene art is

@@ -227,7 +227,7 @@ final class ScopedPrefs {
                 putBoolean(ctx, registry, 0, "sea_cam_invert", false);
                 putBoolean(ctx, registry, 0, "fishing_assist", false);
                 putBoolean(ctx, registry, 0, "auto_hourglass", false);
-                putBoolean(ctx, registry, 0, "auto_torches", MenuRows.AUTO_TORCHES_DEFAULT);
+                putBoolean(ctx, registry, 0, "auto_puzzles", MenuRows.AUTO_PUZZLES_DEFAULT);
                 putBoolean(ctx, registry, 0, "goron_direct", false);
                 putBoolean(ctx, registry, 0, "free_cam", false);
                 putBoolean(ctx, registry, 0, "adventure_menu", true);
@@ -254,7 +254,7 @@ final class ScopedPrefs {
                     e.putBoolean("sea_cam_invert", sh.getBoolean("sea_cam_invert", false));
                     e.putBoolean("fishing_assist", sh.getBoolean("fishing_assist", false));
                     e.putBoolean("auto_hourglass", sh.getBoolean("auto_hourglass", false));
-                    e.putBoolean("auto_torches", sh.getBoolean("auto_torches", MenuRows.AUTO_TORCHES_DEFAULT));
+                    e.putBoolean("auto_puzzles", sh.getBoolean("auto_puzzles", MenuRows.AUTO_PUZZLES_DEFAULT));
                     e.putBoolean("goron_direct", sh.getBoolean("goron_direct", false));
                     e.putBoolean("rumble", sh.getBoolean("rumble", false));
                 }

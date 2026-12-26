@@ -1,6 +1,6 @@
 // Astrid's basement (Isle of Ember): the map on the wall by her door, where the island's three torches are marked. The
 // only thing the game takes there is three taps, and there is no way back out without them. With a controller or the
-// keyboard they are made for the player (the "Auto torch map" setting; map_tap_runner.hpp), or by hand with the pointer.
+// keyboard they are made for the player (the "Stylus puzzles" setting; map_tap_runner.hpp), or by hand with the pointer.
 // Header only (tests/test_torch_map.cpp).
 //
 // What the game does (USA ov020, a map object's class; Europe's lies 0xA0 further, the same code):
@@ -58,9 +58,5 @@ ntr::MapTapPuzzle read(int course, int map, Peek32&& peek32) {
     }
     return out;
 }
-
-// May the torches be marked for the player? (The one place to say no: RetroAchievements' Hardcore belongs here, once the
-// game has it. The pointer comes up instead, as with the setting off.)
-constexpr bool auto_allowed(bool setting) { return setting; }
 
 }  // namespace ph::torch_map

@@ -63,9 +63,9 @@ static void test_bind_swaps() {
     CHECK(m.key[kDsA] == 29 && m.key[kDsB] == 27);
     // Reserved buttons and bad DS buttons change nothing.
     const ButtonMap before = m;
-    CHECK(!bind_pad(m, kDsX, kPadLeftStick));
     CHECK(!bind_pad(m, kDsX, kPadGuide));
-    CHECK(!bind_pad(m, 12, kPadSouth));
+    CHECK(!bind_pad(m, kPadSlots, kPadSouth));
+    CHECK(!bind_pad(m, -1, kPadSouth));
     CHECK(!bind_pad(m, kDsX, 99));
     CHECK(m == before);
     // Unbinding.
@@ -78,6 +78,46 @@ static void test_bind_swaps() {
     ButtonMap n = default_button_map();
     CHECK(bind_key(n, kDsA, 42));
     CHECK(n.select_key2 == 0 && key_bits(n, 42) == ntr::KeyA);
+}
+
+// The screen swap (L3) and the blow (R3): buttons of the pad editor too.
+static void test_swap_and_blow() {
+    ButtonMap m = default_button_map();
+    CHECK(slot_pad(m, kSlotSwap) == kPadLeftStick && slot_pad(m, kSlotBlow) == kPadRightStick);
+    CHECK(slot_of_pad(m, kPadRightStick) == kSlotBlow && ds_of_pad(m, kPadRightStick) == -1);
+    CHECK(pad_bits(m, kPadLeftStick) == 0);
+    CHECK(pad_map_string(m) == "south,east,west,north,lb,rb,start,back,up,down,left,right");  // (as before them)
+    // Blow onto Y's button: Y gets R3. A DS button on L3: the swap gets its old one.
+    CHECK(bind_pad(m, kSlotBlow, kPadNorth));
+    CHECK(m.blow_pad == kPadNorth && m.pad[kDsY] == kPadRightStick && pad_bits(m, kPadRightStick) == ntr::KeyY);
+    CHECK(bind_pad(m, kDsL, kPadLeftStick));
+    CHECK(m.swap_pad == kPadLeftShoulder);
+    CHECK(pad_layout(m) == PadLayout::Custom);
+    ButtonMap back = default_button_map();
+    parse_pad_map(pad_map_string(m), back);
+    CHECK(back == m);
+    // The two between themselves.
+    ButtonMap two = default_button_map();
+    CHECK(bind_pad(two, kSlotSwap, kPadRightStick));
+    CHECK(two.swap_pad == kPadRightStick && two.blow_pad == kPadLeftStick && two.pad == default_button_map().pad);
+    CHECK(pad_layout(two) == PadLayout::Custom);
+    // Never a trigger: a DS button that leaves one for L3 leaves the swap with none, which can be bound again.
+    CHECK(!bind_pad(two, kSlotBlow, kPadLeftTrigger) && !bind_pad(two, kSlotBlow, kPadGuide));
+    ButtonMap trig = default_button_map();
+    CHECK(bind_pad(trig, kDsL, kPadLeftTrigger) && bind_pad(trig, kDsL, kPadLeftStick));
+    CHECK(trig.swap_pad == kPadNone && slot_of_pad(trig, kPadNone) == -1);
+    ButtonMap trig_back = default_button_map();
+    parse_pad_map(pad_map_string(trig), trig_back);
+    CHECK(trig_back == trig);
+    CHECK(bind_pad(trig, kSlotSwap, kPadLeftShoulder) && trig.swap_pad == kPadLeftShoulder);
+    // A preset puts them back; an older file (12 entries) has them where they were.
+    apply_pad_layout(two, PadLayout::Nintendo);
+    CHECK(pad_layout(two) == PadLayout::Nintendo && two.swap_pad == kPadLeftStick);
+    parse_pad_map("east,south,north,west,lb,rb,start,back,up,down,left,right", m);
+    CHECK(m.swap_pad == kPadLeftStick && m.blow_pad == kPadRightStick && pad_layout(m) == PadLayout::Nintendo);
+    // By hand: a trigger is not taken, one button twice stays with the first.
+    parse_pad_map("south,east,west,north,lb,rb,start,back,up,down,left,right,lt,south", m);
+    CHECK(m.swap_pad == kPadLeftStick && m.blow_pad == kPadNone && m.pad[kDsA] == kPadSouth);
 }
 
 static void test_settings_file() {
@@ -110,7 +150,7 @@ static void test_settings_file() {
     CHECK(d2 == d);
     // Bad entries keep the default; reserved and doubled buttons are not taken.
     ButtonMap bad = nintendo_button_map();
-    parse_pad_map("bogus,leftstick,east", bad);
+    parse_pad_map("bogus,guide,east", bad);
     CHECK(bad.pad[kDsA] == kPadEast && bad.pad[kDsB] == kPadSouth);
     CHECK(bad.pad[kDsX] == kPadNone);  // (east twice: the second is unbound)
     // Short or empty strings change only what they name.
@@ -141,6 +181,7 @@ int main() {
     test_defaults();
     test_xbox();
     test_bind_swaps();
+    test_swap_and_blow();
     test_settings_file();
     test_keyboard_presets_and_extra_keys();
     if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);

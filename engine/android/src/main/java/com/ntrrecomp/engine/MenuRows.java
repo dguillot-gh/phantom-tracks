@@ -14,8 +14,8 @@ import java.util.List;
 final class MenuRows {
     private MenuRows() { }
 
-    /** Phantom Hourglass: Auto torch map, on or off by default (as engine/frontend/src/setting_defaults.hpp). */
-    static final boolean AUTO_TORCHES_DEFAULT = true;
+    /** Stylus puzzles: automatic or by hand by default (as engine/frontend/src/setting_defaults.hpp). */
+    static final boolean AUTO_PUZZLES_DEFAULT = true;
 
     // The tabs, in the order shown (L / R), as on PC. DEV only for a developer.
     static final String[] TABS = {"GAME", "DISPLAY", "GRAPHICS", "CONTROLS", "STATES", "TROPHIES", "DEV", "INFO"};
@@ -122,9 +122,10 @@ final class MenuRows {
         add("fight.auto_hourglass", GAME, MAIN, "", "Auto hourglass", TOGGLE,
                 "In the last fights, with the Phantom Sphere ready: LT on a controller (a quick tap, with Lock-on) or a tap on its icon stops "
                         + "time, the hourglass drawn for you.", false, PH, "");
-        add("puzzle.auto_torches", GAME, MAIN, "", "Auto torch map", TOGGLE,
-                "Astrid's basement on the Isle of Ember: with a controller, the map by her door gets its three marks by "
-                        + "itself. Off: the pointer comes up on it, and A marks a place.", false, PH, "");
+        add("puzzle.stylus", GAME, MAIN, "", "Stylus puzzles", CHOICE,
+                "What has to be rubbed or marked on the touch screen (the first sea chart, the map in Astrid's basement), "
+                        + "with a controller. Automatic: it is done for you. By hand: the pointer comes up there, and A is "
+                        + "the stylus.", false, PH, "");
         add("goron.direct", GAME, MAIN, "", "Gongoron on buttons", TOGGLE,
                 "Where Gongoron is with you: a tap of LT (R on a keyboard) swaps with him, and B rolls him at an enemy. "
                         + "No tap on his portrait needed.", false, PH, "");
@@ -163,7 +164,8 @@ final class MenuRows {
         add("display.screen", DISPLAY, "SCREENS", "Screen", CHOICE,
                 "Which DS screen fills the display: the touch screen, the top screen, both, one over the other, "
                         + "Single: both made into one picture, or Auto: chosen dynamically from what the game shows. "
-                        + "L3 swaps them while you play; holding L3 shows or hides the minimap.");
+                        + "The Swap screens button (L3, or yours from Gamepad buttons) swaps them while you play; held, it "
+                        + "shows or hides the minimap.");
         add("display.two_screen", DISPLAY, "", "Two-screen scenes", CHOICE,
                 "A boss fight on both screens: as the Screen setting shows it, or as one wide picture from one camera, "
                         + "the HUD at its edges, whatever the Screen setting but Both (needs OpenGL). Single has its own "
@@ -296,8 +298,14 @@ final class MenuRows {
         for (int i = 0; i < ds.length; i++)
             add("bind.pad." + ds[i].toLowerCase(java.util.Locale.US), CONTROLS, PAD,
                     i == 0 ? "DS BUTTONS ON YOUR GAMEPAD" : "", "DS " + ds[i], CAPTURE,
-                    "Press A, then the controller button for the DS's " + ds[i] + ". L3, R3 and Home keep their own "
-                            + "uses. Cancel leaves it as it was.", false, BOTH_GAMES, "");
+                    "Press A, then the controller button for the DS's " + ds[i] + ". Home keeps its own use. "
+                            + "Cancel leaves it as it was.", false, BOTH_GAMES, "");
+        add("bind.pad.swap", CONTROLS, PAD, "SCREENS AND MICROPHONE", "Swap screens", CAPTURE,
+                "The controller button that shows the other screen; held, it shows or hides the minimap.", false,
+                BOTH_GAMES, "");
+        add("bind.pad.blow", CONTROLS, PAD, "", "Blow (microphone)", CAPTURE,
+                "The controller button that blows into the microphone; with the Swap screens button, a shout.", false,
+                BOTH_GAMES, "");
         add("bind.vehicle", CONTROLS, PAD, "VEHICLE BUTTONS", "Vehicle buttons", CAPTURE,
                 "While the train runs (or the ship sails) these buttons are its own, whatever they are on foot; the "
                         + "rest work as on foot.", true, BOTH_GAMES, "PHONE");
