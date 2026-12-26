@@ -43,7 +43,10 @@ const char* pad_label(int pad);
 const char* pad_short(int pad);  // ("Right", "LB", "D-Up": the menu's list of bindings)
 
 // The controller's buttons in the pad editor: the DS's 12, then the port's own.
-enum PadSlot { kSlotSwap = kDsButtons, kSlotBlow, kSlotCursor, kPadSlots };
+enum PadSlot { kSlotSwap = kDsButtons, kSlotBlow, kSlotCursor, kSlotSave, kSlotLoad, kSlotLid, kSlotShout, kPadSlots };
+// The ones with no button at first, that may be left without: what they take is lost to what had it, a second press of
+// their own button takes it away, and a button the menus need is not taken.
+constexpr bool slot_optional(int slot) { return slot >= kSlotCursor && slot < kPadSlots; }
 extern const char* const kPadSlotNames[kPadSlots];
 
 struct ButtonMap {
@@ -51,6 +54,10 @@ struct ButtonMap {
     int swap_pad = kPadLeftStick;        // swaps the screen shown (held: the minimap); never a trigger
     int blow_pad = kPadRightStick;       // blows (with the one above: a shout); never a trigger
     int cursor_pad = kPadNone;           // shows or hides the mouse cursor (mouse_cursor.hpp; PC); never a trigger
+    int save_pad = kPadNone;             // saves a state to the slot chosen (as F5; PC, as the three below)
+    int load_pad = kPadNone;             // loads it, once held for a moment
+    int lid_pad = kPadNone;              // the DS's lid: a tap closes and opens it, held it stays closed
+    int shout_pad = kPadNone;            // shouts, while held (else: the swap and the blow together)
     std::array<int, kDsButtons> key{};   // a scancode, or 0
     int select_key2 = 0;                 // a second key for Select (Backspace by default), dropped when Select is rebound
     int blow_key = 16;                   // mic blow key (SDL_SCANCODE_M by default)
@@ -77,9 +84,9 @@ void apply_wasd_keys(ButtonMap& m);
 
 // Binds a DS button (bind_pad: any PadSlot); another one that had it gets this one's old pad button or key (a swap), so
 // nothing is lost - but for a trigger, which the port's own cannot be: that one is left with none. False (no
-// change) for a reserved pad button, a trigger for one of those, or an out-of-range button; and for the mouse cursor's,
-// while it has none to give back, a button the menus need (A, B, Start, the D-pad). The mouse cursor's own button or key
-// given again takes it away (it has none at first).
+// change) for a reserved pad button, a trigger for one of those, or an out-of-range button; and for an optional one
+// (slot_optional), while it has none to give back, a button the menus need (A, B, Start, the D-pad). An optional one's
+// own button, or the mouse cursor's own key, given again takes it away.
 bool bind_pad(ButtonMap& m, int slot, int pad);
 int slot_pad(const ButtonMap& m, int slot);  // (the PadButton a PadSlot is)
 bool bind_key(ButtonMap& m, int ds, int scancode);
@@ -94,14 +101,17 @@ int slot_of_pad(const ButtonMap& m, int pad);  // (the PadSlot, -1: none)
 
 // settings.ini: "pad_map=east,south,north,west,lb,rb,start,back,up,down,left,right" (DS A, B, X, Y, L, R, Start,
 // Select, Up, Down, Left, Right; "none" unbound; then the screen swap and the blow, written when they are not L3 and
-// R3; the mouse cursor's has a line of its own, cursor_pad), "key_map=27,29,..." (scancodes, a second Select key after a +).
+// R3; the optional ones have lines of their own: cursor_pad, save_pad...), "key_map=27,29,..." (scancodes, a second Select key after a +).
 // Parsing starts from the default, so a missing or bad entry keeps the default for that button.
 std::string pad_map_string(const ButtonMap& m);
 std::string key_map_string(const ButtonMap& m);
 void parse_pad_map(const std::string& s, ButtonMap& m);
 void parse_key_map(const std::string& s, ButtonMap& m);
-// "cursor_pad=paddle1", "cursor_key=59": the mouse cursor's, read after the maps (one a DS button has is not taken).
-void parse_cursor_pad(const std::string& s, ButtonMap& m);
+// "cursor_pad=paddle1", "save_pad=paddle2"...: the optional slots', by their name in the file (optional_pad_id), and
+// "cursor_key=59"; read after the maps (one that is in use already is not taken).
+const char* optional_pad_id(int slot);
+int optional_slot(const std::string& id);  // (-1: not one of them)
+void parse_optional_pad(int slot, const std::string& s, ButtonMap& m);
 void parse_cursor_key(const std::string& s, ButtonMap& m);
 
 }  // namespace ntr

@@ -418,6 +418,13 @@ void choices() {
         CHECK(menu.bind_input(b_pad, 0, d) == MenuResult::None && menu.capture == -1 && d.buttons.cursor_pad == ntr::kPadNone);
         menu.capture = ntr::menu_detail::capture_of(kRowPadBind0 + ntr::kSlotCursor);
         CHECK(menu.bind_input(ntr::kPadPaddle1, 0, d) == MenuResult::Changed && d.buttons.cursor_pad == ntr::kPadPaddle1);
+        for (int slot = ntr::kSlotSave; slot < ntr::kPadSlots; slot++) {  // (the same for these; a key is no answer)
+            menu.capture = ntr::menu_detail::capture_of(kRowPadBind0 + slot);
+            CHECK(menu.bind_input(-1, SDL_SCANCODE_P, d) == MenuResult::None && menu.bind_input(a_pad, 0, d) == MenuResult::None && menu.capture >= 0);
+            CHECK(menu.bind_input(b_pad, 0, d) == MenuResult::None && menu.capture == -1);
+            menu.capture = ntr::menu_detail::capture_of(kRowPadBind0 + slot);
+            CHECK(menu.bind_input(ntr::kPadPaddle2, 0, d) == MenuResult::Changed && ntr::slot_of_pad(d.buttons, ntr::kPadPaddle2) == slot);
+        }
         menu.page = MenuPage::KeyboardKeys, menu.capture = ntr::menu_detail::capture_of(kRowKeyCursor);
         CHECK(menu.capture != ntr::menu_detail::capture_of(kRowKeyZelda) && menu.bind_input(ntr::kPadWest, 0, d) == MenuResult::None);
         CHECK(menu.bind_input(-1, SDL_SCANCODE_P, d) == MenuResult::Changed && d.buttons.cursor_key == SDL_SCANCODE_P);

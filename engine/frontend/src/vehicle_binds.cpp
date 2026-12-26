@@ -152,7 +152,7 @@ ButtonMap salvage_buttons(const VehicleBinds& b, const ButtonMap& foot) {
 
 ButtonMap driving_buttons(const ButtonMap& foot, const VehicleBinds& b, VehicleSet set) {
     ButtonMap m = foot;
-    for (int* pad : {&m.swap_pad, &m.blow_pad, &m.cursor_pad})
+    for (int* pad : {&m.swap_pad, &m.blow_pad, &m.cursor_pad, &m.save_pad, &m.load_pad, &m.lid_pad, &m.shout_pad})
         if (vehicle_action_of_pad(b, set, *pad) >= 0) *pad = kPadNone;
     return m;
 }

@@ -1,6 +1,7 @@
 #include "button_map.hpp"
 
 #include <cstdlib>
+#include <iterator>
 #include <sstream>
 
 #include "ntr/runtime.hpp"
@@ -10,7 +11,8 @@ namespace ntr {
 const char* const kDsButtonNames[kDsButtons] = {"A", "B", "X", "Y", "L", "R", "Start", "Select", "Up", "Down", "Left",
                                                 "Right"};
 const char* const kPadSlotNames[kPadSlots] = {"A", "B", "X", "Y", "L", "R", "Start", "Select", "Up", "Down", "Left",
-                                              "Right", "Swap screens", "Blow", "Mouse cursor"};
+                                              "Right", "Swap screens", "Blow", "Mouse cursor", "Save state",
+                                              "Load state (hold)", "Close the lid", "Shout"};
 
 uint32_t ds_bit(int ds) {
     static const uint32_t kBits[kDsButtons] = {ntr::KeyA, ntr::KeyB, ntr::KeyX, ntr::KeyY, ntr::KeyL, ntr::KeyR,
@@ -62,9 +64,13 @@ constexpr std::array<int, kDsButtons> kWasdKeys = {kKeyK, kKeyJ, kKeyI, kKeyU, k
 
 bool ds_ok(int ds) { return ds >= 0 && ds < kDsButtons; }
 
+constexpr int ButtonMap::* kPortPads[kPadSlots - kDsButtons] = {
+    &ButtonMap::swap_pad, &ButtonMap::blow_pad, &ButtonMap::cursor_pad, &ButtonMap::save_pad,
+    &ButtonMap::load_pad, &ButtonMap::lid_pad,  &ButtonMap::shout_pad};
+
 int* slot_of(ButtonMap& m, int slot) {
     if (ds_ok(slot)) return &m.pad[size_t(slot)];
-    return slot == kSlotSwap ? &m.swap_pad : slot == kSlotBlow ? &m.blow_pad : slot == kSlotCursor ? &m.cursor_pad : nullptr;
+    return slot >= kDsButtons && slot < kPadSlots ? &(m.*kPortPads[slot - kDsButtons]) : nullptr;
 }
 bool slot_takes(int slot, int pad) {
     return pad == kPadNone || (pad >= 0 && pad < kPadCount && !pad_reserved(pad) && (ds_ok(slot) || !pad_is_trigger(pad)));
@@ -126,7 +132,8 @@ void apply_pad_layout(ButtonMap& m, PadLayout layout) {
     m.pad = (layout == PadLayout::Nintendo ? nintendo_button_map() : xbox_button_map()).pad;
     m.swap_pad = kPadLeftStick;
     m.blow_pad = kPadRightStick;
-    if (!pad_is_paddle(m.cursor_pad)) m.cursor_pad = kPadNone;  // (its button is the layout's again)
+    for (int slot = kSlotCursor; slot < kPadSlots; slot++)
+        if (int* pad = slot_of(m, slot); !pad_is_paddle(*pad)) *pad = kPadNone;  // (its button is the layout's again)
 }
 
 KeyLayout key_layout(const ButtonMap& m) {
@@ -156,8 +163,8 @@ void apply_wasd_keys(ButtonMap& m) {
 bool bind_pad(ButtonMap& m, int slot, int pad) {
     int* mine = slot_of(m, slot);
     if (!mine || !slot_takes(slot, pad)) return false;
-    if (slot == kSlotCursor && pad == *mine) return *mine = kPadNone, true;
-    if (const int ds = ds_of_pad(m, pad); slot == kSlotCursor && *mine == kPadNone &&
+    if (slot_optional(slot) && pad == *mine) return *mine = kPadNone, true;
+    if (const int ds = ds_of_pad(m, pad); slot_optional(slot) && *mine == kPadNone &&
                                           (ds == kDsA || ds == kDsB || ds == kDsStart || (ds >= kDsUp && ds <= kDsRight)))
         return false;
     if (pad != kPadNone)
@@ -169,7 +176,7 @@ bool bind_pad(ButtonMap& m, int slot, int pad) {
 
 int slot_pad(const ButtonMap& m, int slot) {
     if (ds_ok(slot)) return m.pad[size_t(slot)];
-    return slot == kSlotSwap ? m.swap_pad : slot == kSlotBlow ? m.blow_pad : slot == kSlotCursor ? m.cursor_pad : kPadNone;
+    return slot >= kDsButtons && slot < kPadSlots ? m.*kPortPads[slot - kDsButtons] : int(kPadNone);
 }
 
 bool bind_key(ButtonMap& m, int ds, int scancode) {
@@ -282,10 +289,23 @@ void parse_key_map(const std::string& s, ButtonMap& m) {
     }
 }
 
-void parse_cursor_pad(const std::string& s, ButtonMap& m) {
+const char* optional_pad_id(int slot) {
+    static const char* const kIds[] = {"cursor_pad", "save_pad", "load_pad", "lid_pad", "shout_pad"};
+    static_assert(std::size(kIds) == kPadSlots - kSlotCursor);
+    return slot_optional(slot) ? kIds[slot - kSlotCursor] : "";
+}
+
+int optional_slot(const std::string& id) {
+    for (int slot = kSlotCursor; slot < kPadSlots; slot++)
+        if (id == optional_pad_id(slot)) return slot;
+    return -1;
+}
+
+void parse_optional_pad(int slot, const std::string& s, ButtonMap& m) {
+    if (!slot_optional(slot)) return;
     const int pad = pad_from_id(s);
-    m.cursor_pad = kPadNone;
-    if (pad != kPadNone && slot_takes(kSlotCursor, pad) && slot_of_pad(m, pad) < 0) m.cursor_pad = pad;
+    *slot_of(m, slot) = kPadNone;
+    if (pad != kPadNone && slot_takes(slot, pad) && slot_of_pad(m, pad) < 0) *slot_of(m, slot) = pad;
 }
 
 void parse_cursor_key(const std::string& s, ButtonMap& m) {

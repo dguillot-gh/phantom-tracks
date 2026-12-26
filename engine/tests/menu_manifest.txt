@@ -83,6 +83,10 @@ ph CONTROLS pad bind.pad.right capture DS Right
 ph CONTROLS pad bind.pad.swap capture Swap screens
 ph CONTROLS pad bind.pad.blow capture Blow (microphone)
 ph CONTROLS pad bind.pad.cursor capture Show / hide mouse cursor
+ph CONTROLS pad bind.pad.save capture Save state
+ph CONTROLS pad bind.pad.load capture Load state (hold)
+ph CONTROLS pad bind.pad.lid capture Close the lid
+ph CONTROLS pad bind.pad.shout capture Shout (microphone)
 ph CONTROLS keys bind.key.a capture DS A
 ph CONTROLS keys bind.key.b capture DS B
 ph CONTROLS keys bind.key.x capture DS X
@@ -198,6 +202,10 @@ st CONTROLS pad bind.pad.right capture DS Right
 st CONTROLS pad bind.pad.swap capture Swap screens
 st CONTROLS pad bind.pad.blow capture Blow (microphone)
 st CONTROLS pad bind.pad.cursor capture Show / hide mouse cursor
+st CONTROLS pad bind.pad.save capture Save state
+st CONTROLS pad bind.pad.load capture Load state (hold)
+st CONTROLS pad bind.pad.lid capture Close the lid
+st CONTROLS pad bind.pad.shout capture Shout (microphone)
 st CONTROLS keys bind.key.a capture DS A
 st CONTROLS keys bind.key.b capture DS B
 st CONTROLS keys bind.key.x capture DS X

@@ -993,7 +993,7 @@ std::vector<std::pair<std::string, std::string>> defaults_for_category(int categ
                     {"train_controls", "1"}, {"reverse_detent", "1"}, {"queued_switches", "1"}, {"ship_controls", "1"},
                     {"pad_map", ntr::pad_map_string(ntr::default_button_map())},
                     {"key_map", ntr::key_map_string(ntr::default_button_map())},
-                    {"blow_key", "16"}, {"lid_key", "6"}, {"zelda_key", "21"}, {"cursor_key", "0"}, {"cursor_pad", "none"}};
+                    {"blow_key", "16"}, {"lid_key", "6"}, {"zelda_key", "21"}, {"cursor_key", "0"}, {"cursor_pad", "none"}, {"save_pad", "none"}, {"load_pad", "none"}, {"lid_pad", "none"}, {"shout_pad", "none"}};
         case Category::Game: {
             std::vector<std::pair<std::string, std::string>> defs = {
                 {"language", "auto"}, {"master_volume", "100"}, {"slot", "1"}, {"join_screens", "0"}, {"auto_duet", "0"}, {"auto_blow", "1"}, {"action_prompt", "0"},
@@ -1788,7 +1788,8 @@ int main(int argc, char* argv[]) {
             if (sc >= 0 && sc < 512) view.buttons.zelda_key = sc;
         }
         if (auto it = foot_cfg.find("cursor_key"); it != foot_cfg.end()) ntr::parse_cursor_key(it->second, view.buttons);
-        if (auto it = foot_cfg.find("cursor_pad"); it != foot_cfg.end()) ntr::parse_cursor_pad(it->second, view.buttons);
+        for (int slot = ntr::kSlotCursor; slot < ntr::kPadSlots; slot++)
+            if (auto it = foot_cfg.find(ntr::optional_pad_id(slot)); it != foot_cfg.end()) ntr::parse_optional_pad(slot, it->second, view.buttons);
 
         // The Controller Mapping page's Train / Boat / Salvage: Spirit Tracks's and Phantom Hourglass's own settings.ini.
         view.vehicle_pages = false;
@@ -2084,7 +2085,11 @@ int main(int argc, char* argv[]) {
                     {"lid_key", std::to_string(view.buttons.lid_key)},
                     {"zelda_key", std::to_string(view.buttons.zelda_key)},
                     {"cursor_key", std::to_string(view.buttons.cursor_key)},
-                    {"cursor_pad", ntr::pad_id(view.buttons.cursor_pad)}};
+                    {"cursor_pad", ntr::pad_id(view.buttons.cursor_pad)},
+                    {"save_pad", ntr::pad_id(view.buttons.save_pad)},
+                    {"load_pad", ntr::pad_id(view.buttons.load_pad)},
+                    {"lid_pad", ntr::pad_id(view.buttons.lid_pad)},
+                    {"shout_pad", ntr::pad_id(view.buttons.shout_pad)}};
                 auto sh = ntr::suite_cfg::load_ini(shared_ini_path);
                 for (const auto& [k, v] : foot) sh[k] = v;
                 ntr::suite_cfg::save_ini(shared_ini_path, sh);

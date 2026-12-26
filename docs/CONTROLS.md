@@ -49,7 +49,7 @@ Fixed gamepad inputs (the triggers can also be DS buttons, see Remapping):
 | LT / RT | Item actions, vehicle speed steps; LT locks on in Phantom Hourglass (see Lock-on) |
 | L3 (can be changed) | Swap screens (map peek in Single layout); hold to show or hide the minimap |
 | R3 (hold; can be changed) | Blow |
-| L3 + R3 (hold) | Shout (whatever buttons the two are) |
+| L3 + R3 (hold) | Shout (whatever buttons the two are; a button of its own can be set, see Remapping) |
 | Select + Start, or Guide | Program menu. Select and Start follow the DS map on a PC; on a phone they are the controller's own two, and Guide stays Android's |
 
 ### Keyboard
@@ -66,7 +66,7 @@ Fixed gamepad inputs (the triggers can also be DS buttons, see Remapping):
 | Right Shift or Backspace | Select |
 | M (hold) | Blow |
 | N (hold) | Shout |
-| C | DS lid: tap to close and open, hold to keep it shut. With a controller: Close the DS, on the program menu's Game page |
+| C | DS lid: tap to close and open, hold to keep it shut. With a controller: Close the DS, on the program menu's Game page, or a button of its own (Remapping) |
 | R | Phantom Zelda (Spirit Tracks); Link and Gongoron (Phantom Hourglass) |
 | V | The Adventure menu, open and close |
 | F | The quick wheel, on foot |
@@ -552,6 +552,10 @@ mouse, without the suite letter shortcuts.
 - **Swap screens and Blow:** L3 and R3 at first, on the same pages, PC and phone. Any button but Guide, LT and RT;
   L3 and R3 can then be DS buttons. Shout is the two together, wherever they are. On the keyboard Blow has its key there
   (M) and the swap stays Tab.
+- **Save state, Load state, Close the lid, Shout:** a controller button of their own on the same pages, on a PC; none at
+  first. A back paddle is a good place. Save state saves to the slot chosen on Save States, as F5. Load state must be held for half a
+  second, so a stray press loses nothing. The lid: a tap closes and opens it, held it stays closed. Not A, B, Start, the
+  D-pad, LT or RT; press the button it has once more to take it away.
 - **Train and Boat:** their actions (seven for each; Go, Stop and the lever are always on the
   triggers too), gamepad and keyboard in the suite launcher's Controller mapping, the gamepad's on the phone under
   Controls, Gamepad buttons. Sticks, triggers and the mouse camera stay fixed. While you are
