@@ -36,6 +36,8 @@ std::atomic<bool> resume_done{false};
 std::atomic<int> wide_mode{-1};
 std::atomic<int> hd_text{-1};
 std::atomic<int> subtitles{-1};
+std::atomic<int> minimap{-1};
+std::atomic<int> minimap_told{-1};
 std::atomic<int> minimap_hints{-1};
 std::atomic<int> one_camera{-1};
 std::atomic<int> single_one_camera{-1};
