@@ -1,0 +1,297 @@
+{
+  "schema_version": 1,
+  "game": "ph",
+  "title": "Phantom Hourglass Boss Gauntlet",
+  "bosses": [
+    {
+      "boss_id": "ph_blaaz",
+      "name": "Blaaz",
+      "dungeon": "Temple of Fire",
+      "game": "ph",
+      "order": 1,
+      "warp_request": {
+        "scene": "boss_blaaz",
+        "room": 0,
+        "entrance": 0,
+        "sandbox_snapshot": "ph_boss_01_blaaz.state"
+      },
+      "required_items": ["sword", "boomerang"],
+      "optional_items": ["shield", "red_potion"],
+      "recommended_hearts": 4,
+      "intro_cutscene_skip_flags": ["ph_intro_blaaz_seen"],
+      "victory_condition": {
+        "kind": "boss_hp_zero",
+        "flag_key": "ph_boss_blaaz_defeated",
+        "target_phase": 1
+      },
+      "arena_reset_state": {
+        "reset_entities": true,
+        "refill_arena_ammo": true,
+        "companion_state": "none",
+        "vehicle_mode": "foot",
+        "notes": "Reset Blaaz three-form split timers and re-arm corner torches."
+      }
+    },
+    {
+      "boss_id": "ph_cyclok",
+      "name": "Cyclok",
+      "dungeon": "Temple of Wind",
+      "game": "ph",
+      "order": 2,
+      "warp_request": {
+        "scene": "boss_cyclok",
+        "room": 0,
+        "entrance": 0,
+        "sandbox_snapshot": "ph_boss_02_cyclok.state"
+      },
+      "required_items": ["sword", "bombs"],
+      "optional_items": ["boomerang", "shield", "red_potion"],
+      "recommended_hearts": 5,
+      "intro_cutscene_skip_flags": ["ph_intro_cyclok_seen"],
+      "victory_condition": {
+        "kind": "boss_hp_zero",
+        "flag_key": "ph_boss_cyclok_defeated",
+        "target_phase": 1
+      },
+      "arena_reset_state": {
+        "reset_entities": true,
+        "refill_arena_ammo": true,
+        "companion_state": "none",
+        "vehicle_mode": "foot",
+        "notes": "Reset wind updraft geysers and refill bomb bag."
+      }
+    },
+    {
+      "boss_id": "ph_crayk",
+      "name": "Crayk",
+      "dungeon": "Temple of Courage",
+      "game": "ph",
+      "order": 3,
+      "warp_request": {
+        "scene": "boss_crayk",
+        "room": 0,
+        "entrance": 0,
+        "sandbox_snapshot": "ph_boss_03_crayk.state"
+      },
+      "required_items": ["sword", "bow"],
+      "optional_items": ["bombs", "shield", "red_potion"],
+      "recommended_hearts": 6,
+      "intro_cutscene_skip_flags": ["ph_intro_crayk_seen"],
+      "victory_condition": {
+        "kind": "boss_hp_zero",
+        "flag_key": "ph_boss_crayk_defeated",
+        "target_phase": 1
+      },
+      "arena_reset_state": {
+        "reset_entities": true,
+        "refill_arena_ammo": true,
+        "companion_state": "none",
+        "vehicle_mode": "foot",
+        "notes": "Restore Crayk stealth timer, shell armor, and arrow supply."
+      }
+    },
+    {
+      "boss_id": "ph_cubus_sisters",
+      "name": "Diabolical Cubus Sisters",
+      "dungeon": "Ghost Ship",
+      "game": "ph",
+      "order": 4,
+      "warp_request": {
+        "scene": "boss_cubus_sisters",
+        "room": 0,
+        "entrance": 0,
+        "sandbox_snapshot": "ph_boss_04_cubus_sisters.state"
+      },
+      "required_items": ["sword"],
+      "optional_items": ["shield", "red_potion"],
+      "recommended_hearts": 7,
+      "intro_cutscene_skip_flags": ["ph_intro_cubus_seen"],
+      "victory_condition": {
+        "kind": "death_flag",
+        "flag_key": "ph_boss_cubus_defeated",
+        "target_phase": 1
+      },
+      "arena_reset_state": {
+        "reset_entities": true,
+        "refill_arena_ammo": false,
+        "companion_state": "none",
+        "vehicle_mode": "foot",
+        "notes": "Reset all four sister entities and clear active energy orbs."
+      }
+    },
+    {
+      "boss_id": "ph_dongorongo",
+      "name": "Dongorongo",
+      "dungeon": "Goron Temple",
+      "game": "ph",
+      "order": 5,
+      "warp_request": {
+        "scene": "boss_dongorongo",
+        "room": 0,
+        "entrance": 0,
+        "sandbox_snapshot": "ph_boss_05_dongorongo.state"
+      },
+      "required_items": ["sword", "bombchus", "companion_gongoron"],
+      "optional_items": ["bombs", "bow", "shield", "red_potion"],
+      "recommended_hearts": 8,
+      "intro_cutscene_skip_flags": ["ph_intro_dongorongo_seen"],
+      "victory_condition": {
+        "kind": "boss_hp_zero",
+        "flag_key": "ph_boss_dongorongo_defeated",
+        "target_phase": 2
+      },
+      "arena_reset_state": {
+        "reset_entities": true,
+        "refill_arena_ammo": true,
+        "companion_state": "gongoron_active",
+        "vehicle_mode": "foot",
+        "notes": "Restore Gongoron companion spawn across the chasm and reset bombchu supply."
+      }
+    },
+    {
+      "boss_id": "ph_gleeok",
+      "name": "Gleeok",
+      "dungeon": "Temple of Ice",
+      "game": "ph",
+      "order": 6,
+      "warp_request": {
+        "scene": "boss_gleeok",
+        "room": 0,
+        "entrance": 0,
+        "sandbox_snapshot": "ph_boss_06_gleeok.state"
+      },
+      "required_items": ["sword", "grappling_hook"],
+      "optional_items": ["bow", "bombs", "shield", "red_potion"],
+      "recommended_hearts": 9,
+      "intro_cutscene_skip_flags": ["ph_intro_gleeok_seen"],
+      "victory_condition": {
+        "kind": "boss_hp_zero",
+        "flag_key": "ph_boss_gleeok_defeated",
+        "target_phase": 2
+      },
+      "arena_reset_state": {
+        "reset_entities": true,
+        "refill_arena_ammo": true,
+        "companion_state": "none",
+        "vehicle_mode": "foot",
+        "notes": "Restore all four grapple posts and reset ice/fire head masks."
+      }
+    },
+    {
+      "boss_id": "ph_eox",
+      "name": "Eox",
+      "dungeon": "Mutoh's Temple",
+      "game": "ph",
+      "order": 7,
+      "warp_request": {
+        "scene": "boss_eox",
+        "room": 0,
+        "entrance": 0,
+        "sandbox_snapshot": "ph_boss_07_eox.state"
+      },
+      "required_items": ["sword", "hammer"],
+      "optional_items": ["bow", "bombs", "shield", "red_potion"],
+      "recommended_hearts": 10,
+      "intro_cutscene_skip_flags": ["ph_intro_eox_seen"],
+      "victory_condition": {
+        "kind": "heart_container_spawn",
+        "flag_key": "ph_boss_eox_defeated",
+        "target_phase": 2
+      },
+      "arena_reset_state": {
+        "reset_entities": true,
+        "refill_arena_ammo": true,
+        "companion_state": "none",
+        "vehicle_mode": "foot",
+        "notes": "Reset all bounce pads and Eox armor weak-point pegs."
+      }
+    },
+    {
+      "boss_id": "ph_bellum_phase1",
+      "name": "Bellum Phase 1",
+      "dungeon": "Temple of the Ocean King",
+      "game": "ph",
+      "order": 8,
+      "warp_request": {
+        "scene": "boss_bellum_p1",
+        "room": 0,
+        "entrance": 0,
+        "sandbox_snapshot": "ph_boss_08_bellum_p1.state"
+      },
+      "required_items": ["phantom_sword", "grappling_hook", "bow", "phantom_sphere"],
+      "optional_items": ["bombs", "bombchus", "hammer", "shield", "red_potion"],
+      "recommended_hearts": 12,
+      "intro_cutscene_skip_flags": ["ph_intro_bellum_p1_seen"],
+      "victory_condition": {
+        "kind": "phase_transition",
+        "flag_key": "ph_boss_bellum_p1_cleared",
+        "target_phase": 2
+      },
+      "arena_reset_state": {
+        "reset_entities": true,
+        "refill_arena_ammo": true,
+        "companion_state": "none",
+        "vehicle_mode": "foot",
+        "notes": "Refill Phantom Hourglass sand, reset Bellum tentacles and Phantom Sphere charge."
+      }
+    },
+    {
+      "boss_id": "ph_bellum_ghost_ship",
+      "name": "Bellum Ghost Ship Cannon Battle",
+      "dungeon": "SS Linebeck vs Ghost Ship",
+      "game": "ph",
+      "order": 9,
+      "warp_request": {
+        "scene": "boss_bellum_ship",
+        "room": 0,
+        "entrance": 0,
+        "sandbox_snapshot": "ph_boss_09_bellum_ship.state"
+      },
+      "required_items": ["ship_cannon", "ship_hp"],
+      "optional_items": ["salvage_arm"],
+      "recommended_hearts": 12,
+      "intro_cutscene_skip_flags": ["ph_intro_bellum_ship_seen"],
+      "victory_condition": {
+        "kind": "phase_transition",
+        "flag_key": "ph_boss_bellum_ship_cleared",
+        "target_phase": 1
+      },
+      "arena_reset_state": {
+        "reset_entities": true,
+        "refill_arena_ammo": true,
+        "companion_state": "none",
+        "vehicle_mode": "ship_cannon",
+        "notes": "Restore SS Linebeck HP to full and reset Ghost Ship eye targets."
+      }
+    },
+    {
+      "boss_id": "ph_bellumbeck",
+      "name": "Bellumbeck",
+      "dungeon": "Final Battle",
+      "game": "ph",
+      "order": 10,
+      "warp_request": {
+        "scene": "boss_bellumbeck",
+        "room": 0,
+        "entrance": 0,
+        "sandbox_snapshot": "ph_boss_10_bellumbeck.state"
+      },
+      "required_items": ["phantom_sword", "phantom_sphere"],
+      "optional_items": ["shield", "red_potion"],
+      "recommended_hearts": 12,
+      "intro_cutscene_skip_flags": ["ph_intro_bellumbeck_seen"],
+      "victory_condition": {
+        "kind": "death_flag",
+        "flag_key": "ph_boss_bellumbeck_defeated",
+        "target_phase": 2
+      },
+      "arena_reset_state": {
+        "reset_entities": true,
+        "refill_arena_ammo": true,
+        "companion_state": "ciela_sphere",
+        "vehicle_mode": "foot",
+        "notes": "Restore Ciela Phantom Sphere charge and reset Bellumbeck armor state."
+      }
+    }
+  ]
+}

@@ -1,0 +1,210 @@
+{
+  "schema_version": 1,
+  "game": "st",
+  "title": "Spirit Tracks Boss Gauntlet",
+  "bosses": [
+    {
+      "boss_id": "st_stagnox",
+      "name": "Stagnox",
+      "dungeon": "Forest Temple",
+      "game": "st",
+      "order": 1,
+      "warp_request": {
+        "scene": "boss_stagnox",
+        "room": 0,
+        "entrance": 0,
+        "sandbox_snapshot": "st_boss_01_stagnox.state"
+      },
+      "required_items": ["sword", "whirlwind"],
+      "optional_items": ["shield", "red_potion"],
+      "recommended_hearts": 4,
+      "intro_cutscene_skip_flags": ["st_intro_stagnox_seen"],
+      "victory_condition": {
+        "kind": "boss_hp_zero",
+        "flag_key": "st_boss_stagnox_defeated",
+        "target_phase": 1
+      },
+      "arena_reset_state": {
+        "reset_entities": true,
+        "refill_arena_ammo": false,
+        "companion_state": "none",
+        "vehicle_mode": "foot",
+        "notes": "Reset Stagnox poison cloud state and clear spawned Blastworms."
+      }
+    },
+    {
+      "boss_id": "st_fraaz",
+      "name": "Fraaz",
+      "dungeon": "Snow Temple",
+      "game": "st",
+      "order": 2,
+      "warp_request": {
+        "scene": "boss_fraaz",
+        "room": 0,
+        "entrance": 0,
+        "sandbox_snapshot": "st_boss_02_fraaz.state"
+      },
+      "required_items": ["sword", "boomerang"],
+      "optional_items": ["whirlwind", "shield", "red_potion"],
+      "recommended_hearts": 5,
+      "intro_cutscene_skip_flags": ["st_intro_fraaz_seen"],
+      "victory_condition": {
+        "kind": "boss_hp_zero",
+        "flag_key": "st_boss_fraaz_defeated",
+        "target_phase": 2
+      },
+      "arena_reset_state": {
+        "reset_entities": true,
+        "refill_arena_ammo": false,
+        "companion_state": "none",
+        "vehicle_mode": "foot",
+        "notes": "Restore fire and ice braziers and reset Fraaz split form."
+      }
+    },
+    {
+      "boss_id": "st_phytops",
+      "name": "Phytops",
+      "dungeon": "Ocean Temple",
+      "game": "st",
+      "order": 3,
+      "warp_request": {
+        "scene": "boss_phytops",
+        "room": 0,
+        "entrance": 0,
+        "sandbox_snapshot": "st_boss_03_phytops.state"
+      },
+      "required_items": ["sword", "whip"],
+      "optional_items": ["boomerang", "shield", "red_potion"],
+      "recommended_hearts": 6,
+      "intro_cutscene_skip_flags": ["st_intro_phytops_seen"],
+      "victory_condition": {
+        "kind": "boss_hp_zero",
+        "flag_key": "st_boss_phytops_defeated",
+        "target_phase": 2
+      },
+      "arena_reset_state": {
+        "reset_entities": true,
+        "refill_arena_ammo": false,
+        "companion_state": "none",
+        "vehicle_mode": "foot",
+        "notes": "Restore arena grapple hooks and reset Phytops thorn tentacles."
+      }
+    },
+    {
+      "boss_id": "st_cragma",
+      "name": "Cragma",
+      "dungeon": "Fire Temple",
+      "game": "st",
+      "order": 4,
+      "warp_request": {
+        "scene": "boss_cragma",
+        "room": 0,
+        "entrance": 0,
+        "sandbox_snapshot": "st_boss_04_cragma.state"
+      },
+      "required_items": ["sword", "bow"],
+      "optional_items": ["bombs", "shield", "red_potion"],
+      "recommended_hearts": 8,
+      "intro_cutscene_skip_flags": ["st_intro_cragma_seen"],
+      "victory_condition": {
+        "kind": "heart_container_spawn",
+        "flag_key": "st_boss_cragma_defeated",
+        "target_phase": 2
+      },
+      "arena_reset_state": {
+        "reset_entities": true,
+        "refill_arena_ammo": true,
+        "companion_state": "none",
+        "vehicle_mode": "foot",
+        "notes": "Reset minecart track position, arrow supply, and Cragma crystal eyes."
+      }
+    },
+    {
+      "boss_id": "st_skeldritch",
+      "name": "Skeldritch",
+      "dungeon": "Sand Temple",
+      "game": "st",
+      "order": 5,
+      "warp_request": {
+        "scene": "boss_skeldritch",
+        "room": 0,
+        "entrance": 0,
+        "sandbox_snapshot": "st_boss_05_skeldritch.state"
+      },
+      "required_items": ["sword", "sand_wand"],
+      "optional_items": ["bow", "bombs", "shield", "red_potion"],
+      "recommended_hearts": 9,
+      "intro_cutscene_skip_flags": ["st_intro_skeldritch_seen"],
+      "victory_condition": {
+        "kind": "boss_hp_zero",
+        "flag_key": "st_boss_skeldritch_defeated",
+        "target_phase": 2
+      },
+      "arena_reset_state": {
+        "reset_entities": true,
+        "refill_arena_ammo": true,
+        "companion_state": "none",
+        "vehicle_mode": "foot",
+        "notes": "Restore boulder pedestals and sand floor heightmap."
+      }
+    },
+    {
+      "boss_id": "st_demon_train",
+      "name": "Demon Train",
+      "dungeon": "Dark Realm",
+      "game": "st",
+      "order": 6,
+      "warp_request": {
+        "scene": "boss_demon_train",
+        "room": 0,
+        "entrance": 0,
+        "sandbox_snapshot": "st_boss_06_demon_train.state"
+      },
+      "required_items": ["train_cannon"],
+      "optional_items": [],
+      "recommended_hearts": 10,
+      "intro_cutscene_skip_flags": ["st_intro_demon_train_seen"],
+      "victory_condition": {
+        "kind": "phase_transition",
+        "flag_key": "st_boss_demon_train_cleared",
+        "target_phase": 2
+      },
+      "arena_reset_state": {
+        "reset_entities": true,
+        "refill_arena_ammo": true,
+        "companion_state": "none",
+        "vehicle_mode": "spirit_train_cannon",
+        "notes": "Restore Spirit Train HP, reset track switches, and re-arm laser cars."
+      }
+    },
+    {
+      "boss_id": "st_malladus_final",
+      "name": "Cole & Malladus / Malladus Final",
+      "dungeon": "Dark Realm",
+      "game": "st",
+      "order": 7,
+      "warp_request": {
+        "scene": "boss_malladus_final",
+        "room": 0,
+        "entrance": 0,
+        "sandbox_snapshot": "st_boss_07_malladus_final.state"
+      },
+      "required_items": ["lokomo_sword", "bow_of_light", "companion_phantom_zelda", "spirit_flute"],
+      "optional_items": ["shield", "red_potion"],
+      "recommended_hearts": 12,
+      "intro_cutscene_skip_flags": ["st_intro_malladus_seen"],
+      "victory_condition": {
+        "kind": "death_flag",
+        "flag_key": "st_boss_malladus_defeated",
+        "target_phase": 3
+      },
+      "arena_reset_state": {
+        "reset_entities": true,
+        "refill_arena_ammo": true,
+        "companion_state": "phantom_zelda_active",
+        "vehicle_mode": "foot",
+        "notes": "Restore Phantom Zelda companion state, Spirit Flute duet trigger, and Bow of Light charge."
+      }
+    }
+  ]
+}
