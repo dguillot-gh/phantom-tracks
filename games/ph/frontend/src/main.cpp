@@ -2753,7 +2753,7 @@ public:
         adv_scene_.at_sea = at_sea;
         const int course = ph::warp::current_course();
         adv_scene_.place = at_sea ? std::string("The Great Sea") : course >= 0 ? std::string(ph::warp::course_label(course)) : "";
-        adv_.set_travel(ph::temple::choosing() ? ph::temple::travel_view() : ntr::travel::view(travel_));
+        adv_.set_travel(ph::temple::in_temple() ? ph::temple::travel_view() : ntr::travel::view(travel_));
         adv_.open(tab);
         s_.adventure_open = true;
         ntr::pad::overlay_open = true;

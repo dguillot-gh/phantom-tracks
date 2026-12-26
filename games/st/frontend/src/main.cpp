@@ -110,6 +110,7 @@
 #define ST_DATA_NAME "SpiritTracks"
 #endif
 #include "st_fast_travel.hpp"
+#include "st_tower.hpp"
 #include "st_stick.hpp"
 #include "st_freecam.hpp"
 #include "st_hooks.hpp"
@@ -2583,7 +2584,7 @@ public:
         const int course = st::warp::current_course();
         showcase_scene_.place = on_train ? std::string("Spirit Train")
                                          : (course >= 0 ? std::string(st::warp::course_label(course)) : "");
-        showcase_.set_travel(ntr::travel::view(travel_));
+        showcase_.set_travel(st::tower::inside(course) ? st::tower::travel_view(st::tower::lifts(peek), course) : ntr::travel::view(travel_));
         showcase_.open(tab);
         s_.adventure_open = true;
         ntr::pad::overlay_open = true;
@@ -2684,7 +2685,11 @@ public:
             case sc::Action::OpenSave: ask_save(showcase_from_bar_); break;
             case sc::Action::AskQuit: ask_save(false, true); break;
             case sc::Action::DrinkPotion: drink_potion(potion_slot, showcase_inv_.hearts >= showcase_inv_.max_hearts, showcase_from_bar_); break;
-            case sc::Action::Travel: travel_.StartWarp(destination); break;
+            case sc::Action::Travel:
+                if (const int scene = st::warp::current_course(); st::tower::inside(scene))
+                    st::tower::go(st::tower::lifts([this](uint32_t a) { return rt_->peek32(a); }), scene, destination);
+                else travel_.StartWarp(destination);
+                break;
             case sc::Action::OpenCollection: button = st::menus::kCollection; break;
             case sc::Action::OpenMap: button = st::menus::kMap; break;
             case sc::Action::OpenRailMap: button = st::menus::kRailMap; break;

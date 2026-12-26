@@ -70,6 +70,7 @@ inline ntr::travel::View floor_view(const std::vector<int>& choices, int selecte
 }
 // In the hall, with a floor past B1 reached: the tab shows them, and choose() takes a place's id.
 bool choosing();
+bool in_temple();  // in the hall or on a floor: the Fast Travel tab shows the floors, chosen in the hall only
 ntr::travel::View travel_view();
 void choose(int map);
 

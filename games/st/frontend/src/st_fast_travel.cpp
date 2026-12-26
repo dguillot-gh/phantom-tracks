@@ -95,7 +95,7 @@ bool GateTravel::in_tunnel() const {
 }
 
 const char* GateTravel::WhyNot() const {
-    if (!now_.driving) return "Available while driving the train.";
+    if (!now_.driving) return "From your train, out on the rails.";
     if (realm_of(now_.scene) < 0 || !now_.free || !on_the_rails() || IsWarpInProgress()) return "Not available right now.";
     if (in_tunnel()) return "Drive out of the tunnel first.";
     for (int i = 0; i < kGates; i++)

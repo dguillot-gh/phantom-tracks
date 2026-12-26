@@ -478,7 +478,8 @@ void draw_travel(const Painter& P, const Menu& m) {
     const tr::View& v = m.travel();
     P.sand_frame(16, 36, 624, 320);
     for (int p = 0; p < tr::kPanels; p++) {
-        const tr::Box b = tr::panel_box(p);
+        const tr::Box b = tr::panel_box(v, p);
+        if (!b.w) continue;
         P.panel(float(b.x), float(b.y), float(b.x + b.w), float(b.y + b.h));
         P.text(float(b.x + 14), float(b.y + tr::kTitleY), tr::panel_title(v, p), kGold);
     }

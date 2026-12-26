@@ -83,7 +83,7 @@ bool FrogTravel::CanFastTravelNow() const { return !*WhyNot(); }
 const char* FrogTravel::WhyNot() const {
     const ph::adventure::Inventory inv = ph::adventure::read(peek_);
     if (!inv.valid || !inv.has(ph::adventure::kCycloneSlate)) return "Requires the Cyclone Slate.";
-    if (!now_.sailing) return now_.battle ? "Not available during this battle." : "Available while sailing.";
+    if (!now_.sailing) return now_.battle ? "Not available during this battle." : "From your ship, out at sea.";
     if (!now_.free || IsWarpInProgress()) return "Not available right now.";
     return "";
 }

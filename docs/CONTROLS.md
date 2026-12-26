@@ -263,8 +263,11 @@ D-pad, the stick or a tap, and press A (or tap it again). The others show as ???
 
 It is the game's own warp, and your buttons, keys and touches wait until you arrive. If the train's Menu bar is open
 when you choose a gate, it closes first.
-In the Entry Hall of the Temple of the Ocean King the tab shows the temple's floors instead (Phantom Hourglass).
-When it cannot be used, the tab says why.
+
+The tab shows what fits the place you are in. In the Temple of the Ocean King it shows the temple's floors, chosen in
+the Entry Hall. In the Tower of Spirits it shows the doors of the stairwell you have reached (Floors 1, 4, 8, 13 and
+18), and takes Link to the one you pick, from the stairwell or the Tower's entrance. Anywhere else on foot it shows the
+ship's or the train's places in grey, with a line that says where you can use them.
 
 ## Phantom Hourglass: Gongoron
 

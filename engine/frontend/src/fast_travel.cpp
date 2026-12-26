@@ -15,7 +15,12 @@ View view(const IFastTravelAdapter& game) {
     return v;
 }
 
-Box panel_box(int panel) { return {panel % 2 ? 324 : 28, panel / 2 ? 171 : 44, 288, 123}; }
+Box panel_box(const View& v, int panel) {
+    const int last = v.places.empty() ? -1 : panel_of(v, int(v.places.size()) - 1);
+    if (last == 0) return panel ? Box{} : Box{176, 107, 288, 123};
+    if (last > 0 && panel > last) return {};
+    return {panel % 2 ? 324 : 28, panel / 2 ? 171 : 44, 288, 123};
+}
 
 namespace {
 // The place's panel, and how many of its region come before it.
@@ -45,7 +50,7 @@ const char* panel_title(const View& v, int panel) {
 Box row_box(const View& v, int row) {
     int panel = 0, line = 0;
     if (!find(v, row, panel, line)) return {};
-    const Box p = panel_box(panel);
+    const Box p = panel_box(v, panel);
     return {p.x + 10, p.y + 23 + line * 18, p.w - 20, 17};
 }
 

@@ -261,7 +261,8 @@ void draw_travel(const Painter& p, const Menu& m) {
     namespace tr = ntr::travel;
     const tr::View& v = m.travel();
     for (int i = 0; i < tr::kPanels; i++) {
-        const tr::Box b = tr::panel_box(i);
+        const tr::Box b = tr::panel_box(v, i);
+        if (!b.w) continue;
         p.round(float(b.x), float(b.y), float(b.w), float(b.h), 6, kParchmentIn);
         p.round(float(b.x), float(b.y), float(b.w), float(b.h), 6, kBorder, 1.5f);
         p.text(float(b.x + 14), float(b.y + tr::kTitleY), 12, tr::panel_title(v, i), kPlainInk);
@@ -271,7 +272,7 @@ void draw_travel(const Painter& p, const Menu& m) {
         const ntr::FastTravelDestination& d = v.places[size_t(i)];
         if (i == m.cursor()) p.round(float(b.x), float(b.y), float(b.w), float(b.h), 4, kRowOn);
         p.text(float(b.x + 8), float(b.y + b.h / 2), 10, d.unlocked ? d.name : "???", tr::usable(v, i) ? kPlainInk : kInkDim);
-        if (!d.unlocked) p.text(float(b.x + b.w - 8), float(b.y + b.h / 2), 9, "Not opened yet", kInkDim, 2);
+        if (!d.unlocked) p.text(float(b.x + b.w - 8), float(b.y + b.h / 2), 9, v.locked, kInkDim, 2);
     }
     p.text(320, float(tr::kLineY), 11, tr::line(v, m.cursor()), kPlainInk, 1);
 }
@@ -619,7 +620,8 @@ void art_travel(const ArtPainter& P, const Menu& m) {
     const tr::View& v = m.travel();
     P.cloth(16, 36, 624, 320);
     for (int p = 0; p < tr::kPanels; p++) {
-        const tr::Box b = tr::panel_box(p);
+        const tr::Box b = tr::panel_box(v, p);
+        if (!b.w) continue;
         P.panel(float(b.x), float(b.y), float(b.x + b.w), float(b.y + b.h));
         P.text(float(b.x + 14), float(b.y + tr::kTitleY), tr::panel_title(v, p), kGold);
     }
@@ -628,11 +630,11 @@ void art_travel(const ArtPainter& P, const Menu& m) {
         const ntr::FastTravelDestination& d = v.places[size_t(i)];
         const float y = float(b.y + b.h / 2);
         P.text(float(b.x + 10), y, d.unlocked ? d.name : "???", tr::usable(v, i) ? kCream : kDim);
-        if (!d.unlocked) P.text(float(b.x + b.w - 8), y, "Not opened yet", kDim, 2);
+        if (!d.unlocked) P.text(float(b.x + b.w - 8), y, v.locked, kDim, 2);
         if (i == m.cursor()) P.corners(Box{b.x, b.y, b.w, b.h}, 1);
     }
     P.text(320, float(tr::kLineY), tr::line(v, m.cursor()), kCream, 1);
-    if (tr::usable(v, m.cursor())) P.hints({{"A", "Travel"}, {"L R", "Tabs"}, {"B", "Close"}});
+    if (tr::usable(v, m.cursor())) P.hints({{"A", v.verb}, {"L R", "Tabs"}, {"B", "Close"}});
     else P.hints({{"L R", "Tabs"}, {"B", "Close"}});
 }
 
