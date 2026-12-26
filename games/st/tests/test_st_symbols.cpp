@@ -40,7 +40,11 @@ int main() {
     const auto book = [&](int ui) { return stamp::page([&](uint32_t a) { return ram.count(a) ? ram[a] : 0u; }, ui); };
     CHECK(book(12).open && book(12).x == 185 && book(12).y == 78);
     CHECK(!book(5).open);
-    ram[stamp::kPages[1] + 0x28] = 0;  // (stamped, or only looked at)
+    ram[stamp::kPages[0] + 0x28] = 0x01010000;  // (an older stamp on the left page: still the right one)
+    CHECK(book(12).open && book(12).x == 185);
+    ram[stamp::kPages[1] + 0x28] = 0x01010000;  // (stamped)
+    CHECK(!book(12).open);
+    ram[stamp::kPages[1] + 0x28] = 0;  // (no page there)
     CHECK(!book(12).open);
     if (!fails) std::puts("symbols: all checks passed");
     return fails != 0;
