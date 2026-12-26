@@ -341,7 +341,7 @@ private:
     std::string listen_note_;    // why the last button pressed for it was not taken
     // A vehicle action takes the DS button a pad button / key is; false (and a note) for one that is no DS button.
     // The shown vehicle page's buttons as they are now (the salvage arm's: the On foot map's until it has its own).
-    void turn_map_page(int by);  // the mapping page's chips, one on (LB / RB)
+    void turn_map_page(const View& view, int by);  // the mapping page's chips, one on (LB / RB)
     ntr::VehicleBinds shown_binds(const View& view) const;
     bool bind_action_pad(View& view, int pad);
     bool bind_action_key(View& view, int scancode);

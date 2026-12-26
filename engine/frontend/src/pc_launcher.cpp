@@ -2987,9 +2987,11 @@ bool Window::bind_action_key(View& view, int scancode) {
     return true;
 }
 
-void Window::turn_map_page(int by) {
+void Window::turn_map_page(const View& view, int by) {
     controls_mode_ = (controls_mode_ + by + kMapPages) % kMapPages;
-    focus_ = 1 + controls_mode_;  // (its chip: Back is the page's first stop, the chips after it)
+    const auto stops = layout(view);
+    for (size_t i = 0; i < stops.size(); i++)
+        if (stops[i].control_mode == controls_mode_) focus_ = int(i);  // (its chip)
     listening_ds_ = listening_extra_ = listening_action_ = -1;
 }
 
@@ -3498,7 +3500,7 @@ Action Window::run(View& view) {
                     continue;
                 }
                 if (page_ == 3 && view.vehicle_pages && (sc == SDL_SCANCODE_PAGEDOWN || sc == SDL_SCANCODE_PAGEUP))
-                    turn_map_page(sc == SDL_SCANCODE_PAGEDOWN ? 1 : -1);  // (as LB / RB)
+                    turn_map_page(view, sc == SDL_SCANCODE_PAGEDOWN ? 1 : -1);  // (as LB / RB)
                 else if (page_ == 1 && (sc == SDL_SCANCODE_PAGEDOWN || sc == SDL_SCANCODE_PAGEUP))
                     scroll_settings(view, scroll_y_ + (sc == SDL_SCANCODE_PAGEDOWN ? 220.0f : -220.0f), 0);
                 else if (page_ == 2 && (sc == SDL_SCANCODE_PAGEDOWN || sc == SDL_SCANCODE_PAGEUP))
@@ -3521,6 +3523,12 @@ Action Window::run(View& view) {
                 const bool from_mouse = !keys_;
                 keys_ = true;
                 const int pad_b = map_sdl_pad(static_cast<SDL_GamepadButton>(e.gbutton.button));
+                // The mapping page's On foot / Train / Boat / Salvage, round and round (a mouse used before or not).
+                if (page_ == 3 && view.vehicle_pages && listening_ds_ < 0 && listening_extra_ < 0 && listening_action_ < 0 &&
+                    (pad_b == ntr::kPadLeftShoulder || pad_b == ntr::kPadRightShoulder)) {
+                    turn_map_page(view, pad_b == ntr::kPadRightShoulder ? 1 : -1);
+                    continue;
+                }
                 // From the mouse to the controller: the controller's selection picks up where the mouse is, so A
                 // presses what looks selected (it used to press the page's first control: Back on Controller
                 // Mapping). With the mouse over nothing, the first press only shows the selection. (Home, a game's
@@ -3568,10 +3576,7 @@ Action Window::run(View& view) {
                     if (code >= 0) { const Action a = suite_key(view, code); if (a != Action::None) return a; }
                     continue;
                 }
-                if (page_ == 3 && view.vehicle_pages && (pad_b == ntr::kPadLeftShoulder || pad_b == ntr::kPadRightShoulder)) {
-                    // the mapping page's On foot / Train / Boat / Salvage, round and round
-                    turn_map_page(pad_b == ntr::kPadRightShoulder ? 1 : -1);
-                } else if (page_ == 1 && (pad_b == ntr::kPadLeftShoulder || pad_b == ntr::kPadRightShoulder))
+                if (page_ == 1 && (pad_b == ntr::kPadLeftShoulder || pad_b == ntr::kPadRightShoulder))
                     scroll_settings(view, scroll_y_ + (pad_b == ntr::kPadRightShoulder ? 220.0f : -220.0f), 0);
                 else if (page_ == 2 && (pad_b == ntr::kPadLeftShoulder || pad_b == ntr::kPadRightShoulder))
                     scroll_y_ = std::clamp(scroll_y_ + (pad_b == ntr::kPadRightShoulder ? 220.0f : -220.0f),
