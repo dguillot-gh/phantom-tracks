@@ -847,7 +847,7 @@ struct Shared {
     std::atomic<bool> fast_forward{false};
     std::atomic<bool> blow{false};  // the player's "blow into the mic" input is held
     std::atomic<bool> blow_sample{false};
-    std::atomic<bool> blow_pressed{false};  // R3 or M went down: a press shorter than a frame is not lost
+    std::atomic<bool> blow_pressed{false};  // the blow button or key went down: a press shorter than a frame is not lost
     std::atomic<bool> shout{false};  // the player's "shout into the mic" input is held (not a blow)
     std::atomic<bool> stick_on{false};       // the analog stick moves Link (st_stick.hpp)
     std::atomic<int> stick_x{0}, stick_y{0};  // where it is, -1000..1000 (y down)
@@ -6498,8 +6498,7 @@ int main(int argc, char** argv) {
                         break;
                     }
 #endif
-                    if (b == SDL_GAMEPAD_BUTTON_RIGHT_STICK && !menu_open && !testing &&
-                        !(event_pad && SDL_GetGamepadButton(event_pad, SDL_GAMEPAD_BUTTON_LEFT_STICK)))
+                    if (b == play.blow_pad && !menu_open && !testing && !ntr::pad_down(event_pad, play.swap_pad))
                         shared.blow_pressed = true;  // (L3 + R3 is a shout, not a blow)
                     if (const uint32_t v = on_train ? ntr::vehicle_pad_bits(settings.train_binds, ntr::VehicleSet::Train, b) : 0)
                         train_tap |= v, train_tap_until = SDL_GetTicks() + 50;
@@ -6651,7 +6650,7 @@ int main(int argc, char** argv) {
                         train_tap |= v, train_tap_until = SDL_GetTicks() + 50;
                     if (!(on_train && ntr::vehicle_key_bits(settings.train_binds, ntr::VehicleSet::Train, k)))
                         shared.pressed |= key_bits & ~uint32_t(ntr::KeySelect), key_chord.press(key_bits & ~uint32_t(ntr::KeyStart));  // (on the train: the train's)
-                    if (settings.buttons.blow_key > 0 && int(k) == settings.buttons.blow_key && !menu_open) shared.blow_pressed = true;
+                    if (play.blow_key > 0 && int(k) == play.blow_key && !menu_open) shared.blow_pressed = true;
                     if ((key_bits & ntr::KeyStart) && !menu_open && !settings.start_hold) menu_tap = 6;  // (keyboard Start: Menu too)
                     // The Lid key: a tap closes and opens the DS (a tap shorter than a frame would be lost to the
                     // held-key check below); held longer, it stays shut until let go.
