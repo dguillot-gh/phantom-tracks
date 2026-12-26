@@ -54,6 +54,16 @@ public class MenuRowsTest {
         return out;
     }
 
+    /** Auto Puzzle Solve starts the same on the phone as on the PC (setting_defaults.hpp). */
+    @Test
+    public void autoPuzzlesDefaultAsOnThePc() throws IOException {
+        final String src = new String(Files.readAllBytes(repoFile("engine/frontend/src/setting_defaults.hpp").toPath()),
+                StandardCharsets.UTF_8);
+        final Matcher m = Pattern.compile("kAutoPuzzlesDefault = (true|false);").matcher(src);
+        assertTrue("the PC's default", m.find());
+        assertEquals(Boolean.parseBoolean(m.group(1)), MenuRows.AUTO_PUZZLES_DEFAULT);
+    }
+
     private static int tabIndex(String name) {
         for (int i = 0; i < MenuRows.TABS.length; i++)
             if (MenuRows.TABS[i].equals(name)) return i;

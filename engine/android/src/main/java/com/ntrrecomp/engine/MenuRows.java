@@ -15,7 +15,7 @@ final class MenuRows {
     private MenuRows() { }
 
     /** Auto Puzzle Solve, on or off by default (as engine/frontend/src/setting_defaults.hpp). */
-    static final boolean AUTO_PUZZLES_DEFAULT = true;
+    static final boolean AUTO_PUZZLES_DEFAULT = false;
 
     // The tabs, in the order shown (L / R), as on PC. DEV only for a developer.
     static final String[] TABS = {"GAME", "DISPLAY", "GRAPHICS", "CONTROLS", "ACCESSIBILITY", "STATES", "TROPHIES", "DEV",
