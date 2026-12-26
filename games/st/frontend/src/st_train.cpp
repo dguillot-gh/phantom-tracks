@@ -38,17 +38,31 @@ Readback read(const Addresses& a, const std::function<uint32_t(uint32_t)>& peek)
     return r;
 }
 
-int controls_side(const std::vector<ntr::ObjRect>& objs) {
-    float left = 0, right = 0;
+namespace {
+// How much of the lever's band the sprites cover at each edge.
+void lever_area(const std::vector<ntr::ObjRect>& objs, float& left, float& right) {
+    left = right = 0;
     for (const auto& o : objs) {
         const float y0 = std::max(o.y0, 64.0f), y1 = std::min(o.y1, 160.0f);
         if (y1 <= y0) continue;
         if (o.x1 <= 64) left += (o.x1 - o.x0) * (y1 - y0);
         else if (o.x0 >= 192) right += (o.x1 - o.x0) * (y1 - y0);
     }
+}
+}  // namespace
+
+int controls_side(const std::vector<ntr::ObjRect>& objs) {
+    float left = 0, right = 0;
+    lever_area(objs, left, right);
     if (left > 400 && left > right * 2) return -1;
     if (right > 400 && right > left * 2) return 1;
     return 0;
+}
+
+bool lever_shown(const std::vector<ntr::ObjRect>& objs, bool left_handed) {
+    float left = 0, right = 0;
+    lever_area(objs, left, right);
+    return (left_handed ? left : right) > 400;
 }
 
 namespace {

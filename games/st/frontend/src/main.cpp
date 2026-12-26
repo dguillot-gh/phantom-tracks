@@ -2076,6 +2076,9 @@ public:
                         std::fprintf(stderr, "pad: train controls %s (frame %llu)\n", left ? "left" : "right", (unsigned long long)f);
                     train_.options().left_handed = left;
                 }
+                // (the names beside the controls go with them; a frame or two without its sprites is nothing)
+                if (st::train::lever_shown(objs, train_.options().left_handed)) train_lever_frames_ = 8;
+                else if (train_lever_frames_ > 0) train_lever_frames_--;
             }
             ntr::TouchPoint look;
             train_.step(in, rb, seq_, look);
@@ -3679,7 +3682,7 @@ private:
                                                   single && single_.scene == ntr::SingleScene::Field ? -0.035f : 0.0f);
             }
             const int train_extra = layer_wide(1) ? extra : 0;
-            if (view.vehicle_hints && train_hints_ && !flute_single) {  // (the buttons' names beside the train's own controls)
+            if (view.vehicle_hints && train_hints_ && train_lever_frames_ > 0 && !flute_single) {  // (the buttons' names beside the train's own controls)
                 const float px = v.bottom.h / 192.0f;
                 const ntr::Rect keep[3] = {
                     single ? (single_.mini_shown ? single_.mini : ntr::Rect{})
@@ -4217,6 +4220,7 @@ private:
     ntr::VehicleHud train_hud_;     // ...what they show (the touch rail lights the gear)
     bool on_train_ = false;         // the train's controls ran last frame
     bool train_switch_known_ = false, train_switch_shown_ = false;  // the rail switch's handle, as last read
+    int train_lever_frames_ = 0;  // above 0 while the lever is on the picture (st_train.hpp, lever_shown)
     bool train_hints_ = false;  // the train's controls are up and its own: their buttons' names are drawn
     int train_gone_ = 0;            // frames off the train (a flicker does not reset it)
     uint32_t train_choice_keys_ = 0;  // the lever's Up / Down held for the choice selector last frame (on the train)
