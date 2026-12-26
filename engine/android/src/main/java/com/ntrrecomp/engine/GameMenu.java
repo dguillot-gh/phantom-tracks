@@ -1448,6 +1448,7 @@ final class GameMenu {
             prefs.edit().putInt("puzzle_solve", i).apply();
             NativeInput.nativeSetPuzzleSolve(i);
         });
+        final boolean eur = LauncherLook.isEuropeRom(gameFilesDir(), cfg.romRelPath, cfg.europeGameCode);
         if (st && eur) puzzles.disable("USA release only.");
         if (ph) {
             toggleRow(list, "ship.fishing_assist", null, prefs.getBoolean("fishing_assist", false), on -> {
