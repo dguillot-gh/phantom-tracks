@@ -395,6 +395,23 @@ void choices() {
     s.buttons = ntr::xbox_button_map();
     CHECK(choose_row(kRowPadLayout, 0, s) == MenuResult::Changed && s.buttons.pad == ntr::nintendo_button_map().pad);
     CHECK(choose_row(kRowPadLayout, 2, s) == MenuResult::None);
+    {  // The screen swap and the blow: rows of the Gamepad buttons page, bound by a controller's button alone.
+        MenuState d = s;
+        const std::vector<MenuRow> pads = build_rows(d, MenuTab::Controls, MenuPage::PadButtons);
+        CHECK(pads.size() == size_t(ntr::kPadSlots));
+        const MenuRow* swap = row_of(pads, kRowPadBind0 + ntr::kSlotSwap);
+        CHECK(swap && swap->value == "L3" && pads.back().value == "R3");
+        Menu menu;
+        menu.open = true, menu.tab = int(MenuTab::Controls), menu.page = MenuPage::PadButtons;
+        menu.capture = ntr::menu_detail::capture_of(kRowPadBind0 + ntr::kSlotBlow);
+        CHECK(menu.capture > kDsButtons + 2);  // (not Blow, the lid or the Zelda key of the keys page)
+        CHECK(row_of(build_rows(d, MenuTab::Controls, MenuPage::PadButtons, menu.capture), kRowPadBindLast)->value == "Press a button...");
+        CHECK(menu.bind_input(-1, SDL_SCANCODE_P, d) == MenuResult::None && menu.bind_input(ntr::kPadLeftTrigger, 0, d) == MenuResult::None);
+        CHECK(menu.bind_input(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, 0, d) == MenuResult::Changed && menu.capture == -1);
+        CHECK(d.buttons.blow_pad == ntr::kPadLeftShoulder && d.buttons.pad[ntr::kDsL] == ntr::kPadRightStick);
+        CHECK(row_of(build_rows(d, MenuTab::Controls, MenuPage::Main), kRowPadLayout)->chosen == 2);
+        CHECK(choose_row(kRowPadLayout, 0, d) == MenuResult::Changed && d.buttons.blow_pad == ntr::kPadRightStick);
+    }
     ntr::apply_wasd_keys(s.buttons);
     CHECK(choose_row(kRowKeyReset, 0, s) == MenuResult::Changed);
     {
@@ -795,7 +812,7 @@ void input() {
     keys(m, s, {SDL_SCANCODE_RETURN});
     CHECK(m.capture == first);
     CHECK(keys(m, s, {SDL_SCANCODE_DOWN}) == MenuResult::None && m.capture == first);  // (waiting: keys do nothing)
-    CHECK(m.bind_input(SDL_GAMEPAD_BUTTON_LEFT_STICK, 0, s) == MenuResult::None && m.capture == first);  // (reserved)
+    CHECK(m.bind_input(SDL_GAMEPAD_BUTTON_GUIDE, 0, s) == MenuResult::None && m.capture == first);  // (reserved)
     CHECK(m.bind_input(SDL_GAMEPAD_BUTTON_NORTH, 0, s) == MenuResult::Changed && m.capture == -1);
     CHECK(s.buttons.pad[size_t(first)] == SDL_GAMEPAD_BUTTON_NORTH);
     keys(m, s, {SDL_SCANCODE_RETURN});
