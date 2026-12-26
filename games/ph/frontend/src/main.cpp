@@ -118,6 +118,7 @@
 #include "ph_mapobj.hpp"
 #include "ph_prompt.hpp"
 #include "ph_clock.hpp"
+#include "ph_chart_rub.hpp"
 #include "ph_crest.hpp"
 #include "ph_temple.hpp"
 #include "ph_warp.hpp"  // (the Android menu's warp rows)
@@ -860,6 +861,7 @@ struct Shared {
     std::atomic<uint32_t> held_buttons{0};  // held, but the buttons alone: no left stick read as the D-pad
     std::atomic<uint32_t> pressed{0};  // went down since the game thread last took them (taps shorter than a frame)
     std::atomic<bool> touching{false};
+    std::atomic<bool> stylus_used{false};  // a finger or the mouse was used last, no button (last_input.hpp)
     std::atomic<int> touch_x{0}, touch_y{0};
     std::atomic<float> refresh_hz{0};  // the monitor the window is on (the main thread asks; 0: not known)
     std::atomic<bool> window_focus{false};  // the window has the player's input (as often)
@@ -1241,6 +1243,21 @@ public:
             rub_keys_ = down;
             if (prompt) held &= ~kRubKeys, pressed &= ~kRubKeys;
             if (rub_touch_.on) touching = true, tx = rub_touch_.x, ty = rub_touch_.y;  // (DS pixels)
+        }
+        // The first sea chart, rubbed until the Isle of Ember's mark appears: done for the player unless a finger or the
+        // mouse does it (ph_chart_rub.hpp).
+        bool chart_rubbing = false;
+        {
+            const ph::chart_rub::Seen chart = ph::chart_rub::read([this](uint32_t a) { return rt_->peek32(a); });
+            // (a scripted run: its last touch or button)
+            if (!live && (touching || held)) script_stylus_ = touching;
+            const bool hand = touching || (live ? s_.stylus_used.load() : script_stylus_);
+            const ntr::TouchPoint t = seq_busy ? ntr::TouchPoint{} : chart_rub_.step(chart, hand);
+            if (chart.rubbing != chart_rub_on_)
+                std::fprintf(stderr, "chart: %s (mark at %d,%d, frame %llu)\n",
+                             chart.rubbing ? "to be rubbed" : "rubbed, or away", chart.x, chart.y, (unsigned long long)f);
+            chart_rub_on_ = chart.rubbing, chart_rubbing = chart.rubbing && !hand;
+            if (t.on) touching = true, tx = t.x, ty = t.y;
         }
         // The vehicle controls' input (vehicle_input.hpp), taken every frame: nothing uses it on foot, but the mouse's
         // motion would pile up.
@@ -1955,7 +1972,7 @@ public:
                          (unsigned long long)f);
         last_input_mode_ = input_mode;
         if (menu_put_away) pin.can_summon = false;  // (the menu selector took the bar: the pointer goes)
-        if (crane_in.active || fish.active || wheel_on) pin.needed = pin.can_summon = pin.back_only = false;
+        if (crane_in.active || fish.active || wheel_on || chart_rubbing) pin.needed = pin.can_summon = pin.back_only = false;
         pin.held = held, pin.pressed = pressed, pin.item = item, pin.wide_extra = bot_extra;
         if (!pointer_on && pin.needed && !pointer_.visible(false)) pin.held &= ~ntr::KeyA, pin.pressed &= ~ntr::KeyA;  // (no touch before it is seen)
         // (at sea A is the ship's: a short tap where the sight points - below - not the pointer's touch held with A,
@@ -4656,6 +4673,8 @@ private:
     void pulse(const ph::assist::Pulse& p) {  // (for the main loop's controllers)
         s_.rumble.store(uint64_t(p.lo) | uint64_t(p.hi) << 16 | uint64_t(p.ms) << 32);
     }
+    ph::chart_rub::AutoRub chart_rub_;  // the first sea chart rubbed for the player (ph_chart_rub.hpp)
+    bool chart_rub_on_ = false, script_stylus_ = false;
     ph::crest::AutoLid crest_;      // the crest door's lid (ph_crest.hpp)
     bool on_boat_ = false;          // the ship's controls ran last frame
     bool boat_going_ = false;       // ...the lever as last read (for the debug log)
@@ -5039,8 +5058,9 @@ void note_input(ntr::LastInput& last, const SDL_Event& e) {
                 last.keyboard();
             break;
         case SDL_EVENT_MOUSE_BUTTON_DOWN:
-            if (e.button.which != SDL_TOUCH_MOUSEID) last.keyboard();
+            if (e.button.which != SDL_TOUCH_MOUSEID) last.mouse();
             break;
+        case SDL_EVENT_FINGER_DOWN: last.finger(); break;
         default: break;
     }
 }
@@ -7537,6 +7557,7 @@ int main(int argc, char** argv) {
             ph::set_hd_text_enabled(settings.hd_text, settings.subtitles);
             changed = true;
         }
+        if (const int want = ntr::pad::minimap.exchange(-1); want >= 0) settings.minimap = want != 0, changed = true;
         if (const int want = ntr::pad::minimap_hints.exchange(-1); want >= 0) settings.minimap_hints = want != 0, changed = true;
         if (const int want = ntr::pad::one_camera.exchange(-1); want >= 0) settings.one_camera = want != 0, changed = true;
         if (const int want = ntr::pad::single_one_camera.exchange(-1); want >= 0) settings.single_one_camera = want != 0, changed = true;
@@ -8021,6 +8042,7 @@ int main(int argc, char** argv) {
                 hint_press = true;
             } else if (a == ntr::HintAction::Hide) {
                 settings.minimap = !settings.minimap;
+                ntr::pad::minimap_told = settings.minimap ? 1 : 0;  // (the phone's own switch follows)
                 shared.say(settings.minimap ? "Minimap on" : "Minimap off");
                 save_settings(settings_path, settings);
                 publish(false);
@@ -8091,6 +8113,7 @@ int main(int argc, char** argv) {
             shared.touch_y = kMenuButtonY;
         }
         shared.touching = touching;
+        shared.stylus_used = last_input.stylus();
 
 #ifdef __ANDROID__
         if (!renderer) {  // (the game thread draws)
