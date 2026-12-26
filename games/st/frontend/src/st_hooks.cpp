@@ -151,7 +151,10 @@ std::atomic<bool> g_flute_blow{false};
 std::atomic<bool> g_flute_auto_duet{false};
 std::atomic<bool> g_flute_auto_blow{true};
 std::atomic<st::Breath> g_flute_breath{st::Breath::None};
-int g_breath_pipe = -1;  // (the game thread's: the pipe a blow button sounded last)
+// (the game thread's:)
+int g_breath_pipe = -1;     // the pipe a blow button sounds
+int g_sounded_pipe = -1;    // the pipe a button (or a song played by itself) sounded in the last update
+uint32_t g_flute_self = 0;  // the flute's sound object
 // Auto Blow's pipe watch (the game thread's alone: st_flute_update): the pipe under Link's mouth last update and how
 // many updates it has stayed there. A pipe the slide only passes is not blown (the songs would hear it).
 // In a Lokomo duet each landing on a pipe gives one short note (kBlowDuetNote updates): the duet's judge fails a
@@ -211,12 +214,20 @@ int forced_pipe() {
 // Awakening, the two middle pipes).
 extern "C" void st_flute_screen(NtrCpu* c) {
     if (const int pipe = forced_pipe(); pipe >= 0) c->r[2] = uint32_t(pipe);
+    // A button's note is over once another pipe comes under the mouth: the game would still take the last update's sound
+    // for one note more, on that pipe.
+    else if (g_sounded_pipe >= 0 && c->r[2] != uint32_t(g_sounded_pipe) && g_flute_self &&
+             g_flute_breath.load(std::memory_order_relaxed) != st::Breath::Held)
+        ntr_wr8(c, g_flute_self + 11u, 0u);
 }
 
 extern "C" void st_flute_update(NtrCpu* c) {
     g_flute_age.store(0, std::memory_order_relaxed);
     const uint32_t self = c->r[0];
+    g_flute_self = self;
+    g_sounded_pipe = -1;
     if (const int pipe = forced_pipe(); pipe >= 0) {
+        g_sounded_pipe = pipe;
         ntr_wr8(c, self + 10u, 1u);
         ntr_wr32(c, self + 16u, uint32_t(pipe));
         ntr_wr8(c, self + 13u, 1u);
@@ -228,7 +239,7 @@ extern "C" void st_flute_update(NtrCpu* c) {
     if (breath == st::Breath::None) g_breath_pipe = -1;
     else if (const uint32_t at = ntr_rd32(c, self + 16u); ntr_rd8(c, self + 10u) != 0 && at < 6u) {
         if (breath == st::Breath::Held || g_breath_pipe < 0) g_breath_pipe = int(at);
-        if (g_breath_pipe == int(at)) ntr_wr8(c, self + 13u, 1u);
+        if (g_breath_pipe == int(at)) ntr_wr8(c, self + 13u, 1u), g_sounded_pipe = int(at);
     }
     // Auto Blow: the update reads the microphone only while the stylus holds the flute (self + 10) on a pipe
     // (self + 16 >= 0), and hears 120 when self + 13 is set (it clears it after). Set here once the pipe has stayed
