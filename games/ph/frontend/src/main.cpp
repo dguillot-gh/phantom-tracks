@@ -1274,9 +1274,12 @@ public:
             const bool hand = touching || (live ? s_.stylus_used.load() : script_stylus_);
             const bool allowed = ntr::puzzles_automatic(s_.auto_puzzles.load(), hand) && !seq_busy;
             const ntr::TouchPoint t = torch_run_.step(map, allowed);
-            if (map.open != torch_map_on_ || map.taken != torch_taken_)
-                std::fprintf(stderr, "torch map: %s, %d marked (by %s, frame %llu)\n", map.open ? "open" : "closed", map.taken,
-                             allowed ? "itself" : "hand", (unsigned long long)f);
+            if (map.open != torch_map_on_ || map.taken != torch_taken_) {
+                int right = 0;
+                for (int i = 0; i < int(map.count); i++) right += map.targets[i].done;
+                std::fprintf(stderr, "torch map: %s, %d marked, %d right (by %s, frame %llu)\n", map.open ? "open" : "closed",
+                             map.taken, right, allowed ? "itself" : "hand", (unsigned long long)f);
+            }
             torch_map_on_ = torch_map = map.open, torch_taken_ = map.taken, torch_marking = map.open && allowed;
             if (t.on) touching = true, tx = t.x, ty = t.y;
             // (A and B rest meanwhile, and until they are let go: A's own tap, on what stands before Link behind the map,
