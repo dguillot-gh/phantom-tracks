@@ -6678,6 +6678,23 @@ int main(int argc, char** argv) {
         }
         return true;
     };
+    // A finger on the temple hall's floor line (choice_pill_at), any layout: taken as it goes down, because one that is
+    // up again by the next look is never seen by the polled press below (the mouse's). True: it is the line's.
+    uint64_t floor_finger_id = 0;
+    bool floor_finger_on = false;
+    auto floor_finger = [&](uint32_t type, uint64_t id, float x, float y) {
+        if (type == SDL_EVENT_FINGER_DOWN) {
+            if (testing || menu_open || floor_finger_on) return false;
+            std::lock_guard<std::mutex> lock(shared.hint_mutex);
+            const int step = ntr::choice_pill_at(shared.floor_pill, x, y);
+            if (!step) return false;
+            shared.floor_step = step, floor_finger_id = id, floor_finger_on = true;
+            return true;
+        }
+        if (!floor_finger_on || id != floor_finger_id) return false;
+        if (type != SDL_EVENT_FINGER_MOTION) floor_finger_on = false;
+        return true;
+    };
     uint64_t map_key_at = 0;  // when Tab went down on the Single layout's map peek (0: not)
     uint64_t start_closed_menu_at = 0;  // when a gamepad's Start (alone) last closed this menu
     // L3, let go within kL3Hold: swaps the screen shown (Single: the map peek); held that long: the minimap on / off.
@@ -6825,6 +6842,7 @@ int main(int argc, char** argv) {
                         }
                         if (!finger_down || e.tfinger.fingerID != finger) break;
                     }
+                    if (floor_finger(e.type, uint64_t(e.tfinger.fingerID), fx, fy)) break;
                     if (single_map_finger(e.type, uint64_t(e.tfinger.fingerID), fx, fy, float(win_pw),
                                           float(win_ph)))
                         break;
