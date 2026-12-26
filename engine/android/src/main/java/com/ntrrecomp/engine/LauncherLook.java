@@ -1277,6 +1277,17 @@ final class LauncherLook {
                 gamePrefs.edit().putBoolean("perf_log", v).apply();
                 host.onRefresh();
             });
+            // Issue #282 test build: the OpenGL renderer's sprite program (PT_GL2D_TEST, third_party/gl2d_selfcheck.inc).
+            final String[] gl2d = {"Automatic", "Original", "1: Rotation A", "2: Rotation B", "3: Fields copied",
+                    "4: Bools as ints", "5: All from vertex", "6: No branch", "7: Raw buffer"};
+            final int gl2dIdx = Math.max(0, Math.min(8, gamePrefs.getInt("gl2d_check", 0)));
+            stepperRow(rows, "OpenGL 2D test", gl2d[gl2dIdx], accent, () -> {
+                gamePrefs.edit().putInt("gl2d_check", (gl2dIdx + 8) % 9).apply();
+                host.onRefresh();
+            }, () -> {
+                gamePrefs.edit().putInt("gl2d_check", (gl2dIdx + 1) % 9).apply();
+                host.onRefresh();
+            });
             actionRow(rows, "View / share log.txt", "Inspect runtime diagnostics", "Open", accent, host::onViewLog);
             if (gamePrefs.getBoolean("dev", false)) {  // (as on PC: only with the Dev menu on)
                 actionRow(rows, "Dev saves (.zip)", "A save pack for the Dev menu's Story saves (both games)", "Import",

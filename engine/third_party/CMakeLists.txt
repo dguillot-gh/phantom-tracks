@@ -522,6 +522,85 @@ ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "    glDisable(GL_SCISSOR_TEST);\n}\n\n
 
 void GLRenderer2D::DrawSprites(u32 line)
 ]=])
+# DUMP282 (local experiment, not for main)
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "    glDisable(GL_SCISSOR_TEST);\n}\n\nvoid GLRenderer2D::DrawSprites(u32 line)\n" [=[
+    glDisable(GL_SCISSOR_TEST);
+    if (const char* d = getenv("PT_DUMP282")) if (yend >= 192 && NumSprites)
+    {
+        static int n[2] = {0, 0};
+        const int u = GPU2D.Num;
+        if (++n[u] % 60 == 0)
+        {
+            const std::string f = std::string(d) + "-" + std::to_string(u) + "-" + std::to_string(n[u]);
+            static u8 px[1024 * 512 * 4];
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, SpriteFB);
+            glPixelStorei(GL_PACK_ALIGNMENT, 4);
+            glReadPixels(0, 0, 1024, 512, GL_RGBA, GL_UNSIGNED_BYTE, px);
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+            if (FILE* o = fopen(f.c_str(), "wb"))
+            {
+                const int h[2] = {NumSprites, FfccWideExtra};
+                fwrite(h, 4, 2, o); fwrite(&SpriteConfig, 1, sizeof(SpriteConfig), o); fwrite(px, 1, sizeof(px), o); fclose(o);
+            }
+        }
+    }
+}
+
+void GLRenderer2D::DrawSprites(u32 line)
+]=])
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "#include <assert.h>\n" "#include <assert.h>\n#include <stdlib.h>\n#include <stdio.h>\n#include <string>\n")
+# Issue #282 (Retroid Pocket 5, Adreno 650): the sprite program checks itself at start, and a variant that is right draws
+# the game (gl2d_selfcheck.inc). PT_GL2D_TEST: 0 automatic, 1 the original, 2-8 the variants.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/gl2d_selfcheck.inc)
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "GLRenderer2D::GLRenderer2D(melonDS::GPU2D& gpu2D, GLRenderer& parent)\n"
+  "#include \"${CMAKE_CURRENT_SOURCE_DIR}/gl2d_selfcheck.inc\" // ph patch (issue #282)\n\nGLRenderer2D::GLRenderer2D(melonDS::GPU2D& gpu2D, GLRenderer& parent)\n")
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "    delete[] mosaic_tex;\n    return true;\n"
+  "    delete[] mosaic_tex;\n    ph282_init<sSpriteConfig>(SpriteShader, SpriteRenderTransULoc); // ph patch (issue #282)\n    return true;\n")
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "    int ystart = LastSpriteLine;\n    int yend = line;\n" [=[
+    int ystart = LastSpriteLine;
+    int yend = line;
+    if (ph282_due(GPU2D.Num, NumSprites, yend)) // ph patch (issue #282): the game's own sprites, with every variant
+    {
+        ph282.live = true;
+        ph282.checks++;
+        std::string why, line1;
+        std::vector<u8> pic[kPhVariants];
+        const GLuint chosen = SpriteShader;
+        for (int v = 0; v < kPhVariants; v++)
+        {
+            if (!ph282.prog[v]) continue;
+            SpriteShader = ph282.prog[v];
+            SpriteRenderTransULoc = glGetUniformLocation(SpriteShader, "uRenderTransparent");
+            const int bad = ph282_sheet(SpriteShader, SpriteConfig, NumSprites, SpriteConfigUBO, ph282.mosUbo, nullptr, why);
+            line1 += std::to_string(v) + ":" + std::to_string(bad);
+            DoRenderSprites(line);
+            pic[v].resize(ScreenW * (yend - ystart) * ScaleFactor * 4);
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, OBJLayerFB);
+            glPixelStorei(GL_PACK_ALIGNMENT, 4);
+            glReadBuffer(GL_COLOR_ATTACHMENT0);
+            glReadPixels(0, ystart * ScaleFactor, ScreenW, (yend - ystart) * ScaleFactor, GL_RGBA, GL_UNSIGNED_BYTE, pic[v].data());
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+            line1 += " ";
+        }
+        // the pictures: each one's pixels that differ from the chosen variant's
+        std::string line2;
+        const std::vector<u8>& ref = pic[ph282.chosen];
+        for (int v = 0; v < kPhVariants; v++)
+        {
+            if (pic[v].size() != ref.size()) { line2 += std::to_string(v) + ":- "; continue; }
+            int d = 0;
+            for (size_t i = 0; i < ref.size(); i += 4) d += memcmp(&ref[i], &pic[v][i], 4) != 0;
+            line2 += std::to_string(v) + ":" + std::to_string(d) + " ";
+        }
+        SpriteShader = chosen;
+        SpriteRenderTransULoc = glGetUniformLocation(SpriteShader, "uRenderTransparent");
+        Log(LogLevel::Info, "GL2D check: in the game, screen %d, %d sprites, lines %d-%d: wrong sprites %s| pixels unlike %d's %s(of %d), gl error 0x%x%s\n",
+            (int)GPU2D.Num, NumSprites, ystart, yend, line1.c_str(), ph282.chosen, line2.c_str(), (int)(ref.size() / 4), glGetError(),
+            ph282.checks <= 6 ? why.c_str() : "");
+        ph282.live = false;
+    }
+]=])
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "#include <assert.h>\n" "#include <assert.h>\n#include <math.h>\n#include <cmath>\n#include <vector>\n#include <algorithm>\n")
 ffcc_write_patched(gpu2d_gl_src ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/GPU2D_OpenGL.cpp)
 
 # NDSCart.cpp: fast cartridge transfers. The game reads the card with the CPU waiting on every word, at the card's
