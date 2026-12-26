@@ -47,6 +47,10 @@ Verb actor_verb(uint32_t type, uint32_t category, float& head) {
 constexpr int kBigChest = 90, kBossChest = 91;
 bool wide_chest(int map_type) { return map_type == kBigChest || map_type == kBossChest; }
 
+// A pull handle, a unit up its wall: that is where a tap takes hold of it (LinkFarore's kObjectTap and this much more).
+constexpr int kPullHandle = 71;
+constexpr float kHandleUp = 0.55f;
+
 constexpr int kPost = 25;  // (a post's map object type; the ones by Gleeok are 144)
 
 float verb_reach(Verb v) {
@@ -91,6 +95,7 @@ bool carrying(const Peek& peek) { return carried(peek) != 0; }
 
 Verb map_verb(int type, uint32_t state) {
     switch (type) {
+    case kPullHandle: return Verb::Grab;               // the red handle on a wall or a block's side
     case 31: case 35: return Verb::Read;               // signs
     case kNumberSign: return Verb::Read;               // the number sign (it opens the drawing panel, mode 54)
     case 2: case 3: case 14: case 53: return Verb::Lift;  // rock, pots, barrel (type 1 is grass: cut, not lifted)
@@ -298,7 +303,7 @@ Choice choose(const Peek& peek, const mapobj::Typer& types, float px, float py, 
         if (std::fabs(c.y - py) > 2.0f) return;  // (another floor)
         // A block is grabbed from beside it. Link standing on top of one (a block is a unit tall) was offered
         // "Grab" for what he stood on.
-        if (c.verb == Verb::Grab && std::fabs(c.y - py) > 0.5f) return;
+        if (c.verb == Verb::Grab && std::fabs(c.y - (c.map_type == kPullHandle ? kHandleUp : 0.0f) - py) > 0.5f) return;
         // A sign is read standing beside it, not from a ledge above or below it (a ledge is 1.2 up). A desk
         // book is the exception: it lies on its desk, above the floor Link stands on.
         if (c.verb == Verb::Read && c.map_type != 115 && std::fabs(c.y - py) > 0.6f) return;
@@ -356,9 +361,11 @@ Choice choose(const Peek& peek, const mapobj::Typer& types, float px, float py, 
             c.ref = o, c.map_type = mt, c.verb = map_verb(mt, peek(o + 8));
             // (known by its kind, not its type: in Europe too, where the types are not)
             if (is_post(peek, o)) c.map_type = kPost, c.verb = Verb::Climb;
+            if (mt == kPullHandle && link_state(peek) == 3) continue;  // (one is held: pulled, or let go with B)
             if (c.verb == Verb::None) continue;
             c.x = q12(peek(o + 0x18)), c.y = q12(peek(o + 0x1C)), c.z = q12(peek(o + 0x20));
             c.head = c.verb == Verb::Read ? 1.3f : c.verb == Verb::Open ? 1.1f : c.verb == Verb::Blow ? 1.9f : c.verb == Verb::Climb ? 1.4f : 0.9f;
+            if (mt == kPullHandle) c.y += kHandleUp, c.head = 0.6f;
             if (wide_chest(mt)) c.head = 1.6f;  // (twice a chest's size)
             if (mt == 115) {
                 // The book is drawn on its desk (type 51), not where its object stands (beside the desk, by the

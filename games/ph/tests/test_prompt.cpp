@@ -366,6 +366,9 @@ static void test_prompt_gaps() {
     CHECK(!shown_map(90, 8, 0).on && !shown_map(90, 0, 0).on);
     CHECK(shown_map(90, 3, 0, 2.8f).on && shown_map(91, 3, 0, 2.8f).on && !shown_map(90, 3, 0, 3.2f).on);
     CHECK(shown_map(10, 3, 0, 1.9f).on && !shown_map(10, 3, 0, 2.8f).on);
+    // a pull handle: Grab, tapped up on the wall where it is; not from another floor
+    CHECK(shown_map(71, 0, 0).verb == prompt::Verb::Grab && shown_map(71, 0, 0).on);
+    CHECK(!shown_map(71, 0, 1.0f).on && !shown_map(71, 0, -1.0f).on);
     // a book on a desk, above the floor: Read there, nothing well above or below Link
     CHECK(shown_map(115, 0, 1.0f).verb == prompt::Verb::Read && shown_map(115, 0, 1.0f).on);
     CHECK(!shown_map(115, 0, 1.5f).on && !shown_map(115, 0, -0.4f).on);
