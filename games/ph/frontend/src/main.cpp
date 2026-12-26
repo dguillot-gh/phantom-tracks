@@ -6571,7 +6571,7 @@ int main(int argc, char** argv) {
         }
         return ms;
     };
-    auto menu_done = [&](const ntr::MenuState& ms, ntr::MenuResult r) {
+    auto menu_done = [&](ntr::MenuState& ms, ntr::MenuResult r) {
         const bool video = ms.gpu != settings.gpu || ms.compute != settings.compute || ms.scale != settings.scale ||
                            ms.wide != settings.wide || (ms.wide && ms.wide_mode != settings.wide_mode) ||
                            ((ms.layout == Layout::Both) != (settings.layout == Layout::Both) && (settings.wide || ms.wide)) ||
