@@ -1256,6 +1256,8 @@ public:
         // or B rubs, and the game does not see the presses. It
         // touches here, where the mouse does, so everything below knows of it. The two gates stay apart
         // everywhere else: the clash's other readers below ask rub_clash() alone.
+        // (a scripted run: its last touch or button, before anything below touches by itself)
+        if (!live && (touching || held)) script_stylus_ = touching;
         {
             const bool prompt = live && (ph::padhooks::rub_clash() || ph::padhooks::frozen() ||
                                          ph::rub::held_by([this](uint32_t a) { return rt_->peek32(a); }));
@@ -1275,8 +1277,6 @@ public:
         bool chart_rubbing = false, chart_by_hand = false, puzzle_hand = false;
         {
             const ph::chart_rub::Seen chart = ph::chart_rub::read([this](uint32_t a) { return rt_->peek32(a); });
-            // (a scripted run: its last touch or button)
-            if (!live && (touching || held)) script_stylus_ = touching;
             const bool hand = touching || (live ? s_.stylus_used.load() : script_stylus_);
             const bool allowed = ntr::puzzles_automatic(ntr::puzzle_solve(s_.puzzle_solve.load()), hand);
             const ntr::TouchPoint t = seq_busy ? ntr::TouchPoint{} : chart_rub_.step(chart, !allowed);
@@ -1293,7 +1293,6 @@ public:
         {
             const ntr::MapTapPuzzle map = ph::torch_map::read(ph::warp::current_course(), ph::warp::current_map(),
                                                               [this](uint32_t a) { return rt_->peek32(a); });
-            if (!live && (touching || held)) script_stylus_ = touching;
             const bool hand = touching || (live ? s_.stylus_used.load() : script_stylus_);
             const bool allowed = ntr::puzzles_automatic(ntr::puzzle_solve(s_.puzzle_solve.load()), hand) && !seq_busy;
             const ntr::TouchPoint t = torch_run_.step(map, allowed);
@@ -1650,7 +1649,6 @@ public:
                 draw_spot, draw_object, [this](uint32_t a) { return rt_->peek32(a); },
                 [this](int flag) { return ph::adventure::read([this](uint32_t a) { return rt_->peek32(a); }).adventure_flag(flag); },
                 ntr::puzzle_solve(s_.puzzle_solve.load()), clues_seen());
-            if (!live && (touching || held)) script_stylus_ = touching;
             // (the pointer brought up here with the right stick: the page is the player's until it is gone. One still up from the
             // text before is not that)
             pen_taken_ = page.open && (pen_taken_ || (symbol_.offered && pointer_.shown() && pointer_.summoned()));
