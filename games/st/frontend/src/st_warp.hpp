@@ -53,6 +53,10 @@ inline void joined_touch(float& x, float& y, float link_x, float link_y) {
 // The Goron Target Range (t_minigame), the Whip Race (f_forest3) and the Pirate Hideout (f_ajito2).
 constexpr bool minigame(int course) { return course == 14 || course == 56 || course == 59; }
 
+// How often the game has asked for another scene or room (a door, a map's edge).
+uint32_t exits_asked();
+void note_exit();  // (the scene-change hooks)
+
 // "scene 41 f_htown  room 0", or "scene: none".
 std::string where_text();
 

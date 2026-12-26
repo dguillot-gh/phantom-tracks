@@ -150,10 +150,17 @@ std::atomic<int> g_flute_pipe{-1};
 std::atomic<bool> g_flute_blow{false};
 std::atomic<bool> g_flute_auto_duet{false};
 std::atomic<bool> g_flute_auto_blow{true};
+std::atomic<st::Breath> g_flute_breath{st::Breath::None};
+std::atomic<int> g_mouth_pipe{2};  // the pipe the slide has under the mouth (at first the third, as when it is taken out)
+// (the game thread's:)
+int g_breath_pipe = -1;     // the pipe a blow button sounds
+int g_sounded_pipe = -1;    // the pipe a button (or a song played by itself) sounded in the last update
+uint32_t g_flute_self = 0;  // the flute's sound object
 // Auto Blow's pipe watch (the game thread's alone: st_flute_update): the pipe under Link's mouth last update and how
 // many updates it has stayed there. A pipe the slide only passes is not blown (the songs would hear it).
-// In a Lokomo duet each landing on a pipe gives one short note (kBlowDuetNote updates): the duet's judge fails a
-// phrase blown for 64 frames or more (ov063 0x0215E968), and a held stylus would get there in a second.
+// In a Lokomo duet each landing on a pipe gives one short note (kBlowDuetNote updates), so that sliding on
+// does not sound the pipes on the way: its judge (ov063 0x0215E968) counts the notes started, and one off the beat is a
+// wrong one.
 // The pipe under the mouth when the stylus lands waits longer (kBlowFirst): pressing to grab the pipes and sliding
 // to the first note must not sound the resting pipe (teal, then orange, is the Song of Awakening).
 int g_blow_pipe = -2;
@@ -208,18 +215,46 @@ int forced_pipe() {
 // the game hears the song's notes, not the pipe the slide rests on (else every song came out as the Song of
 // Awakening, the two middle pipes).
 extern "C" void st_flute_screen(NtrCpu* c) {
-    if (const int pipe = forced_pipe(); pipe >= 0) c->r[2] = uint32_t(pipe);
+    // (a pipe played by a button lifts the flute and puts it down again, which can move the slide on by itself: the
+    // buttons keep to the pipe they had until the player slides, or takes the flute out anew)
+    static int since = 0;       // updates since a button's note
+    static bool noted = false;  // ...and no slide after it
+    const int pipe = forced_pipe();
+    const bool held = g_flute_self && ntr_rd8(c, g_flute_self + 10u) != 0;  // (the last update's: a button's note too)
+    if (g_flute_age.load(std::memory_order_relaxed) > 5) noted = false;
+    if (pipe >= 0) since = 0, noted = true;
+    else if (since < 3) since++;
+    else if (held) noted = false;
+    if (!noted && c->r[2] < 6u) g_mouth_pipe.store(int(c->r[2]), std::memory_order_relaxed);
+    if (noted && pipe < 0 && (since == 1 || !held))  // (and it shows that pipe)
+        c->r[2] = uint32_t(g_mouth_pipe.load(std::memory_order_relaxed));
+    if (pipe >= 0) c->r[2] = uint32_t(pipe);
+    // A button's note is over once another pipe comes under the mouth: the game would still take the last update's sound
+    // for one note more, on that pipe.
+    else if (g_sounded_pipe >= 0 && c->r[2] != uint32_t(g_sounded_pipe) && g_flute_self &&
+             g_flute_breath.load(std::memory_order_relaxed) != st::Breath::Held)
+        ntr_wr8(c, g_flute_self + 11u, 0u);
 }
 
 extern "C" void st_flute_update(NtrCpu* c) {
     g_flute_age.store(0, std::memory_order_relaxed);
     const uint32_t self = c->r[0];
+    g_flute_self = self;
+    g_sounded_pipe = -1;
     if (const int pipe = forced_pipe(); pipe >= 0) {
+        g_sounded_pipe = pipe;
         ntr_wr8(c, self + 10u, 1u);
         ntr_wr32(c, self + 16u, uint32_t(pipe));
         ntr_wr8(c, self + 13u, 1u);
         g_blow_pipe = -2, g_blow_steady = 0, g_blow_slid = false;
         return;
+    }
+    // A blow button: the same breath as Auto Blow's below, at once.
+    const st::Breath breath = g_flute_breath.load(std::memory_order_relaxed);
+    if (breath == st::Breath::None) g_breath_pipe = -1;
+    else if (const uint32_t at = ntr_rd32(c, self + 16u); ntr_rd8(c, self + 10u) != 0 && at < 6u) {
+        if (breath == st::Breath::Held || g_breath_pipe < 0) g_breath_pipe = int(at);
+        if (g_breath_pipe == int(at)) ntr_wr8(c, self + 13u, 1u), g_sounded_pipe = int(at);
     }
     // Auto Blow: the update reads the microphone only while the stylus holds the flute (self + 10) on a pipe
     // (self + 16 >= 0), and hears 120 when self + 13 is set (it clears it after). Set here once the pipe has stayed
@@ -303,7 +338,7 @@ extern "C" void st_duet_update(NtrCpu* c) {
 }
 
 // ov063 0x0215E860 (`before`): Lokomo duet phrase judge. When Auto Duet is enabled, marks all notes in the current
-// phrase as hit, ensures the good-blow frame count (self + 156) is in the passing range [32, 60], and clears the
+// phrase as hit, ensures the count of notes started (self + 156) is in the passing range [32, 60], and clears the
 // Lokomo-turn blow counter (self + 158) and pipe-switch distance (self + 0x11A) so ov063_0215e968 returns 3 (pass).
 extern "C" void st_duet_judge(NtrCpu* c) {
     if (!g_flute_auto_duet.load(std::memory_order_relaxed)) return;
@@ -439,6 +474,10 @@ void set_flute_override(int pipe, bool blow) {
     g_flute_pipe.store(pipe, std::memory_order_relaxed);
     g_flute_blow.store(blow, std::memory_order_relaxed);
 }
+
+void set_flute_breath(Breath breath) { g_flute_breath.store(breath, std::memory_order_relaxed); }
+
+int flute_pipe() { return g_mouth_pipe.load(std::memory_order_relaxed); }
 
 void set_flute_auto_blow(bool on) { g_flute_auto_blow.store(on, std::memory_order_relaxed); }
 

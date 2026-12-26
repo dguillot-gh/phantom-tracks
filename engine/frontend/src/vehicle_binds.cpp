@@ -143,7 +143,7 @@ ButtonMap salvage_buttons(const VehicleBinds& b, const ButtonMap& foot) {
     if (b.key != none.key) {
         for (int& key : m.key)
             if (vehicle_key_bits(b, VehicleSet::Salvage, key)) key = 0;
-        for (int* key : {&m.select_key2, &m.blow_key, &m.lid_key, &m.zelda_key})
+        for (int* key : {&m.select_key2, &m.blow_key, &m.lid_key, &m.zelda_key, &m.cursor_key})
             if (vehicle_key_bits(b, VehicleSet::Salvage, *key)) *key = 0;
         for (size_t i = 0; i < std::size(kSalvageDs); i++) m.key[size_t(kSalvageDs[i])] = b.key[i];
     }
@@ -152,7 +152,7 @@ ButtonMap salvage_buttons(const VehicleBinds& b, const ButtonMap& foot) {
 
 ButtonMap driving_buttons(const ButtonMap& foot, const VehicleBinds& b, VehicleSet set) {
     ButtonMap m = foot;
-    for (int* pad : {&m.swap_pad, &m.blow_pad})
+    for (int* pad : {&m.swap_pad, &m.blow_pad, &m.cursor_pad, &m.save_pad, &m.load_pad, &m.lid_pad, &m.shout_pad})
         if (vehicle_action_of_pad(b, set, *pad) >= 0) *pad = kPadNone;
     return m;
 }

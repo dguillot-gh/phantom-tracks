@@ -76,7 +76,7 @@ ffcc_patch(gpu3d_src GPU3D.cpp "void GPU3D::SubmitPolygon() noexcept\n{\n"
 ffcc_patch(gpu3d_src GPU3D.cpp "#include <algorithm>\n"
   "#include <algorithm>\n#include <cmath>\n")
 ffcc_patch(gpu3d_src GPU3D.cpp "bool FfccGxReplaying = false;\n"
-  "bool FfccGxReplaying = false;\nint FfccStableUV = 0; // ffcc patch\nint FfccTexFilter = 0; // ffcc patch: the texture filter (third_party/texfilter: 0 off, 1 smooth, 2-4 xBR, 5-7 HQx)\nstatic bool ffcc_subdividing = false;\nstatic int ffcc_added_p = 0, ffcc_added_v = 0, ffcc_replay_added_p = 0, ffcc_replay_added_v = 0, ffcc_base_p = 0, ffcc_base_v = 0, ffcc_last_p = 0, ffcc_last_v = 0;\n#define FFCC_UV_GRID 4\n")
+  "bool FfccGxReplaying = false;\nint FfccStableUV = 0; // ffcc patch\nint FfccTexFilter = 0; // ffcc patch: the texture filter (third_party/texfilter: 0 off, 1 smooth, 2-4 xBR, 5-7 HQx)\nstatic bool ffcc_subdividing = false;\nstatic int ffcc_added_p = 0, ffcc_added_v = 0, ffcc_replay_added_p = 0, ffcc_replay_added_v = 0, ffcc_base_p = 0, ffcc_base_v = 0, ffcc_last_p = 0, ffcc_last_v = 0, ffcc_before_p = 0, ffcc_before_v = 0;\n#define FFCC_UV_GRID 4\n")
 # Two-screen 3D shown joined (the frontend sets ffcc_join_screens: Spirit Tracks): the game splits one tall view between
 # the screens, the top one's projection shifted up by 2.19 screen heights (_21 = 8960) for the DS's gap between them.
 # Shown one above the other that gap was a seam; shifted by exactly 2 (8192) the two halves meet.

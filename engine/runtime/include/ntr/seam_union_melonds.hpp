@@ -180,6 +180,7 @@ inline void ffcc_union_before(GPU3D& g, FfccUnion*& u, int screen, int probe_onl
                                             &ffcc_union_have_good, u->m, u->good_m);
     ffcc_union_bad = use ? 0 : ffcc_union_bad + 1;
     if (!use) return;
+    if (ffcc_seam_union == 3) ffcc_union_copies(u->b, n, u->t, u->top.n, use, u->top_only);
     }
     int nm = 0;
     for (int i = 0; i < u->top.n && n + nm < 2048; i++) {

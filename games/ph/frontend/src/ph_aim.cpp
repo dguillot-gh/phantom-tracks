@@ -57,7 +57,7 @@ ntr::AimCtx context(const std::function<uint32_t(uint32_t)>& peek32, uint32_t he
     c.profile = profile_of(c.item);
     switch (c.item) {
         case kBow: c.radius_px = 48, c.range_px = 96, c.stand = true; break;
-        case kBombBag: c.radius_px = 24, c.range_px = 72, c.throws = true; break;
+        case kBombBag: c.radius_px = 24, c.range_px = ntr::AimCtx::kWholeScreen, c.throws = true; break;
         case kBoomerang: c.range_px = 128; break;
         case kBombchuBag: c.range_px = 128, c.max_step = 4; break;  // (its path: points 1 unit apart at least)
         case kGrapplingHook: c.range_px = 96; break;

@@ -580,6 +580,22 @@ struct HintHits {
     }
 };
 
+// A hint with a choice at each end ("< 1F stairs lead to B4 >", the temple hall's floors), any layout: a press on its
+// left half is the one before (-1), on its right half the next (1), elsewhere none (0). A finger's room above and below.
+inline int choice_pill_at(const Rect& pill, float x, float y) {
+    if (pill.w <= 0 || pill.h <= 0) return 0;
+    const float room = pill.h * 0.4f;
+    if (!Rect{pill.x, pill.y - room, pill.w, pill.h + 2 * room}.contains(x, y)) return 0;
+    return x < pill.x + pill.w / 2 ? -1 : 1;
+}
+
+// Whether a round button of the phone's (its middle and reach, window pixels) lies over the game's own list there.
+inline bool button_over(const Rect& list, float x, float y, float reach) {
+    if (list.w <= 0 || list.h <= 0) return false;
+    const float dx = x - std::clamp(x, list.x, list.x + list.w), dy = y - std::clamp(y, list.y, list.y + list.h);
+    return dx * dx + dy * dy < reach * reach;
+}
+
 // The Single minimap itself is a Map press: tapping the corner map swaps to it (the map peek), as the other layouts'
 // minimap does. Only while it is on and shown this frame (its place is kept in dialogue and cutscenes, but nothing is
 // drawn there to tap). Added before the Map / Hide pills, and HintHits::at takes the last added first, so a pill that
@@ -792,6 +808,18 @@ inline bool single_one_camera_ph(const char* course, bool in_shop) {
 inline bool single_one_camera_st(const char* course) {
     const std::string c = course ? course : "";
     return c != "b_last23";
+}
+
+// Two-screen 3D shown as its two halves, joined: whether the touch screen's picture waits for the top one's, so both are
+// of one tick (GlPresenter::hold_wide). The games draw the touch screen first. Spirit Tracks: everywhere (measured in every
+// scene it shows on both screens: the join is mended or as it was, never worse) but the Whip Race (f_forest3), which
+// gains nothing and is played by quick strokes on the touch screen's half. Phantom Hourglass: Cyclok's fight and
+// fishing. It moves some effects between the two pictures: Cubus's beams and the first Bellum's tentacles would then be broken at the
+// join on every frame, not on every second one, so those fights, and the scenes where it made no difference, stay.
+inline bool halves_wait_st(const char* course) { return course && std::string(course) != "f_forest3"; }
+inline bool halves_wait_ph(const char* course) {
+    const std::string c = course ? course : "";
+    return c == "boss_wind" || c == "sea_fishing";
 }
 
 // Phantom Hourglass's union (ntr/seam_union.h): when its fit says a few times in a row that the halves are not one

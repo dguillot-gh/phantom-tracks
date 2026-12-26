@@ -209,7 +209,8 @@ The menu has the renderer, save states and "Move and resize controls".
 
 **Temple of the Ocean King checkpoints:** every floor Link walks down to is remembered (in `temple_floors.txt`, in
 the data folder). Once he has been past B1, the Entry Hall (before 1F) shows *1F stairs lead to B1* with your L and R
-buttons at the top of the screen: L steps through the floors reached (B1, then the deeper ones), R steps back. Then go down to 1F as usual, where
+buttons at the top of the screen: L steps through the floors reached (B1, then the deeper ones), R steps back. By touch or with the mouse, press the right half of the line for the next floor and
+its left half for the one before (a phone shows an arrow at each end). Then go down to 1F as usual, where
 the sand timer starts, and 1F's stairs down lead to the floor picked instead of B1. Link arrives as if he had come
 down that floor's own stairs: the floor starts fresh, and keys from floors above are not carried down. In the hall, L and
 R only choose the floor; everything else goes to the game. The floors are kept for every save file alike.
