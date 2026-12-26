@@ -791,15 +791,16 @@ inline bool single_one_camera_st(const char* course) {
 }
 
 // Two-screen 3D shown as its two halves, joined: whether the touch screen's picture waits for the top one's, so both are
-// of one tick (GlPresenter::hold_wide). Only the fights where that was measured to mend the join: Malladus's (in Zelda's
-// body, the duet, the last one) and Cyclok's. The games draw the touch screen first everywhere, but move their
-// effects between the two pictures: Cubus's beams and the first Bellum's tentacles would then be broken at the join on
-// every frame, not on every second one, so those fights, and the scenes where it made no difference, stay as they were.
-inline bool halves_wait_st(const char* course) {
+// of one tick (GlPresenter::hold_wide). The games draw the touch screen first. Spirit Tracks: everywhere (measured in every
+// scene it shows on both screens: the join is mended or as it was, never worse) but the Whip Race (f_forest3), which
+// gains nothing and is played by quick strokes on the touch screen's half. Phantom Hourglass: Cyclok's fight and
+// fishing. It moves some effects between the two pictures: Cubus's beams and the first Bellum's tentacles would then be broken at the
+// join on every frame, not on every second one, so those fights, and the scenes where it made no difference, stay.
+inline bool halves_wait_st(const char* course) { return course && std::string(course) != "f_forest3"; }
+inline bool halves_wait_ph(const char* course) {
     const std::string c = course ? course : "";
-    return c == "b_last1" || c == "b_last22" || c == "b_last23";
+    return c == "boss_wind" || c == "sea_fishing";
 }
-inline bool halves_wait_ph(const char* course) { return course && std::string(course) == "boss_wind"; }
 
 // Phantom Hourglass's union (ntr/seam_union.h): when its fit says a few times in a row that the halves are not one
 // camera (`bad`, ffcc_union_bad), the two halves are shown - until the course changes, play begins again (a boss's

@@ -536,11 +536,12 @@ static void test_boss_fights() {
         CHECK(boss_course_st(c));
     for (const char* c : {"d_main", "battle01", "t_area0", "e3_boss", "b_", "f_hyral"}) CHECK(!boss_course_st(c));
     CHECK(!boss_course_st(nullptr));
-    // The halves wait for each other only in the fights where that mends the join.
-    for (const char* c : {"b_last1", "b_last22", "b_last23"}) CHECK(ntr::halves_wait_st(c));
-    for (const char* c : {"b_last2", "b_flame", "d_main", "boss_wind", ""}) CHECK(!ntr::halves_wait_st(c));
-    CHECK(ntr::halves_wait_ph("boss_wind"));
-    for (const char* c : {"boss_ghost", "boss_last1", "boss_flame", "sea_fishing", ""}) CHECK(!ntr::halves_wait_ph(c));
+    // The halves wait for each other where that mends the join.
+    for (const char* c : {"b_last1", "b_last22", "b_last23", "b_sand", "d_main_w", "d_main_s", "d_main_a", "f_ajito2"})
+        CHECK(ntr::halves_wait_st(c));
+    CHECK(!ntr::halves_wait_st("f_forest3"));
+    CHECK(ntr::halves_wait_ph("boss_wind") && ntr::halves_wait_ph("sea_fishing"));
+    for (const char* c : {"boss_ghost", "boss_last1", "boss_flame", "boss_water", ""}) CHECK(!ntr::halves_wait_ph(c));
     CHECK(!ntr::halves_wait_st(nullptr) && !ntr::halves_wait_ph(nullptr));
 
     // (setting, boss fight, dual 3D, GPU, Both, two displays, halves, wide > 4:3)
