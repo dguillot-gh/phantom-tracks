@@ -79,6 +79,8 @@ int move(const View& v, int row, int dir) {
 
 int first_row(const View& v) {
     for (int i = 0; i < int(v.places.size()); i++)
+        if (v.marked >= 0 && v.places[size_t(i)].id == v.marked) return i;
+    for (int i = 0; i < int(v.places.size()); i++)
         if (v.places[size_t(i)].unlocked) return i;
     return 0;
 }
@@ -91,7 +93,7 @@ std::string line(const View& v, int row) {
     if (!v.can) return v.why;
     if (row < 0 || row >= int(v.places.size())) return "";
     if (!v.places[size_t(row)].unlocked) return v.locked_hint;
-    return std::string("Travel to ") + v.places[size_t(row)].name;
+    return std::string(v.go) + v.places[size_t(row)].name;
 }
 
 }  // namespace ntr::travel

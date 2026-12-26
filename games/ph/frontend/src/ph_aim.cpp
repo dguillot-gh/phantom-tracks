@@ -48,9 +48,8 @@ ntr::AimCtx context(const std::function<uint32_t(uint32_t)>& peek32, uint32_t he
     // (where the game measures an aim from: the screen's middle, the plan's lead - compare with Link in the debug line)
     c.origin_x = 128, c.origin_y = 96;
     if (!ph::padhooks::link_facing(c.facing_x, c.facing_y)) c.facing_x = 0, c.facing_y = -1;
-    // The temple's hall: L and R are the floor picker's (ph_temple.hpp).
     if (!c.item_out) g_out_was = false, g_seed_wait = 0, g_seed_settled = true;
-    if (!c.item_out || !ph::temple::picker_text().empty()) {
+    if (!c.item_out) {
         g_seed_hold = false;
         return c;
     }

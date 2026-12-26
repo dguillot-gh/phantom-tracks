@@ -123,7 +123,11 @@ Ghost Ship, once the Phantom Sphere is ready, LT (no item held ready) or R on th
 is drawn for you; so it is when you tap the icon yourself. The fight goes on while it is drawn (under a second), and a
 blow can still break it off. With Lock-on on too, a quick tap of LT draws and LT held locks on. LT does nothing here if you mapped it to a DS button, nor R if you gave it another job.
 
-Phantom Hourglass only: in the Temple of the Ocean King lobby, L goes to the next checkpoint floor and R back.
+Phantom Hourglass only: in the Entry Hall of the Temple of the Ocean King, once Link has been past B1, D-pad Up on a
+controller or V on the keyboard opens the Adventure menu on the floors he has reached: the one you pick is where 1F's
+stairs down lead. The line at the top of the screen says which it is; a press on its right or left half steps to the
+next or the one before. With no Adventure menu (switched off, or the Europe release) D-pad Up or V goes to the next
+floor each time, and from the last back to B1. L and R use the items there as everywhere else.
 Free camera (off by default, USA only, both games) puts the camera on the right stick on land: all the way round
 outdoors, 45 degrees either way in temples and other rooms built for the DS's own view. It needs a controller.
 In Spirit Tracks a scene or a conversation shows the game's own view, and the train's camera is not touched.
@@ -257,7 +261,9 @@ D-pad, the stick or a tap, and press A (or tap it again). The others show as ???
   from anywhere on the rails but a tunnel, not only to the gate's partner. The picture fades to white and you come out
   of the gate.
 
-It is the game's own warp, and your buttons and touches wait until you arrive.
+It is the game's own warp, and your buttons, keys and touches wait until you arrive. If the train's Menu bar is open
+when you choose a gate, it closes first.
+In the Entry Hall of the Temple of the Ocean King the tab shows the temple's floors instead (Phantom Hourglass).
 When it cannot be used, the tab says why.
 
 ## Phantom Hourglass: Gongoron

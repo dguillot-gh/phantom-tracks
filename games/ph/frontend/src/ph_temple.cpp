@@ -1,6 +1,7 @@
 // Temple of the Ocean King floor checkpoints (ph_temple.hpp).
 #include "ph_temple.hpp"
 
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <fstream>
@@ -32,6 +33,9 @@ void save_locked() {
     std::ofstream f(g_file, std::ios::trunc);
     for (const auto& [map, entrance] : g_floors) f << map << " " << entrance << "\n";
 }
+
+// Link is in the hall, and has been past B1.
+bool choosing_locked() { return g_course.load() == kLobbyCourse && !g_floors.empty() && g_floors.rbegin()->first >= 2; }
 
 // The current course's index, or -1. The MapManager's first field is the Course (whose first field is its index).
 int32_t course_index(uint32_t mm_field0, uint32_t deref) {
@@ -112,11 +116,7 @@ void set_dir(const std::filesystem::path& dir, bool all_floors) {
         for (int map = 0; map <= ph::temple::kLastMap; map++) g_floors[map] = kStairsEntrance;
 }
 
-uint32_t frame(const std::function<uint32_t(uint32_t)>& peek32, uint32_t held) {
-    static uint32_t s_prev = 0;
-    constexpr uint32_t kKeyR = 1u << 8, kKeyL = 1u << 9, kKeys = kKeyL | kKeyR;
-    const uint32_t pressed = held & ~s_prev;
-    s_prev = held;
+void frame(const std::function<uint32_t(uint32_t)>& peek32, int step) {
     const uint32_t field0 = peek32(kMapManager);
     int32_t course = -1;
     if (field0 >= 0x02000000u && field0 < 0x02400000u) {
@@ -130,18 +130,34 @@ uint32_t frame(const std::function<uint32_t(uint32_t)>& peek32, uint32_t held) {
         }
     }
     g_course = course;
-    if (course != kLobbyCourse) return 0;
+    if (course != kLobbyCourse || !step) return;
     std::lock_guard<std::mutex> lock(g_mutex);
-    if (g_floors.empty() || g_floors.rbegin()->first < 2) return 0;  // (nothing past B1 yet)
-    if (!(pressed & kKeys)) return kKeys;
-    g_selected = next_floor(picker_choices(g_floors), g_selected, pressed & kKeyL ? 1 : -1);  // (L: the next floor down; R: back up)
-    return kKeys;  // (they choose the floor here: the game does not see them)
+    if (choosing_locked()) g_selected = next_floor(picker_choices(g_floors), g_selected, step);
+}
+
+bool choosing() {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    return choosing_locked();
+}
+
+ntr::travel::View travel_view() {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    return floor_view(picker_choices(g_floors), g_selected);
+}
+
+void choose(int map) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    if (!choosing_locked()) return;
+    const std::vector<int> choices = picker_choices(g_floors);
+    const int want = map < 2 ? -1 : map;
+    if (std::find(choices.begin(), choices.end(), want) == choices.end()) return;
+    g_selected = want;
+    std::fprintf(stderr, "temple: 1F stairs to lead to %s\n", floor_name(want < 2 ? 1 : want));
 }
 
 std::string picker_text() {
-    if (g_course.load() != kLobbyCourse) return {};
     std::lock_guard<std::mutex> lock(g_mutex);
-    if (g_floors.empty() || g_floors.rbegin()->first < 2) return {};
+    if (!choosing_locked()) return {};
     return std::string("1F stairs lead to ") + floor_name(g_selected < 2 ? 1 : g_selected);
 }
 
