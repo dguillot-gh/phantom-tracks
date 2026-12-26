@@ -310,10 +310,6 @@ extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetAutoTorches)
     ntr::pad::auto_torches.store(on != JNI_FALSE ? 1 : 0);
 }
 
-extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetAutoSymbols)(JNIEnv*, jclass, jboolean on) {
-    ntr::pad::auto_symbols.store(on != JNI_FALSE ? 1 : 0);
-}
-
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetGoronDirect)(JNIEnv*, jclass, jboolean on) {
     ntr::pad::goron_direct.store(on != JNI_FALSE ? 1 : 0);
 }

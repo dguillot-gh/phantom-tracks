@@ -19,7 +19,6 @@ ph GAME main puzzle.auto_torches toggle Auto torch map
 ph GAME main goron.direct toggle Gongoron on buttons
 ph GAME main ship.free_sailing toggle Free sailing
 ph GAME main ship.sailing_calls toggle Linebeck's sailing calls
-ph GAME main puzzle.auto_symbols toggle Auto symbols
 ph DISPLAY main display.screen choice Screen
 ph DISPLAY main display.two_screen choice Two-screen scenes
 ph DISPLAY main display.fullscreen toggle Fullscreen
@@ -131,7 +130,6 @@ st GAME main train.queue toggle Choose switch ahead
 st GAME main flute.song stepper Play a song
 st GAME main flute.blow toggle Auto Blow
 st GAME main flute.duet toggle Auto Duet
-st GAME main puzzle.auto_symbols toggle Auto symbols
 st GAME main zelda.move choice Phantom Zelda controls
 st DISPLAY main display.screen choice Screen
 st DISPLAY main display.two_screen choice Two-screen scenes

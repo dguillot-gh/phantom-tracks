@@ -382,7 +382,6 @@ void choices() {
     CHECK(choose_row(kRowFluteSong, 1, s) == MenuResult::None && s.flute_song == 0);  // (the name never plays)
     CHECK(choose_row(kRowFluteSong, 3, s) == MenuResult::FluteSong);
     CHECK(choose_row(kRowAutoDuet, 1, s) == MenuResult::Changed && s.auto_duet);
-    CHECK(find(s, kRowAutoSymbols)->chosen == int(ntr::kAutoSymbolsDefault) && choose_row(kRowAutoSymbols, 0, s) == MenuResult::Changed && !s.auto_symbols);
     CHECK(s.auto_blow);  // (Auto Blow: on at first)
     CHECK(choose_row(kRowAutoBlow, 0, s) == MenuResult::Changed && !s.auto_blow);
     CHECK(choose_row(kRowAutoBlow, 1, s) == MenuResult::Changed && s.auto_blow);
@@ -526,7 +525,6 @@ void carried_rows() {
     CHECK(find(s, kRowFishing)->chosen == 0 && choose_row(kRowFishing, 1, s) == MenuResult::Changed && s.fishing_assist);
     CHECK(find(s, kRowAutoHourglass)->chosen == 0 && choose_row(kRowAutoHourglass, 1, s) == MenuResult::Changed && s.auto_hourglass);
     CHECK(find(s, kRowAutoTorches)->chosen == int(ntr::kAutoTorchesDefault) && choose_row(kRowAutoTorches, 0, s) == MenuResult::Changed && !s.auto_torches);
-    CHECK(find(s, kRowAutoSymbols)->chosen == int(ntr::kAutoSymbolsDefault) && choose_row(kRowAutoSymbols, 0, s) == MenuResult::Changed && !s.auto_symbols);
     CHECK(find(s, kRowGoron)->chosen == 0 && choose_row(kRowGoron, 1, s) == MenuResult::Changed && s.goron_direct);
     CHECK(choose_row(kRowFreeCam, 1, s) == MenuResult::Changed && s.free_cam);
     CHECK(choose_row(kRowAdventureMenu, 0, s) == MenuResult::Changed && !s.adventure_menu);

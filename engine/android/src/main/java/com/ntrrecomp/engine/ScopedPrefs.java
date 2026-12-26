@@ -228,7 +228,6 @@ final class ScopedPrefs {
                 putBoolean(ctx, registry, 0, "fishing_assist", false);
                 putBoolean(ctx, registry, 0, "auto_hourglass", false);
                 putBoolean(ctx, registry, 0, "auto_torches", MenuRows.AUTO_TORCHES_DEFAULT);
-                putBoolean(ctx, registry, 0, "auto_symbols", MenuRows.AUTO_SYMBOLS_DEFAULT);
                 putBoolean(ctx, registry, 0, "goron_direct", false);
                 putBoolean(ctx, registry, 0, "free_cam", false);
                 putBoolean(ctx, registry, 0, "adventure_menu", true);
@@ -250,7 +249,6 @@ final class ScopedPrefs {
                 e.putBoolean("button_icons", sh.getBoolean("button_icons", true));  // (both games)
                 e.putBoolean("free_cam", sh.getBoolean("free_cam", false));  // (both games)
                 e.putBoolean("adventure_menu", sh.getBoolean("adventure_menu", true));  // (both games)
-                e.putBoolean("auto_symbols", sh.getBoolean("auto_symbols", MenuRows.AUTO_SYMBOLS_DEFAULT));  // (both games)
                 if (games.get(idx).boatControls) {
                     e.putInt("sail_speed", sh.getInt("sail_speed", 0));
                     e.putBoolean("sea_cam_invert", sh.getBoolean("sea_cam_invert", false));

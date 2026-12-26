@@ -66,7 +66,6 @@ std::atomic<int> sea_cam_invert{-1};
 std::atomic<int> fishing_assist{-1};
 std::atomic<int> auto_hourglass{-1};
 std::atomic<int> auto_torches{-1};
-std::atomic<int> auto_symbols{-1};
 std::atomic<int> goron_direct{-1};
 std::atomic<int> free_sailing{-1};
 std::atomic<int> sailing_calls{-1};

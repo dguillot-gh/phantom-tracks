@@ -1125,10 +1125,6 @@ final class GameMenu {
                         NativeInput.nativeSetSailingCalls(on);
                     });
             if (!freeSea) callsRow.disable("Always on without Free sailing.");
-            toggleRow(list, "puzzle.auto_symbols", null, prefs.getBoolean("auto_symbols", MenuRows.AUTO_SYMBOLS_DEFAULT), on -> {
-                prefs.edit().putBoolean("auto_symbols", on).apply();
-                NativeInput.nativeSetAutoSymbols(on);
-            });
         }
         if (st) {
             toggleRow(list, "train.controls", null, prefs.getBoolean("train_controls", true), on -> {
@@ -1155,10 +1151,6 @@ final class GameMenu {
                         + "take it out first.");
             toggleRow(list, "flute.blow", null, pad.autoBlow(), pad::setAutoBlow);
             toggleRow(list, "flute.duet", null, pad.autoDuet(), pad::setAutoDuet);
-            toggleRow(list, "puzzle.auto_symbols", null, prefs.getBoolean("auto_symbols", MenuRows.AUTO_SYMBOLS_DEFAULT), on -> {
-                prefs.edit().putBoolean("auto_symbols", on).apply();
-                NativeInput.nativeSetAutoSymbols(on);
-            });
             // Phantom Zelda (st_zelda.hpp; the ZELDA button on the touch screen): the USA release's only
             final int zm = eur ? 0 : Math.max(0, Math.min(2, prefs.getInt("zelda_move", 0)));
             final Item zelda = choiceRow(list, "zelda.move", null,
