@@ -151,7 +151,7 @@ std::atomic<bool> g_flute_blow{false};
 std::atomic<bool> g_flute_auto_duet{false};
 std::atomic<bool> g_flute_auto_blow{true};
 std::atomic<st::Breath> g_flute_breath{st::Breath::None};
-std::atomic<bool> g_flute_pen{false};  // the player's stylus or finger is on the flute's screen
+std::atomic<st::Pen> g_flute_pen{st::Pen::Up};
 std::atomic<int> g_mouth_pipe{2};  // the pipe the slide has under the mouth (at first the third, as when it is taken out)
 // (the game thread's:)
 int g_breath_pipe = -1;     // the pipe a blow button sounds
@@ -216,19 +216,25 @@ int forced_pipe() {
 // the game hears the song's notes, not the pipe the slide rests on (else every song came out as the Song of
 // Awakening, the two middle pipes).
 extern "C" void st_flute_screen(NtrCpu* c) {
-    // The pipes creep on by themselves when the stylus is lifted and when a button's note lifts the flute. So the buttons
-    // keep to the pipe the player last slid to, and the flute shows it, until the player slides again or takes the flute
-    // out anew.
+    // With no stylus the game slides the flute back to the middle, and a button's note, which has none, throws the slide
+    // to its end. So after the stick's slide, and once a button has played, the slide (r0 + 0x2B8) stays where the player
+    // left it: the blow buttons play the pipe it shows, and the next slide goes on from there. A finger or the mouse let
+    // go: back to the middle, as on the DS.
+    constexpr uint32_t kSlide = 0x2B8;
     static bool keep = false;
+    static uint16_t slide = 0;
     const int pipe = forced_pipe();
-    const bool pen = g_flute_pen.load(std::memory_order_relaxed);
-    if (g_flute_age.load(std::memory_order_relaxed) > 5) keep = false;
-    if (pipe >= 0) keep = true;
-    else if (pen || !keep) {
-        if (c->r[2] < 6u) g_mouth_pipe.store(int(c->r[2]), std::memory_order_relaxed);
-        keep = keep || pen;
-    } else {
+    const st::Pen pen = g_flute_pen.load(std::memory_order_relaxed);
+    const bool fresh = g_flute_age.load(std::memory_order_relaxed) > 5;  // (taken out anew)
+    if (pen != st::Pen::Up) keep = pen == st::Pen::Stick;
+    else if (pipe >= 0) keep = true;
+    else if (fresh) keep = false;
+    if (keep && pen == st::Pen::Up && !fresh) {
+        ntr_wr16(c, c->r[0] + kSlide, slide);
         c->r[2] = uint32_t(g_mouth_pipe.load(std::memory_order_relaxed));
+    } else if (c->r[2] < 6u) {
+        slide = uint16_t(ntr_rd16(c, c->r[0] + kSlide));
+        g_mouth_pipe.store(int(c->r[2]), std::memory_order_relaxed);
     }
     if (pipe >= 0) c->r[2] = uint32_t(pipe);
     // A button's note is over once another pipe comes under the mouth: the game would still take the last update's sound
@@ -479,7 +485,7 @@ void set_flute_override(int pipe, bool blow) {
 
 void set_flute_breath(Breath breath) { g_flute_breath.store(breath, std::memory_order_relaxed); }
 
-void set_flute_pen(bool down) { g_flute_pen.store(down, std::memory_order_relaxed); }
+void set_flute_pen(Pen pen) { g_flute_pen.store(pen, std::memory_order_relaxed); }
 int flute_pipe() { return g_mouth_pipe.load(std::memory_order_relaxed); }
 
 void set_flute_auto_blow(bool on) { g_flute_auto_blow.store(on, std::memory_order_relaxed); }
