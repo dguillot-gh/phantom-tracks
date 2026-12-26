@@ -6,7 +6,7 @@
 // it judges, 6 and 7 it opens, 4 open), the symbol's kind at +0x4C. It takes one line and judges it when the pen lifts, by
 // the DS's pattern recogniser: its symbol among the best three guesses, at 0.70 (the Z of the Tower of Spirits, 10th floor)
 // or 0.65 (the figure eight of the Ocean Sanctuary). The game keeps no flag of the player having seen either clue: the story
-// says when they may have it drawn (kOceanStory, kTowerStory).
+// says when they may have it drawn (kOceanStory).
 #pragma once
 
 #include <bit>
@@ -29,7 +29,7 @@ enum Kind : uint32_t { kKindEight = 5, kKindZ = 6 };
 
 // Story flags. The Ocean's: set as Carben goes ahead to the Ocean Sanctuary. The Tower's: the blue door of the same floor is
 // open, the way to the tablet that tells of the symbol.
-constexpr int kOceanStory = 0x4D, kTowerStory = 0x14B;
+constexpr int kOceanStory = 0x4D;  // (the Tower's has none: whoever stands at it has come far enough)
 
 // Their clues, noticed by the port (clue_memory.hpp): 0 to 5 the six statues around the Ocean Sanctuary's door, seen once Link
 // has stood by them (they have neither text nor flag); 6 the tablet on the Tower's floor.
@@ -84,7 +84,7 @@ ntr::SymbolPage page(const Peek32& peek, ntr::PuzzleSolve mode, uint32_t clues) 
         if (!ram(obj) || peek(obj) != kDoorClass || peek(obj + 0x50) != kTakesPen) continue;
         const uint32_t kind = peek(obj + 0x4C);
         p.open = true, p.id = obj, p.place = kPlace;
-        if (kind == kKindZ && story(kTowerStory)) offer(kZ, kTowerClues);
+        if (kind == kKindZ) offer(kZ, kTowerClues);
         if (kind == kKindEight && story(kOceanStory)) offer(kEight, kOceanClues);
         break;
     }

@@ -17,7 +17,7 @@ int main() {
                                         {kDoor + 0x4C, 6}, {kDoor + 0x50, 0}, {symbols::kStoryFlags, kStory}};
     ntr::PuzzleSolve mode = ntr::PuzzleSolve::Now;
     uint32_t clues = 0;
-    const auto see = [&](bool tower, bool ocean) {
+    const auto see = [&](bool tower, bool ocean) {  // (tower: a flag of its floor, which must not matter)
         ram[kStory + 0x14 + 4 * (0x14B >> 5)] = tower ? 1u << (0x14B & 31) : ~(1u << (0x14B & 31));
         ram[kStory + 0x14 + 4 * (0x4D >> 5)] = ocean ? 1u << (0x4D & 31) : ~(1u << (0x4D & 31));
         return symbols::page([&](uint32_t a) { return ram.count(a) ? ram[a] : 0u; }, mode, clues);
@@ -27,7 +27,7 @@ int main() {
         CHECK(!see(true, true).open);
     }
     ram[kDoor + 0x50] = 3;
-    CHECK(see(false, true).open && see(false, true).count == 0 && see(false, true).id == kDoor);
+    CHECK(see(false, true).open && see(false, true).count == 1 && see(false, true).id == kDoor);
     CHECK(see(true, false).count == 1 && see(true, false).options[0] == &symbols::kZ);
     ram[kDoor + 0x4C] = 5;
     CHECK(see(true, false).count == 0);
