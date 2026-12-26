@@ -46,7 +46,7 @@ public:
     struct Now {
         bool sailing = false;  // on the S.S. Linebeck, at sea
         bool free = false;     // the game's own Menu bar is the player's (no scene, message, shop, cannon, touch)
-        bool bar_up = false;   // (the Menu bar is open already: StartWarp only)
+        bool bar_up = false;   // (the ship's Menu bar is open)
         bool battle = false;   // the ship's fight with Bellum's Ghost Ship, not at sea (for WhyNot's words only)
     };
     explicit FrogTravel(Peek peek) : peek_(std::move(peek)) {}
@@ -68,6 +68,7 @@ public:
 
 private:
     enum class Step { Idle, OpenSlate, Draw, Judge, Leave };
+    void open_slate();
     void go(Step s);
     void fail(const char* why);
     bool unlocked(int frog) const;

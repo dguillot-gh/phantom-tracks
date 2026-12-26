@@ -299,7 +299,8 @@ add_test(NAME boat COMMAND test_boat)
 
 # Fishing with a stick or the keys (frontend/src/ph_minigames.hpp).
 add_executable(test_minigames test_minigames.cpp ${NTR_GAME_DIR}/frontend/src/ph_minigames.cpp
-               ${NTR_ENGINE_DIR}/frontend/src/stroke.cpp ${NTR_ENGINE_DIR}/frontend/src/touch_seq.cpp)
+               ${NTR_ENGINE_DIR}/frontend/src/stroke.cpp ${NTR_ENGINE_DIR}/frontend/src/touch_seq.cpp
+               ${NTR_ENGINE_DIR}/frontend/src/fast_travel.cpp)
 target_include_directories(test_minigames PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME minigames COMMAND test_minigames)
 
