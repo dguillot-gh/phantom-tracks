@@ -1901,9 +1901,9 @@ public:
         const bool back = flute && pt.on && pt.x == st::actions::Pointer::kBackX && pt.y == st::actions::Pointer::kBackY;
         if (flute_lift_ > 0) flute_lift_--;
         if (ft.on) flute_gap_ = 2, flute_back_ = 0;
-        else if (back && flute_lift_ > 0) {  // (a button's note holds the pipes too: B ends it)
+        else if (back && flute_lift_ > 0) {  // (a button's note, or a song playing by itself, holds the pipes too: B ends it)
             flute_back_ = 40, blow_wait_ = pipe_wait_ = true;
-            blow_tap_.reset(), pipe_tap_.reset();
+            blow_tap_.reset(), pipe_tap_.reset(), flute_.stop_song();
             touching = false, pt.on = false;
         } else if (flute_gap_ > 0) {
             if (back) flute_back_ = 40;
