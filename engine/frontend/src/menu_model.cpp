@@ -270,6 +270,12 @@ void game_rows(const MenuState& s, std::vector<MenuRow>& out) {
                                 "the hourglass drawn for you.",
                                 "En los últimos combates, con la esfera espectral lista: LT (un toque breve, con Fijar objetivo), la tecla R o un toque en su icono "
                                 "detienen el tiempo; el reloj de arena se dibuja solo.")));
+        out.push_back(toggle(kRowAutoPuzzles, "puzzle.auto_solve", tr("Auto Puzzle Solve", "Resolver puzles automáticamente"),
+                             s.auto_puzzles,
+                             tr("With a controller or the keyboard, touch screen puzzles (the first sea chart, the map in Astrid's basement) solve themselves. "
+                                "Off: the pointer comes up there, to do them by hand.",
+                                "Con mando o teclado, los puzles de la pantalla táctil (la primera carta náutica, el mapa del sótano de Astrid) se resuelven "
+                                "solos. Desactivado: aparece el puntero para hacerlos a mano.")));
         out.push_back(toggle(kRowGoron, "goron.direct", tr("Gongoron on buttons", "Gongoron con botones"), s.goron_direct,
                              tr("Where Gongoron is with you: a tap of LT (R on the keyboard) swaps with him, and B rolls him at an enemy. No tap on his portrait needed.",
                                 "Donde Gongoron te acompaña: un toque de LT (R en el teclado) cambia con él, y B lo hace rodar contra un enemigo. Sin tocar su retrato.")));
@@ -1283,6 +1289,7 @@ MenuResult choose_row(int id, int c, MenuState& s) {
         case kRowSeaCam: s.sea_cam_invert = c == 1; break;
         case kRowFishing: s.fishing_assist = c == 1; break;
         case kRowAutoHourglass: s.auto_hourglass = c == 1; break;
+        case kRowAutoPuzzles: s.auto_puzzles = c == 1; break;
         case kRowGoron: s.goron_direct = c == 1; break;
         case kRowFreeSailing:
             if (c == 1 && s.europe) return MenuResult::None;

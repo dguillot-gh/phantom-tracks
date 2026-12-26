@@ -69,7 +69,8 @@ Seen read(Peek32&& peek32) {
     return {true, x, y};
 }
 
-// Once a frame. `hand`: a finger or the mouse is on the touch screen now, or was used last (last_input.hpp's stylus()).
+// Once a frame. `hand`: not now - a finger or the mouse is on the touch screen, or was used last (last_input.hpp's
+// stylus()), or the "Auto Puzzle Solve" setting is off (setting_defaults.hpp).
 class AutoRub {
 public:
     ntr::TouchPoint step(const Seen& s, bool hand) {
