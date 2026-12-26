@@ -2934,6 +2934,7 @@ public:
         }
         const uint32_t was = clues_seen();
         const bool changed = clues_.step(in, peek, poke);
+        if (in.playing) seen |= ph::symbols::tablets_read(peek);
         if (in.playing && (seen & ~clues_seen())) ntr::ClueMemory::set(poke, clues_seen() | seen);
         if (clues_seen() != was) std::fprintf(stderr, "clues: %08x (frame %llu)\n", unsigned(clues_seen()), (unsigned long long)frames_);
         if (changed && !s_.clue_file.empty() && !s_.sandboxed.load()) {

@@ -64,16 +64,17 @@ constexpr ntr::TouchPoint kRewrite{true, assist::WallPicture::kMapX, assist::Wal
 // The temple's crest is told by four tablets in the door's own room (course 37's map 7, floor B6): reading one sets its flag of
 // that map, 0x0B to 0x0E. The game keeps them with the map, and in its save file.
 constexpr uint32_t kTempleCourse = 37, kTempleMap = 7, kFirstTablet = 0x0B;
-constexpr int kTablets = 4;
+// (The game drops those flags when it is saved and loaded again, so the port keeps them too: clues 8 to 11.)
+constexpr int kTablets = 4, kTabletClue = 8;
 template <class Peek32>
-int tablets_read(const Peek32& peek) {  // (how many)
+uint32_t tablets_read(const Peek32& peek) {  // (as clues)
     const auto ram = [](uint32_t a) { return a >> 24 == 2; };
     const uint32_t manager = peek(0x027E0E60u), course = ram(manager) ? peek(manager) : 0;
     if (!ram(course) || peek(course) != kTempleCourse) return 0;
     const uint32_t maps = peek(course + 0xB0) & 0xFF;
     for (uint32_t i = 0; i < maps && i < 40; i++) {
         const uint32_t map = peek(course + 0xCC + 4 * i);  // (+1 its number, +0x20 its first 32 flags)
-        if (ram(map) && (peek(map) >> 8 & 0xFF) == kTempleMap) return std::popcount(peek(map + 0x20) >> kFirstTablet & 0xFu);
+        if (ram(map) && (peek(map) >> 8 & 0xFF) == kTempleMap) return (peek(map + 0x20) >> kFirstTablet & 0xFu) << kTabletClue;
     }
     return 0;
 }
@@ -110,7 +111,7 @@ ntr::SymbolPage page(assist::DrawSpot spot, uint32_t object, const Peek32& peek,
         const int learnt = int(peek(object + 0x28) & 0xFFFFu);
         for (uint32_t i = 0; i < n && i < 2; i++) {
             const uint32_t kind = peek(kTempleKinds + 4 * i);
-            if (kind == kKindHourglass) offer(kHourglass, tablets_read(peek), kTablets);
+            if (kind == kKindHourglass) offer(kHourglass, std::popcount((clues | tablets_read(peek)) & 0xFu << kTabletClue), kTablets);
             // (the newest one first: it is the way on)
             if (kind == kKindTriforce && learnt != 0 && flag(learnt)) p.first = p.count, p.options[p.count++] = &kTriforce;
         }

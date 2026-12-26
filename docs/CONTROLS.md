@@ -347,8 +347,7 @@ mouse draws as ever.
 
 The clues are: the star tablets of the temple (4) and of the ruins (5) in Phantom Hourglass, read; the statues around the Ocean
 Sanctuary's door (6), walked up to, and the tablet on the Tower of Spirits' floor, read, in Spirit Tracks. They are kept with
-each save file and with save states. A save made before this version, or on a console, starts with none found, but for the
-temple's, which the game itself keeps: go back to them, draw by hand, or choose *Right away*. (They are in a file beside the
+each save file and with save states. A save made before this version, or on a console, starts with none found: go back to them, draw by hand, or choose *Right away*. (They are in a file beside the
 save, ending in `.clues`; take it along when you move a save.)
 
 At a stamp station in Spirit Tracks (USA release) the pointer starts in the middle of the page to be stamped: A stamps it

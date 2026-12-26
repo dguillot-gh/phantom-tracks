@@ -35,6 +35,12 @@ int main() {
         CHECK(see(DrawSpot::Door, false, false).found == (told ? 3 : 0) && see(DrawSpot::Door, true, false).total == 0);
     }
     CHECK(see(DrawSpot::Door, true, false).count == 1 && see(DrawSpot::Door, true, false).options[0] == &symbols::kHourglass);
+    // (After a save and a load the game has forgotten its tablets: the port's own count, with those read since.)
+    mode = ntr::PuzzleSolve::Clues, clues = 0x100;
+    CHECK(see(DrawSpot::Door, false, false).count == 1);
+    clues = 0x800;
+    CHECK(see(DrawSpot::Door, false, false).count == 0 && see(DrawSpot::Door, false, false).found == 3);
+    clues = 0;
     set = 0x21;
     CHECK(see(DrawSpot::Door, false, false).count == 1 && see(DrawSpot::Door, false, false).options[0] == &symbols::kTriforce);
     CHECK(see(DrawSpot::Door, false, false).total == 0);  // (one to draw: no count)
