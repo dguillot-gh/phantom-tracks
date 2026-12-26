@@ -89,6 +89,15 @@ extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetSubtitles)(J
     ntr::pad::subtitles.store(on != JNI_FALSE ? 1 : 0);
 }
 
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetMinimap)(JNIEnv*, jclass, jboolean on) {
+    ntr::pad::minimap_told.store(-1);  // (the newer word)
+    ntr::pad::minimap.store(on != JNI_FALSE ? 1 : 0);
+}
+
+extern "C" JNIEXPORT jint JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeTakeMinimap)(JNIEnv*, jclass) {
+    return jint(ntr::pad::minimap_told.exchange(-1));
+}
+
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetMinimapHints)(JNIEnv*, jclass, jboolean on) {
     ntr::pad::minimap_hints.store(on != JNI_FALSE ? 1 : 0);
 }
@@ -208,9 +217,13 @@ extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetPadMap)(JNIE
     ntr::pad::pad_map_new = true;
 }
 
-// The vehicles' buttons (GameMenu: "train_map" / "boat_map", as in settings.ini). set: ntr::VehicleSet (0 train, 1 boat).
+extern "C" JNIEXPORT jboolean JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSwapTaken)(JNIEnv*, jclass) {
+    return ntr::pad::swap_taken.load() ? JNI_TRUE : JNI_FALSE;
+}
+
+// The vehicles' buttons (GameMenu: "train_map" / "boat_map" / "salvage_map", as in settings.ini). set: ntr::VehicleSet (0 train, 1 boat, 2 salvage).
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetVehicleMap)(JNIEnv* env, jclass, jint set, jstring map) {
-    if (set < 0 || set > 1) return;
+    if (set < 0 || set > 2) return;
     const char* text = env->GetStringUTFChars(map, nullptr);
     {
         std::lock_guard<std::mutex> lock(ntr::pad::pad_map_mutex);
