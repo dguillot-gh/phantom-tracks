@@ -4,6 +4,7 @@
 #include <map>
 
 #include "ph_assist.hpp"
+#include "ph_chu_map.hpp"
 
 static int failures = 0;
 #define CHECK(cond)                                                                       \
@@ -415,8 +416,68 @@ static void test_main_menu() {
     CHECK(!main_menu(0, false) && !main_menu(2, false) && !main_menu(6, false));  // loading, in the game, a battle
 }
 
+// The Bombchu's map by controller: the pointer on Link until it is moved, RT the pen as A, the D-pad to GO!.
+static void test_chu_map() {
+    using namespace ph::chumap;
+    CHECK(!up(4) && up(11) && up(13) && !up(14));
+    std::vector<ntr::ObjRect> objs(1);  // (sprites as logged: Link's picture, the boat's, then the two plates)
+    CHECK(ntr::obj_rect(0x0059, 0x4078, 0x4404, objs[0]));
+    Seen s = look(objs);
+    CHECK(s.link && s.link_x == 128 && s.link_y == 97 && !s.asks);
+    CHECK(ntr::obj_rect(0x00a5, 0x405f, 0xbcb0, objs[0]) && !look(objs).link);
+    objs.resize(2);
+    CHECK(ntr::obj_rect(0x408c, 0xc03b, 0x00b2, objs[0]) && ntr::obj_rect(0x408c, 0xc083, 0x10c1, objs[1]) && look(objs).asks);
+    objs.pop_back();
+    CHECK(!look(objs).asks);
+    ChuMap m;
+    ChuMap::In in;
+    in.on = true, in.seen.link = true, in.seen.link_x = 100, in.seen.link_y = 80;
+    in.rt = 1.0f;  // (held as the map comes up: no line yet, and the pointer still goes to Link)
+    ChuMap::Out o = m.step(in);
+    CHECK(o.move && o.x == 100 && o.y == 80 && !o.a);
+    in.seen.link_y = 90;  // (the map still scrolls: with it)
+    CHECK(m.step(in).y == 90 && !m.step(in).a);
+    in.rt = 0;
+    CHECK(m.step(in).move);
+    in.rt = 1.0f;  // pulled again: the pen, and the pointer is the player's from here
+    o = m.step(in);
+    CHECK(o.a && o.a_pressed && !o.move);
+    o = m.step(in);
+    CHECK(o.a && !o.a_pressed && !o.move);
+    in.rt = 0;
+    o = m.step(in);
+    CHECK(!o.a && !o.move && !o.keys);
+    in.seen.asks = true;  // GO! or CANCEL: on GO! at once, the D-pad goes between them
+    o = m.step(in);
+    CHECK(o.move && o.x == kGoX && o.y == kGoY && o.keys == kDpad);
+    CHECK(!m.step(in).move);
+    in.held = in.pressed = kKeyRight;
+    o = m.step(in);
+    CHECK(o.move && o.x == kCancelX);
+    in.pressed = 0;
+    CHECK(!m.step(in).move);
+    in.held = in.pressed = kKeyLeft;
+    CHECK(m.step(in).x == kGoX);
+    in.held = in.pressed = 0, in.rt = 1.0f;  // RT taps it
+    o = m.step(in);
+    CHECK(o.a && o.a_pressed && !o.move);
+    in.seen.asks = false;  // CANCEL: back on Link, though RT is still down
+    m.step(in);
+    o = m.step(in);
+    CHECK(o.move && o.x == 100);
+    in.rt = 0, in.stick = 0.5f;  // the stick moves it: it stays the player's
+    CHECK(!m.step(in).move);
+    in.stick = 0;
+    CHECK(!m.step(in).move);
+    in.on = false;
+    CHECK(!m.step(in).move);
+    in.on = true;  // the map again: on Link again
+    CHECK(m.step(in).move);
+}
+
 int main() {
     test_main_menu();
+    test_chu_map();
     test_sail();
     test_hurt();
     test_map_in_talk();

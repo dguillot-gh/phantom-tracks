@@ -21,6 +21,17 @@ int main() {
         const RectD r = contain_rect(256, 192, {248, 92, 660, 475.2});
         assert(r.w <= 660 && near(r.h, 475.2) && near(r.w / r.h, 256.0 / 192));
     }
+    {   // a note too long for its card: lines broken at spaces, a long file name inside, the last line keeps the rest
+        const auto w = [](const std::string& t) { return double(t.size()); };
+        using L = std::vector<std::string>;
+        assert(wrap_lines("short", 10, 2, w) == L{"short"} && wrap_lines("", 10, 2, w).empty());
+        assert((wrap_lines("one two three", 8, 2, w) == L{"one two", "three"}));
+        assert((wrap_lines("one two", 3, 2, w) == L{"one", "two"}));
+        assert((wrap_lines("one two three four", 8, 2, w) == L{"one two", "three four"}));
+        assert((wrap_lines("abcdefghij kl", 6, 3, w) == L{"abcdef", "ghij", "kl"}));
+        assert((wrap_lines("a\xC3\xA9\xC3\xA9", 2, 9, w) == L{"a", "\xC3\xA9", "\xC3\xA9"}));
+        assert((wrap_lines("abc", 0, 9, w) == L{"a", "b", "c"}));
+    }
     {   // Esc can never loop. The reported steps: Home > Settings > Launcher
         // options (sidebar) > Settings (sidebar), then Esc repeatedly. It used
         // to bounce between Settings and Options for ever.
