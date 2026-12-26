@@ -18,14 +18,17 @@ final class MenuRows {
     static final boolean AUTO_PUZZLES_DEFAULT = false;
 
     // The tabs, in the order shown (L / R), as on PC. DEV only for a developer.
-    static final String[] TABS = {"GAME", "DISPLAY", "GRAPHICS", "CONTROLS", "STATES", "TROPHIES", "DEV", "INFO"};
-    static final int GAME = 0, DISPLAY = 1, GRAPHICS = 2, CONTROLS = 3, STATES = 4, TROPHIES = 5, DEV = 6, INFO = 7;
+    static final String[] TABS = {"GAME", "DISPLAY", "GRAPHICS", "CONTROLS", "ACCESSIBILITY", "STATES", "TROPHIES", "DEV",
+            "INFO"};
+    static final int GAME = 0, DISPLAY = 1, GRAPHICS = 2, CONTROLS = 3, ACCESSIBILITY = 4, STATES = 5, TROPHIES = 6,
+            DEV = 7, INFO = 8;
     /** Each tab's line at the foot of the help (as on PC). */
     static final String[] TAB_INTROS = {
             "Play, language and this session.",
             "How the two screens fill your display.",
             "How the game is drawn.",
             "Buttons, sticks and the pointer.",
+            "Help in the game, and text that is easier to read.",
             "Twelve states of your own, apart from the game's saves.",
             "The game's achievements, kept on this device.",
             "For testing only: gameplay bugs may happen.",
@@ -116,15 +119,6 @@ final class MenuRows {
                 false, PH, "");
         add("ship.sea_camera", GAME, MAIN, "", "Sea camera", CHOICE,
                 "Which way the camera turns at sea. (The field's Free camera is under Controls.)", false, PH, "");
-        add("ship.fishing_assist", GAME, MAIN, "", "Fishing assist", TOGGLE,
-                "With a fish on the line, hold A: it reels, keeps the line safe and lets go in time. "
-                        + "You set the hook.", false, PH, "");
-        add("fight.auto_hourglass", GAME, MAIN, "", "Auto hourglass", TOGGLE,
-                "In the last fights, with the Phantom Sphere ready: LT on a controller (a quick tap, with Lock-on) or a tap on its icon stops "
-                        + "time, the hourglass drawn for you.", false, PH, "");
-        add("puzzle.auto_solve", GAME, MAIN, "", "Auto Puzzle Solve", TOGGLE,
-                "With a controller, touch screen puzzles (the first sea chart, the map in Astrid's basement) solve "
-                        + "themselves. Off: the pointer comes up there, to do them by hand.", false, PH, "");
         add("goron.direct", GAME, MAIN, "", "Gongoron on buttons", TOGGLE,
                 "Where Gongoron is with you: a tap of LT (R on a keyboard) swaps with him, and B rolls him at an enemy. "
                         + "No tap on his portrait needed.", false, PH, "");
@@ -148,12 +142,6 @@ final class MenuRows {
         add("flute.song", GAME, MAIN, "SPIRIT FLUTE", "Play a song", STEPPER,
                 "The arrows only pick a song; Play (or A) plays it and closes the menu. Only while the flute is out.", false, ST,
                 "");
-        add("flute.blow", GAME, MAIN, "", "Auto Blow", TOGGLE,
-                "While you hold the flute's pipes, Link blows by himself: slide to pick a note, lift to stop.", false, ST,
-                "");
-        add("flute.duet", GAME, MAIN, "", "Auto Duet", TOGGLE,
-                "In a duet with a Lokomo, the Spirit Flute plays your part by itself. The flute's song drawer has "
-                        + "the same switch.", false, ST, "");
         add("zelda.move", GAME, MAIN, "PHANTOM ZELDA", "Phantom Zelda controls", CHOICE,
                 "The Zelda key (or a controller's LT) with the stick: Drawn path draws her path, Free move hands "
                         + "her the stick with a tap. In Drawn path a tap turns the view; held, it calls her. Direct swaps to her with "
@@ -180,16 +168,9 @@ final class MenuRows {
                         + "whose lower screen is the main one, or a TV: Top screen.", true, BOTH_GAMES, "PHONE");
         add("display.picture", DISPLAY, "PICTURE", "Pixel scaling", CHOICE,
                 "Sharp keeps the DS's pixels square; Smooth blends them as they are scaled up.");
-        add("display.hd_text", DISPLAY, "", "HD text", TOGGLE,
-                "The game's dialogue drawn as sharp, smooth text at your screen's resolution.");
-        add("display.subtitles", DISPLAY, "", "Subtitles (top screen text)", TOGGLE,
-                "While the top screen is hidden, its dialogue is shown on the touch screen as subtitles.");
         add("display.minimap", DISPLAY, "MINIMAP", "Minimap", TOGGLE,
                 "The screen not shown, small in a corner: drag it to move it, pinch it to size it, tap it to swap the "
                         + "screens.");
-        add("display.minimap_hints", DISPLAY, "", "Minimap hints", TOGGLE,
-                "In Single, the Map and Hide buttons shown beside the minimap. Off hides them; tapping the minimap itself "
-                        + "still works.");
         add("display.fps", DISPLAY, "COUNTER", "FPS counter", TOGGLE,
                 "The game's frames a second. Drag it anywhere on the screen.");
 
@@ -259,24 +240,11 @@ final class MenuRows {
                 BOTH_GAMES, "");
         add("controls.rumble", CONTROLS, MAIN, "", "Rumble", TOGGLE, "The controller rumbles when Link is hurt.",
                 false, PH, "");
-        add("controls.button_text", CONTROLS, "LABELS", "Button names in text", TOGGLE,
-                "With Button actions, the game's instructions for the stylus name the buttons that do it instead.");
-        add("controls.button_icons", CONTROLS, "", "Button icons", TOGGLE,
-                "Buttons as icons, by the controller in use (Xbox, PlayStation or Nintendo) or the buttons on the "
-                        + "screen: in the game's text with Button names in text, and the action prompt. Off: their "
-                        + "names.");
-        add("display.action_prompt", CONTROLS, MAIN, "", "Action prompt", TOGGLE,
-                "Speak, Read, Lift or Open over what is in front of Link, as A would do it.", false, BOTH_GAMES, "");
-        add("display.prompt_style", CONTROLS, MAIN, "", "Prompt style", CHOICE,
-                "How the action prompt looks: the game's own speech bubble, a smooth one, a dark one, or outlined "
-                        + "words alone.", false, BOTH_GAMES, "");
         add("controls.aim_mode", CONTROLS, "ITEMS", "Item aiming", CHOICE,
                 "Item-aware: an item held ready (L or R) is aimed its own way: the right stick aims, RT or A uses it, "
                         + "LT is its quick action, B cancels. Classic pointer: the pointer, as on the game's screens.");
         add("controls.aim_speed", CONTROLS, "", "Aim speed", CHOICE,
                 "How fast the stick draws a path or moves the reticle while aiming an item.");
-        add("controls.item_hold", CONTROLS, "", "Item ready (L / R)", CHOICE,
-                "Hold: the item is ready while L or R is held. Toggle: a press makes it ready until the next.");
         add("controls.quick_cycle", CONTROLS, "", "D-pad quick-cycle", TOGGLE,
                 "On foot, D-pad Left or Right takes the item before or after. D-pad Down (F on a keyboard) opens the item wheel.");
         add("controls.pad_layout", CONTROLS, "BUTTONS", "Gamepad layout", CHOICE,
@@ -353,6 +321,43 @@ final class MenuRows {
         add("touch.stick_hide", CONTROLS, TOUCH, "", "Hide until touched", TOGGLE,
                 "The floating joystick is drawn only while your thumb is on it.", true, BOTH_GAMES, "PHONE");
 
+        // ---- ACCESSIBILITY (gathered from the other tabs: each of these settings is here only)
+        add("puzzle.auto_solve", ACCESSIBILITY, MAIN, "HELP IN THE GAME", "Auto Puzzle Solve", TOGGLE,
+                "With a controller, touch screen puzzles (the first sea chart, the map in Astrid's basement) solve "
+                        + "themselves. Off: the pointer comes up there, to do them by hand.", false, PH, "");
+        add("ship.fishing_assist", ACCESSIBILITY, MAIN, "", "Fishing assist", TOGGLE,
+                "With a fish on the line, hold A: it reels, keeps the line safe and lets go in time. "
+                        + "You set the hook.", false, PH, "");
+        add("fight.auto_hourglass", ACCESSIBILITY, MAIN, "", "Auto hourglass", TOGGLE,
+                "In the last fights, with the Phantom Sphere ready: LT on a controller (a quick tap, with Lock-on) or a tap on its icon stops "
+                        + "time, the hourglass drawn for you.", false, PH, "");
+        add("flute.blow", ACCESSIBILITY, MAIN, "HELP IN THE GAME", "Auto Blow", TOGGLE,
+                "While you hold the flute's pipes, Link blows by himself: slide to pick a note, lift to stop.", false, ST,
+                "");
+        add("flute.duet", ACCESSIBILITY, MAIN, "", "Auto Duet", TOGGLE,
+                "In a duet with a Lokomo, the Spirit Flute plays your part by itself. The flute's song drawer has "
+                        + "the same switch.", false, ST, "");
+        add("controls.item_hold", ACCESSIBILITY, "", "Item ready (L / R)", CHOICE,
+                "Hold: the item is ready while L or R is held. Toggle: a press makes it ready until the next.");
+        add("display.hd_text", ACCESSIBILITY, "TEXT AND HINTS", "HD text", TOGGLE,
+                "The game's dialogue drawn as sharp, smooth text at your screen's resolution.");
+        add("display.subtitles", ACCESSIBILITY, "", "Subtitles (top screen text)", TOGGLE,
+                "While the top screen is hidden, its dialogue is shown on the touch screen as subtitles.");
+        add("display.minimap_hints", ACCESSIBILITY, "", "Minimap hints", TOGGLE,
+                "In Single, the Map and Hide buttons shown beside the minimap. Off hides them; tapping the minimap itself "
+                        + "still works.");
+        add("controls.button_text", ACCESSIBILITY, "", "Button names in text", TOGGLE,
+                "With Button actions, the game's instructions for the stylus name the buttons that do it instead.");
+        add("controls.button_icons", ACCESSIBILITY, "", "Button icons", TOGGLE,
+                "Buttons as icons, by the controller in use (Xbox, PlayStation or Nintendo) or the buttons on the "
+                        + "screen: in the game's text with Button names in text, and the action prompt. Off: their "
+                        + "names.");
+        add("display.action_prompt", ACCESSIBILITY, MAIN, "", "Action prompt", TOGGLE,
+                "Speak, Read, Lift or Open over what is in front of Link, as A would do it.", false, BOTH_GAMES, "");
+        add("display.prompt_style", ACCESSIBILITY, MAIN, "", "Prompt style", CHOICE,
+                "How the action prompt looks: the game's own speech bubble, a smooth one, a dark one, or outlined "
+                        + "words alone.", false, BOTH_GAMES, "");
+
         // ---- STATES and TROPHIES: their own layouts. TROPHIES on the phone: the game's own trophy list.
         add("trophies.open", TROPHIES, MAIN, "TROPHIES", "Trophies", ACTION,
                 "The game's achievements, kept on this device: what is unlocked, and what is left.", true, BOTH_GAMES,
@@ -373,6 +378,9 @@ final class MenuRows {
                 "Shows the renderer, the timing and where Link is.", false, BOTH_GAMES, "");
         add("dev.speed", DEV, MAIN, "", "Game speed", CHOICE, "Run the game at 1x, 2x, 4x, or as fast as it can.",
                 false, BOTH_GAMES, "");
+        add("info.unpaced", DEV, MAIN, "", "Unpaced (testing only)", TOGGLE,
+                "No 60 fps limit and no sound: the game runs as fast as this device can. Gameplay bugs may happen. "
+                        + "Not kept: every start is paced again.", false, BOTH_GAMES, "SESSION");
         add("dev.hold", DEV, MAIN, "", "Pause / Hold", TOGGLE, "Pause the game to look, or step it a frame at a time.",
                 true, BOTH_GAMES, "PHONE");
         add("dev.step", DEV, MAIN, "", "Frame step", ACTION, "One frame forward, while held.", true, BOTH_GAMES,
@@ -390,11 +398,7 @@ final class MenuRows {
         add("info.menu", INFO, "", "In this menu", INFO_ROW, "");
         add("info.build", INFO, "THIS GAME", "Version", INFO_ROW, "");
         add("info.rom", INFO, "", "Game", INFO_ROW, "");
-        add("info.fps", INFO, "", "Frames a second", INFO_ROW, "");
-        add("info.unpaced", INFO, MAIN, "TESTING", "Unpaced (testing only)", TOGGLE,
-                "No 60 fps limit and no sound: the game runs as fast as this device can. Gameplay bugs may happen. "
-                        + "Not kept: every start is paced again.", false, BOTH_GAMES, "SESSION");
-        add("info.dev", INFO, MAIN, "", "Developer tab", TOGGLE,
+        add("info.dev", INFO, MAIN, "TESTING", "Developer tab", TOGGLE,
                 "Shows the DEV tab: the dev sandbox, story saves, test states, warps and the debug overlay. For "
                         + "testing only: gameplay bugs may happen there. Kept until you turn it off.", false,
                 BOTH_GAMES, "");
@@ -409,7 +413,6 @@ final class MenuRows {
             {"game.continue", "the phone continues from its start screen (Continue there)"},
             {"graphics.vsync", "Android shows whole pictures whatever the game asks: there is no tearing to stop"},
             {"controls.mouse", "a phone has a touchscreen, not a mouse"},
-            {"controls.vehicle_buttons", "the phone's Gamepad buttons page holds the vehicle's own buttons"},
             {"display.fullscreen", "a phone game is always full screen"},
             {"display.minimap_edit", "the phone moves the minimap with a finger, or with Move and resize controls (Touch controls)"},
             {"controls.key_layout", "keyboard keys: the PC launcher sets them for the phone"},

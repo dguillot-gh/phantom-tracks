@@ -58,7 +58,7 @@ For anyone who wants to join.
   the path (LT held: slower), let go to throw; B takes the pen back. Grappling Hook, Hammer, Shovel: a reticle near Link; tap RT to use it
   there; hold RT, move and let go to drag (a tightrope from one peg to the next; the Hammer charges instead). LT taps just in front of Link (a quick hammer or dig). Link walks with the left stick while the pen is up.
   *Classic pointer* keeps the pointer for items too. **Aim speed** sets how fast the stick draws or moves the
-  reticle; **Item hold** *Toggle* makes a press of L or R hold the item ready until the next press.
+  reticle; **Item ready** *Toggle* (Accessibility) makes a press of L or R hold the item ready until the next press.
 - **Controls** setting (Buttons): *Auto* (a controller in use brings the pointer and hides the phone's on-screen
   buttons; a touch brings them back), *Controller* (always: handhelds with built-in controls such as the AYN Thor or
   Odin), *Touch* (never). Xbox button layout by default (the button labelled A is the DS's A); Nintendo is a choice.

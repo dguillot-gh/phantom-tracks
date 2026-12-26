@@ -91,7 +91,6 @@ MenuState full_state(MenuGame game) {
     s.slot_time[3] = "12-10 09:12";
     s.build = "v1.0.0 (abc1234)";
     s.rom_name = game == MenuGame::SpiritTracks ? "USA (BKIE)" : "USA (AZEE)";
-    s.fps_now = 59.8f;
     s.achievements.total_count = 3;
     s.achievements.unlocked_count = 1;
     for (int i = 0; i < 3; i++) {
@@ -600,20 +599,46 @@ void carried_rows() {
     CHECK(choose_row(kRowSailingCalls, 1, s) == MenuResult::Changed && s.sailing_calls && find(s, kRowSailingCalls)->chosen == 1);
     CHECK(choose_row(kRowSailingCalls, 0, s) == MenuResult::Changed && !s.sailing_calls);
 
-    // Where they are: the ship's beside the ship, the camera, rumble, button names and the prompt in Controls
-    // (the prompt moved out of Display in the menu reorganization: it labels what A will do).
+    // Where they are: the ship's beside the ship, the camera and rumble in Controls; what makes the game easier to play
+    // or to read in Accessibility, both games in the same order, and each row in one tab only.
     {
         auto tab_of = [&](int id) {
             for (int t = 0; t < kMenuTabs; t++)
                 if (row_of(build_rows(s, MenuTab(t), MenuPage::Main), id)) return MenuTab(t);
             return MenuTab::Count;
         };
-        CHECK(tab_of(kRowSailSpeed) == MenuTab::Game && tab_of(kRowSeaCam) == MenuTab::Game &&
-              tab_of(kRowFishing) == MenuTab::Game && tab_of(kRowAutoHourglass) == MenuTab::Game);
+        CHECK(tab_of(kRowSailSpeed) == MenuTab::Game && tab_of(kRowSeaCam) == MenuTab::Game);
         CHECK(tab_of(kRowFreeCam) == MenuTab::Controls && tab_of(kRowRumble) == MenuTab::Controls);
         CHECK(tab_of(kRowAdventureMenu) == MenuTab::Controls);
-        CHECK(tab_of(kRowButtonText) == MenuTab::Controls && tab_of(kRowActionPrompt) == MenuTab::Controls);
         CHECK(tab_of(kRowLid) == MenuTab::Game);
+        {  // (for testing: with the developer rows, below Game speed)
+            MenuState d = s;
+            d.dev.on = true;
+            const std::vector<MenuRow> rows = build_rows(d, MenuTab::Dev, MenuPage::Main);
+            size_t at = 0;
+            while (at < rows.size() && rows[at].id != kRowUnpaced) at++;
+            CHECK(at > 0 && at < rows.size() && rows[at - 1].id == kRowDev0 + ntr::dev::kSpeed);
+            CHECK(choose_row(kRowUnpaced, 1, d) == MenuResult::Changed && d.unpaced);
+        }
+        auto ids = [](const MenuState& m) {
+            std::vector<int> v;
+            for (const MenuRow& r : build_rows(m, MenuTab::Accessibility, MenuPage::Main)) v.push_back(r.id);
+            return v;
+        };
+        const std::vector<int> text{kRowItemHold, kRowHdText, kRowSubtitles, kRowMinimapHints, kRowButtonText, kRowButtonIcons,
+                                    kRowActionPrompt, kRowPromptStyle};
+        std::vector<int> ph{kRowAutoPuzzles, kRowFishing, kRowAutoHourglass}, st{kRowAutoBlow, kRowAutoDuet};
+        ph.insert(ph.end(), text.begin(), text.end());
+        st.insert(st.end(), text.begin(), text.end());
+        MenuState other = s;
+        other.game = MenuGame::SpiritTracks;
+        other.button_text_rules = true;
+        CHECK(ids(s) == ph && ids(other) == st);
+        for (const MenuState* m : {&s, &other}) {
+            std::set<int> seen;
+            for (int t = 0; t < kMenuTabs; t++)
+                for (const MenuRow& r : build_rows(*m, MenuTab(t), MenuPage::Main)) CHECK(seen.insert(r.id).second);
+        }
     }
 
     // Spirit Tracks: Button names in text only once it has rules; no ship, camera or rumble rows. Phantom Hourglass
@@ -1001,7 +1026,7 @@ void mouse() {
                 t.click(x, y, w, h, 1, s);
                 if (t.open) seen.insert(t.tab);
             }
-        CHECK(int(seen.size()) == 8);  // (all, with Dev)
+        CHECK(int(seen.size()) == kMenuTabs);  // (all, with Dev)
         // A click in a corner of the window (beside the panel, unless the panel fills the window) closes it.
         Menu c;
         c.open = true;
