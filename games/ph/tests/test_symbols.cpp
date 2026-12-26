@@ -15,9 +15,13 @@ int main() {
     std::map<uint32_t, uint32_t> ram = {{kDoor, symbols::kTempleDoor}, {kDoor + 0x28, 0x00000021}, {symbols::kTempleCounts, 2},
                                         {symbols::kTempleKinds, 3}, {symbols::kTempleKinds + 4, 2}};
     int set = -1;
+    ram[0x027E0E60] = 0x0220C34C, ram[0x0220C34C] = 0x0220C36C, ram[0x0220C36C] = 37, ram[0x0220C36C + 0xB0] = 2;
+    ram[0x0220C36C + 0xCC] = 0x022573E4, ram[0x022573E4] = 0x009B0601, ram[0x022573E4 + 0x20] = 0x7800;  // (another floor's)
+    ram[0x0220C36C + 0xD0] = 0x0225744C, ram[0x0225744C] = 0x009C0701;
     const auto see = [&](DrawSpot s, bool hourglass, bool ruins) {
+        ram[0x0225744C + 0x20] = hourglass ? 0x00017800 : 0x00017000;  // (three of the four tablets, and one more flag)
         return symbols::page(s, kDoor, [&](uint32_t a) { return ram.count(a) ? ram[a] : 0u; }, [&](int f) { return f == set; },
-                             {hourglass, ruins});
+                             {ruins});
     };
     CHECK(!see(DrawSpot::None, true, true).open);
     // The temple: nothing shown, the hourglass, the Triforce by the game's own flag, both (the Triforce first).
