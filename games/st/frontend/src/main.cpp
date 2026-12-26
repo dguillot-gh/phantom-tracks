@@ -1908,6 +1908,7 @@ public:
         if (flute && ((held | pressed) & (ntr::KeyL | ntr::KeyR | ntr::KeyX))) blow = true;  // (R3 blows anywhere: the main loop)
         if (!flute_active) blow_tap_.reset();
         else if (blow_tap_.step(blow || blow_sample ? 0 : -1) >= 0 && !blow_sample) blow = true;  // (a tap: its whole note)
+        st::set_flute_breath(flute_active && (blow || blow_sample));
         st::set_pad_active(pad_play && !pointing);
         st::set_pad_play(pad_play);
         s_.pointer_shown = pointer_.visible(pointer_on) || aiming;
