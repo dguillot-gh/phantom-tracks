@@ -1350,17 +1350,14 @@ final class LauncherLook {
         titleCol.setOrientation(LinearLayout.VERTICAL);
         titleCol.addView(text("Controller Mapping", 19, TEXT, true));
         final String hintText = selectedDsBtn >= 0
-                ? "Selected DS \"" + PadMap.DS_NAMES[selectedDsBtn] + "\" — press a gamepad button or tap a target"
-                : "On foot, every game • Tap a button to swap • Train and ship (cannon): in the game, Controls, Gamepad buttons";
+                ? "Selected " + (selectedDsBtn < PadMap.SWAP ? "DS " : "") + "\"" + PadMap.SLOT_NAMES[selectedDsBtn] + "\" — press a gamepad button or tap a target"
+                : "On foot, every game • Tap a button to swap • Train, ship and salvage arm: in the game, Controls, Gamepad buttons";
         titleCol.addView(text(hintText, 11.5f, selectedDsBtn >= 0 ? accent : MUTED, selectedDsBtn >= 0));
         header.addView(titleCol, new LinearLayout.LayoutParams(0, -2, 1));
 
         // Preset chips (Nintendo / Xbox)
         final TextView nintendoChip = chipView("Nintendo", layout == 0, accent, () -> {
-            final PadMap n = PadMap.parse(null);
-            // PadMap.parse(null) defaults to XBOX, so pass NINTENDO explicitly
-            ScopedPrefs.putEveryGame(a, registry, PadMap.PREF,
-                    String.join(",", PadMap.NINTENDO));
+            ScopedPrefs.putEveryGame(a, registry, PadMap.PREF, PadMap.preset(PadMap.NINTENDO));
             selectedDsBtn = -1;
             host.onRefresh();
         });
@@ -1369,8 +1366,7 @@ final class LauncherLook {
         header.addView(nintendoChip, nlp);
 
         final TextView xboxChip = chipView("Xbox", layout == 1, accent, () -> {
-            ScopedPrefs.putEveryGame(a, registry, PadMap.PREF,
-                    String.join(",", PadMap.XBOX));
+            ScopedPrefs.putEveryGame(a, registry, PadMap.PREF, PadMap.preset(PadMap.XBOX));
             selectedDsBtn = -1;
             host.onRefresh();
         });
@@ -1417,7 +1413,7 @@ final class LauncherLook {
         final LinearLayout listRows = new LinearLayout(a);
         listRows.setOrientation(LinearLayout.VERTICAL);
 
-        for (int i = 0; i < PadMap.DS_NAMES.length; i++) {
+        for (int i = 0; i < PadMap.SLOT_NAMES.length; i++) {
             final int idx = i;
             final boolean sel = (selectedDsBtn == i);
             final LinearLayout row = new LinearLayout(a);
@@ -1432,7 +1428,7 @@ final class LauncherLook {
                 host.onRefresh();
             });
 
-            final TextView dsBadge = text(PadMap.DS_NAMES[i], 12, sel ? INK : TEXT, true);
+            final TextView dsBadge = text(i < PadMap.SWAP ? PadMap.DS_NAMES[i] : i == PadMap.SWAP ? "Swap" : "Blow", 12, sel ? INK : TEXT, true);
             dsBadge.setGravity(Gravity.CENTER);
             dsBadge.setBackground(pillDrawable(sel ? accent : CARD_HOVER, sel ? accent : BORDER, 6));
             dsBadge.setPadding(dp(6), dp(4), dp(6), dp(4));
@@ -1676,7 +1672,7 @@ final class LauncherLook {
 
     void controls(SharedPreferences p, Runnable back) {
         final PadMap pm = PadMap.parse(p.getString(PadMap.PREF, null));
-        final String[] names = {"A", "B", "X", "Y", "L", "R", "Start", "Select", "Up", "Down", "Left", "Right"};
+        final String[] names = PadMap.SLOT_NAMES;
         final String[] items = new String[names.length + 2];
         items[0] = "Preset: Nintendo layout";
         items[1] = "Preset: Xbox layout";
@@ -1685,12 +1681,10 @@ final class LauncherLook {
         }
         dialog().setTitle("Controller mapping").setItems(items, (d, w) -> {
             if (w == 0) {
-                final PadMap n = PadMap.parse(null);
-                ScopedPrefs.putEveryGame(a, registry, PadMap.PREF, n.toString());
+                ScopedPrefs.putEveryGame(a, registry, PadMap.PREF, PadMap.preset(PadMap.NINTENDO));
                 controls(p, back);
             } else if (w == 1) {
-                final PadMap x = PadMap.parse("south,east,west,north,lb,rb,start,back,up,down,left,right");
-                ScopedPrefs.putEveryGame(a, registry, PadMap.PREF, x.toString());
+                ScopedPrefs.putEveryGame(a, registry, PadMap.PREF, PadMap.preset(PadMap.XBOX));
                 controls(p, back);
             } else {
                 final int ds = w - 2;

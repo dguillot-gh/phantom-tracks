@@ -278,6 +278,7 @@ public final class DsPad extends View {
 
     void setGroup(String group, boolean on) {
         prefs.edit().putBoolean("show_" + group, on).apply();
+        if (group.equals("map")) NativeInput.nativeSetMinimap(on);  // (Single: the game draws its own)
         // A switched-off Lid or Top button must not leave the DS closed or the top screen up.
         if (!on && group.equals("lid") && lidClosed) {
             lidClosed = false;
@@ -592,6 +593,11 @@ public final class DsPad extends View {
             pollScreen();
             final boolean h = NativeInput.nativeMapHidden();
             final int dy = NativeInput.nativeMapOffset();
+            final int told = NativeInput.nativeTakeMinimap();
+            if (told >= 0 && groupOn("map") != (told == 1)) {
+                prefs.edit().putBoolean("show_map", told == 1).apply();
+                invalidate();
+            }
             final boolean f = NativeInput.nativeFluteActive();
             final boolean v = vehicleTouch(NativeInput.nativeVehicleMode());
             final int z = NativeInput.nativeZeldaHud();
@@ -1617,7 +1623,7 @@ public final class DsPad extends View {
         invalidate();
     }
 
-    /** A controller's L3 tapped: the other screen, as the TOP button (landscape; portrait shows both). */
+    /** A controller's L3 (or the button made the screen swap's) tapped: the other screen, as the TOP button (landscape; portrait shows both). */
     public void swapScreens() {
         if (!portrait()) setScreen(otherScreen());
     }

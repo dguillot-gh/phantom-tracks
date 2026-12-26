@@ -56,6 +56,12 @@ public final class NativeInput {
     /** Top text on touch: with only the touch screen shown, the top screen's dialogue as subtitles on it. */
     public static native void nativeSetSubtitles(boolean on);
 
+    /** The minimap on / off, for the one the game draws itself (Single); the corner one is nativeSetMap's. */
+    public static native void nativeSetMinimap(boolean on);
+
+    /** The minimap was switched in the picture (a finger on "Hide" or "Show"): 0 off, 1 on, -1 nothing new. */
+    public static native int nativeTakeMinimap();
+
     /** The hints beside the Single screen's minimap ("Map", "Hide"). */
     public static native void nativeSetMinimapHints(boolean on);
     public static native void nativeSetVehicleHints(boolean on);
@@ -66,7 +72,9 @@ public final class NativeInput {
 
     /** The pad editor's controller map (PadMap's text: the gamepad button each DS button is). */
     public static native void nativeSetPadMap(String map);
-    /** A vehicle's buttons (VehicleMap's text: the DS button each action is); set: 0 the train, 1 the ship. */
+    /** The screen swap's button is an action of the vehicle driven now (its own buttons come first). */
+    public static native boolean nativeSwapTaken();
+    /** A vehicle's buttons (VehicleMap's text); set: 0 the train, 1 the ship, 2 its salvage arm. */
     public static native void nativeSetVehicleMap(int set, String map);
 
     /** Button actions: controller and on-screen buttons. */

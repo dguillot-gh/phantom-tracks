@@ -157,7 +157,8 @@ final class MenuRows {
         add("display.screen", DISPLAY, "SCREENS", "Screen", CHOICE,
                 "Which DS screen fills the display: the touch screen, the top screen, both, one over the other, "
                         + "Single: both made into one picture, or Auto: chosen dynamically from what the game shows. "
-                        + "L3 swaps them while you play; holding L3 shows or hides the minimap.");
+                        + "The Swap screens button (L3, or yours from Gamepad buttons) swaps them while you play; held, it "
+                        + "shows or hides the minimap.");
         add("display.two_screen", DISPLAY, "", "Two-screen scenes", CHOICE,
                 "A boss fight on both screens: as the Screen setting shows it, or as one wide picture from one camera, "
                         + "the HUD at its edges, whatever the Screen setting but Both (needs OpenGL). Single has its own "
@@ -293,8 +294,14 @@ final class MenuRows {
         for (int i = 0; i < ds.length; i++)
             add("bind.pad." + ds[i].toLowerCase(java.util.Locale.US), CONTROLS, PAD,
                     i == 0 ? "DS BUTTONS ON YOUR GAMEPAD" : "", "DS " + ds[i], CAPTURE,
-                    "Press A, then the controller button for the DS's " + ds[i] + ". L3, R3 and Home keep their own "
-                            + "uses. Cancel leaves it as it was.", false, BOTH_GAMES, "");
+                    "Press A, then the controller button for the DS's " + ds[i] + ". Home keeps its own use. "
+                            + "Cancel leaves it as it was.", false, BOTH_GAMES, "");
+        add("bind.pad.swap", CONTROLS, PAD, "SCREENS AND MICROPHONE", "Swap screens", CAPTURE,
+                "The controller button that shows the other screen; held, it shows or hides the minimap.", false,
+                BOTH_GAMES, "");
+        add("bind.pad.blow", CONTROLS, PAD, "", "Blow (microphone)", CAPTURE,
+                "The controller button that blows into the microphone; with the Swap screens button, a shout.", false,
+                BOTH_GAMES, "");
         add("bind.vehicle", CONTROLS, PAD, "VEHICLE BUTTONS", "Vehicle buttons", CAPTURE,
                 "While the train runs (or the ship sails) these buttons are its own, whatever they are on foot; the "
                         + "rest work as on foot.", true, BOTH_GAMES, "PHONE");
