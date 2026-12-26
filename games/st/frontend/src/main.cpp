@@ -1295,7 +1295,10 @@ public:
                                                    : st::symbols::page([this](uint32_t a) { return rt_->peek32(a); },
                                                                        ntr::puzzle_solve(s_.puzzle_solve.load()), clues_seen());
             if (!live && (touching || held)) symbol_hand_ = touching;
-            const bool hand = touching || pointer_.shown() || (live ? s_.stylus_used.load() : symbol_hand_);
+            // (the pointer brought up here with the right stick: the page is the player's until it is gone. One still up from the
+            // text before is not that)
+            pen_taken_ = page.open && (pen_taken_ || (symbol_.offered && pointer_.shown() && pointer_.summoned()));
+            const bool hand = touching || pen_taken_ || (live ? s_.stylus_used.load() : symbol_hand_);
             const bool go = ((pressed | (held & ~symbol_keys_)) & ntr::KeyA) != 0;  // (the phone's controller: held only)
             symbol_keys_ = held;
             const bool drew = symbol_.drawing;
@@ -2890,7 +2893,7 @@ public:
             st::hd_text_reset(), st::dialogue::reset(), st::prompt::camera().reset(), door_.reset();
             prompt_chooser_.reset(), prompt_ = {};
             shop_sel_.reset(), shop_reset(), menu_sel_.reset(), menu_yield_.reset();
-            clues_.on_state_loaded(), clue_note_up_.reset(), clue_note_.clear();
+            clues_.on_state_loaded(), clue_note_up_.reset(), clue_note_.clear(), pen_taken_ = false;
             symbol_draw_.reset(), symbol_ = {}, stamp_page_ = symbol_hand_ = false, pointer_.put_away();
             direct_reset(), zelda_.reset(), zelda_out_ = {}, zelda_here_ = false;
             // (the train's controls start afresh, as the ship's: no gear, switch, shot or aim from before the load)
@@ -4281,6 +4284,7 @@ private:
     uint32_t rub_keys_ = 0;    // A and B as held last frame, for it
     ntr::ClueKeeper clues_;                // the puzzles' clues seen, for this save (clue_memory.hpp)
     ntr::ClueNote clue_note_up_;
+    bool pen_taken_ = false;               // the player draws on this page: they brought the pointer up
     std::string clue_note_;                // "2 of 5 clues found", while it shows
     std::atomic<bool> clue_save_{false};   // the game wrote to its save
     bool clues_read_ = false;

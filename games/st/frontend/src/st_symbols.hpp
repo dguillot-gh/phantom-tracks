@@ -41,7 +41,8 @@ constexpr float kNear = 5;
 template <class Peek32>
 uint32_t statues_near(const Peek32& peek, int scene, int room) {
     if (scene != kOceanScene || room != kOceanRoom) return 0;
-    const auto ram = [](uint32_t a) { return a >= 0x02000000u && a < 0x02400000u && (a & 3) == 0; };
+    // (main RAM or DTCM: Link's own records are in the latter)
+    const auto ram = [](uint32_t a) { return ((a >= 0x02000000u && a < 0x02400000u) || (a >= 0x027E0000u && a < 0x027E4000u)) && (a & 3) == 0; };
     const uint32_t players = peek(0x027E0CE0u), link = ram(players) ? peek(players + 0x40) : 0;
     const uint32_t at = ram(link) ? peek(link + 0x32C) : 0;  // (fixed point, 12 bits: x, y, z)
     if (!ram(at)) return 0;

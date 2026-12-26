@@ -1651,7 +1651,10 @@ public:
                 [this](int flag) { return ph::adventure::read([this](uint32_t a) { return rt_->peek32(a); }).adventure_flag(flag); },
                 ntr::puzzle_solve(s_.puzzle_solve.load()), clues_seen());
             if (!live && (touching || held)) script_stylus_ = touching;
-            const bool hand = touching || pointer_.shown() || (live ? s_.stylus_used.load() : script_stylus_);
+            // (the pointer brought up here with the right stick: the page is the player's until it is gone. One still up from the
+            // text before is not that)
+            pen_taken_ = page.open && (pen_taken_ || (symbol_.offered && pointer_.shown() && pointer_.summoned()));
+            const bool hand = touching || pen_taken_ || (live ? s_.stylus_used.load() : script_stylus_);
             constexpr uint32_t kKeys = ntr::KeyA | ntr::KeyLeft | ntr::KeyRight | ntr::KeyUp | ntr::KeyDown;
             const bool go = ((pressed | (held & ~symbol_keys_)) & ntr::KeyA) != 0;  // (the phone's controller: held only)
             const int dir = (held & ntr::KeyRight ? 1 : 0) - (held & ntr::KeyLeft ? 1 : 0);
@@ -3027,7 +3030,7 @@ public:
         if (ok) {  // (the ship's controls start afresh: no tap, lever ask or view touch from before the load)
             boat_.reset(), again_.cancel(), cannon_aim_.reset(), vehicle_.reset(), seq_.cancel(), travel_.cancel(), crane_.reset();
             sphere_.reset();
-            clues_.on_state_loaded(), clue_note_up_.reset(), clue_note_.clear();
+            clues_.on_state_loaded(), clue_note_up_.reset(), clue_note_.clear(), pen_taken_ = false;
             symbol_draw_.reset(), symbol_ = {}, script_stylus_ = false, pointer_.put_away();
             cannon_shown_ = false, s_.cannon_active = false;
             on_boat_ = boat_going_ = sea_a_held_ = false;
@@ -4864,6 +4867,7 @@ private:
     ntr::MapTapRunner torch_run_;   // Astrid's torch map marked for the player (ph_torch_map.hpp)
     ntr::ClueKeeper clues_;                // the puzzles' clues seen, for this save (clue_memory.hpp)
     ntr::ClueNote clue_note_up_;
+    bool pen_taken_ = false;               // the player draws on this page: they brought the pointer up
     std::string clue_note_;                // "2 of 5 clues found", while it shows
     std::atomic<bool> clue_save_{false};   // the game wrote to its save
     bool clues_read_ = false;

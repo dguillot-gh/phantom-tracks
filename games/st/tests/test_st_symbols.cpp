@@ -47,9 +47,9 @@ int main() {
     mode = ntr::PuzzleSolve::Now;
     // The statues: seen from beside them, in their own room only.
     {
-        std::map<uint32_t, uint32_t> m = {{0x027E0CE0, 0x02300000}, {0x02300040, 0x02300100}, {0x0230042C, 0x02300800}};
+        std::map<uint32_t, uint32_t> m = {{0x027E0CE0, 0x02300000}, {0x02300040, 0x027E0100}, {0x027E042C, 0x027E0800}};
         const auto near = [&](float x, float z, int scene = symbols::kOceanScene, int room = symbols::kOceanRoom) {
-            m[0x02300800] = uint32_t(int32_t(x * 4096)), m[0x02300808] = uint32_t(int32_t(z * 4096));
+            m[0x027E0800] = uint32_t(int32_t(x * 4096)), m[0x027E0808] = uint32_t(int32_t(z * 4096));
             return symbols::statues_near([&](uint32_t a) { return m.count(a) ? m[a] : 0u; }, scene, room);
         };
         for (int i = 0; i < 6; i++) CHECK(near(symbols::kStatues[i].x + 2, symbols::kStatues[i].z - 2) == 1u << i);
