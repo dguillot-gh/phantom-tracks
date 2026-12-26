@@ -67,7 +67,7 @@ extern std::atomic<int> sail_speed;      // 0 Normal, 1 1.5x, 2 2x
 extern std::atomic<int> sea_cam_invert;  // 0 off, 1 on
 extern std::atomic<int> fishing_assist;  // 0 off, 1 on
 extern std::atomic<int> auto_hourglass;  // 0 off, 1 on
-extern std::atomic<int> auto_torches;  // 0 off, 1 on
+extern std::atomic<int> auto_puzzles;  // 0 off, 1 on
 extern std::atomic<int> goron_direct;  // 0 off, 1 on (gongoron_ph.hpp)
 extern std::atomic<int> free_sailing;    // 0 off, 1 on (ph_sailing.hpp; USA only)
 extern std::atomic<int> sailing_calls;   // 0 off, 1 on (ph_sea_calls.hpp)

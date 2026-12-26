@@ -15,7 +15,7 @@ ph GAME main ship.sail_speed choice Sailing speed
 ph GAME main ship.sea_camera choice Sea camera
 ph GAME main ship.fishing_assist toggle Fishing assist
 ph GAME main fight.auto_hourglass toggle Auto hourglass
-ph GAME main puzzle.auto_torches toggle Auto torch map
+ph GAME main puzzle.stylus choice Stylus puzzles
 ph GAME main goron.direct toggle Gongoron on buttons
 ph GAME main ship.free_sailing toggle Free sailing
 ph GAME main ship.sailing_calls toggle Linebeck's sailing calls

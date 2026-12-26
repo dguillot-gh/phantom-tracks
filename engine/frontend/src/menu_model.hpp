@@ -96,7 +96,7 @@ struct MenuState {
     bool sea_cam_invert = false;  // the sea camera turns the other way (ph_boat.hpp)
     bool fishing_assist = false;  // A held plays the fish once it is hooked (ph_minigames.hpp)
     bool auto_hourglass = false;  // the last fights' Phantom Sphere drawn by itself (ph_sphere.hpp)
-    bool auto_torches = kAutoTorchesDefault;  // Astrid's torch map marked by itself (ph_torch_map.hpp)
+    bool auto_puzzles = kAutoPuzzlesDefault;  // Stylus puzzles: done by themselves, or by hand
     bool goron_direct = false;    // Gongoron on buttons (gongoron_ph.hpp)
     bool free_sailing = true;     // Phantom Hourglass: direct free sailing (ph_sailing.hpp; USA only)
     bool sailing_calls = false;   // Linebeck's sailing calls with it on (ph_sea_calls.hpp)
@@ -200,7 +200,7 @@ enum MenuRowId {
     kRowSailSpeed, kRowSeaCam, kRowFreeSailing, kRowFreeCam, kRowRumble, kRowActionPrompt, kRowButtonText, kRowButtonIcons,
     kRowZeldaMove, kRowKeyZelda, kRowTwoScreen, kRowPromptStyle, kRowAdventureMenu,
     kRowVsync, kRowAutosave,
-    kRowMouse, kRowScreenFilter, kRowFilterStrength, kRowMasterVolume, kRowQuickCycle, kRowFishing, kRowGoron, kRowLockOn, kRowAutoHourglass, kRowAutoTorches,
+    kRowMouse, kRowScreenFilter, kRowFilterStrength, kRowMasterVolume, kRowQuickCycle, kRowFishing, kRowGoron, kRowLockOn, kRowAutoHourglass, kRowStylusPuzzles,
     kRowVehicleButtons,  // (Controls: an Info row pointing at the launcher's Controller Mapping, F-11)
     kRowSailingCalls,
     kMenuRowCount

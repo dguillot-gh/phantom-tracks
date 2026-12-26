@@ -14,8 +14,8 @@ import java.util.List;
 final class MenuRows {
     private MenuRows() { }
 
-    /** Phantom Hourglass: Auto torch map, on or off by default (as engine/frontend/src/setting_defaults.hpp). */
-    static final boolean AUTO_TORCHES_DEFAULT = true;
+    /** Stylus puzzles: automatic or by hand by default (as engine/frontend/src/setting_defaults.hpp). */
+    static final boolean AUTO_PUZZLES_DEFAULT = true;
 
     // The tabs, in the order shown (L / R), as on PC. DEV only for a developer.
     static final String[] TABS = {"GAME", "DISPLAY", "GRAPHICS", "CONTROLS", "STATES", "TROPHIES", "DEV", "INFO"};
@@ -122,9 +122,10 @@ final class MenuRows {
         add("fight.auto_hourglass", GAME, MAIN, "", "Auto hourglass", TOGGLE,
                 "In the last fights, with the Phantom Sphere ready: LT on a controller (a quick tap, with Lock-on) or a tap on its icon stops "
                         + "time, the hourglass drawn for you.", false, PH, "");
-        add("puzzle.auto_torches", GAME, MAIN, "", "Auto torch map", TOGGLE,
-                "Astrid's basement on the Isle of Ember: with a controller, the map by her door gets its three marks by "
-                        + "itself. Off: the pointer comes up on it, and A marks a place.", false, PH, "");
+        add("puzzle.stylus", GAME, MAIN, "", "Stylus puzzles", CHOICE,
+                "What has to be rubbed or marked on the touch screen (the first sea chart, the map in Astrid's basement), "
+                        + "with a controller. Automatic: it is done for you. By hand: the pointer comes up there, and A is "
+                        + "the stylus.", false, PH, "");
         add("goron.direct", GAME, MAIN, "", "Gongoron on buttons", TOGGLE,
                 "Where Gongoron is with you: a tap of LT (R on a keyboard) swaps with him, and B rolls him at an enemy. "
                         + "No tap on his portrait needed.", false, PH, "");

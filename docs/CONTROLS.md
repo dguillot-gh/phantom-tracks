@@ -332,12 +332,15 @@ The first sea chart, whose corner Oshus asks you to rub before you sail to the I
 play with a controller or the keyboard: read his text, and a moment later the island appears. Touch the chart, or press
 the mouse on it, and it is yours to rub.
 
-**Auto torch map** (Phantom Hourglass; Game settings, on by default): the map by Astrid's door, in her basement on the Isle
-of Ember, wants the island's three torches marked. With a controller or the keyboard, walk up to it and press A, and
-the rest happens by itself: its text is left up to be read (A turns the page sooner), the three marks are made and the
-door opens. The game takes no marks before Kayo has told you the
-secret, so nothing is skipped. With the setting off the pointer comes up on the map by itself: move it with the stick or the
-D-pad, A marks a place. Touch the map, or press the mouse on it, and it is yours to mark either way.
+The map by Astrid's door, in her basement on the Isle of Ember, wants the island's three torches marked. With a controller
+or the keyboard, walk up to it and press A, and the rest happens by itself: its text is left up to be read (A turns the
+page sooner), the three marks are made and the door opens. The game takes no marks before Kayo has told you the secret,
+so nothing is skipped.
+
+**Stylus puzzles** (Game settings) is one setting for both: Automatic, as above, or By hand. By hand nothing is rubbed or
+marked for you: the pointer comes up there by itself, whatever Virtual stylus says. Move it with the stick, the D-pad or
+the arrow keys; hold A to rub the chart, press A to mark a place on the map. It can be changed in the middle of a puzzle.
+A finger or the mouse does them by hand with either setting.
 
 In the battles with Bellum a Phantom Sphere stops time when an hourglass is drawn over the battle. While one is ready
 the right stick brings the pointer up on the sphere's icon (not with Virtual stylus Off, or while the free camera has the right stick): A opens
