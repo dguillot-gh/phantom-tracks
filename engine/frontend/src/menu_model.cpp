@@ -846,7 +846,7 @@ void pad_page_rows(const MenuState& s, std::vector<MenuRow>& out, int capture) {
         r.enabled = {true};
         r.help = tr("Press A, then the gamepad button (or key) for the DS's ",
                     "Pulsa A y luego el botón del mando (o tecla) para el botón ") +
-                 std::string(kDsButtonNames[ds]) +
+                 std::string(kPadSlotNames[ds]) +
                  tr(". Esc, or the button it has now, leaves it as it was. The Guide button is kept for this menu.",
                     " de la DS. Esc, o el botón que ya tiene, lo deja como estaba. El botón Guía se reserva para este menú.");
         if (port)
