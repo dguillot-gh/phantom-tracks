@@ -229,6 +229,8 @@ public class NtrGameActivity extends SDLActivity {
         NativeInput.nativeSetSmooth(prefs.getBoolean("smooth", false));
         NativeInput.nativeSetHdText(prefs.getBoolean("hd_text", false));
         NativeInput.nativeSetSubtitles(prefs.getBoolean("subtitles", false));
+        // (never switched here: the game keeps its own, which it tells: DsPad)
+        if (prefs.contains("show_map")) NativeInput.nativeSetMinimap(prefs.getBoolean("show_map", true));
         NativeInput.nativeSetMinimapHints(prefs.getBoolean("minimap_hints", true));
         NativeInput.nativeSetOneCamera(false, prefs.getBoolean("one_camera", false));
         NativeInput.nativeSetOneCamera(true, prefs.getBoolean("single_one_camera", true));

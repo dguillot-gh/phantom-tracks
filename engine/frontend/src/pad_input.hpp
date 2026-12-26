@@ -43,6 +43,8 @@ extern std::atomic<int> fixes;             // the 3D fixes asked for (bits: 1 fe
 extern std::atomic<int> wide_mode;         // widescreen asked for (0 off, 1 16:9, 2 21:9, 3 16:10); -1: no change
 extern std::atomic<int> hd_text;           // HD vector dialogue text (0 off, 1 on); -1: no change
 extern std::atomic<int> subtitles;         // top text on touch (0 off, 1 on); -1: no change
+extern std::atomic<int> minimap;           // the phone's Minimap switch, for the Single layout's (0 off, 1 on); -1: no change
+extern std::atomic<int> minimap_told;      // ...and back: switched in the picture ("Hide"), for the phone's menu; -1: nothing new
 extern std::atomic<int> minimap_hints;     // the hints beside the Single minimap (0 off, 1 on); -1: no change
 extern std::atomic<int> one_camera;        // boss fights over both screens (0 two halves, 1 one camera); -1: no change
 extern std::atomic<int> single_one_camera; // ...every such scene in the Single layout
