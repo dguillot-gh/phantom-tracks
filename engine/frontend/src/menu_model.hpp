@@ -70,6 +70,7 @@ struct MenuState {
     bool single_one_camera = true;  // ...in the Single layout: every two-screen scene (the same row, its own choice)
     bool minimap = true;       // the screen not shown, small in a corner (minimap.hpp); its row also opens its edit mode
     bool minimap_hints = true; // the hints beside it in Single ("Map", "Hide")
+    bool vehicle_hints = true; // the buttons' names beside the ship's or the train's controls
     bool vehicle_reset = false;  // "Reset all buttons and keys" chosen: the train's or the ship's own (vehicle_binds.hpp) too
     ntr::ButtonMap buttons = ntr::default_button_map();  // the pad editor's map (Controls: Gamepad buttons, Keyboard keys)
     // The controller in use: its face buttons' own letters (bottom, right, left, top; SDL_GamepadButtonLabel: 1 A, 2 B,
@@ -133,7 +134,6 @@ struct MenuState {
     MenuGame game = MenuGame::PhantomHourglass;
     std::string build;         // the build's label ("v0.4.2 (abc1234)"; "" unknown)
     std::string rom_name;      // the ROM in use ("USA (AZEE)")
-    float fps_now = 0;         // the game's frames a second now
     int latest_slot = 0;       // States: the slot saved last, by its file (1-12, 0: none; slot_time has no year)
 };
 
@@ -164,7 +164,7 @@ enum class MenuResult { None, Changed, Quit, SaveState, LoadState, Continue, Res
                         PulseLid, OpenTheater };  // (PulseLid: the menu closes and the DS's lid is shut for a moment)
 
 // The tabs, in the order shown (L / R). Dev only with the developer flag.
-enum class MenuTab { Game, Display, Graphics, Controls, States, Trophies, Dev, Info, Count };
+enum class MenuTab { Game, Display, Graphics, Controls, Accessibility, States, Trophies, Dev, Info, Count };
 constexpr int kMenuTabs = int(MenuTab::Count);
 const char* menu_tab_name(MenuTab t);  // ("GAME", "DISPLAY"...)
 const char* menu_tab_intro(MenuTab t);  // the tab's one line (the help pane's foot)
@@ -193,19 +193,18 @@ enum class Kept { Settings, Session, Nothing, OwnFile };
 enum MenuRowId {
     kRowResume, kRowContinue, kRowReport, kRowQuit, kRowLanguage, kRowMenuPause, kRowClock, kRowShip, kRowTrain, kRowTrainDetent, kRowTrainQueue,
     kRowAutoDuet, kRowAutoBlow, kRowFluteSong, kRowLid,
-    kRowScreen, kRowFullscreen, kRowPicture, kRowHdText, kRowSubtitles, kRowMinimap, kRowMinimapHints, kRowMinimapEdit, kRowFps,
+    kRowScreen, kRowFullscreen, kRowPicture, kRowHdText, kRowSubtitles, kRowMinimap, kRowMinimapHints, kRowVehicleHints, kRowMinimapEdit, kRowFps,
     kRowRenderer, kRowResolution, kRowTextures, kRowFixes, kRowFrameRate, kRowSmoothCuts, kRowWide, kRowCinemaBars, kRowCinemaDof,
     kRowPadMode, kRowPadPlay, kRowStick, kRowPointerSpeed, kRowVirtualStylus, kRowChoiceSelect, kRowStartHold, kRowAimMode, kRowAimSpeed, kRowItemHold,
     kRowPadLayout, kRowPadPage, kRowKeyLayout, kRowKeyPage, kRowBindReset,
     kRowPadBind0, kRowPadBindLast = kRowPadBind0 + kPadSlots - 1, kRowPadReset,
     kRowKeyBind0, kRowKeyBindLast = kRowKeyBind0 + kDsButtons - 1, kRowKeyBlow, kRowKeyLid, kRowKeyReset,
     kRowDev0, kRowDevLast = kRowDev0 + ntr::dev::kRowCount - 1,
-    kRowInfoBuild, kRowInfoRom, kRowInfoFps, kRowInfoButtons, kRowInfoMenu, kRowUnpaced, kRowDevTab,
+    kRowInfoBuild, kRowInfoRom, kRowInfoButtons, kRowInfoMenu, kRowUnpaced, kRowDevTab,
     kRowSailSpeed, kRowSeaCam, kRowFreeSailing, kRowFreeCam, kRowRumble, kRowActionPrompt, kRowButtonText, kRowButtonIcons,
     kRowZeldaMove, kRowKeyZelda, kRowTwoScreen, kRowPromptStyle, kRowAdventureMenu,
     kRowVsync, kRowAutosave,
     kRowMouse, kRowScreenFilter, kRowFilterStrength, kRowMasterVolume, kRowQuickCycle, kRowFishing, kRowGoron, kRowLockOn, kRowAutoHourglass, kRowAutoPuzzles,
-    kRowVehicleButtons,  // (Controls: an Info row pointing at the launcher's Controller Mapping, F-11)
     kRowSailingCalls,
     kRowMouseCursor, kRowKeyCursor,
     kRowTheaterOpen, kRowTheaterCinematic, kRowTheaterAutoDialogue, kRowTheaterUnlockAll,

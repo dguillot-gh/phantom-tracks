@@ -59,7 +59,7 @@ void test_when() {
     CHECK(g.t.CanFastTravelNow());
     g.t.set_now({false, true, false});  // on land
     CHECK(!g.t.CanFastTravelNow() && !g.t.StartWarp(0));
-    CHECK(std::string(g.t.WhyNot()) == "Available while sailing.");
+    CHECK(std::string(g.t.WhyNot()) == "From your ship, out at sea.");
     g.t.set_now({false, true, false, true});  // the ship's fight with Bellum's Ghost Ship
     CHECK(!g.t.CanFastTravelNow() && !g.t.StartWarp(0));
     CHECK(std::string(g.t.WhyNot()) == "Not available during this battle.");

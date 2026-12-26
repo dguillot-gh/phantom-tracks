@@ -198,7 +198,7 @@ void Menu::open(Tab tab) {
 void Menu::set_travel(ntr::travel::View v) {
     travel_ = std::move(v);
     int& c = cursor_[size_t(Tab::Travel)];
-    if (c >= int(travel_.places.size()) || !ntr::travel::usable(travel_, c)) c = ntr::travel::first_row(travel_);
+    if (travel_.marked >= 0 || c >= int(travel_.places.size()) || !ntr::travel::usable(travel_, c)) c = ntr::travel::first_row(travel_);
 }
 
 void Menu::move(int dir, const Inventory& inv, bool at_sea) {

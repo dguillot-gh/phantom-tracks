@@ -1322,7 +1322,40 @@ ffcc_patch(shader_2DSpriteVS 2DSpriteVS.glsl "    vec2 fbsize = vec2(256, 192);\
   "    vec2 fbsize = vec2(256 + 2 * uExtra, 192);\n")
 ffcc_patch(shader_2DSpriteVS 2DSpriteVS.glsl "    gl_Position = vec4(((vec2(vPosition) * 2) / fbsize) - 1, z, 1);\n"
   "    vec4 hud = uHud[vSpriteIndex];\n    vec2 pos = hud.xy + (vec2(vPosition) - hud.xy) * hud.w + vec2(hud.z, 0);\n    gl_Position = vec4((((pos + vec2(uExtra, 0)) * 2) / fbsize) - 1, z, 1);\n")
+# Issue #282: the Adreno 650's driver (Retroid Pocket 5, OpenGL ES 3.2 V@0746) draws every sprite through a rotation
+# matrix when the fragment shader reads the sprite's settings from the uniform buffer, though the vertex shader reads the
+# same buffer right. The vertex shader hands them on instead (flat: every pixel of a sprite has the same ones), on every GPU.
+ffcc_patch(shader_2DSpriteVS 2DSpriteVS.glsl "flat out int fSpriteIndex;\n" [=[
+flat out int fSpriteIndex;
+flat out ivec4 fSprite0; // ph patch (issue #282): width, height, mode, type
+flat out ivec4 fSprite1; // palette offset, tile offset, tile stride, matrix (-1: not rotated)
+flat out ivec4 fSprite2; // BG priority, mosaic
+flat out ivec4 fRotscale;
+]=])
+ffcc_patch(shader_2DSpriteVS 2DSpriteVS.glsl "    fSpriteIndex = vSpriteIndex;\n" [=[
+    fSpriteIndex = vSpriteIndex;
+    int rot = uOAM[vSpriteIndex].Rotscale; // ph patch (issue #282)
+    fSprite0 = ivec4(uOAM[vSpriteIndex].Size, uOAM[vSpriteIndex].OBJMode, uOAM[vSpriteIndex].Type);
+    fSprite1 = ivec4(uOAM[vSpriteIndex].PalOffset, uOAM[vSpriteIndex].TileOffset, uOAM[vSpriteIndex].TileStride, rot);
+    fSprite2 = ivec4(uOAM[vSpriteIndex].BGPrio, uOAM[vSpriteIndex].Mosaic ? 1 : 0, 0, 0);
+    fRotscale = ivec4(256, 0, 0, 256);
+    if (rot != -1) fRotscale = uRotscale[rot];
+]=])
 ffcc_write_patched(shader_2DSpriteVS ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/OpenGL_shaders/2DSpriteVS.glsl)
+file(READ ${MS}/OpenGL_shaders/2DSpriteFS.glsl shader_2DSpriteFS)
+string(REPLACE "\r\n" "\n" shader_2DSpriteFS "${shader_2DSpriteFS}")
+ffcc_patch(shader_2DSpriteFS 2DSpriteFS.glsl "layout(std140) uniform ubSpriteConfig\n{\n    int uVRAMMask;\n    ivec4 uRotscale[32];\n    sOAM uOAM[128];\n};\n\n" "")
+ffcc_patch(shader_2DSpriteFS 2DSpriteFS.glsl "flat in int fSpriteIndex;\n"
+  "flat in int fSpriteIndex;\nflat in ivec4 fSprite0, fSprite1, fSprite2, fRotscale; // ph patch (issue #282): see 2DSpriteVS\n")
+ffcc_patch(shader_2DSpriteFS 2DSpriteFS.glsl "uRotscale[uOAM[fSpriteIndex].Rotscale]" "fRotscale")
+foreach(field "Size|fSprite0.xy" "OBJMode|fSprite0.z" "Type|fSprite0.w" "PalOffset|fSprite1.x" "TileOffset|fSprite1.y"
+        "TileStride|fSprite1.z" "Rotscale|fSprite1.w" "BGPrio|fSprite2.x" "Mosaic|(fSprite2.y != 0)")
+  string(REPLACE "|" ";" field "${field}")
+  list(GET field 0 from)
+  list(GET field 1 to)
+  ffcc_patch(shader_2DSpriteFS 2DSpriteFS.glsl "uOAM[fSpriteIndex].${from}" "${to}")
+endforeach()
+ffcc_write_patched(shader_2DSpriteFS ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/OpenGL_shaders/2DSpriteFS.glsl)
 file(READ ${MS}/OpenGL_shaders/FinalPassFS.glsl shader_FinalPassFS)
 string(REPLACE "\r\n" "\n" shader_FinalPassFS "${shader_FinalPassFS}")
 ffcc_patch(shader_FinalPassFS FinalPassFS.glsl "uniform sampler2DArray AuxInputTex;\n"
@@ -1385,7 +1418,7 @@ set(melonds_shader_headers)
 foreach(sh ${MELONDS_SHADERS})
   set(out ${CMAKE_CURRENT_BINARY_DIR}/melonds_gen/OpenGL_shaders/${sh}.h)
   set(in ${MS}/OpenGL_shaders/${sh}.glsl)
-  if(sh MATCHES "^(2DCompositorVS|2DCompositorFS|2DSpriteVS|FinalPassFS|CaptureFS|3DRenderVS|3DRenderFS)$")
+  if(sh MATCHES "^(2DCompositorVS|2DCompositorFS|2DSpriteVS|2DSpriteFS|FinalPassFS|CaptureFS|3DRenderVS|3DRenderFS)$")
     set(in ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/OpenGL_shaders/${sh}.glsl)
   endif()
   if(ANDROID OR NTR_GLES_SHADERS)
