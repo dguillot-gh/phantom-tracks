@@ -1319,7 +1319,9 @@ public:
             {  // (widescreen: a HUD piece moved out is pressed where it is drawn, never by aiming where it was)
                 std::lock_guard<std::mutex> lock(s_.hud_mutex);
                 const int mx = int(std::floor(ar.mouse_x)), my = int(std::floor(ar.mouse_y));
-                const int on = ar.mouse_valid && ar.mouse_left ? ntr::unmove_hud_x(mx, my, s_.hud.data(), s_.hud_count) : mx;
+                const int on = ar.mouse_valid && ar.mouse_left && touch_hud_moved()
+                                   ? ntr::unmove_hud_x(mx, my, s_.hud.data(), s_.hud_count)
+                                   : mx;
                 if (!aim.touch.on) aim_shift_x_ = aim_shift_y_ = 0;
                 else if (!aim_touched_) {
                     int x = aim.touch.x, y = aim.touch.y;
@@ -1742,7 +1744,7 @@ public:
                 mi.mouse_valid = s_.aim_mouse_valid.load();
                 mi.mouse_x = float(s_.aim_mouse_x.load()) / 16.0f;
                 mi.mouse_y = float(s_.aim_mouse_y.load()) / 16.0f;
-                if (wide_layer == 1 && wide_extra > 0) {  // (a button moved out for widescreen: where the game has it)
+                if (touch_hud_moved()) {  // (a button moved out for widescreen: where the game has it)
                     std::lock_guard<std::mutex> lock(s_.hud_mutex);
                     mi.mouse_x = ntr::unmove_hud_exact(mi.mouse_x, mi.mouse_y, s_.hud.data(), s_.hud_count);
                 }
@@ -1922,7 +1924,7 @@ public:
         if (aim.blow) blow_sample = true;
         if (pt.on && !touching) {
             int px = pt.x;
-            if (!pt.is_ds && wide_layer == 1 && wide_extra > 0) {  // (a moved HUD button: where the game has it)
+            if (!pt.is_ds && touch_hud_moved()) {  // (a moved HUD button: where the game has it)
                 std::lock_guard<std::mutex> lock(s_.hud_mutex);
                 px = ntr::unmove_hud_x(pt.x, pt.y, s_.hud.data(), s_.hud_count);
             }
@@ -3248,14 +3250,18 @@ private:
         int frame_hud_count = 0;
         {
             std::lock_guard<std::mutex> lock(s_.hud_mutex);
-            s_.hud_count = extra ? frame.hud_moves : 0;
-            frame_hud_count = s_.hud_count;
-            for (int i = 0; i < s_.hud_count; i++) {
+            touch_hud_.frame(dual_3d_, frame.wide_layer, extra, frame.hud_move, frame.hud_moves);
+            s_.hud = touch_hud_.moves, s_.hud_count = touch_hud_.count;
+            frame_hud_count = extra ? std::clamp(int(frame.hud_moves), 0, int(frame_hud.size())) : 0;
+            for (int i = 0; i < frame_hud_count; i++) {
                 const auto& m = frame.hud_move[i];
-                s_.hud[size_t(i)] = {m.x0, m.y0, m.x1, m.y1, m.dx};
-                frame_hud[size_t(i)] = s_.hud[size_t(i)];
+                frame_hud[size_t(i)] = {m.x0, m.y0, m.x1, m.y1, m.dx};
             }
         }
+        // (what goes on the touch screen's picture: with that picture's moves, also while the top one is the new one)
+        const bool touch_hud = extra > 0 && (dual_3d_ || frame.wide_layer == 1);
+        const ntr::HudMove* const touch_moves = touch_hud ? touch_hud_.moves.data() : nullptr;
+        const int touch_move_count = touch_hud ? touch_hud_.count : 0;
         // A second display (dual-screen handhelds, second_display.hpp): one screen there, the other in the window,
         // whatever the layout asked for. Drawn first, into its own EGL surface; then SDL's window is current again.
         ntr::Views v;
@@ -3345,8 +3351,7 @@ private:
                     std::lock_guard<std::mutex> lock(s_.hint_mutex);
                     keys = s_.hint_keys;
                 }
-                draw_pointer(d.second, layer_wide(1) ? extra : 0, keys, hud_here ? frame_hud.data() : nullptr,
-                             hud_here ? frame_hud_count : 0);
+                draw_pointer(d.second, layer_wide(1) ? extra : 0, keys, touch_moves, touch_move_count);
             }
             ntr::second::end();
         } else {
@@ -3562,15 +3567,12 @@ private:
             if (!(single && single_.custom))
                 gl_->screen(frame, 1, v.bottom, view.smooth, extra > 0, layer_held(1),
                             flute_single ? ntr::kFluteCropV0 : 0.0f, 1.0f);
-            const bool hud_bot = extra > 0 && frame.wide_layer == 1;
             if (!flute_single) {
-                gl_->draw_hd_text(1, flat, layer_wide(1) ? extra : 0, hud_bot ? frame_hud.data() : nullptr,
-                                  hud_bot ? frame_hud_count : 0);
+                gl_->draw_hd_text(1, flat, layer_wide(1) ? extra : 0, touch_moves, touch_move_count);
             } else {  // (the flute's view shows the screen's lower part: its text placed on the whole screen, clipped)
                 const float px = v.bottom.h / float(192 - ntr::kFluteCropY);  // (one DS line, in pixels)
                 const ntr::Rect whole{v.bottom.x, v.bottom.y - float(ntr::kFluteCropY) * px, v.bottom.w, 192.0f * px};
-                gl_->draw_hd_text(1, whole, layer_wide(1) ? extra : 0, hud_bot ? frame_hud.data() : nullptr,
-                                  hud_bot ? frame_hud_count : 0, &v.bottom);
+                gl_->draw_hd_text(1, whole, layer_wide(1) ? extra : 0, touch_moves, touch_move_count, &v.bottom);
             }
             // (Single's file select: the top screen's words in the part of it drawn beside the list, not over the list)
             ntr::Rect fs_top, fs_shown;
@@ -3582,8 +3584,7 @@ private:
                                                   single && single_.scene == ntr::SingleScene::Field ? -0.035f : 0.0f);
             }
             if (!flute_single)
-                draw_pointer(v.bottom, layer_wide(1) ? extra : 0, hint_keys, hud_bot ? frame_hud.data() : nullptr,
-                             hud_bot ? frame_hud_count : 0);
+                draw_pointer(v.bottom, layer_wide(1) ? extra : 0, hint_keys, touch_moves, touch_move_count);
         }
         if (!flute_single) draw_vehicle_zones();  // (Top and peek too: controls without a touch picture)
         if (single && single_hints_)  // (the key hints beside the minimap: "Map", "Hide")
@@ -4456,6 +4457,12 @@ private:
     int last_wide_layer_ = -1;    // two-screen 3D: the screen engine A was on last frame,
     int dual_run_ = 0;            // frames in a row it changed screens,
     int dual_still_ = 0;          // frames since it last did,
+    ntr::TouchHudMoves touch_hud_;  // the HUD pieces moved out on the touch screen's picture as shown
+    // Whether a point on that picture is mapped back by them (not in the one-camera scene, OneCameraHud).
+    bool touch_hud_moved() const {
+        return ntr::touch_hud_moved(s_.wide_layer.load(), s_.wide_extra.load(),
+                                    s_.single_now.load() && ntr::SingleScene(s_.single_scene.load()) == ntr::SingleScene::OneCamera);
+    }
     bool dual_3d_ = false;        // and whether the game is drawing its 3D on both screens
     ntr::TwoPictures two_pictures_;
     ntr::AutoSettle auto_settle_;
@@ -7439,7 +7446,8 @@ int main(int argc, char** argv) {
         }
         std::array<ntr::HudMove, 32> hud{};
         int hud_count = 0;
-        if (wide_layer == 1 && wide_extra) {  // (the HUD moves are engine A's: not in two-screen 3D, 2)
+        if (ntr::touch_hud_moved(wide_layer, wide_extra,
+                                 single_now && ntr::SingleScene(shared.single_scene.load()) == ntr::SingleScene::OneCamera)) {
             std::lock_guard<std::mutex> lock(shared.hud_mutex);
             hud = shared.hud;
             hud_count = shared.hud_count;
