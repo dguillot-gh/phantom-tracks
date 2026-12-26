@@ -151,7 +151,7 @@ std::atomic<bool> g_flute_blow{false};
 std::atomic<bool> g_flute_auto_duet{false};
 std::atomic<bool> g_flute_auto_blow{true};
 std::atomic<st::Breath> g_flute_breath{st::Breath::None};
-std::atomic<int> g_mouth_pipe{-1};  // the pipe the slide has under the mouth
+std::atomic<int> g_mouth_pipe{2};  // the pipe the slide has under the mouth (at first the third, as when it is taken out)
 // (the game thread's:)
 int g_breath_pipe = -1;     // the pipe a blow button sounds
 int g_sounded_pipe = -1;    // the pipe a button (or a song played by itself) sounded in the last update
@@ -213,9 +213,14 @@ int forced_pipe() {
 // shows that pipe, hands it to the flute's sound (0x020B8114) and records it for the songs: the pipe forced here, so
 // the game hears the song's notes, not the pipe the slide rests on (else every song came out as the Song of
 // Awakening, the two middle pipes).
+constexpr int kSlideBack = 20;  // (updates)
 extern "C" void st_flute_screen(NtrCpu* c) {
-    if (c->r[2] < 6u) g_mouth_pipe.store(int(c->r[2]), std::memory_order_relaxed);
-    if (const int pipe = forced_pipe(); pipe >= 0) c->r[2] = uint32_t(pipe);
+    // (a pipe played by a button lifts the flute, which moves the slide by itself: read again only once it is back)
+    static int still = 0;
+    const int pipe = forced_pipe();
+    still = pipe >= 0 ? 0 : std::min(still + 1, kSlideBack);
+    if (still == kSlideBack && c->r[2] < 6u) g_mouth_pipe.store(int(c->r[2]), std::memory_order_relaxed);
+    if (pipe >= 0) c->r[2] = uint32_t(pipe);
     // A button's note is over once another pipe comes under the mouth: the game would still take the last update's sound
     // for one note more, on that pipe.
     else if (g_sounded_pipe >= 0 && c->r[2] != uint32_t(g_sounded_pipe) && g_flute_self &&
