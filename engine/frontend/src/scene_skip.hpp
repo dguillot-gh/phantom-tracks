@@ -45,9 +45,15 @@ public:
         int x = 0, y = 0;
         uint32_t keys = 0;  // the keys the game must not see this frame
     };
+    static constexpr int kUpFrames = 10;      // it counts as up this long after it was last seen (it slides in and out)
+    // "Skip" is on the touch screen: what is drawn over that screen's corner (the minimap) leaves it alone.
+    bool up() const { return up_ > 0; }
     // One frame. `scene`: a scene plays; `objs`: the touch screen's sprites; the player's DS buttons.
     Out step(bool scene, const std::vector<ObjRect>& objs, uint32_t held, uint32_t pressed) {
         Out o;
+        int sx = 0, sy = 0;
+        if (scene && find_skip(objs, sx, sy)) up_ = kUpFrames;
+        else if (up_ > 0) up_--;
         if (tap_ == 0 && !mine_ && scene && (pressed & KeyStart)) {
             if (quiet_ < kSettleFrames) mine_ = true;  // (too soon: nobody's, "Skip" stays up)
             else if (find_skip(objs, x_, y_)) tap_ = kTapFrames, mine_ = true;
@@ -65,6 +71,7 @@ public:
 
 private:
     int tap_ = 0, x_ = 0, y_ = 0;
+    int up_ = 0;                 // frames "Skip" still counts as up
     int quiet_ = kSettleFrames;  // frames since the first Start was let go
     bool mine_ = false;          // this Start is not the game's
     bool first_ = false;         // the first Start is still held

@@ -273,7 +273,22 @@ void starts_on_the_last() {
 }
 }  // namespace
 
+// A direction held while A turns the last page is the game's again once the tap is over; the A still held is not.
+static void test_direction_held_through_talk() {
+    ntr::ChoiceSelect c;
+    const ntr::ChoiceBox page{40, 140, 216, 172};
+    const uint32_t both = ntr::KeyLeft | ntr::KeyA;
+    CHECK(c.step({}, ntr::KeyLeft, ntr::KeyLeft, 0, 0, &page).keys == 0);
+    CHECK(c.step({}, both, ntr::KeyA, 0, 0, &page).touch);
+    for (int i = 0; i < ntr::ChoiceSelect::kTapFrames; i++) c.step({}, both, 0, 0, 0, nullptr);
+    const auto o = c.step({}, both, 0, 0, 0, nullptr);
+    CHECK((o.keys & ntr::KeyLeft) == 0);
+    CHECK(o.keys & ntr::KeyA);
+    CHECK(c.step({}, ntr::KeyLeft, 0, 0, 0, nullptr).keys == 0);
+}
+
 int main() {
+    test_direction_held_through_talk();
     starts_on_the_last();
     message();
     item_message();

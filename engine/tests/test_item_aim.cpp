@@ -219,6 +219,30 @@ void test_radial_distance_follows_push() {
     CHECK(f.back().touch == (TouchPoint{true, 200, 96}));
 }
 
+// Bombs with the whole screen as their reach: a full push throws to the edge that way, never bent off it, half a push
+// half way there, and the mouse wherever it is.
+void test_radial_throws_to_the_edge() {
+    const auto thrown = [](float rx, float ry, bool mouse, float mx, float my) {
+        Rig r;
+        r.ctx = radial_ctx();
+        r.ctx.throws = true, r.ctx.radius_px = 24, r.ctx.range_px = AimCtx::kWholeScreen;
+        AimRaw raw;
+        raw.rx = rx, raw.ry = ry, raw.mouse_valid = mouse, raw.mouse_x = mx, raw.mouse_y = my;
+        r.run(raw);
+        if (mouse) raw.mouse_x = mx + 1, raw.mouse_left = true;
+        else raw.rt = 1.0f;
+        auto o = r.run(raw);
+        CHECK(o.touch.on && !o.hud.ring);
+        return o.touch;
+    };
+    CHECK(thrown(0, -1.0f, false, 0, 0) == (TouchPoint{true, 128, 0}));   // (from Link, 128,100)
+    CHECK(thrown(1.0f, 0, false, 0, 0) == (TouchPoint{true, 255, 100}));
+    CHECK(thrown(0, -0.6f, false, 0, 0) == (TouchPoint{true, 128, 38}));  // (24, then half of the 76 left)
+    const TouchPoint d = thrown(0.70710678f, 0.70710678f, false, 0, 0);
+    CHECK(d.y == 191 && std::abs(d.x - (128 + 91)) <= 1);                 // (still 45 degrees: the lower edge)
+    CHECK(thrown(0, 0, true, 40, 20) == (TouchPoint{true, 41, 20}));
+}
+
 void test_radial_whirlwind_blows() {
     Rig r;
     r.ctx = radial_ctx();
@@ -1034,6 +1058,7 @@ int main() {
     test_radial_whirlwind_lifts_after_the_blow();
     test_radial_whirlwind_steers_during_the_blow();
     test_radial_bombs_throw_and_drop();
+    test_radial_throws_to_the_edge();
     test_radial_b_cancels();
     test_radial_stands();
     test_path_draws_from_link();

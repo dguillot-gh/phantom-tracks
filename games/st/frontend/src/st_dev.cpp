@@ -345,8 +345,8 @@ bool go_now(NtrCpu* c, uint32_t handler) {
 }  // namespace st::warp
 
 // Hooks (hooks.txt, before the game's function; r1 = const EntranceInfo* next). They do nothing unless a warp is armed.
-extern "C" void st_warp_scene_request(NtrCpu* c) { st::warp::take(c, c->r[1], false); }
-extern "C" void st_warp_scene_load(NtrCpu* c) { st::warp::take(c, c->r[1], true); }
+extern "C" void st_warp_scene_request(NtrCpu* c) { st::warp::note_exit(), st::warp::take(c, c->r[1], false); }
+extern "C" void st_warp_scene_load(NtrCpu* c) { st::warp::note_exit(), st::warp::take(c, c->r[1], true); }
 // Hook (hooks.txt, before UnkStruct_027e09a4::func_ov017_020bb660, the adventure update, once a game frame while
 // playing): a queued go now (st_warp.hpp), or fast travel's gate (st_fast_travel.hpp). Nothing otherwise.
 extern "C" void st_warp_adv_update(NtrCpu* c) {

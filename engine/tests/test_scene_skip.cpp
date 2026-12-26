@@ -41,6 +41,21 @@ void find() {
     CHECK(!find_skip(left, x, y));  // (not at the right edge)
 }
 
+// Up as long as it is seen in a scene, and a moment more; never outside one.
+void up() {
+    SceneSkip s;
+    s.step(true, {}, 0, 0);
+    CHECK(!s.up());
+    s.step(false, phantom(), 0, 0);
+    CHECK(!s.up());
+    s.step(true, spirit(), 0, 0);
+    CHECK(s.up());
+    for (int i = 0; i < SceneSkip::kUpFrames - 1; i++) s.step(true, {}, 0, 0);
+    CHECK(s.up());
+    s.step(true, {}, 0, 0);
+    CHECK(!s.up());
+}
+
 void start() {
     const auto up = phantom();
     SceneSkip s;
@@ -105,6 +120,7 @@ void by_accident() {
 
 int main() {
     find();
+    up();
     start();
     by_accident();
     if (failures) return std::fprintf(stderr, "%d check(s) failed\n", failures), 1;

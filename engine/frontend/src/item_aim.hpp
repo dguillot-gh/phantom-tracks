@@ -41,6 +41,7 @@ struct AimCtx {
     float origin_x = 128, origin_y = 96;    // where the game measures the aim from (Radial)
     float facing_x = 0, facing_y = -1;      // the way Link faces, on the screen
     float radius_px = 40;                   // Radial: the pen's distance from the origin at rest (a push takes it out)
+    static constexpr float kWholeScreen = 320;  // a reach with no end but the screen's edges, as the stylus has
     float range_px = 96;                    // Radial: the pen's distance at a full push; Reticle/Brush: the reach
                                             // ring's radius (a guide - the game applies its own reach)
     float max_step = 0;                     // the pen's speed cap for this item (0: StrokeEmitter's)
