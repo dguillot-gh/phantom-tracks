@@ -1858,7 +1858,8 @@ public:
         pin.held = flute ? held & ~kLeftRight : held, pin.pressed = pressed;
         if (!pointer_on && pin.needed && !pointer_.visible(false)) pin.held &= ~ntr::KeyA, pin.pressed &= ~ntr::KeyA;  // (no touch before it is seen)
         // (driving, B and the right stick are the train's; on its rail map B is the back arrow and the stick the pointer's)
-        pin.item = item || (pad_play && train_driving), pin.wide_extra = bot_extra;
+        // (a symbol door's page ends at the DS picture's edge: beyond it a mark would not be where the pointer is)
+        pin.item = item || (pad_play && train_driving), pin.wide_extra = symbol_page_ ? 0 : bot_extra;
         if (!flute) pin.stick_x = stick_x, pin.stick_y = stick_y;
         if (live && !train_driving && !free_cam_steer) pin.right_x = float((right_rests ? 0 : s_.right_x.load())) / 1000.0f, pin.right_y = float((right_rests ? 0 : s_.right_y.load())) / 1000.0f;
         pointer_.set_speed(s_.pointer_speed.load());
