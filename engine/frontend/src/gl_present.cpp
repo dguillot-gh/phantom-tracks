@@ -428,7 +428,32 @@ void GlPresenter::hold_wide(const ntr::Frame& frame, bool pair) {
     bool wait = pair && frame.wide_layer == 1;
     if (!held_tex_[0] || w != held_w_ || h != held_h_) {
         if (!held_fbo_) glGenFramebuffers(1, &held_fbo_);
-        for (unsigned& t : held_tex_) make(t);
+        // (the new ones begin with the pictures there were, or black: a new texture's content is
+        // whatever the driver had there, and the other screen's is shown before this one's next)
+        glDisable(GL_SCISSOR_TEST);
+        for (unsigned& t : held_tex_) {
+            const unsigned old = t;
+            t = 0, make(t);
+            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, held_fbo_);
+            glFramebufferTextureLayer(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, t, 0, 0);
+            const GLenum to = GL_COLOR_ATTACHMENT0;
+            glDrawBuffers(1, &to);
+            glClearColor(0, 0, 0, 1);
+            glClear(GL_COLOR_BUFFER_BIT);
+            if (!old) continue;
+            if (held_w_ > 0 && held_h_ > 0) {
+                const int as_wide = int(int64_t(held_w_) * h / held_h_), x0 = (w - as_wide) / 2;
+                glBindFramebuffer(GL_READ_FRAMEBUFFER, read_fbo_);
+                glFramebufferTextureLayer(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, old, 0, 0);
+                glReadBuffer(GL_COLOR_ATTACHMENT0);
+                glBlitFramebuffer(0, 0, held_w_, held_h_, x0, 0, x0 + as_wide, h, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+                if (x0 > 0) {  // (wider now: its edges carried on to the new sides)
+                    glBlitFramebuffer(0, 0, 1, held_h_, 0, 0, x0, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+                    glBlitFramebuffer(held_w_ - 1, 0, held_w_, held_h_, x0 + as_wide, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+                }
+            }
+            glDeleteTextures(1, &old);
+        }
         if (wait_tex_) glDeleteTextures(1, &wait_tex_), wait_tex_ = 0;
         held_w_ = w, held_h_ = h;
         wait = false;  // (no picture before this one)
