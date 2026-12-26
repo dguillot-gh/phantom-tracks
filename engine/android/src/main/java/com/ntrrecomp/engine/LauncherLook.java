@@ -917,6 +917,10 @@ final class LauncherLook {
                 ScopedPrefs.putBoolean(a, registry, settingsScope, "hd_text", v);
                 host.onRefresh();
             });
+            toggleRow(rows, "Ship and train hints", sp.getBoolean("vehicle_hints", true), accent, v -> {
+                ScopedPrefs.putBoolean(a, registry, settingsScope, "vehicle_hints", v);
+                host.onRefresh();
+            });
         } else if (settingsCategory == 1) { // Graphics
             final boolean gpu = sp.getBoolean("gpu", cfg.gpuDefault);
             // Software or OpenGL (Compute is for developers only: --renderer compute).

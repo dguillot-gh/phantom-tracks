@@ -6159,8 +6159,9 @@ int main(int argc, char** argv) {
         if (ms.fullscreen != settings.fullscreen) set_fullscreen(ms.fullscreen);
         ntr::pad::fps = settings.fps;
         ntr::pad::fps_corner = settings.fps_corner;
+        // Kept at once, as in Phantom Hourglass: a program that dies without a clean exit loses no menu change.
+        if (!testing) save_settings(settings_path, settings);
         if (lang_changed) {
-            if (!testing) save_settings(settings_path, settings);
             shared.say("Language applies on next launch (not Continue)", 5000);
         }
         if (r == ntr::MenuResult::SaveState && !settings.autosave_card) shared.state_save = settings.slot;

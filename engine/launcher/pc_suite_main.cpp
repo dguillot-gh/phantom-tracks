@@ -851,6 +851,7 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
         {"FPS corner", {"Top left", "Top right", "Bottom left", "Bottom right"}, fps_corner, {}, Kind::Stepper, int(Category::Display), "", "fps_corner"},
         {"Subtitles", {"Off", "On"}, is_on(get("subtitles", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Display), "Mirror top-screen dialogue on touch screen", "subtitles"},
         {"HD text", {"Off", "On"}, is_on(get("hd_text", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Display), "Render dialogue in the RocknRoll One font", "hd_text"},
+        {"Ship and train hints", {"Off", "On"}, is_on(get("vehicle_hints", "1")) ? 1 : 0, {}, Kind::Toggle, int(Category::Display), "Your buttons beside the ship's and the train's controls", "vehicle_hints"},
 
         // Graphics (1)
         {"Renderer", {"Software", "OpenGL"}, ren_idx, {true, true}, Kind::Stepper, int(Category::Graphics), "", "renderer"},
@@ -983,7 +984,7 @@ std::vector<std::pair<std::string, std::string>> defaults_for_category(int categ
     switch (static_cast<Category>(category)) {
         case Category::Display:
             return {{"layout", "bottom"}, {"fullscreen", "0"}, {"fps", "0"},
-                    {"fps_corner", "1"}, {"subtitles", "0"}, {"hd_text", "0"}};
+                    {"fps_corner", "1"}, {"subtitles", "0"}, {"hd_text", "0"}, {"vehicle_hints", "1"}};
         case Category::Graphics:
             return {{"renderer", "opengl"}, {"scale", "4"}, {"tex_filter", "0"}, {"smooth", "0"},
                     {"screen_filter", "0"}, {"filter_strength", "100"},

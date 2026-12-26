@@ -162,6 +162,7 @@ final class ScopedPrefs {
                 putBoolean(ctx, registry, 0, "fps", false);
                 putBoolean(ctx, registry, 0, "subtitles", false);
                 putBoolean(ctx, registry, 0, "hd_text", false);
+                putBoolean(ctx, registry, 0, "vehicle_hints", true);
             } else {
                 final SharedPreferences.Editor e = prefsForScope(ctx, registry, scope).edit();
                 e.putInt("screen", sh.getInt("screen", 0));
@@ -170,6 +171,7 @@ final class ScopedPrefs {
                 e.putBoolean("fps", sh.getBoolean("fps", false));
                 e.putBoolean("subtitles", sh.getBoolean("subtitles", false));
                 e.putBoolean("hd_text", sh.getBoolean("hd_text", false));
+                e.putBoolean("vehicle_hints", sh.getBoolean("vehicle_hints", true));
                 e.apply();
             }
         } else if (category == 1) { // Graphics
