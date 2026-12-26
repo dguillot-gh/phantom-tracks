@@ -745,6 +745,7 @@ ntr::VideoSettings video_for(const Settings& s) {
 //   <frame> shout [frames]   <frame> lid [frames]   (the lid closed for that many frames, default 30, then open)
 //   <frame> savestate N   <frame> loadstate N   <frame> quit
 //   <frame> devstate save|load   (a dev state, dev_states.hpp: a quick save, and the newest one back)
+//   <frame> puzzles 0|1|2      (Auto Puzzle Solve: Off, After the clues, Right away, from there on)
 //   <frame> autosave SECONDS   (an autosave every so many seconds of play from there on; 0: none)
 //   <frame> stick LX,LY,RX,RY,LT,RT [frames]   (the controller's sticks and triggers for the ship: -1..1, y down)
 //   <frame> camera DEGREES HEIGHT   (the free camera on, turned that far and at that height, -1..1: ph_freecam.hpp)
@@ -763,6 +764,7 @@ struct ScriptStep {
     bool lid = false;  // the lid closed for `frames` frames (ntr::pulse_lid_close)
     int save_slot = 0, load_slot = 0;  // savestate N / loadstate N
     int sandbox = 0;  // sandbox on (1) / off (2): the dev sandbox (save_sink.hpp)
+    int puzzles = -1;  // puzzles 0-2: Auto Puzzle Solve changed there, as from the phone's menu
     int dev_state = 0;  // devstate save (1) / load (2): a dev state (dev_states.hpp)
     double autosave = -1;  // autosave SECONDS
     bool camera = false;  // camera: the free camera's view set (cam_yaw degrees, cam_h -1..1)
@@ -801,6 +803,9 @@ bool load_script(const fs::path& p, std::vector<ScriptStep>& out, std::string& e
             if (arg != "on" && arg != "off")
                 return error = p.string() + ":" + std::to_string(n) + ": sandbox needs on or off", false;
             s.sandbox = arg == "on" ? 1 : 2;
+        } else if (cmd == "puzzles") {
+            if (!(ss >> s.puzzles) || s.puzzles < 0 || s.puzzles > 2)
+                return error = p.string() + ":" + std::to_string(n) + ": puzzles needs 0, 1 or 2", false;
         } else if (cmd == "quit") {
             s.quit = true;
         } else if (cmd == "lid") {
@@ -1212,6 +1217,7 @@ public:
             if (st.frame == f) {
                 if (st.quit) quit = true;
                 if (st.sandbox) s_.sandbox_req = st.sandbox;
+                if (st.puzzles >= 0) ntr::pad::puzzle_solve.store(st.puzzles);
                 if (st.dev_state) s_.dev_state_req = st.dev_state;
                 if (st.autosave >= 0) script_autosave_ = st.autosave;
                 if (!st.shot.empty()) shot(st.shot);
