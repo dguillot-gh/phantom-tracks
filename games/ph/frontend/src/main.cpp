@@ -1527,7 +1527,9 @@ public:
             {  // (widescreen: a HUD piece moved out is pressed where it is drawn, never by aiming where it was)
                 std::lock_guard<std::mutex> lock(s_.hud_mutex);
                 const int mx = int(std::floor(ar.mouse_x)), my = int(std::floor(ar.mouse_y));
-                const int on = ar.mouse_valid && ar.mouse_left ? ntr::unmove_hud_x(mx, my, s_.hud.data(), s_.hud_count) : mx;
+                const int on = ar.mouse_valid && ar.mouse_left && touch_hud_moved()
+                                   ? ntr::unmove_hud_x(mx, my, s_.hud.data(), s_.hud_count)
+                                   : mx;
                 if (!aim.touch.on) aim_shift_x_ = aim_shift_y_ = 0;
                 else if (!aim_touched_) {
                     int x = aim.touch.x, y = aim.touch.y;
@@ -1874,7 +1876,7 @@ public:
                 mi.mouse_valid = s_.aim_mouse_valid.load();
                 mi.mouse_x = float(s_.aim_mouse_x.load()) / 16.0f;
                 mi.mouse_y = float(s_.aim_mouse_y.load()) / 16.0f;
-                if (wide_layer == 1 && wide_extra > 0) {  // (a button moved out for widescreen: where the game has it)
+                if (touch_hud_moved()) {  // (a button moved out for widescreen: where the game has it)
                     std::lock_guard<std::mutex> lock(s_.hud_mutex);
                     mi.mouse_x = ntr::unmove_hud_exact(mi.mouse_x, mi.mouse_y, s_.hud.data(), s_.hud_count);
                 }
@@ -2166,7 +2168,7 @@ public:
         if (aim.blow) blow_sample = true;
         if (pt.on && !touching) {
             int px = pt.x;
-            if (!pt.is_ds && wide_layer == 1 && wide_extra > 0) {
+            if (!pt.is_ds && touch_hud_moved()) {
                 std::lock_guard<std::mutex> lock(s_.hud_mutex);
                 px = ntr::unmove_hud_x(pt.x, pt.y, s_.hud.data(), s_.hud_count);
             }
@@ -2211,7 +2213,7 @@ public:
             ntr::CannonOut cout;
             {
                 std::lock_guard<std::mutex> lock(s_.hud_mutex);
-                const bool moved = wide_layer == 1 && wide_extra > 0;
+                const bool moved = touch_hud_moved();
                 // (a shot is never a press of the lever, Jump, Menu or Route)
                 cout = ntr::cannon_frame(cannon_aim_, craw, vraw_, [&](int x, int y) {
                     return ph::boat::control_at(x, y, boat_rb.lever, boat_rb.left, bottom);
@@ -3439,9 +3441,10 @@ private:
         // (Off by default: Spirit Tracks' fix for the gap its tall split view leaves between the screens. On with
         // --join-screens / join_screens=1 to see whether Phantom Hourglass's opening needs it.)
         ffcc_join_screens = dual_3d_ && s_.join_screens.load() ? 1 : 0;
-        if (count_game_frame && extra > 0 && frame.gl_texture && (moved || dual_3d_)) gl_->hold_wide(frame);
+        if (count_game_frame && extra > 0 && frame.gl_texture && (moved || dual_3d_))
+            gl_->hold_wide(frame, dual_3d_ && halves_joined_);
         const auto layer_wide = [&](int layer) { return extra > 0 && (dual_3d_ || layer == frame.wide_layer); };
-        const auto layer_held = [&](int layer) { return dual_3d_ && layer != frame.wide_layer; };
+        const auto layer_held = [&](int layer) { return dual_3d_ && (layer != frame.wide_layer || (layer == 1 && gl_->waiting())); };
 
         int w = 0, h = 0;
         SDL_GetWindowSizeInPixels(window_, &w, &h);
@@ -3454,14 +3457,18 @@ private:
         int frame_hud_count = 0;
         {
             std::lock_guard<std::mutex> lock(s_.hud_mutex);
-            frame_hud_count = extra ? frame.hud_moves : 0;
-            s_.hud_count = touch_extra ? frame_hud_count : 0;
+            touch_hud_.frame(dual_3d_, frame.wide_layer, extra, frame.hud_move, frame.hud_moves);
+            s_.hud = touch_hud_.moves, s_.hud_count = touch_extra ? touch_hud_.count : 0;
+            frame_hud_count = extra ? std::clamp(int(frame.hud_moves), 0, int(frame_hud.size())) : 0;
             for (int i = 0; i < frame_hud_count; i++) {
                 const auto& m = frame.hud_move[i];
-                s_.hud[size_t(i)] = {m.x0, m.y0, m.x1, m.y1, m.dx};
-                frame_hud[size_t(i)] = s_.hud[size_t(i)];
+                frame_hud[size_t(i)] = {m.x0, m.y0, m.x1, m.y1, m.dx};
             }
         }
+        // (what goes on the touch screen's picture: with that picture's moves, also while the top one is the new one)
+        const bool touch_hud = extra > 0 && (dual_3d_ || frame.wide_layer == 1);
+        const ntr::HudMove* const touch_moves = touch_hud ? touch_hud_.moves.data() : nullptr;
+        const int touch_move_count = touch_hud ? touch_hud_.count : 0;
         // A second display (dual-screen handhelds, second_display.hpp): one screen there, the other in the window,
         // whatever the layout asked for. Drawn first, into its own EGL surface; then SDL's window is current again.
         ntr::Views v;
@@ -3865,6 +3872,9 @@ private:
             if ((single || layer_want_.count() > 0) && frame.gl_texture) layer_req_.send(*rt_, layer_want_);
             else layer_req_.stop(*rt_);
         }
+        halves_joined_ = dual_3d_ && !two_displays && !seam && !far_view && v.top_shown && v.bottom_shown &&
+                         (!single || single_.scene == ntr::SingleScene::Stitched) &&
+                         ntr::halves_wait_ph(ph::warp::course_name(ph::warp::current_course()));
         gl_->begin(w, h);
         gl_->set_screen_filter(
             ntr::ScreenFilter(std::clamp(view.screen_filter, 0, ntr::kScreenFilterCount - 1)),
@@ -3947,10 +3957,10 @@ private:
             if (!(single && single_.custom)) gl_->screen(frame, 1, v.bottom, view.smooth, extra > 0, layer_held(1));
             if (single && extra > 0 && single_.scene == ntr::SingleScene::Catch && ph::warp::current_course() == ph::minigames::kCourseSalvage)
                 gl_->continue_sides(frame, 1, v.bottom, layer_held(1), ph::minigames::kSeaHalf, ph::minigames::kDeepSea);
-            const bool wide_bot = text_extra > 0 && frame.wide_layer == 1;
+            const ntr::HudMove* const hud_moves = text_extra > 0 ? touch_moves : nullptr;
+            const int hud_move_count = text_extra > 0 ? touch_move_count : 0;
             const int bot_extra = layer_wide(1) ? text_extra : 0;
-            gl_->draw_hd_text(1, flat, bot_extra, wide_bot ? frame_hud.data() : nullptr,
-                              wide_bot ? frame_hud_count : 0);
+            gl_->draw_hd_text(1, flat, bot_extra, hud_moves, hud_move_count);
             draw_pause_buttons(1, flat, bot_extra);
             // (Single's file select: the top screen's words in the part of it drawn beside the list, not over the list)
             ntr::Rect fs_top, fs_shown;
@@ -3970,15 +3980,13 @@ private:
                 const bool lit = (choice_.active && choice_sel_.highlighted(b)) || (menu_.active && menu_sel_.highlighted(b));
                 if (lit) {  // the choice selector's highlight, or the menu selector's
                     ntr::HighlightRect rects[ntr::kHighlightRects];
-                    const int n = ntr::choice_highlight(b, flat, bot_extra, rects, wide_bot ? frame_hud.data() : nullptr,
-                                                        wide_bot ? frame_hud_count : 0);
+                    const int n = ntr::choice_highlight(b, flat, bot_extra, rects, hud_moves, hud_move_count);
                     draw_choice(rects, n);
                 } else if (ntr::ChoiceBox w; shop_.active && shop_sel_.highlighted(w)) {  // the shop selector's highlight
                     ntr::HighlightRect rects[ntr::kHighlightRects];
                     const bool button = shop_sel_.highlighted_flat();  // (a 2D button: goes with the wide HUD's moves)
                     const int n = ntr::choice_highlight(w, v.bottom, bot_extra, rects,
-                                                        button && wide_bot ? frame_hud.data() : nullptr,
-                                                        button && wide_bot ? frame_hud_count : 0);
+                                                        button ? hud_moves : nullptr, button ? hud_move_count : 0);
                     draw_choice(rects, n);
                 } else if (aim_active_) {  // the item-aware aiming's marks, else cannon crosshair, else pointer (aim_hud.hpp)
                     ntr::draw_aim_hud(*gl_, v.bottom, bot_extra, aim_hud_);
@@ -4567,6 +4575,7 @@ private:
 
     // The Single screen layout: this frame's scene and places, and whether a message halts the game (its words shown
     // as subtitles while the minimap is away).
+    bool halves_joined_ = false;  // the last frame showed 3D as its two halves, joined, in a fight where they wait
     ntr::SingleScene single_scene_ = ntr::SingleScene::Field;
     ntr::SingleViews single_;
     ntr::LayerWants layer_want_;     // the layer renders this frame's scene wants next (single_layers.hpp)
@@ -4625,6 +4634,12 @@ private:
     int last_wide_layer_ = -1;    // two-screen 3D: the screen engine A was on last frame,
     int dual_run_ = 0;            // frames in a row it changed screens,
     int dual_still_ = 0;          // frames since it last did,
+    ntr::TouchHudMoves touch_hud_;  // the HUD pieces moved out on the touch screen's picture as shown
+    // Whether a point on that picture is mapped back by them (not in the one-camera scene, OneCameraHud).
+    bool touch_hud_moved() const {
+        return ntr::touch_hud_moved(s_.wide_layer.load(), s_.wide_extra.load(),
+                                    s_.single_now.load() && ntr::SingleScene(s_.single_scene.load()) == ntr::SingleScene::OneCamera);
+    }
     bool dual_3d_ = false;        // and whether the game is drawing its 3D on both screens
     ntr::TwoPictures two_pictures_;
     ntr::AutoSettle auto_settle_;
@@ -8075,7 +8090,8 @@ int main(int argc, char** argv) {
         }
         std::array<ntr::HudMove, 32> hud{};
         int hud_count = 0;
-        if (wide_layer == 1 && wide_extra) {  // (the HUD moves are engine A's: not in two-screen 3D, 2)
+        if (ntr::touch_hud_moved(wide_layer, wide_extra,
+                                 single_now && ntr::SingleScene(shared.single_scene.load()) == ntr::SingleScene::OneCamera)) {
             std::lock_guard<std::mutex> lock(shared.hud_mutex);
             hud = shared.hud;
             hud_count = shared.hud_count;

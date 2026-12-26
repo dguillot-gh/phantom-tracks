@@ -554,6 +554,47 @@ static void test_wide() {
     CHECK(!hud.to_ds(10 * 4, 6 * 4, tx, ty));
 }
 
+// The joined halves of two-screen 3D, wide: a press lands on the HUD piece drawn there (Menu, the item, the hearts at the
+// picture's edges), whichever screen engine A drew last, and beside them on the scene under it.
+void joined_hud_touch() {
+    const HudMove menu{216, 172, 255, 191, 85}, menu_left{1, 172, 40, 191, -85}, item{220, 2, 254, 30, 85}, top{100, 10, 120, 20, 50};
+    const struct { float w, h; int extra; } shapes[] = {{1280, 720, 85}, {1920, 1080, 85}, {1720, 720, 144}, {1280, 720, 0}, {2400, 1080, 171}};
+    for (const auto& s : shapes)
+        for (const HudMove& m : {menu, menu_left, item}) {
+            const int dx = m.dx < 0 ? -s.extra : s.extra;
+            const HudMove own{m.x0, m.y0, m.x1, m.y1, dx};
+            const Views v = compute_views(s.w, s.h, Layout::Bottom, false, s.extra, 2);
+            TouchHudMoves hud;
+            hud.frame(true, 0, s.extra, &top, 1);
+            CHECK(hud.count == 0);  // (no picture of the touch screen yet: not the top one's moves)
+            for (int layer : {1, 0, 1, 0, 0}) {
+                hud.frame(true, layer, s.extra, layer == 1 ? &own : &top, 1);
+                CHECK(hud.count == (s.extra ? 1 : 0));
+                const bool moved = touch_hud_moved(2, s.extra, false);
+                const auto press = [&](int wx, int y, int& x, int& ty) {  // (a pixel of the wide picture as shown)
+                    const float px = v.bottom.x + (float(wx + s.extra) + 0.5f) * v.bottom.w / float(256 + 2 * s.extra);
+                    to_ds(v.bottom, s.extra, px, v.bottom.y + (float(y) + 0.5f) * v.bottom.h / 192.0f, x, ty,
+                          moved ? hud.moves.data() : nullptr, moved ? hud.count : 0);
+                };
+                int x = 0, y = 0;
+                const int cx = (m.x0 + m.x1) / 2, cy = (m.y0 + m.y1) / 2;
+                press(cx + (s.extra ? dx : 0), cy, x, y);
+                CHECK(std::abs(x - cx) <= 1 && std::abs(y - cy) <= 1);
+                press(128, 96, x, y);
+                CHECK(std::abs(x - 128) <= 1 && std::abs(y - 96) <= 1);
+            }
+        }
+    CHECK(touch_hud_moved(1, 85, false) && touch_hud_moved(1, 85, true) && touch_hud_moved(2, 85, false));
+    CHECK(!touch_hud_moved(2, 85, true) && !touch_hud_moved(0, 85, false) && !touch_hud_moved(1, 0, false));
+    TouchHudMoves one;  // (one screen of 3D: each frame's own, and none without the wide picture)
+    one.frame(false, 1, 85, &menu, 1);
+    CHECK(one.count == 1 && one.moves[0].dx == 85);
+    one.frame(true, 0, 85, &top, 1);
+    CHECK(one.count == 1 && one.moves[0].dx == 85);
+    one.frame(false, 1, 0, &menu, 1);
+    CHECK(one.count == 0);
+}
+
 // The one camera is for boss fights, in any Screen setting but Both; the union's fallback to the halves lasts until play
 // begins again (after a boss's opening cutscene) or the course changes.
 static void test_boss_fights() {
@@ -568,6 +609,13 @@ static void test_boss_fights() {
         CHECK(boss_course_st(c));
     for (const char* c : {"d_main", "battle01", "t_area0", "e3_boss", "b_", "f_hyral"}) CHECK(!boss_course_st(c));
     CHECK(!boss_course_st(nullptr));
+    // The halves wait for each other where that mends the join.
+    for (const char* c : {"b_last1", "b_last22", "b_last23", "b_sand", "d_main_w", "d_main_s", "d_main_a", "f_ajito2"})
+        CHECK(ntr::halves_wait_st(c));
+    CHECK(!ntr::halves_wait_st("f_forest3"));
+    CHECK(ntr::halves_wait_ph("boss_wind") && ntr::halves_wait_ph("sea_fishing"));
+    for (const char* c : {"boss_ghost", "boss_last1", "boss_flame", "boss_water", ""}) CHECK(!ntr::halves_wait_ph(c));
+    CHECK(!ntr::halves_wait_st(nullptr) && !ntr::halves_wait_ph(nullptr));
 
     // (setting, boss fight, dual 3D, GPU, Both, two displays, halves, wide > 4:3)
     CHECK(one_camera_on(true, true, true, true, false, false, false, true));   // Touch, Top or Single alike when > 4:3
@@ -754,6 +802,7 @@ int main() {
     test_union_shift();
     test_wide();
     test_boss_fights();
+    joined_hud_touch();
     if (failures) {
         std::fprintf(stderr, "%d check(s) failed\n", failures);
         return 1;

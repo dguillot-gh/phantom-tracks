@@ -99,7 +99,11 @@ public:
     static constexpr int kImageSlots = 6;
     // Widescreen, the GPU renderer: keeps a copy of this frame's wide screen (layer frame.wide_layer, engine A's
     // picture), for screen(..., held) on later frames. Call before begin().
-    void hold_wide(const ntr::Frame& frame);
+    // `pair`: the two screens are shown joined as one picture. The games draw a tick's touch screen first and its top
+    // screen a frame later: the touch screen's new picture then waits for the top one's (waiting(): screen(..., held)
+    // still has the one before), so the picture never has halves of two ticks.
+    void hold_wide(const ntr::Frame& frame, bool pair = false);
+    bool waiting() const { return waiting_; }
     // The GPU renderer: keeps a copy of a screen's DS 256 x 192 (`held` as screen()'s), until the next one; false if it
     // could not. Call before begin(). kept_screen() draws a part of it (0..1); false with none kept.
     bool keep_screen(const ntr::Frame& frame, int layer, bool held);
@@ -224,6 +228,8 @@ private:
     // hold_wide(): each screen's last wide picture, a one-layer texture each (an Adreno 710 driver copies nothing into
     // a second layer), and a framebuffer to copy with
     unsigned held_tex_[2] = {0, 0}, held_fbo_ = 0;
+    unsigned wait_tex_ = 0;  // (the touch screen's, waiting for the top one's: hold_wide's `pair`)
+    bool waiting_ = false;
     int held_w_ = 0, held_h_ = 0;
     static constexpr int kBlurSteps = 4;
     unsigned blur_tex_[kBlurSteps] = {};  // backdrop()'s, each half the one before

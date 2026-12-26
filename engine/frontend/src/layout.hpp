@@ -4,6 +4,7 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace ntr {
@@ -192,6 +193,34 @@ template <class At>
 bool control_shown_at(int wx, int y, const HudMove* moves, int count, At at) {
     const int x = unmove_hud_x(wx, y, moves, count);
     return !(x == wx && moved_hud_was_at(wx, y, moves, count)) && at(x, y);
+}
+
+// The moves of the HUD pieces on the touch screen's picture as shown (`Move`: x0, y0, x1, y1, dx, the frame's hud_move).
+// A frame's moves are engine A's. In two-screen 3D engine A draws the two screens in turn, and the touch screen's last
+// picture stays while the top one's is drawn: so do its moves.
+struct TouchHudMoves {
+    std::array<HudMove, 32> moves{};
+    int count = 0;
+    template <class Move>
+    void frame(bool dual, int wide_layer, int extra, const Move* m, int n) {
+        const bool was_touch = touch_;
+        touch_ = wide_layer == 1 || (dual && was_touch);
+        if (extra <= 0) { count = 0; return; }
+        if (dual && wide_layer != 1) {
+            if (!was_touch) count = 0;  // (no picture of the touch screen yet)
+            return;
+        }
+        count = std::clamp(n, 0, int(moves.size()));
+        for (int i = 0; i < count; i++) moves[size_t(i)] = {m[i].x0, m[i].y0, m[i].x1, m[i].y1, m[i].dx};
+    }
+
+private:
+    bool touch_ = false;
+};
+// Whether a point on the touch screen's picture (to_ds) is to be mapped back by those moves: engine A has it (1), or
+// both screens in turn (2) - but the one-camera scene's HUD is over the window, with its own places (OneCameraHud).
+inline bool touch_hud_moved(int wide_layer, int extra, bool one_camera) {
+    return extra > 0 && (wide_layer == 1 || (wide_layer == 2 && !one_camera));
 }
 
 // The other way: where the widescreen picture has the DS's pixel (x, y) - moved with the HUD cluster that covers it.
