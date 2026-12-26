@@ -3989,7 +3989,7 @@ private:
             // A page drawn on in a scene (the number sign, a symbol door, the postman's slip) with the controller's pointer up:
             // what its buttons do, along the top of the touch screen.
             // (a Phantom Sphere: over the battle, and how to bring the pointer there)
-            if (draw_panel_ != 0 && (draw_panel_ == 4 || draw_panel_ == 7 || s_.pointer_shown.load())) {
+            if (draw_panel_ != 0 && (draw_panel_ == 4 || draw_panel_ == 8 || s_.pointer_shown.load())) {
                 const auto named = [](const std::string& key, const char* name) {  // (its icon, with Button icons)
                     return ntr::icons::starts_with_icon(key) ? key : std::string(name);
                 };
