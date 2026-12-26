@@ -340,6 +340,16 @@ The first sea chart, whose corner Oshus asks you to rub before you sail to the I
 play with a controller or the keyboard: read his text, and a moment later the island appears. Touch the chart, or press
 the mouse on it, and it is yours to rub.
 
+The map by Astrid's door, in her basement on the Isle of Ember, wants the island's three torches marked. With a controller
+or the keyboard, walk up to it and press A, and the rest happens by itself: its text is left up to be read (A turns the
+page sooner), the three marks are made and the door opens. The game takes no marks before Kayo has told you the secret,
+so nothing is skipped.
+
+**Auto Puzzle Solve** (Game settings, on by default) is one setting for both. Off, nothing is rubbed or marked for you: the
+pointer comes up there by itself, whatever Virtual stylus says. Move it with the stick, the D-pad or the arrow keys; hold
+A to rub the chart, press A to mark a place on the map. It can be changed in the middle of a puzzle. A finger or the mouse
+does them by hand either way.
+
 In the battles with Bellum a Phantom Sphere stops time when an hourglass is drawn over the battle. While one is ready
 the right stick brings the pointer up on the sphere's icon (not with Virtual stylus Off, or while the free camera has the right stick): A opens
 the drawing, then draw as above. With Auto hourglass on it stays away, unless that gave up. The pointer goes away once time stops, or with B.
@@ -429,8 +439,8 @@ Adventure menu off) Start for the game's own Menu bar all work, to take the flut
 | Input | Does |
 |---|---|
 | Left or Right, or left stick | Slide between pipes (pointer assist on); let go and the flute stays there for a moment, to blow that pipe or to slide on |
-| L, R, X, or R3 | Blow the current pipe |
-| 1 to 6 held | That exact pipe, selected and blown |
+| L, R, X, or R3 | Blow the current pipe: a tap plays its whole note, held it plays on |
+| 1 to 6 | That exact pipe, selected and blown: a tap plays its whole note, held it plays on |
 | M | Blow |
 | Menu, Game, Play a song | Pick a song with Left and Right, A plays it, while the flute is out |
 
