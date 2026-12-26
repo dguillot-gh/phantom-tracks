@@ -1648,6 +1648,7 @@ public:
         const ph::assist::DrawSpot draw_spot =
             !s_.europe && rt_->peek32(ph::freecam::kGameMode) == 2 && cutscene && !message
                 ? ph::assist::draw_spot([this](uint32_t a) { return rt_->peek32(a); }, &draw_object) : ph::assist::DrawSpot::None;
+        ph::set_symbol_door(draw_spot == ph::assist::DrawSpot::Door);
         // ...and drawn for the player: A, once they have been shown the symbol (ph_symbols.hpp); the sign with the number
         // the D-pad picks. A finger, the mouse or the pointer on it does it by hand.
         {
