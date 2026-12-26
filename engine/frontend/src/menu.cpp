@@ -72,8 +72,17 @@ Menu::Geometry Menu::geometry(const MenuState& s, float win_w, float win_h) cons
         g.tab_l = {g.tabs_bar.x, g.tabs_bar.y + 4 * u, gw, g.tabs_bar.h - 8 * u};
         g.tab_r = {g.tabs_bar.x + g.tabs_bar.w - gw, g.tab_l.y, gw, g.tab_l.h};
         const float x0 = g.tab_l.x + gw + 8 * u, x1 = g.tab_r.x - 8 * u;
-        const float tw = (x1 - x0) / float(std::max<size_t>(g.tab_ids.size(), 1));
-        for (size_t i = 0; i < g.tab_ids.size(); i++) g.tabs.push_back({x0 + float(i) * tw, g.tabs_bar.y, tw, g.tabs_bar.h});
+        // (each as wide as its name, and the room left shared out: ACCESSIBILITY is twice as long as the short ones)
+        float names = 0;
+        for (int id : g.tab_ids) names += ui_text_width(15 * u, menu_tab_name(MenuTab(id)));
+        const float more = (x1 - x0 - names) / float(std::max<size_t>(g.tab_ids.size(), 1));
+        float tx = x0;
+        for (int id : g.tab_ids) {
+            const float name = ui_text_width(15 * u, menu_tab_name(MenuTab(id)));
+            const float tw = more > 0 ? name + more : name * (x1 - x0) / std::max(names, 1.0f);
+            g.tabs.push_back({tx, g.tabs_bar.y, tw, g.tabs_bar.h});
+            tx += tw;
+        }
     }
 
     const MenuTab t = current();

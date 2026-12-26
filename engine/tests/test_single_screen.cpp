@@ -1,9 +1,13 @@
 // The Single screen layout (frontend/src/single_screen.hpp): the scene each kind of frame gets, where each screen
 // goes in each scene, and that a click lands on the DS point under it (to_ds through views.bottom).
+#include <array>
+#include <initializer_list>
 #include <string_view>
+#include <vector>
 #include <cmath>
 #include <cstdio>
 
+#include "minimap.hpp"
 #include "obj_rect.hpp"
 #include "hd_text.hpp"
 #include "single_screen.hpp"
@@ -374,6 +378,97 @@ static void test_hints() {
     CHECK(std::string_view(single_scene_name(SingleScene::Peek)) == "map peek");
 }
 
+// The equipped item's sprites in the top right corner, as read in the games: x, y, w, h.
+static std::vector<ObjRect> sprites(std::initializer_list<std::array<int, 4>> boxes) {
+    std::vector<ObjRect> out;
+    for (const auto& b : boxes) {
+        ObjRect o;
+        o.x0 = float(b[0]), o.y0 = float(b[1]), o.x1 = float(b[0] + b[2]), o.y1 = float(b[1] + b[3]);
+        out.push_back(o);
+    }
+    return out;
+}
+
+static void test_hints_under_item() {
+    const auto ph = sprites({{234, 6, 16, 16}, {241, 13, 16, 16}, {227, 13, 16, 16}, {241, -1, 16, 16}, {227, -1, 16, 16}});
+    const auto ph_out = sprites({{218, 6, 32, 32}, {218, 44, 32, 16}, {226, 39, 16, 8}, {234, 38, 16, 8}, {234, 22, 16, 16},
+                                 {210, 22, 8, 16}, {218, 38, 16, 8}, {250, 22, 8, 16}, {234, -2, 16, 8}, {210, 6, 8, 16},
+                                 {218, -2, 16, 8}, {250, 6, 8, 16}});  // (its circle, "Put Away" under it)
+    const auto st = sprites({{237, 24, 8, 16}, {244, 24, 8, 16}, {223, 8, 16, 16}, {226, 11, 32, 32}, {226, -3, 32, 32},
+                             {212, 11, 32, 32}, {212, -3, 32, 32}});
+    const auto st_out = sprites({{213, 9, 32, 32}, {212, 57, 32, 8}, {244, 65, 8, 8}, {244, 57, 8, 8}, {227, 47, 8, 8},
+                                 {238, 33, 16, 16}, {206, 33, 16, 16}, {238, 1, 16, 16}, {206, 1, 16, 16}, {238, 17, 16, 8}});
+    CornerBox b;
+    CHECK(corner_item_box(ph, b) && close_to(b.x0, 227) && close_to(b.x1, 256) && close_to(b.y0, 0) && close_to(b.y1, 29));
+    CHECK(corner_item_box(ph_out, b) && close_to(b.x0, 210) && close_to(b.y1, 60));
+    CHECK(corner_item_box(st, b) && close_to(b.x0, 212) && close_to(b.y1, 43));
+    CHECK(corner_item_box(st_out, b) && close_to(b.x0, 206) && close_to(b.y1, 73));
+    // Not an item: nothing, a row of hearts, the Items button, a mark over the scene, a screen of mist.
+    for (const auto& none : {sprites({}), sprites({{200, 1, 16, 16}, {213, 1, 16, 16}, {226, 1, 16, 16}, {239, 1, 16, 16}}),
+                             sprites({{204, 166, 32, 16}}), sprites({{230, 40, 16, 16}}), sprites({{192, 0, 64, 64}})})
+        CHECK(!corner_item_box(none, b));
+    // A mark elsewhere in the corner does not make it taller.
+    auto marked = ph;
+    marked.push_back(sprites({{230, 60, 16, 16}})[0]);
+    CHECK(corner_item_box(marked, b) && close_to(b.y1, 29));
+
+    // Steady: it grows at once, and is smaller, or gone, only after a while.
+    CornerItem c;
+    CHECK(!c.on() && c.rect({0, 0, 1024, 768}, 0).w == 0);
+    c.frame(ph), c.frame(ph_out);
+    const float big = c.rect({0, 0, 1024, 768}, 0).h;
+    CHECK(c.on() && close_to(big, 240));
+    for (int i = 0; i < CornerItem::kHold - 1; i++) c.frame(ph);
+    CHECK(close_to(c.rect({0, 0, 1024, 768}, 0).h, big));
+    c.frame(ph);
+    CHECK(close_to(c.rect({0, 0, 1024, 768}, 0).h, 116));
+    for (int i = 0; i < CornerItem::kHold; i++) c.frame({});
+    CHECK(!c.on());
+
+    // The hints, in every shape of window, with the minimap anywhere at any size: never on the item, inside the picture,
+    // just under it with the minimap off.
+    struct Shape { float w, h; int extra; };
+    const Shape shapes[] = {{960, 720, 0}, {1280, 800, 26}, {1920, 1080, k169}, {1680, 720, 96}, {900, 900, k169},
+                            {1280, 720, 96}, {1080, 2400, 0}, {2400, 1080, 0}};
+    for (const Shape& w : shapes)
+        for (const auto* objs : {&ph, &ph_out, &st, &st_out})
+            for (const float wide : {0.10f, 0.20f})
+                for (int at = 0; at < 60; at++) {
+                    CornerItem item;
+                    item.frame(*objs);
+                    const HudMove move{200, 0, 256, 80, w.extra};
+                    SingleViews s = compute_single_views(w.w, w.h, SingleScene::Field, w.extra, 1);
+                    const Rect r = item.rect(s.views.bottom, w.extra, &move, 1);
+                    CHECK(close_to(r.x + r.w, s.picture.x + s.picture.w, s.picture.w * 0.02f));  // (at the picture's edge)
+                    if (at) {  // (dragged: down the right side, small to large)
+                        MapPlace place;
+                        place.custom = true, place.side = 1, place.mx = 0.05f + 0.1f * float(at % 3);
+                        place.my = 0.05f * float(at / 3), place.scale = 0.5f + 0.5f * float(at % 4);
+                        s.mini = PlacedMap::rect(place, s.mini, w.w, w.h, kSingleMapAspect);
+                    }
+                    const float h = s.picture.h * 0.062f, gap = h * 0.22f, wm = s.picture.h * wide * 0.8f, wh = s.picture.h * wide;
+                    for (const bool on : {false, true}) {
+                        const MiniHintRects m = place_mini_hints(s, on, wm, wh, h, r), was = place_mini_hints(s, on, wm, wh, h);
+                        CHECK(!overlap(m.map, r) && !overlap(m.hide, r) && !overlap(m.map, m.hide));
+                        CHECK(close_to(m.map.x, was.map.x) && close_to(m.hide.x, was.hide.x));
+                        if (s.mini.x + s.mini.w / 2 < s.picture.x + s.picture.w / 2) continue;
+                        if (!on) {
+                            CHECK(close_to(m.map.y, r.y + r.h + gap) && m.hide.y + h <= s.picture.y + s.picture.h);
+                        } else if (!overlap({std::min(was.map.x, was.hide.x), was.map.y, std::max(wm, wh), 2 * h + gap}, r)) {
+                            CHECK(close_to(m.map.y, was.map.y));  // (beside a shown minimap: as without the item)
+                        }
+                        // A click where the hint is drawn is the hint's.
+                        HintHits hits;
+                        hits.add(m.map, HintAction::Map), hits.add(m.hide, HintAction::Hide);
+                        CHECK(hits.at(m.map.x + 1, m.map.y + 1) == HintAction::Map && hits.at(m.hide.x + 1, m.hide.y + 1) == HintAction::Hide);
+                    }
+                }
+    // No item, and the train's side: the place it was.
+    const SingleViews t = compute_single_views(1920, 1080, SingleScene::Field, k169, 1, false, false, true);
+    CHECK(close_to(place_mini_hints(t, false, 200, 150, 67, {1700, 0, 200, 200}).map.y, t.mini.y));
+    CHECK(close_to(place_mini_hints(t, false, 200, 150, 67, Rect{}).map.y, t.mini.y));
+}
+
 static void test_hint_tap() {
     const float W = 1920, H = 1080;
     // The minimap itself is a Map hit, only while it is on and shown (its place is kept when it is not).
@@ -584,6 +679,7 @@ int main() {
     test_cover_title();
     test_width();
     test_hints();
+    test_hints_under_item();
     test_hint_tap();
     test_message_place();
     test_scenes();

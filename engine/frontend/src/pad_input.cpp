@@ -39,6 +39,7 @@ std::atomic<int> subtitles{-1};
 std::atomic<int> minimap{-1};
 std::atomic<int> minimap_told{-1};
 std::atomic<int> minimap_hints{-1};
+std::atomic<int> vehicle_hints{-1};
 std::atomic<int> one_camera{-1};
 std::atomic<int> single_one_camera{-1};
 std::atomic<int> pad_play{-1};

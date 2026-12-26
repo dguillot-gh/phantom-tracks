@@ -118,12 +118,16 @@ lets go (with a controller or the keyboard, not in Input mode Touch; the touch s
 Mash A or B wherever the game wants the stylus rubbed to get Link free: frozen, inside a Like Like, or with
 something stuck to him (Gels); in Phantom Hourglass also a sandworm and the RUB! sword clashes.
 
-**Auto hourglass** (Phantom Hourglass; Game settings, off by default): in the last fights, Bellum in the temple and on the
+**Auto hourglass** (Phantom Hourglass; Accessibility settings, off by default): in the last fights, Bellum in the temple and on the
 Ghost Ship, once the Phantom Sphere is ready, LT (no item held ready) or R on the keyboard taps its icon and the hourglass
 is drawn for you; so it is when you tap the icon yourself. The fight goes on while it is drawn (under a second), and a
 blow can still break it off. With Lock-on on too, a quick tap of LT draws and LT held locks on. LT does nothing here if you mapped it to a DS button, nor R if you gave it another job.
 
-Phantom Hourglass only: in the Temple of the Ocean King lobby, L goes to the next checkpoint floor and R back.
+Phantom Hourglass only: in the Entry Hall of the Temple of the Ocean King, once Link has been past B1, D-pad Up on a
+controller or V on the keyboard opens the Adventure menu on the floors he has reached: the one you pick is where 1F's
+stairs down lead. The line at the top of the screen says which it is; a press on its right or left half steps to the
+next or the one before. With no Adventure menu (switched off, or the Europe release) D-pad Up or V goes to the next
+floor each time, and from the last back to B1. L and R use the items there as everywhere else.
 Free camera (off by default, USA only, both games) puts the camera on the right stick on land: all the way round
 outdoors, 45 degrees either way in temples and other rooms built for the DS's own view. It needs a controller.
 In Spirit Tracks a scene or a conversation shows the game's own view, and the train's camera is not touched.
@@ -186,11 +190,11 @@ taps, B closes the bar. On land the right stick brings the pointer there instead
 pointer or the mouse. The mouse moves the menu bars' highlight too: pointing at a button highlights it, a click taps it,
 and a mouse left still does not take the highlight from the D-pad.
 
-The optional action prompt (off by default) only labels what A will do. It changes no controls.
+The optional action prompt (Accessibility, off by default) only labels what A will do. It changes no controls.
 
 ## Items
 
-Hold L or R with an item ready. Item hold can be set to Toggle if you would rather tap once. The Shooting Range in
+Hold L or R with an item ready. Item ready (Accessibility) can be set to Toggle if you would rather tap once. The Shooting Range in
 Phantom Hourglass, and the Whip Race and the Pirate Hideout in Spirit Tracks, put the item in your hands: there you aim
 and use it straight away, without L or R. (In the Whip Race the game puts the whip away on each ledge: hold L or R
 there, or tap its button, to take it out again.) Those three fill the window whatever the Screen setting but Both, and
@@ -257,8 +261,14 @@ D-pad, the stick or a tap, and press A (or tap it again). The others show as ???
   from anywhere on the rails but a tunnel, not only to the gate's partner. The picture fades to white and you come out
   of the gate.
 
-It is the game's own warp, and your buttons and touches wait until you arrive.
-When it cannot be used, the tab says why.
+It is the game's own warp, and your buttons, keys and touches wait until you arrive. If the train's Menu bar is open
+when you choose a gate, it closes first.
+
+The tab shows what fits the place you are in. In the Temple of the Ocean King it shows the temple's floors, chosen in
+the Entry Hall. In the Tower of Spirits it shows the doors of the stairwell you have reached (Floors 1, 4, 8, 13 and
+18), and takes Link to the one you pick, from the stairwell or the Tower's entrance. A floor whose
+sea chart or rail map Link has says which one. Anywhere else on foot it shows the
+ship's or the train's places in grey, with a line that says where you can use them.
 
 ## Phantom Hourglass: Gongoron
 
@@ -336,19 +346,18 @@ as you let go. The A that opened the page draws nothing: let it go first. On the
 the same pointer; on the sign, B goes back. The slip and the doors have no way back, so there the pointer comes up even
 with Virtual stylus Off (USA release).
 
-The first sea chart, whose corner Oshus asks you to rub before you sail to the Isle of Ember, is rubbed for you when you
-play with a controller or the keyboard: read his text, and a moment later the island appears. Touch the chart, or press
-the mouse on it, and it is yours to rub.
+The first sea chart, whose corner Oshus asks you to rub before you sail to the Isle of Ember, is rubbed with the pointer,
+which comes up there by itself, whatever Virtual stylus says: move it with the stick, the D-pad or the arrow keys and hold
+A to rub. A finger or the mouse rubs it directly.
 
-The map by Astrid's door, in her basement on the Isle of Ember, wants the island's three torches marked. With a controller
-or the keyboard, walk up to it and press A, and the rest happens by itself: its text is left up to be read (A turns the
-page sooner), the three marks are made and the door opens. The game takes no marks before Kayo has told you the secret,
-so nothing is skipped.
+The map by Astrid's door, in her basement on the Isle of Ember, wants the island's three torches marked. Walk up to it,
+press A and read its text; the pointer comes up there in the same way, and A marks a place. The game takes no marks before
+Kayo has told you the secret.
 
-**Auto Puzzle Solve** (Game settings, on by default) is one setting for both. Off, nothing is rubbed or marked for you: the
-pointer comes up there by itself, whatever Virtual stylus says. Move it with the stick, the D-pad or the arrow keys; hold
-A to rub the chart, press A to mark a place on the map. It can be changed in the middle of a puzzle. A finger or the mouse
-does them by hand either way.
+**Auto Puzzle Solve** (Accessibility settings, off by default) is one setting for both. On, they are done for you when you play with
+a controller or the keyboard: read Oshus's text, and a moment later the island appears; at Astrid's map the text is left up
+to be read (A turns the page sooner), the three marks are made and the door opens. It can be changed in the middle of a
+puzzle. A finger or the mouse does them by hand either way.
 
 In the battles with Bellum a Phantom Sphere stops time when an hourglass is drawn over the battle. While one is ready
 the right stick brings the pointer up on the sphere's icon (not with Virtual stylus Off, or while the free camera has the right stick): A opens
@@ -378,7 +387,7 @@ The quick wheel, the D-pad quick-cycle and the Adventure menu stay closed while 
 where the game has no Menu button up: the Cannon Game, salvage and the Shooting Range, and in Spirit Tracks the Goron
 Target Range, the Whip Race and the Pirate Hideout.
 
-**Fishing assist** (Game settings, off by default): set the hook, then only hold A. It reels, eases the line before it
+**Fishing assist** (Accessibility settings, off by default): set the hook, then only hold A. It reels, eases the line before it
 breaks and lets go when told. The sea and the deck are one picture that fills the window or the phone's screen, whatever the Screen setting but Both.
 
 ### Steering to the Ghost Ship
@@ -444,10 +453,10 @@ Adventure menu off) Start for the game's own Menu bar all work, to take the flut
 | M | Blow |
 | Menu, Game, Play a song | Pick a song with Left and Right, A plays it, while the flute is out |
 
-Auto Duet is a setting, off by default. With no gamepad and Controls on Auto, 1 to 6, M and
+Auto Duet is a setting (Accessibility), off by default. With no gamepad and Controls on Auto, 1 to 6, M and
 the mouse are the flute controls.
 
-Auto Blow is a setting, on by default: while a finger or the mouse holds the pipes, Link blows
+Auto Blow is a setting (Accessibility), on by default: while a finger or the mouse holds the pipes, Link blows
 by himself once the pipe under his mouth has stayed put a moment, so the pipes only need sliding.
 The pipe under his mouth when you first touch waits a little longer (about 0.3 s), so you can
 grab the pipes and slide to your first note without sounding the one at rest.
@@ -523,8 +532,13 @@ The minimap can be dragged, resized by its corner or the wheel, and clicked to s
 
 The hints on the screen (Map and Hide beside the Single minimap, Button names in text, the title's Start) name the
 controller's buttons only while a controller is what you last used, and the keyboard's keys after a key or a mouse
-click. They, the menu's bottom line on PC and phone, and the texts follow the player's own buttons. In Single, Minimap hints (Display, on PC
+click. They, the menu's bottom line on PC and phone, and the texts follow the player's own buttons. In Single, Minimap hints (Accessibility, on PC
 and phone) turns off the Map and Hide buttons; their keys, L3 and the minimap itself still work.
+
+**Ship and train hints** (Accessibility, both games, on by default): your own buttons or keys beside the game's controls on the
+ship (Go, Stop, Menu, Jump, Route) and on the train (the lever, the whistle, Route, Menu, and the rail switch while it is
+up), as you have mapped them. Not when you play by touch alone, and never over the minimap or the crosshair. Off or on
+at once in the game's menu; also in the launcher's settings, on PC and phone.
 
 ## The launcher
 
