@@ -108,14 +108,15 @@ struct Player {
 
 }  // namespace
 
-// A ROM with one real song: a pulse wave plays a held note and three short ones, then the last four beats for ever. Its
-// second track joins in later. (120 beats a minute: a beat of 48 ticks is half a second.)
-Data playable(uint8_t key) {
+// A ROM with a real song for each tempo: a pulse wave plays a held note and three short ones, then the last four beats for ever. Its
+// second track joins in later. (At 120 beats a minute, a beat of 48 ticks is half a second.)
+Data playable_song(uint8_t tempo) {
+    constexpr uint8_t key = 60;
     Data c;
     const auto add = [&](std::initializer_list<int> v) {
         for (const int x : v) c.push_back(uint8_t(x));
     };
-    add({0xFE, 3, 0, 0x93, 1, 0, 0, 0, 0xE1, 120, 0});  // (where track 1 begins is filled in below)
+    add({0xFE, 3, 0, 0x93, 1, 0, 0, 0, 0xE1, tempo, 0});  // (where track 1 begins is filled in below)
     add({0x81, 0, 0xC1, 100, key, 100, 0x81, 0x40});    // a note of 192 ticks
     const size_t loop = c.size();
     for (int i = 0; i < 16; i++) add({key + i % 5, 90, 48});
@@ -129,19 +130,30 @@ Data playable(uint8_t key) {
     Data seq;
     put(seq, 0, 0x51455353), put(seq, 0x18, 0x1C);
     seq.insert(seq.end(), c.begin(), c.end()), put(seq, 8, uint32_t(seq.size()));
+    return seq;
+}
+Data playable(const std::vector<uint8_t>& tempos) {
     Data bank(0x60);
     put(bank, 0x38, 1), put(bank, 0x3C, 2 | 0x50 << 8);  // one instrument: a pulse wave, described at 0x50
     put(bank, 0x50, 3), put(bank, 0x54, 60 | 127 << 8 | 127 << 16 | 127u << 24), put(bank, 0x58, 120 | 64 << 8, 2);
     Data sdat;
-    put(sdat, 0, 0x54414453), put(sdat, 0x18, 0x40), put(sdat, 0x1C, 0x100), put(sdat, 0x20, 0x140), put(sdat, 0x24, 0x40);
-    put(sdat, 0x40 + 8, 0x40), put(sdat, 0x40 + 16, 0x50), put(sdat, 0x40 + 0x40, 1), put(sdat, 0x40 + 0x44, 0x60);
-    put(sdat, 0x40 + 0x50, 1), put(sdat, 0x40 + 0x54, 0x70);
-    put(sdat, 0x40 + 0x60, 0), put(sdat, 0x40 + 0x64, 0), put(sdat, 0x40 + 0x66, 127, 1);
-    put(sdat, 0x40 + 0x70, 1), put(sdat, 0x40 + 0x74, 0xFFFFFFFF), put(sdat, 0x40 + 0x78, 0xFFFFFFFF);
-    put(sdat, 0x140 + 12, 0x180), put(sdat, 0x140 + 16, uint32_t(seq.size()));
-    put(sdat, 0x140 + 28, 0x400), put(sdat, 0x140 + 32, uint32_t(bank.size()));
-    sdat.resize(0x460);
-    std::copy(seq.begin(), seq.end(), sdat.begin() + 0x180), std::copy(bank.begin(), bank.end(), sdat.begin() + 0x400);
+    const uint32_t count = uint32_t(tempos.size());
+    assert(count <= 3);
+    put(sdat, 0, 0x54414453), put(sdat, 0x18, 0x40), put(sdat, 0x1C, 0x100), put(sdat, 0x20, 0x140), put(sdat, 0x24, 0x60);
+    put(sdat, 0x40 + 8, 0x40), put(sdat, 0x40 + 16, 0x54), put(sdat, 0x40 + 0x40, count);
+    put(sdat, 0x40 + 0x54, 1), put(sdat, 0x40 + 0x58, 0x90);
+    put(sdat, 0x40 + 0x90, count), put(sdat, 0x40 + 0x94, 0xFFFFFFFF), put(sdat, 0x40 + 0x98, 0xFFFFFFFF);
+    sdat.resize(0x200);
+    const auto file = [&](uint32_t n, const Data& what) {
+        put(sdat, 0x140 + 12 + n * 16, uint32_t(sdat.size())), put(sdat, 0x140 + 16 + n * 16, uint32_t(what.size()));
+        sdat.insert(sdat.end(), what.begin(), what.end());
+    };
+    for (uint32_t n = 0; n < count; n++) {
+        put(sdat, 0x40 + 0x44 + n * 4, 0x60 + n * 12), put(sdat, 0x40 + 0x60 + n * 12, n);
+        put(sdat, 0x40 + 0x66 + n * 12, 127, 1);
+        file(n, playable_song(tempos[n]));
+    }
+    file(count, bank);
     Data r(0x400);
     std::memcpy(r.data() + 0x0C, "TEST", 4);
     put(r, 0x48, 0x200), put(r, 0x4C, 8), put(r, 0x200, 0x400), put(r, 0x204, uint32_t(0x400 + sdat.size()));
@@ -169,7 +181,7 @@ void packed_files(const fs::path& dir) {
 }
 
 void notes_of_a_song() {
-    const Data rom = playable(60);
+    const Data rom = playable({120});
     const SoundArchive archive(rom);
     SongNotes song;
     assert(song.read(archive.file(SoundArchive::Sequence, 0)));
@@ -194,7 +206,7 @@ void notes_of_a_song() {
 }
 
 void making_songs(const fs::path& dir) {
-    const Data rom = playable(60);
+    const Data rom = playable({120});
     const std::vector<SongToMake> list = songsToMake(rom);
     assert(list.size() == 1 && list[0].number == 0 && list[0].seconds > 10);
     fs::create_directories(dir / "TEST");
@@ -225,6 +237,13 @@ void making_songs(const fs::path& dir) {
     assert(loud > 0 && off < loud / 50);
     const auto time = fs::last_write_time(song.file);
     assert(finish()->songs.size() == 1 && fs::last_write_time(song.file) == time);  // (it is not made again)
+    {  // several at once, one of them so long that it is made alone
+        const Data more = playable({113, 5, 97});
+        assert(songsToMake(more).size() == 3 && songsToMake(more)[1].seconds > 200);
+        MadeMusic made(more, dir / "more");
+        while (made.progress().working) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        assert(made.progress().made == 3 && made.progress().problem.empty());
+    }
     std::atomic<bool> stop{true};
     assert(!makeSong(rom, 0, dir / "stopped", error, &stop) && error.empty() && !fs::exists(dir / "stopped" / "000.wav"));
 }

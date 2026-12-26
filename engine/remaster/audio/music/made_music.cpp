@@ -19,7 +19,7 @@
 namespace pt::remaster::audio {
 namespace {
 
-constexpr double kMostAtOnce = 200;                  // seconds of music being made: 280 MB of memory
+constexpr int64_t kMostAtOnce = 200;                 // seconds of music being made: 280 MB of memory
 constexpr uint64_t kLeaveFree = 500ull << 20;        // bytes of the disk
 constexpr uint64_t kBytesPerSecond = 48200;          // of a finished song
 
@@ -90,7 +90,7 @@ void MadeMusic::run() {
         all++;
         bool there = true;
         for (const std::string& name : songFiles(rom_, s.number)) there = there && std::filesystem::exists(folder_ / name, ec);
-        if (!there) jobs.push_back({s.number, s.song, s.seconds});
+        if (!there) jobs.push_back({s.number, s.song, int64_t(s.seconds) + 1});
     }
     {
         std::lock_guard<std::mutex> g(lock_);
