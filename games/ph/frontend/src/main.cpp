@@ -2032,7 +2032,7 @@ public:
         last_input_mode_ = input_mode;
         {  // (the system's mouse cursor, hidden while playing: whether the mouse has to point at something)
             const bool points = (field_stylus && !s_.rom_patched) || mode == 2 || dialogue || slip || draw_spot != ph::assist::DrawSpot::None ||
-                                ph::assist::draw_page(touch_mode) || chart_rubbing || wheel_on || (aiming && aim_.mouse_unmarked());
+                                ph::assist::draw_page(touch_mode) || chart_rub_on_ || torch_map || wheel_on || (aiming && aim_.mouse_unmarked());
             s_.cursor_not_needed = ntr::cursor_not_needed(input_mode, (aiming && !aim_.mouse_unmarked()) || (s_.cannon_active.load() && !wheel_on), points);
             s_.cursor_ms = SDL_GetTicks();
         }
