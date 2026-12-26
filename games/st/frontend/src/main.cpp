@@ -87,6 +87,7 @@
 #include "single_screen.hpp"
 #include "log_file.hpp"
 #include "last_input.hpp"
+#include "mouse_cursor.hpp"
 #include "minimap.hpp"
 #include "ntr/rom.hpp"
 #include "ntr/runtime.hpp"
@@ -426,6 +427,7 @@ struct Settings {
     int autosave = 0;          // minutes of play between autosaves (autosave.hpp; 0: off)
     int autosave_card = 0;     // States: the autosave chosen in the menu (1-3), not a slot to save to (not kept)
     bool menu_pause = true;    // the game waits while the menu is open (Pause in this menu)
+    int mouse_cursor = 0;      // the system's cursor over the game (mouse_cursor.hpp): 0 shown, 1 hidden while playing
     int mouse = 0;             // where the mouse may go during play (MouseFrame): 0 free, 1 drag, 2 always
     int frame_rate = 0;   // 3D frame rate: 0 Off, 1 60, 2 120, 3 144, 4 165, 5 240
     bool interp = false;  // 3D at 60 fps: the game's 30 fps 3D blended (synced with frame_rate > 0)
@@ -454,6 +456,7 @@ Settings load_settings(const fs::path& p) {
     int legacy_textures = 0;
     bool has_frame_rate = false, has_legacy_interp = false;
     bool legacy_interp = false;
+    std::string cursor_pad, cursor_key;
     while (std::getline(f, line)) {
         // (a file copied from another system may end its lines CRLF, and a hand edit may pad the key or the
         // value: neither may change what a line means)
@@ -556,6 +559,12 @@ Settings load_settings(const fs::path& p) {
             s.menu_pause = v != "0";
         } else if (k == "mouse") {
             s.mouse = v == "lock" ? 2 : v == "drag" ? 1 : 0;  // ("screen": the old default, free now)
+        } else if (k == "mouse_cursor") {
+            s.mouse_cursor = v == "1";
+        } else if (k == "cursor_pad") {
+            cursor_pad = v;
+        } else if (k == "cursor_key") {
+            cursor_key = v;
         } else if (k == "zelda_key") {
             const int sc = std::atoi(v.c_str());
             if (sc >= 0 && sc < 512) s.buttons.zelda_key = sc;
@@ -567,6 +576,7 @@ Settings load_settings(const fs::path& p) {
         }
     }
     // Settings from before tex_filter / frame_rate: the old 3D textures (2 sharp -> Smooth, 3 xBR -> xBR 2x) and 60 fps 3D.
+    ntr::parse_cursor_pad(cursor_pad, s.buttons), ntr::parse_cursor_key(cursor_key, s.buttons);  // (after the maps)
     if (!has_tex_filter && has_legacy_textures) {
         s.tex_filter = legacy_textures == 1 ? 1 : legacy_textures == 2 ? 1 : legacy_textures == 3 ? 2 : 0;
     }
@@ -640,6 +650,9 @@ void save_settings(const fs::path& p, const Settings& s) {
     f << "autosave=" << s.autosave << "\n";
     f << "menu_pause=" << (s.menu_pause ? 1 : 0) << "\n";
     f << "mouse=" << (s.mouse == 0 ? "free" : s.mouse == 1 ? "drag" : "lock") << "\n";
+    f << "mouse_cursor=" << s.mouse_cursor << "\n";
+    f << "cursor_pad=" << ntr::pad_id(s.buttons.cursor_pad) << "\n";
+    f << "cursor_key=" << s.buttons.cursor_key << "\n";
 #ifndef __ANDROID__
     f << "minimap=" << (s.minimap ? 1 : 0) << "\n";
     f << "minimap_hints=" << (s.minimap_hints ? 1 : 0) << "\n";
@@ -905,6 +918,8 @@ struct Shared {
     std::atomic<int> cannon_controls{0};
     std::atomic<bool> cannon_mouse_valid{false}, cannon_mouse_l{false};
     std::atomic<int> aim_mouse_x{0}, aim_mouse_y{0};
+    std::atomic<bool> cursor_not_needed{false};  // the mouse need not point now (mouse_cursor.hpp)...
+    std::atomic<uint64_t> cursor_ms{0};          // ...as of this tick
     std::atomic<bool> aim_mouse_valid{false}, aim_mouse_l{false}, aim_mouse_r{false};
     std::atomic<int> link_x{128}, link_y{100};  // Link on the touch screen (st_warp.hpp joined_touch)
     std::atomic<bool> rabbit_field{false}, aim_key_a{false};  // catching a rabbit from the train; the keyboard's A held
@@ -1826,6 +1841,11 @@ public:
                          ntr::virtual_stylus_mode_name(vstylus), int(want.needed), int(want.can_summon),
                          (unsigned long long)f);
         last_input_mode_ = input_mode;
+        {  // (the system's mouse cursor, hidden while playing: whether the mouse has to point at something)
+            const bool points = (field_stylus && !s_.rom_patched) || mode == 2 || dialogue || (aiming && aim_.mouse_unmarked());
+            s_.cursor_not_needed = ntr::cursor_not_needed(input_mode, (aiming && !aim_.mouse_unmarked()) || s_.cannon_active.load(), points);
+            s_.cursor_ms = SDL_GetTicks();
+        }
         if (menu_put_away) pin.can_summon = false;  // (the menu selector took the bar: the pointer goes)
         pin.held = flute ? held & ~kLeftRight : held, pin.pressed = pressed;
         if (!pointer_on && pin.needed && !pointer_.visible(false)) pin.held &= ~ntr::KeyA, pin.pressed &= ~ntr::KeyA;  // (no touch before it is seen)
@@ -3912,6 +3932,7 @@ private:
             ms.menu_pause = view.menu_pause;
             ms.autosave = view.autosave;
             ms.mouse = view.mouse;
+            ms.mouse_cursor = view.mouse_cursor;
             ms.dev_tab = view.dev;
             ms.europe = s_.europe;
             {
@@ -5852,6 +5873,7 @@ int main(int argc, char** argv) {
     bool map_capture = false;  // a left press began on the minimap (PC): the game's touch screen does not get it
     bool menu_open = false;
     ntr::Stylus stylus;
+    ntr::MouseCursor mouse_cursor;
     ntr::PointRect last_mouse_rect;
     // Sends the settings (and the menu) to the game thread; `video`: the renderer changed too.
     auto publish = [&](bool video) {
@@ -5867,6 +5889,15 @@ int main(int argc, char** argv) {
 #endif
         if (video) shared.video_dirty = true;
     };
+#ifndef __ANDROID__
+    // The "Show / hide mouse cursor" button or key: the Mouse cursor setting, kept.
+    auto flip_mouse_cursor = [&] {
+        settings.mouse_cursor = settings.mouse_cursor ? 0 : 1;
+        shared.say(settings.mouse_cursor ? "Mouse cursor hidden while playing" : "Mouse cursor shown");
+        save_settings(settings_path, settings);
+        publish(false);
+    };
+#endif
     auto set_fullscreen = [&](bool on) {
         settings.fullscreen = on;
         SDL_SetWindowFullscreen(window, on);
@@ -5930,6 +5961,7 @@ int main(int argc, char** argv) {
         ms.menu_pause = settings.menu_pause;
         ms.autosave = settings.autosave;
         ms.mouse = settings.mouse;
+        ms.mouse_cursor = settings.mouse_cursor;
         ms.europe = is_europe;
         ms.dev.on = dev;
         ms.dev_tab = settings.dev;
@@ -6037,6 +6069,7 @@ int main(int argc, char** argv) {
         settings.menu_pause = ms.menu_pause;
         settings.autosave = ms.autosave;
         settings.mouse = ms.mouse;
+        settings.mouse_cursor = ms.mouse_cursor;
         settings.dev = ms.dev_tab;
         if (const bool now = dev_arg || settings.dev; now != dev) {  // (INFO: Developer tab)
             dev = now;
@@ -6538,6 +6571,10 @@ int main(int argc, char** argv) {
                         }
                         break;
                     }
+                    if (b == play.cursor_pad && !testing) {
+                        flip_mouse_cursor();
+                        break;
+                    }
                     // (L3 and R3 here and below: the buttons they are in the player's map, button_map.hpp)
                     // R3 with L3 held: the two together are a shout, so the L3 press waiting is neither a tap nor a hold.
                     if (b == play.blow_pad && l3_down_at) l3_down_at = 0;
@@ -6690,6 +6727,10 @@ int main(int argc, char** argv) {
                         menu.reset();
                         menu.pad_hints = false;
                         publish(false);
+                        break;
+                    }
+                    if (play.cursor_key > 0 && int(k) == play.cursor_key) {
+                        flip_mouse_cursor();
                         break;
                     }
 #endif
@@ -6871,9 +6912,9 @@ int main(int argc, char** argv) {
             const ntr::ButtonMap& m = play;
             // (F: the quick wheel, the same way)
             shared.wheel_key = !menu_open && keys[SDL_SCANCODE_F] && key_bit(m, SDL_SCANCODE_F) == 0 && m.blow_key != SDL_SCANCODE_F &&
-                               m.lid_key != SDL_SCANCODE_F && m.zelda_key != SDL_SCANCODE_F;
+                               m.lid_key != SDL_SCANCODE_F && m.zelda_key != SDL_SCANCODE_F && m.cursor_key != SDL_SCANCODE_F;
             shared.adventure_key = !menu_open && keys[SDL_SCANCODE_V] && key_bit(m, SDL_SCANCODE_V) == 0 && m.blow_key != SDL_SCANCODE_V &&
-                                   m.lid_key != SDL_SCANCODE_V && m.zelda_key != SDL_SCANCODE_V &&
+                                   m.lid_key != SDL_SCANCODE_V && m.zelda_key != SDL_SCANCODE_V && m.cursor_key != SDL_SCANCODE_V &&
                                    !(on_train && ntr::vehicle_key_bits(settings.train_binds, ntr::VehicleSet::Train, SDL_SCANCODE_V));
         }
         // The directions held on a controller's own D-pad and nowhere else: they do not walk Link (a controller with no
@@ -7081,7 +7122,7 @@ int main(int argc, char** argv) {
         // (N shouts unless the player gave N another job)
         const bool key_shout = !menu_open && play.blow_key != SDL_SCANCODE_N &&
                                key_bit(play, SDL_SCANCODE_N) == 0 &&
-                               play.lid_key != SDL_SCANCODE_N && keys[SDL_SCANCODE_N];
+                               play.lid_key != SDL_SCANCODE_N && play.cursor_key != SDL_SCANCODE_N && keys[SDL_SCANCODE_N];
         shared.blow = key_blow || pad_blow;
         shared.blow_sample = key_blow || ntr::pad::blow_sample.load();
         shared.shout = key_shout || pad_shout || ntr::pad::blow.load();
@@ -7647,6 +7688,18 @@ int main(int argc, char** argv) {
                 last_mouse_rect = want;
                 const SDL_Rect r{want.x, want.y, want.w, want.h};
                 SDL_SetWindowMouseRect(window, want.w > 0 ? &r : nullptr);
+            }
+        }
+        {  // (the Mouse cursor setting)
+            const bool focused = SDL_GetKeyboardFocus() == window && SDL_GetMouseFocus() == window;
+            ntr::MouseCursor::Input ci;
+            ci.hide = settings.mouse_cursor == 1, ci.playing = focused && !menu_open && shared.started.load() == 1 && !shared.adventure_open.load();
+            ci.not_needed = shared.cursor_not_needed.load(), ci.said_ms = shared.cursor_ms.load(), ci.now_ms = SDL_GetTicks();
+            ci.press = (mouse_buttons & (SDL_BUTTON_LMASK | (shared.zelda_mouse.load() ? SDL_BUTTON_RMASK : 0u))) != 0;
+            ci.aiming = shared.aim_active.load() || shared.cannon_active.load();
+            if (const bool was = mouse_cursor.hidden(); mouse_cursor.step(ci) != was) {
+                if (was) SDL_ShowCursor();
+                else SDL_HideCursor();
             }
         }
 #endif

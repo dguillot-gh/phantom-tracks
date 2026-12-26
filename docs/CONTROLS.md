@@ -9,6 +9,14 @@ A few things to know first:
 - **The mouse is always the stylus.** Left-click and drag on the touch screen whenever a screen
   has no button scheme, or whenever you just prefer it. Charts, notes, fishing, the Ghost Ship
   wheel and the Collection all work this way.
+- **Mouse cursor** (Controls, PC and Linux; in the launcher too): Show, or Hide while playing, for a gyro used as a mouse.
+  Hidden, it is away on foot, on the ship and the train, in cutscenes and while you aim an item or the cannon, whose own
+  mark still shows. With the Boomerang and Bombchus it stays until you start drawing the path. It also stays in menus,
+  maps and conversations and wherever you have to point, and always with Input mode Touch, Button actions off or Choices
+  with D-pad off. A left click that is not a shot brings it back for 3 seconds.
+- **Show / hide mouse cursor** (Gamepad buttons and Keyboard keys, none at first) is a button or key that flips that
+  setting while you play. It can be a back paddle: on a Steam Deck, give the paddle a keyboard key in Steam Input and
+  bind that key here. Its own button or key given again takes it away.
 - **Controls: Auto** turns the controller pointer and the D-pad selectors on only while a
   gamepad is connected. Set Controls to Controller to use them from the keyboard, or Touch to
   turn them off.
@@ -331,6 +339,16 @@ with Virtual stylus Off (USA release).
 The first sea chart, whose corner Oshus asks you to rub before you sail to the Isle of Ember, is rubbed for you when you
 play with a controller or the keyboard: read his text, and a moment later the island appears. Touch the chart, or press
 the mouse on it, and it is yours to rub.
+
+The map by Astrid's door, in her basement on the Isle of Ember, wants the island's three torches marked. With a controller
+or the keyboard, walk up to it and press A, and the rest happens by itself: its text is left up to be read (A turns the
+page sooner), the three marks are made and the door opens. The game takes no marks before Kayo has told you the secret,
+so nothing is skipped.
+
+**Auto Puzzle Solve** (Game settings, on by default) is one setting for both. Off, nothing is rubbed or marked for you: the
+pointer comes up there by itself, whatever Virtual stylus says. Move it with the stick, the D-pad or the arrow keys; hold
+A to rub the chart, press A to mark a place on the map. It can be changed in the middle of a puzzle. A finger or the mouse
+does them by hand either way.
 
 In the battles with Bellum a Phantom Sphere stops time when an hourglass is drawn over the battle. While one is ready
 the right stick brings the pointer up on the sphere's icon (not with Virtual stylus Off, or while the free camera has the right stick): A opens

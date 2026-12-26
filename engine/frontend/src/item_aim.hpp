@@ -149,6 +149,8 @@ public:
     bool seeded() const { return seeded_; }
     float stick_am() const { return last_am_; }
     bool by_keys() const { return keys_; }
+    // The mouse aims and no mark shows where: a Path's stroke begins where the mouse is, its mark on Link until then.
+    bool mouse_unmarked() const { return profile_ == AimProfile::Path && mouse_src_ && !pen_down(); }
     // Frames a dropped input may last before it counts as a let-go: a Path stroke's end is debounced
     // over it (path()), and the games hold the pen through an aiming gap of the same span.
     static constexpr int kDipFrames = 3;

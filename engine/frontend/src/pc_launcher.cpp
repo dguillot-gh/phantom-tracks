@@ -191,6 +191,10 @@ int map_sdl_pad(SDL_GamepadButton b) {
         case SDL_GAMEPAD_BUTTON_DPAD_DOWN: return ntr::kPadDown;
         case SDL_GAMEPAD_BUTTON_DPAD_LEFT: return ntr::kPadLeft;
         case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: return ntr::kPadRight;
+        case SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1: return ntr::kPadPaddle1;
+        case SDL_GAMEPAD_BUTTON_LEFT_PADDLE1: return ntr::kPadPaddle2;
+        case SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2: return ntr::kPadPaddle3;
+        case SDL_GAMEPAD_BUTTON_LEFT_PADDLE2: return ntr::kPadPaddle4;
         default: return ntr::kPadNone;
     }
 }
@@ -896,8 +900,8 @@ std::vector<Window::Stop> Window::layout(const View& view) const {
             stops.push_back(s);
         }
 
-        // 12 DS button rows, the screen swap's and the blow's + 2 extra key rows on right card
-        const float row_h = std::clamp((card_h - 52.0f) / 16.0f, 26.0f, 34.0f);
+        // 12 DS button rows, the screen swap's, the blow's and the cursor's + 2 extra key rows on right card
+        const float row_h = std::clamp((card_h - 52.0f) / 17.0f, 25.0f, 34.0f);
         float ry = card_y + 42.0f;
         const float btn_w = std::min(210.0f, right_w * 0.56f);
         const float btn_x = right_x + right_w - btn_w - 18.0f;
@@ -2079,7 +2083,7 @@ void Window::draw_controller_map(const View& view, const std::vector<Stop>& stop
     }
 
     auto ds_short = [](int ds) -> const char* {
-        static const char* const kShort[ntr::kPadSlots] = {"A", "B", "X", "Y", "L", "R", "St", "Se", "^", "v", "<", ">", "Sw", "Bl"};
+        static const char* const kShort[ntr::kPadSlots] = {"A", "B", "X", "Y", "L", "R", "St", "Se", "^", "v", "<", ">", "Sw", "Bl", "Mc"};
         return (ds >= 0 && ds < ntr::kPadSlots) ? kShort[ds] : "";
     };
     // One dark chip with its label centred in it. The highlight is an accent ring grown out of the chip plus
@@ -2230,12 +2234,12 @@ void Window::draw_controller_map(const View& view, const std::vector<Stop>& stop
         return;
     }
 
-    // Right card: 12 DS button rows, the screen swap's and the blow's + 2 extra key rows
+    // Right card: 12 DS button rows, the screen swap's, the blow's and the cursor's + 2 extra key rows
     round_rect({right_x, card_y, right_w, card_h}, 12, kCardBg, 255);
     round_border({right_x, card_y, right_w, card_h}, 12, kBorder, 255);
     text(right_x + 18.0f, card_y + 14.0f, "BUTTON & KEY BINDINGS", kSmall, kDim);
 
-    const float row_h = std::clamp((card_h - 52.0f) / 16.0f, 26.0f, 34.0f);
+    const float row_h = std::clamp((card_h - 52.0f) / 17.0f, 25.0f, 34.0f);
     float ry = card_y + 42.0f;
     for (int ds = 0; ds < ntr::kPadSlots; ds++) {
         const bool listening = (listening_ds_ == ds);
@@ -2251,6 +2255,7 @@ void Window::draw_controller_map(const View& view, const std::vector<Stop>& stop
                                         : (std::string(ntr::pad_short(ntr::slot_pad(view.buttons, ds))) + "  /  " +
                                            (ds == ntr::kSlotSwap   ? std::string("Tab")
                                             : ds == ntr::kSlotBlow ? key_label(view.buttons.blow_key)
+                                            : ds == ntr::kSlotCursor ? (view.buttons.cursor_key ? key_label(view.buttons.cursor_key) : std::string("-"))
                                                                    : key_label(view.buttons.key[size_t(ds)])) +
                                            (ds == ntr::kDsSelect && view.buttons.select_key2 > 0
                                                 ? ", " + key_label(view.buttons.select_key2) : std::string()));
@@ -3467,6 +3472,7 @@ Action Window::run(View& view) {
                     }
                     if (sc != SDL_SCANCODE_ESCAPE) {
                         if (listening_ds_ == ntr::kSlotBlow) ntr::bind_extra_key(view.buttons.blow_key, view.buttons, int(sc));
+                        else if (listening_ds_ == ntr::kSlotCursor) ntr::bind_extra_key(view.buttons.cursor_key, view.buttons, int(sc));
                         else ntr::bind_key(view.buttons, listening_ds_, int(sc));
                         listening_ds_ = -1;
                         return Action::ControlsChanged;
@@ -3562,7 +3568,11 @@ Action Window::run(View& view) {
                         listening_ds_ = -1;
                         return Action::ControlsChanged;
                     }
-                    listen_note_ = "Home keeps its own use";  // (still waiting)
+                    if (listening_ds_ == ntr::kSlotCursor && ntr::ds_of_pad(view.buttons, pad_b) == ntr::kDsB) {
+                        listening_ds_ = -1;  // (it cannot be B: back)
+                        continue;
+                    }
+                    listen_note_ = pad_b == ntr::kPadGuide ? "Home keeps its own use" : "The menus need that one";  // (still waiting)
                     continue;
                 }
                 // A keyboard-only row waiting (Lid close, Phantom Zelda): a controller press never navigates
