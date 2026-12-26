@@ -252,10 +252,13 @@ bool SandboxSession::RecoverIfDirty(const fs::path& dirty_marker_path,
         return false;
     }
 
-    std::ifstream in(dirty_marker_path);
-    std::stringstream ss;
-    ss << in.rdbuf();
-    const std::string content = ss.str();
+    std::string content;
+    {
+        std::ifstream in(dirty_marker_path);
+        std::stringstream ss;
+        ss << in.rdbuf();
+        content = ss.str();
+    }
 
     uint64_t exists_num = 0;
     uint64_t size_num = 0;
