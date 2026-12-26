@@ -1211,7 +1211,8 @@ public:
         if (seq_busy) touching = seq_touch.on, tx = seq_touch.x, ty = seq_touch.y;
         // Rubbing to get Link free (st::rub_asked): mashing A or B rubs, and nothing below sees the presses.
         {
-            const bool prompt = live && st::rub_asked();
+            static const bool script_rub = std::getenv("PT_SCRIPT_RUB") != nullptr;  // (a test: a script's A and B rub too)
+            const bool prompt = (live || script_rub) && st::rub_asked();
             if (prompt != rub_prompt_ && st::pad_debug())
                 std::fprintf(stderr, "pad: rub prompt %s (frame %llu)\n", prompt ? "up" : "gone", (unsigned long long)f);
             rub_prompt_ = prompt;
