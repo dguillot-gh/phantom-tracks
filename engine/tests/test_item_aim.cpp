@@ -183,6 +183,32 @@ void test_radial_stick_turns_and_is_kept() {
     CHECK(r.run(raw).touch == (TouchPoint{true, 128, 136}));
 }
 
+// Whether the mouse aims where no mark shows (the Mouse cursor setting keeps the cursor then): a Path before its pen
+// is down, and only with the mouse.
+void test_mouse_unmarked() {
+    AimCtx c;
+    c.anchor_x = 128, c.anchor_y = 96, c.anchor_valid = true, c.facing_y = 1, c.range_px = 128;
+    AimRaw raw;
+    raw.mouse_valid = true, raw.mouse_x = 60, raw.mouse_y = 50;
+    for (const AimProfile p : {AimProfile::Radial, AimProfile::Reticle, AimProfile::Brush}) {
+        ItemAim other;
+        c.profile = p;
+        for (int i = 0; i < 4; i++) other.step(c, raw, AimTuning{});
+        CHECK(!other.mouse_unmarked());
+    }
+    c.profile = AimProfile::Path;
+    ItemAim aim;
+    AimRaw stick;
+    stick.rx = 1.0f;
+    for (int i = 0; i < 4; i++) aim.step(c, stick, AimTuning{});
+    CHECK(!aim.mouse_unmarked());
+    for (int i = 0; i < 4; i++) raw.mouse_x += 2, aim.step(c, raw, AimTuning{});
+    CHECK(aim.mouse_unmarked());
+    raw.mouse_left = true;
+    for (int i = 0; i < 4; i++) aim.step(c, raw, AimTuning{});
+    CHECK(aim.pen_down() && !aim.mouse_unmarked());
+}
+
 void test_radial_mouse_and_a() {
     Rig r;
     r.ctx = radial_ctx();
@@ -1028,6 +1054,7 @@ int main() {
     test_radial_facing_and_release();
     test_radial_stick_turns_and_is_kept();
     test_radial_mouse_and_a();
+    test_mouse_unmarked();
     test_radial_distance_follows_push();
     test_radial_whirlwind_blows();
     test_radial_whirlwind_turns_first();

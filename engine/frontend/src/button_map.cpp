@@ -10,7 +10,7 @@ namespace ntr {
 const char* const kDsButtonNames[kDsButtons] = {"A", "B", "X", "Y", "L", "R", "Start", "Select", "Up", "Down", "Left",
                                                 "Right"};
 const char* const kPadSlotNames[kPadSlots] = {"A", "B", "X", "Y", "L", "R", "Start", "Select", "Up", "Down", "Left",
-                                              "Right", "Swap screens", "Blow"};
+                                              "Right", "Swap screens", "Blow", "Mouse cursor"};
 
 uint32_t ds_bit(int ds) {
     static const uint32_t kBits[kDsButtons] = {ntr::KeyA, ntr::KeyB, ntr::KeyX, ntr::KeyY, ntr::KeyL, ntr::KeyR,
@@ -43,6 +43,10 @@ const PadName kPadNames[kPadCount] = {
     {"right", "D-pad right"},
     {"lt", "Left Trigger (LT / L2)"},
     {"rt", "Right Trigger (RT / R2)"},
+    {"paddle1", "Back paddle, right (upper)"},
+    {"paddle2", "Back paddle, left (upper)"},
+    {"paddle3", "Back paddle, right (lower)"},
+    {"paddle4", "Back paddle, left (lower)"},
 };
 
 // SDL scancodes (USB HID usage ids) of the default keys.
@@ -60,7 +64,7 @@ bool ds_ok(int ds) { return ds >= 0 && ds < kDsButtons; }
 
 int* slot_of(ButtonMap& m, int slot) {
     if (ds_ok(slot)) return &m.pad[size_t(slot)];
-    return slot == kSlotSwap ? &m.swap_pad : slot == kSlotBlow ? &m.blow_pad : nullptr;
+    return slot == kSlotSwap ? &m.swap_pad : slot == kSlotBlow ? &m.blow_pad : slot == kSlotCursor ? &m.cursor_pad : nullptr;
 }
 bool slot_takes(int slot, int pad) {
     return pad == kPadNone || (pad >= 0 && pad < kPadCount && !pad_reserved(pad) && (ds_ok(slot) || !pad_is_trigger(pad)));
@@ -82,7 +86,8 @@ const char* pad_label(int pad) { return pad >= 0 && pad < kPadCount ? kPadNames[
 
 const char* pad_short(int pad) {
     static const char* const kShort[kPadCount] = {"Bottom", "Right", "Left", "Top", "Select", "Guide", "Start", "L3",
-                                                  "R3", "LB", "RB", "D-Up", "D-Down", "D-Left", "D-Right", "LT", "RT"};
+                                                  "R3", "LB", "RB", "D-Up", "D-Down", "D-Left", "D-Right", "LT", "RT",
+                                                  "Paddle R1", "Paddle L1", "Paddle R2", "Paddle L2"};
     return pad >= 0 && pad < kPadCount ? kShort[pad] : "-";
 }
 
@@ -121,6 +126,7 @@ void apply_pad_layout(ButtonMap& m, PadLayout layout) {
     m.pad = (layout == PadLayout::Nintendo ? nintendo_button_map() : xbox_button_map()).pad;
     m.swap_pad = kPadLeftStick;
     m.blow_pad = kPadRightStick;
+    if (!pad_is_paddle(m.cursor_pad)) m.cursor_pad = kPadNone;  // (its button is the layout's again)
 }
 
 KeyLayout key_layout(const ButtonMap& m) {
@@ -135,6 +141,7 @@ void apply_default_keys(ButtonMap& m) {
     m.blow_key = kKeyM;
     m.lid_key = kKeyC;
     m.zelda_key = kKeyR;
+    m.cursor_key = 0;
 }
 
 void apply_wasd_keys(ButtonMap& m) {
@@ -143,11 +150,16 @@ void apply_wasd_keys(ButtonMap& m) {
     m.blow_key = kKeyM;
     m.lid_key = kKeyC;
     m.zelda_key = kKeyR;
+    m.cursor_key = 0;
 }
 
 bool bind_pad(ButtonMap& m, int slot, int pad) {
     int* mine = slot_of(m, slot);
     if (!mine || !slot_takes(slot, pad)) return false;
+    if (slot == kSlotCursor && pad == *mine) return *mine = kPadNone, true;
+    if (const int ds = ds_of_pad(m, pad); slot == kSlotCursor && *mine == kPadNone &&
+                                          (ds == kDsA || ds == kDsB || ds == kDsStart || (ds >= kDsUp && ds <= kDsRight)))
+        return false;
     if (pad != kPadNone)
         for (int i = 0; i < kPadSlots; i++)
             if (int* other = slot_of(m, i); i != slot && *other == pad) *other = slot_takes(i, *mine) ? *mine : kPadNone;
@@ -157,7 +169,7 @@ bool bind_pad(ButtonMap& m, int slot, int pad) {
 
 int slot_pad(const ButtonMap& m, int slot) {
     if (ds_ok(slot)) return m.pad[size_t(slot)];
-    return slot == kSlotSwap ? m.swap_pad : slot == kSlotBlow ? m.blow_pad : kPadNone;
+    return slot == kSlotSwap ? m.swap_pad : slot == kSlotBlow ? m.blow_pad : slot == kSlotCursor ? m.cursor_pad : kPadNone;
 }
 
 bool bind_key(ButtonMap& m, int ds, int scancode) {
@@ -169,6 +181,7 @@ bool bind_key(ButtonMap& m, int ds, int scancode) {
         if (m.blow_key == scancode) m.blow_key = prev;
         if (m.lid_key == scancode) m.lid_key = prev;
         if (m.zelda_key == scancode) m.zelda_key = prev;
+        if (m.cursor_key == scancode) m.cursor_key = prev;
         if (m.select_key2 == scancode) m.select_key2 = 0;
     }
     m.key[size_t(ds)] = scancode;
@@ -178,6 +191,7 @@ bool bind_key(ButtonMap& m, int ds, int scancode) {
 
 bool bind_extra_key(int& slot, ButtonMap& m, int scancode) {
     if (scancode < 0) return false;
+    if (&slot == &m.cursor_key && slot == scancode) return slot = 0, true;
     if (scancode != 0) {
         const int prev = slot;
         for (int i = 0; i < kDsButtons; i++)
@@ -185,6 +199,7 @@ bool bind_extra_key(int& slot, ButtonMap& m, int scancode) {
         if (&slot != &m.blow_key && m.blow_key == scancode) m.blow_key = prev;
         if (&slot != &m.lid_key && m.lid_key == scancode) m.lid_key = prev;
         if (&slot != &m.zelda_key && m.zelda_key == scancode) m.zelda_key = prev;
+        if (&slot != &m.cursor_key && m.cursor_key == scancode) m.cursor_key = prev;
         if (m.select_key2 == scancode) m.select_key2 = 0;
     }
     slot = scancode;
@@ -224,7 +239,7 @@ int slot_of_pad(const ButtonMap& m, int pad) {
 
 std::string pad_map_string(const ButtonMap& m) {
     std::string s;
-    const int n = m.swap_pad == kPadLeftStick && m.blow_pad == kPadRightStick ? int(kDsButtons) : int(kPadSlots);
+    const int n = m.swap_pad == kPadLeftStick && m.blow_pad == kPadRightStick ? int(kDsButtons) : int(kSlotCursor);
     for (int i = 0; i < n; i++) s += std::string(i ? "," : "") + pad_id(slot_pad(m, i));
     return s;
 }
@@ -240,7 +255,7 @@ void parse_pad_map(const std::string& s, ButtonMap& m) {
     std::istringstream in(s);
     std::string item;
     m.swap_pad = kPadLeftStick, m.blow_pad = kPadRightStick;  // (not in the text: theirs)
-    for (int i = 0; i < kPadSlots && std::getline(in, item, ','); i++) {
+    for (int i = 0; i < kSlotCursor && std::getline(in, item, ','); i++) {
         const int pad = item == "none" ? kPadNone : pad_from_id(item);
         if (item == "none" || (pad != kPadNone && slot_takes(i, pad))) *slot_of(m, i) = pad;
     }
@@ -265,6 +280,17 @@ void parse_key_map(const std::string& s, ButtonMap& m) {
         const long v = std::strtol(second.c_str(), nullptr, 10);
         if (v > 0 && v < 512) m.select_key2 = int(v);
     }
+}
+
+void parse_cursor_pad(const std::string& s, ButtonMap& m) {
+    const int pad = pad_from_id(s);
+    m.cursor_pad = kPadNone;
+    if (pad != kPadNone && slot_takes(kSlotCursor, pad) && slot_of_pad(m, pad) < 0) m.cursor_pad = pad;
+}
+
+void parse_cursor_key(const std::string& s, ButtonMap& m) {
+    const int sc = std::atoi(s.c_str());
+    m.cursor_key = sc > 0 && sc < 512 && !key_bits(m, sc) ? sc : 0;
 }
 
 }  // namespace ntr
