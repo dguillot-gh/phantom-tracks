@@ -231,7 +231,7 @@ final class ControllerDiagramView extends View {
         c.drawRoundRect(r, 4f * scale, 4f * scale, btnPaint);
         c.drawRoundRect(r, 4f * scale, 4f * scale, btnStroke);
         textPaint.setColor(sel ? LauncherLook.INK : LauncherLook.TEXT);
-        textPaint.setTextSize(9.5f * scale);
+        textPaint.setTextSize((ds >= 0 && DS_SHORT[ds].length() > 3 ? 7.5f : 9.5f) * scale);
         c.drawText(ds >= 0 ? DS_SHORT[ds] : "-", x, y + 3.5f * scale, textPaint);
     }
 
@@ -246,7 +246,7 @@ final class ControllerDiagramView extends View {
         c.drawCircle(x, y, rad, btnPaint);
         c.drawCircle(x, y, rad, btnStroke);
         textPaint.setColor(sel ? LauncherLook.INK : LauncherLook.TEXT);
-        textPaint.setTextSize(11.5f * scale);
+        textPaint.setTextSize((ds >= 0 && DS_SHORT[ds].length() > 3 ? 7.5f : 11.5f) * scale);
         c.drawText(ds >= 0 ? DS_SHORT[ds] : "-", x, y + 4f * scale, textPaint);
     }
 

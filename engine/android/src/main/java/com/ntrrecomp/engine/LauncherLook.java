@@ -1351,7 +1351,7 @@ final class LauncherLook {
         titleCol.addView(text("Controller Mapping", 19, TEXT, true));
         final String hintText = selectedDsBtn >= 0
                 ? "Selected " + (selectedDsBtn < PadMap.SWAP ? "DS " : "") + "\"" + PadMap.SLOT_NAMES[selectedDsBtn] + "\" — press a gamepad button or tap a target"
-                : "On foot, every game • Tap a button to swap • Train and ship (cannon): in the game, Controls, Gamepad buttons";
+                : "On foot, every game • Tap a button to swap • Train, ship and salvage arm: in the game, Controls, Gamepad buttons";
         titleCol.addView(text(hintText, 11.5f, selectedDsBtn >= 0 ? accent : MUTED, selectedDsBtn >= 0));
         header.addView(titleCol, new LinearLayout.LayoutParams(0, -2, 1));
 
