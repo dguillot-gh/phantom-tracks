@@ -26,9 +26,10 @@ int clock_hour(const MenuState& s) {
 }
 
 // The binding rows' and the developer rows' keys (each row's own: the manifest's, and the phone's mirror's).
-const char* const kPadBindKeys[kDsButtons] = {"bind.pad.a", "bind.pad.b", "bind.pad.x", "bind.pad.y",
+const char* const kPadBindKeys[kPadSlots] = {"bind.pad.a", "bind.pad.b", "bind.pad.x", "bind.pad.y",
                                               "bind.pad.l", "bind.pad.r", "bind.pad.start", "bind.pad.select",
-                                              "bind.pad.up", "bind.pad.down", "bind.pad.left", "bind.pad.right"};
+                                              "bind.pad.up", "bind.pad.down", "bind.pad.left", "bind.pad.right",
+                                             "bind.pad.swap", "bind.pad.blow"};
 const char* const kKeyBindKeys[kDsButtons] = {"bind.key.a", "bind.key.b", "bind.key.x", "bind.key.y",
                                               "bind.key.l", "bind.key.r", "bind.key.start", "bind.key.select",
                                               "bind.key.up", "bind.key.down", "bind.key.left", "bind.key.right"};
@@ -98,7 +99,7 @@ MenuRow info(int id, const char* key, std::string label, std::string value) {
 std::string binding_text(const ButtonMap& m, int ds, bool keys, const std::array<int, 4>& face) {
     if (!keys) {
         // (a face button: its letter on this controller, and where it is, as the letters move between controllers)
-        const int p = m.pad[size_t(ds)];
+        const int p = slot_pad(m, ds);
         const std::string word = pad_label(face, p);
         if (p >= kPadSouth && p <= kPadNorth && word != pad_short(p)) {
             std::string where = pad_short(p);
@@ -111,6 +112,10 @@ std::string binding_text(const ButtonMap& m, int ds, bool keys, const std::array
     if (ds == kDsSelect && m.select_key2) t += ", " + menu_key_name(m.select_key2);
     return t;
 }
+
+// The screen swap's and the blow's controller buttons in words, as the binding rows show them.
+std::string swap_button(const MenuState& s) { return pad_label(s.pad_face, s.buttons.swap_pad); }
+std::string blow_button(const MenuState& s) { return pad_label(s.pad_face, s.buttons.blow_pad); }
 
 void game_rows(const MenuState& s, std::vector<MenuRow>& out) {
     const bool ph = s.game == MenuGame::PhantomHourglass;
@@ -353,12 +358,14 @@ void display_rows(const MenuState& s, std::vector<MenuRow>& out) {
                        int(s.layout),
                        tr("Which DS screen fills the window: the touch screen, the top screen, both, one over the other, "
                           "Single: both made into one picture, or Auto: chosen dynamically from what the game shows. "
-                          "With one screen the other shows as the minimap. L3 swaps them while you play; holding L3 shows "
-                          "or hides the minimap.",
+                          "With one screen the other shows as the minimap.",
                           "Qué pantalla de la DS llena la ventana: la táctil, la superior, ambas (una sobre otra), "
                           "Única: ambas en una sola imagen, o Auto: elegida según lo que muestra el juego. Con una "
-                          "pantalla, la otra se ve como minimapa. L3 las intercambia al jugar; mantener L3 muestra u "
-                          "oculta el minimapa."));
+                          "pantalla, la otra se ve como minimapa.") +
+                           (s.buttons.swap_pad < 0 ? std::string()
+                                                   : " " + swap_button(s) +
+                                                         tr(" swaps them while you play; held, it shows or hides the minimap.",
+                                                            " las intercambia al jugar; mantenido, muestra u oculta el minimapa.")));
     r.section = tr("SCREENS", "PANTALLAS");
     out.push_back(std::move(r));
     // (A boss fight the DS splits over both screens, as the Screen setting shows it or as one picture from one camera
@@ -805,7 +812,9 @@ void controls_rows(const MenuState& s, std::vector<MenuRow>& out, int capture) {
     // (a row that cannot be chosen: what it says is all in it)
     out.push_back(info(kRowVehicleButtons, "controls.vehicle_buttons",
                        tr("Vehicle buttons (train / ship)", "Botones del vehículo (tren / barco)"),
-                       tr("The cannon too: the launcher's Controller Mapping", "El cañón también: Controller Mapping del lanzador")));
+                       s.game == MenuGame::PhantomHourglass
+                           ? tr("Cannon, salvage arm too: the launcher's Controller Mapping", "También cañón y brazo: Controller Mapping del lanzador")
+                           : tr("The cannon too: the launcher's Controller Mapping", "El cañón también: Controller Mapping del lanzador")));
     r = action(kRowBindReset, "controls.reset", tr("Reset all buttons and keys", "Restablecer botones y teclas"),
                tr("Reset", "Restablecer"),
                tr("Puts every gamepad button and key back as it was at first, the train's or ship's too.",
@@ -821,13 +830,16 @@ void controls_rows(const MenuState& s, std::vector<MenuRow>& out, int capture) {
 }
 
 void pad_page_rows(const MenuState& s, std::vector<MenuRow>& out, int capture) {
-    for (int ds = 0; ds < kDsButtons; ds++) {
+    for (int ds = 0; ds < kPadSlots; ds++) {
+        const bool port = ds >= kDsButtons;  // (the port's own two: the screen swap and the blow)
         MenuRow r;
         r.id = kRowPadBind0 + ds;
         r.key = kPadBindKeys[ds];
-        r.label = std::string("DS ") + kDsButtonNames[ds];
+        r.label = !port                ? std::string("DS ") + kDsButtonNames[ds]
+                  : ds == int(kSlotSwap) ? tr("Swap screens", "Cambiar pantallas")
+                                       : tr("Blow (microphone)", "Soplar (micrófono)");
         r.kind = RowKind::Capture;
-        r.value = capture == ds ? tr("Press a button...", "Pulsa un botón...")
+        r.value = capture >= 0 && capture == pad_capture(ds) ? tr("Press a button...", "Pulsa un botón...")
                                 : binding_text(s.buttons, ds, false, s.pad_face);
         r.verb = tr("Change", "Cambiar");
         r.choices = {tr("Change", "Cambiar")};
@@ -835,8 +847,14 @@ void pad_page_rows(const MenuState& s, std::vector<MenuRow>& out, int capture) {
         r.help = tr("Press A, then the gamepad button (or key) for the DS's ",
                     "Pulsa A y luego el botón del mando (o tecla) para el botón ") +
                  std::string(kDsButtonNames[ds]) +
-                 tr(". Esc, or the button it has now, leaves it as it was. L3, R3 and the Guide button are kept for other uses.",
-                    " de la DS. Esc, o el botón que ya tiene, lo deja como estaba. L3, R3 y el botón Guía se reservan para otros usos.");
+                 tr(". Esc, or the button it has now, leaves it as it was. The Guide button is kept for this menu.",
+                    " de la DS. Esc, o el botón que ya tiene, lo deja como estaba. El botón Guía se reserva para este menú.");
+        if (port)
+            r.help = tr("Press A, then the gamepad button that ", "Pulsa A y luego el botón del mando que ") +
+                     (ds == int(kSlotSwap) ? tr("swaps the screen shown; held, it shows or hides the minimap", "cambia la pantalla que se ve; mantenido, muestra u oculta el minimapa")
+                                      : tr("blows into the microphone; with the Swap screens button, a shout", "sopla al micrófono; con el de Cambiar pantallas, un grito")) +
+                     tr(". Not LT or RT. One already in use swaps places. Esc cancels.", ". No LT ni RT. Si ya está en uso, intercambia su lugar. Esc cancela.");
+        if (ds == int(kSlotSwap)) r.section = tr("SCREENS AND MICROPHONE", "PANTALLAS Y MICRÓFONO");
         if (ds == 0) r.section = tr("DS BUTTONS ON YOUR GAMEPAD", "BOTONES DE LA DS EN TU MANDO");
         out.push_back(std::move(r));
     }
@@ -964,11 +982,15 @@ void dev_rows(const MenuState& s, std::vector<MenuRow>& out) {
 void info_rows(const MenuState& s, std::vector<MenuRow>& out) {
     // (the menu's own buttons first: they are what a lost player opens this tab for)
     MenuRow r = info(kRowInfoButtons, "info.buttons", tr("Buttons outside this menu", "Botones fuera de este menú"),
-             tr("Start: the Adventure menu (or the game's Menu button). Select + Start or Guide: this menu. L3: swap screens, in Single the map (hold: the minimap). R3",
-                "Start: el menú de aventura (o el botón Menú del juego). Select + Start o Guía: este menú. L3: cambiar pantallas, en Única el mapa (mantener: minimapa). R3") +
+             tr("Start: the Adventure menu (or the game's Menu button). Select + Start or Guide: this menu. ",
+                "Start: el menú de aventura (o el botón Menú del juego). Select + Start o Guía: este menú. ") +
+             swap_button(s) +
+             tr(": swap screens, in Single the map (hold: the minimap). ", ": cambiar pantallas, en Única el mapa (mantener: minimapa). ") +
+             blow_button(s) +
              (s.buttons.blow_key > 0 ? tr(" or ", " o ") + menu_key_name(s.buttons.blow_key) : std::string()) +
-             tr(": blow. L3 + R3 or N: shout. F1 or Esc: this menu. F5 saves a state, F8 loads it, F9 continues.",
-                ": soplar. L3 + R3 o N: gritar. F1 o Esc: este menú. F5 guarda estado, F8 lo carga, F9 sigue."));
+             tr(": blow. ", ": soplar. ") + swap_button(s) + " + " + blow_button(s) +
+             tr(" or N: shout. F1 or Esc: this menu. F5 saves a state, F8 loads it, F9 continues.",
+                " o N: gritar. F1 o Esc: este menú. F5 guarda estado, F8 lo carga, F9 sigue."));
     r.section = tr("HELP", "AYUDA");
     out.push_back(std::move(r));
     out.push_back(info(kRowInfoMenu, "info.menu",
@@ -1231,8 +1253,8 @@ MenuResult choose_row(int id, int c, MenuState& s) {
         case kRowQuickCycle: s.quick_cycle = c == 1; break;
         case kRowLockOn: s.lock_on = c == 1; break;
         case kRowPadLayout:
-            if (c == 0) s.buttons.pad = ntr::nintendo_button_map().pad;
-            else if (c == 1) s.buttons.pad = ntr::xbox_button_map().pad;
+            if (c == 0) ntr::apply_pad_layout(s.buttons, ntr::PadLayout::Nintendo);
+            else if (c == 1) ntr::apply_pad_layout(s.buttons, ntr::PadLayout::Xbox);
             else return MenuResult::None;  // ("Custom" only shows the map is neither)
             break;
         case kRowKeyLayout:

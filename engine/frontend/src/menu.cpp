@@ -701,6 +701,8 @@ MenuResult Menu::bind_input(int pad, int scancode, MenuState& s) {
         if (pad >= 0 || !bind_extra_key(s.buttons.lid_key, s.buttons, scancode)) return MenuResult::None;
     } else if (capture == kDsButtons + 2) {
         if (pad >= 0 || !bind_extra_key(s.buttons.zelda_key, s.buttons, scancode)) return MenuResult::None;
+    } else if (capture >= kCapturePort) {  // (the controller's alone: Tab and the Blow key are the keyboard's)
+        if (pad < 0 || !bind_pad(s.buttons, capture - kCapturePort + kDsButtons, pad)) return MenuResult::None;
     } else if (pad >= 0 ? !bind_pad(s.buttons, capture, pad) : !bind_key(s.buttons, capture, scancode)) {
         return MenuResult::None;  // (a reserved button: still waiting)
     }
