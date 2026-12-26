@@ -1,0 +1,123 @@
+{
+  "schema_version": 1,
+  "game": "ph",
+  "cutscenes": [
+    {
+      "id": "ph_intro_opening",
+      "game": "ph",
+      "title": "Opening Voyage",
+      "chapter": "Intro",
+      "spoiler_tier": 0,
+      "unlock_flag": 1001,
+      "playback_mode": "NATIVE_WARP_FLAG",
+      "warp_request": { "course_id": 52, "map_id": 0, "entrance_id": 0, "fade_mode": 2 },
+      "required_flags": [],
+      "end_condition": { "type": "CUTSCENE_FLAG_CLEAR", "flag_id": 1001, "target_course_id": 11 },
+      "dialogue_script": { "choices": [] }
+    },
+    {
+      "id": "ph_intro_mercay_arrival",
+      "game": "ph",
+      "title": "Awakening on Mercay Island",
+      "chapter": "Intro",
+      "spoiler_tier": 0,
+      "unlock_flag": 1002,
+      "playback_mode": "NATIVE_WARP_FLAG",
+      "warp_request": { "course_id": 11, "map_id": 0, "entrance_id": 0, "fade_mode": 2 },
+      "required_flags": [{ "flag_id": 1001, "value": true }],
+      "end_condition": { "type": "PLAYER_CONTROL", "flag_id": 0, "target_course_id": -1 },
+      "dialogue_script": { "choices": [0] }
+    },
+    {
+      "id": "ph_temple_fire_entry",
+      "game": "ph",
+      "title": "Temple of Fire Arrival",
+      "chapter": "Temples",
+      "spoiler_tier": 1,
+      "unlock_flag": 2001,
+      "playback_mode": "NATIVE_WARP_FLAG",
+      "warp_request": { "course_id": 28, "map_id": 0, "entrance_id": 0, "fade_mode": 2 },
+      "required_flags": [],
+      "end_condition": { "type": "PLAYER_CONTROL", "flag_id": 0, "target_course_id": -1 },
+      "dialogue_script": { "choices": [] }
+    },
+    {
+      "id": "ph_temple_wind_entry",
+      "game": "ph",
+      "title": "Temple of Wind Arrival",
+      "chapter": "Temples",
+      "spoiler_tier": 1,
+      "unlock_flag": 2002,
+      "playback_mode": "NATIVE_WARP_FLAG",
+      "warp_request": { "course_id": 29, "map_id": 0, "entrance_id": 0, "fade_mode": 2 },
+      "required_flags": [],
+      "end_condition": { "type": "PLAYER_CONTROL", "flag_id": 0, "target_course_id": -1 },
+      "dialogue_script": { "choices": [] }
+    },
+    {
+      "id": "ph_story_ghost_ship",
+      "game": "ph",
+      "title": "Boarding the Ghost Ship",
+      "chapter": "Story Beats",
+      "spoiler_tier": 2,
+      "unlock_flag": 3001,
+      "playback_mode": "SANDBOX_SNAPSHOT",
+      "warp_request": { "course_id": 41, "map_id": 0, "entrance_id": 0, "fade_mode": 2 },
+      "required_flags": [{ "flag_id": 2002, "value": true }],
+      "end_condition": { "type": "SCENE_TRANSITION", "flag_id": 0, "target_course_id": 41 },
+      "dialogue_script": { "choices": [0, 0] }
+    },
+    {
+      "id": "ph_boss_blaaz_intro",
+      "game": "ph",
+      "title": "Blaaz Intro",
+      "chapter": "Boss Intros",
+      "spoiler_tier": 1,
+      "unlock_flag": 4001,
+      "playback_mode": "NATIVE_WARP_FLAG",
+      "warp_request": { "course_id": 43, "map_id": 0, "entrance_id": 0, "fade_mode": 2 },
+      "required_flags": [],
+      "end_condition": { "type": "PLAYER_CONTROL", "flag_id": 0, "target_course_id": -1 },
+      "dialogue_script": { "choices": [] }
+    },
+    {
+      "id": "ph_boss_cyclok_intro",
+      "game": "ph",
+      "title": "Cyclok Intro",
+      "chapter": "Boss Intros",
+      "spoiler_tier": 1,
+      "unlock_flag": 4002,
+      "playback_mode": "NATIVE_WARP_FLAG",
+      "warp_request": { "course_id": 42, "map_id": 0, "entrance_id": 0, "fade_mode": 2 },
+      "required_flags": [],
+      "end_condition": { "type": "PLAYER_CONTROL", "flag_id": 0, "target_course_id": -1 },
+      "dialogue_script": { "choices": [] }
+    },
+    {
+      "id": "ph_boss_bellum_intro",
+      "game": "ph",
+      "title": "Bellum Confrontation",
+      "chapter": "Boss Intros",
+      "spoiler_tier": 3,
+      "unlock_flag": 4009,
+      "playback_mode": "SANDBOX_SNAPSHOT",
+      "warp_request": { "course_id": 49, "map_id": 0, "entrance_id": 0, "fade_mode": 2 },
+      "required_flags": [],
+      "end_condition": { "type": "PLAYER_CONTROL", "flag_id": 0, "target_course_id": -1 },
+      "dialogue_script": { "choices": [] }
+    },
+    {
+      "id": "ph_ending_credits",
+      "game": "ph",
+      "title": "Ending & Credits",
+      "chapter": "Ending/Credits",
+      "spoiler_tier": 3,
+      "unlock_flag": 5001,
+      "playback_mode": "SANDBOX_SNAPSHOT",
+      "warp_request": { "course_id": 54, "map_id": 0, "entrance_id": 0, "fade_mode": 2 },
+      "required_flags": [],
+      "end_condition": { "type": "CUTSCENE_FLAG_CLEAR", "flag_id": 5001, "target_course_id": -1 },
+      "dialogue_script": { "choices": [] }
+    }
+  ]
+}
