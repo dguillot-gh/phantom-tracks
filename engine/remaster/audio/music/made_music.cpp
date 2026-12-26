@@ -75,7 +75,6 @@ void MadeMusic::show() {
 }
 
 void MadeMusic::run() {
-    giveWay();
     std::error_code ec;
     std::filesystem::create_directories(folder_, ec);
     bool some = false;
@@ -88,6 +87,7 @@ void MadeMusic::run() {
         else some = some || p.extension() == ".wav";
     }
     if (some) show();
+    giveWay();  // (not before: what is made already has to play at once, also on a busy computer)
 
     std::vector<Job> jobs;
     uint32_t all = 0;
