@@ -30,7 +30,8 @@ WAV files from the player's `my-music` folder instead of the game's songs.
   `loop=no`; `volume=80` alone is for every song). Without either the whole file repeats.
 - A song can have up to four files, each for some of its tracks: `23+0.4.5.9.10 melody.wav` goes with tracks 0, 4, 5, 9
   and 10, `23.wav` with all the others. They start together and need the same length and loop. This is for music a game
-  thins out: when Spirit Tracks' train slows, song 23 loses just those tracks. With a single file the whole file plays on.
+  thins out: when Spirit Tracks' train slows, song 23 loses just those tracks. Phantom Hourglass does the same
+  with song 101 when the ship lies still. With a single file the whole file plays on.
   The log of `NTR_MUSIC_TRACE=1` shows each track's volume (`track:tenths of a decibel`).
 
 ## How it works
