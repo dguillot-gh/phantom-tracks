@@ -9,6 +9,14 @@ A few things to know first:
 - **The mouse is always the stylus.** Left-click and drag on the touch screen whenever a screen
   has no button scheme, or whenever you just prefer it. Charts, notes, fishing, the Ghost Ship
   wheel and the Collection all work this way.
+- **Mouse cursor** (Controls, PC and Linux; in the launcher too): Show, or Hide while playing, for a gyro used as a mouse.
+  Hidden, it is away on foot, on the ship and the train, in cutscenes and while you aim an item or the cannon, whose own
+  mark still shows. With the Boomerang and Bombchus it stays until you start drawing the path. It also stays in menus,
+  maps and conversations and wherever you have to point, and always with Input mode Touch, Button actions off or Choices
+  with D-pad off. A left click that is not a shot brings it back for 3 seconds.
+- **Show / hide mouse cursor** (Gamepad buttons and Keyboard keys, none at first) is a button or key that flips that
+  setting while you play. It can be a back paddle: on a Steam Deck, give the paddle a keyboard key in Steam Input and
+  bind that key here. Its own button or key given again takes it away.
 - **Controls: Auto** turns the controller pointer and the D-pad selectors on only while a
   gamepad is connected. Set Controls to Controller to use them from the keyboard, or Touch to
   turn them off.

@@ -29,7 +29,7 @@ int clock_hour(const MenuState& s) {
 const char* const kPadBindKeys[kPadSlots] = {"bind.pad.a", "bind.pad.b", "bind.pad.x", "bind.pad.y",
                                               "bind.pad.l", "bind.pad.r", "bind.pad.start", "bind.pad.select",
                                               "bind.pad.up", "bind.pad.down", "bind.pad.left", "bind.pad.right",
-                                             "bind.pad.swap", "bind.pad.blow"};
+                                             "bind.pad.swap", "bind.pad.blow", "bind.pad.cursor"};
 const char* const kKeyBindKeys[kDsButtons] = {"bind.key.a", "bind.key.b", "bind.key.x", "bind.key.y",
                                               "bind.key.l", "bind.key.r", "bind.key.start", "bind.key.select",
                                               "bind.key.up", "bind.key.down", "bind.key.left", "bind.key.right"};
@@ -688,6 +688,16 @@ void controls_rows(const MenuState& s, std::vector<MenuRow>& out, int capture) {
                               "más allá del borde sigue tocando en el borde."));
         m.badge = "PC";
         out.push_back(std::move(m));
+        m = choice(kRowMouseCursor, "controls.mouse_cursor", tr("Mouse cursor", "Cursor del ratón"),
+                   {tr("Show", "Mostrar"), tr("Hide while playing", "Ocultar al jugar")}, std::clamp(s.mouse_cursor, 0, 1),
+                   tr("Hide while playing: no cursor on foot, on the ship or train and while aiming (for a gyro used as a "
+                      "mouse). It stays in menus, maps, talks and wherever you must point; a left click brings it back "
+                      "for 3 seconds.",
+                      "Ocultar al jugar: sin cursor a pie, en el barco o el tren y al apuntar (para un giroscopio que hace "
+                      "de ratón). Sigue en menús, mapas, diálogos y donde haya que señalar; un clic izquierdo lo "
+                      "devuelve 3 segundos."));
+        m.badge = "PC";
+        out.push_back(std::move(m));
     }
 #endif
     // (the adventure menu: PH's and ST's USA releases, ph_adventure.hpp and st_showcase.hpp)
@@ -837,13 +847,14 @@ void controls_rows(const MenuState& s, std::vector<MenuRow>& out, int capture) {
 
 void pad_page_rows(const MenuState& s, std::vector<MenuRow>& out, int capture) {
     for (int ds = 0; ds < kPadSlots; ds++) {
-        const bool port = ds >= kDsButtons;  // (the port's own two: the screen swap and the blow)
+        const bool port = ds >= kDsButtons;  // (the port's own: the screen swap, the blow, the mouse cursor)
         MenuRow r;
         r.id = kRowPadBind0 + ds;
         r.key = kPadBindKeys[ds];
         r.label = !port                ? std::string("DS ") + kDsButtonNames[ds]
                   : ds == int(kSlotSwap) ? tr("Swap screens", "Cambiar pantallas")
-                                       : tr("Blow (microphone)", "Soplar (micrófono)");
+                  : ds == int(kSlotBlow) ? tr("Blow (microphone)", "Soplar (micrófono)")
+                                         : tr("Show / hide mouse cursor", "Mostrar / ocultar cursor");
         r.kind = RowKind::Capture;
         r.value = capture >= 0 && capture == pad_capture(ds) ? tr("Press a button...", "Pulsa un botón...")
                                 : binding_text(s.buttons, ds, false, s.pad_face);
@@ -860,6 +871,15 @@ void pad_page_rows(const MenuState& s, std::vector<MenuRow>& out, int capture) {
                      (ds == int(kSlotSwap) ? tr("swaps the screen shown; held, it shows or hides the minimap", "cambia la pantalla que se ve; mantenido, muestra u oculta el minimapa")
                                       : tr("blows into the microphone; with the Swap screens button, a shout", "sopla al micrófono; con el de Cambiar pantallas, un grito")) +
                      tr(". Not LT or RT. One already in use swaps places. Esc cancels.", ". No LT ni RT. Si ya está en uso, intercambia su lugar. Esc cancela.");
+        if (ds == int(kSlotCursor)) {
+            r.badge = "PC";
+            r.help = tr("Press A, then the button (a back paddle too) that hides the mouse cursor while playing, or brings "
+                        "it back: the Mouse cursor setting. Not A, B, Start, the D-pad, LT or RT. A button in use is taken "
+                        "from what had it; its own again: none. B or Esc cancels.",
+                        "Pulsa A y luego el botón (o paleta trasera) que oculta el cursor del ratón al jugar o lo devuelve: "
+                        "el ajuste Cursor del ratón. No A, B, Start, la cruceta, LT ni RT. Si está en uso, se le quita a lo "
+                        "que lo tenía; el mismo otra vez: ninguno. B o Esc cancela.");
+        }
         if (ds == int(kSlotSwap)) r.section = tr("SCREENS AND MICROPHONE", "PANTALLAS Y MICRÓFONO");
         if (ds == 0) r.section = tr("DS BUTTONS ON YOUR GAMEPAD", "BOTONES DE LA DS EN TU MANDO");
         out.push_back(std::move(r));
@@ -920,6 +940,24 @@ void key_page_rows(const MenuState& s, std::vector<MenuRow>& out, int capture) {
                             "Sopla en el micrófono (velas, el molino). Pulsa Enter y luego la tecla.");
         if (!extra) r.section = tr("THE DS ITSELF", "LA PROPIA DS");
         out.push_back(std::move(r));
+    }
+    {
+        MenuRow m;
+        m.kind = RowKind::Capture;
+        m.id = kRowKeyCursor;
+        m.key = "bind.cursor";
+        m.label = tr("Show / hide mouse cursor", "Mostrar / ocultar cursor");
+        m.badge = "PC";
+        m.value = capture == kDsButtons + 3 ? tr("Press a key...", "Pulsa una tecla...")
+                  : s.buttons.cursor_key ? menu_key_name(s.buttons.cursor_key) : tr("None", "Ninguna");
+        m.verb = tr("Change", "Cambiar");
+        m.choices = {tr("Change", "Cambiar")};
+        m.enabled = {true};
+        m.help = tr("Hides the mouse cursor while playing, or brings it back: the Mouse cursor setting. Press Enter, then the "
+                    "key; its own key again: none.",
+                    "Oculta el cursor del ratón al jugar o lo devuelve: el ajuste Cursor del ratón. Pulsa Enter y luego la "
+                    "tecla; la misma otra vez: ninguna.");
+        out.push_back(std::move(m));
     }
     MenuRow r = action(kRowKeyReset, "bind.key_reset", tr("Reset keyboard keys", "Restablecer teclas del teclado"),
                        tr("Reset", "Restablecer"),
@@ -1281,6 +1319,7 @@ MenuResult choose_row(int id, int c, MenuState& s) {
             else return MenuResult::None;
             break;
         case kRowMouse: s.mouse = std::clamp(c, 0, 2); break;
+        case kRowMouseCursor: s.mouse_cursor = std::clamp(c, 0, 1); break;
         case kRowDevTab: s.dev_tab = c == 1; break;
         case kRowSailSpeed:
             if (c < 0 || c > 2 || (c != 0 && s.europe)) return MenuResult::None;

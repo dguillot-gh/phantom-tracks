@@ -1,5 +1,5 @@
 // A controller's buttons as the button map names them (button_map.hpp's PadButton): SDL has the two triggers as axes, and
-// other buttons (Share, a back paddle) at the numbers they have there. Inline: for the programs with SDL.
+// other buttons (Share, the back paddles) at the numbers they have there. Inline: for the programs with SDL.
 #pragma once
 
 #include <SDL3/SDL.h>
@@ -16,15 +16,20 @@ inline bool pad_down(SDL_Gamepad* pad, int button) {
     if (!pad) return false;
     if (button == kPadLeftTrigger) return SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > kTriggerDown;
     if (button == kPadRightTrigger) return SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > kTriggerDown;
-    return pad_of_sdl(button) != kPadNone && SDL_GetGamepadButton(pad, SDL_GamepadButton(button));
+    return sdl_of_pad(button) >= 0 && SDL_GetGamepadButton(pad, SDL_GamepadButton(sdl_of_pad(button)));
 }
 
 // The controllers' button events with the triggers among them.
 class TriggerPresses {
 public:
-    // A trigger pushed past half way becomes a press of its own button; a press of an SDL button with no name here none.
+    // A trigger pushed past half way becomes a press of its own button, a back paddle's of the number it has here; a
+    // press of an SDL button with no name here none.
     void take(SDL_Event& e) {
-        if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && pad_of_sdl(e.gbutton.button) == kPadNone) e.type = SDL_EVENT_FIRST;
+        if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
+            const int button = pad_of_sdl(e.gbutton.button);
+            if (button == kPadNone) e.type = SDL_EVENT_FIRST;
+            else e.gbutton.button = Uint8(button);
+        }
         if (e.type == SDL_EVENT_GAMEPAD_REMOVED) down_.erase(e.gdevice.which);
         if (e.type != SDL_EVENT_GAMEPAD_AXIS_MOTION) return;
         const bool left = e.gaxis.axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER;

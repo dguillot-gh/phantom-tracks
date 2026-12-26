@@ -400,17 +400,27 @@ void choices() {
         const std::vector<MenuRow> pads = build_rows(d, MenuTab::Controls, MenuPage::PadButtons);
         CHECK(pads.size() == size_t(ntr::kPadSlots));
         const MenuRow* swap = row_of(pads, kRowPadBind0 + ntr::kSlotSwap);
-        CHECK(swap && swap->value == "L3" && pads.back().value == "R3");
+        CHECK(swap && swap->value == "L3" && row_of(pads, kRowPadBind0 + ntr::kSlotBlow)->value == "R3" && pads.back().value == "-");
         Menu menu;
         menu.open = true, menu.tab = int(MenuTab::Controls), menu.page = MenuPage::PadButtons;
         menu.capture = ntr::menu_detail::capture_of(kRowPadBind0 + ntr::kSlotBlow);
         CHECK(menu.capture > kDsButtons + 2);  // (not Blow, the lid or the Zelda key of the keys page)
-        CHECK(row_of(build_rows(d, MenuTab::Controls, MenuPage::PadButtons, menu.capture), kRowPadBindLast)->value == "Press a button...");
+        CHECK(row_of(build_rows(d, MenuTab::Controls, MenuPage::PadButtons, menu.capture), kRowPadBind0 + ntr::kSlotBlow)->value == "Press a button...");
         CHECK(menu.bind_input(-1, SDL_SCANCODE_P, d) == MenuResult::None && menu.bind_input(ntr::kPadLeftTrigger, 0, d) == MenuResult::None);
         CHECK(menu.bind_input(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, 0, d) == MenuResult::Changed && menu.capture == -1);
         CHECK(d.buttons.blow_pad == ntr::kPadLeftShoulder && d.buttons.pad[ntr::kDsL] == ntr::kPadRightStick);
         CHECK(row_of(build_rows(d, MenuTab::Controls, MenuPage::Main), kRowPadLayout)->chosen == 2);
         CHECK(choose_row(kRowPadLayout, 0, d) == MenuResult::Changed && d.buttons.blow_pad == ntr::kPadRightStick);
+        // The mouse cursor's: a back paddle, not A; B cancels while it has none. Its key: on the Keyboard keys page.
+        menu.capture = ntr::menu_detail::capture_of(kRowPadBind0 + ntr::kSlotCursor);
+        const int b_pad = d.buttons.pad[ntr::kDsB], a_pad = d.buttons.pad[ntr::kDsA];
+        CHECK(menu.bind_input(a_pad, 0, d) == MenuResult::None && menu.capture >= 0);
+        CHECK(menu.bind_input(b_pad, 0, d) == MenuResult::None && menu.capture == -1 && d.buttons.cursor_pad == ntr::kPadNone);
+        menu.capture = ntr::menu_detail::capture_of(kRowPadBind0 + ntr::kSlotCursor);
+        CHECK(menu.bind_input(ntr::kPadPaddle1, 0, d) == MenuResult::Changed && d.buttons.cursor_pad == ntr::kPadPaddle1);
+        menu.page = MenuPage::KeyboardKeys, menu.capture = ntr::menu_detail::capture_of(kRowKeyCursor);
+        CHECK(menu.capture != ntr::menu_detail::capture_of(kRowKeyZelda) && menu.bind_input(ntr::kPadWest, 0, d) == MenuResult::None);
+        CHECK(menu.bind_input(-1, SDL_SCANCODE_P, d) == MenuResult::Changed && d.buttons.cursor_key == SDL_SCANCODE_P);
     }
     ntr::apply_wasd_keys(s.buttons);
     CHECK(choose_row(kRowKeyReset, 0, s) == MenuResult::Changed);
