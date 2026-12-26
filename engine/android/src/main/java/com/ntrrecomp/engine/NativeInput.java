@@ -157,6 +157,8 @@ public final class NativeInput {
     public static native void nativeSetFishingAssist(boolean on);
     public static native void nativeSetAutoHourglass(boolean on);
     public static native void nativeSetAutoTorches(boolean on);
+    // Both games: symbol doors drawn with A (symbol_draw.hpp)
+    public static native void nativeSetAutoSymbols(boolean on);
     // Phantom Hourglass: Gongoron on buttons (gongoron_ph.hpp)
     public static native void nativeSetGoronDirect(boolean on);
     public static native void nativeSetFreeSailing(boolean on);

@@ -327,6 +327,13 @@ as you let go. The A that opened the page draws nothing: let it go first. On the
 the same pointer; on the sign, B goes back. The slip and the doors have no way back, so there the pointer comes up even
 with Virtual stylus Off (USA release).
 
+**Auto symbols** (both games; Game settings, on by default): with a controller or the keyboard, A draws the symbol on a door
+that wants one, in a single stroke, once the game has shown it to you. Before that the pointer comes up and you draw. The
+game judges the line as it would yours; if it does not take it twice, the pointer comes up. Phantom Hourglass's temple door
+knows two symbols: once you have been shown both, the D-pad picks. On Oshus's number sign the D-pad picks 0 to 9 and A draws
+it: which number is right is for you to find. The right stick brings the pointer up instead at any time, and a finger or the
+mouse draws as ever (USA releases).
+
 The first sea chart, whose corner Oshus asks you to rub before you sail to the Isle of Ember, is rubbed for you when you
 play with a controller or the keyboard: read his text, and a moment later the island appears. Touch the chart, or press
 the mouse on it, and it is yours to rub.

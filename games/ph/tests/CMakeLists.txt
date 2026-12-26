@@ -69,6 +69,11 @@ add_executable(test_torch_map test_torch_map.cpp)
 target_include_directories(test_torch_map PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME torch_map COMMAND test_torch_map)
 
+# The symbol doors and the number sign, drawn for a player without a stylus (frontend/src/ph_symbols.hpp, symbol_draw.hpp).
+add_executable(test_symbols test_symbols.cpp)
+target_include_directories(test_symbols PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME symbols COMMAND test_symbols)
+
 # The temple's crest door: the lid closed for the player when a sea chart is opened there (frontend/src/ph_crest.hpp).
 add_executable(test_crest test_crest.cpp)
 target_include_directories(test_crest PRIVATE ${NTR_GAME_DIR}/frontend/src)
@@ -255,6 +260,9 @@ add_test(NAME cpu_info COMMAND test_cpu_info)
 add_executable(test_touch_seq ${NTR_ENGINE_DIR}/tests/test_touch_seq.cpp ${NTR_ENGINE_DIR}/frontend/src/touch_seq.cpp)
 target_include_directories(test_touch_seq PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME touch_seq COMMAND test_touch_seq)
+add_executable(test_symbol_draw ${NTR_ENGINE_DIR}/tests/test_symbol_draw.cpp)
+target_include_directories(test_symbol_draw PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME symbol_draw COMMAND test_symbol_draw)
 
 add_executable(test_save_flow ${NTR_ENGINE_DIR}/tests/test_save_flow.cpp)
 target_include_directories(test_save_flow PRIVATE ${NTR_ENGINE_DIR}/frontend/src)

@@ -232,6 +232,17 @@ void game_rows(const MenuState& s, std::vector<MenuRow>& out) {
         vol.section = tr("AUDIO", "AUDIO");
         out.push_back(std::move(vol));
     }
+    // (both games: the last of the ship's rows, and of the flute's)
+    const MenuRow auto_symbols = toggle(
+        kRowAutoSymbols, "puzzle.auto_symbols", tr("Auto symbols", "Símbolos automáticos"), s.auto_symbols,
+        ph ? tr("With a controller or the keyboard, A draws the symbol on a crested door once you have been shown it, and on "
+                "Oshus's sign the number you pick with the D-pad. Off: the pointer comes up and you draw.",
+                "Con mando o teclado, A dibuja el símbolo de una puerta cuando ya te lo han mostrado, y en el cartel de Oshus "
+                "el número que eliges con la cruceta. Desactivado: aparece el puntero y dibujas tú.")
+           : tr("With a controller or the keyboard, A draws the symbol on a crested door once you have been shown it. "
+                "Off: the pointer comes up and you draw.",
+                "Con mando o teclado, A dibuja el símbolo de una puerta cuando ya te lo han mostrado. "
+                "Desactivado: aparece el puntero y dibujas tú."));
     if (ph) {
         MenuRow r = toggle(kRowShip, "ship.controls", tr("Ship controller controls", "Controles del barco con mando"),
                            (s.boat & 1) != 0,
@@ -291,6 +302,7 @@ void game_rows(const MenuState& s, std::vector<MenuRow>& out) {
                       "Siempre activados sin Navegación libre."));
         if (!free_sea) r.reason = tr("Always on without Free sailing.", "Siempre activados sin Navegación libre.");
         out.push_back(std::move(r));
+        out.push_back(auto_symbols);
     } else {
         const bool on = (s.train & 1) != 0;
         MenuRow r = toggle(kRowTrain, "train.controls", tr("Train button controls", "Controles del tren con botones"), on,
@@ -332,6 +344,7 @@ void game_rows(const MenuState& s, std::vector<MenuRow>& out) {
         out.push_back(toggle(kRowAutoDuet, "flute.duet", tr("Auto Duet", "Dueto automático"), s.auto_duet,
                              tr("In a duet with a Lokomo, the Spirit Flute plays your part by itself.",
                                 "En un dueto con un Lokomo, la Flauta Terrenal toca tu parte sola.")));
+        out.push_back(auto_symbols);
         // Phantom Zelda (st_zelda.hpp; the Zelda key is on the Keyboard keys page): the USA release's only.
         r = choice(kRowZeldaMove, "zelda.move", tr("Phantom Zelda controls", "Controles de Phantom Zelda"),
                    {tr("Drawn path (DS)", "Ruta trazada (DS)"), tr("Free move", "Movimiento libre"), tr("Direct", "Directo")},
@@ -1268,6 +1281,7 @@ MenuResult choose_row(int id, int c, MenuState& s) {
         case kRowFishing: s.fishing_assist = c == 1; break;
         case kRowAutoHourglass: s.auto_hourglass = c == 1; break;
         case kRowAutoTorches: s.auto_torches = c == 1; break;
+        case kRowAutoSymbols: s.auto_symbols = c == 1; break;
         case kRowGoron: s.goron_direct = c == 1; break;
         case kRowFreeSailing:
             if (c == 1 && s.europe) return MenuResult::None;

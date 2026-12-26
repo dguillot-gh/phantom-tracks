@@ -1,0 +1,35 @@
+// The doors opened by a symbol (st_symbols.hpp): which one takes the pen, and its symbol only once it was shown.
+#include <cstdio>
+#include <map>
+
+#include "st_symbols.hpp"
+
+static int fails = 0;
+#define CHECK(x) do { if (!(x)) std::printf("FAIL line %d: %s\n", __LINE__, #x), fails++; } while (0)
+
+using namespace st;
+
+int main() {
+    constexpr uint32_t kOm = 0x0236A000, kList = 0x0236A100, kPot = 0x0233DE00, kDoor = 0x0233EBDC;
+    std::map<uint32_t, uint32_t> ram = {{symbols::kMapObjects, kOm}, {kOm, kList}, {kOm + 4, kList + 12}, {kList, kPot},
+                                        {kList + 8, kDoor}, {kPot, 0x02115C7C}, {kPot + 0x50, 3}, {kDoor, symbols::kDoorClass},
+                                        {kDoor + 0x4C, 6}, {kDoor + 0x50, 0}};
+    const auto see = [&](bool tower, bool ocean) {
+        return symbols::page([&](uint32_t a) { return ram.count(a) ? ram[a] : 0u; }, {tower, ocean});
+    };
+    for (const uint32_t state : {0u, 1u, 2u, 4u, 5u, 6u, 7u}) ram[kDoor + 0x50] = state, CHECK(!see(true, true).open);
+    ram[kDoor + 0x50] = 3;
+    CHECK(see(false, true).open && see(false, true).count == 0 && see(false, true).id == kDoor);
+    CHECK(see(true, false).count == 1 && see(true, false).options[0] == &symbols::kZ);
+    ram[kDoor + 0x4C] = 5;
+    CHECK(see(true, false).count == 0);
+    CHECK(see(false, true).count == 1 && see(false, true).options[0] == &symbols::kEight);
+    ram[kDoor + 0x4C] = 2;  // (a symbol on no door of the game)
+    CHECK(see(true, true).open && see(true, true).count == 0);
+    ram[kOm + 4] = kList + 8;  // (the door is not in the room any more)
+    CHECK(!see(true, true).open);
+    ram[symbols::kMapObjects] = 0;
+    CHECK(!see(true, true).open);
+    if (!fails) std::puts("symbols: all checks passed");
+    return fails != 0;
+}

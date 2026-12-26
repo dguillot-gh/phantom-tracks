@@ -1098,6 +1098,10 @@ final class LauncherLook {
                 });
             }
             // (both games: the same rows, as on the PC's launcher)
+            toggleRow(rows, "Auto symbols", sp.getBoolean("auto_symbols", MenuRows.AUTO_SYMBOLS_DEFAULT), accent, v -> {
+                ScopedPrefs.putBoolean(a, registry, settingsScope, "auto_symbols", v);
+                host.onRefresh();
+            });
             toggleRow(rows, "Adventure menu", sp.getBoolean("adventure_menu", true), accent, v -> {
                 ScopedPrefs.putBoolean(a, registry, settingsScope, "adventure_menu", v);
                 host.onRefresh();

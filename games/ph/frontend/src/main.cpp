@@ -122,6 +122,8 @@
 #include "ph_crest.hpp"
 #include "ph_temple.hpp"
 #include "ph_torch_map.hpp"
+#include "ph_symbols.hpp"
+#include "symbol_guide.hpp"
 #include "ph_warp.hpp"  // (the Android menu's warp rows)
 #include "ph_text.hpp"
 #include "ph_dialogue.hpp"
@@ -447,6 +449,7 @@ struct Settings {
     bool fishing_assist = false;  // A held plays the hooked fish (ph_minigames.hpp)
     bool auto_hourglass = false;  // the Phantom Sphere's drawing, by itself (ph_sphere.hpp)
     bool auto_torches = ntr::kAutoTorchesDefault;  // Astrid's torch map marked for the player (ph_torch_map.hpp)
+    bool auto_symbols = ntr::kAutoSymbolsDefault;  // symbol doors and the number sign drawn for the player (ph_symbols.hpp)
     bool goron_direct = false;    // Gongoron on buttons: LT or R swaps, B rolls at an enemy (gongoron_ph.hpp)
     bool free_sailing = true;     // PH enhancement: free sailing (ph_sailing.hpp; USA only)
     bool sailing_calls = false;   // Linebeck's sailing calls with it on (ph_sea_calls.hpp)
@@ -561,6 +564,7 @@ Settings load_settings(const fs::path& p) {
         else if (k == "fishing_assist") s.fishing_assist = v == "1";
         else if (k == "auto_hourglass") s.auto_hourglass = v == "1";
         else if (k == "auto_torches") s.auto_torches = v == "1";
+        else if (k == "auto_symbols") s.auto_symbols = v == "1";
         else if (k == "goron_direct") s.goron_direct = v == "1";
         else if (k == "free_sailing") s.free_sailing = v != "0";
         else if (k == "sailing_calls") s.sailing_calls = v == "1";
@@ -654,6 +658,7 @@ void save_settings(const fs::path& p, const Settings& s) {
     f << "fishing_assist=" << (s.fishing_assist ? 1 : 0) << "\n";
     f << "auto_hourglass=" << (s.auto_hourglass ? 1 : 0) << "\n";
     f << "auto_torches=" << (s.auto_torches ? 1 : 0) << "\n";
+    f << "auto_symbols=" << (s.auto_symbols ? 1 : 0) << "\n";
     f << "goron_direct=" << (s.goron_direct ? 1 : 0) << "\n";
     f << "free_sailing=" << (s.free_sailing ? 1 : 0) << "\n";
     f << "sailing_calls=" << (s.sailing_calls ? 1 : 0) << "\n";
@@ -887,6 +892,7 @@ struct Shared {
     std::atomic<bool> fishing_assist{false};      // Settings::fishing_assist (ph_minigames.hpp)
     std::atomic<bool> auto_hourglass{false};      // Settings::auto_hourglass (ph_sphere.hpp)
     std::atomic<bool> auto_torches{ntr::kAutoTorchesDefault};  // Settings::auto_torches (ph_torch_map.hpp)
+    std::atomic<bool> auto_symbols{ntr::kAutoSymbolsDefault};  // Settings::auto_symbols (ph_symbols.hpp)
     std::atomic<bool> sphere_key{false}, sphere_lt{false};  // ... its key (R) is down; the controller's LT is no DS button
     std::atomic<bool> goron_direct{false};        // Settings::goron_direct (gongoron_ph.hpp)
     std::atomic<bool> goron_key{false}, goron_lt{true};  // R on the keyboard is held; LT is no DS button
@@ -1592,9 +1598,30 @@ public:
         }
         bool screen_b = false, screen_map = false;  // (B or the map key went down: the log's line, below)
         // The number sign or a symbol door taking the pen (ph_assist.hpp; both only up in a scene the game plays).
+        uint32_t draw_object = 0;
         const ph::assist::DrawSpot draw_spot =
             !s_.europe && rt_->peek32(ph::freecam::kGameMode) == 2 && cutscene && !message
-                ? ph::assist::draw_spot([this](uint32_t a) { return rt_->peek32(a); }) : ph::assist::DrawSpot::None;
+                ? ph::assist::draw_spot([this](uint32_t a) { return rt_->peek32(a); }, &draw_object) : ph::assist::DrawSpot::None;
+        // ...and drawn for the player: A, once they have been shown the symbol (ph_symbols.hpp); the sign with the number
+        // the D-pad picks. A finger, the mouse or the pointer on it does it by hand.
+        {
+            const ntr::SymbolPage page = ph::symbols::page(
+                draw_spot, draw_object, [this](uint32_t a) { return rt_->peek32(a); },
+                [this](int flag) { return ph::adventure::read([this](uint32_t a) { return rt_->peek32(a); }).adventure_flag(flag); },
+                symbols_seen_);
+            if (!live && (touching || held)) script_stylus_ = touching;
+            const bool hand = touching || pointer_.shown() || (live ? s_.stylus_used.load() : script_stylus_);
+            constexpr uint32_t kKeys = ntr::KeyA | ntr::KeyLeft | ntr::KeyRight | ntr::KeyUp | ntr::KeyDown;
+            const bool go = ((pressed | (held & ~symbol_keys_)) & ntr::KeyA) != 0;  // (the phone's controller: held only)
+            const int dir = (held & ntr::KeyRight ? 1 : 0) - (held & ntr::KeyLeft ? 1 : 0);
+            symbol_keys_ = held;
+            const bool was = symbol_.drawing;
+            const char* name = symbol_.offered ? symbol_.offered->name : "";
+            symbol_ = symbol_draw_.step(page, s_.auto_symbols.load() && !hand && !seq_busy, go, dir);
+            if (symbol_.drawing != was)
+                std::fprintf(stderr, "symbol: %s %s (frame %llu)\n", was ? "drawn" : "drawing", name, (unsigned long long)f);
+            if (symbol_.drawing || symbol_.offered) held &= ~kKeys, pressed &= ~kKeys;
+        }
         // A picture on a wall, or the slate (ph_assist.hpp, WallPicture): B taps its back arrow, the map key its Map button.
         {
             std::vector<ntr::ObjRect> objs;
@@ -1959,6 +1986,9 @@ public:
             pin.draw = pin.no_back = true;
             if (draw_spot_was_ == ph::assist::DrawSpot::None)
                 pointer_.place(float(ph::assist::kDrawX), float(ph::assist::kDrawY));
+            // (A draws it: the pointer waits for the right stick)
+            if (symbol_.offered) pin.can_summon = pin.needed, pin.needed = false, draw_panel_ = 7;
+            else if (symbol_.drawing) pin.needed = false, draw_panel_ = 0;
         } else if (torch_map) {
             // Astrid's torch map: the game has no way back from it but the three marks, so here too whatever the setting.
             // (draw: the A that closed the text before it marks nothing)
@@ -2060,6 +2090,7 @@ public:
         if (map_talk_out_.touch && !touching)  // (the map opened in a conversation: its back arrow, DS pixels)
             touching = true, tx = ph::assist::MapInTalk::kBackX, ty = ph::assist::MapInTalk::kBackY;
         if (picture_out_.touch && !touching) touching = true, tx = picture_out_.x, ty = picture_out_.y;  // (DS pixels)
+        if (symbol_.drawing) touching = symbol_.touch.on, tx = symbol_.touch.x, ty = symbol_.touch.y;
         if (live) {
             // (the left stick or the direction keys move the arm; the right stick, the triggers or up and down set its speed)
             const auto key = [&](uint32_t less, uint32_t more) { return float((crane_held & more) != 0) - float((crane_held & less) != 0); };
@@ -2863,6 +2894,7 @@ public:
         if (ok) {  // (the ship's controls start afresh: no tap, lever ask or view touch from before the load)
             boat_.reset(), again_.cancel(), cannon_aim_.reset(), vehicle_.reset(), seq_.cancel(), travel_.cancel(), crane_.reset();
             sphere_.reset();
+            symbol_draw_.reset(), symbol_ = {};
             cannon_shown_ = false, s_.cannon_active = false;
             on_boat_ = boat_going_ = sea_a_held_ = false;
             if (!load_hd_text_.empty()) ph::hd_text_restore(load_hd_text_);
@@ -3918,7 +3950,7 @@ private:
             // A page drawn on in a scene (the number sign, a symbol door, the postman's slip) with the controller's pointer up:
             // what its buttons do, along the top of the touch screen.
             // (a Phantom Sphere: over the battle, and how to bring the pointer there)
-            if (draw_panel_ != 0 && (draw_panel_ == 4 || s_.pointer_shown.load())) {
+            if (draw_panel_ != 0 && (draw_panel_ == 4 || draw_panel_ == 7 || s_.pointer_shown.load())) {
                 const auto named = [](const std::string& key, const char* name) {  // (its icon, with Button icons)
                     return ntr::icons::starts_with_icon(key) ? key : std::string(name);
                 };
@@ -3926,6 +3958,8 @@ private:
                     draw_panel_ == 4   ? std::string("Right stick: pen, to draw an hourglass")
                     : draw_panel_ == 5 ? named(hint_keys.act, "A") + ": tap the hourglass, to draw one"
                     : draw_panel_ == 6 ? "D-pad / stick: move   " + named(hint_keys.act, "A") + ": mark the place"
+                    : draw_panel_ == 7 ? ntr::symbol_guide(symbol_, named(hint_keys.act, "A"),
+                                                           draw_spot_was_ == ph::assist::DrawSpot::Sign ? named(hint_keys.back, "B") : std::string())
                                      : "D-pad / stick: pen   " + named(hint_keys.act, "A") + " (hold): draw" +
                                            (draw_panel_ >= 2 ? "   " + named(hint_keys.back, "B") + ": back" : std::string());
                 // (readable on a handheld, and no wider than the touch screen - which a battle may show small, inside the picture)
@@ -4255,6 +4289,7 @@ private:
             ms.fishing_assist = view.fishing_assist;
             ms.auto_hourglass = view.auto_hourglass;
             ms.auto_torches = view.auto_torches;
+            ms.auto_symbols = view.auto_symbols;
             ms.goron_direct = view.goron_direct;
             ms.free_sailing = view.free_sailing;
             ms.sailing_calls = view.sailing_calls;
@@ -4660,6 +4695,10 @@ private:
     ph::chart_rub::AutoRub chart_rub_;  // the first sea chart rubbed for the player (ph_chart_rub.hpp)
     bool chart_rub_on_ = false, script_stylus_ = false;
     ntr::MapTapRunner torch_run_;   // Astrid's torch map marked for the player (ph_torch_map.hpp)
+    ntr::SymbolDrawer symbol_draw_;  // a symbol door or the number sign drawn for the player (ph_symbols.hpp)
+    ntr::SymbolDrawer::Out symbol_;
+    ph::symbols::Seen symbols_seen_;
+    uint32_t symbol_keys_ = 0;       // the buttons held last frame
     bool torch_map_on_ = false, torch_map_was_ = false;  // ...it takes taps now; last frame, for the pointer
     int torch_taken_ = 0;
     ph::crest::AutoLid crest_;      // the crest door's lid (ph_crest.hpp)
@@ -6273,6 +6312,7 @@ int main(int argc, char** argv) {
         ms.fishing_assist = settings.fishing_assist;
         ms.auto_hourglass = settings.auto_hourglass;
         ms.auto_torches = settings.auto_torches;
+        ms.auto_symbols = settings.auto_symbols;
         ms.goron_direct = settings.goron_direct;
         ms.free_sailing = settings.free_sailing;
         ms.sailing_calls = settings.sailing_calls;
@@ -6402,6 +6442,7 @@ int main(int argc, char** argv) {
         settings.fishing_assist = ms.fishing_assist;
         settings.auto_hourglass = ms.auto_hourglass;
         settings.auto_torches = ms.auto_torches;
+        settings.auto_symbols = ms.auto_symbols;
         settings.goron_direct = ms.goron_direct;
         settings.free_sailing = ms.free_sailing;
         settings.sailing_calls = ms.sailing_calls;
@@ -7428,6 +7469,7 @@ int main(int argc, char** argv) {
         shared.fishing_assist = settings.fishing_assist;
         shared.auto_hourglass = settings.auto_hourglass;
         shared.auto_torches = settings.auto_torches;
+        shared.auto_symbols = settings.auto_symbols;
         shared.goron_direct = settings.goron_direct;
         shared.free_sailing = settings.free_sailing;
         ph::seacalls::set_quiet(ph::seacalls::left_out(settings.free_sailing, is_europe, settings.sailing_calls));
@@ -7724,6 +7766,8 @@ int main(int argc, char** argv) {
             settings.auto_hourglass = want != 0, changed = true;
         if (const int want = ntr::pad::auto_torches.exchange(-1); want >= 0 && (want != 0) != settings.auto_torches)
             settings.auto_torches = want != 0, changed = true;
+        if (const int want = ntr::pad::auto_symbols.exchange(-1); want >= 0 && (want != 0) != settings.auto_symbols)
+            settings.auto_symbols = want != 0, changed = true;
         if (const int want = ntr::pad::goron_direct.exchange(-1); want >= 0 && (want != 0) != settings.goron_direct)
             settings.goron_direct = want != 0, changed = true;
         if (const int want = ntr::pad::free_sailing.exchange(-1); want >= 0 && (want != 0) != settings.free_sailing)

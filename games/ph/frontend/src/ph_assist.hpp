@@ -234,8 +234,9 @@ bool letter_slip(const Peek32& peek) {
 // the pen: letting go ends a door's stroke, so a dot left by any A before it already failed it.
 enum class DrawSpot { None, Sign, Door };
 constexpr int kDrawX = 128, kDrawY = 100;  // the middle of either (DS pixels)
+// (`object`: the one it is)
 template <class Peek32>
-DrawSpot draw_spot(const Peek32& peek) {
+DrawSpot draw_spot(const Peek32& peek, uint32_t* object = nullptr) {
     constexpr uint32_t kObjects = 0x027E0F68u;  // -> +0xC the objects, +0x10 how many
     constexpr uint32_t kDoorUse = 0x02128D20u, kDoorTakesPen = 11;   // class +0x30
     constexpr uint32_t kSignState = 0x02174C0Cu, kSignTakesPen = 5;  // class +0x80
@@ -249,8 +250,10 @@ DrawSpot draw_spot(const Peek32& peek) {
         if (state != kDoorTakesPen && state != kSignTakesPen) continue;
         const uint32_t cls = peek(obj);
         if (!ram(cls)) continue;
-        if (state == kDoorTakesPen && (peek(cls + 0x30) & ~1u) == kDoorUse) return DrawSpot::Door;
-        if (state == kSignTakesPen && (peek(cls + 0x80) & ~1u) == kSignState) return DrawSpot::Sign;
+        const bool door = state == kDoorTakesPen && (peek(cls + 0x30) & ~1u) == kDoorUse;
+        if (!door && (state != kSignTakesPen || (peek(cls + 0x80) & ~1u) != kSignState)) continue;
+        if (object) *object = obj;
+        return door ? DrawSpot::Door : DrawSpot::Sign;
     }
     return DrawSpot::None;
 }

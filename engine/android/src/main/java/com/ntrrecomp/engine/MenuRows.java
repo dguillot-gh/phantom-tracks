@@ -16,6 +16,8 @@ final class MenuRows {
 
     /** Phantom Hourglass: Auto torch map, on or off by default (as engine/frontend/src/setting_defaults.hpp). */
     static final boolean AUTO_TORCHES_DEFAULT = true;
+    /** Auto symbols, on or off by default (as engine/frontend/src/setting_defaults.hpp). */
+    static final boolean AUTO_SYMBOLS_DEFAULT = true;
 
     // The tabs, in the order shown (L / R), as on PC. DEV only for a developer.
     static final String[] TABS = {"GAME", "DISPLAY", "GRAPHICS", "CONTROLS", "STATES", "TROPHIES", "DEV", "INFO"};
@@ -154,6 +156,10 @@ final class MenuRows {
         add("flute.duet", GAME, MAIN, "", "Auto Duet", TOGGLE,
                 "In a duet with a Lokomo, the Spirit Flute plays your part by itself. The flute's song drawer has "
                         + "the same switch.", false, ST, "");
+        add("puzzle.auto_symbols", GAME, MAIN, "", "Auto symbols", TOGGLE,
+                "With a controller, A draws the symbol on a crested door once you have been shown it (and in Phantom "
+                        + "Hourglass, on Oshus's sign, the number you pick with the D-pad). Off: the pointer comes up and you "
+                        + "draw.", false, BOTH_GAMES, "");
         add("zelda.move", GAME, MAIN, "PHANTOM ZELDA", "Phantom Zelda controls", CHOICE,
                 "The Zelda key (or a controller's LT) with the stick: Drawn path draws her path, Free move hands "
                         + "her the stick with a tap. In Drawn path a tap turns the view; held, it calls her. Direct swaps to her with "

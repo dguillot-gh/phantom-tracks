@@ -117,6 +117,8 @@
 #include "st_train.hpp"
 #include "st_block.hpp"
 #include "st_shop.hpp"
+#include "st_symbols.hpp"
+#include "symbol_guide.hpp"
 #include "st_warp.hpp"
 #include "st_dialogue.hpp"
 #include "st_prompt.hpp"
@@ -415,6 +417,7 @@ struct Settings {
     bool pad_play = true;  // Button actions: the D-pad controls on the field, the pointer elsewhere (st_actions.hpp)
     int train = 7;         // the train's controls (st_train.hpp), bits: 1 on, 2 the reverse detent, 4 queued switches
     bool auto_duet = false;  // the Spirit Flute plays the player's part of a Lokomo duet (st_hooks.hpp)
+    bool auto_symbols = ntr::kAutoSymbolsDefault;  // a symbol door drawn for the player (st_symbols.hpp)
     bool auto_blow = true;   // holding the flute's pipes blows by itself (st_hooks.hpp): no microphone needed
     int zelda_move = 0;      // Phantom Zelda (st_zelda.hpp): 0 Drawn path (the DS's), 1 Free move, 2 Direct (phantom_control.hpp)
     ntr::ButtonMap buttons = ntr::default_button_map();  // the pad editor's map (button_map.hpp)
@@ -518,6 +521,7 @@ Settings load_settings(const fs::path& p) {
         else if (k == "pad_play") s.pad_play = v == "1";
         else if (k == "train_controls") s.train = (s.train & ~1) | (v == "1" ? 1 : 0);
         else if (k == "auto_duet") s.auto_duet = v == "1";
+        else if (k == "auto_symbols") s.auto_symbols = v == "1";
         else if (k == "auto_blow") s.auto_blow = v == "1";
         else if (k == "zelda_move") s.zelda_move = std::clamp(std::atoi(v.c_str()), 0, 2);
         else if (k == "reverse_detent") s.train = (s.train & ~2) | (v == "1" ? 2 : 0);
@@ -614,6 +618,7 @@ void save_settings(const fs::path& p, const Settings& s) {
     f << "pad_play=" << (s.pad_play ? 1 : 0) << "\n";
     f << "train_controls=" << (s.train & 1) << "\n";
     f << "auto_duet=" << (s.auto_duet ? 1 : 0) << "\n";
+    f << "auto_symbols=" << (s.auto_symbols ? 1 : 0) << "\n";
     f << "auto_blow=" << (s.auto_blow ? 1 : 0) << "\n";
     f << "zelda_move=" << s.zelda_move << "\n";
     f << "reverse_detent=" << ((s.train >> 1) & 1) << "\n";
@@ -881,6 +886,8 @@ struct Shared {
     std::atomic<bool> action_prompt{false};  // Settings::action_prompt (st_prompt.hpp)
     std::atomic<int> prompt_style{0};         // Settings::prompt_style
     std::atomic<bool> adventure_menu{false};  // Settings::adventure_menu (st_showcase.hpp)
+    std::atomic<bool> auto_symbols{ntr::kAutoSymbolsDefault};  // Settings::auto_symbols (st_symbols.hpp)
+    std::atomic<bool> stylus_used{false};  // a finger or the mouse was used last, no button (last_input.hpp)
     std::atomic<bool> adventure_usable{false};  // ...and it can open: the USA release, and something to draw it with
     std::atomic<uint32_t> pad_dpad{0};          // the directions held on a controller's D-pad alone (not the stick, the keys)
     std::atomic<bool> pad_up{false};            // a controller's D-pad Up is held (it opens the adventure menu)
@@ -1254,6 +1261,24 @@ public:
             std::fprintf(stderr, "pad: touch screen %d -> %d (Link free %d, frame %llu)\n", last_touch_mode_, touch_mode,
                          int(link_free), (unsigned long long)f);
         last_touch_mode_ = touch_mode, last_link_free_ = link_free;
+        // A door that wants a symbol (st_symbols.hpp): A draws it, once the player has been shown it. A finger, the mouse or
+        // the pointer on it does it by hand; the pointer comes up by itself when there is nothing to offer (below).
+        const bool symbol_was = symbol_page_;
+        {
+            const ntr::SymbolPage page = s_.europe ? ntr::SymbolPage{}
+                                                   : st::symbols::page([this](uint32_t a) { return rt_->peek32(a); }, symbols_seen_);
+            if (!live && (touching || held)) symbol_hand_ = touching;
+            const bool hand = touching || pointer_.shown() || (live ? s_.stylus_used.load() : symbol_hand_);
+            const bool go = ((pressed | (held & ~symbol_keys_)) & ntr::KeyA) != 0;  // (the phone's controller: held only)
+            symbol_keys_ = held;
+            const bool drew = symbol_.drawing;
+            symbol_ = symbol_draw_.step(page, s_.auto_symbols.load() && !hand && !seq_busy, go, 0);
+            if (page.open != symbol_was || symbol_.drawing != drew)
+                std::fprintf(stderr, "symbol door: %s, %s (frame %llu)\n", page.open ? "takes the pen" : "not now",
+                             symbol_.drawing ? "drawing" : symbol_.offered ? "offered" : "by hand", (unsigned long long)f);
+            symbol_page_ = page.open;
+            if (symbol_.drawing || symbol_.offered) held &= ~ntr::KeyA, pressed &= ~ntr::KeyA;
+        }
         // (B or the map key went down: the log's line, below)
         const bool screen_b = (pressed & ntr::KeyB) != 0, screen_map = (pressed & ntr::KeyDown) && (held & ntr::KeySelect);
         // (the Item hold setting's Toggle: a press of L or R keeps it held for the game until pressed again)
@@ -1817,6 +1842,11 @@ public:
             st::touch_objs(1, objs, oseq);
             st::menus::shop_page_exit(touch_mode, objs, pin.back_x, pin.back_y);  // (else the back arrow)
         }
+        // (a door whose symbol A draws: the pointer only when asked for, with the right stick. Any other time as it always was)
+        if (symbol_.offered || symbol_.drawing) {
+            pin.can_summon = pointer_on && symbol_.offered;
+            pin.needed = pin.back_only = false;
+        }
         const ntr::InputMode input_mode = ntr::classify_input_mode(msig);
         if (input_mode != last_input_mode_ && st::pad_debug())
             std::fprintf(stderr, "pad: mode %s -> %s (virtual stylus %s, needed %d, summon %d, frame %llu)\n",
@@ -1908,6 +1938,7 @@ public:
         st::set_pad_active(pad_play && !pointing);
         st::set_pad_play(pad_play);
         s_.pointer_shown = pointer_.visible(pointer_on) || aiming;
+        if (symbol_.drawing) touching = symbol_.touch.on, tx = symbol_.touch.x, ty = symbol_.touch.y;
         if (ft.on && !touching) touching = true, tx = ft.x, ty = ft.y;
         if (choice_.touch && !touching) touching = true, tx = choice_.x, ty = choice_.y;  // (DS pixels already)
         if (skip.touch && !touching) touching = true, tx = skip.x, ty = skip.y;           // (a scene's "Skip")
@@ -2718,6 +2749,7 @@ public:
             st::hd_text_reset(), st::dialogue::reset(), st::prompt::camera().reset();
             prompt_chooser_.reset(), prompt_ = {};
             shop_sel_.reset(), shop_reset(), menu_sel_.reset(), menu_yield_.reset();
+            symbol_draw_.reset(), symbol_ = {};
             direct_reset(), zelda_.reset(), zelda_out_ = {}, zelda_here_ = false;
             // (the train's controls start afresh, as the ship's: no gear, switch, shot or aim from before the load)
             train_.reset(), cannon_aim_.reset(), vehicle_.reset(), seq_.cancel(), travel_.cancel();
@@ -2905,6 +2937,12 @@ private:
                                     s_.prompt_style.load(), s_.menu_pictures.bubble, prompt_bubble_);
         };
         if (!draw_marks(bottom, extra, keys, moves, count)) label();
+        // (a symbol door: what its buttons do)
+        const auto named = [](const std::string& key, const char* name) { return ntr::icons::starts_with_icon(key) ? key : std::string(name); };
+        const float ui = std::max(1.0f, SDL_GetWindowDisplayScale(window_));
+        if (symbol_.offered) ntr::draw_guide(*gl_, bottom, ui, ntr::symbol_guide(symbol_, named(keys.act, "A"), {}));
+        else if (symbol_page_ && s_.pointer_shown.load())
+            ntr::draw_guide(*gl_, bottom, ui, "D-pad / stick: pen   " + named(keys.act, "A") + " (hold): draw");
     }
     // draw_pointer's marks on the picture. False: none, so the action prompt may show.
     bool draw_marks(const ntr::Rect& bottom, int extra, const ntr::HintKeys& keys, const ntr::HudMove* moves, int count) {
@@ -3859,6 +3897,7 @@ private:
             ms.item_hold = view.item_hold;
             ms.quick_cycle = view.quick_cycle;
             ms.auto_duet = view.auto_duet;
+            ms.auto_symbols = view.auto_symbols;
             ms.auto_blow = view.auto_blow;
             ms.flute_song = s_.menu_flute_song;
             ms.rom_patched = s_.rom_patched;
@@ -4077,6 +4116,12 @@ private:
     ntr::VehicleRaw vraw_;  // the vehicle controls' input this frame (on_frame)
     bool rub_prompt_ = false;  // the game wants the stylus rubbed (st::rub_asked)
     uint32_t rub_keys_ = 0;    // A and B as held last frame, for it
+    ntr::SymbolDrawer symbol_draw_;  // a symbol door drawn for the player (st_symbols.hpp)
+    ntr::SymbolDrawer::Out symbol_;
+    st::symbols::Seen symbols_seen_;
+    bool symbol_page_ = false;       // such a door takes the pen now
+    bool symbol_hand_ = false;       // a scripted run: its last input was a touch, no button
+    uint32_t symbol_keys_ = 0;       // the buttons held last frame
     ntr::TouchSeq seq_;  // the vehicle controls' taps and drags, first in the touch chain (on_frame)
     st::zelda::Controller zelda_;  // Phantom Zelda's controls (st_zelda.hpp), and what they showed this frame
     st::zelda::TriggerKey zelda_lt_;  // a controller's LT as her key
@@ -5851,6 +5896,7 @@ int main(int argc, char** argv) {
         ms.pad_play = settings.pad_play;
         ms.train = settings.train;
         ms.auto_duet = settings.auto_duet;
+        ms.auto_symbols = settings.auto_symbols;
         ms.auto_blow = settings.auto_blow;
         ms.zelda_move = settings.zelda_move;
         ms.zelda_ok = zelda_ok;
@@ -5940,6 +5986,7 @@ int main(int argc, char** argv) {
         if (settings.auto_duet != ms.auto_duet) ntr::pad::flute_auto_duet.store(ms.auto_duet);
 #endif
         settings.auto_duet = ms.auto_duet;
+        settings.auto_symbols = ms.auto_symbols;
 #ifndef __ANDROID__
         if (settings.auto_blow != ms.auto_blow) ntr::pad::flute_auto_blow.store(ms.auto_blow);
 #endif
@@ -6887,6 +6934,8 @@ int main(int argc, char** argv) {
         shared.train = settings.train;
         shared.action_prompt = settings.action_prompt;
         shared.adventure_menu = settings.adventure_menu;
+        shared.auto_symbols = settings.auto_symbols;
+        shared.stylus_used = last_input.stylus();
         shared.europe = is_europe;
         shared.prompt_style = settings.prompt_style;
         {  // "Button names in text": the controls the game's text names (st_dialogue.hpp)
@@ -7109,6 +7158,8 @@ int main(int argc, char** argv) {
         if (const int want = ntr::pad::start_hold.exchange(-1); want >= 0) settings.start_hold = want != 0, changed = true;
         if (const int want = ntr::pad::adventure_menu.exchange(-1); want >= 0 && (want != 0) != settings.adventure_menu)
             settings.adventure_menu = want != 0, changed = true;
+        if (const int want = ntr::pad::auto_symbols.exchange(-1); want >= 0 && (want != 0) != settings.auto_symbols)
+            settings.auto_symbols = want != 0, changed = true;
         if (const int want = ntr::pad::clock_hour.exchange(-3); want >= -1 && want <= 23) settings.clock = want, changed = true;
         if (const int want = ntr::pad::free_cam.exchange(-1); want >= 0 && (want != 0) != settings.free_cam)
             settings.free_cam = want != 0, changed = true;
