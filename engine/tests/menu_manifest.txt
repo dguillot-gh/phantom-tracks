@@ -98,6 +98,7 @@ ph ACCESSIBILITY main controls.item_hold choice Item ready (L / R)
 ph ACCESSIBILITY main display.hd_text toggle HD text
 ph ACCESSIBILITY main display.subtitles toggle Subtitles (top screen text)
 ph ACCESSIBILITY main display.minimap_hints toggle Minimap hints
+ph ACCESSIBILITY main display.vehicle_hints toggle Ship and train hints
 ph ACCESSIBILITY main controls.button_text toggle Button names in text
 ph ACCESSIBILITY main controls.button_icons toggle Button icons
 ph ACCESSIBILITY main display.action_prompt toggle Action prompt
@@ -216,6 +217,7 @@ st ACCESSIBILITY main controls.item_hold choice Item ready (L / R)
 st ACCESSIBILITY main display.hd_text toggle HD text
 st ACCESSIBILITY main display.subtitles toggle Subtitles (top screen text)
 st ACCESSIBILITY main display.minimap_hints toggle Minimap hints
+st ACCESSIBILITY main display.vehicle_hints toggle Ship and train hints
 st ACCESSIBILITY main controls.button_text toggle Button names in text
 st ACCESSIBILITY main controls.button_icons toggle Button icons
 st ACCESSIBILITY main display.action_prompt toggle Action prompt

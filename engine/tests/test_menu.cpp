@@ -221,7 +221,7 @@ void old_rows_kept() {
                  "game.language", "game.lid",                                  // Language (restart), the DS lid
                  "display.screen", "display.fullscreen", "display.picture",    // Screen, Fullscreen, Picture
                  "display.hd_text", "display.subtitles",                       // HD text, Top text on touch
-                 "display.minimap", "display.minimap_hints", "display.minimap_edit",  // Minimap (F6), its hints, its edit mode
+                 "display.minimap", "display.minimap_hints", "display.vehicle_hints", "display.minimap_edit",  // Minimap (F6), its hints, its edit mode
                  "display.fps",                                                // FPS counter (and its corner)
                  "graphics.renderer", "graphics.resolution", "graphics.textures", "graphics.fixes",
                  "graphics.frame_rate", "graphics.wide",                       // Renderer .. Widescreen
@@ -345,6 +345,7 @@ void choices() {
     // The minimap's hints: on unless turned off, a choice of their own.
     CHECK(s.minimap_hints && choose_row(kRowMinimapHints, 0, s) == MenuResult::Changed && !s.minimap_hints);
     CHECK(choose_row(kRowMinimapHints, 1, s) == MenuResult::Changed && s.minimap_hints);
+    CHECK(s.vehicle_hints && choose_row(kRowVehicleHints, 0, s) == MenuResult::Changed && !s.vehicle_hints);
 
     // The minimap's edit mode: only with the minimap shown and one screen.
     s.minimap = true, s.layout = Layout::Bottom;
@@ -625,7 +626,7 @@ void carried_rows() {
             for (const MenuRow& r : build_rows(m, MenuTab::Accessibility, MenuPage::Main)) v.push_back(r.id);
             return v;
         };
-        const std::vector<int> text{kRowItemHold, kRowHdText, kRowSubtitles, kRowMinimapHints, kRowButtonText, kRowButtonIcons,
+        const std::vector<int> text{kRowItemHold, kRowHdText, kRowSubtitles, kRowMinimapHints, kRowVehicleHints, kRowButtonText, kRowButtonIcons,
                                     kRowActionPrompt, kRowPromptStyle};
         std::vector<int> ph{kRowAutoPuzzles, kRowFishing, kRowAutoHourglass}, st{kRowAutoBlow, kRowAutoDuet};
         ph.insert(ph.end(), text.begin(), text.end());

@@ -944,6 +944,7 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
     }
     opts.push_back({"HD text", {"Off", "On"}, is_on(get("hd_text", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Accessibility), "Render dialogue in the RocknRoll One font", "hd_text"});
     opts.push_back({"Subtitles", {"Off", "On"}, is_on(get("subtitles", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Accessibility), "Mirror top-screen dialogue on touch screen", "subtitles"});
+    opts.push_back({"Ship and train hints", {"Off", "On"}, is_on(get("vehicle_hints", "1")) ? 1 : 0, {}, Kind::Toggle, int(Category::Accessibility), "Your buttons beside the ship's and the train's controls", "vehicle_hints"});
     opts.push_back({"Button names in text", {"Off", "On"}, is_on(get("button_text", "0")) ? 1 : 0, {}, Kind::Toggle,
                     int(Category::Accessibility), "The game's stylus instructions name your keys and buttons", "button_text"});
     opts.push_back({"Button icons", {"Off", "On"}, is_on(get("button_icons", "1")) ? 1 : 0, {}, Kind::Toggle,
@@ -995,7 +996,7 @@ std::vector<std::pair<std::string, std::string>> defaults_for_category(int categ
                     {"blow_key", "16"}, {"lid_key", "6"}, {"zelda_key", "21"}, {"cursor_key", "0"}, {"cursor_pad", "none"}, {"save_pad", "none"}, {"load_pad", "none"}, {"lid_pad", "none"}, {"shout_pad", "none"}};
         case Category::Accessibility: {
             std::vector<std::pair<std::string, std::string>> defs = {
-                {"hd_text", "0"}, {"subtitles", "0"}, {"button_text", "0"}, {"button_icons", "1"}, {"action_prompt", "0"},
+                {"hd_text", "0"}, {"subtitles", "0"}, {"vehicle_hints", "1"}, {"button_text", "0"}, {"button_icons", "1"}, {"action_prompt", "0"},
                 {"prompt_style", "0"},
             };
             if (game_id.empty() || game_id == "ph") {

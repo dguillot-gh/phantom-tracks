@@ -14,6 +14,7 @@
 #include "rom_art.hpp"
 #include "single_layers.hpp"
 #include "single_screen.hpp"
+#include "vehicle_hints.hpp"
 
 namespace ntr {
 
@@ -201,6 +202,7 @@ struct HintKeys {
     std::string lr;     // L and R (Phantom Hourglass: the temple hall's floor picker; "" on a phone without a
                         // controller: arrows to tap)
     MenuKeys menu;           // (nor these: the Adventure menu's and the quick wheel's, menu_keys.hpp)
+    VehicleHintKeys vehicle; // (nor these: the ship's and the train's, vehicle_hints.hpp)
     bool hide_hold = false;  // `hide` is held, not pressed (a controller's L3: a tap is the map, a hold the minimap)
     bool operator==(const HintKeys&) const = default;
 };

@@ -66,6 +66,7 @@ public final class NativeInput {
 
     /** The hints beside the Single screen's minimap ("Map", "Hide"). */
     public static native void nativeSetMinimapHints(boolean on);
+    public static native void nativeSetVehicleHints(boolean on);
 
     /** The Single screen's two-screen scenes (a boss fight on both screens): one picture from one camera (on), or the
      *  two halves one above the other (off). */

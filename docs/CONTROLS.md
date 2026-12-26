@@ -525,6 +525,11 @@ controller's buttons only while a controller is what you last used, and the keyb
 click. They, the menu's bottom line on PC and phone, and the texts follow the player's own buttons. In Single, Minimap hints (Accessibility, on PC
 and phone) turns off the Map and Hide buttons; their keys, L3 and the minimap itself still work.
 
+**Ship and train hints** (Accessibility, both games, on by default): your own buttons or keys beside the game's controls on the
+ship (Go, Stop, Menu, Jump, Route) and on the train (the lever, the whistle, Route, Menu, and the rail switch while it is
+up), as you have mapped them. Not when you play by touch alone, and never over the minimap or the crosshair. Off or on
+at once in the game's menu; also in the launcher's settings, on PC and phone.
+
 ## The launcher
 
 In the Phantom Tracks suite launcher: arrows or the left stick move, Enter or Space confirms,

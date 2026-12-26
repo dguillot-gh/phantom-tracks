@@ -1056,6 +1056,10 @@ final class LauncherLook {
                 ScopedPrefs.putBoolean(a, registry, settingsScope, "subtitles", v);
                 host.onRefresh();
             });
+            toggleRow(rows, "Ship and train hints", sp.getBoolean("vehicle_hints", true), accent, v -> {
+                ScopedPrefs.putBoolean(a, registry, settingsScope, "vehicle_hints", v);
+                host.onRefresh();
+            });
             toggleRow(rows, "Button names in text", sp.getBoolean("button_text", false), accent, v -> {
                 ScopedPrefs.putBoolean(a, registry, settingsScope, "button_text", v);
                 host.onRefresh();

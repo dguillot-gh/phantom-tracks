@@ -222,6 +222,7 @@ final class ScopedPrefs {
                 putBoolean(ctx, registry, 0, "auto_hourglass", false);
                 putBoolean(ctx, registry, 0, "hd_text", false);
                 putBoolean(ctx, registry, 0, "subtitles", false);
+                putBoolean(ctx, registry, 0, "vehicle_hints", true);
                 putBoolean(ctx, registry, 0, "button_text", false);
                 putBoolean(ctx, registry, 0, "button_icons", true);
                 putBoolean(ctx, registry, 0, "action_prompt", false);
@@ -237,6 +238,7 @@ final class ScopedPrefs {
                 }
                 e.putBoolean("hd_text", sh.getBoolean("hd_text", false));
                 e.putBoolean("subtitles", sh.getBoolean("subtitles", false));
+                e.putBoolean("vehicle_hints", sh.getBoolean("vehicle_hints", true));
                 e.putBoolean("button_text", sh.getBoolean("button_text", false));
                 e.putBoolean("button_icons", sh.getBoolean("button_icons", true));
                 e.putBoolean("action_prompt", sh.getBoolean("action_prompt", false));

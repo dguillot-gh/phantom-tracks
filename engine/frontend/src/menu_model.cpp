@@ -462,6 +462,14 @@ void accessibility_rows(const MenuState& s, std::vector<MenuRow>& out) {
                             "minimap itself still work.",
                             "En Única, los botones Map y Hide junto al minimapa. Desactivado los oculta; sus teclas y el "
                             "propio minimapa siguen funcionando.")));
+    out.push_back(toggle(kRowVehicleHints, "display.vehicle_hints",
+                         tr("Ship and train hints", "Ayudas del barco y el tren"),
+                         s.vehicle_hints,
+                         s.game == MenuGame::PhantomHourglass
+                             ? tr("At sea, your buttons beside the ship's own controls: Go, Stop, Menu, Jump and Route.",
+                                  "En el mar, tus botones junto a los controles del barco: avanzar, parar, menú, salto y ruta.")
+                             : tr("On the train, your buttons beside its own controls: the lever, the whistle, Route, Menu and the rail switch.",
+                                  "En el tren, tus botones junto a sus controles: la palanca, el silbato, la ruta, el menú y el cambio de vía.")));
     if (s.button_text_rules) {
         MenuRow bt = toggle(kRowButtonText, "controls.button_text", tr("Button names in text", "Botones en textos"),
                             s.button_text,
@@ -1219,6 +1227,7 @@ MenuResult choose_row(int id, int c, MenuState& s) {
         case kRowSubtitles: s.subtitles = c == 1; break;
         case kRowMinimap: s.minimap = c == 1; break;
         case kRowMinimapHints: s.minimap_hints = c == 1; break;
+        case kRowVehicleHints: s.vehicle_hints = c == 1; break;
         case kRowLid: return MenuResult::PulseLid;
         case kRowMinimapEdit:
             if (!s.minimap || s.layout == ntr::Layout::Both || s.layout == ntr::Layout::Single ||

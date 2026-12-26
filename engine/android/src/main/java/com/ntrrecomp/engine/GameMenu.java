@@ -1479,6 +1479,10 @@ final class GameMenu {
             prefs.edit().putBoolean("minimap_hints", on).apply();
             NativeInput.nativeSetMinimapHints(on);
         });
+        toggleRow(list, "display.vehicle_hints", null, prefs.getBoolean("vehicle_hints", true), on -> {
+            prefs.edit().putBoolean("vehicle_hints", on).apply();
+            NativeInput.nativeSetVehicleHints(on);
+        });
         if (NativeInput.nativeButtonTextRules())  // (Spirit Tracks: once it has rules, st_dialogue_rules.cpp)
             toggleRow(list, "controls.button_text", null, prefs.getBoolean("button_text", false), on -> {
                 prefs.edit().putBoolean("button_text", on).apply();

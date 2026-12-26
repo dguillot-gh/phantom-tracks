@@ -231,6 +231,7 @@ public class NtrGameActivity extends SDLActivity {
         NativeInput.nativeSetSubtitles(prefs.getBoolean("subtitles", false));
         NativeInput.nativeSetMinimap(prefs.getBoolean("show_map", true));
         NativeInput.nativeSetMinimapHints(prefs.getBoolean("minimap_hints", true));
+        NativeInput.nativeSetVehicleHints(prefs.getBoolean("vehicle_hints", true));
         NativeInput.nativeSetOneCamera(false, prefs.getBoolean("one_camera", false));
         NativeInput.nativeSetOneCamera(true, prefs.getBoolean("single_one_camera", true));
         NativeInput.nativeSetPadPlay(prefs.getBoolean("pad_play", true));
