@@ -213,8 +213,8 @@ static int ph282_sheet(GLuint p, const Config& cfg, int count, GLuint ubo, GLuin
                 const bool drawn = c[3] != 0 || c[2] != 0;
                 if (drawn)
                 {
-                    // what was drawn, for the fit: x and y from the sprite's corner
-                    const double px = x + 0.5, py = y + 0.5, pu = c[0] + 0.5, pv = c[1] + 0.5;
+                    // what was drawn, for the fit: x and y from the sprite's corner, mirroring undone
+                    const double px = !rotated && sp.Flip[0] ? bw - x - 0.5 : x + 0.5, py = !rotated && sp.Flip[1] ? bh - y - 0.5 : y + 0.5, pu = c[0] + 0.5, pv = c[1] + 0.5;
                     sxx += px * px; sxy += px * py; syy += py * py; sx += px; sy += py; s1++;
                     u[0] += px * pu; u[1] += py * pu; u[2] += pu; w[0] += px * pv; w[1] += py * pv; w[2] += pv;
                 }

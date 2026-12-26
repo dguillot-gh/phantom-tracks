@@ -522,33 +522,6 @@ ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "    glDisable(GL_SCISSOR_TEST);\n}\n\n
 
 void GLRenderer2D::DrawSprites(u32 line)
 ]=])
-# DUMP282 (local experiment, not for main)
-ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "    glDisable(GL_SCISSOR_TEST);\n}\n\nvoid GLRenderer2D::DrawSprites(u32 line)\n" [=[
-    glDisable(GL_SCISSOR_TEST);
-    if (const char* d = getenv("PT_DUMP282")) if (yend >= 192 && NumSprites)
-    {
-        static int n[2] = {0, 0};
-        const int u = GPU2D.Num;
-        if (++n[u] % 60 == 0)
-        {
-            const std::string f = std::string(d) + "-" + std::to_string(u) + "-" + std::to_string(n[u]);
-            static u8 px[1024 * 512 * 4];
-            glBindFramebuffer(GL_READ_FRAMEBUFFER, SpriteFB);
-            glPixelStorei(GL_PACK_ALIGNMENT, 4);
-            glReadPixels(0, 0, 1024, 512, GL_RGBA, GL_UNSIGNED_BYTE, px);
-            glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-            if (FILE* o = fopen(f.c_str(), "wb"))
-            {
-                const int h[2] = {NumSprites, FfccWideExtra};
-                fwrite(h, 4, 2, o); fwrite(&SpriteConfig, 1, sizeof(SpriteConfig), o); fwrite(px, 1, sizeof(px), o); fclose(o);
-            }
-        }
-    }
-}
-
-void GLRenderer2D::DrawSprites(u32 line)
-]=])
-ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "#include <assert.h>\n" "#include <assert.h>\n#include <stdlib.h>\n#include <stdio.h>\n#include <string>\n")
 # Issue #282 (Retroid Pocket 5, Adreno 650): the sprite program checks itself at start, and a variant that is right draws
 # the game (gl2d_selfcheck.inc). PT_GL2D_TEST: 0 automatic, 1 the original, 2-8 the variants.
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/gl2d_selfcheck.inc)
