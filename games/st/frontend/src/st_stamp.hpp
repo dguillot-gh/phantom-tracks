@@ -1,5 +1,6 @@
 // The stamp book at a stamp station: a tap on the page being stamped puts the stamp there, once. The pointer starts in the
-// middle of that page, so that A stamps it; the stick may move it first. The book looked at in the Collection has no such page.
+// middle of that page, so that A stamps it; the stick may move it first. An empty page
+// looked at in the Collection reads the same: the pointer starts there too, and the game stamps nothing.
 #pragma once
 
 #include <cstdint>
