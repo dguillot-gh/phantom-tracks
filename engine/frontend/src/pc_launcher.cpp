@@ -562,6 +562,15 @@ std::string Window::fit(const std::string& s, int size, float max_w) const {
     return out + "...";
 }
 
+float Window::text_lines(float x, float y, const std::string& s, int size, uint32_t rgb, float max_w, float line_h,
+                         size_t max_lines) {
+    for (const std::string& line : launcher_ux::wrap_lines(s, max_w, max_lines, [&](const std::string& t) { return text_width(t, size); })) {
+        text(x, y, fit(line, size, max_w), size, rgb);
+        y += line_h;
+    }
+    return y;
+}
+
 // ---- Layout -----------------------------------------------------------------------------------------------------
 
 std::vector<Window::Stop> Window::layout(const View& view) const {
@@ -1395,8 +1404,8 @@ void Window::draw_picker(const View& view, const std::vector<Stop>& stops) {
     } else pc_button(home_details_no_rom(), "Details", kGameLight[sel], false, ui_hot(stops, kUiDetails));
     SDL_SetRenderDrawColor(renderer_, R(kBorder), G(kBorder), B(kBorder), 255);
     SDL_RenderLine(renderer_, 954, 482, 1230, 482);
-    text(954, 496, fit(g.installed ? g.rom_line : "No ROM installed", kNote, 276), kNote, kMuted);
-    if (!g.rom_note.empty()) text(954, 518, fit(g.rom_note, kSmall, 276), kSmall, kWarn);
+    const float under_rom = text_lines(954, 492, g.installed ? g.rom_line : "No ROM installed", kNote, kMuted, 276, 16);
+    if (!g.rom_note.empty()) text_lines(954, under_rom + 5, g.rom_note, kSmall, kWarn, 276, 15);
     if (!g.installed) text(954, 540, "Or drop a .nds ROM anywhere here.", kSmall, kDim);
     // The other game, one click away, its scene whole too.
     const SDL_FRect card{248, 591, 660, 101};
@@ -1472,7 +1481,7 @@ void Window::draw_game_page(const View& view, const std::vector<Stop>& stops) {
     text(700, 552, "ROM", kBody, kMuted);
     if (g.installed) {
         text(776, 552, fit(g.rom_path, kNote, 452), kNote, kGoodS);
-        if (!g.rom_note.empty()) text(776, 576, fit(g.rom_note, kNote, 452), kNote, kBadS);
+        if (!g.rom_note.empty()) text_lines(776, 572, g.rom_note, kSmall, kBadS, 452, 14);
         else if (!g.rom_line.empty()) text(776, 576, fit(g.rom_line, kNote, 452), kNote, kMuted);
     } else {
         text(776, 552, "Not found. Put your own dump at", kBody, kBadS);
@@ -1936,7 +1945,7 @@ void Window::draw_hero(const View& view, const std::vector<Stop>& stops, uint32_
                                  ? ("Last played " + view.resume_time)
                                  : (!view.rom_line.empty() ? view.rom_line : "Drop a .nds ROM here or click Choose ROM");
     text(lx, h_ - 68.0f, fit(foot, kSmall, cw - 410.0f), kSmall, kDim);
-    if (!view.rom_note.empty()) text(lx, h_ - 48.0f, fit(view.rom_note, kSmall, cw - 410.0f), kSmall, kWarn);
+    if (!view.rom_note.empty()) text_lines(lx, h_ - 50.0f, view.rom_note, kSmall, kWarn, cw - 410.0f, 15.0f);
 
     // Bottom-right CTAs
     for (size_t i = 0; i < stops.size(); i++) {
@@ -2411,8 +2420,10 @@ void Window::draw_settings(const View& view, const std::vector<Stop>& stops, uin
     if ((view.suite_settings && category_ == int(Category::Games)) ||
         (!view.suite_settings && category_ == 1)) {
         auto draw_action_row = [&](const char* lbl, const std::string& sub, Action act, const char* btn_txt) {
-            text(card_x + 20.0f, ry + (sub.empty() ? 11.0f : 5.0f), lbl, kBody, kText);
-            if (!sub.empty()) text(card_x + 20.0f, ry + 24.0f, fit(sub, kSmall, ctrl_x - card_x - 32.0f), kSmall, kMuted);
+            // (two lines of it, a long ROM name with its note or a long folder, stand closer)
+            const float sub_w = ctrl_x - card_x - 32.0f, up = text_width(sub, kSmall) > sub_w ? 5.0f : 0.0f;
+            text(card_x + 20.0f, ry + (sub.empty() ? 11.0f : 5.0f - up), lbl, kBody, kText);
+            text_lines(card_x + 20.0f, ry + 24.0f - up, sub, kSmall, kMuted, sub_w, 13.0f);
             for (size_t si = 0; si < stops.size(); si++) {
                 if (stops[si].action != act) continue;
                 const bool hot = int(si) == hover_ || (keys_ && int(si) == focus_);
@@ -2667,10 +2678,11 @@ void Window::draw(const View& view, const std::vector<Stop>& stops, bool present
 
     if (!view.toast.empty()) {
         const float tw = std::min(w_ - kSidebarW - 80.0f, text_width(view.toast, kNote) + 32.0f);
-        const SDL_FRect tr{kSidebarW + (w_ - kSidebarW - tw) * 0.5f, 18.0f, tw, 32.0f};
+        const size_t lines = launcher_ux::wrap_lines(view.toast, tw - 32.0f, 3, [&](const std::string& t) { return text_width(t, kNote); }).size();
+        const SDL_FRect tr{kSidebarW + (w_ - kSidebarW - tw) * 0.5f, 18.0f, tw, 16.0f + 16.0f * float(lines)};
         round_rect(tr, 8, kCardBg, 245);
         round_border(tr, 8, accent, 255);
-        text(tr.x + 16.0f, tr.y + 8.0f, fit(view.toast, kNote, tw - 32.0f), kNote, kText);
+        text_lines(tr.x + 16.0f, tr.y + 8.0f, view.toast, kNote, kText, tw - 32.0f, 16.0f, 3);
     }
     if (edit_option_ >= 0) draw_edit(view);
     draw_splash(view);

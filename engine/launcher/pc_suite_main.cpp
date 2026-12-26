@@ -1222,6 +1222,21 @@ int run_screenshots(ntr::launcher::Window& win, const fs::path& dir) {
     { auto v = make(0); v.update_available = true; v.update_banner = "Update available"; shot(v, 0, "home-update.png"); }
     shot(make(0), 4, "game-ph.png");
     shot(make(1), 4, "game-st.png");
+    // The longest lines: a D-pad patched ROM's note, a long file name, a long message.
+    for (const bool long_name : {false, true}) {
+        auto v = make(0);
+        v.games[0].rom_note = ntr::kDpadPatchedNote;
+        if (long_name) v.games[0].rom_line = "Legend_of_Zelda_The_-_Phantom_Hourglass_(USA)_(En,Fr,Es)_dump_2026.nds, 64 MB";
+        v.rom_note = v.games[0].rom_note, v.rom_line = v.games[0].rom_line;
+        const std::string end = long_name ? "-long.png" : ".png";
+        shot(v, 0, ("note-home" + end).c_str());
+        shot(v, 4, ("note-game" + end).c_str());
+        shot(v, 1, ("note-files" + end).c_str(), -1, false, 5);
+    }
+    { auto v = make(0);
+      v.toast = "This is not a ROM of Phantom Hourglass or Spirit Tracks that can be used here: the file's game code and "
+                "checksum do not match any known release. Choose your own unpatched dump of the USA or Europe game.";
+      shot(v, 1, "message-long.png", -1, false, 5); }
     shot(make(0), 5, "options-ph.png");
     shot(make(1), 5, "options-st.png");
     shot(make(0), 1, "settings-display.png", -1, false, 0);

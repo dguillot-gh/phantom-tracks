@@ -296,6 +296,8 @@ private:
     float text(float x, float y, const std::string& s, int size, uint32_t rgb, int alpha = 255);
     float text_width(const std::string& s, int size) const;
     std::string fit(const std::string& s, int size, float max_w) const;
+    // In lines `line_h` apart, `max_lines` at most (the last cut to fit); returns the y after them.
+    float text_lines(float x, float y, const std::string& s, int size, uint32_t rgb, float max_w, float line_h, size_t max_lines = 2);
     Action activate(View& view, const std::vector<Stop>& stops, int index);
     Action move(View& view, const std::vector<Stop>& stops, int dy, int dx);
     void focus_default(const std::vector<Stop>& stops);
