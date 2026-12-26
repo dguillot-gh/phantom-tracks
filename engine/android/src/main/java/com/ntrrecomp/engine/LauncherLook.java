@@ -1084,6 +1084,10 @@ final class LauncherLook {
                     ScopedPrefs.putBoolean(a, registry, settingsScope, "auto_hourglass", v);
                     host.onRefresh();
                 });
+                toggleRow(rows, "Auto torch map (PH)", sp.getBoolean("auto_torches", MenuRows.AUTO_TORCHES_DEFAULT), accent, v -> {
+                    ScopedPrefs.putBoolean(a, registry, settingsScope, "auto_torches", v);
+                    host.onRefresh();
+                });
                 toggleRow(rows, "Gongoron on buttons (PH)", sp.getBoolean("goron_direct", false), accent, v -> {
                     ScopedPrefs.putBoolean(a, registry, settingsScope, "goron_direct", v);
                     host.onRefresh();

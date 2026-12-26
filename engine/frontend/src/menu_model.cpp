@@ -265,6 +265,12 @@ void game_rows(const MenuState& s, std::vector<MenuRow>& out) {
                                 "the hourglass drawn for you.",
                                 "En los últimos combates, con la esfera espectral lista: LT (un toque breve, con Fijar objetivo), la tecla R o un toque en su icono "
                                 "detienen el tiempo; el reloj de arena se dibuja solo.")));
+        out.push_back(toggle(kRowAutoTorches, "puzzle.auto_torches", tr("Auto torch map", "Mapa de antorchas automático"),
+                             s.auto_torches,
+                             tr("Astrid's basement on the Isle of Ember: with a controller or the keyboard, the map by her door gets its three marks by itself. "
+                                "Off: the pointer comes up on it, and A marks a place.",
+                                "El sótano de Astrid en la Isla del Fuego: con mando o teclado, el mapa junto a su puerta recibe sus tres marcas solo. "
+                                "Desactivado: aparece el puntero y A marca un lugar.")));
         out.push_back(toggle(kRowGoron, "goron.direct", tr("Gongoron on buttons", "Gongoron con botones"), s.goron_direct,
                              tr("Where Gongoron is with you: a tap of LT (R on the keyboard) swaps with him, and B rolls him at an enemy. No tap on his portrait needed.",
                                 "Donde Gongoron te acompaña: un toque de LT (R en el teclado) cambia con él, y B lo hace rodar contra un enemigo. Sin tocar su retrato.")));
@@ -1261,6 +1267,7 @@ MenuResult choose_row(int id, int c, MenuState& s) {
         case kRowSeaCam: s.sea_cam_invert = c == 1; break;
         case kRowFishing: s.fishing_assist = c == 1; break;
         case kRowAutoHourglass: s.auto_hourglass = c == 1; break;
+        case kRowAutoTorches: s.auto_torches = c == 1; break;
         case kRowGoron: s.goron_direct = c == 1; break;
         case kRowFreeSailing:
             if (c == 1 && s.europe) return MenuResult::None;

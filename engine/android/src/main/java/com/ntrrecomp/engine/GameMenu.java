@@ -1100,6 +1100,10 @@ final class GameMenu {
                 prefs.edit().putBoolean("auto_hourglass", on).apply();
                 NativeInput.nativeSetAutoHourglass(on);
             });
+            toggleRow(list, "puzzle.auto_torches", null, prefs.getBoolean("auto_torches", MenuRows.AUTO_TORCHES_DEFAULT), on -> {
+                prefs.edit().putBoolean("auto_torches", on).apply();
+                NativeInput.nativeSetAutoTorches(on);
+            });
             toggleRow(list, "goron.direct", null, prefs.getBoolean("goron_direct", false), on -> {
                 prefs.edit().putBoolean("goron_direct", on).apply();
                 NativeInput.nativeSetGoronDirect(on);

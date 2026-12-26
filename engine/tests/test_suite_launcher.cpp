@@ -129,6 +129,10 @@ static void test_suite_settings() {
     };
     restore_scoped_keys(shared, games, 0, gfx_defs);
     restore_scoped_keys(shared, games, 0, ph_enh_defs);
+    restore_scoped_keys(shared, games, 0, {{"auto_torches", "1"}});  // (on by default)
+    assert(merged_for_game(shared, ph)["auto_torches"] == "1");
+    write_scoped_key(shared, games, 1, "auto_torches", "0");
+    assert(merged_for_game(shared, ph)["auto_torches"] == "0");
     for (const auto& [k, def_v] : gfx_defs) {
         (void)k;
         (void)def_v;
