@@ -35,11 +35,10 @@ static void ph282_source(int v, std::string& vs, std::string& fs)
     for (std::string* s : {&vs, &fs}) s->erase(std::remove(s->begin(), s->end(), '\r'), s->end());  // (made on Windows: CRLF)
     const std::string rot = "uRotscale[uOAM[fSpriteIndex].Rotscale]", is = "uOAM[fSpriteIndex].", in = "flat in int fSpriteIndex;";
     const std::string vout = "flat out int fSpriteIndex;", vset = "    fSpriteIndex = vSpriteIndex;\n", main = "void main()\n{\n";
-    if (v == 0 && ph282_env("PT_GL2D_FAULT") == 1)
-    {
-        ph282_swap(fs, rot, "uRotscale[uOAM[fSpriteIndex].Rotscale & 31]");
-        ph282_swap(fs, is + "Rotscale != -1", is + "Rotscale != -2");
-    }
+    // The fault, as the reporters' pictures show it: every sprite takes the rotated way, and its matrix is read at the
+    // sprite's width times 64 bytes (a sprite's size) instead of its matrix number times 16.
+    const bool fault = v == 0 && ph282_env("PT_GL2D_FAULT") == 1;
+    if (fault) ph282_swap(fs, is + "Rotscale != -1", is + "Rotscale != -2");
     if (v == 1)
     {
         ph282_swap(vs, vout, vout + "\nflat out int fRotscale;\nflat out ivec4 fRotMatrix;");
@@ -92,10 +91,10 @@ static void ph282_source(int v, std::string& vs, std::string& fs)
         for (int i = 0; i < (v == 6 ? 8 : 9); i++) ph282_swap(fs, is + f[i][0], f[i][1]);
         ph282_swap(fs, in, in + "\nflat in ivec4 fO0;\nflat in ivec4 fO1;\nflat in ivec4 fO2;\nflat in ivec4 fRotMatrix;");
     }
-    if (v == 7)
+    if (v == 7 || fault)
     {
         // the buffer as plain ivec4s: 0 the mask, 1-32 the matrices, then four a sprite
-        ph282_swap(fs, rot, "uRaw[1 + uRaw[36 + fSpriteIndex * 4].y]");
+        ph282_swap(fs, rot, fault ? "uRaw[1 + uRaw[34 + fSpriteIndex * 4].x * 4]" : "uRaw[1 + uRaw[36 + fSpriteIndex * 4].y]");
         const char* const f[9][2] = {{"Size", "uRaw[34 + fSpriteIndex * 4].xy"}, {"OBJMode", "uRaw[35 + fSpriteIndex * 4].x"},
             {"Type", "uRaw[35 + fSpriteIndex * 4].y"}, {"PalOffset", "uRaw[35 + fSpriteIndex * 4].z"},
             {"TileOffset", "uRaw[35 + fSpriteIndex * 4].w"}, {"TileStride", "uRaw[36 + fSpriteIndex * 4].x"},
@@ -249,13 +248,18 @@ static int ph282_sheet(GLuint p, const Config& cfg, int count, GLuint ubo, GLuin
                     m[1][0] * 256, m[1][1] * 256, m[0][2], m[1][2], s1);
                 why += t;
                 double best = 1e9; int bi = -1;
-                for (int k = 0; k < 32; k++)
+                for (int k = 0; k < 32 + 128 * 4; k++)  // (the matrices, then the sprites, four rows each)
                 {
-                    const s32* q = cfg.uRotscale[k];
+                    const s32* q = cfg.uRotscale[0] + k * 4;
                     const double dd = std::fabs(q[0] - m[0][0] * 256) + std::fabs(q[1] - m[0][1] * 256) + std::fabs(q[2] - m[1][0] * 256) + std::fabs(q[3] - m[1][1] * 256);
                     if (dd < best) best = dd, bi = k;
                 }
-                snprintf(t, sizeof(t), "; nearest is matrix %d (off by %.0f)", bi, best);
+                if (bi < 32) snprintf(t, sizeof(t), "; nearest is matrix %d (off by %.0f)", bi, best);
+                else snprintf(t, sizeof(t), "; nearest is row %d of sprite %d (off by %.0f)", bi & 3, (bi - 32) / 4, best);
+                why += t;
+                const s32* q = cfg.uRotscale[0] + sp.Size[0] * 16;
+                const double dw = std::fabs(q[0] - m[0][0] * 256) + std::fabs(q[1] - m[0][1] * 256) + std::fabs(q[2] - m[1][0] * 256) + std::fabs(q[3] - m[1][1] * 256);
+                snprintf(t, sizeof(t), "; the entry at width x 64 bytes is off by %.0f", dw);
                 why += t;
             }
         }
