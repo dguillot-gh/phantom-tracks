@@ -278,7 +278,7 @@ public final class DsPad extends View {
 
     void setGroup(String group, boolean on) {
         prefs.edit().putBoolean("show_" + group, on).apply();
-        if (group.equals("map")) NativeInput.nativeSetMinimap(on);  // (Single and Auto: the game draws its own)
+        if (group.equals("map")) NativeInput.nativeSetMinimap(on);  // (Single: the game draws its own)
         // A switched-off Lid or Top button must not leave the DS closed or the top screen up.
         if (!on && group.equals("lid") && lidClosed) {
             lidClosed = false;

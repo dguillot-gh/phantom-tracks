@@ -56,7 +56,7 @@ public final class NativeInput {
     /** Top text on touch: with only the touch screen shown, the top screen's dialogue as subtitles on it. */
     public static native void nativeSetSubtitles(boolean on);
 
-    /** The minimap on / off, for the one the game draws itself (Single, Auto); the corner one is nativeSetMap's. */
+    /** The minimap on / off, for the one the game draws itself (Single); the corner one is nativeSetMap's. */
     public static native void nativeSetMinimap(boolean on);
 
     /** The minimap was switched in the picture (a finger on "Hide" or "Show"): 0 off, 1 on, -1 nothing new. */
