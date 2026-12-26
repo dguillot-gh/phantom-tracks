@@ -50,6 +50,7 @@ struct Chunk {
     uint64_t key = 0;
     uint64_t shape = 0;  // the key without the textures and palettes: the same object with another texture
     uint64_t model = 0;  // its vertices
+    uint64_t look = 0;   // its vertices and what they are drawn with, whatever the commands before them
     size_t first = 0, entries = 0;
     size_t head = 0;  // up to its last vertex (0: it has none); what follows sets up the next thing and is not in the key
     // Spatial summary of matrix commands in this chunk (in 1.19.12 fixed point), used by align() to tell repeated

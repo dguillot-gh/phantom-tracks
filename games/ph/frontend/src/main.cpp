@@ -2974,15 +2974,17 @@ public:
 
 private:
     // Niko's picture story (the opening, course demo_op, ph_warp.cpp): shown as a story view when one screen is shown
-    // (layout.hpp, compute_story_views). Not while the top screen has a text box (a talk box is a panel of its own, not
-    // the narration on black): text_boxes reads the game's OBJ text (ph_text.hpp), the USA release only, so on the
-    // Europe release the whole course is the story view. Ported from LinkFarore's PH-PC-Recomp (single.c, ph_story).
+    // (layout.hpp, compute_story_views), from the first picture to the last. The scene on the ship after it, on the same
+    // course, is a cutscene as any other: the game has its black bars on from there (bit 1 of the cutscene handler).
+    // (The words on the top screen cannot tell the two apart: the narration is a text box to text_boxes, on every
+    // release it reads, and the view would leave as the words come.) Ported from LinkFarore's PH-PC-Recomp (single.c,
+    // ph_story).
     static constexpr int kCourseDemoOp = 52;
     bool story_now() const {
         if (ph::warp::current_course() != kCourseDemoOp) return false;
-        std::vector<ph::TextBox> boxes;
-        ph::text_boxes(0, boxes);
-        return boxes.empty();
+        if (ntr::second::active() && ntr::second::layer() == 0) return false;  // (the words are on the other display)
+        const uint32_t handler = cutscene_handler();
+        return handler && (rt_->peek32(handler) & 3) == 1;
     }
     // Autosave (autosave.hpp): counts the time played, and takes a state when one is due.
     void autosave_step(const ntr::Frame& frame) {
@@ -3323,7 +3325,8 @@ private:
         const int set_extra = vs.wide_extra;
         if ((boss_cam_extra_ > 0 || single_width_) && view.gpu) vs.wide_extra = boss_cam_extra_;
         if ((fishing_wide_ || range_cam_) && view.gpu) vs.hud_edges = vs.hud_sides = true;
-        ph::set_wide_extra(fishing_wide_ || (view.layout == Layout::Single && view.wide) ? vs.wide_extra : set_extra);
+        if (narrow_scene_) vs.wide_extra = 0, vs.hud_edges = vs.hud_sides = false;
+        ph::set_wide_extra(fishing_wide_ || (view.layout == Layout::Single && view.wide) || narrow_scene_ ? vs.wide_extra : set_extra);
         rt_->set_video(vs);
     }
 
@@ -3388,6 +3391,8 @@ private:
             }
         }
         if (clock_live_ && view.clock != clock_chosen_) rt_->set_clock(clock_chosen_ = view.clock), set_game_clock();
+        if (const bool narrow = in_dream(); narrow != narrow_scene_)
+            narrow_scene_ = narrow, video_dirty = true;
         if (video_dirty) {
             set_scene_video(view);
             video_asked_ = frames_;
@@ -3574,6 +3579,8 @@ private:
             const int sl = d.second_layer;
             gl_->begin(second_w, second_h);
             gl_->screen(frame, sl, d.second, view.smooth, extra > 0, layer_held(sl));
+            if (sl == 1 && layer_wide(1) && dual_3d_ && ph::warp::current_course() == ph::minigames::kCourseSalvage)
+                gl_->continue_sides(frame, 1, d.second, layer_held(1), ph::minigames::kSeaHalf, ph::minigames::kDeepSea);
             const bool hud_here = extra > 0 && frame.wide_layer == sl;
             gl_->draw_hd_text(sl, d.second, layer_wide(sl) ? extra : 0, hud_here ? frame_hud.data() : nullptr,
                               hud_here ? frame_hud_count : 0);
@@ -3958,7 +3965,9 @@ private:
         }
         if (v.bottom_shown && !story && !(single && single_.touch_unseen) && !far_drawn) {
             if (!(single && single_.custom)) gl_->screen(frame, 1, v.bottom, view.smooth, extra > 0, layer_held(1));
-            if (single && extra > 0 && single_.scene == ntr::SingleScene::Catch && ph::warp::current_course() == ph::minigames::kCourseSalvage)
+            // (the salvage dive: its sea ends within the wide picture. In every layout, not Single's view of it alone)
+            if (extra > 0 && (single ? single_.scene == ntr::SingleScene::Catch : layer_wide(1)) && dual_3d_ &&
+                ph::warp::current_course() == ph::minigames::kCourseSalvage)
                 gl_->continue_sides(frame, 1, v.bottom, layer_held(1), ph::minigames::kSeaHalf, ph::minigames::kDeepSea);
             const ntr::HudMove* const hud_moves = text_extra > 0 ? touch_moves : nullptr;
             const int hud_move_count = text_extra > 0 ? touch_move_count : 0;
@@ -4617,6 +4626,7 @@ private:
     ntr::TitleEase title_ease_{ntr::SeamView{1.35f, 0.0f, 1}, ntr::SeamView{2.0f, 1.0f, 1}};  // the opening's view to the title's
     ntr::SeamFit seam_fit_;           // ...its framing, fitted to the scene
     ntr::SceneWidth scene_width_;     // Single: the width its scene is drawn at
+    bool narrow_scene_ = false;       // (4:3 with Widescreen on: ph_minigames.hpp's kCourseDream)
     bool single_width_ = false;       // (boss_cam_extra_ is Single's, 0 too)
     int boss_cam_extra_ = 0;         // (exact wide_extra requested for OneCamera's or fishing's window aspect ratio)
     int one_cam_why_ = 0;             // (the one camera's log: what it was last decided from)
@@ -4884,11 +4894,24 @@ private:
     // selector's (choice_select.hpp: A turns a page, Up / Down and A pick an answer). Data only: the same on a patched
     // ROM.
     bool in_cutscene() const {
+        const uint32_t handler = cutscene_handler();
+        return handler && (rt_->peek32(handler) & 1);
+    }
+    uint32_t cutscene_handler() const {  // 0: none (not in the game yet: the title, the file select)
         const auto ram = [](uint32_t a) { return a >= 0x02000000 && a < 0x02400000; };
         const uint32_t adv = rt_->peek32(0x027E0F74);  // gAdventureFlags
-        if (!ram(adv)) return false;                     // (not in the game yet: the title, the file select)
+        if (!ram(adv)) return 0;
         const uint32_t handler = rt_->peek32(adv + 0x40);  // mCutsceneHandler
-        return ram(handler) && (rt_->peek32(handler) & 1);
+        return ram(handler) ? handler : 0;
+    }
+    // Tetra's call for help (ph_minigames.hpp, kDream...).
+    bool in_dream() const {
+        if (!in_cutscene() || ph::warp::current_course() != ph::minigames::kCourseDream ||
+            ph::warp::current_map() != ph::minigames::kMapDream)
+            return false;
+        const uint32_t handler = cutscene_handler(), scene = rt_->peek32(handler + 0xEC);
+        return rt_->peek32(handler + 0x24) >> 16 == ph::minigames::kSceneDream &&
+               (scene == ph::minigames::kDreamNewGame || scene == ph::minigames::kDreamLoaded);
     }
     bool last_blow_ = false;        // (the debug log's blow on / off)
     bool last_shout_ = false;

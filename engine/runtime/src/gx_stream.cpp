@@ -243,6 +243,10 @@ void Streams::replay(const Scene& scene, const std::vector<Entry>& entries, cons
     g_.CmdPIPE.Clear();
     g_.CmdStallQueue.Clear();
     g_.ExecParamCount = 0;
+    std::copy_n(melonDS::FfccIris, 2, real_iris_);
+    int building[3];
+    std::copy_n(melonDS::FfccIrisNow, 3, building);
+    melonDS::FfccIrisNow[0] = 1, melonDS::FfccIrisNow[1] = melonDS::FfccIrisNow[2] = 0;
     melonDS::FfccGxReplaying = true;
     for (const Entry& e : entries) {
         CmdEntry c{};
@@ -253,6 +257,7 @@ void Streams::replay(const Scene& scene, const std::vector<Entry>& entries, cons
     }
     g_.VBlank();
     melonDS::FfccGxReplaying = false;
+    std::copy_n(building, 3, melonDS::FfccIrisNow);
     const std::array<melonDS::Polygon*, 2048> list = g_.RenderPolygonRAM;
     const uint32_t count = g_.RenderNumPolygons;
 
@@ -265,6 +270,7 @@ void Streams::replay(const Scene& scene, const std::vector<Entry>& entries, cons
 }
 
 void Streams::restore_real() {
+    std::copy_n(real_iris_, 2, melonDS::FfccIris);
     std::copy(real_vertices_.begin(), real_vertices_.end(), &g_.VertexRAM[real_bank_ ? 6144 : 0]);
     std::copy(real_polygons_.begin(), real_polygons_.end(), &g_.PolygonRAM[real_bank_ ? 2048 : 0]);
     std::copy(build_vertices_.begin(), build_vertices_.end(), &g_.VertexRAM[build_bank_ ? 6144 : 0]);

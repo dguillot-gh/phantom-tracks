@@ -70,6 +70,7 @@ uniform float uFade;
 uniform vec2 uView;  // (the vertex shader's: window size, for uMode 6's gl_FragCoord flip)
 // uMode 8's backdrop, a on the left and b on the right: as it is, as the floor's haze darkens it, or with a fish's white
 // jet over it.
+vec3 bluer(vec3 a, vec3 b) { return b.b > a.b + 0.02 && b.r < 0.75 * b.b ? b : a; }
 bool is_backdrop(vec3 c, vec3 a, vec3 b) {
     float ka = dot(c, a) / max(dot(a, a), 0.0001), kb = dot(c, b) / max(dot(b, b), 0.0001);
     vec3 w = vec3(1.0) - a;
@@ -83,6 +84,23 @@ bool bare_column(float x, vec3 a, vec3 b) {
     int n = 0;
     for (int i = 0; i < 5; i++) n += is_backdrop(texture(uTex, vec3(x, 0.3 + 0.12 * float(i), uLayer)).rgb, a, b) ? 1 : 0;
     return n >= 3;
+}
+
+// (as the dive begins, with the sea's surface at the top: the scene's own wall hides the surface's lower part, the bare
+// sides do not. So where the edge is the wall's dark blue from this height down, the surface beyond it goes as well; not
+// the HUD's top left corner, nor anything that is not the sea's colours)
+bool below_surface(vec3 c, float out_by, bool left, vec3 a, vec3 b) {
+    if (out_by <= 0.0 || vUV.y > 0.4 || (left && vUV.y < 17.0 * uRect.z) || c.r > c.g + 0.04) return false;
+    if (is_backdrop(texture(uTex, vec3(left ? 0.5 * uRect.y : 1.0 - 0.5 * uRect.y, 0.5 * uRect.z, uLayer)).rgb, a, b)) return false;
+    for (int i = 0; i < 8; i++) {
+        float y = vUV.y + float(i) * 2.5 * uRect.z;
+        for (int k = 0; k < 3; k++) {
+            float x = uRect.x + (3.0 + 5.0 * float(k)) * uRect.y;
+            vec3 w = texture(uTex, vec3(left ? x : 1.0 - x, y, uLayer)).rgb;
+            if (max(w.r, w.g) > 0.16) return false;
+        }
+    }
+    return true;
 }
 
 void main() {
@@ -123,8 +141,15 @@ void main() {
         float out_by = uRect.x - (left ? vUV.x : 1.0 - vUV.x);  // (how far beyond the edge)
         // The backdrop: the outermost pixels near the top, on either side (something may be passing one of them; the sea's
         // floor comes up to a quarter of the way down).
+        // As the dive begins it is the other way round: the sea's surface is at the top, the backdrop from there down. So
+        // the bluest of a few heights (the backdrop is a light blue; the sea is dark, a jet white).
         vec3 a = texture(uTex, vec3(0.5 * uRect.y, 0.5 * uRect.z, uLayer)).rgb;
         vec3 b = texture(uTex, vec3(1.0 - 0.5 * uRect.y, 0.1, uLayer)).rgb;
+        for (int i = 1; i <= 4; i++) {
+            float v = 0.2 * float(i);
+            a = bluer(a, texture(uTex, vec3(0.5 * uRect.y, v, uLayer)).rgb);
+            b = bluer(b, texture(uTex, vec3(1.0 - 0.5 * uRect.y, v, uLayer)).rgb);
+        }
         // (a mine's blow shakes the scene sideways, and for a moment the backdrop shows within its edge as well: a column
         // of it, or the one its smoothing mixes with it)
         float outward = left ? -uRect.y : uRect.y;
@@ -141,7 +166,7 @@ void main() {
         vec3 d = a - e;
         float t = clamp(dot(c - e, d) / max(dot(d, d), 0.0001), 0.0, 1.0);
         vec3 mixed = e + d * t;
-        bool bare = is_backdrop(c, a, b);
+        bool bare = is_backdrop(c, a, b) || below_surface(c, out_by, left, a, b);
         // (shaken the other way, the scene's own edge comes further out: its last column, with only the backdrop beyond)
         bool last = out_by < 7.0 * uRect.y && bare_column(vUV.x + outward, a, b) && !bare_column(vUV.x - outward, a, b);
         if (!bare && out_by >= 3.0 * uRect.y && !last) discard;
