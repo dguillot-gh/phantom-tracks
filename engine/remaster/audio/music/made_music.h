@@ -54,7 +54,7 @@ private:
     std::condition_variable room_;
     std::vector<Job> jobs_;
     uint64_t wanted_ = 0;
-    int64_t under_way_ = 0;  // seconds of music being made now (each takes 1.4 MB of memory)
+    int64_t under_way_ = 0;  // seconds of music being made now (each takes 1.1 MB of memory)
     int64_t shown_ = 0;     // when the folder was last read, in seconds
     Progress progress_;
     std::shared_ptr<const MusicPack> ready_;

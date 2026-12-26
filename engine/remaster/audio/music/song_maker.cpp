@@ -252,8 +252,8 @@ public:
     void around(Stereo& dry, const Stereo& wet, const std::atomic<bool>* stop) const {
         const size_t length = dry[0].size();
         const uint32_t n = fft_.size();
-        Stereo out{std::vector<float>(length), std::vector<float>(length)};
         std::vector<Complex> d(n), w(n), sum(n);
+        std::vector<Complex> open(n);  // from at - pad_ on: what later pieces still add to
         for (size_t at = 0; at < length && !(stop && *stop); at += piece_) {
             const size_t count = std::min<size_t>(piece_, length - at);
             std::fill(d.begin(), d.end(), Complex()), std::fill(w.begin(), w.end(), Complex());
@@ -268,12 +268,16 @@ public:
                 sum[i] = (d[i] + left * room_[0][i] + right * room_[1][i]) * colour_[i];
             }
             fft_.run(sum, true);
-            for (uint32_t i = 0; i < n; i++) {
+            for (uint32_t i = 0; i < n; i++) open[i] += sum[i];
+            // (the next piece begins to add at at + piece_ - pad_, and reads from at + piece_ on)
+            const uint32_t over = at + piece_ < length ? piece_ : n;
+            for (uint32_t i = 0; i < over; i++) {
                 const int64_t to = int64_t(at) + i - pad_;
-                if (to >= 0 && to < int64_t(length)) out[0][size_t(to)] += sum[i].real(), out[1][size_t(to)] += sum[i].imag();
+                if (to >= 0 && to < int64_t(length)) dry[0][size_t(to)] = open[i].real(), dry[1][size_t(to)] = open[i].imag();
             }
+            std::copy(open.begin() + std::ptrdiff_t(over), open.end(), open.begin());
+            std::fill(open.end() - std::ptrdiff_t(over), open.end(), Complex());
         }
-        dry = std::move(out);
     }
 
 private:

@@ -19,7 +19,12 @@
 namespace pt::remaster::audio {
 namespace {
 
-constexpr int64_t kMostAtOnce = 200;                 // seconds of music being made: 280 MB of memory
+// Seconds of music being made at once, at 1.1 MB of memory each (a longer song is made alone).
+#ifdef __ANDROID__
+constexpr int64_t kMostAtOnce = 90;
+#else
+constexpr int64_t kMostAtOnce = 200;
+#endif
 constexpr uint64_t kLeaveFree = 500ull << 20;        // bytes of the disk
 constexpr uint64_t kBytesPerSecond = 48200;          // of a finished song
 
