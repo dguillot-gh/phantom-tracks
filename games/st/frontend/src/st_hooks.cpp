@@ -366,6 +366,10 @@ bool game_mode_title(const std::function<uint32_t(uint32_t)>& peek32) {
     return mode >= 0x02000000u && mode < 0x02400000u && peek32(mode) == M->vt_title;
 }
 
+int title_clock(const std::function<uint32_t(uint32_t)>& peek32) {
+    return game_mode_title(peek32) ? int(peek32(peek32(M->game) + 0x31Cu)) : -1;
+}
+
 bool game_mode_file_select(const std::function<uint32_t(uint32_t)>& peek32) {
     const uint32_t mode = peek32(M->game);
     return mode >= 0x02000000u && mode < 0x02400000u && peek32(mode) == M->vt_file_select;

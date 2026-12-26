@@ -89,6 +89,15 @@ extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetSubtitles)(J
     ntr::pad::subtitles.store(on != JNI_FALSE ? 1 : 0);
 }
 
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetMinimap)(JNIEnv*, jclass, jboolean on) {
+    ntr::pad::minimap_told.store(-1);  // (the newer word)
+    ntr::pad::minimap.store(on != JNI_FALSE ? 1 : 0);
+}
+
+extern "C" JNIEXPORT jint JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeTakeMinimap)(JNIEnv*, jclass) {
+    return jint(ntr::pad::minimap_told.exchange(-1));
+}
+
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetMinimapHints)(JNIEnv*, jclass, jboolean on) {
     ntr::pad::minimap_hints.store(on != JNI_FALSE ? 1 : 0);
 }
