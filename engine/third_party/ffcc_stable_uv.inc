@@ -8,8 +8,10 @@
     // the bilinear patch in 3D, and in texture space): each small quad is nearly affine, so every rasteriser agrees,
     // and the texture stays on the surface.
     // Polygon RAM is finite (2048 polygons, 6144 vertices) and a scene that runs out of it loses its last polygons (usually
-    // the characters), so the cuts are budgeted: what the cuts of this scene have added so far, plus what the previous scene
-    // (the game draws the same scene again and again) used without them, must leave a margin.
+    // the characters), so the cuts are budgeted: what the cuts of this scene have added so far, plus what the scenes before
+    // (the game draws the same scene again and again) used without them, must leave a margin. The fuller of the last two:
+    // two-screen 3D draws one screen's scene, then the other's (Spirit Tracks' Tower stairwell lost its landing and its
+    // railings on the touch screen to a budget made from the top screen's few polygons).
     int& added_p = FfccGxReplaying ? ffcc_replay_added_p : ffcc_added_p;
     int& added_v = FfccGxReplaying ? ffcc_replay_added_v : ffcc_added_v;
     if (!ffcc_subdividing)
@@ -18,8 +20,11 @@
         {
             if (!FfccGxReplaying && ffcc_last_p > ffcc_added_p && ffcc_last_v > ffcc_added_v)
             {
-                ffcc_base_p = ffcc_last_p - ffcc_added_p;
-                ffcc_base_v = ffcc_last_v - ffcc_added_v;
+                const int own_p = ffcc_last_p - ffcc_added_p, own_v = ffcc_last_v - ffcc_added_v;
+                ffcc_base_p = std::max(own_p, ffcc_before_p);
+                ffcc_base_v = std::max(own_v, ffcc_before_v);
+                ffcc_before_p = own_p;
+                ffcc_before_v = own_v;
             }
             added_p = added_v = 0;
             if (!FfccGxReplaying) ffcc_last_p = ffcc_last_v = 0;
