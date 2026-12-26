@@ -171,6 +171,21 @@ static void test_screen() {
     CHECK(screen_of(loaded, kOverlaySlots) == Screen::Other);
 }
 
+// A tap plays its whole note; a hold lasts as long as it is held; the next note takes over at once.
+static void test_note_tap() {
+    CHECK(NoteTap::kTap * 6 < 64);  // (the longest duet phrase, tapped)
+    NoteTap n;
+    CHECK(n.step(-1) == -1);
+    CHECK(n.step(2) == 2);  // one frame's tap...
+    for (int i = 1; i < NoteTap::kTap; i++) CHECK(n.step(-1) == 2);  // ...is kept
+    CHECK(n.step(-1) == -1 && n.step(-1) == -1);
+    for (int i = 0; i < 40; i++) CHECK(n.step(3) == 3);  // held: no longer than that
+    CHECK(n.step(-1) == -1);
+    CHECK(n.step(4) == 4 && n.step(5) == 5 && n.step(-1) == 5);  // (a quick run of notes)
+    n.reset();
+    CHECK(n.step(-1) == -1);
+}
+
 static void test_flute() {
     Flute fl;
     Pointer::Touch t = fl.step(0, 0);
@@ -257,6 +272,7 @@ int main() {
     test_pointer_visible();
     test_screen();
     test_flute();
+    test_note_tap();
     if (failures) {
         std::fprintf(stderr, "actions: %d check(s) failed\n", failures);
         return 1;

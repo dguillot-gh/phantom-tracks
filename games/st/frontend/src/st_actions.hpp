@@ -92,6 +92,28 @@ private:
     int song_pause_frames_ = 0;
 };
 
+// A tap on a blow button or a pipe plays its whole note. The game counts a note only once it has heard some frames of
+// blowing with the pipe under the mouthpiece, so a tap let go sooner was lost: a Lokomo duet played in time failed. A
+// press is kept for kTap frames; held longer, it is as long as it is held. No longer than this: a
+// phrase blown for 64 frames or more is failed (ov063 0x0215E968), and the longest has six notes. (The fault and the cure: ST-PC-Recomp 0.9.8.)
+class NoteTap {
+public:
+    static constexpr int kTap = 10;
+
+    // `now`: what is pressed this frame (a pipe 0..5, or 0 for a button that only blows; -1 none). What is played.
+    int step(int now) {
+        if (now >= 0 && now != last_) note_ = now, left_ = kTap;
+        last_ = now;
+        if (left_ > 0) left_--;
+        else note_ = -1;
+        return now >= 0 ? now : note_;
+    }
+    void reset() { *this = NoteTap{}; }
+
+private:
+    int last_ = -1, note_ = -1, left_ = 0;
+};
+
 // A game built from a patched ROM where Button actions take over from the patch's own code (the ROM's SHA-1, lower-case
 // hex): at each place its patch changes, st_pad.cpp runs the clean code instead while they are on. d0k3's D-pad patch
 // v0.9c on the USA dump, and its D-pad + QoL version (the same ARM9; the QoL part is in the ARM7, ST-PORT.md). The
