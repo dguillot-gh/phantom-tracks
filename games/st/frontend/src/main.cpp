@@ -1408,7 +1408,7 @@ public:
         if (dialogue != last_dialogue_ && st::pad_debug())
             std::fprintf(stderr, "pad: dialogue %s (frame %llu)\n", dialogue ? "on" : "off", (unsigned long long)f);
         last_dialogue_ = dialogue;
-        const bool words_up = st::menus::words_up(dialogue, touch_mode);
+        const bool words_up = st::menus::words_up(dialogue, touch_mode) || train_destroyed();
         // The game's own menu bar, open and at rest (st_menus.hpp): the game waits under it, on land and on the train.
         ntr::MenuMatch bar;
         bool bar_opening = false;
@@ -3146,8 +3146,9 @@ private:
         const int set_extra = vs.wide_extra;
         if ((boss_cam_extra_ > 0 || single_width_) && view.gpu) vs.wide_extra = boss_cam_extra_;
         if (joined_wide_ && view.gpu) vs.hud_edges = vs.hud_sides = true;
-        // (Single's file select draws the list's own 256 pixels: its back arrow, moved to a wide edge, would be cut off)
-        if (file_select_) vs.hud_edges = vs.hud_sides = false;
+        // (Single's file select and menu pages draw the DS's own 256 pixels: the back arrow, the Letters page's title and
+        // mailbox, moved to a wide edge, would be cut off)
+        if (plain_page_) vs.hud_edges = vs.hud_sides = false;
         st::set_wide_extra(joined_wide_ ? vs.wide_extra : set_extra);
         rt_->set_video(vs);
     }
@@ -3244,14 +3245,16 @@ private:
 
         int w = 0, h = 0;
         SDL_GetWindowSizeInPixels(window_, &w, &h);
-        s_.wide_extra = extra;
+        // (touches and the pointer: none on a board drawn as the DS's 256 across)
+        const int touch_extra = s_.single_now.load() && ntr::plain_screens(single_scene_) ? 0 : extra;
+        s_.wide_extra = touch_extra;
         s_.wide_layer = dual_3d_ ? 2 : frame.wide_layer;
         std::array<ntr::HudMove, 32> frame_hud{};
         int frame_hud_count = 0;
         {
             std::lock_guard<std::mutex> lock(s_.hud_mutex);
             touch_hud_.frame(dual_3d_, frame.wide_layer, extra, frame.hud_move, frame.hud_moves);
-            s_.hud = touch_hud_.moves, s_.hud_count = touch_hud_.count;
+            s_.hud = touch_hud_.moves, s_.hud_count = touch_extra ? touch_hud_.count : 0;
             frame_hud_count = extra ? std::clamp(int(frame.hud_moves), 0, int(frame_hud.size())) : 0;
             for (int i = 0; i < frame_hud_count; i++) {
                 const auto& m = frame.hud_move[i];
@@ -3309,12 +3312,13 @@ private:
                                        : single_width ? scene_width_.frame(single_scene_, w, h, view.wide)
                                                       : 0;
             const bool want_joined = joined && want_cam_extra > 0;
-            const bool file_select = view.layout == Layout::Single &&
-                                     st::game_mode_file_select([this](uint32_t a) { return rt_->peek32(a); });
+            const bool plain_page = view.layout == Layout::Single &&
+                                    (single_scene_ == ntr::SingleScene::Board ||
+                                     st::game_mode_file_select([this](uint32_t a) { return rt_->peek32(a); }));
             if (want_cam_extra != boss_cam_extra_ || want_joined != joined_wide_ || single_width != single_width_ ||
-                file_select != file_select_) {
+                plain_page != plain_page_) {
                 boss_cam_extra_ = want_cam_extra, joined_wide_ = want_joined, single_width_ = single_width;
-                file_select_ = file_select;
+                plain_page_ = plain_page;
                 set_scene_video(view);
                 video_asked_ = frames_;
             }
@@ -3485,7 +3489,10 @@ private:
         const bool far_view = single && dual_3d_ && frame.gl_texture && ntr::single_fixed_view(single_.scene, fixed);
         if (far_view) {
             // (the logo is up: eased to the screens' own centre, further off - sky above it, the prompt over the grass)
-            if (count_game_frame) title_ease_.frame(single_.scene == ntr::SingleScene::Title);
+            // (begun a moment before the logo, by the title's clock: it fades in high up, past the opening view's top)
+            if (count_game_frame)
+                title_ease_.frame(single_.scene == ntr::SingleScene::Title ||
+                                  st::title_logo_soon(st::title_clock([this](uint32_t a) { return rt_->peek32(a); })));
             fixed = title_ease_.view(ntr::cover_title(single_, float(w), float(h)));
             v = single_.views;
             static const char* const title_test = std::getenv("PT_TITLE_VIEW");  // ("s,cy,k": another framing, a test)
@@ -3555,24 +3562,27 @@ private:
         }
         // (Single's one camera: the touch screen's 2D is over the whole window, OneCameraHud, and what goes on it too)
         const ntr::Rect& flat = single_seam_ ? single_.hud : v.bottom;
+        const int text_extra = single && ntr::plain_screens(single_.scene) ? 0 : extra;
         const float ui = std::max(1.0f, SDL_GetWindowDisplayScale(window_));
         if (v.top_shown && !single_seam_ && !far_drawn) {
             if (panes) gl_->framed_screen(frame, 0, v.top, float(h), 1.0f, extra > 0 && !map_pane, layer_held(0));
             else if (!(single && single_.custom)) gl_->screen(frame, 0, v.top, view.smooth, extra > 0, layer_held(0));
-            const bool hud_top = extra > 0 && frame.wide_layer == 0;
-            gl_->draw_hd_text(0, v.top, layer_wide(0) && !map_pane ? extra : 0, hud_top ? frame_hud.data() : nullptr,
+            const bool hud_top = text_extra > 0 && frame.wide_layer == 0;
+            gl_->draw_hd_text(0, v.top, layer_wide(0) && !map_pane ? text_extra : 0, hud_top ? frame_hud.data() : nullptr,
                               hud_top ? frame_hud_count : 0);
         }
         if (v.bottom_shown && !(single && single_.touch_unseen) && !far_drawn) {
             if (!(single && single_.custom))
                 gl_->screen(frame, 1, v.bottom, view.smooth, extra > 0, layer_held(1),
                             flute_single ? ntr::kFluteCropV0 : 0.0f, 1.0f);
+            const ntr::HudMove* const hud_moves = text_extra > 0 ? touch_moves : nullptr;
+            const int hud_move_count = text_extra > 0 ? touch_move_count : 0;
             if (!flute_single) {
-                gl_->draw_hd_text(1, flat, layer_wide(1) ? extra : 0, touch_moves, touch_move_count);
+                gl_->draw_hd_text(1, flat, layer_wide(1) ? text_extra : 0, hud_moves, hud_move_count);
             } else {  // (the flute's view shows the screen's lower part: its text placed on the whole screen, clipped)
                 const float px = v.bottom.h / float(192 - ntr::kFluteCropY);  // (one DS line, in pixels)
                 const ntr::Rect whole{v.bottom.x, v.bottom.y - float(ntr::kFluteCropY) * px, v.bottom.w, 192.0f * px};
-                gl_->draw_hd_text(1, whole, layer_wide(1) ? extra : 0, touch_moves, touch_move_count, &v.bottom);
+                gl_->draw_hd_text(1, whole, layer_wide(1) ? extra : 0, hud_moves, hud_move_count, &v.bottom);
             }
             // (Single's file select: the top screen's words in the part of it drawn beside the list, not over the list)
             ntr::Rect fs_top, fs_shown;
@@ -3584,7 +3594,7 @@ private:
                                                   single && single_.scene == ntr::SingleScene::Field ? -0.035f : 0.0f);
             }
             if (!flute_single)
-                draw_pointer(v.bottom, layer_wide(1) ? extra : 0, hint_keys, touch_moves, touch_move_count);
+                draw_pointer(v.bottom, layer_wide(1) ? text_extra : 0, hint_keys, hud_moves, hud_move_count);
         }
         if (!flute_single) draw_vehicle_zones();  // (Top and peek too: controls without a touch picture)
         if (single && single_hints_)  // (the key hints beside the minimap: "Map", "Hide")
@@ -4362,6 +4372,15 @@ private:
     }
     static constexpr uint32_t kOverlayPlayerSceneChange = 112, kOverlayPlayerDemo = 113;  // (OverlayIndex,
                                                                 // zeldaret/st System/OverlayManager.hpp)
+    // Link is on the train and it has no hearts left (st_menus.hpp).
+    bool train_destroyed() const {
+        const auto in_ram = [](uint32_t p) { return p >= 0x02000000u && p < 0x02400000u; };
+        const uint32_t player = rt_->peek32(st::showcase::kPlayerStatePtr);
+        if (!in_ram(player) || !rt_->peek32(player + st::showcase::kPsTrain)) return false;
+        const uint32_t tracks = rt_->peek32(player + st::showcase::kPsTracks);
+        return in_ram(tracks) && st::menus::train_destroyed(rt_->peek32(tracks + st::showcase::kTrainHearts),
+                                                            rt_->peek32(tracks + st::showcase::kTrainHeartsMax));
+    }
     // The game's screen now, from the overlays it has loaded (st_actions.hpp).
     // A map open on the touch screen: the map drawing (Paint, overlay index 5), the rail editor (6), the world map
     // (10) or Tetsuo's map (12) loaded (zeldaret/st docs/overlays.md).
@@ -4446,7 +4465,7 @@ private:
     ntr::SeamFit seam_fit_;          // ...its framing, fitted to the scene
     ntr::SceneWidth scene_width_;    // Single: the width its scene is drawn at
     bool single_width_ = false;      // (boss_cam_extra_ is Single's, 0 too)
-    bool file_select_ = false;       // (Single's file select: its sprites stay on the list)
+    bool plain_page_ = false;        // (Single's file select or a menu page: its sprites stay on it)
     static bool seam_set_by_test() {
         static const bool set = std::getenv("PT_SEAM") != nullptr;
         return set;
@@ -6340,6 +6359,9 @@ int main(int argc, char** argv) {
         const bool on_train = vehicle_own.update(ntr::pad::vehicle_mode.load() == int(ntr::VehicleMode::Train),
                                                 shared.adventure_open.load() || shared.save_dialog.load() || shared.menu_bar_open.load(),
                                                 shared.held_buttons.load());
+        const ntr::ButtonMap play = on_train ? ntr::driving_buttons(settings.buttons, settings.train_binds, ntr::VehicleSet::Train)
+                                             : settings.buttons;  // (the map as it is while playing; the menus' is settings.buttons)
+        ntr::pad::swap_taken = play.swap_pad != settings.buttons.swap_pad;  // (the phone's activity: its screen swap)
         while (SDL_PollEvent(&e)) {
             note_input(last_input, e);
             trigger_presses.take(e);  // (LT and RT, as buttons)
@@ -6490,11 +6512,12 @@ int main(int argc, char** argv) {
                         }
                         break;
                     }
+                    // (L3 and R3 here and below: the buttons they are in the player's map, button_map.hpp)
                     // R3 with L3 held: the two together are a shout, so the L3 press waiting is neither a tap nor a hold.
-                    if (b == SDL_GAMEPAD_BUTTON_RIGHT_STICK && l3_down_at) l3_down_at = 0;
-                    if (b == SDL_GAMEPAD_BUTTON_LEFT_STICK && !testing) {  // L3: a tap or a hold (below, after the events)
+                    if (b == play.blow_pad && l3_down_at) l3_down_at = 0;
+                    if (b == play.swap_pad && !testing) {  // L3: a tap or a hold (below, after the events)
                         // (not with R3 held: L3 + R3 is a shout)
-                        if (event_pad && SDL_GetGamepadButton(event_pad, SDL_GAMEPAD_BUTTON_RIGHT_STICK)) break;
+                        if (ntr::pad_down(event_pad, play.blow_pad)) break;
                         l3_down_at = SDL_GetTicks(), l3_pad = e.gbutton.which;
                         break;
                     }
@@ -6502,7 +6525,7 @@ int main(int argc, char** argv) {
                     if (const uint32_t v = on_train ? ntr::vehicle_pad_bits(settings.train_binds, ntr::VehicleSet::Train, b) : 0)
                         train_tap |= v, train_tap_until = SDL_GetTicks() + 50;
                     if (!(on_train && ntr::vehicle_pad_bits(settings.train_binds, ntr::VehicleSet::Train, b))) {  // (on the train: the train's)
-                        const uint32_t bits = pad_button_bit(settings.buttons, b);
+                        const uint32_t bits = pad_button_bit(play, b);
                         shared.pressed |= bits & ~ntr::MenuChord::kBoth;
                         menu_chord.press(bits);  // (Select and Start: the game's once they are not the menu's)
                     }
@@ -6643,8 +6666,8 @@ int main(int argc, char** argv) {
                     }
 #endif
                     const bool alt_enter = k == SDL_SCANCODE_RETURN && (e.key.mod & SDL_KMOD_ALT);
-                    const uint32_t key_bits = alt_enter ? 0 : key_bit(settings.buttons, k);
-                    if (alt_enter) key_taken |= key_bit(settings.buttons, k);
+                    const uint32_t key_bits = alt_enter ? 0 : key_bit(play, k);
+                    if (alt_enter) key_taken |= key_bit(play, k);
                     if (const uint32_t v = on_train && !menu_open && !alt_enter ? ntr::vehicle_key_bits(settings.train_binds, ntr::VehicleSet::Train, k) : 0)
                         train_tap |= v, train_tap_until = SDL_GetTicks() + 50;
                     if (!(on_train && ntr::vehicle_key_bits(settings.train_binds, ntr::VehicleSet::Train, k)))
@@ -6652,7 +6675,7 @@ int main(int argc, char** argv) {
                     if ((key_bits & ntr::KeyStart) && !menu_open && !settings.start_hold) menu_tap = 6;  // (keyboard Start: Menu too)
                     // The Lid key: a tap closes and opens the DS (a tap shorter than a frame would be lost to the
                     // held-key check below); held longer, it stays shut until let go.
-                    if (settings.buttons.lid_key > 0 && int(k) == settings.buttons.lid_key && !menu_open)
+                    if (play.lid_key > 0 && int(k) == play.lid_key && !menu_open)
                         ntr::pulse_lid_close();
                     bool layout_video = false;
                     if (k == SDL_SCANCODE_F11 || alt_enter) {
@@ -6713,7 +6736,7 @@ int main(int argc, char** argv) {
         }
         if (l3_down_at) {  // L3 (issue #28): a tap swaps the screen shown, a hold turns the minimap on or off
             SDL_Gamepad* p = SDL_GetGamepadFromID(l3_pad);
-            const bool held = p && SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_LEFT_STICK);
+            const bool held = ntr::pad_down(p, play.swap_pad);
             if (menu_open || testing) {
                 l3_down_at = 0;
             } else if (held && SDL_GetTicks() - l3_down_at >= kL3Hold) {
@@ -6746,8 +6769,8 @@ int main(int argc, char** argv) {
         const bool up_is_vehicles = on_train && ntr::vehicle_pad_bits(settings.train_binds, ntr::VehicleSet::Train, ntr::kPadUp) != 0;
         const ntr::VehicleBinds* train_binds = on_train ? &settings.train_binds : nullptr;
         for (SDL_Gamepad* p : pads) {
-            pad_held |= gamepad_buttons(p, settings.stick, settings.buttons, train_binds);
-            pad_buttons |= gamepad_buttons(p, true, settings.buttons, train_binds);  // (its buttons, never its stick)
+            pad_held |= gamepad_buttons(p, settings.stick, play, train_binds);
+            pad_buttons |= gamepad_buttons(p, true, play, train_binds);  // (its buttons, never its stick)
         }
         {  // the train's actions held: its own buttons and keys (vehicle_binds.hpp)
             uint32_t tb = 0;
@@ -6765,7 +6788,7 @@ int main(int argc, char** argv) {
             if (SDL_GetTicks() >= train_tap_until) train_tap = 0;
             shared.train_buttons = tb | train_tap;
         }
-        uint32_t kb_held = keyboard_buttons(settings.buttons, train_binds);
+        uint32_t kb_held = keyboard_buttons(play, train_binds);
         {
             const ntr::MenuChord::Out sel = key_chord.update(kb_held & ~uint32_t(ntr::KeyStart),
                                                              menu_open ? ntr::MenuChord::kBoth : key_taken, false, SDL_GetTicks());
@@ -6808,12 +6831,13 @@ int main(int argc, char** argv) {
             // A controller's own D-pad Up (never its stick, nor the arrow keys) opens the adventure menu: the sticks
             // move Link and the view, the D-pad is for menus. Driving, a player's own binding on it comes first.
             bool up = false;
-            // (nor when the player made it another DS button than Up)
-            if (!menu_open && !up_is_vehicles && !(pad_button_bit(settings.buttons, ntr::kPadUp) & ~uint32_t(ntr::KeyUp)))
+            // (nor when the player made it another DS button than Up, the screen swap or the blow)
+            const int up_slot = ntr::slot_of_pad(play, ntr::kPadUp);
+            if (!menu_open && !up_is_vehicles && (up_slot < 0 || up_slot == ntr::kDsUp))
                 for (SDL_Gamepad* p : pads) up |= has_stick(p) && SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_DPAD_UP);
             shared.pad_up = up;
             // (V on the keyboard, unless the player gave V another job)
-            const ntr::ButtonMap& m = settings.buttons;
+            const ntr::ButtonMap& m = play;
             // (F: the quick wheel, the same way)
             shared.wheel_key = !menu_open && keys[SDL_SCANCODE_F] && key_bit(m, SDL_SCANCODE_F) == 0 && m.blow_key != SDL_SCANCODE_F &&
                                m.lid_key != SDL_SCANCODE_F && m.zelda_key != SDL_SCANCODE_F;
@@ -6828,11 +6852,11 @@ int main(int argc, char** argv) {
             uint32_t other = kb_held | ntr::pad::held.load();
             for (SDL_Gamepad* p : pads) {
                 if (!has_stick(p)) {
-                    other |= gamepad_buttons(p, true, settings.buttons, train_binds);
+                    other |= gamepad_buttons(p, true, play, train_binds);
                     continue;
                 }
                 for (int i = SDL_GAMEPAD_BUTTON_DPAD_UP; i <= SDL_GAMEPAD_BUTTON_DPAD_RIGHT; i++)
-                    if (SDL_GetGamepadButton(p, SDL_GamepadButton(i))) pad_dpad |= pad_button_bit(settings.buttons, i) & ntr::Pointer::kDpad;
+                    if (SDL_GetGamepadButton(p, SDL_GamepadButton(i))) pad_dpad |= pad_button_bit(play, i) & ntr::Pointer::kDpad;
                 if (!settings.stick) other |= stick_dirs(p);
             }
             pad_dpad &= ~other;
@@ -6924,7 +6948,7 @@ int main(int argc, char** argv) {
 #else
                 const bool pad_used = pad && settings.pad_mode != 2;
                 const bool icons = settings.button_icons;
-                hk.map = pad ? pad_text_name(pad, ntr::kPadLeftStick, icons) : key_text_name(SDL_SCANCODE_TAB, icons);
+                hk.map = pad ? (play.swap_pad < 0 ? std::string() : pad_text_name(pad, play.swap_pad, icons)) : key_text_name(SDL_SCANCODE_TAB, icons);
                 hk.hide = pad ? hk.map : key_text_name(SDL_SCANCODE_F6, icons);
                 hk.hide_hold = pad;  // (with a controller: "Hold: Show", L3 held)
                 ntr::icons::PlaceIcons pi;
@@ -7018,15 +7042,15 @@ int main(int argc, char** argv) {
         bool pad_blow = false, pad_shout = false;
         if (!menu_open)
             for (SDL_Gamepad* p : pads)
-                if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_RIGHT_STICK)) {
-                    (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_LEFT_STICK) ? pad_shout : pad_blow) = true;
+                if (ntr::pad_down(p, play.blow_pad)) {
+                    (ntr::pad_down(p, play.swap_pad) ? pad_shout : pad_blow) = true;
                     break;
                 }
-        const bool key_blow = !menu_open && settings.buttons.blow_key > 0 && keys[settings.buttons.blow_key];
+        const bool key_blow = !menu_open && play.blow_key > 0 && keys[play.blow_key];
         // (N shouts unless the player gave N another job)
-        const bool key_shout = !menu_open && settings.buttons.blow_key != SDL_SCANCODE_N &&
-                               key_bit(settings.buttons, SDL_SCANCODE_N) == 0 &&
-                               settings.buttons.lid_key != SDL_SCANCODE_N && keys[SDL_SCANCODE_N];
+        const bool key_shout = !menu_open && play.blow_key != SDL_SCANCODE_N &&
+                               key_bit(play, SDL_SCANCODE_N) == 0 &&
+                               play.lid_key != SDL_SCANCODE_N && keys[SDL_SCANCODE_N];
         shared.blow = key_blow || pad_blow;
         shared.blow_sample = key_blow || ntr::pad::blow_sample.load();
         shared.shout = key_shout || pad_shout || ntr::pad::blow.load();
@@ -7043,7 +7067,7 @@ int main(int argc, char** argv) {
         }
         shared.flute_pipe = pipe;
         // The lid: closed while the Lid key is held (or the pad's Lid button is on); a tap's pulse is the runtime's.
-        ntr::set_lid_closed((!menu_open && settings.buttons.lid_key > 0 && keys[settings.buttons.lid_key]) ||
+        ntr::set_lid_closed((!menu_open && play.lid_key > 0 && keys[play.lid_key]) ||
                             ntr::pad::lid.load());
         // Phantom Zelda's key (st_zelda.hpp): the keyboard's (R by default), the phone's ZELDA button, a controller's
         // LT, or its D-pad Up if it has no stick or its LT is a DS button (the game thread takes it only while she is there).
@@ -7061,7 +7085,7 @@ int main(int argc, char** argv) {
         {
             const bool lt_free = pad_button_bit(settings.buttons, ntr::kPadLeftTrigger) == 0;
             bool up = false;
-            if (!menu_open)
+            if (!menu_open && play.swap_pad != ntr::kPadUp && play.blow_pad != ntr::kPadUp)
                 for (SDL_Gamepad* p : pads)
                     up |= !(lt_free && has_stick(p)) && SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_DPAD_UP);
             shared.zelda_pad_up = up, shared.zelda_lt = lt_free;
@@ -7090,6 +7114,7 @@ int main(int argc, char** argv) {
             st::set_hd_text_enabled(settings.hd_text, settings.subtitles);
             changed = true;
         }
+        if (const int want = ntr::pad::minimap.exchange(-1); want >= 0) settings.minimap = want != 0, changed = true;
         if (const int want = ntr::pad::minimap_hints.exchange(-1); want >= 0) settings.minimap_hints = want != 0, changed = true;
         if (const int want = ntr::pad::one_camera.exchange(-1); want >= 0) settings.one_camera = want != 0, changed = true;
         if (const int want = ntr::pad::single_one_camera.exchange(-1); want >= 0) settings.single_one_camera = want != 0, changed = true;
@@ -7552,6 +7577,7 @@ int main(int argc, char** argv) {
                 hint_press = true;
             } else if (a == ntr::HintAction::Hide) {
                 settings.minimap = !settings.minimap;
+                ntr::pad::minimap_told = settings.minimap ? 1 : 0;  // (the phone's own switch follows)
                 shared.say(settings.minimap ? "Minimap on" : "Minimap off");
                 save_settings(settings_path, settings);
                 publish(false);

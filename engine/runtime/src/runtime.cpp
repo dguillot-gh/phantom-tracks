@@ -1516,6 +1516,10 @@ bool RuntimeImpl::screen_swap() const { return nds && (nds->PowerControl9 & 0x80
 uint16_t RuntimeImpl::video16(uint32_t a) const {
     const bool regs = (a & ~0x1000u) - 0x04000000u < 0x70u;
     if (!nds || !(regs || (a >= 0x05000000u && a < 0x08000000u))) return 0;
+    if (const uint32_t r = a & 0xFFEu; regs && r >= 0x10 && r < 0x20) {  // (the layers' scroll: the DS cannot read it back)
+        const auto& engine = (a & 0x1000u) ? nds->GPU.GPU2D_B : nds->GPU.GPU2D_A;
+        return (r & 2) ? engine.BGYPos[(r - 0x10) / 4] : engine.BGXPos[(r - 0x10) / 4];
+    }
     return nds->ARM9Read16(a & ~1u);
 }
 
