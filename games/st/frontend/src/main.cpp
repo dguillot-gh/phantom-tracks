@@ -1406,7 +1406,7 @@ public:
         if (dialogue != last_dialogue_ && st::pad_debug())
             std::fprintf(stderr, "pad: dialogue %s (frame %llu)\n", dialogue ? "on" : "off", (unsigned long long)f);
         last_dialogue_ = dialogue;
-        const bool words_up = st::menus::words_up(dialogue, touch_mode);
+        const bool words_up = st::menus::words_up(dialogue, touch_mode) || train_destroyed();
         // The game's own menu bar, open and at rest (st_menus.hpp): the game waits under it, on land and on the train.
         ntr::MenuMatch bar;
         bool bar_opening = false;
@@ -3144,8 +3144,9 @@ private:
         const int set_extra = vs.wide_extra;
         if ((boss_cam_extra_ > 0 || single_width_) && view.gpu) vs.wide_extra = boss_cam_extra_;
         if (joined_wide_ && view.gpu) vs.hud_edges = vs.hud_sides = true;
-        // (Single's file select draws the list's own 256 pixels: its back arrow, moved to a wide edge, would be cut off)
-        if (file_select_) vs.hud_edges = vs.hud_sides = false;
+        // (Single's file select and menu pages draw the DS's own 256 pixels: the back arrow, the Letters page's title and
+        // mailbox, moved to a wide edge, would be cut off)
+        if (plain_page_) vs.hud_edges = vs.hud_sides = false;
         st::set_wide_extra(joined_wide_ ? vs.wide_extra : set_extra);
         rt_->set_video(vs);
     }
@@ -3241,15 +3242,17 @@ private:
 
         int w = 0, h = 0;
         SDL_GetWindowSizeInPixels(window_, &w, &h);
-        s_.wide_extra = extra;
+        // (touches and the pointer: none on a board drawn as the DS's 256 across)
+        const int touch_extra = s_.single_now.load() && ntr::plain_screens(single_scene_) ? 0 : extra;
+        s_.wide_extra = touch_extra;
         s_.wide_layer = dual_3d_ ? 2 : frame.wide_layer;
         std::array<ntr::HudMove, 32> frame_hud{};
         int frame_hud_count = 0;
         {
             std::lock_guard<std::mutex> lock(s_.hud_mutex);
-            s_.hud_count = extra ? frame.hud_moves : 0;
-            frame_hud_count = s_.hud_count;
-            for (int i = 0; i < s_.hud_count; i++) {
+            frame_hud_count = extra ? frame.hud_moves : 0;
+            s_.hud_count = touch_extra ? frame_hud_count : 0;
+            for (int i = 0; i < frame_hud_count; i++) {
                 const auto& m = frame.hud_move[i];
                 s_.hud[size_t(i)] = {m.x0, m.y0, m.x1, m.y1, m.dx};
                 frame_hud[size_t(i)] = s_.hud[size_t(i)];
@@ -3302,12 +3305,13 @@ private:
                                        : single_width ? scene_width_.frame(single_scene_, w, h, view.wide)
                                                       : 0;
             const bool want_joined = joined && want_cam_extra > 0;
-            const bool file_select = view.layout == Layout::Single &&
-                                     st::game_mode_file_select([this](uint32_t a) { return rt_->peek32(a); });
+            const bool plain_page = view.layout == Layout::Single &&
+                                    (single_scene_ == ntr::SingleScene::Board ||
+                                     st::game_mode_file_select([this](uint32_t a) { return rt_->peek32(a); }));
             if (want_cam_extra != boss_cam_extra_ || want_joined != joined_wide_ || single_width != single_width_ ||
-                file_select != file_select_) {
+                plain_page != plain_page_) {
                 boss_cam_extra_ = want_cam_extra, joined_wide_ = want_joined, single_width_ = single_width;
-                file_select_ = file_select;
+                plain_page_ = plain_page;
                 set_scene_video(view);
                 video_asked_ = frames_;
             }
@@ -3483,7 +3487,10 @@ private:
         const bool far_view = single && dual_3d_ && frame.gl_texture && ntr::single_fixed_view(single_.scene, fixed);
         if (far_view) {
             // (the logo is up: eased to the screens' own centre, further off - sky above it, the prompt over the grass)
-            if (count_game_frame) title_ease_.frame(single_.scene == ntr::SingleScene::Title);
+            // (begun a moment before the logo, by the title's clock: it fades in high up, past the opening view's top)
+            if (count_game_frame)
+                title_ease_.frame(single_.scene == ntr::SingleScene::Title ||
+                                  st::title_logo_soon(st::title_clock([this](uint32_t a) { return rt_->peek32(a); })));
             fixed = title_ease_.view(ntr::cover_title(single_, float(w), float(h)));
             v = single_.views;
             static const char* const title_test = std::getenv("PT_TITLE_VIEW");  // ("s,cy,k": another framing, a test)
@@ -3550,21 +3557,22 @@ private:
         }
         // (Single's one camera: the touch screen's 2D is over the whole window, OneCameraHud, and what goes on it too)
         const ntr::Rect& flat = single_seam_ ? single_.hud : v.bottom;
+        const int text_extra = single && ntr::plain_screens(single_.scene) ? 0 : extra;
         const float ui = std::max(1.0f, SDL_GetWindowDisplayScale(window_));
         if (v.top_shown && !single_seam_ && !far_drawn) {
             if (panes) gl_->framed_screen(frame, 0, v.top, float(h), 1.0f, extra > 0 && !map_pane, layer_held(0));
             else if (!(single && single_.custom)) gl_->screen(frame, 0, v.top, view.smooth, extra > 0, layer_held(0));
-            const bool hud_top = extra > 0 && frame.wide_layer == 0;
-            gl_->draw_hd_text(0, v.top, layer_wide(0) && !map_pane ? extra : 0, hud_top ? frame_hud.data() : nullptr,
+            const bool hud_top = text_extra > 0 && frame.wide_layer == 0;
+            gl_->draw_hd_text(0, v.top, layer_wide(0) && !map_pane ? text_extra : 0, hud_top ? frame_hud.data() : nullptr,
                               hud_top ? frame_hud_count : 0);
         }
         if (v.bottom_shown && !(single && single_.touch_unseen) && !far_drawn) {
             if (!(single && single_.custom))
                 gl_->screen(frame, 1, v.bottom, view.smooth, extra > 0, layer_held(1),
                             flute_single ? ntr::kFluteCropV0 : 0.0f, 1.0f);
-            const bool hud_bot = extra > 0 && frame.wide_layer == 1;
+            const bool hud_bot = text_extra > 0 && frame.wide_layer == 1;
             if (!flute_single) {
-                gl_->draw_hd_text(1, flat, layer_wide(1) ? extra : 0, hud_bot ? frame_hud.data() : nullptr,
+                gl_->draw_hd_text(1, flat, layer_wide(1) ? text_extra : 0, hud_bot ? frame_hud.data() : nullptr,
                                   hud_bot ? frame_hud_count : 0);
             } else {  // (the flute's view shows the screen's lower part: its text placed on the whole screen, clipped)
                 const float px = v.bottom.h / float(192 - ntr::kFluteCropY);  // (one DS line, in pixels)
@@ -3582,7 +3590,7 @@ private:
                                                   single && single_.scene == ntr::SingleScene::Field ? -0.035f : 0.0f);
             }
             if (!flute_single)
-                draw_pointer(v.bottom, layer_wide(1) ? extra : 0, hint_keys, hud_bot ? frame_hud.data() : nullptr,
+                draw_pointer(v.bottom, layer_wide(1) ? text_extra : 0, hint_keys, hud_bot ? frame_hud.data() : nullptr,
                              hud_bot ? frame_hud_count : 0);
         }
         if (!flute_single) draw_vehicle_zones();  // (Top and peek too: controls without a touch picture)
@@ -4361,6 +4369,15 @@ private:
     }
     static constexpr uint32_t kOverlayPlayerSceneChange = 112, kOverlayPlayerDemo = 113;  // (OverlayIndex,
                                                                 // zeldaret/st System/OverlayManager.hpp)
+    // Link is on the train and it has no hearts left (st_menus.hpp).
+    bool train_destroyed() const {
+        const auto in_ram = [](uint32_t p) { return p >= 0x02000000u && p < 0x02400000u; };
+        const uint32_t player = rt_->peek32(st::showcase::kPlayerStatePtr);
+        if (!in_ram(player) || !rt_->peek32(player + st::showcase::kPsTrain)) return false;
+        const uint32_t tracks = rt_->peek32(player + st::showcase::kPsTracks);
+        return in_ram(tracks) && st::menus::train_destroyed(rt_->peek32(tracks + st::showcase::kTrainHearts),
+                                                            rt_->peek32(tracks + st::showcase::kTrainHeartsMax));
+    }
     // The game's screen now, from the overlays it has loaded (st_actions.hpp).
     // A map open on the touch screen: the map drawing (Paint, overlay index 5), the rail editor (6), the world map
     // (10) or Tetsuo's map (12) loaded (zeldaret/st docs/overlays.md).
@@ -4444,7 +4461,7 @@ private:
     ntr::SeamFit seam_fit_;          // ...its framing, fitted to the scene
     ntr::SceneWidth scene_width_;    // Single: the width its scene is drawn at
     bool single_width_ = false;      // (boss_cam_extra_ is Single's, 0 too)
-    bool file_select_ = false;       // (Single's file select: its sprites stay on the list)
+    bool plain_page_ = false;        // (Single's file select or a menu page: its sprites stay on it)
     static bool seam_set_by_test() {
         static const bool set = std::getenv("PT_SEAM") != nullptr;
         return set;
