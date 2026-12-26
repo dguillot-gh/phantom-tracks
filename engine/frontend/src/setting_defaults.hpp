@@ -4,9 +4,9 @@
 
 namespace ntr {
 
-// "Stylus puzzles" (auto_puzzles), one setting for all of them: what a puzzle wants rubbed, marked or drawn on the touch
-// screen is done for a controller or keyboard player (Automatic), or the pointer comes up there by itself (By hand). A
-// finger, the mouse or the stylus does it by hand either way.
+// "Auto Puzzle Solve" (auto_puzzles), one setting for all of them: what a puzzle wants rubbed, marked or drawn on the
+// touch screen is done for a controller or keyboard player; off, the pointer comes up there by itself instead. A finger,
+// the mouse or the stylus does it by hand either way.
 constexpr bool kAutoPuzzlesDefault = true;
 
 // May a puzzle do itself now? Every one of them asks here, each frame, so the setting may change in the middle of one.

@@ -1084,12 +1084,10 @@ final class LauncherLook {
                     ScopedPrefs.putBoolean(a, registry, settingsScope, "auto_hourglass", v);
                     host.onRefresh();
                 });
-                final boolean autoPuzzles = sp.getBoolean("auto_puzzles", MenuRows.AUTO_PUZZLES_DEFAULT);
-                final Runnable flipPuzzles = () -> {
-                    ScopedPrefs.putBoolean(a, registry, settingsScope, "auto_puzzles", !autoPuzzles);
+                toggleRow(rows, "Auto Puzzle Solve (PH)", sp.getBoolean("auto_puzzles", MenuRows.AUTO_PUZZLES_DEFAULT), accent, v -> {
+                    ScopedPrefs.putBoolean(a, registry, settingsScope, "auto_puzzles", v);
                     host.onRefresh();
-                };
-                stepperRow(rows, "Stylus puzzles (PH)", autoPuzzles ? "Automatic" : "By hand", accent, flipPuzzles, flipPuzzles);
+                });
                 toggleRow(rows, "Gongoron on buttons (PH)", sp.getBoolean("goron_direct", false), accent, v -> {
                     ScopedPrefs.putBoolean(a, registry, settingsScope, "goron_direct", v);
                     host.onRefresh();
