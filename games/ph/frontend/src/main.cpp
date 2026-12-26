@@ -2049,7 +2049,9 @@ public:
         // not be where the pointer is)
         pin.held = held, pin.pressed = pressed, pin.item = item;
         pin.wide_extra = torch_map || chart_by_hand || draw_spot != ph::assist::DrawSpot::None ? 0 : bot_extra;
-        if (!pointer_on && pin.needed && !pointer_.visible(false)) pin.held &= ~ntr::KeyA, pin.pressed &= ~ntr::KeyA;  // (no touch before it is seen)
+        // (on a page to be drawn on it is seen at once with the keyboard alone too: nothing else there says what to do)
+        const bool pointer_seen = pointer_on || draw_spot != ph::assist::DrawSpot::None;
+        if (!pointer_seen && pin.needed && !pointer_.visible(false)) pin.held &= ~ntr::KeyA, pin.pressed &= ~ntr::KeyA;  // (no touch before it is seen)
         // (at sea A is the ship's: a short tap where the sight points - below - not the pointer's touch held with A,
         // which the game takes for the view's drag)
         // (A going down: the phone's controller gives A as held only, no press of its own)
@@ -2125,7 +2127,7 @@ public:
         else play_.reset();
         // (the pointer up: the game does not also see its buttons - Button actions' Layout already takes them away)
         if (pointing && !pad_play) held &= ~ntr::Pointer::kKeys, pressed &= ~ntr::Pointer::kKeys;
-        s_.pointer_shown = pointer_.visible(pointer_on) || aiming;
+        s_.pointer_shown = pointer_.visible(pointer_seen) || aiming;
         if ((screen_b || screen_map) && rt_->peek32(ph::freecam::kGameMode) == 2 && touch_mode != 1) {  // (for a player's log: input_mode.hpp)
             ntr::ScreenPress sp;
             sp.b = screen_b, sp.map = screen_map, sp.screen = int(touch_mode), sp.link_free = link_free;
@@ -2224,7 +2226,7 @@ public:
             cannon_shown_ = cout.shown, cannon_x_ = cout.x, cannon_y_ = cout.y;
             s_.cannon_controls = (boat_rb.lever ? (boat_rb.left ? 3 : 1) : 0) | (int(bottom) << 2);
             s_.cannon_active = cout.active || wheel_on;  // (at the wheel too the mouse's press on the view is not the stylus)
-            s_.pointer_shown = pointer_.visible(pointer_on) || aiming || cannon_shown_;
+            s_.pointer_shown = pointer_.visible(pointer_seen) || aiming || cannon_shown_;
             if (ph::padhooks::debug() && cout.fire_pressed)
                 std::fprintf(stderr, "pad: ship fires at cannon aim %.0f,%.0f -> tap %.0f,%.0f (src %d, frame %llu)\n",
                              double(cout.x), double(cout.y), double(vraw_.aim_x), double(vraw_.aim_y), int(cout.source),

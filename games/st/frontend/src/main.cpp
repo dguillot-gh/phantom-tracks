@@ -1862,7 +1862,9 @@ public:
         last_input_mode_ = input_mode;
         if (menu_put_away) pin.can_summon = false;  // (the menu selector took the bar: the pointer goes)
         pin.held = flute ? held & ~kLeftRight : held, pin.pressed = pressed;
-        if (!pointer_on && pin.needed && !pointer_.visible(false)) pin.held &= ~ntr::KeyA, pin.pressed &= ~ntr::KeyA;  // (no touch before it is seen)
+        // (on a page to be drawn on it is seen at once with the keyboard alone too: nothing else there says what to do)
+        const bool pointer_seen = pointer_on || symbol_page_;
+        if (!pointer_seen && pin.needed && !pointer_.visible(false)) pin.held &= ~ntr::KeyA, pin.pressed &= ~ntr::KeyA;  // (no touch before it is seen)
         // (driving, B and the right stick are the train's; on its rail map B is the back arrow and the stick the pointer's)
         // (a symbol door's page ends at the DS picture's edge: beyond it a mark would not be where the pointer is)
         pin.item = item || (pad_play && train_driving), pin.wide_extra = symbol_page_ ? 0 : bot_extra;
@@ -1944,7 +1946,7 @@ public:
         if (flute && (held & (ntr::KeyL | ntr::KeyR | ntr::KeyX))) blow = true;  // (R3 blows anywhere: the main loop)
         st::set_pad_active(pad_play && !pointing);
         st::set_pad_play(pad_play);
-        s_.pointer_shown = pointer_.visible(pointer_on) || aiming;
+        s_.pointer_shown = pointer_.visible(pointer_seen) || aiming;
         if (symbol_.drawing) touching = symbol_.touch.on, tx = symbol_.touch.x, ty = symbol_.touch.y;
         if (ft.on && !touching) touching = true, tx = ft.x, ty = ft.y;
         if (choice_.touch && !touching) touching = true, tx = choice_.x, ty = choice_.y;  // (DS pixels already)
@@ -2023,7 +2025,7 @@ public:
             s_.cannon_controls = (train_.options().left_handed ? 1 : 0) |
                                  (switch_up ? 2 : 0);
             s_.cannon_active = cout.active;
-            s_.pointer_shown = pointer_.visible(pointer_on) || aiming || cannon_shown_;
+            s_.pointer_shown = pointer_.visible(pointer_seen) || aiming || cannon_shown_;
             if (st::pad_debug() && cout.fire_pressed)
                 std::fprintf(stderr, "pad: train fires at cannon aim %.0f,%.0f -> tap %.0f,%.0f (src %d, frame %llu)\n",
                              double(cout.x), double(cout.y), double(vraw_.aim_x), double(vraw_.aim_y), int(cout.source),
