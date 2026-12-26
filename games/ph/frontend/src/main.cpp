@@ -2016,7 +2016,9 @@ public:
         last_input_mode_ = input_mode;
         if (menu_put_away) pin.can_summon = false;  // (the menu selector took the bar: the pointer goes)
         if (crane_in.active || fish.active || wheel_on || chart_rubbing || torch_marking) pin.needed = pin.can_summon = pin.back_only = false;
-        pin.held = held, pin.pressed = pressed, pin.item = item, pin.wide_extra = bot_extra;
+        // (the torch map and the chart end at the DS picture's edge: beyond it a mark would not be where the pointer is)
+        pin.held = held, pin.pressed = pressed, pin.item = item;
+        pin.wide_extra = torch_map || chart_by_hand ? 0 : bot_extra;
         if (!pointer_on && pin.needed && !pointer_.visible(false)) pin.held &= ~ntr::KeyA, pin.pressed &= ~ntr::KeyA;  // (no touch before it is seen)
         // (at sea A is the ship's: a short tap where the sight points - below - not the pointer's touch held with A,
         // which the game takes for the view's drag)
