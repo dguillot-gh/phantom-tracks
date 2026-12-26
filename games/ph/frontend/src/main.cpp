@@ -121,6 +121,7 @@
 #include "ph_chart_rub.hpp"
 #include "ph_crest.hpp"
 #include "ph_temple.hpp"
+#include "ph_torch_map.hpp"
 #include "ph_warp.hpp"  // (the Android menu's warp rows)
 #include "ph_text.hpp"
 #include "ph_dialogue.hpp"
@@ -445,6 +446,7 @@ struct Settings {
     bool sea_cam_invert = false;  // PH enhancement: invert sea camera rotation
     bool fishing_assist = false;  // A held plays the hooked fish (ph_minigames.hpp)
     bool auto_hourglass = false;  // the Phantom Sphere's drawing, by itself (ph_sphere.hpp)
+    bool auto_torches = ntr::kAutoTorchesDefault;  // Astrid's torch map marked for the player (ph_torch_map.hpp)
     bool goron_direct = false;    // Gongoron on buttons: LT or R swaps, B rolls at an enemy (gongoron_ph.hpp)
     bool free_sailing = true;     // PH enhancement: free sailing (ph_sailing.hpp; USA only)
     bool sailing_calls = false;   // Linebeck's sailing calls with it on (ph_sea_calls.hpp)
@@ -558,6 +560,7 @@ Settings load_settings(const fs::path& p) {
         else if (k == "sea_cam_invert") s.sea_cam_invert = v == "1";
         else if (k == "fishing_assist") s.fishing_assist = v == "1";
         else if (k == "auto_hourglass") s.auto_hourglass = v == "1";
+        else if (k == "auto_torches") s.auto_torches = v == "1";
         else if (k == "goron_direct") s.goron_direct = v == "1";
         else if (k == "free_sailing") s.free_sailing = v != "0";
         else if (k == "sailing_calls") s.sailing_calls = v == "1";
@@ -650,6 +653,7 @@ void save_settings(const fs::path& p, const Settings& s) {
     f << "sea_cam_invert=" << (s.sea_cam_invert ? 1 : 0) << "\n";
     f << "fishing_assist=" << (s.fishing_assist ? 1 : 0) << "\n";
     f << "auto_hourglass=" << (s.auto_hourglass ? 1 : 0) << "\n";
+    f << "auto_torches=" << (s.auto_torches ? 1 : 0) << "\n";
     f << "goron_direct=" << (s.goron_direct ? 1 : 0) << "\n";
     f << "free_sailing=" << (s.free_sailing ? 1 : 0) << "\n";
     f << "sailing_calls=" << (s.sailing_calls ? 1 : 0) << "\n";
@@ -882,6 +886,7 @@ struct Shared {
     std::atomic<bool> sea_cam_invert{false};      // Settings::sea_cam_invert (ph_boat.hpp)
     std::atomic<bool> fishing_assist{false};      // Settings::fishing_assist (ph_minigames.hpp)
     std::atomic<bool> auto_hourglass{false};      // Settings::auto_hourglass (ph_sphere.hpp)
+    std::atomic<bool> auto_torches{ntr::kAutoTorchesDefault};  // Settings::auto_torches (ph_torch_map.hpp)
     std::atomic<bool> sphere_key{false}, sphere_lt{false};  // ... its key (R) is down; the controller's LT is no DS button
     std::atomic<bool> goron_direct{false};        // Settings::goron_direct (gongoron_ph.hpp)
     std::atomic<bool> goron_key{false}, goron_lt{true};  // R on the keyboard is held; LT is no DS button
@@ -1250,6 +1255,22 @@ public:
                 std::fprintf(stderr, "chart: %s (mark at %d,%d, frame %llu)\n",
                              chart.rubbing ? "to be rubbed" : "rubbed, or away", chart.x, chart.y, (unsigned long long)f);
             chart_rub_on_ = chart.rubbing, chart_rubbing = chart.rubbing && !hand;
+            if (t.on) touching = true, tx = t.x, ty = t.y;
+        }
+        // Astrid's torch map: the three torches marked for the player (ph_torch_map.hpp), or, with the setting off, by the
+        // pointer, which comes up by itself (below). A finger or the mouse does it by hand.
+        bool torch_map = false, torch_marking = false;
+        {
+            const ntr::MapTapPuzzle map = ph::torch_map::read(ph::warp::current_course(), ph::warp::current_map(),
+                                                              [this](uint32_t a) { return rt_->peek32(a); });
+            if (!live && (touching || held)) script_stylus_ = touching;
+            const bool hand = touching || (live ? s_.stylus_used.load() : script_stylus_);
+            const bool allowed = ph::torch_map::auto_allowed(s_.auto_torches.load()) && !hand && !seq_busy;
+            const ntr::TouchPoint t = torch_run_.step(map, allowed);
+            if (map.open != torch_map_on_ || map.taken != torch_taken_)
+                std::fprintf(stderr, "torch map: %s, %d marked (by %s, frame %llu)\n", map.open ? "open" : "closed", map.taken,
+                             allowed ? "itself" : "hand", (unsigned long long)f);
+            torch_map_on_ = torch_map = map.open, torch_taken_ = map.taken, torch_marking = map.open && allowed;
             if (t.on) touching = true, tx = t.x, ty = t.y;
         }
         // The vehicle controls' input (vehicle_input.hpp), taken every frame: nothing uses it on foot, but the mouse's
@@ -1938,6 +1959,13 @@ public:
             pin.draw = pin.no_back = true;
             if (draw_spot_was_ == ph::assist::DrawSpot::None)
                 pointer_.place(float(ph::assist::kDrawX), float(ph::assist::kDrawY));
+        } else if (torch_map) {
+            // Astrid's torch map: the game has no way back from it but the three marks, so here too whatever the setting.
+            // (draw: the A that closed the text before it marks nothing)
+            pin.needed = pointer_on, pin.can_summon = pin.back_only = false;
+            pin.draw = pin.no_back = true;
+            if (!torch_map_was_) pointer_.place(float(ph::assist::kDrawX), float(ph::assist::kDrawY));
+            draw_panel_ = 6;
         } else if (ph::assist::draw_page(touch_mode)) {
             pin.draw = true;
         } else if (talk_page || (rt_->peek32(ph::freecam::kGameMode) == 2 && ph::assist::collection_screen(touch_mode))) {
@@ -1955,7 +1983,7 @@ public:
             std::fprintf(stderr, "pad: signature slip %s (frame %llu)\n", slip ? "up" : "gone", (unsigned long long)f);
         if (draw_spot != draw_spot_was_ && ph::padhooks::debug())
             std::fprintf(stderr, "pad: drawing spot %d (frame %llu)\n", int(draw_spot), (unsigned long long)f);
-        slip_frames_ = slip ? slip_frames_ + 1 : 0, draw_spot_was_ = draw_spot;
+        slip_frames_ = slip ? slip_frames_ + 1 : 0, draw_spot_was_ = draw_spot, torch_map_was_ = torch_map;
         const ntr::InputMode input_mode = ntr::classify_input_mode(msig);
         if (input_mode != last_input_mode_ && ph::padhooks::debug())
             std::fprintf(stderr, "pad: mode %s -> %s (virtual stylus %s, needed %d, summon %d, frame %llu)\n",
@@ -1964,7 +1992,7 @@ public:
                          (unsigned long long)f);
         last_input_mode_ = input_mode;
         if (menu_put_away) pin.can_summon = false;  // (the menu selector took the bar: the pointer goes)
-        if (crane_in.active || fish.active || wheel_on || chart_rubbing) pin.needed = pin.can_summon = pin.back_only = false;
+        if (crane_in.active || fish.active || wheel_on || chart_rubbing || torch_marking) pin.needed = pin.can_summon = pin.back_only = false;
         pin.held = held, pin.pressed = pressed, pin.item = item, pin.wide_extra = bot_extra;
         if (!pointer_on && pin.needed && !pointer_.visible(false)) pin.held &= ~ntr::KeyA, pin.pressed &= ~ntr::KeyA;  // (no touch before it is seen)
         // (at sea A is the ship's: a short tap where the sight points - below - not the pointer's touch held with A,
@@ -3897,10 +3925,11 @@ private:
                 const std::string guide =
                     draw_panel_ == 4   ? std::string("Right stick: pen, to draw an hourglass")
                     : draw_panel_ == 5 ? named(hint_keys.act, "A") + ": tap the hourglass, to draw one"
+                    : draw_panel_ == 6 ? "D-pad / stick: move   " + named(hint_keys.act, "A") + ": mark the place"
                                      : "D-pad / stick: pen   " + named(hint_keys.act, "A") + " (hold): draw" +
                                            (draw_panel_ >= 2 ? "   " + named(hint_keys.back, "B") + ": back" : std::string());
                 // (readable on a handheld, and no wider than the touch screen - which a battle may show small, inside the picture)
-                const bool battle = draw_panel_ >= 3;
+                const bool battle = draw_panel_ >= 3 && draw_panel_ <= 5;
                 const float room = battle ? float(w) : v.bottom.w, tall = battle ? float(h) : v.bottom.h;
                 const float cells = ntr::icons::cells(guide);
                 const float size = std::min(std::max(9 * ui, tall * 0.027f), (room - 12 * ui) / cells);
@@ -4225,6 +4254,7 @@ private:
             ms.sea_cam_invert = view.sea_cam_invert;
             ms.fishing_assist = view.fishing_assist;
             ms.auto_hourglass = view.auto_hourglass;
+            ms.auto_torches = view.auto_torches;
             ms.goron_direct = view.goron_direct;
             ms.free_sailing = view.free_sailing;
             ms.sailing_calls = view.sailing_calls;
@@ -4618,7 +4648,7 @@ private:
     bool lock_lt_ = false, lock_lt_was_ = false;  // LT is held for it; ... is down
     ph::prompt::Shown prompt_;      // ... shown this frame
     ntr::prompt::Bubble prompt_bubble_;
-    int draw_panel_ = 0;            // a page drawn on is up, its guide shown: 1, 2 with a way back; 3 to 5 a Phantom Sphere
+    int draw_panel_ = 0;            // a page drawn on is up, its guide shown: 1, 2 with a way back; 3 to 5 a Phantom Sphere, 6 the torch map
     ph::assist::MapInTalk map_talk_;           // the map opened in a conversation: B or A closes it
     ph::assist::WallPicture wall_picture_;       // a picture on a wall, up close
     ph::assist::WallPicture::Out picture_out_;
@@ -4629,6 +4659,9 @@ private:
     }
     ph::chart_rub::AutoRub chart_rub_;  // the first sea chart rubbed for the player (ph_chart_rub.hpp)
     bool chart_rub_on_ = false, script_stylus_ = false;
+    ntr::MapTapRunner torch_run_;   // Astrid's torch map marked for the player (ph_torch_map.hpp)
+    bool torch_map_on_ = false, torch_map_was_ = false;  // ...it takes taps now; last frame, for the pointer
+    int torch_taken_ = 0;
     ph::crest::AutoLid crest_;      // the crest door's lid (ph_crest.hpp)
     bool on_boat_ = false;          // the ship's controls ran last frame
     bool boat_going_ = false;       // ...the lever as last read (for the debug log)
@@ -6239,6 +6272,7 @@ int main(int argc, char** argv) {
         ms.sea_cam_invert = settings.sea_cam_invert;
         ms.fishing_assist = settings.fishing_assist;
         ms.auto_hourglass = settings.auto_hourglass;
+        ms.auto_torches = settings.auto_torches;
         ms.goron_direct = settings.goron_direct;
         ms.free_sailing = settings.free_sailing;
         ms.sailing_calls = settings.sailing_calls;
@@ -6367,6 +6401,7 @@ int main(int argc, char** argv) {
         settings.sea_cam_invert = ms.sea_cam_invert;
         settings.fishing_assist = ms.fishing_assist;
         settings.auto_hourglass = ms.auto_hourglass;
+        settings.auto_torches = ms.auto_torches;
         settings.goron_direct = ms.goron_direct;
         settings.free_sailing = ms.free_sailing;
         settings.sailing_calls = ms.sailing_calls;
@@ -7392,6 +7427,7 @@ int main(int argc, char** argv) {
         shared.sea_cam_invert = settings.sea_cam_invert;
         shared.fishing_assist = settings.fishing_assist;
         shared.auto_hourglass = settings.auto_hourglass;
+        shared.auto_torches = settings.auto_torches;
         shared.goron_direct = settings.goron_direct;
         shared.free_sailing = settings.free_sailing;
         ph::seacalls::set_quiet(ph::seacalls::left_out(settings.free_sailing, is_europe, settings.sailing_calls));
@@ -7686,6 +7722,8 @@ int main(int argc, char** argv) {
             settings.fishing_assist = want != 0, changed = true;
         if (const int want = ntr::pad::auto_hourglass.exchange(-1); want >= 0 && (want != 0) != settings.auto_hourglass)
             settings.auto_hourglass = want != 0, changed = true;
+        if (const int want = ntr::pad::auto_torches.exchange(-1); want >= 0 && (want != 0) != settings.auto_torches)
+            settings.auto_torches = want != 0, changed = true;
         if (const int want = ntr::pad::goron_direct.exchange(-1); want >= 0 && (want != 0) != settings.goron_direct)
             settings.goron_direct = want != 0, changed = true;
         if (const int want = ntr::pad::free_sailing.exchange(-1); want >= 0 && (want != 0) != settings.free_sailing)
