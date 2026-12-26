@@ -1426,11 +1426,6 @@ final class GameMenu {
                     prefs.edit().putInt("aim_speed", i).apply();
                     NativeInput.nativeSetAimSpeed(i);
                 });
-        choiceRow(list, "controls.item_hold", null, new String[] {"Hold", "Toggle"}, prefs.getInt("item_hold", 0), null,
-                i -> {
-                    prefs.edit().putInt("item_hold", i).apply();
-                    NativeInput.nativeSetItemHold(i);
-                });
         toggleRow(list, "controls.quick_cycle", null, prefs.getBoolean("quick_cycle", true), on -> {
             prefs.edit().putBoolean("quick_cycle", on).apply();
             NativeInput.nativeSetQuickCycle(on);
@@ -1467,6 +1462,11 @@ final class GameMenu {
             toggleRow(list, "flute.blow", null, pad.autoBlow(), pad::setAutoBlow);
             toggleRow(list, "flute.duet", null, pad.autoDuet(), pad::setAutoDuet);
         }
+        choiceRow(list, "controls.item_hold", null, new String[] {"Hold", "Toggle"}, prefs.getInt("item_hold", 0), null,
+                i -> {
+                    prefs.edit().putInt("item_hold", i).apply();
+                    NativeInput.nativeSetItemHold(i);
+                });
         toggleRow(list, "display.hd_text", null, prefs.getBoolean("hd_text", false), on -> {
             prefs.edit().putBoolean("hd_text", on).apply();
             NativeInput.nativeSetHdText(on);
@@ -1919,6 +1919,10 @@ final class GameMenu {
         toggleRow(list, "dev.overlay", null, NativeInput.nativeDebugOverlay(), NativeInput::nativeSetDebugOverlay);
         choiceRow(list, "dev.speed", null, new String[] {"1x", "2x", "4x", "Max"}, NativeInput.nativeDebugSpeed(), null,
                 NativeInput::nativeSetDebugSpeed);
+        toggleRow(list, "info.unpaced", null, NativeInput.unpacedOn, on -> {
+            NativeInput.unpacedOn = on;
+            NativeInput.nativeSetUnpaced(on);
+        });
         final boolean held = NativeInput.nativeDebugHold();
         toggleRow(list, "dev.hold", null, held, NativeInput::nativeSetDebugHold);
         if (held) actionRow(list, "dev.step", "Frame step (+1 frame)", null, false, NativeInput::nativeDebugStep);
@@ -1993,11 +1997,6 @@ final class GameMenu {
         final boolean eur = LauncherLook.isEuropeRom(gameFilesDir(), cfg.romRelPath, cfg.europeGameCode);
         final String game = cfg.title.substring(cfg.title.lastIndexOf('\n') + 1);
         infoRow(list, "info.rom", null, game + (eur ? " (Europe)" : ""));
-        infoRow(list, "info.fps", null, fps());
-        toggleRow(list, "info.unpaced", null, NativeInput.unpacedOn, on -> {
-            NativeInput.unpacedOn = on;
-            NativeInput.nativeSetUnpaced(on);
-        });
         toggleRow(list, "info.dev", null, prefs.getBoolean("dev", false),
                 on -> prefs.edit().putBoolean("dev", on).apply());
         note(list, "The game's own code runs natively (recompiled for this phone); melonDS provides the DS hardware. "

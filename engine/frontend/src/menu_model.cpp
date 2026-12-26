@@ -444,6 +444,10 @@ void accessibility_rows(const MenuState& s, std::vector<MenuRow>& out) {
                              tr("In a duet with a Lokomo, the Spirit Flute plays your part by itself.",
                                 "En un dueto con un Lokomo, la Flauta Terrenal toca tu parte sola.")));
     }
+    out.push_back(choice(kRowItemHold, "controls.item_hold", tr("Item ready (L / R)", "Objeto listo (L / R)"),
+                         {tr("Hold", "Mantener"), tr("Toggle", "Alternar")}, s.item_hold,
+                         tr("Hold: the item is ready while L or R is held. Toggle: a press makes it ready until the next.",
+                            "Mantener: el objeto está listo mientras mantienes L o R. Alternar: un toque lo activa hasta el siguiente.")));
     MenuRow text = toggle(kRowHdText, "display.hd_text", tr("HD text", "Texto HD"), s.hd_text,
                          tr("The game's dialogue drawn as sharp, smooth text at your screen's resolution.",
                             "Los diálogos del juego dibujados como texto nítido a la resolución de tu pantalla."));
@@ -787,10 +791,6 @@ void controls_rows(const MenuState& s, std::vector<MenuRow>& out, int capture) {
                          {"1", "2", "3", "4", "5"}, s.aim_speed,
                          tr("How fast the stick draws a path or moves the reticle while aiming an item.",
                             "Qué tan rápido traza una ruta o mueve la mira la palanca al apuntar.")));
-    out.push_back(choice(kRowItemHold, "controls.item_hold", tr("Item ready (L / R)", "Objeto listo (L / R)"),
-                         {tr("Hold", "Mantener"), tr("Toggle", "Alternar")}, s.item_hold,
-                         tr("Hold: the item is ready while L or R is held. Toggle: a press makes it ready until the next.",
-                            "Mantener: el objeto está listo mientras mantienes L o R. Alternar: un toque lo activa hasta el siguiente.")));
     out.push_back(toggle(kRowQuickCycle, "controls.quick_cycle", tr("D-pad quick-cycle", "Cambio rápido con cruceta"),
                          s.quick_cycle,
                          tr("On foot, D-pad Left or Right takes the item before or after. D-pad Down (F on a keyboard) opens the item wheel.",
@@ -809,9 +809,9 @@ void controls_rows(const MenuState& s, std::vector<MenuRow>& out, int capture) {
     r.id = kRowPadPage, r.key = "controls.pad_page", r.label = tr("Gamepad buttons", "Botones del mando"),
     r.kind = RowKind::Page, r.verb = tr("Open", "Abrir"), r.choices = {tr("Open", "Abrir")}, r.enabled = {true};
     r.help = tr("Change which gamepad button is each DS button. A button already in use swaps places. This menu follows "
-                "your map too.",
+                "your map too. The train's or ship's own buttons: the launcher's Controller Mapping.",
                 "Cambia qué botón del mando corresponde a cada botón de la DS. Si ya está en uso, intercambia su lugar. "
-                "Este menú también sigue tu mapa.");
+                "Este menú también sigue tu mapa. Los del tren o barco: Controller Mapping del lanzador.");
     out.push_back(std::move(r));
 #ifndef __SWITCH__
     r = choice(kRowKeyLayout, "controls.key_layout", tr("Keyboard layout", "Disposición del teclado"),
@@ -831,14 +831,6 @@ void controls_rows(const MenuState& s, std::vector<MenuRow>& out, int capture) {
                 "Cambia qué tecla corresponde a cada botón de la DS, al micrófono y a la tapa. Si ya está en uso, intercambia su lugar.");
     out.push_back(std::move(r));
 #endif
-    // (the vehicle's own buttons are not this menu's: they live in the launcher, and nothing here could say so
-    // until this row, F-11)
-    // (a row that cannot be chosen: what it says is all in it)
-    out.push_back(info(kRowVehicleButtons, "controls.vehicle_buttons",
-                       tr("Vehicle buttons (train / ship)", "Botones del vehículo (tren / barco)"),
-                       s.game == MenuGame::PhantomHourglass
-                           ? tr("Cannon, salvage arm too: the launcher's Controller Mapping", "También cañón y brazo: Controller Mapping del lanzador")
-                           : tr("The cannon too: the launcher's Controller Mapping", "El cañón también: Controller Mapping del lanzador")));
     r = action(kRowBindReset, "controls.reset", tr("Reset all buttons and keys", "Restablecer botones y teclas"),
                tr("Reset", "Restablecer"),
                tr("Puts every gamepad button and key back as it was at first, the train's or ship's too.",
@@ -1047,6 +1039,17 @@ void dev_rows(const MenuState& s, std::vector<MenuRow>& out) {
         if (i == ntr::dev::kJump || i == ntr::dev::kWarp) r.section = i == ntr::dev::kJump ? "TEST STATES" : "WARP";
         if (i == ntr::dev::kOverlay) r.section = "DEBUG";
         out.push_back(std::move(r));
+        if (i == ntr::dev::kSpeed) {
+            MenuRow u = toggle(kRowUnpaced, "info.unpaced", tr("Unpaced (testing only)", "Sin límite de velocidad (pruebas)"), s.unpaced,
+                   tr("No frame limit and no sound: the game runs as fast as it can. Gameplay bugs may happen. Not kept: "
+                      "every start is paced again.",
+                      "Sin límite de cuadros ni sonido: el juego corre al máximo. Puede haber fallos. No se guarda: "
+                      "al reiniciar vuelve a su velocidad normal."));
+            u.badge = "SESSION";
+            u.applies = Applies::Session;
+            u.kept = Kept::Session;
+            out.push_back(std::move(u));
+        }
     }
 }
 
@@ -1073,26 +1076,13 @@ void info_rows(const MenuState& s, std::vector<MenuRow>& out) {
     r.section = tr("THIS GAME", "ESTE JUEGO");
     out.push_back(std::move(r));
     if (!s.rom_name.empty()) out.push_back(info(kRowInfoRom, "info.rom", tr("Game", "Juego"), s.rom_name));
-    {
-        char fps[32];
-        std::snprintf(fps, sizeof fps, "%.1f", double(s.fps_now));
-        out.push_back(info(kRowInfoFps, "info.fps", tr("Frames a second", "Cuadros por segundo"), fps));
-    }
-    r = toggle(kRowUnpaced, "info.unpaced", tr("Unpaced (testing only)", "Sin límite de velocidad (pruebas)"), s.unpaced,
-               tr("No frame limit and no sound: the game runs as fast as it can. Gameplay bugs may happen. Not kept: "
-                  "every start is paced again.",
-                  "Sin límite de cuadros ni sonido: el juego corre al máximo. Puede haber fallos. No se guarda: "
-                  "al reiniciar vuelve a su velocidad normal."));
-    r.section = tr("TESTING", "PRUEBAS");
-    r.badge = "SESSION";
-    r.applies = Applies::Session;
-    r.kept = Kept::Session;
-    out.push_back(std::move(r));
-    out.push_back(toggle(kRowDevTab, "info.dev", tr("Developer tab", "Pestaña de desarrollo"), s.dev_tab,
+    r = toggle(kRowDevTab, "info.dev", tr("Developer tab", "Pestaña de desarrollo"), s.dev_tab,
                          tr("Shows the DEV tab: test states, the dev sandbox, warps and the debug overlay. For testing "
                             "only: gameplay bugs may happen there. Kept until you turn it off.",
                             "Muestra la pestaña DEV: estados de prueba, entorno dev, saltos y depuración. Solo para "
-                            "pruebas: puede haber fallos. Se guarda hasta que la apagues.")));
+                            "pruebas: puede haber fallos. Se guarda hasta que la apagues."));
+    r.section = tr("TESTING", "PRUEBAS");
+    out.push_back(std::move(r));
 }
 
 }  // namespace

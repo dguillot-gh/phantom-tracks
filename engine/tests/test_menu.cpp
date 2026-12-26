@@ -91,7 +91,6 @@ MenuState full_state(MenuGame game) {
     s.slot_time[3] = "12-10 09:12";
     s.build = "v1.0.0 (abc1234)";
     s.rom_name = game == MenuGame::SpiritTracks ? "USA (BKIE)" : "USA (AZEE)";
-    s.fps_now = 59.8f;
     s.achievements.total_count = 3;
     s.achievements.unlocked_count = 1;
     for (int i = 0; i < 3; i++) {
@@ -611,12 +610,21 @@ void carried_rows() {
         CHECK(tab_of(kRowFreeCam) == MenuTab::Controls && tab_of(kRowRumble) == MenuTab::Controls);
         CHECK(tab_of(kRowAdventureMenu) == MenuTab::Controls);
         CHECK(tab_of(kRowLid) == MenuTab::Game);
+        {  // (for testing: with the developer rows, below Game speed)
+            MenuState d = s;
+            d.dev.on = true;
+            const std::vector<MenuRow> rows = build_rows(d, MenuTab::Dev, MenuPage::Main);
+            size_t at = 0;
+            while (at < rows.size() && rows[at].id != kRowUnpaced) at++;
+            CHECK(at > 0 && at < rows.size() && rows[at - 1].id == kRowDev0 + ntr::dev::kSpeed);
+            CHECK(choose_row(kRowUnpaced, 1, d) == MenuResult::Changed && d.unpaced);
+        }
         auto ids = [](const MenuState& m) {
             std::vector<int> v;
             for (const MenuRow& r : build_rows(m, MenuTab::Accessibility, MenuPage::Main)) v.push_back(r.id);
             return v;
         };
-        const std::vector<int> text{kRowHdText, kRowSubtitles, kRowMinimapHints, kRowButtonText, kRowButtonIcons,
+        const std::vector<int> text{kRowItemHold, kRowHdText, kRowSubtitles, kRowMinimapHints, kRowButtonText, kRowButtonIcons,
                                     kRowActionPrompt, kRowPromptStyle};
         std::vector<int> ph{kRowAutoPuzzles, kRowFishing, kRowAutoHourglass}, st{kRowAutoBlow, kRowAutoDuet};
         ph.insert(ph.end(), text.begin(), text.end());

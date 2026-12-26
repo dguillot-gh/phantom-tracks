@@ -245,8 +245,6 @@ final class MenuRows {
                         + "LT is its quick action, B cancels. Classic pointer: the pointer, as on the game's screens.");
         add("controls.aim_speed", CONTROLS, "", "Aim speed", CHOICE,
                 "How fast the stick draws a path or moves the reticle while aiming an item.");
-        add("controls.item_hold", CONTROLS, "", "Item ready (L / R)", CHOICE,
-                "Hold: the item is ready while L or R is held. Toggle: a press makes it ready until the next.");
         add("controls.quick_cycle", CONTROLS, "", "D-pad quick-cycle", TOGGLE,
                 "On foot, D-pad Left or Right takes the item before or after. D-pad Down (F on a keyboard) opens the item wheel.");
         add("controls.pad_layout", CONTROLS, "BUTTONS", "Gamepad layout", CHOICE,
@@ -339,6 +337,8 @@ final class MenuRows {
         add("flute.duet", ACCESSIBILITY, MAIN, "", "Auto Duet", TOGGLE,
                 "In a duet with a Lokomo, the Spirit Flute plays your part by itself. The flute's song drawer has "
                         + "the same switch.", false, ST, "");
+        add("controls.item_hold", ACCESSIBILITY, "", "Item ready (L / R)", CHOICE,
+                "Hold: the item is ready while L or R is held. Toggle: a press makes it ready until the next.");
         add("display.hd_text", ACCESSIBILITY, "TEXT AND HINTS", "HD text", TOGGLE,
                 "The game's dialogue drawn as sharp, smooth text at your screen's resolution.");
         add("display.subtitles", ACCESSIBILITY, "", "Subtitles (top screen text)", TOGGLE,
@@ -378,6 +378,9 @@ final class MenuRows {
                 "Shows the renderer, the timing and where Link is.", false, BOTH_GAMES, "");
         add("dev.speed", DEV, MAIN, "", "Game speed", CHOICE, "Run the game at 1x, 2x, 4x, or as fast as it can.",
                 false, BOTH_GAMES, "");
+        add("info.unpaced", DEV, MAIN, "", "Unpaced (testing only)", TOGGLE,
+                "No 60 fps limit and no sound: the game runs as fast as this device can. Gameplay bugs may happen. "
+                        + "Not kept: every start is paced again.", false, BOTH_GAMES, "SESSION");
         add("dev.hold", DEV, MAIN, "", "Pause / Hold", TOGGLE, "Pause the game to look, or step it a frame at a time.",
                 true, BOTH_GAMES, "PHONE");
         add("dev.step", DEV, MAIN, "", "Frame step", ACTION, "One frame forward, while held.", true, BOTH_GAMES,
@@ -395,11 +398,7 @@ final class MenuRows {
         add("info.menu", INFO, "", "In this menu", INFO_ROW, "");
         add("info.build", INFO, "THIS GAME", "Version", INFO_ROW, "");
         add("info.rom", INFO, "", "Game", INFO_ROW, "");
-        add("info.fps", INFO, "", "Frames a second", INFO_ROW, "");
-        add("info.unpaced", INFO, MAIN, "TESTING", "Unpaced (testing only)", TOGGLE,
-                "No 60 fps limit and no sound: the game runs as fast as this device can. Gameplay bugs may happen. "
-                        + "Not kept: every start is paced again.", false, BOTH_GAMES, "SESSION");
-        add("info.dev", INFO, MAIN, "", "Developer tab", TOGGLE,
+        add("info.dev", INFO, MAIN, "TESTING", "Developer tab", TOGGLE,
                 "Shows the DEV tab: the dev sandbox, story saves, test states, warps and the debug overlay. For "
                         + "testing only: gameplay bugs may happen there. Kept until you turn it off.", false,
                 BOTH_GAMES, "");
@@ -414,7 +413,6 @@ final class MenuRows {
             {"game.continue", "the phone continues from its start screen (Continue there)"},
             {"graphics.vsync", "Android shows whole pictures whatever the game asks: there is no tearing to stop"},
             {"controls.mouse", "a phone has a touchscreen, not a mouse"},
-            {"controls.vehicle_buttons", "the phone's Gamepad buttons page holds the vehicle's own buttons"},
             {"display.fullscreen", "a phone game is always full screen"},
             {"display.minimap_edit", "the phone moves the minimap with a finger, or with Move and resize controls (Touch controls)"},
             {"controls.key_layout", "keyboard keys: the PC launcher sets them for the phone"},

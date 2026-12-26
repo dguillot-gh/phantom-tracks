@@ -953,9 +953,6 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
     opts.push_back({"Prompt style", {"Game bubble", "Smooth bubble", "Dark bubble", "No box"},
                     std::clamp(std::atoi(get("prompt_style", "0").c_str()), 0, 3), {}, Kind::Stepper, int(Category::Accessibility),
                     "How the action prompt looks", "prompt_style"});
-    if (scope == 0 || scope == 1) {
-        opts.push_back({"Join dual-screen 3D (PH test)", {"Off", "On"}, is_on(get("join_screens", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Game), "", "join_screens"});
-    }
     return opts;
 }
 
@@ -1014,7 +1011,8 @@ std::vector<std::pair<std::string, std::string>> defaults_for_category(int categ
         }
         case Category::Game: {
             std::vector<std::pair<std::string, std::string>> defs = {
-                {"language", "auto"}, {"master_volume", "100"}, {"slot", "1"}, {"join_screens", "0"},
+                {"language", "auto"}, {"master_volume", "100"}, {"slot", "1"},
+                {"join_screens", "0"},  // (a test without a row: this turns it off where it was left on)
                 {"adventure_menu", "1"}, {"free_cam", "0"},
             };
             if (game_id.empty() || game_id == "st") defs.push_back({"zelda_move", "0"});

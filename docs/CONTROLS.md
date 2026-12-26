@@ -190,7 +190,7 @@ The optional action prompt (Accessibility, off by default) only labels what A wi
 
 ## Items
 
-Hold L or R with an item ready. Item hold can be set to Toggle if you would rather tap once. The Shooting Range in
+Hold L or R with an item ready. Item ready (Accessibility) can be set to Toggle if you would rather tap once. The Shooting Range in
 Phantom Hourglass, and the Whip Race and the Pirate Hideout in Spirit Tracks, put the item in your hands: there you aim
 and use it straight away, without L or R. (In the Whip Race the game puts the whip away on each ledge: hold L or R
 there, or tap its button, to take it out again.) Those three fill the window whatever the Screen setting but Both, and
