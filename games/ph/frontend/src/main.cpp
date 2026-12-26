@@ -447,7 +447,7 @@ struct Settings {
     bool sea_cam_invert = false;  // PH enhancement: invert sea camera rotation
     bool fishing_assist = false;  // A held plays the hooked fish (ph_minigames.hpp)
     bool auto_hourglass = false;  // the Phantom Sphere's drawing, by itself (ph_sphere.hpp)
-    bool auto_puzzles = ntr::kAutoPuzzlesDefault;  // Stylus puzzles: done for the player, or by hand (setting_defaults.hpp)
+    bool auto_puzzles = ntr::kAutoPuzzlesDefault;  // Auto Puzzle Solve (setting_defaults.hpp)
     bool goron_direct = false;    // Gongoron on buttons: LT or R swaps, B rolls at an enemy (gongoron_ph.hpp)
     bool free_sailing = true;     // PH enhancement: free sailing (ph_sailing.hpp; USA only)
     bool sailing_calls = false;   // Linebeck's sailing calls with it on (ph_sea_calls.hpp)
@@ -1248,7 +1248,7 @@ public:
             if (rub_touch_.on) touching = true, tx = rub_touch_.x, ty = rub_touch_.y;  // (DS pixels)
         }
         // The first sea chart, rubbed until the Isle of Ember's mark appears: done for the player unless a finger or the
-        // mouse does it (ph_chart_rub.hpp), or, with Stylus puzzles By hand, by the pointer, which comes up by itself (below).
+        // mouse does it (ph_chart_rub.hpp), or, with Auto Puzzle Solve off, by the pointer, which comes up by itself (below).
         bool chart_rubbing = false, chart_by_hand = false, puzzle_hand = false;
         {
             const ph::chart_rub::Seen chart = ph::chart_rub::read([this](uint32_t a) { return rt_->peek32(a); });
@@ -1981,7 +1981,7 @@ public:
             if (!torch_map_was_) pointer_.place(float(ph::assist::kDrawX), float(ph::assist::kDrawY));
             draw_panel_ = 6;
         } else if (chart_by_hand) {
-            // The first sea chart, By hand: the same, the pointer is what rubs it.
+            // The first sea chart, by hand: the same, the pointer is what rubs it.
             pin.needed = pointer_on || (buttons_on && !puzzle_hand), pin.can_summon = pin.back_only = false;
             pin.draw = pin.no_back = true;
             if (!chart_hand_was_) pointer_.place(float(ph::assist::kDrawX), float(ph::assist::kDrawY));
