@@ -151,6 +151,7 @@ std::atomic<bool> g_flute_blow{false};
 std::atomic<bool> g_flute_auto_duet{false};
 std::atomic<bool> g_flute_auto_blow{true};
 std::atomic<st::Breath> g_flute_breath{st::Breath::None};
+std::atomic<bool> g_flute_pen{false};  // the player's stylus or finger is on the flute's screen
 std::atomic<int> g_mouth_pipe{2};  // the pipe the slide has under the mouth (at first the third, as when it is taken out)
 // (the game thread's:)
 int g_breath_pipe = -1;     // the pipe a blow button sounds
@@ -215,19 +216,20 @@ int forced_pipe() {
 // the game hears the song's notes, not the pipe the slide rests on (else every song came out as the Song of
 // Awakening, the two middle pipes).
 extern "C" void st_flute_screen(NtrCpu* c) {
-    // (a pipe played by a button lifts the flute and puts it down again, which can move the slide on by itself: the
-    // buttons keep to the pipe they had until the player slides, or takes the flute out anew)
-    static int since = 0;       // updates since a button's note
-    static bool noted = false;  // ...and no slide after it
+    // The pipes creep on by themselves when the stylus is lifted and when a button's note lifts the flute. So the buttons
+    // keep to the pipe the player last slid to, and the flute shows it, until the player slides again or takes the flute
+    // out anew.
+    static bool keep = false;
     const int pipe = forced_pipe();
-    const bool held = g_flute_self && ntr_rd8(c, g_flute_self + 10u) != 0;  // (the last update's: a button's note too)
-    if (g_flute_age.load(std::memory_order_relaxed) > 5) noted = false;
-    if (pipe >= 0) since = 0, noted = true;
-    else if (since < 3) since++;
-    else if (held) noted = false;
-    if (!noted && c->r[2] < 6u) g_mouth_pipe.store(int(c->r[2]), std::memory_order_relaxed);
-    if (noted && pipe < 0 && (since == 1 || !held))  // (and it shows that pipe)
+    const bool pen = g_flute_pen.load(std::memory_order_relaxed);
+    if (g_flute_age.load(std::memory_order_relaxed) > 5) keep = false;
+    if (pipe >= 0) keep = true;
+    else if (pen || !keep) {
+        if (c->r[2] < 6u) g_mouth_pipe.store(int(c->r[2]), std::memory_order_relaxed);
+        keep = keep || pen;
+    } else {
         c->r[2] = uint32_t(g_mouth_pipe.load(std::memory_order_relaxed));
+    }
     if (pipe >= 0) c->r[2] = uint32_t(pipe);
     // A button's note is over once another pipe comes under the mouth: the game would still take the last update's sound
     // for one note more, on that pipe.
@@ -477,6 +479,7 @@ void set_flute_override(int pipe, bool blow) {
 
 void set_flute_breath(Breath breath) { g_flute_breath.store(breath, std::memory_order_relaxed); }
 
+void set_flute_pen(bool down) { g_flute_pen.store(down, std::memory_order_relaxed); }
 int flute_pipe() { return g_mouth_pipe.load(std::memory_order_relaxed); }
 
 void set_flute_auto_blow(bool on) { g_flute_auto_blow.store(on, std::memory_order_relaxed); }

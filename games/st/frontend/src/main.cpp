@@ -2063,6 +2063,7 @@ public:
         st::duet_frame();
         const int req_song = ntr::pad::flute_song.exchange(-1);
         if (req_song >= 0) pending_song_.queue(req_song);
+        st::set_flute_pen(flute_active && touching);
         const int pipe_pressed = s_.pipe_pressed.exchange(-1);
         if (flute_active) {
             if (const int play = pending_song_.poll(true); play >= 0) flute_.start_song(play);
