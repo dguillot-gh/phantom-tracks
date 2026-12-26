@@ -3212,7 +3212,7 @@ private:
         if (!ntr::write_png(path, pixels.data(), w, h)) std::fprintf(stderr, "screenshot: cannot write %s\n", path.c_str());
     }
 
-    // The settings' video, as wide as the scene wants (boss_cam_extra_); a joined mini-game's screens are drawn wider by the
+    // The settings' video, as wide as the scene wants (boss_cam_extra_); a joined scene's screens are drawn wider by the
     // game's own camera, so it is told the width, and their sprites go to the edges.
     void set_scene_video(const Settings& view) {
         ntr::VideoSettings vs = video_for(view);
@@ -3372,10 +3372,11 @@ private:
                                                in_single ? single_cam : boss, dual_3d_, frame.gl_texture,
                                                view.layout == Layout::Both, two_displays, false, wide_view || in_single);
             boss_cam = want_boss_cam && !union_off_;
-            // (the Whip Race and the Pirate Hideout are one view over both screens: the two joined, drawn as wide as the
-            // window - ntr::fishing_wide_extra - whatever the Screen setting but Both)
+            // (the Whip Race, the Pirate Hideout and the Tower's stairs are one view over both screens: the two joined, drawn
+            // as wide as the window - ntr::fishing_wide_extra - whatever the Screen setting but Both)
             const bool joined = view.gpu && dual_3d_ && frame.gl_texture && !two_displays && !boss_cam && playing &&
-                                view.layout != Layout::Both && st::warp::joined_minigame(st::warp::current_course());
+                                view.layout != Layout::Both && (st::warp::joined_minigame(st::warp::current_course()) ||
+                                                                st::warp::joined_tower(st::warp::current_course()));
             // (Single: as wide as the window for every scene, SceneWidth; the scene is the last frame's)
             const bool single_width = in_single && view.gpu && frame.gl_texture && !two_displays;
             if (!single_width) scene_width_.reset();
@@ -4541,7 +4542,7 @@ private:
     ntr::SingleOneCamera one_cam_;   // two-screen 3D as one picture (single_draw.hpp, ntr/seam_camera.h)
     bool union_off_ = false;         // its halves were not one camera: the two halves for now (ntr::UnionLatch)
     ntr::UnionLatch union_latch_;
-    int boss_cam_extra_ = 0;         // (exact wide_extra requested for OneCamera's or a joined mini-game's window aspect ratio)
+    int boss_cam_extra_ = 0;         // (exact wide_extra requested for OneCamera's or a joined scene's window aspect ratio)
     ntr::TextLift map_lift_;         // the minimap held up over a text box
     ntr::BlankScreen map_blank_;  // (the hidden screen black: no minimap)
     ntr::MiniMapFade mini_fade_;     // Single: how strongly its minimap shows
@@ -4558,7 +4559,7 @@ private:
         static const bool set = std::getenv("PT_SEAM") != nullptr;
         return set;
     }
-    bool joined_wide_ = false;       // (it is a mini-game's: the two screens joined)
+    bool joined_wide_ = false;       // (it is a mini-game's or the Tower's: the two screens joined)
     int one_cam_why_ = 0;            // (one camera: last logged reason bits)
     uint64_t one_cam_logged_ = 0;    // (and frame of the last 2s union log)
     int last_wide_layer_ = -1;    // two-screen 3D: the screen engine A was on last frame,
