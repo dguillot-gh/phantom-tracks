@@ -14,4 +14,8 @@ constexpr bool kAutoPuzzlesDefault = true;
 // mouse or the stylus is on the touch screen, or was used last.
 constexpr bool puzzles_automatic(bool setting, bool hand) { return setting && !hand; }
 
+// RetroAchievements Hardcore mode is automatically disabled whenever a Randomizer session is active.
+constexpr bool kRandomizerDefault = false;
+constexpr bool ra_hardcore_allowed(bool randomizer_enabled) { return !randomizer_enabled; }
+
 }  // namespace ntr

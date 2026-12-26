@@ -66,6 +66,7 @@
 
 #include "cpu_info.hpp"
 #include "achievements.hpp"
+#include "rando_session_host.hpp"
 #include "autosave.hpp"
 #include "dev_menu.hpp"
 #include "hold_back.hpp"
@@ -452,6 +453,7 @@ struct Settings {
     bool auto_hourglass = false;  // the Phantom Sphere's drawing, by itself (ph_sphere.hpp)
     bool auto_puzzles = ntr::kAutoPuzzlesDefault;  // Auto Puzzle Solve (setting_defaults.hpp)
     bool goron_direct = false;    // Gongoron on buttons: LT or R swaps, B rolls at an enemy (gongoron_ph.hpp)
+    ntr::RandoHostSettings rando; // Standalone offline randomizer (OFF by default)
     bool free_sailing = true;     // PH enhancement: free sailing (ph_sailing.hpp; USA only)
     bool sailing_calls = false;   // Linebeck's sailing calls with it on (ph_sea_calls.hpp)
     bool free_cam = false;        // PH enhancement: free land camera
@@ -572,6 +574,12 @@ Settings load_settings(const fs::path& p) {
         else if (k == "auto_hourglass") s.auto_hourglass = v == "1";
         else if (k == "auto_puzzles") s.auto_puzzles = v == "1";
         else if (k == "goron_direct") s.goron_direct = v == "1";
+        else if (k == "rando_enabled") s.rando.enabled = v == "1";
+        else if (k == "rando_seed") s.rando.seed = v;
+        else if (k == "rando_preset") s.rando.preset = std::clamp(std::atoi(v.c_str()), 0, 2);
+        else if (k == "rando_keysanity") s.rando.keysanity = v == "1";
+        else if (k == "rando_fast_intro") s.rando.fast_intro = v == "1";
+        else if (k == "rando_anti_softlock") s.rando.anti_softlock = v != "0";
         else if (k == "free_sailing") s.free_sailing = v != "0";
         else if (k == "sailing_calls") s.sailing_calls = v == "1";
         else if (k == "free_cam") s.free_cam = v == "1";
@@ -672,6 +680,12 @@ void save_settings(const fs::path& p, const Settings& s) {
     f << "auto_hourglass=" << (s.auto_hourglass ? 1 : 0) << "\n";
     f << "auto_puzzles=" << (s.auto_puzzles ? 1 : 0) << "\n";
     f << "goron_direct=" << (s.goron_direct ? 1 : 0) << "\n";
+    f << "rando_enabled=" << (s.rando.enabled ? 1 : 0) << "\n";
+    f << "rando_seed=" << s.rando.seed << "\n";
+    f << "rando_preset=" << s.rando.preset << "\n";
+    f << "rando_keysanity=" << (s.rando.keysanity ? 1 : 0) << "\n";
+    f << "rando_fast_intro=" << (s.rando.fast_intro ? 1 : 0) << "\n";
+    f << "rando_anti_softlock=" << (s.rando.anti_softlock ? 1 : 0) << "\n";
     f << "free_sailing=" << (s.free_sailing ? 1 : 0) << "\n";
     f << "sailing_calls=" << (s.sailing_calls ? 1 : 0) << "\n";
     f << "free_cam=" << (s.free_cam ? 1 : 0) << "\n";
@@ -908,6 +922,7 @@ struct Shared {
     std::atomic<bool> auto_puzzles{ntr::kAutoPuzzlesDefault};  // Settings::auto_puzzles (setting_defaults.hpp)
     std::atomic<bool> sphere_key{false}, sphere_lt{false};  // ... its key (R) is down; the controller's LT is no DS button
     std::atomic<bool> goron_direct{false};        // Settings::goron_direct (gongoron_ph.hpp)
+    std::atomic<bool> rando_enabled{false};       // Settings::rando.enabled (OFF by default; disables RA Hardcore)
     std::atomic<bool> goron_key{false}, goron_lt{true};  // R on the keyboard is held; LT is no DS button
     std::atomic<bool> free_sailing{true};         // Settings::free_sailing (ph_sailing.hpp)
     std::atomic<int> sail_speed{0};               // Settings::sail_speed (ph_assist.hpp)
@@ -1164,7 +1179,8 @@ public:
 
     bool on_frame(const ntr::Frame& frame) override {
         const uint64_t f = ++frames_;
-        if (rt_ && !s_.sandboxed.load()) s_.achievements.tick(*rt_, SDL_GetTicks());  // (not on the dev save)
+        if (rt_ && !s_.sandboxed.load() && ntr::ra_hardcore_allowed(s_.rando_enabled.load(std::memory_order_relaxed)))
+            s_.achievements.tick(*rt_, SDL_GetTicks());  // (not on the dev save or active randomizer)
         last_ = frame;
         have_last_ = true;
         if (rt_)  // (the software renderer does not say which screen engine A was drawn on)
@@ -6412,6 +6428,7 @@ int main(int argc, char** argv) {
         ms.auto_hourglass = settings.auto_hourglass;
         ms.auto_puzzles = settings.auto_puzzles;
         ms.goron_direct = settings.goron_direct;
+        ntr::RandoSessionHost::sync_to_menu(settings.rando, ntr::pad::rando_hash_text, ms);
         ms.free_sailing = settings.free_sailing;
         ms.sailing_calls = settings.sailing_calls;
         ms.free_cam = settings.free_cam;
@@ -6543,6 +6560,30 @@ int main(int argc, char** argv) {
         settings.auto_hourglass = ms.auto_hourglass;
         settings.auto_puzzles = ms.auto_puzzles;
         settings.goron_direct = ms.goron_direct;
+        ntr::RandoSessionHost::sync_from_menu(ms, settings.rando);
+        shared.rando_enabled = settings.rando.enabled;
+        if (r == ntr::MenuResult::RandoGenerateSeed) {
+            settings.rando.seed = ntr::remaster::rando::generate_random_seed_string(
+                static_cast<uint64_t>(SDL_GetTicksNS()) ^ 0x504852414E444FULL);
+            const auto cfg = settings.rando.to_config();
+            const std::string badge = ntr::remaster::rando::format_seed_hash_badge(
+                ntr::remaster::rando::compute_seed_hash64(settings.rando.seed,
+                                                          ntr::remaster::hooks::GameId::PhantomHourglass, cfg));
+            {
+                std::lock_guard<std::mutex> lock(ntr::pad::rando_mutex);
+                ntr::pad::rando_hash_text = badge;
+            }
+            ms.rando_seed = settings.rando.seed;
+            ms.rando_hash = badge;
+        }
+        if (r == ntr::MenuResult::RandoExportSpoiler && settings.rando.enabled) {
+            const auto world = ntr::remaster::rando::load_builtin_world(ntr::remaster::hooks::GameId::PhantomHourglass);
+            const auto seed = ntr::remaster::rando::RandoSeedGenerator::generate(world, settings.rando.to_config());
+            if (seed.solvable) {
+                ntr::remaster::rando::write_spoiler_logs(
+                    seed, ntr::remaster::rando::resolve_spoiler_dir(data_dir.string()));
+            }
+        }
         settings.free_sailing = ms.free_sailing;
         settings.sailing_calls = ms.sailing_calls;
         settings.free_cam = ms.free_cam;
@@ -7941,6 +7982,21 @@ int main(int argc, char** argv) {
             settings.auto_puzzles = want != 0, changed = true;
         if (const int want = ntr::pad::goron_direct.exchange(-1); want >= 0 && (want != 0) != settings.goron_direct)
             settings.goron_direct = want != 0, changed = true;
+        {
+            bool rando_export = false;
+            if (ntr::RandoSessionHost::poll_android_bridge(settings.rando, rando_export)) {
+                shared.rando_enabled = settings.rando.enabled;
+                changed = true;
+            }
+            if (rando_export && settings.rando.enabled) {
+                const auto world = ntr::remaster::rando::load_builtin_world(ntr::remaster::hooks::GameId::PhantomHourglass);
+                const auto seed = ntr::remaster::rando::RandoSeedGenerator::generate(world, settings.rando.to_config());
+                if (seed.solvable) {
+                    ntr::remaster::rando::write_spoiler_logs(
+                        seed, ntr::remaster::rando::resolve_spoiler_dir(data_dir.string()));
+                }
+            }
+        }
         if (const int want = ntr::pad::free_sailing.exchange(-1); want >= 0 && (want != 0) != settings.free_sailing)
             settings.free_sailing = want != 0, changed = true;
         if (const int want = ntr::pad::sailing_calls.exchange(-1); want >= 0 && (want != 0) != settings.sailing_calls)

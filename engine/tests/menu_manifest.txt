@@ -19,6 +19,14 @@ ph GAME main puzzle.auto_solve toggle Auto Puzzle Solve
 ph GAME main goron.direct toggle Gongoron on buttons
 ph GAME main ship.free_sailing toggle Free sailing
 ph GAME main ship.sailing_calls toggle Linebeck's sailing calls
+ph GAME main rando.enabled toggle Randomizer
+ph GAME main rando.preset choice Randomizer preset
+ph GAME main rando.keysanity toggle Keysanity
+ph GAME main rando.fast_intro toggle Fast intro
+ph GAME main rando.anti_softlock toggle Anti-softlock guards
+ph GAME main rando.seed action Generate random seed
+ph GAME main rando.spoiler action Export spoiler log
+ph GAME main rando.status info RetroAchievements
 ph DISPLAY main display.screen choice Screen
 ph DISPLAY main display.two_screen choice Two-screen scenes
 ph DISPLAY main display.fullscreen toggle Fullscreen
@@ -140,6 +148,14 @@ st GAME main flute.song stepper Play a song
 st GAME main flute.blow toggle Auto Blow
 st GAME main flute.duet toggle Auto Duet
 st GAME main zelda.move choice Phantom Zelda controls
+st GAME main rando.enabled toggle Randomizer
+st GAME main rando.preset choice Randomizer preset
+st GAME main rando.keysanity toggle Keysanity
+st GAME main rando.fast_intro toggle Fast intro
+st GAME main rando.anti_softlock toggle Anti-softlock guards
+st GAME main rando.seed action Generate random seed
+st GAME main rando.spoiler action Export spoiler log
+st GAME main rando.status info RetroAchievements
 st DISPLAY main display.screen choice Screen
 st DISPLAY main display.two_screen choice Two-screen scenes
 st DISPLAY main display.fullscreen toggle Fullscreen
