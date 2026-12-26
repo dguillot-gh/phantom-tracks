@@ -1076,6 +1076,30 @@ final class GameMenu {
             NativeInput.nativeSetMenuHold(on);  // (the menu is open: at once)
         });
 
+        actionRow(list, "theater.open", null, "Open", false, () -> {
+            NativeInput.nativeOpenTheater();
+            close();
+        });
+        toggleRow(list, "theater.cinematic", null, prefs.getBoolean("theater_cinematic", true), on -> {
+            prefs.edit().putBoolean("theater_cinematic", on).apply();
+            NativeInput.nativeSetTheaterOptions(on,
+                    Math.max(0, Math.min(4, prefs.getInt("theater_auto_dialogue", 2))),
+                    prefs.getBoolean("theater_unlock_all", false));
+        });
+        choiceRow(list, "theater.auto_dialogue", null,
+                new String[] {"Manual", "Slow", "Normal", "Fast", "Instant"},
+                Math.max(0, Math.min(4, prefs.getInt("theater_auto_dialogue", 2))),
+                null, i -> {
+                    prefs.edit().putInt("theater_auto_dialogue", i).apply();
+                    NativeInput.nativeSetTheaterOptions(prefs.getBoolean("theater_cinematic", true), i,
+                            prefs.getBoolean("theater_unlock_all", false));
+                });
+        toggleRow(list, "theater.unlock_all", null, prefs.getBoolean("theater_unlock_all", false), on -> {
+            prefs.edit().putBoolean("theater_unlock_all", on).apply();
+            NativeInput.nativeSetTheaterOptions(prefs.getBoolean("theater_cinematic", true),
+                    Math.max(0, Math.min(4, prefs.getInt("theater_auto_dialogue", 2))), on);
+        });
+
         choiceRow(list, "game.master_volume", null, ScopedPrefs.PERCENT_NAMES, ScopedPrefs.masterVolumeIndex(prefs),
                 null, i -> {
                     final int pct = i * 10;

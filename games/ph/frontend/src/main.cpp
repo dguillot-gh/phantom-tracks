@@ -70,6 +70,10 @@
 #include "dev_menu.hpp"
 #include "hold_back.hpp"
 #include "save_sink.hpp"
+#include "sandbox_save_host.hpp"
+#include "ph_theater_adapter.hpp"
+#include "TheaterPlaybackController.h"
+#include "TheaterUiModel.h"
 #include "dev_save.hpp"
 #include "dev_states.hpp"
 #include "quick_wheel.hpp"
@@ -434,6 +438,9 @@ struct Settings {
     int autosave = 0;          // minutes of play between autosaves (autosave.hpp; 0: off)
     int autosave_card = 0;     // States: the autosave chosen in the menu (1-3), not a slot to save to (not kept)
     bool menu_pause = true;    // the game waits while the menu is open (Pause in this menu)
+    bool theater_cinematic = true;   // Theater Mode: cinematic remaster profile during playback
+    int theater_auto_dialogue = 2;   // Theater Mode: 0 Manual, 1 Slow, 2 Normal, 3 Fast, 4 Instant
+    bool theater_unlock_all = false; // Theater Mode: unlock all cutscenes (default off)
     int mouse_cursor = 0;      // the system's cursor over the game (mouse_cursor.hpp): 0 shown, 1 hidden while playing
     int mouse = 0;             // where the mouse may go during play (MouseFrame): 0 free, 1 drag, 2 always
     bool hd_text = false; // render OBJ dialogue text with an embedded vector TrueType font
@@ -534,6 +541,9 @@ Settings load_settings(const fs::path& p) {
         else if (k == "fixes") s.fixes = std::clamp(std::atoi(v.c_str()), 0, 3);
         else if (k == "autosave") s.autosave = ntr::kAutosaveMinutes[ntr::autosave_choice(std::atoi(v.c_str()))];
         else if (k == "menu_pause") s.menu_pause = v != "0";
+        else if (k == "theater_cinematic") s.theater_cinematic = v != "0";
+        else if (k == "theater_auto_dialogue") s.theater_auto_dialogue = std::clamp(std::atoi(v.c_str()), 0, 4);
+        else if (k == "theater_unlock_all") s.theater_unlock_all = v == "1";
         else if (k == "mouse") s.mouse = v == "lock" ? 2 : v == "drag" ? 1 : 0;  // ("screen": the old default, free now)
         else if (k == "mouse_cursor") s.mouse_cursor = v == "1";
         else if (k == "cursor_key") cursor_key = v;
@@ -652,6 +662,9 @@ void save_settings(const fs::path& p, const Settings& s) {
     f << "clock=" << (s.clock < 0 ? std::string("real") : std::to_string(s.clock)) << "\n";
     f << "autosave=" << s.autosave << "\n";
     f << "menu_pause=" << (s.menu_pause ? 1 : 0) << "\n";
+    f << "theater_cinematic=" << (s.theater_cinematic ? 1 : 0) << "\n";
+    f << "theater_auto_dialogue=" << s.theater_auto_dialogue << "\n";
+    f << "theater_unlock_all=" << (s.theater_unlock_all ? 1 : 0) << "\n";
     f << "mouse=" << (s.mouse == 0 ? "free" : s.mouse == 1 ? "drag" : "lock") << "\n";
     f << "mouse_cursor=" << s.mouse_cursor << "\n";
     for (int slot = ntr::kSlotCursor; slot < ntr::kPadSlots; slot++)
@@ -4381,6 +4394,9 @@ private:
             ms.language = view.language;
             ms.clock = view.clock;
             ms.menu_pause = view.menu_pause;
+            ms.theater_cinematic = view.theater_cinematic;
+            ms.theater_auto_dialogue = view.theater_auto_dialogue;
+            ms.theater_unlock_all = view.theater_unlock_all;
             ms.autosave = view.autosave;
             ms.mouse = view.mouse;
             ms.mouse_cursor = view.mouse_cursor;
@@ -6295,9 +6311,27 @@ int main(int argc, char** argv) {
         for (int i = 0; i < pad_count; i++) open_pad(ids[i]);
         SDL_free(ids);
     }
+    // Crash-safe recovery: if a previous Theater/sandbox session terminated uncleanly, verify real SRAM is intact.
+    {
+        std::string recovery_report;
+        if (ntr::remaster::sandbox::SandboxSession::RecoverIfDirty(
+                data_dir / "theater" / "sandbox.dirty", save_path, &recovery_report)) {
+            std::fprintf(stderr, "theater: %s\n", recovery_report.c_str());
+        }
+    }
     // Every write of the cartridge's save goes through this: the player's file, or the dev sandbox's (never both).
     ntr::SaveSink save_sink(save_path, data_dir / "dev" / "sandbox.sav", read_only_save,
                             [](const fs::path& file, const std::vector<uint8_t>& bytes) { return write_file_atomic(file, bytes); });
+    std::atomic<bool> theater_ra_hardcore{false};
+    ntr::SaveSinkIsolationHost theater_save_host(save_sink, shared.sandboxed, theater_ra_hardcore);
+    ph::PhTheaterAdapter theater_adapter;
+    ntr::remaster::theater::TheaterUnlockTracker theater_unlocks;
+    {
+        std::string unlock_err;
+        theater_unlocks.load_file(data_dir / "theater" / "theater_unlocks.json", &unlock_err);
+        theater_unlocks.set_unlock_all(settings.theater_unlock_all);
+    }
+    ntr::remaster::theater::TheaterPlaybackController theater_ctrl;
     auto flush_save = [&] {
         std::vector<uint8_t> data;
         bool backup = false;
@@ -6425,6 +6459,9 @@ int main(int argc, char** argv) {
         ms.language = settings.language;
         ms.clock = settings.clock;
         ms.menu_pause = settings.menu_pause;
+        ms.theater_cinematic = settings.theater_cinematic;
+        ms.theater_auto_dialogue = settings.theater_auto_dialogue;
+        ms.theater_unlock_all = settings.theater_unlock_all;
         ms.autosave = settings.autosave;
         ms.mouse = settings.mouse;
         ms.mouse_cursor = settings.mouse_cursor;
@@ -6557,6 +6594,26 @@ int main(int argc, char** argv) {
         if (lang_changed) ntr::set_ui_spanish(resolve_language(settings.language, is_europe) == kLangEs);
         settings.clock = ms.clock;
         settings.menu_pause = ms.menu_pause;
+        settings.theater_cinematic = ms.theater_cinematic;
+        settings.theater_auto_dialogue = std::clamp(ms.theater_auto_dialogue, 0, 4);
+        if (ms.theater_unlock_all != settings.theater_unlock_all) {
+            settings.theater_unlock_all = ms.theater_unlock_all;
+            theater_unlocks.set_unlock_all(settings.theater_unlock_all);
+            theater_unlocks.save_file(data_dir / "theater" / "theater_unlocks.json");
+        }
+        theater_ctrl.dialogue_driver().set_speed(
+            static_cast<ntr::remaster::theater::AutoDialogueSpeed>(settings.theater_auto_dialogue));
+        if (r == ntr::MenuResult::OpenTheater) {
+            menu.open = false;
+            ntr::remaster::theater::CinematicProfile profile = theater_ctrl.cinematic_profile();
+            profile.enabled = settings.theater_cinematic;
+            theater_ctrl.set_cinematic_profile(profile);
+            std::fprintf(stderr, "theater: opened (cinematic=%d auto_dialogue=%d unlock_all=%d)\n",
+                         settings.theater_cinematic ? 1 : 0, settings.theater_auto_dialogue,
+                         settings.theater_unlock_all ? 1 : 0);
+            (void)theater_save_host;
+            (void)theater_adapter;
+        }
         settings.autosave = ms.autosave;
         settings.mouse = ms.mouse;
         settings.mouse_cursor = ms.mouse_cursor;
@@ -7736,6 +7793,29 @@ int main(int argc, char** argv) {
         if (const int want = ntr::pad::master_volume.exchange(-1);
             want >= 0 && want <= 100 && want != settings.master_volume)
             settings.master_volume = want, changed = true;
+        if (const int want = ntr::pad::theater_cinematic.exchange(-1); want >= 0 && (want != 0) != settings.theater_cinematic)
+            settings.theater_cinematic = want != 0, changed = true;
+        if (const int want = ntr::pad::theater_auto_dialogue.exchange(-1);
+            want >= 0 && want <= 4 && want != settings.theater_auto_dialogue) {
+            settings.theater_auto_dialogue = want;
+            theater_ctrl.dialogue_driver().set_speed(
+                static_cast<ntr::remaster::theater::AutoDialogueSpeed>(want));
+            changed = true;
+        }
+        if (const int want = ntr::pad::theater_unlock_all.exchange(-1); want >= 0 && (want != 0) != settings.theater_unlock_all) {
+            settings.theater_unlock_all = want != 0;
+            theater_unlocks.set_unlock_all(settings.theater_unlock_all);
+            theater_unlocks.save_file(data_dir / "theater" / "theater_unlocks.json");
+            changed = true;
+        }
+        if (ntr::pad::theater_open_req.exchange(false)) {
+            ntr::remaster::theater::CinematicProfile profile = theater_ctrl.cinematic_profile();
+            profile.enabled = settings.theater_cinematic;
+            theater_ctrl.set_cinematic_profile(profile);
+            std::fprintf(stderr, "theater: opened from phone (cinematic=%d auto_dialogue=%d unlock_all=%d)\n",
+                         settings.theater_cinematic ? 1 : 0, settings.theater_auto_dialogue,
+                         settings.theater_unlock_all ? 1 : 0);
+        }
         if (const int want = ntr::pad::hd_text.exchange(-1); want >= 0) {
             settings.hd_text = want != 0;
             ph::set_hd_text_enabled(settings.hd_text, settings.subtitles);

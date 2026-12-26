@@ -101,6 +101,10 @@ public final class NativeInput {
     public static native void nativeSetChoiceSelect(boolean on);
     /** The game waits between frames while set (the menu open, Pause in this menu on). */
     public static native void nativeSetMenuHold(boolean on);
+    /** Request opening Theater Mode from the pause menu. */
+    public static native void nativeOpenTheater();
+    /** Theater Mode options: cinematic preset, auto-dialogue speed (0..4), unlock all (default false). */
+    public static native void nativeSetTheaterOptions(boolean cinematic, int autoDialogue, boolean unlockAll);
     /** Minutes of play between autosaves (0: off). */
     public static native void nativeSetAutosave(int minutes);
     /** The menu's picture in `slot` from the player's ROM (rom_art.hpp): {w, h, argb...}, or null. */
