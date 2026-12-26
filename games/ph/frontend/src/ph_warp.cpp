@@ -93,6 +93,7 @@ constexpr CourseInfo kCourses[ph::warp::kCourseCount] = {
 };
 
 std::atomic<int> g_course{-1}, g_map{-1};
+std::atomic<uint32_t> g_exits{0};
 std::mutex g_mutex;
 bool g_armed = false;
 // Taken: the game asks for the same exit again every few frames while Link walks through, so every lookup is
@@ -150,6 +151,8 @@ void frame(const std::function<uint32_t(uint32_t)>& peek32) {
 
 int current_course() { return g_course.load(); }
 int current_map() { return g_map.load(); }
+uint32_t exits_asked() { return g_exits.load(); }
+void note_exit() { g_exits++; }
 
 std::string where_text() {
     const int course = g_course.load();

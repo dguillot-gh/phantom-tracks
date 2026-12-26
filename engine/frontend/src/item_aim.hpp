@@ -41,6 +41,7 @@ struct AimCtx {
     float origin_x = 128, origin_y = 96;    // where the game measures the aim from (Radial)
     float facing_x = 0, facing_y = -1;      // the way Link faces, on the screen
     float radius_px = 40;                   // Radial: the pen's distance from the origin at rest (a push takes it out)
+    static constexpr float kWholeScreen = 320;  // a reach with no end but the screen's edges, as the stylus has
     float range_px = 96;                    // Radial: the pen's distance at a full push; Reticle/Brush: the reach
                                             // ring's radius (a guide - the game applies its own reach)
     float max_step = 0;                     // the pen's speed cap for this item (0: StrokeEmitter's)
@@ -149,6 +150,8 @@ public:
     bool seeded() const { return seeded_; }
     float stick_am() const { return last_am_; }
     bool by_keys() const { return keys_; }
+    // The mouse aims and no mark shows where: a Path's stroke begins where the mouse is, its mark on Link until then.
+    bool mouse_unmarked() const { return profile_ == AimProfile::Path && mouse_src_ && !pen_down(); }
     // Frames a dropped input may last before it counts as a let-go: a Path stroke's end is debounced
     // over it (path()), and the games hold the pen through an aiming gap of the same span.
     static constexpr int kDipFrames = 3;

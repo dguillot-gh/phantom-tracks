@@ -12,6 +12,7 @@
 #include "ntr/runtime.hpp"
 #include "pad_input.hpp"
 #include "rom_art.hpp"
+#include "single_screen.hpp"
 #include "tr.hpp"
 
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetButtons)(JNIEnv*, jclass, jint held) {
@@ -49,6 +50,12 @@ extern "C" JNIEXPORT jboolean JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeMapHidden)(
 
 extern "C" JNIEXPORT jboolean JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeStylusScreen)(JNIEnv*, jclass) {
     return ntr::pad::stylus_screen.load() ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeOverFileList)(JNIEnv*, jclass, jfloat x, jfloat y, jfloat reach) {
+    const ntr::Rect list{float(ntr::pad::list_x.load()), float(ntr::pad::list_y.load()), float(ntr::pad::list_w.load()),
+                         float(ntr::pad::list_h.load())};
+    return ntr::button_over(list, x, y, reach) ? JNI_TRUE : JNI_FALSE;
 }
 
 extern "C" JNIEXPORT jboolean JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeWalking)(JNIEnv*, jclass) {
@@ -321,6 +328,10 @@ extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetFishingAssis
 
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetAutoHourglass)(JNIEnv*, jclass, jboolean on) {
     ntr::pad::auto_hourglass.store(on != JNI_FALSE ? 1 : 0);
+}
+
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetAutoPuzzles)(JNIEnv*, jclass, jboolean on) {
+    ntr::pad::auto_puzzles.store(on != JNI_FALSE ? 1 : 0);
 }
 
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetGoronDirect)(JNIEnv*, jclass, jboolean on) {

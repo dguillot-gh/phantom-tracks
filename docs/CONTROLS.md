@@ -9,6 +9,14 @@ A few things to know first:
 - **The mouse is always the stylus.** Left-click and drag on the touch screen whenever a screen
   has no button scheme, or whenever you just prefer it. Charts, notes, fishing, the Ghost Ship
   wheel and the Collection all work this way.
+- **Mouse cursor** (Controls, PC and Linux; in the launcher too): Show, or Hide while playing, for a gyro used as a mouse.
+  Hidden, it is away on foot, on the ship and the train, in cutscenes and while you aim an item or the cannon, whose own
+  mark still shows. With the Boomerang and Bombchus it stays until you start drawing the path. It also stays in menus,
+  maps and conversations and wherever you have to point, and always with Input mode Touch, Button actions off or Choices
+  with D-pad off. A left click that is not a shot brings it back for 3 seconds.
+- **Show / hide mouse cursor** (Gamepad buttons and Keyboard keys, none at first) is a button or key that flips that
+  setting while you play. It can be a back paddle: on a Steam Deck, give the paddle a keyboard key in Steam Input and
+  bind that key here. Its own button or key given again takes it away.
 - **Controls: Auto** turns the controller pointer and the D-pad selectors on only while a
   gamepad is connected. Set Controls to Controller to use them from the keyboard, or Touch to
   turn them off.
@@ -41,7 +49,7 @@ Fixed gamepad inputs (the triggers can also be DS buttons, see Remapping):
 | LT / RT | Item actions, vehicle speed steps; LT locks on in Phantom Hourglass (see Lock-on) |
 | L3 (can be changed) | Swap screens (map peek in Single layout); hold to show or hide the minimap |
 | R3 (hold; can be changed) | Blow |
-| L3 + R3 (hold) | Shout (whatever buttons the two are) |
+| L3 + R3 (hold) | Shout (whatever buttons the two are; a button of its own can be set, see Remapping) |
 | Select + Start, or Guide | Program menu. Select and Start follow the DS map on a PC; on a phone they are the controller's own two, and Guide stays Android's |
 
 ### Keyboard
@@ -58,7 +66,7 @@ Fixed gamepad inputs (the triggers can also be DS buttons, see Remapping):
 | Right Shift or Backspace | Select |
 | M (hold) | Blow |
 | N (hold) | Shout |
-| C | DS lid: tap to close and open, hold to keep it shut. With a controller: Close the DS, on the program menu's Game page |
+| C | DS lid: tap to close and open, hold to keep it shut. With a controller: Close the DS, on the program menu's Game page, or a button of its own (Remapping) |
 | R | Phantom Zelda (Spirit Tracks); Link and Gongoron (Phantom Hourglass) |
 | V | The Adventure menu, open and close |
 | F | The quick wheel, on foot |
@@ -191,7 +199,7 @@ with the mouse you can click a target anywhere in the picture.
 - **Use:** RT, A, or left mouse button
 - **Quick action:** LT or right mouse button
 - **Cancel:** B
-- **Aim:** right stick (the left one too while A is held as Use), the mouse position, or the keyboard's direction keys. The keys aim once the
+- **Aim:** right stick (the left one too while A is held as Use), the mouse position (beside the picture, in the black bars, its nearest edge), or the keyboard's direction keys. The keys aim once the
   mouse has been still for a second and a half, and Link stands while they do; with the mouse in use they walk Link
   (not with Phantom Hourglass's bow out: the game shoots when Link walks, so he stands)
 
@@ -332,6 +340,16 @@ The first sea chart, whose corner Oshus asks you to rub before you sail to the I
 play with a controller or the keyboard: read his text, and a moment later the island appears. Touch the chart, or press
 the mouse on it, and it is yours to rub.
 
+The map by Astrid's door, in her basement on the Isle of Ember, wants the island's three torches marked. With a controller
+or the keyboard, walk up to it and press A, and the rest happens by itself: its text is left up to be read (A turns the
+page sooner), the three marks are made and the door opens. The game takes no marks before Kayo has told you the secret,
+so nothing is skipped.
+
+**Auto Puzzle Solve** (Game settings, on by default) is one setting for both. Off, nothing is rubbed or marked for you: the
+pointer comes up there by itself, whatever Virtual stylus says. Move it with the stick, the D-pad or the arrow keys; hold
+A to rub the chart, press A to mark a place on the map. It can be changed in the middle of a puzzle. A finger or the mouse
+does them by hand either way.
+
 In the battles with Bellum a Phantom Sphere stops time when an hourglass is drawn over the battle. While one is ready
 the right stick brings the pointer up on the sphere's icon (not with Virtual stylus Off, or while the free camera has the right stick): A opens
 the drawing, then draw as above. With Auto hourglass on it stays away, unless that gave up. The pointer goes away once time stops, or with B.
@@ -421,8 +439,8 @@ Adventure menu off) Start for the game's own Menu bar all work, to take the flut
 | Input | Does |
 |---|---|
 | Left or Right, or left stick | Slide between pipes (pointer assist on); let go and the flute stays there for a moment, to blow that pipe or to slide on |
-| L, R, X, or R3 | Blow the current pipe |
-| 1 to 6 held | That exact pipe, selected and blown |
+| L, R, X, or R3 | Blow the current pipe: a tap plays its whole note, held it plays on |
+| 1 to 6 | That exact pipe, selected and blown: a tap plays its whole note, held it plays on |
 | M | Blow |
 | Menu, Game, Play a song | Pick a song with Left and Right, A plays it, while the flute is out |
 
@@ -538,6 +556,10 @@ mouse, without the suite letter shortcuts.
 - **Swap screens and Blow:** L3 and R3 at first, on the same pages, PC and phone. Any button but Guide, LT and RT;
   L3 and R3 can then be DS buttons. Shout is the two together, wherever they are. On the keyboard Blow has its key there
   (M) and the swap stays Tab.
+- **Save state, Load state, Close the lid, Shout:** a controller button of their own on the same pages, on a PC; none at
+  first. A back paddle is a good place. Save state saves to the slot chosen on Save States, as F5. Load state must be held for half a
+  second, so a stray press loses nothing. The lid: a tap closes and opens it, held it stays closed. Not A, B, Start, the
+  D-pad, LT or RT; press the button it has once more to take it away.
 - **Train and Boat:** their actions (seven for each; Go, Stop and the lever are always on the
   triggers too), gamepad and keyboard in the suite launcher's Controller mapping, the gamepad's on the phone under
   Controls, Gamepad buttons. Sticks, triggers and the mouse camera stay fixed. While you are

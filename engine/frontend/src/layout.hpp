@@ -4,6 +4,7 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace ntr {
@@ -194,6 +195,34 @@ bool control_shown_at(int wx, int y, const HudMove* moves, int count, At at) {
     return !(x == wx && moved_hud_was_at(wx, y, moves, count)) && at(x, y);
 }
 
+// The moves of the HUD pieces on the touch screen's picture as shown (`Move`: x0, y0, x1, y1, dx, the frame's hud_move).
+// A frame's moves are engine A's. In two-screen 3D engine A draws the two screens in turn, and the touch screen's last
+// picture stays while the top one's is drawn: so do its moves.
+struct TouchHudMoves {
+    std::array<HudMove, 32> moves{};
+    int count = 0;
+    template <class Move>
+    void frame(bool dual, int wide_layer, int extra, const Move* m, int n) {
+        const bool was_touch = touch_;
+        touch_ = wide_layer == 1 || (dual && was_touch);
+        if (extra <= 0) { count = 0; return; }
+        if (dual && wide_layer != 1) {
+            if (!was_touch) count = 0;  // (no picture of the touch screen yet)
+            return;
+        }
+        count = std::clamp(n, 0, int(moves.size()));
+        for (int i = 0; i < count; i++) moves[size_t(i)] = {m[i].x0, m[i].y0, m[i].x1, m[i].y1, m[i].dx};
+    }
+
+private:
+    bool touch_ = false;
+};
+// Whether a point on the touch screen's picture (to_ds) is to be mapped back by those moves: engine A has it (1), or
+// both screens in turn (2) - but the one-camera scene's HUD is over the window, with its own places (OneCameraHud).
+inline bool touch_hud_moved(int wide_layer, int extra, bool one_camera) {
+    return extra > 0 && (wide_layer == 1 || (wide_layer == 2 && !one_camera));
+}
+
 // The other way: where the widescreen picture has the DS's pixel (x, y) - moved with the HUD cluster that covers it.
 inline int move_hud_x(int x, int y, const HudMove* moves = nullptr, int count = 0) {
     for (int i = 0; i < count; i++) {
@@ -221,6 +250,25 @@ inline void to_ds_aim(const Rect& r, int extra, float px, float py, float& x, fl
     const float total = 256.0f + 2.0f * float(extra);
     x = (px - r.x) / r.w * total - float(extra);
     y = (py - r.y) / r.h * 192.0f;
+}
+
+// Whether the mouse at (x, y) aims on `screen`, the touch screen as shown (or on `joined`, the top one as one view with
+// it; null: not so). `bars`: a mouse beside the picture counts as at its nearest edge, and x, y are moved there - else
+// the black bars would stop the aim dead.
+inline bool aim_at(const Rect& screen, const Rect* joined, bool bars, float& x, float& y) {
+    if (screen.w <= 0 || screen.h <= 0) return false;
+    if (screen.contains(x, y) || (joined && joined->contains(x, y))) return true;
+    if (!bars) return false;
+    float best = -1, bx = x, by = y;
+    for (const Rect* r : {&screen, joined}) {
+        if (!r || r->w <= 0 || r->h <= 0) continue;
+        const float inx = r->w / 1024.0f, iny = r->h / 1024.0f;  // (just inside: a rect's right and bottom are not its own)
+        const float nx = std::clamp(x, r->x, r->x + r->w - inx), ny = std::clamp(y, r->y, r->y + r->h - iny);
+        const float d = (nx - x) * (nx - x) + (ny - y) * (ny - y);
+        if (best < 0 || d < best) best = d, bx = nx, by = ny;
+    }
+    x = bx, y = by;
+    return true;
 }
 
 // The other way: a DS pixel (`dx` in `[-extra, 255 + extra]` with `extra` wide pixels each side, `dy` 0-191) to the

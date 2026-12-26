@@ -191,6 +191,10 @@ int map_sdl_pad(SDL_GamepadButton b) {
         case SDL_GAMEPAD_BUTTON_DPAD_DOWN: return ntr::kPadDown;
         case SDL_GAMEPAD_BUTTON_DPAD_LEFT: return ntr::kPadLeft;
         case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: return ntr::kPadRight;
+        case SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1: return ntr::kPadPaddle1;
+        case SDL_GAMEPAD_BUTTON_LEFT_PADDLE1: return ntr::kPadPaddle2;
+        case SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2: return ntr::kPadPaddle3;
+        case SDL_GAMEPAD_BUTTON_LEFT_PADDLE2: return ntr::kPadPaddle4;
         default: return ntr::kPadNone;
     }
 }
@@ -896,8 +900,8 @@ std::vector<Window::Stop> Window::layout(const View& view) const {
             stops.push_back(s);
         }
 
-        // 12 DS button rows, the screen swap's and the blow's + 2 extra key rows on right card
-        const float row_h = std::clamp((card_h - 52.0f) / 16.0f, 26.0f, 34.0f);
+        // The DS's 12 buttons, the port's own (the lid's with its key) and the Phantom Zelda key, down the right card
+        const float row_h = std::clamp((card_h - 52.0f) / float(ntr::kPadSlots + 1), 20.0f, 34.0f);
         float ry = card_y + 42.0f;
         const float btn_w = std::min(210.0f, right_w * 0.56f);
         const float btn_x = right_x + right_w - btn_w - 18.0f;
@@ -908,7 +912,7 @@ std::vector<Window::Stop> Window::layout(const View& view) const {
             stops.push_back(s);
             ry += row_h;
         }
-        for (int ex = 1; ex < 3; ex++) {
+        for (int ex = 2; ex < 3; ex++) {
             Stop s;
             s.at = {btn_x, ry + 2.0f, btn_w, row_h - 4.0f};
             s.control_extra = ex;
@@ -2079,7 +2083,7 @@ void Window::draw_controller_map(const View& view, const std::vector<Stop>& stop
     }
 
     auto ds_short = [](int ds) -> const char* {
-        static const char* const kShort[ntr::kPadSlots] = {"A", "B", "X", "Y", "L", "R", "St", "Se", "^", "v", "<", ">", "Sw", "Bl"};
+        static const char* const kShort[ntr::kPadSlots] = {"A", "B", "X", "Y", "L", "R", "St", "Se", "^", "v", "<", ">", "Sw", "Bl", "Mc", "Sv", "Ld", "Lid", "Sh"};
         return (ds >= 0 && ds < ntr::kPadSlots) ? kShort[ds] : "";
     };
     // One dark chip with its label centred in it. The highlight is an accent ring grown out of the chip plus
@@ -2230,12 +2234,12 @@ void Window::draw_controller_map(const View& view, const std::vector<Stop>& stop
         return;
     }
 
-    // Right card: 12 DS button rows, the screen swap's and the blow's + 2 extra key rows
+    // Right card: the DS's 12 buttons, the port's own (the lid's with its key) and the Phantom Zelda key
     round_rect({right_x, card_y, right_w, card_h}, 12, kCardBg, 255);
     round_border({right_x, card_y, right_w, card_h}, 12, kBorder, 255);
     text(right_x + 18.0f, card_y + 14.0f, "BUTTON & KEY BINDINGS", kSmall, kDim);
 
-    const float row_h = std::clamp((card_h - 52.0f) / 16.0f, 26.0f, 34.0f);
+    const float row_h = std::clamp((card_h - 52.0f) / float(ntr::kPadSlots + 1), 20.0f, 34.0f);
     float ry = card_y + 42.0f;
     for (int ds = 0; ds < ntr::kPadSlots; ds++) {
         const bool listening = (listening_ds_ == ds);
@@ -2251,6 +2255,11 @@ void Window::draw_controller_map(const View& view, const std::vector<Stop>& stop
                                         : (std::string(ntr::pad_short(ntr::slot_pad(view.buttons, ds))) + "  /  " +
                                            (ds == ntr::kSlotSwap   ? std::string("Tab")
                                             : ds == ntr::kSlotBlow ? key_label(view.buttons.blow_key)
+                                            : ds == ntr::kSlotCursor ? (view.buttons.cursor_key ? key_label(view.buttons.cursor_key) : std::string("-"))
+                                            : ds == ntr::kSlotSave ? std::string("F5")
+                                            : ds == ntr::kSlotLoad ? std::string("F8")
+                                            : ds == ntr::kSlotLid ? key_label(view.buttons.lid_key)
+                                            : ds == ntr::kSlotShout ? std::string("N")
                                                                    : key_label(view.buttons.key[size_t(ds)])) +
                                            (ds == ntr::kDsSelect && view.buttons.select_key2 > 0
                                                 ? ", " + key_label(view.buttons.select_key2) : std::string()));
@@ -2262,9 +2271,9 @@ void Window::draw_controller_map(const View& view, const std::vector<Stop>& stop
         ry += row_h;
     }
 
-    const char* extra_names[3] = {"", "Lid close key", "Phantom Zelda key (ST)"};
-    const int extra_vals[3] = {0, view.buttons.lid_key, view.buttons.zelda_key};
-    for (int ex = 1; ex < 3; ex++) {
+    const char* extra_names[3] = {"", "", "Phantom Zelda key (ST)"};
+    const int extra_vals[3] = {0, 0, view.buttons.zelda_key};
+    for (int ex = 2; ex < 3; ex++) {
         const bool listening = (listening_extra_ == ex);
         text(right_x + 18.0f, ry + (row_h - 15.0f) * 0.5f, extra_names[ex], kBody, listening ? accent : kText);
         for (size_t i = 0; i < stops.size(); i++) {
@@ -3461,12 +3470,18 @@ Action Window::run(View& view) {
                     continue;
                 }
                 if (listening_ds_ >= 0) {
-                    if (sc != SDL_SCANCODE_ESCAPE && listening_ds_ == ntr::kSlotSwap) {
-                        listen_note_ = "Tab on a keyboard: press a button";  // (still waiting)
+                    if (const char* fixed = listening_ds_ == ntr::kSlotSwap    ? "Tab on a keyboard: press a button"
+                                            : listening_ds_ == ntr::kSlotSave  ? "F5 on a keyboard: press a button"
+                                            : listening_ds_ == ntr::kSlotLoad  ? "F8 on a keyboard: press a button"
+                                            : listening_ds_ == ntr::kSlotShout ? "N on a keyboard: press a button" : nullptr;
+                        fixed && sc != SDL_SCANCODE_ESCAPE) {
+                        listen_note_ = fixed;  // (still waiting)
                         continue;
                     }
                     if (sc != SDL_SCANCODE_ESCAPE) {
                         if (listening_ds_ == ntr::kSlotBlow) ntr::bind_extra_key(view.buttons.blow_key, view.buttons, int(sc));
+                        else if (listening_ds_ == ntr::kSlotCursor) ntr::bind_extra_key(view.buttons.cursor_key, view.buttons, int(sc));
+                        else if (listening_ds_ == ntr::kSlotLid) ntr::bind_extra_key(view.buttons.lid_key, view.buttons, int(sc));
                         else ntr::bind_key(view.buttons, listening_ds_, int(sc));
                         listening_ds_ = -1;
                         return Action::ControlsChanged;
@@ -3476,8 +3491,7 @@ Action Window::run(View& view) {
                 }
                 if (listening_extra_ >= 0) {
                     if (sc != SDL_SCANCODE_ESCAPE) {
-                        int& slot = listening_extra_ == 1 ? view.buttons.lid_key : view.buttons.zelda_key;
-                        ntr::bind_extra_key(slot, view.buttons, int(sc));
+                        ntr::bind_extra_key(view.buttons.zelda_key, view.buttons, int(sc));
                         listening_extra_ = -1;
                         listening_action_ = -1;
                         return Action::ControlsChanged;
@@ -3562,10 +3576,14 @@ Action Window::run(View& view) {
                         listening_ds_ = -1;
                         return Action::ControlsChanged;
                     }
-                    listen_note_ = "Home keeps its own use";  // (still waiting)
+                    if (ntr::slot_optional(listening_ds_) && ntr::ds_of_pad(view.buttons, pad_b) == ntr::kDsB) {
+                        listening_ds_ = -1;  // (it cannot be B: back)
+                        continue;
+                    }
+                    listen_note_ = pad_b == ntr::kPadGuide ? "Home keeps its own use" : "The menus need that one";  // (still waiting)
                     continue;
                 }
-                // A keyboard-only row waiting (Lid close, Phantom Zelda): a controller press never navigates
+                // A keyboard-only row waiting (Phantom Zelda): a controller press never navigates
                 // (B used to leave the page). B cancels, as in the in-game menu's key rows; anything else says so.
                 if (listening_extra_ >= 0) {
                     if (pad_b == ntr::kPadEast) listening_extra_ = -1, listen_note_.clear();

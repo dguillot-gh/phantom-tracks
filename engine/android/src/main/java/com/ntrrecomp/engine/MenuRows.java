@@ -14,6 +14,9 @@ import java.util.List;
 final class MenuRows {
     private MenuRows() { }
 
+    /** Auto Puzzle Solve, on or off by default (as engine/frontend/src/setting_defaults.hpp). */
+    static final boolean AUTO_PUZZLES_DEFAULT = true;
+
     // The tabs, in the order shown (L / R), as on PC. DEV only for a developer.
     static final String[] TABS = {"GAME", "DISPLAY", "GRAPHICS", "CONTROLS", "STATES", "TROPHIES", "DEV", "INFO"};
     static final int GAME = 0, DISPLAY = 1, GRAPHICS = 2, CONTROLS = 3, STATES = 4, TROPHIES = 5, DEV = 6, INFO = 7;
@@ -119,6 +122,9 @@ final class MenuRows {
         add("fight.auto_hourglass", GAME, MAIN, "", "Auto hourglass", TOGGLE,
                 "In the last fights, with the Phantom Sphere ready: LT on a controller (a quick tap, with Lock-on) or a tap on its icon stops "
                         + "time, the hourglass drawn for you.", false, PH, "");
+        add("puzzle.auto_solve", GAME, MAIN, "", "Auto Puzzle Solve", TOGGLE,
+                "With a controller, touch screen puzzles (the first sea chart, the map in Astrid's basement) solve "
+                        + "themselves. Off: the pointer comes up there, to do them by hand.", false, PH, "");
         add("goron.direct", GAME, MAIN, "", "Gongoron on buttons", TOGGLE,
                 "Where Gongoron is with you: a tap of LT (R on a keyboard) swaps with him, and B rolls him at an enemy. "
                         + "No tap on his portrait needed.", false, PH, "");
@@ -412,6 +418,13 @@ final class MenuRows {
             {"controls.key_layout", "keyboard keys: the PC launcher sets them for the phone"},
             {"controls.key_page", "keyboard keys: the PC launcher sets them for the phone"},
             {"bind.key.", "keyboard keys: the PC launcher sets them for the phone"},
+            {"controls.mouse_cursor", "PC only: a phone shows no mouse cursor over the game"},
+            {"bind.pad.cursor", "PC only: as the Mouse cursor row"},
+            {"bind.cursor", "PC only: as the Mouse cursor row"},
+            {"bind.pad.save", "PC only: the phone saves a state from its menu"},
+            {"bind.pad.load", "PC only: the phone loads a state from its menu"},
+            {"bind.pad.lid", "PC only: the phone has the Lid button on the touch screen"},
+            {"bind.pad.shout", "PC only: the phone has the Mic button on the touch screen"},
             {"bind.blow", "the phone has its microphone and the Blow button on the touch screen"},
             {"bind.lid", "the phone has the Lid button on the touch screen"},
             {"bind.zelda", "the phone has the ZELDA button on the touch screen"},
