@@ -421,8 +421,8 @@ Adventure menu off) Start for the game's own Menu bar all work, to take the flut
 | Input | Does |
 |---|---|
 | Left or Right, or left stick | Slide between pipes (pointer assist on); let go and the flute stays there for a moment, to blow that pipe or to slide on |
-| L, R, X, or R3 | Blow the current pipe |
-| 1 to 6 held | That exact pipe, selected and blown |
+| L, R, X, or R3 | Blow the current pipe: a tap plays its whole note, held it plays on |
+| 1 to 6 | That exact pipe, selected and blown: a tap plays its whole note, held it plays on |
 | M | Blow |
 | Menu, Game, Play a song | Pick a song with Left and Right, A plays it, while the flute is out |
 
