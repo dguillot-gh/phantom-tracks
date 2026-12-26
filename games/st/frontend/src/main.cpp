@@ -709,7 +709,7 @@ struct ScriptStep {
     bool lid = false;  // the lid closed for `frames` frames (ntr::pulse_lid_close)
     int save_slot = 0, load_slot = 0;  // savestate N / loadstate N
     int audio_mode = -1;  // enhanced audio (0 Off .. 4 7.1)
-    int music = -1;       // the music (0 the game's, 1 fuller, 2 the player's files)
+    int music = -1;       // the music (0 the game's, 1 enhanced, 2 the player's files)
     int sandbox = 0;  // sandbox on (1) / off (2): the dev sandbox (save_sink.hpp)
     int dev_state = 0;  // devstate save (1) / load (2): a dev state (dev_states.hpp)
     double autosave = -1;  // autosave SECONDS
@@ -3249,7 +3249,7 @@ private:
                 audio_sent_ = std::clamp(view.master_volume, 0, 100);
                 rt_->set_audio_gains(audio_sent_, 100, 100);
             }
-            if (view.audio.music == pt::remaster::audio::MusicChoice::Fuller) {
+            if (view.audio.music == pt::remaster::audio::MusicChoice::Enhanced) {
                 const auto p = rt_->music_progress();
                 ntr::pad::music_made = p.made, ntr::pad::music_all = p.all;
             }

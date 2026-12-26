@@ -232,33 +232,33 @@ void game_rows(const MenuState& s, std::vector<MenuRow>& out) {
         vol.section = tr("AUDIO", "AUDIO");
         out.push_back(std::move(vol));
         const int mode = std::clamp(s.audio_mode, 0, 4);
-        out.push_back(choice(kRowAudioMode, "game.audio_mode", tr("Enhanced audio", "Audio mejorado"),
-                             {tr("Off", "No"), tr("Stereo", "Estéreo"), tr("Headphones", "Auriculares"), "5.1", "7.1"},
+        out.push_back(choice(kRowAudioMode, "game.audio_mode", tr("Sound output", "Salida de sonido"),
+                             {tr("Standard", "Estándar"), tr("Stereo", "Estéreo"), tr("Headphones", "Auriculares"), "5.1", "7.1"},
                              mode,
                              tr("The game's own music and sounds, mixed cleaner than the DS could. Pick what you listen "
-                                "on; 5.1 and 7.1 need that many speakers, else stereo plays. Off is the DS's own sound.",
+                                "on; 5.1 and 7.1 need that many speakers, else stereo plays. Standard is the DS's own sound.",
                                 "La música y los sonidos del juego, mezclados con más limpieza que en la DS. Elige con "
-                                "qué escuchas; 5.1 y 7.1 necesitan esos altavoces, si no suena en estéreo. No es el "
-                                "sonido propio de la DS.")));
+                                "qué escuchas; 5.1 y 7.1 necesitan esos altavoces, si no suena en estéreo. Estándar es "
+                                "el sonido propio de la DS.")));
         MenuRow quality = choice(kRowAudioQuality, "game.audio_quality", tr("Audio quality", "Calidad de audio"),
                                  {"48 kHz", "96 kHz"}, std::clamp(s.audio_quality, 0, 1),
-                                 tr("How finely enhanced audio is mixed. 96 kHz takes more processor time, and most "
+                                 tr("How finely that sound is mixed. 96 kHz takes more processor time, and most "
                                     "people hear no difference.",
-                                    "Con qué detalle se mezcla el audio mejorado. 96 kHz usa más procesador, y casi "
+                                    "Con qué detalle se mezcla ese sonido. 96 kHz usa más procesador, y casi "
                                     "nadie nota la diferencia."));
-        if (mode == 0) quality.reason = tr("Turn on Enhanced audio first.", "Primero activa Audio mejorado.");
+        if (mode == 0) quality.reason = tr("Pick another Sound output first.", "Primero elige otra Salida de sonido.");
         out.push_back(std::move(quality));
-        std::string music = tr("Fuller plays the game's songs with more instruments and a larger hall. They are made on this "
+        std::string music = tr("Enhanced plays the game's songs with more instruments and a larger hall. They are made on this "
                                "device from your own game, in a few minutes while you play. My files plays yours from the "
                                "my-music folder, each named after its song's number.",
-                               "Más llena toca las canciones del juego con más instrumentos y una sala más grande. Se crean "
+                               "Mejorada toca las canciones del juego con más instrumentos y una sala más grande. Se crean "
                                "en este aparato a partir de tu propio juego, en unos minutos mientras juegas. Mis archivos "
                                "pone los tuyos de la carpeta my-music, cada uno con el número de su canción.");
         if (s.music == 1 && s.music_made < s.music_all)
             music = tr("Ready so far: ", "Listas por ahora: ") + std::to_string(s.music_made) + tr(" of ", " de ") +
                     std::to_string(s.music_all) + ". " + music;
         out.push_back(choice(kRowMusic, "game.music", tr("Music", "Música"),
-                             {tr("Original", "Original"), tr("Fuller", "Más llena"), tr("My files", "Mis archivos")},
+                             {tr("Original", "Original"), tr("Enhanced", "Mejorada"), tr("My files", "Mis archivos")},
                              std::clamp(s.music, 0, 2), music));
     }
     if (ph) {

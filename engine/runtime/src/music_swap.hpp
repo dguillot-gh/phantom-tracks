@@ -31,7 +31,7 @@ public:
     // From any thread; used from the next frame on. The folder is read on a thread of its own.
     void request(const pt::remaster::audio::AudioRemasterConfig& config);
     bool on() const { return on_; }
-    // The fuller songs that are made, and how many there will be. From any thread.
+    // The enhanced songs that are made, and how many there will be. From any thread.
     int made() const { return made_; }
     int to_make() const { return to_make_; }
 

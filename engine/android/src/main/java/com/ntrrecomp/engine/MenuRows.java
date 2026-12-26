@@ -103,14 +103,14 @@ final class MenuRows {
                         + "live (the game still gets no buttons).", false, BOTH_GAMES, "");
         add("game.master_volume", GAME, "AUDIO", "Master volume", CHOICE,
                 "Overall game audio level (0% mutes sound; 100% is the DS's own level).");
-        add("game.audio_mode", GAME, "", "Enhanced audio", CHOICE,
+        add("game.audio_mode", GAME, "", "Sound output", CHOICE,
                 "The game's own music and sounds, mixed cleaner than the DS could. Pick what you listen on; 5.1 and "
-                        + "7.1 need that many speakers, else stereo plays. Off is the DS's own sound.");
+                        + "7.1 need that many speakers, else stereo plays. Standard is the DS's own sound.");
         add("game.audio_quality", GAME, "", "Audio quality", CHOICE,
-                "How finely enhanced audio is mixed. 96 kHz takes more processor time and battery, and most people "
+                "How finely that sound is mixed. 96 kHz takes more processor time and battery, and most people "
                         + "hear no difference.");
         add("game.music", GAME, "", "Music", CHOICE,
-                "Fuller plays the game's songs with more instruments and a larger hall. They are made on this device "
+                "Enhanced plays the game's songs with more instruments and a larger hall. They are made on this device "
                         + "from your own game, in some minutes while you play. My files plays yours from the my-music "
                         + "folder of this app (Android/data), each named after its song's number.");
         add("ship.controls", GAME, MAIN, "SHIP", "Ship controller controls", TOGGLE,

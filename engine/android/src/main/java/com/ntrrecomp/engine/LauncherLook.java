@@ -1056,7 +1056,7 @@ final class LauncherLook {
                 host.onRefresh();
             });
             final int audioMode = ScopedPrefs.getAudioMode(sp), audioModes = ScopedPrefs.AUDIO_MODE_NAMES.length;
-            stepperRow(rows, "Enhanced audio", ScopedPrefs.AUDIO_MODE_NAMES[audioMode], accent, () -> {
+            stepperRow(rows, "Sound output", ScopedPrefs.AUDIO_MODE_NAMES[audioMode], accent, () -> {
                 ScopedPrefs.putInt(a, registry, settingsScope, "audio_mode", (audioMode + audioModes - 1) % audioModes);
                 host.onRefresh();
             }, () -> {

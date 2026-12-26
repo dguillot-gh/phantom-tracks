@@ -26,8 +26,8 @@ enum class InterpolationMode : uint8_t { Nearest = 0, Linear = 1, CubicHermite =
 enum class SpuSampleFormat : uint8_t { Pcm8 = 0, Pcm16 = 1, ImaAdpcm = 2, PsgOrNoise = 3 };
 enum class SpuLoopMode : uint8_t { Manual = 0, LoopInfinite = 1, OneShot = 2, Reserved = 3 };
 
-// Fuller: richer versions, made on this device from the player's ROM. Own: the player's files.
-enum class MusicChoice : uint8_t { Original = 0, Fuller = 1, Own = 2 };
+// Enhanced: richer versions, made on this device from the player's ROM. Own: the player's files.
+enum class MusicChoice : uint8_t { Original = 0, Enhanced = 1, Own = 2 };
 constexpr int kMusicChoices = 3;
 
 struct AudioRemasterConfig {

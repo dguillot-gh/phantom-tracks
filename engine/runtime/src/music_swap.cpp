@@ -104,13 +104,13 @@ void MusicSwap::open(const std::string& folder) {
     });
 }
 
-// The fuller songs: those that are made by now.
+// The enhanced songs: those that are made by now.
 void MusicSwap::making() {
     const auto progress = maker_->progress();
     made_ = int(progress.made), to_make_ = int(progress.all);
     if (!progress.working && !told_) {
         told_ = true;
-        log("music: %u of %u fuller songs are made%s%s\n", progress.made, progress.all, progress.problem.empty() ? "" : ": ",
+        log("music: %u of %u enhanced songs are made%s%s\n", progress.made, progress.all, progress.problem.empty() ? "" : ": ",
             progress.problem.c_str());
     }
     std::shared_ptr<const audio::MusicPack> pack = maker_->take();
@@ -137,7 +137,7 @@ void MusicSwap::end_frame() {
         maker_.reset(), made_ = to_make_ = 0, told_ = false;
         open_ = wanted;
         const auto* cart = nds_.NDSCartSlot.GetCart();
-        if (wanted == audio::MusicChoice::Fuller && cart && cart->GetROM())
+        if (wanted == audio::MusicChoice::Enhanced && cart && cart->GetROM())
             maker_ = std::make_unique<audio::MadeMusic>(std::span<const uint8_t>(cart->GetROM(), cart->GetROMLength()),
                                                         std::filesystem::path(std::u8string(made_folder.begin(), made_folder.end())));
     }

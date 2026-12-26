@@ -891,9 +891,9 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
         // Game (3)
         {"Firmware language", {"Auto", "Japanese", "English", "French", "German", "Italian", "Spanish"}, lang_idx, {}, Kind::Stepper, int(Category::Game), "", "language"},
         {"Master volume", kPercentSteps, master_volume_idx, {}, Kind::Stepper, int(Category::Game), "Overall game audio volume", "master_volume"},
-        {"Enhanced audio", {"Off", "Stereo", "Headphones", "5.1", "7.1"}, audio_mode_idx, {}, Kind::Stepper, int(Category::Game), "Cleaner mixing of the game's own sound; pick what you listen on", "audio_mode"},
-        {"Audio quality", {"48 kHz", "96 kHz"}, audio_rate_idx, {}, Kind::Stepper, int(Category::Game), "Enhanced audio only", "audio_sample_rate"},
-        {"Music", {"Original", "Fuller", "My files"}, std::clamp(std::atoi(get("audio_music", "0").c_str()), 0, 2), {}, Kind::Stepper, int(Category::Game), "Fuller: richer songs, made here from your own game while you play. My files: yours, from the my-music folder", "audio_music"},
+        {"Sound output", {"Standard", "Stereo", "Headphones", "5.1", "7.1"}, audio_mode_idx, {}, Kind::Stepper, int(Category::Game), "Cleaner mixing of the game's own sound; pick what you listen on", "audio_mode"},
+        {"Audio quality", {"48 kHz", "96 kHz"}, audio_rate_idx, {}, Kind::Stepper, int(Category::Game), "Not with the Standard sound output", "audio_sample_rate"},
+        {"Music", {"Original", "Enhanced", "My files"}, std::clamp(std::atoi(get("audio_music", "0").c_str()), 0, 2), {}, Kind::Stepper, int(Category::Game), "Enhanced: richer songs, made here from your own game while you play. My files: yours, from the my-music folder", "audio_music"},
         {"Save state slot", slots, slot_idx, {}, Kind::Stepper, int(Category::Game), "", "slot"},
 
         // Launcher updates live on the Launcher options page, once.

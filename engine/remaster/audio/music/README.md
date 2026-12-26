@@ -1,9 +1,9 @@
 # Music
 
-The setting "Music" has three choices: Original (the default), Fuller, and My files. No music comes with the program, and
+The setting "Music" has three choices: Original (the default), Enhanced, and My files. No music comes with the program, and
 none may be added to this repository or to a release: what is made or put here stays on the player's device.
 
-## Fuller
+## Enhanced
 
 `song_maker` makes richer versions of the game's songs on the player's own device, out of the player's own ROM: the game's
 own notes and samples with more players on each part, strings under the held notes, a harp's shine on the plucked ones, and

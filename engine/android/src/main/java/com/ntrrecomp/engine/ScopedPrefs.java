@@ -23,9 +23,9 @@ final class ScopedPrefs {
             "LCD Grid", "Handheld Color", "LCD + Handheld", "CRT Plus", "Edge Smoothing", "DS Colour"};
     static final String[] SCREEN_FILTER_ARGS = {"none", "sharp", "smooth", "crt", "scanlines", "lcd", "handheld",
             "lcdhandheld", "crtplus", "edgesmoothing", "dscolour"};
-    static final String[] AUDIO_MODE_NAMES = {"Off", "Stereo", "Headphones", "5.1", "7.1"};
+    static final String[] AUDIO_MODE_NAMES = {"Standard", "Stereo", "Headphones", "5.1", "7.1"};
     static final String[] AUDIO_QUALITY_NAMES = {"48 kHz", "96 kHz"};
-    static final String[] MUSIC_NAMES = {"Original", "Fuller", "My files"};
+    static final String[] MUSIC_NAMES = {"Original", "Enhanced", "My files"};
     static final String[] PERCENT_NAMES = {"0%", "10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%",
             "100%"};
 

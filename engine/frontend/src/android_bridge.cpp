@@ -91,7 +91,7 @@ extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetMusic)(JNIEn
     ntr::pad::music.store(std::clamp(int(choice), 0, 2));
 }
 
-// How many of the fuller songs are made, times 65536, plus how many there will be.
+// How many of the enhanced songs are made, times 65536, plus how many there will be.
 extern "C" JNIEXPORT jint JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeMusicMade)(JNIEnv*, jclass) {
     return ntr::pad::music_made.load() << 16 | ntr::pad::music_all.load();
 }

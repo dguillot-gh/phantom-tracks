@@ -10,7 +10,7 @@ ph GAME main game.autosave choice Autosave
 ph GAME main game.clock stepper DS clock
 ph GAME main game.menu_pause toggle Pause in this menu
 ph GAME main game.master_volume choice Master volume
-ph GAME main game.audio_mode choice Enhanced audio
+ph GAME main game.audio_mode choice Sound output
 ph GAME main game.audio_quality choice Audio quality
 ph GAME main game.music choice Music
 ph GAME main ship.controls toggle Ship controller controls
@@ -126,7 +126,7 @@ st GAME main game.autosave choice Autosave
 st GAME main game.clock stepper DS clock
 st GAME main game.menu_pause toggle Pause in this menu
 st GAME main game.master_volume choice Master volume
-st GAME main game.audio_mode choice Enhanced audio
+st GAME main game.audio_mode choice Sound output
 st GAME main game.audio_quality choice Audio quality
 st GAME main game.music choice Music
 st GAME main train.controls toggle Train button controls

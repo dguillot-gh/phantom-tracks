@@ -148,13 +148,13 @@ public final class NativeInput {
     /** Host master audio volume (0..100%). */
     public static native void nativeSetMasterVolume(int percent);
 
-    /** Enhanced audio (0 Off, 1 Stereo, 2 Headphones, 3 5.1, 4 7.1) and its rate (0 48 kHz, 1 96 kHz). */
+    /** Sound output (0 Standard, 1 Stereo, 2 Headphones, 3 5.1, 4 7.1) and its rate (0 48 kHz, 1 96 kHz). */
     public static native void nativeSetEnhancedAudio(int mode, int quality);
 
     /** The player's own music files instead of the game's songs. */
     public static native void nativeSetMusic(int choice);
 
-    /** How many of the fuller songs are made, times 65536, plus how many there will be. */
+    /** How many of the enhanced songs are made, times 65536, plus how many there will be. */
     public static native int nativeMusicMade();
 
     /** Cinema effects (0 Off, 1 Cutscenes, 2 Always): bars (any GPU renderer) and depth of field (OpenGL only). */

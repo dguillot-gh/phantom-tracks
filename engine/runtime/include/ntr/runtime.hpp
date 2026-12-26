@@ -343,7 +343,7 @@ public:
     }
     // Enhanced audio, from the next frame. Thread-safe.
     virtual void set_enhanced_audio(const pt::remaster::audio::AudioRemasterConfig& config) { (void)config; }
-    // The fuller songs that are made, and how many there will be (0: not known yet).
+    // The enhanced songs that are made, and how many there will be (0: not known yet).
     struct MusicProgress {
         int made = 0, all = 0;
     };

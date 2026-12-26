@@ -1084,7 +1084,7 @@ final class GameMenu {
                     prefs.edit().putInt("audio_quality", i).apply();
                     NativeInput.nativeSetEnhancedAudio(ScopedPrefs.getAudioMode(prefs), i);
                 });
-        if (ScopedPrefs.getAudioMode(prefs) == 0) audioQuality.disable("Turn on Enhanced audio first.");
+        if (ScopedPrefs.getAudioMode(prefs) == 0) audioQuality.disable("Pick another Sound output first.");
         final Item music = choiceRow(list, "game.music", null, ScopedPrefs.MUSIC_NAMES, ScopedPrefs.getMusic(prefs), null,
                 i -> {
                     prefs.edit().putInt("music", i).apply();
