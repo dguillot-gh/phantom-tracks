@@ -558,8 +558,9 @@ void carried_rows() {
     CHECK(choose_row(kRowSeaCam, 1, s) == MenuResult::Changed && s.sea_cam_invert);
     CHECK(find(s, kRowFishing)->chosen == 0 && choose_row(kRowFishing, 1, s) == MenuResult::Changed && s.fishing_assist);
     CHECK(find(s, kRowAutoHourglass)->chosen == 0 && choose_row(kRowAutoHourglass, 1, s) == MenuResult::Changed && s.auto_hourglass);
-    CHECK(find(s, kRowAutoPuzzles)->chosen == int(ntr::kAutoPuzzlesDefault) && choose_row(kRowAutoPuzzles, 0, s) == MenuResult::Changed && !s.auto_puzzles);
+    CHECK(!ntr::kAutoPuzzlesDefault);  // (off until the player turns it on; the phone's copy: MenuRowsTest)
     CHECK(find(s, kRowAutoPuzzles)->chosen == 0 && choose_row(kRowAutoPuzzles, 1, s) == MenuResult::Changed && s.auto_puzzles);
+    CHECK(find(s, kRowAutoPuzzles)->chosen == 1 && choose_row(kRowAutoPuzzles, 0, s) == MenuResult::Changed && !s.auto_puzzles);
     CHECK(find(s, kRowGoron)->chosen == 0 && choose_row(kRowGoron, 1, s) == MenuResult::Changed && s.goron_direct);
     CHECK(choose_row(kRowFreeCam, 1, s) == MenuResult::Changed && s.free_cam);
     CHECK(choose_row(kRowAdventureMenu, 0, s) == MenuResult::Changed && !s.adventure_menu);
