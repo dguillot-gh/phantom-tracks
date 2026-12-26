@@ -1272,6 +1272,11 @@ public:
                              allowed ? "itself" : "hand", (unsigned long long)f);
             torch_map_on_ = torch_map = map.open, torch_taken_ = map.taken, torch_marking = map.open && allowed;
             if (t.on) touching = true, tx = t.x, ty = t.y;
+            // (A and B rest meanwhile, and until they are let go: A's own tap, on what stands before Link behind the map,
+            // would count as one of the three marks)
+            constexpr uint32_t kRest = ntr::KeyA | ntr::KeyB;
+            torch_rest_ = torch_marking ? kRest : torch_rest_ & held;
+            held &= ~torch_rest_, pressed &= ~torch_rest_;
         }
         // The vehicle controls' input (vehicle_input.hpp), taken every frame: nothing uses it on foot, but the mouse's
         // motion would pile up.
@@ -2091,7 +2096,7 @@ public:
             }
             touching = true, tx = px, ty = pt.y;
         }
-        if (int x = 0, y = 0; ph::padhooks::tap(x, y) && !touching) touching = true, tx = x, ty = y;  // (A: a tap)
+        if (int x = 0, y = 0; ph::padhooks::tap(x, y) && !touching && !torch_marking) touching = true, tx = x, ty = y;  // (A: a tap)
         const bool player_touch = touching && !seq_busy;  // (free sailing: before the ship's own touches)
         ntr::VehicleIntent sea_in;
         if (boat_on) {
@@ -4662,6 +4667,7 @@ private:
     ntr::MapTapRunner torch_run_;   // Astrid's torch map marked for the player (ph_torch_map.hpp)
     bool torch_map_on_ = false, torch_map_was_ = false;  // ...it takes taps now; last frame, for the pointer
     int torch_taken_ = 0;
+    uint32_t torch_rest_ = 0;  // ...A and B, kept from the game while it is marked
     ph::crest::AutoLid crest_;      // the crest door's lid (ph_crest.hpp)
     bool on_boat_ = false;          // the ship's controls ran last frame
     bool boat_going_ = false;       // ...the lever as last read (for the debug log)
