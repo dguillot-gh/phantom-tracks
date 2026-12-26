@@ -237,6 +237,7 @@ void making_songs(const fs::path& dir) {
     assert(loud > 0 && off < loud / 50);
     const auto time = fs::last_write_time(song.file);
     assert(finish()->songs.size() == 1 && fs::last_write_time(song.file) == time);  // (it is not made again)
+    assert(MusicPack::open(dir / "TEST", rom, 0)->songs.size() == 1 && MusicPack::open(dir / "TEST", rom, 1)->songs.empty());
     {  // several at once, one of them so long that it is made alone
         const Data more = playable({113, 5, 97});
         assert(songsToMake(more).size() == 3 && songsToMake(more)[1].seconds > 200);

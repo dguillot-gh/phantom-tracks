@@ -2,9 +2,11 @@
 #include "made_music.h"
 
 #include <algorithm>
-#include <chrono>
+#include <cstdlib>
+#include <map>
 #include <utility>
 
+#include "rom_songs.h"
 #include "song_maker.h"
 #include "wav_adpcm.h"
 
@@ -60,7 +62,10 @@ void MadeMusic::want(uint64_t song) {
 
 std::shared_ptr<const MusicPack> MadeMusic::take() {
     std::lock_guard<std::mutex> g(lock_);
-    return std::exchange(ready_, nullptr);
+    if (!std::exchange(more_, false)) return nullptr;
+    auto pack = std::make_shared<MusicPack>();
+    pack->songs = open_;
+    return pack;
 }
 
 MadeMusic::Progress MadeMusic::progress() const {
@@ -68,25 +73,42 @@ MadeMusic::Progress MadeMusic::progress() const {
     return progress_;
 }
 
-void MadeMusic::show() {
-    auto pack = MusicPack::open(folder_, rom_);
+void MadeMusic::show(uint32_t number) {
+    const auto pack = MusicPack::open(folder_, rom_, number);
     std::lock_guard<std::mutex> g(lock_);
-    ready_ = std::move(pack);
+    for (const auto& [hash, song] : pack->songs) open_[hash] = song, more_ = true;
+}
+
+// What was made before: on a slow disk this takes a while, so the song that plays comes first, and each is there at once.
+void MadeMusic::openAll() {
+    std::map<uint32_t, std::vector<std::filesystem::path>> files;
+    std::error_code ec, ignored;
+    for (auto it = std::filesystem::directory_iterator(folder_, ec); !ec && it != std::filesystem::directory_iterator();) {
+        const std::filesystem::path p = it->path();
+        it.increment(ec);
+        if (p.extension() == ".part") std::filesystem::remove(p, ignored);  // (half made)
+        else if (p.extension() == ".wav") files[uint32_t(std::atoi(reinterpret_cast<const char*>(p.filename().u8string().c_str())))].push_back(p);
+    }
+    const auto songs = romSongs(rom_);
+    while (!files.empty() && !stop_) {
+        auto next = files.begin();
+        {
+            std::lock_guard<std::mutex> g(lock_);
+            if (const auto it = songs.find(wanted_); it != songs.end())
+                for (const uint32_t n : it->second.numbers)
+                    if (const auto f = files.find(n); f != files.end()) next = f;
+        }
+        for (const std::filesystem::path& p : next->second)
+            if (adpcmVersion(p) != kSongMakerVersion) std::filesystem::remove(p, ignored);  // (by another version of the maker)
+        show(next->first);
+        files.erase(next);
+    }
 }
 
 void MadeMusic::run() {
     std::error_code ec;
     std::filesystem::create_directories(folder_, ec);
-    bool some = false;
-    for (auto it = std::filesystem::directory_iterator(folder_, ec); !ec && it != std::filesystem::directory_iterator();) {
-        const std::filesystem::path p = it->path();
-        it.increment(ec);
-        std::error_code ignored;
-        if (p.extension() == ".part" || (p.extension() == ".wav" && adpcmVersion(p) != kSongMakerVersion))
-            std::filesystem::remove(p, ignored);  // (half made, or by another version of the maker)
-        else some = some || p.extension() == ".wav";
-    }
-    if (some) show();
+    openAll();
     giveWay();  // (not before: what is made already has to play at once, also on a busy computer)
 
     std::vector<Job> jobs;
@@ -140,24 +162,15 @@ void MadeMusic::make() {
         if (!ec && space.available < kLeaveFree + uint64_t(job.seconds * 2) * kBytesPerSecond) error = "there is not enough free space";
         else good = makeSong(rom_, job.number, folder_, error, &stop_);
         if (stop_) return;
-        bool wanted, last;
         {
             std::lock_guard<std::mutex> g(lock_);
             under_way_ -= job.seconds;
             if (good) progress_.made++;
             else if (error.find("space") != std::string::npos || error.find("written") != std::string::npos) progress_.problem = error;
             else progress_.all--;  // (that one stays the game's own)
-            wanted = good && job.song == wanted_;
-            last = std::all_of(jobs_.begin(), jobs_.end(), [](const Job& j) { return j.begun; });
         }
         room_.notify_all();
-        // (the whole folder is read again each time, so not after every song)
-        std::unique_lock<std::mutex> g(lock_);
-        const int64_t now = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
-        const bool due = wanted || last || now - shown_ >= 15;
-        if (due) shown_ = now;
-        g.unlock();
-        if (good && due) show();
+        if (good) show(job.number);
     }
 }
 

@@ -12,6 +12,7 @@
 #include <span>
 #include <string>
 #include <thread>
+#include <unordered_map>
 #include <vector>
 
 #include "music_pack.h"
@@ -45,7 +46,8 @@ private:
     };
     void run();
     void make();
-    void show();
+    void openAll();
+    void show(uint32_t number);
 
     const std::span<const uint8_t> rom_;
     std::filesystem::path folder_;
@@ -55,9 +57,9 @@ private:
     std::vector<Job> jobs_;
     uint64_t wanted_ = 0;
     int64_t under_way_ = 0;  // seconds of music being made now (each takes 1.1 MB of memory)
-    int64_t shown_ = 0;     // when the folder was last read, in seconds
     Progress progress_;
-    std::shared_ptr<const MusicPack> ready_;
+    std::unordered_map<uint64_t, std::shared_ptr<const PackSong>> open_;  // the songs that can play, by songHash
+    bool more_ = false;                                                    // ...and more of them than at the last take()
     std::thread first_;
 };
 

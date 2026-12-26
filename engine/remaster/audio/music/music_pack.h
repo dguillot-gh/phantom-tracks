@@ -79,7 +79,8 @@ struct MusicPack {
     std::unordered_map<uint64_t, std::shared_ptr<const PackSong>> songs;  // by songHash
     std::vector<std::string> problems;
 
-    static std::shared_ptr<const MusicPack> open(const std::filesystem::path& folder, std::span<const uint8_t> rom);
+    static std::shared_ptr<const MusicPack> open(const std::filesystem::path& folder, std::span<const uint8_t> rom,
+                                                 int64_t only = -1);  // (the number of one song, for just that)
 };
 
 }  // namespace pt::remaster::audio

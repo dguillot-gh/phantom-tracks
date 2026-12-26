@@ -587,12 +587,14 @@ private:
 uint32_t tracksApart(Bytes rom, uint32_t number) {
     const uint32_t code = readLittle(rom, 0x0C, 3);
     if (code == 0x494B42 && number == 23) return 1u << 0 | 1u << 4 | 1u << 5 | 1u << 9 | 1u << 10;  // "BKI": the train slows
+    if (code == 0x494B42 && number == 18) return 1u << 0 | 1u << 5 | 1u << 8 | 1u << 12 | 1u << 13;
     if (code == 0x455A41 && number == 101) return 1u << 0 | 1u << 2 | 1u << 4 | 1u << 6 | 1u << 7 | 1u << 10;  // "AZE": the ship lies still
     return 0;
 }
 
-// The game's own mix comes out this much quieter than the plain sum above (measured on both title tunes).
-constexpr double kGameLevel = 0.88;
+// The game's own mix comes out this much quieter than the plain sum above (measured in play on 14 songs, which come within
+// 2 dB of it).
+constexpr double kGameLevel = 0.94;
 
 }  // namespace
 

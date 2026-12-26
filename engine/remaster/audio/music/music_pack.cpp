@@ -174,7 +174,7 @@ void WavReader::read(int64_t at, int16_t* out, size_t count) {
     std::fill(out + got * 2, out + count * 2, int16_t(0));
 }
 
-std::shared_ptr<const MusicPack> MusicPack::open(const std::filesystem::path& folder, std::span<const uint8_t> rom) {
+std::shared_ptr<const MusicPack> MusicPack::open(const std::filesystem::path& folder, std::span<const uint8_t> rom, int64_t only) {
     auto pack = std::make_shared<MusicPack>();
     std::error_code ec;
     if (!std::filesystem::is_directory(folder, ec)) {
@@ -199,6 +199,7 @@ std::shared_ptr<const MusicPack> MusicPack::open(const std::filesystem::path& fo
             pack->problems.push_back(name + ": its name has to start with the song's number");
             continue;
         }
+        if (only >= 0 && std::atoi(name.c_str()) != only) continue;
         uint32_t tracks = 0;
         bool wrong = false;
         for (size_t i = digits; i < name.size() && name[i] == (i == digits ? '+' : '.');) {
