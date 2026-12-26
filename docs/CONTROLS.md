@@ -39,9 +39,9 @@ Fixed gamepad inputs (the triggers can also be DS buttons, see Remapping):
 | Left stick | Move, pointer, selectors, cannon crosshair |
 | Right stick | Move the pointer (and summon it, see Virtual stylus), aim items, vehicle camera |
 | LT / RT | Item actions, vehicle speed steps; LT locks on in Phantom Hourglass (see Lock-on) |
-| L3 | Swap screens (map peek in Single layout); hold to show or hide the minimap |
-| R3 (hold) | Blow |
-| L3 + R3 (hold) | Shout |
+| L3 (can be changed) | Swap screens (map peek in Single layout); hold to show or hide the minimap |
+| R3 (hold; can be changed) | Blow |
+| L3 + R3 (hold) | Shout (whatever buttons the two are) |
 | Select + Start, or Guide | Program menu. Select and Start follow the DS map on a PC; on a phone they are the controller's own two, and Guide stays Android's |
 
 ### Keyboard
@@ -199,7 +199,8 @@ with the mouse you can click a target anywhere in the picture.
 |---|---|
 | Bow | Aim, hold Use, release to shoot |
 | Bombs | Use throws toward the aim, distance from stick push or mouse distance. Quick drops one at Link's feet |
-| Boomerang, Bombchu | Hold Use and draw the path, release to throw. LT slows the pen, B walks it back |
+| Boomerang | Hold Use and draw the path, release to throw. LT slows the pen, B walks it back |
+| Bombchu | Ready opens its map, the pointer on Link. Hold A or RT and draw the path from him, let go, then A or RT on GO!. The D-pad goes between GO! and CANCEL |
 | Grappling Hook, Whip | Move the reticle, tap Use, or hold, move and release to drag. Quick taps just in front of Link |
 | Hammer | Reticle, tap Use, or hold to charge |
 | Shovel | Reticle, starting just in front of Link; tap Use to dig |
@@ -350,7 +351,8 @@ log.txt has a line starting "screen:" for each B or map press there, saying what
 
 The salvage arm: the left stick, the D-pad or Left and Right move it along, and it stays where you leave it. The right
 stick, the left one's up and down, or Up and Down set its speed (up slower, down faster), as do LT (slower) and RT (faster). B is the Back button, and
-the mouse can drag the lever. The arm's view under water fills the window.
+the mouse can drag the lever. The arm's view under water fills the window. The five on buttons and keys (left, right, slower, faster,
+back) can be the arm's own: Remapping.
 
 ### Fishing
 
@@ -510,8 +512,8 @@ The minimap can be dragged, resized by its corner or the wheel, and clicked to s
 
 The hints on the screen (Map and Hide beside the Single minimap, Button names in text, the title's Start) name the
 controller's buttons only while a controller is what you last used, and the keyboard's keys after a key or a mouse
-click. In Single, Minimap hints (Display, on PC and phone) turns off the Map and Hide buttons; their keys, L3 and the
-minimap itself still work.
+click. They, the menu's bottom line on PC and phone, and the texts follow the player's own buttons. In Single, Minimap hints (Display, on PC
+and phone) turns off the Map and Hide buttons; their keys, L3 and the minimap itself still work.
 
 ## The launcher
 
@@ -524,7 +526,8 @@ installs it.
 
 Gamepad navigation in the launcher is fixed by position and does not follow the DS map: the
 bottom face button or Start confirms, the right face button goes back, the left one is the game page, the top one music,
-and Select the launcher options. LB or RB switches game; in Settings and About they scroll.
+and Select the launcher options. LB or RB switches game; in Settings and About they scroll, and in Controller mapping
+they (or PageUp and PageDown) go between On foot, Train, Boat and Salvage.
 
 The standalone single-game launchers (Phantom Hourglass's has a mapping page for the buttons on foot) have the arrows, Enter, Esc, PageUp and PageDown and the
 mouse, without the suite letter shortcuts.
@@ -532,16 +535,23 @@ mouse, without the suite letter shortcuts.
 ## Remapping
 
 - **On foot:** the 12 DS buttons, on the gamepad and the keyboard, plus the blow, lid and
-  Zelda keys. In game under Controls, or in the suite launcher's Controller mapping. Guide,
-  L3 and R3 stay reserved, and the sticks are not DS-bindable. LT and RT can be DS buttons on a PC, not on a phone;
+  Zelda keys. In game under Controls, or in the suite launcher's Controller mapping. Guide stays
+  reserved, and moving the sticks is not DS-bindable. LT and RT can be DS buttons on a PC, not on a phone;
   one that is no longer uses or cancels an item, and stays the lever on the ship and the train.
+- **Swap screens and Blow:** L3 and R3 at first, on the same pages, PC and phone. Any button but Guide, LT and RT;
+  L3 and R3 can then be DS buttons. Shout is the two together, wherever they are. On the keyboard Blow has its key there
+  (M) and the swap stays Tab.
 - **Train and Boat:** their actions (seven for each; Go, Stop and the lever are always on the
   triggers too), gamepad and keyboard in the suite launcher's Controller mapping, the gamepad's on the phone under
   Controls, Gamepad buttons. Sticks, triggers and the mouse camera stay fixed. While you are
   driving, a vehicle button wins over the on-foot map. The cannon's Fire is one of them: it can go on a face
   button, LB, RB or the D-pad, or on any key. It fires in the Cannon Game and throws the rabbit net too.
+- **Salvage arm (Phantom Hourglass):** move left, move right, faster, slower and back to the ship, on the launcher's Salvage page
+  (gamepad and keyboard) and on the phone under Controls, Gamepad buttons. They are the on-foot map's Left, Right, Down, Up and B
+  until you give one a button or key of its own; then all five are the arm's own while it is down. The sticks, LT and RT and
+  the mouse always work it.
 - Binding something already in use swaps the two, so nothing is lost. Reset rows put the
-  on-foot map, the keyboard, or one vehicle set back to default. Reset all buttons and keys, in game, puts the
+  on-foot map with Swap screens and Blow, the keyboard, or one vehicle set back to default. Reset all buttons and keys, in game, puts the
   on-foot map, the keyboard and that game's vehicle back.
 - Everything else on this page is fixed. Take care binding a DS button onto a hotkey like F5
   or Tab: both can fire.

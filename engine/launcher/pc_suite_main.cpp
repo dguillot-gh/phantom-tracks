@@ -955,6 +955,13 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
     return opts;
 }
 
+// The Controller Mapping page's vehicle pages that are a game's own (kept in its settings.ini).
+std::vector<ntr::VehicleSet> vehicle_sets(const std::string& game_id) {
+    if (game_id == "st") return {ntr::VehicleSet::Train};
+    if (game_id == "ph") return {ntr::VehicleSet::Boat, ntr::VehicleSet::Salvage};
+    return {};
+}
+
 // Settings > Advanced's Launch options row, for the selected game (shared.ini, launch_options.hpp).
 ntr::launcher::Option launch_options_row(const std::string& value) {
     ntr::launcher::Option o;
@@ -1219,6 +1226,21 @@ int run_screenshots(ntr::launcher::Window& win, const fs::path& dir) {
     { auto v = make(0); v.update_available = true; v.update_banner = "Update available"; shot(v, 0, "home-update.png"); }
     shot(make(0), 4, "game-ph.png");
     shot(make(1), 4, "game-st.png");
+    // The longest lines: a D-pad patched ROM's note, a long file name, a long message.
+    for (const bool long_name : {false, true}) {
+        auto v = make(0);
+        v.games[0].rom_note = ntr::kDpadPatchedNote;
+        if (long_name) v.games[0].rom_line = "Legend_of_Zelda_The_-_Phantom_Hourglass_(USA)_(En,Fr,Es)_dump_2026.nds, 64 MB";
+        v.rom_note = v.games[0].rom_note, v.rom_line = v.games[0].rom_line;
+        const std::string end = long_name ? "-long.png" : ".png";
+        shot(v, 0, ("note-home" + end).c_str());
+        shot(v, 4, ("note-game" + end).c_str());
+        shot(v, 1, ("note-files" + end).c_str(), -1, false, 5);
+    }
+    { auto v = make(0);
+      v.toast = "This is not a ROM of Phantom Hourglass or Spirit Tracks that can be used here: the file's game code and "
+                "checksum do not match any known release. Choose your own unpatched dump of the USA or Europe game.";
+      shot(v, 1, "message-long.png", -1, false, 5); }
     shot(make(0), 5, "options-ph.png");
     shot(make(1), 5, "options-st.png");
     shot(make(0), 1, "settings-display.png", -1, false, 0);
@@ -1247,6 +1269,13 @@ int run_screenshots(ntr::launcher::Window& win, const fs::path& dir) {
       v.buttons.pad[ntr::kDsL] = ntr::kPadNone; shot(v, 3, "controller-custom-nintendo.png", -1, false, -1, 0); }
     { auto v = make(1); v.vehicle_pages = true; shot(v, 3, "controller-train.png", -1, false, -1, 1); }
     { auto v = make(0); v.vehicle_pages = true; shot(v, 3, "controller-boat.png", -1, false, -1, 2); }
+    { auto v = make(0); v.vehicle_pages = true; shot(v, 3, "controller-salvage.png", -1, false, -1, 3); }
+    { auto v = make(0); v.vehicle_pages = true;  // (the arm with its own buttons; the swap and the blow moved)
+      v.vehicle_binds[2] = ntr::salvage_binds(v.vehicle_binds[2], v.buttons);
+      ntr::bind_vehicle_pad(v.vehicle_binds[2], ntr::VehicleSet::Salvage, 2, ntr::kPadLeftStick);
+      shot(v, 3, "controller-salvage-own.png", -1, false, -1, 3); }
+    { auto v = make(0); v.vehicle_pages = true; ntr::bind_pad(v.buttons, ntr::kSlotBlow, ntr::kPadNorth);
+      ntr::bind_pad(v.buttons, ntr::kSlotSwap, ntr::kPadUp); shot(v, 3, "controller-moved.png", -1, false, -1, 0); }
     shot(make(0, false), 4, "game-no-rom.png");
     { auto v = make(0); v.launcher_layout = 1; shot(v, 0, "side-by-side-ph.png"); }
     { auto v = make(1); v.launcher_layout = 1; shot(v, 0, "side-by-side-st.png"); }
@@ -1758,18 +1787,18 @@ int main(int argc, char* argv[]) {
             if (sc >= 0 && sc < 512) view.buttons.zelda_key = sc;
         }
 
-        // The Controller Mapping page's Train / Boat: Spirit Tracks's and Phantom Hourglass's own settings.ini.
+        // The Controller Mapping page's Train / Boat / Salvage: Spirit Tracks's and Phantom Hourglass's own settings.ini.
         view.vehicle_pages = false;
         for (size_t gi = 0; gi < games.size(); gi++) {
-            const std::string gid = games[gi].id;
-            const int set = gid == "st" ? int(ntr::VehicleSet::Train) : gid == "ph" ? int(ntr::VehicleSet::Boat) : -1;
-            if (set < 0) continue;
+            const auto sets = vehicle_sets(games[gi].id);
+            if (sets.empty()) continue;
             view.vehicle_pages = true;
             const auto gcfg = ntr::suite_cfg::load_ini(game_inis[gi]);
-            const ntr::VehicleSet vs = ntr::VehicleSet(set);
-            view.vehicle_binds[size_t(set)] = ntr::default_vehicle_binds(vs);
-            if (auto it = gcfg.find(ntr::vehicle_set_key(vs)); it != gcfg.end() && !it->second.empty())
-                ntr::parse_vehicle_binds(it->second, vs, view.vehicle_binds[size_t(set)]);
+            for (const ntr::VehicleSet vs : sets) {
+                view.vehicle_binds[size_t(vs)] = ntr::default_vehicle_binds(vs);
+                if (auto it = gcfg.find(ntr::vehicle_set_key(vs)); it != gcfg.end() && !it->second.empty())
+                    ntr::parse_vehicle_binds(it->second, vs, view.vehicle_binds[size_t(vs)]);
+            }
         }
 
         auto dev_it = active_merged.find("dev");
@@ -2036,15 +2065,13 @@ int main(int argc, char* argv[]) {
         }
         if (act == ntr::launcher::Action::ControlsChanged) {
             for (size_t gi = 0; gi < games.size(); gi++) {  // (the vehicles' buttons: their own game's file)
-                const std::string gid = games[gi].id;
-                const int set = gid == "st" ? int(ntr::VehicleSet::Train) : gid == "ph" ? int(ntr::VehicleSet::Boat) : -1;
-                if (set < 0) continue;
-                const ntr::VehicleSet vs = ntr::VehicleSet(set);
-                auto gcfg = ntr::suite_cfg::load_ini(game_inis[gi]);
-                const std::string want = ntr::vehicle_binds_string(view.vehicle_binds[size_t(set)], vs);
-                if (gcfg[ntr::vehicle_set_key(vs)] == want) continue;
-                gcfg[ntr::vehicle_set_key(vs)] = want;
-                ntr::suite_cfg::save_ini(game_inis[gi], gcfg);
+                for (const ntr::VehicleSet vs : vehicle_sets(games[gi].id)) {
+                    auto gcfg = ntr::suite_cfg::load_ini(game_inis[gi]);
+                    const std::string want = ntr::vehicle_binds_string(view.vehicle_binds[size_t(vs)], vs);
+                    if (gcfg[ntr::vehicle_set_key(vs)] == want) continue;
+                    gcfg[ntr::vehicle_set_key(vs)] = want;
+                    ntr::suite_cfg::save_ini(game_inis[gi], gcfg);
+                }
             }
             {  // On foot: one map for every game, whatever the scope (shared.ini and each game's settings.ini)
                 const std::pair<const char*, std::string> foot[] = {

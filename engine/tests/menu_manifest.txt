@@ -79,6 +79,8 @@ ph CONTROLS pad bind.pad.up capture DS Up
 ph CONTROLS pad bind.pad.down capture DS Down
 ph CONTROLS pad bind.pad.left capture DS Left
 ph CONTROLS pad bind.pad.right capture DS Right
+ph CONTROLS pad bind.pad.swap capture Swap screens
+ph CONTROLS pad bind.pad.blow capture Blow (microphone)
 ph CONTROLS keys bind.key.a capture DS A
 ph CONTROLS keys bind.key.b capture DS B
 ph CONTROLS keys bind.key.x capture DS X
@@ -189,6 +191,8 @@ st CONTROLS pad bind.pad.up capture DS Up
 st CONTROLS pad bind.pad.down capture DS Down
 st CONTROLS pad bind.pad.left capture DS Left
 st CONTROLS pad bind.pad.right capture DS Right
+st CONTROLS pad bind.pad.swap capture Swap screens
+st CONTROLS pad bind.pad.blow capture Blow (microphone)
 st CONTROLS keys bind.key.a capture DS A
 st CONTROLS keys bind.key.b capture DS B
 st CONTROLS keys bind.key.x capture DS X

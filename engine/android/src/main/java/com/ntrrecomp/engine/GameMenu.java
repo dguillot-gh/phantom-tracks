@@ -286,6 +286,8 @@ final class GameMenu {
             });
         }
         final int pads = NtrGameActivity.controllerConnected() ? View.VISIBLE : View.GONE;
+        tabLeft.setText(printed(PadMap.DS_L).isEmpty() ? "\u25C0" : printed(PadMap.DS_L));  // (tapped, too)
+        tabRight.setText(printed(PadMap.DS_R).isEmpty() ? "\u25B6" : printed(PadMap.DS_R));
         tabLeft.setVisibility(pads);
         tabRight.setVisibility(pads);
     }
@@ -293,12 +295,13 @@ final class GameMenu {
     private void buildFooter() {
         final SpannableStringBuilder s = new SpannableStringBuilder();
         if (NtrGameActivity.controllerConnected()) {
-            hint(s, "A", "Choose");
-            hint(s, "B", page.equals(MenuRows.MAIN) ? "Close" : "Back");
-            hint(s, "L R", "Tabs");
+            // (the buttons they are on, by the player's map; Start is the activity's, always)
+            hint(s, printed(PadMap.DS_A), "Choose");
+            hint(s, printed(PadMap.DS_B), page.equals(MenuRows.MAIN) ? "Close" : "Back");
+            hint(s, (printed(PadMap.DS_L) + " " + printed(PadMap.DS_R)).trim(), "Tabs");
             if (tab == MenuRows.STATES) {
-                hint(s, "X", "Save");
-                hint(s, "Y", "Load");
+                hint(s, printed(PadMap.DS_X), "Save");
+                hint(s, printed(PadMap.DS_Y), "Load");
             }
             hint(s, "START", "Resume");
         } else {
@@ -308,7 +311,13 @@ final class GameMenu {
         footer.setText(s);
     }
 
+    /** What is printed on the controller button a DS button (or PadMap.SWAP, BLOW) is on; "" when it is on none. */
+    private String printed(int slot) {
+        return PadMap.printed(PadMap.parse(prefs.getString(PadMap.PREF, null)).pad[slot], NtrGameActivity.controllerMaker());
+    }
+
     private void hint(SpannableStringBuilder s, String button, String verb) {
+        if (button.isEmpty()) return;  // (on no button)
         if (s.length() > 0) s.append("    ");
         final int at = s.length();
         s.append(button);
@@ -1499,6 +1508,8 @@ final class GameMenu {
             captureRow(list, "bind.pad." + PadMap.DS_NAMES[i].toLowerCase(Locale.US), null, PadMap.label(map.pad[i]),
                     () -> capturePad(map, ds));
         }
+        captureRow(list, "bind.pad.swap", null, PadMap.label(map.pad[PadMap.SWAP]), () -> capturePad(map, PadMap.SWAP));
+        captureRow(list, "bind.pad.blow", null, PadMap.label(map.pad[PadMap.BLOW]), () -> capturePad(map, PadMap.BLOW));
         final int set = vehicleSet();
         if (set < 0) return;
         final VehicleMap vm = VehicleMap.parse(set, prefs.getString(VehicleMap.pref(set), null));
@@ -1514,9 +1525,20 @@ final class GameMenu {
             captureRow(list, "bind.vehicle", vm.label(i), vm.padText(i), () -> captureVehicle(vm, action))
                     .id(String.valueOf(i)).help(i == 0 ? help : "");
         }
+        if (set == VehicleMap.BOAT) {
+            final VehicleMap arm = armMap(map);
+            for (int i = 0; i < arm.count(); i++) {
+                final int action = i;
+                captureRow(list, "bind.vehicle", "Salvage arm: " + arm.label(i), arm.padText(i), () -> captureVehicle(arm, action))
+                        .id("arm" + i).help(i > 0 ? "" : "The arm's own buttons while it is down. Until you change one they "
+                                + "are the DS buttons' (Left, Right, Down, Up and B). The sticks and the triggers always move it.");
+            }
+        }
         actionRow(list, "bind.vehicle_reset", "Reset " + (set == VehicleMap.TRAIN ? "train" : "ship") + " buttons",
                 null, true, () -> confirm("Reset " + (set == VehicleMap.TRAIN ? "train" : "ship") + " buttons",
-                        "Put the vehicle's buttons back as they were at first?", "Reset", () -> {
+                        set == VehicleMap.BOAT ? "Put the ship's buttons and its salvage arm's back as they were at first?"
+                                : "Put the train's buttons back as they were at first?", "Reset", () -> {
+                            if (set == VehicleMap.BOAT) resetVehicle(VehicleMap.SALVAGE);
                             vm.reset();
                             saveVehicleMap(vm);
                         }));
@@ -1574,14 +1596,21 @@ final class GameMenu {
         confirm("Reset all buttons", "Put every controller button back as it was at first (the vehicle's too)?",
                 "Reset", () -> {
                     final int set = vehicleSet();
-                    if (set >= 0) {
-                        final VehicleMap vm = VehicleMap.parse(set, prefs.getString(VehicleMap.pref(set), null));
-                        vm.reset();
-                        prefs.edit().putString(VehicleMap.pref(set), vm.toString()).apply();
-                        NativeInput.nativeSetVehicleMap(set, vm.toString());
-                    }
+                    if (set >= 0) resetVehicle(set);
+                    if (set == VehicleMap.BOAT) resetVehicle(VehicleMap.SALVAGE);
                     savePadMap(PadMap.parse(null));
                 });
+    }
+
+    private void resetVehicle(int set) {
+        final VehicleMap vm = VehicleMap.parse(set, null);
+        prefs.edit().putString(VehicleMap.pref(set), vm.toString()).apply();
+        NativeInput.nativeSetVehicleMap(set, vm.toString());
+    }
+
+    /** The ship's salvage arm as it is now: the On foot map's buttons until it has its own. */
+    private VehicleMap armMap(PadMap foot) {
+        return VehicleMap.parse(VehicleMap.SALVAGE, prefs.getString(VehicleMap.pref(VehicleMap.SALVAGE), null)).following(foot);
     }
 
     private void saveVehicleMap(VehicleMap vm) {
@@ -1596,8 +1625,8 @@ final class GameMenu {
                 .setTitle(vm.label(action))
                 .setMessage("Press the controller button for " + vm.label(action) + ".\n\n"
                         + "Another action that had it swaps places with this one. LT and RT stay the "
-                        + (vm.set == VehicleMap.TRAIN ? "train's lever" : "ship's Go and Stop")
-                        + "; L3, R3 and Home keep their own uses.")
+                        + (vm.set == VehicleMap.TRAIN ? "train's lever" : vm.set == VehicleMap.BOAT ? "ship's Go and Stop"
+                        : "arm's Faster and Slower") + "; Home keeps its own use.")
                 .setNegativeButton("Cancel", null)
                 .create();
         dialog.setOnKeyListener((d, keyCode, event) -> {
@@ -1624,9 +1653,9 @@ final class GameMenu {
     /** Waits for the controller button the DS button becomes; Cancel (or the screen's Back) leaves it as it was. */
     private void capturePad(PadMap map, int ds) {
         final AlertDialog dialog = new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle("DS " + PadMap.DS_NAMES[ds])
-                .setMessage("Press the controller button for the DS's " + PadMap.DS_NAMES[ds] + ".\n\n"
-                        + "A button another DS button had swaps places with this one. LT, RT, L3, R3 and Home keep their own uses.")
+                .setTitle((ds < PadMap.SWAP ? "DS " : "") + PadMap.SLOT_NAMES[ds])
+                .setMessage("Press the controller button for " + (ds < PadMap.SWAP ? "the DS's " : "") + PadMap.SLOT_NAMES[ds]
+                        + ".\n\nA button already in use swaps places with this one. LT, RT and Home keep their own uses.")
                 .setNegativeButton("Cancel", null)
                 .create();
         dialog.setOnKeyListener((d, keyCode, event) -> {
@@ -1934,13 +1963,20 @@ final class GameMenu {
         }
     }
 
+    private String slotText(int slot) {
+        final String b = printed(slot);
+        return b.isEmpty() ? PadMap.SLOT_NAMES[slot] + " (no button)" : b;
+    }
+
     // ---- INFO -------------------------------------------------------------------------------------------------------
 
     private void infoTab(LinearLayout list) {
-        infoRow(list, "info.buttons", null, "Select + Start, or ≡ on the touch controls: this menu. L3: the other "
-                + "screen (hold: the minimap). R3: blow. L3 + R3: shout. Back: asks before the game closes.");
-        infoRow(list, "info.menu", null, "L and R: tabs. Up and Down: rows. Left and Right: a row's value. A: choose. "
-                + "B: back. Start: close.");
+        infoRow(list, "info.buttons", null, "Select + Start, or ≡ on the touch controls: this menu. "
+                + slotText(PadMap.SWAP) + ": the other screen (hold: the minimap). " + slotText(PadMap.BLOW) + ": blow. "
+                + slotText(PadMap.SWAP) + " + " + slotText(PadMap.BLOW) + ": shout. Back: asks before the game closes.");
+        infoRow(list, "info.menu", null, slotText(PadMap.DS_L) + " and " + slotText(PadMap.DS_R) + ": tabs. Up and Down: rows. "
+                + "Left and Right: a row's value. " + slotText(PadMap.DS_A) + ": choose. " + slotText(PadMap.DS_B)
+                + ": back. Start: close.");
         final String version = cfg.versionName + (cfg.commit != null && !cfg.commit.isEmpty() ? " (" + cfg.commit + ")"
                                                                                                : "");
         infoRow(list, "info.build", null, version);

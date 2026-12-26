@@ -103,10 +103,12 @@ extern std::atomic<int> zelda_hud;
 extern std::mutex pad_map_mutex;
 extern std::string pad_map_text;
 extern std::atomic<bool> pad_map_new;
+// The screen swap's button (the phone's activity takes it) is an action of the vehicle driven now, not the swap.
+extern std::atomic<bool> swap_taken;
 // The vehicles' buttons from the phone's menu ("train_map", "boat_map" as in settings.ini; index: ntr::VehicleSet),
 // new when vehicle_map_new is set (under pad_map_mutex too).
-extern std::string vehicle_map_text[2];
-extern std::atomic<bool> vehicle_map_new[2];
+extern std::string vehicle_map_text[3];
+extern std::atomic<bool> vehicle_map_new[3];
 extern std::atomic<bool> unpaced;          // developer option (testing only): no 60 fps limit, no sound; not saved
 // The minimap (Android, landscape): the screen not shown, drawn small in this rectangle of the window (pixels; w 0: off).
 // DsPad.java places it (the bottom-left corner by default) and swaps the screens when it is tapped.
