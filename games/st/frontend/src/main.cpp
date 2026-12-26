@@ -1897,9 +1897,15 @@ public:
         const st::actions::Pointer::Touch ft = flute ? flute_.step(held, stick_x, touching || pt.on) : st::actions::Pointer::Touch{};
         // (another touch as the flute's rests: the pen goes up in between, or the game takes it for one long slide)
         // (and B's back arrow is off the screen while the pipes are held: it is tapped once it is back)
+        const bool back = flute && pt.on && pt.x == st::actions::Pointer::kBackX && pt.y == st::actions::Pointer::kBackY;
+        if (flute_lift_ > 0) flute_lift_--;
         if (ft.on) flute_gap_ = 2, flute_back_ = 0;
-        else if (flute_gap_ > 0) {
-            if (flute && pt.on && pt.x == st::actions::Pointer::kBackX && pt.y == st::actions::Pointer::kBackY) flute_back_ = 40;
+        else if (back && flute_lift_ > 0) {  // (a button's note holds the pipes too: B ends it)
+            flute_back_ = 40, blow_wait_ = pipe_wait_ = true;
+            blow_tap_.reset(), pipe_tap_.reset();
+            touching = false, pt.on = false;
+        } else if (flute_gap_ > 0) {
+            if (back) flute_back_ = 40;
             flute_gap_--, touching = false, pt.on = false;
         } else if (flute_back_ > 0) {
             if (!flute || touching) flute_back_ = 0;
@@ -2070,6 +2076,7 @@ public:
                 // (a blow button with no touch on the flute, as when it has just been taken out: the game hears a breath only
                 // while it is held, so the pipe under the mouth is played as a pipe key's)
                 if (blow_note_ && !pr.blow && !flute_.song_playing()) pr = {st::flute_pipe(), true};
+                if (pr.blow) flute_lift_ = 30;
                 st::set_flute_override(pr.pipe, pr.blow);
             }
         } else {
@@ -4279,6 +4286,7 @@ private:
     bool blow_wait_ = true, pipe_wait_ = true;  // ...and a button held since before the flute was out: not yet a note
     int flute_gap_ = 0;              // ...frames with the pen up after it, before another touch
     int flute_back_ = 0;             // ...frames until B's tap on the back arrow is over
+    int flute_lift_ = 0;             // ...frames a button's note still has the pipes up
     st::showcase::PendingSong pending_song_;  // ...and a song queued before the flute opens
     st::showcase::Menu showcase_;             // ST Adventure Menu Showcase / Collection panel
     st::showcase::Inventory showcase_inv_;
