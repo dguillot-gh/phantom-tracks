@@ -67,6 +67,52 @@ static void test_summon_b() {
     CHECK(q.shown() && t.on && t.x == Pointer::kBackX && t.y == Pointer::kBackY);
 }
 
+// On demand, where Link can walk: his stick puts it away at once, and the right stick does not bring it up while he
+// walks; not with A held (a line drawn), where the pointer is needed, or where he cannot walk.
+static void test_summon_walk() {
+    Pointer p;
+    p.step(right(1.0f, 0.0f));
+    const float x = p.x();
+    Pointer::Input w = idle();
+    w.walks = true, w.stick_x = 0.25f;  // (a stick a little off its middle)
+    p.step(w);
+    CHECK(p.shown());
+    w.stick_x = 1.0f;
+    CHECK(!p.step(w).on && !p.shown() && !p.summoned());
+    CHECK(p.x() < x + 2.0f);  // (nor moved by it)
+    w.right_x = 1.0f;
+    for (int i = 0; i < 30; i++) p.step(w);
+    CHECK(!p.shown());
+    w.stick_x = 0.0f;  // (he stands: the right stick has it again)
+    p.step(w);
+    CHECK(p.shown() && p.summoned());
+    // (A held: the stick goes on helping the line)
+    Pointer d;
+    d.step(right(0.0f, 1.0f));
+    Pointer::Input a = idle();
+    a.walks = true, a.held = a.pressed = ntr::KeyA;
+    CHECK(d.step(a).on);
+    a.pressed = 0, a.stick_x = 1.0f;
+    const float before = d.x();
+    CHECK(d.step(a).on && d.shown() && d.x() > before + 4.0f);
+    a.held = 0;  // (let go: he walks)
+    d.step(a);
+    CHECK(!d.shown());
+    // (needed, or where he cannot walk: the stick moves it)
+    Pointer n;
+    Pointer::Input ni = idle(true);
+    ni.walks = true, ni.stick_x = 1.0f;
+    n.step(ni);
+    CHECK(n.shown() && n.x() > 132.0f);
+    Pointer m;
+    m.step(right(1.0f, 0.0f));
+    Pointer::Input mi = idle();
+    mi.stick_x = 1.0f;
+    const float mx = m.x();
+    m.step(mi);
+    CHECK(m.shown() && m.x() > mx + 4.0f);
+}
+
 // Not allowed (Touch controls, the train's camera): the right stick does nothing; taken away, it goes.
 static void test_summon_blocked() {
     Pointer p;
@@ -219,6 +265,7 @@ int main() {
     test_place_while_shown();
     test_summon_idle();
     test_summon_b();
+    test_summon_walk();
     test_summon_blocked();
     test_summon_then_needed();
     test_both_sticks();

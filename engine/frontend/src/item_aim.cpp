@@ -133,6 +133,15 @@ AimOut ItemAim::step(const AimCtx& ctx, const AimRaw& raw, const AimTuning& tune
 namespace {
 float clamp_x(float x) { return std::clamp(x, 0.0f, 255.0f); }
 float clamp_y(float y) { return std::clamp(y, 0.0f, 191.0f); }
+// How far the edge of the touch screen is from (x, y) that way (a unit long).
+float to_edge(float x, float y, float dx, float dy) {
+    float d = 1e9f;
+    if (dx > 0.001f) d = std::min(d, (255.0f - x) / dx);
+    if (dx < -0.001f) d = std::min(d, -x / dx);
+    if (dy > 0.001f) d = std::min(d, (191.0f - y) / dy);
+    if (dy < -0.001f) d = std::min(d, -y / dy);
+    return std::max(d, 0.0f);
+}
 }  // namespace
 
 // Radial (the Bow, the Whirlwind; Bombs with `throws`): the aim turns around the origin - the stick's way (kept for
@@ -165,16 +174,18 @@ void ItemAim::radial(const AimCtx& c, const In& in, const AimTuning& t, AimOut& 
     // The pen's distance follows the stick's push, from radius_px out to range_px (as Bombs' throws always did),
     // and is kept with the direction for the rest of the hold, so a stick springing back does not pull the aim
     // in either. The mouse's distance is its own for a throw, and only its direction counts for the rest.
-    float dist = c.radius_px;
-    if (c.throws && c.lock && !dir_kept_) dist = std::clamp(std::hypot(c.lock_x - ox, c.lock_y - oy), 0.0f, c.range_px);
+    // (A throw goes no further than the stylus: to the screen's edge that way.)
+    const float reach = c.throws ? std::min(c.range_px, to_edge(ox, oy, dir_x_, dir_y_)) : c.range_px;
+    float dist = std::min(c.radius_px, reach);
+    if (c.throws && c.lock && !dir_kept_) dist = std::clamp(std::hypot(c.lock_x - ox, c.lock_y - oy), 0.0f, reach);
     if (in.mouse) {
         dist_kept_ = false;
-        if (c.throws) dist = std::clamp(mouse_d, 0.0f, c.range_px);
+        if (c.throws) dist = std::clamp(mouse_d, 0.0f, reach);
     } else if (in.am > 0) {
-        dist = dist_ = c.radius_px + (c.range_px - c.radius_px) * in.am;
+        dist = dist_ = dist + (reach - dist) * in.am;
         dist_kept_ = true;
     } else if (dist_kept_) {
-        dist = dist_;
+        dist = std::min(dist_, reach);
     }
     const float ax = clamp_x(ox + dir_x_ * dist), ay = clamp_y(oy + dir_y_ * dist);
 
@@ -214,7 +225,7 @@ void ItemAim::radial(const AimCtx& c, const In& in, const AimTuning& t, AimOut& 
             h.far_x = ox + dir_x_ * d, h.far_y = oy + dir_y_ * d;
         }
     }
-    if (c.throws) h.ring = true, h.ring_x = c.anchor_x, h.ring_y = c.anchor_y, h.ring_r = c.range_px;
+    if (c.throws && c.range_px < AimCtx::kWholeScreen) h.ring = true, h.ring_x = c.anchor_x, h.ring_y = c.anchor_y, h.ring_r = c.range_px;
 }
 
 // The nearest of the context's targets within `radius` of (x, y); false: none.
