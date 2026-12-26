@@ -172,6 +172,8 @@ void render_rounded_texture(SDL_Renderer* ren, SDL_Texture* tex, const SDL_FRect
                          {{-0.75f, {1, 1, 1, 0}}, {0.0f, {1, 1, 1, 1}}}, true, &uv);
 }
 
+constexpr int kMapPages = 1 + ntr::kVehicleSets;  // the mapping page's chips: On foot, then the vehicles'
+
 int map_sdl_pad(SDL_GamepadButton b) {
     switch (b) {
         case SDL_GAMEPAD_BUTTON_SOUTH: return ntr::kPadSouth;
@@ -246,6 +248,8 @@ PadSpot pad_spot(const PadArt& a, int pad_b) {
     switch (pad_b) {
         case ntr::kPadLeftShoulder: return spot(17.5f, 12.2f, 8.5f, 2.7f, 1.2f);
         case ntr::kPadRightShoulder: return spot(46.5f, 12.2f, 8.5f, 2.7f, 1.2f);
+        case ntr::kPadLeftStick: return spot(a.lstick[0], a.lstick[1], 5.0f, 2.8f, 1.2f);
+        case ntr::kPadRightStick: return spot(a.rstick[0], a.rstick[1], 5.0f, 2.8f, 1.2f);
         case ntr::kPadBack: return spot(a.back[0], a.back[1], 3.6f, 2.2f, 1.1f);
         case ntr::kPadStart: return spot(a.start[0], a.start[1], 3.6f, 2.2f, 1.1f);
         case ntr::kPadUp: return spot(a.dpad[0], a.dpad[1] - d, 2.5f, 2.3f, 0.6f);
@@ -825,10 +829,10 @@ std::vector<Window::Stop> Window::layout(const View& view) const {
         const float px = cx + 24.0f;
         const float pw = w_ - px - 24.0f;
         stops.push_back({{w_ - 136.0f, 28.0f, 112.0f, 36.0f}, Action::CloseControllerMap});
-        if (view.vehicle_pages) {  // On foot / Train / Boat, left of Back
-            const char* names[3] = {"On foot", "Train", "Boat"};
-            float mx = w_ - 136.0f - 12.0f - 3 * 92.0f;
-            for (int m = 0; m < 3; m++) {
+        if (view.vehicle_pages) {  // On foot / Train / Boat / Salvage, left of Back
+            constexpr const char* names[kMapPages] = {"On foot", "Train", "Boat", "Salvage"};
+            float mx = w_ - 136.0f - 12.0f - kMapPages * 92.0f;
+            for (int m = 0; m < kMapPages; m++) {
                 Stop s;
                 s.at = {mx, 32.0f, 86.0f, 28.0f};
                 s.control_mode = m;
@@ -871,10 +875,10 @@ std::vector<Window::Stop> Window::layout(const View& view) const {
             }
             return stops;
         }
-        for (const int pad_b : {ntr::kPadLeftShoulder, ntr::kPadRightShoulder, ntr::kPadBack, ntr::kPadStart,
+        for (const int pad_b : {ntr::kPadLeftStick, ntr::kPadRightStick, ntr::kPadLeftShoulder, ntr::kPadRightShoulder, ntr::kPadBack, ntr::kPadStart,
                                 ntr::kPadUp, ntr::kPadDown, ntr::kPadLeft, ntr::kPadRight, ntr::kPadNorth,
                                 ntr::kPadSouth, ntr::kPadWest, ntr::kPadEast}) {
-            const int ds = ntr::ds_of_pad(view.buttons, pad_b);
+            const int ds = ntr::slot_of_pad(view.buttons, pad_b);
             if (ds < 0) continue;
             Stop s;
             s.at = diag.rect(pad_spot(art, pad_b).at);
@@ -892,19 +896,19 @@ std::vector<Window::Stop> Window::layout(const View& view) const {
             stops.push_back(s);
         }
 
-        // 12 DS button rows + 3 extra key rows on right card
-        const float row_h = std::clamp((card_h - 52.0f) / 15.0f, 26.0f, 34.0f);
+        // 12 DS button rows, the screen swap's and the blow's + 2 extra key rows on right card
+        const float row_h = std::clamp((card_h - 52.0f) / 16.0f, 26.0f, 34.0f);
         float ry = card_y + 42.0f;
         const float btn_w = std::min(210.0f, right_w * 0.56f);
         const float btn_x = right_x + right_w - btn_w - 18.0f;
-        for (int ds = 0; ds < ntr::kDsButtons; ds++) {
+        for (int ds = 0; ds < ntr::kPadSlots; ds++) {
             Stop s;
             s.at = {btn_x, ry + 2.0f, btn_w, row_h - 4.0f};
             s.control_ds = ds;
             stops.push_back(s);
             ry += row_h;
         }
-        for (int ex = 0; ex < 3; ex++) {
+        for (int ex = 1; ex < 3; ex++) {
             Stop s;
             s.at = {btn_x, ry + 2.0f, btn_w, row_h - 4.0f};
             s.control_extra = ex;
@@ -1460,8 +1464,9 @@ void Window::draw_game_page(const View& view, const std::vector<Stop>& stops) {
         {"Start / Select", keys({kDsStart, kDsSelect})},
         {"Touch screen", "Mouse; a controller gets a pointer where needed"},
         {sel == 0 ? "Blow, swap screen" : "Blow, Zelda, swap",
-         key_label(b.blow_key) + (sel == 0 ? " key / R3; L3 swaps screens"
-                                           : " / " + key_label(b.zelda_key) + " keys; R3 blows, L3 swaps")},
+         key_label(b.blow_key) + (sel == 0 ? std::string(" key / ") + ntr::pad_short(b.blow_pad) + "; " + ntr::pad_short(b.swap_pad) + " swaps screens"
+                                           : " / " + key_label(b.zelda_key) + " keys; " + ntr::pad_short(b.blow_pad) + " blows, " +
+                                                 ntr::pad_short(b.swap_pad) + " swaps")},
         {"The port's menu", "F1 or Esc; Select + Start on a pad"},
     };
     for (int i = 0; i < 8; i++) {
@@ -1968,7 +1973,7 @@ void Window::draw_controls_extra(const View& view, const std::vector<Stop>& stop
     const char* p_str = pl == ntr::PadLayout::Nintendo ? "Nintendo Pad" : (pl == ntr::PadLayout::Xbox ? "Xbox Pad" : "Custom Pad");
     const char* k_str = kl == ntr::KeyLayout::Default ? "Default Keys" : (kl == ntr::KeyLayout::Wasd ? "WASD Keys" : "Custom Keys");
     text(lx, y + 5.0f, "Controller mapping", kBody, kText);
-    text(lx, y + 24.0f, std::string(p_str) + "  ·  " + k_str + (view.vehicle_pages ? "  ·  On foot, train and boat (cannon)" : "  ·  Visual pad & key mapper"), kSmall, kMuted);
+    text(lx, y + 24.0f, std::string(p_str) + "  ·  " + k_str + (view.vehicle_pages ? "  ·  On foot, train, boat (cannon) and salvage arm" : "  ·  Visual pad & key mapper"), kSmall, kMuted);
     for (size_t i = 0; i < stops.size(); i++) {
         if (stops[i].action != Action::OpenControllerMap) continue;
         const bool hot = int(i) == hover_ || (keys_ && int(i) == focus_);
@@ -1989,16 +1994,16 @@ void Window::draw_controller_map(const View& view, const std::vector<Stop>& stop
     std::string scope_name = view.suite_settings ? "On foot, both games" : view.title;
     if (vehicle)
         scope_name = std::string(ntr::vehicle_set_game(ntr::VehicleSet(controls_mode_ - 1))) + "'s " +
-                     (controls_mode_ == 1 ? "train" : "ship");
+                     (controls_mode_ == 1 ? "train" : controls_mode_ == 2 ? "ship" : "salvage arm");
     text(px, 62.0f,
          scope_name + "  ·  Click a button or binding, then press any gamepad button or key (Esc to cancel)",
          kNote, kMuted);
     if (view.vehicle_pages && !vehicle)
-        text(px, 80.0f, "The cannon's Fire, the whistle and the rest: the Train and Boat pages, top right", kNote, kMuted);
+        text(px, 80.0f, "The cannon's Fire, the whistle and the rest: the other pages, top right (LB / RB)", kNote, kMuted);
 
     const ntr::VehicleSet vset = ntr::VehicleSet(std::max(0, controls_mode_ - 1));
-    const ntr::VehicleBinds& vbinds = view.vehicle_binds[size_t(vset)];
-    // The page chips: On foot, Train, Boat
+    const ntr::VehicleBinds vbinds = shown_binds(view);
+    // The page chips: On foot, Train, Boat, Salvage
     for (size_t i = 0; i < stops.size(); i++) {
         const auto& s = stops[i];
         if (s.control_mode < 0) continue;
@@ -2074,8 +2079,8 @@ void Window::draw_controller_map(const View& view, const std::vector<Stop>& stop
     }
 
     auto ds_short = [](int ds) -> const char* {
-        static const char* const kShort[ntr::kDsButtons] = {"A", "B", "X", "Y", "L", "R", "St", "Se", "^", "v", "<", ">"};
-        return (ds >= 0 && ds < ntr::kDsButtons) ? kShort[ds] : "";
+        static const char* const kShort[ntr::kPadSlots] = {"A", "B", "X", "Y", "L", "R", "St", "Se", "^", "v", "<", ">", "Sw", "Bl"};
+        return (ds >= 0 && ds < ntr::kPadSlots) ? kShort[ds] : "";
     };
     // One dark chip with its label centred in it. The highlight is an accent ring grown out of the chip plus
     // the label in the accent, which reads at a glance on the pale pad and on the dark card alike.
@@ -2089,17 +2094,19 @@ void Window::draw_controller_map(const View& view, const std::vector<Stop>& stop
     };
     const int face_size = diag.unit >= 7.5f ? kBody : kSmall;
 
-    // The sticks are cut out of the art already; they only need naming.
-    for (const auto& stick : {std::pair<const float*, const char*>{art.lstick, "L3"}, {art.rstick, "R3"}}) {
-        const SDL_FRect r = diag.rect({stick.first[0] - 2, stick.first[1] - 2, 4, 4});
-        text(r.x + (r.w - text_width(stick.second, kSmall)) * 0.5f, r.y + (r.h - kSizes[kSmall]) * 0.5f,
-             stick.second, kSmall, kMuted);
-    }
+    // The sticks are cut out of the art already; they only need naming (On foot: what a click on them is, below).
+    if (vehicle)
+        for (const auto& stick : {std::pair<int, const char*>{ntr::kPadLeftStick, "L3"}, {ntr::kPadRightStick, "R3"}}) {
+            const SDL_FRect r = diag.rect(pad_spot(art, stick.first).at);
+            text(r.x + (r.w - text_width(stick.second, kSmall)) * 0.5f, r.y + (r.h - kSizes[kSmall]) * 0.5f,
+                 stick.second, kSmall, kMuted);
+        }
 
     const struct {
         int pad;
         const char* fallback;
-    } kControls[] = {{ntr::kPadLeftShoulder, "LB"}, {ntr::kPadRightShoulder, "RB"}, {ntr::kPadBack, "-"},
+    } kControls[] = {{ntr::kPadLeftStick, "L3"},     {ntr::kPadRightStick, "R3"},
+                     {ntr::kPadLeftShoulder, "LB"}, {ntr::kPadRightShoulder, "RB"}, {ntr::kPadBack, "-"},
                      {ntr::kPadStart, "+"},          {ntr::kPadUp, "^"},             {ntr::kPadDown, "v"},
                      {ntr::kPadLeft, "<"},           {ntr::kPadRight, ">"},          {ntr::kPadNorth, "N"},
                      {ntr::kPadSouth, "S"},          {ntr::kPadWest, "W"},           {ntr::kPadEast, "E"}};
@@ -2109,8 +2116,9 @@ void Window::draw_controller_map(const View& view, const std::vector<Stop>& stop
         const float rad = spot.radius * diag.unit;
         const bool face = c.pad >= ntr::kPadSouth && c.pad <= ntr::kPadNorth;
         if (!vehicle) {
-            const int ds = ntr::ds_of_pad(view.buttons, c.pad);
-            chip(r, rad, ds >= 0 ? ds_short(ds) : c.fallback, ds >= 0 && ds == active_ds, ds >= 0,
+            const int ds = ntr::slot_of_pad(view.buttons, c.pad);
+            const bool stick = c.pad == ntr::kPadLeftStick || c.pad == ntr::kPadRightStick;
+            chip(r, rad, stick && ds == ntr::kSlotSwap ? "Swap" : stick && ds == ntr::kSlotBlow ? "Blow" : ds >= 0 ? ds_short(ds) : c.fallback, ds >= 0 && ds == active_ds, ds >= 0,
                  face ? face_size : kSmall);
             continue;
         }
@@ -2147,7 +2155,8 @@ void Window::draw_controller_map(const View& view, const std::vector<Stop>& stop
     }
 
     // Legend & Presets at bottom of left card
-    const char* stick_note = !vehicle ? "L3: Swap screens (hold: minimap)  ·  R3: Blow  ·  L3 + R3: Shout"
+    const char* stick_note = !vehicle ? "Swap screens (hold: minimap)  ·  Swap + Blow together: Shout"
+                             : vset == ntr::VehicleSet::Salvage ? "L stick: Left / Right   ·   RT / LT, R stick: Faster / Slower"
                              : vset == ntr::VehicleSet::Train ? "LT / RT: Lever   ·   L stick / Mouse: Aim   ·   R stick / RMB: Look"
                                                               : "LT / RT: Stop / Go   ·   L stick / Mouse: Aim   ·   R stick / RMB: Look";
     text(px + (left_w - text_width(stick_note, kSmall)) * 0.5f, card_y + card_h - 76.0f, stick_note, kSmall, kDim);
@@ -2182,8 +2191,9 @@ void Window::draw_controller_map(const View& view, const std::vector<Stop>& stop
         round_rect({right_x, card_y, right_w, card_h}, 12, kCardBg, 255);
         round_border({right_x, card_y, right_w, card_h}, 12, kBorder, 255);
         text(right_x + 18.0f, card_y + 14.0f,
-             vset == ntr::VehicleSet::Train ? "SPIRIT TRACKS  ·  ON THE TRAIN"
-                                            : "PHANTOM HOURGLASS  ·  ON THE SHIP",
+             vset == ntr::VehicleSet::Train  ? "SPIRIT TRACKS  ·  ON THE TRAIN"
+             : vset == ntr::VehicleSet::Boat ? "PHANTOM HOURGLASS  ·  ON THE SHIP"
+                                             : "PHANTOM HOURGLASS  ·  THE SALVAGE ARM",
              kSmall, kDim);
         const float row_h = std::clamp((card_h - 52.0f) / 14.0f, 26.0f, 34.0f);
         float ry = card_y + 42.0f;
@@ -2209,8 +2219,10 @@ void Window::draw_controller_map(const View& view, const std::vector<Stop>& stop
             ry += row_h;
         }
         ry += 8.0f;
-        const char* notes[] = {"The vehicle's own buttons and keys, apart from", "On foot: while it runs they are its",
-                               "actions, and every other button works as on foot."};
+        const bool arm = vset == ntr::VehicleSet::Salvage;
+        const char* notes[] = {arm ? "The arm follows the On foot map until you change" : "The vehicle's own buttons and keys, apart from",
+                               arm ? "one here; from then on these are its own, while" : "On foot: while it runs they are its",
+                               arm ? "it is down. Reset: it follows On foot again." : "actions, and every other button works as on foot."};
         for (const char* n : notes) {
             text(right_x + 18.0f, ry, fit(n, kSmall, right_w - 36.0f), kSmall, kMuted);
             ry += 18.0f;
@@ -2218,16 +2230,16 @@ void Window::draw_controller_map(const View& view, const std::vector<Stop>& stop
         return;
     }
 
-    // Right card: 12 DS button rows + 3 extra key rows
+    // Right card: 12 DS button rows, the screen swap's and the blow's + 2 extra key rows
     round_rect({right_x, card_y, right_w, card_h}, 12, kCardBg, 255);
     round_border({right_x, card_y, right_w, card_h}, 12, kBorder, 255);
     text(right_x + 18.0f, card_y + 14.0f, "BUTTON & KEY BINDINGS", kSmall, kDim);
 
-    const float row_h = std::clamp((card_h - 52.0f) / 15.0f, 26.0f, 34.0f);
+    const float row_h = std::clamp((card_h - 52.0f) / 16.0f, 26.0f, 34.0f);
     float ry = card_y + 42.0f;
-    for (int ds = 0; ds < ntr::kDsButtons; ds++) {
+    for (int ds = 0; ds < ntr::kPadSlots; ds++) {
         const bool listening = (listening_ds_ == ds);
-        text(right_x + 18.0f, ry + (row_h - 15.0f) * 0.5f, ntr::kDsButtonNames[ds], kBody, listening ? accent : kText);
+        text(right_x + 18.0f, ry + (row_h - 15.0f) * 0.5f, ntr::kPadSlotNames[ds], kBody, listening ? accent : kText);
         for (size_t i = 0; i < stops.size(); i++) {
             const auto& s = stops[i];
             if (s.control_ds != ds || s.at.x < right_x) continue;
@@ -2236,8 +2248,10 @@ void Window::draw_controller_map(const View& view, const std::vector<Stop>& stop
             round_border(s.at, 6, listening ? accent : kBorder, 255);
             const std::string lbl = listening
                                         ? (listen_note_.empty() ? std::string("Press button or key...") : listen_note_)
-                                        : (std::string(ntr::pad_short(view.buttons.pad[size_t(ds)])) + "  /  " +
-                                           key_label(view.buttons.key[size_t(ds)]) +
+                                        : (std::string(ntr::pad_short(ntr::slot_pad(view.buttons, ds))) + "  /  " +
+                                           (ds == ntr::kSlotSwap   ? std::string("Tab")
+                                            : ds == ntr::kSlotBlow ? key_label(view.buttons.blow_key)
+                                                                   : key_label(view.buttons.key[size_t(ds)])) +
                                            (ds == ntr::kDsSelect && view.buttons.select_key2 > 0
                                                 ? ", " + key_label(view.buttons.select_key2) : std::string()));
             const std::string flbl = fit(lbl, kNote, s.at.w - 12.0f);
@@ -2248,9 +2262,9 @@ void Window::draw_controller_map(const View& view, const std::vector<Stop>& stop
         ry += row_h;
     }
 
-    const char* extra_names[3] = {"Mic blow key", "Lid close key", "Phantom Zelda key (ST)"};
-    const int extra_vals[3] = {view.buttons.blow_key, view.buttons.lid_key, view.buttons.zelda_key};
-    for (int ex = 0; ex < 3; ex++) {
+    const char* extra_names[3] = {"", "Lid close key", "Phantom Zelda key (ST)"};
+    const int extra_vals[3] = {0, view.buttons.lid_key, view.buttons.zelda_key};
+    for (int ex = 1; ex < 3; ex++) {
         const bool listening = (listening_extra_ == ex);
         text(right_x + 18.0f, ry + (row_h - 15.0f) * 0.5f, extra_names[ex], kBody, listening ? accent : kText);
         for (size_t i = 0; i < stops.size(); i++) {
@@ -2259,7 +2273,7 @@ void Window::draw_controller_map(const View& view, const std::vector<Stop>& stop
             const bool hot = int(i) == hover_ || (keys_ && int(i) == focus_);
             round_rect(s.at, 6, listening ? accent : (hot ? kCardHover : kBg), listening ? 40 : 255);
             round_border(s.at, 6, listening ? accent : kBorder, 255);
-            // (keyboard only: a controller's blow is R3; a controller press here only cancels or says so)
+            // (keyboard only: a controller press here only cancels or says so)
             const std::string lbl = listening ? (listen_note_.empty() ? std::string("Press a key (keyboard)") : listen_note_)
                                               : key_label(extra_vals[ex]);
             const float tw = text_width(lbl, kNote);
@@ -2958,18 +2972,39 @@ void Window::render_build_progress(const View& view, const BuildProgress& bp) {
 
 // ---- Interaction ------------------------------------------------------------------------------------------------
 
+ntr::VehicleBinds Window::shown_binds(const View& view) const {
+    const ntr::VehicleSet set = ntr::VehicleSet(std::max(0, controls_mode_ - 1));
+    const ntr::VehicleBinds& b = view.vehicle_binds[size_t(set)];
+    return set == ntr::VehicleSet::Salvage ? ntr::salvage_binds(b, view.buttons) : b;
+}
+
 bool Window::bind_action_pad(View& view, int pad) {
     if (controls_mode_ <= 0) return false;
     const ntr::VehicleSet set = ntr::VehicleSet(controls_mode_ - 1);
-    if (ntr::bind_vehicle_pad(view.vehicle_binds[size_t(set)], set, listening_action_, pad)) return true;
-    listen_note_ = ntr::pad_is_trigger(pad) ? "LT and RT stay the lever" : "L3, R3 and Home keep their own uses";
+    ntr::VehicleBinds b = shown_binds(view);
+    if (ntr::bind_vehicle_pad(b, set, listening_action_, pad)) {
+        view.vehicle_binds[size_t(set)].pad = b.pad;
+        return true;
+    }
+    listen_note_ = ntr::pad_is_trigger(pad) ? "LT and RT stay the lever" : "Home keeps its own use";
     return false;
 }
 
 bool Window::bind_action_key(View& view, int scancode) {
     if (controls_mode_ <= 0) return false;
     const ntr::VehicleSet set = ntr::VehicleSet(controls_mode_ - 1);
-    return ntr::bind_vehicle_key(view.vehicle_binds[size_t(set)], set, listening_action_, scancode);
+    ntr::VehicleBinds b = shown_binds(view);
+    if (!ntr::bind_vehicle_key(b, set, listening_action_, scancode)) return false;
+    view.vehicle_binds[size_t(set)].key = b.key;
+    return true;
+}
+
+void Window::turn_map_page(const View& view, int by) {
+    controls_mode_ = (controls_mode_ + by + kMapPages) % kMapPages;
+    const auto stops = layout(view);
+    for (size_t i = 0; i < stops.size(); i++)
+        if (stops[i].control_mode == controls_mode_) focus_ = int(i);  // (its chip)
+    listening_ds_ = listening_extra_ = listening_action_ = -1;
 }
 
 Action Window::activate(View& view, const std::vector<Stop>& stops, int index) {
@@ -3088,11 +3123,9 @@ Action Window::activate(View& view, const std::vector<Stop>& stops, int index) {
     }
     if (s.control_preset >= 0) {
         if (s.control_preset == 0) {
-            auto nb = ntr::nintendo_button_map();
-            view.buttons.pad = nb.pad;
+            ntr::apply_pad_layout(view.buttons, ntr::PadLayout::Nintendo);
         } else if (s.control_preset == 1) {
-            auto xb = ntr::xbox_button_map();
-            view.buttons.pad = xb.pad;
+            ntr::apply_pad_layout(view.buttons, ntr::PadLayout::Xbox);
         } else if (s.control_preset == 2) {
             ntr::apply_default_keys(view.buttons);
         } else if (s.control_preset == 3) {
@@ -3428,8 +3461,13 @@ Action Window::run(View& view) {
                     continue;
                 }
                 if (listening_ds_ >= 0) {
+                    if (sc != SDL_SCANCODE_ESCAPE && listening_ds_ == ntr::kSlotSwap) {
+                        listen_note_ = "Tab on a keyboard: press a button";  // (still waiting)
+                        continue;
+                    }
                     if (sc != SDL_SCANCODE_ESCAPE) {
-                        ntr::bind_key(view.buttons, listening_ds_, int(sc));
+                        if (listening_ds_ == ntr::kSlotBlow) ntr::bind_extra_key(view.buttons.blow_key, view.buttons, int(sc));
+                        else ntr::bind_key(view.buttons, listening_ds_, int(sc));
                         listening_ds_ = -1;
                         return Action::ControlsChanged;
                     }
@@ -3438,9 +3476,7 @@ Action Window::run(View& view) {
                 }
                 if (listening_extra_ >= 0) {
                     if (sc != SDL_SCANCODE_ESCAPE) {
-                        int& slot = listening_extra_ == 0   ? view.buttons.blow_key
-                                    : listening_extra_ == 1 ? view.buttons.lid_key
-                                                            : view.buttons.zelda_key;
+                        int& slot = listening_extra_ == 1 ? view.buttons.lid_key : view.buttons.zelda_key;
                         ntr::bind_extra_key(slot, view.buttons, int(sc));
                         listening_extra_ = -1;
                         listening_action_ = -1;
@@ -3475,7 +3511,9 @@ Action Window::run(View& view) {
                     else page_ = page_ == 3 ? map_return_ : 0;
                     continue;
                 }
-                if (page_ == 1 && (sc == SDL_SCANCODE_PAGEDOWN || sc == SDL_SCANCODE_PAGEUP))
+                if (page_ == 3 && view.vehicle_pages && (sc == SDL_SCANCODE_PAGEDOWN || sc == SDL_SCANCODE_PAGEUP))
+                    turn_map_page(view, sc == SDL_SCANCODE_PAGEDOWN ? 1 : -1);  // (as LB / RB)
+                else if (page_ == 1 && (sc == SDL_SCANCODE_PAGEDOWN || sc == SDL_SCANCODE_PAGEUP))
                     scroll_settings(view, scroll_y_ + (sc == SDL_SCANCODE_PAGEDOWN ? 220.0f : -220.0f), 0);
                 else if (page_ == 2 && (sc == SDL_SCANCODE_PAGEDOWN || sc == SDL_SCANCODE_PAGEUP))
                     scroll_y_ = std::clamp(scroll_y_ + (sc == SDL_SCANCODE_PAGEDOWN ? 220.0f : -220.0f), 0.0f, max_scroll_);
@@ -3497,6 +3535,12 @@ Action Window::run(View& view) {
                 const bool from_mouse = !keys_;
                 keys_ = true;
                 const int pad_b = map_sdl_pad(static_cast<SDL_GamepadButton>(e.gbutton.button));
+                // The mapping page's On foot / Train / Boat / Salvage, round and round (a mouse used before or not).
+                if (page_ == 3 && view.vehicle_pages && listening_ds_ < 0 && listening_extra_ < 0 && listening_action_ < 0 &&
+                    (pad_b == ntr::kPadLeftShoulder || pad_b == ntr::kPadRightShoulder)) {
+                    turn_map_page(view, pad_b == ntr::kPadRightShoulder ? 1 : -1);
+                    continue;
+                }
                 // From the mouse to the controller: the controller's selection picks up where the mouse is, so A
                 // presses what looks selected (it used to press the page's first control: Back on Controller
                 // Mapping). With the mouse over nothing, the first press only shows the selection. (Home, a game's
@@ -3518,10 +3562,10 @@ Action Window::run(View& view) {
                         listening_ds_ = -1;
                         return Action::ControlsChanged;
                     }
-                    listen_note_ = "L3, R3 and Home keep their own uses";  // (still waiting)
+                    listen_note_ = "Home keeps its own use";  // (still waiting)
                     continue;
                 }
-                // A keyboard-only row waiting (Mic blow, Lid close, Phantom Zelda): a controller press never navigates
+                // A keyboard-only row waiting (Lid close, Phantom Zelda): a controller press never navigates
                 // (B used to leave the page). B cancels, as in the in-game menu's key rows; anything else says so.
                 if (listening_extra_ >= 0) {
                     if (pad_b == ntr::kPadEast) listening_extra_ = -1, listen_note_.clear();
@@ -3580,7 +3624,7 @@ Action Window::run(View& view) {
                         listening_ds_ = -1;
                         return Action::ControlsChanged;
                     }
-                    listening_ds_ = -1;
+                    listen_note_ = "Not LT or RT: a button";  // (the screen swap or the blow: still waiting)
                 }
             }
         } while (SDL_PollEvent(&e));

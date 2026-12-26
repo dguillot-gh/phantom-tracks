@@ -266,7 +266,7 @@ public class NtrGameActivity extends SDLActivity {
             }
         }, null);
         NativeInput.nativeSetPadMap(PadMap.parse(prefs.getString(PadMap.PREF, null)).toString());
-        for (int set : new int[] {VehicleMap.TRAIN, VehicleMap.BOAT})
+        for (int set : new int[] {VehicleMap.TRAIN, VehicleMap.BOAT, VehicleMap.SALVAGE})
             if (set == VehicleMap.TRAIN ? c.trainControls : c.boatControls)
                 NativeInput.nativeSetVehicleMap(set, VehicleMap.parse(set, prefs.getString(VehicleMap.pref(set), null)).toString());
         if (prefs.contains("key_map")) {
@@ -466,10 +466,11 @@ public class NtrGameActivity extends SDLActivity {
 
     /* A gamepad or keyboard drives the game through SDL; the touch controls step aside until the screen is touched.
      * Select + Start (either first) opens or closes the menu, as on PC; while it is open the controller drives it. */
-    private boolean startDown, selectDown, r3Down;
+    private boolean startDown, selectDown, blowDown;
     private int menuStickDirection;  // the stick's or hat's last direction in the menu (dx * 3 + dy)
     private boolean startAlone;      // Start went down in the menu without Select: its release closes the menu
-    // L3 (as on PC): let go within L3_HOLD_MS, the other screen; held that long, the minimap on / off.
+    private String hatX, hatY;       // the D-pad's directions held, as PadMap names them (null: none)
+    // L3 (as on PC; or the button the player made the screen swap's): let go within L3_HOLD_MS, the other screen; held that long, the minimap on / off.
     private static final long L3_HOLD_MS = 500;
     private boolean l3Waiting;
     private final Runnable l3Hold = () -> {
@@ -523,21 +524,7 @@ public class NtrGameActivity extends SDLActivity {
                 // changes nothing there.)
                 return true;
             }
-            if (key == KeyEvent.KEYCODE_BUTTON_THUMBR) r3Down = down;
-            if (key == KeyEvent.KEYCODE_BUTTON_THUMBL && pad != null) {  // L3, as on PC: a tap the other screen, a hold the minimap
-                if (down && event.getRepeatCount() == 0 && !menu.isOpen() && !r3Down) {  // (not with R3 held: a shout)
-                    l3Waiting = true;
-                    pad.postDelayed(l3Hold, L3_HOLD_MS);
-                } else if (!down && l3Waiting) {
-                    l3Waiting = false;
-                    pad.removeCallbacks(l3Hold);
-                    if (!menu.isOpen()) pad.swapScreens();
-                }
-            }
-            if (key == KeyEvent.KEYCODE_BUTTON_THUMBR && down && l3Waiting) {  // (L3 + R3 is a shout: neither)
-                l3Waiting = false;
-                pad.removeCallbacks(l3Hold);
-            }
+            if (event.getRepeatCount() == 0) swapOrBlow(PadMap.fromKeyCode(key), down);
             if (menu.isOpen()) {
                 // (key ups still reach the game too, so a button held when the menu opened is let go there)
                 if (!down) super.dispatchKeyEvent(event);
@@ -559,8 +546,46 @@ public class NtrGameActivity extends SDLActivity {
         return super.dispatchKeyEvent(event);
     }
 
+    /* The screen swap's button (L3 at first), as on PC: a tap the other screen, a hold the minimap. With the blow's (R3)
+     * it is a shout, neither; the blow itself is the game's (SDL). id: PadMap's, null for none. */
+    private void swapOrBlow(String id, boolean down) {
+        if (id == null || pad == null || menu == null) return;
+        final PadMap map = PadMap.parse(getSharedPreferences(config().prefsName, MODE_PRIVATE).getString(PadMap.PREF, null));
+        if (map.is(PadMap.BLOW, id)) {
+            blowDown = down;
+            if (down && l3Waiting) {
+                l3Waiting = false;
+                pad.removeCallbacks(l3Hold);
+            }
+        } else if (map.is(PadMap.SWAP, id)) {
+            if (down && !menu.isOpen() && !blowDown && !NativeInput.nativeSwapTaken()) {
+                l3Waiting = true;
+                pad.postDelayed(l3Hold, L3_HOLD_MS);
+            } else if (!down && l3Waiting) {
+                l3Waiting = false;
+                pad.removeCallbacks(l3Hold);
+                if (!menu.isOpen()) pad.swapScreens();
+            }
+        }
+    }
+
+    /* Most controllers' D-pad is a hat, not keys: its directions pressed and let go, for swapOrBlow. */
+    private void hatButtons(MotionEvent event) {
+        final float x = event.getAxisValue(MotionEvent.AXIS_HAT_X), y = event.getAxisValue(MotionEvent.AXIS_HAT_Y);
+        final String nx = x > 0.5f ? "right" : x < -0.5f ? "left" : null, ny = y > 0.5f ? "down" : y < -0.5f ? "up" : null;
+        if (!java.util.Objects.equals(nx, hatX)) {
+            swapOrBlow(hatX, false);
+            swapOrBlow(hatX = nx, true);
+        }
+        if (!java.util.Objects.equals(ny, hatY)) {
+            swapOrBlow(hatY, false);
+            swapOrBlow(hatY = ny, true);
+        }
+    }
+
     @Override
     public boolean dispatchGenericMotionEvent(MotionEvent event) {
+        if (event.isFromSource(InputDevice.SOURCE_JOYSTICK)) hatButtons(event);
         if (pad != null && event.isFromSource(InputDevice.SOURCE_JOYSTICK)) pad.hideForController();
         if (menu != null && menu.isOpen() && event.isFromSource(InputDevice.SOURCE_JOYSTICK)) {
             final float y = Math.abs(event.getAxisValue(MotionEvent.AXIS_HAT_Y)) > 0.5f
@@ -582,6 +607,16 @@ public class NtrGameActivity extends SDLActivity {
     }
 
     /** A gamepad or joystick is connected (a handheld's own controls count). */
+    /** The connected controller's vendor id (0: none, or not told): what its face buttons are called (PadMap.printed). */
+    static int controllerMaker() {
+        for (int id : InputDevice.getDeviceIds()) {
+            final InputDevice d = InputDevice.getDevice(id);
+            if (d != null && !d.isVirtual() && (d.getSources() & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD)
+                return d.getVendorId();
+        }
+        return 0;
+    }
+
     static boolean controllerConnected() {
         for (int id : InputDevice.getDeviceIds()) {
             final InputDevice d = InputDevice.getDevice(id);
