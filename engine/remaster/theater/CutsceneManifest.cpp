@@ -118,6 +118,35 @@ private:
                     case 'n': out.push_back('\n'); break;
                     case 'r': out.push_back('\r'); break;
                     case 't': out.push_back('\t'); break;
+                    case 'u': {
+                        if (pos_ + 4 > src_.size()) {
+                            if (err) *err = "truncated \\u escape";
+                            return false;
+                        }
+                        unsigned cp = 0;
+                        for (int i = 0; i < 4; i++) {
+                            const char h = src_[pos_++];
+                            cp <<= 4;
+                            if (h >= '0' && h <= '9') cp |= static_cast<unsigned>(h - '0');
+                            else if (h >= 'a' && h <= 'f') cp |= static_cast<unsigned>(h - 'a' + 10);
+                            else if (h >= 'A' && h <= 'F') cp |= static_cast<unsigned>(h - 'A' + 10);
+                            else {
+                                if (err) *err = "invalid hex digit in \\u escape";
+                                return false;
+                            }
+                        }
+                        if (cp < 0x80) {
+                            out.push_back(static_cast<char>(cp));
+                        } else if (cp < 0x800) {
+                            out.push_back(static_cast<char>(0xC0 | (cp >> 6)));
+                            out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+                        } else {
+                            out.push_back(static_cast<char>(0xE0 | (cp >> 12)));
+                            out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+                            out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+                        }
+                        break;
+                    }
                     default: out.push_back(e); break;
                 }
             } else {
@@ -426,9 +455,13 @@ bool validate_cutscene_manifest(const CutsceneManifest& manifest,
             e.end_condition.flag_id == 0) {
             errors.push_back("entry '" + e.id + "' CUTSCENE_FLAG_CLEAR requires flag_id > 0");
         }
-        if (e.end_condition.type == EndConditionType::SceneTransition &&
-            e.end_condition.target_course_id < 0) {
-            errors.push_back("entry '" + e.id + "' SCENE_TRANSITION requires target_course_id >= 0");
+        if (e.end_condition.type == EndConditionType::SceneTransition) {
+            if (e.end_condition.target_course_id < 0) {
+                errors.push_back("entry '" + e.id + "' SCENE_TRANSITION requires target_course_id >= 0");
+            } else if (e.end_condition.target_course_id == e.warp_request.course_id) {
+                errors.push_back("entry '" + e.id +
+                                 "' SCENE_TRANSITION target_course_id must differ from warp_request.course_id");
+            }
         }
     }
     return errors.empty();

@@ -1,7 +1,7 @@
 // Hybrid Theater Mode playback controller.
 // Coordinates SandboxSession isolation, live CinematicProfile visual/audio remaster overrides,
-// CutsceneDialogueDriver automation, end-condition auto-exit detection, Movie Mode playlists,
-// and fade-out playback bar state.
+// CutsceneDialogueDriver automation, end-condition auto-exit detection, Movie Mode playlists
+// (keeping one continuous sandbox without flapping SRAM or RA Hardcore), and overlay state.
 #pragma once
 
 #include <cstdint>
@@ -59,6 +59,8 @@ public:
     bool is_playing_or_paused() const {
         return state_ == PlaybackState::Playing || state_ == PlaybackState::Paused;
     }
+    // Host loop checks this to pause guest frame stepping while paused in Theater Mode.
+    bool is_emulation_paused() const { return state_ == PlaybackState::Paused; }
     const CutsceneEntry* active_entry() const {
         return has_active_entry_ ? &active_entry_ : nullptr;
     }
@@ -97,7 +99,8 @@ public:
     void skip_current();
     void exit_to_menu();
 
-    // Frame tick while in Theater Mode.
+    // Frame tick while in Theater Mode. Uses the save_host/profile_host registered at start
+    // (optional overrides may still be supplied for backwards compatibility).
     TheaterTickResult tick(uint32_t delta_ms,
                            hooks::IGameStateAdapter& adapter,
                            hooks::IInputPulseFallback* fallback = nullptr,
@@ -106,6 +109,7 @@ public:
 
     static bool evaluate_end_condition(const CutsceneEntry& entry,
                                        const hooks::CutsceneProbe& probe,
+                                       const hooks::IGameStateAdapter& adapter,
                                        bool saw_active_cutscene);
 
 private:
@@ -114,6 +118,7 @@ private:
                                  sandbox::ISaveIsolationHost& save_host,
                                  hooks::IGameStateAdapter& adapter,
                                  ICinematicProfileHost* profile_host,
+                                 bool keep_existing_sandbox,
                                  std::string* error);
 
     PlaybackState state_ = PlaybackState::Menu;
@@ -131,6 +136,8 @@ private:
     CutsceneDialogueDriver dialogue_driver_{};
     sandbox::SandboxSession sandbox_{};
     sandbox::SandboxConfig last_sandbox_config_{};
+    sandbox::ISaveIsolationHost* active_save_host_ = nullptr;
+    ICinematicProfileHost* active_profile_host_ = nullptr;
 };
 
 }  // namespace ntr::remaster::theater

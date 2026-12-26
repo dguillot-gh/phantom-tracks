@@ -44,16 +44,39 @@ void CutsceneDialogueDriver::reset(const DialogueScript& script) {
     elapsed_ms_ = 0;
     target_delay_ms_ = 0;
     last_box_state_ = hooks::DialogueBoxState::Inactive;
+    dismissed_state_ = hooks::DialogueBoxState::Inactive;
+    dismissed_char_count_ = 0;
 }
 
-void CutsceneDialogueDriver::notify_user_input(bool take_manual_control) {
-    if (take_manual_control) {
-        state_ = DriverState::ManualOverride;
-    } else {
-        state_ = DriverState::Idle;
-    }
+bool CutsceneDialogueDriver::notify_user_input(bool take_manual_control,
+                                               hooks::IGameStateAdapter* adapter,
+                                               hooks::IInputPulseFallback* fallback) {
     elapsed_ms_ = 0;
     target_delay_ms_ = 0;
+    if (take_manual_control) {
+        state_ = DriverState::ManualOverride;
+        return true;
+    }
+
+    // Immediate tap-to-advance without abandoning auto mode.
+    if (adapter) {
+        const hooks::DialogueSnapshot snap = adapter->ReadDialogue();
+        if (snap.state == hooks::DialogueBoxState::WaitingForAdvance) {
+            bool ok = adapter->AdvanceDialogue();
+            if (!ok && fallback) {
+                fallback->pulse_confirm();
+                ok = true;
+            }
+            if (ok) {
+                state_ = DriverState::AwaitingBoxDismiss;
+                dismissed_state_ = snap.state;
+                dismissed_char_count_ = snap.char_count;
+                return true;
+            }
+        }
+    }
+    state_ = DriverState::Idle;
+    return false;
 }
 
 void CutsceneDialogueDriver::resume_auto() {
@@ -69,10 +92,10 @@ uint32_t CutsceneDialogueDriver::compute_read_delay_ms(uint32_t char_count) cons
     return t.base_delay_ms + char_count * t.ms_per_char;
 }
 
-int32_t CutsceneDialogueDriver::next_canonical_choice(uint32_t choice_count) {
+int32_t CutsceneDialogueDriver::peek_canonical_choice(uint32_t choice_count) const {
     int32_t chosen = 0;
     if (choice_cursor_ < script_.choices.size()) {
-        chosen = script_.choices[choice_cursor_++];
+        chosen = script_.choices[choice_cursor_];
     }
     if (choice_count > 0) {
         chosen = std::clamp<int32_t>(chosen, 0, static_cast<int32_t>(choice_count) - 1);
@@ -93,6 +116,18 @@ DriverStepResult CutsceneDialogueDriver::tick(uint32_t delta_ms,
     const hooks::DialogueSnapshot snap = adapter.ReadDialogue();
     const bool box_changed = (snap.state != last_box_state_);
     last_box_state_ = snap.state;
+
+    // Wait until the game transitions away from the box we already advanced/selected
+    // so multi-frame dismissal never causes double-skips or Instant-mode spam.
+    if (state_ == DriverState::AwaitingBoxDismiss) {
+        const bool same_box = (snap.state == dismissed_state_) &&
+                              (snap.state != hooks::DialogueBoxState::WaitingForAdvance ||
+                               snap.char_count == dismissed_char_count_);
+        if (same_box) {
+            return out;
+        }
+        state_ = DriverState::Idle;
+    }
 
     switch (snap.state) {
         case hooks::DialogueBoxState::Inactive:
@@ -124,7 +159,11 @@ DriverStepResult CutsceneDialogueDriver::tick(uint32_t delta_ms,
                     out.advanced_dialogue = true;
                     out.used_fallback_pulse = true;
                 }
-                state_ = DriverState::Idle;
+                if (out.advanced_dialogue) {
+                    state_ = DriverState::AwaitingBoxDismiss;
+                    dismissed_state_ = snap.state;
+                    dismissed_char_count_ = snap.char_count;
+                }
                 elapsed_ms_ = 0;
                 target_delay_ms_ = 0;
             }
@@ -142,20 +181,33 @@ DriverStepResult CutsceneDialogueDriver::tick(uint32_t delta_ms,
             }
 
             if (elapsed_ms_ >= target_delay_ms_) {
-                const int32_t chosen = next_canonical_choice(snap.choice_count);
-                out.choice_index = chosen;
+                const int32_t chosen = peek_canonical_choice(snap.choice_count);
                 if (adapter.SelectDialogueChoice(chosen)) {
-                    adapter.AdvanceDialogue();
+                    out.choice_index = chosen;
                     out.selected_choice = true;
-                    out.advanced_dialogue = true;
+                    if (adapter.AdvanceDialogue()) {
+                        out.advanced_dialogue = true;
+                    } else if (fallback) {
+                        fallback->pulse_confirm();
+                        out.advanced_dialogue = true;
+                        out.used_fallback_pulse = true;
+                    }
                 } else if (fallback) {
                     fallback->pulse_choice_index(chosen, static_cast<int32_t>(snap.choice_count));
                     fallback->pulse_confirm();
+                    out.choice_index = chosen;
                     out.selected_choice = true;
                     out.advanced_dialogue = true;
                     out.used_fallback_pulse = true;
                 }
-                state_ = DriverState::Idle;
+                if (out.selected_choice) {
+                    if (choice_cursor_ < script_.choices.size()) {
+                        choice_cursor_++;
+                    }
+                    state_ = DriverState::AwaitingBoxDismiss;
+                    dismissed_state_ = snap.state;
+                    dismissed_char_count_ = snap.char_count;
+                }
                 elapsed_ms_ = 0;
                 target_delay_ms_ = 0;
             }

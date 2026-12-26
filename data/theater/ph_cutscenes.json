@@ -62,7 +62,7 @@
       "spoiler_tier": 2,
       "unlock_flag": 3001,
       "playback_mode": "SANDBOX_SNAPSHOT",
-      "warp_request": { "course_id": 41, "map_id": 0, "entrance_id": 0, "fade_mode": 2 },
+      "warp_request": { "course_id": 55, "map_id": 0, "entrance_id": 0, "fade_mode": 2 },
       "required_flags": [{ "flag_id": 2002, "value": true }],
       "end_condition": { "type": "SCENE_TRANSITION", "flag_id": 0, "target_course_id": 41 },
       "dialogue_script": { "choices": [0, 0] }

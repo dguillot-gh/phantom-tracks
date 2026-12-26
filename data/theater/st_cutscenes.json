@@ -10,7 +10,7 @@
       "spoiler_tier": 0,
       "unlock_flag": 1101,
       "playback_mode": "NATIVE_WARP_FLAG",
-      "warp_request": { "course_id": 0, "map_id": 0, "entrance_id": 0, "fade_mode": 2 },
+      "warp_request": { "course_id": 47, "map_id": 0, "entrance_id": 0, "fade_mode": 2 },
       "required_flags": [],
       "end_condition": { "type": "CUTSCENE_FLAG_CLEAR", "flag_id": 1101, "target_course_id": -1 },
       "dialogue_script": { "choices": [] }
@@ -23,7 +23,7 @@
       "spoiler_tier": 0,
       "unlock_flag": 1102,
       "playback_mode": "NATIVE_WARP_FLAG",
-      "warp_request": { "course_id": 1, "map_id": 0, "entrance_id": 0, "fade_mode": 2 },
+      "warp_request": { "course_id": 40, "map_id": 0, "entrance_id": 0, "fade_mode": 2 },
       "required_flags": [{ "flag_id": 1101, "value": true }],
       "end_condition": { "type": "PLAYER_CONTROL", "flag_id": 0, "target_course_id": -1 },
       "dialogue_script": { "choices": [0] }
@@ -36,7 +36,7 @@
       "spoiler_tier": 1,
       "unlock_flag": 2101,
       "playback_mode": "NATIVE_WARP_FLAG",
-      "warp_request": { "course_id": 10, "map_id": 0, "entrance_id": 0, "fade_mode": 2 },
+      "warp_request": { "course_id": 25, "map_id": 0, "entrance_id": 0, "fade_mode": 2 },
       "required_flags": [],
       "end_condition": { "type": "PLAYER_CONTROL", "flag_id": 0, "target_course_id": -1 },
       "dialogue_script": { "choices": [] }
@@ -49,7 +49,7 @@
       "spoiler_tier": 1,
       "unlock_flag": 2102,
       "playback_mode": "NATIVE_WARP_FLAG",
-      "warp_request": { "course_id": 11, "map_id": 0, "entrance_id": 0, "fade_mode": 2 },
+      "warp_request": { "course_id": 26, "map_id": 0, "entrance_id": 0, "fade_mode": 2 },
       "required_flags": [],
       "end_condition": { "type": "PLAYER_CONTROL", "flag_id": 0, "target_course_id": -1 },
       "dialogue_script": { "choices": [] }
@@ -62,7 +62,7 @@
       "spoiler_tier": 2,
       "unlock_flag": 3101,
       "playback_mode": "SANDBOX_SNAPSHOT",
-      "warp_request": { "course_id": 20, "map_id": 0, "entrance_id": 0, "fade_mode": 2 },
+      "warp_request": { "course_id": 19, "map_id": 0, "entrance_id": 0, "fade_mode": 2 },
       "required_flags": [],
       "end_condition": { "type": "SCENE_TRANSITION", "flag_id": 0, "target_course_id": 20 },
       "dialogue_script": { "choices": [0, 1] }
@@ -88,7 +88,7 @@
       "spoiler_tier": 3,
       "unlock_flag": 4109,
       "playback_mode": "SANDBOX_SNAPSHOT",
-      "warp_request": { "course_id": 38, "map_id": 0, "entrance_id": 0, "fade_mode": 2 },
+      "warp_request": { "course_id": 37, "map_id": 0, "entrance_id": 0, "fade_mode": 2 },
       "required_flags": [],
       "end_condition": { "type": "PLAYER_CONTROL", "flag_id": 0, "target_course_id": -1 },
       "dialogue_script": { "choices": [] }
@@ -101,7 +101,7 @@
       "spoiler_tier": 3,
       "unlock_flag": 5101,
       "playback_mode": "SANDBOX_SNAPSHOT",
-      "warp_request": { "course_id": 40, "map_id": 0, "entrance_id": 0, "fade_mode": 2 },
+      "warp_request": { "course_id": 39, "map_id": 0, "entrance_id": 0, "fade_mode": 2 },
       "required_flags": [],
       "end_condition": { "type": "CUTSCENE_FLAG_CLEAR", "flag_id": 5101, "target_course_id": -1 },
       "dialogue_script": { "choices": [] }

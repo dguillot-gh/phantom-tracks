@@ -1,5 +1,5 @@
 // Passive cutscene unlock tracker with spoiler-safe titles, unlock-all toggle (default OFF),
-// and JSON persistence (theater_unlocks.json).
+// and strict JSON persistence (theater_unlocks.json).
 #pragma once
 
 #include <cstdint>
@@ -27,7 +27,7 @@ public:
     std::string display_title(const CutsceneEntry& entry) const;
 
     // Negligible-overhead passive listener called once per frame during normal play.
-    // Only inspects flags/manifest when (course_id, cutscene_id) changes.
+    // Re-evaluates when (course_id, cutscene_id, in_cutscene) changes.
     bool observe(const hooks::CutsceneProbe& probe,
                  const CutsceneManifest& manifest,
                  const hooks::IGameStateAdapter& adapter);
@@ -45,6 +45,7 @@ private:
     std::set<std::string> unlocked_ids_;
     int32_t last_course_id_ = -9999;
     uint32_t last_cutscene_id_ = 0xFFFFFFFFu;
+    bool last_in_cutscene_ = false;
 };
 
 }  // namespace ntr::remaster::theater

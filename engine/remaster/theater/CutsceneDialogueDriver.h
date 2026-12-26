@@ -2,7 +2,7 @@
 // Detects text-printing vs waiting-for-advance vs choice-menu-active states,
 // paces advances by reading speed (base_delay_ms + chars * ms_per_char),
 // injects canonical choices via native hook or deterministic input-pulse fallback,
-// and yields seamlessly when the player provides manual input.
+// prevents multi-frame double-skips via AwaitingBoxDismiss, and yields cleanly on user input.
 #pragma once
 
 #include <cstdint>
@@ -34,7 +34,8 @@ enum class DriverState : uint8_t {
     WaitingForTextFinish = 1,
     ReadingDelay = 2,
     ChoiceDelay = 3,
-    ManualOverride = 4,
+    AwaitingBoxDismiss = 4,
+    ManualOverride = 5,
 };
 
 struct DriverStepResult {
@@ -60,9 +61,12 @@ public:
     // Reset state machine for a new cutscene playback.
     void reset(const DialogueScript& script);
 
-    // Call when the user manually taps or presses a confirm button during playback.
-    // Releases automation control cleanly so the player can drive dialogue themselves.
-    void notify_user_input(bool take_manual_control = true);
+    // Call when the user manually taps or presses confirm during playback.
+    // - take_manual_control == true: releases automation so player controls dialogue until resumed.
+    // - take_manual_control == false: advances the current waiting box immediately and stays in auto mode.
+    bool notify_user_input(bool take_manual_control = true,
+                           hooks::IGameStateAdapter* adapter = nullptr,
+                           hooks::IInputPulseFallback* fallback = nullptr);
 
     // Clear manual override (e.g., player toggles Auto-Dialogue back ON in the overlay).
     void resume_auto();
@@ -74,7 +78,7 @@ public:
 
 private:
     uint32_t compute_read_delay_ms(uint32_t char_count) const;
-    int32_t next_canonical_choice(uint32_t choice_count);
+    int32_t peek_canonical_choice(uint32_t choice_count) const;
 
     AutoDialogueSpeed speed_ = AutoDialogueSpeed::Normal;
     DialogueScript script_{};
@@ -83,6 +87,8 @@ private:
     uint32_t elapsed_ms_ = 0;
     uint32_t target_delay_ms_ = 0;
     hooks::DialogueBoxState last_box_state_ = hooks::DialogueBoxState::Inactive;
+    hooks::DialogueBoxState dismissed_state_ = hooks::DialogueBoxState::Inactive;
+    uint32_t dismissed_char_count_ = 0;
 };
 
 }  // namespace ntr::remaster::theater

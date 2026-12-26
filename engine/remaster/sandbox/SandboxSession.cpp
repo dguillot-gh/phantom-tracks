@@ -1,6 +1,7 @@
 #include "SandboxSession.h"
 
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <sstream>
 #include <utility>
@@ -11,8 +12,96 @@ namespace fs = std::filesystem;
 
 namespace {
 
-constexpr uint64_t kFnvOffset = 1469598103934665603ull;
-constexpr uint64_t kFnvPrime = 1099511628211ull;
+constexpr uint64_t kFnv64Offset = 1469598103934665603ull;
+constexpr uint64_t kFnv64Prime = 1099511628211ull;
+constexpr uint32_t kFnv32Offset = 2166136261u;
+constexpr uint32_t kFnv32Prime = 16777619u;
+
+constexpr size_t kPtsnapHeaderSize = 16;
+constexpr uint16_t kPtsnapVersion = 1;
+constexpr uint16_t kPtsnapFlagRle = 1u << 0;
+constexpr uint32_t kPtsnapMaxUncompressed = 16u * 1024u * 1024u;  // 16 MiB safety cap
+
+uint32_t fnv32(const std::vector<uint8_t>& data) {
+    uint32_t h = kFnv32Offset;
+    for (uint8_t b : data) {
+        h ^= b;
+        h *= kFnv32Prime;
+    }
+    return h;
+}
+
+void write_u16_le(std::vector<uint8_t>& out, uint16_t v) {
+    out.push_back(static_cast<uint8_t>(v & 0xFFu));
+    out.push_back(static_cast<uint8_t>((v >> 8) & 0xFFu));
+}
+
+void write_u32_le(std::vector<uint8_t>& out, uint32_t v) {
+    out.push_back(static_cast<uint8_t>(v & 0xFFu));
+    out.push_back(static_cast<uint8_t>((v >> 8) & 0xFFu));
+    out.push_back(static_cast<uint8_t>((v >> 16) & 0xFFu));
+    out.push_back(static_cast<uint8_t>((v >> 24) & 0xFFu));
+}
+
+uint16_t read_u16_le(const uint8_t* p) {
+    return static_cast<uint16_t>(p[0]) | (static_cast<uint16_t>(p[1]) << 8);
+}
+
+uint32_t read_u32_le(const uint8_t* p) {
+    return static_cast<uint32_t>(p[0]) | (static_cast<uint32_t>(p[1]) << 8) |
+           (static_cast<uint32_t>(p[2]) << 16) | (static_cast<uint32_t>(p[3]) << 24);
+}
+
+// PackBits-style byte RLE: [0..127] = literal run of (n+1) bytes; [128..255] = repeat next byte (257-n) times.
+std::vector<uint8_t> rle_compress(const std::vector<uint8_t>& in) {
+    std::vector<uint8_t> out;
+    out.reserve(in.size());
+    size_t i = 0;
+    while (i < in.size()) {
+        size_t run = 1;
+        while (i + run < in.size() && run < 128 && in[i + run] == in[i]) run++;
+        if (run >= 3) {
+            out.push_back(static_cast<uint8_t>(257 - run));
+            out.push_back(in[i]);
+            i += run;
+            continue;
+        }
+        const size_t lit_start = i;
+        size_t lit_len = 0;
+        while (i < in.size() && lit_len < 128) {
+            size_t next_run = 1;
+            while (i + next_run < in.size() && next_run < 3 && in[i + next_run] == in[i]) next_run++;
+            if (next_run >= 3 && lit_len > 0) break;
+            i++;
+            lit_len++;
+        }
+        out.push_back(static_cast<uint8_t>(lit_len - 1));
+        out.insert(out.end(), in.begin() + static_cast<std::ptrdiff_t>(lit_start),
+                   in.begin() + static_cast<std::ptrdiff_t>(lit_start + lit_len));
+    }
+    return out;
+}
+
+bool rle_decompress(const uint8_t* data, size_t size, size_t expected_size, std::vector<uint8_t>& out) {
+    out.clear();
+    out.reserve(expected_size);
+    size_t i = 0;
+    while (i < size) {
+        const uint8_t ctrl = data[i++];
+        if (ctrl < 128) {
+            const size_t len = static_cast<size_t>(ctrl) + 1;
+            if (i + len > size || out.size() + len > expected_size) return false;
+            out.insert(out.end(), data + i, data + i + len);
+            i += len;
+        } else {
+            const size_t count = 257u - static_cast<size_t>(ctrl);
+            if (i >= size || out.size() + count > expected_size) return false;
+            const uint8_t val = data[i++];
+            out.insert(out.end(), count, val);
+        }
+    }
+    return out.size() == expected_size;
+}
 
 bool read_all_bytes(const fs::path& path, std::vector<uint8_t>& out, std::string* error) {
     std::ifstream in(path, std::ios::binary | std::ios::ate);
@@ -35,22 +124,98 @@ bool read_all_bytes(const fs::path& path, std::vector<uint8_t>& out, std::string
     return true;
 }
 
+// Line-anchored strict unsigned integer parser (cannot match substrings inside session_label/paths).
 bool parse_uint64_field(const std::string& content, const char* key, uint64_t& value) {
     const std::string prefix = std::string(key) + "=";
-    const size_t pos = content.find(prefix);
-    if (pos == std::string::npos) return false;
-    const size_t start = pos + prefix.size();
-    size_t end = content.find('\n', start);
-    if (end == std::string::npos) end = content.size();
-    const std::string raw = content.substr(start, end - start);
-    char* parse_end = nullptr;
-    const unsigned long long parsed = std::strtoull(raw.c_str(), &parse_end, 10);
-    if (parse_end == raw.c_str()) return false;
-    value = static_cast<uint64_t>(parsed);
-    return true;
+    std::istringstream lines(content);
+    std::string line;
+    while (std::getline(lines, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.size() <= prefix.size() || line.compare(0, prefix.size(), prefix) != 0) continue;
+        const std::string raw = line.substr(prefix.size());
+        if (raw.empty() || raw[0] == '-' || raw[0] == '+') return false;
+        char* parse_end = nullptr;
+        const unsigned long long parsed = std::strtoull(raw.c_str(), &parse_end, 10);
+        if (parse_end == raw.c_str() || *parse_end != '\0') return false;
+        value = static_cast<uint64_t>(parsed);
+        return true;
+    }
+    return false;
 }
 
 }  // namespace
+
+bool is_ptsnap_container(const std::vector<uint8_t>& bytes) {
+    return bytes.size() >= kPtsnapHeaderSize &&
+           bytes[0] == 'P' && bytes[1] == 'T' && bytes[2] == 'S' && bytes[3] == 'N';
+}
+
+std::vector<uint8_t> encode_ptsnap(const std::vector<uint8_t>& raw_bytes, bool compress) {
+    std::vector<uint8_t> payload = compress ? rle_compress(raw_bytes) : raw_bytes;
+    uint16_t flags = compress ? kPtsnapFlagRle : 0u;
+    if (compress && payload.size() >= raw_bytes.size()) {
+        payload = raw_bytes;
+        flags = 0u;
+    }
+
+    std::vector<uint8_t> out;
+    out.reserve(kPtsnapHeaderSize + payload.size());
+    out.push_back('P');
+    out.push_back('T');
+    out.push_back('S');
+    out.push_back('N');
+    write_u16_le(out, kPtsnapVersion);
+    write_u16_le(out, flags);
+    write_u32_le(out, static_cast<uint32_t>(raw_bytes.size()));
+    write_u32_le(out, fnv32(raw_bytes));
+    out.insert(out.end(), payload.begin(), payload.end());
+    return out;
+}
+
+bool decode_ptsnap(const std::vector<uint8_t>& encoded,
+                   std::vector<uint8_t>& out_raw,
+                   std::string* error) {
+    if (!is_ptsnap_container(encoded)) {
+        if (error) *error = "invalid .ptsnap header magic";
+        return false;
+    }
+    const uint16_t version = read_u16_le(encoded.data() + 4);
+    const uint16_t flags = read_u16_le(encoded.data() + 6);
+    const uint32_t expected_size = read_u32_le(encoded.data() + 8);
+    const uint32_t expected_hash = read_u32_le(encoded.data() + 12);
+
+    if (version != kPtsnapVersion) {
+        if (error) *error = "unsupported .ptsnap version: " + std::to_string(version);
+        return false;
+    }
+    if (expected_size > kPtsnapMaxUncompressed) {
+        if (error) *error = ".ptsnap payload exceeds safety limit";
+        return false;
+    }
+
+    const uint8_t* payload = encoded.data() + kPtsnapHeaderSize;
+    const size_t payload_size = encoded.size() - kPtsnapHeaderSize;
+    std::vector<uint8_t> decoded;
+    if ((flags & kPtsnapFlagRle) != 0) {
+        if (!rle_decompress(payload, payload_size, expected_size, decoded)) {
+            if (error) *error = "corrupt RLE stream in .ptsnap snapshot";
+            return false;
+        }
+    } else {
+        if (payload_size != expected_size) {
+            if (error) *error = ".ptsnap raw payload size mismatch";
+            return false;
+        }
+        decoded.assign(payload, payload + payload_size);
+    }
+
+    if (fnv32(decoded) != expected_hash) {
+        if (error) *error = ".ptsnap checksum mismatch";
+        return false;
+    }
+    out_raw = std::move(decoded);
+    return true;
+}
 
 SandboxSession::~SandboxSession() {
     if (active_ && config_.restore_on_destroy) {
@@ -70,6 +235,7 @@ SandboxSession::SandboxSession(SandboxSession&& other) noexcept
       settings_snapshot_(std::move(other.settings_snapshot_)) {
     other.active_ = false;
     other.host_ = nullptr;
+    other.ra_was_hardcore_ = false;
 }
 
 SandboxSession& SandboxSession::operator=(SandboxSession&& other) noexcept {
@@ -88,11 +254,45 @@ SandboxSession& SandboxSession::operator=(SandboxSession&& other) noexcept {
     settings_snapshot_ = std::move(other.settings_snapshot_);
     other.active_ = false;
     other.host_ = nullptr;
+    other.ra_was_hardcore_ = false;
     return *this;
 }
 
 void SandboxSession::attach_settings_snapshot(SettingsSnapshot snapshot) {
     settings_snapshot_ = std::move(snapshot);
+}
+
+bool SandboxSession::load_initial_payload(SandboxSramMode mode,
+                                          const fs::path& snapshot_path,
+                                          const std::vector<uint8_t>& template_sram,
+                                          std::vector<uint8_t>& out_bytes,
+                                          bool& out_is_snapshot,
+                                          std::string* error) {
+    out_bytes.clear();
+    out_is_snapshot = false;
+    if (mode != SandboxSramMode::CuratedSnapshot) {
+        out_bytes = template_sram;
+        return true;
+    }
+
+    std::vector<uint8_t> raw_source;
+    if (!snapshot_path.empty()) {
+        if (!read_all_bytes(snapshot_path, raw_source, error)) {
+            return false;
+        }
+    } else if (!template_sram.empty()) {
+        raw_source = template_sram;
+    } else {
+        if (error) *error = "CuratedSnapshot mode requires snapshot_path or template_sram";
+        return false;
+    }
+
+    out_is_snapshot = true;
+    if (is_ptsnap_container(raw_source) || snapshot_path.extension() == ".ptsnap") {
+        return decode_ptsnap(raw_source, out_bytes, error);
+    }
+    out_bytes = std::move(raw_source);
+    return true;
 }
 
 bool SandboxSession::EnterSandbox(const SandboxConfig& config,
@@ -103,24 +303,11 @@ bool SandboxSession::EnterSandbox(const SandboxConfig& config,
         return false;
     }
 
-    // Load initial SRAM payload before touching the host or marker.
     std::vector<uint8_t> initial_bytes;
     bool is_snapshot = false;
-    if (config.mode == SandboxSramMode::CuratedSnapshot) {
-        if (!config.snapshot_path.empty()) {
-            if (!read_all_bytes(config.snapshot_path, initial_bytes, error)) {
-                return false;
-            }
-            is_snapshot = true;
-        } else if (!config.template_sram.empty()) {
-            initial_bytes = config.template_sram;
-            is_snapshot = true;
-        } else {
-            if (error) *error = "CuratedSnapshot mode requires snapshot_path or template_sram";
-            return false;
-        }
-    } else {
-        initial_bytes = config.template_sram;
+    if (!load_initial_payload(config.mode, config.snapshot_path, config.template_sram,
+                              initial_bytes, is_snapshot, error)) {
+        return false;
     }
 
     const FileFingerprint fp = config.real_sram_path.empty()
@@ -157,6 +344,29 @@ bool SandboxSession::EnterSandbox(const SandboxConfig& config,
     active_ = true;
     last_restore_clean_ = true;
     last_report_ = "sandbox entered (" + config_.session_label + ")";
+    return true;
+}
+
+bool SandboxSession::RemountEphemeral(SandboxSramMode mode,
+                                      const fs::path& snapshot_path,
+                                      const std::vector<uint8_t>& template_sram,
+                                      std::string* error) {
+    if (!active_ || !host_) {
+        if (error) *error = "cannot remount ephemeral SRAM while sandbox is inactive";
+        return false;
+    }
+    std::vector<uint8_t> initial_bytes;
+    bool is_snapshot = false;
+    if (!load_initial_payload(mode, snapshot_path, template_sram,
+                              initial_bytes, is_snapshot, error)) {
+        return false;
+    }
+    if (!host_->mount_ephemeral_sram(initial_bytes, is_snapshot)) {
+        if (error) *error = "host failed to remount ephemeral SRAM";
+        return false;
+    }
+    config_.mode = mode;
+    config_.snapshot_path = snapshot_path;
     return true;
 }
 
@@ -204,8 +414,8 @@ bool SandboxSession::ExitSandbox(std::string* error) {
         if (!host_->restore_real_sram()) {
             restored = false;
             if (error) *error = "host failed to restore real SRAM";
-        }
-        if (config_.suppress_ra_hardcore && ra_was_hardcore_) {
+        } else if (config_.suppress_ra_hardcore && ra_was_hardcore_) {
+            // Only re-enable RA Hardcore once real SRAM is confirmed reattached.
             host_->set_ra_hardcore_enabled(true);
         }
     }
@@ -213,10 +423,15 @@ bool SandboxSession::ExitSandbox(std::string* error) {
     std::string verify_detail;
     const bool unchanged = verify_real_sram_unchanged(&verify_detail);
     last_restore_clean_ = restored && unchanged;
-    last_report_ = verify_detail;
+    last_report_ = restored ? verify_detail : "host failed to restore real SRAM; " + verify_detail;
 
     if (!unchanged && error && error->empty()) {
         *error = verify_detail;
+    }
+
+    if (!restored) {
+        // Stay active and preserve dirty marker so callers know sandbox SRAM is still live.
+        return false;
     }
 
     if (last_restore_clean_ && !config_.dirty_marker_path.empty()) {
@@ -225,6 +440,7 @@ bool SandboxSession::ExitSandbox(std::string* error) {
 
     active_ = false;
     host_ = nullptr;
+    ra_was_hardcore_ = false;
     return last_restore_clean_;
 }
 
@@ -297,7 +513,7 @@ FileFingerprint SandboxSession::fingerprint_file(const fs::path& path) {
     std::ifstream in(path, std::ios::binary);
     if (!in) return fp;
     fp.exists = true;
-    uint64_t h = kFnvOffset;
+    uint64_t h = kFnv64Offset;
     char buf[65536];
     for (;;) {
         in.read(buf, sizeof buf);
@@ -305,7 +521,7 @@ FileFingerprint SandboxSession::fingerprint_file(const fs::path& path) {
         if (n <= 0) break;
         for (std::streamsize i = 0; i < n; i++) {
             h ^= static_cast<uint8_t>(buf[i]);
-            h *= kFnvPrime;
+            h *= kFnv64Prime;
         }
         fp.size += static_cast<uint64_t>(n);
     }
