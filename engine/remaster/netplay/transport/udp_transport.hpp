@@ -36,6 +36,7 @@ struct TransportStats {
     uint32_t packets_sent = 0;
     uint32_t packets_received = 0;
     uint32_t retransmits = 0;
+    uint32_t duplicates_dropped = 0;
 };
 
 struct ReceivedPacket {
@@ -45,10 +46,10 @@ struct ReceivedPacket {
 };
 
 // Portable non-blocking UDP transport with:
-// - ReliableOrdered channel (sequence + ACK + retransmit)
-// - UnreliableSequenced channel (drops stale out-of-order datagrams)
+// - ReliableOrdered channel (per-peer sequence + ACK + retransmit + dedup + reorder)
+// - UnreliableSequenced channel (per-peer sequence drops stale out-of-order datagrams)
 // - Direct IP:Port and Room-Code Relay client routing
-// Compiles on Windows (Winsock2), Linux (POSIX), and Android arm64 (Bionic POSIX).
+// Compiles cleanly on Windows (Winsock2, 32/64-bit), Linux (POSIX), and Android arm64 (Bionic POSIX).
 class UdpTransport {
 public:
     using PacketCallback = std::function<void(const ReceivedPacket&)>;
@@ -108,17 +109,30 @@ public:
 private:
     struct PendingReliable {
         uint32_t seq = 0;
+        PacketType type = PacketType::Ping;
         std::vector<uint8_t> wire_bytes;
         Endpoint target;
         uint64_t last_sent_ms = 0;
         uint32_t retries = 0;
     };
 
+    struct PeerSeqState {
+        uint32_t last_reliable_recv_seq = 0;
+        uint32_t last_unreliable_recv_seq = 0;
+        std::map<uint32_t, ReceivedPacket> reorder_buffer;
+    };
+
+    struct PeerTxState {
+        uint32_t next_reliable_seq = 1;
+        uint32_t next_unreliable_seq = 1;
+    };
+
     void send_ack(const Endpoint& to, uint32_t seq, uint64_t now_ms);
+    void clear_pending_by_type(PacketType type);
     void update_rtt(uint32_t sample_ms);
     void dispatch_datagram(const std::vector<uint8_t>& raw, const Endpoint& from, uint64_t now_ms);
 
-    intptr_t sock_ = -1;
+    uint64_t sock_ = 0;
     bool sock_valid_ = false;
     uint16_t local_port_ = 0;
     uint8_t local_player_id_ = 0;
@@ -129,13 +143,9 @@ private:
     Endpoint relay_ep_;
     std::string room_code_;
 
-    uint32_t next_reliable_seq_ = 1;
-    uint32_t next_unreliable_seq_ = 1;
-    uint32_t last_reliable_recv_seq_ = 0;
-    uint32_t last_unreliable_recv_seq_ = 0;
-
-    std::map<uint32_t, PendingReliable> pending_acks_;
-    std::map<uint32_t, ReceivedPacket> reorder_buffer_;
+    std::unordered_map<std::string, PeerTxState> peer_tx_seqs_;
+    std::map<std::pair<std::string, uint32_t>, PendingReliable> pending_acks_;
+    std::unordered_map<std::string, PeerSeqState> peer_seqs_;
 
     uint64_t last_ping_sent_ms_ = 0;
     uint64_t last_heartbeat_ms_ = 0;

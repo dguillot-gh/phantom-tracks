@@ -13,7 +13,7 @@ add_executable(netplay-relay
     "${NETPLAY_TRANSPORT_DIR}/netplay_protocol.cpp"
     "${NETPLAY_TRANSPORT_DIR}/udp_transport.cpp"
 )
-target_include_directories(netplay-relay PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${NETPLAY_TRANSPORT_DIR}")
+target_include_directories(netplay-relay PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${REPO_ROOT}/engine/remaster/netplay")
 
 if(WIN32)
     target_link_libraries(netplay-relay PRIVATE ws2_32)

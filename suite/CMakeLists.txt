@@ -36,6 +36,7 @@ option(NTR_BUILD_LAUNCHER "Build the universal PC launcher (PhantomTracks)" ON)
 
 add_subdirectory(${NTR_ENGINE_DIR}/common common)
 add_subdirectory(${NTR_ENGINE_DIR}/third_party/texfilter texfilter)  # (the 3D texture filters: PC and Android)
+add_subdirectory(${NTR_ENGINE_DIR}/remaster/netplay netplay)
 add_subdirectory(${NTR_ENGINE_DIR}/recompiler recompiler)
 if(ANDROID)
   set(FFCC_BUILD_GAME ON CACHE BOOL "" FORCE)
@@ -100,7 +101,7 @@ if(ANDROID)
     ${PH_DIR}/frontend/src/ph_stick.cpp ${PH_DIR}/frontend/src/ph_temple.cpp ${PH_DIR}/frontend/src/ph_warp.cpp
     ${PH_DIR}/frontend/src/ph_dev.cpp ${NTR_ENGINE_SRC}/dev_menu.cpp ${NTR_ENGINE_SRC}/save_sink.cpp ${NTR_ENGINE_SRC}/dev_save.cpp ${NTR_ENGINE_SRC}/dev_states.cpp
     ${PH_DIR}/frontend/src/ph_text.cpp ${NTR_ENGINE_SRC}/bmg_text.cpp ${PH_DIR}/frontend/src/ph_dialogue.cpp ${PH_DIR}/frontend/src/ph_dialogue_rules.cpp ${PH_DIR}/frontend/src/achievements.cpp ${PH_DIR}/frontend/src/ph_actions.cpp ${PH_DIR}/frontend/src/ph_aim.cpp ${PH_DIR}/frontend/src/ph_boat.cpp ${PH_DIR}/frontend/src/ph_sailing.cpp ${PH_DIR}/frontend/src/ph_sea_calls.cpp ${PH_DIR}/frontend/src/ph_sea_chart.cpp ${PH_DIR}/frontend/src/ph_minigames.cpp
-    ${PH_DIR}/frontend/src/ph_pad_hooks.cpp ${NTR_ENGINE_DIR}/remaster/src/companion_control.cpp ${NTR_ENGINE_DIR}/../backends/melonds/src/gongoron_ph.cpp ${PH_DIR}/frontend/src/ph_freecam.cpp
+    ${PH_DIR}/frontend/src/ph_pad_hooks.cpp ${NTR_ENGINE_DIR}/remaster/src/companion_control.cpp ${NTR_ENGINE_DIR}/../backends/melonds/src/gongoron_ph.cpp ${NTR_ENGINE_DIR}/../backends/melonds/src/melon_ds_wireless_bridge.cpp ${PH_DIR}/frontend/src/ph_freecam.cpp
     ${PH_DIR}/frontend/src/ph_mapobj.cpp ${PH_DIR}/frontend/src/ph_prompt.cpp ${PH_DIR}/frontend/src/ph_lock.cpp
     ${PH_DIR}/frontend/src/ph_fast_travel.cpp ${PH_DIR}/frontend/src/ph_fast_travel_hooks.cpp ${NTR_ENGINE_SRC}/fast_travel.cpp ${PH_DIR}/frontend/src/ph_adventure.cpp ${PH_DIR}/frontend/src/ph_adventure_art.cpp
     ${PH_DIR}/frontend/src/ph_adventure_draw.cpp
@@ -113,7 +114,7 @@ if(ANDROID)
   )
   target_include_directories(ph_main PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/ph_gen ${PH_DIR}/frontend/src ${NTR_ENGINE_SRC} ${NTR_ENGINE_DIR}/remaster/src ${NTR_ENGINE_DIR}/../backends/melonds/src ${NTR_ENGINE_DIR}/third_party/stb)
   target_compile_options(ph_main PRIVATE -O2)
-  target_link_libraries(ph_main PRIVATE ntr_runtime ntr_common SDL3::SDL3-static android log EGL
+  target_link_libraries(ph_main PRIVATE ntr_runtime ntr_common ntr_netplay SDL3::SDL3-static android log EGL
                         "$<LINK_GROUP:RESCAN,ntr_runtime,melonds_core>")
   include(${NTR_ENGINE_DIR}/cmake/DevSave.cmake)
   ntr_dev_save(ph_main ph)  # (developer builds: PH_DEV_SAVE in the environment; never in a release package)
@@ -146,7 +147,7 @@ if(ANDROID)
 
   add_library(st_main SHARED
     ${ST_DIR}/frontend/src/main.cpp ${ST_DIR}/frontend/src/st_game.cpp ${ST_DIR}/frontend/src/st_hooks.cpp ${ST_DIR}/frontend/src/st_warp.cpp
-    ${ST_DIR}/frontend/src/st_stick.cpp ${ST_DIR}/frontend/src/st_pad.cpp ${ST_DIR}/frontend/src/st_freecam.cpp ${ST_DIR}/frontend/src/st_prompt.cpp ${ST_DIR}/frontend/src/st_zelda.cpp ${NTR_ENGINE_DIR}/remaster/src/companion_control.cpp ${NTR_ENGINE_DIR}/remaster/src/phantom_control.cpp ${NTR_ENGINE_DIR}/../backends/melonds/src/phantom_zelda_st.cpp ${ST_DIR}/frontend/src/st_fast_travel.cpp ${ST_DIR}/frontend/src/st_fast_travel_hook.cpp ${NTR_ENGINE_SRC}/fast_travel.cpp ${ST_DIR}/frontend/src/st_showcase.cpp ${ST_DIR}/frontend/src/st_showcase_draw.cpp ${ST_DIR}/frontend/src/st_showcase_art.cpp ${ST_DIR}/frontend/src/st_text.cpp
+    ${ST_DIR}/frontend/src/st_stick.cpp ${ST_DIR}/frontend/src/st_pad.cpp ${ST_DIR}/frontend/src/st_freecam.cpp ${ST_DIR}/frontend/src/st_prompt.cpp ${ST_DIR}/frontend/src/st_zelda.cpp ${NTR_ENGINE_DIR}/remaster/src/companion_control.cpp ${NTR_ENGINE_DIR}/remaster/src/phantom_control.cpp ${NTR_ENGINE_DIR}/../backends/melonds/src/phantom_zelda_st.cpp ${NTR_ENGINE_DIR}/../backends/melonds/src/melon_ds_wireless_bridge.cpp ${ST_DIR}/frontend/src/st_fast_travel.cpp ${ST_DIR}/frontend/src/st_fast_travel_hook.cpp ${NTR_ENGINE_SRC}/fast_travel.cpp ${ST_DIR}/frontend/src/st_showcase.cpp ${ST_DIR}/frontend/src/st_showcase_draw.cpp ${ST_DIR}/frontend/src/st_showcase_art.cpp ${ST_DIR}/frontend/src/st_text.cpp
     ${ST_DIR}/frontend/src/st_actions.cpp ${ST_DIR}/frontend/src/st_aim.cpp ${ST_DIR}/frontend/src/st_dev.cpp ${ST_DIR}/frontend/src/st_scenes.cpp ${NTR_ENGINE_SRC}/bmg_text.cpp ${ST_DIR}/frontend/src/st_dialogue.cpp ${ST_DIR}/frontend/src/st_dialogue_rules.cpp ${NTR_ENGINE_SRC}/dev_menu.cpp ${NTR_ENGINE_SRC}/save_sink.cpp ${NTR_ENGINE_SRC}/dev_save.cpp ${NTR_ENGINE_SRC}/dev_states.cpp
     ${ST_DIR}/frontend/src/st_train.cpp
     ${ST_DIR}/frontend/src/st_rail_route.cpp
@@ -159,7 +160,7 @@ if(ANDROID)
   )
   target_include_directories(st_main PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/st_gen ${ST_DIR}/frontend/src ${NTR_ENGINE_SRC} ${NTR_ENGINE_DIR}/remaster/src ${NTR_ENGINE_DIR}/../backends/melonds/src ${NTR_ENGINE_DIR}/third_party/stb)
   target_compile_options(st_main PRIVATE -O2)
-  target_link_libraries(st_main PRIVATE ntr_runtime ntr_common SDL3::SDL3-static android log EGL
+  target_link_libraries(st_main PRIVATE ntr_runtime ntr_common ntr_netplay SDL3::SDL3-static android log EGL
                         "$<LINK_GROUP:RESCAN,ntr_runtime,melonds_core>")
   ntr_dev_save(st_main st)  # (developer builds: ST_DEV_SAVE in the environment)
 endif()

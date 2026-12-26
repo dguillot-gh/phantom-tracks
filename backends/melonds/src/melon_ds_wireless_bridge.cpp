@@ -34,6 +34,13 @@ bool MelonDsWirelessBridge::SendRawWifiFrame(const uint8_t* data, size_t len, co
     return true;
 }
 
+void MelonDsWirelessBridge::EnqueueRemoteWifiFrame(const uint8_t* data, size_t len, const DsWifiFrameMeta& meta,
+                                                   uint64_t now_ms) {
+    if (!enabled_.load(std::memory_order_relaxed) || !data || len == 0) return;
+    std::lock_guard<std::mutex> lock(mutex_);
+    rx_jitter_.push(data, len, meta, now_ms);
+}
+
 void MelonDsWirelessBridge::OnRawWifiFrameReceived(const uint8_t* data, size_t len, const DsWifiFrameMeta& meta) {
     if (!enabled_.load(std::memory_order_relaxed) || !data || len == 0) return;
 
@@ -90,9 +97,14 @@ void MelonDsWirelessBridge::Pump(uint64_t now_ms) {
     if (!enabled_.load(std::memory_order_relaxed)) return;
 
     std::vector<BufferedWifiFrame> to_send;
+    std::vector<BufferedWifiFrame> ready_rx;
     {
         std::lock_guard<std::mutex> lock(mutex_);
         to_send.swap(tx_batch_);
+        BufferedWifiFrame ready;
+        while (rx_jitter_.pop_ready(now_ms, ready)) {
+            ready_rx.push_back(std::move(ready));
+        }
     }
 
     if (transport_ && !to_send.empty()) {
@@ -103,9 +115,8 @@ void MelonDsWirelessBridge::Pump(uint64_t now_ms) {
         }
     }
 
-    BufferedWifiFrame ready;
-    while (rx_jitter_.pop_ready(now_ms, ready)) {
-        OnRawWifiFrameReceived(ready.bytes.data(), ready.bytes.size(), ready.meta);
+    for (const auto& frame : ready_rx) {
+        OnRawWifiFrameReceived(frame.bytes.data(), frame.bytes.size(), frame.meta);
     }
 }
 
@@ -120,7 +131,7 @@ void MelonDsWirelessBridge::MP_End() {
 }
 
 int MelonDsWirelessBridge::MP_SendPacket(const uint8_t* data, int len, uint64_t timestamp) {
-    if (len <= 0) return 0;
+    if (!data || len <= 0) return 0;
     DsWifiFrameMeta meta{DsWifiFrameKind::RawPacket, timestamp, 0, 0};
     return SendRawWifiFrame(data, static_cast<size_t>(len), meta) ? len : 0;
 }
@@ -137,19 +148,19 @@ int MelonDsWirelessBridge::MP_RecvPacket(uint8_t* data, uint64_t* timestamp) {
 }
 
 int MelonDsWirelessBridge::MP_SendCmd(const uint8_t* data, int len, uint64_t timestamp) {
-    if (len <= 0) return 0;
+    if (!data || len <= 0) return 0;
     DsWifiFrameMeta meta{DsWifiFrameKind::HostCmd, timestamp, 0, 0};
     return SendRawWifiFrame(data, static_cast<size_t>(len), meta) ? len : 0;
 }
 
 int MelonDsWirelessBridge::MP_SendReply(const uint8_t* data, int len, uint64_t timestamp, uint16_t aid) {
-    if (len <= 0) return 0;
+    if (!data || len <= 0) return 0;
     DsWifiFrameMeta meta{DsWifiFrameKind::ClientReply, timestamp, aid, 0};
     return SendRawWifiFrame(data, static_cast<size_t>(len), meta) ? len : 0;
 }
 
 int MelonDsWirelessBridge::MP_SendAck(const uint8_t* data, int len, uint64_t timestamp) {
-    if (len <= 0) return 0;
+    if (!data || len <= 0) return 0;
     DsWifiFrameMeta meta{DsWifiFrameKind::HostAck, timestamp, 0, 0};
     return SendRawWifiFrame(data, static_cast<size_t>(len), meta) ? len : 0;
 }

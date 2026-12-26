@@ -25,13 +25,13 @@ public:
 
     bool SendRawWifiFrame(const uint8_t* data, size_t len, const DsWifiFrameMeta& meta) override;
     void OnRawWifiFrameReceived(const uint8_t* data, size_t len, const DsWifiFrameMeta& meta) override;
+    void EnqueueRemoteWifiFrame(const uint8_t* data, size_t len, const DsWifiFrameMeta& meta,
+                                uint64_t now_ms) override;
+    void Pump(uint64_t now_ms) override;
     void SetMacAddress(const std::array<uint8_t, 6>& mac) override;
     void EnableVirtualWifi(bool enabled) override;
     bool IsVirtualWifiEnabled() const override { return enabled_.load(std::memory_order_relaxed); }
     void SetFrameReceivedCallback(FrameReceivedCallback cb) override;
-
-    // Drain outgoing batched frames onto the transport and deliver ready jitter-buffered frames.
-    void Pump(uint64_t now_ms);
 
     // melonDS Platform::MP_* adapter entry points.
     void MP_Begin();
@@ -63,7 +63,7 @@ private:
     FrameReceivedCallback on_frame_cb_;
 };
 
-// Optional global registration used by engine/runtime/src/melon_platform.cpp.
+// Optional global registration used by runtime hooks.
 void SetActiveDsWirelessBridge(IDsWirelessBridge* bridge);
 IDsWirelessBridge* GetActiveDsWirelessBridge();
 

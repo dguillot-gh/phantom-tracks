@@ -75,6 +75,10 @@ public:
     // Notify when a save state is loaded so in-flight boss/minigame trackers reset cleanly.
     void on_state_loaded();
 
+    // Auto-disable RetroAchievements Hardcore evaluation while connected to any multiplayer session.
+    void set_multiplayer_active(bool active) { multiplayer_active_.store(active, std::memory_order_relaxed); }
+    bool hardcore_allowed() const { return !multiplayer_active_.load(std::memory_order_relaxed); }
+
     // Thread-safe snapshot for PC menu & Android UI.
     AchievementsSnapshot snapshot() const;
 
@@ -216,6 +220,7 @@ private:
     void reset_trackers_locked();
 
     mutable std::mutex mutex_;
+    std::atomic<bool> multiplayer_active_{false};
     std::filesystem::path save_path_;
     bool read_only_ = false;
     std::vector<bool> unlocked_;

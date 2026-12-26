@@ -433,6 +433,7 @@ void Achievements::set_progress_locked(int idx, int cur) {
 }
 
 void Achievements::tick(const ntr::Runtime& rt, uint64_t now_ms) {
+    if (!hardcore_allowed()) return;
     bool newly_unlocked = false;
     {
         std::lock_guard<std::mutex> lock(mutex_);

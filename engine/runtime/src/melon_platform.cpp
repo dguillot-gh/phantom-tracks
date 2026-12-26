@@ -17,6 +17,7 @@
 #include "runtime_internal.hpp"
 #include "lid_pulse.hpp"
 #include "mic_input.hpp"
+#include "ntr/wireless_hooks.hpp"
 
 namespace ntr {
 namespace {
@@ -26,6 +27,10 @@ std::atomic<bool> g_mic_shout{false};
 std::atomic<bool> g_lid_closed{false};
 std::atomic<bool> g_sleeping{false};
 LidPulse g_lid_pulse;
+std::atomic<const WirelessPlatformHooks*> g_wireless_hooks{nullptr};
+}
+void set_wireless_platform_hooks(const WirelessPlatformHooks* hooks) {
+    g_wireless_hooks.store(hooks, std::memory_order_release);
 }
 void set_mic_blow(bool on) { g_mic_blow.store(on, std::memory_order_relaxed); }
 void set_render_timing(bool on) { melonDS::FfccRenderTiming = on ? 1 : 0; }
@@ -206,18 +211,50 @@ void WriteGBASave(const u8*, u32, u32, u32, void*) {}
 void WriteFirmware(const Firmware&, u32, u32, void*) {}
 void WriteDateTime(int, int, int, int, int, int, void*) {}
 
-// ---- wireless and internet: none. The console's Wi-Fi sends into nothing and hears no one, as a DS out of range
-// of every other DS and access point does (single player only: the game's battle mode finds no one) ----
+// ---- wireless and internet: forwards local MP packets to the optional Track C wireless bridge when active;
+// otherwise single player only (the console's Wi-Fi sends into nothing and hears no one) ----
 
-void MP_Begin(void*) {}
-void MP_End(void*) {}
-int MP_SendPacket(u8*, int, u64, void*) { return 0; }
-int MP_RecvPacket(u8*, u64*, void*) { return 0; }
-int MP_SendCmd(u8*, int, u64, void*) { return 0; }
-int MP_SendReply(u8*, int, u64, u16, void*) { return 0; }
-int MP_SendAck(u8*, int, u64, void*) { return 0; }
-int MP_RecvHostPacket(u8*, u64*, void*) { return 0; }
-u16 MP_RecvReplies(u8*, u64, u16, void*) { return 0; }
+void MP_Begin(void*) {
+    if (const auto* h = ntr::g_wireless_hooks.load(std::memory_order_acquire); h && h->mp_begin) h->mp_begin(h->ctx);
+}
+void MP_End(void*) {
+    if (const auto* h = ntr::g_wireless_hooks.load(std::memory_order_acquire); h && h->mp_end) h->mp_end(h->ctx);
+}
+int MP_SendPacket(u8* data, int len, u64 timestamp, void*) {
+    if (const auto* h = ntr::g_wireless_hooks.load(std::memory_order_acquire); h && h->mp_send_packet)
+        return h->mp_send_packet(h->ctx, data, len, timestamp);
+    return 0;
+}
+int MP_RecvPacket(u8* data, u64* timestamp, void*) {
+    if (const auto* h = ntr::g_wireless_hooks.load(std::memory_order_acquire); h && h->mp_recv_packet)
+        return h->mp_recv_packet(h->ctx, data, timestamp);
+    return 0;
+}
+int MP_SendCmd(u8* data, int len, u64 timestamp, void*) {
+    if (const auto* h = ntr::g_wireless_hooks.load(std::memory_order_acquire); h && h->mp_send_cmd)
+        return h->mp_send_cmd(h->ctx, data, len, timestamp);
+    return 0;
+}
+int MP_SendReply(u8* data, int len, u64 timestamp, u16 aid, void*) {
+    if (const auto* h = ntr::g_wireless_hooks.load(std::memory_order_acquire); h && h->mp_send_reply)
+        return h->mp_send_reply(h->ctx, data, len, timestamp, aid);
+    return 0;
+}
+int MP_SendAck(u8* data, int len, u64 timestamp, void*) {
+    if (const auto* h = ntr::g_wireless_hooks.load(std::memory_order_acquire); h && h->mp_send_ack)
+        return h->mp_send_ack(h->ctx, data, len, timestamp);
+    return 0;
+}
+int MP_RecvHostPacket(u8* data, u64* timestamp, void*) {
+    if (const auto* h = ntr::g_wireless_hooks.load(std::memory_order_acquire); h && h->mp_recv_host_packet)
+        return h->mp_recv_host_packet(h->ctx, data, timestamp);
+    return 0;
+}
+u16 MP_RecvReplies(u8* data, u64 timestamp, u16 aidmask, void*) {
+    if (const auto* h = ntr::g_wireless_hooks.load(std::memory_order_acquire); h && h->mp_recv_replies)
+        return h->mp_recv_replies(h->ctx, data, timestamp, aidmask);
+    return 0;
+}
 int Net_SendPacket(u8*, int len, void*) { return len; }
 int Net_RecvPacket(u8*, void*) { return 0; }
 

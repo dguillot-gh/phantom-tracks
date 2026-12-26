@@ -424,3 +424,11 @@ add_test(NAME last_input COMMAND test_last_input)
 add_executable(test_mouse_cursor ${NTR_ENGINE_DIR}/tests/test_mouse_cursor.cpp)
 target_include_directories(test_mouse_cursor PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME mouse_cursor COMMAND test_mouse_cursor)
+
+add_executable(test_netplay ${NTR_ENGINE_DIR}/tests/test_netplay.cpp
+                            ${NTR_ENGINE_DIR}/../backends/melonds/src/melon_ds_wireless_bridge.cpp
+                            ${NTR_ENGINE_DIR}/../tools/netplay-relay/relay_server.cpp)
+target_include_directories(test_netplay PRIVATE ${NTR_ENGINE_DIR}/../backends/melonds/src
+                                                ${NTR_ENGINE_DIR}/../tools/netplay-relay)
+target_link_libraries(test_netplay PRIVATE ntr_netplay)
+add_test(NAME netplay COMMAND test_netplay)
