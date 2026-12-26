@@ -8,6 +8,9 @@
 //   # song  loop=<first sample>-<sample after the last> | loop=no   volume=<percent>
 //   volume=80              (a line without a number: every song)
 //   33 loop=96000-4896000 volume=70
+//
+// A game may silence some of a song's tracks and let the rest play on: a slowing train loses its melody. For that a
+// song can have more files, each for some tracks: "23+0.4.5.9.10 melody.wav" goes with those, "23.wav" with the others.
 #pragma once
 
 #include <cstdint>
@@ -45,6 +48,8 @@ private:
     std::vector<uint8_t> buffer_;
 };
 
+constexpr uint32_t kSongFiles = 4;  // at most, for one song
+
 struct PackSong {
     std::filesystem::path file;
     uint32_t number = 0;
@@ -54,6 +59,8 @@ struct PackSong {
     int64_t frames = 0;
     bool loops = true;
     int64_t loopStart = 0, loopEnd = 0;  // loopEnd: the sample after the last
+    uint32_t tracks = 0xFFFF;            // the tracks of the song it stands for, one bit each
+    std::vector<std::shared_ptr<const PackSong>> layers;  // the song's other files, if it has more than one
     std::vector<int16_t> head;           // the first half second, in memory: a song starts at once
 
     // Where in the file the song is after `at` samples; -1: over.

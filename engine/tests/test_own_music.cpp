@@ -227,6 +227,43 @@ int main() {
         p.players[2] = {};
         p.frames(6);
         assert(!p.music.playing());
+        // a song in several files: each goes with its own tracks, at the same place, also after a state
+        fs::remove(dir / "music.txt");
+        wav(dir / "3+0.4.9 melody.wav", 48000, [](int64_t i) { return i < 24000 ? 0.25 : 0.125; });
+        p.music.setPack(MusicPack::open(dir, game));
+        assert(p.music.pack()->songs.at(other)->tracks == (0xFFFF & ~0x211) &&
+               p.music.pack()->songs.at(other)->layers.at(0)->tracks == 0x211);
+        p.players[2] = {other, false, false, 0};
+        p.frames(3);
+        assert(std::fabs(p.out[800] - 0.75f) < 0.001f);
+        p.players[2].tracks[0] = p.players[2].tracks[4] = p.players[2].tracks[9] = -3276.8f;  // (the melody goes)
+        p.frames(2);
+        assert(std::fabs(p.out[800] - 0.5f) < 0.001f);
+        p.players[2].tracks[4] = 0;
+        p.frames(2);
+        assert(std::fabs(p.out[800] - 0.75f) < 0.001f);
+        p.players[2].live = 0xFFFF & ~0x211;  // (its tracks are over: the file rings on)
+        p.frames(2);
+        assert(std::fabs(p.out[800] - 0.75f) < 0.001f);
+        p.players[2].live = 0xFFFF;
+        p.frames(26);
+        assert(std::fabs(p.out[800] - 0.625f) < 0.001f);
+        const auto two = p.music.places();
+        assert(two.size() == 1);
+        p.frames(30);
+        p.music.restore(two);
+        p.frames(1);
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        p.frames(1);
+        assert(std::fabs(p.out[800] - 0.625f) < 0.001f);
+        p.players[2] = {};
+        p.frames(6);
+        assert(!p.music.playing());
+        wav(dir / "3+9.wav", 48000, [](int64_t) { return 0.1; });
+        wav(dir / "3+16.wav", 48000, [](int64_t) { return 0.1; });
+        wav(dir / "3+x.wav", 48000, [](int64_t) { return 0.1; });
+        assert(MusicPack::open(dir, game)->problems.size() >= 3);
+        for (const char* name : {"3+0.4.9 melody.wav", "3+9.wav", "3+16.wav", "3+x.wav"}) fs::remove(dir / name);
         // a file at another rate, and output at 96 kHz
         wav(dir / "3.wav", 44100, [](int64_t i) { return 0.5 * std::sin(double(i) * 2 * 3.14159265358979 * 441 / 44100); }, 44100);
         p.music.setPack(MusicPack::open(dir, game));

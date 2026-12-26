@@ -39,6 +39,9 @@ public:
         uint32_t sequence = 0;    // where its commands are in main memory
         int fader = 0;            // tenths of a decibel: what the game asks for, with its fades (0: as loud as it gets)
         uint32_t tracks = 0;      // one bit each
+        int own = 0;              // the fader without the tracks'...
+        uint32_t live = 0;        // ...and those of the song's tracks (by their numbers in it: one bit each) that play
+        int16_t faders[16]{};
         uint32_t position = 0;    // the first track's next command
     };
     Player player(uint32_t n) const {
@@ -54,16 +57,18 @@ public:
             if (!(track[0] & 1)) continue;
             if (!p.tracks) p.sequence = word(track + 0x24), p.position = word(track + 0x28);
             p.tracks |= 1u << t;
-            loudest = std::max(loudest, int(half(track + 0x0A)));
+            p.live |= 1u << i;
+            p.faders[i] = half(track + 0x0A);
+            loudest = std::max(loudest, int(p.faders[i]));
         }
         p.playing = p.tracks != 0;
         // A game may fade the tracks instead of the player. (Of several, the loudest: a file is all of them.)
-        p.fader = int(half(s + 6)) + loudest;
+        p.own = half(s + 6);
+        p.fader = p.own + loudest;
         return p;
     }
     // Where a track's next command is, even after it ended.
     uint32_t track_position(uint32_t t) const { return word(base() + kTracksAt + t * kTrackSize + 0x28); }
-    int track_fader(uint32_t t) const { return half(base() + kTracksAt + t * kTrackSize + 0x0A); }
 
     // The track a sound channel plays for, -1: none (it is free, or somebody else's).
     int channel_track(uint32_t channel) const {

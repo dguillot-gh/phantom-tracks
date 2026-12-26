@@ -8,7 +8,15 @@
 namespace pt::remaster::audio {
 namespace {
 constexpr float kStopSeconds = 0.05f;  // a stopped song fades out this fast instead of clicking
-constexpr uint32_t kMostLeaving = 8;
+constexpr uint32_t kMostLeaving = 16;
+
+// The volume of the tracks a file stands for: the loudest one's. False: all of them are over.
+bool loudest(const DriverPlayer& p, uint32_t tracks, float& out) {
+    out = -1000;
+    for (uint32_t t = 0; t < p.tracks.size(); t++)
+        if ((tracks & p.live) >> t & 1) out = std::max(out, p.tracks[t]);
+    return (tracks & p.live) != 0;
+}
 
 float gainOf(float decibels) { return decibels <= -72.0f ? 0.0f : std::pow(10.0f, decibels / 20.0f); }
 }  // namespace
@@ -75,9 +83,10 @@ void MusicPlayer::update(const std::array<DriverPlayer, kPlayers>& players) {
         for (Voice& v : leaving_) drop(v);
         leaving_.clear();
     }
-    for (uint32_t i = 0; i < kPlayers; i++) {
+    for (uint32_t n = 0; n < voices_.size(); n++) {
+        const uint32_t i = n / kSongFiles, layer = n % kSongFiles;
         const DriverPlayer& p = players[i];
-        Voice& v = voices_[i];
+        Voice& v = voices_[n];
         const auto found = p.song ? pack_->songs.find(p.song) : pack_->songs.end();
         if (v.stream && (found == pack_->songs.end() || p.song != v.hash)) {
             v.stopping = true, v.paused = false;
@@ -86,13 +95,17 @@ void MusicPlayer::update(const std::array<DriverPlayer, kPlayers>& players) {
             if (leaving_.size() >= kMostLeaving) drop(leaving_.front()), leaving_.erase(leaving_.begin());
             leaving_.push_back(std::exchange(v, {}));
         }
-        if (found == pack_->songs.end()) continue;
-        const float gain = gainOf(p.decibels) * found->second->gain;
+        if (found == pack_->songs.end() || layer > found->second->layers.size()) continue;
+        const std::shared_ptr<const PackSong>& song = layer ? found->second->layers[layer - 1] : found->second;
+        float own;
+        const bool live = loudest(p, song->tracks, own);
+        // (its tracks are over: what they left rings on as loud as it was)
+        const float gain = live || !v.stream ? gainOf(p.decibels + (live ? own : 0)) * song->gain : v.target;
         if (!v.stream) {
             uint64_t from = 0;
             for (const Place& r : restored_)
                 if (r.player == i && r.song == p.song) from = r.microseconds;
-            start(v, p.song, found->second, from);
+            start(v, p.song, song, from);
             v.gain = gain;
         }
         v.target = gain, v.paused = p.paused;
@@ -174,7 +187,7 @@ bool MusicPlayer::mix(Voice& v, float* out, uint32_t frames, uint32_t channels, 
 std::vector<MusicPlayer::Place> MusicPlayer::places() const {
     std::vector<Place> out;
     for (uint32_t i = 0; i < kPlayers; i++)
-        if (const Voice& v = voices_[i]; v.stream)
+        if (const Voice& v = voices_[i * kSongFiles]; v.stream)  // (its other files are at the same place)
             out.push_back({i, v.hash, uint64_t(double(v.at) * 1e6 / v.stream->song->rate)});
     return out;
 }

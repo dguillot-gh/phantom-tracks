@@ -154,7 +154,7 @@ std::shared_ptr<const MusicPack> MusicPack::open(const std::filesystem::path& fo
     float all = 1;
     readNotes(folder / "music.txt", lines, all, pack->problems);
 
-    std::map<uint32_t, std::filesystem::path> files;
+    std::map<uint32_t, std::map<uint32_t, std::filesystem::path>> files;  // song's number, tracks (0: the others)
     for (auto it = std::filesystem::directory_iterator(folder, ec); !ec && it != std::filesystem::directory_iterator();
          it.increment(ec)) {
         const auto u8 = it->path().filename().u8string();
@@ -168,8 +168,30 @@ std::shared_ptr<const MusicPack> MusicPack::open(const std::filesystem::path& fo
             pack->problems.push_back(name + ": its name has to start with the song's number");
             continue;
         }
-        const auto [had, added] = files.emplace(uint32_t(std::atoi(name.substr(0, digits).c_str())), it->path());
-        if (!added) pack->problems.push_back(name + ": there are two files with this number");
+        uint32_t tracks = 0;
+        bool wrong = false;
+        for (size_t i = digits; i < name.size() && name[i] == (i == digits ? '+' : '.');) {
+            size_t end_of = i + 1;
+            while (end_of < name.size() && name[end_of] >= '0' && name[end_of] <= '9') end_of++;
+            if (const size_t digits_of = end_of - i - 1; digits_of) {
+                const int track = digits_of < 3 ? std::atoi(name.c_str() + i + 1) : 16;
+                if (track < 16) tracks |= 1u << track;
+                else wrong = true;
+            }
+            i = end_of;
+        }
+        if (wrong || (!tracks && name[digits] == '+')) {
+            pack->problems.push_back(name + ": after the + come numbers of tracks, 0 to 15, with dots between them");
+            continue;
+        }
+        auto& song = files[uint32_t(std::atoi(name.substr(0, digits).c_str()))];
+        bool twice = song.count(tracks) != 0;
+        for (const auto& [others, path] : song) twice = twice || (others & tracks);
+        if (twice || song.size() >= kSongFiles) {
+            pack->problems.push_back(name + (twice ? ": another file is for the same" : ": too many files for one song"));
+            continue;
+        }
+        song.emplace(tracks, it->path());
     }
 
     std::unordered_map<uint32_t, bool> used;
@@ -179,32 +201,41 @@ std::shared_ptr<const MusicPack> MusicPack::open(const std::filesystem::path& fo
             if (found == files.end()) continue;
             used[n] = true;
             if (pack->songs.count(hash)) continue;  // (another number of the same song has a file)
-            auto s = std::make_shared<PackSong>();
-            WavReader wav;
-            std::string error;
+            uint32_t taken = 0;
+            for (const auto& [tracks, path] : found->second) taken |= tracks;
             const auto note = lines.find(n);
-            if (wav.open(found->second, error)) {
-                s->file = found->second, s->number = n, s->rate = wav.rate, s->frames = wav.frames;
-                s->volume = song.volume ? song.volume : 127;
-                s->gain = all * (note == lines.end() ? 1 : note->second.gain);
-                s->loopStart = 0, s->loopEnd = wav.frames;
-                if (note != lines.end() && note->second.hasLoop) {
-                    s->loops = note->second.loops;
-                    if (s->loops) s->loopStart = note->second.from, s->loopEnd = note->second.to;
-                } else if (wav.loopStart >= 0) {
-                    s->loopStart = wav.loopStart, s->loopEnd = wav.loopEnd;
+            std::string error;
+            std::vector<std::shared_ptr<PackSong>> parts;
+            for (const auto& [tracks, path] : found->second) {
+                auto s = std::make_shared<PackSong>();
+                WavReader wav;
+                if (wav.open(path, error)) {
+                    s->file = path, s->number = n, s->rate = wav.rate, s->frames = wav.frames;
+                    s->tracks = tracks ? tracks : 0xFFFF & ~taken;
+                    s->volume = song.volume ? song.volume : 127;
+                    s->gain = all * (note == lines.end() ? 1 : note->second.gain);
+                    s->loopStart = 0, s->loopEnd = wav.frames;
+                    if (note != lines.end() && note->second.hasLoop) {
+                        s->loops = note->second.loops;
+                        if (s->loops) s->loopStart = note->second.from, s->loopEnd = note->second.to;
+                    } else if (wav.loopStart >= 0) {
+                        s->loopStart = wav.loopStart, s->loopEnd = wav.loopEnd;
+                    }
+                    // (a loop shorter than a hundredth of a second is a mistake, not music)
+                    if (s->loopEnd > s->frames || s->loopEnd - s->loopStart < int64_t(s->rate / 100))
+                        error = "its loop is not in it";
                 }
-                // (a loop shorter than a hundredth of a second is a mistake, not music)
-                if (s->loopEnd > s->frames || s->loopEnd - s->loopStart < int64_t(s->rate / 100))
-                    error = "its loop is not in it";
+                if (!error.empty()) break;
+                s->head.resize(size_t(std::min<int64_t>(s->frames, s->rate / 2)) * 2);
+                wav.read(0, s->head.data(), s->head.size() / 2);
+                parts.push_back(std::move(s));
             }
-            if (!error.empty()) {
+            if (!error.empty()) {  // (all of a song's files, or none)
                 pack->problems.push_back(std::to_string(n) + ": " + error);
                 continue;
             }
-            s->head.resize(size_t(std::min<int64_t>(s->frames, s->rate / 2)) * 2);
-            wav.read(0, s->head.data(), s->head.size() / 2);
-            pack->songs[hash] = std::move(s);
+            parts[0]->layers.assign(parts.begin() + 1, parts.end());
+            pack->songs[hash] = std::move(parts[0]);
         }
     for (const auto& [n, file] : files)
         if (!used.count(n)) pack->problems.push_back(std::to_string(n) + ": the game has no song with this number");

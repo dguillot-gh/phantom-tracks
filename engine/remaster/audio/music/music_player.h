@@ -21,6 +21,8 @@ struct DriverPlayer {
     bool paused = false;
     bool ended = false;  // (with song 0) the song had come to its own end; the game did not stop it
     float decibels = 0;  // the game's volume for it, with its fades
+    uint32_t live = 0xFFFF;           // the song's tracks that still play, one bit each...
+    std::array<float, 16> tracks{};  // ...and each one's own volume, in decibels too
 };
 
 class MusicPlayer {
@@ -84,7 +86,7 @@ private:
     static bool fill(Stream& s);
 
     std::shared_ptr<const MusicPack> pack_;
-    std::array<Voice, kPlayers> voices_;
+    std::array<Voice, kPlayers * kSongFiles> voices_;  // (each player's song, and its other files)
     std::vector<Voice> leaving_;  // stopped ones, fading out or ringing out
     std::vector<Place> restored_;
     bool restoring_ = false;

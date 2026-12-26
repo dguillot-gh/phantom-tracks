@@ -135,7 +135,9 @@ void MusicSwap::end_frame() {
         if (to.song) {
             const audio::PackSong& song = *player_.pack()->songs.at(to.song);
             // (the game's list has a volume for each song, which the driver counts in: at that one the file is itself)
-            to.decibels = float(p.fader) / 10 - 20 * std::log10(float(song.volume) / 127);
+            to.decibels = float(p.own) / 10 - 20 * std::log10(float(song.volume) / 127);
+            to.live = p.live;
+            for (size_t t = 0; t < to.tracks.size(); t++) to.tracks[t] = float(p.faders[t]) / 10;
             to.paused = p.paused;
             tracks_[i] = p.tracks;
             if (played_[i] != to.song) log("own music: song %u\n", song.number);
@@ -207,8 +209,8 @@ void MusicSwap::trace() {
             std::snprintf(text, sizeof text, "song %d%s volume %d tracks", it == songs.end() ? -1 : int(it->second.numbers[0]),
                           p.paused ? " paused" : "", p.fader);
             now = text;
-            for (uint32_t t = 0; t < SoundDriver::kTracks; t++)
-                if (p.tracks >> t & 1) now += " " + std::to_string(driver_.track_fader(t));
+            for (uint32_t t = 0; t < 16; t++)
+                if (p.live >> t & 1) now += " " + std::to_string(t) + ":" + std::to_string(p.faders[t]);
         }
         if (now != traced_[i]) log("music trace: player %u: %s\n", i, now.empty() ? "nothing" : now.c_str());
         traced_[i] = now;
