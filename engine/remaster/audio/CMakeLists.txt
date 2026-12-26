@@ -8,6 +8,10 @@ add_library(pt_remaster_audio STATIC
   music/rom_songs.cpp
   music/music_pack.cpp
   music/music_player.cpp
+  music/made_music.cpp
+  music/song_maker.cpp
+  music/song_notes.cpp
+  music/wav_adpcm.cpp
   adapters/melon_spu_adapter.cpp
   adapters/native_arm7_spu_adapter.cpp)
 target_include_directories(pt_remaster_audio PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

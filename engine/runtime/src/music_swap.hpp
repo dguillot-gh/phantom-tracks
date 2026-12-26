@@ -1,4 +1,4 @@
-// The player's own music (engine/remaster/audio/music) on this runtime: watches the sound driver, plays the files of
+// Other music than the game's (engine/remaster/audio/music) on this runtime: watches the sound driver, plays the files of
 // the pack in place of the game's songs, and keeps the sound chip from playing the originals. The driver itself runs on
 // exactly as before, so the game notices nothing. While it is off, nothing here runs.
 #pragma once
@@ -12,6 +12,8 @@
 #include <thread>
 #include <vector>
 
+#include "audio_remaster_types.h"
+#include "music/made_music.h"
 #include "music/music_player.h"
 #include "sound_driver.hpp"
 
@@ -27,8 +29,10 @@ public:
     ~MusicSwap();
 
     // From any thread; used from the next frame on. The folder is read on a thread of its own.
-    void request(bool on, const std::string& folder);
-    bool on() const { return on_; }
+    void request(const pt::remaster::audio::AudioRemasterConfig& config);
+    // The fuller songs that are made, and how many there will be. From any thread.
+    int made() const { return made_; }
+    int to_make() const { return to_make_; }
 
     // A sound channel is about to start a note.
     void key_on(uint32_t channel);
@@ -52,6 +56,7 @@ private:
     void silence(uint32_t channel, bool also_free);
     void open(const std::string& folder);
     void stop();
+    void making();
     void trace();
 
     melonDS::NDS& nds_;
@@ -64,10 +69,15 @@ private:
     std::vector<float> mixed_;
 
     std::mutex lock_;
-    bool changed_ = false, wanted_ = false;
-    std::string folder_, opened_;
+    bool changed_ = false;
+    pt::remaster::audio::MusicChoice wanted_{}, open_{};
+    std::string folder_, made_folder_, opened_;
     std::shared_ptr<const pt::remaster::audio::MusicPack> ready_;  // (under lock_)
     std::thread opener_;
+
+    std::unique_ptr<pt::remaster::audio::MadeMusic> maker_;
+    std::atomic<int> made_{0}, to_make_{0};
+    bool told_ = false;
 
     std::array<std::string, SoundDriver::kPlayers> traced_;
 };

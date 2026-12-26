@@ -26,6 +26,10 @@ enum class InterpolationMode : uint8_t { Nearest = 0, Linear = 1, CubicHermite =
 enum class SpuSampleFormat : uint8_t { Pcm8 = 0, Pcm16 = 1, ImaAdpcm = 2, PsgOrNoise = 3 };
 enum class SpuLoopMode : uint8_t { Manual = 0, LoopInfinite = 1, OneShot = 2, Reserved = 3 };
 
+// Fuller: richer versions, made on this device from the player's ROM. Own: the player's files.
+enum class MusicChoice : uint8_t { Original = 0, Fuller = 1, Own = 2 };
+constexpr int kMusicChoices = 3;
+
 struct AudioRemasterConfig {
     bool enhanced = false;
     uint32_t outputSampleRate = 48000;  // 48000 or 96000
@@ -37,9 +41,10 @@ struct AudioRemasterConfig {
     float lfeCrossoverHz = 120.0f;
     bool betterSamples = true;          // the ROM's own samples with the octaves they lack (samples/sample_library.h)
     std::string packDirectory;          // a folder of WAV files to play instead of the ROM's samples ("": none)
-    // Whole songs from the player's own files (music/music_pack.h). Works with the enhanced mixer on or off.
-    bool ownMusic = false;
-    std::string musicDirectory;  // ("": the program's own place for them)
+    // Other songs than the game's (music/README.md). Works with the enhanced mixer on or off.
+    MusicChoice music = MusicChoice::Original;
+    std::string musicDirectory;      // the player's files ("": the program's own place for them)
+    std::string madeMusicDirectory;  // the made ones (not a setting: the program's own place)
 
     // Off, or "classic": the sound is melonDS's own, untouched.
     bool active() const { return enhanced && layout != ChannelLayout::Classic32k; }

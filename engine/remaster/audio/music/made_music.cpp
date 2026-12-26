@@ -1,0 +1,159 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "made_music.h"
+
+#include <algorithm>
+#include <chrono>
+#include <utility>
+
+#include "song_maker.h"
+#include "wav_adpcm.h"
+
+#ifdef _WIN32
+#include <windows.h>
+#elif defined(__linux__)
+#include <sys/resource.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+#endif
+
+namespace pt::remaster::audio {
+namespace {
+
+constexpr double kMostAtOnce = 200;                  // seconds of music being made: 280 MB of memory
+constexpr uint64_t kLeaveFree = 500ull << 20;        // bytes of the disk
+constexpr uint64_t kBytesPerSecond = 48200;          // of a finished song
+
+void giveWay() {  // the game comes first
+#ifdef _WIN32
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST);
+#elif defined(__linux__)
+    setpriority(PRIO_PROCESS, id_t(syscall(SYS_gettid)), 15);
+#endif
+}
+
+}  // namespace
+
+MadeMusic::MadeMusic(std::span<const uint8_t> rom, std::filesystem::path folder) : rom_(rom) {
+    std::string code;
+    for (size_t i = 0x0C; i < 0x10 && i < rom.size(); i++)
+        code += (rom[i] >= 'A' && rom[i] <= 'Z') || (rom[i] >= '0' && rom[i] <= '9') ? char(rom[i]) : '_';
+    folder_ = std::move(folder) / code;
+    progress_.working = true;
+    first_ = std::thread([this] { run(); });
+}
+
+MadeMusic::~MadeMusic() {
+    stop_ = true;
+    room_.notify_all();
+    first_.join();
+}
+
+void MadeMusic::want(uint64_t song) {
+    std::lock_guard<std::mutex> g(lock_);
+    wanted_ = song;
+}
+
+std::shared_ptr<const MusicPack> MadeMusic::take() {
+    std::lock_guard<std::mutex> g(lock_);
+    return std::exchange(ready_, nullptr);
+}
+
+MadeMusic::Progress MadeMusic::progress() const {
+    std::lock_guard<std::mutex> g(lock_);
+    return progress_;
+}
+
+void MadeMusic::show() {
+    auto pack = MusicPack::open(folder_, rom_);
+    std::lock_guard<std::mutex> g(lock_);
+    ready_ = std::move(pack);
+}
+
+void MadeMusic::run() {
+    giveWay();
+    std::error_code ec;
+    std::filesystem::create_directories(folder_, ec);
+    bool some = false;
+    for (auto it = std::filesystem::directory_iterator(folder_, ec); !ec && it != std::filesystem::directory_iterator();) {
+        const std::filesystem::path p = it->path();
+        it.increment(ec);
+        std::error_code ignored;
+        if (p.extension() == ".part" || (p.extension() == ".wav" && adpcmVersion(p) != kSongMakerVersion))
+            std::filesystem::remove(p, ignored);  // (half made, or by another version of the maker)
+        else some = some || p.extension() == ".wav";
+    }
+    if (some) show();
+
+    std::vector<Job> jobs;
+    uint32_t all = 0;
+    for (const SongToMake& s : songsToMake(rom_, &stop_)) {
+        all++;
+        bool there = true;
+        for (const std::string& name : songFiles(rom_, s.number)) there = there && std::filesystem::exists(folder_ / name, ec);
+        if (!there) jobs.push_back({s.number, s.song, s.seconds});
+    }
+    {
+        std::lock_guard<std::mutex> g(lock_);
+        jobs_ = std::move(jobs);
+        progress_.all = all, progress_.made = all - uint32_t(jobs_.size());
+    }
+    // A quarter of the processor, so that the game keeps the fast cores.
+    const uint32_t count = std::clamp(std::thread::hardware_concurrency() / 4, 1u, 4u);
+    std::vector<std::thread> more;
+    if (!jobs_.empty())
+        for (uint32_t i = 1; i < count; i++) more.emplace_back([this] { giveWay(), make(); });
+    make();
+    for (std::thread& t : more) t.join();
+    std::lock_guard<std::mutex> g(lock_);
+    progress_.working = false;
+}
+
+void MadeMusic::make() {
+    for (;;) {
+        Job job;
+        {
+            std::unique_lock<std::mutex> g(lock_);
+            Job* next = nullptr;
+            room_.wait(g, [&] {
+                next = nullptr;
+                bool left = false;
+                for (Job& j : jobs_) {
+                    if (j.begun) continue;
+                    left = true;
+                    if (under_way_ && under_way_ + j.seconds > kMostAtOnce) continue;
+                    if (!next || j.song == wanted_) next = &j;
+                }
+                return stop_ || !progress_.problem.empty() || !left || next;
+            });
+            if (stop_ || !next || !progress_.problem.empty()) return;
+            next->begun = true, under_way_ += next->seconds, job = *next;
+        }
+        std::error_code ec;
+        std::string error;
+        bool good = false;
+        const auto space = std::filesystem::space(folder_, ec);
+        if (!ec && space.available < kLeaveFree + uint64_t(job.seconds * 2) * kBytesPerSecond) error = "there is not enough free space";
+        else good = makeSong(rom_, job.number, folder_, error, &stop_);
+        if (stop_) return;
+        bool wanted, last;
+        {
+            std::lock_guard<std::mutex> g(lock_);
+            under_way_ -= job.seconds;
+            if (good) progress_.made++;
+            else if (error.find("space") != std::string::npos || error.find("written") != std::string::npos) progress_.problem = error;
+            else progress_.all--;  // (that one stays the game's own)
+            wanted = good && job.song == wanted_;
+            last = std::all_of(jobs_.begin(), jobs_.end(), [](const Job& j) { return j.begun; });
+        }
+        room_.notify_all();
+        // (the whole folder is read again each time, so not after every song)
+        std::unique_lock<std::mutex> g(lock_);
+        const int64_t now = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        const bool due = wanted || last || now - shown_ >= 15;
+        if (due) shown_ = now;
+        g.unlock();
+        if (good && due) show();
+    }
+}
+
+}  // namespace pt::remaster::audio

@@ -55,7 +55,8 @@ struct MenuState {
     int master_volume = 100;   // Master audio volume percent: 0..100 (default 100)
     int audio_mode = 0;        // Enhanced audio: 0 Off, 1 Stereo, 2 Headphones, 3 5.1, 4 7.1
     int audio_quality = 0;     // ...its rate: 0 48 kHz, 1 96 kHz
-    bool own_music = false;    // the player's own files instead of the game's songs
+    int music = 0;             // 0 the game's, 1 fuller, 2 the player's own files
+    int music_made = 0, music_all = 0;  // the fuller songs: how many are there
     bool compute = false;      // with gpu: the compute-shader renderer (texture filtering is unavailable)
     int language = -1;         // DS firmware language: -1 auto (system locale), 1 EN, 2 FR, 3 DE, 4 IT, 5 ES
     int clock = -1;            // DS clock (Runtime::set_clock): -1 Real (local time), 0-23 today at that hour
@@ -201,7 +202,7 @@ enum MenuRowId {
     kRowSailSpeed, kRowSeaCam, kRowFreeSailing, kRowFreeCam, kRowRumble, kRowActionPrompt, kRowButtonText, kRowButtonIcons,
     kRowZeldaMove, kRowKeyZelda, kRowTwoScreen, kRowPromptStyle, kRowAdventureMenu,
     kRowVsync, kRowAutosave,
-    kRowMouse, kRowScreenFilter, kRowFilterStrength, kRowMasterVolume, kRowAudioMode, kRowAudioQuality, kRowOwnMusic, kRowQuickCycle, kRowFishing, kRowGoron, kRowLockOn, kRowAutoHourglass,
+    kRowMouse, kRowScreenFilter, kRowFilterStrength, kRowMasterVolume, kRowAudioMode, kRowAudioQuality, kRowMusic, kRowQuickCycle, kRowFishing, kRowGoron, kRowLockOn, kRowAutoHourglass,
     kRowVehicleButtons,  // (Controls: an Info row pointing at the launcher's Controller Mapping, F-11)
     kRowSailingCalls,
     kMenuRowCount

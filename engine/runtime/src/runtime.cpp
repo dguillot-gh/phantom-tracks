@@ -222,7 +222,7 @@ RuntimeImpl::RuntimeImpl(std::vector<uint8_t> rom, const GameCode& code, Host& h
     remaster_ = std::make_unique<RemasterTap>(*nds);
     remaster_->request(options.audio);
     music_ = std::make_unique<MusicSwap>(*nds);
-    music_->request(options.audio.ownMusic, options.audio.musicDirectory);
+    music_->request(options.audio);
 
     melonDS::NDSCart::NDSCartArgs cart_args;
     if (!options.save_data.empty()) {
@@ -633,8 +633,10 @@ void RuntimeImpl::mic_fast_frame() {
 
 void RuntimeImpl::set_enhanced_audio(const pt::remaster::audio::AudioRemasterConfig& config) {
     remaster_->request(config);
-    music_->request(config.ownMusic, config.musicDirectory);
+    music_->request(config);
 }
+
+Runtime::MusicProgress RuntimeImpl::music_progress() const { return {music_->made(), music_->to_make()}; }
 
 void RuntimeImpl::end_frame() {
     melonDS::NDS& n = *nds;

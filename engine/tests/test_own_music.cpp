@@ -12,8 +12,11 @@
 #include <thread>
 #include <vector>
 
+#include "music/made_music.h"
 #include "music/music_player.h"
 #include "music/rom_songs.h"
+#include "music/song_maker.h"
+#include "music/wav_adpcm.h"
 #include "sound_driver.hpp"
 
 using namespace pt::remaster::audio;
@@ -21,23 +24,23 @@ namespace fs = std::filesystem;
 
 namespace {
 
-using Bytes = std::vector<uint8_t>;
-void put(Bytes& b, size_t at, uint32_t v, int n = 4) {
+using Data = std::vector<uint8_t>;
+void put(Data& b, size_t at, uint32_t v, int n = 4) {
     if (b.size() < at + size_t(n)) b.resize(at + size_t(n));
     for (int i = 0; i < n; i++) b[at + size_t(i)] = uint8_t(v >> (8 * i));
 }
 
-Bytes sequence(uint8_t what) {
-    Bytes b;
+Data sequence(uint8_t what) {
+    Data b;
     put(b, 0, 0x51455353), put(b, 8, 0x40), put(b, 0x3C, 0);
     for (size_t i = 0x1C; i < 0x40; i++) b[i] = uint8_t(what + i);
     return b;
 }
 
 // Songs 0 and 2 are the same file, at volumes 40 and 100; 1 is not there; 3 is another.
-Bytes rom() {
-    const Bytes a = sequence(1), c = sequence(99);
-    Bytes sdat(0x40);
+Data rom() {
+    const Data a = sequence(1), c = sequence(99);
+    Data sdat(0x40);
     put(sdat, 0, 0x54414453);
     const size_t info = 0x40, list = 0x40, records = 0x60;
     put(sdat, 0x18, uint32_t(info)), put(sdat, 0x1C, 0x100);
@@ -53,7 +56,7 @@ Bytes rom() {
     put(sdat, fat + 12, uint32_t(one)), put(sdat, fat + 16, 0x40), put(sdat, fat + 28, uint32_t(two)), put(sdat, fat + 32, 0x40);
     sdat.resize(0x280);
     std::copy(a.begin(), a.end(), sdat.begin() + one), std::copy(c.begin(), c.end(), sdat.begin() + two);
-    Bytes r(0x400);
+    Data r(0x400);
     put(r, 0x48, 0x200), put(r, 0x4C, 8), put(r, 0x200, 0x400), put(r, 0x204, uint32_t(0x400 + sdat.size()));
     r.insert(r.end(), sdat.begin(), sdat.end());
     return r;
@@ -62,7 +65,7 @@ Bytes rom() {
 // Frame i is value(i) on the left and its negative on the right.
 void wav(const fs::path& p, int64_t frames, const std::function<double(int64_t)>& value, uint32_t rate = 48000, int bits = 16,
          int64_t from = -1, int64_t to = -1) {
-    Bytes b;
+    Data b;
     const uint32_t step = uint32_t(bits / 8), size = uint32_t(frames) * 2 * step;
     put(b, 0, 0x46464952), put(b, 4, 0), put(b, 8, 0x45564157), put(b, 12, 0x20746D66), put(b, 16, 16);
     put(b, 20, 1, 2), put(b, 22, 2, 2), put(b, 24, rate), put(b, 28, rate * 2 * step), put(b, 32, 2 * step, 2), put(b, 34, uint32_t(bits), 2);
@@ -98,17 +101,138 @@ struct Player {
             music.update(players);
             out.assign(size * 2, 0);
             music.render(out.data(), size, 2, rate, 1);
-            if (++count_ % 16 == 0) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            if (++count_ % 4 == 0) std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
     }
 };
 
 }  // namespace
 
+// A ROM with one real song: a pulse wave plays a held note and three short ones, then the last four beats for ever. Its
+// second track joins in later. (120 beats a minute: a beat of 48 ticks is half a second.)
+Data playable(uint8_t key) {
+    Data c;
+    const auto add = [&](std::initializer_list<int> v) {
+        for (const int x : v) c.push_back(uint8_t(x));
+    };
+    add({0xFE, 3, 0, 0x93, 1, 0, 0, 0, 0xE1, 120, 0});  // (where track 1 begins is filled in below)
+    add({0x81, 0, 0xC1, 100, key, 100, 0x81, 0x40});    // a note of 192 ticks
+    const size_t loop = c.size();
+    for (int i = 0; i < 16; i++) add({key + i % 5, 90, 48});
+    add({0x94, int(loop), 0, 0});
+    c[5] = uint8_t(c.size());
+    add({0x81, 0, 0xC1, 60, 0x80, 0x81, 0x40});
+    const size_t second = c.size();
+    for (int i = 0; i < 4; i++) add({0xC1, 60 + i, key - 12, 90, 0x81, 0x40});
+    add({0x94, int(second), 0, 0});
+
+    Data seq;
+    put(seq, 0, 0x51455353), put(seq, 0x18, 0x1C);
+    seq.insert(seq.end(), c.begin(), c.end()), put(seq, 8, uint32_t(seq.size()));
+    Data bank(0x60);
+    put(bank, 0x38, 1), put(bank, 0x3C, 2 | 0x50 << 8);  // one instrument: a pulse wave, described at 0x50
+    put(bank, 0x50, 3), put(bank, 0x54, 60 | 127 << 8 | 127 << 16 | 127u << 24), put(bank, 0x58, 120 | 64 << 8, 2);
+    Data sdat;
+    put(sdat, 0, 0x54414453), put(sdat, 0x18, 0x40), put(sdat, 0x1C, 0x100), put(sdat, 0x20, 0x140), put(sdat, 0x24, 0x40);
+    put(sdat, 0x40 + 8, 0x40), put(sdat, 0x40 + 16, 0x50), put(sdat, 0x40 + 0x40, 1), put(sdat, 0x40 + 0x44, 0x60);
+    put(sdat, 0x40 + 0x50, 1), put(sdat, 0x40 + 0x54, 0x70);
+    put(sdat, 0x40 + 0x60, 0), put(sdat, 0x40 + 0x64, 0), put(sdat, 0x40 + 0x66, 127, 1);
+    put(sdat, 0x40 + 0x70, 1), put(sdat, 0x40 + 0x74, 0xFFFFFFFF), put(sdat, 0x40 + 0x78, 0xFFFFFFFF);
+    put(sdat, 0x140 + 12, 0x180), put(sdat, 0x140 + 16, uint32_t(seq.size()));
+    put(sdat, 0x140 + 28, 0x400), put(sdat, 0x140 + 32, uint32_t(bank.size()));
+    sdat.resize(0x460);
+    std::copy(seq.begin(), seq.end(), sdat.begin() + 0x180), std::copy(bank.begin(), bank.end(), sdat.begin() + 0x400);
+    Data r(0x400);
+    std::memcpy(r.data() + 0x0C, "TEST", 4);
+    put(r, 0x48, 0x200), put(r, 0x4C, 8), put(r, 0x200, 0x400), put(r, 0x204, uint32_t(0x400 + sdat.size()));
+    r.insert(r.end(), sdat.begin(), sdat.end());
+    return r;
+}
+
+void packed_files(const fs::path& dir) {
+    std::vector<float> l(10000), r(10000);
+    for (size_t i = 0; i < l.size(); i++) l[i] = 0.6f * float(std::sin(double(i) * 0.03)), r[i] = 0.3f * float(std::cos(double(i) * 0.05));
+    const fs::path file = dir / "packed.wav";
+    assert(writeAdpcm(file, l.data(), r.data(), 10000, 48000, {7, true, 3000, 9000}));
+    assert(adpcmVersion(file) == 7);
+    WavReader wav;
+    std::string error;
+    assert(wav.open(file, error) && wav.rate == 48000 && wav.frames == 10000 && wav.loopStart == 3000 && wav.loopEnd == 9000);
+    std::vector<int16_t> all(20000), piece(2 * 700);
+    wav.read(0, all.data(), 10000);
+    for (size_t i = 0; i < 10000; i++)
+        assert(std::fabs(all[i * 2] / 32767.0f - l[i]) < 0.02f && std::fabs(all[i * 2 + 1] / 32767.0f - r[i]) < 0.02f);
+    for (const int64_t at : {9700, 0, 1900, 4081, 2040, 2041}) {  // from anywhere, and past the end
+        wav.read(at, piece.data(), 700);
+        for (int64_t i = 0; i < 700; i++) assert(piece[size_t(i) * 2] == (at + i < 10000 ? all[size_t(at + i) * 2] : 0));
+    }
+}
+
+void notes_of_a_song() {
+    const Data rom = playable(60);
+    const SoundArchive archive(rom);
+    SongNotes song;
+    assert(song.read(archive.file(SoundArchive::Sequence, 0)));
+    assert(song.loops && song.notes.size() == 1 + 17 + 5 && song.notes[0].length == 192);  // (with the ones on the last tick)
+    assert(song.end - song.loopStart == 768 && song.loopStart >= 192 && song.loopStart < 192 + 768);
+    assert(std::fabs(song.seconds(96) - 1) < 1e-9);
+    // Track 0 waits for the loop's third note, track 1 for its second one.
+    std::array<uint32_t, 16> positions{19 + 2 * 3, 0};
+    std::array<int32_t, 16> waits{10, 0};
+    positions[1] = 19 + 48 + 4 + 7 + 6, waits[1] = 192 - 86;
+    const double at = song.secondsAt(positions, waits, 3);
+    assert(std::fabs(at - song.seconds(192 + 86)) < 1e-9);
+    positions = {0xFFFF, 0xFFFF};
+    assert(song.secondsAt(positions, waits, 3) < 0);
+    Data broken(archive.file(SoundArchive::Sequence, 0).begin(), archive.file(SoundArchive::Sequence, 0).end());
+    for (size_t i = 0x1C; i < broken.size(); i++) {  // (whatever is in there, it ends)
+        const uint8_t had = broken[i];
+        broken[i] = uint8_t(had * 7 + 0x93);
+        SongNotes s;
+        s.read(broken), broken[i] = had;
+    }
+}
+
+void making_songs(const fs::path& dir) {
+    const Data rom = playable(60);
+    const std::vector<SongToMake> list = songsToMake(rom);
+    assert(list.size() == 1 && list[0].number == 0 && list[0].seconds > 10);
+    fs::create_directories(dir / "TEST");
+    std::ofstream(dir / "TEST" / "000.part") << "half", std::ofstream(dir / "TEST" / "009.wav") << "of an older maker";
+    const auto finish = [&] {
+        MadeMusic made(rom, dir);
+        std::shared_ptr<const MusicPack> pack;
+        while (made.progress().working) {
+            if (auto p = made.take()) pack = p;
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        if (auto p = made.take()) pack = p;
+        assert(made.progress().made == 1 && made.progress().all == 1 && made.progress().problem.empty());
+        return pack;
+    };
+    const auto pack = finish();
+    assert(pack && pack->songs.size() == 1 && !fs::exists(dir / "TEST" / "000.part") && !fs::exists(dir / "TEST" / "009.wav"));
+    const PackSong& song = *pack->songs.at(list[0].song);
+    assert(song.loops && song.loopEnd - song.loopStart == 8 * 48000 && song.notes && song.layers.empty());
+    // The loop has no seam: what comes before its end comes before its start.
+    WavReader wav;
+    std::string error;
+    assert(wav.open(song.file, error));
+    std::vector<int16_t> a(4800 * 2), b(4800 * 2);
+    wav.read(song.loopStart - 4800, a.data(), 4800), wav.read(song.loopEnd - 4800, b.data(), 4800);
+    double off = 0, loud = 0;
+    for (size_t i = 0; i < a.size(); i++) off += std::pow(a[i] - b[i], 2), loud += std::pow(b[i], 2);
+    assert(loud > 0 && off < loud / 50);
+    const auto time = fs::last_write_time(song.file);
+    assert(finish()->songs.size() == 1 && fs::last_write_time(song.file) == time);  // (it is not made again)
+    std::atomic<bool> stop{true};
+    assert(!makeSong(rom, 0, dir / "stopped", error, &stop) && error.empty() && !fs::exists(dir / "stopped" / "000.wav"));
+}
+
 int main() {
     const fs::path dir = fs::temp_directory_path() / ("own-music-test-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directories(dir);
-    const Bytes game = rom();
+    const Data game = rom();
     const uint64_t first = songHash(sequence(1)), other = songHash(sequence(99));
 
     {  // the ROM's songs
@@ -116,7 +240,7 @@ int main() {
         assert(songs.size() == 2);
         assert((songs.at(first).numbers == std::vector<uint32_t>{0, 2}) && songs.at(first).volume == 100);
         assert((songs.at(other).numbers == std::vector<uint32_t>{3}) && songs.at(other).volume == 127);
-        assert(romSongs({}).empty() && romSongs(Bytes(0x100)).empty());
+        assert(romSongs({}).empty() && romSongs(Data(0x100)).empty());
         for (size_t cut = 0; cut < game.size(); cut += 7) romSongs({game.data(), cut});  // (a broken ROM: no crash)
     }
     {  // names, formats, loops, notes and what is wrong with them
@@ -278,6 +402,20 @@ int main() {
         p.music.setPack(nullptr);
         assert(!p.music.playing());
     }
+    packed_files(dir);
+    notes_of_a_song();
+    making_songs(dir / "made");
+    {  // a song the game starts in the middle, and one that gets its file while it plays
+        wav(dir / "002 Sailing.WAV", 200000, place, 48000, 16, 30000, 180000);
+        Player p;
+        p.music.setPack(MusicPack::open(dir, game));
+        p.players[5] = {first, false, false, 0, 250000};
+        p.frames(1);
+        assert(frame_of(p.out[2 * 10]) == 12010);
+        p.music.addTo(MusicPack::open(dir, game));  // (more songs: what plays goes on)
+        p.frames(1);
+        assert(frame_of(p.out[2 * 10]) == 12810);
+    }
     {  // the sound driver's memory
         using D = ntr::SoundDriver;
         std::vector<uint8_t> wram(0x10000);
@@ -300,6 +438,11 @@ int main() {
         assert(p.playing && p.paused && p.sequence == 0x02123458 && p.fader == -42 && p.tracks == (1u << 7 | 1u << 9));
         word(at + 4 * 0x54 + 0x48, 0x038009EC), word(at + 4 * 0x54 + 0x4C, uint32_t(0x03800000 + tracks + 9 * 0x40));
         assert(d.channel_track(4) == 9);
+        word(tracks + 9 * 0x40 + 0x28, 0x02123458 + 77), word(tracks + 9 * 0x40 + 0x20, 31);
+        std::array<uint32_t, 16> positions{};
+        std::array<int32_t, 16> waits{};
+        d.where(3, positions, waits);
+        assert(positions[1] == 77 && waits[1] == 31);
         word(at + 4 * 0x54 + 0x4C, uint32_t(0x03800000 + tracks + 9 * 0x40 + 4));
         assert(d.channel_track(4) == -1);
         word(at + 4 * 0x54 + 0x4C, 0x02000000);

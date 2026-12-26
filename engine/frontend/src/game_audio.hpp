@@ -49,17 +49,18 @@ public:
         if (stream_) SDL_ResumeAudioStreamDevice(stream_);
     }
 
-    // Where the player's own music is when the settings name no folder.
-    void set_music_folder(const std::filesystem::path& folder) {
+    // Where the player's own music is when the settings name no folder, and where the made songs go.
+    void set_music_folders(const std::filesystem::path& own, const std::filesystem::path& made) {
         std::lock_guard<std::mutex> lock(mutex_);
-        const auto name = folder.u8string();
-        music_folder_.assign(name.begin(), name.end());
+        const auto a = own.u8string(), b = made.u8string();
+        music_folder_.assign(a.begin(), a.end()), made_folder_.assign(b.begin(), b.end());
     }
 
     // What to ask the runtime for: the player's choice, with no more speakers than the device has.
     Config fit(Config c) {
         std::lock_guard<std::mutex> lock(mutex_);
         if (c.musicDirectory.empty()) c.musicDirectory = music_folder_;
+        c.madeMusicDirectory = made_folder_;
         if (!stream_ || !c.active()) return c;
         const uint32_t wanted = pt::remaster::audio::channelCountForLayout(c.layout);
         if (wanted <= 2) return c;
@@ -124,7 +125,7 @@ private:
     int settling_ = 0;
     // NTR_SOUND_FILE=<file> (tests): every sample the game makes, raw, also what a busy PC's output would drop.
     std::FILE* record_ = std::getenv("NTR_SOUND_FILE") ? std::fopen(std::getenv("NTR_SOUND_FILE"), "wb") : nullptr;
-    std::string music_folder_;
+    std::string music_folder_, made_folder_;
     bool paused_ = false;
 };
 

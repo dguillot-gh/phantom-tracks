@@ -10,17 +10,12 @@
 #include <sstream>
 
 #include "rom_songs.h"
+#include "sound_archive.h"
+#include "wav_adpcm.h"
 
 namespace pt::remaster::audio {
 namespace {
 
-std::FILE* openFile(const std::filesystem::path& p) {
-#ifdef _WIN32
-    return _wfopen(p.c_str(), L"rb");
-#else
-    return std::fopen(p.c_str(), "rb");
-#endif
-}
 bool seekTo(std::FILE* f, int64_t at) {
 #ifdef _WIN32
     return _fseeki64(f, at, SEEK_SET) == 0;
@@ -91,7 +86,7 @@ bool WavReader::open(const std::filesystem::path& path, std::string& error) {
     if (ec || std::fread(b, 1, 12, file_) != 12 || std::memcmp(b, "RIFF", 4) || std::memcmp(b + 8, "WAVE", 4))
         return bad("not a WAV file");
     uint32_t tag = 0, bits = 0;
-    int64_t length = 0;
+    int64_t length = 0, said = -1;
     for (int64_t at = 12; at + 8 <= size;) {
         if (!seekTo(file_, at) || std::fread(b, 1, 8, file_) != 8) break;
         const uint32_t chunk = get(b + 4, 4);
@@ -101,24 +96,60 @@ bool WavReader::open(const std::filesystem::path& path, std::string& error) {
         } else if (is("fmt ") && chunk >= 16) {
             const size_t got = std::fread(b, 1, std::min<size_t>(chunk, 40), file_);
             if (got < 16) break;
-            tag = get(b, 2), channels_ = get(b + 2, 2), rate = get(b + 4, 4), bits = get(b + 14, 2);
+            tag = get(b, 2), channels_ = get(b + 2, 2), rate = get(b + 4, 4), bits = get(b + 14, 2), block_ = get(b + 12, 2);
             if (tag == 0xFFFE && got >= 26) tag = get(b + 24, 2);
+        } else if (is("fact") && chunk >= 4 && std::fread(b, 1, 4, file_) == 4) {
+            said = get(b, 4);
         } else if (is("smpl") && chunk >= 60 && std::fread(b, 1, 60, file_) == 60 && get(b + 28, 4)) {
             loopStart = get(b + 44, 4), loopEnd = int64_t(get(b + 48, 4)) + 1;
         }
         at += 8 + int64_t(chunk) + (chunk & 1);
     }
+    packed_ = tag == 0x11 && bits == 4 && channels_ && channels_ <= 2 && block_ % (4 * channels_) == 0 && block_ >= 8 * channels_;
     real_ = tag == 3 && bits == 32;
-    if ((!real_ && !(tag == 1 && (bits == 8 || bits == 16 || bits == 24 || bits == 32))) || !channels_ || channels_ > 8 ||
+    if ((!real_ && !packed_ && !(tag == 1 && (bits == 8 || bits == 16 || bits == 24 || bits == 32))) || !channels_ || channels_ > 8 ||
         rate < 8000 || rate > 192000)
-        return bad("a kind of WAV not read here (8, 16, 24 or 32 bits, 8 to 192 kHz)");
+        return bad("a kind of WAV not read here (8, 16, 24 or 32 bits or IMA ADPCM, 8 to 192 kHz)");
     bytes_ = bits / 8;
-    frames = length / (int64_t(bytes_) * channels_);
+    frames = packed_ ? length / block_ * adpcmFrames(block_, channels_) : length / (int64_t(bytes_) * channels_);
+    if (packed_ && said >= 0) frames = std::min(frames, said);
     if (!data_ || frames < 2) return bad("no sound in it");
     return true;
 }
 
+// The blocks around it, each from its start.
+void WavReader::unpack(int64_t at, int16_t* out, size_t count) {
+    const uint32_t each = adpcmFrames(block_, channels_), group = channels_ * 4, right = channels_ > 1 ? 1 : 0;
+    while (count) {
+        const int64_t block = at < 0 ? -1 : at / each;
+        const size_t skip = at < 0 ? 0 : size_t(at % each), run = std::min<size_t>(count, each - skip);
+        if (at < 0 || at >= frames) {
+            std::fill(out, out + count * 2, int16_t(0));
+            return;
+        }
+        if (block != at_) {
+            buffer_.assign(block_, 0), unpacked_.resize(size_t(each) * 2);
+            at_ = block;
+            if (!seekTo(file_, data_ + block * block_) || std::fread(buffer_.data(), 1, block_, file_) != block_)
+                buffer_.assign(block_, 0), at_ = -1;
+            for (uint32_t s = 0; s <= right; s++) {
+                const uint8_t* p = buffer_.data() + s * 4;
+                AdpcmState a{int16_t(get(p, 2)), std::min<int>(p[2], 88)};
+                unpacked_[s] = int16_t(a.value);
+                for (uint32_t i = 0; i + 1 < each; i++)
+                    unpacked_[(i + 1) * 2 + s] = int16_t(a.step(p[group + i / 8 * group + i % 8 / 2] >> (i & 1 ? 4 : 0) & 15, -32768));
+            }
+            if (!right)
+                for (uint32_t i = 0; i < each; i++) unpacked_[i * 2 + 1] = unpacked_[i * 2];
+        }
+        const size_t there = size_t(std::min<int64_t>(int64_t(run), frames - at));
+        std::copy_n(unpacked_.begin() + std::ptrdiff_t(skip * 2), there * 2, out);
+        out += there * 2, count -= there, at += int64_t(there);
+    }
+}
+
 void WavReader::read(int64_t at, int16_t* out, size_t count) {
+    if (packed_) return unpack(at, out, count);
     const size_t frame = size_t(bytes_) * channels_;
     const size_t there = at < 0 || at >= frames ? 0 : size_t(std::min<int64_t>(int64_t(count), frames - at));
     size_t got = 0;
@@ -233,6 +264,13 @@ std::shared_ptr<const MusicPack> MusicPack::open(const std::filesystem::path& fo
             if (!error.empty()) {  // (all of a song's files, or none)
                 pack->problems.push_back(std::to_string(n) + ": " + error);
                 continue;
+            }
+            if (adpcmVersion(parts[0]->file)) {
+                auto notes = std::make_shared<SongNotes>();
+                if (notes->read(SoundArchive(rom).file(SoundArchive::Sequence, n))) {
+                    notes->notes = {}, notes->states = {};
+                    parts[0]->notes = std::move(notes);
+                }
             }
             parts[0]->layers.assign(parts.begin() + 1, parts.end());
             pack->songs[hash] = std::move(parts[0]);

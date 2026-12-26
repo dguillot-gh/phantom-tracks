@@ -36,9 +36,11 @@ MusicSwap::~MusicSwap() {
     melonDS::FfccAudioSilenced = 0;
 }
 
-void MusicSwap::request(bool on, const std::string& folder) {
+void MusicSwap::request(const audio::AudioRemasterConfig& config) {
     std::lock_guard<std::mutex> g(lock_);
-    wanted_ = on && !folder.empty(), folder_ = folder, changed_ = true;
+    wanted_ = config.music, folder_ = config.musicDirectory, made_folder_ = config.madeMusicDirectory;
+    if ((wanted_ == audio::MusicChoice::Own ? folder_ : made_folder_).empty()) wanted_ = audio::MusicChoice::Original;
+    changed_ = true;
 }
 
 void MusicSwap::stop() {
@@ -65,6 +67,7 @@ uint64_t MusicSwap::song_at(uint32_t player, uint32_t sequence) {
     if (size < kHeader || size > 0x40000 || size > mask + 1 - at) return 0;
     const uint64_t hash = audio::songHash({file, size});
     if (player_.pack() && player_.pack()->songs.count(hash)) s.hash = hash;
+    else if (maker_) maker_->want(hash);
     return s.hash;
 }
 
@@ -101,32 +104,59 @@ void MusicSwap::open(const std::string& folder) {
     });
 }
 
+// The fuller songs: those that are made by now.
+void MusicSwap::making() {
+    const auto progress = maker_->progress();
+    made_ = int(progress.made), to_make_ = int(progress.all);
+    if (!progress.working && !told_) {
+        told_ = true;
+        log("music: %u of %u fuller songs are made%s%s\n", progress.made, progress.all, progress.problem.empty() ? "" : ": ",
+            progress.problem.c_str());
+    }
+    std::shared_ptr<const audio::MusicPack> pack = maker_->take();
+    if (!pack || pack->songs.empty()) return;
+    player_.addTo(std::move(pack));
+    songs_ = {};  // (one that had no file may have one now)
+    on_ = true;
+}
+
 void MusicSwap::end_frame() {
     std::shared_ptr<const audio::MusicPack> pack;
-    bool changed = false, wanted = false;
-    std::string folder;
+    bool changed = false;
+    auto wanted = audio::MusicChoice::Original;
+    std::string folder, made_folder;
     {
         std::lock_guard<std::mutex> g(lock_);
-        changed = std::exchange(changed_, false), wanted = wanted_, folder = folder_;
-        if (changed && (!wanted || opened_ != folder)) ready_.reset(), opened_.clear();
+        changed = std::exchange(changed_, false), wanted = wanted_;
+        folder = folder_, made_folder = made_folder_;
+        if (changed && (wanted != audio::MusicChoice::Own || opened_ != folder)) ready_.reset(), opened_.clear();
         pack = std::move(ready_), ready_ = nullptr;
     }
-    if (changed && !wanted && on_) stop(), log("own music: off\n");
-    if (changed && wanted && opened_.empty()) open(folder);
+    if (changed && wanted != open_) {
+        if (on_) stop(), log("music: the game's own\n");
+        maker_.reset(), made_ = to_make_ = 0, told_ = false;
+        open_ = wanted;
+        const auto* cart = nds_.NDSCartSlot.GetCart();
+        if (wanted == audio::MusicChoice::Fuller && cart && cart->GetROM())
+            maker_ = std::make_unique<audio::MadeMusic>(std::span<const uint8_t>(cart->GetROM(), cart->GetROMLength()),
+                                                        std::filesystem::path(std::u8string(made_folder.begin(), made_folder.end())));
+    }
+    if (changed && wanted == audio::MusicChoice::Own && opened_.empty()) open(folder);
+    if (maker_) making();
     if (pack) {
         stop();
-        log("own music: %zu songs have a file\n", pack->songs.size());
+        log("music: %zu songs have a file\n", pack->songs.size());
         for (size_t i = 0; i < pack->problems.size() && i < 20; i++)
-            log("own music: %s\n", pack->problems[i].c_str());
+            log("music: %s\n", pack->problems[i].c_str());
         on_ = !pack->songs.empty();
         player_.setPack(std::move(pack));
     }
     if (trace_) trace();
-    if (!on_) return;
+    if (!on_ && !maker_) return;
 
     std::array<audio::DriverPlayer, SoundDriver::kPlayers> players{};
     const bool found = driver_.find();
-    if (found && !found_) log("own music: the sound driver is there\n");
+    if (found && !found_) log("music: the sound driver is there\n");
     found_ = found;
     for (uint32_t i = 0; i < SoundDriver::kPlayers && found; i++) {
         const SoundDriver::Player p = driver_.player(i);
@@ -140,7 +170,15 @@ void MusicSwap::end_frame() {
             for (size_t t = 0; t < to.tracks.size(); t++) to.tracks[t] = float(p.faders[t]) / 10;
             to.paused = p.paused;
             tracks_[i] = p.tracks;
-            if (played_[i] != to.song) log("own music: song %u\n", song.number);
+            if (played_[i] != to.song) {
+                // It may not start at its beginning: a song goes on from where it was, or a state was loaded.
+                std::array<uint32_t, 16> positions{};
+                std::array<int32_t, 16> waits{};
+                driver_.where(i, positions, waits);
+                const double at = song.notes ? song.notes->secondsAt(positions, waits, p.live) : 0;
+                if (at > 0.5) to.microseconds = uint64_t(at * 1e6);
+                log("music: song %u from %.1f s\n", song.number, double(to.microseconds) / 1e6);
+            }
         } else if (played_[i]) {
             // Every track that was left had read its last command (0xFF), or the game stopped it.
             to.ended = !p.playing;

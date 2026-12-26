@@ -893,7 +893,7 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
         {"Master volume", kPercentSteps, master_volume_idx, {}, Kind::Stepper, int(Category::Game), "Overall game audio volume", "master_volume"},
         {"Enhanced audio", {"Off", "Stereo", "Headphones", "5.1", "7.1"}, audio_mode_idx, {}, Kind::Stepper, int(Category::Game), "Cleaner mixing of the game's own sound; pick what you listen on", "audio_mode"},
         {"Audio quality", {"48 kHz", "96 kHz"}, audio_rate_idx, {}, Kind::Stepper, int(Category::Game), "Enhanced audio only", "audio_sample_rate"},
-        {"Own music", {"Off", "On"}, get("audio_own_music", "0") == "1" ? 1 : 0, {}, Kind::Toggle, int(Category::Game), "Your own files from the my-music folder instead of the game's songs", "audio_own_music"},
+        {"Music", {"Original", "Fuller", "My files"}, std::clamp(std::atoi(get("audio_music", "0").c_str()), 0, 2), {}, Kind::Stepper, int(Category::Game), "Fuller: richer songs, made here from your own game while you play. My files: yours, from the my-music folder", "audio_music"},
         {"Save state slot", slots, slot_idx, {}, Kind::Stepper, int(Category::Game), "", "slot"},
 
         // Launcher updates live on the Launcher options page, once.
@@ -997,7 +997,7 @@ std::vector<std::pair<std::string, std::string>> defaults_for_category(int categ
                     {"blow_key", "16"}, {"lid_key", "6"}, {"zelda_key", "21"}};
         case Category::Game: {
             std::vector<std::pair<std::string, std::string>> defs = {
-                {"language", "auto"}, {"master_volume", "100"}, {"audio_enhanced", "0"}, {"audio_layout", "stereo"}, {"audio_sample_rate", "48000"}, {"audio_own_music", "0"}, {"slot", "1"}, {"join_screens", "0"}, {"auto_duet", "0"}, {"auto_blow", "1"}, {"action_prompt", "0"},
+                {"language", "auto"}, {"master_volume", "100"}, {"audio_enhanced", "0"}, {"audio_layout", "stereo"}, {"audio_sample_rate", "48000"}, {"audio_music", "0"}, {"slot", "1"}, {"join_screens", "0"}, {"auto_duet", "0"}, {"auto_blow", "1"}, {"action_prompt", "0"},
                 {"prompt_style", "0"}, {"button_text", "0"}, {"button_icons", "1"}, {"adventure_menu", "1"}, {"free_cam", "0"},
             };
             if (game_id.empty() || game_id == "st") defs.push_back({"zelda_move", "0"});
@@ -1068,9 +1068,9 @@ void build_launch_args(std::vector<std::string>& args, const std::map<std::strin
         args.push_back("--audio-mode");
         args.push_back(on->second != "1" || l == "classic" ? "0" : l == "hrtf" ? "2" : l == "5.1" ? "3" : l == "7.1" ? "4" : "1");
     }
-    if (auto own = cfg.find("audio_own_music"); own != cfg.end()) {
-        args.push_back("--own-music");
-        args.push_back(own->second == "1" ? "1" : "0");
+    if (auto music = cfg.find("audio_music"); music != cfg.end()) {
+        args.push_back("--music");
+        args.push_back(music->second);
     }
     if (auto rate = cfg.find("audio_sample_rate"); rate != cfg.end() && !rate->second.empty()) {
         args.push_back("--audio-rate");

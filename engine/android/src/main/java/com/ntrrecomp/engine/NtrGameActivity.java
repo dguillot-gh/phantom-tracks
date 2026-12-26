@@ -126,8 +126,8 @@ public class NtrGameActivity extends SDLActivity {
         args.add(String.valueOf(ScopedPrefs.getAudioMode(prefs)));
         args.add("--audio-rate");
         args.add(ScopedPrefs.getAudioQuality(prefs) == 1 ? "96000" : "48000");
-        args.add("--own-music");
-        args.add(prefs.getBoolean("own_music", false) ? "1" : "0");
+        args.add("--music");
+        args.add(String.valueOf(ScopedPrefs.getMusic(prefs)));
         final File music = musicFolder(c);
         if (music != null) args.addAll(java.util.Arrays.asList("--music-dir", music.getAbsolutePath()));
         args.add("--fixes");
@@ -293,7 +293,7 @@ public class NtrGameActivity extends SDLActivity {
         NativeInput.nativeSetScreenFilter(ScopedPrefs.getScreenFilter(prefs), ScopedPrefs.getFilterStrength(prefs));
         NativeInput.nativeSetMasterVolume(ScopedPrefs.getMasterVolume(prefs));
         NativeInput.nativeSetEnhancedAudio(ScopedPrefs.getAudioMode(prefs), ScopedPrefs.getAudioQuality(prefs));
-        NativeInput.nativeSetOwnMusic(prefs.getBoolean("own_music", false));
+        NativeInput.nativeSetMusic(ScopedPrefs.getMusic(prefs));
         NativeInput.nativeSetFrameRate(ScopedPrefs.getFrameRate(prefs));
         NativeInput.nativeSetAutosave(prefs.getInt("autosave", 0));
         NativeInput.nativeSetSmoothCuts(prefs.getBoolean("smooth_cuts", false));

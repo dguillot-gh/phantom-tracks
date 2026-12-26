@@ -22,9 +22,11 @@
 #include <unordered_map>
 #include <vector>
 
+#include "song_notes.h"
+
 namespace pt::remaster::audio {
 
-// A WAV file (8, 16, 24 or 32 bits, or 32-bit float), read a piece at a time as 16-bit stereo.
+// A WAV file (8, 16, 24 or 32 bits, 32-bit float, or IMA ADPCM), read a piece at a time as 16-bit stereo.
 class WavReader {
 public:
     WavReader() = default;
@@ -41,11 +43,13 @@ public:
     int64_t loopStart = -1, loopEnd = -1;  // from its "smpl" chunk; -1: none
 
 private:
+    void unpack(int64_t at, int16_t* out, size_t count);
     std::FILE* file_ = nullptr;
-    int64_t data_ = 0, at_ = -1;
-    uint32_t channels_ = 0, bytes_ = 0;
-    bool real_ = false;
+    int64_t data_ = 0, at_ = -1;  // at_: the frame the file is at; packed: the block in unpacked_
+    uint32_t channels_ = 0, bytes_ = 0, block_ = 0;
+    bool real_ = false, packed_ = false;
     std::vector<uint8_t> buffer_;
+    std::vector<int16_t> unpacked_;
 };
 
 constexpr uint32_t kSongFiles = 4;  // at most, for one song
@@ -61,6 +65,7 @@ struct PackSong {
     int64_t loopStart = 0, loopEnd = 0;  // loopEnd: the sample after the last
     uint32_t tracks = 0xFFFF;            // the tracks of the song it stands for, one bit each
     std::vector<std::shared_ptr<const PackSong>> layers;  // the song's other files, if it has more than one
+    std::shared_ptr<const SongNotes> notes;  // of a file made here: they tell where the game is in the song
     std::vector<int16_t> head;           // the first half second, in memory: a song starts at once
 
     // Where in the file the song is after `at` samples; -1: over.

@@ -152,7 +152,10 @@ public final class NativeInput {
     public static native void nativeSetEnhancedAudio(int mode, int quality);
 
     /** The player's own music files instead of the game's songs. */
-    public static native void nativeSetOwnMusic(boolean on);
+    public static native void nativeSetMusic(int choice);
+
+    /** How many of the fuller songs are made, times 65536, plus how many there will be. */
+    public static native int nativeMusicMade();
 
     /** Cinema effects (0 Off, 1 Cutscenes, 2 Always): bars (any GPU renderer) and depth of field (OpenGL only). */
     public static native void nativeSetCinema(int bars, int dof);

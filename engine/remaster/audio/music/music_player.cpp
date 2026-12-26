@@ -102,7 +102,7 @@ void MusicPlayer::update(const std::array<DriverPlayer, kPlayers>& players) {
         // (its tracks are over: what they left rings on as loud as it was)
         const float gain = live || !v.stream ? gainOf(p.decibels + (live ? own : 0)) * song->gain : v.target;
         if (!v.stream) {
-            uint64_t from = 0;
+            uint64_t from = p.microseconds;
             for (const Place& r : restored_)
                 if (r.player == i && r.song == p.song) from = r.microseconds;
             start(v, p.song, song, from);

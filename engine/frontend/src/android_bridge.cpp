@@ -87,8 +87,13 @@ extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetEnhancedAudi
     ntr::pad::audio_quality.store(std::clamp(int(quality), 0, 1));
 }
 
-extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetOwnMusic)(JNIEnv*, jclass, jboolean on) {
-    ntr::pad::own_music.store(on ? 1 : 0);
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetMusic)(JNIEnv*, jclass, jint choice) {
+    ntr::pad::music.store(std::clamp(int(choice), 0, 2));
+}
+
+// How many of the fuller songs are made, times 65536, plus how many there will be.
+extern "C" JNIEXPORT jint JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeMusicMade)(JNIEnv*, jclass) {
+    return ntr::pad::music_made.load() << 16 | ntr::pad::music_all.load();
 }
 
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetHdText)(JNIEnv*, jclass, jboolean on) {

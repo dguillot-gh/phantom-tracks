@@ -67,6 +67,15 @@ public:
         p.fader = p.own + loudest;
         return p;
     }
+    // Where each of the song's tracks is: its next command's offset, and the ticks until then.
+    void where(uint32_t n, std::array<uint32_t, 16>& positions, std::array<int32_t, 16>& waits) const {
+        const uint8_t* s = base() + kPlayersAt + n * kPlayerSize;
+        for (uint32_t i = 0; i < kTracksOfPlayer; i++) {
+            if (s[8 + i] >= kTracks) continue;
+            const uint8_t* track = base() + kTracksAt + s[8 + i] * kTrackSize;
+            positions[i] = word(track + 0x28) - word(track + 0x24), waits[i] = int32_t(word(track + 0x20));
+        }
+    }
     // Where a track's next command is, even after it ended.
     uint32_t track_position(uint32_t t) const { return word(base() + kTracksAt + t * kTrackSize + 0x28); }
 

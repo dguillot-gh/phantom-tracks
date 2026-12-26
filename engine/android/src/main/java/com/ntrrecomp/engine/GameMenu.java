@@ -1085,10 +1085,15 @@ final class GameMenu {
                     NativeInput.nativeSetEnhancedAudio(ScopedPrefs.getAudioMode(prefs), i);
                 });
         if (ScopedPrefs.getAudioMode(prefs) == 0) audioQuality.disable("Turn on Enhanced audio first.");
-        toggleRow(list, "game.own_music", null, prefs.getBoolean("own_music", false), on -> {
-            prefs.edit().putBoolean("own_music", on).apply();
-            NativeInput.nativeSetOwnMusic(on);
-        });
+        final Item music = choiceRow(list, "game.music", null, ScopedPrefs.MUSIC_NAMES, ScopedPrefs.getMusic(prefs), null,
+                i -> {
+                    prefs.edit().putInt("music", i).apply();
+                    NativeInput.nativeSetMusic(i);
+                });
+        final int made = NativeInput.nativeMusicMade(), songs = made & 0xFFFF;
+        if (ScopedPrefs.getMusic(prefs) == 1 && made >> 16 < songs) {
+            music.help("Ready so far: " + (made >> 16) + " of " + songs + ". The others are the game's own until then.");
+        }
 
         if (ph) {
             toggleRow(list, "ship.controls", null, prefs.getBoolean("ship_controls", true), on -> {

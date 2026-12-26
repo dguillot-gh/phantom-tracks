@@ -25,6 +25,7 @@ final class ScopedPrefs {
             "lcdhandheld", "crtplus", "edgesmoothing", "dscolour"};
     static final String[] AUDIO_MODE_NAMES = {"Off", "Stereo", "Headphones", "5.1", "7.1"};
     static final String[] AUDIO_QUALITY_NAMES = {"48 kHz", "96 kHz"};
+    static final String[] MUSIC_NAMES = {"Original", "Fuller", "My files"};
     static final String[] PERCENT_NAMES = {"0%", "10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%",
             "100%"};
 
@@ -48,6 +49,10 @@ final class ScopedPrefs {
 
     static int getAudioMode(SharedPreferences p) {
         return Math.max(0, Math.min(AUDIO_MODE_NAMES.length - 1, p.getInt("audio_mode", 0)));
+    }
+
+    static int getMusic(SharedPreferences p) {
+        return Math.max(0, Math.min(MUSIC_NAMES.length - 1, p.getInt("music", 0)));
     }
 
     static int getAudioQuality(SharedPreferences p) {
@@ -235,7 +240,7 @@ final class ScopedPrefs {
                 putInt(ctx, registry, 0, "master_volume", 100);
                 putInt(ctx, registry, 0, "audio_mode", 0);
                 putInt(ctx, registry, 0, "audio_quality", 0);
-                putBoolean(ctx, registry, 0, "own_music", false);
+                putInt(ctx, registry, 0, "music", 0);
                 putInt(ctx, registry, 0, "sail_speed", 0);
                 putBoolean(ctx, registry, 0, "sea_cam_invert", false);
                 putBoolean(ctx, registry, 0, "fishing_assist", false);
@@ -257,7 +262,7 @@ final class ScopedPrefs {
                 e.putInt("master_volume", getMasterVolume(sh));
                 e.putInt("audio_mode", getAudioMode(sh));
                 e.putInt("audio_quality", getAudioQuality(sh));
-                e.putBoolean("own_music", sh.getBoolean("own_music", false));
+                e.putInt("music", getMusic(sh));
                 e.putBoolean("action_prompt", sh.getBoolean("action_prompt", false));  // (both games)
                 e.putInt("prompt_style", getPromptStyle(sh));  // (both games)
                 e.putBoolean("button_text", sh.getBoolean("button_text", false));  // (both games)

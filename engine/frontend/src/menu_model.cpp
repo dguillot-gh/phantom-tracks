@@ -248,11 +248,18 @@ void game_rows(const MenuState& s, std::vector<MenuRow>& out) {
                                     "nadie nota la diferencia."));
         if (mode == 0) quality.reason = tr("Turn on Enhanced audio first.", "Primero activa Audio mejorado.");
         out.push_back(std::move(quality));
-        out.push_back(toggle(kRowOwnMusic, "game.own_music", tr("Own music", "Música propia"), s.own_music,
-                             tr("Plays your own music files instead of the game's songs. Put them in the my-music "
-                                "folder, each named after its song's number. Songs without a file stay as they are.",
-                                "Pone tus propios archivos de música en lugar de las canciones del juego. Déjalos en la "
-                                "carpeta my-music, cada uno con el número de su canción. Las demás no cambian.")));
+        std::string music = tr("Fuller plays the game's songs with more instruments and a larger hall. They are made on this "
+                               "device from your own game, in a few minutes while you play. My files plays yours from the "
+                               "my-music folder, each named after its song's number.",
+                               "Más llena toca las canciones del juego con más instrumentos y una sala más grande. Se crean "
+                               "en este aparato a partir de tu propio juego, en unos minutos mientras juegas. Mis archivos "
+                               "pone los tuyos de la carpeta my-music, cada uno con el número de su canción.");
+        if (s.music == 1 && s.music_made < s.music_all)
+            music = tr("Ready so far: ", "Listas por ahora: ") + std::to_string(s.music_made) + tr(" of ", " de ") +
+                    std::to_string(s.music_all) + ". " + music;
+        out.push_back(choice(kRowMusic, "game.music", tr("Music", "Música"),
+                             {tr("Original", "Original"), tr("Fuller", "Más llena"), tr("My files", "Mis archivos")},
+                             std::clamp(s.music, 0, 2), music));
     }
     if (ph) {
         MenuRow r = toggle(kRowShip, "ship.controls", tr("Ship controller controls", "Controles del barco con mando"),
@@ -1238,7 +1245,7 @@ MenuResult choose_row(int id, int c, MenuState& s) {
             s.master_volume = std::clamp(c, 0, 10) * 10;
             break;
         case kRowAudioMode: s.audio_mode = std::clamp(c, 0, 4); break;
-        case kRowOwnMusic: s.own_music = c == 1; break;
+        case kRowMusic: s.music = std::clamp(c, 0, 2); break;
         case kRowAudioQuality:
             if (s.audio_mode == 0) return MenuResult::None;
             s.audio_quality = std::clamp(c, 0, 1);

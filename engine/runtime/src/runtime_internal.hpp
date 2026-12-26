@@ -158,6 +158,7 @@ public:
         audio_gain_.set_gains(master_percent, music_percent, sfx_percent);
     }
     void set_enhanced_audio(const pt::remaster::audio::AudioRemasterConfig& config) override;
+    MusicProgress music_progress() const override;
     unsigned render_between(double x) override;
     void set_layer_jobs(const LayerJob* jobs, int count) override {
         layer_jobs_.set(jobs, count, video_.renderer != Renderer::Software);

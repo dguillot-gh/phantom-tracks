@@ -12,7 +12,7 @@ ph GAME main game.menu_pause toggle Pause in this menu
 ph GAME main game.master_volume choice Master volume
 ph GAME main game.audio_mode choice Enhanced audio
 ph GAME main game.audio_quality choice Audio quality
-ph GAME main game.own_music toggle Own music
+ph GAME main game.music choice Music
 ph GAME main ship.controls toggle Ship controller controls
 ph GAME main ship.sail_speed choice Sailing speed
 ph GAME main ship.sea_camera choice Sea camera
@@ -128,7 +128,7 @@ st GAME main game.menu_pause toggle Pause in this menu
 st GAME main game.master_volume choice Master volume
 st GAME main game.audio_mode choice Enhanced audio
 st GAME main game.audio_quality choice Audio quality
-st GAME main game.own_music toggle Own music
+st GAME main game.music choice Music
 st GAME main train.controls toggle Train button controls
 st GAME main train.detent toggle Stop before reverse
 st GAME main train.queue toggle Choose switch ahead
