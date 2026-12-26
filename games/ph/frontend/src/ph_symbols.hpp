@@ -54,7 +54,7 @@ enum Kind : uint32_t { kKindRuins = 1, kKindTriforce = 2, kKindHourglass = 3 };
 // flag of the five star tablets that show it: the port notices their texts, clues 0 to 4: clue_memory.hpp.)
 constexpr int kRuinsStory = 0x4B;
 constexpr uint32_t kRuinsClues = 0x1F;
-inline constexpr ntr::ClueText::Line kClueTexts[] = {{21, 16, 20, 0}};  // (wisdom_dngn)
+inline constexpr ntr::ClueText::Line kClueTexts[] = {{13, 16, 20, 0}};  // (wisdom)
 
 constexpr uint32_t kTempleDoor = 0x0217AA5Cu, kRuinsDoor = 0x021566E8u;  // the two doors' classes
 constexpr uint32_t kTempleCounts = 0x021793DCu, kTempleKinds = 0x021793E0u;  // u16 a variant; two u32 a variant
