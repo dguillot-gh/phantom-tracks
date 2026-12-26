@@ -1532,11 +1532,19 @@ uint32_t RuntimeImpl::peek32(uint32_t a) const {
 }
 
 bool RuntimeImpl::poke32(uint32_t a, uint32_t v) {
-    if (a - 0x02000000u >= 0x400000u && a - 0x027E0000u >= 0x4000u) return false;  // (main RAM and DTCM)
+    if (a - 0x02000000u >= 0x400000u && a - 0x027E0000u >= 0x4000u &&
+        a - (NTR_PORT_MEM_BASE + NTR_PORT_MEM_SIZE - NTR_PORT_MEM_KEEP) >= NTR_PORT_MEM_KEEP)
+        return false;  // (main RAM, DTCM, and the port's own kept words)
     const size_t page = a >> 12;
     if (page >= write_pages_.size() || !write_pages_[page]) return false;
     std::memcpy(write_pages_[page] + (a & 0xFFCu), &v, 4);
     return true;
+}
+
+const uint8_t* RuntimeImpl::save_memory(size_t& size) const {
+    const u8* save = nds ? nds->GetNDSSave() : nullptr;
+    size = save ? nds->GetNDSSaveLength() : 0;
+    return save;
 }
 
 bool RuntimeImpl::engine_a_on_top() const { return nds && nds->GPU.ScreenSwap; }

@@ -129,10 +129,10 @@ static void test_suite_settings() {
     };
     restore_scoped_keys(shared, games, 0, gfx_defs);
     restore_scoped_keys(shared, games, 0, ph_enh_defs);
-    restore_scoped_keys(shared, games, 0, {{"auto_puzzles", "0"}});
-    assert(merged_for_game(shared, ph)["auto_puzzles"] == "0");  // (off by default)
-    write_scoped_key(shared, games, 1, "auto_puzzles", "1");
-    assert(merged_for_game(shared, ph)["auto_puzzles"] == "1");
+    restore_scoped_keys(shared, games, 0, {{"puzzle_solve", "0"}});
+    assert(merged_for_game(shared, ph)["puzzle_solve"] == "0");  // (off by default)
+    write_scoped_key(shared, games, 1, "puzzle_solve", "2");
+    assert(merged_for_game(shared, ph)["puzzle_solve"] == "2");
     for (const auto& [k, def_v] : gfx_defs) {
         (void)k;
         (void)def_v;

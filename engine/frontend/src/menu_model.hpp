@@ -97,7 +97,7 @@ struct MenuState {
     bool sea_cam_invert = false;  // the sea camera turns the other way (ph_boat.hpp)
     bool fishing_assist = false;  // A held plays the fish once it is hooked (ph_minigames.hpp)
     bool auto_hourglass = false;  // the last fights' Phantom Sphere drawn by itself (ph_sphere.hpp)
-    bool auto_puzzles = kAutoPuzzlesDefault;  // Auto Puzzle Solve (setting_defaults.hpp)
+    int puzzle_solve = kPuzzleSolveDefault;  // Auto Puzzle Solve (setting_defaults.hpp)
     bool goron_direct = false;    // Gongoron on buttons (gongoron_ph.hpp)
     bool free_sailing = true;     // Phantom Hourglass: direct free sailing (ph_sailing.hpp; USA only)
     bool sailing_calls = false;   // Linebeck's sailing calls with it on (ph_sea_calls.hpp)

@@ -279,6 +279,8 @@ static inline uint32_t ntr_add_q(NtrCpu* c, uint32_t a, uint32_t b) { /* add, se
  * melonDS's own bus (DMA, an interpreted instruction) does not. */
 #define NTR_PORT_MEM_BASE 0x0B000000u
 #define NTR_PORT_MEM_SIZE 0x00400000u
+/* Its last bytes, kept for the clues seen (frontend clue_memory.hpp): not to be handed out. */
+#define NTR_PORT_MEM_KEEP 64u
 #define NTR_PORT_MEM_RAM_OFFSET 0x00400000u /* where it is in melonDS's main RAM array */
 static inline uint32_t ntr_rd32(NtrCpu* c, uint32_t a) {
     uint8_t* p = c->read_pages[a >> NTR_PAGE_SHIFT];

@@ -251,9 +251,14 @@ add_test(NAME touch_seq COMMAND test_touch_seq)
 add_executable(test_symbol_draw ${NTR_ENGINE_DIR}/tests/test_symbol_draw.cpp)
 target_include_directories(test_symbol_draw PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME symbol_draw COMMAND test_symbol_draw)
+
+# The clues seen, kept with the save they belong to (engine/frontend/src/clue_memory.hpp).
+add_executable(test_clue_memory ${NTR_ENGINE_DIR}/tests/test_clue_memory.cpp)
+target_include_directories(test_clue_memory PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
+add_test(NAME clue_memory COMMAND test_clue_memory)
 # The doors opened by a symbol, drawn for a player without a stylus (frontend/src/st_symbols.hpp).
 add_executable(test_st_symbols test_st_symbols.cpp)
-target_include_directories(test_st_symbols PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
+target_include_directories(test_st_symbols PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
 add_test(NAME st_symbols COMMAND test_st_symbols)
 
 add_executable(test_save_flow ${NTR_ENGINE_DIR}/tests/test_save_flow.cpp)

@@ -315,6 +315,8 @@ public:
     // nothing written, elsewhere.
     // From Host::on_frame.
     virtual bool poke32(uint32_t, uint32_t) { return false; }
+    // The cartridge's save memory as it is now (game thread; nullptr: none yet).
+    virtual const uint8_t* save_memory(size_t& size) const { return size = 0, nullptr; }
     // Engine A (the 3D one) shows on the top screen now (POWCNT1 bit 15), as the game last set it. Phantom Hourglass
     // moves it there when the map comes down to the touch screen. From Host::on_frame.
     virtual bool engine_a_on_top() const { return false; }

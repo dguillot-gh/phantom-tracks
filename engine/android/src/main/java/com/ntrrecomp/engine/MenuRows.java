@@ -14,8 +14,9 @@ import java.util.List;
 final class MenuRows {
     private MenuRows() { }
 
-    /** Auto Puzzle Solve, on or off by default (as engine/frontend/src/setting_defaults.hpp). */
-    static final boolean AUTO_PUZZLES_DEFAULT = false;
+    /** Auto Puzzle Solve: its choices and the default (as engine/frontend/src/setting_defaults.hpp). */
+    static final int PUZZLE_SOLVE_DEFAULT = 0;
+    static final String[] PUZZLE_SOLVE_NAMES = {"Off", "After the clues", "Right away"};
 
     // The tabs, in the order shown (L / R), as on PC. DEV only for a developer.
     static final String[] TABS = {"GAME", "DISPLAY", "GRAPHICS", "CONTROLS", "STATES", "TROPHIES", "DEV", "INFO"};
@@ -151,10 +152,10 @@ final class MenuRows {
         add("flute.duet", GAME, MAIN, "", "Auto Duet", TOGGLE,
                 "In a duet with a Lokomo, the Spirit Flute plays your part by itself. The flute's song drawer has "
                         + "the same switch.", false, ST, "");
-        add("puzzle.auto_solve", GAME, MAIN, "", "Auto Puzzle Solve", TOGGLE,
-                "With a controller, touch screen puzzles solve themselves, and A draws the symbol on a crested door once "
-                        + "the story lets you open it. On Oshus's sign you pick the number, and A draws it. Off: the pointer "
-                        + "comes up there, to do them by hand.", false, BOTH_GAMES, "");
+        add("puzzle.auto_solve", GAME, MAIN, "", "Auto Puzzle Solve", CHOICE,
+                "With a controller. After the clues: A draws a door's symbol once you have found every clue, and shows how "
+                        + "many you have until then. On Oshus's sign you pick the number. Right away: as soon as the story "
+                        + "allows it, the number too. Off: you draw, with the pointer or a finger.", false, BOTH_GAMES, "");
         add("zelda.move", GAME, MAIN, "PHANTOM ZELDA", "Phantom Zelda controls", CHOICE,
                 "The Zelda key (or a controller's LT) with the stick: Drawn path draws her path, Free move hands "
                         + "her the stick with a tap. In Drawn path a tap turns the view; held, it calls her. Direct swaps to her with "

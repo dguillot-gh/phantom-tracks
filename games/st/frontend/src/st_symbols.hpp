@@ -9,8 +9,11 @@
 // says when they may have it drawn (kOceanStory, kTowerStory).
 #pragma once
 
+#include <bit>
 #include <cstdint>
 
+#include "clue_memory.hpp"
+#include "setting_defaults.hpp"
 #include "symbol_draw.hpp"
 
 namespace st::symbols {
@@ -28,6 +31,30 @@ enum Kind : uint32_t { kKindEight = 5, kKindZ = 6 };
 // open, the way to the tablet that tells of the symbol.
 constexpr int kOceanStory = 0x4D, kTowerStory = 0x14B;
 
+// Their clues, noticed by the port (clue_memory.hpp): 0 to 5 the six statues around the Ocean Sanctuary's door, seen once Link
+// has stood by them (they have neither text nor flag); 6 the tablet on the Tower's floor.
+constexpr uint32_t kOceanClues = 0x3F, kTowerClues = 1u << 6;
+inline constexpr ntr::ClueText::Line kClueTexts[] = {{13, 43, 43, 6}};  // (tower)
+constexpr int kOceanScene = 50, kOceanRoom = 2;                         // f_water2
+struct Spot { float x, z; };
+inline constexpr Spot kStatues[6] = {{-24.5f, -1.5f}, {-12.5f, -15.5f}, {-12.5f, 13.5f}, {10.5f, -15.5f}, {24.5f, -1.5f}, {10.5f, 13.5f}};
+constexpr float kNear = 5;
+template <class Peek32>
+uint32_t statues_near(const Peek32& peek, int scene, int room) {
+    if (scene != kOceanScene || room != kOceanRoom) return 0;
+    const auto ram = [](uint32_t a) { return a >= 0x02000000u && a < 0x02400000u && (a & 3) == 0; };
+    const uint32_t players = peek(0x027E0CE0u), link = ram(players) ? peek(players + 0x40) : 0;
+    const uint32_t at = ram(link) ? peek(link + 0x32C) : 0;  // (fixed point, 12 bits: x, y, z)
+    if (!ram(at)) return 0;
+    const float x = float(int32_t(peek(at))) / 4096, z = float(int32_t(peek(at + 8))) / 4096;
+    uint32_t bits = 0;
+    for (int i = 0; i < 6; i++) {
+        const float dx = x - kStatues[i].x, dz = z - kStatues[i].z;
+        if (dx * dx + dz * dz < kNear * kNear) bits |= 1u << i;
+    }
+    return bits;
+}
+
 constexpr uint32_t kMapObjects = 0x027E0CE8u;  // gpMapObjManager: +0 the table, +4 its end
 constexpr uint32_t kStoryFlags = 0x027E09B8u;  // -> +0x14: u32[32]
 constexpr uint32_t kDoorClass = 0x02121794u, kTakesPen = 3;
@@ -35,8 +62,14 @@ constexpr ntr::SymbolPlace kPlace{128, 100, 80};
 
 // The door taking the pen now, its options empty if the player draws it by hand.
 template <class Peek32>
-ntr::SymbolPage page(const Peek32& peek) {
+ntr::SymbolPage page(const Peek32& peek, ntr::PuzzleSolve mode, uint32_t clues) {
     ntr::SymbolPage p;
+    // (a symbol the story allows: offered, or how many of its clues were found)
+    const auto offer = [&](const ntr::Symbol& s, uint32_t all) {
+        const int found = std::popcount(clues & all), total = std::popcount(all);
+        if (mode == ntr::PuzzleSolve::Now || found == total) p.options[p.count++] = &s;
+        else if (mode == ntr::PuzzleSolve::Clues) p.found = found, p.total = total;
+    };
     const auto ram = [](uint32_t a) { return a >= 0x02000000u && a < 0x02400000u && (a & 3) == 0; };
     const auto story = [&](int flag) {
         const uint32_t at = peek(kStoryFlags);
@@ -51,8 +84,8 @@ ntr::SymbolPage page(const Peek32& peek) {
         if (!ram(obj) || peek(obj) != kDoorClass || peek(obj + 0x50) != kTakesPen) continue;
         const uint32_t kind = peek(obj + 0x4C);
         p.open = true, p.id = obj, p.place = kPlace;
-        if (kind == kKindZ && story(kTowerStory)) p.options[p.count++] = &kZ;
-        if (kind == kKindEight && story(kOceanStory)) p.options[p.count++] = &kEight;
+        if (kind == kKindZ && story(kTowerStory)) offer(kZ, kTowerClues);
+        if (kind == kKindEight && story(kOceanStory)) offer(kEight, kOceanClues);
         break;
     }
     return p;

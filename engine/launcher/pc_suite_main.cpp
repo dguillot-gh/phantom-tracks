@@ -929,14 +929,15 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
                         {}, Kind::Toggle, int(Category::Game), "Hold A to play a hooked fish (PH)", "fishing_assist"});
         opts.push_back({"Auto hourglass", {"Off", "On"}, is_on(get("auto_hourglass", "0")) ? 1 : 0,
                         {}, Kind::Toggle, int(Category::Game), "Draws the Phantom Sphere's hourglass (PH)", "auto_hourglass"});
-        opts.push_back({"Auto Puzzle Solve", {"Off", "On"}, is_on(get("auto_puzzles", ntr::kAutoPuzzlesDefault ? "1" : "0")) ? 1 : 0,
-                        {}, Kind::Toggle, int(Category::Game), "Touch puzzles solve themselves; off: the pointer", "auto_puzzles"});
         opts.push_back({"Gongoron on buttons", {"Off", "On"}, is_on(get("goron_direct", "0")) ? 1 : 0,
                         {}, Kind::Toggle, int(Category::Game), "LT (R key) swaps with him, B rolls at an enemy (PH)", "goron_direct"});
         opts.push_back({"Rumble", {"Off", "On"}, is_on(get("rumble", "0")) ? 1 : 0,
                         {}, Kind::Toggle, int(Category::Game), "Controller rumble feedback (PH)", "rumble"});
     }
     // (both games: the same rows; Phantom Hourglass's prompt on its USA release only)
+    opts.push_back({"Auto Puzzle Solve", {ntr::kPuzzleSolveNames[0], ntr::kPuzzleSolveNames[1], ntr::kPuzzleSolveNames[2]},
+                    std::clamp(std::atoi(get("puzzle_solve", std::to_string(ntr::kPuzzleSolveDefault)).c_str()), 0, 2),
+                    {}, Kind::Stepper, int(Category::Game), "A solves touch puzzles; off: you draw with the pointer", "puzzle_solve"});
     opts.push_back({"Adventure menu", {"Off", "On"}, is_on(get("adventure_menu", "1")) ? 1 : 0,
                     {}, Kind::Toggle, int(Category::Game), "Start opens one menu with tabs (USA)", "adventure_menu"});
     opts.push_back({"Free camera", {"Off", "On"}, is_on(get("free_cam", "0")) ? 1 : 0, {}, Kind::Toggle,
@@ -1005,7 +1006,7 @@ std::vector<std::pair<std::string, std::string>> defaults_for_category(int categ
                 defs.push_back({"sea_cam_invert", "0"});
                 defs.push_back({"fishing_assist", "0"});
                 defs.push_back({"auto_hourglass", "0"});
-                defs.push_back({"auto_puzzles", ntr::kAutoPuzzlesDefault ? "1" : "0"});
+                defs.push_back({"puzzle_solve", std::to_string(ntr::kPuzzleSolveDefault)});
                 defs.push_back({"goron_direct", "0"});
                 defs.push_back({"rumble", "0"});
             }

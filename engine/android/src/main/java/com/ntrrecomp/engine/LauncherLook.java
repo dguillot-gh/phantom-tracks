@@ -1094,8 +1094,13 @@ final class LauncherLook {
                 });
             }
             // (both games: the same rows, as on the PC's launcher)
-            toggleRow(rows, "Auto Puzzle Solve", sp.getBoolean("auto_puzzles", MenuRows.AUTO_PUZZLES_DEFAULT), accent, v -> {
-                ScopedPrefs.putBoolean(a, registry, settingsScope, "auto_puzzles", v);
+            final String[] puzzles = MenuRows.PUZZLE_SOLVE_NAMES;
+            final int puzzle = ScopedPrefs.getPuzzleSolve(sp);
+            stepperRow(rows, "Auto Puzzle Solve", puzzles[puzzle], accent, () -> {
+                ScopedPrefs.putInt(a, registry, settingsScope, "puzzle_solve", (puzzle + puzzles.length - 1) % puzzles.length);
+                host.onRefresh();
+            }, () -> {
+                ScopedPrefs.putInt(a, registry, settingsScope, "puzzle_solve", (puzzle + 1) % puzzles.length);
                 host.onRefresh();
             });
             toggleRow(rows, "Adventure menu", sp.getBoolean("adventure_menu", true), accent, v -> {

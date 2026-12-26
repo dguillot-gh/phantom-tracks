@@ -142,6 +142,7 @@
 #include "ui_text.hpp"
 #include "tr.hpp"
 #include "choice_select.hpp"
+#include "clue_memory.hpp"
 #include "scene_change.hpp"
 #include "scene_skip.hpp"
 #include "menu_chord.hpp"
@@ -420,7 +421,7 @@ struct Settings {
     bool pad_play = true;  // Button actions: the D-pad controls on the field, the pointer elsewhere (st_actions.hpp)
     int train = 7;         // the train's controls (st_train.hpp), bits: 1 on, 2 the reverse detent, 4 queued switches
     bool auto_duet = false;  // the Spirit Flute plays the player's part of a Lokomo duet (st_hooks.hpp)
-    bool auto_puzzles = ntr::kAutoPuzzlesDefault;  // Auto Puzzle Solve: symbol doors drawn for the player (st_symbols.hpp)
+    int puzzle_solve = ntr::kPuzzleSolveDefault;  // Auto Puzzle Solve: symbol doors drawn for the player (st_symbols.hpp)
     bool auto_blow = true;   // holding the flute's pipes blows by itself (st_hooks.hpp): no microphone needed
     int zelda_move = 0;      // Phantom Zelda (st_zelda.hpp): 0 Drawn path (the DS's), 1 Free move, 2 Direct (phantom_control.hpp)
     ntr::ButtonMap buttons = ntr::default_button_map();  // the pad editor's map (button_map.hpp)
@@ -527,7 +528,7 @@ Settings load_settings(const fs::path& p) {
         else if (k == "pad_play") s.pad_play = v == "1";
         else if (k == "train_controls") s.train = (s.train & ~1) | (v == "1" ? 1 : 0);
         else if (k == "auto_duet") s.auto_duet = v == "1";
-        else if (k == "auto_puzzles") s.auto_puzzles = v == "1";
+        else if (k == "puzzle_solve") s.puzzle_solve = std::clamp(std::atoi(v.c_str()), 0, 2);
         else if (k == "auto_blow") s.auto_blow = v == "1";
         else if (k == "zelda_move") s.zelda_move = std::clamp(std::atoi(v.c_str()), 0, 2);
         else if (k == "reverse_detent") s.train = (s.train & ~2) | (v == "1" ? 2 : 0);
@@ -632,7 +633,7 @@ void save_settings(const fs::path& p, const Settings& s) {
     f << "pad_play=" << (s.pad_play ? 1 : 0) << "\n";
     f << "train_controls=" << (s.train & 1) << "\n";
     f << "auto_duet=" << (s.auto_duet ? 1 : 0) << "\n";
-    f << "auto_puzzles=" << (s.auto_puzzles ? 1 : 0) << "\n";
+    f << "puzzle_solve=" << s.puzzle_solve << "\n";
     f << "auto_blow=" << (s.auto_blow ? 1 : 0) << "\n";
     f << "zelda_move=" << s.zelda_move << "\n";
     f << "reverse_detent=" << ((s.train >> 1) & 1) << "\n";
@@ -906,7 +907,7 @@ struct Shared {
     std::atomic<bool> action_prompt{false};  // Settings::action_prompt (st_prompt.hpp)
     std::atomic<int> prompt_style{0};         // Settings::prompt_style
     std::atomic<bool> adventure_menu{false};  // Settings::adventure_menu (st_showcase.hpp)
-    std::atomic<bool> auto_puzzles{ntr::kAutoPuzzlesDefault};  // Settings::auto_puzzles (st_symbols.hpp)
+    std::atomic<int> puzzle_solve{ntr::kPuzzleSolveDefault};  // Settings::puzzle_solve (st_symbols.hpp)
     std::atomic<bool> stylus_used{false};  // a finger or the mouse was used last, no button (last_input.hpp)
     std::atomic<bool> adventure_usable{false};  // ...and it can open: the USA release, and something to draw it with
     std::atomic<uint32_t> pad_dpad{0};          // the directions held on a controller's D-pad alone (not the stick, the keys)
@@ -1016,6 +1017,7 @@ struct Shared {
     // of text shown over the game for a moment ("Saved to slot 3"); a count of changes to the slots' files.
     std::atomic<int> state_save{0}, state_load{0};
     fs::path state_dir;
+    fs::path clue_file;  // the clues seen, by save (clue_memory.hpp; empty: not kept)
     // Dev states (developer: dev_states.hpp): the folder, a quick save (1) or the newest one back (2) asked for by the
     // menu or a test script, and how many are kept (for the menu).
     fs::path dev_state_dir;
@@ -1171,6 +1173,7 @@ public:
         // Input for the next frame: the player's, plus any script steps active then.
         // (A scripted run takes only the script's input, so it does the same thing whatever happens in the window.)
         const bool live = script_.empty();
+        follow_clues();
         uint32_t held = live ? s_.held.load() : 0;
         uint32_t held_buttons = live ? s_.held_buttons.load() : 0;  // (the menu selector's: menu_select.hpp)
         uint32_t pressed = s_.pressed.exchange(0);
@@ -1289,18 +1292,20 @@ public:
         const bool symbol_was = symbol_page_;
         {
             const ntr::SymbolPage page = s_.europe ? ntr::SymbolPage{}
-                                                   : st::symbols::page([this](uint32_t a) { return rt_->peek32(a); });
+                                                   : st::symbols::page([this](uint32_t a) { return rt_->peek32(a); },
+                                                                       ntr::puzzle_solve(s_.puzzle_solve.load()), clues_seen());
             if (!live && (touching || held)) symbol_hand_ = touching;
             const bool hand = touching || pointer_.shown() || (live ? s_.stylus_used.load() : symbol_hand_);
             const bool go = ((pressed | (held & ~symbol_keys_)) & ntr::KeyA) != 0;  // (the phone's controller: held only)
             symbol_keys_ = held;
             const bool drew = symbol_.drawing;
-            symbol_ = symbol_draw_.step(page, ntr::puzzles_automatic(s_.auto_puzzles.load(), hand) && !seq_busy, go, 0);
+            symbol_ = symbol_draw_.step(page, ntr::puzzles_automatic(ntr::puzzle_solve(s_.puzzle_solve.load()), hand) && !seq_busy, go, 0);
             if (page.open != symbol_was || symbol_.drawing != drew)
                 std::fprintf(stderr, "symbol door: %s, %s (frame %llu)\n", page.open ? "takes the pen" : "not now",
                              symbol_.drawing ? "drawing" : symbol_.offered ? "offered" : "by hand", (unsigned long long)f);
             symbol_page_ = page.open;
             if (symbol_.drawing || symbol_.offered) held &= ~ntr::KeyA, pressed &= ~ntr::KeyA;
+            note_clues(page);
         }
         // (B or the map key went down: the log's line, below)
         const bool screen_b = (pressed & ntr::KeyB) != 0, screen_map = (pressed & ntr::KeyDown) && (held & ntr::KeySelect);
@@ -2768,8 +2773,48 @@ public:
         else save_flow_.request();
     }
 
+    // The clues of the puzzles (clue_memory.hpp), once a frame before anything asks for them: what was seen since the last, and
+    // the save slot they belong to. USA addresses.
+    void follow_clues() {
+        const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
+        const auto poke = [this](uint32_t a, uint32_t v) { rt_->poke32(a, v); };
+        uint32_t seen = ntr::ClueText::take();
+        ntr::ClueKeeper::In in;
+        in.saved = clue_save_.exchange(false);
+        if (s_.europe) return;
+        in.title = st::game_mode_title(peek) || st::game_mode_file_select(peek);
+        in.playing = !in.title && st::warp::current_course() >= 0;
+        constexpr uint32_t kSaveSlot = 0x020B648Cu;  // (gSaveManager +0x204, its upper half: which of the two files is played)
+        constexpr size_t kSlotStep = 0x7A700, kSlotSize = 0x2700;
+        const size_t slot = peek(kSaveSlot) >> 16;
+        size_t size = 0;
+        const uint8_t* save = rt_->save_memory(size);
+        if (save && slot < 2 && slot * kSlotStep + kSlotSize <= size) in.slot = save + slot * kSlotStep, in.slot_size = kSlotSize;
+        if (!clues_read_) {
+            clues_read_ = true;
+            ntr::ClueText::watch(st::symbols::kClueTexts, std::size(st::symbols::kClueTexts));
+            std::ifstream f(s_.clue_file, std::ios::binary);
+            clues_.book.read(std::string(std::istreambuf_iterator<char>(f), {}));
+        }
+        const uint32_t was = clues_seen();
+        const bool changed = clues_.step(in, peek, poke);
+        if (in.playing) seen |= st::symbols::statues_near(peek, st::warp::current_course(), st::warp::current_room());
+        if (in.playing && (seen & ~clues_seen())) ntr::ClueMemory::set(poke, clues_seen() | seen);
+        if (clues_seen() != was) std::fprintf(stderr, "clues: %08x (frame %llu)\n", unsigned(clues_seen()), (unsigned long long)frames_);
+        if (changed && !s_.clue_file.empty() && !s_.sandboxed.load()) {
+            const std::string text = clues_.book.text();
+            if (!write_file_atomic(s_.clue_file, std::vector<uint8_t>(text.begin(), text.end())))
+                std::fprintf(stderr, "clues: cannot write %s\n", s_.clue_file.string().c_str());
+        }
+    }
+    uint32_t clues_seen() const { return ntr::ClueMemory::get([this](uint32_t a) { return rt_->peek32(a); }); }
+    void note_clues(const ntr::SymbolPage& page) {
+        clue_note_ = clue_note_up_.step(page.open, page.id, page.found, page.total) ? ntr::clue_note(page.found, page.total) : std::string();
+    }
+
     void on_save(const uint8_t* data, size_t size) override {
         save_observed_.store(true);
+        clue_save_.store(true);
         {
             std::lock_guard<std::mutex> lock(s_.save_mutex);
             s_.save.assign(data, data + size);
@@ -2845,6 +2890,7 @@ public:
             st::hd_text_reset(), st::dialogue::reset(), st::prompt::camera().reset(), door_.reset();
             prompt_chooser_.reset(), prompt_ = {};
             shop_sel_.reset(), shop_reset(), menu_sel_.reset(), menu_yield_.reset();
+            clues_.on_state_loaded(), clue_note_up_.reset(), clue_note_.clear();
             symbol_draw_.reset(), symbol_ = {}, stamp_page_ = symbol_hand_ = false, pointer_.put_away();
             direct_reset(), zelda_.reset(), zelda_out_ = {}, zelda_here_ = false;
             // (the train's controls start afresh, as the ship's: no gear, switch, shot or aim from before the load)
@@ -3039,6 +3085,7 @@ private:
         if (symbol_.offered) ntr::draw_guide(*gl_, bottom, ui, ntr::symbol_guide(symbol_, named(keys.act, "A"), {}));
         else if (symbol_page_ && s_.pointer_shown.load())
             ntr::draw_guide(*gl_, bottom, ui, "D-pad / stick: pen   " + named(keys.act, "A") + " (hold): draw");
+        if (!clue_note_.empty()) ntr::draw_guide(*gl_, bottom, ui, clue_note_, true);
     }
     // draw_pointer's marks on the picture. False: none, so the action prompt may show.
     bool draw_marks(const ntr::Rect& bottom, int extra, const ntr::HintKeys& keys, const ntr::HudMove* moves, int count) {
@@ -4012,7 +4059,7 @@ private:
             ms.item_hold = view.item_hold;
             ms.quick_cycle = view.quick_cycle;
             ms.auto_duet = view.auto_duet;
-            ms.auto_puzzles = view.auto_puzzles;
+            ms.puzzle_solve = view.puzzle_solve;
             ms.auto_blow = view.auto_blow;
             ms.flute_song = s_.menu_flute_song;
             ms.rom_patched = s_.rom_patched;
@@ -4232,6 +4279,11 @@ private:
     ntr::VehicleRaw vraw_;  // the vehicle controls' input this frame (on_frame)
     bool rub_prompt_ = false;  // the game wants the stylus rubbed (st::rub_asked)
     uint32_t rub_keys_ = 0;    // A and B as held last frame, for it
+    ntr::ClueKeeper clues_;                // the puzzles' clues seen, for this save (clue_memory.hpp)
+    ntr::ClueNote clue_note_up_;
+    std::string clue_note_;                // "2 of 5 clues found", while it shows
+    std::atomic<bool> clue_save_{false};   // the game wrote to its save
+    bool clues_read_ = false;
     ntr::SymbolDrawer symbol_draw_;  // Auto Puzzle Solve: symbol doors drawn for the player (st_symbols.hpp)
     ntr::SymbolDrawer::Out symbol_;
     bool symbol_page_ = false;       // such a door takes the pen now
@@ -5783,6 +5835,7 @@ int main(int argc, char** argv) {
     if (std::error_code ec; fs::exists(data_dir / "pad-debug.txt", ec)) st::set_pad_debug(true);  // (testing)
     shared.shot_dir = data_dir / "screenshots";
     shared.state_dir = data_dir / "states";
+    if (!read_only_save) shared.clue_file = fs::path(save_path).replace_extension(".clues");
     shared.dev_state_dir = ntr::dev::dev_states_dir(data_dir);
     shared.dev_states = int(ntr::dev::list_dev_states(shared.dev_state_dir).size());
     // Developer: the Dev rows on the menu (--dev, or dev=1), and a state to start from.
@@ -6046,7 +6099,7 @@ int main(int argc, char** argv) {
         ms.pad_play = settings.pad_play;
         ms.train = settings.train;
         ms.auto_duet = settings.auto_duet;
-        ms.auto_puzzles = settings.auto_puzzles;
+        ms.puzzle_solve = settings.puzzle_solve;
         ms.auto_blow = settings.auto_blow;
         ms.zelda_move = settings.zelda_move;
         ms.zelda_ok = zelda_ok;
@@ -6137,7 +6190,7 @@ int main(int argc, char** argv) {
         if (settings.auto_duet != ms.auto_duet) ntr::pad::flute_auto_duet.store(ms.auto_duet);
 #endif
         settings.auto_duet = ms.auto_duet;
-        settings.auto_puzzles = ms.auto_puzzles;
+        settings.puzzle_solve = ms.puzzle_solve;
 #ifndef __ANDROID__
         if (settings.auto_blow != ms.auto_blow) ntr::pad::flute_auto_blow.store(ms.auto_blow);
 #endif
@@ -7130,7 +7183,7 @@ int main(int argc, char** argv) {
         shared.train = settings.train;
         shared.action_prompt = settings.action_prompt;
         shared.adventure_menu = settings.adventure_menu;
-        shared.auto_puzzles = settings.auto_puzzles;
+        shared.puzzle_solve = settings.puzzle_solve;
         shared.stylus_used = last_input.stylus();
         shared.europe = is_europe;
         shared.prompt_style = settings.prompt_style;
@@ -7359,8 +7412,8 @@ int main(int argc, char** argv) {
         if (const int want = ntr::pad::start_hold.exchange(-1); want >= 0) settings.start_hold = want != 0, changed = true;
         if (const int want = ntr::pad::adventure_menu.exchange(-1); want >= 0 && (want != 0) != settings.adventure_menu)
             settings.adventure_menu = want != 0, changed = true;
-        if (const int want = ntr::pad::auto_puzzles.exchange(-1); want >= 0 && (want != 0) != settings.auto_puzzles)
-            settings.auto_puzzles = want != 0, changed = true;
+        if (const int want = ntr::pad::puzzle_solve.exchange(-1); want >= 0 && want != settings.puzzle_solve)
+            settings.puzzle_solve = std::clamp(want, 0, 2), changed = true;
         if (const int want = ntr::pad::clock_hour.exchange(-3); want >= -1 && want <= 23) settings.clock = want, changed = true;
         if (const int want = ntr::pad::free_cam.exchange(-1); want >= 0 && (want != 0) != settings.free_cam)
             settings.free_cam = want != 0, changed = true;

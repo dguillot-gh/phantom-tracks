@@ -66,6 +66,7 @@ struct SymbolPage {
     uint32_t id = 0;                 // which page (never 0 while open): the tries counted are this one's
     const Symbol* options[kMax] = {};  // what the player may have drawn on it: a number's ten digits, a door's symbol
     int count = 0;                   // ...none: they draw it by hand
+    int found = 0, total = 0;        // ...because clues are missing: how many of them they have seen (total 0: not that)
     int first = 0;                   // the one shown first
     bool judged_once = true;         // a drawing not taken counts as a try (a sign that says nothing does not)
     TouchPoint clear;                // tapped first, to wipe what is on the page (on: there is such a button)

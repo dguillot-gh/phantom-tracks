@@ -1130,9 +1130,9 @@ final class GameMenu {
                         NativeInput.nativeSetSailingCalls(on);
                     });
             if (!freeSea) callsRow.disable("Always on without Free sailing.");
-            toggleRow(list, "puzzle.auto_solve", null, prefs.getBoolean("auto_puzzles", MenuRows.AUTO_PUZZLES_DEFAULT), on -> {
-                prefs.edit().putBoolean("auto_puzzles", on).apply();
-                NativeInput.nativeSetAutoPuzzles(on);
+            choiceRow(list, "puzzle.auto_solve", null, MenuRows.PUZZLE_SOLVE_NAMES, ScopedPrefs.getPuzzleSolve(prefs), null, i -> {
+                prefs.edit().putInt("puzzle_solve", i).apply();
+                NativeInput.nativeSetPuzzleSolve(i);
             });
         }
         if (st) {
@@ -1160,9 +1160,9 @@ final class GameMenu {
                         + "take it out first.");
             toggleRow(list, "flute.blow", null, pad.autoBlow(), pad::setAutoBlow);
             toggleRow(list, "flute.duet", null, pad.autoDuet(), pad::setAutoDuet);
-            final Item puzzles = toggleRow(list, "puzzle.auto_solve", null, prefs.getBoolean("auto_puzzles", MenuRows.AUTO_PUZZLES_DEFAULT), on -> {
-                prefs.edit().putBoolean("auto_puzzles", on).apply();
-                NativeInput.nativeSetAutoPuzzles(on);
+            final Item puzzles = choiceRow(list, "puzzle.auto_solve", null, MenuRows.PUZZLE_SOLVE_NAMES, ScopedPrefs.getPuzzleSolve(prefs), null, i -> {
+                prefs.edit().putInt("puzzle_solve", i).apply();
+                NativeInput.nativeSetPuzzleSolve(i);
             });
             if (eur) puzzles.disable("USA release only.");
             // Phantom Zelda (st_zelda.hpp; the ZELDA button on the touch screen): the USA release's only

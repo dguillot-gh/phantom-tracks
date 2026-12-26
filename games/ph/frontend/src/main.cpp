@@ -141,6 +141,7 @@
 #include "ui_text.hpp"
 #include "tr.hpp"
 #include "choice_select.hpp"
+#include "clue_memory.hpp"
 #include "scene_change.hpp"
 #include "scene_skip.hpp"
 #include "menu_chord.hpp"
@@ -452,7 +453,7 @@ struct Settings {
     bool sea_cam_invert = false;  // PH enhancement: invert sea camera rotation
     bool fishing_assist = false;  // A held plays the hooked fish (ph_minigames.hpp)
     bool auto_hourglass = false;  // the Phantom Sphere's drawing, by itself (ph_sphere.hpp)
-    bool auto_puzzles = ntr::kAutoPuzzlesDefault;  // Auto Puzzle Solve (setting_defaults.hpp)
+    int puzzle_solve = ntr::kPuzzleSolveDefault;  // Auto Puzzle Solve (setting_defaults.hpp)
     bool goron_direct = false;    // Gongoron on buttons: LT or R swaps, B rolls at an enemy (gongoron_ph.hpp)
     bool free_sailing = true;     // PH enhancement: free sailing (ph_sailing.hpp; USA only)
     bool sailing_calls = false;   // Linebeck's sailing calls with it on (ph_sea_calls.hpp)
@@ -572,7 +573,7 @@ Settings load_settings(const fs::path& p) {
         else if (k == "sea_cam_invert") s.sea_cam_invert = v == "1";
         else if (k == "fishing_assist") s.fishing_assist = v == "1";
         else if (k == "auto_hourglass") s.auto_hourglass = v == "1";
-        else if (k == "auto_puzzles") s.auto_puzzles = v == "1";
+        else if (k == "puzzle_solve") s.puzzle_solve = std::clamp(std::atoi(v.c_str()), 0, 2);
         else if (k == "goron_direct") s.goron_direct = v == "1";
         else if (k == "free_sailing") s.free_sailing = v != "0";
         else if (k == "sailing_calls") s.sailing_calls = v == "1";
@@ -672,7 +673,7 @@ void save_settings(const fs::path& p, const Settings& s) {
     f << "sea_cam_invert=" << (s.sea_cam_invert ? 1 : 0) << "\n";
     f << "fishing_assist=" << (s.fishing_assist ? 1 : 0) << "\n";
     f << "auto_hourglass=" << (s.auto_hourglass ? 1 : 0) << "\n";
-    f << "auto_puzzles=" << (s.auto_puzzles ? 1 : 0) << "\n";
+    f << "puzzle_solve=" << s.puzzle_solve << "\n";
     f << "goron_direct=" << (s.goron_direct ? 1 : 0) << "\n";
     f << "free_sailing=" << (s.free_sailing ? 1 : 0) << "\n";
     f << "sailing_calls=" << (s.sailing_calls ? 1 : 0) << "\n";
@@ -907,7 +908,7 @@ struct Shared {
     std::atomic<bool> sea_cam_invert{false};      // Settings::sea_cam_invert (ph_boat.hpp)
     std::atomic<bool> fishing_assist{false};      // Settings::fishing_assist (ph_minigames.hpp)
     std::atomic<bool> auto_hourglass{false};      // Settings::auto_hourglass (ph_sphere.hpp)
-    std::atomic<bool> auto_puzzles{ntr::kAutoPuzzlesDefault};  // Settings::auto_puzzles (setting_defaults.hpp)
+    std::atomic<int> puzzle_solve{ntr::kPuzzleSolveDefault};  // Settings::puzzle_solve (setting_defaults.hpp)
     std::atomic<bool> sphere_key{false}, sphere_lt{false};  // ... its key (R) is down; the controller's LT is no DS button
     std::atomic<bool> goron_direct{false};        // Settings::goron_direct (gongoron_ph.hpp)
     std::atomic<bool> goron_key{false}, goron_lt{true};  // R on the keyboard is held; LT is no DS button
@@ -1036,6 +1037,7 @@ struct Shared {
     // of text shown over the game for a moment ("Saved to slot 3"); a count of changes to the slots' files.
     std::atomic<int> state_save{0}, state_load{0};
     fs::path state_dir;
+    fs::path clue_file;  // the clues seen, by save (clue_memory.hpp; empty: not kept)
     // Dev states (developer: dev_states.hpp): the folder, a quick save (1) or the newest one back (2) asked for by the
     // menu or a test script, and how many are kept (for the menu).
     fs::path dev_state_dir;
@@ -1194,6 +1196,7 @@ public:
         // Input for the next frame: the player's, plus any script steps active then.
         // (A scripted run takes only the script's input, so it does the same thing whatever happens in the window.)
         const bool live = script_.empty();
+        follow_clues();
         uint32_t held = live ? s_.held.load() : 0;
         uint32_t held_buttons = live ? s_.held_buttons.load() : 0;  // (the menu selector's: menu_select.hpp)
         uint32_t pressed = s_.pressed.exchange(0);
@@ -1275,13 +1278,13 @@ public:
             // (a scripted run: its last touch or button)
             if (!live && (touching || held)) script_stylus_ = touching;
             const bool hand = touching || (live ? s_.stylus_used.load() : script_stylus_);
-            const bool allowed = ntr::puzzles_automatic(s_.auto_puzzles.load(), hand);
+            const bool allowed = ntr::puzzles_automatic(ntr::puzzle_solve(s_.puzzle_solve.load()), hand);
             const ntr::TouchPoint t = seq_busy ? ntr::TouchPoint{} : chart_rub_.step(chart, !allowed);
             if (chart.rubbing != chart_rub_on_)
                 std::fprintf(stderr, "chart: %s (mark at %d,%d, frame %llu)\n",
                              chart.rubbing ? "to be rubbed" : "rubbed, or away", chart.x, chart.y, (unsigned long long)f);
             chart_rub_on_ = chart.rubbing, chart_rubbing = chart.rubbing && allowed;
-            chart_by_hand = chart.rubbing && !s_.auto_puzzles.load(), puzzle_hand = hand;
+            chart_by_hand = chart.rubbing && ntr::puzzle_solve(s_.puzzle_solve.load()) == ntr::PuzzleSolve::Off, puzzle_hand = hand;
             if (t.on) touching = true, tx = t.x, ty = t.y;
         }
         // Astrid's torch map: the three torches marked for the player (ph_torch_map.hpp), or, with the setting off, by the
@@ -1292,7 +1295,7 @@ public:
                                                               [this](uint32_t a) { return rt_->peek32(a); });
             if (!live && (touching || held)) script_stylus_ = touching;
             const bool hand = touching || (live ? s_.stylus_used.load() : script_stylus_);
-            const bool allowed = ntr::puzzles_automatic(s_.auto_puzzles.load(), hand) && !seq_busy;
+            const bool allowed = ntr::puzzles_automatic(ntr::puzzle_solve(s_.puzzle_solve.load()), hand) && !seq_busy;
             const ntr::TouchPoint t = torch_run_.step(map, allowed);
             if (map.open != torch_map_on_ || map.taken != torch_taken_) {
                 int right = 0;
@@ -1645,7 +1648,8 @@ public:
         {
             const ntr::SymbolPage page = ph::symbols::page(
                 draw_spot, draw_object, [this](uint32_t a) { return rt_->peek32(a); },
-                [this](int flag) { return ph::adventure::read([this](uint32_t a) { return rt_->peek32(a); }).adventure_flag(flag); });
+                [this](int flag) { return ph::adventure::read([this](uint32_t a) { return rt_->peek32(a); }).adventure_flag(flag); },
+                ntr::puzzle_solve(s_.puzzle_solve.load()), clues_seen());
             if (!live && (touching || held)) script_stylus_ = touching;
             const bool hand = touching || pointer_.shown() || (live ? s_.stylus_used.load() : script_stylus_);
             constexpr uint32_t kKeys = ntr::KeyA | ntr::KeyLeft | ntr::KeyRight | ntr::KeyUp | ntr::KeyDown;
@@ -1654,10 +1658,11 @@ public:
             symbol_keys_ = held;
             const bool was = symbol_.drawing;
             const char* name = symbol_.offered ? symbol_.offered->name : "";
-            symbol_ = symbol_draw_.step(page, ntr::puzzles_automatic(s_.auto_puzzles.load(), hand) && !seq_busy, go, dir);
+            symbol_ = symbol_draw_.step(page, ntr::puzzles_automatic(ntr::puzzle_solve(s_.puzzle_solve.load()), hand) && !seq_busy, go, dir);
             if (symbol_.drawing != was)
                 std::fprintf(stderr, "symbol: %s %s (frame %llu)\n", was ? "drawn" : "drawing", name, (unsigned long long)f);
             if (symbol_.drawing || symbol_.offered) held &= ~kKeys, pressed &= ~kKeys;
+            note_clues(page);
         }
         // A picture on a wall, or the slate (ph_assist.hpp, WallPicture): B taps its back arrow, the map key its Map button.
         {
@@ -2902,8 +2907,49 @@ public:
         else save_flow_.request();
     }
 
+    // The clues of the puzzles (clue_memory.hpp), once a frame before anything asks for them: what was seen since the last, and
+    // the save slot they belong to. USA addresses.
+    void follow_clues() {
+        const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
+        const auto poke = [this](uint32_t a, uint32_t v) { rt_->poke32(a, v); };
+        uint32_t seen = ntr::ClueText::take();
+        ntr::ClueKeeper::In in;
+        in.saved = clue_save_.exchange(false);
+        if (s_.europe) return;
+        const uint32_t mode = peek(ph::assist::kGameMode);
+        const char* course = ph::warp::course_name(ph::warp::current_course());
+        in.title = ph::assist::main_menu(mode, course && std::strcmp(course, "demo_title") == 0);
+        in.playing = mode == 2 && !in.title;
+        constexpr uint32_t kSaveSlot = 0x027E0D68u;  // (its upper half: which of the two files is being played)
+        constexpr size_t kSlotStep = 0x3F500, kSlotSize = 0x2800;
+        const size_t slot = peek(kSaveSlot) >> 16;
+        size_t size = 0;
+        const uint8_t* save = rt_->save_memory(size);
+        if (save && slot < 2 && slot * kSlotStep + kSlotSize <= size) in.slot = save + slot * kSlotStep, in.slot_size = kSlotSize;
+        if (!clues_read_) {
+            clues_read_ = true;
+            ntr::ClueText::watch(ph::symbols::kClueTexts, std::size(ph::symbols::kClueTexts));
+            std::ifstream f(s_.clue_file, std::ios::binary);
+            clues_.book.read(std::string(std::istreambuf_iterator<char>(f), {}));
+        }
+        const uint32_t was = clues_seen();
+        const bool changed = clues_.step(in, peek, poke);
+        if (in.playing && (seen & ~clues_seen())) ntr::ClueMemory::set(poke, clues_seen() | seen);
+        if (clues_seen() != was) std::fprintf(stderr, "clues: %08x (frame %llu)\n", unsigned(clues_seen()), (unsigned long long)frames_);
+        if (changed && !s_.clue_file.empty() && !s_.sandboxed.load()) {
+            const std::string text = clues_.book.text();
+            if (!write_file_atomic(s_.clue_file, std::vector<uint8_t>(text.begin(), text.end())))
+                std::fprintf(stderr, "clues: cannot write %s\n", s_.clue_file.string().c_str());
+        }
+    }
+    uint32_t clues_seen() const { return ntr::ClueMemory::get([this](uint32_t a) { return rt_->peek32(a); }); }
+    void note_clues(const ntr::SymbolPage& page) {
+        clue_note_ = clue_note_up_.step(page.open, page.id, page.found, page.total) ? ntr::clue_note(page.found, page.total) : std::string();
+    }
+
     void on_save(const uint8_t* data, size_t size) override {
         save_observed_.store(true);
+        clue_save_.store(true);
         {
             std::lock_guard<std::mutex> lock(s_.save_mutex);
             s_.save.assign(data, data + size);
@@ -2980,6 +3026,7 @@ public:
         if (ok) {  // (the ship's controls start afresh: no tap, lever ask or view touch from before the load)
             boat_.reset(), again_.cancel(), cannon_aim_.reset(), vehicle_.reset(), seq_.cancel(), travel_.cancel(), crane_.reset();
             sphere_.reset();
+            clues_.on_state_loaded(), clue_note_up_.reset(), clue_note_.clear();
             symbol_draw_.reset(), symbol_ = {}, script_stylus_ = false, pointer_.put_away();
             cannon_shown_ = false, s_.cannon_active = false;
             on_boat_ = boat_going_ = sea_a_held_ = false;
@@ -4071,6 +4118,7 @@ private:
                 gl_->fill({x, y, bw, bh}, 0xC0000000u);
                 gl_->text(x + 6 * ui, y + 4 * ui, size, guide, 0xFFFFFFFFu);
             }
+            if (!clue_note_.empty()) ntr::draw_guide(*gl_, v.bottom, ui, clue_note_, true);
         }
         if (single && single_.scene == ntr::SingleScene::Eye)  // (what Crayk sees)
             gl_->round_glass(frame, 0, single_.mini, float(h), layer_wide(0), layer_held(0));
@@ -4398,7 +4446,7 @@ private:
             ms.sea_cam_invert = view.sea_cam_invert;
             ms.fishing_assist = view.fishing_assist;
             ms.auto_hourglass = view.auto_hourglass;
-            ms.auto_puzzles = view.auto_puzzles;
+            ms.puzzle_solve = view.puzzle_solve;
             ms.goron_direct = view.goron_direct;
             ms.free_sailing = view.free_sailing;
             ms.sailing_calls = view.sailing_calls;
@@ -4813,6 +4861,11 @@ private:
     ph::chart_rub::AutoRub chart_rub_;  // the first sea chart rubbed for the player (ph_chart_rub.hpp)
     bool chart_rub_on_ = false, chart_hand_was_ = false, script_stylus_ = false;
     ntr::MapTapRunner torch_run_;   // Astrid's torch map marked for the player (ph_torch_map.hpp)
+    ntr::ClueKeeper clues_;                // the puzzles' clues seen, for this save (clue_memory.hpp)
+    ntr::ClueNote clue_note_up_;
+    std::string clue_note_;                // "2 of 5 clues found", while it shows
+    std::atomic<bool> clue_save_{false};   // the game wrote to its save
+    bool clues_read_ = false;
     ntr::SymbolDrawer symbol_draw_;  // a symbol door or the number sign drawn for the player (ph_symbols.hpp)
     ntr::SymbolDrawer::Out symbol_;
     uint32_t symbol_keys_ = 0;       // the buttons held last frame
@@ -6198,6 +6251,7 @@ int main(int argc, char** argv) {
 #endif
     shared.shot_dir = data_dir / "screenshots";
     shared.state_dir = data_dir / "states";
+    if (!read_only_save) shared.clue_file = fs::path(save_path).replace_extension(".clues");
     shared.dev_state_dir = ntr::dev::dev_states_dir(data_dir);
     shared.dev_states = int(ntr::dev::list_dev_states(shared.dev_state_dir).size());
     // Developer: the test state library on the menu (--dev, or dev=1 by hand), and a state to start from.
@@ -6445,7 +6499,7 @@ int main(int argc, char** argv) {
         ms.sea_cam_invert = settings.sea_cam_invert;
         ms.fishing_assist = settings.fishing_assist;
         ms.auto_hourglass = settings.auto_hourglass;
-        ms.auto_puzzles = settings.auto_puzzles;
+        ms.puzzle_solve = settings.puzzle_solve;
         ms.goron_direct = settings.goron_direct;
         ms.free_sailing = settings.free_sailing;
         ms.sailing_calls = settings.sailing_calls;
@@ -6576,7 +6630,7 @@ int main(int argc, char** argv) {
         settings.sea_cam_invert = ms.sea_cam_invert;
         settings.fishing_assist = ms.fishing_assist;
         settings.auto_hourglass = ms.auto_hourglass;
-        settings.auto_puzzles = ms.auto_puzzles;
+        settings.puzzle_solve = ms.puzzle_solve;
         settings.goron_direct = ms.goron_direct;
         settings.free_sailing = ms.free_sailing;
         settings.sailing_calls = ms.sailing_calls;
@@ -7666,7 +7720,7 @@ int main(int argc, char** argv) {
         shared.sea_cam_invert = settings.sea_cam_invert;
         shared.fishing_assist = settings.fishing_assist;
         shared.auto_hourglass = settings.auto_hourglass;
-        shared.auto_puzzles = settings.auto_puzzles;
+        shared.puzzle_solve = settings.puzzle_solve;
         shared.goron_direct = settings.goron_direct;
         shared.free_sailing = settings.free_sailing;
         ph::seacalls::set_quiet(ph::seacalls::left_out(settings.free_sailing, is_europe, settings.sailing_calls));
@@ -7972,8 +8026,8 @@ int main(int argc, char** argv) {
             settings.fishing_assist = want != 0, changed = true;
         if (const int want = ntr::pad::auto_hourglass.exchange(-1); want >= 0 && (want != 0) != settings.auto_hourglass)
             settings.auto_hourglass = want != 0, changed = true;
-        if (const int want = ntr::pad::auto_puzzles.exchange(-1); want >= 0 && (want != 0) != settings.auto_puzzles)
-            settings.auto_puzzles = want != 0, changed = true;
+        if (const int want = ntr::pad::puzzle_solve.exchange(-1); want >= 0 && want != settings.puzzle_solve)
+            settings.puzzle_solve = std::clamp(want, 0, 2), changed = true;
         if (const int want = ntr::pad::goron_direct.exchange(-1); want >= 0 && (want != 0) != settings.goron_direct)
             settings.goron_direct = want != 0, changed = true;
         if (const int want = ntr::pad::free_sailing.exchange(-1); want >= 0 && (want != 0) != settings.free_sailing)

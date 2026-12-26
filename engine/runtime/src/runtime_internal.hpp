@@ -166,6 +166,7 @@ public:
     uint32_t peek32(uint32_t address) const override;
     uint16_t video16(uint32_t address) const override;
     bool poke32(uint32_t address, uint32_t value) override;
+    const uint8_t* save_memory(size_t& size) const override;
     bool engine_a_on_top() const override;
     bool screen_swap() const override;
 

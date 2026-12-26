@@ -336,26 +336,35 @@ as you let go. The A that opened the page draws nothing: let it go first. On the
 the same pointer; on the sign, B goes back. The slip and the doors have no way back. The two doors of Spirit Tracks that
 want a symbol (the Ocean Sanctuary, the Tower of Spirits) work the same.
 
-With Auto Puzzle Solve on (below; it is off by default; both games, USA releases), a controller or the keyboard needs no
-drawing there: A draws the symbol on a door that wants one, in a single stroke, once the story lets you open it, even if you
-have not read every clue. Before that the pointer comes up and you draw. The game judges the line as it would yours; if it
-does not take it twice, the pointer comes up. Phantom Hourglass's temple door knows two symbols: once you may have both, the
-D-pad picks. On Oshus's number sign the D-pad picks 0 to 9 and A draws it: which number is right is
-for you to find. The right stick brings the pointer up instead at any time, and a finger or the mouse draws as ever.
+With Auto Puzzle Solve (below; it is off by default; both games, USA releases), a controller or the keyboard needs no drawing
+there: A draws the symbol on a door that wants one, in a single stroke. *After the clues*, it does once you have found every
+clue to the symbol; until then you may draw it yourself, and a line under the page says how many you have, for example "2 of 5
+clues found". *Right away*, it does as soon as the story lets you open the door. The game judges the line as it would yours; if
+it does not take it twice, the pointer comes up. Phantom Hourglass's temple door knows two symbols: once you may have both, the
+D-pad picks. On Oshus's number sign A draws the right number with *Right away*; with *After the clues* the D-pad picks 0 to 9 and
+A draws it: which one is right is for you to find. The right stick brings the pointer up instead at any time, and a finger or the
+mouse draws as ever.
+
+The clues are: the star tablets of the temple (4) and of the ruins (5) in Phantom Hourglass, read; the statues around the Ocean
+Sanctuary's door (6), walked up to, and the tablet on the Tower of Spirits' floor, read, in Spirit Tracks. They are kept with
+each save file and with save states. A save made before this version, or on a console, starts with none found, but for the
+temple's, which the game itself keeps: go back to them, draw by hand, or choose *Right away*. (They are in a file beside the
+save, ending in `.clues`; take it along when you move a save.)
 
 At a stamp station in Spirit Tracks (USA release) the pointer starts in the middle of the page to be stamped: A stamps it
 there, or move it first to stamp elsewhere on the page. B closes the book. This works with Virtual stylus Off too.
 
 The first sea chart, whose corner Oshus asks you to rub before you sail to the Isle of Ember, is rubbed for you with
-Auto Puzzle Solve on when you play with a controller or the keyboard: read his text, and a moment later the island appears. Touch the chart, or press
+Auto Puzzle Solve at either choice when you play with a controller or the keyboard: read his text, and a moment later the island appears. Touch the chart, or press
 the mouse on it, and it is yours to rub.
 
 The map by Astrid's door, in her basement on the Isle of Ember, wants the island's three torches marked. With Auto
-Puzzle Solve on, and a controller or the keyboard, walk up to it and press A, and the rest happens by itself: its text is left up to be read (A turns the
+Puzzle Solve at either choice, and a controller or the keyboard, walk up to it and press A, and the rest happens by itself: its text is left up to be read (A turns the
 page sooner), the three marks are made and the door opens. The game takes no marks before Kayo has told you the secret,
 so nothing is skipped.
 
-**Auto Puzzle Solve** (Game settings, off by default) is one setting for these and for the symbols above. Off, nothing is
+**Auto Puzzle Solve** (Game settings: Off, After the clues, Right away; off by default) is one setting for these and for the
+symbols above. A puzzle without a clue of its own (the sea chart, the torches) is the same for the last two. Off, nothing is
 rubbed, marked or drawn for you: the pointer comes up there by itself, whatever Virtual stylus says. Move it with the stick, the D-pad or the arrow keys; hold
 A to rub the chart, press A to mark a place on the map. It can be changed in the middle of a puzzle. A finger or the mouse
 does them by hand either way.

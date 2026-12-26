@@ -56,6 +56,11 @@ final class ScopedPrefs {
         return Math.max(0, Math.min(2, p.getInt("cinema_dof", 0)));
     }
 
+    /** Auto Puzzle Solve: 0 Off, 1 After the clues, 2 Right away (engine/frontend/src/setting_defaults.hpp). */
+    static int getPuzzleSolve(SharedPreferences p) {
+        return Math.max(0, Math.min(2, p.getInt("puzzle_solve", MenuRows.PUZZLE_SOLVE_DEFAULT)));
+    }
+
     static int getPromptStyle(SharedPreferences p) {
         return Math.max(0, Math.min(PROMPT_STYLE_NAMES.length - 1, p.getInt("prompt_style", 0)));
     }
@@ -227,7 +232,7 @@ final class ScopedPrefs {
                 putBoolean(ctx, registry, 0, "sea_cam_invert", false);
                 putBoolean(ctx, registry, 0, "fishing_assist", false);
                 putBoolean(ctx, registry, 0, "auto_hourglass", false);
-                putBoolean(ctx, registry, 0, "auto_puzzles", MenuRows.AUTO_PUZZLES_DEFAULT);
+                putInt(ctx, registry, 0, "puzzle_solve", MenuRows.PUZZLE_SOLVE_DEFAULT);
                 putBoolean(ctx, registry, 0, "goron_direct", false);
                 putBoolean(ctx, registry, 0, "free_cam", false);
                 putBoolean(ctx, registry, 0, "adventure_menu", true);
@@ -249,12 +254,12 @@ final class ScopedPrefs {
                 e.putBoolean("button_icons", sh.getBoolean("button_icons", true));  // (both games)
                 e.putBoolean("free_cam", sh.getBoolean("free_cam", false));  // (both games)
                 e.putBoolean("adventure_menu", sh.getBoolean("adventure_menu", true));  // (both games)
+                e.putInt("puzzle_solve", ScopedPrefs.getPuzzleSolve(sh));  // (both games)
                 if (games.get(idx).boatControls) {
                     e.putInt("sail_speed", sh.getInt("sail_speed", 0));
                     e.putBoolean("sea_cam_invert", sh.getBoolean("sea_cam_invert", false));
                     e.putBoolean("fishing_assist", sh.getBoolean("fishing_assist", false));
                     e.putBoolean("auto_hourglass", sh.getBoolean("auto_hourglass", false));
-                    e.putBoolean("auto_puzzles", sh.getBoolean("auto_puzzles", MenuRows.AUTO_PUZZLES_DEFAULT));
                     e.putBoolean("goron_direct", sh.getBoolean("goron_direct", false));
                     e.putBoolean("rumble", sh.getBoolean("rumble", false));
                 }

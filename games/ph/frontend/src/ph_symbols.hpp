@@ -12,9 +12,12 @@
 //   x 16 to 240, y 24 to 170, and only opens on the right number: a wrong one does nothing at all.
 #pragma once
 
+#include <bit>
 #include <cstdint>
 
+#include "clue_memory.hpp"
 #include "ph_assist.hpp"
+#include "setting_defaults.hpp"
 #include "symbol_draw.hpp"
 
 namespace ph::symbols {
@@ -48,8 +51,10 @@ inline constexpr ntr::Symbol kDigits[10] = {symbol("0", k0At), symbol("1", k1At)
 enum Kind : uint32_t { kKindRuins = 1, kKindTriforce = 2, kKindHourglass = 3 };
 
 // The ruins' crest: the story flag the first knight sets as he sends Link to draw it on the corridor door. (The game keeps no
-// flag of the star tablets that show it: with the story there, it is drawn whether they were read or not.)
+// flag of the five star tablets that show it: the port notices their texts, clues 0 to 4: clue_memory.hpp.)
 constexpr int kRuinsStory = 0x4B;
+constexpr uint32_t kRuinsClues = 0x1F;
+inline constexpr ntr::ClueText::Line kClueTexts[] = {{21, 16, 20, 0}};  // (wisdom_dngn)
 
 constexpr uint32_t kTempleDoor = 0x0217AA5Cu, kRuinsDoor = 0x021566E8u;  // the two doors' classes
 constexpr uint32_t kTempleCounts = 0x021793DCu, kTempleKinds = 0x021793E0u;  // u16 a variant; two u32 a variant
@@ -58,36 +63,46 @@ constexpr ntr::TouchPoint kRewrite{true, assist::WallPicture::kMapX, assist::Wal
 
 // The temple's crest is told by four tablets in the door's own room (course 37's map 7, floor B6): reading one sets its flag of
 // that map, 0x0B to 0x0E. The game keeps them with the map, and in its save file.
-constexpr uint32_t kTempleCourse = 37, kTempleMap = 7, kTablets = 0xFu << 0x0B;
+constexpr uint32_t kTempleCourse = 37, kTempleMap = 7, kFirstTablet = 0x0B;
+constexpr int kTablets = 4;
 template <class Peek32>
-bool tablets_read(const Peek32& peek) {
+int tablets_read(const Peek32& peek) {  // (how many)
     const auto ram = [](uint32_t a) { return a >> 24 == 2; };
     const uint32_t manager = peek(0x027E0E60u), course = ram(manager) ? peek(manager) : 0;
-    if (!ram(course) || peek(course) != kTempleCourse) return false;
+    if (!ram(course) || peek(course) != kTempleCourse) return 0;
     const uint32_t maps = peek(course + 0xB0) & 0xFF;
     for (uint32_t i = 0; i < maps && i < 40; i++) {
         const uint32_t map = peek(course + 0xCC + 4 * i);  // (+1 its number, +0x20 its first 32 flags)
-        if (ram(map) && (peek(map) >> 8 & 0xFF) == kTempleMap) return (peek(map + 0x20) & kTablets) == kTablets;
+        if (ram(map) && (peek(map) >> 8 & 0xFF) == kTempleMap) return std::popcount(peek(map + 0x20) >> kFirstTablet & 0xFu);
     }
-    return false;
+    return 0;
 }
 
 // The page up now (its options empty: the player draws it by hand). `spot`: assist::draw_spot; `object`: the one it found;
-// `flag(n)`: an adventure flag.
+// `flag(n)`: an adventure flag. `mode`: Auto Puzzle Solve; `clues`: the port's own (ClueMemory).
+// The sign: the number its door wants (+0x64), Right away; else the D-pad picks one: whether the palm trees it stands for were
+// counted, nobody can tell.
 template <class Peek32, class Flag>
-ntr::SymbolPage page(assist::DrawSpot spot, uint32_t object, const Peek32& peek, const Flag& flag) {
+ntr::SymbolPage page(assist::DrawSpot spot, uint32_t object, const Peek32& peek, const Flag& flag, ntr::PuzzleSolve mode, uint32_t clues) {
     ntr::SymbolPage p;
     if (spot == assist::DrawSpot::None || !object) return p;
     p.open = true, p.id = object;
     if (spot == assist::DrawSpot::Sign) {
-        for (const ntr::Symbol& d : kDigits) p.options[p.count++] = &d;
+        const uint32_t right = peek(object + 0x64);
+        if (mode == ntr::PuzzleSolve::Now && right < 10) p.options[p.count++] = &kDigits[right];
+        else for (const ntr::Symbol& d : kDigits) p.options[p.count++] = &d;
         p.judged_once = false, p.clear = kRewrite, p.place = kSignPlace;
         return p;
     }
     p.place = kDoorPlace;
+    // (a symbol the story allows: offered, or how many of its clues were found)
+    const auto offer = [&](const ntr::Symbol& s, int found, int total) {
+        if (mode == ntr::PuzzleSolve::Now || found >= total) p.options[p.count++] = &s;
+        else if (mode == ntr::PuzzleSolve::Clues) p.found = found, p.total = total;
+    };
     const uint32_t cls = peek(object);
     if (cls == kRuinsDoor) {
-        if (peek(object + 0xB0) == kKindRuins && flag(kRuinsStory)) p.options[p.count++] = &kRuins;
+        if (peek(object + 0xB0) == kKindRuins && flag(kRuinsStory)) offer(kRuins, std::popcount(clues & kRuinsClues), 5);
     } else if (cls == kTempleDoor) {
         const uint32_t variant = peek(object + 0x124);
         if (variant != 0) return p;  // (the only one on any map)
@@ -95,11 +110,12 @@ ntr::SymbolPage page(assist::DrawSpot spot, uint32_t object, const Peek32& peek,
         const int learnt = int(peek(object + 0x28) & 0xFFFFu);
         for (uint32_t i = 0; i < n && i < 2; i++) {
             const uint32_t kind = peek(kTempleKinds + 4 * i);
-            if (kind == kKindHourglass && tablets_read(peek)) p.options[p.count++] = &kHourglass;
+            if (kind == kKindHourglass) offer(kHourglass, tablets_read(peek), kTablets);
             // (the newest one first: it is the way on)
             if (kind == kKindTriforce && learnt != 0 && flag(learnt)) p.first = p.count, p.options[p.count++] = &kTriforce;
         }
     }
+    if (p.count) p.found = p.total = 0;  // (one of the two is known: nothing to look for)
     return p;
 }
 

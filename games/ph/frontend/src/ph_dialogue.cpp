@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "button_icons.hpp"
+#include "clue_memory.hpp"
 #include "ntr/recomp.h"
 
 namespace ph::dialogue {
@@ -82,7 +83,7 @@ uint32_t alloc(NtrCpu* c, uint32_t n) {
     uint32_t used = ntr_rd32(c, base) == kPortMagic ? ntr_rd32(c, base + 4) : 0;
     if (used < kHeader || used > NTR_PORT_MEM_SIZE) used = kHeader;
     n = (n + 31) & ~31u;
-    if (used + n > NTR_PORT_MEM_SIZE) return 0;
+    if (used + n > NTR_PORT_MEM_SIZE - NTR_PORT_MEM_KEEP) return 0;
     ntr_wr32(c, base, kPortMagic);
     ntr_wr32(c, base + 4, used + n);
     return base + used;
@@ -267,6 +268,8 @@ extern "C" void ph_bmg_entry(NtrCpu* c) {
     if (!pd::g_parsed) pd::g_rules = ntr::bmg::parse_rules(pd::kRules), pd::g_parsed = true;
     if (!pd::g_pending.empty()) pd::take_pending(c);
     const uint32_t entry = c->r[0];
+    if (const uint32_t inf = pd::in_ram(entry) ? ntr_rd32(c, entry + 4) : 0; pd::in_ram(inf) || pd::in_port(inf))
+        ntr::ClueText::shown(int(ntr_rd16(c, inf + 0x0C)), int(c->r[1] & 0xFFFFu));
     for (size_t i = 0; i < pd::g_loaded.size(); i++)
         if (pd::g_loaded[i].entry == entry) return pd::sync(c, i);
     const uint32_t hdr = ntr_rd32(c, entry);
