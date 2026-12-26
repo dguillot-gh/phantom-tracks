@@ -262,16 +262,9 @@ public:
     struct Ware {
         uint32_t id = 0;  // the game's actor
         int item = -1;
-        ChoiceBox box;    // where the game takes a touch on it, on the picture (DS pixels; unsqueezed, below)
+        ChoiceBox box;    // where the game takes a touch on it (DS pixels), widescreen or not: the wide sides are added
+                          // by the renderer, and the picture kept is the DS's own middle
     };
-
-    // In widescreen the game's camera squeezes the 3D's 256 + 2 * extra pixels across into the DS's 256: where a touch
-    // box on the 3D is on the picture.
-    static ChoiceBox unsqueezed(ChoiceBox b, int extra) {
-        const float k = (256.0f + 2.0f * float(extra)) / 256.0f;
-        b.x0 = 128.0f + (b.x0 - 128.0f) * k, b.x1 = 128.0f + (b.x1 - 128.0f) * k;
-        return b;
-    }
 
     // One game frame. `resting`: the counter is at rest, `wares` as they are on it; `have`: the kept picture is there.
     // True: keep the screen as it is now (once they are still, then every kAgain frames: the fade over, one sold).

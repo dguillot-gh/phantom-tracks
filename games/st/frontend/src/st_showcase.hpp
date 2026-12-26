@@ -45,6 +45,8 @@ constexpr uint32_t kImPotion1 = 0x1C;   // u8
 constexpr uint32_t kImPotion2 = 0x1D;   // u8
 
 // TrackState offsets (*(kPlayerState + 0x34))
+constexpr uint32_t kTrainHeartsMax = 0x24;  // the train's hearts, u32: 4 to 8 by its cars
+constexpr uint32_t kTrainHearts = 0x28;
 constexpr uint32_t kTrackMain = 0x30;
 constexpr uint32_t kTrackFlags0 = 0x38;
 

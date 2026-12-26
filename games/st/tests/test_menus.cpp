@@ -11,6 +11,7 @@
 
 #include "menu_select.hpp"
 #include "shop_select.hpp"
+#include "st_hooks.hpp"
 #include "st_menus.hpp"
 #include "touch_seq.hpp"
 
@@ -469,6 +470,11 @@ static void back_arrow_screens() {
     for (const int ui : {-1, 0, 1, 2, kUiGameOver, kUiMenuBar, kUiRabbit}) CHECK(!ui_collection(ui));
     CHECK(words_up(false, kUiGameOver) && words_up(true, 1));  // (Game Over holds the Adventure menu off as a talk does)
     for (const int ui : {-1, 0, 1, 2, 5, kUiMenuBar, kUiRabbit}) CHECK(!words_up(false, ui));
+    // (the train's hearts: the last one, none while it burns, and data that is not there yet)
+    CHECK(!train_destroyed(1, 8) && train_destroyed(0, 8) && train_destroyed(0, 4) && !train_destroyed(0, 0) && !train_destroyed(0, 0xE2FFFFFF));
+    // The title: the logo is due at steps 1395, 3193 and 4991 (measured); none outside the title (-1) nor in the scenes between.
+    for (const int logo : {1395, 3193, 4991}) CHECK(st::title_logo_soon(logo - 6) && st::title_logo_soon(logo + 15) && !st::title_logo_soon(logo - 7));
+    for (const int step : {-1, 0, 1388, 1430, 1835, 2105, 3105, 3280}) CHECK(!st::title_logo_soon(step));
     // The shops' questions, as the game drew them: Quit and Buy, then how many to sell. B is the purple button's.
     const auto sprite = [](float px, float py, int palette, int tile) {
         ntr::ObjRect o;

@@ -261,6 +261,10 @@ inline Rect seam_screen_rect(const Rect& p, float width, const SeamView& v, int 
     return {p.x + (p.w - w) * 0.5f, p.y + 96.0f * (1.0f - y) * px - h * 0.5f, w, h};
 }
 
+// The scenes drawn as the DS's own 256 across, in widescreen too (the menu board, the file select): what goes on the
+// screens there - words, the pointer - and the touches on them have no wide sides, and nothing is moved out to them.
+constexpr bool plain_screens(SingleScene s) { return s == SingleScene::Board || s == SingleScene::FileSelect; }
+
 struct SingleViews {
     SingleScene scene = SingleScene::Field;
     Views views;          // .bottom: the touch screen; .top: the other screen when shown whole

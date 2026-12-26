@@ -72,6 +72,14 @@ const ModeAddresses& mode_addresses();
 int game_mode_playing(const std::function<uint32_t(uint32_t)>& peek32);
 // The title (GameModeTitleScreen, its attract scenes too).
 bool game_mode_title(const std::function<uint32_t(uint32_t)>& peek32);
+// The title's own clock (GameModeTitleScreen + 0x31C: a step every other frame from the opening flight's start), -1
+// outside it. It is never set back: the title left alone goes round the train's scenes, the flight and the logo in
+// kTitleRound steps.
+int title_clock(const std::function<uint32_t(uint32_t)>& peek32);
+constexpr int kTitleRound = 1798;
+// The logo is about to be there: it begins to fade in at step 1395 of a round, some 30 frames before the banner's sprites
+// are up (SingleScene::Title from then on).
+constexpr bool title_logo_soon(int clock) { return clock >= 1389 && (clock - 1389) % kTitleRound < 30; }
 // The file select's GameMode is up (its vtable, ModeAddresses::vt_file_select): the Single layout's file select board.
 bool game_mode_file_select(const std::function<uint32_t(uint32_t)>& peek32);
 // The touch-screen UI shown (ModeAddresses::ui), or -2 when its state is not there.

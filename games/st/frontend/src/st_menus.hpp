@@ -76,6 +76,9 @@ inline bool shop_page_exit(int ui, const std::vector<ntr::ObjRect>& objs, int& x
 constexpr int kUiGameOver = 4;
 // The game is taken up by its own words, a conversation's or Game Over's: no Adventure menu, quick wheel or fast travel.
 constexpr bool words_up(bool dialogue, int ui) { return dialogue || ui == kUiGameOver; }
+// The train is destroyed, its hearts gone (`now` of `most`): it burns for some seconds before Game Over's own screen is up,
+// and nothing of the player's works any more.
+constexpr bool train_destroyed(uint32_t now, uint32_t most) { return now == 0 && most > 0 && most <= 64; }
 constexpr int kUiMenuBar = 6;  // the touch-screen UI (st::ui_mode) while a bar is open and at rest (-1: it slides)
 
 // A bar is on its way in: no UI is shown, and the next one is the bar (+ 8 of the UI's state; `state` is where the

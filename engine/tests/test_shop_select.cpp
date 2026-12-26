@@ -255,11 +255,17 @@ void pictures() {
     const auto near = [](float x, float y) { return std::fabs(x - y) < 0.01f; };
     CHECK(near(a.x0, 55) && near(a.x1, 85) && near(a.y0, 74) && near(a.y1, 116));
     CHECK(near(c.x0, 210 - 26.25f) && near(c.x1, 210 + 26.25f));
-    // Widescreen (16:9): Molida's bombs and shield, touched at 65-102 and 155-192, are at 44-92 and 165-213.
-    const ChoiceBox b = ShopPictures::unsqueezed({65, 34, 102, 82}, 43), d = ShopPictures::unsqueezed({155, 34, 192, 82}, 43);
-    CHECK(std::fabs(b.x0 - 44) < 1.5f && std::fabs(b.x1 - 92) < 2.0f && b.y0 == 34 && b.y1 == 82);
-    CHECK(std::fabs(d.x0 - 165) < 2.0f && std::fabs(d.x1 - 213) < 1.5f);
-    CHECK(ShopPictures::unsqueezed({65, 34, 102, 82}, 0).x0 == 65);
+    // Widescreen or not, a picture is cut round the touch box itself (Mercay's bombs and purple potion as measured, the
+    // same at 4:3, 16:9 and 21:9).
+    {
+        std::vector<ShopPictures::Ware> m{{1, 2, {44, 34, 92, 82}}, {2, 5, {104, 34, 153, 82}}, {3, 9, {165, 34, 213, 82}}};
+        ShopPictures q;
+        for (int i = 0; i < ShopPictures::kSettle; i++) q.frame(true, m, false);
+        for (const auto& ware : m) {
+            const ChoiceBox* c = q.find(ware.id, ware.item);
+            CHECK(c && near(c->cx(), ware.box.cx()) && c->x0 <= ware.box.x0 && c->x1 >= ware.box.x1);
+        }
+    }
     w[1].item = 1;  // (sold: no picture of what was there, then one of the counter as it is)
     for (int i = 0; i < 3; i++) p.frame(false, w, true);
     CHECK(!p.find(2, 1) && settle(true) == 1 && p.find(2, 1) && !p.find(2, 5));

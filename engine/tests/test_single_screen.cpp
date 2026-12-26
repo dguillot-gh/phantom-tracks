@@ -476,6 +476,12 @@ static void test_shop() {
 }
 
 
+// The scenes with no wide sides.
+void test_plain_screens() {
+    CHECK(ntr::plain_screens(ntr::SingleScene::Board) && ntr::plain_screens(ntr::SingleScene::FileSelect));
+    CHECK(!ntr::plain_screens(ntr::SingleScene::Field) && !ntr::plain_screens(ntr::SingleScene::OneCamera));
+}
+
 static void test_dialogue_boxes() {
     // Top text on touch: a message canvas is one box grown to the bubble round it, known before any letters
     // are in it (the canvases are the input, not the glyphs: a bubble drawn empty, or standing empty between
@@ -541,6 +547,7 @@ void test_cut_screen() {
 
 int main() {
     test_dialogue_boxes();
+    test_plain_screens();
     test_covered_boxes();
     test_speech_bubble();
     test_title();
