@@ -15,6 +15,7 @@ ph GAME main ship.sail_speed choice Sailing speed
 ph GAME main ship.sea_camera choice Sea camera
 ph GAME main ship.fishing_assist toggle Fishing assist
 ph GAME main fight.auto_hourglass toggle Auto hourglass
+ph GAME main puzzle.auto_solve toggle Auto Puzzle Solve
 ph GAME main goron.direct toggle Gongoron on buttons
 ph GAME main ship.free_sailing toggle Free sailing
 ph GAME main ship.sailing_calls toggle Linebeck's sailing calls
@@ -49,6 +50,7 @@ ph CONTROLS main controls.virtual_stylus choice Virtual stylus
 ph CONTROLS main controls.choice_select toggle Choices with D-pad
 ph CONTROLS main controls.start_hold toggle Hold Start for menu
 ph CONTROLS main controls.mouse choice Mouse edge
+ph CONTROLS main controls.mouse_cursor choice Mouse cursor
 ph CONTROLS main controls.adventure_menu toggle Adventure menu
 ph CONTROLS main controls.free_camera toggle Free camera
 ph CONTROLS main controls.rumble toggle Rumble
@@ -80,6 +82,7 @@ ph CONTROLS pad bind.pad.left capture DS Left
 ph CONTROLS pad bind.pad.right capture DS Right
 ph CONTROLS pad bind.pad.swap capture Swap screens
 ph CONTROLS pad bind.pad.blow capture Blow (microphone)
+ph CONTROLS pad bind.pad.cursor capture Show / hide mouse cursor
 ph CONTROLS keys bind.key.a capture DS A
 ph CONTROLS keys bind.key.b capture DS B
 ph CONTROLS keys bind.key.x capture DS X
@@ -94,6 +97,7 @@ ph CONTROLS keys bind.key.left capture DS Left
 ph CONTROLS keys bind.key.right capture DS Right
 ph CONTROLS keys bind.blow capture Blow (microphone)
 ph CONTROLS keys bind.lid capture Close the lid
+ph CONTROLS keys bind.cursor capture Show / hide mouse cursor
 ph CONTROLS keys bind.key_reset action Reset keyboard keys
 ph DEV main dev.sandbox buttons Dev sandbox (a 100% save)
 ph DEV main dev.sandbox_saves stepper Story saves
@@ -162,6 +166,7 @@ st CONTROLS main controls.virtual_stylus choice Virtual stylus
 st CONTROLS main controls.choice_select toggle Choices with D-pad
 st CONTROLS main controls.start_hold toggle Hold Start for menu
 st CONTROLS main controls.mouse choice Mouse edge
+st CONTROLS main controls.mouse_cursor choice Mouse cursor
 st CONTROLS main controls.adventure_menu toggle Adventure menu
 st CONTROLS main controls.free_camera toggle Free camera
 st CONTROLS main controls.button_text toggle Button names in text
@@ -192,6 +197,7 @@ st CONTROLS pad bind.pad.left capture DS Left
 st CONTROLS pad bind.pad.right capture DS Right
 st CONTROLS pad bind.pad.swap capture Swap screens
 st CONTROLS pad bind.pad.blow capture Blow (microphone)
+st CONTROLS pad bind.pad.cursor capture Show / hide mouse cursor
 st CONTROLS keys bind.key.a capture DS A
 st CONTROLS keys bind.key.b capture DS B
 st CONTROLS keys bind.key.x capture DS X
@@ -207,6 +213,7 @@ st CONTROLS keys bind.key.right capture DS Right
 st CONTROLS keys bind.blow capture Blow (microphone)
 st CONTROLS keys bind.lid capture Close the lid
 st CONTROLS keys bind.zelda capture Phantom Zelda
+st CONTROLS keys bind.cursor capture Show / hide mouse cursor
 st CONTROLS keys bind.key_reset action Reset keyboard keys
 st DEV main dev.sandbox buttons Dev sandbox (a 100% save)
 st DEV main dev.sandbox_saves stepper Story saves
