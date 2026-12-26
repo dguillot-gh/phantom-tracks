@@ -703,8 +703,8 @@ MenuResult Menu::bind_input(int pad, int scancode, MenuState& s) {
         if (pad >= 0 || !bind_extra_key(s.buttons.zelda_key, s.buttons, scancode)) return MenuResult::None;
     } else if (capture == kDsButtons + 3) {
         if (pad >= 0 || !bind_extra_key(s.buttons.cursor_key, s.buttons, scancode)) return MenuResult::None;
-    } else if (capture == kCapturePort + kSlotCursor - kDsButtons && ds_of_pad(s.buttons, pad) == kDsB &&
-               s.buttons.cursor_pad == kPadNone) {  // (B, which it cannot be: back)
+    } else if (capture >= kCapturePort && slot_optional(capture - kCapturePort + kDsButtons) && ds_of_pad(s.buttons, pad) == kDsB &&
+               slot_pad(s.buttons, capture - kCapturePort + kDsButtons) == kPadNone) {  // (B, which it cannot be: back)
         capture = -1;
         return MenuResult::None;
     } else if (capture >= kCapturePort) {  // (the controller's alone: Tab and the Blow key are the keyboard's)

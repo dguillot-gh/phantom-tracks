@@ -29,7 +29,8 @@ int clock_hour(const MenuState& s) {
 const char* const kPadBindKeys[kPadSlots] = {"bind.pad.a", "bind.pad.b", "bind.pad.x", "bind.pad.y",
                                               "bind.pad.l", "bind.pad.r", "bind.pad.start", "bind.pad.select",
                                               "bind.pad.up", "bind.pad.down", "bind.pad.left", "bind.pad.right",
-                                             "bind.pad.swap", "bind.pad.blow", "bind.pad.cursor"};
+                                             "bind.pad.swap", "bind.pad.blow", "bind.pad.cursor", "bind.pad.save",
+                                             "bind.pad.load", "bind.pad.lid", "bind.pad.shout"};
 const char* const kKeyBindKeys[kDsButtons] = {"bind.key.a", "bind.key.b", "bind.key.x", "bind.key.y",
                                               "bind.key.l", "bind.key.r", "bind.key.start", "bind.key.select",
                                               "bind.key.up", "bind.key.down", "bind.key.left", "bind.key.right"};
@@ -847,14 +848,18 @@ void controls_rows(const MenuState& s, std::vector<MenuRow>& out, int capture) {
 
 void pad_page_rows(const MenuState& s, std::vector<MenuRow>& out, int capture) {
     for (int ds = 0; ds < kPadSlots; ds++) {
-        const bool port = ds >= kDsButtons;  // (the port's own: the screen swap, the blow, the mouse cursor)
+        const bool port = ds >= kDsButtons;  // (the port's own: the screen swap, the blow and the optional ones)
         MenuRow r;
         r.id = kRowPadBind0 + ds;
         r.key = kPadBindKeys[ds];
         r.label = !port                ? std::string("DS ") + kDsButtonNames[ds]
                   : ds == int(kSlotSwap) ? tr("Swap screens", "Cambiar pantallas")
                   : ds == int(kSlotBlow) ? tr("Blow (microphone)", "Soplar (micrófono)")
-                                         : tr("Show / hide mouse cursor", "Mostrar / ocultar cursor");
+                  : ds == int(kSlotCursor) ? tr("Show / hide mouse cursor", "Mostrar / ocultar cursor")
+                  : ds == int(kSlotSave)   ? tr("Save state", "Guardar estado")
+                  : ds == int(kSlotLoad)   ? tr("Load state (hold)", "Cargar estado (mantener)")
+                  : ds == int(kSlotLid)    ? tr("Close the lid", "Cerrar la tapa")
+                                           : tr("Shout (microphone)", "Gritar (micrófono)");
         r.kind = RowKind::Capture;
         r.value = capture >= 0 && capture == pad_capture(ds) ? tr("Press a button...", "Pulsa un botón...")
                                 : binding_text(s.buttons, ds, false, s.pad_face);
@@ -879,6 +884,21 @@ void pad_page_rows(const MenuState& s, std::vector<MenuRow>& out, int capture) {
                         "Pulsa A y luego el botón (o paleta trasera) que oculta el cursor del ratón al jugar o lo devuelve: "
                         "el ajuste Cursor del ratón. No A, B, Start, la cruceta, LT ni RT. Si está en uso, se le quita a lo "
                         "que lo tenía; el mismo otra vez: ninguno. B o Esc cancela.");
+        }
+        if (ds > int(kSlotCursor)) {
+            r.badge = "PC";
+            r.help = (ds == int(kSlotSave)   ? tr("Saves a state to the slot chosen on Save States, over what is there, as F5.",
+                                                  "Guarda un estado en la ranura elegida en Estados, sobre lo que haya, como F5.")
+                      : ds == int(kSlotLoad) ? tr("Held for half a second, loads the slot chosen on Save States, as F8. What you did since is lost.",
+                                                  "Mantenido medio segundo, carga la ranura elegida en Estados, como F8. Se pierde lo hecho desde entonces.")
+                      : ds == int(kSlotLid)  ? tr("A tap closes the DS and opens it again; held, it stays closed (the game's lid puzzles).",
+                                                  "Un toque cierra la DS y la abre; mantenido, sigue cerrada (acertijos de la tapa).")
+                                             : tr("Shouts into the microphone while held. Swap screens and Blow together still do too.",
+                                                  "Grita al micrófono mientras se mantiene. Cambiar pantallas y Soplar juntos también.")) +
+                     tr(" Not A, B, Start, the D-pad, LT or RT. A button in use is taken from what had it; its own again: "
+                        "none. B or Esc cancels.",
+                        " No A, B, Start, la cruceta, LT ni RT. Si está en uso, se le quita a lo que lo tenía; el mismo otra "
+                        "vez: ninguno. B o Esc cancela.");
         }
         if (ds == int(kSlotSwap)) r.section = tr("SCREENS AND MICROPHONE", "PANTALLAS Y MICRÓFONO");
         if (ds == 0) r.section = tr("DS BUTTONS ON YOUR GAMEPAD", "BOTONES DE LA DS EN TU MANDO");
