@@ -69,8 +69,13 @@ final class LauncherLook {
     static final int WARN = 0xFFFBBF24;
     static final int ACCENT_ALL = 0xFF38BDF8;
 
-    static final int PAGE_HERO = 0, PAGE_SETTINGS = 1, PAGE_ABOUT = 2, PAGE_CONTROLLER_MAP = 3;
-    static final String[] CAT_NAMES = {"Display", "Graphics", "Controls", "Gameplay", "Launcher", "Files", "Advanced"};
+    static final int PAGE_HERO = 0, PAGE_SETTINGS = 1, PAGE_ABOUT = 2, PAGE_CONTROLLER_MAP = 3, PAGE_WIZARD = 4;
+    static final String[] CAT_NAMES = {"Display", "Graphics", "Controls", "Gameplay", "Launcher", "Files", "Advanced", "Accessibility"};
+    private static final int[] CAT_ORDER = {0, 1, 2, 3, 7, 4, 5, 6};
+
+    private static boolean isGameScopedCategory(int cat) {
+        return cat <= 3 || cat == 7;
+    }
 
     interface Host {
         void onSelectGame(GameConfig g);
@@ -135,6 +140,8 @@ final class LauncherLook {
     private double pickerFrom = -1, pickerTo = -1;
     private long pickerStartMs;
     private boolean focusHomeActive;
+    private final OnboardingModel.WizardSession wizard = new OnboardingModel.WizardSession();
+    private int wizardReturnPage = PAGE_HERO;
 
     LauncherLook(Activity a, GameConfig cfg) {
         this.a = a;
@@ -181,6 +188,22 @@ final class LauncherLook {
             }
             return true;
         }
+        if (page == PAGE_WIZARD && wizard.isActive()) {
+            if (e.getKeyCode() == KeyEvent.KEYCODE_BACK || e.getKeyCode() == KeyEvent.KEYCODE_BUTTON_B) {
+                if (e.getAction() == KeyEvent.ACTION_UP) handleBack();
+                return true;
+            }
+            if (e.getKeyCode() == KeyEvent.KEYCODE_BUTTON_L1 && e.getAction() == KeyEvent.ACTION_DOWN) {
+                if (wizard.prevStep() && activeHost != null) activeHost.onRefresh();
+                return true;
+            }
+            if (e.getKeyCode() == KeyEvent.KEYCODE_BUTTON_R1 && e.getAction() == KeyEvent.ACTION_DOWN) {
+                if (wizard.currentStep() < OnboardingModel.STEP_REVIEW && wizard.nextStep() && activeHost != null) {
+                    activeHost.onRefresh();
+                }
+                return true;
+            }
+        }
         if (page == PAGE_CONTROLLER_MAP) {
             if (e.getKeyCode() == KeyEvent.KEYCODE_BACK) {
                 if (e.getAction() == KeyEvent.ACTION_UP) handleBack();
@@ -205,7 +228,42 @@ final class LauncherLook {
         return true;
     }
 
+    void openWizard(boolean isRerun) {
+        if (page != PAGE_WIZARD) wizardReturnPage = page;
+        final OnboardingModel.Settings cur = ScopedPrefs.loadOnboardingSettings(a, registry, 0, cfg.gpuDefault);
+        wizard.begin(cur, isRerun);
+        page = PAGE_WIZARD;
+        if (activeHost != null) activeHost.onRefresh();
+    }
+
+    boolean isWizardOpen() { return page == PAGE_WIZARD && wizard.isActive(); }
+
+    private void finishWizardSave(Host host) {
+        wizard.commitAndFinish();
+        ScopedPrefs.saveOnboardingSettings(a, registry, 0, wizard.finalSettings());
+        page = wizardReturnPage == PAGE_WIZARD ? PAGE_HERO : wizardReturnPage;
+        if (host != null) host.onRefresh();
+    }
+
+    private void cancelWizard(Host host) {
+        final boolean rerun = wizard.isRerun();
+        wizard.cancel();
+        if (!rerun) {
+            ScopedPrefs.saveOnboardingSettings(a, registry, 0, wizard.finalSettings());
+        }
+        page = wizardReturnPage == PAGE_WIZARD ? PAGE_HERO : wizardReturnPage;
+        if (host != null) host.onRefresh();
+    }
+
     boolean handleBack() {
+        if (page == PAGE_WIZARD && wizard.isActive()) {
+            if (wizard.prevStep()) {
+                if (activeHost != null) activeHost.onRefresh();
+            } else {
+                cancelWizard(activeHost);
+            }
+            return true;
+        }
         if (page == PAGE_HERO) return false;
         if (page == PAGE_SETTINGS || page == PAGE_ABOUT) {
             page = PAGE_HERO;  // cfg still holds the last selected game
@@ -225,7 +283,7 @@ final class LauncherLook {
     }
 
     private int activeAccent() {
-        if ((page == PAGE_SETTINGS || page == PAGE_CONTROLLER_MAP) && registry.isSuite() && settingsCategory <= 3) {
+        if ((page == PAGE_SETTINGS || page == PAGE_CONTROLLER_MAP) && registry.isSuite() && isGameScopedCategory(settingsCategory)) {
             if (settingsScope == 0) return ACCENT_ALL;
             return registry.games().get(Math.max(0, Math.min(registry.games().size() - 1, settingsScope - 1))).accentColor;
         }
@@ -249,6 +307,11 @@ final class LauncherLook {
                 ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                 : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
         if (a.getRequestedOrientation() != wantOrientation) a.setRequestedOrientation(wantOrientation);
+        if (page == PAGE_WIZARD && wizard.isActive()) {
+            root.addView(buildWizard(accent, host, landscape), new FrameLayout.LayoutParams(-1, -1));
+            if (splash != null) root.addView(splash, new FrameLayout.LayoutParams(-1, -1));
+            return;
+        }
         if (focusHomeActive) {
             root.addView(buildFocusHome(hs, accent, host, landscape), new FrameLayout.LayoutParams(-1, -1));
             if (splash != null) root.addView(splash, new FrameLayout.LayoutParams(-1, -1));
@@ -824,9 +887,25 @@ final class LauncherLook {
         wrap.setOrientation(LinearLayout.VERTICAL);
         wrap.setPadding(dp(18), dp(14), dp(18), dp(12));
 
-        wrap.addView(text("Settings", 20, TEXT, true));
+        final LinearLayout titleRow = new LinearLayout(a);
+        titleRow.setOrientation(landscape ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        titleRow.setGravity(landscape ? Gravity.CENTER_VERTICAL : Gravity.START);
+        final TextView titleTv = text("Settings", 20, TEXT, true);
+        titleRow.addView(titleTv, landscape ? new LinearLayout.LayoutParams(0, -2, 1)
+                : new LinearLayout.LayoutParams(-1, -2));
+        final OnboardingModel.Settings curOb = ScopedPrefs.loadOnboardingSettings(a, registry, settingsScope, cfg.gpuDefault);
+        final OnboardingModel.RaStatus raStatus = OnboardingModel.evaluateRaStatus(curOb);
+        final int raColor = raStatus.hardcoreEligible ? GOOD : WARN;
+        final TextView raPill = text("  \u2022  " + raStatus.shortBadge() + "  ", 11, raColor, true);
+        raPill.setPadding(dp(8), dp(4), dp(8), dp(4));
+        raPill.setBackground(pillDrawable(CARD, raColor, 12));
+        final LinearLayout.LayoutParams rplp = new LinearLayout.LayoutParams(-2, -2);
+        if (!landscape) rplp.setMargins(0, dp(4), 0, dp(2));
+        titleRow.addView(raPill, rplp);
+        wrap.addView(titleRow);
+
         final String scopeName = scopeLabel();
-        final TextView sub = text((settingsCategory <= 3 ? "Settings for " + scopeName + ". "
+        final TextView sub = text((isGameScopedCategory(settingsCategory) ? "Settings for " + scopeName + ". "
                 : settingsCategory == 4 ? "The launcher itself, and " + cfg.shortTitle + " where a row says so. "
                 : cfg.shortTitle + ", the game chosen on the home screen. ")
                 + "Changes save automatically.", 12, MUTED, false);
@@ -838,9 +917,8 @@ final class LauncherLook {
         catScroll.setHorizontalScrollBarEnabled(false);
         final LinearLayout catRow = new LinearLayout(a);
         catRow.setOrientation(LinearLayout.HORIZONTAL);
-        for (int i = 0; i < CAT_NAMES.length; i++) {
-            final int ci = i;
-            final TextView chip = chipView(CAT_NAMES[i], settingsCategory == ci, accent, () -> {
+        for (int ci : CAT_ORDER) {
+            final TextView chip = chipView(CAT_NAMES[ci], settingsCategory == ci, accent, () -> {
                 if (settingsCategory != ci) settingsScrollY = 0;
                 settingsCategory = ci;
                 host.onRefresh();
@@ -880,7 +958,7 @@ final class LauncherLook {
         final SharedPreferences sp = ScopedPrefs.prefsForScope(a, registry, settingsScope);
         final SharedPreferences gamePrefs = a.getSharedPreferences(cfg.prefsName, Context.MODE_PRIVATE);
 
-        if (registry.isSuite() && settingsCategory <= 3) {
+        if (registry.isSuite() && isGameScopedCategory(settingsCategory)) {
             final int count = registry.games().size() + 1;
             stepperRow(rows, "Settings for", scopeName, accent, () -> {
                 settingsScope = (settingsScope + count - 1) % count;
@@ -899,6 +977,12 @@ final class LauncherLook {
                 host.onRefresh();
             }, () -> {
                 ScopedPrefs.putInt(a, registry, settingsScope, "screen", (sIdx + 1) % 5);
+                host.onRefresh();
+            });
+            toggleRow(rows, "Connected dual-screen merge",
+                    sp.getBoolean("single_one_camera", true) || sp.getBoolean("one_camera", false), accent, v -> {
+                ScopedPrefs.putBoolean(a, registry, settingsScope, "single_one_camera", v);
+                ScopedPrefs.putBoolean(a, registry, settingsScope, "one_camera", v);
                 host.onRefresh();
             });
             toggleRow(rows, "Portrait (stacked screens)", sp.getBoolean("portrait", false), accent, v -> {
@@ -1010,6 +1094,24 @@ final class LauncherLook {
                 ScopedPrefs.remove(a, registry, settingsScope, "interpolate");
                 host.onRefresh();
             });
+            toggleRow(rows, "Smooth camera cuts", sp.getBoolean("smooth_cuts", false), accent, v -> {
+                ScopedPrefs.putBoolean(a, registry, settingsScope, "smooth_cuts", v);
+                host.onRefresh();
+            });
+            final int dof = ScopedPrefs.getCinemaDof(sp);
+            stepperRow(rows, "Depth of field", gpu ? ScopedPrefs.CINEMA_NAMES[dof] : "Off (OpenGL only)", accent, () -> {
+                if (!gpu) return;
+                ScopedPrefs.putInt(a, registry, settingsScope, "cinema_dof", (dof + 2) % 3);
+                host.onRefresh();
+            }, () -> {
+                if (!gpu) return;
+                ScopedPrefs.putInt(a, registry, settingsScope, "cinema_dof", (dof + 1) % 3);
+                host.onRefresh();
+            });
+            for (OnboardingModel.FeatureDescriptor fd : OnboardingModel.featuresForSection(
+                    OnboardingModel.SECTION_VISUALS, OnboardingModel.SHOW_PENDING_OPTIONS)) {
+                if (fd.isPending()) pendingRow(rows, fd.label, fd.description);
+            }
         } else if (settingsCategory == 2) { // Controls
             final int pm = Math.max(0, Math.min(2, sp.getInt("pad_mode", 0)));
             final String[] pms = {"Auto", "Controller", "Touch"};
@@ -1026,6 +1128,22 @@ final class LauncherLook {
             });
             toggleRow(rows, "Analog stick movement", sp.getBoolean("stick", false), accent, v -> {
                 ScopedPrefs.putBoolean(a, registry, settingsScope, "stick", v);
+                host.onRefresh();
+            });
+            final int ih = Math.max(0, Math.min(1, sp.getInt("item_hold", 0)));
+            stepperRow(rows, "Item ready (L / R)", ih == 1 ? "Toggle" : "Hold", accent, () -> {
+                ScopedPrefs.putInt(a, registry, settingsScope, "item_hold", 1 - ih);
+                host.onRefresh();
+            }, () -> {
+                ScopedPrefs.putInt(a, registry, settingsScope, "item_hold", 1 - ih);
+                host.onRefresh();
+            });
+            toggleRow(rows, "D-pad quick-cycle", sp.getBoolean("quick_cycle", true), accent, v -> {
+                ScopedPrefs.putBoolean(a, registry, settingsScope, "quick_cycle", v);
+                host.onRefresh();
+            });
+            toggleRow(rows, "Lock-on (PH)", sp.getBoolean("lock_on", false), accent, v -> {
+                ScopedPrefs.putBoolean(a, registry, settingsScope, "lock_on", v);
                 host.onRefresh();
             });
             final PadMap pmCur = PadMap.parse(sp.getString(PadMap.PREF, null));
@@ -1059,6 +1177,10 @@ final class LauncherLook {
                     : (settingsScope == 0 || registry.games().get(
                             Math.max(0, Math.min(registry.games().size() - 1, settingsScope - 1))).boatControls);
             if (showPh) {
+                toggleRow(rows, "Free sailing (PH)", sp.getBoolean("free_sailing", true), accent, v -> {
+                    ScopedPrefs.putBoolean(a, registry, settingsScope, "free_sailing", v);
+                    host.onRefresh();
+                });
                 final String[] sailNames = {"Normal", "1.5x", "2x"};
                 final int sailIdx = Math.max(0, Math.min(2, sp.getInt("sail_speed", 0)));
                 stepperRow(rows, "Sailing speed (PH)", sailNames[sailIdx], accent, () -> {
@@ -1140,6 +1262,18 @@ final class LauncherLook {
                     ScopedPrefs.putInt(a, registry, settingsScope, "zelda_move", (zi + 1) % 3);
                     host.onRefresh();
                 });
+                toggleRow(rows, "Spirit Flute Auto Blow (ST)", sp.getBoolean("auto_blow", true), accent, v -> {
+                    ScopedPrefs.putBoolean(a, registry, settingsScope, "auto_blow", v);
+                    host.onRefresh();
+                });
+                toggleRow(rows, "Spirit Flute Auto Duet (ST)", sp.getBoolean("auto_duet", false), accent, v -> {
+                    ScopedPrefs.putBoolean(a, registry, settingsScope, "auto_duet", v);
+                    host.onRefresh();
+                });
+            }
+            for (OnboardingModel.FeatureDescriptor fd : OnboardingModel.featuresForSection(
+                    OnboardingModel.SECTION_AUDIO_QOL, OnboardingModel.SHOW_PENDING_OPTIONS)) {
+                if (fd.isPending()) pendingRow(rows, fd.label, fd.description);
             }
             if (cfg.achievementsHandler != null) {
                 final File achFile = new File(filesDir(), "saves/achievements.txt");
@@ -1287,6 +1421,54 @@ final class LauncherLook {
             for (File st : hs.testStates) {
                 actionRow(rows, st.getName(), "Launch directly with --dev --load-state", "Launch", accent,
                         () -> host.onLaunchTestState(st));
+            }
+        } else if (settingsCategory == 7) { // Accessibility & Setup Presets (1:1 parity with Setup Wizard)
+            final int curPreset = curOb.playstylePreset;
+            final Runnable togglePreset = () -> {
+                final OnboardingModel.Settings next = curOb.copy();
+                if (curPreset == OnboardingModel.PRESET_CLASSIC) OnboardingModel.applyEnhancedPresetMobile(next);
+                else OnboardingModel.applyClassicPreset(next);
+                next.setupWizardCompleted = true;
+                next.setupWizardVersion = OnboardingModel.CURRENT_WIZARD_VERSION;
+                ScopedPrefs.saveOnboardingSettings(a, registry, settingsScope, next);
+                host.onRefresh();
+            };
+            stepperRow(rows, "Playstyle preset", OnboardingModel.presetName(curPreset), accent, togglePreset, togglePreset);
+            actionRow(rows, "First-Time Setup Wizard",
+                    "Walk through Playstyle, Visuals, Controls, Accessibility, and RetroAchievements",
+                    "Re-run", accent, () -> openWizard(true));
+
+            for (OnboardingModel.FeatureDescriptor fd : OnboardingModel.featuresForSection(
+                    OnboardingModel.SECTION_ACCESSIBILITY, OnboardingModel.SHOW_PENDING_OPTIONS)) {
+                if (fd.isPending()) {
+                    pendingRow(rows, fd.label, fd.description);
+                    continue;
+                }
+                final OnboardingModel.ItemView iv = OnboardingModel.buildItemView(fd, curOb);
+                if (fd.kind == OnboardingModel.KIND_TOGGLE) {
+                    toggleRow(rows, fd.label, iv.chosen != 0, accent, v -> {
+                        final OnboardingModel.Settings next = curOb.copy();
+                        if (OnboardingModel.applyChoiceIndex(fd, v ? 1 : 0, next)) {
+                            ScopedPrefs.saveOnboardingSettings(a, registry, settingsScope, next);
+                            host.onRefresh();
+                        }
+                    });
+                } else {
+                    final int n = iv.choices.length;
+                    stepperRow(rows, fd.label, iv.choices[iv.chosen], accent, () -> {
+                        final OnboardingModel.Settings next = curOb.copy();
+                        if (OnboardingModel.applyChoiceIndex(fd, (iv.chosen + n - 1) % n, next)) {
+                            ScopedPrefs.saveOnboardingSettings(a, registry, settingsScope, next);
+                            host.onRefresh();
+                        }
+                    }, () -> {
+                        final OnboardingModel.Settings next = curOb.copy();
+                        if (OnboardingModel.applyChoiceIndex(fd, (iv.chosen + 1) % n, next)) {
+                            ScopedPrefs.saveOnboardingSettings(a, registry, settingsScope, next);
+                            host.onRefresh();
+                        }
+                    });
+                }
             }
         }
 
@@ -1670,6 +1852,263 @@ final class LauncherLook {
         final TextView btn = chipView(btnText, false, accent, onClick);
         row.addView(btn, new LinearLayout.LayoutParams(dp(96), dp(32)));
         parent.addView(row);
+    }
+
+    private void pendingRow(LinearLayout parent, String label, String sub) {
+        final LinearLayout row = new LinearLayout(a);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(7), 0, dp(7));
+
+        final LinearLayout col = new LinearLayout(a);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.addView(text(label, 13, DIM, false));
+        if (sub != null && !sub.isEmpty()) col.addView(text(sub, 11, DIM, false));
+        row.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
+
+        final TextView badge = text("Coming Soon", 11, DIM, true);
+        badge.setGravity(Gravity.CENTER);
+        badge.setPadding(dp(10), dp(4), dp(10), dp(4));
+        badge.setBackground(pillDrawable(BG, BORDER, 12));
+        row.addView(badge, new LinearLayout.LayoutParams(-2, -2));
+        parent.addView(row);
+    }
+
+    // ---- First-Time Setup Wizard View ("How Do You Want to Play?") --------------------------------------------------
+
+    private View buildWizard(int accent, Host host, boolean landscape) {
+        final LinearLayout wrap = new LinearLayout(a);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.setBackgroundColor(BG);
+        wrap.setPadding(dp(landscape ? 24 : 14), dp(12), dp(landscape ? 24 : 14), dp(12));
+
+        final int step = wizard.currentStep();
+        final String[] stepLabels = {"1. Style", "2. Visuals", "3. Controls", "4. Audio", "5. Review"};
+        final LinearLayout stepRow = new LinearLayout(a);
+        stepRow.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < OnboardingModel.STEP_COUNT; i++) {
+            final int si = i;
+            final boolean active = (si == step);
+            final boolean done = (si < step);
+            final TextView pill = chipView(stepLabels[si], active, done ? GOOD : accent, () -> {
+                wizard.goToStep(si);
+                host.onRefresh();
+            });
+            final LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(0, dp(32), 1);
+            if (i < OnboardingModel.STEP_COUNT - 1) plp.setMargins(0, 0, dp(4), 0);
+            stepRow.addView(pill, plp);
+        }
+        wrap.addView(stepRow, new LinearLayout.LayoutParams(-1, -2));
+
+        // Header + live RetroAchievements badge
+        final LinearLayout hdr = new LinearLayout(a);
+        hdr.setOrientation(landscape ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        hdr.setGravity(landscape ? Gravity.CENTER_VERTICAL : Gravity.START);
+        hdr.setPadding(0, dp(10), 0, dp(8));
+
+        final LinearLayout titleCol = new LinearLayout(a);
+        titleCol.setOrientation(LinearLayout.VERTICAL);
+        titleCol.addView(text(OnboardingModel.stepTitle(step), landscape ? 20 : 18, TEXT, true));
+        titleCol.addView(text(OnboardingModel.stepSubtitle(step), 12, MUTED, false));
+        hdr.addView(titleCol, landscape ? new LinearLayout.LayoutParams(0, -2, 1)
+                : new LinearLayout.LayoutParams(-1, -2));
+
+        final OnboardingModel.RaStatus ra = OnboardingModel.evaluateRaStatus(wizard.draftSettings());
+        final int raColor = ra.hardcoreEligible ? GOOD : WARN;
+        final TextView raPill = text("  \u2022  " + ra.shortBadge() + "  ", 11, raColor, true);
+        raPill.setPadding(dp(8), dp(4), dp(8), dp(4));
+        raPill.setBackground(pillDrawable(CARD, raColor, 12));
+        final LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-2, -2);
+        if (!landscape) rlp.setMargins(0, dp(6), 0, 0);
+        hdr.addView(raPill, rlp);
+        wrap.addView(hdr, new LinearLayout.LayoutParams(-1, -2));
+
+        // Scrollable step body
+        final ScrollView sv = new ScrollView(a);
+        final LinearLayout body = new LinearLayout(a);
+        body.setOrientation(LinearLayout.VERTICAL);
+
+        if (step == OnboardingModel.STEP_PLAYSTYLE) {
+            final LinearLayout cardsWrap = new LinearLayout(a);
+            cardsWrap.setOrientation(landscape ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+            final List<OnboardingModel.PlaystyleCard> cards = wizard.playstyleCards();
+            for (int i = 0; i < cards.size(); i++) {
+                final OnboardingModel.PlaystyleCard c = cards.get(i);
+                final boolean sel = (wizard.selectedPreset() == c.preset);
+                final LinearLayout card = new LinearLayout(a);
+                card.setOrientation(LinearLayout.VERTICAL);
+                card.setPadding(dp(14), dp(12), dp(14), dp(12));
+                card.setBackground(pillDrawable(sel ? CARD_HOVER : CARD, sel ? accent : BORDER, 12));
+                card.setFocusable(true);
+                card.setClickable(true);
+                card.setOnClickListener(v -> {
+                    wizard.selectPreset(c.preset);
+                    host.onRefresh();
+                });
+
+                final LinearLayout top = new LinearLayout(a);
+                top.setOrientation(LinearLayout.HORIZONTAL);
+                top.setGravity(Gravity.CENTER_VERTICAL);
+                top.addView(text(c.title, 15, sel ? accent : TEXT, true), new LinearLayout.LayoutParams(0, -2, 1));
+                if (sel) {
+                    final TextView tag = text("Selected", 10, INK, true);
+                    tag.setPadding(dp(8), dp(3), dp(8), dp(3));
+                    tag.setBackground(pillDrawable(accent, accent, 10));
+                    top.addView(tag);
+                }
+                card.addView(top);
+                final TextView sub = text(c.subtitle, 12, MUTED, false);
+                sub.setPadding(0, dp(4), 0, dp(8));
+                card.addView(sub);
+                for (String b : c.bullets) {
+                    final TextView bt = text("\u2022  " + b, 11.5f, TEXT, false);
+                    bt.setPadding(0, dp(2), 0, dp(2));
+                    card.addView(bt);
+                }
+
+                final LinearLayout.LayoutParams clp = landscape
+                        ? new LinearLayout.LayoutParams(0, -1, 1)
+                        : new LinearLayout.LayoutParams(-1, -2);
+                if (landscape && i < cards.size() - 1) clp.setMargins(0, 0, dp(10), 0);
+                else if (!landscape) clp.setMargins(0, 0, 0, dp(10));
+                cardsWrap.addView(card, clp);
+            }
+            body.addView(cardsWrap, new LinearLayout.LayoutParams(-1, -2));
+        } else if (step == OnboardingModel.STEP_REVIEW) {
+            final OnboardingModel.ReviewSummary sum = wizard.reviewSummary();
+            final LinearLayout card = new LinearLayout(a);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setPadding(dp(16), dp(14), dp(16), dp(14));
+            card.setBackground(pillDrawable(CARD, BORDER, 12));
+
+            final String[][] rowsData = {
+                    {"PLAYSTYLE PROFILE", sum.playstyleName},
+                    {"VISUALS & HD TEXTURES", sum.visualsSummary},
+                    {"CONTROLS & AUTO-SOLVE PUZZLES", sum.controlsSummary},
+                    {"ACCESSIBILITY", sum.accessibilitySummary},
+                    {"AUDIO & QUALITY OF LIFE", sum.audioQolSummary},
+            };
+            for (String[] rd : rowsData) {
+                card.addView(text(rd[0], 10.5f, accent, true));
+                final TextView v = text(rd[1], 13, TEXT, false);
+                v.setPadding(0, dp(2), 0, dp(10));
+                card.addView(v);
+            }
+
+            final LinearLayout raBox = new LinearLayout(a);
+            raBox.setOrientation(LinearLayout.VERTICAL);
+            raBox.setPadding(dp(12), dp(10), dp(12), dp(10));
+            raBox.setBackground(pillDrawable(BG, raColor, 10));
+            if (sum.raStatus.hardcoreEligible) {
+                raBox.addView(text("RetroAchievements: Hardcore Eligible", 14, GOOD, true));
+                final TextView msg = text("All gameplay assists and puzzle auto-solves are OFF. Your setup qualifies for RetroAchievements Hardcore mode.", 12, MUTED, false);
+                msg.setPadding(0, dp(4), 0, 0);
+                raBox.addView(msg);
+            } else {
+                raBox.addView(text("RetroAchievements: Softcore Mode", 14, WARN, true));
+                final StringBuilder sb = new StringBuilder("Switched to Softcore by: ");
+                for (int i = 0; i < sum.raStatus.blockingToggles.size(); i++) {
+                    if (i > 0) sb.append(", ");
+                    sb.append(sum.raStatus.blockingToggles.get(i));
+                }
+                final TextView msg = text(sb.toString(), 12, TEXT, false);
+                msg.setPadding(0, dp(4), 0, 0);
+                raBox.addView(msg);
+            }
+            card.addView(raBox, new LinearLayout.LayoutParams(-1, -2));
+            body.addView(card, new LinearLayout.LayoutParams(-1, -2));
+        } else {
+            final LinearLayout card = new LinearLayout(a);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setPadding(dp(14), dp(10), dp(14), dp(10));
+            card.setBackground(pillDrawable(CARD, BORDER, 12));
+
+            for (OnboardingModel.ItemView iv : wizard.currentStepItems()) {
+                if (iv.desc.isPending()) {
+                    pendingRow(card, iv.desc.label, iv.desc.description);
+                    continue;
+                }
+                if (!iv.interactive) {
+                    pendingRow(card, iv.desc.label, iv.disabledReason);
+                    continue;
+                }
+                final String lbl = iv.badge.isEmpty() ? iv.desc.label : (iv.desc.label + " [" + iv.badge + "]");
+                if (iv.desc.kind == OnboardingModel.KIND_TOGGLE) {
+                    toggleRow(card, lbl, iv.chosen != 0, accent, v -> {
+                        wizard.adjustFeature(iv.desc.id, 1);
+                        host.onRefresh();
+                    });
+                } else {
+                    stepperRow(card, lbl, iv.choices[iv.chosen], accent, () -> {
+                        wizard.adjustFeature(iv.desc.id, -1);
+                        host.onRefresh();
+                    }, () -> {
+                        wizard.adjustFeature(iv.desc.id, +1);
+                        host.onRefresh();
+                    });
+                }
+                final TextView dtv = text(iv.desc.description, 11, MUTED, false);
+                dtv.setPadding(0, 0, 0, dp(6));
+                card.addView(dtv);
+            }
+            body.addView(card, new LinearLayout.LayoutParams(-1, -2));
+        }
+
+        sv.addView(body);
+        wrap.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        // Footer navigation bar
+        final LinearLayout foot = new LinearLayout(a);
+        foot.setOrientation(LinearLayout.HORIZONTAL);
+        foot.setGravity(Gravity.CENTER_VERTICAL);
+        foot.setPadding(0, dp(10), 0, 0);
+
+        if (step == OnboardingModel.STEP_PLAYSTYLE) {
+            final TextView skip = chipView(wizard.isRerun() ? "Cancel" : "Skip (Classic)", false, accent,
+                    () -> cancelWizard(host));
+            foot.addView(skip, new LinearLayout.LayoutParams(-2, dp(40)));
+            foot.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1));
+            if (wizard.selectedPreset() != OnboardingModel.PRESET_CUSTOM) {
+                final TextView cust = chipView("Customize ->", false, accent, () -> {
+                    wizard.customizeDetails();
+                    host.onRefresh();
+                });
+                final LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-2, dp(40));
+                clp.setMargins(0, 0, dp(8), 0);
+                foot.addView(cust, clp);
+                final TextView quick = chipView("Quick Start", true, accent, () -> finishWizardSave(host));
+                foot.addView(quick, new LinearLayout.LayoutParams(-2, dp(40)));
+            } else {
+                final TextView cust = chipView("Configure ->", true, accent, () -> {
+                    wizard.customizeDetails();
+                    host.onRefresh();
+                });
+                foot.addView(cust, new LinearLayout.LayoutParams(-2, dp(40)));
+            }
+        } else if (step == OnboardingModel.STEP_REVIEW) {
+            final TextView back = chipView("<- Back", false, accent, () -> {
+                wizard.prevStep();
+                host.onRefresh();
+            });
+            foot.addView(back, new LinearLayout.LayoutParams(-2, dp(40)));
+            foot.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1));
+            final TextView save = chipView("Save & Start Playing", true, accent, () -> finishWizardSave(host));
+            foot.addView(save, new LinearLayout.LayoutParams(-2, dp(40)));
+        } else {
+            final TextView back = chipView("<- Back", false, accent, () -> {
+                wizard.prevStep();
+                host.onRefresh();
+            });
+            foot.addView(back, new LinearLayout.LayoutParams(-2, dp(40)));
+            foot.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1));
+            final TextView next = chipView("Next ->", true, accent, () -> {
+                wizard.nextStep();
+                host.onRefresh();
+            });
+            foot.addView(next, new LinearLayout.LayoutParams(-2, dp(40)));
+        }
+        wrap.addView(foot, new LinearLayout.LayoutParams(-1, -2));
+        return wrap;
     }
 
     // ---- Controller Mapping Dialog (Single source of truth: SharedPreferences PadMap.PREF) --------------------------

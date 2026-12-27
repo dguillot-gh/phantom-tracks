@@ -184,12 +184,19 @@ public class NtrLauncherActivity extends Activity {
         music = new LauncherMusic(this, () -> look.root.post(this::refresh));
         look.setMusic(music);
         setContentView(look.root);
-        refresh();
         final Intent in = getIntent();
+        final boolean bench = in != null && in.getIntExtra("bench_frames", 0) > 0;
+        final boolean relaunch = in != null && in.getBooleanExtra(EXTRA_RELAUNCH, false);
+        final boolean intentStart = in != null
+                && (in.getBooleanExtra("continue", false) || in.getBooleanExtra("start", false));
+        if (state == null && OnboardingModel.shouldAutoShowWizard(
+                ScopedPrefs.isSetupWizardCompleted(this), bench, relaunch, intentStart)) {
+            look.openWizard(false);
+        }
+        refresh();
         // Every time the launcher opens: a fresh onCreate only, so rotation, restore and
         // returning from a game never replay it. splash_seen is retired, never read or written.
-        look.maybeShowSplash(in != null && in.getIntExtra("bench_frames", 0) > 0,
-                in != null && in.getBooleanExtra(EXTRA_RELAUNCH, false), false, state == null);
+        look.maybeShowSplash(bench, relaunch, false, state == null);
     }
 
     private void selectGame(GameConfig next) {

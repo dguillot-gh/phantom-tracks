@@ -151,6 +151,130 @@ final class ScopedPrefs {
             ctx.getSharedPreferences(g.prefsName, Context.MODE_PRIVATE).edit().putString(key, val).apply();
     }
 
+    static boolean isSetupWizardCompleted(Context ctx) {
+        return ctx.getSharedPreferences(SHARED_PREFS, Context.MODE_PRIVATE)
+                .getBoolean(OnboardingModel.KEY_WIZARD_COMPLETED, false);
+    }
+
+    static int getSetupWizardVersion(Context ctx) {
+        return ctx.getSharedPreferences(SHARED_PREFS, Context.MODE_PRIVATE)
+                .getInt(OnboardingModel.KEY_WIZARD_VERSION, 0);
+    }
+
+    static OnboardingModel.Settings loadOnboardingSettings(Context ctx, GameRegistry registry, int scope,
+                                                           boolean gpuDefault) {
+        final SharedPreferences sp = prefsForScope(ctx, registry, scope);
+        final SharedPreferences sh = ctx.getSharedPreferences(SHARED_PREFS, Context.MODE_PRIVATE);
+        final SharedPreferences ux = ctx.getSharedPreferences(LauncherUx.PREFS, Context.MODE_PRIVATE);
+        final OnboardingModel.Settings s = new OnboardingModel.Settings();
+        s.setupWizardCompleted = sh.getBoolean(OnboardingModel.KEY_WIZARD_COMPLETED, false);
+        s.setupWizardVersion = sh.getInt(OnboardingModel.KEY_WIZARD_VERSION, 0);
+        s.playstylePreset = OnboardingModel.parsePreset(sh.getString(OnboardingModel.KEY_PLAYSTYLE_PRESET, "classic"));
+
+        s.screen = Math.max(0, Math.min(4, sp.getInt("screen", 0)));
+        s.oneCamera = sp.getBoolean("one_camera", false);
+        s.singleOneCamera = sp.getBoolean("single_one_camera", true);
+        s.gpu = sp.getBoolean("gpu", gpuDefault);
+        s.scale = sp.getInt("scale", 2) >= 4 ? 4 : 2;
+        s.wide = sp.getBoolean("wide", false);
+        s.wideMode = Math.max(1, Math.min(3, sp.getInt("wide_mode", 1)));
+        s.texFilter = getTexFilter(sp);
+        s.smooth = sp.getBoolean("smooth", false);
+        s.hdText = sp.getBoolean("hd_text", false);
+        s.fixes = Math.max(0, Math.min(3, sp.getInt("fixes", 0)));
+        s.frameRate = getFrameRate(sp);
+        s.smoothCuts = sp.getBoolean("smooth_cuts", false);
+        s.cinemaBars = getCinemaBars(sp);
+        s.cinemaDof = getCinemaDof(sp);
+
+        s.padMode = Math.max(0, Math.min(2, sp.getInt("pad_mode", 0)));
+        s.padPlay = sp.getBoolean("pad_play", true);
+        s.stick = sp.getBoolean("stick", false);
+        s.virtualStylus = Math.max(0, Math.min(2, sp.getInt("virtual_stylus", 1)));
+        s.choiceSelect = sp.getBoolean("choice_select", true);
+        s.quickCycle = sp.getBoolean("quick_cycle", true);
+        s.lockOn = sp.getBoolean("lock_on", false);
+        s.freeSailing = sp.getBoolean("free_sailing", true);
+        s.freeCam = sp.getBoolean("free_cam", false);
+        s.goronDirect = sp.getBoolean("goron_direct", false);
+        s.zeldaMove = Math.max(0, Math.min(2, sp.getInt("zelda_move", 0)));
+        s.autoPuzzles = sp.getBoolean("auto_puzzles", MenuRows.AUTO_PUZZLES_DEFAULT);
+        s.autoHourglass = sp.getBoolean("auto_hourglass", false);
+        s.autoDuet = sp.getBoolean("auto_duet", false);
+        s.fishingAssist = sp.getBoolean("fishing_assist", false);
+
+        s.autoBlow = sp.getBoolean("auto_blow", true);
+        s.lidButton = sp.getBoolean("show_lid", true);
+        s.itemHold = Math.max(0, Math.min(1, sp.getInt("item_hold", 0)));
+        s.subtitles = sp.getBoolean("subtitles", false);
+        s.actionPrompt = sp.getBoolean("action_prompt", false);
+        s.buttonText = sp.getBoolean("button_text", false);
+        s.buttonIcons = sp.getBoolean("button_icons", true);
+        s.splashFade = ux.getBoolean(LauncherUx.KEY_SPLASH_FADE, false);
+
+        s.masterVolume = getMasterVolume(sp);
+        s.adventureMenu = sp.getBoolean("adventure_menu", true);
+        s.sailSpeed = Math.max(0, Math.min(2, sp.getInt("sail_speed", 0)));
+        return s;
+    }
+
+    static void saveOnboardingSettings(Context ctx, GameRegistry registry, int scope, OnboardingModel.Settings s) {
+        putInt(ctx, registry, scope, "screen", Math.max(0, Math.min(4, s.screen)));
+        putBoolean(ctx, registry, scope, "one_camera", s.oneCamera);
+        putBoolean(ctx, registry, scope, "single_one_camera", s.singleOneCamera);
+        putBoolean(ctx, registry, scope, "gpu", s.gpu);
+        putBoolean(ctx, registry, scope, "compute", false);
+        putInt(ctx, registry, scope, "scale", s.scale >= 4 ? 4 : 2);
+        putBoolean(ctx, registry, scope, "wide", s.wide);
+        putInt(ctx, registry, scope, "wide_mode", Math.max(1, Math.min(3, s.wideMode)));
+        putInt(ctx, registry, scope, "tex_filter", Math.max(0, Math.min(7, s.texFilter)));
+        remove(ctx, registry, scope, "textures");
+        putBoolean(ctx, registry, scope, "smooth", s.smooth);
+        putBoolean(ctx, registry, scope, "hd_text", s.hdText);
+        putInt(ctx, registry, scope, "fixes", Math.max(0, Math.min(3, s.fixes)));
+        putInt(ctx, registry, scope, "frame_rate", Math.max(0, Math.min(5, s.frameRate)));
+        remove(ctx, registry, scope, "interpolate");
+        putBoolean(ctx, registry, scope, "smooth_cuts", s.smoothCuts);
+        putInt(ctx, registry, scope, "cinema_bars", Math.max(0, Math.min(2, s.cinemaBars)));
+        putInt(ctx, registry, scope, "cinema_dof", Math.max(0, Math.min(2, s.cinemaDof)));
+
+        putInt(ctx, registry, scope, "pad_mode", Math.max(0, Math.min(2, s.padMode)));
+        putBoolean(ctx, registry, scope, "pad_play", s.padPlay);
+        putBoolean(ctx, registry, scope, "stick", s.stick);
+        putInt(ctx, registry, scope, "virtual_stylus", Math.max(0, Math.min(2, s.virtualStylus)));
+        putBoolean(ctx, registry, scope, "choice_select", s.choiceSelect);
+        putBoolean(ctx, registry, scope, "quick_cycle", s.quickCycle);
+        putBoolean(ctx, registry, scope, "lock_on", s.lockOn);
+        putBoolean(ctx, registry, scope, "free_sailing", s.freeSailing);
+        putBoolean(ctx, registry, scope, "free_cam", s.freeCam);
+        putBoolean(ctx, registry, scope, "goron_direct", s.goronDirect);
+        putInt(ctx, registry, scope, "zelda_move", Math.max(0, Math.min(2, s.zeldaMove)));
+        putBoolean(ctx, registry, scope, "auto_puzzles", s.autoPuzzles);
+        putBoolean(ctx, registry, scope, "auto_hourglass", s.autoHourglass);
+        putBoolean(ctx, registry, scope, "auto_duet", s.autoDuet);
+        putBoolean(ctx, registry, scope, "fishing_assist", s.fishingAssist);
+
+        putBoolean(ctx, registry, scope, "auto_blow", s.autoBlow);
+        putBoolean(ctx, registry, scope, "show_lid", s.lidButton);
+        putInt(ctx, registry, scope, "item_hold", Math.max(0, Math.min(1, s.itemHold)));
+        putBoolean(ctx, registry, scope, "subtitles", s.subtitles);
+        putBoolean(ctx, registry, scope, "action_prompt", s.actionPrompt);
+        putBoolean(ctx, registry, scope, "button_text", s.buttonText);
+        putBoolean(ctx, registry, scope, "button_icons", s.buttonIcons);
+
+        putInt(ctx, registry, scope, "master_volume", Math.max(0, Math.min(100, s.masterVolume)));
+        putBoolean(ctx, registry, scope, "adventure_menu", s.adventureMenu);
+        putInt(ctx, registry, scope, "sail_speed", Math.max(0, Math.min(2, s.sailSpeed)));
+
+        ctx.getSharedPreferences(LauncherUx.PREFS, Context.MODE_PRIVATE).edit()
+                .putBoolean(LauncherUx.KEY_SPLASH_FADE, s.splashFade).apply();
+        ctx.getSharedPreferences(SHARED_PREFS, Context.MODE_PRIVATE).edit()
+                .putBoolean(OnboardingModel.KEY_WIZARD_COMPLETED, s.setupWizardCompleted)
+                .putInt(OnboardingModel.KEY_WIZARD_VERSION, s.setupWizardVersion)
+                .putString(OnboardingModel.KEY_PLAYSTYLE_PRESET, OnboardingModel.presetKey(s.playstylePreset))
+                .apply();
+    }
+
     static void restoreCategoryDefaults(Context ctx, GameRegistry registry, int scope, int category,
                                         boolean gpuDefault) {
         final SharedPreferences sh = ctx.getSharedPreferences(SHARED_PREFS, Context.MODE_PRIVATE);
@@ -288,6 +412,28 @@ final class ScopedPrefs {
                 final SharedPreferences.Editor e = prefsForScope(ctx, registry, scope).edit();
                 e.putBoolean("dev", sh.getBoolean("dev", false));
                 e.putBoolean("perf_log", sh.getBoolean("perf_log", false));
+                e.apply();
+            }
+        } else if (category == 7) { // Accessibility
+            if (scope <= 0) {
+                putBoolean(ctx, registry, 0, "auto_blow", true);
+                putBoolean(ctx, registry, 0, "show_lid", true);
+                putInt(ctx, registry, 0, "item_hold", 0);
+                putBoolean(ctx, registry, 0, "subtitles", false);
+                putBoolean(ctx, registry, 0, "button_text", false);
+                putBoolean(ctx, registry, 0, "action_prompt", false);
+                putBoolean(ctx, registry, 0, "button_icons", true);
+                ctx.getSharedPreferences(LauncherUx.PREFS, Context.MODE_PRIVATE).edit()
+                        .putBoolean(LauncherUx.KEY_SPLASH_FADE, false).apply();
+            } else {
+                final SharedPreferences.Editor e = prefsForScope(ctx, registry, scope).edit();
+                e.putBoolean("auto_blow", sh.getBoolean("auto_blow", true));
+                e.putBoolean("show_lid", sh.getBoolean("show_lid", true));
+                e.putInt("item_hold", sh.getInt("item_hold", 0));
+                e.putBoolean("subtitles", sh.getBoolean("subtitles", false));
+                e.putBoolean("button_text", sh.getBoolean("button_text", false));
+                e.putBoolean("action_prompt", sh.getBoolean("action_prompt", false));
+                e.putBoolean("button_icons", sh.getBoolean("button_icons", true));
                 e.apply();
             }
         }
