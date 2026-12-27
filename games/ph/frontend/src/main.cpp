@@ -3823,8 +3823,7 @@ private:
             single_ = ntr::compute_single_views(float(w), float(h), scene, extra, dual_3d_ ? 2 : frame.wide_layer, map_ok,
                                                 corner_free);
             // Dragged before: where the player put it, not the scene corner (minimap.hpp, PlacedMap).
-            single_.mini = ntr::PlacedMap::rect(view.single_map_place, single_.mini, float(w), float(h),
-                                                ntr::kSingleMapAspect);
+            ntr::place_single_minimap(single_, view.single_map_place, float(w), float(h));
             v = single_.views;
             story = scene == ntr::SingleScene::Story;
         } else {

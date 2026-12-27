@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "layout.hpp"
+#include "minimap.hpp"
 #include "obj_rect.hpp"
 
 namespace ntr {
@@ -538,6 +539,12 @@ inline Rect place_message_box(const Rect& picture, int w, int h) {
     float s = picture.h / 192.0f * 0.8f;
     if (float(w) * s > picture.w * 0.62f) s = picture.w * 0.62f / float(w);
     return {picture.x + (picture.w - float(w) * s) / 2, picture.y + picture.h * 0.10f, float(w) * s, float(h) * s};
+}
+
+// The place and size the player gave the minimap (minimap.hpp, PlacedMap), the field's only: the map peek's big map and
+// the round view of Crayk's fight are in `mini` too, and stay where their scene has them.
+inline void place_single_minimap(SingleViews& s, const MapPlace& place, float win_w, float win_h) {
+    if (s.scene == SingleScene::Field) s.mini = PlacedMap::rect(place, s.mini, win_w, win_h, kSingleMapAspect);
 }
 
 // The key hints beside the field's minimap (his single.c, draw_field_hud): "Map" and "Hide" ("Show" when it is off),

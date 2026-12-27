@@ -378,6 +378,41 @@ static void test_hints() {
     CHECK(std::string_view(single_scene_name(SingleScene::Peek)) == "map peek");
 }
 
+// A minimap the player dragged and sized: there in the field, on foot and on a vehicle; the big map (the peek) and every
+// other scene as without it.
+static void test_dragged_minimap() {
+    struct Shape { float w, h; int extra; };
+    const Shape shapes[] = {{960, 720, 0}, {1280, 800, 26}, {1280, 720, k169}, {1680, 720, 96}, {1280, 720, 96},
+                            {1080, 2400, 0}, {2400, 1080, 96}};
+    for (const Shape& w : shapes)
+        for (const int side : {-1, 1})
+            for (const float scale : {0.5f, 1.0f, 2.0f})
+                for (const int vehicle : {0, 1, 2}) {
+                    MapPlace place;
+                    place.custom = true, place.side = side, place.mx = 0.2f, place.my = 0.7f, place.scale = scale;
+                    const auto views = [&](SingleScene scene) {
+                        return compute_single_views(w.w, w.h, scene, w.extra, 1, true, vehicle == 1, vehicle == 2);
+                    };
+                    SingleViews s = views(SingleScene::Field);
+                    place_single_minimap(s, place, w.w, w.h);
+                    const Rect at = PlacedMap::rect(place, s.mini, w.w, w.h, kSingleMapAspect);
+                    CHECK(close_to(s.mini.x, at.x) && close_to(s.mini.y, at.y) && close_to(s.mini.h, at.h));
+                    for (const SingleScene scene : {SingleScene::Peek, SingleScene::Eye, SingleScene::Board}) {
+                        const SingleViews was = views(scene);
+                        SingleViews p = was;
+                        place_single_minimap(p, place, w.w, w.h);
+                        CHECK(p.mini.x == was.mini.x && p.mini.y == was.mini.y && p.mini.w == was.mini.w && p.mini.h == was.mini.h);
+                    }
+                    SingleViews back = views(SingleScene::Field);  // (the big map closed: where it was)
+                    place_single_minimap(back, place, w.w, w.h);
+                    CHECK(back.mini.x == s.mini.x && back.mini.y == s.mini.y && back.mini.h == s.mini.h);
+                    SingleViews none = views(SingleScene::Field);
+                    const Rect own = none.mini;
+                    place_single_minimap(none, MapPlace{}, w.w, w.h);  // (never dragged: the scene's own place)
+                    CHECK(none.mini.x == own.x && none.mini.y == own.y && none.mini.h == own.h);
+                }
+}
+
 // The equipped item's sprites in the top right corner, as read in the games: x, y, w, h.
 static std::vector<ObjRect> sprites(std::initializer_list<std::array<int, 4>> boxes) {
     std::vector<ObjRect> out;
@@ -664,6 +699,7 @@ void test_file_list() {
 
 int main() {
     test_choice_pill();
+    test_dragged_minimap();
     test_file_list();
     test_dialogue_boxes();
     test_plain_screens();
