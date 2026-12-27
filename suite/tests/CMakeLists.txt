@@ -202,3 +202,12 @@ add_test(NAME last_input COMMAND test_last_input)
 add_executable(test_mouse_cursor ${NTR_ENGINE_DIR}/tests/test_mouse_cursor.cpp)
 target_include_directories(test_mouse_cursor PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME mouse_cursor COMMAND test_mouse_cursor)
+
+add_executable(test_onboarding
+  ${NTR_ENGINE_DIR}/tests/test_onboarding.cpp
+  ${NTR_ENGINE_DIR}/remaster/onboarding/OnboardingRegistry.cpp
+  ${NTR_ENGINE_DIR}/remaster/onboarding/PlaystylePresets.cpp
+  ${NTR_ENGINE_DIR}/remaster/onboarding/FirstTimeSetupWizard.cpp
+)
+target_include_directories(test_onboarding PRIVATE ${NTR_ENGINE_DIR}/remaster ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME onboarding COMMAND test_onboarding)
