@@ -411,8 +411,8 @@ std::string detect_system_ca_bundle() {
 
 #ifdef _WIN32
 
-// WinHTTP WebSocket transport with a dedicated reader thread so poll_receive() honors
-// timeout_ms and never blocks outbound LocationChecks / Say / DeathLink frames.
+// WinHTTP WebSocket transport using WINHTTP_FLAG_ASYNC so connect(), handshake,
+// receive, and close() are ALL 100% cancellable with zero handle-close deadlocks.
 class WinHttpWsTransport final : public IWebSocketTransport {
 public:
     ~WinHttpWsTransport() override { close(1000, ""); }
@@ -433,27 +433,37 @@ public:
 
     bool connect(const WsEndpoint& endpoint, std::string& err_out) override {
         close(1000, "");
-        cancel_requested_.store(false);
+        auto ctx = std::make_shared<AsyncCtx>();
+        {
+            std::lock_guard<std::mutex> lk(ctx_mu_);
+            ctx_ = ctx;
+        }
+
         const std::wstring whost(endpoint.host.begin(), endpoint.host.end());
         const std::wstring wpath(endpoint.path.begin(), endpoint.path.end());
 
         HINTERNET session = WinHttpOpen(L"PhantomTracks-AP/1.0",
                                         WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
                                         WINHTTP_NO_PROXY_NAME,
-                                        WINHTTP_NO_PROXY_BYPASS, 0);
+                                        WINHTTP_NO_PROXY_BYPASS,
+                                        WINHTTP_FLAG_ASYNC);
         if (!session) {
             err_out = "WinHttpOpen failed";
+            close(1006, "");
             return false;
         }
-        // Finite timeouts so a hanging server can never block connect()/disconnect() forever.
         WinHttpSetTimeouts(session, 5000, 5000, 5000, 5000);
+        WinHttpSetStatusCallback(session, &WinHttpWsTransport::status_callback,
+                                 WINHTTP_CALLBACK_FLAG_ALL_COMPLETIONS, 0);
 
         HINTERNET conn = WinHttpConnect(session, whost.c_str(), endpoint.port, 0);
         if (!conn) {
             WinHttpCloseHandle(session);
             err_out = "WinHttpConnect failed";
+            close(1006, "");
             return false;
         }
+
         DWORD flags = endpoint.use_tls ? WINHTTP_FLAG_SECURE : 0;
         HINTERNET req = WinHttpOpenRequest(conn, L"GET", wpath.c_str(), nullptr,
                                            WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, flags);
@@ -461,6 +471,7 @@ public:
             WinHttpCloseHandle(conn);
             WinHttpCloseHandle(session);
             err_out = "WinHttpOpenRequest failed";
+            close(1006, "");
             return false;
         }
         if (!WinHttpSetOption(req, WINHTTP_OPTION_UPGRADE_TO_WEB_SOCKET, nullptr, 0)) {
@@ -468,11 +479,13 @@ public:
             WinHttpCloseHandle(conn);
             WinHttpCloseHandle(session);
             err_out = "WinHttpSetOption(UPGRADE_TO_WEB_SOCKET) failed";
+            close(1006, "");
             return false;
         }
+
         {
             std::lock_guard<std::mutex> lk(handle_mu_);
-            if (cancel_requested_.load()) {
+            if (ctx->cancelled.load()) {
                 WinHttpCloseHandle(req);
                 WinHttpCloseHandle(conn);
                 WinHttpCloseHandle(session);
@@ -483,21 +496,47 @@ public:
             conn_ = conn;
             req_ = req;
         }
+
+        // Send upgrade request asynchronously.
+        ctx->reset_op();
         if (!WinHttpSendRequest(req, WINHTTP_NO_ADDITIONAL_HEADERS, 0,
-                                WINHTTP_NO_REQUEST_DATA, 0, 0, 0) ||
-            !WinHttpReceiveResponse(req, nullptr)) {
+                                WINHTTP_NO_REQUEST_DATA, 0, 0,
+                                reinterpret_cast<DWORD_PTR>(ctx.get()))) {
+            if (GetLastError() != ERROR_IO_PENDING) {
+                err_out = "WinHttpSendRequest failed";
+                close(1006, "");
+                return false;
+            }
+        }
+        if (!ctx->wait_op(5000)) {
+            err_out = ctx->cancelled.load() ? "Connection cancelled" : "WebSocket send request failed/timed out";
             close(1006, "");
-            err_out = "WebSocket handshake failed";
             return false;
         }
-        HINTERNET ws = WinHttpWebSocketCompleteUpgrade(req, 0);
+
+        // Receive HTTP 101 response asynchronously (cancellable at any moment).
+        ctx->reset_op();
+        if (!WinHttpReceiveResponse(req, nullptr)) {
+            if (GetLastError() != ERROR_IO_PENDING) {
+                err_out = "WinHttpReceiveResponse failed";
+                close(1006, "");
+                return false;
+            }
+        }
+        if (!ctx->wait_op(5000)) {
+            err_out = ctx->cancelled.load() ? "Connection cancelled" : "WebSocket handshake failed/timed out";
+            close(1006, "");
+            return false;
+        }
+
+        HINTERNET ws = WinHttpWebSocketCompleteUpgrade(req, reinterpret_cast<DWORD_PTR>(ctx.get()));
         {
             std::lock_guard<std::mutex> lk(handle_mu_);
             if (req_) {
                 WinHttpCloseHandle(req_);
                 req_ = nullptr;
             }
-            if (!ws || cancel_requested_.load()) {
+            if (!ws || ctx->cancelled.load()) {
                 if (ws) WinHttpCloseHandle(ws);
                 ws = nullptr;
             } else {
@@ -505,18 +544,14 @@ public:
             }
         }
         if (!ws) {
+            err_out = ctx->cancelled.load() ? "Connection cancelled"
+                                            : "WinHttpWebSocketCompleteUpgrade failed";
             close(1006, "");
-            err_out = cancel_requested_.load() ? "Connection cancelled"
-                                               : "WinHttpWebSocketCompleteUpgrade failed";
             return false;
         }
-        {
-            std::lock_guard<std::mutex> lk(rx_mu_);
-            rx_queue_.clear();
-            rx_closed_ = false;
-        }
+
         open_.store(true);
-        recv_thread_ = std::thread(&WinHttpWsTransport::recv_loop, this, ws);
+        start_async_receive(ws, ctx);
         return true;
     }
 
@@ -534,7 +569,7 @@ public:
         DWORD err = WinHttpWebSocketSend(ws, WINHTTP_WEB_SOCKET_UTF8_MESSAGE_BUFFER_TYPE,
                                          const_cast<char*>(text.data()),
                                          static_cast<DWORD>(text.size()));
-        if (err != NO_ERROR) {
+        if (err != NO_ERROR && err != ERROR_IO_PENDING) {
             err_out = "WinHttpWebSocketSend failed: " + std::to_string(err);
             return false;
         }
@@ -542,16 +577,22 @@ public:
     }
 
     bool poll_receive(int timeout_ms) override {
-        if (!open_.load() && rx_empty()) return false;
+        std::shared_ptr<AsyncCtx> ctx;
+        {
+            std::lock_guard<std::mutex> lk(ctx_mu_);
+            ctx = ctx_;
+        }
+        if (!ctx) return false;
+        if (!open_.load() && ctx->rx_empty()) return false;
 
         std::deque<InboundItem> batch;
         {
-            std::unique_lock<std::mutex> lk(rx_mu_);
-            if (rx_queue_.empty() && !rx_closed_) {
-                rx_cv_.wait_for(lk, std::chrono::milliseconds(std::max(1, timeout_ms)),
-                                [this] { return !rx_queue_.empty() || rx_closed_ || !open_.load(); });
+            std::unique_lock<std::mutex> lk(ctx->mu);
+            if (ctx->rx_queue.empty() && open_.load() && !ctx->cancelled.load()) {
+                ctx->cv.wait_for(lk, std::chrono::milliseconds(std::max(1, timeout_ms)),
+                                 [&] { return !ctx->rx_queue.empty() || !open_.load() || ctx->cancelled.load(); });
             }
-            batch.swap(rx_queue_);
+            batch.swap(ctx->rx_queue);
         }
 
         bool alive = open_.load();
@@ -576,8 +617,16 @@ public:
     }
 
     void close(int /*code*/, const std::string& /*reason*/) override {
-        cancel_requested_.store(true);
         open_.store(false);
+        std::shared_ptr<AsyncCtx> ctx;
+        {
+            std::lock_guard<std::mutex> lk(ctx_mu_);
+            ctx = ctx_;
+        }
+        if (ctx) {
+            ctx->cancelled.store(true);
+            ctx->cv.notify_all();
+        }
         HINTERNET ws = nullptr;
         HINTERNET req = nullptr;
         HINTERNET conn = nullptr;
@@ -593,19 +642,14 @@ public:
             conn_ = nullptr;
             session_ = nullptr;
         }
-        // Close handles directly so an in-flight WinHttpReceiveResponse or
-        // WinHttpWebSocketReceive aborts immediately instead of waiting for peer close.
         if (ws) WinHttpCloseHandle(ws);
         if (req) WinHttpCloseHandle(req);
         if (conn) WinHttpCloseHandle(conn);
         if (session) WinHttpCloseHandle(session);
-        {
-            std::lock_guard<std::mutex> lk(rx_mu_);
-            rx_closed_ = true;
-        }
-        rx_cv_.notify_all();
-        if (recv_thread_.joinable() && recv_thread_.get_id() != std::this_thread::get_id()) {
-            recv_thread_.join();
+        if (ctx) {
+            ctx->cv.notify_all();
+            std::lock_guard<std::mutex> lk(ctx_mu_);
+            if (ctx_ == ctx) ctx_.reset();
         }
     }
 
@@ -619,58 +663,114 @@ private:
         std::string text;
     };
 
-    bool rx_empty() {
-        std::lock_guard<std::mutex> lk(rx_mu_);
-        return rx_queue_.empty();
-    }
+    struct AsyncCtx {
+        std::mutex mu;
+        std::condition_variable cv;
+        std::atomic<bool> cancelled{false};
+        bool op_done = false;
+        bool op_ok = false;
+        std::deque<InboundItem> rx_queue;
+        std::string msg_acc;
+        char recv_buf[8192]{};
+        WinHttpWsTransport* owner = nullptr;
+        HINTERNET ws_handle = nullptr;
 
-    void push_rx(InboundItem item) {
-        {
-            std::lock_guard<std::mutex> lk(rx_mu_);
-            rx_queue_.push_back(std::move(item));
+        void reset_op() {
+            std::lock_guard<std::mutex> lk(mu);
+            op_done = false;
+            op_ok = false;
         }
-        rx_cv_.notify_one();
+        void complete_op(bool ok) {
+            {
+                std::lock_guard<std::mutex> lk(mu);
+                op_done = true;
+                op_ok = ok;
+            }
+            cv.notify_all();
+        }
+        bool wait_op(int timeout_ms) {
+            std::unique_lock<std::mutex> lk(mu);
+            cv.wait_for(lk, std::chrono::milliseconds(timeout_ms),
+                        [&] { return op_done || cancelled.load(); });
+            return op_done && op_ok && !cancelled.load();
+        }
+        void push_rx(InboundItem item) {
+            {
+                std::lock_guard<std::mutex> lk(mu);
+                rx_queue.push_back(std::move(item));
+            }
+            cv.notify_one();
+        }
+        bool rx_empty() {
+            std::lock_guard<std::mutex> lk(mu);
+            return rx_queue.empty();
+        }
+    };
+
+    void start_async_receive(HINTERNET ws, const std::shared_ptr<AsyncCtx>& ctx) {
+        if (!open_.load() || ctx->cancelled.load()) return;
+        ctx->owner = this;
+        ctx->ws_handle = ws;
+        DWORD err = WinHttpWebSocketReceive(ws, ctx->recv_buf, sizeof(ctx->recv_buf), nullptr, nullptr);
+        if (err != ERROR_IO_PENDING && err != NO_ERROR) {
+            open_.store(false);
+            ctx->push_rx({InboundKind::Error, 1006, "WinHttpWebSocketReceive failed: " + std::to_string(err)});
+        }
     }
 
-    void recv_loop(HINTERNET ws) {
-        std::string msg;
-        char buf[8192];
-        while (open_.load() && !cancel_requested_.load()) {
-            DWORD bytes_read = 0;
-            WINHTTP_WEB_SOCKET_BUFFER_TYPE btype{};
-            DWORD err = WinHttpWebSocketReceive(ws, buf, sizeof(buf), &bytes_read, &btype);
-            if (cancel_requested_.load()) break;
-            if (err != NO_ERROR) {
-                open_.store(false);
-                push_rx({InboundKind::Error, 1006, "WebSocket receive error: " + std::to_string(err)});
+    static void CALLBACK status_callback(HINTERNET /*hInternet*/,
+                                         DWORD_PTR dwContext,
+                                         DWORD dwInternetStatus,
+                                         LPVOID lpvStatusInformation,
+                                         DWORD /*dwStatusInformationLength*/) {
+        auto* ctx = reinterpret_cast<AsyncCtx*>(dwContext);
+        if (!ctx) return;
+
+        switch (dwInternetStatus) {
+            case WINHTTP_CALLBACK_STATUS_SENDREQUEST_COMPLETE:
+            case WINHTTP_CALLBACK_STATUS_HEADERS_AVAILABLE:
+                ctx->complete_op(true);
                 break;
-            }
-            if (btype == WINHTTP_WEB_SOCKET_CLOSE_BUFFER_TYPE) {
-                open_.store(false);
-                push_rx({InboundKind::Close, 1000, "Server closed connection"});
+            case WINHTTP_CALLBACK_STATUS_REQUEST_ERROR:
+                ctx->complete_op(false);
+                if (ctx->owner && !ctx->cancelled.load()) {
+                    ctx->owner->open_.store(false);
+                    ctx->push_rx({InboundKind::Error, 1006, "WinHTTP async request error"});
+                }
                 break;
-            }
-            if (bytes_read > 0) {
-                if (msg.size() + bytes_read > kMaxWsFrameBytes) {
-                    open_.store(false);
-                    push_rx({InboundKind::Error, 1009, "WebSocket message exceeded 16 MiB limit"});
+            case WINHTTP_CALLBACK_STATUS_READ_COMPLETE: {
+                if (ctx->cancelled.load() || !ctx->owner) break;
+                auto* status = static_cast<WINHTTP_WEB_SOCKET_STATUS*>(lpvStatusInformation);
+                if (!status) break;
+                if (status->eBufferType == WINHTTP_WEB_SOCKET_CLOSE_BUFFER_TYPE) {
+                    ctx->owner->open_.store(false);
+                    ctx->push_rx({InboundKind::Close, 1000, "Server closed connection"});
                     break;
                 }
-                msg.append(buf, bytes_read);
-            }
-            if (btype == WINHTTP_WEB_SOCKET_UTF8_MESSAGE_BUFFER_TYPE ||
-                btype == WINHTTP_WEB_SOCKET_BINARY_MESSAGE_BUFFER_TYPE) {
-                if (!msg.empty()) {
-                    push_rx({InboundKind::Message, 0, std::move(msg)});
-                    msg.clear();
+                if (status->dwBytesTransferred > 0) {
+                    if (ctx->msg_acc.size() + status->dwBytesTransferred > kMaxWsFrameBytes) {
+                        ctx->owner->open_.store(false);
+                        ctx->push_rx({InboundKind::Error, 1009, "WebSocket message exceeded 16 MiB limit"});
+                        break;
+                    }
+                    ctx->msg_acc.append(ctx->recv_buf, status->dwBytesTransferred);
                 }
+                if (status->eBufferType == WINHTTP_WEB_SOCKET_UTF8_MESSAGE_BUFFER_TYPE ||
+                    status->eBufferType == WINHTTP_WEB_SOCKET_BINARY_MESSAGE_BUFFER_TYPE) {
+                    if (!ctx->msg_acc.empty()) {
+                        ctx->push_rx({InboundKind::Message, 0, std::move(ctx->msg_acc)});
+                        ctx->msg_acc.clear();
+                    }
+                }
+                if (!ctx->cancelled.load() && ctx->owner->open_.load()) {
+                    ctx->owner->start_async_receive(ctx->ws_handle,
+                        std::shared_ptr<AsyncCtx>(ctx, [](AsyncCtx*) {}));
+                }
+                break;
             }
+            default:
+                break;
         }
-        {
-            std::lock_guard<std::mutex> lk(rx_mu_);
-            rx_closed_ = true;
-        }
-        rx_cv_.notify_all();
     }
 
     std::mutex handle_mu_;
@@ -681,13 +781,8 @@ private:
     HINTERNET ws_ = nullptr;
 
     std::atomic<bool> open_{false};
-    std::atomic<bool> cancel_requested_{false};
-    std::thread recv_thread_;
-
-    std::mutex rx_mu_;
-    std::condition_variable rx_cv_;
-    std::deque<InboundItem> rx_queue_;
-    bool rx_closed_ = false;
+    std::mutex ctx_mu_;
+    std::shared_ptr<AsyncCtx> ctx_;
 
     std::mutex mu_;
     std::string ca_bundle_;

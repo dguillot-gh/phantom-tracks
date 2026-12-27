@@ -523,11 +523,17 @@ void test_faults_9_10_and_deathlink_preference() {
 
 int main() {
     WinsockGuard wsa;
+    std::fprintf(stdout, "[ap] json_roundtrip\n"); std::fflush(stdout);
     test_json_roundtrip();
+    std::fprintf(stdout, "[ap] ws_handshake_and_oversized_frame\n"); std::fflush(stdout);
     test_ws_handshake_and_oversized_frame();
+    std::fprintf(stdout, "[ap] world_maps\n"); std::fflush(stdout);
     test_world_maps();
+    std::fprintf(stdout, "[ap] real_loopback_handshake_and_outbound_drain\n"); std::fflush(stdout);
     test_real_loopback_handshake_and_outbound_drain();
+    std::fprintf(stdout, "[ap] disconnect_cancels_hanging_server_and_rapid_loop\n"); std::fflush(stdout);
     test_disconnect_cancels_hanging_server_and_rapid_loop();
+    std::fprintf(stdout, "[ap] faults_9_10_and_deathlink_preference\n"); std::fflush(stdout);
     test_faults_9_10_and_deathlink_preference();
     std::printf("All Archipelago tests passed (%d checks).\n", g_checks);
     return 0;
