@@ -56,6 +56,11 @@ final class ScopedPrefs {
         return Math.max(0, Math.min(2, p.getInt("cinema_dof", 0)));
     }
 
+    /** Auto Puzzle Solve: 0 Off, 1 After the clues, 2 Right away (engine/frontend/src/setting_defaults.hpp). */
+    static int getPuzzleSolve(SharedPreferences p) {
+        return Math.max(0, Math.min(2, p.getInt("puzzle_solve", MenuRows.PUZZLE_SOLVE_DEFAULT)));
+    }
+
     static int getPromptStyle(SharedPreferences p) {
         return Math.max(0, Math.min(PROMPT_STYLE_NAMES.length - 1, p.getInt("prompt_style", 0)));
     }
@@ -217,7 +222,7 @@ final class ScopedPrefs {
             }
         } else if (category == LauncherLook.CAT_ACCESSIBILITY) {
             if (scope <= 0) {
-                putBoolean(ctx, registry, 0, "auto_puzzles", MenuRows.AUTO_PUZZLES_DEFAULT);
+                putInt(ctx, registry, 0, "puzzle_solve", MenuRows.PUZZLE_SOLVE_DEFAULT);
                 putBoolean(ctx, registry, 0, "fishing_assist", false);
                 putBoolean(ctx, registry, 0, "auto_hourglass", false);
                 putBoolean(ctx, registry, 0, "hd_text", false);
@@ -231,8 +236,8 @@ final class ScopedPrefs {
                 final List<GameConfig> games = registry.games();
                 final int idx = Math.max(0, Math.min(games.size() - 1, scope - 1));
                 final SharedPreferences.Editor e = prefsForScope(ctx, registry, scope).edit();
+                e.putInt("puzzle_solve", getPuzzleSolve(sh));  // (both games)
                 if (games.get(idx).boatControls) {
-                    e.putBoolean("auto_puzzles", sh.getBoolean("auto_puzzles", MenuRows.AUTO_PUZZLES_DEFAULT));
                     e.putBoolean("fishing_assist", sh.getBoolean("fishing_assist", false));
                     e.putBoolean("auto_hourglass", sh.getBoolean("auto_hourglass", false));
                 }

@@ -133,6 +133,7 @@ public:
     void place(float x, float y) { x_ = std::clamp(x, 0.0f, 255.0f), y_ = std::clamp(y, 0.0f, 191.0f); }
     // Taken there by a button (a map's next station): as placed, and drawn as if moved there by hand.
     void jump(float x, float y) { place(x, y), used_ = true, idle_ = 0; }
+    void put_away() { shown_ = used_ = summoned_ = false; }  // (a state loaded: a page that needs it brings it up again)
     bool shown() const { return shown_; }        // up: it takes kKeys and touches with A
     bool summoned() const { return summoned_; }  // up on demand (the right stick), not by itself
     // Drawn (and the touch screen brought up for it): a controller is connected, or the pointer's keys were used since

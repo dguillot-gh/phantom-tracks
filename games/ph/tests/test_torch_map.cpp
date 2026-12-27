@@ -143,7 +143,7 @@ int main() {
     {  // Never with the setting off.
         Game g;
         ntr::MapTapRunner run;
-        for (int f = 0; f < 600; f++) CHECK(!run.step(g.see(), ntr::puzzles_automatic(false, false)).on);
+        for (int f = 0; f < 600; f++) CHECK(!run.step(g.see(), ntr::puzzles_automatic(ntr::PuzzleSolve::Off, false)).on);
     }
     std::printf(fails ? "torch map: %d failures\n" : "torch map: ok\n", fails);
     return fails != 0;

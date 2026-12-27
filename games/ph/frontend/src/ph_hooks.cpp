@@ -51,6 +51,7 @@ extern "C" int ffcc_wide_scene;
 extern "C" int ffcc_wide_block;
 namespace {
 std::atomic<uint32_t> g_aspect{0x1555};
+std::atomic<bool> g_symbol_door{false};
 bool wide_aspect(uint32_t a) { return a > 0x1555 && a < 0x6000; }
 }
 extern "C" void ph_perspective_aspect(NtrCpu* c) {
@@ -64,11 +65,18 @@ extern "C" void ph_perspective_aspect(NtrCpu* c) {
 // against them (0x02088014, Europe 0x02088074): NPCs, grass, signs outside the 4:3 view are not drawn. Widescreen
 // gives the camera the wide aspect while it builds its planes, so they take in the whole wide picture; the first test
 // after that gives it back its 4:3 (whatever else the game works out with it is the DS's, and so are its save states).
+// On a crested door no actor is tested, and the line drawn on it is worked out with the camera's aspect: there it has its
+// 4:3 back right after the planes. Not anywhere else: grass at the edge of a 21:9 picture would go.
 extern "C" void ph_camera_planes(NtrCpu* c) {
     const uint32_t aspect = g_aspect.load(std::memory_order_relaxed);
     const uint32_t field = c->r[0] + 8u;
     const uint32_t cur = ntr_rd32(c, field);
     if ((cur == 0x1555u || wide_aspect(cur)) && cur != aspect) ntr_wr32(c, field, aspect);
+}
+extern "C" void ph_camera_planes_built(NtrCpu* c, const uint32_t* args) {
+    if (!g_symbol_door.load(std::memory_order_relaxed)) return;
+    const uint32_t field = args[0] + 8u;
+    if (wide_aspect(ntr_rd32(c, field))) ntr_wr32(c, field, 0x1555u);
 }
 extern "C" void ph_camera_test(NtrCpu* c) {
     const uint32_t field = c->r[0] + 8u;
@@ -122,6 +130,7 @@ void* find_hook(const char* name) {
         {"ph_perspective_aspect", reinterpret_cast<void*>(&ph_perspective_aspect)},
         {"ph_camera_planes", reinterpret_cast<void*>(&ph_camera_planes)},
         {"ph_camera_test", reinterpret_cast<void*>(&ph_camera_test)},
+        {"ph_camera_planes_built", reinterpret_cast<void*>(&ph_camera_planes_built)},
         {"ph_camera_update", reinterpret_cast<void*>(&ph_camera_update)},
         {"ph_fog_before", reinterpret_cast<void*>(&ph_fog_before)},
         {"ph_fog_after", reinterpret_cast<void*>(&ph_fog_after)},
@@ -194,6 +203,8 @@ void* find_hook(const char* name) {
 void set_wide_extra(int extra) {
     g_aspect = extra > 0 ? uint32_t(((256 + 2 * extra) * 4096 + 96) / 192) : 0x1555u;
 }
+
+void set_symbol_door(bool up) { g_symbol_door = up; }
 
 }  // namespace ph
 

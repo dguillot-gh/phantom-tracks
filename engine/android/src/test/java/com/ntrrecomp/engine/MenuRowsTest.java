@@ -59,9 +59,14 @@ public class MenuRowsTest {
     public void autoPuzzlesDefaultAsOnThePc() throws IOException {
         final String src = new String(Files.readAllBytes(repoFile("engine/frontend/src/setting_defaults.hpp").toPath()),
                 StandardCharsets.UTF_8);
-        final Matcher m = Pattern.compile("kAutoPuzzlesDefault = (true|false);").matcher(src);
+        final Matcher m = Pattern.compile("kPuzzleSolveDefault = (\\d);").matcher(src);
         assertTrue("the PC's default", m.find());
-        assertEquals(Boolean.parseBoolean(m.group(1)), MenuRows.AUTO_PUZZLES_DEFAULT);
+        assertEquals(Integer.parseInt(m.group(1)), MenuRows.PUZZLE_SOLVE_DEFAULT);
+        assertEquals("off until the player turns it on", 0, MenuRows.PUZZLE_SOLVE_DEFAULT);
+        final StringBuilder names = new StringBuilder("kPuzzleSolveNames[] = {");
+        for (int i = 0; i < MenuRows.PUZZLE_SOLVE_NAMES.length; i++)
+            names.append(i == 0 ? "\"" : ", \"").append(MenuRows.PUZZLE_SOLVE_NAMES[i]).append('"');
+        assertTrue("the same words as on the PC", src.contains(names + "};"));
     }
 
     private static int tabIndex(String name) {

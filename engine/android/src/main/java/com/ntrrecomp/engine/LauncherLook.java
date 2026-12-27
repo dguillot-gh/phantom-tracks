@@ -1031,14 +1031,20 @@ final class LauncherLook {
                 host.onRefresh();
             });
         } else if (settingsCategory == CAT_ACCESSIBILITY) { // (the in-game tab's rows and order)
+            // (both games)
+            final String[] puzzles = MenuRows.PUZZLE_SOLVE_NAMES;
+            final int puzzle = ScopedPrefs.getPuzzleSolve(sp);
+            stepperRow(rows, "Auto Puzzle Solve", puzzles[puzzle], accent, () -> {
+                ScopedPrefs.putInt(a, registry, settingsScope, "puzzle_solve", (puzzle + puzzles.length - 1) % puzzles.length);
+                host.onRefresh();
+            }, () -> {
+                ScopedPrefs.putInt(a, registry, settingsScope, "puzzle_solve", (puzzle + 1) % puzzles.length);
+                host.onRefresh();
+            });
             final boolean showPh = !registry.isSuite() ? cfg.boatControls
                     : (settingsScope == 0 || registry.games().get(
                             Math.max(0, Math.min(registry.games().size() - 1, settingsScope - 1))).boatControls);
             if (showPh) {
-                toggleRow(rows, "Auto Puzzle Solve (PH)", sp.getBoolean("auto_puzzles", MenuRows.AUTO_PUZZLES_DEFAULT), accent, v -> {
-                    ScopedPrefs.putBoolean(a, registry, settingsScope, "auto_puzzles", v);
-                    host.onRefresh();
-                });
                 toggleRow(rows, "Fishing assist (PH)", sp.getBoolean("fishing_assist", false), accent, v -> {
                     ScopedPrefs.putBoolean(a, registry, settingsScope, "fishing_assist", v);
                     host.onRefresh();
@@ -1130,7 +1136,6 @@ final class LauncherLook {
                     host.onRefresh();
                 });
             }
-            // (both games: the same rows, as on the PC's launcher)
             toggleRow(rows, "Adventure menu", sp.getBoolean("adventure_menu", true), accent, v -> {
                 ScopedPrefs.putBoolean(a, registry, settingsScope, "adventure_menu", v);
                 host.onRefresh();

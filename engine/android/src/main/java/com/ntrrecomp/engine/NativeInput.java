@@ -167,7 +167,7 @@ public final class NativeInput {
     public static native void nativeSetSeaCamInvert(boolean on);
     public static native void nativeSetFishingAssist(boolean on);
     public static native void nativeSetAutoHourglass(boolean on);
-    public static native void nativeSetAutoPuzzles(boolean on);
+    public static native void nativeSetPuzzleSolve(int choice);
     // Phantom Hourglass: Gongoron on buttons (gongoron_ph.hpp)
     public static native void nativeSetGoronDirect(boolean on);
     public static native void nativeSetFreeSailing(boolean on);

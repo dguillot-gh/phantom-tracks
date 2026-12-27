@@ -123,6 +123,8 @@
 #include "ph_crest.hpp"
 #include "ph_temple.hpp"
 #include "ph_torch_map.hpp"
+#include "ph_symbols.hpp"
+#include "symbol_guide.hpp"
 #include "ph_warp.hpp"  // (the Android menu's warp rows)
 #include "ph_text.hpp"
 #include "ph_dialogue.hpp"
@@ -141,6 +143,7 @@
 #include "ui_text.hpp"
 #include "tr.hpp"
 #include "choice_select.hpp"
+#include "clue_memory.hpp"
 #include "scene_change.hpp"
 #include "scene_skip.hpp"
 #include "menu_chord.hpp"
@@ -452,7 +455,7 @@ struct Settings {
     bool sea_cam_invert = false;  // PH enhancement: invert sea camera rotation
     bool fishing_assist = false;  // A held plays the hooked fish (ph_minigames.hpp)
     bool auto_hourglass = false;  // the Phantom Sphere's drawing, by itself (ph_sphere.hpp)
-    bool auto_puzzles = ntr::kAutoPuzzlesDefault;  // Auto Puzzle Solve (setting_defaults.hpp)
+    int puzzle_solve = ntr::kPuzzleSolveDefault;  // Auto Puzzle Solve (setting_defaults.hpp)
     bool goron_direct = false;    // Gongoron on buttons: LT or R swaps, B rolls at an enemy (gongoron_ph.hpp)
     bool free_sailing = true;     // PH enhancement: free sailing (ph_sailing.hpp; USA only)
     bool sailing_calls = false;   // Linebeck's sailing calls with it on (ph_sea_calls.hpp)
@@ -573,7 +576,7 @@ Settings load_settings(const fs::path& p) {
         else if (k == "sea_cam_invert") s.sea_cam_invert = v == "1";
         else if (k == "fishing_assist") s.fishing_assist = v == "1";
         else if (k == "auto_hourglass") s.auto_hourglass = v == "1";
-        else if (k == "auto_puzzles") s.auto_puzzles = v == "1";
+        else if (k == "puzzle_solve") s.puzzle_solve = std::clamp(std::atoi(v.c_str()), 0, 2);
         else if (k == "goron_direct") s.goron_direct = v == "1";
         else if (k == "free_sailing") s.free_sailing = v != "0";
         else if (k == "sailing_calls") s.sailing_calls = v == "1";
@@ -674,7 +677,7 @@ void save_settings(const fs::path& p, const Settings& s) {
     f << "sea_cam_invert=" << (s.sea_cam_invert ? 1 : 0) << "\n";
     f << "fishing_assist=" << (s.fishing_assist ? 1 : 0) << "\n";
     f << "auto_hourglass=" << (s.auto_hourglass ? 1 : 0) << "\n";
-    f << "auto_puzzles=" << (s.auto_puzzles ? 1 : 0) << "\n";
+    f << "puzzle_solve=" << s.puzzle_solve << "\n";
     f << "goron_direct=" << (s.goron_direct ? 1 : 0) << "\n";
     f << "free_sailing=" << (s.free_sailing ? 1 : 0) << "\n";
     f << "sailing_calls=" << (s.sailing_calls ? 1 : 0) << "\n";
@@ -747,6 +750,7 @@ ntr::VideoSettings video_for(const Settings& s) {
 //   <frame> shout [frames]   <frame> lid [frames]   (the lid closed for that many frames, default 30, then open)
 //   <frame> savestate N   <frame> loadstate N   <frame> quit
 //   <frame> devstate save|load   (a dev state, dev_states.hpp: a quick save, and the newest one back)
+//   <frame> puzzles 0|1|2      (Auto Puzzle Solve: Off, After the clues, Right away, from there on)
 //   <frame> autosave SECONDS   (an autosave every so many seconds of play from there on; 0: none)
 //   <frame> stick LX,LY,RX,RY,LT,RT [frames]   (the controller's sticks and triggers for the ship: -1..1, y down)
 //   <frame> camera DEGREES HEIGHT   (the free camera on, turned that far and at that height, -1..1: ph_freecam.hpp)
@@ -765,6 +769,7 @@ struct ScriptStep {
     bool lid = false;  // the lid closed for `frames` frames (ntr::pulse_lid_close)
     int save_slot = 0, load_slot = 0;  // savestate N / loadstate N
     int sandbox = 0;  // sandbox on (1) / off (2): the dev sandbox (save_sink.hpp)
+    int puzzles = -1;  // puzzles 0-2: Auto Puzzle Solve changed there, as from the phone's menu
     int dev_state = 0;  // devstate save (1) / load (2): a dev state (dev_states.hpp)
     double autosave = -1;  // autosave SECONDS
     bool camera = false;  // camera: the free camera's view set (cam_yaw degrees, cam_h -1..1)
@@ -803,6 +808,9 @@ bool load_script(const fs::path& p, std::vector<ScriptStep>& out, std::string& e
             if (arg != "on" && arg != "off")
                 return error = p.string() + ":" + std::to_string(n) + ": sandbox needs on or off", false;
             s.sandbox = arg == "on" ? 1 : 2;
+        } else if (cmd == "puzzles") {
+            if (!(ss >> s.puzzles) || s.puzzles < 0 || s.puzzles > 2)
+                return error = p.string() + ":" + std::to_string(n) + ": puzzles needs 0, 1 or 2", false;
         } else if (cmd == "quit") {
             s.quit = true;
         } else if (cmd == "lid") {
@@ -910,7 +918,7 @@ struct Shared {
     std::atomic<bool> sea_cam_invert{false};      // Settings::sea_cam_invert (ph_boat.hpp)
     std::atomic<bool> fishing_assist{false};      // Settings::fishing_assist (ph_minigames.hpp)
     std::atomic<bool> auto_hourglass{false};      // Settings::auto_hourglass (ph_sphere.hpp)
-    std::atomic<bool> auto_puzzles{ntr::kAutoPuzzlesDefault};  // Settings::auto_puzzles (setting_defaults.hpp)
+    std::atomic<int> puzzle_solve{ntr::kPuzzleSolveDefault};  // Settings::puzzle_solve (setting_defaults.hpp)
     std::atomic<bool> sphere_key{false}, sphere_lt{false};  // ... its key (R) is down; the controller's LT is no DS button
     std::atomic<bool> goron_direct{false};        // Settings::goron_direct (gongoron_ph.hpp)
     std::atomic<bool> goron_key{false}, goron_lt{true};  // R on the keyboard is held; LT is no DS button
@@ -1039,6 +1047,7 @@ struct Shared {
     // of text shown over the game for a moment ("Saved to slot 3"); a count of changes to the slots' files.
     std::atomic<int> state_save{0}, state_load{0};
     fs::path state_dir;
+    fs::path clue_file;  // the clues seen, by save (clue_memory.hpp; empty: not kept)
     // Dev states (developer: dev_states.hpp): the folder, a quick save (1) or the newest one back (2) asked for by the
     // menu or a test script, and how many are kept (for the menu).
     fs::path dev_state_dir;
@@ -1197,6 +1206,7 @@ public:
         // Input for the next frame: the player's, plus any script steps active then.
         // (A scripted run takes only the script's input, so it does the same thing whatever happens in the window.)
         const bool live = script_.empty();
+        follow_clues();
         uint32_t held = live ? s_.held.load() : 0;
         uint32_t held_buttons = live ? s_.held_buttons.load() : 0;  // (the menu selector's: menu_select.hpp)
         uint32_t pressed = s_.pressed.exchange(0);
@@ -1212,6 +1222,7 @@ public:
             if (st.frame == f) {
                 if (st.quit) quit = true;
                 if (st.sandbox) s_.sandbox_req = st.sandbox;
+                if (st.puzzles >= 0) ntr::pad::puzzle_solve.store(st.puzzles);
                 if (st.dev_state) s_.dev_state_req = st.dev_state;
                 if (st.autosave >= 0) script_autosave_ = st.autosave;
                 if (!st.shot.empty()) shot(st.shot);
@@ -1268,6 +1279,8 @@ public:
         // or B rubs, and the game does not see the presses. It
         // touches here, where the mouse does, so everything below knows of it. The two gates stay apart
         // everywhere else: the clash's other readers below ask rub_clash() alone.
+        // (a scripted run: its last touch or button, before anything below touches by itself)
+        if (!live && (touching || held)) script_stylus_ = touching;
         {
             const bool prompt = live && (ph::padhooks::rub_clash() || ph::padhooks::frozen() ||
                                          ph::rub::held_by([this](uint32_t a) { return rt_->peek32(a); }));
@@ -1287,16 +1300,14 @@ public:
         bool chart_rubbing = false, chart_by_hand = false, puzzle_hand = false;
         {
             const ph::chart_rub::Seen chart = ph::chart_rub::read([this](uint32_t a) { return rt_->peek32(a); });
-            // (a scripted run: its last touch or button)
-            if (!live && (touching || held)) script_stylus_ = touching;
             const bool hand = touching || (live ? s_.stylus_used.load() : script_stylus_);
-            const bool allowed = ntr::puzzles_automatic(s_.auto_puzzles.load(), hand);
+            const bool allowed = ntr::puzzles_automatic(ntr::puzzle_solve(s_.puzzle_solve.load()), hand);
             const ntr::TouchPoint t = seq_busy ? ntr::TouchPoint{} : chart_rub_.step(chart, !allowed);
             if (chart.rubbing != chart_rub_on_)
                 std::fprintf(stderr, "chart: %s (mark at %d,%d, frame %llu)\n",
                              chart.rubbing ? "to be rubbed" : "rubbed, or away", chart.x, chart.y, (unsigned long long)f);
             chart_rub_on_ = chart.rubbing, chart_rubbing = chart.rubbing && allowed;
-            chart_by_hand = chart.rubbing && !s_.auto_puzzles.load(), puzzle_hand = hand;
+            chart_by_hand = chart.rubbing && ntr::puzzle_solve(s_.puzzle_solve.load()) == ntr::PuzzleSolve::Off, puzzle_hand = hand;
             if (t.on) touching = true, tx = t.x, ty = t.y;
         }
         // Astrid's torch map: the three torches marked for the player (ph_torch_map.hpp), or, with the setting off, by the
@@ -1305,9 +1316,8 @@ public:
         {
             const ntr::MapTapPuzzle map = ph::torch_map::read(ph::warp::current_course(), ph::warp::current_map(),
                                                               [this](uint32_t a) { return rt_->peek32(a); });
-            if (!live && (touching || held)) script_stylus_ = touching;
             const bool hand = touching || (live ? s_.stylus_used.load() : script_stylus_);
-            const bool allowed = ntr::puzzles_automatic(s_.auto_puzzles.load(), hand) && !seq_busy;
+            const bool allowed = ntr::puzzles_automatic(ntr::puzzle_solve(s_.puzzle_solve.load()), hand) && !seq_busy;
             const ntr::TouchPoint t = torch_run_.step(map, allowed);
             if (map.open != torch_map_on_ || map.taken != torch_taken_) {
                 int right = 0;
@@ -1652,9 +1662,34 @@ public:
         }
         bool screen_b = false, screen_map = false;  // (B or the map key went down: the log's line, below)
         // The number sign or a symbol door taking the pen (ph_assist.hpp; both only up in a scene the game plays).
+        uint32_t draw_object = 0;
         const ph::assist::DrawSpot draw_spot =
             !s_.europe && rt_->peek32(ph::freecam::kGameMode) == 2 && cutscene && !message
-                ? ph::assist::draw_spot([this](uint32_t a) { return rt_->peek32(a); }) : ph::assist::DrawSpot::None;
+                ? ph::assist::draw_spot([this](uint32_t a) { return rt_->peek32(a); }, &draw_object) : ph::assist::DrawSpot::None;
+        ph::set_symbol_door(draw_spot == ph::assist::DrawSpot::Door);
+        // ...and drawn for the player: A, once they have been shown the symbol (ph_symbols.hpp); the sign with the number
+        // the D-pad picks. A finger, the mouse or the pointer on it does it by hand.
+        {
+            const ntr::SymbolPage page = ph::symbols::page(
+                draw_spot, draw_object, [this](uint32_t a) { return rt_->peek32(a); },
+                [this](int flag) { return ph::adventure::read([this](uint32_t a) { return rt_->peek32(a); }).adventure_flag(flag); },
+                ntr::puzzle_solve(s_.puzzle_solve.load()), clues_seen());
+            // (the pointer brought up here with the right stick: the page is the player's until it is gone. One still up from the
+            // text before is not that)
+            pen_taken_ = page.open && (pen_taken_ || (symbol_.offered && pointer_.shown() && pointer_.summoned()));
+            const bool hand = touching || pen_taken_ || (live ? s_.stylus_used.load() : script_stylus_);
+            constexpr uint32_t kKeys = ntr::KeyA | ntr::KeyLeft | ntr::KeyRight | ntr::KeyUp | ntr::KeyDown;
+            const bool go = ((pressed | (held & ~symbol_keys_)) & ntr::KeyA) != 0;  // (the phone's controller: held only)
+            const int dir = (held & ntr::KeyRight ? 1 : 0) - (held & ntr::KeyLeft ? 1 : 0);
+            symbol_keys_ = held;
+            const bool was = symbol_.drawing;
+            const char* name = symbol_.offered ? symbol_.offered->name : "";
+            symbol_ = symbol_draw_.step(page, ntr::puzzles_automatic(ntr::puzzle_solve(s_.puzzle_solve.load()), hand) && !seq_busy, go, dir);
+            if (symbol_.drawing != was)
+                std::fprintf(stderr, "symbol: %s %s (frame %llu)\n", was ? "drawn" : "drawing", name, (unsigned long long)f);
+            if (symbol_.drawing || symbol_.offered) held &= ~kKeys, pressed &= ~kKeys;
+            note_clues(page);
+        }
         // A picture on a wall, or the slate (ph_assist.hpp, WallPicture): B taps its back arrow, the map key its Map button.
         {
             std::vector<ntr::ObjRect> objs;
@@ -2020,12 +2055,15 @@ public:
             pin.draw = pin.no_back = true, pin.draw_ready = slip_frames_ >= ph::assist::kSlipOpens, draw_panel_ = 1;
             if (slip_frames_ == 0) pointer_.place(float(ph::assist::kSlipX), float(ph::assist::kSlipY));
         } else if (draw_spot != ph::assist::DrawSpot::None) {
-            // A symbol door: the same. The number sign can be left (B, WallPicture's), so there the setting's Off holds.
-            pin.needed = pointer_on && (draw_spot == ph::assist::DrawSpot::Door || vstylus != ntr::VirtualStylusMode::Off);
+            // A symbol door, or the number sign (B leaves it, WallPicture's): the same.
+            pin.needed = pointer_on || (buttons_on && !puzzle_hand);
             pin.can_summon = pin.back_only = false;
             pin.draw = pin.no_back = true;
             if (draw_spot_was_ == ph::assist::DrawSpot::None)
                 pointer_.place(float(ph::assist::kDrawX), float(ph::assist::kDrawY));
+            // (A draws it: the pointer waits for the right stick)
+            if (symbol_.offered) pin.can_summon = pin.needed, pin.needed = false, draw_panel_ = 8;
+            else if (symbol_.drawing) pin.needed = false, draw_panel_ = 0;
         } else if (torch_map) {
             // Astrid's torch map: the game has no way back from it but the three marks, so here too whatever the setting.
             // (draw: the A that closed the text before it marks nothing)
@@ -2073,10 +2111,13 @@ public:
         }
         if (menu_put_away) pin.can_summon = false;  // (the menu selector took the bar: the pointer goes)
         if (crane_in.active || fish.active || wheel_on || chart_rubbing || torch_marking) pin.needed = pin.can_summon = pin.back_only = false;
-        // (the torch map and the chart end at the DS picture's edge: beyond it a mark would not be where the pointer is)
+        // (the torch map, the chart, a symbol door and the number sign end at the DS picture's edge: beyond it a mark would
+        // not be where the pointer is)
         pin.held = held, pin.pressed = pressed, pin.item = item;
-        pin.wide_extra = torch_map || chart_by_hand ? 0 : bot_extra;
-        if (!pointer_on && pin.needed && !pointer_.visible(false)) pin.held &= ~ntr::KeyA, pin.pressed &= ~ntr::KeyA;  // (no touch before it is seen)
+        pin.wide_extra = torch_map || chart_by_hand || draw_spot != ph::assist::DrawSpot::None ? 0 : bot_extra;
+        // (on a page to be drawn on it is seen at once with the keyboard alone too: nothing else there says what to do)
+        const bool pointer_seen = pointer_on || draw_spot != ph::assist::DrawSpot::None;
+        if (!pointer_seen && pin.needed && !pointer_.visible(false)) pin.held &= ~ntr::KeyA, pin.pressed &= ~ntr::KeyA;  // (no touch before it is seen)
         // (at sea A is the ship's: a short tap where the sight points - below - not the pointer's touch held with A,
         // which the game takes for the view's drag)
         // (A going down: the phone's controller gives A as held only, no press of its own)
@@ -2152,7 +2193,7 @@ public:
         else play_.reset();
         // (the pointer up: the game does not also see its buttons - Button actions' Layout already takes them away)
         if (pointing && !pad_play) held &= ~ntr::Pointer::kKeys, pressed &= ~ntr::Pointer::kKeys;
-        s_.pointer_shown = pointer_.visible(pointer_on) || aiming;
+        s_.pointer_shown = pointer_.visible(pointer_seen) || aiming;
         if ((screen_b || screen_map) && rt_->peek32(ph::freecam::kGameMode) == 2 && touch_mode != 1) {  // (for a player's log: input_mode.hpp)
             ntr::ScreenPress sp;
             sp.b = screen_b, sp.map = screen_map, sp.screen = int(touch_mode), sp.link_free = link_free;
@@ -2164,6 +2205,7 @@ public:
         if (map_talk_out_.touch && !touching)  // (the map opened in a conversation: its back arrow, DS pixels)
             touching = true, tx = ph::assist::MapInTalk::kBackX, ty = ph::assist::MapInTalk::kBackY;
         if (picture_out_.touch && !touching) touching = true, tx = picture_out_.x, ty = picture_out_.y;  // (DS pixels)
+        if (symbol_.drawing) touching = symbol_.touch.on, tx = symbol_.touch.x, ty = symbol_.touch.y;
         if (live) {
             // (the left stick or the direction keys move the arm; the right stick, the triggers or up and down set its speed)
             const auto key = [&](uint32_t less, uint32_t more) { return float((crane_held & more) != 0) - float((crane_held & less) != 0); };
@@ -2250,7 +2292,7 @@ public:
             cannon_shown_ = cout.shown, cannon_x_ = cout.x, cannon_y_ = cout.y;
             s_.cannon_controls = (boat_rb.lever ? (boat_rb.left ? 3 : 1) : 0) | (int(bottom) << 2);
             s_.cannon_active = cout.active || wheel_on;  // (at the wheel too the mouse's press on the view is not the stylus)
-            s_.pointer_shown = pointer_.visible(pointer_on) || aiming || cannon_shown_;
+            s_.pointer_shown = pointer_.visible(pointer_seen) || aiming || cannon_shown_;
             if (ph::padhooks::debug() && cout.fire_pressed)
                 std::fprintf(stderr, "pad: ship fires at cannon aim %.0f,%.0f -> tap %.0f,%.0f (src %d, frame %llu)\n",
                              double(cout.x), double(cout.y), double(vraw_.aim_x), double(vraw_.aim_y), int(cout.source),
@@ -2913,8 +2955,50 @@ public:
         else save_flow_.request();
     }
 
+    // The clues of the puzzles (clue_memory.hpp), once a frame before anything asks for them: what was seen since the last, and
+    // the save slot they belong to. USA addresses.
+    void follow_clues() {
+        const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
+        const auto poke = [this](uint32_t a, uint32_t v) { rt_->poke32(a, v); };
+        uint32_t seen = ntr::ClueText::take();
+        ntr::ClueKeeper::In in;
+        in.saved = clue_save_.exchange(false);
+        if (s_.europe) return;
+        const uint32_t mode = peek(ph::assist::kGameMode);
+        const char* course = ph::warp::course_name(ph::warp::current_course());
+        in.title = ph::assist::main_menu(mode, course && std::strcmp(course, "demo_title") == 0);
+        in.playing = mode == 2 && !in.title;
+        constexpr uint32_t kSaveSlot = 0x027E0D68u;  // (its upper half: which of the two files is being played)
+        constexpr size_t kSlotStep = 0x3F500, kSlotSize = 0x2800;
+        const size_t slot = peek(kSaveSlot) >> 16;
+        size_t size = 0;
+        const uint8_t* save = rt_->save_memory(size);
+        if (save && slot < 2 && slot * kSlotStep + kSlotSize <= size) in.slot = save + slot * kSlotStep, in.slot_size = kSlotSize;
+        if (!clues_read_) {
+            clues_read_ = true;
+            ntr::ClueText::watch(ph::symbols::kClueTexts, std::size(ph::symbols::kClueTexts));
+            std::ifstream f(s_.clue_file, std::ios::binary);
+            clues_.book.read(std::string(std::istreambuf_iterator<char>(f), {}));
+        }
+        const uint32_t was = clues_seen();
+        const bool changed = clues_.step(in, peek, poke);
+        if (in.playing) seen |= ph::symbols::tablets_read(peek);
+        if (in.playing && (seen & ~clues_seen())) ntr::ClueMemory::set(poke, clues_seen() | seen);
+        if (clues_seen() != was) std::fprintf(stderr, "clues: %08x (frame %llu)\n", unsigned(clues_seen()), (unsigned long long)frames_);
+        if (changed && !s_.clue_file.empty() && !s_.sandboxed.load()) {
+            const std::string text = clues_.book.text();
+            if (!write_file_atomic(s_.clue_file, std::vector<uint8_t>(text.begin(), text.end())))
+                std::fprintf(stderr, "clues: cannot write %s\n", s_.clue_file.string().c_str());
+        }
+    }
+    uint32_t clues_seen() const { return ntr::ClueMemory::get([this](uint32_t a) { return rt_->peek32(a); }); }
+    void note_clues(const ntr::SymbolPage& page) {
+        clue_note_ = clue_note_up_.step(page.open, page.id, page.found, page.total) ? ntr::clue_note(page.found, page.total) : std::string();
+    }
+
     void on_save(const uint8_t* data, size_t size) override {
         save_observed_.store(true);
+        clue_save_.store(true);
         {
             std::lock_guard<std::mutex> lock(s_.save_mutex);
             s_.save.assign(data, data + size);
@@ -2991,6 +3075,8 @@ public:
         if (ok) {  // (the ship's controls start afresh: no tap, lever ask or view touch from before the load)
             boat_.reset(), again_.cancel(), cannon_aim_.reset(), vehicle_.reset(), seq_.cancel(), travel_.cancel(), crane_.reset();
             sphere_.reset();
+            clues_.on_state_loaded(), clue_note_up_.reset(), clue_note_.clear(), pen_taken_ = false;
+            symbol_draw_.reset(), symbol_ = {}, script_stylus_ = false, pointer_.put_away();
             cannon_shown_ = false, s_.cannon_active = false;
             on_boat_ = boat_going_ = sea_a_held_ = false;
             if (!load_hd_text_.empty()) ph::hd_text_restore(load_hd_text_);
@@ -4077,7 +4163,7 @@ private:
             // A page drawn on in a scene (the number sign, a symbol door, the postman's slip) with the controller's pointer up:
             // what its buttons do, along the top of the touch screen.
             // (a Phantom Sphere: over the battle, and how to bring the pointer there)
-            if (draw_panel_ != 0 && (draw_panel_ == 4 || s_.pointer_shown.load())) {
+            if (draw_panel_ != 0 && (draw_panel_ == 4 || draw_panel_ == 8 || s_.pointer_shown.load())) {
                 const auto named = [](const std::string& key, const char* name) {  // (its icon, with Button icons)
                     return ntr::icons::starts_with_icon(key) ? key : std::string(name);
                 };
@@ -4086,6 +4172,8 @@ private:
                     : draw_panel_ == 5 ? named(hint_keys.act, "A") + ": tap the hourglass, to draw one"
                     : draw_panel_ == 6 ? "D-pad / stick: move   " + named(hint_keys.act, "A") + ": mark the place"
                     : draw_panel_ == 7 ? "D-pad / stick: move   " + named(hint_keys.act, "A") + " (hold): rub"
+                    : draw_panel_ == 8 ? ntr::symbol_guide(symbol_, named(hint_keys.act, "A"),
+                                                           draw_spot_was_ == ph::assist::DrawSpot::Sign ? named(hint_keys.back, "B") : std::string())
                                      : "D-pad / stick: pen   " + named(hint_keys.act, "A") + " (hold): draw" +
                                            (draw_panel_ >= 2 ? "   " + named(hint_keys.back, "B") + ": back" : std::string());
                 // (readable on a handheld, and no wider than the touch screen - which a battle may show small, inside the picture)
@@ -4098,6 +4186,7 @@ private:
                 gl_->fill({x, y, bw, bh}, 0xC0000000u);
                 gl_->text(x + 6 * ui, y + 4 * ui, size, guide, 0xFFFFFFFFu);
             }
+            if (!clue_note_.empty()) ntr::draw_guide(*gl_, v.bottom, ui, clue_note_, true);
         }
         if (single && single_.scene == ntr::SingleScene::Eye)  // (what Crayk sees)
             gl_->round_glass(frame, 0, single_.mini, float(h), layer_wide(0), layer_held(0));
@@ -4425,7 +4514,7 @@ private:
             ms.sea_cam_invert = view.sea_cam_invert;
             ms.fishing_assist = view.fishing_assist;
             ms.auto_hourglass = view.auto_hourglass;
-            ms.auto_puzzles = view.auto_puzzles;
+            ms.puzzle_solve = view.puzzle_solve;
             ms.goron_direct = view.goron_direct;
             ms.free_sailing = view.free_sailing;
             ms.sailing_calls = view.sailing_calls;
@@ -4843,6 +4932,15 @@ private:
     ph::chart_rub::AutoRub chart_rub_;  // the first sea chart rubbed for the player (ph_chart_rub.hpp)
     bool chart_rub_on_ = false, chart_hand_was_ = false, script_stylus_ = false;
     ntr::MapTapRunner torch_run_;   // Astrid's torch map marked for the player (ph_torch_map.hpp)
+    ntr::ClueKeeper clues_;                // the puzzles' clues seen, for this save (clue_memory.hpp)
+    ntr::ClueNote clue_note_up_;
+    bool pen_taken_ = false;               // the player draws on this page: they brought the pointer up
+    std::string clue_note_;                // "2 of 5 clues found", while it shows
+    std::atomic<bool> clue_save_{false};   // the game wrote to its save
+    bool clues_read_ = false;
+    ntr::SymbolDrawer symbol_draw_;  // a symbol door or the number sign drawn for the player (ph_symbols.hpp)
+    ntr::SymbolDrawer::Out symbol_;
+    uint32_t symbol_keys_ = 0;       // the buttons held last frame
     bool torch_map_on_ = false, torch_map_was_ = false;  // ...it takes taps now; last frame, for the pointer
     int torch_taken_ = 0;
     uint32_t torch_rest_ = 0;  // ...A and B, kept from the game while it is marked
@@ -6225,6 +6323,7 @@ int main(int argc, char** argv) {
 #endif
     shared.shot_dir = data_dir / "screenshots";
     shared.state_dir = data_dir / "states";
+    if (!read_only_save) shared.clue_file = fs::path(save_path).replace_extension(".clues");
     shared.dev_state_dir = ntr::dev::dev_states_dir(data_dir);
     shared.dev_states = int(ntr::dev::list_dev_states(shared.dev_state_dir).size());
     // Developer: the test state library on the menu (--dev, or dev=1 by hand), and a state to start from.
@@ -6472,7 +6571,7 @@ int main(int argc, char** argv) {
         ms.sea_cam_invert = settings.sea_cam_invert;
         ms.fishing_assist = settings.fishing_assist;
         ms.auto_hourglass = settings.auto_hourglass;
-        ms.auto_puzzles = settings.auto_puzzles;
+        ms.puzzle_solve = settings.puzzle_solve;
         ms.goron_direct = settings.goron_direct;
         ms.free_sailing = settings.free_sailing;
         ms.sailing_calls = settings.sailing_calls;
@@ -6602,7 +6701,7 @@ int main(int argc, char** argv) {
         settings.sea_cam_invert = ms.sea_cam_invert;
         settings.fishing_assist = ms.fishing_assist;
         settings.auto_hourglass = ms.auto_hourglass;
-        settings.auto_puzzles = ms.auto_puzzles;
+        settings.puzzle_solve = ms.puzzle_solve;
         settings.goron_direct = ms.goron_direct;
         settings.free_sailing = ms.free_sailing;
         settings.sailing_calls = ms.sailing_calls;
@@ -7698,7 +7797,7 @@ int main(int argc, char** argv) {
         shared.sea_cam_invert = settings.sea_cam_invert;
         shared.fishing_assist = settings.fishing_assist;
         shared.auto_hourglass = settings.auto_hourglass;
-        shared.auto_puzzles = settings.auto_puzzles;
+        shared.puzzle_solve = settings.puzzle_solve;
         shared.goron_direct = settings.goron_direct;
         shared.free_sailing = settings.free_sailing;
         ph::seacalls::set_quiet(ph::seacalls::left_out(settings.free_sailing, is_europe, settings.sailing_calls));
@@ -8005,8 +8104,8 @@ int main(int argc, char** argv) {
             settings.fishing_assist = want != 0, changed = true;
         if (const int want = ntr::pad::auto_hourglass.exchange(-1); want >= 0 && (want != 0) != settings.auto_hourglass)
             settings.auto_hourglass = want != 0, changed = true;
-        if (const int want = ntr::pad::auto_puzzles.exchange(-1); want >= 0 && (want != 0) != settings.auto_puzzles)
-            settings.auto_puzzles = want != 0, changed = true;
+        if (const int want = ntr::pad::puzzle_solve.exchange(-1); want >= 0 && want != settings.puzzle_solve)
+            settings.puzzle_solve = std::clamp(want, 0, 2), changed = true;
         if (const int want = ntr::pad::goron_direct.exchange(-1); want >= 0 && (want != 0) != settings.goron_direct)
             settings.goron_direct = want != 0, changed = true;
         if (const int want = ntr::pad::free_sailing.exchange(-1); want >= 0 && (want != 0) != settings.free_sailing)

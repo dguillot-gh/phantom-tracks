@@ -1444,11 +1444,13 @@ final class GameMenu {
     // ---- ACCESSIBILITY (gathered from the other tabs: each of these settings is here only) --------------------------
 
     private void accessibilityTab(LinearLayout list) {
+        final Item puzzles = choiceRow(list, "puzzle.auto_solve", null, MenuRows.PUZZLE_SOLVE_NAMES, ScopedPrefs.getPuzzleSolve(prefs), null, i -> {
+            prefs.edit().putInt("puzzle_solve", i).apply();
+            NativeInput.nativeSetPuzzleSolve(i);
+        });
+        final boolean eur = LauncherLook.isEuropeRom(gameFilesDir(), cfg.romRelPath, cfg.europeGameCode);
+        if (st && eur) puzzles.disable("USA release only.");
         if (ph) {
-            toggleRow(list, "puzzle.auto_solve", null, prefs.getBoolean("auto_puzzles", MenuRows.AUTO_PUZZLES_DEFAULT), on -> {
-                prefs.edit().putBoolean("auto_puzzles", on).apply();
-                NativeInput.nativeSetAutoPuzzles(on);
-            });
             toggleRow(list, "ship.fishing_assist", null, prefs.getBoolean("fishing_assist", false), on -> {
                 prefs.edit().putBoolean("fishing_assist", on).apply();
                 NativeInput.nativeSetFishingAssist(on);

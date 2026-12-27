@@ -14,8 +14,9 @@ import java.util.List;
 final class MenuRows {
     private MenuRows() { }
 
-    /** Auto Puzzle Solve, on or off by default (as engine/frontend/src/setting_defaults.hpp). */
-    static final boolean AUTO_PUZZLES_DEFAULT = false;
+    /** Auto Puzzle Solve: its choices and the default (as engine/frontend/src/setting_defaults.hpp). */
+    static final int PUZZLE_SOLVE_DEFAULT = 0;
+    static final String[] PUZZLE_SOLVE_NAMES = {"Off", "After the clues", "Right away"};
 
     // The tabs, in the order shown (L / R), as on PC. DEV only for a developer.
     static final String[] TABS = {"GAME", "DISPLAY", "GRAPHICS", "CONTROLS", "ACCESSIBILITY", "STATES", "TROPHIES", "DEV",
@@ -322,16 +323,17 @@ final class MenuRows {
                 "The floating joystick is drawn only while your thumb is on it.", true, BOTH_GAMES, "PHONE");
 
         // ---- ACCESSIBILITY (gathered from the other tabs: each of these settings is here only)
-        add("puzzle.auto_solve", ACCESSIBILITY, MAIN, "HELP IN THE GAME", "Auto Puzzle Solve", TOGGLE,
-                "With a controller, touch screen puzzles (the first sea chart, the map in Astrid's basement) solve "
-                        + "themselves. Off: the pointer comes up there, to do them by hand.", false, PH, "");
+        add("puzzle.auto_solve", ACCESSIBILITY, MAIN, "HELP IN THE GAME", "Auto Puzzle Solve", CHOICE,
+                "With a controller. After the clues: A draws a door's symbol once you have found every clue, and shows how "
+                        + "many you have until then. On Oshus's sign you pick the number. Right away: as soon as the story "
+                        + "allows it, the number too. Off: you draw, with the pointer or a finger.", false, BOTH_GAMES, "");
         add("ship.fishing_assist", ACCESSIBILITY, MAIN, "", "Fishing assist", TOGGLE,
                 "With a fish on the line, hold A: it reels, keeps the line safe and lets go in time. "
                         + "You set the hook.", false, PH, "");
         add("fight.auto_hourglass", ACCESSIBILITY, MAIN, "", "Auto hourglass", TOGGLE,
                 "In the last fights, with the Phantom Sphere ready: LT on a controller (a quick tap, with Lock-on) or a tap on its icon stops "
                         + "time, the hourglass drawn for you.", false, PH, "");
-        add("flute.blow", ACCESSIBILITY, MAIN, "HELP IN THE GAME", "Auto Blow", TOGGLE,
+        add("flute.blow", ACCESSIBILITY, MAIN, "", "Auto Blow", TOGGLE,
                 "While you hold the flute's pipes, Link blows by himself: slide to pick a note, lift to stop.", false, ST,
                 "");
         add("flute.duet", ACCESSIBILITY, MAIN, "", "Auto Duet", TOGGLE,

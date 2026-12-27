@@ -91,7 +91,7 @@ ph CONTROLS keys bind.blow capture Blow (microphone)
 ph CONTROLS keys bind.lid capture Close the lid
 ph CONTROLS keys bind.cursor capture Show / hide mouse cursor
 ph CONTROLS keys bind.key_reset action Reset keyboard keys
-ph ACCESSIBILITY main puzzle.auto_solve toggle Auto Puzzle Solve
+ph ACCESSIBILITY main puzzle.auto_solve choice Auto Puzzle Solve
 ph ACCESSIBILITY main ship.fishing_assist toggle Fishing assist
 ph ACCESSIBILITY main fight.auto_hourglass toggle Auto hourglass
 ph ACCESSIBILITY main controls.item_hold choice Item ready (L / R)
@@ -211,6 +211,7 @@ st CONTROLS keys bind.lid capture Close the lid
 st CONTROLS keys bind.zelda capture Phantom Zelda
 st CONTROLS keys bind.cursor capture Show / hide mouse cursor
 st CONTROLS keys bind.key_reset action Reset keyboard keys
+st ACCESSIBILITY main puzzle.auto_solve choice Auto Puzzle Solve
 st ACCESSIBILITY main flute.blow toggle Auto Blow
 st ACCESSIBILITY main flute.duet toggle Auto Duet
 st ACCESSIBILITY main controls.item_hold choice Item ready (L / R)

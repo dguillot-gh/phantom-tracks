@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "button_icons.hpp"
+#include "clue_memory.hpp"
 #include "ntr/recomp.h"
 
 namespace st::dialogue {
@@ -56,7 +57,7 @@ uint32_t alloc(NtrCpu* c, uint32_t n) {
     uint32_t used = ntr_rd32(c, base) == kPortMagic ? ntr_rd32(c, base + 4) : 0;
     if (used < kHeader || used > NTR_PORT_MEM_SIZE) used = kHeader;
     n = (n + 31) & ~31u;
-    if (used + n > NTR_PORT_MEM_SIZE) return 0;
+    if (used + n > NTR_PORT_MEM_SIZE - NTR_PORT_MEM_KEEP) return 0;
     ntr_wr32(c, base, kPortMagic);
     ntr_wr32(c, base + 4, used + n);
     return base + used;
@@ -132,6 +133,7 @@ void lookup(NtrCpu* c, uint32_t record, int msg) {
     const uint32_t n = ntr_rd16(c, inf + 8), esz = ntr_rd16(c, inf + 10);
     const int group = int(ntr_rd16(c, inf + 0x0C));
     if (esz < 4 || n > 4000 || msg < 0 || uint32_t(msg) >= n) return;
+    ntr::ClueText::shown(group, msg);
     g_last.store(uint32_t(group) << 16 | uint32_t(msg), std::memory_order_relaxed);
     const bool log = g_log.load(std::memory_order_relaxed);
     if (!log && !g_on.load(std::memory_order_relaxed)) {

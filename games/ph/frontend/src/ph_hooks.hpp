@@ -15,4 +15,7 @@ void* find_hook(const char* name);
 // VideoSettings::wide_extra (the GPU and Compute renderers).
 void set_wide_extra(int extra);
 
+// Widescreen: a door that takes a drawn symbol is up (ph_assist.hpp, DrawSpot::Door).
+void set_symbol_door(bool up);
+
 }  // namespace ph

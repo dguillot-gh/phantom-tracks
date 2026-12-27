@@ -928,9 +928,10 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
     opts.push_back({"Free camera", {"Off", "On"}, is_on(get("free_cam", "0")) ? 1 : 0, {}, Kind::Toggle,
                     int(Category::Game), "On foot, the right stick turns the camera (USA)", "free_cam"});
     // Accessibility (3): the in-game tab's rows and order.
+    opts.push_back({"Auto Puzzle Solve", {ntr::kPuzzleSolveNames[0], ntr::kPuzzleSolveNames[1], ntr::kPuzzleSolveNames[2]},
+                    std::clamp(std::atoi(get("puzzle_solve", std::to_string(ntr::kPuzzleSolveDefault).c_str()).c_str()), 0, 2),
+                    {}, Kind::Stepper, int(Category::Accessibility), "A solves touch puzzles; off: you draw with the pointer", "puzzle_solve"});
     if (game_id.empty() || game_id == "ph") {
-        opts.push_back({"Auto Puzzle Solve", {"Off", "On"}, is_on(get("auto_puzzles", ntr::kAutoPuzzlesDefault ? "1" : "0")) ? 1 : 0,
-                        {}, Kind::Toggle, int(Category::Accessibility), "Touch puzzles solve themselves; off: the pointer (PH)", "auto_puzzles"});
         opts.push_back({"Fishing assist", {"Off", "On"}, is_on(get("fishing_assist", "0")) ? 1 : 0,
                         {}, Kind::Toggle, int(Category::Accessibility), "Hold A to play a hooked fish (PH)", "fishing_assist"});
         opts.push_back({"Auto hourglass", {"Off", "On"}, is_on(get("auto_hourglass", "0")) ? 1 : 0,
@@ -997,10 +998,9 @@ std::vector<std::pair<std::string, std::string>> defaults_for_category(int categ
         case Category::Accessibility: {
             std::vector<std::pair<std::string, std::string>> defs = {
                 {"hd_text", "0"}, {"subtitles", "0"}, {"vehicle_hints", "1"}, {"button_text", "0"}, {"button_icons", "1"}, {"action_prompt", "0"},
-                {"prompt_style", "0"},
+                {"prompt_style", "0"}, {"puzzle_solve", std::to_string(ntr::kPuzzleSolveDefault)},
             };
             if (game_id.empty() || game_id == "ph") {
-                defs.push_back({"auto_puzzles", ntr::kAutoPuzzlesDefault ? "1" : "0"});
                 defs.push_back({"fishing_assist", "0"});
                 defs.push_back({"auto_hourglass", "0"});
             }

@@ -415,16 +415,24 @@ void display_rows(const MenuState& s, std::vector<MenuRow>& out) {
 // What makes the game easier to play or to read, gathered from the other tabs: each of these settings is here only.
 // The same order in both games; a row only one of them has is missing in the other.
 void accessibility_rows(const MenuState& s, std::vector<MenuRow>& out) {
-    const std::string help = tr("HELP IN THE GAME", "AYUDA EN EL JUEGO");
-    if (s.game == MenuGame::PhantomHourglass) {
-        MenuRow r = toggle(kRowAutoPuzzles, "puzzle.auto_solve", tr("Auto Puzzle Solve", "Resolver puzles automáticamente"),
-                             s.auto_puzzles,
-                             tr("With a controller or the keyboard, touch screen puzzles (the first sea chart, the map in Astrid's basement) solve themselves. "
-                                "Off: the pointer comes up there, to do them by hand.",
-                                "Con mando o teclado, los puzles de la pantalla táctil (la primera carta náutica, el mapa del sótano de Astrid) se resuelven "
-                                "solos. Desactivado: aparece el puntero para hacerlos a mano."));
-        r.section = help;
-        out.push_back(std::move(r));
+    const bool ph = s.game == MenuGame::PhantomHourglass;
+    MenuRow puzzles = choice(kRowAutoPuzzles, "puzzle.auto_solve", tr("Auto Puzzle Solve", "Resolver puzles automáticamente"),
+                             {tr("Off", "No"), tr("After the clues", "Tras las pistas"), tr("Right away", "Enseguida")}, s.puzzle_solve,
+                             ph ? tr("With a controller or the keyboard. After the clues: A draws a door's symbol once you have found every clue, and shows "
+                                     "how many you have until then. On Oshus's sign you pick the number. Right away: as soon as the story allows it, the "
+                                     "number too. Off: you draw, with the pointer.",
+                                     "Con mando o teclado. Tras las pistas: A dibuja el símbolo de una puerta cuando has encontrado todas las pistas; "
+                                     "hasta entonces dice cuántas llevas. En el cartel de Oshus eliges el número. Enseguida: en cuanto la historia lo "
+                                     "permite, también el número. No: dibujas tú, con el puntero.")
+                                : tr("With a controller or the keyboard. After the clues: A draws a door's symbol once you have found every clue, and shows "
+                                     "how many you have until then. Right away: as soon as the story allows it. Off: you draw, with the pointer.",
+                                     "Con mando o teclado. Tras las pistas: A dibuja el símbolo de una puerta cuando has encontrado todas las pistas; "
+                                     "hasta entonces dice cuántas llevas. Enseguida: en cuanto la historia lo permite. No: dibujas tú, con el puntero."));
+    puzzles.section = tr("HELP IN THE GAME", "AYUDA EN EL JUEGO");
+    // (what it does in Spirit Tracks so far is for the USA release: st_symbols.hpp)
+    if (!ph && s.europe) puzzles.reason = tr("USA release only.", "Solo edición EE. UU.");
+    out.push_back(std::move(puzzles));
+    if (ph) {
         out.push_back(toggle(kRowFishing, "ship.fishing_assist", tr("Fishing assist", "Ayuda de pesca"), s.fishing_assist,
                              tr("With a fish on the line, hold A: it reels, keeps the line safe and lets go in time. You set the hook.",
                                 "Con un pez en el anzuelo, mantén A: recoge, cuida el sedal y suelta a tiempo. Tú lo enganchas.")));
@@ -435,11 +443,9 @@ void accessibility_rows(const MenuState& s, std::vector<MenuRow>& out) {
                                 "En los últimos combates, con la esfera espectral lista: LT (un toque breve, con Fijar objetivo), la tecla R o un toque en su icono "
                                 "detienen el tiempo; el reloj de arena se dibuja solo.")));
     } else {
-        MenuRow r = toggle(kRowAutoBlow, "flute.blow", tr("Auto Blow", "Soplo automático"), s.auto_blow,
+        out.push_back(toggle(kRowAutoBlow, "flute.blow", tr("Auto Blow", "Soplo automático"), s.auto_blow,
                              tr("While you hold the flute's pipes, Link blows by himself: slide to pick a note, lift to stop.",
-                                "Mientras mantienes los tubos de la flauta, Link sopla solo: desliza para elegir una nota, suelta para parar."));
-        r.section = help;
-        out.push_back(std::move(r));
+                                "Mientras mantienes los tubos de la flauta, Link sopla solo: desliza para elegir una nota, suelta para parar.")));
         out.push_back(toggle(kRowAutoDuet, "flute.duet", tr("Auto Duet", "Dueto automático"), s.auto_duet,
                              tr("In a duet with a Lokomo, the Spirit Flute plays your part by itself.",
                                 "En un dueto con un Lokomo, la Flauta Terrenal toca tu parte sola.")));
@@ -1357,7 +1363,10 @@ MenuResult choose_row(int id, int c, MenuState& s) {
         case kRowSeaCam: s.sea_cam_invert = c == 1; break;
         case kRowFishing: s.fishing_assist = c == 1; break;
         case kRowAutoHourglass: s.auto_hourglass = c == 1; break;
-        case kRowAutoPuzzles: s.auto_puzzles = c == 1; break;
+        case kRowAutoPuzzles:
+            if (s.europe && s.game == MenuGame::SpiritTracks) return MenuResult::None;
+            s.puzzle_solve = std::clamp(c, 0, 2);
+            break;
         case kRowGoron: s.goron_direct = c == 1; break;
         case kRowFreeSailing:
             if (c == 1 && s.europe) return MenuResult::None;
