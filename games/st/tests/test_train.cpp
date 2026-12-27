@@ -491,6 +491,8 @@ static void test_left_handed() {
     CHECK(controls_side({obj(224,72,256,156),obj(208,104,256,128),obj(0,4,80,36)})==1);
     CHECK(controls_side({})==0);
     CHECK(controls_side({obj(96,156,160,180)})==0);
+    CHECK(lever_shown({obj(0,72,32,156),obj(176,4,256,36)},true) && lever_shown({obj(224,72,256,156)},false));
+    CHECK(!lever_shown({},false) && !lever_shown({obj(96,156,160,180)},false) && !lever_shown({obj(224,72,256,156)},true));
     Train t; t.options().left_handed=true; ntr::TouchSeq seq; ntr::TouchPoint look; const Readback rb;
     ntr::VehicleIntent th; th.throttle=kFast; t.step(th,rb,seq,look); Played p=play(seq);
     CHECK(p.first.x==255-kLeverX && p.first.y==kNotchY[kStop] && p.last.y==kNotchDragY[kFast]);

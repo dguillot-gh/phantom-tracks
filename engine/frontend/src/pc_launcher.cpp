@@ -56,23 +56,23 @@ enum { kInLeft, kInRight, kInUp, kInDown, kInConfirm, kInCancel, kInDetails, kIn
 constexpr int kExtra[] = {0xB7, 0x2013, 0x2014, 0x2026};
 constexpr int kGlyphs = 95 + 4;
 
-const char* const kCatNames[] = {"Display", "Graphics", "Controls", "Gameplay", "Updates", "Files", "Advanced", "Accessibility"};
+const char* const kCatNames[] = {"Display", "Graphics", "Controls", "Accessibility", "Gameplay", "Updates", "Files", "Advanced"};
 const char* const kCatDescs[] = {
     "Screen layout, window mode, and on-screen overlays.",
     "Renderer backend, internal resolution, and 3D enhancements.",
     "Gamepad presets, touch control, and button bindings.",
+    "Help in the game, and text that is easier to read.",
     "Language, save states, and how each game plays.",
     "Application version and automatic GitHub updates.",
     "This game's ROM, built game, data folder and uninstall.",
     "Developer tools, test states and performance logs.",
-    "Setup wizard, presets, assists, and accessibility options.",
 };
 constexpr int kSuiteCatOrder[] = {
-    int(Category::Display), int(Category::Graphics), int(Category::Controls), int(Category::Game),
-    int(Category::Accessibility), int(Category::Games), int(Category::Advanced),
+    int(Category::Display), int(Category::Graphics), int(Category::Controls), int(Category::Accessibility),
+    int(Category::Game), int(Category::Games), int(Category::Advanced),
 };
 bool is_game_scoped_cat(int c) {
-    return c <= int(Category::Game) || c == int(Category::Accessibility);
+    return c <= int(Category::Game);
 }
 
 enum WizardUiAction {
