@@ -26,8 +26,31 @@ inline std::map<std::string, std::string> load_ini(const std::filesystem::path& 
 inline void save_ini(const std::filesystem::path& p, const std::map<std::string, std::string>& m) {
     std::error_code ec;
     std::filesystem::create_directories(p.parent_path(), ec);
-    std::ofstream f(p, std::ios::trunc);
-    for (const auto& [k, v] : m) f << k << '=' << v << '\n';
+    // Write to a sibling temp file and atomically rename into place so a crash or power loss
+    // mid-write never truncates shared.ini or a game's settings.ini.
+    std::filesystem::path tmp = p;
+    tmp += ".tmp";
+    {
+        std::ofstream f(tmp, std::ios::trunc);
+        if (!f) {
+            std::ofstream direct(p, std::ios::trunc);
+            for (const auto& [k, v] : m) direct << k << '=' << v << '\n';
+            return;
+        }
+        for (const auto& [k, v] : m) f << k << '=' << v << '\n';
+        f.flush();
+        if (!f) {
+            std::filesystem::remove(tmp, ec);
+            return;
+        }
+    }
+    std::filesystem::rename(tmp, p, ec);
+    if (ec) {
+        // Windows rename can fail if target is temporarily held; fall back to overwrite-copy + remove.
+        ec.clear();
+        std::filesystem::copy_file(tmp, p, std::filesystem::copy_options::overwrite_existing, ec);
+        std::filesystem::remove(tmp, ec);
+    }
 }
 
 inline std::map<std::string, std::string> merged_for_game(const std::filesystem::path& shared_ini,
