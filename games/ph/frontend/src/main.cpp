@@ -5981,6 +5981,11 @@ int main(int argc, char** argv) {
 
     // Fingers are handled as fingers (the touch screen), not as a pretend mouse.
     SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
+#ifdef __ANDROID__
+    // A phone's pen (S Pen) is a finger here. SDL also makes it a mouse with its left button held, and on the ship and the
+    // train that mouse aims the cannon: the pen could not turn the camera there.
+    SDL_SetHint(SDL_HINT_PEN_MOUSE_EVENTS, "0");
+#endif
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD)) {
         std::fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
         return 1;
