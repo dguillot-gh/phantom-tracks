@@ -17,12 +17,17 @@ namespace ntr::boss_rush_host {
 
 using RaSuppressCallback = std::function<void(bool suppressed)>;
 
+// Callback fired on sandbox enter/exit so the host can route through the real game-thread
+// restart path (flush_save -> switch SaveSink -> restart game on target save memory).
+using SandboxRestartCallback = std::function<bool(bool enter_sandbox)>;
+
 // ISandboxSession backed by ntr::SaveSink (real save file is never written while active)
 // and ntr::dev::Adapter (dispatches boss arena warps using real course/scene ids).
 class SaveSinkSandboxSession final : public remaster::boss_rush::ISandboxSession {
 public:
     SaveSinkSandboxSession(SaveSink& save_sink, dev::Adapter& dev_adapter,
-                           RaSuppressCallback on_ra_suppress = {});
+                           RaSuppressCallback on_ra_suppress = {},
+                           SandboxRestartCallback on_restart = {});
 
     bool enter_sandbox(remaster::boss_rush::BossGame game) override;
     void exit_sandbox() override;
@@ -43,6 +48,7 @@ private:
     SaveSink& save_sink_;
     dev::Adapter& dev_adapter_;
     RaSuppressCallback on_ra_suppress_;
+    SandboxRestartCallback on_restart_;
     bool active_ = false;
     bool ra_suppressed_ = false;
     bool last_real_unchanged_ = true;
@@ -83,7 +89,8 @@ private:
 class BossRushHost {
 public:
     BossRushHost(remaster::boss_rush::BossGame game, SaveSink& save_sink, dev::Adapter& dev_adapter,
-                 std::filesystem::path data_dir, RaSuppressCallback on_ra_suppress = {});
+                 std::filesystem::path data_dir, RaSuppressCallback on_ra_suppress = {},
+                 SandboxRestartCallback on_restart = {});
 
     bool load_manifest_from(const std::filesystem::path& manifest_path, std::string& error_out);
     bool load_default_manifest(const std::filesystem::path& exe_dir, std::string& error_out);

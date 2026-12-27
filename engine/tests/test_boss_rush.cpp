@@ -335,6 +335,30 @@ void test_coordinator_mock_gauntlet_and_practice() {
     auto wrong_cfg = BossRushConfig::for_preset(BossRushMode::FullPhGauntlet, DifficultyPreset::Standard);
     assert(!mismatch_sess.start(coord.manifest(), wrong_cfg, err));
 
+    // Failed warp in advance_after_clear() must abort cleanly, exit sandbox, and restore RA Hardcore.
+    struct FailingWarpSandbox : MockSandbox {
+        bool fail_next = false;
+        bool warp_to(const WarpRequest& req) override {
+            if (fail_next) return false;
+            return MockSandbox::warp_to(req);
+        }
+    };
+    FailingWarpSandbox fail_sb;
+    BossRushSession fail_sess(adapter, fail_sb);
+    auto st_cfg = BossRushConfig::for_preset(BossRushMode::FullStGauntlet, DifficultyPreset::Standard);
+    assert(fail_sess.start(coord.manifest(), st_cfg, err));
+    adapter.telemetry = {true, true, 100, 100, 1, false, false, false, 16, 100, false, false, false, false};
+    fail_sess.tick();  // LoadingBoss -> ActiveCombat
+    adapter.telemetry.boss_hp = 0;
+    fail_sess.tick();  // BossCleared
+    assert(fail_sess.state() == BossRushState::BossCleared);
+    fail_sb.fail_next = true;
+    fail_sess.advance_after_clear();
+    assert(fail_sess.state() == BossRushState::Aborted);
+    assert(!fail_sb.is_active());
+    assert(!fail_sb.is_ra_hardcore_suppressed());
+    assert(!fail_sess.last_error().empty());
+
     // HUD layout rect checks for single-screen, dual-screen, and tiny native DS 256x192 viewport.
     const auto r_single = compute_hud_rect(1280.0f, 720.0f, false, HudCorner::TopRight, 1.0f);
     const auto r_dual = compute_hud_rect(1280.0f, 720.0f, true, HudCorner::TopLeft, 1.0f);

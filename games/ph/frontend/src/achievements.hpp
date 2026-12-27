@@ -68,6 +68,10 @@ public:
     // Reset all unlocked achievements and update the file on disk.
     void reset_all();
 
+    // Suppress achievement unlocks while inside a Boss Rush sandbox session.
+    void set_suppressed(bool suppressed) { suppressed_.store(suppressed, std::memory_order_relaxed); }
+    bool is_suppressed() const { return suppressed_.load(std::memory_order_relaxed); }
+
     // Called once per emulated DS frame (~60 Hz) from Host::on_frame().
     // Evaluates DS RAM safely and unlocks newly completed achievements.
     void tick(const ntr::Runtime& rt, uint64_t now_ms);
@@ -217,6 +221,7 @@ private:
 
     mutable std::mutex mutex_;
     std::filesystem::path save_path_;
+    std::atomic<bool> suppressed_{false};
     bool read_only_ = false;
     std::vector<bool> unlocked_;
     std::vector<int64_t> unlocked_at_;

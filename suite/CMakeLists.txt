@@ -103,7 +103,7 @@ if(ANDROID)
     ${PH_DIR}/frontend/src/ph_pad_hooks.cpp ${NTR_ENGINE_DIR}/remaster/src/companion_control.cpp ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_manifest.cpp ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_loadout_injector.cpp ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_detectors.cpp ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_session.cpp ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_timer.cpp ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_hud.cpp ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_menu.cpp ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_entry.cpp ${NTR_ENGINE_SRC}/boss_rush_host.cpp ${NTR_ENGINE_DIR}/../backends/melonds/src/gongoron_ph.cpp ${PH_DIR}/frontend/src/ph_freecam.cpp
     ${PH_DIR}/frontend/src/ph_mapobj.cpp ${PH_DIR}/frontend/src/ph_prompt.cpp ${PH_DIR}/frontend/src/ph_lock.cpp
     ${PH_DIR}/frontend/src/ph_fast_travel.cpp ${PH_DIR}/frontend/src/ph_fast_travel_hooks.cpp ${NTR_ENGINE_SRC}/fast_travel.cpp ${PH_DIR}/frontend/src/ph_adventure.cpp ${PH_DIR}/frontend/src/ph_adventure_art.cpp
-    ${PH_DIR}/frontend/src/ph_adventure_draw.cpp
+    ${PH_DIR}/frontend/src/ph_adventure_draw.cpp ${PH_DIR}/frontend/src/ph_boss_rush.cpp
     ${PH_HD_FONT_SRC} ${PH_BUTTON_ICONS_SRC}
     ${NTR_ENGINE_SRC}/game_module.cpp ${NTR_ENGINE_SRC}/read_ahead.cpp ${NTR_ENGINE_SRC}/png.cpp ${NTR_ENGINE_SRC}/android_bridge.cpp
     ${NTR_ENGINE_SRC}/pad_input.cpp ${NTR_ENGINE_SRC}/second_display.cpp ${NTR_ENGINE_SRC}/gl_present.cpp ${NTR_ENGINE_SRC}/screen_filter.cpp ${NTR_ENGINE_SRC}/rom_sprites.cpp ${NTR_ENGINE_SRC}/ui_text.cpp

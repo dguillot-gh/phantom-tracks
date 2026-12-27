@@ -2288,6 +2288,7 @@ public:
         // (developer: where Link is, for the debug overlay; dev_menu.hpp)
         ntr::game::dev_tools()->frame([this](uint32_t a) { return rt_->peek32(a); });
         if (auto* br = s_.boss_rush.load(std::memory_order_relaxed); br && br->is_active()) {
+            br->set_host_paused(s_.debug_hold.load());
             br->tick_frame();
         }
         if (blow != last_blow_ && st::pad_debug()) std::fprintf(stderr, "pad: blow %s\n", blow ? "on" : "off");
@@ -6104,8 +6105,21 @@ int main(int argc, char** argv) {
     ntr::SaveSink save_sink(save_path, data_dir / "dev" / "sandbox.sav", read_only_save,
                             [](const fs::path& file, const std::vector<uint8_t>& bytes) { return write_file_atomic(file, bytes); });
     // Boss Rush host (OFF by default: zero per-frame work until started).
-    ntr::boss_rush_host::BossRushHost boss_rush(ntr::remaster::boss_rush::BossGame::SpiritTracks, save_sink,
-                                                *ntr::game::dev_tools(), data_dir);
+    // Sandbox entry/exit routes through the real game-thread restart path (flush_save -> switch SaveSink -> restart).
+    ntr::boss_rush_host::BossRushHost boss_rush(
+        ntr::remaster::boss_rush::BossGame::SpiritTracks, save_sink, *ntr::game::dev_tools(), data_dir,
+        {},
+        [&](bool enter) -> bool {
+            if (!shared.can_restart || shared.restart.load() != 0 || shared.started.load() != 1) return false;
+            shared.sandbox_req.store(enter ? 1 : 2);
+            return true;
+        });
+    {
+        std::string br_err;
+        if (!boss_rush.load_default_manifest(exe_dir, br_err)) {
+            std::fprintf(stderr, "boss_rush: %s\n", br_err.c_str());
+        }
+    }
     shared.boss_rush.store(&boss_rush, std::memory_order_release);
     auto flush_save = [&] {
         std::vector<uint8_t> data;

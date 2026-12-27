@@ -1,0 +1,96 @@
+// Phantom Hourglass (USA / AZEE) Boss Rush guest-memory adapter.
+// All DTCM singleton pointers and struct offsets match games/ph/frontend/src/achievements.cpp
+// (zeldaret/ph config/usa/arm9/dtcm/symbols.txt). Europe (AZEP) fails gracefully until verified.
+#pragma once
+
+#include <cstdint>
+#include <functional>
+#include <string>
+
+#include "boss_rush_types.hpp"
+
+namespace ph::boss_rush {
+
+using Peek32 = std::function<uint32_t(uint32_t)>;
+using Poke32 = std::function<bool(uint32_t, uint32_t)>;
+
+// Verified PH USA/AZEE DTCM symbols (matches achievements.cpp & ph_assist.hpp).
+constexpr uint32_t kGameModeId       = 0x027E0618u;
+constexpr uint32_t kPtrMapManager    = 0x027E0E60u;
+constexpr uint32_t kPtrAdvFlags      = 0x027E0F74u;
+constexpr uint32_t kPtrItemManager   = 0x027E0FB4u;
+constexpr uint32_t kPtrPlayerManager = 0x027E0FBCu;
+
+// PlayerManager offsets.
+constexpr uint32_t kPmMaxHealth  = 0x00u;  // u16 quarter-hearts
+constexpr uint32_t kPmHealth     = 0x02u;  // u16 quarter-hearts
+constexpr uint32_t kPmShipHealth = 0x06u;  // s16
+
+// ItemManager offsets.
+constexpr uint32_t kImHourglassFrames = 0x00Cu;  // u32 (90000 = 25:00)
+constexpr uint32_t kImItemFlags       = 0x128u;  // u32[4]
+
+// Stage IDs (matches ph_warp.cpp).
+constexpr int kStageCyclok     = 42;
+constexpr int kStageBlaaz      = 43;
+constexpr int kStageCrayk      = 44;
+constexpr int kStageGleeok     = 45;
+constexpr int kStageDongorongo = 46;
+constexpr int kStageEox        = 47;
+constexpr int kStageCubus      = 48;
+constexpr int kStageBellum1    = 49;
+constexpr int kStageBellum2    = 50;
+constexpr int kStageBellum3    = 51;
+constexpr int kStageCredits    = 54;
+
+constexpr uint32_t kMaxHourglassFrames = 1500u * 60u;
+
+class PhBossStateAdapter final : public ntr::remaster::boss_rush::IGameStateAdapter {
+public:
+    PhBossStateAdapter() = default;
+
+    // Enables USA/AZEE guest memory access; false disables live memory ops on unsupported regions (AZEP).
+    void set_region_supported(bool usa_azee) { usa_supported_ = usa_azee; }
+    bool region_supported() const { return usa_supported_; }
+
+    void set_memory_callbacks(Peek32 peek32, Poke32 poke32) {
+        peek32_ = std::move(peek32);
+        poke32_ = std::move(poke32);
+    }
+
+    void set_host_paused(bool paused) { host_paused_ = paused; }
+    void reset_trackers();
+
+    ntr::remaster::boss_rush::BossGame game() const override {
+        return ntr::remaster::boss_rush::BossGame::PhantomHourglass;
+    }
+    ntr::remaster::boss_rush::BossLoadoutState read_loadout() const override;
+    void write_loadout(const ntr::remaster::boss_rush::BossLoadoutState& loadout) override;
+    void set_flag(const std::string& flag_key, bool value) override;
+    bool get_flag(const std::string& flag_key) const override;
+    ntr::remaster::boss_rush::BossFrameTelemetry sample_telemetry(
+        const ntr::remaster::boss_rush::BossManifestEntry& boss) const override;
+    void apply_arena_reset(const ntr::remaster::boss_rush::ArenaResetState& reset) override;
+
+private:
+    bool can_access_ram() const { return usa_supported_ && static_cast<bool>(peek32_); }
+    uint8_t read8(uint32_t addr) const;
+    uint16_t read16(uint32_t addr) const;
+    bool write16(uint32_t addr, uint16_t val) const;
+    int read_stage() const;
+    bool read_adv_bit(uint32_t adv_ptr, uint32_t byte_idx, uint8_t mask) const;
+    bool read_item_bit(uint32_t im_ptr, int word, int bit) const;
+    void set_item_bit(uint32_t im_ptr, int word, int bit) const;
+
+    bool usa_supported_ = false;
+    bool host_paused_ = false;
+    Peek32 peek32_;
+    Poke32 poke32_;
+    mutable ntr::remaster::boss_rush::BossLoadoutState mirror_;
+    mutable int prev_stage_ = -1;
+    mutable bool have_prev_ = false;
+    mutable uint8_t prev_adv_[52]{};
+    mutable uint32_t prev_item_flags_[4]{};
+};
+
+}  // namespace ph::boss_rush

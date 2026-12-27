@@ -5,11 +5,23 @@
 namespace ntr::boss_rush_host {
 
 SaveSinkSandboxSession::SaveSinkSandboxSession(SaveSink& save_sink, dev::Adapter& dev_adapter,
-                                               RaSuppressCallback on_ra_suppress)
-    : save_sink_(save_sink), dev_adapter_(dev_adapter), on_ra_suppress_(std::move(on_ra_suppress)) {}
+                                               RaSuppressCallback on_ra_suppress,
+                                               SandboxRestartCallback on_restart)
+    : save_sink_(save_sink),
+      dev_adapter_(dev_adapter),
+      on_ra_suppress_(std::move(on_ra_suppress)),
+      on_restart_(std::move(on_restart)) {}
 
 bool SaveSinkSandboxSession::enter_sandbox(remaster::boss_rush::BossGame) {
     last_error_.clear();
+    if (on_restart_) {
+        if (!on_restart_(true)) {
+            last_error_ = "failed to schedule safe sandbox restart";
+            return false;
+        }
+        active_ = true;
+        return true;
+    }
     save_sink_.enter_sandbox();
     active_ = save_sink_.sandboxed();
     if (!active_) {
@@ -20,6 +32,15 @@ bool SaveSinkSandboxSession::enter_sandbox(remaster::boss_rush::BossGame) {
 }
 
 void SaveSinkSandboxSession::exit_sandbox() {
+    if (on_restart_) {
+        if (active_) {
+            on_restart_(false);
+            last_real_unchanged_ = save_sink_.real_unchanged();
+        }
+        active_ = false;
+        target_scene_id_ = -1;
+        return;
+    }
     if (!active_ && !save_sink_.sandboxed()) return;
     last_real_unchanged_ = save_sink_.exit_sandbox(&last_exit_detail_);
     active_ = false;
@@ -76,10 +97,11 @@ remaster::boss_rush::BossFrameTelemetry DevAdapterBossState::sample_telemetry(
 }
 
 BossRushHost::BossRushHost(remaster::boss_rush::BossGame game, SaveSink& save_sink, dev::Adapter& dev_adapter,
-                           std::filesystem::path data_dir, RaSuppressCallback on_ra_suppress)
+                           std::filesystem::path data_dir, RaSuppressCallback on_ra_suppress,
+                           SandboxRestartCallback on_restart)
     : game_(game),
       data_dir_(std::move(data_dir)),
-      sandbox_(save_sink, dev_adapter, std::move(on_ra_suppress)),
+      sandbox_(save_sink, dev_adapter, std::move(on_ra_suppress), std::move(on_restart)),
       state_(game, dev_adapter),
       coord_(state_, sandbox_, data_dir_) {}
 

@@ -161,6 +161,11 @@ add_executable(SpiritTracks src/main.cpp ${NTR_ENGINE_SRC}/pad_input.cpp ${NTR_E
 target_compile_definitions(SpiritTracks PRIVATE "ST_BUILD_LABEL=\"${ST_BUILD_LABEL}\"" "NTR_BUILD_LABEL=\"${ST_BUILD_LABEL}\"")
 target_include_directories(SpiritTracks PRIVATE src ${NTR_ENGINE_SRC} ${NTR_ENGINE_DIR}/remaster/src ${NTR_ENGINE_DIR}/remaster/boss_rush ${NTR_ENGINE_DIR}/../backends/melonds/src ${NTR_ENGINE_DIR}/third_party/stb)
 set_target_properties(SpiritTracks PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+add_custom_command(TARGET SpiritTracks POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:SpiritTracks>/data/boss_rush"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different "${NTR_REPO_DIR}/data/boss_rush/st_bosses.json"
+          "$<TARGET_FILE_DIR:SpiritTracks>/data/boss_rush/st_bosses.json"
+  COMMENT "Copying Boss Rush manifest for Spirit Tracks")
 ntr_dev_save(SpiritTracks)  # (developer builds: a save for the dev sandbox, cmake/DevSave.cmake)
 if(ST_ROM)
   add_dependencies(SpiritTracks st_game)  # (built together, next to the program)

@@ -444,3 +444,10 @@ add_executable(test_boss_rush_host ${NTR_ENGINE_DIR}/tests/test_boss_rush_host.c
 target_include_directories(test_boss_rush_host PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/remaster/boss_rush)
 add_test(NAME boss_rush_host COMMAND test_boss_rush_host)
 set_tests_properties(boss_rush_host PROPERTIES WORKING_DIRECTORY "${NTR_REPO_DIR}")
+
+add_executable(test_st_boss_rush test_st_boss_rush.cpp
+               ${NTR_GAME_DIR}/frontend/src/st_scenes.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_manifest.cpp)
+target_include_directories(test_st_boss_rush PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/remaster/boss_rush)
+add_test(NAME st_boss_rush COMMAND test_st_boss_rush)
+set_tests_properties(st_boss_rush PROPERTIES WORKING_DIRECTORY "${NTR_REPO_DIR}")

@@ -68,6 +68,7 @@ bool BossRushSession::start(const BossManifest& manifest, const BossRushConfig& 
     damage_taken_quarter_hearts_ = 0;
     last_player_qh_ = -1;
     combat_frame_countable_ = false;
+    last_error_.clear();
     ranked_ = (config.order == BossOrder::Canonical);
 
     emit(BossRushEvent::Type::RunStarted);
@@ -165,7 +166,10 @@ void BossRushSession::advance_after_clear() {
     if (state_ != BossRushState::BossCleared) return;
     if (current_index_ + 1 < playlist_.size()) {
         current_index_++;
-        enter_current_boss(false);
+        if (!enter_current_boss(false)) {
+            last_error_ = "failed to warp to next boss: " + playlist_[current_index_].boss_id;
+            abort();
+        }
     } else {
         state_ = BossRushState::GauntletComplete;
         combat_frame_countable_ = false;
@@ -180,7 +184,13 @@ bool BossRushSession::retry_current_boss(bool mark_unranked) {
     if (mark_unranked && config_.mode != BossRushMode::Practice) {
         ranked_ = false;
     }
-    return enter_current_boss(current_index_ == 0);
+    if (!enter_current_boss(current_index_ == 0)) {
+        last_error_ = "failed to warp on retry: " +
+                      (current_boss() ? current_boss()->boss_id : std::string("unknown"));
+        abort();
+        return false;
+    }
+    return true;
 }
 
 bool BossRushSession::retry_gauntlet() {

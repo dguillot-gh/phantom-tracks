@@ -65,6 +65,7 @@ public:
     int damage_taken_quarter_hearts() const { return damage_taken_quarter_hearts_; }
     bool is_ranked() const { return ranked_; }
     bool is_combat_frame_countable() const { return combat_frame_countable_; }
+    const std::string& last_error() const { return last_error_; }
     bool is_active() const {
         return state_ != BossRushState::Idle && state_ != BossRushState::Aborted &&
                state_ != BossRushState::GauntletComplete;
@@ -91,6 +92,7 @@ private:
     int damage_taken_quarter_hearts_ = 0;
     bool ranked_ = true;
     bool combat_frame_countable_ = false;
+    std::string last_error_;
     BossRushEventCallback on_event_;
 };
 
