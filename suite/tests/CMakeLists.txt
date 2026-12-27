@@ -233,6 +233,7 @@ add_executable(test_randomizer
   ${NTR_ENGINE_DIR}/remaster/rando/rando_spoiler.cpp
   ${NTR_ENGINE_DIR}/remaster/rando/rando_runtime_controller.cpp
   ${NTR_ENGINE_DIR}/frontend/src/menu_model.cpp
+  ${NTR_ENGINE_DIR}/frontend/src/pad_input.cpp
   ${NTR_ENGINE_DIR}/frontend/src/button_map.cpp
   ${NTR_ENGINE_DIR}/frontend/src/dev_menu.cpp
   ${NTR_ENGINE_DIR}/frontend/src/screen_filter.cpp

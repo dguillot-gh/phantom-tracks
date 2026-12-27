@@ -14,6 +14,7 @@
 #include "ph_game_state_adapter.hpp"
 #include "rando_runtime_controller.hpp"
 #include "rando_seed_generator.hpp"
+#include "rando_session_host.hpp"
 #include "rando_spoiler.hpp"
 #include "rando_world.hpp"
 #include "setting_defaults.hpp"
@@ -273,6 +274,197 @@ void test_menu_and_ra_hardcore_gating() {
     }
 }
 
+std::string read_file_bytes(const std::filesystem::path& p) {
+    std::ifstream in(p, std::ios::in | std::ios::binary);
+    if (!in) return {};
+    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+}
+
+void write_file_bytes(const std::filesystem::path& p, const std::string& content) {
+    std::error_code ec;
+    std::filesystem::create_directories(p.parent_path(), ec);
+    std::ofstream out(p, std::ios::out | std::ios::binary | std::ios::trunc);
+    out.write(content.data(), static_cast<std::streamsize>(content.size()));
+}
+
+void test_randomizer_never_touches_normal_save() {
+    const std::filesystem::path tmp_dir = std::filesystem::temp_directory_path() / "pt_rando_save_isolation_test";
+    std::error_code ec;
+    std::filesystem::remove_all(tmp_dir, ec);
+    std::filesystem::create_directories(tmp_dir / "saves", ec);
+
+    // Seed normal player save files in both root and saves/ subdirectory for PH and ST.
+    const std::string ph_save_sentinel = "PH_NORMAL_SRAM_DO_NOT_MODIFY_0123456789ABCDEF";
+    const std::string st_save_sentinel = "ST_NORMAL_SRAM_DO_NOT_MODIFY_FEDCBA9876543210";
+    const std::vector<std::pair<std::filesystem::path, std::string>> normal_saves = {
+        {tmp_dir / "azee.sav", ph_save_sentinel},
+        {tmp_dir / "bkie.sav", st_save_sentinel},
+        {tmp_dir / "saves" / "azee.sav", ph_save_sentinel},
+        {tmp_dir / "saves" / "bkie.sav", st_save_sentinel},
+    };
+    for (const auto& [path, bytes] : normal_saves) {
+        write_file_bytes(path, bytes);
+    }
+
+    // Run full PH randomizer lifecycle against tmp_dir.
+    {
+        MockRam ram;
+        auto bridge = ram.make_bridge("AZEE");
+        PHGameStateAdapter adapter(bridge);
+        constexpr uint32_t kAdvBase = 0x021B553Cu;
+        constexpr uint32_t kImBase  = 0x021C0000u;
+        constexpr uint32_t kPmBase  = 0x021C1000u;
+        bridge.write_u32(0x027E0618u, 2u);
+        bridge.write_u32(0x027E0F74u, kAdvBase);
+        bridge.write_u32(0x027E0FB4u, kImBase);
+        bridge.write_u32(0x027E0FBCu, kPmBase);
+        bridge.write_u32(kAdvBase - 0x26E8u, 11u);
+
+        const WorldDefinition world = load_builtin_world(GameId::PhantomHourglass);
+        RandoRuntimeController ctrl(adapter);
+        RandoConfig cfg;
+        cfg.enabled = true;
+        cfg.seed = "SAFEPH01";
+        cfg.fast_intro = true;
+        cfg.anti_softlock = true;
+        CHECK(ctrl.start_session(world, cfg, tmp_dir.string()));
+        for (int i = 0; i < 10; ++i) ctrl.tick();
+        CheckEvent ev;
+        ev.location_id = "ph_mercay_oshus_sword";
+        ev.source = CheckSource::Chest;
+        ev.map_id = 11;
+        ev.room_id = 0;
+        ev.vanilla_item = ItemId::ProgressiveSword;
+        ctrl.handle_check_event(ev);
+        CHECK(ctrl.export_spoiler_log(resolve_spoiler_dir(tmp_dir.string())));
+        CHECK(ctrl.sidecar_path().find("randomizer") != std::string::npos);
+        CHECK(ctrl.sidecar_path().find(".sav") == std::string::npos);
+    }
+
+    // Run full ST randomizer lifecycle against tmp_dir.
+    {
+        MockRam ram;
+        auto bridge = ram.make_bridge("BKIE");
+        STGameStateAdapter adapter(bridge);
+        constexpr uint32_t kScenePtr = 0x021D0000u;
+        constexpr uint32_t kAdvPtr   = 0x021D1000u;
+        constexpr uint32_t kPsPtr    = 0x021D2000u;
+        constexpr uint32_t kInvPtr   = 0x021D3000u;
+        bridge.write_u32(0x027E09A4u, kScenePtr);
+        bridge.write_u32(0x027E09B8u, kAdvPtr);
+        bridge.write_u32(0x027E0CE0u, kPsPtr);
+        bridge.write_u32(kPsPtr + 0x2Cu, kInvPtr);
+        bridge.write_u32(kScenePtr + 0x00u, 42u);
+
+        const WorldDefinition world = load_builtin_world(GameId::SpiritTracks);
+        RandoRuntimeController ctrl(adapter);
+        RandoConfig cfg;
+        cfg.enabled = true;
+        cfg.seed = "SAFEST01";
+        cfg.fast_intro = true;
+        cfg.anti_softlock = true;
+        CHECK(ctrl.start_session(world, cfg, tmp_dir.string()));
+        for (int i = 0; i < 10; ++i) ctrl.tick();
+        CheckEvent ev;
+        ev.location_id = "st_castle_recruit_sword";
+        ev.source = CheckSource::NpcGift;
+        ev.map_id = 42;
+        ev.room_id = 0;
+        ev.vanilla_item = ItemId::ProgressiveSword;
+        ctrl.handle_check_event(ev);
+        CHECK(ctrl.export_spoiler_log(resolve_spoiler_dir(tmp_dir.string())));
+        CHECK(ctrl.sidecar_path().find("randomizer") != std::string::npos);
+        CHECK(ctrl.sidecar_path().find(".sav") == std::string::npos);
+    }
+
+    // Assert every normal save file is byte-for-byte identical.
+    for (const auto& [path, expected] : normal_saves) {
+        CHECK(std::filesystem::exists(path));
+        CHECK(read_file_bytes(path) == expected);
+    }
+    std::filesystem::remove_all(tmp_dir, ec);
+}
+
+void test_option_off_leaves_both_games_unchanged() {
+    const std::filesystem::path tmp_dir = std::filesystem::temp_directory_path() / "pt_rando_off_test";
+    std::error_code ec;
+    std::filesystem::remove_all(tmp_dir, ec);
+    std::filesystem::create_directories(tmp_dir, ec);
+
+    // Defaults must be OFF for both games and allow RetroAchievements Hardcore.
+    const RandoConfig default_cfg;
+    const ntr::RandoHostSettings default_host_settings;
+    const ntr::MenuState default_menu;
+    CHECK(!default_cfg.enabled);
+    CHECK(!default_host_settings.enabled);
+    CHECK(!default_menu.rando_enabled);
+    CHECK(ntr::ra_hardcore_allowed(default_host_settings.enabled));
+
+    // Phantom Hourglass with option OFF: 0 RAM reads, 0 RAM writes, RAM unchanged, 0 files created.
+    {
+        MockRam ram;
+        ram.main_ram[0x1234] = 0x5Au;
+        ram.dtcm[0x100] = 0xA5u;
+        const std::vector<uint8_t> main_before = ram.main_ram;
+        const std::vector<uint8_t> dtcm_before = ram.dtcm;
+
+        auto bridge = ram.make_bridge("AZEE");
+        PHGameStateAdapter adapter(bridge);
+        RandoRuntimeController ctrl(adapter);
+        const WorldDefinition world = load_builtin_world(GameId::PhantomHourglass);
+        CHECK(ctrl.start_session(world, default_cfg, tmp_dir.string()));
+        CHECK(!ctrl.is_active());
+        CHECK(!ctrl.disables_ra_hardcore());
+        for (int f = 0; f < 180; ++f) ctrl.tick();
+        CHECK(ram.reads == 0);
+        CHECK(ram.writes == 0);
+        CHECK(ram.main_ram == main_before);
+        CHECK(ram.dtcm == dtcm_before);
+
+        ntr::RandoSessionHost host(GameId::PhantomHourglass, "AZEE", 0, "", false, tmp_dir.string());
+        host.apply(default_host_settings);
+        CHECK(!host.is_active());
+        CHECK(host.ra_hardcore_allowed());
+        CHECK(host.current_toast() == nullptr);
+        for (int f = 0; f < 60; ++f) host.on_frame();
+        CHECK(!host.is_active());
+    }
+
+    // Spirit Tracks with option OFF: 0 RAM reads, 0 RAM writes, RAM unchanged, 0 files created.
+    {
+        MockRam ram;
+        ram.main_ram[0x4321] = 0x3Cu;
+        ram.dtcm[0x200] = 0xC3u;
+        const std::vector<uint8_t> main_before = ram.main_ram;
+        const std::vector<uint8_t> dtcm_before = ram.dtcm;
+
+        auto bridge = ram.make_bridge("BKIE");
+        STGameStateAdapter adapter(bridge);
+        RandoRuntimeController ctrl(adapter);
+        const WorldDefinition world = load_builtin_world(GameId::SpiritTracks);
+        CHECK(ctrl.start_session(world, default_cfg, tmp_dir.string()));
+        CHECK(!ctrl.is_active());
+        CHECK(!ctrl.disables_ra_hardcore());
+        for (int f = 0; f < 180; ++f) ctrl.tick();
+        CHECK(ram.reads == 0);
+        CHECK(ram.writes == 0);
+        CHECK(ram.main_ram == main_before);
+        CHECK(ram.dtcm == dtcm_before);
+
+        ntr::RandoSessionHost host(GameId::SpiritTracks, "BKIE", 0, "", false, tmp_dir.string());
+        host.apply(default_host_settings);
+        CHECK(!host.is_active());
+        CHECK(host.ra_hardcore_allowed());
+        CHECK(host.current_toast() == nullptr);
+        for (int f = 0; f < 60; ++f) host.on_frame();
+        CHECK(!host.is_active());
+    }
+
+    // No randomizer files created when option is OFF.
+    CHECK(!std::filesystem::exists(tmp_dir / "randomizer"));
+    std::filesystem::remove_all(tmp_dir, ec);
+}
+
 }  // namespace
 
 int main() {
@@ -281,6 +473,8 @@ int main() {
     test_controller_classic_zero_overhead_and_interception();
     test_phase2_mutator_hooks();
     test_menu_and_ra_hardcore_gating();
+    test_randomizer_never_touches_normal_save();
+    test_option_off_leaves_both_games_unchanged();
     if (g_failures > 0) {
         std::fprintf(stderr, "test_randomizer: %d failure(s)\n", g_failures);
         return 1;

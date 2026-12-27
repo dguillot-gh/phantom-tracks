@@ -428,3 +428,43 @@ add_test(NAME vehicle_hints COMMAND test_vehicle_hints)
 add_executable(test_mouse_cursor ${NTR_ENGINE_DIR}/tests/test_mouse_cursor.cpp)
 target_include_directories(test_mouse_cursor PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME mouse_cursor COMMAND test_mouse_cursor)
+
+add_executable(test_runtime_hooks
+  ${NTR_ENGINE_DIR}/tests/test_runtime_hooks.cpp
+  ${NTR_ENGINE_DIR}/remaster/hooks/game_state_adapter.cpp
+  ${NTR_ENGINE_DIR}/remaster/hooks/ph_game_state_adapter.cpp
+  ${NTR_ENGINE_DIR}/remaster/hooks/st_game_state_adapter.cpp
+  ${NTR_REPO_DIR}/backends/melonds/src/melon_game_memory_bridge.cpp
+)
+target_include_directories(test_runtime_hooks PRIVATE
+  ${NTR_ENGINE_DIR}/remaster/hooks
+  ${NTR_ENGINE_DIR}/runtime/include
+  ${NTR_REPO_DIR}/backends/melonds/src
+)
+add_test(NAME runtime_hooks COMMAND test_runtime_hooks)
+
+add_executable(test_randomizer
+  ${NTR_ENGINE_DIR}/tests/test_randomizer.cpp
+  ${NTR_ENGINE_DIR}/remaster/hooks/game_state_adapter.cpp
+  ${NTR_ENGINE_DIR}/remaster/hooks/ph_game_state_adapter.cpp
+  ${NTR_ENGINE_DIR}/remaster/hooks/st_game_state_adapter.cpp
+  ${NTR_REPO_DIR}/backends/melonds/src/melon_game_memory_bridge.cpp
+  ${NTR_ENGINE_DIR}/remaster/rando/rando_world.cpp
+  ${NTR_ENGINE_DIR}/remaster/rando/rando_seed_generator.cpp
+  ${NTR_ENGINE_DIR}/remaster/rando/rando_spoiler.cpp
+  ${NTR_ENGINE_DIR}/remaster/rando/rando_runtime_controller.cpp
+  ${NTR_ENGINE_DIR}/frontend/src/menu_model.cpp
+  ${NTR_ENGINE_DIR}/frontend/src/pad_input.cpp
+  ${NTR_ENGINE_DIR}/frontend/src/button_map.cpp
+  ${NTR_ENGINE_DIR}/frontend/src/dev_menu.cpp
+  ${NTR_ENGINE_DIR}/frontend/src/screen_filter.cpp
+)
+target_include_directories(test_randomizer PRIVATE
+  ${NTR_ENGINE_DIR}/remaster/hooks
+  ${NTR_ENGINE_DIR}/remaster/rando
+  ${NTR_ENGINE_DIR}/runtime/include
+  ${NTR_ENGINE_DIR}/frontend/src
+  ${NTR_REPO_DIR}/backends/melonds/src
+)
+target_compile_definitions(test_randomizer PRIVATE "NTR_RANDO_DATA_DIR=\"${NTR_REPO_DIR}/data/rando\"")
+add_test(NAME randomizer COMMAND test_randomizer)

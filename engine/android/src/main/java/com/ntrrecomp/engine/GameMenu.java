@@ -1201,7 +1201,7 @@ final class GameMenu {
         final String curHash = NativeInput.nativeGetRandoHash();
         final String seedBadge = (curSeed.isEmpty() ? "Auto" : curSeed)
                 + (curHash != null && !curHash.isEmpty() ? " [" + curHash + "]" : "");
-        actionRow(list, "rando.seed", seedBadge, "Roll", () -> {
+        actionRow(list, "rando.seed", null, seedBadge, false, () -> {
             final String alpha = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
             final java.util.Random rng = new java.util.Random();
             final StringBuilder sb = new StringBuilder(8);
@@ -1211,12 +1211,12 @@ final class GameMenu {
             NativeInput.nativeSetRandoSeed(nextSeed);
             refresh();
         });
-        final Item spoiler = actionRow(list, "rando.spoiler", null, "Export", () -> {
+        final Item spoiler = actionRow(list, "rando.spoiler", null, "Export", false, () -> {
             NativeInput.nativeExportRandoSpoiler();
             close();
         });
         if (!randoOn) spoiler.disable("Enable Randomizer first.");
-        infoRow(list, "rando.status",
+        infoRow(list, "rando.status", null,
                 randoOn ? "Hardcore disabled (Randomizer)" : "Hardcore eligible");
     }
 
