@@ -162,7 +162,7 @@ add_executable(PhantomHourglass src/main.cpp ${NTR_ENGINE_SRC}/pad_input.cpp ${N
                ${PH_HD_FONT_SRC} ${PH_BUTTON_ICONS_SRC} ${NTR_ENGINE_SRC}/png.cpp ${NTR_ENGINE_SRC}/gl_present.cpp ${NTR_ENGINE_SRC}/screen_filter.cpp ${NTR_ENGINE_SRC}/rom_sprites.cpp ${NTR_ENGINE_SRC}/ui_text.cpp ${NTR_ENGINE_SRC}/menu.cpp ${NTR_ENGINE_SRC}/menu_draw.cpp ${NTR_ENGINE_SRC}/menu_model.cpp ${NTR_ENGINE_SRC}/rom_art.cpp ${NTR_ENGINE_SRC}/http_get.cpp src/achievements.cpp
                ${NTR_ENGINE_SRC}/log_file.cpp ${NTR_ENGINE_SRC}/perf_log.cpp ${NTR_ENGINE_SRC}/bug_report.cpp ${NTR_ENGINE_SRC}/cpu_info.cpp ${NTR_ENGINE_SRC}/button_map.cpp ${NTR_ENGINE_SRC}/touch_seq.cpp ${NTR_ENGINE_SRC}/aim_hud.cpp ${NTR_ENGINE_SRC}/cannon_aim.cpp ${NTR_ENGINE_SRC}/stroke.cpp ${NTR_ENGINE_SRC}/item_aim.cpp ${NTR_ENGINE_SRC}/vehicle_input.cpp ${NTR_ENGINE_SRC}/touch_zones.cpp ${NTR_ENGINE_SRC}/vehicle_binds.cpp src/ph_actions.cpp src/ph_aim.cpp src/ph_boat.cpp src/ph_sailing.cpp src/ph_sea_calls.cpp src/ph_sea_chart.cpp src/ph_pad_hooks.cpp ${NTR_ENGINE_DIR}/remaster/src/companion_control.cpp ${NTR_ENGINE_DIR}/../backends/melonds/src/gongoron_ph.cpp src/ph_freecam.cpp src/ph_mapobj.cpp src/ph_prompt.cpp src/ph_lock.cpp src/ph_fast_travel.cpp src/ph_fast_travel_hooks.cpp ${NTR_ENGINE_SRC}/fast_travel.cpp src/ph_adventure.cpp src/ph_adventure_art.cpp src/ph_adventure_draw.cpp src/ph_minigames.cpp ${NTR_ENGINE_SRC}/quick_wheel.cpp ${NTR_ENGINE_SRC}/quick_wheel_draw.cpp)
 target_compile_definitions(PhantomHourglass PRIVATE "PH_BUILD_LABEL=\"${PH_BUILD_LABEL}\"" "NTR_BUILD_LABEL=\"${PH_BUILD_LABEL}\"")
-target_include_directories(PhantomHourglass PRIVATE src ${NTR_ENGINE_SRC} ${NTR_ENGINE_DIR}/remaster/src ${NTR_ENGINE_DIR}/../backends/melonds/src ${NTR_ENGINE_DIR}/third_party/stb)
+target_include_directories(PhantomHourglass PRIVATE src ${NTR_ENGINE_SRC} ${NTR_ENGINE_DIR}/remaster ${NTR_ENGINE_DIR}/remaster/src ${NTR_ENGINE_DIR}/../backends/melonds/src ${NTR_ENGINE_DIR}/third_party/stb)
 set_target_properties(PhantomHourglass PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 ntr_dev_save(PhantomHourglass)  # (developer builds: a save for the dev sandbox, cmake/DevSave.cmake)
 if(PH_ROM)
@@ -180,7 +180,7 @@ if((WIN32 OR (UNIX AND NOT APPLE)) AND NOT NTR_RUNTIME_ONLY)  # (Windows and des
   ntr_tinycc_id(NTR_TCC_ID ${TCC_DIR})
   include(${NTR_ENGINE_DIR}/cmake/ControllerArt.cmake)
   ntr_controller_art(PH_CONTROLLER_ART_SRC)
-  target_sources(PhantomHourglass PRIVATE ${NTR_ENGINE_SRC}/game_builder.cpp ${NTR_ENGINE_SRC}/game_compile.cpp ${NTR_ENGINE_SRC}/pc_launcher.cpp ${PH_CONTROLLER_ART_SRC} ${TCC_DIR}/libtcc.c)
+  target_sources(PhantomHourglass PRIVATE ${NTR_ENGINE_SRC}/game_builder.cpp ${NTR_ENGINE_SRC}/game_compile.cpp ${NTR_ENGINE_SRC}/pc_launcher.cpp ${NTR_ENGINE_DIR}/remaster/onboarding/OnboardingRegistry.cpp ${NTR_ENGINE_DIR}/remaster/onboarding/PlaystylePresets.cpp ${NTR_ENGINE_DIR}/remaster/onboarding/FirstTimeSetupWizard.cpp ${PH_CONTROLLER_ART_SRC} ${TCC_DIR}/libtcc.c)
   target_compile_definitions(PhantomHourglass PRIVATE "NTR_TCC_ID=\"${NTR_TCC_ID}\"")
   if(WIN32)
     target_sources(PhantomHourglass PRIVATE ${NTR_ENGINE_SRC}/win_pick.cpp)
