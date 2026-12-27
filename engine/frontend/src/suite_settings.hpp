@@ -106,4 +106,48 @@ inline void restore_scoped_keys(const std::filesystem::path& shared_ini,
     }
 }
 
+// ---------------------------------------------------------------------------
+// Remaster stack configuration scaffold (Phases 1-5): names only, nothing reads or writes these keys yet.
+// Every Enhanced toggle MUST remain defaulted to OFF (false / Classic / 0)
+// so Classic mode runs with 0.0 ms overhead and skips ROM Asset Cache baking.
+// ---------------------------------------------------------------------------
+//
+// [Phase 1: HD Texture / Asset Replacement & Camera Suite]
+// tex_filter_mode=0              # 0 = Off, 1 = Smooth, 2-4 = xBR, 5-7 = HQx, 8 = Painted 2x, 9 = Painted 4x
+// remaster_hd_textures=0         # 0 = Off (Classic), 1 = On (requires ROM asset cache)
+// remaster_texture_pack_mode=0   # 0 = Classic, 1 = Enhanced
+// enhanced_camera_override=0     # 0 = Off (Classic), 1 = Enable Zoom Out / Perspective overrides
+// camera_zoom_out=1.0            # [1.0 .. 1.45] Zoom Out multiplier (applied when override is enabled)
+// camera_perspective=1.0         # [1.0 .. 1.35] Perspective/FOV multiplier (applied when override is enabled)
+// enhanced_connected_screens=0   # 0 = Off (Classic), 1 = Merge stacked dual-screen 3D views
+//
+// [Phase 2: Remastered Lighting / Shadows / AO / Post-FX]
+// remaster_enhanced_lighting=0   # 0 = Classic, 1 = Enhanced dynamic lighting
+// remaster_shadow_mode=0         # 0 = Classic (blob shadows), 1 = Directional sun shadow map
+// remaster_suppress_blob=0       # 0 = Keep DS blob shadows, 1 = Suppress via kDrawBlobShadow
+// remaster_rim_lighting=0        # 0 = Off (Classic), 1 = Stylized Fresnel rim lighting
+// remaster_ao_enabled=0          # 0 = Off (Classic), 1 = Half-res MXAO/SSAO
+// remaster_ao_strength=0.60      # [0.0 .. 1.5] AO strength
+// remaster_ao_distance=1.00      # [0.25 .. 4.0] AO sample distance
+// remaster_flatten_vertex_ao=0   # 0 = Off (Classic), 1 = Flatten blotchy baked DS vertex AO
+// remaster_post_fx=0             # 0 = Off (Classic), 1 = Master 3D Post-FX toggle
+// remaster_bloom=0               # 0 = Off (Classic), 1 = Half-res ping-pong Bloom
+// remaster_dof=0                 # 0 = Off (Classic), 1 = 4-tap Tilt-Shift DoF (before 2D)
+// remaster_aces_grading=0        # 0 = Off (Classic), 1 = Warm Wind Waker + ACES grading
+//
+// [Phase 3: Geometry / CPU Subdivision / 3D Billboards]
+// mesh_subdiv_level=0            # 0 = Off (Classic), 1 = Medium/Android (4x tris), 2 = High/PC (16x tris)
+// enhanced_3d_billboards=0       # 0 = Off (Classic), 1 = Procedural 3D billboard replacements
+//
+// [Phase 4: Camera / Presentation / Remastered HUD / Flex Font]
+// remaster_enhanced_camera=0     # 0 = Classic, 1 = Enhanced camera override
+// hud_mode=0                     # 0 = Classic (default), 1 = Remastered single-screen HUD
+// hud_safe_margin=0              # Extra HUD safe margin in logical px (notches / TV overscan)
+// enhanced_flex_font=0           # 0 = Off (Classic NFTR bitmap), 1 = Smooth SDF Flex Font
+//
+// [Phase 5: 60 FPS Matrix Interpolation / Motion Vectors / Replay Clips]
+// enhanced_60fps_interp=0        # 0 = Off (Classic 30 Hz), 1 = 60 FPS gx_match matrix interpolation
+// interp_cut_threshold=4.0       # Camera translation jump threshold triggering snap to alpha=1.0
+// remaster_enhanced_audio=0      # 0 = Classic, 1 = Enhanced audio pipeline
+
 }  // namespace ntr::suite_cfg

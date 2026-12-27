@@ -4,6 +4,7 @@ on:
     tags:
       - 'suite-v*'
     paths:
+      - 'backends/**'
       - 'engine/**'
       - 'games/ph/**'
       - 'games/st/**'
@@ -11,6 +12,7 @@ on:
       - '.github/workflows/build-suite.yml'
   pull_request:
     paths:
+      - 'backends/**'
       - 'engine/**'
       - 'games/ph/**'
       - 'games/st/**'
