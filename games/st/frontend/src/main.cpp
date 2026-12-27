@@ -6116,7 +6116,7 @@ int main(int argc, char** argv) {
         });
     {
         std::string br_err;
-        if (!boss_rush.load_default_manifest(exe_dir, br_err)) {
+        if (!boss_rush.load_default_manifest(base, br_err)) {
             std::fprintf(stderr, "boss_rush: %s\n", br_err.c_str());
         }
     }

@@ -6571,7 +6571,7 @@ int main(int argc, char** argv) {
     // Sandbox entry/exit routes through the real game-thread restart path (flush_save -> switch SaveSink -> restart).
     ntr::boss_rush_host::BossRushHost boss_rush(
         ntr::remaster::boss_rush::BossGame::PhantomHourglass, save_sink, *ntr::game::dev_tools(), data_dir,
-        [&](bool suppressed) { achievements.set_suppressed(suppressed); },
+        [&](bool suppressed) { shared.achievements.set_suppressed(suppressed); },
         [&](bool enter) -> bool {
             if (!shared.can_restart || shared.restart.load() != 0 || shared.started.load() != 1) return false;
             shared.sandbox_req.store(enter ? 1 : 2);
@@ -6579,7 +6579,7 @@ int main(int argc, char** argv) {
         });
     {
         std::string br_err;
-        if (!boss_rush.load_default_manifest(exe_dir, br_err)) {
+        if (!boss_rush.load_default_manifest(base, br_err)) {
             std::fprintf(stderr, "boss_rush: %s\n", br_err.c_str());
         }
     }
