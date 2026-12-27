@@ -445,7 +445,8 @@ public:
             err_out = "WinHttpOpen failed";
             return false;
         }
-        WinHttpSetTimeouts(session, 10000, 10000, 10000, 0);
+        // Finite timeouts so a hanging server can never block connect()/disconnect() forever.
+        WinHttpSetTimeouts(session, 5000, 5000, 5000, 5000);
 
         HINTERNET conn = WinHttpConnect(session, whost.c_str(), endpoint.port, 0);
         if (!conn) {
@@ -469,28 +470,10 @@ public:
             err_out = "WinHttpSetOption(UPGRADE_TO_WEB_SOCKET) failed";
             return false;
         }
-        if (!WinHttpSendRequest(req, WINHTTP_NO_ADDITIONAL_HEADERS, 0,
-                                WINHTTP_NO_REQUEST_DATA, 0, 0, 0) ||
-            !WinHttpReceiveResponse(req, nullptr)) {
-            WinHttpCloseHandle(req);
-            WinHttpCloseHandle(conn);
-            WinHttpCloseHandle(session);
-            err_out = "WebSocket handshake failed";
-            return false;
-        }
-        HINTERNET ws = WinHttpWebSocketCompleteUpgrade(req, 0);
-        WinHttpCloseHandle(req);
-        if (!ws) {
-            WinHttpCloseHandle(conn);
-            WinHttpCloseHandle(session);
-            err_out = "WinHttpWebSocketCompleteUpgrade failed";
-            return false;
-        }
-
         {
             std::lock_guard<std::mutex> lk(handle_mu_);
             if (cancel_requested_.load()) {
-                WinHttpCloseHandle(ws);
+                WinHttpCloseHandle(req);
                 WinHttpCloseHandle(conn);
                 WinHttpCloseHandle(session);
                 err_out = "Connection cancelled";
@@ -498,7 +481,34 @@ public:
             }
             session_ = session;
             conn_ = conn;
-            ws_ = ws;
+            req_ = req;
+        }
+        if (!WinHttpSendRequest(req, WINHTTP_NO_ADDITIONAL_HEADERS, 0,
+                                WINHTTP_NO_REQUEST_DATA, 0, 0, 0) ||
+            !WinHttpReceiveResponse(req, nullptr)) {
+            close(1006, "");
+            err_out = "WebSocket handshake failed";
+            return false;
+        }
+        HINTERNET ws = WinHttpWebSocketCompleteUpgrade(req, 0);
+        {
+            std::lock_guard<std::mutex> lk(handle_mu_);
+            if (req_) {
+                WinHttpCloseHandle(req_);
+                req_ = nullptr;
+            }
+            if (!ws || cancel_requested_.load()) {
+                if (ws) WinHttpCloseHandle(ws);
+                ws = nullptr;
+            } else {
+                ws_ = ws;
+            }
+        }
+        if (!ws) {
+            close(1006, "");
+            err_out = cancel_requested_.load() ? "Connection cancelled"
+                                               : "WinHttpWebSocketCompleteUpgrade failed";
+            return false;
         }
         {
             std::lock_guard<std::mutex> lk(rx_mu_);
@@ -565,27 +575,28 @@ public:
         return alive;
     }
 
-    void close(int code, const std::string& reason) override {
+    void close(int /*code*/, const std::string& /*reason*/) override {
         cancel_requested_.store(true);
         open_.store(false);
         HINTERNET ws = nullptr;
+        HINTERNET req = nullptr;
         HINTERNET conn = nullptr;
         HINTERNET session = nullptr;
         {
             std::lock_guard<std::mutex> lk(handle_mu_);
             ws = ws_;
+            req = req_;
             conn = conn_;
             session = session_;
             ws_ = nullptr;
+            req_ = nullptr;
             conn_ = nullptr;
             session_ = nullptr;
         }
-        if (ws) {
-            WinHttpWebSocketClose(ws, static_cast<USHORT>(code),
-                                  const_cast<char*>(reason.data()),
-                                  static_cast<DWORD>(reason.size()));
-            WinHttpCloseHandle(ws);
-        }
+        // Close handles directly so an in-flight WinHttpReceiveResponse or
+        // WinHttpWebSocketReceive aborts immediately instead of waiting for peer close.
+        if (ws) WinHttpCloseHandle(ws);
+        if (req) WinHttpCloseHandle(req);
         if (conn) WinHttpCloseHandle(conn);
         if (session) WinHttpCloseHandle(session);
         {
@@ -666,6 +677,7 @@ private:
     std::mutex send_mu_;
     HINTERNET session_ = nullptr;
     HINTERNET conn_ = nullptr;
+    HINTERNET req_ = nullptr;
     HINTERNET ws_ = nullptr;
 
     std::atomic<bool> open_{false};
