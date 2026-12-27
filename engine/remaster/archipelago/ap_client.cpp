@@ -57,6 +57,8 @@ void APClient::connect(const APConfig& config) {
         std::lock_guard<std::mutex> lk(out_mu_);
         outbound_queue_.clear();
     }
+    // Always reset index on a fresh connect so a second seed never skips its first items.
+    last_received_index_.store(0);
     stop_requested_.store(false);
     set_state(APState::Connecting, "Connecting to " + config.server_address);
     worker_ = std::thread(&APClient::worker_loop, this, config);
@@ -64,13 +66,23 @@ void APClient::connect(const APConfig& config) {
 
 void APClient::disconnect() {
     stop_requested_.store(true);
-    if (transport_) {
-        transport_->close(1000, "Client disconnect");
+    out_cv_.notify_all();
+
+    std::shared_ptr<IWebSocketTransport> active;
+    {
+        std::lock_guard<std::mutex> lk(transport_mu_);
+        active = transport_;
+    }
+    if (active) {
+        active->close(1000, "Client disconnect");
     }
     if (worker_.joinable()) {
         worker_.join();
     }
-    transport_.reset();
+    {
+        std::lock_guard<std::mutex> lk(transport_mu_);
+        transport_.reset();
+    }
     if (state_.load() != APState::Disconnected) {
         set_state(APState::Disconnected, "Disconnected");
     }
@@ -128,6 +140,12 @@ void APClient::send_status_update(APClientStatus status) {
     enqueue_outbound(make_packet_array(pkt));
 }
 
+void APClient::send_sync() {
+    JsonValue pkt = JsonValue::make_object();
+    pkt["cmd"] = JsonValue::make_string("Sync");
+    enqueue_outbound(make_packet_array(pkt));
+}
+
 void APClient::request_data_package(const std::vector<std::string>& games) {
     JsonValue pkt = JsonValue::make_object();
     pkt["cmd"] = JsonValue::make_string("GetDataPackage");
@@ -168,9 +186,13 @@ void APClient::send_data_storage_set(const std::string& key, const std::string& 
 }
 
 void APClient::set_last_received_index(int32_t index) {
-    if (index > last_received_index_.load()) {
-        last_received_index_.store(index);
+    int32_t cur = last_received_index_.load();
+    while (index > cur && !last_received_index_.compare_exchange_weak(cur, index)) {
     }
+}
+
+void APClient::reset_last_received_index(int32_t index) {
+    last_received_index_.store(std::max<int32_t>(0, index));
 }
 
 std::string APClient::player_name(int32_t slot) const {
@@ -185,7 +207,8 @@ int32_t APClient::local_slot() const {
     return local_slot_;
 }
 
-const std::string& APClient::seed_name() const {
+std::string APClient::seed_name() const {
+    std::lock_guard<std::mutex> lk(data_mu_);
     return seed_name_;
 }
 
@@ -194,8 +217,11 @@ void APClient::handle_server_json_for_test(const std::string& raw_json) {
 }
 
 void APClient::enqueue_outbound(std::string json_text) {
-    std::lock_guard<std::mutex> lk(out_mu_);
-    outbound_queue_.push_back(std::move(json_text));
+    {
+        std::lock_guard<std::mutex> lk(out_mu_);
+        outbound_queue_.push_back(std::move(json_text));
+    }
+    out_cv_.notify_one();
 }
 
 void APClient::push_event(APClientEvent ev) {
@@ -252,17 +278,23 @@ void APClient::worker_loop(APConfig config) {
     const int max_backoff_ms = std::max(backoff_ms, config.max_reconnect_delay_ms);
 
     while (!stop_requested_.load()) {
-        transport_ = transport_factory_();
-        if (!transport_) {
+        std::shared_ptr<IWebSocketTransport> t(transport_factory_());
+        if (!t) {
             set_state(APState::Error, "Failed to create WebSocket transport");
             return;
         }
+        {
+            std::lock_guard<std::mutex> lk(transport_mu_);
+            if (stop_requested_.load()) break;
+            transport_ = t;
+        }
+
         std::string ca_path = config.ca_bundle_path.empty() ? detect_system_ca_bundle()
                                                             : config.ca_bundle_path;
         if (!ca_path.empty()) {
-            transport_->set_ca_bundle_path(ca_path);
+            t->set_ca_bundle_path(ca_path);
         }
-        transport_->set_callbacks(
+        t->set_callbacks(
             [this](const std::string& msg) { handle_server_json(msg); },
             [this](int /*code*/, const std::string& reason) {
                 if (!stop_requested_.load()) {
@@ -279,14 +311,12 @@ void APClient::worker_loop(APConfig config) {
             });
 
         std::string err;
-        if (!transport_->connect(endpoint, err)) {
+        if (!t->connect(endpoint, err)) {
             if (stop_requested_.load()) break;
             set_state(APState::Reconnecting, "Connect failed (" + err + "), retrying...");
-            int slept = 0;
-            while (slept < backoff_ms && !stop_requested_.load()) {
-                std::this_thread::sleep_for(std::chrono::milliseconds(100));
-                slept += 100;
-            }
+            std::unique_lock<std::mutex> lk(out_mu_);
+            out_cv_.wait_for(lk, std::chrono::milliseconds(backoff_ms),
+                             [this] { return stop_requested_.load(); });
             backoff_ms = std::min(backoff_ms * 2, max_backoff_ms);
             continue;
         }
@@ -294,39 +324,44 @@ void APClient::worker_loop(APConfig config) {
         backoff_ms = std::max(250, config.initial_reconnect_delay_ms);
         set_state(APState::WaitingForRoomInfo, "Connected socket, waiting for RoomInfo");
 
-        while (!stop_requested_.load() && transport_->is_open()) {
-            // Drain outbound queue.
-            std::string next_msg;
+        while (!stop_requested_.load() && t->is_open()) {
+            // Drain ALL queued outbound messages immediately (never stall waiting for server).
+            std::deque<std::string> batch;
             {
                 std::lock_guard<std::mutex> lk(out_mu_);
-                if (!outbound_queue_.empty()) {
-                    next_msg = std::move(outbound_queue_.front());
-                    outbound_queue_.pop_front();
-                }
+                batch.swap(outbound_queue_);
             }
-            if (!next_msg.empty()) {
+            bool send_ok = true;
+            for (const auto& msg : batch) {
                 std::string send_err;
-                if (!transport_->send_text(next_msg, send_err)) {
+                if (!t->send_text(msg, send_err)) {
                     set_state(APState::Reconnecting, "Send failed: " + send_err);
+                    send_ok = false;
                     break;
                 }
             }
-            if (!transport_->poll_receive(20)) {
+            if (!send_ok) break;
+            if (!t->poll_receive(20)) {
                 break;
             }
         }
 
-        transport_->close(1000, "");
+        t->close(1000, "");
+        {
+            std::lock_guard<std::mutex> lk(transport_mu_);
+            if (transport_ == t) transport_.reset();
+        }
         if (!stop_requested_.load()) {
             set_state(APState::Reconnecting, "Connection lost, reconnecting...");
-            int slept = 0;
-            while (slept < backoff_ms && !stop_requested_.load()) {
-                std::this_thread::sleep_for(std::chrono::milliseconds(100));
-                slept += 100;
-            }
+            std::unique_lock<std::mutex> lk(out_mu_);
+            out_cv_.wait_for(lk, std::chrono::milliseconds(backoff_ms),
+                             [this] { return stop_requested_.load(); });
             backoff_ms = std::min(backoff_ms * 2, max_backoff_ms);
         }
     }
+
+    std::lock_guard<std::mutex> lk(transport_mu_);
+    transport_.reset();
 }
 
 void APClient::handle_server_json(const std::string& raw_json) {
@@ -372,6 +407,9 @@ void APClient::handle_packet(const std::string& cmd, const JsonValue& pkt) {
         APConfig cfg;
         {
             std::lock_guard<std::mutex> lk(data_mu_);
+            if (!seed_name_.empty() && !info.seed_name.empty() && seed_name_ != info.seed_name) {
+                last_received_index_.store(0);
+            }
             seed_name_ = info.seed_name;
             cfg = active_config_;
         }
@@ -444,14 +482,20 @@ void APClient::handle_packet(const std::string& cmd, const JsonValue& pkt) {
         const JsonValue* items = pkt.find("items");
         if (!items || !items->is_array()) return;
 
+        const int32_t prev_index = last_received_index_.load();
+        // If the server skipped ahead past what we've queued/delivered, request a full Sync.
+        if (start_index > prev_index) {
+            send_sync();
+            return;
+        }
+
         APClientEvent ev;
         ev.kind = APEventKind::ReceivedItems;
         ev.received_index = start_index;
 
-        const int32_t prev_index = last_received_index_.load();
         for (size_t i = 0; i < items->arr_val.size(); ++i) {
             const int32_t item_index = start_index + static_cast<int32_t>(i);
-            // Idempotency guard: skip any item index already delivered/queued.
+            // Idempotency guard: skip any item index already queued/delivered.
             if (item_index < prev_index) continue;
             const auto& obj = items->arr_val[i];
             if (!obj.is_object()) continue;
@@ -463,10 +507,6 @@ void APClient::handle_packet(const std::string& cmd, const JsonValue& pkt) {
             if (const auto* v = obj.find("flags")) ri.item.flags = static_cast<uint32_t>(v->as_int());
             ri.sender_name = player_name(ri.item.player_id);
             ev.received_items.push_back(std::move(ri));
-        }
-        const int32_t next_index = start_index + static_cast<int32_t>(items->arr_val.size());
-        if (next_index > prev_index) {
-            last_received_index_.store(next_index);
         }
         if (!ev.received_items.empty()) {
             push_event(std::move(ev));

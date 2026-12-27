@@ -128,6 +128,19 @@ int32_t APWorldMap::current_progressive_tier(const std::string& rando_id) const 
     return it == progressive_tiers_.end() ? 0 : it->second;
 }
 
+void APWorldMap::set_progressive_tier(const std::string& rando_id, int32_t tier) {
+    const auto* item = find_item_by_rando_id(rando_id);
+    const int32_t max_tier = item ? std::max(1, item->max_tier) : 99;
+    progressive_tiers_[rando_id] = std::clamp(tier, 0, max_tier);
+}
+
+void APWorldMap::set_progressive_tiers(const std::unordered_map<std::string, int32_t>& tiers) {
+    progressive_tiers_.clear();
+    for (const auto& [k, v] : tiers) {
+        set_progressive_tier(k, v);
+    }
+}
+
 void APWorldMap::reset_progressive_tiers() {
     progressive_tiers_.clear();
 }

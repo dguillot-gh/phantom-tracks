@@ -227,12 +227,38 @@ class MockClientSession:
         while b"\r\n\r\n" not in resp:
             resp += self.sock.recv(4096)
         assert b"101" in resp
+        hdr_end = resp.index(b"\r\n\r\n") + 4
+        self._rx_buf = bytearray(resp[hdr_end:])
 
     def send_packets(self, packets: list[dict]) -> None:
         ws_send_text(self.sock, json.dumps(packets), masked=True)
 
+    def _recv_exact_buffered(self, n: int) -> bytes:
+        while len(self._rx_buf) < n:
+            chunk = self.sock.recv(4096)
+            if not chunk:
+                raise ConnectionError("socket closed")
+            self._rx_buf.extend(chunk)
+        out = bytes(self._rx_buf[:n])
+        del self._rx_buf[:n]
+        return out
+
     def recv_packets(self) -> list[dict]:
-        return json.loads(ws_recv_text(self.sock))
+        b0, b1 = self._recv_exact_buffered(2)
+        opcode = b0 & 0x0F
+        if opcode == 0x8:
+            raise ConnectionError("close frame received")
+        masked = (b1 & 0x80) != 0
+        length = b1 & 0x7F
+        if length == 126:
+            (length,) = struct.unpack("!H", self._recv_exact_buffered(2))
+        elif length == 127:
+            (length,) = struct.unpack("!Q", self._recv_exact_buffered(8))
+        mask = self._recv_exact_buffered(4) if masked else b""
+        payload = self._recv_exact_buffered(length)
+        if masked:
+            payload = bytes(b ^ mask[i & 3] for i, b in enumerate(payload))
+        return json.loads(payload.decode("utf-8"))
 
     def close(self) -> None:
         self.sock.close()

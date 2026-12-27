@@ -104,7 +104,7 @@ jobs:
           sudo apt-get install -y -q ninja-build gcc-12 g++-12 file xvfb imagemagick \
             libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev libxtst-dev \
             libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev libegl1-mesa-dev libgl1-mesa-dev \
-            libgles2-mesa-dev libasound2-dev libpulse-dev libdbus-1-dev libudev-dev libfuse2
+            libgles2-mesa-dev libasound2-dev libpulse-dev libdbus-1-dev libudev-dev libfuse2 libssl-dev
           pip install -q cmake==3.31.6
       - name: Build suite + lean runtimes
         env:

@@ -205,3 +205,9 @@ add_test(NAME vehicle_hints COMMAND test_vehicle_hints)
 add_executable(test_mouse_cursor ${NTR_ENGINE_DIR}/tests/test_mouse_cursor.cpp)
 target_include_directories(test_mouse_cursor PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME mouse_cursor COMMAND test_mouse_cursor)
+
+# Built-in Archipelago Multiworld client (engine/remaster/archipelago).
+add_executable(test_archipelago ${NTR_ENGINE_DIR}/tests/test_archipelago.cpp)
+target_link_libraries(test_archipelago PRIVATE ntr_archipelago)
+target_compile_definitions(test_archipelago PRIVATE "NTR_AP_DATA_DIR=\"${NTR_ENGINE_DIR}/remaster/archipelago/data\"")
+add_test(NAME archipelago COMMAND test_archipelago)

@@ -1,6 +1,6 @@
 // Session coordinator wiring APClient, APWorldMap, APDataPackageCache, and the
-// runtime game-state adapter with safe item delivery, sidecar persistence, DeathLink,
-// PopTracker data storage updates, goal detection, and RetroAchievements gating.
+// runtime game-state adapter with safe item delivery, save-embedded & sidecar persistence,
+// DeathLink, PopTracker data storage updates, goal detection, and RetroAchievements gating.
 #pragma once
 
 #include "ap_bridge_ifaces.hpp"
@@ -12,6 +12,7 @@
 #include <deque>
 #include <set>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace ntr::ap {
@@ -28,8 +29,13 @@ struct APSidecarState {
     std::string slot_name;
     int32_t last_received_index = 0;
     std::set<int64_t> sent_locations;
+    std::unordered_map<std::string, int32_t> progressive_tiers;
     bool goal_sent = false;
 };
+
+// Snapshot stored alongside the game's save file / save state so loading an older save
+// or save state never loses items received after that point.
+using APSaveState = APSidecarState;
 
 class APSession {
 public:
@@ -61,9 +67,13 @@ public:
     // Sends a chat message or command (e.g. "!hint", "!release") to the AP server.
     void send_chat(const std::string& text);
 
-    // Toggles DeathLink for the active session config.
+    // Toggles DeathLink for the active session config (player's choice always wins).
     void set_death_link_enabled(bool enabled);
     bool death_link_enabled() const { return death_link_enabled_; }
+
+    // Save / save-state integration so item index & progressive tiers travel with the save.
+    APSaveState export_save_state() const;
+    void import_save_state(const APSaveState& state);
 
     // Introspection helpers for UI and tests.
     int32_t last_received_index() const { return sidecar_.last_received_index; }
@@ -84,6 +94,7 @@ public:
 private:
     void handle_event(const APClientEvent& ev);
     void deliver_one_pending_item();
+    bool has_pending_index(int32_t index) const;
     void push_toast(const std::string& msg);
     void push_log(const APPrintMessage& msg);
     void sync_poptracker_stage();
@@ -102,6 +113,7 @@ private:
     bool suppress_next_local_death_ = false;
     std::string last_stage_sent_;
     std::string last_toast_;
+    std::set<int64_t> warned_unknown_items_;
 
     APSlotData slot_data_;
     APSidecarState sidecar_;

@@ -53,6 +53,9 @@ public:
     // Tracks progressive item tier granted so far (1-based tier returned).
     int32_t advance_progressive_tier(const std::string& rando_id);
     int32_t current_progressive_tier(const std::string& rando_id) const;
+    void set_progressive_tier(const std::string& rando_id, int32_t tier);
+    const std::unordered_map<std::string, int32_t>& progressive_tiers() const { return progressive_tiers_; }
+    void set_progressive_tiers(const std::unordered_map<std::string, int32_t>& tiers);
     void reset_progressive_tiers();
 
 private:

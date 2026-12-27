@@ -1,11 +1,17 @@
 #include "ap_ws_transport.hpp"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cctype>
+#include <chrono>
+#include <condition_variable>
 #include <cstdio>
 #include <cstring>
+#include <deque>
 #include <mutex>
+#include <random>
+#include <thread>
 
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -18,14 +24,235 @@
 #include <winhttp.h>
 #else
 #include <arpa/inet.h>
+#include <cerrno>
+#include <fcntl.h>
 #include <netdb.h>
 #include <sys/select.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#ifdef NTR_AP_USE_OPENSSL
+#include <openssl/err.h>
+#include <openssl/ssl.h>
+#include <openssl/x509v3.h>
+#endif
+#ifdef NTR_AP_USE_MBEDTLS
+#include <mbedtls/ctr_drbg.h>
+#include <mbedtls/entropy.h>
+#include <mbedtls/error.h>
+#include <mbedtls/ssl.h>
+#include <mbedtls/x509_crt.h>
+#endif
 #endif
 
 namespace ntr::ap {
+
+namespace {
+
+// Self-contained SHA-1 (RFC 3174) for RFC 6455 Sec-WebSocket-Accept validation.
+inline uint32_t sha1_rotl(uint32_t v, int n) {
+    return (v << n) | (v >> (32 - n));
+}
+
+std::array<uint8_t, 20> sha1_digest(const std::string& input) {
+    uint32_t h0 = 0x67452301u;
+    uint32_t h1 = 0xEFCDAB89u;
+    uint32_t h2 = 0x98BADCFEu;
+    uint32_t h3 = 0x10325476u;
+    uint32_t h4 = 0xC3D2E1F0u;
+
+    std::vector<uint8_t> msg(input.begin(), input.end());
+    const uint64_t bit_len = static_cast<uint64_t>(msg.size()) * 8u;
+    msg.push_back(0x80u);
+    while ((msg.size() % 64u) != 56u) msg.push_back(0x00u);
+    for (int i = 56; i >= 0; i -= 8) {
+        msg.push_back(static_cast<uint8_t>((bit_len >> i) & 0xFFu));
+    }
+
+    uint32_t w[80];
+    for (size_t off = 0; off < msg.size(); off += 64) {
+        for (int i = 0; i < 16; ++i) {
+            w[i] = (static_cast<uint32_t>(msg[off + i * 4 + 0]) << 24) |
+                   (static_cast<uint32_t>(msg[off + i * 4 + 1]) << 16) |
+                   (static_cast<uint32_t>(msg[off + i * 4 + 2]) << 8) |
+                   (static_cast<uint32_t>(msg[off + i * 4 + 3]));
+        }
+        for (int i = 16; i < 80; ++i) {
+            w[i] = sha1_rotl(w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16], 1);
+        }
+
+        uint32_t a = h0, b = h1, c = h2, d = h3, e = h4;
+        for (int i = 0; i < 80; ++i) {
+            uint32_t f = 0, k = 0;
+            if (i < 20) {
+                f = (b & c) | ((~b) & d);
+                k = 0x5A827999u;
+            } else if (i < 40) {
+                f = b ^ c ^ d;
+                k = 0x6ED9EBA1u;
+            } else if (i < 60) {
+                f = (b & c) | (b & d) | (c & d);
+                k = 0x8F1BBCDCu;
+            } else {
+                f = b ^ c ^ d;
+                k = 0xCA62C1D6u;
+            }
+            uint32_t temp = sha1_rotl(a, 5) + f + e + k + w[i];
+            e = d;
+            d = c;
+            c = sha1_rotl(b, 30);
+            b = a;
+            a = temp;
+        }
+        h0 += a;
+        h1 += b;
+        h2 += c;
+        h3 += d;
+        h4 += e;
+    }
+
+    std::array<uint8_t, 20> out{};
+    const uint32_t hs[5] = {h0, h1, h2, h3, h4};
+    for (int i = 0; i < 5; ++i) {
+        out[i * 4 + 0] = static_cast<uint8_t>((hs[i] >> 24) & 0xFFu);
+        out[i * 4 + 1] = static_cast<uint8_t>((hs[i] >> 16) & 0xFFu);
+        out[i * 4 + 2] = static_cast<uint8_t>((hs[i] >> 8) & 0xFFu);
+        out[i * 4 + 3] = static_cast<uint8_t>(hs[i] & 0xFFu);
+    }
+    return out;
+}
+
+std::string base64_encode(const uint8_t* data, size_t len) {
+    static const char kTab[] =
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::string out;
+    out.reserve(((len + 2) / 3) * 4);
+    size_t i = 0;
+    while (i + 2 < len) {
+        uint32_t n = (static_cast<uint32_t>(data[i]) << 16) |
+                     (static_cast<uint32_t>(data[i + 1]) << 8) |
+                     static_cast<uint32_t>(data[i + 2]);
+        out.push_back(kTab[(n >> 18) & 63]);
+        out.push_back(kTab[(n >> 12) & 63]);
+        out.push_back(kTab[(n >> 6) & 63]);
+        out.push_back(kTab[n & 63]);
+        i += 3;
+    }
+    if (i < len) {
+        uint32_t n = static_cast<uint32_t>(data[i]) << 16;
+        if (i + 1 < len) n |= static_cast<uint32_t>(data[i + 1]) << 8;
+        out.push_back(kTab[(n >> 18) & 63]);
+        out.push_back(kTab[(n >> 12) & 63]);
+        out.push_back(i + 1 < len ? kTab[(n >> 6) & 63] : '=');
+        out.push_back('=');
+    }
+    return out;
+}
+
+std::string ascii_lower(std::string s) {
+    std::transform(s.begin(), s.end(), s.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return s;
+}
+
+std::string trim_ascii(const std::string& s) {
+    size_t a = 0;
+    while (a < s.size() && (s[a] == ' ' || s[a] == '\t' || s[a] == '\r')) ++a;
+    size_t b = s.size();
+    while (b > a && (s[b - 1] == ' ' || s[b - 1] == '\t' || s[b - 1] == '\r')) --b;
+    return s.substr(a, b - a);
+}
+
+void fill_random_bytes(uint8_t* dst, size_t len) {
+    std::random_device rd;
+    for (size_t i = 0; i < len; ++i) {
+        dst[i] = static_cast<uint8_t>(rd() & 0xFFu);
+    }
+}
+
+bool is_control_opcode(WsOpcode op) {
+    return (static_cast<uint8_t>(op) & 0x08u) != 0;
+}
+
+bool is_valid_opcode(WsOpcode op) {
+    switch (op) {
+        case WsOpcode::Continuation:
+        case WsOpcode::Text:
+        case WsOpcode::Binary:
+        case WsOpcode::Close:
+        case WsOpcode::Ping:
+        case WsOpcode::Pong:
+            return true;
+    }
+    return false;
+}
+
+}  // namespace
+
+std::string ws_generate_nonce_key() {
+    uint8_t nonce[16];
+    fill_random_bytes(nonce, sizeof(nonce));
+    return base64_encode(nonce, sizeof(nonce));
+}
+
+std::string ws_compute_accept_key(const std::string& client_key) {
+    static const char kGuid[] = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
+    auto digest = sha1_digest(trim_ascii(client_key) + kGuid);
+    return base64_encode(digest.data(), digest.size());
+}
+
+bool ws_validate_upgrade_response(const std::string& header_block,
+                                  const std::string& expected_accept,
+                                  std::string& err_out) {
+    size_t line_end = header_block.find("\r\n");
+    if (line_end == std::string::npos) {
+        err_out = "Malformed HTTP upgrade response (no status line)";
+        return false;
+    }
+    std::string status = header_block.substr(0, line_end);
+    const bool ok_11 = status.rfind("HTTP/1.1 101", 0) == 0 &&
+                       (status.size() == 12 || status[12] == ' ');
+    const bool ok_10 = status.rfind("HTTP/1.0 101", 0) == 0 &&
+                       (status.size() == 12 || status[12] == ' ');
+    if (!ok_11 && !ok_10) {
+        err_out = "Server rejected WebSocket upgrade: " + status;
+        return false;
+    }
+
+    bool got_upgrade = false;
+    bool got_connection = false;
+    bool got_accept = false;
+    size_t pos = line_end + 2;
+    while (pos < header_block.size()) {
+        size_t next = header_block.find("\r\n", pos);
+        if (next == std::string::npos) next = header_block.size();
+        if (next == pos) break;
+        std::string line = header_block.substr(pos, next - pos);
+        pos = next + 2;
+        size_t colon = line.find(':');
+        if (colon == std::string::npos) continue;
+        std::string name = ascii_lower(trim_ascii(line.substr(0, colon)));
+        std::string value = trim_ascii(line.substr(colon + 1));
+        if (name == "upgrade" && ascii_lower(value) == "websocket") {
+            got_upgrade = true;
+        } else if (name == "connection" &&
+                   ascii_lower(value).find("upgrade") != std::string::npos) {
+            got_connection = true;
+        } else if (name == "sec-websocket-accept" && value == expected_accept) {
+            got_accept = true;
+        }
+    }
+
+    if (!got_upgrade || !got_connection) {
+        err_out = "HTTP 101 response missing required Upgrade/Connection headers";
+        return false;
+    }
+    if (!got_accept) {
+        err_out = "HTTP 101 response failed Sec-WebSocket-Accept verification";
+        return false;
+    }
+    return true;
+}
 
 bool parse_ws_endpoint(const std::string& address, bool default_tls, WsEndpoint& out) {
     if (address.empty()) return false;
@@ -108,24 +335,28 @@ std::vector<uint8_t> ws_encode_frame(WsOpcode opcode, const uint8_t* data, size_
     return frame;
 }
 
-bool ws_decode_frame(const uint8_t* data, size_t len, WsFrame& out, size_t& bytes_consumed) {
+WsDecodeStatus ws_decode_frame_status(const uint8_t* data, size_t len,
+                                      WsFrame& out, size_t& bytes_consumed) {
     bytes_consumed = 0;
-    if (len < 2) return false;
+    if (len < 2) return WsDecodeStatus::Incomplete;
 
     const uint8_t b0 = data[0];
     const uint8_t b1 = data[1];
     out.fin = (b0 & 0x80) != 0;
     out.opcode = static_cast<WsOpcode>(b0 & 0x0F);
+    if (!is_valid_opcode(out.opcode)) return WsDecodeStatus::Error;
+
     const bool masked = (b1 & 0x80) != 0;
     uint64_t payload_len = b1 & 0x7F;
     size_t offset = 2;
 
     if (payload_len == 126) {
-        if (len < offset + 2) return false;
+        if (len < offset + 2) return WsDecodeStatus::Incomplete;
         payload_len = (static_cast<uint64_t>(data[offset]) << 8) | data[offset + 1];
         offset += 2;
     } else if (payload_len == 127) {
-        if (len < offset + 8) return false;
+        if (len < offset + 8) return WsDecodeStatus::Incomplete;
+        if ((data[offset] & 0x80) != 0) return WsDecodeStatus::Error;  // MSB must be 0 per RFC 6455
         payload_len = 0;
         for (int i = 0; i < 8; ++i) {
             payload_len = (payload_len << 8) | data[offset + i];
@@ -133,16 +364,21 @@ bool ws_decode_frame(const uint8_t* data, size_t len, WsFrame& out, size_t& byte
         offset += 8;
     }
 
+    if (is_control_opcode(out.opcode) && (!out.fin || payload_len > 125)) {
+        return WsDecodeStatus::Error;
+    }
+    if (payload_len > kMaxWsFrameBytes) {
+        return WsDecodeStatus::Error;
+    }
+
     uint8_t mask_key[4] = {0, 0, 0, 0};
     if (masked) {
-        if (len < offset + 4) return false;
+        if (len < offset + 4) return WsDecodeStatus::Incomplete;
         std::memcpy(mask_key, data + offset, 4);
         offset += 4;
     }
 
-    constexpr uint64_t kMaxFrameBytes = 16ull << 20;  // 16 MiB safety cap
-    if (payload_len > kMaxFrameBytes) return false;
-    if (len < offset + static_cast<size_t>(payload_len)) return false;
+    if (len < offset + static_cast<size_t>(payload_len)) return WsDecodeStatus::Incomplete;
 
     out.payload.resize(static_cast<size_t>(payload_len));
     for (size_t i = 0; i < static_cast<size_t>(payload_len); ++i) {
@@ -150,7 +386,11 @@ bool ws_decode_frame(const uint8_t* data, size_t len, WsFrame& out, size_t& byte
                                 : data[offset + i];
     }
     bytes_consumed = offset + static_cast<size_t>(payload_len);
-    return true;
+    return WsDecodeStatus::Ok;
+}
+
+bool ws_decode_frame(const uint8_t* data, size_t len, WsFrame& out, size_t& bytes_consumed) {
+    return ws_decode_frame_status(data, len, out, bytes_consumed) == WsDecodeStatus::Ok;
 }
 
 std::string detect_system_ca_bundle() {
@@ -171,6 +411,8 @@ std::string detect_system_ca_bundle() {
 
 #ifdef _WIN32
 
+// WinHTTP WebSocket transport with a dedicated reader thread so poll_receive() honors
+// timeout_ms and never blocks outbound LocationChecks / Say / DeathLink frames.
 class WinHttpWsTransport final : public IWebSocketTransport {
 public:
     ~WinHttpWsTransport() override { close(1000, ""); }
@@ -191,61 +433,95 @@ public:
 
     bool connect(const WsEndpoint& endpoint, std::string& err_out) override {
         close(1000, "");
+        cancel_requested_.store(false);
         const std::wstring whost(endpoint.host.begin(), endpoint.host.end());
         const std::wstring wpath(endpoint.path.begin(), endpoint.path.end());
 
-        session_ = WinHttpOpen(L"PhantomTracks-AP/1.0",
-                               WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
-                               WINHTTP_NO_PROXY_NAME,
-                               WINHTTP_NO_PROXY_BYPASS, 0);
-        if (!session_) {
+        HINTERNET session = WinHttpOpen(L"PhantomTracks-AP/1.0",
+                                        WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+                                        WINHTTP_NO_PROXY_NAME,
+                                        WINHTTP_NO_PROXY_BYPASS, 0);
+        if (!session) {
             err_out = "WinHttpOpen failed";
             return false;
         }
-        conn_ = WinHttpConnect(session_, whost.c_str(), endpoint.port, 0);
-        if (!conn_) {
+        WinHttpSetTimeouts(session, 10000, 10000, 10000, 0);
+
+        HINTERNET conn = WinHttpConnect(session, whost.c_str(), endpoint.port, 0);
+        if (!conn) {
+            WinHttpCloseHandle(session);
             err_out = "WinHttpConnect failed";
-            cleanup();
             return false;
         }
         DWORD flags = endpoint.use_tls ? WINHTTP_FLAG_SECURE : 0;
-        req_ = WinHttpOpenRequest(conn_, L"GET", wpath.c_str(), nullptr,
-                                  WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, flags);
-        if (!req_) {
+        HINTERNET req = WinHttpOpenRequest(conn, L"GET", wpath.c_str(), nullptr,
+                                           WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, flags);
+        if (!req) {
+            WinHttpCloseHandle(conn);
+            WinHttpCloseHandle(session);
             err_out = "WinHttpOpenRequest failed";
-            cleanup();
             return false;
         }
-        if (!WinHttpSetOption(req_, WINHTTP_OPTION_UPGRADE_TO_WEB_SOCKET, nullptr, 0)) {
+        if (!WinHttpSetOption(req, WINHTTP_OPTION_UPGRADE_TO_WEB_SOCKET, nullptr, 0)) {
+            WinHttpCloseHandle(req);
+            WinHttpCloseHandle(conn);
+            WinHttpCloseHandle(session);
             err_out = "WinHttpSetOption(UPGRADE_TO_WEB_SOCKET) failed";
-            cleanup();
             return false;
         }
-        if (!WinHttpSendRequest(req_, WINHTTP_NO_ADDITIONAL_HEADERS, 0,
+        if (!WinHttpSendRequest(req, WINHTTP_NO_ADDITIONAL_HEADERS, 0,
                                 WINHTTP_NO_REQUEST_DATA, 0, 0, 0) ||
-            !WinHttpReceiveResponse(req_, nullptr)) {
+            !WinHttpReceiveResponse(req, nullptr)) {
+            WinHttpCloseHandle(req);
+            WinHttpCloseHandle(conn);
+            WinHttpCloseHandle(session);
             err_out = "WebSocket handshake failed";
-            cleanup();
             return false;
         }
-        ws_ = WinHttpWebSocketCompleteUpgrade(req_, 0);
-        WinHttpCloseHandle(req_);
-        req_ = nullptr;
-        if (!ws_) {
+        HINTERNET ws = WinHttpWebSocketCompleteUpgrade(req, 0);
+        WinHttpCloseHandle(req);
+        if (!ws) {
+            WinHttpCloseHandle(conn);
+            WinHttpCloseHandle(session);
             err_out = "WinHttpWebSocketCompleteUpgrade failed";
-            cleanup();
             return false;
+        }
+
+        {
+            std::lock_guard<std::mutex> lk(handle_mu_);
+            if (cancel_requested_.load()) {
+                WinHttpCloseHandle(ws);
+                WinHttpCloseHandle(conn);
+                WinHttpCloseHandle(session);
+                err_out = "Connection cancelled";
+                return false;
+            }
+            session_ = session;
+            conn_ = conn;
+            ws_ = ws;
+        }
+        {
+            std::lock_guard<std::mutex> lk(rx_mu_);
+            rx_queue_.clear();
+            rx_closed_ = false;
         }
         open_.store(true);
+        recv_thread_ = std::thread(&WinHttpWsTransport::recv_loop, this, ws);
         return true;
     }
 
     bool send_text(const std::string& text, std::string& err_out) override {
-        if (!open_.load() || !ws_) {
+        HINTERNET ws = nullptr;
+        {
+            std::lock_guard<std::mutex> lk(handle_mu_);
+            ws = ws_;
+        }
+        if (!open_.load() || !ws) {
             err_out = "WebSocket not connected";
             return false;
         }
-        DWORD err = WinHttpWebSocketSend(ws_, WINHTTP_WEB_SOCKET_UTF8_MESSAGE_BUFFER_TYPE,
+        std::lock_guard<std::mutex> send_lk(send_mu_);
+        DWORD err = WinHttpWebSocketSend(ws, WINHTTP_WEB_SOCKET_UTF8_MESSAGE_BUFFER_TYPE,
                                          const_cast<char*>(text.data()),
                                          static_cast<DWORD>(text.size()));
         if (err != NO_ERROR) {
@@ -255,74 +531,152 @@ public:
         return true;
     }
 
-    bool poll_receive(int /*timeout_ms*/) override {
-        if (!open_.load() || !ws_) return false;
-        std::string msg;
-        char buf[8192];
-        for (;;) {
-            DWORD bytes_read = 0;
-            WINHTTP_WEB_SOCKET_BUFFER_TYPE btype{};
-            DWORD err = WinHttpWebSocketReceive(ws_, buf, sizeof(buf), &bytes_read, &btype);
-            if (err != NO_ERROR) {
-                ErrorCallback cb;
-                {
-                    std::lock_guard<std::mutex> lk(mu_);
-                    cb = on_error_;
-                }
-                open_.store(false);
-                if (cb) cb("WebSocket receive error: " + std::to_string(err));
-                return false;
-            }
-            if (btype == WINHTTP_WEB_SOCKET_CLOSE_BUFFER_TYPE) {
-                CloseCallback cb;
-                {
-                    std::lock_guard<std::mutex> lk(mu_);
-                    cb = on_close_;
-                }
-                open_.store(false);
-                if (cb) cb(1000, "Server closed connection");
-                return false;
-            }
-            if (bytes_read > 0) msg.append(buf, bytes_read);
-            if (btype == WINHTTP_WEB_SOCKET_UTF8_MESSAGE_BUFFER_TYPE ||
-                btype == WINHTTP_WEB_SOCKET_BINARY_MESSAGE_BUFFER_TYPE) {
-                break;
-            }
-        }
-        MessageCallback cb;
+    bool poll_receive(int timeout_ms) override {
+        if (!open_.load() && rx_empty()) return false;
+
+        std::deque<InboundItem> batch;
         {
-            std::lock_guard<std::mutex> lk(mu_);
-            cb = on_message_;
+            std::unique_lock<std::mutex> lk(rx_mu_);
+            if (rx_queue_.empty() && !rx_closed_) {
+                rx_cv_.wait_for(lk, std::chrono::milliseconds(std::max(1, timeout_ms)),
+                                [this] { return !rx_queue_.empty() || rx_closed_ || !open_.load(); });
+            }
+            batch.swap(rx_queue_);
         }
-        if (cb && !msg.empty()) cb(msg);
-        return true;
+
+        bool alive = open_.load();
+        for (const auto& item : batch) {
+            if (item.kind == InboundKind::Message) {
+                MessageCallback cb;
+                { std::lock_guard<std::mutex> lk(mu_); cb = on_message_; }
+                if (cb) cb(item.text);
+            } else if (item.kind == InboundKind::Close) {
+                alive = false;
+                CloseCallback cb;
+                { std::lock_guard<std::mutex> lk(mu_); cb = on_close_; }
+                if (cb) cb(item.code, item.text);
+            } else if (item.kind == InboundKind::Error) {
+                alive = false;
+                ErrorCallback cb;
+                { std::lock_guard<std::mutex> lk(mu_); cb = on_error_; }
+                if (cb) cb(item.text);
+            }
+        }
+        return alive;
     }
 
     void close(int code, const std::string& reason) override {
+        cancel_requested_.store(true);
         open_.store(false);
-        if (ws_) {
-            WinHttpWebSocketClose(ws_, static_cast<USHORT>(code),
+        HINTERNET ws = nullptr;
+        HINTERNET conn = nullptr;
+        HINTERNET session = nullptr;
+        {
+            std::lock_guard<std::mutex> lk(handle_mu_);
+            ws = ws_;
+            conn = conn_;
+            session = session_;
+            ws_ = nullptr;
+            conn_ = nullptr;
+            session_ = nullptr;
+        }
+        if (ws) {
+            WinHttpWebSocketClose(ws, static_cast<USHORT>(code),
                                   const_cast<char*>(reason.data()),
                                   static_cast<DWORD>(reason.size()));
+            WinHttpCloseHandle(ws);
         }
-        cleanup();
+        if (conn) WinHttpCloseHandle(conn);
+        if (session) WinHttpCloseHandle(session);
+        {
+            std::lock_guard<std::mutex> lk(rx_mu_);
+            rx_closed_ = true;
+        }
+        rx_cv_.notify_all();
+        if (recv_thread_.joinable() && recv_thread_.get_id() != std::this_thread::get_id()) {
+            recv_thread_.join();
+        }
     }
 
     bool is_open() const override { return open_.load(); }
 
 private:
-    void cleanup() {
-        if (ws_) { WinHttpCloseHandle(ws_); ws_ = nullptr; }
-        if (req_) { WinHttpCloseHandle(req_); req_ = nullptr; }
-        if (conn_) { WinHttpCloseHandle(conn_); conn_ = nullptr; }
-        if (session_) { WinHttpCloseHandle(session_); session_ = nullptr; }
+    enum class InboundKind : uint8_t { Message, Close, Error };
+    struct InboundItem {
+        InboundKind kind = InboundKind::Message;
+        int code = 1000;
+        std::string text;
+    };
+
+    bool rx_empty() {
+        std::lock_guard<std::mutex> lk(rx_mu_);
+        return rx_queue_.empty();
     }
 
+    void push_rx(InboundItem item) {
+        {
+            std::lock_guard<std::mutex> lk(rx_mu_);
+            rx_queue_.push_back(std::move(item));
+        }
+        rx_cv_.notify_one();
+    }
+
+    void recv_loop(HINTERNET ws) {
+        std::string msg;
+        char buf[8192];
+        while (open_.load() && !cancel_requested_.load()) {
+            DWORD bytes_read = 0;
+            WINHTTP_WEB_SOCKET_BUFFER_TYPE btype{};
+            DWORD err = WinHttpWebSocketReceive(ws, buf, sizeof(buf), &bytes_read, &btype);
+            if (cancel_requested_.load()) break;
+            if (err != NO_ERROR) {
+                open_.store(false);
+                push_rx({InboundKind::Error, 1006, "WebSocket receive error: " + std::to_string(err)});
+                break;
+            }
+            if (btype == WINHTTP_WEB_SOCKET_CLOSE_BUFFER_TYPE) {
+                open_.store(false);
+                push_rx({InboundKind::Close, 1000, "Server closed connection"});
+                break;
+            }
+            if (bytes_read > 0) {
+                if (msg.size() + bytes_read > kMaxWsFrameBytes) {
+                    open_.store(false);
+                    push_rx({InboundKind::Error, 1009, "WebSocket message exceeded 16 MiB limit"});
+                    break;
+                }
+                msg.append(buf, bytes_read);
+            }
+            if (btype == WINHTTP_WEB_SOCKET_UTF8_MESSAGE_BUFFER_TYPE ||
+                btype == WINHTTP_WEB_SOCKET_BINARY_MESSAGE_BUFFER_TYPE) {
+                if (!msg.empty()) {
+                    push_rx({InboundKind::Message, 0, std::move(msg)});
+                    msg.clear();
+                }
+            }
+        }
+        {
+            std::lock_guard<std::mutex> lk(rx_mu_);
+            rx_closed_ = true;
+        }
+        rx_cv_.notify_all();
+    }
+
+    std::mutex handle_mu_;
+    std::mutex send_mu_;
     HINTERNET session_ = nullptr;
     HINTERNET conn_ = nullptr;
-    HINTERNET req_ = nullptr;
     HINTERNET ws_ = nullptr;
+
     std::atomic<bool> open_{false};
+    std::atomic<bool> cancel_requested_{false};
+    std::thread recv_thread_;
+
+    std::mutex rx_mu_;
+    std::condition_variable rx_cv_;
+    std::deque<InboundItem> rx_queue_;
+    bool rx_closed_ = false;
+
     std::mutex mu_;
     std::string ca_bundle_;
     MessageCallback on_message_;
@@ -336,8 +690,13 @@ std::unique_ptr<IWebSocketTransport> create_default_ws_transport() {
 
 #else
 
-// POSIX WebSocket transport (ws:// natively; wss:// enabled when NTR_AP_USE_OPENSSL or
-// NTR_AP_USE_MBEDTLS is defined by CMake on Linux/Android arm64 builds).
+// POSIX non-blocking WebSocket transport with:
+// - OpenSSL (Linux) or mbedTLS (Android) TLS 1.2+ with certificate & hostname verification
+// - Never falls back from wss:// to plaintext ws://
+// - Non-blocking connect/handshake/read with immediate cancel support on close()
+// - Preserves bytes received after the HTTP 101 header terminator
+// - MSG_NOSIGNAL + partial-send loop
+// - Strict frame size cap and multi-frame message reassembly
 class PosixWsTransport final : public IWebSocketTransport {
 public:
     ~PosixWsTransport() override { close(1000, ""); }
@@ -358,106 +717,533 @@ public:
 
     bool connect(const WsEndpoint& endpoint, std::string& err_out) override {
         close(1000, "");
+        cancel_requested_.store(false);
+
         if (endpoint.use_tls) {
-            err_out = "TLS backend (OpenSSL/mbedTLS) not linked in this POSIX build";
+#if !defined(NTR_AP_USE_OPENSSL) && !defined(NTR_AP_USE_MBEDTLS)
+            err_out = "TLS backend not available; refusing unencrypted fallback";
+            return false;
+#endif
+        }
+
+        int fd = connect_tcp_with_timeout(endpoint.host, endpoint.port, 10000, err_out);
+        if (fd < 0) return false;
+        {
+            std::lock_guard<std::mutex> lk(sock_mu_);
+            if (cancel_requested_.load()) {
+                ::close(fd);
+                err_out = "Connection cancelled";
+                return false;
+            }
+            sock_ = fd;
+        }
+
+        use_tls_ = endpoint.use_tls;
+        if (use_tls_ && !tls_handshake(fd, endpoint.host, err_out)) {
+            close(1006, "");
             return false;
         }
-        struct addrinfo hints {};
-        hints.ai_family = AF_UNSPEC;
-        hints.ai_socktype = SOCK_STREAM;
-        struct addrinfo* res = nullptr;
-        std::string port_str = std::to_string(endpoint.port);
-        if (getaddrinfo(endpoint.host.c_str(), port_str.c_str(), &hints, &res) != 0 || !res) {
-            err_out = "DNS resolution failed for " + endpoint.host;
+
+        const std::string ws_key = ws_generate_nonce_key();
+        const std::string expected_accept = ws_compute_accept_key(ws_key);
+        const std::string req =
+            "GET " + endpoint.path + " HTTP/1.1\r\n"
+            "Host: " + endpoint.host + ":" + std::to_string(endpoint.port) + "\r\n"
+            "Upgrade: websocket\r\n"
+            "Connection: Upgrade\r\n"
+            "Sec-WebSocket-Key: " + ws_key + "\r\n"
+            "Sec-WebSocket-Version: 13\r\n\r\n";
+
+        if (!send_all(reinterpret_cast<const uint8_t*>(req.data()), req.size(), 10000, err_out)) {
+            close(1006, "");
             return false;
         }
-        int fd = -1;
-        for (auto* p = res; p; p = p->ai_next) {
-            fd = socket(p->ai_family, p->ai_socktype, p->ai_protocol);
-            if (fd < 0) continue;
-            if (::connect(fd, p->ai_addr, p->ai_addrlen) == 0) break;
-            ::close(fd);
-            fd = -1;
+
+        // Read HTTP upgrade response without discarding bytes received after \r\n\r\n.
+        std::string resp;
+        size_t hdr_end = std::string::npos;
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(10000);
+        uint8_t tmp[4096];
+        while (hdr_end == std::string::npos) {
+            if (cancel_requested_.load()) {
+                err_out = "Connection cancelled";
+                close(1000, "");
+                return false;
+            }
+            if (std::chrono::steady_clock::now() >= deadline) {
+                err_out = "WebSocket handshake timed out";
+                close(1006, "");
+                return false;
+            }
+            ssize_t n = recv_some(tmp, sizeof(tmp), 50);
+            if (n < 0) {
+                err_out = "Connection closed during WebSocket handshake";
+                close(1006, "");
+                return false;
+            }
+            if (n > 0) {
+                resp.append(reinterpret_cast<const char*>(tmp), static_cast<size_t>(n));
+                if (resp.size() > 65536) {
+                    err_out = "HTTP upgrade response header too large";
+                    close(1006, "");
+                    return false;
+                }
+                hdr_end = resp.find("\r\n\r\n");
+            }
         }
-        freeaddrinfo(res);
-        if (fd < 0) {
-            err_out = "TCP connect failed";
+
+        const std::string header_block = resp.substr(0, hdr_end + 4);
+        if (!ws_validate_upgrade_response(header_block, expected_accept, err_out)) {
+            close(1006, "");
             return false;
         }
-        std::string req = "GET " + endpoint.path + " HTTP/1.1\r\n"
-                          "Host: " + endpoint.host + ":" + port_str + "\r\n"
-                          "Upgrade: websocket\r\n"
-                          "Connection: Upgrade\r\n"
-                          "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
-                          "Sec-WebSocket-Version: 13\r\n\r\n";
-        if (::send(fd, req.data(), req.size(), 0) != static_cast<ssize_t>(req.size())) {
-            ::close(fd);
-            err_out = "Failed sending WebSocket upgrade request";
-            return false;
-        }
-        char hdr[4096];
-        size_t total = 0;
-        while (total + 1 < sizeof(hdr)) {
-            ssize_t n = ::recv(fd, hdr + total, sizeof(hdr) - 1 - total, 0);
-            if (n <= 0) break;
-            total += static_cast<size_t>(n);
-            hdr[total] = '\0';
-            if (std::strstr(hdr, "\r\n\r\n")) break;
-        }
-        if (std::strstr(hdr, "101") == nullptr) {
-            ::close(fd);
-            err_out = "Server rejected WebSocket upgrade";
-            return false;
-        }
-        sock_ = fd;
+
         rx_buf_.clear();
+        frag_buf_.clear();
+        frag_active_ = false;
+        const size_t body_off = hdr_end + 4;
+        if (body_off < resp.size()) {
+            rx_buf_.insert(rx_buf_.end(),
+                           reinterpret_cast<const uint8_t*>(resp.data() + body_off),
+                           reinterpret_cast<const uint8_t*>(resp.data() + resp.size()));
+        }
+
         open_.store(true);
         return true;
     }
 
     bool send_text(const std::string& text, std::string& err_out) override {
-        if (!open_.load() || sock_ < 0) {
+        if (!open_.load()) {
             err_out = "WebSocket not connected";
             return false;
         }
-        const uint8_t mask[4] = {0x37, 0xFA, 0x21, 0x3D};
+        uint8_t mask[4];
+        fill_random_bytes(mask, sizeof(mask));
         auto frame = ws_encode_frame(WsOpcode::Text,
                                      reinterpret_cast<const uint8_t*>(text.data()),
                                      text.size(), true, mask);
-        if (::send(sock_, frame.data(), frame.size(), 0) != static_cast<ssize_t>(frame.size())) {
-            err_out = "Socket send failed";
+        return send_all(frame.data(), frame.size(), 10000, err_out);
+    }
+
+    bool poll_receive(int timeout_ms) override {
+        if (!open_.load()) return false;
+
+        // First drain any complete frames already buffered (e.g. RoomInfo sent with HTTP 101).
+        if (!drain_rx_frames()) return false;
+        if (!open_.load()) return false;
+
+        uint8_t tmp[4096];
+        ssize_t n = recv_some(tmp, sizeof(tmp), timeout_ms);
+        if (n < 0) {
+            open_.store(false);
+            CloseCallback cb;
+            { std::lock_guard<std::mutex> lk(mu_); cb = on_close_; }
+            if (cb && !cancel_requested_.load()) cb(1006, "Connection dropped");
             return false;
+        }
+        if (n == 0) return true;
+
+        if (rx_buf_.size() + static_cast<size_t>(n) > kMaxWsFrameBytes + 1024) {
+            open_.store(false);
+            ErrorCallback cb;
+            { std::lock_guard<std::mutex> lk(mu_); cb = on_error_; }
+            if (cb) cb("WebSocket receive buffer exceeded 16 MiB limit");
+            return false;
+        }
+        rx_buf_.insert(rx_buf_.end(), tmp, tmp + n);
+        return drain_rx_frames();
+    }
+
+    void close(int /*code*/, const std::string& /*reason*/) override {
+        cancel_requested_.store(true);
+        open_.store(false);
+        tls_cleanup();
+        int fd = -1;
+        {
+            std::lock_guard<std::mutex> lk(sock_mu_);
+            fd = sock_;
+            sock_ = -1;
+        }
+        if (fd >= 0) {
+            ::shutdown(fd, SHUT_RDWR);
+            ::close(fd);
+        }
+        rx_buf_.clear();
+        frag_buf_.clear();
+        frag_active_ = false;
+    }
+
+    bool is_open() const override { return open_.load(); }
+
+private:
+    static bool set_nonblocking(int fd) {
+        int flags = ::fcntl(fd, F_GETFL, 0);
+        if (flags < 0) return false;
+        return ::fcntl(fd, F_SETFL, flags | O_NONBLOCK) == 0;
+    }
+
+    static bool wait_fd(int fd, bool for_write, int timeout_ms) {
+        fd_set fds;
+        FD_ZERO(&fds);
+        FD_SET(fd, &fds);
+        struct timeval tv {};
+        tv.tv_sec = timeout_ms / 1000;
+        tv.tv_usec = (timeout_ms % 1000) * 1000;
+        int r = ::select(fd + 1, for_write ? nullptr : &fds, for_write ? &fds : nullptr, nullptr, &tv);
+        return r > 0;
+    }
+
+    int connect_tcp_with_timeout(const std::string& host, uint16_t port,
+                                 int timeout_ms, std::string& err_out) {
+        struct addrinfo hints {};
+        hints.ai_family = AF_UNSPEC;
+        hints.ai_socktype = SOCK_STREAM;
+        struct addrinfo* res = nullptr;
+        std::string port_str = std::to_string(port);
+        if (::getaddrinfo(host.c_str(), port_str.c_str(), &hints, &res) != 0 || !res) {
+            err_out = "DNS resolution failed for " + host;
+            return -1;
+        }
+
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
+        int connected_fd = -1;
+        for (auto* p = res; p && !cancel_requested_.load(); p = p->ai_next) {
+            int fd = ::socket(p->ai_family, p->ai_socktype, p->ai_protocol);
+            if (fd < 0) continue;
+#ifdef SO_NOSIGPIPE
+            int one = 1;
+            ::setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
+#endif
+            set_nonblocking(fd);
+            int r = ::connect(fd, p->ai_addr, p->ai_addrlen);
+            if (r == 0) {
+                connected_fd = fd;
+                break;
+            }
+            if (errno == EINPROGRESS) {
+                while (!cancel_requested_.load()) {
+                    auto now = std::chrono::steady_clock::now();
+                    if (now >= deadline) break;
+                    int slice = static_cast<int>(std::min<int64_t>(
+                        50, std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count()));
+                    if (slice <= 0) slice = 1;
+                    if (wait_fd(fd, true, slice)) {
+                        int so_err = 0;
+                        socklen_t len = sizeof(so_err);
+                        if (::getsockopt(fd, SOL_SOCKET, SO_ERROR, &so_err, &len) == 0 && so_err == 0) {
+                            connected_fd = fd;
+                        }
+                        break;
+                    }
+                }
+                if (connected_fd >= 0) break;
+            }
+            ::close(fd);
+        }
+        ::freeaddrinfo(res);
+        if (connected_fd < 0) {
+            err_out = cancel_requested_.load() ? "Connection cancelled" : "TCP connect failed or timed out";
+        }
+        return connected_fd;
+    }
+
+    bool tls_handshake(int fd, const std::string& host, std::string& err_out) {
+        std::string ca_path;
+        {
+            std::lock_guard<std::mutex> lk(mu_);
+            ca_path = ca_bundle_.empty() ? detect_system_ca_bundle() : ca_bundle_;
+        }
+#if defined(NTR_AP_USE_OPENSSL)
+        ssl_ctx_ = SSL_CTX_new(TLS_client_method());
+        if (!ssl_ctx_) {
+            err_out = "SSL_CTX_new failed";
+            return false;
+        }
+        SSL_CTX_set_min_proto_version(ssl_ctx_, TLS1_2_VERSION);
+        SSL_CTX_set_verify(ssl_ctx_, SSL_VERIFY_PEER, nullptr);
+        if (!ca_path.empty()) {
+            struct stat st {};
+            if (stat(ca_path.c_str(), &st) == 0 && S_ISDIR(st.st_mode)) {
+                SSL_CTX_load_verify_locations(ssl_ctx_, nullptr, ca_path.c_str());
+            } else {
+                SSL_CTX_load_verify_locations(ssl_ctx_, ca_path.c_str(), nullptr);
+            }
+        } else {
+            SSL_CTX_set_default_verify_paths(ssl_ctx_);
+        }
+
+        ssl_ = SSL_new(ssl_ctx_);
+        if (!ssl_) {
+            err_out = "SSL_new failed";
+            return false;
+        }
+        SSL_set_tlsext_host_name(ssl_, host.c_str());
+        struct in_addr ipv4 {};
+        struct in6_addr ipv6 {};
+        if (::inet_pton(AF_INET, host.c_str(), &ipv4) == 1 ||
+            ::inet_pton(AF_INET6, host.c_str(), &ipv6) == 1) {
+            X509_VERIFY_PARAM* param = SSL_get0_param(ssl_);
+            X509_VERIFY_PARAM_set1_ip_asc(param, host.c_str());
+        } else {
+            SSL_set1_host(ssl_, host.c_str());
+        }
+        SSL_set_fd(ssl_, fd);
+
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(10000);
+        for (;;) {
+            if (cancel_requested_.load()) {
+                err_out = "TLS handshake cancelled";
+                return false;
+            }
+            if (std::chrono::steady_clock::now() >= deadline) {
+                err_out = "TLS handshake timed out";
+                return false;
+            }
+            int r = SSL_connect(ssl_);
+            if (r == 1) return true;
+            int err = SSL_get_error(ssl_, r);
+            if (err == SSL_ERROR_WANT_READ) {
+                wait_fd(fd, false, 50);
+            } else if (err == SSL_ERROR_WANT_WRITE) {
+                wait_fd(fd, true, 50);
+            } else {
+                err_out = "TLS handshake/certificate verification failed";
+                return false;
+            }
+        }
+#elif defined(NTR_AP_USE_MBEDTLS)
+        mbedtls_ssl_init(&m_ssl_);
+        mbedtls_ssl_config_init(&m_conf_);
+        mbedtls_x509_crt_init(&m_ca_);
+        mbedtls_ctr_drbg_init(&m_drbg_);
+        mbedtls_entropy_init(&m_entropy_);
+        m_init_ = true;
+
+        const char* pers = "phantomtracks_ap";
+        if (mbedtls_ctr_drbg_seed(&m_drbg_, mbedtls_entropy_func, &m_entropy_,
+                                  reinterpret_cast<const unsigned char*>(pers), std::strlen(pers)) != 0) {
+            err_out = "mbedTLS RNG init failed";
+            return false;
+        }
+        int cert_rc = -1;
+        if (!ca_path.empty()) {
+            struct stat st {};
+            if (stat(ca_path.c_str(), &st) == 0 && S_ISDIR(st.st_mode)) {
+                cert_rc = mbedtls_x509_crt_parse_path(&m_ca_, ca_path.c_str());
+            } else {
+                cert_rc = mbedtls_x509_crt_parse_file(&m_ca_, ca_path.c_str());
+            }
+        }
+        if (cert_rc < 0) {
+            err_out = "Failed to load CA certificates for TLS verification";
+            return false;
+        }
+        if (mbedtls_ssl_config_defaults(&m_conf_, MBEDTLS_SSL_IS_CLIENT,
+                                        MBEDTLS_SSL_TRANSPORT_STREAM,
+                                        MBEDTLS_SSL_PRESET_DEFAULT) != 0) {
+            err_out = "mbedTLS config failed";
+            return false;
+        }
+        mbedtls_ssl_conf_authmode(&m_conf_, MBEDTLS_SSL_VERIFY_REQUIRED);
+        mbedtls_ssl_conf_ca_chain(&m_conf_, &m_ca_, nullptr);
+        mbedtls_ssl_conf_rng(&m_conf_, mbedtls_ctr_drbg_random, &m_drbg_);
+        if (mbedtls_ssl_setup(&m_ssl_, &m_conf_) != 0) {
+            err_out = "mbedTLS ssl_setup failed";
+            return false;
+        }
+        if (mbedtls_ssl_set_hostname(&m_ssl_, host.c_str()) != 0) {
+            err_out = "mbedTLS set_hostname failed";
+            return false;
+        }
+        mbedtls_ssl_set_bio(&m_ssl_, this, &PosixWsTransport::mbed_send, &PosixWsTransport::mbed_recv, nullptr);
+
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(10000);
+        for (;;) {
+            if (cancel_requested_.load()) {
+                err_out = "TLS handshake cancelled";
+                return false;
+            }
+            if (std::chrono::steady_clock::now() >= deadline) {
+                err_out = "TLS handshake timed out";
+                return false;
+            }
+            int r = mbedtls_ssl_handshake(&m_ssl_);
+            if (r == 0) {
+                uint32_t flags = mbedtls_ssl_get_verify_result(&m_ssl_);
+                if (flags != 0) {
+                    err_out = "TLS certificate/hostname verification failed";
+                    return false;
+                }
+                return true;
+            }
+            if (r == MBEDTLS_ERR_SSL_WANT_READ) {
+                wait_fd(fd, false, 50);
+            } else if (r == MBEDTLS_ERR_SSL_WANT_WRITE) {
+                wait_fd(fd, true, 50);
+            } else {
+                err_out = "TLS handshake failed";
+                return false;
+            }
+        }
+#else
+        (void)fd;
+        (void)host;
+        err_out = "TLS backend not available; refusing unencrypted fallback";
+        return false;
+#endif
+    }
+
+    void tls_cleanup() {
+#if defined(NTR_AP_USE_OPENSSL)
+        if (ssl_) {
+            SSL_shutdown(ssl_);
+            SSL_free(ssl_);
+            ssl_ = nullptr;
+        }
+        if (ssl_ctx_) {
+            SSL_CTX_free(ssl_ctx_);
+            ssl_ctx_ = nullptr;
+        }
+#elif defined(NTR_AP_USE_MBEDTLS)
+        if (m_init_) {
+            mbedtls_ssl_free(&m_ssl_);
+            mbedtls_ssl_config_free(&m_conf_);
+            mbedtls_x509_crt_free(&m_ca_);
+            mbedtls_ctr_drbg_free(&m_drbg_);
+            mbedtls_entropy_free(&m_entropy_);
+            m_init_ = false;
+        }
+#endif
+    }
+
+    bool send_all(const uint8_t* data, size_t len, int timeout_ms, std::string& err_out) {
+        size_t sent = 0;
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
+        while (sent < len) {
+            if (cancel_requested_.load()) {
+                err_out = "Send cancelled";
+                return false;
+            }
+            int fd = -1;
+            { std::lock_guard<std::mutex> lk(sock_mu_); fd = sock_; }
+            if (fd < 0) {
+                err_out = "Socket closed";
+                return false;
+            }
+            if (std::chrono::steady_clock::now() >= deadline) {
+                err_out = "Send timed out";
+                return false;
+            }
+            ssize_t n = 0;
+#if defined(NTR_AP_USE_OPENSSL)
+            if (use_tls_ && ssl_) {
+                int r = SSL_write(ssl_, data + sent, static_cast<int>(len - sent));
+                if (r > 0) {
+                    n = r;
+                } else {
+                    int err = SSL_get_error(ssl_, r);
+                    if (err == SSL_ERROR_WANT_WRITE) { wait_fd(fd, true, 50); continue; }
+                    if (err == SSL_ERROR_WANT_READ) { wait_fd(fd, false, 50); continue; }
+                    err_out = "TLS write failed";
+                    return false;
+                }
+            } else
+#elif defined(NTR_AP_USE_MBEDTLS)
+            if (use_tls_ && m_init_) {
+                int r = mbedtls_ssl_write(&m_ssl_, data + sent, len - sent);
+                if (r > 0) {
+                    n = r;
+                } else if (r == MBEDTLS_ERR_SSL_WANT_WRITE) {
+                    wait_fd(fd, true, 50);
+                    continue;
+                } else if (r == MBEDTLS_ERR_SSL_WANT_READ) {
+                    wait_fd(fd, false, 50);
+                    continue;
+                } else {
+                    err_out = "TLS write failed";
+                    return false;
+                }
+            } else
+#endif
+            {
+#ifdef MSG_NOSIGNAL
+                n = ::send(fd, data + sent, len - sent, MSG_NOSIGNAL);
+#else
+                n = ::send(fd, data + sent, len - sent, 0);
+#endif
+                if (n < 0) {
+                    if (errno == EINTR) continue;
+                    if (errno == EAGAIN || errno == EWOULDBLOCK) {
+                        wait_fd(fd, true, 50);
+                        continue;
+                    }
+                    err_out = "Socket send failed";
+                    return false;
+                }
+                if (n == 0) {
+                    err_out = "Peer closed connection";
+                    return false;
+                }
+            }
+            sent += static_cast<size_t>(n);
         }
         return true;
     }
 
-    bool poll_receive(int timeout_ms) override {
-        if (!open_.load() || sock_ < 0) return false;
-        fd_set fds;
-        FD_ZERO(&fds);
-        FD_SET(sock_, &fds);
-        struct timeval tv {};
-        tv.tv_sec = timeout_ms / 1000;
-        tv.tv_usec = (timeout_ms % 1000) * 1000;
-        int r = ::select(sock_ + 1, &fds, nullptr, nullptr, &tv);
-        if (r < 0) return false;
-        if (r == 0) return true;
+    // Returns >0 bytes read, 0 on timeout, -1 on EOF/error.
+    ssize_t recv_some(uint8_t* dst, size_t cap, int timeout_ms) {
+        int fd = -1;
+        { std::lock_guard<std::mutex> lk(sock_mu_); fd = sock_; }
+        if (fd < 0 || cancel_requested_.load()) return -1;
 
-        uint8_t tmp[4096];
-        ssize_t n = ::recv(sock_, tmp, sizeof(tmp), 0);
-        if (n <= 0) {
-            open_.store(false);
-            CloseCallback cb;
-            { std::lock_guard<std::mutex> lk(mu_); cb = on_close_; }
-            if (cb) cb(1006, "Connection dropped");
-            return false;
+#if defined(NTR_AP_USE_OPENSSL)
+        if (use_tls_ && ssl_ && SSL_pending(ssl_) > 0) {
+            int r = SSL_read(ssl_, dst, static_cast<int>(cap));
+            return r > 0 ? r : -1;
         }
-        rx_buf_.insert(rx_buf_.end(), tmp, tmp + n);
+#endif
+        if (!wait_fd(fd, false, std::max(1, timeout_ms))) {
+            return cancel_requested_.load() ? -1 : 0;
+        }
+#if defined(NTR_AP_USE_OPENSSL)
+        if (use_tls_ && ssl_) {
+            int r = SSL_read(ssl_, dst, static_cast<int>(cap));
+            if (r > 0) return r;
+            int err = SSL_get_error(ssl_, r);
+            if (err == SSL_ERROR_WANT_READ || err == SSL_ERROR_WANT_WRITE) return 0;
+            return -1;
+        }
+#elif defined(NTR_AP_USE_MBEDTLS)
+        if (use_tls_ && m_init_) {
+            int r = mbedtls_ssl_read(&m_ssl_, dst, cap);
+            if (r > 0) return r;
+            if (r == MBEDTLS_ERR_SSL_WANT_READ || r == MBEDTLS_ERR_SSL_WANT_WRITE) return 0;
+            return -1;
+        }
+#endif
+        ssize_t n = ::recv(fd, dst, cap, 0);
+        if (n < 0) {
+            if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK) return 0;
+            return -1;
+        }
+        return n == 0 ? -1 : n;
+    }
+
+    bool drain_rx_frames() {
         while (!rx_buf_.empty()) {
             WsFrame frame;
             size_t used = 0;
-            if (!ws_decode_frame(rx_buf_.data(), rx_buf_.size(), frame, used)) break;
+            WsDecodeStatus st = ws_decode_frame_status(rx_buf_.data(), rx_buf_.size(), frame, used);
+            if (st == WsDecodeStatus::Incomplete) break;
+            if (st == WsDecodeStatus::Error) {
+                open_.store(false);
+                ErrorCallback cb;
+                { std::lock_guard<std::mutex> lk(mu_); cb = on_error_; }
+                if (cb) cb("Malformed or oversized WebSocket frame");
+                return false;
+            }
             rx_buf_.erase(rx_buf_.begin(), rx_buf_.begin() + static_cast<std::ptrdiff_t>(used));
+
             if (frame.opcode == WsOpcode::Close) {
                 open_.store(false);
                 CloseCallback cb;
@@ -466,35 +1252,101 @@ public:
                 return false;
             }
             if (frame.opcode == WsOpcode::Ping) {
-                const uint8_t mask[4] = {0x12, 0x34, 0x56, 0x78};
+                uint8_t mask[4];
+                fill_random_bytes(mask, sizeof(mask));
                 auto pong = ws_encode_frame(WsOpcode::Pong, frame.payload.data(),
                                             frame.payload.size(), true, mask);
-                (void)::send(sock_, pong.data(), pong.size(), 0);
-            } else if (frame.opcode == WsOpcode::Text) {
-                std::string text(frame.payload.begin(), frame.payload.end());
-                MessageCallback cb;
-                { std::lock_guard<std::mutex> lk(mu_); cb = on_message_; }
-                if (cb) cb(text);
+                std::string dummy;
+                (void)send_all(pong.data(), pong.size(), 2000, dummy);
+                continue;
+            }
+            if (frame.opcode == WsOpcode::Pong) continue;
+
+            if (frame.opcode == WsOpcode::Text || frame.opcode == WsOpcode::Binary) {
+                if (frame.fin) {
+                    if (frame.opcode == WsOpcode::Text) {
+                        std::string text(frame.payload.begin(), frame.payload.end());
+                        MessageCallback cb;
+                        { std::lock_guard<std::mutex> lk(mu_); cb = on_message_; }
+                        if (cb) cb(text);
+                    }
+                } else {
+                    frag_active_ = (frame.opcode == WsOpcode::Text);
+                    frag_buf_.assign(frame.payload.begin(), frame.payload.end());
+                }
+            } else if (frame.opcode == WsOpcode::Continuation && frag_active_) {
+                if (frag_buf_.size() + frame.payload.size() > kMaxWsFrameBytes) {
+                    open_.store(false);
+                    ErrorCallback cb;
+                    { std::lock_guard<std::mutex> lk(mu_); cb = on_error_; }
+                    if (cb) cb("Fragmented WebSocket message exceeded 16 MiB limit");
+                    return false;
+                }
+                frag_buf_.insert(frag_buf_.end(), frame.payload.begin(), frame.payload.end());
+                if (frame.fin) {
+                    std::string text(frag_buf_.begin(), frag_buf_.end());
+                    frag_buf_.clear();
+                    frag_active_ = false;
+                    MessageCallback cb;
+                    { std::lock_guard<std::mutex> lk(mu_); cb = on_message_; }
+                    if (cb) cb(text);
+                }
             }
         }
         return true;
     }
 
-    void close(int /*code*/, const std::string& /*reason*/) override {
-        open_.store(false);
-        if (sock_ >= 0) {
-            ::close(sock_);
-            sock_ = -1;
+#ifdef NTR_AP_USE_MBEDTLS
+    static int mbed_send(void* ctx, const unsigned char* buf, size_t len) {
+        auto* self = static_cast<PosixWsTransport*>(ctx);
+        int fd = -1;
+        { std::lock_guard<std::mutex> lk(self->sock_mu_); fd = self->sock_; }
+        if (fd < 0) return MBEDTLS_ERR_SSL_INTERNAL_ERROR;
+#ifdef MSG_NOSIGNAL
+        ssize_t n = ::send(fd, buf, len, MSG_NOSIGNAL);
+#else
+        ssize_t n = ::send(fd, buf, len, 0);
+#endif
+        if (n < 0) {
+            if (errno == EAGAIN || errno == EWOULDBLOCK) return MBEDTLS_ERR_SSL_WANT_WRITE;
+            return MBEDTLS_ERR_SSL_INTERNAL_ERROR;
         }
-        rx_buf_.clear();
+        return static_cast<int>(n);
     }
 
-    bool is_open() const override { return open_.load(); }
+    static int mbed_recv(void* ctx, unsigned char* buf, size_t len) {
+        auto* self = static_cast<PosixWsTransport*>(ctx);
+        int fd = -1;
+        { std::lock_guard<std::mutex> lk(self->sock_mu_); fd = self->sock_; }
+        if (fd < 0) return MBEDTLS_ERR_SSL_INTERNAL_ERROR;
+        ssize_t n = ::recv(fd, buf, len, 0);
+        if (n < 0) {
+            if (errno == EAGAIN || errno == EWOULDBLOCK) return MBEDTLS_ERR_SSL_WANT_READ;
+            return MBEDTLS_ERR_SSL_INTERNAL_ERROR;
+        }
+        return n == 0 ? MBEDTLS_ERR_SSL_PEER_CLOSE_NOTIFY : static_cast<int>(n);
+    }
+#endif
 
-private:
+    std::mutex sock_mu_;
     int sock_ = -1;
+    bool use_tls_ = false;
+#if defined(NTR_AP_USE_OPENSSL)
+    SSL_CTX* ssl_ctx_ = nullptr;
+    SSL* ssl_ = nullptr;
+#elif defined(NTR_AP_USE_MBEDTLS)
+    mbedtls_ssl_context m_ssl_{};
+    mbedtls_ssl_config m_conf_{};
+    mbedtls_x509_crt m_ca_{};
+    mbedtls_ctr_drbg_context m_drbg_{};
+    mbedtls_entropy_context m_entropy_{};
+    bool m_init_ = false;
+#endif
     std::vector<uint8_t> rx_buf_;
+    std::vector<uint8_t> frag_buf_;
+    bool frag_active_ = false;
     std::atomic<bool> open_{false};
+    std::atomic<bool> cancel_requested_{false};
     std::mutex mu_;
     std::string ca_bundle_;
     MessageCallback on_message_;

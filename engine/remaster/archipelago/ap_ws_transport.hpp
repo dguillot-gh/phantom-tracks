@@ -1,5 +1,5 @@
 // Portable WebSocket/TLS transport interface and RFC 6455 framing helpers.
-// Supports native WinHTTP WebSockets on Windows, POSIX/OpenSSL on Linux/Android,
+// Supports native WinHTTP WebSockets on Windows, POSIX + OpenSSL/mbedTLS on Linux/Android,
 // explicit CA bundle paths for Android arm64, and injectable mock transports for tests.
 #pragma once
 
@@ -10,6 +10,8 @@
 #include <vector>
 
 namespace ntr::ap {
+
+constexpr uint64_t kMaxWsFrameBytes = 16ull << 20;  // 16 MiB hard safety cap
 
 // Parsed WebSocket endpoint components.
 struct WsEndpoint {
@@ -32,6 +34,12 @@ enum class WsOpcode : uint8_t {
     Pong = 0xA,
 };
 
+enum class WsDecodeStatus : uint8_t {
+    Ok,
+    Incomplete,
+    Error,
+};
+
 struct WsFrame {
     bool fin = true;
     WsOpcode opcode = WsOpcode::Text;
@@ -42,9 +50,20 @@ struct WsFrame {
 std::vector<uint8_t> ws_encode_frame(WsOpcode opcode, const uint8_t* data, size_t len,
                                      bool masked, const uint8_t mask_key[4]);
 
-// Decodes a single RFC 6455 frame from a stream buffer.
-// Returns true if a complete frame was decoded and consumes bytes_consumed.
+// Strict 3-state RFC 6455 frame decoder. Returns Error immediately on oversized frames
+// (> kMaxWsFrameBytes), reserved opcodes, or invalid/fragmented control frames.
+WsDecodeStatus ws_decode_frame_status(const uint8_t* data, size_t len,
+                                      WsFrame& out, size_t& bytes_consumed);
+
+// Compatibility helper returning true only when status == Ok.
 bool ws_decode_frame(const uint8_t* data, size_t len, WsFrame& out, size_t& bytes_consumed);
+
+// RFC 6455 handshake helpers.
+std::string ws_generate_nonce_key();
+std::string ws_compute_accept_key(const std::string& client_key);
+bool ws_validate_upgrade_response(const std::string& header_block,
+                                  const std::string& expected_accept,
+                                  std::string& err_out);
 
 // Discovers the default system PEM CA bundle path (Android system certs, Linux certs).
 std::string detect_system_ca_bundle();
@@ -70,18 +89,19 @@ public:
     // Sends a single UTF-8 text frame.
     virtual bool send_text(const std::string& text, std::string& err_out) = 0;
 
-    // Receives up to one frame if available within timeout_ms. Returns false on fatal error/close.
+    // Waits up to timeout_ms for inbound frames and dispatches callbacks.
+    // Returns false on fatal error or close; returns true on timeout or message.
     virtual bool poll_receive(int timeout_ms) = 0;
 
-    // Gracefully closes the connection.
+    // Gracefully closes the connection and cancels any in-flight connect/handshake/read.
     virtual void close(int code = 1000, const std::string& reason = "") = 0;
 
     virtual bool is_open() const = 0;
 };
 
 // Creates the default platform WebSocket/TLS transport:
-// - Windows: WinHTTP WebSocket (supports wss:// via Schannel OS trust store)
-// - Linux/Android: POSIX socket transport with optional OpenSSL/mbedTLS TLS (configurable CA bundle)
+// - Windows: WinHTTP WebSocket with async reader thread (supports wss:// via Schannel OS trust store)
+// - Linux/Android: POSIX non-blocking socket with OpenSSL or mbedTLS TLS verification
 std::unique_ptr<IWebSocketTransport> create_default_ws_transport();
 
 }  // namespace ntr::ap

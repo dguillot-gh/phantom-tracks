@@ -2,6 +2,7 @@
 
 #include "ap_json.hpp"
 
+#include <algorithm>
 #include <cctype>
 #include <filesystem>
 #include <fstream>
@@ -83,12 +84,14 @@ void APSession::start(const APSessionConfig& config) {
     active_ = true;
     suppress_next_local_death_ = false;
     last_stage_sent_.clear();
+    warned_unknown_items_.clear();
     pending_items_.clear();
     slot_data_ = {};
     sidecar_ = {};
     sidecar_.slot_name = config_.client.slot_name;
     world_map_.reset_progressive_tiers();
 
+    client_.reset_last_received_index(0);
     client_.connect(config_.client);
     push_toast("Archipelago: connecting to " + config_.client.server_address);
 }
@@ -170,13 +173,45 @@ void APSession::set_death_link_enabled(bool enabled) {
     config_.client.death_link = enabled;
 }
 
+APSaveState APSession::export_save_state() const {
+    APSaveState snap = sidecar_;
+    snap.progressive_tiers = world_map_.progressive_tiers();
+    return snap;
+}
+
+void APSession::import_save_state(const APSaveState& state) {
+    sidecar_ = state;
+    world_map_.set_progressive_tiers(sidecar_.progressive_tiers);
+    pending_items_.clear();
+    warned_unknown_items_.clear();
+    client_.reset_last_received_index(sidecar_.last_received_index);
+    if (active_ && client_.is_connected()) {
+        client_.send_sync();
+    }
+}
+
+bool APSession::has_pending_index(int32_t index) const {
+    for (const auto& item : pending_items_) {
+        if (item.index == index) return true;
+    }
+    return false;
+}
+
 void APSession::handle_event(const APClientEvent& ev) {
     switch (ev.kind) {
         case APEventKind::RoomInfoReceived: {
             room_checksums_ = ev.room_info.datapackage_checksums;
             if (!ev.room_info.seed_name.empty()) {
+                const bool seed_changed = !sidecar_.seed_name.empty() &&
+                                          sidecar_.seed_name != ev.room_info.seed_name;
+                if (seed_changed) {
+                    sidecar_ = {};
+                    pending_items_.clear();
+                    warned_unknown_items_.clear();
+                    world_map_.reset_progressive_tiers();
+                }
                 load_sidecar(ev.room_info.seed_name, config_.client.slot_name);
-                client_.set_last_received_index(sidecar_.last_received_index);
+                client_.reset_last_received_index(sidecar_.last_received_index);
             }
             // Request DataPackage only for games missing from the local cache.
             std::vector<std::string> missing_games;
@@ -192,12 +227,10 @@ void APSession::handle_event(const APClientEvent& ev) {
         }
         case APEventKind::Connected: {
             slot_data_ = ev.slot_data;
-            if (slot_data_.death_link) {
-                death_link_enabled_ = true;
-            }
+            // Player's DeathLink choice always wins; do not override from slot_data.
             if (!slot_data_.seed_name.empty()) {
                 load_sidecar(slot_data_.seed_name, slot_data_.slot_name);
-                client_.set_last_received_index(sidecar_.last_received_index);
+                client_.reset_last_received_index(sidecar_.last_received_index);
             }
             client_.send_status_update(APClientStatus::Playing);
             // Re-send any checked locations in case of reconnect.
@@ -221,8 +254,13 @@ void APSession::handle_event(const APClientEvent& ev) {
         case APEventKind::ReceivedItems: {
             for (const auto& item : ev.received_items) {
                 if (item.index < sidecar_.last_received_index) continue;
+                if (has_pending_index(item.index)) continue;
                 pending_items_.push_back(item);
             }
+            std::sort(pending_items_.begin(), pending_items_.end(),
+                      [](const APReceivedItem& a, const APReceivedItem& b) {
+                          return a.index < b.index;
+                      });
             break;
         }
         case APEventKind::PrintMessage: {
@@ -257,41 +295,64 @@ void APSession::handle_event(const APClientEvent& ev) {
 
 void APSession::deliver_one_pending_item() {
     if (pending_items_.empty()) return;
-    if (adapter_ && !adapter_->is_safe_to_grant_item()) return;
+    // Never consume or mark items received without a connected game adapter.
+    if (!adapter_) return;
+    if (!adapter_->is_safe_to_grant_item()) return;
 
-    APReceivedItem next = std::move(pending_items_.front());
+    const APReceivedItem& peek = pending_items_.front();
+    if (peek.index < sidecar_.last_received_index) {
+        pending_items_.pop_front();
+        return;
+    }
+    // If there is a gap before the next queued item, ask the server to Sync.
+    if (peek.index > sidecar_.last_received_index) {
+        client_.send_sync();
+        return;
+    }
+
+    const MappedItem* mapped = world_map_.find_item_by_ap_id(peek.item.item_id);
+    if (!mapped) {
+        // Never discard an unknown item and advance the index. Leave it queued so updating
+        // the mapping table lets it be granted later without data loss.
+        if (warned_unknown_items_.insert(peek.item.item_id).second) {
+            push_toast("Archipelago: unmapped item #" + std::to_string(peek.item.item_id) +
+                       " held in queue");
+        }
+        return;
+    }
+
+    int32_t candidate_tier = 1;
+    if (mapped->kind == "progressive") {
+        const int32_t cur = world_map_.current_progressive_tier(mapped->rando_id);
+        candidate_tier = std::min(cur + 1, std::max(1, mapped->max_tier));
+    }
+
+    if (!adapter_->grant_item(mapped->rando_id, candidate_tier)) {
+        // Game was not ready; keep item at front and DO NOT advance progressive tier or index.
+        return;
+    }
+
+    // Only advance progressive tier AFTER grant_item() succeeds.
+    if (mapped->kind == "progressive") {
+        world_map_.advance_progressive_tier(mapped->rando_id);
+        sidecar_.progressive_tiers = world_map_.progressive_tiers();
+    }
+
+    APReceivedItem delivered = std::move(pending_items_.front());
     pending_items_.pop_front();
 
-    if (next.index < sidecar_.last_received_index) return;
-
-    const MappedItem* mapped = world_map_.find_item_by_ap_id(next.item.item_id);
-    std::string display_name = mapped ? mapped->name : next.item_name;
-    if (display_name.empty()) {
-        display_name = datapackage_cache_.item_name(config_.client.game_name, next.item.item_id);
-    }
-    if (display_name.empty()) {
-        display_name = "Item #" + std::to_string(next.item.item_id);
-    }
-
-    if (mapped && adapter_) {
-        int32_t tier = 1;
-        if (mapped->kind == "progressive") {
-            tier = world_map_.advance_progressive_tier(mapped->rando_id);
-        }
-        if (!adapter_->grant_item(mapped->rando_id, tier)) {
-            // Re-queue at front to retry on the next safe frame tick.
-            pending_items_.push_front(std::move(next));
-            return;
-        }
-    }
-
-    if (next.index + 1 > sidecar_.last_received_index) {
-        sidecar_.last_received_index = next.index + 1;
-        client_.set_last_received_index(sidecar_.last_received_index);
-    }
+    sidecar_.last_received_index = delivered.index + 1;
+    client_.set_last_received_index(sidecar_.last_received_index);
     save_sidecar();
 
-    const std::string sender = next.sender_name.empty() ? "Multiworld" : next.sender_name;
+    std::string display_name = mapped->name;
+    if (display_name.empty()) {
+        display_name = datapackage_cache_.item_name(config_.client.game_name, delivered.item.item_id);
+    }
+    if (display_name.empty()) {
+        display_name = "Item #" + std::to_string(delivered.item.item_id);
+    }
+    const std::string sender = delivered.sender_name.empty() ? "Multiworld" : delivered.sender_name;
     push_toast("Received " + display_name + " from " + sender);
 }
 
@@ -362,6 +423,15 @@ bool APSession::load_sidecar(const std::string& seed_name, const std::string& sl
             if (v.is_int()) sidecar_.sent_locations.insert(v.as_int());
         }
     }
+    if (const auto* tiers = root.find("progressive_tiers"); tiers && tiers->is_object()) {
+        sidecar_.progressive_tiers.clear();
+        for (const auto& [k, v] : tiers->obj_val) {
+            if (v.is_int()) {
+                sidecar_.progressive_tiers[k] = static_cast<int32_t>(v.as_int(0));
+            }
+        }
+        world_map_.set_progressive_tiers(sidecar_.progressive_tiers);
+    }
     return true;
 }
 
@@ -380,6 +450,11 @@ bool APSession::save_sidecar() const {
         arr.arr_val.push_back(JsonValue::make_int(id));
     }
     obj["sent_locations"] = std::move(arr);
+    JsonValue tiers = JsonValue::make_object();
+    for (const auto& [k, v] : sidecar_.progressive_tiers) {
+        tiers[k] = JsonValue::make_int(v);
+    }
+    obj["progressive_tiers"] = std::move(tiers);
     return write_file_atomic(path, json_stringify(obj));
 }
 
