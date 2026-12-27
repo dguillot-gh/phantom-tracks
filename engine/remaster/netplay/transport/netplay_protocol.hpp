@@ -9,8 +9,10 @@
 namespace ntr::netplay {
 
 inline constexpr uint32_t kProtocolMagic = 0x50544E50u;  // "PTNP"
-inline constexpr uint16_t kProtocolVersion = 1;
-inline constexpr size_t kMaxPacketSize = 1400;  // Safe below standard Ethernet MTU
+inline constexpr uint16_t kProtocolVersion = 2;
+inline constexpr size_t kMaxPacketSize = 1400;         // Safe below standard Ethernet MTU
+inline constexpr size_t kMaxFragmentPayload = 1024;    // Per-fragment payload budget
+inline constexpr size_t kMaxMessageSize = 256 * 1024;  // Max reassembled reliable message (256 KiB)
 inline constexpr size_t kRoomCodeLength = 6;
 inline constexpr size_t kMaxNicknameLength = 24;
 inline constexpr uint8_t kMaxPlayers = 4;
@@ -22,8 +24,8 @@ enum class NetplayMode : uint8_t {
 };
 
 enum class Channel : uint8_t {
-    ReliableOrdered = 0,      // Lobby, handshake, Co-op state deltas, boss HP, DeathLink
-    UnreliableSequenced = 1,  // Puppet transforms (20-30 Hz), raw DS Wi-Fi frames
+    ReliableOrdered = 0,
+    UnreliableSequenced = 1,
 };
 
 enum class PacketType : uint8_t {
@@ -32,6 +34,7 @@ enum class PacketType : uint8_t {
     Pong = 2,
     Ack = 3,
     Disconnect = 4,
+    Fragment = 5,
 
     // Lobby / Handshake
     Hello = 10,
@@ -48,18 +51,20 @@ enum class PacketType : uint8_t {
     RelayError = 24,
     RelayForward = 25,
     RelayHeartbeat = 26,
+    RelayChallenge = 27,
 
-    // Track C: DS Wireless Battle Mode
-    DsWifiFrame = 30,
-    DsWifiBatch = 31,
+    // Generic authenticated session messages (with per-type sender rules)
+    StateSnapshot = 40,       // HostOnly (supports fragmentation > 1400 bytes)
+    StateDelta = 41,          // Either
+    AuthoritativeState = 42,  // HostOnly (clients cannot overrule host)
+    ClientInput = 43,         // ClientOnly
+    UnreliableUpdate = 50,    // Either
+};
 
-    // Track A: Story Co-op
-    CoopStateSnapshot = 40,
-    CoopStateDelta = 41,
-    CoopBossHp = 42,
-    CoopDeathEvent = 43,
-    CoopRulesSync = 44,
-    PlayerTransform = 50,
+enum class SenderPolicy : uint8_t {
+    HostOnly = 0,
+    ClientOnly = 1,
+    Either = 2,
 };
 
 enum class TunicColor : uint8_t {
@@ -78,6 +83,11 @@ struct ColorRgb {
 };
 
 ColorRgb tunic_rgb(TunicColor color);
+
+// OS-backed cryptographically secure random bytes (BCryptGenRandom / getrandom / /dev/urandom).
+bool fill_secure_random(uint8_t* dst, size_t len);
+uint64_t secure_random_u64();
+uint32_t secure_random_u32_nonzero();
 
 // Safe little-endian binary reader/writer for wire framing.
 class ByteWriter {
@@ -123,12 +133,15 @@ struct PacketHeader {
     uint16_t version = kProtocolVersion;
     PacketType type = PacketType::Ping;
     Channel channel = Channel::ReliableOrdered;
-    uint8_t sender_id = 0;   // 0 = host or unassigned
-    uint8_t flags = 0;       // bit 0: needs_ack
-    uint32_t seq = 0;
+    uint8_t sender_id = 0;       // 0 = unassigned newcomer, 1 = host, 2..4 = clients
+    uint8_t flags = 0;           // bit 0: needs_ack
     uint16_t payload_len = 0;
+    uint32_t seq = 0;            // 0 for Ack and stateless relay control
+    uint32_t sender_nonce = 0;   // Random per-instance ID (disambiguates peers behind relay)
+    uint32_t target_nonce = 0;   // 0 = any/broadcast, else specific recipient instance ID
+    uint64_t session_token = 0;  // Random 64-bit token assigned by host in Welcome
 
-    static constexpr size_t kEncodedSize = 16;
+    static constexpr size_t kEncodedSize = 32;
 
     void encode(std::vector<uint8_t>& out) const;
     static bool decode(const uint8_t* data, size_t size, PacketHeader& out);
@@ -168,6 +181,9 @@ struct WelcomePacket {
     uint8_t assigned_player_id = 0;
     bool accepted = false;
     bool rom_mismatch = false;
+    uint32_t target_nonce = 0;
+    uint32_t host_nonce = 0;
+    uint64_t session_token = 0;
     std::string message;
     std::vector<PlayerInfo> players;
 
@@ -177,6 +193,6 @@ struct WelcomePacket {
 
 bool is_valid_room_code(const std::string& code);
 std::string normalize_room_code(const std::string& code);
-std::string generate_room_code(uint64_t seed);
+std::string generate_secure_room_code();
 
 }  // namespace ntr::netplay

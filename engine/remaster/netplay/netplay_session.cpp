@@ -1,21 +1,54 @@
 #include "netplay_session.hpp"
 
-#include "ds_wireless/wireless_jitter_buffer.hpp"
+#include <algorithm>
 
 namespace ntr::netplay {
 
 NetplaySession::NetplaySession() {
+    policies_[PacketType::StateSnapshot] = SenderPolicy::HostOnly;
+    policies_[PacketType::AuthoritativeState] = SenderPolicy::HostOnly;
+    policies_[PacketType::ClientInput] = SenderPolicy::ClientOnly;
+    policies_[PacketType::StateDelta] = SenderPolicy::Either;
+    policies_[PacketType::UnreliableUpdate] = SenderPolicy::Either;
+    policies_[PacketType::Disconnect] = SenderPolicy::Either;
+
     transport_.set_packet_callback([this](const ReceivedPacket& pkt) { on_packet(pkt); });
+    transport_.set_peer_failed_callback(
+        [this](const Endpoint& ep, uint32_t target_nonce) { on_peer_failed(ep, target_nonce); });
 }
 
 void NetplaySession::configure(const NetplayConfig& cfg, const RomIdentity& local_rom) {
     config_ = cfg;
     local_rom_ = local_rom;
-    state_sync_.set_rules(cfg.coop_rules);
 }
 
-void NetplaySession::attach_wireless_bridge(IDsWirelessBridge* bridge) {
-    wireless_bridge_ = bridge;
+void NetplaySession::set_message_policy(PacketType type, SenderPolicy policy) { policies_[type] = policy; }
+
+SenderPolicy NetplaySession::message_policy(PacketType type) const {
+    auto it = policies_.find(type);
+    if (it != policies_.end()) return it->second;
+    return SenderPolicy::Either;
+}
+
+bool NetplaySession::is_sender_allowed(PacketType type, bool sender_is_host) const {
+    const SenderPolicy p = message_policy(type);
+    if (p == SenderPolicy::HostOnly) return sender_is_host;
+    if (p == SenderPolicy::ClientOnly) return !sender_is_host;
+    return true;
+}
+
+uint8_t NetplaySession::allocate_player_id() const {
+    for (uint8_t id = 2; id <= kMaxPlayers; ++id) {
+        if (peers_.find(id) == peers_.end()) return id;
+    }
+    return 0;
+}
+
+void NetplaySession::remove_peer(uint8_t player_id) {
+    auto it = peers_.find(player_id);
+    if (it == peers_.end()) return;
+    transport_.forget_peer(it->second.endpoint, it->second.nonce);
+    peers_.erase(it);
 }
 
 void NetplaySession::send_hello(uint64_t now_ms) {
@@ -27,33 +60,39 @@ void NetplaySession::send_hello(uint64_t now_ms) {
     hello.player.rom = local_rom_;
     std::vector<uint8_t> payload;
     hello.encode(payload);
-    transport_.send(PacketType::Hello, Channel::ReliableOrdered, payload.data(), payload.size(), now_ms);
+    transport_.send(PacketType::Hello, Channel::ReliableOrdered, payload.data(), payload.size(), now_ms, nullptr, 0, 0);
     hello_pending_ = false;
 }
 
-void NetplaySession::send_to_peers(PacketType type, Channel channel, const uint8_t* payload, size_t len,
-                                   uint64_t now_ms, uint8_t exclude_player_id) {
-    if (transport_.using_relay() || !is_host_) {
-        transport_.send(type, channel, payload, len, now_ms);
-        return;
-    }
-    for (const auto& [pid, ep] : peer_endpoints_) {
+void NetplaySession::send_to_peer(const PeerRecord& peer, PacketType type, Channel channel, const uint8_t* payload,
+                                  size_t len, uint64_t now_ms) {
+    const Endpoint& dest = transport_.using_relay() ? transport_.relay_endpoint() : peer.endpoint;
+    transport_.send(type, channel, payload, len, now_ms, &dest, peer.nonce, peer.token);
+}
+
+void NetplaySession::broadcast_from_host(PacketType type, Channel channel, const uint8_t* payload, size_t len,
+                                         uint64_t now_ms, uint8_t exclude_player_id) {
+    // Always address each client individually by (endpoint, peer.nonce, peer.token)
+    // so every peer has its own reliable sequence stream, ACK, and token authentication.
+    for (const auto& [pid, peer] : peers_) {
         if (pid == exclude_player_id) continue;
-        transport_.send(type, channel, payload, len, now_ms, &ep);
+        send_to_peer(peer, type, channel, payload, len, now_ms);
     }
 }
 
 bool NetplaySession::host(uint64_t now_ms, std::string& error) {
     if (!config_.enabled || config_.mode == NetplayMode::Off) {
         error = "netplay is disabled";
+        last_error_ = error;
         return false;
     }
     is_host_ = true;
     hello_pending_ = false;
-    state_sync_.set_host(true);
+    client_authenticated_ = false;
+    last_error_.clear();
+    last_now_ms_ = now_ms;
     transport_.set_local_player_id(1);
-    players_.clear();
-    peer_endpoints_.clear();
+    peers_.clear();
     rom_mismatch_ = false;
 
     bool ok = false;
@@ -62,259 +101,337 @@ bool NetplaySession::host(uint64_t now_ms, std::string& error) {
     } else {
         ok = transport_.host_direct(config_.direct_port, error);
     }
-    if (ok && config_.mode == NetplayMode::DsBattle && wireless_bridge_) {
-        wireless_bridge_->EnableVirtualWifi(true);
-    }
+    if (!ok) last_error_ = error;
     return ok;
 }
 
 bool NetplaySession::join(uint64_t now_ms, std::string& error) {
     if (!config_.enabled || config_.mode == NetplayMode::Off) {
         error = "netplay is disabled";
+        last_error_ = error;
         return false;
     }
     is_host_ = false;
-    state_sync_.set_host(false);
-    players_.clear();
-    peer_endpoints_.clear();
+    client_authenticated_ = false;
+    last_error_.clear();
+    last_now_ms_ = now_ms;
+    host_endpoint_ = {};
+    host_nonce_ = 0;
+    local_token_ = 0;
+    last_host_recv_ms_ = now_ms;
+    last_host_ping_ms_ = now_ms;
+    peers_.clear();
     rom_mismatch_ = false;
+    transport_.set_local_player_id(0);
 
     bool ok = false;
     if (config_.method == ConnectMethod::RoomCode) {
         ok = transport_.join_via_relay(config_.relay_host, config_.relay_port, config_.room_code, now_ms, error);
         if (ok) {
-            // Defer Hello until RelayJoined confirms room membership.
             hello_pending_ = true;
         }
     } else {
         ok = transport_.connect_direct(config_.direct_host, config_.direct_port, error);
         if (ok) {
+            host_endpoint_ = transport_.peer_endpoint();
             send_hello(now_ms);
         }
     }
-    if (ok && config_.mode == NetplayMode::DsBattle && wireless_bridge_) {
-        wireless_bridge_->EnableVirtualWifi(true);
-    }
+    if (!ok) last_error_ = error;
     return ok;
 }
 
 void NetplaySession::disconnect(uint64_t now_ms) {
-    transport_.disconnect(now_ms);
-    if (wireless_bridge_) {
-        wireless_bridge_->EnableVirtualWifi(false);
+    if (is_host_) {
+        broadcast_from_host(PacketType::Disconnect, Channel::UnreliableSequenced, nullptr, 0, now_ms);
+        transport_.close();
+    } else if (client_authenticated_) {
+        transport_.disconnect(now_ms, host_nonce_, local_token_);
+    } else {
+        transport_.close();
     }
-    puppets_.clear();
-    players_.clear();
-    peer_endpoints_.clear();
+    peers_.clear();
     hello_pending_ = false;
+    client_authenticated_ = false;
+    host_nonce_ = 0;
+    local_token_ = 0;
     rom_mismatch_ = false;
 }
 
 bool NetplaySession::is_connected() const {
-    const auto st = transport_.state();
-    return st == ConnectionState::Connected || st == ConnectionState::Hosting;
+    if (is_host_) {
+        return transport_.state() == ConnectionState::Hosting;
+    }
+    return client_authenticated_ && transport_.state() == ConnectionState::Connected;
 }
 
-void NetplaySession::tick(uint64_t now_ms, uint32_t local_scene_id, uint16_t local_room_id) {
+bool NetplaySession::send_message(PacketType type, Channel channel, const uint8_t* payload, size_t len,
+                                  uint64_t now_ms) {
+    if (!is_connected()) return false;
+    if (!is_sender_allowed(type, is_host_)) {
+        rejected_policy_++;
+        return false;
+    }
+    if (is_host_) {
+        broadcast_from_host(type, channel, payload, len, now_ms);
+        return true;
+    }
+    return transport_.send(type, channel, payload, len, now_ms, nullptr, host_nonce_, local_token_);
+}
+
+void NetplaySession::tick(uint64_t now_ms) {
     last_now_ms_ = now_ms;
     transport_.poll(now_ms);
-    if (hello_pending_ && transport_.state() == ConnectionState::Connected) {
+
+    if (!transport_.last_relay_error().empty() && last_error_.empty()) {
+        last_error_ = transport_.last_relay_error();
+    }
+
+    // Deferred Hello once relay confirms room membership.
+    if (!is_host_ && hello_pending_ && transport_.state() == ConnectionState::Connected) {
+        host_endpoint_ = transport_.relay_endpoint();
+        last_host_recv_ms_ = now_ms;
+        last_host_ping_ms_ = now_ms;
         send_hello(now_ms);
     }
-    if (wireless_bridge_ && config_.mode == NetplayMode::DsBattle) {
-        wireless_bridge_->Pump(now_ms);
-    }
-    (void)local_scene_id;
-    (void)local_room_id;
-}
 
-void NetplaySession::broadcast_delta(const StateDeltaEvent& delta, uint64_t now_ms) {
-    if (!is_connected()) return;
-    std::vector<uint8_t> payload;
-    delta.encode(payload);
-    send_to_peers(PacketType::CoopStateDelta, Channel::ReliableOrdered, payload.data(), payload.size(), now_ms);
-}
-
-void NetplaySession::broadcast_local_transform(const PlayerTransformPacket& pkt, uint64_t now_ms) {
-    if (!is_connected() || config_.mode != NetplayMode::StoryCoop) return;
-    if (!puppets_.should_send(now_ms)) return;
-    PlayerTransformPacket out_pkt = pkt;
-    out_pkt.player_id = transport_.local_player_id();
-    out_pkt.tunic_color = config_.tunic_color;
-    out_pkt.seq = local_transform_seq_++;
-    out_pkt.timestamp_ms = now_ms;
-
-    std::vector<uint8_t> payload;
-    out_pkt.encode(payload);
-    send_to_peers(PacketType::PlayerTransform, Channel::UnreliableSequenced, payload.data(), payload.size(), now_ms);
-    puppets_.mark_sent(now_ms);
-}
-
-void NetplaySession::broadcast_death_link(uint32_t scene_id, uint64_t now_ms) {
-    if (!is_connected() || !state_sync_.rules().death_link) return;
-    DeathLinkEvent ev;
-    ev.victim_player_id = transport_.local_player_id();
-    ev.victim_name = config_.nickname;
-    ev.scene_id = scene_id;
-    std::vector<uint8_t> payload;
-    ev.encode(payload);
-    send_to_peers(PacketType::CoopDeathEvent, Channel::ReliableOrdered, payload.data(), payload.size(), now_ms);
-}
-
-NetplayHudSnapshot NetplaySession::hud_snapshot(uint64_t now_ms, uint32_t local_scene_id,
-                                                uint16_t local_room_id) const {
-    NetplayHudSnapshot snap;
-    snap.connected = is_connected();
-    snap.rom_mismatch_warning = rom_mismatch_;
-    snap.ra_hardcore_paused = !ra_hardcore_allowed();
-    snap.mode = config_.mode;
-    snap.room_code = transport_.room_code();
-    snap.ping_ms = transport_.stats().ping_ms;
-    snap.jitter_ms = transport_.stats().jitter_ms;
-
-    if (snap.connected && config_.mode == NetplayMode::StoryCoop) {
-        const auto sampled = puppets_.sample_all(now_ms, local_scene_id, local_room_id);
-        for (const auto& p : sampled) {
-            if (!p.visible_in_scene && !p.stale) {
-                snap.remote_presence_lines.push_back(p.presence_label);
+    if (is_host_ && transport_.state() == ConnectionState::Hosting) {
+        std::vector<uint8_t> timed_out;
+        for (auto& [pid, peer] : peers_) {
+            if (config_.timeout_ms > 0 && now_ms >= peer.last_recv_ms + config_.timeout_ms) {
+                timed_out.push_back(pid);
+                continue;
+            }
+            if (config_.ping_interval_ms > 0 && now_ms >= peer.last_ping_ms + config_.ping_interval_ms) {
+                peer.last_ping_ms = now_ms;
+                std::vector<uint8_t> pbuf;
+                ByteWriter w(pbuf);
+                w.write_u64(now_ms);
+                send_to_peer(peer, PacketType::Ping, Channel::UnreliableSequenced, pbuf.data(), pbuf.size(), now_ms);
             }
         }
+        for (uint8_t pid : timed_out) {
+            remove_peer(pid);
+        }
+    } else if (!is_host_ && client_authenticated_) {
+        if (config_.timeout_ms > 0 && now_ms >= last_host_recv_ms_ + config_.timeout_ms) {
+            last_error_ = "host timed out";
+            client_authenticated_ = false;
+            transport_.close();
+            return;
+        }
+        if (config_.ping_interval_ms > 0 && now_ms >= last_host_ping_ms_ + config_.ping_interval_ms) {
+            last_host_ping_ms_ = now_ms;
+            std::vector<uint8_t> pbuf;
+            ByteWriter w(pbuf);
+            w.write_u64(now_ms);
+            transport_.send(PacketType::Ping, Channel::UnreliableSequenced, pbuf.data(), pbuf.size(), now_ms, nullptr,
+                            host_nonce_, local_token_);
+        }
     }
-    return snap;
+}
+
+void NetplaySession::on_peer_failed(const Endpoint& ep, uint32_t target_nonce) {
+    if (is_host_) {
+        for (auto it = peers_.begin(); it != peers_.end(); ++it) {
+            if (it->second.nonce == target_nonce &&
+                (transport_.using_relay() || it->second.endpoint == ep)) {
+                remove_peer(it->first);
+                break;
+            }
+        }
+    } else {
+        last_error_ = "reliable delivery failed";
+        client_authenticated_ = false;
+        hello_pending_ = false;
+        transport_.close();
+    }
 }
 
 void NetplaySession::on_packet(const ReceivedPacket& pkt) {
-    switch (pkt.header.type) {
-        case PacketType::Hello: {
-            if (!is_host_) return;
-            HelloPacket hello;
-            if (!HelloPacket::decode(pkt.payload.data(), pkt.payload.size(), hello)) return;
-            const bool mismatch = !local_rom_.matches(hello.player.rom);
-            if (mismatch) rom_mismatch_ = true;
+    // 1. Host handling incoming newcomer Hello.
+    if (pkt.header.type == PacketType::Hello) {
+        if (!is_host_ || transport_.state() != ConnectionState::Hosting) return;
+        if (transport_.using_relay() && !(pkt.from == transport_.relay_endpoint())) {
+            rejected_unauthenticated_++;
+            return;
+        }
+        HelloPacket hello;
+        if (!HelloPacket::decode(pkt.payload.data(), pkt.payload.size(), hello)) return;
 
-            WelcomePacket welcome;
-            welcome.assigned_player_id = static_cast<uint8_t>(players_.size() + 2);
-            welcome.accepted = (players_.size() + 1) < kMaxPlayers;
-            welcome.rom_mismatch = mismatch;
-            welcome.message = mismatch ? "ROM hash mismatch warning" : "Connected";
-            if (welcome.accepted) {
-                hello.player.id = welcome.assigned_player_id;
-                players_.push_back(hello.player);
-                if (!transport_.using_relay()) {
-                    peer_endpoints_[hello.player.id] = pkt.from;
-                }
-                puppets_.set_player_name(hello.player.id, hello.player.nickname);
-            }
-            welcome.players = players_;
+        // If this nonce is already registered (retransmitted Hello), ignore.
+        for (const auto& [pid, peer] : peers_) {
+            (void)pid;
+            if (peer.nonce == pkt.header.sender_nonce) return;
+        }
 
+        const uint8_t assigned_id = allocate_player_id();
+        WelcomePacket welcome;
+        welcome.target_nonce = pkt.header.sender_nonce;
+        welcome.host_nonce = transport_.local_nonce();
+
+        if (assigned_id == 0) {
+            welcome.accepted = false;
+            welcome.assigned_player_id = 0;
+            welcome.session_token = 0;
+            welcome.message = "room full";
             std::vector<uint8_t> out;
             welcome.encode(out);
-            transport_.send(PacketType::Welcome, Channel::ReliableOrdered, out.data(), out.size(), last_now_ms_,
-                            &pkt.from);
+            const Endpoint& dest = transport_.using_relay() ? transport_.relay_endpoint() : pkt.from;
+            transport_.send(PacketType::Welcome, Channel::ReliableOrdered, out.data(), out.size(), last_now_ms_, &dest,
+                            pkt.header.sender_nonce, 0);
+            return;
+        }
 
-            if (welcome.accepted) {
-                // Send initial rules & full world snapshot to late joiner.
-                std::vector<uint8_t> rules_buf;
-                state_sync_.rules().encode(rules_buf);
-                transport_.send(PacketType::CoopRulesSync, Channel::ReliableOrdered, rules_buf.data(), rules_buf.size(),
-                                last_now_ms_, &pkt.from);
+        const bool mismatch = !local_rom_.matches(hello.player.rom);
+        if (mismatch) rom_mismatch_ = true;
 
-                std::vector<uint8_t> snap_buf;
-                state_sync_.encode_snapshot(snap_buf);
-                transport_.send(PacketType::CoopStateSnapshot, Channel::ReliableOrdered, snap_buf.data(),
-                                snap_buf.size(), last_now_ms_, &pkt.from);
-            }
-            break;
+        uint64_t token = secure_random_u64();
+        if (token == 0) token = 1;
+
+        PeerRecord rec;
+        rec.info = hello.player;
+        rec.info.id = assigned_id;
+        rec.endpoint = pkt.from;
+        rec.nonce = pkt.header.sender_nonce;
+        rec.token = token;
+        rec.last_recv_ms = last_now_ms_;
+        rec.last_ping_ms = last_now_ms_;
+        peers_[assigned_id] = rec;
+
+        welcome.assigned_player_id = assigned_id;
+        welcome.accepted = true;
+        welcome.rom_mismatch = mismatch;
+        welcome.session_token = token;
+        welcome.message = mismatch ? "ROM hash mismatch warning" : "Connected";
+        for (const auto& [pid, peer] : peers_) {
+            (void)pid;
+            welcome.players.push_back(peer.info);
         }
-        case PacketType::Welcome: {
-            WelcomePacket welcome;
-            if (!WelcomePacket::decode(pkt.payload.data(), pkt.payload.size(), welcome)) return;
-            if (welcome.accepted) {
-                transport_.set_local_player_id(welcome.assigned_player_id);
-                transport_.set_state(ConnectionState::Connected);
-                rom_mismatch_ = welcome.rom_mismatch;
-                players_ = welcome.players;
-                for (const auto& p : players_) {
-                    if (p.id != welcome.assigned_player_id) {
-                        puppets_.set_player_name(p.id, p.nickname);
-                    }
-                }
+
+        std::vector<uint8_t> out;
+        welcome.encode(out);
+        send_to_peer(rec, PacketType::Welcome, Channel::ReliableOrdered, out.data(), out.size(), last_now_ms_);
+
+        if (snapshot_provider_) {
+            const std::vector<uint8_t> snap = snapshot_provider_();
+            if (!snap.empty()) {
+                send_to_peer(rec, PacketType::StateSnapshot, Channel::ReliableOrdered, snap.data(), snap.size(),
+                             last_now_ms_);
             }
-            break;
         }
-        case PacketType::CoopRulesSync: {
-            CoopRules r;
-            if (CoopRules::decode(pkt.payload.data(), pkt.payload.size(), r)) {
-                state_sync_.set_rules(r);
-            }
-            break;
+        return;
+    }
+
+    // 2. Client handling Welcome.
+    if (pkt.header.type == PacketType::Welcome) {
+        if (is_host_ || client_authenticated_) return;
+        const Endpoint expected = transport_.using_relay() ? transport_.relay_endpoint() : host_endpoint_;
+        if (!(pkt.from == expected)) {
+            rejected_unauthenticated_++;
+            return;
         }
-        case PacketType::CoopStateSnapshot: {
-            state_sync_.decode_snapshot(pkt.payload.data(), pkt.payload.size());
-            break;
+        WelcomePacket welcome;
+        if (!WelcomePacket::decode(pkt.payload.data(), pkt.payload.size(), welcome)) return;
+        if (welcome.target_nonce != transport_.local_nonce()) return;
+
+        if (!welcome.accepted) {
+            last_error_ = welcome.message.empty() ? "connection rejected" : welcome.message;
+            client_authenticated_ = false;
+            transport_.close();
+            return;
         }
-        case PacketType::CoopStateDelta: {
-            StateDeltaEvent d;
-            if (!StateDeltaEvent::decode(pkt.payload.data(), pkt.payload.size(), d)) return;
-            StateDeltaEvent auth;
-            const bool changed = state_sync_.apply_delta(d, false, &auth);
-            if (changed && is_host_) {
-                if (d.op == DeltaOp::BossHpDelta) {
-                    broadcast_delta(auth, last_now_ms_);
-                } else if (!transport_.using_relay()) {
-                    send_to_peers(PacketType::CoopStateDelta, Channel::ReliableOrdered, pkt.payload.data(),
-                                  pkt.payload.size(), last_now_ms_, pkt.header.sender_id);
-                }
-            }
-            break;
+
+        transport_.set_local_player_id(welcome.assigned_player_id);
+        transport_.set_state(ConnectionState::Connected);
+        host_nonce_ = welcome.host_nonce;
+        local_token_ = welcome.session_token;
+        rom_mismatch_ = welcome.rom_mismatch;
+        last_host_recv_ms_ = last_now_ms_;
+        transport_.promote_peer_tx_nonce(expected, host_nonce_);
+        client_authenticated_ = true;
+        return;
+    }
+
+    // 3. All other packets require strict authentication (Fault 3).
+    if (is_host_) {
+        auto it = peers_.find(pkt.header.sender_id);
+        if (it == peers_.end()) {
+            rejected_unauthenticated_++;
+            return;
         }
-        case PacketType::CoopDeathEvent: {
-            if (!state_sync_.rules().death_link) return;
-            DeathLinkEvent ev;
-            if (!DeathLinkEvent::decode(pkt.payload.data(), pkt.payload.size(), ev)) return;
-            if (ev.victim_player_id != transport_.local_player_id() && on_death_link_) {
-                on_death_link_(ev);
-            }
-            if (is_host_ && !transport_.using_relay()) {
-                send_to_peers(PacketType::CoopDeathEvent, Channel::ReliableOrdered, pkt.payload.data(),
-                              pkt.payload.size(), last_now_ms_, pkt.header.sender_id);
-            }
-            break;
+        const PeerRecord& peer = it->second;
+        const Endpoint expected_from = transport_.using_relay() ? transport_.relay_endpoint() : peer.endpoint;
+        if (!(pkt.from == expected_from) || pkt.header.sender_nonce != peer.nonce ||
+            pkt.header.session_token != peer.token || peer.token == 0) {
+            rejected_unauthenticated_++;
+            return;
         }
-        case PacketType::PlayerTransform: {
-            PlayerTransformPacket t;
-            if (PlayerTransformPacket::decode(pkt.payload.data(), pkt.payload.size(), t)) {
-                if (t.player_id != transport_.local_player_id()) {
-                    puppets_.push_remote(t, last_now_ms_);
-                }
-                if (is_host_ && !transport_.using_relay()) {
-                    send_to_peers(PacketType::PlayerTransform, Channel::UnreliableSequenced, pkt.payload.data(),
-                                  pkt.payload.size(), last_now_ms_, pkt.header.sender_id);
-                }
-            }
-            break;
+        it->second.last_recv_ms = last_now_ms_;
+
+        if (pkt.header.type == PacketType::Ping || pkt.header.type == PacketType::Pong) {
+            return;
         }
-        case PacketType::DsWifiBatch: {
-            if (!wireless_bridge_) return;
-            std::vector<BufferedWifiFrame> frames;
-            if (WirelessJitterBuffer::decode_batch(pkt.payload.data(), pkt.payload.size(), frames)) {
-                for (const auto& f : frames) {
-                    wireless_bridge_->EnqueueRemoteWifiFrame(f.bytes.data(), f.bytes.size(), f.meta, last_now_ms_);
-                }
-            }
-            if (is_host_ && !transport_.using_relay()) {
-                send_to_peers(PacketType::DsWifiBatch, Channel::UnreliableSequenced, pkt.payload.data(),
-                              pkt.payload.size(), last_now_ms_, pkt.header.sender_id);
-            }
-            break;
+
+        if (pkt.header.type == PacketType::Disconnect) {
+            remove_peer(pkt.header.sender_id);
+            return;
         }
-        case PacketType::Disconnect: {
-            puppets_.remove_player(pkt.header.sender_id);
-            peer_endpoints_.erase(pkt.header.sender_id);
-            break;
+
+        // Fault 4: enforce per-message-type sender rule (sender is a client -> sender_is_host = false).
+        if (!is_sender_allowed(pkt.header.type, false)) {
+            rejected_policy_++;
+            return;
         }
-        default:
-            break;
+
+        if (on_message_) {
+            on_message_(pkt.header.sender_id, pkt.header.type, pkt.payload);
+        }
+
+        // Rebroadcast allowed client updates to other connected clients (star topology).
+        if (pkt.header.type == PacketType::StateDelta || pkt.header.type == PacketType::UnreliableUpdate) {
+            broadcast_from_host(pkt.header.type, pkt.header.channel, pkt.payload.data(), pkt.payload.size(),
+                                last_now_ms_, pkt.header.sender_id);
+        }
+        return;
+    }
+
+    // Client-side post-handshake packet authentication.
+    if (!client_authenticated_) {
+        rejected_unauthenticated_++;
+        return;
+    }
+    const Endpoint expected_from = transport_.using_relay() ? transport_.relay_endpoint() : host_endpoint_;
+    if (!(pkt.from == expected_from) || pkt.header.sender_id != 1 || pkt.header.sender_nonce != host_nonce_ ||
+        pkt.header.session_token != local_token_ || local_token_ == 0) {
+        rejected_unauthenticated_++;
+        return;
+    }
+    last_host_recv_ms_ = last_now_ms_;
+
+    if (pkt.header.type == PacketType::Ping || pkt.header.type == PacketType::Pong) {
+        return;
+    }
+
+    if (pkt.header.type == PacketType::Disconnect) {
+        last_error_ = "host disconnected";
+        client_authenticated_ = false;
+        transport_.close();
+        return;
+    }
+
+    if (!is_sender_allowed(pkt.header.type, true)) {
+        rejected_policy_++;
+        return;
+    }
+
+    if (pkt.header.type == PacketType::StateSnapshot) {
+        if (on_snapshot_) on_snapshot_(pkt.payload);
+        return;
+    }
+
+    if (on_message_) {
+        on_message_(pkt.header.sender_id, pkt.header.type, pkt.payload);
     }
 }
 

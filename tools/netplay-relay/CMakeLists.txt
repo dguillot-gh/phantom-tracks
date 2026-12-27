@@ -16,5 +16,5 @@ add_executable(netplay-relay
 target_include_directories(netplay-relay PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${REPO_ROOT}/engine/remaster/netplay")
 
 if(WIN32)
-    target_link_libraries(netplay-relay PRIVATE ws2_32)
+    target_link_libraries(netplay-relay PRIVATE ws2_32 bcrypt)
 endif()

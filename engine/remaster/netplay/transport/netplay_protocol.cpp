@@ -3,6 +3,22 @@
 #include <algorithm>
 #include <cctype>
 #include <cstring>
+#include <random>
+
+#if defined(_WIN32)
+#include <windows.h>
+#include <bcrypt.h>
+#if defined(_MSC_VER)
+#pragma comment(lib, "bcrypt.lib")
+#endif
+#elif defined(__linux__) || defined(__ANDROID__)
+#include <fcntl.h>
+#include <sys/random.h>
+#include <unistd.h>
+#else
+#include <fcntl.h>
+#include <unistd.h>
+#endif
 
 namespace ntr::netplay {
 
@@ -16,6 +32,68 @@ ColorRgb tunic_rgb(TunicColor color) {
         case TunicColor::Shadow: return {0.18f, 0.20f, 0.24f};
     }
     return {0.22f, 0.72f, 0.28f};
+}
+
+bool fill_secure_random(uint8_t* dst, size_t len) {
+    if (!dst || len == 0) return false;
+#if defined(_WIN32)
+    if (BCryptGenRandom(nullptr, dst, static_cast<ULONG>(len), BCRYPT_USE_SYSTEM_PREFERRED_RNG) == 0) {
+        return true;
+    }
+#elif defined(__linux__) || defined(__ANDROID__)
+    size_t got = 0;
+    while (got < len) {
+        const ssize_t n = getrandom(dst + got, len - got, 0);
+        if (n > 0) {
+            got += static_cast<size_t>(n);
+        } else {
+            break;
+        }
+    }
+    if (got == len) return true;
+    int fd = open("/dev/urandom", O_RDONLY);
+    if (fd >= 0) {
+        got = 0;
+        while (got < len) {
+            const ssize_t n = read(fd, dst + got, len - got);
+            if (n <= 0) break;
+            got += static_cast<size_t>(n);
+        }
+        close(fd);
+        if (got == len) return true;
+    }
+#else
+    int fd = open("/dev/urandom", O_RDONLY);
+    if (fd >= 0) {
+        size_t got = 0;
+        while (got < len) {
+            const ssize_t n = read(fd, dst + got, len - got);
+            if (n <= 0) break;
+            got += static_cast<size_t>(n);
+        }
+        close(fd);
+        if (got == len) return true;
+    }
+#endif
+    std::random_device rd;
+    for (size_t i = 0; i < len; ++i) {
+        dst[i] = static_cast<uint8_t>(rd() & 0xFFu);
+    }
+    return true;
+}
+
+uint64_t secure_random_u64() {
+    uint64_t v = 0;
+    fill_secure_random(reinterpret_cast<uint8_t*>(&v), sizeof(v));
+    return v;
+}
+
+uint32_t secure_random_u32_nonzero() {
+    uint32_t v = 0;
+    while (v == 0) {
+        fill_secure_random(reinterpret_cast<uint8_t*>(&v), sizeof(v));
+    }
+    return v;
 }
 
 void ByteWriter::write_u8(uint8_t v) { out_.push_back(v); }
@@ -119,8 +197,11 @@ void PacketHeader::encode(std::vector<uint8_t>& out) const {
     w.write_u8(static_cast<uint8_t>(channel));
     w.write_u8(sender_id);
     w.write_u8(flags);
-    w.write_u32(seq);
     w.write_u16(payload_len);
+    w.write_u32(seq);
+    w.write_u32(sender_nonce);
+    w.write_u32(target_nonce);
+    w.write_u64(session_token);
 }
 
 bool PacketHeader::decode(const uint8_t* data, size_t size, PacketHeader& out) {
@@ -134,8 +215,11 @@ bool PacketHeader::decode(const uint8_t* data, size_t size, PacketHeader& out) {
     if (!r.read_u8(ch_raw)) return false;
     if (!r.read_u8(out.sender_id)) return false;
     if (!r.read_u8(out.flags)) return false;
-    if (!r.read_u32(out.seq)) return false;
     if (!r.read_u16(out.payload_len)) return false;
+    if (!r.read_u32(out.seq)) return false;
+    if (!r.read_u32(out.sender_nonce)) return false;
+    if (!r.read_u32(out.target_nonce)) return false;
+    if (!r.read_u64(out.session_token)) return false;
     if (kEncodedSize + out.payload_len > size) return false;
     out.type = static_cast<PacketType>(type_raw);
     out.channel = static_cast<Channel>(ch_raw);
@@ -201,6 +285,9 @@ void WelcomePacket::encode(std::vector<uint8_t>& out) const {
     w.write_u8(assigned_player_id);
     w.write_u8(accepted ? 1 : 0);
     w.write_u8(rom_mismatch ? 1 : 0);
+    w.write_u32(target_nonce);
+    w.write_u32(host_nonce);
+    w.write_u64(session_token);
     w.write_string(message, 128);
     const uint8_t count = static_cast<uint8_t>(std::min<size_t>(players.size(), kMaxPlayers));
     w.write_u8(count);
@@ -217,6 +304,9 @@ bool WelcomePacket::decode(const uint8_t* data, size_t size, WelcomePacket& out)
     if (!r.read_u8(out.assigned_player_id)) return false;
     if (!r.read_u8(accepted_raw)) return false;
     if (!r.read_u8(mismatch_raw)) return false;
+    if (!r.read_u32(out.target_nonce)) return false;
+    if (!r.read_u32(out.host_nonce)) return false;
+    if (!r.read_u64(out.session_token)) return false;
     if (!r.read_string(out.message, 128)) return false;
     if (!r.read_u8(count) || count > kMaxPlayers) return false;
     out.accepted = accepted_raw != 0;
@@ -251,18 +341,14 @@ std::string normalize_room_code(const std::string& code) {
     return out;
 }
 
-std::string generate_room_code(uint64_t seed) {
-    static constexpr char kAlphabet[] = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";  // No 0/O/1/I ambiguity
-    constexpr uint64_t kBase = sizeof(kAlphabet) - 1;
+std::string generate_secure_room_code() {
+    static constexpr char kAlphabet[] = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";  // 32 symbols, no 0/O/1/I
+    uint8_t raw[kRoomCodeLength] = {};
+    fill_secure_random(raw, sizeof(raw));
     std::string out;
     out.reserve(kRoomCodeLength);
-    uint64_t x = seed ^ 0x9E3779B97F4A7C15ULL;
     for (size_t i = 0; i < kRoomCodeLength; ++i) {
-        x ^= x >> 12;
-        x ^= x << 25;
-        x ^= x >> 27;
-        const uint64_t v = x * 0x2545F4914F6CDD1DULL;
-        out.push_back(kAlphabet[v % kBase]);
+        out.push_back(kAlphabet[raw[i] & 31u]);  // Uniform across 32 symbols (no modulo bias)
     }
     return out;
 }

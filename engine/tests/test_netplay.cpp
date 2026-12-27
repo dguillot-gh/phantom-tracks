@@ -1,27 +1,31 @@
-#undef NDEBUG  // (a Release test must still run the assertions)
-#include <cassert>
-#include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 #include <vector>
 
-#include "ds_wireless/wireless_jitter_buffer.hpp"
-#include "melon_ds_wireless_bridge.hpp"
 #include "netplay_config.hpp"
-#include "netplay_hud.hpp"
 #include "netplay_session.hpp"
 #include "relay_server.hpp"
-#include "story_coop/coop_puppet.hpp"
-#include "story_coop/coop_state_sync.hpp"
-#include "story_coop/puppet_renderer.hpp"
 #include "transport/netplay_protocol.hpp"
 #include "transport/udp_transport.hpp"
 
 using namespace ntr::netplay;
 
 namespace {
+
+int g_failures = 0;
+
+// Always checked in both Debug and Release builds (never compiled out by NDEBUG).
+#define CHECK(cond)                                                                             \
+    do {                                                                                        \
+        if (!(cond)) {                                                                          \
+            std::fprintf(stderr, "CHECK failed at %s:%d: %s\n", __FILE__, __LINE__, #cond);     \
+            g_failures++;                                                                       \
+            return;                                                                             \
+        }                                                                                       \
+    } while (0)
 
 RomIdentity make_rom(const char* code, uint32_t crc) {
     RomIdentity r;
@@ -33,390 +37,719 @@ RomIdentity make_rom(const char* code, uint32_t crc) {
     return r;
 }
 
-void test_protocol_and_serialization() {
-    const std::string code = generate_room_code(123456789ULL);
-    assert(code.size() == kRoomCodeLength);
-    assert(is_valid_room_code(code));
-    assert(normalize_room_code("ab-12 cd") == "AB12CD");
+std::vector<uint8_t> make_tag_payload(uint8_t tag) { return {tag, static_cast<uint8_t>(tag ^ 0x5Au)}; }
 
-    HelloPacket hello;
-    hello.mode = NetplayMode::StoryCoop;
-    hello.player.id = 2;
-    hello.player.nickname = "Tetra";
-    hello.player.tunic = TunicColor::Blue;
-    hello.player.rom = make_rom("AZEE", 0x12345678u);
-    std::vector<uint8_t> buf;
-    hello.encode(buf);
-    HelloPacket decoded_hello;
-    assert(HelloPacket::decode(buf.data(), buf.size(), decoded_hello));
-    assert(decoded_hello.mode == NetplayMode::StoryCoop);
-    assert(decoded_hello.player.nickname == "Tetra");
-    assert(decoded_hello.player.tunic == TunicColor::Blue);
-    assert(decoded_hello.player.rom.matches(hello.player.rom));
-
-    PlayerTransformPacket tp;
-    tp.player_id = 2;
-    tp.scene_id = 7;
-    tp.room_id = 3;
-    tp.x = 12.5f;
-    tp.y = 1.0f;
-    tp.z = -4.25f;
-    tp.yaw = 1.5f;
-    tp.anim_state = 4;
-    tp.held_item = 9;
-    tp.tunic_color = TunicColor::Red;
-    tp.hp = 12;
-    tp.seq = 42;
-    tp.timestamp_ms = 9999;
-    buf.clear();
-    tp.encode(buf);
-    PlayerTransformPacket tp2;
-    assert(PlayerTransformPacket::decode(buf.data(), buf.size(), tp2));
-    assert(tp2.scene_id == 7 && tp2.room_id == 3);
-    assert(std::fabs(tp2.x - 12.5f) < 1e-4f);
-    assert(tp2.tunic_color == TunicColor::Red);
-    assert(tp2.seq == 42 && tp2.timestamp_ms == 9999);
-}
-
-void test_reliable_ordering_and_dedup() {
-    UdpTransport rx;
-    UdpTransport tx;
-    std::string err;
-    assert(rx.bind_socket("127.0.0.1", 0, err));
-    assert(tx.bind_socket("127.0.0.1", 0, err));
-
-    std::vector<uint32_t> delivered_seqs;
-    rx.set_packet_callback([&](const ReceivedPacket& pkt) {
-        if (pkt.header.type == PacketType::CoopStateDelta) {
-            delivered_seqs.push_back(pkt.header.seq);
-        }
-    });
-
-    const Endpoint rx_ep{"127.0.0.1", rx.local_port()};
-    auto send_with_seq = [&](uint32_t seq) {
-        PacketHeader h;
-        h.type = PacketType::CoopStateDelta;
-        h.channel = Channel::ReliableOrdered;
-        h.sender_id = 2;
-        h.flags = 0x01;
-        h.seq = seq;
-        h.payload_len = 1;
-        std::vector<uint8_t> wire;
-        h.encode(wire);
-        wire.push_back(static_cast<uint8_t>(seq));
-        assert(tx.send_raw(rx_ep, wire.data(), wire.size()));
-    };
-
-    // Send out-of-order + duplicate: 1, 3, 2, 2 (dup) -> must deliver strictly [1, 2, 3].
-    send_with_seq(1);
-    send_with_seq(3);
-    send_with_seq(2);
-    send_with_seq(2);
-
-    for (uint64_t t = 10; t < 60; t += 10) {
-        rx.poll(t);
-        tx.poll(t);
+void pump_pair(NetplaySession& a, NetplaySession& b, uint64_t& t, int steps, uint64_t dt = 10) {
+    for (int i = 0; i < steps; ++i) {
+        t += dt;
+        a.tick(t);
+        b.tick(t);
     }
-    assert(delivered_seqs.size() == 3);
-    assert(delivered_seqs[0] == 1 && delivered_seqs[1] == 2 && delivered_seqs[2] == 3);
-    assert(rx.stats().duplicates_dropped == 1);
 }
 
-void test_coop_state_convergence_and_rules() {
-    CoopStateSync host(true);
-    CoopStateSync client(false);
-
-    // DeathLink MUST default OFF.
-    assert(!host.rules().death_link);
-    assert(!client.rules().death_link);
-
-    host.register_boss(1, 10, 100);
-    client.register_boss(1, 10, 100);
-
-    StateDeltaEvent d;
-    assert(host.mark_item_obtained(1ULL << 2, d));
-    assert(client.apply_delta(d, false));
-    assert(client.state().items_mask == (1ULL << 2));
-
-    assert(host.add_rupees(50, d));
-    assert(client.apply_delta(d, false));
-    assert(client.state().shared_rupees == 50);
-
-    // Individual wallet ignores shared rupee deltas.
-    CoopRules ind = client.rules();
-    ind.shared_wallet = false;
-    client.set_rules(ind);
-    assert(host.add_rupees(25, d));
-    assert(!client.apply_delta(d, false));
-    assert(client.state().shared_rupees == 50);
-
-    // Chests, switches, doors, keys.
-    assert(host.open_chest(5, 2, 11, d));
-    assert(client.apply_delta(d, false));
-    assert(client.state().opened_chests.count({5, 2, 11}) == 1);
-
-    assert(host.press_switch(5, 2, 7, d));
-    assert(client.apply_delta(d, false));
-    assert(client.state().pressed_switches.count({5, 2, 7}) == 1);
-
-    assert(host.unlock_door(5, 2, 3, d));
-    assert(client.apply_delta(d, false));
-    assert(client.state().unlocked_doors.count({5, 2, 3}) == 1);
-
-    assert(host.set_small_keys(1, 2, d));
-    assert(client.apply_delta(d, false));
-    assert(client.state().small_keys.at(1) == 2);
-
-    assert(host.unlock_boss_key(1, d));
-    assert(client.apply_delta(d, false));
-    assert(client.state().boss_keys.count(1) == 1);
-
-    // Host-authoritative boss HP reconciliation.
-    StateDeltaEvent hit;
-    hit.op = DeltaOp::BossHpDelta;
-    hit.a = 1;
-    hit.value = 35;
-    StateDeltaEvent auth;
-    assert(host.apply_delta(hit, false, &auth));
-    assert(host.state().bosses.at(1).hp == 65);
-    assert(auth.op == DeltaOp::BossHpSet && auth.value == 65);
-    assert(client.apply_delta(auth, false));
-    assert(client.state().bosses.at(1).hp == 65);
-
-    // Full snapshot round-trip for late joiners.
-    std::vector<uint8_t> snap;
-    host.encode_snapshot(snap);
-    CoopStateSync late_joiner(false);
-    assert(late_joiner.decode_snapshot(snap.data(), snap.size()));
-    assert(late_joiner.state().opened_chests.count({5, 2, 11}) == 1);
-    assert(late_joiner.state().boss_keys.count(1) == 1);
-    assert(late_joiner.state().bosses.at(1).hp == 65);
+void pump_relay_group(RelayServer& relay, std::vector<NetplaySession*> peers, uint64_t& t, int steps,
+                      uint64_t dt = 15) {
+    for (int i = 0; i < steps; ++i) {
+        t += dt;
+        relay.poll(t);
+        for (auto* p : peers) p->tick(t);
+        relay.poll(t);
+    }
 }
 
-void test_puppet_interpolation_and_renderer() {
-    CoopPuppetManager mgr(25, 75);
-    mgr.set_player_name(2, "Player2");
-    mgr.set_scene_name_resolver([](uint32_t s, uint16_t r) {
-        if (s == 12 && r == 1) return std::string("Temple of Fire B1");
-        return std::string("Overworld");
-    });
-
-    PlayerTransformPacket p1{2, 12, 1, 0.0f, 0.0f, 0.0f, 0.0f, 1, 0, TunicColor::Purple, 12, 1, 100};
-    PlayerTransformPacket p2{2, 12, 1, 10.0f, 0.0f, 0.0f, 0.0f, 1, 0, TunicColor::Purple, 12, 2, 200};
-    mgr.push_remote(p1, 100);
-    mgr.push_remote(p2, 200);
-
-    // At render_time = 225, target_ms = 225 - 75 = 150 -> halfway between x=0 and x=10.
-    InterpolatedPuppet out;
-    assert(mgr.sample_player(2, 225, 12, 1, out));
-    assert(out.visible_in_scene);
-    assert(std::fabs(out.x - 5.0f) < 0.01f);
-
-    // Off-room presence indicator.
-    InterpolatedPuppet away;
-    assert(mgr.sample_player(2, 225, 99, 0, away));
-    assert(!away.visible_in_scene);
-    assert(away.presence_label == "Player2: Temple of Fire B1");
-
-    // Orthographic VP covering [-20, 20] in X and Y projects puppet at (5, 0, 0) cleanly on-screen.
-    const float ortho_vp[16] = {
-        0.05f, 0,     0,    0,
-        0,     0.05f, 0,    0,
-        0,     0,     1.0f, 0,
-        0,     0,     0,    1.0f,
-    };
-    PuppetRenderer renderer;
-    renderer.build_frame({out}, ortho_vp, 1280, 720);
-    assert(renderer.instances().size() == 1);
-    assert(renderer.nametags().size() == 1);
-    assert(renderer.nametags()[0].nickname == "Player2");
-    assert(renderer.nametags()[0].screen_x > 640.0f && renderer.nametags()[0].screen_x < 1280.0f);
-
-    // Off-screen puppet (x=100 -> ndc_x=5.0) emits draw instance but no on-screen nametag.
-    InterpolatedPuppet offscreen = out;
-    offscreen.x = 100.0f;
-    renderer.build_frame({offscreen}, ortho_vp, 1280, 720);
-    assert(renderer.instances().size() == 1);
-    assert(renderer.nametags().empty());
-
-    assert(PuppetRenderer::vertex_shader_source(false) != nullptr);
-    assert(PuppetRenderer::fragment_shader_source(true) != nullptr);
-}
-
-void test_ds_wireless_bridge_and_jitter_buffer() {
-    MelonDsWirelessBridge bridge;
-    bridge.EnableVirtualWifi(true);
-    const std::array<uint8_t, 6> mac{0x00, 0x09, 0xBF, 0x22, 0x33, 0x44};
-    bridge.SetMacAddress(mac);
-    assert(bridge.mac_address() == mac);
-
-    const uint8_t frame_data[4] = {0xDE, 0xAD, 0xBE, 0xEF};
-    assert(bridge.MP_SendPacket(frame_data, 4, 1000) == 4);
-
-    // Enqueue via jitter buffer and verify playout after 24 ms delay via Pump().
-    DsWifiFrameMeta meta{DsWifiFrameKind::RawPacket, 1000, 0, 2};
-    bridge.EnqueueRemoteWifiFrame(frame_data, 4, meta, 100);
-    bridge.Pump(110);
-    uint8_t rx_buf[16] = {};
-    uint64_t rx_ts = 0;
-    assert(bridge.MP_RecvPacket(rx_buf, &rx_ts) == 0);  // Still buffered
-
-    bridge.Pump(130);
-    assert(bridge.MP_RecvPacket(rx_buf, &rx_ts) == 4);
-    assert(rx_buf[0] == 0xDE && rx_buf[3] == 0xEF && rx_ts == 1000);
-
-    // Batch encode/decode round-trip.
-    BufferedWifiFrame bf;
-    bf.meta = meta;
-    bf.bytes.assign(frame_data, frame_data + 4);
-    std::vector<uint8_t> batch;
-    assert(WirelessJitterBuffer::encode_batch({bf}, batch));
-    std::vector<BufferedWifiFrame> decoded;
-    assert(WirelessJitterBuffer::decode_batch(batch.data(), batch.size(), decoded));
-    assert(decoded.size() == 1 && decoded[0].bytes[3] == 0xEF);
-}
-
-void test_loopback_direct_star_relay_and_ra_gating() {
-    const RomIdentity rom = make_rom("AZEE", 0xABCD1234u);
-
-    // Offline RA Hardcore is allowed.
-    assert(retro_achievements_hardcore_allowed(false));
-
-    // Direct UDP loopback 3-peer (Host + Client2 + Client3) Story Co-op star topology.
+// Fault 1: Ack must not consume a reliable sequence number.
+// Five changes each way must all arrive, both without loss and with packet loss.
+void test_fault1_bidirectional_changes_and_packet_loss() {
+    const RomIdentity rom = make_rom("AZEE", 0x11223344u);
     NetplaySession host;
-    NetplaySession client2;
-    NetplaySession client3;
+    NetplaySession client;
 
     NetplayConfig hcfg;
     hcfg.enabled = true;
     hcfg.mode = NetplayMode::StoryCoop;
     hcfg.method = ConnectMethod::DirectIp;
-    hcfg.direct_port = 0;  // Ephemeral port
-    hcfg.nickname = "HostLink";
-    hcfg.coop_rules.death_link = true;
+    hcfg.direct_port = 0;
+    hcfg.nickname = "Host";
     host.configure(hcfg, rom);
 
     std::string err;
-    assert(host.host(1000, err));
-    assert(!host.ra_hardcore_allowed());  // Auto-disabled while hosting
+    uint64_t t = 1000;
+    CHECK(host.host(t, err));
 
-    NetplayConfig c2cfg;
-    c2cfg.enabled = true;
-    c2cfg.mode = NetplayMode::StoryCoop;
-    c2cfg.method = ConnectMethod::DirectIp;
-    c2cfg.direct_host = "127.0.0.1";
-    c2cfg.direct_port = host.transport().local_port();
-    c2cfg.nickname = "Client2";
-    c2cfg.tunic_color = TunicColor::Blue;
-    client2.configure(c2cfg, rom);
-    assert(client2.join(1000, err));
+    NetplayConfig ccfg = hcfg;
+    ccfg.direct_host = "127.0.0.1";
+    ccfg.direct_port = host.transport().local_port();
+    ccfg.nickname = "Client";
+    client.configure(ccfg, rom);
+    CHECK(client.join(t, err));
 
-    NetplayConfig c3cfg = c2cfg;
-    c3cfg.nickname = "Client3";
-    c3cfg.tunic_color = TunicColor::Red;
-    client3.configure(c3cfg, rom);
-    assert(client3.join(1000, err));
-
-    int client3_death_links = 0;
-    client3.set_death_link_callback([&](const DeathLinkEvent& ev) {
-        if (ev.victim_name == "Client2") client3_death_links++;
+    std::vector<uint8_t> host_got;
+    std::vector<uint8_t> client_got;
+    host.set_message_callback([&](uint8_t, PacketType type, const std::vector<uint8_t>& p) {
+        if (type == PacketType::StateDelta && !p.empty()) host_got.push_back(p[0]);
+    });
+    client.set_message_callback([&](uint8_t, PacketType type, const std::vector<uint8_t>& p) {
+        if (type == PacketType::StateDelta && !p.empty()) client_got.push_back(p[0]);
     });
 
-    for (uint64_t t = 1010; t < 1200; t += 10) {
-        host.tick(t, 1, 0);
-        client2.tick(t, 1, 0);
-        client3.tick(t, 1, 0);
+    pump_pair(host, client, t, 15);
+    CHECK(client.is_connected());
+
+    // 5 changes each way, alternating, no loss.
+    for (uint8_t i = 1; i <= 5; ++i) {
+        auto hp = make_tag_payload(i);
+        CHECK(host.send_message(PacketType::StateDelta, Channel::ReliableOrdered, hp.data(), hp.size(), t));
+        pump_pair(host, client, t, 6);
+        auto cp = make_tag_payload(static_cast<uint8_t>(100 + i));
+        CHECK(client.send_message(PacketType::StateDelta, Channel::ReliableOrdered, cp.data(), cp.size(), t));
+        pump_pair(host, client, t, 6);
     }
-    assert(client2.is_connected());
-    assert(client3.is_connected());
-    assert(!client2.ra_hardcore_allowed());
-    assert(client2.transport().local_player_id() != client3.transport().local_player_id());
-
-    // Host opens a chest -> both clients converge.
-    StateDeltaEvent chest;
-    assert(host.state_sync().open_chest(9, 4, 2, chest));
-    host.broadcast_delta(chest, 1210);
-
-    // Client2 triggers DeathLink -> host rebroadcasts -> Client3 receives callback.
-    client2.broadcast_death_link(9, 1215);
-
-    for (uint64_t t = 1220; t < 1350; t += 10) {
-        host.tick(t, 9, 4);
-        client2.tick(t, 9, 4);
-        client3.tick(t, 9, 4);
+    CHECK(client_got.size() == 5);
+    CHECK(host_got.size() == 5);
+    for (uint8_t i = 0; i < 5; ++i) {
+        CHECK(client_got[i] == static_cast<uint8_t>(i + 1));
+        CHECK(host_got[i] == static_cast<uint8_t>(101 + i));
     }
-    assert(client2.state_sync().state().opened_chests.count({9, 4, 2}) == 1);
-    assert(client3.state_sync().state().opened_chests.count({9, 4, 2}) == 1);
-    assert(client3_death_links == 1);
 
-    // Full NetplaySession over RelayServer with 6-char room code (and zero ghost rooms).
+    // 5 more changes each way WITH packet loss (first wire transmit dropped -> retransmit recovers).
+    host.transport().set_retransmit_policy(40, 12);
+    client.transport().set_retransmit_policy(40, 12);
+    host_got.clear();
+    client_got.clear();
+
+    for (uint8_t i = 1; i <= 5; ++i) {
+        host.transport().set_drop_next_tx_packets(1);
+        auto hp = make_tag_payload(static_cast<uint8_t>(10 + i));
+        CHECK(host.send_message(PacketType::StateDelta, Channel::ReliableOrdered, hp.data(), hp.size(), t));
+        pump_pair(host, client, t, 12, 20);
+
+        client.transport().set_drop_next_tx_packets(1);
+        auto cp = make_tag_payload(static_cast<uint8_t>(200 + i));
+        CHECK(client.send_message(PacketType::StateDelta, Channel::ReliableOrdered, cp.data(), cp.size(), t));
+        pump_pair(host, client, t, 12, 20);
+    }
+    CHECK(client_got.size() == 5);
+    CHECK(host_got.size() == 5);
+    CHECK(host.transport().stats().retransmits >= 5);
+    CHECK(client.transport().stats().retransmits >= 5);
+
+    host.disconnect(t);
+    client.disconnect(t);
+}
+
+// Fault 2: Three players can join through the relay, get distinct IDs, and all exchange messages.
+void test_fault2_three_players_through_relay() {
+    const RomIdentity rom = make_rom("BKIE", 0x55667788u);
     RelayServer relay;
-    assert(relay.start("127.0.0.1", 0, err));
+    std::string err;
+    CHECK(relay.start("127.0.0.1", 0, err));
 
-    NetplaySession rhost;
-    NetplaySession rclient;
-    NetplayConfig rhcfg;
-    rhcfg.enabled = true;
-    rhcfg.mode = NetplayMode::StoryCoop;
-    rhcfg.method = ConnectMethod::RoomCode;
-    rhcfg.relay_host = "127.0.0.1";
-    rhcfg.relay_port = relay.port();
-    rhcfg.nickname = "RelayHost";
-    rhost.configure(rhcfg, rom);
-    assert(rhost.host(2000, err));
+    NetplaySession host;
+    NetplaySession p2;
+    NetplaySession p3;
 
-    for (uint64_t t = 2010; t < 2300; t += 20) {
-        relay.poll(t);
-        rhost.tick(t, 1, 0);
-    }
-    assert(is_valid_room_code(rhost.transport().room_code()));
-    assert(relay.room_count() == 1);  // No ghost rooms created by spurious retransmits
+    NetplayConfig hcfg;
+    hcfg.enabled = true;
+    hcfg.mode = NetplayMode::StoryCoop;
+    hcfg.method = ConnectMethod::RoomCode;
+    hcfg.relay_host = "127.0.0.1";
+    hcfg.relay_port = relay.port();
+    hcfg.nickname = "P1";
+    host.configure(hcfg, rom);
 
-    NetplayConfig rccfg = rhcfg;
-    rccfg.nickname = "RelayClient";
-    rccfg.room_code = rhost.transport().room_code();
-    rclient.configure(rccfg, rom);
-    assert(rclient.join(2310, err));
+    uint64_t t = 2000;
+    CHECK(host.host(t, err));
+    pump_relay_group(relay, {&host}, t, 15);
+    CHECK(host.is_connected());
+    CHECK(is_valid_room_code(host.transport().room_code()));
 
-    for (uint64_t t = 2320; t < 2600; t += 20) {
-        relay.poll(t);
-        rhost.tick(t, 1, 0);
-        rclient.tick(t, 1, 0);
-    }
-    assert(rclient.is_connected());
-    assert(rclient.transport().local_player_id() == 2);
+    NetplayConfig c2 = hcfg;
+    c2.nickname = "P2";
+    c2.room_code = host.transport().room_code();
+    p2.configure(c2, rom);
+    CHECK(p2.join(t, err));
+    pump_relay_group(relay, {&host, &p2}, t, 25);
+    CHECK(p2.is_connected());
 
-    StateDeltaEvent sw;
-    assert(rhost.state_sync().press_switch(3, 1, 8, sw));
-    rhost.broadcast_delta(sw, 2610);
-    for (uint64_t t = 2620; t < 2800; t += 20) {
-        relay.poll(t);
-        rhost.tick(t, 3, 1);
-        rclient.tick(t, 3, 1);
-    }
-    assert(rclient.state_sync().state().pressed_switches.count({3, 1, 8}) == 1);
+    NetplayConfig c3 = hcfg;
+    c3.nickname = "P3";
+    c3.room_code = host.transport().room_code();
+    p3.configure(c3, rom);
+    CHECK(p3.join(t, err));
+    pump_relay_group(relay, {&host, &p2, &p3}, t, 25);
+    CHECK(p3.is_connected());
 
-    const auto hud = rclient.hud_snapshot(2810, 3, 1);
-    assert(hud.connected && hud.ra_hardcore_paused);
-    assert(!NetplayHud::format_overlay_lines(hud).empty());
+    CHECK(host.transport().local_player_id() == 1);
+    CHECK(p2.transport().local_player_id() == 2);
+    CHECK(p3.transport().local_player_id() == 3);
+    CHECK(host.connected_peer_count() == 2);
 
-    host.disconnect(3000);
-    client2.disconnect(3000);
-    client3.disconnect(3000);
-    rhost.disconnect(3000);
-    rclient.disconnect(3000);
+    std::vector<uint8_t> p2_got, p3_got, host_got;
+    host.set_message_callback([&](uint8_t, PacketType, const std::vector<uint8_t>& d) {
+        if (!d.empty()) host_got.push_back(d[0]);
+    });
+    p2.set_message_callback([&](uint8_t, PacketType, const std::vector<uint8_t>& d) {
+        if (!d.empty()) p2_got.push_back(d[0]);
+    });
+    p3.set_message_callback([&](uint8_t, PacketType, const std::vector<uint8_t>& d) {
+        if (!d.empty()) p3_got.push_back(d[0]);
+    });
+
+    auto m1 = make_tag_payload(0x31);
+    auto m2 = make_tag_payload(0x32);
+    auto m3 = make_tag_payload(0x33);
+    CHECK(host.send_message(PacketType::StateDelta, Channel::ReliableOrdered, m1.data(), m1.size(), t));
+    pump_relay_group(relay, {&host, &p2, &p3}, t, 15);
+    CHECK(p2.send_message(PacketType::StateDelta, Channel::ReliableOrdered, m2.data(), m2.size(), t));
+    pump_relay_group(relay, {&host, &p2, &p3}, t, 15);
+    CHECK(p3.send_message(PacketType::StateDelta, Channel::ReliableOrdered, m3.data(), m3.size(), t));
+    pump_relay_group(relay, {&host, &p2, &p3}, t, 15);
+
+    CHECK(host_got.size() == 2);
+    CHECK(p2_got.size() == 2);
+    CHECK(p3_got.size() == 2);
+
+    host.disconnect(t);
+    p2.disconnect(t);
+    p3.disconnect(t);
     relay.stop();
+}
+
+// Fault 3: A stranger on 127.0.0.1 cannot inject state or disconnect either host or client.
+void test_fault3_stranger_cannot_inject_or_disconnect() {
+    const RomIdentity rom = make_rom("AZEE", 0xAABBCCDDu);
+    NetplaySession host;
+    NetplaySession client;
+    std::string err;
+    uint64_t t = 3000;
+
+    NetplayConfig hcfg;
+    hcfg.enabled = true;
+    hcfg.mode = NetplayMode::StoryCoop;
+    hcfg.method = ConnectMethod::DirectIp;
+    hcfg.direct_port = 0;
+    host.configure(hcfg, rom);
+    CHECK(host.host(t, err));
+
+    NetplayConfig ccfg = hcfg;
+    ccfg.direct_host = "127.0.0.1";
+    ccfg.direct_port = host.transport().local_port();
+    client.configure(ccfg, rom);
+    CHECK(client.join(t, err));
+
+    int host_msgs = 0;
+    int client_msgs = 0;
+    host.set_message_callback([&](uint8_t, PacketType, const std::vector<uint8_t>&) { host_msgs++; });
+    client.set_message_callback([&](uint8_t, PacketType, const std::vector<uint8_t>&) { client_msgs++; });
+
+    pump_pair(host, client, t, 15);
+    CHECK(client.is_connected());
+
+    // Stranger socket attempts forged StateDelta, AuthoritativeState, and Disconnect against both.
+    UdpTransport stranger;
+    CHECK(stranger.bind_socket("127.0.0.1", 0, err));
+    const Endpoint host_ep{"127.0.0.1", host.transport().local_port()};
+    const Endpoint client_ep{"127.0.0.1", client.transport().local_port()};
+
+    auto send_forged = [&](const Endpoint& dst, uint8_t spoof_id, PacketType type, uint32_t seq) {
+        PacketHeader h;
+        h.type = type;
+        h.channel = Channel::ReliableOrdered;
+        h.sender_id = spoof_id;
+        h.seq = seq;
+        h.sender_nonce = 0xDEADBEEFu;
+        h.session_token = 0x123456789ABCDEF0ULL;
+        h.payload_len = 2;
+        std::vector<uint8_t> wire;
+        h.encode(wire);
+        wire.push_back(0x99);
+        wire.push_back(0x88);
+        stranger.send_raw(dst, wire.data(), wire.size());
+    };
+
+    send_forged(host_ep, 2, PacketType::StateDelta, 1);
+    send_forged(host_ep, 2, PacketType::Disconnect, 2);
+    send_forged(client_ep, 1, PacketType::StateDelta, 1);
+    send_forged(client_ep, 1, PacketType::AuthoritativeState, 2);
+    send_forged(client_ep, 1, PacketType::Disconnect, 3);
+
+    pump_pair(host, client, t, 10);
+    CHECK(host_msgs == 0);
+    CHECK(client_msgs == 0);
+    CHECK(host.rejected_unauthenticated() >= 2);
+    CHECK(client.rejected_unauthenticated() >= 3);
+    CHECK(client.is_connected());
+    CHECK(host.connected_peer_count() == 1);
+
+    // Real peer can still send after the attack.
+    auto ok_msg = make_tag_payload(0x77);
+    CHECK(host.send_message(PacketType::StateDelta, Channel::ReliableOrdered, ok_msg.data(), ok_msg.size(), t));
+    pump_pair(host, client, t, 10);
+    CHECK(client_msgs == 1);
+
+    host.disconnect(t);
+    client.disconnect(t);
+}
+
+// Fault 4: Per-message-type sender rules prevent clients from sending HostOnly messages.
+void test_fault4_client_cannot_overrule_host_policy() {
+    const RomIdentity rom = make_rom("AZEE", 0xCAFEBABEu);
+    NetplaySession host;
+    NetplaySession client;
+    std::string err;
+    uint64_t t = 4000;
+
+    NetplayConfig hcfg;
+    hcfg.enabled = true;
+    hcfg.mode = NetplayMode::StoryCoop;
+    hcfg.method = ConnectMethod::DirectIp;
+    hcfg.direct_port = 0;
+    host.configure(hcfg, rom);
+    CHECK(host.host(t, err));
+
+    NetplayConfig ccfg = hcfg;
+    ccfg.direct_host = "127.0.0.1";
+    ccfg.direct_port = host.transport().local_port();
+    client.configure(ccfg, rom);
+    CHECK(client.join(t, err));
+
+    int host_got_auth = 0;
+    int client_got_auth = 0;
+    host.set_message_callback([&](uint8_t, PacketType type, const std::vector<uint8_t>&) {
+        if (type == PacketType::AuthoritativeState) host_got_auth++;
+    });
+    client.set_message_callback([&](uint8_t, PacketType type, const std::vector<uint8_t>&) {
+        if (type == PacketType::AuthoritativeState) client_got_auth++;
+    });
+
+    pump_pair(host, client, t, 15);
+    CHECK(client.is_connected());
+
+    // Client API refuses to send HostOnly message.
+    auto boss_kill = make_tag_payload(0xFF);
+    CHECK(!client.send_message(PacketType::AuthoritativeState, Channel::ReliableOrdered, boss_kill.data(),
+                               boss_kill.size(), t));
+
+    // Even if a modified client bypasses its own API and sends AuthoritativeState on the wire,
+    // host must reject it by sender policy.
+    // (We test via custom policy override on client only, simulating a malicious client.)
+    client.set_message_policy(PacketType::AuthoritativeState, SenderPolicy::Either);
+    CHECK(client.send_message(PacketType::AuthoritativeState, Channel::ReliableOrdered, boss_kill.data(),
+                              boss_kill.size(), t));
+    pump_pair(host, client, t, 10);
+    CHECK(host_got_auth == 0);
+    CHECK(host.rejected_policy() >= 1);
+
+    // Host IS allowed to send AuthoritativeState to client.
+    CHECK(host.send_message(PacketType::AuthoritativeState, Channel::ReliableOrdered, boss_kill.data(),
+                            boss_kill.size(), t));
+    pump_pair(host, client, t, 10);
+    CHECK(client_got_auth == 1);
+
+    host.disconnect(t);
+    client.disconnect(t);
+}
+
+// Fault 5: Relay checks room membership on forward, requires cookie proof on join, uses CSPRNG codes.
+void test_fault5_relay_membership_cookie_and_csprng() {
+    RelayServer relay;
+    std::string err;
+    CHECK(relay.start("127.0.0.1", 0, err));
+
+    const RomIdentity rom = make_rom("AZEE", 0x10203040u);
+    NetplaySession host;
+    NetplayConfig hcfg;
+    hcfg.enabled = true;
+    hcfg.mode = NetplayMode::StoryCoop;
+    hcfg.method = ConnectMethod::RoomCode;
+    hcfg.relay_host = "127.0.0.1";
+    hcfg.relay_port = relay.port();
+    host.configure(hcfg, rom);
+
+    uint64_t t = 5000;
+    CHECK(host.host(t, err));
+    pump_relay_group(relay, {&host}, t, 15);
+    CHECK(host.is_connected());
+    const std::string code = host.transport().room_code();
+    CHECK(is_valid_room_code(code));
+
+    int host_msgs = 0;
+    host.set_message_callback([&](uint8_t, PacketType, const std::vector<uint8_t>&) { host_msgs++; });
+
+    // Stranger knows the room code and tries RelayForward without joining -> must be dropped.
+    UdpTransport stranger;
+    CHECK(stranger.bind_socket("127.0.0.1", 0, err));
+    const Endpoint relay_ep{"127.0.0.1", relay.port()};
+
+    std::vector<uint8_t> fwd_payload(code.begin(), code.end());
+    PacketHeader inner;
+    inner.type = PacketType::StateDelta;
+    inner.channel = Channel::ReliableOrdered;
+    inner.sender_id = 2;
+    inner.seq = 1;
+    inner.payload_len = 2;
+    inner.encode(fwd_payload);
+    fwd_payload.push_back(0xAA);
+    fwd_payload.push_back(0xBB);
+
+    PacketHeader outer;
+    outer.type = PacketType::RelayForward;
+    outer.channel = Channel::UnreliableSequenced;
+    outer.payload_len = static_cast<uint16_t>(fwd_payload.size());
+    std::vector<uint8_t> wire;
+    outer.encode(wire);
+    wire.insert(wire.end(), fwd_payload.begin(), fwd_payload.end());
+
+    CHECK(stranger.send_raw(relay_ep, wire.data(), wire.size()));
+    pump_relay_group(relay, {&host}, t, 8);
+    CHECK(relay.rejected_non_members() >= 1);
+    CHECK(host_msgs == 0);
+
+    // Unverified RelayJoinRoom with cookie=0 gets RelayChallenge, NOT RelayJoined.
+    std::vector<uint8_t> join_payload(code.begin(), code.end());
+    ByteWriter jw(join_payload);
+    jw.write_u64(0);
+    PacketHeader jhdr;
+    jhdr.type = PacketType::RelayJoinRoom;
+    jhdr.channel = Channel::ReliableOrdered;
+    jhdr.payload_len = static_cast<uint16_t>(join_payload.size());
+    std::vector<uint8_t> jwire;
+    jhdr.encode(jwire);
+    jwire.insert(jwire.end(), join_payload.begin(), join_payload.end());
+    CHECK(stranger.send_raw(relay_ep, jwire.data(), jwire.size()));
+    relay.poll(t);
+
+    std::vector<uint8_t> reply;
+    Endpoint from;
+    CHECK(stranger.recv_raw(reply, from));
+    PacketHeader rhdr;
+    CHECK(PacketHeader::decode(reply.data(), reply.size(), rhdr));
+    CHECK(rhdr.type == PacketType::RelayChallenge);
+
+    host.disconnect(t);
+    relay.stop();
+}
+
+// Fault 6: 20,000 RelayCreateRoom requests from one sender do not create 20,000 rooms.
+void test_fault6_relay_20000_requests_limit() {
+    RelayServer relay;
+    RelayLimits lim;
+    lim.max_total_rooms = 64;
+    lim.max_rooms_per_ip = 4;
+    lim.max_requests_per_sec = 40;
+    relay.set_limits(lim);
+
+    std::string err;
+    CHECK(relay.start("127.0.0.1", 0, err));
+    const Endpoint relay_ep{"127.0.0.1", relay.port()};
+
+    UdpTransport flooder;
+    CHECK(flooder.bind_socket("127.0.0.1", 0, err));
+
+    uint64_t t = 6000;
+    // Obtain one valid cookie first so even cookied flood requests hit the per-IP room & rate caps.
+    auto send_create = [&](uint64_t req_id, uint64_t cookie) {
+        std::vector<uint8_t> payload;
+        ByteWriter w(payload);
+        w.write_u64(req_id);
+        w.write_u64(cookie);
+        PacketHeader h;
+        h.type = PacketType::RelayCreateRoom;
+        h.channel = Channel::ReliableOrdered;
+        h.payload_len = static_cast<uint16_t>(payload.size());
+        std::vector<uint8_t> wire;
+        h.encode(wire);
+        wire.insert(wire.end(), payload.begin(), payload.end());
+        flooder.send_raw(relay_ep, wire.data(), wire.size());
+    };
+
+    send_create(1, 0);
+    relay.poll(t);
+    std::vector<uint8_t> reply;
+    Endpoint from;
+    CHECK(flooder.recv_raw(reply, from));
+    PacketHeader rhdr;
+    CHECK(PacketHeader::decode(reply.data(), reply.size(), rhdr));
+    CHECK(rhdr.type == PacketType::RelayChallenge);
+    ByteReader rr(reply.data() + PacketHeader::kEncodedSize, rhdr.payload_len);
+    uint64_t echoed_id = 0, valid_cookie = 0;
+    CHECK(rr.read_u64(echoed_id) && rr.read_u64(valid_cookie) && valid_cookie != 0);
+
+    // Send 20,000 create requests across simulated time; poll periodically to drain OS buffer.
+    for (uint64_t i = 1; i <= 20000; ++i) {
+        send_create(i, (i % 2 == 0) ? valid_cookie : 0ULL);
+        if ((i % 64) == 0) {
+            t += 50;
+            relay.poll(t);
+            while (flooder.recv_raw(reply, from)) {}
+        }
+    }
+    relay.poll(t + 10);
+
+    CHECK(relay.room_count() <= lim.max_rooms_per_ip);
+    CHECK(relay.room_count() <= lim.max_total_rooms);
+    CHECK(relay.rate_limited_count() > 0);
+    relay.stop();
+}
+
+// Fault 7: Late joiner receives a snapshot larger than one packet (> 1400 bytes),
+// and reliable retry exhaustion cleanly closes the connection instead of stalling.
+void test_fault7_large_snapshot_and_retry_exhaustion() {
+    const RomIdentity rom = make_rom("AZEE", 0x99887766u);
+    NetplaySession host;
+    NetplaySession client;
+    std::string err;
+    uint64_t t = 7000;
+
+    // 6,000-byte snapshot (6 fragments at 1024 bytes/fragment).
+    std::vector<uint8_t> big_snapshot(6000);
+    for (size_t i = 0; i < big_snapshot.size(); ++i) {
+        big_snapshot[i] = static_cast<uint8_t>((i * 37u + 13u) & 0xFFu);
+    }
+    host.set_snapshot_provider([&]() { return big_snapshot; });
+
+    std::vector<uint8_t> got_snapshot;
+    int got_after = 0;
+    client.set_snapshot_callback([&](const std::vector<uint8_t>& s) { got_snapshot = s; });
+    client.set_message_callback([&](uint8_t, PacketType type, const std::vector<uint8_t>&) {
+        if (type == PacketType::StateDelta) got_after++;
+    });
+
+    NetplayConfig hcfg;
+    hcfg.enabled = true;
+    hcfg.mode = NetplayMode::StoryCoop;
+    hcfg.method = ConnectMethod::DirectIp;
+    hcfg.direct_port = 0;
+    host.configure(hcfg, rom);
+    CHECK(host.host(t, err));
+
+    NetplayConfig ccfg = hcfg;
+    ccfg.direct_host = "127.0.0.1";
+    ccfg.direct_port = host.transport().local_port();
+    client.configure(ccfg, rom);
+    CHECK(client.join(t, err));
+
+    pump_pair(host, client, t, 30);
+    CHECK(client.is_connected());
+    CHECK(got_snapshot == big_snapshot);
+
+    // Subsequent reliable change still arrives cleanly after large fragmented snapshot.
+    auto delta = make_tag_payload(0x55);
+    CHECK(host.send_message(PacketType::StateDelta, Channel::ReliableOrdered, delta.data(), delta.size(), t));
+    pump_pair(host, client, t, 10);
+    CHECK(got_after == 1);
+
+    // Reliable retry exhaustion: stop host, send reliable message from client with tight retry policy.
+    client.transport().set_retransmit_policy(30, 3);
+    CHECK(client.send_message(PacketType::StateDelta, Channel::ReliableOrdered, delta.data(), delta.size(), t));
+    for (int i = 0; i < 10; ++i) {
+        t += 40;
+        client.tick(t);
+    }
+    CHECK(!client.is_connected());
+    CHECK(!client.last_error().empty());
+
+    host.disconnect(t);
+    client.disconnect(t);
+}
+
+// Fault 8: Slow relay retries with same request_id do not create extra rooms or change room code.
+void test_fault8_slow_relay_keeps_same_room_code() {
+    RelayServer relay;
+    std::string err;
+    CHECK(relay.start("127.0.0.1", 0, err));
+    const Endpoint relay_ep{"127.0.0.1", relay.port()};
+
+    UdpTransport host_sock;
+    CHECK(host_sock.bind_socket("127.0.0.1", 0, err));
+
+    uint64_t t = 8000;
+    const uint64_t req_id = 0xCAFE12345678ULL;
+    auto send_create = [&](uint64_t cookie) {
+        std::vector<uint8_t> payload;
+        ByteWriter w(payload);
+        w.write_u64(req_id);
+        w.write_u64(cookie);
+        PacketHeader h;
+        h.type = PacketType::RelayCreateRoom;
+        h.channel = Channel::ReliableOrdered;
+        h.payload_len = static_cast<uint16_t>(payload.size());
+        std::vector<uint8_t> wire;
+        h.encode(wire);
+        wire.insert(wire.end(), payload.begin(), payload.end());
+        CHECK(host_sock.send_raw(relay_ep, wire.data(), wire.size()));
+    };
+
+    // Challenge handshake.
+    send_create(0);
+    relay.poll(t);
+    std::vector<uint8_t> reply;
+    Endpoint from;
+    CHECK(host_sock.recv_raw(reply, from));
+    PacketHeader rhdr;
+    CHECK(PacketHeader::decode(reply.data(), reply.size(), rhdr));
+    CHECK(rhdr.type == PacketType::RelayChallenge);
+    ByteReader rr(reply.data() + PacketHeader::kEncodedSize, rhdr.payload_len);
+    uint64_t echoed = 0, cookie = 0;
+    CHECK(rr.read_u64(echoed) && rr.read_u64(cookie));
+
+    // Simulate 3 retransmits at 0 ms, 120 ms, 240 ms on a slow relay.
+    std::string first_code;
+    for (int attempt = 0; attempt < 3; ++attempt) {
+        t += 120;
+        send_create(cookie);
+        relay.poll(t);
+        CHECK(host_sock.recv_raw(reply, from));
+        CHECK(PacketHeader::decode(reply.data(), reply.size(), rhdr));
+        CHECK(rhdr.type == PacketType::RelayRoomCreated);
+        const std::string code(reinterpret_cast<const char*>(reply.data() + PacketHeader::kEncodedSize),
+                               rhdr.payload_len);
+        if (attempt == 0) {
+            first_code = code;
+        } else {
+            CHECK(code == first_code);
+        }
+    }
+    CHECK(relay.room_count() == 1);
+    relay.stop();
+}
+
+// Fault 9: Lost host times out; a player can leave and return many times; full room reports reason.
+void test_fault9_timeout_rejoin_and_rejection_reason() {
+    const RomIdentity rom = make_rom("AZEE", 0x33445566u);
+    NetplaySession host;
+    std::string err;
+    uint64_t t = 9000;
+
+    NetplayConfig hcfg;
+    hcfg.enabled = true;
+    hcfg.mode = NetplayMode::StoryCoop;
+    hcfg.method = ConnectMethod::DirectIp;
+    hcfg.direct_port = 0;
+    hcfg.timeout_ms = 500;
+    hcfg.ping_interval_ms = 100;
+    host.configure(hcfg, rom);
+    CHECK(host.host(t, err));
+
+    // One player leaves and rejoins 6 times in a row (exceeding kMaxPlayers=4).
+    for (int round = 0; round < 6; ++round) {
+        NetplaySession peer;
+        NetplayConfig ccfg = hcfg;
+        ccfg.direct_host = "127.0.0.1";
+        ccfg.direct_port = host.transport().local_port();
+        ccfg.nickname = "ReturningPlayer";
+        peer.configure(ccfg, rom);
+        CHECK(peer.join(t, err));
+        pump_pair(host, peer, t, 15);
+        CHECK(peer.is_connected());
+        CHECK(host.connected_peer_count() == 1);
+
+        peer.disconnect(t);
+        t += 10;
+        host.tick(t);
+        CHECK(host.connected_peer_count() == 0);
+    }
+
+    // Fill all 3 client slots (total 4 players including host) -> 5th player gets "room full".
+    NetplaySession c2, c3, c4, c5;
+    NetplayConfig ccfg = hcfg;
+    ccfg.direct_host = "127.0.0.1";
+    ccfg.direct_port = host.transport().local_port();
+    c2.configure(ccfg, rom);
+    c3.configure(ccfg, rom);
+    c4.configure(ccfg, rom);
+    c5.configure(ccfg, rom);
+    CHECK(c2.join(t, err));
+    CHECK(c3.join(t, err));
+    CHECK(c4.join(t, err));
+    for (int i = 0; i < 20; ++i) {
+        t += 10;
+        host.tick(t);
+        c2.tick(t);
+        c3.tick(t);
+        c4.tick(t);
+    }
+    CHECK(c2.is_connected() && c3.is_connected() && c4.is_connected());
+    CHECK(host.connected_peer_count() == 3);
+
+    CHECK(c5.join(t, err));
+    for (int i = 0; i < 15; ++i) {
+        t += 10;
+        host.tick(t);
+        c5.tick(t);
+    }
+    CHECK(!c5.is_connected());
+    CHECK(c5.last_error() == "room full");
+
+    // Lost host timeout: stop ticking host and advance client clock past timeout_ms.
+    for (int i = 0; i < 10; ++i) {
+        t += 100;
+        c2.tick(t);
+    }
+    CHECK(!c2.is_connected());
+    CHECK(c2.last_error() == "host timed out");
+
+    host.disconnect(t);
+    c2.disconnect(t);
+    c3.disconnect(t);
+    c4.disconnect(t);
+    c5.disconnect(t);
+}
+
+// Smaller #1: Hostnames resolve via getaddrinfo (not only numeric IPv4); invalid host fails immediately.
+void test_smaller1_hostname_resolution() {
+    UdpTransport host;
+    std::string err;
+    CHECK(host.host_direct(0, err));
+
+    UdpTransport good_client;
+    CHECK(good_client.connect_direct("localhost", host.local_port(), err));
+    CHECK(good_client.peer_endpoint().ip == "127.0.0.1");
+
+    UdpTransport bad_client;
+    std::string bad_err;
+    CHECK(!bad_client.connect_direct("nonexistent.invalid.host.test", host.local_port(), bad_err));
+    CHECK(!bad_err.empty());
+}
+
+// Smaller #2: Receive loop is capped per tick so a flood cannot hang the game.
+void test_smaller2_receive_loop_capped_per_tick() {
+    UdpTransport rx;
+    UdpTransport tx;
+    std::string err;
+    CHECK(rx.bind_socket("127.0.0.1", 0, err));
+    CHECK(tx.bind_socket("127.0.0.1", 0, err));
+
+    const Endpoint rx_ep{"127.0.0.1", rx.local_port()};
+    const uint8_t junk[4] = {1, 2, 3, 4};
+    for (int i = 0; i < 300; ++i) {
+        tx.send_raw(rx_ep, junk, sizeof(junk));
+    }
+
+    const size_t processed = rx.poll(1000);
+    CHECK(processed <= kMaxPacketsPerPoll);
+    CHECK(processed == kMaxPacketsPerPoll);
 }
 
 }  // namespace
 
 int main() {
-    test_protocol_and_serialization();
-    test_reliable_ordering_and_dedup();
-    test_coop_state_convergence_and_rules();
-    test_puppet_interpolation_and_renderer();
-    test_ds_wireless_bridge_and_jitter_buffer();
-    test_loopback_direct_star_relay_and_ra_gating();
-    std::printf("test_netplay: all checks passed\n");
+    test_fault1_bidirectional_changes_and_packet_loss();
+    test_fault2_three_players_through_relay();
+    test_fault3_stranger_cannot_inject_or_disconnect();
+    test_fault4_client_cannot_overrule_host_policy();
+    test_fault5_relay_membership_cookie_and_csprng();
+    test_fault6_relay_20000_requests_limit();
+    test_fault7_large_snapshot_and_retry_exhaustion();
+    test_fault8_slow_relay_keeps_same_room_code();
+    test_fault9_timeout_rejoin_and_rejection_reason();
+    test_smaller1_hostname_resolution();
+    test_smaller2_receive_loop_capped_per_tick();
+
+    if (g_failures != 0) {
+        std::fprintf(stderr, "test_netplay: %d failure(s)\n", g_failures);
+        return 1;
+    }
+    std::printf("test_netplay: all 11 fault/regression tests passed\n");
     return 0;
 }

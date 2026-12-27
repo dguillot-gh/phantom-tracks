@@ -6,79 +6,109 @@
 #include <string>
 #include <vector>
 
-#include "ds_wireless/ds_wireless_bridge.hpp"
 #include "netplay_config.hpp"
-#include "netplay_hud.hpp"
-#include "story_coop/coop_puppet.hpp"
-#include "story_coop/coop_state_sync.hpp"
-#include "story_coop/puppet_renderer.hpp"
 #include "transport/udp_transport.hpp"
 
 namespace ntr::netplay {
 
-// High-level session controller combining UdpTransport, CoopStateSync (Track A),
-// CoopPuppetManager + PuppetRenderer (Track A), optional IDsWirelessBridge (Track C),
-// and RetroAchievements Hardcore gating.
+// Authenticated session layer over UdpTransport (direct IP:Port or room-code relay).
+// Enforces:
+// - Per-peer CSPRNG session tokens and instance nonces (strangers cannot inject or disconnect)
+// - Per-message-type sender rules (HostOnly / ClientOnly / Either)
+// - Large late-joiner state snapshots (> 1400 bytes via transport fragmentation)
+// - Keepalive pings, idle timeouts, slot reclamation on leave/timeout, and rejection reasons
 class NetplaySession {
 public:
-    using DeathLinkCallback = std::function<void(const DeathLinkEvent&)>;
+    using MessageCallback =
+        std::function<void(uint8_t sender_id, PacketType type, const std::vector<uint8_t>& payload)>;
+    using SnapshotProvider = std::function<std::vector<uint8_t>()>;
+    using SnapshotCallback = std::function<void(const std::vector<uint8_t>& snapshot)>;
 
     NetplaySession();
 
     void configure(const NetplayConfig& cfg, const RomIdentity& local_rom);
     const NetplayConfig& config() const { return config_; }
 
-    void attach_wireless_bridge(IDsWirelessBridge* bridge);
-    void set_death_link_callback(DeathLinkCallback cb) { on_death_link_ = std::move(cb); }
+    // Per-message-type sender authorization rules (Fault 4).
+    void set_message_policy(PacketType type, SenderPolicy policy);
+    SenderPolicy message_policy(PacketType type) const;
+    bool is_sender_allowed(PacketType type, bool sender_is_host) const;
+
+    void set_message_callback(MessageCallback cb) { on_message_ = std::move(cb); }
+    void set_snapshot_provider(SnapshotProvider fn) { snapshot_provider_ = std::move(fn); }
+    void set_snapshot_callback(SnapshotCallback cb) { on_snapshot_ = std::move(cb); }
 
     bool host(uint64_t now_ms, std::string& error);
     bool join(uint64_t now_ms, std::string& error);
     void disconnect(uint64_t now_ms);
 
-    // Per-frame tick driving transport polling, handshake, state sync, wireless pump, and puppet sampling.
-    void tick(uint64_t now_ms, uint32_t local_scene_id, uint16_t local_room_id);
+    // Per-frame tick driving transport polling, deferred relay Hello, keepalives, and timeouts.
+    void tick(uint64_t now_ms);
 
+    // True when hosting (and relay room is ready if using relay) or when client received Welcome(accepted).
     bool is_connected() const;
+    bool is_host() const { return is_host_; }
     bool is_rom_mismatch() const { return rom_mismatch_; }
-    bool ra_hardcore_allowed() const { return retro_achievements_hardcore_allowed(is_connected()); }
+    const std::string& last_error() const { return last_error_; }
+    size_t connected_peer_count() const { return peers_.size(); }
+    uint32_t rejected_unauthenticated() const { return rejected_unauthenticated_; }
+    uint32_t rejected_policy() const { return rejected_policy_; }
 
-    // Story Co-op helpers
-    CoopStateSync& state_sync() { return state_sync_; }
-    const CoopStateSync& state_sync() const { return state_sync_; }
-    CoopPuppetManager& puppets() { return puppets_; }
-    const CoopPuppetManager& puppets() const { return puppets_; }
-    PuppetRenderer& renderer() { return renderer_; }
     UdpTransport& transport() { return transport_; }
     const UdpTransport& transport() const { return transport_; }
 
-    void broadcast_delta(const StateDeltaEvent& delta, uint64_t now_ms);
-    void broadcast_local_transform(const PlayerTransformPacket& pkt, uint64_t now_ms);
-    void broadcast_death_link(uint32_t scene_id, uint64_t now_ms);
-
-    NetplayHudSnapshot hud_snapshot(uint64_t now_ms, uint32_t local_scene_id, uint16_t local_room_id) const;
+    // Send an authenticated message to all connected peers (host) or to the host (client).
+    // Respects SenderPolicy for the local role.
+    bool send_message(PacketType type, Channel channel, const uint8_t* payload, size_t len, uint64_t now_ms);
 
 private:
+    struct PeerRecord {
+        PlayerInfo info;
+        Endpoint endpoint;
+        uint32_t nonce = 0;
+        uint64_t token = 0;
+        uint64_t last_recv_ms = 0;
+        uint64_t last_ping_ms = 0;
+    };
+
+    uint8_t allocate_player_id() const;
+    void remove_peer(uint8_t player_id);
     void send_hello(uint64_t now_ms);
-    void send_to_peers(PacketType type, Channel channel, const uint8_t* payload, size_t len, uint64_t now_ms,
-                       uint8_t exclude_player_id = 0);
+    void send_to_peer(const PeerRecord& peer, PacketType type, Channel channel, const uint8_t* payload, size_t len,
+                      uint64_t now_ms);
+    void broadcast_from_host(PacketType type, Channel channel, const uint8_t* payload, size_t len, uint64_t now_ms,
+                             uint8_t exclude_player_id = 0);
     void on_packet(const ReceivedPacket& pkt);
+    void on_peer_failed(const Endpoint& ep, uint32_t target_nonce);
 
     NetplayConfig config_;
     RomIdentity local_rom_;
     UdpTransport transport_;
-    CoopStateSync state_sync_;
-    CoopPuppetManager puppets_;
-    PuppetRenderer renderer_;
-    IDsWirelessBridge* wireless_bridge_ = nullptr;
-    DeathLinkCallback on_death_link_;
+
+    std::map<PacketType, SenderPolicy> policies_;
+    MessageCallback on_message_;
+    SnapshotProvider snapshot_provider_;
+    SnapshotCallback on_snapshot_;
 
     uint64_t last_now_ms_ = 0;
-    uint32_t local_transform_seq_ = 1;
     bool rom_mismatch_ = false;
     bool is_host_ = false;
     bool hello_pending_ = false;
-    std::vector<PlayerInfo> players_;
-    std::map<uint8_t, Endpoint> peer_endpoints_;  // Direct-IP host peer routing table
+    bool client_authenticated_ = false;
+    std::string last_error_;
+
+    // Client-side host identity
+    Endpoint host_endpoint_;
+    uint32_t host_nonce_ = 0;
+    uint64_t local_token_ = 0;
+    uint64_t last_host_recv_ms_ = 0;
+    uint64_t last_host_ping_ms_ = 0;
+
+    // Host-side connected clients keyed by assigned player_id (2..kMaxPlayers)
+    std::map<uint8_t, PeerRecord> peers_;
+
+    uint32_t rejected_unauthenticated_ = 0;
+    uint32_t rejected_policy_ = 0;
 };
 
 }  // namespace ntr::netplay
