@@ -355,7 +355,10 @@ ntr::remaster::boss_rush::BossFrameTelemetry PhBossStateAdapter::sample_telemetr
     };
 
     bool defeated = false;
-    if (const auto* spec = find_boss_defeat_spec(boss.boss_id)) {
+    const auto* spec = find_boss_defeat_spec(boss.boss_id);
+    const bool has_flag = spec && ((spec->adv_byte >= 0 && spec->adv_mask != 0) ||
+                                   (spec->item_word >= 0 && spec->item_bit >= 0));
+    if (has_flag) {
         if (spec->adv_byte >= 0 && spec->adv_mask != 0) {
             defeated = defeated || adv_rose(spec->adv_byte, spec->adv_mask);
         }

@@ -454,6 +454,18 @@ bool BossRushHost::warp_to_current_boss_locked(bool is_first_boss) {
     if (hooks_.clear_defeated_flag) {
         hooks_.clear_defeated_flag(boss.boss_id);
     }
+    // If the game has already moved Link to the next boss's stage (e.g. Bellum 1 -> 2 -> 3),
+    // do not issue or wait for another warp.
+    const auto pre_tel = state_ref_.sample_telemetry(boss);
+    if (!is_first_boss && pre_tel.in_boss_arena && !pre_tel.is_loading_or_fading) {
+        sandbox_.cancel_warp();
+        if (hooks_.on_arena_arrive) hooks_.on_arena_arrive();
+        last_player_qh_ = std::max(0, pre_tel.player_quarter_hearts);
+        fight_arrival_frames_ = 0;
+        phase_ = RunPhase::WarpingToBoss;
+        emit_log_locked("already in arena for " + boss.name + " (" + boss.warp_request.scene + ")");
+        return true;
+    }
     if (!sandbox_.warp_to(boss.warp_request)) {
         emit_log_locked("warp failed: " + sandbox_.last_error());
         begin_leave_locked("WARP FAILED");
