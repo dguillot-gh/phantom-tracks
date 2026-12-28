@@ -6,8 +6,20 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <atomic>
+#include <chrono>
 #include <ctime>
 #include <sstream>
+#include <thread>
+#if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
 
 namespace ntr::remaster::boss_rush {
 
@@ -266,7 +278,9 @@ bool write_file_atomic(const std::filesystem::path& path, const std::string& con
         std::error_code ec;
         std::filesystem::create_directories(path.parent_path(), ec);
     }
-    const std::filesystem::path tmp = path.string() + ".tmp";
+    static std::atomic<uint64_t> tmp_seq{0};
+    const uint64_t seq = tmp_seq.fetch_add(1, std::memory_order_relaxed);
+    const std::filesystem::path tmp = path.string() + ".tmp." + std::to_string(seq);
     {
         std::ofstream f(tmp, std::ios::trunc | std::ios::binary);
         if (!f) {
@@ -277,21 +291,38 @@ bool write_file_atomic(const std::filesystem::path& path, const std::string& con
         f.flush();
         if (!f.good()) {
             error_out = "failed to write temp file: " + tmp.string();
+            std::error_code rm_ec;
+            std::filesystem::remove(tmp, rm_ec);
             return false;
         }
     }
-    std::error_code ec;
-    std::filesystem::rename(tmp, path, ec);
-    if (ec) {
-        std::filesystem::remove(path, ec);
-        ec.clear();
+    // Never remove the old file before the new one is safely in place.
+    // On Windows another process (e.g. antivirus/indexer) may briefly hold the target; retry a few times.
+    constexpr int kMaxAttempts = 10;
+    constexpr auto kRetryWait = std::chrono::milliseconds(15);
+    std::string last_err;
+    for (int attempt = 0; attempt < kMaxAttempts; ++attempt) {
+#if defined(_WIN32)
+        if (MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING) != 0) {
+            return true;
+        }
+        last_err = "win32 error " + std::to_string(GetLastError());
+#else
+        std::error_code ec;
         std::filesystem::rename(tmp, path, ec);
-        if (ec) {
-            error_out = "failed to rename temp file to " + path.string() + ": " + ec.message();
-            return false;
+        if (!ec) {
+            return true;
+        }
+        last_err = ec.message();
+#endif
+        if (attempt + 1 < kMaxAttempts) {
+            std::this_thread::sleep_for(kRetryWait);
         }
     }
-    return true;
+    std::error_code rm_ec;
+    std::filesystem::remove(tmp, rm_ec);
+    error_out = "failed to rename temp file to " + path.string() + ": " + last_err;
+    return false;
 }
 
 }  // namespace

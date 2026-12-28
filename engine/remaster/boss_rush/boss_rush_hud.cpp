@@ -41,9 +41,12 @@ HudRect compute_hud_rect(float viewport_w, float viewport_h, bool dual_screen, H
     const float min_h = std::min(96.0f, max_h);
     const float h = std::clamp((dual_screen ? 128.0f : 148.0f) * scale, min_h, max_h);
 
-    // TopRight sits below the top-center bar and the in-game top-right item button safe zone.
+    // TopRight sits below the top-center bar and the in-game top-right item button safe zone
+    // (the DS top-right item button extends down to ~29% of screen height in 4:3 and 16:10 windows).
+    const float item_button_bottom = safe_vh * 0.31f;
     const float top_safe = (corner == HudCorner::TopRight)
-                               ? std::min(safe_vh - h - margin, std::max(margin, 74.0f * scale))
+                               ? std::min(safe_vh - h - margin,
+                                          std::max(margin, std::max(74.0f * scale, item_button_bottom)))
                                : margin;
 
     float x = margin;
