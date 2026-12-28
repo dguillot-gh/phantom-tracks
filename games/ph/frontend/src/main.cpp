@@ -100,6 +100,7 @@
 #include "stylus.hpp"
 #include "touch_turns.hpp"
 #include "perf_log.hpp"
+#include "sound_queue.hpp"
 #include "ph_fast_travel.hpp"
 #include "ph_stick.hpp"
 #include "fast_cores.hpp"
@@ -2913,11 +2914,7 @@ public:
 
     void on_audio(const int16_t* samples, size_t frames) override {
         if (!audio_ || unpaced_ || ntr::pad::unpaced.load() || s_.fast_forward.load() || s_.debug_speed.load() != 0) return;
-        // Keep at most ~100 ms queued: if the output falls behind (a hitch), drop rather than lag.
-        const int queued = SDL_GetAudioStreamQueued(audio_);
-        ntr::perf::audio(double(queued) * 1000.0 / (48000.0 * 4), queued > 48000 * 4 / 10);
-        if (queued > 48000 * 4 / 10) return;
-        SDL_PutAudioStreamData(audio_, samples, int(frames * 2 * sizeof(int16_t)));
+        ntr::sound_queue::put(audio_, samples, frames);
     }
 
     // The answers the game shows on the touch screen now (Yes first), and whether a message box is up.
