@@ -776,6 +776,11 @@ struct ScriptStep {
     double autosave = -1;  // autosave SECONDS
     bool camera = false;  // camera: the free camera's view set (cam_yaw degrees, cam_h -1..1)
     float cam_yaw = 0, cam_h = 0;
+    int wheel_mode = -1;  // wheelmode 0|1|2: Mouse wheel picks items (Off, On, Reversed)
+    bool wheel = false;   // wheel Y [flipped]: one mouse wheel event through WheelCycle
+    float wheel_y = 0;
+    bool wheel_flipped = false;
+    int item_key = -1;    // itemkey SLOT: one item key event (0..kMaxItemKeys-1)
 };
 
 // (a script's "press padup" and so on: a controller's own D-pad, 16 bits up from the DS's)
@@ -838,6 +843,18 @@ bool load_script(const fs::path& p, std::vector<ScriptStep>& out, std::string& e
             if (!(ss >> s.cam_yaw >> s.cam_h))
                 return error = p.string() + ":" + std::to_string(n) + ": camera needs degrees and a height", false;
             s.camera = true;
+        } else if (cmd == "wheelmode") {
+            if (!(ss >> s.wheel_mode) || s.wheel_mode < 0 || s.wheel_mode > 2)
+                return error = p.string() + ":" + std::to_string(n) + ": wheelmode needs 0, 1 or 2", false;
+        } else if (cmd == "wheel") {
+            if (!(ss >> s.wheel_y))
+                return error = p.string() + ":" + std::to_string(n) + ": wheel needs y", false;
+            int flip = 0;
+            if (ss >> flip) s.wheel_flipped = flip != 0;
+            s.wheel = true;
+        } else if (cmd == "itemkey") {
+            if (!(ss >> s.item_key) || s.item_key < 0 || s.item_key >= ntr::kMaxItemKeys)
+                return error = p.string() + ":" + std::to_string(n) + ": itemkey needs a slot", false;
         } else if (cmd == "stick") {
             ss >> arg;
             float* v = s.stick;
@@ -971,6 +988,7 @@ struct Shared {
     std::atomic<int> item_hold{0};  // the Item hold setting: 0 Hold, 1 Toggle (item_aim.hpp, ItemHold)
     std::atomic<bool> lock_on{false};     // LT locks on (Settings::lock_on, and LT is no DS button of the player's)
     std::atomic<bool> quick_cycle{true};  // D-pad quick-cycle (quick_wheel.hpp)
+    std::atomic<int> wheel_cycle{0};      // Mouse wheel item cycling mode (0 Off, 1 On, 2 Reversed)
     std::atomic<int> wheel_cycle_step{0};  // Mouse wheel item step (-1 / +1; drained every frame, no queue)
     std::atomic<int> item_equip_slot{-1};  // Direct item key slot (0..kItemSlots-1; drained every frame)
     // Widescreen as drawn: the extra pixels each side of the wide screen (0: none), and its layer (0 top, 1 bottom).
@@ -1231,6 +1249,13 @@ public:
                 if (st.lid) ntr::pulse_lid_close(int(std::min<uint64_t>(st.frames, 36000)));
                 if (st.load_slot) s_.state_load = st.load_slot;
                 if (st.camera) script_cam_ = true, ph::freecam::state().set_view(st.cam_yaw * 0.0174533f, st.cam_h);
+                if (st.wheel_mode >= 0) script_wheel_mode_ = st.wheel_mode, script_wheel_.reset();
+                if (st.wheel) {
+                    const int mode = script_wheel_mode_ >= 0 ? script_wheel_mode_ : s_.wheel_cycle.load();
+                    if (const int dir = script_wheel_.step(st.wheel_y, st.wheel_flipped, mode, false, false))
+                        s_.wheel_cycle_step.store(dir);
+                }
+                if (st.item_key >= 0) s_.item_equip_slot.store(st.item_key);
             }
             if (f >= st.frame && f < st.frame + st.frames) {
                 held |= st.buttons, held_buttons |= st.buttons;
@@ -4822,6 +4847,8 @@ private:
     ntr::TouchPoint rub_touch_;
     bool rub_prompt_ = false;
     bool script_cam_ = false;  // a script's camera step turned the free camera on (a test starts from the defaults)
+    ntr::WheelCycle script_wheel_;
+    int script_wheel_mode_ = -1;
     uint32_t rub_keys_ = 0;         // A and B as held last frame
     ph::boat::Boat boat_;           // the ship's controls (ph_boat.hpp)
     ph::sailing::Helm helm_;        // free sailing (ph_sailing.hpp)
@@ -7649,6 +7676,7 @@ int main(int argc, char** argv) {
         shared.aim_speed = settings.aim_speed;
         shared.item_hold = settings.item_hold;
         shared.quick_cycle = settings.quick_cycle;
+        shared.wheel_cycle = settings.wheel_cycle;
         shared.lock_on = settings.lock_on && pad_button_bit(settings.buttons, ntr::kPadLeftTrigger) == 0;
         shared.held = (menu_open ? 0u : kb_held | pad_held) | ntr::pad::held.load();
         // (the same, the buttons alone - the keyboard's, the pads', the on-screen pad's, whose stick holds no buttons)
