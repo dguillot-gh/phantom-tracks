@@ -2367,7 +2367,7 @@ public:
                                     !shop_.active && !question_ && !map_open() && !minigame;
         travel_.set_now({train, !cutscene && !words_up && !talking && !flute_active && !item && !shop_.active && !question_ && !map_open() &&
                                     !save_flow_.active() && !menu_open_now,
-                         st::warp::current_course(), have_last_ && game_white(last_), game_bar || bar_opening});
+                         st::warp::current_course(), have_last_ && game_white(last_), game_bar || bar_opening, map_open()});
         const bool showcase_bar = showcase_asked && showcase_quiet && !train && !link_free && bar.panel == &st::menus::land_panel();
         // (a controller's D-pad Up too: not where Up moves something on the screen - a held block, too - nor Select + Up,
         // the Collection, nor where it is Phantom Zelda's key; and V on the keyboard)
