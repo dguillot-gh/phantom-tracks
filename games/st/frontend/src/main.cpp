@@ -68,7 +68,6 @@
 #include "dev_menu.hpp"
 #include "hold_back.hpp"
 #include "boss_rush_host.hpp"
-#include "boss_rush_jni.hpp"
 #include "boss_rush_ui.hpp"
 #include "st_boss_rush.hpp"
 #include "save_sink.hpp"
@@ -6190,7 +6189,6 @@ int main(int argc, char** argv) {
         argc, argv, ntr::remaster::boss_rush::BossGame::SpiritTracks);
     bool br_cli_started = false;
 #ifdef __ANDROID__
-    ntr::boss_rush_jni::register_host(&boss_rush);
 #endif
     auto flush_save = [&] {
         std::vector<uint8_t> data;
@@ -8449,7 +8447,6 @@ int main(int argc, char** argv) {
     shared.boss_rush_ui.store(nullptr, std::memory_order_release);
     shared.boss_rush_adapter.store(nullptr, std::memory_order_release);
 #ifdef __ANDROID__
-    ntr::boss_rush_jni::register_host(nullptr);
 #endif
     boss_rush.abort();
     SDL_Quit();
