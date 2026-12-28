@@ -38,7 +38,7 @@ const char* const kKeyBindKeys[kDsButtons] = {"bind.key.a", "bind.key.b", "bind.
 const char* const kDevKeys[ntr::dev::kRowCount] = {
     "dev.sandbox", "dev.sandbox_saves", "dev.sandbox_file1", "dev.sandbox_file2", "dev.states", "dev.state_list",
     "dev.jump",    "dev.overlay",       "dev.speed",         "dev.actions",       "dev.flag_diff", "dev.warp",
-    "dev.warp_place", "dev.boss_rush_blaaz"};
+    "dev.warp_place", "dev.boss_rush"};
 static_assert(ntr::dev::kRowCount == 14, "a developer row added: give it its key here (dev_menu.hpp's order)");
 
 constexpr int kScales[] = {2, 4, 6, 8};

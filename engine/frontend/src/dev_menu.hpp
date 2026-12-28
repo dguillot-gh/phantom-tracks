@@ -81,7 +81,7 @@ public:
 // What a choice asks the program to do (MenuResult::Dev; the program reads State::action).
 enum class Action { None, Changed, LoadTestState, DebugSave, DebugLoad, ReportBug, OpenLog, WarpArm, WarpCancel,
                     SandboxOn, SandboxOff, DevQuickSave, DevQuickLoad, FlagSnapshot, FlagCompare, LoadDevState,
-                    KeepDevState, DeleteDevState, LoadSandboxSave, WarpNow, BossRushBlaaz };
+                    KeepDevState, DeleteDevState, LoadSandboxSave, WarpNow, BossRush };
 
 // What the Dev category shows and changes: part of ntr::MenuState. The main thread builds it (menu_state()); the game
 // thread draws the menu from a copy.
@@ -105,7 +105,9 @@ struct State {
     bool warp_now = false;                 // the game can warp at once (Adapter::can_warp_now): a "Go now" chip
     bool flag_diff = false;                // the game has the flag diff (Adapter::has_flag_diff)
     int flag_changes = -1;                 // the last compare's count of changed bits (-1: no snapshot yet / not compared)
-    bool boss_rush_blaaz = false;          // developer test row for Boss Rush: Blaaz (PH only)
+    bool boss_rush = false;                // developer row for Boss Rush (PH only)
+    std::vector<std::string> boss_rush_bosses;  // selectable boss labels (in picker order)
+    int boss_rush_pick = 0;                // selected boss index
     bool boss_rush_supported = false;      // true when ROM region supports Boss Rush (USA/AZEE)
     std::string boss_rush_reason;          // reason shown when greyed out (e.g. "USA ROM only")
     bool boss_rush_active = false;         // a Boss Rush run is currently active
@@ -113,7 +115,7 @@ struct State {
 };
 
 // The rows, in the order shown (each game's menu.cpp places them in its Dev category).
-enum Row { kSandbox, kSandboxSaves, kSandboxFile1, kSandboxFile2, kStates, kStateList, kJump, kOverlay, kSpeed, kActions, kFlagDiff, kWarp, kWarpPlace, kBossRushBlaaz, kRowCount };
+enum Row { kSandbox, kSandboxSaves, kSandboxFile1, kSandboxFile2, kStates, kStateList, kJump, kOverlay, kSpeed, kActions, kFlagDiff, kWarp, kWarpPlace, kBossRush, kRowCount };
 
 // A row as the menu lays it out: its label (over or beside its chips), its choices (one choice: a button), the one lit
 // (-1: none) and which can be chosen.

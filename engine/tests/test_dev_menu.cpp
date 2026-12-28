@@ -29,34 +29,43 @@ void rows_shown() {
     CHECK(row_shown(kSandbox, s) && row_shown(kStates, s) && row_shown(kJump, s) && row_shown(kOverlay, s) && row_shown(kSpeed, s) && row_shown(kActions, s));
     CHECK(!row_shown(kWarp, s) && !row_shown(kWarpPlace, s));  // (a game without warps: no warp rows)
     CHECK(!row_shown(kStateList, s));                           // (no dev states: no list)
-    CHECK(!row_shown(kBossRushBlaaz, s));                       // (only PH sets boss_rush_blaaz)
-    s.boss_rush_blaaz = true;
-    CHECK(row_shown(kBossRushBlaaz, s));
+    CHECK(!row_shown(kBossRush, s));                            // (only PH sets boss_rush)
+    s.boss_rush = true;
+    s.boss_rush_bosses = {"Blaaz", "Cyclok", "Crayk"};
+    CHECK(row_shown(kBossRush, s));
     s.boss_rush_supported = false;
     s.boss_rush_reason = "USA ROM only";
     {
-        RowView br = row(kBossRushBlaaz, s);
-        CHECK(br.label.find("Boss Rush: Blaaz (test)") != std::string::npos);
+        RowView br = row(kBossRush, s);
+        CHECK(br.label.find("Boss Rush") != std::string::npos);
         CHECK(br.label.find("USA ROM only") != std::string::npos);
-        CHECK(br.enabled.size() == 1 && !br.enabled[0]);
-        CHECK(choose(kBossRushBlaaz, 0, s) == Action::None);
+        CHECK(br.choices.size() == 4 && br.choices[1] == "Blaaz" && br.choices[3] == "Start");
+        CHECK(br.enabled.size() == 4 && !br.enabled[3]);
+        CHECK(choose(kBossRush, 3, s) == Action::None);
     }
     s.boss_rush_supported = true;
     s.boss_rush_reason.clear();
     {
-        RowView br = row(kBossRushBlaaz, s);
-        CHECK(br.label == "Boss Rush: Blaaz (test)");
-        CHECK(br.choices.size() == 1 && br.choices[0] == "Start");
-        CHECK(br.enabled.size() == 1 && br.enabled[0]);
-        CHECK(choose(kBossRushBlaaz, 0, s) == Action::BossRushBlaaz);
+        RowView br = row(kBossRush, s);
+        CHECK(br.label == "Boss Rush");
+        CHECK(br.choices.size() == 4 && br.choices[1] == "Blaaz" && br.choices[3] == "Start");
+        CHECK(br.enabled.size() == 4 && br.enabled[0] && !br.enabled[1] && br.enabled[2] && br.enabled[3]);
+        CHECK(choose(kBossRush, 0, s) == Action::Changed && s.boss_rush_pick == 2);
+        CHECK(row(kBossRush, s).choices[1] == "Crayk");
+        CHECK(choose(kBossRush, 2, s) == Action::Changed && s.boss_rush_pick == 0);
+        CHECK(choose(kBossRush, 2, s) == Action::Changed && s.boss_rush_pick == 1);
+        CHECK(row(kBossRush, s).choices[1] == "Cyclok");
+        CHECK(choose(kBossRush, 1, s) == Action::None);
+        CHECK(choose(kBossRush, 3, s) == Action::BossRush);
     }
     s.boss_rush_active = true;
     s.boss_rush_supported = false;
     {
-        RowView br = row(kBossRushBlaaz, s);
-        CHECK(br.choices.size() == 1 && br.choices[0] == "Stop");
-        CHECK(br.enabled.size() == 1 && br.enabled[0]);
-        CHECK(choose(kBossRushBlaaz, 0, s) == Action::BossRushBlaaz);
+        RowView br = row(kBossRush, s);
+        CHECK(br.choices.size() == 4 && br.choices[3] == "Stop");
+        CHECK(br.enabled.size() == 4 && !br.enabled[0] && !br.enabled[2] && br.enabled[3]);
+        CHECK(choose(kBossRush, 2, s) == Action::None);
+        CHECK(choose(kBossRush, 3, s) == Action::BossRush);
     }
     s.dev_state_labels = {"12-10 08:59 quick"};
     CHECK(row_shown(kStateList, s));

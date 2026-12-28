@@ -6855,7 +6855,9 @@ int main(int argc, char** argv) {
             ms.dev.warp_armed = dev_tools.warp_armed();
             ms.dev.flag_diff = dev_tools.has_flag_diff();
             ms.dev.flag_changes = dev_pick.flag_changes;
-            ms.dev.boss_rush_blaaz = true;
+            ms.dev.boss_rush = true;
+            ms.dev.boss_rush_bosses = {"Blaaz", "Cyclok", "Crayk", "Gleeok", "Dongorongo", "Eox", "Cubus Sisters"};
+            ms.dev.boss_rush_pick = dev_pick.boss_rush_pick;
             ms.dev.boss_rush_supported = !is_europe;
             ms.dev.boss_rush_reason = is_europe ? "USA ROM only" : "";
             ms.dev.boss_rush_active = boss_rush.is_active();
@@ -7011,6 +7013,7 @@ int main(int argc, char** argv) {
             dev_pick.sandbox_pick = ms.dev.sandbox_pick;
             dev_pick.dev_state = ms.dev.dev_state;
             dev_pick.warp = ms.dev.warp, dev_pick.warp_room = ms.dev.warp_room, dev_pick.warp_entrance = ms.dev.warp_entrance;
+            dev_pick.boss_rush_pick = ms.dev.boss_rush_pick;
             shared.debug_overlay = ms.dev.overlay;
             shared.debug_speed = ms.dev.speed;
         }
@@ -7022,14 +7025,17 @@ int main(int argc, char** argv) {
                 shared.say("Warp: " + why);
         }
         if (act == ntr::dev::Action::WarpCancel) dev_tools.cancel_warp();
-        if (act == ntr::dev::Action::BossRushBlaaz) {
+        if (act == ntr::dev::Action::BossRush) {
             if (boss_rush.is_active()) {
                 boss_rush.stop_run("developer menu");
             } else if (is_europe) {
                 shared.say("Boss Rush: USA ROM only", 4000);
             } else {
+                static const char* const kBossIds[] = {
+                    "ph_blaaz", "ph_cyclok", "ph_crayk", "ph_gleeok", "ph_dongorongo", "ph_eox", "ph_cubus_sisters"};
+                const int idx = std::clamp(dev_pick.boss_rush_pick, 0, int(std::size(kBossIds)) - 1);
                 std::string br_err;
-                if (!boss_rush.start_boss("ph_blaaz", br_err)) {
+                if (!boss_rush.start_boss(kBossIds[idx], br_err)) {
                     shared.say("Boss Rush: " + br_err, 5000);
                 }
             }
