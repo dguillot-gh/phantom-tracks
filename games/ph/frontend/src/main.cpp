@@ -6773,6 +6773,10 @@ int main(int argc, char** argv) {
             ms.dev.warp_armed = dev_tools.warp_armed();
             ms.dev.flag_diff = dev_tools.has_flag_diff();
             ms.dev.flag_changes = dev_pick.flag_changes;
+            ms.dev.boss_rush_blaaz = true;
+            ms.dev.boss_rush_supported = !is_europe;
+            ms.dev.boss_rush_reason = is_europe ? "USA ROM only" : "";
+            ms.dev.boss_rush_active = boss_rush.is_active();
         }
         if (menu.on_tab(ntr::MenuTab::Trophies)) ms.achievements = shared.achievements.snapshot();
         ms.game = ntr::MenuGame::PhantomHourglass;
@@ -6936,6 +6940,20 @@ int main(int argc, char** argv) {
                 shared.say("Warp: " + why);
         }
         if (act == ntr::dev::Action::WarpCancel) dev_tools.cancel_warp();
+        if (act == ntr::dev::Action::BossRushBlaaz) {
+            if (boss_rush.is_active()) {
+                boss_rush.abort();
+            } else if (is_europe) {
+                shared.say("Boss Rush: USA ROM only", 4000);
+            } else {
+                std::string br_err;
+                if (!boss_rush.dispatch(ntr::remaster::boss_rush::BossRushAction::StartRun, br_err)) {
+                    std::fprintf(stderr, "boss_rush: refused: %s\n", br_err.c_str());
+                    shared.say("Boss Rush: " + br_err, 5000);
+                }
+            }
+            menu.open = false;
+        }
         if (dev) menu_state();  // (the rows as changed, for the menu drawn next)
         if (act == ntr::dev::Action::LoadSandboxSave && !sandbox_list.empty()) {  // (a story save: the game starts again)
             const ntr::dev::SandboxSave& sv =

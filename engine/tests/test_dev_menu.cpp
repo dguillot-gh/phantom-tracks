@@ -29,6 +29,35 @@ void rows_shown() {
     CHECK(row_shown(kSandbox, s) && row_shown(kStates, s) && row_shown(kJump, s) && row_shown(kOverlay, s) && row_shown(kSpeed, s) && row_shown(kActions, s));
     CHECK(!row_shown(kWarp, s) && !row_shown(kWarpPlace, s));  // (a game without warps: no warp rows)
     CHECK(!row_shown(kStateList, s));                           // (no dev states: no list)
+    CHECK(!row_shown(kBossRushBlaaz, s));                       // (only PH sets boss_rush_blaaz)
+    s.boss_rush_blaaz = true;
+    CHECK(row_shown(kBossRushBlaaz, s));
+    s.boss_rush_supported = false;
+    s.boss_rush_reason = "USA ROM only";
+    {
+        RowView br = row(kBossRushBlaaz, s);
+        CHECK(br.label.find("Boss Rush: Blaaz (test)") != std::string::npos);
+        CHECK(br.label.find("USA ROM only") != std::string::npos);
+        CHECK(br.enabled.size() == 1 && !br.enabled[0]);
+        CHECK(choose(kBossRushBlaaz, 0, s) == Action::None);
+    }
+    s.boss_rush_supported = true;
+    s.boss_rush_reason.clear();
+    {
+        RowView br = row(kBossRushBlaaz, s);
+        CHECK(br.label == "Boss Rush: Blaaz (test)");
+        CHECK(br.choices.size() == 1 && br.choices[0] == "Start");
+        CHECK(br.enabled.size() == 1 && br.enabled[0]);
+        CHECK(choose(kBossRushBlaaz, 0, s) == Action::BossRushBlaaz);
+    }
+    s.boss_rush_active = true;
+    s.boss_rush_supported = false;
+    {
+        RowView br = row(kBossRushBlaaz, s);
+        CHECK(br.choices.size() == 1 && br.choices[0] == "Stop");
+        CHECK(br.enabled.size() == 1 && br.enabled[0]);
+        CHECK(choose(kBossRushBlaaz, 0, s) == Action::BossRushBlaaz);
+    }
     s.dev_state_labels = {"12-10 08:59 quick"};
     CHECK(row_shown(kStateList, s));
     s.warps = {"0 Sea", "11 Mercay Island"};

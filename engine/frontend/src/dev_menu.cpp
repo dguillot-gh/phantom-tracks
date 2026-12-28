@@ -12,6 +12,7 @@ bool row_shown(int row, const State& s) {
     if (!s.on || row < 0 || row >= kRowCount) return false;
     if (row == kWarp || row == kWarpPlace) return !s.warps.empty();  // (a game without warps yet: no warp rows)
     if (row == kFlagDiff) return s.flag_diff;
+    if (row == kBossRushBlaaz) return s.boss_rush_blaaz;
     if (row == kStateList) return !s.dev_state_labels.empty();
     if (row == kSandboxSaves) return !s.sandbox_saves.empty();
     if (row == kSandboxFile1 || row == kSandboxFile2) {  // (the chosen story save's two files, a line each)
@@ -112,6 +113,15 @@ RowView row(int row, const State& s) {
                      "Entrance " + std::to_string(s.warp_entrance), "Entr. +"},
                     -1,
                     {true, false, true, true, false, true}};
+        case kBossRushBlaaz: {
+            const std::string label = s.boss_rush_active
+                                          ? "Boss Rush: Blaaz (running)"
+                                          : (!s.boss_rush_supported && !s.boss_rush_reason.empty()
+                                                 ? "Boss Rush: Blaaz (test) - " + s.boss_rush_reason
+                                                 : "Boss Rush: Blaaz (test)");
+            const bool can_use = s.boss_rush_active || s.boss_rush_supported;
+            return {label, {s.boss_rush_active ? "Stop" : "Start"}, -1, {can_use}};
+        }
         default: return {};
     }
 }
@@ -177,6 +187,9 @@ Action choose(int row, int choice, State& s) {
             if (choice == 2) s.warp_room = (s.warp_room + 1) % 256;
             if (choice == 3) s.warp_entrance = (s.warp_entrance + 255) % 256;
             if (choice == 5) s.warp_entrance = (s.warp_entrance + 1) % 256;
+            break;
+        case kBossRushBlaaz:
+            a = (s.boss_rush_active || s.boss_rush_supported) ? Action::BossRushBlaaz : Action::None;
             break;
         default: a = Action::None; break;
     }
