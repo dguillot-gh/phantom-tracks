@@ -65,6 +65,30 @@ bool PhBossStateAdapter::read_adv_bit(uint32_t adv_ptr, uint32_t byte_idx, uint8
     return (read8(adv_ptr + byte_idx) & mask) != 0;
 }
 
+bool PhBossStateAdapter::write_adv_bit(uint32_t adv_ptr, uint32_t byte_idx, uint8_t mask, bool value) const {
+    if (!poke32_) return false;
+    const uint32_t aligned = (adv_ptr + byte_idx) & ~3u;
+    const uint32_t shift = 8u * ((adv_ptr + byte_idx) & 3u);
+    const uint32_t cur = peek32_(aligned);
+    const uint32_t next = value ? (cur | (uint32_t(mask) << shift))
+                                : (cur & ~(uint32_t(mask) << shift));
+    return poke32_(aligned, next);
+}
+
+bool PhBossStateAdapter::is_in_game() const {
+    if (!can_access_ram()) return false;
+    return peek32_(kGameModeId) == 2u && in_main_ram(peek32_(kPtrPlayerManager));
+}
+
+bool PhBossStateAdapter::clear_blaaz_defeated_flag() {
+    if (!can_access_ram() || !poke32_) return false;
+    const uint32_t adv_ptr = peek32_(kPtrAdvFlags);
+    if (!in_main_ram(adv_ptr)) return false;
+    const bool ok = write_adv_bit(adv_ptr, 3u, 0x20u, false);
+    reset_trackers();
+    return ok;
+}
+
 bool PhBossStateAdapter::read_item_bit(uint32_t im_ptr, int word, int bit) const {
     return (peek32_(im_ptr + kImItemFlags + uint32_t(word) * 4u) & (1u << bit)) != 0;
 }

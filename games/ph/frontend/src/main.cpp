@@ -70,6 +70,7 @@
 #include "dev_menu.hpp"
 #include "hold_back.hpp"
 #include "boss_rush_host.hpp"
+#include "ph_boss_rush.hpp"
 #include "save_sink.hpp"
 #include "dev_save.hpp"
 #include "dev_states.hpp"
@@ -1118,6 +1119,7 @@ struct Shared {
     // Developer debug (menu.hpp): the overlay and its fixed lines (ROM, build), the speed, the pause and frame advance.
     std::atomic<bool> debug_overlay{false}, debug_hold{false}, debug_step{false};
     std::atomic<ntr::boss_rush_host::BossRushHost*> boss_rush{nullptr};
+    std::atomic<ph::boss_rush::PhBossStateAdapter*> boss_rush_adapter{nullptr};
     std::mutex boss_rush_sandbox_mutex;
     fs::path boss_rush_sandbox_file;
     std::atomic<int> debug_speed{0};
@@ -1188,7 +1190,14 @@ public:
          bool unpaced)
         : s_(s), window_(window), audio_(audio), script_(std::move(script)), exit_after_(exit_after), unpaced_(unpaced) {}
 
-    void attach(ntr::Runtime* rt) { rt_ = rt; }
+    void attach(ntr::Runtime* rt) {
+        rt_ = rt;
+        if (auto* ad = s_.boss_rush_adapter.load(std::memory_order_acquire)) {
+            ad->set_memory_callbacks(
+                [rt](uint32_t a) { return rt ? rt->peek32(a) : 0u; },
+                [rt](uint32_t a, uint32_t v) { return rt ? rt->poke32(a, v) : false; });
+        }
+    }
     void set_clock(int start, int chosen) { clock_live_ = start != ntr::Runtime::kClockLeft, clock_chosen_ = chosen; }
     // The course's map files' objects (ph_mapobj.hpp), read from the ROM once at start.
     void set_map_library(ph::mapobj::Library lib) { maplib_ = std::move(lib), types_.set_library(&maplib_); }
@@ -6571,6 +6580,10 @@ int main(int argc, char** argv) {
                             [](const fs::path& file, const std::vector<uint8_t>& bytes) { return write_file_atomic(file, bytes); });
     // Boss Rush host (OFF by default: zero per-frame work until started).
     // Sandbox entry/exit routes through the real game-thread restart path (flush_save -> switch SaveSink -> restart).
+    // Real PH USA/AZEE guest-memory adapter (Europe stays disabled until verified).
+    ph::boss_rush::PhBossStateAdapter ph_boss_state;
+    ph_boss_state.set_region_supported(!is_europe);
+    shared.boss_rush_adapter.store(&ph_boss_state, std::memory_order_release);
     ntr::boss_rush_host::BossRushHost boss_rush(
         ntr::remaster::boss_rush::BossGame::PhantomHourglass, save_sink, *ntr::game::dev_tools(), data_dir,
         [&](bool suppressed) { shared.achievements.set_suppressed(suppressed); },
@@ -6578,7 +6591,8 @@ int main(int argc, char** argv) {
             if (!shared.can_restart || shared.restart.load() != 0 || shared.started.load() != 1) return false;
             shared.sandbox_req.store(enter ? 1 : 2);
             return true;
-        });
+        },
+        &ph_boss_state);
     {
         ntr::boss_rush_host::HostHooks br_hooks;
         br_hooks.region_supported = !is_europe;
@@ -6613,6 +6627,8 @@ int main(int argc, char** argv) {
         };
         br_hooks.restart_state = [&] { return shared.restart.load(); };
         br_hooks.sandbox_req_state = [&] { return shared.sandbox_req.load(); };
+        br_hooks.is_in_game = [&] { return ph_boss_state.is_in_game(); };
+        br_hooks.clear_defeated_flag = [&] { return ph_boss_state.clear_blaaz_defeated_flag(); };
         br_hooks.notify = [&](const std::string& msg, int ms) { shared.say(msg, ms); };
         boss_rush.set_hooks(std::move(br_hooks));
     }
@@ -8899,6 +8915,8 @@ int main(int argc, char** argv) {
 #endif
     SDL_DestroyWindow(window);
     shared.boss_rush.store(nullptr, std::memory_order_release);
+    shared.boss_rush_adapter.store(nullptr, std::memory_order_release);
+    ph_boss_state.set_memory_callbacks({}, {});
     boss_rush.abort();
     SDL_Quit();
     return rc;

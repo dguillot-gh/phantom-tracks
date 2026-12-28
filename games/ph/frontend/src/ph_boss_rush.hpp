@@ -61,6 +61,11 @@ public:
     void set_host_paused(bool paused) { host_paused_ = paused; }
     void reset_trackers();
 
+    // True when in Adventure gameplay (kGameModeId == 2) with a valid PlayerManager pointer.
+    bool is_in_game() const;
+    // Clears Blaaz's defeated flag (AdventureFlags byte 3, bit 0x20) and resets defeat trackers.
+    bool clear_blaaz_defeated_flag();
+
     ntr::remaster::boss_rush::BossGame game() const override {
         return ntr::remaster::boss_rush::BossGame::PhantomHourglass;
     }
@@ -79,6 +84,7 @@ private:
     bool write16(uint32_t addr, uint16_t val) const;
     int read_stage() const;
     bool read_adv_bit(uint32_t adv_ptr, uint32_t byte_idx, uint8_t mask) const;
+    bool write_adv_bit(uint32_t adv_ptr, uint32_t byte_idx, uint8_t mask, bool value) const;
     bool read_item_bit(uint32_t im_ptr, int word, int bit) const;
     void set_item_bit(uint32_t im_ptr, int word, int bit) const;
 
