@@ -58,12 +58,16 @@ public:
         last_room_ = room;
         return true;
     }
-    void cancel_warp() override { armed_ = false; }
+    void cancel_warp() override {
+        armed_ = false;
+        cancel_calls_++;
+    }
     bool warp_armed() const override { return armed_; }
 
     ntr::dev::Where at_{-1, -1};
     bool armed_ = false;
     int warp_calls_ = 0;
+    int cancel_calls_ = 0;
     int last_scene_ = -1;
     int last_room_ = -1;
     std::vector<ntr::dev::WarpEntry> warps_;
@@ -478,6 +482,100 @@ void test_europe_refused() {
     std::printf("[PASS] test_europe_refused\n");
 }
 
+void test_cancel_warp_on_every_exit() {
+    // 1. Win
+    {
+        Harness h("cw_win");
+        std::string err;
+        CHECK(h.host.start_boss("ph_blaaz", err));
+        h.complete_enter_sandbox();
+        CHECK(h.host.tick_frame());
+        h.in_game = true;
+        CHECK(h.host.tick_frame());
+        CHECK(h.dev.warp_armed());
+        h.fake_game.in_stage_43 = true;
+        CHECK(h.host.tick_frame());
+        h.fake_game.defeated = true;
+        const int before = h.dev.cancel_calls_;
+        CHECK(h.host.tick_frame());
+        CHECK(!h.dev.warp_armed());
+        CHECK(h.dev.cancel_calls_ > before);
+    }
+    // 2. Death
+    {
+        Harness h("cw_death");
+        std::string err;
+        CHECK(h.host.start_boss("ph_blaaz", err));
+        h.complete_enter_sandbox();
+        CHECK(h.host.tick_frame());
+        h.in_game = true;
+        CHECK(h.host.tick_frame());
+        h.fake_game.in_stage_43 = true;
+        CHECK(h.host.tick_frame());
+        h.fake_game.health = 0;
+        const int before = h.dev.cancel_calls_;
+        CHECK(h.host.tick_frame());
+        CHECK(!h.dev.warp_armed());
+        CHECK(h.dev.cancel_calls_ > before);
+    }
+    // 3. Stop
+    {
+        Harness h("cw_stop");
+        std::string err;
+        CHECK(h.host.start_boss("ph_blaaz", err));
+        h.complete_enter_sandbox();
+        CHECK(h.host.tick_frame());
+        h.in_game = true;
+        CHECK(h.host.tick_frame());
+        CHECK(h.dev.warp_armed());
+        const int before = h.dev.cancel_calls_;
+        h.host.stop_run("player");
+        CHECK(!h.dev.warp_armed());
+        CHECK(h.dev.cancel_calls_ > before);
+    }
+    // 4. Refusal
+    {
+        Harness h("cw_refused");
+        std::string err;
+        CHECK(h.host.start_boss("ph_blaaz", err));
+        h.dev.armed_ = true;
+        h.sandbox_req = 0;
+        h.restart = 0;
+        const int before = h.dev.cancel_calls_;
+        CHECK(!h.host.tick_frame());
+        CHECK(!h.dev.warp_armed());
+        CHECK(h.dev.cancel_calls_ > before);
+    }
+    // 5. Timeout (WaitingSandboxOn)
+    {
+        Harness h("cw_timeout");
+        std::string err;
+        CHECK(h.host.start_boss("ph_blaaz", err));
+        h.dev.armed_ = true;
+        h.now_ms += brh::BossRushHost::kSandboxTimeoutMs;
+        const int before = h.dev.cancel_calls_;
+        CHECK(!h.host.tick_frame());
+        CHECK(!h.dev.warp_armed());
+        CHECK(h.dev.cancel_calls_ > before);
+    }
+    // 6. Abort
+    {
+        Harness h("cw_abort");
+        std::string err;
+        CHECK(h.host.start_boss("ph_blaaz", err));
+        h.complete_enter_sandbox();
+        CHECK(h.host.tick_frame());
+        h.in_game = true;
+        CHECK(h.host.tick_frame());
+        CHECK(h.dev.warp_armed());
+        const int before = h.dev.cancel_calls_;
+        h.host.abort();
+        CHECK(!h.dev.warp_armed());
+        CHECK(h.dev.cancel_calls_ > before);
+    }
+    std::printf("[PASS] test_cancel_warp_on_every_exit\n");
+}
+
 void test_all_ph_manifest_scenes_resolve() {
     MockDevAdapter dev;
     br::BossManifest ph;
@@ -499,6 +597,7 @@ int main() {
     test_death_and_stop();
     test_two_runs_in_a_row();
     test_europe_refused();
+    test_cancel_warp_on_every_exit();
     test_all_ph_manifest_scenes_resolve();
     std::printf("All Boss Rush host tests passed!\n");
     return 0;

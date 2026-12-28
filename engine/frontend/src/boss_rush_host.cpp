@@ -62,19 +62,18 @@ bool SaveSinkSandboxSession::enter_sandbox(remaster::boss_rush::BossGame) {
 }
 
 void SaveSinkSandboxSession::exit_sandbox() {
+    cancel_warp();
     if (on_restart_) {
         if (active_ || save_sink_.sandboxed()) {
             on_restart_(false);
             last_real_unchanged_ = save_sink_.real_unchanged();
         }
         active_ = false;
-        target_scene_id_ = -1;
         return;
     }
     if (!active_ && !save_sink_.sandboxed()) return;
     last_real_unchanged_ = save_sink_.exit_sandbox(&last_exit_detail_);
     active_ = false;
-    target_scene_id_ = -1;
 }
 
 void SaveSinkSandboxSession::set_ra_hardcore_suppressed(bool suppressed) {
@@ -98,6 +97,11 @@ bool SaveSinkSandboxSession::warp_to(const remaster::boss_rush::WarpRequest& req
     }
     target_scene_id_ = dev_adapter_.warps()[size_t(idx)].scene;
     return true;
+}
+
+void SaveSinkSandboxSession::cancel_warp() {
+    dev_adapter_.cancel_warp();
+    target_scene_id_ = -1;
 }
 
 bool SaveSinkSandboxSession::is_warp_complete() const {
@@ -160,6 +164,7 @@ void BossRushHost::notify_locked(const std::string& msg, int duration_ms) const 
 }
 
 void BossRushHost::finish_failed_locked(const std::string& reason) {
+    sandbox_.cancel_warp();
     last_error_ = reason;
     last_result_ = reason;
     emit_log_locked("refused: " + reason);
@@ -171,6 +176,7 @@ void BossRushHost::finish_failed_locked(const std::string& reason) {
 }
 
 void BossRushHost::begin_leave_locked(const std::string& result_label) {
+    sandbox_.cancel_warp();
     const std::string t = format_time_frames(fight_frames_);
     last_result_ = result_label + " - " + t;
     emit_log_locked("leaving (" + result_label + ", health=" + std::to_string(last_health_) +
@@ -432,6 +438,7 @@ bool BossRushHost::tick_staged_locked() {
         case RunPhase::LeavingSandbox: {
             const int restart = hooks_.restart_state ? hooks_.restart_state() : 0;
             if (!sandbox_.is_sandboxed() && restart == 0) {
+                sandbox_.cancel_warp();
                 sandbox_.set_ra_hardcore_suppressed(false);
                 emit_log_locked("back on the player's save");
                 phase_ = RunPhase::Idle;
@@ -444,6 +451,7 @@ bool BossRushHost::tick_staged_locked() {
                 exit_req_sent_ = sandbox_.request_restart(false);
             }
             if (now_ms_locked() - phase_start_ms_ >= kSandboxTimeoutMs) {
+                sandbox_.cancel_warp();
                 emit_log_locked("refused: timed out leaving sandbox (20s)");
                 sandbox_.set_ra_hardcore_suppressed(false);
                 phase_ = RunPhase::Idle;
@@ -473,6 +481,7 @@ bool BossRushHost::tick_frame() {
 
 void BossRushHost::abort() {
     std::lock_guard<std::mutex> lock(mutex_);
+    sandbox_.cancel_warp();
     if (phase_ != RunPhase::Idle) {
         if (phase_ != RunPhase::LeavingSandbox) {
             emit_log_locked("stopped (abort, health=" + std::to_string(last_health_) +

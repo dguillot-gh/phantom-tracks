@@ -83,6 +83,7 @@ public:
     bool is_ra_hardcore_suppressed() const override { return ra_suppressed_; }
 
     bool warp_to(const remaster::boss_rush::WarpRequest& request) override;
+    void cancel_warp();
     bool is_warp_complete() const override;
 
     bool last_real_unchanged() const { return last_real_unchanged_; }
