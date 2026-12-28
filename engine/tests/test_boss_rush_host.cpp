@@ -307,21 +307,27 @@ void test_order_and_win() {
     CHECK(h.host.fight_frames() == 0);
     CHECK(h.host.overlay_lines().size() == 1);
     CHECK(h.host.overlay_lines()[0] == "Boss Rush: walk through any door or exit");
-    // In course 43 while still loading/fading: prompt switches to stairs message before timer starts.
+    // In course 43 while still loading/fading: prompt switches to walk-up message before timer starts.
     h.fake_game.in_stage_43 = true;
     h.fake_game.loading = true;
     CHECK(h.host.tick_frame());
     CHECK(!h.host.fight_started());
     CHECK(h.host.overlay_lines().size() == 1);
-    CHECK(h.host.overlay_lines()[0] == "Boss Rush: go up the stairs to Blaaz");
+    CHECK(h.host.overlay_lines()[0] == "Boss Rush: walk up to Blaaz");
     h.fake_game.loading = false;
     CHECK(h.host.tick_frame());
     CHECK(h.host.fight_started());
     CHECK(h.host.fight_frames() == 0);
+    // First 5 seconds after arrival show "Boss Rush: walk up to <boss>" beside the time.
+    CHECK(h.host.overlay_lines().size() == 1);
+    CHECK(h.host.overlay_lines()[0].find("Boss Rush: walk up to Blaaz  ") == 0);
     CHECK(h.host.tick_frame());
     CHECK(h.host.fight_frames() == 1);
-    CHECK(h.host.tick_frame());
-    CHECK(h.host.fight_frames() == 2);
+    CHECK(h.host.overlay_lines()[0].find("Boss Rush: walk up to Blaaz  ") == 0);
+    for (int i = 0; i < 299; ++i) CHECK(h.host.tick_frame());
+    CHECK(h.host.fight_frames() == 300);
+    CHECK(h.host.overlay_lines()[0].find("Boss Rush: Blaaz  ") == 0);
+    CHECK(h.host.overlay_lines()[0].find("walk up to") == std::string::npos);
 
     // Win: defeated flag rises -> LeavingSandbox, RA STILL suppressed until back on player save!
     h.fake_game.defeated = true;

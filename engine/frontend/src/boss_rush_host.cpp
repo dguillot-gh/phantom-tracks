@@ -536,15 +536,21 @@ void BossRushHost::refresh_overlay_locked() {
                 char line[160];
                 if (!fight_started_) {
                     if (in_boss_arena_) {
-                        std::snprintf(line, sizeof line, "Boss Rush: go up the stairs to %s",
+                        std::snprintf(line, sizeof line, "Boss Rush: walk up to %s",
                                       active_boss_.name.c_str());
                     } else {
                         std::snprintf(line, sizeof line, "Boss Rush: walk through any door or exit");
                     }
                 } else {
                     const std::string t = format_time_frames(fight_frames_);
-                    std::snprintf(line, sizeof line, "Boss Rush: %s  %s%s", active_boss_.name.c_str(), t.c_str(),
-                                  host_paused_ ? "  PAUSED" : "");
+                    if (fight_frames_ < 5u * 60u) {
+                        std::snprintf(line, sizeof line, "Boss Rush: walk up to %s  %s%s",
+                                      active_boss_.name.c_str(), t.c_str(),
+                                      host_paused_ ? "  PAUSED" : "");
+                    } else {
+                        std::snprintf(line, sizeof line, "Boss Rush: %s  %s%s", active_boss_.name.c_str(), t.c_str(),
+                                      host_paused_ ? "  PAUSED" : "");
+                    }
                 }
                 cached_overlay_.push_back(line);
                 return;
