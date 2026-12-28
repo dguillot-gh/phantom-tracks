@@ -682,7 +682,7 @@ bool BossRushHost::tick_locked() {
                 return true;
             }
 
-            // Victory detection.
+            // Victory detection (checked BEFORE leaving-room check, since a win can change the room).
             if (victory_.update(boss, tel) || tel.death_flag_set || tel.boss_hp <= 0) {
                 timer_.set_running(false);
                 timer_.split_boss(boss.boss_id);
@@ -694,6 +694,15 @@ bool BossRushHost::tick_locked() {
                     complete_run_locked();
                 }
                 return true;
+            }
+
+            // Leaving the boss room after the fight has started ends the run.
+            if (!tel.in_boss_arena) {
+                timer_.set_running(false);
+                record_last_attempt_locked(false, true, {}, {});
+                emit_log_locked("left the fight on " + boss.name);
+                begin_leave_locked("LEFT THE FIGHT");
+                return phase_ != RunPhase::Idle;
             }
 
             timer_.set_running(true);
@@ -794,7 +803,7 @@ std::string BossRushHost::status_banner() const {
             return "Choose your save file to enter the arena";
         case RunPhase::WarpingToBoss:
             return current_idx_ < playlist_.size()
-                       ? ("Entering " + playlist_[current_idx_].name + "...")
+                       ? ("Walk through any door or exit to reach " + playlist_[current_idx_].name)
                        : "Loading arena...";
         case RunPhase::ActiveFight:
             if (fight_arrival_frames_ < 5u * 60u && current_idx_ < playlist_.size()) {
