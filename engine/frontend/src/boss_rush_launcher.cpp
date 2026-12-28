@@ -132,7 +132,7 @@ BossRushLaunchRequest BossRushLauncherModel::build_launch_request() const {
     }
     const auto& slot = slots_[size_t(selected_game_)];
     if (slot.coming_later) {
-        req.error = slot.title + " Boss Rush is coming later.";
+        req.error = slot.title + " Boss Rush is coming soon.";
         return req;
     }
     if (!slot.installed || !slot.playable) {

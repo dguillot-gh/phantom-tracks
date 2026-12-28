@@ -181,6 +181,16 @@ CliLaunchConfig parse_cli_args(int argc, char** argv, remaster::boss_rush::BossG
             out.config.skip_intro_cutscenes = (a.substr(24) != "0");
         }
     }
+    if (game == remaster::boss_rush::BossGame::SpiritTracks) {
+        bool any_br_arg = out.enabled;
+        for (int i = 1; i < argc && !any_br_arg; ++i) {
+            if (argv[i] && is_boss_rush_cli_arg(argv[i])) any_br_arg = true;
+        }
+        if (any_br_arg) {
+            out.enabled = false;
+            out.disabled_message = "Boss Rush is coming soon for Spirit Tracks";
+        }
+    }
     return out;
 }
 

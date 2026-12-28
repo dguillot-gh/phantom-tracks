@@ -6141,6 +6141,8 @@ int main(int argc, char** argv) {
         &st_boss_state);
     {
         ntr::boss_rush_host::HostHooks br_hooks;
+        br_hooks.region_supported = false;
+        br_hooks.region_refusal = "Boss Rush is coming soon for Spirit Tracks";
         br_hooks.region_supported = true;
         br_hooks.prepare_sandbox_save = [&](fs::path& copy_path_out, std::string& error_out) -> bool {
             std::error_code ec;
@@ -6187,6 +6189,9 @@ int main(int argc, char** argv) {
     shared.boss_rush_ui.store(&boss_rush_ui, std::memory_order_release);
     const auto br_cli = ntr::boss_rush_host::parse_cli_args(
         argc, argv, ntr::remaster::boss_rush::BossGame::SpiritTracks);
+    if (!br_cli.disabled_message.empty()) {
+        std::fprintf(stderr, "%s\n", br_cli.disabled_message.c_str());
+    }
     bool br_cli_started = false;
 #ifdef __ANDROID__
 #endif

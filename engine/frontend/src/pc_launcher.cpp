@@ -1543,7 +1543,7 @@ void Window::draw_boss_rush_page(const View& view, const std::vector<Stop>& stop
     // Game selector pills
     pc_button(br_game_btn(0), "Phantom Hourglass", 0x22B8CF, br->selected_game_index() == 0,
               ui_hot(stops, kUiBrGame, 0), true);
-    pc_button(br_game_btn(1), "Spirit Tracks (Coming later)", 0x40C057, br->selected_game_index() == 1,
+    pc_button(br_game_btn(1), "Spirit Tracks (Coming soon)", 0x40C057, br->selected_game_index() == 1,
               ui_hot(stops, kUiBrGame, 1), true);
 
     // Last Attempt banner
@@ -1593,7 +1593,7 @@ void Window::draw_boss_rush_page(const View& view, const std::vector<Stop>& stop
         }
     }
 
-    const char* launch_txt = slot.coming_later ? "Coming later"
+    const char* launch_txt = slot.coming_later ? "Coming soon"
                                                : (slot.playable ? "Launch Boss Rush" : "Install & Build Game First");
     pc_button(br_launch_btn(), launch_txt,
               0xE8B968, slot.playable && !slot.coming_later, ui_hot(stops, kUiBrLaunch, 0),
@@ -3228,7 +3228,7 @@ Action Window::activate(View& view, const std::vector<Stop>& stops, int index) {
                 return Action::None;
             case kUiBrLaunch:
 #ifdef NTR_SUITE_BUILD
-                if (view.boss_rush && view.boss_rush->selected_slot().playable) {
+                if (view.boss_rush && view.boss_rush->selected_slot().playable && !view.boss_rush->selected_slot().coming_later) {
                     return Action::LaunchBossRush;
                 }
 #endif

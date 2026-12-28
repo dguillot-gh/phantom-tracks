@@ -78,6 +78,7 @@ LastAttemptRecord load_last_attempt(const std::filesystem::path& data_dir, remas
 struct CliLaunchConfig {
     bool enabled = false;
     remaster::boss_rush::BossRushConfig config{};
+    std::string disabled_message;
 };
 
 std::vector<std::string> serialize_cli_args(const remaster::boss_rush::BossRushConfig& cfg);
