@@ -300,10 +300,21 @@ void test_order_and_win() {
     CHECK(h.host.fight_frames() == 0);
 
     // (e) Timer does NOT start until Link is in stage 43.
+    CHECK(h.host.overlay_lines().size() == 1);
+    CHECK(h.host.overlay_lines()[0] == "Boss Rush: walk through any door or exit");
     CHECK(h.host.tick_frame());
     CHECK(!h.host.fight_started());
     CHECK(h.host.fight_frames() == 0);
+    CHECK(h.host.overlay_lines().size() == 1);
+    CHECK(h.host.overlay_lines()[0] == "Boss Rush: walk through any door or exit");
+    // In course 43 while still loading/fading: prompt switches to stairs message before timer starts.
     h.fake_game.in_stage_43 = true;
+    h.fake_game.loading = true;
+    CHECK(h.host.tick_frame());
+    CHECK(!h.host.fight_started());
+    CHECK(h.host.overlay_lines().size() == 1);
+    CHECK(h.host.overlay_lines()[0] == "Boss Rush: go up the stairs to Blaaz");
+    h.fake_game.loading = false;
     CHECK(h.host.tick_frame());
     CHECK(h.host.fight_started());
     CHECK(h.host.fight_frames() == 0);

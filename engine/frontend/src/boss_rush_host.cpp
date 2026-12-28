@@ -297,6 +297,7 @@ bool BossRushHost::start_boss(const std::string& boss_id, std::string& error_out
     last_result_.clear();
     fight_frames_ = 0;
     fight_started_ = false;
+    in_boss_arena_ = false;
     exit_req_sent_ = false;
     last_health_ = -1;
     phase_ = RunPhase::EnteringSandbox;
@@ -395,6 +396,7 @@ bool BossRushHost::tick_staged_locked() {
             emit_log_locked("warp (" + active_boss_.warp_request.scene + ")");
             fight_frames_ = 0;
             fight_started_ = false;
+            in_boss_arena_ = false;
             phase_ = RunPhase::ActiveFight;
             refresh_overlay_locked();
             return true;
@@ -403,6 +405,7 @@ bool BossRushHost::tick_staged_locked() {
         case RunPhase::ActiveFight: {
             auto tel = state_ref_.sample_telemetry(active_boss_);
             tel.is_paused = tel.is_paused || host_paused_;
+            in_boss_arena_ = tel.in_boss_arena;
             if (!tel.is_loading_or_fading) {
                 last_health_ = tel.player_quarter_hearts;
             }
@@ -523,7 +526,12 @@ void BossRushHost::refresh_overlay_locked() {
             case RunPhase::ActiveFight: {
                 char line[160];
                 if (!fight_started_) {
-                    std::snprintf(line, sizeof line, "Boss Rush: %s  (entering arena...)", active_boss_.name.c_str());
+                    if (in_boss_arena_) {
+                        std::snprintf(line, sizeof line, "Boss Rush: go up the stairs to %s",
+                                      active_boss_.name.c_str());
+                    } else {
+                        std::snprintf(line, sizeof line, "Boss Rush: walk through any door or exit");
+                    }
                 } else {
                     const std::string t = format_time_frames(fight_frames_);
                     std::snprintf(line, sizeof line, "Boss Rush: %s  %s%s", active_boss_.name.c_str(), t.c_str(),
