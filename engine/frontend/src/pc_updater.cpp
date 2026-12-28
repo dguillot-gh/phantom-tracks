@@ -655,6 +655,9 @@ std::optional<ReleaseInfo> find_release(const std::string& json, const std::stri
 
 std::optional<ReleaseInfo> check_now(const std::string& current_version, std::string& error_out) {
     error_out.clear();
+#ifdef __APPLE__
+    return std::nullopt;  // (no release has a Mac app yet, and the Linux file is no update for one)
+#endif
     const std::string ua = "PhantomTracks/" + clean_version(current_version);
     std::string body;
     if (!http_get_text(kReleasesUrl, ua, "application/vnd.github+json", body, error_out)) {

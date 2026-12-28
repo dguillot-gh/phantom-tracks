@@ -43,6 +43,7 @@
 #include "ntr/rom.hpp"
 #include "pc_launcher.hpp"
 #include "launcher_ux_logic.hpp"
+#include "mac_app.hpp"
 #include "launcher_tracks.hpp"
 #include "pc_launcher_music.hpp"
 #include "title_music.hpp"
@@ -165,6 +166,8 @@ fs::path current_exe_dir() {
 #ifdef _WIN32
     const std::string p = ntr::win_exe_path();
     if (!p.empty()) return fs::u8path(p).parent_path();
+#elif defined(__APPLE__)
+    if (const fs::path p = ntr::mac_app::exe_path(); !p.empty()) return p.parent_path();
 #elif defined(__linux__)
     std::error_code ec;
     const fs::path p = fs::read_symlink("/proc/self/exe", ec);
@@ -178,6 +181,8 @@ fs::path current_exe_path() {
 #ifdef _WIN32
     const std::string p = ntr::win_exe_path();
     if (!p.empty()) return fs::u8path(p);
+#elif defined(__APPLE__)
+    return ntr::mac_app::exe_path();
 #elif defined(__linux__)
     if (const char* appimage = std::getenv("APPIMAGE"); appimage && *appimage) return fs::u8path(appimage);
     std::error_code ec;
@@ -193,6 +198,8 @@ std::string current_exe_sha1() {
 #ifdef _WIN32
     const std::string p = ntr::win_exe_path();
     if (!p.empty()) exe = fs::u8path(p);
+#elif defined(__APPLE__)
+    exe = ntr::mac_app::exe_path();
 #elif defined(__linux__)
     exe = fs::read_symlink("/proc/self/exe", ec);
 #endif
@@ -251,9 +258,33 @@ std::string format_mtime(const fs::path& p) {
     return buf;
 }
 
+#ifdef __APPLE__
+// The Mac's own file window (SDL's, which waits in it), for files that end in `ext`; "" when cancelled.
+std::string mac_pick_file(const char* name, const char* ext, std::string& error) {
+    struct Picked { std::string path, error; bool done = false; } picked;
+    const SDL_DialogFileFilter filter{name, ext};
+    SDL_ShowOpenFileDialog(
+        [](void* user, const char* const* files, int) {
+            auto& p = *static_cast<Picked*>(user);
+            if (!files) p.error = SDL_GetError();
+            else if (files[0]) p.path = files[0];
+            p.done = true;
+        },
+        &picked, nullptr, &filter, 1, nullptr, false);
+    while (!picked.done) {
+        SDL_PumpEvents();
+        SDL_Delay(10);
+    }
+    error = picked.error;
+    return picked.path;
+}
+#endif
+
 std::string pick_rom_dialog(std::string& error) {
 #ifdef _WIN32
     return ntr::win_pick_rom(error);
+#elif defined(__APPLE__)
+    return mac_pick_file("Nintendo DS ROM", "nds", error);
 #else
     FILE* pipe = popen("zenity --file-selection --title=\"Select Nintendo DS ROM\" --file-filter=\"NDS ROMs (*.nds) | *.nds\" 2>/dev/null", "r");
     if (!pipe) {
@@ -273,6 +304,8 @@ std::string pick_rom_dialog(std::string& error) {
 std::string pick_save_pack_dialog(std::string& error) {
 #ifdef _WIN32
     return ntr::win_pick_zip(error);
+#elif defined(__APPLE__)
+    return mac_pick_file("Save pack", "zip", error);
 #else
     FILE* pipe = popen("zenity --file-selection --title=\"Select a save pack (.zip)\" --file-filter=\"Save pack (*.zip) | *.zip\" 2>/dev/null", "r");
     if (!pipe) {
@@ -689,6 +722,17 @@ int spawn_and_wait(const fs::path& exe, const std::vector<std::string>& args) {
     }
     if (pid < 0) return -1;
     int status = 0;
+#ifdef __APPLE__
+    // (macOS calls a program with a window "not responding" when it takes no events, so take and drop them)
+    if (SDL_WasInit(SDL_INIT_VIDEO)) {
+        while (waitpid(pid, &status, WNOHANG) == 0) {
+            SDL_PumpEvents();
+            SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
+            SDL_Delay(50);
+        }
+        return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+    }
+#endif
     waitpid(pid, &status, 0);
     return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
 #endif
@@ -1451,7 +1495,11 @@ int main(int argc, char* argv[]) {
     }
 
     // --data-dir, else data/ beside the program with portable.txt (a USB stick, another drive), else per user
+#ifdef __APPLE__
+    const fs::path program_dir = ntr::mac_app::program_folder(current_exe_dir());
+#else
     const fs::path program_dir = ntr::suite_paths::program_folder(current_exe_dir(), std::getenv("APPIMAGE"));
+#endif
     // (made absolute: the game is handed these paths, and a shortcut may start the launcher from anywhere)
     const fs::path cli_data_dir = opt.data_dir.empty() ? fs::path{} : fs::absolute(fs::u8path(opt.data_dir));
     const fs::path per_user_root = suite_default_data_root();

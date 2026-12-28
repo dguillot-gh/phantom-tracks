@@ -1,0 +1,94 @@
+name: Build Phantom Tracks (macOS test app)
+# PhantomTracks.app for Apple silicon, as a test build: not part of releases, and not run on pull requests, because
+# GitHub's macOS runners are often not available. Run it from the Actions tab, or push a branch named mac/...
+on:
+  workflow_dispatch:
+  push:
+    branches: ['mac/**']
+concurrency:
+  group: suite-macos-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '13.0'
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      HOMEBREW_NO_INSTALL_CLEANUP: '1'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - name: Tools
+        run: |
+          brew install ninja llvm lld
+          cmake --version; clang --version
+      - name: The clang that travels in the app
+        run: python3 suite/macos/pack_clang.py "$RUNNER_TEMP/clang"
+      - name: Build the launcher and its tests
+        run: |
+          cmake -S suite -B suite/build/mac -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 -DFFCC_BUILD_TESTS=ON
+          cmake --build suite/build/mac -j 4 -- -k 0
+      - name: Build both game programs
+        if: ${{ !cancelled() }}
+        run: |
+          for g in ph st; do
+            cmake -S "games/$g" -B "suite/build/mac/runtime-$g" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_OSX_ARCHITECTURES=arm64 -DFFCC_BUILD_TESTS=OFF -DNTR_RUNTIME_ONLY=ON \
+              "-DFETCHCONTENT_SOURCE_DIR_SDL3=$(pwd)/suite/build/mac/_deps/sdl3-src"
+          done
+          rc=0
+          cmake --build suite/build/mac/runtime-ph --target PhantomHourglass -j 4 -- -k 0 || rc=1
+          cmake --build suite/build/mac/runtime-st --target SpiritTracks -j 4 -- -k 0 || rc=1
+          exit $rc
+      - name: Tests
+        run: ctest --test-dir suite/build/mac --output-on-failure
+      - name: Put the app together
+        run: |
+          mkdir -p out
+          bash suite/macos/make_app.sh suite/build/mac "$RUNNER_TEMP/clang" out "0.0.0"
+      - name: The app builds, loads and runs a small game with its own clang
+        run: |
+          # (with the Homebrew copy out of the way, as on a player's Mac)
+          sudo mv /opt/homebrew /opt/homebrew-away
+          t="$(find suite/build/mac -name test_mac_optimizer -type f | head -1)"
+          "$t" "$(pwd)/out/PhantomTracks.app/Contents/Resources/clang" && rc=0 || rc=$?
+          sudo mv /opt/homebrew-away /opt/homebrew
+          exit $rc
+      - name: Only libraries every Mac has
+        run: |
+          for f in out/PhantomTracks.app/Contents/MacOS/*; do
+            otool -L "$f" | tail -n +2
+            if otool -L "$f" | tail -n +2 | grep -vE '^[[:space:]]+(/usr/lib/|/System/)'; then echo "::error::$f needs a library a player does not have"; exit 1; fi
+          done
+      - name: The app starts and draws its screens
+        run: |
+          app="$(pwd)/out/PhantomTracks.app/Contents/MacOS"
+          "$app/PhantomTracks" --version
+          "$app/PhantomTracks" --list --data-dir "$RUNNER_TEMP/data"
+          mkdir -p shots
+          "$app/PhantomTracks" --screenshots "$(pwd)/shots" --data-dir "$RUNNER_TEMP/data" &
+          pid=$!
+          for i in $(seq 120); do kill -0 $pid 2>/dev/null || break; sleep 1; done
+          if kill -0 $pid 2>/dev/null; then kill $pid; echo "::error::the launcher did not finish"; exit 1; fi
+          wait $pid
+          ls -l shots
+          test -n "$(ls shots)"
+      - name: Pack
+        run: |
+          # (ditto keeps the programs runnable and the signature whole; a plain zip would not)
+          ditto -c -k --sequesterRsrc --keepParent out/PhantomTracks.app out/PhantomTracks-mac-arm64.zip
+          ls -lh out
+      - uses: actions/upload-artifact@v6
+        if: ${{ !cancelled() }}
+        with:
+          name: PhantomTracks-mac-screens
+          path: shots
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v6
+        with:
+          name: PhantomTracks-mac
+          path: out/PhantomTracks-mac-arm64.zip

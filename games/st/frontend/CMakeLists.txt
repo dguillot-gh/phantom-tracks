@@ -228,7 +228,10 @@ if(NTR_GLES_SHADERS)  # (the gles-test preset: the phone's renderer, its ES shad
   target_sources(SpiritTracks PRIVATE ${NTR_ENGINE_SRC}/gles_compat.cpp)
   target_compile_definitions(SpiritTracks PRIVATE NTR_GLES_TEST=1)
 endif()
-if(NOT MSVC)
+if(APPLE)
+  # Apple's ld64 resolves circular dependencies between static libraries automatically.
+  target_link_libraries(SpiritTracks PRIVATE ntr_runtime melonds_core)
+elseif(NOT MSVC)
   # melonDS calls the Platform:: functions ntr_runtime defines and ntr_runtime calls melonDS: rescan them (GNU ld).
   target_link_libraries(SpiritTracks PRIVATE "$<LINK_GROUP:RESCAN,ntr_runtime,melonds_core>")
 endif()

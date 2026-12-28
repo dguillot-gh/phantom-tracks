@@ -90,6 +90,7 @@ target_include_directories(test_build_folder PRIVATE ${NTR_ENGINE_DIR}/frontend/
 add_test(NAME build_folder COMMAND test_build_folder)
 
 # The game build's object cache (frontend/src/obj_cache.hpp), with TinyCC compiling for real.
+if(NOT APPLE)  # (no TinyCC on a Mac)
 add_executable(test_obj_cache ${NTR_ENGINE_DIR}/tests/test_obj_cache.cpp ${NTR_ENGINE_DIR}/third_party/tinycc/libtcc.c)
 set_source_files_properties(${NTR_ENGINE_DIR}/third_party/tinycc/libtcc.c TARGET_DIRECTORY test_obj_cache
                             PROPERTIES COMPILE_OPTIONS "-w" COMPILE_DEFINITIONS "ONE_SOURCE=1")
@@ -102,10 +103,16 @@ endif()
 target_compile_definitions(test_obj_cache PRIVATE "NTR_TEST_TCC_DIR=\"${NTR_ENGINE_DIR}/third_party/tinycc\"")
 target_link_libraries(test_obj_cache PRIVATE ntr_common)
 add_test(NAME obj_cache COMMAND test_obj_cache)
+endif()
 
 # The game build's TinyCC half (frontend/src/game_compile.cpp) through simulated app updates: builds, loads and calls
 # a small module at each step. Not on Windows (its link needs TinyCC's lib folder from the app's assets).
-if(NOT WIN32)
+if(APPLE)  # (run by hand or by the pipeline, with the packed clang's folder)
+  add_executable(test_mac_optimizer ${NTR_ENGINE_DIR}/tests/test_mac_optimizer.cpp ${NTR_ENGINE_DIR}/frontend/src/mac_optimizer.cpp)
+  target_include_directories(test_mac_optimizer PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+  target_link_libraries(test_mac_optimizer PRIVATE ntr_common)
+endif()
+if(NOT WIN32 AND NOT APPLE)
   add_executable(test_game_compile ${NTR_ENGINE_DIR}/tests/test_game_compile.cpp ${NTR_ENGINE_DIR}/frontend/src/game_compile.cpp
     ${NTR_ENGINE_DIR}/third_party/tinycc/libtcc.c)
   set_source_files_properties(${NTR_ENGINE_DIR}/third_party/tinycc/libtcc.c TARGET_DIRECTORY test_game_compile

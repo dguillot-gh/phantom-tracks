@@ -219,6 +219,9 @@ bool GlPresenter::init(SDL_Window* window, std::string& error) {
     // OpenGL ES (the attributes were set before the window was made, see set_gl_attributes): 3.2 for the GPU
     // renderer, else 3.0 for the software renderer's picture.
     const int versions[][2] = {{3, 2}, {3, 0}};
+#elif defined(__APPLE__)
+    set_gl_attributes();
+    const int versions[][2] = {{4, 1}, {3, 3}};  // (4.1 is the newest a Mac has: no Compute renderer)
 #else
     set_gl_attributes();
     const int versions[][2] = {{4, 3}, {3, 3}};
