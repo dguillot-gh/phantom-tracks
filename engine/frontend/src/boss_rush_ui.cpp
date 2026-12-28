@@ -43,6 +43,7 @@ enum HitKind : int {
     kHitHubClose = 6,
     kHitDeathBtn = 7,
     kHitSummaryBtn = 8,
+    kHitNextBossBtn = 9,
 };
 
 float unit_for(float w, float h) {
@@ -97,6 +98,12 @@ void BossRushUi::open_hub(ntr::boss_rush_host::BossRushHost& host) {
     host.set_host_paused(true);
 }
 
+void BossRushUi::open_next_boss_modal() {
+    screen_ = Screen::NextBossModal;
+    next_boss_focus_ = 0;
+    status_error_.clear();
+}
+
 void BossRushUi::open_death_modal() {
     screen_ = Screen::DeathModal;
     death_focus_ = 0;
@@ -118,6 +125,15 @@ void BossRushUi::close() {
 
 void BossRushUi::sync_with_host(ntr::boss_rush_host::BossRushHost& host) {
     const auto phase = host.phase();
+    if (phase == ntr::boss_rush_host::RunPhase::NextBossModal) {
+        if (!next_boss_modal_shown_for_current_clear_) {
+            next_boss_modal_shown_for_current_clear_ = true;
+            open_next_boss_modal();
+        }
+    } else {
+        next_boss_modal_shown_for_current_clear_ = false;
+    }
+
     if (phase == ntr::boss_rush_host::RunPhase::PlayerDeadModal) {
         if (!death_modal_shown_for_current_death_) {
             death_modal_shown_for_current_death_ = true;
@@ -167,6 +183,17 @@ UiAction BossRushUi::activate_hub_focus(ntr::boss_rush_host::BossRushHost& host)
     }
     step_hub_focus(1, host);
     return UiAction::None;
+}
+
+UiAction BossRushUi::activate_next_boss_button(int idx, ntr::boss_rush_host::BossRushHost& host) {
+    if (idx == 0) {
+        host.advance_to_next_boss();
+        close();
+        return UiAction::NextBoss;
+    }
+    host.stop_run("player ended run");
+    close();
+    return UiAction::ExitToSave;
 }
 
 UiAction BossRushUi::activate_death_button(int idx, ntr::boss_rush_host::BossRushHost& host) {
@@ -241,6 +268,18 @@ UiAction BossRushUi::handle_key(SDL_Scancode key, ntr::boss_rush_host::BossRushH
         return UiAction::None;
     }
 
+    if (screen_ == Screen::NextBossModal) {
+        if (key == SDL_SCANCODE_UP || key == SDL_SCANCODE_W || key == SDL_SCANCODE_DOWN || key == SDL_SCANCODE_S ||
+            key == SDL_SCANCODE_LEFT || key == SDL_SCANCODE_A || key == SDL_SCANCODE_RIGHT || key == SDL_SCANCODE_D) {
+            next_boss_focus_ = 1 - next_boss_focus_;
+        } else if (key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_SPACE) {
+            return activate_next_boss_button(next_boss_focus_, host);
+        } else if (key == SDL_SCANCODE_ESCAPE) {
+            return activate_next_boss_button(1, host);
+        }
+        return UiAction::None;
+    }
+
     if (screen_ == Screen::DeathModal) {
         const bool is_practice = host.active_config().mode == remaster::boss_rush::BossRushMode::Practice;
         const int btn_count = is_practice ? 2 : 3;
@@ -308,6 +347,8 @@ UiAction BossRushUi::handle_click(float x, float y, ntr::boss_rush_host::BossRus
                 host.set_host_paused(false);
                 close();
                 return UiAction::Closed;
+            case kHitNextBossBtn:
+                return activate_next_boss_button(hz.index, host);
             case kHitDeathBtn:
                 return activate_death_button(hz.index, host);
             case kHitSummaryBtn:
@@ -332,7 +373,9 @@ void BossRushUi::draw(GlPresenter& gl, const ntr::boss_rush_host::BossRushHost& 
     if (host.is_active()) {
         draw_live_hud(gl, host, win_w, win_h, u, accent, dual_screen);
     }
-    if (screen_ == Screen::DeathModal) {
+    if (screen_ == Screen::NextBossModal) {
+        draw_next_boss_modal(gl, host, win_w, win_h, u, accent);
+    } else if (screen_ == Screen::DeathModal) {
         draw_death_modal(gl, host, win_w, win_h, u, accent);
     } else if (screen_ == Screen::Summary) {
         draw_summary(gl, host, win_w, win_h, u, accent, now_ms);
@@ -571,6 +614,49 @@ void BossRushUi::draw_live_hud(GlPresenter& gl, const ntr::boss_rush_host::BossR
         }
         y += row_h;
     }
+}
+
+void BossRushUi::draw_next_boss_modal(GlPresenter& gl, const ntr::boss_rush_host::BossRushHost& host, float win_w,
+                                      float win_h, float u, uint32_t accent) {
+    gl.fill({0, 0, win_w, win_h}, kScrim);
+
+    const auto card = host.next_boss_card();
+    const float pw = std::min(win_w - 48 * u, 460 * u);
+    const float ph = 310 * u;
+    const ntr::Rect panel{(win_w - pw) * 0.5f, (win_h - ph) * 0.5f, pw, ph};
+    gl.soft_shadow(panel, 18 * u, 0xBB000000u);
+    gl.round_rect(panel, 14 * u, kPanel);
+    gl.round_rect(panel, 14 * u, accent, 2 * u);
+
+    const std::string heading = card.defeated_boss_name.empty() ? "Boss defeated" : (card.defeated_boss_name + " defeated");
+    gl.ui_text(panel.x + panel.w * 0.5f, panel.y + 34 * u, 22 * u, heading, kBrass, 1);
+
+    const ntr::Rect stats{panel.x + 24 * u, panel.y + 62 * u, panel.w - 48 * u, 92 * u};
+    gl.round_rect(stats, 10 * u, kCardBg);
+    gl.round_rect(stats, 10 * u, kEdge, 1 * u);
+
+    gl.ui_text(stats.x + 16 * u, stats.y + 22 * u, 13 * u, "Fight time", kMuted, 0);
+    gl.ui_text(stats.x + stats.w - 16 * u, stats.y + 22 * u, 15 * u, card.fight_time_text, kText, 2);
+
+    gl.ui_text(stats.x + 16 * u, stats.y + 48 * u, 13 * u, "Total time", kMuted, 0);
+    gl.ui_text(stats.x + stats.w - 16 * u, stats.y + 48 * u, 15 * u, card.total_time_text, kBrass, 2);
+
+    gl.ui_text(stats.x + 16 * u, stats.y + 74 * u, 13 * u, "Hearts left", kMuted, 0);
+    gl.ui_text(stats.x + stats.w - 16 * u, stats.y + 74 * u, 15 * u, card.hearts_left_text, kText, 2);
+
+    gl.ui_text(panel.x + panel.w * 0.5f, panel.y + 178 * u, 15 * u,
+               "Next: " + card.next_boss_name, accent, 1);
+
+    const ntr::Rect next_btn{panel.x + 32 * u, panel.y + 204 * u, panel.w - 64 * u, 40 * u};
+    const ntr::Rect end_btn{panel.x + 32 * u, panel.y + 254 * u, panel.w - 64 * u, 40 * u};
+    draw_pill(gl, next_btn, 8 * u, next_boss_focus_ == 0 ? kBrass : kSubBg,
+              next_boss_focus_ == 0 ? kText : kEdge, "Next boss", 15 * u,
+              next_boss_focus_ == 0 ? kInk : kText);
+    draw_pill(gl, end_btn, 8 * u, next_boss_focus_ == 1 ? kDanger : kSubBg,
+              next_boss_focus_ == 1 ? kText : kEdge, "End run", 15 * u,
+              next_boss_focus_ == 1 ? kInk : kText);
+    hits_.push_back({next_btn, kHitNextBossBtn, 0});
+    hits_.push_back({end_btn, kHitNextBossBtn, 1});
 }
 
 void BossRushUi::draw_death_modal(GlPresenter& gl, const ntr::boss_rush_host::BossRushHost& host, float win_w,

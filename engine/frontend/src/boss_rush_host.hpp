@@ -29,9 +29,10 @@ enum class RunPhase : uint8_t {
     WaitingForFile,    // Player chooses file at title; wait for is_in_game()
     WarpingToBoss,     // Loadout applied, defeat flag cleared, warp issued; wait for arena arrival
     WaitingFightStart, // In boss arena; clock held until intro cutscene ends or fallback triggers
-    ActiveFight,       // Fight started; IGT ticks on active combat frames
-    BossClearedHold,   // Brief celebratory hold (~2s) before warping to next boss in gauntlet
-    PlayerDeadModal,   // Paused on DeathModal awaiting Retry / Continue Unranked / Exit
+    ActiveFight,              // Fight started; IGT ticks on active combat frames
+    BossDefeatedWaitCutscene, // Boss defeated; clock stopped while death cutscene finishes
+    NextBossModal,            // Paused on Next Boss card awaiting Next boss / End run
+    PlayerDeadModal,          // Paused on DeathModal awaiting Start over / Try again / Exit
     SummaryScreen,     // Run complete; showing SummaryCard before leaving sandbox
     LeavingSandbox,    // Restore player save & RA Hardcore
 };
@@ -56,6 +57,18 @@ struct LastAttemptRecord {
     int damage_qh = 0;
 
     std::string summary_line() const;
+};
+
+struct NextBossCardView {
+    bool valid = false;
+    std::string defeated_boss_name;
+    std::string next_boss_name;
+    int defeated_index = 0;  // 1-based
+    int total_bosses = 0;
+    std::string fight_time_text;
+    std::string total_time_text;
+    int hearts_left_qh = 0;
+    std::string hearts_left_text;
 };
 
 bool save_last_attempt(const std::filesystem::path& data_dir, const LastAttemptRecord& rec);
@@ -152,7 +165,6 @@ private:
 class BossRushHost {
 public:
     static constexpr int64_t kSandboxTimeoutMs = 20000;
-    static constexpr uint64_t kBossClearedHoldFrames = 120;  // 2 seconds before next boss warp
     static constexpr uint64_t kFightStartFallbackFrames = 1200;  // 20 seconds at 60 Hz
 
     BossRushHost(remaster::boss_rush::BossGame game, SaveSink& save_sink, dev::Adapter& dev_adapter,
@@ -171,6 +183,7 @@ public:
     bool start_boss(const std::string& boss_id, std::string& error_out);
 
     // Modal / in-run actions.
+    bool advance_to_next_boss();
     bool retry_current_boss(bool mark_unranked);
     bool retry_gauntlet();
     void finish_summary_and_leave();
@@ -193,6 +206,7 @@ public:
     int damage_taken_quarter_hearts() const;
     LastAttemptRecord last_attempt() const;
     remaster::boss_rush::SplitHudViewModel live_hud_view(size_t max_rows = 4) const;
+    NextBossCardView next_boss_card() const;
     remaster::boss_rush::RunSummaryCard summary_card() const;
 
     remaster::boss_rush::BossRushCoordinator& coordinator() { return coord_; }
@@ -237,7 +251,6 @@ private:
     int last_player_qh_ = -1;
     int carried_quarter_hearts_ = -1;
     uint64_t fight_arrival_frames_ = 0;
-    uint64_t hold_frames_ = 0;
     int64_t phase_start_ms_ = 0;
     bool exit_req_sent_ = false;
     bool intro_cutscene_seen_ = false;
@@ -245,6 +258,7 @@ private:
     bool pending_victory_ = false;
     uint64_t room_wait_frames_ = 0;
     int room_entry_qh_ = -1;
+    NextBossCardView next_boss_card_{};
     std::string last_result_;
     std::string last_error_;
     LastAttemptRecord last_attempt_{};

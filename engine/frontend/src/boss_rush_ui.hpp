@@ -22,15 +22,17 @@ namespace ntr::boss_rush_ui {
 
 enum class Screen : uint8_t {
     None,        // No modal open (live split HUD still renders while a run is active)
-    Hub,         // Pre-run Boss Rush Hub (mode, preset, boss roster, PBs, Begin button)
-    DeathModal,  // On-death choice overlay (Retry Boss, Continue Unranked, Retry Gauntlet, Exit)
-    Summary,     // End-of-run victory card (Rank medal, NEW PB badge, per-boss splits table)
+    Hub,            // Pre-run Boss Rush Hub (mode, preset, boss roster, PBs, Begin button)
+    NextBossModal,  // Between-boss victory card (Next boss / End run)
+    DeathModal,     // On-death choice overlay
+    Summary,        // End-of-run victory card (Rank medal, NEW PB badge, per-boss splits table)
 };
 
 enum class UiAction : uint8_t {
     None,
     Closed,
     StartedRun,
+    NextBoss,
     RetryBoss,
     ContinueUnranked,
     RetryGauntlet,
@@ -46,6 +48,7 @@ struct HitZone {
 class BossRushUi {
 public:
     void open_hub(ntr::boss_rush_host::BossRushHost& host);
+    void open_next_boss_modal();
     void open_death_modal();
     void open_summary(const remaster::boss_rush::RunSummaryCard& card);
     void close();
@@ -74,6 +77,8 @@ private:
                   float u, uint32_t accent, uint64_t now_ms);
     void draw_live_hud(GlPresenter& gl, const ntr::boss_rush_host::BossRushHost& host, float win_w, float win_h,
                        float u, uint32_t accent, bool dual_screen);
+    void draw_next_boss_modal(GlPresenter& gl, const ntr::boss_rush_host::BossRushHost& host, float win_w,
+                              float win_h, float u, uint32_t accent);
     void draw_death_modal(GlPresenter& gl, const ntr::boss_rush_host::BossRushHost& host, float win_w, float win_h,
                           float u, uint32_t accent);
     void draw_summary(GlPresenter& gl, const ntr::boss_rush_host::BossRushHost& host, float win_w, float win_h,
@@ -81,15 +86,18 @@ private:
 
     UiAction activate_hub_focus(ntr::boss_rush_host::BossRushHost& host);
     void step_hub_focus(int dir, ntr::boss_rush_host::BossRushHost& host);
+    UiAction activate_next_boss_button(int idx, ntr::boss_rush_host::BossRushHost& host);
     UiAction activate_death_button(int idx, ntr::boss_rush_host::BossRushHost& host);
     UiAction activate_summary_button(int idx, ntr::boss_rush_host::BossRushHost& host);
 
     Screen screen_ = Screen::None;
     int hub_focus_ = 0;        // 0..N-1 config rows, N = Launch button
-    int death_focus_ = 0;      // 0..3
+    int next_boss_focus_ = 0;  // 0 = Next boss, 1 = End run
+    int death_focus_ = 0;      // 0..1
     int summary_focus_ = 0;    // 0 = Play Again, 1 = Return to Save
     int summary_scroll_ = 0;
     remaster::boss_rush::RunSummaryCard last_summary_{};
+    bool next_boss_modal_shown_for_current_clear_ = false;
     bool death_modal_shown_for_current_death_ = false;
     bool summary_shown_for_current_finish_ = false;
     std::string status_error_;

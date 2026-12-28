@@ -501,6 +501,18 @@ bool BossRushHost::warp_to_current_boss_locked(bool is_first_boss) {
     return true;
 }
 
+bool BossRushHost::advance_to_next_boss() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (phase_ != RunPhase::NextBossModal) return false;
+    if (current_idx_ + 1 >= playlist_.size()) {
+        complete_run_locked();
+        return true;
+    }
+    current_idx_++;
+    next_boss_card_ = NextBossCardView{};
+    return warp_to_current_boss_locked(false);
+}
+
 bool BossRushHost::retry_current_boss(bool mark_unranked) {
     std::lock_guard<std::mutex> lock(mutex_);
     if (phase_ != RunPhase::PlayerDeadModal && phase_ != RunPhase::ActiveFight) return false;
@@ -757,12 +769,36 @@ bool BossRushHost::tick_locked() {
             if (pending_victory_) {
                 pending_victory_ = false;
                 timer_.set_running(false);
-                carried_quarter_hearts_ = std::max(1, tel.player_quarter_hearts);
+                const int hearts_left_qh = std::max(0, tel.player_quarter_hearts);
+                carried_quarter_hearts_ = std::max(1, hearts_left_qh);
+                const uint64_t fight_frames = timer_.current_segment_frames();
                 timer_.split_boss(boss.boss_id);
+                const uint64_t total_frames = timer_.total_frames();
                 emit_log_locked("cleared " + boss.name);
+
+                next_boss_card_ = NextBossCardView{};
                 if (current_idx_ + 1 < playlist_.size()) {
-                    hold_frames_ = 0;
-                    phase_ = RunPhase::BossClearedHold;
+                    next_boss_card_.valid = true;
+                    next_boss_card_.defeated_boss_name = boss.name;
+                    next_boss_card_.next_boss_name = playlist_[current_idx_ + 1].name;
+                    next_boss_card_.defeated_index = int(current_idx_ + 1);
+                    next_boss_card_.total_bosses = int(playlist_.size());
+                    next_boss_card_.fight_time_text = remaster::boss_rush::BossRushTimer::format_igt(fight_frames);
+                    next_boss_card_.total_time_text = remaster::boss_rush::BossRushTimer::format_igt(total_frames);
+                    next_boss_card_.hearts_left_qh = hearts_left_qh;
+                    char hbuf[32];
+                    if (hearts_left_qh % 4 == 0) {
+                        std::snprintf(hbuf, sizeof hbuf, "%d", hearts_left_qh / 4);
+                    } else {
+                        std::snprintf(hbuf, sizeof hbuf, "%.2g", double(hearts_left_qh) / 4.0);
+                    }
+                    next_boss_card_.hearts_left_text = std::string(hbuf) + " hearts";
+                }
+
+                if (tel.is_cutscene_active || tel.is_loading_or_fading) {
+                    phase_ = RunPhase::BossDefeatedWaitCutscene;
+                } else if (current_idx_ + 1 < playlist_.size()) {
+                    phase_ = RunPhase::NextBossModal;
                 } else {
                     complete_run_locked();
                 }
@@ -809,14 +845,25 @@ bool BossRushHost::tick_locked() {
             return true;
         }
 
-        case RunPhase::BossClearedHold:
-            hold_frames_++;
-            if (hold_frames_ >= kBossClearedHoldFrames) {
-                current_idx_++;
-                warp_to_current_boss_locked(false);
+        case RunPhase::BossDefeatedWaitCutscene: {
+            timer_.set_running(false);
+            if (current_idx_ >= playlist_.size()) {
+                complete_run_locked();
+                return true;
             }
-            return phase_ != RunPhase::Idle;
+            const auto& boss = playlist_[current_idx_];
+            auto tel = state_ref_.sample_telemetry(boss);
+            if (!tel.is_cutscene_active && !tel.is_loading_or_fading) {
+                if (current_idx_ + 1 < playlist_.size()) {
+                    phase_ = RunPhase::NextBossModal;
+                } else {
+                    complete_run_locked();
+                }
+            }
+            return true;
+        }
 
+        case RunPhase::NextBossModal:
         case RunPhase::PlayerDeadModal:
         case RunPhase::SummaryScreen:
             timer_.set_running(false);
@@ -911,10 +958,10 @@ std::string BossRushHost::status_banner() const {
             return "";
         case RunPhase::ActiveFight:
             return "";
-        case RunPhase::BossClearedHold:
-            return (current_idx_ + 1 < playlist_.size())
-                       ? ("Boss Cleared! Next: " + playlist_[current_idx_ + 1].name)
-                       : "Boss Cleared!";
+        case RunPhase::BossDefeatedWaitCutscene:
+            return current_idx_ < playlist_.size() ? (playlist_[current_idx_].name + " defeated") : "Boss defeated";
+        case RunPhase::NextBossModal:
+            return "";
         case RunPhase::LeavingSandbox:
             return "Returning to your save...";
         default:
@@ -976,6 +1023,11 @@ remaster::boss_rush::SplitHudViewModel BossRushHost::live_hud_view(size_t max_ro
         vm.rows.push_back(std::move(row));
     }
     return vm;
+}
+
+NextBossCardView BossRushHost::next_boss_card() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return next_boss_card_;
 }
 
 remaster::boss_rush::RunSummaryCard BossRushHost::summary_card() const {
