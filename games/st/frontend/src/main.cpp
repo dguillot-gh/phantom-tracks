@@ -4045,7 +4045,12 @@ private:
         }
         if (auto* br = s_.boss_rush.load(std::memory_order_relaxed); br && br->is_active()) {
             if (const auto br_lines = br->overlay_lines(); !br_lines.empty()) {
-                ntr::dev::draw_overlay(*gl_, br_lines, float(w), float(h), ui);
+                float br_top = 30 * ui;
+                const bool stacked_below_top = v.top_shown && v.bottom_shown && v.top.y < v.bottom.y;
+                if (v.bottom_shown && !stacked_below_top) {
+                    br_top = std::max(br_top, v.bottom.y + v.bottom.h * 0.16f);
+                }
+                ntr::dev::draw_overlay(*gl_, br_lines, float(w), float(h), ui, br_top);
             }
         }
         if (const std::string note = s_.current_note(); !note.empty()) {  // "Saved to slot 3"

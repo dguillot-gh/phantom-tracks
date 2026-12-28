@@ -235,13 +235,15 @@ fs::path find_test_state(const fs::path& arg, const fs::path& data_dir) {
     return fs::exists(f, ec) ? f : fs::path();
 }
 
-OverlayLayout overlay_layout(const std::vector<std::string>& lines, float win_w, float win_h, float ui) {
+OverlayLayout overlay_layout(const std::vector<std::string>& lines, float win_w, float win_h, float ui,
+                              float top_offset) {
     OverlayLayout o;
     o.size = 10 * ui;
     const float margin = 4 * ui, inset = 4 * ui, step = o.size + 4 * ui;
+    const float top = margin + std::max(0.0f, top_offset);
     // As many characters as the window has room for (at least a few, in a tiny window), and as many lines.
     const size_t columns = size_t(std::max(8.0f, (win_w - 2 * (margin + inset)) / o.size));
-    const size_t rows = size_t(std::max(1.0f, (win_h - 2 * (margin + inset)) / step));
+    const size_t rows = size_t(std::max(1.0f, (win_h - top - margin - 2 * inset) / step));
     std::vector<std::string> wrapped;
     for (const std::string& line : lines) {
         std::string rest = line;
@@ -256,9 +258,9 @@ OverlayLayout overlay_layout(const std::vector<std::string>& lines, float win_w,
     if (wrapped.size() > rows) wrapped.resize(rows);
     size_t longest = 1;
     for (const std::string& l : wrapped) longest = std::max(longest, l.size());
-    o.box = {margin, margin, o.size * float(longest) + 2 * inset, step * float(wrapped.size()) + 6 * ui};
+    o.box = {margin, top, o.size * float(longest) + 2 * inset, step * float(wrapped.size()) + 6 * ui};
     for (size_t i = 0; i < wrapped.size(); i++)
-        o.lines.push_back({ntr::Rect{margin + inset, margin + inset + float(i) * step, o.size * float(wrapped[i].size()), o.size},
+        o.lines.push_back({ntr::Rect{margin + inset, top + inset + float(i) * step, o.size * float(wrapped[i].size()), o.size},
                            wrapped[i]});
     return o;
 }

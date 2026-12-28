@@ -154,11 +154,13 @@ struct OverlayLayout {
     float size = 0;  // the text's size (8x8 characters at `size` pixels)
     std::vector<std::pair<ntr::Rect, std::string>> lines;
 };
-OverlayLayout overlay_layout(const std::vector<std::string>& lines, float win_w, float win_h, float ui);
+OverlayLayout overlay_layout(const std::vector<std::string>& lines, float win_w, float win_h, float ui,
+                              float top_offset = 0.0f);
 
 template <class Gl>
-void draw_overlay(Gl& gl, const std::vector<std::string>& lines, float win_w, float win_h, float ui) {
-    const OverlayLayout o = overlay_layout(lines, win_w, win_h, ui);
+void draw_overlay(Gl& gl, const std::vector<std::string>& lines, float win_w, float win_h, float ui,
+                  float top_offset = 0.0f) {
+    const OverlayLayout o = overlay_layout(lines, win_w, win_h, ui, top_offset);
     if (o.lines.empty()) return;
     gl.fill(o.box, 0xB0000000u);
     for (const auto& [at, text] : o.lines) gl.text(at.x, at.y, o.size, text, 0xFFFFFF80u);
