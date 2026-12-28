@@ -117,6 +117,23 @@ std::vector<std::string> serialize_cli_args(const remaster::boss_rush::BossRushC
     return args;
 }
 
+bool is_boss_rush_cli_arg(const std::string& arg) {
+    if (arg == "--boss-rush") return true;
+    static constexpr const char* kPrefixes[] = {
+        "--boss-rush-mode=",
+        "--boss-rush-boss=",
+        "--boss-rush-preset=",
+        "--boss-rush-order=",
+        "--boss-rush-hearts=",
+        "--boss-rush-potions=",
+        "--boss-rush-heal=",
+    };
+    for (const char* prefix : kPrefixes) {
+        if (arg.rfind(prefix, 0) == 0) return true;
+    }
+    return false;
+}
+
 CliLaunchConfig parse_cli_args(int argc, char** argv, remaster::boss_rush::BossGame game) {
     CliLaunchConfig out;
     const auto default_mode = (game == remaster::boss_rush::BossGame::SpiritTracks)

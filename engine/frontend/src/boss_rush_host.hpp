@@ -67,6 +67,7 @@ struct CliLaunchConfig {
 };
 
 std::vector<std::string> serialize_cli_args(const remaster::boss_rush::BossRushConfig& cfg);
+bool is_boss_rush_cli_arg(const std::string& arg);
 CliLaunchConfig parse_cli_args(int argc, char** argv, remaster::boss_rush::BossGame game);
 
 struct HostHooks {
