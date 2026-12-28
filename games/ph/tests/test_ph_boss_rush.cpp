@@ -6,6 +6,7 @@
 #include <string>
 #include <unordered_map>
 
+#include "boss_loadout_injector.hpp"
 #include "boss_manifest.hpp"
 #include "ntr/recomp.h"
 #include "ph_boss_rush.hpp"
@@ -220,10 +221,157 @@ void test_in_game_rejects_title_and_unstable_course() {
     std::printf("[PASS] test_in_game_rejects_title_and_unstable_course\n");
 }
 
+void test_all_seven_foot_bosses() {
+    namespace br = ntr::remaster::boss_rush;
+    constexpr uint32_t kMm = 0x02100000u;
+    constexpr uint32_t kCourse = 0x02100100u;
+    constexpr uint32_t kAdv = 0x02101000u;
+    constexpr uint32_t kIm = 0x02102000u;
+    constexpr uint32_t kAmmo = 0x02102800u;
+    constexpr uint32_t kPm = 0x02103000u;
+    constexpr uint32_t kLink = 0x02104000u;
+
+    br::BossManifest manifest;
+    std::string err;
+    CHECK(br::load_boss_manifest_file(find_repo_root() / "data/boss_rush/ph_bosses.json", manifest, err));
+
+    const auto bosses = ph::boss_rush::foot_bosses();
+    CHECK(bosses.size() == 7);
+
+    const auto read_u16 = [](const FakeRam& r, uint32_t addr) -> uint16_t {
+        const uint32_t w = r.peek32(addr & ~3u);
+        return uint16_t((w >> (8u * (addr & 3u))) & 0xFFFFu);
+    };
+    const auto read_u8 = [](const FakeRam& r, uint32_t addr) -> uint8_t {
+        const uint32_t w = r.peek32(addr & ~3u);
+        return uint8_t((w >> (8u * (addr & 3u))) & 0xFFu);
+    };
+
+    for (const auto& spec : bosses) {
+        const auto* entry = br::find_boss_by_id(manifest, spec.boss_id);
+        CHECK(entry != nullptr);
+        CHECK(entry->warp_request.room == 0);
+        CHECK(entry->warp_request.entrance == 0);
+        CHECK(ph::warp::parse_course(entry->warp_request.scene) == spec.course);
+
+        FakeRam ram;
+        ram.poke32(ph::boss_rush::kGameModeId, 2u);
+        ram.poke32(ph::boss_rush::kPtrMapManager, kMm);
+        ram.poke32(kMm, kCourse);
+        ram.poke32(kCourse, uint32_t(spec.course));
+        ram.poke32(ph::boss_rush::kPtrAdvFlags, kAdv);
+        ram.poke32(ph::boss_rush::kPtrItemManager, kIm);
+        ram.poke32(kIm + ph::boss_rush::kImAmmoPtr, kAmmo);
+        ram.poke32(ph::boss_rush::kPtrPlayerManager, kPm);
+        ram.poke32(ph::boss_rush::kPtrPlayerLink, kLink);
+        // Stale save health on both PlayerManager and actor, bag sizes 0, ammo 0.
+        ram.poke32(kPm, (28u << 16) | 28u);
+        ram.poke32(kLink + 0x08u, 28u << 16);
+
+        // Set ALL 7 bosses' defeat flags plus unrelated bits in the same words.
+        for (const auto& other : bosses) {
+            if (other.adv_byte >= 0 && other.adv_mask != 0) {
+                ram.set_adv_bit(kAdv, uint32_t(other.adv_byte), other.adv_mask);
+            }
+            if (other.item_word >= 0 && other.item_bit >= 0) {
+                const uint32_t addr = kIm + ph::boss_rush::kImItemFlags + uint32_t(other.item_word) * 4u;
+                ram.poke32(addr, ram.peek32(addr) | (1u << other.item_bit));
+            }
+        }
+        ram.set_adv_bit(kAdv, 3, 0x01u);
+        ram.set_adv_bit(kAdv, 31, 0x01u);
+        ram.set_adv_bit(kAdv, 47, 0x01u);
+        const FakeRam before = ram;
+
+        ph::boss_rush::PhBossStateAdapter adapter;
+        adapter.set_region_supported(true);
+        adapter.set_memory_callbacks(
+            [&](uint32_t a) { return ram.peek32(a); },
+            [&](uint32_t a, uint32_t v) { return ram.poke32(a, v); });
+
+        // Clear ONLY this boss's defeat flag(s).
+        CHECK(adapter.clear_boss_defeated_flag(spec.boss_id));
+        for (uint32_t byte_idx = 0; byte_idx < 52u; ++byte_idx) {
+            const uint8_t was = read_u8(before, kAdv + byte_idx);
+            const uint8_t now = read_u8(ram, kAdv + byte_idx);
+            const uint8_t expect = (int(byte_idx) == spec.adv_byte) ? uint8_t(was & ~spec.adv_mask) : was;
+            CHECK(now == expect);
+        }
+        for (int w = 0; w < 4; ++w) {
+            const uint32_t addr = kIm + ph::boss_rush::kImItemFlags + uint32_t(w) * 4u;
+            const uint32_t was = before.peek32(addr);
+            const uint32_t now = ram.peek32(addr);
+            const uint32_t expect = (w == spec.item_word && spec.item_bit >= 0) ? (was & ~(1u << spec.item_bit)) : was;
+            CHECK(now == expect);
+        }
+
+        // Apply loadout via BossLoadoutInjector and verify items, bags, ammo counts, and health.
+        const auto cfg = br::BossRushConfig::for_preset(br::BossRushMode::Practice, br::DifficultyPreset::Standard);
+        br::BossLoadoutInjector::apply(adapter, *entry, cfg, true);
+        const uint16_t expect_h = uint16_t(std::clamp(entry->recommended_hearts, 3, 16) * 4);
+        CHECK(read_u16(ram, kPm + ph::boss_rush::kPmMaxHealth) == expect_h);
+        CHECK(read_u16(ram, kPm + ph::boss_rush::kPmHealth) == expect_h);
+        CHECK(read_u16(ram, kLink + ph::boss_rush::kLinkHealth) == expect_h);
+
+        const auto has_req = [&](const std::string& name) {
+            return std::find(entry->required_items.begin(), entry->required_items.end(), name) !=
+                   entry->required_items.end();
+        };
+        const uint32_t item0 = ram.peek32(kIm + ph::boss_rush::kImItemFlags);
+        if (has_req("sword")) CHECK((item0 & (1u << 0)) != 0u);
+        if (has_req("boomerang")) CHECK((item0 & (1u << 2)) != 0u);
+        if (has_req("bombs")) {
+            CHECK((item0 & (1u << 4)) != 0u);
+            CHECK(read_u16(ram, kIm + ph::boss_rush::kImBombBagSize) == ph::boss_rush::kFullBagSize);
+            CHECK(read_u16(ram, kAmmo + 2u * ph::boss_rush::kAmmoBombs) == ph::boss_rush::kFullBombs);
+            CHECK(adapter.read_loadout().ammo["bombs"] == int(ph::boss_rush::kFullBombs));
+        }
+        if (has_req("bow")) {
+            CHECK((item0 & (1u << 5)) != 0u);
+            CHECK(read_u16(ram, kIm + ph::boss_rush::kImQuiverSize) == ph::boss_rush::kFullBagSize);
+            CHECK(read_u16(ram, kAmmo + 2u * ph::boss_rush::kAmmoBow) == ph::boss_rush::kFullArrows);
+            CHECK(adapter.read_loadout().ammo["bow"] == int(ph::boss_rush::kFullArrows));
+        }
+        if (has_req("grappling_hook")) CHECK((item0 & (1u << 6)) != 0u);
+        if (has_req("bombchus")) {
+            CHECK((item0 & (1u << 7)) != 0u);
+            CHECK(read_u16(ram, kIm + ph::boss_rush::kImBombchuBagSize) == ph::boss_rush::kFullBagSize);
+            CHECK(read_u16(ram, kAmmo + 2u * ph::boss_rush::kAmmoBombchus) == ph::boss_rush::kFullBombchus);
+            CHECK(adapter.read_loadout().ammo["bombchus"] == int(ph::boss_rush::kFullBombchus));
+        }
+        if (has_req("hammer")) CHECK((item0 & (1u << 8)) != 0u);
+
+        // Win seen from adventure flag rising.
+        const auto t0 = adapter.sample_telemetry(*entry);
+        CHECK(t0.in_boss_arena && !t0.death_flag_set && t0.boss_hp > 0);
+        if (spec.adv_byte >= 0 && spec.adv_mask != 0) {
+            ram.set_adv_bit(kAdv, uint32_t(spec.adv_byte), spec.adv_mask);
+            const auto t1 = adapter.sample_telemetry(*entry);
+            CHECK(t1.death_flag_set && t1.boss_hp == 0);
+        }
+        // For Cubus Sisters, also verify win seen from item word 1 bit 11 rising alone.
+        if (spec.item_word >= 0 && spec.item_bit >= 0) {
+            CHECK(adapter.clear_boss_defeated_flag(spec.boss_id));
+            CHECK(!adapter.sample_telemetry(*entry).death_flag_set);
+            const uint32_t addr = kIm + ph::boss_rush::kImItemFlags + uint32_t(spec.item_word) * 4u;
+            ram.poke32(addr, ram.peek32(addr) | (1u << spec.item_bit));
+            const auto t_item = adapter.sample_telemetry(*entry);
+            CHECK(t_item.death_flag_set && t_item.boss_hp == 0);
+        }
+
+        // Death seen when PlayerManager health reaches 0.
+        ram.poke32(kPm, uint32_t(expect_h));  // max_h = expect_h, cur_h = 0
+        const auto t_dead = adapter.sample_telemetry(*entry);
+        CHECK(t_dead.player_quarter_hearts == 0);
+    }
+    std::printf("[PASS] test_all_seven_foot_bosses\n");
+}
+
 int main() {
     test_real_ph_warp_table();
     test_ph_adapter_loadout_and_defeat_detection();
     test_in_game_rejects_title_and_unstable_course();
+    test_all_seven_foot_bosses();
     std::printf("All PH Boss Rush tests passed!\n");
     return 0;
 }
