@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <span>
 #include <string>
 
 #include "boss_rush_types.hpp"
@@ -50,6 +51,20 @@ constexpr int kStageCredits    = 54;
 constexpr uint32_t kMaxHourglassFrames = 1500u * 60u;
 constexpr int kMinStableInGameFrames = 60;
 
+struct BossDefeatSpec {
+    const char* boss_id;
+    const char* label;
+    int course;
+    int adv_byte;       // AdventureFlags byte index (-1 if none)
+    uint8_t adv_mask;   // AdventureFlags bit mask (0 if none)
+    int item_word;      // ItemFlags word index (-1 if none)
+    int item_bit;       // ItemFlags bit index (-1 if none)
+};
+
+// Single source of truth for the 7 foot bosses: course, defeat flag(s) to clear AND detect.
+std::span<const BossDefeatSpec> foot_bosses();
+const BossDefeatSpec* find_boss_defeat_spec(const std::string& boss_id);
+
 class PhBossStateAdapter final : public ntr::remaster::boss_rush::IGameStateAdapter {
 public:
     PhBossStateAdapter() = default;
@@ -71,8 +86,10 @@ public:
     // course in [0, 70] excluding demo courses [52, 55], and same course for 60 frames in a row.
     bool is_in_game_for_course(int current_course);
     bool is_in_game() { return is_in_game_for_course(read_stage()); }
+    // Clears the defeat flag(s) of the chosen boss only and resets defeat trackers.
+    bool clear_boss_defeated_flag(const std::string& boss_id);
     // Clears Blaaz's defeated flag (AdventureFlags byte 3, bit 0x20) and resets defeat trackers.
-    bool clear_blaaz_defeated_flag();
+    bool clear_blaaz_defeated_flag() { return clear_boss_defeated_flag("ph_blaaz"); }
 
     ntr::remaster::boss_rush::BossGame game() const override {
         return ntr::remaster::boss_rush::BossGame::PhantomHourglass;
@@ -97,6 +114,7 @@ private:
     bool write_adv_bit(uint32_t adv_ptr, uint32_t byte_idx, uint8_t mask, bool value) const;
     bool read_item_bit(uint32_t im_ptr, int word, int bit) const;
     void set_item_bit(uint32_t im_ptr, int word, int bit) const;
+    bool clear_item_bit(uint32_t im_ptr, int word, int bit) const;
 
     bool usa_supported_ = false;
     bool host_paused_ = false;

@@ -402,7 +402,7 @@ bool BossRushHost::tick_staged_locked() {
             emit_log_locked("items written");
 
             if (hooks_.clear_defeated_flag) {
-                hooks_.clear_defeated_flag();
+                hooks_.clear_defeated_flag(active_boss_.boss_id);
                 emit_log_locked("flag cleared");
             }
             if (!sandbox_.warp_to(active_boss_.warp_request)) {

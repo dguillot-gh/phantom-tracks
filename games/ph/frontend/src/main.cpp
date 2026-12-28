@@ -6659,7 +6659,9 @@ int main(int argc, char** argv) {
         br_hooks.restart_state = [&] { return shared.restart.load(); };
         br_hooks.sandbox_req_state = [&] { return shared.sandbox_req.load(); };
         br_hooks.is_in_game = [&] { return ph_boss_state.is_in_game_for_course(ph::warp::current_course()); };
-        br_hooks.clear_defeated_flag = [&] { return ph_boss_state.clear_blaaz_defeated_flag(); };
+        br_hooks.clear_defeated_flag = [&](const std::string& id) {
+            return ph_boss_state.clear_boss_defeated_flag(id);
+        };
         br_hooks.on_arena_arrive = [&] { ph_boss_state.reapply_health(); };
         br_hooks.notify = [&](const std::string& msg, int ms) { shared.say(msg, ms); };
         boss_rush.set_hooks(std::move(br_hooks));
@@ -6861,7 +6863,7 @@ int main(int argc, char** argv) {
             ms.dev.flag_diff = dev_tools.has_flag_diff();
             ms.dev.flag_changes = dev_pick.flag_changes;
             ms.dev.boss_rush = true;
-            ms.dev.boss_rush_bosses = {"Blaaz", "Cyclok", "Crayk", "Gleeok", "Dongorongo", "Eox", "Cubus Sisters"};
+            for (const auto& b : ph::boss_rush::foot_bosses()) ms.dev.boss_rush_bosses.push_back(b.label);
             ms.dev.boss_rush_pick = dev_pick.boss_rush_pick;
             ms.dev.boss_rush_supported = !is_europe;
             ms.dev.boss_rush_reason = is_europe ? "USA ROM only" : "";
@@ -7036,11 +7038,10 @@ int main(int argc, char** argv) {
             } else if (is_europe) {
                 shared.say("Boss Rush: USA ROM only", 4000);
             } else {
-                static const char* const kBossIds[] = {
-                    "ph_blaaz", "ph_cyclok", "ph_crayk", "ph_gleeok", "ph_dongorongo", "ph_eox", "ph_cubus_sisters"};
-                const int idx = std::clamp(dev_pick.boss_rush_pick, 0, int(std::size(kBossIds)) - 1);
+                const auto bosses = ph::boss_rush::foot_bosses();
+                const int idx = std::clamp(dev_pick.boss_rush_pick, 0, int(bosses.size()) - 1);
                 std::string br_err;
-                if (!boss_rush.start_boss(kBossIds[idx], br_err)) {
+                if (!boss_rush.start_boss(bosses[size_t(idx)].boss_id, br_err)) {
                     shared.say("Boss Rush: " + br_err, 5000);
                 }
             }

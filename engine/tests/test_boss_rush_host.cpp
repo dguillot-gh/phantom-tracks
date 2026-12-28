@@ -212,7 +212,7 @@ struct Harness {
         h.restart_state = [this] { return restart; };
         h.sandbox_req_state = [this] { return sandbox_req; };
         h.is_in_game = [this] { return in_game; };
-        h.clear_defeated_flag = [this] {
+        h.clear_defeated_flag = [this](const std::string&) {
             clear_calls++;
             flag_cleared = true;
             fake_game.defeated = false;

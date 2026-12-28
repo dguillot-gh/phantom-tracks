@@ -7,16 +7,20 @@ namespace ph::boss_rush {
 
 namespace {
 
+constexpr BossDefeatSpec kFootBosses[] = {
+    {"ph_blaaz",         "Blaaz",         kStageBlaaz,      3,  0x20u, -1, -1},
+    {"ph_cyclok",        "Cyclok",        kStageCyclok,     3,  0x40u, -1, -1},
+    {"ph_crayk",         "Crayk",         kStageCrayk,      3,  0x80u, -1, -1},
+    {"ph_gleeok",        "Gleeok",        kStageGleeok,    31,  0x08u, -1, -1},
+    {"ph_dongorongo",    "Dongorongo",    kStageDongorongo,31,  0x04u, -1, -1},
+    {"ph_eox",           "Eox",           kStageEox,       31,  0x10u, -1, -1},
+    {"ph_cubus_sisters", "Cubus Sisters", kStageCubus,     47,  0x08u,  1, 11},
+};
+
 bool in_main_ram(uint32_t addr) { return addr >= 0x02000000u && addr < 0x02400000u; }
 
 int stage_for_boss_id(const std::string& boss_id) {
-    if (boss_id == "ph_cyclok") return kStageCyclok;
-    if (boss_id == "ph_blaaz") return kStageBlaaz;
-    if (boss_id == "ph_crayk") return kStageCrayk;
-    if (boss_id == "ph_gleeok") return kStageGleeok;
-    if (boss_id == "ph_dongorongo") return kStageDongorongo;
-    if (boss_id == "ph_eox") return kStageEox;
-    if (boss_id == "ph_cubus_sisters") return kStageCubus;
+    if (const auto* spec = find_boss_defeat_spec(boss_id)) return spec->course;
     if (boss_id == "ph_bellum_phase1") return kStageBellum1;
     if (boss_id == "ph_bellum_ghost_ship") return kStageBellum2;
     if (boss_id == "ph_bellumbeck") return kStageBellum3;
@@ -24,6 +28,15 @@ int stage_for_boss_id(const std::string& boss_id) {
 }
 
 }  // namespace
+
+std::span<const BossDefeatSpec> foot_bosses() { return kFootBosses; }
+
+const BossDefeatSpec* find_boss_defeat_spec(const std::string& boss_id) {
+    for (const auto& s : kFootBosses) {
+        if (boss_id == s.boss_id) return &s;
+    }
+    return nullptr;
+}
 
 void PhBossStateAdapter::reset_in_game_tracker() {
     stable_course_ = -1;
@@ -101,11 +114,21 @@ bool PhBossStateAdapter::is_in_game_for_course(int current_course) {
     return stable_course_frames_ >= kMinStableInGameFrames;
 }
 
-bool PhBossStateAdapter::clear_blaaz_defeated_flag() {
+bool PhBossStateAdapter::clear_boss_defeated_flag(const std::string& boss_id) {
     if (!can_access_ram() || !poke32_) return false;
-    const uint32_t adv_ptr = peek32_(kPtrAdvFlags);
-    if (!in_main_ram(adv_ptr)) return false;
-    const bool ok = write_adv_bit(adv_ptr, 3u, 0x20u, false);
+    const auto* spec = find_boss_defeat_spec(boss_id);
+    if (!spec) return false;
+    bool ok = true;
+    if (spec->adv_byte >= 0 && spec->adv_mask != 0) {
+        const uint32_t adv_ptr = peek32_(kPtrAdvFlags);
+        if (!in_main_ram(adv_ptr)) return false;
+        ok = write_adv_bit(adv_ptr, uint32_t(spec->adv_byte), spec->adv_mask, false) && ok;
+    }
+    if (spec->item_word >= 0 && spec->item_bit >= 0) {
+        const uint32_t im_ptr = peek32_(kPtrItemManager);
+        if (!in_main_ram(im_ptr)) return false;
+        ok = clear_item_bit(im_ptr, spec->item_word, spec->item_bit) && ok;
+    }
     reset_trackers();
     return ok;
 }
@@ -118,6 +141,12 @@ void PhBossStateAdapter::set_item_bit(uint32_t im_ptr, int word, int bit) const 
     if (!poke32_) return;
     const uint32_t addr = im_ptr + kImItemFlags + uint32_t(word) * 4u;
     poke32_(addr, peek32_(addr) | (1u << bit));
+}
+
+bool PhBossStateAdapter::clear_item_bit(uint32_t im_ptr, int word, int bit) const {
+    if (!poke32_) return false;
+    const uint32_t addr = im_ptr + kImItemFlags + uint32_t(word) * 4u;
+    return poke32_(addr, peek32_(addr) & ~(1u << bit));
 }
 
 ntr::remaster::boss_rush::BossLoadoutState PhBossStateAdapter::read_loadout() const {
@@ -266,14 +295,14 @@ ntr::remaster::boss_rush::BossFrameTelemetry PhBossStateAdapter::sample_telemetr
     };
 
     bool defeated = false;
-    if (boss.boss_id == "ph_blaaz") defeated = adv_rose(3, 0x20u);
-    else if (boss.boss_id == "ph_cyclok") defeated = adv_rose(3, 0x40u);
-    else if (boss.boss_id == "ph_crayk") defeated = adv_rose(3, 0x80u);
-    else if (boss.boss_id == "ph_cubus_sisters") defeated = adv_rose(47, 0x08u) || item_rose(1, 11);
-    else if (boss.boss_id == "ph_dongorongo") defeated = adv_rose(31, 0x04u);
-    else if (boss.boss_id == "ph_gleeok") defeated = adv_rose(31, 0x08u);
-    else if (boss.boss_id == "ph_eox") defeated = adv_rose(31, 0x10u);
-    else if (boss.boss_id == "ph_bellum_phase1") {
+    if (const auto* spec = find_boss_defeat_spec(boss.boss_id)) {
+        if (spec->adv_byte >= 0 && spec->adv_mask != 0) {
+            defeated = defeated || adv_rose(spec->adv_byte, spec->adv_mask);
+        }
+        if (spec->item_word >= 0 && spec->item_bit >= 0) {
+            defeated = defeated || item_rose(spec->item_word, spec->item_bit);
+        }
+    } else if (boss.boss_id == "ph_bellum_phase1") {
         defeated = have_prev_ && prev_stage_ == kStageBellum1 && stage == kStageBellum2;
     } else if (boss.boss_id == "ph_bellum_ghost_ship") {
         defeated = have_prev_ && prev_stage_ == kStageBellum2 && stage == kStageBellum3;
