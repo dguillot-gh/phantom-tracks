@@ -16,7 +16,9 @@
 #include "fiber.hpp"
 #include "gl_between.hpp"
 #include "gl_cinema.hpp"
+#include "gl_color_grade.hpp"
 #include "gl_lighting.hpp"
+#include "day_clock.hpp"
 #include "input_latch.hpp"
 #include "layer_jobs.hpp"
 #include "vblank_count.hpp"
@@ -159,7 +161,12 @@ public:
     void set_lighting_indoors(bool indoors) override;
     void set_contact_shadows(int mode) override;
     void set_glow(int mode) override;
-    void hook_post3d();  // the 3D picture goes through lighting_, then cinema_
+    void set_color_grade(float exposure, float contrast, float highlights, float shadows, float saturation,
+                         float hue_shift_deg, float warmth) override;
+    void set_day_clock_mode(int mode) override;
+    void set_day_time_override(float hours) override;
+    ::remaster::DsRtcTime get_emulated_rtc_time_readonly() const;
+    void hook_post3d();  // the 3D picture goes through lighting_, then cinema_, then color_grade_
     void set_audio_gains(int master_percent, int music_percent, int sfx_percent, int beep_percent) override {
         audio_gain_.set_gains({master_percent, music_percent, sfx_percent, beep_percent});
     }
@@ -366,6 +373,9 @@ private:
     std::unique_ptr<GlBetween> between_;
     std::unique_ptr<GlCinema> cinema_;    // bars and depth of field (set_cinema)
     std::unique_ptr<GlLighting> lighting_;  // set_lighting
+    ::remaster::GlColorGrade color_grade_;
+    ::remaster::ColorGradeParams color_grade_params_{};
+    ::remaster::DayClock day_clock_;
     LayerJobs layer_jobs_;  // the Single layout's layer renders (layer_jobs.hpp)  // frames between emulated frames (display_rate)
     double perf_host_s_ = 0, perf_max_s_ = 0;
     u64 perf_steps_mark_ = 0, perf_calls_mark_ = 0;

@@ -212,3 +212,40 @@ add_test(NAME vehicle_hints COMMAND test_vehicle_hints)
 add_executable(test_mouse_cursor ${NTR_ENGINE_DIR}/tests/test_mouse_cursor.cpp)
 target_include_directories(test_mouse_cursor PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME mouse_cursor COMMAND test_mouse_cursor)
+
+add_executable(test_color_grade
+  ${NTR_ENGINE_DIR}/../tests/test_color_grade.cpp
+  ${NTR_ENGINE_DIR}/remaster/color_grade.cpp
+  ${NTR_ENGINE_DIR}/remaster/gl_color_grade.cpp)
+target_compile_definitions(test_color_grade PRIVATE PHANTOM_TRACKS_NO_GL_HEADERS=1)
+target_include_directories(test_color_grade PRIVATE ${NTR_ENGINE_DIR}/remaster)
+add_test(NAME ColorGradeTest COMMAND test_color_grade)
+
+add_executable(test_look_files
+  ${NTR_ENGINE_DIR}/../tests/test_look_files.cpp
+  ${NTR_ENGINE_DIR}/remaster/color_grade.cpp
+  ${NTR_ENGINE_DIR}/remaster/look_files.cpp)
+target_include_directories(test_look_files PRIVATE ${NTR_ENGINE_DIR}/remaster)
+add_test(NAME LookFilesTest COMMAND test_look_files)
+
+add_executable(test_picture_style
+  ${NTR_ENGINE_DIR}/../tests/test_picture_style.cpp
+  ${NTR_ENGINE_DIR}/remaster/color_grade.cpp
+  ${NTR_ENGINE_DIR}/remaster/picture_style.cpp)
+target_include_directories(test_picture_style PRIVATE ${NTR_ENGINE_DIR}/remaster)
+add_test(NAME PictureStyleTest COMMAND test_picture_style)
+
+add_executable(test_day_cycle
+  ${NTR_ENGINE_DIR}/../tests/test_day_cycle.cpp
+  ${NTR_ENGINE_DIR}/remaster/color_grade.cpp
+  ${NTR_ENGINE_DIR}/remaster/day_cycle.cpp)
+target_include_directories(test_day_cycle PRIVATE ${NTR_ENGINE_DIR}/remaster)
+add_test(NAME DayCycleTest COMMAND test_day_cycle)
+
+add_executable(test_day_clock_and_blenders
+  ${NTR_ENGINE_DIR}/../tests/test_day_clock_and_blenders.cpp
+  ${NTR_ENGINE_DIR}/remaster/color_grade.cpp
+  ${NTR_ENGINE_DIR}/remaster/day_clock.cpp
+  ${NTR_ENGINE_DIR}/remaster/day_cycle.cpp)
+target_include_directories(test_day_clock_and_blenders PRIVATE ${NTR_ENGINE_DIR}/remaster)
+add_test(NAME DayClockAndBlendersTest COMMAND test_day_clock_and_blenders)

@@ -27,8 +27,6 @@ constexpr const char* kHeader = "#version 330 core\n";
 constexpr int kShadowSize = 2048;
 #endif
 
-const LightVec3 kToSun{0.38f, 0.82f, 0.43f};  // (engine/remaster's sun: high, from the right and the front)
-
 // NTR_LIGHT_DEBUG: 1 the shadow alone, 2 the surfaces' directions, 3 the point lights alone, 4 what is left out (red),
 // 5 nothing done, 6 the lit picture (with the log lines), 7 what gives light itself and takes no shadow; 9: each in turn,
 // 10 frames long, from the game's frame 100 on.

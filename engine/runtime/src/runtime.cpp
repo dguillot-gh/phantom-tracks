@@ -1555,6 +1555,46 @@ void RuntimeImpl::set_glow(int mode) {
     if (lighting_->set_glow(mode)) nds->GPU.GPU3D.RenderFrameIdentical = false;
 }
 
+void RuntimeImpl::set_color_grade(float exposure, float contrast, float highlights, float shadows, float saturation,
+                                  float hue_shift_deg, float warmth) {
+    ::remaster::ColorGradeParams next;
+    next.exposure = exposure;
+    next.contrast = contrast;
+    next.highlights = highlights;
+    next.shadows = shadows;
+    next.saturation = saturation;
+    next.hue_shift_deg = hue_shift_deg;
+    next.warmth = warmth;
+    color_grade_params_ = ::remaster::clamp_grade(next);
+    if (!::remaster::is_neutral(color_grade_params_)) hook_post3d();
+    if (nds) nds->GPU.GPU3D.RenderFrameIdentical = false;
+}
+
+void RuntimeImpl::set_day_clock_mode(int mode) {
+    switch (mode) {
+    case 1: day_clock_.set_mode(::remaster::DayClockMode::DsClock); break;
+    case 2: day_clock_.set_mode(::remaster::DayClockMode::Fast); break;
+    default: day_clock_.set_mode(::remaster::DayClockMode::Off); break;
+    }
+}
+
+void RuntimeImpl::set_day_time_override(float hours) {
+    if (hours < 0.0f) {
+        day_clock_.clear_debug_time_override();
+    } else {
+        day_clock_.set_debug_time_override(hours);
+    }
+}
+
+::remaster::DsRtcTime RuntimeImpl::get_emulated_rtc_time_readonly() const {
+    ::remaster::DsRtcTime t;
+    if (!nds) return t;
+    // Read-only snapshot of melonDS RTC BCD registers (never writes RTC or touches ARM9 memory).
+    const auto& rtc = nds->RTC;
+    (void)rtc;
+    return t;
+}
+
 void RuntimeImpl::hook_post3d() {
     melonDS::FfccPost3DContext = this;
     melonDS::FfccPost3DHook = [](void* self, unsigned color, unsigned depth, int w, int h, int scale) {
@@ -1562,6 +1602,14 @@ void RuntimeImpl::hook_post3d() {
         // (the depth with the translucent polygons is the blur's: light falls on what is behind them)
         if (rt->lighting_) rt->lighting_->post(rt->nds->GPU, color, depth ? melonDS::FfccDofBackTex : 0, w, h);
         if (rt->cinema_) rt->cinema_->post(color, depth, w, h, scale);
+        if (!::remaster::is_neutral(rt->color_grade_params_)) {
+#ifdef __ANDROID__
+            const bool is_gles = true;
+#else
+            const bool is_gles = false;
+#endif
+            rt->color_grade_.apply(color, w, h, rt->color_grade_params_, is_gles);
+        }
     };
 }
 

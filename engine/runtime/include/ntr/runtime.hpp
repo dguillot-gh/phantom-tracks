@@ -347,6 +347,16 @@ public:
     // 0 Off (default), 1 Soft, 2 Strong.
     virtual void set_contact_shadows(int mode) { (void)mode; }
     virtual void set_glow(int mode) { (void)mode; }
+    // Single-pass post-3D colour grade (OpenGL renderer only; zero GL calls when neutral).
+    virtual void set_color_grade(float exposure, float contrast, float highlights, float shadows, float saturation,
+                                 float hue_shift_deg, float warmth) {
+        (void)exposure, (void)contrast, (void)highlights, (void)shadows, (void)saturation, (void)hue_shift_deg,
+            (void)warmth;
+    }
+    // Day/night clock mode: 0 Off (default), 1 DS clock (read-only RTC), 2 Fast (24 min cycle).
+    virtual void set_day_clock_mode(int mode) { (void)mode; }
+    // Debug override for day/night time in hours [0, 24). Pass a negative value to clear.
+    virtual void set_day_time_override(float hours) { (void)hours; }
     // Host-only audio gain sliders (0..100%, thread-safe from main/UI thread; smoothed over ~10 ms in SPU mix).
     virtual void set_audio_gains(int master_percent, int music_percent, int sfx_percent, int beep_percent) {
         (void)master_percent;
