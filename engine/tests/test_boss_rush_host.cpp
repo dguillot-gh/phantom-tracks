@@ -339,7 +339,10 @@ void test_order_and_win() {
 
     // Complete exit restart -> back on player's save, RA restored.
     h.complete_exit_sandbox();
+    h.notes.clear();
     CHECK(!h.host.tick_frame());
+    // The result is shown again on the player's own save, where it stays readable.
+    CHECK(h.notes.size() == 1 && h.notes[0].find("Boss Rush: VICTORY - ") == 0);
     CHECK(h.host.phase() == brh::RunPhase::Idle);
     CHECK(!h.ra_suppressed);
     CHECK(read_bytes(h.real_save) == h.original);

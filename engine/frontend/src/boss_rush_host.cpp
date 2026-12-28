@@ -471,6 +471,8 @@ bool BossRushHost::tick_staged_locked() {
                 sandbox_.cancel_warp();
                 sandbox_.set_ra_hardcore_suppressed(false);
                 emit_log_locked("back on the player's save");
+                // (said again: the sandbox's own "back on your own save" has just replaced it)
+                notify_locked("Boss Rush: " + last_result_, 8000);
                 phase_ = RunPhase::Idle;
                 exit_req_sent_ = false;
                 active_.store(false, std::memory_order_relaxed);
