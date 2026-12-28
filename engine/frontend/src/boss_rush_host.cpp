@@ -114,6 +114,8 @@ std::vector<std::string> serialize_cli_args(const remaster::boss_rush::BossRushC
                    (cfg.order == remaster::boss_rush::BossOrder::Shuffled ? "shuffled" : "canonical"));
     args.push_back("--boss-rush-hearts=" + std::to_string(cfg.starting_hearts));
     args.push_back("--boss-rush-potions=" + std::to_string(cfg.potion_count));
+    args.push_back(std::string("--boss-rush-heal=") +
+                   (cfg.heal_between == remaster::boss_rush::HealPolicy::None ? "none" : "full"));
     return args;
 }
 
@@ -140,7 +142,7 @@ CliLaunchConfig parse_cli_args(int argc, char** argv, remaster::boss_rush::BossG
                                   ? remaster::boss_rush::BossRushMode::FullStGauntlet
                                   : remaster::boss_rush::BossRushMode::FullPhGauntlet;
     out.config = remaster::boss_rush::BossRushConfig::for_preset(
-        default_mode, remaster::boss_rush::DifficultyPreset::Standard);
+        default_mode, remaster::boss_rush::DifficultyPreset::Normal);
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i] ? argv[i] : "";
         if (a == "--boss-rush") {
@@ -165,6 +167,10 @@ CliLaunchConfig parse_cli_args(int argc, char** argv, remaster::boss_rush::BossG
             out.config.starting_hearts = std::clamp(std::atoi(a.substr(19).c_str()), 3, 16);
         } else if (a.rfind("--boss-rush-potions=", 0) == 0) {
             out.config.potion_count = std::clamp(std::atoi(a.substr(20).c_str()), 0, 2);
+        } else if (a.rfind("--boss-rush-heal=", 0) == 0) {
+            out.config.heal_between = (a.substr(17) == "none")
+                                          ? remaster::boss_rush::HealPolicy::None
+                                          : remaster::boss_rush::HealPolicy::Full;
         }
     }
     return out;
@@ -405,10 +411,12 @@ bool BossRushHost::start_run(const remaster::boss_rush::BossRushConfig& config, 
     active_cfg_ = config;
     playlist_ = list;
     current_idx_ = 0;
-    ranked_ = (config.order == remaster::boss_rush::BossOrder::Canonical);
+    ranked_ = (config.order == remaster::boss_rush::BossOrder::Canonical) &&
+              (config.preset != remaster::boss_rush::DifficultyPreset::Custom);
     last_new_pb_ = false;
     damage_taken_qh_ = 0;
     last_player_qh_ = -1;
+    carried_quarter_hearts_ = -1;
     fight_arrival_frames_ = 0;
     hold_frames_ = 0;
     exit_req_sent_ = false;
@@ -435,7 +443,7 @@ bool BossRushHost::start_run(const remaster::boss_rush::BossRushConfig& config, 
 
 bool BossRushHost::start_boss(const std::string& boss_id, std::string& error_out) {
     auto cfg = remaster::boss_rush::BossRushConfig::for_preset(
-        remaster::boss_rush::BossRushMode::Practice, remaster::boss_rush::DifficultyPreset::Standard);
+        remaster::boss_rush::BossRushMode::Practice, remaster::boss_rush::DifficultyPreset::Normal);
     cfg.practice_boss_id = boss_id;
     return start_run(cfg, error_out);
 }
@@ -449,7 +457,19 @@ bool BossRushHost::warp_to_current_boss_locked(bool is_first_boss) {
     last_player_qh_ = -1;
     fight_arrival_frames_ = 0;
 
-    remaster::boss_rush::BossLoadoutInjector::apply(state_ref_, boss, active_cfg_, is_first_boss);
+    {
+        auto current_loadout = state_ref_.read_loadout();
+        if (!is_first_boss && active_cfg_.heal_between == remaster::boss_rush::HealPolicy::None &&
+            carried_quarter_hearts_ > 0) {
+            current_loadout.current_quarter_hearts = carried_quarter_hearts_;
+        }
+        const auto next_loadout =
+            remaster::boss_rush::BossLoadoutInjector::build_loadout(current_loadout, boss, active_cfg_, is_first_boss);
+        state_ref_.write_loadout(next_loadout);
+        for (const auto& flag : boss.intro_cutscene_skip_flags) {
+            state_ref_.set_flag(flag, active_cfg_.skip_intro_cutscenes);
+        }
+    }
     state_ref_.apply_arena_reset(boss.arena_reset_state);
     if (hooks_.clear_defeated_flag) {
         hooks_.clear_defeated_flag(boss.boss_id);
@@ -494,7 +514,9 @@ bool BossRushHost::retry_gauntlet() {
     current_idx_ = 0;
     damage_taken_qh_ = 0;
     last_new_pb_ = false;
-    ranked_ = (active_cfg_.order == remaster::boss_rush::BossOrder::Canonical);
+    ranked_ = (active_cfg_.order == remaster::boss_rush::BossOrder::Canonical) &&
+              (active_cfg_.preset != remaster::boss_rush::DifficultyPreset::Custom);
+    carried_quarter_hearts_ = -1;
     timer_.reset(coord_.records().find(category_key_));
     return warp_to_current_boss_locked(true);
 }
@@ -655,21 +677,12 @@ bool BossRushHost::tick_locked() {
                 return true;
             }
 
-            // Track damage taken & enforce incoming damage multiplier (2x / 4x / Glass Cannon 1-hit KO).
+            // Track damage taken.
             const int cur_qh = std::max(0, tel.player_quarter_hearts);
             if (last_player_qh_ >= 0 && cur_qh < last_player_qh_) {
-                const int raw_drop = last_player_qh_ - cur_qh;
-                damage_taken_qh_ += raw_drop;
-                if (hooks_.apply_extra_damage && active_cfg_.incoming_damage_mult > 1.01f) {
-                    const int scaled_total = int(std::ceil(float(raw_drop) * active_cfg_.incoming_damage_mult));
-                    const int extra = std::max(0, scaled_total - raw_drop);
-                    if (extra > 0) {
-                        hooks_.apply_extra_damage(extra);
-                        tel.player_quarter_hearts = std::max(0, cur_qh - extra);
-                    }
-                }
+                damage_taken_qh_ += (last_player_qh_ - cur_qh);
             }
-            last_player_qh_ = std::max(0, tel.player_quarter_hearts);
+            last_player_qh_ = cur_qh;
 
             // Death detection (both on-foot Link HP AND vehicle HP for Ghost Ship / Demon Train).
             const bool dead = death_.update(tel) || tel.player_quarter_hearts <= 0 ||
@@ -685,6 +698,7 @@ bool BossRushHost::tick_locked() {
             // Victory detection (checked BEFORE leaving-room check, since a win can change the room).
             if (victory_.update(boss, tel) || tel.death_flag_set || tel.boss_hp <= 0) {
                 timer_.set_running(false);
+                carried_quarter_hearts_ = std::max(1, tel.player_quarter_hearts);
                 timer_.split_boss(boss.boss_id);
                 emit_log_locked("cleared " + boss.name);
                 if (current_idx_ + 1 < playlist_.size()) {

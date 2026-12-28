@@ -23,10 +23,10 @@ enum class VictoryKind : uint8_t {
 };
 
 enum class DifficultyPreset : uint8_t {
-    Standard,
-    ThreeHeartHero,
-    GlassCannon,
-    CurrentSaveLoadout,
+    Easy,
+    Normal,
+    Hard,
+    Marathon,
     Custom,
 };
 
@@ -38,7 +38,6 @@ enum class BossRushMode : uint8_t {
 
 enum class HealPolicy : uint8_t {
     Full,
-    Half,
     None,
 };
 
@@ -103,18 +102,15 @@ struct BossManifest {
 
 struct BossRushConfig {
     BossRushMode mode = BossRushMode::FullPhGauntlet;
-    DifficultyPreset preset = DifficultyPreset::Standard;
+    DifficultyPreset preset = DifficultyPreset::Normal;
     std::string practice_boss_id;
 
     // Effective / Custom parameters
-    int starting_hearts = 4;           // 3..16 (ignored when Standard uses recommended_hearts)
-    float incoming_damage_mult = 1.0f; // 1x / 2x / 4x
-    float sword_damage_mult = 1.0f;    // optional 1.5x toggle for Glass Cannon
+    int starting_hearts = 6;           // 3..16
     HealPolicy heal_between = HealPolicy::Full;
-    int potion_count = 1;              // 0..2
+    int potion_count = 0;              // 0..2
     bool skip_intro_cutscenes = true;
     BossOrder order = BossOrder::Canonical;
-    bool auto_supplement_required = true; // for CurrentSaveLoadout preset
     bool show_hud_overlay = true;
     uint32_t shuffle_seed = 0;
 
@@ -131,12 +127,10 @@ struct BossLoadoutState {
     int max_quarter_hearts = 16;     // 4 hearts = 16 quarter-hearts
     int current_quarter_hearts = 16;
     int red_potions = 1;
-    int ship_hp = 100;
-    int max_ship_hp = 100;
-    int train_hp = 100;
-    int max_train_hp = 100;
-    float sword_damage_mult = 1.0f;
-    float incoming_damage_mult = 1.0f;
+    int ship_hp = 0;
+    int max_ship_hp = 0;
+    int train_hp = 0;
+    int max_train_hp = 0;
 };
 
 // Runtime telemetry sampled each native game tick by the victory/death detectors.

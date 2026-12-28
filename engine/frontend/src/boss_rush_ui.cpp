@@ -66,16 +66,16 @@ void draw_pill(GlPresenter& gl, const ntr::Rect& r, float radius, uint32_t fill,
 
 std::string preset_blurb(remaster::boss_rush::DifficultyPreset p) {
     switch (p) {
-        case remaster::boss_rush::DifficultyPreset::Standard:
-            return "Recommended hearts per boss, 1 Red Potion, full ammo refills. Ideal baseline for ranked runs.";
-        case remaster::boss_rush::DifficultyPreset::ThreeHeartHero:
-            return "Locked to 3 hearts, 0 potions, 1x damage. Classic Zelda challenge gauntlet.";
-        case remaster::boss_rush::DifficultyPreset::GlassCannon:
-            return "1-hit KO (1/4 heart, 4x incoming damage), 0 potions. Optional 1.5x sword boost.";
-        case remaster::boss_rush::DifficultyPreset::CurrentSaveLoadout:
-            return "Uses your own save's hearts and inventory (auto-supplements required boss tools if enabled).";
+        case remaster::boss_rush::DifficultyPreset::Easy:
+            return "10 hearts, 1 potion for the whole run, hearts filled up between bosses.";
+        case remaster::boss_rush::DifficultyPreset::Normal:
+            return "6 hearts, 0 potions, hearts filled up between bosses.";
+        case remaster::boss_rush::DifficultyPreset::Hard:
+            return "3 hearts, 0 potions, hearts filled up between bosses.";
+        case remaster::boss_rush::DifficultyPreset::Marathon:
+            return "8 hearts, 0 potions, hearts carry over between bosses.";
         case remaster::boss_rush::DifficultyPreset::Custom:
-            return "Tune starting hearts, damage multiplier, between-boss healing, and potion count.";
+            return "3-16 hearts, 0-2 potions, your choice of healing. Recorded in history, not best times.";
     }
     return "";
 }
@@ -142,18 +142,15 @@ void BossRushUi::step_hub_focus(int dir, ntr::boss_rush_host::BossRushHost& host
     const auto rows = menu.rows();
     if (hub_focus_ < 0 || hub_focus_ >= int(rows.size())) return;
     const std::string& key = rows[size_t(hub_focus_)].key;
-    if (key == "mode") menu.cycle_mode(dir);
-    else if (key == "preset") menu.cycle_preset(dir);
-    else if (key == "practice_boss") menu.cycle_practice_boss(dir);
-    else if (key == "order") menu.cycle_order();
-    else if (key == "skip_intros") menu.toggle_skip_intros();
-    else if (key == "show_hud") menu.toggle_hud_overlay();
-    else if (key == "starting_hearts") menu.adjust_starting_hearts(dir);
-    else if (key == "damage_mult") menu.cycle_damage_mult(dir);
-    else if (key == "heal_between") menu.cycle_heal_policy(dir);
-    else if (key == "potions") menu.adjust_potion_count(dir);
-    else if (key == "sword_boost") menu.toggle_glass_cannon_sword_boost();
-    else if (key == "auto_supplement") menu.toggle_auto_supplement();
+    if (key == "boss_rush.mode") menu.cycle_mode(dir);
+    else if (key == "boss_rush.preset") menu.cycle_preset(dir);
+    else if (key == "boss_rush.practice_boss") menu.cycle_practice_boss(dir);
+    else if (key == "boss_rush.order") menu.cycle_order();
+    else if (key == "boss_rush.skip_intros") menu.toggle_skip_intros();
+    else if (key == "boss_rush.hud") menu.toggle_hud_overlay();
+    else if (key == "boss_rush.hearts") menu.adjust_starting_hearts(dir);
+    else if (key == "boss_rush.heal_between") menu.cycle_heal_policy(dir);
+    else if (key == "boss_rush.potions") menu.adjust_potion_count(dir);
 }
 
 UiAction BossRushUi::activate_hub_focus(ntr::boss_rush_host::BossRushHost& host) {

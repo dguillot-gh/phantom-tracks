@@ -122,6 +122,10 @@ ntr::remaster::boss_rush::BossLoadoutState StBossStateAdapter::read_loadout() co
         if (f0 & (1u << 23)) out.items.insert("spirit_flute");
         out.ammo["bow"] = int(read8(im + kImArrows));
         out.ammo["bombs"] = int(read8(im + kImBombs));
+        int potions = 0;
+        if (read8(im + kImPotion1) != 0) ++potions;
+        if (read8(im + kImPotion2) != 0) ++potions;
+        out.red_potions = potions;
     }
     const uint32_t tracks = peek32_(ps + kPsTracks);
     if (in_main_ram(tracks)) {
@@ -140,15 +144,6 @@ void StBossStateAdapter::reapply_health() const {
         write8(ps + kPsHealthMax, max_h);
         write8(ps + kPsHealth, cur_h);
     }
-}
-
-void StBossStateAdapter::apply_extra_damage(int extra_quarter_hearts) const {
-    if (extra_quarter_hearts <= 0 || !can_access_ram() || !poke32_) return;
-    const uint32_t ps = peek32_(kPlayerState);
-    if (!in_main_ram(ps)) return;
-    const int cur = int(read8(ps + kPsHealth));
-    const int next = std::max(0, cur - extra_quarter_hearts);
-    write8(ps + kPsHealth, uint8_t(next));
 }
 
 void StBossStateAdapter::write_loadout(const ntr::remaster::boss_rush::BossLoadoutState& loadout) {
@@ -180,8 +175,8 @@ void StBossStateAdapter::write_loadout(const ntr::remaster::boss_rush::BossLoado
         if (loadout.items.count("sand_wand")) f0 |= (1u << 5);
         if (loadout.items.count("spirit_flute")) f0 |= (1u << 23);
         poke32_(im + kImFlags0, f0);
-        if (loadout.red_potions >= 1) write8(im + kImPotion1, 1);
-        if (loadout.red_potions >= 2) write8(im + kImPotion2, 1);
+        write8(im + kImPotion1, loadout.red_potions >= 1 ? 1u : 0u);
+        write8(im + kImPotion2, loadout.red_potions >= 2 ? 1u : 0u);
     };
     apply_to_im(peek32_(ps + kPsItemManager));
     apply_to_im(peek32_(ps + kPsItemMgrAdv));

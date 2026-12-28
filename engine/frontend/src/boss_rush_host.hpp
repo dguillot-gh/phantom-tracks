@@ -81,8 +81,6 @@ struct HostHooks {
     std::function<bool()> is_in_game;
     std::function<bool(const std::string& boss_id)> clear_defeated_flag;
     std::function<void()> on_arena_arrive;
-    // Optional: subtract extra quarter-hearts for 2x / 4x / Glass Cannon incoming damage scaling.
-    std::function<void(int extra_quarter_hearts)> apply_extra_damage;
     std::function<void(const std::string& msg, int duration_ms)> notify;
     std::function<void(const std::string& line)> log;
     std::function<int64_t()> now_ms;
@@ -235,6 +233,7 @@ private:
     bool last_new_pb_ = false;
     int damage_taken_qh_ = 0;
     int last_player_qh_ = -1;
+    int carried_quarter_hearts_ = -1;
     uint64_t fight_arrival_frames_ = 0;
     uint64_t hold_frames_ = 0;
     int64_t phase_start_ms_ = 0;

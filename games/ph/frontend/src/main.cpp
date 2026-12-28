@@ -6663,9 +6663,6 @@ int main(int argc, char** argv) {
             return ph_boss_state.clear_boss_defeated_flag(id);
         };
         br_hooks.on_arena_arrive = [&] { ph_boss_state.reapply_health(); };
-        br_hooks.apply_extra_damage = [&](int extra_qh) {
-            ph_boss_state.apply_extra_damage(extra_qh);
-        };
         br_hooks.notify = [&](const std::string& msg, int ms) { shared.say(msg, ms); };
         boss_rush.set_hooks(std::move(br_hooks));
     }

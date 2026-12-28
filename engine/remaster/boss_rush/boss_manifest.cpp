@@ -25,13 +25,13 @@ const char* victory_kind_name(VictoryKind kind) {
 
 const char* difficulty_preset_name(DifficultyPreset preset) {
     switch (preset) {
-        case DifficultyPreset::Standard: return "Standard";
-        case DifficultyPreset::ThreeHeartHero: return "3-Heart Hero";
-        case DifficultyPreset::GlassCannon: return "Glass Cannon";
-        case DifficultyPreset::CurrentSaveLoadout: return "Current Save Loadout";
+        case DifficultyPreset::Easy: return "Easy";
+        case DifficultyPreset::Normal: return "Normal";
+        case DifficultyPreset::Hard: return "Hard";
+        case DifficultyPreset::Marathon: return "Marathon";
         case DifficultyPreset::Custom: return "Custom";
     }
-    return "Standard";
+    return "Normal";
 }
 
 const char* boss_rush_mode_name(BossRushMode mode) {
@@ -46,7 +46,6 @@ const char* boss_rush_mode_name(BossRushMode mode) {
 const char* heal_policy_name(HealPolicy policy) {
     switch (policy) {
         case HealPolicy::Full: return "Full";
-        case HealPolicy::Half: return "Half";
         case HealPolicy::None: return "None";
     }
     return "Full";
@@ -96,45 +95,30 @@ BossRushConfig BossRushConfig::for_preset(BossRushMode mode, DifficultyPreset pr
     cfg.order = BossOrder::Canonical;
     cfg.show_hud_overlay = true;
     switch (preset) {
-        case DifficultyPreset::Standard:
-            cfg.starting_hearts = 4;
-            cfg.incoming_damage_mult = 1.0f;
-            cfg.sword_damage_mult = 1.0f;
+        case DifficultyPreset::Easy:
+            cfg.starting_hearts = 10;
             cfg.heal_between = HealPolicy::Full;
             cfg.potion_count = 1;
-            cfg.auto_supplement_required = true;
             break;
-        case DifficultyPreset::ThreeHeartHero:
-            cfg.starting_hearts = 3;
-            cfg.incoming_damage_mult = 1.0f;
-            cfg.sword_damage_mult = 1.0f;
+        case DifficultyPreset::Normal:
+            cfg.starting_hearts = 6;
             cfg.heal_between = HealPolicy::Full;
             cfg.potion_count = 0;
-            cfg.auto_supplement_required = true;
             break;
-        case DifficultyPreset::GlassCannon:
+        case DifficultyPreset::Hard:
             cfg.starting_hearts = 3;
-            cfg.incoming_damage_mult = 4.0f;
-            cfg.sword_damage_mult = 1.5f;
-            cfg.heal_between = HealPolicy::None;
+            cfg.heal_between = HealPolicy::Full;
             cfg.potion_count = 0;
-            cfg.auto_supplement_required = true;
             break;
-        case DifficultyPreset::CurrentSaveLoadout:
-            cfg.starting_hearts = 4;
-            cfg.incoming_damage_mult = 1.0f;
-            cfg.sword_damage_mult = 1.0f;
+        case DifficultyPreset::Marathon:
+            cfg.starting_hearts = 8;
             cfg.heal_between = HealPolicy::None;
             cfg.potion_count = 0;
-            cfg.auto_supplement_required = true;
             break;
         case DifficultyPreset::Custom:
-            cfg.starting_hearts = 8;
-            cfg.incoming_damage_mult = 1.0f;
-            cfg.sword_damage_mult = 1.0f;
-            cfg.heal_between = HealPolicy::Half;
-            cfg.potion_count = 1;
-            cfg.auto_supplement_required = true;
+            cfg.starting_hearts = 6;
+            cfg.heal_between = HealPolicy::Full;
+            cfg.potion_count = 0;
             break;
     }
     return cfg;

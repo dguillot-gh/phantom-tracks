@@ -76,7 +76,6 @@ public:
     bool is_in_game_for_course(int current_course);
     bool clear_boss_defeated_flag(const std::string& boss_id);
     void reapply_health() const;
-    void apply_extra_damage(int extra_quarter_hearts) const;
 
     ntr::remaster::boss_rush::BossGame game() const override {
         return ntr::remaster::boss_rush::BossGame::SpiritTracks;

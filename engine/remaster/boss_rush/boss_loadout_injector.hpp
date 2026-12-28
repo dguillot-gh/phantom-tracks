@@ -10,7 +10,7 @@ namespace ntr::remaster::boss_rush {
 
 struct LoadoutApplyReport {
     std::vector<std::string> injected_required;
-    std::vector<std::string> missing_required;  // non-empty only if CurrentSaveLoadout disables auto-supplement
+    std::vector<std::string> missing_required;
     bool companion_configured = false;
     bool vehicle_configured = false;
     bool intro_flags_set = false;

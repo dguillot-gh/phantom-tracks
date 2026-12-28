@@ -23,13 +23,13 @@ std::string mode_key(BossRushMode mode) {
 
 std::string preset_key(DifficultyPreset preset) {
     switch (preset) {
-        case DifficultyPreset::Standard: return "standard";
-        case DifficultyPreset::ThreeHeartHero: return "three_heart_hero";
-        case DifficultyPreset::GlassCannon: return "glass_cannon";
-        case DifficultyPreset::CurrentSaveLoadout: return "current_save_loadout";
+        case DifficultyPreset::Easy: return "easy";
+        case DifficultyPreset::Normal: return "normal";
+        case DifficultyPreset::Hard: return "hard";
+        case DifficultyPreset::Marathon: return "marathon";
         case DifficultyPreset::Custom: return "custom";
     }
-    return "standard";
+    return "normal";
 }
 
 std::string json_escape(const std::string& s) {

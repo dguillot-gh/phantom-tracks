@@ -52,32 +52,6 @@ const BossDefeatSpec* find_boss_defeat_spec(const std::string& boss_id) {
     return nullptr;
 }
 
-void apply_extra_damage_ram(const Peek32& peek32, const Poke32& poke32, int extra_qh) {
-    if (extra_qh <= 0 || !peek32 || !poke32) return;
-    auto read16 = [&](uint32_t addr) -> uint16_t {
-        addr &= ~1u;
-        const uint32_t w = peek32(addr & ~3u);
-        return uint16_t((w >> (8u * (addr & 3u))) & 0xFFFFu);
-    };
-    auto write16 = [&](uint32_t addr, uint16_t val) {
-        addr &= ~1u;
-        const uint32_t aligned = addr & ~3u;
-        const uint32_t shift = 8u * (addr & 3u);
-        const uint32_t cur = peek32(aligned);
-        poke32(aligned, (cur & ~(0xFFFFu << shift)) | (uint32_t(val) << shift));
-    };
-
-    const uint32_t pm = peek32(kPtrPlayerManager);
-    if (!in_main_ram(pm)) return;
-    const int cur = int(read16(pm + kPmHealth));
-    const uint16_t next = uint16_t(std::max(0, cur - extra_qh));
-    write16(pm + kPmHealth, next);
-    const uint32_t link = peek32(kPtrPlayerLink);
-    if (in_main_ram(link)) {
-        write16(link + kLinkHealth, next);
-    }
-}
-
 void PhBossStateAdapter::reset_in_game_tracker() {
     stable_course_ = -1;
     stable_course_frames_ = 0;
@@ -94,6 +68,14 @@ void PhBossStateAdapter::reset_trackers() {
 uint8_t PhBossStateAdapter::read8(uint32_t addr) const {
     const uint32_t w = peek32_(addr & ~3u);
     return uint8_t((w >> (8u * (addr & 3u))) & 0xFFu);
+}
+
+bool PhBossStateAdapter::write8(uint32_t addr, uint8_t val) const {
+    if (!poke32_) return false;
+    const uint32_t aligned = addr & ~3u;
+    const uint32_t shift = 8u * (addr & 3u);
+    const uint32_t cur = peek32_(aligned);
+    return poke32_(aligned, (cur & ~(0xFFu << shift)) | (uint32_t(val) << shift));
 }
 
 uint16_t PhBossStateAdapter::read16(uint32_t addr) const {
@@ -202,6 +184,7 @@ ntr::remaster::boss_rush::BossLoadoutState PhBossStateAdapter::read_loadout() co
             out.current_quarter_hearts = int(cur_h);
         }
         out.ship_hp = int(int16_t(read16(pm + kPmShipHealth)));
+        out.max_ship_hp = out.ship_hp > 0 ? out.ship_hp : 0;
     }
     const uint32_t im = peek32_(kPtrItemManager);
     if (in_main_ram(im)) {
@@ -222,6 +205,10 @@ ntr::remaster::boss_rush::BossLoadoutState PhBossStateAdapter::read_loadout() co
             if (read_item_bit(im, 0, 5)) out.ammo["bow"] = int(read16(ammo_ptr + 2u * kAmmoBow));
             if (read_item_bit(im, 0, 7)) out.ammo["bombchus"] = int(read16(ammo_ptr + 2u * kAmmoBombchus));
         }
+        int potions = 0;
+        if (read8(im + kImPotions) != 0) ++potions;
+        if (read8(im + kImPotions + 1u) != 0) ++potions;
+        out.red_potions = potions;
     }
     return out;
 }
@@ -251,9 +238,7 @@ void PhBossStateAdapter::write_loadout(const ntr::remaster::boss_rush::BossLoado
     if (in_main_ram(pm)) {
         write16(pm + kPmMaxHealth, max_h);
         write16(pm + kPmHealth, cur_h);
-        if (loadout.ship_hp > 0) {
-            write16(pm + kPmShipHealth, uint16_t(loadout.ship_hp));
-        }
+        // Leave ship health untouched so the sea fight uses the ship's normal full health.
     }
     const uint32_t link = peek32_(kPtrPlayerLink);
     if (in_main_ram(link)) {
@@ -290,6 +275,8 @@ void PhBossStateAdapter::write_loadout(const ntr::remaster::boss_rush::BossLoado
         }
         if (loadout.items.count("phantom_sword")) set_item_bit(im, 1, 5);
         if (loadout.items.count("ship_cannon")) set_item_bit(im, 1, 9);
+        write8(im + kImPotions, loadout.red_potions >= 1 ? 1u : 0u);
+        write8(im + kImPotions + 1u, loadout.red_potions >= 2 ? 1u : 0u);
     }
 }
 

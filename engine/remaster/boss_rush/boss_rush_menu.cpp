@@ -14,20 +14,10 @@ int wrap_index(int cur, int delta, int count) {
     return next;
 }
 
-std::string format_mult(float v) {
-    char buf[16];
-    if (v == 1.5f) {
-        std::snprintf(buf, sizeof(buf), "1.5x");
-    } else {
-        std::snprintf(buf, sizeof(buf), "%.0fx", v);
-    }
-    return buf;
-}
-
 }  // namespace
 
 BossRushMenuState::BossRushMenuState()
-    : config_(BossRushConfig::for_preset(BossRushMode::FullPhGauntlet, DifficultyPreset::Standard)) {}
+    : config_(BossRushConfig::for_preset(BossRushMode::FullPhGauntlet, DifficultyPreset::Normal)) {}
 
 void BossRushMenuState::set_game_manifest(const BossManifest& manifest) {
     bosses_ = manifest.bosses;
@@ -86,23 +76,10 @@ void BossRushMenuState::adjust_starting_hearts(int delta) {
     config_.starting_hearts = std::clamp(config_.starting_hearts + delta, 3, 16);
 }
 
-void BossRushMenuState::cycle_damage_mult(int dir) {
-    config_.preset = DifficultyPreset::Custom;
-    constexpr float kMults[] = {1.0f, 2.0f, 4.0f};
-    int idx = 0;
-    if (config_.incoming_damage_mult >= 4.0f) idx = 2;
-    else if (config_.incoming_damage_mult >= 2.0f) idx = 1;
-    config_.incoming_damage_mult = kMults[wrap_index(idx, dir, 3)];
-}
-
-void BossRushMenuState::toggle_glass_cannon_sword_boost() {
-    config_.sword_damage_mult = (config_.sword_damage_mult > 1.0f) ? 1.0f : 1.5f;
-}
-
 void BossRushMenuState::cycle_heal_policy(int dir) {
     config_.preset = DifficultyPreset::Custom;
     const int cur = static_cast<int>(config_.heal_between);
-    config_.heal_between = static_cast<HealPolicy>(wrap_index(cur, dir, 3));
+    config_.heal_between = static_cast<HealPolicy>(wrap_index(cur, dir, 2));
 }
 
 void BossRushMenuState::adjust_potion_count(int delta) {
@@ -116,10 +93,6 @@ void BossRushMenuState::toggle_skip_intros() {
 
 void BossRushMenuState::cycle_order() {
     config_.order = (config_.order == BossOrder::Canonical) ? BossOrder::Shuffled : BossOrder::Canonical;
-}
-
-void BossRushMenuState::toggle_auto_supplement() {
-    config_.auto_supplement_required = !config_.auto_supplement_required;
 }
 
 void BossRushMenuState::toggle_hud_overlay() {
@@ -143,19 +116,10 @@ std::vector<BossRushMenuRow> BossRushMenuState::rows() const {
     }
     out.push_back({"boss_rush.preset", "Difficulty", difficulty_preset_name(config_.preset), true});
 
-    if (config_.preset == DifficultyPreset::GlassCannon) {
-        out.push_back({"boss_rush.sword_boost", "1.5x Sword Damage",
-                       config_.sword_damage_mult > 1.0f ? "On" : "Off", true});
-    }
-    if (config_.preset == DifficultyPreset::CurrentSaveLoadout) {
-        out.push_back({"boss_rush.auto_supplement", "Auto-Add Missing Tools",
-                       config_.auto_supplement_required ? "On" : "Off", true});
-    }
     if (config_.preset == DifficultyPreset::Custom) {
         out.push_back({"boss_rush.hearts", "Starting Hearts", std::to_string(config_.starting_hearts), true});
-        out.push_back({"boss_rush.damage_mult", "Damage Taken", format_mult(config_.incoming_damage_mult), true});
-        out.push_back({"boss_rush.heal_between", "Heal Between Bosses", heal_policy_name(config_.heal_between), true});
         out.push_back({"boss_rush.potions", "Potions", std::to_string(config_.potion_count), true});
+        out.push_back({"boss_rush.heal_between", "Between Bosses", heal_policy_name(config_.heal_between), true});
     }
 
     out.push_back({"boss_rush.skip_intros", "Skip Boss Intros", config_.skip_intro_cutscenes ? "On" : "Off", true});

@@ -37,6 +37,7 @@ constexpr uint32_t kImAmmoPtr         = 0x0B0u;  // u16 (*)[11]
 constexpr uint32_t kImQuiverSize      = 0x0B4u;  // u16 (0..2 -> max 20, 30, 50)
 constexpr uint32_t kImBombBagSize     = 0x0B6u;  // u16 (0..2 -> max 10, 20, 30)
 constexpr uint32_t kImBombchuBagSize  = 0x0B8u;  // u16 (0..2 -> max 10, 20, 30)
+constexpr uint32_t kImPotions         = 0x0BCu;  // u8[2] (0=none, 1=Red)
 constexpr uint32_t kImItemFlags       = 0x128u;  // u32[4]
 
 // Ammo array indices (matches ph_adventure.hpp Item enum).
@@ -79,8 +80,6 @@ struct BossDefeatSpec {
 std::span<const BossDefeatSpec> foot_bosses();
 std::span<const BossDefeatSpec> all_ph_bosses();
 const BossDefeatSpec* find_boss_defeat_spec(const std::string& boss_id);
-// Safely subtracts extra quarter-hearts from PlayerManager (+0x02) and Link actor (+0x0A).
-void apply_extra_damage_ram(const Peek32& peek32, const Poke32& poke32, int extra_qh);
 
 class PhBossStateAdapter final : public ntr::remaster::boss_rush::IGameStateAdapter {
 public:
@@ -115,7 +114,6 @@ public:
     void write_loadout(const ntr::remaster::boss_rush::BossLoadoutState& loadout) override;
     // Re-applies mirrored max/current health to both PlayerManager and Link's actor (gPlayerLink + 0x0A).
     void reapply_health() const;
-    void apply_extra_damage(int extra_qh) const { apply_extra_damage_ram(peek32_, poke32_, extra_qh); }
     void set_flag(const std::string& flag_key, bool value) override;
     bool get_flag(const std::string& flag_key) const override;
     ntr::remaster::boss_rush::BossFrameTelemetry sample_telemetry(
@@ -125,6 +123,7 @@ public:
 private:
     bool can_access_ram() const { return usa_supported_ && static_cast<bool>(peek32_); }
     uint8_t read8(uint32_t addr) const;
+    bool write8(uint32_t addr, uint8_t val) const;
     uint16_t read16(uint32_t addr) const;
     bool write16(uint32_t addr, uint16_t val) const;
     int read_stage() const;

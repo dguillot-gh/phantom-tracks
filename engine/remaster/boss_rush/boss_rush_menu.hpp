@@ -25,13 +25,10 @@ public:
     void cycle_preset(int dir);
     void cycle_practice_boss(int dir);
     void adjust_starting_hearts(int delta);
-    void cycle_damage_mult(int dir);
-    void toggle_glass_cannon_sword_boost();
     void cycle_heal_policy(int dir);
     void adjust_potion_count(int delta);
     void toggle_skip_intros();
     void cycle_order();
-    void toggle_auto_supplement();
     void toggle_hud_overlay();
 
     BossRushConfig build_config() const;

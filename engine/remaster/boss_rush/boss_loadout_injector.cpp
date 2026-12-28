@@ -24,11 +24,11 @@ void BossLoadoutInjector::apply_companion_and_vehicle(BossLoadoutState& target, 
     }
     if (boss.arena_reset_state.vehicle_mode == "ship_cannon") {
         target.items.insert("ship_cannon");
-        target.ship_hp = target.max_ship_hp;
+        if (target.max_ship_hp > 0) target.ship_hp = target.max_ship_hp;
         if (report) report->vehicle_configured = true;
     } else if (boss.arena_reset_state.vehicle_mode == "spirit_train_cannon") {
         target.items.insert("train_cannon");
-        target.train_hp = target.max_train_hp;
+        if (target.max_train_hp > 0) target.train_hp = target.max_train_hp;
         if (report) report->vehicle_configured = true;
     }
 }
@@ -54,30 +54,23 @@ BossLoadoutState BossLoadoutInjector::build_loadout(const BossLoadoutState& curr
                                                     const BossRushConfig& config, bool is_first_boss,
                                                     LoadoutApplyReport* report) {
     BossLoadoutState target = current;
-    const bool keep_current_gear = (config.preset == DifficultyPreset::CurrentSaveLoadout);
-    const bool supplement_required = !keep_current_gear || config.auto_supplement_required;
 
-    // 1. Ensure required progression tools / companions / ammo.
+    // 1. Always grant all required progression tools / companions with full ammo; never remove tools.
     for (const auto& req : boss.required_items) {
         const bool already_has = target.items.count(req) > 0 ||
                                  (req == "ship_hp" && target.ship_hp > 0) ||
                                  (is_companion_token(req) && target.companions.count(req) > 0);
         if (!already_has) {
-            if (supplement_required) {
-                if (req == "ship_hp") {
-                    target.ship_hp = target.max_ship_hp;
-                } else {
-                    target.items.insert(req);
-                    if (is_companion_token(req)) {
-                        target.companions.insert(req);
-                        if (report) report->companion_configured = true;
-                    }
-                }
-                if (report) report->injected_required.push_back(req);
+            if (req == "ship_hp") {
+                if (target.max_ship_hp > 0) target.ship_hp = target.max_ship_hp;
             } else {
-                if (report) report->missing_required.push_back(req);
-                continue;  // do not refill ammo for unowned items
+                target.items.insert(req);
+                if (is_companion_token(req)) {
+                    target.companions.insert(req);
+                    if (report) report->companion_configured = true;
+                }
             }
+            if (report) report->injected_required.push_back(req);
         }
         const int ammo = default_ammo_for(req);
         if (ammo > 0) {
@@ -101,66 +94,51 @@ BossLoadoutState BossLoadoutInjector::build_loadout(const BossLoadoutState& curr
     // 3. Companion and vehicle state setup.
     apply_companion_and_vehicle(target, boss, report);
 
-    // 4. Difficulty preset hearts, potions, and damage multipliers.
-    target.incoming_damage_mult = config.incoming_damage_mult;
-    target.sword_damage_mult = config.sword_damage_mult;
-
-    int target_max_hearts = boss.recommended_hearts;
+    // 4. Difficulty level hearts, potions, and between-boss healing (recommended_hearts is unused).
+    int target_hearts = 6;
+    int max_potions = 0;
+    HealPolicy heal = HealPolicy::Full;
     switch (config.preset) {
-        case DifficultyPreset::Standard:
-            target_max_hearts = std::clamp(boss.recommended_hearts, 3, 16);
-            target.max_quarter_hearts = target_max_hearts * 4;
-            target.current_quarter_hearts = target.max_quarter_hearts;
-            target.red_potions = 1;
-            target.incoming_damage_mult = 1.0f;
-            target.sword_damage_mult = 1.0f;
+        case DifficultyPreset::Easy:
+            target_hearts = 10;
+            max_potions = 1;
+            heal = HealPolicy::Full;
             break;
-        case DifficultyPreset::ThreeHeartHero:
-            target.max_quarter_hearts = 12;  // 3 hearts locked
-            target.current_quarter_hearts = 12;
-            target.red_potions = 0;
-            target.incoming_damage_mult = 1.0f;
-            target.sword_damage_mult = 1.0f;
+        case DifficultyPreset::Normal:
+            target_hearts = 6;
+            max_potions = 0;
+            heal = HealPolicy::Full;
             break;
-        case DifficultyPreset::GlassCannon:
-            target.max_quarter_hearts = 4;  // visual 1 heart, locked to 1 quarter-heart (1-hit KO)
-            target.current_quarter_hearts = 1;
-            target.red_potions = 0;
-            target.incoming_damage_mult = 4.0f;
-            target.sword_damage_mult = config.sword_damage_mult > 1.0f ? config.sword_damage_mult : 1.0f;
+        case DifficultyPreset::Hard:
+            target_hearts = 3;
+            max_potions = 0;
+            heal = HealPolicy::Full;
             break;
-        case DifficultyPreset::CurrentSaveLoadout:
-            // Preserve player's hearts and potions from save, but never spawn at 0 HP on retry.
-            if (target.max_quarter_hearts < 4) target.max_quarter_hearts = 12;
-            if (target.current_quarter_hearts <= 0) {
-                target.current_quarter_hearts = std::min(target.max_quarter_hearts, 12);
-            }
+        case DifficultyPreset::Marathon:
+            target_hearts = 8;
+            max_potions = 0;
+            heal = HealPolicy::None;
             break;
-        case DifficultyPreset::Custom: {
-            const int clamped_hearts = std::clamp(config.starting_hearts, 3, 16);
-            target.max_quarter_hearts = clamped_hearts * 4;
-            if (is_first_boss) {
-                target.current_quarter_hearts = target.max_quarter_hearts;
-            } else {
-                switch (config.heal_between) {
-                    case HealPolicy::Full:
-                        target.current_quarter_hearts = target.max_quarter_hearts;
-                        break;
-                    case HealPolicy::Half: {
-                        const int half = std::max(4, target.max_quarter_hearts / 2);
-                        target.current_quarter_hearts =
-                            std::min(target.max_quarter_hearts, target.current_quarter_hearts + half);
-                        break;
-                    }
-                    case HealPolicy::None:
-                        target.current_quarter_hearts =
-                            std::clamp(target.current_quarter_hearts, 1, target.max_quarter_hearts);
-                        break;
-                }
-            }
-            target.red_potions = std::clamp(config.potion_count, 0, 2);
+        case DifficultyPreset::Custom:
+            target_hearts = std::clamp(config.starting_hearts, 3, 16);
+            max_potions = std::clamp(config.potion_count, 0, 2);
+            heal = config.heal_between;
             break;
-        }
+    }
+
+    target.max_quarter_hearts = target_hearts * 4;
+    if (is_first_boss || heal == HealPolicy::Full) {
+        target.current_quarter_hearts = target.max_quarter_hearts;
+    } else {
+        target.current_quarter_hearts =
+            std::clamp(current.current_quarter_hearts, 1, target.max_quarter_hearts);
+    }
+
+    // Potions are granted once for the whole run (never refilled between bosses).
+    if (is_first_boss) {
+        target.red_potions = max_potions;
+    } else {
+        target.red_potions = std::clamp(current.red_potions, 0, max_potions);
     }
 
     // 5. Optional boss intro cutscene skip flags.
