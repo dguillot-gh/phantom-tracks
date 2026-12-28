@@ -169,6 +169,13 @@ endif()
 
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/frontend/CMakeLists.txt" AND NTR_BUILD_LAUNCHER AND NOT ANDROID)
   add_subdirectory(frontend frontend)
+  if(TARGET PhantomTracks)
+    add_custom_command(TARGET PhantomTracks POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:PhantomTracks>/data/boss_rush"
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different "${NTR_REPO_DIR}/data/boss_rush/ph_bosses.json"
+              "$<TARGET_FILE_DIR:PhantomTracks>/data/boss_rush/ph_bosses.json"
+      COMMENT "Copying Boss Rush manifest for Phantom Tracks")
+  endif()
 endif()
 
 if(FFCC_BUILD_TESTS AND NOT ANDROID)
