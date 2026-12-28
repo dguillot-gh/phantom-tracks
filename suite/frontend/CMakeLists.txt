@@ -196,8 +196,3 @@ if(SUITE_RUNTIME_EXES)
 endif()
 
 target_link_libraries(PhantomTracks PRIVATE ntr_common ntr_recomp SDL3::SDL3-static)
-add_custom_command(TARGET PhantomTracks POST_BUILD
-  COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:PhantomTracks>/data/boss_rush"
-  COMMAND ${CMAKE_COMMAND} -E copy_if_different "${NTR_REPO_DIR}/data/boss_rush/ph_bosses.json"
-          "$<TARGET_FILE_DIR:PhantomTracks>/data/boss_rush/ph_bosses.json"
-  COMMENT "Copying Boss Rush manifest for Phantom Tracks")

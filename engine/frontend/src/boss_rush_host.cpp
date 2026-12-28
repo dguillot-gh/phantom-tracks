@@ -237,9 +237,22 @@ bool BossRushHost::try_enter_sandbox_locked() {
     return true;
 }
 
+#ifdef NTR_EMBEDDED_PH_BOSSES
+std::string embedded_ph_bosses_json();
+#endif
+
 bool BossRushHost::load_manifest_from(const std::filesystem::path& manifest_path, std::string& error_out) {
     std::lock_guard<std::mutex> lock(mutex_);
     if (!coord_.load_manifest(manifest_path, error_out)) return false;
+    manifest_loaded_ = true;
+    std::string ignore_err;
+    coord_.load_records(ignore_err);
+    return true;
+}
+
+bool BossRushHost::load_manifest_json(const std::string& json_text, std::string& error_out) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!coord_.load_manifest_json(json_text, error_out)) return false;
     manifest_loaded_ = true;
     std::string ignore_err;
     coord_.load_records(ignore_err);
@@ -261,6 +274,11 @@ bool BossRushHost::load_default_manifest(const std::filesystem::path& exe_dir, s
             return load_manifest_from(p, error_out);
         }
     }
+#ifdef NTR_EMBEDDED_PH_BOSSES
+    if (game_ == remaster::boss_rush::BossGame::PhantomHourglass) {
+        return load_manifest_json(embedded_ph_bosses_json(), error_out);
+    }
+#endif
     error_out = std::string("boss rush manifest not found: ") + file;
     return false;
 }

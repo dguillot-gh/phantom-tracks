@@ -164,11 +164,15 @@ add_executable(PhantomHourglass src/main.cpp ${NTR_ENGINE_SRC}/pad_input.cpp ${N
 target_compile_definitions(PhantomHourglass PRIVATE "PH_BUILD_LABEL=\"${PH_BUILD_LABEL}\"" "NTR_BUILD_LABEL=\"${PH_BUILD_LABEL}\"")
 target_include_directories(PhantomHourglass PRIVATE src ${NTR_ENGINE_SRC} ${NTR_ENGINE_DIR}/remaster/src ${NTR_ENGINE_DIR}/remaster/boss_rush ${NTR_ENGINE_DIR}/../backends/melonds/src ${NTR_ENGINE_DIR}/third_party/stb)
 set_target_properties(PhantomHourglass PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
-add_custom_command(TARGET PhantomHourglass POST_BUILD
-  COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:PhantomHourglass>/data/boss_rush"
-  COMMAND ${CMAKE_COMMAND} -E copy_if_different "${NTR_REPO_DIR}/data/boss_rush/ph_bosses.json"
-          "$<TARGET_FILE_DIR:PhantomHourglass>/data/boss_rush/ph_bosses.json"
-  COMMENT "Copying Boss Rush manifest for Phantom Hourglass")
+set(PH_BOSSES_EMBEDDED_SRC ${CMAKE_CURRENT_BINARY_DIR}/ph_bosses_embedded.cpp)
+add_custom_command(
+  OUTPUT ${PH_BOSSES_EMBEDDED_SRC}
+  COMMAND ${CMAKE_COMMAND} -D INPUT=${NTR_REPO_DIR}/data/boss_rush/ph_bosses.json
+          -D OUTPUT=${PH_BOSSES_EMBEDDED_SRC} -P ${NTR_ENGINE_DIR}/cmake/EmbedBossManifest.cmake
+  DEPENDS ${NTR_REPO_DIR}/data/boss_rush/ph_bosses.json ${NTR_ENGINE_DIR}/cmake/EmbedBossManifest.cmake
+  VERBATIM)
+target_sources(PhantomHourglass PRIVATE ${PH_BOSSES_EMBEDDED_SRC})
+target_compile_definitions(PhantomHourglass PRIVATE NTR_EMBEDDED_PH_BOSSES=1)
 ntr_dev_save(PhantomHourglass)  # (developer builds: a save for the dev sandbox, cmake/DevSave.cmake)
 if(PH_ROM)
   add_dependencies(PhantomHourglass ph_game)  # (built together, next to the program)

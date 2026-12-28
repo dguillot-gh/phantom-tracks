@@ -28,6 +28,7 @@ public:
                         std::filesystem::path user_data_dir);
 
     bool load_manifest(const std::filesystem::path& manifest_path, std::string& error_out);
+    bool load_manifest_json(const std::string& json_text, std::string& error_out);
     bool load_records(std::string& error_out);
     bool save_records(std::string& error_out) const;
 

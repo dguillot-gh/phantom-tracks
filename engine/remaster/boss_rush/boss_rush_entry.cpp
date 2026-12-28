@@ -23,6 +23,19 @@ bool BossRushCoordinator::load_manifest(const std::filesystem::path& manifest_pa
     return true;
 }
 
+bool BossRushCoordinator::load_manifest_json(const std::string& json_text, std::string& error_out) {
+    BossManifest loaded;
+    if (!parse_boss_manifest_json(json_text, loaded, error_out)) return false;
+    const auto val = validate_boss_manifest(loaded);
+    if (!val.ok) {
+        error_out = val.errors.front();
+        return false;
+    }
+    manifest_ = std::move(loaded);
+    menu_.set_game_manifest(manifest_);
+    return true;
+}
+
 bool BossRushCoordinator::load_records(std::string& error_out) {
     return records_.load_from_file(records_path(), error_out);
 }

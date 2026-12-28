@@ -148,6 +148,7 @@ public:
     void set_hooks(HostHooks hooks);
 
     bool load_manifest_from(const std::filesystem::path& manifest_path, std::string& error_out);
+    bool load_manifest_json(const std::string& json_text, std::string& error_out);
     bool load_default_manifest(const std::filesystem::path& exe_dir, std::string& error_out);
 
     // Staged single-boss entry (used for PH Blaaz test run).
