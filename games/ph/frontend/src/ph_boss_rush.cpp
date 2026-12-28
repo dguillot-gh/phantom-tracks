@@ -151,19 +151,38 @@ ntr::remaster::boss_rush::BossLoadoutState PhBossStateAdapter::read_loadout() co
     return out;
 }
 
+void PhBossStateAdapter::reapply_health() const {
+    if (!can_access_ram() || !poke32_) return;
+    const uint16_t max_h = uint16_t(std::clamp(mirror_.max_quarter_hearts, 4, 64));
+    const uint16_t cur_h = uint16_t(std::clamp(mirror_.current_quarter_hearts, 1, int(max_h)));
+    const uint32_t pm = peek32_(kPtrPlayerManager);
+    if (in_main_ram(pm)) {
+        write16(pm + kPmMaxHealth, max_h);
+        write16(pm + kPmHealth, cur_h);
+    }
+    const uint32_t link = peek32_(kPtrPlayerLink);
+    if (in_main_ram(link)) {
+        write16(link + kLinkHealth, cur_h);
+    }
+}
+
 void PhBossStateAdapter::write_loadout(const ntr::remaster::boss_rush::BossLoadoutState& loadout) {
     mirror_ = loadout;
     if (!can_access_ram() || !poke32_) return;
 
     const uint32_t pm = peek32_(kPtrPlayerManager);
+    const uint16_t max_h = uint16_t(std::clamp(loadout.max_quarter_hearts, 4, 64));
+    const uint16_t cur_h = uint16_t(std::clamp(loadout.current_quarter_hearts, 1, int(max_h)));
     if (in_main_ram(pm)) {
-        const uint16_t max_h = uint16_t(std::clamp(loadout.max_quarter_hearts, 4, 64));
-        const uint16_t cur_h = uint16_t(std::clamp(loadout.current_quarter_hearts, 1, int(max_h)));
         write16(pm + kPmMaxHealth, max_h);
         write16(pm + kPmHealth, cur_h);
         if (loadout.ship_hp > 0) {
             write16(pm + kPmShipHealth, uint16_t(loadout.ship_hp));
         }
+    }
+    const uint32_t link = peek32_(kPtrPlayerLink);
+    if (in_main_ram(link)) {
+        write16(link + kLinkHealth, cur_h);
     }
 
     const uint32_t im = peek32_(kPtrItemManager);

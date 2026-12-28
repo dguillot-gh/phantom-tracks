@@ -75,6 +75,7 @@ void test_ph_adapter_loadout_and_defeat_detection() {
     constexpr uint32_t kAdv = 0x02101000u;
     constexpr uint32_t kIm = 0x02102000u;
     constexpr uint32_t kPm = 0x02103000u;
+    constexpr uint32_t kLink = 0x02104000u;
 
     FakeRam ram;
     ram.poke32(ph::boss_rush::kGameModeId, 2u);
@@ -84,6 +85,9 @@ void test_ph_adapter_loadout_and_defeat_detection() {
     ram.poke32(ph::boss_rush::kPtrAdvFlags, kAdv);
     ram.poke32(ph::boss_rush::kPtrItemManager, kIm);
     ram.poke32(ph::boss_rush::kPtrPlayerManager, kPm);
+    ram.poke32(ph::boss_rush::kPtrPlayerLink, kLink);
+    // Simulate Link's actor holding the save file's stale health (28 quarter-hearts).
+    ram.poke32(kLink + 0x08u, 28u << 16);
 
     ph::boss_rush::PhBossStateAdapter adapter;
     adapter.set_region_supported(true);
@@ -101,6 +105,22 @@ void test_ph_adapter_loadout_and_defeat_detection() {
     const uint32_t pm_word = ram.peek32(kPm);
     CHECK((pm_word & 0xFFFFu) == 12u);          // max_health
     CHECK(((pm_word >> 16) & 0xFFFFu) == 12u);  // health
+    CHECK(((ram.peek32(kLink + 0x08u) >> 16) & 0xFFFFu) == 12u);  // actor health synced
+
+    // Simulate room load overwriting both PlayerManager and actor health back to 28, then reapply on arrival.
+    ram.poke32(kPm, (28u << 16) | 28u);
+    ram.poke32(kLink + 0x08u, 28u << 16);
+    adapter.reapply_health();
+    CHECK((ram.peek32(kPm) & 0xFFFFu) == 12u);
+    CHECK(((ram.peek32(kPm) >> 16) & 0xFFFFu) == 12u);
+    CHECK(((ram.peek32(kLink + 0x08u) >> 16) & 0xFFFFu) == 12u);
+
+    // Null actor pointer must not be dereferenced / written.
+    ram.poke32(ph::boss_rush::kPtrPlayerLink, 0u);
+    ram.poke32(kPm, (28u << 16) | 28u);
+    adapter.reapply_health();
+    CHECK(((ram.peek32(kPm) >> 16) & 0xFFFFu) == 12u);
+    ram.poke32(ph::boss_rush::kPtrPlayerLink, kLink);
     CHECK((ram.peek32(kIm + ph::boss_rush::kImItemFlags) & (1u << 2)) != 0u);  // boomerang
     CHECK(ram.peek32(kIm + ph::boss_rush::kImHourglassFrames) == ph::boss_rush::kMaxHourglassFrames);
 

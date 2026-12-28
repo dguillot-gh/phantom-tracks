@@ -6655,6 +6655,7 @@ int main(int argc, char** argv) {
         br_hooks.sandbox_req_state = [&] { return shared.sandbox_req.load(); };
         br_hooks.is_in_game = [&] { return ph_boss_state.is_in_game_for_course(ph::warp::current_course()); };
         br_hooks.clear_defeated_flag = [&] { return ph_boss_state.clear_blaaz_defeated_flag(); };
+        br_hooks.on_arena_arrive = [&] { ph_boss_state.reapply_health(); };
         br_hooks.notify = [&](const std::string& msg, int ms) { shared.say(msg, ms); };
         boss_rush.set_hooks(std::move(br_hooks));
     }

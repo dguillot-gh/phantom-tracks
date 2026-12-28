@@ -20,11 +20,15 @@ constexpr uint32_t kPtrMapManager    = 0x027E0E60u;
 constexpr uint32_t kPtrAdvFlags      = 0x027E0F74u;
 constexpr uint32_t kPtrItemManager   = 0x027E0FB4u;
 constexpr uint32_t kPtrPlayerManager = 0x027E0FBCu;
+constexpr uint32_t kPtrPlayerLink    = 0x027E0F90u;
 
 // PlayerManager offsets.
 constexpr uint32_t kPmMaxHealth  = 0x00u;  // u16 quarter-hearts
 constexpr uint32_t kPmHealth     = 0x02u;  // u16 quarter-hearts
 constexpr uint32_t kPmShipHealth = 0x06u;  // s16
+
+// Link actor offsets (gPlayerLink).
+constexpr uint32_t kLinkHealth   = 0x0Au;  // u16 quarter-hearts
 
 // ItemManager offsets.
 constexpr uint32_t kImHourglassFrames = 0x00Cu;  // u32 (90000 = 25:00)
@@ -75,6 +79,8 @@ public:
     }
     ntr::remaster::boss_rush::BossLoadoutState read_loadout() const override;
     void write_loadout(const ntr::remaster::boss_rush::BossLoadoutState& loadout) override;
+    // Re-applies mirrored max/current health to both PlayerManager and Link's actor (gPlayerLink + 0x0A).
+    void reapply_health() const;
     void set_flag(const std::string& flag_key, bool value) override;
     bool get_flag(const std::string& flag_key) const override;
     ntr::remaster::boss_rush::BossFrameTelemetry sample_telemetry(

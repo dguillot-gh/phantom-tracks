@@ -52,6 +52,9 @@ struct HostHooks {
     // Step 2d: clear the boss's defeated flag right before warping so victory can be observed.
     std::function<bool()> clear_defeated_flag;
 
+    // Step 2e: called once on arrival in the boss's course (e.g. re-apply PlayerManager + actor health).
+    std::function<void()> on_arena_arrive;
+
     // Optional UI notification banner (shared.say).
     std::function<void(const std::string& msg, int duration_ms)> notify;
 

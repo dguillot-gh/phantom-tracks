@@ -412,6 +412,9 @@ bool BossRushHost::tick_staged_locked() {
             if (!fight_started_) {
                 if (tel.in_boss_arena && !tel.is_loading_or_fading) {
                     fight_started_ = true;
+                    if (hooks_.on_arena_arrive) {
+                        hooks_.on_arena_arrive();
+                    }
                     emit_log_locked("fight started");
                 }
                 refresh_overlay_locked();
