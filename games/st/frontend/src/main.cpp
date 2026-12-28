@@ -1478,7 +1478,10 @@ public:
             for (int layer = 0; layer < 2; layer++) {
                 std::vector<st::TextBox> shown;
                 st::text_boxes(layer, shown);
-                for (const st::TextBox& b : shown) text = true, wide += layer == 1 && b.x1 - b.x0 >= 160.0f;
+                for (const st::TextBox& b : shown) {
+                    if (train && layer == 1 && st::menus::place_banner(b.x0, b.y0, b.x1, b.y1)) continue;  // (the train is driven under it)
+                    text = true, wide += layer == 1 && b.x1 - b.x0 >= 160.0f;
+                }
             }
             message = wide > 0, plates = game_over && wide >= 2;
             uint32_t vptr = 0;
