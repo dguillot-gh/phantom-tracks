@@ -127,6 +127,7 @@ public:
     void cancel_warp();
     bool is_warp_complete() const override;
     bool has_warp_scene(const std::string& scene) const;
+    bool is_in_scene(const std::string& scene) const;
     std::string pick_intermediate_scene(const std::string& target_scene) const;
 
     bool last_real_unchanged() const { return last_real_unchanged_; }

@@ -308,6 +308,15 @@ bool SaveSinkSandboxSession::has_warp_scene(const std::string& scene) const {
     return dev_adapter_.find_warp(scene) >= 0;
 }
 
+bool SaveSinkSandboxSession::is_in_scene(const std::string& scene) const {
+    const int idx = dev_adapter_.find_warp(scene);
+    if (idx < 0) return false;
+    const auto warps = dev_adapter_.warps();
+    if (size_t(idx) >= warps.size()) return false;
+    const auto w = dev_adapter_.where();
+    return w.scene >= 0 && w.scene == warps[size_t(idx)].scene;
+}
+
 std::string SaveSinkSandboxSession::pick_intermediate_scene(const std::string& target_scene) const {
     const char* preferred = (target_scene == "boss_wind") ? "boss_flame" : "boss_wind";
     if (dev_adapter_.find_warp(preferred) >= 0) return preferred;
@@ -581,16 +590,16 @@ bool BossRushHost::warp_to_current_boss_locked(bool is_first_boss, bool force_re
     }
 
     const auto pre_tel = state_ref_.sample_telemetry(boss);
+    const bool in_target_scene = sandbox_.is_in_scene(boss.warp_request.scene);
     const bool same_course_reload =
-        pre_tel.in_boss_arena &&
+        in_target_scene &&
         (force_reload || (!is_first_boss && last_boss_scene_ == boss.warp_request.scene));
 
     // If the game has already moved Link to the next boss's different stage (e.g. Bellum 1 -> 2 -> 3),
     // do not issue or wait for another warp.
-    if (!force_reload && !is_first_boss && pre_tel.in_boss_arena && !pre_tel.is_loading_or_fading &&
-        last_boss_scene_ != boss.warp_request.scene) {
+    if (!force_reload && !is_first_boss && in_target_scene && pre_tel.in_boss_arena &&
+        !pre_tel.is_loading_or_fading && last_boss_scene_ != boss.warp_request.scene) {
         sandbox_.cancel_warp();
-        if (hooks_.on_arena_arrive) hooks_.on_arena_arrive();
         last_player_qh_ = std::max(0, pre_tel.player_quarter_hearts);
         fight_arrival_frames_ = 0;
         phase_ = RunPhase::WarpingToBoss;
@@ -620,7 +629,7 @@ bool BossRushHost::warp_to_current_boss_locked(bool is_first_boss, bool force_re
         }
     }
 
-    if (force_reload && pre_tel.in_boss_arena) {
+    if (force_reload && in_target_scene) {
         wait_leave_arena_before_arrive_ = true;
     }
     if (!sandbox_.warp_to(boss.warp_request)) {
@@ -825,7 +834,7 @@ bool BossRushHost::tick_locked() {
             // Intermediate bounce stop (same-course reload): ignore clock, damage, and arrival until
             // Link's course has changed away from the target arena, then jump to the real target.
             if (intermediate_warp_active_) {
-                if (!tel.in_boss_arena) {
+                if (!tel.in_boss_arena || sandbox_.is_warp_complete()) {
                     intermediate_warp_active_ = false;
                     wait_leave_arena_before_arrive_ = false;
                     if (!sandbox_.warp_to(boss.warp_request)) {
@@ -841,13 +850,13 @@ bool BossRushHost::tick_locked() {
 
             // After a retry while still standing in the arena, do not accept arrival until the room was left.
             if (wait_leave_arena_before_arrive_) {
-                if (!tel.in_boss_arena) {
+                if (!tel.in_boss_arena || !sandbox_.is_in_scene(boss.warp_request.scene)) {
                     wait_leave_arena_before_arrive_ = false;
                 }
                 return true;
             }
 
-            if (tel.in_boss_arena && !tel.is_loading_or_fading) {
+            if (tel.in_boss_arena && !tel.is_loading_or_fading && sandbox_.is_warp_complete()) {
                 // Write the hearts again on arrival (Link may have been hit just before the jump).
                 apply_boss_loadout_locked(boss, current_boss_is_first_);
                 if (hooks_.on_arena_arrive) hooks_.on_arena_arrive();

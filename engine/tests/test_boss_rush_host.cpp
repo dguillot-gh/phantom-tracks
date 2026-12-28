@@ -1,12 +1,14 @@
 // Release-safe tests for unified BossRushHost (v2):
-// - CLI serialize/parse round-trip
+// - CLI serialize/parse round-trip and Spirit Tracks disabled message
 // - SaveSink sandbox isolation & region gating
 // - Full multi-boss gauntlet transition (Boss 1 -> NextBossModal -> Boss 2 -> SummaryScreen)
 // - LastAttemptRecord save/load on death & on win
 // - top_bar_text() format ("Boss Rush - <Boss Name> - <MM:SS.cc>")
 // - Vehicle HP death (is_vehicle_battle && vehicle_hp <= 0)
 // - Host pause freezes IGT
-// - Extra damage multiplier hook invocation
+// - Instant reload via intermediate stop, wait-to-leave on retry, heart re-write on arrival
+// - Clock starts on arena arrival (with/without cutscene), win during cutscene, pre-intro leave warning
+// - Live deltas, Next Boss delta lines, and unified win/death Results screen
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -49,12 +51,13 @@ public:
         }
         return -1;
     }
-    bool warp(int index, int room, int, ntr::dev::WarpMode, std::string&) override {
+    bool warp(int index, int room, int, ntr::dev::WarpMode mode, std::string&) override {
         if (index < 0 || index >= int(warps_.size())) return false;
         armed_ = true;
         warp_calls_++;
         last_scene_ = warps_[size_t(index)].scene;
         last_room_ = room;
+        last_mode_ = mode;
         return true;
     }
     void cancel_warp() override {
@@ -62,6 +65,7 @@ public:
         cancel_calls_++;
     }
     bool warp_armed() const override { return armed_; }
+    bool can_warp_now() const override { return true; }
 
     ntr::dev::Where at_{-1, -1};
     bool armed_ = false;
@@ -69,6 +73,7 @@ public:
     int cancel_calls_ = 0;
     int last_scene_ = -1;
     int last_room_ = -1;
+    ntr::dev::WarpMode last_mode_ = ntr::dev::WarpMode::Armed;
     std::vector<ntr::dev::WarpEntry> warps_;
 };
 
@@ -103,8 +108,7 @@ struct Harness {
     int sandbox_req = 0;
     bool in_game = true;
     bool ra_suppressed = false;
-    int extra_damage_calls = 0;
-    int extra_damage_total = 0;
+    int on_arena_arrive_calls = 0;
     brh::BossRushHost host;
 
     explicit Harness(const std::string& name, bool region_ok = true)
@@ -146,6 +150,7 @@ struct Harness {
         hooks.sandbox_req_state = [this] { return sandbox_req; };
         hooks.is_in_game = [this] { return in_game; };
         hooks.clear_defeated_flag = [](const std::string&) { return true; };
+        hooks.on_arena_arrive = [this]() { on_arena_arrive_calls++; };
         hooks.now_ms = [this] { return clock_ms; };
         host.set_hooks(std::move(hooks));
 
@@ -237,22 +242,22 @@ struct Harness {
         CHECK(host.phase() == brh::RunPhase::WarpingToBoss);
     }
 
-    void arrive_at_scene(int scene, bool trigger_intro_start = true) {
+    // With Round 3 clock rule, arriving at the boss arena enters ActiveFight immediately.
+    void arrive_at_scene(int scene, bool simulate_intro_cutscene = false) {
         dev.at_ = {scene, 0};
         dev.armed_ = false;
         fake.tel.in_boss_arena = true;
         fake.tel.is_loading_or_fading = false;
+        fake.tel.is_cutscene_active = false;
+        fake.tel.player_can_move = true;
         host.tick_frame();
-        CHECK(host.phase() == brh::RunPhase::WaitingFightStart);
-        if (trigger_intro_start) {
+        CHECK(host.phase() == brh::RunPhase::ActiveFight);
+        if (simulate_intro_cutscene) {
             fake.tel.is_cutscene_active = true;
             fake.tel.player_can_move = false;
             host.tick_frame();
-            CHECK(host.phase() == brh::RunPhase::WaitingFightStart);
             fake.tel.is_cutscene_active = false;
             fake.tel.player_can_move = true;
-            host.tick_frame();
-            CHECK(host.phase() == brh::RunPhase::ActiveFight);
         }
     }
 };
@@ -290,6 +295,7 @@ void test_cli_round_trip() {
 
     const auto parsed = brh::parse_cli_args(int(argv.size()), argv.data(), br::BossGame::PhantomHourglass);
     CHECK(parsed.enabled);
+    CHECK(parsed.disabled_message.empty());
     CHECK(parsed.config.mode == br::BossRushMode::Practice);
     CHECK(parsed.config.preset == br::DifficultyPreset::Hard);
     CHECK(parsed.config.practice_boss_id == "ph_cyclok");
@@ -311,6 +317,24 @@ void test_cli_round_trip() {
     std::printf("[PASS] test_cli_round_trip\n");
 }
 
+void test_st_boss_rush_disabled_cli() {
+    std::vector<std::string> storage = {"SpiritTracks.exe", "--boss-rush", "--boss-rush-mode=gauntlet"};
+    std::vector<char*> argv;
+    for (auto& s : storage) argv.push_back(s.data());
+
+    const auto parsed = brh::parse_cli_args(int(argv.size()), argv.data(), br::BossGame::SpiritTracks);
+    CHECK(!parsed.enabled);
+    CHECK(parsed.disabled_message == "Boss Rush is coming soon for Spirit Tracks");
+
+    // Without --boss-rush, Spirit Tracks starts normally with no disabled message.
+    std::vector<std::string> plain_storage = {"SpiritTracks.exe"};
+    std::vector<char*> plain_argv = {plain_storage[0].data()};
+    const auto plain = brh::parse_cli_args(int(plain_argv.size()), plain_argv.data(), br::BossGame::SpiritTracks);
+    CHECK(!plain.enabled);
+    CHECK(plain.disabled_message.empty());
+    std::printf("[PASS] test_st_boss_rush_disabled_cli\n");
+}
+
 void test_gauntlet_transition_and_win() {
     Harness h("gauntlet_win");
     auto cfg = br::BossRushConfig::for_preset(br::BossRushMode::FullPhGauntlet, br::DifficultyPreset::Normal);
@@ -318,10 +342,13 @@ void test_gauntlet_transition_and_win() {
     CHECK(h.host.start_run(cfg, err));
     CHECK(h.ra_suppressed);
     h.complete_sandbox_entry();
-    CHECK(h.host.status_banner() == "Walk through any door or exit to reach Blaaz");
+    // Instant warp: no "Walk through any door or exit..." prompt.
+    CHECK(h.host.status_banner() == "Get ready: Blaaz");
+    CHECK(h.dev.last_mode_ == ntr::dev::WarpMode::Now);
     h.arrive_at_scene(43);
 
     CHECK(h.host.current_boss_name() == "Blaaz");
+    CHECK(h.on_arena_arrive_calls == 1);
     h.fake.tel = {};
     h.fake.tel.in_boss_arena = true;
     h.fake.tel.player_can_move = true;
@@ -358,14 +385,15 @@ void test_gauntlet_transition_and_win() {
     CHECK(card.next_boss_name == "Cyclok");
     CHECK(card.hearts_left_qh == 20);
 
-    // Clicking Next boss warps to boss 2 with warp banner; clock stays still until fight starts.
+    // Clicking Next boss warps directly to boss 2; clock stays still until arrival.
     CHECK(h.host.advance_to_next_boss());
     CHECK(h.host.phase() == brh::RunPhase::WarpingToBoss);
-    CHECK(h.host.status_banner() == "Walk through any door or exit to reach Cyclok");
+    CHECK(h.host.status_banner() == "Get ready: Cyclok");
     h.fake.tel.death_flag_set = false;
     h.arrive_at_scene(42);
     CHECK(h.host.live_igt_text() == igt_on_kill);
     CHECK(h.host.current_boss_name() == "Cyclok");
+    CHECK(h.on_arena_arrive_calls == 2);
 
     // Defeat boss 2 -> SummaryScreen + persisted LastAttemptRecord & single history entry
     h.fake.tel.death_flag_set = true;
@@ -401,7 +429,7 @@ void test_vehicle_death_and_last_attempt() {
     h.fake.tel.in_boss_arena = true;
     h.fake.tel.player_quarter_hearts = 12;
     h.fake.tel.is_vehicle_battle = true;
-    h.fake.tel.vehicle_hp = 0;  // vehicle destroyed on vehicle battle -> death modal
+    h.fake.tel.vehicle_hp = 0;  // vehicle destroyed on vehicle battle -> defeat results card
     h.host.tick_frame();
     CHECK(h.host.phase() == brh::RunPhase::PlayerDeadModal);
 
@@ -424,8 +452,9 @@ void test_region_gate_and_new_rules() {
         CHECK(!h.ra_suppressed);
     }
 
-    // B1: Clock stays at 0 before fight starts; fallback triggers on first lost heart or 20s;
-    // during active fight, !player_can_move does NOT stop clock.
+    // Round 3 clock rules: clock starts immediately on arena arrival (with or without cutscene);
+    // pauses during cutscene; leaving before a heart was lost AND before intro keeps clock running
+    // and shows "Go back to Blaaz"; returning continues fight; leaving after damage or intro ends run.
     {
         Harness h("clock_rules");
         auto cfg = br::BossRushConfig::for_preset(br::BossRushMode::Practice, br::DifficultyPreset::Normal);
@@ -438,27 +467,46 @@ void test_region_gate_and_new_rules() {
         h.fake.tel.player_quarter_hearts = 24;
         h.fake.tel.boss_hp = 100;
         h.arrive_at_scene(43, false);
-        // Walking around with no cutscene keeps clock at 0.
-        for (int i = 0; i < 10; ++i) h.host.tick_frame();
-        CHECK(h.host.phase() == brh::RunPhase::WaitingFightStart);
-        CHECK(h.host.live_igt_text() == "00:00.00");
-        // Leaving room before fight starts shows "Go back to Blaaz" and does not end run.
+        CHECK(h.host.phase() == brh::RunPhase::ActiveFight);
+
+        // Walking around with no cutscene ticks the clock immediately.
+        for (int i = 0; i < 6; ++i) h.host.tick_frame();
+        const std::string igt_after_walk = h.host.live_igt_text();
+        CHECK(igt_after_walk != "00:00.00");
+
+        // Leaving before a heart was lost and before intro keeps clock running and warns.
         h.fake.tel.in_boss_arena = false;
         h.host.tick_frame();
-        CHECK(h.host.phase() == brh::RunPhase::WaitingFightStart);
-        CHECK(h.host.status_banner() == "Go back to Blaaz");
-        h.fake.tel.in_boss_arena = true;
-        // First lost heart fallback starts the fight.
-        h.fake.tel.player_quarter_hearts = 20;
-        h.host.tick_frame();
         CHECK(h.host.phase() == brh::RunPhase::ActiveFight);
+        CHECK(h.host.status_banner() == "Go back to Blaaz");
+        for (int i = 0; i < 6; ++i) h.host.tick_frame();
+        CHECK(h.host.live_igt_text() != igt_after_walk);
+
+        // Returning to arena clears warning and continues fight.
+        h.fake.tel.in_boss_arena = true;
+        h.host.tick_frame();
+        CHECK(h.host.status_banner().empty());
+
+        // Cutscene pauses the clock.
+        const std::string igt_before_cs = h.host.live_igt_text();
+        h.fake.tel.is_cutscene_active = true;
+        for (int i = 0; i < 12; ++i) h.host.tick_frame();
+        CHECK(h.host.live_igt_text() == igt_before_cs);
+        h.fake.tel.is_cutscene_active = false;
+
         // Being hit (!player_can_move) does NOT stop the clock.
         h.fake.tel.player_can_move = false;
+        h.fake.tel.player_quarter_hearts = 20;
         for (int i = 0; i < 6; ++i) h.host.tick_frame();
-        CHECK(h.host.live_igt_text() != "00:00.00");
+        CHECK(h.host.live_igt_text() != igt_before_cs);
+
+        // Leaving after intro/damage now ends the run.
+        h.fake.tel.in_boss_arena = false;
+        h.host.tick_frame();
+        CHECK(h.host.phase() == brh::RunPhase::LeavingSandbox);
     }
 
-    // B4 & B5: Dying in full run -> no checkpoints (retry_current_boss refused),
+    // Dying in full run -> no checkpoints (retry_current_boss refused),
     // Start over -> boss 1, clock 0, full hearts; history written once per attempt.
     {
         Harness h("full_run_death");
@@ -501,7 +549,7 @@ void test_region_gate_and_new_rules() {
         CHECK(hist.entries()[0].boss_reached_index == 2);
     }
 
-    // B4 Practice: retry_current_boss resets clock to 0; stop_run after death does not double-write history.
+    // Practice: retry_current_boss resets clock to 0; stop_run after death does not double-write history.
     {
         Harness h("practice_retry");
         auto cfg = br::BossRushConfig::for_preset(br::BossRushMode::Practice, br::DifficultyPreset::Normal);
@@ -526,7 +574,7 @@ void test_region_gate_and_new_rules() {
         CHECK(hist.entries().size() == 1);
     }
 
-    // B6 Marathon: carries remaining hearts over from boss 1 to boss 2.
+    // Marathon: carries remaining hearts over from boss 1 to boss 2.
     {
         Harness h("marathon_carry");
         auto cfg = br::BossRushConfig::for_preset(br::BossRushMode::FullPhGauntlet, br::DifficultyPreset::Marathon);
@@ -549,7 +597,7 @@ void test_region_gate_and_new_rules() {
         CHECK(h.fake.loadout.current_quarter_hearts == 17);
     }
 
-    // A7: Leaving boss room during ActiveFight ends the run and records "left".
+    // Leaving boss room during ActiveFight after intro ends the run and records "left".
     {
         Harness h("leave_fight");
         auto cfg = br::BossRushConfig::for_preset(br::BossRushMode::FullPhGauntlet, br::DifficultyPreset::Normal);
@@ -560,7 +608,7 @@ void test_region_gate_and_new_rules() {
         h.fake.tel.in_boss_arena = true;
         h.fake.tel.player_quarter_hearts = 24;
         h.fake.tel.boss_hp = 100;
-        h.arrive_at_scene(43);
+        h.arrive_at_scene(43, true);  // intro seen
         h.fake.tel.in_boss_arena = false;
         h.host.tick_frame();
         CHECK(h.host.phase() == brh::RunPhase::LeavingSandbox);
@@ -573,13 +621,219 @@ void test_region_gate_and_new_rules() {
     std::printf("[PASS] test_region_gate_and_new_rules\n");
 }
 
+void test_retry_same_course_bounce_and_wait_leave() {
+    Harness h("same_course_bounce");
+    auto cfg = br::BossRushConfig::for_preset(br::BossRushMode::Practice, br::DifficultyPreset::Normal);
+    cfg.practice_boss_id = "ph_blaaz";
+    std::string err;
+    CHECK(h.host.start_run(cfg, err));
+    h.complete_sandbox_entry();
+    h.fake.tel = {};
+    h.fake.tel.in_boss_arena = true;
+    h.fake.tel.player_quarter_hearts = 24;
+    h.fake.tel.boss_hp = 100;
+    h.arrive_at_scene(43);
+    CHECK(h.on_arena_arrive_calls == 1);
+    for (int i = 0; i < 10; ++i) h.host.tick_frame();
+
+    // Die while still in scene 43 (Blaaz's arena).
+    h.fake.tel.player_quarter_hearts = 0;
+    h.host.tick_frame();
+    CHECK(h.host.phase() == brh::RunPhase::PlayerDeadModal);
+
+    // Retry while still in scene 43 -> must bounce via intermediate stop (boss_wind = 42),
+    // show ready curtain, and NOT treat scene 43 as already arrived!
+    CHECK(h.host.retry_current_boss());
+    CHECK(h.host.phase() == brh::RunPhase::WarpingToBoss);
+    CHECK(h.host.show_ready_curtain());
+    CHECK(h.dev.last_scene_ == 42);  // intermediate stop
+
+    // Still in scene 43 for a few frames before the bounce warp fires: must remain WarpingToBoss!
+    for (int i = 0; i < 4; ++i) {
+        h.host.tick_frame();
+        CHECK(h.host.phase() == brh::RunPhase::WarpingToBoss);
+        CHECK(h.host.live_igt_text() == "00:00.00");
+        CHECK(h.host.damage_taken_quarter_hearts() == 0);
+    }
+
+    // Arrive at intermediate stop (scene 42): must NOT count as arrival, clock stays 0,
+    // damage/death ignored, no extra history entry, and immediately issues warp to target 43.
+    h.dev.at_ = {42, 0};
+    h.dev.armed_ = false;
+    h.fake.tel.player_quarter_hearts = 0;  // even 0 HP at intermediate stop must not kill
+    h.host.tick_frame();
+    CHECK(h.host.phase() == brh::RunPhase::WarpingToBoss);
+    CHECK(h.dev.last_scene_ == 43);  // now warping to real target
+    CHECK(h.host.live_igt_text() == "00:00.00");
+    CHECK(h.host.damage_taken_quarter_hearts() == 0);
+    CHECK(h.host.show_ready_curtain());
+
+    // Now arrive at Blaaz (scene 43): curtain clears, hearts re-written, fight starts cleanly!
+    h.dev.at_ = {43, 0};
+    h.dev.armed_ = false;
+    h.fake.tel.player_quarter_hearts = 24;
+    h.host.tick_frame();
+    CHECK(h.host.phase() == brh::RunPhase::ActiveFight);
+    CHECK(!h.host.show_ready_curtain());
+    CHECK(h.on_arena_arrive_calls == 2);
+    CHECK(h.host.live_igt_text() == "00:00.00");
+    std::printf("[PASS] test_retry_same_course_bounce_and_wait_leave\n");
+}
+
+void test_win_during_cutscene_from_start() {
+    Harness h("win_in_cutscene");
+    auto cfg = br::BossRushConfig::for_preset(br::BossRushMode::Practice, br::DifficultyPreset::Normal);
+    cfg.practice_boss_id = "ph_blaaz";
+    std::string err;
+    CHECK(h.host.start_run(cfg, err));
+    h.complete_sandbox_entry();
+
+    // Arrive while a cutscene is active and win flag rises during the cutscene.
+    h.dev.at_ = {43, 0};
+    h.dev.armed_ = false;
+    h.fake.tel = {};
+    h.fake.tel.in_boss_arena = true;
+    h.fake.tel.is_cutscene_active = true;
+    h.fake.tel.player_quarter_hearts = 24;
+    h.fake.tel.boss_hp = 100;
+    h.host.tick_frame();
+    CHECK(h.host.phase() == brh::RunPhase::ActiveFight);
+    // Clock stays paused during the cutscene.
+    for (int i = 0; i < 10; ++i) h.host.tick_frame();
+    CHECK(h.host.live_igt_text() == "00:00.00");
+
+    // Boss dies during cutscene -> detected immediately!
+    h.fake.tel.death_flag_set = true;
+    h.host.tick_frame();
+    CHECK(h.host.phase() == brh::RunPhase::BossDefeatedWaitCutscene);
+
+    // Cutscene ends -> SummaryScreen.
+    h.fake.tel.is_cutscene_active = false;
+    h.host.tick_frame();
+    CHECK(h.host.phase() == brh::RunPhase::SummaryScreen);
+    std::printf("[PASS] test_win_during_cutscene_from_start\n");
+}
+
+void test_live_deltas_next_boss_and_results_win_and_death() {
+    Harness h("deltas_and_results");
+    auto cfg = br::BossRushConfig::for_preset(br::BossRushMode::FullPhGauntlet, br::DifficultyPreset::Normal);
+    std::string err;
+
+    // --- Run 1: No best run yet (Boss 1 = 120f + 4qh dmg, Boss 2 = 180f + 8qh dmg -> total 300f) ---
+    CHECK(h.host.start_run(cfg, err));
+    h.complete_sandbox_entry();
+    h.fake.tel = {};
+    h.fake.tel.in_boss_arena = true;
+    h.fake.tel.player_can_move = true;
+    h.fake.tel.player_quarter_hearts = 24;
+    h.fake.tel.boss_hp = 100;
+    h.arrive_at_scene(43);
+
+    for (int i = 0; i < 60; ++i) h.host.tick_frame();
+    h.fake.tel.player_quarter_hearts = 20;  // 4 qh lost on Blaaz
+    for (int i = 0; i < 60; ++i) h.host.tick_frame();
+
+    // No best run yet -> HUD row has no delta and no target.
+    const auto hud1 = h.host.live_hud_view(4);
+    CHECK(hud1.rows.size() == 2);
+    CHECK(!hud1.rows[0].has_delta);
+    CHECK(hud1.rows[0].target_text.empty());
+
+    // Defeat Boss 1 -> Next Boss card has no "best" comparison yet.
+    h.fake.tel.death_flag_set = true;
+    h.host.tick_frame();
+    CHECK(h.host.phase() == brh::RunPhase::NextBossModal);
+    const auto nb1 = h.host.next_boss_card();
+    CHECK(nb1.this_fight_line.find("This fight:") == 0);
+    CHECK(nb1.this_fight_line.find("best") == std::string::npos);
+    CHECK(nb1.run_delta_line.empty());
+
+    CHECK(h.host.advance_to_next_boss());
+    h.fake.tel.death_flag_set = false;
+    h.fake.tel.player_quarter_hearts = 24;
+    h.arrive_at_scene(42);
+    for (int i = 0; i < 90; ++i) h.host.tick_frame();
+    h.fake.tel.player_quarter_hearts = 16;  // 8 qh lost on Cyclok
+    for (int i = 0; i < 90; ++i) h.host.tick_frame();
+    h.fake.tel.death_flag_set = true;
+    h.host.tick_frame();
+    CHECK(h.host.phase() == brh::RunPhase::SummaryScreen);
+
+    const auto sum1 = h.host.summary_card();
+    CHECK(sum1.won);
+    CHECK(sum1.is_new_pb);
+    CHECK(sum1.title == "All 2 bosses beaten");
+    CHECK(sum1.splits.size() == 2);
+    CHECK(sum1.splits[0].hearts_lost_qh == 4);
+    CHECK(sum1.splits[1].hearts_lost_qh == 8);
+    CHECK(sum1.retry_label == "Start over");
+    CHECK(sum1.exit_label == "Exit to your save");
+
+    // --- Run 2 (Start over): Ahead on Boss 1 (60f vs 120f), then die on Boss 2 ---
+    CHECK(h.host.retry_gauntlet());
+    h.fake.tel.death_flag_set = false;
+    h.fake.tel.player_quarter_hearts = 24;
+    h.arrive_at_scene(43);
+
+    // Mid-fight while ahead (30f < 120f): HUD shows target time, no delta yet.
+    for (int i = 0; i < 30; ++i) h.host.tick_frame();
+    const auto hud2_ahead = h.host.live_hud_view(4);
+    CHECK(!hud2_ahead.rows[0].has_delta);
+    CHECK(!hud2_ahead.rows[0].target_text.empty());
+
+    // Defeat Boss 1 at 60f (60f ahead of 120f best).
+    for (int i = 0; i < 30; ++i) h.host.tick_frame();
+    h.fake.tel.death_flag_set = true;
+    h.host.tick_frame();
+    CHECK(h.host.phase() == brh::RunPhase::NextBossModal);
+    const auto nb2 = h.host.next_boss_card();
+    CHECK(nb2.has_fight_delta && nb2.fight_is_ahead);
+    CHECK(nb2.this_fight_line.find("best ") != std::string::npos);
+    CHECK(nb2.has_run_delta && nb2.run_is_ahead);
+    CHECK(nb2.run_delta_line.find("ahead of your best") != std::string::npos);
+
+    // Advance to Boss 2, run past total PB (60 + 280 = 340 > 300 -> live growing '+'), then die.
+    CHECK(h.host.advance_to_next_boss());
+    h.fake.tel.death_flag_set = false;
+    h.fake.tel.player_quarter_hearts = 24;
+    h.arrive_at_scene(42);
+    for (int i = 0; i < 280; ++i) h.host.tick_frame();
+    const auto hud2_behind = h.host.live_hud_view(4);
+    CHECK(hud2_behind.rows[0].is_cleared && hud2_behind.rows[0].has_delta && hud2_behind.rows[0].is_ahead);
+    CHECK(hud2_behind.rows[1].is_current && hud2_behind.rows[1].has_delta && !hud2_behind.rows[1].is_ahead);
+    CHECK(!hud2_behind.rows[1].delta_text.empty() && hud2_behind.rows[1].delta_text[0] == '+');
+
+    // Die on Boss 2 -> unified defeat results card.
+    h.fake.tel.player_quarter_hearts = 0;
+    h.host.tick_frame();
+    CHECK(h.host.phase() == brh::RunPhase::PlayerDeadModal);
+    const auto sum_loss = h.host.summary_card();
+    CHECK(!sum_loss.won);
+    CHECK(!sum_loss.is_new_pb);  // Lost run is never a new best time.
+    CHECK(sum_loss.title == "Defeated by Cyclok, boss 2 of 2");
+    // Total delta compares ONLY beaten bosses (Boss 1 was 60f vs 120f -> ahead!).
+    CHECK(sum_loss.has_total_delta && sum_loss.total_is_ahead);
+    CHECK(sum_loss.splits.size() == 2);
+    CHECK(!sum_loss.splits[0].is_lost && sum_loss.splits[0].is_cleared);
+    CHECK(sum_loss.splits[1].is_lost);
+    CHECK(sum_loss.splits[1].boss_name == "Cyclok");
+    CHECK(sum_loss.splits[1].time_text != "00:00.00");
+    CHECK(sum_loss.retry_label == "Start over");
+    CHECK(sum_loss.exit_label == "Exit to your save");
+    std::printf("[PASS] test_live_deltas_next_boss_and_results_win_and_death\n");
+}
+
 }  // namespace
 
 int main() {
     test_cli_round_trip();
+    test_st_boss_rush_disabled_cli();
     test_gauntlet_transition_and_win();
     test_vehicle_death_and_last_attempt();
     test_region_gate_and_new_rules();
+    test_retry_same_course_bounce_and_wait_leave();
+    test_win_during_cutscene_from_start();
+    test_live_deltas_next_boss_and_results_win_and_death();
     std::printf("All BossRushHost v2 tests passed.\n");
     return 0;
 }

@@ -350,7 +350,7 @@ void test_coordinator_mock_gauntlet_and_practice() {
     assert(!sandbox.is_active() && !sandbox.is_ra_hardcore_suppressed());
     assert(coord.last_run_was_new_pb());
     const auto card = coord.summary_card();
-    assert(card.is_new_pb && card.title == "Boss Rush Complete - NEW PB!");
+    assert(card.is_new_pb && card.title == "All 7 bosses beaten");
     assert(card.splits.size() == 7);
 
     // Mode/game mismatch is rejected.
@@ -416,8 +416,8 @@ void test_hud_panel_five_window_shapes() {
         assert(rect.h > 0.0f);
         assert(rect.x + rect.w <= sh.w + 0.01f);
         assert(rect.y + rect.h <= sh.h + 0.01f);
-        // Must sit below the top bar so it never overlaps the top bar or item button.
-        assert(rect.y >= 54.0f * scale - 0.01f);
+        // Must sit below the top-right DS item button (~29.2% height) in 4:3, 16:10, 16:9, 21:9, and tall windows.
+        assert(rect.y >= std::max(74.0f * scale, sh.h * 0.31f) - 0.01f);
     }
     std::printf("[PASS] test_hud_panel_five_window_shapes\n");
 }
@@ -447,13 +447,35 @@ void test_records_v1_kept_apart_from_v2() {
     assert(store.find("ph|full_ph_gauntlet|normal") == nullptr);
     assert(store.legacy_v1_records().count("ph|full_ph_gauntlet|normal") == 1);
 
-    // Saving writes schema_version 2 while preserving legacy_v1_categories.
+    // Saving writes schema_version 3 while preserving legacy_v1_categories.
     assert(store.save_to_file(tmp, err));
     BossRushRecordStore reloaded;
     assert(reloaded.load_from_file(tmp, err));
-    assert(reloaded.loaded_schema_version() == 2);
+    assert(reloaded.loaded_schema_version() == 3);
     assert(reloaded.find("ph|full_ph_gauntlet|normal") == nullptr);
     assert(reloaded.legacy_v1_records().count("ph|full_ph_gauntlet|normal") == 1);
+
+    // Schema v2 records (pre-arrival-clock rule) are also kept apart from v3 best times.
+    {
+        std::ofstream f(tmp, std::ios::trunc | std::ios::binary);
+        f << "{\n"
+             "  \"schema_version\": 2,\n"
+             "  \"categories\": {\n"
+             "    \"ph|full_ph_gauntlet|normal\": {\n"
+             "      \"has_pb\": true,\n"
+             "      \"pb_total_frames\": 420,\n"
+             "      \"pb_damage_qh\": 0,\n"
+             "      \"pb_splits\": {\"ph_blaaz\": 420},\n"
+             "      \"best_segments\": {\"ph_blaaz\": 420}\n"
+             "    }\n"
+             "  }\n"
+             "}\n";
+    }
+    BossRushRecordStore v2_store;
+    assert(v2_store.load_from_file(tmp, err));
+    assert(v2_store.loaded_schema_version() == 2);
+    assert(v2_store.find("ph|full_ph_gauntlet|normal") == nullptr);
+    assert(v2_store.legacy_v1_records().count("ph|full_ph_gauntlet|normal") == 1);
 
     std::error_code ec;
     std::filesystem::remove(tmp, ec);
@@ -511,6 +533,162 @@ void test_damaged_history_file_and_cap() {
     std::printf("[PASS] test_damaged_history_file_and_cap\n");
 }
 
+void test_history_per_boss_hearts_and_legacy_load() {
+    const auto dir = std::filesystem::temp_directory_path() / "pt_boss_rush_hearts_hist";
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
+    std::filesystem::create_directories(dir, ec);
+    const auto hpath = AttemptHistoryStore::history_path(dir, BossGame::PhantomHourglass);
+
+    AttemptHistoryStore store;
+    std::string err;
+    AttemptHistoryEntry e;
+    e.timestamp_utc = "2026-12-28T12:00:00Z";
+    e.game = BossGame::PhantomHourglass;
+    e.mode = BossRushMode::FullPhGauntlet;
+    e.preset = DifficultyPreset::Normal;
+    e.starting_hearts = 6;
+    e.boss_reached_index = 2;
+    e.total_bosses = 2;
+    e.boss_reached_id = "ph_cyclok";
+    e.boss_reached_name = "Cyclok";
+    e.result = "won";
+    e.total_frames = 600;
+    e.damage_taken_qh = 10;
+    {
+        AttemptSplitEntry s1;
+        s1.boss_id = "ph_blaaz";
+        s1.segment_frames = 240;
+        s1.damage_taken_qh = 4;
+        e.boss_splits.push_back(s1);
+        AttemptSplitEntry s2;
+        s2.boss_id = "ph_cyclok";
+        s2.segment_frames = 360;
+        s2.damage_taken_qh = 6;
+        e.boss_splits.push_back(s2);
+    }
+    assert(store.append_and_save(hpath, e, err));
+
+    AttemptHistoryStore reloaded;
+    assert(reloaded.load_from_file(hpath, err));
+    assert(reloaded.entries().size() == 1);
+    assert(reloaded.entries()[0].boss_splits.size() == 2);
+    assert(reloaded.entries()[0].boss_splits[0].damage_taken_qh == 4);
+    assert(reloaded.entries()[0].boss_splits[1].damage_taken_qh == 6);
+
+    // Older history file without damage_taken_qh field must still load cleanly with 0.
+    {
+        std::ofstream f(hpath, std::ios::trunc | std::ios::binary);
+        f << "{\n"
+             "  \"schema_version\": 1,\n"
+             "  \"attempts\": [\n"
+             "    {\n"
+             "      \"timestamp_utc\": \"2026-12-01T00:00:00Z\",\n"
+             "      \"game\": \"ph\",\n"
+             "      \"mode\": \"full_ph_gauntlet\",\n"
+             "      \"difficulty\": \"normal\",\n"
+             "      \"starting_hearts\": 6,\n"
+             "      \"boss_reached_index\": 1,\n"
+             "      \"total_bosses\": 10,\n"
+             "      \"boss_reached_id\": \"ph_blaaz\",\n"
+             "      \"boss_reached_name\": \"Blaaz\",\n"
+             "      \"result\": \"won\",\n"
+             "      \"total_frames\": 300,\n"
+             "      \"damage_taken_qh\": 4,\n"
+             "      \"boss_splits\": [{\"boss_id\": \"ph_blaaz\", \"frames\": 300}]\n"
+             "    }\n"
+             "  ]\n"
+             "}\n";
+    }
+    AttemptHistoryStore legacy;
+    assert(legacy.load_from_file(hpath, err));
+    assert(legacy.entries().size() == 1);
+    assert(legacy.entries()[0].boss_splits.size() == 1);
+    assert(legacy.entries()[0].boss_splits[0].damage_taken_qh == 0);
+
+    std::filesystem::remove_all(dir, ec);
+    std::printf("[PASS] test_history_per_boss_hearts_and_legacy_load\n");
+}
+
+void test_hud_deltas_targets_and_summary_cards() {
+    BossManifest manifest;
+    std::string err;
+    assert(load_boss_manifest_file(find_repo_root() / "data/boss_rush/ph_bosses.json", manifest, err));
+    manifest.bosses.resize(2);  // ph_blaaz, ph_cyclok
+    manifest.bosses[0].victory_condition.kind = VictoryKind::DeathFlag;
+    manifest.bosses[1].victory_condition.kind = VictoryKind::DeathFlag;
+
+    auto cfg = BossRushConfig::for_preset(BossRushMode::FullPhGauntlet, DifficultyPreset::Normal);
+    MockAdapter adapter(BossGame::PhantomHourglass);
+    MockSandbox sandbox;
+    BossRushSession session(adapter, sandbox);
+    assert(session.start(manifest, cfg, err));
+    adapter.telemetry = {true, true, 100, 100, 1, false, false, false, 24, 100, false, false, false, false};
+    session.tick();  // LoadingBoss -> ActiveCombat
+
+    // 1. No best run yet: HUD shows times alone, no deltas, no targets, no dashes.
+    BossRushTimer timer_no_pb(60.0);
+    timer_no_pb.reset(nullptr);
+    timer_no_pb.set_running(true);
+    timer_no_pb.tick_active_frame(60);
+    const auto vm_no_pb = build_hud_view_model(session, timer_no_pb, 4);
+    assert(vm_no_pb.rows.size() == 2);
+    assert(vm_no_pb.rows[0].is_current);
+    assert(!vm_no_pb.rows[0].has_delta);
+    assert(vm_no_pb.rows[0].target_text.empty());
+    assert(vm_no_pb.rows[0].delta_text.empty());
+
+    // 2. With a best run: Boss 1 PB = 180 frames, Boss 2 cumulative PB = 480 frames (300f seg).
+    CategoryRecord pb;
+    pb.has_pb = true;
+    pb.pb_total_frames = 480;
+    pb.pb_cumulative_splits["ph_blaaz"] = 180;
+    pb.pb_cumulative_splits["ph_cyclok"] = 480;
+    pb.best_segments["ph_blaaz"] = 180;
+    pb.best_segments["ph_cyclok"] = 300;
+
+    BossRushTimer timer_pb(60.0);
+    timer_pb.reset(&pb);
+    timer_pb.set_running(true);
+    // While ahead of PB (60 < 180), running row shows target_text and no delta yet.
+    timer_pb.tick_active_frame(60);
+    const auto vm_ahead = build_hud_view_model(session, timer_pb, 4);
+    assert(!vm_ahead.rows[0].has_delta);
+    assert(!vm_ahead.rows[0].target_text.empty());
+
+    // Beat boss 1 in 120 frames (60 frames ahead -> green '-').
+    timer_pb.tick_active_frame(60);
+    timer_pb.split_boss("ph_blaaz", 4);
+    adapter.telemetry.death_flag_set = true;
+    session.tick();  // Boss 1 defeated -> BossVictoryHold / LoadingBoss
+    adapter.telemetry.death_flag_set = false;
+    session.advance_after_clear();
+    session.tick();
+
+    // Run boss 2 past PB total (120 + 420 = 540 > 480 -> +60 frames behind, growing '+').
+    timer_pb.tick_active_frame(420);
+    const auto vm_behind = build_hud_view_model(session, timer_pb, 4);
+    assert(vm_behind.rows[0].is_cleared);
+    assert(vm_behind.rows[0].has_delta && vm_behind.rows[0].is_ahead);
+    assert(!vm_behind.rows[0].delta_text.empty() && vm_behind.rows[0].delta_text[0] == '-');
+    assert(vm_behind.rows[1].is_current);
+    assert(vm_behind.rows[1].has_delta && !vm_behind.rows[1].is_ahead);
+    assert(!vm_behind.rows[1].delta_text.empty() && vm_behind.rows[1].delta_text[0] == '+');
+
+    // Complete boss 2 -> build_summary_card on win.
+    timer_pb.split_boss("ph_cyclok", 8);
+    adapter.telemetry.death_flag_set = true;
+    session.tick();
+    const auto sum = build_summary_card(session, timer_pb, false);
+    assert(sum.won);
+    assert(sum.title == "All 2 bosses beaten");
+    assert(sum.has_total_delta && !sum.total_is_ahead);
+    assert(!sum.total_delta_text.empty() && sum.total_delta_text[0] == '+');
+    assert(sum.splits.size() == 2);
+    assert(sum.splits[0].hearts_lost_qh == 4 && sum.splits[0].hearts_lost_text == "1");
+    assert(sum.splits[1].hearts_lost_qh == 8 && sum.splits[1].hearts_lost_text == "2");
+    std::printf("[PASS] test_hud_deltas_targets_and_summary_cards\n");
+}
 }  // namespace
 
 int main() {
@@ -521,6 +699,8 @@ int main() {
     test_hud_panel_five_window_shapes();
     test_records_v1_kept_apart_from_v2();
     test_damaged_history_file_and_cap();
+    test_history_per_boss_hearts_and_legacy_load();
+    test_hud_deltas_targets_and_summary_cards();
     std::printf("All Boss Rush tests passed!\n");
     return 0;
 }

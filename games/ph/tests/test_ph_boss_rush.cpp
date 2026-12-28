@@ -368,11 +368,43 @@ void test_all_seven_foot_bosses() {
     std::printf("[PASS] test_all_seven_foot_bosses\n");
 }
 
+
+void test_ph_instant_warp_go_and_armed_separate() {
+    ph::warp::disarm();
+    CHECK(!ph::warp::armed());
+    CHECK(!ph::warp::go_pending());
+
+    // Armed warp does not trigger go_pending.
+    ph::warp::arm(43, 0, 0);
+    CHECK(ph::warp::armed());
+    CHECK(!ph::warp::go_pending());
+
+    // Instant go sets go_pending and disarms any stale exit-armed warp (matches st_warp).
+    ph::warp::go(42, 0, 0);
+    CHECK(ph::warp::go_pending());
+    int gc = -1, gm = -1, ge = -1;
+    CHECK(ph::warp::peek_go(gc, gm, ge));
+    CHECK(gc == 42 && gm == 0 && ge == 0);
+    CHECK(!ph::warp::armed());
+
+    ph::warp::complete_go();
+    CHECK(!ph::warp::go_pending());
+
+    // disarm clears both armed and go_pending.
+    ph::warp::go(43, 0, 0);
+    CHECK(ph::warp::go_pending());
+    ph::warp::disarm();
+    CHECK(!ph::warp::armed());
+    CHECK(!ph::warp::go_pending());
+    std::printf("[PASS] test_ph_instant_warp_go_and_armed_separate\n");
+}
+
 int main() {
     test_real_ph_warp_table();
     test_ph_adapter_loadout_and_defeat_detection();
     test_in_game_rejects_title_and_unstable_course();
     test_all_seven_foot_bosses();
+    test_ph_instant_warp_go_and_armed_separate();
     std::printf("All PH Boss Rush tests passed!\n");
     return 0;
 }
