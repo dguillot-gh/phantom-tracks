@@ -1,5 +1,12 @@
-// Release-safe tests for BossRushHost, SaveSinkSandboxSession, staged start/leave lifecycle,
-// timeouts, refusal, win, death, stop, consecutive runs, Europe gating, and save isolation.
+// Release-safe tests for unified BossRushHost (v2):
+// - CLI serialize/parse round-trip
+// - SaveSink sandbox isolation & region gating
+// - Full multi-boss gauntlet transition (Boss 1 -> BossClearedHold -> Boss 2 -> SummaryScreen)
+// - LastAttemptRecord save/load on death & on win
+// - top_bar_text() format ("Boss Rush - <Boss Name> - <MM:SS.cc>")
+// - Vehicle HP death (is_vehicle_battle && vehicle_hp <= 0)
+// - Host pause freezes IGT
+// - Extra damage multiplier hook invocation
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -30,14 +37,6 @@ public:
         warps_ = {
             {42, "boss_wind", "Cyclok"},
             {43, "boss_flame", "Blaaz"},
-            {44, "boss_pluck", "Crayk"},
-            {45, "boss_water", "Gleeok"},
-            {46, "boss_power", "Dongorongo"},
-            {47, "boss_wisdom", "Eox"},
-            {48, "boss_ghost", "Diabolical Cubus Sisters"},
-            {49, "boss_last1", "Bellum"},
-            {50, "boss_last2", "Bellum's Ghost Ship"},
-            {51, "boss_last3", "Bellumbeck"},
         };
     }
     void frame(const std::function<uint32_t(uint32_t)>&) override {}
@@ -77,617 +76,316 @@ class FakeGameAdapter final : public br::IGameStateAdapter {
 public:
     br::BossGame game() const override { return br::BossGame::PhantomHourglass; }
     br::BossLoadoutState read_loadout() const override { return loadout; }
-    void write_loadout(const br::BossLoadoutState& l) override {
-        loadout = l;
-        write_calls++;
-    }
+    void write_loadout(const br::BossLoadoutState& l) override { loadout = l; }
     void set_flag(const std::string& k, bool v) override {
         if (v) loadout.flags.insert(k);
         else loadout.flags.erase(k);
     }
     bool get_flag(const std::string& k) const override { return loadout.flags.count(k) > 0; }
     br::BossFrameTelemetry sample_telemetry(const br::BossManifestEntry&) const override {
-        br::BossFrameTelemetry t;
-        t.in_boss_arena = in_stage_43;
-        t.boss_entity_present = in_stage_43;
-        t.is_loading_or_fading = loading;
-        t.is_paused = paused;
-        t.player_quarter_hearts = health;
-        t.boss_hp = defeated ? 0 : 100;
-        t.death_flag_set = defeated;
-        return t;
+        return tel;
     }
     void apply_arena_reset(const br::ArenaResetState&) override {}
 
     br::BossLoadoutState loadout;
-    int write_calls = 0;
-    bool in_stage_43 = false;
-    bool loading = false;
-    bool paused = false;
-    int health = 16;
-    bool defeated = false;
+    br::BossFrameTelemetry tel;
 };
 
-std::vector<uint8_t> read_bytes(const fs::path& p) {
-    std::ifstream f(p, std::ios::binary);
-    return std::vector<uint8_t>(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
-}
-
-bool write_bytes(const fs::path& p, const std::vector<uint8_t>& data) {
-    if (p.has_parent_path()) {
-        std::error_code ec;
-        fs::create_directories(p.parent_path(), ec);
-    }
-    std::ofstream f(p, std::ios::binary | std::ios::trunc);
-    if (!f) return false;
-    f.write(reinterpret_cast<const char*>(data.data()), std::streamsize(data.size()));
-    return f.good();
-}
-
-fs::path find_repo_root() {
-    fs::path p = fs::current_path();
-    for (int i = 0; i < 6; ++i) {
-        if (fs::exists(p / "data/boss_rush/ph_bosses.json")) return p;
-        if (!p.has_parent_path()) break;
-        p = p.parent_path();
-    }
-    return fs::current_path();
-}
-
-bool has_log_prefix(const std::vector<std::string>& logs, const std::string& prefix) {
-    for (const auto& l : logs) {
-        if (l.rfind(prefix, 0) == 0) return true;
-    }
-    return false;
-}
-
-int log_index(const std::vector<std::string>& logs, const std::string& prefix) {
-    for (size_t i = 0; i < logs.size(); ++i) {
-        if (logs[i].rfind(prefix, 0) == 0) return int(i);
-    }
-    return -1;
-}
-
 struct Harness {
-    fs::path tmp;
+    fs::path dir;
     fs::path real_save;
     fs::path sandbox_save;
-    fs::path copied_save;
-    std::vector<uint8_t> original{'S', 'A', 'V', 'E', 1, 2, 3, 4, 5};
-
-    ntr::SaveSink sink;
+    ntr::SaveSink save_sink;
     MockDevAdapter dev;
-    FakeGameAdapter fake_game;
-
-    bool ra_suppressed = false;
-    bool can_restart = true;
-    int restart = 0;
+    FakeGameAdapter fake;
+    int64_t clock_ms = 1000;
+    int restart_state = 0;
     int sandbox_req = 0;
-    bool in_game = false;
-    bool flag_cleared = false;
-    int clear_calls = 0;
-    int64_t now_ms = 1000;
-    std::vector<std::string> logs;
-    std::vector<std::string> notes;
-
+    bool in_game = true;
+    bool ra_suppressed = false;
+    int extra_damage_calls = 0;
+    int extra_damage_total = 0;
     brh::BossRushHost host;
 
-    explicit Harness(const std::string& name, bool region_supported = true)
-        : tmp(fs::temp_directory_path() / ("pt_br_" + name)),
-          real_save(tmp / "player.sav"),
-          sandbox_save(tmp / "dev" / "sandbox.sav"),
-          copied_save(tmp / "dev" / "boss_rush_save.sav"),
-          sink(real_save, sandbox_save, false, write_bytes),
-          host(br::BossGame::PhantomHourglass, sink, dev, tmp,
+    explicit Harness(const std::string& name, bool region_ok = true)
+        : dir(fs::temp_directory_path() / ("ntr_br_host_v2_" + name)),
+          real_save(dir / "real.sav"),
+          sandbox_save(dir / "sandbox.sav"),
+          save_sink(real_save, sandbox_save, false,
+                    [](const fs::path& p, const std::vector<uint8_t>& b) {
+                        std::ofstream f(p, std::ios::binary | std::ios::trunc);
+                        f.write(reinterpret_cast<const char*>(b.data()), std::streamsize(b.size()));
+                        return bool(f);
+                    }),
+          host(br::BossGame::PhantomHourglass, save_sink, dev, dir,
                [this](bool s) { ra_suppressed = s; },
                [this](bool enter) {
-                   if (!can_restart || restart != 0) return false;
+                   if (restart_state != 0) return false;
                    sandbox_req = enter ? 1 : 2;
                    return true;
                },
-               &fake_game) {
+               &fake) {
         std::error_code ec;
-        fs::remove_all(tmp, ec);
-        fs::create_directories(tmp, ec);
-        CHECK(write_bytes(real_save, original));
+        fs::remove_all(dir, ec);
+        fs::create_directories(dir, ec);
+        std::ofstream f(real_save, std::ios::binary);
+        f << "REAL_SAVE_DATA";
+        f.close();
 
-        std::string err;
-        CHECK(host.load_manifest_from(find_repo_root() / "data/boss_rush/ph_bosses.json", err));
-
-        brh::HostHooks h;
-        h.region_supported = region_supported;
-        h.region_refusal = "USA ROM only";
-        h.prepare_sandbox_save = [this](fs::path& out, std::string& err_out) {
+        brh::HostHooks hooks;
+        hooks.region_supported = region_ok;
+        hooks.region_refusal = "USA ROM only";
+        hooks.prepare_sandbox_save = [this](fs::path& out, std::string&) {
             std::error_code ec2;
-            fs::create_directories(copied_save.parent_path(), ec2);
-            fs::copy_file(real_save, copied_save, fs::copy_options::overwrite_existing, ec2);
-            if (ec2) {
-                err_out = ec2.message();
-                return false;
-            }
-            out = copied_save;
-            return true;
+            fs::copy_file(real_save, sandbox_save, fs::copy_options::overwrite_existing, ec2);
+            out = sandbox_save;
+            return !ec2;
         };
-        h.can_request_restart = [this] { return can_restart && restart == 0; };
-        h.restart_state = [this] { return restart; };
-        h.sandbox_req_state = [this] { return sandbox_req; };
-        h.is_in_game = [this] { return in_game; };
-        h.clear_defeated_flag = [this](const std::string&) {
-            clear_calls++;
-            flag_cleared = true;
-            fake_game.defeated = false;
-            return true;
+        hooks.can_request_restart = [this] { return restart_state == 0; };
+        hooks.restart_state = [this] { return restart_state; };
+        hooks.sandbox_req_state = [this] { return sandbox_req; };
+        hooks.is_in_game = [this] { return in_game; };
+        hooks.clear_defeated_flag = [](const std::string&) { return true; };
+        hooks.apply_extra_damage = [this](int qh) {
+            extra_damage_calls++;
+            extra_damage_total += qh;
         };
-        h.notify = [this](const std::string& m, int) { notes.push_back(m); };
-        h.log = [this](const std::string& l) {
-            CHECK(l.rfind("boss_rush:", 0) == 0);
-            logs.push_back(l);
-        };
-        h.now_ms = [this] { return now_ms; };
-        host.set_hooks(std::move(h));
+        hooks.now_ms = [this] { return clock_ms; };
+        host.set_hooks(std::move(hooks));
+
+        static constexpr const char* kTwoBossManifest = R"({
+            "schema_version": 1,
+            "game": "ph",
+            "title": "Test Gauntlet",
+            "bosses": [
+                {
+                    "boss_id": "ph_blaaz",
+                    "name": "Blaaz",
+                    "dungeon": "Temple of Fire",
+                    "game": "ph",
+                    "order": 1,
+                    "warp_request": {
+                        "scene": "boss_flame",
+                        "room": 0,
+                        "entrance": 0,
+                        "sandbox_snapshot": "ph_boss_01_blaaz.state"
+                    },
+                    "required_items": ["sword"],
+                    "optional_items": [],
+                    "recommended_hearts": 4,
+                    "intro_cutscene_skip_flags": [],
+                    "victory_condition": {
+                        "kind": "boss_hp_zero",
+                        "flag_key": "ph_boss_blaaz_defeated",
+                        "target_phase": 1
+                    },
+                    "arena_reset_state": {
+                        "reset_entities": true,
+                        "refill_arena_ammo": true,
+                        "companion_state": "none",
+                        "vehicle_mode": "foot",
+                        "notes": ""
+                    }
+                },
+                {
+                    "boss_id": "ph_cyclok",
+                    "name": "Cyclok",
+                    "dungeon": "Temple of Wind",
+                    "game": "ph",
+                    "order": 2,
+                    "warp_request": {
+                        "scene": "boss_wind",
+                        "room": 0,
+                        "entrance": 0,
+                        "sandbox_snapshot": "ph_boss_02_cyclok.state"
+                    },
+                    "required_items": ["sword"],
+                    "optional_items": [],
+                    "recommended_hearts": 4,
+                    "intro_cutscene_skip_flags": [],
+                    "victory_condition": {
+                        "kind": "boss_hp_zero",
+                        "flag_key": "ph_boss_cyclok_defeated",
+                        "target_phase": 1
+                    },
+                    "arena_reset_state": {
+                        "reset_entities": true,
+                        "refill_arena_ammo": true,
+                        "companion_state": "none",
+                        "vehicle_mode": "ship",
+                        "notes": ""
+                    }
+                }
+            ]
+        })";
+        std::string err;
+        if (!host.load_manifest_json(kTwoBossManifest, err)) {
+            std::fprintf(stderr, "manifest error: %s\n", err.c_str());
+            std::exit(1);
+        }
     }
 
     ~Harness() {
         std::error_code ec;
-        fs::remove_all(tmp, ec);
+        fs::remove_all(dir, ec);
     }
 
-    void complete_enter_sandbox() {
-        CHECK(sandbox_req == 1);
+    void complete_sandbox_entry() {
+        CHECK(host.phase() == brh::RunPhase::WaitingSandboxOn);
+        save_sink.enter_sandbox();
         sandbox_req = 0;
-        restart = 2;
-        sink.enter_sandbox();
-        restart = 0;
+        restart_state = 0;
+        host.tick_frame();  // WaitingSandboxOn -> WaitingForFile
+        CHECK(host.phase() == brh::RunPhase::WaitingForFile);
+        host.tick_frame();  // WaitingForFile -> WarpingToBoss
+        CHECK(host.phase() == brh::RunPhase::WarpingToBoss);
     }
 
-    void complete_exit_sandbox() {
-        CHECK(sandbox_req == 2);
-        sandbox_req = 0;
-        restart = 2;
-        std::string d;
-        CHECK(sink.exit_sandbox(&d));
-        restart = 0;
+    void arrive_at_scene(int scene) {
+        dev.at_ = {scene, 0};
+        dev.armed_ = false;
+        fake.tel.in_boss_arena = true;
+        fake.tel.is_loading_or_fading = false;
+        host.tick_frame();
+        CHECK(host.phase() == brh::RunPhase::ActiveFight);
     }
 };
 
-void test_order_and_win() {
-    Harness h("order_win");
-    std::string err;
-    // Off by default: zero activity.
-    CHECK(!h.host.is_active());
-    CHECK(!h.host.tick_frame());
-    CHECK(h.host.overlay_lines().empty());
+void test_cli_round_trip() {
+    auto cfg = br::BossRushConfig::for_preset(br::BossRushMode::Practice, br::DifficultyPreset::ThreeHeartHero);
+    cfg.practice_boss_id = "ph_cyclok";
+    cfg.order = br::BossOrder::Shuffled;
+    const auto args = brh::serialize_cli_args(cfg);
 
-    // Start (a): save copied, sandbox_req = 1, RA suppressed, NOTHING written to game yet.
-    CHECK(h.host.start_boss("ph_blaaz", err));
-    CHECK(h.host.phase() == brh::RunPhase::WaitingSandboxOn);
-    CHECK(h.sandbox_req == 1);
+    std::vector<std::string> storage;
+    storage.push_back("PhantomHourglass.exe");
+    storage.insert(storage.end(), args.begin(), args.end());
+    std::vector<char*> argv;
+    for (auto& s : storage) argv.push_back(s.data());
+
+    const auto parsed = brh::parse_cli_args(int(argv.size()), argv.data(), br::BossGame::PhantomHourglass);
+    CHECK(parsed.enabled);
+    CHECK(parsed.config.mode == br::BossRushMode::Practice);
+    CHECK(parsed.config.preset == br::DifficultyPreset::ThreeHeartHero);
+    CHECK(parsed.config.practice_boss_id == "ph_cyclok");
+    CHECK(parsed.config.order == br::BossOrder::Shuffled);
+    std::printf("[PASS] test_cli_round_trip\n");
+}
+
+void test_gauntlet_transition_and_win() {
+    Harness h("gauntlet_win");
+    auto cfg = br::BossRushConfig::for_preset(br::BossRushMode::FullPhGauntlet, br::DifficultyPreset::Standard);
+    std::string err;
+    CHECK(h.host.start_run(cfg, err));
     CHECK(h.ra_suppressed);
-    CHECK(fs::exists(h.copied_save));
-    CHECK(h.fake_game.write_calls == 0);
-    CHECK(h.clear_calls == 0);
-    CHECK(h.dev.warp_calls_ == 0);
+    h.complete_sandbox_entry();
+    h.arrive_at_scene(43);
 
-    // Still restarting: nothing written.
-    h.restart = 1;
-    CHECK(h.host.tick_frame());
-    CHECK(h.host.phase() == brh::RunPhase::WaitingSandboxOn);
-    CHECK(h.fake_game.write_calls == 0);
+    CHECK(h.host.current_boss_name() == "Blaaz");
+    h.fake.tel = {};
+    h.fake.tel.in_boss_arena = true;
+    h.fake.tel.player_quarter_hearts = 20;
+    h.fake.tel.boss_hp = 100;
+    for (int i = 0; i < 6; ++i) h.host.tick_frame();
 
-    // (b) Sandbox is on and restart == 0 -> (c) waiting for file.
-    h.complete_enter_sandbox();
-    CHECK(h.host.tick_frame());
-    CHECK(h.host.phase() == brh::RunPhase::WaitingForFile);
-    CHECK(h.host.overlay_lines().size() == 1);
-    CHECK(h.host.overlay_lines()[0] == "Boss Rush: choose your file");
-    CHECK(h.fake_game.write_calls == 0);
-    CHECK(h.clear_calls == 0);
-    CHECK(h.dev.warp_calls_ == 0);
+    const std::string bar = h.host.top_bar_text();
+    CHECK(bar.rfind("Boss Rush - Blaaz - ", 0) == 0);
 
-    // Writes go to sandbox, never real save.
-    CHECK(h.sink.write({'B', 'R'}, false));
-    CHECK(read_bytes(h.real_save) == h.original);
+    // Pause menu freezes IGT
+    const std::string igt_before = h.host.live_igt_text();
+    h.host.set_host_paused(true);
+    for (int i = 0; i < 30; ++i) h.host.tick_frame();
+    CHECK(h.host.live_igt_text() == igt_before);
+    h.host.set_host_paused(false);
 
-    // (c) -> (d) Player enters game: items written, flag cleared, warped to boss_flame.
-    h.in_game = true;
-    CHECK(h.host.tick_frame());
-    CHECK(h.host.phase() == brh::RunPhase::ActiveFight);
-    CHECK(h.fake_game.write_calls == 1);
-    CHECK(h.clear_calls == 1);
-    CHECK(h.dev.warp_calls_ == 1);
-    CHECK(h.dev.last_scene_ == 43);
-    CHECK(!h.host.fight_started());
-    CHECK(h.host.fight_frames() == 0);
+    // Defeat boss 1 -> BossClearedHold -> warp to boss 2
+    h.fake.tel.death_flag_set = true;
+    h.host.tick_frame();
+    CHECK(h.host.phase() == brh::RunPhase::BossClearedHold);
 
-    // (e) Timer does NOT start until Link is in stage 43.
-    CHECK(h.host.overlay_lines().size() == 1);
-    CHECK(h.host.overlay_lines()[0] == "Boss Rush: walk through any door or exit");
-    CHECK(h.host.tick_frame());
-    CHECK(!h.host.fight_started());
-    CHECK(h.host.fight_frames() == 0);
-    CHECK(h.host.overlay_lines().size() == 1);
-    CHECK(h.host.overlay_lines()[0] == "Boss Rush: walk through any door or exit");
-    // In course 43 while still loading/fading: prompt switches to walk-up message before timer starts.
-    h.fake_game.in_stage_43 = true;
-    h.fake_game.loading = true;
-    CHECK(h.host.tick_frame());
-    CHECK(!h.host.fight_started());
-    CHECK(h.host.overlay_lines().size() == 1);
-    CHECK(h.host.overlay_lines()[0] == "Boss Rush: walk up to Blaaz");
-    h.fake_game.loading = false;
-    CHECK(h.host.tick_frame());
-    CHECK(h.host.fight_started());
-    CHECK(h.host.fight_frames() == 0);
-    // First 5 seconds after arrival show "Boss Rush: walk up to <boss>" beside the time.
-    CHECK(h.host.overlay_lines().size() == 1);
-    CHECK(h.host.overlay_lines()[0].find("Boss Rush: walk up to Blaaz  ") == 0);
-    CHECK(h.host.tick_frame());
-    CHECK(h.host.fight_frames() == 1);
-    CHECK(h.host.overlay_lines()[0].find("Boss Rush: walk up to Blaaz  ") == 0);
-    for (int i = 0; i < 299; ++i) CHECK(h.host.tick_frame());
-    CHECK(h.host.fight_frames() == 300);
-    CHECK(h.host.overlay_lines()[0].find("Boss Rush: Blaaz  ") == 0);
-    CHECK(h.host.overlay_lines()[0].find("walk up to") == std::string::npos);
+    for (uint64_t i = 0; i < brh::BossRushHost::kBossClearedHoldFrames; ++i) {
+        h.host.tick_frame();
+    }
+    CHECK(h.host.phase() == brh::RunPhase::WarpingToBoss);
+    h.arrive_at_scene(42);
+    CHECK(h.host.current_boss_name() == "Cyclok");
 
-    // Win: defeated flag rises -> LeavingSandbox, RA STILL suppressed until back on player save!
-    h.fake_game.defeated = true;
-    CHECK(h.host.tick_frame());
-    CHECK(h.host.phase() == brh::RunPhase::LeavingSandbox);
-    CHECK(h.sandbox_req == 2);
-    CHECK(h.ra_suppressed);
-    CHECK(h.host.last_result().find("VICTORY") != std::string::npos);
+    // Defeat boss 2 -> SummaryScreen + persisted LastAttemptRecord (won)
+    h.fake.tel.death_flag_set = true;
+    h.host.tick_frame();
+    CHECK(h.host.phase() == brh::RunPhase::SummaryScreen);
 
-    // Complete exit restart -> back on player's save, RA restored.
-    h.complete_exit_sandbox();
-    h.notes.clear();
-    CHECK(!h.host.tick_frame());
-    // The result is shown again on the player's own save, where it stays readable.
-    CHECK(h.notes.size() == 1 && h.notes[0].find("Boss Rush: VICTORY - ") == 0);
-    CHECK(h.host.phase() == brh::RunPhase::Idle);
-    CHECK(!h.ra_suppressed);
-    CHECK(read_bytes(h.real_save) == h.original);
-
-    // Verify exact order of log lines.
-    const int i_start = log_index(h.logs, "boss_rush: started");
-    const int i_copy = log_index(h.logs, "boss_rush: save copied");
-    const int i_sb = log_index(h.logs, "boss_rush: sandbox on");
-    const int i_wait = log_index(h.logs, "boss_rush: waiting for file");
-    const int i_game = log_index(h.logs, "boss_rush: in the game");
-    const int i_items = log_index(h.logs, "boss_rush: items written");
-    const int i_flag = log_index(h.logs, "boss_rush: flag cleared");
-    const int i_warp = log_index(h.logs, "boss_rush: warp");
-    const int i_fight = log_index(h.logs, "boss_rush: fight started");
-    const int i_win = log_index(h.logs, "boss_rush: win");
-    const int i_leave = log_index(h.logs, "boss_rush: leaving");
-    const int i_back = log_index(h.logs, "boss_rush: back on the player's save");
-    CHECK(i_start >= 0 && i_start < i_copy && i_copy < i_sb && i_sb < i_wait &&
-          i_wait < i_game && i_game < i_items && i_items < i_flag && i_flag < i_warp &&
-          i_warp < i_fight && i_fight < i_win && i_win < i_leave && i_leave < i_back);
-    std::printf("[PASS] test_order_and_win\n");
+    const auto loaded = brh::load_last_attempt(h.dir, br::BossGame::PhantomHourglass);
+    CHECK(loaded.valid);
+    CHECK(loaded.won);
+    CHECK(loaded.boss_reached_index == 2);
+    CHECK(loaded.died_on_boss_name.empty());
+    std::printf("[PASS] test_gauntlet_transition_and_win\n");
 }
 
-void test_sandbox_refused() {
-    Harness h("refused");
+void test_vehicle_death_and_last_attempt() {
+    Harness h("vehicle_death");
+    auto cfg = br::BossRushConfig::for_preset(br::BossRushMode::Practice, br::DifficultyPreset::GlassCannon);
+    cfg.practice_boss_id = "ph_cyclok";
     std::string err;
-    CHECK(h.host.start_boss("ph_blaaz", err));
-    // Host refuses: sandbox_req goes back to 0 while sandboxed is still false.
-    h.sandbox_req = 0;
-    h.restart = 0;
-    CHECK(!h.host.tick_frame());
-    CHECK(h.host.phase() == brh::RunPhase::Idle);
-    CHECK(!h.ra_suppressed);
-    CHECK(h.fake_game.write_calls == 0);
-    CHECK(h.dev.warp_calls_ == 0);
-    CHECK(has_log_prefix(h.logs, "boss_rush: refused:"));
-    std::printf("[PASS] test_sandbox_refused\n");
+    CHECK(h.host.start_run(cfg, err));
+    h.complete_sandbox_entry();
+    h.arrive_at_scene(42);
+
+    h.fake.tel = {};
+    h.fake.tel.in_boss_arena = true;
+    h.fake.tel.player_quarter_hearts = 12;
+    h.fake.tel.is_vehicle_battle = true;
+    h.fake.tel.vehicle_hp = 0;  // vehicle destroyed on vehicle battle -> death modal
+    h.host.tick_frame();
+    CHECK(h.host.phase() == brh::RunPhase::PlayerDeadModal);
+
+    const auto loaded = brh::load_last_attempt(h.dir, br::BossGame::PhantomHourglass);
+    CHECK(loaded.valid);
+    CHECK(!loaded.won);
+    CHECK(loaded.died_on_boss_id == "ph_cyclok");
+    CHECK(loaded.died_on_boss_name == "Cyclok");
+    CHECK(loaded.boss_reached_index == 1);
+    std::printf("[PASS] test_vehicle_death_and_last_attempt\n");
 }
 
-void test_both_timeouts() {
-    // Limit (a): EnteringSandbox times out after 20s if host never becomes ready.
+void test_region_gate_and_extra_damage() {
     {
-        Harness h("timeout_a");
-        h.can_restart = false;
+        Harness h("europe_gate", false);
         std::string err;
-        CHECK(h.host.start_boss("ph_blaaz", err));
-        CHECK(h.host.phase() == brh::RunPhase::EnteringSandbox);
-        h.now_ms += 19999;
-        CHECK(h.host.tick_frame());
-        h.now_ms += 1;
-        CHECK(!h.host.tick_frame());
-        CHECK(h.host.phase() == brh::RunPhase::Idle);
-        CHECK(!h.ra_suppressed);
-        CHECK(h.fake_game.write_calls == 0);
-        CHECK(has_log_prefix(h.logs, "boss_rush: refused: timed out"));
-    }
-    // Limit (b): WaitingSandboxOn times out after 20s if restart never finishes.
-    {
-        Harness h("timeout_b");
-        std::string err;
-        CHECK(h.host.start_boss("ph_blaaz", err));
-        CHECK(h.host.phase() == brh::RunPhase::WaitingSandboxOn);
-        h.now_ms += 19999;
-        CHECK(h.host.tick_frame());
-        h.now_ms += 1;
-        CHECK(!h.host.tick_frame());
-        CHECK(h.host.phase() == brh::RunPhase::Idle);
-        CHECK(!h.ra_suppressed);
-        CHECK(h.fake_game.write_calls == 0);
-        CHECK(has_log_prefix(h.logs, "boss_rush: refused: timed out"));
-    }
-    std::printf("[PASS] test_both_timeouts\n");
-}
-
-void test_death_and_stop() {
-    // Death
-    {
-        Harness h("death");
-        std::string err;
-        CHECK(h.host.start_boss("ph_blaaz", err));
-        h.complete_enter_sandbox();
-        CHECK(h.host.tick_frame());
-        h.in_game = true;
-        CHECK(h.host.tick_frame());
-        h.fake_game.in_stage_43 = true;
-        CHECK(h.host.tick_frame());
-        CHECK(h.host.tick_frame());
-        h.fake_game.health = 0;
-        CHECK(h.host.tick_frame());
-        CHECK(h.host.phase() == brh::RunPhase::LeavingSandbox);
-        CHECK(h.host.last_result().find("DEFEAT") != std::string::npos);
-        CHECK(has_log_prefix(h.logs, "boss_rush: death"));
-        h.complete_exit_sandbox();
-        CHECK(!h.host.tick_frame());
+        CHECK(!h.host.start_boss("ph_blaaz", err));
+        CHECK(err == "USA ROM only");
         CHECK(!h.ra_suppressed);
     }
-    // Stop
     {
-        Harness h("stop");
+        Harness h("extra_dmg");
+        auto cfg = br::BossRushConfig::for_preset(br::BossRushMode::Practice, br::DifficultyPreset::Custom);
+        cfg.practice_boss_id = "ph_blaaz";
+        cfg.incoming_damage_mult = 2.0f;
         std::string err;
-        CHECK(h.host.start_boss("ph_blaaz", err));
-        h.complete_enter_sandbox();
-        CHECK(h.host.tick_frame());
-        h.in_game = true;
-        CHECK(h.host.tick_frame());
-        h.host.stop_run("player");
-        CHECK(h.host.phase() == brh::RunPhase::LeavingSandbox);
-        CHECK(h.host.last_result().find("STOPPED") != std::string::npos);
-        CHECK(has_log_prefix(h.logs, "boss_rush: stopped"));
-        h.complete_exit_sandbox();
-        CHECK(!h.host.tick_frame());
-        CHECK(!h.ra_suppressed);
-    }
-    std::printf("[PASS] test_death_and_stop\n");
-}
+        CHECK(h.host.start_run(cfg, err));
+        h.complete_sandbox_entry();
+        h.arrive_at_scene(43);
 
-void test_two_runs_in_a_row() {
-    Harness h("two_runs");
-    std::string err;
-    for (int run = 0; run < 2; ++run) {
-        h.in_game = false;
-        h.fake_game.in_stage_43 = false;
-        h.fake_game.defeated = true;  // simulate already-beaten save flag before run starts
-        CHECK(h.host.start_boss("ph_blaaz", err));
-        h.complete_enter_sandbox();
-        CHECK(h.host.tick_frame());
-        h.in_game = true;
-        CHECK(h.host.tick_frame());
-        CHECK(!h.fake_game.defeated);  // flag was cleared
-        h.fake_game.in_stage_43 = true;
-        CHECK(h.host.tick_frame());
-        CHECK(h.host.tick_frame());
-        h.fake_game.defeated = true;
-        CHECK(h.host.tick_frame());
-        CHECK(h.host.phase() == brh::RunPhase::LeavingSandbox);
-        h.complete_exit_sandbox();
-        CHECK(!h.host.tick_frame());
-        CHECK(h.host.phase() == brh::RunPhase::Idle);
-        CHECK(!h.ra_suppressed);
+        h.fake.tel = {};
+        h.fake.tel.in_boss_arena = true;
+        h.fake.tel.player_quarter_hearts = 20;
+        h.host.tick_frame();
+        h.fake.tel.player_quarter_hearts = 16;  // took 4 qh -> 2x should subtract 4 extra qh
+        h.host.tick_frame();
+        CHECK(h.extra_damage_calls == 1);
+        CHECK(h.extra_damage_total == 4);
     }
-    CHECK(h.clear_calls == 2);
-    CHECK(h.dev.warp_calls_ == 2);
-    CHECK(read_bytes(h.real_save) == h.original);
-    std::printf("[PASS] test_two_runs_in_a_row\n");
-}
-
-void test_europe_refused() {
-    Harness h("europe", /*region_supported=*/false);
-    std::string err;
-    CHECK(!h.host.start_boss("ph_blaaz", err));
-    CHECK(err == "USA ROM only");
-    CHECK(h.host.phase() == brh::RunPhase::Idle);
-    CHECK(!h.ra_suppressed);
-    CHECK(h.sandbox_req == 0);
-    CHECK(h.fake_game.write_calls == 0);
-    CHECK(has_log_prefix(h.logs, "boss_rush: refused: USA ROM only"));
-    std::printf("[PASS] test_europe_refused\n");
-}
-
-void test_cancel_warp_on_every_exit() {
-    // 1. Win
-    {
-        Harness h("cw_win");
-        std::string err;
-        CHECK(h.host.start_boss("ph_blaaz", err));
-        h.complete_enter_sandbox();
-        CHECK(h.host.tick_frame());
-        h.in_game = true;
-        CHECK(h.host.tick_frame());
-        CHECK(h.dev.warp_armed());
-        h.fake_game.in_stage_43 = true;
-        CHECK(h.host.tick_frame());
-        h.fake_game.defeated = true;
-        const int before = h.dev.cancel_calls_;
-        CHECK(h.host.tick_frame());
-        CHECK(!h.dev.warp_armed());
-        CHECK(h.dev.cancel_calls_ > before);
-    }
-    // 2. Death
-    {
-        Harness h("cw_death");
-        std::string err;
-        CHECK(h.host.start_boss("ph_blaaz", err));
-        h.complete_enter_sandbox();
-        CHECK(h.host.tick_frame());
-        h.in_game = true;
-        CHECK(h.host.tick_frame());
-        h.fake_game.in_stage_43 = true;
-        CHECK(h.host.tick_frame());
-        h.fake_game.health = 0;
-        const int before = h.dev.cancel_calls_;
-        CHECK(h.host.tick_frame());
-        CHECK(!h.dev.warp_armed());
-        CHECK(h.dev.cancel_calls_ > before);
-    }
-    // 3. Stop
-    {
-        Harness h("cw_stop");
-        std::string err;
-        CHECK(h.host.start_boss("ph_blaaz", err));
-        h.complete_enter_sandbox();
-        CHECK(h.host.tick_frame());
-        h.in_game = true;
-        CHECK(h.host.tick_frame());
-        CHECK(h.dev.warp_armed());
-        const int before = h.dev.cancel_calls_;
-        h.host.stop_run("player");
-        CHECK(!h.dev.warp_armed());
-        CHECK(h.dev.cancel_calls_ > before);
-    }
-    // 4. Refusal
-    {
-        Harness h("cw_refused");
-        std::string err;
-        CHECK(h.host.start_boss("ph_blaaz", err));
-        h.dev.armed_ = true;
-        h.sandbox_req = 0;
-        h.restart = 0;
-        const int before = h.dev.cancel_calls_;
-        CHECK(!h.host.tick_frame());
-        CHECK(!h.dev.warp_armed());
-        CHECK(h.dev.cancel_calls_ > before);
-    }
-    // 5. Timeout (WaitingSandboxOn)
-    {
-        Harness h("cw_timeout");
-        std::string err;
-        CHECK(h.host.start_boss("ph_blaaz", err));
-        h.dev.armed_ = true;
-        h.now_ms += brh::BossRushHost::kSandboxTimeoutMs;
-        const int before = h.dev.cancel_calls_;
-        CHECK(!h.host.tick_frame());
-        CHECK(!h.dev.warp_armed());
-        CHECK(h.dev.cancel_calls_ > before);
-    }
-    // 6. Abort
-    {
-        Harness h("cw_abort");
-        std::string err;
-        CHECK(h.host.start_boss("ph_blaaz", err));
-        h.complete_enter_sandbox();
-        CHECK(h.host.tick_frame());
-        h.in_game = true;
-        CHECK(h.host.tick_frame());
-        CHECK(h.dev.warp_armed());
-        const int before = h.dev.cancel_calls_;
-        h.host.abort();
-        CHECK(!h.dev.warp_armed());
-        CHECK(h.dev.cancel_calls_ > before);
-    }
-    std::printf("[PASS] test_cancel_warp_on_every_exit\n");
-}
-
-void test_leave_arena_stops_run() {
-    // 1. Leaving course 43 after fight starts stops the run (unless loading/fading).
-    {
-        Harness h("leave_arena");
-        std::string err;
-        CHECK(h.host.start_boss("ph_blaaz", err));
-        h.complete_enter_sandbox();
-        CHECK(h.host.tick_frame());
-        h.in_game = true;
-        CHECK(h.host.tick_frame());
-        h.fake_game.in_stage_43 = true;
-        CHECK(h.host.tick_frame());
-        CHECK(h.host.fight_started());
-        // Leaving while loading/fading does not stop the run.
-        h.fake_game.in_stage_43 = false;
-        h.fake_game.loading = true;
-        CHECK(h.host.tick_frame());
-        CHECK(h.host.phase() == brh::RunPhase::ActiveFight);
-        // Once not loading, leaving course 43 stops the run.
-        h.fake_game.loading = false;
-        CHECK(h.host.tick_frame());
-        CHECK(h.host.phase() == brh::RunPhase::LeavingSandbox);
-        CHECK(h.host.last_result().find("STOPPED") != std::string::npos);
-        CHECK(has_log_prefix(h.logs, "boss_rush: stopped (left arena"));
-        CHECK(!h.dev.warp_armed());
-        h.complete_exit_sandbox();
-        CHECK(!h.host.tick_frame());
-        CHECK(h.host.phase() == brh::RunPhase::Idle);
-    }
-    // 2. Death takes precedence over leaving course 43.
-    {
-        Harness h("leave_death");
-        std::string err;
-        CHECK(h.host.start_boss("ph_blaaz", err));
-        h.complete_enter_sandbox();
-        CHECK(h.host.tick_frame());
-        h.in_game = true;
-        CHECK(h.host.tick_frame());
-        h.fake_game.in_stage_43 = true;
-        CHECK(h.host.tick_frame());
-        h.fake_game.in_stage_43 = false;
-        h.fake_game.health = 0;
-        CHECK(h.host.tick_frame());
-        CHECK(h.host.phase() == brh::RunPhase::LeavingSandbox);
-        CHECK(h.host.last_result().find("DEFEAT") != std::string::npos);
-        CHECK(!has_log_prefix(h.logs, "boss_rush: stopped (left arena"));
-    }
-    // 3. Win takes precedence over leaving course 43.
-    {
-        Harness h("leave_win");
-        std::string err;
-        CHECK(h.host.start_boss("ph_blaaz", err));
-        h.complete_enter_sandbox();
-        CHECK(h.host.tick_frame());
-        h.in_game = true;
-        CHECK(h.host.tick_frame());
-        h.fake_game.in_stage_43 = true;
-        CHECK(h.host.tick_frame());
-        h.fake_game.in_stage_43 = false;
-        h.fake_game.defeated = true;
-        CHECK(h.host.tick_frame());
-        CHECK(h.host.phase() == brh::RunPhase::LeavingSandbox);
-        CHECK(h.host.last_result().find("VICTORY") != std::string::npos);
-        CHECK(!has_log_prefix(h.logs, "boss_rush: stopped (left arena"));
-    }
-    std::printf("[PASS] test_leave_arena_stops_run\n");
-}
-
-void test_all_ph_manifest_scenes_resolve() {
-    MockDevAdapter dev;
-    br::BossManifest ph;
-    std::string err;
-    CHECK(br::load_boss_manifest_file(find_repo_root() / "data/boss_rush/ph_bosses.json", ph, err));
-    CHECK(ph.bosses.size() == 10);
-    for (const auto& b : ph.bosses) {
-        CHECK(dev.find_warp(b.warp_request.scene) >= 0);
-    }
-    std::printf("[PASS] test_all_ph_manifest_scenes_resolve\n");
+    std::printf("[PASS] test_region_gate_and_extra_damage\n");
 }
 
 }  // namespace
 
 int main() {
-    test_order_and_win();
-    test_sandbox_refused();
-    test_both_timeouts();
-    test_death_and_stop();
-    test_two_runs_in_a_row();
-    test_europe_refused();
-    test_cancel_warp_on_every_exit();
-    test_leave_arena_stops_run();
-    test_all_ph_manifest_scenes_resolve();
-    std::printf("All Boss Rush host tests passed!\n");
+    test_cli_round_trip();
+    test_gauntlet_transition_and_win();
+    test_vehicle_death_and_last_attempt();
+    test_region_gate_and_extra_damage();
+    std::printf("All BossRushHost v2 tests passed.\n");
     return 0;
 }

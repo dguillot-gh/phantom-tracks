@@ -68,6 +68,9 @@
 #include "dev_menu.hpp"
 #include "hold_back.hpp"
 #include "boss_rush_host.hpp"
+#include "boss_rush_jni.hpp"
+#include "boss_rush_ui.hpp"
+#include "st_boss_rush.hpp"
 #include "save_sink.hpp"
 #include "dev_save.hpp"
 #include "dev_states.hpp"
@@ -1094,6 +1097,11 @@ struct Shared {
     // Developer debug: the overlay and its fixed lines (ROM, build), the speed, the pause and frame advance.
     std::atomic<bool> debug_overlay{false}, debug_hold{false}, debug_step{false};
     std::atomic<ntr::boss_rush_host::BossRushHost*> boss_rush{nullptr};
+    std::atomic<ntr::boss_rush_ui::BossRushUi*> boss_rush_ui{nullptr};
+    std::atomic<bool> br_ui_blocks{false};
+    std::atomic<st::boss_rush::StBossStateAdapter*> boss_rush_adapter{nullptr};
+    std::mutex boss_rush_sandbox_mutex;
+    fs::path boss_rush_sandbox_file;
     std::atomic<int> debug_speed{0};
     std::string debug_about;  // (set before the game thread starts)
     std::mutex note_mutex;
@@ -1162,7 +1170,14 @@ public:
          bool unpaced)
         : s_(s), window_(window), audio_(audio), script_(std::move(script)), exit_after_(exit_after), unpaced_(unpaced) {}
 
-    void attach(ntr::Runtime* rt) { rt_ = rt; }
+    void attach(ntr::Runtime* rt) {
+        rt_ = rt;
+        if (auto* ad = s_.boss_rush_adapter.load(std::memory_order_acquire)) {
+            ad->set_memory_callbacks(
+                [rt](uint32_t a) { return rt ? rt->peek32(a) : 0u; },
+                [rt](uint32_t a, uint32_t v) { return rt ? rt->poke32(a, v) : false; });
+        }
+    }
     void set_clock(int start, int chosen) { clock_live_ = start != ntr::Runtime::kClockLeft, clock_chosen_ = chosen; }
     // Continue: load the resume state as soon as the game runs. `resume`: write one when the app quits or goes to the
     // background (not in scripted test runs).
@@ -2288,7 +2303,8 @@ public:
         // (developer: where Link is, for the debug overlay; dev_menu.hpp)
         ntr::game::dev_tools()->frame([this](uint32_t a) { return rt_->peek32(a); });
         if (auto* br = s_.boss_rush.load(std::memory_order_relaxed); br && br->is_active()) {
-            br->set_host_paused(s_.debug_hold.load());
+            br->set_host_paused(s_.debug_hold.load() || ntr::pad::menu_hold.load() ||
+                                s_.br_ui_blocks.load(std::memory_order_relaxed));
             br->tick_frame();
         }
         if (blow != last_blow_ && st::pad_debug()) std::fprintf(stderr, "pad: blow %s\n", blow ? "on" : "off");
@@ -4009,7 +4025,8 @@ private:
             gl_->fill({bx, by, bw, bh}, 0xA0000000);
             gl_->text(bx + 4 * ui, by + 4 * ui, size, text, 0xFFFFFFFF);
         }
-        if (s_.sandboxed.load()) {  // Developer: the game is on the sandbox's save, not the player's (always shown)
+        auto* br_ptr = s_.boss_rush.load(std::memory_order_relaxed);
+        if (s_.sandboxed.load() && !(br_ptr && br_ptr->is_active())) {  // Developer: the game is on the sandbox's save, not the player's (hidden during Boss Rush)
             const char* const label = "DEV SANDBOX SAVE";
             const float size = 12 * ui, bw = size * float(std::strlen(label)) + 12 * ui, bh = size + 8 * ui;
             const float bx = (float(w) - bw) / 2, by = 6 * ui;  // (top centre: the phone's buttons are in the corners)
@@ -4043,14 +4060,9 @@ private:
             if (v.top_shown && extra > 0 && frame.wide_layer == 0) outline(v.top, 0xC000C0FFu);
             if (v.bottom_shown && extra > 0 && frame.wide_layer == 1) outline(v.bottom, 0xC000C0FFu);
         }
-        if (auto* br = s_.boss_rush.load(std::memory_order_relaxed); br && br->is_active()) {
-            if (const auto br_lines = br->overlay_lines(); !br_lines.empty()) {
-                float br_top = 30 * ui;
-                const bool stacked_below_top = v.top_shown && v.bottom_shown && v.top.y < v.bottom.y;
-                if (v.bottom_shown && !stacked_below_top) {
-                    br_top = std::max(br_top, v.bottom.y + v.bottom.h * 0.16f);
-                }
-                ntr::dev::draw_overlay(*gl_, br_lines, float(w), float(h), ui, br_top);
+        if (auto* br = s_.boss_rush.load(std::memory_order_relaxed)) {
+            if (auto* brui = s_.boss_rush_ui.load(std::memory_order_relaxed)) {
+                brui->draw(*gl_, *br, float(w), float(h), v.top_shown && v.bottom_shown, SDL_GetTicks());
             }
         }
         if (const std::string note = s_.current_note(); !note.empty()) {  // "Saved to slot 3"
@@ -6110,7 +6122,13 @@ int main(int argc, char** argv) {
     ntr::SaveSink save_sink(save_path, data_dir / "dev" / "sandbox.sav", read_only_save,
                             [](const fs::path& file, const std::vector<uint8_t>& bytes) { return write_file_atomic(file, bytes); });
     // Boss Rush host (OFF by default: zero per-frame work until started).
-    // Sandbox entry/exit routes through the real game-thread restart path (flush_save -> switch SaveSink -> restart).
+    // Uses StBossStateAdapter with verified DTCM symbols.
+    st::boss_rush::StBossStateAdapter st_boss_state;
+    st_boss_state.set_scene_resolver([](const std::string& s) { return st::warp::parse_course(s); });
+    st_boss_state.set_in_game_callback([&] {
+        return st_boss_state.is_in_game_for_course(st::warp::current_course());
+    });
+    shared.boss_rush_adapter.store(&st_boss_state, std::memory_order_release);
     ntr::boss_rush_host::BossRushHost boss_rush(
         ntr::remaster::boss_rush::BossGame::SpiritTracks, save_sink, *ntr::game::dev_tools(), data_dir,
         {},
@@ -6118,7 +6136,46 @@ int main(int argc, char** argv) {
             if (!shared.can_restart || shared.restart.load() != 0 || shared.started.load() != 1) return false;
             shared.sandbox_req.store(enter ? 1 : 2);
             return true;
-        });
+        },
+        &st_boss_state);
+    {
+        ntr::boss_rush_host::HostHooks br_hooks;
+        br_hooks.region_supported = true;
+        br_hooks.prepare_sandbox_save = [&](fs::path& copy_path_out, std::string& error_out) -> bool {
+            std::error_code ec;
+            if (!fs::exists(save_path, ec) || !fs::is_regular_file(save_path, ec)) {
+                error_out = "no player save found";
+                return false;
+            }
+            const fs::path dev_dir = data_dir / "dev";
+            fs::create_directories(dev_dir, ec);
+            const fs::path copy_path = dev_dir / "boss_rush_save.sav";
+            fs::copy_file(save_path, copy_path, fs::copy_options::overwrite_existing, ec);
+            if (ec) {
+                error_out = ec.message();
+                return false;
+            }
+            {
+                std::lock_guard<std::mutex> lock(shared.boss_rush_sandbox_mutex);
+                shared.boss_rush_sandbox_file = copy_path;
+            }
+            copy_path_out = copy_path;
+            return true;
+        };
+        br_hooks.can_request_restart = [&] {
+            return shared.can_restart && shared.restart.load() == 0 && shared.started.load() == 1;
+        };
+        br_hooks.restart_state = [&] { return shared.restart.load(); };
+        br_hooks.sandbox_req_state = [&] { return shared.sandbox_req.load(); };
+        br_hooks.is_in_game = [&] { return st_boss_state.is_in_game_for_course(st::warp::current_course()); };
+        br_hooks.clear_defeated_flag = [&](const std::string& id) {
+            return st_boss_state.clear_boss_defeated_flag(id);
+        };
+        br_hooks.on_arena_arrive = [&] { st_boss_state.reapply_health(); };
+        br_hooks.apply_extra_damage = [&](int extra_qh) { st_boss_state.apply_extra_damage(extra_qh); };
+        br_hooks.notify = [&](const std::string& msg, int ms) { shared.say(msg, ms); };
+        boss_rush.set_hooks(std::move(br_hooks));
+    }
     {
         std::string br_err;
         if (!boss_rush.load_default_manifest(base, br_err)) {
@@ -6126,6 +6183,14 @@ int main(int argc, char** argv) {
         }
     }
     shared.boss_rush.store(&boss_rush, std::memory_order_release);
+    ntr::boss_rush_ui::BossRushUi boss_rush_ui;
+    shared.boss_rush_ui.store(&boss_rush_ui, std::memory_order_release);
+    const auto br_cli = ntr::boss_rush_host::parse_cli_args(
+        argc, argv, ntr::remaster::boss_rush::BossGame::SpiritTracks);
+    bool br_cli_started = false;
+#ifdef __ANDROID__
+    ntr::boss_rush_jni::register_host(&boss_rush);
+#endif
     auto flush_save = [&] {
         std::vector<uint8_t> data;
         bool backup = false;
@@ -6752,7 +6817,26 @@ int main(int argc, char** argv) {
         const ntr::ButtonMap play = on_train ? ntr::driving_buttons(settings.buttons, settings.train_binds, ntr::VehicleSet::Train)
                                              : settings.buttons;  // (the map as it is while playing; the menus' is settings.buttons)
         ntr::pad::swap_taken = play.swap_pad != settings.buttons.swap_pad;  // (the phone's activity: its screen swap)
+        boss_rush_ui.sync_with_host(boss_rush);
+        shared.br_ui_blocks.store(boss_rush_ui.blocks_gameplay(), std::memory_order_relaxed);
+        if (br_cli.enabled && !br_cli_started && shared.started.load() == 1) {
+            br_cli_started = true;
+            std::string br_err;
+            if (!boss_rush.start_run(br_cli.config, br_err)) {
+                shared.say("Boss Rush: " + br_err, 5000);
+            }
+        }
         while (SDL_PollEvent(&e)) {
+            if (boss_rush_ui.blocks_gameplay()) {
+                if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) {
+                    boss_rush_ui.handle_key(e.key.scancode, boss_rush);
+                    continue;
+                }
+                if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.button == SDL_BUTTON_LEFT) {
+                    boss_rush_ui.handle_click(e.button.x, e.button.y, boss_rush);
+                    continue;
+                }
+            }
             note_input(last_input, e);
             trigger_presses.take(e);  // (LT and RT, as buttons)
             switch (e.type) {
@@ -8352,6 +8436,11 @@ int main(int argc, char** argv) {
 #endif
     SDL_DestroyWindow(window);
     shared.boss_rush.store(nullptr, std::memory_order_release);
+    shared.boss_rush_ui.store(nullptr, std::memory_order_release);
+    shared.boss_rush_adapter.store(nullptr, std::memory_order_release);
+#ifdef __ANDROID__
+    ntr::boss_rush_jni::register_host(nullptr);
+#endif
     boss_rush.abort();
     SDL_Quit();
     return rc;

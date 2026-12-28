@@ -75,9 +75,12 @@ struct BossDefeatSpec {
     int item_bit;       // ItemFlags bit index (-1 if none)
 };
 
-// Single source of truth for the 7 foot bosses: course, defeat flag(s) to clear AND detect.
+// Single source of truth for the 7 foot bosses and the full 10-boss table (including Bellum 1/2/3).
 std::span<const BossDefeatSpec> foot_bosses();
+std::span<const BossDefeatSpec> all_ph_bosses();
 const BossDefeatSpec* find_boss_defeat_spec(const std::string& boss_id);
+// Safely subtracts extra quarter-hearts from PlayerManager (+0x02) and Link actor (+0x0A).
+void apply_extra_damage_ram(const Peek32& peek32, const Poke32& poke32, int extra_qh);
 
 class PhBossStateAdapter final : public ntr::remaster::boss_rush::IGameStateAdapter {
 public:
@@ -112,6 +115,7 @@ public:
     void write_loadout(const ntr::remaster::boss_rush::BossLoadoutState& loadout) override;
     // Re-applies mirrored max/current health to both PlayerManager and Link's actor (gPlayerLink + 0x0A).
     void reapply_health() const;
+    void apply_extra_damage(int extra_qh) const { apply_extra_damage_ram(peek32_, poke32_, extra_qh); }
     void set_flag(const std::string& flag_key, bool value) override;
     bool get_flag(const std::string& flag_key) const override;
     ntr::remaster::boss_rush::BossFrameTelemetry sample_telemetry(

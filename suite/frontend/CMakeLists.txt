@@ -100,6 +100,18 @@ add_custom_command(
 add_executable(PhantomTracks
   ${NTR_ENGINE_DIR}/launcher/pc_suite_main.cpp
   ${NTR_ENGINE_SRC}/pc_launcher.cpp
+  ${NTR_ENGINE_SRC}/boss_rush_launcher.cpp
+  ${NTR_ENGINE_SRC}/boss_rush_host.cpp
+  ${NTR_ENGINE_SRC}/dev_menu.cpp
+  ${NTR_ENGINE_SRC}/save_sink.cpp
+  ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_manifest.cpp
+  ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_loadout_injector.cpp
+  ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_detectors.cpp
+  ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_session.cpp
+  ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_timer.cpp
+  ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_hud.cpp
+  ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_menu.cpp
+  ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_entry.cpp
   ${NTR_ENGINE_SRC}/pc_updater.cpp
   ${NTR_ENGINE_SRC}/button_map.cpp
   ${NTR_ENGINE_SRC}/vehicle_binds.cpp
@@ -132,6 +144,7 @@ target_compile_definitions(PhantomTracks PRIVATE
 )
 target_include_directories(PhantomTracks PRIVATE
   ${NTR_ENGINE_SRC}
+  ${NTR_ENGINE_DIR}/remaster/boss_rush
   ${NTR_ENGINE_DIR}/runtime/include
   ${NTR_ENGINE_DIR}/third_party/stb
   ${TCC_DIR}

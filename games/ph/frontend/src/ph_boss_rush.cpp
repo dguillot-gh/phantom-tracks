@@ -7,6 +7,19 @@ namespace ph::boss_rush {
 
 namespace {
 
+constexpr BossDefeatSpec kAllPhBosses[] = {
+    {"ph_blaaz",             "Blaaz",             kStageBlaaz,      3,  0x20u, -1, -1},
+    {"ph_cyclok",            "Cyclok",            kStageCyclok,     3,  0x40u, -1, -1},
+    {"ph_crayk",             "Crayk",             kStageCrayk,      3,  0x80u, -1, -1},
+    {"ph_cubus_sisters",     "Cubus Sisters",     kStageCubus,     47,  0x08u,  1, 11},
+    {"ph_dongorongo",        "Dongorongo",        kStageDongorongo,31,  0x04u, -1, -1},
+    {"ph_gleeok",            "Gleeok",            kStageGleeok,    31,  0x08u, -1, -1},
+    {"ph_eox",               "Eox",               kStageEox,       31,  0x10u, -1, -1},
+    {"ph_bellum_phase1",     "Bellum Phase 1",    kStageBellum1,   -1,  0x00u, -1, -1},
+    {"ph_bellum_ghost_ship", "Bellum Ghost Ship", kStageBellum2,   -1,  0x00u, -1, -1},
+    {"ph_bellumbeck",        "Bellumbeck",        kStageBellum3,   -1,  0x00u, -1, -1},
+};
+
 constexpr BossDefeatSpec kFootBosses[] = {
     {"ph_blaaz",         "Blaaz",         kStageBlaaz,      3,  0x20u, -1, -1},
     {"ph_cyclok",        "Cyclok",        kStageCyclok,     3,  0x40u, -1, -1},
@@ -30,12 +43,39 @@ int stage_for_boss_id(const std::string& boss_id) {
 }  // namespace
 
 std::span<const BossDefeatSpec> foot_bosses() { return kFootBosses; }
+std::span<const BossDefeatSpec> all_ph_bosses() { return kAllPhBosses; }
 
 const BossDefeatSpec* find_boss_defeat_spec(const std::string& boss_id) {
-    for (const auto& s : kFootBosses) {
+    for (const auto& s : kAllPhBosses) {
         if (boss_id == s.boss_id) return &s;
     }
     return nullptr;
+}
+
+void apply_extra_damage_ram(const Peek32& peek32, const Poke32& poke32, int extra_qh) {
+    if (extra_qh <= 0 || !peek32 || !poke32) return;
+    auto read16 = [&](uint32_t addr) -> uint16_t {
+        addr &= ~1u;
+        const uint32_t w = peek32(addr & ~3u);
+        return uint16_t((w >> (8u * (addr & 3u))) & 0xFFFFu);
+    };
+    auto write16 = [&](uint32_t addr, uint16_t val) {
+        addr &= ~1u;
+        const uint32_t aligned = addr & ~3u;
+        const uint32_t shift = 8u * (addr & 3u);
+        const uint32_t cur = peek32(aligned);
+        poke32(aligned, (cur & ~(0xFFFFu << shift)) | (uint32_t(val) << shift));
+    };
+
+    const uint32_t pm = peek32(kPtrPlayerManager);
+    if (!in_main_ram(pm)) return;
+    const int cur = int(read16(pm + kPmHealth));
+    const uint16_t next = uint16_t(std::max(0, cur - extra_qh));
+    write16(pm + kPmHealth, next);
+    const uint32_t link = peek32(kPtrPlayerLink);
+    if (in_main_ram(link)) {
+        write16(link + kLinkHealth, next);
+    }
 }
 
 void PhBossStateAdapter::reset_in_game_tracker() {

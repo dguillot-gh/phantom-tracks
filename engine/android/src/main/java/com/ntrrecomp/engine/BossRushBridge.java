@@ -1,15 +1,20 @@
+// Android JNI bridge for Boss Rush Mode (replaces static-only BossRushBridge.java).
 package com.ntrrecomp.engine;
 
 /**
- * Android touch and gamepad navigation helper for Boss Rush Mode.
- * Mirrors engine/remaster/boss_rush/boss_rush_menu.hpp presets and actions.
+ * Android JNI + UI bridge for Boss Rush Mode.
+ * Mirrors engine/frontend/src/boss_rush_host.hpp & boss_rush_launcher.hpp.
  */
 public final class BossRushBridge {
     private BossRushBridge() {}
 
+    public static final String[] GAMES = {
+        "Phantom Hourglass",
+        "Spirit Tracks"
+    };
+
     public static final String[] MODES = {
-        "Full PH Gauntlet",
-        "Full ST Gauntlet",
+        "Full Gauntlet",
         "Practice Mode"
     };
 
@@ -21,12 +26,6 @@ public final class BossRushBridge {
         "Custom"
     };
 
-    public static final String[] HEAL_POLICIES = {
-        "Full",
-        "Half",
-        "None"
-    };
-
     public static final int ACTION_START_RUN = 0;
     public static final int ACTION_RETRY_BOSS = 1;
     public static final int ACTION_RETRY_GAUNTLET = 2;
@@ -34,11 +33,25 @@ public final class BossRushBridge {
     public static final int ACTION_TOGGLE_PAUSE = 4;
     public static final int ACTION_TOGGLE_HUD = 5;
     public static final int ACTION_ABORT_RUN = 6;
+    public static final int ACTION_FINISH_SUMMARY = 7;
+
+    // Native JNI entrypoints implemented in engine/frontend/src/boss_rush_jni.cpp.
+    public static native boolean nativeIsActive();
+    public static native int nativeGetPhase();
+    public static native String nativeGetTopBarText();
+    public static native String nativeGetLastAttemptSummary();
+    public static native boolean nativeStartRun(int modeIndex, int presetIndex, String practiceBossId,
+                                                boolean shuffled, int startingHearts, int potions);
+    public static native boolean nativeDispatchAction(int action);
 
     public static int wrapIndex(int current, int delta, int count) {
         if (count <= 0) return 0;
         int next = (current + delta) % count;
         return next < 0 ? next + count : next;
+    }
+
+    public static String gameLabel(int index) {
+        return GAMES[wrapIndex(index, 0, GAMES.length)];
     }
 
     public static String presetLabel(int index) {

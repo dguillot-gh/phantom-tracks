@@ -70,6 +70,8 @@
 #include "dev_menu.hpp"
 #include "hold_back.hpp"
 #include "boss_rush_host.hpp"
+#include "boss_rush_jni.hpp"
+#include "boss_rush_ui.hpp"
 #include "ph_boss_rush.hpp"
 #include "save_sink.hpp"
 #include "dev_save.hpp"
@@ -1130,6 +1132,8 @@ struct Shared {
     // Developer debug (menu.hpp): the overlay and its fixed lines (ROM, build), the speed, the pause and frame advance.
     std::atomic<bool> debug_overlay{false}, debug_hold{false}, debug_step{false};
     std::atomic<ntr::boss_rush_host::BossRushHost*> boss_rush{nullptr};
+    std::atomic<ntr::boss_rush_ui::BossRushUi*> boss_rush_ui{nullptr};
+    std::atomic<bool> br_ui_blocks{false};
     std::atomic<ph::boss_rush::PhBossStateAdapter*> boss_rush_adapter{nullptr};
     std::mutex boss_rush_sandbox_mutex;
     fs::path boss_rush_sandbox_file;
@@ -2490,7 +2494,8 @@ public:
         // (developer: where Link is, for the debug overlay and the warp; dev_menu.hpp)
         ntr::game::dev_tools()->frame([this](uint32_t a) { return rt_->peek32(a); });
         if (auto* br = s_.boss_rush.load(std::memory_order_relaxed); br && br->is_active()) {
-            br->set_host_paused(s_.debug_hold.load());
+            br->set_host_paused(s_.debug_hold.load() || ntr::pad::menu_hold.load() ||
+                                s_.br_ui_blocks.load(std::memory_order_relaxed));
             br->tick_frame();
         }
         // Faster sailing (the Sailing speed setting) and the rumble when Link is hurt (ph_assist.hpp; the
@@ -4451,7 +4456,8 @@ private:
             std::lock_guard<std::mutex> lock(s_.hint_mutex);
             s_.floor_pill = pill;
         }
-        if (s_.sandboxed.load()) {  // Developer: the game is on the sandbox's save, not the player's (always shown)
+        auto* br_ptr = s_.boss_rush.load(std::memory_order_relaxed);
+        if (s_.sandboxed.load() && !(br_ptr && br_ptr->is_active())) {  // Developer: the game is on the sandbox's save, not the player's (hidden during Boss Rush)
             const char* const label = "DEV SANDBOX SAVE";
             const float size = 12 * ui, bw = size * float(std::strlen(label)) + 12 * ui, bh = size + 8 * ui;
             const float bx = (float(w) - bw) / 2, by = 6 * ui;  // (top centre: the phone's buttons are in the corners)
@@ -4486,16 +4492,9 @@ private:
             if (v.top_shown && extra > 0 && frame.wide_layer == 0) outline(v.top, 0xC000C0FFu);
             if (v.bottom_shown && extra > 0 && frame.wide_layer == 1) outline(v.bottom, 0xC000C0FFu);
         }
-        if (auto* br = s_.boss_rush.load(std::memory_order_relaxed); br && br->is_active()) {
-            if (const auto br_lines = br->overlay_lines(); !br_lines.empty()) {
-                // Keep below DEV SANDBOX SAVE badge (top centre, bottom at 26*ui) and below Link's hearts
-                // at the top-left of the bottom screen when it sits in the upper part of the window.
-                float br_top = 30 * ui;
-                const bool stacked_below_top = v.top_shown && v.bottom_shown && v.top.y < v.bottom.y;
-                if (v.bottom_shown && !stacked_below_top) {
-                    br_top = std::max(br_top, v.bottom.y + v.bottom.h * 0.16f);
-                }
-                ntr::dev::draw_overlay(*gl_, br_lines, float(w), float(h), ui, br_top);
+        if (auto* br = s_.boss_rush.load(std::memory_order_relaxed)) {
+            if (auto* brui = s_.boss_rush_ui.load(std::memory_order_relaxed)) {
+                brui->draw(*gl_, *br, float(w), float(h), v.top_shown && v.bottom_shown, SDL_GetTicks());
             }
         }
         if (const std::string note = s_.current_note(); !note.empty()) {  // "Saved to slot 3"
@@ -6663,6 +6662,9 @@ int main(int argc, char** argv) {
             return ph_boss_state.clear_boss_defeated_flag(id);
         };
         br_hooks.on_arena_arrive = [&] { ph_boss_state.reapply_health(); };
+        br_hooks.apply_extra_damage = [&](int extra_qh) {
+            ph_boss_state.apply_extra_damage(extra_qh);
+        };
         br_hooks.notify = [&](const std::string& msg, int ms) { shared.say(msg, ms); };
         boss_rush.set_hooks(std::move(br_hooks));
     }
@@ -6673,6 +6675,14 @@ int main(int argc, char** argv) {
         }
     }
     shared.boss_rush.store(&boss_rush, std::memory_order_release);
+    ntr::boss_rush_ui::BossRushUi boss_rush_ui;
+    shared.boss_rush_ui.store(&boss_rush_ui, std::memory_order_release);
+    const auto br_cli = ntr::boss_rush_host::parse_cli_args(
+        argc, argv, ntr::remaster::boss_rush::BossGame::PhantomHourglass);
+    bool br_cli_started = false;
+#ifdef __ANDROID__
+    ntr::boss_rush_jni::register_host(&boss_rush);
+#endif
     auto flush_save = [&] {
         std::vector<uint8_t> data;
         bool backup = false;
@@ -7366,7 +7376,26 @@ int main(int argc, char** argv) {
                                   : on_boat ? ntr::driving_buttons(settings.buttons, settings.boat_binds, ntr::VehicleSet::Boat)
                                             : settings.buttons;  // (the map as it is while playing; the menus' is settings.buttons)
         ntr::pad::swap_taken = play.swap_pad != settings.buttons.swap_pad;  // (the phone's activity: its screen swap)
+        boss_rush_ui.sync_with_host(boss_rush);
+        shared.br_ui_blocks.store(boss_rush_ui.blocks_gameplay(), std::memory_order_relaxed);
+        if (br_cli.enabled && !br_cli_started && shared.started.load() == 1) {
+            br_cli_started = true;
+            std::string br_err;
+            if (!boss_rush.start_run(br_cli.config, br_err)) {
+                shared.say("Boss Rush: " + br_err, 5000);
+            }
+        }
         while (SDL_PollEvent(&e)) {
+            if (boss_rush_ui.blocks_gameplay()) {
+                if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) {
+                    boss_rush_ui.handle_key(e.key.scancode, boss_rush);
+                    continue;
+                }
+                if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.button == SDL_BUTTON_LEFT) {
+                    boss_rush_ui.handle_click(e.button.x, e.button.y, boss_rush);
+                    continue;
+                }
+            }
             note_input(last_input, e);
             trigger_presses.take(e);  // (LT and RT, as buttons)
             switch (e.type) {
@@ -8954,6 +8983,10 @@ int main(int argc, char** argv) {
 #endif
     SDL_DestroyWindow(window);
     shared.boss_rush.store(nullptr, std::memory_order_release);
+    shared.boss_rush_ui.store(nullptr, std::memory_order_release);
+#ifdef __ANDROID__
+    ntr::boss_rush_jni::register_host(nullptr);
+#endif
     shared.boss_rush_adapter.store(nullptr, std::memory_order_release);
     ph_boss_state.set_memory_callbacks({}, {});
     boss_rush.abort();
