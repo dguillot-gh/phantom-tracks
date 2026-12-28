@@ -116,6 +116,16 @@ void test_ph_adapter_loadout_and_defeat_detection() {
     auto t1 = adapter.sample_telemetry(blaaz);
     CHECK(t1.boss_hp == 0 && t1.death_flag_set);
 
+    // Clear Blaaz defeated flag (simulates entering boss on a finished save or second run).
+    CHECK(adapter.is_in_game());
+    CHECK(adapter.clear_blaaz_defeated_flag());
+    CHECK((ram.peek32(kAdv) & (0x20u << 24)) == 0u);
+    auto t2 = adapter.sample_telemetry(blaaz);
+    CHECK(!t2.death_flag_set && t2.boss_hp > 0);
+    ram.set_adv_bit(kAdv, 3, 0x20u);
+    auto t3 = adapter.sample_telemetry(blaaz);
+    CHECK(t3.boss_hp == 0 && t3.death_flag_set);
+
     // Verify Bellum 1 -> 2 stage transition.
     adapter.reset_trackers();
     ntr::remaster::boss_rush::BossManifestEntry b1;

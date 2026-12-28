@@ -807,6 +807,7 @@ struct ScriptStep {
     bool lid = false;  // the lid closed for `frames` frames (ntr::pulse_lid_close)
     int save_slot = 0, load_slot = 0;  // savestate N / loadstate N
     int sandbox = 0;  // sandbox on (1) / off (2): the dev sandbox (save_sink.hpp)
+    int boss_rush = 0;  // bossrush start (1) / stop (2): Blaaz test run
     int dev_state = 0;  // devstate save (1) / load (2): a dev state (dev_states.hpp)
     double autosave = -1;  // autosave SECONDS
     bool camera = false;  // camera: the free camera's view set (cam_yaw degrees, cam_h -1..1)
@@ -850,6 +851,11 @@ bool load_script(const fs::path& p, std::vector<ScriptStep>& out, std::string& e
             if (arg != "on" && arg != "off")
                 return error = p.string() + ":" + std::to_string(n) + ": sandbox needs on or off", false;
             s.sandbox = arg == "on" ? 1 : 2;
+        } else if (cmd == "bossrush") {
+            ss >> arg;
+            if (arg != "start" && arg != "stop")
+                return error = p.string() + ":" + std::to_string(n) + ": bossrush needs start or stop", false;
+            s.boss_rush = arg == "start" ? 1 : 2;
         } else if (cmd == "quit") {
             s.quit = true;
         } else if (cmd == "lid") {
@@ -1286,6 +1292,16 @@ public:
             if (st.frame == f) {
                 if (st.quit) quit = true;
                 if (st.sandbox) s_.sandbox_req = st.sandbox;
+                if (st.boss_rush) {
+                    if (auto* br = s_.boss_rush.load(std::memory_order_relaxed)) {
+                        if (st.boss_rush == 1) {
+                            std::string br_err;
+                            br->start_boss("ph_blaaz", br_err);
+                        } else {
+                            br->stop_run("input script");
+                        }
+                    }
+                }
                 if (st.dev_state) s_.dev_state_req = st.dev_state;
                 if (st.autosave >= 0) script_autosave_ = st.autosave;
                 if (!st.shot.empty()) shot(st.shot);
