@@ -1404,6 +1404,17 @@ void item_key_rows() {
             if (r.id >= kRowKeyItem0 && r.id <= kRowKeyItemLast) count++;
         CHECK(count == 0);
     }
+    // PH Europe: the same.
+    {
+        MenuState s;
+        s.game = MenuGame::PhantomHourglass;
+        s.europe = true;
+        const auto rows = build_rows(s, MenuTab::Controls, MenuPage::KeyboardKeys, -1);
+        int count = 0;
+        for (const MenuRow& r : rows)
+            if (r.id >= kRowKeyItem0 && r.id <= kRowKeyItemLast) count++;
+        CHECK(count == 0);
+    }
 }
 
 int main(int argc, char** argv) {

@@ -566,7 +566,7 @@ mouse, without the suite letter shortcuts.
   Zelda keys. On PC, the middle mouse button and both side buttons (Middle mouse, Mouse 4, Mouse 5) can be bound
   wherever a keyboard key is accepted, including the train, ship and salvage actions (in game and in the suite
   launcher); left and right clicks remain reserved. On the PC Keyboard keys page, each game's field items (no potions;
-  USA release only in Spirit Tracks) also have a binding row (none at first) to put that item straight in Link's hand
+  USA releases only) also have a binding row (none at first) to put that item straight in Link's hand
   on foot. In game under Controls, or in the suite launcher's Controller mapping. Guide stays
   reserved, and moving the sticks is not DS-bindable. LT and RT can be DS buttons on a PC, not on a phone;
   one that is no longer uses or cancels an item, and stays the lever on the ship and the train.

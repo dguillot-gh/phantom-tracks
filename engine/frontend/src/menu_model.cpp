@@ -991,7 +991,7 @@ void key_page_rows(const MenuState& s, std::vector<MenuRow>& out, int capture) {
                     "tecla; la misma otra vez: ninguna.");
         out.push_back(std::move(m));
     }
-    if (s.game == MenuGame::PhantomHourglass || !s.europe) {
+    if (!s.europe) {  // (where the quick wheel works)
         static const char* const kPhItemLabels[] = {"Bow", "Boomerang", "Bombs", "Bombchus",
                                                     "Grappling Hook", "Hammer", "Shovel"};
         static const char* const kStItemLabels[] = {"Whirlwind", "Boomerang", "Whip", "Bow", "Bombs", "Sand Wand"};

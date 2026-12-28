@@ -7350,7 +7350,7 @@ int main(int argc, char** argv) {
                         shared.auto_swapped = !shared.auto_swapped.load();
                     }
                     break;
-                    g_mouse_keys.set_button(e.button.button, false);
+                case SDL_EVENT_MOUSE_BUTTON_UP: g_mouse_keys.set_button(e.button.button, false); break;
                 case SDL_EVENT_MOUSE_MOTION:  // (the menu: the row under the mouse is chosen; a look every 30 ms at most)
                     if (!testing && !menu.open && shared.wheel_open.load()) {  // (the quick wheel: the picture under it is chosen)
                         shared.wheel_x = int(e.motion.x * density), shared.wheel_y = int(e.motion.y * density);
