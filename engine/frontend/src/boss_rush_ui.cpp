@@ -44,6 +44,8 @@ enum HitKind : int {
     kHitDeathBtn = 7,
     kHitSummaryBtn = 8,
     kHitNextBossBtn = 9,
+    kHitSummaryScrollUp = 10,
+    kHitSummaryScrollDown = 11,
 };
 
 float unit_for(float w, float h) {
@@ -134,16 +136,9 @@ void BossRushUi::sync_with_host(ntr::boss_rush_host::BossRushHost& host) {
         next_boss_modal_shown_for_current_clear_ = false;
     }
 
-    if (phase == ntr::boss_rush_host::RunPhase::PlayerDeadModal) {
-        if (!death_modal_shown_for_current_death_) {
-            death_modal_shown_for_current_death_ = true;
-            open_death_modal();
-        }
-    } else {
-        death_modal_shown_for_current_death_ = false;
-    }
-
-    if (phase == ntr::boss_rush_host::RunPhase::SummaryScreen) {
+    // Both winning the final boss and dying open the unified Results screen.
+    if (phase == ntr::boss_rush_host::RunPhase::SummaryScreen ||
+        phase == ntr::boss_rush_host::RunPhase::PlayerDeadModal) {
         if (!summary_shown_for_current_finish_) {
             summary_shown_for_current_finish_ = true;
             open_summary(host.summary_card());
@@ -151,6 +146,7 @@ void BossRushUi::sync_with_host(ntr::boss_rush_host::BossRushHost& host) {
     } else {
         summary_shown_for_current_finish_ = false;
     }
+    death_modal_shown_for_current_death_ = (phase == ntr::boss_rush_host::RunPhase::PlayerDeadModal);
 }
 
 void BossRushUi::step_hub_focus(int dir, ntr::boss_rush_host::BossRushHost& host) {
@@ -214,12 +210,22 @@ UiAction BossRushUi::activate_death_button(int idx, ntr::boss_rush_host::BossRus
 }
 
 UiAction BossRushUi::activate_summary_button(int idx, ntr::boss_rush_host::BossRushHost& host) {
+    const bool is_practice = host.active_config().mode == remaster::boss_rush::BossRushMode::Practice;
     if (idx == 0) {
+        if (is_practice) {
+            host.retry_current_boss();
+            close();
+            return UiAction::RetryBoss;
+        }
         host.retry_gauntlet();
         close();
         return UiAction::RetryGauntlet;
     }
-    host.finish_summary_and_leave();
+    if (host.phase() == ntr::boss_rush_host::RunPhase::SummaryScreen) {
+        host.finish_summary_and_leave();
+    } else {
+        host.stop_run("player exited after defeat");
+    }
     close();
     return UiAction::ExitToSave;
 }
@@ -284,12 +290,12 @@ UiAction BossRushUi::handle_key(SDL_Scancode key, ntr::boss_rush_host::BossRushH
     }
 
     if (screen_ == Screen::Summary) {
+        const int max_scroll = std::max(0, int(last_summary_.splits.size()) - std::max(1, summary_max_rows_));
         if (key == SDL_SCANCODE_LEFT || key == SDL_SCANCODE_RIGHT || key == SDL_SCANCODE_A || key == SDL_SCANCODE_D) {
             summary_focus_ = 1 - summary_focus_;
         } else if (key == SDL_SCANCODE_UP || key == SDL_SCANCODE_W) {
             summary_scroll_ = std::max(0, summary_scroll_ - 1);
         } else if (key == SDL_SCANCODE_DOWN || key == SDL_SCANCODE_S) {
-            const int max_scroll = std::max(0, int(last_summary_.splits.size()) - 6);
             summary_scroll_ = std::min(max_scroll, summary_scroll_ + 1);
         } else if (key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_SPACE) {
             return activate_summary_button(summary_focus_, host);
@@ -341,6 +347,14 @@ UiAction BossRushUi::handle_click(float x, float y, ntr::boss_rush_host::BossRus
                 return activate_death_button(hz.index, host);
             case kHitSummaryBtn:
                 return activate_summary_button(hz.index, host);
+            case kHitSummaryScrollUp:
+                summary_scroll_ = std::max(0, summary_scroll_ - 1);
+                return UiAction::None;
+            case kHitSummaryScrollDown: {
+                const int max_scroll = std::max(0, int(last_summary_.splits.size()) - std::max(1, summary_max_rows_));
+                summary_scroll_ = std::min(max_scroll, summary_scroll_ + 1);
+                return UiAction::None;
+            }
             default:
                 break;
         }
@@ -394,7 +408,7 @@ void BossRushUi::draw_hub(GlPresenter& gl, const ntr::boss_rush_host::BossRushHo
     draw_pill(gl, close_btn, 7 * u, kChip, kEdge, "ESC  Back", 13 * u, kMuted);
     hits_.push_back({close_btn, kHitHubClose, 0});
 
-    // Two-column body: Left = configuration rows, Right = Boss Roster & Personal Best card
+    // Two-column body: Left = configuration rows, Right = Boss Roster & Best Time card
     const float body_y = head.y + 56 * u;
     const float body_h = panel.h - 140 * u;
     const float left_w = panel.w * 0.50f - 28 * u;
@@ -431,31 +445,31 @@ void BossRushUi::draw_hub(GlPresenter& gl, const ntr::boss_rush_host::BossRushHo
         ry += row_h;
     }
 
-    // Right column: Preset description + Category PB + Boss Roster
+    // Right column: Level description + Best Time + Boss Roster
     const auto cfg = host.coordinator().menu().build_config();
     const std::string cat_key = remaster::boss_rush::BossRushRecordStore::make_category_key(
         host.game(), cfg.mode, cfg.preset, cfg.practice_boss_id, cfg.order);
     const auto* rec = host.coordinator().records().find(cat_key);
 
     float cy = right.y + 16 * u;
-    gl.ui_text(right.x + 16 * u, cy, 14 * u, "PRESET & PERSONAL BEST", kBrass, 0);
+    gl.ui_text(right.x + 16 * u, cy, 14 * u, "LEVEL & BEST TIME", kBrass, 0);
     cy += 22 * u;
     gl.ui_text(right.x + 16 * u, cy, 13 * u, preset_blurb(cfg.preset), kMuted, 0);
     cy += 26 * u;
 
-    // PB Banner
+    // Best time banner
     const ntr::Rect pb_box{right.x + 14 * u, cy, right.w - 28 * u, 42 * u};
     gl.round_rect(pb_box, 8 * u, kSubBg);
     gl.round_rect(pb_box, 8 * u, rec && rec->has_pb ? kBrass : kEdge, 1.2f * u);
     if (rec && rec->has_pb) {
         const std::string pb_t = remaster::boss_rush::BossRushTimer::format_igt(rec->pb_total_frames);
         char pb_line[128];
-        std::snprintf(pb_line, sizeof pb_line, "PB  %s   •   Damage %.2f hearts", pb_t.c_str(),
+        std::snprintf(pb_line, sizeof pb_line, "Best  %s   •   Hearts lost %.2f", pb_t.c_str(),
                       double(rec->pb_damage_quarter_hearts) / 4.0);
         gl.ui_text(pb_box.x + 14 * u, pb_box.y + pb_box.h * 0.5f, 15 * u, pb_line, kGold, 0);
     } else {
         gl.ui_text(pb_box.x + 14 * u, pb_box.y + pb_box.h * 0.5f, 14 * u,
-                   "No Personal Best yet for this category", kMuted, 0);
+                   "No best time yet for this level", kMuted, 0);
     }
     cy += 54 * u;
 
@@ -526,6 +540,16 @@ void BossRushUi::draw_hub(GlPresenter& gl, const ntr::boss_rush_host::BossRushHo
 
 void BossRushUi::draw_live_hud(GlPresenter& gl, const ntr::boss_rush_host::BossRushHost& host, float win_w,
                                float win_h, float u, uint32_t accent, bool dual_screen) {
+    // Plain dark loading curtain during same-course bounce reload so the intermediate
+    // stop never flashes on screen.
+    if (host.show_ready_curtain()) {
+        gl.fill({0, 0, win_w, win_h}, kCardBg);
+        const std::string boss_name = host.current_boss_name();
+        const std::string msg = boss_name.empty() ? "Get ready" : ("Get ready: " + boss_name);
+        gl.ui_text(win_w * 0.5f, win_h * 0.5f, 24 * u, msg, kText, 1);
+        return;
+    }
+
     const auto hud_rect = remaster::boss_rush::compute_hud_rect(win_w, win_h, dual_screen,
                                                                 remaster::boss_rush::HudCorner::TopRight, u);
     const auto vm = host.live_hud_view(4);
@@ -549,7 +573,7 @@ void BossRushUi::draw_live_hud(GlPresenter& gl, const ntr::boss_rush_host::BossR
         gl.ui_text(badge_r.x + badge_r.w + 12 * u, bar.y + bar_h * 0.5f, 14 * u, center_text, kText, 0);
     }
 
-    // Secondary status pill (e.g. "Choose your save file" / "Walk up to Blaaz" / "Boss Cleared!").
+    // Secondary status pill (e.g. "Choose your save file" / "Go back to Blaaz").
     if (!banner.empty()) {
         const float bw = std::clamp(ui_text_width(14 * u, banner) + 32 * u, 210 * u, win_w * 0.72f);
         const ntr::Rect b{(win_w - bw) * 0.5f, 40 * u, bw, 28 * u};
@@ -573,7 +597,7 @@ void BossRushUi::draw_live_hud(GlPresenter& gl, const ntr::boss_rush_host::BossR
     gl.ui_text(box.x + box.w - 12 * u, y, 13 * u, vm.progress_text, kBrass, 2);
     y += 26 * u;
 
-    // Big live IGT timer + damage
+    // Big live timer + damage
     gl.ui_text(box.x + 12 * u, y, 22 * u, vm.igt_text, vm.paused ? kMuted : kText, 0);
     gl.ui_text(box.x + box.w - 12 * u, y, 13 * u,
                vm.paused ? "PAUSED" : (vm.ranked ? vm.damage_text : "UNRANKED"),
@@ -584,7 +608,9 @@ void BossRushUi::draw_live_hud(GlPresenter& gl, const ntr::boss_rush_host::BossR
     gl.fill({box.x + 10 * u, y, box.w - 20 * u, 1 * u}, kEdge);
     y += 14 * u;
 
-    // Split rows
+    // Boss time rows: cleared bosses show fight time + cumulative ahead/behind delta
+    // (green '-' / red '+'); running boss shows fight time + live '+' when behind
+    // or best run's target time while still ahead. No dashes/zeros when no best run.
     for (const auto& r : vm.rows) {
         if (r.is_current) {
             gl.round_rect({box.x + 6 * u, y - 10 * u, box.w - 12 * u, 20 * u}, 4 * u, kSelection);
@@ -593,11 +619,18 @@ void BossRushUi::draw_live_hud(GlPresenter& gl, const ntr::boss_rush_host::BossR
         gl.ui_text(box.x + 14 * u, y, 13 * u, r.boss_name, name_col, 0);
 
         const float right_x = box.x + box.w - 12 * u;
-        if (r.has_delta) {
-            const uint32_t d_col = r.is_gold ? kGold : (r.is_ahead ? kAhead : kBehind);
+        if (r.has_delta && !r.delta_text.empty()) {
+            const uint32_t d_col = r.is_ahead ? kAhead : kBehind;
             const float dw = gl.ui_text(right_x, y, 12 * u, r.delta_text, d_col, 2);
-            gl.ui_text(right_x - dw - 8 * u, y, 12 * u, r.time_text, kText, 2);
-        } else {
+            if (!r.time_text.empty()) {
+                gl.ui_text(right_x - dw - 8 * u, y, 12 * u, r.time_text, kText, 2);
+            }
+        } else if (r.is_current && !r.target_text.empty()) {
+            const float tw = gl.ui_text(right_x, y, 12 * u, r.target_text, kMuted, 2);
+            if (!r.time_text.empty()) {
+                gl.ui_text(right_x - tw - 8 * u, y, 12 * u, r.time_text, kText, 2);
+            }
+        } else if (!r.time_text.empty()) {
             gl.ui_text(right_x, y, 12 * u, r.time_text, r.is_current ? kText : kMuted, 2);
         }
         y += row_h;
@@ -609,8 +642,10 @@ void BossRushUi::draw_next_boss_modal(GlPresenter& gl, const ntr::boss_rush_host
     gl.fill({0, 0, win_w, win_h}, kScrim);
 
     const auto card = host.next_boss_card();
-    const float pw = std::min(win_w - 48 * u, 460 * u);
-    const float ph = 310 * u;
+    const bool has_run_line = !card.run_delta_line.empty();
+    const float pw = std::min(win_w - 48 * u, 500 * u);
+    const float stats_h = has_run_line ? 118 * u : 92 * u;
+    const float ph = (has_run_line ? 338.0f : 312.0f) * u;
     const ntr::Rect panel{(win_w - pw) * 0.5f, (win_h - ph) * 0.5f, pw, ph};
     gl.soft_shadow(panel, 18 * u, 0xBB000000u);
     gl.round_rect(panel, 14 * u, kPanel);
@@ -619,12 +654,17 @@ void BossRushUi::draw_next_boss_modal(GlPresenter& gl, const ntr::boss_rush_host
     const std::string heading = card.defeated_boss_name.empty() ? "Boss defeated" : (card.defeated_boss_name + " defeated");
     gl.ui_text(panel.x + panel.w * 0.5f, panel.y + 34 * u, 22 * u, heading, kBrass, 1);
 
-    const ntr::Rect stats{panel.x + 24 * u, panel.y + 62 * u, panel.w - 48 * u, 92 * u};
+    const ntr::Rect stats{panel.x + 24 * u, panel.y + 62 * u, panel.w - 48 * u, stats_h};
     gl.round_rect(stats, 10 * u, kCardBg);
     gl.round_rect(stats, 10 * u, kEdge, 1 * u);
 
-    gl.ui_text(stats.x + 16 * u, stats.y + 22 * u, 13 * u, "Fight time", kMuted, 0);
-    gl.ui_text(stats.x + stats.w - 16 * u, stats.y + 22 * u, 15 * u, card.fight_time_text, kText, 2);
+    if (!card.this_fight_line.empty()) {
+        const uint32_t fight_col = card.has_fight_delta ? (card.fight_is_ahead ? kAhead : kBehind) : kText;
+        gl.ui_text(stats.x + 16 * u, stats.y + 22 * u, 14 * u, card.this_fight_line, fight_col, 0);
+    } else {
+        gl.ui_text(stats.x + 16 * u, stats.y + 22 * u, 13 * u, "Fight time", kMuted, 0);
+        gl.ui_text(stats.x + stats.w - 16 * u, stats.y + 22 * u, 15 * u, card.fight_time_text, kText, 2);
+    }
 
     gl.ui_text(stats.x + 16 * u, stats.y + 48 * u, 13 * u, "Total time", kMuted, 0);
     gl.ui_text(stats.x + stats.w - 16 * u, stats.y + 48 * u, 15 * u, card.total_time_text, kBrass, 2);
@@ -632,11 +672,17 @@ void BossRushUi::draw_next_boss_modal(GlPresenter& gl, const ntr::boss_rush_host
     gl.ui_text(stats.x + 16 * u, stats.y + 74 * u, 13 * u, "Hearts left", kMuted, 0);
     gl.ui_text(stats.x + stats.w - 16 * u, stats.y + 74 * u, 15 * u, card.hearts_left_text, kText, 2);
 
-    gl.ui_text(panel.x + panel.w * 0.5f, panel.y + 178 * u, 15 * u,
+    if (has_run_line) {
+        const uint32_t run_col = card.run_is_ahead ? kAhead : kBehind;
+        gl.ui_text(stats.x + 16 * u, stats.y + 100 * u, 13 * u, card.run_delta_line, run_col, 0);
+    }
+
+    const float next_y = stats.y + stats.h + 24 * u;
+    gl.ui_text(panel.x + panel.w * 0.5f, next_y, 15 * u,
                "Next: " + card.next_boss_name, accent, 1);
 
-    const ntr::Rect next_btn{panel.x + 32 * u, panel.y + 204 * u, panel.w - 64 * u, 40 * u};
-    const ntr::Rect end_btn{panel.x + 32 * u, panel.y + 254 * u, panel.w - 64 * u, 40 * u};
+    const ntr::Rect next_btn{panel.x + 32 * u, next_y + 26 * u, panel.w - 64 * u, 40 * u};
+    const ntr::Rect end_btn{panel.x + 32 * u, next_y + 76 * u, panel.w - 64 * u, 40 * u};
     draw_pill(gl, next_btn, 8 * u, next_boss_focus_ == 0 ? kBrass : kSubBg,
               next_boss_focus_ == 0 ? kText : kEdge, "Next boss", 15 * u,
               next_boss_focus_ == 0 ? kInk : kText);
@@ -648,132 +694,125 @@ void BossRushUi::draw_next_boss_modal(GlPresenter& gl, const ntr::boss_rush_host
 }
 
 void BossRushUi::draw_death_modal(GlPresenter& gl, const ntr::boss_rush_host::BossRushHost& host, float win_w,
-                                  float win_h, float u, uint32_t /*accent*/) {
-    gl.fill({0, 0, win_w, win_h}, kScrim);
-
-    const bool is_practice = host.active_config().mode == remaster::boss_rush::BossRushMode::Practice;
-    const float pw = std::min(win_w - 48 * u, 460 * u);
-    const float ph = (is_practice ? 236.0f : 262.0f) * u;
-    const ntr::Rect panel{(win_w - pw) * 0.5f, (win_h - ph) * 0.5f, pw, ph};
-    gl.soft_shadow(panel, 18 * u, 0xBB000000u);
-    gl.round_rect(panel, 14 * u, kPanel);
-    gl.round_rect(panel, 14 * u, kDanger, 2 * u);
-
-    const std::string boss_name = host.current_boss_name();
-    const std::string heading = boss_name.empty() ? "Defeated" : ("Defeated by " + boss_name);
-    gl.ui_text(panel.x + panel.w * 0.5f, panel.y + 34 * u, 22 * u, heading, kDanger, 1);
-    float by = panel.y + 96 * u;
-    if (is_practice) {
-        gl.ui_text(panel.x + panel.w * 0.5f, panel.y + 64 * u, 14 * u,
-                   "Time " + host.live_igt_text(), kMuted, 1);
-    } else {
-        gl.ui_text(panel.x + panel.w * 0.5f, panel.y + 64 * u, 14 * u,
-                   "You reached boss " + std::to_string(host.current_boss_index()) + " of " +
-                       std::to_string(host.total_bosses()),
-                   kText, 1);
-        gl.ui_text(panel.x + panel.w * 0.5f, panel.y + 88 * u, 14 * u,
-                   "Time " + host.live_igt_text(), kMuted, 1);
-        by = panel.y + 118 * u;
-    }
-
-    std::vector<std::string> labels;
-    if (is_practice) {
-        labels = {"Try again", "Exit to your save"};
-    } else {
-        labels = {"Start over", "Exit to your save"};
-    }
-    for (int i = 0; i < int(labels.size()); ++i) {
-        const ntr::Rect btn{panel.x + 32 * u, by, panel.w - 64 * u, 42 * u};
-        const bool focused = (i == death_focus_);
-        const bool is_exit = (i == int(labels.size()) - 1);
-        draw_pill(gl, btn, 8 * u, focused ? (is_exit ? kDanger : kBrass) : kSubBg,
-                  focused ? kText : kEdge, labels[size_t(i)], 15 * u, focused ? kInk : kText);
-        hits_.push_back({btn, kHitDeathBtn, i});
-        by += 52 * u;
-    }
+                                  float win_h, float u, uint32_t accent) {
+    // Defeat now uses the unified Results screen.
+    draw_summary(gl, host, win_w, win_h, u, accent, 0);
 }
 
-void BossRushUi::draw_summary(GlPresenter& gl, const ntr::boss_rush_host::BossRushHost& host, float win_w,
+void BossRushUi::draw_summary(GlPresenter& gl, const ntr::boss_rush_host::BossRushHost& /*host*/, float win_w,
                               float win_h, float u, uint32_t accent, uint64_t /*now_ms*/) {
     gl.fill({0, 0, win_w, win_h}, kScrim);
 
-    const float pw = std::min(win_w - 48 * u, 740 * u);
-    const float ph = std::min(win_h - 48 * u, 540 * u);
+    const float pw = std::min(win_w - 48 * u, 760 * u);
+    const float ph = std::min(win_h - 48 * u, 560 * u);
     const ntr::Rect panel{(win_w - pw) * 0.5f, (win_h - ph) * 0.5f, pw, ph};
     gl.soft_shadow(panel, 20 * u, 0xBB000000u);
     gl.round_rect(panel, 14 * u, kPanel);
-    gl.round_rect(panel, 14 * u, kBrass, 2 * u);
+    gl.round_rect(panel, 14 * u, last_summary_.won ? kBrass : kDanger, 2 * u);
 
-    // Header + Rank Medal
-    const char* rank = compute_rank(host.damage_taken_quarter_hearts(), last_summary_.ranked);
-    const ntr::Rect medal{panel.x + 28 * u, panel.y + 22 * u, 64 * u, 64 * u};
-    gl.round_rect(medal, 32 * u, kSubBg);
-    gl.round_rect(medal, 32 * u, rank[0] == 'S' ? kGold : kBrass, 2.5f * u);
-    gl.ui_text(medal.x + medal.w * 0.5f, medal.y + medal.h * 0.5f, 30 * u, rank,
-               rank[0] == 'S' ? kGold : kBrass, 1);
+    // Header: Win or defeat title + subtitle (level, hearts, boss order) + optional "New best time!" badge.
+    gl.ui_text(panel.x + 28 * u, panel.y + 34 * u, 23 * u, last_summary_.title,
+               last_summary_.won ? kText : kDanger, 0);
+    const std::string sub = !last_summary_.subtitle.empty()
+                                ? last_summary_.subtitle
+                                : (last_summary_.mode_label + "  •  " + last_summary_.preset_label);
+    gl.ui_text(panel.x + 28 * u, panel.y + 62 * u, 13 * u, sub, kMuted, 0);
 
-    gl.ui_text(medal.x + medal.w + 18 * u, panel.y + 38 * u, 24 * u, last_summary_.title, kText, 0);
-    gl.ui_text(medal.x + medal.w + 18 * u, panel.y + 66 * u, 14 * u,
-               last_summary_.mode_label + "  •  " + last_summary_.preset_label +
-                   (last_summary_.ranked ? "  •  RANKED" : "  •  UNRANKED"),
-               kMuted, 0);
-
-    if (last_summary_.is_new_pb) {
-        const ntr::Rect pb_pill{panel.x + panel.w - 134 * u, panel.y + 28 * u, 106 * u, 30 * u};
-        draw_pill(gl, pb_pill, 15 * u, kGold, kText, "NEW PB!", 14 * u, kInk);
+    if (last_summary_.won && last_summary_.is_new_pb) {
+        const std::string badge = "New best time!";
+        const float bw = ui_text_width(13 * u, badge) + 26 * u;
+        const ntr::Rect pb_pill{panel.x + panel.w - bw - 24 * u, panel.y + 22 * u, bw, 30 * u};
+        draw_pill(gl, pb_pill, 15 * u, kGold, kText, badge, 13 * u, kInk);
     }
 
-    // Hero KPI strip
-    const ntr::Rect kpi{panel.x + 24 * u, panel.y + 102 * u, panel.w - 48 * u, 54 * u};
+    // Hero KPI strip: Total time, difference to best run (when available), total hearts lost.
+    const ntr::Rect kpi{panel.x + 24 * u, panel.y + 88 * u, panel.w - 48 * u, 56 * u};
     gl.round_rect(kpi, 10 * u, kCardBg);
     gl.round_rect(kpi, 10 * u, kEdge, 1 * u);
-    gl.ui_text(kpi.x + 20 * u, kpi.y + 18 * u, 12 * u, "TOTAL IGT", kMuted, 0);
-    gl.ui_text(kpi.x + 20 * u, kpi.y + 38 * u, 22 * u, last_summary_.total_igt_text, kBrass, 0);
-    gl.ui_text(kpi.x + kpi.w * 0.55f, kpi.y + 18 * u, 12 * u, "DAMAGE TAKEN", kMuted, 0);
-    gl.ui_text(kpi.x + kpi.w * 0.55f, kpi.y + 38 * u, 20 * u, last_summary_.damage_hearts_text + " hearts", kText, 0);
 
-    // Splits table
-    const ntr::Rect tbl{panel.x + 24 * u, kpi.y + kpi.h + 14 * u, panel.w - 48 * u, panel.h - 246 * u};
+    gl.ui_text(kpi.x + 20 * u, kpi.y + 18 * u, 12 * u, "TIME", kMuted, 0);
+    gl.ui_text(kpi.x + 20 * u, kpi.y + 39 * u, 22 * u, last_summary_.total_igt_text, kBrass, 0);
+
+    if (last_summary_.has_total_delta && !last_summary_.total_delta_text.empty()) {
+        const float col2_x = kpi.x + kpi.w * 0.38f;
+        gl.ui_text(col2_x, kpi.y + 18 * u, 12 * u, "VS BEST", kMuted, 0);
+        gl.ui_text(col2_x, kpi.y + 39 * u, 20 * u, last_summary_.total_delta_text,
+                   last_summary_.total_is_ahead ? kAhead : kBehind, 0);
+    }
+
+    const float col3_x = kpi.x + kpi.w * (last_summary_.has_total_delta ? 0.68f : 0.55f);
+    gl.ui_text(col3_x, kpi.y + 18 * u, 12 * u, "HEARTS LOST", kMuted, 0);
+    gl.ui_text(col3_x, kpi.y + 39 * u, 20 * u, last_summary_.damage_hearts_text + " hearts", kText, 0);
+
+    // Per-boss breakdown table (scrollable by keyboard, controller, mouse, and touch).
+    const ntr::Rect tbl{panel.x + 24 * u, kpi.y + kpi.h + 14 * u, panel.w - 48 * u, panel.h - 234 * u};
     gl.round_rect(tbl, 10 * u, kCardBg);
     gl.round_rect(tbl, 10 * u, kEdge, 1 * u);
 
+    const float col_time_x = tbl.x + tbl.w - 220 * u;
+    const float col_diff_x = tbl.x + tbl.w - 118 * u;
+    const float col_hearts_x = tbl.x + tbl.w - 18 * u;
+
     float sy = tbl.y + 20 * u;
     gl.ui_text(tbl.x + 16 * u, sy, 12 * u, "BOSS", kMuted, 0);
-    gl.ui_text(tbl.x + tbl.w - 130 * u, sy, 12 * u, "SPLIT", kMuted, 2);
-    gl.ui_text(tbl.x + tbl.w - 18 * u, sy, 12 * u, "VS PB", kMuted, 2);
+    gl.ui_text(col_time_x, sy, 12 * u, "TIME", kMuted, 2);
+    gl.ui_text(col_diff_x, sy, 12 * u, "VS BEST", kMuted, 2);
+    gl.ui_text(col_hearts_x, sy, 12 * u, "HEARTS LOST", kMuted, 2);
     sy += 14 * u;
     gl.fill({tbl.x + 12 * u, sy, tbl.w - 24 * u, 1 * u}, kEdge);
     sy += 20 * u;
 
-    const int max_rows = std::max(1, int((tbl.h - 46 * u) / (30 * u)));
-    const int start = std::clamp(summary_scroll_, 0, std::max(0, int(last_summary_.splits.size()) - max_rows));
-    for (int i = start; i < int(last_summary_.splits.size()) && i < start + max_rows; ++i) {
+    const int max_rows = std::max(1, int((tbl.h - 48 * u) / (30 * u)));
+    summary_max_rows_ = max_rows;
+    const int total_rows = int(last_summary_.splits.size());
+    const int max_scroll = std::max(0, total_rows - max_rows);
+    summary_scroll_ = std::clamp(summary_scroll_, 0, max_scroll);
+    const int start = summary_scroll_;
+
+    for (int i = start; i < total_rows && i < start + max_rows; ++i) {
         const auto& s = last_summary_.splits[size_t(i)];
         if ((i - start) % 2 == 1) {
             gl.fill({tbl.x + 8 * u, sy - 13 * u, tbl.w - 16 * u, 28 * u}, 0x4416222Eu);
         }
-        gl.ui_text(tbl.x + 16 * u, sy, 14 * u, s.boss_name, s.is_gold ? kGold : kText, 0);
-        gl.ui_text(tbl.x + tbl.w - 130 * u, sy, 14 * u, s.time_text, kText, 2);
-        if (s.has_delta) {
-            const uint32_t d_col = s.is_gold ? kGold : (s.is_ahead ? kAhead : kBehind);
-            gl.ui_text(tbl.x + tbl.w - 18 * u, sy, 14 * u, s.delta_text, d_col, 2);
-        } else if (s.is_gold) {
-            gl.ui_text(tbl.x + tbl.w - 18 * u, sy, 13 * u, "GOLD", kGold, 2);
-        } else {
-            gl.ui_text(tbl.x + tbl.w - 18 * u, sy, 13 * u, "--", kMuted, 2);
+        gl.ui_text(tbl.x + 16 * u, sy, 14 * u, s.boss_name, s.is_lost ? kDanger : kText, 0);
+        gl.ui_text(col_time_x, sy, 14 * u, s.time_text, s.is_lost ? kMuted : kText, 2);
+        if (s.is_lost) {
+            gl.ui_text(col_diff_x, sy, 13 * u, "Lost", kDanger, 2);
+        } else if (s.has_delta && !s.delta_text.empty()) {
+            const uint32_t d_col = s.is_ahead ? kAhead : kBehind;
+            gl.ui_text(col_diff_x, sy, 14 * u, s.delta_text, d_col, 2);
         }
+        gl.ui_text(col_hearts_x, sy, 13 * u, s.hearts_lost_text,
+                   s.hearts_lost_qh > 0 ? kBehind : kMuted, 2);
         sy += 30 * u;
     }
 
-    // Bottom action buttons
+    // Touch / mouse scroll buttons when the boss list exceeds the visible window.
+    if (max_scroll > 0) {
+        const float sb_w = 56 * u;
+        const float sb_h = 22 * u;
+        const float sb_y = tbl.y + tbl.h - sb_h - 6 * u;
+        const ntr::Rect up_btn{tbl.x + tbl.w - sb_w * 2.0f - 18 * u, sb_y, sb_w, sb_h};
+        const ntr::Rect dn_btn{tbl.x + tbl.w - sb_w - 10 * u, sb_y, sb_w, sb_h};
+        draw_pill(gl, up_btn, 5 * u, kSubBg, summary_scroll_ > 0 ? accent : kEdge, "Up", 11 * u,
+                  summary_scroll_ > 0 ? kText : kDisabled);
+        draw_pill(gl, dn_btn, 5 * u, kSubBg, summary_scroll_ < max_scroll ? accent : kEdge, "Down", 11 * u,
+                  summary_scroll_ < max_scroll ? kText : kDisabled);
+        if (summary_scroll_ > 0) hits_.push_back({up_btn, kHitSummaryScrollUp, 0});
+        if (summary_scroll_ < max_scroll) hits_.push_back({dn_btn, kHitSummaryScrollDown, 0});
+    }
+
+    // Bottom action buttons ("Start over" / "Try again" and "Exit to your save")
     const float by = panel.y + panel.h - 56 * u;
-    const float bw = 200 * u;
+    const float bw = 210 * u;
     const ntr::Rect again_btn{panel.x + panel.w * 0.5f - bw - 10 * u, by, bw, 40 * u};
     const ntr::Rect exit_btn{panel.x + panel.w * 0.5f + 10 * u, by, bw, 40 * u};
+    const std::string retry_lbl = last_summary_.retry_label.empty() ? "Start over" : last_summary_.retry_label;
+    const std::string exit_lbl = last_summary_.exit_label.empty() ? "Exit to your save" : last_summary_.exit_label;
     draw_pill(gl, again_btn, 8 * u, summary_focus_ == 0 ? kBrass : kSubBg,
-              summary_focus_ == 0 ? kText : kEdge, "Play Again", 15 * u, summary_focus_ == 0 ? kInk : kText);
+              summary_focus_ == 0 ? kText : kEdge, retry_lbl, 15 * u, summary_focus_ == 0 ? kInk : kText);
     draw_pill(gl, exit_btn, 8 * u, summary_focus_ == 1 ? accent : kSubBg,
-              summary_focus_ == 1 ? kText : kEdge, "Return to Save", 15 * u, summary_focus_ == 1 ? kInk : kText);
+              summary_focus_ == 1 ? kText : kEdge, exit_lbl, 15 * u, summary_focus_ == 1 ? kInk : kText);
     hits_.push_back({again_btn, kHitSummaryBtn, 0});
     hits_.push_back({exit_btn, kHitSummaryBtn, 1});
 }

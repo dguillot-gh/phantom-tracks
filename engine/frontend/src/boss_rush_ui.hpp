@@ -21,11 +21,11 @@ class BossRushHost;
 namespace ntr::boss_rush_ui {
 
 enum class Screen : uint8_t {
-    None,        // No modal open (live split HUD still renders while a run is active)
-    Hub,            // Pre-run Boss Rush Hub (mode, preset, boss roster, PBs, Begin button)
+    None,           // No modal open (live split HUD still renders while a run is active)
+    Hub,            // Pre-run Boss Rush Hub (mode, preset, boss roster, best times, Begin button)
     NextBossModal,  // Between-boss victory card (Next boss / End run)
-    DeathModal,     // On-death choice overlay
-    Summary,        // End-of-run victory card (Rank medal, NEW PB badge, per-boss splits table)
+    DeathModal,     // Legacy enum value retained for ABI compatibility; defeat uses Summary
+    Summary,        // End-of-run results card (shown after final boss win and after death)
 };
 
 enum class UiAction : uint8_t {
@@ -55,8 +55,8 @@ public:
     Screen screen() const { return screen_; }
     bool blocks_gameplay() const { return screen_ != Screen::None; }
 
-    // Syncs modal state with host transitions (e.g. auto-opens DeathModal on PlayerDead
-    // and Summary on GauntletComplete). Call once per frame on the UI/main thread.
+    // Syncs modal state with host transitions (opens Summary on both win and defeat,
+    // and NextBossModal between gauntlet bosses). Call once per frame on the UI/main thread.
     void sync_with_host(ntr::boss_rush_host::BossRushHost& host);
 
     // Keyboard / gamepad input (mapped to SDL_Scancode as in menu.hpp).
@@ -64,7 +64,7 @@ public:
     // Mouse / touch click in window pixels.
     UiAction handle_click(float x, float y, ntr::boss_rush_host::BossRushHost& host);
 
-    // Draws either the active modal (Hub / DeathModal / Summary) or the live compact split HUD.
+    // Draws either the active modal (Hub / NextBossModal / Summary) or the live HUD / ready curtain.
     void draw(GlPresenter& gl, const ntr::boss_rush_host::BossRushHost& host, float win_w, float win_h,
               bool dual_screen, uint64_t now_ms);
 
@@ -93,8 +93,9 @@ private:
     int hub_focus_ = 0;        // 0..N-1 config rows, N = Launch button
     int next_boss_focus_ = 0;  // 0 = Next boss, 1 = End run
     int death_focus_ = 0;      // 0..1
-    int summary_focus_ = 0;    // 0 = Play Again, 1 = Return to Save
+    int summary_focus_ = 0;    // 0 = Start over / Try again, 1 = Exit to your save
     int summary_scroll_ = 0;
+    int summary_max_rows_ = 6;
     remaster::boss_rush::RunSummaryCard last_summary_{};
     bool next_boss_modal_shown_for_current_clear_ = false;
     bool death_modal_shown_for_current_death_ = false;
