@@ -1,5 +1,6 @@
 // Release-safe tests for PH Boss Rush adapter against the real ph_warp.cpp course table
 // and simulated USA/AZEE guest RAM.
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
