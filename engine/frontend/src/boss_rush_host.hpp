@@ -3,6 +3,7 @@
 #pragma once
 
 #include <atomic>
+#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <mutex>
@@ -21,6 +22,46 @@ using RaSuppressCallback = std::function<void(bool suppressed)>;
 // restart path (flush_save -> switch SaveSink -> restart game on target save memory).
 using SandboxRestartCallback = std::function<bool(bool enter_sandbox)>;
 
+// Staged lifecycle phases for a single-boss run (Steps 2-4).
+enum class RunPhase : uint8_t {
+    Idle,
+    EnteringSandbox,   // (a) copy player save, set sandbox_file, request sandbox_req = 1
+    WaitingSandboxOn,  // (b) wait for save_sink.sandboxed() && restart == 0 (or refused / timeout)
+    WaitingForFile,    // (c) game at title; show "Boss Rush: choose your file"; wait for in_game()
+    ActiveFight,       // (d) items written, flag cleared, warped; (e) timer starts in boss arena
+    LeavingSandbox,    // show result/time, request sandbox_req = 2, wait for !sandboxed() && restart == 0
+};
+
+// Optional host hooks used by the staged single-boss runner.
+// Keeps BossRushHost free of game-specific headers, memory addresses, or SDL.
+struct HostHooks {
+    bool region_supported = true;
+    std::string region_refusal = "USA ROM only";
+
+    // Step 2a: copy the player's own save file into <data_dir>/dev/ and set sandbox_file.
+    std::function<bool(std::filesystem::path& copy_path_out, std::string& error_out)> prepare_sandbox_save;
+
+    // Step 2a / 2b / 4: query host restart state.
+    std::function<bool()> can_request_restart;  // shared.can_restart && restart == 0 && started == 1
+    std::function<int()> restart_state;         // shared.restart.load()
+    std::function<int()> sandbox_req_state;     // shared.sandbox_req.load()
+
+    // Step 2c: true when player is standing in the game (e.g. kGameModeId == 2 && valid player manager).
+    std::function<bool()> is_in_game;
+
+    // Step 2d: clear the boss's defeated flag right before warping so victory can be observed.
+    std::function<bool()> clear_defeated_flag;
+
+    // Optional UI notification banner (shared.say).
+    std::function<void(const std::string& msg, int duration_ms)> notify;
+
+    // Optional log callback; defaults to stderr. Messages already start with "boss_rush:".
+    std::function<void(const std::string& line)> log;
+
+    // Optional millisecond clock for timeouts; defaults to std::chrono::steady_clock.
+    std::function<int64_t()> now_ms;
+};
+
 // ISandboxSession backed by ntr::SaveSink (real save file is never written while active)
 // and ntr::dev::Adapter (dispatches boss arena warps using real course/scene ids).
 class SaveSinkSandboxSession final : public remaster::boss_rush::ISandboxSession {
@@ -32,6 +73,11 @@ public:
     bool enter_sandbox(remaster::boss_rush::BossGame game) override;
     void exit_sandbox() override;
     bool is_active() const override { return active_; }
+
+    // Requests the host restart path without claiming sandbox is already active.
+    bool request_restart(bool enter);
+    bool is_sandboxed() const { return save_sink_.sandboxed(); }
+    bool has_restart_callback() const { return static_cast<bool>(on_restart_); }
 
     void set_ra_hardcore_suppressed(bool suppressed) override;
     bool is_ra_hardcore_suppressed() const override { return ra_suppressed_; }
@@ -58,7 +104,7 @@ private:
 };
 
 // Read-only arena state adapter backed by ntr::dev::Adapter::where().
-// Loadout and flag states are maintained in-memory until direct ARM9 write hooks are connected.
+// Used as fallback when a game has not provided a real memory adapter (e.g. Spirit Tracks).
 class DevAdapterBossState final : public remaster::boss_rush::IGameStateAdapter {
 public:
     DevAdapterBossState(remaster::boss_rush::BossGame game, dev::Adapter& dev_adapter);
@@ -88,12 +134,21 @@ private:
 // OFF by default: tick_frame() is a single atomic check when inactive.
 class BossRushHost {
 public:
+    static constexpr int64_t kSandboxTimeoutMs = 20000;
+
     BossRushHost(remaster::boss_rush::BossGame game, SaveSink& save_sink, dev::Adapter& dev_adapter,
                  std::filesystem::path data_dir, RaSuppressCallback on_ra_suppress = {},
-                 SandboxRestartCallback on_restart = {});
+                 SandboxRestartCallback on_restart = {},
+                 remaster::boss_rush::IGameStateAdapter* external_state = nullptr);
+
+    void set_hooks(HostHooks hooks);
 
     bool load_manifest_from(const std::filesystem::path& manifest_path, std::string& error_out);
     bool load_default_manifest(const std::filesystem::path& exe_dir, std::string& error_out);
+
+    // Staged single-boss entry (used for PH Blaaz test run).
+    bool start_boss(const std::string& boss_id, std::string& error_out);
+    void stop_run(const std::string& reason = "stopped");
 
     bool dispatch(remaster::boss_rush::BossRushAction action, std::string& error_out);
     bool tick_frame();
@@ -101,6 +156,30 @@ public:
 
     bool is_active() const { return active_.load(std::memory_order_relaxed); }
     bool manifest_loaded() const { return manifest_loaded_; }
+    RunPhase phase() const {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return phase_;
+    }
+    uint64_t fight_frames() const {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return fight_frames_;
+    }
+    bool fight_started() const {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return fight_started_;
+    }
+    int last_health() const {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return last_health_;
+    }
+    const std::string& last_result() const {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return last_result_;
+    }
+    const std::string& last_error() const {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return last_error_;
+    }
     void set_host_paused(bool paused);
 
     // Thread-safe snapshot of corner HUD overlay lines (empty when inactive or HUD hidden).
@@ -111,16 +190,35 @@ public:
     const SaveSinkSandboxSession& sandbox() const { return sandbox_; }
 
 private:
+    int64_t now_ms_locked() const;
+    void emit_log_locked(const std::string& msg) const;
+    void notify_locked(const std::string& msg, int duration_ms = 5000) const;
+    void finish_failed_locked(const std::string& reason);
+    void begin_leave_locked(const std::string& result_label);
+    bool try_enter_sandbox_locked();
+    bool tick_staged_locked();
     void refresh_overlay_locked();
 
     remaster::boss_rush::BossGame game_;
     std::filesystem::path data_dir_;
     SaveSinkSandboxSession sandbox_;
-    DevAdapterBossState state_;
+    DevAdapterBossState default_state_;
+    remaster::boss_rush::IGameStateAdapter& state_ref_;
     remaster::boss_rush::BossRushCoordinator coord_;
+    HostHooks hooks_;
     bool manifest_loaded_ = false;
+    bool host_paused_ = false;
     std::atomic<bool> active_{false};
+
     mutable std::mutex mutex_;
+    RunPhase phase_ = RunPhase::Idle;
+    remaster::boss_rush::BossManifestEntry active_boss_;
+    int64_t phase_start_ms_ = 0;
+    uint64_t fight_frames_ = 0;
+    bool fight_started_ = false;
+    int last_health_ = -1;
+    std::string last_result_;
+    std::string last_error_;
     std::vector<std::string> cached_overlay_;
 };
 

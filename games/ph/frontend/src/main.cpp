@@ -1118,6 +1118,8 @@ struct Shared {
     // Developer debug (menu.hpp): the overlay and its fixed lines (ROM, build), the speed, the pause and frame advance.
     std::atomic<bool> debug_overlay{false}, debug_hold{false}, debug_step{false};
     std::atomic<ntr::boss_rush_host::BossRushHost*> boss_rush{nullptr};
+    std::mutex boss_rush_sandbox_mutex;
+    fs::path boss_rush_sandbox_file;
     std::atomic<int> debug_speed{0};
     std::string debug_about;  // (set before the game thread starts)
     std::mutex note_mutex;
@@ -6578,6 +6580,43 @@ int main(int argc, char** argv) {
             return true;
         });
     {
+        ntr::boss_rush_host::HostHooks br_hooks;
+        br_hooks.region_supported = !is_europe;
+        br_hooks.region_refusal = "USA ROM only";
+        br_hooks.prepare_sandbox_save = [&](fs::path& copy_path_out, std::string& error_out) -> bool {
+            std::error_code ec;
+            if (!fs::exists(save_path, ec) || !fs::is_regular_file(save_path, ec)) {
+                error_out = "player save file not found: " + save_path.string();
+                return false;
+            }
+            const fs::path dev_dir = data_dir / "dev";
+            fs::create_directories(dev_dir, ec);
+            if (ec) {
+                error_out = "cannot create dev directory: " + ec.message();
+                return false;
+            }
+            const fs::path copy_path = dev_dir / "boss_rush_save.sav";
+            fs::copy_file(save_path, copy_path, fs::copy_options::overwrite_existing, ec);
+            if (ec) {
+                error_out = "cannot copy player save: " + ec.message();
+                return false;
+            }
+            {
+                std::lock_guard<std::mutex> lock(shared.boss_rush_sandbox_mutex);
+                shared.boss_rush_sandbox_file = copy_path;
+            }
+            copy_path_out = copy_path;
+            return true;
+        };
+        br_hooks.can_request_restart = [&] {
+            return shared.can_restart && shared.restart.load() == 0 && shared.started.load() == 1;
+        };
+        br_hooks.restart_state = [&] { return shared.restart.load(); };
+        br_hooks.sandbox_req_state = [&] { return shared.sandbox_req.load(); };
+        br_hooks.notify = [&](const std::string& msg, int ms) { shared.say(msg, ms); };
+        boss_rush.set_hooks(std::move(br_hooks));
+    }
+    {
         std::string br_err;
         if (!boss_rush.load_default_manifest(base, br_err)) {
             std::fprintf(stderr, "boss_rush: %s\n", br_err.c_str());
@@ -6942,13 +6981,12 @@ int main(int argc, char** argv) {
         if (act == ntr::dev::Action::WarpCancel) dev_tools.cancel_warp();
         if (act == ntr::dev::Action::BossRushBlaaz) {
             if (boss_rush.is_active()) {
-                boss_rush.abort();
+                boss_rush.stop_run("developer menu");
             } else if (is_europe) {
                 shared.say("Boss Rush: USA ROM only", 4000);
             } else {
                 std::string br_err;
-                if (!boss_rush.dispatch(ntr::remaster::boss_rush::BossRushAction::StartRun, br_err)) {
-                    std::fprintf(stderr, "boss_rush: refused: %s\n", br_err.c_str());
+                if (!boss_rush.start_boss("ph_blaaz", br_err)) {
                     shared.say("Boss Rush: " + br_err, 5000);
                 }
             }
@@ -8189,6 +8227,15 @@ int main(int argc, char** argv) {
             std::lock_guard<std::mutex> lock(ntr::pad::key_map_mutex);
             ntr::parse_key_map(ntr::pad::key_map_text, settings.buttons);
             changed = true;
+        }
+        // Pick up a sandbox save copy queued by Boss Rush (thread-safe across game/main threads).
+        {
+            std::lock_guard<std::mutex> lock(shared.boss_rush_sandbox_mutex);
+            if (!shared.boss_rush_sandbox_file.empty()) {
+                sandbox_file = std::move(shared.boss_rush_sandbox_file);
+                shared.boss_rush_sandbox_file.clear();
+                sandbox_label = "Boss Rush";
+            }
         }
         // The dev sandbox (save_sink.hpp), asked for by the developer menu or a test script: the game stops, its last
         // save is written where it belongs, saves go to the other file from here, and the game starts again on that
