@@ -179,7 +179,7 @@ void BossRushHost::begin_leave_locked(const std::string& result_label) {
 
     if (sandbox_.is_sandboxed()) {
         if (sandbox_.has_restart_callback()) {
-            sandbox_.request_restart(false);
+            exit_req_sent_ = sandbox_.request_restart(false);
             phase_ = RunPhase::LeavingSandbox;
             phase_start_ms_ = now_ms_locked();
             refresh_overlay_locked();
@@ -291,6 +291,7 @@ bool BossRushHost::start_boss(const std::string& boss_id, std::string& error_out
     last_result_.clear();
     fight_frames_ = 0;
     fight_started_ = false;
+    exit_req_sent_ = false;
     last_health_ = -1;
     phase_ = RunPhase::EnteringSandbox;
     phase_start_ms_ = now_ms_locked();
@@ -434,14 +435,19 @@ bool BossRushHost::tick_staged_locked() {
                 sandbox_.set_ra_hardcore_suppressed(false);
                 emit_log_locked("back on the player's save");
                 phase_ = RunPhase::Idle;
+                exit_req_sent_ = false;
                 active_.store(false, std::memory_order_relaxed);
                 cached_overlay_.clear();
                 return false;
+            }
+            if (!exit_req_sent_ && sandbox_.has_restart_callback()) {
+                exit_req_sent_ = sandbox_.request_restart(false);
             }
             if (now_ms_locked() - phase_start_ms_ >= kSandboxTimeoutMs) {
                 emit_log_locked("refused: timed out leaving sandbox (20s)");
                 sandbox_.set_ra_hardcore_suppressed(false);
                 phase_ = RunPhase::Idle;
+                exit_req_sent_ = false;
                 active_.store(false, std::memory_order_relaxed);
                 cached_overlay_.clear();
                 return false;

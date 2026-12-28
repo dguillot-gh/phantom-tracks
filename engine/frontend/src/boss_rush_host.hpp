@@ -216,6 +216,7 @@ private:
     int64_t phase_start_ms_ = 0;
     uint64_t fight_frames_ = 0;
     bool fight_started_ = false;
+    bool exit_req_sent_ = false;
     int last_health_ = -1;
     std::string last_result_;
     std::string last_error_;
