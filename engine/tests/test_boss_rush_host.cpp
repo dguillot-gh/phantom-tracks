@@ -53,6 +53,10 @@ public:
     }
     bool warp(int index, int room, int, ntr::dev::WarpMode mode, std::string&) override {
         if (index < 0 || index >= int(warps_.size())) return false;
+        if (refuse_warps_ > 0) {  // (as the game does while a room loads: "not in a course yet")
+            refuse_warps_--;
+            return false;
+        }
         armed_ = true;
         warp_calls_++;
         last_scene_ = warps_[size_t(index)].scene;
@@ -69,6 +73,7 @@ public:
 
     ntr::dev::Where at_{-1, -1};
     bool armed_ = false;
+    int refuse_warps_ = 0;
     int warp_calls_ = 0;
     int cancel_calls_ = 0;
     int last_scene_ = -1;
@@ -680,6 +685,57 @@ void test_retry_same_course_bounce_and_wait_leave() {
     std::printf("[PASS] test_retry_same_course_bounce_and_wait_leave\n");
 }
 
+void test_retry_waits_for_the_stop_to_load() {
+    for (const bool never : {false, true}) {
+        Harness h(never ? "stop_never_loads" : "stop_loads_slowly");
+        auto cfg = br::BossRushConfig::for_preset(br::BossRushMode::Practice, br::DifficultyPreset::Normal);
+        cfg.practice_boss_id = "ph_blaaz";
+        std::string err;
+        CHECK(h.host.start_run(cfg, err));
+        h.complete_sandbox_entry();
+        h.fake.tel = {};
+        h.fake.tel.player_quarter_hearts = 24;
+        h.fake.tel.boss_hp = 100;
+        h.arrive_at_scene(43);
+        h.fake.tel.player_quarter_hearts = 0;
+        h.host.tick_frame();
+        CHECK(h.host.phase() == brh::RunPhase::PlayerDeadModal);
+        CHECK(h.host.retry_current_boss());
+        CHECK(h.dev.last_scene_ == 42);
+
+        // Link has left the arena, but the stop is still loading: no jump is asked for yet.
+        const int calls = h.dev.warp_calls_;
+        h.dev.at_ = {42, 0};
+        h.dev.armed_ = false;
+        h.fake.tel.in_boss_arena = false;
+        h.fake.tel.is_loading_or_fading = true;
+        for (int i = 0; i < 5; ++i) h.host.tick_frame();
+        CHECK(h.dev.warp_calls_ == calls);
+        CHECK(h.host.phase() == brh::RunPhase::WarpingToBoss);
+
+        // The game refuses the jump for a few more frames: the run goes on and asks again.
+        h.fake.tel.is_loading_or_fading = false;
+        h.dev.refuse_warps_ = never ? 1000000 : 3;
+        for (int i = 0; i < 3; ++i) {
+            h.host.tick_frame();
+            CHECK(h.host.phase() == brh::RunPhase::WarpingToBoss);
+            CHECK(h.dev.last_scene_ == 42);
+        }
+        if (never) {  // ...but not for ever
+            h.clock_ms += 20000;
+            h.host.tick_frame();
+            CHECK(h.host.phase() != brh::RunPhase::WarpingToBoss);
+            continue;
+        }
+        h.host.tick_frame();
+        CHECK(h.dev.last_scene_ == 43);
+        h.fake.tel.player_quarter_hearts = 24;
+        h.arrive_at_scene(43);
+        CHECK(h.host.live_igt_text() == "00:00.00");
+    }
+    std::printf("[PASS] test_retry_waits_for_the_stop_to_load\n");
+}
+
 void test_win_during_cutscene_from_start() {
     Harness h("win_in_cutscene");
     auto cfg = br::BossRushConfig::for_preset(br::BossRushMode::Practice, br::DifficultyPreset::Normal);
@@ -832,6 +888,7 @@ int main() {
     test_vehicle_death_and_last_attempt();
     test_region_gate_and_new_rules();
     test_retry_same_course_bounce_and_wait_leave();
+    test_retry_waits_for_the_stop_to_load();
     test_win_during_cutscene_from_start();
     test_live_deltas_next_boss_and_results_win_and_death();
     std::printf("All BossRushHost v2 tests passed.\n");

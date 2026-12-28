@@ -623,6 +623,7 @@ bool BossRushHost::warp_to_current_boss_locked(bool is_first_boss, bool force_re
                 return false;
             }
             intermediate_warp_active_ = true;
+            phase_start_ms_ = now_ms_locked();
             phase_ = RunPhase::WarpingToBoss;
             emit_log_locked("reloading " + boss.name + " via intermediate stop " + mid_scene);
             return true;
@@ -834,16 +835,18 @@ bool BossRushHost::tick_locked() {
             // Intermediate bounce stop (same-course reload): ignore clock, damage, and arrival until
             // Link's course has changed away from the target arena, then jump to the real target.
             if (intermediate_warp_active_) {
-                if (!tel.in_boss_arena || sandbox_.is_warp_complete()) {
+                // The stop's room is still loading for some frames after Link has left the arena, and the game
+                // refuses a jump until it is up: ask again each frame, and give up only after the usual limit.
+                if (!tel.is_loading_or_fading && (!tel.in_boss_arena || sandbox_.is_warp_complete()) &&
+                    sandbox_.warp_to(boss.warp_request)) {
                     intermediate_warp_active_ = false;
                     wait_leave_arena_before_arrive_ = false;
-                    if (!sandbox_.warp_to(boss.warp_request)) {
-                        emit_log_locked("warp after intermediate stop failed: " + sandbox_.last_error());
-                        begin_leave_locked("WARP FAILED");
-                        return false;
-                    }
                     emit_log_locked("intermediate stop reached, warping to " + boss.name + " (" +
                                     boss.warp_request.scene + ")");
+                } else if (now_ms_locked() - phase_start_ms_ >= kSandboxTimeoutMs) {
+                    emit_log_locked("warp after intermediate stop failed: " + sandbox_.last_error());
+                    begin_leave_locked("WARP FAILED");
+                    return false;
                 }
                 return true;
             }
