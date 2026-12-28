@@ -4742,7 +4742,8 @@ private:
         // over it (still inside on_frame, so the frame's pictures are the runtime's still).
         // A state saved or loaded from the menu, or a save under way, lets the game run on to do it.
         const auto hold = [this] {
-            return ntr::pad::menu_hold.load() && !s_.quit.load() && !s_.paused.load() && !save_slot_ && !load_slot_ &&
+            return (ntr::pad::menu_hold.load() || s_.br_ui_blocks.load(std::memory_order_relaxed)) &&
+                   !s_.quit.load() && !s_.paused.load() && !save_slot_ && !load_slot_ &&
                    !s_.state_save.load() && !s_.state_load.load() && !s_.restart.load();
         };
         if (hold() && have_last_) {
@@ -7375,6 +7376,7 @@ int main(int argc, char** argv) {
                                   : on_boat ? ntr::driving_buttons(settings.buttons, settings.boat_binds, ntr::VehicleSet::Boat)
                                             : settings.buttons;  // (the map as it is while playing; the menus' is settings.buttons)
         ntr::pad::swap_taken = play.swap_pad != settings.buttons.swap_pad;  // (the phone's activity: its screen swap)
+        const bool br_was_blocking = boss_rush_ui.blocks_gameplay();
         boss_rush_ui.sync_with_host(boss_rush);
         shared.br_ui_blocks.store(boss_rush_ui.blocks_gameplay(), std::memory_order_relaxed);
         if (br_cli.enabled && !br_cli_started && shared.started.load() == 1) {
@@ -7388,10 +7390,81 @@ int main(int argc, char** argv) {
             if (boss_rush_ui.blocks_gameplay()) {
                 if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) {
                     boss_rush_ui.handle_key(e.key.scancode, boss_rush);
+                    if (!boss_rush_ui.blocks_gameplay()) {
+                        shared.br_ui_blocks.store(false, std::memory_order_relaxed);
+                    }
                     continue;
                 }
+                if (e.type == SDL_EVENT_KEY_UP) continue;
                 if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.button == SDL_BUTTON_LEFT) {
                     boss_rush_ui.handle_click(e.button.x, e.button.y, boss_rush);
+                    if (!boss_rush_ui.blocks_gameplay()) {
+                        shared.br_ui_blocks.store(false, std::memory_order_relaxed);
+                    }
+                    continue;
+                }
+                if (e.type == SDL_EVENT_MOUSE_BUTTON_UP) continue;
+                if (e.type == SDL_EVENT_FINGER_DOWN) {
+                    int ww = 0, wh = 0;
+                    SDL_GetWindowSize(win, &ww, &wh);
+                    if (ww > 0 && wh > 0) {
+                        boss_rush_ui.handle_click(e.tfinger.x * float(ww), e.tfinger.y * float(wh), boss_rush);
+                        if (!boss_rush_ui.blocks_gameplay()) {
+                            shared.br_ui_blocks.store(false, std::memory_order_relaxed);
+                        }
+                    }
+                    continue;
+                }
+                if (e.type == SDL_EVENT_FINGER_MOTION || e.type == SDL_EVENT_FINGER_UP) continue;
+                if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
+                    const auto b = SDL_GamepadButton(e.gbutton.button);
+                    const int ds = ntr::pad_to_ds(settings.buttons, b);
+                    SDL_Scancode sc = SDL_SCANCODE_UNKNOWN;
+                    if (ds == ntr::kDsUp || b == SDL_GAMEPAD_BUTTON_DPAD_UP) sc = SDL_SCANCODE_UP;
+                    else if (ds == ntr::kDsDown || b == SDL_GAMEPAD_BUTTON_DPAD_DOWN) sc = SDL_SCANCODE_DOWN;
+                    else if (ds == ntr::kDsLeft || b == SDL_GAMEPAD_BUTTON_DPAD_LEFT) sc = SDL_SCANCODE_LEFT;
+                    else if (ds == ntr::kDsRight || b == SDL_GAMEPAD_BUTTON_DPAD_RIGHT) sc = SDL_SCANCODE_RIGHT;
+                    else if (ds == ntr::kDsA || b == SDL_GAMEPAD_BUTTON_SOUTH) sc = SDL_SCANCODE_RETURN;
+                    else if (ds == ntr::kDsB || ds == ntr::kDsStart || b == SDL_GAMEPAD_BUTTON_EAST ||
+                             b == SDL_GAMEPAD_BUTTON_START) sc = SDL_SCANCODE_ESCAPE;
+                    if (sc != SDL_SCANCODE_UNKNOWN) {
+                        boss_rush_ui.handle_key(sc, boss_rush);
+                        if (!boss_rush_ui.blocks_gameplay()) {
+                            menu_hold_back |= pad_button_bit(settings.buttons, b);
+                            shared.br_ui_blocks.store(false, std::memory_order_relaxed);
+                        }
+                    }
+                    continue;
+                }
+                if (e.type == SDL_EVENT_GAMEPAD_BUTTON_UP) continue;
+                if (e.type == SDL_EVENT_GAMEPAD_AXIS_MOTION) {
+                    static int br_stick_dir_x = 0;
+                    static int br_stick_dir_y = 0;
+                    constexpr int kDead = 18000;
+                    constexpr int kRel = 10000;
+                    if (e.gaxis.axis == SDL_GAMEPAD_AXIS_LEFTX) {
+                        const int v = e.gaxis.value;
+                        if (v < -kDead && br_stick_dir_x != -1) {
+                            br_stick_dir_x = -1;
+                            boss_rush_ui.handle_key(SDL_SCANCODE_LEFT, boss_rush);
+                        } else if (v > kDead && br_stick_dir_x != 1) {
+                            br_stick_dir_x = 1;
+                            boss_rush_ui.handle_key(SDL_SCANCODE_RIGHT, boss_rush);
+                        } else if (v > -kRel && v < kRel) {
+                            br_stick_dir_x = 0;
+                        }
+                    } else if (e.gaxis.axis == SDL_GAMEPAD_AXIS_LEFTY) {
+                        const int v = e.gaxis.value;
+                        if (v < -kDead && br_stick_dir_y != -1) {
+                            br_stick_dir_y = -1;
+                            boss_rush_ui.handle_key(SDL_SCANCODE_UP, boss_rush);
+                        } else if (v > kDead && br_stick_dir_y != 1) {
+                            br_stick_dir_y = 1;
+                            boss_rush_ui.handle_key(SDL_SCANCODE_DOWN, boss_rush);
+                        } else if (v > -kRel && v < kRel) {
+                            br_stick_dir_y = 0;
+                        }
+                    }
                     continue;
                 }
             }
@@ -7930,6 +8003,13 @@ int main(int argc, char** argv) {
         // Select and Start: the game's only once they are not the chord that opens the menu (menu_chord.hpp).
         const ntr::MenuChord::Out chord = menu_chord.update(
             pad_held, menu_open ? ntr::MenuChord::kBoth : menu_hold_back, settings.start_hold, SDL_GetTicks());
+        if (boss_rush_ui.blocks_gameplay()) {
+            menu_hold_back |= pad_held;
+            key_taken |= kb_held;
+        } else if (br_was_blocking) {
+            menu_hold_back |= pad_held;
+            key_taken |= kb_held;
+        }
         menu_hold_back &= pad_held;  // (each button the menu took is the game's again once it is let go)
         pad_held = (pad_held & ~ntr::MenuChord::kBoth) | chord.held;
         pad_buttons = (pad_buttons & ~ntr::MenuChord::kBoth) | chord.held;
