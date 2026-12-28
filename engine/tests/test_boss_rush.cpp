@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -149,40 +150,60 @@ void test_loadout_injector_presets() {
     assert(bellum != nullptr);
 
     MockAdapter adapter(BossGame::PhantomHourglass);
-    // Standard injects all missing tools and refills hearts/potion.
-    auto std_cfg = BossRushConfig::for_preset(BossRushMode::FullPhGauntlet, DifficultyPreset::Standard);
-    auto rep = BossLoadoutInjector::apply(adapter, *bellum, std_cfg, true);
+    // Easy: 10 hearts, 1 potion for the whole run (only granted on first boss), Full heal between bosses.
+    auto easy_cfg = BossRushConfig::for_preset(BossRushMode::FullPhGauntlet, DifficultyPreset::Easy);
+    auto rep = BossLoadoutInjector::apply(adapter, *bellum, easy_cfg, true);
     assert(!rep.injected_required.empty());
     assert(BossLoadoutInjector::has_all_required_items(adapter.loadout, *bellum));
-    assert(adapter.loadout.max_quarter_hearts == bellum->recommended_hearts * 4);
+    assert(adapter.loadout.max_quarter_hearts == 40);
+    assert(adapter.loadout.current_quarter_hearts == 40);
     assert(adapter.loadout.red_potions == 1);
     assert(adapter.loadout.ammo["bow"] >= 30);
     assert(adapter.loadout.ammo["phantom_sphere"] >= 100);
     assert(adapter.get_flag("ph_intro_bellum_p1_seen"));
+    // If potion was used on boss 1, boss 2 on Easy does NOT refill it.
+    adapter.loadout.red_potions = 0;
+    BossLoadoutInjector::apply(adapter, *bellum, easy_cfg, false);
+    assert(adapter.loadout.red_potions == 0);
+    assert(adapter.loadout.current_quarter_hearts == 40);
 
-    // 3-Heart Hero locks to 3 hearts (12 quarter-hearts), 0 potions.
-    auto hero_cfg = BossRushConfig::for_preset(BossRushMode::FullPhGauntlet, DifficultyPreset::ThreeHeartHero);
-    BossLoadoutInjector::apply(adapter, *bellum, hero_cfg, false);
+    // Normal: 6 hearts, 0 potions, Full heal.
+    auto norm_cfg = BossRushConfig::for_preset(BossRushMode::FullPhGauntlet, DifficultyPreset::Normal);
+    BossLoadoutInjector::apply(adapter, *bellum, norm_cfg, true);
+    assert(adapter.loadout.max_quarter_hearts == 24);
+    assert(adapter.loadout.current_quarter_hearts == 24);
+    assert(adapter.loadout.red_potions == 0);
+
+    // Hard: 3 hearts (12 quarter-hearts), 0 potions, Full heal.
+    auto hard_cfg = BossRushConfig::for_preset(BossRushMode::FullPhGauntlet, DifficultyPreset::Hard);
+    BossLoadoutInjector::apply(adapter, *bellum, hard_cfg, false);
     assert(adapter.loadout.max_quarter_hearts == 12);
     assert(adapter.loadout.current_quarter_hearts == 12);
     assert(adapter.loadout.red_potions == 0);
 
-    // Glass Cannon locks to 1 quarter-heart (1-hit KO) with 1.5x sword damage toggle.
-    auto gc_cfg = BossRushConfig::for_preset(BossRushMode::FullPhGauntlet, DifficultyPreset::GlassCannon);
-    BossLoadoutInjector::apply(adapter, *bellum, gc_cfg, true);
-    assert(adapter.loadout.current_quarter_hearts == 1);
-    assert(std::fabs(adapter.loadout.sword_damage_mult - 1.5f) < 0.001f);
+    // Marathon: 8 hearts, 0 potions, None heal (carries hearts over between bosses).
+    auto mar_cfg = BossRushConfig::for_preset(BossRushMode::FullPhGauntlet, DifficultyPreset::Marathon);
+    BossLoadoutInjector::apply(adapter, *bellum, mar_cfg, true);
+    assert(adapter.loadout.max_quarter_hearts == 32);
+    assert(adapter.loadout.current_quarter_hearts == 32);
+    assert(adapter.loadout.red_potions == 0);
+    adapter.loadout.current_quarter_hearts = 19;  // 4.75 hearts left after boss 1
+    BossLoadoutInjector::apply(adapter, *bellum, mar_cfg, false);
+    assert(adapter.loadout.max_quarter_hearts == 32);
+    assert(adapter.loadout.current_quarter_hearts == 19);
 
-    // Current Save Loadout with auto-supplement OFF reports missing tools and does NOT inject unowned ammo.
-    MockAdapter empty_adapter(BossGame::PhantomHourglass);
-    auto cur_cfg = BossRushConfig::for_preset(BossRushMode::FullPhGauntlet, DifficultyPreset::CurrentSaveLoadout);
-    cur_cfg.auto_supplement_required = false;
-    cur_cfg.skip_intro_cutscenes = false;
-    auto missing_rep = BossLoadoutInjector::apply(empty_adapter, *bellum, cur_cfg, true);
-    assert(!missing_rep.missing_required.empty());
-    assert(!BossLoadoutInjector::has_all_required_items(empty_adapter.loadout, *bellum));
-    assert(empty_adapter.loadout.ammo.find("bow") == empty_adapter.loadout.ammo.end());
-    assert(!empty_adapter.get_flag("ph_intro_bellum_p1_seen"));
+    // Custom: 3-16 hearts, 0-2 potions, Full or None heal.
+    auto cust_cfg = BossRushConfig::for_preset(BossRushMode::FullPhGauntlet, DifficultyPreset::Custom);
+    cust_cfg.starting_hearts = 14;
+    cust_cfg.potion_count = 2;
+    cust_cfg.heal_between = HealPolicy::None;
+    cust_cfg.skip_intro_cutscenes = false;
+    MockAdapter cust_adapter(BossGame::PhantomHourglass);
+    BossLoadoutInjector::apply(cust_adapter, *bellum, cust_cfg, true);
+    assert(cust_adapter.loadout.max_quarter_hearts == 56);
+    assert(cust_adapter.loadout.current_quarter_hearts == 56);
+    assert(cust_adapter.loadout.red_potions == 2);
+    assert(!cust_adapter.get_flag("ph_intro_bellum_p1_seen"));
     std::printf("[PASS] test_loadout_injector_presets\n");
 }
 
@@ -190,7 +211,7 @@ void test_timer_splits_and_persistence() {
     BossRushRecordStore store;
     const std::string key =
         BossRushRecordStore::make_category_key(BossGame::SpiritTracks, BossRushMode::FullStGauntlet,
-                                               DifficultyPreset::Standard);
+                                               DifficultyPreset::Normal);
     BossRushTimer timer(60.0);
     timer.reset(nullptr);
     timer.set_running(false);
@@ -222,9 +243,9 @@ void test_timer_splits_and_persistence() {
 
     // Practice mode category keys are isolated per boss_id.
     const std::string p1 = BossRushRecordStore::make_category_key(
-        BossGame::PhantomHourglass, BossRushMode::Practice, DifficultyPreset::Standard, "ph_blaaz");
+        BossGame::PhantomHourglass, BossRushMode::Practice, DifficultyPreset::Normal, "ph_blaaz");
     const std::string p2 = BossRushRecordStore::make_category_key(
-        BossGame::PhantomHourglass, BossRushMode::Practice, DifficultyPreset::Standard, "ph_bellumbeck");
+        BossGame::PhantomHourglass, BossRushMode::Practice, DifficultyPreset::Normal, "ph_bellumbeck");
     assert(p1 != p2);
 
     // Persistence round-trip.
@@ -289,8 +310,9 @@ void test_coordinator_mock_gauntlet_and_practice() {
     coord.tick_frame();
     assert(coord.session().state() == BossRushState::PlayerDead);
     const auto hud_dead = coord.hud_view();
-    assert(hud_dead.show_death_prompt && hud_dead.death_actions.size() == 1);
-    assert(hud_dead.death_actions[0] == "Retry Boss");
+    assert(hud_dead.show_death_prompt && hud_dead.death_actions.size() == 2);
+    assert(hud_dead.death_actions[0] == "Try again");
+    assert(hud_dead.death_actions[1] == "Exit to your save");
 
     assert(coord.dispatch(BossRushAction::RetryBoss, err));
     assert(coord.session().state() == BossRushState::LoadingBoss);
@@ -332,7 +354,7 @@ void test_coordinator_mock_gauntlet_and_practice() {
 
     // Mode/game mismatch is rejected.
     BossRushSession mismatch_sess(adapter, sandbox);
-    auto wrong_cfg = BossRushConfig::for_preset(BossRushMode::FullPhGauntlet, DifficultyPreset::Standard);
+    auto wrong_cfg = BossRushConfig::for_preset(BossRushMode::FullPhGauntlet, DifficultyPreset::Normal);
     assert(!mismatch_sess.start(coord.manifest(), wrong_cfg, err));
 
     // Failed warp in advance_after_clear() must abort cleanly, exit sandbox, and restore RA Hardcore.
@@ -345,7 +367,7 @@ void test_coordinator_mock_gauntlet_and_practice() {
     };
     FailingWarpSandbox fail_sb;
     BossRushSession fail_sess(adapter, fail_sb);
-    auto st_cfg = BossRushConfig::for_preset(BossRushMode::FullStGauntlet, DifficultyPreset::Standard);
+    auto st_cfg = BossRushConfig::for_preset(BossRushMode::FullStGauntlet, DifficultyPreset::Normal);
     assert(fail_sess.start(coord.manifest(), st_cfg, err));
     adapter.telemetry = {true, true, 100, 100, 1, false, false, false, 16, 100, false, false, false, false};
     fail_sess.tick();  // LoadingBoss -> ActiveCombat
@@ -370,6 +392,124 @@ void test_coordinator_mock_gauntlet_and_practice() {
     std::printf("[PASS] test_coordinator_mock_gauntlet_and_practice\n");
 }
 
+
+void test_hud_panel_five_window_shapes() {
+    struct Shape {
+        const char* name;
+        float w;
+        float h;
+    };
+    const Shape shapes[] = {
+        {"4:3", 1024.0f, 768.0f},
+        {"16:10", 1280.0f, 800.0f},
+        {"16:9", 1920.0f, 1080.0f},
+        {"21:9", 2560.0f, 1080.0f},
+        {"tall_phone", 412.0f, 915.0f},
+    };
+    for (const auto& sh : shapes) {
+        const float scale = std::clamp(std::min(sh.w / 1280.0f, sh.h / 720.0f), 0.72f, 2.4f);
+        const auto rect = compute_hud_rect(sh.w, sh.h, false, HudCorner::TopRight, scale);
+        assert(rect.x >= 0.0f);
+        assert(rect.y >= 0.0f);
+        assert(rect.w > 0.0f);
+        assert(rect.h > 0.0f);
+        assert(rect.x + rect.w <= sh.w + 0.01f);
+        assert(rect.y + rect.h <= sh.h + 0.01f);
+        // Must sit below the top bar so it never overlaps the top bar or item button.
+        assert(rect.y >= 54.0f * scale - 0.01f);
+    }
+    std::printf("[PASS] test_hud_panel_five_window_shapes\n");
+}
+
+void test_records_v1_kept_apart_from_v2() {
+    const auto tmp = std::filesystem::temp_directory_path() / "pt_boss_rush_v1_compat.json";
+    {
+        std::ofstream f(tmp, std::ios::trunc | std::ios::binary);
+        f << "{\n"
+             "  \"schema_version\": 1,\n"
+             "  \"categories\": {\n"
+             "    \"ph|full_ph_gauntlet|normal\": {\n"
+             "      \"has_pb\": true,\n"
+             "      \"pb_total_frames\": 500,\n"
+             "      \"pb_damage_qh\": 0,\n"
+             "      \"pb_splits\": {\"ph_blaaz\": 500},\n"
+             "      \"best_segments\": {\"ph_blaaz\": 500}\n"
+             "    }\n"
+             "  }\n"
+             "}\n";
+    }
+    BossRushRecordStore store;
+    std::string err;
+    assert(store.load_from_file(tmp, err));
+    assert(store.loaded_schema_version() == 1);
+    // Old v1 entry is loaded in legacy_v1_records and does NOT count as a v2 best time.
+    assert(store.find("ph|full_ph_gauntlet|normal") == nullptr);
+    assert(store.legacy_v1_records().count("ph|full_ph_gauntlet|normal") == 1);
+
+    // Saving writes schema_version 2 while preserving legacy_v1_categories.
+    assert(store.save_to_file(tmp, err));
+    BossRushRecordStore reloaded;
+    assert(reloaded.load_from_file(tmp, err));
+    assert(reloaded.loaded_schema_version() == 2);
+    assert(reloaded.find("ph|full_ph_gauntlet|normal") == nullptr);
+    assert(reloaded.legacy_v1_records().count("ph|full_ph_gauntlet|normal") == 1);
+
+    std::error_code ec;
+    std::filesystem::remove(tmp, ec);
+    std::printf("[PASS] test_records_v1_kept_apart_from_v2\n");
+}
+
+void test_damaged_history_file_and_cap() {
+    const auto dir = std::filesystem::temp_directory_path() / "pt_boss_rush_hist_test";
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
+    std::filesystem::create_directories(dir, ec);
+    const auto hpath = AttemptHistoryStore::history_path(dir, BossGame::PhantomHourglass);
+
+    // Write damaged JSON.
+    {
+        std::ofstream f(hpath, std::ios::trunc | std::ios::binary);
+        f << "{ not valid json !!!";
+    }
+
+    AttemptHistoryStore store;
+    std::string err;
+    std::filesystem::path backup;
+    assert(store.load_from_file(hpath, err, &backup));
+    assert(!backup.empty());
+    assert(std::filesystem::exists(backup, ec));
+    assert(store.entries().empty());
+
+    // Append 205 entries -> keeps newest 200.
+    for (int i = 1; i <= 205; ++i) {
+        AttemptHistoryEntry e;
+        e.timestamp_utc = "2026-12-28T00:00:00Z";
+        e.game = BossGame::PhantomHourglass;
+        e.mode = BossRushMode::FullPhGauntlet;
+        e.preset = DifficultyPreset::Normal;
+        e.starting_hearts = 6;
+        e.boss_reached_index = 3;
+        e.total_bosses = 10;
+        e.boss_reached_id = "ph_crayk";
+        e.boss_reached_name = "Crayk";
+        e.result = "died";
+        e.total_frames = uint64_t(i) * 60;
+        assert(store.append_and_save(hpath, e, err));
+    }
+    AttemptHistoryStore reloaded;
+    assert(reloaded.load_from_file(hpath, err));
+    assert(reloaded.entries().size() == AttemptHistoryStore::kMaxEntries);
+    assert(reloaded.entries().front().total_frames == 6 * 60);
+    assert(reloaded.entries().back().total_frames == 205 * 60);
+    const auto rec5 = reloaded.recent(5);
+    assert(rec5.size() == 5);
+    assert(rec5[0].total_frames == 205 * 60);
+    assert(rec5[0].format_short_line().find("Died at Crayk (3 of 10)") == 0);
+
+    std::filesystem::remove_all(dir, ec);
+    std::printf("[PASS] test_damaged_history_file_and_cap\n");
+}
+
 }  // namespace
 
 int main() {
@@ -377,6 +517,9 @@ int main() {
     test_loadout_injector_presets();
     test_timer_splits_and_persistence();
     test_coordinator_mock_gauntlet_and_practice();
+    test_hud_panel_five_window_shapes();
+    test_records_v1_kept_apart_from_v2();
+    test_damaged_history_file_and_cap();
     std::printf("All Boss Rush tests passed!\n");
     return 0;
 }

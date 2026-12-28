@@ -240,8 +240,7 @@ ntr::remaster::boss_rush::BossFrameTelemetry StBossStateAdapter::sample_telemetr
                     if (log_cb_) {
                         log_cb_(buf);
                     } else {
-                        std::fprintf(stderr, "%s
-", buf);
+                        std::fprintf(stderr, "%s\n", buf);
                     }
                 }
             }

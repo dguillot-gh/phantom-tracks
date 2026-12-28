@@ -307,9 +307,9 @@ void test_all_seven_foot_bosses() {
         }
 
         // Apply loadout via BossLoadoutInjector and verify items, bags, ammo counts, and health.
-        const auto cfg = br::BossRushConfig::for_preset(br::BossRushMode::Practice, br::DifficultyPreset::Standard);
+        const auto cfg = br::BossRushConfig::for_preset(br::BossRushMode::Practice, br::DifficultyPreset::Normal);
         br::BossLoadoutInjector::apply(adapter, *entry, cfg, true);
-        const uint16_t expect_h = uint16_t(std::clamp(entry->recommended_hearts, 3, 16) * 4);
+        const uint16_t expect_h = uint16_t(cfg.starting_hearts * 4);
         CHECK(read_u16(ram, kPm + ph::boss_rush::kPmMaxHealth) == expect_h);
         CHECK(read_u16(ram, kPm + ph::boss_rush::kPmHealth) == expect_h);
         CHECK(read_u16(ram, kLink + ph::boss_rush::kLinkHealth) == expect_h);

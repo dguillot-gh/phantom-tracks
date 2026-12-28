@@ -116,6 +116,8 @@ std::vector<std::string> serialize_cli_args(const remaster::boss_rush::BossRushC
     args.push_back("--boss-rush-potions=" + std::to_string(cfg.potion_count));
     args.push_back(std::string("--boss-rush-heal=") +
                    (cfg.heal_between == remaster::boss_rush::HealPolicy::None ? "none" : "full"));
+    args.push_back(std::string("--boss-rush-hud=") + (cfg.show_hud_overlay ? "1" : "0"));
+    args.push_back(std::string("--boss-rush-skip-intros=") + (cfg.skip_intro_cutscenes ? "1" : "0"));
     return args;
 }
 
@@ -129,6 +131,8 @@ bool is_boss_rush_cli_arg(const std::string& arg) {
         "--boss-rush-hearts=",
         "--boss-rush-potions=",
         "--boss-rush-heal=",
+        "--boss-rush-hud=",
+        "--boss-rush-skip-intros=",
     };
     for (const char* prefix : kPrefixes) {
         if (arg.rfind(prefix, 0) == 0) return true;
@@ -171,6 +175,10 @@ CliLaunchConfig parse_cli_args(int argc, char** argv, remaster::boss_rush::BossG
             out.config.heal_between = (a.substr(17) == "none")
                                           ? remaster::boss_rush::HealPolicy::None
                                           : remaster::boss_rush::HealPolicy::Full;
+        } else if (a.rfind("--boss-rush-hud=", 0) == 0) {
+            out.config.show_hud_overlay = (a.substr(16) != "0");
+        } else if (a.rfind("--boss-rush-skip-intros=", 0) == 0) {
+            out.config.skip_intro_cutscenes = (a.substr(24) != "0");
         }
     }
     return out;
@@ -447,7 +455,6 @@ bool BossRushHost::start_run(const remaster::boss_rush::BossRushConfig& config, 
     carried_quarter_hearts_ = -1;
     attempt_recorded_ = false;
     fight_arrival_frames_ = 0;
-    hold_frames_ = 0;
     exit_req_sent_ = false;
     last_error_.clear();
     last_result_.clear();
