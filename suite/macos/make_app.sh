@@ -5,6 +5,7 @@ set -euo pipefail
 build=$1 clang=$2 out=$3 version=$4
 here=$(cd "$(dirname "$0")" && pwd)
 app="$out/PhantomTracks.app"
+min=$(sw_vers -productVersion | cut -d. -f1).0  # (Homebrew's clang needs at least the macOS it was packed on)
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$build/frontend/PhantomTracks" "$build/runtime-ph/frontend/PhantomHourglass" \
@@ -32,7 +33,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$version</string>
   <key>CFBundleVersion</key><string>$version</string>
-  <key>LSMinimumSystemVersion</key><string>15.0</string>
+  <key>LSMinimumSystemVersion</key><string>$min</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.games</string>
   <key>NSHighResolutionCapable</key><true/>
 </dict>
