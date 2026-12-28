@@ -23,6 +23,7 @@ struct BossSplitResult {
     bool has_pb_delta = false;
     int64_t delta_vs_pb_frames = 0;  // negative = ahead of PB, positive = behind
     bool is_gold_split = false;      // best-ever segment time for this boss
+    int damage_taken_qh = 0;         // quarter-hearts lost during this fight
 };
 
 struct CategoryRecord {
@@ -50,7 +51,7 @@ public:
     bool load_from_file(const std::filesystem::path& path, std::string& error_out);
     bool save_to_file(const std::filesystem::path& path, std::string& error_out) const;
 
-    static constexpr uint64_t kCurrentSchemaVersion = 2;
+    static constexpr uint64_t kCurrentSchemaVersion = 3;
 
     const std::unordered_map<std::string, CategoryRecord>& records() const { return records_; }
     const std::unordered_map<std::string, CategoryRecord>& legacy_v1_records() const { return legacy_v1_records_; }
@@ -65,6 +66,7 @@ private:
 struct AttemptSplitEntry {
     std::string boss_id;
     uint64_t segment_frames = 0;
+    int damage_taken_qh = 0;
 };
 
 struct AttemptHistoryEntry {
@@ -119,7 +121,7 @@ public:
     void tick_active_frame(uint64_t frame_count = 1);
 
     // Marks the current boss cleared and computes segment, cumulative, gold, and PB delta.
-    BossSplitResult split_boss(const std::string& boss_id);
+    BossSplitResult split_boss(const std::string& boss_id, int boss_damage_qh = 0);
 
     // Starts a fresh segment without clearing the run (used on Practice retry).
     void restart_current_segment();
@@ -127,6 +129,7 @@ public:
     uint64_t total_frames() const { return total_frames_; }
     uint64_t current_segment_frames() const { return current_segment_frames_; }
     const std::vector<BossSplitResult>& splits() const { return splits_; }
+    const std::optional<CategoryRecord>& baseline_pb() const { return baseline_pb_; }
     double tick_hz() const { return tick_hz_; }
 
     static uint64_t frames_to_ms(uint64_t frames, double tick_hz = kNativeDsTickHz);

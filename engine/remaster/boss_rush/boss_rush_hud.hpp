@@ -29,11 +29,15 @@ struct SplitHudRow {
     std::string boss_name;
     std::string time_text;
     std::string delta_text;
+    std::string target_text;      // best run's fight time for current boss while still ahead
+    std::string hearts_lost_text; // hearts lost on this boss (e.g. "0", "1.5")
+    int hearts_lost_qh = 0;
     bool has_delta = false;
     bool is_ahead = false;
     bool is_gold = false;
     bool is_current = false;
     bool is_cleared = false;
+    bool is_lost = false;         // true for the boss that defeated the player
 };
 
 struct SplitHudViewModel {
@@ -52,10 +56,17 @@ struct SplitHudViewModel {
 
 struct RunSummaryCard {
     std::string title;
+    std::string subtitle;
     std::string mode_label;
     std::string preset_label;
     std::string total_igt_text;
+    std::string total_delta_text;
+    bool has_total_delta = false;
+    bool total_is_ahead = false;
     std::string damage_hearts_text;
+    std::string retry_label = "Start over";
+    std::string exit_label = "Exit to your save";
+    bool won = true;
     bool is_new_pb = false;
     bool ranked = true;
     std::vector<SplitHudRow> splits;

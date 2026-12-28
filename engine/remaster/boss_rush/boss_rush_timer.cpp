@@ -561,6 +561,10 @@ bool parse_history_entries(const std::string& s, std::vector<AttemptHistoryEntry
                                                     if (!parse_json_string(s, pos, sp.boss_id)) return false;
                                                 } else if (sf == "frames") {
                                                     if (!parse_json_u64(s, pos, sp.segment_frames)) return false;
+                                                } else if (sf == "damage_taken_qh") {
+                                                    uint64_t dq = 0;
+                                                    if (!parse_json_u64(s, pos, dq)) return false;
+                                                    sp.damage_taken_qh = int(dq);
                                                 } else {
                                                     return false;
                                                 }
@@ -662,7 +666,8 @@ bool AttemptHistoryStore::save_to_file(const std::filesystem::path& path, std::s
         f << "      \"boss_splits\": [";
         for (size_t j = 0; j < e.boss_splits.size(); ++j) {
             f << "{\"boss_id\": " << json_escape(e.boss_splits[j].boss_id)
-              << ", \"frames\": " << e.boss_splits[j].segment_frames << "}";
+              << ", \"frames\": " << e.boss_splits[j].segment_frames
+              << ", \"damage_taken_qh\": " << e.boss_splits[j].damage_taken_qh << "}";
             if (j + 1 < e.boss_splits.size()) f << ", ";
         }
         f << "]\n";
@@ -734,11 +739,12 @@ void BossRushTimer::tick_active_frame(uint64_t frame_count) {
     current_segment_frames_ += frame_count;
 }
 
-BossSplitResult BossRushTimer::split_boss(const std::string& boss_id) {
+BossSplitResult BossRushTimer::split_boss(const std::string& boss_id, int boss_damage_qh) {
     BossSplitResult res;
     res.boss_id = boss_id;
     res.segment_frames = current_segment_frames_;
     res.cumulative_frames = total_frames_;
+    res.damage_taken_qh = std::max(0, boss_damage_qh);
 
     if (baseline_pb_) {
         auto pb_it = baseline_pb_->pb_cumulative_splits.find(boss_id);

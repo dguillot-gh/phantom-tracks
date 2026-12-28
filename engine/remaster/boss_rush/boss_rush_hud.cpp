@@ -101,6 +101,7 @@ SplitHudViewModel build_hud_view_model(const BossRushSession& session, const Bos
     }
     const size_t end = std::min(total, start + keep);
 
+    const auto& pb = timer.baseline_pb();
     for (size_t i = start; i < end; ++i) {
         SplitHudRow row;
         row.boss_id = list[i].boss_id;
@@ -109,7 +110,9 @@ SplitHudViewModel build_hud_view_model(const BossRushSession& session, const Bos
         if (i < splits.size()) {
             const auto& sp = splits[i];
             row.is_cleared = true;
-            row.time_text = BossRushTimer::format_igt(sp.cumulative_frames, timer.tick_hz());
+            row.time_text = BossRushTimer::format_igt(sp.segment_frames, timer.tick_hz());
+            row.hearts_lost_qh = sp.damage_taken_qh;
+            row.hearts_lost_text = format_hearts_qh(sp.damage_taken_qh);
             row.has_delta = sp.has_pb_delta;
             row.is_ahead = sp.has_pb_delta && sp.delta_vs_pb_frames <= 0;
             row.is_gold = sp.is_gold_split;
@@ -118,8 +121,27 @@ SplitHudViewModel build_hud_view_model(const BossRushSession& session, const Bos
             }
         } else if (row.is_current) {
             row.time_text = vm.segment_text;
-        } else {
-            row.time_text = "--:--.--";
+            if (pb && pb->has_pb) {
+                auto it = pb->pb_cumulative_splits.find(list[i].boss_id);
+                if (it != pb->pb_cumulative_splits.end()) {
+                    const uint64_t pb_cum = it->second;
+                    uint64_t prev_cum = 0;
+                    if (i > 0) {
+                        auto pit = pb->pb_cumulative_splits.find(list[i - 1].boss_id);
+                        if (pit != pb->pb_cumulative_splits.end()) prev_cum = pit->second;
+                    }
+                    const uint64_t pb_seg = (pb_cum >= prev_cum) ? (pb_cum - prev_cum) : pb_cum;
+                    if (timer.total_frames() > pb_cum) {
+                        const int64_t live_delta =
+                            static_cast<int64_t>(timer.total_frames()) - static_cast<int64_t>(pb_cum);
+                        row.has_delta = true;
+                        row.is_ahead = false;
+                        row.delta_text = BossRushTimer::format_delta(live_delta, timer.tick_hz());
+                    } else {
+                        row.target_text = BossRushTimer::format_igt(pb_seg, timer.tick_hz());
+                    }
+                }
+            }
         }
         vm.rows.push_back(std::move(row));
     }
@@ -129,21 +151,47 @@ SplitHudViewModel build_hud_view_model(const BossRushSession& session, const Bos
 
 RunSummaryCard build_summary_card(const BossRushSession& session, const BossRushTimer& timer, bool is_new_pb) {
     RunSummaryCard card;
-    card.title = is_new_pb ? "Boss Rush Complete - NEW PB!" : "Boss Rush Complete";
-    card.mode_label = boss_rush_mode_name(session.config().mode);
-    card.preset_label = difficulty_preset_name(session.config().preset);
-    card.total_igt_text = BossRushTimer::format_igt(timer.total_frames(), timer.tick_hz());
-    card.damage_hearts_text = format_hearts_qh(session.damage_taken_quarter_hearts());
-    card.is_new_pb = is_new_pb;
-    card.ranked = session.is_ranked();
-
+    const auto& cfg = session.config();
     const auto& list = session.playlist();
     const auto& splits = timer.splits();
+    const bool won = (session.state() != BossRushState::PlayerDead);
+    card.won = won;
+    card.mode_label = boss_rush_mode_name(cfg.mode);
+    card.preset_label = difficulty_preset_name(cfg.preset);
+    card.subtitle = card.preset_label + "  •  " + std::to_string(cfg.starting_hearts) + " hearts  •  " +
+                    boss_order_name(cfg.order);
+    if (won) {
+        if (cfg.mode == BossRushMode::Practice && !list.empty()) {
+            card.title = list[0].name + " beaten";
+        } else {
+            card.title = "All " + std::to_string(list.size()) + " bosses beaten";
+        }
+    } else {
+        const size_t idx = list.empty() ? 0 : std::min(session.current_index(), list.size() - 1);
+        const std::string bname = list.empty() ? "Boss" : list[idx].name;
+        card.title = "Defeated by " + bname + ", boss " + std::to_string(idx + 1) + " of " +
+                     std::to_string(list.size());
+    }
+    card.total_igt_text = BossRushTimer::format_igt(timer.total_frames(), timer.tick_hz());
+    card.damage_hearts_text = format_hearts_qh(session.damage_taken_quarter_hearts());
+    card.is_new_pb = won && is_new_pb;
+    card.ranked = session.is_ranked();
+    card.retry_label = (cfg.mode == BossRushMode::Practice) ? "Try again" : "Start over";
+    card.exit_label = "Exit to your save";
+
+    if (!splits.empty() && splits.back().has_pb_delta) {
+        card.has_total_delta = true;
+        card.total_is_ahead = splits.back().delta_vs_pb_frames <= 0;
+        card.total_delta_text = BossRushTimer::format_delta(splits.back().delta_vs_pb_frames, timer.tick_hz());
+    }
+
     for (size_t i = 0; i < splits.size(); ++i) {
         SplitHudRow row;
         row.boss_id = splits[i].boss_id;
         row.boss_name = (i < list.size()) ? list[i].name : splits[i].boss_id;
         row.time_text = BossRushTimer::format_igt(splits[i].segment_frames, timer.tick_hz());
+        row.hearts_lost_qh = splits[i].damage_taken_qh;
+        row.hearts_lost_text = format_hearts_qh(splits[i].damage_taken_qh);
         row.has_delta = splits[i].has_pb_delta;
         row.is_ahead = splits[i].has_pb_delta && splits[i].delta_vs_pb_frames <= 0;
         row.is_gold = splits[i].is_gold_split;
@@ -152,6 +200,20 @@ RunSummaryCard build_summary_card(const BossRushSession& session, const BossRush
             row.delta_text = BossRushTimer::format_delta(splits[i].delta_vs_pb_frames, timer.tick_hz());
         }
         card.splits.push_back(std::move(row));
+    }
+    if (!won && !list.empty()) {
+        const size_t idx = std::min(session.current_index(), list.size() - 1);
+        SplitHudRow lost_row;
+        lost_row.boss_id = list[idx].boss_id;
+        lost_row.boss_name = list[idx].name;
+        lost_row.time_text = BossRushTimer::format_igt(timer.current_segment_frames(), timer.tick_hz());
+        int beaten_dmg = 0;
+        for (const auto& sp : splits) beaten_dmg += sp.damage_taken_qh;
+        const int cur_dmg = std::max(0, session.damage_taken_quarter_hearts() - beaten_dmg);
+        lost_row.hearts_lost_qh = cur_dmg;
+        lost_row.hearts_lost_text = format_hearts_qh(cur_dmg);
+        lost_row.is_lost = true;
+        card.splits.push_back(std::move(lost_row));
     }
     return card;
 }
