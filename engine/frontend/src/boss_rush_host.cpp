@@ -433,6 +433,12 @@ bool BossRushHost::tick_staged_locked() {
                 begin_leave_locked("VICTORY");
                 return phase_ != RunPhase::Idle;
             }
+            if (!tel.in_boss_arena) {
+                emit_log_locked("stopped (left arena, health=" + std::to_string(tel.player_quarter_hearts) +
+                                ", frames=" + std::to_string(fight_frames_) + ")");
+                begin_leave_locked("STOPPED");
+                return phase_ != RunPhase::Idle;
+            }
             fight_frames_++;
             refresh_overlay_locked();
             return true;

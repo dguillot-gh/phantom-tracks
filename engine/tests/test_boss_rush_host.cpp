@@ -587,6 +587,74 @@ void test_cancel_warp_on_every_exit() {
     std::printf("[PASS] test_cancel_warp_on_every_exit\n");
 }
 
+void test_leave_arena_stops_run() {
+    // 1. Leaving course 43 after fight starts stops the run (unless loading/fading).
+    {
+        Harness h("leave_arena");
+        std::string err;
+        CHECK(h.host.start_boss("ph_blaaz", err));
+        h.complete_enter_sandbox();
+        CHECK(h.host.tick_frame());
+        h.in_game = true;
+        CHECK(h.host.tick_frame());
+        h.fake_game.in_stage_43 = true;
+        CHECK(h.host.tick_frame());
+        CHECK(h.host.fight_started());
+        // Leaving while loading/fading does not stop the run.
+        h.fake_game.in_stage_43 = false;
+        h.fake_game.loading = true;
+        CHECK(h.host.tick_frame());
+        CHECK(h.host.phase() == brh::RunPhase::ActiveFight);
+        // Once not loading, leaving course 43 stops the run.
+        h.fake_game.loading = false;
+        CHECK(h.host.tick_frame());
+        CHECK(h.host.phase() == brh::RunPhase::LeavingSandbox);
+        CHECK(h.host.last_result().find("STOPPED") != std::string::npos);
+        CHECK(has_log_prefix(h.logs, "boss_rush: stopped (left arena"));
+        CHECK(!h.dev.warp_armed());
+        h.complete_exit_sandbox();
+        CHECK(!h.host.tick_frame());
+        CHECK(h.host.phase() == brh::RunPhase::Idle);
+    }
+    // 2. Death takes precedence over leaving course 43.
+    {
+        Harness h("leave_death");
+        std::string err;
+        CHECK(h.host.start_boss("ph_blaaz", err));
+        h.complete_enter_sandbox();
+        CHECK(h.host.tick_frame());
+        h.in_game = true;
+        CHECK(h.host.tick_frame());
+        h.fake_game.in_stage_43 = true;
+        CHECK(h.host.tick_frame());
+        h.fake_game.in_stage_43 = false;
+        h.fake_game.health = 0;
+        CHECK(h.host.tick_frame());
+        CHECK(h.host.phase() == brh::RunPhase::LeavingSandbox);
+        CHECK(h.host.last_result().find("DEFEAT") != std::string::npos);
+        CHECK(!has_log_prefix(h.logs, "boss_rush: stopped (left arena"));
+    }
+    // 3. Win takes precedence over leaving course 43.
+    {
+        Harness h("leave_win");
+        std::string err;
+        CHECK(h.host.start_boss("ph_blaaz", err));
+        h.complete_enter_sandbox();
+        CHECK(h.host.tick_frame());
+        h.in_game = true;
+        CHECK(h.host.tick_frame());
+        h.fake_game.in_stage_43 = true;
+        CHECK(h.host.tick_frame());
+        h.fake_game.in_stage_43 = false;
+        h.fake_game.defeated = true;
+        CHECK(h.host.tick_frame());
+        CHECK(h.host.phase() == brh::RunPhase::LeavingSandbox);
+        CHECK(h.host.last_result().find("VICTORY") != std::string::npos);
+        CHECK(!has_log_prefix(h.logs, "boss_rush: stopped (left arena"));
+    }
+    std::printf("[PASS] test_leave_arena_stops_run\n");
+}
+
 void test_all_ph_manifest_scenes_resolve() {
     MockDevAdapter dev;
     br::BossManifest ph;
@@ -609,6 +677,7 @@ int main() {
     test_two_runs_in_a_row();
     test_europe_refused();
     test_cancel_warp_on_every_exit();
+    test_leave_arena_stops_run();
     test_all_ph_manifest_scenes_resolve();
     std::printf("All Boss Rush host tests passed!\n");
     return 0;
