@@ -198,30 +198,19 @@ UiAction BossRushUi::activate_next_boss_button(int idx, ntr::boss_rush_host::Bos
 
 UiAction BossRushUi::activate_death_button(int idx, ntr::boss_rush_host::BossRushHost& host) {
     const bool is_practice = host.active_config().mode == remaster::boss_rush::BossRushMode::Practice;
-    if (is_practice) {
-        if (idx == 0) {
-            host.retry_current_boss(false);
+    if (idx == 0) {
+        if (is_practice) {
+            host.retry_current_boss();
             close();
             return UiAction::RetryBoss;
         }
-        host.stop_run("player exited after defeat");
+        host.retry_gauntlet();
         close();
-        return UiAction::ExitToSave;
+        return UiAction::RetryGauntlet;
     }
-    switch (idx) {
-        case 0:
-            host.retry_gauntlet();
-            close();
-            return UiAction::RetryGauntlet;
-        case 1:
-            host.retry_current_boss(true);
-            close();
-            return UiAction::ContinueUnranked;
-        default:
-            host.stop_run("player exited after defeat");
-            close();
-            return UiAction::ExitToSave;
-    }
+    host.stop_run("player exited after defeat");
+    close();
+    return UiAction::ExitToSave;
 }
 
 UiAction BossRushUi::activate_summary_button(int idx, ntr::boss_rush_host::BossRushHost& host) {
@@ -281,8 +270,7 @@ UiAction BossRushUi::handle_key(SDL_Scancode key, ntr::boss_rush_host::BossRushH
     }
 
     if (screen_ == Screen::DeathModal) {
-        const bool is_practice = host.active_config().mode == remaster::boss_rush::BossRushMode::Practice;
-        const int btn_count = is_practice ? 2 : 3;
+        const int btn_count = 2;
         if (key == SDL_SCANCODE_UP || key == SDL_SCANCODE_W) {
             death_focus_ = (death_focus_ <= 0) ? btn_count - 1 : death_focus_ - 1;
         } else if (key == SDL_SCANCODE_DOWN || key == SDL_SCANCODE_S) {
@@ -664,25 +652,36 @@ void BossRushUi::draw_death_modal(GlPresenter& gl, const ntr::boss_rush_host::Bo
     gl.fill({0, 0, win_w, win_h}, kScrim);
 
     const bool is_practice = host.active_config().mode == remaster::boss_rush::BossRushMode::Practice;
-    const float pw = 440 * u;
-    const float ph = (is_practice ? 240.0f : 292.0f) * u;
+    const float pw = std::min(win_w - 48 * u, 460 * u);
+    const float ph = (is_practice ? 236.0f : 262.0f) * u;
     const ntr::Rect panel{(win_w - pw) * 0.5f, (win_h - ph) * 0.5f, pw, ph};
     gl.soft_shadow(panel, 18 * u, 0xBB000000u);
     gl.round_rect(panel, 14 * u, kPanel);
     gl.round_rect(panel, 14 * u, kDanger, 2 * u);
 
-    gl.ui_text(panel.x + panel.w * 0.5f, panel.y + 34 * u, 24 * u, "DEFEATED", kDanger, 1);
-    gl.ui_text(panel.x + panel.w * 0.5f, panel.y + 62 * u, 14 * u,
-               host.current_boss_name() + "  •  IGT " + host.live_igt_text(), kMuted, 1);
+    const std::string boss_name = host.current_boss_name();
+    const std::string heading = boss_name.empty() ? "Defeated" : ("Defeated by " + boss_name);
+    gl.ui_text(panel.x + panel.w * 0.5f, panel.y + 34 * u, 22 * u, heading, kDanger, 1);
+    float by = panel.y + 96 * u;
+    if (is_practice) {
+        gl.ui_text(panel.x + panel.w * 0.5f, panel.y + 64 * u, 14 * u,
+                   "Time " + host.live_igt_text(), kMuted, 1);
+    } else {
+        gl.ui_text(panel.x + panel.w * 0.5f, panel.y + 64 * u, 14 * u,
+                   "You reached boss " + std::to_string(host.current_boss_index()) + " of " +
+                       std::to_string(host.total_bosses()),
+                   kText, 1);
+        gl.ui_text(panel.x + panel.w * 0.5f, panel.y + 88 * u, 14 * u,
+                   "Time " + host.live_igt_text(), kMuted, 1);
+        by = panel.y + 118 * u;
+    }
 
     std::vector<std::string> labels;
     if (is_practice) {
-        labels = {"Retry Boss", "Exit to Your Save"};
+        labels = {"Try again", "Exit to your save"};
     } else {
-        labels = {"Retry Full Gauntlet (Ranked)", "Continue Boss (Unranked)", "Exit to Your Save"};
+        labels = {"Start over", "Exit to your save"};
     }
-
-    float by = panel.y + 92 * u;
     for (int i = 0; i < int(labels.size()); ++i) {
         const ntr::Rect btn{panel.x + 32 * u, by, panel.w - 64 * u, 42 * u};
         const bool focused = (i == death_focus_);

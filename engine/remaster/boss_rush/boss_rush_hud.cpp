@@ -83,9 +83,9 @@ SplitHudViewModel build_hud_view_model(const BossRushSession& session, const Bos
     if (session.state() == BossRushState::PlayerDead) {
         vm.show_death_prompt = true;
         if (session.config().mode == BossRushMode::Practice) {
-            vm.death_actions = {"Retry Boss"};
+            vm.death_actions = {"Try again", "Exit to your save"};
         } else {
-            vm.death_actions = {"Retry Gauntlet", "Continue from Current Boss (unranked)"};
+            vm.death_actions = {"Start over", "Exit to your save"};
         }
     }
 

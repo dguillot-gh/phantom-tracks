@@ -179,12 +179,12 @@ void BossRushSession::advance_after_clear() {
     }
 }
 
-bool BossRushSession::retry_current_boss(bool mark_unranked) {
+bool BossRushSession::retry_current_boss() {
     if (!is_active()) return false;
-    if (mark_unranked && config_.mode != BossRushMode::Practice) {
-        ranked_ = false;
-    }
-    if (!enter_current_boss(current_index_ == 0)) {
+    if (config_.mode != BossRushMode::Practice) return false;
+    damage_taken_quarter_hearts_ = 0;
+    last_player_qh_ = -1;
+    if (!enter_current_boss(true)) {
         last_error_ = "failed to warp on retry: " +
                       (current_boss() ? current_boss()->boss_id : std::string("unknown"));
         abort();
@@ -201,7 +201,8 @@ bool BossRushSession::retry_gauntlet() {
     damage_taken_quarter_hearts_ = 0;
     last_player_qh_ = -1;
     combat_frame_countable_ = false;
-    ranked_ = (config_.order == BossOrder::Canonical);
+    ranked_ = (config_.order == BossOrder::Canonical) &&
+              (config_.preset != DifficultyPreset::Custom);
     emit(BossRushEvent::Type::RunStarted);
     return enter_current_boss(true);
 }

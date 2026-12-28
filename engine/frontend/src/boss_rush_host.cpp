@@ -513,16 +513,17 @@ bool BossRushHost::advance_to_next_boss() {
     return warp_to_current_boss_locked(false);
 }
 
-bool BossRushHost::retry_current_boss(bool mark_unranked) {
+bool BossRushHost::retry_current_boss() {
     std::lock_guard<std::mutex> lock(mutex_);
+    if (active_cfg_.mode != remaster::boss_rush::BossRushMode::Practice) return false;
     if (phase_ != RunPhase::PlayerDeadModal && phase_ != RunPhase::ActiveFight) return false;
-    if (mark_unranked && active_cfg_.mode != remaster::boss_rush::BossRushMode::Practice) {
-        ranked_ = false;
-    }
-    if (active_cfg_.mode == remaster::boss_rush::BossRushMode::Practice) {
-        timer_.restart_current_segment();
-    }
-    return warp_to_current_boss_locked(current_idx_ == 0);
+    damage_taken_qh_ = 0;
+    last_player_qh_ = -1;
+    carried_quarter_hearts_ = -1;
+    last_new_pb_ = false;
+    next_boss_card_ = NextBossCardView{};
+    timer_.reset(coord_.records().find(category_key_));
+    return warp_to_current_boss_locked(true);
 }
 
 bool BossRushHost::retry_gauntlet() {
@@ -530,10 +531,12 @@ bool BossRushHost::retry_gauntlet() {
     if (playlist_.empty()) return false;
     current_idx_ = 0;
     damage_taken_qh_ = 0;
+    last_player_qh_ = -1;
     last_new_pb_ = false;
     ranked_ = (active_cfg_.order == remaster::boss_rush::BossOrder::Canonical) &&
               (active_cfg_.preset != remaster::boss_rush::DifficultyPreset::Custom);
     carried_quarter_hearts_ = -1;
+    next_boss_card_ = NextBossCardView{};
     timer_.reset(coord_.records().find(category_key_));
     return warp_to_current_boss_locked(true);
 }
@@ -549,7 +552,7 @@ void BossRushHost::stop_run(const std::string& reason) {
     std::lock_guard<std::mutex> lock(mutex_);
     if (phase_ == RunPhase::Idle || phase_ == RunPhase::LeavingSandbox) return;
     if (phase_ == RunPhase::ActiveFight || phase_ == RunPhase::WaitingFightStart ||
-        phase_ == RunPhase::WarpingToBoss || phase_ == RunPhase::BossClearedHold) {
+        phase_ == RunPhase::WarpingToBoss || phase_ == RunPhase::BossDefeatedWaitCutscene || phase_ == RunPhase::NextBossModal) {
         record_last_attempt_locked(false, true, {}, {});
     }
     emit_log_locked("stopped (" + reason + ")");
@@ -922,6 +925,17 @@ std::string BossRushHost::current_boss_name() const {
     std::lock_guard<std::mutex> lock(mutex_);
     if (current_idx_ < playlist_.size()) return playlist_[current_idx_].name;
     return "";
+}
+
+int BossRushHost::current_boss_index() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (playlist_.empty()) return 0;
+    return int(std::min(current_idx_ + 1, playlist_.size()));
+}
+
+int BossRushHost::total_bosses() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return int(playlist_.size());
 }
 
 std::string BossRushHost::live_igt_text() const {

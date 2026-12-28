@@ -16,7 +16,6 @@ enum class BossRushAction : uint8_t {
     StartRun,
     RetryBoss,
     RetryGauntlet,
-    ContinueUnranked,
     TogglePause,
     ToggleHud,
     AbortRun,

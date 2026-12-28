@@ -184,7 +184,7 @@ public:
 
     // Modal / in-run actions.
     bool advance_to_next_boss();
-    bool retry_current_boss(bool mark_unranked);
+    bool retry_current_boss();
     bool retry_gauntlet();
     void finish_summary_and_leave();
     void stop_run(const std::string& reason = "stopped");
@@ -199,6 +199,8 @@ public:
     RunPhase phase() const;
     remaster::boss_rush::BossRushConfig active_config() const;
     std::string current_boss_name() const;
+    int current_boss_index() const;
+    int total_bosses() const;
     std::string live_igt_text() const;
     // Formatted top-center bar string: "Boss Rush - <Boss Name> - <MM:SS.cc>"
     std::string top_bar_text() const;

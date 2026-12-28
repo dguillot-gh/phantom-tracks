@@ -34,7 +34,6 @@ enum class UiAction : uint8_t {
     StartedRun,
     NextBoss,
     RetryBoss,
-    ContinueUnranked,
     RetryGauntlet,
     ExitToSave,
 };

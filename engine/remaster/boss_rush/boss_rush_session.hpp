@@ -48,7 +48,7 @@ public:
     bool is_paused() const { return state_ == BossRushState::Paused; }
 
     // Death / retry lifecycle.
-    bool retry_current_boss(bool mark_unranked);
+    bool retry_current_boss();
     bool retry_gauntlet();
     void advance_after_clear();
     void abort();

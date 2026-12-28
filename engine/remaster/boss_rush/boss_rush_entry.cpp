@@ -55,16 +55,17 @@ bool BossRushCoordinator::dispatch(BossRushAction action, std::string& error_out
             return session_.start(manifest_, cfg, error_out);
         }
         case BossRushAction::RetryBoss:
-            if (session_.config().mode == BossRushMode::Practice) {
-                timer_.restart_current_segment();
+            if (session_.config().mode != BossRushMode::Practice) {
+                error_out = "retrying a single boss is only available in Practice mode";
+                return false;
             }
-            return session_.retry_current_boss(false);
+            last_run_new_pb_ = false;
+            timer_.reset(records_.find(active_category_key_));
+            return session_.retry_current_boss();
         case BossRushAction::RetryGauntlet:
             last_run_new_pb_ = false;
             timer_.reset(records_.find(active_category_key_));
             return session_.retry_gauntlet();
-        case BossRushAction::ContinueUnranked:
-            return session_.retry_current_boss(true);
         case BossRushAction::TogglePause:
             session_.set_paused(!session_.is_paused());
             return true;
