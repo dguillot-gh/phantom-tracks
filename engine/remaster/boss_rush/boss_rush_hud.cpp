@@ -29,22 +29,33 @@ HudRect compute_hud_rect(float viewport_w, float viewport_h, bool dual_screen, H
     const float safe_vw = std::max(1.0f, viewport_w);
     const float safe_vh = std::max(1.0f, viewport_h);
     const float scale = std::max(0.75f, ui_scale);
-    const float margin = std::min(12.0f * scale, std::min(safe_vw, safe_vh) * 0.05f);
-    const float max_w = std::max(1.0f, dual_screen ? safe_vw * 0.28f : safe_vw * 0.34f);
-    const float min_w = std::min(150.0f, max_w);
-    const float w = std::clamp(220.0f * scale, min_w, max_w);
+    const float margin = std::min(12.0f * scale, std::min(safe_vw, safe_vh) * 0.04f);
+    const float avail_w = std::max(1.0f, safe_vw - 2.0f * margin);
+    const float desired_w = 256.0f * scale;
+    const float cap_w = (safe_vw < safe_vh) ? avail_w * 0.62f
+                                            : (dual_screen ? safe_vw * 0.34f : safe_vw * 0.38f);
+    const float max_w = std::min(avail_w, std::max(std::min(desired_w, avail_w), cap_w));
+    const float w = std::min(desired_w, max_w);
+
     const float max_h = std::max(1.0f, safe_vh * 0.45f);
     const float min_h = std::min(96.0f, max_h);
     const float h = std::clamp((dual_screen ? 128.0f : 148.0f) * scale, min_h, max_h);
 
+    // TopRight sits below the top-center bar and the in-game top-right item button safe zone.
+    const float top_safe = (corner == HudCorner::TopRight)
+                               ? std::min(safe_vh - h - margin, std::max(margin, 74.0f * scale))
+                               : margin;
+
     float x = margin;
-    float y = margin;
+    float y = std::max(margin, top_safe);
     if (corner == HudCorner::TopRight || corner == HudCorner::BottomRight) {
         x = std::max(margin, safe_vw - w - margin);
     }
     if (corner == HudCorner::BottomLeft || corner == HudCorner::BottomRight) {
         y = std::max(margin, safe_vh - h - margin);
     }
+    if (x + w > safe_vw) x = std::max(0.0f, safe_vw - w);
+    if (y + h > safe_vh) y = std::max(0.0f, safe_vh - h);
     return {x, y, w, h};
 }
 
