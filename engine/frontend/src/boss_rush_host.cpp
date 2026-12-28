@@ -32,6 +32,33 @@ std::string sanitize_line(std::string s) {
     return s;
 }
 
+std::string format_hearts_qh(int quarter_hearts) {
+    const int whole = quarter_hearts / 4;
+    const int rem = quarter_hearts % 4;
+    char buf[32];
+    if (rem == 0) {
+        std::snprintf(buf, sizeof buf, "%d", whole);
+    } else if (rem == 2) {
+        std::snprintf(buf, sizeof buf, "%d.5", whole);
+    } else if (rem == 1) {
+        std::snprintf(buf, sizeof buf, "%d.25", whole);
+    } else {
+        std::snprintf(buf, sizeof buf, "%d.75", whole);
+    }
+    return buf;
+}
+
+std::string format_abs_seconds(int64_t delta_frames, double tick_hz = remaster::boss_rush::kNativeDsTickHz) {
+    const int64_t ms = remaster::boss_rush::BossRushTimer::signed_frames_to_ms(delta_frames, tick_hz);
+    const uint64_t abs_ms = static_cast<uint64_t>(ms < 0 ? -ms : ms);
+    const uint64_t centi = (abs_ms / 10) % 100;
+    const uint64_t secs = abs_ms / 1000;
+    char buf[32];
+    std::snprintf(buf, sizeof buf, "%llu.%02llu", static_cast<unsigned long long>(secs),
+                  static_cast<unsigned long long>(centi));
+    return buf;
+}
+
 }  // namespace
 
 std::string LastAttemptRecord::summary_line() const {
@@ -277,6 +304,19 @@ bool SaveSinkSandboxSession::is_warp_complete() const {
     return dev_adapter_.where().scene == target_scene_id_;
 }
 
+bool SaveSinkSandboxSession::has_warp_scene(const std::string& scene) const {
+    return dev_adapter_.find_warp(scene) >= 0;
+}
+
+std::string SaveSinkSandboxSession::pick_intermediate_scene(const std::string& target_scene) const {
+    const char* preferred = (target_scene == "boss_wind") ? "boss_flame" : "boss_wind";
+    if (dev_adapter_.find_warp(preferred) >= 0) return preferred;
+    for (const auto& w : dev_adapter_.warps()) {
+        if (w.name && target_scene != w.name) return w.name;
+    }
+    return {};
+}
+
 // ---- DevAdapterBossState --------------------------------------------------------------------------------------------
 
 DevAdapterBossState::DevAdapterBossState(remaster::boss_rush::BossGame game, dev::Adapter& dev_adapter)
@@ -380,7 +420,7 @@ void BossRushHost::record_last_attempt_locked(bool won, bool aborted, const std:
         entry.total_frames = rec.igt_frames;
         entry.damage_taken_qh = rec.damage_qh;
         for (const auto& sp : timer_.splits()) {
-            entry.boss_splits.push_back({sp.boss_id, sp.segment_frames});
+            entry.boss_splits.push_back({sp.boss_id, sp.segment_frames, sp.damage_taken_qh});
         }
         const auto hpath = remaster::boss_rush::AttemptHistoryStore::history_path(data_dir_, game_);
         remaster::boss_rush::AttemptHistoryStore hstore;
@@ -460,12 +500,20 @@ bool BossRushHost::start_run(const remaster::boss_rush::BossRushConfig& config, 
     ranked_ = (config.order == remaster::boss_rush::BossOrder::Canonical) &&
               (config.preset != remaster::boss_rush::DifficultyPreset::Custom);
     last_new_pb_ = false;
+    run_won_ = false;
     damage_taken_qh_ = 0;
+    current_boss_damage_qh_ = 0;
     last_player_qh_ = -1;
     carried_quarter_hearts_ = -1;
     attempt_recorded_ = false;
     fight_arrival_frames_ = 0;
     exit_req_sent_ = false;
+    boss_intro_seen_ = false;
+    left_arena_warning_ = false;
+    intermediate_warp_active_ = false;
+    wait_leave_arena_before_arrive_ = false;
+    current_boss_is_first_ = true;
+    last_boss_scene_.clear();
     last_error_.clear();
     last_result_.clear();
 
@@ -494,41 +542,53 @@ bool BossRushHost::start_boss(const std::string& boss_id, std::string& error_out
     return start_run(cfg, error_out);
 }
 
-bool BossRushHost::warp_to_current_boss_locked(bool is_first_boss) {
+remaster::boss_rush::BossLoadoutState BossRushHost::apply_boss_loadout_locked(
+    const remaster::boss_rush::BossManifestEntry& boss, bool is_first_boss) {
+    auto current_loadout = state_ref_.read_loadout();
+    if (!is_first_boss && active_cfg_.heal_between == remaster::boss_rush::HealPolicy::None &&
+        carried_quarter_hearts_ > 0) {
+        current_loadout.current_quarter_hearts = carried_quarter_hearts_;
+    }
+    const auto next_loadout =
+        remaster::boss_rush::BossLoadoutInjector::build_loadout(current_loadout, boss, active_cfg_, is_first_boss);
+    state_ref_.write_loadout(next_loadout);
+    return next_loadout;
+}
+
+bool BossRushHost::warp_to_current_boss_locked(bool is_first_boss, bool force_reload) {
     if (current_idx_ >= playlist_.size()) return false;
     const auto& boss = playlist_[current_idx_];
 
     victory_.reset();
     death_.reset();
     last_player_qh_ = -1;
-    room_entry_qh_ = -1;
+    current_boss_damage_qh_ = 0;
     fight_arrival_frames_ = 0;
-    room_wait_frames_ = 0;
-    intro_cutscene_seen_ = false;
-    left_room_before_start_ = false;
+    boss_intro_seen_ = false;
+    left_arena_warning_ = false;
+    intermediate_warp_active_ = false;
+    wait_leave_arena_before_arrive_ = false;
+    current_boss_is_first_ = is_first_boss;
     pending_victory_ = false;
 
-    {
-        auto current_loadout = state_ref_.read_loadout();
-        if (!is_first_boss && active_cfg_.heal_between == remaster::boss_rush::HealPolicy::None &&
-            carried_quarter_hearts_ > 0) {
-            current_loadout.current_quarter_hearts = carried_quarter_hearts_;
-        }
-        const auto next_loadout =
-            remaster::boss_rush::BossLoadoutInjector::build_loadout(current_loadout, boss, active_cfg_, is_first_boss);
-        state_ref_.write_loadout(next_loadout);
-        for (const auto& flag : boss.intro_cutscene_skip_flags) {
-            state_ref_.set_flag(flag, active_cfg_.skip_intro_cutscenes);
-        }
+    apply_boss_loadout_locked(boss, is_first_boss);
+    for (const auto& flag : boss.intro_cutscene_skip_flags) {
+        state_ref_.set_flag(flag, active_cfg_.skip_intro_cutscenes);
     }
     state_ref_.apply_arena_reset(boss.arena_reset_state);
     if (hooks_.clear_defeated_flag) {
         hooks_.clear_defeated_flag(boss.boss_id);
     }
-    // If the game has already moved Link to the next boss's stage (e.g. Bellum 1 -> 2 -> 3),
-    // do not issue or wait for another warp.
+
     const auto pre_tel = state_ref_.sample_telemetry(boss);
-    if (!is_first_boss && pre_tel.in_boss_arena && !pre_tel.is_loading_or_fading) {
+    const bool same_course_reload =
+        pre_tel.in_boss_arena &&
+        (force_reload || (!is_first_boss && last_boss_scene_ == boss.warp_request.scene));
+
+    // If the game has already moved Link to the next boss's different stage (e.g. Bellum 1 -> 2 -> 3),
+    // do not issue or wait for another warp.
+    if (!force_reload && !is_first_boss && pre_tel.in_boss_arena && !pre_tel.is_loading_or_fading &&
+        last_boss_scene_ != boss.warp_request.scene) {
         sandbox_.cancel_warp();
         if (hooks_.on_arena_arrive) hooks_.on_arena_arrive();
         last_player_qh_ = std::max(0, pre_tel.player_quarter_hearts);
@@ -536,6 +596,32 @@ bool BossRushHost::warp_to_current_boss_locked(bool is_first_boss) {
         phase_ = RunPhase::WarpingToBoss;
         emit_log_locked("already in arena for " + boss.name + " (" + boss.warp_request.scene + ")");
         return true;
+    }
+
+    // Going to the course Link is already in does not reload it in PH: bounce through another boss room
+    // first (boss_wind 42/0/0, or boss_flame 43/0/0 if target is boss_wind), and wait for the room to be left.
+    if (same_course_reload) {
+        wait_leave_arena_before_arrive_ = true;
+        const std::string mid_scene = sandbox_.pick_intermediate_scene(boss.warp_request.scene);
+        if (!mid_scene.empty()) {
+            remaster::boss_rush::WarpRequest mid_req;
+            mid_req.scene = mid_scene;
+            mid_req.room = 0;
+            mid_req.entrance = 0;
+            if (!sandbox_.warp_to(mid_req)) {
+                emit_log_locked("intermediate warp failed: " + sandbox_.last_error());
+                begin_leave_locked("WARP FAILED");
+                return false;
+            }
+            intermediate_warp_active_ = true;
+            phase_ = RunPhase::WarpingToBoss;
+            emit_log_locked("reloading " + boss.name + " via intermediate stop " + mid_scene);
+            return true;
+        }
+    }
+
+    if (force_reload && pre_tel.in_boss_arena) {
+        wait_leave_arena_before_arrive_ = true;
     }
     if (!sandbox_.warp_to(boss.warp_request)) {
         emit_log_locked("warp failed: " + sandbox_.last_error());
@@ -562,15 +648,20 @@ bool BossRushHost::advance_to_next_boss() {
 bool BossRushHost::retry_current_boss() {
     std::lock_guard<std::mutex> lock(mutex_);
     if (active_cfg_.mode != remaster::boss_rush::BossRushMode::Practice) return false;
-    if (phase_ != RunPhase::PlayerDeadModal && phase_ != RunPhase::ActiveFight) return false;
+    if (phase_ != RunPhase::PlayerDeadModal && phase_ != RunPhase::SummaryScreen &&
+        phase_ != RunPhase::ActiveFight) {
+        return false;
+    }
     damage_taken_qh_ = 0;
+    current_boss_damage_qh_ = 0;
     last_player_qh_ = -1;
     carried_quarter_hearts_ = -1;
     attempt_recorded_ = false;
     last_new_pb_ = false;
+    run_won_ = false;
     next_boss_card_ = NextBossCardView{};
     timer_.reset(coord_.records().find(category_key_));
-    return warp_to_current_boss_locked(true);
+    return warp_to_current_boss_locked(true, true);
 }
 
 bool BossRushHost::retry_gauntlet() {
@@ -578,15 +669,17 @@ bool BossRushHost::retry_gauntlet() {
     if (playlist_.empty()) return false;
     current_idx_ = 0;
     damage_taken_qh_ = 0;
+    current_boss_damage_qh_ = 0;
     last_player_qh_ = -1;
     last_new_pb_ = false;
+    run_won_ = false;
     ranked_ = (active_cfg_.order == remaster::boss_rush::BossOrder::Canonical) &&
               (active_cfg_.preset != remaster::boss_rush::DifficultyPreset::Custom);
     carried_quarter_hearts_ = -1;
     attempt_recorded_ = false;
     next_boss_card_ = NextBossCardView{};
     timer_.reset(coord_.records().find(category_key_));
-    return warp_to_current_boss_locked(true);
+    return warp_to_current_boss_locked(true, true);
 }
 
 void BossRushHost::finish_summary_and_leave() {
@@ -599,7 +692,7 @@ void BossRushHost::finish_summary_and_leave() {
 void BossRushHost::stop_run(const std::string& reason) {
     std::lock_guard<std::mutex> lock(mutex_);
     if (phase_ == RunPhase::Idle || phase_ == RunPhase::LeavingSandbox) return;
-    if (phase_ == RunPhase::ActiveFight || phase_ == RunPhase::WaitingFightStart ||
+    if (phase_ == RunPhase::ActiveFight ||
         phase_ == RunPhase::WarpingToBoss || phase_ == RunPhase::BossDefeatedWaitCutscene || phase_ == RunPhase::NextBossModal) {
         record_last_attempt_locked(false, true, {}, {}, "stopped");
     }
@@ -670,6 +763,7 @@ bool BossRushHost::try_enter_sandbox_locked() {
 
 void BossRushHost::complete_run_locked() {
     timer_.set_running(false);
+    run_won_ = true;
     auto& mutable_records = const_cast<remaster::boss_rush::BossRushRecordStore&>(coord_.records());
     last_new_pb_ = mutable_records.commit_run(category_key_, timer_.total_frames(), damage_taken_qh_,
                                               timer_.splits(), ranked_);
@@ -720,89 +814,53 @@ bool BossRushHost::tick_locked() {
         }
 
         case RunPhase::WarpingToBoss: {
+            timer_.set_running(false);
             if (current_idx_ >= playlist_.size()) {
                 begin_leave_locked("ERROR");
                 return false;
             }
             const auto& boss = playlist_[current_idx_];
             auto tel = state_ref_.sample_telemetry(boss);
-            if (tel.in_boss_arena && !tel.is_loading_or_fading) {
-                if (hooks_.on_arena_arrive) hooks_.on_arena_arrive();
-                last_player_qh_ = std::max(0, tel.player_quarter_hearts);
-                room_entry_qh_ = last_player_qh_;
-                fight_arrival_frames_ = 0;
-                room_wait_frames_ = 0;
-                intro_cutscene_seen_ = tel.is_cutscene_active;
-                left_room_before_start_ = false;
-                pending_victory_ = false;
-                timer_.set_running(false);
-                phase_ = RunPhase::WaitingFightStart;
-                emit_log_locked("entered arena for " + boss.name + ", waiting for fight start");
-            }
-            return true;
-        }
 
-        case RunPhase::WaitingFightStart: {
-            const auto& boss = playlist_[current_idx_];
-            auto tel = state_ref_.sample_telemetry(boss);
-            tel.is_paused = tel.is_paused || host_paused_;
-            if (tel.is_paused || tel.is_loading_or_fading) {
-                timer_.set_running(false);
-                return true;
-            }
-
-            // Before the fight starts, leaving the room prompts the player to go back.
-            if (!tel.in_boss_arena) {
-                left_room_before_start_ = true;
-                timer_.set_running(false);
-                return true;
-            }
-            left_room_before_start_ = false;
-
-            if (tel.is_cutscene_active) {
-                intro_cutscene_seen_ = true;
-                timer_.set_running(false);
-                return true;
-            }
-
-            const int cur_qh = std::max(0, tel.player_quarter_hearts);
-            bool start_now = false;
-            const char* start_rule = nullptr;
-            if (intro_cutscene_seen_) {
-                if (tel.player_can_move) {
-                    start_now = true;
-                    start_rule = "intro cutscene ended";
-                }
-            } else {
-                if (room_entry_qh_ >= 0 && cur_qh < room_entry_qh_) {
-                    damage_taken_qh_ += (room_entry_qh_ - cur_qh);
-                    last_player_qh_ = cur_qh;
-                    start_now = true;
-                    start_rule = "fallback first lost heart";
-                } else {
-                    room_wait_frames_++;
-                    if (room_wait_frames_ >= kFightStartFallbackFrames) {
-                        start_now = true;
-                        start_rule = "fallback 20s timeout";
+            // Intermediate bounce stop (same-course reload): ignore clock, damage, and arrival until
+            // Link's course has changed away from the target arena, then jump to the real target.
+            if (intermediate_warp_active_) {
+                if (!tel.in_boss_arena) {
+                    intermediate_warp_active_ = false;
+                    wait_leave_arena_before_arrive_ = false;
+                    if (!sandbox_.warp_to(boss.warp_request)) {
+                        emit_log_locked("warp after intermediate stop failed: " + sandbox_.last_error());
+                        begin_leave_locked("WARP FAILED");
+                        return false;
                     }
+                    emit_log_locked("intermediate stop reached, warping to " + boss.name + " (" +
+                                    boss.warp_request.scene + ")");
                 }
+                return true;
             }
 
-            if (start_now) {
-                last_player_qh_ = cur_qh;
-                phase_ = RunPhase::ActiveFight;
-                timer_.set_running(true);
-                emit_log_locked("fight started: " + boss.name + " (rule: " + start_rule + ")");
-                // Check immediate death if the triggering hit dropped hearts to 0.
-                if (cur_qh <= 0 || (tel.is_vehicle_battle && tel.vehicle_hp <= 0)) {
-                    timer_.set_running(false);
-                    record_last_attempt_locked(false, false, boss.boss_id, boss.name, "died");
-                    emit_log_locked("player died on " + boss.name);
-                    phase_ = RunPhase::PlayerDeadModal;
-                    return true;
+            // After a retry while still standing in the arena, do not accept arrival until the room was left.
+            if (wait_leave_arena_before_arrive_) {
+                if (!tel.in_boss_arena) {
+                    wait_leave_arena_before_arrive_ = false;
                 }
-            } else {
-                timer_.set_running(false);
+                return true;
+            }
+
+            if (tel.in_boss_arena && !tel.is_loading_or_fading) {
+                // Write the hearts again on arrival (Link may have been hit just before the jump).
+                apply_boss_loadout_locked(boss, current_boss_is_first_);
+                if (hooks_.on_arena_arrive) hooks_.on_arena_arrive();
+                const auto arrived_tel = state_ref_.sample_telemetry(boss);
+                last_player_qh_ = std::max(0, arrived_tel.player_quarter_hearts);
+                current_boss_damage_qh_ = 0;
+                fight_arrival_frames_ = 0;
+                boss_intro_seen_ = arrived_tel.is_cutscene_active;
+                left_arena_warning_ = false;
+                pending_victory_ = false;
+                last_boss_scene_ = boss.warp_request.scene;
+                phase_ = RunPhase::ActiveFight;
+                emit_log_locked("entered arena for " + boss.name + ", fight active");
             }
             return true;
         }
@@ -812,18 +870,19 @@ bool BossRushHost::tick_locked() {
             auto tel = state_ref_.sample_telemetry(boss);
             tel.is_paused = tel.is_paused || host_paused_;
 
-            // Check victory BEFORE any early return on cutscene/fade so a defeat flag rising
-            // during the boss's death scene is never lost and adds zero cutscene frames.
+            // Check victory BEFORE any early return on cutscene/fade/pause so a defeat flag rising
+            // during a cutscene (even at the start) is never lost and adds zero cutscene frames.
             if (victory_.update(boss, tel) || tel.death_flag_set || tel.boss_hp <= 0) {
                 pending_victory_ = true;
             }
             if (pending_victory_) {
                 pending_victory_ = false;
                 timer_.set_running(false);
+                left_arena_warning_ = false;
                 const int hearts_left_qh = std::max(0, tel.player_quarter_hearts);
                 carried_quarter_hearts_ = std::max(1, hearts_left_qh);
                 const uint64_t fight_frames = timer_.current_segment_frames();
-                timer_.split_boss(boss.boss_id);
+                const auto split_res = timer_.split_boss(boss.boss_id, current_boss_damage_qh_);
                 const uint64_t total_frames = timer_.total_frames();
                 emit_log_locked("cleared " + boss.name);
 
@@ -837,13 +896,41 @@ bool BossRushHost::tick_locked() {
                     next_boss_card_.fight_time_text = remaster::boss_rush::BossRushTimer::format_igt(fight_frames);
                     next_boss_card_.total_time_text = remaster::boss_rush::BossRushTimer::format_igt(total_frames);
                     next_boss_card_.hearts_left_qh = hearts_left_qh;
-                    char hbuf[32];
-                    if (hearts_left_qh % 4 == 0) {
-                        std::snprintf(hbuf, sizeof hbuf, "%d", hearts_left_qh / 4);
+                    next_boss_card_.hearts_left_text = format_hearts_qh(hearts_left_qh) + " hearts";
+
+                    const auto& pb = timer_.baseline_pb();
+                    if (pb && pb->has_pb) {
+                        auto seg_it = pb->best_segments.find(boss.boss_id);
+                        if (seg_it != pb->best_segments.end()) {
+                            const int64_t seg_delta =
+                                static_cast<int64_t>(fight_frames) - static_cast<int64_t>(seg_it->second);
+                            next_boss_card_.has_fight_delta = true;
+                            next_boss_card_.fight_is_ahead = seg_delta <= 0;
+                            next_boss_card_.this_fight_line =
+                                "This fight: " + next_boss_card_.fight_time_text + " (best " +
+                                remaster::boss_rush::BossRushTimer::format_igt(seg_it->second) + ", " +
+                                remaster::boss_rush::BossRushTimer::format_delta(seg_delta) + ")";
+                        } else {
+                            next_boss_card_.this_fight_line = "This fight: " + next_boss_card_.fight_time_text;
+                        }
+                        if (split_res.has_pb_delta) {
+                            next_boss_card_.has_run_delta = true;
+                            next_boss_card_.run_is_ahead = split_res.delta_vs_pb_frames <= 0;
+                            if (split_res.delta_vs_pb_frames < 0) {
+                                next_boss_card_.run_delta_line =
+                                    "Run: " + format_abs_seconds(split_res.delta_vs_pb_frames) +
+                                    " s ahead of your best";
+                            } else if (split_res.delta_vs_pb_frames > 0) {
+                                next_boss_card_.run_delta_line =
+                                    "Run: " + format_abs_seconds(split_res.delta_vs_pb_frames) +
+                                    " s behind your best";
+                            } else {
+                                next_boss_card_.run_delta_line = "Run: tied with your best";
+                            }
+                        }
                     } else {
-                        std::snprintf(hbuf, sizeof hbuf, "%.2g", double(hearts_left_qh) / 4.0);
+                        next_boss_card_.this_fight_line = "This fight: " + next_boss_card_.fight_time_text;
                     }
-                    next_boss_card_.hearts_left_text = std::string(hbuf) + " hearts";
                 }
 
                 if (tel.is_cutscene_active || tel.is_loading_or_fading) {
@@ -856,15 +943,23 @@ bool BossRushHost::tick_locked() {
                 return true;
             }
 
-            if (tel.is_paused || tel.is_loading_or_fading || tel.is_cutscene_active) {
+            if (tel.is_cutscene_active) {
+                boss_intro_seen_ = true;
                 timer_.set_running(false);
                 return true;
             }
 
-            // Track damage taken.
+            if (tel.is_paused || tel.is_loading_or_fading) {
+                timer_.set_running(false);
+                return true;
+            }
+
+            // Track damage taken (total and per-boss).
             const int cur_qh = std::max(0, tel.player_quarter_hearts);
             if (last_player_qh_ >= 0 && cur_qh < last_player_qh_) {
-                damage_taken_qh_ += (last_player_qh_ - cur_qh);
+                const int lost = last_player_qh_ - cur_qh;
+                damage_taken_qh_ += lost;
+                current_boss_damage_qh_ += lost;
             }
             last_player_qh_ = cur_qh;
 
@@ -874,20 +969,34 @@ bool BossRushHost::tick_locked() {
                               (tel.is_vehicle_battle && tel.vehicle_hp <= 0);
             if (dead) {
                 timer_.set_running(false);
+                run_won_ = false;
+                last_new_pb_ = false;
+                left_arena_warning_ = false;
                 record_last_attempt_locked(false, false, boss.boss_id, boss.name, "died");
                 emit_log_locked("player died on " + boss.name);
                 phase_ = RunPhase::PlayerDeadModal;
                 return true;
             }
 
-            // Leaving the boss room after the fight has started ends the run.
+            // Leaving the arena before a heart was lost and before the boss's intro was seen:
+            // clock runs on, show "Go back to <boss>", and coming back continues the same fight.
+            // After that point, leaving ends the run.
             if (!tel.in_boss_arena) {
+                if (current_boss_damage_qh_ == 0 && !boss_intro_seen_) {
+                    left_arena_warning_ = true;
+                    timer_.set_running(true);
+                    timer_.tick_active_frame(1);
+                    fight_arrival_frames_++;
+                    return true;
+                }
                 timer_.set_running(false);
+                left_arena_warning_ = false;
                 record_last_attempt_locked(false, true, {}, {}, "left");
                 emit_log_locked("left the fight on " + boss.name);
                 begin_leave_locked("LEFT THE FIGHT");
                 return phase_ != RunPhase::Idle;
             }
+            left_arena_warning_ = false;
 
             // Do NOT stop the clock merely because Link cannot move (being hit still costs time).
             timer_.set_running(true);
@@ -1010,15 +1119,12 @@ std::string BossRushHost::status_banner() const {
             return "Choose your save file to enter the arena";
         case RunPhase::WarpingToBoss:
             return current_idx_ < playlist_.size()
-                       ? ("Walk through any door or exit to reach " + playlist_[current_idx_].name)
+                       ? ("Get ready: " + playlist_[current_idx_].name)
                        : "Loading arena...";
-        case RunPhase::WaitingFightStart:
-            if (current_idx_ < playlist_.size()) {
-                return left_room_before_start_ ? ("Go back to " + playlist_[current_idx_].name)
-                                               : ("Walk up to " + playlist_[current_idx_].name);
-            }
-            return "";
         case RunPhase::ActiveFight:
+            if (left_arena_warning_ && current_idx_ < playlist_.size()) {
+                return "Go back to " + playlist_[current_idx_].name;
+            }
             return "";
         case RunPhase::BossDefeatedWaitCutscene:
             return current_idx_ < playlist_.size() ? (playlist_[current_idx_].name + " defeated") : "Boss defeated";
@@ -1029,6 +1135,11 @@ std::string BossRushHost::status_banner() const {
         default:
             return "";
     }
+}
+
+bool BossRushHost::show_ready_curtain() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return phase_ == RunPhase::WarpingToBoss;
 }
 
 int BossRushHost::damage_taken_quarter_hearts() const {
@@ -1061,6 +1172,7 @@ remaster::boss_rush::SplitHudViewModel BossRushHost::live_hud_view(size_t max_ro
     vm.ranked = ranked_;
     vm.paused = host_paused_;
 
+    const auto& pb = timer_.baseline_pb();
     const size_t start = (current_idx_ >= max_rows) ? (current_idx_ - max_rows + 1) : 0;
     for (size_t i = start; i < playlist_.size() && vm.rows.size() < max_rows; ++i) {
         remaster::boss_rush::SplitHudRow row;
@@ -1070,7 +1182,9 @@ remaster::boss_rush::SplitHudViewModel BossRushHost::live_hud_view(size_t max_ro
         row.is_cleared = (i < timer_.splits().size());
         if (row.is_cleared) {
             const auto& sp = timer_.splits()[i];
-            row.time_text = remaster::boss_rush::BossRushTimer::format_igt(sp.cumulative_frames);
+            row.time_text = remaster::boss_rush::BossRushTimer::format_igt(sp.segment_frames);
+            row.hearts_lost_qh = sp.damage_taken_qh;
+            row.hearts_lost_text = format_hearts_qh(sp.damage_taken_qh);
             row.has_delta = sp.has_pb_delta;
             if (sp.has_pb_delta) {
                 row.delta_text = remaster::boss_rush::BossRushTimer::format_delta(sp.delta_vs_pb_frames);
@@ -1079,8 +1193,27 @@ remaster::boss_rush::SplitHudViewModel BossRushHost::live_hud_view(size_t max_ro
             row.is_gold = sp.is_gold_split;
         } else if (row.is_current) {
             row.time_text = vm.segment_text;
-        } else {
-            row.time_text = "--:--.--";
+            if (pb && pb->has_pb) {
+                auto it = pb->pb_cumulative_splits.find(playlist_[i].boss_id);
+                if (it != pb->pb_cumulative_splits.end()) {
+                    const uint64_t pb_cum = it->second;
+                    uint64_t prev_cum = 0;
+                    if (i > 0) {
+                        auto pit = pb->pb_cumulative_splits.find(playlist_[i - 1].boss_id);
+                        if (pit != pb->pb_cumulative_splits.end()) prev_cum = pit->second;
+                    }
+                    const uint64_t pb_seg = (pb_cum >= prev_cum) ? (pb_cum - prev_cum) : pb_cum;
+                    if (timer_.total_frames() > pb_cum) {
+                        const int64_t live_delta =
+                            static_cast<int64_t>(timer_.total_frames()) - static_cast<int64_t>(pb_cum);
+                        row.has_delta = true;
+                        row.is_ahead = false;
+                        row.delta_text = remaster::boss_rush::BossRushTimer::format_delta(live_delta);
+                    } else {
+                        row.target_text = remaster::boss_rush::BossRushTimer::format_igt(pb_seg);
+                    }
+                }
+            }
         }
         vm.rows.push_back(std::move(row));
     }
@@ -1095,23 +1228,46 @@ NextBossCardView BossRushHost::next_boss_card() const {
 remaster::boss_rush::RunSummaryCard BossRushHost::summary_card() const {
     std::lock_guard<std::mutex> lock(mutex_);
     remaster::boss_rush::RunSummaryCard card;
-    card.title = (active_cfg_.mode == remaster::boss_rush::BossRushMode::Practice)
-                     ? "BOSS DEFEATED"
-                     : "GAUNTLET COMPLETE";
+    const bool won = run_won_ && (phase_ != RunPhase::PlayerDeadModal);
+    card.won = won;
     card.mode_label = remaster::boss_rush::boss_rush_mode_name(active_cfg_.mode);
     card.preset_label = remaster::boss_rush::difficulty_preset_name(active_cfg_.preset);
+    card.subtitle = card.preset_label + "  •  " + std::to_string(active_cfg_.starting_hearts) + " hearts  •  " +
+                    remaster::boss_rush::boss_order_name(active_cfg_.order);
+    if (won) {
+        if (active_cfg_.mode == remaster::boss_rush::BossRushMode::Practice && !playlist_.empty()) {
+            card.title = playlist_[0].name + " beaten";
+        } else {
+            card.title = "All " + std::to_string(playlist_.size()) + " bosses beaten";
+        }
+    } else {
+        const size_t idx = playlist_.empty() ? 0 : std::min(current_idx_, playlist_.size() - 1);
+        const std::string bname = playlist_.empty() ? "Boss" : playlist_[idx].name;
+        card.title = "Defeated by " + bname + ", boss " + std::to_string(idx + 1) + " of " +
+                     std::to_string(playlist_.size());
+    }
     card.total_igt_text = remaster::boss_rush::BossRushTimer::format_igt(timer_.total_frames());
-    char dmg[32];
-    std::snprintf(dmg, sizeof dmg, "%.2f", double(damage_taken_qh_) / 4.0);
-    card.damage_hearts_text = dmg;
-    card.is_new_pb = last_new_pb_;
+    card.damage_hearts_text = format_hearts_qh(damage_taken_qh_);
+    card.is_new_pb = won && last_new_pb_;
     card.ranked = ranked_;
-    for (size_t i = 0; i < timer_.splits().size() && i < playlist_.size(); ++i) {
-        const auto& sp = timer_.splits()[i];
+    card.retry_label = (active_cfg_.mode == remaster::boss_rush::BossRushMode::Practice) ? "Try again" : "Start over";
+    card.exit_label = "Exit to your save";
+
+    const auto& splits = timer_.splits();
+    if (!splits.empty() && splits.back().has_pb_delta) {
+        card.has_total_delta = true;
+        card.total_is_ahead = splits.back().delta_vs_pb_frames <= 0;
+        card.total_delta_text = remaster::boss_rush::BossRushTimer::format_delta(splits.back().delta_vs_pb_frames);
+    }
+
+    for (size_t i = 0; i < splits.size() && i < playlist_.size(); ++i) {
+        const auto& sp = splits[i];
         remaster::boss_rush::SplitHudRow row;
         row.boss_id = sp.boss_id;
         row.boss_name = playlist_[i].name;
         row.time_text = remaster::boss_rush::BossRushTimer::format_igt(sp.segment_frames);
+        row.hearts_lost_qh = sp.damage_taken_qh;
+        row.hearts_lost_text = format_hearts_qh(sp.damage_taken_qh);
         row.has_delta = sp.has_pb_delta;
         if (sp.has_pb_delta) {
             row.delta_text = remaster::boss_rush::BossRushTimer::format_delta(sp.delta_vs_pb_frames);
@@ -1120,6 +1276,17 @@ remaster::boss_rush::RunSummaryCard BossRushHost::summary_card() const {
         row.is_gold = sp.is_gold_split;
         row.is_cleared = true;
         card.splits.push_back(std::move(row));
+    }
+    if (!won && !playlist_.empty()) {
+        const size_t idx = std::min(current_idx_, playlist_.size() - 1);
+        remaster::boss_rush::SplitHudRow lost_row;
+        lost_row.boss_id = playlist_[idx].boss_id;
+        lost_row.boss_name = playlist_[idx].name;
+        lost_row.time_text = remaster::boss_rush::BossRushTimer::format_igt(timer_.current_segment_frames());
+        lost_row.hearts_lost_qh = current_boss_damage_qh_;
+        lost_row.hearts_lost_text = format_hearts_qh(current_boss_damage_qh_);
+        lost_row.is_lost = true;
+        card.splits.push_back(std::move(lost_row));
     }
     return card;
 }

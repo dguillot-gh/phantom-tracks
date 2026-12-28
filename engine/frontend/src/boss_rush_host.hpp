@@ -24,17 +24,16 @@ using SandboxRestartCallback = std::function<bool(bool enter_sandbox)>;
 
 enum class RunPhase : uint8_t {
     Idle,
-    EnteringSandbox,   // Copy player save -> request sandbox restart
-    WaitingSandboxOn,  // Wait for save_sink.sandboxed() && restart == 0
-    WaitingForFile,    // Player chooses file at title; wait for is_in_game()
-    WarpingToBoss,     // Loadout applied, defeat flag cleared, warp issued; wait for arena arrival
-    WaitingFightStart, // In boss arena; clock held until intro cutscene ends or fallback triggers
-    ActiveFight,              // Fight started; IGT ticks on active combat frames
+    EnteringSandbox,          // Copy player save -> request sandbox restart
+    WaitingSandboxOn,         // Wait for save_sink.sandboxed() && restart == 0
+    WaitingForFile,           // Player chooses file at title; wait for is_in_game()
+    WarpingToBoss,            // Loadout applied, defeat flag cleared, warp issued; wait for arena arrival
+    ActiveFight,              // In boss arena; clock ticks on active combat frames
     BossDefeatedWaitCutscene, // Boss defeated; clock stopped while death cutscene finishes
     NextBossModal,            // Paused on Next Boss card awaiting Next boss / End run
-    PlayerDeadModal,          // Paused on DeathModal awaiting Start over / Try again / Exit
-    SummaryScreen,     // Run complete; showing SummaryCard before leaving sandbox
-    LeavingSandbox,    // Restore player save & RA Hardcore
+    PlayerDeadModal,          // Paused on defeat results card awaiting Start over / Try again / Exit
+    SummaryScreen,            // Run complete; showing results card before leaving sandbox
+    LeavingSandbox,           // Restore player save & RA Hardcore
 };
 
 // Persisted record of the player's most recent Boss Rush attempt (per game).
@@ -67,6 +66,12 @@ struct NextBossCardView {
     int total_bosses = 0;
     std::string fight_time_text;
     std::string total_time_text;
+    std::string this_fight_line;
+    std::string run_delta_line;
+    bool has_fight_delta = false;
+    bool fight_is_ahead = false;
+    bool has_run_delta = false;
+    bool run_is_ahead = false;
     int hearts_left_qh = 0;
     std::string hearts_left_text;
 };
@@ -121,6 +126,8 @@ public:
     bool warp_to(const remaster::boss_rush::WarpRequest& request) override;
     void cancel_warp();
     bool is_warp_complete() const override;
+    bool has_warp_scene(const std::string& scene) const;
+    std::string pick_intermediate_scene(const std::string& target_scene) const;
 
     bool last_real_unchanged() const { return last_real_unchanged_; }
     const std::string& last_exit_detail() const { return last_exit_detail_; }
@@ -166,7 +173,6 @@ private:
 class BossRushHost {
 public:
     static constexpr int64_t kSandboxTimeoutMs = 20000;
-    static constexpr uint64_t kFightStartFallbackFrames = 1200;  // 20 seconds at 60 Hz
 
     BossRushHost(remaster::boss_rush::BossGame game, SaveSink& save_sink, dev::Adapter& dev_adapter,
                  std::filesystem::path data_dir, RaSuppressCallback on_ra_suppress = {},
@@ -206,6 +212,7 @@ public:
     // Formatted top-center bar string: "Boss Rush - <Boss Name> - <MM:SS.cc>"
     std::string top_bar_text() const;
     std::string status_banner() const;
+    bool show_ready_curtain() const;
     int damage_taken_quarter_hearts() const;
     LastAttemptRecord last_attempt() const;
     remaster::boss_rush::SplitHudViewModel live_hud_view(size_t max_rows = 4) const;
@@ -225,7 +232,9 @@ private:
     void finish_failed_locked(const std::string& reason);
     void begin_leave_locked(const std::string& result_label);
     bool try_enter_sandbox_locked();
-    bool warp_to_current_boss_locked(bool is_first_boss);
+    bool warp_to_current_boss_locked(bool is_first_boss, bool force_reload = false);
+    remaster::boss_rush::BossLoadoutState apply_boss_loadout_locked(const remaster::boss_rush::BossManifestEntry& boss,
+                                                                    bool is_first_boss);
     void complete_run_locked();
     bool tick_locked();
 
@@ -251,18 +260,22 @@ private:
     remaster::boss_rush::DeathDetector death_;
     bool ranked_ = true;
     bool last_new_pb_ = false;
+    bool run_won_ = false;
     int damage_taken_qh_ = 0;
+    int current_boss_damage_qh_ = 0;
     int last_player_qh_ = -1;
     int carried_quarter_hearts_ = -1;
     uint64_t fight_arrival_frames_ = 0;
     int64_t phase_start_ms_ = 0;
     bool exit_req_sent_ = false;
-    bool intro_cutscene_seen_ = false;
-    bool left_room_before_start_ = false;
+    bool boss_intro_seen_ = false;
+    bool left_arena_warning_ = false;
+    bool intermediate_warp_active_ = false;
+    bool wait_leave_arena_before_arrive_ = false;
+    bool current_boss_is_first_ = true;
+    std::string last_boss_scene_;
     bool pending_victory_ = false;
     bool attempt_recorded_ = false;
-    uint64_t room_wait_frames_ = 0;
-    int room_entry_qh_ = -1;
     NextBossCardView next_boss_card_{};
     std::string last_result_;
     std::string last_error_;
