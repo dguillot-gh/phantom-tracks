@@ -69,6 +69,7 @@
 #include "autosave.hpp"
 #include "dev_menu.hpp"
 #include "hold_back.hpp"
+#include "boss_rush_host.hpp"
 #include "save_sink.hpp"
 #include "dev_save.hpp"
 #include "dev_states.hpp"
@@ -1116,6 +1117,7 @@ struct Shared {
 #endif
     // Developer debug (menu.hpp): the overlay and its fixed lines (ROM, build), the speed, the pause and frame advance.
     std::atomic<bool> debug_overlay{false}, debug_hold{false}, debug_step{false};
+    std::atomic<ntr::boss_rush_host::BossRushHost*> boss_rush{nullptr};
     std::atomic<int> debug_speed{0};
     std::string debug_about;  // (set before the game thread starts)
     std::mutex note_mutex;
@@ -2452,6 +2454,9 @@ public:
         ntr::set_mic_shout(shout);  // (a shout comes first: the engine plays nothing else with it)
         // (developer: where Link is, for the debug overlay and the warp; dev_menu.hpp)
         ntr::game::dev_tools()->frame([this](uint32_t a) { return rt_->peek32(a); });
+        if (auto* br = s_.boss_rush.load(std::memory_order_relaxed); br && br->is_active()) {
+            br->tick_frame();
+        }
         // Faster sailing (the Sailing speed setting) and the rumble when Link is hurt (ph_assist.hpp; the
         // same addresses in both releases). Sailing: the ship's lever on the touch screen.
         {
@@ -4444,6 +4449,11 @@ private:
             // (Outline: the wide screen. With ph-title-flicker merged, both while it holds two-screen 3D, orange when held.)
             if (v.top_shown && extra > 0 && frame.wide_layer == 0) outline(v.top, 0xC000C0FFu);
             if (v.bottom_shown && extra > 0 && frame.wide_layer == 1) outline(v.bottom, 0xC000C0FFu);
+        }
+        if (auto* br = s_.boss_rush.load(std::memory_order_relaxed); br && br->is_active()) {
+            if (const auto br_lines = br->overlay_lines(); !br_lines.empty()) {
+                ntr::dev::draw_overlay(*gl_, br_lines, float(w), float(h), ui);
+            }
         }
         if (const std::string note = s_.current_note(); !note.empty()) {  // "Saved to slot 3"
             const float size = 12 * ui, tw = size * ntr::icons::cells(note);
@@ -6556,6 +6566,10 @@ int main(int argc, char** argv) {
     // Every write of the cartridge's save goes through this: the player's file, or the dev sandbox's (never both).
     ntr::SaveSink save_sink(save_path, data_dir / "dev" / "sandbox.sav", read_only_save,
                             [](const fs::path& file, const std::vector<uint8_t>& bytes) { return write_file_atomic(file, bytes); });
+    // Boss Rush host (OFF by default: zero per-frame work until started).
+    ntr::boss_rush_host::BossRushHost boss_rush(ntr::remaster::boss_rush::BossGame::PhantomHourglass, save_sink,
+                                                *ntr::game::dev_tools(), data_dir);
+    shared.boss_rush.store(&boss_rush, std::memory_order_release);
     auto flush_save = [&] {
         std::vector<uint8_t> data;
         bool backup = false;
@@ -8805,6 +8819,8 @@ int main(int argc, char** argv) {
     if (renderer) SDL_DestroyRenderer(renderer);
 #endif
     SDL_DestroyWindow(window);
+    shared.boss_rush.store(nullptr, std::memory_order_release);
+    boss_rush.abort();
     SDL_Quit();
     return rc;
 }

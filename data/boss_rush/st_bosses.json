@@ -10,7 +10,7 @@
       "game": "st",
       "order": 1,
       "warp_request": {
-        "scene": "boss_stagnox",
+        "scene": "b_forest",
         "room": 0,
         "entrance": 0,
         "sandbox_snapshot": "st_boss_01_stagnox.state"
@@ -39,7 +39,7 @@
       "game": "st",
       "order": 2,
       "warp_request": {
-        "scene": "boss_fraaz",
+        "scene": "b_snow",
         "room": 0,
         "entrance": 0,
         "sandbox_snapshot": "st_boss_02_fraaz.state"
@@ -68,7 +68,7 @@
       "game": "st",
       "order": 3,
       "warp_request": {
-        "scene": "boss_phytops",
+        "scene": "b_water",
         "room": 0,
         "entrance": 0,
         "sandbox_snapshot": "st_boss_03_phytops.state"
@@ -97,7 +97,7 @@
       "game": "st",
       "order": 4,
       "warp_request": {
-        "scene": "boss_cragma",
+        "scene": "b_flame",
         "room": 0,
         "entrance": 0,
         "sandbox_snapshot": "st_boss_04_cragma.state"
@@ -126,7 +126,7 @@
       "game": "st",
       "order": 5,
       "warp_request": {
-        "scene": "boss_skeldritch",
+        "scene": "b_sand",
         "room": 0,
         "entrance": 0,
         "sandbox_snapshot": "st_boss_05_skeldritch.state"
@@ -155,7 +155,7 @@
       "game": "st",
       "order": 6,
       "warp_request": {
-        "scene": "boss_demon_train",
+        "scene": "t_eviltrain",
         "room": 0,
         "entrance": 0,
         "sandbox_snapshot": "st_boss_06_demon_train.state"
@@ -184,7 +184,7 @@
       "game": "st",
       "order": 7,
       "warp_request": {
-        "scene": "boss_malladus_final",
+        "scene": "b_last2",
         "room": 0,
         "entrance": 0,
         "sandbox_snapshot": "st_boss_07_malladus_final.state"

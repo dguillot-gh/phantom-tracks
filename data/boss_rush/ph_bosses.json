@@ -10,7 +10,7 @@
       "game": "ph",
       "order": 1,
       "warp_request": {
-        "scene": "boss_blaaz",
+        "scene": "boss_flame",
         "room": 0,
         "entrance": 0,
         "sandbox_snapshot": "ph_boss_01_blaaz.state"
@@ -39,7 +39,7 @@
       "game": "ph",
       "order": 2,
       "warp_request": {
-        "scene": "boss_cyclok",
+        "scene": "boss_wind",
         "room": 0,
         "entrance": 0,
         "sandbox_snapshot": "ph_boss_02_cyclok.state"
@@ -68,7 +68,7 @@
       "game": "ph",
       "order": 3,
       "warp_request": {
-        "scene": "boss_crayk",
+        "scene": "boss_pluck",
         "room": 0,
         "entrance": 0,
         "sandbox_snapshot": "ph_boss_03_crayk.state"
@@ -97,7 +97,7 @@
       "game": "ph",
       "order": 4,
       "warp_request": {
-        "scene": "boss_cubus_sisters",
+        "scene": "boss_ghost",
         "room": 0,
         "entrance": 0,
         "sandbox_snapshot": "ph_boss_04_cubus_sisters.state"
@@ -126,7 +126,7 @@
       "game": "ph",
       "order": 5,
       "warp_request": {
-        "scene": "boss_dongorongo",
+        "scene": "boss_power",
         "room": 0,
         "entrance": 0,
         "sandbox_snapshot": "ph_boss_05_dongorongo.state"
@@ -155,7 +155,7 @@
       "game": "ph",
       "order": 6,
       "warp_request": {
-        "scene": "boss_gleeok",
+        "scene": "boss_water",
         "room": 0,
         "entrance": 0,
         "sandbox_snapshot": "ph_boss_06_gleeok.state"
@@ -184,7 +184,7 @@
       "game": "ph",
       "order": 7,
       "warp_request": {
-        "scene": "boss_eox",
+        "scene": "boss_wisdom",
         "room": 0,
         "entrance": 0,
         "sandbox_snapshot": "ph_boss_07_eox.state"
@@ -213,7 +213,7 @@
       "game": "ph",
       "order": 8,
       "warp_request": {
-        "scene": "boss_bellum_p1",
+        "scene": "boss_last1",
         "room": 0,
         "entrance": 0,
         "sandbox_snapshot": "ph_boss_08_bellum_p1.state"
@@ -242,7 +242,7 @@
       "game": "ph",
       "order": 9,
       "warp_request": {
-        "scene": "boss_bellum_ship",
+        "scene": "boss_last2",
         "room": 0,
         "entrance": 0,
         "sandbox_snapshot": "ph_boss_09_bellum_ship.state"
@@ -271,7 +271,7 @@
       "game": "ph",
       "order": 10,
       "warp_request": {
-        "scene": "boss_bellumbeck",
+        "scene": "boss_last3",
         "room": 0,
         "entrance": 0,
         "sandbox_snapshot": "ph_boss_10_bellumbeck.state"
