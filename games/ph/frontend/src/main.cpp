@@ -1224,6 +1224,9 @@ public:
         ph::hd_text_reset();
         menu_sel_.reset(), menu_yield_.reset();
         goron_.reset(), goron_game_ = {}, goron_out_ = {};
+        if (auto* ad = s_.boss_rush_adapter.load(std::memory_order_acquire)) {
+            ad->reset_in_game_tracker();
+        }
         s_.achievements.on_state_loaded();
     }
 
@@ -6643,7 +6646,7 @@ int main(int argc, char** argv) {
         };
         br_hooks.restart_state = [&] { return shared.restart.load(); };
         br_hooks.sandbox_req_state = [&] { return shared.sandbox_req.load(); };
-        br_hooks.is_in_game = [&] { return ph_boss_state.is_in_game(); };
+        br_hooks.is_in_game = [&] { return ph_boss_state.is_in_game_for_course(ph::warp::current_course()); };
         br_hooks.clear_defeated_flag = [&] { return ph_boss_state.clear_blaaz_defeated_flag(); };
         br_hooks.notify = [&](const std::string& msg, int ms) { shared.say(msg, ms); };
         boss_rush.set_hooks(std::move(br_hooks));

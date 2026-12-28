@@ -117,7 +117,10 @@ void test_ph_adapter_loadout_and_defeat_detection() {
     CHECK(t1.boss_hp == 0 && t1.death_flag_set);
 
     // Clear Blaaz defeated flag (simulates entering boss on a finished save or second run).
-    CHECK(adapter.is_in_game());
+    for (int i = 0; i < ph::boss_rush::kMinStableInGameFrames - 1; ++i) {
+        CHECK(!adapter.is_in_game_for_course(ph::boss_rush::kStageBlaaz));
+    }
+    CHECK(adapter.is_in_game_for_course(ph::boss_rush::kStageBlaaz));
     CHECK(adapter.clear_blaaz_defeated_flag());
     CHECK((ram.peek32(kAdv) & (0x20u << 24)) == 0u);
     auto t2 = adapter.sample_telemetry(blaaz);
@@ -150,9 +153,57 @@ void test_ph_adapter_loadout_and_defeat_detection() {
 
 }  // namespace
 
+void test_in_game_rejects_title_and_unstable_course() {
+    constexpr uint32_t kMm = 0x02100000u;
+    constexpr uint32_t kCourse = 0x02100100u;
+    constexpr uint32_t kPm = 0x02103000u;
+
+    FakeRam ram;
+    // Title screen as observed in the real game: mode 2 + valid PlayerManager + demo_title (53).
+    ram.poke32(ph::boss_rush::kGameModeId, 2u);
+    ram.poke32(ph::boss_rush::kPtrPlayerManager, kPm);
+    ram.poke32(ph::boss_rush::kPtrMapManager, kMm);
+    ram.poke32(kMm, kCourse);
+    ram.poke32(kCourse, 53u);
+
+    ph::boss_rush::PhBossStateAdapter adapter;
+    adapter.set_region_supported(true);
+    adapter.set_memory_callbacks(
+        [&](uint32_t a) { return ram.peek32(a); },
+        [&](uint32_t a, uint32_t v) { return ram.poke32(a, v); });
+
+    // Demo courses 52..55 (op, title, end, chase), -1, and 71 must never be in_game.
+    for (int c : {52, 53, 54, 55, -1, 71}) {
+        ram.poke32(kCourse, uint32_t(c));
+        for (int i = 0; i < 80; ++i) {
+            CHECK(!adapter.is_in_game_for_course(c));
+        }
+    }
+
+    // Wrong game mode or invalid player pointer must never be in_game.
+    ram.poke32(ph::boss_rush::kGameModeId, 1u);
+    for (int i = 0; i < 80; ++i) CHECK(!adapter.is_in_game_for_course(11));
+    ram.poke32(ph::boss_rush::kGameModeId, 2u);
+    ram.poke32(ph::boss_rush::kPtrPlayerManager, 0u);
+    for (int i = 0; i < 80; ++i) CHECK(!adapter.is_in_game_for_course(11));
+    ram.poke32(ph::boss_rush::kPtrPlayerManager, kPm);
+
+    // Unstable course (switches mid-load) resets the 60-frame counter.
+    for (int i = 0; i < 50; ++i) CHECK(!adapter.is_in_game_for_course(11));
+    for (int i = 0; i < 59; ++i) CHECK(!adapter.is_in_game_for_course(43));
+    CHECK(adapter.is_in_game_for_course(43));
+
+    // Reset clears stability.
+    adapter.reset_in_game_tracker();
+    CHECK(!adapter.is_in_game_for_course(43));
+
+    std::printf("[PASS] test_in_game_rejects_title_and_unstable_course\n");
+}
+
 int main() {
     test_real_ph_warp_table();
     test_ph_adapter_loadout_and_defeat_detection();
+    test_in_game_rejects_title_and_unstable_course();
     std::printf("All PH Boss Rush tests passed!\n");
     return 0;
 }

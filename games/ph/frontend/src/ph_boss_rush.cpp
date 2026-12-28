@@ -25,11 +25,17 @@ int stage_for_boss_id(const std::string& boss_id) {
 
 }  // namespace
 
+void PhBossStateAdapter::reset_in_game_tracker() {
+    stable_course_ = -1;
+    stable_course_frames_ = 0;
+}
+
 void PhBossStateAdapter::reset_trackers() {
     prev_stage_ = -1;
     have_prev_ = false;
     std::memset(prev_adv_, 0, sizeof(prev_adv_));
     std::memset(prev_item_flags_, 0, sizeof(prev_item_flags_));
+    reset_in_game_tracker();
 }
 
 uint8_t PhBossStateAdapter::read8(uint32_t addr) const {
@@ -75,9 +81,24 @@ bool PhBossStateAdapter::write_adv_bit(uint32_t adv_ptr, uint32_t byte_idx, uint
     return poke32_(aligned, next);
 }
 
-bool PhBossStateAdapter::is_in_game() const {
-    if (!can_access_ram()) return false;
-    return peek32_(kGameModeId) == 2u && in_main_ram(peek32_(kPtrPlayerManager));
+bool PhBossStateAdapter::is_in_game_for_course(int current_course) {
+    if (!can_access_ram() || peek32_(kGameModeId) != 2u || !in_main_ram(peek32_(kPtrPlayerManager))) {
+        reset_in_game_tracker();
+        return false;
+    }
+    if (current_course < 0 || current_course > 70 || (current_course >= 52 && current_course <= 55)) {
+        reset_in_game_tracker();
+        return false;
+    }
+    if (current_course == stable_course_) {
+        if (stable_course_frames_ < kMinStableInGameFrames) {
+            ++stable_course_frames_;
+        }
+    } else {
+        stable_course_ = current_course;
+        stable_course_frames_ = 1;
+    }
+    return stable_course_frames_ >= kMinStableInGameFrames;
 }
 
 bool PhBossStateAdapter::clear_blaaz_defeated_flag() {

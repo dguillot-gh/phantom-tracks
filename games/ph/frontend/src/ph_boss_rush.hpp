@@ -44,6 +44,7 @@ constexpr int kStageBellum3    = 51;
 constexpr int kStageCredits    = 54;
 
 constexpr uint32_t kMaxHourglassFrames = 1500u * 60u;
+constexpr int kMinStableInGameFrames = 60;
 
 class PhBossStateAdapter final : public ntr::remaster::boss_rush::IGameStateAdapter {
 public:
@@ -60,9 +61,12 @@ public:
 
     void set_host_paused(bool paused) { host_paused_ = paused; }
     void reset_trackers();
+    void reset_in_game_tracker();
 
-    // True when in Adventure gameplay (kGameModeId == 2) with a valid PlayerManager pointer.
-    bool is_in_game() const;
+    // True when in Adventure gameplay (kGameModeId == 2), valid PlayerManager pointer,
+    // course in [0, 70] excluding demo courses [52, 55], and same course for 60 frames in a row.
+    bool is_in_game_for_course(int current_course);
+    bool is_in_game() { return is_in_game_for_course(read_stage()); }
     // Clears Blaaz's defeated flag (AdventureFlags byte 3, bit 0x20) and resets defeat trackers.
     bool clear_blaaz_defeated_flag();
 
@@ -97,6 +101,8 @@ private:
     mutable bool have_prev_ = false;
     mutable uint8_t prev_adv_[52]{};
     mutable uint32_t prev_item_flags_[4]{};
+    int stable_course_ = -1;
+    int stable_course_frames_ = 0;
 };
 
 }  // namespace ph::boss_rush
