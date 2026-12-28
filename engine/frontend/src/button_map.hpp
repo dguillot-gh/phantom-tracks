@@ -11,6 +11,7 @@
 namespace ntr {
 
 constexpr int kDsButtons = 12;
+constexpr int kMaxItemKeys = 7;  // Phantom Hourglass has 7 items, Spirit Tracks has 6
 
 // Pseudo-scancodes for bindable mouse buttons (above SDL_SCANCODE_COUNT = 512).
 // Left (1) and right (3) mouse buttons are never bindable.
@@ -100,6 +101,7 @@ struct ButtonMap {
     int lid_key = 6;                     // DS lid close key (SDL_SCANCODE_C by default)
     int cursor_key = 0;                  // shows or hides the mouse cursor (none by default)
     int zelda_key = 21;                  // Spirit Tracks: the Phantom Zelda key (SDL_SCANCODE_R by default; st_zelda.hpp)
+    std::array<int, kMaxItemKeys> item_key{};  // per-item equip keys on foot (0: none; no potions)
 
     bool operator==(const ButtonMap&) const = default;
 };
@@ -149,5 +151,8 @@ const char* optional_pad_id(int slot);
 int optional_slot(const std::string& id);  // (-1: not one of them)
 void parse_optional_pad(int slot, const std::string& s, ButtonMap& m);
 void parse_cursor_key(const std::string& s, ButtonMap& m);
+std::string item_keys_string(const ButtonMap& m);
+void parse_item_keys(const std::string& s, ButtonMap& m);
+bool has_item_key(const ButtonMap& m, int scancode);
 
 }  // namespace ntr

@@ -206,12 +206,13 @@ enum MenuRowId {
     kRowSailingCalls,
     kRowMouseCursor, kRowKeyCursor,
     kRowWheelCycle,
+    kRowKeyItem0, kRowKeyItemLast = kRowKeyItem0 + kMaxItemKeys - 1,
     kMenuRowCount
 };
 
 // A gamepad binding row's capture number (menu_detail.hpp's capture_of): the DS button, or kCapturePort on for the
 // screen swap and the blow (button_map.hpp's PadSlot; the numbers between are keys of the keyboard page).
-constexpr int kCapturePort = kDsButtons + 4;
+constexpr int kCapturePort = kDsButtons + 4 + kMaxItemKeys;
 constexpr int pad_capture(int slot) { return slot < kDsButtons ? slot : slot - kDsButtons + kCapturePort; }
 
 struct MenuRow {

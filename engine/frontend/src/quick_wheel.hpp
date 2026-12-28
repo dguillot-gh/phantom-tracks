@@ -83,6 +83,9 @@ public:
     // if there is no other.
     static int quick_cycle(const std::vector<QuickWheelSlot>& slots, int current_item_id, int dir);
 
+    // Direct item key: returns requested_item_id if owned (non-potion) and not already in hand, else -1.
+    static int item_key_equip(const std::vector<QuickWheelSlot>& slots, int current_item_id, int requested_item_id);
+
 private:
     QuickWheelOut take(const std::vector<QuickWheelSlot>& slots);
 

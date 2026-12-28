@@ -312,6 +312,21 @@ void test_wheel_cycle() {
     CHECK(wc.step(-0.5f, false, 1, false, false) == 0);  // cleared by menu
 }
 
+void test_item_key_equip() {
+    const auto slots = sample();  // Bow(5), Boomerang(2, equipped), Bombs(4), Potion(1, is_potion)
+    // Item owned and not in hand -> returns it
+    CHECK(QuickWheel::item_key_equip(slots, 2, 5) == 5);
+    CHECK(QuickWheel::item_key_equip(slots, 2, 4) == 4);
+    // Item already in hand -> -1
+    CHECK(QuickWheel::item_key_equip(slots, 2, 2) == -1);
+    // Item not owned -> -1
+    CHECK(QuickWheel::item_key_equip(slots, 2, 6) == -1);
+    // Potion id -> -1
+    CHECK(QuickWheel::item_key_equip(slots, 2, 1) == -1);
+    // Negative id -> -1
+    CHECK(QuickWheel::item_key_equip(slots, 2, -1) == -1);
+}
+
 }  // namespace
 
 int main() {
@@ -324,6 +339,7 @@ int main() {
     test_nothing_owned();
     test_quick_cycle();
     test_wheel_cycle();
+    test_item_key_equip();
     test_input();
     test_hold_items_button();
     test_layout();

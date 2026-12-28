@@ -287,6 +287,35 @@ static void test_mouse_buttons() {
     CHECK(!ms.is_down(kKeyMouseMiddle));
 }
 
+static void test_item_keys() {
+    ButtonMap m = default_button_map();
+    for (int i = 0; i < kMaxItemKeys; i++) CHECK(m.item_key[size_t(i)] == 0);
+    // Bind item 0 to keyboard key F (9) and item 1 to Middle mouse (512)
+    CHECK(bind_extra_key(m.item_key[0], m, 9));
+    CHECK(bind_extra_key(m.item_key[1], m, kKeyMouseMiddle));
+    CHECK(has_item_key(m, 9) && has_item_key(m, kKeyMouseMiddle) && !has_item_key(m, 10));
+    // Swapping with another item key
+    CHECK(bind_extra_key(m.item_key[2], m, 9));
+    CHECK(m.item_key[2] == 9 && m.item_key[0] == 0);
+    // Swapping with a DS button (A = 27)
+    CHECK(bind_extra_key(m.item_key[0], m, 27));
+    CHECK(m.item_key[0] == 27 && m.key[kDsA] == 0);
+    // Swapping back from DS button to item key
+    CHECK(bind_key(m, kDsA, 27));
+    CHECK(m.key[kDsA] == 27 && m.item_key[0] == 0);
+    // Round-trip through settings string; unknown numbers ignored
+    ButtonMap back = default_button_map();
+    parse_item_keys(item_keys_string(m), back);
+    CHECK(back.item_key == m.item_key);
+    parse_item_keys("999,515,27,512,513,514,9", back);
+    CHECK(back.item_key[0] == 0 && back.item_key[1] == 0 && back.item_key[2] == 0);  // 27 used by DS A
+    CHECK(back.item_key[3] == kKeyMouseMiddle && back.item_key[4] == kKeyMouseX1 && back.item_key[5] == kKeyMouseX2);
+    CHECK(back.item_key[6] == 9);
+    // Reset clears item keys
+    apply_default_keys(m);
+    for (int i = 0; i < kMaxItemKeys; i++) CHECK(m.item_key[size_t(i)] == 0);
+}
+
 int main() {
     test_defaults();
     test_xbox();
@@ -295,6 +324,7 @@ int main() {
     test_settings_file();
     test_keyboard_presets_and_extra_keys();
     test_mouse_buttons();
+    test_item_keys();
     if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);
     else std::printf("button map: all checks passed\n");
     return failures ? 1 : 0;

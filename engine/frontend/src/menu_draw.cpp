@@ -623,6 +623,7 @@ void Menu::draw(GlPresenter& gl, const MenuState& s, float win_w, float win_h, f
                          : capture == kCapturePort + 6 ? tr("Shout", "Gritar")
                          : capture == kDsButtons + 1 ? tr("the lid", "la tapa")
                          : capture == kDsButtons + 2 ? "Phantom Zelda"
+                         : capture >= kDsButtons + 4 && capture < kCapturePort ? tr("this item", "este objeto")
                                                      : tr("the DS's ", "el botón ") + std::string(kDsButtonNames[capture]) + tr("", " de la DS")) +
                         (capture == kDsButtons + 3 || capture >= kCapturePort + 2
                              ? tr(". What had it loses it. Its own again: none. Esc cancels.",

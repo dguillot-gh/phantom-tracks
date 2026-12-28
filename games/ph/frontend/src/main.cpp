@@ -503,6 +503,7 @@ Settings load_settings(const fs::path& p) {
     bool has_frame_rate = false, has_legacy_interp = false;
     bool legacy_interp = false;
     std::string cursor_key;
+    std::string item_keys;
     std::array<std::string, ntr::kPadSlots> optional_pads;  // (cursor_pad, save_pad... by their PadSlot)
     while (std::getline(f, line)) {
         // (a file copied from another system may end its lines CRLF, and a hand edit may pad the key or the
@@ -541,6 +542,7 @@ Settings load_settings(const fs::path& p) {
         else if (k == "mouse") s.mouse = v == "lock" ? 2 : v == "drag" ? 1 : 0;  // ("screen": the old default, free now)
         else if (k == "mouse_cursor") s.mouse_cursor = v == "1";
         else if (k == "cursor_key") cursor_key = v;
+        else if (k == "item_keys") item_keys = v;
         else if (const int slot = ntr::optional_slot(k); slot >= 0) optional_pads[size_t(slot)] = v;
         else if (k == "language") {
             const int parsed = parse_language(v);
@@ -624,6 +626,7 @@ Settings load_settings(const fs::path& p) {
         }
     }
     ntr::parse_cursor_key(cursor_key, s.buttons);  // (after the maps)
+    ntr::parse_item_keys(item_keys, s.buttons);
     for (int slot = ntr::kSlotCursor; slot < ntr::kPadSlots; slot++) ntr::parse_optional_pad(slot, optional_pads[size_t(slot)], s.buttons);
     if (!has_tex_filter && has_legacy_textures) {
         s.tex_filter = legacy_textures == 1 ? 1 : legacy_textures == 2 ? 1 : legacy_textures == 3 ? 2 : 0;
@@ -663,6 +666,7 @@ void save_settings(const fs::path& p, const Settings& s) {
     for (int slot = ntr::kSlotCursor; slot < ntr::kPadSlots; slot++)
         f << ntr::optional_pad_id(slot) << "=" << ntr::pad_id(ntr::slot_pad(s.buttons, slot)) << "\n";
     f << "cursor_key=" << s.buttons.cursor_key << "\n";
+    f << "item_keys=" << ntr::item_keys_string(s.buttons) << "\n";
     f << "hd_text=" << (s.hd_text ? 1 : 0) << "\n";
     f << "frame_rate=" << s.frame_rate << "\n";
     f << "vsync=" << (s.vsync ? 1 : 0) << "\n";
@@ -968,6 +972,7 @@ struct Shared {
     std::atomic<bool> lock_on{false};     // LT locks on (Settings::lock_on, and LT is no DS button of the player's)
     std::atomic<bool> quick_cycle{true};  // D-pad quick-cycle (quick_wheel.hpp)
     std::atomic<int> wheel_cycle_step{0};  // Mouse wheel item step (-1 / +1; drained every frame, no queue)
+    std::atomic<int> item_equip_slot{-1};  // Direct item key slot (0..kItemSlots-1; drained every frame)
     // Widescreen as drawn: the extra pixels each side of the wide screen (0: none), and its layer (0 top, 1 bottom).
     std::atomic<int> wide_extra{0}, wide_layer{1};
     // The Single screen layout: the scene the frame shown was laid out as (ntr::SingleScene), for input.
@@ -2435,8 +2440,10 @@ public:
                           !ph::padhooks::holding_lever() && rt_->peek32(ph::adventure::kGameModeId) == 2;
             const uint32_t sides = s_.quick_cycle.load() ? dpad_down & (ntr::KeyLeft | ntr::KeyRight) : 0u;
             const int wheel_step = s_.wheel_cycle_step.exchange(0);
+            const int item_slot = s_.item_equip_slot.exchange(-1);
             if (wheel_free_ && ((dpad_down & ntr::KeyDown) || key_down)) wheel_open = true;
             else if (wheel_free_ && sides) quick_cycle((sides & ntr::KeyRight) ? 1 : -1);
+            else if (wheel_free_ && item_slot >= 0) equip_item_slot(item_slot);
             else if (wheel_free_ && wheel_step != 0) quick_cycle(wheel_step);
         }
         // The Save question (save_flow.hpp), then the game's own Save, answered and closed for the player (BarErrand).
@@ -2660,6 +2667,17 @@ public:
         if (!inv.valid) return;
         wheel_slots(inv);
         wheel_equip(inv, ntr::QuickWheel::quick_cycle(quick_wheel_slots_, inv.equipped, dir));
+    }
+
+    // Direct item key: puts that item in hand if owned and not already equipped.
+    void equip_item_slot(int slot) {
+        namespace adv = ph::adventure;
+        if (slot < 0 || slot >= int(adv::kItemSlots.size())) return;
+        const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
+        const adv::Inventory inv = adv::read(peek);
+        if (!inv.valid) return;
+        wheel_slots(inv);
+        wheel_equip(inv, ntr::QuickWheel::item_key_equip(quick_wheel_slots_, inv.equipped, adv::kItemSlots[size_t(slot)]));
     }
 
     // The quick wheel, open (quick_wheel.hpp): as the adventure menu, the game waits here, between frames, its last
@@ -7256,6 +7274,11 @@ int main(int argc, char** argv) {
                             }
                             if (play.lid_key > 0 && mcode == play.lid_key) ntr::pulse_lid_close();
                             if (play.blow_key > 0 && mcode == play.blow_key) shared.blow_pressed = true;
+                            for (int i = 0; i < ntr::kMaxItemKeys; i++)
+                                if (play.item_key[size_t(i)] == mcode) {
+                                    shared.item_equip_slot.store(i);
+                                    break;
+                                }
                             break;
                         }
                     }
@@ -7411,6 +7434,12 @@ int main(int argc, char** argv) {
                         ntr::pulse_lid_close();
                     const bool is_blow_key = play.blow_key > 0 && int(k) == play.blow_key;
                     if (is_blow_key && !menu_open) shared.blow_pressed = true;
+                    if (!menu_open && !alt_enter)
+                        for (int i = 0; i < ntr::kMaxItemKeys; i++)
+                            if (play.item_key[size_t(i)] == int(k)) {
+                                shared.item_equip_slot.store(i);
+                                break;
+                            }
                     bool layout_video = false;
                     if (k == SDL_SCANCODE_F11 || alt_enter) {
                         set_fullscreen(!settings.fullscreen);
@@ -7581,13 +7610,16 @@ int main(int argc, char** argv) {
             const ntr::ButtonMap& m = play;
             // (F: the quick wheel, the same way)
             shared.wheel_key = !menu_open && keys[SDL_SCANCODE_F] && key_bit(m, SDL_SCANCODE_F) == 0 && m.blow_key != SDL_SCANCODE_F &&
-                               m.lid_key != SDL_SCANCODE_F && m.zelda_key != SDL_SCANCODE_F && m.cursor_key != SDL_SCANCODE_F;
+                               m.lid_key != SDL_SCANCODE_F && m.zelda_key != SDL_SCANCODE_F && m.cursor_key != SDL_SCANCODE_F &&
+                               !ntr::has_item_key(m, SDL_SCANCODE_F);
             shared.adventure_key = !menu_open && keys[SDL_SCANCODE_V] && key_bit(m, SDL_SCANCODE_V) == 0 && m.blow_key != SDL_SCANCODE_V &&
                                    m.lid_key != SDL_SCANCODE_V && m.zelda_key != SDL_SCANCODE_V && m.cursor_key != SDL_SCANCODE_V &&
+                                   !ntr::has_item_key(m, SDL_SCANCODE_V) &&
                                    !(on_boat && ntr::vehicle_key_bits(settings.boat_binds, ntr::VehicleSet::Boat, SDL_SCANCODE_V));
             // (R: the Phantom Sphere, Auto hourglass; as in Spirit Tracks, where R and LT are Phantom Zelda's)
             shared.sphere_key = !menu_open && keys[SDL_SCANCODE_R] && key_bit(m, SDL_SCANCODE_R) == 0 && m.blow_key != SDL_SCANCODE_R &&
-                                m.lid_key != SDL_SCANCODE_R && m.cursor_key != SDL_SCANCODE_R;
+                                m.lid_key != SDL_SCANCODE_R && m.cursor_key != SDL_SCANCODE_R &&
+                                !ntr::has_item_key(m, SDL_SCANCODE_R);
             shared.sphere_lt = pad_button_bit(m, ntr::kPadLeftTrigger) == 0;
         }
         // The directions held on a controller's own D-pad and nowhere else: they do not walk Link (a controller with no

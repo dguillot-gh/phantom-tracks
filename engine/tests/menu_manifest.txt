@@ -91,6 +91,13 @@ ph CONTROLS keys bind.key.right capture DS Right
 ph CONTROLS keys bind.blow capture Blow (microphone)
 ph CONTROLS keys bind.lid capture Close the lid
 ph CONTROLS keys bind.cursor capture Show / hide mouse cursor
+ph CONTROLS keys bind.item.0 capture Bow
+ph CONTROLS keys bind.item.1 capture Boomerang
+ph CONTROLS keys bind.item.2 capture Bombs
+ph CONTROLS keys bind.item.3 capture Bombchus
+ph CONTROLS keys bind.item.4 capture Grappling Hook
+ph CONTROLS keys bind.item.5 capture Hammer
+ph CONTROLS keys bind.item.6 capture Shovel
 ph CONTROLS keys bind.key_reset action Reset keyboard keys
 ph ACCESSIBILITY main puzzle.auto_solve toggle Auto Puzzle Solve
 ph ACCESSIBILITY main ship.fishing_assist toggle Fishing assist

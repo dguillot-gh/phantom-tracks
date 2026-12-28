@@ -1360,6 +1360,52 @@ void spanish_ui() {
     CHECK(build_rows(s, MenuTab::Game, MenuPage::Main, -1)[0].label == "Resume");
 }
 
+void item_key_rows() {
+    // PH: 7 item rows, no potions, nothing set at first.
+    {
+        MenuState s;
+        s.game = MenuGame::PhantomHourglass;
+        const auto rows = build_rows(s, MenuTab::Controls, MenuPage::KeyboardKeys, -1);
+        int count = 0;
+        for (const MenuRow& r : rows) {
+            if (r.id >= kRowKeyItem0 && r.id <= kRowKeyItemLast) {
+                count++;
+                CHECK(r.label.find("Potion") == std::string::npos);
+                CHECK(r.value == "None");
+            }
+        }
+        CHECK(count == 7);
+    }
+    // ST USA: 6 item rows, no potions, no Spirit Flute.
+    {
+        MenuState s;
+        s.game = MenuGame::SpiritTracks;
+        s.europe = false;
+        const auto rows = build_rows(s, MenuTab::Controls, MenuPage::KeyboardKeys, -1);
+        int count = 0;
+        for (const MenuRow& r : rows) {
+            if (r.id >= kRowKeyItem0 && r.id <= kRowKeyItemLast) {
+                count++;
+                CHECK(r.label.find("Potion") == std::string::npos);
+                CHECK(r.label.find("Flute") == std::string::npos);
+                CHECK(r.value == "None");
+            }
+        }
+        CHECK(count == 6);
+    }
+    // ST Europe: item rows hidden, just like the quick wheel.
+    {
+        MenuState s;
+        s.game = MenuGame::SpiritTracks;
+        s.europe = true;
+        const auto rows = build_rows(s, MenuTab::Controls, MenuPage::KeyboardKeys, -1);
+        int count = 0;
+        for (const MenuRow& r : rows)
+            if (r.id >= kRowKeyItem0 && r.id <= kRowKeyItemLast) count++;
+        CHECK(count == 0);
+    }
+}
+
 int main(int argc, char** argv) {
     load_font();
     if (argc == 3 && std::strcmp(argv[1], "--write") == 0) {
@@ -1377,6 +1423,7 @@ int main(int argc, char** argv) {
     old_rows_kept();
     choices();
     carried_rows();
+    item_key_rows();
     input();
     repeat();
     mouse();

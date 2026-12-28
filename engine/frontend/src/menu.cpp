@@ -712,6 +712,8 @@ MenuResult Menu::bind_input(int pad, int scancode, MenuState& s) {
         if (pad >= 0 || !bind_extra_key(s.buttons.zelda_key, s.buttons, scancode)) return MenuResult::None;
     } else if (capture == kDsButtons + 3) {
         if (pad >= 0 || !bind_extra_key(s.buttons.cursor_key, s.buttons, scancode)) return MenuResult::None;
+    } else if (capture >= kDsButtons + 4 && capture < kCapturePort) {
+        if (pad >= 0 || !bind_extra_key(s.buttons.item_key[size_t(capture - (kDsButtons + 4))], s.buttons, scancode)) return MenuResult::None;
     } else if (capture >= kCapturePort && slot_optional(capture - kCapturePort + kDsButtons) && ds_of_pad(s.buttons, pad) == kDsB &&
                slot_pad(s.buttons, capture - kCapturePort + kDsButtons) == kPadNone) {  // (B, which it cannot be: back)
         capture = -1;

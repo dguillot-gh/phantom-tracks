@@ -116,6 +116,15 @@ int QuickWheel::quick_cycle(const std::vector<QuickWheelSlot>& slots, int curren
     return items[size_t((cur + (dir > 0 ? 1 : n - 1)) % n)];
 }
 
+int QuickWheel::item_key_equip(const std::vector<QuickWheelSlot>& slots, int current_item_id, int requested_item_id) {
+    if (requested_item_id < 0 || requested_item_id == current_item_id) return -1;
+    for (const QuickWheelSlot& s : slots) {
+        if (s.is_potion) continue;
+        if (s.id == requested_item_id) return requested_item_id;
+    }
+    return -1;
+}
+
 QuickWheel::In QuickWheelInput::step(const Raw& raw, const QuickWheelLayout& layout, int count) {
     QuickWheel::In in;
     const uint32_t now = raw.held | raw.dpad, down = raw.pressed | (now & ~last_);

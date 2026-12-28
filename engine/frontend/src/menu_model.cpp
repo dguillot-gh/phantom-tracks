@@ -991,6 +991,34 @@ void key_page_rows(const MenuState& s, std::vector<MenuRow>& out, int capture) {
                     "tecla; la misma otra vez: ninguna.");
         out.push_back(std::move(m));
     }
+    if (s.game == MenuGame::PhantomHourglass || !s.europe) {
+        static const char* const kPhItemLabels[] = {"Bow", "Boomerang", "Bombs", "Bombchus",
+                                                    "Grappling Hook", "Hammer", "Shovel"};
+        static const char* const kStItemLabels[] = {"Whirlwind", "Boomerang", "Whip", "Bow", "Bombs", "Sand Wand"};
+        static const char* const kItemKeys[kMaxItemKeys] = {"bind.item.0", "bind.item.1", "bind.item.2", "bind.item.3",
+                                                            "bind.item.4", "bind.item.5", "bind.item.6"};
+        const bool is_ph = s.game == MenuGame::PhantomHourglass;
+        const int count = is_ph ? 7 : 6;
+        const char* const* labels = is_ph ? kPhItemLabels : kStItemLabels;
+        for (int i = 0; i < count; i++) {
+            MenuRow it;
+            it.kind = RowKind::Capture;
+            it.id = kRowKeyItem0 + i;
+            it.key = kItemKeys[i];
+            it.label = labels[i];
+            it.badge = "PC";
+            const int sc = s.buttons.item_key[size_t(i)];
+            it.value = capture == kDsButtons + 4 + i ? tr("Press a key...", "Pulsa una tecla...")
+                       : sc ? menu_key_name(sc) : tr("None", "Ninguna");
+            it.verb = tr("Change", "Cambiar");
+            it.choices = {tr("Change", "Cambiar")};
+            it.enabled = {true};
+            it.help = tr("On foot, puts this item straight into Link's hand if he has it. A key or mouse button already in use swaps places.",
+                         "A pie, pone este objeto directamente en la mano de Link si lo tiene. Si la tecla o botón ya está en uso, intercambia su lugar.");
+            if (i == 0) it.section = tr("ITEMS", "OBJETOS");
+            out.push_back(std::move(it));
+        }
+    }
     MenuRow r = action(kRowKeyReset, "bind.key_reset", tr("Reset keyboard keys", "Restablecer teclas del teclado"),
                        tr("Reset", "Restablecer"),
                        tr("Puts every key back as it was at first. Gamepad buttons are kept.",

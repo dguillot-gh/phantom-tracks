@@ -149,6 +149,7 @@ void apply_default_keys(ButtonMap& m) {
     m.lid_key = kKeyC;
     m.zelda_key = kKeyR;
     m.cursor_key = 0;
+    m.item_key.fill(0);
 }
 
 void apply_wasd_keys(ButtonMap& m) {
@@ -158,6 +159,7 @@ void apply_wasd_keys(ButtonMap& m) {
     m.lid_key = kKeyC;
     m.zelda_key = kKeyR;
     m.cursor_key = 0;
+    m.item_key.fill(0);
 }
 
 bool bind_pad(ButtonMap& m, int slot, int pad) {
@@ -189,6 +191,8 @@ bool bind_key(ButtonMap& m, int ds, int scancode) {
         if (m.lid_key == scancode) m.lid_key = prev;
         if (m.zelda_key == scancode) m.zelda_key = prev;
         if (m.cursor_key == scancode) m.cursor_key = prev;
+        for (int& ik : m.item_key)
+            if (ik == scancode) ik = prev;
         if (m.select_key2 == scancode) m.select_key2 = 0;
     }
     m.key[size_t(ds)] = scancode;
@@ -207,6 +211,8 @@ bool bind_extra_key(int& slot, ButtonMap& m, int scancode) {
         if (&slot != &m.lid_key && m.lid_key == scancode) m.lid_key = prev;
         if (&slot != &m.zelda_key && m.zelda_key == scancode) m.zelda_key = prev;
         if (&slot != &m.cursor_key && m.cursor_key == scancode) m.cursor_key = prev;
+        for (int& ik : m.item_key)
+            if (&slot != &ik && ik == scancode) ik = prev;
         if (m.select_key2 == scancode) m.select_key2 = 0;
     }
     slot = scancode;
@@ -311,6 +317,35 @@ void parse_optional_pad(int slot, const std::string& s, ButtonMap& m) {
 void parse_cursor_key(const std::string& s, ButtonMap& m) {
     const int sc = std::atoi(s.c_str());
     m.cursor_key = is_valid_key_code(sc) && !key_bits(m, sc) ? sc : 0;
+}
+
+std::string item_keys_string(const ButtonMap& m) {
+    std::string s;
+    for (int i = 0; i < kMaxItemKeys; i++) s += std::string(i ? "," : "") + std::to_string(m.item_key[size_t(i)]);
+    return s;
+}
+
+void parse_item_keys(const std::string& s, ButtonMap& m) {
+    m.item_key.fill(0);
+    std::istringstream in(s);
+    std::string item;
+    for (int i = 0; i < kMaxItemKeys && std::getline(in, item, ','); i++) {
+        char* end = nullptr;
+        const long v = std::strtol(item.c_str(), &end, 10);
+        if (end != item.c_str() && is_valid_key_code(int(v))) {
+            const int code = int(v);
+            if (!key_bits(m, code) && m.blow_key != code && m.lid_key != code && m.zelda_key != code &&
+                m.cursor_key != code && !has_item_key(m, code))
+                m.item_key[size_t(i)] = code;
+        }
+    }
+}
+
+bool has_item_key(const ButtonMap& m, int scancode) {
+    if (!is_valid_key_code(scancode)) return false;
+    for (const int ik : m.item_key)
+        if (ik == scancode) return true;
+    return false;
 }
 
 }  // namespace ntr
