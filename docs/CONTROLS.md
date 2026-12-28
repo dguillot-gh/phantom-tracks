@@ -70,6 +70,7 @@ Fixed gamepad inputs (the triggers can also be DS buttons, see Remapping):
 | R | Phantom Zelda (Spirit Tracks); Link and Gongoron (Phantom Hourglass) |
 | V | The Adventure menu, open and close |
 | F | The quick wheel, on foot |
+| Mouse wheel (optional) | Step through owned items on foot (Controls > Mouse wheel picks items: Off, On, Reversed) |
 
 A WASD preset is offered in the launcher: W/A/S/D move, K is A, J is B, I is X, U is Y, Q is L,
 E is R, Enter is Start and Backspace is Select. It does not change the separate ship and train
@@ -235,7 +236,9 @@ game waits while it is open. In Spirit Tracks the Spirit Flute is on it too: tak
 Or hold D-pad Down (or F), choose, and let go to take it. Hold and let go with nothing chosen and nothing happens. A
 short tap on the Items or Menu button does what it always did.
 
-D-pad Left and Right step through the items without the wheel (the "D-pad quick-cycle" setting). The left stick and the
+D-pad Left and Right step through the items without the wheel (the "D-pad quick-cycle" setting). On PC,
+"Mouse wheel picks items" (Off at first; On or Reversed) lets the mouse wheel step through them the same way on foot,
+without affecting open menus or minimap resizing. The left stick and the
 arrow keys walk and never open it. With another keyboard layout, A and B are the keys you gave them; if you gave F
 another job, F does that and does not open the wheel.
 
@@ -560,7 +563,11 @@ mouse, without the suite letter shortcuts.
 ## Remapping
 
 - **On foot:** the 12 DS buttons, on the gamepad and the keyboard, plus the blow, lid and
-  Zelda keys. In game under Controls, or in the suite launcher's Controller mapping. Guide stays
+  Zelda keys. On PC, the middle mouse button and both side buttons (Middle mouse, Mouse 4, Mouse 5) can be bound
+  wherever a keyboard key is accepted, including the train, ship and salvage actions (in game and in the suite
+  launcher); left and right clicks remain reserved. On the PC Keyboard keys page, each game's field items (no potions;
+  USA release only in Spirit Tracks) also have a binding row (none at first) to put that item straight in Link's hand
+  on foot. In game under Controls, or in the suite launcher's Controller mapping. Guide stays
   reserved, and moving the sticks is not DS-bindable. LT and RT can be DS buttons on a PC, not on a phone;
   one that is no longer uses or cancels an item, and stays the lever on the ship and the train.
 - **Swap screens and Blow:** L3 and R3 at first, on the same pages, PC and phone. Any button but Guide, LT and RT;
