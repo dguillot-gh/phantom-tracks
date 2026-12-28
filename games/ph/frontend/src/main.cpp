@@ -1210,6 +1210,13 @@ public:
             ad->set_memory_callbacks(
                 [rt](uint32_t a) { return rt ? rt->peek32(a) : 0u; },
                 [rt](uint32_t a, uint32_t v) { return rt ? rt->poke32(a, v) : false; });
+            ad->set_activity_callbacks(
+                [this] { return in_cutscene(); },
+                [rt] {
+                    if (!rt) return true;
+                    const uint32_t pc = rt->peek32(0x027E0FB8u);
+                    return pc >= 0x02000000u && pc < 0x02400000u && (rt->peek32(pc + 0x7Cu) & 0xFFu) != 0;
+                });
         }
     }
     void set_clock(int start, int chosen) { clock_live_ = start != ntr::Runtime::kClockLeft, clock_chosen_ = chosen; }

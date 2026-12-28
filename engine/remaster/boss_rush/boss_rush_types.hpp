@@ -148,6 +148,7 @@ struct BossFrameTelemetry {
     bool is_vehicle_battle = false;
     bool is_loading_or_fading = false;
     bool is_cutscene_active = false;
+    bool player_can_move = true;
     bool is_paused = false;
 };
 

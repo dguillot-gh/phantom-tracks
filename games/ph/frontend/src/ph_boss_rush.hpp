@@ -94,6 +94,11 @@ public:
         poke32_ = std::move(poke32);
     }
 
+    void set_activity_callbacks(std::function<bool()> in_cutscene, std::function<bool()> can_move) {
+        in_cutscene_cb_ = std::move(in_cutscene);
+        can_move_cb_ = std::move(can_move);
+    }
+
     void set_host_paused(bool paused) { host_paused_ = paused; }
     void reset_trackers();
     void reset_in_game_tracker();
@@ -137,6 +142,8 @@ private:
     bool host_paused_ = false;
     Peek32 peek32_;
     Poke32 poke32_;
+    std::function<bool()> in_cutscene_cb_;
+    std::function<bool()> can_move_cb_;
     mutable ntr::remaster::boss_rush::BossLoadoutState mirror_;
     mutable int prev_stage_ = -1;
     mutable bool have_prev_ = false;

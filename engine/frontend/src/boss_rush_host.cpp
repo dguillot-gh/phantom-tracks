@@ -455,7 +455,12 @@ bool BossRushHost::warp_to_current_boss_locked(bool is_first_boss) {
     victory_.reset();
     death_.reset();
     last_player_qh_ = -1;
+    room_entry_qh_ = -1;
     fight_arrival_frames_ = 0;
+    room_wait_frames_ = 0;
+    intro_cutscene_seen_ = false;
+    left_room_before_start_ = false;
+    pending_victory_ = false;
 
     {
         auto current_loadout = state_ref_.read_loadout();
@@ -531,7 +536,8 @@ void BossRushHost::finish_summary_and_leave() {
 void BossRushHost::stop_run(const std::string& reason) {
     std::lock_guard<std::mutex> lock(mutex_);
     if (phase_ == RunPhase::Idle || phase_ == RunPhase::LeavingSandbox) return;
-    if (phase_ == RunPhase::ActiveFight || phase_ == RunPhase::WarpingToBoss || phase_ == RunPhase::BossClearedHold) {
+    if (phase_ == RunPhase::ActiveFight || phase_ == RunPhase::WaitingFightStart ||
+        phase_ == RunPhase::WarpingToBoss || phase_ == RunPhase::BossClearedHold) {
         record_last_attempt_locked(false, true, {}, {});
     }
     emit_log_locked("stopped (" + reason + ")");
@@ -660,10 +666,80 @@ bool BossRushHost::tick_locked() {
             if (tel.in_boss_arena && !tel.is_loading_or_fading) {
                 if (hooks_.on_arena_arrive) hooks_.on_arena_arrive();
                 last_player_qh_ = std::max(0, tel.player_quarter_hearts);
+                room_entry_qh_ = last_player_qh_;
                 fight_arrival_frames_ = 0;
-                timer_.set_running(true);
+                room_wait_frames_ = 0;
+                intro_cutscene_seen_ = tel.is_cutscene_active;
+                left_room_before_start_ = false;
+                pending_victory_ = false;
+                timer_.set_running(false);
+                phase_ = RunPhase::WaitingFightStart;
+                emit_log_locked("entered arena for " + boss.name + ", waiting for fight start");
+            }
+            return true;
+        }
+
+        case RunPhase::WaitingFightStart: {
+            const auto& boss = playlist_[current_idx_];
+            auto tel = state_ref_.sample_telemetry(boss);
+            tel.is_paused = tel.is_paused || host_paused_;
+            if (tel.is_paused || tel.is_loading_or_fading) {
+                timer_.set_running(false);
+                return true;
+            }
+
+            // Before the fight starts, leaving the room prompts the player to go back.
+            if (!tel.in_boss_arena) {
+                left_room_before_start_ = true;
+                timer_.set_running(false);
+                return true;
+            }
+            left_room_before_start_ = false;
+
+            if (tel.is_cutscene_active) {
+                intro_cutscene_seen_ = true;
+                timer_.set_running(false);
+                return true;
+            }
+
+            const int cur_qh = std::max(0, tel.player_quarter_hearts);
+            bool start_now = false;
+            const char* start_rule = nullptr;
+            if (intro_cutscene_seen_) {
+                if (tel.player_can_move) {
+                    start_now = true;
+                    start_rule = "intro cutscene ended";
+                }
+            } else {
+                if (room_entry_qh_ >= 0 && cur_qh < room_entry_qh_) {
+                    damage_taken_qh_ += (room_entry_qh_ - cur_qh);
+                    last_player_qh_ = cur_qh;
+                    start_now = true;
+                    start_rule = "fallback first lost heart";
+                } else {
+                    room_wait_frames_++;
+                    if (room_wait_frames_ >= kFightStartFallbackFrames) {
+                        start_now = true;
+                        start_rule = "fallback 20s timeout";
+                    }
+                }
+            }
+
+            if (start_now) {
+                last_player_qh_ = cur_qh;
                 phase_ = RunPhase::ActiveFight;
-                emit_log_locked("fight started: " + boss.name);
+                timer_.set_running(true);
+                emit_log_locked("fight started: " + boss.name + " (rule: " + start_rule + ")");
+                // Check immediate death if the triggering hit dropped hearts to 0.
+                if (cur_qh <= 0 || (tel.is_vehicle_battle && tel.vehicle_hp <= 0)) {
+                    timer_.set_running(false);
+                    record_last_attempt_locked(false, false, boss.boss_id, boss.name);
+                    emit_log_locked("player died on " + boss.name);
+                    phase_ = RunPhase::PlayerDeadModal;
+                    return true;
+                }
+            } else {
+                timer_.set_running(false);
             }
             return true;
         }
@@ -672,31 +748,14 @@ bool BossRushHost::tick_locked() {
             const auto& boss = playlist_[current_idx_];
             auto tel = state_ref_.sample_telemetry(boss);
             tel.is_paused = tel.is_paused || host_paused_;
-            if (tel.is_paused || tel.is_loading_or_fading || tel.is_cutscene_active) {
-                timer_.set_running(false);
-                return true;
-            }
 
-            // Track damage taken.
-            const int cur_qh = std::max(0, tel.player_quarter_hearts);
-            if (last_player_qh_ >= 0 && cur_qh < last_player_qh_) {
-                damage_taken_qh_ += (last_player_qh_ - cur_qh);
-            }
-            last_player_qh_ = cur_qh;
-
-            // Death detection (both on-foot Link HP AND vehicle HP for Ghost Ship / Demon Train).
-            const bool dead = death_.update(tel) || tel.player_quarter_hearts <= 0 ||
-                              (tel.is_vehicle_battle && tel.vehicle_hp <= 0);
-            if (dead) {
-                timer_.set_running(false);
-                record_last_attempt_locked(false, false, boss.boss_id, boss.name);
-                emit_log_locked("player died on " + boss.name);
-                phase_ = RunPhase::PlayerDeadModal;
-                return true;
-            }
-
-            // Victory detection (checked BEFORE leaving-room check, since a win can change the room).
+            // Check victory BEFORE any early return on cutscene/fade so a defeat flag rising
+            // during the boss's death scene is never lost and adds zero cutscene frames.
             if (victory_.update(boss, tel) || tel.death_flag_set || tel.boss_hp <= 0) {
+                pending_victory_ = true;
+            }
+            if (pending_victory_) {
+                pending_victory_ = false;
                 timer_.set_running(false);
                 carried_quarter_hearts_ = std::max(1, tel.player_quarter_hearts);
                 timer_.split_boss(boss.boss_id);
@@ -710,6 +769,30 @@ bool BossRushHost::tick_locked() {
                 return true;
             }
 
+            if (tel.is_paused || tel.is_loading_or_fading || tel.is_cutscene_active) {
+                timer_.set_running(false);
+                return true;
+            }
+
+            // Track damage taken.
+            const int cur_qh = std::max(0, tel.player_quarter_hearts);
+            if (last_player_qh_ >= 0 && cur_qh < last_player_qh_) {
+                damage_taken_qh_ += (last_player_qh_ - cur_qh);
+            }
+            last_player_qh_ = cur_qh;
+
+            // Death detection (both on-foot Link HP AND vehicle HP for Ghost Ship / Demon Train).
+            // Reaching 0 hearts always counts as dying, even if a potion/fairy would revive Link.
+            const bool dead = death_.update(tel) || tel.player_quarter_hearts <= 0 ||
+                              (tel.is_vehicle_battle && tel.vehicle_hp <= 0);
+            if (dead) {
+                timer_.set_running(false);
+                record_last_attempt_locked(false, false, boss.boss_id, boss.name);
+                emit_log_locked("player died on " + boss.name);
+                phase_ = RunPhase::PlayerDeadModal;
+                return true;
+            }
+
             // Leaving the boss room after the fight has started ends the run.
             if (!tel.in_boss_arena) {
                 timer_.set_running(false);
@@ -719,6 +802,7 @@ bool BossRushHost::tick_locked() {
                 return phase_ != RunPhase::Idle;
             }
 
+            // Do NOT stop the clock merely because Link cannot move (being hit still costs time).
             timer_.set_running(true);
             timer_.tick_active_frame(1);
             fight_arrival_frames_++;
@@ -819,10 +903,13 @@ std::string BossRushHost::status_banner() const {
             return current_idx_ < playlist_.size()
                        ? ("Walk through any door or exit to reach " + playlist_[current_idx_].name)
                        : "Loading arena...";
-        case RunPhase::ActiveFight:
-            if (fight_arrival_frames_ < 5u * 60u && current_idx_ < playlist_.size()) {
-                return "Walk up to " + playlist_[current_idx_].name;
+        case RunPhase::WaitingFightStart:
+            if (current_idx_ < playlist_.size()) {
+                return left_room_before_start_ ? ("Go back to " + playlist_[current_idx_].name)
+                                               : ("Walk up to " + playlist_[current_idx_].name);
             }
+            return "";
+        case RunPhase::ActiveFight:
             return "";
         case RunPhase::BossClearedHold:
             return (current_idx_ + 1 < playlist_.size())

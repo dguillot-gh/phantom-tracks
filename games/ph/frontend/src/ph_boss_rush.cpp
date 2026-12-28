@@ -293,6 +293,8 @@ ntr::remaster::boss_rush::BossFrameTelemetry PhBossStateAdapter::sample_telemetr
     const ntr::remaster::boss_rush::BossManifestEntry& boss) const {
     ntr::remaster::boss_rush::BossFrameTelemetry tel;
     tel.is_paused = host_paused_;
+    tel.is_cutscene_active = in_cutscene_cb_ ? in_cutscene_cb_() : false;
+    tel.player_can_move = can_move_cb_ ? can_move_cb_() : true;
     tel.player_quarter_hearts = mirror_.current_quarter_hearts;
     tel.vehicle_hp = mirror_.ship_hp;
     tel.is_vehicle_battle = (boss.arena_reset_state.vehicle_mode != "foot");

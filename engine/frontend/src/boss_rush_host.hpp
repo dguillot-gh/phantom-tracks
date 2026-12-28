@@ -28,7 +28,8 @@ enum class RunPhase : uint8_t {
     WaitingSandboxOn,  // Wait for save_sink.sandboxed() && restart == 0
     WaitingForFile,    // Player chooses file at title; wait for is_in_game()
     WarpingToBoss,     // Loadout applied, defeat flag cleared, warp issued; wait for arena arrival
-    ActiveFight,       // In boss arena; IGT ticks on active combat frames
+    WaitingFightStart, // In boss arena; clock held until intro cutscene ends or fallback triggers
+    ActiveFight,       // Fight started; IGT ticks on active combat frames
     BossClearedHold,   // Brief celebratory hold (~2s) before warping to next boss in gauntlet
     PlayerDeadModal,   // Paused on DeathModal awaiting Retry / Continue Unranked / Exit
     SummaryScreen,     // Run complete; showing SummaryCard before leaving sandbox
@@ -152,6 +153,7 @@ class BossRushHost {
 public:
     static constexpr int64_t kSandboxTimeoutMs = 20000;
     static constexpr uint64_t kBossClearedHoldFrames = 120;  // 2 seconds before next boss warp
+    static constexpr uint64_t kFightStartFallbackFrames = 1200;  // 20 seconds at 60 Hz
 
     BossRushHost(remaster::boss_rush::BossGame game, SaveSink& save_sink, dev::Adapter& dev_adapter,
                  std::filesystem::path data_dir, RaSuppressCallback on_ra_suppress = {},
@@ -238,6 +240,11 @@ private:
     uint64_t hold_frames_ = 0;
     int64_t phase_start_ms_ = 0;
     bool exit_req_sent_ = false;
+    bool intro_cutscene_seen_ = false;
+    bool left_room_before_start_ = false;
+    bool pending_victory_ = false;
+    uint64_t room_wait_frames_ = 0;
+    int room_entry_qh_ = -1;
     std::string last_result_;
     std::string last_error_;
     LastAttemptRecord last_attempt_{};
