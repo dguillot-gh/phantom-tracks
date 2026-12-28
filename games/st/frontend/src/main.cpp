@@ -6846,7 +6846,7 @@ int main(int argc, char** argv) {
                 if (e.type == SDL_EVENT_MOUSE_BUTTON_UP) continue;
                 if (e.type == SDL_EVENT_FINGER_DOWN) {
                     int ww = 0, wh = 0;
-                    SDL_GetWindowSize(win, &ww, &wh);
+                    SDL_GetWindowSize(window, &ww, &wh);
                     if (ww > 0 && wh > 0) {
                         boss_rush_ui.handle_click(e.tfinger.x * float(ww), e.tfinger.y * float(wh), boss_rush);
                         if (!boss_rush_ui.blocks_gameplay()) {
@@ -6858,7 +6858,14 @@ int main(int argc, char** argv) {
                 if (e.type == SDL_EVENT_FINGER_MOTION || e.type == SDL_EVENT_FINGER_UP) continue;
                 if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
                     const auto b = SDL_GamepadButton(e.gbutton.button);
-                    const int ds = ntr::pad_to_ds(settings.buttons, b);
+                    const int pb = ntr::pad_of_sdl(int(b));
+                    int ds = -1;
+                    for (int i = 0; i < ntr::kDsButtons; ++i) {
+                        if (settings.buttons.pad[size_t(i)] == pb) {
+                            ds = i;
+                            break;
+                        }
+                    }
                     SDL_Scancode sc = SDL_SCANCODE_UNKNOWN;
                     if (ds == ntr::kDsUp || b == SDL_GAMEPAD_BUTTON_DPAD_UP) sc = SDL_SCANCODE_UP;
                     else if (ds == ntr::kDsDown || b == SDL_GAMEPAD_BUTTON_DPAD_DOWN) sc = SDL_SCANCODE_DOWN;
@@ -6870,7 +6877,7 @@ int main(int argc, char** argv) {
                     if (sc != SDL_SCANCODE_UNKNOWN) {
                         boss_rush_ui.handle_key(sc, boss_rush);
                         if (!boss_rush_ui.blocks_gameplay()) {
-                            menu_hold_back |= pad_button_bit(settings.buttons, b);
+                            menu_hold_back |= pad_button_bit(settings.buttons, pb);
                             shared.br_ui_blocks.store(false, std::memory_order_relaxed);
                         }
                     }
