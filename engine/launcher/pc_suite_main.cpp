@@ -1292,6 +1292,13 @@ int run_screenshots(ntr::launcher::Window& win, const fs::path& dir) {
              open ? int(v.options.size()) - 1 : -1);
     }
     shot(make(0), 2, "about.png");
+    {
+        auto v = make(0);
+        ntr::launcher::BossRushLauncherModel br;
+        br.refresh(dir / "_br_shot_empty", dir / "_br_shot_empty", true, true, true, true);
+        v.boss_rush = &br;
+        shot(v, 6, "boss-rush.png");
+    }
     // The Kenney controller map: both presets on their own pad, a custom map on the pad it is closest to
     // (a letter on the dpad, L unbound and showing its physical fallback), and the two vehicle pages.
     { auto v = make(0); v.buttons = ntr::xbox_button_map(); v.vehicle_pages = true;
@@ -1772,10 +1779,7 @@ int main(int argc, char* argv[]) {
             const bool ph_play = view.games.size() > 0 && view.games[0].can_play;
             const bool st_inst = view.games.size() > 1 && view.games[1].installed;
             const bool st_play = view.games.size() > 1 && view.games[1].can_play;
-            const fs::path br_data = games.size() > size_t(boss_rush_model.selected_game_index())
-                                         ? (data_root / "games" / games[size_t(boss_rush_model.selected_game_index())].id)
-                                         : data_root;
-            boss_rush_model.refresh(br_data, br_exe_dir, ph_inst, ph_play, st_inst, st_play);
+            boss_rush_model.refresh(data_root / "games", br_exe_dir, ph_inst, ph_play, st_inst, st_play);
             view.boss_rush = &boss_rush_model;
         }
 
@@ -2367,7 +2371,7 @@ int main(int argc, char* argv[]) {
             const bool ph_play = view.games.size() > 0 && view.games[0].can_play;
             const bool st_inst = view.games.size() > 1 && view.games[1].installed;
             const bool st_play = view.games.size() > 1 && view.games[1].can_play;
-            boss_rush_model.refresh(br_dir, br_exe_dir, ph_inst, ph_play, st_inst, st_play);
+            boss_rush_model.refresh(data_root / "games", br_exe_dir, ph_inst, ph_play, st_inst, st_play);
             continue;
         }
         if (act == ntr::launcher::Action::Play || act == ntr::launcher::Action::Continue ||

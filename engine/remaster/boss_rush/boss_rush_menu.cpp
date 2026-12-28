@@ -127,7 +127,11 @@ void BossRushMenuState::toggle_hud_overlay() {
 }
 
 BossRushConfig BossRushMenuState::build_config() const {
-    return config_;
+    BossRushConfig out = config_;
+    if (out.mode == BossRushMode::Practice && out.practice_boss_id.empty() && !bosses_.empty()) {
+        out.practice_boss_id = bosses_[0].boss_id;
+    }
+    return out;
 }
 
 std::vector<BossRushMenuRow> BossRushMenuState::rows() const {

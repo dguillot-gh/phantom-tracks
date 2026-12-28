@@ -1046,6 +1046,10 @@ SDL_FRect rail_home() { return {14, 108, 192, 38}; }
 SDL_FRect rail_game(int i) { return {14, 154.0f + 58 * i, 192, 52}; }
 SDL_FRect rail_nav(int i) { return {14, 318.0f + 44 * i, 192, 38}; }  // Options, Settings, About, Music
 SDL_FRect rail_boss_rush() { return {14, 534, 192, 38}; }
+SDL_FRect br_game_btn(int i) { return {264.0f + float(i) * 252.0f, 114, 240, 40}; }
+SDL_FRect br_left_btn(float y) { return {460, y + 2, 48, 36}; }
+SDL_FRect br_right_btn(float y) { return {780, y + 2, 180, 36}; }
+SDL_FRect br_launch_btn() { return {264, 560, 340, 48}; }
 SDL_FRect rail_report() { return {14, 606, 120, 32}; }
 SDL_FRect rail_github() { return {140, 606, 66, 32}; }
 SDL_FRect rail_quit() { return {14, 656, 192, 38}; }
@@ -1533,13 +1537,13 @@ void Window::draw_boss_rush_page(const View& view, const std::vector<Stop>& stop
     const auto& slot = br->selected_slot();
     const uint32_t accent = br->selected_game_index() == 0 ? 0x22B8CF : 0x40C057;
     pc_button(back_rect(), "Back", accent, false, ui_hot(stops, kUiBack));
-    text(264, 72, "BOSS RUSH MODE", 28, kText);
+    text(264, 72, "BOSS RUSH MODE", kHeading, kText);
     text(530, 82, "Runs in an isolated sandbox save - your real save is untouched", kSmall, kMuted);
 
     // Game selector pills
-    pc_button({264, 114, 240, 40}, "Phantom Hourglass", 0x22B8CF, br->selected_game_index() == 0,
+    pc_button(br_game_btn(0), "Phantom Hourglass", 0x22B8CF, br->selected_game_index() == 0,
               ui_hot(stops, kUiBrGame, 0), true);
-    pc_button({516, 114, 240, 40}, "Spirit Tracks (Coming later)", 0x40C057, br->selected_game_index() == 1,
+    pc_button(br_game_btn(1), "Spirit Tracks (Coming later)", 0x40C057, br->selected_game_index() == 1,
               ui_hot(stops, kUiBrGame, 1), true);
 
     // Last Attempt banner
@@ -1565,18 +1569,18 @@ void Window::draw_boss_rush_page(const View& view, const std::vector<Stop>& stop
     auto draw_sel = [&](float y, const char* label, const std::string& val, int ui) {
         round_rect({264, y, 696, 40}, 8, kCardBg, 220);
         text(280, y + 11, label, kBody, kMuted);
-        pc_button({460, y + 2, 48, 36}, "<", accent, false, ui_hot(stops, ui, -1));
+        pc_button(br_left_btn(y), "<", accent, false, ui_hot(stops, ui, -1));
         text(520, y + 11, fit(val, kBody, 240), kBody, kText);
-        pc_button({780, y + 2, 180, 36}, "Next >", accent, false, ui_hot(stops, ui, 1));
+        pc_button(br_right_btn(y), "Next >", accent, false, ui_hot(stops, ui, 1));
     };
-    draw_sel(314, "Mode", find_val("mode"), kUiBrMode);
-    draw_sel(370, "Preset", find_val("preset"), kUiBrPreset);
-    draw_sel(426, "Boss Order", find_val("order"), kUiBrOrder);
-    draw_sel(482, "Practice Boss", find_val("practice_boss"), kUiBrBoss);
+    draw_sel(314, "Mode", find_val("boss_rush.mode"), kUiBrMode);
+    draw_sel(370, "Difficulty", find_val("boss_rush.preset"), kUiBrPreset);
+    draw_sel(426, "Boss Order", find_val("boss_rush.order"), kUiBrOrder);
+    draw_sel(482, "Practice Boss", find_val("boss_rush.practice_boss"), kUiBrBoss);
 
     const char* launch_txt = slot.coming_later ? "Coming later"
                                                : (slot.playable ? "Launch Boss Rush" : "Install & Build Game First");
-    pc_button({264, 560, 340, 48}, launch_txt,
+    pc_button(br_launch_btn(), launch_txt,
               0xE8B968, slot.playable && !slot.coming_later, ui_hot(stops, kUiBrLaunch, 0),
               slot.playable && !slot.coming_later);
 #else
@@ -1680,17 +1684,17 @@ std::vector<Window::Stop> Window::layout_suite(const View& view) const {
         add({1082, 144, 170, 36}, kUiRemap);
     } else if (page_ == 6) {
         add(back_rect(), kUiBack);
-        add({264, 114, 240, 40}, kUiBrGame, 0);
-        add({516, 114, 240, 40}, kUiBrGame, 1);
-        add({264, 316, 180, 36}, kUiBrMode, -1);
-        add({780, 316, 180, 36}, kUiBrMode, 1);
-        add({264, 372, 180, 36}, kUiBrPreset, -1);
-        add({780, 372, 180, 36}, kUiBrPreset, 1);
-        add({264, 428, 180, 36}, kUiBrOrder, -1);
-        add({780, 428, 180, 36}, kUiBrOrder, 1);
-        add({264, 484, 180, 36}, kUiBrBoss, -1);
-        add({780, 484, 180, 36}, kUiBrBoss, 1);
-        add({264, 560, 340, 48}, kUiBrLaunch, 0);
+        add(br_game_btn(0), kUiBrGame, 0);
+        add(br_game_btn(1), kUiBrGame, 1);
+        add(br_left_btn(314), kUiBrMode, -1);
+        add(br_right_btn(314), kUiBrMode, 1);
+        add(br_left_btn(370), kUiBrPreset, -1);
+        add(br_right_btn(370), kUiBrPreset, 1);
+        add(br_left_btn(426), kUiBrOrder, -1);
+        add(br_right_btn(426), kUiBrOrder, 1);
+        add(br_left_btn(482), kUiBrBoss, -1);
+        add(br_right_btn(482), kUiBrBoss, 1);
+        add(br_launch_btn(), kUiBrLaunch, 0);
     } else {
         add(back_rect(), kUiBack);
         for (int i = 0; i < 2; i++) add(opt_tab(i), kUiTab, i);
