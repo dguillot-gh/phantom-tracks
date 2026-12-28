@@ -1,6 +1,7 @@
 #undef NDEBUG  // (a Release test must still run the assertions)
 // Comprehensive unit tests for Boss Rush Mode:
 // manifests, loadout injection, victory/death detectors, IGT timer/splits, record storage, and mock gauntlet.
+#include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <cstdio>
