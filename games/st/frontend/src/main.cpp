@@ -7776,6 +7776,15 @@ int main(int argc, char** argv) {
             ntr::parse_key_map(ntr::pad::key_map_text, settings.buttons);
             changed = true;
         }
+        // Pick up a sandbox save copy queued by Boss Rush (thread-safe across game/main threads).
+        {
+            std::lock_guard<std::mutex> lock(shared.boss_rush_sandbox_mutex);
+            if (!shared.boss_rush_sandbox_file.empty()) {
+                sandbox_file = std::move(shared.boss_rush_sandbox_file);
+                shared.boss_rush_sandbox_file.clear();
+                sandbox_label = "Boss Rush";
+            }
+        }
         // The dev sandbox (save_sink.hpp), asked for by the developer menu or a test script: the game stops, its last
         // save is written where it belongs, saves go to the other file from here, and the game starts again on that
         // file's save.
