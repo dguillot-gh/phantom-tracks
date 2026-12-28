@@ -46,7 +46,9 @@ void BossRushLauncherModel::refresh(const std::filesystem::path& data_dir, const
     st.title = "Spirit Tracks";
     st.game = remaster::boss_rush::BossGame::SpiritTracks;
     st.installed = st_installed;
-    st.playable = st_playable;
+    st.coming_later = true;
+    st.playable = false;
+    (void)st_playable;
     load_slot_data(st, data_dir, exe_dir, "st_bosses.json");
     slots_.push_back(std::move(st));
 
@@ -103,6 +105,10 @@ BossRushLaunchRequest BossRushLauncherModel::build_launch_request() const {
         return req;
     }
     const auto& slot = slots_[size_t(selected_game_)];
+    if (slot.coming_later) {
+        req.error = slot.title + " Boss Rush is coming later.";
+        return req;
+    }
     if (!slot.installed || !slot.playable) {
         req.error = slot.title + " is not installed or built yet.";
         return req;

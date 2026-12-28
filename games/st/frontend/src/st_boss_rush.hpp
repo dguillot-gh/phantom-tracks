@@ -68,6 +68,7 @@ public:
 
     void set_in_game_callback(std::function<bool()> cb) { is_adventure_mode_ = std::move(cb); }
     void set_host_paused(bool paused) { host_paused_ = paused; }
+    void set_log_callback(std::function<void(const std::string&)> cb) { log_cb_ = std::move(cb); }
 
     void reset_trackers();
     void reset_in_game_tracker();
@@ -99,6 +100,7 @@ private:
     Poke32 poke32_;
     std::function<int(const std::string&)> resolve_scene_;
     std::function<bool()> is_adventure_mode_;
+    std::function<void(const std::string&)> log_cb_;
     mutable ntr::remaster::boss_rush::BossLoadoutState mirror_;
     mutable int prev_scene_ = -1;
     mutable bool have_prev_ = false;

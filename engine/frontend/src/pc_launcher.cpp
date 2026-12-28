@@ -1539,7 +1539,7 @@ void Window::draw_boss_rush_page(const View& view, const std::vector<Stop>& stop
     // Game selector pills
     pc_button({264, 114, 240, 40}, "Phantom Hourglass", 0x22B8CF, br->selected_game_index() == 0,
               ui_hot(stops, kUiBrGame, 0), true);
-    pc_button({516, 114, 240, 40}, "Spirit Tracks", 0x40C057, br->selected_game_index() == 1,
+    pc_button({516, 114, 240, 40}, "Spirit Tracks (Coming later)", 0x40C057, br->selected_game_index() == 1,
               ui_hot(stops, kUiBrGame, 1), true);
 
     // Last Attempt banner
@@ -1574,8 +1574,11 @@ void Window::draw_boss_rush_page(const View& view, const std::vector<Stop>& stop
     draw_sel(426, "Boss Order", find_val("order"), kUiBrOrder);
     draw_sel(482, "Practice Boss", find_val("practice_boss"), kUiBrBoss);
 
-    pc_button({264, 560, 340, 48}, slot.playable ? "Launch Boss Rush" : "Install & Build Game First",
-              0xE8B968, slot.playable, ui_hot(stops, kUiBrLaunch, 0), slot.playable);
+    const char* launch_txt = slot.coming_later ? "Coming later"
+                                               : (slot.playable ? "Launch Boss Rush" : "Install & Build Game First");
+    pc_button({264, 560, 340, 48}, launch_txt,
+              0xE8B968, slot.playable && !slot.coming_later, ui_hot(stops, kUiBrLaunch, 0),
+              slot.playable && !slot.coming_later);
 #else
     (void)stops;
 #endif

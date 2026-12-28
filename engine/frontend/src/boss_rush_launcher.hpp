@@ -21,6 +21,7 @@ struct BossRushGameSlot {
     remaster::boss_rush::BossGame game = remaster::boss_rush::BossGame::PhantomHourglass;
     bool installed = false;
     bool playable = false;
+    bool coming_later = false;
     remaster::boss_rush::BossManifest manifest;
     remaster::boss_rush::BossRushRecordStore records;
     boss_rush_host::LastAttemptRecord last_attempt;

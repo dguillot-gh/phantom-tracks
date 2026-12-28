@@ -2,6 +2,7 @@
 #include "st_boss_rush.hpp"
 
 #include <algorithm>
+#include <cstdio>
 #include <cstring>
 
 namespace st::boss_rush {
@@ -9,8 +10,9 @@ namespace st::boss_rush {
 namespace {
 
 // Boss list matching data/boss_rush/st_bosses.json & games/st/frontend/src/st_scenes.cpp.
-// NOTE: story_word / story_bit entries with verified=false fall back to scene-transition detection
-// until confirmed in-game via Dev -> Flag Diff (Snapshot before killing boss -> Compare after).
+// NOTE: All entries have verified=false until confirmed in-game via Dev -> Flag Diff.
+// No fallback defeat detection is active for unverified entries; story flag bit changes are logged
+// during boss fights so the exact defeat bits can be measured.
 constexpr StBossDefeatSpec kStBosses[] = {
     {"st_stagnox",        "Stagnox",          "b_forest",    -1, -1, false},
     {"st_fraaz",          "Fraaz",            "b_snow",      -1, -1, false},
@@ -232,6 +234,23 @@ ntr::remaster::boss_rush::BossFrameTelemetry StBossStateAdapter::sample_telemetr
     uint32_t story[32]{};
     if (in_main_ram(adv)) {
         for (uint32_t i = 0; i < 32; ++i) story[i] = peek32_(adv + 0x14u + 4u * i);
+        if (have_prev_ && tel.in_boss_arena) {
+            for (uint32_t w = 0; w < 32; ++w) {
+                const uint32_t rose = (~prev_story_[w]) & story[w];
+                if (rose == 0) continue;
+                for (uint32_t bit = 0; bit < 32; ++bit) {
+                    if ((rose & (1u << bit)) == 0) continue;
+                    char buf[96];
+                    std::snprintf(buf, sizeof(buf), "boss_rush: st story word %u bit %u set", w, bit);
+                    if (log_cb_) {
+                        log_cb_(buf);
+                    } else {
+                        std::fprintf(stderr, "%s
+", buf);
+                    }
+                }
+            }
+        }
     }
 
     bool defeated = false;
