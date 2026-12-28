@@ -24,6 +24,7 @@ struct BossRushGameSlot {
     bool coming_later = false;
     remaster::boss_rush::BossManifest manifest;
     remaster::boss_rush::BossRushRecordStore records;
+    remaster::boss_rush::AttemptHistoryStore history;
     boss_rush_host::LastAttemptRecord last_attempt;
 };
 
@@ -54,8 +55,11 @@ public:
     // (e.g. "Last Attempt: Reached 4/10 (Cubus Sisters) • Died on Cubus Sisters • IGT 04:12.35").
     std::string last_attempt_text() const;
 
-    // Human-readable PB line for the currently selected game + mode + preset.
+    // Human-readable PB and furthest boss line for the currently selected game + settings.
     std::string personal_best_text() const;
+
+    // Formatted lines for the last N attempts of the currently selected game (newest first).
+    std::vector<std::string> recent_attempts_lines(size_t max_count = 5) const;
 
     // Builds the CLI launch request for pc_suite_main.cpp to spawn the chosen game in Boss Rush Mode.
     BossRushLaunchRequest build_launch_request() const;

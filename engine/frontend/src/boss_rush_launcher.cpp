@@ -25,6 +25,8 @@ void BossRushLauncherModel::load_slot_data(BossRushGameSlot& slot, const std::fi
         }
     }
     slot.records.load_from_file(game_data / "boss_rush_records.json", err);
+    slot.history.load_from_file(
+        remaster::boss_rush::AttemptHistoryStore::history_path(game_data, slot.game), err);
     slot.last_attempt = boss_rush_host::load_last_attempt(game_data, slot.game);
 }
 
@@ -87,15 +89,39 @@ std::string BossRushLauncherModel::personal_best_text() const {
     if (slots_.empty()) return "No Personal Best yet.";
     const auto& slot = slots_[size_t(selected_game_)];
     const auto cfg = menu_.build_config();
+    int furthest_total = 0;
+    std::string furthest_name;
+    const int furthest_idx = slot.history.furthest_boss_for(cfg, &furthest_total, &furthest_name);
+    std::string furthest_part;
+    if (furthest_idx > 0 && furthest_total > 0) {
+        furthest_part = "  •  Furthest: " + furthest_name + " (" + std::to_string(furthest_idx) + " of " +
+                        std::to_string(furthest_total) + ")";
+    }
+
+    if (cfg.preset == remaster::boss_rush::DifficultyPreset::Custom) {
+        return "Custom runs are unranked" + furthest_part;
+    }
+
     const std::string key = remaster::boss_rush::BossRushRecordStore::make_category_key(
         slot.game, cfg.mode, cfg.preset, cfg.practice_boss_id, cfg.order);
     const auto* rec = slot.records.find(key);
-    if (!rec || !rec->has_pb) return "No Personal Best yet for this category.";
+    if (!rec || !rec->has_pb) {
+        return "No best time yet" + furthest_part;
+    }
     char buf[128];
-    std::snprintf(buf, sizeof buf, "Personal Best: %s  •  Damage: %.2f hearts",
+    std::snprintf(buf, sizeof buf, "Best: %s  •  Damage: %.2f hearts",
                   remaster::boss_rush::BossRushTimer::format_igt(rec->pb_total_frames).c_str(),
                   double(rec->pb_damage_quarter_hearts) / 4.0);
-    return buf;
+    return std::string(buf) + furthest_part;
+}
+
+std::vector<std::string> BossRushLauncherModel::recent_attempts_lines(size_t max_count) const {
+    std::vector<std::string> out;
+    if (slots_.empty()) return out;
+    for (const auto& e : slots_[size_t(selected_game_)].history.recent(max_count)) {
+        out.push_back(e.format_short_line());
+    }
+    return out;
 }
 
 BossRushLaunchRequest BossRushLauncherModel::build_launch_request() const {

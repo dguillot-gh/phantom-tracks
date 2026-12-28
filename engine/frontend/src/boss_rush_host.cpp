@@ -322,7 +322,10 @@ void BossRushHost::notify_locked(const std::string& msg, int duration_ms) const 
 }
 
 void BossRushHost::record_last_attempt_locked(bool won, bool aborted, const std::string& died_boss_id,
-                                              const std::string& died_boss_name) {
+                                              const std::string& died_boss_name,
+                                              const std::string& history_result) {
+    if (attempt_recorded_) return;
+    attempt_recorded_ = true;
     if (playlist_.empty()) return;
     const size_t idx = std::min(current_idx_, playlist_.size() - 1);
     LastAttemptRecord rec;
@@ -342,6 +345,31 @@ void BossRushHost::record_last_attempt_locked(bool won, bool aborted, const std:
     rec.damage_qh = damage_taken_qh_;
     last_attempt_ = rec;
     save_last_attempt(data_dir_, rec);
+
+    if (!data_dir_.empty()) {
+        remaster::boss_rush::AttemptHistoryEntry entry;
+        entry.timestamp_utc = remaster::boss_rush::AttemptHistoryStore::current_utc_timestamp();
+        entry.game = game_;
+        entry.mode = active_cfg_.mode;
+        entry.preset = active_cfg_.preset;
+        entry.starting_hearts = active_cfg_.starting_hearts;
+        entry.order = active_cfg_.order;
+        entry.boss_reached_index = rec.boss_reached_index;
+        entry.total_bosses = rec.total_bosses;
+        entry.boss_reached_id = rec.reached_boss_id;
+        entry.boss_reached_name = rec.reached_boss_name;
+        entry.result = history_result.empty() ? (won ? "won" : (aborted ? "stopped" : "died")) : history_result;
+        entry.total_frames = rec.igt_frames;
+        entry.damage_taken_qh = rec.damage_qh;
+        for (const auto& sp : timer_.splits()) {
+            entry.boss_splits.push_back({sp.boss_id, sp.segment_frames});
+        }
+        const auto hpath = remaster::boss_rush::AttemptHistoryStore::history_path(data_dir_, game_);
+        remaster::boss_rush::AttemptHistoryStore hstore;
+        std::string herr;
+        hstore.load_from_file(hpath, herr);
+        hstore.append_and_save(hpath, entry, herr);
+    }
 }
 
 bool BossRushHost::load_manifest_from(const std::filesystem::path& manifest_path, std::string& error_out) {
@@ -417,6 +445,7 @@ bool BossRushHost::start_run(const remaster::boss_rush::BossRushConfig& config, 
     damage_taken_qh_ = 0;
     last_player_qh_ = -1;
     carried_quarter_hearts_ = -1;
+    attempt_recorded_ = false;
     fight_arrival_frames_ = 0;
     hold_frames_ = 0;
     exit_req_sent_ = false;
@@ -520,6 +549,7 @@ bool BossRushHost::retry_current_boss() {
     damage_taken_qh_ = 0;
     last_player_qh_ = -1;
     carried_quarter_hearts_ = -1;
+    attempt_recorded_ = false;
     last_new_pb_ = false;
     next_boss_card_ = NextBossCardView{};
     timer_.reset(coord_.records().find(category_key_));
@@ -536,6 +566,7 @@ bool BossRushHost::retry_gauntlet() {
     ranked_ = (active_cfg_.order == remaster::boss_rush::BossOrder::Canonical) &&
               (active_cfg_.preset != remaster::boss_rush::DifficultyPreset::Custom);
     carried_quarter_hearts_ = -1;
+    attempt_recorded_ = false;
     next_boss_card_ = NextBossCardView{};
     timer_.reset(coord_.records().find(category_key_));
     return warp_to_current_boss_locked(true);
@@ -553,7 +584,7 @@ void BossRushHost::stop_run(const std::string& reason) {
     if (phase_ == RunPhase::Idle || phase_ == RunPhase::LeavingSandbox) return;
     if (phase_ == RunPhase::ActiveFight || phase_ == RunPhase::WaitingFightStart ||
         phase_ == RunPhase::WarpingToBoss || phase_ == RunPhase::BossDefeatedWaitCutscene || phase_ == RunPhase::NextBossModal) {
-        record_last_attempt_locked(false, true, {}, {});
+        record_last_attempt_locked(false, true, {}, {}, "stopped");
     }
     emit_log_locked("stopped (" + reason + ")");
     begin_leave_locked("STOPPED");
@@ -627,7 +658,7 @@ void BossRushHost::complete_run_locked() {
                                               timer_.splits(), ranked_);
     std::string ignore_err;
     coord_.save_records(ignore_err);
-    record_last_attempt_locked(true, false, {}, {});
+    record_last_attempt_locked(true, false, {}, {}, "won");
     phase_ = RunPhase::SummaryScreen;
 }
 
@@ -748,7 +779,7 @@ bool BossRushHost::tick_locked() {
                 // Check immediate death if the triggering hit dropped hearts to 0.
                 if (cur_qh <= 0 || (tel.is_vehicle_battle && tel.vehicle_hp <= 0)) {
                     timer_.set_running(false);
-                    record_last_attempt_locked(false, false, boss.boss_id, boss.name);
+                    record_last_attempt_locked(false, false, boss.boss_id, boss.name, "died");
                     emit_log_locked("player died on " + boss.name);
                     phase_ = RunPhase::PlayerDeadModal;
                     return true;
@@ -826,7 +857,7 @@ bool BossRushHost::tick_locked() {
                               (tel.is_vehicle_battle && tel.vehicle_hp <= 0);
             if (dead) {
                 timer_.set_running(false);
-                record_last_attempt_locked(false, false, boss.boss_id, boss.name);
+                record_last_attempt_locked(false, false, boss.boss_id, boss.name, "died");
                 emit_log_locked("player died on " + boss.name);
                 phase_ = RunPhase::PlayerDeadModal;
                 return true;
@@ -835,7 +866,7 @@ bool BossRushHost::tick_locked() {
             // Leaving the boss room after the fight has started ends the run.
             if (!tel.in_boss_arena) {
                 timer_.set_running(false);
-                record_last_attempt_locked(false, true, {}, {});
+                record_last_attempt_locked(false, true, {}, {}, "left");
                 emit_log_locked("left the fight on " + boss.name);
                 begin_leave_locked("LEFT THE FIGHT");
                 return phase_ != RunPhase::Idle;

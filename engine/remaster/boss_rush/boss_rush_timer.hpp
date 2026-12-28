@@ -50,10 +50,61 @@ public:
     bool load_from_file(const std::filesystem::path& path, std::string& error_out);
     bool save_to_file(const std::filesystem::path& path, std::string& error_out) const;
 
+    static constexpr uint64_t kCurrentSchemaVersion = 2;
+
     const std::unordered_map<std::string, CategoryRecord>& records() const { return records_; }
+    const std::unordered_map<std::string, CategoryRecord>& legacy_v1_records() const { return legacy_v1_records_; }
+    uint64_t loaded_schema_version() const { return loaded_schema_version_; }
 
 private:
+    uint64_t loaded_schema_version_ = kCurrentSchemaVersion;
     std::unordered_map<std::string, CategoryRecord> records_;
+    std::unordered_map<std::string, CategoryRecord> legacy_v1_records_;
+};
+
+struct AttemptSplitEntry {
+    std::string boss_id;
+    uint64_t segment_frames = 0;
+};
+
+struct AttemptHistoryEntry {
+    std::string timestamp_utc;
+    BossGame game = BossGame::PhantomHourglass;
+    BossRushMode mode = BossRushMode::FullPhGauntlet;
+    DifficultyPreset preset = DifficultyPreset::Normal;
+    int starting_hearts = 6;
+    BossOrder order = BossOrder::Canonical;
+    int boss_reached_index = 0;  // 1-based
+    int total_bosses = 0;
+    std::string boss_reached_id;
+    std::string boss_reached_name;
+    std::string result;  // "won", "died", "left", "stopped"
+    uint64_t total_frames = 0;
+    int damage_taken_qh = 0;
+    std::vector<AttemptSplitEntry> boss_splits;
+
+    std::string format_short_line() const;
+};
+
+class AttemptHistoryStore {
+public:
+    static constexpr size_t kMaxEntries = 200;
+
+    static std::filesystem::path history_path(const std::filesystem::path& data_dir, BossGame game);
+    static std::string current_utc_timestamp();
+
+    bool load_from_file(const std::filesystem::path& path, std::string& error_out,
+                        std::filesystem::path* backup_path_out = nullptr);
+    bool save_to_file(const std::filesystem::path& path, std::string& error_out) const;
+    bool append_and_save(const std::filesystem::path& path, const AttemptHistoryEntry& entry, std::string& error_out);
+
+    const std::vector<AttemptHistoryEntry>& entries() const { return entries_; }
+    std::vector<AttemptHistoryEntry> recent(size_t max_count = 5) const;
+    int furthest_boss_for(const BossRushConfig& cfg, int* total_out = nullptr,
+                          std::string* boss_name_out = nullptr) const;
+
+private:
+    std::vector<AttemptHistoryEntry> entries_;
 };
 
 class BossRushTimer {

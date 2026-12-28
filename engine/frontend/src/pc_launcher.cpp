@@ -1578,6 +1578,21 @@ void Window::draw_boss_rush_page(const View& view, const std::vector<Stop>& stop
     draw_sel(426, "Boss Order", find_val("boss_rush.order"), kUiBrOrder);
     draw_sel(482, "Practice Boss", find_val("boss_rush.practice_boss"), kUiBrBoss);
 
+    // Recent attempts panel (last 5 attempts)
+    round_rect({976, 174, 276, 348}, 10, kCardBg, 245);
+    round_border({976, 174, 276, 348}, 10, kBorder, 220);
+    text(992, 188, "RECENT ATTEMPTS", kSmall, kDim);
+    const auto recent = br->recent_attempts_lines(5);
+    if (recent.empty()) {
+        text(992, 220, "No attempts yet.", kSmall, kMuted);
+    } else {
+        float ry = 220;
+        for (const auto& line : recent) {
+            text(992, ry, fit(line, kSmall, 244), kSmall, kText);
+            ry += 32;
+        }
+    }
+
     const char* launch_txt = slot.coming_later ? "Coming later"
                                                : (slot.playable ? "Launch Boss Rush" : "Install & Build Game First");
     pc_button(br_launch_btn(), launch_txt,

@@ -219,7 +219,8 @@ private:
     void emit_log_locked(const std::string& msg) const;
     void notify_locked(const std::string& msg, int duration_ms = 5000) const;
     void record_last_attempt_locked(bool won, bool aborted, const std::string& died_boss_id,
-                                    const std::string& died_boss_name);
+                                    const std::string& died_boss_name,
+                                    const std::string& history_result);
     void finish_failed_locked(const std::string& reason);
     void begin_leave_locked(const std::string& result_label);
     bool try_enter_sandbox_locked();
@@ -258,6 +259,7 @@ private:
     bool intro_cutscene_seen_ = false;
     bool left_room_before_start_ = false;
     bool pending_victory_ = false;
+    bool attempt_recorded_ = false;
     uint64_t room_wait_frames_ = 0;
     int room_entry_qh_ = -1;
     NextBossCardView next_boss_card_{};

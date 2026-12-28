@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <ctime>
 #include <sstream>
 
 namespace ntr::remaster::boss_rush {
@@ -163,20 +164,11 @@ bool BossRushRecordStore::commit_run(const std::string& category_key, uint64_t t
     return is_new_pb;
 }
 
-bool BossRushRecordStore::save_to_file(const std::filesystem::path& path, std::string& error_out) const {
-    if (path.has_parent_path()) {
-        std::error_code ec;
-        std::filesystem::create_directories(path.parent_path(), ec);
-    }
-    std::ofstream f(path, std::ios::trunc | std::ios::binary);
-    if (!f) {
-        error_out = "failed to write records file: " + path.string();
-        return false;
-    }
+namespace {
 
-    f << "{\n  \"schema_version\": 1,\n  \"categories\": {\n";
+void write_category_map(std::ostream& f, const std::unordered_map<std::string, CategoryRecord>& map) {
     size_t cat_idx = 0;
-    for (const auto& [key, rec] : records_) {
+    for (const auto& [key, rec] : map) {
         f << "    " << json_escape(key) << ": {\n";
         f << "      \"has_pb\": " << (rec.has_pb ? "true" : "false") << ",\n";
         f << "      \"pb_total_frames\": " << rec.pb_total_frames << ",\n";
@@ -199,11 +191,123 @@ bool BossRushRecordStore::save_to_file(const std::filesystem::path& path, std::s
         f << "}\n";
 
         f << "    }";
-        if (++cat_idx < records_.size()) f << ",";
+        if (++cat_idx < map.size()) f << ",";
         f << "\n";
     }
-    f << "  }\n}\n";
-    return f.good();
+}
+
+bool parse_category_map(const std::string& s, size_t& pos,
+                        std::unordered_map<std::string, CategoryRecord>& out,
+                        std::string& error_out) {
+    if (!expect_char(s, pos, '{')) {
+        error_out = "expected object for categories";
+        return false;
+    }
+    out.clear();
+    if (expect_char(s, pos, '}')) return true;
+    while (true) {
+        std::string cat_key;
+        if (!parse_json_string(s, pos, cat_key)) {
+            error_out = "invalid category key";
+            return false;
+        }
+        if (!expect_char(s, pos, ':') || !expect_char(s, pos, '{')) {
+            error_out = "expected category object";
+            return false;
+        }
+        CategoryRecord rec;
+        rec.category_key = cat_key;
+        if (!expect_char(s, pos, '}')) {
+            while (true) {
+                std::string field;
+                if (!parse_json_string(s, pos, field) || !expect_char(s, pos, ':')) {
+                    error_out = "invalid field in category";
+                    return false;
+                }
+                if (field == "has_pb") {
+                    while (pos < s.size() && std::isspace(static_cast<unsigned char>(s[pos]))) pos++;
+                    if (s.compare(pos, 4, "true") == 0) {
+                        rec.has_pb = true;
+                        pos += 4;
+                    } else if (s.compare(pos, 5, "false") == 0) {
+                        rec.has_pb = false;
+                        pos += 5;
+                    } else {
+                        error_out = "invalid bool for has_pb";
+                        return false;
+                    }
+                } else if (field == "pb_total_frames") {
+                    if (!parse_json_u64(s, pos, rec.pb_total_frames)) return false;
+                } else if (field == "pb_damage_qh") {
+                    uint64_t dq = 0;
+                    if (!parse_json_u64(s, pos, dq)) return false;
+                    rec.pb_damage_quarter_hearts = static_cast<int>(dq);
+                } else if (field == "pb_splits") {
+                    if (!parse_u64_map(s, pos, rec.pb_cumulative_splits)) return false;
+                } else if (field == "best_segments") {
+                    if (!parse_u64_map(s, pos, rec.best_segments)) return false;
+                } else {
+                    error_out = "unknown field in category: " + field;
+                    return false;
+                }
+                if (expect_char(s, pos, '}')) break;
+                if (!expect_char(s, pos, ',')) return false;
+            }
+        }
+        out[cat_key] = std::move(rec);
+        if (expect_char(s, pos, '}')) break;
+        if (!expect_char(s, pos, ',')) return false;
+    }
+    return true;
+}
+
+bool write_file_atomic(const std::filesystem::path& path, const std::string& content, std::string& error_out) {
+    if (path.has_parent_path()) {
+        std::error_code ec;
+        std::filesystem::create_directories(path.parent_path(), ec);
+    }
+    const std::filesystem::path tmp = path.string() + ".tmp";
+    {
+        std::ofstream f(tmp, std::ios::trunc | std::ios::binary);
+        if (!f) {
+            error_out = "failed to open temp file: " + tmp.string();
+            return false;
+        }
+        f.write(content.data(), static_cast<std::streamsize>(content.size()));
+        f.flush();
+        if (!f.good()) {
+            error_out = "failed to write temp file: " + tmp.string();
+            return false;
+        }
+    }
+    std::error_code ec;
+    std::filesystem::rename(tmp, path, ec);
+    if (ec) {
+        std::filesystem::remove(path, ec);
+        ec.clear();
+        std::filesystem::rename(tmp, path, ec);
+        if (ec) {
+            error_out = "failed to rename temp file to " + path.string() + ": " + ec.message();
+            return false;
+        }
+    }
+    return true;
+}
+
+}  // namespace
+
+bool BossRushRecordStore::save_to_file(const std::filesystem::path& path, std::string& error_out) const {
+    std::ostringstream f;
+    f << "{\n  \"schema_version\": " << kCurrentSchemaVersion << ",\n  \"categories\": {\n";
+    write_category_map(f, records_);
+    f << "  }";
+    if (!legacy_v1_records_.empty()) {
+        f << ",\n  \"legacy_v1_categories\": {\n";
+        write_category_map(f, legacy_v1_records_);
+        f << "  }";
+    }
+    f << "\n}\n";
+    return write_file_atomic(path, f.str(), error_out);
 }
 
 bool BossRushRecordStore::load_from_file(const std::filesystem::path& path, std::string& error_out) {
@@ -223,6 +327,11 @@ bool BossRushRecordStore::load_from_file(const std::filesystem::path& path, std:
     }
 
     records_.clear();
+    legacy_v1_records_.clear();
+    loaded_schema_version_ = 1;
+    std::unordered_map<std::string, CategoryRecord> parsed_categories;
+    std::unordered_map<std::string, CategoryRecord> parsed_legacy;
+
     if (expect_char(s, pos, '}')) return true;
 
     while (true) {
@@ -241,66 +350,11 @@ bool BossRushRecordStore::load_from_file(const std::filesystem::path& path, std:
                 error_out = "invalid schema_version in records JSON";
                 return false;
             }
+            loaded_schema_version_ = ver;
         } else if (top_key == "categories") {
-            if (!expect_char(s, pos, '{')) {
-                error_out = "expected object for categories";
-                return false;
-            }
-            if (!expect_char(s, pos, '}')) {
-                while (true) {
-                    std::string cat_key;
-                    if (!parse_json_string(s, pos, cat_key)) {
-                        error_out = "invalid category key";
-                        return false;
-                    }
-                    if (!expect_char(s, pos, ':') || !expect_char(s, pos, '{')) {
-                        error_out = "expected category object";
-                        return false;
-                    }
-                    CategoryRecord rec;
-                    rec.category_key = cat_key;
-                    if (!expect_char(s, pos, '}')) {
-                        while (true) {
-                            std::string field;
-                            if (!parse_json_string(s, pos, field) || !expect_char(s, pos, ':')) {
-                                error_out = "invalid field in category";
-                                return false;
-                            }
-                            if (field == "has_pb") {
-                                while (pos < s.size() && std::isspace(static_cast<unsigned char>(s[pos]))) pos++;
-                                if (s.compare(pos, 4, "true") == 0) {
-                                    rec.has_pb = true;
-                                    pos += 4;
-                                } else if (s.compare(pos, 5, "false") == 0) {
-                                    rec.has_pb = false;
-                                    pos += 5;
-                                } else {
-                                    error_out = "invalid bool for has_pb";
-                                    return false;
-                                }
-                            } else if (field == "pb_total_frames") {
-                                if (!parse_json_u64(s, pos, rec.pb_total_frames)) return false;
-                            } else if (field == "pb_damage_qh") {
-                                uint64_t dq = 0;
-                                if (!parse_json_u64(s, pos, dq)) return false;
-                                rec.pb_damage_quarter_hearts = static_cast<int>(dq);
-                            } else if (field == "pb_splits") {
-                                if (!parse_u64_map(s, pos, rec.pb_cumulative_splits)) return false;
-                            } else if (field == "best_segments") {
-                                if (!parse_u64_map(s, pos, rec.best_segments)) return false;
-                            } else {
-                                error_out = "unknown field in category: " + field;
-                                return false;
-                            }
-                            if (expect_char(s, pos, '}')) break;
-                            if (!expect_char(s, pos, ',')) return false;
-                        }
-                    }
-                    records_[cat_key] = std::move(rec);
-                    if (expect_char(s, pos, '}')) break;
-                    if (!expect_char(s, pos, ',')) return false;
-                }
-            }
+            if (!parse_category_map(s, pos, parsed_categories, error_out)) return false;
+        } else if (top_key == "legacy_v1_categories") {
+            if (!parse_category_map(s, pos, parsed_legacy, error_out)) return false;
         } else {
             error_out = "unknown top-level key in records JSON: " + top_key;
             return false;
@@ -308,7 +362,325 @@ bool BossRushRecordStore::load_from_file(const std::filesystem::path& path, std:
         if (expect_char(s, pos, '}')) break;
         if (!expect_char(s, pos, ',')) return false;
     }
+
+    if (loaded_schema_version_ < kCurrentSchemaVersion) {
+        // Keep v1 records apart so they never count as v2 best times.
+        legacy_v1_records_ = std::move(parsed_categories);
+        records_.clear();
+    } else {
+        records_ = std::move(parsed_categories);
+        legacy_v1_records_ = std::move(parsed_legacy);
+    }
     return true;
+}
+
+std::string AttemptHistoryEntry::format_short_line() const {
+    const uint64_t total_ms = BossRushTimer::frames_to_ms(total_frames);
+    const uint64_t secs = (total_ms / 1000) % 60;
+    const uint64_t mins = total_ms / 60000;
+    char tbuf[32];
+    std::snprintf(tbuf, sizeof tbuf, "%llu:%02llu",
+                  static_cast<unsigned long long>(mins), static_cast<unsigned long long>(secs));
+    const std::string boss_label = boss_reached_name.empty() ? boss_reached_id : boss_reached_name;
+    const std::string progress =
+        total_bosses > 0 ? ("(" + std::to_string(boss_reached_index) + " of " + std::to_string(total_bosses) + ")")
+                         : "";
+    if (result == "won") {
+        if (mode == BossRushMode::Practice) {
+            return "Won " + boss_label + ", " + tbuf;
+        }
+        return "Won " + progress + ", " + tbuf;
+    }
+    std::string verb = "Stopped at ";
+    if (result == "died") verb = "Died at ";
+    else if (result == "left") verb = "Left at ";
+    if (mode == BossRushMode::Practice) {
+        return verb + boss_label + ", " + tbuf;
+    }
+    return verb + boss_label + " " + progress + ", " + tbuf;
+}
+
+std::filesystem::path AttemptHistoryStore::history_path(const std::filesystem::path& data_dir, BossGame game) {
+    return data_dir / ("boss_rush_history_" + std::string(boss_game_code(game)) + ".json");
+}
+
+std::string AttemptHistoryStore::current_utc_timestamp() {
+    const std::time_t now = std::time(nullptr);
+    std::tm tm_utc{};
+#if defined(_WIN32)
+    gmtime_s(&tm_utc, &now);
+#else
+    gmtime_r(&now, &tm_utc);
+#endif
+    char buf[32];
+    std::snprintf(buf, sizeof buf, "%04d-%02d-%02dT%02d:%02d:%02dZ",
+                  tm_utc.tm_year + 1900, tm_utc.tm_mon + 1, tm_utc.tm_mday,
+                  tm_utc.tm_hour, tm_utc.tm_min, tm_utc.tm_sec);
+    return buf;
+}
+
+namespace {
+
+BossRushMode parse_mode_str(const std::string& v, BossGame game) {
+    if (v == "practice") return BossRushMode::Practice;
+    if (v == "full_st_gauntlet") return BossRushMode::FullStGauntlet;
+    if (v == "full_ph_gauntlet") return BossRushMode::FullPhGauntlet;
+    return game == BossGame::SpiritTracks ? BossRushMode::FullStGauntlet : BossRushMode::FullPhGauntlet;
+}
+
+DifficultyPreset parse_preset_str(const std::string& v) {
+    if (v == "easy") return DifficultyPreset::Easy;
+    if (v == "hard") return DifficultyPreset::Hard;
+    if (v == "marathon") return DifficultyPreset::Marathon;
+    if (v == "custom") return DifficultyPreset::Custom;
+    return DifficultyPreset::Normal;
+}
+
+bool parse_history_entries(const std::string& s, std::vector<AttemptHistoryEntry>& out, std::string& error_out) {
+    size_t pos = 0;
+    if (!expect_char(s, pos, '{')) {
+        error_out = "invalid history JSON root";
+        return false;
+    }
+    out.clear();
+    if (expect_char(s, pos, '}')) return true;
+    while (true) {
+        std::string top_key;
+        if (!parse_json_string(s, pos, top_key) || !expect_char(s, pos, ':')) {
+            error_out = "invalid top-level key in history JSON";
+            return false;
+        }
+        if (top_key == "schema_version") {
+            uint64_t ver = 0;
+            if (!parse_json_u64(s, pos, ver)) {
+                error_out = "invalid schema_version in history JSON";
+                return false;
+            }
+        } else if (top_key == "attempts") {
+            if (!expect_char(s, pos, '[')) {
+                error_out = "expected array for attempts";
+                return false;
+            }
+            if (!expect_char(s, pos, ']')) {
+                while (true) {
+                    if (!expect_char(s, pos, '{')) {
+                        error_out = "expected attempt object";
+                        return false;
+                    }
+                    AttemptHistoryEntry e;
+                    std::string mode_str;
+                    if (!expect_char(s, pos, '}')) {
+                        while (true) {
+                            std::string field;
+                            if (!parse_json_string(s, pos, field) || !expect_char(s, pos, ':')) {
+                                error_out = "invalid field in attempt";
+                                return false;
+                            }
+                            if (field == "timestamp_utc") {
+                                if (!parse_json_string(s, pos, e.timestamp_utc)) return false;
+                            } else if (field == "game") {
+                                std::string g;
+                                if (!parse_json_string(s, pos, g)) return false;
+                                e.game = (g == "st") ? BossGame::SpiritTracks : BossGame::PhantomHourglass;
+                            } else if (field == "mode") {
+                                if (!parse_json_string(s, pos, mode_str)) return false;
+                            } else if (field == "difficulty") {
+                                std::string d;
+                                if (!parse_json_string(s, pos, d)) return false;
+                                e.preset = parse_preset_str(d);
+                            } else if (field == "starting_hearts") {
+                                uint64_t v = 0;
+                                if (!parse_json_u64(s, pos, v)) return false;
+                                e.starting_hearts = int(v);
+                            } else if (field == "order") {
+                                std::string o;
+                                if (!parse_json_string(s, pos, o)) return false;
+                                e.order = (o == "shuffled") ? BossOrder::Shuffled : BossOrder::Canonical;
+                            } else if (field == "boss_reached_index") {
+                                uint64_t v = 0;
+                                if (!parse_json_u64(s, pos, v)) return false;
+                                e.boss_reached_index = int(v);
+                            } else if (field == "total_bosses") {
+                                uint64_t v = 0;
+                                if (!parse_json_u64(s, pos, v)) return false;
+                                e.total_bosses = int(v);
+                            } else if (field == "boss_reached_id") {
+                                if (!parse_json_string(s, pos, e.boss_reached_id)) return false;
+                            } else if (field == "boss_reached_name") {
+                                if (!parse_json_string(s, pos, e.boss_reached_name)) return false;
+                            } else if (field == "result") {
+                                if (!parse_json_string(s, pos, e.result)) return false;
+                            } else if (field == "total_frames") {
+                                if (!parse_json_u64(s, pos, e.total_frames)) return false;
+                            } else if (field == "damage_taken_qh") {
+                                uint64_t v = 0;
+                                if (!parse_json_u64(s, pos, v)) return false;
+                                e.damage_taken_qh = int(v);
+                            } else if (field == "boss_splits") {
+                                if (!expect_char(s, pos, '[')) return false;
+                                if (!expect_char(s, pos, ']')) {
+                                    while (true) {
+                                        if (!expect_char(s, pos, '{')) return false;
+                                        AttemptSplitEntry sp;
+                                        if (!expect_char(s, pos, '}')) {
+                                            while (true) {
+                                                std::string sf;
+                                                if (!parse_json_string(s, pos, sf) || !expect_char(s, pos, ':')) return false;
+                                                if (sf == "boss_id") {
+                                                    if (!parse_json_string(s, pos, sp.boss_id)) return false;
+                                                } else if (sf == "frames") {
+                                                    if (!parse_json_u64(s, pos, sp.segment_frames)) return false;
+                                                } else {
+                                                    return false;
+                                                }
+                                                if (expect_char(s, pos, '}')) break;
+                                                if (!expect_char(s, pos, ',')) return false;
+                                            }
+                                        }
+                                        e.boss_splits.push_back(std::move(sp));
+                                        if (expect_char(s, pos, ']')) break;
+                                        if (!expect_char(s, pos, ',')) return false;
+                                    }
+                                }
+                            } else {
+                                error_out = "unknown field in attempt: " + field;
+                                return false;
+                            }
+                            if (expect_char(s, pos, '}')) break;
+                            if (!expect_char(s, pos, ',')) return false;
+                        }
+                    }
+                    e.mode = parse_mode_str(mode_str, e.game);
+                    out.push_back(std::move(e));
+                    if (expect_char(s, pos, ']')) break;
+                    if (!expect_char(s, pos, ',')) return false;
+                }
+            }
+        } else {
+            error_out = "unknown top-level key in history JSON: " + top_key;
+            return false;
+        }
+        if (expect_char(s, pos, '}')) break;
+        if (!expect_char(s, pos, ',')) return false;
+    }
+    return true;
+}
+
+}  // namespace
+
+bool AttemptHistoryStore::load_from_file(const std::filesystem::path& path, std::string& error_out,
+                                         std::filesystem::path* backup_path_out) {
+    entries_.clear();
+    if (backup_path_out) backup_path_out->clear();
+    std::error_code ec;
+    if (!std::filesystem::exists(path, ec)) {
+        return true;
+    }
+    std::ifstream f(path, std::ios::binary);
+    if (!f) {
+        error_out = "failed to open history file: " + path.string();
+        return false;
+    }
+    std::ostringstream ss;
+    ss << f.rdbuf();
+    f.close();
+    const std::string content = ss.str();
+
+    std::vector<AttemptHistoryEntry> parsed;
+    if (!parse_history_entries(content, parsed, error_out)) {
+        // Rename damaged file and keep it, then start a fresh history store.
+        std::filesystem::path backup = path;
+        backup.replace_filename(path.stem().string() + ".damaged.json");
+        int n = 1;
+        while (std::filesystem::exists(backup, ec)) {
+            backup.replace_filename(path.stem().string() + ".damaged." + std::to_string(n++) + ".json");
+        }
+        std::filesystem::rename(path, backup, ec);
+        if (!ec && backup_path_out) {
+            *backup_path_out = backup;
+        }
+        entries_.clear();
+        return true;
+    }
+    if (parsed.size() > kMaxEntries) {
+        parsed.erase(parsed.begin(), parsed.begin() + static_cast<std::ptrdiff_t>(parsed.size() - kMaxEntries));
+    }
+    entries_ = std::move(parsed);
+    return true;
+}
+
+bool AttemptHistoryStore::save_to_file(const std::filesystem::path& path, std::string& error_out) const {
+    std::ostringstream f;
+    f << "{\n  \"schema_version\": 2,\n  \"attempts\": [\n";
+    for (size_t i = 0; i < entries_.size(); ++i) {
+        const auto& e = entries_[i];
+        f << "    {\n";
+        f << "      \"timestamp_utc\": " << json_escape(e.timestamp_utc) << ",\n";
+        f << "      \"game\": " << json_escape(boss_game_code(e.game)) << ",\n";
+        f << "      \"mode\": " << json_escape(mode_key(e.mode)) << ",\n";
+        f << "      \"difficulty\": " << json_escape(preset_key(e.preset)) << ",\n";
+        f << "      \"starting_hearts\": " << e.starting_hearts << ",\n";
+        f << "      \"order\": " << json_escape(e.order == BossOrder::Shuffled ? "shuffled" : "canonical") << ",\n";
+        f << "      \"boss_reached_index\": " << e.boss_reached_index << ",\n";
+        f << "      \"total_bosses\": " << e.total_bosses << ",\n";
+        f << "      \"boss_reached_id\": " << json_escape(e.boss_reached_id) << ",\n";
+        f << "      \"boss_reached_name\": " << json_escape(e.boss_reached_name) << ",\n";
+        f << "      \"result\": " << json_escape(e.result) << ",\n";
+        f << "      \"total_frames\": " << e.total_frames << ",\n";
+        f << "      \"damage_taken_qh\": " << e.damage_taken_qh << ",\n";
+        f << "      \"boss_splits\": [";
+        for (size_t j = 0; j < e.boss_splits.size(); ++j) {
+            f << "{\"boss_id\": " << json_escape(e.boss_splits[j].boss_id)
+              << ", \"frames\": " << e.boss_splits[j].segment_frames << "}";
+            if (j + 1 < e.boss_splits.size()) f << ", ";
+        }
+        f << "]\n";
+        f << "    }";
+        if (i + 1 < entries_.size()) f << ",";
+        f << "\n";
+    }
+    f << "  ]\n}\n";
+    return write_file_atomic(path, f.str(), error_out);
+}
+
+bool AttemptHistoryStore::append_and_save(const std::filesystem::path& path, const AttemptHistoryEntry& entry,
+                                          std::string& error_out) {
+    entries_.push_back(entry);
+    if (entries_.size() > kMaxEntries) {
+        entries_.erase(entries_.begin(), entries_.begin() + static_cast<std::ptrdiff_t>(entries_.size() - kMaxEntries));
+    }
+    return save_to_file(path, error_out);
+}
+
+std::vector<AttemptHistoryEntry> AttemptHistoryStore::recent(size_t max_count) const {
+    std::vector<AttemptHistoryEntry> out;
+    for (auto it = entries_.rbegin(); it != entries_.rend() && out.size() < max_count; ++it) {
+        out.push_back(*it);
+    }
+    return out;
+}
+
+int AttemptHistoryStore::furthest_boss_for(const BossRushConfig& cfg, int* total_out,
+                                           std::string* boss_name_out) const {
+    int best_idx = 0;
+    int best_total = 0;
+    std::string best_name;
+    for (const auto& e : entries_) {
+        if (e.mode != cfg.mode || e.preset != cfg.preset || e.order != cfg.order) continue;
+        if (cfg.preset == DifficultyPreset::Custom && e.starting_hearts != cfg.starting_hearts) continue;
+        if (cfg.mode == BossRushMode::Practice && !cfg.practice_boss_id.empty() &&
+            e.boss_reached_id != cfg.practice_boss_id) {
+            continue;
+        }
+        if (e.boss_reached_index > best_idx) {
+            best_idx = e.boss_reached_index;
+            best_total = e.total_bosses;
+            best_name = e.boss_reached_name;
+        }
+    }
+    if (total_out) *total_out = best_total;
+    if (boss_name_out) *boss_name_out = best_name;
+    return best_idx;
 }
 
 BossRushTimer::BossRushTimer(double tick_hz) : tick_hz_(tick_hz > 0.0 ? tick_hz : kNativeDsTickHz) {}
