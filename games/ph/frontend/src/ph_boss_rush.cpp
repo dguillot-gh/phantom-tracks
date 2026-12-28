@@ -176,6 +176,12 @@ ntr::remaster::boss_rush::BossLoadoutState PhBossStateAdapter::read_loadout() co
         if (read_item_bit(im, 1, 0)) out.items.insert("phantom_hourglass");
         if (read_item_bit(im, 1, 5)) out.items.insert("phantom_sword");
         if (read_item_bit(im, 1, 9)) out.items.insert("ship_cannon");
+        const uint32_t ammo_ptr = peek32_(im + kImAmmoPtr);
+        if (in_main_ram(ammo_ptr)) {
+            if (read_item_bit(im, 0, 4)) out.ammo["bombs"] = int(read16(ammo_ptr + 2u * kAmmoBombs));
+            if (read_item_bit(im, 0, 5)) out.ammo["bow"] = int(read16(ammo_ptr + 2u * kAmmoBow));
+            if (read_item_bit(im, 0, 7)) out.ammo["bombchus"] = int(read16(ammo_ptr + 2u * kAmmoBombchus));
+        }
     }
     return out;
 }
@@ -216,13 +222,27 @@ void PhBossStateAdapter::write_loadout(const ntr::remaster::boss_rush::BossLoado
 
     const uint32_t im = peek32_(kPtrItemManager);
     if (in_main_ram(im)) {
+        const uint32_t ammo_ptr = peek32_(im + kImAmmoPtr);
+        const bool have_ammo_ptr = in_main_ram(ammo_ptr);
         if (loadout.items.count("sword")) set_item_bit(im, 0, 0);
         if (loadout.items.count("boomerang")) set_item_bit(im, 0, 2);
         if (loadout.items.count("shovel")) set_item_bit(im, 0, 3);
-        if (loadout.items.count("bombs")) set_item_bit(im, 0, 4);
-        if (loadout.items.count("bow")) set_item_bit(im, 0, 5);
+        if (loadout.items.count("bombs")) {
+            set_item_bit(im, 0, 4);
+            write16(im + kImBombBagSize, kFullBagSize);
+            if (have_ammo_ptr) write16(ammo_ptr + 2u * kAmmoBombs, kFullBombs);
+        }
+        if (loadout.items.count("bow")) {
+            set_item_bit(im, 0, 5);
+            write16(im + kImQuiverSize, kFullBagSize);
+            if (have_ammo_ptr) write16(ammo_ptr + 2u * kAmmoBow, kFullArrows);
+        }
         if (loadout.items.count("grappling_hook")) set_item_bit(im, 0, 6);
-        if (loadout.items.count("bombchus")) set_item_bit(im, 0, 7);
+        if (loadout.items.count("bombchus")) {
+            set_item_bit(im, 0, 7);
+            write16(im + kImBombchuBagSize, kFullBagSize);
+            if (have_ammo_ptr) write16(ammo_ptr + 2u * kAmmoBombchus, kFullBombchus);
+        }
         if (loadout.items.count("hammer")) set_item_bit(im, 0, 8);
         if (loadout.items.count("phantom_hourglass")) {
             set_item_bit(im, 1, 0);

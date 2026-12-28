@@ -31,9 +31,23 @@ constexpr uint32_t kPmShipHealth = 0x06u;  // s16
 // Link actor offsets (gPlayerLink).
 constexpr uint32_t kLinkHealth   = 0x0Au;  // u16 quarter-hearts
 
-// ItemManager offsets.
+// ItemManager offsets (matches achievements.cpp & ph_adventure.hpp / zeldaret/ph ItemManager.hpp).
 constexpr uint32_t kImHourglassFrames = 0x00Cu;  // u32 (90000 = 25:00)
+constexpr uint32_t kImAmmoPtr         = 0x0B0u;  // u16 (*)[11]
+constexpr uint32_t kImQuiverSize      = 0x0B4u;  // u16 (0..2 -> max 20, 30, 50)
+constexpr uint32_t kImBombBagSize     = 0x0B6u;  // u16 (0..2 -> max 10, 20, 30)
+constexpr uint32_t kImBombchuBagSize  = 0x0B8u;  // u16 (0..2 -> max 10, 20, 30)
 constexpr uint32_t kImItemFlags       = 0x128u;  // u32[4]
+
+// Ammo array indices (matches ph_adventure.hpp Item enum).
+constexpr uint32_t kAmmoBombs    = 4u;
+constexpr uint32_t kAmmoBow      = 5u;
+constexpr uint32_t kAmmoBombchus = 7u;
+
+constexpr uint16_t kFullBagSize     = 2u;
+constexpr uint16_t kFullBombs       = 30u;
+constexpr uint16_t kFullArrows      = 50u;
+constexpr uint16_t kFullBombchus    = 30u;
 
 // Stage IDs (matches ph_warp.cpp).
 constexpr int kStageCyclok     = 42;
