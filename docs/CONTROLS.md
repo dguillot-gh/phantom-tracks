@@ -328,7 +328,7 @@ With Free sailing off, or on other releases, the ship only follows the route you
 | Steer (free sailing) | Left stick | Left and Right |
 | Move the crosshair | Left stick; right stick with free sailing | Move the mouse |
 | Sea chart | Top face button (Y) | R, or click Route |
-| Camera | Right stick (free sailing: push the crosshair past the screen's edge) | Hold the right mouse button and move |
+| Camera | Right stick (free sailing: push the crosshair past the screen's edge) | W, A, S, D, or hold the right mouse button and move |
 
 In the fight with the Ghost Ship the ship steers itself, but the crosshair, the cannon and the camera work the same.
 The Cannon Game (Salvatore's targets) has the same crosshair, Fire and Jump. Nothing is steered there, so either stick
@@ -413,8 +413,8 @@ In the fog before the Ghost Ship, and nowhere else, the ship has a wheel to stee
 | Whistle | Left face button; hold to keep it sounding | Space; hold to keep it sounding |
 | Fire the cannon | Bottom face button (A), at the crosshair; hold to keep firing | F, or left-click the view; hold to keep firing |
 | Move the crosshair | Left stick | Move the mouse |
-| Camera | Right stick | Hold the right mouse button and move |
-| Boost | Hold L or R, both for more | Hold Q or W, both for more |
+| Camera | Right stick | W, A, S, D, or hold the right mouse button and move |
+| Boost | Hold L or R, both for more | Hold Q or E, both for more |
 | Route map | Top face button (Y) | R, or click Route |
 
 Catching a rabbit: either stick or the arrow keys move the crosshair, and the Fire button (the bottom face button), X or F throws the net; with

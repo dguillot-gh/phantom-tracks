@@ -11,6 +11,7 @@ namespace ntr {
 namespace {
 
 // SDL scancodes (USB HID usage ids).
+constexpr int kKeyA = 4, kKeyD = 7, kKeyS = 22, kKeyW = 26;
 constexpr int kKeyF = 9, kKeyR = 21, kKeySpace = 44, kKeyRight = 79, kKeyLeft = 80, kKeyDown = 81, kKeyUp = 82;
 
 // The train (st_train.hpp): the lever's notches, the next junction, the whistle, the cannon, the rail map.
@@ -23,6 +24,11 @@ const VehicleAction kTrain[] = {
     {kVbWhistle, "Whistle", "Toot", kPadWest, kKeySpace},
     {kVbFire, "Fire the cannon", "Fire", kPadSouth, kKeyF},
     {kVbMap, "Rail map (route)", "Route", kPadNorth, kKeyR},
+    // (the view by keys; on a controller the right stick. New at the end: older settings files have the first seven)
+    {kVbLookUp, "Look up", "LkUp", kPadNone, kKeyW},
+    {kVbLookLeft, "Look left", "Lk<", kPadNone, kKeyA},
+    {kVbLookDown, "Look down", "LkDn", kPadNone, kKeyS},
+    {kVbLookRight, "Look right", "Lk>", kPadNone, kKeyD},
 };
 // The ship (ph_boat.hpp): go, stop, jump, the cannon, the sea chart. (On a controller the triggers go and stop, the right stick
 // looks around, the left stick moves the cannon's sight, or steers with free sailing: fixed, not here.) Fire is A, the bottom face button: it
@@ -36,6 +42,11 @@ const VehicleAction kBoat[] = {
     // (free sailing, ph_sailing.hpp: the left stick on a controller)
     {kVbSteerLeft, "Steer left (free sailing)", "Left", kPadNone, kKeyLeft},
     {kVbSteerRight, "Steer right (free sailing)", "Right", kPadNone, kKeyRight},
+    // (the view by keys; on a controller the right stick. New at the end: older settings files have the first seven)
+    {kVbLookUp, "Look up", "LkUp", kPadNone, kKeyW},
+    {kVbLookLeft, "Look left", "Lk<", kPadNone, kKeyA},
+    {kVbLookDown, "Look down", "LkDn", kPadNone, kKeyS},
+    {kVbLookRight, "Look right", "Lk>", kPadNone, kKeyD},
 };
 
 // The salvage arm (ph_boat.hpp, Crane): the DS buttons its lever and the game's Back button are on. (On a controller the

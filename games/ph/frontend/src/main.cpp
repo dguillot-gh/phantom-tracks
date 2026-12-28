@@ -2235,6 +2235,7 @@ public:
         ntr::VehicleIntent sea_in;
         if (boat_on) {
             vraw_.buttons |= live ? s_.boat_buttons.load() : 0u;
+            if (sight_x != 0.0f || sight_y != 0.0f) vraw_.buttons &= ~ntr::kVbLook;  // (W, A, S, D aiming there: not the view as well)
             if (wheel_on) {  // (Go and Stop only: no Jump, no chart, and a touch for a shot or the view would steer)
                 vraw_.buttons &= ntr::kVbGearUp | ntr::kVbGearDown;
                 vraw_.lx = vraw_.ly = vraw_.rx = vraw_.ry = 0.0f;

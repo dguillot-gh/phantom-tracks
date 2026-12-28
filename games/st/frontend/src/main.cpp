@@ -2093,6 +2093,7 @@ public:
             craw.mouse_y = float(s_.aim_mouse_y.load()) / 16.0f;
             craw.mouse_left = live && s_.cannon_mouse_l.load();
             if (rabbit) craw.kb_dx = float(s_.aim_key_x.load()), craw.kb_dy = float(s_.aim_key_y.load());
+            if (craw.kb_dx != 0.0f || craw.kb_dy != 0.0f) vraw_.buttons &= ~ntr::kVbLook;  // (W, A, S, D aiming there: not the view as well)
             craw.origin_x = float(lx), craw.origin_y = float(ly);
             craw.ahead_x = 128.0f, craw.ahead_y = 80.0f;
             craw.wide_extra = bot_extra;
@@ -4812,6 +4813,10 @@ uint32_t keyboard_buttons(const ntr::ButtonMap& m, const ntr::VehicleBinds* trai
     for (int i = 0; i < ntr::kDsButtons; i++)
         if (down(m.key[size_t(i)])) b |= ntr::ds_bit(i);
     if (down(m.select_key2)) b |= ntr::KeySelect;
+    // (the boost is L and R held, Q and W by default, and W looks up on the train: E is its R there, if E is free)
+    if (train && ntr::look_key(*train, ntr::VehicleSet::Train, m.key[size_t(ntr::kDsR)]) && ntr::key_bits(m, SDL_SCANCODE_E) == 0 &&
+        !ntr::has_item_key(m, SDL_SCANCODE_E) && down(SDL_SCANCODE_E))
+        b |= ntr::KeyR;
     return b;
 }
 

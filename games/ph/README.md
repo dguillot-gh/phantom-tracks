@@ -83,7 +83,7 @@ For anyone who wants to join.
   aside.
 - **Ship controls** (at sea, on any ROM): the ship's own buttons and keys while its Go / Stop lever is shown - the
   triggers (Up / Down on the keyboard) go and stop, A, the bottom face button (F), fires the cannon
-  (at the crosshair, straight ahead until it is moved), the left one (Space) jumps, the top one (R) opens the sea chart; the right stick (or the mouse with its right button held)
+  (at the crosshair, straight ahead until it is moved), the left one (Space) jumps, the top one (R) opens the sea chart; the right stick (W, A, S, D, or the mouse with its right button held)
   looks around; the left stick or the mouse moves the crosshair, and Fire shoots there - on a
   game button there (Route) it presses it (on PC a click fires where it lands, and works the lever, Jump, Menu and Route as the stylus). Rebind them on the launcher's Controller
   Mapping, Boat (the phone: Ship buttons). On a touch screen the ship is played as on the DS (its lever, Jump and
