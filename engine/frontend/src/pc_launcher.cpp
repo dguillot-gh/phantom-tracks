@@ -202,7 +202,8 @@ int map_sdl_pad(SDL_GamepadButton b) {
 
 std::string key_label(int sc) {
     if (sc <= 0) return "None";
-    const char* n = SDL_GetScancodeName(static_cast<SDL_Scancode>(sc));
+    if (const char* mn = ntr::mouse_key_name(sc)) return mn;
+    const char* n = sc < SDL_SCANCODE_COUNT ? SDL_GetScancodeName(static_cast<SDL_Scancode>(sc)) : nullptr;
     return (n && *n) ? std::string(n) : ("Key " + std::to_string(sc));
 }
 
@@ -3424,6 +3425,35 @@ Action Window::run(View& view) {
                     if (inside(stops[i].at, lx, ly)) {
                         hover_ = int(i);
                         break;
+                    }
+                }
+            } else if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.button != SDL_BUTTON_LEFT) {
+                if (const int mcode = ntr::mouse_key_of_sdl_button(e.button.button);
+                    mcode && (listening_ds_ >= 0 || listening_extra_ >= 0 || listening_action_ >= 0)) {
+                    if (listening_action_ >= 0) {
+                        if (bind_action_key(view, mcode)) {
+                            listening_action_ = -1;
+                            return Action::ControlsChanged;
+                        }
+                    } else if (listening_ds_ >= 0) {
+                        if (const char* fixed = listening_ds_ == ntr::kSlotSwap    ? "Tab on a keyboard: press a button"
+                                                : listening_ds_ == ntr::kSlotSave  ? "F5 on a keyboard: press a button"
+                                                : listening_ds_ == ntr::kSlotLoad  ? "F8 on a keyboard: press a button"
+                                                : listening_ds_ == ntr::kSlotShout ? "N on a keyboard: press a button" : nullptr) {
+                            listen_note_ = fixed;
+                        } else {
+                            if (listening_ds_ == ntr::kSlotBlow) ntr::bind_extra_key(view.buttons.blow_key, view.buttons, mcode);
+                            else if (listening_ds_ == ntr::kSlotCursor) ntr::bind_extra_key(view.buttons.cursor_key, view.buttons, mcode);
+                            else if (listening_ds_ == ntr::kSlotLid) ntr::bind_extra_key(view.buttons.lid_key, view.buttons, mcode);
+                            else ntr::bind_key(view.buttons, listening_ds_, mcode);
+                            listening_ds_ = -1;
+                            return Action::ControlsChanged;
+                        }
+                    } else if (listening_extra_ >= 0) {
+                        ntr::bind_extra_key(view.buttons.zelda_key, view.buttons, mcode);
+                        listening_extra_ = -1;
+                        listening_action_ = -1;
+                        return Action::ControlsChanged;
                     }
                 }
             } else if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.button == SDL_BUTTON_LEFT) {

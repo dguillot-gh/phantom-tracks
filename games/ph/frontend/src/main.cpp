@@ -617,10 +617,10 @@ Settings load_settings(const fs::path& p) {
         else if (k == "salvage_map") ntr::parse_vehicle_binds(v, ntr::VehicleSet::Salvage, s.salvage_binds);
         else if (k == "blow_key") {
             const int sc = std::atoi(v.c_str());
-            if (sc >= 0 && sc < 512) s.buttons.blow_key = sc;
+            if (sc == 0 || ntr::is_valid_key_code(sc)) s.buttons.blow_key = sc;
         } else if (k == "lid_key") {
             const int sc = std::atoi(v.c_str());
-            if (sc >= 0 && sc < 512) s.buttons.lid_key = sc;
+            if (sc == 0 || ntr::is_valid_key_code(sc)) s.buttons.lid_key = sc;
         }
     }
     ntr::parse_cursor_key(cursor_key, s.buttons);  // (after the maps)
@@ -5180,11 +5180,18 @@ static_assert(ntr::kPadSouth == SDL_GAMEPAD_BUTTON_SOUTH && ntr::kPadEast == SDL
               ntr::ButtonMap{}.blow_key == SDL_SCANCODE_M && ntr::ButtonMap{}.lid_key == SDL_SCANCODE_C);
 static_assert(SDL_SCANCODE_X == 27 && SDL_SCANCODE_Z == 29 && SDL_SCANCODE_RSHIFT == 229 && SDL_SCANCODE_BACKSPACE == 42);
 
+static ntr::MouseKeyState g_mouse_keys;
+
+inline bool key_or_mouse_down(const bool* k, int sc) {
+    if (ntr::is_mouse_key(sc)) return g_mouse_keys.is_down(sc);
+    return sc > 0 && sc < SDL_SCANCODE_COUNT && k[sc];
+}
+
 // `boat`: on the ship, its own keys (vehicle_binds.hpp) are not the DS buttons.
 uint32_t keyboard_buttons(const ntr::ButtonMap& m, const ntr::VehicleBinds* boat = nullptr) {
     const bool* k = SDL_GetKeyboardState(nullptr);
     const auto down = [&](int sc) {
-        return sc > 0 && sc < SDL_SCANCODE_COUNT && k[sc] && !(boat && ntr::vehicle_key_bits(*boat, ntr::VehicleSet::Boat, sc));
+        return key_or_mouse_down(k, sc) && !(boat && ntr::vehicle_key_bits(*boat, ntr::VehicleSet::Boat, sc));
     };
     uint32_t b = 0;
     for (int i = 0; i < ntr::kDsButtons; i++)
@@ -5219,6 +5226,7 @@ std::string pad_text_name(SDL_Gamepad* pad, int button, bool icons) {
 std::string key_text_name(int sc, bool icons) {
     if (icons)
         if (std::string icon = ntr::icons::key_icon(sc); !icon.empty()) return icon;
+    if (const char* mn = ntr::mouse_key_name(sc)) return mn;
     const char* n = sc > 0 && sc < SDL_SCANCODE_COUNT ? SDL_GetScancodeName(SDL_Scancode(sc)) : "";
     return n ? n : "";
 }
@@ -6441,6 +6449,7 @@ int main(int argc, char** argv) {
         if (menu.open && shared.debug_hold.load()) shared.debug_hold = false;
         shared.menu = menu;
         menu_open = menu.open || map_edit;  // (the game's input held back)
+        g_mouse_keys.on_menu_open(menu_open);
 #endif
         if (video) shared.video_dirty = true;
     };
@@ -7031,6 +7040,7 @@ int main(int argc, char** argv) {
             trigger_presses.take(e);  // (LT and RT, as buttons)
             switch (e.type) {
                 case SDL_EVENT_QUIT: request_quit(); break;
+                case SDL_EVENT_WINDOW_FOCUS_LOST: g_mouse_keys.on_focus_lost(); break;
                 case SDL_EVENT_TERMINATING: shared.quit = true; break;  // (no time left for anything)
                 case SDL_EVENT_FINGER_DOWN:
                 case SDL_EVENT_FINGER_MOTION:
@@ -7223,6 +7233,32 @@ int main(int argc, char** argv) {
 #ifndef __ANDROID__
                 case SDL_EVENT_MOUSE_BUTTON_DOWN:
                     if (testing) break;  // (a test run's input is its script's alone)
+                    if (menu.open && menu.capture >= 0) {
+                        if (const int mcode = ntr::mouse_key_of_sdl_button(e.button.button)) {
+                            ntr::MenuState ms = menu_state();
+                            menu_done(ms, menu.bind_input(-1, mcode, ms));
+                            break;
+                        }
+                        if (e.button.button == SDL_BUTTON_RIGHT) break;  // (left click still works as a click)
+                    }
+                    if (!menu.open) {
+                        if (const int mcode = ntr::mouse_key_of_sdl_button(e.button.button)) {
+                            g_mouse_keys.set_button(e.button.button, true);
+                            if (play.cursor_key > 0 && mcode == play.cursor_key) {
+                                flip_mouse_cursor();
+                                break;
+                            }
+                            if (const uint32_t v = on_boat ? ntr::vehicle_key_bits(settings.boat_binds, ntr::VehicleSet::Boat, mcode) : 0)
+                                boat_tap |= v, boat_tap_until = SDL_GetTicks() + 50;
+                            if (!(on_boat && ntr::vehicle_key_bits(settings.boat_binds, ntr::VehicleSet::Boat, mcode))) {
+                                const uint32_t kbits = ntr::key_bits(play, mcode);
+                                shared.pressed |= kbits & ~uint32_t(ntr::KeySelect), key_chord.press(kbits & ~uint32_t(ntr::KeyStart));
+                            }
+                            if (play.lid_key > 0 && mcode == play.lid_key) ntr::pulse_lid_close();
+                            if (play.blow_key > 0 && mcode == play.blow_key) shared.blow_pressed = true;
+                            break;
+                        }
+                    }
                     if (!menu.open && (shared.adventure_open.load() || shared.save_dialog.load()) && e.button.button == SDL_BUTTON_LEFT) {
                         if (e.button.which != SDL_TOUCH_MOUSEID) {  // (a finger is its own tap, above)
                             shared.adventure_tap_x = int(e.button.x * density), shared.adventure_tap_y = int(e.button.y * density);
@@ -7264,6 +7300,7 @@ int main(int argc, char** argv) {
                         shared.auto_swapped = !shared.auto_swapped.load();
                     }
                     break;
+                    g_mouse_keys.set_button(e.button.button, false);
                 case SDL_EVENT_MOUSE_MOTION:  // (the menu: the row under the mouse is chosen; a look every 30 ms at most)
                     if (!testing && !menu.open && shared.wheel_open.load()) {  // (the quick wheel: the picture under it is chosen)
                         shared.wheel_x = int(e.motion.x * density), shared.wheel_y = int(e.motion.y * density);
@@ -7482,7 +7519,7 @@ int main(int argc, char** argv) {
             if (on_boat && !menu_open) {
                 for (int a = 0; a < ntr::vehicle_action_count(ntr::VehicleSet::Boat); a++) {
                     const int sc = settings.boat_binds.key[size_t(a)], pb = settings.boat_binds.pad[size_t(a)];
-                    bool on = sc > 0 && sc < SDL_SCANCODE_COUNT && keys[sc];
+                    bool on = key_or_mouse_down(keys, sc);
                     for (SDL_Gamepad* p : pads)
                         if (pb >= 0 && SDL_GetGamepadButton(p, SDL_GamepadButton(pb))) on = true;
                     if (on) bb |= ntr::vehicle_action(ntr::VehicleSet::Boat, a).bit;
@@ -7794,7 +7831,7 @@ int main(int argc, char** argv) {
         if (!menu_open)
             for (SDL_Gamepad* p : pads)
                 pad_shout = pad_shout || ntr::pad_down(p, play.shout_pad), pad_lid = pad_lid || ntr::pad_down(p, play.lid_pad);
-        const bool key_blow = !menu_open && play.blow_key > 0 && keys[play.blow_key];
+        const bool key_blow = !menu_open && play.blow_key > 0 && key_or_mouse_down(keys, play.blow_key);
         // (N shouts unless the player gave N another job)
         const bool key_shout = !menu_open && play.blow_key != SDL_SCANCODE_N &&
                                key_bit(play, SDL_SCANCODE_N) == 0 &&
@@ -7803,7 +7840,7 @@ int main(int argc, char** argv) {
         shared.blow_sample = key_blow || pad_blow || ntr::pad::blow_sample.load();
         shared.shout = key_shout || pad_shout || ntr::pad::blow.load();
         // The lid: closed while the Lid key is held (or the pad's Lid button is on); a tap's pulse is the runtime's.
-        ntr::set_lid_closed((!menu_open && play.lid_key > 0 && keys[play.lid_key]) || pad_lid ||
+        ntr::set_lid_closed((!menu_open && play.lid_key > 0 && key_or_mouse_down(keys, play.lid_key)) || pad_lid ||
                             ntr::pad::lid.load());
         // Choices from the Android app's on-screen pad and menu.
         bool changed = false;

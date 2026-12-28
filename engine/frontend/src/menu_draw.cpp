@@ -33,7 +33,8 @@ namespace {
 // before main, so both threads only read it.
 std::string sdl_key_name(int scancode) {
     if (!scancode) return "-";
-    const char* n = SDL_GetScancodeName(SDL_Scancode(scancode));
+    if (const char* mn = mouse_key_name(scancode)) return mn;
+    const char* n = scancode > 0 && scancode < SDL_SCANCODE_COUNT ? SDL_GetScancodeName(SDL_Scancode(scancode)) : nullptr;
     return n && *n ? std::string(n) : tr("Key ", "Tecla ") + std::to_string(scancode);
 }
 [[maybe_unused]] const bool kSdlKeyNames = (menu_key_name = sdl_key_name, true);

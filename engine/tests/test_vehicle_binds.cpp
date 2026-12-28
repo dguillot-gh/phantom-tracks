@@ -216,6 +216,32 @@ static void test_menu_over_vehicle() {
     CHECK(!own.update(false, false, 0));         // (on foot)
 }
 
+static void test_mouse_buttons() {
+    VehicleBinds t = default_vehicle_binds(VehicleSet::Train);
+    // Bind & swap mouse buttons on train
+    CHECK(bind_vehicle_key(t, VehicleSet::Train, 4, kKeyMouseMiddle));
+    CHECK(vehicle_key_bits(t, VehicleSet::Train, kKeyMouseMiddle) == kVbWhistle);
+    CHECK(bind_vehicle_key(t, VehicleSet::Train, 5, kKeyMouseMiddle));  // swaps with whistle
+    CHECK(vehicle_key_bits(t, VehicleSet::Train, kKeyMouseMiddle) == kVbFire);
+    CHECK(t.key[4] == 9);  // old Fire key F
+    // Unknown numbers ignored
+    CHECK(!bind_vehicle_key(t, VehicleSet::Train, 4, 999));
+    CHECK(!bind_vehicle_key(t, VehicleSet::Train, 4, 515));
+    CHECK(!bind_vehicle_key(t, VehicleSet::Train, 4, -1));
+    CHECK(vehicle_key_bits(t, VehicleSet::Train, 999) == 0);
+    // Round-trip through settings string
+    VehicleBinds back;
+    parse_vehicle_binds(vehicle_binds_string(t, VehicleSet::Train), VehicleSet::Train, back);
+    CHECK(back == t);
+    // Boat & salvage accept mouse buttons too
+    VehicleBinds b = default_vehicle_binds(VehicleSet::Boat);
+    CHECK(bind_vehicle_key(b, VehicleSet::Boat, 3, kKeyMouseX1));
+    CHECK(vehicle_key_bits(b, VehicleSet::Boat, kKeyMouseX1) == kVbFire);
+    VehicleBinds sv = default_vehicle_binds(VehicleSet::Salvage);
+    CHECK(bind_vehicle_key(sv, VehicleSet::Salvage, 0, kKeyMouseX2));
+    CHECK(vehicle_key_bits(sv, VehicleSet::Salvage, kKeyMouseX2) == ntr::KeyLeft);
+}
+
 int main() {
     test_menu_over_vehicle();
     test_button_triggers();
@@ -223,6 +249,7 @@ int main() {
     test_bind();
     test_salvage();
     test_settings();
+    test_mouse_buttons();
     if (failures) {
         std::fprintf(stderr, "%d check(s) failed\n", failures);
         return 1;

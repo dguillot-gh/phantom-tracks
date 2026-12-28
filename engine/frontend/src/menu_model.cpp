@@ -14,6 +14,7 @@ namespace ntr {
 namespace {
 
 std::string default_key_name(int scancode) {
+    if (const char* mn = mouse_key_name(scancode)) return mn;
     return scancode ? tr("Key ", "Tecla ") + std::to_string(scancode) : std::string("-");
 }
 

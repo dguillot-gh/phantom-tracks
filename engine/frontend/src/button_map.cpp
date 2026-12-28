@@ -180,7 +180,7 @@ int slot_pad(const ButtonMap& m, int slot) {
 }
 
 bool bind_key(ButtonMap& m, int ds, int scancode) {
-    if (!ds_ok(ds) || scancode < 0) return false;
+    if (!ds_ok(ds) || (scancode != 0 && !is_valid_key_code(scancode))) return false;
     if (scancode != 0) {
         const int prev = m.key[size_t(ds)];
         for (int i = 0; i < kDsButtons; i++)
@@ -197,7 +197,7 @@ bool bind_key(ButtonMap& m, int ds, int scancode) {
 }
 
 bool bind_extra_key(int& slot, ButtonMap& m, int scancode) {
-    if (scancode < 0) return false;
+    if (scancode != 0 && !is_valid_key_code(scancode)) return false;
     if (&slot == &m.cursor_key && slot == scancode) return slot = 0, true;
     if (scancode != 0) {
         const int prev = slot;
@@ -222,7 +222,7 @@ uint32_t pad_bits(const ButtonMap& m, int pad) {
 }
 
 uint32_t key_bits(const ButtonMap& m, int scancode) {
-    if (scancode <= 0) return 0;
+    if (!is_valid_key_code(scancode)) return 0;
     uint32_t b = 0;
     for (int i = 0; i < kDsButtons; i++)
         if (m.key[size_t(i)] == scancode) b |= ds_bit(i);
@@ -280,12 +280,12 @@ void parse_key_map(const std::string& s, ButtonMap& m) {
     for (int i = 0; i < kDsButtons && std::getline(in, item, ','); i++) {
         char* end = nullptr;
         const long v = std::strtol(item.c_str(), &end, 10);
-        if (end != item.c_str() && v >= 0 && v < 512) m.key[size_t(i)] = int(v);
+        if (end != item.c_str() && (v == 0 || is_valid_key_code(int(v)))) m.key[size_t(i)] = int(v);
     }
     m.select_key2 = 0;
     if (!second.empty()) {
         const long v = std::strtol(second.c_str(), nullptr, 10);
-        if (v > 0 && v < 512) m.select_key2 = int(v);
+        if (is_valid_key_code(int(v))) m.select_key2 = int(v);
     }
 }
 
@@ -310,7 +310,7 @@ void parse_optional_pad(int slot, const std::string& s, ButtonMap& m) {
 
 void parse_cursor_key(const std::string& s, ButtonMap& m) {
     const int sc = std::atoi(s.c_str());
-    m.cursor_key = sc > 0 && sc < 512 && !key_bits(m, sc) ? sc : 0;
+    m.cursor_key = is_valid_key_code(sc) && !key_bits(m, sc) ? sc : 0;
 }
 
 }  // namespace ntr

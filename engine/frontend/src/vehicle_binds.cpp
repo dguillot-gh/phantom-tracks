@@ -93,7 +93,7 @@ bool bind_vehicle_pad(VehicleBinds& b, VehicleSet set, int action, int pad) {
 }
 
 bool bind_vehicle_key(VehicleBinds& b, VehicleSet set, int action, int scancode) {
-    if (!action_ok(set, action) || scancode <= 0 || scancode >= 512) return false;
+    if (!action_ok(set, action) || !is_valid_key_code(scancode)) return false;
     const int old = b.key[size_t(action)];
     for (int i = 0; i < vehicle_action_count(set); i++)
         if (i != action && b.key[size_t(i)] == scancode) b.key[size_t(i)] = old;
@@ -114,7 +114,7 @@ uint32_t vehicle_pad_bits(const VehicleBinds& b, VehicleSet set, int pad) {
 }
 
 uint32_t vehicle_key_bits(const VehicleBinds& b, VehicleSet set, int scancode) {
-    if (scancode <= 0) return 0;
+    if (!is_valid_key_code(scancode)) return 0;
     uint32_t bits = 0;
     for (int i = 0; i < vehicle_action_count(set); i++)
         if (b.key[size_t(i)] == scancode) bits |= vehicle_action(set, i).bit;
@@ -196,7 +196,7 @@ void parse_vehicle_binds(const std::string& s, VehicleSet set, VehicleBinds& b) 
         else if (p >= 0 && !pad_reserved(p)) parsed.pad[size_t(i)] = p;
         char* end = nullptr;
         const long k = std::strtol(key.c_str(), &end, 10);
-        if (end && *end == 0 && !key.empty() && k >= 0 && k < 512) parsed.key[size_t(i)] = int(k);
+        if (end && *end == 0 && !key.empty() && (k == 0 || is_valid_key_code(int(k)))) parsed.key[size_t(i)] = int(k);
     }
     // (the D-pad's Up and Down, the first defaults of the lever: the triggers' now)
     if (set != VehicleSet::Salvage && parsed.pad[0] == kPadUp && parsed.pad[1] == kPadDown) parsed.pad[0] = parsed.pad[1] = kPadNone;

@@ -226,6 +226,67 @@ static void test_keyboard_presets_and_extra_keys() {
     CHECK(m.blow_key == 16 && m.lid_key == 6);
 }
 
+static void test_mouse_buttons() {
+    // Choosing & naming
+    CHECK(mouse_key_of_sdl_button(2) == kKeyMouseMiddle);
+    CHECK(mouse_key_of_sdl_button(4) == kKeyMouseX1);
+    CHECK(mouse_key_of_sdl_button(5) == kKeyMouseX2);
+    CHECK(std::string(mouse_key_name(kKeyMouseMiddle)) == "Middle mouse");
+    CHECK(std::string(mouse_key_name(kKeyMouseX1)) == "Mouse 4");
+    CHECK(std::string(mouse_key_name(kKeyMouseX2)) == "Mouse 5");
+    // Refusing left (1) and right (3)
+    CHECK(mouse_key_of_sdl_button(1) == 0);
+    CHECK(mouse_key_of_sdl_button(3) == 0);
+    CHECK(mouse_key_name(1) == nullptr && mouse_key_name(999) == nullptr);
+    // Binding & swapping on DS buttons and extra keys
+    ButtonMap m = default_button_map();
+    CHECK(bind_key(m, kDsA, kKeyMouseMiddle));
+    CHECK(m.key[kDsA] == kKeyMouseMiddle && key_bits(m, kKeyMouseMiddle) == ntr::KeyA);
+    CHECK(bind_extra_key(m.blow_key, m, kKeyMouseMiddle));  // swaps with A
+    CHECK(m.blow_key == kKeyMouseMiddle && m.key[kDsA] == 16);
+    CHECK(bind_extra_key(m.lid_key, m, kKeyMouseX1));
+    CHECK(bind_extra_key(m.zelda_key, m, kKeyMouseX2));
+    CHECK(bind_extra_key(m.cursor_key, m, kKeyMouseX1));  // swaps with lid
+    CHECK(m.cursor_key == kKeyMouseX1 && m.lid_key == 0);
+    // Round-trip through settings string
+    ButtonMap back = default_button_map();
+    parse_key_map(key_map_string(m), back);
+    CHECK(back.key == m.key);
+    // Old settings load unchanged
+    ButtonMap old = default_button_map();
+    parse_key_map("27,29,22,4,20,26,40,229,82,81,80,79+42", old);
+    CHECK(old == default_button_map());
+    // Unknown numbers ignored, never crash or corrupt
+    const ButtonMap before = m;
+    CHECK(!bind_key(m, kDsA, 999));
+    CHECK(!bind_key(m, kDsA, 515));
+    CHECK(!bind_key(m, kDsA, -5));
+    CHECK(!bind_extra_key(m.blow_key, m, 999));
+    CHECK(!bind_extra_key(m.blow_key, m, -1));
+    CHECK(key_bits(m, 999) == 0 && key_bits(m, -1) == 0 && key_bits(m, 515) == 0);
+    CHECK(m == before);
+    ButtonMap parsed = default_button_map();
+    parse_key_map("999,29,515,4,20,26,40,229,82,81,80,79+999", parsed);
+    CHECK(parsed.key[kDsA] == 27 && parsed.key[kDsX] == 22 && parsed.select_key2 == 0);
+    parse_cursor_key("999", parsed);
+    CHECK(parsed.cursor_key == 0);
+    // Release on lost focus and when a menu opens
+    MouseKeyState ms;
+    ms.set_button(2, true);
+    ms.set_button(4, true);
+    ms.set_button(1, true);  // ignored
+    CHECK(ms.is_down(kKeyMouseMiddle) && ms.is_down(kKeyMouseX1) && !ms.is_down(kKeyMouseX2));
+    ms.on_focus_lost();
+    CHECK(!ms.is_down(kKeyMouseMiddle) && !ms.is_down(kKeyMouseX1));
+    ms.set_button(5, true);
+    CHECK(ms.is_down(kKeyMouseX2));
+    ms.on_menu_open(true);
+    CHECK(!ms.is_down(kKeyMouseX2));
+    ms.set_button(2, true);
+    ms.set_button(2, false);
+    CHECK(!ms.is_down(kKeyMouseMiddle));
+}
+
 int main() {
     test_defaults();
     test_xbox();
@@ -233,6 +294,7 @@ int main() {
     test_swap_and_blow();
     test_settings_file();
     test_keyboard_presets_and_extra_keys();
+    test_mouse_buttons();
     if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);
     else std::printf("button map: all checks passed\n");
     return failures ? 1 : 0;
