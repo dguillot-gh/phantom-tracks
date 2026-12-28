@@ -803,6 +803,10 @@ void controls_rows(const MenuState& s, std::vector<MenuRow>& out, int capture) {
                          s.quick_cycle,
                          tr("On foot, D-pad Left or Right takes the item before or after. D-pad Down (F on a keyboard) opens the item wheel.",
                             "A pie, Izquierda o Derecha en la cruceta cambian de objeto. Abajo (F en un teclado) abre la rueda de objetos.")));
+    out.push_back(choice(kRowWheelCycle, "controls.wheel_cycle", tr("Mouse wheel picks items", "La rueda del ratón cambia objetos"),
+                         {tr("Off", "No"), tr("On", "Sí"), tr("Reversed", "Invertida")}, s.wheel_cycle,
+                         tr("On foot, scroll the mouse wheel to take the next or previous item. Reversed flips the direction. Does not affect menus or resizing the minimap.",
+                            "A pie, gira la rueda del ratón para elegir el objeto siguiente o anterior. Invertida cambia el sentido. No afecta a los menús ni al minimapa.")));
     r = choice(kRowPadLayout, "controls.pad_layout", tr("Gamepad layout", "Disposición del mando"),
                {"Nintendo", "Xbox", tr("Custom", "Personalizado")},
                int(pad_layout(s.buttons)),
@@ -1324,6 +1328,7 @@ MenuResult choose_row(int id, int c, MenuState& s) {
         case kRowAimSpeed: s.aim_speed = std::clamp(c, 0, 4); break;
         case kRowItemHold: s.item_hold = std::clamp(c, 0, 1); break;
         case kRowQuickCycle: s.quick_cycle = c == 1; break;
+        case kRowWheelCycle: s.wheel_cycle = std::clamp(c, 0, 2); break;
         case kRowLockOn: s.lock_on = c == 1; break;
         case kRowPadLayout:
             if (c == 0) ntr::apply_pad_layout(s.buttons, ntr::PadLayout::Nintendo);

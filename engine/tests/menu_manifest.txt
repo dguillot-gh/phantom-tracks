@@ -51,6 +51,7 @@ ph CONTROLS main controls.rumble toggle Rumble
 ph CONTROLS main controls.aim_mode choice Item aiming
 ph CONTROLS main controls.aim_speed choice Aim speed
 ph CONTROLS main controls.quick_cycle toggle D-pad quick-cycle
+ph CONTROLS main controls.wheel_cycle choice Mouse wheel picks items
 ph CONTROLS main controls.pad_layout choice Gamepad layout
 ph CONTROLS main controls.pad_page page Gamepad buttons
 ph CONTROLS main controls.key_layout choice Keyboard layout
@@ -170,6 +171,7 @@ st CONTROLS main controls.free_camera toggle Free camera
 st CONTROLS main controls.aim_mode choice Item aiming
 st CONTROLS main controls.aim_speed choice Aim speed
 st CONTROLS main controls.quick_cycle toggle D-pad quick-cycle
+st CONTROLS main controls.wheel_cycle choice Mouse wheel picks items
 st CONTROLS main controls.pad_layout choice Gamepad layout
 st CONTROLS main controls.pad_page page Gamepad buttons
 st CONTROLS main controls.key_layout choice Keyboard layout

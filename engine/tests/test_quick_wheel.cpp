@@ -270,6 +270,48 @@ void test_hold_back() {
     CHECK(h.mask() == 0);
 }
 
+void test_wheel_cycle() {
+    ntr::WheelCycle wc;
+    // Off (0) does nothing
+    CHECK(wc.step(-1.0f, false, 0, false, false) == 0);
+    CHECK(wc.step(1.0f, false, 0, false, false) == 0);
+    CHECK(wc.step(-1.0f, true, 0, false, false) == 0);
+    // On (1): notch down (-y) -> next (+1), notch up (+y) -> prev (-1)
+    CHECK(wc.step(-1.0f, false, 1, false, false) == 1);
+    CHECK(wc.step(1.0f, false, 1, false, false) == -1);
+    // Flipped (SDL_MOUSEWHEEL_FLIPPED)
+    CHECK(wc.step(-1.0f, true, 1, false, false) == -1);
+    CHECK(wc.step(1.0f, true, 1, false, false) == 1);
+    // Reversed (2): opposite of On
+    CHECK(wc.step(-1.0f, false, 2, false, false) == -1);
+    CHECK(wc.step(1.0f, false, 2, false, false) == 1);
+    CHECK(wc.step(-1.0f, true, 2, false, false) == 1);
+    CHECK(wc.step(1.0f, true, 2, false, false) == -1);
+    // Fractions (touchpads) add up to whole notches
+    wc.reset();
+    CHECK(wc.step(-0.3f, false, 1, false, false) == 0);
+    CHECK(wc.step(-0.3f, false, 1, false, false) == 0);
+    CHECK(wc.step(-0.4f, false, 1, false, false) == 1);
+    CHECK(wc.step(0.0f, false, 1, false, false) == 0);
+    // No queue after a fast spin: large event returns at most 1 step and drops excess whole notches
+    wc.reset();
+    CHECK(wc.step(-5.0f, false, 1, false, false) == 1);
+    CHECK(wc.step(0.0f, false, 1, false, false) == 0);
+    CHECK(wc.step(-0.5f, false, 1, false, false) == 0);
+    CHECK(wc.step(5.2f, false, 1, false, false) == -1);  // (-0.5 + -5.2 = -5.7 -> -1, rem -0.7)
+    CHECK(wc.step(0.0f, false, 1, false, false) == 0);
+    // Wheel over the minimap: returns 0 and clears partial fraction
+    wc.reset();
+    CHECK(wc.step(-0.6f, false, 1, false, false) == 0);
+    CHECK(wc.step(-1.0f, false, 1, false, true) == 0);
+    CHECK(wc.step(-0.5f, false, 1, false, false) == 0);  // cleared by minimap
+    // Wheel in a menu: returns 0 and clears partial fraction
+    wc.reset();
+    CHECK(wc.step(-0.6f, false, 1, false, false) == 0);
+    CHECK(wc.step(-1.0f, false, 1, true, false) == 0);
+    CHECK(wc.step(-0.5f, false, 1, false, false) == 0);  // cleared by menu
+}
+
 }  // namespace
 
 int main() {
@@ -281,6 +323,7 @@ int main() {
     test_mouse_and_finger();
     test_nothing_owned();
     test_quick_cycle();
+    test_wheel_cycle();
     test_input();
     test_hold_items_button();
     test_layout();

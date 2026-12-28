@@ -128,4 +128,16 @@ private:
     bool last_ = false;
 };
 
+// Mouse wheel item cycling ("Mouse wheel picks items": 0 Off, 1 On, 2 Reversed).
+// Adds fractional touchpad deltas to whole notches, respects SDL_MOUSEWHEEL_FLIPPED,
+// and keeps no queue: a fast spin returns at most one step (-1 or +1) and drops excess whole notches.
+class WheelCycle {
+public:
+    int step(float y, bool flipped, int mode, bool menu_open, bool over_minimap);
+    void reset() { accum_ = 0.0f; }
+
+private:
+    float accum_ = 0.0f;
+};
+
 }  // namespace ntr
