@@ -43,7 +43,7 @@ For anyone who wants to join.
 - Language selector: English, French and Spanish, plus German and Italian on Europe dumps
 - Touch, keyboard and gamepad; mic and blow buttons
 - Full controller play **with no ROM patch needed**: the port does what StraDaMa's D-pad patch does in the game's own
-  code, on a clean dump of either release. The left stick (or the arrow keys) runs (a light push walks); a controller's D-pad is for menus, and its Up opens the Adventure menu, B slashes, Y + B or X spins,
+  code, on a clean dump of either release. The left stick (or the arrow keys) runs (a light push walks); a controller's D-pad is for menus: on foot Left held opens the Adventure menu and Right held the quick wheel, tapped they change the item, Up opens the Map tab and Down Fast Travel (at sea Up opens the menu), B slashes, Y + B or X spins,
   A + a direction rolls, A talks to, reads or picks up whoever or whatever is in front of Link, A or B turns a message's
   page. A on a block (a rock, a box, a crate) takes hold of it: then the D-pad or stick towards it pushes, away from it
   pulls, to the side or B lets go. Where Link cannot move (menus, the map, the Collection, a conversation's choices) a pointer appears on the touch
@@ -83,7 +83,7 @@ For anyone who wants to join.
   aside.
 - **Ship controls** (at sea, on any ROM): the ship's own buttons and keys while its Go / Stop lever is shown - the
   triggers (Up / Down on the keyboard) go and stop, A, the bottom face button (F), fires the cannon
-  (at the crosshair, straight ahead until it is moved), the left one (Space) jumps, the top one (R) opens the sea chart; the right stick (or the mouse with its right button held)
+  (at the crosshair, straight ahead until it is moved), the left one (Space) jumps, the top one (R) opens the sea chart; the right stick (W, A, S, D, or the mouse with its right button held)
   looks around; the left stick or the mouse moves the crosshair, and Fire shoots there - on a
   game button there (Route) it presses it (on PC a click fires where it lands, and works the lever, Jump, Menu and Route as the stylus). Rebind them on the launcher's Controller
   Mapping, Boat (the phone: Ship buttons). On a touch screen the ship is played as on the DS (its lever, Jump and
@@ -213,7 +213,7 @@ lead: *1F stairs lead to B1*. To change it, press the button the line shows (D-p
 keyboard): the Adventure menu opens on its Fast Travel tab, which lists the floors reached, the chosen one marked. Pick
 one with A or a tap. Pressing the line itself works too, by touch or with the mouse: its right half goes to the next
 floor, its left half to the one before (a phone without a controller shows an arrow at each end). With the Adventure
-menu switched off, and in the Europe release, which has none, the same button goes to the next floor each time, and from
+menu switched off, the same button goes to the next floor each time, and from
 the last back to B1. Then go down to 1F as usual, where the sand timer starts, and 1F's stairs down lead to the floor
 picked instead of B1. Link arrives as if he had come down that floor's own stairs: the floor starts fresh, and keys from
 floors above are not carried down. L and R use the items in the hall as everywhere else. The floors are kept for every save file alike.

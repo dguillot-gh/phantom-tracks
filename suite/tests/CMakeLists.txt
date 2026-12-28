@@ -184,13 +184,20 @@ add_executable(test_log_safety ${NTR_ENGINE_DIR}/tests/test_log_safety.cpp)
 target_link_libraries(test_log_safety PRIVATE ntr_common)
 add_test(NAME log_safety COMMAND test_log_safety)
 
-add_executable(test_audio_gain ${NTR_ENGINE_DIR}/tests/test_audio_gain.cpp)
-target_include_directories(test_audio_gain PRIVATE ${NTR_ENGINE_DIR}/runtime/src)
+add_executable(test_audio_gain ${NTR_ENGINE_DIR}/tests/test_audio_gain.cpp ${NTR_ENGINE_DIR}/runtime/src/sound_groups.cpp)
+target_include_directories(test_audio_gain PRIVATE ${NTR_ENGINE_DIR}/runtime/src ${NTR_ENGINE_DIR}/runtime/include)
 add_test(NAME audio_gain COMMAND test_audio_gain)
+add_executable(test_settings_file ${NTR_ENGINE_DIR}/tests/test_settings_file.cpp)
+target_include_directories(test_settings_file PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME settings_file COMMAND test_settings_file)
 
 add_executable(test_screen_filter ${NTR_ENGINE_DIR}/tests/test_screen_filter.cpp ${NTR_ENGINE_DIR}/frontend/src/screen_filter.cpp)
 target_include_directories(test_screen_filter PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME screen_filter COMMAND test_screen_filter)
+
+add_executable(test_realtime_light ${NTR_ENGINE_DIR}/tests/test_realtime_light.cpp ${NTR_ENGINE_DIR}/remaster/realtime_light.cpp)
+target_include_directories(test_realtime_light PRIVATE ${NTR_ENGINE_DIR}/remaster)
+add_test(NAME realtime_light COMMAND test_realtime_light)
 
 add_executable(test_input_mode ${NTR_ENGINE_DIR}/tests/test_input_mode.cpp)
 target_include_directories(test_input_mode PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
@@ -213,4 +220,5 @@ add_executable(test_onboarding
   ${NTR_ENGINE_DIR}/remaster/onboarding/FirstTimeSetupWizard.cpp
 )
 target_include_directories(test_onboarding PRIVATE ${NTR_ENGINE_DIR}/remaster ${NTR_ENGINE_DIR}/frontend/src)
+target_compile_definitions(test_onboarding PRIVATE "NTR_ONBOARDING_JAVA_PATH=\"${NTR_ENGINE_DIR}/android/src/main/java/com/ntrrecomp/engine/OnboardingModel.java\"")
 add_test(NAME onboarding COMMAND test_onboarding)

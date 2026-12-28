@@ -116,6 +116,15 @@ int QuickWheel::quick_cycle(const std::vector<QuickWheelSlot>& slots, int curren
     return items[size_t((cur + (dir > 0 ? 1 : n - 1)) % n)];
 }
 
+int QuickWheel::item_key_equip(const std::vector<QuickWheelSlot>& slots, int current_item_id, int requested_item_id) {
+    if (requested_item_id < 0 || requested_item_id == current_item_id) return -1;
+    for (const QuickWheelSlot& s : slots) {
+        if (s.is_potion) continue;
+        if (s.id == requested_item_id) return requested_item_id;
+    }
+    return -1;
+}
+
 QuickWheel::In QuickWheelInput::step(const Raw& raw, const QuickWheelLayout& layout, int count) {
     QuickWheel::In in;
     const uint32_t now = raw.held | raw.dpad, down = raw.pressed | (now & ~last_);
@@ -123,7 +132,7 @@ QuickWheel::In QuickWheelInput::step(const Raw& raw, const QuickWheelLayout& lay
     in.ms = raw.ms, in.hold = raw.button;
     in.accept = (down & KeyA) != 0;
     in.cancel = raw.back || (down & KeyB) != 0;
-    in.turn = ((down & KeyRight) ? 1 : 0) - ((down & KeyLeft) ? 1 : 0);
+    in.turn = ((down & (KeyRight | KeyDown)) ? 1 : 0) - ((down & (KeyLeft | KeyUp)) ? 1 : 0);
     left_rested_ |= std::hypot(raw.left_x, raw.left_y) < 0.3f;
     right_rested_ |= std::hypot(raw.right_x, raw.right_y) < 0.3f;
     if (left_rested_) in.aim_x = raw.left_x, in.aim_y = raw.left_y;
@@ -134,10 +143,32 @@ QuickWheel::In QuickWheelInput::step(const Raw& raw, const QuickWheelLayout& lay
     return in;
 }
 
-QuickWheelHold::Out QuickWheelHold::step(bool touching, bool may) {
+DpadHold::Out DpadHold::step(uint32_t dpad, bool may) {
+    Out out;
+    const uint32_t down = dpad & ~last_;
+    last_ = dpad;
+    if (!may) {
+        side_ = 0;
+        return out;
+    }
+    if (down) side_ = 0;  // (another direction: the first is given up)
+    if (down == KeyLeft || down == KeyRight) {
+        side_ = down, frames_ = 1;
+    } else if (down) {
+        out.map = dpad == KeyUp, out.travel = dpad == KeyDown;
+    } else if (side_ && !(dpad & side_)) {
+        out.cycle = side_ == KeyRight ? 1 : -1, side_ = 0;
+    } else if (side_ && ++frames_ >= kFrames) {
+        (side_ == KeyLeft ? out.menu : out.wheel) = true, side_ = 0;
+    }
+    return out;
+}
+
+QuickWheelHold::Out QuickWheelHold::step(bool touching, bool may, bool at_once) {
     const bool begun = touching && !last_;
     last_ = touching;
     if (begun && may) {
+        if (at_once) return Out::Open;
         frames_ = 1;
         return Out::Eat;
     }
@@ -149,6 +180,25 @@ QuickWheelHold::Out QuickWheelHold::step(bool touching, bool may) {
     if (++frames_ < kFrames) return Out::Eat;
     frames_ = 0;
     return Out::Open;
+}
+
+int WheelCycle::step(float y, bool flipped, int mode, bool menu_open, bool over_minimap) {
+    if (mode <= 0 || mode > 2 || menu_open || over_minimap) {
+        accum_ = 0.0f;
+        return 0;
+    }
+    const float dy = flipped ? -y : y;
+    const float dir = (mode == 2) ? dy : -dy;  // On (1): down (-y) -> next (+1); Reversed (2): opposite
+    accum_ += dir;
+    if (accum_ >= 1.0f) {
+        accum_ = std::fmod(accum_, 1.0f);  // keep only fractional remainder; drop queued whole notches
+        return 1;
+    }
+    if (accum_ <= -1.0f) {
+        accum_ = std::fmod(accum_, 1.0f);
+        return -1;
+    }
+    return 0;
 }
 
 }  // namespace ntr

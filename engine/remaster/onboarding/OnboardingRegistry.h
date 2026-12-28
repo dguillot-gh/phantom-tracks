@@ -1,8 +1,5 @@
-// Single source of truth for First-Time Setup Wizard and Settings parity.
-// Classifies every onboarding option as either Wired (present on origin/main,
-// bound directly to a suite_settings key) or PendingIntegration (developed on a
-// parallel branch, rendered as a disabled "Coming Soon" placeholder until merged).
-//
+// Single source of truth for the First-Time Setup screens and Settings parity.
+// Every entry maps directly to a real, working setting on main.
 // Zero melonDS, SDL, or platform-UI dependencies.
 #pragma once
 
@@ -13,27 +10,25 @@
 
 namespace ntr::remaster::onboarding {
 
-// Incremented whenever one or more PendingIntegration categories graduate to Wired
-// so returning players can optionally be notified in Settings.
-inline constexpr uint32_t kCurrentSetupWizardVersion = 1;
+inline constexpr uint32_t kCurrentSetupWizardVersion = 2;
 
-// When true, PendingIntegration items appear in the wizard and Settings as clearly
-// labeled disabled rows with a "Coming Soon" badge so users never click a broken
-// toggle. Flip to false to hide pending items entirely.
-inline constexpr bool kShowPendingWizardOptions = true;
-
-enum class SettingAvailability : uint8_t {
-    Wired = 0,               // PRESENT_ON_MAIN: reads/writes real suite_settings key
-    PendingIntegration = 1,  // PENDING_PARALLEL_PR: non-interactive "Coming Soon" placeholder
+// At most four short screens:
+//   0: How you play (keyboard & mouse, controller, or touch)
+//   1: The look (Classic, or Enhanced for this device)
+//   2: Help (none, or individual helpers with a 1-line description)
+//   3: Summary (what will change, Start / Change something / Skip)
+enum class WizardStep : uint8_t {
+    HowYouPlay = 0,
+    TheLook = 1,
+    Help = 2,
+    Summary = 3,
+    Count = 4,
 };
 
-enum class WizardStep : uint8_t {
-    Playstyle = 0,            // Step 1: Classic / Enhanced / Custom
-    Visuals = 1,              // Step 2: Visuals & HD Textures
-    ControlsAccessibility = 2,// Step 3: Controls, Auto-Solve Puzzles & Accessibility
-    AudioQol = 3,             // Step 4: Audio & Quality of Life
-    Review = 4,               // Step 5: Review & Launch + live RA status
-    Count = 5,
+enum class InputChoice : uint8_t {
+    KeyboardMouse = 0,
+    Controller = 1,
+    Touch = 2,
 };
 
 enum class PlaystylePreset : uint8_t {
@@ -50,46 +45,29 @@ enum class PlatformProfile : uint8_t {
 enum class SettingControlKind : uint8_t {
     Toggle = 0,
     Choice = 1,
-    Info = 2,
-};
-
-enum class SettingsSection : uint8_t {
-    SetupPresets = 0,
-    Visuals = 1,
-    Controls = 2,
-    Accessibility = 3,
-    AudioQol = 4,
 };
 
 struct FeatureDescriptor {
     const char* id = "";
-    const char* setting_key = "";  // Exact suite_settings key when Wired; "" when PendingIntegration
+    const char* setting_key = "";
     const char* label = "";
     const char* description = "";
-    const char* pending_todo = ""; // Non-empty TODO tag for PendingIntegration items
-    WizardStep wizard_step = WizardStep::Visuals;
-    SettingsSection settings_section = SettingsSection::Visuals;
+    WizardStep wizard_step = WizardStep::Help;
     SettingControlKind kind = SettingControlKind::Toggle;
-    SettingAvailability availability = SettingAvailability::Wired;
-    bool impacts_ra_hardcore = false;
+    int default_choice = 0;
     std::vector<const char*> choices;
-
-    bool is_wired() const { return availability == SettingAvailability::Wired; }
-    bool is_pending() const { return availability == SettingAvailability::PendingIntegration; }
 };
 
-// Canonical descriptor list shared by the First-Time Setup Wizard and Settings.
+// Canonical descriptor list shared by PC and Android (verified 1:1 by test_onboarding).
 const std::vector<FeatureDescriptor>& GetFeatureRegistry();
 
 const FeatureDescriptor* FindFeature(std::string_view id);
-std::vector<const FeatureDescriptor*> FeaturesForStep(WizardStep step,
-                                                      bool include_pending = kShowPendingWizardOptions);
-std::vector<const FeatureDescriptor*> FeaturesForSection(SettingsSection section,
-                                                         bool include_pending = kShowPendingWizardOptions);
-size_t CountFeaturesByAvailability(SettingAvailability availability);
+std::vector<const FeatureDescriptor*> FeaturesForStep(WizardStep step);
 
 const char* WizardStepTitle(WizardStep step);
 const char* WizardStepSubtitle(WizardStep step);
+const char* WizardStepPillLabel(WizardStep step);
+const char* InputChoiceName(InputChoice choice);
 const char* PlaystylePresetName(PlaystylePreset preset);
 const char* PlaystylePresetKey(PlaystylePreset preset);
 PlaystylePreset ParsePlaystylePreset(std::string_view value);

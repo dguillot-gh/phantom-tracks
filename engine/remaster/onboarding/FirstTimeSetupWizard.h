@@ -1,7 +1,11 @@
-// Backend-agnostic 5-step First-Time Setup Wizard ("How Do You Want to Play?")
-// state machine. Zero SDL, Android JNI, or melonDS dependencies.
+// Backend-agnostic 4-screen First-Time Setup state machine.
+// Zero SDL, Android JNI, or melonDS dependencies.
 //
-// Shared by Desktop (pc_launcher.cpp) and tests, and mirrored 1:1 on Android.
+// Screens:
+//   0: How you play (Keyboard & mouse, Controller, or Touch)
+//   1: The look (Classic, or Enhanced for this device)
+//   2: Help (None, or individual helpers with a 1-line description)
+//   3: Summary (shows every setting that will change; Start / Change something / Skip)
 #pragma once
 
 #include <cstddef>
@@ -14,12 +18,11 @@
 
 namespace ntr::remaster::onboarding {
 
-struct PlaystyleCard {
-    PlaystylePreset preset = PlaystylePreset::Enhanced;
+struct ChoiceCard {
+    int choice_index = 0;
     std::string title;
     std::string subtitle;
-    std::vector<std::string> preview_bullets;
-    bool supports_quick_start = true;
+    std::vector<std::string> bullets;
 };
 
 struct WizardItemView {
@@ -28,36 +31,32 @@ struct WizardItemView {
     std::string label;
     std::string description;
     SettingControlKind kind = SettingControlKind::Toggle;
-    SettingAvailability availability = SettingAvailability::Wired;
-    bool interactive = true;
-    std::string disabled_reason;
-    std::string badge;
     std::vector<std::string> choices;
     int chosen = 0;
 };
 
-struct ReviewSummary {
-    std::string playstyle_name;
-    std::string visuals_summary;
-    std::string controls_summary;
-    std::string accessibility_summary;
-    std::string audio_qol_summary;
-    RetroAchievementsStatus ra_status;
-    bool trigger_asset_bake = false;
+struct SettingChange {
+    std::string setting_key;
+    std::string label;
+    std::string from_value;
+    std::string to_value;
+};
+
+struct SetupSummary {
+    std::string input_name;
+    std::string look_name;
+    std::string help_summary;
+    std::vector<SettingChange> changes;
 };
 
 // Shared 1:1 bindings between OnboardingRegistry descriptors and SuiteSettings fields.
-// Returns -1 if the feature is PendingIntegration or unknown.
-int ReadFeatureChoiceIndex(const FeatureDescriptor& desc, const SuiteSettings& settings, PlatformProfile profile);
-
-// Writes a choice index to SuiteSettings for a Wired descriptor.
-// Returns false without modifying settings if the descriptor is PendingIntegration or locked.
+int ReadFeatureChoiceIndex(const FeatureDescriptor& desc, const SuiteSettings& settings);
 bool ApplyFeatureChoiceIndex(const FeatureDescriptor& desc, int choice_index, SuiteSettings& settings,
                              PlatformProfile profile);
+WizardItemView BuildFeatureItemView(const FeatureDescriptor& desc, const SuiteSettings& settings);
 
-// Builds a WizardItemView for a single descriptor against the given SuiteSettings.
-WizardItemView BuildFeatureItemView(const FeatureDescriptor& desc, const SuiteSettings& settings,
-                                    PlatformProfile profile);
+// Builds a human-readable list of every setting that differs between `before` and `after`.
+std::vector<SettingChange> DiffSuiteSettings(const SuiteSettings& before, const SuiteSettings& after);
 
 class FirstTimeSetupWizard {
 public:
@@ -65,67 +64,69 @@ public:
 
     bool IsActive() const { return active_; }
     bool IsCompleted() const { return completed_; }
-    bool WasCancelled() const { return cancelled_; }
+    bool WasSkipped() const { return skipped_; }
     bool IsRerun() const { return is_rerun_; }
     WizardStep CurrentStep() const { return step_; }
     int CurrentStepIndex() const { return static_cast<int>(step_); }
     static constexpr int StepCount() { return static_cast<int>(WizardStep::Count); }
 
-    PlaystylePreset SelectedPreset() const { return selected_preset_; }
+    InputChoice SelectedInput() const { return selected_input_; }
+    PlaystylePreset SelectedLook() const { return selected_look_; }
     PlatformProfile Profile() const { return profile_; }
+    const SuiteSettings& InitialSettings() const { return initial_; }
     const SuiteSettings& DraftSettings() const { return draft_; }
     const SuiteSettings& FinalSettings() const { return final_; }
 
-    // Step 1 cards with live preview bullets derived from PRESENT_ON_MAIN features.
-    std::vector<PlaystyleCard> BuildPlaystyleCards() const;
+    // Screen 1 cards: Keyboard & mouse, Controller, Touch.
+    std::vector<ChoiceCard> BuildInputCards() const;
 
-    // Selects Classic, Enhanced, or Custom on Step 1 and updates draft settings live.
-    void SelectPreset(PlaystylePreset preset);
+    // Screen 2 cards: Classic (main defaults), Enhanced (tuned for this device).
+    std::vector<ChoiceCard> BuildLookCards() const;
 
-    // Quick Start from Step 1 (Classic or Enhanced): finishes immediately and marks wizard complete.
-    bool QuickStartFinish();
+    // Screen 1 action.
+    void SelectInput(InputChoice choice);
 
-    // Advances from Step 1 into Step 2 (Visuals & HD Textures) to fine-tune individual toggles.
-    void CustomizeDetails();
+    // Screen 2 action (Classic or Enhanced).
+    void SelectLook(PlaystylePreset look);
 
-    // Navigation between the 5 steps. NextStep() on Review commits and finishes.
+    // Screen 3 quick action: turn all optional helpers off.
+    void SelectNoHelpers();
+
+    // Screen 3 items (each with a 1-line description of what it does).
+    std::vector<WizardItemView> BuildHelpItems() const;
+
+    // Toggle or step any wired feature by id.
+    bool AdjustFeature(std::string_view feature_id, int delta);
+    bool SetFeatureChoice(std::string_view feature_id, int choice_index);
+
+    // Navigation across the 4 screens. NextStep() on Summary commits and finishes.
     bool NextStep();
     bool PrevStep();
     void GoToStep(WizardStep step);
 
-    // Esc / Back cancel behavior: never traps the user.
-    // First-run cancel defaults cleanly to Classic (OFF by default) and marks completed so
-    // the player can launch right away or re-run from Settings later.
-    // Re-run cancel restores the pre-wizard settings untouched.
-    void Cancel();
+    // Available on every screen: leaves all settings exactly as they were.
+    void Skip();
 
-    // Finalizes draft settings, sets setup_wizard_completed = true and setup_wizard_version.
+    // Screen 4 "Change something": returns to Screen 1 keeping current draft choices.
+    void ChangeSomething();
+
+    // Screen 4 "Start": commits draft settings and finishes.
     void CommitAndFinish();
 
-    // Step 2..4 option items (PendingIntegration items are marked non-interactive with "Coming Soon").
-    std::vector<WizardItemView> BuildCurrentStepItems(bool include_pending = kShowPendingWizardOptions) const;
-    std::vector<WizardItemView> BuildItemsForStep(WizardStep step,
-                                                  bool include_pending = kShowPendingWizardOptions) const;
+    // Screen 4 live summary including exact list of settings that will change before writing.
+    SetupSummary BuildSummary() const;
 
-    // Steps a wired feature by `delta` (-1 / +1). Always returns false for PendingIntegration items.
-    bool AdjustFeature(std::string_view feature_id, int delta);
-
-    // Sets a wired feature to an explicit choice index. Always returns false for PendingIntegration items.
-    bool SetFeatureChoice(std::string_view feature_id, int choice_index);
-
-    // Step 5 live summary including RetroAchievements Hardcore eligibility and blockers.
-    ReviewSummary BuildReviewSummary() const;
-
-    // Returns true once rom-asset-bake-cache graduates from PendingIntegration to Wired and is enabled.
-    bool ShouldTriggerAssetBake() const;
+    // Returns only the key/value pairs that changed from initial_ to final_ (for safe minimal writes).
+    std::vector<std::pair<std::string, std::string>> ChangedScopedPairs() const;
 
 private:
     bool active_ = false;
     bool completed_ = false;
-    bool cancelled_ = false;
+    bool skipped_ = false;
     bool is_rerun_ = false;
-    WizardStep step_ = WizardStep::Playstyle;
-    PlaystylePreset selected_preset_ = PlaystylePreset::Enhanced;
+    WizardStep step_ = WizardStep::HowYouPlay;
+    InputChoice selected_input_ = InputChoice::KeyboardMouse;
+    PlaystylePreset selected_look_ = PlaystylePreset::Classic;
     PlatformProfile profile_ = PlatformProfile::Desktop;
     SuiteSettings initial_{};
     SuiteSettings draft_{};

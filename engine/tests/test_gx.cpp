@@ -2,6 +2,7 @@
 // command streams.
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <vector>
@@ -624,6 +625,27 @@ void test_row_with_whole_matrices_camera_turns() {
     CHECK(trees == 4);
 }
 
+// 1500 things of one model that stand still, all within a step of each other, and the first goes out of view: each
+// still pairs with itself, and soon. (The model's were all gone through again for every pair: seconds, not a blink.)
+void test_many_alike_stand_still() {
+    std::vector<ntr::gx::Chunk> a;
+    for (int k = 0; k < 1500; k++) {
+        ntr::gx::Chunk c;
+        c.key = 1, c.model = 2, c.entries = 5, c.head = 5, c.has_pose = c.placed = true;
+        c.world = {float(k % 10) * 0.1f, float(k / 10 % 10) * 0.1f, float(k / 100) * 0.1f};
+        c.tx = std::lround(c.world[0] * 4096), c.ty = std::lround(c.world[1] * 4096), c.tz = std::lround(c.world[2] * 4096);
+        a.push_back(c);
+    }
+    std::vector<ntr::gx::Chunk> b(a.begin() + 1, a.end());
+    for (auto& c : b) c.tx += 8;  // (the camera moved: no matrix is the same)
+    const auto start = std::chrono::steady_clock::now();
+    const auto pairs = ntr::gx::align(a, b);
+    const std::chrono::duration<double> took = std::chrono::steady_clock::now() - start;
+    CHECK(pairs.size() == b.size());
+    for (const auto& [i, j] : pairs) CHECK(i == j + 1);
+    CHECK(took.count() < 3.0);  // (far above what it takes, so that a busy machine passes)
+}
+
 // The same things drawn in another order (the game sorts what it draws): all blended, none left out.
 void test_drawn_in_another_order() {
     const auto a = scene(0, {{1, 0x1000}, {2, 0x2000}, {3, 0x3000}, {4, 0x4000}});
@@ -704,6 +726,39 @@ void test_unsure_pairs_not_blended() {
     ntr::gx::blend(e, f, chain, 1, 2);
     CHECK((puffs_drawn(chain) == std::vector<std::array<int32_t, 3>>{
                {0, 0x480, 1}, {0x1000, 0x480, 1}, {0x2000, 0x480, 1}, {0x3000, 0x480, 1}}));
+}
+
+// Phantom Hourglass's shadows after the room: the last matrix is scaled once more before the first shadow loads the camera,
+// and the shadows after it only pop it. The fairy's, the first, goes: Link's is the first then, and is never drawn between
+// where the fairy's was and his own. (Paired by their place in the stream, his shadow left his feet and slid across.)
+void test_first_shadow_gone() {
+    const auto shadows = [](const std::vector<std::array<int32_t, 2>>& at) {
+        std::vector<Entry> e = {{0x10, 2}};
+        const auto camera = [&] {
+            for (uint32_t k = 0; k < 12; k++) e.push_back({0x17, k % 4 == 0 && k < 9 ? 0x1000u : 0u});
+        };
+        const auto add = [&](std::initializer_list<Entry> v) { e.insert(e.end(), v); };
+        camera();
+        add({{0x13, 0}, {0x29, 1}, {0x40, 0}, {0x24, 0x7}, {0x24, 0x8}, {0x24, 0x9}, {0x41, 0}, {0x00, 0}});  // the room
+        add({{0x1B, 0x400}, {0x1B, 0x400}, {0x1B, 0x400}});
+        camera();
+        for (const auto& [x, z] : at) {
+            add({{0x2A, 5}, {0x2B, 5}, {0x29, 0x80}, {0x11, 0}, {0x1C, uint32_t(x)}, {0x1C, 0}, {0x1C, uint32_t(z)}});
+            add({{0x40, 1}, {0x24, 0x00100010}, {0x24, 0x00200020}, {0x41, 0}, {0x12, 1}});
+        }
+        add({{0x50, 0}});
+        return e;
+    };
+    const auto a = shadows({{0x2600, 0x8300}, {0x0980, 0xAF00}}), b = shadows({{0x0990, 0xAF00}});
+    for (int t = 1; t < 4; t++) {
+        auto out = b;
+        ntr::gx::blend(a, b, out, t, 4);
+        for (size_t i = 0; i < out.size(); i += size_t(ntr::gx::entry_count(out[i].op)))
+            if (out[i].op == 0x1C) {
+                const auto x = int32_t(out[i].param);
+                CHECK((x >= 0x0980 && x <= 0x0990) || (t < 2 && x == 0x2600));
+            }
+    }
 }
 
 // A skinned thing (one vertex list, another bone's matrix restored between its vertices) vanishes: its chunks are put
@@ -910,6 +965,189 @@ void test_row_of_statues_chunk_pairs() {
     }
 }
 
+// A wood seen by a camera at `eye`: a layer of trees and one of their shadows. Each layer loads the camera again, in one
+// chunk with its first thing; the others take it back from the stack.
+std::vector<Entry> wood(double eye, const std::vector<double>& trees, const std::vector<double>& shadows) {
+    std::vector<Entry> e;
+    const auto fx = [](double v) { return uint32_t(int32_t(std::lround(v * 4096.0))); };
+    const auto add = [&](uint8_t op, uint32_t p) { e.push_back({op, p}); };
+    const auto layer = [&](const std::vector<double>& xs, uint32_t texture, uint32_t vertex) {
+        add(0x10, 2);
+        for (size_t k = 0; k < 12; k++) add(0x17, fx(k == 0 || k == 4 || k == 8 ? 1 : k == 9 ? -eye : k == 11 ? -30 : 0));
+        for (size_t i = 0; i < xs.size(); i++) {
+            if (i) add(0x12, 1);
+            add(0x2A, texture);
+            add(0x11, 0);
+            for (const double v : {xs[i], 0.0, 0.0}) add(0x1C, fx(v));
+            add(0x40, 0);
+            for (uint32_t k = 0; k < 3; k++) add(0x24, vertex + k);
+            add(0x41, 0);
+        }
+        add(0x12, 1);
+    };
+    layer(trees, 7, 0x100), layer(shadows, 9, 0x200);
+    add(0x50, 0);
+    return e;
+}
+
+// Where the lists of texture `texture` are drawn on the screen (x, in the order drawn).
+std::vector<double> drawn_at(const std::vector<Entry>& e, uint32_t texture) {
+    std::vector<double> out;
+    double x = 0, top = 0;
+    uint32_t tex = 0;
+    for (size_t i = 0; i < e.size(); i += size_t(ntr::gx::entry_count(e[i].op))) {
+        if (e[i].op == 0x17) x = int32_t(e[i + 9].param) / 4096.0;
+        if (e[i].op == 0x11) top = x;
+        if (e[i].op == 0x12) x = top;
+        if (e[i].op == 0x1C) x += int32_t(e[i].param) / 4096.0;
+        if (e[i].op == 0x2A) tex = e[i].param;
+        if (e[i].op == 0x24 && e[i - 1].op == 0x40 && tex == texture) out.push_back(x);
+    }
+    return out;
+}
+
+// The first shadow goes out of view: the others stay under their trees. (The camera's load went with the first one's
+// chunk, which has no pair: every shadow stepped ahead of its tree.)
+void test_shadows_stay_under_trees() {
+    const auto a = wood(0, {0, 5, 9}, {0, 5, 9});
+    const auto b = wood(1, {0, 5, 9}, {5, 9});
+    for (int t = 1; t < 4; t++) {
+        std::vector<Entry> out = b;
+        ntr::gx::blend(a, b, out, t, 4);
+        const auto trees = drawn_at(out, 7), shadows = drawn_at(out, 9);
+        CHECK(trees.size() == 3 && shadows.size() >= 2);
+        for (const double s : shadows) {
+            bool under = false;
+            for (const double x : trees) under |= std::abs(x - s) < 0.002;
+            CHECK(under);
+        }
+        CHECK(std::abs(trees[1] - (5 - t / 4.0)) < 0.002);
+    }
+}
+
+// The first tree goes out of view, and the next, less than a step away, is drawn first: it does not slide there.
+void test_next_tree_does_not_slide() {
+    const auto a = wood(0, {0, 0.9, 6}, {0, 0.9, 6});
+    const auto b = wood(0.5, {0.9, 6}, {0.9, 6});
+    for (int t = 1; t < 4; t++) {
+        std::vector<Entry> out = b;
+        ntr::gx::blend(a, b, out, t, 4);
+        for (const uint32_t texture : {7u, 9u})
+            for (const double x : drawn_at(out, texture)) {
+                const double world = x + t / 8.0;
+                CHECK(std::abs(world) < 0.002 || std::abs(world - 0.9) < 0.002 || std::abs(world - 6) < 0.002);
+            }
+    }
+}
+
+// A flame in a bowl, its own matrix whole and seen from the camera (the camera is taken into it before it is sent), as
+// its picture changes or as another flame takes its place, while the camera moves: it keeps to its bowl.
+void test_flame_stays_in_its_bowl() {
+    const auto fx = [](double v) { return uint32_t(int32_t(std::lround(v * 4096.0))); };
+    const auto make = [&](double camera, double flame, uint32_t picture, int sides) {
+        std::vector<Entry> e = wood(camera, {0, 5}, {});
+        e.pop_back();
+        for (const Entry& v : std::vector<Entry>{{0x2A, picture}, {0x2B, picture}}) e.push_back(v);
+        for (int k = 0; k < 9; k++) e.push_back({0x17, k % 4 ? 0u : 0x1000u});
+        for (const double v : {flame - camera, 0.0, 0.0}) e.push_back({0x17, fx(v)});
+        e.push_back({0x40, 1});
+        for (int k = 0; k < sides; k++) e.push_back({0x24, 0x00100010u * uint32_t(k + 1)});
+        e.push_back({0x41, 0});
+        // (and something after it, so that what is gone can be drawn before that)
+        for (int k = 0; k < 9; k++) e.push_back({0x17, k % 4 ? 0u : 0x1000u});
+        for (const double v : {5 - camera, 0.0, 0.0}) e.push_back({0x17, fx(v)});
+        for (const Entry& v : std::vector<Entry>{{0x2A, 77}, {0x40, 1}, {0x24, 0x00100010}, {0x41, 0}, {0x50, 0}})
+            e.push_back(v);
+        return e;
+    };
+    for (const int sides : {3, 4})  // (the same flame with another picture; another one)
+        for (int t = 1; t < 4; t++) {
+            const auto a = make(0, 0, 20, 3), b = make(0.8, 0, 21, sides);
+            std::vector<Entry> out = b;
+            ntr::gx::blend(a, b, out, t, 4);
+            const auto trees = drawn_at(out, 7);
+            auto flames = drawn_at(out, 20);
+            for (const double x : drawn_at(out, 21)) flames.push_back(x);
+            CHECK(flames.size() == 1);
+            for (const double x : flames) CHECK(std::abs(x - trees[0]) < 0.002);
+        }
+}
+
+// A bone written as one 4x3 matrix in one scene and as a translation, a scale and a rotation in the other, after the
+// last vertex of the thing before it: blended, both ways round.
+void test_bone_written_another_way() {
+    const auto fx = [](double v) { return uint32_t(int32_t(std::lround(v * 4096.0))); };
+    const auto make = [&](bool stretched, double deg, double x) {
+        std::vector<Entry> e = wood(0, {0}, {});
+        e.pop_back();
+        while (e.back().op != 0x41) e.pop_back();
+        const double c = std::cos(deg * 3.14159265358979 / 180), s = std::sin(deg * 3.14159265358979 / 180);
+        const double r[9] = {c, s, 0, -s, c, 0, 0, 0, 1};
+        if (stretched) {
+            for (const double v : {x, 0.0, 0.0}) e.push_back({0x1C, fx(v)});
+            for (int k = 0; k < 3; k++) e.push_back({0x1B, fx(1.002)});
+            for (const double v : r) e.push_back({0x1A, fx(v)});
+        } else {
+            for (const double v : r) e.push_back({0x19, fx(v)});
+            for (const double v : {x, 0.0, 0.0}) e.push_back({0x19, fx(v)});
+        }
+        e.push_back({0x13, 5});
+        e.push_back({0x50, 0});
+        return e;
+    };
+    for (const bool first : {false, true}) {
+        const auto a = make(first, 0, 1), b = make(!first, 40, 2);
+        std::vector<Entry> out = b;
+        const ntr::gx::Blend r = ntr::gx::blend(a, b, out, 1, 2);
+        CHECK(r.snapped == 0 && out.size() == b.size());
+        const size_t at = size_t(std::find_if(out.begin(), out.end(), [](const Entry& e) { return e.op == 0x19; }) - out.begin());
+        CHECK(at < out.size());
+        if (at >= out.size()) continue;
+        CHECK(std::abs(int32_t(out[at].param) / 4096.0 - std::cos(20 * 3.14159265358979 / 180)) < 0.004);
+        CHECK(std::abs(int32_t(out[at + 9].param) / 4096.0 - 1.5) < 0.004);
+        size_t n = 0;
+        for (size_t i = 0; i < out.size(); i += size_t(ntr::gx::entry_count(out[i].op))) n += out[i].op == 0x1A || out[i].op == 0x1B;
+        CHECK(n == 0);
+    }
+}
+
+// Two people stand apart, each drawn from bones stored first. As the first goes out of view the other's bones are set up
+// the way the first one's were: they are not blended with those (she stood half way between the two for a picture).
+void test_next_figure_keeps_her_bones() {
+    const auto people = [](const std::vector<int32_t>& at, bool camera_again) {
+        std::vector<Entry> e = {{0x10, 2}};
+        const auto add = [&](std::initializer_list<Entry> v) { e.insert(e.end(), v); };
+        const auto camera = [&] {
+            for (uint32_t k = 0; k < 12; k++) e.push_back({0x17, k % 4 == 0 && k < 9 ? 0x1000u : 0u});
+        };
+        camera();
+        add({{0x11, 0}, {0x29, 1}, {0x40, 0}, {0x24, 0x7}, {0x24, 0x8}, {0x24, 0x9}, {0x41, 0}});  // the room
+        for (size_t i = 0; i < at.size(); i++) {
+            if (i && camera_again) camera();
+            else add({{0x12, 1}, {0x11, 0}});
+            add({{0x1C, uint32_t(at[i])}, {0x1C, 0}, {0x1C, 0}, {0x13, 1}, {0x1C, 0}, {0x1C, 0x400}, {0x1C, 0}, {0x13, 2}});
+            for (const uint32_t bone : {1u, 2u})
+                add({{0x14, bone}, {0x29, 0x80 + bone + (at[i] > 0 ? 8u : 0u)}, {0x40, 0}, {0x24, bone}, {0x24, 0x00100010},
+                     {0x24, 0x00200020}, {0x41, 0}});
+        }
+        add({{0x50, 0}});
+        return e;
+    };
+    const auto a = people({-0x4800, 0x1800}, true), b = people({0x1810}, false);
+    for (int t = 1; t < 4; t++) {
+        auto out = b;
+        ntr::gx::blend(a, b, out, t, 4);
+        bool there = false;
+        for (size_t i = 0; i < out.size(); i += size_t(ntr::gx::entry_count(out[i].op)))
+            if (out[i].op == 0x1C && out[i + 1].param == 0) {
+                const auto x = int32_t(out[i].param);
+                there |= x >= 0x1800 && x <= 0x1810;
+                CHECK((x >= 0x1800 && x <= 0x1810) || (t < 2 && x == -0x4800));
+            }
+        CHECK(there);
+    }
+}
+
 int main() {
     test_param_counts();
     test_same_opcodes_blend();
@@ -941,15 +1179,22 @@ int main() {
     test_halfway_vanishing_skinned();
     test_one_leaves_as_its_like_enters();
     test_row_with_whole_matrices_camera_turns();
+    test_many_alike_stand_still();
     test_drawn_in_another_order();
     test_puff_of_smoke_gone();
     test_unsure_pairs_not_blended();
+    test_first_shadow_gone();
     test_pacer_even_pace();
     test_pacer_restarts();
     test_camera_turn_far_from_origin();
     test_cut_transition();
     test_cut_transition_aimed();
     test_row_of_statues_chunk_pairs();
+    test_shadows_stay_under_trees();
+    test_next_tree_does_not_slide();
+    test_bone_written_another_way();
+    test_flame_stays_in_its_bowl();
+    test_next_figure_keeps_her_bones();
     {
         using namespace ntr::gx;
         // Pairs cache produces identical blended output across sub-frames and consecutive scenes.

@@ -57,6 +57,7 @@
 #include "suite_paths.hpp"
 #include "setting_defaults.hpp"
 #include "suite_settings.hpp"
+#include "suite_defaults.hpp"
 #include "onboarding/FirstTimeSetupWizard.h"
 #ifdef NTR_PC_CLANG
 #include "pc_optimizer.hpp"
@@ -798,11 +799,6 @@ void apply_suite_settings_to_disk(const fs::path& shared_ini_path, const std::ve
     ntr::suite_cfg::save_ini(shared_ini_path, sh);
 }
 
-std::string format_ra_status_label(const ntr::remaster::onboarding::RetroAchievementsStatus& ra) {
-    if (ra.is_hardcore_eligible) return "RetroAchievements: Hardcore Eligible";
-    return "RetroAchievements: Softcore (" + std::to_string(ra.blocking_toggles.size()) +
-           (ra.blocking_toggles.size() == 1 ? " assist)" : " assists)");
-}
 
 std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std::string>& cfg,
                                                  const std::map<std::string, std::string>& shared_cfg,
@@ -857,7 +853,6 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
     const int slot_idx = std::clamp(std::atoi(get("slot", "1").c_str()) - 1, 0, 11);
     const int screen_filter_idx = std::clamp(std::atoi(get("screen_filter", "0").c_str()), 0, 10);
     const int filter_strength_idx = std::clamp((std::atoi(get("filter_strength", "100").c_str()) + 5) / 10, 0, 10);
-    const int master_volume_idx = std::clamp((std::atoi(get("master_volume", "100").c_str()) + 5) / 10, 0, 10);
     static const std::vector<std::string> kPercentSteps = {"0%",  "10%", "20%", "30%", "40%", "50%",
                                                            "60%", "70%", "80%", "90%", "100%"};
     std::vector<std::string> slots;
@@ -866,14 +861,14 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
     (void)get_shared; (void)update_status;
 
     std::vector<ntr::launcher::Option> opts = {
-        // Display (0)
+        // Display
         {"Screen layout", {"Touch", "Top", "Both", "Single", "Auto"}, layout_idx, {true, true, true, true, true}, Kind::Stepper, int(Category::Display), "", "layout"},
         {"Connected dual-screen merge", {"Off", "On"}, is_on(get("single_one_camera", "1")) || is_on(get("one_camera", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Display), "Render two-screen boss fights and cutscenes as one wide camera", "single_one_camera"},
         {"Fullscreen", {"Off", "On"}, is_on(get("fullscreen", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Display), "", "fullscreen"},
         {"FPS counter", {"Off", "On"}, is_on(get("fps", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Display), "", "fps"},
         {"FPS corner", {"Top left", "Top right", "Bottom left", "Bottom right"}, fps_corner, {}, Kind::Stepper, int(Category::Display), "", "fps_corner"},
 
-        // Graphics (1)
+        // Graphics
         {"Renderer", {"Software", "OpenGL"}, ren_idx, {true, true}, Kind::Stepper, int(Category::Graphics), "", "renderer"},
         {"Resolution", {"2x", "4x", "6x", "8x"}, scale_idx, {gpu, gpu, gpu, gpu}, Kind::Stepper, int(Category::Graphics), "Internal 3D resolution", "scale"},
         // (texture filtering: the OpenGL renderer only; with Compute or Software no xBR / HQ choices are shown)
@@ -895,7 +890,7 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
         {"Smooth camera cuts", {"Off", "On"}, is_on(get("smooth_cuts", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Graphics), "Blend camera cuts within the same area", "smooth_cuts"},
         {"Depth of field", {"Off", "Cutscenes", "Always"}, std::clamp(std::atoi(get("cinema_dof", "0").c_str()), 0, 2), {true, gpu, gpu}, Kind::Stepper, int(Category::Graphics), "Blur background depth on OpenGL renderer", "cinema_dof"},
 
-        // Controls (2)
+        // Controls
         {"Input mode", {"Auto", "Controller", "Touch"}, pad_mode, {}, Kind::Stepper, int(Category::Controls), "Auto is right for keyboard, controller and touch. Touch turns off the pointer and item aiming", "pad_mode"},
         {"Button actions", {"Off", "On"}, get("pad_play", "1") != "0" ? 1 : 0, {}, Kind::Toggle, int(Category::Controls), "Sword, roll, and talk on face buttons", "pad_play"},
         {"Analog stick movement", {"Off", "On"}, is_on(get("stick", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Controls), "Move with the left analog stick", "stick"},
@@ -906,9 +901,8 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
         {"Choices with D-pad", {"Off", "On"}, get("choice_select", "1") == "0" ? 0 : 1, {}, Kind::Toggle, int(Category::Controls), "Up / Down picks an answer, A chooses it", "choice_select"},
         {"Mouse cursor", {"Show", "Hide while playing"}, is_on(get("mouse_cursor", "0")) ? 1 : 0, {}, Kind::Stepper, int(Category::Controls), "Hide it for a gyro used as a mouse; it stays where you must point", "mouse_cursor"},
 
-        // Game (4)
+        // Game
         {"Firmware language", {"Auto", "Japanese", "English", "French", "German", "Italian", "Spanish"}, lang_idx, {}, Kind::Stepper, int(Category::Game), "", "language"},
-        {"Master volume", kPercentSteps, master_volume_idx, {}, Kind::Stepper, int(Category::Game), "Overall game audio volume", "master_volume"},
         {"Save state slot", slots, slot_idx, {}, Kind::Stepper, int(Category::Game), "", "slot"},
 
         // Launcher updates live on the Launcher options page, once.
@@ -958,7 +952,19 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
                     {}, Kind::Toggle, int(Category::Game), "Start opens one menu with tabs (USA)", "adventure_menu"});
     opts.push_back({"Free camera", {"Off", "On"}, is_on(get("free_cam", "0")) ? 1 : 0, {}, Kind::Toggle,
                     int(Category::Game), "On foot, the right stick turns the camera (USA)", "free_cam"});
-    // Accessibility (3): the in-game tab's rows and order.
+    // Audio: the in-game tab's rows and order.
+    const auto volume = [&](const char* label, const char* key, const char* what) {
+        opts.push_back({label, kPercentSteps, std::clamp((std::atoi(get(key, "100").c_str()) + 5) / 10, 0, 10), {},
+                        Kind::Slider, int(Category::Audio), what, key});
+    };
+    volume("Master volume", "master_volume", "Overall game audio volume");
+    opts.back().section = "VOLUME";
+    volume("Music volume", "music_volume", "The songs only");
+    volume("Sound effects volume", "sfx_volume", "Effects, voices, menus, short tunes, the Spirit Flute");
+    volume("Low health beep volume", "beep_volume", "The beep while you have few hearts left");
+    opts.push_back({"Mute in the background", {"Off", "On"}, is_on(get("mute_background", "0")) ? 1 : 0, {}, Kind::Toggle,
+                    int(Category::Audio), "No sound while you use another program", "mute_background"});
+    // Accessibility: the in-game tab's rows and order.
     if (game_id.empty() || game_id == "ph") {
         opts.push_back({"Auto Puzzle Solve", {"Off", "On"}, is_on(get("auto_puzzles", ntr::kAutoPuzzlesDefault ? "1" : "0")) ? 1 : 0,
                         {}, Kind::Toggle, int(Category::Accessibility), "Touch puzzles solve themselves; off: the pointer (PH)", "auto_puzzles"});
@@ -986,39 +992,9 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
                     std::clamp(std::atoi(get("prompt_style", "0").c_str()), 0, 3), {}, Kind::Stepper, int(Category::Accessibility),
                     "How the action prompt looks", "prompt_style"});
 
-    // Setup Wizard preset, re-run action, and non-duplicate onboarding options (uses main's Accessibility tab).
-    {
-        namespace ob = ntr::remaster::onboarding;
-        auto merged_for_ob = cfg;
-        for (const auto& [k, v] : shared_cfg) {
-            if (merged_for_ob.find(k) == merged_for_ob.end()) merged_for_ob[k] = v;
-        }
-        const ob::SuiteSettings ss = ob::LoadSuiteSettings(merged_for_ob);
-        opts.push_back({"Playstyle preset", {"Classic", "Enhanced", "Custom"}, int(ss.playstyle_preset),
-                        {true, true, false}, Kind::Stepper, int(Category::Accessibility),
-                        "Classic (0.0 ms parity, RA Hardcore) or Enhanced (modern remaster)", "playstyle_preset"});
-        opts.push_back({"First-Time Setup Wizard", {"Re-run wizard"}, 0, {}, Kind::Action, int(Category::Accessibility),
-                        "Walk through Playstyle, Visuals, Controls, Accessibility, and RetroAchievements", "rerun_setup_wizard"});
-
-        const auto already_in_launcher = [](const std::string& key) {
-            return key == "auto_blow" || key == "item_hold" || key == "subtitles" || key == "button_text" || key == "lid_key";
-        };
-        for (const auto* f : ob::FeaturesForSection(ob::SettingsSection::Accessibility, ob::kShowPendingWizardOptions)) {
-            if (f->setting_key && *f->setting_key && already_in_launcher(f->setting_key)) continue;
-            const ob::WizardItemView iv = ob::BuildFeatureItemView(*f, ss, ob::PlatformProfile::Desktop);
-            ntr::launcher::Option o;
-            o.label = iv.label;
-            o.sublabel = iv.description;
-            o.choices = iv.choices;
-            o.chosen = iv.chosen;
-            o.kind = (iv.kind == ob::SettingControlKind::Toggle) ? Kind::Toggle : Kind::Stepper;
-            o.category = int(Category::Accessibility);
-            o.key = iv.feature_id;
-            o.pending = f->is_pending();
-            o.badge = iv.badge;
-            opts.push_back(std::move(o));
-        }
-    }
+    // Allow returning players to open First-Time Setup again from Settings > Accessibility.
+    opts.push_back({"First-Time Setup", {"Run setup"}, 0, {}, Kind::Action, int(Category::Accessibility),
+                    "Choose controls, look, and optional helpers", "rerun_setup_wizard"});
     return opts;
 }
 
@@ -1053,7 +1029,11 @@ std::vector<std::pair<std::string, std::string>> defaults_for_category(int categ
             return {{"renderer", "opengl"}, {"scale", "4"}, {"tex_filter", "0"}, {"smooth", "0"},
                     {"screen_filter", "0"}, {"filter_strength", "100"},
                     {"fixes", "0"}, {"wide", "0"}, {"wide_mode", "1"}, {"frame_rate", "0"},
-                    {"smooth_cuts", "0"}, {"cinema_bars", "0"}, {"cinema_dof", "0"}};
+                    {"smooth_cuts", "0"}, {"cinema_bars", "0"}, {"cinema_dof", "0"},
+                    {"rt_light", "0"}, {"contact_shadows", "0"}, {"glow", "0"}};
+        case Category::Audio:
+            return {{"master_volume", "100"}, {"music_volume", "100"}, {"sfx_volume", "100"}, {"beep_volume", "100"},
+                    {"mute_background", "0"}};
         case Category::Controls:
             return {{"pad_mode", "0"}, {"pad_play", "1"}, {"stick", "0"}, {"item_hold", "0"}, {"quick_cycle", "1"}, {"lock_on", "0"},
                     {"pointer_speed", "1"}, {"virtual_stylus", "1"}, {"choice_select", "1"}, {"mouse_cursor", "0"},
@@ -1079,7 +1059,7 @@ std::vector<std::pair<std::string, std::string>> defaults_for_category(int categ
         }
         case Category::Game: {
             std::vector<std::pair<std::string, std::string>> defs = {
-                {"language", "auto"}, {"master_volume", "100"}, {"slot", "1"},
+                {"language", "auto"}, {"slot", "1"},
                 {"join_screens", "0"},  // (a test without a row: this turns it off where it was left on)
                 {"adventure_menu", "1"}, {"free_cam", "0"},
             };
@@ -1144,6 +1124,10 @@ void build_launch_args(std::vector<std::string>& args, const std::map<std::strin
         args.push_back("--volume");
         args.push_back(mv->second);
     }
+    for (const auto& [key, arg] : {std::pair{"music_volume", "--music-volume"}, std::pair{"sfx_volume", "--sfx-volume"},
+                                   std::pair{"beep_volume", "--beep-volume"},
+                                   std::pair{"mute_background", "--mute-background"}})
+        if (auto v = cfg.find(key); v != cfg.end() && !v->second.empty()) args.push_back(arg), args.push_back(v->second);
     it = cfg.find("fixes");
     if (it != cfg.end() && !it->second.empty()) {
         args.push_back("--fixes");
@@ -1327,33 +1311,36 @@ int run_screenshots(ntr::launcher::Window& win, const fs::path& dir) {
         const std::string end = long_name ? "-long.png" : ".png";
         shot(v, 0, ("note-home" + end).c_str());
         shot(v, 4, ("note-game" + end).c_str());
-        shot(v, 1, ("note-files" + end).c_str(), -1, false, 5);
+        shot(v, 1, ("note-files" + end).c_str(), -1, false, int(ntr::launcher::Category::Games));
     }
     { auto v = make(0);
       v.toast = "This is not a ROM of Phantom Hourglass or Spirit Tracks that can be used here: the file's game code and "
                 "checksum do not match any known release. Choose your own unpatched dump of the USA or Europe game.";
-      shot(v, 1, "message-long.png", -1, false, 5); }
+      shot(v, 1, "message-long.png", -1, false, int(ntr::launcher::Category::Games)); }
     shot(make(0), 5, "options-ph.png");
     shot(make(1), 5, "options-st.png");
-    shot(make(0), 1, "settings-display.png", -1, false, 0);
-    shot(make(0), 1, "settings-graphics.png", -1, false, 1);
-    shot(make(0), 1, "settings-controls.png", -1, false, 2);
-    shot(make(0), 1, "settings-accessibility.png", -1, false, 3);
-    shot(make(0), 1, "settings-gameplay.png", -1, false, 4);
-    shot(make(0), 1, "settings-files.png", -1, false, 6);
-    shot(make(0), 1, "settings-advanced.png", -1, false, 7);
+    shot(make(0), 1, "settings-display.png", -1, false, int(ntr::launcher::Category::Display));
+    shot(make(0), 1, "settings-graphics.png", -1, false, int(ntr::launcher::Category::Graphics));
+    shot(make(0), 1, "settings-audio.png", -1, false, int(ntr::launcher::Category::Audio));
+    shot(make(0), 1, "settings-controls.png", -1, false, int(ntr::launcher::Category::Controls));
+    shot(make(0), 1, "settings-accessibility.png", -1, false, int(ntr::launcher::Category::Accessibility));
+    shot(make(0), 1, "settings-gameplay.png", -1, false, int(ntr::launcher::Category::Game));
+    shot(make(0), 1, "settings-files.png", -1, false, int(ntr::launcher::Category::Games));
+    shot(make(0), 1, "settings-advanced.png", -1, false, int(ntr::launcher::Category::Advanced));
     {
         auto v = make(0);
-        ntr::remaster::onboarding::ApplyEnhancedPreset(v.wizard_initial_settings, ntr::remaster::onboarding::PlatformProfile::Desktop);
-        for (int step : {0, 1, 2, 3, 4}) {
+        ntr::remaster::onboarding::ApplyClassicPreset(v.wizard_initial_settings);
+        for (int step : {0, 1, 2, 3}) {
             n++;
-            ok += win.capture_wizard(v, step, u8(dir / ("wizard-step" + std::to_string(step + 1) + ".png")), 1280) ? 1 : 0;
+            ok += win.capture_wizard(v, step, u8(dir / ("wizard-step" + std::to_string(step + 1) + ".png")), 1280, 720) ? 1 : 0;
         }
+        n++; ok += win.capture_wizard(v, 0, u8(dir / "wizard-step1-4x3.png"), 960, 720) ? 1 : 0;
+        n++; ok += win.capture_wizard(v, 3, u8(dir / "wizard-step4-21x9.png"), 1680, 720) ? 1 : 0;
     }
     for (const bool open : {false, true}) {  // Linux's Launch options: its row, and its text field
         auto v = make(1);
         v.options.push_back(launch_options_row("obs-gamecapture %command%"));
-        shot(v, 1, open ? "launch-options-edit.png" : "launch-options.png", -1, false, 6, -1,
+        shot(v, 1, open ? "launch-options-edit.png" : "launch-options.png", -1, false, int(ntr::launcher::Category::Games), -1,
              open ? int(v.options.size()) - 1 : -1);
     }
     shot(make(0), 2, "about.png");
@@ -1721,7 +1708,10 @@ int main(int argc, char* argv[]) {
     {
         const auto init_sh = ntr::suite_cfg::load_ini(shared_ini_path);
         const auto init_ss = ntr::remaster::onboarding::LoadSuiteSettings(init_sh);
-        if (ntr::remaster::onboarding::ShouldAutoShowWizard(init_ss)) {
+        std::vector<fs::path> legacy_dirs;
+        for (const auto& g : games) legacy_dirs.push_back(legacy_pc_data_dir(g));
+        const auto existing_data = ntr::remaster::onboarding::DetectExistingPlayerData(data_root, legacy_dirs);
+        if (ntr::remaster::onboarding::ShouldAutoShowWizard(init_ss, existing_data)) {
             wizard_open_pending = true;
             wizard_rerun_flag = false;
         }
@@ -1877,10 +1867,6 @@ int main(int argc, char* argv[]) {
             auto ra_cfg = scoped_cfg;
             for (const auto& [k, v] : shared_cfg)
                 if (ra_cfg.find(k) == ra_cfg.end()) ra_cfg[k] = v;
-            const auto ss = ntr::remaster::onboarding::LoadSuiteSettings(ra_cfg);
-            const auto ra = ntr::remaster::onboarding::EvaluateRetroAchievementsStatus(ss);
-            view.ra_hardcore_eligible = ra.is_hardcore_eligible;
-            view.ra_status_label = format_ra_status_label(ra);
             if (wizard_open_pending) {
                 view.wizard_open_request = true;
                 view.wizard_is_rerun = wizard_rerun_flag;
@@ -1996,15 +1982,25 @@ int main(int argc, char* argv[]) {
         const ntr::launcher::Action act = win.run(view);
         if (act == ntr::launcher::Action::Quit) break;
         if (act == ntr::launcher::Action::WizardFinished || act == ntr::launcher::Action::WizardCancelled) {
-            const auto& final_ss = win.wizard_result();
-            if (act == ntr::launcher::Action::WizardFinished || !wizard_rerun_flag) {
-                apply_suite_settings_to_disk(shared_ini_path, game_inis, final_ss, 0);
-            }
             if (act == ntr::launcher::Action::WizardFinished) {
-                toast_msg = std::string("Setup saved: ") +
-                            ntr::remaster::onboarding::PlaystylePresetName(final_ss.playstyle_preset);
+                const auto& final_ss = win.wizard_result();
+                const auto changed = win.wizard_changed_scoped_pairs();
+                for (const auto& [k, v] : changed) {
+                    ntr::suite_cfg::write_scoped_key(shared_ini_path, game_inis, 0, k, v);
+                }
+                auto sh = ntr::suite_cfg::load_ini(shared_ini_path);
+                for (const auto& [k, v] : ntr::remaster::onboarding::SharedOnlySettingsPairs(final_ss)) {
+                    sh[k] = v;
+                }
+                ntr::suite_cfg::save_ini(shared_ini_path, sh);
+                toast_msg = "Setup saved";
             } else if (!wizard_rerun_flag) {
-                toast_msg = "Setup skipped: Classic defaults applied (re-run anytime in Settings > Accessibility)";
+                // Skip on first run: leave all gameplay/visual/control settings untouched.
+                auto sh = ntr::suite_cfg::load_ini(shared_ini_path);
+                sh["setup_wizard_completed"] = "1";
+                sh["setup_wizard_version"] = std::to_string(ntr::remaster::onboarding::kCurrentSetupWizardVersion);
+                ntr::suite_cfg::save_ini(shared_ini_path, sh);
+                toast_msg = "Setup skipped";
             }
             wizard_rerun_flag = false;
             continue;
@@ -2112,30 +2108,6 @@ int main(int argc, char* argv[]) {
             if (key == "rerun_setup_wizard") {
                 wizard_open_pending = true;
                 wizard_rerun_flag = true;
-            } else if (key == "playstyle_preset") {
-                namespace ob = ntr::remaster::onboarding;
-                auto merged = scoped_cfg;
-                for (const auto& [k, v] : shared_cfg)
-                    if (merged.find(k) == merged.end()) merged[k] = v;
-                ob::SuiteSettings ss = ob::LoadSuiteSettings(merged);
-                if (chosen == int(ob::PlaystylePreset::Classic)) ob::ApplyClassicPreset(ss);
-                else if (chosen == int(ob::PlaystylePreset::Enhanced))
-                    ob::ApplyEnhancedPreset(ss, ob::PlatformProfile::Desktop);
-                ss.setup_wizard_completed = true;
-                ss.setup_wizard_version = ob::kCurrentSetupWizardVersion;
-                apply_suite_settings_to_disk(shared_ini_path, game_inis, ss, settings_scope);
-                toast_msg = std::string("Playstyle preset applied: ") + ob::PlaystylePresetName(ss.playstyle_preset);
-            } else if (key.rfind("accessibility.", 0) == 0) {
-                namespace ob = ntr::remaster::onboarding;
-                if (const auto* desc = ob::FindFeature(key); desc && desc->is_wired()) {
-                    auto merged = scoped_cfg;
-                    for (const auto& [k, v] : shared_cfg)
-                        if (merged.find(k) == merged.end()) merged[k] = v;
-                    ob::SuiteSettings ss = ob::LoadSuiteSettings(merged);
-                    if (ob::ApplyFeatureChoiceIndex(*desc, chosen, ss, ob::PlatformProfile::Desktop)) {
-                        apply_suite_settings_to_disk(shared_ini_path, game_inis, ss, settings_scope);
-                    }
-                }
             } else if (key == "single_one_camera") {
                 ntr::suite_cfg::write_scoped_key(shared_ini_path, game_inis, settings_scope, "single_one_camera",
                                                  std::to_string(chosen));
@@ -2232,7 +2204,7 @@ int main(int argc, char* argv[]) {
             } else if (key == "slot") {
                 ntr::suite_cfg::write_scoped_key(shared_ini_path, game_inis, settings_scope, "slot",
                                                  std::to_string(std::clamp(chosen + 1, 1, 12)));
-            } else if (key == "filter_strength" || key == "master_volume") {
+            } else if (key == "filter_strength" || key.ends_with("_volume")) {
                 ntr::suite_cfg::write_scoped_key(shared_ini_path, game_inis, settings_scope, key,
                                                  std::to_string(std::clamp(chosen, 0, 10) * 10));
             } else if (!key.empty()) {

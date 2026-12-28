@@ -8,9 +8,13 @@
 // do not bleed into the edge of a cut-out. When every texel is either clear or solid (all but the A3I5 and A5I3 formats) the
 // result is clear or solid too: the cut-out is cut along the blend's 0.5 contour, and the opaque and translucent passes get
 // the same kind of pixels as before.
+// fPolygonAttr.z + 4, + 8: the polygon shows one copy of a texture whose edges do not meet across, down. The texel past the
+// edge is then the far side's: the edge's own is kept instead.
 vec4 SmoothTexel(vec3 tc)
 {
     vec2 size = vec2(textureSize(CurTexture, 0).xy);
+    if ((fPolygonAttr.z & 4) != 0) tc.x = clamp(tc.x, 0.5 / size.x, 1.0 - 0.5 / size.x);
+    if ((fPolygonAttr.z & 8) != 0) tc.y = clamp(tc.y, 0.5 / size.y, 1.0 - 0.5 / size.y);
     vec2 p = tc.xy * size - 0.5;
     vec2 base = floor(p);
     vec2 f = p - base;

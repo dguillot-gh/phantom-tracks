@@ -55,13 +55,14 @@ enum class Action {
 enum class Category {
     Display = 0,
     Graphics = 1,
-    Controls = 2,
-    Accessibility = 3,
-    Game = 4,  // (up to here: settings, with the "Settings for" row)
-    Launcher = 5,
-    Games = 6,
-    Advanced = 7,
-    Count = 8,
+    Audio = 2,
+    Controls = 3,
+    Accessibility = 4,
+    Game = 5,  // (up to here: settings, with the "Settings for" row)
+    Launcher = 6,
+    Games = 7,
+    Advanced = 8,
+    Count = 9,
 };
 
 struct GameEntry {
@@ -99,7 +100,8 @@ struct GameEntry {
 
 struct Option {
     // Text: a button (choices[0]) that opens a one-line text field on `value`.
-    enum class Kind { Stepper, Toggle, Action, Text };
+    // Slider: a level, its choices along a bar (Left / Right step it, the mouse drags it; Action::Changed when let go).
+    enum class Kind { Stepper, Toggle, Action, Text, Slider };
 
     std::string label;
     std::vector<std::string> choices;
@@ -111,8 +113,7 @@ struct Option {
     std::string key;   // optional identifier for main.cpp
     std::string value; // (Text) what is typed, handed back with Action::Changed
     std::string help;  // (Text) shown under the field, a line break between its lines
-    bool pending = false;  // PendingIntegration placeholder: non-interactive, drawn with badge
-    std::string badge;     // Optional right-aligned pill badge ("Coming Soon", "RA Softcore")
+    std::string section;  // a heading above this row
 };
 
 struct View {
@@ -185,8 +186,6 @@ struct View {
     bool wizard_open_request = false;
     bool wizard_is_rerun = false;
     ntr::remaster::onboarding::SuiteSettings wizard_initial_settings{};
-    bool ra_hardcore_eligible = true;
-    std::string ra_status_label;
 };
 
 struct BuildProgress {
@@ -222,9 +221,12 @@ public:
     // Headless screenshots (dummy video + software renderer): one composed
     // frame of a synthetic view to a PNG, splash time injected, no GUI.
     bool capture(View& view, int page, const std::string& path, double splash_t = -1, bool fade_only = false, int category = -1, int window_w = 1280, int controls_mode = -1, int edit_option = -1);
-    bool capture_wizard(View& view, int step, const std::string& path, int window_w = 1280);
+    bool capture_wizard(View& view, int step, const std::string& path, int window_w = 1280, int window_h = 720);
     const ntr::remaster::onboarding::SuiteSettings& wizard_result() const { return wizard_.FinalSettings(); }
-    bool wizard_was_cancelled() const { return wizard_.WasCancelled(); }
+    bool wizard_was_skipped() const { return wizard_.WasSkipped(); }
+    std::vector<std::pair<std::string, std::string>> wizard_changed_scoped_pairs() const {
+        return wizard_.ChangedScopedPairs();
+    }
 
 private:
     struct Fonts;
@@ -355,6 +357,9 @@ private:
     bool drag_on_ = false, drag_moved_ = false;
     float drag_y0_ = 0, drag_scroll0_ = 0;
     int drag_stop_ = -1;
+    int slide_ = -1;  // the slider the mouse holds: its option (-1: none)
+    int slide_from_ = 0;  // where it was when the mouse took it
+    void slide_to(View& view, const std::vector<Stop>& stops, float x);
     int listening_ds_ = -1;
     int listening_extra_ = -1;  // 1 = lid_key, 2 = zelda_key
     bool listening_key_ = false;

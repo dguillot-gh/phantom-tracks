@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "layout.hpp"
+#include "minimap.hpp"
 #include "obj_rect.hpp"
 
 namespace ntr {
@@ -271,6 +272,7 @@ struct SingleViews {
     Views views;          // .bottom: the touch screen; .top: the other screen when shown whole
     Rect picture;         // the main picture (Field: the touch screen; else all the panes together)
     Rect mini;            // Field: the minimap's place (the top screen's map), when mini_shown
+    Rect mini_home;       // ...and the scene's own place for it, also when the player put it elsewhere
     bool mini_shown = false;
     bool framed = false;  // the panes are framed (Map, Panels): the presenter draws a border round each
     bool touch_unseen = false;  // views.bottom is where touches go but is not drawn (Title: under the top screen)
@@ -307,6 +309,7 @@ inline SingleViews compute_single_views(float win_w, float win_h, SingleScene sc
                 const Rect& p = s.picture;
                 const float h = p.h * kSingleMapHeight, w = h * kSingleMapAspect, m = p.h * 0.025f;
                 s.mini = {map_left ? p.x + m : p.x + p.w - w - m, p.y + p.h * (at_sea ? 0.035f : 0.185f), w, h};
+                s.mini_home = s.mini;
                 s.mini_shown = map_allowed;
             }
             break;
@@ -540,11 +543,19 @@ inline Rect place_message_box(const Rect& picture, int w, int h) {
     return {picture.x + (picture.w - float(w) * s) / 2, picture.y + picture.h * 0.10f, float(w) * s, float(h) * s};
 }
 
+// The place and size the player gave the minimap (minimap.hpp, PlacedMap), the field's only: the map peek's big map and
+// the round view of Crayk's fight are in `mini` too, and stay where their scene has them.
+inline void place_single_minimap(SingleViews& s, const MapPlace& place, float win_w, float win_h) {
+    if (s.scene == SingleScene::Field) s.mini = PlacedMap::rect(place, s.mini, win_w, win_h, kSingleMapAspect);
+}
+
 // The key hints beside the field's minimap (his single.c, draw_field_hud): "Map" and "Hide" ("Show" when it is off),
 // stacked, `h` high, right-aligned just left of the minimap's top-left corner; with the minimap on the left (the train)
 // left-aligned to its right. Off, they go into the picture's corner instead. Widths `w_map`, `w_hide`.
+// Off, they are in the corner of the minimap's own place, wherever it was dragged to: that corner is clear of the ship's
+// and the train's levers.
 // `item`: the equipped item in the top right corner as shown (CornerItem), empty with none there. Off, the hints are
-// just under it, wherever the minimap was dragged to; beside a shown minimap they go under it only if they would be on it.
+// just under it; beside a shown minimap they go under it only if they would be on it.
 struct MiniHintRects {
     Rect map, hide;
 };
@@ -617,7 +628,7 @@ private:
 inline MiniHintRects place_mini_hints(const SingleViews& s, bool mini_on, float w_map, float w_hide, float h,
                                       const Rect& item = {}) {
     MiniHintRects r;
-    const Rect& m = s.mini;
+    const Rect& m = mini_on || s.mini_home.w <= 0 ? s.mini : s.mini_home;
     const Rect& p = s.picture;
     if (m.w <= 0 || p.h <= 0) return r;
     const float gap = h * 0.22f, wmax = std::max(w_map, w_hide), corner = p.h * 0.025f;

@@ -1,6 +1,7 @@
 #include "FirstTimeSetupWizard.h"
 
 #include <algorithm>
+#include <map>
 #include <string>
 
 namespace ntr::remaster::onboarding {
@@ -13,360 +14,284 @@ int wrap_index(int current, int delta, int count) {
     return next;
 }
 
-int scale_to_index(int scale, PlatformProfile profile) {
-    if (profile == PlatformProfile::MobileAndroid) {
-        return scale >= 4 ? 1 : 0;
-    }
-    if (scale <= 2) return 0;
-    if (scale <= 4) return 1;
-    if (scale <= 6) return 2;
-    return 3;
+std::string format_layout(const std::string& l) {
+    if (l == "top") return "Top";
+    if (l == "both") return "Both screens";
+    if (l == "single") return "Single screen";
+    if (l == "auto") return "Auto";
+    return "Bottom";
 }
 
-int index_to_scale(int index, PlatformProfile profile) {
-    if (profile == PlatformProfile::MobileAndroid) {
-        return index >= 1 ? 4 : 2;
-    }
-    static constexpr int kDesktopScales[4] = {2, 4, 6, 8};
-    return kDesktopScales[std::clamp(index, 0, 3)];
+std::string format_pad_mode(int m) {
+    if (m == 1) return "Controller";
+    if (m == 2) return "Touch";
+    return "Keyboard & mouse";
 }
 
-int volume_to_step(int volume) {
-    if (volume <= 12) return 0;
-    if (volume <= 37) return 1;
-    if (volume <= 62) return 2;
-    if (volume <= 87) return 3;
-    return 4;
+std::string format_tex_filter(int tf) {
+    static constexpr const char* kNames[] = {"Off", "Smooth", "xBR 2x", "xBR 3x", "xBR 4x", "HQ2x", "HQ3x", "HQ4x"};
+    return kNames[std::clamp(tf, 0, 7)];
 }
 
-int step_to_volume(int step) {
-    static constexpr int kVols[5] = {0, 25, 50, 75, 100};
-    return kVols[std::clamp(step, 0, 4)];
+std::string format_frame_rate(int fr) {
+    static constexpr const char* kNames[] = {"30 FPS", "60 Hz", "120 Hz", "144 Hz", "165 Hz", "240 Hz"};
+    return kNames[std::clamp(fr, 0, 5)];
 }
 
-bool feature_impacts_ra_currently(std::string_view id, const SuiteSettings& s) {
-    if (id == "controls.auto_puzzles") return s.auto_puzzles;
-    if (id == "controls.auto_hourglass") return s.auto_hourglass;
-    if (id == "controls.auto_duet") return s.auto_duet;
-    if (id == "controls.companion_assist") return s.goron_direct || s.zelda_move > 0;
-    if (id == "qol.free_sailing") return s.free_sailing;
-    if (id == "qol.sail_speed") return s.sail_speed > 0;
-    if (id == "qol.fishing_assist") return s.fishing_assist;
-    return false;
+std::string format_wide(bool wide, int mode) {
+    if (!wide) return "Off (4:3)";
+    if (mode == 2) return "21:9";
+    if (mode == 3) return "16:10";
+    return "16:9";
 }
+
+std::string format_cinema(int v) {
+    if (v == 1) return "Cutscenes";
+    if (v == 2) return "Always";
+    return "Off";
+}
+
+std::string format_fixes(int v) {
+    if (v == 1) return "Seams";
+    if (v == 2) return "Warp";
+    if (v == 3) return "Seams + Warp";
+    return "Off";
+}
+
+std::string format_bool(bool v) { return v ? "On" : "Off"; }
 
 }  // namespace
 
-int ReadFeatureChoiceIndex(const FeatureDescriptor& desc, const SuiteSettings& s, PlatformProfile profile) {
-    if (desc.is_pending()) return -1;
+int ReadFeatureChoiceIndex(const FeatureDescriptor& desc, const SuiteSettings& s) {
     const std::string_view id = desc.id;
-    if (id == "visuals.screen_layout") return LayoutToIndex(s.layout);
-    if (id == "visuals.connected_dual_merge") return (s.single_one_camera || s.one_camera) ? 1 : 0;
-    if (id == "visuals.renderer") return s.renderer == "software" ? 0 : 1;
-    if (id == "visuals.resolution") return scale_to_index(s.scale, profile);
-    if (id == "visuals.widescreen") return WidescreenChoiceIndex(s);
-    if (id == "visuals.tex_filter") return std::clamp(s.tex_filter, 0, 7);
-    if (id == "visuals.hd_text") return s.hd_text ? 1 : 0;
-    if (id == "visuals.frame_rate") return std::clamp(s.frame_rate, 0, 5);
-    if (id == "visuals.postfx_preset") return PostFxPresetIndex(s);
-
-    if (id == "controls.style") return std::clamp(s.pad_mode, 0, 2);
-    if (id == "controls.auto_puzzles") return s.auto_puzzles ? 1 : 0;
-    if (id == "controls.auto_hourglass") return s.auto_hourglass ? 1 : 0;
-    if (id == "controls.auto_duet") return s.auto_duet ? 1 : 0;
-    if (id == "controls.companion_assist") {
-        if (s.zelda_move == 2 || s.goron_direct) return 2;
-        if (s.zelda_move == 1) return 1;
-        return 0;
-    }
-
-    if (id == "accessibility.mic_blow_remap") return (s.auto_blow || s.blow_key > 0) ? 1 : 0;
-    if (id == "accessibility.lid_close_remap") return s.lid_key > 0 ? 1 : 0;
-    if (id == "accessibility.item_hold") return std::clamp(s.item_hold, 0, 1);
-    if (id == "accessibility.subtitles") return s.subtitles ? 1 : 0;
-    if (id == "accessibility.button_prompts") return (s.button_text || s.action_prompt) ? 1 : 0;
-    if (id == "accessibility.reduced_intro_motion") return s.splash_fade ? 1 : 0;
-
-    if (id == "audio.master_volume") return volume_to_step(s.master_volume);
-    if (id == "qol.adventure_fast_travel") return s.adventure_menu ? 1 : 0;
-    if (id == "qol.free_sailing") return s.free_sailing ? 1 : 0;
-    if (id == "qol.sail_speed") return std::clamp(s.sail_speed, 0, 2);
-    if (id == "qol.fishing_assist") return s.fishing_assist ? 1 : 0;
+    if (id == "play.input") return std::clamp(s.pad_mode, 0, 2);
+    if (id == "look.preset") return s.playstyle_preset == PlaystylePreset::Enhanced ? 1 : 0;
+    if (id == "help.auto_puzzles") return s.auto_puzzles ? 1 : 0;
+    if (id == "help.auto_hourglass") return s.auto_hourglass ? 1 : 0;
+    if (id == "help.auto_duet") return s.auto_duet ? 1 : 0;
+    if (id == "help.fishing_assist") return s.fishing_assist ? 1 : 0;
+    if (id == "help.subtitles") return s.subtitles ? 1 : 0;
+    if (id == "help.button_prompts") return (s.button_text || s.action_prompt) ? 1 : 0;
     return -1;
 }
 
 bool ApplyFeatureChoiceIndex(const FeatureDescriptor& desc, int choice_index, SuiteSettings& s,
                              PlatformProfile profile) {
-    if (desc.is_pending()) return false;
     const std::string_view id = desc.id;
-    const bool is_gl = (s.renderer != "software");
-
-    if (id == "visuals.screen_layout") {
-        s.layout = IndexToLayout(std::clamp(choice_index, 0, 4));
+    if (id == "play.input") {
+        ApplyInputChoice(s, static_cast<InputChoice>(std::clamp(choice_index, 0, 2)));
         return true;
     }
-    if (id == "visuals.connected_dual_merge") {
-        const bool on = (choice_index != 0);
-        s.one_camera = on;
-        s.single_one_camera = on;
+    if (id == "look.preset") {
+        if (choice_index == 1) ApplyEnhancedLook(s, profile);
+        else ApplyClassicLook(s);
         return true;
     }
-    if (id == "visuals.renderer") {
-        s.renderer = (choice_index == 0) ? "software" : "opengl";
-        if (s.renderer == "software") {
-            s.wide = false;
-            s.tex_filter = 0;
-            s.cinema_dof = 0;
-        }
-        return true;
-    }
-    if (id == "visuals.resolution") {
-        if (!is_gl) return false;
-        s.scale = index_to_scale(choice_index, profile);
-        return true;
-    }
-    if (id == "visuals.widescreen") {
-        if (!is_gl && choice_index != 0) return false;
-        ApplyWidescreenChoice(s, choice_index);
-        return true;
-    }
-    if (id == "visuals.tex_filter") {
-        if (!is_gl) return false;
-        s.tex_filter = std::clamp(choice_index, 0, 7);
-        return true;
-    }
-    if (id == "visuals.hd_text") {
-        s.hd_text = (choice_index != 0);
-        return true;
-    }
-    if (id == "visuals.frame_rate") {
-        s.frame_rate = std::clamp(choice_index, 0, 5);
-        return true;
-    }
-    if (id == "visuals.postfx_preset") {
-        const int clamped = std::clamp(choice_index, 0, is_gl ? 2 : 1);
-        ApplyPostFxPreset(s, clamped, profile);
-        return true;
-    }
-
-    if (id == "controls.style") {
-        const int mode = std::clamp(choice_index, 0, 2);
-        s.pad_mode = mode;
-        const bool touch_only = (mode == 2);
-        s.pad_play = !touch_only;
-        s.stick = !touch_only;
-        s.choice_select = !touch_only;
-        s.quick_cycle = !touch_only;
-        s.ship_controls = !touch_only;
-        s.train_controls = !touch_only;
-        return true;
-    }
-    if (id == "controls.auto_puzzles") {
+    if (id == "help.auto_puzzles") {
         s.auto_puzzles = (choice_index != 0);
         return true;
     }
-    if (id == "controls.auto_hourglass") {
+    if (id == "help.auto_hourglass") {
         s.auto_hourglass = (choice_index != 0);
         return true;
     }
-    if (id == "controls.auto_duet") {
+    if (id == "help.auto_duet") {
         s.auto_duet = (choice_index != 0);
         return true;
     }
-    if (id == "controls.companion_assist") {
-        const int c = std::clamp(choice_index, 0, 2);
-        s.zelda_move = c;
-        s.goron_direct = (c == 2);
+    if (id == "help.fishing_assist") {
+        s.fishing_assist = (choice_index != 0);
         return true;
     }
-
-    if (id == "accessibility.mic_blow_remap") {
-        const bool on = (choice_index != 0);
-        s.auto_blow = on;
-        s.blow_key = on ? 16 : 0;  // M key on PC, Spirit Flute Auto Blow on PC & Android
-        return true;
-    }
-    if (id == "accessibility.lid_close_remap") {
-        const bool on = (choice_index != 0);
-        s.lid_key = on ? 6 : 0;  // C key on PC
-        return true;
-    }
-    if (id == "accessibility.item_hold") {
-        s.item_hold = std::clamp(choice_index, 0, 1);
-        return true;
-    }
-    if (id == "accessibility.subtitles") {
+    if (id == "help.subtitles") {
         s.subtitles = (choice_index != 0);
         return true;
     }
-    if (id == "accessibility.button_prompts") {
+    if (id == "help.button_prompts") {
         const bool on = (choice_index != 0);
         s.button_text = on;
         s.action_prompt = on;
-        s.button_icons = true;
-        return true;
-    }
-    if (id == "accessibility.reduced_intro_motion") {
-        s.splash_fade = (choice_index != 0);
-        return true;
-    }
-
-    if (id == "audio.master_volume") {
-        s.master_volume = step_to_volume(choice_index);
-        return true;
-    }
-    if (id == "qol.adventure_fast_travel") {
-        s.adventure_menu = (choice_index != 0);
-        return true;
-    }
-    if (id == "qol.free_sailing") {
-        s.free_sailing = (choice_index != 0);
-        return true;
-    }
-    if (id == "qol.sail_speed") {
-        s.sail_speed = std::clamp(choice_index, 0, 2);
-        return true;
-    }
-    if (id == "qol.fishing_assist") {
-        s.fishing_assist = (choice_index != 0);
         return true;
     }
     return false;
 }
 
-WizardItemView BuildFeatureItemView(const FeatureDescriptor& desc, const SuiteSettings& s, PlatformProfile profile) {
+WizardItemView BuildFeatureItemView(const FeatureDescriptor& desc, const SuiteSettings& s) {
     WizardItemView v;
     v.feature_id = desc.id;
     v.setting_key = desc.setting_key;
     v.label = desc.label;
     v.description = desc.description;
     v.kind = desc.kind;
-    v.availability = desc.availability;
-
-    if (std::string_view(desc.id) == "visuals.resolution" && profile == PlatformProfile::MobileAndroid) {
-        v.choices = {"2x", "4x"};
-    } else {
-        v.choices.reserve(desc.choices.size());
-        for (const char* c : desc.choices) v.choices.emplace_back(c);
-    }
-
-    if (desc.is_pending()) {
-        v.interactive = false;
-        v.disabled_reason = "Coming Soon";
-        v.badge = "Coming Soon";
-        v.chosen = 0;
-        return v;
-    }
-
-    const bool is_gl = (s.renderer != "software");
-    const std::string_view id = desc.id;
-    if (!is_gl && (id == "visuals.resolution" || id == "visuals.widescreen" || id == "visuals.tex_filter")) {
-        v.interactive = false;
-        v.disabled_reason = "Requires OpenGL renderer";
-        v.badge = "OpenGL";
-    }
-
-    v.chosen = std::max(0, ReadFeatureChoiceIndex(desc, s, profile));
+    v.choices.reserve(desc.choices.size());
+    for (const char* c : desc.choices) v.choices.emplace_back(c);
+    v.chosen = std::max(0, ReadFeatureChoiceIndex(desc, s));
     if (!v.choices.empty()) {
         v.chosen = std::clamp(v.chosen, 0, static_cast<int>(v.choices.size()) - 1);
     }
-    if (v.badge.empty() && desc.impacts_ra_hardcore && feature_impacts_ra_currently(id, s)) {
-        v.badge = "RA Softcore";
-    }
     return v;
+}
+
+std::vector<SettingChange> DiffSuiteSettings(const SuiteSettings& a, const SuiteSettings& b) {
+    std::vector<SettingChange> out;
+    auto check = [&](const char* key, const char* label, const std::string& from, const std::string& to) {
+        if (from != to) out.push_back({key, label, from, to});
+    };
+    check("pad_mode", "Input mode", format_pad_mode(a.pad_mode), format_pad_mode(b.pad_mode));
+    check("pad_play", "Button actions", format_bool(a.pad_play), format_bool(b.pad_play));
+    check("stick", "Left stick movement", format_bool(a.stick), format_bool(b.stick));
+    check("layout", "Screen layout", format_layout(a.layout), format_layout(b.layout));
+    check("one_camera", "Two-screen merge", format_bool(a.one_camera), format_bool(b.one_camera));
+    check("renderer", "Renderer", a.renderer == "software" ? "Software" : "OpenGL",
+          b.renderer == "software" ? "Software" : "OpenGL");
+    check("scale", "3D resolution", std::to_string(a.scale) + "x", std::to_string(b.scale) + "x");
+    check("wide", "Widescreen", format_wide(a.wide, a.wide_mode), format_wide(b.wide, b.wide_mode));
+    check("tex_filter", "Texture filter", format_tex_filter(a.tex_filter), format_tex_filter(b.tex_filter));
+    check("hd_text", "HD dialogue text", format_bool(a.hd_text), format_bool(b.hd_text));
+    check("fixes", "3D fixes", format_fixes(a.fixes), format_fixes(b.fixes));
+    check("frame_rate", "3D frame rate", format_frame_rate(a.frame_rate), format_frame_rate(b.frame_rate));
+    check("smooth_cuts", "Smooth camera cuts", format_bool(a.smooth_cuts), format_bool(b.smooth_cuts));
+    check("cinema_dof", "Depth of field", format_cinema(a.cinema_dof), format_cinema(b.cinema_dof));
+    check("auto_puzzles", "Auto-solve touch puzzles", format_bool(a.auto_puzzles), format_bool(b.auto_puzzles));
+    check("auto_hourglass", "Auto-draw Phantom Sphere", format_bool(a.auto_hourglass), format_bool(b.auto_hourglass));
+    check("auto_duet", "Spirit Flute Auto Duet", format_bool(a.auto_duet), format_bool(b.auto_duet));
+    check("fishing_assist", "Fishing assist", format_bool(a.fishing_assist), format_bool(b.fishing_assist));
+    check("subtitles", "Dialogue subtitles", format_bool(a.subtitles), format_bool(b.subtitles));
+    check("button_text", "Button prompts", format_bool(a.button_text || a.action_prompt),
+          format_bool(b.button_text || b.action_prompt));
+    return out;
 }
 
 void FirstTimeSetupWizard::Begin(const SuiteSettings& current, PlatformProfile profile, bool is_rerun) {
     active_ = true;
     completed_ = false;
-    cancelled_ = false;
+    skipped_ = false;
     is_rerun_ = is_rerun;
     profile_ = profile;
-    step_ = WizardStep::Playstyle;
+    step_ = WizardStep::HowYouPlay;
     initial_ = current;
+    draft_ = current;
     final_ = current;
 
     if (is_rerun) {
-        draft_ = current;
-        selected_preset_ = current.playstyle_preset;
+        selected_input_ = DetectInputChoice(current);
+        selected_look_ = current.playstyle_preset == PlaystylePreset::Enhanced
+                             ? PlaystylePreset::Enhanced
+                             : PlaystylePreset::Classic;
     } else {
-        // First-time onboarding highlights Enhanced (Recommended) as the ready-to-play default card.
-        selected_preset_ = PlaystylePreset::Enhanced;
-        draft_ = current;
-        ApplyEnhancedPreset(draft_, profile_);
-    }
-}
-
-std::vector<PlaystyleCard> FirstTimeSetupWizard::BuildPlaystyleCards() const {
-    const size_t wired_count = CountFeaturesByAvailability(SettingAvailability::Wired);
-    const size_t pending_count = CountFeaturesByAvailability(SettingAvailability::PendingIntegration);
-
-    PlaystyleCard classic;
-    classic.preset = PlaystylePreset::Classic;
-    classic.title = "Classic";
-    classic.subtitle = "Authentic original Nintendo DS presentation";
-    classic.preview_bullets = {
-        "Dual Screen (Both), Software 1x, 4:3, native 30 FPS",
-        "All texture filters, post-FX, and assists OFF (0.0 ms parity)",
-        "RetroAchievements Hardcore eligible out of the box",
-    };
-    classic.supports_quick_start = true;
-
-    PlaystyleCard enhanced;
-    enhanced.preset = PlaystylePreset::Enhanced;
-    enhanced.title = "Enhanced (Recommended)";
-    enhanced.subtitle = "Modern widescreen remaster & full gamepad controls";
-    enhanced.preview_bullets = {
-        profile_ == PlatformProfile::Desktop
-            ? "Pure Single-Screen 16:9, OpenGL 4x, xBR 2x, 60 Hz, HD text"
-            : "Pure Single-Screen 16:9, OpenGL 2x, Smooth filter, 60 Hz, HD text",
-        "Full gamepad & companion controls (Gongoron / Phantom Zelda)",
-        "Auto-solve touch puzzles, subtitles, action prompts & fast travel menu",
-    };
-    enhanced.supports_quick_start = true;
-
-    PlaystyleCard custom;
-    custom.preset = PlaystylePreset::Custom;
-    custom.title = "Custom";
-    custom.subtitle = "Configure every category step by step";
-    custom.preview_bullets = {
-        std::to_string(wired_count) + " live settings across Visuals, Controls, Accessibility & QoL",
-        pending_count > 0
-            ? (std::to_string(pending_count) + " upcoming remaster options previewed as Coming Soon")
-            : "All onboarding options currently active",
-        "Live RetroAchievements Hardcore / Softcore preview before launching",
-    };
-    custom.supports_quick_start = false;
-
-    return {classic, enhanced, custom};
-}
-
-void FirstTimeSetupWizard::SelectPreset(PlaystylePreset preset) {
-    selected_preset_ = preset;
-    if (preset == PlaystylePreset::Classic) {
+        // First run starts from Classic (exact main defaults) with platform-appropriate input highlight.
         ApplyClassicPreset(draft_);
-    } else if (preset == PlaystylePreset::Enhanced) {
-        ApplyEnhancedPreset(draft_, profile_);
-    } else {
-        draft_.playstyle_preset = PlaystylePreset::Custom;
+        selected_look_ = PlaystylePreset::Classic;
+        selected_input_ = (profile == PlatformProfile::MobileAndroid)
+                              ? InputChoice::Touch
+                              : InputChoice::KeyboardMouse;
+        ApplyInputChoice(draft_, selected_input_);
     }
 }
 
-bool FirstTimeSetupWizard::QuickStartFinish() {
-    if (!active_ || step_ != WizardStep::Playstyle) return false;
-    if (selected_preset_ == PlaystylePreset::Custom) return false;
-    CommitAndFinish();
-    return true;
+std::vector<ChoiceCard> FirstTimeSetupWizard::BuildInputCards() const {
+    return {
+        {
+            static_cast<int>(InputChoice::KeyboardMouse),
+            "Keyboard & mouse",
+            "Keys for movement, mouse for the stylus.",
+            {"Auto-switches if you plug in a controller", "Mouse draws on the touch screen"},
+        },
+        {
+            static_cast<int>(InputChoice::Controller),
+            "Controller",
+            "Play from the couch with a gamepad.",
+            {"Left stick moves Link", "Virtual stylus appears when needed"},
+        },
+        {
+            static_cast<int>(InputChoice::Touch),
+            "Touch",
+            "Original DS touch-screen style.",
+            {"Tap and drag directly on screen", "Best for phones and tablets"},
+        },
+    };
 }
 
-void FirstTimeSetupWizard::CustomizeDetails() {
-    if (!active_) return;
-    step_ = WizardStep::Visuals;
+std::vector<ChoiceCard> FirstTimeSetupWizard::BuildLookCards() const {
+    ChoiceCard classic;
+    classic.choice_index = static_cast<int>(PlaystylePreset::Classic);
+    classic.title = "Classic";
+    classic.subtitle = "The standard defaults of Phantom Tracks.";
+    classic.bullets = {
+        "Original 4:3 view and 30 FPS",
+        "No texture filters or post-processing",
+    };
+
+    ChoiceCard enhanced;
+    enhanced.choice_index = static_cast<int>(PlaystylePreset::Enhanced);
+    enhanced.title = profile_ == PlatformProfile::Desktop ? "Enhanced for this PC" : "Enhanced for this phone";
+    enhanced.subtitle = "Sharper visuals tuned for your device.";
+    if (profile_ == PlatformProfile::Desktop) {
+        enhanced.bullets = {
+            "Single-screen 16:9 widescreen, OpenGL 4x, 60 Hz",
+            "xBR 2x textures, HD text, smooth camera cuts",
+        };
+    } else {
+        enhanced.bullets = {
+            "Single-screen 16:9 widescreen, OpenGL 2x, 60 Hz",
+            "Smooth textures and HD text tuned for mobile GPUs",
+        };
+    }
+    return {classic, enhanced};
+}
+
+void FirstTimeSetupWizard::SelectInput(InputChoice choice) {
+    selected_input_ = choice;
+    ApplyInputChoice(draft_, choice);
+}
+
+void FirstTimeSetupWizard::SelectLook(PlaystylePreset look) {
+    selected_look_ = (look == PlaystylePreset::Enhanced) ? PlaystylePreset::Enhanced : PlaystylePreset::Classic;
+    if (selected_look_ == PlaystylePreset::Enhanced) {
+        ApplyEnhancedLook(draft_, profile_);
+    } else {
+        ApplyClassicLook(draft_);
+    }
+}
+
+void FirstTimeSetupWizard::SelectNoHelpers() {
+    ClearAllHelpers(draft_);
+}
+
+std::vector<WizardItemView> FirstTimeSetupWizard::BuildHelpItems() const {
+    std::vector<WizardItemView> out;
+    const auto features = FeaturesForStep(WizardStep::Help);
+    out.reserve(features.size());
+    for (const FeatureDescriptor* desc : features) {
+        out.push_back(BuildFeatureItemView(*desc, draft_));
+    }
+    return out;
+}
+
+bool FirstTimeSetupWizard::AdjustFeature(std::string_view feature_id, int delta) {
+    if (!active_) return false;
+    const FeatureDescriptor* desc = FindFeature(feature_id);
+    if (!desc || desc->choices.empty()) return false;
+    const int cur = std::max(0, ReadFeatureChoiceIndex(*desc, draft_));
+    const int next = wrap_index(cur, delta, static_cast<int>(desc->choices.size()));
+    return SetFeatureChoice(feature_id, next);
+}
+
+bool FirstTimeSetupWizard::SetFeatureChoice(std::string_view feature_id, int choice_index) {
+    if (!active_) return false;
+    const FeatureDescriptor* desc = FindFeature(feature_id);
+    if (!desc) return false;
+    if (!ApplyFeatureChoiceIndex(*desc, choice_index, draft_, profile_)) return false;
+    if (feature_id == "play.input") selected_input_ = DetectInputChoice(draft_);
+    if (feature_id == "look.preset") {
+        selected_look_ = (choice_index == 1) ? PlaystylePreset::Enhanced : PlaystylePreset::Classic;
+    }
+    return true;
 }
 
 bool FirstTimeSetupWizard::NextStep() {
     if (!active_) return false;
-    if (step_ == WizardStep::Review) {
+    if (step_ == WizardStep::Summary) {
         CommitAndFinish();
         return true;
     }
@@ -375,7 +300,7 @@ bool FirstTimeSetupWizard::NextStep() {
 }
 
 bool FirstTimeSetupWizard::PrevStep() {
-    if (!active_ || step_ == WizardStep::Playstyle) return false;
+    if (!active_ || step_ == WizardStep::HowYouPlay) return false;
     step_ = static_cast<WizardStep>(static_cast<uint8_t>(step_) - 1);
     return true;
 }
@@ -387,22 +312,18 @@ void FirstTimeSetupWizard::GoToStep(WizardStep step) {
     }
 }
 
-void FirstTimeSetupWizard::Cancel() {
+void FirstTimeSetupWizard::Skip() {
     if (!active_) return;
     active_ = false;
     completed_ = false;
-    cancelled_ = true;
+    skipped_ = true;
+    // Leave every setting exactly as it was before opening the setup.
+    final_ = initial_;
+}
 
-    if (is_rerun_) {
-        final_ = initial_;
-    } else {
-        // First-run cancel defaults cleanly to Classic (OFF by default) and marks completed so the
-        // player is never trapped and can re-run the wizard from Settings anytime.
-        final_ = initial_;
-        ApplyClassicPreset(final_);
-        final_.setup_wizard_completed = true;
-        final_.setup_wizard_version = kCurrentSetupWizardVersion;
-    }
+void FirstTimeSetupWizard::ChangeSomething() {
+    if (!active_) return;
+    step_ = WizardStep::HowYouPlay;
 }
 
 void FirstTimeSetupWizard::CommitAndFinish() {
@@ -411,97 +332,45 @@ void FirstTimeSetupWizard::CommitAndFinish() {
     final_ = draft_;
     active_ = false;
     completed_ = true;
-    cancelled_ = false;
+    skipped_ = false;
 }
 
-std::vector<WizardItemView> FirstTimeSetupWizard::BuildCurrentStepItems(bool include_pending) const {
-    return BuildItemsForStep(step_, include_pending);
-}
+SetupSummary FirstTimeSetupWizard::BuildSummary() const {
+    SetupSummary sum;
+    sum.input_name = InputChoiceName(selected_input_);
+    sum.look_name = (selected_look_ == PlaystylePreset::Enhanced)
+                        ? (profile_ == PlatformProfile::Desktop ? "Enhanced for this PC" : "Enhanced for this phone")
+                        : "Classic";
 
-std::vector<WizardItemView> FirstTimeSetupWizard::BuildItemsForStep(WizardStep step, bool include_pending) const {
-    std::vector<WizardItemView> out;
-    const auto features = FeaturesForStep(step, include_pending);
-    out.reserve(features.size());
-    for (const FeatureDescriptor* desc : features) {
-        out.push_back(BuildFeatureItemView(*desc, draft_, profile_));
+    std::vector<std::string> enabled_helpers;
+    for (const auto& item : BuildHelpItems()) {
+        if (item.chosen != 0) enabled_helpers.push_back(item.label);
     }
-    return out;
-}
-
-bool FirstTimeSetupWizard::AdjustFeature(std::string_view feature_id, int delta) {
-    if (!active_) return false;
-    const FeatureDescriptor* desc = FindFeature(feature_id);
-    if (!desc || desc->is_pending()) return false;
-    const WizardItemView current = BuildFeatureItemView(*desc, draft_, profile_);
-    if (!current.interactive || current.choices.empty()) return false;
-    const int next = wrap_index(current.chosen, delta, static_cast<int>(current.choices.size()));
-    return SetFeatureChoice(feature_id, next);
-}
-
-bool FirstTimeSetupWizard::SetFeatureChoice(std::string_view feature_id, int choice_index) {
-    if (!active_) return false;
-    const FeatureDescriptor* desc = FindFeature(feature_id);
-    if (!desc || desc->is_pending()) return false;
-    const SuiteSettings before = draft_;
-    if (!ApplyFeatureChoiceIndex(*desc, choice_index, draft_, profile_)) return false;
-    if (!(draft_ == before)) {
-        selected_preset_ = PlaystylePreset::Custom;
-        draft_.playstyle_preset = PlaystylePreset::Custom;
+    if (enabled_helpers.empty()) {
+        sum.help_summary = "None";
+    } else {
+        for (size_t i = 0; i < enabled_helpers.size(); i++) {
+            if (i > 0) sum.help_summary += ", ";
+            sum.help_summary += enabled_helpers[i];
+        }
     }
-    return true;
-}
 
-ReviewSummary FirstTimeSetupWizard::BuildReviewSummary() const {
-    ReviewSummary sum;
-    sum.playstyle_name = PlaystylePresetName(draft_.playstyle_preset);
-
-    // Visuals summary
-    static constexpr const char* kLayoutNames[] = {"Touch", "Top", "Dual Screen", "Pure Single-Screen", "Auto"};
-    static constexpr const char* kTexNames[] = {"Off", "Smooth", "xBR 2x", "xBR 3x", "xBR 4x", "HQ2x", "HQ3x", "HQ4x"};
-    static constexpr const char* kFrNames[] = {"30 FPS Native", "60 Hz", "120 Hz", "144 Hz", "165 Hz", "240 Hz"};
-    const std::string ren = (draft_.renderer == "software")
-                                ? "Software 1x"
-                                : ("OpenGL " + std::to_string(draft_.scale) + "x");
-    const std::string wide = (draft_.renderer != "software" && draft_.wide)
-                                 ? (draft_.wide_mode == 3 ? "16:10" : draft_.wide_mode == 2 ? "21:9" : "16:9")
-                                 : "4:3";
-    sum.visuals_summary = std::string(kLayoutNames[LayoutToIndex(draft_.layout)]) + "  ·  " + ren + "  ·  " + wide +
-                          "  ·  Textures: " + kTexNames[std::clamp(draft_.tex_filter, 0, 7)] + "  ·  " +
-                          kFrNames[std::clamp(draft_.frame_rate, 0, 5)] +
-                          (draft_.hd_text ? "  ·  HD Text" : "");
-
-    // Controls summary
-    static constexpr const char* kModeNames[] = {"Hybrid (Auto)", "Gamepad (Stylus-Free)", "Touch / Stylus"};
-    static constexpr const char* kCompNames[] = {"Classic Stylus", "Free Move", "Direct Buttons"};
-    const int comp = (draft_.zelda_move == 2 || draft_.goron_direct) ? 2 : (draft_.zelda_move == 1 ? 1 : 0);
-    sum.controls_summary = std::string(kModeNames[std::clamp(draft_.pad_mode, 0, 2)]) +
-                           "  ·  Auto-Solve Puzzles: " + (draft_.auto_puzzles ? "On" : "Off") +
-                           "  ·  Companions: " + kCompNames[comp];
-
-    // Accessibility summary
-    sum.accessibility_summary = std::string("Mic/Blow Remap: ") +
-                                ((draft_.auto_blow || draft_.blow_key > 0) ? "On" : "Off") +
-                                "  ·  Lid Remap: " + (draft_.lid_key > 0 ? "On" : "Off") +
-                                "  ·  Item Ready: " + (draft_.item_hold ? "Toggle" : "Hold") +
-                                "  ·  Subtitles: " + (draft_.subtitles ? "On" : "Off");
-
-    // Audio & QoL summary
-    static constexpr const char* kSailNames[] = {"1x", "1.5x", "2x"};
-    sum.audio_qol_summary = "Volume: " + std::to_string(draft_.master_volume) + "%" +
-                            "  ·  Adventure Menu & Fast Travel: " + (draft_.adventure_menu ? "On" : "Off") +
-                            "  ·  Free Sailing: " + (draft_.free_sailing ? "On" : "Off") +
-                            "  ·  Sail Speed: " + kSailNames[std::clamp(draft_.sail_speed, 0, 2)];
-
-    sum.ra_status = EvaluateRetroAchievementsStatus(draft_);
-    sum.trigger_asset_bake = ShouldTriggerAssetBake();
+    sum.changes = DiffSuiteSettings(initial_, draft_);
     return sum;
 }
 
-bool FirstTimeSetupWizard::ShouldTriggerAssetBake() const {
-    // TODO(wire-when-merged: rom-asset-bake-cache)
-    // Flip to check draft_.first_boot_asset_bake once the ROM asset bake pipeline merges on origin/main.
-    const FeatureDescriptor* desc = FindFeature("visuals.asset_cache_bake");
-    return desc != nullptr && desc->is_wired();
+std::vector<std::pair<std::string, std::string>> FirstTimeSetupWizard::ChangedScopedPairs() const {
+    const auto before = ScopedSettingsPairs(initial_);
+    const auto after = ScopedSettingsPairs(final_);
+    std::map<std::string, std::string> before_map(before.begin(), before.end());
+    std::vector<std::pair<std::string, std::string>> diff;
+    for (const auto& [k, v] : after) {
+        const auto it = before_map.find(k);
+        if (it == before_map.end() || it->second != v) {
+            diff.emplace_back(k, v);
+        }
+    }
+    return diff;
 }
 
 }  // namespace ntr::remaster::onboarding

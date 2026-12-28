@@ -190,7 +190,9 @@ public class NtrLauncherActivity extends Activity {
         final boolean intentStart = in != null
                 && (in.getBooleanExtra("continue", false) || in.getBooleanExtra("start", false));
         if (state == null && OnboardingModel.shouldAutoShowWizard(
-                ScopedPrefs.isSetupWizardCompleted(this), bench, relaunch, intentStart)) {
+                ScopedPrefs.isSetupWizardCompleted(this),
+                ScopedPrefs.hasExistingPlayerData(this, registry),
+                bench, relaunch, intentStart)) {
             look.openWizard(false);
         }
         refresh();

@@ -2,6 +2,9 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <system_error>
+
+#include "suite_defaults.hpp"
 
 namespace ntr::remaster::onboarding {
 namespace {
@@ -60,78 +63,60 @@ int parse_frame_rate(const std::map<std::string, std::string>& ini) {
     return 0;
 }
 
+bool dir_has_regular_file(const std::filesystem::path& dir) {
+    std::error_code ec;
+    if (!std::filesystem::is_directory(dir, ec)) return false;
+    for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
+        if (entry.is_regular_file(ec)) return true;
+    }
+    return false;
+}
+
+void scan_game_dir(const std::filesystem::path& dir, ExistingPlayerData& out) {
+    std::error_code ec;
+    if (std::filesystem::is_regular_file(dir / "settings.ini", ec)) out.has_settings_file = true;
+    if (dir_has_regular_file(dir / "saves")) out.has_save_file = true;
+    if (dir_has_regular_file(dir / "states")) out.has_save_state = true;
+}
+
 }  // namespace
 
 void ApplyClassicPreset(SuiteSettings& s) {
+    const bool completed = s.setup_wizard_completed;
+    const uint32_t version = s.setup_wizard_version;
+    s = LoadSuiteSettings(ntr::suite_defaults::all_main_defaults());
+    s.setup_wizard_completed = completed;
+    s.setup_wizard_version = version;
     s.playstyle_preset = PlaystylePreset::Classic;
-
-    // Visuals: authentic original DS presentation, 0.0 ms enhancement overhead.
-    s.layout = "both";
-    s.one_camera = false;
-    s.single_one_camera = false;
-    s.renderer = "software";
-    s.scale = 2;
-    s.wide = false;
-    s.wide_mode = 1;
-    s.tex_filter = 0;
-    s.smooth = false;
-    s.hd_text = false;
-    s.fixes = 0;
-    s.frame_rate = 0;
-    s.smooth_cuts = false;
-    s.cinema_bars = 0;
-    s.cinema_dof = 0;
-    s.screen_filter = 0;
-    s.filter_strength = 100;
-
-    // Controls & Assists: all gameplay assists and puzzle auto-solves OFF for Classic parity
-    // and RetroAchievements Hardcore eligibility.
-    s.pad_mode = 0;  // Auto lets touch/mouse stylus or controller work naturally
-    s.pad_play = false;
-    s.stick = false;
-    s.virtual_stylus = 1;
-    s.choice_select = false;
-    s.quick_cycle = false;
-    s.lock_on = false;
-    s.ship_controls = false;
-    s.train_controls = false;
-    s.free_sailing = false;
-    s.free_cam = false;
-    s.goron_direct = false;
-    s.zelda_move = 0;  // Drawn path (DS)
-    s.auto_puzzles = false;
-    s.auto_hourglass = false;
-    s.auto_duet = false;
-    s.fishing_assist = false;
-
-    // Accessibility: keep physical-hardware replacement keys available (non-gameplay cheats)
-    // while keeping visual overlays off.
-    s.auto_blow = false;
-    s.blow_key = 16;  // M
-    s.lid_key = 6;    // C
-    s.item_hold = 0;
-    s.subtitles = false;
-    s.action_prompt = false;
-    s.button_text = false;
-    s.button_icons = true;
-
-    // Audio & QoL
-    s.master_volume = 100;
-    s.adventure_menu = false;
-    s.sail_speed = 0;
-
-    // TODO(wire-when-merged: painted-kuwahara-textures) -> ensure painted upscaler OFF
-    // TODO(wire-when-merged: external-hd-texture-packs) -> ensure external HD packs OFF
-    // TODO(wire-when-merged: rom-asset-bake-cache) -> ensure first-boot bake OFF
-    // TODO(wire-when-merged: remaster-lighting-shadows-mxao) -> ensure shadows/rim/MXAO OFF
-    // TODO(wire-when-merged: audio-remaster-48-96khz-hrtf) -> ensure native DS audio, HRTF OFF
-    // TODO(wire-when-merged: qol-skip-repeat-tutorials) -> ensure skip repeat tutorials OFF
 }
 
-void ApplyEnhancedPreset(SuiteSettings& s, PlatformProfile profile) {
-    s.playstyle_preset = PlaystylePreset::Enhanced;
+void ApplyClassicLook(SuiteSettings& s) {
+    const SuiteSettings def = LoadSuiteSettings(ntr::suite_defaults::all_main_defaults());
+    s.playstyle_preset = PlaystylePreset::Classic;
+    s.layout = def.layout;
+    s.one_camera = def.one_camera;
+    s.single_one_camera = def.single_one_camera;
+    s.renderer = def.renderer;
+    s.scale = def.scale;
+    s.wide = def.wide;
+    s.wide_mode = def.wide_mode;
+    s.tex_filter = def.tex_filter;
+    s.smooth = def.smooth;
+    s.hd_text = def.hd_text;
+    s.fixes = def.fixes;
+    s.frame_rate = def.frame_rate;
+    s.smooth_cuts = def.smooth_cuts;
+    s.cinema_bars = def.cinema_bars;
+    s.cinema_dof = def.cinema_dof;
+    s.rt_light = def.rt_light;
+    s.contact_shadows = def.contact_shadows;
+    s.glow = def.glow;
+    s.screen_filter = def.screen_filter;
+    s.filter_strength = def.filter_strength;
+}
 
-    // Visuals: modern Pure Single-Screen widescreen remaster tuned to platform GPU floor.
+void ApplyEnhancedLook(SuiteSettings& s, PlatformProfile profile) {
+    s.playstyle_preset = PlaystylePreset::Enhanced;
     s.layout = "single";
     s.one_camera = true;
     s.single_one_camera = true;
@@ -140,7 +125,7 @@ void ApplyEnhancedPreset(SuiteSettings& s, PlatformProfile profile) {
     s.wide_mode = 1;  // 16:9
     s.smooth = false;
     s.hd_text = true;
-    s.frame_rate = 1;  // 60 Hz gx_interp
+    s.frame_rate = 1;  // 60 Hz
     s.smooth_cuts = true;
     s.cinema_bars = 0;
     s.screen_filter = 0;
@@ -150,73 +135,74 @@ void ApplyEnhancedPreset(SuiteSettings& s, PlatformProfile profile) {
         s.scale = 4;
         s.tex_filter = 2;  // xBR 2x
         s.fixes = 3;       // Seams + Warp
-        s.cinema_dof = 1;  // Cutscenes (High)
+        s.cinema_dof = 1;  // Cutscenes
     } else {
-        // Mobile / Android performance floor: keep GPU shader cost balanced for Adreno/Mali.
+        // Mobile / Android floor: keep shader cost light for Adreno/Mali GPUs.
         s.scale = 2;
-        s.tex_filter = 1;  // Smooth (lighter than xBR/HQx on mobile tile GPUs)
+        s.tex_filter = 1;  // Smooth
         s.fixes = 1;       // Seams
-        s.cinema_dof = 0;  // Off on mobile to preserve 60 fps headroom
+        s.cinema_dof = 0;  // Off on mobile
     }
+}
 
-    // Controls & Companion Controls: full modern gamepad-first experience.
-    s.pad_mode = 0;  // Hybrid (Auto)
-    s.pad_play = true;
-    s.stick = true;
-    s.virtual_stylus = 1;
-    s.choice_select = true;
-    s.quick_cycle = true;
-    s.lock_on = true;
-    s.ship_controls = true;
-    s.train_controls = true;
-    s.free_sailing = true;
-    s.free_cam = true;
-    s.goron_direct = true;
-    s.zelda_move = 2;  // Direct
-    s.auto_puzzles = true;
+void ApplyEnhancedPreset(SuiteSettings& s, PlatformProfile profile) {
+    ApplyClassicPreset(s);
+    ApplyEnhancedLook(s, profile);
+}
+
+void ApplyInputChoice(SuiteSettings& s, InputChoice choice) {
+    switch (choice) {
+        case InputChoice::KeyboardMouse:
+            s.pad_mode = 0;
+            s.pad_play = true;
+            s.stick = false;
+            s.virtual_stylus = 1;
+            s.choice_select = true;
+            s.quick_cycle = true;
+            s.ship_controls = true;
+            s.train_controls = true;
+            break;
+        case InputChoice::Controller:
+            s.pad_mode = 1;
+            s.pad_play = true;
+            s.stick = true;
+            s.virtual_stylus = 1;
+            s.choice_select = true;
+            s.quick_cycle = true;
+            s.ship_controls = true;
+            s.train_controls = true;
+            break;
+        case InputChoice::Touch:
+            s.pad_mode = 2;
+            s.pad_play = false;
+            s.stick = false;
+            s.choice_select = false;
+            s.quick_cycle = false;
+            s.ship_controls = false;
+            s.train_controls = false;
+            break;
+    }
+}
+
+InputChoice DetectInputChoice(const SuiteSettings& s) {
+    if (s.pad_mode == 2) return InputChoice::Touch;
+    if (s.pad_mode == 1) return InputChoice::Controller;
+    return InputChoice::KeyboardMouse;
+}
+
+void ClearAllHelpers(SuiteSettings& s) {
+    s.auto_puzzles = false;
     s.auto_hourglass = false;
     s.auto_duet = false;
     s.fishing_assist = false;
-
-    // Accessibility defaults for seamless stylus-free & single-screen play.
-    s.auto_blow = true;
-    s.blow_key = 16;  // M
-    s.lid_key = 6;    // C
-    s.item_hold = 0;
-    s.subtitles = true;
-    s.action_prompt = true;
-    s.button_text = true;
-    s.button_icons = true;
-
-    // Audio & QoL
-    s.master_volume = 100;
-    s.adventure_menu = true;
-    s.sail_speed = 0;
-
-    // TODO(wire-when-merged: painted-kuwahara-textures) -> enable Painted/Kuwahara on Desktop
-    // TODO(wire-when-merged: external-hd-texture-packs) -> enable external HD pack auto-load
-    // TODO(wire-when-merged: rom-asset-bake-cache) -> enable first-boot cache bake when upscaler active
-    // TODO(wire-when-merged: remaster-lighting-shadows-mxao) -> Desktop: High, MobileAndroid: Balanced
-    // TODO(wire-when-merged: discovery-gated-puzzle-autosolve) -> default to Discovery-Gated mode
-    // TODO(wire-when-merged: audio-remaster-48-96khz-hrtf) -> Desktop: 96 kHz + HRTF, MobileAndroid: 48 kHz
-    // TODO(wire-when-merged: qol-skip-repeat-tutorials) -> enable skip repeat tutorials
+    s.subtitles = false;
+    s.button_text = false;
+    s.action_prompt = false;
 }
 
-RetroAchievementsStatus EvaluateRetroAchievementsStatus(const SuiteSettings& s) {
-    RetroAchievementsStatus st;
-    if (s.auto_puzzles) st.blocking_toggles.emplace_back("Auto-solve touch & drawing puzzles");
-    if (s.auto_hourglass) st.blocking_toggles.emplace_back("Phantom Sphere auto-draw (PH)");
-    if (s.auto_duet) st.blocking_toggles.emplace_back("Spirit Flute Auto Duet (ST)");
-    if (s.fishing_assist) st.blocking_toggles.emplace_back("Fishing assist (PH)");
-    if (s.sail_speed > 0) st.blocking_toggles.emplace_back("Sailing speed boost (PH)");
-    if (s.free_sailing) st.blocking_toggles.emplace_back("Direct free sailing (PH)");
-    if (s.goron_direct) st.blocking_toggles.emplace_back("Gongoron direct controls (PH)");
-    if (s.zelda_move > 0) st.blocking_toggles.emplace_back("Phantom Zelda Free/Direct controls (ST)");
-    if (s.free_cam) st.blocking_toggles.emplace_back("Free camera");
-    if (s.lock_on) st.blocking_toggles.emplace_back("Enemy lock-on (PH)");
-
-    st.is_hardcore_eligible = st.blocking_toggles.empty();
-    return st;
+bool AnyHelperEnabled(const SuiteSettings& s) {
+    return s.auto_puzzles || s.auto_hourglass || s.auto_duet || s.fishing_assist || s.subtitles ||
+           s.button_text || s.action_prompt;
 }
 
 SuiteSettings LoadSuiteSettings(const std::map<std::string, std::string>& ini) {
@@ -250,8 +236,17 @@ SuiteSettings LoadSuiteSettings(const std::map<std::string, std::string>& ini) {
     s.smooth_cuts = parse_on(ini, "smooth_cuts", false);
     s.cinema_bars = std::clamp(parse_int(ini, "cinema_bars", 0), 0, 2);
     s.cinema_dof = std::clamp(parse_int(ini, "cinema_dof", 0), 0, 2);
+    s.rt_light = parse_on(ini, "rt_light", false);
+    s.contact_shadows = std::clamp(parse_int(ini, "contact_shadows", 0), 0, 2);
+    s.glow = std::clamp(parse_int(ini, "glow", 0), 0, 2);
     s.screen_filter = std::clamp(parse_int(ini, "screen_filter", 0), 0, 10);
     s.filter_strength = std::clamp(parse_int(ini, "filter_strength", 100), 0, 100);
+
+    s.master_volume = std::clamp(parse_int(ini, "master_volume", 100), 0, 100);
+    s.music_volume = std::clamp(parse_int(ini, "music_volume", 100), 0, 100);
+    s.sfx_volume = std::clamp(parse_int(ini, "sfx_volume", 100), 0, 100);
+    s.beep_volume = std::clamp(parse_int(ini, "beep_volume", 100), 0, 100);
+    s.mute_background = parse_on(ini, "mute_background", false);
 
     s.pad_mode = std::clamp(parse_int(ini, "pad_mode", 0), 0, 2);
     s.pad_play = parse_on(ini, "pad_play", true);
@@ -260,20 +255,21 @@ SuiteSettings LoadSuiteSettings(const std::map<std::string, std::string>& ini) {
     s.choice_select = parse_on(ini, "choice_select", true);
     s.quick_cycle = parse_on(ini, "quick_cycle", true);
     s.lock_on = parse_on(ini, "lock_on", false);
+    s.wheel_cycle = std::clamp(parse_int(ini, "wheel_cycle", 0), 0, 2);
     s.ship_controls = parse_on(ini, "ship_controls", true);
     s.train_controls = parse_on(ini, "train_controls", true);
     s.free_sailing = parse_on(ini, "free_sailing", true);
     s.free_cam = parse_on(ini, "free_cam", false);
     s.goron_direct = parse_on(ini, "goron_direct", false);
     s.zelda_move = std::clamp(parse_int(ini, "zelda_move", 0), 0, 2);
-    s.auto_puzzles = parse_on(ini, "auto_puzzles", true);
+
+    s.auto_puzzles = parse_on(ini, "auto_puzzles", ntr::kAutoPuzzlesDefault);
     s.auto_hourglass = parse_on(ini, "auto_hourglass", false);
     s.auto_duet = parse_on(ini, "auto_duet", false);
     s.fishing_assist = parse_on(ini, "fishing_assist", false);
-
     s.auto_blow = parse_on(ini, "auto_blow", true);
-    s.blow_key = std::clamp(parse_int(ini, "blow_key", 16), 0, 511);
-    s.lid_key = std::clamp(parse_int(ini, "lid_key", 6), 0, 511);
+    s.blow_key = std::max(0, parse_int(ini, "blow_key", 16));
+    s.lid_key = std::max(0, parse_int(ini, "lid_key", 6));
     s.item_hold = std::clamp(parse_int(ini, "item_hold", 0), 0, 1);
     s.subtitles = parse_on(ini, "subtitles", false);
     s.action_prompt = parse_on(ini, "action_prompt", false);
@@ -281,60 +277,68 @@ SuiteSettings LoadSuiteSettings(const std::map<std::string, std::string>& ini) {
     s.button_icons = parse_on(ini, "button_icons", true);
     s.splash_fade = parse_on(ini, "splash_fade", false);
 
-    s.master_volume = std::clamp(parse_int(ini, "master_volume", 100), 0, 100);
     s.adventure_menu = parse_on(ini, "adventure_menu", true);
     s.sail_speed = std::clamp(parse_int(ini, "sail_speed", 0), 0, 2);
     return s;
 }
 
 std::vector<std::pair<std::string, std::string>> ScopedSettingsPairs(const SuiteSettings& s) {
-    auto b = [](bool v) -> std::string { return v ? "1" : "0"; };
+    auto b = [](bool v) { return std::string(v ? "1" : "0"); };
+    auto i = [](int v) { return std::to_string(v); };
     return {
         {"layout", s.layout},
         {"one_camera", b(s.one_camera)},
         {"single_one_camera", b(s.single_one_camera)},
-        {"renderer", s.renderer == "software" ? "software" : "opengl"},
-        {"scale", std::to_string((s.scale == 2 || s.scale == 4 || s.scale == 6 || s.scale == 8) ? s.scale : 4)},
+        {"renderer", s.renderer},
+        {"scale", i(s.scale)},
         {"wide", b(s.wide)},
-        {"wide_mode", std::to_string(std::clamp(s.wide_mode, 1, 3))},
-        {"tex_filter", std::to_string(std::clamp(s.tex_filter, 0, 7))},
+        {"wide_mode", i(s.wide_mode)},
+        {"tex_filter", i(s.tex_filter)},
         {"smooth", b(s.smooth)},
         {"hd_text", b(s.hd_text)},
-        {"fixes", std::to_string(std::clamp(s.fixes, 0, 3))},
-        {"frame_rate", std::to_string(std::clamp(s.frame_rate, 0, 5))},
+        {"fixes", i(s.fixes)},
+        {"frame_rate", i(s.frame_rate)},
         {"smooth_cuts", b(s.smooth_cuts)},
-        {"cinema_bars", std::to_string(std::clamp(s.cinema_bars, 0, 2))},
-        {"cinema_dof", std::to_string(std::clamp(s.cinema_dof, 0, 2))},
-        {"screen_filter", std::to_string(std::clamp(s.screen_filter, 0, 10))},
-        {"filter_strength", std::to_string(std::clamp(s.filter_strength, 0, 100))},
-        {"pad_mode", std::to_string(std::clamp(s.pad_mode, 0, 2))},
+        {"cinema_bars", i(s.cinema_bars)},
+        {"cinema_dof", i(s.cinema_dof)},
+        {"rt_light", b(s.rt_light)},
+        {"contact_shadows", i(s.contact_shadows)},
+        {"glow", i(s.glow)},
+        {"screen_filter", i(s.screen_filter)},
+        {"filter_strength", i(s.filter_strength)},
+        {"master_volume", i(s.master_volume)},
+        {"music_volume", i(s.music_volume)},
+        {"sfx_volume", i(s.sfx_volume)},
+        {"beep_volume", i(s.beep_volume)},
+        {"mute_background", b(s.mute_background)},
+        {"pad_mode", i(s.pad_mode)},
         {"pad_play", b(s.pad_play)},
         {"stick", b(s.stick)},
-        {"virtual_stylus", std::to_string(std::clamp(s.virtual_stylus, 0, 2))},
+        {"virtual_stylus", i(s.virtual_stylus)},
         {"choice_select", b(s.choice_select)},
         {"quick_cycle", b(s.quick_cycle)},
         {"lock_on", b(s.lock_on)},
+        {"wheel_cycle", i(s.wheel_cycle)},
         {"ship_controls", b(s.ship_controls)},
         {"train_controls", b(s.train_controls)},
         {"free_sailing", b(s.free_sailing)},
         {"free_cam", b(s.free_cam)},
         {"goron_direct", b(s.goron_direct)},
-        {"zelda_move", std::to_string(std::clamp(s.zelda_move, 0, 2))},
+        {"zelda_move", i(s.zelda_move)},
         {"auto_puzzles", b(s.auto_puzzles)},
         {"auto_hourglass", b(s.auto_hourglass)},
         {"auto_duet", b(s.auto_duet)},
         {"fishing_assist", b(s.fishing_assist)},
         {"auto_blow", b(s.auto_blow)},
-        {"blow_key", std::to_string(std::clamp(s.blow_key, 0, 511))},
-        {"lid_key", std::to_string(std::clamp(s.lid_key, 0, 511))},
-        {"item_hold", std::to_string(std::clamp(s.item_hold, 0, 1))},
+        {"blow_key", i(s.blow_key)},
+        {"lid_key", i(s.lid_key)},
+        {"item_hold", i(s.item_hold)},
         {"subtitles", b(s.subtitles)},
         {"action_prompt", b(s.action_prompt)},
         {"button_text", b(s.button_text)},
         {"button_icons", b(s.button_icons)},
-        {"master_volume", std::to_string(std::clamp(s.master_volume, 0, 100))},
         {"adventure_menu", b(s.adventure_menu)},
-        {"sail_speed", std::to_string(std::clamp(s.sail_speed, 0, 2))},
+        {"sail_speed", i(s.sail_speed)},
     };
 }
 
@@ -350,9 +354,6 @@ std::vector<std::pair<std::string, std::string>> SharedOnlySettingsPairs(const S
 void WriteSuiteSettings(const SuiteSettings& s, std::map<std::string, std::string>& ini) {
     for (const auto& [k, v] : ScopedSettingsPairs(s)) ini[k] = v;
     for (const auto& [k, v] : SharedOnlySettingsPairs(s)) ini[k] = v;
-    // Remove legacy aliases superseded by tex_filter / frame_rate
-    ini.erase("textures");
-    ini.erase("interpolate");
 }
 
 int LayoutToIndex(const std::string& layout) {
@@ -364,62 +365,33 @@ int LayoutToIndex(const std::string& layout) {
 }
 
 const char* IndexToLayout(int index) {
-    switch (index) {
-        case 1: return "top";
-        case 2: return "both";
-        case 3: return "single";
-        case 4: return "auto";
-        default: return "bottom";
+    static constexpr const char* kLayouts[5] = {"bottom", "top", "both", "single", "auto"};
+    return kLayouts[std::clamp(index, 0, 4)];
+}
+
+ExistingPlayerData DetectExistingPlayerData(const std::filesystem::path& data_root,
+                                            const std::vector<std::filesystem::path>& extra_game_dirs) {
+    ExistingPlayerData out;
+    std::error_code ec;
+    if (!data_root.empty()) {
+        if (std::filesystem::is_regular_file(data_root / "shared.ini", ec)) out.has_settings_file = true;
+        const std::filesystem::path games_dir = data_root / "games";
+        if (std::filesystem::is_directory(games_dir, ec)) {
+            for (const auto& entry : std::filesystem::directory_iterator(games_dir, ec)) {
+                if (entry.is_directory(ec)) scan_game_dir(entry.path(), out);
+            }
+        }
     }
-}
-
-int WidescreenChoiceIndex(const SuiteSettings& s) {
-    if (!s.wide || s.renderer == "software") return 0;
-    if (s.wide_mode == 3) return 1;  // 16:10
-    if (s.wide_mode == 1) return 2;  // 16:9
-    if (s.wide_mode == 2) return 3;  // 21:9
-    return 0;
-}
-
-void ApplyWidescreenChoice(SuiteSettings& s, int choice_index) {
-    const int c = std::clamp(choice_index, 0, 3);
-    if (c == 0) {
-        s.wide = false;
-        return;
+    for (const auto& dir : extra_game_dirs) {
+        if (!dir.empty()) scan_game_dir(dir, out);
     }
-    s.wide = true;
-    s.renderer = "opengl";
-    if (c == 1) s.wide_mode = 3;
-    else if (c == 2) s.wide_mode = 1;
-    else if (c == 3) s.wide_mode = 2;
+    return out;
 }
 
-int PostFxPresetIndex(const SuiteSettings& s) {
-    if (s.cinema_dof > 0) return 2;
-    if (s.smooth_cuts) return 1;
-    return 0;
-}
-
-void ApplyPostFxPreset(SuiteSettings& s, int preset_index, PlatformProfile profile) {
-    (void)profile;
-    const int p = std::clamp(preset_index, 0, 2);
-    if (p == 0) {
-        s.smooth_cuts = false;
-        s.cinema_dof = 0;
-        s.cinema_bars = 0;
-    } else if (p == 1) {
-        s.smooth_cuts = true;
-        s.cinema_dof = 0;
-    } else {
-        s.smooth_cuts = true;
-        s.cinema_dof = 1;
-    }
-}
-
-bool ShouldAutoShowWizard(const SuiteSettings& settings) { return !settings.setup_wizard_completed; }
-
-bool HasNewOnboardingCategories(const SuiteSettings& settings) {
-    return settings.setup_wizard_completed && settings.setup_wizard_version < kCurrentSetupWizardVersion;
+bool ShouldAutoShowWizard(const SuiteSettings& s, const ExistingPlayerData& existing) {
+    if (s.setup_wizard_completed) return false;
+    if (existing.any()) return false;
+    return true;
 }
 
 }  // namespace ntr::remaster::onboarding
