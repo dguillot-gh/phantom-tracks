@@ -55,9 +55,13 @@ VehicleIntent VehicleInput::blend(const VehicleRaw& raw, float dt) {
     in.steer_x = std::clamp(sx, -1.0f, 1.0f);
     in.steer_y = std::clamp(sy, -1.0f, 1.0f);
 
-    // Camera: every source summed.
+    // Camera: the stick or the keys, and every other source summed.
     float rx = raw.rx, ry = raw.ry;
     radial_dead_zone(rx, ry, t.dead_zone);
+    float kx = float((b & kVbLookRight) != 0) - float((b & kVbLookLeft) != 0);
+    float ky = float((b & kVbLookDown) != 0) - float((b & kVbLookUp) != 0);
+    if (kx != 0 && ky != 0) kx *= 0.70710678f, ky *= 0.70710678f;
+    if (std::hypot(kx, ky) > std::hypot(rx, ry)) rx = kx, ry = ky;
     const float frames = std::max(0.0f, dt) * 60.0f;
     // Held-position look (the train): the DS camera is a held edge touch, so a right-mouse drag keeps looking
     // while it is held still, by how far it is from where it went down. Other callers keep plain motion.

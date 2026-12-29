@@ -19,15 +19,16 @@ final class MenuRows {
     static final String[] PUZZLE_SOLVE_NAMES = {"Off", "After the clues", "Right away"};
 
     // The tabs, in the order shown (L / R), as on PC. DEV only for a developer.
-    static final String[] TABS = {"GAME", "DISPLAY", "GRAPHICS", "CONTROLS", "ACCESSIBILITY", "STATES", "TROPHIES", "DEV",
-            "INFO"};
-    static final int GAME = 0, DISPLAY = 1, GRAPHICS = 2, CONTROLS = 3, ACCESSIBILITY = 4, STATES = 5, TROPHIES = 6,
-            DEV = 7, INFO = 8;
+    static final String[] TABS = {"GAME", "DISPLAY", "GRAPHICS", "AUDIO", "CONTROLS", "ACCESSIBILITY", "STATES", "TROPHIES",
+            "DEV", "INFO"};
+    static final int GAME = 0, DISPLAY = 1, GRAPHICS = 2, AUDIO = 3, CONTROLS = 4, ACCESSIBILITY = 5, STATES = 6,
+            TROPHIES = 7, DEV = 8, INFO = 9;
     /** Each tab's line at the foot of the help (as on PC). */
     static final String[] TAB_INTROS = {
             "Play, language and this session.",
             "How the two screens fill your display.",
             "How the game is drawn.",
+            "How loud the game is, and which part of it.",
             "Buttons, sticks and the pointer.",
             "Help in the game, and text that is easier to read.",
             "Twelve states of your own, apart from the game's saves.",
@@ -43,7 +44,7 @@ final class MenuRows {
     static final int BOTH_GAMES = 0, PH = 1, ST = 2;
 
     // The kinds, as on PC.
-    static final String TOGGLE = "toggle", CHOICE = "choice", ACTION = "action", BUTTONS = "buttons",
+    static final String TOGGLE = "toggle", CHOICE = "choice", SLIDER = "slider", ACTION = "action", BUTTONS = "buttons",
             STEPPER = "stepper", CAPTURE = "capture", PAGE = "page", INFO_ROW = "info";
 
     static final class Row {
@@ -108,15 +109,13 @@ final class MenuRows {
         add("game.menu_pause", GAME, MAIN, "", "Pause in this menu", TOGGLE,
                 "The game waits while this menu is open. Off: it keeps running behind the menu, so a change shows "
                         + "live (the game still gets no buttons).", false, BOTH_GAMES, "");
-        add("game.master_volume", GAME, "AUDIO", "Master volume", CHOICE,
-                "Overall game audio level (0% mutes sound; 100% is the DS's own level).");
         add("ship.controls", GAME, MAIN, "SHIP", "Ship controller controls", TOGGLE,
                 "At sea the buttons under Ship buttons (Controls, Gamepad buttons) go and stop, jump, fire the cannon "
                         + "and open the sea chart; the triggers go and stop too, the left stick moves the crosshair, the "
                         + "right stick looks around. On the "
                         + "touch screen the ship is the game's own. On foot nothing changes.", false, PH, "");
         add("ship.sail_speed", GAME, MAIN, "", "Sailing speed", CHOICE,
-                "How fast the ship sails: 1.5 or 2 times its own speed (USA release; normal speed on a Europe ROM).",
+                "How fast the ship sails: 1.5 or 2 times its own speed.",
                 false, PH, "");
         add("ship.sea_camera", GAME, MAIN, "", "Sea camera", CHOICE,
                 "Which way the camera turns at sea. (The field's Free camera is under Controls.)", false, PH, "");
@@ -124,8 +123,7 @@ final class MenuRows {
                 "Where Gongoron is with you: a tap of LT (R on a keyboard) swaps with him, and B rolls him at an enemy. "
                         + "No tap on his portrait needed.", false, PH, "");
         add("ship.free_sailing", GAME, MAIN, "", "Free sailing", TOGGLE,
-                "Steer the ship directly at sea without drawing a route on the Sea Chart; hold Stop to back up (USA "
-                        + "release; classic route mode on a Europe ROM).", false, PH, "");
+                "Steer the ship directly at sea without drawing a route on the Sea Chart; hold Stop to back up.", false, PH, "");
         add("ship.sailing_calls", GAME, MAIN, "", "Linebeck's sailing calls", TOGGLE,
                 "\"Hard turn to port!\" and such while you steer. The story, warnings and hits are always heard. "
                         + "Always on without Free sailing.", false, PH, "");
@@ -204,12 +202,33 @@ final class MenuRows {
         add("graphics.cinema_dof", GRAPHICS, MAIN, "", "Depth of field", CHOICE,
                 "Blurs the 3D scene away from the middle of the picture, leaving dialogue text and the HUD sharp.",
                 false, BOTH_GAMES, "");
+        add("graphics.rt_light", GRAPHICS, MAIN, "LIGHTING", "Real-time lighting", TOGGLE,
+                "Sun shadows and light from flames and magic on the 3D scene, leaving dialogue text and the HUD untouched.",
+                false, BOTH_GAMES, "");
+        add("graphics.contact_shadows", GRAPHICS, MAIN, "", "Contact shadows", CHOICE,
+                "Soft darkening in corners and under characters, pots and bushes on the 3D scene.",
+                false, BOTH_GAMES, "");
+        add("graphics.glow", GRAPHICS, MAIN, "", "Glow", CHOICE,
+                "Soft bloom around flames, lava, lamps, warp pads, bright windows and the sun on the sea.",
+                false, BOTH_GAMES, "");
         add("graphics.screen_filter", GRAPHICS, MAIN, "SCREEN FILTER", "Screen filter", CHOICE,
                 "Post-processing screen shader on the DS picture: None (default, uses Picture's Sharp/Smooth), "
                         + "Sharp, Smooth, CRT, Scanlines, LCD Grid, Handheld Color, LCD + Handheld, CRT Plus, "
                         + "Edge Smoothing, or DS Colour.", false, BOTH_GAMES, "");
         add("graphics.filter_strength", GRAPHICS, MAIN, "", "Filter strength", CHOICE,
                 "How strong the screen filter effect is (0% turns the effect off).", false, BOTH_GAMES, "");
+
+        // ---- AUDIO
+        add("game.master_volume", AUDIO, "VOLUME", "Master volume", SLIDER,
+                "Overall game audio level (0% mutes sound; 100% is the DS's own level).");
+        add("game.music_volume", AUDIO, "", "Music volume", SLIDER,
+                "The songs only. Under Master volume; 100% is the game's own level.");
+        add("game.sfx_volume", AUDIO, "", "Sound effects volume", SLIDER,
+                "Everything that is not a song: effects, voices, menus, the train, the Spirit Flute with its duets, wind "
+                        + "and sea, and the short tunes when you find or solve something.");
+        add("game.beep_volume", AUDIO, "", "Low health beep volume", SLIDER,
+                "The beep while you have few hearts left. Sound effects volume does not change it.");
+        add("game.audio_reset", AUDIO, "", "Restore audio defaults", ACTION, "The four volumes back to 100%.");
 
         // ---- CONTROLS
         add("controls.mode", CONTROLS, "INPUT", "Input mode", CHOICE,
@@ -234,10 +253,10 @@ final class MenuRows {
         add("controls.start_hold", CONTROLS, "", "Hold Start for menu", TOGGLE,
                 "Holding Start for 1.5 seconds opens this menu; a short press is Start as ever.");
         add("controls.adventure_menu", CONTROLS, MAIN, "", "Adventure menu", TOGGLE,
-                "The Menu button, Start, Select, V or a controller's D-pad up open one menu with tabs: items, collection, map, "
-                        + "chart/rail map and save (USA release).", false, BOTH_GAMES, "");
+                "The Menu button, Start, Select, V or a controller's D-pad Left held a moment (Up on the ship or train) open one menu with tabs: items, collection, map, "
+                        + "chart/rail map and save.", false, BOTH_GAMES, "");
         add("controls.free_camera", CONTROLS, MAIN, "", "Free camera", TOGGLE,
-                "On foot, the right stick turns the camera around Link (a little in temples; USA release).", false,
+                "On foot, the right stick turns the camera around Link (a little in temples).", false,
                 BOTH_GAMES, "");
         add("controls.rumble", CONTROLS, MAIN, "", "Rumble", TOGGLE, "The controller rumbles when Link is hurt.",
                 false, PH, "");
@@ -247,7 +266,7 @@ final class MenuRows {
         add("controls.aim_speed", CONTROLS, "", "Aim speed", CHOICE,
                 "How fast the stick draws a path or moves the reticle while aiming an item.");
         add("controls.quick_cycle", CONTROLS, "", "D-pad quick-cycle", TOGGLE,
-                "On foot, D-pad Left or Right takes the item before or after. D-pad Down (F on a keyboard) opens the item wheel.");
+                "On foot, a tap on D-pad Left or Right takes the item before or after. Holding Right (F on a keyboard) opens the item wheel.");
         add("controls.pad_layout", CONTROLS, "BUTTONS", "Gamepad layout", CHOICE,
                 "Nintendo: the right face button is the DS's A (by position). Xbox: the button labeled A is the DS's "
                         + "A. Custom: your own, from Gamepad buttons.");
@@ -417,6 +436,7 @@ final class MenuRows {
     static final String[][] PC_ONLY = {
             {"game.continue", "the phone continues from its start screen (Continue there)"},
             {"graphics.vsync", "Android shows whole pictures whatever the game asks: there is no tearing to stop"},
+            {"game.mute_background", "a phone game stops when another app is in front"},
             {"controls.mouse", "a phone has a touchscreen, not a mouse"},
             {"display.fullscreen", "a phone game is always full screen"},
             {"display.minimap_edit", "the phone moves the minimap with a finger, or with Move and resize controls (Touch controls)"},
@@ -424,8 +444,10 @@ final class MenuRows {
             {"controls.key_page", "keyboard keys: the PC launcher sets them for the phone"},
             {"bind.key.", "keyboard keys: the PC launcher sets them for the phone"},
             {"controls.mouse_cursor", "PC only: a phone shows no mouse cursor over the game"},
+            {"controls.wheel_cycle", "PC only: a phone has a touchscreen, not a mouse wheel"},
             {"bind.pad.cursor", "PC only: as the Mouse cursor row"},
             {"bind.cursor", "PC only: as the Mouse cursor row"},
+            {"bind.item.", "PC only: keyboard item keys; a phone has no keyboard"},
             {"bind.pad.save", "PC only: the phone saves a state from its menu"},
             {"bind.pad.load", "PC only: the phone loads a state from its menu"},
             {"bind.pad.lid", "PC only: the phone has the Lid button on the touch screen"},

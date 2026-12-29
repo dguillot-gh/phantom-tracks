@@ -51,9 +51,14 @@ struct MenuState {
     bool smooth_cuts = false;  // Smooth camera cuts within the same place (0.7 s move)
     int cinema_bars = 0;       // Cinema bars on the 3D view: 0 Off, 1 Cutscenes, 2 Always
     int cinema_dof = 0;        // Depth of field (OpenGL renderer): 0 Off, 1 Cutscenes, 2 Always
+    bool rt_light = false;     // Real-time lighting (OpenGL renderer): sun shadows and light from flames/magic
+    int contact_shadows = 0;   // Contact shadows / AO (OpenGL renderer): 0 Off, 1 Soft, 2 Strong
+    int glow = 0;              // Glow / bloom (OpenGL renderer): 0 Off, 1 Soft, 2 Strong
     int screen_filter = 0;     // Post-processing screen filter (ScreenFilter, screen_filter.hpp): 0 None..10 DsColour
     int filter_strength = 100; // Screen filter strength percent: 0..100 (default 100)
     int master_volume = 100;   // Master audio volume percent: 0..100 (default 100)
+    int music_volume = 100, sfx_volume = 100, beep_volume = 100;  // the same for songs, effects, the low health beep
+    bool mute_background = false;  // no sound while another program has the keyboard
     bool compute = false;      // with gpu: the compute-shader renderer (texture filtering is unavailable)
     int language = -1;         // DS firmware language: -1 auto (system locale), 1 EN, 2 FR, 3 DE, 4 IT, 5 ES
     int clock = -1;            // DS clock (Runtime::set_clock): -1 Real (local time), 0-23 today at that hour
@@ -122,6 +127,7 @@ struct MenuState {
     int item_hold = 0;  // Item hold: 0 Hold (L / R held), 1 Toggle (a press holds the item ready until the next)
     bool lock_on = false;     // Phantom Hourglass: LT held keeps Link facing an enemy (ph_lock.hpp)
     bool quick_cycle = true;  // D-pad Left/Right quick-cycle through unlocked items on foot (quick_wheel.hpp)
+    int wheel_cycle = 0;      // Mouse wheel picks items on foot: 0 Off, 1 On, 2 Reversed (quick_wheel.hpp)
     bool rom_patched = false;  // a patched ROM whose own code plays Link (Button actions off; not one they take over from)
     AchievementsSnapshot achievements{};  // the Trophies tab (empty: the game has none yet, "Coming soon")
     // Developer only (--dev or dev=1 in settings.ini; never shown to players): the Dev tab's shared rows (the test
@@ -161,7 +167,7 @@ enum class MenuResult { None, Changed, Quit, SaveState, LoadState, Continue, Res
                         PulseLid };  // (PulseLid: the menu closes and the DS's lid is shut for a moment)
 
 // The tabs, in the order shown (L / R). Dev only with the developer flag.
-enum class MenuTab { Game, Display, Graphics, Controls, Accessibility, States, Trophies, Dev, Info, Count };
+enum class MenuTab { Game, Display, Graphics, Audio, Controls, Accessibility, States, Trophies, Dev, Info, Count };
 constexpr int kMenuTabs = int(MenuTab::Count);
 const char* menu_tab_name(MenuTab t);  // ("GAME", "DISPLAY"...)
 const char* menu_tab_intro(MenuTab t);  // the tab's one line (the help pane's foot)
@@ -174,6 +180,7 @@ enum class MenuPage { Main, PadButtons, KeyboardKeys };
 enum class RowKind {
     Toggle,   // Off / On: a switch (Left / Right set it, A flips it)
     Choice,   // one of a list: a value chip (Left / Right step it, A opens the list)
+    Slider,   // a level: a bar and its number (Left / Right step it, the mouse drags it)
     Action,   // A does it (a verb at the right when focused)
     Buttons,  // a few actions side by side (developer rows): Left / Right pick one, A does it
     Stepper,  // a staged pick (a song, a test state): Left / Right change the pick only, A does its action
@@ -191,7 +198,7 @@ enum MenuRowId {
     kRowResume, kRowContinue, kRowReport, kRowQuit, kRowLanguage, kRowMenuPause, kRowClock, kRowShip, kRowTrain, kRowTrainDetent, kRowTrainQueue,
     kRowAutoDuet, kRowAutoBlow, kRowFluteSong, kRowLid,
     kRowScreen, kRowFullscreen, kRowPicture, kRowHdText, kRowSubtitles, kRowMinimap, kRowMinimapHints, kRowVehicleHints, kRowMinimapEdit, kRowFps,
-    kRowRenderer, kRowResolution, kRowTextures, kRowFixes, kRowFrameRate, kRowSmoothCuts, kRowWide, kRowCinemaBars, kRowCinemaDof,
+    kRowRenderer, kRowResolution, kRowTextures, kRowFixes, kRowFrameRate, kRowSmoothCuts, kRowWide, kRowCinemaBars, kRowCinemaDof, kRowRtLight, kRowContactShadows, kRowGlow,
     kRowPadMode, kRowPadPlay, kRowStick, kRowPointerSpeed, kRowVirtualStylus, kRowChoiceSelect, kRowStartHold, kRowAimMode, kRowAimSpeed, kRowItemHold,
     kRowPadLayout, kRowPadPage, kRowKeyLayout, kRowKeyPage, kRowBindReset,
     kRowPadBind0, kRowPadBindLast = kRowPadBind0 + kPadSlots - 1, kRowPadReset,
@@ -201,15 +208,17 @@ enum MenuRowId {
     kRowSailSpeed, kRowSeaCam, kRowFreeSailing, kRowFreeCam, kRowRumble, kRowActionPrompt, kRowButtonText, kRowButtonIcons,
     kRowZeldaMove, kRowKeyZelda, kRowTwoScreen, kRowPromptStyle, kRowAdventureMenu,
     kRowVsync, kRowAutosave,
-    kRowMouse, kRowScreenFilter, kRowFilterStrength, kRowMasterVolume, kRowQuickCycle, kRowFishing, kRowGoron, kRowLockOn, kRowAutoHourglass, kRowAutoPuzzles,
+    kRowMouse, kRowScreenFilter, kRowFilterStrength, kRowMasterVolume, kRowMusicVolume, kRowSfxVolume, kRowBeepVolume, kRowMuteBackground, kRowAudioReset, kRowQuickCycle, kRowFishing, kRowGoron, kRowLockOn, kRowAutoHourglass, kRowAutoPuzzles,
     kRowSailingCalls,
     kRowMouseCursor, kRowKeyCursor,
+    kRowWheelCycle,
+    kRowKeyItem0, kRowKeyItemLast = kRowKeyItem0 + kMaxItemKeys - 1,
     kMenuRowCount
 };
 
 // A gamepad binding row's capture number (menu_detail.hpp's capture_of): the DS button, or kCapturePort on for the
 // screen swap and the blow (button_map.hpp's PadSlot; the numbers between are keys of the keyboard page).
-constexpr int kCapturePort = kDsButtons + 4;
+constexpr int kCapturePort = kDsButtons + 4 + kMaxItemKeys;
 constexpr int pad_capture(int slot) { return slot < kDsButtons ? slot : slot - kDsButtons + kCapturePort; }
 
 struct MenuRow {

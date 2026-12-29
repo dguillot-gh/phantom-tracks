@@ -105,6 +105,7 @@ private:
     std::vector<melonDS::Polygon> real_polygons_;
     std::array<melonDS::Polygon*, 2048> real_list_{};
     uint32_t real_count_ = 0, real_bank_ = 0;
+    int real_iris_[2] = {0, 0};  // (FfccIris of the emulated frame, while a replayed scene has its own)
     // And, when an older scene is replayed (it builds in the other bank, where the game is building its next scene),
     // the part of that bank in use.
     std::vector<melonDS::Vertex> build_vertices_;

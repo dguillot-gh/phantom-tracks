@@ -17,7 +17,7 @@ Addresses addresses_for(const std::string& game_code, int revision) {
     // 0 right-handed, 1 left-handed. USA: the only byte of main RAM that was 0 and 1 with the setting in three saves, each loaded
     // both ways. Europe: from the decompilation's tables, not run.
     if (game_code == "AZEE") return {0x02063C00, 0x02064400, true, 0x020EC6F4};
-    if (game_code == "AZEP") return {0x02063C00, 0x02064400, false, 0x020EC754};
+    if (game_code == "AZEP") return {0x02063C00, 0x02064400, true, 0x020EC754};
     return {};
 }
 
@@ -136,7 +136,7 @@ bool control_at(int x, int y, bool lever, bool left, Bottom bottom) {
 
 bool has_cannon(const std::function<uint32_t(uint32_t)>& peek) {
     namespace adv = ph::adventure;
-    // (the item flags' addresses are the USA release's: Europe's are elsewhere)
+    // (a release whose item flags are not known: as if he had it)
     if (!g_release.usa || !peek || peek(adv::kGameModeId) != 2u) return true;
     const uint32_t im = peek(adv::kItemManagerPtr);
     if (im - 0x02000000u >= 0x400000u || (im & 3)) return true;

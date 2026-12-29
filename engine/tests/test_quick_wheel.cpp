@@ -176,6 +176,20 @@ void test_input() {
     CHECK(q.step(r, l, 4).turn == 0);
     r = {}, r.dpad = ntr::KeyLeft;
     CHECK(q.step(r, l, 4).turn == -1);
+    r = {}, r.dpad = ntr::KeyUp;
+    CHECK(q.step(r, l, 4).turn == -1);
+    r = {}, r.held = r.dpad = ntr::KeyDown;
+    CHECK(q.step(r, l, 4).turn == 1);
+    // The D-pad's Right, held, opened the wheel: let go it does nothing, pressed again it turns as the others do.
+    r = {}, r.held = r.dpad = ntr::KeyRight;
+    q.begin(ntr::KeyUp | ntr::KeyDown | ntr::KeyLeft | ntr::KeyRight);
+    in = q.step(r, l, 4);
+    CHECK(in.turn == 0 && !in.hold);
+    r = {}, in = q.step(r, l, 4);
+    CHECK(in.turn == 0 && !in.hold);
+    r.held = r.pressed = r.dpad = ntr::KeyRight;
+    CHECK(q.step(r, l, 4).turn == 1);
+    r = {}, q.step(r, l, 4);
     r = {}, r.pressed = ntr::KeyA;  // (a press shorter than a look at the buttons)
     CHECK(q.step(r, l, 4).accept);
     r = {}, r.back = true;
@@ -189,6 +203,48 @@ void test_input() {
     r.x = r.y = 1;
     in = q.step(r, l, 4);
     CHECK(in.press && in.press_slot == -1);
+}
+
+void test_dpad_hold() {
+    using ntr::DpadHold;
+    constexpr uint32_t L = ntr::KeyLeft, R = ntr::KeyRight, U = ntr::KeyUp, D = ntr::KeyDown;
+    const auto none = [](const DpadHold::Out& o) { return !o.cycle && !o.menu && !o.wheel && !o.map && !o.travel; };
+    DpadHold h;
+    // Tapped: the item changes as it is let go, not before.
+    for (const uint32_t side : {L, R}) {
+        for (int i = 0; i < DpadHold::kFrames - 1; i++) CHECK(none(h.step(side, true)));
+        CHECK(h.pending() && h.side() == side && h.fill() > 0.9f && h.fill() < 1.0f);
+        const auto o = h.step(0, true);
+        CHECK(o.cycle == (side == R ? 1 : -1) && !o.menu && !o.wheel && !h.pending());
+        CHECK(none(h.step(0, true)));
+    }
+    // Held: the menu or the wheel, once, and no item as it is let go.
+    for (const uint32_t side : {L, R}) {
+        for (int i = 0; i < DpadHold::kFrames - 1; i++) CHECK(none(h.step(side, true)));
+        const auto o = h.step(side, true);
+        CHECK(o.menu == (side == L) && o.wheel == (side == R) && !o.cycle && h.fill() == 0.0f);
+        for (int i = 0; i < 40; i++) CHECK(none(h.step(side, true)));
+        CHECK(none(h.step(0, true)));
+    }
+    // Up and Down at once, and once a press.
+    CHECK(h.step(U, true).map && none(h.step(U, true)) && none(h.step(0, true)));
+    CHECK(h.step(D, true).travel && none(h.step(D, true)) && none(h.step(0, true)));
+    // The thumb slips from Left to Up: nothing. Rolled over to Right: that one's tap alone.
+    h.step(L, true);
+    CHECK(none(h.step(L | U, true)) && none(h.step(U, true)) && none(h.step(0, true)));
+    h.step(L, true);
+    CHECK(none(h.step(L | R, true)) && none(h.step(R, true)) && h.step(0, true).cycle == 1);
+    CHECK(none(h.step(L | U, true)) && none(h.step(0, true)));
+    // A conversation begins meanwhile, or it was down before: nothing until it is pressed anew.
+    h.step(L, true);
+    CHECK(none(h.step(L, false)));
+    for (int i = 0; i < 40; i++) CHECK(none(h.step(L, true)));
+    CHECK(none(h.step(0, true)));
+    h.seen(R);
+    for (int i = 0; i < 40; i++) CHECK(none(h.step(R, true)));
+    CHECK(none(h.step(0, true)));
+    h.step(R, true);
+    CHECK(h.step(0, true).cycle == 1);
 }
 
 void test_hold_items_button() {
@@ -205,6 +261,12 @@ void test_hold_items_button() {
     CHECK(h.step(false, true) == Out::None);
     CHECK(h.step(true, false) == Out::None);  // begun elsewhere, then moved onto it: a walk
     CHECK(h.step(true, true) == Out::None);
+    // At once: open as it comes down, and nothing more until it is let go.
+    CHECK(h.step(false, false) == Out::None);
+    CHECK(h.step(true, true, true) == Out::Open);
+    CHECK(h.step(true, true, true) == Out::None);
+    CHECK(h.step(false, true, true) == Out::None);
+    CHECK(h.step(true, false, true) == Out::None);  // (beside the button)
 }
 
 // Every picture and its frame inside the window, none over another, and a press on each is that one's.
@@ -270,6 +332,63 @@ void test_hold_back() {
     CHECK(h.mask() == 0);
 }
 
+void test_wheel_cycle() {
+    ntr::WheelCycle wc;
+    // Off (0) does nothing
+    CHECK(wc.step(-1.0f, false, 0, false, false) == 0);
+    CHECK(wc.step(1.0f, false, 0, false, false) == 0);
+    CHECK(wc.step(-1.0f, true, 0, false, false) == 0);
+    // On (1): notch down (-y) -> next (+1), notch up (+y) -> prev (-1)
+    CHECK(wc.step(-1.0f, false, 1, false, false) == 1);
+    CHECK(wc.step(1.0f, false, 1, false, false) == -1);
+    // Flipped (SDL_MOUSEWHEEL_FLIPPED)
+    CHECK(wc.step(-1.0f, true, 1, false, false) == -1);
+    CHECK(wc.step(1.0f, true, 1, false, false) == 1);
+    // Reversed (2): opposite of On
+    CHECK(wc.step(-1.0f, false, 2, false, false) == -1);
+    CHECK(wc.step(1.0f, false, 2, false, false) == 1);
+    CHECK(wc.step(-1.0f, true, 2, false, false) == 1);
+    CHECK(wc.step(1.0f, true, 2, false, false) == -1);
+    // Fractions (touchpads) add up to whole notches
+    wc.reset();
+    CHECK(wc.step(-0.3f, false, 1, false, false) == 0);
+    CHECK(wc.step(-0.3f, false, 1, false, false) == 0);
+    CHECK(wc.step(-0.4f, false, 1, false, false) == 1);
+    CHECK(wc.step(0.0f, false, 1, false, false) == 0);
+    // No queue after a fast spin: large event returns at most 1 step and drops excess whole notches
+    wc.reset();
+    CHECK(wc.step(-5.0f, false, 1, false, false) == 1);
+    CHECK(wc.step(0.0f, false, 1, false, false) == 0);
+    CHECK(wc.step(-0.5f, false, 1, false, false) == 0);
+    CHECK(wc.step(5.2f, false, 1, false, false) == -1);  // (-0.5 + -5.2 = -5.7 -> -1, rem -0.7)
+    CHECK(wc.step(0.0f, false, 1, false, false) == 0);
+    // Wheel over the minimap: returns 0 and clears partial fraction
+    wc.reset();
+    CHECK(wc.step(-0.6f, false, 1, false, false) == 0);
+    CHECK(wc.step(-1.0f, false, 1, false, true) == 0);
+    CHECK(wc.step(-0.5f, false, 1, false, false) == 0);  // cleared by minimap
+    // Wheel in a menu: returns 0 and clears partial fraction
+    wc.reset();
+    CHECK(wc.step(-0.6f, false, 1, false, false) == 0);
+    CHECK(wc.step(-1.0f, false, 1, true, false) == 0);
+    CHECK(wc.step(-0.5f, false, 1, false, false) == 0);  // cleared by menu
+}
+
+void test_item_key_equip() {
+    const auto slots = sample();  // Bow(5), Boomerang(2, equipped), Bombs(4), Potion(1, is_potion)
+    // Item owned and not in hand -> returns it
+    CHECK(QuickWheel::item_key_equip(slots, 2, 5) == 5);
+    CHECK(QuickWheel::item_key_equip(slots, 2, 4) == 4);
+    // Item already in hand -> -1
+    CHECK(QuickWheel::item_key_equip(slots, 2, 2) == -1);
+    // Item not owned -> -1
+    CHECK(QuickWheel::item_key_equip(slots, 2, 6) == -1);
+    // Potion id -> -1
+    CHECK(QuickWheel::item_key_equip(slots, 2, 1) == -1);
+    // Negative id -> -1
+    CHECK(QuickWheel::item_key_equip(slots, 2, -1) == -1);
+}
+
 }  // namespace
 
 int main() {
@@ -281,8 +400,11 @@ int main() {
     test_mouse_and_finger();
     test_nothing_owned();
     test_quick_cycle();
+    test_wheel_cycle();
+    test_item_key_equip();
     test_input();
     test_hold_items_button();
+    test_dpad_hold();
     test_layout();
     if (g_failures == 0) std::printf("test_quick_wheel: PASS\n");
     return g_failures ? 1 : 0;

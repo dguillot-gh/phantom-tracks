@@ -190,6 +190,16 @@ public:
     virtual void on_state_loaded(bool ok, const std::string& error) {}
 };
 
+// Which of a game's sounds the volume sliders take for what. A song (a sequence file of its own) is Music and what its
+// archives of sound effects hold is Sound effects, but for these. The numbers are those of the game's sound archive.
+struct SoundRules {
+    uint32_t effect_players = 0;         // songs whose entry names one of these players (a bit each) count as effects
+    std::vector<uint16_t> effect_songs;  // and these
+    std::vector<uint16_t> music_songs;   // these are music all the same
+    int beep_archive = -1;               // the low health beep: its archive of effects...
+    std::vector<uint16_t> beeps;         // ...and its numbers in there
+};
+
 struct RuntimeOptions {
     std::vector<uint8_t> save_data;  // initial cartridge save memory (may be empty)
     bool trace_calls = false;
@@ -231,6 +241,8 @@ struct RuntimeOptions {
     int master_volume = 100;
     int music_volume = 100;
     int sfx_volume = 100;
+    int beep_volume = 100;  // the low health beep
+    SoundRules sound_rules;
     // Native subsystems (Track 2, opt-in): "melonds" (default), "compare", or "native".
     // Empty reads NTR_SCHED / NTR_SPI from the environment and defaults to "melonds".
     std::string sched_mode;
@@ -329,11 +341,20 @@ public:
         (void)bars;
         (void)depth_of_field;
     }
+    // Real-time lighting on the 3D picture (before 2D; OpenGL renderer only): shadows from a sun, and light from flames
+    // and magic. Off by default; nothing is done while it is off.
+    virtual void set_lighting(bool on) { (void)on; }
+    virtual void set_lighting_indoors(bool indoors) { (void)indoors; }
+    // Contact shadows (ambient occlusion) and glow (bloom) on the 3D picture (before 2D; OpenGL renderer only):
+    // 0 Off (default), 1 Soft, 2 Strong.
+    virtual void set_contact_shadows(int mode) { (void)mode; }
+    virtual void set_glow(int mode) { (void)mode; }
     // Host-only audio gain sliders (0..100%, thread-safe from main/UI thread; smoothed over ~10 ms in SPU mix).
-    virtual void set_audio_gains(int master_percent, int music_percent = 100, int sfx_percent = 100) {
+    virtual void set_audio_gains(int master_percent, int music_percent, int sfx_percent, int beep_percent) {
         (void)master_percent;
         (void)music_percent;
         (void)sfx_percent;
+        (void)beep_percent;
     }
 };
 

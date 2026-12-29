@@ -23,7 +23,7 @@ static void test_defaults() {
     // The train: the triggers the lever (no button: the D-pad is for menus), the D-pad's Left / Right the switch, the
     // left face button (X on Xbox) the whistle, bottom face (A) / F fire, top face (Y) / R rail map; arrows and Space
     // on the keyboard.
-    CHECK(vehicle_action_count(VehicleSet::Train) == 7);
+    CHECK(vehicle_action_count(VehicleSet::Train) == 11);
     CHECK(vehicle_pad_bits(t, VehicleSet::Train, kPadUp) == 0 && vehicle_pad_bits(t, VehicleSet::Train, kPadDown) == 0);
     CHECK(vehicle_pad_text(t, VehicleSet::Train, 0) == "RT" && vehicle_pad_text(t, VehicleSet::Train, 1) == "LT");
     CHECK(vehicle_pad_text(t, VehicleSet::Train, 2) == "D-Left");
@@ -37,17 +37,18 @@ static void test_defaults() {
     CHECK(vehicle_key_bits(t, VehicleSet::Train, 9) == kVbFire);   // F
     CHECK(vehicle_key_bits(t, VehicleSet::Train, 21) == kVbMap);   // R
     CHECK(vehicle_key_bits(t, VehicleSet::Train, 0) == 0);
-    CHECK(vehicle_binds_string(t, VehicleSet::Train) == "none:82,none:81,left:80,right:79,west:44,south:9,north:21");
+    CHECK(vehicle_binds_string(t, VehicleSet::Train) == "none:82,none:81,left:80,right:79,west:44,south:9,north:21,none:26,none:4,none:22,none:7");
     // The ship: its own, Fire on A (the bottom face button) and F, Jump on the left one and Space, the chart on the
     // top one and R.
     const VehicleBinds b = default_vehicle_binds(VehicleSet::Boat);
-    CHECK(vehicle_action_count(VehicleSet::Boat) == 7);
+    CHECK(vehicle_action_count(VehicleSet::Boat) == 11);
+    CHECK(look_key(t, VehicleSet::Train, 26) && look_key(b, VehicleSet::Boat, 7) && !look_key(t, VehicleSet::Train, 20));
     CHECK(vehicle_key_bits(b, VehicleSet::Boat, 80) == kVbSteerLeft && vehicle_key_bits(b, VehicleSet::Boat, 79) == kVbSteerRight);
     CHECK(vehicle_pad_bits(b, VehicleSet::Boat, kPadSouth) == kVbFire);
     CHECK(vehicle_pad_bits(b, VehicleSet::Boat, kPadEast) == 0);
     CHECK(vehicle_pad_bits(b, VehicleSet::Boat, kPadWest) == kVbJump);
     CHECK(vehicle_pad_bits(b, VehicleSet::Boat, kPadNorth) == kVbMap);
-    CHECK(vehicle_binds_string(b, VehicleSet::Boat) == "none:82,none:81,west:44,south:9,north:21,none:80,none:79");
+    CHECK(vehicle_binds_string(b, VehicleSet::Boat) == "none:82,none:81,west:44,south:9,north:21,none:80,none:79,none:26,none:4,none:22,none:7");
     CHECK(vehicle_action_of_pad(t, VehicleSet::Train, kPadWest) == 4);
     CHECK(vehicle_action_of_pad(t, VehicleSet::Train, kPadSouth) == 5);
     CHECK(vehicle_action_of_pad(t, VehicleSet::Train, kPadNorth) == 6);
@@ -84,9 +85,9 @@ static void test_bind() {
         CHECK(driving_buttons(foot, t, VehicleSet::Train) == foot);
     }
     CHECK(!bind_vehicle_pad(t, VehicleSet::Train, 4, kPadRightTrigger) && !bind_vehicle_pad(t, VehicleSet::Train, 0, kPadLeftTrigger));  // (the lever's)
-    CHECK(!bind_vehicle_pad(t, VehicleSet::Train, 7, kPadSouth));       // (no eighth action)
+    CHECK(!bind_vehicle_pad(t, VehicleSet::Train, 11, kPadSouth));      // (no twelfth action)
     CHECK(!bind_vehicle_key(t, VehicleSet::Train, 0, 0));
-    CHECK(!bind_vehicle_pad(t, VehicleSet::Boat, 7, kPadSouth));        // (the ship has seven)
+    CHECK(!bind_vehicle_pad(t, VehicleSet::Boat, 11, kPadSouth));       // (the ship has eleven)
     // The train's and the ship's are apart.
     const VehicleBinds b = default_vehicle_binds(VehicleSet::Boat);
     CHECK(vehicle_pad_bits(b, VehicleSet::Boat, kPadUp) == 0);
@@ -142,22 +143,22 @@ static void test_settings() {
     VehicleBinds t;
     // Legacy 5-entry train_map where action 0 used north: keeps north on action 0 and clears colliding new default.
     parse_vehicle_binds("north:28, down:81,none:0,rb:79,west:44", VehicleSet::Train, t);
-    CHECK(vehicle_binds_string(t, VehicleSet::Train) == "north:28,down:81,none:0,rb:79,west:44,south:9,none:21");
+    CHECK(vehicle_binds_string(t, VehicleSet::Train) == "north:28,down:81,none:0,rb:79,west:44,south:9,none:21,none:26,none:4,none:22,none:7");
     CHECK(vehicle_pad_bits(t, VehicleSet::Train, kPadLeft) == 0);
     CHECK(vehicle_key_bits(t, VehicleSet::Train, kKeyY) == kVbGearUp);
     CHECK(vehicle_pad_bits(t, VehicleSet::Train, kPadSouth) == kVbFire);
     CHECK(vehicle_key_bits(t, VehicleSet::Train, 21) == kVbMap);
     // A trigger, from a launcher that took it: the action's own button, or none once that is another's; the rest stays.
     parse_vehicle_binds("rt:82,none:81,left:80,right:79,west:44,rt:9,back:21", VehicleSet::Train, t);
-    CHECK(vehicle_binds_string(t, VehicleSet::Train) == "none:82,none:81,left:80,right:79,west:44,south:9,back:21");
+    CHECK(vehicle_binds_string(t, VehicleSet::Train) == "none:82,none:81,left:80,right:79,west:44,south:9,back:21,none:26,none:4,none:22,none:7");
     parse_vehicle_binds("none:82,none:81,left:80,right:79,south:44,lt:9,north:21", VehicleSet::Train, t);
-    CHECK(vehicle_binds_string(t, VehicleSet::Train) == "none:82,none:81,left:80,right:79,south:44,none:9,north:21");
+    CHECK(vehicle_binds_string(t, VehicleSet::Train) == "none:82,none:81,left:80,right:79,south:44,none:9,north:21,none:26,none:4,none:22,none:7");
     // The whistle on A (or on F): it keeps it, and Fire gets the button (the key) the whistle left.
     parse_vehicle_binds("none:82,none:81,left:80,right:79,south:9", VehicleSet::Train, t);
-    CHECK(vehicle_binds_string(t, VehicleSet::Train) == "none:82,none:81,left:80,right:79,south:9,west:44,north:21");
+    CHECK(vehicle_binds_string(t, VehicleSet::Train) == "none:82,none:81,left:80,right:79,south:9,west:44,north:21,none:26,none:4,none:22,none:7");
     // ...none, when that one is taken as well.
     parse_vehicle_binds("none:82,none:81,west:80,right:79,south:44", VehicleSet::Train, t);
-    CHECK(vehicle_binds_string(t, VehicleSet::Train) == "none:82,none:81,west:80,right:79,south:44,none:9,north:21");
+    CHECK(vehicle_binds_string(t, VehicleSet::Train) == "none:82,none:81,west:80,right:79,south:44,none:9,north:21,none:26,none:4,none:22,none:7");
     // Saved again and read back: the same.
     {
         VehicleBinds u;
@@ -167,9 +168,15 @@ static void test_settings() {
     // Legacy 5-entry default train_map upgrades seamlessly with Fire and Route defaults appended.
     parse_vehicle_binds("none:82,none:81,left:80,right:79,west:44", VehicleSet::Train, t);
     CHECK(t == default_vehicle_binds(VehicleSet::Train));
+    // Seven entries, from before the look keys: W, A, S and D look. A player who drives with W and S keeps them; Look up
+    // and down get the arrows those left.
+    parse_vehicle_binds("none:26,none:22,left:80,right:79,west:44,south:9,north:21", VehicleSet::Train, t);
+    CHECK(vehicle_key_bits(t, VehicleSet::Train, 26) == kVbGearUp && vehicle_key_bits(t, VehicleSet::Train, 22) == kVbGearDown);
+    CHECK(vehicle_key_bits(t, VehicleSet::Train, 82) == kVbLookUp && vehicle_key_bits(t, VehicleSet::Train, 81) == kVbLookDown);
+    CHECK(vehicle_key_bits(t, VehicleSet::Train, 4) == kVbLookLeft && vehicle_key_bits(t, VehicleSet::Train, 7) == kVbLookRight);
     // Missing, bad and old (DS button) entries keep the default.
     parse_vehicle_binds("start:40,bogus,x", VehicleSet::Train, t);
-    CHECK(vehicle_binds_string(t, VehicleSet::Train) == "start:40,none:81,left:80,right:79,west:44,south:9,north:21");
+    CHECK(vehicle_binds_string(t, VehicleSet::Train) == "start:40,none:81,left:80,right:79,west:44,south:9,north:21,none:26,none:4,none:22,none:7");
     parse_vehicle_binds("up,down,left,right,x", VehicleSet::Train, t);
     CHECK(t == default_vehicle_binds(VehicleSet::Train));
     // The first defaults (Up and Down the lever), as saved by an older version: the triggers' now. Up alone is the player's.
@@ -216,6 +223,32 @@ static void test_menu_over_vehicle() {
     CHECK(!own.update(false, false, 0));         // (on foot)
 }
 
+static void test_mouse_buttons() {
+    VehicleBinds t = default_vehicle_binds(VehicleSet::Train);
+    // Bind & swap mouse buttons on train
+    CHECK(bind_vehicle_key(t, VehicleSet::Train, 4, kKeyMouseMiddle));
+    CHECK(vehicle_key_bits(t, VehicleSet::Train, kKeyMouseMiddle) == kVbWhistle);
+    CHECK(bind_vehicle_key(t, VehicleSet::Train, 5, kKeyMouseMiddle));  // swaps with whistle
+    CHECK(vehicle_key_bits(t, VehicleSet::Train, kKeyMouseMiddle) == kVbFire);
+    CHECK(t.key[4] == 9);  // old Fire key F
+    // Unknown numbers ignored
+    CHECK(!bind_vehicle_key(t, VehicleSet::Train, 4, 999));
+    CHECK(!bind_vehicle_key(t, VehicleSet::Train, 4, 515));
+    CHECK(!bind_vehicle_key(t, VehicleSet::Train, 4, -1));
+    CHECK(vehicle_key_bits(t, VehicleSet::Train, 999) == 0);
+    // Round-trip through settings string
+    VehicleBinds back;
+    parse_vehicle_binds(vehicle_binds_string(t, VehicleSet::Train), VehicleSet::Train, back);
+    CHECK(back == t);
+    // Boat & salvage accept mouse buttons too
+    VehicleBinds b = default_vehicle_binds(VehicleSet::Boat);
+    CHECK(bind_vehicle_key(b, VehicleSet::Boat, 3, kKeyMouseX1));
+    CHECK(vehicle_key_bits(b, VehicleSet::Boat, kKeyMouseX1) == kVbFire);
+    VehicleBinds sv = default_vehicle_binds(VehicleSet::Salvage);
+    CHECK(bind_vehicle_key(sv, VehicleSet::Salvage, 0, kKeyMouseX2));
+    CHECK(vehicle_key_bits(sv, VehicleSet::Salvage, kKeyMouseX2) == ntr::KeyLeft);
+}
+
 int main() {
     test_menu_over_vehicle();
     test_button_triggers();
@@ -223,6 +256,7 @@ int main() {
     test_bind();
     test_salvage();
     test_settings();
+    test_mouse_buttons();
     if (failures) {
         std::fprintf(stderr, "%d check(s) failed\n", failures);
         return 1;

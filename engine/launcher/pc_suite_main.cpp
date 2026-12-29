@@ -835,7 +835,6 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
     const int slot_idx = std::clamp(std::atoi(get("slot", "1").c_str()) - 1, 0, 11);
     const int screen_filter_idx = std::clamp(std::atoi(get("screen_filter", "0").c_str()), 0, 10);
     const int filter_strength_idx = std::clamp((std::atoi(get("filter_strength", "100").c_str()) + 5) / 10, 0, 10);
-    const int master_volume_idx = std::clamp((std::atoi(get("master_volume", "100").c_str()) + 5) / 10, 0, 10);
     static const std::vector<std::string> kPercentSteps = {"0%",  "10%", "20%", "30%", "40%", "50%",
                                                            "60%", "70%", "80%", "90%", "100%"};
     std::vector<std::string> slots;
@@ -844,13 +843,13 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
     (void)get_shared; (void)update_status;
 
     std::vector<ntr::launcher::Option> opts = {
-        // Display (0)
+        // Display
         {"Screen layout", {"Touch", "Top", "Both", "Single", "Auto"}, layout_idx, {true, true, true, true, true}, Kind::Stepper, int(Category::Display), "", "layout"},
         {"Fullscreen", {"Off", "On"}, is_on(get("fullscreen", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Display), "", "fullscreen"},
         {"FPS counter", {"Off", "On"}, is_on(get("fps", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Display), "", "fps"},
         {"FPS corner", {"Top left", "Top right", "Bottom left", "Bottom right"}, fps_corner, {}, Kind::Stepper, int(Category::Display), "", "fps_corner"},
 
-        // Graphics (1)
+        // Graphics
         {"Renderer", {"Software", "OpenGL"}, ren_idx, {true, true}, Kind::Stepper, int(Category::Graphics), "", "renderer"},
         {"Resolution", {"2x", "4x", "6x", "8x"}, scale_idx, {gpu, gpu, gpu, gpu}, Kind::Stepper, int(Category::Graphics), "Internal 3D resolution", "scale"},
         // (texture filtering: the OpenGL renderer only; with Compute or Software no xBR / HQ choices are shown)
@@ -870,7 +869,7 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
         {"Widescreen", {"4:3", "16:10", "16:9", "21:9"}, wide_idx, {true, gpu, gpu, gpu}, Kind::Stepper, int(Category::Graphics), "", "wide"},
         {"3D frame rate", {"Off", "60", "120", "144", "165", "240"}, fr_idx, {}, Kind::Stepper, int(Category::Graphics), "Interpolate 3D motion", "frame_rate"},
 
-        // Controls (2)
+        // Controls
         {"Input mode", {"Auto", "Controller", "Touch"}, pad_mode, {}, Kind::Stepper, int(Category::Controls), "Auto is right for keyboard, controller and touch. Touch turns off the pointer and item aiming", "pad_mode"},
         {"Button actions", {"Off", "On"}, get("pad_play", "1") != "0" ? 1 : 0, {}, Kind::Toggle, int(Category::Controls), "Sword, roll, and talk on face buttons", "pad_play"},
         {"Analog stick movement", {"Off", "On"}, is_on(get("stick", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Controls), "Move with the left analog stick", "stick"},
@@ -879,9 +878,8 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
         {"Choices with D-pad", {"Off", "On"}, get("choice_select", "1") == "0" ? 0 : 1, {}, Kind::Toggle, int(Category::Controls), "Up / Down picks an answer, A chooses it", "choice_select"},
         {"Mouse cursor", {"Show", "Hide while playing"}, is_on(get("mouse_cursor", "0")) ? 1 : 0, {}, Kind::Stepper, int(Category::Controls), "Hide it for a gyro used as a mouse; it stays where you must point", "mouse_cursor"},
 
-        // Game (4)
+        // Game
         {"Firmware language", {"Auto", "Japanese", "English", "French", "German", "Italian", "Spanish"}, lang_idx, {}, Kind::Stepper, int(Category::Game), "", "language"},
-        {"Master volume", kPercentSteps, master_volume_idx, {}, Kind::Stepper, int(Category::Game), "Overall game audio volume", "master_volume"},
         {"Save state slot", slots, slot_idx, {}, Kind::Stepper, int(Category::Game), "", "slot"},
 
         // Launcher updates live on the Launcher options page, once.
@@ -927,7 +925,19 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
                     {}, Kind::Toggle, int(Category::Game), "Start opens one menu with tabs (USA)", "adventure_menu"});
     opts.push_back({"Free camera", {"Off", "On"}, is_on(get("free_cam", "0")) ? 1 : 0, {}, Kind::Toggle,
                     int(Category::Game), "On foot, the right stick turns the camera (USA)", "free_cam"});
-    // Accessibility (3): the in-game tab's rows and order.
+    // Audio: the in-game tab's rows and order.
+    const auto volume = [&](const char* label, const char* key, const char* what) {
+        opts.push_back({label, kPercentSteps, std::clamp((std::atoi(get(key, "100").c_str()) + 5) / 10, 0, 10), {},
+                        Kind::Slider, int(Category::Audio), what, key});
+    };
+    volume("Master volume", "master_volume", "Overall game audio volume");
+    opts.back().section = "VOLUME";
+    volume("Music volume", "music_volume", "The songs only");
+    volume("Sound effects volume", "sfx_volume", "Effects, voices, menus, short tunes, the Spirit Flute");
+    volume("Low health beep volume", "beep_volume", "The beep while you have few hearts left");
+    opts.push_back({"Mute in the background", {"Off", "On"}, is_on(get("mute_background", "0")) ? 1 : 0, {}, Kind::Toggle,
+                    int(Category::Audio), "No sound while you use another program", "mute_background"});
+    // Accessibility: the in-game tab's rows and order.
     opts.push_back({"Auto Puzzle Solve", {ntr::kPuzzleSolveNames[0], ntr::kPuzzleSolveNames[1], ntr::kPuzzleSolveNames[2]},
                     std::clamp(std::atoi(get("puzzle_solve", std::to_string(ntr::kPuzzleSolveDefault).c_str()).c_str()), 0, 2),
                     {}, Kind::Stepper, int(Category::Accessibility), "A solves touch puzzles; off: you draw with the pointer", "puzzle_solve"});
@@ -989,6 +999,9 @@ std::vector<std::pair<std::string, std::string>> defaults_for_category(int categ
             return {{"renderer", "opengl"}, {"scale", "4"}, {"tex_filter", "0"}, {"smooth", "0"},
                     {"screen_filter", "0"}, {"filter_strength", "100"},
                     {"fixes", "0"}, {"wide", "0"}, {"wide_mode", "1"}, {"frame_rate", "0"}};
+        case Category::Audio:
+            return {{"master_volume", "100"}, {"music_volume", "100"}, {"sfx_volume", "100"}, {"beep_volume", "100"},
+                    {"mute_background", "0"}};
         case Category::Controls:
             return {{"pad_mode", "0"}, {"pad_play", "1"}, {"stick", "0"}, {"pointer_speed", "1"}, {"virtual_stylus", "1"}, {"choice_select", "1"}, {"mouse_cursor", "0"},
                     {"train_controls", "1"}, {"reverse_detent", "1"}, {"queued_switches", "1"}, {"ship_controls", "1"},
@@ -1012,7 +1025,7 @@ std::vector<std::pair<std::string, std::string>> defaults_for_category(int categ
         }
         case Category::Game: {
             std::vector<std::pair<std::string, std::string>> defs = {
-                {"language", "auto"}, {"master_volume", "100"}, {"slot", "1"},
+                {"language", "auto"}, {"slot", "1"},
                 {"join_screens", "0"},  // (a test without a row: this turns it off where it was left on)
                 {"adventure_menu", "1"}, {"free_cam", "0"},
             };
@@ -1076,6 +1089,10 @@ void build_launch_args(std::vector<std::string>& args, const std::map<std::strin
         args.push_back("--volume");
         args.push_back(mv->second);
     }
+    for (const auto& [key, arg] : {std::pair{"music_volume", "--music-volume"}, std::pair{"sfx_volume", "--sfx-volume"},
+                                   std::pair{"beep_volume", "--beep-volume"},
+                                   std::pair{"mute_background", "--mute-background"}})
+        if (auto v = cfg.find(key); v != cfg.end() && !v->second.empty()) args.push_back(arg), args.push_back(v->second);
     it = cfg.find("fixes");
     if (it != cfg.end() && !it->second.empty()) {
         args.push_back("--fixes");
@@ -1250,25 +1267,26 @@ int run_screenshots(ntr::launcher::Window& win, const fs::path& dir) {
         const std::string end = long_name ? "-long.png" : ".png";
         shot(v, 0, ("note-home" + end).c_str());
         shot(v, 4, ("note-game" + end).c_str());
-        shot(v, 1, ("note-files" + end).c_str(), -1, false, 5);
+        shot(v, 1, ("note-files" + end).c_str(), -1, false, int(ntr::launcher::Category::Games));
     }
     { auto v = make(0);
       v.toast = "This is not a ROM of Phantom Hourglass or Spirit Tracks that can be used here: the file's game code and "
                 "checksum do not match any known release. Choose your own unpatched dump of the USA or Europe game.";
-      shot(v, 1, "message-long.png", -1, false, 5); }
+      shot(v, 1, "message-long.png", -1, false, int(ntr::launcher::Category::Games)); }
     shot(make(0), 5, "options-ph.png");
     shot(make(1), 5, "options-st.png");
-    shot(make(0), 1, "settings-display.png", -1, false, 0);
-    shot(make(0), 1, "settings-graphics.png", -1, false, 1);
-    shot(make(0), 1, "settings-controls.png", -1, false, 2);
-    shot(make(0), 1, "settings-accessibility.png", -1, false, 3);
-    shot(make(0), 1, "settings-gameplay.png", -1, false, 4);
-    shot(make(0), 1, "settings-files.png", -1, false, 6);
-    shot(make(0), 1, "settings-advanced.png", -1, false, 7);
+    shot(make(0), 1, "settings-display.png", -1, false, int(ntr::launcher::Category::Display));
+    shot(make(0), 1, "settings-graphics.png", -1, false, int(ntr::launcher::Category::Graphics));
+    shot(make(0), 1, "settings-audio.png", -1, false, int(ntr::launcher::Category::Audio));
+    shot(make(0), 1, "settings-controls.png", -1, false, int(ntr::launcher::Category::Controls));
+    shot(make(0), 1, "settings-accessibility.png", -1, false, int(ntr::launcher::Category::Accessibility));
+    shot(make(0), 1, "settings-gameplay.png", -1, false, int(ntr::launcher::Category::Game));
+    shot(make(0), 1, "settings-files.png", -1, false, int(ntr::launcher::Category::Games));
+    shot(make(0), 1, "settings-advanced.png", -1, false, int(ntr::launcher::Category::Advanced));
     for (const bool open : {false, true}) {  // Linux's Launch options: its row, and its text field
         auto v = make(1);
         v.options.push_back(launch_options_row("obs-gamecapture %command%"));
-        shot(v, 1, open ? "launch-options-edit.png" : "launch-options.png", -1, false, 6, -1,
+        shot(v, 1, open ? "launch-options-edit.png" : "launch-options.png", -1, false, int(ntr::launcher::Category::Games), -1,
              open ? int(v.options.size()) - 1 : -1);
     }
     shot(make(0), 2, "about.png");
@@ -2071,7 +2089,7 @@ int main(int argc, char* argv[]) {
             } else if (key == "slot") {
                 ntr::suite_cfg::write_scoped_key(shared_ini_path, game_inis, settings_scope, "slot",
                                                  std::to_string(std::clamp(chosen + 1, 1, 12)));
-            } else if (key == "filter_strength" || key == "master_volume") {
+            } else if (key == "filter_strength" || key.ends_with("_volume")) {
                 ntr::suite_cfg::write_scoped_key(shared_ini_path, game_inis, settings_scope, key,
                                                  std::to_string(std::clamp(chosen, 0, 10) * 10));
             } else if (!key.empty()) {

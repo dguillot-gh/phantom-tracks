@@ -18,6 +18,7 @@ extern std::atomic<int> show;       // a screen layout asked for (0 touch screen
 extern std::atomic<int> smooth;     // the picture filter asked for (0 sharp pixels, 1 smooth); -1: none
 extern std::atomic<int> screen_filter;    // post-processing ScreenFilter (0 None..10 DsColour); -1: none
 extern std::atomic<int> filter_strength;  // filter strength 0..100%; -1: none
+extern std::atomic<int> mix_volumes;      // music, effects << 8, low health beep << 16, each 0..100%; -1: none
 extern std::atomic<int> master_volume;    // master volume 0..100%; -1: none
 extern std::atomic<bool> fps;       // the FPS counter is shown
 extern std::atomic<int> fps_corner; // where, on the picture: 0 top left, 1 top right, 2 bottom left, 3 bottom right
@@ -39,6 +40,9 @@ extern std::atomic<int> frame_rate;        // 3D frame rate (0 off, 1 60, 2 120,
 extern std::atomic<int> smooth_cuts;       // smooth camera cuts (0 off, 1 on); -1: no change
 extern std::atomic<int> cinema_bars;       // cinema bars (0 off, 1 cutscenes, 2 always); -1: no change
 extern std::atomic<int> cinema_dof;        // depth of field (0 off, 1 cutscenes, 2 always); -1: no change
+extern std::atomic<int> rt_light;          // real-time lighting (0 off, 1 on); -1: no change
+extern std::atomic<int> contact_shadows;   // contact shadows (0 off, 1 soft, 2 strong); -1: no change
+extern std::atomic<int> glow;              // glow / bloom (0 off, 1 soft, 2 strong); -1: no change
 extern std::atomic<int> fixes;             // the 3D fixes asked for (bits: 1 fewer seams, 2 stable textures); -1: no change
 extern std::atomic<int> wide_mode;         // widescreen asked for (0 off, 1 16:9, 2 21:9, 3 16:10); -1: no change
 extern std::atomic<int> hd_text;           // HD vector dialogue text (0 off, 1 on); -1: no change

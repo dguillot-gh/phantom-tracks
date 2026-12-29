@@ -281,6 +281,13 @@ static void test_mouse_owner() {
     CHECK(!m.fires() && m.aims());
     m.update(true, true, false, false);  // off the touch screen
     CHECK(!m.fires() && !m.aims());
+    m.update(false, true, true, true);  // the big map open: the click that closes it, held on, is no shot; the next one is
+    m.update(true, true, true, true);
+    m.update(true, true, true, false);
+    CHECK(!m.fires());
+    m.update(false, true, true, false);
+    m.update(true, true, true, false);
+    CHECK(m.fires());
 }
 
 // The crosshair goes with the mouse over a control and off it, with no stop and no jump; a click there is no shot, Fire is.

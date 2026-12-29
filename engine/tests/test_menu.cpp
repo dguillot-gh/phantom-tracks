@@ -66,6 +66,7 @@ const char* kind_name(RowKind k) {
     switch (k) {
         case RowKind::Toggle: return "toggle";
         case RowKind::Choice: return "choice";
+        case RowKind::Slider: return "slider";
         case RowKind::Action: return "action";
         case RowKind::Buttons: return "buttons";
         case RowKind::Stepper: return "stepper";
@@ -186,7 +187,7 @@ void rows_complete() {
                         if (!keys.count(r.key)) std::fprintf(stderr, "  (key %s)\n", r.key);
                         if (r.focusable()) CHECK(!r.help.empty());
                         if (r.kind == RowKind::Toggle) CHECK(r.chosen == 0 || r.chosen == 1);
-                        if (r.kind == RowKind::Choice) {
+                        if (r.kind == RowKind::Choice || r.kind == RowKind::Slider) {
                             CHECK(r.choices.size() >= 2);
                             CHECK(r.chosen >= -1 && r.chosen < int(r.choices.size()));
                             CHECK(r.enabled.empty() || r.enabled.size() == r.choices.size());
@@ -515,6 +516,15 @@ void carried_rows() {
     }
     CHECK(choose_row(kRowAutosave, 2, s) == MenuResult::Changed && s.autosave == 10 && find(s, kRowAutosave)->chosen == 2);
     CHECK(choose_row(kRowAutosave, 0, s) == MenuResult::Changed && s.autosave == 0);
+    // The volumes: each its own, all under one heading, and one row that puts them back.
+    CHECK(find(s, kRowMasterVolume)->section != "" && find(s, kRowMusicVolume)->chosen == 10);
+    CHECK(choose_row(kRowMusicVolume, 0, s) == MenuResult::Changed && s.music_volume == 0 && s.sfx_volume == 100);
+    CHECK(choose_row(kRowSfxVolume, 5, s) == MenuResult::Changed && s.sfx_volume == 50 && s.beep_volume == 100);
+    CHECK(choose_row(kRowBeepVolume, 2, s) == MenuResult::Changed && s.beep_volume == 20 && s.master_volume == 100);
+    CHECK(choose_row(kRowMuteBackground, 1, s) == MenuResult::Changed && s.mute_background);
+    CHECK(find(s, kRowSfxVolume)->chosen == 5 && find(s, kRowBeepVolume)->chosen == 2);
+    CHECK(choose_row(kRowAudioReset, 0, s) == MenuResult::Changed && s.music_volume == 100 && s.sfx_volume == 100 &&
+          s.beep_volume == 100 && s.master_volume == 100 && !s.mute_background);
 
     // VSync: a PC row, off until it is turned on.
     {
@@ -573,24 +583,19 @@ void carried_rows() {
     CHECK(choose_row(kRowButtonIcons, 0, s) == MenuResult::Changed && !s.button_icons);
     for (int id : {int(kRowFreeCam), int(kRowAdventureMenu), int(kRowActionPrompt)})
         CHECK(find(s, id)->usable() && find(s, id)->chosen == 1);
-    // ...and on the Europe release: normal sailing, no free camera, no action prompt (the USA addresses); the settings
-    // are kept for a USA ROM. The sea camera, rumble and button names work on both.
+    // ...and the same on the Europe release.
     s.europe = true;
-    {
-        const MenuRow* r = find(s, kRowSailSpeed);
-        CHECK(r && r->chosen == 0 && r->enabled[0] && !r->enabled[1] && !r->enabled[2]);
-        for (int id : {int(kRowFreeCam), int(kRowAdventureMenu), int(kRowActionPrompt)}) {
-            const MenuRow* t = find(s, id);
-            CHECK(t && !t->usable() && t->chosen == 0);
-        }
-        for (int id : {int(kRowSeaCam), int(kRowRumble), int(kRowButtonText)}) CHECK(find(s, id)->usable());
-    }
-    CHECK(choose_row(kRowSailSpeed, 1, s) == MenuResult::None && s.sail_speed == 2);
-    CHECK(!find(s, kRowSailingCalls)->usable() && find(s, kRowSailingCalls)->chosen == 1);
-    CHECK(choose_row(kRowFreeCam, 1, s) == MenuResult::None);
-    CHECK(choose_row(kRowAdventureMenu, 1, s) == MenuResult::None);
+    CHECK(find(s, kRowSailSpeed)->chosen == 2 && find(s, kRowFreeSailing)->usable());
+    for (int id : {int(kRowFreeCam), int(kRowAdventureMenu), int(kRowActionPrompt)})
+        CHECK(find(s, id)->usable() && find(s, id)->chosen == 1);
+    for (int id : {int(kRowSeaCam), int(kRowRumble), int(kRowButtonText)}) CHECK(find(s, id)->usable());
+    CHECK(choose_row(kRowSailSpeed, 1, s) == MenuResult::Changed && s.sail_speed == 1);
     CHECK(choose_row(kRowSailSpeed, 0, s) == MenuResult::Changed && s.sail_speed == 0);
     CHECK(choose_row(kRowFreeCam, 0, s) == MenuResult::Changed && !s.free_cam);
+    // (Spirit Tracks' Europe release: neither of the two)
+    s.game = MenuGame::SpiritTracks;
+    for (int id : {int(kRowFreeCam), int(kRowAdventureMenu)}) CHECK(!find(s, id)->usable());
+    s.game = MenuGame::PhantomHourglass;
     s.europe = false;
 
     // Linebeck's sailing calls: off with Free sailing; without it always on, and what was chosen is kept.
@@ -614,6 +619,8 @@ void carried_rows() {
         CHECK(tab_of(kRowFreeCam) == MenuTab::Controls && tab_of(kRowRumble) == MenuTab::Controls);
         CHECK(tab_of(kRowAdventureMenu) == MenuTab::Controls);
         CHECK(tab_of(kRowLid) == MenuTab::Game);
+        for (int id : {kRowMasterVolume, kRowMusicVolume, kRowSfxVolume, kRowBeepVolume, kRowMuteBackground, kRowAudioReset})
+            CHECK(tab_of(id) == MenuTab::Audio);
         {  // (for testing: with the developer rows, below Game speed)
             MenuState d = s;
             d.dev.on = true;
@@ -1065,7 +1072,8 @@ struct MenuLayoutTest {
             const MenuRow& r = g.rows_data[i];
             const float end = b.band.x + kLabelInset * g.u + ui_text_width(kLabelPx * g.u, r.label) +
                               (r.badge.empty() ? 0 : ui_text_width(kBadgePx * g.u, r.badge) + 24 * g.u);
-            const float value = b.left.w > 0 ? b.left.x : b.value.x;
+            const float value = b.track.w > 0 ? b.track.x : b.left.w > 0 ? b.left.x : b.value.x;
+            if (b.track.w > 0) CHECK(b.track.x + b.track.w < b.value.x && inside(b.track, b.band));
             if (b.value.w > 0 && b.lines.empty()) CHECK(end <= value + 1 && inside(b.value, b.band));
             for (const Rect& c : b.chips) CHECK(inside(c, b.band));
             if (int(i) == g.focus) CHECK(b.visible);
@@ -1087,6 +1095,62 @@ struct MenuLayoutTest {
         if (failures != before)
             std::fprintf(stderr, "  (tab %s page %d focus %d, %.0f x %.0f, %s)\n", menu_tab_name(m.current()), int(m.page), m.focus, w, h,
                          m.pad_hints ? "gamepad" : "keyboard");
+    }
+
+    // Every tab's whole name in its tab, at the window shapes people have, in both languages.
+    static void tabs_fit() {
+        using namespace menu_detail;
+        const float sizes[][2] = {{1024, 768}, {1280, 800}, {1280, 720}, {1680, 720}, {960, 720}, {2400, 1080}};
+        for (bool es : {false, true}) {
+            set_ui_spanish(es);
+            for (const auto& wh : sizes)
+                for (bool pad : {true, false}) {
+                    MenuState s;
+                    Menu m;
+                    m.open = true, m.pad_hints = pad;
+                    const Menu::Geometry g = m.geometry(s, wh[0], wh[1]);
+                    CHECK(g.tabs.size() == size_t(kMenuTabs) - 1);
+                    for (size_t i = 0; i < g.tabs.size(); i++) {
+                        const float w = ui_text_width(15 * g.u, menu_tab_name(MenuTab(g.tab_ids[i])));
+                        if (w > g.tabs[i].w - 12 * g.u)
+                            std::fprintf(stderr, "tab %s: %.0f in %.0f at %.0f x %.0f\n", menu_tab_name(MenuTab(g.tab_ids[i])), w, g.tabs[i].w, wh[0], wh[1]), failures++;
+                    }
+                }
+        }
+        set_ui_spanish(false);
+    }
+
+    // The sliders: a click on the bar sets it, the mouse drags it from there wherever it goes, the list stays still and no
+    // other row is chosen, and letting go is told once. A click beside the bar only chooses the row.
+    static void sliders_by_mouse() {
+        const float sizes[][2] = {{1024, 768}, {1280, 800}, {1280, 720}, {1680, 720}, {640, 360}, {800, 1280}};
+        for (const auto& wh : sizes) {
+            const float w = wh[0], h = wh[1];
+            for (int id : {int(kRowMasterVolume), int(kRowMusicVolume), int(kRowSfxVolume), int(kRowBeepVolume)}) {
+                MenuState s = full_state(MenuGame::SpiritTracks);
+                Menu m;
+                m.open = true, m.tab = int(MenuTab::Audio);
+                size_t i = 0;
+                while (m.rows(s)[i].id != id) i++;
+                m.focus = int(i);  // (scrolled into view; then the mouse alone)
+                const auto at = [&] { return m.geometry(s, w, h).boxes[i]; };
+                const auto level = [&] { return m.rows(s)[i].chosen; };
+                const auto b = at();
+                const float y = b.track.y + b.track.h / 2;
+                CHECK(b.track.w > 0 && level() == 10);
+                CHECK(m.click(b.track.x + b.track.w / 2, y, w, h, 1, s) == MenuResult::Changed && level() == 5 && m.slider == id);
+                CHECK(m.drag(b.track.x + b.track.w * 0.52f, w, h, s) == MenuResult::None);  // (not a step yet)
+                CHECK(m.drag(-50, w, h, s) == MenuResult::Changed && level() == 0);
+                m.hover(b.band.x + 5, b.band.y - b.band.h, w, h, 1, s);
+                m.wheel(-1, s);
+                CHECK(m.focus == int(i) && at().band.y == b.band.y);
+                CHECK(m.drag(w * 2, w, h, s) == MenuResult::Changed && level() == 10);
+                CHECK(m.release() && !m.release() && m.drag(0, w, h, s) == MenuResult::None && level() == 10);
+                CHECK(m.click(b.band.x + 60, y, w, h, 1, s) == MenuResult::None && level() == 10 && m.slider < 0 && m.focus == int(i));
+                CHECK(m.key(SDL_SCANCODE_LEFT, s) == MenuResult::Changed && level() == 9);
+                CHECK(m.key(SDL_SCANCODE_RETURN, s) == MenuResult::None && m.popup < 0 && level() == 9);
+            }
+        }
     }
 
     // The mouse on Continue: a click on it asks, and Cancel or a click beside the question loads nothing.
@@ -1334,6 +1398,7 @@ void spanish_ui() {
     CHECK(std::string(menu_tab_name(MenuTab::Game)) == "JUEGO");
     CHECK(std::string(menu_tab_name(MenuTab::Display)) == "PANTALLA");
     CHECK(std::string(menu_tab_name(MenuTab::Graphics)) == "GRÁFICOS");
+    CHECK(std::string(menu_tab_name(MenuTab::Audio)) == "AUDIO");
     CHECK(std::string(menu_tab_name(MenuTab::Controls)) == "CONTROLES");
     CHECK(std::string(menu_tab_name(MenuTab::States)) == "GUARDADOS");
     CHECK(std::string(menu_tab_name(MenuTab::Trophies)) == "TROFEOS");
@@ -1341,7 +1406,7 @@ void spanish_ui() {
     for (MenuGame g : {MenuGame::PhantomHourglass, MenuGame::SpiritTracks}) {
         MenuState s;
         s.game = g;
-        for (MenuTab t : {MenuTab::Game, MenuTab::Display, MenuTab::Graphics, MenuTab::Controls, MenuTab::Info}) {
+        for (MenuTab t : {MenuTab::Game, MenuTab::Display, MenuTab::Graphics, MenuTab::Audio, MenuTab::Controls, MenuTab::Info}) {
             const auto rows = build_rows(s, t, MenuPage::Main, -1);
             CHECK(!rows.empty());
             for (const MenuRow& r : rows) {
@@ -1367,6 +1432,102 @@ void spanish_ui() {
     CHECK(build_rows(s, MenuTab::Game, MenuPage::Main, -1)[0].label == "Resume");
 }
 
+static void rt_light_row() {
+    for (MenuGame g : {MenuGame::PhantomHourglass, MenuGame::SpiritTracks}) {
+        MenuState s;
+        s.game = g;
+        CHECK(!s.rt_light);  // off by default
+        // Disabled on Software and Compute renderers.
+        for (bool comp : {false, true}) {
+            s.gpu = comp;
+            s.compute = comp;
+            const auto rows = build_rows(s, MenuTab::Graphics, MenuPage::Main, -1);
+            const auto it = std::find_if(rows.begin(), rows.end(), [](const MenuRow& r) { return r.id == kRowRtLight; });
+            CHECK(it != rows.end() && !it->usable() && it->chosen == 0);
+            CHECK(choose_row(kRowRtLight, 1, s) == MenuResult::None && !s.rt_light);
+        }
+        // Usable on OpenGL renderer and toggles cleanly.
+        s.gpu = true, s.compute = false;
+        const auto rows = build_rows(s, MenuTab::Graphics, MenuPage::Main, -1);
+        const auto it = std::find_if(rows.begin(), rows.end(), [](const MenuRow& r) { return r.id == kRowRtLight; });
+        CHECK(it != rows.end() && it->usable() && it->chosen == 0);
+        CHECK(choose_row(kRowRtLight, 1, s) == MenuResult::Changed && s.rt_light);
+        CHECK(choose_row(kRowRtLight, 0, s) == MenuResult::Changed && !s.rt_light);
+
+        // Contact shadows and Glow: off by default, disabled on Software/Compute, Off/Soft/Strong on OpenGL.
+        CHECK(s.contact_shadows == 0 && s.glow == 0);
+        for (bool comp : {false, true}) {
+            s.gpu = comp;
+            s.compute = comp;
+            const auto r2 = build_rows(s, MenuTab::Graphics, MenuPage::Main, -1);
+            const auto ao = std::find_if(r2.begin(), r2.end(), [](const MenuRow& r) { return r.id == kRowContactShadows; });
+            const auto gl = std::find_if(r2.begin(), r2.end(), [](const MenuRow& r) { return r.id == kRowGlow; });
+            CHECK(ao != r2.end() && !ao->usable() && ao->chosen == 0 && ao->choices.size() == 3);
+            CHECK(gl != r2.end() && !gl->usable() && gl->chosen == 0 && gl->choices.size() == 3);
+            CHECK(choose_row(kRowContactShadows, 1, s) == MenuResult::None && s.contact_shadows == 0);
+            CHECK(choose_row(kRowGlow, 2, s) == MenuResult::None && s.glow == 0);
+        }
+        s.gpu = true, s.compute = false;
+        const auto r3 = build_rows(s, MenuTab::Graphics, MenuPage::Main, -1);
+        const auto ao = std::find_if(r3.begin(), r3.end(), [](const MenuRow& r) { return r.id == kRowContactShadows; });
+        const auto gl = std::find_if(r3.begin(), r3.end(), [](const MenuRow& r) { return r.id == kRowGlow; });
+        CHECK(ao != r3.end() && ao->usable() && ao->chosen == 0);
+        CHECK(gl != r3.end() && gl->usable() && gl->chosen == 0);
+        CHECK(choose_row(kRowContactShadows, 1, s) == MenuResult::Changed && s.contact_shadows == 1);
+        CHECK(choose_row(kRowContactShadows, 2, s) == MenuResult::Changed && s.contact_shadows == 2);
+        CHECK(choose_row(kRowContactShadows, 0, s) == MenuResult::Changed && s.contact_shadows == 0);
+        CHECK(choose_row(kRowGlow, 1, s) == MenuResult::Changed && s.glow == 1);
+        CHECK(choose_row(kRowGlow, 2, s) == MenuResult::Changed && s.glow == 2);
+        CHECK(choose_row(kRowGlow, 0, s) == MenuResult::Changed && s.glow == 0);
+    }
+}
+
+void item_key_rows() {
+    // PH: 7 item rows, no potions, nothing set at first.
+    {
+        MenuState s;
+        s.game = MenuGame::PhantomHourglass;
+        const auto rows = build_rows(s, MenuTab::Controls, MenuPage::KeyboardKeys, -1);
+        int count = 0;
+        for (const MenuRow& r : rows) {
+            if (r.id >= kRowKeyItem0 && r.id <= kRowKeyItemLast) {
+                count++;
+                CHECK(r.label.find("Potion") == std::string::npos);
+                CHECK(r.value == "None");
+            }
+        }
+        CHECK(count == 7);
+    }
+    // ST USA: 6 item rows, no potions, no Spirit Flute.
+    {
+        MenuState s;
+        s.game = MenuGame::SpiritTracks;
+        s.europe = false;
+        const auto rows = build_rows(s, MenuTab::Controls, MenuPage::KeyboardKeys, -1);
+        int count = 0;
+        for (const MenuRow& r : rows) {
+            if (r.id >= kRowKeyItem0 && r.id <= kRowKeyItemLast) {
+                count++;
+                CHECK(r.label.find("Potion") == std::string::npos);
+                CHECK(r.label.find("Flute") == std::string::npos);
+                CHECK(r.value == "None");
+            }
+        }
+        CHECK(count == 6);
+    }
+    // ST Europe: item rows hidden, just like the quick wheel.
+    {
+        MenuState s;
+        s.game = MenuGame::SpiritTracks;
+        s.europe = true;
+        const auto rows = build_rows(s, MenuTab::Controls, MenuPage::KeyboardKeys, -1);
+        int count = 0;
+        for (const MenuRow& r : rows)
+            if (r.id >= kRowKeyItem0 && r.id <= kRowKeyItemLast) count++;
+        CHECK(count == 0);
+    }
+}
+
 int main(int argc, char** argv) {
     load_font();
     if (argc == 3 && std::strcmp(argv[1], "--write") == 0) {
@@ -1384,11 +1545,15 @@ int main(int argc, char** argv) {
     old_rows_kept();
     choices();
     carried_rows();
+    rt_light_row();
+    item_key_rows();
     input();
     repeat();
     mouse();
     MenuLayoutTest::run();
     MenuLayoutTest::continue_by_mouse();
+    MenuLayoutTest::sliders_by_mouse();
+    MenuLayoutTest::tabs_fit();
     fuzz();
     button_words();
     crisp_letters();
