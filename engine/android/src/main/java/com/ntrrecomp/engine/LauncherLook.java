@@ -1590,6 +1590,7 @@ final class LauncherLook {
                 {"Krutonium", "Linux and Nix builds, and button-controls ROM support."},
                 {"CyrosX", "macOS support and the unified build workflows."},
                 {"Juevan", "Brazilian Portuguese release support, subtitles, and HD text fixes."},
+                {"alvarosanes", "Smooth 3D at a real 120 Hz on Android, picture fixes in both games, and European release improvements."},
                 {"Vizpok", "A lot of PC improvement work, still being ported over."},
         }, null);
         aboutCard(wrap, "Built on earlier work", new String[][]{

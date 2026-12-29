@@ -20,6 +20,8 @@ This is an unofficial fan project. It is not made by, affiliated with or endorse
 - [Krutonium](https://github.com/Krutonium): Linux and Nix builds, and button-controls ROM support.
 - [CyrosX](https://github.com/CyrosX): macOS support and the unified build workflows.
 - [Juevan](https://github.com/Juevan): Brazilian Portuguese release support, subtitles, and HD text fixes.
+- [alvarosanes](https://github.com/alvarosanes): smooth 3D at a real 120 Hz on Android, picture fixes in both games,
+  and the European Phantom Hourglass improvements.
 - [Vizpok](https://github.com/Vizpok): a lot of PC improvement work, still being ported over.
 
 ## Built on earlier work
