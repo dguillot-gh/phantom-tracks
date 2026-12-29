@@ -628,6 +628,40 @@ static void test_boss_fights() {
     CHECK(!one_camera_on(true, true, true, true, false, true, false, true));    // two displays
     CHECK(!one_camera_on(true, true, true, true, false, false, true, true));    // the union's halves
 
+    // Part 2 (two displays, 'Boss fights on two displays'): Separate stays off; One picture joins halves on main
+    // display and natively forces the second display to touch (layer 1) while a two-screen 3D scene is in play.
+    CHECK(!ntr::dual_boss_on(false, true, true, true, true));   // Separate
+    CHECK(ntr::dual_boss_on(true, true, true, true, true));     // One picture, in play, boss/two-screen, GPU, two displays
+    CHECK(!ntr::dual_boss_on(true, false, true, true, true));   // not in play (cutscene/pause/map) or not a qualifying scene
+    CHECK(!ntr::dual_boss_on(true, true, false, true, true));   // not dual 3D
+    CHECK(!ntr::dual_boss_on(true, true, true, false, true));   // software renderer
+    CHECK(!ntr::dual_boss_on(true, true, true, true, false));   // single display
+    // Second display screen selection: both values of second_shows (0 top, 1 touch), in and out of scene.
+    CHECK(ntr::dual_second_layer(1, false) == 1);
+    CHECK(ntr::dual_second_layer(0, false) == 0);
+    CHECK(ntr::dual_second_layer(1, true) == 1);
+    CHECK(ntr::dual_second_layer(0, true) == 1);
+    // Touch mapping on BOTH displays during a dual-boss scene (1920x1080 main Stitched + 1240x1080 second touch).
+    for (const bool stretch : {false, true}) {
+        const int extra = 42;
+        const float total = 256.0f + 2.0f * float(extra);
+        const ntr::SingleViews sv = ntr::compute_single_views(1920, 1080, ntr::SingleScene::Stitched, extra, 2, false, false, false, stretch);
+        const ntr::DualViews dv = ntr::compute_views_dual(1920, 1080, 1240, 1080, ntr::dual_second_layer(0, true), stretch, extra, 2);
+        CHECK(sv.views.top_shown && sv.views.bottom_shown && dv.second_layer == 1);
+        if (stretch) CHECK(dv.second.x == 0 && dv.second.y == 0 && dv.second.w == 1240 && dv.second.h == 1080);
+        auto check_touch = [&](const ntr::Rect& r) {
+            int dx = -1, dy = -1;
+            ntr::to_ds(r, extra, r.x + (float(extra) + 0.5f) / total * r.w, r.y + 0.5f / 192.0f * r.h, dx, dy);
+            CHECK(dx == 0 && dy == 0);
+            ntr::to_ds(r, extra, r.x + (float(extra) + 255.5f) / total * r.w, r.y + 191.5f / 192.0f * r.h, dx, dy);
+            CHECK(dx == 255 && dy == 191);
+            ntr::to_ds(r, extra, r.x + 0.5f * r.w, r.y + 0.5f * r.h, dx, dy);
+            CHECK(dx == 128 && dy == 96);
+        };
+        check_touch(sv.views.bottom);  // main display lower joined half
+        check_touch(dv.second);        // second display touch screen
+    }
+
     // The Gleeok fight: its opening cutscene (two cameras: bad fits) leaves the one camera; play brings it back.
     UnionLatch l;
     int bad = 0;

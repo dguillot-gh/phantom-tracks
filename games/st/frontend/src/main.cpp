@@ -392,6 +392,7 @@ struct Settings {
     Layout layout = Layout::Bottom;
     bool fullscreen = false;
     bool stretch = false;  // fill the whole window instead of keeping the DS's shape
+    bool dual_boss = false;  // two displays: boss fights / two-screen scenes joined on main display
     bool smooth = false;  // linear filtering instead of sharp pixels
     bool fps = false;
     bool gpu = true;       // the GPU (OpenGL) renderer, else the software one
@@ -1028,6 +1029,7 @@ struct Shared {
     std::atomic<bool> single_peek{false};
     std::atomic<float> touch_bend{0.0f};  // how much the screen filter bends the frame shown (GlPresenter::screen_bend)
     std::atomic<bool> single_now{false};  // the frame was laid out as Single (the layout, or a boss fight's one camera)
+    std::atomic<bool> dual_boss_active{false};  // two displays: main display shows joined halves, second display shows touch
     std::atomic<int> auto_mode{int(ntr::AutoView::BigSmall)}, auto_main{1};
     std::atomic<bool> auto_swapped{false};
     ntr::AutoView auto_view() const {
@@ -3506,7 +3508,7 @@ private:
         // renders), whatever the Screen setting but Both: the Single layout's one-camera scene then fills the window.
         // With the union (ntr/seam_union.h: what only the top screen's list has, added): halves that are not one
         // camera fall back to the Screen setting's view until a good fit, play beginning again, or a course change.
-        bool boss_cam = false, want_boss_cam = false;
+        bool boss_cam = false, want_boss_cam = false, dual_boss_now = false;
         {
             const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
             const char* course = st::warp::course_name(st::warp::current_course());
@@ -3534,12 +3536,16 @@ private:
             const bool joined = view.gpu && dual_3d_ && frame.gl_texture && !two_displays && !boss_cam && playing &&
                                 view.layout != Layout::Both && (st::warp::joined_minigame(st::warp::current_course()) ||
                                                                 st::warp::joined_tower(st::warp::current_course()));
+            const bool dual_boss_scene = play && (ntr::single_one_camera_st(course) ||
+                                                  st::warp::joined_minigame(st::warp::current_course()) ||
+                                                  st::warp::joined_tower(st::warp::current_course()));
+            dual_boss_now = ntr::dual_boss_on(view.dual_boss, dual_boss_scene, dual_3d_, view.gpu && frame.gl_texture != 0, two_displays);
             // (Single: as wide as the window for every scene, SceneWidth; the scene is the last frame's)
             const bool single_width = in_single && view.gpu && frame.gl_texture && !two_displays;
-            if (!single_width && !joined) scene_width_.reset();
+            if (!single_width && !joined && !dual_boss_now) scene_width_.reset();
             const int want_cam_extra = boss_cam && !single_width ? ntr::one_camera_wide_extra(w, h)
                                        : boss_cam ? scene_width_.frame(ntr::SingleScene::OneCamera, w, h, view.wide)
-                                       : joined   ? scene_width_.frame(ntr::SingleScene::Stitched, w, h, view.wide)
+                                       : (joined || dual_boss_now) ? scene_width_.frame(ntr::SingleScene::Stitched, w, h, view.wide)
                                        : single_width ? scene_width_.frame(single_scene_, w, h, view.wide)
                                                       : 0;
             const bool want_joined = joined && want_cam_extra > 0;
@@ -3569,11 +3575,22 @@ private:
             }
             one_cam_why_ = boss ? why : 0;
         }
+        const bool split_displays = two_displays && !dual_boss_now;
+        s_.dual_boss_active.store(dual_boss_now);
         if (two_displays) {
+            const int sl_want = ntr::dual_second_layer(ntr::second::layer(), dual_boss_now);
             const ntr::DualViews d = ntr::compute_views_dual(float(w), float(h), float(second_w), float(second_h),
-                                                           ntr::second::layer(), view.stretch, extra,
+                                                           sl_want, view.stretch, extra,
                                                            dual_3d_ ? 2 : frame.wide_layer);
-            v = d.views;
+            if (split_displays) {
+                v = d.views;
+            } else {
+                single_scene_ = ntr::SingleScene::Stitched;
+                s_.single_scene.store(int(single_scene_));
+                single_ = ntr::compute_single_views(float(w), float(h), single_scene_, extra, 2, false, false, false,
+                                                    view.stretch);
+                v = single_.views;
+            }
             const int sl = d.second_layer;
             gl_->begin(second_w, second_h);
             gl_->screen(frame, sl, d.second, view.smooth, extra > 0, layer_held(sl));
@@ -3720,7 +3737,7 @@ private:
                 v = ntr::compute_views(float(w), float(h), shown, view.stretch, extra, dual_3d_ ? 2 : frame.wide_layer);
             }
         }
-        const bool single = (view.layout == Layout::Single || boss_cam || joined_wide_) && !two_displays && !flute_single;
+        const bool single = dual_boss_now || ((view.layout == Layout::Single || boss_cam || joined_wide_) && !two_displays && !flute_single);
         s_.single_now = single;
         {  // (the phone's buttons step aside over the file list, DsPad)
             const ntr::Rect list = single && single_.scene == ntr::SingleScene::FileSelect ? single_.views.bottom : ntr::Rect{};
@@ -3773,7 +3790,7 @@ private:
             if ((single || layer_want_.count() > 0) && frame.gl_texture) layer_req_.send(*rt_, layer_want_);
             else layer_req_.stop(*rt_);
         }
-        halves_joined_ = dual_3d_ && !two_displays && !seam && !far_view && v.top_shown && v.bottom_shown &&
+        halves_joined_ = dual_3d_ && !split_displays && !seam && !far_view && v.top_shown && v.bottom_shown &&
                          (!single || single_.scene == ntr::SingleScene::Stitched) &&
                          ntr::halves_wait_st(st::warp::course_name(st::warp::current_course()));
         gl_->begin(w, h);
@@ -7603,6 +7620,7 @@ int main(int argc, char** argv) {
         }
         if (const int want = ntr::pad::smooth.exchange(-1); want >= 0) settings.smooth = want != 0, changed = true;
         if (const int want = ntr::pad::stretch.exchange(-1); want >= 0) settings.stretch = want != 0, changed = true;
+        if (const int want = ntr::pad::dual_boss.exchange(-1); want >= 0) settings.dual_boss = want != 0, changed = true;
         if (const int want = ntr::pad::screen_filter.exchange(-1);
             want >= 0 && want < ntr::kScreenFilterCount && want != settings.screen_filter)
             settings.screen_filter = want, changed = true;
@@ -7964,13 +7982,19 @@ int main(int argc, char** argv) {
                                   (ntr::pad::flute_single.load() != 0) && settings.layout != Layout::Both &&
                                   wide_layer != 2;
         // (Single: the layout, or a boss fight's one camera in another layout, as the game thread laid the frame out)
-        const bool single_now = shared.single_now.load() && !ntr::second::active();
-        if (ntr::second::active()) {  // (two displays: as the game thread laid them out)
+        const bool dual_active = ntr::second::active();
+        const bool dual_boss_now = dual_active && shared.dual_boss_active.load();
+        const bool single_now = shared.single_now.load() && (!dual_active || dual_boss_now);
+        if (dual_active) {  // (two displays: as the game thread laid them out)
             int sw = 0, sh = 0;
             ntr::second::size(sw, sh);
+            const int sl_want = ntr::dual_second_layer(ntr::second::layer(), dual_boss_now);
             const ntr::DualViews d = ntr::compute_views_dual(float(win_pw), float(win_ph), float(sw), float(sh),
-                                                           ntr::second::layer(), settings.stretch, wide_extra, wide_layer);
-            views = d.views;
+                                                           sl_want, settings.stretch, wide_extra, wide_layer);
+            views = dual_boss_now
+                        ? ntr::compute_single_views(float(win_pw), float(win_ph), ntr::SingleScene::Stitched,
+                                                    wide_extra, wide_layer, false, false, false, settings.stretch).views
+                        : d.views;
             float sx = 0, sy = 0;  // a finger on the second display, when it shows the touch screen (the AYN Thor)
             if (d.second_layer == 1 && !menu_open && ntr::second::finger(sx, sy) && d.second.w > 0 && d.second.contains(sx, sy))
                 on_touch = true, touch_rect = d.second, mx = sx, my = sy;

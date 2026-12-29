@@ -245,6 +245,7 @@ public class NtrGameActivity extends SDLActivity {
         // The display choices kept from last time.
         NativeInput.nativeSetSmooth(prefs.getBoolean("smooth", false));
         NativeInput.nativeSetStretch(prefs.getBoolean("stretch", false));
+        NativeInput.nativeSetDualBoss(DualDisplay.bossOnePicture(prefs));
         NativeInput.nativeSetHdText(prefs.getBoolean("hd_text", false));
         NativeInput.nativeSetSubtitles(prefs.getBoolean("subtitles", false));
         NativeInput.nativeSetMinimap(prefs.getBoolean("show_map", true));
@@ -405,7 +406,10 @@ public class NtrGameActivity extends SDLActivity {
     protected void onResume() {
         super.onResume();
         hideSystemBars();
-        if (prefs != null) NativeInput.nativeSetStretch(prefs.getBoolean("stretch", false));
+        if (prefs != null) {
+            NativeInput.nativeSetStretch(prefs.getBoolean("stretch", false));
+            NativeInput.nativeSetDualBoss(DualDisplay.bossOnePicture(prefs));
+        }
     }
 
     @Override

@@ -82,6 +82,10 @@ extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetStretch)(JNI
     ntr::pad::stretch.store(on != JNI_FALSE ? 1 : 0);
 }
 
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetDualBoss)(JNIEnv*, jclass, jboolean on) {
+    ntr::pad::dual_boss.store(on != JNI_FALSE ? 1 : 0);
+}
+
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetScreenFilter)(JNIEnv*, jclass, jint filter,
                                                                                  jint strength) {
     ntr::pad::screen_filter.store(std::clamp(int(filter), 0, 10));

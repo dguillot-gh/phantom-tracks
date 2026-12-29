@@ -55,6 +55,9 @@ public final class NativeInput {
     /** Picture size: stretch to fill the whole display (on) or fit keeping shape (off). */
     public static native void nativeSetStretch(boolean on);
 
+    /** Two displays: boss fights / two-screen scenes as one picture on main display (on) or separate (off). */
+    public static native void nativeSetDualBoss(boolean on);
+
     /** Render dialogue text with a smooth vector font at screen resolution. */
     public static native void nativeSetHdText(boolean on);
 
