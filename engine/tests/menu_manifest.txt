@@ -3,6 +3,7 @@
 ph GAME main game.resume action Resume
 ph GAME main game.lid action Close the DS
 ph GAME main game.continue action Continue
+ph GAME main game.hidden_levels page Hidden levels
 ph GAME main game.report action Report a bug
 ph GAME main game.quit action Quit the game
 ph GAME main game.language choice Language
@@ -15,6 +16,7 @@ ph GAME main ship.sea_camera choice Sea camera
 ph GAME main goron.direct toggle Gongoron on buttons
 ph GAME main ship.free_sailing toggle Free sailing
 ph GAME main ship.sailing_calls toggle Linebeck's sailing calls
+ph GAME hidden hidden.test_dungeon action Test dungeon
 ph DISPLAY main display.screen choice Screen
 ph DISPLAY main display.two_screen choice Two-screen scenes
 ph DISPLAY main display.fullscreen toggle Fullscreen
@@ -141,6 +143,7 @@ ph INFO main info.dev toggle Developer tab
 st GAME main game.resume action Resume
 st GAME main game.lid action Close the DS
 st GAME main game.continue action Continue
+st GAME main game.hidden_levels page Hidden levels
 st GAME main game.report action Report a bug
 st GAME main game.quit action Quit the game
 st GAME main game.language choice Language
@@ -152,6 +155,10 @@ st GAME main train.detent toggle Stop before reverse
 st GAME main train.queue toggle Choose switch ahead
 st GAME main flute.song stepper Play a song
 st GAME main zelda.move choice Phantom Zelda controls
+st GAME hidden hidden.e3_dungeon action E3 demo: dungeon
+st GAME hidden hidden.e3_boss action E3 demo: boss
+st GAME hidden hidden.e3_train action E3 demo: train ride
+st GAME hidden hidden.e3_tunnel action E3 demo: tunnel
 st DISPLAY main display.screen choice Screen
 st DISPLAY main display.two_screen choice Two-screen scenes
 st DISPLAY main display.fullscreen toggle Fullscreen

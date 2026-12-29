@@ -206,7 +206,7 @@ ntr_button_icons(MENU_ICONS_SRC)
 add_executable(test_menu ${NTR_ENGINE_DIR}/tests/test_menu.cpp ${NTR_ENGINE_DIR}/frontend/src/menu.cpp
                ${NTR_ENGINE_DIR}/frontend/src/menu_model.cpp ${NTR_ENGINE_DIR}/frontend/src/screen_filter.cpp
                ${NTR_ENGINE_DIR}/frontend/src/ui_text.cpp
-               ${NTR_ENGINE_DIR}/frontend/src/dev_menu.cpp ${NTR_ENGINE_DIR}/frontend/src/button_map.cpp ${MENU_ICONS_SRC})
+               ${NTR_ENGINE_DIR}/frontend/src/dev_menu.cpp ${NTR_ENGINE_DIR}/frontend/src/hidden_levels.cpp ${NTR_ENGINE_DIR}/frontend/src/save_sink.cpp ${NTR_ENGINE_DIR}/frontend/src/button_map.cpp ${MENU_ICONS_SRC})
 target_include_directories(test_menu PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include
                            ${NTR_ENGINE_DIR}/third_party/stb)
 target_compile_definitions(test_menu PRIVATE "MENU_MANIFEST=\"${NTR_ENGINE_DIR}/tests/menu_manifest.txt\""
@@ -220,6 +220,11 @@ endif()
 add_executable(test_save_sink ${NTR_ENGINE_DIR}/tests/test_save_sink.cpp ${NTR_ENGINE_DIR}/frontend/src/save_sink.cpp)
 target_include_directories(test_save_sink PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME save_sink COMMAND test_save_sink)
+
+# Hidden levels (frontend/src/hidden_levels.cpp): state machine ordering, SaveSink protection, availability gating.
+add_executable(test_hidden_levels ${NTR_ENGINE_DIR}/tests/test_hidden_levels.cpp ${NTR_ENGINE_DIR}/frontend/src/hidden_levels.cpp ${NTR_ENGINE_DIR}/frontend/src/save_sink.cpp)
+target_include_directories(test_hidden_levels PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME hidden_levels COMMAND test_hidden_levels)
 
 # The dev sandbox's save (frontend/src/dev_save.cpp): unpacking what tools/embed_dev_save.py packs (no SDL needed).
 add_executable(test_dev_save ${NTR_ENGINE_DIR}/tests/test_dev_save.cpp ${NTR_ENGINE_DIR}/frontend/src/dev_save.cpp)

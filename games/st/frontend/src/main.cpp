@@ -79,6 +79,7 @@
 #include "layout.hpp"
 #include "auto_settle.hpp"
 #include "autosave.hpp"
+#include "hidden_levels.hpp"
 #include "cameras.hpp"
 #include "single_layers.hpp"
 #include "focus_ring.hpp"
@@ -210,6 +211,7 @@ constexpr int kWide1610Extra = 26;  // 256 + 2 x 26 = 308 pixels across 192, 16:
 constexpr int kBothWideExtra = 213;  // stacked dual-screen 16:9: 256 + 2 x 213 = 682 pixels across 384 (16:9)
 constexpr int kBothUltraWideExtra = 320;  // stacked dual-screen 21:9: 256 + 2 x 320 = 896 pixels across 384 (21:9)
 constexpr int kBothWide1610Extra = 179;  // stacked dual-screen 16:10: 256 + 2 x 179 = 614 pixels across 384 (16:10)
+constexpr int kHiddenReturnSlot = 95;  // pre-entry state for Hidden levels (hidden_return.state, not a slot)
 constexpr int kDevSlot = 96;  // (save_slot_ while a dev state is taken: dev_states/, not a file slot)
 constexpr int kDebugSlot = 97;  // the developer debug state (debug.state: the menu's Debug save / load)
 constexpr int kTestSlot = 98;  // (load_slot_ while a developer test state loads: not a file slot)
@@ -1076,6 +1078,16 @@ struct Shared {
     // of text shown over the game for a moment ("Saved to slot 3"); a count of changes to the slots' files.
     std::atomic<int> state_save{0}, state_load{0};
     fs::path state_dir;
+    // Hidden levels (hidden_levels.hpp): shared SaveSink lock and state/requests between main and game threads.
+    std::recursive_mutex save_sink_mutex;
+    ntr::SaveSink* save_sink = nullptr;
+    std::atomic<bool> hidden_active{false};
+    std::atomic<bool> hidden_in_scene{false};
+    std::atomic<bool> hidden_on_train{false};
+    uint8_t hidden_avail_mask = 0;
+    std::atomic<int> hidden_enter_req{-1};
+    std::atomic<bool> hidden_leave_req{false};
+    std::atomic<bool> hidden_leave_quit{false};
     // Dev states (developer: dev_states.hpp): the folder, a quick save (1) or the newest one back (2) asked for by the
     // menu or a test script, and how many are kept (for the menu).
     fs::path dev_state_dir;
@@ -1158,7 +1170,8 @@ class Host final : public ntr::Host {
 public:
     Host(Shared& s, SDL_Window* window, SDL_AudioStream* audio, std::vector<ScriptStep> script, uint64_t exit_after,
          bool unpaced)
-        : s_(s), window_(window), audio_(audio), script_(std::move(script)), exit_after_(exit_after), unpaced_(unpaced) {}
+        : s_(s), window_(window), audio_(audio), script_(std::move(script)), exit_after_(exit_after), unpaced_(unpaced),
+          hidden_(s.state_dir, s.save_sink, make_hidden_callbacks()) {}
 
     void attach(ntr::Runtime* rt) { rt_ = rt; }
     void set_clock(int start, int chosen) { clock_live_ = start != ntr::Runtime::kClockLeft, clock_chosen_ = chosen; }
@@ -1501,6 +1514,7 @@ public:
         // (on the train only a message's box counts, as wide as the screen nearly: not the train's own labels - and
         // only the touch screen's box: Zelda's banners on the top screen are warnings he drives under)
         const bool game_over = touch_mode == st::menus::kUiGameOver;
+        if (game_over && hidden_.can_leave()) hidden_.begin_leave(ntr::hidden_levels::LeaveReason::GameOver);
         bool plates = false;                     // (its two plates: the words on each are as wide as a message's)
         bool dialogue = false, talking = false;  // (talking: Link in his talk states, words shown or not)
         bool message_box = false;                // (a message's box on the touch screen, whatever Link's state)
@@ -2265,7 +2279,31 @@ public:
             fs::create_directories(s_.shot_dir, ec);
             shot((s_.shot_dir / ("shot-" + std::to_string(SDL_GetTicks()) + ".png")).string());
         }
+        if (f == 2 && hidden_.has_crash_recovery()) {
+            continue_ = false;
+            std::lock_guard<std::recursive_mutex> lk(s_.save_sink_mutex);
+            hidden_.begin_crash_recovery();
+        }
         if (continue_ && f == 2) continue_ = false, start_load(kResumeSlot);
+        {
+            const int cur_scene = st::warp::current_course();
+            const bool in_scene = cur_scene >= 0;
+            const bool on_train_now = on_train_;
+            s_.hidden_active = hidden_.active();
+            s_.hidden_in_scene = in_scene;
+            s_.hidden_on_train = on_train_now;
+            ntr::pad::hidden_active.store(hidden_.active());
+            ntr::pad::hidden_in_scene.store(in_scene);
+            ntr::pad::hidden_on_train.store(on_train_now);
+            int enter_id = s_.hidden_enter_req.exchange(-1);
+            if (enter_id < 0) enter_id = ntr::pad::hidden_enter_req.exchange(-1);
+            if (enter_id >= 0) hidden_.begin_enter(ntr::hidden_levels::LevelId(enter_id));
+            if (s_.hidden_leave_req.exchange(false) || ntr::pad::hidden_leave_req.exchange(false))
+                hidden_.begin_leave(ntr::hidden_levels::LeaveReason::Menu);
+            if (s_.hidden_leave_quit.exchange(false)) {
+                if (!hidden_.begin_leave(ntr::hidden_levels::LeaveReason::Quit)) s_.resume_done = true;
+            }
+        }
         if (start_slot_ && f == 2) {
             const int slot = start_slot_;
             start_slot_ = 0;
@@ -2880,6 +2918,11 @@ public:
         const int slot = save_slot_;
         save_slot_ = 0;
         if (!slot) return;
+        if (slot == kHiddenReturnSlot) {
+            std::lock_guard<std::recursive_mutex> lk(s_.save_sink_mutex);
+            hidden_.on_return_state_saved(std::move(state), st::hd_text_save());
+            return;
+        }
         if (slot == kResumeSlot) {
             // Quitting goes on, written or not. (The main thread ends the game only after this returns.)
             s_.resume_done = true;
@@ -2918,7 +2961,7 @@ public:
     void on_state_loaded(bool ok, const std::string& error) override {
         const int slot = load_slot_;
         load_slot_ = 0;
-        if (ok) {  // (the state brought its own save memory: the next save the game makes replaces the file)
+        if (ok && slot != kHiddenReturnSlot) {  // (the state brought its own save memory: the next save the game makes replaces the file)
             std::lock_guard<std::mutex> lock(s_.save_mutex);
             s_.save_backup_pending = true;
         }
@@ -2940,6 +2983,11 @@ public:
         if (!ok && why.rfind("made with another ROM", 0) == 0)
             why += ". Migrate in the launcher (Settings, Game files) brings its progress over";
 #endif
+        if (slot == kHiddenReturnSlot) {
+            std::lock_guard<std::recursive_mutex> lk(s_.save_sink_mutex);
+            hidden_.on_return_state_loaded(ok);
+            return;
+        }
         if (slot == kResumeSlot) return s_.say(ok ? "Continued from where you left off" : "Could not continue: " + why);
         if (ntr::is_autosave(slot)) return s_.say(ok ? "Autosave loaded" : "Autosave not loaded: " + why);
         if (slot == kDebugSlot) return s_.say(ok ? "Debug state loaded" : "Debug state not loaded: " + why);
@@ -3187,7 +3235,7 @@ private:
         if (save_next_ && !save_slot_) start_save(std::exchange(save_next_, 0));
         const bool input = s_.held.load() || s_.touching.load() || s_.stick_on.load();
         const bool playing = !s_.paused.load() && !ntr::pad::menu_hold.load() && !ntr::pad::overlay_open.load() &&
-                             !s_.fast_forward.load() && !s_.sandboxed.load() && !save_slot_ && !load_slot_ &&
+                             !s_.fast_forward.load() && !s_.sandboxed.load() && !hidden_.blocks_autosave() && !save_slot_ && !load_slot_ &&
                              !autosave_writing_.load();  // (a slow disk: the next one waits, never the game)
         autosave_every_ = script_autosave_ >= 0 ? script_autosave_ : minutes * 60.0;
         if (autosave_.frame(kFrameSeconds, input, playing, frame.hud_absent < 15, autosave_every_))
@@ -3220,6 +3268,13 @@ private:
 
     // A save state of the frame being shown: its picture now, the state itself when the game gives a moment.
     void start_save(int slot) {
+        if (hidden_.blocks_slot_save() && slot != kHiddenReturnSlot) {
+            if (slot == kResumeSlot) {
+                if (!hidden_.begin_leave(ntr::hidden_levels::LeaveReason::Quit)) s_.resume_done = true;
+                return;
+            }
+            return s_.say("Hidden level: saves and slots are off");
+        }
         if (s_.sandboxed.load() && slot != kDebugSlot && slot != kDevSlot) {  // (a dev state is marked as the sandbox's)
             // The dev sandbox: no resume state and no slot of the player's gets the sandbox's save memory.
             if (slot == kResumeSlot) return (void)(s_.resume_done = true);
@@ -3271,6 +3326,7 @@ private:
     }
 
     void start_load(int slot) {
+        if (hidden_.active() && slot != kHiddenReturnSlot) return s_.say("Leave the hidden level first");
         if (s_.sandboxed.load() && slot != kDebugSlot) return s_.say("Dev sandbox: the slots are off (the debug state works)");
         if (load_slot_) return;
         std::vector<uint8_t> data = read_file(slot_file(s_.state_dir, slot, "state"));
@@ -4161,6 +4217,10 @@ private:
             ms.build = ST_BUILD_LABEL;
 #endif
             ms.rom_name = s_.rom_name;
+            ms.hidden_level_active = s_.hidden_active.load();
+            ms.hidden_in_scene = s_.hidden_in_scene.load();
+            ms.hidden_on_train = s_.hidden_on_train.load();
+            ms.hidden_avail_mask = s_.hidden_avail_mask;
             const int layer = view.layout == Layout::Top ? 0 : 1;  // the screen the player looks at
             menu.draw(*gl_, ms, float(w), float(h), ui, menu_art_, SDL_GetTicks(),
                       [&](int slot, const ntr::Rect& r) { gl_->thumbnail(slot, layer, r); }, &menu_motion_);
@@ -4336,6 +4396,59 @@ private:
     int clock_chosen_ = -1;
     ntr::Frame last_{};  // (a copy: the runtime's goes when on_frame returns)
     bool have_last_ = false;
+    ntr::hidden_levels::Session::Callbacks make_hidden_callbacks() {
+        ntr::hidden_levels::Session::Callbacks cb;
+        cb.flush_real_save = [this] {
+            std::lock_guard<std::recursive_mutex> slk(s_.save_sink_mutex);
+            if (!s_.save_sink || s_.save_sink->sandboxed()) return;
+            std::vector<uint8_t> data;
+            bool backup = false;
+            {
+                std::lock_guard<std::mutex> lock(s_.save_mutex);
+                if (!s_.save_dirty) return;
+                data = s_.save;
+                backup = s_.save_backup_pending;
+            }
+            if (s_.save_sink->write(data, backup)) {
+                std::lock_guard<std::mutex> lock(s_.save_mutex);
+                if (s_.save == data) s_.save_dirty = false;
+                if (backup) s_.save_backup_pending = false;
+            }
+        };
+        cb.request_save_state = [this] {
+            save_slot_ = kHiddenReturnSlot;
+            rt_->set_state_flags(0u);
+            rt_->request_save_state();
+        };
+        cb.request_load_state = [this](const std::vector<uint8_t>& bytes) {
+            load_slot_ = kHiddenReturnSlot;
+            load_hd_text_ = read_file(hidden_.return_hdtext_path());
+            auto_settle_.loaded();
+            rt_->request_load_state(bytes);
+        };
+        cb.discard_dirty_save = [this] {
+            std::lock_guard<std::mutex> lock(s_.save_mutex);
+            s_.save_dirty = false;
+            s_.save_backup_pending = false;
+        };
+        cb.write_file = [](const fs::path& file, const std::vector<uint8_t>& bytes) { return write_file_atomic(file, bytes); };
+        cb.read_file = [](const fs::path& file) { return read_file(file); };
+        cb.remove_file = [](const fs::path& file) {
+            std::error_code ec;
+            fs::remove(file, ec);
+        };
+        cb.go_warp = [](int scene, int room, int spawn) { st::warp::go(scene, room, spawn); };
+        cb.disarm_warp = [] { st::warp::disarm(); };
+        cb.on_sandbox_changed = [this](bool on) {
+            s_.sandboxed = on;
+            s_.hidden_active = on;
+            ntr::pad::hidden_active.store(on);
+        };
+        cb.on_message = [this](const std::string& msg) { s_.say(msg, 4500); };
+        cb.on_quit_ready = [this] { s_.resume_done = true; };
+        return cb;
+    }
+    ntr::hidden_levels::Session hidden_;
     ntr::AutoSave autosave_;
     double autosave_every_ = 0;     // seconds, as last asked
     double script_autosave_ = -1;   // a script's, in seconds (a test runs without the settings file)
@@ -5998,6 +6111,14 @@ int main(int argc, char** argv) {
             return error_box("--warp: " + why), 2;
         dev_pick.warp = to, dev_pick.warp_room = warp_map_arg, dev_pick.warp_entrance = warp_entrance_arg;
     }
+    // Every write of the cartridge's save goes through this: the player's file, or the sandbox's (never both).
+    ntr::SaveSink save_sink(save_path, data_dir / "dev" / "sandbox.sav", read_only_save,
+                            [](const fs::path& file, const std::vector<uint8_t>& bytes) { return write_file_atomic(file, bytes); });
+    shared.save_sink = &save_sink;
+    shared.hidden_avail_mask = ntr::hidden_levels::available_mask(false, !is_europe, [](const char* name) {
+        return st::warp::parse_course(name) >= 0;
+    });
+    ntr::pad::hidden_avail_mask.store(shared.hidden_avail_mask);
     Host host(shared, window, audio, std::move(script), exit_after, unpaced);
     host.set_start_slot(migration.slot);
     // (a benchmark, --exit-after-frames without a script, may start from the resume state: --continue)
@@ -6093,10 +6214,8 @@ int main(int argc, char** argv) {
         for (int i = 0; i < pad_count; i++) open_pad(ids[i]);
         SDL_free(ids);
     }
-    // Every write of the cartridge's save goes through this: the player's file, or the dev sandbox's (never both).
-    ntr::SaveSink save_sink(save_path, data_dir / "dev" / "sandbox.sav", read_only_save,
-                            [](const fs::path& file, const std::vector<uint8_t>& bytes) { return write_file_atomic(file, bytes); });
     auto flush_save = [&] {
+        std::lock_guard<std::recursive_mutex> slk(shared.save_sink_mutex);
         std::vector<uint8_t> data;
         bool backup = false;
         {
@@ -6125,7 +6244,8 @@ int main(int argc, char** argv) {
             return;
         }
         quit_deadline = SDL_GetTicks() + 7000;  // (the runtime gives up after about five seconds)
-        shared.state_save = kResumeSlot;
+        if (shared.hidden_active.load()) shared.hidden_leave_quit = true;
+        else shared.state_save = kResumeSlot;
     };
 #ifndef __ANDROID__
     // (On the phone the start screen has a Continue button.)
@@ -6286,6 +6406,10 @@ int main(int argc, char** argv) {
         ms.build = ST_BUILD_LABEL;
 #endif
         ms.rom_name = shared.rom_name;
+        ms.hidden_level_active = shared.hidden_active.load();
+        ms.hidden_in_scene = shared.hidden_in_scene.load();
+        ms.hidden_on_train = shared.hidden_on_train.load();
+        ms.hidden_avail_mask = shared.hidden_avail_mask;
         {  // (for the game thread, which draws the menu; off too, so it drops the DEV tab)
             std::lock_guard<std::mutex> lock(shared.dev_menu_mutex);
             if (dev) shared.dev_menu = ms;
@@ -6410,6 +6534,16 @@ int main(int argc, char** argv) {
         if (r == ntr::MenuResult::Continue) {
             shared.state_load = kResumeSlot;
             menu.open = false;
+        }
+        if (r == ntr::MenuResult::HiddenLevelEnter && ms.hidden_level_pick >= 0) {
+            shared.hidden_enter_req = ms.hidden_level_pick;
+            menu.open = false;
+            menu.reset();
+        }
+        if (r == ntr::MenuResult::HiddenLevelLeave) {
+            shared.hidden_leave_req = true;
+            menu.open = false;
+            menu.reset();
         }
         // Developer (dev_menu.hpp): the choices kept, then what a row asked for.
         const ntr::dev::Action act = r == ntr::MenuResult::Dev && dev ? ms.dev.action : ntr::dev::Action::None;
@@ -7681,6 +7815,7 @@ int main(int argc, char** argv) {
             }
         }
         if (shared.restart.load() == 2) {
+            std::lock_guard<std::recursive_mutex> slk(shared.save_sink_mutex);
             const bool on = shared.sandbox_req.exchange(0) == 1;
             flush_save();  // (the stopped game's last save, to the file it belongs to)
             std::vector<uint8_t> image;
@@ -7839,6 +7974,7 @@ int main(int argc, char** argv) {
         if (ntr::pad::resume_request.exchange(false)) {  // (the phone's Quit, before it ends the app)
             shared.resume_done = false;
             if (testing || migration.slot || shared.started.load() != 1) shared.resume_done = true;
+            else if (shared.hidden_active.load()) shared.hidden_leave_quit = true;
             else shared.state_save = kResumeSlot;
         }
         ntr::pad::resume_done = shared.resume_done.load();

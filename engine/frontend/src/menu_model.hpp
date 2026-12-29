@@ -138,6 +138,12 @@ struct MenuState {
     std::string build;         // the build's label ("v0.4.2 (abc1234)"; "" unknown)
     std::string rom_name;      // the ROM in use ("USA (AZEE)")
     int latest_slot = 0;       // States: the slot saved last, by its file (1-12, 0: none; slot_time has no year)
+    // Hidden levels (hidden_levels.hpp; appended at the end because earlier fields are filled by position).
+    bool hidden_level_active = false;  // currently inside (or armed for) a hidden level
+    bool hidden_in_scene = false;      // Link is in a gameplay scene (not title / file select)
+    bool hidden_on_train = false;      // Spirit Tracks: currently driving the train
+    uint8_t hidden_avail_mask = 0;     // bitmask of hidden_levels::LevelId available on this ROM
+    int hidden_level_pick = -1;        // level index chosen when MenuResult::HiddenLevelEnter is returned
 };
 
 // The pictures the menu can show from the player's own ROM (rom_art.hpp), as the presenter's UI images (slot = the
@@ -164,7 +170,8 @@ struct MenuArt {
 
 enum class MenuResult { None, Changed, Quit, SaveState, LoadState, Continue, ResetAchievements, ReportBug, Dev,
                         MinimapEdit, FluteSong, Close, TrophyKey, TrophyIcons,  // (MinimapEdit: the menu closes into the minimap's edit mode)
-                        PulseLid };  // (PulseLid: the menu closes and the DS's lid is shut for a moment)
+                        PulseLid,    // (PulseLid: the menu closes and the DS's lid is shut for a moment)
+                        HiddenLevelEnter, HiddenLevelLeave };  // (Hidden levels: enter chosen level or leave back to saved game)
 
 // The tabs, in the order shown (L / R). Dev only with the developer flag.
 enum class MenuTab { Game, Display, Graphics, Audio, Controls, Accessibility, States, Trophies, Dev, Info, Count };
@@ -174,7 +181,7 @@ const char* menu_tab_intro(MenuTab t);  // the tab's one line (the help pane's f
 bool menu_tab_shown(MenuTab t, const MenuState& s);
 
 // A tab's own pages: the Controls tab's two binding lists open from rows on it.
-enum class MenuPage { Main, PadButtons, KeyboardKeys };
+enum class MenuPage { Main, PadButtons, KeyboardKeys, HiddenLevels };
 
 // The kinds of row.
 enum class RowKind {
@@ -213,6 +220,7 @@ enum MenuRowId {
     kRowMouseCursor, kRowKeyCursor,
     kRowWheelCycle,
     kRowKeyItem0, kRowKeyItemLast = kRowKeyItem0 + kMaxItemKeys - 1,
+    kRowHiddenLevels, kRowHidden0, kRowHiddenLast = kRowHidden0 + 4,
     kMenuRowCount
 };
 

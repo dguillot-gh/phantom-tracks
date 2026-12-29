@@ -78,7 +78,7 @@ const char* kind_name(RowKind k) {
 }
 
 const char* page_name(MenuPage p) {
-    return p == MenuPage::PadButtons ? "pad" : p == MenuPage::KeyboardKeys ? "keys" : "main";
+    return p == MenuPage::PadButtons ? "pad" : p == MenuPage::KeyboardKeys ? "keys" : p == MenuPage::HiddenLevels ? "hidden" : "main";
 }
 
 // A state with everything a row can depend on present: a developer, a Europe ROM, states, trophies, lists.
@@ -117,7 +117,12 @@ MenuState full_state(MenuGame game) {
     return s;
 }
 
-const MenuPage kPages[] = {MenuPage::Main, MenuPage::PadButtons, MenuPage::KeyboardKeys};
+const MenuPage kPages[] = {MenuPage::Main, MenuPage::PadButtons, MenuPage::KeyboardKeys, MenuPage::HiddenLevels};
+bool page_in_tab(MenuTab t, MenuPage p) {
+    if (p == MenuPage::Main) return true;
+    if (p == MenuPage::HiddenLevels) return t == MenuTab::Game;
+    return t == MenuTab::Controls;
+}
 
 // The manifest's lines for one game: "<game> <tab> <page> <key> <kind> <label>".
 std::vector<std::string> manifest_lines(MenuGame game) {
@@ -126,7 +131,7 @@ std::vector<std::string> manifest_lines(MenuGame game) {
     const char* g = game == MenuGame::SpiritTracks ? "st" : "ph";
     for (int t = 0; t < kMenuTabs; t++) {
         for (MenuPage p : kPages) {
-            if (p != MenuPage::Main && MenuTab(t) != MenuTab::Controls) continue;
+            if (!page_in_tab(MenuTab(t), p)) continue;
             for (const MenuRow& r : build_rows(s, MenuTab(t), p)) {
                 std::string label = r.label;
                 if (r.kind == RowKind::Info) label = r.label;  // (an Info row's read-out changes; its label does not)
@@ -176,7 +181,7 @@ void rows_complete() {
                     continue;
                 }
                 for (MenuPage p : kPages) {
-                    if (p != MenuPage::Main && MenuTab(t) != MenuTab::Controls) continue;
+                    if (!page_in_tab(MenuTab(t), p)) continue;
                     const std::vector<MenuRow> rows = build_rows(s, MenuTab(t), p);
                     if (MenuTab(t) != MenuTab::States && MenuTab(t) != MenuTab::Trophies) CHECK(!rows.empty());
                     if (!rows.empty()) CHECK(!rows[0].section.empty());  // (the first row starts a section)
