@@ -216,3 +216,7 @@ add_test(NAME mouse_cursor COMMAND test_mouse_cursor)
 add_executable(test_perf_hint ${NTR_ENGINE_DIR}/tests/test_perf_hint.cpp)
 target_include_directories(test_perf_hint PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME perf_hint COMMAND test_perf_hint)
+
+add_executable(test_perf_holds ${NTR_ENGINE_DIR}/tests/test_perf_holds.cpp ${NTR_ENGINE_DIR}/frontend/src/perf_log.cpp)
+target_include_directories(test_perf_holds PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME perf_holds COMMAND test_perf_holds)

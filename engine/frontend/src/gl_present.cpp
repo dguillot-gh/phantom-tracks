@@ -12,13 +12,154 @@
 #include "hd_layout.hpp"
 #include "screen_filter_glsl.hpp"
 #include "stb_truetype.h"
+#include "perf_log.hpp"
 #include "ui_text.hpp"
 #if defined(__ANDROID__) || defined(NTR_GLES_TEST)
 #include "gles_compat.hpp"
 #endif
+#ifdef __ANDROID__
+#include <EGL/egl.h>
+#include <EGL/eglext.h>
+#include <deque>
+#endif
 
 namespace ntr {
 namespace {
+
+#ifdef __ANDROID__
+// Android: real display presentation timestamps via EGL_ANDROID_get_frame_timestamps (looked up at run time so the app
+// starts on Android 8+ and emits nothing if the device or surface does not support it). Only active while Performance
+// log is enabled, and only touched on the game thread where the EGL context is current.
+#ifndef EGL_TIMESTAMPS_ANDROID
+#define EGL_TIMESTAMPS_ANDROID 0x3430
+#endif
+#ifndef EGL_COMPOSITE_INTERVAL_ANDROID
+#define EGL_COMPOSITE_INTERVAL_ANDROID 0x3432
+#endif
+#ifndef EGL_DISPLAY_PRESENT_TIME_ANDROID
+#define EGL_DISPLAY_PRESENT_TIME_ANDROID 0x343A
+#endif
+#ifndef EGL_TIMESTAMP_PENDING_ANDROID
+#define EGL_TIMESTAMP_PENDING_ANDROID (static_cast<int64_t>(-2))
+#endif
+#ifndef EGL_TIMESTAMP_INVALID_ANDROID
+#define EGL_TIMESTAMP_INVALID_ANDROID (static_cast<int64_t>(-1))
+#endif
+
+struct EglFrameTimings {
+    using GetNextFrameIdFn = EGLBoolean(EGLAPIENTRY*)(EGLDisplay, EGLSurface, uint64_t*);
+    using GetCompositorTimingFn = EGLBoolean(EGLAPIENTRY*)(EGLDisplay, EGLSurface, EGLint, const EGLint*, int64_t*);
+    using GetFrameTimestampsFn = EGLBoolean(EGLAPIENTRY*)(EGLDisplay, EGLSurface, uint64_t, EGLint, const EGLint*, int64_t*);
+
+    static constexpr size_t kMaxPending = 16;
+
+    EGLDisplay display = EGL_NO_DISPLAY;
+    EGLSurface surface = EGL_NO_SURFACE;
+    bool resolved = false;
+    bool supported = false;
+    bool surface_ok = false;
+    GetNextFrameIdFn get_next_frame_id = nullptr;
+    GetCompositorTimingFn get_compositor_timing = nullptr;
+    GetFrameTimestampsFn get_frame_timestamps = nullptr;
+    std::deque<uint64_t> pending;
+
+    static bool has_extension(const char* exts, const char* target) {
+        if (!exts || !target) return false;
+        const size_t len = std::strlen(target);
+        for (const char* p = exts; *p;) {
+            while (*p == ' ') ++p;
+            const char* start = p;
+            while (*p && *p != ' ') ++p;
+            if (size_t(p - start) == len && std::memcmp(start, target, len) == 0) return true;
+        }
+        return false;
+    }
+
+    bool ensure_ready(EGLDisplay dpy, EGLSurface surf) {
+        if (dpy == EGL_NO_DISPLAY || surf == EGL_NO_SURFACE) return false;
+        if (dpy != display) {
+            display = dpy;
+            surface = EGL_NO_SURFACE;
+            resolved = false;
+            supported = false;
+            surface_ok = false;
+            pending.clear();
+            ntr::perf::present_gap();
+        }
+        if (!resolved) {
+            resolved = true;
+            const char* exts = eglQueryString(dpy, EGL_EXTENSIONS);
+            if (has_extension(exts, "EGL_ANDROID_get_frame_timestamps")) {
+                get_next_frame_id = reinterpret_cast<GetNextFrameIdFn>(eglGetProcAddress("eglGetNextFrameIdANDROID"));
+                get_compositor_timing =
+                    reinterpret_cast<GetCompositorTimingFn>(eglGetProcAddress("eglGetCompositorTimingANDROID"));
+                get_frame_timestamps =
+                    reinterpret_cast<GetFrameTimestampsFn>(eglGetProcAddress("eglGetFrameTimestampsANDROID"));
+                supported = get_next_frame_id && get_compositor_timing && get_frame_timestamps;
+            }
+        }
+        if (!supported) return false;
+        if (surf != surface) {
+            surface = surf;
+            pending.clear();
+            ntr::perf::present_gap();
+            surface_ok = eglSurfaceAttrib(dpy, surf, EGL_TIMESTAMPS_ANDROID, EGL_TRUE) == EGL_TRUE;
+        }
+        return surface_ok;
+    }
+
+    bool before_swap(uint64_t& out_frame_id) {
+        if (!ntr::perf::enabled()) {
+            if (!pending.empty()) reset();
+            return false;
+        }
+        const EGLDisplay dpy = eglGetCurrentDisplay();
+        const EGLSurface surf = eglGetCurrentSurface(EGL_DRAW);
+        if (!ensure_ready(dpy, surf)) return false;
+        return get_next_frame_id(dpy, surf, &out_frame_id) == EGL_TRUE;
+    }
+
+    void after_swap(uint64_t frame_id) {
+        if (!ntr::perf::enabled() || !supported || !surface_ok) return;
+        const EGLDisplay dpy = eglGetCurrentDisplay();
+        const EGLSurface surf = eglGetCurrentSurface(EGL_DRAW);
+        if (dpy != display || surf != surface) return;
+
+        if (pending.size() >= kMaxPending) {
+            pending.pop_front();
+            ntr::perf::present_gap();
+        }
+        pending.push_back(frame_id);
+
+        const EGLint interval_name = EGL_COMPOSITE_INTERVAL_ANDROID;
+        int64_t refresh_ns = 0;
+        if (get_compositor_timing(dpy, surf, 1, &interval_name, &refresh_ns) != EGL_TRUE || refresh_ns <= 0) return;
+
+        const EGLint ts_name = EGL_DISPLAY_PRESENT_TIME_ANDROID;
+        while (!pending.empty()) {
+            int64_t present_ns = EGL_TIMESTAMP_INVALID_ANDROID;
+            const EGLBoolean ok = get_frame_timestamps(dpy, surf, pending.front(), 1, &ts_name, &present_ns);
+            if (ok == EGL_TRUE && present_ns == EGL_TIMESTAMP_PENDING_ANDROID) break;
+            pending.pop_front();
+            if (ok == EGL_TRUE && present_ns > 0)
+                ntr::perf::present_time(present_ns, refresh_ns);
+            else
+                ntr::perf::present_gap();
+        }
+    }
+
+    void reset() {
+        pending.clear();
+        surface = EGL_NO_SURFACE;
+        surface_ok = false;
+        ntr::perf::present_gap();
+    }
+};
+
+EglFrameTimings g_egl_timings;
+
+#endif
+
 
 // The shaders' first lines: desktop GLSL 3.30, or GLSL ES 3.00 on the phone.
 #ifdef __ANDROID__
@@ -333,6 +474,9 @@ bool GlPresenter::init(SDL_Window* window, std::string& error) {
 }
 
 void GlPresenter::shutdown() {
+#ifdef __ANDROID__
+    g_egl_timings.reset();
+#endif
     if (!context_) return;
     glDeleteFramebuffers(1, &read_fbo_);
     if (held_fbo_) glDeleteFramebuffers(1, &held_fbo_);
@@ -1789,6 +1933,7 @@ void GlPresenter::set_vsync(bool on) {
     else std::fprintf(stderr, "video: vsync %s failed: %s\n", on ? "on" : "off", SDL_GetError());
 }
 
+
 void GlPresenter::end() {
 #if defined(NTR_GL_DIAGNOSTICS)
     // OpenGL error polling can force driver work on some phones; enable only for diagnosis.
@@ -1797,9 +1942,16 @@ void GlPresenter::end() {
 #endif
     glBindVertexArray(0);
     glUseProgram(0);
+#ifdef __ANDROID__
+    uint64_t egl_frame_id = 0;
+    const bool track_holds = g_egl_timings.before_swap(egl_frame_id);
+#endif
     const uint64_t swap_start = SDL_GetTicksNS();
     const bool swapped = SDL_GL_SwapWindow(window_);
     swap_ms_ = double(SDL_GetTicksNS() - swap_start) / 1e6;
+#ifdef __ANDROID__
+    if (swapped && track_holds) g_egl_timings.after_swap(egl_frame_id);
+#endif
     if (!swapped) {
         if (errors_logged_ < 40) {
             std::fprintf(stderr, "video: SDL_GL_SwapWindow failed: %s\n", SDL_GetError());
@@ -1922,7 +2074,12 @@ void set_gl_attributes() {
 #endif
 }
 
-void GlPresenter::release() { SDL_GL_MakeCurrent(window_, nullptr); }
+void GlPresenter::release() {
+#ifdef __ANDROID__
+    g_egl_timings.reset();
+#endif
+    SDL_GL_MakeCurrent(window_, nullptr);
+}
 
 bool GlPresenter::acquire() {
     if (!SDL_GL_MakeCurrent(window_, context_)) return false;
