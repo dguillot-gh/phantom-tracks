@@ -180,4 +180,16 @@ extern std::atomic<bool> warp_cancel_req;
 extern std::atomic<bool> warp_now_req;        // set with warp_arm_*_req: go there at once (the phone's "Go now")
 extern std::atomic<bool> warp_now_supported;  // the game can (ntr::dev::Adapter::can_warp_now; set by the game)
 
+// Standalone Randomizer bridge (Android JNI -> PH / ST frontend; OFF by default).
+extern std::atomic<int> rando_enabled;         // -1: no change, 0: off, 1: on
+extern std::atomic<int> rando_preset;          // -1: no change, 0: Standard, 1: Keysanity, 2: Quick Run
+extern std::atomic<int> rando_keysanity;       // -1: no change, 0: off, 1: on
+extern std::atomic<int> rando_fast_intro;      // -1: no change, 0: off, 1: on
+extern std::atomic<int> rando_anti_softlock;   // -1: no change, 0: off, 1: on
+extern std::atomic<bool> rando_seed_new;
+extern std::atomic<bool> rando_export_spoiler_req;
+extern std::mutex rando_mutex;
+extern std::string rando_seed_text;
+extern std::string rando_hash_text;
+
 }  // namespace ntr::pad

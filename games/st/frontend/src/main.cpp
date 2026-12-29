@@ -94,6 +94,7 @@
 #include "renderer_choice.hpp"
 #include "pad_icons.hpp"
 #include "pad_input.hpp"
+#include "rando_session_host.hpp"
 #include "pad_triggers.hpp"
 #include "input_mode.hpp"
 #include "stylus.hpp"
@@ -428,6 +429,7 @@ struct Settings {
     bool auto_duet = false;  // the Spirit Flute plays the player's part of a Lokomo duet (st_hooks.hpp)
     bool auto_blow = true;   // holding the flute's pipes blows by itself (st_hooks.hpp): no microphone needed
     int zelda_move = 0;      // Phantom Zelda (st_zelda.hpp): 0 Drawn path (the DS's), 1 Free move, 2 Direct (phantom_control.hpp)
+    ntr::RandoHostSettings rando; // Standalone offline randomizer (OFF by default)
     ntr::ButtonMap buttons = ntr::default_button_map();  // the pad editor's map (button_map.hpp)
     // The train's own buttons and keys (vehicle_binds.hpp; the launcher's Controller Mapping, Train): while it runs they
     // are the train's, not the DS buttons the On foot map makes them.
@@ -555,6 +557,12 @@ Settings load_settings(const fs::path& p) {
         else if (k == "auto_duet") s.auto_duet = v == "1";
         else if (k == "auto_blow") s.auto_blow = v == "1";
         else if (k == "zelda_move") s.zelda_move = std::clamp(std::atoi(v.c_str()), 0, 2);
+        else if (k == "rando_enabled") s.rando.enabled = v == "1";
+        else if (k == "rando_seed") s.rando.seed = v;
+        else if (k == "rando_preset") s.rando.preset = std::clamp(std::atoi(v.c_str()), 0, 2);
+        else if (k == "rando_keysanity") s.rando.keysanity = v == "1";
+        else if (k == "rando_fast_intro") s.rando.fast_intro = v == "1";
+        else if (k == "rando_anti_softlock") s.rando.anti_softlock = v != "0";
         else if (k == "reverse_detent") s.train = (s.train & ~2) | (v == "1" ? 2 : 0);
         else if (k == "queued_switches") s.train = (s.train & ~4) | (v == "1" ? 4 : 0);
         else if (k == "pad_mode") s.pad_mode = std::clamp(std::atoi(v.c_str()), 0, 2);
@@ -673,6 +681,12 @@ bool save_settings(const fs::path& p, const Settings& s) {
     f << "auto_duet=" << (s.auto_duet ? 1 : 0) << "\n";
     f << "auto_blow=" << (s.auto_blow ? 1 : 0) << "\n";
     f << "zelda_move=" << s.zelda_move << "\n";
+    f << "rando_enabled=" << (s.rando.enabled ? 1 : 0) << "\n";
+    f << "rando_seed=" << s.rando.seed << "\n";
+    f << "rando_preset=" << s.rando.preset << "\n";
+    f << "rando_keysanity=" << (s.rando.keysanity ? 1 : 0) << "\n";
+    f << "rando_fast_intro=" << (s.rando.fast_intro ? 1 : 0) << "\n";
+    f << "rando_anti_softlock=" << (s.rando.anti_softlock ? 1 : 0) << "\n";
     f << "reverse_detent=" << ((s.train >> 1) & 1) << "\n";
     f << "queued_switches=" << ((s.train >> 2) & 1) << "\n";
     f << "pad_mode=" << s.pad_mode << "\n";
@@ -6340,6 +6354,7 @@ int main(int argc, char** argv) {
         ms.auto_duet = settings.auto_duet;
         ms.auto_blow = settings.auto_blow;
         ms.zelda_move = settings.zelda_move;
+        ntr::RandoSessionHost::sync_to_menu(settings.rando, ntr::pad::rando_hash_text, ms);
         ms.zelda_ok = zelda_ok;
         ms.flute_song = flute_song_pick;
         ms.pad_mode = settings.pad_mode;
@@ -6403,7 +6418,7 @@ int main(int argc, char** argv) {
         }
         return ms;
     };
-    auto menu_done = [&](const ntr::MenuState& ms, ntr::MenuResult r) {
+    auto menu_done = [&](ntr::MenuState& ms, ntr::MenuResult r) {
         const bool video = ms.gpu != settings.gpu || ms.compute != settings.compute || ms.scale != settings.scale ||
                            ms.wide != settings.wide || (ms.wide && ms.wide_mode != settings.wide_mode) ||
                            ((ms.layout == Layout::Both) != (settings.layout == Layout::Both) && (settings.wide || ms.wide)) ||
@@ -6489,6 +6504,29 @@ int main(int argc, char** argv) {
         settings.button_icons = ms.button_icons;
         settings.action_prompt = ms.action_prompt;
         settings.prompt_style = ms.prompt_style;
+        ntr::RandoSessionHost::sync_from_menu(ms, settings.rando);
+        if (r == ntr::MenuResult::RandoGenerateSeed) {
+            settings.rando.seed = ntr::remaster::rando::generate_random_seed_string(
+                static_cast<uint64_t>(SDL_GetTicksNS()) ^ 0x535452414E444FULL);
+            const auto cfg = settings.rando.to_config();
+            const std::string badge = ntr::remaster::rando::format_seed_hash_badge(
+                ntr::remaster::rando::compute_seed_hash64(settings.rando.seed,
+                                                          ntr::remaster::hooks::GameId::SpiritTracks, cfg));
+            {
+                std::lock_guard<std::mutex> lock(ntr::pad::rando_mutex);
+                ntr::pad::rando_hash_text = badge;
+            }
+            ms.rando_seed = settings.rando.seed;
+            ms.rando_hash = badge;
+        }
+        if (r == ntr::MenuResult::RandoExportSpoiler && settings.rando.enabled) {
+            const auto world = ntr::remaster::rando::load_builtin_world(ntr::remaster::hooks::GameId::SpiritTracks);
+            const auto seed = ntr::remaster::rando::RandoSeedGenerator::generate(world, settings.rando.to_config());
+            if (seed.solvable) {
+                ntr::remaster::rando::write_spoiler_logs(
+                    seed, ntr::remaster::rando::resolve_spoiler_dir(data_dir.string()));
+            }
+        }
         if (r == ntr::MenuResult::PulseLid) {  // "Close the DS": back to the game, the DS shut for a moment
             menu.open = false;
             ntr::pulse_lid_close();
@@ -7671,6 +7709,20 @@ int main(int argc, char** argv) {
         // Phantom Zelda's key (st_zelda.hpp): the keyboard's (R by default), the phone's ZELDA button, a controller's
         // LT, or its D-pad Up if it has no stick or its LT is a DS button (the game thread takes it only while she is there).
         if (const int want = ntr::pad::zelda_move.exchange(-1); want >= 0) settings.zelda_move = std::clamp(want, 0, 2);
+        {
+            bool rando_export = false;
+            if (ntr::RandoSessionHost::poll_android_bridge(settings.rando, rando_export)) {
+                save_settings(data_dir, settings);
+            }
+            if (rando_export && settings.rando.enabled) {
+                const auto world = ntr::remaster::rando::load_builtin_world(ntr::remaster::hooks::GameId::SpiritTracks);
+                const auto seed = ntr::remaster::rando::RandoSeedGenerator::generate(world, settings.rando.to_config());
+                if (seed.solvable) {
+                    ntr::remaster::rando::write_spoiler_logs(
+                        seed, ntr::remaster::rando::resolve_spoiler_dir(data_dir.string()));
+                }
+            }
+        }
         shared.zelda_move = settings.zelda_move;
         {  // (Direct's own keys, where the player gave them no other job)
             const auto own = [&](SDL_Scancode k) {

@@ -147,4 +147,15 @@ std::atomic<int> warp_arm_exit_req{-1};
 std::atomic<bool> warp_cancel_req{false};
 std::atomic<bool> warp_now_req{false};
 std::atomic<bool> warp_now_supported{false};
+
+std::atomic<int> rando_enabled{-1};
+std::atomic<int> rando_preset{-1};
+std::atomic<int> rando_keysanity{-1};
+std::atomic<int> rando_fast_intro{-1};
+std::atomic<int> rando_anti_softlock{-1};
+std::atomic<bool> rando_seed_new{false};
+std::atomic<bool> rando_export_spoiler_req{false};
+std::mutex rando_mutex;
+std::string rando_seed_text;
+std::string rando_hash_text;
 }  // namespace ntr::pad

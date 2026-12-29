@@ -307,4 +307,11 @@ public final class NativeInput {
     public static native void nativeWarpCancel();
     public static native void nativeWarpGo(int course, int exitIdx);
     public static native boolean nativeWarpNowSupported();
+
+    /** Standalone Randomizer settings & actions (OFF by default; disables RA Hardcore when active). */
+    public static native void nativeSetRandoConfig(boolean enabled, int preset, boolean keysanity,
+                                                   boolean fastIntro, boolean antiSoftlock);
+    public static native void nativeSetRandoSeed(String seed);
+    public static native String nativeGetRandoHash();
+    public static native void nativeExportRandoSpoiler();
 }

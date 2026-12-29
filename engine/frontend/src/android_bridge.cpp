@@ -645,4 +645,34 @@ extern "C" JNIEXPORT jboolean JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeWarpNowSupp
     return ntr::pad::warp_now_supported.load() ? JNI_TRUE : JNI_FALSE;
 }
 
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetRandoConfig)(JNIEnv*, jclass, jboolean enabled,
+                                                                                 jint preset, jboolean keysanity,
+                                                                                 jboolean fastIntro,
+                                                                                 jboolean antiSoftlock) {
+    ntr::pad::rando_preset.store(std::clamp(int(preset), 0, 2));
+    ntr::pad::rando_keysanity.store(keysanity != JNI_FALSE ? 1 : 0);
+    ntr::pad::rando_fast_intro.store(fastIntro != JNI_FALSE ? 1 : 0);
+    ntr::pad::rando_anti_softlock.store(antiSoftlock != JNI_FALSE ? 1 : 0);
+    ntr::pad::rando_enabled.store(enabled != JNI_FALSE ? 1 : 0);
+}
+
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetRandoSeed)(JNIEnv* env, jclass, jstring seed) {
+    const char* s = seed ? env->GetStringUTFChars(seed, nullptr) : nullptr;
+    {
+        std::lock_guard<std::mutex> lock(ntr::pad::rando_mutex);
+        ntr::pad::rando_seed_text = s ? std::string(s) : std::string();
+    }
+    if (s) env->ReleaseStringUTFChars(seed, s);
+    ntr::pad::rando_seed_new.store(true);
+}
+
+extern "C" JNIEXPORT jstring JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeGetRandoHash)(JNIEnv* env, jclass) {
+    std::lock_guard<std::mutex> lock(ntr::pad::rando_mutex);
+    return env->NewStringUTF(ntr::pad::rando_hash_text.c_str());
+}
+
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeExportRandoSpoiler)(JNIEnv*, jclass) {
+    ntr::pad::rando_export_spoiler_req.store(true);
+}
+
 #endif

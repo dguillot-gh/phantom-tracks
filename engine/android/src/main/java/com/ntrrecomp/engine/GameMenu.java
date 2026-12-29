@@ -1172,6 +1172,67 @@ final class GameMenu {
                     });
             if (eur) zelda.disable("USA release only: the DS's stylus on this Europe ROM.");
         }
+
+        // ---- RANDOMIZER (both games; OFF by default) ----
+        final boolean randoOn = prefs.getBoolean("rando_enabled", false);
+        final int randoPreset = Math.max(0, Math.min(2, prefs.getInt("rando_preset", 0)));
+        final boolean randoKeysanity = prefs.getBoolean("rando_keysanity", false);
+        final boolean randoFastIntro = prefs.getBoolean("rando_fast_intro", false);
+        final boolean randoAntiSoftlock = prefs.getBoolean("rando_anti_softlock", true);
+        final Runnable pushRando = () -> NativeInput.nativeSetRandoConfig(
+                prefs.getBoolean("rando_enabled", false),
+                prefs.getInt("rando_preset", 0),
+                prefs.getBoolean("rando_keysanity", false),
+                prefs.getBoolean("rando_fast_intro", false),
+                prefs.getBoolean("rando_anti_softlock", true));
+        toggleRow(list, "rando.enabled", null, randoOn, on -> {
+            prefs.edit().putBoolean("rando_enabled", on).apply();
+            pushRando.run();
+            refresh();
+        });
+        choiceRow(list, "rando.preset", null, new String[] {"Standard", "Keysanity", "Quick Run"}, randoPreset, null, i -> {
+            prefs.edit()
+                    .putInt("rando_preset", i)
+                    .putBoolean("rando_keysanity", i == 1)
+                    .putBoolean("rando_fast_intro", i == 2)
+                    .putBoolean("rando_anti_softlock", true)
+                    .apply();
+            pushRando.run();
+            refresh();
+        });
+        toggleRow(list, "rando.keysanity", null, randoKeysanity, on -> {
+            prefs.edit().putBoolean("rando_keysanity", on).apply();
+            pushRando.run();
+        });
+        toggleRow(list, "rando.fast_intro", null, randoFastIntro, on -> {
+            prefs.edit().putBoolean("rando_fast_intro", on).apply();
+            pushRando.run();
+        });
+        toggleRow(list, "rando.anti_softlock", null, randoAntiSoftlock, on -> {
+            prefs.edit().putBoolean("rando_anti_softlock", on).apply();
+            pushRando.run();
+        });
+        final String curSeed = prefs.getString("rando_seed", "");
+        final String curHash = NativeInput.nativeGetRandoHash();
+        final String seedBadge = (curSeed.isEmpty() ? "Auto" : curSeed)
+                + (curHash != null && !curHash.isEmpty() ? " [" + curHash + "]" : "");
+        actionRow(list, "rando.seed", null, seedBadge, false, () -> {
+            final String alpha = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+            final java.util.Random rng = new java.util.Random();
+            final StringBuilder sb = new StringBuilder(8);
+            for (int k = 0; k < 8; k++) sb.append(alpha.charAt(rng.nextInt(alpha.length())));
+            final String nextSeed = sb.toString();
+            prefs.edit().putString("rando_seed", nextSeed).apply();
+            NativeInput.nativeSetRandoSeed(nextSeed);
+            refresh();
+        });
+        final Item spoiler = actionRow(list, "rando.spoiler", null, "Export", false, () -> {
+            NativeInput.nativeExportRandoSpoiler();
+            close();
+        });
+        if (!randoOn) spoiler.disable("Enable Randomizer first.");
+        infoRow(list, "rando.status", null,
+                randoOn ? "Hardcore disabled (Randomizer)" : "Hardcore eligible");
     }
 
     // ---- DISPLAY ----------------------------------------------------------------------------------------------------
