@@ -30,7 +30,7 @@ struct VehicleAction {
     int default_key;  // a scancode
 };
 
-constexpr int kMaxVehicleActions = 8;
+constexpr int kMaxVehicleActions = 12;
 int vehicle_action_count(VehicleSet set);
 const VehicleAction& vehicle_action(VehicleSet set, int i);
 const char* vehicle_set_name(VehicleSet set);  // "Train", "Boat", "Salvage"
@@ -53,6 +53,10 @@ int vehicle_action_of_pad(const VehicleBinds& b, VehicleSet set, int pad);
 // The VehicleButton bits a controller button / a key presses (0: none).
 uint32_t vehicle_pad_bits(const VehicleBinds& b, VehicleSet set, int pad);
 uint32_t vehicle_key_bits(const VehicleBinds& b, VehicleSet set, int scancode);
+// Whether a key turns the view (kVbLook) there. (Not for the salvage arm, whose bits are the DS's.)
+inline bool look_key(const VehicleBinds& b, VehicleSet set, int scancode) {
+    return set != VehicleSet::Salvage && (vehicle_key_bits(b, set, scancode) & kVbLook) != 0;
+}
 
 // The salvage arm. Its buttons and keys as they are now (the On foot map's while it has none of its own): what the
 // pages show, and what a rebind starts from. And the DS buttons while the arm is down, with its own in their places: a

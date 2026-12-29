@@ -5,6 +5,7 @@
 #include "ntr/recomp.h"
 #include "game.hpp"
 #include "game_info.hpp"
+#include "read_ahead.hpp"
 
 namespace ntr {
 
@@ -54,6 +55,7 @@ bool load_game_module(const std::filesystem::path& path, ntr::GameCode& code, st
     code.arm7_function_count = info->arm7_function_count;
     code.arm7_sha1 = info->arm7_sha1 ? info->arm7_sha1 : "";
     code.arm7_note = info->arm7_note ? info->arm7_note : "";
+    read_module_ahead(reinterpret_cast<const void*>(load));
     return true;  // (never unloaded: the game's code runs until exit)
 }
 

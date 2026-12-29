@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <utility>
 #include <cstdio>
 #include <initializer_list>
 
@@ -26,6 +27,7 @@ constexpr float kSidebarW = 220.0f;
 constexpr float kCatW = 156.0f;
 constexpr float kFooterH = 52.0f;
 constexpr float kRowH = 44.0f;
+constexpr float kSectionH = 28.0f;  // a heading between settings rows
 
 // Midnight slate palette
 constexpr uint32_t kBg = 0x0B0F17;
@@ -56,10 +58,11 @@ enum { kInLeft, kInRight, kInUp, kInDown, kInConfirm, kInCancel, kInDetails, kIn
 constexpr int kExtra[] = {0xB7, 0x2013, 0x2014, 0x2026};
 constexpr int kGlyphs = 95 + 4;
 
-const char* const kCatNames[] = {"Display", "Graphics", "Controls", "Accessibility", "Gameplay", "Updates", "Files", "Advanced"};
+const char* const kCatNames[] = {"Display", "Graphics", "Audio", "Controls", "Accessibility", "Gameplay", "Updates", "Files", "Advanced"};
 const char* const kCatDescs[] = {
     "Screen layout, window mode, and on-screen overlays.",
     "Renderer backend, internal resolution, and 3D enhancements.",
+    "How loud the game is, and which part of it.",
     "Gamepad presets, touch control, and button bindings.",
     "Help in the game, and text that is easier to read.",
     "Language, save states, and how each game plays.",
@@ -67,6 +70,8 @@ const char* const kCatDescs[] = {
     "This game's ROM, built game, data folder and uninstall.",
     "Developer tools, test states and performance logs.",
 };
+
+constexpr float kSlideInset = 12.0f;  // a slider's bar inside its box: room for the knob at both ends
 
 uint8_t R(uint32_t c) { return uint8_t(c >> 16); }
 uint8_t G(uint32_t c) { return uint8_t(c >> 8); }
@@ -202,7 +207,8 @@ int map_sdl_pad(SDL_GamepadButton b) {
 
 std::string key_label(int sc) {
     if (sc <= 0) return "None";
-    const char* n = SDL_GetScancodeName(static_cast<SDL_Scancode>(sc));
+    if (const char* mn = ntr::mouse_key_name(sc)) return mn;
+    const char* n = sc < SDL_SCANCODE_COUNT ? SDL_GetScancodeName(static_cast<SDL_Scancode>(sc)) : nullptr;
     return (n && *n) ? std::string(n) : ("Key " + std::to_string(sc));
 }
 
@@ -693,7 +699,7 @@ std::vector<Window::Stop> Window::layout(const View& view) const {
 
         auto in_view = [&](const SDL_FRect& r) { return r.y + r.h > body_top && r.y < body_bot; };
 
-        // Game scope stepper on game-scoped categories (0..3)
+        // Game scope stepper on game-scoped categories (up to Game)
         if (view.suite_settings && category_ <= int(Category::Game)) {
             const SDL_FRect prev_r{ctrl_x, ry + 4, 34, 34};
             const SDL_FRect next_r{ctrl_x + 170, ry + 4, 34, 34};
@@ -718,6 +724,7 @@ std::vector<Window::Stop> Window::layout(const View& view) const {
             if (view.suite_settings && opt.category != category_) continue;
             if (!view.suite_settings && category_ == 1) continue;  // standalone Game files tab
 
+            if (!opt.section.empty()) ry += kSectionH;
             if (opt.kind == Option::Kind::Toggle) {
                 const SDL_FRect tog{card_x + card_w - 68.0f, ry + 9.0f, 48.0f, 26.0f};
                 if (in_view(tog)) {
@@ -736,6 +743,14 @@ std::vector<Window::Stop> Window::layout(const View& view) const {
                     s.action = Action::Changed;
                     s.option = int(i);
                     s.option_delta = 1;
+                    stops.push_back(s);
+                }
+            } else if (opt.kind == Option::Kind::Slider) {
+                const SDL_FRect bar{ctrl_x, ry + 6.0f, 152.0f, 30.0f};
+                if (in_view(bar)) {
+                    Stop s;
+                    s.at = bar;
+                    s.option = int(i);
                     stops.push_back(s);
                 }
             } else {
@@ -2388,6 +2403,10 @@ void Window::draw_settings(const View& view, const std::vector<Stop>& stops, uin
         if (view.suite_settings && opt.category != category_) continue;
         if (!view.suite_settings && category_ == 1) continue;
 
+        if (!opt.section.empty()) {
+            text(card_x + 20.0f, ry + 10.0f, opt.section, kSmall, kDim);
+            ry += kSectionH;
+        }
         text(card_x + 20.0f, ry + (opt.sublabel.empty() ? 11.0f : 5.0f), opt.label, kBody, kText);
         if (!opt.sublabel.empty()) {
             text(card_x + 20.0f, ry + 24.0f, fit(opt.sublabel, kSmall, ctrl_x - card_x - 32.0f), kSmall, kMuted);
@@ -2411,6 +2430,21 @@ void Window::draw_settings(const View& view, const std::vector<Stop>& stops, uin
                 const std::string lbl = opt.choices.empty() ? "Run" : opt.choices[0];
                 const float tw = text_width(lbl, kNote);
                 text(stops[si].at.x + (stops[si].at.w - tw) * 0.5f, stops[si].at.y + 8.0f, lbl, kNote, accent);
+            }
+        } else if (opt.kind == Option::Kind::Slider) {
+            for (size_t si = 0; si < stops.size(); si++) {
+                if (stops[si].option != int(i)) continue;
+                const SDL_FRect& at = stops[si].at;
+                const bool hot = int(si) == hover_ || (keys_ && int(si) == focus_) || slide_ == int(i);
+                const float x0 = at.x + kSlideInset, len = at.w - 2 * kSlideInset, cy = at.y + at.h * 0.5f;
+                const float part = float(std::max(opt.chosen, 0)) / float(std::max<size_t>(opt.choices.size(), 2) - 1);
+                if (hot) round_rect(at, 6, kCardHover, 255);
+                round_rect({x0, cy - 3.0f, len, 6.0f}, 3, kBorder, 255);
+                if (part > 0) round_rect({x0, cy - 3.0f, std::max(6.0f, len * part), 6.0f}, 3, accent, 255);
+                round_rect({x0 + len * part - 9.0f, cy - 9.0f, 18.0f, 18.0f}, 9, hot ? accent : kText, 255);
+                if (hot) round_rect({x0 + len * part - 6.0f, cy - 6.0f, 12.0f, 12.0f}, 6, kText, 255);
+                const std::string val = opt.chosen >= 0 && size_t(opt.chosen) < opt.choices.size() ? opt.choices[size_t(opt.chosen)] : "";
+                text(ctrl_x + 204.0f - text_width(val, kBody), ry + 13.0f, val, kBody, kText);
             }
         } else {
             const std::string val = (opt.chosen >= 0 && size_t(opt.chosen) < opt.choices.size())
@@ -3100,6 +3134,7 @@ Action Window::activate(View& view, const std::vector<Stop>& stops, int index) {
             changed_option = s.option;
             return Action::Changed;
         }
+        if (opt.kind == Option::Kind::Slider) return Action::None;  // (Left / Right, or the mouse on its bar)
         const int n = int(opt.choices.size());
         if (n > 0) {
             for (int step = 1; step <= n; step++) {
@@ -3179,6 +3214,18 @@ Action Window::activate(View& view, const std::vector<Stop>& stops, int index) {
     return s.action;
 }
 
+// A held slider follows the mouse at `x`.
+void Window::slide_to(View& view, const std::vector<Stop>& stops, float x) {
+    for (const Stop& s : stops) {
+        if (s.option != slide_ || size_t(slide_) >= view.options.size()) continue;
+        auto& opt = view.options[size_t(slide_)];
+        const int last = std::max(int(opt.choices.size()) - 1, 0);
+        const float part = (x - s.at.x - kSlideInset) / (s.at.w - 2 * kSlideInset);
+        opt.chosen = std::clamp(int(std::lround(part * float(last))), 0, last);
+        return;
+    }
+}
+
 Action Window::move(View& view, const std::vector<Stop>& stops, int dy, int dx) {
     if (stops.empty()) return Action::None;
     if (focus_ < 0 || size_t(focus_) >= stops.size()) {
@@ -3187,6 +3234,14 @@ Action Window::move(View& view, const std::vector<Stop>& stops, int dy, int dx) 
     }
     const auto& cur = stops[size_t(focus_)];
     if (dx != 0 && cur.option >= 0 && size_t(cur.option) < view.options.size()) {
+        auto& opt = view.options[size_t(cur.option)];
+        if (opt.kind == Option::Kind::Slider) {  // (no way round from one end to the other)
+            const int to = std::clamp(opt.chosen + (dx > 0 ? 1 : -1), 0, std::max(int(opt.choices.size()) - 1, 0));
+            if (to == opt.chosen) return Action::None;
+            opt.chosen = to;
+            changed_option = cur.option;
+            return Action::Changed;
+        }
         // Left/Right on a stepper changes its value directly
         for (size_t i = 0; i < stops.size(); i++) {
             if (stops[i].option == cur.option && stops[i].option_delta == (dx > 0 ? 1 : -1)) {
@@ -3391,9 +3446,19 @@ Action Window::run(View& view) {
                 }
                 continue;
             }
+            if (e.type == SDL_EVENT_MOUSE_WHEEL && slide_ >= 0) continue;
             if (e.type == SDL_EVENT_MOUSE_WHEEL && (page_ == 1 || page_ == 2)) {
                 scroll_y_ = std::clamp(scroll_y_ - e.wheel.y * 34.0f, 0.0f, max_scroll_);
                 continue;
+            }
+            if (e.type == SDL_EVENT_MOUSE_BUTTON_UP && e.button.button == SDL_BUTTON_LEFT && slide_ >= 0) {
+                float lx = e.button.x, ly = e.button.y;
+                SDL_RenderCoordinatesFromWindow(renderer_, e.button.x, e.button.y, &lx, &ly);
+                slide_to(view, stops, lx);
+                const int option = std::exchange(slide_, -1);
+                if (size_t(option) >= view.options.size() || view.options[size_t(option)].chosen == slide_from_) continue;
+                changed_option = option;  // (stored once, now)
+                return Action::Changed;
             }
             if (e.type == SDL_EVENT_MOUSE_BUTTON_UP && e.button.button == SDL_BUTTON_LEFT && drag_on_) {
                 // The end of a press on the card's scrolled part: not dragged, it was a tap on the row it went down on.
@@ -3411,6 +3476,10 @@ Action Window::run(View& view) {
                 keys_ = false;
                 float lx = e.motion.x, ly = e.motion.y;
                 SDL_RenderCoordinatesFromWindow(renderer_, e.motion.x, e.motion.y, &lx, &ly);
+                if (slide_ >= 0) {
+                    slide_to(view, stops, lx);
+                    continue;
+                }
                 if (drag_on_ && (page_ == 1 || page_ == 2)) {  // (a finger or the mouse dragging the card)
                     if (!drag_moved_ && std::fabs(ly - drag_y0_) > 10.0f) drag_moved_ = true;
                     if (drag_moved_) {
@@ -3424,6 +3493,35 @@ Action Window::run(View& view) {
                     if (inside(stops[i].at, lx, ly)) {
                         hover_ = int(i);
                         break;
+                    }
+                }
+            } else if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.button != SDL_BUTTON_LEFT) {
+                if (const int mcode = ntr::mouse_key_of_sdl_button(e.button.button);
+                    mcode && (listening_ds_ >= 0 || listening_extra_ >= 0 || listening_action_ >= 0)) {
+                    if (listening_action_ >= 0) {
+                        if (bind_action_key(view, mcode)) {
+                            listening_action_ = -1;
+                            return Action::ControlsChanged;
+                        }
+                    } else if (listening_ds_ >= 0) {
+                        if (const char* fixed = listening_ds_ == ntr::kSlotSwap    ? "Tab on a keyboard: press a button"
+                                                : listening_ds_ == ntr::kSlotSave  ? "F5 on a keyboard: press a button"
+                                                : listening_ds_ == ntr::kSlotLoad  ? "F8 on a keyboard: press a button"
+                                                : listening_ds_ == ntr::kSlotShout ? "N on a keyboard: press a button" : nullptr) {
+                            listen_note_ = fixed;
+                        } else {
+                            if (listening_ds_ == ntr::kSlotBlow) ntr::bind_extra_key(view.buttons.blow_key, view.buttons, mcode);
+                            else if (listening_ds_ == ntr::kSlotCursor) ntr::bind_extra_key(view.buttons.cursor_key, view.buttons, mcode);
+                            else if (listening_ds_ == ntr::kSlotLid) ntr::bind_extra_key(view.buttons.lid_key, view.buttons, mcode);
+                            else ntr::bind_key(view.buttons, listening_ds_, mcode);
+                            listening_ds_ = -1;
+                            return Action::ControlsChanged;
+                        }
+                    } else if (listening_extra_ >= 0) {
+                        ntr::bind_extra_key(view.buttons.zelda_key, view.buttons, mcode);
+                        listening_extra_ = -1;
+                        listening_action_ = -1;
+                        return Action::ControlsChanged;
                     }
                 }
             } else if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.button == SDL_BUTTON_LEFT) {
@@ -3442,6 +3540,13 @@ Action Window::run(View& view) {
                         hit = int(i);
                         break;
                     }
+                }
+                if (hit >= 0 && stops[size_t(hit)].option >= 0 && size_t(stops[size_t(hit)].option) < view.options.size() &&
+                    view.options[size_t(stops[size_t(hit)].option)].kind == Option::Kind::Slider) {
+                    slide_ = stops[size_t(hit)].option, slide_from_ = view.options[size_t(slide_)].chosen;
+                    focus_ = hit;
+                    slide_to(view, stops, lx);
+                    continue;
                 }
                 // On the Settings card's rows (or on About's empty space, the credits): the press may be a drag
                 // that scrolls, so a row acts when it is let go without moving (MOUSE_BUTTON_UP above).

@@ -163,11 +163,12 @@ void GateTravel::TickFrame() {
         }
         return;
     }
-    // Into the light, the realm loaded, out of the gate: over when the train is the player's again.
+    // Into the light, the realm loaded, out of the gate: over when the train is the player's again, or the route's map is
+    // open: the game opens it by itself there, and waits for the player's route.
     if (covered_ && now_.white) covered_ = false, white_ = 0;  // (the game's own white is under it)
     if (frames_ > kCoverFrames) covered_ = false;
     if (!now_.driving || !now_.free) left_ = true;
-    if (left_ && now_.driving && now_.free && !now_.bar && now_.scene == realm_scene(kGateList[id_].realm)) {
+    if (left_ && now_.driving && (now_.free || now_.map) && !now_.bar && now_.scene == realm_scene(kGateList[id_].realm)) {
         std::fprintf(stderr, "fast travel: arrived (%d frames)\n", frames_);
         cancel();
     } else if (frames_ > kLeaveFrames) {

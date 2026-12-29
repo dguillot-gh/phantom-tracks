@@ -53,6 +53,8 @@ constexpr float kHandleUp = 0.55f;
 
 constexpr int kPost = 25;  // (a post's map object type; the ones by Gleeok are 144)
 
+constexpr float kChestFar = 3.0f, kChestTouch = 1.3f;  // (from a small chest's middle)
+
 float verb_reach(Verb v) {
     switch (v) {
     case Verb::Speak: return 3.2f;
@@ -312,8 +314,15 @@ Choice choose(const Peek& peek, const mapobj::Typer& types, float px, float py, 
         float d, cosine;
         place(c.x, c.z, d, cosine);
         // (Link stands further from a wide chest's middle than from a small one's)
-        if (d > verb_reach(c.verb) + (wide_chest(c.map_type) ? 1.0f : 0.0f)) return;
-        if (cosine < 0.25f && d > 0.9f) return;  // behind or beside (unless touching)
+        const float wide = wide_chest(c.map_type) ? 1.0f : 0.0f;
+        const bool chest = c.verb == Verb::Open, level = std::fabs(c.y - py) <= 0.6f;
+        // A chest a step further off is his too, on his level and more or less ahead: he walks up to it, as after a tap.
+        const bool walk_up = chest && level && cosine >= 0.7f && d <= kChestFar + wide;
+        if (d > verb_reach(c.verb) + wide && !walk_up) return;
+        // Behind or beside (unless touching: a chest's own size keeps him a unit from its middle, so there it is further,
+        // and only beside: pushed away from it, he rolls).
+        const bool at_chest = chest && level && cosine >= -0.1f && d <= kChestTouch + wide;
+        if (cosine < 0.25f && d > 0.9f && !at_chest) return;
         c.score = ntr::prompt::ahead_score(d, cosine);
         if (c.verb == Verb::Attack) c.score += 0.6f;  // talking or lifting beats a nearby enemy
         const bool kept = held && c.ref == held;
