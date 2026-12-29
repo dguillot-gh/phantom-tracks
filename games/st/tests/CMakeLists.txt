@@ -292,6 +292,12 @@ add_test(NAME stroke COMMAND test_stroke)
 add_executable(test_item_aim ${NTR_ENGINE_DIR}/tests/test_item_aim.cpp ${NTR_ENGINE_DIR}/frontend/src/item_aim.cpp ${NTR_ENGINE_DIR}/frontend/src/stroke.cpp ${NTR_ENGINE_DIR}/frontend/src/touch_seq.cpp)
 target_include_directories(test_item_aim PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME item_aim COMMAND test_item_aim)
+add_executable(test_item_targets ${NTR_ENGINE_DIR}/tests/test_item_targets.cpp ${NTR_ENGINE_DIR}/frontend/src/item_targets.cpp ${NTR_ENGINE_DIR}/frontend/src/target_hud.cpp)
+target_include_directories(test_item_targets PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME item_targets COMMAND test_item_targets)
+add_executable(test_st_targets ${NTR_GAME_DIR}/frontend/tests/test_st_targets.cpp ${NTR_GAME_DIR}/frontend/src/st_targets.cpp ${NTR_ENGINE_DIR}/frontend/src/item_targets.cpp)
+target_include_directories(test_st_targets PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME st_targets COMMAND test_st_targets)
 
 # The 3D texture filters (third_party/texfilter): sizes, the RGB6A5 range, on / off transparency, the soft
 # see-through fallback.

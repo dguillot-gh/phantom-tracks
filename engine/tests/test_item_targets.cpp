@@ -1,0 +1,453 @@
+#include "item_targets.hpp"
+#include "target_hud.hpp"
+
+#include <cassert>
+#include <cmath>
+#include <cstdio>
+#include <string>
+
+namespace {
+
+ntr::TargetCandidate make_cand(uint64_t id, float sx, float sy,
+                               float dx, float dz,
+                               ntr::TargetKind kind = ntr::TargetKind::Enemy) {
+    ntr::TargetCandidate c{};
+    c.id = id;
+    c.screen_x = sx;
+    c.screen_y = sy;
+    c.world_dx = dx;
+    c.world_dz = dz;
+    c.dist = std::sqrt(dx * dx + dz * dz);
+    c.kind = kind;
+    c.on_screen = true;
+    c.in_reach = true;
+    return c;
+}
+
+ntr::TargetInput base_input(ntr::TargetItemKind item = ntr::TargetItemKind::Bow) {
+    ntr::TargetInput in{};
+    in.mode = ntr::AimMode::Targets;
+    in.item = item;
+    in.release_supported = true;
+    in.item_ready = true;
+    in.player_screen_x = 128.0f;
+    in.player_screen_y = 96.0f;
+    in.facing_x = 0.0f;
+    in.facing_z = 1.0f;
+    in.dt = 1.0f / 60.0f;
+    return in;
+}
+
+void test_choosing_nearest_and_ahead() {
+    ntr::ItemTargetEngine eng;
+    ntr::TargetHudState hud;
+    ntr::TargetList list;
+
+    // Candidate 1: ahead, far (dist 8). Candidate 2: ahead, near (dist 4). Candidate 3: behind, near (dist 3).
+    list.push(make_cand(1, 128, 40, 0.0f, 8.0f, ntr::TargetKind::Switch));
+    list.push(make_cand(2, 128, 60, 0.0f, 4.0f, ntr::TargetKind::Switch));
+    list.push(make_cand(3, 128, 140, 0.0f, -3.0f, ntr::TargetKind::Switch));
+
+    auto in = base_input(ntr::TargetItemKind::Bow);
+    eng.update(in, list, hud);
+    assert(eng.selected_id() == 2); // Ahead & nearer wins over ahead & far and behind & near.
+    assert(hud.visible);
+    assert(hud.marker_count == 3);
+
+    // Close living enemy beats nearby switch.
+    eng.reset();
+    list.clear();
+    list.push(make_cand(10, 128, 60, 0.0f, 3.0f, ntr::TargetKind::Switch));
+    list.push(make_cand(11, 150, 70, 2.0f, 2.5f, ntr::TargetKind::Enemy));
+    eng.update(in, list, hud);
+    assert(eng.selected_id() == 11);
+}
+
+void test_choosing_sticky_and_disappear_and_none() {
+    ntr::ItemTargetEngine eng;
+    ntr::TargetHudState hud;
+    ntr::TargetList list;
+
+    // Two nearly equal targets ahead.
+    list.push(make_cand(1, 110, 60, -1.0f, 5.0f, ntr::TargetKind::Switch));
+    list.push(make_cand(2, 146, 60, 1.0f, 5.05f, ntr::TargetKind::Switch));
+
+    auto in = base_input(ntr::TargetItemKind::Bow);
+    eng.update(in, list, hud);
+    assert(eng.selected_id() == 1);
+
+    // Slightly swap distances: mark must NOT jump to 2 while 1 is still valid.
+    list.items[0].dist = 5.10f;
+    list.items[1].dist = 4.95f;
+    eng.update(in, list, hud);
+    assert(eng.selected_id() == 1);
+
+    // Target 1 disappears -> cleanly selects 2.
+    list.clear();
+    list.push(make_cand(2, 146, 60, 1.0f, 4.95f, ntr::TargetKind::Switch));
+    eng.update(in, list, hud);
+    assert(eng.selected_id() == 2);
+
+    // No targets at all -> free aim PassThrough, HUD hidden.
+    list.clear();
+    auto out = eng.update(in, list, hud);
+    assert(out.action == ntr::TargetActionKind::PassThrough);
+    assert(out.in_free_aim);
+    assert(!hud.visible);
+    assert(eng.selected_id() == 0);
+}
+
+void test_hidden_done_unknown_boss_and_lockon() {
+    ntr::ItemTargetEngine eng;
+    ntr::TargetHudState hud;
+    ntr::TargetList list;
+
+    auto hidden_sw = make_cand(1, 128, 50, 0.0f, 3.0f, ntr::TargetKind::Switch);
+    hidden_sw.hidden = true;
+    auto done_sw = make_cand(2, 128, 55, 0.0f, 3.0f, ntr::TargetKind::Switch);
+    done_sw.done = true;
+    auto unknown_obj = make_cand(3, 128, 60, 0.0f, 3.0f, ntr::TargetKind::Unknown);
+    auto boss_free = make_cand(4, 128, 65, 0.0f, 3.0f, ntr::TargetKind::Enemy);
+    boss_free.free_aim_only = true;
+    auto valid_sw = make_cand(5, 160, 80, 4.0f, 4.0f, ntr::TargetKind::Switch);
+
+    list.push(hidden_sw);
+    list.push(done_sw);
+    list.push(unknown_obj);
+    list.push(boss_free);
+    list.push(valid_sw);
+
+    auto in = base_input(ntr::TargetItemKind::Bow);
+    eng.update(in, list, hud);
+    assert(eng.selected_id() == 5);
+    assert(hud.marker_count == 1);
+
+    // Lock-on target overrides normal priority.
+    auto locked = make_cand(99, 60, 150, -5.0f, -6.0f, ntr::TargetKind::Enemy);
+    locked.is_lock_target = true;
+    list.push(locked);
+    eng.update(in, list, hud);
+    assert(eng.selected_id() == 99);
+}
+
+void test_stick_flicks_all_directions_and_hold_free_aim() {
+    ntr::ItemTargetEngine eng;
+    ntr::TargetHudState hud;
+    ntr::TargetList list;
+
+    // Cross layout: Center(1), Right(2), Left(3), Up(4), Down(5)
+    list.push(make_cand(1, 128, 96, 0.0f, 4.0f, ntr::TargetKind::Switch));
+    list.push(make_cand(2, 200, 96, 5.0f, 4.0f, ntr::TargetKind::Switch));
+    list.push(make_cand(3,  56, 96, -5.0f, 4.0f, ntr::TargetKind::Switch));
+    list.push(make_cand(4, 128, 36, 0.0f, 9.0f, ntr::TargetKind::Switch));
+    list.push(make_cand(5, 128, 156, 0.0f, -4.0f, ntr::TargetKind::Switch));
+
+    auto in = base_input(ntr::TargetItemKind::Bow);
+    eng.update(in, list, hud);
+    assert(eng.selected_id() == 1);
+
+    auto flick = [&](float sx, float sy) {
+        in.stick_x = sx;
+        in.stick_y = sy;
+        eng.update(in, list, hud);
+        in.stick_x = 0.0f;
+        in.stick_y = 0.0f;
+        eng.update(in, list, hud);
+    };
+
+    flick(1.0f, 0.0f);  assert(eng.selected_id() == 2); // Right
+    flick(1.0f, 0.0f);  assert(eng.selected_id() == 2); // Nothing further right -> stays
+    flick(-1.0f, 0.0f); assert(eng.selected_id() == 1); // Left back to center
+    flick(-1.0f, 0.0f); assert(eng.selected_id() == 3); // Left
+    flick(1.0f, 0.0f);  assert(eng.selected_id() == 1); // Center
+    flick(0.0f, -1.0f); assert(eng.selected_id() == 4); // Up
+    flick(0.0f, 1.0f);  assert(eng.selected_id() == 1); // Down to center
+    flick(0.0f, 1.0f);  assert(eng.selected_id() == 5); // Down
+
+    // Keyboard direction key flicks too.
+    in.key_up = true;
+    eng.update(in, list, hud);
+    in.key_up = false;
+    eng.update(in, list, hud);
+    assert(eng.selected_id() == 1);
+
+    // Holding stick > 0.2s enters free aim, then resting > 0.25s returns.
+    in.stick_x = 0.9f;
+    in.stick_y = 0.0f;
+    in.dt = 0.05f;
+    ntr::TargetOutput out{};
+    for (int i = 0; i < 6; ++i) { // 0.30s held
+        out = eng.update(in, list, hud);
+    }
+    assert(eng.is_free_aim());
+    assert(out.action == ntr::TargetActionKind::PassThrough);
+    assert(!hud.visible);
+
+    // Release stick and rest 0.30s -> exits free aim.
+    in.stick_x = 0.0f;
+    for (int i = 0; i < 6; ++i) {
+        out = eng.update(in, list, hud);
+    }
+    assert(!eng.is_free_aim());
+    assert(hud.visible);
+}
+
+void test_boomerang_multi_target_and_edge_cases() {
+    ntr::ItemTargetEngine eng;
+    ntr::TargetHudState hud;
+    ntr::TargetList list;
+
+    // 6 targets laid out left-to-right at y=70 (close enough for 5 targets within 420px).
+    for (int i = 1; i <= 6; ++i) {
+        list.push(make_cand(static_cast<uint64_t>(i),
+                            40.0f + static_cast<float>(i - 1) * 35.0f,
+                            70.0f,
+                            static_cast<float>(i - 3),
+                            4.0f,
+                            ntr::TargetKind::Torch));
+    }
+
+    auto in = base_input(ntr::TargetItemKind::Boomerang);
+    in.max_boomerang_path_px = 500.0f;
+
+    // 1) Single-target tap (press + release).
+    eng.update(in, list, hud);
+    const uint64_t first_id = eng.selected_id();
+    in.use_held = true;
+    eng.update(in, list, hud);
+    assert(eng.boomerang_queue_count() == 1);
+    in.use_held = false;
+    auto out = eng.update(in, list, hud);
+    assert(out.action == ntr::TargetActionKind::PolylineStroke);
+    assert(out.point_count == 2); // player + 1 target
+    assert(out.points[1].id == first_id);
+
+    // 2) Queue 5 targets, attempt 6th (rejected), press B to pop last, release -> 4 targets.
+    eng.reset();
+    // Move selection to target 1 first.
+    list.clear();
+    list.push(make_cand(1, 50, 70, 0.0f, 3.0f, ntr::TargetKind::Torch));
+    list.push(make_cand(2, 85, 70, 2.0f, 4.0f, ntr::TargetKind::Torch));
+    list.push(make_cand(3, 120, 70, 4.0f, 5.0f, ntr::TargetKind::Torch));
+    list.push(make_cand(4, 155, 70, 6.0f, 6.0f, ntr::TargetKind::Torch));
+    list.push(make_cand(5, 190, 70, 8.0f, 7.0f, ntr::TargetKind::Torch));
+    list.push(make_cand(6, 225, 70, 10.0f, 8.0f, ntr::TargetKind::Torch));
+
+    eng.update(in, list, hud);
+    assert(eng.selected_id() == 1);
+
+    in.use_held = true;
+    eng.update(in, list, hud);
+    assert(eng.boomerang_queue_count() == 1);
+
+    auto flick_right = [&]() {
+        in.stick_x = 1.0f;
+        eng.update(in, list, hud);
+        in.stick_x = 0.0f;
+        eng.update(in, list, hud);
+    };
+
+    flick_right(); assert(eng.boomerang_queue_count() == 2); // 1, 2
+    flick_right(); assert(eng.boomerang_queue_count() == 3); // 1, 2, 3
+    flick_right(); assert(eng.boomerang_queue_count() == 4); // 1, 2, 3, 4
+    flick_right(); assert(eng.boomerang_queue_count() == 5); // 1, 2, 3, 4, 5
+    flick_right(); assert(eng.boomerang_queue_count() == 5); // 6th rejected!
+
+    // Same target twice in a row (flick where nothing is) does not duplicate.
+    flick_right(); assert(eng.boomerang_queue_count() == 5);
+
+    // B pops last target (5 -> 4).
+    in.cancel_pressed = true;
+    eng.update(in, list, hud);
+    in.cancel_pressed = false;
+    assert(eng.boomerang_queue_count() == 4);
+
+    // Target 3 dies while button is held -> pruned cleanly (4 -> 3).
+    ntr::TargetList pruned;
+    for (int i = 0; i < list.count; ++i) {
+        if (list.items[i].id != 3) pruned.push(list.items[i]);
+    }
+    eng.update(in, pruned, hud);
+    assert(eng.boomerang_queue_count() == 3);
+
+    // Release throws through remaining 3 targets in order (1, 2, 4).
+    in.use_held = false;
+    out = eng.update(in, pruned, hud);
+    assert(out.action == ntr::TargetActionKind::PolylineStroke);
+    assert(out.point_count == 4); // player + 1 + 2 + 4
+    assert(out.points[1].id == 1);
+    assert(out.points[2].id == 2);
+    assert(out.points[3].id == 4);
+
+    // 3) Path too long rejects next target and flags warning.
+    eng.reset();
+    in.max_boomerang_path_px = 100.0f;
+    in.use_held = false;
+    eng.update(in, list, hud); // selects 1 at (50, 70), dist from (128,96) ~ 82.2px <= 100
+    in.use_held = true;
+    eng.update(in, list, hud);
+    assert(eng.boomerang_queue_count() == 1);
+    in.stick_x = 1.0f; // flick to 2 at (85, 70): +35px = 117.2px > 100px!
+    out = eng.update(in, list, hud);
+    assert(out.path_too_long);
+    assert(hud.path_too_long_flash);
+    assert(eng.boomerang_queue_count() == 1);
+}
+
+void test_hook_two_posts_and_single_tap() {
+    ntr::ItemTargetEngine eng;
+    ntr::TargetHudState hud;
+    ntr::TargetList list;
+
+    auto p1 = make_cand(10, 90, 80, -1.0f, 4.0f, ntr::TargetKind::Post);
+    p1.can_link_pair = true;
+    auto p2 = make_cand(20, 170, 80, 3.0f, 5.0f, ntr::TargetKind::Post);
+    p2.can_link_pair = true;
+    list.push(p1);
+    list.push(p2);
+
+    auto in = base_input(ntr::TargetItemKind::GrappleHook);
+    eng.update(in, list, hud);
+    assert(eng.selected_id() == 10);
+
+    // Hold use on post 1, flick right to post 2, release -> DragTwoPoints (10 -> 20).
+    in.use_held = true;
+    eng.update(in, list, hud);
+    assert(eng.has_rope_anchor());
+    assert(hud.rope_preview);
+
+    in.stick_x = 1.0f;
+    eng.update(in, list, hud);
+    in.stick_x = 0.0f;
+    in.use_held = false;
+    auto out = eng.update(in, list, hud);
+    assert(out.action == ntr::TargetActionKind::DragTwoPoints);
+    assert(out.point_count == 2);
+    assert(out.points[0].id == 10);
+    assert(out.points[1].id == 20);
+
+    // Tap on single post (press + release without flicking) -> TapPoint.
+    in.use_held = true;
+    eng.update(in, list, hud);
+    in.use_held = false;
+    out = eng.update(in, list, hud);
+    assert(out.action == ntr::TargetActionKind::TapPoint);
+    assert(std::fabs(out.x - 170.0f) < 0.01f);
+}
+
+void test_passthrough_modes_pointer_and_non_target_items() {
+    ntr::ItemTargetEngine eng;
+    ntr::TargetHudState hud;
+    ntr::TargetList list;
+    list.push(make_cand(1, 128, 60, 0.0f, 4.0f, ntr::TargetKind::Enemy));
+
+    // Item-aware -> PassThrough
+    auto in = base_input(ntr::TargetItemKind::Bow);
+    in.mode = ntr::AimMode::ItemAware;
+    auto out = eng.update(in, list, hud);
+    assert(out.action == ntr::TargetActionKind::PassThrough);
+    assert(!hud.visible);
+
+    // Classic pointer -> PassThrough
+    in.mode = ntr::AimMode::ClassicPointer;
+    out = eng.update(in, list, hud);
+    assert(out.action == ntr::TargetActionKind::PassThrough);
+    assert(!hud.visible);
+
+    // Mouse / finger active -> PassThrough
+    in.mode = ntr::AimMode::Targets;
+    in.pointer_active = true;
+    out = eng.update(in, list, hud);
+    assert(out.action == ntr::TargetActionKind::PassThrough);
+    assert(!hud.visible);
+    in.pointer_active = false;
+
+    // Unsupported ROM release -> PassThrough (plays like Item-aware)
+    in.release_supported = false;
+    out = eng.update(in, list, hud);
+    assert(out.action == ntr::TargetActionKind::PassThrough);
+    in.release_supported = true;
+
+    // Shovel, Sand, Bombchu -> never target
+    for (auto item : {ntr::TargetItemKind::Shovel, ntr::TargetItemKind::Sand, ntr::TargetItemKind::Bombchu}) {
+        in.item = item;
+        out = eng.update(in, list, hud);
+        assert(out.action == ntr::TargetActionKind::PassThrough);
+        assert(!hud.visible);
+    }
+
+    // Menu/dialogue/cutscene -> HUD suppressed
+    in.item = ntr::TargetItemKind::Bow;
+    in.ui_blocked = true;
+    out = eng.update(in, list, hud);
+    assert(!hud.visible);
+}
+
+void test_setting_parsing_and_persistence() {
+    assert(ntr::parse_aim_mode("") == ntr::AimMode::ItemAware);
+    assert(ntr::parse_aim_mode("bogus_value") == ntr::AimMode::ItemAware);
+    assert(ntr::parse_aim_mode("item_aware") == ntr::AimMode::ItemAware);
+    assert(ntr::parse_aim_mode("classic") == ntr::AimMode::ClassicPointer);
+    assert(ntr::parse_aim_mode("targets") == ntr::AimMode::Targets);
+    assert(ntr::parse_aim_mode("TARGETS") == ntr::AimMode::Targets);
+    assert(ntr::parse_aim_mode("2") == ntr::AimMode::Targets);
+
+    // Round-trip save and load.
+    for (auto mode : {ntr::AimMode::ItemAware, ntr::AimMode::ClassicPointer, ntr::AimMode::Targets}) {
+        const std::string saved = ntr::aim_mode_to_ini(mode);
+        assert(ntr::parse_aim_mode(saved) == mode);
+        assert(ntr::clamp_aim_mode(static_cast<int>(mode)) == mode);
+    }
+    assert(ntr::clamp_aim_mode(-1) == ntr::AimMode::ItemAware);
+    assert(ntr::clamp_aim_mode(99) == ntr::AimMode::ItemAware);
+}
+
+void test_hud_geometry_and_aspect_ratios() {
+    ntr::TargetHudState hud{};
+    hud.visible = true;
+    hud.marker_count = 2;
+    hud.markers[0] = {1, 128.0f, 96.0f, 12.0f, ntr::TargetKind::Enemy, true, 1};
+    hud.markers[1] = {2, 200.0f, 80.0f, 10.0f, ntr::TargetKind::Switch, false, 0};
+
+    // 4:3, 16:9 (wide_extra=42), 21:9 (wide_extra=96), Portrait (1080x2280 bottom half)
+    const ntr::TargetHudViewport vps[] = {
+        {0, 0, 800, 600, 0},
+        {0, 0, 1920, 1080, 42},
+        {0, 0, 2560, 1080, 96},
+        {0, 1140, 1080, 810, 0},
+    };
+
+    for (const auto& vp : vps) {
+        float cx = 0, cy = 0;
+        ntr::target_ds_to_window(vp, 128.0f, 96.0f, cx, cy);
+        assert(std::fabs(cx - (vp.x + vp.w * 0.5f)) < 1.0f);
+        assert(std::fabs(cy - (vp.y + vp.h * 0.5f)) < 1.0f);
+
+        ntr::TargetHudDrawList draw;
+        ntr::build_target_hud(hud, vp, draw);
+        // 8 quads for 4 corner brackets + 1 quad for faint dot + 1 badge bg + >=1 digit quad.
+        assert(draw.quads.size() >= 11);
+    }
+
+    // Suppressed HUD draws nothing.
+    hud.visible = false;
+    ntr::TargetHudDrawList empty_draw;
+    ntr::build_target_hud(hud, vps[0], empty_draw);
+    assert(empty_draw.empty());
+}
+
+} // namespace
+
+int main() {
+    test_choosing_nearest_and_ahead();
+    test_choosing_sticky_and_disappear_and_none();
+    test_hidden_done_unknown_boss_and_lockon();
+    test_stick_flicks_all_directions_and_hold_free_aim();
+    test_boomerang_multi_target_and_edge_cases();
+    test_hook_two_posts_and_single_tap();
+    test_passthrough_modes_pointer_and_non_target_items();
+    test_setting_parsing_and_persistence();
+    test_hud_geometry_and_aspect_ratios();
+    std::puts("test_item_targets: ALL PASSED");
+    return 0;
+}

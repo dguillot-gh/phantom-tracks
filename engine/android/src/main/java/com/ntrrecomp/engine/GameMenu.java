@@ -1475,7 +1475,7 @@ final class GameMenu {
                 NativeInput.nativeSetRumble(on);
             });
         }
-        choiceRow(list, "controls.aim_mode", null, new String[] {"Item-aware", "Classic pointer"},
+        choiceRow(list, "controls.aim_mode", null, new String[] {"Item-aware", "Classic pointer", "Targets"},
                 prefs.getInt("aim_mode", 0), null, i -> {
                     prefs.edit().putInt("aim_mode", i).apply();
                     NativeInput.nativeSetAimMode(i);

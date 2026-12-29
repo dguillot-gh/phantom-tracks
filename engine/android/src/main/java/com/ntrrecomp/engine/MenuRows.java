@@ -261,7 +261,8 @@ final class MenuRows {
                 false, PH, "");
         add("controls.aim_mode", CONTROLS, "ITEMS", "Item aiming", CHOICE,
                 "Item-aware: an item held ready (L or R) is aimed its own way: the right stick aims, RT or A uses it, "
-                        + "LT is its quick action, B cancels. Classic pointer: the pointer, as on the game's screens.");
+                        + "LT is its quick action, B cancels. Classic pointer: the pointer, as on the game's screens. "
+                        + "Targets: highlights valid targets in reach; flick to switch, hold to free aim.");
         add("controls.aim_speed", CONTROLS, "", "Aim speed", CHOICE,
                 "How fast the stick draws a path or moves the reticle while aiming an item.");
         add("controls.quick_cycle", CONTROLS, "", "D-pad quick-cycle", TOGGLE,

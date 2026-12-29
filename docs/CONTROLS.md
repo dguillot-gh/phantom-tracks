@@ -78,6 +78,23 @@ keys.
 
 ## On foot (both games)
 
+### Item aiming: Targets
+
+In **Controls > Item aiming**, **Targets** (`aim_mode = targets`, optional; default remains
+**Item-aware**) highlights verified targets in reach using corner brackets on the selected target
+and small faint dots on other valid candidates:
+
+- **Switch target:** flick the right stick (or press a direction key) toward another target.
+- **Free aim:** hold the right stick for **0.2 s** to drop temporarily into free aim; release and
+  rest for **0.25 s** to return. Using the mouse or touching the screen also bypasses targeting.
+- **Boomerang:** press and release Use (RT or A) to throw at the marked target. Hold Use and flick
+  to queue **1–5** targets in order; press **B** to pop the last queued target.
+- **Grappling Hook / Whip (posts):** press and release Use on one post to tap it, or hold Use on
+  one post, flick to a second post, and release to drag a rope between them.
+- **Non-targeted items:** Shovel, Sand Wand, and Bombchus always stay in free aim.
+- **Fallback:** if no valid targets are in reach or the ROM revision has no verified target table,
+  Targets falls back cleanly to **Item-aware**.
+
 | Input | Does |
 |---|---|
 | Left stick, or the arrow keys | Run. The further the stick, the faster, from a slow walk to a run, in any direction. In Spirit Tracks that needs Left stick set to Analog; else it is eight-way and runs. A gamepad's D-pad is for menus and does not walk (unless the gamepad has no stick) |
