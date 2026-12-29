@@ -86,7 +86,7 @@ extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetScreenFilter
 
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetUpscaler)(JNIEnv*, jclass, jint mode,
                                                                               jint sharpness) {
-    ntr::pad::upscaler.store(std::clamp(int(mode), 0, 1));
+    ntr::pad::upscaler.store(std::clamp(int(mode), 0, 2));
     ntr::pad::upscaler_sharpness.store(std::clamp(int(sharpness), 0, 100));
 }
 

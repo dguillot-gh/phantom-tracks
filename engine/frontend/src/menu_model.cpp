@@ -700,14 +700,14 @@ void graphics_rows(const MenuState& s, std::vector<MenuRow>& out) {
         const bool up_active = up != Upscaler::Off && !blocked_by_filter;
         r = choice(kRowUpscalerSharpness, "graphics.upscaler_sharpness", tr("Sharpness", "Nitidez"),
                    kPercentSteps, std::clamp((clamp_upscaler_sharpness(s.upscaler_sharpness) + 5) / 10, 0, 10),
-                   tr("How strong FSR sharpening is (0% turns sharpening off; default 50%).",
-                      "Qué tan fuerte es la nitidez de FSR (0% la desactiva; por defecto 50%)."));
+                   tr("How strong upscaler sharpening is (0% is minimum; default 50%).",
+                      "Qué tan fuerte es la nitidez del escalador (0% es el mínimo; por defecto 50%)."));
         if (!up_active) {
             r.reason = blocked_by_filter
                            ? tr("Paused while a Screen filter is active.",
                                 "En pausa mientras haya un filtro de pantalla activo.")
-                           : tr("Turn on Upscaler (FSR) first.",
-                                "Activa primero el Escalador (FSR).");
+                           : tr("Turn on Upscaler first.",
+                                "Activa primero el Escalador.");
         }
         out.push_back(std::move(r));
     }

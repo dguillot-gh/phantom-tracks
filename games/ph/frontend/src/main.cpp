@@ -454,7 +454,7 @@ struct Settings {
     int glow = 0;             // glow / bloom (0 Off, 1 Soft, 2 Strong)
     int screen_filter = 0;     // post-processing screen filter (ScreenFilter, screen_filter.hpp)
     int filter_strength = 100; // screen filter intensity percent (0..100)
-    int upscaler = 0;          // spatial upscaler (Upscaler, upscaler.hpp): 0 Off, 1 FSR
+    int upscaler = 0;          // spatial upscaler (Upscaler, upscaler.hpp): 0 Off, 1 FSR, 2 GSR
     int upscaler_sharpness = 50; // upscaler sharpness percent (0..100)
     int master_volume = 100;   // host master audio volume percent (0..100)
     int music_volume = 100, sfx_volume = 100, beep_volume = 100;  // the same for the songs, the effects, the low health beep
