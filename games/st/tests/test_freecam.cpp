@@ -137,6 +137,8 @@ int main() {
     };
     CHECK(open("f_htown", 0) && open("f_flame", 2) && open("f_flame", 3));
     CHECK(!open("f_htown", 10) && !open("f_hyral", 1) && !open("f_htown", -1) && !open("f_passenger", 0));
+    CHECK(open("f_htown", 255) && open("f_snow", 255) && open("f_flame", 255));  // (reached by train)
+    CHECK(!open("f_kakushi4", 255) && !open("f_passenger", 255) && !open("d_main", 255));
     CHECK(!open("d_main", 0) && !open(nullptr, 0) && !open("", 0));
 
     if (failures) return std::fprintf(stderr, "%d failed\n", failures), 1;

@@ -11,6 +11,7 @@ namespace ntr {
 namespace {
 
 // SDL scancodes (USB HID usage ids).
+constexpr int kKeyA = 4, kKeyD = 7, kKeyS = 22, kKeyW = 26;
 constexpr int kKeyF = 9, kKeyR = 21, kKeySpace = 44, kKeyRight = 79, kKeyLeft = 80, kKeyDown = 81, kKeyUp = 82;
 
 // The train (st_train.hpp): the lever's notches, the next junction, the whistle, the cannon, the rail map.
@@ -23,6 +24,11 @@ const VehicleAction kTrain[] = {
     {kVbWhistle, "Whistle", "Toot", kPadWest, kKeySpace},
     {kVbFire, "Fire the cannon", "Fire", kPadSouth, kKeyF},
     {kVbMap, "Rail map (route)", "Route", kPadNorth, kKeyR},
+    // (the view by keys; on a controller the right stick. New at the end: older settings files have the first seven)
+    {kVbLookUp, "Look up", "LkUp", kPadNone, kKeyW},
+    {kVbLookLeft, "Look left", "Lk<", kPadNone, kKeyA},
+    {kVbLookDown, "Look down", "LkDn", kPadNone, kKeyS},
+    {kVbLookRight, "Look right", "Lk>", kPadNone, kKeyD},
 };
 // The ship (ph_boat.hpp): go, stop, jump, the cannon, the sea chart. (On a controller the triggers go and stop, the right stick
 // looks around, the left stick moves the cannon's sight, or steers with free sailing: fixed, not here.) Fire is A, the bottom face button: it
@@ -36,6 +42,11 @@ const VehicleAction kBoat[] = {
     // (free sailing, ph_sailing.hpp: the left stick on a controller)
     {kVbSteerLeft, "Steer left (free sailing)", "Left", kPadNone, kKeyLeft},
     {kVbSteerRight, "Steer right (free sailing)", "Right", kPadNone, kKeyRight},
+    // (the view by keys; on a controller the right stick. New at the end: older settings files have the first seven)
+    {kVbLookUp, "Look up", "LkUp", kPadNone, kKeyW},
+    {kVbLookLeft, "Look left", "Lk<", kPadNone, kKeyA},
+    {kVbLookDown, "Look down", "LkDn", kPadNone, kKeyS},
+    {kVbLookRight, "Look right", "Lk>", kPadNone, kKeyD},
 };
 
 // The salvage arm (ph_boat.hpp, Crane): the DS buttons its lever and the game's Back button are on. (On a controller the
@@ -93,7 +104,7 @@ bool bind_vehicle_pad(VehicleBinds& b, VehicleSet set, int action, int pad) {
 }
 
 bool bind_vehicle_key(VehicleBinds& b, VehicleSet set, int action, int scancode) {
-    if (!action_ok(set, action) || scancode <= 0 || scancode >= 512) return false;
+    if (!action_ok(set, action) || !is_valid_key_code(scancode)) return false;
     const int old = b.key[size_t(action)];
     for (int i = 0; i < vehicle_action_count(set); i++)
         if (i != action && b.key[size_t(i)] == scancode) b.key[size_t(i)] = old;
@@ -114,7 +125,7 @@ uint32_t vehicle_pad_bits(const VehicleBinds& b, VehicleSet set, int pad) {
 }
 
 uint32_t vehicle_key_bits(const VehicleBinds& b, VehicleSet set, int scancode) {
-    if (scancode <= 0) return 0;
+    if (!is_valid_key_code(scancode)) return 0;
     uint32_t bits = 0;
     for (int i = 0; i < vehicle_action_count(set); i++)
         if (b.key[size_t(i)] == scancode) bits |= vehicle_action(set, i).bit;
@@ -196,7 +207,7 @@ void parse_vehicle_binds(const std::string& s, VehicleSet set, VehicleBinds& b) 
         else if (p >= 0 && !pad_reserved(p)) parsed.pad[size_t(i)] = p;
         char* end = nullptr;
         const long k = std::strtol(key.c_str(), &end, 10);
-        if (end && *end == 0 && !key.empty() && k >= 0 && k < 512) parsed.key[size_t(i)] = int(k);
+        if (end && *end == 0 && !key.empty() && (k == 0 || is_valid_key_code(int(k)))) parsed.key[size_t(i)] = int(k);
     }
     // (the D-pad's Up and Down, the first defaults of the lever: the triggers' now)
     if (set != VehicleSet::Salvage && parsed.pad[0] == kPadUp && parsed.pad[1] == kPadDown) parsed.pad[0] = parsed.pad[1] = kPadNone;

@@ -163,8 +163,17 @@ public final class NativeInput {
     /** Host master audio volume (0..100%). */
     public static native void nativeSetMasterVolume(int percent);
 
+    /** The songs', the sound effects' and the low health beep's own volume (0..100%), under the master volume. */
+    public static native void nativeSetMixVolumes(int music, int effects, int beep);
+
     /** Cinema effects (0 Off, 1 Cutscenes, 2 Always): bars (any GPU renderer) and depth of field (OpenGL only). */
     public static native void nativeSetCinema(int bars, int dof);
+    /** Real-time lighting (OpenGL only): sun shadows and light from flames and magic. */
+    public static native void nativeSetLighting(boolean on);
+    /** Contact shadows / ambient occlusion (OpenGL only): 0 Off, 1 Soft, 2 Strong. */
+    public static native void nativeSetContactShadows(int mode);
+    /** Glow / bloom (OpenGL only): 0 Off, 1 Soft, 2 Strong. */
+    public static native void nativeSetGlow(int mode);
 
     /** Phantom Hourglass enhancements (Phase 0 settings): Sailing speed (0 Normal, 1 1.5x, 2 2x). */
     public static native void nativeSetSailSpeed(int speed);
