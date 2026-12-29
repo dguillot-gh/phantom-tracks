@@ -18,6 +18,8 @@ extern std::atomic<int> show;       // a screen layout asked for (0 touch screen
 extern std::atomic<int> smooth;     // the picture filter asked for (0 sharp pixels, 1 smooth); -1: none
 extern std::atomic<int> screen_filter;    // post-processing ScreenFilter (0 None..10 DsColour); -1: none
 extern std::atomic<int> filter_strength;  // filter strength 0..100%; -1: none
+extern std::atomic<int> link_outfit;      // Spirit Tracks: Link's outfit (0 story, 1 green, 2 uniform); -1: no change
+extern std::atomic<bool> link_outfit_ok;  // Spirit Tracks: release has verified HasRecruitUniform() addresses
 extern std::atomic<int> mix_volumes;      // music, effects << 8, low health beep << 16, each 0..100%; -1: none
 extern std::atomic<int> master_volume;    // master volume 0..100%; -1: none
 extern std::atomic<bool> fps;       // the FPS counter is shown

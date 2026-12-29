@@ -216,6 +216,9 @@ final class MenuRows {
                         + "Edge Smoothing, or DS Colour.", false, BOTH_GAMES, "");
         add("graphics.filter_strength", GRAPHICS, MAIN, "", "Filter strength", CHOICE,
                 "How strong the screen filter effect is (0% turns the effect off).", false, BOTH_GAMES, "");
+        add("graphics.link_outfit", GRAPHICS, MAIN, "OUTFIT", "Link's outfit", CHOICE,
+                "Choose what Link wears without changing your save. Takes effect at the next door or scene.",
+                false, ST, "");
 
         // ---- AUDIO
         add("game.master_volume", AUDIO, "VOLUME", "Master volume", SLIDER,

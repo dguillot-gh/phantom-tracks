@@ -84,6 +84,14 @@ extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetScreenFilter
     ntr::pad::filter_strength.store(std::clamp(int(strength), 0, 100));
 }
 
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetLinkOutfit)(JNIEnv*, jclass, jint mode) {
+    ntr::pad::link_outfit.store(mode >= 0 && mode <= 2 ? int(mode) : 0);
+}
+
+extern "C" JNIEXPORT jboolean JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeLinkOutfitUsable)(JNIEnv*, jclass) {
+    return ntr::pad::link_outfit_ok.load() ? JNI_TRUE : JNI_FALSE;
+}
+
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetMasterVolume)(JNIEnv*, jclass, jint percent) {
     ntr::pad::master_volume.store(std::clamp(int(percent), 0, 100));
 }

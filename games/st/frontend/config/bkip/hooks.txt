@@ -91,3 +91,7 @@ ov093 0216b060 before  st_zelda_step_pre          # func_ov093_0216b060
 ov093 0216b060 after   st_zelda_step_post         # ...the same function
 ov093 0216b60c instead st_zelda_pathdraw          # func_ov093_0216b60c
 ov093 021691e0 instead st_zelda_pathmark          # func_ov093_021691e0
+
+# Link's outfit (frontend/src/st_outfit.hpp): Inventory::HasRecruitUniform() `after` hook.
+# Overrides only verified visual/model/driver callers; inventory, dialogue and event callers keep the true answer.
+ov000 020a8680 after st_outfit_has_uniform       # Inventory::HasRecruitUniform
