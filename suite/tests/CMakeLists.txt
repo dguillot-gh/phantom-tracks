@@ -249,3 +249,14 @@ add_executable(test_day_clock_and_blenders
   ${NTR_ENGINE_DIR}/remaster/day_cycle.cpp)
 target_include_directories(test_day_clock_and_blenders PRIVATE ${NTR_ENGINE_DIR}/remaster)
 add_test(NAME DayClockAndBlendersTest COMMAND test_day_clock_and_blenders)
+
+add_executable(test_studio_shader
+  ${NTR_ENGINE_DIR}/../tests/test_studio_shader.cpp
+  ${NTR_ENGINE_DIR}/remaster/color_grade.cpp
+  ${NTR_ENGINE_DIR}/remaster/look_files.cpp
+  ${NTR_ENGINE_DIR}/remaster/studio_shader_validator.cpp
+  ${NTR_ENGINE_DIR}/remaster/studio_look_packs.cpp
+  ${NTR_ENGINE_DIR}/remaster/gl_studio_shader.cpp)
+target_compile_definitions(test_studio_shader PRIVATE PHANTOM_TRACKS_NO_GL_HEADERS=1)
+target_include_directories(test_studio_shader PRIVATE ${NTR_ENGINE_DIR}/remaster)
+add_test(NAME StudioShaderTest COMMAND test_studio_shader)

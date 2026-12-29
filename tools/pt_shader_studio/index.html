@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>PT Shader Studio — Offline WebGL 2 Preview</title>
+<style>
+  :root {
+    --bg: #0f1419; --panel: #161e26; --border: #263340;
+    --text: #e6edf3; --muted: #8b9bb0; --accent: #4ecdc4; --err: #ff6b6b; --ok: #51cf66;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); height: 100vh; display: flex; flex-direction: column; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 14px; background: var(--panel); border-bottom: 1px solid var(--border); }
+  header h1 { margin: 0; font-size: 15px; font-weight: 600; color: var(--accent); margin-right: 8px; }
+  select, button, input[type="text"] { background: #1e2934; color: var(--text); border: 1px solid var(--border); border-radius: 5px; padding: 5px 9px; font-size: 12px; }
+  button { cursor: pointer; }
+  button.primary { background: #1e5f5b; border-color: var(--accent); }
+  button:hover { filter: brightness(1.12); }
+  main { flex: 1; display: grid; grid-template-columns: 1fr 1fr; min-height: 0; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; } }
+  .editor-pane { display: flex; flex-direction: column; border-right: 1px solid var(--border); min-height: 0; }
+  .tabs { display: flex; align-items: center; gap: 6px; padding: 6px 10px; background: #131a21; border-bottom: 1px solid var(--border); }
+  .tab { padding: 4px 10px; border-radius: 4px; cursor: pointer; font-size: 12px; color: var(--muted); }
+  .tab.active { background: #22303d; color: var(--text); font-weight: 600; }
+  .meter { margin-left: auto; font-size: 11px; color: var(--muted); font-family: monospace; }
+  textarea { flex: 1; width: 100%; background: #0c1015; color: #dbe7f3; border: none; padding: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; line-height: 1.45; resize: none; outline: none; tab-size: 4; }
+  .diag { padding: 8px 12px; background: #131a21; border-top: 1px solid var(--border); font-family: monospace; font-size: 12px; min-height: 36px; max-height: 110px; overflow-y: auto; white-space: pre-wrap; }
+  .diag.ok { color: var(--ok); }
+  .diag.err { color: var(--err); }
+  .preview-pane { display: flex; flex-direction: column; min-height: 0; }
+  .canvas-wrap { flex: 1; position: relative; display: flex; align-items: center; justify-content: center; background: #090c10; overflow: hidden; }
+  canvas { max-width: 100%; max-height: 100%; image-rendering: pixelated; }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 10px 14px; background: var(--panel); border-top: 1px solid var(--border); font-size: 12px; }
+  .controls label { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+  .controls span.val { color: var(--text); font-family: monospace; min-width: 42px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>PT Shader Studio</h1>
+  <select id="starterSelect" title="Starter looks">
+    <option value="six-tap-glow">Starter: Six-Tap Glow</option>
+    <option value="day-reactive">Starter: Day Reactive Tint</option>
+    <option value="passthrough">Starter: Pass-through</option>
+  </select>
+  <label style="font-size:12px;color:var(--muted);">Image: <input type="file" id="imgUpload" accept="image/*" style="width:170px;" /></label>
+  <button id="applyBtn" class="primary">Apply (Ctrl+Enter)</button>
+  <button id="exportBtn">Export Look Pack (.json bundle)</button>
+</header>
+<main>
+  <section class="editor-pane">
+    <div class="tabs">
+      <div class="tab active" data-tab="post">post.frag</div>
+      <div class="tab" data-tab="common">common.glsl</div>
+      <div class="meter" id="sizeMeter">0 / 16384 B</div>
+    </div>
+    <textarea id="codeEditor" spellcheck="false"></textarea>
+    <div class="diag ok" id="diagBox">Ready. Press Apply or Ctrl+Enter to compile (WebGL 2 / #version 300 es).</div>
+  </section>
+  <section class="preview-pane">
+    <div class="canvas-wrap"><canvas id="glCanvas" width="512" height="384"></canvas></div>
+    <div class="controls">
+      <label>Intensity <input type="range" id="intensity" min="0" max="1" step="0.01" value="0.85" /><span class="val" id="intensityVal">85%</span></label>
+      <label>Split <input type="range" id="split" min="0" max="1" step="0.01" value="0.50" /><span class="val" id="splitVal">50%</span></label>
+      <label>dayTime <input type="range" id="dayTime" min="0" max="1" step="0.005" value="0.50" /><span class="val" id="dayTimeVal">12:00</span></label>
+    </div>
+  </section>
+</main>
+<script>
+const STARTERS = {
+  "six-tap-glow": {
+    common: `// Shared helpers for Six-Tap Glow\nfloat ptLuma(vec3 c) {\n    return dot(c, vec3(0.2126, 0.7152, 0.0722));\n}\n\nvec3 warmCoolSplit(vec3 c) {\n    float l = ptLuma(c);\n    vec3 shadowTint = vec3(0.92, 0.96, 1.06);\n    vec3 highTint   = vec3(1.06, 1.02, 0.94);\n    return c * mix(shadowTint, highTint, smoothstep(0.15, 0.85, l));\n}\n`,
+    post: `// Six-tap hex glow + gentle warm highlights / cool shadows\nvec3 ptShade(vec3 rgb, vec2 uv) {\n    vec3 glow = vec3(0.0);\n    float radius = 2.5;\n    for (int i = 0; i < 6; ++i) {\n        float ang = float(i) * 1.04719755;\n        vec2 off = vec2(cos(ang), sin(ang)) * pixel * radius;\n        vec3 s = ptSample(uv + off);\n        float bright = smoothstep(0.62, 1.0, ptLuma(s));\n        glow += s * bright;\n    }\n    glow /= 6.0;\n    return warmCoolSplit(rgb) + glow * 0.22;\n}\n`
+  },
+  "day-reactive": {
+    common: ``,
+    post: `// Gently keys a subtle horizon tint to dayTime (0..1 across the DS clock day)\nvec3 ptShade(vec3 rgb, vec2 uv) {\n    float daylight = sin(dayTime * 3.14159265);\n    vec3 nightTint = vec3(0.86, 0.92, 1.08);\n    vec3 duskTint  = vec3(1.08, 0.96, 0.88);\n    vec3 noonTint  = vec3(1.00, 1.00, 1.00);\n    float dusk = smoothstep(0.15, 0.45, daylight) * (1.0 - smoothstep(0.55, 0.85, daylight));\n    vec3 tint = mix(nightTint, noonTint, smoothstep(0.20, 0.75, daylight));\n    tint = mix(tint, duskTint, dusk * 0.65);\n    return rgb * tint;\n}\n`
+  },
+  "passthrough": {
+    common: ``,
+    post: `vec3 ptShade(vec3 rgb, vec2 uv) {\n    return rgb;\n}\n`
+  }
+};
+
+const files = { common: STARTERS["six-tap-glow"].common, post: STARTERS["six-tap-glow"].post };
+let activeTab = "post";
+const editor = document.getElementById("codeEditor");
+const diagBox = document.getElementById("diagBox");
+const sizeMeter = document.getElementById("sizeMeter");
+const canvas = document.getElementById("glCanvas");
+const gl = canvas.getContext("webgl2");
+
+const VERT_SRC = `#version 300 es
+precision highp float;
+out vec2 v_pt_uv;
+void main() {
+    vec2 pos = vec2((gl_VertexID == 1) ? 3.0 : -1.0, (gl_VertexID == 2) ? 3.0 : -1.0);
+    v_pt_uv = pos * 0.5 + 0.5;
+    gl_Position = vec4(pos, 0.0, 1.0);
+}`;
+
+function validateSource(common, post) {
+  if (common.length > 16384 || post.length > 16384) return { ok: false, error: "File exceeds 16 KiB limit." };
+  if (/#/.test(common) || /#/.test(post)) return { ok: false, error: "Preprocessor directives ('#') are banned." };
+  const banned = /\b(layout|uniform|attribute|varying|in|out|inout|discard|main|while|do|struct|sampler|texture|texelFetch|gl_\w+)\b/;
+  if (banned.test(common)) return { ok: false, error: "common.glsl: banned identifier detected." };
+  if (banned.test(post)) return { ok: false, error: "post.frag: banned identifier detected." };
+  if (!/\bptShade\b/.test(post)) return { ok: false, error: "post.frag: missing vec3 ptShade(vec3 rgb, vec2 uv)." };
+  const loopRe = /\bfor\s*\(\s*int\s+([A-Za-z_]\w*)\s*=\s*0\s*;\s*\1\s*<\s*([1-8])\s*;\s*\+\+\1\s*\)\s*\{/g;
+  const allFor = (common.match(/\bfor\b/g) || []).length + (post.match(/\bfor\b/g) || []).length;
+  const validFor = (common.match(loopRe) || []).length + (post.match(loopRe) || []).length;
+  if (allFor > 1) return { ok: false, error: "Only 1 bounded 'for' loop is allowed across common.glsl and post.frag." };
+  if (allFor !== validFor) return { ok: false, error: "Loop must match: for (int i = 0; i < N; ++i) { with 1 <= N <= 8." };
+  const rewrite = (s) => s.replace(loopRe, (_, v, n) => `for (int _pt_loop_i = 0; _pt_loop_i < ${n}; ++_pt_loop_i) { int ${v} = _pt_loop_i;`);
+  return { ok: true, common: rewrite(common), post: rewrite(post) };
+}
+
+function assembleFrag(v) {
+  return `#version 300 es
+precision highp float;
+in vec2 v_pt_uv;
+out vec4 _pt_frag_color;
+uniform sampler2D u_pt_scene;
+uniform vec2 u_pt_pixel;
+uniform float u_pt_time;
+uniform float u_pt_day_time;
+uniform float u_pt_intensity;
+uniform float u_pt_split;
+#define pixel u_pt_pixel
+#define time u_pt_time
+#define dayTime u_pt_day_time
+vec3 ptSample(vec2 uv) { return texture(u_pt_scene, clamp(uv, vec2(0.0), vec2(1.0))).rgb; }
+float ptDepth(vec2 uv) { return 1.0; }
+#line 1 1
+${v.common}
+#line 1 2
+${v.post}
+#line 1 0
+void main() {
+    vec4 src = texture(u_pt_scene, v_pt_uv);
+    vec3 res = ptShade(src.rgb, v_pt_uv);
+    if (any(isnan(res)) || any(isinf(res))) res = src.rgb;
+    res = clamp(res, vec3(0.0), vec3(1.0));
+    vec3 blended = mix(src.rgb, res, clamp(u_pt_intensity, 0.0, 1.0));
+    vec3 outc = (v_pt_uv.x < u_pt_split) ? src.rgb : blended;
+    if (abs(v_pt_uv.x - u_pt_split) < u_pt_pixel.x * 1.5) outc = vec3(0.3, 0.85, 0.8);
+    _pt_frag_color = vec4(outc, 1.0);
+}`;
+}
+
+let prog = null, tex = null, vao = null;
+function makeDemoTexture() {
+  const c = document.createElement("canvas");
+  c.width = 512; c.height = 384;
+  const ctx = c.getContext("2d");
+  const sky = ctx.createLinearGradient(0, 0, 0, 210);
+  sky.addColorStop(0, "#3b82c4"); sky.addColorStop(1, "#a7def7");
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, 512, 210);
+  ctx.fillStyle = "#2b9e8f"; ctx.fillRect(0, 210, 512, 174);
+  ctx.fillStyle = "#e8c87d"; ctx.beginPath(); ctx.arc(256, 230, 95, Math.PI, 0); ctx.fill();
+  ctx.fillStyle = "#4fa347"; ctx.beginPath(); ctx.arc(256, 215, 62, Math.PI, 0); ctx.fill();
+  ctx.fillStyle = "#fff3b0"; ctx.beginPath(); ctx.arc(410, 72, 28, 0, Math.PI * 2); ctx.fill();
+  uploadImage(c);
+}
+
+function uploadImage(img) {
+  if (!gl) return;
+  if (!tex) tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+}
+
+function compileCurrent() {
+  files[activeTab] = editor.value;
+  updateMeter();
+  if (!gl) { diagBox.className = "diag err"; diagBox.textContent = "WebGL 2 unavailable in this browser."; return; }
+  const val = validateSource(files.common, files.post);
+  if (!val.ok) { diagBox.className = "diag err"; diagBox.textContent = val.error; return; }
+  const vs = gl.createShader(gl.VERTEX_SHADER);
+  gl.shaderSource(vs, VERT_SRC); gl.compileShader(vs);
+  const fs = gl.createShader(gl.FRAGMENT_SHADER);
+  gl.shaderSource(fs, assembleFrag(val)); gl.compileShader(fs);
+  if (!gl.getShaderParameter(fs, gl.COMPILE_STATUS)) {
+    diagBox.className = "diag err";
+    diagBox.textContent = gl.getShaderInfoLog(fs).replace(/\b1:/g, "common.glsl:").replace(/\b2:/g, "post.frag:");
+    gl.deleteShader(vs); gl.deleteShader(fs);
+    return;
+  }
+  const p = gl.createProgram();
+  gl.attachShader(p, vs); gl.attachShader(p, fs); gl.linkProgram(p);
+  gl.deleteShader(vs); gl.deleteShader(fs);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+    diagBox.className = "diag err"; diagBox.textContent = gl.getProgramInfoLog(p); gl.deleteProgram(p); return;
+  }
+  if (prog) gl.deleteProgram(prog);
+  prog = p;
+  if (!vao) vao = gl.createVertexArray();
+  diagBox.className = "diag ok";
+  diagBox.textContent = "Compiled cleanly (#version 300 es — matches Android GLES 3.2 & Desktop GL 3.3 subset).";
+}
+
+function updateMeter() {
+  const bytes = new TextEncoder().encode(editor.value).length;
+  sizeMeter.textContent = `${bytes} / 16384 B`;
+}
+
+function render(tMs) {
+  if (gl && prog && tex) {
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.useProgram(prog);
+    gl.bindVertexArray(vao);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.uniform1i(gl.getUniformLocation(prog, "u_pt_scene"), 0);
+    gl.uniform2f(gl.getUniformLocation(prog, "u_pt_pixel"), 1 / canvas.width, 1 / canvas.height);
+    gl.uniform1f(gl.getUniformLocation(prog, "u_pt_time"), tMs * 0.001);
+    gl.uniform1f(gl.getUniformLocation(prog, "u_pt_day_time"), parseFloat(document.getElementById("dayTime").value));
+    gl.uniform1f(gl.getUniformLocation(prog, "u_pt_intensity"), parseFloat(document.getElementById("intensity").value));
+    gl.uniform1f(gl.getUniformLocation(prog, "u_pt_split"), parseFloat(document.getElementById("split").value));
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  requestAnimationFrame(render);
+}
+
+document.querySelectorAll(".tab").forEach(tab => {
+  tab.onclick = () => {
+    files[activeTab] = editor.value;
+    activeTab = tab.dataset.tab;
+    document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t === tab));
+    editor.value = files[activeTab];
+    updateMeter();
+  };
+});
+document.getElementById("starterSelect").onchange = (e) => {
+  const s = STARTERS[e.target.value];
+  files.common = s.common; files.post = s.post;
+  editor.value = files[activeTab];
+  compileCurrent();
+};
+document.getElementById("applyBtn").onclick = compileCurrent;
+editor.oninput = updateMeter;
+editor.onkeydown = (e) => { if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); compileCurrent(); } };
+document.getElementById("intensity").oninput = (e) => { document.getElementById("intensityVal").textContent = Math.round(e.target.value * 100) + "%"; };
+document.getElementById("split").oninput = (e) => { document.getElementById("splitVal").textContent = Math.round(e.target.value * 100) + "%"; };
+document.getElementById("dayTime").oninput = (e) => {
+  const hrs = parseFloat(e.target.value) * 24;
+  const h = Math.floor(hrs) % 24, m = Math.floor((hrs - Math.floor(hrs)) * 60);
+  document.getElementById("dayTimeVal").textContent = `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+};
+document.getElementById("imgUpload").onchange = (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  const img = new Image();
+  img.onload = () => { canvas.width = img.width; canvas.height = img.height; uploadImage(img); };
+  img.src = URL.createObjectURL(f);
+};
+document.getElementById("exportBtn").onclick = () => {
+  files[activeTab] = editor.value;
+  const bundle = { look_json: { name: "My Studio Look", author: "Player", version: "1.0", api_version: 1, default_intensity: parseFloat(document.getElementById("intensity").value), needs_depth: false }, common_glsl: files.common, post_frag: files.post };
+  const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: "application/json" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "my-studio-look.ptlook.json"; a.click();
+};
+
+editor.value = files[activeTab];
+makeDemoTexture();
+compileCurrent();
+requestAnimationFrame(render);
+</script>
+</body>
+</html>

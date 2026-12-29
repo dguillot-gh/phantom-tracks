@@ -16,6 +16,9 @@ add_library(ntr_runtime STATIC
   ../remaster/day_clock.cpp
   ../remaster/day_cycle.cpp
   ../remaster/realtime_light.cpp
+  ../remaster/studio_shader_validator.cpp
+  ../remaster/studio_look_packs.cpp
+  ../remaster/gl_studio_shader.cpp
   src/gx_match.cpp
   src/gx_stream.cpp
   src/layer_jobs.cpp
