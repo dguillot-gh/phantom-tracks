@@ -16,7 +16,7 @@
 // on the main thread (software renderer only).
 //
 //   SpiritTracks.exe <rom.nds> [--save-file F] [--data-dir D] [--input-script S] [--exit-after-frames N]
-//                        [--fullscreen] [--unpaced] [--module M] [--read-only-save] [--renderer software|compute|opengl]
+//                        [--fullscreen] [--stretch 0|1] [--unpaced] [--module M] [--read-only-save] [--renderer software|compute|opengl]
 //                        [--scale 2|4|6|8] [--continue] [--wide] [--wide21] [--wide1610] [--textures off|smooth|xbr2|xbr3|xbr4|hq2|hq3|hq4]
 //                        [--fixes 0-3] [--hd-text] [--language auto|en|fr|de|it|es] [--setup] [--no-launcher]
 //                        [--pad-mode auto|controller|touch] [--zelda-move path|free|direct] [--virtual-stylus off|fallback|always] [--interpolate] [--frame-rate off|60|120|144|165|240] [--fps-probe] [--gx-probe] [--gx-check] [--gx-dump-at-frame N]
@@ -391,6 +391,7 @@ uint8_t resolve_language(int lang, bool europe) {
 struct Settings {
     Layout layout = Layout::Bottom;
     bool fullscreen = false;
+    bool stretch = false;  // fill the whole window instead of keeping the DS's shape
     bool smooth = false;  // linear filtering instead of sharp pixels
     bool fps = false;
     bool gpu = true;       // the GPU (OpenGL) renderer, else the software one
@@ -486,6 +487,7 @@ Settings load_settings(const fs::path& p) {
         v.erase(0, v0 == std::string::npos ? v.size() : v0);
         if (k == "layout") s.layout = v == "top" ? Layout::Top : v == "both" ? Layout::Both : v == "single" ? Layout::Single : v == "auto" ? Layout::Auto : Layout::Bottom;
         else if (k == "fullscreen") s.fullscreen = v == "1";
+        else if (k == "stretch") s.stretch = v == "1";
         else if (k == "smooth") s.smooth = v == "1";
         else if (k == "fps") s.fps = v == "1";
         else if (k == "renderer") {  // ("compute", the old default, is OpenGL now: renderer_choice.hpp)
@@ -634,6 +636,7 @@ bool save_settings(const fs::path& p, const Settings& s) {
     f << "# Spirit Tracks recomp settings\n";
     f << "layout=" << (s.layout == Layout::Top ? "top" : s.layout == Layout::Both ? "both" : s.layout == Layout::Single ? "single" : s.layout == Layout::Auto ? "auto" : "bottom") << "\n";
     f << "fullscreen=" << (s.fullscreen ? 1 : 0) << "\n";
+    f << "stretch=" << (s.stretch ? 1 : 0) << "\n";
     f << "smooth=" << (s.smooth ? 1 : 0) << "\n";
     f << "fps=" << (s.fps ? 1 : 0) << "\n";
     f << "renderer=" << ntr::renderer_choice::to_setting({s.gpu, s.compute}, "opengl") << "\n";
@@ -3568,7 +3571,7 @@ private:
         }
         if (two_displays) {
             const ntr::DualViews d = ntr::compute_views_dual(float(w), float(h), float(second_w), float(second_h),
-                                                           ntr::second::layer(), false, extra,
+                                                           ntr::second::layer(), view.stretch, extra,
                                                            dual_3d_ ? 2 : frame.wide_layer);
             v = d.views;
             const int sl = d.second_layer;
@@ -3612,7 +3615,7 @@ private:
             flute_single = s_.flute_active.load() && (ntr::pad::flute_single.load() != 0) && shown != Layout::Both &&
                            !dual_3d_;
             if (flute_single) {
-                v = ntr::compute_flute_views(float(w), float(h), false, extra, frame.wide_layer);
+                v = ntr::compute_flute_views(float(w), float(h), view.stretch, extra, frame.wide_layer);
             } else if (view.layout == Layout::Single || boss_cam || joined_wide_) {
                 // The Single screen layout (single_screen.hpp; LinkFarore's single-screen design). The scene from the
                 // frame and the game's mode (gGame's GameMode object by its vtable, per release: st_hooks.hpp,
@@ -3693,7 +3696,7 @@ private:
                     corner_item_.frame(objs);
                 }
                 single_ = ntr::compute_single_views(float(w), float(h), scene, extra, dual_3d_ ? 2 : frame.wide_layer,
-                                                    map_ok, false, train);
+                                                    map_ok, false, train, view.stretch);
                 // Unmoved, on the train: the corner minimap clear of the drawn touch controls where there is room
                 // (touch_zones.hpp). A place the player dragged or resized to wins, below. Not the map peek's big map.
                 if (train && scene == ntr::SingleScene::Field && single_.mini.w > 0) {
@@ -3712,9 +3715,9 @@ private:
                 ntr::place_single_minimap(single_, view.single_map_place, float(w), float(h));
                 v = single_.views;
             } else if (shown == Layout::Auto) {
-                v = ntr::auto_views(float(w), float(h), s_.auto_view(), false, extra, dual_3d_ ? 2 : frame.wide_layer);
+                v = ntr::auto_views(float(w), float(h), s_.auto_view(), view.stretch, extra, dual_3d_ ? 2 : frame.wide_layer);
             } else {
-                v = ntr::compute_views(float(w), float(h), shown, false, extra, dual_3d_ ? 2 : frame.wide_layer);
+                v = ntr::compute_views(float(w), float(h), shown, view.stretch, extra, dual_3d_ ? 2 : frame.wide_layer);
             }
         }
         const bool single = (view.layout == Layout::Single || boss_cam || joined_wide_) && !two_displays && !flute_single;
@@ -3840,12 +3843,12 @@ private:
             }
             const int train_extra = layer_wide(1) ? extra : 0;
             if (view.vehicle_hints && train_hints_ && train_lever_frames_ > 0 && !flute_single) {  // (the buttons' names beside the train's own controls)
-                const float px = v.bottom.h / 192.0f;
+                const float sx = v.bottom.w / (256.0f + 2.0f * float(train_extra)), sy = v.bottom.h / 192.0f;
                 const ntr::Rect keep[3] = {
                     single ? (single_.mini_shown ? single_.mini : ntr::Rect{})
                            : ntr::Rect{float(ntr::pad::map_x.load()), float(ntr::pad::map_y.load()), float(ntr::pad::map_w.load()), float(ntr::pad::map_h.load())},
-                    cannon_shown_ ? ntr::Rect{v.bottom.x + (cannon_x_ + float(train_extra) - 9) * px, v.bottom.y + (cannon_y_ - 9) * px, 18 * px, 18 * px} : ntr::Rect{},
-                    s_.pointer_shown.load() && !cannon_shown_ ? ntr::Rect{v.bottom.x + (pointer_.x() + float(train_extra) - 9) * px, v.bottom.y + (pointer_.y() - 9) * px, 18 * px, 18 * px} : ntr::Rect{}};
+                    cannon_shown_ ? ntr::Rect{v.bottom.x + (cannon_x_ + float(train_extra)) * sx - 9 * sy, v.bottom.y + (cannon_y_ - 9) * sy, 18 * sy, 18 * sy} : ntr::Rect{},
+                    s_.pointer_shown.load() && !cannon_shown_ ? ntr::Rect{v.bottom.x + (pointer_.x() + float(train_extra)) * sx - 9 * sy, v.bottom.y + (pointer_.y() - 9) * sy, 18 * sy, 18 * sy} : ntr::Rect{}};
                 ntr::draw_vehicle_hints(*gl_, st::train::hint_spots(hint_keys.vehicle, train_.options().left_handed, train_switch_shown_), v.bottom, train_extra,
                                         hud_moves, hud_move_count, keep, 3);
             }
@@ -5490,6 +5493,7 @@ int run_launcher(const fs::path& base, const fs::path& data_dir, fs::path& rom_p
             {"3D frame rate", {"Off", "60", "120", "144", "165", "240"}, std::clamp(s.frame_rate, 0, 5),
              {true, true, true, true, true, true}},
             {"Fullscreen", {"Off", "On"}, s.fullscreen ? 1 : 0, {true, true}},
+            {"Picture size", {"Fit", "Stretch"}, s.stretch ? 1 : 0, {true, true}},
             {"HD text", {"Off", "On"}, s.hd_text ? 1 : 0, {true, true}},
             // Developer option, for testing only (gameplay bugs may happen; not saved): no 60 fps limit, no sound.
             {"Developer (testing only)", {"60 fps", "Unpaced"}, ntr::pad::unpaced.load() ? 1 : 0, {true, true}},
@@ -5550,10 +5554,11 @@ int run_launcher(const fs::path& base, const fs::path& data_dir, fs::path& rom_p
                         s.interp = s.frame_rate > 0;
                         break;
                     case 6: s.fullscreen = c == 1; break;
-                    case 7: s.hd_text = c == 1; break;
-                    case 8: ntr::pad::unpaced = c == 1; break;  // (not saved: the next start is paced)
-                    case 9: s.perf_log = c == 1; break;
-                    case 10: s.dev = c == 1; break;
+                    case 7: s.stretch = c == 1; break;
+                    case 8: s.hd_text = c == 1; break;
+                    case 9: ntr::pad::unpaced = c == 1; break;  // (not saved: the next start is paced)
+                    case 10: s.perf_log = c == 1; break;
+                    case 11: s.dev = c == 1; break;
                     default: break;
                 }
                 stored = save_settings(settings_path, s);
@@ -5575,7 +5580,9 @@ int main(int argc, char** argv) {
     int zelda_move_arg = -1;  // --zelda-move
     int virtual_stylus_arg = -1;  // --virtual-stylus
     bool adventure_menu_arg = false;  // --adventure-menu
-    bool fullscreen_arg = false, unpaced = false, dev_arg = false, read_only_save = false, continue_arg = false, wide_arg = false, wide21_arg = false, wide1610_arg = false;
+    bool fullscreen_arg = false, unpaced = false;
+    int stretch_arg = -1;
+    bool dev_arg = false, read_only_save = false, continue_arg = false, wide_arg = false, wide21_arg = false, wide1610_arg = false;
     int window_arg_w = 0, window_arg_h = 0;  // --window WxH: the window's size at the start
     bool test_settings_arg = false;            // --test-settings: a scripted run reads settings.ini (it never writes it)
     bool fps_probe_arg = false, hd_text_arg = false, setup_arg = false, no_launcher_arg = false;
@@ -5605,6 +5612,10 @@ int main(int argc, char** argv) {
         else if (a == "--renderer" && has) renderer_arg = argv[++i];
         else if (a == "--scale" && has) scale_arg = std::atoi(argv[++i]);
         else if (a == "--fullscreen") fullscreen_arg = true;
+        else if (a == "--stretch" && has) {
+            const std::string v = argv[++i];
+            stretch_arg = (v == "1" || v == "on" || v == "true") ? 1 : 0;
+        }
         else if (a == "--unpaced") unpaced = true;
         else if (a == "--dev") dev_arg = true;
         else if (a == "--load-state" && has) load_state_arg = argv[++i];
@@ -5837,6 +5848,7 @@ int main(int argc, char** argv) {
     if (testing) settings.language = kLangEn;  // scripted tests stay deterministic unless --language overrides it
     if (testing) settings.adventure_menu = false;  // (and their Start is the game's own, unless --adventure-menu)
     if (fullscreen_arg) settings.fullscreen = true;
+    if (stretch_arg >= 0) settings.stretch = stretch_arg != 0;
     if (wide_arg) settings.wide = true;
     if (pad_mode_arg >= 0) settings.pad_mode = pad_mode_arg;
     if (zelda_move_arg >= 0) settings.zelda_move = zelda_move_arg;
@@ -6191,6 +6203,7 @@ int main(int argc, char** argv) {
                          settings.fullscreen, shared.gpu_failed.load(),
                          settings.autosave_card ? kSlots + settings.autosave_card : settings.slot, slot_times(shared.state_dir)};
         ms.fps_corner = settings.fps_corner;
+        ms.stretch = settings.stretch;
         ms.resume_time = resume_time(shared.state_dir);
         ms.stick = settings.stick;
         ms.wide = settings.wide;
@@ -6303,7 +6316,7 @@ int main(int argc, char** argv) {
         const bool lang_changed = ms.language != settings.language;
         if (r == ntr::MenuResult::Quit) request_quit();
         settings.layout = ms.layout, settings.gpu = ms.gpu, settings.scale = ms.scale;
-        settings.smooth = ms.smooth, settings.fps = ms.fps;
+        settings.smooth = ms.smooth, settings.stretch = ms.stretch, settings.fps = ms.fps;
         // (an autosave chosen in States is not the slot F5 saves to)
         settings.autosave_card = std::clamp(ms.slot - kSlots, 0, ntr::kAutosaves);
         if (!settings.autosave_card) settings.slot = ms.slot;
@@ -6980,7 +6993,7 @@ int main(int argc, char** argv) {
                             shared.auto_mode.load() == int(ntr::AutoView::BigSmall)) {
                             const int we = settings.wide ? shared.wide_extra.load() : 0;
                             const ntr::Views av = ntr::auto_views(float(win_pw), float(win_ph), shared.auto_view(),
-                                                                  false, we, shared.wide_layer.load());
+                                                                  settings.stretch, we, shared.wide_layer.load());
                             const float bx = e.button.x * density, by = e.button.y * density;
                             if ((av.small_layer == 0 && av.top.contains(bx, by)) ||
                                 (av.small_layer == 1 && av.bottom.contains(bx, by))) {
@@ -7589,6 +7602,7 @@ int main(int argc, char** argv) {
             if (settings.wide && was_both != (settings.layout == Layout::Both)) video = true;
         }
         if (const int want = ntr::pad::smooth.exchange(-1); want >= 0) settings.smooth = want != 0, changed = true;
+        if (const int want = ntr::pad::stretch.exchange(-1); want >= 0) settings.stretch = want != 0, changed = true;
         if (const int want = ntr::pad::screen_filter.exchange(-1);
             want >= 0 && want < ntr::kScreenFilterCount && want != settings.screen_filter)
             settings.screen_filter = want, changed = true;
@@ -7955,21 +7969,21 @@ int main(int argc, char** argv) {
             int sw = 0, sh = 0;
             ntr::second::size(sw, sh);
             const ntr::DualViews d = ntr::compute_views_dual(float(win_pw), float(win_ph), float(sw), float(sh),
-                                                           ntr::second::layer(), false, wide_extra, wide_layer);
+                                                           ntr::second::layer(), settings.stretch, wide_extra, wide_layer);
             views = d.views;
             float sx = 0, sy = 0;  // a finger on the second display, when it shows the touch screen (the AYN Thor)
             if (d.second_layer == 1 && !menu_open && ntr::second::finger(sx, sy) && d.second.w > 0 && d.second.contains(sx, sy))
                 on_touch = true, touch_rect = d.second, mx = sx, my = sy;
         } else if (flute_single) {
-            views = ntr::compute_flute_views(float(win_pw), float(win_ph), false, wide_extra, wide_layer);
+            views = ntr::compute_flute_views(float(win_pw), float(win_ph), settings.stretch, wide_extra, wide_layer);
         } else if (single_now) {  // (the scene the game thread laid the frame out as)
             views = ntr::compute_single_views(float(win_pw), float(win_ph), ntr::SingleScene(shared.single_scene.load()),
-                                              wide_extra, wide_layer).views;
+                                              wide_extra, wide_layer, true, false, false, settings.stretch).views;
         } else {
             const Layout shown = settings.layout == Layout::Top && shared.pointer_shown ? Layout::Bottom : settings.layout;
             views = shown == Layout::Auto
-                        ? ntr::auto_views(float(win_pw), float(win_ph), shared.auto_view(), false, wide_extra, wide_layer)
-                        : ntr::compute_views(float(win_pw), float(win_ph), shown, false, wide_extra, wide_layer);
+                        ? ntr::auto_views(float(win_pw), float(win_ph), shared.auto_view(), settings.stretch, wide_extra, wide_layer)
+                        : ntr::compute_views(float(win_pw), float(win_ph), shown, settings.stretch, wide_extra, wide_layer);
         }
         std::array<ntr::HudMove, 32> hud{};
         int hud_count = 0;

@@ -52,6 +52,9 @@ public final class NativeInput {
     /** The picture filter: smooth (on) or sharp pixels (off). */
     public static native void nativeSetSmooth(boolean on);
 
+    /** Picture size: stretch to fill the whole display (on) or fit keeping shape (off). */
+    public static native void nativeSetStretch(boolean on);
+
     /** Render dialogue text with a smooth vector font at screen resolution. */
     public static native void nativeSetHdText(boolean on);
 

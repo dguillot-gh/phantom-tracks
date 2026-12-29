@@ -18,6 +18,7 @@ ph GAME main ship.sailing_calls toggle Linebeck's sailing calls
 ph DISPLAY main display.screen choice Screen
 ph DISPLAY main display.two_screen choice Two-screen scenes
 ph DISPLAY main display.fullscreen toggle Fullscreen
+ph DISPLAY main display.stretch choice Picture size
 ph DISPLAY main display.picture choice Pixel scaling
 ph DISPLAY main display.minimap toggle Minimap
 ph DISPLAY main display.minimap_edit action Move and resize minimap
@@ -155,6 +156,7 @@ st GAME main zelda.move choice Phantom Zelda controls
 st DISPLAY main display.screen choice Screen
 st DISPLAY main display.two_screen choice Two-screen scenes
 st DISPLAY main display.fullscreen toggle Fullscreen
+st DISPLAY main display.stretch choice Picture size
 st DISPLAY main display.picture choice Pixel scaling
 st DISPLAY main display.minimap toggle Minimap
 st DISPLAY main display.minimap_edit action Move and resize minimap
