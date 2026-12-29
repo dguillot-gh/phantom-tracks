@@ -9,6 +9,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "../../remaster/day_cycle.hpp"
 #include "../../remaster/realtime_light.hpp"
 
 namespace melonDS {
@@ -35,6 +36,11 @@ public:
     int glow() const { return glow_mode_; }
     bool any_on() const { return on_ || ao_mode_ > 0 || glow_mode_ > 0; }
     void set_indoors(bool indoors) { indoors_.store(indoors, std::memory_order_relaxed); }
+    void set_cutscene(bool cutscene) { cutscene_.store(cutscene, std::memory_order_relaxed); }
+    void set_day_time_hours(float hours) {
+        day_time_active_.store(hours >= 0.0f, std::memory_order_relaxed);
+        day_time_hours_.store(hours, std::memory_order_relaxed);
+    }
     void frame();  // once per emulated frame
 
     // The hook: the 3D picture in `color`, its depth in `depth` (0: none, nothing is done), `w` x `h` pixels.
@@ -76,6 +82,11 @@ private:
     bool on_ = false, failed_ = false;
     int ao_mode_ = 0, glow_mode_ = 0;
     std::atomic<bool> indoors_{false};
+    std::atomic<bool> cutscene_{false};
+    std::atomic<bool> day_time_active_{false};
+    std::atomic<float> day_time_hours_{12.0f};
+    ::remaster::DayShadowStabilizer shadow_stabilizer_{};
+    ::remaster::DaySceneBlender scene_blender_{};
     unsigned shadow_program_ = 0, light_program_ = 0, vao_ = 0, empty_vao_ = 0, vbo_ = 0;
     unsigned shadow_tex_ = 0, shadow_fb_ = 0, copy_tex_ = 0, copy_fb_ = 0, fb_ = 0;
     unsigned glow_program_ = 0, glow_tex_ = 0, glow_fb_ = 0;

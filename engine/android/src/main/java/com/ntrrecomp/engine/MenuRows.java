@@ -105,6 +105,9 @@ final class MenuRows {
         add("game.clock", GAME, MAIN, "", "DS clock", STEPPER,
                 "The DS's clock (used by time-of-day events): Real follows your phone's clock, or Left and Right "
                         + "choose an hour (00:00-23:00).", false, BOTH_GAMES, "");
+        add("game.day_night", GAME, MAIN, "", "Day and night", CHOICE,
+                "Changes lighting and colour tone across the day using the read-only DS clock (never changes game "
+                        + "time). Fast runs a 24-hour cycle in 24 minutes.", false, BOTH_GAMES, "");
         add("game.menu_pause", GAME, MAIN, "", "Pause in this menu", TOGGLE,
                 "The game waits while this menu is open. Off: it keeps running behind the menu, so a change shows "
                         + "live (the game still gets no buttons).", false, BOTH_GAMES, "");
@@ -173,6 +176,10 @@ final class MenuRows {
                 "The game's frames a second. Drag it anywhere on the screen.");
 
         // ---- GRAPHICS
+        add("graphics.picture_style", GRAPHICS, MAIN, "STYLE", "Picture style", CHOICE,
+                "Quick look preset. Original restores the DS defaults and turns day and night off. Enhanced and "
+                        + "Cinematic turn on available effects without changing day and night.",
+                false, BOTH_GAMES, "");
         add("graphics.renderer", GRAPHICS, "RENDERER", "Renderer", CHOICE,
                 "Software draws the 3D as the DS does. OpenGL draws it on the phone's graphics chip, larger and wider. "
                         + "Changing it starts the game again where you are.");
@@ -210,6 +217,33 @@ final class MenuRows {
         add("graphics.glow", GRAPHICS, MAIN, "", "Glow", CHOICE,
                 "Soft bloom around flames, lava, lamps, warp pads, bright windows and the sun on the sea.",
                 false, BOTH_GAMES, "");
+        add("graphics.color_look", GRAPHICS, MAIN, "COLOUR", "Colour look", CHOICE,
+                "Grades the finished 3D picture before 2D text, hearts and menus. Off skips the pass completely.",
+                false, BOTH_GAMES, "");
+        add("graphics.grade_exposure", GRAPHICS, MAIN, "", "Exposure", SLIDER,
+                "Brightness multiplier (0.40 to 1.60; 50% is neutral).", false, BOTH_GAMES, "");
+        add("graphics.grade_contrast", GRAPHICS, MAIN, "", "Contrast", SLIDER,
+                "Contrast around middle grey (-1.00 to 1.00; 50% is neutral).", false, BOTH_GAMES, "");
+        add("graphics.grade_highlights", GRAPHICS, MAIN, "", "Highlights", SLIDER,
+                "Adjusts the brightest parts of the 3D picture (50% is neutral).", false, BOTH_GAMES, "");
+        add("graphics.grade_shadows", GRAPHICS, MAIN, "", "Shadows", SLIDER,
+                "Lifts or deepens the darker parts of the 3D picture (50% is neutral).", false, BOTH_GAMES, "");
+        add("graphics.grade_saturation", GRAPHICS, MAIN, "", "Saturation", SLIDER,
+                "Colour vividness (0.00 to 2.00; 50% is neutral).", false, BOTH_GAMES, "");
+        add("graphics.grade_hue_shift", GRAPHICS, MAIN, "", "Hue shift", SLIDER,
+                "Rotates colours around the wheel (-180 to 180 degrees; 50% is neutral).", false, BOTH_GAMES, "");
+        add("graphics.grade_warmth", GRAPHICS, MAIN, "", "Warmth", SLIDER,
+                "Cooler blue to warmer amber (-1.00 to 1.00; 50% is neutral).", false, BOTH_GAMES, "");
+        add("graphics.grade_reset", GRAPHICS, MAIN, "", "Reset", ACTION,
+                "Sets the colour look back to Off and all seven sliders to neutral.", false, BOTH_GAMES, "");
+        add("graphics.grade_save", GRAPHICS, MAIN, "", "Save as my look", ACTION,
+                "Saves the current slider values as a .look file in the game's looks folder.",
+                false, BOTH_GAMES, "");
+        add("graphics.studio_look", GRAPHICS, MAIN, "", "Studio look", CHOICE,
+                "Runs a custom GLSL shader pack from the looks folder on the finished 3D picture.",
+                false, BOTH_GAMES, "");
+        add("graphics.studio_intensity", GRAPHICS, MAIN, "", "Intensity", SLIDER,
+                "Blend strength for the active Studio look (0% skips the pass).", false, BOTH_GAMES, "");
         add("graphics.screen_filter", GRAPHICS, MAIN, "SCREEN FILTER", "Screen filter", CHOICE,
                 "Post-processing screen shader on the DS picture: None (default, uses Picture's Sharp/Smooth), "
                         + "Sharp, Smooth, CRT, Scanlines, LCD Grid, Handheld Color, LCD + Handheld, CRT Plus, "

@@ -325,12 +325,30 @@ void GlCinema::release() {
     if (fb_) glDeleteFramebuffers(1, &fb_);
     if (copy_fb_) glDeleteFramebuffers(1, &copy_fb_);
     if (copy_tex_) glDeleteTextures(1, &copy_tex_);
+    if (ping_tex_) glDeleteTextures(1, &ping_tex_);
+    if (pong_tex_) glDeleteTextures(1, &pong_tex_);
     if (tile_tex_) glDeleteTextures(1, &tile_tex_);
     if (focus_program_) glDeleteProgram(focus_program_);
     if (focus_tex_[0]) glDeleteTextures(3, focus_tex_);
     program_ = tile_program_ = focus_program_ = vao_ = fb_ = copy_fb_ = copy_tex_ = tile_tex_ = 0;
+    ping_tex_ = pong_tex_ = 0;
     focus_tex_[0] = focus_tex_[1] = focus_tex_[2] = 0;
     w_ = h_ = tile_w_ = tile_h_ = 0;
+    color_grade_.shutdown();
+    studio_shader_.unload();
+}
+
+bool GlCinema::load_studio_pack(const ::remaster::StudioLookPack& pack) {
+#ifdef __ANDROID__
+    constexpr auto kDialect = ::remaster::StudioDialect::Gles300Es;
+#else
+    constexpr auto kDialect = ::remaster::StudioDialect::Gl33Core;
+#endif
+    return studio_shader_.load_pack(pack, kDialect);
+}
+
+void GlCinema::unload_studio_pack() {
+    studio_shader_.unload();
 }
 
 bool GlCinema::frame(bool cutscene) {
@@ -365,7 +383,11 @@ bool GlCinema::ensure(int w, int h, int tile) {
     }
     if (w != w_ || h != h_) {
         if (copy_tex_) glDeleteTextures(1, &copy_tex_);
+        if (ping_tex_) glDeleteTextures(1, &ping_tex_);
+        if (pong_tex_) glDeleteTextures(1, &pong_tex_);
         copy_tex_ = make_texture(w, h, GL_LINEAR);
+        ping_tex_ = make_texture(w, h, GL_LINEAR);
+        pong_tex_ = make_texture(w, h, GL_LINEAR);
         w_ = w, h_ = h;
     }
     const int tw = (w + tile - 1) / tile, th = (h + tile - 1) / tile;
@@ -480,49 +502,92 @@ void GlCinema::post(unsigned color, unsigned depth, int w, int h, int scale) {
             glUniform2f(glGetUniformLocation(tile_program_, "uTileUv"), tile_u, tile_v);
             glDrawArrays(GL_TRIANGLES, 0, 3);
         }
-        // The picture as it is, to read from while writing over it.
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, copy_fb_);
-        glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, color, 0);
-        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fb_);
-        glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, copy_tex_, 0);
-        glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
-        // Back into the picture, through the effects.
-        glBindFramebuffer(GL_FRAMEBUFFER, fb_);
-        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, color, 0);
-        glDrawBuffers(1, &attachment);
-        glViewport(0, 0, w, h);
-        glUseProgram(program_);
-        glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D, copy_tex_);
-        glBindSampler(0, 0);
-        glActiveTexture(GL_TEXTURE2);
-        glBindTexture(GL_TEXTURE_2D, tile_tex_);
-        glBindSampler(2, 0);
-        glUniform1i(glGetUniformLocation(program_, "uColor"), 0);
-        glUniform1i(glGetUniformLocation(program_, "uDepth"), 1);
-        bind_mix(program_);
-        glUniform1i(glGetUniformLocation(program_, "uTiles"), 2);
-        glUniform1i(glGetUniformLocation(program_, "uFocus"), 3);
-        glUniform2f(glGetUniformLocation(program_, "uTileUv"), tile_u, tile_v);
-        glUniform2f(glGetUniformLocation(program_, "uFocusPoint"), focus_x_, focus_y_);
-        glUniform2f(glGetUniformLocation(program_, "uTexel"), 1.0f / float(w), 1.0f / float(h));
-        // The bars: down to 2.39:1 (2:1 on a 4:3 picture), eased.
-        const float aspect = float(w) / float(h), target = aspect >= 1.6f ? 2.39f : 2.0f;
-        const float ease = bars_ * bars_ * (3 - 2 * bars_);
-        glUniform1f(glGetUniformLocation(program_, "uBar"), std::max(0.0f, (1.0f - aspect / target) / 2) * ease);
-        glUniform1f(glGetUniformLocation(program_, "uRadius"), radius);
-        glUniform1i(glGetUniformLocation(program_, "uHasDepth"), depth ? 1 : 0);
-        const int debug = debug_view();
-        glUniform1i(glGetUniformLocation(program_, "uDebug"), debug);
-        if (debug) {
-            float pts[kMaxSpots * 3] = {};
-            const int n = int(std::min<size_t>(spots_.size(), kMaxSpots));
-            for (int i = 0; i < n; i++)
-                for (int k = 0; k < 3; k++) pts[i * 3 + k] = spots_[size_t(i)][size_t(k)];
-            glUniform3fv(glGetUniformLocation(program_, "uSpots"), kMaxSpots, pts);
-            glUniform1i(glGetUniformLocation(program_, "uSpotCount"), n);
+        const bool run_studio = studio_shader_.is_active() && studio_intensity_ > 1e-5f;
+        const bool run_grade = !::remaster::is_neutral(grade_params_);
+        const bool run_cinema = bars_ > 0 || dof_ > 0;
+        unsigned cur_tex = color;
+
+        // Stage 1: PT Shader Studio user pass (raw finished 3D picture, before built-in grade/DoF/bars).
+        if (run_studio) {
+            glBindFramebuffer(GL_FRAMEBUFFER, fb_);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, ping_tex_, 0);
+            glDrawBuffers(1, &attachment);
+            glViewport(0, 0, w, h);
+            if (studio_shader_.apply(cur_tex, depth, w, h, emulated_time_sec_, day_time_01_, studio_intensity_)) {
+                cur_tex = ping_tex_;
+            }
         }
-        glDrawArrays(GL_TRIANGLES, 0, 3);
+
+        // Stage 2: Built-in Colour Grade (single pass combining day/night + player's colour look).
+        if (run_grade) {
+#ifdef __ANDROID__
+            constexpr bool kIsGles = true;
+#else
+            constexpr bool kIsGles = false;
+#endif
+            glBindFramebuffer(GL_FRAMEBUFFER, fb_);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, pong_tex_, 0);
+            glDrawBuffers(1, &attachment);
+            glViewport(0, 0, w, h);
+            if (color_grade_.apply(cur_tex, w, h, grade_params_, kIsGles)) {
+                cur_tex = pong_tex_;
+            }
+        }
+
+        if (run_cinema) {
+            if (cur_tex == color) {
+                // The picture as it is, to read from while writing over it.
+                glBindFramebuffer(GL_READ_FRAMEBUFFER, copy_fb_);
+                glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, color, 0);
+                glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fb_);
+                glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, copy_tex_, 0);
+                glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+                cur_tex = copy_tex_;
+            }
+            // Back into the picture, through DoF (Stage 3) and Cinema Bars (Stage 4).
+            glBindFramebuffer(GL_FRAMEBUFFER, fb_);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, color, 0);
+            glDrawBuffers(1, &attachment);
+            glViewport(0, 0, w, h);
+            glUseProgram(program_);
+            glActiveTexture(GL_TEXTURE0);
+            glBindTexture(GL_TEXTURE_2D, cur_tex);
+            glBindSampler(0, 0);
+            glActiveTexture(GL_TEXTURE2);
+            glBindTexture(GL_TEXTURE_2D, tile_tex_);
+            glBindSampler(2, 0);
+            glUniform1i(glGetUniformLocation(program_, "uColor"), 0);
+            glUniform1i(glGetUniformLocation(program_, "uDepth"), 1);
+            bind_mix(program_);
+            glUniform1i(glGetUniformLocation(program_, "uTiles"), 2);
+            glUniform1i(glGetUniformLocation(program_, "uFocus"), 3);
+            glUniform2f(glGetUniformLocation(program_, "uTileUv"), tile_u, tile_v);
+            glUniform2f(glGetUniformLocation(program_, "uFocusPoint"), focus_x_, focus_y_);
+            glUniform2f(glGetUniformLocation(program_, "uTexel"), 1.0f / float(w), 1.0f / float(h));
+            // The bars: down to 2.39:1 (2:1 on a 4:3 picture), eased.
+            const float aspect = float(w) / float(h), target = aspect >= 1.6f ? 2.39f : 2.0f;
+            const float ease = bars_ * bars_ * (3 - 2 * bars_);
+            glUniform1f(glGetUniformLocation(program_, "uBar"), std::max(0.0f, (1.0f - aspect / target) / 2) * ease);
+            glUniform1f(glGetUniformLocation(program_, "uRadius"), radius);
+            glUniform1i(glGetUniformLocation(program_, "uHasDepth"), depth ? 1 : 0);
+            const int debug = debug_view();
+            glUniform1i(glGetUniformLocation(program_, "uDebug"), debug);
+            if (debug) {
+                float pts[kMaxSpots * 3] = {};
+                const int n = int(std::min<size_t>(spots_.size(), kMaxSpots));
+                for (int i = 0; i < n; i++)
+                    for (int k = 0; k < 3; k++) pts[i * 3 + k] = spots_[size_t(i)][size_t(k)];
+                glUniform3fv(glGetUniformLocation(program_, "uSpots"), kMaxSpots, pts);
+                glUniform1i(glGetUniformLocation(program_, "uSpotCount"), n);
+            }
+            glDrawArrays(GL_TRIANGLES, 0, 3);
+        } else if (cur_tex != color) {
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, copy_fb_);
+            glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, cur_tex, 0);
+            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fb_);
+            glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, color, 0);
+            glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        }
     }
 
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, GLuint(fb_draw));

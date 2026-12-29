@@ -371,11 +371,13 @@ private:
     // GX command streams: frame interpolation, --gx-probe, --gx-check.
     std::unique_ptr<gx::Streams> gx_;
     std::unique_ptr<GlBetween> between_;
-    std::unique_ptr<GlCinema> cinema_;    // bars and depth of field (set_cinema)
+    std::unique_ptr<GlCinema> cinema_;    // 4-stage post-3D: studio, colour grade, DoF, bars
     std::unique_ptr<GlLighting> lighting_;  // set_lighting
-    ::remaster::GlColorGrade color_grade_;
     ::remaster::ColorGradeParams color_grade_params_{};
     ::remaster::DayClock day_clock_;
+    ::remaster::DaySceneBlender day_scene_blender_{};
+    bool lighting_indoors_ = false;
+    bool in_cutscene_ = false;
     LayerJobs layer_jobs_;  // the Single layout's layer renders (layer_jobs.hpp)  // frames between emulated frames (display_rate)
     double perf_host_s_ = 0, perf_max_s_ = 0;
     u64 perf_steps_mark_ = 0, perf_calls_mark_ = 0;

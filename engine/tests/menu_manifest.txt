@@ -8,6 +8,7 @@ ph GAME main game.quit action Quit the game
 ph GAME main game.language choice Language
 ph GAME main game.autosave choice Autosave
 ph GAME main game.clock stepper DS clock
+ph GAME main game.day_night choice Day and night
 ph GAME main game.menu_pause toggle Pause in this menu
 ph GAME main ship.controls toggle Ship controller controls
 ph GAME main ship.sail_speed choice Sailing speed
@@ -22,6 +23,7 @@ ph DISPLAY main display.picture choice Pixel scaling
 ph DISPLAY main display.minimap toggle Minimap
 ph DISPLAY main display.minimap_edit action Move and resize minimap
 ph DISPLAY main display.fps choice FPS counter
+ph GRAPHICS main graphics.picture_style choice Picture style
 ph GRAPHICS main graphics.renderer choice Renderer
 ph GRAPHICS main graphics.resolution choice Resolution
 ph GRAPHICS main graphics.textures choice Texture filter
@@ -35,6 +37,18 @@ ph GRAPHICS main graphics.cinema_dof choice Depth of field
 ph GRAPHICS main graphics.rt_light toggle Real-time lighting
 ph GRAPHICS main graphics.contact_shadows choice Contact shadows
 ph GRAPHICS main graphics.glow choice Glow
+ph GRAPHICS main graphics.color_look choice Colour look
+ph GRAPHICS main graphics.grade_exposure slider Exposure
+ph GRAPHICS main graphics.grade_contrast slider Contrast
+ph GRAPHICS main graphics.grade_highlights slider Highlights
+ph GRAPHICS main graphics.grade_shadows slider Shadows
+ph GRAPHICS main graphics.grade_saturation slider Saturation
+ph GRAPHICS main graphics.grade_hue_shift slider Hue shift
+ph GRAPHICS main graphics.grade_warmth slider Warmth
+ph GRAPHICS main graphics.grade_reset action Reset
+ph GRAPHICS main graphics.grade_save action Save as my look
+ph GRAPHICS main graphics.studio_look choice Studio look
+ph GRAPHICS main graphics.studio_intensity slider Intensity
 ph GRAPHICS main graphics.screen_filter choice Screen filter
 ph GRAPHICS main graphics.filter_strength choice Filter strength
 ph AUDIO main game.master_volume slider Master volume
@@ -146,6 +160,7 @@ st GAME main game.quit action Quit the game
 st GAME main game.language choice Language
 st GAME main game.autosave choice Autosave
 st GAME main game.clock stepper DS clock
+st GAME main game.day_night choice Day and night
 st GAME main game.menu_pause toggle Pause in this menu
 st GAME main train.controls toggle Train button controls
 st GAME main train.detent toggle Stop before reverse
@@ -159,6 +174,7 @@ st DISPLAY main display.picture choice Pixel scaling
 st DISPLAY main display.minimap toggle Minimap
 st DISPLAY main display.minimap_edit action Move and resize minimap
 st DISPLAY main display.fps choice FPS counter
+st GRAPHICS main graphics.picture_style choice Picture style
 st GRAPHICS main graphics.renderer choice Renderer
 st GRAPHICS main graphics.resolution choice Resolution
 st GRAPHICS main graphics.textures choice Texture filter
@@ -172,6 +188,18 @@ st GRAPHICS main graphics.cinema_dof choice Depth of field
 st GRAPHICS main graphics.rt_light toggle Real-time lighting
 st GRAPHICS main graphics.contact_shadows choice Contact shadows
 st GRAPHICS main graphics.glow choice Glow
+st GRAPHICS main graphics.color_look choice Colour look
+st GRAPHICS main graphics.grade_exposure slider Exposure
+st GRAPHICS main graphics.grade_contrast slider Contrast
+st GRAPHICS main graphics.grade_highlights slider Highlights
+st GRAPHICS main graphics.grade_shadows slider Shadows
+st GRAPHICS main graphics.grade_saturation slider Saturation
+st GRAPHICS main graphics.grade_hue_shift slider Hue shift
+st GRAPHICS main graphics.grade_warmth slider Warmth
+st GRAPHICS main graphics.grade_reset action Reset
+st GRAPHICS main graphics.grade_save action Save as my look
+st GRAPHICS main graphics.studio_look choice Studio look
+st GRAPHICS main graphics.studio_intensity slider Intensity
 st GRAPHICS main graphics.screen_filter choice Screen filter
 st GRAPHICS main graphics.filter_strength choice Filter strength
 st AUDIO main game.master_volume slider Master volume

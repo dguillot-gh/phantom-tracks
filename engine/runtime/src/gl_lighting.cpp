@@ -1155,13 +1155,40 @@ void GlLighting::post(melonDS::GPU& gpu, unsigned color, unsigned depth, int w, 
     timing().begin();
     pictures_++;
     const bool want_indoors = indoors_.load(std::memory_order_relaxed);
+    const bool want_cutscene = cutscene_.load(std::memory_order_relaxed);
+    const bool day_on = day_time_active_.load(std::memory_order_relaxed);
+    const float day_hours = day_time_hours_.load(std::memory_order_relaxed);
+    constexpr float kDtSec = 1.0f / 60.0f;
+    const remaster::SunStyle base_out = remaster::sun_style(0.0f);
+    const ::remaster::NoonBaseline noon_base{
+        {base_out.to_sun.x, base_out.to_sun.y, base_out.to_sun.z},
+        base_out.strength,
+        base_out.softness,
+    };
+    const auto day_sample = day_on ? ::remaster::evaluate_day_cycle(day_hours, noon_base) : ::remaster::DayCycleSample{};
+    const auto stable_dir = day_on ? shadow_stabilizer_.update(day_hours, kDtSec, noon_base, day_sample.shadow_strength)
+                                   : ::remaster::Vec3{base_out.to_sun.x, base_out.to_sun.y, base_out.to_sun.z};
+    if (day_on) {
+        scene_blender_.update(want_indoors, want_cutscene, kDtSec);
+    }
+    const float day_w = day_on ? scene_blender_.effective_lighting_weight() : 0.0f;
+    const auto blend_sun = [&](const remaster::SunStyle& base) -> remaster::SunStyle {
+        if (!day_on || day_w <= 1e-6f) return base;
+        const LightVec3 target_dir{stable_dir.x, stable_dir.y, stable_dir.z};
+        const LightVec3 dir = remaster::normalized(base.to_sun * (1.0f - day_w) + target_dir * day_w);
+        const float strength = base.strength * (1.0f - day_w) + day_sample.shadow_strength * day_w;
+        const float softness = base.softness * (1.0f - day_w) + day_sample.shadow_softness * day_w;
+        return {dir, strength, softness};
+    };
+
     std::vector<remaster::PointLight> lights;
     float indoors = want_indoors ? 1.0f : 0.0f;
     // Update sun style first from current scene's indoor blend, then build shadow casters along that sun direction.
-    const remaster::SunStyle pre_style = remaster::sun_style(indoors);
+    const remaster::SunStyle pre_style = blend_sun(remaster::sun_style(indoors));
     build(gpu, s, u, floor_y, pre_style.to_sun, want_indoors, on_);
     const float mean = on_ ? scenes_.update(raw_mean, u, spots_, lights, want_indoors, &indoors) : raw_mean;
-    const remaster::SunStyle style = remaster::sun_style(indoors);
+    const remaster::SunStyle style = blend_sun(remaster::sun_style(indoors));
+    const float point_boost = day_on ? (1.0f + (day_sample.emissive_boost - 1.0f) * day_w) : 1.0f;
     const LightVec3 focus = u(0, 0, mean);
 
     // The shadow map: its reach in steps, so its pixels do not change size as the camera moves a little.
@@ -1264,7 +1291,8 @@ void GlLighting::post(melonDS::GPU& gpu, unsigned color, unsigned depth, int w, 
         float place[32] = {}, tint[32] = {};
         for (size_t i = 0; i < lights.size(); i++) {
             const remaster::PointLight& l = lights[i];
-            const float p4[4] = {l.at.x, l.at.y, l.at.z, l.radius}, c4[4] = {l.color.x, l.color.y, l.color.z, l.strength};
+            const float boosted_strength = l.strength * point_boost;
+            const float p4[4] = {l.at.x, l.at.y, l.at.z, l.radius}, c4[4] = {l.color.x, l.color.y, l.color.z, boosted_strength};
             std::memcpy(place + i * 4, p4, sizeof p4), std::memcpy(tint + i * 4, c4, sizeof c4);
         }
         glUniform1i(loc("uLights"), int(lights.size()));

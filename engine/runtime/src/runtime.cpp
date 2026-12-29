@@ -1534,6 +1534,7 @@ void RuntimeImpl::set_lighting(bool on) {
 }
 
 void RuntimeImpl::set_lighting_indoors(bool indoors) {
+    lighting_indoors_ = indoors;
     if (lighting_) lighting_->set_indoors(indoors);
 }
 
@@ -1563,35 +1564,45 @@ void RuntimeImpl::set_color_grade(float exposure, float contrast, float highligh
     next.highlights = highlights;
     next.shadows = shadows;
     next.saturation = saturation;
-    next.hue_shift_deg = hue_shift_deg;
+    next.hue_shift = hue_shift_deg;
     next.warmth = warmth;
     color_grade_params_ = ::remaster::clamp_grade(next);
-    if (!::remaster::is_neutral(color_grade_params_)) hook_post3d();
+    if (!cinema_ && !::remaster::is_neutral(color_grade_params_)) {
+        cinema_ = std::make_unique<GlCinema>();
+        hook_post3d();
+    }
+    if (cinema_) cinema_->set_color_grade(color_grade_params_);
     if (nds) nds->GPU.GPU3D.RenderFrameIdentical = false;
 }
 
 void RuntimeImpl::set_day_clock_mode(int mode) {
     switch (mode) {
-    case 1: day_clock_.set_mode(::remaster::DayClockMode::DsClock); break;
-    case 2: day_clock_.set_mode(::remaster::DayClockMode::Fast); break;
-    default: day_clock_.set_mode(::remaster::DayClockMode::Off); break;
+    case 1: day_clock_.set_mode(::remaster::DayNightMode::DsClock); break;
+    case 2: day_clock_.set_mode(::remaster::DayNightMode::Fast); break;
+    default: day_clock_.set_mode(::remaster::DayNightMode::Off); break;
+    }
+    if (mode != 0 || day_clock_.debug_time_override().has_value()) {
+        if (!cinema_) cinema_ = std::make_unique<GlCinema>();
+        hook_post3d();
     }
 }
 
 void RuntimeImpl::set_day_time_override(float hours) {
     if (hours < 0.0f) {
-        day_clock_.clear_debug_time_override();
+        day_clock_.set_debug_time_override(std::nullopt);
     } else {
         day_clock_.set_debug_time_override(hours);
+        if (!cinema_) cinema_ = std::make_unique<GlCinema>();
+        hook_post3d();
     }
 }
 
 ::remaster::DsRtcTime RuntimeImpl::get_emulated_rtc_time_readonly() const {
     ::remaster::DsRtcTime t;
     if (!nds) return t;
-    // Read-only snapshot of melonDS RTC BCD registers (never writes RTC or touches ARM9 memory).
-    const auto& rtc = nds->RTC;
-    (void)rtc;
+    // Read-only snapshot of melonDS emulated RTC (never writes RTC or touches ARM9 memory).
+    int year = 0, month = 0, day = 0;
+    nds->RTC.GetDateTime(year, month, day, t.hour, t.minute, t.second);
     return t;
 }
 
@@ -1599,16 +1610,36 @@ void RuntimeImpl::hook_post3d() {
     melonDS::FfccPost3DContext = this;
     melonDS::FfccPost3DHook = [](void* self, unsigned color, unsigned depth, int w, int h, int scale) {
         auto* rt = static_cast<RuntimeImpl*>(self);
-        // (the depth with the translucent polygons is the blur's: light falls on what is behind them)
-        if (rt->lighting_) rt->lighting_->post(rt->nds->GPU, color, depth ? melonDS::FfccDofBackTex : 0, w, h);
-        if (rt->cinema_) rt->cinema_->post(color, depth, w, h, scale);
-        if (!::remaster::is_neutral(rt->color_grade_params_)) {
-#ifdef __ANDROID__
-            const bool is_gles = true;
-#else
-            const bool is_gles = false;
-#endif
-            rt->color_grade_.apply(color, w, h, rt->color_grade_params_, is_gles);
+        const auto rtc = rt->get_emulated_rtc_time_readonly();
+        const auto time_hours = rt->day_clock_.step_frame(rtc, false, 60.0);
+        if (rt->lighting_) {
+            rt->lighting_->set_cutscene(rt->in_cutscene_);
+            rt->lighting_->set_day_time_hours(time_hours.has_value() ? *time_hours : -1.0f);
+            // (the depth with the translucent polygons is the blur's: light falls on what is behind them)
+            rt->lighting_->post(rt->nds->GPU, color, depth ? melonDS::FfccDofBackTex : 0, w, h);
+        }
+        // Exact 4-stage order inside GlCinema::post:
+        // 1) User Studio Shader, 2) Built-in Colour Grade (day/night + look), 3) DoF, 4) Cinema Bars.
+        if (rt->cinema_) {
+            ::remaster::ColorGradeParams final_grade = rt->color_grade_params_;
+            if (time_hours.has_value()) {
+                const auto base_out = ::ntr::remaster::sun_style(0.0f);
+                const ::remaster::NoonBaseline noon_base{
+                    {base_out.to_sun.x, base_out.to_sun.y, base_out.to_sun.z},
+                    base_out.strength,
+                    base_out.softness,
+                };
+                const auto sample = ::remaster::evaluate_day_cycle(*time_hours, noon_base);
+                rt->day_scene_blender_.update(rt->lighting_indoors_, rt->in_cutscene_, 1.0f / 60.0f);
+                // Keep IndoorKind::Unknown until house-vs-dungeon classification is measured (0% tint indoors).
+                const auto day_grade = rt->day_scene_blender_.effective_grade(sample.grade, ::remaster::IndoorKind::Unknown);
+                final_grade = ::remaster::compose_grades(day_grade, rt->color_grade_params_, true);
+            }
+            rt->cinema_->set_color_grade(final_grade);
+            const float emulated_time_sec = float(rt->frames_) / 60.0f;
+            const float day_time_01 = (time_hours.has_value() ? *time_hours : rtc.to_hours()) / 24.0f;
+            rt->cinema_->set_studio_clock(emulated_time_sec, day_time_01);
+            rt->cinema_->post(color, depth, w, h, scale);
         }
     };
 }

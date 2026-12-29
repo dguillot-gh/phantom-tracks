@@ -8,6 +8,10 @@
 #include <utility>
 #include <vector>
 
+#include "color_grade.hpp"
+#include "gl_color_grade.hpp"
+#include "gl_studio_shader.hpp"
+
 namespace ntr {
 
 class GlCinema {
@@ -23,15 +27,39 @@ public:
     // Once per emulated frame: moves the bars and the blur towards what they should be (in or out over half a
     // second). True while they change: the 3D must be drawn again even if the game's scene did not change.
     bool frame(bool cutscene);
-    bool active() const { return bars_ > 0 || dof_ > 0; }
+    bool active() const {
+        return bars_ > 0 || dof_ > 0 || !::remaster::is_neutral(grade_params_) ||
+               (studio_shader_.is_active() && studio_intensity_ > 1e-5f);
+    }
+
+    // Stage 1: PT Shader Studio user pass (runs on raw 3D picture before built-in grade, DoF, and bars).
+    bool load_studio_pack(const ::remaster::StudioLookPack& pack);
+    void unload_studio_pack();
+    void set_studio_intensity(float intensity) { studio_intensity_ = intensity; }
+    void set_studio_clock(float emulated_time_sec, float day_time_01) {
+        emulated_time_sec_ = emulated_time_sec;
+        day_time_01_ = day_time_01;
+    }
+    const std::string& studio_last_error() const { return studio_shader_.last_error(); }
+    bool studio_active() const { return studio_shader_.is_active(); }
+    bool studio_needs_depth() const { return studio_shader_.active_needs_depth(); }
+
+    // Stage 2: Built-in Colour Grade (composed day/night + player look).
+    void set_color_grade(const ::remaster::ColorGradeParams& params) { grade_params_ = params; }
+    const ::remaster::ColorGradeParams& color_grade() const { return grade_params_; }
+    bool has_color_grade() const { return !::remaster::is_neutral(grade_params_); }
 
     // The hook: the 3D picture in `color` (its depth in `depth`, or 0), `w` x `h` pixels.
+    // Exact 4-stage order: 1) User Studio Shader, 2) Colour Grade, 3) Depth of Field, 4) Cinema Bars.
     void post(unsigned color, unsigned depth, int w, int h, int scale);
     // The GL context was made again (another renderer): its objects are gone, make them again when next needed.
     void forget() {
         program_ = tile_program_ = focus_program_ = vao_ = fb_ = copy_fb_ = copy_tex_ = tile_tex_ = 0;
+        ping_tex_ = pong_tex_ = 0;
         focus_tex_[0] = focus_tex_[1] = focus_tex_[2] = 0;
         w_ = h_ = tile_w_ = tile_h_ = 0, failed_ = false, focus_fresh_ = true;
+        color_grade_.shutdown();
+        studio_shader_.unload();
     }
     // Where the depth of field focuses, in the picture's 0-1 (y down): its middle a little low by default. `x`, `y`:
     // the point shown (the debug views); `target_x`, `target_y`: where the depth in focus is taken. `mix`: while the
@@ -62,6 +90,13 @@ private:
     int focus_transition_ = 0, transition_seen_ = 0;
     std::vector<std::array<float, 3>> spots_;
     bool failed_ = false;
+    unsigned ping_tex_ = 0, pong_tex_ = 0;
+    ::remaster::ColorGradeParams grade_params_{};
+    ::remaster::GlColorGrade color_grade_;
+    ::remaster::GlStudioShader studio_shader_;
+    float studio_intensity_ = 0.0f;
+    float emulated_time_sec_ = 0.0f;
+    float day_time_01_ = 0.5f;
 };
 
 }  // namespace ntr
