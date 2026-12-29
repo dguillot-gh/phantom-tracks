@@ -212,3 +212,7 @@ add_test(NAME vehicle_hints COMMAND test_vehicle_hints)
 add_executable(test_mouse_cursor ${NTR_ENGINE_DIR}/tests/test_mouse_cursor.cpp)
 target_include_directories(test_mouse_cursor PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME mouse_cursor COMMAND test_mouse_cursor)
+
+add_executable(test_perf_hint ${NTR_ENGINE_DIR}/tests/test_perf_hint.cpp)
+target_include_directories(test_perf_hint PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME perf_hint COMMAND test_perf_hint)
