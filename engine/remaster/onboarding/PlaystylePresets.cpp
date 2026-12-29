@@ -1,7 +1,9 @@
 #include "PlaystylePresets.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdlib>
+#include <fstream>
 #include <system_error>
 
 #include "suite_defaults.hpp"
@@ -72,9 +74,34 @@ bool dir_has_regular_file(const std::filesystem::path& dir) {
     return false;
 }
 
-void scan_game_dir(const std::filesystem::path& dir, ExistingPlayerData& out) {
+bool is_housekeeping_ini_key(const std::string& key) {
+    return key == "update_last_check" || key == "update_last" || key == "update_code" ||
+           key == "update_tag" || key == "update_url";
+}
+
+bool ini_has_player_settings(const std::filesystem::path& path) {
     std::error_code ec;
-    if (std::filesystem::is_regular_file(dir / "settings.ini", ec)) out.has_settings_file = true;
+    if (!std::filesystem::is_regular_file(path, ec)) return false;
+    std::ifstream in(path);
+    if (!in.is_open()) return false;
+    std::string line;
+    while (std::getline(in, line)) {
+        const size_t eq = line.find('=');
+        if (eq == std::string::npos) continue;
+        size_t b = 0;
+        while (b < eq && std::isspace(static_cast<unsigned char>(line[b]))) ++b;
+        if (b < eq && (line[b] == '#' || line[b] == ';')) continue;
+        size_t e = eq;
+        while (e > b && std::isspace(static_cast<unsigned char>(line[e - 1]))) --e;
+        if (e <= b) continue;
+        const std::string key = line.substr(b, e - b);
+        if (!is_housekeeping_ini_key(key)) return true;
+    }
+    return false;
+}
+
+void scan_game_dir(const std::filesystem::path& dir, ExistingPlayerData& out) {
+    if (ini_has_player_settings(dir / "settings.ini")) out.has_settings_file = true;
     if (dir_has_regular_file(dir / "saves")) out.has_save_file = true;
     if (dir_has_regular_file(dir / "states")) out.has_save_state = true;
 }
@@ -374,7 +401,7 @@ ExistingPlayerData DetectExistingPlayerData(const std::filesystem::path& data_ro
     ExistingPlayerData out;
     std::error_code ec;
     if (!data_root.empty()) {
-        if (std::filesystem::is_regular_file(data_root / "shared.ini", ec)) out.has_settings_file = true;
+        if (ini_has_player_settings(data_root / "shared.ini")) out.has_settings_file = true;
         const std::filesystem::path games_dir = data_root / "games";
         if (std::filesystem::is_directory(games_dir, ec)) {
             for (const auto& entry : std::filesystem::directory_iterator(games_dir, ec)) {

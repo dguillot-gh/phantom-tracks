@@ -3593,28 +3593,136 @@ void Window::slide_to(View& view, const std::vector<Stop>& stops, float x) {
 Action Window::move(View& view, const std::vector<Stop>& stops, int dy, int dx) {
     if (stops.empty()) return Action::None;
     if (focus_ < 0 || size_t(focus_) >= stops.size()) {
-        focus_ = 0;
+        focus_default(stops);
         return Action::None;
     }
     const auto& cur = stops[size_t(focus_)];
     if (wizard_.IsActive()) {
-        if (dx != 0 && !cur.wiz_feature.empty()) {
+        auto is_tab = [](const Stop& s) { return s.wiz_act == kWizJumpStep; };
+        auto is_card = [](const Stop& s) { return s.wiz_act == kWizSelectInput || s.wiz_act == kWizSelectLook; };
+        auto is_help = [](const Stop& s) { return s.wiz_act == kWizNoHelpers || s.wiz_act == kWizFeatureToggle; };
+        auto is_footer = [](const Stop& s) {
+            return s.wiz_act == kWizSkip || s.wiz_act == kWizPrev || s.wiz_act == kWizNext ||
+                   s.wiz_act == kWizChangeSomething || s.wiz_act == kWizFinish;
+        };
+        auto find_act = [&](int act) -> int {
             for (size_t i = 0; i < stops.size(); i++) {
-                if (stops[i].wiz_feature == cur.wiz_feature &&
-                    stops[i].wiz_act == kWizFeatureToggle) {
-                    return activate(view, stops, int(i));
+                if (stops[i].wiz_act == act) return int(i);
+            }
+            return -1;
+        };
+        auto active_tab = [&]() -> int {
+            const int si = wizard_.CurrentStepIndex();
+            for (size_t i = 0; i < stops.size(); i++) {
+                if (stops[i].wiz_act == kWizJumpStep && stops[i].wiz_arg == si) return int(i);
+            }
+            return find_act(kWizJumpStep);
+        };
+        auto move_in_group = [&](auto pred, int delta) -> int {
+            std::vector<int> idxs;
+            int pos = -1;
+            for (size_t i = 0; i < stops.size(); i++) {
+                if (pred(stops[i])) {
+                    if (int(i) == focus_) pos = int(idxs.size());
+                    idxs.push_back(int(i));
                 }
             }
+            if (idxs.empty() || pos < 0) return -1;
+            const int n = int(idxs.size());
+            return idxs[size_t((pos + delta + n) % n)];
+        };
+
+        if (is_card(cur)) {
+            if (dx != 0) {
+                const int next = move_in_group(is_card, dx > 0 ? 1 : -1);
+                if (next >= 0) focus_ = next;
+                return Action::None;
+            }
+            if (dy > 0) {
+                const int nxt = find_act(kWizNext);
+                if (nxt >= 0) focus_ = nxt;
+                return Action::None;
+            }
+            if (dy < 0) {
+                const int tab = active_tab();
+                if (tab >= 0) focus_ = tab;
+                return Action::None;
+            }
+            return Action::None;
         }
-        if (dy != 0 && !cur.wiz_feature.empty()) {
-            const float want = std::clamp(wizard_scroll_y_ + float(dy) * 48.0f, 0.0f, wizard_max_scroll_);
-            if (want != wizard_scroll_y_) {
+        if (is_help(cur)) {
+            if (dx != 0 && !cur.wiz_feature.empty()) {
+                for (size_t i = 0; i < stops.size(); i++) {
+                    if (stops[i].wiz_feature == cur.wiz_feature &&
+                        stops[i].wiz_act == kWizFeatureToggle) {
+                        return activate(view, stops, int(i));
+                    }
+                }
+            }
+            if (dy != 0) {
                 const int next = focus_ + dy;
-                if (next < 0 || size_t(next) >= stops.size() || stops[size_t(next)].wiz_feature.empty()) {
+                if (next >= 0 && size_t(next) < stops.size() && is_help(stops[size_t(next)])) {
+                    focus_ = next;
+                    return Action::None;
+                }
+                const float want = std::clamp(wizard_scroll_y_ + float(dy) * 48.0f, 0.0f, wizard_max_scroll_);
+                if (want != wizard_scroll_y_) {
                     wizard_scroll_y_ = want;
                     return Action::None;
                 }
+                if (dy > 0) {
+                    const int nxt = find_act(kWizNext);
+                    if (nxt >= 0) focus_ = nxt;
+                } else {
+                    const int tab = active_tab();
+                    if (tab >= 0) focus_ = tab;
+                }
+                return Action::None;
             }
+            return Action::None;
+        }
+        if (is_footer(cur)) {
+            if (dx != 0) {
+                const int next = move_in_group(is_footer, dx > 0 ? 1 : -1);
+                if (next >= 0) focus_ = next;
+                return Action::None;
+            }
+            if (dy < 0) {
+                int last_help = -1;
+                for (size_t i = 0; i < stops.size(); i++) {
+                    if (is_help(stops[i])) last_help = int(i);
+                }
+                if (last_help >= 0) {
+                    focus_ = last_help;
+                } else {
+                    int card_pick = -1;
+                    for (size_t i = 0; i < stops.size(); i++) {
+                        if (is_card(stops[i]) && (stops[i].primary || card_pick < 0)) {
+                            card_pick = int(i);
+                            if (stops[i].primary) break;
+                        }
+                    }
+                    if (card_pick >= 0) focus_ = card_pick;
+                    else {
+                        const int tab = active_tab();
+                        if (tab >= 0) focus_ = tab;
+                    }
+                }
+                return Action::None;
+            }
+            return Action::None;
+        }
+        if (is_tab(cur)) {
+            if (dx != 0) {
+                const int next = move_in_group(is_tab, dx > 0 ? 1 : -1);
+                if (next >= 0) focus_ = next;
+                return Action::None;
+            }
+            if (dy > 0) {
+                focus_default(stops);
+                return Action::None;
+            }
+            return Action::None;
         }
         const int delta = (dy != 0) ? dy : dx;
         focus_ = (focus_ + delta + int(stops.size())) % int(stops.size());
@@ -3734,6 +3842,32 @@ void Window::scroll_settings(View& view, float new_scroll, int dy) {
 }
 
 void Window::focus_default(const std::vector<Stop>& stops) {
+    if (wizard_.IsActive()) {
+        namespace ob = ntr::remaster::onboarding;
+        const ob::WizardStep step = wizard_.CurrentStep();
+        if (step == ob::WizardStep::HowYouPlay || step == ob::WizardStep::TheLook) {
+            const int want_act = (step == ob::WizardStep::HowYouPlay) ? kWizSelectInput : kWizSelectLook;
+            int fallback = -1;
+            for (size_t i = 0; i < stops.size(); i++) {
+                if (stops[i].wiz_act == want_act) {
+                    if (stops[i].primary) { focus_ = int(i); return; }
+                    if (fallback < 0) fallback = int(i);
+                }
+            }
+            if (fallback >= 0) { focus_ = fallback; return; }
+        } else if (step == ob::WizardStep::Help) {
+            for (size_t i = 0; i < stops.size(); i++) {
+                if (stops[i].wiz_act == kWizFeatureToggle) { focus_ = int(i); return; }
+            }
+            for (size_t i = 0; i < stops.size(); i++) {
+                if (stops[i].wiz_act == kWizNoHelpers) { focus_ = int(i); return; }
+            }
+        } else if (step == ob::WizardStep::Summary) {
+            for (size_t i = 0; i < stops.size(); i++) {
+                if (stops[i].wiz_act == kWizFinish) { focus_ = int(i); return; }
+            }
+        }
+    }
     focus_ = 0;
     for (size_t i = 0; i < stops.size(); i++) {
         if (stops[i].primary) {
@@ -3776,6 +3910,9 @@ Action Window::run(View& view) {
         if (view.refresh_update) view.refresh_update(view);
         if (SDL_GetTicks() > toast_until) view.toast.clear();
         stops = layout(view);
+        if (wizard_.IsActive() && (focus_ < 0 || size_t(focus_) >= stops.size())) {
+            focus_default(stops);
+        }
         scroll_y_ = std::clamp(scroll_y_, 0.0f, max_scroll_);
         wizard_scroll_y_ = std::clamp(wizard_scroll_y_, 0.0f, wizard_max_scroll_);
         draw(view, stops);
@@ -4063,6 +4200,10 @@ Action Window::run(View& view) {
                 } else if (sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_SPACE) {
                     const Action a = activate(view, stops, focus_);
                     if (a != Action::None) return a;
+                    if (wizard_.IsActive() && focus_ < 0) {
+                        stops = layout(view);
+                        focus_default(stops);
+                    }
                 }
             } else if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
                 // (the same button from a second gamepad at once: the same press, from a controller shown twice)
@@ -4166,6 +4307,10 @@ Action Window::run(View& view) {
                 } else if (pad_b == ntr::kPadSouth) {
                     const Action a = activate(view, stops, focus_);
                     if (a != Action::None) return a;
+                    if (wizard_.IsActive() && focus_ < 0) {
+                        stops = layout(view);
+                        focus_default(stops);
+                    }
                 } else if ((pad_b == ntr::kPadEast || pad_b == ntr::kPadWest) && page_ != 0) {
                     if (suite(view)) nav_back();
                     else page_ = page_ == 3 ? map_return_ : 0;

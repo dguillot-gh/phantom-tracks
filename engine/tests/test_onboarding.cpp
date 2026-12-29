@@ -182,6 +182,40 @@ void test_skip_and_diff_preview_flow() {
     check(!wiz.FinalSettings().subtitles, "cleared helper stays off");
 }
 
+void test_housekeeping_shared_ini_does_not_suppress_wizard() {
+    const auto tmp = std::filesystem::temp_directory_path() / "pt_onboarding_housekeeping_test";
+    std::error_code ec;
+    std::filesystem::remove_all(tmp, ec);
+    std::filesystem::create_directories(tmp, ec);
+
+    // Launcher writes update_last_check before the player finishes setup: must still show wizard.
+    {
+        std::ofstream f(tmp / "shared.ini");
+        f << "# launcher update check\nupdate_last_check=1700000000\n";
+    }
+    {
+        const auto d = DetectExistingPlayerData(tmp);
+        check(!d.has_settings_file, "update_last_check alone must not count as player settings");
+        check(!d.any(), "update_last_check alone must not count as existing player data");
+        SuiteSettings s;
+        check(ShouldAutoShowWizard(s, d), "wizard must return if closed halfway after update_last_check");
+    }
+
+    // Adding a real player setting counts as existing player data.
+    {
+        std::ofstream f(tmp / "shared.ini", std::ios::app);
+        f << "scale=4\n";
+    }
+    {
+        const auto d = DetectExistingPlayerData(tmp);
+        check(d.has_settings_file, "real player setting in shared.ini must count as existing settings");
+        SuiteSettings s;
+        check(!ShouldAutoShowWizard(s, d), "wizard must stay hidden when real player settings exist");
+    }
+
+    std::filesystem::remove_all(tmp, ec);
+}
+
 void test_cpp_java_registry_parity() {
 #ifdef NTR_ONBOARDING_JAVA_PATH
     const std::filesystem::path java_path = NTR_ONBOARDING_JAVA_PATH;
@@ -271,6 +305,7 @@ int main() {
     test_classic_matches_main_defaults_exactly();
     test_existing_player_guard();
     test_skip_and_diff_preview_flow();
+    test_housekeeping_shared_ini_does_not_suppress_wizard();
     test_cpp_java_registry_parity();
 
     if (g_failures == 0) {

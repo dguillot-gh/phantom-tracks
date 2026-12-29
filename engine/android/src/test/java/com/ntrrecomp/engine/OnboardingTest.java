@@ -2,7 +2,10 @@ package com.ntrrecomp.engine;
 
 import org.junit.Test;
 
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -103,5 +106,20 @@ public class OnboardingTest {
         assertTrue(wiz.finalSettings().setupWizardCompleted);
         assertTrue(wiz.finalSettings().wide);
         assertEquals(2, wiz.finalSettings().scale);
+    }
+
+    @Test
+    public void housekeepingPrefsDoNotCountAsExistingPlayerData() {
+        assertFalse(ScopedPrefs.hasPlayerSettings(Collections.emptyMap()));
+        final Map<String, Object> onlyUpdate = new HashMap<>();
+        onlyUpdate.put("update_last", 1700000000L);
+        onlyUpdate.put("update_code", 10L);
+        onlyUpdate.put("update_tag", "suite-v0.2.0");
+        onlyUpdate.put("update_url", "https://example.invalid");
+        onlyUpdate.put("update_last_check", "1700000000");
+        assertFalse(ScopedPrefs.hasPlayerSettings(onlyUpdate));
+
+        onlyUpdate.put("scale", 4);
+        assertTrue(ScopedPrefs.hasPlayerSettings(onlyUpdate));
     }
 }

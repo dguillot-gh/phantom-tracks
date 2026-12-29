@@ -886,18 +886,7 @@ final class LauncherLook {
         wrap.setOrientation(LinearLayout.VERTICAL);
         wrap.setPadding(dp(18), dp(14), dp(18), dp(12));
 
-        final LinearLayout titleRow = new LinearLayout(a);
-        titleRow.setOrientation(landscape ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
-        titleRow.setGravity(landscape ? Gravity.CENTER_VERTICAL : Gravity.START);
-        final TextView titleTv = text("Settings", 20, TEXT, true);
-        titleRow.addView(titleTv, landscape ? new LinearLayout.LayoutParams(0, -2, 1)
-                : new LinearLayout.LayoutParams(-1, -2));
-        raPill.setPadding(dp(8), dp(4), dp(8), dp(4));
-        raPill.setBackground(pillDrawable(CARD, raColor, 12));
-        final LinearLayout.LayoutParams rplp = new LinearLayout.LayoutParams(-2, -2);
-        if (!landscape) rplp.setMargins(0, dp(4), 0, dp(2));
-        titleRow.addView(raPill, rplp);
-        wrap.addView(titleRow);
+        wrap.addView(text("Settings", 20, TEXT, true));
 
         final String scopeName = scopeLabel();
         final TextView sub = text((settingsCategory <= CAT_GAME ? "Settings for " + scopeName + ". "
@@ -1193,7 +1182,7 @@ final class LauncherLook {
                 host.onRefresh();
             });
             // Setup Wizard preset, re-run action, and non-duplicate onboarding options (uses main's Accessibility tab).
-            actionRow(rows, "First-Time Setup", "Run setup", accent, () -> openWizard(true));
+            actionRow(rows, "First-Time Setup", "Choose controls, look, and optional helpers", "Run setup", accent, () -> openWizard(true));
         } else if (settingsCategory == CAT_GAME) { // Game
             final boolean eur = isEuropeRom(filesDir(), cfg.romRelPath, cfg.europeGameCode);
             final String[] langValues = eur ? EUR_LANG_VALUES : USA_LANG_VALUES;
@@ -1862,6 +1851,9 @@ final class LauncherLook {
         final LinearLayout body = new LinearLayout(a);
         body.setOrientation(LinearLayout.VERTICAL);
 
+        final int nextBtnId = View.generateViewId();
+        View initialFocus = null;
+
         if (step == OnboardingModel.STEP_HOW_YOU_PLAY || step == OnboardingModel.STEP_THE_LOOK) {
             final boolean isInput = (step == OnboardingModel.STEP_HOW_YOU_PLAY);
             final List<OnboardingModel.ChoiceCard> cards = isInput ? wizard.inputCards() : wizard.lookCards();
@@ -1878,11 +1870,13 @@ final class LauncherLook {
                 card.setBackground(pillDrawable(sel ? CARD_HOVER : CARD, sel ? accent : BORDER, 12));
                 card.setFocusable(true);
                 card.setClickable(true);
+                card.setNextFocusDownId(nextBtnId);
                 card.setOnClickListener(v -> {
                     if (isInput) wizard.selectInput(c.choiceIndex);
                     else wizard.selectLook(c.choiceIndex);
                     host.onRefresh();
                 });
+                if (sel || initialFocus == null) initialFocus = card;
 
                 final LinearLayout top = new LinearLayout(a);
                 top.setOrientation(LinearLayout.HORIZONTAL);
@@ -1918,16 +1912,23 @@ final class LauncherLook {
             card.setPadding(dp(14), dp(10), dp(14), dp(10));
             card.setBackground(pillDrawable(CARD, BORDER, 12));
 
-            actionRow(card, "No helpers", "Turn all off", accent, () -> {
+            actionRow(card, "No helpers", "Turn all optional helpers off", "Turn all off", accent, () -> {
                 wizard.selectNoHelpers();
                 host.onRefresh();
             });
             for (OnboardingModel.ItemView iv : wizard.helpItems()) {
+                final int beforeCount = card.getChildCount();
                 toggleRow(card, iv.desc.label, iv.chosen != 0, accent, v -> {
                     wizard.adjustFeature(iv.desc.id, 1);
                     host.onRefresh();
                 });
-                final TextView dtv = text(iv.desc.description, 11, MUTED, false);
+                if (initialFocus == null && card.getChildCount() > beforeCount) {
+                    final View rowView = card.getChildAt(beforeCount);
+                    if (rowView instanceof LinearLayout && ((LinearLayout) rowView).getChildCount() > 1) {
+                        initialFocus = ((LinearLayout) rowView).getChildAt(1);
+                    }
+                }
+                final TextView dtv = text(OnboardingModel.helpDescription(iv.desc, registry), 11, MUTED, false);
                 dtv.setPadding(0, 0, 0, dp(6));
                 card.addView(dtv);
             }
@@ -1989,6 +1990,8 @@ final class LauncherLook {
             foot.addView(change, clp);
 
             final TextView start = chipView("Start", true, accent, () -> finishWizardSave(host));
+            start.setId(nextBtnId);
+            initialFocus = start;
             foot.addView(start, new LinearLayout.LayoutParams(-2, dp(40)));
         } else {
             if (step > OnboardingModel.STEP_HOW_YOU_PLAY) {
@@ -2004,9 +2007,14 @@ final class LauncherLook {
                 wizard.nextStep();
                 host.onRefresh();
             });
+            next.setId(nextBtnId);
             foot.addView(next, new LinearLayout.LayoutParams(-2, dp(40)));
         }
         wrap.addView(foot, new LinearLayout.LayoutParams(-1, -2));
+        if (initialFocus != null) {
+            final View target = initialFocus;
+            wrap.post(target::requestFocus);
+        }
         return wrap;
     }
 

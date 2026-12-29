@@ -265,12 +265,12 @@ final class OnboardingModel {
                 new String[]{"Off", "On"}));
         r.add(new FeatureDescriptor(
                 "help.auto_hourglass", "auto_hourglass", "Auto-draw Phantom Sphere",
-                "Draws the hourglass symbol with one button in Phantom Hourglass.",
+                "Draws the hourglass symbol with one button.",
                 STEP_HELP, KIND_TOGGLE, 0,
                 new String[]{"Off", "On"}));
         r.add(new FeatureDescriptor(
                 "help.auto_duet", "auto_duet", "Spirit Flute Auto Duet",
-                "Plays your part of Lokomo flute duets automatically in Spirit Tracks.",
+                "Plays your part of Lokomo flute duets automatically.",
                 STEP_HELP, KIND_TOGGLE, 0,
                 new String[]{"Off", "On"}));
         r.add(new FeatureDescriptor(
@@ -290,6 +290,26 @@ final class OnboardingModel {
                 new String[]{"Off", "On"}));
         // END_PARITY_REGISTRY
         REGISTRY = Collections.unmodifiableList(r);
+    }
+
+    static String helpDescription(FeatureDescriptor desc, GameRegistry registry) {
+        if (desc == null) return "";
+        if (registry != null) {
+            if ("help.auto_hourglass".equals(desc.id)) {
+                for (GameConfig g : registry.games()) {
+                    if (g.boatControls && g.shortTitle != null && !g.shortTitle.isEmpty()) {
+                        return "Draws the hourglass symbol with one button in " + g.shortTitle + ".";
+                    }
+                }
+            } else if ("help.auto_duet".equals(desc.id)) {
+                for (GameConfig g : registry.games()) {
+                    if (g.trainControls && g.shortTitle != null && !g.shortTitle.isEmpty()) {
+                        return "Plays your part of Lokomo flute duets automatically in " + g.shortTitle + ".";
+                    }
+                }
+            }
+        }
+        return desc.description;
     }
 
     private OnboardingModel() {}
