@@ -7,7 +7,7 @@
 // entries by tile, against the map file the course's grid says Link is on (else the one that matches best).
 //
 // Ported from LinkFarore's PH-PC-Recomp (commit 4797c2a): runtime/src/mapobj.c, romfs.c (lz10_decode, narc_member).
-// The addresses are its, for the USA release (AZEE): main.cpp uses this there only.
+// The addresses are its (DTCM: the same in both releases).
 //
 // Pure: the ROM's files through a callback, the game's memory through `peek` (tests/test_mapobj.cpp). Only the types
 // and tiles are kept, never the files.

@@ -79,6 +79,11 @@ constexpr bool words_up(bool dialogue, int ui) { return dialogue || ui == kUiGam
 // The train is destroyed, its hearts gone (`now` of `most`): it burns for some seconds before Game Over's own screen is up,
 // and nothing of the player's works any more.
 constexpr bool train_destroyed(uint32_t now, uint32_t most) { return now == 0 && most > 0 && most <= 64; }
+// The name of the place just entered ("Forest Realm"), across the top of the touch screen for 3 seconds: as wide as a
+// message's box, but one line high and always there ((16,26)-(240,50), measured). Nobody talks, and the train drives on.
+constexpr bool place_banner(float x0, float y0, float x1, float y1) {
+    return x0 <= 20 && x1 >= 236 && y0 >= 22 && y0 <= 30 && y1 > y0 && y1 - y0 <= 26;
+}
 constexpr int kUiMenuBar = 6;  // the touch-screen UI (st::ui_mode) while a bar is open and at rest (-1: it slides)
 
 // A bar is on its way in: no UI is shown, and the next one is the bar (+ 8 of the UI's state; `state` is where the

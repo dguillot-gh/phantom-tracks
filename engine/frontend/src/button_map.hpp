@@ -11,6 +11,43 @@
 namespace ntr {
 
 constexpr int kDsButtons = 12;
+constexpr int kMaxItemKeys = 7;  // Phantom Hourglass has 7 items, Spirit Tracks has 6
+
+// Pseudo-scancodes for bindable mouse buttons (above SDL_SCANCODE_COUNT = 512).
+// Left (1) and right (3) mouse buttons are never bindable.
+constexpr int kKeyMouseBase = 512;
+constexpr int kKeyMouseMiddle = 512;
+constexpr int kKeyMouseX1 = 513;
+constexpr int kKeyMouseX2 = 514;
+constexpr int kKeyMouseEnd = 515;
+
+constexpr bool is_mouse_key(int code) { return code >= kKeyMouseBase && code < kKeyMouseEnd; }
+constexpr bool is_valid_key_code(int code) { return (code > 0 && code < 512) || is_mouse_key(code); }
+// SDL_BUTTON_MIDDLE = 2, SDL_BUTTON_X1 = 4, SDL_BUTTON_X2 = 5. Left (1) and Right (3) return 0.
+constexpr int mouse_key_of_sdl_button(int button) {
+    return button == 2 ? kKeyMouseMiddle : button == 4 ? kKeyMouseX1 : button == 5 ? kKeyMouseX2 : 0;
+}
+constexpr const char* mouse_key_name(int code) {
+    return code == kKeyMouseMiddle ? "Middle mouse"
+         : code == kKeyMouseX1     ? "Mouse 4"
+         : code == kKeyMouseX2     ? "Mouse 5"
+                                   : nullptr;
+}
+
+// Tracks which bindable mouse buttons (512..514) are currently held.
+// Released whenever the window loses focus or a menu opens.
+struct MouseKeyState {
+    std::array<bool, kKeyMouseEnd - kKeyMouseBase> down{};
+    void set_button(int sdl_button, bool pressed) {
+        if (const int code = mouse_key_of_sdl_button(sdl_button)) down[size_t(code - kKeyMouseBase)] = pressed;
+    }
+    void release_all() { down.fill(false); }
+    void on_focus_lost() { release_all(); }
+    void on_menu_open(bool open) {
+        if (open) release_all();
+    }
+    bool is_down(int code) const { return is_mouse_key(code) && down[size_t(code - kKeyMouseBase)]; }
+};
 // The DS's buttons in the map's order, their names and their bits (ntr::Key).
 enum DsButton { kDsA, kDsB, kDsX, kDsY, kDsL, kDsR, kDsStart, kDsSelect, kDsUp, kDsDown, kDsLeft, kDsRight };
 extern const char* const kDsButtonNames[kDsButtons];
@@ -64,6 +101,7 @@ struct ButtonMap {
     int lid_key = 6;                     // DS lid close key (SDL_SCANCODE_C by default)
     int cursor_key = 0;                  // shows or hides the mouse cursor (none by default)
     int zelda_key = 21;                  // Spirit Tracks: the Phantom Zelda key (SDL_SCANCODE_R by default; st_zelda.hpp)
+    std::array<int, kMaxItemKeys> item_key{};  // per-item equip keys on foot (0: none; no potions)
 
     bool operator==(const ButtonMap&) const = default;
 };
@@ -113,5 +151,8 @@ const char* optional_pad_id(int slot);
 int optional_slot(const std::string& id);  // (-1: not one of them)
 void parse_optional_pad(int slot, const std::string& s, ButtonMap& m);
 void parse_cursor_key(const std::string& s, ButtonMap& m);
+std::string item_keys_string(const ButtonMap& m);
+void parse_item_keys(const std::string& s, ButtonMap& m);
+bool has_item_key(const ButtonMap& m, int scancode);
 
 }  // namespace ntr

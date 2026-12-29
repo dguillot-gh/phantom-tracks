@@ -489,7 +489,18 @@ static void back_arrow_screens() {
     CHECK(!shop_page_exit(19, how_many, x, y));
 }
 
+// The realm's name is no conversation (the train's keys were dead for the 3 seconds it shows); a message's box is.
+void place_banner_box() {
+    CHECK(place_banner(16, 26, 240, 50));
+    CHECK(!place_banner(16, 26, 240, 66));    // two lines
+    CHECK(!place_banner(16, 136, 240, 176));  // a message below
+    CHECK(!place_banner(16, 136, 240, 160));  // one line, but not up there
+    CHECK(!place_banner(48, 26, 208, 50));    // a narrower plate
+    CHECK(!place_banner(0, 0, 0, 0));
+}
+
 int main() {
+    place_banner_box();
     back_arrow_screens();
     bars_read();
     no_bar();

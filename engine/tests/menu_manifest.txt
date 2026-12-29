@@ -9,7 +9,6 @@ ph GAME main game.language choice Language
 ph GAME main game.autosave choice Autosave
 ph GAME main game.clock stepper DS clock
 ph GAME main game.menu_pause toggle Pause in this menu
-ph GAME main game.master_volume choice Master volume
 ph GAME main ship.controls toggle Ship controller controls
 ph GAME main ship.sail_speed choice Sailing speed
 ph GAME main ship.sea_camera choice Sea camera
@@ -41,8 +40,17 @@ ph GRAPHICS main graphics.smooth_cuts choice Camera cuts
 ph GRAPHICS main graphics.wide choice Widescreen
 ph GRAPHICS main graphics.cinema_bars choice Cinema bars
 ph GRAPHICS main graphics.cinema_dof choice Depth of field
+ph GRAPHICS main graphics.rt_light toggle Real-time lighting
+ph GRAPHICS main graphics.contact_shadows choice Contact shadows
+ph GRAPHICS main graphics.glow choice Glow
 ph GRAPHICS main graphics.screen_filter choice Screen filter
 ph GRAPHICS main graphics.filter_strength choice Filter strength
+ph AUDIO main game.master_volume slider Master volume
+ph AUDIO main game.music_volume slider Music volume
+ph AUDIO main game.sfx_volume slider Sound effects volume
+ph AUDIO main game.beep_volume slider Low health beep volume
+ph AUDIO main game.mute_background toggle Mute in the background
+ph AUDIO main game.audio_reset action Restore audio defaults
 ph CONTROLS main controls.mode choice Input mode
 ph CONTROLS main controls.pad_play toggle Button actions
 ph CONTROLS main controls.lock_on toggle Lock-on
@@ -59,6 +67,7 @@ ph CONTROLS main controls.rumble toggle Rumble
 ph CONTROLS main controls.aim_mode choice Item aiming
 ph CONTROLS main controls.aim_speed choice Aim speed
 ph CONTROLS main controls.quick_cycle toggle D-pad quick-cycle
+ph CONTROLS main controls.wheel_cycle choice Mouse wheel picks items
 ph CONTROLS main controls.pad_layout choice Gamepad layout
 ph CONTROLS main controls.pad_page page Gamepad buttons
 ph CONTROLS main controls.key_layout choice Keyboard layout
@@ -98,6 +107,13 @@ ph CONTROLS keys bind.key.right capture DS Right
 ph CONTROLS keys bind.blow capture Blow (microphone)
 ph CONTROLS keys bind.lid capture Close the lid
 ph CONTROLS keys bind.cursor capture Show / hide mouse cursor
+ph CONTROLS keys bind.item.0 capture Bow
+ph CONTROLS keys bind.item.1 capture Boomerang
+ph CONTROLS keys bind.item.2 capture Bombs
+ph CONTROLS keys bind.item.3 capture Bombchus
+ph CONTROLS keys bind.item.4 capture Grappling Hook
+ph CONTROLS keys bind.item.5 capture Hammer
+ph CONTROLS keys bind.item.6 capture Shovel
 ph CONTROLS keys bind.key_reset action Reset keyboard keys
 ph ACCESSIBILITY main puzzle.auto_solve toggle Auto Puzzle Solve
 ph ACCESSIBILITY main ship.fishing_assist toggle Fishing assist
@@ -139,7 +155,6 @@ st GAME main game.language choice Language
 st GAME main game.autosave choice Autosave
 st GAME main game.clock stepper DS clock
 st GAME main game.menu_pause toggle Pause in this menu
-st GAME main game.master_volume choice Master volume
 st GAME main train.controls toggle Train button controls
 st GAME main train.detent toggle Stop before reverse
 st GAME main train.queue toggle Choose switch ahead
@@ -170,8 +185,17 @@ st GRAPHICS main graphics.smooth_cuts choice Camera cuts
 st GRAPHICS main graphics.wide choice Widescreen
 st GRAPHICS main graphics.cinema_bars choice Cinema bars
 st GRAPHICS main graphics.cinema_dof choice Depth of field
+st GRAPHICS main graphics.rt_light toggle Real-time lighting
+st GRAPHICS main graphics.contact_shadows choice Contact shadows
+st GRAPHICS main graphics.glow choice Glow
 st GRAPHICS main graphics.screen_filter choice Screen filter
 st GRAPHICS main graphics.filter_strength choice Filter strength
+st AUDIO main game.master_volume slider Master volume
+st AUDIO main game.music_volume slider Music volume
+st AUDIO main game.sfx_volume slider Sound effects volume
+st AUDIO main game.beep_volume slider Low health beep volume
+st AUDIO main game.mute_background toggle Mute in the background
+st AUDIO main game.audio_reset action Restore audio defaults
 st CONTROLS main controls.mode choice Input mode
 st CONTROLS main controls.pad_play toggle Button actions
 st CONTROLS main controls.stick choice Left stick
@@ -186,6 +210,7 @@ st CONTROLS main controls.free_camera toggle Free camera
 st CONTROLS main controls.aim_mode choice Item aiming
 st CONTROLS main controls.aim_speed choice Aim speed
 st CONTROLS main controls.quick_cycle toggle D-pad quick-cycle
+st CONTROLS main controls.wheel_cycle choice Mouse wheel picks items
 st CONTROLS main controls.pad_layout choice Gamepad layout
 st CONTROLS main controls.pad_page page Gamepad buttons
 st CONTROLS main controls.key_layout choice Keyboard layout

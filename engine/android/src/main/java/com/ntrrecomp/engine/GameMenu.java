@@ -572,6 +572,7 @@ final class GameMenu {
             case MenuRows.GAME: gameTab(list); break;
             case MenuRows.DISPLAY: displayTab(list); break;
             case MenuRows.GRAPHICS: graphicsTab(list); break;
+            case MenuRows.AUDIO: audioTab(list); break;
             case MenuRows.CONTROLS:
                 if (page.equals(MenuRows.PAD)) padPage(list);
                 else if (page.equals(MenuRows.TOUCH)) touchPage(list);
@@ -809,6 +810,33 @@ final class GameMenu {
         left.setVisibility(nextChoice(sel, -1, names.length, enabled) >= 0 ? View.VISIBLE : View.INVISIBLE);
         right.setVisibility(nextChoice(sel, +1, names.length, enabled) >= 0 ? View.VISIBLE : View.INVISIBLE);
         it.view.setContentDescription(it.label + ", " + names[sel]);
+        return it;
+    }
+
+    /** A level: its bar and its number under the label. Left / Right step it, a finger drags it or taps on it. */
+    private Item sliderRow(LinearLayout list, String key, int level, OnChoice move, OnChoice keep) {
+        final LinearLayout box = new LinearLayout(activity);
+        box.setGravity(Gravity.CENTER_VERTICAL);
+        final TextView value = text(ScopedPrefs.PERCENT_NAMES[level], 15, TEXT);
+        value.setTypeface(Typeface.DEFAULT_BOLD);
+        value.setGravity(Gravity.END);
+        final LevelBar bar = new LevelBar(activity, ScopedPrefs.PERCENT_NAMES.length, level, accent, EDGE, TEXT, px(1));
+        bar.setFocusable(false);  // (the menu's own focus)
+        box.addView(bar, new LinearLayout.LayoutParams(0, px(40), 1));
+        box.addView(value, new LinearLayout.LayoutParams(px(56), ViewGroup.LayoutParams.WRAP_CONTENT));
+        final Item it = row(list, key, null, box, true);
+        box.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(40)));  // (as wide as the text)
+        it.value = value;
+        final int index = items.size() - 1;
+        bar.onTouched = () -> setFocus(index, false);
+        bar.onMove = i -> {
+            value.setText(ScopedPrefs.PERCENT_NAMES[i]);
+            it.view.setContentDescription(it.label + ", " + ScopedPrefs.PERCENT_NAMES[i]);
+            move.pick(i);
+        };
+        bar.onKeep = keep::pick;
+        it.step = bar::step;
+        it.view.setContentDescription(it.label + ", " + ScopedPrefs.PERCENT_NAMES[level]);
         return it;
     }
 
@@ -1077,26 +1105,17 @@ final class GameMenu {
             NativeInput.nativeSetMenuHold(on);  // (the menu is open: at once)
         });
 
-        choiceRow(list, "game.master_volume", null, ScopedPrefs.PERCENT_NAMES, ScopedPrefs.masterVolumeIndex(prefs),
-                null, i -> {
-                    final int pct = i * 10;
-                    prefs.edit().putInt("master_volume", pct).apply();
-                    NativeInput.nativeSetMasterVolume(pct);
-                });
-
         if (ph) {
             toggleRow(list, "ship.controls", null, prefs.getBoolean("ship_controls", true), on -> {
                 prefs.edit().putBoolean("ship_controls", on).apply();
                 sendShipOptions(prefs);
             });
-            // (faster sailing: the USA release's addresses only, games/ph/frontend/src/ph_assist.hpp)
-            final int sail = eur ? 0 : Math.max(0, Math.min(2, prefs.getInt("sail_speed", 0)));
-            final Item sailRow = choiceRow(list, "ship.sail_speed", null, new String[] {"Normal", "1.5x", "2x"}, sail,
-                    new boolean[] {true, !eur, !eur}, i -> {
+            final int sail = Math.max(0, Math.min(2, prefs.getInt("sail_speed", 0)));
+            choiceRow(list, "ship.sail_speed", null, new String[] {"Normal", "1.5x", "2x"}, sail,
+                    null, i -> {
                         prefs.edit().putInt("sail_speed", i).apply();
                         NativeInput.nativeSetSailSpeed(i);
                     });
-            if (eur) sailRow.help("How fast the ship sails. USA release only: normal speed on this Europe ROM.");
             choiceRow(list, "ship.sea_camera", null, new String[] {"Normal", "Inverted"},
                     prefs.getBoolean("sea_cam_invert", false) ? 1 : 0, null, i -> {
                         prefs.edit().putBoolean("sea_cam_invert", i == 1).apply();
@@ -1106,17 +1125,13 @@ final class GameMenu {
                 prefs.edit().putBoolean("goron_direct", on).apply();
                 NativeInput.nativeSetGoronDirect(on);
             });
-            final Item freeSailRow = toggleRow(list, "ship.free_sailing", null,
-                    !eur && prefs.getBoolean("free_sailing", true), on -> {
+            toggleRow(list, "ship.free_sailing", null,
+                    prefs.getBoolean("free_sailing", true), on -> {
                         prefs.edit().putBoolean("free_sailing", on).apply();
                         NativeInput.nativeSetFreeSailing(on);
                     });
-            if (eur) {
-                freeSailRow.enabled = false;
-                freeSailRow.help("Steer the ship directly at sea. USA release only: classic route mode on this Europe ROM.");
-            }
             // (without Free sailing the calls are the game's own, always on: games/ph/frontend/src/ph_sea_calls.hpp)
-            final boolean freeSea = !eur && prefs.getBoolean("free_sailing", true);
+            final boolean freeSea = prefs.getBoolean("free_sailing", true);
             final Item callsRow = toggleRow(list, "ship.sailing_calls", null,
                     !freeSea || prefs.getBoolean("sailing_calls", false), on -> {
                         prefs.edit().putBoolean("sailing_calls", on).apply();
@@ -1394,6 +1409,26 @@ final class GameMenu {
                     NativeInput.nativeSetCinema(ScopedPrefs.getCinemaBars(prefs), i);
                 });
         if (!opengl) dofItem.disable("Needs the OpenGL renderer. " + MenuRows.get("graphics.cinema_dof").help);
+        final boolean rtLight = ScopedPrefs.getRtLight(prefs);
+        final Item lightItem = toggleRow(list, "graphics.rt_light", null, opengl && rtLight, on -> {
+            prefs.edit().putBoolean("rt_light", on).apply();
+            NativeInput.nativeSetLighting(on);
+        });
+        if (!opengl) lightItem.disable("Needs the OpenGL renderer. " + MenuRows.get("graphics.rt_light").help);
+        final int contactShadows = ScopedPrefs.getContactShadows(prefs);
+        final Item aoItem = choiceRow(list, "graphics.contact_shadows", null, ScopedPrefs.DEPTH_GLOW_NAMES,
+                opengl ? contactShadows : 0, new boolean[] {true, opengl, opengl}, i -> {
+                    prefs.edit().putInt("contact_shadows", i).apply();
+                    NativeInput.nativeSetContactShadows(i);
+                });
+        if (!opengl) aoItem.disable("Needs the OpenGL renderer. " + MenuRows.get("graphics.contact_shadows").help);
+        final int glowMode = ScopedPrefs.getGlow(prefs);
+        final Item glowItem = choiceRow(list, "graphics.glow", null, ScopedPrefs.DEPTH_GLOW_NAMES,
+                opengl ? glowMode : 0, new boolean[] {true, opengl, opengl}, i -> {
+                    prefs.edit().putInt("glow", i).apply();
+                    NativeInput.nativeSetGlow(i);
+                });
+        if (!opengl) glowItem.disable("Needs the OpenGL renderer. " + MenuRows.get("graphics.glow").help);
 
         final int sf = ScopedPrefs.getScreenFilter(prefs);
         choiceRow(list, "graphics.screen_filter", null, ScopedPrefs.SCREEN_FILTER_NAMES, sf, null, i -> {
@@ -1417,6 +1452,31 @@ final class GameMenu {
     }
 
     // ---- CONTROLS ---------------------------------------------------------------------------------------------------
+
+    /** Everything about sound. A level is heard as its bar moves, and kept when it is let go. */
+    private void audioTab(LinearLayout list) {
+        sliderRow(list, "game.master_volume", ScopedPrefs.masterVolumeIndex(prefs),
+                i -> NativeInput.nativeSetMasterVolume(i * 10),
+                i -> prefs.edit().putInt("master_volume", i * 10).apply());
+        final int[] mix = new int[ScopedPrefs.MIX_KEYS.length];
+        for (int k = 0; k < mix.length; k++) mix[k] = ScopedPrefs.getVolume(prefs, ScopedPrefs.MIX_KEYS[k]);
+        for (int k = 0; k < mix.length; k++) {
+            final int at = k;
+            final String key = ScopedPrefs.MIX_KEYS[k];
+            sliderRow(list, "game." + key, ScopedPrefs.volumeIndex(prefs, key), i -> {
+                mix[at] = i * 10;
+                NativeInput.nativeSetMixVolumes(mix[0], mix[1], mix[2]);
+            }, i -> prefs.edit().putInt(key, i * 10).apply());
+        }
+        actionRow(list, "game.audio_reset", null, null, false, () -> {
+            final SharedPreferences.Editor e = prefs.edit().putInt("master_volume", 100);
+            for (String key : ScopedPrefs.MIX_KEYS) e.putInt(key, 100);
+            e.apply();
+            NativeInput.nativeSetMasterVolume(100);
+            ScopedPrefs.sendMixVolumes(prefs);
+            rebuild("game.audio_reset");
+        });
+    }
 
     private void controlsTab(LinearLayout list) {
         choiceRow(list, "controls.mode", null, new String[] {"Auto", "Controller", "Touch"}, prefs.getInt("pad_mode", 0),
@@ -1454,16 +1514,15 @@ final class GameMenu {
             prefs.edit().putBoolean("start_hold", on).apply();
             NativeInput.nativeSetStartHold(on);
         });
-        final boolean eur = LauncherLook.isEuropeRom(gameFilesDir(), cfg.romRelPath, cfg.europeGameCode);
+        final boolean eur = !ph && LauncherLook.isEuropeRom(gameFilesDir(), cfg.romRelPath, cfg.europeGameCode);
         {
-            // (the adventure menu: both games, USA releases: ph_adventure.hpp and st_showcase.hpp)
+            // (the adventure menu and the free camera: not on ST's Europe release)
             final Item adv = toggleRow(list, "controls.adventure_menu", null,
                     !eur && prefs.getBoolean("adventure_menu", true), on -> {
                         prefs.edit().putBoolean("adventure_menu", on).apply();
                         NativeInput.nativeSetAdventureMenu(on);
                     });
             if (eur) adv.disable("USA release only: off on this Europe ROM.");
-            // (the free camera: the USA release's addresses only, ph_freecam.hpp and st_freecam.hpp)
             final Item cam = toggleRow(list, "controls.free_camera", null, !eur && prefs.getBoolean("free_cam", false),
                     on -> {
                         prefs.edit().putBoolean("free_cam", on).apply();
@@ -1554,10 +1613,7 @@ final class GameMenu {
             NativeInput.nativeSetButtonIcons(on);
         });
         {
-            // (both games; Phantom Hourglass's is its USA release's only: games/ph/frontend/src/ph_prompt.hpp)
-            final boolean eurOnly = ph && LauncherLook.isEuropeRom(gameFilesDir(), cfg.romRelPath,
-                    cfg.europeGameCode);
-            final boolean shown = !eurOnly && prefs.getBoolean("action_prompt", false);
+            final boolean shown = prefs.getBoolean("action_prompt", false);
             final Item prompt = toggleRow(list, "display.action_prompt", null, shown, on -> {
                 prefs.edit().putBoolean("action_prompt", on).apply();
                 NativeInput.nativeSetActionPrompt(on);
@@ -1568,10 +1624,7 @@ final class GameMenu {
                         prefs.edit().putInt("prompt_style", i).apply();
                         NativeInput.nativeSetPromptStyle(i);
                     });
-            if (eurOnly) {
-                prompt.disable("USA release only: off on this Europe ROM.");
-                style.disable("USA release only: off on this Europe ROM.");
-            } else if (!shown) style.disable("Turn the Action prompt on first.");
+            if (!shown) style.disable("Turn the Action prompt on first.");
         }
     }
 

@@ -1,11 +1,10 @@
 // The fog of the north-west sea (Phantom Hourglass): the ship must cross seven gates between the rocks in order (the
 // route of the memo from Molida), or it is sent back as it leaves. The game's object for it (GSMG, overlay 15
-// 0x0214F954) counts a gate when the ship's step of this frame crosses it. The step alone: where the ship is moved from
+// 0x0214F954, Europe 0x0214F9D4) counts a gate when the ship's step of this frame crosses it. The step alone: where the ship is moved from
 // outside between two frames, by Faster sailing (ph_assist.hpp, SailBoost) or while it backs up (ph_sailing.hpp,
 // Reverse), a gate crossed there went by unseen, the count was wrong from then on, and the right route led back to the
 // start. Here the game's own count is given the whole way since it last looked. Pure: the game's memory through `peek`
-// / `poke` (tests/test_sailing.cpp). The hooks: ph_hooks.cpp, config/azee/hooks.txt (the USA release alone: neither
-// moves the ship on the Europe release).
+// / `poke` (tests/test_sailing.cpp). The hooks: ph_hooks.cpp, config/{azee,azep}/hooks.txt.
 #pragma once
 
 #include <cstdint>

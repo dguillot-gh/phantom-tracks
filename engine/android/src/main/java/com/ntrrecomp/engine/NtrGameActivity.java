@@ -113,6 +113,10 @@ public class NtrGameActivity extends SDLActivity {
         args.add(String.valueOf(ScopedPrefs.getFilterStrength(prefs)));
         args.add("--volume");
         args.add(String.valueOf(ScopedPrefs.getMasterVolume(prefs)));
+        for (int i = 0; i < ScopedPrefs.MIX_KEYS.length; i++) {
+            args.add(ScopedPrefs.MIX_ARGS[i]);
+            args.add(String.valueOf(ScopedPrefs.getVolume(prefs, ScopedPrefs.MIX_KEYS[i])));
+        }
         args.add("--fixes");
         args.add(String.valueOf(Math.max(0, Math.min(3, prefs.getInt("fixes", 0)))));
         args.add("--language");
@@ -129,6 +133,19 @@ public class NtrGameActivity extends SDLActivity {
         if (cinemaBars > 0 || cinemaDof > 0) {
             args.add("--cinema");
             args.add(cinemaBars + ":" + cinemaDof);
+        }
+        if (ScopedPrefs.getRtLight(prefs)) {
+            args.add("--lighting");
+        }
+        final int contactShadows = ScopedPrefs.getContactShadows(prefs);
+        if (contactShadows > 0) {
+            args.add("--contact-shadows");
+            args.add(String.valueOf(contactShadows));
+        }
+        final int glowMode = ScopedPrefs.getGlow(prefs);
+        if (glowMode > 0) {
+            args.add("--glow");
+            args.add(String.valueOf(glowMode));
         }
         // Developer option (the launcher's Settings, Developer): the frame timing log in log.txt too (perf_log.hpp).
         if (prefs.getBoolean("perf_log", false)) args.add("--perf-log");
@@ -277,10 +294,14 @@ public class NtrGameActivity extends SDLActivity {
         NativeInput.nativeSetTextures(ScopedPrefs.getTexFilter(prefs));
         NativeInput.nativeSetScreenFilter(ScopedPrefs.getScreenFilter(prefs), ScopedPrefs.getFilterStrength(prefs));
         NativeInput.nativeSetMasterVolume(ScopedPrefs.getMasterVolume(prefs));
+        ScopedPrefs.sendMixVolumes(prefs);
         NativeInput.nativeSetFrameRate(ScopedPrefs.getFrameRate(prefs));
         NativeInput.nativeSetAutosave(prefs.getInt("autosave", 0));
         NativeInput.nativeSetSmoothCuts(prefs.getBoolean("smooth_cuts", false));
         NativeInput.nativeSetCinema(ScopedPrefs.getCinemaBars(prefs), ScopedPrefs.getCinemaDof(prefs));
+        NativeInput.nativeSetLighting(ScopedPrefs.getRtLight(prefs));
+        NativeInput.nativeSetContactShadows(ScopedPrefs.getContactShadows(prefs));
+        NativeInput.nativeSetGlow(ScopedPrefs.getGlow(prefs));
         if (c.boatControls) {
             NativeInput.nativeSetSailSpeed(prefs.getInt("sail_speed", 0));
             NativeInput.nativeSetSeaCamInvert(prefs.getBoolean("sea_cam_invert", false));
