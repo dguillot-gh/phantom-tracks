@@ -69,7 +69,7 @@ final class LauncherLook {
     static final int WARN = 0xFFFBBF24;
     static final int ACCENT_ALL = 0xFF38BDF8;
 
-    static final int PAGE_HERO = 0, PAGE_SETTINGS = 1, PAGE_ABOUT = 2, PAGE_CONTROLLER_MAP = 3;
+    static final int PAGE_HERO = 0, PAGE_SETTINGS = 1, PAGE_ABOUT = 2, PAGE_CONTROLLER_MAP = 3, PAGE_SOUND_TEST = 4;
     static final String[] CAT_NAMES = {"Display", "Graphics", "Audio", "Controls", "Accessibility", "Gameplay", "Launcher", "Files",
             "Advanced"};
     static final int CAT_DISPLAY = 0, CAT_GRAPHICS = 1, CAT_AUDIO = 2, CAT_CONTROLS = 3, CAT_ACCESSIBILITY = 4,
@@ -138,6 +138,11 @@ final class LauncherLook {
     private double pickerFrom = -1, pickerTo = -1;
     private long pickerStartMs;
     private boolean focusHomeActive;
+    private String stGameId = "";
+    private int stIndex = 0;
+    private boolean stWantEnhanced = false;
+    private boolean stLoop = true;
+    private int stListScrollY = 0;
 
     LauncherLook(Activity a, GameConfig cfg) {
         this.a = a;
@@ -150,6 +155,8 @@ final class LauncherLook {
     void setGameConfig(GameConfig cfg) { this.cfg = cfg; }
 
     void setMusic(LauncherMusic music) { this.music = music; }
+
+    boolean isSoundTestOpen() { return page == PAGE_SOUND_TEST; }
 
     private File filesDir() { return GameRegistry.filesDir(a, cfg); }
 
@@ -210,7 +217,10 @@ final class LauncherLook {
 
     boolean handleBack() {
         if (page == PAGE_HERO) return false;
-        if (page == PAGE_SETTINGS || page == PAGE_ABOUT) {
+        if (page == PAGE_SOUND_TEST) {
+            page = PAGE_SETTINGS;
+            settingsCategory = CAT_LAUNCHER;
+        } else if (page == PAGE_SETTINGS || page == PAGE_ABOUT) {
             page = PAGE_HERO;  // cfg still holds the last selected game
         } else if (selectedDsBtn >= 0) {
             selectedDsBtn = -1;
@@ -338,7 +348,7 @@ final class LauncherLook {
         final View spacer = new View(a);
         rail.addView(spacer, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        rail.addView(navItem("Settings", null, page == PAGE_SETTINGS || page == PAGE_CONTROLLER_MAP, accent, 0, () -> {
+        rail.addView(navItem("Settings", null, page == PAGE_SETTINGS || page == PAGE_CONTROLLER_MAP || page == PAGE_SOUND_TEST, accent, 0, () -> {
             selectedDsBtn = -1;
             page = PAGE_SETTINGS;
             host.onRefresh();
@@ -389,7 +399,7 @@ final class LauncherLook {
         final String[] labels = {"Games", "Settings", "About"};
         for (int i = 0; i < 3; i++) {
             final int pIdx = i;
-            final boolean sel = (page == pIdx) || (pIdx == PAGE_SETTINGS && page == PAGE_CONTROLLER_MAP);
+            final boolean sel = (page == pIdx) || (pIdx == PAGE_SETTINGS && (page == PAGE_CONTROLLER_MAP || page == PAGE_SOUND_TEST));
             final TextView btn = chipView(labels[i], sel, accent, () -> {
                 selectedDsBtn = -1;
                 page = pIdx;
@@ -464,6 +474,7 @@ final class LauncherLook {
         if (page == PAGE_HERO) return buildHero(hs, accent, host, landscape);
         if (page == PAGE_SETTINGS) return buildSettings(hs, accent, host, landscape);
         if (page == PAGE_CONTROLLER_MAP) return buildControllerMap(accent, host, landscape);
+        if (page == PAGE_SOUND_TEST) return buildSoundTest(accent, host, landscape);
         return buildAbout(accent, host, landscape);
     }
 
@@ -1210,6 +1221,13 @@ final class LauncherLook {
                 final TextView mh = text(musicHelp, 11, MUTED, false);
                 mh.setPadding(0, 0, 0, dp(6));
                 rows.addView(mh);
+                actionRow(rows, "Sound test", "Listen to every song from your ROM (Original or Enhanced)", "Open", accent, () -> {
+                    stGameId = cfg.gameId;
+                    stIndex = 0;
+                    stListScrollY = 0;
+                    page = PAGE_SOUND_TEST;
+                    host.onRefresh();
+                });
                 final int volume = LauncherUx.clampVolume(ux.getInt(LauncherUx.KEY_VOLUME, LauncherUx.DEFAULT_VOLUME));
                 stepperRow(rows, "Volume", (volume * 10) + "%", accent, () -> {
                     ux.edit().putInt(LauncherUx.KEY_VOLUME, Math.max(0, volume - 1)).apply();
@@ -1511,6 +1529,223 @@ final class LauncherLook {
             sb.append(games.get(i).shortTitle);
         }
         return sb.toString();
+    }
+
+    // ---- Sound Test View --------------------------------------------------------------------------------------------
+
+    private View buildSoundTest(int accent, Host host, boolean landscape) {
+        final SharedPreferences ux = uxPrefs();
+        final GameConfig stCfg = registry.byId(stGameId.isEmpty() ? cfg.gameId : stGameId);
+        final int stAccent = stCfg.accentColor;
+        final File stFiles = GameRegistry.filesDir(a, stCfg);
+        final File stRom = new File(stFiles, stCfg.romRelPath);
+        final File stMadeDir = new File(stFiles, "made-music");
+        final boolean hasRom = stRom.isFile();
+        final int[] tracks = music != null ? music.trackNumbers(stCfg.gameId) : new int[0];
+        if (tracks.length == 0) stIndex = 0;
+        else if (stIndex < 0 || stIndex >= tracks.length) stIndex = 0;
+        final int curSong = tracks.length > 0 ? tracks[stIndex] : -1;
+        final int[] favs = LauncherUx.parseFavourites(
+                ux.getString(LauncherUx.soundTestFavsKey(stCfg.gameId), ""), tracks);
+        final int homeIdx = music != null
+                ? music.trackIndex(stCfg.gameId, ux.getString(LauncherUx.musicKey(stCfg.gameId), ""))
+                : -1;
+        final int volume = LauncherUx.clampVolume(ux.getInt(LauncherUx.KEY_VOLUME, LauncherUx.DEFAULT_VOLUME));
+        final LauncherMusic.SoundTestStatus stStatus = music != null
+                ? music.soundTestStatus() : new LauncherMusic.SoundTestStatus();
+
+        final LinearLayout wrap = new LinearLayout(a);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.setPadding(dp(16), dp(12), dp(16), dp(12));
+
+        // Header: Back, title, game picker (PH / ST)
+        final LinearLayout hdr = new LinearLayout(a);
+        hdr.setOrientation(LinearLayout.HORIZONTAL);
+        hdr.setGravity(Gravity.CENTER_VERTICAL);
+        final TextView backBtn = chipView("Back", false, stAccent, this::handleBack);
+        hdr.addView(backBtn, new LinearLayout.LayoutParams(-2, dp(34)));
+        final TextView title = text("Sound test", 18, TEXT, true);
+        title.setPadding(dp(12), 0, dp(12), 0);
+        hdr.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        if (registry.isSuite() && registry.games().size() > 1) {
+            for (GameConfig g : registry.games()) {
+                final boolean sel = g.gameId.equals(stCfg.gameId);
+                final TextView tab = chipView(g.shortTitle, sel, g.accentColor, () -> {
+                    if (!sel) {
+                        stGameId = g.gameId;
+                        stIndex = 0;
+                        stListScrollY = 0;
+                        if (music != null && music.soundTestActive()) music.stopSoundTestPlayback();
+                        host.onRefresh();
+                    }
+                });
+                final LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(-2, dp(34));
+                tlp.setMargins(dp(6), 0, 0, 0);
+                hdr.addView(tab, tlp);
+            }
+        }
+        wrap.addView(hdr, new LinearLayout.LayoutParams(-1, -2));
+
+        // Status & transport card
+        final LinearLayout card = new LinearLayout(a);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(pillDrawable(CARD, BORDER, 12));
+        card.setPadding(dp(12), dp(10), dp(12), dp(10));
+        final LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-1, -2);
+        clp.setMargins(0, dp(10), 0, dp(10));
+
+        final String nowLine = !hasRom
+                ? "No ROM installed for " + stCfg.shortTitle
+                : curSong < 0 ? "No songs available"
+                : LauncherUx.songLabel(curSong) + (LauncherUx.isFavourite(favs, curSong) ? "  ★" : "");
+        card.addView(text(nowLine, 15, TEXT, true));
+
+        final String subLine;
+        if (!hasRom) {
+            subLine = "Install your " + stCfg.shortTitle + " ROM in Files to listen.";
+        } else if (stStatus.note != null && !stStatus.note.isEmpty()) {
+            subLine = stStatus.note;
+        } else if (stStatus.playing) {
+            subLine = stStatus.actualEnhanced ? "Playing Enhanced" : "Playing Original";
+        } else {
+            subLine = (tracks.length) + " songs. Choose a song or press Play.";
+        }
+        final TextView subTv = text(subLine, 12, stStatus.makingEnhanced ? WARN : MUTED, false);
+        subTv.setPadding(0, dp(2), 0, dp(8));
+        card.addView(subTv);
+
+        final Runnable playCurrent = () -> {
+            if (music == null || !hasRom || tracks.length == 0) return;
+            music.playSoundTest(stCfg.gameId, tracks[stIndex], stRom, stMadeDir, stWantEnhanced, stLoop, volume);
+        };
+
+        // Row 1: Prev, Play/Stop, Next, Original/Enhanced, Loop
+        final LinearLayout row1 = new LinearLayout(a);
+        row1.setOrientation(LinearLayout.HORIZONTAL);
+        final TextView prevBtn = chipView("Prev", false, stAccent, () -> {
+            if (tracks.length == 0) return;
+            stIndex = (stIndex - 1 + tracks.length) % tracks.length;
+            if (stStatus.playing) playCurrent.run();
+            else host.onRefresh();
+        });
+        final TextView playBtn = chipView(stStatus.playing ? "Stop" : "Play", stStatus.playing, stAccent, () -> {
+            if (music == null || !hasRom || tracks.length == 0) return;
+            if (stStatus.playing) music.stopSoundTestPlayback();
+            else playCurrent.run();
+        });
+        final TextView nextBtn = chipView("Next", false, stAccent, () -> {
+            if (tracks.length == 0) return;
+            stIndex = (stIndex + 1) % tracks.length;
+            if (stStatus.playing) playCurrent.run();
+            else host.onRefresh();
+        });
+        final TextView modeBtn = chipView(stWantEnhanced ? "Enhanced" : "Original", stWantEnhanced, stAccent, () -> {
+            stWantEnhanced = !stWantEnhanced;
+            if (music != null && stStatus.playing) music.setSoundTestEnhanced(stWantEnhanced);
+            else host.onRefresh();
+        });
+        final TextView loopBtn = chipView(stLoop ? "Loop: On" : "Loop: Off", stLoop, stAccent, () -> {
+            stLoop = !stLoop;
+            if (music != null) music.setSoundTestLoop(stLoop);
+            host.onRefresh();
+        });
+        final TextView[] r1 = {prevBtn, playBtn, nextBtn, modeBtn, loopBtn};
+        for (int i = 0; i < r1.length; i++) {
+            final LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(36), 1);
+            if (i > 0) lp.setMargins(dp(6), 0, 0, 0);
+            row1.addView(r1[i], lp);
+        }
+        card.addView(row1, new LinearLayout.LayoutParams(-1, -2));
+
+        // Row 2: Vol -, Vol %, Vol +, Favourite, Use as home music
+        final LinearLayout row2 = new LinearLayout(a);
+        row2.setOrientation(LinearLayout.HORIZONTAL);
+        final LinearLayout.LayoutParams r2lp = new LinearLayout.LayoutParams(-1, -2);
+        r2lp.setMargins(0, dp(8), 0, 0);
+        final TextView volDown = chipView("Vol -", false, stAccent, () -> {
+            final int nv = Math.max(0, volume - 1);
+            ux.edit().putInt(LauncherUx.KEY_VOLUME, nv).apply();
+            if (music != null) music.setVolume(nv);
+            host.onRefresh();
+        });
+        final TextView volVal = text((volume * 10) + "%", 12, MUTED, true);
+        volVal.setGravity(Gravity.CENTER);
+        final TextView volUp = chipView("Vol +", false, stAccent, () -> {
+            final int nv = Math.min(10, volume + 1);
+            ux.edit().putInt(LauncherUx.KEY_VOLUME, nv).apply();
+            if (music != null) music.setVolume(nv);
+            host.onRefresh();
+        });
+        final boolean isFav = curSong >= 0 && LauncherUx.isFavourite(favs, curSong);
+        final TextView favBtn = chipView(isFav ? "★ Fav" : "Fav", isFav, stAccent, () -> {
+            if (curSong < 0) return;
+            final int[] nextFavs = LauncherUx.toggleFavourite(favs, curSong, tracks);
+            ux.edit().putString(LauncherUx.soundTestFavsKey(stCfg.gameId),
+                    LauncherUx.formatFavourites(nextFavs)).apply();
+            host.onRefresh();
+        });
+        final boolean isHome = curSong >= 0 && homeIdx == stIndex;
+        final TextView homeBtn = chipView(isHome ? "Home music ✓" : "Use as home music", isHome, stAccent, () -> {
+            if (music == null || tracks.length == 0) return;
+            ux.edit().putString(LauncherUx.musicKey(stCfg.gameId),
+                    music.choiceForIndex(stCfg.gameId, stIndex)).apply();
+            host.onRefresh();
+        });
+        row2.addView(volDown, new LinearLayout.LayoutParams(0, dp(34), 0.7f));
+        row2.addView(volVal, new LinearLayout.LayoutParams(0, dp(34), 0.6f));
+        row2.addView(volUp, new LinearLayout.LayoutParams(0, dp(34), 0.7f));
+        final LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(0, dp(34), 0.9f);
+        flp.setMargins(dp(6), 0, 0, 0);
+        row2.addView(favBtn, flp);
+        final LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(0, dp(34), 1.5f);
+        hlp.setMargins(dp(6), 0, 0, 0);
+        row2.addView(homeBtn, hlp);
+        card.addView(row2, r2lp);
+        wrap.addView(card, clp);
+
+        // Scrollable song list (preserves scroll position across status refreshes)
+        final ScrollView sv = new ScrollView(a);
+        sv.setVerticalScrollBarEnabled(true);
+        sv.getViewTreeObserver().addOnScrollChangedListener(() -> stListScrollY = sv.getScrollY());
+        final LinearLayout list = new LinearLayout(a);
+        list.setOrientation(LinearLayout.VERTICAL);
+        for (int i = 0; i < tracks.length; i++) {
+            final int idx = i;
+            final int num = tracks[i];
+            final boolean sel = (i == stIndex);
+            final boolean fav = LauncherUx.isFavourite(favs, num);
+            final boolean home = (i == homeIdx);
+            final LinearLayout row = new LinearLayout(a);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(12), dp(9), dp(12), dp(9));
+            row.setBackground(pillDrawable(sel ? CARD_HOVER : CARD, sel ? stAccent : BORDER, 8));
+            row.setFocusable(true);
+            row.setClickable(true);
+            row.setOnClickListener(v -> {
+                stIndex = idx;
+                if (music != null && hasRom) {
+                    music.playSoundTest(stCfg.gameId, num, stRom, stMadeDir, stWantEnhanced, stLoop, volume);
+                } else {
+                    host.onRefresh();
+                }
+            });
+            final StringBuilder label = new StringBuilder(LauncherUx.songLabel(num));
+            if (fav) label.append("  ★");
+            if (home) label.append("  • Home");
+            row.addView(text(label.toString(), 13, sel ? TEXT : MUTED, sel),
+                    new LinearLayout.LayoutParams(0, -2, 1));
+            if (sel && stStatus.playing) {
+                row.addView(text(stStatus.actualEnhanced ? "Enhanced" : "Original", 11, stAccent, true));
+            }
+            final LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
+            rlp.setMargins(0, 0, 0, dp(6));
+            list.addView(row, rlp);
+        }
+        sv.addView(list);
+        sv.post(() -> sv.scrollTo(0, stListScrollY));
+        wrap.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
+        return wrap;
     }
 
     // ---- About View -------------------------------------------------------------------------------------------------

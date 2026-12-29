@@ -291,4 +291,26 @@ public class LauncherUxTest {
         assertEquals("launch_sound", LauncherUx.KEY_LAUNCH_SOUND);
         assertEquals(8, LauncherUx.DEFAULT_VOLUME);
     }
+
+    @Test public void soundTestLabelsFavouritesAndSeek() {
+        assertEquals("Song 23", LauncherUx.songLabel(23));
+        assertEquals("sound_test_favs_ph", LauncherUx.soundTestFavsKey("ph"));
+        assertEquals("sound_test_favs_st", LauncherUx.soundTestFavsKey("st"));
+        final int[] valid = new int[] {0, 12, 23, 45};
+        final int[] parsed = LauncherUx.parseFavourites("23, 999, abc, 12, 23, -1", valid);
+        assertArrayEquals(new int[] {12, 23}, parsed);
+        assertEquals("12,23", LauncherUx.formatFavourites(parsed));
+        assertTrue(LauncherUx.isFavourite(parsed, 23));
+        assertFalse(LauncherUx.isFavourite(parsed, 999));
+        final int[] added = LauncherUx.toggleFavourite(parsed, 45, valid);
+        assertArrayEquals(new int[] {12, 23, 45}, added);
+        final int[] removed = LauncherUx.toggleFavourite(added, 23, valid);
+        assertArrayEquals(new int[] {12, 45}, removed);
+        // Unknown song number ignored on toggle
+        assertArrayEquals(removed, LauncherUx.toggleFavourite(removed, 777, valid));
+        // Same-position seek across Original and Enhanced
+        assertEquals(32000L, LauncherUx.seekFrameForSwitch(32000L, 32000, 96000L, 32000, 16000L, true));
+        assertEquals(48000L, LauncherUx.seekFrameForSwitch(32000L, 32000, 144000L, 48000, 24000L, true));
+        assertEquals(19999L, LauncherUx.seekFrameForSwitch(50000L, 32000, 20000L, 32000, 5000L, false));
+    }
 }

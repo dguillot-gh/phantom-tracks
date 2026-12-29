@@ -104,8 +104,10 @@ struct PageNav {
         if (page != 3) map_return = page;
         page = 3;
     }
+    void sound_test() { page = 6; }
     void back() {  // Esc, B and the Back buttons
-        if (page == 3) page = map_return;
+        if (page == 6) page = 5;
+        else if (page == 3) page = map_return;
         else if (page == 1 || page == 2) page = (return_page == 4 || return_page == 5) ? return_page : 0;
         else if (page == 5) page = options_from == 4 ? 4 : 0;
         else if (page == 4) page = 0;

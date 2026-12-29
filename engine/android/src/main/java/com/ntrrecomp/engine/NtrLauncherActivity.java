@@ -131,6 +131,8 @@ public class NtrLauncherActivity extends Activity {
      *  every refresh. The same want again is a no-op inside LauncherMusic. */
     private void ensureMusic() {
         if (music == null || musicSuspended || straightToGame()) return;
+        if (look != null && look.isSoundTestOpen()) return;
+        if (music.soundTestActive()) music.stopSoundTest();
         final SharedPreferences ux = getSharedPreferences(SUITE_PREFS, MODE_PRIVATE);
         music.ensure(cfg.gameId, ux.getString(LauncherUx.musicKey(cfg.gameId), ""), rom(),
                 ux.getInt(LauncherUx.KEY_VOLUME, LauncherUx.DEFAULT_VOLUME));

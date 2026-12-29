@@ -46,6 +46,19 @@ enum class Action {
     CloseControllerMap,
     ToggleMusic,
     MakePortable,
+    OpenSoundTest,
+    CloseSoundTest,
+    SoundTestPlayToggle,
+    SoundTestStop,
+    SoundTestNext,
+    SoundTestPrev,
+    SoundTestModeToggle,
+    SoundTestLoopToggle,
+    SoundTestFavToggle,
+    SoundTestSetHome,
+    SoundTestVolDown,
+    SoundTestVolUp,
+    SoundTestSelectRow,
 };
 
 enum class Category {
@@ -177,6 +190,26 @@ struct View {
     std::function<int()> music_hint;
     std::function<void(View&)> refresh_update;  // live updater state, polled in run()
     std::function<void()> on_splash_done;  // optional; the intro plays on every open
+
+    // Sound test page (page 6, reached from Launcher options > Sound test)
+    struct SoundTestView {
+        std::vector<int> tracks;       // sequence numbers for active game (PH 45, ST 75)
+        std::vector<int> favourites;   // favourited sequence numbers for active game
+        int selected = 0;              // highlighted row index
+        bool playing = false;
+        int playing_index = -1;
+        std::string playing_game;
+        bool want_enhanced = false;
+        bool actual_enhanced = false;
+        bool making_original = false;
+        bool making_enhanced = false;
+        bool loop = true;
+        int volume = 8;                // 0..10
+        int home_track_seq = -1;       // sequence number currently set as home music, or -1
+        bool has_rom = false;
+        std::string status_line;
+    };
+    SoundTestView sound_test;
 };
 
 struct BuildProgress {
@@ -204,6 +237,8 @@ public:
     void render_build_progress(const View& view, const BuildProgress& bp);
     void on_resize_event() { fit_window(); }
     int changed_option = -1;
+    int sound_test_row = -1;
+    void open_sound_test() { nav_sound_test(); }
     int active_category() const { return category_; }
     void hide();
     void show();
@@ -257,6 +292,7 @@ private:
     void nav_options();
     void nav_side(int page);
     void nav_map();
+    void nav_sound_test();
     void nav_back();
     void draw_picker(const View& view, const std::vector<Stop>& stops);
     void draw_side_by_side(const View& view, const std::vector<Stop>& stops);
@@ -265,6 +301,7 @@ private:
     double sbs_width(const View& view) const;  // wider slanted canvas, else 1280
     void draw_game_page(const View& view, const std::vector<Stop>& stops);
     void draw_launcher_options(const View& view, const std::vector<Stop>& stops);
+    void draw_sound_test(const View& view, const std::vector<Stop>& stops);
     void draw_pc_rail(const View& view, const std::vector<Stop>& stops);
     bool ui_hot(const std::vector<Stop>& stops, int ui, int arg = 0) const;
     void pc_button(const SDL_FRect& r, const std::string& label, uint32_t accent, bool primary, bool hot,
@@ -365,7 +402,7 @@ private:
     std::vector<PictureTex> pictures_;  // both games' continue pictures
     float smooth_build_pct_ = 0.0f;
     bool suite_canvas_ = false;  // 1280x720 design units, scaled whole
-    int game_row_ = 0, opt_row_ = 0;
+    int game_row_ = 0, opt_row_ = 0, st_scroll_ = 0;
     // The launcher_ux::PageNav state beside page_, changed only by its methods: return_page_ is where Settings
     // and About go back to, options_from_ where Launcher options does (Home or a game's page, nothing else),
     // map_return_ the page that opened the controller map. Kept apart on purpose: sharing the map's with

@@ -321,4 +321,79 @@ final class LauncherUx {
         final double step = frames / (seconds * rate);
         return gain + Math.max(-step, Math.min(step, target - gain));
     }
+
+    // ---- Sound test -------------------------------------------------------------------------
+
+    static String songLabel(int songNumber) { return "Song " + songNumber; }
+
+    static String soundTestFavsKey(String game) { return "sound_test_favs_" + game; }
+
+    static boolean containsTrack(int[] tracks, int songNumber) {
+        if (tracks == null) return false;
+        for (int t : tracks) if (t == songNumber) return true;
+        return false;
+    }
+
+    /** Parse comma-separated favourite song numbers, ignoring unknown or non-numeric entries. */
+    static int[] parseFavourites(String raw, int[] validTracks) {
+        if (raw == null || raw.isEmpty() || validTracks == null || validTracks.length == 0)
+            return new int[0];
+        final java.util.TreeSet<Integer> out = new java.util.TreeSet<>();
+        for (String tok : raw.split(",")) {
+            final String s = tok.trim();
+            if (s.isEmpty()) continue;
+            try {
+                final int n = Integer.parseInt(s);
+                if (containsTrack(validTracks, n)) out.add(n);
+            } catch (NumberFormatException ignored) {}
+        }
+        final int[] res = new int[out.size()];
+        int i = 0;
+        for (int n : out) res[i++] = n;
+        return res;
+    }
+
+    static String formatFavourites(int[] favs) {
+        if (favs == null || favs.length == 0) return "";
+        final java.util.TreeSet<Integer> sorted = new java.util.TreeSet<>();
+        for (int n : favs) sorted.add(n);
+        final StringBuilder sb = new StringBuilder();
+        boolean first = true;
+        for (int n : sorted) {
+            if (!first) sb.append(',');
+            first = false;
+            sb.append(n);
+        }
+        return sb.toString();
+    }
+
+    static boolean isFavourite(int[] favs, int songNumber) {
+        return containsTrack(favs, songNumber);
+    }
+
+    static int[] toggleFavourite(int[] favs, int songNumber, int[] validTracks) {
+        final java.util.TreeSet<Integer> set = new java.util.TreeSet<>();
+        if (favs != null) {
+            for (int n : favs) if (containsTrack(validTracks, n)) set.add(n);
+        }
+        if (containsTrack(validTracks, songNumber)) {
+            if (!set.remove(songNumber)) set.add(songNumber);
+        }
+        final int[] res = new int[set.size()];
+        int i = 0;
+        for (int n : set) res[i++] = n;
+        return res;
+    }
+
+    /** Map current playback frame to the same time position in the target version. */
+    static long seekFrameForSwitch(long fromFrame, int fromRate, long toFrames, int toRate,
+                                   long toLoop, boolean loopEnabled) {
+        if (toFrames <= 0 || fromRate <= 0 || toRate <= 0) return 0;
+        final long target = Math.round((double) Math.max(0L, fromFrame) * toRate / fromRate);
+        if (target < toFrames) return target;
+        if (!loopEnabled) return toFrames - 1;
+        final long loop = (toLoop >= 0 && toLoop < toFrames) ? toLoop : 0;
+        final long span = toFrames - loop;
+        return span > 0 ? loop + ((target - loop) % span) : 0;
+    }
 }
