@@ -238,6 +238,36 @@ void game_rows(const MenuState& s, std::vector<MenuRow>& out) {
                             "shows live (the game still gets no buttons).",
                             "El juego espera mientras este menú está abierto. No: sigue corriendo detrás del menú, "
                             "para ver cambios en vivo (el juego no recibe botones).")));
+    {
+        MenuRow r = action(kRowTheaterOpen, "theater.open", tr("Theater Mode", "Modo Teatro"),
+                           tr("Open", "Abrir"),
+                           tr("Replay unlocked cutscenes in an isolated sandbox without touching your real save. "
+                              "Pauses RetroAchievements Hardcore mode while active.",
+                              "Reproduce escenas desbloqueadas en un entorno aislado sin tocar tu partida real. "
+                              "Pausa el modo Hardcore de RetroAchievements mientras está activo."));
+        r.section = tr("THEATER", "TEATRO");
+        out.push_back(std::move(r));
+    }
+    out.push_back(toggle(kRowTheaterCinematic, "theater.cinematic",
+                         tr("Cinematic preset", "Perfil cinematográfico"), s.theater_cinematic,
+                         tr("Use widescreen/single-screen framing, texture upscaling, post-FX, and remastered audio "
+                            "during Theater playback without changing normal gameplay settings.",
+                            "Usa encuadre panorámico/pantalla única, escalado de texturas, post-procesado y audio "
+                            "remasterizado en el Teatro sin cambiar los ajustes del juego normal.")));
+    out.push_back(choice(kRowTheaterAutoDialogue, "theater.auto_dialogue",
+                         tr("Auto-dialogue speed", "Velocidad de diálogo automático"),
+                         {tr("Manual", "Manual"), tr("Slow", "Lenta"), tr("Normal", "Normal"),
+                          tr("Fast", "Rápida"), tr("Instant", "Instantánea")},
+                         std::clamp(s.theater_auto_dialogue, 0, 4),
+                         tr("Automatically advance cutscene text and canonical dialogue choices at a readable pace. "
+                            "Manual turns auto-advance off.",
+                            "Avanza automáticamente el texto y las opciones canónicas en las escenas. "
+                            "Manual desactiva el avance automático.")));
+    out.push_back(toggle(kRowTheaterUnlockAll, "theater.unlock_all",
+                         tr("Unlock all cutscenes", "Desbloquear todas las escenas"), s.theater_unlock_all,
+                         tr("Show and unlock every Theater cutscene immediately (may contain spoilers). Off by default.",
+                            "Muestra y desbloquea todas las escenas del Teatro al instante (puede incluir spoilers). "
+                            "Desactivado por defecto.")));
     if (ph) {
         MenuRow r = toggle(kRowShip, "ship.controls", tr("Ship controller controls", "Controles del barco con mando"),
                            (s.boat & 1) != 0,
@@ -1439,6 +1469,10 @@ MenuResult choose_row(int id, int c, MenuState& s) {
         case kRowUnpaced: s.unpaced = c == 1; break;
         case kRowAutosave: s.autosave = kAutosaveMinutes[std::clamp(c, 0, 4)]; break;
         case kRowMenuPause: s.menu_pause = c == 1; break;
+        case kRowTheaterOpen: return MenuResult::OpenTheater;
+        case kRowTheaterCinematic: s.theater_cinematic = c == 1; break;
+        case kRowTheaterAutoDialogue: s.theater_auto_dialogue = std::clamp(c, 0, 4); break;
+        case kRowTheaterUnlockAll: s.theater_unlock_all = c == 1; break;
         case kRowClock:
             if (c == 0) s.clock = (clock_hour(s) + 23) % 24;
             else if (c == 2) s.clock = (clock_hour(s) + 1) % 24;

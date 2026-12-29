@@ -94,6 +94,17 @@ extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetMixVolumes)(
                                 std::clamp(int(beep), 0, 100) << 16);
 }
 
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeOpenTheater)(JNIEnv*, jclass) {
+    ntr::pad::theater_open_req.store(true);
+}
+
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetTheaterOptions)(
+    JNIEnv*, jclass, jboolean cinematic, jint auto_dialogue, jboolean unlock_all) {
+    ntr::pad::theater_cinematic.store(cinematic != JNI_FALSE ? 1 : 0);
+    ntr::pad::theater_auto_dialogue.store(std::clamp(int(auto_dialogue), 0, 4));
+    ntr::pad::theater_unlock_all.store(unlock_all != JNI_FALSE ? 1 : 0);
+}
+
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetHdText)(JNIEnv*, jclass, jboolean on) {
     ntr::pad::hd_text.store(on != JNI_FALSE ? 1 : 0);
 }

@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "game": "st",
+  "cutscenes": [
+    {
+      "id": "st_intro_opening",
+      "game": "st",
+      "title": "The Spirit Tracks Legend",
+      "chapter": "Intro",
+      "spoiler_tier": 0,
+      "unlock_flag": 1101,
+      "playback_mode": "NATIVE_WARP_FLAG",
+      "warp_request": { "course_id": 47, "map_id": 0, "entrance_id": 0, "fade_mode": 2 },
+      "required_flags": [],
+      "end_condition": { "type": "CUTSCENE_FLAG_CLEAR", "flag_id": 1101, "target_course_id": -1 },
+      "dialogue_script": { "choices": [] }
+    },
+    {
+      "id": "st_intro_castle_ceremony",
+      "game": "st",
+      "title": "Hyrule Castle Ceremony",
+      "chapter": "Intro",
+      "spoiler_tier": 0,
+      "unlock_flag": 1102,
+      "playback_mode": "NATIVE_WARP_FLAG",
+      "warp_request": { "course_id": 40, "map_id": 0, "entrance_id": 0, "fade_mode": 2 },
+      "required_flags": [{ "flag_id": 1101, "value": true }],
+      "end_condition": { "type": "PLAYER_CONTROL", "flag_id": 0, "target_course_id": -1 },
+      "dialogue_script": { "choices": [0] }
+    },
+    {
+      "id": "st_temple_forest_entry",
+      "game": "st",
+      "title": "Forest Temple Arrival",
+      "chapter": "Temples",
+      "spoiler_tier": 1,
+      "unlock_flag": 2101,
+      "playback_mode": "NATIVE_WARP_FLAG",
+      "warp_request": { "course_id": 25, "map_id": 0, "entrance_id": 0, "fade_mode": 2 },
+      "required_flags": [],
+      "end_condition": { "type": "PLAYER_CONTROL", "flag_id": 0, "target_course_id": -1 },
+      "dialogue_script": { "choices": [] }
+    },
+    {
+      "id": "st_temple_snow_entry",
+      "game": "st",
+      "title": "Snow Temple Arrival",
+      "chapter": "Temples",
+      "spoiler_tier": 1,
+      "unlock_flag": 2102,
+      "playback_mode": "NATIVE_WARP_FLAG",
+      "warp_request": { "course_id": 26, "map_id": 0, "entrance_id": 0, "fade_mode": 2 },
+      "required_flags": [],
+      "end_condition": { "type": "PLAYER_CONTROL", "flag_id": 0, "target_course_id": -1 },
+      "dialogue_script": { "choices": [] }
+    },
+    {
+      "id": "st_story_tower_awakening",
+      "game": "st",
+      "title": "Spirit Tower Awakening",
+      "chapter": "Story Beats",
+      "spoiler_tier": 2,
+      "unlock_flag": 3101,
+      "playback_mode": "SANDBOX_SNAPSHOT",
+      "warp_request": { "course_id": 19, "map_id": 0, "entrance_id": 0, "fade_mode": 2 },
+      "required_flags": [],
+      "end_condition": { "type": "SCENE_TRANSITION", "flag_id": 0, "target_course_id": 20 },
+      "dialogue_script": { "choices": [0, 1] }
+    },
+    {
+      "id": "st_boss_stagnox_intro",
+      "game": "st",
+      "title": "Stagnox Intro",
+      "chapter": "Boss Intros",
+      "spoiler_tier": 1,
+      "unlock_flag": 4101,
+      "playback_mode": "NATIVE_WARP_FLAG",
+      "warp_request": { "course_id": 30, "map_id": 0, "entrance_id": 0, "fade_mode": 2 },
+      "required_flags": [],
+      "end_condition": { "type": "PLAYER_CONTROL", "flag_id": 0, "target_course_id": -1 },
+      "dialogue_script": { "choices": [] }
+    },
+    {
+      "id": "st_boss_malladus_intro",
+      "game": "st",
+      "title": "Malladus Confrontation",
+      "chapter": "Boss Intros",
+      "spoiler_tier": 3,
+      "unlock_flag": 4109,
+      "playback_mode": "SANDBOX_SNAPSHOT",
+      "warp_request": { "course_id": 37, "map_id": 0, "entrance_id": 0, "fade_mode": 2 },
+      "required_flags": [],
+      "end_condition": { "type": "PLAYER_CONTROL", "flag_id": 0, "target_course_id": -1 },
+      "dialogue_script": { "choices": [] }
+    },
+    {
+      "id": "st_ending_credits",
+      "game": "st",
+      "title": "Ending & Credits",
+      "chapter": "Ending/Credits",
+      "spoiler_tier": 3,
+      "unlock_flag": 5101,
+      "playback_mode": "SANDBOX_SNAPSHOT",
+      "warp_request": { "course_id": 39, "map_id": 0, "entrance_id": 0, "fade_mode": 2 },
+      "required_flags": [],
+      "end_condition": { "type": "CUTSCENE_FLAG_CLEAR", "flag_id": 5101, "target_course_id": -1 },
+      "dialogue_script": { "choices": [] }
+    }
+  ]
+}

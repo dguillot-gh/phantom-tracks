@@ -128,6 +128,9 @@ struct MenuState {
     bool lock_on = false;     // Phantom Hourglass: LT held keeps Link facing an enemy (ph_lock.hpp)
     bool quick_cycle = true;  // D-pad Left/Right quick-cycle through unlocked items on foot (quick_wheel.hpp)
     int wheel_cycle = 0;      // Mouse wheel picks items on foot: 0 Off, 1 On, 2 Reversed (quick_wheel.hpp)
+    bool theater_cinematic = true;   // Theater Mode: cinematic visual/audio remaster preset during playback
+    int theater_auto_dialogue = 2;   // Theater Mode: 0 Manual, 1 Slow, 2 Normal, 3 Fast, 4 Instant
+    bool theater_unlock_all = false; // Theater Mode: unlock all cutscenes (default OFF)
     bool rom_patched = false;  // a patched ROM whose own code plays Link (Button actions off; not one they take over from)
     AchievementsSnapshot achievements{};  // the Trophies tab (empty: the game has none yet, "Coming soon")
     // Developer only (--dev or dev=1 in settings.ini; never shown to players): the Dev tab's shared rows (the test
@@ -164,7 +167,7 @@ struct MenuArt {
 
 enum class MenuResult { None, Changed, Quit, SaveState, LoadState, Continue, ResetAchievements, ReportBug, Dev,
                         MinimapEdit, FluteSong, Close, TrophyKey, TrophyIcons,  // (MinimapEdit: the menu closes into the minimap's edit mode)
-                        PulseLid };  // (PulseLid: the menu closes and the DS's lid is shut for a moment)
+                        PulseLid, OpenTheater };  // (PulseLid: the menu closes and the DS's lid is shut for a moment)
 
 // The tabs, in the order shown (L / R). Dev only with the developer flag.
 enum class MenuTab { Game, Display, Graphics, Audio, Controls, Accessibility, States, Trophies, Dev, Info, Count };
@@ -213,6 +216,7 @@ enum MenuRowId {
     kRowMouseCursor, kRowKeyCursor,
     kRowWheelCycle,
     kRowKeyItem0, kRowKeyItemLast = kRowKeyItem0 + kMaxItemKeys - 1,
+    kRowTheaterOpen, kRowTheaterCinematic, kRowTheaterAutoDialogue, kRowTheaterUnlockAll,
     kMenuRowCount
 };
 

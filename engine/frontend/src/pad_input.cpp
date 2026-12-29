@@ -147,4 +147,8 @@ std::atomic<int> warp_arm_exit_req{-1};
 std::atomic<bool> warp_cancel_req{false};
 std::atomic<bool> warp_now_req{false};
 std::atomic<bool> warp_now_supported{false};
+std::atomic<bool> theater_open_req{false};
+std::atomic<int> theater_cinematic{-1};
+std::atomic<int> theater_auto_dialogue{-1};
+std::atomic<int> theater_unlock_all{-1};
 }  // namespace ntr::pad

@@ -179,5 +179,10 @@ extern std::atomic<int> warp_arm_exit_req;    // -1: none
 extern std::atomic<bool> warp_cancel_req;
 extern std::atomic<bool> warp_now_req;        // set with warp_arm_*_req: go there at once (the phone's "Go now")
 extern std::atomic<bool> warp_now_supported;  // the game can (ntr::dev::Adapter::can_warp_now; set by the game)
+// Theater Mode bridge from Android GameMenu (-1: no change).
+extern std::atomic<bool> theater_open_req;
+extern std::atomic<int> theater_cinematic;
+extern std::atomic<int> theater_auto_dialogue;
+extern std::atomic<int> theater_unlock_all;
 
 }  // namespace ntr::pad

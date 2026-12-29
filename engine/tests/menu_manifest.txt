@@ -9,6 +9,10 @@ ph GAME main game.language choice Language
 ph GAME main game.autosave choice Autosave
 ph GAME main game.clock stepper DS clock
 ph GAME main game.menu_pause toggle Pause in this menu
+ph GAME main theater.open action Theater Mode
+ph GAME main theater.cinematic toggle Cinematic preset
+ph GAME main theater.auto_dialogue choice Auto-dialogue speed
+ph GAME main theater.unlock_all toggle Unlock all cutscenes
 ph GAME main ship.controls toggle Ship controller controls
 ph GAME main ship.sail_speed choice Sailing speed
 ph GAME main ship.sea_camera choice Sea camera
@@ -147,6 +151,10 @@ st GAME main game.language choice Language
 st GAME main game.autosave choice Autosave
 st GAME main game.clock stepper DS clock
 st GAME main game.menu_pause toggle Pause in this menu
+st GAME main theater.open action Theater Mode
+st GAME main theater.cinematic toggle Cinematic preset
+st GAME main theater.auto_dialogue choice Auto-dialogue speed
+st GAME main theater.unlock_all toggle Unlock all cutscenes
 st GAME main train.controls toggle Train button controls
 st GAME main train.detent toggle Stop before reverse
 st GAME main train.queue toggle Choose switch ahead
