@@ -2666,10 +2666,16 @@ void Window::draw_about(const View& view, const std::vector<Stop>& stops, uint32
     entry("Krutonium", "Linux and Nix builds, and button-controls ROM support.");
     entry("CyrosX", "macOS support and the unified build workflows.");
     entry("Juevan", "Brazilian Portuguese release support, subtitles, and HD text fixes.");
+    entry("alvarosanes",
+          "Smooth 3D at a real 120 Hz on Android, picture fixes in both games, "
+          "and European release improvements.");
     entry("Vizpok", "A lot of PC improvement work, still being ported over.");
     heading("Built on earlier work");
     entry("JonathanDC64's FFCCEOT-Recomp",
           "The game-agnostic recompiler and DS runtime this engine grew from.");
+    entry("Shabbypenguin's Four Swords Recomp",
+          "The origin of our recompiled ARM7 (the DS's second processor), and of our own event "
+          "scheduler and SPI bus.");
     entry("LinkFarore's PH-PC-Recomp and ST-PC-Recomp",
           "An inspiration for this project, and the origin of a long list of features and methods, "
           "credited part by part in the NOTICE files.");

@@ -20,6 +20,8 @@ This is an unofficial fan project. It is not made by, affiliated with or endorse
 - [Krutonium](https://github.com/Krutonium): Linux and Nix builds, and button-controls ROM support.
 - [CyrosX](https://github.com/CyrosX): macOS support and the unified build workflows.
 - [Juevan](https://github.com/Juevan): Brazilian Portuguese release support, subtitles, and HD text fixes.
+- [alvarosanes](https://github.com/alvarosanes): smooth 3D at a real 120 Hz on Android, picture fixes in both games,
+  and the European Phantom Hourglass improvements.
 - [Vizpok](https://github.com/Vizpok): a lot of PC improvement work, still being ported over.
 
 ## Built on earlier work
@@ -27,6 +29,10 @@ This is an unofficial fan project. It is not made by, affiliated with or endorse
 - [JonathanDC64](https://github.com/JonathanDC64)'s
   [FFCCEOT-Recomp](https://github.com/JonathanDC64/FFCCEOT-Recomp), whose game-agnostic recompiler and DS runtime
   this engine grew from.
+- [Shabbypenguin](https://github.com/Shabbypenguin)'s
+  [Four Swords Recomp](https://github.com/Shabbypenguin/FSAE-Recomp) and
+  [ntr-recomp-dsi](https://github.com/Shabbypenguin/ntr-recomp-dsi), the origin of our recompiled ARM7 (the DS's
+  second processor) and of our own event scheduler and SPI bus.
 - [LinkFarore](https://github.com/LinkFarore)'s [PH-PC-Recomp](https://github.com/LinkFarore/PH-PC-Recomp) and
   [ST-PC-Recomp](https://github.com/LinkFarore/ST-PC-Recomp), an inspiration for this project and the origin of
   a long list of features and methods, credited part by part in the NOTICE files.

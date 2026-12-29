@@ -136,6 +136,7 @@
 #include "vehicle_binds.hpp"
 #include "vehicle_hints_draw.hpp"
 #include "vsync.hpp"
+#include "panel_clock.hpp"
 #include "aim_hud.hpp"
 #include "cannon_aim.hpp"
 #include "touch_seq.hpp"
@@ -1212,6 +1213,7 @@ public:
     // a context still bound to it shows nothing more).
     void retake_window() {
         s_.window_lost = false;
+        swap_due_ = false;  // (gone with the surface)
         adv_uploaded_ = false;  // (the presenter's pictures went with its context)
         if (!gl_) return;
         ntr::second::release();
@@ -1250,8 +1252,10 @@ public:
         perf_cutscene_ = frame.gl_texture && frame.hud_absent > 20;  // (the HUD gone: a cutscene)
         if (gl_ && !s_.paused.load()) {
             const uint64_t draw_start = SDL_GetTicksNS();
-            present(frame, frame_x(), true);  // (in the background the window may be gone)
-            perf_.swap = gl_->last_swap_ms();
+            swap_sum_ = 0;
+            hand_over();
+            if (!panel_present(frame)) present(frame, frame_x(), true);  // (in the background the window may be gone)
+            perf_.swap = swap_sum_;
             perf_.draw = std::max(0.0, double(SDL_GetTicksNS() - draw_start) / 1e6 - perf_.swap);
         }
 
@@ -2694,6 +2698,7 @@ public:
         }
         if (s_.paused.load()) {  // (Android: the window's surface goes in the background)
             if (gl_) {
+                swap_due_ = false;
                 ntr::second::release();  // (Java may take its window away while the game waits: it does not wait for us)
                 gl_->release();
             }
@@ -3438,7 +3443,7 @@ private:
 
     // Both screens of the frame being shown, stacked (at the renderer's resolution).
     void screens(std::vector<uint32_t>& pixels, int& w, int& h) {
-        if (gl_ && have_last_ && gl_->read_screens(last_, pixels, w, h)) return;
+        if (gl_ && have_last_ && gl_->read_screens(with_3d(last_), pixels, w, h)) return;
         std::lock_guard<std::mutex> lock(s_.frame_mutex);
         pixels = s_.frame;
         w = kW, h = kH * 2;
@@ -3513,7 +3518,25 @@ private:
     }
 
     // Shows the frame (and the FPS counter, a note, the PC's menu) and applies a renderer change asked for in the menu.
-    void draw(const ntr::Frame& frame, bool count_game_frame = true) {
+    // The picture drawn last, to the display (draw() leaves it to be handed over later while swap_later_).
+    void hand_over() {
+        if (!std::exchange(swap_due_, false)) return;
+        ntr::second::window_timing(window_, swap_at_);
+        gl_->end();
+        swap_sum_ += gl_->last_swap_ms();
+    }
+
+    // A frame whose own 3D was left out (Frame::no_3d), with it.
+    ntr::Frame with_3d(ntr::Frame frame) {
+        if (!frame.no_3d || !rt_) return frame;
+        if (const unsigned tex = rt_->render_shown()) frame.gl_texture = tex;
+        frame.no_3d = false;
+        return frame;
+    }
+
+    void draw(const ntr::Frame& emulated, bool count_game_frame = true) {
+        const ntr::Frame frame = with_3d(emulated);
+        hand_over();
         const uint64_t draw_began = SDL_GetTicks();
         Settings view;
         bool menu_open, video_dirty;
@@ -3577,7 +3600,7 @@ private:
             last_wide_layer_ = frame.wide_layer;
             dual_run_ = moved ? std::min(dual_run_ + 1, 1000) : 0;
             dual_still_ = moved ? 0 : std::min(dual_still_ + 1, 1000);
-            dual_3d_ = frame.gl_texture && (dual_run_ >= 4 || (dual_3d_ && dual_still_ < 3));
+            dual_3d_ = frame.gl_texture && (dual_run_ >= 2 || (dual_3d_ && dual_still_ < 3));
             // 3D at the display's rate (frame_rate 2..5) when the renderer took it (a GL renderer; the software one
             // stays at 60 fps interpolation).
             static constexpr double kDisplayHz[6] = {0, 0, 120, 144, 165, 240};
@@ -3610,10 +3633,10 @@ private:
         // (Off by default: Spirit Tracks' fix for the gap its tall split view leaves between the screens. On with
         // --join-screens / join_screens=1 to see whether Phantom Hourglass's opening needs it.)
         ffcc_join_screens = dual_3d_ && s_.join_screens.load() ? 1 : 0;
-        if (count_game_frame && extra > 0 && frame.gl_texture && (moved || dual_3d_))
-            gl_->hold_wide(frame, dual_3d_ && halves_joined_);
+        if (count_game_frame && frame.gl_texture && (extra > 0 ? moved || dual_3d_ : display_hz_ > 0 && dual_3d_))
+            gl_->hold_wide(frame, dual_3d_ && halves_joined_ && display_hz_ <= 0);  // (at the display's rate both halves are of one moment already)
         const auto layer_wide = [&](int layer) { return extra > 0 && (dual_3d_ || layer == frame.wide_layer); };
-        const auto layer_held = [&](int layer) { return dual_3d_ && (layer != frame.wide_layer || (layer == 1 && gl_->waiting())); };
+        const auto layer_held = [&](int layer) { return dual_3d_ && (layer != frame.wide_layer || (layer == 1 && gl_->waiting())) && (extra > 0 || display_hz_ > 0); };
 
         int w = 0, h = 0;
         SDL_GetWindowSizeInPixels(window_, &w, &h);
@@ -3738,6 +3761,7 @@ private:
                                                            dual_3d_ ? 2 : frame.wide_layer);
             v = d.views;
             const int sl = d.second_layer;
+            if (!ntr::second::skipped()) {
             gl_->begin(second_w, second_h);
             gl_->screen(frame, sl, d.second, view.smooth, extra > 0, layer_held(sl));
             if (sl == 1 && layer_wide(1) && dual_3d_ && ph::warp::current_course() == ph::minigames::kCourseSalvage)
@@ -3747,6 +3771,7 @@ private:
                               hud_here ? frame_hud_count : 0);
             draw_pause_buttons(sl, d.second, layer_wide(sl) ? extra : 0);
             ntr::second::end();
+            }
         } else if (view.layout == Layout::Single || boss_cam || fishing_wide_) {
             // The Single screen layout (single_screen.hpp; LinkFarore's single-screen design): the scene from the
             // frame and the game's mode (gGame.mModeId 2: Adventure; DTCM 0x027E0618, the same in USA and Europe).
@@ -4361,9 +4386,11 @@ private:
                                          : view.subtitles));
         // Frames per second: the game's frames shown, counted over a second.
         if (count_game_frame) fps_frames_++;
+        fps_pictures_++;
         if (count_game_frame) if (const uint64_t now = SDL_GetTicks(); now - fps_since_ >= 1000) {
             ntr::pad::game_fps10 = int(fps_frames_ * 10000 / (now - fps_since_));
-            fps_frames_ = 0;
+            ntr::pad::picture_fps10 = int(fps_pictures_ * 10000 / (now - fps_since_));
+            fps_frames_ = fps_pictures_ = 0;
             fps_since_ = now;
         }
         if (ntr::pad::fps.load()) {  // (the PC menu, F4 and the phone menu all set it)
@@ -4639,7 +4666,9 @@ private:
                                          s_.window_focus.load(), gl_->last_swap_ms() / 1000.0, 1.0 / swaps_.hz(),
                                          seconds(std::chrono::steady_clock::now())));
         if (gl_->vsync()) swaps_.shown(seconds(std::chrono::steady_clock::now()));
-        gl_->end();
+        swap_at_ = picture_at_, swap_due_ = true;
+        if (swap_later_) gl_->flush();
+        else hand_over();
         // (a picture that held the game up: which part of it did)
         if (const uint64_t now = SDL_GetTicks(); now - draw_began > 500)
             std::fprintf(stderr, "video: a picture took %d ms (drawing %d, handing it over %d; menu %s)\n", int(now - draw_began),
@@ -4664,12 +4693,14 @@ private:
             return;
         }
         const int speed = s_.debug_speed.load() == 2 ? 4 : s_.debug_speed.load() == 1 ? 2 : 1;  // (developer: 2x, 4x)
-        const auto period = std::chrono::duration_cast<clock::duration>(std::chrono::duration<double>(kFrameSeconds / speed));
+        const auto period = std::chrono::duration_cast<clock::duration>(std::chrono::duration<double>((locked_ ? panel_.frame : kFrameSeconds) / speed));
         if (next_.time_since_epoch().count() == 0 || now - next_ > std::chrono::milliseconds(100)) next_ = now;
         const auto frame_start = next_;
         next_ += period;
+        // (the frame's start drawn slowly onto the refresh)
+        if (locked_) next_ -= std::chrono::duration_cast<clock::duration>(std::chrono::duration<double>(std::clamp(panel_.phase * 0.05, -0.0002, 0.0002)));
         const bool late = next_ <= now;
-        if (display_hz_ > 0 && speed == 1 && gl_ && have_last_ && !s_.paused.load()) present_between(frame_start, now);
+        if (!locked_ && display_hz_ > 0 && speed == 1 && gl_ && have_last_ && !s_.paused.load()) present_between(frame_start, now);
         const auto wake = clock::now();
         if (next_ > wake) SDL_DelayPrecise(uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(next_ - wake).count()));
         work_start_ = clock::now();
@@ -4723,14 +4754,86 @@ private:
     // every picture, the first of a frame too, has its 3D from render_between(), so the 3D is always the same time
     // behind; otherwise the frame as it is.
     void present(const ntr::Frame& frame, double x, bool game_frame) {
-        const unsigned tex = rt_ && !dual_3d_ && rt_->video().display_rate ? rt_->render_between(x) : 0;
+        const bool display_rate = rt_ && rt_->video().display_rate;
+        const unsigned tex = !display_rate ? 0 : dual_3d_ ? dual_picture(frame, x, game_frame) : rt_->render_between(x);
         if (!tex) {
             draw(frame, game_frame);
             return;
         }
         ntr::Frame between = frame;
         between.gl_texture = tex;
+        between.no_3d = false;
         draw(between, game_frame);
+    }
+
+    // Two-screen 3D at the display's rate: the game draws the two screens in turn, a frame each. The screen of this frame
+    // gets its picture now, and the one for the same moment of the next frame, when its 2D is the other screen's; that
+    // screen shows what was kept for it the frame before. Returns this frame's screen, or 0 (as the emulated frame has it).
+    unsigned dual_picture(const ntr::Frame& frame, double x, bool game_frame) {
+        dual_slot_ = game_frame ? 0 : dual_slot_ + 1;
+        if (frame.wide_layer != 0 && frame.wide_layer != 1) return 0;
+        const int slot = std::min(dual_slot_, ntr::GlPresenter::kAhead - 1);
+        if (game_frame) gl_->forget_ahead(frame.wide_layer);
+        // (one camera for both screens has only the one's 3D: the seam camera)
+        if (ffcc_seam_k >= 0) return gl_->forget_ahead(0), gl_->forget_ahead(1), 0u;
+        gl_->hold_ahead(1 - frame.wide_layer, slot);
+        ntr::Frame ahead = frame;
+        // (the second display shows only a frame's first picture: panel_present)
+        if (slot > 0 && locked_ && ntr::second::active() && ntr::second::layer() == frame.wide_layer) return 0;
+        ahead.gl_texture = rt_->render_dual((1.0 + x) / 2);
+        if (ahead.gl_texture) gl_->keep_ahead(ahead, slot);
+        return rt_->render_dual(x / 2);
+    }
+    int dual_slot_ = 0;  // which picture of the frame is being drawn
+
+    // In step with the panel (panel_clock.hpp): all of the frame's pictures now, each for its refresh. False: the
+    // panel's refresh does not suit, or is not known (a PC): present() and present_between() by the clock.
+    bool panel_present(const ntr::Frame& frame) {
+        const bool was_locked = locked_;
+        locked_ = false;
+        const ntr::PanelRefresh panel{ntr::pad::panel_at.load(), ntr::pad::panel_every.load()};
+        if (display_hz_ > 0 && gl_ && !runs_free() && s_.debug_speed.load() == 0 && next_.time_since_epoch().count()) {
+            using clock = std::chrono::steady_clock;  // (CLOCK_MONOTONIC, as the panel's)
+            const auto ns = [](clock::time_point t) { return int64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(t.time_since_epoch()).count()); };
+            // The wait grows on a phone that shows its pictures late. (Not with a second display in use: it takes a picture
+            // for every two refreshes, the even ones.)
+            const bool two = ntr::second::active();
+            const ntr::second::Shown shown = ntr::second::window_shown(was_locked && !two && !lead_.settled());
+            if (!shown.known && panel_.refreshes == 1) lead_.unknown();
+            else if (lead_.shown(shown.pictures, shown.late)) std::fprintf(stderr, "video: pictures come late, they wait %d refreshes now\n", ntr::PanelPlan::kLead * panel_.refreshes + lead_.extra());
+            panel_ = ntr::plan_panel(panel, ns(next_), display_hz_, kFrameSeconds, two && panel_.refreshes > 1 ? 0 : lead_.extra());
+            locked_ = panel_.locked;
+            if (locked_) {
+                next_ += std::chrono::duration_cast<clock::duration>(std::chrono::nanoseconds(panel_.shift));
+                for (int k = 0; k < panel_.pictures; k++) {
+                    // Behind: the pictures in between go first, not the game's speed.
+                    if (k && ns(clock::now()) > ns(next_) + int64_t(panel_.frame * 1.5e9)) break;
+                    picture_at_ = panel_.at(panel, k);
+                    // The driver holds the thread that hands over a picture until the GPU is done with the one before: 4
+                    // to 5 ms at 4x, which the game needs. So the last one goes when the next frame is emulated: the
+                    // GPU has had that time, and the picture is not due before.
+                    swap_later_ = k > 0 && k == panel_.pictures - 1;
+                    ntr::second::timing(picture_at_, k > 0);
+                    present(frame, double(k) / panel_.pictures, k == 0);
+                }
+                picture_at_ = 0, swap_later_ = false;
+                ntr::second::timing(0, false);
+            }
+        }
+        // (the game a little faster or slower than the DS, to keep in step: its sound too)
+        // And in step the sound keeps kSoundQueue waiting, by up to 0.5% (a twelfth of a semitone): frames of uneven length
+        // would find it empty, and nothing else would ever fill it again.
+        double ratio = 1.0;
+        if (audio_ && locked_) {
+            constexpr double kSoundQueue = 0.060;  // s
+            const double queued = double(SDL_GetAudioStreamQueued(audio_)) / (48000.0 * 4);
+            queued_ += (queued - queued_) * 0.05;
+            ratio = kFrameSeconds / panel_.frame * (1.0 + std::round(std::clamp((queued_ - kSoundQueue) * 0.25, -0.005, 0.005) * 2000.0) / 2000.0);
+        } else {
+            queued_ = 0;
+        }
+        if (audio_ && std::fabs(ratio - audio_ratio_) > 1e-4) SDL_SetAudioStreamFrequencyRatio(audio_, float(audio_ratio_ = ratio));
+        return locked_;
     }
 
     // 3D at 120-240 Hz: the pictures between this emulated frame and the next, while pace() waits. They are drawn on a
@@ -4759,6 +4862,14 @@ private:
 
     ntr::SwapBudget swaps_;  // VSync: the pictures the monitor has room for
     ntr::SwapWatch swap_watch_;  // (and whether waiting for it holds the game up)
+    ntr::PanelPlan panel_;       // this frame's pictures, in step with the panel (panel_present)
+    ntr::PanelLead lead_;        // how much longer they wait on a 60 Hz panel
+    bool locked_ = false;        // ... it is
+    int64_t picture_at_ = 0;     // the moment the picture being drawn is for (0: at once)
+    bool swap_later_ = false, swap_due_ = false;  // hand_over()
+    int64_t swap_at_ = 0;
+    double audio_ratio_ = 1, queued_ = 0;  // the sound's speed, and how much of it waits (s, smoothed)
+    double swap_sum_ = 0;        // this frame's swaps (ms)
     double display_hz_ = 0;  // 3D at the display's rate: 120, 144, 165 or 240 pictures a second (0: off, or 60)
     std::array<int, 2> cinema_sent_{0, 0};
     bool light_sent_ = false;
@@ -4889,7 +5000,7 @@ private:
     ntr::continue_capture::Picture resume_picture_;  // the launcher continue picture, the resume slot only
     uint64_t frames_ = 0;
     uint64_t video_asked_ = 0;  // the frame of the last renderer change asked for
-    uint64_t fps_since_ = 0, fps_frames_ = 0;  // (the FPS counter)
+    uint64_t fps_since_ = 0, fps_frames_ = 0, fps_pictures_ = 0;  // (the FPS counter)
     std::chrono::steady_clock::time_point next_{};
     ntr::GlPresenter* gl_ = nullptr;  // (null: the phone's fallback, the main thread draws)
     ph::Stick stick_;
@@ -8200,7 +8311,11 @@ int main(int argc, char** argv) {
             if (ntr::pad::debug_step_req.exchange(0) > 0 && shared.debug_hold.load()) shared.debug_step = true;
             if (const int want = ntr::pad::sandbox_req.exchange(0)) shared.sandbox_req = want;  // (the phone's menu)
             ntr::pad::sandbox_state.store(shared.sandboxed.load());
-            ntr::pad::sandbox_available.store(ntr::dev::has_sandbox_save(data_dir));
+            static uint64_t sandbox_check = 0;  // (it asks the disk: not at every turn)
+            if (const uint64_t now = SDL_GetTicks(); now >= sandbox_check) {
+                sandbox_check = now + 500;
+                ntr::pad::sandbox_available.store(ntr::dev::has_sandbox_save(data_dir));
+            }
             if (const int want = ntr::pad::dev_state_req.exchange(0)) shared.dev_state_req = want;
             ntr::pad::dev_states_count.store(shared.dev_states.load());
             if (ntr::pad::debug_save_req.exchange(false)) shared.state_save = kDebugSlot;
@@ -8690,7 +8805,7 @@ int main(int argc, char** argv) {
 
 #ifdef __ANDROID__
         if (!renderer) {  // (the game thread draws)
-            SDL_Delay(2);
+            SDL_Delay(4);  // (this loop only reads input: four looks a DS frame; each asks SDL for every pad's buttons)
         } else {
         // The fallback: draw the newest frame (vsync paces this loop to the display).
         bool fresh = false;
