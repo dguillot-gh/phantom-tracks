@@ -11,6 +11,8 @@ std::atomic<int> show{-1};
 std::atomic<int> smooth{-1};
 std::atomic<int> screen_filter{-1};
 std::atomic<int> filter_strength{-1};
+std::atomic<int> link_outfit{-1};
+std::atomic<bool> link_outfit_ok{false};
 std::atomic<int> master_volume{-1};
 std::atomic<int> mix_volumes{-1};
 std::atomic<bool> fps{false};
