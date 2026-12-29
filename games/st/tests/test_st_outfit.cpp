@@ -28,31 +28,45 @@ void test_rule_matrix() {
     const Mode all_modes[] = {Mode::Story, Mode::Green, Mode::Uniform};
 
     for (Mode m : all_modes) {
-        for (bool owns : {false, true}) {
-            for (bool wears : {false, true}) {
-                const bool game_ans = owns && wears;
-                for (Caller c : all_callers) {
-                    const bool is_visual =
-                        (c == Caller::PlayerModel || c == Caller::PlayerLandIcon || c == Caller::TrainDriver);
-
-                    // "As in the story" gives the game's own answer in every case.
-                    if (m == Mode::Story) {
-                        CHECK(resolve(m, owns, wears, c, false) == game_ans);
-                        CHECK(resolve(m, owns, wears, c, true) == game_ans);
-                    } else if (is_visual) {
-                        const bool expected = (m == Mode::Green);
-                        CHECK(resolve(m, owns, wears, c, false) == expected);
-                        // During an outfit-change cutscene, the choice rests (returns game's own answer).
-                        CHECK(resolve(m, owns, wears, c, true) == game_ans);
-                    } else {
-                        // Dialogue, inventory UI, storyboard/event, and unknown callers keep the true answer.
-                        CHECK(resolve(m, owns, wears, c, false) == game_ans);
-                        CHECK(resolve(m, owns, wears, c, true) == game_ans);
-                    }
-                }
+        for (bool game_ans : {false, true}) {
+            for (Caller c : all_callers) {
+                const bool is_visual =
+                    (c == Caller::PlayerModel || c == Caller::PlayerLandIcon || c == Caller::TrainDriver);
+                // "As in the story", and dialogue, inventory UI, storyboard/event and unknown callers in every mode:
+                // the game's own answer.
+                CHECK(resolve(m, game_ans, c) == (m == Mode::Story || !is_visual ? game_ans : m == Mode::Green));
             }
         }
     }
+}
+
+// Which scenes load both outfits: the main player's two files, on foot, with room for them.
+void test_load_both() {
+    using namespace st::outfit;
+    const uint32_t room = kRoomForBoth;
+    CHECK(load_both(0, 3, 1, 1, room) && load_both(0, 4, 1, 1, room));
+    CHECK(!load_both(0, 2, 1, 1, room) && !load_both(0, 5, 1, 1, room));  // his other files
+    CHECK(!load_both(1, 3, 1, 1, room));                                  // the second player
+    CHECK(!load_both(0, 3, 0, 1, room));                                  // the second pass
+    CHECK(!load_both(0, 3, 1, 0, room) && !load_both(0, 3, 1, 4, room));  // not used here, a battle
+    CHECK(!load_both(0, 3, 1, 1, room - 1));
+}
+
+// A new setting asks for the change once; the same one again does not.
+void test_change_wanted() {
+    using namespace st::outfit;
+    set_mode(Mode::Story);
+    want_change(false);
+    set_mode(Mode::Story);
+    CHECK(!change_wanted());
+    set_mode(Mode::Green);
+    CHECK(change_wanted());
+    want_change(false);
+    set_mode(Mode::Green);
+    CHECK(!change_wanted());
+    set_mode(Mode::Story);
+    CHECK(change_wanted());
+    want_change(false);
 }
 
 void test_setting_parsing_and_roundtrip() {
@@ -150,15 +164,19 @@ void test_releases_and_hook() {
     CHECK(cpu.r[0] == 1);
 
     // Europe Rev 0 & Rev 1 tables.
+    CHECK(release() == Release::Usa);
     CHECK(set_release("BKIP", 0));
+    CHECK(release() == Release::Eur);
     CHECK(classify_lr(0x0208EA8Cu | 1u) == Caller::PlayerModel);
     CHECK(classify_lr(0x020BF776u | 1u) == Caller::TrainDriver);
     CHECK(set_release("BKIP", 1));
+    CHECK(release() == Release::Eur1);
     CHECK(classify_lr(0x0208EAE0u | 1u) == Caller::PlayerModel);
     CHECK(classify_lr(0x020BF7B6u | 1u) == Caller::TrainDriver);
 
     // Unsupported release: pass-through even in Green/Uniform mode.
     CHECK(!set_release("BKIJ", 0));
+    CHECK(release() == Release::None);
     set_mode(Mode::Green);
     cpu.r[0] = 0;
     cpu.r[14] = 0x0208EA6Cu | 1u;
@@ -173,6 +191,8 @@ void test_releases_and_hook() {
 
 int main() {
     test_rule_matrix();
+    test_load_both();
+    test_change_wanted();
     test_setting_parsing_and_roundtrip();
     test_releases_and_hook();
     if (g_failures == 0) {

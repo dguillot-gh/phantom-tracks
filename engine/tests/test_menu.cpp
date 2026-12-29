@@ -742,7 +742,7 @@ void carried_rows() {
         CHECK(r && r->label == "Link's outfit" && r->section == "OUTFIT" && r->usable() && r->chosen == 0);
         CHECK(r->choices.size() == 3 && r->choices[0] == "As in the story" && r->choices[1] == "Green clothes" &&
               r->choices[2] == "Engineer's uniform");
-        CHECK(r->help.find("next door or scene") != std::string::npos);
+        CHECK(r->help.find("in the next area") != std::string::npos);
         CHECK(row_of(build_rows(d, MenuTab::Graphics, MenuPage::Main), kRowLinkOutfit));
         CHECK(choose_row(kRowLinkOutfit, 1, d) == MenuResult::Changed && d.link_outfit == 1);
         CHECK(find(d, kRowLinkOutfit)->chosen == 1);

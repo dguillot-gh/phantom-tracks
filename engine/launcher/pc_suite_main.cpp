@@ -909,7 +909,7 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
     if (game_id.empty() || game_id == "st") {
         opts.push_back({"Link's outfit", {"As in the story", "Green clothes", "Engineer's uniform"},
                         link_outfit_idx, {}, Kind::Stepper, int(Category::Graphics),
-                        "Choose what Link wears without changing your save (takes effect at the next door or scene)", "link_outfit"});
+                        "Choose what Link wears without changing your save", "link_outfit"});
         opts.push_back({"Phantom Zelda", {"Drawn path (DS)", "Free move", "Direct"},
                         std::clamp(std::atoi(get("zelda_move", "0").c_str()), 0, 2), {}, Kind::Stepper,
                         int(Category::Game), "Draw her path, walk her, or Direct: every order on buttons (USA release)", "zelda_move"});
