@@ -9,7 +9,16 @@ add_library(ntr_runtime STATIC
   src/gl_between.cpp
   src/gl_cinema.cpp
   src/gl_lighting.cpp
+  ../remaster/color_grade.cpp
+  ../remaster/look_files.cpp
+  ../remaster/picture_style.cpp
+  ../remaster/gl_color_grade.cpp
+  ../remaster/day_clock.cpp
+  ../remaster/day_cycle.cpp
   ../remaster/realtime_light.cpp
+  ../remaster/studio_shader_validator.cpp
+  ../remaster/studio_look_packs.cpp
+  ../remaster/gl_studio_shader.cpp
   src/gx_match.cpp
   src/gx_ahead.cpp
   src/gx_stream.cpp

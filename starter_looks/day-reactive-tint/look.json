@@ -1,0 +1,8 @@
+{
+  "name": "Day Reactive Tint",
+  "author": "Phantom Tracks",
+  "version": "1.0",
+  "api_version": 1,
+  "default_intensity": 0.75,
+  "needs_depth": false
+}

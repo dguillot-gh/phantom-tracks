@@ -448,6 +448,19 @@ struct Settings {
     bool rt_light = false;  // real-time lighting (OpenGL renderer; Runtime::set_lighting)
     int contact_shadows = 0;  // contact shadows / AO (0 Off, 1 Soft, 2 Strong)
     int glow = 0;             // glow / bloom (0 Off, 1 Soft, 2 Strong)
+    int day_night = 0;        // day/night cycle: 0 Off, 1 DS clock, 2 Fast (24 min)
+    int picture_style = 0;    // 0 Original, 1 Enhanced, 2 Cinematic, 3 Custom
+    int color_look = 0;       // 0 Off, 1..6 built-ins, 7+ user looks / Custom
+    int grade_exposure = 100;   // 40..160 (x0.01)
+    int grade_contrast = 0;     // -100..100 (x0.01)
+    int grade_highlights = 0;   // -100..100 (x0.01)
+    int grade_shadows = 0;      // -100..100 (x0.01)
+    int grade_saturation = 100; // 0..200 (x0.01)
+    int grade_hue_shift = 0;    // -180..180 deg
+    int grade_warmth = 0;       // -100..100 (x0.01)
+    int studio_look = 0;        // PT Shader Studio: 0 Off, 1.. scanned studio look packs
+    int studio_intensity = 100; // 0..100%
+    float day_time_override = -1.0f;  // --day-time <hours> debug override (<0: none; never saved)
     int screen_filter = 0;     // post-processing screen filter (ScreenFilter, screen_filter.hpp)
     int filter_strength = 100; // screen filter intensity percent (0..100)
     int master_volume = 100;   // host master audio volume percent (0..100)
@@ -523,6 +536,30 @@ Settings load_settings(const fs::path& p) {
             s.contact_shadows = std::clamp(std::atoi(v.c_str()), 0, 2);
         } else if (k == "glow") {
             s.glow = std::clamp(std::atoi(v.c_str()), 0, 2);
+        } else if (k == "day_night") {
+            s.day_night = std::clamp(std::atoi(v.c_str()), 0, 2);
+        } else if (k == "picture_style") {
+            s.picture_style = std::clamp(std::atoi(v.c_str()), 0, 3);
+        } else if (k == "color_look") {
+            s.color_look = std::max(0, std::atoi(v.c_str()));
+        } else if (k == "grade_exposure") {
+            s.grade_exposure = std::clamp(std::atoi(v.c_str()), 40, 160);
+        } else if (k == "grade_contrast") {
+            s.grade_contrast = std::clamp(std::atoi(v.c_str()), -100, 100);
+        } else if (k == "grade_highlights") {
+            s.grade_highlights = std::clamp(std::atoi(v.c_str()), -100, 100);
+        } else if (k == "grade_shadows") {
+            s.grade_shadows = std::clamp(std::atoi(v.c_str()), -100, 100);
+        } else if (k == "grade_saturation") {
+            s.grade_saturation = std::clamp(std::atoi(v.c_str()), 0, 200);
+        } else if (k == "grade_hue_shift") {
+            s.grade_hue_shift = std::clamp(std::atoi(v.c_str()), -180, 180);
+        } else if (k == "grade_warmth") {
+            s.grade_warmth = std::clamp(std::atoi(v.c_str()), -100, 100);
+        } else if (k == "studio_look") {
+            s.studio_look = std::max(0, std::atoi(v.c_str()));
+        } else if (k == "studio_intensity") {
+            s.studio_intensity = std::clamp(std::atoi(v.c_str()), 0, 100);
         } else if (k == "cinema_dof") {
             s.cinema_dof = std::clamp(std::atoi(v.c_str()), 0, 2);
         } else if (k == "screen_filter") {
@@ -655,6 +692,18 @@ bool save_settings(const fs::path& p, const Settings& s) {
     f << "rt_light=" << (s.rt_light ? 1 : 0) << "\n";
     f << "contact_shadows=" << std::clamp(s.contact_shadows, 0, 2) << "\n";
     f << "glow=" << std::clamp(s.glow, 0, 2) << "\n";
+    f << "day_night=" << std::clamp(s.day_night, 0, 2) << "\n";
+    f << "picture_style=" << std::clamp(s.picture_style, 0, 3) << "\n";
+    f << "color_look=" << std::max(0, s.color_look) << "\n";
+    f << "grade_exposure=" << std::clamp(s.grade_exposure, 40, 160) << "\n";
+    f << "grade_contrast=" << std::clamp(s.grade_contrast, -100, 100) << "\n";
+    f << "grade_highlights=" << std::clamp(s.grade_highlights, -100, 100) << "\n";
+    f << "grade_shadows=" << std::clamp(s.grade_shadows, -100, 100) << "\n";
+    f << "grade_saturation=" << std::clamp(s.grade_saturation, 0, 200) << "\n";
+    f << "grade_hue_shift=" << std::clamp(s.grade_hue_shift, -180, 180) << "\n";
+    f << "grade_warmth=" << std::clamp(s.grade_warmth, -100, 100) << "\n";
+    f << "studio_look=" << std::max(0, s.studio_look) << "\n";
+    f << "studio_intensity=" << std::clamp(s.studio_intensity, 0, 100) << "\n";
     f << "screen_filter=" << s.screen_filter << "\n";
     f << "filter_strength=" << s.filter_strength << "\n";
     f << "master_volume=" << s.master_volume << "\n";
@@ -3463,6 +3512,27 @@ private:
             if (ao != ao_sent_) rt_->set_contact_shadows(ao_sent_ = ao);
             const int gl = (view.gpu && !view.compute) ? std::clamp(view.glow, 0, 2) : 0;
             if (gl != glow_sent_) rt_->set_glow(glow_sent_ = gl);
+            const int day_m = view.gpu ? std::clamp(view.day_night, 0, 2) : 0;
+            if (day_m != day_sent_) rt_->set_day_clock_mode(day_sent_ = day_m);
+            if (view.day_time_override != day_override_sent_) {
+                rt_->set_day_time_override(day_override_sent_ = view.day_time_override);
+            }
+            const std::array<int, 7> grade_now{
+                view.gpu ? view.grade_exposure : 100,
+                view.gpu ? view.grade_contrast : 0,
+                view.gpu ? view.grade_highlights : 0,
+                view.gpu ? view.grade_shadows : 0,
+                view.gpu ? view.grade_saturation : 100,
+                view.gpu ? view.grade_hue_shift : 0,
+                view.gpu ? view.grade_warmth : 0,
+            };
+            if (grade_now != grade_sent_) {
+                grade_sent_ = grade_now;
+                rt_->set_color_grade(float(grade_now[0]) * 0.01f, float(grade_now[1]) * 0.01f,
+                                     float(grade_now[2]) * 0.01f, float(grade_now[3]) * 0.01f,
+                                     float(grade_now[4]) * 0.01f, float(grade_now[5]),
+                                     float(grade_now[6]) * 0.01f);
+            }
             if (light) {
                 rt_->set_lighting_indoors(
                     ntr::remaster::is_indoors_st(st::warp::course_name(st::warp::current_course()), st::warp::current_map()));
@@ -4133,6 +4203,18 @@ private:
             ms.rt_light = view.rt_light;
             ms.contact_shadows = view.contact_shadows;
             ms.glow = view.glow;
+            ms.day_night = view.day_night;
+            ms.picture_style = view.picture_style;
+            ms.color_look = view.color_look;
+            ms.grade_exposure = view.grade_exposure;
+            ms.grade_contrast = view.grade_contrast;
+            ms.grade_highlights = view.grade_highlights;
+            ms.grade_shadows = view.grade_shadows;
+            ms.grade_saturation = view.grade_saturation;
+            ms.grade_hue_shift = view.grade_hue_shift;
+            ms.grade_warmth = view.grade_warmth;
+            ms.studio_look = view.studio_look;
+            ms.studio_intensity = view.studio_intensity;
             ms.screen_filter = view.screen_filter;
             ms.filter_strength = view.filter_strength;
             ms.master_volume = view.master_volume;
@@ -4420,6 +4502,9 @@ private:
     bool light_sent_ = false;
     int ao_sent_ = 0;
     int glow_sent_ = 0;
+    int day_sent_ = 0;
+    float day_override_sent_ = -1.0f;
+    std::array<int, 7> grade_sent_{100, 0, 0, 0, 100, 0, 0};
     std::array<int, 4> audio_sent_{100, 100, 100, 100};  // master, music, effects, beep
     std::chrono::steady_clock::time_point next_sub_{};  // the next picture between frames (present_between)
 
@@ -5696,7 +5781,7 @@ int main(int argc, char** argv) {
     int vsync_arg = -1;        // -1 unset, 0 off, 1 on
     int smooth_cuts_arg = -1;  // -1 unset, 0 off, 1 on
     uint64_t gx_dump_arg = 0;
-    std::string renderer_arg, textures_arg, frame_rate_arg, cinema_arg, screen_filter_arg;
+    std::string renderer_arg, textures_arg, frame_rate_arg, cinema_arg, screen_filter_arg, day_time_arg;
     bool lighting_arg = false;
     int ao_arg = -1;
     int glow_arg = -1;
@@ -5744,6 +5829,7 @@ int main(int argc, char** argv) {
         else if (a == "--frame-rate" && has) frame_rate_arg = argv[++i];
         else if (a == "--cinema" && has) cinema_arg = argv[++i];
         else if (a == "--lighting") lighting_arg = true;
+        else if (a == "--day-time" && has) day_time_arg = argv[++i];
         else if (a == "--contact-shadows" && i + 1 < argc) ao_arg = std::clamp(std::atoi(argv[++i]), 0, 2);
         else if (a == "--glow" && i + 1 < argc) glow_arg = std::clamp(std::atoi(argv[++i]), 0, 2);
         else if (a == "--screen-filter" && has) screen_filter_arg = argv[++i];
@@ -5975,6 +6061,13 @@ int main(int argc, char** argv) {
     else if (frame_rate_arg == "240" || frame_rate_arg == "5") settings.frame_rate = 5;
     settings.interp = settings.frame_rate > 0;
     if (lighting_arg) settings.rt_light = true;
+    if (!day_time_arg.empty()) {
+        char* end = nullptr;
+        const float hrs = std::strtof(day_time_arg.c_str(), &end);
+        if (end && end != day_time_arg.c_str() && std::isfinite(hrs) && hrs >= 0.0f && hrs < 24.0f) {
+            settings.day_time_override = hrs;
+        }
+    }
     if (ao_arg >= 0) settings.contact_shadows = ao_arg;
     if (glow_arg >= 0) settings.glow = glow_arg;
     if (!cinema_arg.empty()) {
@@ -6316,6 +6409,18 @@ int main(int argc, char** argv) {
         ms.rt_light = settings.rt_light;
         ms.contact_shadows = settings.contact_shadows;
         ms.glow = settings.glow;
+        ms.day_night = settings.day_night;
+        ms.picture_style = settings.picture_style;
+        ms.color_look = settings.color_look;
+        ms.grade_exposure = settings.grade_exposure;
+        ms.grade_contrast = settings.grade_contrast;
+        ms.grade_highlights = settings.grade_highlights;
+        ms.grade_shadows = settings.grade_shadows;
+        ms.grade_saturation = settings.grade_saturation;
+        ms.grade_hue_shift = settings.grade_hue_shift;
+        ms.grade_warmth = settings.grade_warmth;
+        ms.studio_look = settings.studio_look;
+        ms.studio_intensity = settings.studio_intensity;
         ms.screen_filter = settings.screen_filter;
         ms.filter_strength = settings.filter_strength;
         ms.master_volume = settings.master_volume;
@@ -6462,6 +6567,18 @@ int main(int argc, char** argv) {
         settings.rt_light = ms.rt_light;
         settings.contact_shadows = ms.contact_shadows;
         settings.glow = ms.glow;
+        settings.day_night = ms.day_night;
+        settings.picture_style = ms.picture_style;
+        settings.color_look = ms.color_look;
+        settings.grade_exposure = ms.grade_exposure;
+        settings.grade_contrast = ms.grade_contrast;
+        settings.grade_highlights = ms.grade_highlights;
+        settings.grade_shadows = ms.grade_shadows;
+        settings.grade_saturation = ms.grade_saturation;
+        settings.grade_hue_shift = ms.grade_hue_shift;
+        settings.grade_warmth = ms.grade_warmth;
+        settings.studio_look = ms.studio_look;
+        settings.studio_intensity = ms.studio_intensity;
         settings.screen_filter = std::clamp(ms.screen_filter, 0, ntr::kScreenFilterCount - 1);
         settings.filter_strength = std::clamp(ms.filter_strength, 0, 100);
         settings.master_volume = std::clamp(ms.master_volume, 0, 100);

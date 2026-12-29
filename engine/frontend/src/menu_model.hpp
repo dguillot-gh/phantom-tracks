@@ -62,6 +62,21 @@ struct MenuState {
     bool compute = false;      // with gpu: the compute-shader renderer (texture filtering is unavailable)
     int language = -1;         // DS firmware language: -1 auto (system locale), 1 EN, 2 FR, 3 DE, 4 IT, 5 ES
     int clock = -1;            // DS clock (Runtime::set_clock): -1 Real (local time), 0-23 today at that hour
+    int day_night = 0;         // Day and night cycle: 0 Off, 1 DS clock, 2 Fast (24 min)
+    int picture_style = 0;     // Picture style: 0 Original, 1 Enhanced, 2 Cinematic, 3 Custom
+    int color_look = 0;        // Colour look: 0 Off, 1..6 built-ins, 7.. user looks, last Custom
+    std::vector<std::string> user_look_names{};
+    int grade_exposure = 100;   // 40..160 (x0.01)
+    int grade_contrast = 0;     // -100..100 (x0.01)
+    int grade_highlights = 0;   // -100..100 (x0.01)
+    int grade_shadows = 0;      // -100..100 (x0.01)
+    int grade_saturation = 100; // 0..200 (x0.01)
+    int grade_hue_shift = 0;    // -180..180 deg
+    int grade_warmth = 0;       // -100..100 (x0.01)
+    int studio_look = 0;        // PT Shader Studio: 0 Off, 1.. scanned studio look packs
+    int studio_intensity = 100; // 0..100% (step 5%)
+    std::vector<std::string> studio_look_names{};
+    std::string studio_error{};
     bool europe = false;       // a Europe ROM (AZEP, BKIP): also carries German and Italian
     bool hd_text = false;      // HD vector dialogue text (RocknRoll One TrueType font)
     int mouse = 0;             // where the mouse may go during play (MouseFrame): 0 free, 1 while drawing, 2 on screen
@@ -195,10 +210,12 @@ enum class Kept { Settings, Session, Nothing, OwnFile };
 
 // The stable ids of the rows (never an index: rows come and go with the game and the device).
 enum MenuRowId {
-    kRowResume, kRowContinue, kRowReport, kRowQuit, kRowLanguage, kRowMenuPause, kRowClock, kRowShip, kRowTrain, kRowTrainDetent, kRowTrainQueue,
+    kRowResume, kRowContinue, kRowReport, kRowQuit, kRowLanguage, kRowMenuPause, kRowClock, kRowDayNight, kRowShip, kRowTrain, kRowTrainDetent, kRowTrainQueue,
     kRowAutoDuet, kRowAutoBlow, kRowFluteSong, kRowLid,
     kRowScreen, kRowFullscreen, kRowPicture, kRowHdText, kRowSubtitles, kRowMinimap, kRowMinimapHints, kRowVehicleHints, kRowMinimapEdit, kRowFps,
-    kRowRenderer, kRowResolution, kRowTextures, kRowFixes, kRowFrameRate, kRowSmoothCuts, kRowWide, kRowCinemaBars, kRowCinemaDof, kRowRtLight, kRowContactShadows, kRowGlow,
+    kRowPictureStyle, kRowRenderer, kRowResolution, kRowTextures, kRowFixes, kRowFrameRate, kRowSmoothCuts, kRowWide, kRowCinemaBars, kRowCinemaDof, kRowRtLight, kRowContactShadows, kRowGlow,
+    kRowColorLook, kRowGradeExposure, kRowGradeContrast, kRowGradeHighlights, kRowGradeShadows, kRowGradeSaturation, kRowGradeHueShift, kRowGradeWarmth, kRowGradeReset, kRowGradeSave,
+    kRowStudioLook, kRowStudioIntensity,
     kRowPadMode, kRowPadPlay, kRowStick, kRowPointerSpeed, kRowVirtualStylus, kRowChoiceSelect, kRowStartHold, kRowAimMode, kRowAimSpeed, kRowItemHold,
     kRowPadLayout, kRowPadPage, kRowKeyLayout, kRowKeyPage, kRowBindReset,
     kRowPadBind0, kRowPadBindLast = kRowPadBind0 + kPadSlots - 1, kRowPadReset,

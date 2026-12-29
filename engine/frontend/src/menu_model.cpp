@@ -232,6 +232,19 @@ void game_rows(const MenuState& s, std::vector<MenuRow>& out) {
         r.applies = Applies::AtOnce;
         out.push_back(std::move(r));
     }
+    {
+        const bool day_ok = s.gpu;
+        MenuRow r = choice(kRowDayNight, "game.day_night", tr("Day and night", "Día y noche"),
+                           {tr("Off", "No"), tr("DS clock", "Reloj de la DS"), tr("Fast", "Rápido")},
+                           day_ok ? std::clamp(s.day_night, 0, 2) : 0,
+                           tr("Changes lighting and colour tone across the day using the read-only DS clock (never "
+                              "changes game time). Fast runs a 24-hour cycle in 24 minutes.",
+                              "Cambia la iluminación y el color a lo largo del día usando el reloj de la DS en solo "
+                              "lectura (nunca cambia la hora del juego). Rápido hace un ciclo de 24 horas en 24 minutos."),
+                           {true, day_ok, day_ok});
+        if (!day_ok) r.reason = tr("Needs a GPU renderer.", "Requiere un renderizador GPU.");
+        out.push_back(std::move(r));
+    }
     out.push_back(toggle(kRowMenuPause, "game.menu_pause", tr("Pause in this menu", "Pausar en este menú"),
                          s.menu_pause,
                          tr("The game waits while this menu is open. Off: it keeps running behind the menu, so a change "
@@ -500,6 +513,18 @@ void accessibility_rows(const MenuState& s, std::vector<MenuRow>& out) {
 }
 
 void graphics_rows(const MenuState& s, std::vector<MenuRow>& out) {
+    {
+        MenuRow ps = choice(kRowPictureStyle, "graphics.picture_style", tr("Picture style", "Estilo de imagen"),
+                            {tr("Original", "Original"), tr("Enhanced", "Mejorado"), tr("Cinematic", "Cinemático"),
+                             tr("Custom", "Personalizado")},
+                            std::clamp(s.picture_style, 0, 3),
+                            tr("Quick look preset. Original restores the DS defaults and turns day and night off. "
+                               "Enhanced and Cinematic turn on available effects without changing day and night.",
+                               "Ajuste rápido de imagen. Original restaura los valores de DS y desactiva día y noche. "
+                               "Mejorado y Cinemático activan efectos disponibles sin cambiar día y noche."));
+        ps.section = tr("STYLE", "ESTILO");
+        out.push_back(std::move(ps));
+    }
 #ifdef __SWITCH__
     const bool deko = s.gpu && !s.compute;
     MenuRow r = choice(kRowRenderer, "graphics.renderer", tr("Renderer", "Renderizador"),
@@ -658,6 +683,85 @@ void graphics_rows(const MenuState& s, std::vector<MenuRow>& out) {
                    "Soft bloom around flames, lava, lamps, warp pads, bright windows and the sun on the sea.",
                    {true, dof_ok, dof_ok});
         if (!dof_ok) r.reason = "Needs the OpenGL renderer.";
+        out.push_back(std::move(r));
+    }
+    {
+        std::vector<std::string> look_choices = {
+            tr("Off", "No"), tr("Warm", "Cálido"), tr("Cool", "Frío"), tr("Vivid", "Vívido"),
+            tr("Soft", "Suave"), tr("Night blue", "Azul noche"), tr("Old film", "Cine antiguo"),
+        };
+        for (const auto& name : s.user_look_names) look_choices.push_back(name);
+        look_choices.push_back(tr("Custom", "Personalizado"));
+        const int max_look = int(look_choices.size()) - 1;
+        MenuRow r = choice(kRowColorLook, "graphics.color_look", tr("Colour look", "Estilo de color"),
+                           std::move(look_choices), std::clamp(s.color_look, 0, max_look),
+                           tr("Grades the finished 3D picture before 2D text, hearts and menus. Off skips the pass completely.",
+                              "Ajusta el color del 3D terminado antes del texto, corazones y menús. No omite el pase."));
+        r.section = tr("COLOUR", "COLOR");
+        if (!s.gpu) r.reason = tr("Needs a GPU renderer.", "Requiere un renderizador GPU.");
+        out.push_back(std::move(r));
+
+        const auto grade_slider = [&](int id, const char* key, std::string label, int pct, std::string help) {
+            MenuRow sr = slider(id, key, std::move(label), pct, std::move(help));
+            if (!s.gpu) sr.reason = tr("Needs a GPU renderer.", "Requiere un renderizador GPU.");
+            out.push_back(std::move(sr));
+        };
+        grade_slider(kRowGradeExposure, "graphics.grade_exposure", tr("Exposure", "Exposición"),
+                     std::clamp((s.grade_exposure - 40) * 100 / 120, 0, 100),
+                     tr("Brightness multiplier (0.40 to 1.60; 50% is neutral).",
+                        "Multiplicador de brillo (0.40 a 1.60; 50% es neutro)."));
+        grade_slider(kRowGradeContrast, "graphics.grade_contrast", tr("Contrast", "Contraste"),
+                     std::clamp((s.grade_contrast + 100) / 2, 0, 100),
+                     tr("Contrast around middle grey (-1.00 to 1.00; 50% is neutral).",
+                        "Contraste respecto al gris medio (-1.00 a 1.00; 50% es neutro)."));
+        grade_slider(kRowGradeHighlights, "graphics.grade_highlights", tr("Highlights", "Altas luces"),
+                     std::clamp((s.grade_highlights + 100) / 2, 0, 100),
+                     tr("Adjusts the brightest parts of the 3D picture (50% is neutral).",
+                        "Ajusta las zonas más claras de la imagen 3D (50% es neutro)."));
+        grade_slider(kRowGradeShadows, "graphics.grade_shadows", tr("Shadows", "Sombras"),
+                     std::clamp((s.grade_shadows + 100) / 2, 0, 100),
+                     tr("Lifts or deepens the darker parts of the 3D picture (50% is neutral).",
+                        "Aclara u oscurece las zonas oscuras de la imagen 3D (50% es neutro)."));
+        grade_slider(kRowGradeSaturation, "graphics.grade_saturation", tr("Saturation", "Saturación"),
+                     std::clamp(s.grade_saturation / 2, 0, 100),
+                     tr("Colour vividness (0.00 to 2.00; 50% is neutral).",
+                        "Intensidad del color (0.00 a 2.00; 50% es neutro)."));
+        grade_slider(kRowGradeHueShift, "graphics.grade_hue_shift", tr("Hue shift", "Tono"),
+                     std::clamp((s.grade_hue_shift + 180) * 100 / 360, 0, 100),
+                     tr("Rotates colours around the wheel (-180 to 180 degrees; 50% is neutral).",
+                        "Rota los colores (-180 a 180 grados; 50% es neutro)."));
+        grade_slider(kRowGradeWarmth, "graphics.grade_warmth", tr("Warmth", "Calidez"),
+                     std::clamp((s.grade_warmth + 100) / 2, 0, 100),
+                     tr("Cooler blue to warmer amber (-1.00 to 1.00; 50% is neutral).",
+                        "De azul frío a ámbar cálido (-1.00 a 1.00; 50% es neutro)."));
+
+        r = action(kRowGradeReset, "graphics.grade_reset", tr("Reset", "Restablecer"), tr("Reset", "Restablecer"),
+                   tr("Sets the colour look back to Off and all seven sliders to neutral.",
+                      "Vuelve el estilo de color a No y todos los controles a neutro."));
+        out.push_back(std::move(r));
+        r = action(kRowGradeSave, "graphics.grade_save", tr("Save as my look", "Guardar mi estilo"), tr("Save", "Guardar"),
+                   tr("Saves the current slider values as a .look file in the game's looks folder.",
+                      "Guarda los valores actuales como archivo .look en la carpeta looks del juego."));
+        out.push_back(std::move(r));
+
+        std::vector<std::string> studio_choices = {tr("Off", "No")};
+        for (const auto& name : s.studio_look_names) studio_choices.push_back(name);
+        const int max_studio = int(studio_choices.size()) - 1;
+        r = choice(kRowStudioLook, "graphics.studio_look", tr("Studio look", "Estilo Studio"),
+                   std::move(studio_choices), std::clamp(s.studio_look, 0, max_studio),
+                   tr("Runs a custom GLSL shader pack from the looks folder on the finished 3D picture.",
+                      "Ejecuta un shader GLSL personalizado de la carpeta looks sobre la imagen 3D."));
+        if (!s.gpu) {
+            r.reason = tr("Needs a GPU renderer.", "Requiere un renderizador GPU.");
+        } else if (!s.studio_error.empty()) {
+            r.help += " [" + s.studio_error + "]";
+        }
+        out.push_back(std::move(r));
+        r = slider(kRowStudioIntensity, "graphics.studio_intensity", tr("Intensity", "Intensidad"),
+                   std::clamp(s.studio_intensity, 0, 100),
+                   tr("Blend strength for the active Studio look (0% skips the pass).",
+                      "Mezcla del estilo Studio activo (0% omite el pase)."));
+        if (!s.gpu) r.reason = tr("Needs a GPU renderer.", "Requiere un renderizador GPU.");
         out.push_back(std::move(r));
     }
     {
@@ -1368,6 +1472,47 @@ MenuResult choose_row(int id, int c, MenuState& s) {
             if (s.wide) s.wide_mode = kWideModes[c];
             break;
 #endif
+        case kRowDayNight:
+            if (c != 0 && !s.gpu) return MenuResult::None;
+            s.day_night = std::clamp(c, 0, 2);
+            break;
+        case kRowPictureStyle: {
+            const int st = std::clamp(c, 0, 3);
+            s.picture_style = st;
+            const bool gl_ok = s.gpu && !s.compute;
+            if (st == 0) {  // Original: everything off, including day/night
+                s.rt_light = false;
+                s.contact_shadows = 0;
+                s.glow = 0;
+                s.cinema_dof = 0;
+                s.color_look = 0;
+                s.grade_exposure = 100;
+                s.grade_contrast = 0;
+                s.grade_highlights = 0;
+                s.grade_shadows = 0;
+                s.grade_saturation = 100;
+                s.grade_hue_shift = 0;
+                s.grade_warmth = 0;
+                s.day_night = 0;
+            } else if (st == 1) {  // Enhanced: leaves day_night untouched
+                if (gl_ok) {
+                    s.rt_light = true;
+                    s.contact_shadows = 1;
+                    s.glow = 1;
+                }
+                s.cinema_dof = 0;
+                s.color_look = 0;
+            } else if (st == 2) {  // Cinematic: leaves day_night untouched
+                if (gl_ok) {
+                    s.rt_light = true;
+                    s.contact_shadows = 1;
+                    s.glow = 1;
+                    s.cinema_dof = 1;
+                }
+                if (s.gpu) s.color_look = 1;  // Warm
+            }
+            break;
+        }
         case kRowCinemaBars:
             if (c != 0 && !s.gpu) return MenuResult::None;
             s.cinema_bars = std::clamp(c, 0, 2);
@@ -1375,18 +1520,101 @@ MenuResult choose_row(int id, int c, MenuState& s) {
         case kRowCinemaDof:
             if (c != 0 && (!s.gpu || s.compute)) return MenuResult::None;
             s.cinema_dof = std::clamp(c, 0, 2);
+            s.picture_style = 3;
             break;
         case kRowRtLight:
             if (c == 1 && (!s.gpu || s.compute)) return MenuResult::None;
             s.rt_light = c == 1;
+            s.picture_style = 3;
             break;
         case kRowContactShadows:
             if (c != 0 && (!s.gpu || s.compute)) return MenuResult::None;
             s.contact_shadows = std::clamp(c, 0, 2);
+            s.picture_style = 3;
             break;
         case kRowGlow:
             if (c != 0 && (!s.gpu || s.compute)) return MenuResult::None;
             s.glow = std::clamp(c, 0, 2);
+            s.picture_style = 3;
+            break;
+        case kRowColorLook: {
+            if (c != 0 && !s.gpu) return MenuResult::None;
+            const int max_look = 7 + int(s.user_look_names.size());
+            s.color_look = std::clamp(c, 0, max_look);
+            s.picture_style = 3;
+            if (s.color_look == 0) {
+                s.grade_exposure = 100;
+                s.grade_contrast = 0;
+                s.grade_highlights = 0;
+                s.grade_shadows = 0;
+                s.grade_saturation = 100;
+                s.grade_hue_shift = 0;
+                s.grade_warmth = 0;
+            }
+            break;
+        }
+        case kRowGradeExposure:
+            if (!s.gpu) return MenuResult::None;
+            s.grade_exposure = std::clamp(40 + c * 120 / 100, 40, 160);
+            s.color_look = 7 + int(s.user_look_names.size());
+            s.picture_style = 3;
+            break;
+        case kRowGradeContrast:
+            if (!s.gpu) return MenuResult::None;
+            s.grade_contrast = std::clamp(c * 2 - 100, -100, 100);
+            s.color_look = 7 + int(s.user_look_names.size());
+            s.picture_style = 3;
+            break;
+        case kRowGradeHighlights:
+            if (!s.gpu) return MenuResult::None;
+            s.grade_highlights = std::clamp(c * 2 - 100, -100, 100);
+            s.color_look = 7 + int(s.user_look_names.size());
+            s.picture_style = 3;
+            break;
+        case kRowGradeShadows:
+            if (!s.gpu) return MenuResult::None;
+            s.grade_shadows = std::clamp(c * 2 - 100, -100, 100);
+            s.color_look = 7 + int(s.user_look_names.size());
+            s.picture_style = 3;
+            break;
+        case kRowGradeSaturation:
+            if (!s.gpu) return MenuResult::None;
+            s.grade_saturation = std::clamp(c * 2, 0, 200);
+            s.color_look = 7 + int(s.user_look_names.size());
+            s.picture_style = 3;
+            break;
+        case kRowGradeHueShift:
+            if (!s.gpu) return MenuResult::None;
+            s.grade_hue_shift = std::clamp(-180 + c * 360 / 100, -180, 180);
+            s.color_look = 7 + int(s.user_look_names.size());
+            s.picture_style = 3;
+            break;
+        case kRowGradeWarmth:
+            if (!s.gpu) return MenuResult::None;
+            s.grade_warmth = std::clamp(c * 2 - 100, -100, 100);
+            s.color_look = 7 + int(s.user_look_names.size());
+            s.picture_style = 3;
+            break;
+        case kRowGradeReset:
+            s.color_look = 0;
+            s.grade_exposure = 100;
+            s.grade_contrast = 0;
+            s.grade_highlights = 0;
+            s.grade_shadows = 0;
+            s.grade_saturation = 100;
+            s.grade_hue_shift = 0;
+            s.grade_warmth = 0;
+            s.picture_style = 3;
+            break;
+        case kRowGradeSave:
+            break;
+        case kRowStudioLook:
+            if (c != 0 && !s.gpu) return MenuResult::None;
+            s.studio_look = std::clamp(c, 0, int(s.studio_look_names.size()));
+            break;
+        case kRowStudioIntensity:
+            if (!s.gpu) return MenuResult::None;
+            s.studio_intensity = std::clamp(c, 0, 100);
             break;
         case kRowScreenFilter:
             s.screen_filter = std::clamp(c, 0, kScreenFilterCount - 1);
