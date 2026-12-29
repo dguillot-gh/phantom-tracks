@@ -406,10 +406,6 @@ public class NtrGameActivity extends SDLActivity {
     protected void onResume() {
         super.onResume();
         hideSystemBars();
-        if (prefs != null) {
-            NativeInput.nativeSetStretch(prefs.getBoolean("stretch", false));
-            NativeInput.nativeSetDualBoss(DualDisplay.bossOnePicture(prefs));
-        }
     }
 
     @Override
