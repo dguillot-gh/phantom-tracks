@@ -142,6 +142,30 @@ void test_warp() {
     CHECK(!g.t.IsWarpInProgress() && g.t.CanFastTravelNow());
 }
 
+// Out of the gate the game opens the route's map by itself: the player's at once, not only when it is closed again.
+void test_route_map_on_arrival() {
+    for (const int from : {kForest, kSnow}) {  // (from another realm, and within one)
+        Game g;
+        g.t.set_now({true, true, from});
+        g.open(0x183);
+        CHECK(g.t.StartWarp(id_of("Anouki Village")));
+        fade(g);
+        Request r;
+        CHECK(take(r));
+        answer(Answer::Taken);
+        g.t.TickFrame();
+        g.t.set_now({true, false, from, false, false, true});  // (a map where it left from: not there yet)
+        g.t.TickFrame();
+        if (from != kSnow) CHECK(g.t.IsWarpInProgress());
+        g.t.set_now({true, false, kSnow, false, false, false});  // (the shot of the train coming out)
+        for (int i = 0; i < 100 && from != kSnow; i++) g.t.TickFrame();
+        if (from != kSnow) CHECK(g.t.IsWarpInProgress());
+        g.t.set_now({true, false, kSnow, false, false, true});
+        g.t.TickFrame();
+        CHECK(!g.t.IsWarpInProgress() && g.t.white() == 0);
+    }
+}
+
 void test_gives_up() {
     Game g;
     g.open(0x183);
@@ -248,6 +272,7 @@ int main() {
     test_table();
     test_when();
     test_warp();
+    test_route_map_on_arrival();
     test_gives_up();
     test_bar();
     test_menu();

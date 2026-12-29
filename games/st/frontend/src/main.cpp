@@ -2402,7 +2402,7 @@ public:
                                     !shop_.active && !question_ && !map_open() && !minigame;
         travel_.set_now({train, !cutscene && !words_up && !talking && !flute_active && !item && !shop_.active && !question_ && !map_open() &&
                                     !save_flow_.active() && !menu_open_now,
-                         st::warp::current_course(), have_last_ && game_white(last_), game_bar || bar_opening});
+                         st::warp::current_course(), have_last_ && game_white(last_), game_bar || bar_opening, map_open()});
         const bool showcase_bar = showcase_asked && showcase_quiet && !train && !link_free && bar.panel == &st::menus::land_panel();
         // (a controller's D-pad Left held too - Up and Down on foot its Map and Travel tabs -, on the train and with Button
         // actions off its Up, as Left and Right set the points there: not where it moves
