@@ -61,7 +61,7 @@ constexpr uint32_t kActorHitbox = 0x7C, kActorHitboxSize = 0x88;
 constexpr double kReach = 5.0 * 4096, kReachCos = 0.5;
 // An enemy with its edge this near, on his level, is A's wherever Link faces (it stands against his side or his back).
 constexpr double kAgainst = 1.0 * 4096, kLevel = 1.0 * 4096;
-constexpr uint32_t kActorCategory = 0x12C, kEnemy = 2;  // (as ph_prompt's actor_verb reads them)
+constexpr uint32_t kActorCategory = 0x12C, kEnemy = 2, kPerson = 5;  // (as ph_prompt's actor_verb reads them)
 // A held thing (over Link, see aim_actor): this near him across the ground, and this far above his feet.
 constexpr double kHeldNear = 1.5 * 4096, kHeldAbove = 0.75 * 4096;
 constexpr uint32_t kWorldToScreen = 0x01FFE468; // ITCM: a point of the world -> touch-screen pixels
@@ -806,7 +806,11 @@ extern "C" int ph_pad_interact(NtrCpu* c) {
     if (actor) {
         const uint32_t pos = actor + kActorPos;
         // (its hitbox's middle: the hitbox is that far above it; at most 2 units)
-        const int32_t up = std::clamp(int32_t(ntr_rd32(c, actor + kActorHitbox + 4)), 1024, 8192);
+        int32_t up = std::clamp(int32_t(ntr_rd32(c, actor + kActorHitbox + 4)), 1024, 8192);
+        // Someone to talk to whose hitbox is higher up than its own size (the mergirl in her pool): the game takes a tap on
+        // the body under it, not on the hitbox's middle.
+        const int32_t size = int32_t(ntr_rd32(c, actor + kActorHitboxSize));
+        if (ntr_rd32(c, actor + kActorCategory) == kPerson && size > 0) up = std::min(up, std::max(int32_t(1024), size));
         if (tap_at(ntr_rd32(c, pos), ntr_rd32(c, pos + 4) + uint32_t(up), ntr_rd32(c, pos + 8))) {
             if (g_debug) std::fprintf(stderr, "pad: A aims at an actor: link %d,%d -> touch %d,%d\n", x, y, tx, ty);
             return 1;
