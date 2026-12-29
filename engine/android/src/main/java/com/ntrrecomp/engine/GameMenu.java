@@ -1283,6 +1283,22 @@ final class GameMenu {
         if (!opengl) tex.disable("Needs the OpenGL renderer. " + MenuRows.get("graphics.textures").help
                 + (texFilter > 0 ? " Saved: " + ScopedPrefs.TEX_FILTER_NAMES[texFilter] + "." : ""));
 
+        final boolean allowPurple = cfg.trainControls;
+        final String[] clothesNames = allowPurple ? ScopedPrefs.LINK_CLOTHES_NAMES_4 : ScopedPrefs.LINK_CLOTHES_NAMES_3;
+        final int linkClothes = ScopedPrefs.getLinkClothes(prefs, allowPurple);
+        final boolean clothesOk = NativeInput.nativeLinkClothesAvailable();
+        final Item clothes = choiceRow(list, "graphics.link_clothes", null, clothesNames,
+                (hardware && clothesOk) ? linkClothes : 0, null, i -> {
+                    prefs.edit().putInt("link_clothes", i).apply();
+                    NativeInput.nativeSetLinkClothes(i);
+                });
+        if (!hardware) clothes.disable("Needs a GPU renderer (OpenGL or Compute): the Software renderer has no "
+                + "texture cache." + (linkClothes > 0 ? " Saved: " + clothesNames[linkClothes] + "." : ""));
+        else if (!clothesOk) clothes.disable("This ROM is missing the multiplayer costume textures, so Link "
+                + "keeps his original clothes.");
+        else if (allowPurple) clothes.help("Wear Link's multiplayer costume colour during normal play. Changes at "
+                + "once without a restart. The engineer's uniform and Link driving the train keep their colours.");
+
         final int fixes = Math.max(0, Math.min(3, prefs.getInt("fixes", 0)));
         choiceRow(list, "graphics.fixes", null, new String[] {"Off", "Seams", "Warp", "Both"},
                 hardware ? fixes : (fixes & 2), new boolean[] {true, hardware, true, hardware}, i -> {

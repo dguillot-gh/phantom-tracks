@@ -138,6 +138,8 @@ struct MenuState {
     std::string build;         // the build's label ("v0.4.2 (abc1234)"; "" unknown)
     std::string rom_name;      // the ROM in use ("USA (AZEE)")
     int latest_slot = 0;       // States: the slot saved last, by its file (1-12, 0: none; slot_time has no year)
+    int link_clothes = 0;      // Link's clothes (OpenGL and Compute): 0 Original, 1 Red, 2 Blue, 3 Purple (ST only)
+    bool link_clothes_ok = true;  // the ROM had the costume textures (false: row greyed out)
 };
 
 // The pictures the menu can show from the player's own ROM (rom_art.hpp), as the presenter's UI images (slot = the
@@ -213,6 +215,7 @@ enum MenuRowId {
     kRowMouseCursor, kRowKeyCursor,
     kRowWheelCycle,
     kRowKeyItem0, kRowKeyItemLast = kRowKeyItem0 + kMaxItemKeys - 1,
+    kRowLinkClothes,
     kMenuRowCount
 };
 

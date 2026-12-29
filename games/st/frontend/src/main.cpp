@@ -160,6 +160,7 @@
 #include "st_aim.hpp"
 #include "menu.hpp"
 #include "rom_art.hpp"
+#include "link_costume.hpp"
 #ifndef __ANDROID__
 #include "background.hpp"
 #include "bug_report.hpp"
@@ -403,6 +404,7 @@ struct Settings {
     bool wide = false;    // widescreen, 16:9 (a test; GPU and Compute renderers)
     int wide_mode = 1;    // 1: 16:9, 2: 21:9, 3: 16:10
     int tex_filter = 0;   // 3D texture filter (GPU/Compute): 0 Off, 1 Smooth, 2..4 xBR 2x..4x, 5..7 HQ2x..4x
+    int link_clothes = 0; // Link's multiplayer costume (GPU/Compute): 0 Original, 1 Red, 2 Blue, 3 Purple
     int fixes = 0;        // 3D fixes, bits: 1 fewer seams (GPU renderer's better polygons), 2 stable textures (no warp)
     bool hd_text = false; // render OBJ dialogue text with an embedded vector TrueType font
     bool subtitles = false; // replicate top-screen dialogue as subtitles on touch screen
@@ -505,6 +507,7 @@ Settings load_settings(const fs::path& p) {
             legacy_textures = std::clamp(std::atoi(v.c_str()), 0, 3);
             has_legacy_textures = true;
         }
+        else if (k == "link_clothes") s.link_clothes = ntr::parse_link_clothes(v, /*allow_purple=*/true);
         else if (k == "fixes") s.fixes = std::clamp(std::atoi(v.c_str()), 0, 3);
         else if (k == "hd_text") s.hd_text = v == "1";
         else if (k == "frame_rate") {
@@ -644,6 +647,7 @@ bool save_settings(const fs::path& p, const Settings& s) {
     f << "wide=" << (s.wide ? 1 : 0) << "\n";
     f << "wide_mode=" << s.wide_mode << "\n";
     f << "tex_filter=" << s.tex_filter << "\n";
+    f << "link_clothes=" << ntr::link_clothes_name(s.link_clothes, /*allow_purple=*/true) << "\n";
     f << "fixes=" << s.fixes << "\n";
     f << "hd_text=" << (s.hd_text ? 1 : 0) << "\n";
     f << "frame_rate=" << s.frame_rate << "\n";
@@ -734,6 +738,9 @@ ntr::VideoSettings video_for(const Settings& s) {
     v.hud_profile.hanging_from_top = true;  // (the train's horn cord)
     v.wide_follow_scene = true;  // (the game sets its full-screen viewport once per scene)
     v.tex_filter = ntr::TextureFilter(std::clamp(s.tex_filter, 0, 7));  // (OpenGL only: apply_video)
+    v.link_clothes = ntr::global_link_costumes().ready()
+                         ? ntr::clamp_link_clothes(s.link_clothes, /*allow_purple=*/true)
+                         : 0;
     v.better_polygons = (s.fixes & 1) != 0;  // (seams between polygons in upscaled 3D)
     v.stable_textures = (s.fixes & 2) != 0;  // (textures the DS bends with the view, smeared)
     v.interpolate = s.frame_rate > 0;  // (all renderers: the 3D's matrices are blended before it is drawn)
@@ -916,6 +923,7 @@ constexpr bool kHasKeyboard = true;
 
 struct Shared {
     bool europe = false;  // a BKIP (Europe) ROM: the menu also offers German and Italian
+    bool link_clothes_ok = false;
     bool rom_patched = false;  // a game built from a D-pad patched ROM: its own code plays Link (no Button actions)
     // Input, written by the main thread.
     std::atomic<uint32_t> held{0};
@@ -4095,6 +4103,8 @@ private:
             ms.wide = view.wide;
             ms.wide_mode = view.wide_mode;
             ms.textures = view.tex_filter;
+            ms.link_clothes = view.link_clothes;
+            ms.link_clothes_ok = s_.link_clothes_ok;
             ms.fixes = view.fixes;
             ms.frame_rate = view.frame_rate;
             ms.interp = view.frame_rate > 0 || view.interp;
@@ -5485,6 +5495,10 @@ int run_launcher(const fs::path& base, const fs::path& data_dir, fs::path& rom_p
                 : std::vector<std::string>{"Off", "Smooth"},
              gl ? std::clamp(s.tex_filter, 0, 7) : 0,
              gl ? std::vector<bool>(8, true) : std::vector<bool>{true, false}},
+            {s.gpu ? "Link's clothes" : "Link's clothes (GPU)",
+             {"Original", "Red", "Blue", "Purple"},
+             s.gpu ? ntr::clamp_link_clothes(s.link_clothes, true) : 0,
+             {true, s.gpu, s.gpu, s.gpu}},
             {"Widescreen", {"4:3", "16:10", "16:9", "21:9"}, wide, {true, s.gpu, s.gpu, s.gpu}},
             // 3D at 60 fps by blending the game's 30 fps 3D (a test: off until tried; one frame more latency).
             {"3D frame rate", {"Off", "60", "120", "144", "165", "240"}, std::clamp(s.frame_rate, 0, 5),
@@ -5542,18 +5556,21 @@ int run_launcher(const fs::path& base, const fs::path& data_dir, fs::path& rom_p
                         if (c == 0 || (s.gpu && !s.compute)) s.tex_filter = std::clamp(c, 0, 7);
                         break;
                     case 4:
+                        if (c == 0 || s.gpu) s.link_clothes = ntr::clamp_link_clothes(c, true);
+                        break;
+                    case 5:
                         s.wide = c != 0;
                         if (c) s.wide_mode = kWideModes[c];
                         break;
-                    case 5:
+                    case 6:
                         s.frame_rate = std::clamp(c, 0, 5);
                         s.interp = s.frame_rate > 0;
                         break;
-                    case 6: s.fullscreen = c == 1; break;
-                    case 7: s.hd_text = c == 1; break;
-                    case 8: ntr::pad::unpaced = c == 1; break;  // (not saved: the next start is paced)
-                    case 9: s.perf_log = c == 1; break;
-                    case 10: s.dev = c == 1; break;
+                    case 7: s.fullscreen = c == 1; break;
+                    case 8: s.hd_text = c == 1; break;
+                    case 9: ntr::pad::unpaced = c == 1; break;  // (not saved: the next start is paced)
+                    case 10: s.perf_log = c == 1; break;
+                    case 11: s.dev = c == 1; break;
                     default: break;
                 }
                 stored = save_settings(settings_path, s);
@@ -5586,7 +5603,7 @@ int main(int argc, char** argv) {
     int vsync_arg = -1;        // -1 unset, 0 off, 1 on
     int smooth_cuts_arg = -1;  // -1 unset, 0 off, 1 on
     uint64_t gx_dump_arg = 0;
-    std::string renderer_arg, textures_arg, frame_rate_arg, cinema_arg, screen_filter_arg;
+    std::string renderer_arg, textures_arg, link_clothes_arg, frame_rate_arg, cinema_arg, screen_filter_arg;
     bool lighting_arg = false;
     int ao_arg = -1;
     int glow_arg = -1;
@@ -5648,6 +5665,7 @@ int main(int argc, char** argv) {
         else if (a == "--gx-check") gx_check_arg = true;
         else if (a == "--gx-dump-at-frame" && has) gx_dump_arg = std::strtoull(argv[++i], nullptr, 10);
         else if (a == "--textures" && has) textures_arg = argv[++i];
+        else if (a == "--link-clothes" && has) link_clothes_arg = argv[++i];
         else if (a == "--adventure-menu") adventure_menu_arg = true;
         else if (a == "--virtual-stylus" && has) {
             const std::string m = argv[++i];
@@ -5852,6 +5870,8 @@ int main(int argc, char** argv) {
     else if (textures_arg == "hq2" || textures_arg == "5") settings.tex_filter = 5;
     else if (textures_arg == "hq3" || textures_arg == "6") settings.tex_filter = 6;
     else if (textures_arg == "hq4" || textures_arg == "7") settings.tex_filter = 7;
+    if (!link_clothes_arg.empty())
+        settings.link_clothes = ntr::parse_link_clothes(link_clothes_arg, /*allow_purple=*/true);
     if (fixes_arg >= 0 && fixes_arg <= 3) settings.fixes = fixes_arg;
     if (hd_text_arg) settings.hd_text = true;
     if (interpolate_arg) settings.frame_rate = 1;
@@ -5943,6 +5963,14 @@ int main(int argc, char** argv) {
     // The menu's pictures and the action prompt's bubble, from this ROM (nothing of the game's art is in the program:
     // rom_art.hpp).
     shared.menu_pictures = ntr::menu_pictures(rom, ntr::MenuGame::SpiritTracks);
+    {
+        std::string lc_err;
+        shared.link_clothes_ok = ntr::global_link_costumes().load_from_rom(rom, /*spirit_tracks=*/true, &lc_err);
+        if (!shared.link_clothes_ok && !lc_err.empty())
+            std::fprintf(stderr, "st: Link's clothes unavailable (%s)\n", lc_err.c_str());
+        ntr::pad::link_clothes_ok.store(shared.link_clothes_ok);
+        ntr::set_link_costume_swap(shared.link_clothes_ok ? &ntr::link_costume_swap_callback : nullptr);
+    }
     if (!is_europe) shared.adventure_art.build(rom);  // (the USA release's file names)
 #ifndef __ANDROID__
     shared.rom_name = std::string(known->region ? known->region : "") + " (" + known->game_code + ")";
@@ -6196,6 +6224,8 @@ int main(int argc, char** argv) {
         ms.wide = settings.wide;
         ms.wide_mode = settings.wide_mode;
         ms.textures = settings.tex_filter;
+        ms.link_clothes = settings.link_clothes;
+        ms.link_clothes_ok = shared.link_clothes_ok;
         ms.fixes = settings.fixes;
         ms.frame_rate = settings.frame_rate;
         ms.interp = settings.frame_rate > 0 || settings.interp;
@@ -6297,7 +6327,8 @@ int main(int argc, char** argv) {
         const bool video = ms.gpu != settings.gpu || ms.compute != settings.compute || ms.scale != settings.scale ||
                            ms.wide != settings.wide || (ms.wide && ms.wide_mode != settings.wide_mode) ||
                            ((ms.layout == Layout::Both) != (settings.layout == Layout::Both) && (settings.wide || ms.wide)) ||
-                           ms.textures != settings.tex_filter || ms.fixes != settings.fixes ||
+                           ms.textures != settings.tex_filter || ms.link_clothes != settings.link_clothes ||
+                           ms.fixes != settings.fixes ||
                            ms.frame_rate != settings.frame_rate || ms.interp != settings.interp ||
                            ms.smooth_cuts != settings.smooth_cuts;
         const bool lang_changed = ms.language != settings.language;
@@ -6342,6 +6373,7 @@ int main(int argc, char** argv) {
         settings.wide = ms.wide;
         if (ms.wide) settings.wide_mode = ms.wide_mode;
         settings.tex_filter = std::clamp(ms.textures, 0, 7);
+        settings.link_clothes = ntr::clamp_link_clothes(ms.link_clothes, /*allow_purple=*/true);
         settings.fixes = ms.fixes;
         settings.frame_rate = std::clamp(ms.frame_rate, 0, 5);
         settings.interp = settings.frame_rate > 0;
@@ -7783,6 +7815,11 @@ int main(int argc, char** argv) {
         }
         if (const int want = ntr::pad::textures.exchange(-1); want >= 0 && want <= 7 && want != settings.tex_filter)
             settings.tex_filter = want, changed = video = true;
+        if (const int want = ntr::pad::link_clothes.exchange(-1); want >= 0 && want <= 3) {
+            const int clamped = ntr::clamp_link_clothes(want, /*allow_purple=*/true);
+            if (clamped != settings.link_clothes)
+                settings.link_clothes = clamped, changed = video = true;
+        }
         if (const int want = ntr::pad::fixes.exchange(-1); want >= 0 && want <= 3 && want != settings.fixes)
             settings.fixes = want, changed = video = true;
         if (const int want = ntr::pad::smooth_cuts.exchange(-1); want >= 0 && (want != 0) != settings.smooth_cuts)

@@ -78,7 +78,7 @@ ffcc_patch(gpu3d_src GPU3D.cpp "void GPU3D::SubmitPolygon() noexcept\n{\n"
 ffcc_patch(gpu3d_src GPU3D.cpp "#include <algorithm>\n"
   "#include <algorithm>\n#include <cmath>\n")
 ffcc_patch(gpu3d_src GPU3D.cpp "bool FfccGxReplaying = false;\n"
-  "bool FfccGxReplaying = false;\nint FfccStableUV = 0; // ffcc patch\nint FfccTexFilter = 0; // ffcc patch: the texture filter (third_party/texfilter: 0 off, 1 smooth, 2-4 xBR, 5-7 HQx)\nstatic bool ffcc_subdividing = false;\nstatic int ffcc_added_p = 0, ffcc_added_v = 0, ffcc_replay_added_p = 0, ffcc_replay_added_v = 0, ffcc_base_p = 0, ffcc_base_v = 0, ffcc_last_p = 0, ffcc_last_v = 0, ffcc_before_p = 0, ffcc_before_v = 0;\n#define FFCC_UV_GRID 4\n")
+  "bool FfccGxReplaying = false;\nint FfccStableUV = 0; // ffcc patch\nint FfccTexFilter = 0; // ffcc patch: the texture filter (third_party/texfilter: 0 off, 1 smooth, 2-4 xBR, 5-7 HQx)\nint FfccLinkCostume = 0; // ffcc patch: Link's clothes (0 original, 1 red, 2 blue, 3 purple)\nvoid (*FfccLinkCostumeSwap)(u32*, u32, u32, u32, int) = nullptr; // ffcc patch\nstatic bool ffcc_subdividing = false;\nstatic int ffcc_added_p = 0, ffcc_added_v = 0, ffcc_replay_added_p = 0, ffcc_replay_added_v = 0, ffcc_base_p = 0, ffcc_base_v = 0, ffcc_last_p = 0, ffcc_last_v = 0, ffcc_before_p = 0, ffcc_before_v = 0;\n#define FFCC_UV_GRID 4\n")
 # Two-screen 3D shown joined (the frontend sets ffcc_join_screens: Spirit Tracks): the game splits one tall view between
 # the screens, the top one's projection shifted up by 2.19 screen heights (_21 = 8960) for the DS's gap between them.
 # Shown one above the other that gap was a seam; shifted by exactly 2 (8192) the two halves meet.
@@ -1069,6 +1069,8 @@ file(READ ${MS}/GPU3D_Texcache.h texcache_h)
 string(REPLACE "\r\n" "\n" texcache_h "${texcache_h}")
 ffcc_patch(texcache_h GPU3D_Texcache.h "#include \"xxhash/xxhash.h\"\n"
   "#include <cstdlib>\n#include \"xxhash/xxhash.h\"\n#include \"texfilter.h\" // ffcc patch: texture filters\n")
+ffcc_patch(texcache_h GPU3D_Texcache.h "namespace melonDS\n{\n"
+  "namespace melonDS\n{\nextern void (*FfccLinkCostumeSwap)(u32*, u32, u32, u32, int); // ffcc patch: Link's clothes\n")
 # A change of filter empties the cache (the next frame decodes every texture again) and reports a change, so a still
 # scene (RenderFrameIdentical) is drawn again. The frame count feeds the animated-texture check.
 ffcc_patch(texcache_h GPU3D_Texcache.h "    bool Update(u8& clrBitmapDirty)
@@ -1076,11 +1078,12 @@ ffcc_patch(texcache_h GPU3D_Texcache.h "    bool Update(u8& clrBitmapDirty)
 " "    bool Update(u8& clrBitmapDirty)
     {
         FfccFrame++; // ffcc patch: texture filters
-        const bool ffccChanged = TexLoader.FfccFilter() != FfccLastFilter;
+        const bool ffccChanged = TexLoader.FfccFilter() != FfccLastFilter || TexLoader.FfccCostume() != FfccLastCostume;
         if (ffccChanged)
         {
             Reset();
             FfccLastFilter = TexLoader.FfccFilter();
+            FfccLastCostume = TexLoader.FfccCostume();
         }
 
 ")
@@ -1115,7 +1118,11 @@ ffcc_patch(texcache_h GPU3D_Texcache.h "            helper = &it->second.LastVar
 # never share a GL_TEXTURE_2D_ARRAY; an array holds at least one layer (a 2048 x 2048 one is over the 8 MB budget).
 ffcc_patch(texcache_h GPU3D_Texcache.h "        auto& texArrays = TexArrays[widthLog2][heightLog2];
         auto& freeTextures = FreeTextures[widthLog2][heightLog2];
-" "        // ffcc patch: texture filters
+" "        // ffcc patch: Link's clothes (before texture filter so xBR/HQx upscale costumes too)
+        const int ffccCostume = TexLoader.FfccCostume();
+        if (ffccCostume != 0 && fmt == 5 && width == 64 && height == 64 && FfccLinkCostumeSwap)
+            FfccLinkCostumeSwap(DecodingBuffer, width, height, fmt, ffccCostume);
+        // ffcc patch: texture filters
         u32* ffccData = DecodingBuffer;
         u32 texW = width, texH = height;
         const int ffccMode = TexLoader.FfccFilter();
@@ -1190,6 +1197,7 @@ ffcc_patch(texcache_h GPU3D_Texcache.h "    std::vector<TexArrayEntry> FreeTextu
     std::vector<TexHandleT> TexArrays[4][8][8] {};
     u32 FfccFrame = 0;
     int FfccLastFilter = 0;
+    int FfccLastCostume = 0;
     // Which opposite edges of a decoded picture (RGB6A5) do not go on into each other: 1 left and right, 2 top and bottom.
     // They meet (grass, water, bricks) when they differ hardly more than the texels next to them do.
     static u8 FfccSeams(const u32* t, u32 w, u32 h)
@@ -1229,6 +1237,7 @@ string(REPLACE "\r\n" "\n" texcache_gl_h "${texcache_gl_h}")
 ffcc_patch(texcache_gl_h GPU3D_TexcacheOpenGL.h "    void DeleteTexture(GLuint handle);
 " "    void DeleteTexture(GLuint handle);
     int FfccFilter() const; // ffcc patch: texture filters
+    int FfccCostume() const; // ffcc patch: Link's clothes (OpenGL and Compute)
     u32 FfccMaxSide() const;
 ")
 ffcc_write_patched(texcache_gl_h ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/GPU3D_TexcacheOpenGL.h)
@@ -1236,9 +1245,15 @@ file(READ ${MS}/GPU3D_TexcacheOpenGL.cpp texcache_gl_src)
 string(REPLACE "\r\n" "\n" texcache_gl_src "${texcache_gl_src}")
 ffcc_patch(texcache_gl_src GPU3D_TexcacheOpenGL.cpp "void TexcacheOpenGLLoader::DeleteTexture(GLuint handle)
 " "extern int FfccTexFilter; // ffcc patch: texture filters (OpenGL renderer only)
+extern int FfccLinkCostume; // ffcc patch: Link's clothes (OpenGL and Compute)
 int TexcacheOpenGLLoader::FfccFilter() const
 {
     return IsCompute ? 0 : FfccTexFilter;
+}
+
+int TexcacheOpenGLLoader::FfccCostume() const
+{
+    return FfccLinkCostume;
 }
 
 u32 TexcacheOpenGLLoader::FfccMaxSide() const

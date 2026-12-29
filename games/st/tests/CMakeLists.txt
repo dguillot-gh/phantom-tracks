@@ -296,6 +296,14 @@ add_executable(test_texfilter ${NTR_ENGINE_DIR}/tests/test_texfilter.cpp)
 target_link_libraries(test_texfilter PRIVATE ntr_texfilter)
 add_test(NAME texfilter COMMAND test_texfilter)
 
+# Link's multiplayer costumes: format-5 decoder, NSBTX reader, swap matcher, order before texfilter, settings.
+add_executable(test_link_costume ${NTR_ENGINE_DIR}/tests/test_link_costume.cpp
+                                 ${NTR_ENGINE_DIR}/frontend/src/link_costume.cpp
+                                 ${NTR_ENGINE_DIR}/frontend/src/rom_art.cpp)
+target_include_directories(test_link_costume PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+target_link_libraries(test_link_costume PRIVATE ntr_texfilter)
+add_test(NAME link_costume COMMAND test_link_costume)
+
 # Button names in text (frontend/src/st_dialogue_rules.cpp): the rules parse, the INF1 groups' names.
 add_executable(test_st_dialogue test_st_dialogue.cpp ${NTR_GAME_DIR}/frontend/src/st_dialogue_rules.cpp ${NTR_ENGINE_DIR}/frontend/src/bmg_text.cpp)
 target_include_directories(test_st_dialogue PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)

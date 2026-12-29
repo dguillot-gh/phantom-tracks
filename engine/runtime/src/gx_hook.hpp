@@ -63,6 +63,9 @@ extern int FfccWideFollowScene;
 extern int FfccStableUV;
 // GPU3D_Texcache.h (OpenGL renderer): the texture filter (ntr::TextureFilter: 0 off, 1 smooth, 2-4 xBR, 5-7 HQx).
 extern int FfccTexFilter;
+// GPU3D_Texcache.h (OpenGL and Compute): Link's clothes (0 original, 1 red, 2 blue, 3 purple).
+extern int FfccLinkCostume;
+extern void (*FfccLinkCostumeSwap)(u32* buf, u32 width, u32 height, u32 fmt, int choice);
 // NDSCart.cpp: cartridge transfers without gaps, at 4 cycles a word.
 extern bool FfccFastCart;
 // GPU.cpp: the renderers' CPU time (ns) since last taken, measured while FfccRenderTiming is set (frame timing log).

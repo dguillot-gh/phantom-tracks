@@ -299,6 +299,14 @@ extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetTextures)(JN
     ntr::pad::textures.store(std::clamp(int(mode), 0, 7));
 }
 
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetLinkClothes)(JNIEnv*, jclass, jint mode) {
+    ntr::pad::link_clothes.store(std::clamp(int(mode), 0, 3));
+}
+
+extern "C" JNIEXPORT jboolean JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeLinkClothesAvailable)(JNIEnv*, jclass) {
+    return ntr::pad::link_clothes_ok.load() ? JNI_TRUE : JNI_FALSE;
+}
+
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetInterpolate)(JNIEnv*, jclass, jboolean on) {
     const int v = on != JNI_FALSE ? 1 : 0;
     ntr::pad::interpolate.store(v);
