@@ -417,11 +417,13 @@ uint8_t resolve_language(int lang, bool europe) {
 extern "C" int ffcc_join_screens;
 #include "ntr/seam_camera.h"  // (the seam camera: ffcc_seam_k, _s, _cy, read by melonDS)
 #include "ntr/seam_union.h"   // (the union: ffcc_seam_union, ffcc_union_bad)
+#include "sdl_fullscreen_controller.hpp"
 
 // ---- settings.ini: a few key=value lines --------------------------------------------------------------------------
 struct Settings {
     Layout layout = Layout::Bottom;
     bool fullscreen = false;
+    int fullscreen_type = 0;  // Windows: 0 Normal (default), 1 For overlay programs (Issue #123)
     bool smooth = false;  // linear filtering instead of sharp pixels
     bool fps = false;
     bool gpu = true;       // the GPU (OpenGL) renderer, else the software one
@@ -526,6 +528,8 @@ Settings load_settings(const fs::path& p) {
         v.erase(0, v0 == std::string::npos ? v.size() : v0);
         if (k == "layout") s.layout = v == "top" ? Layout::Top : v == "both" ? Layout::Both : v == "single" ? Layout::Single : v == "auto" ? Layout::Auto : Layout::Bottom;
         else if (k == "fullscreen") s.fullscreen = v == "1";
+        else if (k == "fullscreen_type")
+            s.fullscreen_type = static_cast<int>(remaster::display::FullscreenTypeFromConfigString(v));
         else if (k == "smooth") s.smooth = v == "1";
         else if (k == "fps") s.fps = v == "1";
         else if (k == "renderer") {  // ("compute", the old default, is OpenGL now: renderer_choice.hpp)
@@ -671,6 +675,10 @@ bool save_settings(const fs::path& p, const Settings& s) {
     f << "# Phantom Hourglass recomp settings\n";
     f << "layout=" << (s.layout == Layout::Top ? "top" : s.layout == Layout::Both ? "both" : s.layout == Layout::Single ? "single" : s.layout == Layout::Auto ? "auto" : "bottom") << "\n";
     f << "fullscreen=" << (s.fullscreen ? 1 : 0) << "\n";
+    f << "fullscreen_type="
+      << remaster::display::FullscreenTypeToConfigString(
+             remaster::display::FullscreenTypeFromInt(s.fullscreen_type))
+      << "\n";
     f << "smooth=" << (s.smooth ? 1 : 0) << "\n";
     f << "fps=" << (s.fps ? 1 : 0) << "\n";
     f << "renderer=" << ntr::renderer_choice::to_setting({s.gpu, s.compute}, "gpu") << "\n";
@@ -1045,6 +1053,8 @@ struct Shared {
     std::atomic<bool> single_peek{false};
     std::atomic<bool> picture_map{false};  // a picture on a wall is up (or the map opened from it): the map key is its own
     std::atomic<float> touch_bend{0.0f};  // how much the screen filter bends the frame shown (GlPresenter::screen_bend)
+    std::atomic<bool> overlay_fs_active{false};
+    std::atomic<int> overlay_vp_x{0}, overlay_vp_y{0}, overlay_vp_w{0}, overlay_vp_h{0};
     std::atomic<bool> single_now{false};  // the frame was laid out as Single (the layout, or a boss fight's one camera)
     std::atomic<bool> story_view{false};  // the game thread laid out the story view (layout.hpp): touches map to it
     std::atomic<int> auto_mode{int(ntr::AutoView::BigSmall)}, auto_main{1};
@@ -3617,6 +3627,19 @@ private:
 
         int w = 0, h = 0;
         SDL_GetWindowSizeInPixels(window_, &w, &h);
+        int ov_x = 0, ov_y = 0;
+        if (s_.overlay_fs_active.load(std::memory_order_acquire)) {
+            ov_x = s_.overlay_vp_x.load(std::memory_order_relaxed);
+            ov_y = s_.overlay_vp_y.load(std::memory_order_relaxed);
+            const int ov_w = s_.overlay_vp_w.load(std::memory_order_relaxed);
+            const int ov_h = s_.overlay_vp_h.load(std::memory_order_relaxed);
+            if (ov_w > 0 && ov_h > 0) {
+                w = std::min(ov_w, std::max(1, w - ov_x));
+                h = std::min(ov_h, std::max(1, h - ov_y));
+            } else {
+                ov_x = 0, ov_y = 0;
+            }
+        }
         const float ui = std::max(1.0f, SDL_GetWindowDisplayScale(window_));
         // (touches and the pointer: none on a board drawn as the DS's 256 across)
         const int touch_extra = s_.single_now.load() && ntr::plain_screens(single_scene_) ? 0 : extra;
@@ -4054,7 +4077,10 @@ private:
         halves_joined_ = dual_3d_ && !two_displays && !seam && !far_view && v.top_shown && v.bottom_shown &&
                          (!single || single_.scene == ntr::SingleScene::Stitched) &&
                          ntr::halves_wait_ph(ph::warp::course_name(ph::warp::current_course()));
-        gl_->begin(w, h);
+        if (ov_x != 0 || ov_y != 0 || s_.overlay_fs_active.load(std::memory_order_relaxed))
+            gl_->begin(w, h, ov_x, ov_y);
+        else
+            gl_->begin(w, h);
         gl_->set_screen_filter(
             ntr::ScreenFilter(std::clamp(view.screen_filter, 0, ntr::kScreenFilterCount - 1)),
             float(std::clamp(view.filter_strength, 0, 100)) / 100.0f, single && single_.custom);
@@ -6048,6 +6074,7 @@ int main(int argc, char** argv) {
     int warp_map_arg = 0, warp_entrance_arg = 0;
     bool join_screens_arg = false;
     bool fullscreen_arg = false, unpaced = false, read_only_save = false, continue_arg = false, wide_arg = false, wide21_arg = false, wide1610_arg = false;
+    std::string fullscreen_type_arg;
     int window_arg_w = 0, window_arg_h = 0;  // --window WxH: the window's size at the start
     bool test_settings_arg = false;            // --test-settings: a scripted run reads settings.ini (it never writes it)
     bool fps_probe_arg = false, hd_text_arg = false, setup_arg = false, no_launcher_arg = false;
@@ -6075,6 +6102,7 @@ int main(int argc, char** argv) {
         else if (a == "--renderer" && has) renderer_arg = argv[++i];
         else if (a == "--scale" && has) scale_arg = std::atoi(argv[++i]);
         else if (a == "--fullscreen") fullscreen_arg = true;
+        else if (a == "--fullscreen-type" && has) fullscreen_type_arg = argv[++i];
         else if (a == "--unpaced") unpaced = true;
         else if (a == "--goron-direct") goron_direct_arg = true;
         else if (a == "--dev") dev_arg = true;
@@ -6290,6 +6318,8 @@ int main(int argc, char** argv) {
     if (hourglass_arg) settings.auto_hourglass = true;
     if (lock_on_arg) settings.lock_on = true;
     if (fullscreen_arg) settings.fullscreen = true;
+    if (!fullscreen_type_arg.empty())
+        settings.fullscreen_type = static_cast<int>(remaster::display::FullscreenTypeFromConfigString(fullscreen_type_arg));
     if (wide_arg) settings.wide = true;
     if (goron_direct_arg) settings.goron_direct = true;
     if (pad_mode_arg >= 0) settings.pad_mode = pad_mode_arg;
@@ -6376,7 +6406,10 @@ int main(int argc, char** argv) {
                                           window_arg_h > 0 ? window_arg_h : kH * scale, window_flags);
     if (!window) return error_box(std::string("Cannot open a window: ") + SDL_GetError()), 1;
     SDL_SetWindowMinimumSize(window, kW, kH);
-    if (settings.fullscreen) SDL_SetWindowFullscreen(window, true);
+    remaster::display::SdlFullscreenController fullscreen_controller;
+    if (settings.fullscreen)
+        fullscreen_controller.Apply(window, true,
+                                    remaster::display::FullscreenTypeFromInt(settings.fullscreen_type));
 
 
     // ---- sound: 48 kHz stereo, as the runtime makes it ----
@@ -6639,9 +6672,25 @@ int main(int argc, char** argv) {
         publish(false);
     };
 #endif
+    auto sync_overlay_vp = [&] {
+        int fb_w = 0, fb_h = 0;
+        SDL_GetWindowSizeInPixels(window, &fb_w, &fb_h);
+        const bool ov_on = fullscreen_controller.IsOverlayFullscreenActive();
+        if (ov_on) {
+            const auto vp = fullscreen_controller.GetEffectiveGlViewport(fb_w, fb_h);
+            shared.overlay_vp_x.store(vp.x, std::memory_order_relaxed);
+            shared.overlay_vp_y.store(vp.y, std::memory_order_relaxed);
+            shared.overlay_vp_w.store(vp.w, std::memory_order_relaxed);
+            shared.overlay_vp_h.store(vp.h, std::memory_order_relaxed);
+        }
+        shared.overlay_fs_active.store(ov_on, std::memory_order_release);
+    };
+    sync_overlay_vp();
     auto set_fullscreen = [&](bool on) {
         settings.fullscreen = on;
-        SDL_SetWindowFullscreen(window, on);
+        fullscreen_controller.Apply(window, on,
+                                    remaster::display::FullscreenTypeFromInt(settings.fullscreen_type));
+        sync_overlay_vp();
     };
 #ifndef __ANDROID__
     // The menu: what it shows, and what a key or click in it did.
@@ -6650,6 +6699,7 @@ int main(int argc, char** argv) {
                          settings.fullscreen, shared.gpu_failed.load(),
                          settings.autosave_card ? kSlots + settings.autosave_card : settings.slot, slot_times(shared.state_dir)};
         ms.fps_corner = settings.fps_corner;
+        ms.fullscreen_type = settings.fullscreen_type;
         ms.resume_time = resume_time(shared.state_dir);
         ms.stick = settings.stick;
         ms.wide = settings.wide;
@@ -6856,6 +6906,14 @@ int main(int argc, char** argv) {
             settings.hd_text = ms.hd_text;
             settings.subtitles = ms.subtitles;
             ph::set_hd_text_enabled(settings.hd_text, settings.subtitles);
+        }
+        if (ms.fullscreen_type != settings.fullscreen_type) {
+            settings.fullscreen_type = ms.fullscreen_type;
+            if (settings.fullscreen) {
+                fullscreen_controller.Apply(window, true,
+                                            remaster::display::FullscreenTypeFromInt(settings.fullscreen_type));
+                sync_overlay_vp();
+            }
         }
         if (ms.fullscreen != settings.fullscreen) set_fullscreen(ms.fullscreen);
         ntr::pad::fps = settings.fps;
@@ -7205,6 +7263,11 @@ int main(int argc, char** argv) {
         SDL_Event e;
         int win_pw = 1, win_ph = 1;
         SDL_GetWindowSizeInPixels(window, &win_pw, &win_ph);
+        if (fullscreen_controller.IsOverlayFullscreenActive()) {
+            const auto vp = fullscreen_controller.GetEffectiveGlViewport(win_pw, win_ph);
+            win_pw = vp.w;
+            win_ph = vp.h;
+        }
         const float density = std::max(0.1f, SDL_GetWindowPixelDensity(window));
         // The monitor's rate, for VSync (the window may have moved to another, or the player changed it).
         if (const uint64_t now = SDL_GetTicks(); now >= refresh_check) {
@@ -7228,6 +7291,8 @@ int main(int argc, char** argv) {
                                             : settings.buttons;  // (the map as it is while playing; the menus' is settings.buttons)
         ntr::pad::swap_taken = play.swap_pad != settings.buttons.swap_pad;  // (the phone's activity: its screen swap)
         while (SDL_PollEvent(&e)) {
+            fullscreen_controller.HandleEvent(window, e);
+            sync_overlay_vp();
             note_input(last_input, e);
             trigger_presses.take(e);  // (LT and RT, as buttons)
             switch (e.type) {
@@ -7238,7 +7303,8 @@ int main(int argc, char** argv) {
                 case SDL_EVENT_FINGER_MOTION:
                 case SDL_EVENT_FINGER_UP:
                 case SDL_EVENT_FINGER_CANCELED: {
-                    const float fx = e.tfinger.x * float(win_pw), fy = e.tfinger.y * float(win_ph);
+                    const auto tp = fullscreen_controller.MapTouchPosition(e.tfinger.x, e.tfinger.y);
+                    const float fx = tp.x * float(win_pw), fy = tp.y * float(win_ph);
                     touch_seen = true;
                     if ((shared.adventure_open.load() || shared.save_dialog.load()) && !menu_open) {  // (the adventure menu: a finger is its tap)
                         if (e.type == SDL_EVENT_FINGER_DOWN) {
@@ -7458,7 +7524,8 @@ int main(int argc, char** argv) {
                     }
                     if (!menu.open && (shared.adventure_open.load() || shared.save_dialog.load()) && e.button.button == SDL_BUTTON_LEFT) {
                         if (e.button.which != SDL_TOUCH_MOUSEID) {  // (a finger is its own tap, above)
-                            shared.adventure_tap_x = int(e.button.x * density), shared.adventure_tap_y = int(e.button.y * density);
+                            const auto mp = fullscreen_controller.MapMousePosition(e.button.x, e.button.y);
+                            shared.adventure_tap_x = int(mp.x * density), shared.adventure_tap_y = int(mp.y * density);
                             shared.adventure_tap = true;
                         }
                         break;
@@ -7467,23 +7534,26 @@ int main(int argc, char** argv) {
                         // (marked here: a row that closes the menu publishes it closed before the stylus is read)
                         press_from_menu = true;
                         menu.pad_hints = false;
+                        const auto mp = fullscreen_controller.MapMousePosition(e.button.x, e.button.y);
                         ntr::MenuState ms = menu_state();
-                        menu_done(ms, menu.click(e.button.x * density, e.button.y * density, float(win_pw), float(win_ph),
+                        menu_done(ms, menu.click(mp.x * density, mp.y * density, float(win_pw), float(win_ph),
                                                  ui, ms));
                     } else if (!menu.open && e.button.button == SDL_BUTTON_LEFT && shared.single_now.load() &&
                                !single_map_capture) {  // on the Single minimap?
-                        single_map_capture = single_map.mouse_down(e.button.x * density, e.button.y * density,
+                        const auto mp = fullscreen_controller.MapMousePosition(e.button.x, e.button.y);
+                        single_map_capture = single_map.mouse_down(mp.x * density, mp.y * density,
                                                                    single_mini_shown(), settings.single_map_place,
                                                                    float(win_pw), float(win_ph), ntr::kSingleMapAspect);
                     } else if (!menu.open && e.button.button == SDL_BUTTON_LEFT && !map_capture && !map_fingers.active()) {  // on the minimap?
-                        map_capture = map_mouse.down(e.button.x * density, e.button.y * density, map_hit,
+                        const auto mp = fullscreen_controller.MapMousePosition(e.button.x, e.button.y);
+                        map_capture = map_mouse.down(mp.x * density, mp.y * density, map_hit,
                                                      settings.map_place, float(win_pw), float(win_ph), map_aspect);
                         if (!map_capture && settings.layout == Layout::Auto &&
                             shared.auto_mode.load() == int(ntr::AutoView::BigSmall)) {
                             const int we = settings.wide && !shared.story_view.load() ? shared.wide_extra.load() : 0;
                             const ntr::Views av = ntr::auto_views(float(win_pw), float(win_ph), shared.auto_view(),
                                                                   false, we, shared.wide_layer.load());
-                            const float bx = e.button.x * density, by = e.button.y * density;
+                            const float bx = mp.x * density, by = mp.y * density;
                             if ((av.small_layer == 0 && av.top.contains(bx, by)) ||
                                 (av.small_layer == 1 && av.bottom.contains(bx, by))) {
                                 shared.auto_swapped = !shared.auto_swapped.load();
@@ -7501,7 +7571,8 @@ int main(int argc, char** argv) {
                     g_mouse_keys.set_button(e.button.button, false);
                     if (!testing && e.button.button == SDL_BUTTON_LEFT && menu.slider >= 0) {
                         ntr::MenuState ms = menu_state();
-                        const ntr::MenuResult r = menu.drag(e.button.x * density, float(win_pw), float(win_ph), ms);
+                        const auto mp = fullscreen_controller.MapMousePosition(e.button.x, e.button.y);
+                        const ntr::MenuResult r = menu.drag(mp.x * density, float(win_pw), float(win_ph), ms);
                         menu.release();
                         if (r != ntr::MenuResult::None) menu_done(ms, r);
                         save_settings(settings_path, settings);
@@ -7509,14 +7580,16 @@ int main(int argc, char** argv) {
                     break;
                 case SDL_EVENT_MOUSE_MOTION:  // (the menu: the row under the mouse is chosen; a look every 30 ms at most)
                     if (!testing && !menu.open && shared.wheel_open.load()) {  // (the quick wheel: the picture under it is chosen)
-                        shared.wheel_x = int(e.motion.x * density), shared.wheel_y = int(e.motion.y * density);
+                        const auto mp = fullscreen_controller.MapMousePosition(e.motion.x, e.motion.y);
+                        shared.wheel_x = int(mp.x * density), shared.wheel_y = int(mp.y * density);
                         shared.wheel_moved = true;
                     }
                     if (!testing && menu.open && menu.slider >= 0) {  // (a slider held: it follows the mouse)
                         if (SDL_GetTicks() - menu_hover_at < 15) break;  // (where it is let go counts, whatever was skipped)
                         menu_hover_at = SDL_GetTicks();
+                        const auto mp = fullscreen_controller.MapMousePosition(e.motion.x, e.motion.y);
                         ntr::MenuState ms = menu_state();
-                        if (const ntr::MenuResult r = menu.drag(e.motion.x * density, float(win_pw), float(win_ph), ms); r != ntr::MenuResult::None)
+                        if (const ntr::MenuResult r = menu.drag(mp.x * density, float(win_pw), float(win_ph), ms); r != ntr::MenuResult::None)
                             menu_done(ms, r);
                         break;
                     }
@@ -7524,8 +7597,9 @@ int main(int argc, char** argv) {
                     menu_hover_at = SDL_GetTicks();
                     menu.pad_hints = false;
                     {
+                        const auto mp = fullscreen_controller.MapMousePosition(e.motion.x, e.motion.y);
                         const ntr::MenuState ms = menu_state();
-                        menu.hover(e.motion.x * density, e.motion.y * density, float(win_pw), float(win_ph), ui, ms);
+                        menu.hover(mp.x * density, mp.y * density, float(win_pw), float(win_ph), ui, ms);
                     }
                     publish(false);
                     break;
@@ -8379,7 +8453,10 @@ int main(int argc, char** argv) {
             if (!map_on) map_edit_end(true);
             float px = 0, py = 0;
             const bool left = (SDL_GetMouseState(&px, &py) & SDL_BUTTON_LMASK) != 0;
-            px *= density, py *= density;
+            {
+                const auto mp = fullscreen_controller.MapMousePosition(px, py);
+                px = mp.x * density, py = mp.y * density;
+            }
             if (map_capture && left) {
                 map_mouse.move(px, py, settings.map_place, W, H, map_aspect);
             } else if (map_capture) {
@@ -8430,7 +8507,8 @@ int main(int argc, char** argv) {
                 single_map_capture = false;
                 publish(false);
             } else if (left) {
-                if (single_map.mouse_move(px * density, py * density, settings.single_map_place, float(win_pw),
+                const auto mp = fullscreen_controller.MapMousePosition(px, py);
+                if (single_map.mouse_move(mp.x * density, mp.y * density, settings.single_map_place, float(win_pw),
                                           float(win_ph), ntr::kSingleMapAspect) == ntr::MapAction::Changed)
                     publish(false);
             } else {
@@ -8446,7 +8524,10 @@ int main(int argc, char** argv) {
         const SDL_MouseButtonFlags mouse_buttons = SDL_GetMouseState(&mx, &my);
         const bool mouse_here = !menu_open && !map_capture && !single_map_capture && SDL_GetMouseFocus() == window;
         bool down = mouse_here && (mouse_buttons & SDL_BUTTON_LMASK) && !shared.aim_active.load();
-        mx *= density, my *= density;  // (window coordinates to pixels)
+        {
+            const auto mp = fullscreen_controller.MapMousePosition(mx, my);
+            mx = mp.x * density, my = mp.y * density;  // (window coordinates to pixels)
+        }
         const float hover_x = mx, hover_y = my;
         {
             const bool pressed_now = (mouse_buttons & SDL_BUTTON_LMASK) || finger_down;

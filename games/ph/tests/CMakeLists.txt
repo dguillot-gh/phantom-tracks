@@ -441,3 +441,11 @@ if(TARGET SDL3::Headers)
   target_link_libraries(test_hitch_guard PRIVATE SDL3::Headers)
   add_test(NAME hitch_guard COMMAND test_hitch_guard)
 endif()
+
+# Overlay-friendly borderless fullscreen geometry, DPI viewport, and input edge mapping (Issue #123).
+add_executable(test_fullscreen_overlay_plan
+  ${NTR_ENGINE_DIR}/remaster/display/tests/test_fullscreen_overlay_plan.cpp
+  ${NTR_ENGINE_DIR}/remaster/display/fullscreen_overlay_plan.cpp
+)
+target_include_directories(test_fullscreen_overlay_plan PRIVATE ${NTR_ENGINE_DIR}/remaster/display)
+add_test(NAME fullscreen_overlay_plan COMMAND test_fullscreen_overlay_plan)

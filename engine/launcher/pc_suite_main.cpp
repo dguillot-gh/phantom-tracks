@@ -846,6 +846,12 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
         // Display
         {"Screen layout", {"Touch", "Top", "Both", "Single", "Auto"}, layout_idx, {true, true, true, true, true}, Kind::Stepper, int(Category::Display), "", "layout"},
         {"Fullscreen", {"Off", "On"}, is_on(get("fullscreen", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Display), "", "fullscreen"},
+#if defined(_WIN32)
+        {"Fullscreen type", {"Normal", "For overlay programs"},
+         (get("fullscreen_type", "normal") == "overlay" || get("fullscreen_type", "normal") == "1") ? 1 : 0,
+         {}, Kind::Stepper, int(Category::Display),
+         "For programs like Lossless Scaling or OBS that cannot see the game in full screen.", "fullscreen_type"},
+#endif
         {"FPS counter", {"Off", "On"}, is_on(get("fps", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Display), "", "fps"},
         {"FPS corner", {"Top left", "Top right", "Bottom left", "Bottom right"}, fps_corner, {}, Kind::Stepper, int(Category::Display), "", "fps_corner"},
 
@@ -993,7 +999,11 @@ std::vector<std::pair<std::string, std::string>> defaults_for_category(int categ
     using ntr::launcher::Category;
     switch (static_cast<Category>(category)) {
         case Category::Display:
-            return {{"layout", "bottom"}, {"fullscreen", "0"}, {"fps", "0"}, {"fps_corner", "1"}};
+            return {{"layout", "bottom"}, {"fullscreen", "0"},
+#if defined(_WIN32)
+                    {"fullscreen_type", "normal"},
+#endif
+                    {"fps", "0"}, {"fps_corner", "1"}};
         case Category::Graphics:
             return {{"renderer", "opengl"}, {"scale", "4"}, {"tex_filter", "0"}, {"smooth", "0"},
                     {"screen_filter", "0"}, {"filter_strength", "100"},
@@ -1108,6 +1118,12 @@ void build_launch_args(std::vector<std::string>& args, const std::map<std::strin
         return f != cfg.end() && is_on(f->second);
     };
     if (get_on("fullscreen")) args.push_back("--fullscreen");
+#if defined(_WIN32)
+    if (auto ft = cfg.find("fullscreen_type"); ft != cfg.end() && !ft->second.empty()) {
+        args.push_back("--fullscreen-type");
+        args.push_back((ft->second == "overlay" || ft->second == "1") ? "overlay" : "normal");
+    }
+#endif
     if (get_on("hd_text")) args.push_back("--hd-text");
     if (cfg.count("frame_rate") || cfg.count("interpolate")) {
         static constexpr const char* kFrArgs[] = {"off", "60", "120", "144", "165", "240"};

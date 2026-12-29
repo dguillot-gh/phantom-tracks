@@ -370,6 +370,16 @@ void display_rows(const MenuState& s, std::vector<MenuRow>& out) {
     r.badge = "PC";
     out.push_back(std::move(r));
 #endif
+#if defined(_WIN32)
+    r = choice(kRowFullscreenType, "display.fullscreen_type",
+               tr("Fullscreen type", "Tipo de pantalla completa"),
+               {tr("Normal", "Normal"), tr("For overlay programs", "Para programas de superposición")},
+               s.fullscreen_type == 1 ? 1 : 0,
+               tr("For programs like Lossless Scaling or OBS that cannot see the game in full screen.",
+                  "Para programas como Lossless Scaling u OBS que no detectan el juego en pantalla completa."));
+    r.badge = "PC";
+    out.push_back(std::move(r));
+#endif
     r = choice(kRowPicture, "display.picture", tr("Pixel scaling", "Escalado de píxeles"),
                {tr("Sharp", "Nítida"), tr("Smooth", "Suave")}, s.smooth ? 1 : 0,
                tr("Sharp keeps the DS's pixels square; Smooth blends them as they are scaled up.",
@@ -1299,6 +1309,12 @@ MenuResult choose_row(int id, int c, MenuState& s) {
             s.layout = ntr::Layout(c);
             break;
         case kRowFullscreen: s.fullscreen = c == 1; break;
+#if defined(_WIN32)
+        case kRowFullscreenType:
+            if (c < 0 || c > 1) return MenuResult::None;
+            s.fullscreen_type = c;
+            break;
+#endif
         case kRowPicture: s.smooth = c == 1; break;
         case kRowHdText: s.hd_text = c == 1; break;
         case kRowSubtitles: s.subtitles = c == 1; break;

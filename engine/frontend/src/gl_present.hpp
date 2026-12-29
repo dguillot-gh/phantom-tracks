@@ -43,6 +43,7 @@ public:
 
     // One displayed frame: begin, draw, end (shows it).
     void begin(int width, int height);  // window pixels
+    void begin(int width, int height, int vp_x, int vp_y);  // visible viewport offset/size (Issue #123)
     // `flat`: this frame's scene is not drawn by screen() (the Single layout's own boards), so no filter bends it.
     void set_screen_filter(ScreenFilter filter, float strength, bool flat = false) {
         flat_ = flat;

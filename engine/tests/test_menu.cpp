@@ -149,8 +149,14 @@ std::vector<std::string> all_manifest() {
     std::ifstream f(path);
     CHECK(f.good());
     std::vector<std::string> want;
-    for (std::string line; std::getline(f, line);)
-        if (!line.empty() && line[0] != '#') want.push_back(line);
+    for (std::string line; std::getline(f, line);) {
+        if (line.empty() || line[0] == '#') continue;
+#if !defined(_WIN32)
+        // Windows-only row (Issue #123): hidden on non-Windows platforms.
+        if (line.find(" display.fullscreen_type ") != std::string::npos) continue;
+#endif
+        want.push_back(line);
+    }
     const std::vector<std::string> have = all_manifest();
     const std::set<std::string> want_set(want.begin(), want.end()), have_set(have.begin(), have.end());
     for (const std::string& w : want)
@@ -279,6 +285,10 @@ const MenuRow* find(const MenuState& s, int id) {
 void choices() {
     MenuState s;
     CHECK(choose_row(kRowFullscreen, 1, s) == MenuResult::Changed && s.fullscreen);
+#if defined(_WIN32)
+    CHECK(choose_row(kRowFullscreenType, 1, s) == MenuResult::Changed && s.fullscreen_type == 1);
+    CHECK(choose_row(kRowFullscreenType, 0, s) == MenuResult::Changed && s.fullscreen_type == 0);
+#endif
     CHECK(choose_row(kRowScreen, 2, s) == MenuResult::Changed && s.layout == Layout(2));
     CHECK(choose_row(kRowFps, 3, s) == MenuResult::Changed && s.fps && s.fps_corner == 2);
     CHECK(choose_row(kRowFps, 0, s) == MenuResult::Changed && !s.fps);

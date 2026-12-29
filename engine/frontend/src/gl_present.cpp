@@ -382,6 +382,33 @@ void GlPresenter::shutdown() {
 
 void GlPresenter::begin(int width, int height) { begin_to(0, width, height); }
 
+void GlPresenter::begin(int width, int height, int vp_x, int vp_y) {
+    offscreen_ = false;
+    width_ = width > 0 ? width : 1;
+    height_ = height > 0 ? height : 1;
+    if (!max_texture_) glGetIntegerv(GL_MAX_TEXTURE_SIZE, &max_texture_);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_STENCIL_TEST);
+    glDisable(GL_SCISSOR_TEST);
+    glDisable(GL_CULL_FACE);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    glClearColor(0, 0, 0, 1);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glViewport(vp_x, vp_y, width_, height_);
+    glUseProgram(program_);
+    glBindVertexArray(vao_);
+    glBindBuffer(GL_ARRAY_BUFFER, vbo_);
+    glUniform2f(u_view_, float(width_), float(height_));
+    glUniform1i(u_tex_, 0);
+    glUniform1i(u_font_, 1);
+    glUniform1i(u_image_, 2);
+    glUniform1i(u_swap_, 0);
+    ui_layer(1, 0);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+}
+
 void GlPresenter::begin_to(unsigned framebuffer, int width, int height) {
     offscreen_ = framebuffer != 0;
     width_ = width > 0 ? width : 1;
