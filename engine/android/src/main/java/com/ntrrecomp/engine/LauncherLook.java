@@ -70,10 +70,10 @@ final class LauncherLook {
     static final int ACCENT_ALL = 0xFF38BDF8;
 
     static final int PAGE_HERO = 0, PAGE_SETTINGS = 1, PAGE_ABOUT = 2, PAGE_CONTROLLER_MAP = 3;
-    static final String[] CAT_NAMES = {"Display", "Graphics", "Controls", "Accessibility", "Gameplay", "Launcher", "Files",
+    static final String[] CAT_NAMES = {"Display", "Graphics", "Audio", "Controls", "Accessibility", "Gameplay", "Launcher", "Files",
             "Advanced"};
-    static final int CAT_DISPLAY = 0, CAT_GRAPHICS = 1, CAT_CONTROLS = 2, CAT_ACCESSIBILITY = 3, CAT_GAME = 4,
-            CAT_LAUNCHER = 5, CAT_FILES = 6, CAT_ADVANCED = 7;  // (up to CAT_GAME: with the "Settings for" row)
+    static final int CAT_DISPLAY = 0, CAT_GRAPHICS = 1, CAT_AUDIO = 2, CAT_CONTROLS = 3, CAT_ACCESSIBILITY = 4,
+            CAT_GAME = 5, CAT_LAUNCHER = 6, CAT_FILES = 7, CAT_ADVANCED = 8;  // (up to CAT_GAME: with the "Settings for" row)
 
     interface Host {
         void onSelectGame(GameConfig g);
@@ -1005,6 +1005,11 @@ final class LauncherLook {
                 ScopedPrefs.remove(a, registry, settingsScope, "interpolate");
                 host.onRefresh();
             });
+        } else if (settingsCategory == CAT_AUDIO) { // (the in-game tab's rows and order)
+            volumeRow(rows, sp, "Master volume", "master_volume", accent);
+            volumeRow(rows, sp, "Music volume", "music_volume", accent);
+            volumeRow(rows, sp, "Sound effects volume", "sfx_volume", accent);
+            volumeRow(rows, sp, "Low health beep volume", "beep_volume", accent);
         } else if (settingsCategory == CAT_CONTROLS) { // Controls
             final int pm = Math.max(0, Math.min(2, sp.getInt("pad_mode", 0)));
             final String[] pms = {"Auto", "Controller", "Touch"};
@@ -1090,14 +1095,6 @@ final class LauncherLook {
                 host.onRefresh();
             }, () -> {
                 ScopedPrefs.putString(a, registry, settingsScope, "language", langValues[(li + 1) % langValues.length]);
-                host.onRefresh();
-            });
-            final int mvi = ScopedPrefs.masterVolumeIndex(sp);
-            stepperRow(rows, "Master volume", (mvi * 10) + "%", accent, () -> {
-                ScopedPrefs.putInt(a, registry, settingsScope, "master_volume", ((mvi + 10) % 11) * 10);
-                host.onRefresh();
-            }, () -> {
-                ScopedPrefs.putInt(a, registry, settingsScope, "master_volume", ((mvi + 1) % 11) * 10);
                 host.onRefresh();
             });
             final boolean showPh = !registry.isSuite() ? cfg.boatControls
@@ -1652,6 +1649,28 @@ final class LauncherLook {
         row.addView(val, new LinearLayout.LayoutParams(dp(116), -2));
         final TextView next = chipView(">", false, accent, onNext);
         row.addView(next, new LinearLayout.LayoutParams(dp(34), dp(32)));
+        parent.addView(row);
+    }
+
+    /** A level: its bar and its number. Stored when it is let go (nothing is built again: the bar keeps its place). */
+    private void volumeRow(LinearLayout parent, SharedPreferences sp, String label, String key, int accent) {
+        final int level = ScopedPrefs.volumeIndex(sp, key);
+        final LinearLayout row = new LinearLayout(a);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(4), 0, dp(4));
+        row.addView(text(label, 13, TEXT, false), new LinearLayout.LayoutParams(0, -2, 1));
+        final LevelBar bar = new LevelBar(a, ScopedPrefs.PERCENT_NAMES.length, level, accent, BORDER, TEXT, dp(1));
+        final TextView value = text(ScopedPrefs.PERCENT_NAMES[level], 13, TEXT, true);
+        value.setGravity(Gravity.END);
+        bar.setContentDescription(label + ", " + ScopedPrefs.PERCENT_NAMES[level]);
+        bar.onMove = i -> {
+            value.setText(ScopedPrefs.PERCENT_NAMES[i]);
+            bar.setContentDescription(label + ", " + ScopedPrefs.PERCENT_NAMES[i]);
+        };
+        bar.onKeep = i -> ScopedPrefs.putInt(a, registry, settingsScope, key, i * 10);
+        row.addView(bar, new LinearLayout.LayoutParams(dp(150), dp(38)));
+        row.addView(value, new LinearLayout.LayoutParams(dp(44), -2));
         parent.addView(row);
     }
 

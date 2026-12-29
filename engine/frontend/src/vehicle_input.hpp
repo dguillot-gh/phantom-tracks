@@ -49,6 +49,11 @@ enum VehicleButton : uint32_t {
     kVbSteerDown = 1u << 11,
     kVbBoost = 1u << 12,       // the train's L/R speed preset, held (a port control, not a DS one)
     kVbMenu = 1u << 13,        // the game's own Menu button
+    kVbLookUp = 1u << 14,      // the view, by keys (as the right stick pushed all the way)
+    kVbLookLeft = 1u << 15,
+    kVbLookDown = 1u << 16,
+    kVbLookRight = 1u << 17,
+    kVbLook = kVbLookUp | kVbLookLeft | kVbLookDown | kVbLookRight,
 };
 
 // One frame of the player's input, from every source. Sticks -1..1 with y down, triggers 0..1.
@@ -113,7 +118,7 @@ void radial_dead_zone(float& x, float& y, float dead_zone);
 // - Buttons: every source OR'ed (pads, keys, touch zones, the mouse's buttons as fire).
 // - Steering: the left stick or the touch stick, whichever is pushed farther (as the main loops do for Link's stick),
 //   then the digital steering if it is farther still.
-// - Camera: right stick (scaled by `dt`, seconds), mouse and touch drags summed, then clamped.
+// - Camera: right stick or the look keys, whichever is farther (scaled by `dt`, seconds), mouse and touch drags summed, then clamped.
 // - Gear: a trigger pulled past trigger_on (RT up, LT down) or a gear button going down, one step per press; both
 //   ways at once cancel.
 class VehicleInput {

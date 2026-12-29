@@ -470,8 +470,27 @@ public final class DsPad extends View {
         }
         final boolean swapped = (c.kind == KIND_DPAD || "face".equals(c.group)) && swapSides();
         // (A B X Y keep their own places among themselves: A still right, Y still left)
-        final float x = swapped && c.kind != KIND_DPAD ? 2 * FACE_X - c.x : c.x, off = x * unit() * scaleOf(c);
+        final float x = swapped && c.kind != KIND_DPAD ? 2 * FACE_X - c.x : c.x;
+        final float off = x * unit() * scaleOf(c) + (inCorner(c) ? cornerShift() : 0);
         return (c.side == LEFT) != swapped ? off : getWidth() - off;
+    }
+
+    private static boolean inCorner(Control c) { return c.tool == TOOL_MIC || c.tool == TOOL_LID || c.tool == TOOL_MIC_SAMPLE; }
+
+    // Mic, Lid and Blow over a wide picture: clear of what the game has in its top right corner (CornerTools).
+    private float cornerShift() {
+        if (portrait() || bothShown) return 0;
+        float start = Float.MAX_VALUE, end = 0, bottom = 0;
+        for (Control c : controls) {
+            if (!inCorner(c) || c.moved || !groupOn(c.group)) continue;
+            start = Math.min(start, (c.x - c.r) * unit());
+            end = Math.max(end, (c.x + c.r) * unit());
+            bottom = Math.max(bottom, cy(c) + c.r * unit());
+        }
+        final float across = singleShown && wideMode != 0 ? CornerTools.singleAcross(getWidth(), getHeight()) : pictureAcross();
+        final float scale = Math.min(getWidth() / across, getHeight() / 192f);
+        return CornerTools.shift(start, end, bottom, (getWidth() - across * scale) / 2f,
+                (getHeight() - 192f * scale) / 2f, scale, atSea && singleShown);
     }
 
     private float cy(Control c) {

@@ -88,6 +88,12 @@ extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetMasterVolume
     ntr::pad::master_volume.store(std::clamp(int(percent), 0, 100));
 }
 
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetMixVolumes)(JNIEnv*, jclass, jint music, jint effects,
+                                                                               jint beep) {
+    ntr::pad::mix_volumes.store(std::clamp(int(music), 0, 100) | std::clamp(int(effects), 0, 100) << 8 |
+                                std::clamp(int(beep), 0, 100) << 16);
+}
+
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetHdText)(JNIEnv*, jclass, jboolean on) {
     ntr::pad::hd_text.store(on != JNI_FALSE ? 1 : 0);
 }
@@ -312,6 +318,18 @@ extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetSmoothCuts)(
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetCinema)(JNIEnv*, jclass, jint bars, jint dof) {
     ntr::pad::cinema_bars.store(std::clamp(int(bars), 0, 2));
     ntr::pad::cinema_dof.store(std::clamp(int(dof), 0, 2));
+}
+
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetLighting)(JNIEnv*, jclass, jboolean on) {
+    ntr::pad::rt_light.store(on != JNI_FALSE ? 1 : 0);
+}
+
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetContactShadows)(JNIEnv*, jclass, jint mode) {
+    ntr::pad::contact_shadows.store(std::clamp(int(mode), 0, 2));
+}
+
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetGlow)(JNIEnv*, jclass, jint mode) {
+    ntr::pad::glow.store(std::clamp(int(mode), 0, 2));
 }
 
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetSailSpeed)(JNIEnv*, jclass, jint speed) {

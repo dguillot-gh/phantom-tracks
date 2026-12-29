@@ -51,13 +51,14 @@ enum class Action {
 enum class Category {
     Display = 0,
     Graphics = 1,
-    Controls = 2,
-    Accessibility = 3,
-    Game = 4,  // (up to here: settings, with the "Settings for" row)
-    Launcher = 5,
-    Games = 6,
-    Advanced = 7,
-    Count = 8,
+    Audio = 2,
+    Controls = 3,
+    Accessibility = 4,
+    Game = 5,  // (up to here: settings, with the "Settings for" row)
+    Launcher = 6,
+    Games = 7,
+    Advanced = 8,
+    Count = 9,
 };
 
 struct GameEntry {
@@ -95,7 +96,8 @@ struct GameEntry {
 
 struct Option {
     // Text: a button (choices[0]) that opens a one-line text field on `value`.
-    enum class Kind { Stepper, Toggle, Action, Text };
+    // Slider: a level, its choices along a bar (Left / Right step it, the mouse drags it; Action::Changed when let go).
+    enum class Kind { Stepper, Toggle, Action, Text, Slider };
 
     std::string label;
     std::vector<std::string> choices;
@@ -107,6 +109,7 @@ struct Option {
     std::string key;   // optional identifier for main.cpp
     std::string value; // (Text) what is typed, handed back with Action::Changed
     std::string help;  // (Text) shown under the field, a line break between its lines
+    std::string section;  // a heading above this row
 };
 
 struct View {
@@ -333,6 +336,9 @@ private:
     bool drag_on_ = false, drag_moved_ = false;
     float drag_y0_ = 0, drag_scroll0_ = 0;
     int drag_stop_ = -1;
+    int slide_ = -1;  // the slider the mouse holds: its option (-1: none)
+    int slide_from_ = 0;  // where it was when the mouse took it
+    void slide_to(View& view, const std::vector<Stop>& stops, float x);
     int listening_ds_ = -1;
     int listening_extra_ = -1;  // 1 = lid_key, 2 = zelda_key
     bool listening_key_ = false;

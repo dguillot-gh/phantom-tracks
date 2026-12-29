@@ -60,6 +60,7 @@ public:
         int scene = -1;        // (st_scenes.hpp)
         bool white = false;    // the game's own fade has its screens white
         bool bar = false;      // the train's Menu bar is open, or on its way: the train stands still under it
+        bool map = false;      // a map is open on the touch screen (the route's opens by itself out of a gate)
     };
     explicit GateTravel(Peek peek) : peek_(std::move(peek)) {}
     void set_now(const Now& n) { now_ = n; }

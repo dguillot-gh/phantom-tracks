@@ -19,8 +19,9 @@
 // train's and the other screen's are left as the game frames them. USA only for now (its hooks are in bkie/hooks.txt).
 //
 // Where it may turn (limits_for): as in Phantom Hourglass, all the way round in the open (the f_* scenes' own map, room
-// 0), and 45 degrees either way and not below the game's height in the temples, the boss rooms, the castle's halls, the
-// houses and the train's cars, built for the DS's angle only: from behind, their walls would hide Link.
+// 0, or none named: 255, as one arrives by train), and 45 degrees either way and not below the game's height in the
+// temples, the boss rooms, the castle's halls, the houses and the train's cars, built for the DS's angle only: from
+// behind, their walls would hide Link.
 #pragma once
 
 #include <cstdint>
@@ -39,11 +40,14 @@ constexpr uint32_t kPlayMode = 0x14C;  // a scene's or a conversation's (a villa
 
 constexpr ntr::freecam::Limits kOutdoors{};
 constexpr ntr::freecam::Limits kIndoors{45 * 0.0174533f, 0.0f};
+constexpr int kDefaultRoom = 255;  // (st_warp.hpp: the scene's own first room; what arriving by train names)
 // For a scene by its internal name (st_scenes.hpp; nullptr: none) and its room.
 inline ntr::freecam::Limits limits_for(const char* scene, int room) {
     if (!scene || std::strncmp(scene, "f_", 2) != 0) return kIndoors;
     for (const char* car : {"f_passenger", "f_pirate", "f_trnnpc"})  // (the train's cars)
         if (!std::strcmp(scene, car)) return kIndoors;
+    // (the open map in all of them but this one, which has no room 0 and starts in a hall)
+    if (room == kDefaultRoom) return std::strcmp(scene, "f_kakushi4") ? kOutdoors : kIndoors;
     if (!std::strcmp(scene, "f_flame")) return room == 2 || room == 3 ? kOutdoors : kIndoors;  // (it has no room 0)
     return room == 0 ? kOutdoors : kIndoors;
 }
