@@ -419,3 +419,10 @@ if(TARGET SDL3::Headers)
   target_link_libraries(test_hitch_guard PRIVATE SDL3::Headers)
   add_test(NAME hitch_guard COMMAND test_hitch_guard)
 endif()
+
+add_executable(test_netplay ${NTR_ENGINE_DIR}/tests/test_netplay.cpp
+                            ${NTR_ENGINE_DIR}/../tools/netplay-relay/relay_server.cpp)
+target_include_directories(test_netplay PRIVATE ${NTR_ENGINE_DIR}/../tools/netplay-relay)
+target_link_libraries(test_netplay PRIVATE ntr_netplay)
+add_test(NAME netplay COMMAND test_netplay)
+

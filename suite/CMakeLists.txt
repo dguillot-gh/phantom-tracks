@@ -36,6 +36,7 @@ option(NTR_BUILD_LAUNCHER "Build the universal PC launcher (PhantomTracks)" ON)
 
 add_subdirectory(${NTR_ENGINE_DIR}/common common)
 add_subdirectory(${NTR_ENGINE_DIR}/third_party/texfilter texfilter)  # (the 3D texture filters: PC and Android)
+add_subdirectory(${NTR_ENGINE_DIR}/remaster/netplay netplay)
 add_subdirectory(${NTR_ENGINE_DIR}/recompiler recompiler)
 if(ANDROID)
   set(FFCC_BUILD_GAME ON CACHE BOOL "" FORCE)
@@ -113,7 +114,7 @@ if(ANDROID)
   )
   target_include_directories(ph_main PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/ph_gen ${PH_DIR}/frontend/src ${NTR_ENGINE_SRC} ${NTR_ENGINE_DIR}/remaster/src ${NTR_ENGINE_DIR}/../backends/melonds/src ${NTR_ENGINE_DIR}/third_party/stb)
   target_compile_options(ph_main PRIVATE -O2)
-  target_link_libraries(ph_main PRIVATE ntr_runtime ntr_common SDL3::SDL3-static android log EGL
+  target_link_libraries(ph_main PRIVATE ntr_runtime ntr_common ntr_netplay SDL3::SDL3-static android log EGL
                         "$<LINK_GROUP:RESCAN,ntr_runtime,melonds_core>")
   include(${NTR_ENGINE_DIR}/cmake/DevSave.cmake)
   ntr_dev_save(ph_main ph)  # (developer builds: PH_DEV_SAVE in the environment; never in a release package)
@@ -159,7 +160,7 @@ if(ANDROID)
   )
   target_include_directories(st_main PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/st_gen ${ST_DIR}/frontend/src ${NTR_ENGINE_SRC} ${NTR_ENGINE_DIR}/remaster/src ${NTR_ENGINE_DIR}/../backends/melonds/src ${NTR_ENGINE_DIR}/third_party/stb)
   target_compile_options(st_main PRIVATE -O2)
-  target_link_libraries(st_main PRIVATE ntr_runtime ntr_common SDL3::SDL3-static android log EGL
+  target_link_libraries(st_main PRIVATE ntr_runtime ntr_common ntr_netplay SDL3::SDL3-static android log EGL
                         "$<LINK_GROUP:RESCAN,ntr_runtime,melonds_core>")
   ntr_dev_save(st_main st)  # (developer builds: ST_DEV_SAVE in the environment)
 endif()
