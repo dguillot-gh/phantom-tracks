@@ -47,6 +47,7 @@ std::atomic<int> minimap_hints{-1};
 std::atomic<int> vehicle_hints{-1};
 std::atomic<int> one_camera{-1};
 std::atomic<int> single_one_camera{-1};
+std::atomic<int> dual_boss{-1};
 std::atomic<int> pad_play{-1};
 std::atomic<int> train_opts{-1};
 std::atomic<int> vehicle_mode{0};

@@ -423,6 +423,7 @@ struct Settings {
     Layout layout = Layout::Bottom;
     bool fullscreen = false;
     bool stretch = false;  // fill the whole window instead of keeping the DS's shape
+    bool dual_boss = false;  // two displays: boss fights / two-screen scenes joined on main display
     bool smooth = false;  // linear filtering instead of sharp pixels
     bool fps = false;
     bool gpu = true;       // the GPU (OpenGL) renderer, else the software one
@@ -1049,6 +1050,7 @@ struct Shared {
     std::atomic<bool> picture_map{false};  // a picture on a wall is up (or the map opened from it): the map key is its own
     std::atomic<float> touch_bend{0.0f};  // how much the screen filter bends the frame shown (GlPresenter::screen_bend)
     std::atomic<bool> single_now{false};  // the frame was laid out as Single (the layout, or a boss fight's one camera)
+    std::atomic<bool> dual_boss_active{false};  // two displays: main display shows joined halves, second display shows touch
     std::atomic<bool> story_view{false};  // the game thread laid out the story view (layout.hpp): touches map to it
     std::atomic<int> auto_mode{int(ntr::AutoView::BigSmall)}, auto_main{1};
     std::atomic<bool> auto_swapped{false};
@@ -3663,7 +3665,7 @@ private:
         // Single layout's one-camera scene then fills the window. With the union (ntr/seam_union.h: what only the top
         // screen's list has, a boss high up, added): halves that are not one camera (the fit says so a few times in a
         // row: a boss's opening cutscene) are the Screen setting's view until play begins again or the course changes.
-        bool boss_cam = false, want_boss_cam = false;
+        bool boss_cam = false, want_boss_cam = false, dual_boss_now = false;
         {
             const char* course = ph::warp::course_name(ph::warp::current_course());
             // (in play: the touch-screen UI, data_027e077c, DTCM 0x027E077C, both releases, is the field's, 1, and no
@@ -3701,12 +3703,16 @@ private:
             s_.range_cam = range_cam_;
             if (range_cam_) boss_cam = true;
             const bool dive = fishing && ph::minigames::wide_view(ph::warp::current_course(), ph::warp::current_map()) == ph::minigames::WideView::Touch;
+            const bool dual_boss_scene = play && (ntr::single_one_camera_ph(course, in_shop) ||
+                                                  ph::minigames::wide_view(ph::warp::current_course(), ph::warp::current_map()) == ph::minigames::WideView::Both);
+            dual_boss_now = ntr::dual_boss_on(view.dual_boss, dual_boss_scene, dual_3d_, view.gpu && frame.gl_texture != 0, two_displays);
             // (Single: as wide as the window for every scene, SceneWidth; the scene is the last frame's)
             const bool single_width = in_single && view.gpu && frame.gl_texture && !two_displays;
-            if (!single_width) scene_width_.reset();
+            if (!single_width && !dual_boss_now) scene_width_.reset();
             const int want_cam_extra =
                 boss_cam && !single_width ? ntr::one_camera_wide_extra(w, h)
                 : boss_cam                ? scene_width_.frame(ntr::SingleScene::OneCamera, w, h, view.wide)
+                : dual_boss_now           ? scene_width_.frame(ntr::SingleScene::Stitched, w, h, view.wide)
                 : dive                    ? (view.wide ? ntr::touch_wide_extra(w, h) : 0)
                 : fishing                 ? ntr::fishing_wide_extra(w, h, view.wide)
                 : single_width            ? scene_width_.frame(single_scene_, w, h, view.wide)
@@ -3735,11 +3741,22 @@ private:
             }
             one_cam_why_ = boss ? why : 0;
         }
+        const bool split_displays = two_displays && !dual_boss_now;
+        s_.dual_boss_active.store(dual_boss_now);
         if (two_displays) {
+            const int sl_want = ntr::dual_second_layer(ntr::second::layer(), dual_boss_now);
             const ntr::DualViews d = ntr::compute_views_dual(float(w), float(h), float(second_w), float(second_h),
-                                                           ntr::second::layer(), view.stretch, extra,
+                                                           sl_want, view.stretch, extra,
                                                            dual_3d_ ? 2 : frame.wide_layer);
-            v = d.views;
+            if (split_displays) {
+                v = d.views;
+            } else {
+                single_scene_ = ntr::SingleScene::Stitched;
+                s_.single_scene.store(int(single_scene_));
+                single_ = ntr::compute_single_views(float(w), float(h), single_scene_, extra, 2, false, false, false,
+                                                    view.stretch);
+                v = single_.views;
+            }
             const int sl = d.second_layer;
             gl_->begin(second_w, second_h);
             gl_->screen(frame, sl, d.second, view.smooth, extra > 0, layer_held(sl));
@@ -4000,7 +4017,7 @@ private:
                     : v.bottom_shown && ph::warp::current_course() == ph::minigames::kCourseSalvage
                         ? ntr::gauge_inset(std::max(ntr::pad::left_clear.load(), ntr::pad::top_clear.load()), v.bottom, extra)
                         : 0;
-        const bool single = (view.layout == Layout::Single || boss_cam || fishing_wide_) && !two_displays;
+        const bool single = dual_boss_now || ((view.layout == Layout::Single || boss_cam || fishing_wide_) && !two_displays);
         s_.single_now = single;
         {  // (the phone's buttons step aside over the file list, DsPad)
             const ntr::Rect list = single && single_.scene == ntr::SingleScene::FileSelect ? single_.views.bottom : ntr::Rect{};
@@ -4054,7 +4071,7 @@ private:
             if ((single || layer_want_.count() > 0) && frame.gl_texture) layer_req_.send(*rt_, layer_want_);
             else layer_req_.stop(*rt_);
         }
-        halves_joined_ = dual_3d_ && !two_displays && !seam && !far_view && v.top_shown && v.bottom_shown &&
+        halves_joined_ = dual_3d_ && !split_displays && !seam && !far_view && v.top_shown && v.bottom_shown &&
                          (!single || single_.scene == ntr::SingleScene::Stitched) &&
                          ntr::halves_wait_ph(ph::warp::course_name(ph::warp::current_course()));
         gl_->begin(w, h);
@@ -8091,6 +8108,7 @@ int main(int argc, char** argv) {
         }
         if (const int want = ntr::pad::smooth.exchange(-1); want >= 0) settings.smooth = want != 0, changed = true;
         if (const int want = ntr::pad::stretch.exchange(-1); want >= 0) settings.stretch = want != 0, changed = true;
+        if (const int want = ntr::pad::dual_boss.exchange(-1); want >= 0) settings.dual_boss = want != 0, changed = true;
         if (const int want = ntr::pad::screen_filter.exchange(-1);
             want >= 0 && want < ntr::kScreenFilterCount && want != settings.screen_filter)
             settings.screen_filter = want, changed = true;
@@ -8472,18 +8490,24 @@ int main(int argc, char** argv) {
             down = true, mx = finger_x, my = finger_y;
         const bool story = shared.story_view.load() && !ntr::second::active();
         // (Single: the layout, or a boss fight's one camera in another layout, as the game thread laid the frame out)
-        const bool single_now = shared.single_now.load() && !ntr::second::active();
+        const bool dual_active = ntr::second::active();
+        const bool dual_boss_now = dual_active && shared.dual_boss_active.load();
+        const bool single_now = shared.single_now.load() && (!dual_active || dual_boss_now);
         const int wide_extra = (settings.wide || single_now) && !story ? shared.wide_extra.load() : 0, wide_layer = shared.wide_layer.load();
         const float bend = shared.touch_bend.load();  // (a touch is on what the bent picture shows: screen_bend.hpp)
         ntr::Views views;
         ntr::Rect touch_rect;  // the touch screen where the stylus is on it
         bool on_touch = false;
-        if (ntr::second::active()) {  // (two displays: as the game thread laid them out)
+        if (dual_active) {  // (two displays: as the game thread laid them out)
             int sw = 0, sh = 0;
             ntr::second::size(sw, sh);
+            const int sl_want = ntr::dual_second_layer(ntr::second::layer(), dual_boss_now);
             const ntr::DualViews d = ntr::compute_views_dual(float(win_pw), float(win_ph), float(sw), float(sh),
-                                                           ntr::second::layer(), settings.stretch, wide_extra, wide_layer);
-            views = d.views;
+                                                           sl_want, settings.stretch, wide_extra, wide_layer);
+            views = dual_boss_now
+                        ? ntr::compute_single_views(float(win_pw), float(win_ph), ntr::SingleScene::Stitched,
+                                                    wide_extra, wide_layer, false, false, false, settings.stretch).views
+                        : d.views;
             float sx = 0, sy = 0;  // a finger on the second display, when it shows the touch screen (the AYN Thor)
             if (d.second_layer == 1 && !menu_open && ntr::second::finger(sx, sy) && d.second.w > 0 && d.second.contains(sx, sy))
                 on_touch = true, touch_rect = d.second, mx = sx, my = sy;
