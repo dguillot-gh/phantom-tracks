@@ -1,5 +1,6 @@
 // The in-game menu's rows (menu_model.hpp).
 #include "menu_model.hpp"
+#include "hidden_levels.hpp"
 #include "screen_filter.hpp"
 #include "tr.hpp"
 
@@ -170,6 +171,28 @@ void game_rows(const MenuState& s, std::vector<MenuRow>& out) {
         r.confirm_verb = tr("Load", "Cargar");
         out.push_back(std::move(r));
     }
+    {
+        if (s.hidden_level_active) {
+            MenuRow r = action(kRowHiddenLevels, "game.hidden_levels",
+                               tr("Leave the hidden level", "Salir del nivel oculto"),
+                               tr("Leave", "Salir"),
+                               tr("Returns to your game right where you left it. Nothing done in here is saved.",
+                                  "Vuelve a tu partida justo donde la dejaste. Nada de lo hecho aquí se guarda."));
+            out.push_back(std::move(r));
+        } else {
+            MenuRow r;
+            r.id = kRowHiddenLevels;
+            r.key = "game.hidden_levels";
+            r.label = tr("Hidden levels", "Niveles ocultos");
+            r.kind = RowKind::Page;
+            r.verb = tr("Open", "Abrir");
+            r.help = tr("Unused levels still inside the ROM. Your game is paused and kept safe while you visit.",
+                        "Niveles sin usar que siguen en la ROM. Tu partida queda en pausa y a salvo mientras los visitas.");
+            r.applies = Applies::Action;
+            r.kept = Kept::Nothing;
+            out.push_back(std::move(r));
+        }
+    }
     out.push_back(action(kRowReport, "game.report", tr("Report a bug", "Reportar un error"),
                          tr("Report", "Reportar"),
                          tr("Saves the moment, writes a report with the log and opens the issue page, so you can say "
@@ -327,6 +350,31 @@ void game_rows(const MenuState& s, std::vector<MenuRow>& out) {
             r.reason = tr("USA release only: the DS's stylus on this Europe ROM.",
                           "Solo edición EE. UU.: el lápiz de la DS en esta ROM europea.");
         }
+        out.push_back(std::move(r));
+    }
+}
+
+void hidden_levels_page_rows(const MenuState& s, std::vector<MenuRow>& out) {
+    const bool ph = s.game == MenuGame::PhantomHourglass;
+    hidden_levels::AvailabilityContext ctx;
+    ctx.is_ph = ph;
+    ctx.in_scene = s.hidden_in_scene;
+    ctx.on_train = s.hidden_on_train;
+    ctx.dev_sandbox = s.dev.sandbox;
+    ctx.avail_mask = s.hidden_avail_mask;
+    const std::vector<hidden_levels::LevelId> ids = hidden_levels::levels_for_game(ph);
+    bool first = true;
+    for (hidden_levels::LevelId id : ids) {
+        const hidden_levels::LevelSpec& sp = hidden_levels::level_spec(id);
+        MenuRow r = action(kRowHidden0 + int(id), sp.key, tr(sp.label_en, sp.label_es),
+                           hidden_levels::confirm_verb(), tr(sp.help_en, sp.help_es));
+        if (first) {
+            r.section = tr("HIDDEN LEVELS", "NIVELES OCULTOS");
+            first = false;
+        }
+        r.confirm = hidden_levels::confirm_question();
+        r.confirm_verb = hidden_levels::confirm_verb();
+        r.reason = hidden_levels::unavailable_reason(id, ctx);
         out.push_back(std::move(r));
     }
 }
@@ -1238,7 +1286,10 @@ const char* kept_text(Kept k) {
 std::vector<MenuRow> build_rows(const MenuState& s, MenuTab tab, MenuPage page, int capture) {
     std::vector<MenuRow> out;
     switch (tab) {
-        case MenuTab::Game: game_rows(s, out); break;
+        case MenuTab::Game:
+            if (page == MenuPage::HiddenLevels) hidden_levels_page_rows(s, out);
+            else game_rows(s, out);
+            break;
         case MenuTab::Display: display_rows(s, out); break;
         case MenuTab::Graphics: graphics_rows(s, out); break;
         case MenuTab::Audio: audio_rows(s, out); break;
@@ -1256,6 +1307,10 @@ std::vector<MenuRow> build_rows(const MenuState& s, MenuTab tab, MenuPage page, 
 }
 
 MenuResult choose_row(int id, int c, MenuState& s) {
+    if (id >= kRowHidden0 && id <= kRowHiddenLast) {
+        s.hidden_level_pick = id - kRowHidden0;
+        return MenuResult::HiddenLevelEnter;
+    }
     if (id >= kRowDev0 && id <= kRowDevLast) {  // (the shared developer rows: what they ask, in s.dev.action)
         switch (ntr::dev::choose(id - kRowDev0, c, s.dev)) {
             case ntr::dev::Action::None: return MenuResult::None;
@@ -1266,6 +1321,7 @@ MenuResult choose_row(int id, int c, MenuState& s) {
     }
     switch (id) {
         case kRowResume: return MenuResult::Close;
+        case kRowHiddenLevels: return s.hidden_level_active ? MenuResult::HiddenLevelLeave : MenuResult::None;
         case kRowContinue: return s.resume_time.empty() ? MenuResult::None : MenuResult::Continue;
         case kRowReport: return MenuResult::ReportBug;
         case kRowQuit: return MenuResult::Quit;

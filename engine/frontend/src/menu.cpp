@@ -489,7 +489,9 @@ MenuResult Menu::activate(const MenuRow& r, MenuState& s) {
             }
             return result(choose_row(r.id, 0, s));
         case RowKind::Page:
-            page = r.id == kRowKeyPage ? MenuPage::KeyboardKeys : MenuPage::PadButtons;
+            page = r.id == kRowKeyPage ? MenuPage::KeyboardKeys
+                 : r.id == kRowHiddenLevels ? MenuPage::HiddenLevels
+                 : MenuPage::PadButtons;
             first_focus(rows(s));
             return MenuResult::None;
         case RowKind::Capture: capture = capture_of(r.id); return MenuResult::None;
@@ -673,8 +675,11 @@ MenuResult Menu::key(SDL_Scancode key, MenuState& s) {
         const MenuResult r = back();
         if (was != MenuPage::Main) {  // (back on the Controls tab: the row that opened the page)
             const std::vector<MenuRow> rr = rows(s);
+            const int back_id = was == MenuPage::KeyboardKeys ? kRowKeyPage
+                              : was == MenuPage::HiddenLevels ? kRowHiddenLevels
+                              : kRowPadPage;
             for (size_t i = 0; i < rr.size(); i++)
-                if (rr[i].id == (was == MenuPage::KeyboardKeys ? kRowKeyPage : kRowPadPage)) focus = int(i);
+                if (rr[i].id == back_id) focus = int(i);
         }
         return r;
     }

@@ -120,7 +120,8 @@ final class GameMenu {
         if (!page.equals(MenuRows.MAIN)) {
             final String from = page;
             page = MenuRows.MAIN;
-            rebuild(from.equals(MenuRows.PAD) ? "controls.pad_page" : "controls.touch_page");
+            rebuild(from.equals(MenuRows.PAD) ? "controls.pad_page"
+                    : from.equals(MenuRows.HIDDEN) ? "game.hidden_levels" : "controls.touch_page");
             return;
         }
         close();
@@ -1052,11 +1053,23 @@ final class GameMenu {
     private int fluteSong;
 
     private void gameTab(LinearLayout list) {
+        if (page.equals(MenuRows.HIDDEN)) {
+            hiddenLevelsPage(list);
+            return;
+        }
         actionRow(list, "game.resume", null, null, false, this::close);
         actionRow(list, "game.lid", null, null, false, () -> {
             close();
             NativeInput.nativePulseLid();
         });
+        if (NativeInput.nativeHiddenActive()) {
+            actionRow(list, "game.hidden_levels", "Leave the hidden level", "Leave", false, () -> {
+                NativeInput.nativeLeaveHiddenLevel();
+                close();
+            });
+        } else {
+            pageRow(list, "game.hidden_levels", null, MenuRows.HIDDEN);
+        }
         actionRow(list, "game.report", null, null, false, () -> BugReport.share(activity, cfg));
         actionRow(list, "game.quit", null, null, true, () -> {
             close();
@@ -1172,6 +1185,42 @@ final class GameMenu {
                     });
             if (eur) zelda.disable("USA release only: the DS's stylus on this Europe ROM.");
         }
+    }
+
+    private void hiddenLevelsPage(LinearLayout list) {
+        final int mask = NativeInput.nativeHiddenAvailMask();
+        final boolean inScene = NativeInput.nativeHiddenInScene();
+        final boolean onTrain = NativeInput.nativeHiddenOnTrain();
+        final boolean devSandbox = NativeInput.nativeSandbox() && !NativeInput.nativeHiddenActive();
+        final String question = "Your game is paused and kept safe. Nothing you do in there is saved.";
+
+        if (ph) {
+            addHiddenLevelRow(list, "hidden.test_dungeon", 4, (mask & (1 << 4)) != 0, inScene, devSandbox, null, question);
+        }
+        if (st) {
+            addHiddenLevelRow(list, "hidden.e3_dungeon", 0, (mask & (1 << 0)) != 0, inScene, devSandbox,
+                    onTrain ? "Get off the train first." : null, question);
+            addHiddenLevelRow(list, "hidden.e3_boss", 1, (mask & (1 << 1)) != 0, inScene, devSandbox,
+                    onTrain ? "Get off the train first." : null, question);
+            addHiddenLevelRow(list, "hidden.e3_train", 2, (mask & (1 << 2)) != 0, inScene, devSandbox,
+                    !onTrain ? "Board the train first." : null, question);
+            addHiddenLevelRow(list, "hidden.e3_tunnel", 3, (mask & (1 << 3)) != 0, inScene, devSandbox,
+                    !onTrain ? "Board the train first." : null, question);
+        }
+    }
+
+    private void addHiddenLevelRow(LinearLayout list, String key, int levelId, boolean sceneAvail,
+                                   boolean inScene, boolean devSandbox, String modeReason, String question) {
+        final Item it = actionRow(list, key, null, "Enter", false, () ->
+                confirm(MenuRows.get(key).label, question, "Enter", () -> {
+                    NativeInput.nativeEnterHiddenLevel(levelId);
+                    page = MenuRows.MAIN;
+                    close();
+                }));
+        if (!sceneAvail) it.disable("Not available on this release.");
+        else if (devSandbox) it.disable("Leave the dev sandbox first.");
+        else if (!inScene) it.disable("Load a save first.");
+        else if (modeReason != null) it.disable(modeReason);
     }
 
     // ---- DISPLAY ----------------------------------------------------------------------------------------------------

@@ -301,4 +301,10 @@ public final class NativeInput {
     public static native void nativeWarpCancel();
     public static native void nativeWarpGo(int course, int exitIdx);
     public static native boolean nativeWarpNowSupported();
+    public static native boolean nativeHiddenActive();
+    public static native boolean nativeHiddenInScene();
+    public static native boolean nativeHiddenOnTrain();
+    public static native int nativeHiddenAvailMask();
+    public static native void nativeEnterHiddenLevel(int id);
+    public static native void nativeLeaveHiddenLevel();
 }

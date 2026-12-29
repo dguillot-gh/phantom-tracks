@@ -144,4 +144,10 @@ std::atomic<int> warp_arm_exit_req{-1};
 std::atomic<bool> warp_cancel_req{false};
 std::atomic<bool> warp_now_req{false};
 std::atomic<bool> warp_now_supported{false};
+std::atomic<bool> hidden_active{false};
+std::atomic<bool> hidden_in_scene{false};
+std::atomic<bool> hidden_on_train{false};
+std::atomic<int> hidden_avail_mask{0};
+std::atomic<int> hidden_enter_req{-1};
+std::atomic<bool> hidden_leave_req{false};
 }  // namespace ntr::pad

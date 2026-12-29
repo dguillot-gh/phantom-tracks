@@ -94,7 +94,9 @@ public class MenuRowsTest {
             assertNotNull("PC row " + pc.key + " (" + pc.label + ") is not on the phone, and PC_ONLY says nothing", phone);
             assertFalse(pc.key + ": a PC row is not phone-only", phone.phoneOnly);
             assertEquals(pc.key + ": tab", tabIndex(pc.tab), phone.tab);
-            assertEquals(pc.key + ": page", pc.page.equals("pad") ? MenuRows.PAD : MenuRows.MAIN, phone.page);
+            final String wantPage = pc.page.equals("pad") ? MenuRows.PAD
+                    : pc.page.equals("hidden") ? MenuRows.HIDDEN : MenuRows.MAIN;
+            assertEquals(pc.key + ": page", wantPage, phone.page);
             // (the developer rows' labels follow the moment: "Dev states (2 in dev_states/)")
             if (!pc.key.startsWith("dev.")) assertEquals(pc.key + ": label", pc.label, phone.label);
             final boolean ph = pc.game.equals("ph");
@@ -143,7 +145,7 @@ public class MenuRowsTest {
     @Test
     public void sectionsStartTheirTabs() {
         for (int t = 0; t < MenuRows.TABS.length; t++)
-            for (String page : new String[] {MenuRows.MAIN, MenuRows.PAD, MenuRows.TOUCH})
+            for (String page : new String[] {MenuRows.MAIN, MenuRows.PAD, MenuRows.TOUCH, MenuRows.HIDDEN})
                 for (boolean ph : new boolean[] {true, false}) {
                     final List<MenuRows.Row> rows = MenuRows.rows(t, page, ph, !ph);
                     if (!rows.isEmpty()) assertFalse(MenuRows.TABS[t] + "/" + page + ": a section first",

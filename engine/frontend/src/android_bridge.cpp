@@ -635,4 +635,29 @@ extern "C" JNIEXPORT jboolean JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeWarpNowSupp
     return ntr::pad::warp_now_supported.load() ? JNI_TRUE : JNI_FALSE;
 }
 
+// Hidden levels (hidden_levels.hpp).
+extern "C" JNIEXPORT jboolean JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeHiddenActive)(JNIEnv*, jclass) {
+    return ntr::pad::hidden_active.load() ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeHiddenInScene)(JNIEnv*, jclass) {
+    return ntr::pad::hidden_in_scene.load() ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeHiddenOnTrain)(JNIEnv*, jclass) {
+    return ntr::pad::hidden_on_train.load() ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jint JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeHiddenAvailMask)(JNIEnv*, jclass) {
+    return jint(ntr::pad::hidden_avail_mask.load());
+}
+
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeEnterHiddenLevel)(JNIEnv*, jclass, jint id) {
+    ntr::pad::hidden_enter_req.store(int(id));
+}
+
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeLeaveHiddenLevel)(JNIEnv*, jclass) {
+    ntr::pad::hidden_leave_req.store(true);
+}
+
 #endif

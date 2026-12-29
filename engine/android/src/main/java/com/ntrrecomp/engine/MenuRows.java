@@ -37,7 +37,7 @@ final class MenuRows {
     };
 
     // A tab's pages: the Controls tab's lists open from rows on it.
-    static final String MAIN = "main", PAD = "pad", TOUCH = "touch";
+    static final String MAIN = "main", PAD = "pad", TOUCH = "touch", HIDDEN = "hidden";
 
     // Which games have a row.
     static final int BOTH_GAMES = 0, PH = 1, ST = 2;
@@ -92,6 +92,8 @@ final class MenuRows {
         add("game.lid", GAME, "", "Close the DS", ACTION,
                 "Back to the game with the DS shut for a moment and opened again, which some puzzles need. The Lid "
                         + "button on the touch screen does the same.");
+        add("game.hidden_levels", GAME, "", "Hidden levels", PAGE,
+                "Unused levels still inside the ROM. Your game is paused and kept safe while you visit.");
         add("game.report", GAME, "", "Report a bug", ACTION,
                 "Writes a report with the log and shares it, so you can say what went wrong.");
         add("game.quit", GAME, "", "Quit the game", ACTION,
@@ -144,6 +146,18 @@ final class MenuRows {
                 "The Zelda key (or a controller's LT) with the stick: Drawn path draws her path, Free move hands "
                         + "her the stick with a tap. In Drawn path a tap turns the view; held, it calls her. Direct swaps to her with "
                         + "a tap, with every order on buttons, keys or the mouse.", false, ST, "");
+
+        // The Hidden levels page (Game tab).
+        add("hidden.test_dungeon", GAME, HIDDEN, "HIDDEN LEVELS", "Test dungeon", ACTION,
+                "An unused four-room test dungeon. Go through any door to enter.", false, PH, "");
+        add("hidden.e3_dungeon", GAME, HIDDEN, "HIDDEN LEVELS", "E3 demo: dungeon", ACTION,
+                "The E3 demo's three-room dungeon with Phantoms.", false, ST, "");
+        add("hidden.e3_boss", GAME, HIDDEN, "", "E3 demo: boss", ACTION,
+                "The E3 demo's boss fight over both screens.", false, ST, "");
+        add("hidden.e3_train", GAME, HIDDEN, "", "E3 demo: train ride", ACTION,
+                "The E3 demo's train ride with driving instructions.", false, ST, "");
+        add("hidden.e3_tunnel", GAME, HIDDEN, "", "E3 demo: tunnel", ACTION,
+                "The E3 demo's train ride through the tunnel with the big eye.", false, ST, "");
 
         // ---- DISPLAY
         add("display.screen", DISPLAY, "SCREENS", "Screen", CHOICE,

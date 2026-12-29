@@ -177,4 +177,12 @@ extern std::atomic<bool> warp_cancel_req;
 extern std::atomic<bool> warp_now_req;        // set with warp_arm_*_req: go there at once (the phone's "Go now")
 extern std::atomic<bool> warp_now_supported;  // the game can (ntr::dev::Adapter::can_warp_now; set by the game)
 
+// Hidden levels (hidden_levels.hpp): state published by the game thread, requests sent from Android's GameMenu.
+extern std::atomic<bool> hidden_active;       // inside or armed for a hidden level
+extern std::atomic<bool> hidden_in_scene;     // Link is in a gameplay scene (not title / file select)
+extern std::atomic<bool> hidden_on_train;     // Spirit Tracks: currently on the train
+extern std::atomic<int> hidden_avail_mask;    // bitmask of hidden_levels::LevelId available on this ROM
+extern std::atomic<int> hidden_enter_req;     // -1: none, else int(hidden_levels::LevelId)
+extern std::atomic<bool> hidden_leave_req;    // true: leave the hidden level back to saved state
+
 }  // namespace ntr::pad
