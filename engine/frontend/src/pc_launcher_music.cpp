@@ -1,4 +1,8 @@
 #include "pc_launcher_music.hpp"
+#include "music/music_pack.h"
+#include "music/song_maker.h"
+#include "music/wav_adpcm.h"
+#include "sound_test_logic.hpp"
 #include "title_music.hpp"
 #include <algorithm>
 #include <chrono>
@@ -34,6 +38,89 @@ bool read_samples(const fs::path& path, const gateway::WavInfo& info, std::vecto
     }
     loop = std::min<size_t>(size_t(double(info.loop_start) * gateway::kMusicRate / info.rate), n ? n - 1 : 0);
     return n > 0;
+}
+bool read_rom_bytes(const fs::path& rom, std::vector<uint8_t>& out) {
+    std::FILE* f = std::fopen(rom.string().c_str(), "rb");
+    if (!f) return false;
+    std::fseek(f, 0, SEEK_END);
+    const long sz = std::ftell(f);
+    if (sz <= 0 || sz > (256L << 20)) { std::fclose(f); return false; }
+    std::fseek(f, 0, SEEK_SET);
+    out.resize(size_t(sz));
+    const size_t got = std::fread(out.data(), 1, out.size(), f);
+    std::fclose(f);
+    return got == out.size();
+}
+// Checks whether all Enhanced ADPCM WAV files for `track` exist with the current song_maker version.
+bool enhanced_files_ready(const fs::path& rom, const fs::path& made_dir, int track,
+                          const std::vector<uint8_t>* preloaded_rom = nullptr) {
+    if (rom.empty() || made_dir.empty() || track < 0) return false;
+    const std::string code = sound_test::enhanced_game_code(rom);
+    if (code.empty()) return false;
+    std::vector<uint8_t> buf;
+    const std::vector<uint8_t>* rom_bytes = preloaded_rom;
+    if (!rom_bytes) {
+        if (!read_rom_bytes(rom, buf)) return false;
+        rom_bytes = &buf;
+    }
+    const fs::path folder = made_dir / code;
+    const auto names = pt::remaster::audio::songFiles(*rom_bytes, uint32_t(track));
+    if (names.empty()) return false;
+    std::error_code ec;
+    for (const auto& name : names) {
+        const fs::path p = folder / name;
+        if (!fs::exists(p, ec)) return false;
+        if (pt::remaster::audio::adpcmVersion(p) != pt::remaster::audio::kSongMakerVersion) return false;
+    }
+    return true;
+}
+// Decodes and mixes all Enhanced ADPCM WAV files for `track`, resampling to 32 kHz stereo.
+bool decode_enhanced_song(const fs::path& folder, const std::vector<std::string>& names,
+                          std::vector<int16_t>& out, size_t& loop,
+                          const std::atomic<bool>* cancel) {
+    if (names.empty()) return false;
+    uint32_t rate = 0;
+    int64_t max_frames = 0;
+    int64_t loop_start = 0;
+    std::vector<int32_t> mixed;
+    std::vector<int16_t> chunk(4096 * 2);
+    for (size_t idx = 0; idx < names.size(); idx++) {
+        if (cancel && cancel->load()) return false;
+        pt::remaster::audio::WavReader reader;
+        std::string err;
+        if (!reader.open(folder / names[idx], err) || reader.frames <= 0 || reader.rate == 0) return false;
+        if (idx == 0) {
+            rate = reader.rate;
+            max_frames = reader.frames;
+            loop_start = reader.loopStart >= 0 ? reader.loopStart : 0;
+            mixed.assign(size_t(max_frames) * 2, 0);
+        }
+        const int64_t count = std::min(reader.frames, max_frames);
+        for (int64_t pos = 0; pos < count; pos += 4096) {
+            if (cancel && cancel->load()) return false;
+            const size_t n = size_t(std::min<int64_t>(4096, count - pos));
+            reader.read(pos, chunk.data(), n);
+            for (size_t i = 0; i < n * 2; i++) mixed[size_t(pos) * 2 + i] += chunk[i];
+        }
+    }
+    if (rate == 0 || max_frames <= 0) return false;
+    const size_t frames = size_t(max_frames);
+    const size_t n = size_t(double(frames) * gateway::kMusicRate / double(rate));
+    if (n == 0) return false;
+    out.resize(n * 2);
+    for (size_t i = 0; i < n; i++) {
+        const double src = double(i) * double(rate) / double(gateway::kMusicRate);
+        const size_t a = std::min(size_t(src), frames - 1);
+        const size_t b = std::min(a + 1, frames - 1);
+        const double f2 = src - double(size_t(src));
+        for (int ch = 0; ch < 2; ch++) {
+            const double va = std::clamp(double(mixed[a * 2 + ch]), -32768.0, 32767.0);
+            const double vb = std::clamp(double(mixed[b * 2 + ch]), -32768.0, 32767.0);
+            out[i * 2 + ch] = int16_t(std::clamp(va * (1.0 - f2) + vb * f2, -32768.0, 32767.0));
+        }
+    }
+    loop = std::min<size_t>(size_t(double(loop_start) * gateway::kMusicRate / double(rate)), n - 1);
+    return true;
 }
 void level(std::vector<int16_t>& samples) {
     int peak = 1; for (int16_t v : samples) peak = std::max(peak, std::abs(int(v)));
@@ -77,15 +164,25 @@ void Music::set_volume(double gain) { std::lock_guard<std::mutex> g(lock_); volu
 void Music::stop() {
     SDL_AudioStream* s = nullptr;
     { std::lock_guard<std::mutex> g(lock_);
+      if (st_cancel_) st_cancel_->store(true);
+      st_cancel_.reset();
       gate_.invalidate(); s = stream_; stream_ = nullptr;
-      samples_.clear(); shot_.clear(); key_.clear(); at_ = loop_ = shot_at_ = 0; gain_ = target_ = 0; }
+      samples_.clear(); shot_.clear(); key_.clear(); at_ = loop_ = shot_at_ = 0; gain_ = target_ = 0;
+      loop_enabled_ = true;
+      st_active_ = st_playing_ = st_want_enhanced_ = st_actual_enhanced_ = false;
+      st_making_orig_ = st_making_enh_ = st_failed_ = st_enh_failed_ = false;
+      st_note_.clear(); st_orig_samples_.clear(); st_enh_samples_.clear(); }
     status_ = Status::None;
     if (s) SDL_DestroyAudioStream(s);  // outside the lock the callback takes
 }
 void Music::ensure(const Want& want) {
     uint64_t generation;
     { std::lock_guard<std::mutex> g(lock_);
-      if (want.key == key_) return;  // never restarts on redraw, skip or replay
+      if (!st_active_ && want.key == key_) return;  // never restarts on redraw, skip or replay
+      if (st_cancel_) st_cancel_->store(true);
+      st_cancel_.reset();
+      st_active_ = st_playing_ = st_making_orig_ = st_making_enh_ = false;
+      loop_enabled_ = true;
       key_ = want.key; target_ = 0;  // the old one fades out (0.25 s)
       gate_.invalidate(); generation = gate_.begin(); }
     if (!want.enabled || (want.file.empty() && (want.rom.empty() || want.track < 0))) { status_ = Status::None; return; }
@@ -121,6 +218,272 @@ void Music::load(Want want, uint64_t generation) {
       samples_ = std::move(samples); loop_ = loop; at_ = 0; gain_ = 0; target_ = 1; }
     status_ = Status::On;
 }
+
+bool Music::sound_test_enhanced_ready(const fs::path& rom, const fs::path& made_dir, int track) const {
+    return enhanced_files_ready(rom, made_dir, track);
+}
+
+void Music::sound_test_play(const fs::path& rom, const fs::path& home_cache,
+                            const fs::path& made_dir, int track, bool enhanced, bool loop) {
+    uint64_t generation;
+    std::shared_ptr<std::atomic<bool>> cancel;
+    {
+        std::lock_guard<std::mutex> g(lock_);
+        if (st_cancel_) st_cancel_->store(true);
+        cancel = std::make_shared<std::atomic<bool>>(false);
+        st_cancel_ = cancel;
+        gate_.invalidate();
+        generation = gate_.begin();
+        key_.clear();
+        samples_.clear();
+        at_ = loop_ = 0;
+        gain_ = 0;
+        target_ = 0;
+        loop_enabled_ = loop;
+        st_active_ = true;
+        st_playing_ = true;
+        st_want_enhanced_ = enhanced;
+        st_actual_enhanced_ = false;
+        st_making_orig_ = true;
+        st_making_enh_ = enhanced;
+        st_failed_ = false;
+        st_enh_failed_ = false;
+        st_note_ = enhanced ? "Loading song; making Enhanced in background..." : "Loading song...";
+        st_rom_ = rom;
+        st_home_cache_ = home_cache;
+        st_made_dir_ = made_dir;
+        st_track_ = track;
+        st_orig_samples_.clear();
+        st_enh_samples_.clear();
+        st_orig_loop_ = st_enh_loop_ = 0;
+    }
+    if (rom.empty() || track < 0) {
+        std::lock_guard<std::mutex> g(lock_);
+        st_playing_ = st_making_orig_ = st_making_enh_ = false;
+        st_failed_ = true;
+        st_note_ = "No ROM available.";
+        return;
+    }
+    open_stream();
+    std::thread([this, rom, home_cache, track, generation, cancel] {
+        st_load_original(rom, home_cache, track, generation, cancel);
+    }).detach();
+    if (enhanced) {
+        std::thread([this, rom, made_dir, track, generation, cancel] {
+            st_load_enhanced(rom, made_dir, track, generation, cancel);
+        }).detach();
+    }
+}
+
+void Music::sound_test_set_enhanced(bool enhanced) {
+    uint64_t generation = 0;
+    fs::path rom, made_dir;
+    int track = -1;
+    std::shared_ptr<std::atomic<bool>> cancel;
+    bool need_spawn = false;
+    {
+        std::lock_guard<std::mutex> g(lock_);
+        st_want_enhanced_ = enhanced;
+        if (!st_active_ || !st_playing_) return;
+        if (!enhanced) {
+            st_making_enh_ = false;
+            st_enh_failed_ = false;
+            if (!st_orig_samples_.empty()) {
+                const size_t new_at = sound_test::seek_frame_for_switch(
+                    at_, gateway::kMusicRate, st_orig_samples_.size() / 2, gateway::kMusicRate,
+                    st_orig_loop_, loop_enabled_);
+                samples_ = st_orig_samples_;
+                loop_ = st_orig_loop_;
+                at_ = new_at;
+                target_ = 1;
+                st_actual_enhanced_ = false;
+                st_note_.clear();
+            }
+            return;
+        }
+        // Switching to Enhanced: if already decoded in memory, swap immediately at the same place.
+        if (!st_enh_samples_.empty()) {
+            const size_t new_at = sound_test::seek_frame_for_switch(
+                at_, gateway::kMusicRate, st_enh_samples_.size() / 2, gateway::kMusicRate,
+                st_enh_loop_, loop_enabled_);
+            samples_ = st_enh_samples_;
+            loop_ = st_enh_loop_;
+            at_ = new_at;
+            target_ = 1;
+            st_actual_enhanced_ = true;
+            st_making_enh_ = false;
+            st_enh_failed_ = false;
+            st_note_.clear();
+            return;
+        }
+        // Not ready yet: keep Original playing and make Enhanced in the background.
+        if (!st_making_enh_) {
+            st_making_enh_ = true;
+            st_enh_failed_ = false;
+            st_note_ = "Making Enhanced version... Original keeps playing.";
+            generation = gate_.begin();
+            rom = st_rom_;
+            made_dir = st_made_dir_;
+            track = st_track_;
+            cancel = st_cancel_;
+            need_spawn = true;
+        }
+    }
+    if (need_spawn && !rom.empty() && track >= 0) {
+        std::thread([this, rom, made_dir, track, generation, cancel] {
+            st_load_enhanced(rom, made_dir, track, generation, cancel);
+        }).detach();
+    }
+}
+
+void Music::sound_test_set_loop(bool loop) {
+    std::lock_guard<std::mutex> g(lock_);
+    loop_enabled_ = loop;
+}
+
+void Music::sound_test_stop() {
+    std::lock_guard<std::mutex> g(lock_);
+    if (st_cancel_) st_cancel_->store(true);
+    st_cancel_.reset();
+    gate_.invalidate();
+    key_.clear();
+    samples_.clear();
+    at_ = loop_ = 0;
+    gain_ = target_ = 0;
+    loop_enabled_ = true;
+    st_active_ = st_playing_ = st_making_orig_ = st_making_enh_ = false;
+    st_actual_enhanced_ = st_failed_ = st_enh_failed_ = false;
+    st_note_.clear();
+    st_orig_samples_.clear();
+    st_enh_samples_.clear();
+}
+
+Music::SoundTestStatus Music::sound_test_status() const {
+    std::lock_guard<std::mutex> g(lock_);
+    return {st_active_, st_playing_, st_making_orig_, st_making_enh_,
+            st_actual_enhanced_, st_failed_, st_enh_failed_, st_note_};
+}
+
+void Music::st_load_original(fs::path rom, fs::path home_cache, int track, uint64_t generation,
+                             std::shared_ptr<std::atomic<bool>> cancel) {
+    auto alive = [&] {
+        if (cancel && cancel->load()) return false;
+        std::lock_guard<std::mutex> g(lock_);
+        return gate_.accept(generation);
+    };
+    std::vector<int16_t> samples;
+    size_t loop = 0;
+    bool ok = false;
+    // Reuse existing home-screen cache if it already holds this exact track.
+    const std::string tag = tag_of(rom, track);
+    gateway::WavInfo info;
+    if (!tag.empty() && !home_cache.empty() && gateway::read_wav(home_cache, info) && info.tag == tag) {
+        ok = read_samples(home_cache, info, samples, loop);
+    }
+    if (!ok && alive()) {
+        gateway::Song song;
+        std::string err;
+        if (gateway::render_sequence(rom, track, song, err, [&](float) { return alive(); })) {
+            samples = std::move(song.samples);
+            loop = song.loop_start;
+            ok = !samples.empty();
+        }
+    }
+    if (!alive()) return;
+    std::lock_guard<std::mutex> g(lock_);
+    if (!gate_.accept(generation)) return;
+    st_making_orig_ = false;
+    if (!ok) {
+        if (!st_actual_enhanced_) {
+            st_failed_ = true;
+            st_playing_ = false;
+            st_note_ = "Could not play this song from your ROM.";
+        }
+        return;
+    }
+    st_orig_samples_ = std::move(samples);
+    st_orig_loop_ = loop;
+    // Install Original unless Enhanced already won the race and is playing.
+    if (!st_actual_enhanced_) {
+        samples_ = st_orig_samples_;
+        loop_ = st_orig_loop_;
+        at_ = 0;
+        gain_ = 0;
+        target_ = 1;
+        if (st_want_enhanced_ && st_making_enh_) {
+            st_note_ = "Making Enhanced version... Original keeps playing.";
+        } else {
+            st_note_.clear();
+        }
+    }
+}
+
+void Music::st_load_enhanced(fs::path rom, fs::path made_dir, int track, uint64_t generation,
+                             std::shared_ptr<std::atomic<bool>> cancel) {
+    auto alive = [&] {
+        if (cancel && cancel->load()) return false;
+        std::lock_guard<std::mutex> g(lock_);
+        return gate_.accept(generation);
+    };
+    std::vector<uint8_t> rom_bytes;
+    if (!read_rom_bytes(rom, rom_bytes) || !alive()) {
+        std::lock_guard<std::mutex> g(lock_);
+        if (gate_.accept(generation)) {
+            st_making_enh_ = false;
+            st_enh_failed_ = true;
+            st_note_ = "Could not read ROM for Enhanced version.";
+        }
+        return;
+    }
+    const std::string code = sound_test::enhanced_game_code(rom);
+    const fs::path folder = made_dir / code;
+    const auto names = pt::remaster::audio::songFiles(rom_bytes, uint32_t(track));
+    bool ok = enhanced_files_ready(rom, made_dir, track, &rom_bytes);
+    std::string err;
+    if (!ok && alive()) {
+        std::error_code ec;
+        fs::create_directories(folder, ec);
+        const auto space = fs::space(folder, ec);
+        // Enforce the existing MadeMusic 500 MiB free-space guard.
+        if (!ec && space.available < sound_test::kEnhancedLeaveFree + 16ull * 1024 * 1024) {
+            err = "Not enough free disk space for Enhanced cache.";
+        } else {
+            ok = pt::remaster::audio::makeSong(rom_bytes, uint32_t(track), folder, err, cancel.get());
+        }
+    }
+    std::vector<int16_t> samples;
+    size_t loop = 0;
+    if (ok && alive()) {
+        ok = decode_enhanced_song(folder, names, samples, loop, cancel.get());
+        if (!ok && err.empty()) err = "Could not decode Enhanced song.";
+    }
+    if (!alive()) return;
+    std::lock_guard<std::mutex> g(lock_);
+    if (!gate_.accept(generation)) return;
+    st_making_enh_ = false;
+    if (!ok) {
+        st_enh_failed_ = true;
+        st_note_ = err.empty() ? "Enhanced version unavailable; playing Original." : err;
+        return;
+    }
+    st_enh_samples_ = std::move(samples);
+    st_enh_loop_ = loop;
+    if (st_want_enhanced_ && st_playing_) {
+        const size_t new_at = samples_.empty()
+            ? 0
+            : sound_test::seek_frame_for_switch(at_, gateway::kMusicRate,
+                                                st_enh_samples_.size() / 2, gateway::kMusicRate,
+                                                st_enh_loop_, loop_enabled_);
+        samples_ = st_enh_samples_;
+        loop_ = st_enh_loop_;
+        at_ = new_at;
+        target_ = 1;
+        st_actual_enhanced_ = true;
+        st_enh_failed_ = false;
+        st_note_.clear();
+    }
+}
+
 void Music::preload_launch(fs::path rom, std::string game, int choice) {
     if (rom.empty() || launcher_ux::clamp_launch_sound(choice) == launcher_ux::kLaunchOff) return;
     const std::string key = launch_key_of(rom, game, choice);
@@ -150,8 +513,11 @@ bool Music::launch_jingle(fs::path rom, std::string game, int choice) {
     // The music stops first, whatever happens next: no late track render
     // can resurrect under the jingle or the game.
     { std::lock_guard<std::mutex> g(lock_);
+      if (st_cancel_) st_cancel_->store(true);
+      st_cancel_.reset();
       gate_.invalidate();
-      samples_.clear(); shot_.clear(); key_.clear(); at_ = loop_ = shot_at_ = 0; gain_ = target_ = 0; }
+      samples_.clear(); shot_.clear(); key_.clear(); at_ = loop_ = shot_at_ = 0; gain_ = target_ = 0;
+      st_active_ = st_playing_ = false; }
     status_ = Status::None;
     if (samples.empty() && !render_launch(rom, game, choice, samples)) return false;
     const long long ms = launcher_ux::launch_jingle_ms(
@@ -159,13 +525,6 @@ bool Music::launch_jingle(fs::path rom, std::string game, int choice) {
     if (ms <= 0) return false;
     { std::lock_guard<std::mutex> g(lock_);
       shot_ = std::move(samples); shot_at_ = 0; shot_gain_ = .55; }
-    // A short head start only, pumping events so the window stays alive,
-    // then the caller spawns the game and the rest rings out over its first
-    // moments: the game is a process of its own and this stream's callback
-    // runs on the audio device's thread while the launcher waits for it.
-    // Waiting the whole sound out was the bug hands-on testing found. A
-    // stuck device cannot hold the launch either: the head start is the
-    // most this ever waits, whatever the callback does.
     const auto until = std::chrono::steady_clock::now() +
                        std::chrono::milliseconds(launcher_ux::launch_head_start_ms(ms));
     while (std::chrono::steady_clock::now() < until) {
@@ -186,9 +545,21 @@ void SDLCALL Music::callback(void* self, SDL_AudioStream* stream, int additional
         m->gain_ += std::clamp(m->target_ - m->gain_, -rate, rate);
         double l = 0, r = 0;
         if (!m->samples_.empty() && m->gain_ > 0) {
-            const size_t f = m->samples_.size() / 2; if (m->at_ >= f) m->at_ = m->loop_;
-            l = m->samples_[m->at_ * 2] * m->gain_ * m->volume_;
-            r = m->samples_[m->at_ * 2 + 1] * m->gain_ * m->volume_; m->at_++;
+            const size_t f = m->samples_.size() / 2;
+            if (m->at_ >= f) {
+                if (m->loop_enabled_) {
+                    m->at_ = m->loop_;
+                } else {
+                    m->samples_.clear();
+                    m->at_ = 0;
+                    m->target_ = 0;
+                    m->st_playing_ = false;
+                }
+            }
+            if (!m->samples_.empty()) {
+                l = m->samples_[m->at_ * 2] * m->gain_ * m->volume_;
+                r = m->samples_[m->at_ * 2 + 1] * m->gain_ * m->volume_; m->at_++;
+            }
         }
         if (m->shot_at_ + 1 < m->shot_.size()) {
             l += m->shot_[m->shot_at_] * m->shot_gain_ * m->volume_;

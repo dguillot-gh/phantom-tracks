@@ -132,6 +132,7 @@ target_compile_definitions(PhantomTracks PRIVATE
 )
 target_include_directories(PhantomTracks PRIVATE
   ${NTR_ENGINE_SRC}
+  ${NTR_ENGINE_DIR}/remaster/audio
   ${NTR_ENGINE_DIR}/runtime/include
   ${NTR_ENGINE_DIR}/third_party/stb
   ${TCC_DIR}
@@ -195,4 +196,4 @@ if(SUITE_RUNTIME_EXES)
   target_compile_definitions(PhantomTracks PRIVATE NTR_RUNTIME_PACK=1)
 endif()
 
-target_link_libraries(PhantomTracks PRIVATE ntr_common ntr_recomp SDL3::SDL3-static)
+target_link_libraries(PhantomTracks PRIVATE ntr_common ntr_recomp pt_remaster_audio SDL3::SDL3-static)

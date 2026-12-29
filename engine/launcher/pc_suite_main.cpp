@@ -45,6 +45,7 @@
 #include "launcher_ux_logic.hpp"
 #include "launcher_tracks.hpp"
 #include "pc_launcher_music.hpp"
+#include "sound_test_logic.hpp"
 #include "title_music.hpp"
 #include "rom_note.hpp"
 #ifdef NTR_RUNTIME_PACK
@@ -1223,8 +1224,10 @@ void append_launcher_rows(std::vector<ntr::launcher::Option>& opts,
         "Plays every time the launcher opens. Any button skips it.", "splash_fade");
     row("Replay intro", {"Play it"}, 0, Kind::Action,
         "The opening intro again. The music does not restart.", "replay_intro");
-    // This game only: its music and continue picture.
+    // This game only: its music, sound test and continue picture.
     row("Music", music, ux::music_row_index(choice, tracks, files), Kind::Stepper, music_help, "ov_music");
+    row("Sound test", {"Open"}, 0, Kind::Action,
+        "Listen to every song from your ROM in Original or Enhanced.", "sound_test");
     row("Continue picture", {"Scene", "Picture"}, picture != "0" ? 1 : 0, Kind::Stepper,
         "For this game: where you left off, or its scene. Anyone who opens this can see it.",
         "ov_continue_picture");
@@ -1678,6 +1681,8 @@ int main(int argc, char* argv[]) {
     start_update_check(false);
     std::string toast_msg;
     ntr::launcher::Music music;
+    ntr::sound_test::State st_state;
+    bool sound_test_open = false;
     bool replay_intro = false;
     bool splash_shown = false;
 
@@ -1883,7 +1888,7 @@ int main(int argc, char* argv[]) {
         const fs::path active_rom = kept_rom(active_dir, active_desc);
         music.set_volume(ntr::launcher_ux::volume_gain(
             std::clamp(std::atoi(cfg_get(shared_cfg, "volume", "8").c_str()), 0, 10)));
-        {
+        if (!sound_test_open) {
             ntr::launcher::Music::Want want;
             want.key = std::string(active_desc.id) + "|" + ntr::launcher_ux::format_music_choice(choice, tracks) +
                        (playing ? "|on" : "|off");
@@ -1893,6 +1898,31 @@ int main(int argc, char* argv[]) {
             else if (choice.track >= 0 && choice.track < int(tracks.size())) want.track = tracks[size_t(choice.track)];
             want.enabled = playing && choice.track >= 0;
             music.ensure(want);  // at t=0, before the splash draws; same key never restarts
+        }
+        {
+            st_state.select_game(active_desc.id, int(tracks.size()));
+            st_state.set_volume(std::clamp(std::atoi(cfg_get(shared_cfg, "volume", "8").c_str()), 0, 10));
+            const auto st_live = music.sound_test_status();
+            if (sound_test_open && !st_live.playing && !st_live.making_original && st_state.playing) {
+                st_state.stop();  // non-looping song finished naturally
+            }
+            view.sound_test.tracks = tracks;
+            view.sound_test.favourites = ntr::sound_test::parse_favourites(
+                cfg_get(shared_cfg, ntr::sound_test::favourites_key(active_desc.id)), tracks);
+            view.sound_test.selected = st_state.selected;
+            view.sound_test.playing = st_state.playing;
+            view.sound_test.playing_index = st_state.playing_index;
+            view.sound_test.playing_game = st_state.playing_game;
+            view.sound_test.want_enhanced = (st_state.mode == ntr::sound_test::Mode::Enhanced);
+            view.sound_test.actual_enhanced = st_live.actual_enhanced;
+            view.sound_test.making_original = st_live.making_original;
+            view.sound_test.making_enhanced = st_live.making_enhanced;
+            view.sound_test.loop = st_state.loop;
+            view.sound_test.volume = st_state.volume;
+            view.sound_test.home_track_seq = (choice.file.empty() && choice.track >= 0 && choice.track < int(tracks.size()))
+                ? tracks[size_t(choice.track)] : -1;
+            view.sound_test.has_rom = !active_rom.empty();
+            view.sound_test.status_line = st_live.note;
         }
         const bool music_none = choice.track < 0 || (choice.file.empty() && active_rom.empty());
         view.music_hint = [&music, music_none, playing] {
@@ -1936,6 +1966,105 @@ int main(int argc, char* argv[]) {
         if (act == ntr::launcher::Action::Quit) break;
         if (act == ntr::launcher::Action::SelectGame) {
             selected = std::clamp(view.selected_game, 0, int(games.size()) - 1);
+            continue;
+        }
+        if (act == ntr::launcher::Action::CloseSoundTest) {
+            st_state.leave_page();
+            music.sound_test_stop();
+            sound_test_open = false;
+            continue;
+        }
+        if (act == ntr::launcher::Action::SoundTestSelectRow) {
+            st_state.select_index(win.sound_test_row, int(tracks.size()));
+            continue;
+        }
+        if (act == ntr::launcher::Action::SoundTestPlayToggle ||
+            act == ntr::launcher::Action::SoundTestPrev ||
+            act == ntr::launcher::Action::SoundTestNext) {
+            const fs::path home_cache = data_root / "music" / (std::string(active_desc.id) + ".wav");
+            const fs::path made_dir = active_dir / "made-music";
+            const bool enh_want = (st_state.mode == ntr::sound_test::Mode::Enhanced);
+            if (act == ntr::launcher::Action::SoundTestPlayToggle) {
+                const bool was_same = st_state.playing && st_state.playing_game == active_desc.id &&
+                                      st_state.playing_index == st_state.selected;
+                if (was_same) {
+                    st_state.stop();
+                    music.sound_test_stop();
+                } else if (!active_rom.empty() && !tracks.empty()) {
+                    const int idx = std::clamp(st_state.selected, 0, int(tracks.size()) - 1);
+                    const bool ready = enh_want && music.sound_test_enhanced_ready(active_rom, made_dir, tracks[size_t(idx)]);
+                    st_state.play(idx, int(tracks.size()), ready);
+                    music.sound_test_play(active_rom, home_cache, made_dir, tracks[size_t(idx)], enh_want, st_state.loop);
+                }
+            } else {
+                const bool was_playing = st_state.playing;
+                if (act == ntr::launcher::Action::SoundTestNext) st_state.next(int(tracks.size()), false);
+                else st_state.prev(int(tracks.size()), false);
+                if (was_playing && !active_rom.empty() && !tracks.empty()) {
+                    const int idx = std::clamp(st_state.selected, 0, int(tracks.size()) - 1);
+                    const bool ready = enh_want && music.sound_test_enhanced_ready(active_rom, made_dir, tracks[size_t(idx)]);
+                    st_state.play(idx, int(tracks.size()), ready);
+                    music.sound_test_play(active_rom, home_cache, made_dir, tracks[size_t(idx)], enh_want, st_state.loop);
+                }
+            }
+            continue;
+        }
+        if (act == ntr::launcher::Action::SoundTestStop) {
+            st_state.stop();
+            music.sound_test_stop();
+            continue;
+        }
+        if (act == ntr::launcher::Action::SoundTestModeToggle) {
+            const auto next_mode = (st_state.mode == ntr::sound_test::Mode::Enhanced)
+                ? ntr::sound_test::Mode::Original : ntr::sound_test::Mode::Enhanced;
+            const bool want_enh = (next_mode == ntr::sound_test::Mode::Enhanced);
+            const fs::path made_dir = active_dir / "made-music";
+            const bool ready = want_enh && st_state.playing && st_state.playing_index >= 0 &&
+                               st_state.playing_index < int(tracks.size()) &&
+                               music.sound_test_enhanced_ready(active_rom, made_dir, tracks[size_t(st_state.playing_index)]);
+            st_state.set_mode(next_mode, ready);
+            music.sound_test_set_enhanced(want_enh);
+            continue;
+        }
+        if (act == ntr::launcher::Action::SoundTestLoopToggle) {
+            st_state.toggle_loop();
+            music.sound_test_set_loop(st_state.loop);
+            continue;
+        }
+        if (act == ntr::launcher::Action::SoundTestFavToggle) {
+            if (!tracks.empty()) {
+                const int seq = tracks[size_t(std::clamp(st_state.selected, 0, int(tracks.size()) - 1))];
+                auto sh = ntr::suite_cfg::load_ini(shared_ini_path);
+                const std::string fkey = ntr::sound_test::favourites_key(active_desc.id);
+                auto favs = ntr::sound_test::parse_favourites(cfg_get(sh, fkey), tracks);
+                ntr::sound_test::toggle_favourite(favs, seq, tracks);
+                sh[fkey] = ntr::sound_test::format_favourites(favs);
+                ntr::suite_cfg::save_ini(shared_ini_path, sh);
+            }
+            continue;
+        }
+        if (act == ntr::launcher::Action::SoundTestSetHome) {
+            if (!tracks.empty()) {
+                const int idx = std::clamp(st_state.selected, 0, int(tracks.size()) - 1);
+                const int seq = tracks[size_t(idx)];
+                auto sh = ntr::suite_cfg::load_ini(shared_ini_path);
+                ntr::launcher_ux::MusicChoice mc;
+                mc.track = idx;
+                sh[ntr::launcher_ux::music_key(active_desc.id)] = ntr::launcher_ux::format_music_choice(mc, tracks);
+                sh["playing"] = "1";
+                ntr::suite_cfg::save_ini(shared_ini_path, sh);
+                toast_msg = ntr::sound_test::song_label(seq) + " set as home music";
+            }
+            continue;
+        }
+        if (act == ntr::launcher::Action::SoundTestVolDown || act == ntr::launcher::Action::SoundTestVolUp) {
+            const int cur = std::clamp(std::atoi(cfg_get(shared_cfg, "volume", "8").c_str()), 0, 10);
+            const int nxt = std::clamp(cur + (act == ntr::launcher::Action::SoundTestVolUp ? 1 : -1), 0, 10);
+            auto sh = ntr::suite_cfg::load_ini(shared_ini_path);
+            sh["volume"] = std::to_string(nxt);
+            ntr::suite_cfg::save_ini(shared_ini_path, sh);
+            st_state.set_volume(nxt);
+            music.set_volume(ntr::launcher_ux::volume_gain(nxt));
             continue;
         }
         if (act == ntr::launcher::Action::ToggleMusic) {
@@ -2052,6 +2181,11 @@ int main(int argc, char* argv[]) {
                 start_update_check(true);
             } else if (key == "replay_intro") {
                 replay_intro = true;
+            } else if (key == "sound_test") {
+                music.stop();
+                sound_test_open = true;
+                st_state.select_game(active_desc.id, int(tracks.size()));
+                win.open_sound_test();
             } else if (key == "ov_music") {
                 auto sh = ntr::suite_cfg::load_ini(shared_ini_path);
                 sh[ntr::launcher_ux::music_key(active_desc.id)] = ntr::launcher_ux::format_music_choice(

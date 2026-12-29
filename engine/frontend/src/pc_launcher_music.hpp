@@ -3,6 +3,7 @@
 #include <atomic>
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -24,6 +25,16 @@ public:
         int track = -1;   // a sequence number, when file is empty
         bool enabled = false;
     };
+    struct SoundTestStatus {
+        bool active = false;
+        bool playing = false;
+        bool making_original = false;
+        bool making_enhanced = false;
+        bool actual_enhanced = false;
+        bool failed = false;
+        bool enhanced_failed = false;
+        std::string note;
+    };
     ~Music();
     void ensure(const Want& want);
     void set_volume(double gain);  // quadratic gain from launcher_ux::volume_gain
@@ -31,6 +42,16 @@ public:
     // Before a game spawns: silence now, and no late render or jingle can
     // resurrect (the generation gate). ensure() on return starts it again.
     void stop();
+    // Sound test playback (Original and Enhanced, seamless mid-song switch,
+    // background Enhanced synthesis while Original keeps playing, loop on/off).
+    bool sound_test_enhanced_ready(const std::filesystem::path& rom,
+                                   const std::filesystem::path& made_dir, int track) const;
+    void sound_test_play(const std::filesystem::path& rom, const std::filesystem::path& home_cache,
+                         const std::filesystem::path& made_dir, int track, bool enhanced, bool loop);
+    void sound_test_set_enhanced(bool enhanced);
+    void sound_test_set_loop(bool loop);
+    void sound_test_stop();
+    SoundTestStatus sound_test_status() const;
     // The chosen launch jingle (launcher_ux::kLaunch*), made ahead of time
     // in memory so Play does not wait on a render; the same want again is a
     // no-op. Then, on Play/Continue: the music stops, the jingle gets a
@@ -49,12 +70,28 @@ private:
     static void SDLCALL callback(void* self, SDL_AudioStream* stream, int additional, int total);
     void open_stream();
     void load(Want want, uint64_t generation);
-    std::mutex lock_;
+    void st_load_original(std::filesystem::path rom, std::filesystem::path home_cache,
+                          int track, uint64_t generation, std::shared_ptr<std::atomic<bool>> cancel);
+    void st_load_enhanced(std::filesystem::path rom, std::filesystem::path made_dir,
+                          int track, uint64_t generation, std::shared_ptr<std::atomic<bool>> cancel);
+    mutable std::mutex lock_;
     std::string key_;
     std::vector<int16_t> samples_, shot_, launch_cache_;
     std::string launch_key_, launch_pending_;
     size_t at_ = 0, loop_ = 0, shot_at_ = 0;
     double gain_ = 0, target_ = 0, volume_ = .64, shot_gain_ = 1;
+    bool loop_enabled_ = true;
+    // Sound test state (protected by lock_)
+    bool st_active_ = false, st_playing_ = false;
+    bool st_want_enhanced_ = false, st_actual_enhanced_ = false;
+    bool st_making_orig_ = false, st_making_enh_ = false;
+    bool st_failed_ = false, st_enh_failed_ = false;
+    std::string st_note_;
+    std::filesystem::path st_rom_, st_home_cache_, st_made_dir_;
+    int st_track_ = -1;
+    std::vector<int16_t> st_orig_samples_, st_enh_samples_;
+    size_t st_orig_loop_ = 0, st_enh_loop_ = 0;
+    std::shared_ptr<std::atomic<bool>> st_cancel_;
     launcher_ux::ShotGate gate_;
     std::atomic<Status> status_{Status::None};
     SDL_AudioStream* stream_ = nullptr;

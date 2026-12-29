@@ -7,8 +7,8 @@ if(ANDROID AND NOT TARGET ntrmusic)
   add_library(ntrmusic SHARED
     ${_ntr_music_engine}/frontend/src/title_music.cpp
     ${_ntr_music_engine}/frontend/src/android_launcher_music.cpp)
-  target_include_directories(ntrmusic PRIVATE ${_ntr_music_engine}/frontend/src)
+  target_include_directories(ntrmusic PRIVATE ${_ntr_music_engine}/frontend/src ${_ntr_music_engine}/remaster/audio)
   target_compile_features(ntrmusic PRIVATE cxx_std_20)
   target_compile_options(ntrmusic PRIVATE -O2)
-  target_link_libraries(ntrmusic PRIVATE log)
+  target_link_libraries(ntrmusic PRIVATE pt_remaster_audio log)
 endif()

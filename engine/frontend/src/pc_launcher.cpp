@@ -1,6 +1,7 @@
 // The PC launcher (pc_launcher.hpp): SDL3 2D renderer, embedded Inter font (stb_truetype), embedded PNGs (SDL_LoadPNG_IO).
 // Sidebar rail + Hero view + Unified Settings (7 categories + Game scope stepper) + Two-card About view.
 #include "pc_launcher.hpp"
+#include "sound_test_logic.hpp"
 
 #include <algorithm>
 #include <array>
@@ -52,9 +53,12 @@ constexpr uint32_t kGameLight[2] = {0x8CDADE, 0xFFC46E};
 constexpr uint32_t kGameGround[2] = {0x051020, 0x140B16};
 enum { kUiSelect = 1, kUiPlay, kUiDetails, kUiOptions, kUiQuit, kUiMusic, kUiBack, kUiRow, kUiFlip,
        kUiSettings, kUiChangeRom, kUiOptRow, kUiOptLess, kUiOptMore, kUiHome, kUiAbout, kUiContinue,
-       kUiInstall, kUiUpdate, kUiReport, kUiGitHub, kUiFolder, kUiTab, kUiRemap };
+       kUiInstall, kUiUpdate, kUiReport, kUiGitHub, kUiFolder, kUiTab, kUiRemap,
+       kUiStRow, kUiStPlay, kUiStStop, kUiStPrev, kUiStNext, kUiStMode, kUiStLoop, kUiStFav, kUiStHome,
+       kUiStVolDown, kUiStVolUp };
 enum { kInLeft, kInRight, kInUp, kInDown, kInConfirm, kInCancel, kInDetails, kInOptions, kInMusic,
-       kInFlip, kInSettings, kInChangeRom, kInQuit, kInContinue, kInUpdate };
+       kInFlip, kInSettings, kInChangeRom, kInQuit, kInContinue, kInUpdate,
+       kInStMode, kInStLoop, kInStFav, kInStHome, kInStVolDown, kInStVolUp };
 constexpr int kExtra[] = {0xB7, 0x2013, 0x2014, 0x2026};
 constexpr int kGlyphs = 95 + 4;
 
@@ -588,7 +592,7 @@ std::vector<Window::Stop> Window::layout(const View& view) const {
     if (suite(view))  // a wider canvas for the slanted home only; 1280 elsewhere
         SDL_SetRenderLogicalPresentation(renderer_, int(std::lround(sbs_width(view))), 720,
                                          SDL_LOGICAL_PRESENTATION_LETTERBOX);
-    if (suite(view) && (page_ == 0 || page_ == 4 || page_ == 5)) return layout_suite(view);
+    if (suite(view) && (page_ == 0 || page_ == 4 || page_ == 5 || page_ == 6)) return layout_suite(view);
     std::vector<Stop> stops;
     const bool has_games = !view.games.empty();
     // Settings, About and the controller map get the same rail as the suite pages. Two different sidebars moved
@@ -1060,12 +1064,17 @@ SDL_FRect game_bug_rect() { return {882, 634, 170, 40}; }
 SDL_FRect opt_tab(int i) { return {248.0f + 252 * i, 72, 240, 38}; }
 // Options rows: three sections in one PC settings card.
 struct OptGeom { std::vector<float> row_y, section_y; };
-OptGeom opt_geom(int rows) {
-    OptGeom g; float y = 128;
-    for (int i = 0; i < rows; i++) {
-        if (i == launcher_section_row(rows, 0) || i == launcher_section_row(rows, 1) ||
-            i == launcher_section_row(rows, 2)) { if (i) y += 8; g.section_y.push_back(y); y += 26; }
-        g.row_y.push_back(y); y += 40;
+OptGeom opt_geom(const std::vector<Option>& opts, const std::vector<int>& rows) {
+    OptGeom g;
+    float y = 128;
+    const int n = int(rows.size());
+    const float step = n > 10 ? 35.0f : 40.0f;
+    const float sec_h = n > 10 ? 22.0f : 26.0f;
+    for (int i = 0; i < n; i++) {
+        const std::string& k = opts[size_t(rows[size_t(i)])].key;
+        const bool is_sec = (i == 0) || (k == "ov_music") || (k == "update_auto");
+        if (is_sec) { if (i) y += 6; g.section_y.push_back(y); y += sec_h; }
+        g.row_y.push_back(y); y += step;
     }
     return g;
 }
@@ -1096,6 +1105,7 @@ void Window::nav_game() { auto n = page_nav(); n.game(); set_page_nav(n); }
 void Window::nav_options() { auto n = page_nav(); n.options(); set_page_nav(n); }
 void Window::nav_side(int page) { auto n = page_nav(); n.side(page); set_page_nav(n); }
 void Window::nav_map() { auto n = page_nav(); n.map(); set_page_nav(n); }
+void Window::nav_sound_test() { auto n = page_nav(); n.sound_test(); set_page_nav(n); st_scroll_ = 0; }
 void Window::nav_back() { auto n = page_nav(); n.back(); set_page_nav(n); }
 // Settings and About reached from one another, or from the controller map, keep going back where the user first
 // came from (launcher_ux::PageNav), so Esc or B always ends at Home and never loops.
@@ -1532,7 +1542,7 @@ void Window::draw_launcher_options(const View& view, const std::vector<Stop>& st
     round_rect(card, 12, kCardBg, 255);
     round_border(card, 12, kBorder, 255);
     const auto rows = launcher_rows(view);
-    const auto geom = opt_geom(int(rows.size()));
+    const auto geom = opt_geom(view.options, rows);
     const std::string sections[3] = {"BOTH GAMES", "THIS GAME", "UPDATES"};
     for (size_t i = 0; i < geom.section_y.size() && i < 3; i++)
         text(276, geom.section_y[i] + 4, i == 1 ? fit("THIS GAME: " + g.title, kSmall, 500) : sections[i], kSmall, kGameLight[sel]);
@@ -1555,6 +1565,113 @@ void Window::draw_launcher_options(const View& view, const std::vector<Stop>& st
     }
     if (!rows.empty())
         text(248, 662, fit(view.options[size_t(rows[size_t(opt_row_)])].sublabel, kNote, 1004), kNote, kMuted);
+    draw_pc_rail(view, stops);
+}
+
+static constexpr int kStVisibleRows = 10;
+
+void Window::draw_sound_test(const View& view, const std::vector<Stop>& stops) {
+    const int sel = std::clamp(view.selected_game, 0, 1);
+    const auto& g = view.games[size_t(sel)];
+    const auto& st = view.sound_test;
+    pc_button(back_rect(), "<  Back", kGameLight[sel], false, ui_hot(stops, kUiBack));
+    text(368, 26, "Sound test", kHeading, kText);
+    for (int i = 0; i < 2; i++) {
+        const SDL_FRect r = opt_tab(i);
+        round_rect(r, 9, i == sel ? kCardHover : kCardBg, 255);
+        round_border(r, 9, i == sel ? kGameLight[i] : kBorder, 255);
+        if (i == sel) round_rect({r.x + 12, r.y + r.h - 3, r.w - 24, 3}, 2, kGameLight[i], 255);
+        const std::string label = fit(view.games[size_t(i)].title, kBody, r.w - 24);
+        text(r.x + (r.w - text_width(label, kBody)) / 2, bl(r.y + 25, kBody), label, kBody,
+             i == sel ? kText : kMuted);
+    }
+
+    // Song list card (left / main)
+    const SDL_FRect list_card{248, 122, 1004, 396};
+    round_rect(list_card, 12, kCardBg, 255);
+    round_border(list_card, 12, kBorder, 255);
+
+    const int total = int(st.tracks.size());
+    const int max_scroll = std::max(0, total - kStVisibleRows);
+    const int sel_idx = total > 0 ? std::clamp(st.selected, 0, total - 1) : 0;
+    if (sel_idx < st_scroll_) st_scroll_ = sel_idx;
+    if (sel_idx >= st_scroll_ + kStVisibleRows) st_scroll_ = sel_idx - kStVisibleRows + 1;
+    st_scroll_ = std::clamp(st_scroll_, 0, max_scroll);
+
+    const std::string hdr = g.title + "  (" + std::to_string(total) + " songs)";
+    text(272, 134, fit(hdr, kSmall, 600), kSmall, kGameLight[sel]);
+    if (total > kStVisibleRows) {
+        const std::string pos = std::to_string(st_scroll_ + 1) + "-" +
+                                std::to_string(std::min(total, st_scroll_ + kStVisibleRows)) +
+                                " / " + std::to_string(total);
+        text(1228 - text_width(pos, kSmall), 134, pos, kSmall, kMuted);
+    }
+
+    for (int vis = 0; vis < kStVisibleRows && st_scroll_ + vis < total; vis++) {
+        const int idx = st_scroll_ + vis;
+        const int seq = st.tracks[size_t(idx)];
+        const float y = 160.0f + float(vis) * 35.0f;
+        const bool is_sel = (idx == sel_idx);
+        const bool is_play = st.playing && st.playing_game == g.id && st.playing_index == idx;
+        const bool is_fav = ntr::sound_test::is_favourite(st.favourites, seq);
+        const bool is_home = (st.home_track_seq == seq);
+        const bool hot = ui_hot(stops, kUiStRow, idx);
+
+        if (is_sel || hot) round_rect({264, y, 972, 31}, 8, is_sel ? kCardHover : kInkS, 255);
+        if (is_sel) round_rect({264, y + 5, 3, 21}, 2, kGameLight[sel], 255);
+
+        std::string name = (is_play ? "> " : "  ") + ntr::sound_test::song_label(seq);
+        if (is_play) name += st.actual_enhanced ? "  [Enhanced]" : "  [Original]";
+        text(280, bl(y + 21, kF20), fit(name, kF20, 620), kF20,
+             is_play ? kGameLight[sel] : (is_sel ? kText : kSoft));
+
+        float rx = 1220.0f;
+        if (is_fav) {
+            const std::string tag = "[Fav]";
+            rx -= text_width(tag, kSmall);
+            text(rx, bl(y + 20, kSmall), tag, kSmall, kGold);
+            rx -= 12.0f;
+        }
+        if (is_home) {
+            const std::string tag = "[Home]";
+            rx -= text_width(tag, kSmall);
+            text(rx, bl(y + 20, kSmall), tag, kSmall, kGoodS);
+        }
+    }
+
+    // Transport & controls card (below list)
+    const SDL_FRect ctrl_card{248, 530, 1004, 114};
+    round_rect(ctrl_card, 12, kCardBg, 255);
+    round_border(ctrl_card, 12, kBorder, 255);
+
+    const bool playing_selected = st.playing && st.playing_game == g.id && st.playing_index == sel_idx;
+    pc_button({266, 544, 110, 38}, playing_selected ? "Stop" : "Play", kGameLight[sel], true,
+              ui_hot(stops, kUiStPlay), st.has_rom && total > 0);
+    pc_button({386, 544, 88, 38}, "Prev", kGameLight[sel], false, ui_hot(stops, kUiStPrev), total > 0);
+    pc_button({484, 544, 88, 38}, "Next", kGameLight[sel], false, ui_hot(stops, kUiStNext), total > 0);
+    pc_button({584, 544, 196, 38}, st.want_enhanced ? "Mode: Enhanced" : "Mode: Original",
+              kGameLight[sel], false, ui_hot(stops, kUiStMode), st.has_rom);
+    pc_button({792, 544, 134, 38}, st.loop ? "Loop: On" : "Loop: Off",
+              kGameLight[sel], false, ui_hot(stops, kUiStLoop));
+    pc_button({938, 544, 42, 38}, "-", kGameLight[sel], false, ui_hot(stops, kUiStVolDown), st.volume > 0);
+    const std::string vol_txt = "Vol " + std::to_string(st.volume * 10) + "%";
+    text(1042 - text_width(vol_txt, kBody) / 2, bl(569, kBody), vol_txt, kBody, kText);
+    pc_button({1106, 544, 42, 38}, "+", kGameLight[sel], false, ui_hot(stops, kUiStVolUp), st.volume < 10);
+
+    const bool sel_fav = total > 0 && ntr::sound_test::is_favourite(st.favourites, st.tracks[size_t(sel_idx)]);
+    pc_button({266, 594, 176, 38}, sel_fav ? "Unfavourite" : "Favourite",
+              kGold, false, ui_hot(stops, kUiStFav), total > 0);
+    pc_button({454, 594, 240, 38}, "Use as home music",
+              kGoodS, false, ui_hot(stops, kUiStHome), total > 0);
+    if (st.playing) {
+        pc_button({706, 594, 110, 38}, "Stop all", kGameLight[sel], false, ui_hot(stops, kUiStStop));
+    }
+
+    const std::string note = !st.status_line.empty()
+        ? st.status_line
+        : (!st.has_rom ? "No ROM for this game. Choose a ROM on Home first."
+                       : "Enter/A: Play  Left/Right: Prev/Next  E/Y: Original/Enhanced  L/X: Loop  F: Fav  H: Home music");
+    text(248, 662, fit(note, kNote, 1004), kNote, st.making_enhanced ? kGold : kMuted);
     draw_pc_rail(view, stops);
 }
 
@@ -1608,17 +1725,39 @@ std::vector<Window::Stop> Window::layout_suite(const View& view) const {
         if (g.installed) add(SDL_FRect{248, 554, 400, 44}, kUiChangeRom);
         add({700, 634, 352, 40}, kUiFolder);
         add({1082, 144, 170, 36}, kUiRemap);
-    } else {
+    } else if (page_ == 5) {
         add(back_rect(), kUiBack);
         for (int i = 0; i < 2; i++) add(opt_tab(i), kUiTab, i);
         const auto rows = launcher_rows(view);
-        const auto geom = opt_geom(int(rows.size()));
+        const auto geom = opt_geom(view.options, rows);
         for (size_t i = 0; i < rows.size(); i++) {
             add({880, geom.row_y[i], 48, 32}, kUiOptLess, int(i));
             add({1172, geom.row_y[i], 48, 32}, kUiOptMore, int(i));
             add({928, geom.row_y[i], 244, 32}, kUiOptMore, int(i));  // value/action itself
             add({264, geom.row_y[i], 616, 32}, kUiOptRow, int(i));
         }
+    } else if (page_ == 6) {
+        add(back_rect(), kUiBack);
+        for (int i = 0; i < 2; i++) add(opt_tab(i), kUiTab, i);
+        const auto& st = view.sound_test;
+        const int total = int(st.tracks.size());
+        const int max_scroll = std::max(0, total - kStVisibleRows);
+        const int top = std::clamp(st_scroll_, 0, max_scroll);
+        for (int vis = 0; vis < kStVisibleRows && top + vis < total; vis++) {
+            const int idx = top + vis;
+            const float y = 160.0f + float(vis) * 35.0f;
+            add({264, y, 972, 31}, kUiStRow, idx);
+        }
+        add({266, 544, 110, 38}, kUiStPlay);
+        add({386, 544, 88, 38}, kUiStPrev);
+        add({484, 544, 88, 38}, kUiStNext);
+        add({584, 544, 196, 38}, kUiStMode);
+        add({792, 544, 134, 38}, kUiStLoop);
+        add({938, 544, 42, 38}, kUiStVolDown);
+        add({1106, 544, 42, 38}, kUiStVolUp);
+        add({266, 594, 176, 38}, kUiStFav);
+        add({454, 594, 240, 38}, kUiStHome);
+        if (st.playing) add({706, 594, 110, 38}, kUiStStop);
     }
     rail_stops(view, stops);
     return stops;
@@ -1646,7 +1785,7 @@ Action Window::suite_key(View& view, int code) {
         if (game == sel) return Action::None;
         view.selected_game = game; return Action::SelectGame;
     };
-    if (code == kInMusic && page_ != 5) return Action::ToggleMusic;
+    if (code == kInMusic && page_ != 5 && page_ != 6) return Action::ToggleMusic;
     if (page_ == 0) {
         if (code == kInLeft || code == kInUp) return select(0);
         if (code == kInRight || code == kInDown) return select(1);
@@ -1695,6 +1834,30 @@ Action Window::suite_key(View& view, int code) {
         else if (code == kInCancel || code == kInOptions) { nav_back(); }
         else if (code == kInSettings) { nav_side(1); }
         else if (code == kInQuit) return Action::Quit;
+    } else if (page_ == 6) {
+        const int total = int(view.sound_test.tracks.size());
+        if (code == kInUp && total > 0) {
+            sound_test_row = (view.sound_test.selected + total - 1) % total;
+            return Action::SoundTestSelectRow;
+        }
+        if (code == kInDown && total > 0) {
+            sound_test_row = (view.sound_test.selected + 1) % total;
+            return Action::SoundTestSelectRow;
+        }
+        if (code == kInLeft) return Action::SoundTestPrev;
+        if (code == kInRight) return Action::SoundTestNext;
+        if (code == kInConfirm) return Action::SoundTestPlayToggle;
+        if (code == kInStMode || code == kInMusic) return Action::SoundTestModeToggle;
+        if (code == kInStLoop || code == kInDetails) return Action::SoundTestLoopToggle;
+        if (code == kInStFav) return Action::SoundTestFavToggle;
+        if (code == kInStHome) return Action::SoundTestSetHome;
+        if (code == kInStVolDown) return Action::SoundTestVolDown;
+        if (code == kInStVolUp) return Action::SoundTestVolUp;
+        if (code == kInFlip) return select(1 - sel);
+        if (code == kInCancel) { nav_back(); return Action::CloseSoundTest; }
+        if (code == kInOptions) { nav_options(); return Action::CloseSoundTest; }
+        if (code == kInSettings) { nav_side(1); return Action::CloseSoundTest; }
+        if (code == kInQuit) return Action::Quit;
     }
     return Action::None;
 }
@@ -2703,13 +2866,14 @@ void Window::draw_about(const View& view, const std::vector<Stop>& stops, uint32
 void Window::draw(const View& view, const std::vector<Stop>& stops, bool present) {
     if (suite(view)) { w_ = float(sbs_width(view)); h_ = 720; }
     const uint32_t accent = active_accent(view);
-    if (suite(view) && (page_ == 0 || page_ == 4 || page_ == 5)) {
+    if (suite(view) && (page_ == 0 || page_ == 4 || page_ == 5 || page_ == 6)) {
         SDL_SetRenderDrawColor(renderer_, R(kMidnight), G(kMidnight), B(kMidnight), 255);
         SDL_RenderClear(renderer_);
         if (page_ == 0 && side_by_side_home(view)) draw_side_by_side(view, stops);
         else if (page_ == 0) draw_picker(view, stops);
         else if (page_ == 4) draw_game_page(view, stops);
-        else draw_launcher_options(view, stops);
+        else if (page_ == 5) draw_launcher_options(view, stops);
+        else draw_sound_test(view, stops);
     } else {
         draw_background(view);
         if (suite(view)) draw_pc_rail(view, stops);
@@ -3065,8 +3229,8 @@ Action Window::activate(View& view, const std::vector<Stop>& stops, int index) {
             case kUiTab:  // the options tabs: select and stay
                 if (s.ui_arg == std::clamp(view.selected_game, 0, 1)) return Action::None;
                 view.selected_game = s.ui_arg; return Action::SelectGame;
-            case kUiHome: nav_home(); return Action::None;
-            case kUiAbout: if (side_page()) return to_side_page(2); nav_side(2); scroll_y_ = 0; return Action::None;
+            case kUiHome: { const bool was_st = page_ == 6; nav_home(); return was_st ? Action::CloseSoundTest : Action::None; }
+            case kUiAbout: { const bool was_st = page_ == 6; if (side_page()) return to_side_page(2); nav_side(2); scroll_y_ = 0; return was_st ? Action::CloseSoundTest : Action::None; }
             case kUiContinue: return Action::Continue;
             case kUiInstall: return Action::Install;
             case kUiUpdate: return view.update_downloading ? Action::None
@@ -3090,6 +3254,20 @@ Action Window::activate(View& view, const std::vector<Stop>& stops, int index) {
             case kUiOptRow: if (opt_row_ != s.ui_arg) { opt_row_ = s.ui_arg; } return Action::None;
             case kUiOptLess: opt_row_ = s.ui_arg; return suite_key(view, kInLeft);
             case kUiOptMore: opt_row_ = s.ui_arg; return suite_key(view, kInRight);
+            case kUiStRow:
+                if (view.sound_test.selected == s.ui_arg) return Action::SoundTestPlayToggle;
+                sound_test_row = s.ui_arg;
+                return Action::SoundTestSelectRow;
+            case kUiStPlay: return Action::SoundTestPlayToggle;
+            case kUiStStop: return Action::SoundTestStop;
+            case kUiStPrev: return Action::SoundTestPrev;
+            case kUiStNext: return Action::SoundTestNext;
+            case kUiStMode: return Action::SoundTestModeToggle;
+            case kUiStLoop: return Action::SoundTestLoopToggle;
+            case kUiStFav: return Action::SoundTestFavToggle;
+            case kUiStHome: return Action::SoundTestSetHome;
+            case kUiStVolDown: return Action::SoundTestVolDown;
+            case kUiStVolUp: return Action::SoundTestVolUp;
         }
         return Action::None;
     }
@@ -3393,7 +3571,7 @@ Action Window::run(View& view) {
                 if(e.type==SDL_EVENT_GAMEPAD_ADDED) open_pad(e.gdevice.which); }  // (one connected meanwhile)
             if(splash_active_||splash_swallow_){ SDL_Delay(8); continue; } }
 
-        if (suite(view) && (page_ == 0 || page_ == 4 || page_ == 5) && SDL_GetTicks() >= stick_ready_) {
+        if (suite(view) && (page_ == 0 || page_ == 4 || page_ == 5 || page_ == 6) && SDL_GetTicks() >= stick_ready_) {
             for (SDL_Gamepad* pad : pads_) {  // left stick, deadzone + repeat; drift is not a press
                 const int x = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX);
                 const int y = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY);
@@ -3447,6 +3625,13 @@ Action Window::run(View& view) {
                 continue;
             }
             if (e.type == SDL_EVENT_MOUSE_WHEEL && slide_ >= 0) continue;
+            if (e.type == SDL_EVENT_MOUSE_WHEEL && page_ == 6) {
+                const int total = int(view.sound_test.tracks.size());
+                const int max_s = std::max(0, total - kStVisibleRows);
+                const int step = e.wheel.y > 0 ? -3 : (e.wheel.y < 0 ? 3 : 0);
+                st_scroll_ = std::clamp(st_scroll_ + step, 0, max_s);
+                continue;
+            }
             if (e.type == SDL_EVENT_MOUSE_WHEEL && (page_ == 1 || page_ == 2)) {
                 scroll_y_ = std::clamp(scroll_y_ - e.wheel.y * 34.0f, 0.0f, max_scroll_);
                 continue;
@@ -3606,7 +3791,7 @@ Action Window::run(View& view) {
                     listening_action_ = -1;
                     continue;
                 }
-                if (suite(view) && (page_ == 0 || page_ == 4 || page_ == 5)) {
+                if (suite(view) && (page_ == 0 || page_ == 4 || page_ == 5 || page_ == 6)) {
                     int code = -1;
                     if (sc == SDL_SCANCODE_LEFT) code = kInLeft;
                     else if (sc == SDL_SCANCODE_RIGHT) code = kInRight;
@@ -3623,6 +3808,12 @@ Action Window::run(View& view) {
                     else if (sc == SDL_SCANCODE_Q) code = kInQuit;
                     else if (sc == SDL_SCANCODE_R) code = kInContinue;
                     else if (sc == SDL_SCANCODE_U) code = kInUpdate;
+                    else if (page_ == 6 && sc == SDL_SCANCODE_E) code = kInStMode;
+                    else if (page_ == 6 && sc == SDL_SCANCODE_L) code = kInStLoop;
+                    else if (page_ == 6 && sc == SDL_SCANCODE_F) code = kInStFav;
+                    else if (page_ == 6 && sc == SDL_SCANCODE_H) code = kInStHome;
+                    else if (page_ == 6 && (sc == SDL_SCANCODE_MINUS || sc == SDL_SCANCODE_KP_MINUS)) code = kInStVolDown;
+                    else if (page_ == 6 && (sc == SDL_SCANCODE_EQUALS || sc == SDL_SCANCODE_KP_PLUS)) code = kInStVolUp;
                     if (code >= 0) { const Action a = suite_key(view, code); if (a != Action::None) return a; }
                     continue;
                 }
@@ -3666,7 +3857,7 @@ Action Window::run(View& view) {
                 // Mapping). With the mouse over nothing, the first press only shows the selection. (Home, a game's
                 // page and Launcher options keep their own selection: suite_key.)
                 if (from_mouse && listening_ds_ < 0 && listening_extra_ < 0 && listening_action_ < 0 &&
-                    !(suite(view) && (page_ == 0 || page_ == 4 || page_ == 5))) {
+                    !(suite(view) && (page_ == 0 || page_ == 4 || page_ == 5 || page_ == 6))) {
                     if (hover_ >= 0 && size_t(hover_) < stops.size()) focus_ = hover_;
                     else continue;
                 }
@@ -3696,7 +3887,7 @@ Action Window::run(View& view) {
                     else listen_note_ = "Keyboard key only - B cancels";
                     continue;
                 }
-                if (suite(view) && (page_ == 0 || page_ == 4 || page_ == 5)) {
+                if (suite(view) && (page_ == 0 || page_ == 4 || page_ == 5 || page_ == 6)) {
                     int code = -1;  // South confirms, East cancels here (not both-confirm)
                     if (pad_b == ntr::kPadLeft) code = kInLeft;
                     else if (pad_b == ntr::kPadRight) code = kInRight;
@@ -3755,7 +3946,7 @@ Action Window::run(View& view) {
         // Left-stick navigation (with repeat) when not listening for a button bind.
         // (not on Home, a game's page and Launcher options: those read it at the top of the loop, and one push moved two steps)
         if (edit_option_ < 0 && listening_ds_ < 0 && listening_extra_ < 0 && listening_action_ < 0 && !pads_.empty() &&
-            !(suite(view) && (page_ == 0 || page_ == 4 || page_ == 5))) {
+            !(suite(view) && (page_ == 0 || page_ == 4 || page_ == 5 || page_ == 6))) {
             int dx = 0, dy = 0;
             constexpr int kDead = 16000;
             for (SDL_Gamepad* pad : pads_) {

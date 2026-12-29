@@ -49,11 +49,38 @@ final class LauncherMusic {
     private static native int nativeTrackIndex(String game, String pref);
     private static native String nativeChoiceForIndex(String game, int index);
     private static native void nativeBegin(long generation);
+    private static native int[] nativeTrackNumbers(String game);
     private static native long[] nativeEnsureTrack(String game, int index, String romPath,
                                                    String cachePath, long generation);
     private static native short[] nativeLaunchShot(String game, String romPath, int choice);
+    private static native void nativeSoundTestBegin(long generation);
+    private static native boolean nativeEnhancedReady(String romPath, String madeMusicDir, int songNumber);
+    private static native long[] nativeSoundTestOriginal(String romPath, int songNumber, String homeCachePath,
+                                                         String outWavPath, long generation);
+    private static native long[] nativeSoundTestEnhanced(String romPath, String madeMusicDir, int songNumber,
+                                                         String outWavPath, long generation);
+
+    static final class SoundTestStatus {
+        boolean active;
+        boolean playing;
+        boolean wantEnhanced;
+        boolean actualEnhanced;
+        boolean makingEnhanced;
+        boolean enhancedFailed;
+        String note = "";
+    }
 
     int trackCount(String game) { return available() ? nativeTrackCount(game) : 0; }
+    int[] trackNumbers(String game) {
+        if (!available()) return new int[0];
+        final int[] nums = nativeTrackNumbers(game);
+        return nums != null ? nums : new int[0];
+    }
+    boolean enhancedReady(File rom, File madeMusicDir, int songNumber) {
+        if (!available() || rom == null || !rom.isFile() || madeMusicDir == null || songNumber < 0)
+            return false;
+        return nativeEnhancedReady(rom.getAbsolutePath(), madeMusicDir.getAbsolutePath(), songNumber);
+    }
     int trackIndex(String game, String pref) {
         return available() ? nativeTrackIndex(game, pref == null ? "" : pref) : -1;
     }
@@ -64,6 +91,7 @@ final class LauncherMusic {
     private final Context context;
     private final Runnable onStatusChanged;
     private final LauncherUx.Generation gate = new LauncherUx.Generation();
+    private final LauncherUx.Generation stGate = new LauncherUx.Generation();
     private final Object lock = new Object();
     private final Map<String, short[]> shotCache = new HashMap<>();
 
@@ -73,6 +101,15 @@ final class LauncherMusic {
     private double gain, target;
     private RandomAccessFile source;
     private long dataOffset, frames, loopStart, at;
+    private boolean loopEnabled = true;
+    private boolean stActive, stPlaying, stWantEnhanced, stActualEnhanced, stMakingEnhanced, stEnhancedFailed;
+    private String stNote = "";
+    private File stRom, stMadeDir;
+    private int stSongNumber = -1;
+    private long stCurrentGen = 0;
+    private File stOrigFile, stEnhFile;
+    private long stOrigData, stOrigFrames, stOrigLoop;
+    private long stEnhData, stEnhFrames, stEnhLoop;
     private short[] shot;
     private int shotAt;
     private double shotGain = 1;
@@ -304,19 +341,305 @@ final class LauncherMusic {
      *  resurrect. ensure() on the next refresh starts it again from the top. */
     void stop() {
         final long generation;
+        final long stGen;
         synchronized (lock) {
             generation = gate.invalidate();
+            stGen = stGate.invalidate();
             key = "";
             shot = null;
             shotAt = 0;
             launchHandoff = false;
             gain = 0;
             target = 0;
+            loopEnabled = true;
+            stActive = false;
+            stPlaying = false;
+            stMakingEnhanced = false;
+            stActualEnhanced = false;
+            stEnhancedFailed = false;
+            stNote = "";
+            stOrigFile = null;
+            stEnhFile = null;
             closeSourceLocked();
         }
-        if (available()) nativeBegin(generation);
+        if (available()) {
+            nativeBegin(generation);
+            nativeSoundTestBegin(stGen);
+        }
         status = Status.None;  // no callback: a posted refresh must not restart it
         stopWriter();
+    }
+
+    // ---- Sound Test -------------------------------------------------------------------------
+
+    boolean soundTestActive() {
+        synchronized (lock) { return stActive; }
+    }
+
+    SoundTestStatus soundTestStatus() {
+        final SoundTestStatus s = new SoundTestStatus();
+        synchronized (lock) {
+            s.active = stActive;
+            s.playing = stPlaying;
+            s.wantEnhanced = stWantEnhanced;
+            s.actualEnhanced = stActualEnhanced;
+            s.makingEnhanced = stMakingEnhanced;
+            s.enhancedFailed = stEnhancedFailed;
+            s.note = stNote;
+        }
+        return s;
+    }
+
+    private void notifyStatus() {
+        if (onStatusChanged != null) onStatusChanged.run();
+    }
+
+    private void swapSourceLocked(File file, long off, long frms, long loopSt, long newAt, double startGain) {
+        if (file == null || frms <= 0) return;
+        final RandomAccessFile raf;
+        try {
+            raf = new RandomAccessFile(file, "r");
+        } catch (IOException e) {
+            return;
+        }
+        closeSourceLocked();
+        source = raf;
+        dataOffset = off;
+        frames = frms;
+        loopStart = loopSt;
+        at = Math.max(0L, Math.min(newAt, frms - 1));
+        gain = startGain;
+        target = 1;
+    }
+
+    void playSoundTest(String game, int songNumber, File rom, File madeMusicDir,
+                       boolean wantEnhanced, boolean loop, int volume10) {
+        setVolume(volume10);
+        if (!available() || rom == null || !rom.isFile() || songNumber < 0) {
+            stopSoundTest();
+            return;
+        }
+        final long homeGen;
+        final long stGen;
+        synchronized (lock) {
+            homeGen = gate.invalidate();
+            stGen = stGate.invalidate();
+            key = "";
+            closeSourceLocked();
+            gain = 0;
+            target = 0;
+            loopEnabled = loop;
+            stActive = true;
+            stPlaying = true;
+            stWantEnhanced = wantEnhanced;
+            stActualEnhanced = false;
+            stMakingEnhanced = false;
+            stEnhancedFailed = false;
+            stNote = "";
+            stRom = rom;
+            stMadeDir = madeMusicDir;
+            stSongNumber = songNumber;
+            stCurrentGen = stGen;
+            stOrigFile = null;
+            stEnhFile = null;
+        }
+        nativeBegin(homeGen);
+        nativeSoundTestBegin(stGen);
+        startWriter();
+        final File homeCache = new File(new File(context.getFilesDir(), "music"), game + ".wav");
+        final File origTmp = new File(context.getCacheDir(), "sound_test_orig.wav");
+        final Thread origThread = new Thread(() -> {
+            final long[] info;
+            try {
+                info = nativeSoundTestOriginal(rom.getAbsolutePath(), songNumber,
+                        homeCache.getAbsolutePath(), origTmp.getAbsolutePath(), stGen);
+            } catch (RuntimeException e) {
+                return;
+            }
+            if (!stGate.accept(stGen)) return;
+            if (info == null || info.length < 6 || info[1] <= 0 || info[3] != RATE || info[4] != CHANNELS) {
+                synchronized (lock) {
+                    if (!stGate.accept(stGen)) return;
+                    if (!stActualEnhanced && !stMakingEnhanced) {
+                        stPlaying = false;
+                        stNote = "Could not play this song from your ROM.";
+                    }
+                }
+                notifyStatus();
+                return;
+            }
+            final File srcFile = info[5] == 1L ? homeCache : origTmp;
+            synchronized (lock) {
+                if (!stGate.accept(stGen) || !stPlaying) return;
+                stOrigFile = srcFile;
+                stOrigData = info[0];
+                stOrigFrames = info[1];
+                stOrigLoop = info[2];
+                if (!stActualEnhanced) {
+                    swapSourceLocked(stOrigFile, stOrigData, stOrigFrames, stOrigLoop, 0, 0);
+                }
+            }
+            notifyStatus();
+        }, "sound-test-orig");
+        origThread.setDaemon(true);
+        origThread.start();
+
+        if (wantEnhanced && madeMusicDir != null) {
+            startSoundTestEnhanced(rom, madeMusicDir, songNumber, stGen);
+        } else {
+            notifyStatus();
+        }
+    }
+
+    private void startSoundTestEnhanced(File rom, File madeMusicDir, int songNumber, long stGen) {
+        final boolean ready = enhancedReady(rom, madeMusicDir, songNumber);
+        synchronized (lock) {
+            if (!stGate.accept(stGen) || !stPlaying) return;
+            stMakingEnhanced = true;
+            stEnhancedFailed = false;
+            stNote = ready ? "Loading Enhanced..." : "Making Enhanced version in background...";
+        }
+        notifyStatus();
+        final File enhTmp = new File(context.getCacheDir(), "sound_test_enh.wav");
+        final Thread enhThread = new Thread(() -> {
+            final long[] info;
+            try {
+                info = nativeSoundTestEnhanced(rom.getAbsolutePath(), madeMusicDir.getAbsolutePath(),
+                        songNumber, enhTmp.getAbsolutePath(), stGen);
+            } catch (RuntimeException e) {
+                synchronized (lock) {
+                    if (!stGate.accept(stGen)) return;
+                    stMakingEnhanced = false;
+                    stEnhancedFailed = true;
+                    stNote = "Enhanced version unavailable; playing Original.";
+                }
+                notifyStatus();
+                return;
+            }
+            if (!stGate.accept(stGen)) return;
+            if (info == null || info.length < 5 || info[1] <= 0 || info[3] != RATE || info[4] != CHANNELS) {
+                synchronized (lock) {
+                    if (!stGate.accept(stGen)) return;
+                    stMakingEnhanced = false;
+                    stEnhancedFailed = true;
+                    stNote = "Enhanced version unavailable; playing Original.";
+                }
+                notifyStatus();
+                return;
+            }
+            synchronized (lock) {
+                if (!stGate.accept(stGen) || !stPlaying) return;
+                stMakingEnhanced = false;
+                stEnhancedFailed = false;
+                stEnhFile = enhTmp;
+                stEnhData = info[0];
+                stEnhFrames = info[1];
+                stEnhLoop = info[2];
+                if (stWantEnhanced) {
+                    final long newAt = (source != null && frames > 0)
+                            ? LauncherUx.seekFrameForSwitch(at, RATE, stEnhFrames, RATE, stEnhLoop, loopEnabled)
+                            : 0L;
+                    swapSourceLocked(stEnhFile, stEnhData, stEnhFrames, stEnhLoop, newAt,
+                            source != null ? Math.max(gain, 0.8) : 0.0);
+                    stActualEnhanced = true;
+                    stNote = "";
+                }
+            }
+            notifyStatus();
+        }, "sound-test-enh");
+        enhThread.setDaemon(true);
+        enhThread.start();
+    }
+
+    void setSoundTestEnhanced(boolean wantEnhanced) {
+        final File rom;
+        final File madeDir;
+        final int songNum;
+        final long gen;
+        boolean kickEnhanced = false;
+        synchronized (lock) {
+            if (!stActive || !stPlaying) return;
+            stWantEnhanced = wantEnhanced;
+            if (!wantEnhanced) {
+                if (stActualEnhanced && stOrigFile != null && stOrigFrames > 0) {
+                    final long newAt = LauncherUx.seekFrameForSwitch(at, RATE, stOrigFrames, RATE,
+                            stOrigLoop, loopEnabled);
+                    swapSourceLocked(stOrigFile, stOrigData, stOrigFrames, stOrigLoop, newAt, Math.max(gain, 0.8));
+                    stActualEnhanced = false;
+                }
+                stNote = "";
+                rom = null; madeDir = null; songNum = -1; gen = 0;
+            } else if (stEnhFile != null && stEnhFrames > 0) {
+                if (!stActualEnhanced) {
+                    final long newAt = (source != null && frames > 0)
+                            ? LauncherUx.seekFrameForSwitch(at, RATE, stEnhFrames, RATE, stEnhLoop, loopEnabled)
+                            : 0L;
+                    swapSourceLocked(stEnhFile, stEnhData, stEnhFrames, stEnhLoop, newAt, Math.max(gain, 0.8));
+                    stActualEnhanced = true;
+                }
+                stNote = "";
+                rom = null; madeDir = null; songNum = -1; gen = 0;
+            } else if (!stMakingEnhanced && stRom != null && stMadeDir != null) {
+                rom = stRom; madeDir = stMadeDir; songNum = stSongNumber; gen = stCurrentGen;
+                kickEnhanced = true;
+            } else {
+                rom = null; madeDir = null; songNum = -1; gen = 0;
+            }
+        }
+        if (kickEnhanced) {
+            startSoundTestEnhanced(rom, madeDir, songNum, gen);
+        } else {
+            notifyStatus();
+        }
+    }
+
+    void setSoundTestLoop(boolean loop) {
+        synchronized (lock) { loopEnabled = loop; }
+    }
+
+    void stopSoundTestPlayback() {
+        final long stGen;
+        synchronized (lock) {
+            stGen = stGate.invalidate();
+            closeSourceLocked();
+            gain = 0;
+            target = 0;
+            stPlaying = false;
+            stMakingEnhanced = false;
+            stActualEnhanced = false;
+            stEnhancedFailed = false;
+            stNote = "";
+            stOrigFile = null;
+            stEnhFile = null;
+        }
+        if (available()) nativeSoundTestBegin(stGen);
+        notifyStatus();
+    }
+
+    void stopSoundTest() {
+        final long stGen;
+        synchronized (lock) {
+            stGen = stGate.invalidate();
+            closeSourceLocked();
+            key = "";
+            gain = 0;
+            target = 0;
+            loopEnabled = true;
+            stActive = false;
+            stPlaying = false;
+            stMakingEnhanced = false;
+            stActualEnhanced = false;
+            stEnhancedFailed = false;
+            stNote = "";
+            stOrigFile = null;
+            stEnhFile = null;
+        }
+        if (available()) nativeSoundTestBegin(stGen);
+        // Clean up temporary Sound Test WAVs (home cache and made-music remain untouched).
+        //noinspection ResultOfMethodCallIgnored
+        new File(context.getCacheDir(), "sound_test_orig.wav").delete();
+        //noinspection ResultOfMethodCallIgnored
+        new File(context.getCacheDir(), "sound_test_enh.wav").delete();
     }
 
     private void closeSourceLocked() {
@@ -437,7 +760,16 @@ final class LauncherMusic {
         if (musicAudible && source != null && frames > 0 && (gainFrom > 0 || gain > 0)) {
             int doneFrames = 0;
             while (doneFrames < CHUNK_FRAMES) {
-                at = LauncherUx.loopFrame(at, frames, loopStart);
+                if (at >= frames) {
+                    if (!loopEnabled) {
+                        closeSourceLocked();
+                        gain = 0;
+                        target = 0;
+                        stPlaying = false;
+                        break;
+                    }
+                    at = LauncherUx.loopFrame(at, frames, loopStart);
+                }
                 final int span = (int) Math.min(CHUNK_FRAMES - doneFrames, frames - at);
                 if (span <= 0) break;
                 final int want = span * CHANNELS * 2;
