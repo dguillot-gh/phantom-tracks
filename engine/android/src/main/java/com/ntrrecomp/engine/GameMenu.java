@@ -1388,6 +1388,30 @@ final class GameMenu {
                                     : "Sharp pixels has no strength adjustment. ")
                     + MenuRows.get("graphics.filter_strength").help);
         }
+
+        final int up = ScopedPrefs.getUpscaler(prefs);
+        final boolean upBlockedByFilter = sf != 0;
+        final Item upItem = choiceRow(list, "graphics.upscaler", null, ScopedPrefs.UPSCALER_NAMES, up, null, i -> {
+            prefs.edit().putInt("upscaler", i).apply();
+            NativeInput.nativeSetUpscaler(i, ScopedPrefs.getUpscalerSharpness(prefs));
+            rebuild("graphics.upscaler");
+        });
+        if (upBlockedByFilter) {
+            upItem.help("Paused while a Screen filter is active. Set Screen filter to None to use FSR.");
+        }
+        final boolean upActive = up != 0 && !upBlockedByFilter;
+        final Item usItem = choiceRow(list, "graphics.upscaler_sharpness", null, ScopedPrefs.PERCENT_NAMES,
+                ScopedPrefs.upscalerSharpnessIndex(prefs), null, i -> {
+                    if (!upActive) return;
+                    final int pct = i * 10;
+                    prefs.edit().putInt("upscaler_sharpness", pct).apply();
+                    NativeInput.nativeSetUpscaler(ScopedPrefs.getUpscaler(prefs), pct);
+                });
+        if (!upActive) {
+            usItem.disable((upBlockedByFilter ? "Paused while a Screen filter is active. "
+                                              : "Turn on Upscaler (FSR) first. ")
+                    + MenuRows.get("graphics.upscaler_sharpness").help);
+        }
     }
 
     // ---- CONTROLS ---------------------------------------------------------------------------------------------------

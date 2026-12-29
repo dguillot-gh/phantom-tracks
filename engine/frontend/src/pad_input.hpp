@@ -18,6 +18,8 @@ extern std::atomic<int> show;       // a screen layout asked for (0 touch screen
 extern std::atomic<int> smooth;     // the picture filter asked for (0 sharp pixels, 1 smooth); -1: none
 extern std::atomic<int> screen_filter;    // post-processing ScreenFilter (0 None..10 DsColour); -1: none
 extern std::atomic<int> filter_strength;  // filter strength 0..100%; -1: none
+extern std::atomic<int> upscaler;         // spatial Upscaler (0 Off, 1 FSR); -1: none
+extern std::atomic<int> upscaler_sharpness; // upscaler sharpness 0..100%; -1: none
 extern std::atomic<int> mix_volumes;      // music, effects << 8, low health beep << 16, each 0..100%; -1: none
 extern std::atomic<int> master_volume;    // master volume 0..100%; -1: none
 extern std::atomic<bool> fps;       // the FPS counter is shown

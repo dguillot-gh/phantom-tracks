@@ -968,6 +968,23 @@ final class LauncherLook {
                 ScopedPrefs.putInt(a, registry, settingsScope, "filter_strength", ((fsi + 1) % 11) * 10);
                 host.onRefresh();
             });
+            final int up = ScopedPrefs.getUpscaler(sp);
+            final String[] upNames = ScopedPrefs.UPSCALER_NAMES;
+            stepperRow(rows, "Upscaler", upNames[up], accent, () -> {
+                ScopedPrefs.putInt(a, registry, settingsScope, "upscaler", (up + upNames.length - 1) % upNames.length);
+                host.onRefresh();
+            }, () -> {
+                ScopedPrefs.putInt(a, registry, settingsScope, "upscaler", (up + 1) % upNames.length);
+                host.onRefresh();
+            });
+            final int usi = ScopedPrefs.upscalerSharpnessIndex(sp);
+            stepperRow(rows, "Sharpness", (usi * 10) + "%", accent, () -> {
+                ScopedPrefs.putInt(a, registry, settingsScope, "upscaler_sharpness", ((usi + 10) % 11) * 10);
+                host.onRefresh();
+            }, () -> {
+                ScopedPrefs.putInt(a, registry, settingsScope, "upscaler_sharpness", ((usi + 1) % 11) * 10);
+                host.onRefresh();
+            });
             final int fixes = Math.max(0, Math.min(3, sp.getInt("fixes", 0)));
             final String[] fixNames = {"Off", "Seams", "Warp", "Both"};
             stepperRow(rows, "3D fixes", fixNames[fixes], accent, () -> {
