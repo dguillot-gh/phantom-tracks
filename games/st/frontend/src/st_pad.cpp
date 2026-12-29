@@ -33,6 +33,7 @@
 #include <utility>
 
 #include "act_commit.hpp"
+#include "st_outfit.hpp"
 #include "st_prompt.hpp"
 #include "ntr/runtime.hpp"
 #include "st_actions.hpp"
@@ -202,7 +203,10 @@ bool link_free_frame() {
 // Link now), `before`. func_ov017_020bcde8 calls it every field update, with false while a conversation, an event or a
 // pause holds Link; it is not called at all on the game's other screens. A few frames' grace: the field may update
 // every second frame.
-extern "C" void st_pad_field(NtrCpu* c) { g_free = (c->r[2] & 0xFF) != 0 ? 3 : 0; }
+extern "C" void st_pad_field(NtrCpu* c) {
+    g_free = (c->r[2] & 0xFF) != 0 ? 3 : 0;
+    if (g_free) st::outfit::update(c);  // (a new outfit goes on here)
+}
 
 // Overlay 0 0x02096AD4 (UnkStruct_027e0ce0_40_Base_14::func_ov000_02096af4: Link stops), `instead`. Called by the
 // touch movement (func_ov017_020be44c) when no stylus is down, where the patch calls its 0x02044B28 instead: the stick

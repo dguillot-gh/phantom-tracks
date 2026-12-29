@@ -7,6 +7,8 @@
 #include <cstdint>
 #include <string>
 
+struct NtrCpu;
+
 namespace st::outfit {
 
 // Menu / settings choice for Link's outfit. Default is Story (0), which always returns the game's own answer.
@@ -31,12 +33,11 @@ enum class Caller : int {
     DialogueOrEvent,  // ov062 ActorUnkNICO, ov088 ActorUnkDMCH, ov006 006_Paint, ov011 011_WorldMap
 };
 
-// Pure decision rule: given the setting, whether the save owns and wears the recruit uniform,
-// which caller asked, and whether a story outfit-change cutscene is active, returns the boolean
-// answer for HasRecruitUniform(). "Story" always returns the game's own answer (owns && wears).
-inline bool resolve(Mode setting, bool owns, bool wears, Caller caller, bool in_change_cutscene = false) {
-    const bool game_answer = owns && wears;
-    if (setting == Mode::Story || in_change_cutscene) return game_answer;
+// Pure decision rule: given the setting, the game's own answer (owns and wears the recruit uniform) and which caller
+// asked, returns the answer for HasRecruitUniform(). "Story" always returns the game's own. A chosen outfit stays on in
+// the scene where the story has him change (Zelda's room): the scene runs the same either way.
+inline bool resolve(Mode setting, bool game_answer, Caller caller) {
+    if (setting == Mode::Story) return game_answer;
     switch (caller) {
         case Caller::PlayerModel:
         case Caller::PlayerLandIcon:
@@ -85,6 +86,26 @@ bool set_release(const std::string& game_code, int revision = 0);
 // Set / read the active outfit mode (lock-free atomic; safe across UI and game threads).
 void set_mode(Mode m);
 Mode mode();
+
+// The release set (st_outfit_hook.cpp's addresses go by it).
+enum class Release : int { None = 0, Usa, Eur, Eur1 };
+Release release();
+
+// Whether Link should change where he stands: set when the setting changes, taken by update().
+void want_change(bool on);
+bool change_wanted();
+// Link changes, if it is wanted; every frame that the player controls him on foot (st_pad_field), so never in a
+// cutscene. (st_outfit_hook.cpp)
+void update(NtrCpu* c);
+
+// Whether a scene loads the outfit it would leave out as well, so that he can change into it at once: the main player's
+// (player 0, flags as on foot, not a battle's bit 2) files 3 and 4, on the first pass, and with plenty of room. The scenes
+// looked at had 800 to 930 KB free then, and 108 KB or more in play.
+inline constexpr uint32_t kRoomForBoth = 600 * 1024;
+inline bool load_both(uint32_t player, uint32_t file, uint32_t first_pass, uint32_t flags, uint32_t bytes_free) {
+    return player == 0 && (file == 3 || file == 4) && first_pass != 0 && flags != 0 && !(flags & 4) &&
+           bytes_free >= kRoomForBoth;
+}
 
 // Classify a guest return address (LR, with or without Thumb bit 0) against the active release's table.
 Caller classify_lr(uint32_t lr);

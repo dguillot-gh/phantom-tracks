@@ -95,6 +95,7 @@ constexpr ReleaseTable kEur1 = {kEur1Callers, sizeof(kEur1Callers) / sizeof(kEur
 
 std::atomic<const ReleaseTable*> g_table{&kNone};
 std::atomic<int> g_mode{static_cast<int>(Mode::Story)};
+std::atomic<bool> g_change{false};
 
 }  // namespace
 
@@ -121,7 +122,17 @@ bool set_release(const std::string& game_code, int revision) {
     return false;
 }
 
-void set_mode(Mode m) { g_mode.store(to_index(m), std::memory_order_relaxed); }
+void set_mode(Mode m) {
+    if (g_mode.exchange(to_index(m), std::memory_order_relaxed) != to_index(m)) want_change(true);
+}
+
+void want_change(bool on) { g_change.store(on, std::memory_order_release); }
+bool change_wanted() { return g_change.load(std::memory_order_acquire); }
+
+Release release() {
+    const ReleaseTable* t = g_table.load(std::memory_order_acquire);
+    return t == &kUsa ? Release::Usa : t == &kEur ? Release::Eur : t == &kEur1 ? Release::Eur1 : Release::None;
+}
 
 Mode mode() { return from_index(g_mode.load(std::memory_order_relaxed)); }
 
@@ -145,5 +156,5 @@ extern "C" void st_outfit_has_uniform(NtrCpu* c, const uint32_t* /*args*/) {
     if (m == st::outfit::Mode::Story) return;
     const st::outfit::Caller caller = st::outfit::classify_lr(c->r[14]);
     const bool game_answer = (c->r[0] & 0xFFu) != 0;
-    c->r[0] = st::outfit::resolve(m, game_answer, game_answer, caller, false) ? 1u : 0u;
+    c->r[0] = st::outfit::resolve(m, game_answer, caller) ? 1u : 0u;
 }
