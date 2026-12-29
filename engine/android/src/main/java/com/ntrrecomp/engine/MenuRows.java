@@ -216,6 +216,11 @@ final class MenuRows {
                         + "Edge Smoothing, or DS Colour.", false, BOTH_GAMES, "");
         add("graphics.filter_strength", GRAPHICS, MAIN, "", "Filter strength", CHOICE,
                 "How strong the screen filter effect is (0% turns the effect off).", false, BOTH_GAMES, "");
+        add("graphics.upscaler", GRAPHICS, MAIN, "UPSCALER", "Upscaler", CHOICE,
+                "Enlarge the finished picture with AMD FSR 1 for sharper edges at lower internal resolution. "
+                        + "Paused while a Screen filter is active.", false, BOTH_GAMES, "");
+        add("graphics.upscaler_sharpness", GRAPHICS, MAIN, "", "Sharpness", CHOICE,
+                "How strong FSR sharpening is (0% turns sharpening off; default 50%).", false, BOTH_GAMES, "");
 
         // ---- AUDIO
         add("game.master_volume", AUDIO, "VOLUME", "Master volume", SLIDER,

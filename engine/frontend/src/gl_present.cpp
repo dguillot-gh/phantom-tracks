@@ -374,6 +374,7 @@ void GlPresenter::shutdown() {
         if (fp.program) glDeleteProgram(fp.program);
         fp = FilterProgram{};
     }
+    upscaler_.shutdown();
     glDeleteProgram(program_);
     SDL_GL_MakeCurrent(window_, nullptr);
     SDL_GL_DestroyContext(context_);
@@ -770,6 +771,9 @@ bool GlPresenter::kept_screen(const Rect& where, bool smooth, float u0, float v0
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D_ARRAY, kept_tex_);
     if (draw_screen_filtered(where, u0, v0, u1, v1, kept_w_, kept_h_, 256, 192, 0.0f, 0)) return true;
+    if (upscaler_.draw(where, u0, v0, u1, v1, kept_w_, kept_h_, 0, 0, false, false, offscreen_,
+                       screen_filter_ != ScreenFilter::None, width_, height_, shift_, fade_))
+        return true;
     const int f = smooth ? GL_LINEAR : GL_NEAREST;
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, f);
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, f);
@@ -822,6 +826,10 @@ void GlPresenter::screen(const ntr::Frame& frame, int layer, const Rect& where, 
     const int swap = kEs && frame.top && frame.bottom ? 1 : 0;
     const bool rounded = round_.alpha > 0.0f;
     if (!rounded && draw_screen_filtered(where, u0, v0, u1, v1, tex_w, tex_h, ds_w, 192, layer_idx, swap)) return;
+    if (!rounded &&
+        upscaler_.draw(where, u0, v0, u1, v1, tex_w, tex_h, int(layer_idx + 0.5f), swap, frame.top && frame.bottom,
+                       rounded, offscreen_, screen_filter_ != ScreenFilter::None, width_, height_, shift_, fade_))
+        return;
     const int f = smooth ? GL_LINEAR : GL_NEAREST;
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, f);
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, f);

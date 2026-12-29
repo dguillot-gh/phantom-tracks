@@ -112,6 +112,10 @@ public class NtrGameActivity extends SDLActivity {
         args.add(ScopedPrefs.SCREEN_FILTER_ARGS[ScopedPrefs.getScreenFilter(prefs)]);
         args.add("--filter-strength");
         args.add(String.valueOf(ScopedPrefs.getFilterStrength(prefs)));
+        args.add("--upscaler");
+        args.add(ScopedPrefs.UPSCALER_ARGS[ScopedPrefs.getUpscaler(prefs)]);
+        args.add("--upscaler-sharpness");
+        args.add(String.valueOf(ScopedPrefs.getUpscalerSharpness(prefs)));
         args.add("--volume");
         args.add(String.valueOf(ScopedPrefs.getMasterVolume(prefs)));
         for (int i = 0; i < ScopedPrefs.MIX_KEYS.length; i++) {
@@ -294,6 +298,7 @@ public class NtrGameActivity extends SDLActivity {
         }
         NativeInput.nativeSetTextures(ScopedPrefs.getTexFilter(prefs));
         NativeInput.nativeSetScreenFilter(ScopedPrefs.getScreenFilter(prefs), ScopedPrefs.getFilterStrength(prefs));
+        NativeInput.nativeSetUpscaler(ScopedPrefs.getUpscaler(prefs), ScopedPrefs.getUpscalerSharpness(prefs));
         NativeInput.nativeSetMasterVolume(ScopedPrefs.getMasterVolume(prefs));
         ScopedPrefs.sendMixVolumes(prefs);
         NativeInput.nativeSetFrameRate(ScopedPrefs.getFrameRate(prefs));
