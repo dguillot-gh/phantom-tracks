@@ -25,6 +25,10 @@ public:
     MadeMusic(std::span<const uint8_t> rom, std::filesystem::path folder);
     ~MadeMusic();  // (stops the work; what is half made is thrown away)
 
+    // Ask all active background music builds to stop cleanly (e.g. Android onStop/onDestroy).
+    static void cancelAll();
+    static void clearCancelAll();
+
     // The game plays this song (songHash) and has the original for it.
     void want(uint64_t song);
     // Everything there is by now, when that is more than at the last call; else null.

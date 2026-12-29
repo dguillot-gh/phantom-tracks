@@ -23,11 +23,12 @@ final class ControllerDiagramView extends View {
     private static final String[] PAD_IDS = {
             "lb", "rb", "back", "start",
             "up", "down", "left", "right",
-            "north", "east", "south", "west"
+            "north", "east", "south", "west",
+            "leftstick", "rightstick"
     };
 
     private static final String[] DS_SHORT = {
-            "A", "B", "X", "Y", "L", "R", "ST", "SEL", "▲", "▼", "◀", "▶"
+            "A", "B", "X", "Y", "L", "R", "ST", "SEL", "▲", "▼", "◀", "▶", "SWAP", "BLOW"
     };
 
     private PadMap padMap = new PadMap();
@@ -124,9 +125,9 @@ final class ControllerDiagramView extends View {
         c.drawPath(body, bodyPaint);
         c.drawPath(body, bodyStroke);
 
-        // Subtle analog sticks (visual reference, non-bindable)
-        drawStick(c, ox + 174f * scale, oy + 146f * scale, 19f * scale);
-        drawStick(c, ox + 286f * scale, oy + 146f * scale, 19f * scale);
+        // The analog sticks: what a click on each is (L3, R3)
+        drawStick(c, ox + 174f * scale, oy + 146f * scale, 19f * scale, scale, 12);
+        drawStick(c, ox + 286f * scale, oy + 146f * scale, 19f * scale, scale, 13);
 
         // Center Select / Start pills
         drawCenterPill(c, ox + 196f * scale, oy + 104f * scale, 22f * scale, 11f * scale, scale, 2); // back
@@ -165,17 +166,25 @@ final class ControllerDiagramView extends View {
         subTextPaint.setColor(LauncherLook.MUTED);
         subTextPaint.setTextSize(11f * scale);
         final String hint = selectedDs >= 0
-                ? "Tap any button on the controller (or press it on your gamepad) to bind DS \"" + PadMap.DS_NAMES[selectedDs] + "\""
+                ? "Tap any button on the controller (or press it on your gamepad) to bind " + PadMap.SLOT_NAMES[selectedDs]
                 : "Tap any button on the controller or list to swap bindings";
         c.drawText(hint, bx, oy + 266f * scale, subTextPaint);
     }
 
-    private void drawStick(Canvas c, float x, float y, float r) {
+    private void drawStick(Canvas c, float x, float y, float r, float scale, int idx) {
+        final int ds = dsIndexForPad(PAD_IDS[idx]);
+        final boolean sel = (ds >= 0 && ds == selectedDs);
+        hitRects[idx].set(x - r, y - r, x + r, y + r);
+        cx[idx] = x;
+        cy[idx] = y;
         c.drawCircle(x, y, r, stickPaint);
-        btnStroke.setColor(0xFF28354D);
+        btnStroke.setColor(sel ? accent : 0xFF28354D);
         c.drawCircle(x, y, r, btnStroke);
-        btnPaint.setColor(0xFF1D273B);
-        c.drawCircle(x, y, r * 0.68f, btnPaint);
+        btnPaint.setColor(sel ? accent : 0xFF1D273B);
+        c.drawCircle(x, y, r * 0.78f, btnPaint);
+        textPaint.setColor(sel ? LauncherLook.INK : LauncherLook.TEXT);
+        textPaint.setTextSize(8.5f * scale);
+        c.drawText(ds >= 0 ? DS_SHORT[ds] : "-", x, y + 3f * scale, textPaint);
     }
 
     private void drawBumper(Canvas c, float x, float y, float bw, float bh, float scale, int idx) {
@@ -222,7 +231,7 @@ final class ControllerDiagramView extends View {
         c.drawRoundRect(r, 4f * scale, 4f * scale, btnPaint);
         c.drawRoundRect(r, 4f * scale, 4f * scale, btnStroke);
         textPaint.setColor(sel ? LauncherLook.INK : LauncherLook.TEXT);
-        textPaint.setTextSize(9.5f * scale);
+        textPaint.setTextSize((ds >= 0 && DS_SHORT[ds].length() > 3 ? 7.5f : 9.5f) * scale);
         c.drawText(ds >= 0 ? DS_SHORT[ds] : "-", x, y + 3.5f * scale, textPaint);
     }
 
@@ -237,7 +246,7 @@ final class ControllerDiagramView extends View {
         c.drawCircle(x, y, rad, btnPaint);
         c.drawCircle(x, y, rad, btnStroke);
         textPaint.setColor(sel ? LauncherLook.INK : LauncherLook.TEXT);
-        textPaint.setTextSize(11.5f * scale);
+        textPaint.setTextSize((ds >= 0 && DS_SHORT[ds].length() > 3 ? 7.5f : 11.5f) * scale);
         c.drawText(ds >= 0 ? DS_SHORT[ds] : "-", x, y + 4f * scale, textPaint);
     }
 
@@ -254,7 +263,7 @@ final class ControllerDiagramView extends View {
         c.drawRoundRect(pill, 6f * scale, 6f * scale, btnStroke);
         subTextPaint.setColor(sel ? LauncherLook.INK : LauncherLook.MUTED);
         subTextPaint.setTextSize(8.5f * scale);
-        final String dsName = ds >= 0 ? PadMap.DS_NAMES[ds] : "-";
+        final String dsName = ds >= 0 ? PadMap.SLOT_NAMES[ds] : "-";
         c.drawText(physName + " \u2192 " + dsName, px, py + 3f * scale, subTextPaint);
     }
 

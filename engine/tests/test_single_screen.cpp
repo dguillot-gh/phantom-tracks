@@ -1,9 +1,13 @@
 // The Single screen layout (frontend/src/single_screen.hpp): the scene each kind of frame gets, where each screen
 // goes in each scene, and that a click lands on the DS point under it (to_ds through views.bottom).
+#include <array>
+#include <initializer_list>
 #include <string_view>
+#include <vector>
 #include <cmath>
 #include <cstdio>
 
+#include "minimap.hpp"
 #include "obj_rect.hpp"
 #include "hd_text.hpp"
 #include "single_screen.hpp"
@@ -374,6 +378,162 @@ static void test_hints() {
     CHECK(std::string_view(single_scene_name(SingleScene::Peek)) == "map peek");
 }
 
+// A minimap the player dragged and sized: there in the field, on foot and on a vehicle; the big map (the peek) and every
+// other scene as without it.
+static void test_dragged_minimap() {
+    struct Shape { float w, h; int extra; };
+    const Shape shapes[] = {{960, 720, 0}, {1280, 800, 26}, {1280, 720, k169}, {1680, 720, 96}, {1280, 720, 96},
+                            {1080, 2400, 0}, {2400, 1080, 96}};
+    for (const Shape& w : shapes)
+        for (const int side : {-1, 1})
+            for (const float scale : {0.5f, 1.0f, 2.0f})
+                for (const int vehicle : {0, 1, 2}) {
+                    MapPlace place;
+                    place.custom = true, place.side = side, place.mx = 0.2f, place.my = 0.7f, place.scale = scale;
+                    const auto views = [&](SingleScene scene) {
+                        return compute_single_views(w.w, w.h, scene, w.extra, 1, true, vehicle == 1, vehicle == 2);
+                    };
+                    SingleViews s = views(SingleScene::Field);
+                    place_single_minimap(s, place, w.w, w.h);
+                    const Rect at = PlacedMap::rect(place, s.mini, w.w, w.h, kSingleMapAspect);
+                    CHECK(close_to(s.mini.x, at.x) && close_to(s.mini.y, at.y) && close_to(s.mini.h, at.h));
+                    for (const SingleScene scene : {SingleScene::Peek, SingleScene::Eye, SingleScene::Board}) {
+                        const SingleViews was = views(scene);
+                        SingleViews p = was;
+                        place_single_minimap(p, place, w.w, w.h);
+                        CHECK(p.mini.x == was.mini.x && p.mini.y == was.mini.y && p.mini.w == was.mini.w && p.mini.h == was.mini.h);
+                    }
+                    SingleViews back = views(SingleScene::Field);  // (the big map closed: where it was)
+                    place_single_minimap(back, place, w.w, w.h);
+                    CHECK(back.mini.x == s.mini.x && back.mini.y == s.mini.y && back.mini.h == s.mini.h);
+                    SingleViews none = views(SingleScene::Field);
+                    const Rect own = none.mini;
+                    place_single_minimap(none, MapPlace{}, w.w, w.h);  // (never dragged: the scene's own place)
+                    CHECK(none.mini.x == own.x && none.mini.y == own.y && none.mini.h == own.h);
+                }
+}
+
+// The equipped item's sprites in the top right corner, as read in the games: x, y, w, h.
+static std::vector<ObjRect> sprites(std::initializer_list<std::array<int, 4>> boxes) {
+    std::vector<ObjRect> out;
+    for (const auto& b : boxes) {
+        ObjRect o;
+        o.x0 = float(b[0]), o.y0 = float(b[1]), o.x1 = float(b[0] + b[2]), o.y1 = float(b[1] + b[3]);
+        out.push_back(o);
+    }
+    return out;
+}
+
+static void test_hints_under_item() {
+    const auto ph = sprites({{234, 6, 16, 16}, {241, 13, 16, 16}, {227, 13, 16, 16}, {241, -1, 16, 16}, {227, -1, 16, 16}});
+    const auto ph_out = sprites({{218, 6, 32, 32}, {218, 44, 32, 16}, {226, 39, 16, 8}, {234, 38, 16, 8}, {234, 22, 16, 16},
+                                 {210, 22, 8, 16}, {218, 38, 16, 8}, {250, 22, 8, 16}, {234, -2, 16, 8}, {210, 6, 8, 16},
+                                 {218, -2, 16, 8}, {250, 6, 8, 16}});  // (its circle, "Put Away" under it)
+    const auto st = sprites({{237, 24, 8, 16}, {244, 24, 8, 16}, {223, 8, 16, 16}, {226, 11, 32, 32}, {226, -3, 32, 32},
+                             {212, 11, 32, 32}, {212, -3, 32, 32}});
+    const auto st_out = sprites({{213, 9, 32, 32}, {212, 57, 32, 8}, {244, 65, 8, 8}, {244, 57, 8, 8}, {227, 47, 8, 8},
+                                 {238, 33, 16, 16}, {206, 33, 16, 16}, {238, 1, 16, 16}, {206, 1, 16, 16}, {238, 17, 16, 8}});
+    CornerBox b;
+    CHECK(corner_item_box(ph, b) && close_to(b.x0, 227) && close_to(b.x1, 256) && close_to(b.y0, 0) && close_to(b.y1, 29));
+    CHECK(corner_item_box(ph_out, b) && close_to(b.x0, 210) && close_to(b.y1, 60));
+    CHECK(corner_item_box(st, b) && close_to(b.x0, 212) && close_to(b.y1, 43));
+    CHECK(corner_item_box(st_out, b) && close_to(b.x0, 206) && close_to(b.y1, 73));
+    // Not an item: nothing, a row of hearts, the Items button, a mark over the scene, a screen of mist.
+    for (const auto& none : {sprites({}), sprites({{200, 1, 16, 16}, {213, 1, 16, 16}, {226, 1, 16, 16}, {239, 1, 16, 16}}),
+                             sprites({{204, 166, 32, 16}}), sprites({{230, 40, 16, 16}}), sprites({{192, 0, 64, 64}})})
+        CHECK(!corner_item_box(none, b));
+    // A mark elsewhere in the corner does not make it taller.
+    auto marked = ph;
+    marked.push_back(sprites({{230, 60, 16, 16}})[0]);
+    CHECK(corner_item_box(marked, b) && close_to(b.y1, 29));
+
+    // Steady: it grows at once, and is smaller, or gone, only after a while.
+    CornerItem c;
+    CHECK(!c.on() && c.rect({0, 0, 1024, 768}, 0).w == 0);
+    c.frame(ph), c.frame(ph_out);
+    const float big = c.rect({0, 0, 1024, 768}, 0).h;
+    CHECK(c.on() && close_to(big, 240));
+    for (int i = 0; i < CornerItem::kHold - 1; i++) c.frame(ph);
+    CHECK(close_to(c.rect({0, 0, 1024, 768}, 0).h, big));
+    c.frame(ph);
+    CHECK(close_to(c.rect({0, 0, 1024, 768}, 0).h, 116));
+    for (int i = 0; i < CornerItem::kHold; i++) c.frame({});
+    CHECK(!c.on());
+
+    // The hints, in every shape of window, with the minimap anywhere at any size: never on the item, inside the picture,
+    // just under it with the minimap off.
+    struct Shape { float w, h; int extra; };
+    const Shape shapes[] = {{960, 720, 0}, {1280, 800, 26}, {1920, 1080, k169}, {1680, 720, 96}, {900, 900, k169},
+                            {1280, 720, 96}, {1080, 2400, 0}, {2400, 1080, 0}};
+    for (const Shape& w : shapes)
+        for (const auto* objs : {&ph, &ph_out, &st, &st_out})
+            for (const float wide : {0.10f, 0.20f})
+                for (int at = 0; at < 60; at++) {
+                    CornerItem item;
+                    item.frame(*objs);
+                    const HudMove move{200, 0, 256, 80, w.extra};
+                    SingleViews s = compute_single_views(w.w, w.h, SingleScene::Field, w.extra, 1);
+                    const Rect r = item.rect(s.views.bottom, w.extra, &move, 1);
+                    CHECK(close_to(r.x + r.w, s.picture.x + s.picture.w, s.picture.w * 0.02f));  // (at the picture's edge)
+                    if (at) {  // (dragged: down the right side, small to large)
+                        MapPlace place;
+                        place.custom = true, place.side = 1, place.mx = 0.05f + 0.1f * float(at % 3);
+                        place.my = 0.05f * float(at / 3), place.scale = 0.5f + 0.5f * float(at % 4);
+                        s.mini = PlacedMap::rect(place, s.mini, w.w, w.h, kSingleMapAspect);
+                    }
+                    const float h = s.picture.h * 0.062f, gap = h * 0.22f, wm = s.picture.h * wide * 0.8f, wh = s.picture.h * wide;
+                    for (const bool on : {false, true}) {
+                        const MiniHintRects m = place_mini_hints(s, on, wm, wh, h, r), was = place_mini_hints(s, on, wm, wh, h);
+                        CHECK(!overlap(m.map, r) && !overlap(m.hide, r) && !overlap(m.map, m.hide));
+                        CHECK(close_to(m.map.x, was.map.x) && close_to(m.hide.x, was.hide.x));
+                        if (s.mini.x + s.mini.w / 2 < s.picture.x + s.picture.w / 2) continue;
+                        if (!on) {
+                            CHECK(close_to(m.map.y, r.y + r.h + gap) && m.hide.y + h <= s.picture.y + s.picture.h);
+                        } else if (!overlap({std::min(was.map.x, was.hide.x), was.map.y, std::max(wm, wh), 2 * h + gap}, r)) {
+                            CHECK(close_to(m.map.y, was.map.y));  // (beside a shown minimap: as without the item)
+                        }
+                        // A click where the hint is drawn is the hint's.
+                        HintHits hits;
+                        hits.add(m.map, HintAction::Map), hits.add(m.hide, HintAction::Hide);
+                        CHECK(hits.at(m.map.x + 1, m.map.y + 1) == HintAction::Map && hits.at(m.hide.x + 1, m.hide.y + 1) == HintAction::Hide);
+                    }
+                }
+    // No item, and the train's side: the place it was.
+    const SingleViews t = compute_single_views(1920, 1080, SingleScene::Field, k169, 1, false, false, true);
+    CHECK(close_to(place_mini_hints(t, false, 200, 150, 67, {1700, 0, 200, 200}).map.y, t.mini.y));
+    CHECK(close_to(place_mini_hints(t, false, 200, 150, 67, Rect{}).map.y, t.mini.y));
+}
+
+// The minimap dragged anywhere and then hidden, on the ship and the train: its hints stay in the corner of its own place,
+// never on the lever, Route or Menu (their places on the touch screen, moved out to the picture's edges).
+static void test_hidden_hints_on_vehicles() {
+    struct Shape { float w, h; int extra; };
+    const Shape shapes[] = {{960, 720, 0}, {1280, 800, 26}, {1280, 720, k169}, {1680, 720, 96}, {1280, 720, 96},
+                            {900, 900, k169}, {2280, 1080, 96}, {2400, 1080, 0}};
+    for (const Shape& w : shapes)
+        for (const bool train : {false, true})
+            for (const int side : {-1, 1})
+                for (const float my : {0.1f, 0.3f, 0.5f, 0.7f, 0.9f})
+                    for (const float scale : {0.5f, 1.0f, 2.0f}) {
+                        SingleViews s = compute_single_views(w.w, w.h, SingleScene::Field, w.extra, 1, true, !train, train);
+                        const float h = s.picture.h * 0.062f, wm = h * 2.2f, wh = h * 4.0f, k = s.picture.h / 192.0f;
+                        const MiniHintRects own = place_mini_hints(s, false, wm, wh, h);
+                        MapPlace place;
+                        place.custom = true, place.side = side, place.mx = 0.3f, place.my = my, place.scale = scale;
+                        place_single_minimap(s, place, w.w, w.h);
+                        const MiniHintRects m = place_mini_hints(s, false, wm, wh, h);
+                        CHECK(m.map.x == own.map.x && m.map.y == own.map.y && m.hide.x == own.hide.x && m.hide.y == own.hide.y);
+                        const float right = s.picture.x + s.picture.w, bottom = s.picture.y + s.picture.h;
+                        const Rect lever{right - 45 * k, s.picture.y + 64 * k, 45 * k, 76 * k};
+                        const Rect corner_r{right - 60 * k, bottom - 30 * k, 60 * k, 30 * k};
+                        const Rect corner_l{s.picture.x, bottom - 30 * k, 60 * k, 30 * k};
+                        for (const Rect& r : {m.map, m.hide})
+                            CHECK(r.w > 0 && !overlap(r, lever) && !overlap(r, corner_r) && !overlap(r, corner_l));
+                        // (shown, they go beside it as before)
+                        CHECK(close_to(place_mini_hints(s, true, wm, wh, h).map.y, s.mini.y));
+                    }
+}
+
 static void test_hint_tap() {
     const float W = 1920, H = 1080;
     // The minimap itself is a Map hit, only while it is on and shown (its place is kept when it is not).
@@ -476,6 +636,12 @@ static void test_shop() {
 }
 
 
+// The scenes with no wide sides.
+void test_plain_screens() {
+    CHECK(ntr::plain_screens(ntr::SingleScene::Board) && ntr::plain_screens(ntr::SingleScene::FileSelect));
+    CHECK(!ntr::plain_screens(ntr::SingleScene::Field) && !ntr::plain_screens(ntr::SingleScene::OneCamera));
+}
+
 static void test_dialogue_boxes() {
     // Top text on touch: a message canvas is one box grown to the bubble round it, known before any letters
     // are in it (the canvases are the input, not the glyphs: a bubble drawn empty, or standing empty between
@@ -539,8 +705,34 @@ void test_cut_screen() {
     CHECK(c.screen.x + 20 * 2 == c.shown.x && c.screen.y + (60 + 70) * 2 == c.shown.y + c.shown.h);
 }
 
+// The temple hall's floor picker pressed: its left half the floor before, its right half the next, with a finger's room
+// above and below; nothing while it is not drawn.
+void test_choice_pill() {
+    const ntr::Rect pill{100, 50, 200, 20};
+    CHECK(ntr::choice_pill_at(pill, 110, 60) == -1 && ntr::choice_pill_at(pill, 290, 60) == 1);
+    CHECK(ntr::choice_pill_at(pill, 110, 43) == -1 && ntr::choice_pill_at(pill, 290, 77) == 1);
+    CHECK(!ntr::choice_pill_at(pill, 110, 41) && !ntr::choice_pill_at(pill, 290, 79));
+    CHECK(!ntr::choice_pill_at(pill, 99, 60) && !ntr::choice_pill_at(pill, 301, 60));
+    CHECK(!ntr::choice_pill_at({}, 0, 0));
+}
+
+// The phone's buttons over the game's file list.
+void test_file_list() {
+    const ntr::SingleViews v = ntr::compute_single_views(2400, 1080, ntr::SingleScene::FileSelect, 43, 1);
+    const ntr::Rect& list = v.views.bottom;
+    const float h = 1080;
+    CHECK(ntr::button_over(list, 2400 - 0.24f * h, 0.76f * h, 0.065f * h));   // (B: on Start)
+    CHECK(!ntr::button_over(list, 0.24f * h, 0.62f * h, 0.17f * h));          // (the D-pad, over the logo)
+    CHECK(ntr::button_over(list, list.x - 10, list.y + 50, 11) && !ntr::button_over(list, list.x - 10, list.y + 50, 9));
+    CHECK(!ntr::button_over({}, 0, 0, 100));
+}
+
 int main() {
+    test_choice_pill();
+    test_dragged_minimap();
+    test_file_list();
     test_dialogue_boxes();
+    test_plain_screens();
     test_covered_boxes();
     test_speech_bubble();
     test_title();
@@ -553,6 +745,8 @@ int main() {
     test_cover_title();
     test_width();
     test_hints();
+    test_hints_under_item();
+    test_hidden_hints_on_vehicles();
     test_hint_tap();
     test_message_place();
     test_scenes();

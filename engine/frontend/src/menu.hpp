@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "menu_model.hpp"
@@ -63,10 +64,11 @@ public:
     int tab = 0;                     // the tab shown (MenuTab)
     MenuPage page = MenuPage::Main;  // the Controls tab's binding pages
     int focus = 0;                   // the row chosen (an index into the tab's rows); States: unused (the slot is s.slot)
-    int capture = -1;                // a binding waiting for its button or key: 0-11 the DS's buttons, 12 Blow, 13 Lid
+    int capture = -1;                // a binding waiting for its button or key: menu_detail.hpp's capture_of
     int chip = 0;                    // a row of buttons (developer rows): the one chosen
     int popup = -1;                  // a list open over the rows: the row's id, or kPopupSlot (-1: none)
     int popup_pick = 0;              // the entry chosen in it
+    int slider = -1;                 // the slider the mouse holds: the row's id (-1: none)
     int modal = -1;                  // a question open: the row's id, or kAsk* (-1: none)
     int modal_arg = 0;               // ...the choice it asks about (a developer row's)
     int modal_pick = 0;              // 0 Cancel (the default), 1 the action
@@ -93,10 +95,14 @@ public:
 
     MenuResult key(SDL_Scancode key, MenuState& s);
     // While `capture` waits: the gamepad button (or -1) or key (or 0) pressed. Esc cancels; a reserved pad button
-    // (L3, R3, Guide) is ignored, so the editor keeps waiting.
+    // (Guide; a trigger for the screen swap or the blow) is ignored, so the editor keeps waiting.
     MenuResult bind_input(int pad, int scancode, MenuState& s);
     // A click at window pixel (x, y); a click beside the panel closes it.
     MenuResult click(float x, float y, float win_w, float win_h, float ui, MenuState& s);
+    // The mouse holds a slider (a click on its bar): it follows the mouse, wherever that is, until release(). Whoever
+    // keeps the settings writes them then, not at every step.
+    MenuResult drag(float x, float win_w, float win_h, MenuState& s);
+    bool release() { return std::exchange(slider, -1) >= 0; }
     // The mouse moved to (x, y): the row under it is chosen.
     void hover(float x, float y, float win_w, float win_h, float ui, const MenuState& s);
     // Mouse wheel (positive y = up): the row chosen moves, the rows scroll with it.

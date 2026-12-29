@@ -193,19 +193,21 @@ void MusicSwap::end_frame() {
     player_.update(players);
 }
 
-void MusicSwap::mix(float* out, uint32_t frames, uint32_t channels, uint32_t rate) {
+void MusicSwap::mix(float* out, uint32_t frames, uint32_t channels, uint32_t rate, uint32_t music_gain_q16) {
     if (!on_ || !frames || !player_.playing()) return;
     const uint16_t cnt = nds_.SPU.Read16(0x04000500);
     const uint32_t master = (cnt & 0x7F) == 0x7F ? 128 : cnt & 0x7F;
     const bool sounds = (cnt & 0x8000) && (nds_.ARM7Read16(0x04000304) & 1);
+    const float master_scale = float(melonDS::FfccAudioMasterGainQ16) / 65536.0f;
+    const float music_scale = float(music_gain_q16) / 65536.0f;
     player_.render(out, frames, channels, rate,
-                   sounds ? float(master) / 128 * float(melonDS::FfccAudioMasterGainQ16) / 65536 : 0.0f);
+                   sounds ? float(master) / 128 * master_scale * music_scale : 0.0f);
 }
 
-void MusicSwap::mix(int16_t* out, uint32_t frames) {
+void MusicSwap::mix(int16_t* out, uint32_t frames, uint32_t music_gain_q16) {
     if (!on_ || !frames || !player_.playing()) return;
     mixed_.assign(size_t(frames) * 2, 0);
-    mix(mixed_.data(), frames, 2, 48000);
+    mix(mixed_.data(), frames, 2, 48000, music_gain_q16);
     for (size_t i = 0; i < mixed_.size(); i++)
         out[i] = int16_t(std::lround(std::clamp(float(out[i]) + mixed_[i] * 32768.0f, -32768.0f, 32767.0f)));
 }

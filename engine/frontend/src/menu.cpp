@@ -72,8 +72,17 @@ Menu::Geometry Menu::geometry(const MenuState& s, float win_w, float win_h) cons
         g.tab_l = {g.tabs_bar.x, g.tabs_bar.y + 4 * u, gw, g.tabs_bar.h - 8 * u};
         g.tab_r = {g.tabs_bar.x + g.tabs_bar.w - gw, g.tab_l.y, gw, g.tab_l.h};
         const float x0 = g.tab_l.x + gw + 8 * u, x1 = g.tab_r.x - 8 * u;
-        const float tw = (x1 - x0) / float(std::max<size_t>(g.tab_ids.size(), 1));
-        for (size_t i = 0; i < g.tab_ids.size(); i++) g.tabs.push_back({x0 + float(i) * tw, g.tabs_bar.y, tw, g.tabs_bar.h});
+        // (each as wide as its name, and the room left shared out: ACCESSIBILITY is twice as long as the short ones)
+        float names = 0;
+        for (int id : g.tab_ids) names += ui_text_width(15 * u, menu_tab_name(MenuTab(id)));
+        const float more = (x1 - x0 - names) / float(std::max<size_t>(g.tab_ids.size(), 1));
+        float tx = x0;
+        for (int id : g.tab_ids) {
+            const float name = ui_text_width(15 * u, menu_tab_name(MenuTab(id)));
+            const float tw = more > 0 ? name + more : name * (x1 - x0) / std::max(names, 1.0f);
+            g.tabs.push_back({tx, g.tabs_bar.y, tw, g.tabs_bar.h});
+            tx += tw;
+        }
     }
 
     const MenuTab t = current();
@@ -129,6 +138,10 @@ Menu::Geometry Menu::geometry(const MenuState& s, float win_w, float win_h) cons
                 b.value = {right - 20 * u - w, chip_y, w, 28 * u};
                 b.left = {b.value.x - 22 * u, chip_y, 20 * u, 28 * u};
                 b.right = {b.value.x + w + 2 * u, chip_y, 20 * u, 28 * u};
+            } else if (r.kind == RowKind::Slider) {  // (the bar, then its number)
+                const float vw = 52 * u, w = std::clamp(room - vw - 20 * u, 80 * u, 240 * u);
+                b.value = {right - vw, chip_y, vw, 28 * u};
+                b.track = {b.value.x - 14 * u - w, (kRowH - 6) / 2 * u, w, 6 * u};
             } else if (r.kind == RowKind::Stepper) {
                 // Large, visible arrows (36 x 36, near the row's whole height): the value gives up room first, so
                 // the arrows, value and verb never overlap each other or the label in a narrow window.
@@ -162,7 +175,7 @@ Menu::Geometry Menu::geometry(const MenuState& s, float win_w, float win_h) cons
             };
             if (b.section_y >= 0) b.section_y += area.y - offset;
             b.band.y = top;
-            shift(b.value), shift(b.left), shift(b.right), shift(b.verb);
+            shift(b.value), shift(b.left), shift(b.right), shift(b.verb), shift(b.track);
             for (ntr::Rect& c : b.chips) c.y += top;
             b.visible = b.band.y + b.band.h > area.y && b.band.y < area.y + area.h;
         }
@@ -308,6 +321,7 @@ Menu::Geometry Menu::geometry(const MenuState& s, float win_w, float win_h) cons
                         h.push_back({{"LEFTRIGHT"}, tr("Change", "Cambiar"), {}});
                         h.push_back({{"A"}, tr("List", "Lista"), SDL_SCANCODE_RETURN});
                         break;
+                    case RowKind::Slider: h.push_back({{"LEFTRIGHT"}, tr("Change", "Cambiar"), {}}); break;
                     case RowKind::Stepper:
                         h.push_back({{"LEFTRIGHT"}, tr("Pick", "Elegir"), {}});
                         if (!row->verb.empty()) h.push_back({{"A"}, row->verb, SDL_SCANCODE_RETURN});
@@ -366,7 +380,7 @@ void Menu::reset() {
     unpin();
     if (page != MenuPage::Main) focus = 0;  // (the page's row chosen means nothing on the tab's main rows)
     page = MenuPage::Main;
-    capture = popup = modal = -1;
+    capture = popup = modal = slider = -1;
     popup_pick = modal_pick = modal_arg = 0;
 }
 
@@ -431,6 +445,7 @@ MenuResult Menu::step(const MenuRow& r, int dir, MenuState& s) {
             const int want = dir > 0 ? 1 : 0;
             return want == r.chosen ? MenuResult::None : choose_row(r.id, want, s);
         }
+        case RowKind::Slider:
         case RowKind::Choice: {  // (the next choice that way that can be chosen; no wrapping)
             const int n = int(r.choices.size());
             for (int c = std::max(r.chosen, 0) + dir; c >= 0 && c < n; c += dir)
@@ -701,6 +716,16 @@ MenuResult Menu::bind_input(int pad, int scancode, MenuState& s) {
         if (pad >= 0 || !bind_extra_key(s.buttons.lid_key, s.buttons, scancode)) return MenuResult::None;
     } else if (capture == kDsButtons + 2) {
         if (pad >= 0 || !bind_extra_key(s.buttons.zelda_key, s.buttons, scancode)) return MenuResult::None;
+    } else if (capture == kDsButtons + 3) {
+        if (pad >= 0 || !bind_extra_key(s.buttons.cursor_key, s.buttons, scancode)) return MenuResult::None;
+    } else if (capture >= kDsButtons + 4 && capture < kCapturePort) {
+        if (pad >= 0 || !bind_extra_key(s.buttons.item_key[size_t(capture - (kDsButtons + 4))], s.buttons, scancode)) return MenuResult::None;
+    } else if (capture >= kCapturePort && slot_optional(capture - kCapturePort + kDsButtons) && ds_of_pad(s.buttons, pad) == kDsB &&
+               slot_pad(s.buttons, capture - kCapturePort + kDsButtons) == kPadNone) {  // (B, which it cannot be: back)
+        capture = -1;
+        return MenuResult::None;
+    } else if (capture >= kCapturePort) {  // (the controller's alone: Tab and the Blow key are the keyboard's)
+        if (pad < 0 || !bind_pad(s.buttons, capture - kCapturePort + kDsButtons, pad)) return MenuResult::None;
     } else if (pad >= 0 ? !bind_pad(s.buttons, capture, pad) : !bind_key(s.buttons, capture, scancode)) {
         return MenuResult::None;  // (a reserved button: still waiting)
     }
@@ -709,7 +734,7 @@ MenuResult Menu::bind_input(int pad, int scancode, MenuState& s) {
 }
 
 void Menu::wheel(float delta_y, const MenuState& s) {
-    if (!open || delta_y == 0 || capture >= 0 || modal >= 0) return;
+    if (!open || delta_y == 0 || capture >= 0 || modal >= 0 || slider >= 0) return;
     const int dir = delta_y > 0 ? -1 : 1;
     if (popup >= 0) return;
     const bool pinned = pin_where == pin_key();
@@ -732,9 +757,26 @@ void Menu::wheel(float delta_y, const MenuState& s) {
     if (const int f = next(focus); f >= 0) focus = f, chip = 0;
 }
 
+// Where on a slider's bar `x` is, as its choice.
+static int slider_choice(const ntr::Rect& track, float x, int choices) {
+    return std::clamp(int(std::lround((x - track.x) / std::max(track.w, 1.0f) * float(choices - 1))), 0, choices - 1);
+}
+
+MenuResult Menu::drag(float x, float win_w, float win_h, MenuState& s) {
+    if (!open || slider < 0) return MenuResult::None;
+    const Geometry g = geometry(s, win_w, win_h);
+    for (size_t i = 0; i < g.boxes.size(); i++) {
+        const MenuRow& r = g.rows_data[i];
+        if (r.id != slider) continue;
+        const int c = slider_choice(g.boxes[i].track, x, int(r.choices.size()));
+        return c == r.chosen ? MenuResult::None : choose_row(r.id, c, s);
+    }
+    return MenuResult::None;
+}
+
 void Menu::hover(float x, float y, float win_w, float win_h, float ui, const MenuState& s) {
     (void)ui;
-    if (!open || capture >= 0) return;
+    if (!open || capture >= 0 || slider >= 0) return;
     const Geometry g = geometry(s, win_w, win_h);
     if (modal >= 0) {
         for (int i = 0; i < 2; i++)
@@ -836,6 +878,13 @@ MenuResult Menu::click_at(float x, float y, float win_w, float win_h, float ui, 
         const Geometry::Box& b = g.boxes[i];
         const MenuRow& r = g.rows_data[i];
         if (!b.visible || !r.focusable() || !b.band.contains(x, y) || !g.rows.contains(x, y)) continue;
+        if (r.kind == RowKind::Slider) {  // (its bar, with some room around it; beside it only chooses the row)
+            pin(g);  // (the list stays where it is under the mouse)
+            focus = int(i);
+            if (!r.usable() || x < b.track.x - 12 * g.u || x > b.track.x + b.track.w + 12 * g.u) return MenuResult::None;
+            slider = r.id;
+            return drag(x, win_w, win_h, s);
+        }
         focus = int(i);
         if (b.left.w > 0 && b.left.contains(x, y)) return step(r, -1, s);
         if (b.right.w > 0 && b.right.contains(x, y)) return step(r, 1, s);

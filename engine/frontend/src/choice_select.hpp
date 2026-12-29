@@ -263,6 +263,7 @@ public:
         }
         if (answers_.empty()) {
             index_ = 0, stick_dir_ = 0;
+            swallow_ &= ~kMove;  // (a direction held through the talk walks Link again at once; A waits to be let go)
             if (message) {  // (A alone: the D-pad and the stick stay the game's)
                 if (pressed & KeyA) start_tap(*message, o);
                 o.keys = swallow_ | (held & KeyA) | (pressed & KeyA);

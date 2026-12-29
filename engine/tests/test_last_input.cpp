@@ -47,10 +47,29 @@ void test_sticks() {
     check(in.pad(), "plugged in again, it starts afresh");
 }
 
+void test_stylus() {
+    ntr::LastInput in;
+    check(!in.stylus(), "nothing used yet: no finger");
+    in.finger();
+    check(in.stylus() && in.pad(), "a finger: the stylus's hand, the hints as they were");
+    in.pad_button();
+    check(!in.stylus(), "a controller's button after it");
+    in.mouse();
+    check(in.stylus() && !in.pad(), "a mouse button: the stylus's hand, the keyboard's names");
+    in.keyboard();
+    check(!in.stylus() && !in.pad(), "a key after it");
+    in.finger();
+    in.pad_axis(1, 0, 3000);
+    check(in.stylus(), "a stick's drift is not a hand");
+    in.pad_axis(1, 0, 30000);
+    check(!in.stylus(), "a stick pushed out is");
+}
+
 }  // namespace
 
 int main() {
     test_buttons_and_keys();
+    test_stylus();
     test_sticks();
     if (g_failures == 0) return std::printf("test_last_input: PASS\n"), 0;
     std::fprintf(stderr, "test_last_input: %d failure(s)\n", g_failures);

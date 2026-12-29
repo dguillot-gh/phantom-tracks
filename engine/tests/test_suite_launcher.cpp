@@ -129,6 +129,10 @@ static void test_suite_settings() {
     };
     restore_scoped_keys(shared, games, 0, gfx_defs);
     restore_scoped_keys(shared, games, 0, ph_enh_defs);
+    restore_scoped_keys(shared, games, 0, {{"auto_puzzles", "0"}});  // (off by default)
+    assert(merged_for_game(shared, ph)["auto_puzzles"] == "0");
+    write_scoped_key(shared, games, 1, "auto_puzzles", "1");
+    assert(merged_for_game(shared, ph)["auto_puzzles"] == "1");
     for (const auto& [k, def_v] : gfx_defs) {
         (void)k;
         (void)def_v;
@@ -170,6 +174,16 @@ static void test_suite_settings() {
     assert(merged_for_game(shared, ph)["sail_speed"] == "0");
     assert(merged_for_game(shared, ph)["free_cam"] == "0");
     assert(merged_for_game(shared, st)["tex_filter"] == "0");
+
+    // Saved beside the file and moved into place: no leftover, and what cannot be written leaves the old settings.
+    const auto before = load_ini(ph);
+    assert(!before.empty() && !fs::exists(ph.string() + ".tmp"));
+    fs::create_directories(ph.string() + ".tmp");  // (a folder of that name: the first step fails)
+    save_ini(ph, {{"scale", "9"}});
+    assert(load_ini(ph) == before);
+    fs::remove_all(ph.string() + ".tmp", ec);
+    save_ini(ph, {{"scale", "9"}});
+    assert(load_ini(ph).size() == 1 && load_ini(ph)["scale"] == "9" && !fs::exists(ph.string() + ".tmp"));
 
     fs::remove_all(tmp, ec);
 }

@@ -34,8 +34,8 @@ struct Screen {
             for (int x = 0; x < 4; x++)
                 for (int k = 0; k < 2; k++) mem[0x06600000u + uint32_t(tile + (y / 8) * 4 + x) * 32 + uint32_t(y % 8) * 4 + k * 2] = 0x1111;
     }
-    ntr::ObjCover<Read> cover() {
-        return ntr::ObjCover<Read>([this](uint32_t a) { const auto i = mem.find(a); return i == mem.end() ? uint16_t(0) : i->second; }, 1, 0x10);
+    ntr::ObjCover<Read> cover(uint32_t dispcnt = 0x10) {
+        return ntr::ObjCover<Read>([this](uint32_t a) { const auto i = mem.find(a); return i == mem.end() ? uint16_t(0) : i->second; }, 1, dispcnt);
     }
 };
 
@@ -120,11 +120,54 @@ void order() {
     }
 }
 
+// A frame on layer 2 (priority 1), solid from pixel row `from` down: map at block 14, tile 1 solid.
+void frame(Screen& s, int from) {
+    s.mem[0x0400100Cu] = 0x0E01;
+    for (int k = 0; k < 16; k++) s.mem[0x06200020u + k * 2] = 0x1111;
+    for (int ty = from / 8; ty < 32; ty++)
+        for (int tx = 0; tx < 32; tx++) s.mem[0x06207000u + (ty * 32 + tx) * 2] = 1;
+}
+bool cut_layers(Screen& s, std::vector<ntr::HdGlyph>& w, uint32_t dispcnt = 0x410) {
+    auto c = s.cover(dispcnt);
+    c.add_layers();
+    return c.cut(w.data(), w.data() + w.size(), 15);
+}
+
+void layers() {
+    Screen s;
+    frame(s, 160), s.sprite(100, 164, 64, 15, 2);
+    auto w = word(164);
+    CHECK(!cut_layers(s, w));  // Spirit Tracks' fourth car, all of it behind the frame's lower edge...
+    w = word(164);
+    CHECK(cut(s, w) && whole(w[0]));               // (only where the layers are asked for)
+    CHECK(cut_layers(s, w, 0x10) && whole(w[0]));  // (a layer that is off)
+    CHECK(cut_layers(s, w, 0x2410) && whole(w[0]));  // (the DS's windows on: not known, so left alone)
+    s.mem[0x04001050u] = 0x3D44, s.mem[0x04001052u] = 0x1000;
+    CHECK(cut_layers(s, w) && whole(w[0]));  // (blended away)
+    s.mem[0x04001052u] = 0x0010;
+    CHECK(!cut_layers(s, w));
+    s.mem[0x04001050u] = 0;
+    w = word(164), s.mem[0x0400101Au] = uint16_t(-16);  // ...scrolled down by 16, its edge at 176...
+    CHECK(cut_layers(s, w) && w[0].clip_y1 == 176 && w[0].clip_y0 < -500);
+    s.mem[0x0400100Cu] = 0x0E02;  // ...and a layer of the words' own priority is behind them.
+    w = word(164), s.mem[0x0400101Au] = 0;
+    CHECK(cut_layers(s, w) && whole(w[0]));
+    // An opened letter: its words in front of its paper, a title of the list behind it in the same box and colours.
+    s.mem[0x0400100Cu] = 0x0E01;
+    auto c = s.cover(0x410);
+    c.add_layers();
+    w = word(164);
+    CHECK(c.cut(w.data(), w.data() + w.size(), 15, 1) && whole(w[0]));
+    w = word(164);
+    CHECK(!c.cut(w.data(), w.data() + w.size(), 15, 2));
+}
+
 }  // namespace
 
 int main() {
     rows();
     order();
+    layers();
     if (failures) return std::fprintf(stderr, "%d failure(s)\n", failures), 1;
     std::printf("hd_cover: ok\n");
     return 0;

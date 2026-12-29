@@ -43,7 +43,7 @@ For anyone who wants to join.
 - Language selector: English, French and Spanish, plus German and Italian on Europe dumps
 - Touch, keyboard and gamepad; mic and blow buttons
 - Full controller play **with no ROM patch needed**: the port does what StraDaMa's D-pad patch does in the game's own
-  code, on a clean dump of either release. The left stick (or the arrow keys) runs (a light push walks); a controller's D-pad is for menus, and its Up opens the Adventure menu, B slashes, Y + B or X spins,
+  code, on a clean dump of either release. The left stick (or the arrow keys) runs (a light push walks); a controller's D-pad is for menus: on foot Left held opens the Adventure menu and Right held the quick wheel, tapped they change the item, Up opens the Map tab and Down Fast Travel (at sea Up opens the menu), B slashes, Y + B or X spins,
   A + a direction rolls, A talks to, reads or picks up whoever or whatever is in front of Link, A or B turns a message's
   page. A on a block (a rock, a box, a crate) takes hold of it: then the D-pad or stick towards it pushes, away from it
   pulls, to the side or B lets go. Where Link cannot move (menus, the map, the Collection, a conversation's choices) a pointer appears on the touch
@@ -58,7 +58,7 @@ For anyone who wants to join.
   the path (LT held: slower), let go to throw; B takes the pen back. Grappling Hook, Hammer, Shovel: a reticle near Link; tap RT to use it
   there; hold RT, move and let go to drag (a tightrope from one peg to the next; the Hammer charges instead). LT taps just in front of Link (a quick hammer or dig). Link walks with the left stick while the pen is up.
   *Classic pointer* keeps the pointer for items too. **Aim speed** sets how fast the stick draws or moves the
-  reticle; **Item hold** *Toggle* makes a press of L or R hold the item ready until the next press.
+  reticle; **Item ready** *Toggle* (Accessibility) makes a press of L or R hold the item ready until the next press.
 - **Controls** setting (Buttons): *Auto* (a controller in use brings the pointer and hides the phone's on-screen
   buttons; a touch brings them back), *Controller* (always: handhelds with built-in controls such as the AYN Thor or
   Odin), *Touch* (never). Xbox button layout by default (the button labelled A is the DS's A); Nintendo is a choice.
@@ -83,7 +83,7 @@ For anyone who wants to join.
   aside.
 - **Ship controls** (at sea, on any ROM): the ship's own buttons and keys while its Go / Stop lever is shown - the
   triggers (Up / Down on the keyboard) go and stop, A, the bottom face button (F), fires the cannon
-  (at the crosshair, straight ahead until it is moved), the left one (Space) jumps, the top one (R) opens the sea chart; the right stick (or the mouse with its right button held)
+  (at the crosshair, straight ahead until it is moved), the left one (Space) jumps, the top one (R) opens the sea chart; the right stick (W, A, S, D, or the mouse with its right button held)
   looks around; the left stick or the mouse moves the crosshair, and Fire shoots there - on a
   game button there (Route) it presses it (on PC a click fires where it lands, and works the lever, Jump, Menu and Route as the stylus). Rebind them on the launcher's Controller
   Mapping, Boat (the phone: Ship buttons). On a touch screen the ship is played as on the DS (its lever, Jump and
@@ -201,18 +201,22 @@ M (hold) = blow into the microphone, N (hold) = shout into it (a blow and a shou
 
 Tab/F2 switch screens, F11 fullscreen, \` (hold) fast-forward. Gamepads work too.
 
-**Gamepad (PC and Android):** see Features for Link's moves, the pointer and Item aiming (right stick, RT, LT). Start taps the game's Menu button (on the touch screen), Select + Start (either first) opens or closes the menu, L3 swaps the screen shown (hold it to show or hide the minimap), R3 blows into the microphone, L3 + R3 together shout into it. In the menu: D-pad, A to choose, B to close, L / R for the settings' categories (Display, Graphics, Game, Dev), Select for the next page.
+**Gamepad (PC and Android):** see Features for Link's moves, the pointer and Item aiming (right stick, RT, LT). Start taps the game's Menu button (on the touch screen), Select + Start (either first) opens or closes the menu, L3 swaps the screen shown (hold it to show or hide the minimap), R3 blows into the microphone, L3 + R3 together shout into it (L3 and R3 can be changed: Controls, Gamepad buttons). In the menu: D-pad, A to choose, B to close, L / R for the settings' categories (Display, Graphics, Game, Dev), Select for the next page.
 
 **Android:** touch is the stylus. The small buttons are the menu (≡), TOP (top screen), ⟳ (portrait), MAP (the minimap), MIC (a shout), BLOW (a blow) and
 LID (a tap closes and opens the DS, held it stays shut; the menu's Game page has the same).
 The menu has the renderer, save states and "Move and resize controls".
 
 **Temple of the Ocean King checkpoints:** every floor Link walks down to is remembered (in `temple_floors.txt`, in
-the data folder). Once he has been past B1, the Entry Hall (before 1F) shows *1F stairs lead to B1* with your L and R
-buttons at the top of the screen: L steps through the floors reached (B1, then the deeper ones), R steps back. Then go down to 1F as usual, where
-the sand timer starts, and 1F's stairs down lead to the floor picked instead of B1. Link arrives as if he had come
-down that floor's own stairs: the floor starts fresh, and keys from floors above are not carried down. In the hall, L and
-R only choose the floor; everything else goes to the game. The floors are kept for every save file alike.
+the data folder). Once he has been past B1, a line at the top of the Entry Hall (before 1F) says where 1F's stairs down
+lead: *1F stairs lead to B1*. To change it, press the button the line shows (D-pad Up on a controller, V on the
+keyboard): the Adventure menu opens on its Fast Travel tab, which lists the floors reached, the chosen one marked. Pick
+one with A or a tap. Pressing the line itself works too, by touch or with the mouse: its right half goes to the next
+floor, its left half to the one before (a phone without a controller shows an arrow at each end). With the Adventure
+menu switched off, the same button goes to the next floor each time, and from
+the last back to B1. Then go down to 1F as usual, where the sand timer starts, and 1F's stairs down lead to the floor
+picked instead of B1. Link arrives as if he had come down that floor's own stairs: the floor starts fresh, and keys from
+floors above are not carried down. L and R use the items in the hall as everywhere else. The floors are kept for every save file alike.
 
 ## Testing and reporting issues
 

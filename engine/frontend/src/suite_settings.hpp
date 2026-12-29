@@ -26,8 +26,22 @@ inline std::map<std::string, std::string> load_ini(const std::filesystem::path& 
 inline void save_ini(const std::filesystem::path& p, const std::map<std::string, std::string>& m) {
     std::error_code ec;
     std::filesystem::create_directories(p.parent_path(), ec);
-    std::ofstream f(p, std::ios::trunc);
-    for (const auto& [k, v] : m) f << k << '=' << v << '\n';
+    const auto write = [&m](const std::filesystem::path& to) {
+        std::ofstream f(to, std::ios::trunc);
+        for (const auto& [k, v] : m) f << k << '=' << v << '\n';
+        f.close();
+        return !f.fail();
+    };
+    // Written beside it and moved into place, so a crash or a full disk leaves the old settings, not half of them.
+    std::filesystem::path tmp = p;
+    tmp += ".tmp";
+    const bool whole = write(tmp);
+    if (whole) {
+        std::filesystem::rename(tmp, p, ec);
+        if (!ec) return;
+        write(p);  // (another program holds the file open: Windows moves nothing over it, but it can be written)
+    }
+    std::filesystem::remove(tmp, ec);
 }
 
 inline std::map<std::string, std::string> merged_for_game(const std::filesystem::path& shared_ini,

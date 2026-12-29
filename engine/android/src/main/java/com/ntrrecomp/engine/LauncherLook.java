@@ -70,7 +70,10 @@ final class LauncherLook {
     static final int ACCENT_ALL = 0xFF38BDF8;
 
     static final int PAGE_HERO = 0, PAGE_SETTINGS = 1, PAGE_ABOUT = 2, PAGE_CONTROLLER_MAP = 3;
-    static final String[] CAT_NAMES = {"Display", "Graphics", "Controls", "Gameplay", "Launcher", "Files", "Advanced"};
+    static final String[] CAT_NAMES = {"Display", "Graphics", "Audio", "Controls", "Accessibility", "Gameplay", "Launcher", "Files",
+            "Advanced"};
+    static final int CAT_DISPLAY = 0, CAT_GRAPHICS = 1, CAT_AUDIO = 2, CAT_CONTROLS = 3, CAT_ACCESSIBILITY = 4,
+            CAT_GAME = 5, CAT_LAUNCHER = 6, CAT_FILES = 7, CAT_ADVANCED = 8;  // (up to CAT_GAME: with the "Settings for" row)
 
     interface Host {
         void onSelectGame(GameConfig g);
@@ -117,7 +120,7 @@ final class LauncherLook {
     private GameConfig cfg;
     final FrameLayout root;
     int page = PAGE_HERO;
-    int settingsCategory = 0;
+    int settingsCategory = CAT_DISPLAY;
     int settingsScope = 0;  // 0 = All games (shared), 1..N = games[i-1]
     private int settingsScrollY = 0;
     private int catScrollX = 0;
@@ -213,7 +216,7 @@ final class LauncherLook {
             selectedDsBtn = -1;
         } else {
             page = PAGE_SETTINGS;
-            settingsCategory = 2;
+            settingsCategory = CAT_CONTROLS;
         }
         if (activeHost != null) activeHost.onRefresh();
         return true;
@@ -225,7 +228,7 @@ final class LauncherLook {
     }
 
     private int activeAccent() {
-        if ((page == PAGE_SETTINGS || page == PAGE_CONTROLLER_MAP) && registry.isSuite() && settingsCategory <= 3) {
+        if ((page == PAGE_SETTINGS || page == PAGE_CONTROLLER_MAP) && registry.isSuite() && settingsCategory <= CAT_GAME) {
             if (settingsScope == 0) return ACCENT_ALL;
             return registry.games().get(Math.max(0, Math.min(registry.games().size() - 1, settingsScope - 1))).accentColor;
         }
@@ -826,8 +829,8 @@ final class LauncherLook {
 
         wrap.addView(text("Settings", 20, TEXT, true));
         final String scopeName = scopeLabel();
-        final TextView sub = text((settingsCategory <= 3 ? "Settings for " + scopeName + ". "
-                : settingsCategory == 4 ? "The launcher itself, and " + cfg.shortTitle + " where a row says so. "
+        final TextView sub = text((settingsCategory <= CAT_GAME ? "Settings for " + scopeName + ". "
+                : settingsCategory == CAT_LAUNCHER ? "The launcher itself, and " + cfg.shortTitle + " where a row says so. "
                 : cfg.shortTitle + ", the game chosen on the home screen. ")
                 + "Changes save automatically.", 12, MUTED, false);
         sub.setPadding(0, dp(2), 0, dp(10));
@@ -880,7 +883,7 @@ final class LauncherLook {
         final SharedPreferences sp = ScopedPrefs.prefsForScope(a, registry, settingsScope);
         final SharedPreferences gamePrefs = a.getSharedPreferences(cfg.prefsName, Context.MODE_PRIVATE);
 
-        if (registry.isSuite() && settingsCategory <= 3) {
+        if (registry.isSuite() && settingsCategory <= CAT_GAME) {
             final int count = registry.games().size() + 1;
             stepperRow(rows, "Settings for", scopeName, accent, () -> {
                 settingsScope = (settingsScope + count - 1) % count;
@@ -891,7 +894,7 @@ final class LauncherLook {
             });
         }
 
-        if (settingsCategory == 0) { // Display
+        if (settingsCategory == CAT_DISPLAY) { // Display
             final String[] scr = {"Touch", "Top", "Both", "Single", "Auto"};
             final int sIdx = Math.max(0, Math.min(4, sp.getInt("screen", 0)));
             stepperRow(rows, "Screen layout", scr[sIdx], accent, () -> {
@@ -909,15 +912,7 @@ final class LauncherLook {
                 ScopedPrefs.putBoolean(a, registry, settingsScope, "fps", v);
                 host.onRefresh();
             });
-            toggleRow(rows, "Subtitles on touch screen", sp.getBoolean("subtitles", false), accent, v -> {
-                ScopedPrefs.putBoolean(a, registry, settingsScope, "subtitles", v);
-                host.onRefresh();
-            });
-            toggleRow(rows, "HD dialogue text", sp.getBoolean("hd_text", false), accent, v -> {
-                ScopedPrefs.putBoolean(a, registry, settingsScope, "hd_text", v);
-                host.onRefresh();
-            });
-        } else if (settingsCategory == 1) { // Graphics
+        } else if (settingsCategory == CAT_GRAPHICS) { // Graphics
             final boolean gpu = sp.getBoolean("gpu", cfg.gpuDefault);
             // Software or OpenGL (Compute is for developers only: --renderer compute).
             final String[] rens = {"Software", "OpenGL"};
@@ -1010,7 +1005,34 @@ final class LauncherLook {
                 ScopedPrefs.remove(a, registry, settingsScope, "interpolate");
                 host.onRefresh();
             });
-        } else if (settingsCategory == 2) { // Controls
+        } else if (settingsCategory == CAT_AUDIO) { // (the in-game tab's rows and order)
+            volumeRow(rows, sp, "Master volume", "master_volume", accent);
+            volumeRow(rows, sp, "Music volume", "music_volume", accent);
+            volumeRow(rows, sp, "Sound effects volume", "sfx_volume", accent);
+            volumeRow(rows, sp, "Low health beep volume", "beep_volume", accent);
+            final int audioMode = ScopedPrefs.getAudioMode(sp), audioModes = ScopedPrefs.AUDIO_MODE_NAMES.length;
+            stepperRow(rows, "Sound output", ScopedPrefs.AUDIO_MODE_NAMES[audioMode], accent, () -> {
+                ScopedPrefs.putInt(a, registry, settingsScope, "audio_mode", (audioMode + audioModes - 1) % audioModes);
+                host.onRefresh();
+            }, () -> {
+                ScopedPrefs.putInt(a, registry, settingsScope, "audio_mode", (audioMode + 1) % audioModes);
+                host.onRefresh();
+            });
+            final int audioQuality = ScopedPrefs.getAudioQuality(sp);
+            final Runnable otherQuality = () -> {
+                ScopedPrefs.putInt(a, registry, settingsScope, "audio_quality", 1 - audioQuality);
+                host.onRefresh();
+            };
+            stepperRow(rows, "Audio quality", ScopedPrefs.AUDIO_QUALITY_NAMES[audioQuality], accent, otherQuality, otherQuality);
+            final int music = ScopedPrefs.getMusic(sp), musics = ScopedPrefs.MUSIC_NAMES.length;
+            stepperRow(rows, "Music", ScopedPrefs.MUSIC_NAMES[music], accent, () -> {
+                ScopedPrefs.putInt(a, registry, settingsScope, "music", (music + musics - 1) % musics);
+                host.onRefresh();
+            }, () -> {
+                ScopedPrefs.putInt(a, registry, settingsScope, "music", (music + 1) % musics);
+                host.onRefresh();
+            });
+        } else if (settingsCategory == CAT_CONTROLS) { // Controls
             final int pm = Math.max(0, Math.min(2, sp.getInt("pad_mode", 0)));
             final String[] pms = {"Auto", "Controller", "Touch"};
             stepperRow(rows, "Input mode", pms[pm], accent, () -> {
@@ -1035,7 +1057,57 @@ final class LauncherLook {
                 selectedDsBtn = -1;
                 host.onRefresh();
             });
-        } else if (settingsCategory == 3) { // Game
+        } else if (settingsCategory == CAT_ACCESSIBILITY) { // (the in-game tab's rows and order)
+            final boolean showPh = !registry.isSuite() ? cfg.boatControls
+                    : (settingsScope == 0 || registry.games().get(
+                            Math.max(0, Math.min(registry.games().size() - 1, settingsScope - 1))).boatControls);
+            if (showPh) {
+                toggleRow(rows, "Auto Puzzle Solve (PH)", sp.getBoolean("auto_puzzles", MenuRows.AUTO_PUZZLES_DEFAULT), accent, v -> {
+                    ScopedPrefs.putBoolean(a, registry, settingsScope, "auto_puzzles", v);
+                    host.onRefresh();
+                });
+                toggleRow(rows, "Fishing assist (PH)", sp.getBoolean("fishing_assist", false), accent, v -> {
+                    ScopedPrefs.putBoolean(a, registry, settingsScope, "fishing_assist", v);
+                    host.onRefresh();
+                });
+                toggleRow(rows, "Auto hourglass (PH)", sp.getBoolean("auto_hourglass", false), accent, v -> {
+                    ScopedPrefs.putBoolean(a, registry, settingsScope, "auto_hourglass", v);
+                    host.onRefresh();
+                });
+            }
+            toggleRow(rows, "HD dialogue text", sp.getBoolean("hd_text", false), accent, v -> {
+                ScopedPrefs.putBoolean(a, registry, settingsScope, "hd_text", v);
+                host.onRefresh();
+            });
+            toggleRow(rows, "Subtitles on touch screen", sp.getBoolean("subtitles", false), accent, v -> {
+                ScopedPrefs.putBoolean(a, registry, settingsScope, "subtitles", v);
+                host.onRefresh();
+            });
+            toggleRow(rows, "Ship and train hints", sp.getBoolean("vehicle_hints", true), accent, v -> {
+                ScopedPrefs.putBoolean(a, registry, settingsScope, "vehicle_hints", v);
+                host.onRefresh();
+            });
+            toggleRow(rows, "Button names in text", sp.getBoolean("button_text", false), accent, v -> {
+                ScopedPrefs.putBoolean(a, registry, settingsScope, "button_text", v);
+                host.onRefresh();
+            });
+            toggleRow(rows, "Button icons", sp.getBoolean("button_icons", true), accent, v -> {
+                ScopedPrefs.putBoolean(a, registry, settingsScope, "button_icons", v);
+                host.onRefresh();
+            });
+            toggleRow(rows, "Action prompt", sp.getBoolean("action_prompt", false), accent, v -> {
+                ScopedPrefs.putBoolean(a, registry, settingsScope, "action_prompt", v);
+                host.onRefresh();
+            });
+            final int promptStyle = ScopedPrefs.getPromptStyle(sp), styles = ScopedPrefs.PROMPT_STYLE_NAMES.length;
+            stepperRow(rows, "Prompt style", ScopedPrefs.PROMPT_STYLE_NAMES[promptStyle], accent, () -> {
+                ScopedPrefs.putInt(a, registry, settingsScope, "prompt_style", (promptStyle + styles - 1) % styles);
+                host.onRefresh();
+            }, () -> {
+                ScopedPrefs.putInt(a, registry, settingsScope, "prompt_style", (promptStyle + 1) % styles);
+                host.onRefresh();
+            });
+        } else if (settingsCategory == CAT_GAME) { // Game
             final boolean eur = isEuropeRom(filesDir(), cfg.romRelPath, cfg.europeGameCode);
             final String[] langValues = eur ? EUR_LANG_VALUES : USA_LANG_VALUES;
             final String[] langLabels = eur ? EUR_LANG_LABELS : USA_LANG_LABELS;
@@ -1045,36 +1117,6 @@ final class LauncherLook {
                 host.onRefresh();
             }, () -> {
                 ScopedPrefs.putString(a, registry, settingsScope, "language", langValues[(li + 1) % langValues.length]);
-                host.onRefresh();
-            });
-            final int mvi = ScopedPrefs.masterVolumeIndex(sp);
-            stepperRow(rows, "Master volume", (mvi * 10) + "%", accent, () -> {
-                ScopedPrefs.putInt(a, registry, settingsScope, "master_volume", ((mvi + 10) % 11) * 10);
-                host.onRefresh();
-            }, () -> {
-                ScopedPrefs.putInt(a, registry, settingsScope, "master_volume", ((mvi + 1) % 11) * 10);
-                host.onRefresh();
-            });
-            final int audioMode = ScopedPrefs.getAudioMode(sp), audioModes = ScopedPrefs.AUDIO_MODE_NAMES.length;
-            stepperRow(rows, "Sound output", ScopedPrefs.AUDIO_MODE_NAMES[audioMode], accent, () -> {
-                ScopedPrefs.putInt(a, registry, settingsScope, "audio_mode", (audioMode + audioModes - 1) % audioModes);
-                host.onRefresh();
-            }, () -> {
-                ScopedPrefs.putInt(a, registry, settingsScope, "audio_mode", (audioMode + 1) % audioModes);
-                host.onRefresh();
-            });
-            final int audioQuality = ScopedPrefs.getAudioQuality(sp);
-            final Runnable otherQuality = () -> {
-                ScopedPrefs.putInt(a, registry, settingsScope, "audio_quality", 1 - audioQuality);
-                host.onRefresh();
-            };
-            stepperRow(rows, "Audio quality", ScopedPrefs.AUDIO_QUALITY_NAMES[audioQuality], accent, otherQuality, otherQuality);
-            final int music = ScopedPrefs.getMusic(sp), musics = ScopedPrefs.MUSIC_NAMES.length;
-            stepperRow(rows, "Music", ScopedPrefs.MUSIC_NAMES[music], accent, () -> {
-                ScopedPrefs.putInt(a, registry, settingsScope, "music", (music + musics - 1) % musics);
-                host.onRefresh();
-            }, () -> {
-                ScopedPrefs.putInt(a, registry, settingsScope, "music", (music + 1) % musics);
                 host.onRefresh();
             });
             final boolean showPh = !registry.isSuite() ? cfg.boatControls
@@ -1098,14 +1140,6 @@ final class LauncherLook {
                     ScopedPrefs.putBoolean(a, registry, settingsScope, "sea_cam_invert", !seaInv);
                     host.onRefresh();
                 });
-                toggleRow(rows, "Fishing assist (PH)", sp.getBoolean("fishing_assist", false), accent, v -> {
-                    ScopedPrefs.putBoolean(a, registry, settingsScope, "fishing_assist", v);
-                    host.onRefresh();
-                });
-                toggleRow(rows, "Auto hourglass (PH)", sp.getBoolean("auto_hourglass", false), accent, v -> {
-                    ScopedPrefs.putBoolean(a, registry, settingsScope, "auto_hourglass", v);
-                    host.onRefresh();
-                });
                 toggleRow(rows, "Gongoron on buttons (PH)", sp.getBoolean("goron_direct", false), accent, v -> {
                     ScopedPrefs.putBoolean(a, registry, settingsScope, "goron_direct", v);
                     host.onRefresh();
@@ -1122,26 +1156,6 @@ final class LauncherLook {
             });
             toggleRow(rows, "Free camera", sp.getBoolean("free_cam", false), accent, v -> {
                 ScopedPrefs.putBoolean(a, registry, settingsScope, "free_cam", v);
-                host.onRefresh();
-            });
-            toggleRow(rows, "Action prompt", sp.getBoolean("action_prompt", false), accent, v -> {
-                ScopedPrefs.putBoolean(a, registry, settingsScope, "action_prompt", v);
-                host.onRefresh();
-            });
-            final int promptStyle = ScopedPrefs.getPromptStyle(sp), styles = ScopedPrefs.PROMPT_STYLE_NAMES.length;
-            stepperRow(rows, "Prompt style", ScopedPrefs.PROMPT_STYLE_NAMES[promptStyle], accent, () -> {
-                ScopedPrefs.putInt(a, registry, settingsScope, "prompt_style", (promptStyle + styles - 1) % styles);
-                host.onRefresh();
-            }, () -> {
-                ScopedPrefs.putInt(a, registry, settingsScope, "prompt_style", (promptStyle + 1) % styles);
-                host.onRefresh();
-            });
-            toggleRow(rows, "Button names in text", sp.getBoolean("button_text", false), accent, v -> {
-                ScopedPrefs.putBoolean(a, registry, settingsScope, "button_text", v);
-                host.onRefresh();
-            });
-            toggleRow(rows, "Button icons", sp.getBoolean("button_icons", true), accent, v -> {
-                ScopedPrefs.putBoolean(a, registry, settingsScope, "button_icons", v);
                 host.onRefresh();
             });
             // Spirit Tracks: Phantom Zelda (st_zelda.hpp; the PC launcher's "Phantom Zelda"), the USA release's.
@@ -1164,7 +1178,7 @@ final class LauncherLook {
                 actionRow(rows, "Achievements", cfg.achievementsHandler.menuLabel(achFile, false), "View", accent,
                         host::onAchievements);
             }
-        } else if (settingsCategory == 4) { // Launcher: this game's music and picture, then both games
+        } else if (settingsCategory == CAT_LAUNCHER) { // Launcher: this game's music and picture, then both games
             final SharedPreferences ux = uxPrefs();
             if (registry.isSuite() && registry.games().size() == 2) {
                 final int layout = LauncherUx.clampLayout(ux.getInt(LauncherUx.KEY_LAYOUT, 0));
@@ -1261,7 +1275,7 @@ final class LauncherLook {
                     host.onRefresh();
                 });
             }
-        } else if (settingsCategory == 5) { // Files, for the game chosen on the home screen
+        } else if (settingsCategory == CAT_FILES) { // Files, for the game chosen on the home screen
             final TextView filesFor = text("Files for " + cfg.shortTitle, 12, MUTED, true);
             filesFor.setPadding(0, 0, 0, dp(4));
             rows.addView(filesFor);
@@ -1286,7 +1300,7 @@ final class LauncherLook {
                 actionRow(rows, "Export to Phantom Tracks", "Move saves to the unified app", "Export", accent,
                         host::onExportSuiteBundle);
             }
-        } else if (settingsCategory == 6) { // Advanced (Dev tools + Test States + Logs)
+        } else if (settingsCategory == CAT_ADVANCED) { // Advanced (Dev tools + Test States + Logs)
             toggleRow(rows, "Dev menu (in-game)", gamePrefs.getBoolean("dev", false), accent, v -> {
                 gamePrefs.edit().putBoolean("dev", v).apply();
                 host.onRefresh();
@@ -1325,7 +1339,7 @@ final class LauncherLook {
         card.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
 
         // Card footer with Restore defaults (not on Files: nothing there is a default)
-        if (settingsCategory != 5) {
+        if (settingsCategory != CAT_FILES) {
         final LinearLayout foot = new LinearLayout(a);
         foot.setOrientation(LinearLayout.HORIZONTAL);
         foot.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
@@ -1361,7 +1375,7 @@ final class LauncherLook {
         final TextView backBtn = chipView("\u2190 Back", false, accent, () -> {
             selectedDsBtn = -1;
             page = PAGE_SETTINGS;
-            settingsCategory = 2;
+            settingsCategory = CAT_CONTROLS;
             host.onRefresh();
         });
         final LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(dp(84), dp(34));
@@ -1372,17 +1386,14 @@ final class LauncherLook {
         titleCol.setOrientation(LinearLayout.VERTICAL);
         titleCol.addView(text("Controller Mapping", 19, TEXT, true));
         final String hintText = selectedDsBtn >= 0
-                ? "Selected DS \"" + PadMap.DS_NAMES[selectedDsBtn] + "\" — press a gamepad button or tap a target"
-                : "On foot, every game • Tap a button to swap • Train and ship (cannon): in the game, Controls, Gamepad buttons";
+                ? "Selected " + (selectedDsBtn < PadMap.SWAP ? "DS " : "") + "\"" + PadMap.SLOT_NAMES[selectedDsBtn] + "\" — press a gamepad button or tap a target"
+                : "On foot, every game • Tap a button to swap • Train, ship and salvage arm: in the game, Controls, Gamepad buttons";
         titleCol.addView(text(hintText, 11.5f, selectedDsBtn >= 0 ? accent : MUTED, selectedDsBtn >= 0));
         header.addView(titleCol, new LinearLayout.LayoutParams(0, -2, 1));
 
         // Preset chips (Nintendo / Xbox)
         final TextView nintendoChip = chipView("Nintendo", layout == 0, accent, () -> {
-            final PadMap n = PadMap.parse(null);
-            // PadMap.parse(null) defaults to XBOX, so pass NINTENDO explicitly
-            ScopedPrefs.putEveryGame(a, registry, PadMap.PREF,
-                    String.join(",", PadMap.NINTENDO));
+            ScopedPrefs.putEveryGame(a, registry, PadMap.PREF, PadMap.preset(PadMap.NINTENDO));
             selectedDsBtn = -1;
             host.onRefresh();
         });
@@ -1391,8 +1402,7 @@ final class LauncherLook {
         header.addView(nintendoChip, nlp);
 
         final TextView xboxChip = chipView("Xbox", layout == 1, accent, () -> {
-            ScopedPrefs.putEveryGame(a, registry, PadMap.PREF,
-                    String.join(",", PadMap.XBOX));
+            ScopedPrefs.putEveryGame(a, registry, PadMap.PREF, PadMap.preset(PadMap.XBOX));
             selectedDsBtn = -1;
             host.onRefresh();
         });
@@ -1439,7 +1449,7 @@ final class LauncherLook {
         final LinearLayout listRows = new LinearLayout(a);
         listRows.setOrientation(LinearLayout.VERTICAL);
 
-        for (int i = 0; i < PadMap.DS_NAMES.length; i++) {
+        for (int i = 0; i < PadMap.SLOT_NAMES.length; i++) {
             final int idx = i;
             final boolean sel = (selectedDsBtn == i);
             final LinearLayout row = new LinearLayout(a);
@@ -1454,7 +1464,7 @@ final class LauncherLook {
                 host.onRefresh();
             });
 
-            final TextView dsBadge = text(PadMap.DS_NAMES[i], 12, sel ? INK : TEXT, true);
+            final TextView dsBadge = text(i < PadMap.SWAP ? PadMap.DS_NAMES[i] : i == PadMap.SWAP ? "Swap" : "Blow", 12, sel ? INK : TEXT, true);
             dsBadge.setGravity(Gravity.CENTER);
             dsBadge.setBackground(pillDrawable(sel ? accent : CARD_HOVER, sel ? accent : BORDER, 6));
             dsBadge.setPadding(dp(6), dp(4), dp(6), dp(4));
@@ -1664,6 +1674,28 @@ final class LauncherLook {
         parent.addView(row);
     }
 
+    /** A level: its bar and its number. Stored when it is let go (nothing is built again: the bar keeps its place). */
+    private void volumeRow(LinearLayout parent, SharedPreferences sp, String label, String key, int accent) {
+        final int level = ScopedPrefs.volumeIndex(sp, key);
+        final LinearLayout row = new LinearLayout(a);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(4), 0, dp(4));
+        row.addView(text(label, 13, TEXT, false), new LinearLayout.LayoutParams(0, -2, 1));
+        final LevelBar bar = new LevelBar(a, ScopedPrefs.PERCENT_NAMES.length, level, accent, BORDER, TEXT, dp(1));
+        final TextView value = text(ScopedPrefs.PERCENT_NAMES[level], 13, TEXT, true);
+        value.setGravity(Gravity.END);
+        bar.setContentDescription(label + ", " + ScopedPrefs.PERCENT_NAMES[level]);
+        bar.onMove = i -> {
+            value.setText(ScopedPrefs.PERCENT_NAMES[i]);
+            bar.setContentDescription(label + ", " + ScopedPrefs.PERCENT_NAMES[i]);
+        };
+        bar.onKeep = i -> ScopedPrefs.putInt(a, registry, settingsScope, key, i * 10);
+        row.addView(bar, new LinearLayout.LayoutParams(dp(150), dp(38)));
+        row.addView(value, new LinearLayout.LayoutParams(dp(44), -2));
+        parent.addView(row);
+    }
+
     private interface BoolCb { void onChanged(boolean v); }
 
     private void toggleRow(LinearLayout parent, String label, boolean on, int accent, BoolCb cb) {
@@ -1698,7 +1730,7 @@ final class LauncherLook {
 
     void controls(SharedPreferences p, Runnable back) {
         final PadMap pm = PadMap.parse(p.getString(PadMap.PREF, null));
-        final String[] names = {"A", "B", "X", "Y", "L", "R", "Start", "Select", "Up", "Down", "Left", "Right"};
+        final String[] names = PadMap.SLOT_NAMES;
         final String[] items = new String[names.length + 2];
         items[0] = "Preset: Nintendo layout";
         items[1] = "Preset: Xbox layout";
@@ -1707,12 +1739,10 @@ final class LauncherLook {
         }
         dialog().setTitle("Controller mapping").setItems(items, (d, w) -> {
             if (w == 0) {
-                final PadMap n = PadMap.parse(null);
-                ScopedPrefs.putEveryGame(a, registry, PadMap.PREF, n.toString());
+                ScopedPrefs.putEveryGame(a, registry, PadMap.PREF, PadMap.preset(PadMap.NINTENDO));
                 controls(p, back);
             } else if (w == 1) {
-                final PadMap x = PadMap.parse("south,east,west,north,lb,rb,start,back,up,down,left,right");
-                ScopedPrefs.putEveryGame(a, registry, PadMap.PREF, x.toString());
+                ScopedPrefs.putEveryGame(a, registry, PadMap.PREF, PadMap.preset(PadMap.XBOX));
                 controls(p, back);
             } else {
                 final int ds = w - 2;

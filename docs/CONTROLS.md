@@ -9,6 +9,14 @@ A few things to know first:
 - **The mouse is always the stylus.** Left-click and drag on the touch screen whenever a screen
   has no button scheme, or whenever you just prefer it. Charts, notes, fishing, the Ghost Ship
   wheel and the Collection all work this way.
+- **Mouse cursor** (Controls, PC and Linux; in the launcher too): Show, or Hide while playing, for a gyro used as a mouse.
+  Hidden, it is away on foot, on the ship and the train, in cutscenes and while you aim an item or the cannon, whose own
+  mark still shows. With the Boomerang and Bombchus it stays until you start drawing the path. It also stays in menus,
+  maps and conversations and wherever you have to point, and always with Input mode Touch, Button actions off or Choices
+  with D-pad off. A left click that is not a shot brings it back for 3 seconds.
+- **Show / hide mouse cursor** (Gamepad buttons and Keyboard keys, none at first) is a button or key that flips that
+  setting while you play. It can be a back paddle: on a Steam Deck, give the paddle a keyboard key in Steam Input and
+  bind that key here. Its own button or key given again takes it away.
 - **Controls: Auto** turns the controller pointer and the D-pad selectors on only while a
   gamepad is connected. Set Controls to Controller to use them from the keyboard, or Touch to
   turn them off.
@@ -39,9 +47,9 @@ Fixed gamepad inputs (the triggers can also be DS buttons, see Remapping):
 | Left stick | Move, pointer, selectors, cannon crosshair |
 | Right stick | Move the pointer (and summon it, see Virtual stylus), aim items, vehicle camera |
 | LT / RT | Item actions, vehicle speed steps; LT locks on in Phantom Hourglass (see Lock-on) |
-| L3 | Swap screens (map peek in Single layout); hold to show or hide the minimap |
-| R3 (hold) | Blow |
-| L3 + R3 (hold) | Shout |
+| L3 (can be changed) | Swap screens (map peek in Single layout); hold to show or hide the minimap |
+| R3 (hold; can be changed) | Blow |
+| L3 + R3 (hold) | Shout (whatever buttons the two are; a button of its own can be set, see Remapping) |
 | Select + Start, or Guide | Program menu. Select and Start follow the DS map on a PC; on a phone they are the controller's own two, and Guide stays Android's |
 
 ### Keyboard
@@ -58,10 +66,11 @@ Fixed gamepad inputs (the triggers can also be DS buttons, see Remapping):
 | Right Shift or Backspace | Select |
 | M (hold) | Blow |
 | N (hold) | Shout |
-| C | DS lid: tap to close and open, hold to keep it shut. With a controller: Close the DS, on the program menu's Game page |
+| C | DS lid: tap to close and open, hold to keep it shut. With a controller: Close the DS, on the program menu's Game page, or a button of its own (Remapping) |
 | R | Phantom Zelda (Spirit Tracks); Link and Gongoron (Phantom Hourglass) |
 | V | The Adventure menu, open and close |
 | F | The quick wheel, on foot |
+| Mouse wheel (optional) | Step through owned items on foot (Controls > Mouse wheel picks items: Off, On, Reversed) |
 
 A WASD preset is offered in the launcher: W/A/S/D move, K is A, J is B, I is X, U is Y, Q is L,
 E is R, Enter is Start and Backspace is Select. It does not change the separate ship and train
@@ -83,7 +92,10 @@ keys.
 | X, or Y + B | Spin attack |
 | L or R held | Hold the equipped item ready (see Items) |
 | Start (Enter) | The Adventure menu while it is on (see below); else the game's Menu button, and DS Start |
-| D-pad Up (gamepad), V (keyboard), or a click on the Menu button | The Adventure menu, while it is on (see below) |
+| D-pad Left held a moment (gamepad; Up on the ship or train), V (keyboard), or a click on the Menu button | The Adventure menu, while it is on (see below) |
+| D-pad Right held a moment (gamepad), F (keyboard) | The item wheel (see Items) |
+| D-pad Left or Right, tapped (gamepad) | The item before or after |
+| D-pad Up / D-pad Down (gamepad, on foot) | The Adventure menu's Map / Fast Travel tab |
 | Select, or Select + Up | Collection |
 | Select + Down | Map |
 | Select + Left or Right | The game's other D-pad screens |
@@ -110,20 +122,25 @@ lets go (with a controller or the keyboard, not in Input mode Touch; the touch s
 Mash A or B wherever the game wants the stylus rubbed to get Link free: frozen, inside a Like Like, or with
 something stuck to him (Gels); in Phantom Hourglass also a sandworm and the RUB! sword clashes.
 
-**Auto hourglass** (Phantom Hourglass; Game settings, off by default): in the last fights, Bellum in the temple and on the
+**Auto hourglass** (Phantom Hourglass; Accessibility settings, off by default): in the last fights, Bellum in the temple and on the
 Ghost Ship, once the Phantom Sphere is ready, LT (no item held ready) or R on the keyboard taps its icon and the hourglass
 is drawn for you; so it is when you tap the icon yourself. The fight goes on while it is drawn (under a second), and a
 blow can still break it off. With Lock-on on too, a quick tap of LT draws and LT held locks on. LT does nothing here if you mapped it to a DS button, nor R if you gave it another job.
 
-Phantom Hourglass only: in the Temple of the Ocean King lobby, L goes to the next checkpoint floor and R back.
-Free camera (off by default, USA only, both games) puts the camera on the right stick on land: all the way round
+Phantom Hourglass only: in the Entry Hall of the Temple of the Ocean King, once Link has been past B1, D-pad Up on a
+controller or V on the keyboard opens the Adventure menu on the floors he has reached: the one you pick is where 1F's
+stairs down lead. The line at the top of the screen says which it is; a press on its right or left half steps to the
+next or the one before. With no Adventure menu (switched off) D-pad Up or V goes to the next
+floor each time, and from the last back to B1. L and R use the items there as everywhere else.
+Free camera (off by default, both games; in Spirit Tracks the USA release only) puts the camera on the right stick on land: all the way round
 outdoors, 45 degrees either way in temples and other rooms built for the DS's own view. It needs a controller.
 In Spirit Tracks a scene or a conversation shows the game's own view, and the train's camera is not touched.
-The Adventure menu (on by default, USA only; Controls > Adventure menu) replaces the game's Menu: Start (Enter), a
-click or tap on the Menu button, V, or D-pad Up on a gamepad opens one menu with Items, Collection,
+The Adventure menu (on by default, in Spirit Tracks on the USA release only; Controls > Adventure menu) replaces the game's Menu: Start (Enter), a
+click or tap on the Menu button, V, or D-pad Left held a quarter of a second on a gamepad (Up on the ship and the train) opens one menu with Items, Collection,
 Map, Sea Chart (Rail Map in Spirit Tracks), Fast Travel and Save tabs, and Select or the Menu bar's Collection opens it on Collection. L and R change tabs, the D-pad or the stick moves, A puts an item in hand or
 opens the game's map, chart, Cyclone Slate or save screen, and B, Start, Select, V or the phone's Back closes it.
-On a potion A drinks it, on land. A D-pad Up that is mapped to another DS button does that instead, and does not open the menu.
+It opens on Items the first time, then on the tab used last. On foot D-pad Up opens it on Map and D-pad Down on Fast Travel. What opened it does nothing inside until it is let go.
+On a potion A drinks it, on land. A D-pad direction that is mapped to another DS button does that instead, and does not open the menu.
 In Phantom Hourglass "The game's Collection" on the Collection tab ("Choose a spirit" once there is one) opens the game's
 own screen, where the spirits are chosen. At sea the Sea Chart tab also has Salvage and Fish, once Link has the salvage arm
 or the rod: the same as those buttons in the game's Menu bar.
@@ -178,11 +195,11 @@ taps, B closes the bar. On land the right stick brings the pointer there instead
 pointer or the mouse. The mouse moves the menu bars' highlight too: pointing at a button highlights it, a click taps it,
 and a mouse left still does not take the highlight from the D-pad.
 
-The optional action prompt (off by default) only labels what A will do. It changes no controls.
+The optional action prompt (Accessibility, off by default) only labels what A will do. It changes no controls.
 
 ## Items
 
-Hold L or R with an item ready. Item hold can be set to Toggle if you would rather tap once. The Shooting Range in
+Hold L or R with an item ready. Item ready (Accessibility) can be set to Toggle if you would rather tap once. The Shooting Range in
 Phantom Hourglass, and the Whip Race and the Pirate Hideout in Spirit Tracks, put the item in your hands: there you aim
 and use it straight away, without L or R. (In the Whip Race the game puts the whip away on each ledge: hold L or R
 there, or tap its button, to take it out again.) Those three fill the window whatever the Screen setting but Both, and
@@ -191,7 +208,7 @@ with the mouse you can click a target anywhere in the picture.
 - **Use:** RT, A, or left mouse button
 - **Quick action:** LT or right mouse button
 - **Cancel:** B
-- **Aim:** right stick (the left one too while A is held as Use), the mouse position, or the keyboard's direction keys. The keys aim once the
+- **Aim:** right stick (the left one too while A is held as Use), the mouse position (beside the picture, in the black bars, its nearest edge), or the keyboard's direction keys. The keys aim once the
   mouse has been still for a second and a half, and Link stands while they do; with the mouse in use they walk Link
   (not with Phantom Hourglass's bow out: the game shoots when Link walks, so he stands)
 
@@ -199,7 +216,8 @@ with the mouse you can click a target anywhere in the picture.
 |---|---|
 | Bow | Aim, hold Use, release to shoot |
 | Bombs | Use throws toward the aim, distance from stick push or mouse distance. Quick drops one at Link's feet |
-| Boomerang, Bombchu | Hold Use and draw the path, release to throw. LT slows the pen, B walks it back |
+| Boomerang | Hold Use and draw the path, release to throw. LT slows the pen, B walks it back |
+| Bombchu | Ready opens its map, the pointer on Link. Hold A or RT and draw the path from him, let go, then A or RT on GO!. The D-pad goes between GO! and CANCEL |
 | Grappling Hook, Whip | Move the reticle, tap Use, or hold, move and release to drag. Quick taps just in front of Link |
 | Hammer | Reticle, tap Use, or hold to charge |
 | Shovel | Reticle, starting just in front of Link; tap Use to dig |
@@ -208,21 +226,23 @@ with the mouse you can click a target anywhere in the picture.
 | Potions | The quick wheel, the Adventure menu, or pointer or mouse |
 | Anything else | Pointer or mouse |
 
-### The quick wheel (on foot, USA releases)
+### The quick wheel (on foot; Spirit Tracks: the USA release)
 
 A ring of the items and potions Link has, with the game's own pictures. What he does not have yet is not there. The
 game waits while it is open. In Spirit Tracks the Spirit Flute is on it too: taking it brings the flute out.
 
 | | Open | Choose | Take | Close |
 |---|---|---|---|---|
-| Controller | D-pad Down | D-pad Left / Right, or either stick | A | B, or D-pad Down again |
+| Controller | Hold D-pad Right a moment | D-pad, or either stick | A | B |
 | Keyboard and mouse | F | Left / Right arrows, or point with the mouse | A's key (X), or click | B's key (Z), F again, or click beside the ring |
-| Touch | Hold the game's Items button (Spirit Tracks: its Menu button) | | Tap a picture | Tap beside the ring, or Back |
+| Touch or mouse | Phantom Hourglass: tap the game's Items button (with the Adventure menu off: hold it). Spirit Tracks: hold its Menu button | | Tap a picture | Tap beside the ring, or Back |
 
-Or hold D-pad Down (or F), choose, and let go to take it. Hold and let go with nothing chosen and nothing happens. A
-short tap on the Items or Menu button does what it always did.
+Opened with the D-pad it stays up until A or B. Or hold F, choose, and let go to take it; let go with nothing chosen and nothing happens. A
+short tap on the Menu button does what it always did.
 
-D-pad Left and Right step through the items without the wheel (the "D-pad quick-cycle" setting). The left stick and the
+D-pad Left and Right, tapped, step through the items without the wheel (the "D-pad quick-cycle" setting). On PC,
+"Mouse wheel picks items" (Off at first; On or Reversed) lets the mouse wheel step through them the same way on foot,
+without affecting open menus or minimap resizing. The left stick and the
 arrow keys walk and never open it. With another keyboard layout, A and B are the keys you gave them; if you gave F
 another job, F does that and does not open the wheel.
 
@@ -237,7 +257,7 @@ screen, which is answered for you. "Saved!" shows once it is done.
 Quit, under it, asks "Quit the game?" and leaves as Quit in the main menu does: Continue brings you back to that
 moment. The question starts on Cancel.
 
-### Fast travel (USA releases)
+### Fast travel (Spirit Tracks: the USA release)
 
 The Adventure menu's Fast Travel tab takes you to the places you have already opened in the game. Pick one with the
 D-pad, the stick or a tap, and press A (or tap it again). The others show as ???.
@@ -248,8 +268,14 @@ D-pad, the stick or a tap, and press A (or tap it again). The others show as ???
   from anywhere on the rails but a tunnel, not only to the gate's partner. The picture fades to white and you come out
   of the gate.
 
-It is the game's own warp, and your buttons and touches wait until you arrive.
-When it cannot be used, the tab says why.
+It is the game's own warp, and your buttons, keys and touches wait until you arrive. If the train's Menu bar is open
+when you choose a gate, it closes first.
+
+The tab shows what fits the place you are in. In the Temple of the Ocean King it shows the temple's floors, chosen in
+the Entry Hall. In the Tower of Spirits it shows the doors of the stairwell you have reached (Floors 1, 4, 8, 13 and
+18), and takes Link to the one you pick, from the stairwell or the Tower's entrance. A floor whose
+sea chart or rail map Link has says which one. Anywhere else on foot it shows the
+ship's or the train's places in grey, with a line that says where you can use them.
 
 ## Phantom Hourglass: Gongoron
 
@@ -273,7 +299,7 @@ With Lock-on on as well, a tap of LT swaps and holding it locks Link on; Gongoro
 
 ## Phantom Hourglass: the ship
 
-With Free sailing on (Game menu, USA release only), the ship goes where you point the left stick. Go sets off without
+With Free sailing on (Game menu), the ship goes where you point the left stick. Go sets off without
 drawing a route: the chart comes up for a moment, then the ship is yours. Let go of the stick and it holds its course.
 The view comes round behind it. Land, rocks, enemies, cyclones and harbours work as they always have, and the ship
 sails on by itself into the next sea.
@@ -306,7 +332,7 @@ With Free sailing off, or on other releases, the ship only follows the route you
 | Steer (free sailing) | Left stick | Left and Right |
 | Move the crosshair | Left stick; right stick with free sailing | Move the mouse |
 | Sea chart | Top face button (Y) | R, or click Route |
-| Camera | Right stick (free sailing: push the crosshair past the screen's edge) | Hold the right mouse button and move |
+| Camera | Right stick (free sailing: push the crosshair past the screen's edge) | W, A, S, D, or hold the right mouse button and move |
 
 In the fight with the Ghost Ship the ship steers itself, but the crosshair, the cannon and the camera work the same.
 The Cannon Game (Salvatore's targets) has the same crosshair, Fire and Jump. Nothing is steered there, so either stick
@@ -327,6 +353,19 @@ as you let go. The A that opened the page draws nothing: let it go first. On the
 the same pointer; on the sign, B goes back. The slip and the doors have no way back, so there the pointer comes up even
 with Virtual stylus Off (USA release).
 
+The first sea chart, whose corner Oshus asks you to rub before you sail to the Isle of Ember, is rubbed with the pointer,
+which comes up there by itself, whatever Virtual stylus says: move it with the stick, the D-pad or the arrow keys and hold
+A to rub. A finger or the mouse rubs it directly.
+
+The map by Astrid's door, in her basement on the Isle of Ember, wants the island's three torches marked. Walk up to it,
+press A and read its text; the pointer comes up there in the same way, and A marks a place. The game takes no marks before
+Kayo has told you the secret.
+
+**Auto Puzzle Solve** (Accessibility settings, off by default) is one setting for both. On, they are done for you when you play with
+a controller or the keyboard: read Oshus's text, and a moment later the island appears; at Astrid's map the text is left up
+to be read (A turns the page sooner), the three marks are made and the door opens. It can be changed in the middle of a
+puzzle. A finger or the mouse does them by hand either way.
+
 In the battles with Bellum a Phantom Sphere stops time when an hourglass is drawn over the battle. While one is ready
 the right stick brings the pointer up on the sphere's icon (not with Virtual stylus Off, or while the free camera has the right stick): A opens
 the drawing, then draw as above. With Auto hourglass on it stays away, unless that gave up. The pointer goes away once time stops, or with B.
@@ -339,7 +378,8 @@ log.txt has a line starting "screen:" for each B or map press there, saying what
 
 The salvage arm: the left stick, the D-pad or Left and Right move it along, and it stays where you leave it. The right
 stick, the left one's up and down, or Up and Down set its speed (up slower, down faster), as do LT (slower) and RT (faster). B is the Back button, and
-the mouse can drag the lever. The arm's view under water fills the window.
+the mouse can drag the lever. The arm's view under water fills the window. The five on buttons and keys (left, right, slower, faster,
+back) can be the arm's own: Remapping.
 
 ### Fishing
 
@@ -354,7 +394,7 @@ The quick wheel, the D-pad quick-cycle and the Adventure menu stay closed while 
 where the game has no Menu button up: the Cannon Game, salvage and the Shooting Range, and in Spirit Tracks the Goron
 Target Range, the Whip Race and the Pirate Hideout.
 
-**Fishing assist** (Game settings, off by default): set the hook, then only hold A. It reels, eases the line before it
+**Fishing assist** (Accessibility settings, off by default): set the hook, then only hold A. It reels, eases the line before it
 breaks and lets go when told. The sea and the deck are one picture that fills the window or the phone's screen, whatever the Screen setting but Both.
 
 ### Steering to the Ghost Ship
@@ -377,8 +417,8 @@ In the fog before the Ghost Ship, and nowhere else, the ship has a wheel to stee
 | Whistle | Left face button; hold to keep it sounding | Space; hold to keep it sounding |
 | Fire the cannon | Bottom face button (A), at the crosshair; hold to keep firing | F, or left-click the view; hold to keep firing |
 | Move the crosshair | Left stick | Move the mouse |
-| Camera | Right stick | Hold the right mouse button and move |
-| Boost | Hold L or R, both for more | Hold Q or W, both for more |
+| Camera | Right stick | W, A, S, D, or hold the right mouse button and move |
+| Boost | Hold L or R, both for more | Hold Q or E, both for more |
 | Route map | Top face button (Y) | R, or click Route |
 
 Catching a rabbit: either stick or the arrow keys move the crosshair, and the Fire button (the bottom face button), X or F throws the net; with
@@ -415,15 +455,15 @@ Adventure menu off) Start for the game's own Menu bar all work, to take the flut
 | Input | Does |
 |---|---|
 | Left or Right, or left stick | Slide between pipes (pointer assist on); let go and the flute stays there for a moment, to blow that pipe or to slide on |
-| L, R, X, or R3 | Blow the current pipe |
-| 1 to 6 held | That exact pipe, selected and blown |
+| L, R, X, or R3 | Blow the current pipe: a tap plays its whole note, held it plays on |
+| 1 to 6 | That exact pipe, selected and blown: a tap plays its whole note, held it plays on |
 | M | Blow |
 | Menu, Game, Play a song | Pick a song with Left and Right, A plays it, while the flute is out |
 
-Auto Duet is a setting, off by default. With no gamepad and Controls on Auto, 1 to 6, M and
+Auto Duet is a setting (Accessibility), off by default. With no gamepad and Controls on Auto, 1 to 6, M and
 the mouse are the flute controls.
 
-Auto Blow is a setting, on by default: while a finger or the mouse holds the pipes, Link blows
+Auto Blow is a setting (Accessibility), on by default: while a finger or the mouse holds the pipes, Link blows
 by himself once the pipe under his mouth has stayed put a moment, so the pipes only need sliding.
 The pipe under his mouth when you first touch waits a little longer (about 0.3 s), so you can
 grab the pipes and slide to your first note without sounding the one at rest.
@@ -495,12 +535,21 @@ reset. The mouse hovers, clicks and scrolls there too. On a gamepad the menu fol
 A chooses, B goes back, Start closes, L and R change tab, X and Y save and load a state
 (Y asks first).
 
+**Volume** (Audio in the program menu and in the launchers, both games): Master, Music, Sound effects and Low health beep, 0 to 100 %
+in steps of 10, all 100 by default. Left and Right move a slider, or drag it with the mouse or a finger; the menu's sliders are heard
+while they move. On PC, Mute in the background (off by default) silences the game while another program has the keyboard.
+
 The minimap can be dragged, resized by its corner or the wheel, and clicked to swap screens.
 
 The hints on the screen (Map and Hide beside the Single minimap, Button names in text, the title's Start) name the
 controller's buttons only while a controller is what you last used, and the keyboard's keys after a key or a mouse
-click. In Single, Minimap hints (Display, on PC and phone) turns off the Map and Hide buttons; their keys, L3 and the
-minimap itself still work.
+click. They, the menu's bottom line on PC and phone, and the texts follow the player's own buttons. In Single, Minimap hints (Accessibility, on PC
+and phone) turns off the Map and Hide buttons; their keys, L3 and the minimap itself still work.
+
+**Ship and train hints** (Accessibility, both games, on by default): your own buttons or keys beside the game's controls on the
+ship (Go, Stop, Menu, Jump, Route) and on the train (the lever, the whistle, Route, Menu, and the rail switch while it is
+up), as you have mapped them. Not when you play by touch alone, and never over the minimap or the crosshair. Off or on
+at once in the game's menu; also in the launcher's settings, on PC and phone.
 
 ## The launcher
 
@@ -513,7 +562,8 @@ installs it.
 
 Gamepad navigation in the launcher is fixed by position and does not follow the DS map: the
 bottom face button or Start confirms, the right face button goes back, the left one is the game page, the top one music,
-and Select the launcher options. LB or RB switches game; in Settings and About they scroll.
+and Select the launcher options. LB or RB switches game; in Settings and About they scroll, and in Controller mapping
+they (or PageUp and PageDown) go between On foot, Train, Boat and Salvage.
 
 The standalone single-game launchers (Phantom Hourglass's has a mapping page for the buttons on foot) have the arrows, Enter, Esc, PageUp and PageDown and the
 mouse, without the suite letter shortcuts.
@@ -521,16 +571,31 @@ mouse, without the suite letter shortcuts.
 ## Remapping
 
 - **On foot:** the 12 DS buttons, on the gamepad and the keyboard, plus the blow, lid and
-  Zelda keys. In game under Controls, or in the suite launcher's Controller mapping. Guide,
-  L3 and R3 stay reserved, and the sticks are not DS-bindable. LT and RT can be DS buttons on a PC, not on a phone;
+  Zelda keys. On PC, the middle mouse button and both side buttons (Middle mouse, Mouse 4, Mouse 5) can be bound
+  wherever a keyboard key is accepted, including the train, ship and salvage actions (in game and in the suite
+  launcher); left and right clicks remain reserved. On the PC Keyboard keys page, each game's field items (no potions;
+  USA release only in Spirit Tracks) also have a binding row (none at first) to put that item straight in Link's hand
+  on foot. In game under Controls, or in the suite launcher's Controller mapping. Guide stays
+  reserved, and moving the sticks is not DS-bindable. LT and RT can be DS buttons on a PC, not on a phone;
   one that is no longer uses or cancels an item, and stays the lever on the ship and the train.
+- **Swap screens and Blow:** L3 and R3 at first, on the same pages, PC and phone. Any button but Guide, LT and RT;
+  L3 and R3 can then be DS buttons. Shout is the two together, wherever they are. On the keyboard Blow has its key there
+  (M) and the swap stays Tab.
+- **Save state, Load state, Close the lid, Shout:** a controller button of their own on the same pages, on a PC; none at
+  first. A back paddle is a good place. Save state saves to the slot chosen on Save States, as F5. Load state must be held for half a
+  second, so a stray press loses nothing. The lid: a tap closes and opens it, held it stays closed. Not A, B, Start, the
+  D-pad, LT or RT; press the button it has once more to take it away.
 - **Train and Boat:** their actions (seven for each; Go, Stop and the lever are always on the
   triggers too), gamepad and keyboard in the suite launcher's Controller mapping, the gamepad's on the phone under
   Controls, Gamepad buttons. Sticks, triggers and the mouse camera stay fixed. While you are
   driving, a vehicle button wins over the on-foot map. The cannon's Fire is one of them: it can go on a face
   button, LB, RB or the D-pad, or on any key. It fires in the Cannon Game and throws the rabbit net too.
+- **Salvage arm (Phantom Hourglass):** move left, move right, faster, slower and back to the ship, on the launcher's Salvage page
+  (gamepad and keyboard) and on the phone under Controls, Gamepad buttons. They are the on-foot map's Left, Right, Down, Up and B
+  until you give one a button or key of its own; then all five are the arm's own while it is down. The sticks, LT and RT and
+  the mouse always work it.
 - Binding something already in use swaps the two, so nothing is lost. Reset rows put the
-  on-foot map, the keyboard, or one vehicle set back to default. Reset all buttons and keys, in game, puts the
+  on-foot map with Swap screens and Blow, the keyboard, or one vehicle set back to default. Reset all buttons and keys, in game, puts the
   on-foot map, the keyboard and that game's vehicle back.
 - Everything else on this page is fixed. Take care binding a DS button onto a hotkey like F5
   or Tab: both can fire.

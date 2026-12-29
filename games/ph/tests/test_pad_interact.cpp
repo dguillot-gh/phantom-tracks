@@ -50,7 +50,7 @@ void ntr_write16_slow(NtrCpu*, uint32_t a, uint32_t v) { wr(a, v, 2); }
 void ntr_write8_slow(NtrCpu*, uint32_t a, uint32_t v) { wr(a, v, 1); }
 // World-to-screen (r1 the point, r2 and r3 where x and y go): 16 pixels to a unit from the middle, height not seen.
 static int told_what = 0;
-static double told_x = 0, told_z = 0;
+static double told_x = 0, told_z = 0, seen_up = 0;  // (seen_up: how high the last place put on the screen is)
 static bool told_europe = false, told_takes = true;
 constexpr uint32_t kPutsDown = 0x02077770;  // (the stand-in for Actor::vfunc_2c of what can be put down)
 void ntr_call(NtrCpu* c, uint32_t target) {
@@ -61,6 +61,7 @@ void ntr_call(NtrCpu* c, uint32_t target) {
         return void(c->r[0] = told_takes ? 0 : 0xFFFFFFFFu);
     }
     const auto at = [&](uint32_t o) { return double(int32_t(rd(c->r[1] + o, 4))) / 4096.0; };
+    seen_up = at(4);
     const int x = 128 + int(std::lround(at(0) * 16)), y = 96 + int(std::lround(at(8) * 16));
     wr(c->r[2], uint32_t(x) & 0xFFFF, 2), wr(c->r[3], uint32_t(y) & 0xFFFF, 2);
     c->r[0] = 0;
@@ -218,12 +219,10 @@ static void test_walking() {
     wr(prompt::kLinkState, 0x02300000, 4);
     frame(0, 0, 0, 1);
     CHECK(frame(0, 0, 0, 1).walks);
-    // The Europe release knows people, not map objects.
+    // The Europe release: people and map objects too.
     padhooks::set_release(true);
     start(), actor(5, 2.0, 0);
     CHECK(walk_and_press().tap == 9);
-    start(), put(kPot + 0x18, 1.2, 0);
-    CHECK(walk_and_press().roll == 0);
     padhooks::set_release(false);
     for (int i = 0; i < 100; i++) frame(0, 0, 0, 0);
 }
@@ -255,6 +254,21 @@ static void carry(uint32_t type, bool puts_down) {
     wf(a + 0x4C, 1.14), wr(a, 0x02372000, 4), wr(0x0237202C, puts_down ? kPutsDown : 0x02077700, 4), wr(a + 8, 0x1234, 4);
     wr(prompt::kPlayerLink, 0x02373000, 4), wr(0x0237303C, 0x1234, 4), wr(0x02373040, 0, 4);
 }
+// How high up someone A taps: their hitbox's middle; for a person whose hitbox is higher up than its size (the mergirl in
+// her pool: 1.5 up, 1 in size), no higher than that size, where the game takes the tap.
+static void test_tap_height() {
+    const auto height = [](uint32_t category, double middle, double size) {
+        start(), actor(category, 1.5, 0);
+        wf(0x02300800 + 0x80, middle), wf(0x02300800 + 0x88, size);
+        CHECK(taps(1.5, 0));
+        return seen_up;
+    };
+    const auto near_to = [](double a, double b) { return std::abs(a - b) < 0.001; };
+    CHECK(near_to(height(5, 0.5, 0.5), 0.5) && near_to(height(5, 0.7, 0.7), 0.7));
+    CHECK(near_to(height(5, 1.5, 1.0), 1.0));
+    CHECK(near_to(height(5, 0, 0.5), 0.25) && near_to(height(5, 0.5, 0.1), 0.25));
+}
+
 static void test_carrying() {
     constexpr uint32_t kTsub = 0x54535542, kBomb = 0x424F4D42, kKey = 0x424B4559;
     double x = 0, z = 0;
@@ -579,6 +593,7 @@ int main() {
     test_walking();
     test_carrying();
     test_places();
+    test_tap_height();
     test_speed();
     test_kept();
     test_posts();
@@ -641,10 +656,10 @@ int main() {
         start(), actor(2, 0.5, deg), actor(2, 1.3, 0);
         CHECK(taps(1.3, 0));
     }
-    // The Europe release: the pads' own aim alone.
+    // The Europe release: the same.
     padhooks::set_release(true);
-    start(), put(kPot + 0x18, 1.2, 0), actor(5, 2.5, 20);
-    CHECK(taps(2.5, 20));
+    start(), put(kPot + 0x18, 1.2, 0);
+    CHECK(taps(1.2, 0));
     padhooks::set_release(false);
     CHECK(taps(1.2, 0));
 
