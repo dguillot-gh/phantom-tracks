@@ -168,7 +168,7 @@ void frame(const Frame& f) {
                              " | render " + (g_enabled ? avg_max(s.render, n) : std::string("-")) +
                              " | draw " + avg_max(s.draw, n) + " | swap " + avg_max(s.swap, n) +
                              " | wait " + avg_max(s.wait, n) + " | " + worst + " | " + audio_text + " | " + s.renderer +
-                             (s.cutscene_frames > n / 2 ? " | cutscene" : "");
+                             (s.cutscene_frames > n / 2 ? " | cutscene" : "") + (g_note.empty() ? "" : " | " + g_note);
     if (g_enabled) std::fprintf(stderr, "perf: %s\n", line.c_str());
     s.lines.push_back(line);
     while (s.lines.size() > kLinesKept) s.lines.pop_front();

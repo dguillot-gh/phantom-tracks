@@ -46,6 +46,9 @@ void audio(double queued_ms, bool dropped);
 // Once a frame, from the game thread, after the frame's wait. Not while paused, unpaced or fast-forwarding.
 void frame(const Frame& f);
 
+// Added to the end of each summary (set and read on the game thread).
+inline std::string g_note;
+
 // Writes perf.txt now (quitting, or before a bug report).
 void flush();
 

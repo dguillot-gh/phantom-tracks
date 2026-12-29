@@ -9,6 +9,7 @@
 #include "font8x8_basic.h"
 #include "font8x8_ext_latin.h"
 #include "frontend/glad/glad.h"  // (melonDS's GL loader, which the runtime's GPU renderer uses too)
+#include "gl_times.hpp"
 #include "hd_layout.hpp"
 #include "screen_filter_glsl.hpp"
 #include "stb_truetype.h"
@@ -242,6 +243,7 @@ bool GlPresenter::init(SDL_Window* window, std::string& error) {
     }
     SDL_GL_SetSwapInterval(0);  // (the game paces itself to the DS's 59.83 Hz; set_vsync turns the wait on)
     vsync_asked_ = vsync_ = false;
+    ntr::gl_times::start();
     if (const char* v = reinterpret_cast<const char*>(glGetString(GL_VERSION))) version_ = v;
     if (const char* r = reinterpret_cast<const char*>(glGetString(GL_RENDERER))) version_ += std::string(" (") + r + ")";
 #if defined(__ANDROID__)
@@ -286,7 +288,8 @@ bool GlPresenter::init(SDL_Window* window, std::string& error) {
     glGenBuffers(1, &vbo_);
     glBindVertexArray(vao_);
     glBindBuffer(GL_ARRAY_BUFFER, vbo_);
-    glBufferData(GL_ARRAY_BUFFER, sizeof(float) * 24, nullptr, GL_DYNAMIC_DRAW);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(float) * 4 * kVertices, nullptr, GL_STREAM_DRAW);
+    vertex_at_ = 0;
     glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(float) * 4, reinterpret_cast<void*>(0));
     glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(float) * 4, reinterpret_cast<void*>(sizeof(float) * 2));
     glEnableVertexAttribArray(0);
@@ -420,6 +423,25 @@ void GlPresenter::ui_layer(float alpha, float dy) {
     glUniform1f(u_shift_, dy);
 }
 
+// Puts `count` vertices (x, y, u, v) where no earlier draw has its own, and returns the first one's number. (One small
+// buffer, written again for each quad, makes a driver wait until the GPU has drawn the one before, or copy it: Apple's.)
+int GlPresenter::vertices(const float* v, int count) {
+    const GLsizeiptr size = sizeof(float) * 4;
+    if (vertex_at_ + count > kVertices) {
+        glBufferData(GL_ARRAY_BUFFER, size * kVertices, nullptr, GL_STREAM_DRAW);  // (new storage; the old one is the GPU's)
+        vertex_at_ = 0;
+    }
+    const int first = vertex_at_;
+    vertex_at_ += count;
+    if (void* to = glMapBufferRange(GL_ARRAY_BUFFER, size * first, size * count,
+                                    GL_MAP_WRITE_BIT | GL_MAP_UNSYNCHRONIZED_BIT | GL_MAP_INVALIDATE_RANGE_BIT)) {
+        std::memcpy(to, v, size_t(size * count));
+        if (glUnmapBuffer(GL_ARRAY_BUFFER)) return first;
+    }
+    glBufferSubData(GL_ARRAY_BUFFER, size * first, size * count, v);
+    return first;
+}
+
 void GlPresenter::quad(const Rect& r, float u0, float v0, float u1, float v1, float angle) {
     const float x0 = r.x, y0 = r.y, x1 = r.x + r.w, y1 = r.y + r.h;
     float v[24] = {x0, y0, u0, v0, x1, y0, u1, v0, x1, y1, u1, v1,
@@ -434,8 +456,7 @@ void GlPresenter::quad(const Rect& r, float u0, float v0, float u1, float v1, fl
     }
     if (over_bend_ > 0.0f)
         for (int i = 0; i < 24; i += 4) unbend_point(over_, over_bend_, v[i], v[i + 1]);
-    glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof v, v);
-    glDrawArrays(GL_TRIANGLES, 0, 6);
+    glDrawArrays(GL_TRIANGLES, vertices(v, 6), 6);
 }
 
 void GlPresenter::drop_next() {
@@ -1552,8 +1573,7 @@ void GlPresenter::triangle(float x0, float y0, float x1, float y1, float x2, flo
     glUniform1i(u_mode_, 1);
     set_color(u_color_, argb);
     const float v[12] = {x0, y0, 0, 0, x1, y1, 0, 0, x2, y2, 0, 0};
-    glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof v, v);
-    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glDrawArrays(GL_TRIANGLES, vertices(v, 3), 3);
 }
 
 void GlPresenter::clip(const Rect* where) {
@@ -1803,6 +1823,7 @@ void GlPresenter::end() {
     const uint64_t swap_start = SDL_GetTicksNS();
     const bool swapped = SDL_GL_SwapWindow(window_);
     swap_ms_ = double(SDL_GetTicksNS() - swap_start) / 1e6;
+    ntr::gl_times::frame();
     if (!swapped) {
         if (errors_logged_ < 40) {
             std::fprintf(stderr, "video: SDL_GL_SwapWindow failed: %s\n", SDL_GetError());
