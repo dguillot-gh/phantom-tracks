@@ -55,6 +55,7 @@
 #include "save_pack.hpp"
 #include "renderer_choice.hpp"
 #include "suite_paths.hpp"
+#include "setting_defaults.hpp"
 #include "suite_settings.hpp"
 #ifdef NTR_PC_CLANG
 #include "pc_optimizer.hpp"
@@ -834,7 +835,6 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
     const int slot_idx = std::clamp(std::atoi(get("slot", "1").c_str()) - 1, 0, 11);
     const int screen_filter_idx = std::clamp(std::atoi(get("screen_filter", "0").c_str()), 0, 10);
     const int filter_strength_idx = std::clamp((std::atoi(get("filter_strength", "100").c_str()) + 5) / 10, 0, 10);
-    const int master_volume_idx = std::clamp((std::atoi(get("master_volume", "100").c_str()) + 5) / 10, 0, 10);
     static constexpr const char* kAudioLayouts[] = {"classic", "stereo", "hrtf", "5.1", "7.1"};
     int audio_mode_idx = 0;  // Off, else audio_layout
     if (get("audio_enhanced", "0") == "1") {
@@ -852,15 +852,13 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
     (void)get_shared; (void)update_status;
 
     std::vector<ntr::launcher::Option> opts = {
-        // Display (0)
+        // Display
         {"Screen layout", {"Touch", "Top", "Both", "Single", "Auto"}, layout_idx, {true, true, true, true, true}, Kind::Stepper, int(Category::Display), "", "layout"},
         {"Fullscreen", {"Off", "On"}, is_on(get("fullscreen", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Display), "", "fullscreen"},
         {"FPS counter", {"Off", "On"}, is_on(get("fps", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Display), "", "fps"},
         {"FPS corner", {"Top left", "Top right", "Bottom left", "Bottom right"}, fps_corner, {}, Kind::Stepper, int(Category::Display), "", "fps_corner"},
-        {"Subtitles", {"Off", "On"}, is_on(get("subtitles", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Display), "Mirror top-screen dialogue on touch screen", "subtitles"},
-        {"HD text", {"Off", "On"}, is_on(get("hd_text", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Display), "Render dialogue in the RocknRoll One font", "hd_text"},
 
-        // Graphics (1)
+        // Graphics
         {"Renderer", {"Software", "OpenGL"}, ren_idx, {true, true}, Kind::Stepper, int(Category::Graphics), "", "renderer"},
         {"Resolution", {"2x", "4x", "6x", "8x"}, scale_idx, {gpu, gpu, gpu, gpu}, Kind::Stepper, int(Category::Graphics), "Internal 3D resolution", "scale"},
         // (texture filtering: the OpenGL renderer only; with Compute or Software no xBR / HQ choices are shown)
@@ -880,25 +878,22 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
         {"Widescreen", {"4:3", "16:10", "16:9", "21:9"}, wide_idx, {true, gpu, gpu, gpu}, Kind::Stepper, int(Category::Graphics), "", "wide"},
         {"3D frame rate", {"Off", "60", "120", "144", "165", "240"}, fr_idx, {}, Kind::Stepper, int(Category::Graphics), "Interpolate 3D motion", "frame_rate"},
 
-        // Controls (2)
+        // Controls
         {"Input mode", {"Auto", "Controller", "Touch"}, pad_mode, {}, Kind::Stepper, int(Category::Controls), "Auto is right for keyboard, controller and touch. Touch turns off the pointer and item aiming", "pad_mode"},
         {"Button actions", {"Off", "On"}, get("pad_play", "1") != "0" ? 1 : 0, {}, Kind::Toggle, int(Category::Controls), "Sword, roll, and talk on face buttons", "pad_play"},
         {"Analog stick movement", {"Off", "On"}, is_on(get("stick", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Controls), "Move with the left analog stick", "stick"},
         {"Pointer speed", {"Slow", "Normal", "Fast"}, std::clamp(std::atoi(get("pointer_speed", "1").c_str()), 0, 2), {}, Kind::Stepper, int(Category::Controls), "How fast the controller's pointer moves", "pointer_speed"},
         {"Virtual stylus", {"Off", "Fallback", "Always"}, std::clamp(std::atoi(get("virtual_stylus", "1").c_str()), 0, 2), {}, Kind::Stepper, int(Category::Controls), "Controller pointer: never, only where needed, or also by the right stick", "virtual_stylus"},
         {"Choices with D-pad", {"Off", "On"}, get("choice_select", "1") == "0" ? 0 : 1, {}, Kind::Toggle, int(Category::Controls), "Up / Down picks an answer, A chooses it", "choice_select"},
+        {"Mouse cursor", {"Show", "Hide while playing"}, is_on(get("mouse_cursor", "0")) ? 1 : 0, {}, Kind::Stepper, int(Category::Controls), "Hide it for a gyro used as a mouse; it stays where you must point", "mouse_cursor"},
 
-        // Game (3)
+        // Game
         {"Firmware language", {"Auto", "Japanese", "English", "French", "German", "Italian", "Spanish"}, lang_idx, {}, Kind::Stepper, int(Category::Game), "", "language"},
-        {"Master volume", kPercentSteps, master_volume_idx, {}, Kind::Stepper, int(Category::Game), "Overall game audio volume", "master_volume"},
-        {"Sound output", {"Standard", "Stereo", "Headphones", "5.1", "7.1"}, audio_mode_idx, {}, Kind::Stepper, int(Category::Game), "Cleaner mixing of the game's own sound; pick what you listen on", "audio_mode"},
-        {"Audio quality", {"48 kHz", "96 kHz"}, audio_rate_idx, {}, Kind::Stepper, int(Category::Game), "Not with the Standard sound output", "audio_sample_rate"},
-        {"Music", {"Original", "Enhanced", "My files"}, std::clamp(std::atoi(get("audio_music", "0").c_str()), 0, 2), {}, Kind::Stepper, int(Category::Game), "Enhanced: richer songs, made here from your own game while you play. My files: yours, from the my-music folder", "audio_music"},
         {"Save state slot", slots, slot_idx, {}, Kind::Stepper, int(Category::Game), "", "slot"},
 
         // Launcher updates live on the Launcher options page, once.
 
-        // Advanced (6)
+        // Advanced (7)
         {"Dev menu", {"Off", "On"}, is_on(get("dev", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Advanced), "Enable in-game Dev menu and test states", "dev"},
         {"Performance log", {"Off", "On"}, is_on(get("perf_log", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Advanced), "Write frame timing summary to log", "perf_log"},
         {"Frame pacing (session)", {"60 fps", "Unpaced"}, unpaced_run ? 1 : 0, {}, Kind::Stepper, int(Category::Advanced), "Testing only; not saved across restarts", "unpaced"},
@@ -922,12 +917,6 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
         opts.push_back({"Phantom Zelda", {"Drawn path (DS)", "Free move", "Direct"},
                         std::clamp(std::atoi(get("zelda_move", "0").c_str()), 0, 2), {}, Kind::Stepper,
                         int(Category::Game), "Draw her path, walk her, or Direct: every order on buttons (USA release)", "zelda_move"});
-    if (game_id.empty() || game_id == "st") {
-        opts.push_back({"Spirit Flute Auto Duet", {"Off", "On"}, is_on(get("auto_duet", "0")) ? 1 : 0, {}, Kind::Toggle,
-                        int(Category::Game), "Plays your part of the Lokomo duets", "auto_duet"});
-        opts.push_back({"Spirit Flute Auto Blow", {"Off", "On"}, get("auto_blow", "1") == "0" ? 0 : 1, {}, Kind::Toggle,
-                        int(Category::Game), "Holding the pipes blows by itself: just slide them", "auto_blow"});
-    }
     if (game_id.empty() || game_id == "ph") {
         opts.push_back({"Ship controls", {"Off", "On"}, get("ship_controls", "1") == "0" ? 0 : 1, {}, Kind::Toggle,
                         int(Category::Controls), "Go, stop, jump, cannon and view on the controller and keys", "ship_controls"});
@@ -935,10 +924,6 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
                         {}, Kind::Stepper, int(Category::Game), "Ship speed multiplier while sailing (PH)", "sail_speed"});
         opts.push_back({"Sea camera", {"Normal", "Inverted"}, is_on(get("sea_cam_invert", "0")) ? 1 : 0,
                         {}, Kind::Stepper, int(Category::Game), "Invert sea camera rotation (PH)", "sea_cam_invert"});
-        opts.push_back({"Fishing assist", {"Off", "On"}, is_on(get("fishing_assist", "0")) ? 1 : 0,
-                        {}, Kind::Toggle, int(Category::Game), "Hold A to play a hooked fish (PH)", "fishing_assist"});
-        opts.push_back({"Auto hourglass", {"Off", "On"}, is_on(get("auto_hourglass", "0")) ? 1 : 0,
-                        {}, Kind::Toggle, int(Category::Game), "Draws the Phantom Sphere's hourglass (PH)", "auto_hourglass"});
         opts.push_back({"Gongoron on buttons", {"Off", "On"}, is_on(get("goron_direct", "0")) ? 1 : 0,
                         {}, Kind::Toggle, int(Category::Game), "LT (R key) swaps with him, B rolls at an enemy (PH)", "goron_direct"});
         opts.push_back({"Rumble", {"Off", "On"}, is_on(get("rumble", "0")) ? 1 : 0,
@@ -949,19 +934,60 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
                     {}, Kind::Toggle, int(Category::Game), "Start opens one menu with tabs (USA)", "adventure_menu"});
     opts.push_back({"Free camera", {"Off", "On"}, is_on(get("free_cam", "0")) ? 1 : 0, {}, Kind::Toggle,
                     int(Category::Game), "On foot, the right stick turns the camera (USA)", "free_cam"});
-    opts.push_back({"Action prompt", {"Off", "On"}, is_on(get("action_prompt", "0")) ? 1 : 0, {}, Kind::Toggle,
-                    int(Category::Game), "Speak / Read / Lift / Open above what A acts on", "action_prompt"});
-    opts.push_back({"Prompt style", {"Game bubble", "Smooth bubble", "Dark bubble", "No box"},
-                    std::clamp(std::atoi(get("prompt_style", "0").c_str()), 0, 3), {}, Kind::Stepper, int(Category::Game),
-                    "How the action prompt looks", "prompt_style"});
-    opts.push_back({"Button names in text", {"Off", "On"}, is_on(get("button_text", "0")) ? 1 : 0, {}, Kind::Toggle,
-                    int(Category::Game), "The game's stylus instructions name your keys and buttons", "button_text"});
-    opts.push_back({"Button icons", {"Off", "On"}, is_on(get("button_icons", "1")) ? 1 : 0, {}, Kind::Toggle,
-                    int(Category::Game), "Keys and buttons shown as icons, not names", "button_icons"});
-    if (scope == 0 || scope == 1) {
-        opts.push_back({"Join dual-screen 3D (PH test)", {"Off", "On"}, is_on(get("join_screens", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Game), "", "join_screens"});
+    // Audio: the in-game tab's rows and order.
+    const auto volume = [&](const char* label, const char* key, const char* what) {
+        opts.push_back({label, kPercentSteps, std::clamp((std::atoi(get(key, "100").c_str()) + 5) / 10, 0, 10), {},
+                        Kind::Slider, int(Category::Audio), what, key});
+    };
+    volume("Master volume", "master_volume", "Overall game audio volume");
+    opts.back().section = "VOLUME";
+    volume("Music volume", "music_volume", "The songs only");
+    volume("Sound effects volume", "sfx_volume", "Effects, voices, menus, short tunes, the Spirit Flute");
+    volume("Low health beep volume", "beep_volume", "The beep while you have few hearts left");
+    opts.push_back({"Mute in the background", {"Off", "On"}, is_on(get("mute_background", "0")) ? 1 : 0, {}, Kind::Toggle,
+                    int(Category::Audio), "No sound while you use another program", "mute_background"});
+    opts.push_back({"Sound output", {"Standard", "Stereo", "Headphones", "5.1", "7.1"}, audio_mode_idx, {}, Kind::Stepper,
+                    int(Category::Audio), "Cleaner mixing of the game's own sound; pick what you listen on", "audio_mode"});
+    opts.back().section = "MUSIC";
+    opts.push_back({"Audio quality", {"48 kHz", "96 kHz"}, audio_rate_idx, {}, Kind::Stepper,
+                    int(Category::Audio), "Not with the Standard sound output", "audio_sample_rate"});
+    opts.push_back({"Music", {"Original", "Enhanced", "My files"}, std::clamp(std::atoi(get("audio_music", "0").c_str()), 0, 2), {}, Kind::Stepper,
+                    int(Category::Audio), "Enhanced: richer songs, made here from your own game while you play. My files: yours, from the my-music folder", "audio_music"});
+    // Accessibility: the in-game tab's rows and order.
+    if (game_id.empty() || game_id == "ph") {
+        opts.push_back({"Auto Puzzle Solve", {"Off", "On"}, is_on(get("auto_puzzles", ntr::kAutoPuzzlesDefault ? "1" : "0")) ? 1 : 0,
+                        {}, Kind::Toggle, int(Category::Accessibility), "Touch puzzles solve themselves; off: the pointer (PH)", "auto_puzzles"});
+        opts.push_back({"Fishing assist", {"Off", "On"}, is_on(get("fishing_assist", "0")) ? 1 : 0,
+                        {}, Kind::Toggle, int(Category::Accessibility), "Hold A to play a hooked fish (PH)", "fishing_assist"});
+        opts.push_back({"Auto hourglass", {"Off", "On"}, is_on(get("auto_hourglass", "0")) ? 1 : 0,
+                        {}, Kind::Toggle, int(Category::Accessibility), "Draws the Phantom Sphere's hourglass (PH)", "auto_hourglass"});
     }
+    if (game_id.empty() || game_id == "st") {
+        opts.push_back({"Spirit Flute Auto Blow", {"Off", "On"}, get("auto_blow", "1") == "0" ? 0 : 1, {}, Kind::Toggle,
+                        int(Category::Accessibility), "Holding the pipes blows by itself: just slide them", "auto_blow"});
+        opts.push_back({"Spirit Flute Auto Duet", {"Off", "On"}, is_on(get("auto_duet", "0")) ? 1 : 0, {}, Kind::Toggle,
+                        int(Category::Accessibility), "Plays your part of the Lokomo duets", "auto_duet"});
+    }
+    opts.push_back({"HD text", {"Off", "On"}, is_on(get("hd_text", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Accessibility), "Render dialogue in the RocknRoll One font", "hd_text"});
+    opts.push_back({"Subtitles", {"Off", "On"}, is_on(get("subtitles", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Accessibility), "Mirror top-screen dialogue on touch screen", "subtitles"});
+    opts.push_back({"Ship and train hints", {"Off", "On"}, is_on(get("vehicle_hints", "1")) ? 1 : 0, {}, Kind::Toggle, int(Category::Accessibility), "Your buttons beside the ship's and the train's controls", "vehicle_hints"});
+    opts.push_back({"Button names in text", {"Off", "On"}, is_on(get("button_text", "0")) ? 1 : 0, {}, Kind::Toggle,
+                    int(Category::Accessibility), "The game's stylus instructions name your keys and buttons", "button_text"});
+    opts.push_back({"Button icons", {"Off", "On"}, is_on(get("button_icons", "1")) ? 1 : 0, {}, Kind::Toggle,
+                    int(Category::Accessibility), "Keys and buttons shown as icons, not names", "button_icons"});
+    opts.push_back({"Action prompt", {"Off", "On"}, is_on(get("action_prompt", "0")) ? 1 : 0, {}, Kind::Toggle,
+                    int(Category::Accessibility), "Speak / Read / Lift / Open above what A acts on", "action_prompt"});
+    opts.push_back({"Prompt style", {"Game bubble", "Smooth bubble", "Dark bubble", "No box"},
+                    std::clamp(std::atoi(get("prompt_style", "0").c_str()), 0, 3), {}, Kind::Stepper, int(Category::Accessibility),
+                    "How the action prompt looks", "prompt_style"});
     return opts;
+}
+
+// The Controller Mapping page's vehicle pages that are a game's own (kept in its settings.ini).
+std::vector<ntr::VehicleSet> vehicle_sets(const std::string& game_id) {
+    if (game_id == "st") return {ntr::VehicleSet::Train};
+    if (game_id == "ph") return {ntr::VehicleSet::Boat, ntr::VehicleSet::Salvage};
+    return {};
 }
 
 // Settings > Advanced's Launch options row, for the selected game (shared.ini, launch_options.hpp).
@@ -983,29 +1009,47 @@ std::vector<std::pair<std::string, std::string>> defaults_for_category(int categ
     using ntr::launcher::Category;
     switch (static_cast<Category>(category)) {
         case Category::Display:
-            return {{"layout", "bottom"}, {"fullscreen", "0"}, {"fps", "0"},
-                    {"fps_corner", "1"}, {"subtitles", "0"}, {"hd_text", "0"}};
+            return {{"layout", "bottom"}, {"fullscreen", "0"}, {"fps", "0"}, {"fps_corner", "1"}};
         case Category::Graphics:
             return {{"renderer", "opengl"}, {"scale", "4"}, {"tex_filter", "0"}, {"smooth", "0"},
                     {"screen_filter", "0"}, {"filter_strength", "100"},
                     {"fixes", "0"}, {"wide", "0"}, {"wide_mode", "1"}, {"frame_rate", "0"}};
+        case Category::Audio:
+            return {{"master_volume", "100"}, {"music_volume", "100"}, {"sfx_volume", "100"}, {"beep_volume", "100"},
+                    {"mute_background", "0"}, {"audio_enhanced", "0"}, {"audio_layout", "stereo"},
+                    {"audio_sample_rate", "48000"}, {"audio_music", "0"}};
         case Category::Controls:
-            return {{"pad_mode", "0"}, {"pad_play", "1"}, {"stick", "0"}, {"pointer_speed", "1"}, {"virtual_stylus", "1"}, {"choice_select", "1"},
+            return {{"pad_mode", "0"}, {"pad_play", "1"}, {"stick", "0"}, {"pointer_speed", "1"}, {"virtual_stylus", "1"}, {"choice_select", "1"}, {"mouse_cursor", "0"},
                     {"train_controls", "1"}, {"reverse_detent", "1"}, {"queued_switches", "1"}, {"ship_controls", "1"},
                     {"pad_map", ntr::pad_map_string(ntr::default_button_map())},
                     {"key_map", ntr::key_map_string(ntr::default_button_map())},
-                    {"blow_key", "16"}, {"lid_key", "6"}, {"zelda_key", "21"}};
+                    {"blow_key", "16"}, {"lid_key", "6"}, {"zelda_key", "21"}, {"cursor_key", "0"}, {"cursor_pad", "none"}, {"save_pad", "none"}, {"load_pad", "none"}, {"lid_pad", "none"}, {"shout_pad", "none"}};
+        case Category::Accessibility: {
+            std::vector<std::pair<std::string, std::string>> defs = {
+                {"hd_text", "0"}, {"subtitles", "0"}, {"vehicle_hints", "1"}, {"button_text", "0"}, {"button_icons", "1"}, {"action_prompt", "0"},
+                {"prompt_style", "0"},
+            };
+            if (game_id.empty() || game_id == "ph") {
+                defs.push_back({"auto_puzzles", ntr::kAutoPuzzlesDefault ? "1" : "0"});
+                defs.push_back({"fishing_assist", "0"});
+                defs.push_back({"auto_hourglass", "0"});
+            }
+            if (game_id.empty() || game_id == "st") {
+                defs.push_back({"auto_blow", "1"});
+                defs.push_back({"auto_duet", "0"});
+            }
+            return defs;
+        }
         case Category::Game: {
             std::vector<std::pair<std::string, std::string>> defs = {
-                {"language", "auto"}, {"master_volume", "100"}, {"audio_enhanced", "0"}, {"audio_layout", "stereo"}, {"audio_sample_rate", "48000"}, {"audio_music", "0"}, {"slot", "1"}, {"join_screens", "0"}, {"auto_duet", "0"}, {"auto_blow", "1"}, {"action_prompt", "0"},
-                {"prompt_style", "0"}, {"button_text", "0"}, {"button_icons", "1"}, {"adventure_menu", "1"}, {"free_cam", "0"},
+                {"language", "auto"}, {"slot", "1"},
+                {"join_screens", "0"},  // (a test without a row: this turns it off where it was left on)
+                {"adventure_menu", "1"}, {"free_cam", "0"},
             };
             if (game_id.empty() || game_id == "st") defs.push_back({"zelda_move", "0"});
             if (game_id.empty() || game_id == "ph") {
                 defs.push_back({"sail_speed", "0"});
                 defs.push_back({"sea_cam_invert", "0"});
-                defs.push_back({"fishing_assist", "0"});
-                defs.push_back({"auto_hourglass", "0"});
                 defs.push_back({"goron_direct", "0"});
                 defs.push_back({"rumble", "0"});
             }
@@ -1062,6 +1106,10 @@ void build_launch_args(std::vector<std::string>& args, const std::map<std::strin
         args.push_back("--volume");
         args.push_back(mv->second);
     }
+    for (const auto& [key, arg] : {std::pair{"music_volume", "--music-volume"}, std::pair{"sfx_volume", "--sfx-volume"},
+                                   std::pair{"beep_volume", "--beep-volume"},
+                                   std::pair{"mute_background", "--mute-background"}})
+        if (auto v = cfg.find(key); v != cfg.end() && !v->second.empty()) args.push_back(arg), args.push_back(v->second);
     if (auto on = cfg.find("audio_enhanced"); on != cfg.end()) {
         const auto layout = cfg.find("audio_layout");
         const std::string l = layout == cfg.end() ? "stereo" : layout->second;
@@ -1241,18 +1289,35 @@ int run_screenshots(ntr::launcher::Window& win, const fs::path& dir) {
     { auto v = make(0); v.update_available = true; v.update_banner = "Update available"; shot(v, 0, "home-update.png"); }
     shot(make(0), 4, "game-ph.png");
     shot(make(1), 4, "game-st.png");
+    // The longest lines: a D-pad patched ROM's note, a long file name, a long message.
+    for (const bool long_name : {false, true}) {
+        auto v = make(0);
+        v.games[0].rom_note = ntr::kDpadPatchedNote;
+        if (long_name) v.games[0].rom_line = "Legend_of_Zelda_The_-_Phantom_Hourglass_(USA)_(En,Fr,Es)_dump_2026.nds, 64 MB";
+        v.rom_note = v.games[0].rom_note, v.rom_line = v.games[0].rom_line;
+        const std::string end = long_name ? "-long.png" : ".png";
+        shot(v, 0, ("note-home" + end).c_str());
+        shot(v, 4, ("note-game" + end).c_str());
+        shot(v, 1, ("note-files" + end).c_str(), -1, false, int(ntr::launcher::Category::Games));
+    }
+    { auto v = make(0);
+      v.toast = "This is not a ROM of Phantom Hourglass or Spirit Tracks that can be used here: the file's game code and "
+                "checksum do not match any known release. Choose your own unpatched dump of the USA or Europe game.";
+      shot(v, 1, "message-long.png", -1, false, int(ntr::launcher::Category::Games)); }
     shot(make(0), 5, "options-ph.png");
     shot(make(1), 5, "options-st.png");
-    shot(make(0), 1, "settings-display.png", -1, false, 0);
-    shot(make(0), 1, "settings-graphics.png", -1, false, 1);
-    shot(make(0), 1, "settings-controls.png", -1, false, 2);
-    shot(make(0), 1, "settings-gameplay.png", -1, false, 3);
-    shot(make(0), 1, "settings-files.png", -1, false, 5);
-    shot(make(0), 1, "settings-advanced.png", -1, false, 6);
+    shot(make(0), 1, "settings-display.png", -1, false, int(ntr::launcher::Category::Display));
+    shot(make(0), 1, "settings-graphics.png", -1, false, int(ntr::launcher::Category::Graphics));
+    shot(make(0), 1, "settings-audio.png", -1, false, int(ntr::launcher::Category::Audio));
+    shot(make(0), 1, "settings-controls.png", -1, false, int(ntr::launcher::Category::Controls));
+    shot(make(0), 1, "settings-accessibility.png", -1, false, int(ntr::launcher::Category::Accessibility));
+    shot(make(0), 1, "settings-gameplay.png", -1, false, int(ntr::launcher::Category::Game));
+    shot(make(0), 1, "settings-files.png", -1, false, int(ntr::launcher::Category::Games));
+    shot(make(0), 1, "settings-advanced.png", -1, false, int(ntr::launcher::Category::Advanced));
     for (const bool open : {false, true}) {  // Linux's Launch options: its row, and its text field
         auto v = make(1);
         v.options.push_back(launch_options_row("obs-gamecapture %command%"));
-        shot(v, 1, open ? "launch-options-edit.png" : "launch-options.png", -1, false, 6, -1,
+        shot(v, 1, open ? "launch-options-edit.png" : "launch-options.png", -1, false, int(ntr::launcher::Category::Games), -1,
              open ? int(v.options.size()) - 1 : -1);
     }
     shot(make(0), 2, "about.png");
@@ -1269,6 +1334,13 @@ int run_screenshots(ntr::launcher::Window& win, const fs::path& dir) {
       v.buttons.pad[ntr::kDsL] = ntr::kPadNone; shot(v, 3, "controller-custom-nintendo.png", -1, false, -1, 0); }
     { auto v = make(1); v.vehicle_pages = true; shot(v, 3, "controller-train.png", -1, false, -1, 1); }
     { auto v = make(0); v.vehicle_pages = true; shot(v, 3, "controller-boat.png", -1, false, -1, 2); }
+    { auto v = make(0); v.vehicle_pages = true; shot(v, 3, "controller-salvage.png", -1, false, -1, 3); }
+    { auto v = make(0); v.vehicle_pages = true;  // (the arm with its own buttons; the swap and the blow moved)
+      v.vehicle_binds[2] = ntr::salvage_binds(v.vehicle_binds[2], v.buttons);
+      ntr::bind_vehicle_pad(v.vehicle_binds[2], ntr::VehicleSet::Salvage, 2, ntr::kPadLeftStick);
+      shot(v, 3, "controller-salvage-own.png", -1, false, -1, 3); }
+    { auto v = make(0); v.vehicle_pages = true; ntr::bind_pad(v.buttons, ntr::kSlotBlow, ntr::kPadNorth);
+      ntr::bind_pad(v.buttons, ntr::kSlotSwap, ntr::kPadUp); shot(v, 3, "controller-moved.png", -1, false, -1, 0); }
     shot(make(0, false), 4, "game-no-rom.png");
     { auto v = make(0); v.launcher_layout = 1; shot(v, 0, "side-by-side-ph.png"); }
     { auto v = make(1); v.launcher_layout = 1; shot(v, 0, "side-by-side-st.png"); }
@@ -1779,19 +1851,22 @@ int main(int argc, char* argv[]) {
             const int sc = std::atoi(it->second.c_str());
             if (sc >= 0 && sc < 512) view.buttons.zelda_key = sc;
         }
+        if (auto it = foot_cfg.find("cursor_key"); it != foot_cfg.end()) ntr::parse_cursor_key(it->second, view.buttons);
+        for (int slot = ntr::kSlotCursor; slot < ntr::kPadSlots; slot++)
+            if (auto it = foot_cfg.find(ntr::optional_pad_id(slot)); it != foot_cfg.end()) ntr::parse_optional_pad(slot, it->second, view.buttons);
 
-        // The Controller Mapping page's Train / Boat: Spirit Tracks's and Phantom Hourglass's own settings.ini.
+        // The Controller Mapping page's Train / Boat / Salvage: Spirit Tracks's and Phantom Hourglass's own settings.ini.
         view.vehicle_pages = false;
         for (size_t gi = 0; gi < games.size(); gi++) {
-            const std::string gid = games[gi].id;
-            const int set = gid == "st" ? int(ntr::VehicleSet::Train) : gid == "ph" ? int(ntr::VehicleSet::Boat) : -1;
-            if (set < 0) continue;
+            const auto sets = vehicle_sets(games[gi].id);
+            if (sets.empty()) continue;
             view.vehicle_pages = true;
             const auto gcfg = ntr::suite_cfg::load_ini(game_inis[gi]);
-            const ntr::VehicleSet vs = ntr::VehicleSet(set);
-            view.vehicle_binds[size_t(set)] = ntr::default_vehicle_binds(vs);
-            if (auto it = gcfg.find(ntr::vehicle_set_key(vs)); it != gcfg.end() && !it->second.empty())
-                ntr::parse_vehicle_binds(it->second, vs, view.vehicle_binds[size_t(set)]);
+            for (const ntr::VehicleSet vs : sets) {
+                view.vehicle_binds[size_t(vs)] = ntr::default_vehicle_binds(vs);
+                if (auto it = gcfg.find(ntr::vehicle_set_key(vs)); it != gcfg.end() && !it->second.empty())
+                    ntr::parse_vehicle_binds(it->second, vs, view.vehicle_binds[size_t(vs)]);
+            }
         }
 
         auto dev_it = active_merged.find("dev");
@@ -2055,7 +2130,7 @@ int main(int argc, char* argv[]) {
             } else if (key == "audio_sample_rate") {
                 ntr::suite_cfg::write_scoped_key(shared_ini_path, game_inis, settings_scope, key,
                                                  chosen == 1 ? "96000" : "48000");
-            } else if (key == "filter_strength" || key == "master_volume") {
+            } else if (key == "filter_strength" || key.ends_with("_volume")) {
                 ntr::suite_cfg::write_scoped_key(shared_ini_path, game_inis, settings_scope, key,
                                                  std::to_string(std::clamp(chosen, 0, 10) * 10));
             } else if (!key.empty()) {
@@ -2068,15 +2143,13 @@ int main(int argc, char* argv[]) {
         }
         if (act == ntr::launcher::Action::ControlsChanged) {
             for (size_t gi = 0; gi < games.size(); gi++) {  // (the vehicles' buttons: their own game's file)
-                const std::string gid = games[gi].id;
-                const int set = gid == "st" ? int(ntr::VehicleSet::Train) : gid == "ph" ? int(ntr::VehicleSet::Boat) : -1;
-                if (set < 0) continue;
-                const ntr::VehicleSet vs = ntr::VehicleSet(set);
-                auto gcfg = ntr::suite_cfg::load_ini(game_inis[gi]);
-                const std::string want = ntr::vehicle_binds_string(view.vehicle_binds[size_t(set)], vs);
-                if (gcfg[ntr::vehicle_set_key(vs)] == want) continue;
-                gcfg[ntr::vehicle_set_key(vs)] = want;
-                ntr::suite_cfg::save_ini(game_inis[gi], gcfg);
+                for (const ntr::VehicleSet vs : vehicle_sets(games[gi].id)) {
+                    auto gcfg = ntr::suite_cfg::load_ini(game_inis[gi]);
+                    const std::string want = ntr::vehicle_binds_string(view.vehicle_binds[size_t(vs)], vs);
+                    if (gcfg[ntr::vehicle_set_key(vs)] == want) continue;
+                    gcfg[ntr::vehicle_set_key(vs)] = want;
+                    ntr::suite_cfg::save_ini(game_inis[gi], gcfg);
+                }
             }
             {  // On foot: one map for every game, whatever the scope (shared.ini and each game's settings.ini)
                 const std::pair<const char*, std::string> foot[] = {
@@ -2084,7 +2157,13 @@ int main(int argc, char* argv[]) {
                     {"key_map", ntr::key_map_string(view.buttons)},
                     {"blow_key", std::to_string(view.buttons.blow_key)},
                     {"lid_key", std::to_string(view.buttons.lid_key)},
-                    {"zelda_key", std::to_string(view.buttons.zelda_key)}};
+                    {"zelda_key", std::to_string(view.buttons.zelda_key)},
+                    {"cursor_key", std::to_string(view.buttons.cursor_key)},
+                    {"cursor_pad", ntr::pad_id(view.buttons.cursor_pad)},
+                    {"save_pad", ntr::pad_id(view.buttons.save_pad)},
+                    {"load_pad", ntr::pad_id(view.buttons.load_pad)},
+                    {"lid_pad", ntr::pad_id(view.buttons.lid_pad)},
+                    {"shout_pad", ntr::pad_id(view.buttons.shout_pad)}};
                 auto sh = ntr::suite_cfg::load_ini(shared_ini_path);
                 for (const auto& [k, v] : foot) sh[k] = v;
                 ntr::suite_cfg::save_ini(shared_ini_path, sh);

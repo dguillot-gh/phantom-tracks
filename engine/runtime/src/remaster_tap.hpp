@@ -49,7 +49,7 @@ public:
     pt::remaster::audio::RemasterAudioMixer::Recorded recorded() { return engine_.mixer().recorded(); }
 
     // Once a frame, on the game's thread. True: enhanced sound is on, and went to the host.
-    bool end_frame(Host& host, class MusicSwap* music = nullptr);
+    bool end_frame(Host& host, class MusicSwap* music = nullptr, uint32_t music_gain_q16 = 65536u);
 
 private:
     using Adapter = pt::remaster::audio::SpuRegisterFile;

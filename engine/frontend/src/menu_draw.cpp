@@ -33,7 +33,8 @@ namespace {
 // before main, so both threads only read it.
 std::string sdl_key_name(int scancode) {
     if (!scancode) return "-";
-    const char* n = SDL_GetScancodeName(SDL_Scancode(scancode));
+    if (const char* mn = mouse_key_name(scancode)) return mn;
+    const char* n = scancode > 0 && scancode < SDL_SCANCODE_COUNT ? SDL_GetScancodeName(SDL_Scancode(scancode)) : nullptr;
     return n && *n ? std::string(n) : tr("Key ", "Tecla ") + std::to_string(scancode);
 }
 [[maybe_unused]] const bool kSdlKeyNames = (menu_key_name = sdl_key_name, true);
@@ -170,6 +171,16 @@ void toggle(GlPresenter& gl, const ntr::Rect& b, bool on, bool usable, uint32_t 
                   dim(on ? 0xFFFFFFFF : kSwitchOffKnob, a));
     gl.ui_text(track.x - 8 * u, b.y + b.h / 2, 13 * u, on ? tr("ON", "SÍ") : tr("OFF", "NO"),
                !usable ? kDisabled : on ? acc : kMuted, 2);
+}
+
+// A slider: its bar, full as far as the level, the knob on it, the level in words after it.
+void slider_bar(GlPresenter& gl, const ntr::Rect& track, const ntr::Rect& value, const MenuRow& r, bool on, uint32_t acc, float u) {
+    const float a = r.usable() ? 1.0f : 0.45f, part = float(std::max(r.chosen, 0)) / float(std::max<size_t>(r.choices.size(), 2) - 1);
+    const float cy = track.y + track.h / 2, kx = track.x + track.w * part, knob = 9 * u;
+    gl.round_rect(track, track.h / 2, dim(kSwitchOff, a));
+    if (part > 0) gl.round_rect({track.x, track.y, std::max(track.h, track.w * part), track.h}, track.h / 2, dim(acc, a));
+    gl.round_rect({kx - knob, cy - knob, 2 * knob, 2 * knob}, knob, dim(on ? kBrass : 0xFFFFFFFF, a));
+    gl.ui_text(value.x + value.w, value.y + value.h / 2, 15 * u, r.chosen >= 0 ? r.choices[size_t(r.chosen)] : "-", r.usable() ? kText : kDisabled, 2);
 }
 
 // A trophy's picture in `box` (square): the player's icon if there is one (its locked look, or faded), at a whole
@@ -493,6 +504,7 @@ void Menu::draw(GlPresenter& gl, const MenuState& s, float win_w, float win_h, f
             if (!r.badge.empty()) badge(gl, r.badge, lx + ui_text_width(kLabelPx * u, r.label) + 10 * u, cy, u);
             switch (r.kind) {
                 case RowKind::Toggle: toggle(gl, b.value, r.chosen == 1, usable, acc, u); break;
+                case RowKind::Slider: slider_bar(gl, b.track, b.value, r, on, acc, u); break;
                 case RowKind::Choice:
                 case RowKind::Stepper: {
                     const std::string v = r.kind == RowKind::Stepper ? r.value
@@ -610,14 +622,25 @@ void Menu::draw(GlPresenter& gl, const MenuState& s, float win_w, float win_h, f
             help_title = page == MenuPage::KeyboardKeys ? tr("Waiting for a key", "Esperando una tecla")
                                                         : tr("Waiting for a button", "Esperando un botón");
             help_body = (page == MenuPage::KeyboardKeys ? tr("Press the key for ", "Pulsa la tecla para ")
+                         : capture >= kCapturePort      ? tr("Press the gamepad button for ", "Pulsa el botón del mando para ")
                                                         : tr("Press the gamepad button or key for ",
                                                              "Pulsa el botón del mando o la tecla para ")) +
-                        (capture == kDsButtons ? tr("Blow", "Soplar")
+                        (capture == kDsButtons || capture == kCapturePort + 1 ? tr("Blow", "Soplar")
+                         : capture == kCapturePort ? tr("Swap screens", "Cambiar pantallas")
+                         : capture == kDsButtons + 3 || capture == kCapturePort + 2 ? tr("Mouse cursor", "Cursor del ratón")
+                         : capture == kCapturePort + 3 ? tr("Save state", "Guardar estado")
+                         : capture == kCapturePort + 4 ? tr("Load state", "Cargar estado")
+                         : capture == kCapturePort + 5 ? tr("the lid", "la tapa")
+                         : capture == kCapturePort + 6 ? tr("Shout", "Gritar")
                          : capture == kDsButtons + 1 ? tr("the lid", "la tapa")
                          : capture == kDsButtons + 2 ? "Phantom Zelda"
+                         : capture >= kDsButtons + 4 && capture < kCapturePort ? tr("this item", "este objeto")
                                                      : tr("the DS's ", "el botón ") + std::string(kDsButtonNames[capture]) + tr("", " de la DS")) +
-                        tr(". One already in use swaps places with it. Esc cancels.",
-                           ". Si ya está en uso, intercambia su lugar. Esc cancela.");
+                        (capture == kDsButtons + 3 || capture >= kCapturePort + 2
+                             ? tr(". What had it loses it. Its own again: none. Esc cancels.",
+                                  ". Lo que lo tenía lo pierde. El mismo otra vez: ninguno. Esc cancela.")
+                             : tr(". One already in use swaps places with it. Esc cancels.",
+                                  ". Si ya está en uso, intercambia su lugar. Esc cancela."));
             help_reason.clear();
             help_applies = Applies::Nothing;
         }

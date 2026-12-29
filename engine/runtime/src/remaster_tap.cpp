@@ -216,7 +216,7 @@ void RemasterTap::compare(const melonDS::SPUChannel* channels) {
     }
 }
 
-bool RemasterTap::end_frame(Host& host, MusicSwap* music) {
+bool RemasterTap::end_frame(Host& host, MusicSwap* music, uint32_t music_gain_q16) {
     const bool was_active = engine_.active();
     if (was_active) {
         const auto& sound = engine_.take();
@@ -225,7 +225,7 @@ bool RemasterTap::end_frame(Host& host, MusicSwap* music) {
         if (music && music->on() && !sound.empty()) {
             with_music_ = sound;
             music->mix(with_music_.data(), uint32_t(with_music_.size() / channels), channels,
-                      engine_.config().outputSampleRate);
+                      engine_.config().outputSampleRate, music_gain_q16);
             for (float& v : with_music_) v = audio::RemasterAudioMixer::softLimit(v);
             samples = with_music_.data();
         }

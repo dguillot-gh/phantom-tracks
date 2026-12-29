@@ -32,6 +32,8 @@ extern "C" {
 // 1 while the frontend asks for the union (with the seam camera on: ffcc_seam_k 1). melonDS keeps it (GPU3D.cpp).
 // (2: of the top screen's list only what is flat on the screen, Phantom Hourglass's title logo; its halves are one camera
 // at two tilts, which no map joins.)
+// (3: copies of one model told apart by where they are, ffcc_union_copies: Phantom Hourglass's Shooting Range, whose
+// targets all look the same.)
 extern int ffcc_seam_union;
 // The last fit: -1 none yet, 1 the halves are one camera, 0 they are not. ffcc_union_bad: fits in a row that were not
 // (the frontend leaves the one camera after a few; it sets it back to 0).
@@ -203,6 +205,60 @@ static inline int ffcc_union_merge_counted(const FfccUPoly* B, int nb, const Ffc
     if (matched_out) *matched_out = matched;
     if (inliers_out) *inliers_out = inliers;
     return inliers >= 8 && inliers * 10 >= matched * 5;
+}
+
+// Copies of one model (the Shooting Range's targets): the same key, so the merge above takes the top list's one for the
+// touch list's one when they are two different ones, and leaves it out. Here a top polygon counts as the touch list's only
+// where `m` puts it on one of the same key (its middle at most FFCC_UNION_COPY pixels away: the lists are a frame apart),
+// each of those taken once; the others are marked in `top_only` too. What the view cut has no middle of its own to compare
+// and stays as it was, and so does a picture always turned to the camera (the fairy's: all corners at one distance), which
+// the two halves draw in two places: it would be there twice. Not for a boss, which may move further than that in a frame and would be drawn twice.
+#define FFCC_UNION_COPY 8.0
+static inline void ffcc_union_middle(const int32_t* const* pos, int nv, const double (*m)[4], double* x, double* y) {
+    *x = *y = 0;
+    for (int k = 0; k < nv; k++) {
+        int32_t q[4];
+        double px, py;
+        if (m) ffcc_union_map(m, pos[k], q);
+        else memcpy(q, pos[k], sizeof q);
+        ffcc_union_screen(q, &px, &py);
+        *x += px / nv, *y += py / nv;
+    }
+}
+static inline int ffcc_union_facing(const FfccUPoly* p) {
+    for (int k = 1; k < p->nv; k++)
+        if (p->pos[k][3] != p->pos[0][3]) return 0;
+    return 1;
+}
+static inline void ffcc_union_copies(const FfccUPoly* B, int nb, const FfccUPoly* T, int nt, const double m[4][4],
+                                     unsigned char* top_only) {
+    static int head[FFCC_UNION_SLOTS], next[FFCC_UNION_SLOTS / 2];
+    static unsigned char taken[FFCC_UNION_SLOTS / 2];
+    const unsigned mask = FFCC_UNION_SLOTS - 1;
+    if (nb > FFCC_UNION_SLOTS / 2) nb = FFCC_UNION_SLOTS / 2;
+    for (int i = 0; i < FFCC_UNION_SLOTS; i++) head[i] = -1;
+    for (int i = nb - 1; i >= 0; i--) {
+        const unsigned j = (unsigned)B[i].key & mask;
+        next[i] = head[j], head[j] = i, taken[i] = 0;
+    }
+    for (int i = 0; i < nt; i++) {
+        if (top_only[i] || T[i].clipped || T[i].nv <= 0 || ffcc_union_facing(&T[i])) continue;
+        double x, y, best = FFCC_UNION_COPY;
+        int at = -1, cut = 0;
+        ffcc_union_middle(T[i].pos, T[i].nv, m, &x, &y);
+        for (int j = head[(unsigned)T[i].key & mask]; j >= 0 && !cut; j = next[j]) {
+            if (B[j].key != T[i].key) continue;
+            if (B[j].clipped || B[j].nv != T[i].nv) cut = 1;
+            if (cut || taken[j]) continue;
+            double bx, by;
+            ffcc_union_middle(B[j].pos, B[j].nv, NULL, &bx, &by);
+            const double d = fmax(fabs(bx - x), fabs(by - y));
+            if (d <= best) best = d, at = j;
+        }
+        if (cut) continue;
+        if (at >= 0) taken[at] = 1;
+        else top_only[i] = 1;
+    }
 }
 
 // The top screen's reach (ffcc_union_ytop; LinkFarore's gpu3d.c, union_add_top): the vertices the top screen itself

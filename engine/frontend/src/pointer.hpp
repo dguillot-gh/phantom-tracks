@@ -3,8 +3,8 @@
 //
 // It comes up by itself where the touch screen must be played and Link cannot move (the game's screens, a
 // conversation's choices, the map; an item held ready), on any ROM, clean or patched, with or without Button actions.
-// The right stick also brings it up anywhere (it goes again after a while unused, or with B), so anything on the
-// touch screen can be tapped. The stick, the right stick or the D-pad moves it; A touches there (held: drags, e.g.
+// The right stick also brings it up anywhere (it goes again after a while unused, with B, or as the left stick walks
+// Link), so anything on the touch screen can be tapped. The stick, the right stick or the D-pad moves it; A touches there (held: drags, e.g.
 // drawing on the map); B touches the screen's back arrow. While it is up the game does not also see those buttons
 // (kKeys: the game's main loop takes them away), so a tap is never an A press too.
 #pragma once
@@ -35,6 +35,7 @@ public:
         uint32_t held = 0, pressed = 0;     // the player's DS buttons
         float stick_x = 0, stick_y = 0;     // the stick, -1..1 (y down; 0 if none)
         float right_x = 0, right_y = 0;     // the right stick (0 where it is not the pointer's)
+        bool walks = false;         // the stick walks Link now: brought up on demand, the pointer goes as it is pushed
         bool item = false;          // an item is held: B is the item's then, not the back arrow
         bool draw = false;          // a page drawn or written on: A is the pen, and draws only once it was let go since
                                     // the page took the pen (the A that opened the page would leave a dot there)
@@ -49,6 +50,7 @@ public:
     static constexpr int kBackFrames = 4;            // how long B touches it
     static constexpr int kSummonIdleFrames = 150;    // brought up by the right stick: gone after 2.5 s unused
     static constexpr float kDead = 0.2f;              // a stick pushed less than this is at rest
+    static constexpr float kWalk = 0.3f;              // Link's stick pushed this far puts a pointer on demand away
 
     // The Pointer speed setting: 0 Slow, 1 Normal, 2 Fast.
     void set_speed(int speed) { speed_ = std::clamp(speed, 0, 2); }
@@ -57,7 +59,10 @@ public:
     Touch step(const Input& in) {
         Touch t;
         const bool right = std::hypot(in.right_x, in.right_y) > kDead + 0.1f;
-        if (!in.can_summon) summoned_ = false;
+        // Link's stick is pushed: the pointer brought up on demand (the right stick touched by accident) is not in his
+        // way, and does not come up while he walks. Not while A is held: that is a line being drawn, the stick helps.
+        const bool walk = in.walks && !in.needed && !(in.held & KeyA) && std::hypot(in.stick_x, in.stick_y) > kWalk;
+        if (!in.can_summon || walk) summoned_ = false;
         else if (right && !in.needed && !summoned_) summoned_ = true, idle_ = 0;
         if (!in.draw || !draw_was_ || !in.draw_ready) pen_free_ = !in.draw;
         if (in.draw && in.draw_ready && !((in.held | in.pressed) & KeyA)) pen_free_ = true;

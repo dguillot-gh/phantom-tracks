@@ -100,13 +100,16 @@ inline std::string dev_choice_question(int id, const ntr::dev::State& d) {
               "¿Cargar el estado de depuración? Se perderá donde estás ahora.");
 }
 
-// What a binding row is waiting for: 0-11 a DS button, 12 Blow, 13 Lid, 14 the Zelda key (Spirit Tracks).
+// What a binding row is waiting for: 0-11 a DS button, 12 Blow, 13 Lid, 14 the Zelda key (Spirit Tracks), 15 the mouse cursor; on
+// the controller, kCapturePort on: the screen swap, the blow and the optional ones (button_map.hpp's PadSlot).
 inline int capture_of(int id) {
-    if (is_pad_bind(id)) return id - kRowPadBind0;
+    if (is_pad_bind(id)) return pad_capture(id - kRowPadBind0);
     if (is_key_bind(id)) return id - kRowKeyBind0;
     if (id == kRowKeyBlow) return kDsButtons;
     if (id == kRowKeyLid) return kDsButtons + 1;
     if (id == kRowKeyZelda) return kDsButtons + 2;
+    if (id == kRowKeyCursor) return kDsButtons + 3;
+    if (id >= kRowKeyItem0 && id <= kRowKeyItemLast) return kDsButtons + 4 + (id - kRowKeyItem0);
     return -1;
 }
 
@@ -298,6 +301,7 @@ struct Menu::Geometry {
         float section_y = -1;  // its section head's middle (-1: none)
         ntr::Rect value;     // the value chip / switch / verb
         ntr::Rect left, right;  // a choice's or stepper's arrows
+        ntr::Rect track;     // a slider's bar
         ntr::Rect verb;      // a stepper's action
         std::vector<ntr::Rect> chips;  // a row of buttons
         std::vector<std::string> lines;  // an Info row's read-out, when it takes its own lines

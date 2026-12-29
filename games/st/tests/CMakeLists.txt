@@ -142,6 +142,10 @@ add_test(NAME choice_select COMMAND test_choice_select)
 add_executable(test_scene_skip ${NTR_ENGINE_DIR}/tests/test_scene_skip.cpp)
 target_include_directories(test_scene_skip PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
 add_test(NAME scene_skip COMMAND test_scene_skip)
+# Going through a door: the pointer stays away (frontend/src/scene_change.hpp, header only).
+add_executable(test_scene_change ${NTR_ENGINE_DIR}/tests/test_scene_change.cpp)
+target_include_directories(test_scene_change PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME scene_change COMMAND test_scene_change)
 add_executable(test_shop_select ${NTR_ENGINE_DIR}/tests/test_shop_select.cpp)
 target_include_directories(test_shop_select PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
 add_test(NAME shop_select COMMAND test_shop_select)
@@ -328,6 +332,11 @@ add_executable(test_st_shop test_st_shop.cpp ${NTR_GAME_DIR}/frontend/src/st_pro
 target_include_directories(test_st_shop PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME st_shop COMMAND test_st_shop)
 
+# The microphone started again once it has stopped for good (st_mic.hpp).
+add_executable(test_st_mic test_st_mic.cpp)
+target_include_directories(test_st_mic PRIVATE ${NTR_GAME_DIR}/frontend/src)
+add_test(NAME st_mic COMMAND test_st_mic)
+
 # Push blocks by controller (frontend/src/st_block.hpp): the arrows (live or greyed), the stick's arrow, the spots to
 # let go from, the hold.
 add_executable(test_st_block test_st_block.cpp)
@@ -347,7 +356,7 @@ target_include_directories(test_st_showcase PRIVATE ${NTR_GAME_DIR}/frontend/src
 add_test(NAME st_showcase COMMAND test_st_showcase)
 
 # Fast travel by the Warp Gates (frontend/src/st_fast_travel.hpp).
-add_executable(test_st_fast_travel test_st_fast_travel.cpp ${NTR_GAME_DIR}/frontend/src/st_fast_travel.cpp
+add_executable(test_st_fast_travel test_st_fast_travel.cpp ${NTR_GAME_DIR}/frontend/src/st_fast_travel.cpp ${NTR_GAME_DIR}/frontend/src/st_tower.cpp
                                    ${NTR_GAME_DIR}/frontend/src/st_showcase.cpp ${NTR_GAME_DIR}/frontend/src/st_scenes.cpp
                                    ${NTR_ENGINE_DIR}/frontend/src/fast_travel.cpp)
 target_include_directories(test_st_fast_travel PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src
@@ -373,9 +382,12 @@ add_executable(test_log_safety ${NTR_ENGINE_DIR}/tests/test_log_safety.cpp)
 target_link_libraries(test_log_safety PRIVATE ntr_common)
 add_test(NAME log_safety COMMAND test_log_safety)
 
-add_executable(test_audio_gain ${NTR_ENGINE_DIR}/tests/test_audio_gain.cpp)
-target_include_directories(test_audio_gain PRIVATE ${NTR_ENGINE_DIR}/runtime/src)
+add_executable(test_audio_gain ${NTR_ENGINE_DIR}/tests/test_audio_gain.cpp ${NTR_ENGINE_DIR}/runtime/src/sound_groups.cpp)
+target_include_directories(test_audio_gain PRIVATE ${NTR_ENGINE_DIR}/runtime/src ${NTR_ENGINE_DIR}/runtime/include)
 add_test(NAME audio_gain COMMAND test_audio_gain)
+add_executable(test_settings_file ${NTR_ENGINE_DIR}/tests/test_settings_file.cpp)
+target_include_directories(test_settings_file PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME settings_file COMMAND test_settings_file)
 
 # Enhanced audio: the mixer on its own, and its channels against melonDS's sound chip, sample by sample.
 add_executable(test_audio_remaster ${NTR_ENGINE_DIR}/tests/test_audio_remaster.cpp)
@@ -386,6 +398,10 @@ add_executable(test_own_music ${NTR_ENGINE_DIR}/tests/test_own_music.cpp)
 target_include_directories(test_own_music PRIVATE ${NTR_ENGINE_DIR}/runtime/src)
 target_link_libraries(test_own_music PRIVATE pt_remaster_audio)
 add_test(NAME own_music COMMAND test_own_music)
+add_executable(test_enhanced_music_contract ${NTR_ENGINE_DIR}/tests/test_enhanced_music_contract.cpp)
+target_include_directories(test_enhanced_music_contract PRIVATE ${NTR_ENGINE_DIR}/runtime/src ${NTR_ENGINE_DIR}/remaster/audio)
+target_link_libraries(test_enhanced_music_contract PRIVATE pt_remaster_audio)
+add_test(NAME enhanced_music_contract COMMAND test_enhanced_music_contract)
 if(TARGET ntr_runtime AND TARGET melonds_core)
   add_executable(test_audio_spu ${NTR_ENGINE_DIR}/tests/test_audio_spu.cpp)
   target_include_directories(test_audio_spu PRIVATE ${NTR_ENGINE_DIR}/runtime/src)
@@ -403,6 +419,10 @@ add_executable(test_screen_filter ${NTR_ENGINE_DIR}/tests/test_screen_filter.cpp
 target_include_directories(test_screen_filter PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME screen_filter COMMAND test_screen_filter)
 
+add_executable(test_realtime_light ${NTR_ENGINE_DIR}/tests/test_realtime_light.cpp ${NTR_ENGINE_DIR}/remaster/realtime_light.cpp)
+target_include_directories(test_realtime_light PRIVATE ${NTR_ENGINE_DIR}/remaster)
+add_test(NAME realtime_light COMMAND test_realtime_light)
+
 add_executable(test_input_mode ${NTR_ENGINE_DIR}/tests/test_input_mode.cpp)
 target_include_directories(test_input_mode PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
 add_test(NAME input_mode COMMAND test_input_mode)
@@ -410,3 +430,15 @@ add_test(NAME input_mode COMMAND test_input_mode)
 add_executable(test_last_input ${NTR_ENGINE_DIR}/tests/test_last_input.cpp)
 target_include_directories(test_last_input PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME last_input COMMAND test_last_input)
+add_executable(test_vehicle_hints ${NTR_ENGINE_DIR}/tests/test_vehicle_hints.cpp)
+target_include_directories(test_vehicle_hints PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME vehicle_hints COMMAND test_vehicle_hints)
+add_executable(test_mouse_cursor ${NTR_ENGINE_DIR}/tests/test_mouse_cursor.cpp)
+target_include_directories(test_mouse_cursor PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME mouse_cursor COMMAND test_mouse_cursor)
+if(TARGET SDL3::Headers)
+  add_executable(test_hitch_guard ${NTR_ENGINE_DIR}/tests/test_hitch_guard.cpp ${NTR_ENGINE_DIR}/frontend/src/read_ahead.cpp)
+  target_include_directories(test_hitch_guard PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+  target_link_libraries(test_hitch_guard PRIVATE SDL3::Headers)
+  add_test(NAME hitch_guard COMMAND test_hitch_guard)
+endif()

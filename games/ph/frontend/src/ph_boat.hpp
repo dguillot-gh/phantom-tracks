@@ -52,7 +52,7 @@ constexpr int kFireGap = 15;         // frames between two shots (the cannon tak
 // The release's sprite buffer (zero: not verified for the release, nothing is read).
 struct Addresses {
     uint32_t oam_lo = 0, oam_hi = 0;  // main RAM: the range scanned for the lever's sprite
-    bool usa = false;                 // the USA release: where the item flags are known (has_cannon)
+    bool usa = false;                 // the item flags are known here (has_cannon)
     uint32_t hand = 0;                // main RAM: the word with the save's Hand Setting (left_handed)
 };
 Addresses addresses_for(const std::string& game_code, int revision);  // "AZEE" USA, "AZEP" Europe (two states)

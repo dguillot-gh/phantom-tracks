@@ -14,6 +14,7 @@
 #include "rom_art.hpp"
 #include "single_layers.hpp"
 #include "single_screen.hpp"
+#include "vehicle_hints.hpp"
 
 namespace ntr {
 
@@ -158,8 +159,9 @@ inline void draw_single_minimap(GlPresenter& gl, const Frame& frame, const Rect&
 // A key hint (his pill): a dark rounded box `h` high with the control's keycap (`key`; none when empty: a tap on it)
 // and what it does; a button's icon (button_icons.hpp) is drawn as it is, without the keycap. Returns the width (with
 // `draw` false, only that).
+// `key2`: a second keycap after the word.
 inline float hint_pill(GlPresenter& gl, float x, float y, float h, const std::string& key, const std::string& word,
-                       float alpha = 1.0f, bool draw = true) {
+                       float alpha = 1.0f, bool draw = true, const std::string& key2 = {}) {
     const float pad = h * 0.2f, cap = h * 0.36f, kcap = h * 0.30f, kh = h * 0.70f;
     const bool icon = icons::starts_with_icon(key);
     const float icap = kh / icons::kTimesCapital;  // (the icon as tall as the keycap)
@@ -167,22 +169,27 @@ inline float hint_pill(GlPresenter& gl, float x, float y, float h, const std::st
                      : icon      ? gl.label(0, 0, icap, key, 0, 0, 0, 0, 1, false)
                                  : gl.label(0, 0, kcap, key, 0, 0, 0, 0, 1, false) + h * 0.36f;
     const float ww = gl.label(0, 0, cap, word, 0, 0, 0, 0, 1, false);
-    const float w = pad + (kw > 0 ? kw + pad : 0.0f) + ww + pad;
+    const float kw2 = key2.empty() ? 0.0f : gl.label(0, 0, kcap, key2, 0, 0, 0, 0, 1, false) + h * 0.36f;
+    const float w = pad + (kw > 0 ? kw + pad : 0.0f) + ww + pad + (kw2 > 0 ? kw2 + pad : 0.0f);
     if (!draw || ww <= 0) return ww > 0 ? w : 0.0f;
     const auto a = [&](uint32_t argb) { return (uint32_t(float(argb >> 24) * alpha) << 24) | (argb & 0xFFFFFFu); };
     gl.round_box({x, y, w, h}, h * 0.3f, a(0xC81B1D24u));
+    const auto keycap = [&](float at, float width, const std::string& name) {
+        const float ky = y + (h - kh) / 2;
+        gl.round_box({at, ky + kh * 0.08f, width, kh}, kh * 0.22f, a(0xBE15130Fu));
+        gl.round_box({at, ky, width, kh * 0.92f}, kh * 0.22f, a(0xFFEDE6D2u));
+        gl.label(at + h * 0.18f, ky + (kh * 0.92f - kcap) / 2, kcap, name, 0xFF2A241Au, 0, 0, 0, alpha);
+    };
     float cx = x + pad;
     if (kw > 0 && icon) {
         gl.label(cx, y + (h - icap) / 2, icap, key, 0xFFEDE6D2u, 0, 0, 0, alpha);
         cx += kw + pad;
     } else if (kw > 0) {
-        const float ky = y + (h - kh) / 2;
-        gl.round_box({cx, ky + kh * 0.08f, kw, kh}, kh * 0.22f, a(0xBE15130Fu));
-        gl.round_box({cx, ky, kw, kh * 0.92f}, kh * 0.22f, a(0xFFEDE6D2u));
-        gl.label(cx + h * 0.18f, ky + (kh * 0.92f - kcap) / 2, kcap, key, 0xFF2A241Au, 0, 0, 0, alpha);
+        keycap(cx, kw, key);
         cx += kw + pad;
     }
     gl.label(cx, y + (h - cap) / 2, cap, word, 0xFFF6F1E4u, 0, 0, 0, alpha);
+    if (kw2 > 0) keycap(cx + ww + pad, kw2, key2);
     return w;
 }
 
@@ -192,8 +199,10 @@ inline float hint_pill(GlPresenter& gl, float x, float y, float h, const std::st
 struct HintKeys {
     std::string map, hide, act, back, zelda;
     std::string place;  // (not the Single layout's: the minimap's edit mode, its whole line, minimap_draw.hpp)
-    std::string lr;     // L and R (Phantom Hourglass: the temple hall's floor picker)
+    std::string floors;  // Phantom Hourglass: what opens the temple hall's floors ("" on a phone without a controller:
+                         // arrows to tap)
     MenuKeys menu;           // (nor these: the Adventure menu's and the quick wheel's, menu_keys.hpp)
+    VehicleHintKeys vehicle; // (nor these: the ship's and the train's, vehicle_hints.hpp)
     bool hide_hold = false;  // `hide` is held, not pressed (a controller's L3: a tap is the map, a hold the minimap)
     bool operator==(const HintKeys&) const = default;
 };
@@ -201,9 +210,9 @@ struct HintKeys {
 // The field's key hints beside its minimap: "Map" (look at the map) and "Hide" / "Show" (the minimap), their places
 // added to `hits`, and the minimap's own (a tap on it swaps to the map). `mini_on`: the player's minimap setting.
 // `shown`, 0..1: less while they step aside for the game's words (text_over_map). `pills`: the Minimap hints setting;
-// off, the minimap itself is still tapped.
+// off, the minimap itself is still tapped. `item`: the equipped item as shown, kept clear (place_mini_hints).
 inline void draw_mini_hints(GlPresenter& gl, const SingleViews& s, bool mini_on, const HintKeys& keys, HintHits& hits,
-                            float shown = 1.0f, bool pills = true) {
+                            float shown = 1.0f, bool pills = true, const Rect& item = {}) {
     const float h = s.picture.h * 0.062f;
     if (h <= 0 || s.mini.w <= 0 || shown < 0.02f) return;
     add_single_map_hit(s, mini_on, hits);  // (before the font is needed, and before the pills: a pill on top wins)
@@ -212,7 +221,7 @@ inline void draw_mini_hints(GlPresenter& gl, const SingleViews& s, bool mini_on,
     const float wm = hint_pill(gl, 0, 0, h, keys.map, "Map", 1, false);
     const float wh = hint_pill(gl, 0, 0, h, keys.hide, word, 1, false);
     if (wm <= 0) return;  // (no HD font)
-    const MiniHintRects r = place_mini_hints(s, mini_on && s.mini_shown, wm, wh, h);
+    const MiniHintRects r = place_mini_hints(s, mini_on && s.mini_shown, wm, wh, h, item);
     const float alpha = (mini_on && s.mini_shown ? 0.9f : 0.75f) * shown;
     hint_pill(gl, r.map.x, r.map.y, h, keys.map, "Map", alpha);
     hint_pill(gl, r.hide.x, r.hide.y, h, keys.hide, word, alpha);
@@ -451,7 +460,6 @@ struct ShopRow {
     int item = -1;
     int price = -1;        // rupees (-1 not known: none shown)
     ChoiceBox box;         // where the game takes a touch on it (DS pixels)
-    ChoiceBox shown;       // ... and where that is on the picture (ShopPictures::unsqueezed)
     int tap_x = 0, tap_y = 0;
     bool focus = false;    // the controller's selector is on it
     bool kept = false;     // `picture`: its place in the kept picture of the counter (ShopPictures, shop_select.hpp)
@@ -544,7 +552,7 @@ inline void draw_shop(GlPresenter& gl, const Frame& f, const SingleViews& s, con
             const float bw = b.w(), bh = b.h(), sc = std::min(icw / bw, ich / bh) * 0.9f;
             return G.at(rx + 8 + (icw - bw * sc) / 2, y + 6 + (ich - bh * sc) / 2, bw * sc, bh * sc);
         };
-        const ChoiceBox &p = w.picture, &b = w.shown;
+        const ChoiceBox &p = w.picture, &b = w.box;
         const bool drawn = w.kept && p.w() > 0 && p.h() > 0 &&
                            gl.kept_screen(tile_at(p), smooth, p.x0 / 256.0f, p.y0 / 192.0f, p.x1 / 256.0f, p.y1 / 192.0f);
         if (!drawn && st.resting && b.w() > 0 && b.h() > 0)

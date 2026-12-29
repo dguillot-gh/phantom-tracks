@@ -18,6 +18,7 @@
 
 namespace ph::pause {
 
+constexpr uint32_t kFlagEurope = 0x02058F40u;
 constexpr uint32_t kFlagUsa = 0x02058EFCu;  // a byte: 0 while paused (not alone: with the stripes)
 constexpr int kStripesNeeded = 12;
 constexpr int kSettleFrames = 8;  // seen this many frames in a row before the HD buttons go on

@@ -125,6 +125,19 @@ void test_camera_sum_and_clamp() {
     r.rx = 1;  // full: stick_cam_speed per 60 fps frame
     VehicleIntent in = v.blend(r, kDt);
     CHECK(near(in.cam_dx, 4.0f) && in.cam_dy == 0);
+    {  // The look keys: the stick pushed all the way that way; both at once are not twice as fast.
+        VehicleInput keys;
+        VehicleRaw k;
+        k.buttons = kVbLookRight;
+        CHECK(near(keys.blend(k, kDt).cam_dx, 4.0f));
+        k.rx = 1;
+        CHECK(near(keys.blend(k, kDt).cam_dx, 4.0f));
+        k.rx = 0, k.buttons = kVbLookLeft | kVbLookUp;
+        const VehicleIntent d = keys.blend(k, kDt);
+        CHECK(near(d.cam_dx, -4.0f * 0.70710678f) && near(d.cam_dy, d.cam_dx));
+        k.buttons = kVbLookLeft | kVbLookRight;
+        CHECK(keys.blend(k, kDt).cam_dx == 0);
+    }
     in = v.blend(r, 2 * kDt);  // a slow frame turns twice as far
     CHECK(near(in.cam_dx, 8.0f));
     r.mouse_dx = 8;  // + 2

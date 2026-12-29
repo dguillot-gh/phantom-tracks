@@ -44,7 +44,23 @@ final class ScopedPrefs {
     }
 
     static int getMasterVolume(SharedPreferences p) {
-        return Math.max(0, Math.min(100, p.getInt("master_volume", 100)));
+        return getVolume(p, "master_volume");
+    }
+
+    /** The volumes under the master volume, in the order of NativeInput.nativeSetMixVolumes. */
+    static final String[] MIX_KEYS = {"music_volume", "sfx_volume", "beep_volume"};
+    static final String[] MIX_ARGS = {"--music-volume", "--sfx-volume", "--beep-volume"};
+
+    static int getVolume(SharedPreferences p, String key) {
+        return Math.max(0, Math.min(100, p.getInt(key, 100)));
+    }
+
+    static int volumeIndex(SharedPreferences p, String key) {
+        return Math.max(0, Math.min(10, (getVolume(p, key) + 5) / 10));
+    }
+
+    static void sendMixVolumes(SharedPreferences p) {
+        NativeInput.nativeSetMixVolumes(getVolume(p, MIX_KEYS[0]), getVolume(p, MIX_KEYS[1]), getVolume(p, MIX_KEYS[2]));
     }
 
     static int getAudioMode(SharedPreferences p) {
@@ -60,7 +76,7 @@ final class ScopedPrefs {
     }
 
     static int masterVolumeIndex(SharedPreferences p) {
-        return Math.max(0, Math.min(10, (getMasterVolume(p) + 5) / 10));
+        return volumeIndex(p, "master_volume");
     }
 
     static int getCinemaBars(SharedPreferences p) {
@@ -69,6 +85,20 @@ final class ScopedPrefs {
 
     static int getCinemaDof(SharedPreferences p) {
         return Math.max(0, Math.min(2, p.getInt("cinema_dof", 0)));
+    }
+
+    static final String[] DEPTH_GLOW_NAMES = {"Off", "Soft", "Strong"};
+
+    static boolean getRtLight(SharedPreferences p) {
+        return p.getBoolean("rt_light", false);
+    }
+
+    static int getContactShadows(SharedPreferences p) {
+        return Math.max(0, Math.min(2, p.getInt("contact_shadows", 0)));
+    }
+
+    static int getGlow(SharedPreferences p) {
+        return Math.max(0, Math.min(2, p.getInt("glow", 0)));
     }
 
     static int getPromptStyle(SharedPreferences p) {
@@ -169,25 +199,21 @@ final class ScopedPrefs {
     static void restoreCategoryDefaults(Context ctx, GameRegistry registry, int scope, int category,
                                         boolean gpuDefault) {
         final SharedPreferences sh = ctx.getSharedPreferences(SHARED_PREFS, Context.MODE_PRIVATE);
-        if (category == 0) { // Display
+        if (category == LauncherLook.CAT_DISPLAY) { // Display
             if (scope <= 0) {
                 putInt(ctx, registry, 0, "screen", 0);
                 putBoolean(ctx, registry, 0, "portrait", false);
                 putBoolean(ctx, registry, 0, "stretch", false);
                 putBoolean(ctx, registry, 0, "fps", false);
-                putBoolean(ctx, registry, 0, "subtitles", false);
-                putBoolean(ctx, registry, 0, "hd_text", false);
             } else {
                 final SharedPreferences.Editor e = prefsForScope(ctx, registry, scope).edit();
                 e.putInt("screen", sh.getInt("screen", 0));
                 e.putBoolean("portrait", sh.getBoolean("portrait", false));
                 e.putBoolean("stretch", sh.getBoolean("stretch", false));
                 e.putBoolean("fps", sh.getBoolean("fps", false));
-                e.putBoolean("subtitles", sh.getBoolean("subtitles", false));
-                e.putBoolean("hd_text", sh.getBoolean("hd_text", false));
                 e.apply();
             }
-        } else if (category == 1) { // Graphics
+        } else if (category == LauncherLook.CAT_GRAPHICS) { // Graphics
             if (scope <= 0) {
                 putBoolean(ctx, registry, 0, "gpu", gpuDefault);
                 putBoolean(ctx, registry, 0, "compute", false);
@@ -219,7 +245,23 @@ final class ScopedPrefs {
                 e.remove("interpolate");
                 e.apply();
             }
-        } else if (category == 2) { // Controls
+        } else if (category == LauncherLook.CAT_AUDIO) { // Audio
+            if (scope <= 0) {
+                putInt(ctx, registry, 0, "master_volume", 100);
+                for (String key : MIX_KEYS) putInt(ctx, registry, 0, key, 100);
+                putInt(ctx, registry, 0, "audio_mode", 0);
+                putInt(ctx, registry, 0, "audio_quality", 0);
+                putInt(ctx, registry, 0, "music", 0);
+            } else {
+                final SharedPreferences.Editor e = prefsForScope(ctx, registry, scope).edit();
+                e.putInt("master_volume", getMasterVolume(sh));
+                for (String key : MIX_KEYS) e.putInt(key, getVolume(sh, key));
+                e.putInt("audio_mode", getAudioMode(sh));
+                e.putInt("audio_quality", getAudioQuality(sh));
+                e.putInt("music", getMusic(sh));
+                e.apply();
+            }
+        } else if (category == LauncherLook.CAT_CONTROLS) { // Controls
             final String defPad = PadMap.parse(null).toString();
             if (scope <= 0) {
                 putInt(ctx, registry, 0, "pad_mode", 0);
@@ -234,53 +276,63 @@ final class ScopedPrefs {
                 e.putString(PadMap.PREF, sh.getString(PadMap.PREF, defPad));
                 e.apply();
             }
-        } else if (category == 3) { // Game
+        } else if (category == LauncherLook.CAT_ACCESSIBILITY) {
             if (scope <= 0) {
-                putString(ctx, registry, 0, "language", "auto");
-                putInt(ctx, registry, 0, "master_volume", 100);
-                putInt(ctx, registry, 0, "audio_mode", 0);
-                putInt(ctx, registry, 0, "audio_quality", 0);
-                putInt(ctx, registry, 0, "music", 0);
-                putInt(ctx, registry, 0, "sail_speed", 0);
-                putBoolean(ctx, registry, 0, "sea_cam_invert", false);
+                putBoolean(ctx, registry, 0, "auto_puzzles", MenuRows.AUTO_PUZZLES_DEFAULT);
                 putBoolean(ctx, registry, 0, "fishing_assist", false);
                 putBoolean(ctx, registry, 0, "auto_hourglass", false);
+                putBoolean(ctx, registry, 0, "hd_text", false);
+                putBoolean(ctx, registry, 0, "subtitles", false);
+                putBoolean(ctx, registry, 0, "vehicle_hints", true);
+                putBoolean(ctx, registry, 0, "button_text", false);
+                putBoolean(ctx, registry, 0, "button_icons", true);
+                putBoolean(ctx, registry, 0, "action_prompt", false);
+                putInt(ctx, registry, 0, "prompt_style", 0);
+            } else {
+                final List<GameConfig> games = registry.games();
+                final int idx = Math.max(0, Math.min(games.size() - 1, scope - 1));
+                final SharedPreferences.Editor e = prefsForScope(ctx, registry, scope).edit();
+                if (games.get(idx).boatControls) {
+                    e.putBoolean("auto_puzzles", sh.getBoolean("auto_puzzles", MenuRows.AUTO_PUZZLES_DEFAULT));
+                    e.putBoolean("fishing_assist", sh.getBoolean("fishing_assist", false));
+                    e.putBoolean("auto_hourglass", sh.getBoolean("auto_hourglass", false));
+                }
+                e.putBoolean("hd_text", sh.getBoolean("hd_text", false));
+                e.putBoolean("subtitles", sh.getBoolean("subtitles", false));
+                e.putBoolean("vehicle_hints", sh.getBoolean("vehicle_hints", true));
+                e.putBoolean("button_text", sh.getBoolean("button_text", false));
+                e.putBoolean("button_icons", sh.getBoolean("button_icons", true));
+                e.putBoolean("action_prompt", sh.getBoolean("action_prompt", false));
+                e.putInt("prompt_style", getPromptStyle(sh));
+                e.apply();
+            }
+        } else if (category == LauncherLook.CAT_GAME) { // Game
+            if (scope <= 0) {
+                putString(ctx, registry, 0, "language", "auto");
+                putInt(ctx, registry, 0, "sail_speed", 0);
+                putBoolean(ctx, registry, 0, "sea_cam_invert", false);
                 putBoolean(ctx, registry, 0, "goron_direct", false);
                 putBoolean(ctx, registry, 0, "free_cam", false);
                 putBoolean(ctx, registry, 0, "adventure_menu", true);
                 putBoolean(ctx, registry, 0, "rumble", false);
-                putBoolean(ctx, registry, 0, "action_prompt", false);
-                putInt(ctx, registry, 0, "prompt_style", 0);
-                putBoolean(ctx, registry, 0, "button_text", false);
-                putBoolean(ctx, registry, 0, "button_icons", true);
                 putInt(ctx, registry, 0, "zelda_move", 0);
             } else {
                 final List<GameConfig> games = registry.games();
                 final int idx = Math.max(0, Math.min(games.size() - 1, scope - 1));
                 final SharedPreferences.Editor e = prefsForScope(ctx, registry, scope).edit();
                 e.putString("language", sh.getString("language", "auto"));
-                e.putInt("master_volume", getMasterVolume(sh));
-                e.putInt("audio_mode", getAudioMode(sh));
-                e.putInt("audio_quality", getAudioQuality(sh));
-                e.putInt("music", getMusic(sh));
-                e.putBoolean("action_prompt", sh.getBoolean("action_prompt", false));  // (both games)
-                e.putInt("prompt_style", getPromptStyle(sh));  // (both games)
-                e.putBoolean("button_text", sh.getBoolean("button_text", false));  // (both games)
-                e.putBoolean("button_icons", sh.getBoolean("button_icons", true));  // (both games)
                 e.putBoolean("free_cam", sh.getBoolean("free_cam", false));  // (both games)
                 e.putBoolean("adventure_menu", sh.getBoolean("adventure_menu", true));  // (both games)
                 if (games.get(idx).boatControls) {
                     e.putInt("sail_speed", sh.getInt("sail_speed", 0));
                     e.putBoolean("sea_cam_invert", sh.getBoolean("sea_cam_invert", false));
-                    e.putBoolean("fishing_assist", sh.getBoolean("fishing_assist", false));
-                    e.putBoolean("auto_hourglass", sh.getBoolean("auto_hourglass", false));
                     e.putBoolean("goron_direct", sh.getBoolean("goron_direct", false));
                     e.putBoolean("rumble", sh.getBoolean("rumble", false));
                 }
                 if (games.get(idx).trainControls) e.putInt("zelda_move", sh.getInt("zelda_move", 0));
                 e.apply();
             }
-        } else if (category == 4) { // Launcher (the intro plays every open; splash_seen is retired)
+        } else if (category == LauncherLook.CAT_LAUNCHER) { // Launcher (the intro plays every open; splash_seen is retired)
             final SharedPreferences.Editor ux =
                     ctx.getSharedPreferences(LauncherUx.PREFS, Context.MODE_PRIVATE).edit()
                     .putBoolean(LauncherUx.KEY_CONTINUE_PICTURE, false)
@@ -299,7 +351,7 @@ final class ScopedPrefs {
                 ctx.getSharedPreferences(g.prefsName, Context.MODE_PRIVATE).edit()
                         .putBoolean(UpdateCheck.PREF_ON, true).apply();
             }
-        } else if (category == 6) { // Advanced
+        } else if (category == LauncherLook.CAT_ADVANCED) { // Advanced
             if (scope <= 0) {
                 putBoolean(ctx, registry, 0, "dev", false);
                 putBoolean(ctx, registry, 0, "perf_log", false);

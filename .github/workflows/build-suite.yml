@@ -17,9 +17,15 @@ on:
       - 'suite/**'
       - '.github/workflows/build-suite.yml'
   workflow_dispatch:
+    inputs:
+      test_app:
+        description: 'Android only, as a separate test app (.rc) beside the normal one; not signed with the release key'
+        type: boolean
+        default: false
 
 jobs:
   windows:
+    if: ${{ !inputs.test_app }}
     runs-on: windows-latest
     defaults:
       run:
@@ -86,6 +92,7 @@ jobs:
           path: suite/out/PhantomTracks/PhantomTracks.exe
 
   linux:
+    if: ${{ !inputs.test_app }}
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v5
@@ -158,13 +165,15 @@ jobs:
       - name: Version and signing key
         id: version
         env:
-          SUITE_KEYSTORE_B64: ${{ secrets.SUITE_KEYSTORE_B64 }}
-          PH_KEYSTORE_B64: ${{ secrets.PH_KEYSTORE_B64 }}
+          SUITE_KEYSTORE_B64: ${{ !inputs.test_app && secrets.SUITE_KEYSTORE_B64 || '' }}
+          PH_KEYSTORE_B64: ${{ !inputs.test_app && secrets.PH_KEYSTORE_B64 || '' }}
+          TEST_APP: ${{ inputs.test_app }}
         run: |
           code=$(( ($(date +%s) - 1767225600) / 60 ))
           name="0.0.0-${GITHUB_SHA::7}"; [[ "$GITHUB_REF" == refs/tags/suite-v* ]] && name="${GITHUB_REF_NAME#suite-v}"
           echo "code=$code" >> "$GITHUB_OUTPUT"
           args="-PsuiteVersionCode=$code -PsuiteVersionName=$name -PsuiteUpdateRepo=$GITHUB_REPOSITORY -PsuiteCommit=${GITHUB_SHA::7}"
+          if [ "$TEST_APP" = true ]; then args="${args/ -PsuiteUpdateRepo=$GITHUB_REPOSITORY/} -PsuiteAppSuffix=.rc"; fi
           KEY_B64="${SUITE_KEYSTORE_B64:-$PH_KEYSTORE_B64}"
           if [ -n "$KEY_B64" ]; then
             echo "$KEY_B64" | base64 -d > "$RUNNER_TEMP/release.jks"

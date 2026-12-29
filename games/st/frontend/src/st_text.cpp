@@ -266,9 +266,10 @@ uint32_t rgb555_to_argb(uint16_t c15, uint8_t bright_mode, uint8_t bright_factor
 
 using Read16 = std::function<uint16_t(uint32_t)>;
 
-// Word lists into the letters to draw: in the colours their palette has now, less what the DS hides of them.
+// Word lists into the letters to draw: in the colours their palette has now, less what the DS hides of them. `layers`: what
+// its tile layers hide too, where `rd16` knows their scroll.
 void resolve_text(const Read16& rd16, int engine, uint32_t dispcnt, const std::vector<PendingEntry>& glyphs,
-                  const std::vector<DrawnText>& drawn, std::vector<HdGlyph>& out) {
+                  const std::vector<DrawnText>& drawn, std::vector<HdGlyph>& out, bool layers) {
     if (glyphs.empty()) return;
     const uint16_t mb = rd16(engine == 0 ? kMasterBrightA : kMasterBrightB);
     const uint32_t pal_ram = engine == 0 ? kObjPalA : kObjPalB;
@@ -289,7 +290,8 @@ void resolve_text(const Read16& rd16, int engine, uint32_t dispcnt, const std::v
         }
         return false;
     };
-    const ntr::ObjCover<Read16> cover(rd16, engine, dispcnt);
+    ntr::ObjCover<Read16> cover(rd16, engine, dispcnt);
+    if (layers) cover.add_layers();
     for (size_t i = 0; i < glyphs.size();) {
         const PendingEntry& box = glyphs[i];
         const size_t from = out.size();
@@ -302,7 +304,7 @@ void resolve_text(const Read16& rd16, int engine, uint32_t dispcnt, const std::v
             g.argb = rgb555_to_argb(c15, uint8_t((mb >> 14) & 3u), uint8_t(mb & 0x1Fu));
             out.push_back(g);
         }
-        if (!cover.cut(out.data() + from, out.data() + out.size(), box.pal_idx)) out.resize(from);
+        if (!cover.cut(out.data() + from, out.data() + out.size(), box.pal_idx, box.prio)) out.resize(from);
     }
 }
 
@@ -405,7 +407,7 @@ void hd_text_frame(const std::function<uint16_t(uint32_t)>& video16, const ntr::
         // that draws every second frame shows its sprites, and these, twice.)
         g_next[e].clear();
         const uint32_t regs = e == 0 ? 0x04000000u : 0x04001000u;
-        resolve_text(video16, e, video16(regs) | uint32_t(video16(regs + 2)) << 16, g_flushed[e].glyphs, g_flushed[e].drawn, g_next[e]);
+        resolve_text(video16, e, video16(regs) | uint32_t(video16(regs + 2)) << 16, g_flushed[e].glyphs, g_flushed[e].drawn, g_next[e], e == 1);
     }
 }
 
@@ -792,7 +794,7 @@ extern "C" void st_text_oam_flush(NtrCpu* c) {
         st::g_flushed[engine].glyphs.swap(pending), st::g_flushed[engine].drawn.swap(st::g_drawn_pending[engine]);
     } else if (obj_on && !(bright_mode != 0 && bright_factor >= 16)) {
         const st::Read16 rd16 = [c](uint32_t a) { return uint16_t(ntr_rd16(c, a)); };
-        st::resolve_text(rd16, engine, dispcnt, pending, st::g_drawn_pending[engine], visible);
+        st::resolve_text(rd16, engine, dispcnt, pending, st::g_drawn_pending[engine], visible, false);
     }
     pending.clear();
     st::g_drawn_pending[engine].clear();

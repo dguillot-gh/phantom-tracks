@@ -4,13 +4,14 @@
 #include <iterator>
 #include <sstream>
 
-#include "button_map.hpp"
+#include "ntr/runtime.hpp"
 
 namespace ntr {
 
 namespace {
 
 // SDL scancodes (USB HID usage ids).
+constexpr int kKeyA = 4, kKeyD = 7, kKeyS = 22, kKeyW = 26;
 constexpr int kKeyF = 9, kKeyR = 21, kKeySpace = 44, kKeyRight = 79, kKeyLeft = 80, kKeyDown = 81, kKeyUp = 82;
 
 // The train (st_train.hpp): the lever's notches, the next junction, the whistle, the cannon, the rail map.
@@ -23,6 +24,11 @@ const VehicleAction kTrain[] = {
     {kVbWhistle, "Whistle", "Toot", kPadWest, kKeySpace},
     {kVbFire, "Fire the cannon", "Fire", kPadSouth, kKeyF},
     {kVbMap, "Rail map (route)", "Route", kPadNorth, kKeyR},
+    // (the view by keys; on a controller the right stick. New at the end: older settings files have the first seven)
+    {kVbLookUp, "Look up", "LkUp", kPadNone, kKeyW},
+    {kVbLookLeft, "Look left", "Lk<", kPadNone, kKeyA},
+    {kVbLookDown, "Look down", "LkDn", kPadNone, kKeyS},
+    {kVbLookRight, "Look right", "Lk>", kPadNone, kKeyD},
 };
 // The ship (ph_boat.hpp): go, stop, jump, the cannon, the sea chart. (On a controller the triggers go and stop, the right stick
 // looks around, the left stick moves the cannon's sight, or steers with free sailing: fixed, not here.) Fire is A, the bottom face button: it
@@ -36,24 +42,46 @@ const VehicleAction kBoat[] = {
     // (free sailing, ph_sailing.hpp: the left stick on a controller)
     {kVbSteerLeft, "Steer left (free sailing)", "Left", kPadNone, kKeyLeft},
     {kVbSteerRight, "Steer right (free sailing)", "Right", kPadNone, kKeyRight},
+    // (the view by keys; on a controller the right stick. New at the end: older settings files have the first seven)
+    {kVbLookUp, "Look up", "LkUp", kPadNone, kKeyW},
+    {kVbLookLeft, "Look left", "Lk<", kPadNone, kKeyA},
+    {kVbLookDown, "Look down", "LkDn", kPadNone, kKeyS},
+    {kVbLookRight, "Look right", "Lk>", kPadNone, kKeyD},
 };
+
+// The salvage arm (ph_boat.hpp, Crane): the DS buttons its lever and the game's Back button are on. (On a controller the
+// sticks and the triggers move the lever too: fixed, not here.) No defaults: the On foot map's.
+const VehicleAction kSalvage[] = {
+    {ntr::KeyLeft, "Move left", "Left", kPadNone, 0},
+    {ntr::KeyRight, "Move right", "Right", kPadNone, 0},
+    {ntr::KeyDown, "Faster", "Fast", kPadNone, 0},
+    {ntr::KeyUp, "Slower", "Slow", kPadNone, 0},
+    {ntr::KeyB, "Back to the ship", "Back", kPadNone, 0},
+};
+constexpr int kSalvageDs[] = {kDsLeft, kDsRight, kDsDown, kDsUp, kDsB};
 
 bool action_ok(VehicleSet set, int a) { return a >= 0 && a < vehicle_action_count(set); }
 
 }  // namespace
 
 int vehicle_action_count(VehicleSet set) {
-    return set == VehicleSet::Train ? int(std::size(kTrain)) : int(std::size(kBoat));
+    return set == VehicleSet::Train ? int(std::size(kTrain))
+         : set == VehicleSet::Boat  ? int(std::size(kBoat))
+                                    : int(std::size(kSalvage));
 }
 
 const VehicleAction& vehicle_action(VehicleSet set, int i) {
     if (!action_ok(set, i)) i = 0;
-    return set == VehicleSet::Train ? kTrain[i] : kBoat[i];
+    return set == VehicleSet::Train ? kTrain[i] : set == VehicleSet::Boat ? kBoat[i] : kSalvage[i];
 }
 
-const char* vehicle_set_name(VehicleSet set) { return set == VehicleSet::Train ? "Train" : "Boat"; }
+const char* vehicle_set_name(VehicleSet set) {
+    return set == VehicleSet::Train ? "Train" : set == VehicleSet::Boat ? "Boat" : "Salvage";
+}
 const char* vehicle_set_game(VehicleSet set) { return set == VehicleSet::Train ? "Spirit Tracks" : "Phantom Hourglass"; }
-const char* vehicle_set_key(VehicleSet set) { return set == VehicleSet::Train ? "train_map" : "boat_map"; }
+const char* vehicle_set_key(VehicleSet set) {
+    return set == VehicleSet::Train ? "train_map" : set == VehicleSet::Boat ? "boat_map" : "salvage_map";
+}
 
 VehicleBinds default_vehicle_binds(VehicleSet set) {
     VehicleBinds b;
@@ -76,7 +104,7 @@ bool bind_vehicle_pad(VehicleBinds& b, VehicleSet set, int action, int pad) {
 }
 
 bool bind_vehicle_key(VehicleBinds& b, VehicleSet set, int action, int scancode) {
-    if (!action_ok(set, action) || scancode <= 0 || scancode >= 512) return false;
+    if (!action_ok(set, action) || !is_valid_key_code(scancode)) return false;
     const int old = b.key[size_t(action)];
     for (int i = 0; i < vehicle_action_count(set); i++)
         if (i != action && b.key[size_t(i)] == scancode) b.key[size_t(i)] = old;
@@ -97,16 +125,52 @@ uint32_t vehicle_pad_bits(const VehicleBinds& b, VehicleSet set, int pad) {
 }
 
 uint32_t vehicle_key_bits(const VehicleBinds& b, VehicleSet set, int scancode) {
-    if (scancode <= 0) return 0;
+    if (!is_valid_key_code(scancode)) return 0;
     uint32_t bits = 0;
     for (int i = 0; i < vehicle_action_count(set); i++)
         if (b.key[size_t(i)] == scancode) bits |= vehicle_action(set, i).bit;
     return bits;
 }
 
+VehicleBinds salvage_binds(const VehicleBinds& b, const ButtonMap& foot) {
+    VehicleBinds now = b;
+    const VehicleBinds none = default_vehicle_binds(VehicleSet::Salvage);
+    for (size_t i = 0; i < std::size(kSalvageDs); i++) {
+        const int pad = foot.pad[size_t(kSalvageDs[i])];
+        if (b.pad == none.pad) now.pad[i] = pad_is_trigger(pad) ? int(kPadNone) : pad;  // (a trigger is the lever's there)
+        if (b.key == none.key) now.key[i] = foot.key[size_t(kSalvageDs[i])];
+    }
+    return now;
+}
+
+ButtonMap salvage_buttons(const VehicleBinds& b, const ButtonMap& foot) {
+    const VehicleBinds none = default_vehicle_binds(VehicleSet::Salvage);
+    ButtonMap m = foot;
+    if (b.pad != none.pad) {
+        for (int slot = 0; slot < kPadSlots; slot++)
+            if (vehicle_action_of_pad(b, VehicleSet::Salvage, slot_pad(m, slot)) >= 0) bind_pad(m, slot, kPadNone);
+        for (size_t i = 0; i < std::size(kSalvageDs); i++) m.pad[size_t(kSalvageDs[i])] = b.pad[i];
+    }
+    if (b.key != none.key) {
+        for (int& key : m.key)
+            if (vehicle_key_bits(b, VehicleSet::Salvage, key)) key = 0;
+        for (int* key : {&m.select_key2, &m.blow_key, &m.lid_key, &m.zelda_key, &m.cursor_key})
+            if (vehicle_key_bits(b, VehicleSet::Salvage, *key)) *key = 0;
+        for (size_t i = 0; i < std::size(kSalvageDs); i++) m.key[size_t(kSalvageDs[i])] = b.key[i];
+    }
+    return m;
+}
+
+ButtonMap driving_buttons(const ButtonMap& foot, const VehicleBinds& b, VehicleSet set) {
+    ButtonMap m = foot;
+    for (int* pad : {&m.swap_pad, &m.blow_pad, &m.cursor_pad, &m.save_pad, &m.load_pad, &m.lid_pad, &m.shout_pad})
+        if (vehicle_action_of_pad(b, set, *pad) >= 0) *pad = kPadNone;
+    return m;
+}
+
 std::string vehicle_pad_text(const VehicleBinds& b, VehicleSet set, int action) {
     if (!action_ok(set, action)) return "";
-    const uint32_t bit = vehicle_action(set, action).bit;
+    const uint32_t bit = set == VehicleSet::Salvage ? 0 : vehicle_action(set, action).bit;
     const int pad = b.pad[size_t(action)];
     const std::string trigger = bit == kVbGearUp ? "RT" : bit == kVbGearDown ? "LT" : "";
     if (trigger.empty()) return pad_short(pad);
@@ -143,10 +207,10 @@ void parse_vehicle_binds(const std::string& s, VehicleSet set, VehicleBinds& b) 
         else if (p >= 0 && !pad_reserved(p)) parsed.pad[size_t(i)] = p;
         char* end = nullptr;
         const long k = std::strtol(key.c_str(), &end, 10);
-        if (end && *end == 0 && !key.empty() && k >= 0 && k < 512) parsed.key[size_t(i)] = int(k);
+        if (end && *end == 0 && !key.empty() && (k == 0 || is_valid_key_code(int(k)))) parsed.key[size_t(i)] = int(k);
     }
     // (the D-pad's Up and Down, the first defaults of the lever: the triggers' now)
-    if (parsed.pad[0] == kPadUp && parsed.pad[1] == kPadDown) parsed.pad[0] = parsed.pad[1] = kPadNone;
+    if (set != VehicleSet::Salvage && parsed.pad[0] == kPadUp && parsed.pad[1] == kPadDown) parsed.pad[0] = parsed.pad[1] = kPadNone;
     // (a trigger, which an older launcher took though it is the lever's and never worked: the default, if still free)
     for (int i = 0; i < vehicle_action_count(set); i++)
         if (const int d = vehicle_action(set, i).default_pad; on_trigger[size_t(i)] && vehicle_action_of_pad(parsed, set, d) < 0)

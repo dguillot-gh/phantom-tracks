@@ -38,6 +38,7 @@
 #include "st_actions.hpp"
 #include "st_freecam.hpp"
 #include "st_hooks.hpp"
+#include "st_mic.hpp"
 #include "st_pad_front.hpp"
 #include "st_stick.hpp"
 #include "st_zelda.hpp"
@@ -124,6 +125,23 @@ bool g_carrying = false;  // Link carries something (A and B are then a_tap's)
 // camera's turn, which that yaw has in it (st_freecam_angle), comes off instead.
 uint32_t screen_heading(NtrCpu* c, uint32_t camera, uint32_t heading) {
     return camera_yaw(c, camera) - 2 * st::freecam::turn_of(camera) + heading;
+}
+
+// The microphone `mic` (byte +4: marked running; +0x1C: it loops) sampled again, as the game itself starts it: the function
+// 0x90 before the blow's (0x02070098, r0 = mic). 0x027FFF90: where the ARM7 keeps the address of the last sample.
+void keep_mic_running(NtrCpu* c, uint32_t mic) {
+    static st::mic::Watch watch;
+    const bool looping = ntr_rd8(c, mic + 4) != 0 && ntr_rd32(c, mic + 0x1C) != 0;
+    if (!watch.look(g_frame, looping, ntr_rd32(c, 0x027FFF90))) return;
+    const uint32_t start = st::addresses().pad_a_hold_fn - 0x90;
+    // (push {r4, lr}; mov r4, r0; add r0, r4, #0xC: that function, in every release)
+    if (ntr_rd32(c, start) != 0xE92D4010 || ntr_rd32(c, start + 4) != 0xE1A04000 || ntr_rd32(c, start + 8) != 0xE284000C) return;
+    std::fprintf(stderr, "microphone: it had stopped, started again\n");
+    uint32_t saved[16];
+    std::memcpy(saved, c->r, sizeof saved);
+    c->r[0] = mic;
+    ntr_call(c, start);
+    std::memcpy(c->r, saved, sizeof saved);
 }
 
 // Calls a hooked function's own body from its `instead` hook (the hook sees `inside` set and lets it run).
@@ -249,7 +267,11 @@ extern "C" int st_pad_action(NtrCpu* c) {
 // (the patch's 0x02044D44).
 // In a patched build the function's body is the patch's call: with Button actions on, the clean one runs here (A as
 // the stylus only while they are active: not while the pointer shows).
+//
+// The Whirlwind and the Spirit Flute ask here for the blow, r0 the game's microphone: one that has stopped for good is
+// started again first (st_mic.hpp), whatever Button actions are set to.
 extern "C" int st_pad_a_hold(NtrCpu* c) {
+    keep_mic_running(c, c->r[0]);
     if (!g_active && !take_over()) return 0;
     const uint32_t obj = c->r[0];
     uint32_t r = 0;  // (the function's own: its literal at + 0x18 is the address of a byte flag 0x28 on; the USA one,

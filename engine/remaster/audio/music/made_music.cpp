@@ -29,6 +29,7 @@ constexpr int64_t kMostAtOnce = 200;
 #endif
 constexpr uint64_t kLeaveFree = 500ull << 20;        // bytes of the disk
 constexpr uint64_t kBytesPerSecond = 48200;          // of a finished song
+std::atomic<bool> g_cancel_all{false};
 
 void giveWay() {  // the game comes first
 #ifdef _WIN32
@@ -40,7 +41,11 @@ void giveWay() {  // the game comes first
 
 }  // namespace
 
+void MadeMusic::cancelAll() { g_cancel_all.store(true); }
+void MadeMusic::clearCancelAll() { g_cancel_all.store(false); }
+
 MadeMusic::MadeMusic(std::span<const uint8_t> rom, std::filesystem::path folder) : rom_(rom) {
+    g_cancel_all.store(false);
     std::string code;
     for (size_t i = 0x0C; i < 0x10 && i < rom.size(); i++)
         code += (rom[i] >= 'A' && rom[i] <= 'Z') || (rom[i] >= '0' && rom[i] <= '9') ? char(rom[i]) : '_';
@@ -150,9 +155,9 @@ void MadeMusic::make() {
                     if (under_way_ && under_way_ + j.seconds > kMostAtOnce) continue;
                     if (!next || j.song == wanted_) next = &j;
                 }
-                return stop_ || !progress_.problem.empty() || !left || next;
+                return stop_ || g_cancel_all.load() || !progress_.problem.empty() || !left || next;
             });
-            if (stop_ || !next || !progress_.problem.empty()) return;
+            if (stop_ || g_cancel_all.load() || !next || !progress_.problem.empty()) return;
             next->begun = true, under_way_ += next->seconds, job = *next;
         }
         std::error_code ec;

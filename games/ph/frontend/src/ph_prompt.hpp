@@ -14,7 +14,7 @@
 // alive) from v0.9.6; no "Open" over an opened chest and the desk book's prompt on its desk from v0.9.9):
 // runtime/src/assist.c choose_target,
 // actor_verb, map_verb, verb_reach, cand_score, project, carrying, link_state and the prompt in assist_apply. Its
-// addresses are the USA release's (AZEE); main.cpp shows nothing on the Europe release.
+// addresses are the same in both releases (DTCM).
 //
 // Pure: the game's memory through `peek` (tests/test_prompt.cpp).
 #pragma once

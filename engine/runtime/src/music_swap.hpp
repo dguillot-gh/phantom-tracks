@@ -39,9 +39,9 @@ public:
     void key_on(uint32_t channel);
     // Once a frame, on the game's thread, before mix().
     void end_frame();
-    // Adds the frame's music to its sound.
-    void mix(float* out, uint32_t frames, uint32_t channels, uint32_t rate);
-    void mix(int16_t* out, uint32_t frames);
+    // Adds the frame's music to its sound (music_gain_q16: SoundGroup::Music ramp in Q16, 65536 = 100%).
+    void mix(float* out, uint32_t frames, uint32_t channels, uint32_t rate, uint32_t music_gain_q16 = 65536u);
+    void mix(int16_t* out, uint32_t frames, uint32_t music_gain_q16 = 65536u);
 
     // Save states: what plays and where in it, in words; empty: nothing. load() with none: files start again.
     std::vector<uint32_t> save() const;

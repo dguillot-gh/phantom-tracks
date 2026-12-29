@@ -16,6 +16,7 @@
 #include "fiber.hpp"
 #include "gl_between.hpp"
 #include "gl_cinema.hpp"
+#include "gl_lighting.hpp"
 #include "input_latch.hpp"
 #include "layer_jobs.hpp"
 #include "vblank_count.hpp"
@@ -23,6 +24,7 @@
 #include "interp_census.hpp"
 #include "ntr/recomp.h"
 #include "ntr/runtime.hpp"
+#include "sound_groups.hpp"
 
 namespace ntr {
 
@@ -154,9 +156,16 @@ public:
     void set_cpu_speed(int multiplier) override { pending_cpu_speed_ = multiplier; }
     void set_clock(int hour) override { pending_clock_ = hour; }
     void set_cinema(int bars, int depth_of_field) override;
-    void set_audio_gains(int master_percent, int music_percent = 100, int sfx_percent = 100) override {
-        audio_gain_.set_gains(master_percent, music_percent, sfx_percent);
+    void set_lighting(bool on) override;
+    void set_lighting_indoors(bool indoors) override;
+    void set_contact_shadows(int mode) override;
+    void set_glow(int mode) override;
+    void hook_post3d();  // the 3D picture goes through lighting_, then cinema_
+    void set_audio_gains(int master_percent, int music_percent, int sfx_percent, int beep_percent) override {
+        audio_gain_.set_gains({master_percent, music_percent, sfx_percent, beep_percent});
     }
+    void sound_starts(int channel);  // (a note, on one of the sound chip's channels)
+    void sort_playing_sounds();      // after a state was loaded: those that play already
     void set_enhanced_audio(const pt::remaster::audio::AudioRemasterConfig& config) override;
     MusicProgress music_progress() const override;
     unsigned render_between(double x) override;
@@ -326,6 +335,9 @@ private:
     int touch_x_ = -1, touch_y_ = -1;
     std::vector<int16_t> audio_buf_;
     AudioGainController audio_gain_;
+    std::unique_ptr<SoundGroups> sound_groups_;
+    bool sound_trace_ = false;  // NTR_SOUND_TRACE=1
+    std::array<SoundGroups::Sound, 16> sound_traced_{};
     std::unique_ptr<RemasterTap> remaster_;
     std::unique_ptr<class MusicSwap> music_;
     uint64_t frames_ = 0;
@@ -358,6 +370,7 @@ private:
     std::unique_ptr<gx::Streams> gx_;
     std::unique_ptr<GlBetween> between_;
     std::unique_ptr<GlCinema> cinema_;    // bars and depth of field (set_cinema)
+    std::unique_ptr<GlLighting> lighting_;  // set_lighting
     LayerJobs layer_jobs_;  // the Single layout's layer renders (layer_jobs.hpp)  // frames between emulated frames (display_rate)
     double perf_host_s_ = 0, perf_max_s_ = 0;
     u64 perf_steps_mark_ = 0, perf_calls_mark_ = 0;

@@ -26,14 +26,14 @@ static void test_active_camera() {
     w[0x02100004] = 0x02200000, w[0x02100008] = 0x02300000;
     w[kUiMode] = 1;
     CHECK(active_camera(peek) == 0x02200000);  // (the table's byte for mode 1 is 0: +4)
-    w[(kCameraTable + 1) & ~3u] = 1u << (8 * ((kCameraTable + 1) & 3));
+    w[(kCameraTableUsa + 1) & ~3u] = 1u << (8 * ((kCameraTableUsa + 1) & 3));
     CHECK(active_camera(peek) == 0x02300000);  // (bit 0 set: +8)
     w[kUiMode] = 300;
     CHECK(active_camera(peek) == 0);
     w[kUiMode] = 64;  // (past the table's 64 modes)
     CHECK(active_camera(peek) == 0);
     // The table per release (the decomp's relocs.txt: USA code loads 0x02056BA0, Europe's 0x02056BE4).
-    CHECK(kCameraTable == 0x02056BA0u);
+    CHECK(kCameraTableUsa == 0x02056BA0u);
     CHECK(camera_table(false) == 0x02056BA0u && camera_table(true) == 0x02056BE4u);
     w.clear();
     w[kCameraManager] = 0x02100000;
