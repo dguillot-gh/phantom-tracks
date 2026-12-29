@@ -323,12 +323,11 @@ int main() {
     test_rub();
 
     // A new outfit goes on only while the player controls Link: never in a cutscene or a conversation.
-    NtrCpu field{};
-    st_pad_field(&field);
-    CHECK(outfit_updates == 0);
-    field.r[2] = 1;
-    st_pad_field(&field);
-    CHECK(outfit_updates == 1);
+    const int updates = outfit_updates;
+    update(false);
+    CHECK(outfit_updates == updates);
+    update(true);
+    CHECK(outfit_updates == updates + 1);
 
     // Nothing near: one tap 30 pixels in front of him, for one update (a longer one is a stylus to walk to).
     start();
