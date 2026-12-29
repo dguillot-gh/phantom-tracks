@@ -52,7 +52,7 @@ const char* heal_policy_name(HealPolicy policy) {
 }
 
 const char* boss_order_name(BossOrder order) {
-    return order == BossOrder::Shuffled ? "Shuffled" : "Canonical";
+    return order == BossOrder::Shuffled ? "Shuffled" : "Game order";
 }
 
 bool parse_boss_game(const std::string& text, BossGame& out) {

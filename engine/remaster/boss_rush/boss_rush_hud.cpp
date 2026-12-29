@@ -79,7 +79,8 @@ SplitHudViewModel build_hud_view_model(const BossRushSession& session, const Bos
     vm.progress_text = std::to_string(std::min(idx + 1, total)) + "/" + std::to_string(total);
     vm.igt_text = BossRushTimer::format_igt(timer.total_frames(), timer.tick_hz());
     vm.segment_text = BossRushTimer::format_igt(timer.current_segment_frames(), timer.tick_hz());
-    vm.damage_text = format_hearts_qh(session.damage_taken_quarter_hearts()) + " hearts";
+    const int dmg_qh = session.damage_taken_quarter_hearts();
+    vm.damage_text = format_hearts_qh(dmg_qh) + (dmg_qh == 4 ? " heart lost" : " hearts lost");
     vm.ranked = session.is_ranked();
     vm.paused = session.is_paused();
 

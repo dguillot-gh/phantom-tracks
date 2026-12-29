@@ -685,6 +685,7 @@ void test_hud_deltas_targets_and_summary_cards() {
     assert(sum.has_total_delta && !sum.total_is_ahead);
     assert(!sum.total_delta_text.empty() && sum.total_delta_text[0] == '+');
     assert(sum.splits.size() == 2);
+    assert(std::string(boss_order_name(BossOrder::Canonical)) == "Game order");
     assert(sum.splits[0].hearts_lost_qh == 4 && sum.splits[0].hearts_lost_text == "1");
     assert(sum.splits[1].hearts_lost_qh == 8 && sum.splits[1].hearts_lost_text == "2");
     std::printf("[PASS] test_hud_deltas_targets_and_summary_cards\n");

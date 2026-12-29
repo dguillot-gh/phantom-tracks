@@ -1178,9 +1178,8 @@ remaster::boss_rush::SplitHudViewModel BossRushHost::live_hud_view(size_t max_ro
                        std::to_string(playlist_.size());
     vm.igt_text = remaster::boss_rush::BossRushTimer::format_igt(timer_.total_frames());
     vm.segment_text = remaster::boss_rush::BossRushTimer::format_igt(timer_.current_segment_frames());
-    char dmg[32];
-    std::snprintf(dmg, sizeof dmg, "%.2f hearts", double(damage_taken_qh_) / 4.0);
-    vm.damage_text = dmg;
+    vm.damage_text = format_hearts_qh(damage_taken_qh_) +
+                     (damage_taken_qh_ == 4 ? " heart lost" : " hearts lost");
     vm.ranked = ranked_;
     vm.paused = host_paused_;
 
