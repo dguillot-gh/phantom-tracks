@@ -35,10 +35,10 @@ struct MenuState {
     bool smooth = false;       // smooth instead of sharp pixels
     bool fps = false;          // FPS counter
     bool fullscreen = false;
-    int fullscreen_type = 0;   // Windows: 0 Normal (default), 1 For overlay programs (Issue #123)
     bool gpu_failed = false;   // the GPU renderer could not start (the game is on the software one)
     int slot = 1;              // the save state slot chosen (1-12; in States also 13-15, an autosave)
     std::array<std::string, kStateCards> slot_time{};  // when each slot was saved ("" = empty)
+    int fullscreen_type = 0;   // Windows: 0 Normal (default), 1 For overlay programs (Issue #123)
     int fps_corner = 1;        // the FPS counter's corner of the picture (0 top left .. 3 bottom right)
     std::string resume_time;   // when the resume state (Continue) was written ("" = none)
     bool stick = false;        // a gamepad's left stick moves Link as an analog stick (else it is the D-pad)

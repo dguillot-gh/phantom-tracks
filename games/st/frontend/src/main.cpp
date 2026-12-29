@@ -64,6 +64,7 @@
 #include <utility>
 #include <vector>
 
+#include "sdl_fullscreen_controller.hpp"
 #include "cpu_info.hpp"
 #include "dev_menu.hpp"
 #include "hold_back.hpp"
@@ -387,7 +388,6 @@ uint8_t resolve_language(int lang, bool europe) {
     return uint8_t(kLangEn);
 }
 
-#include "sdl_fullscreen_controller.hpp"
 
 // ---- settings.ini: a few key=value lines --------------------------------------------------------------------------
 struct Settings {

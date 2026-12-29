@@ -64,6 +64,7 @@
 #include <utility>
 #include <vector>
 
+#include "sdl_fullscreen_controller.hpp"
 #include "cpu_info.hpp"
 #include "achievements.hpp"
 #include "autosave.hpp"
@@ -417,7 +418,6 @@ uint8_t resolve_language(int lang, bool europe) {
 extern "C" int ffcc_join_screens;
 #include "ntr/seam_camera.h"  // (the seam camera: ffcc_seam_k, _s, _cy, read by melonDS)
 #include "ntr/seam_union.h"   // (the union: ffcc_seam_union, ffcc_union_bad)
-#include "sdl_fullscreen_controller.hpp"
 
 // ---- settings.ini: a few key=value lines --------------------------------------------------------------------------
 struct Settings {

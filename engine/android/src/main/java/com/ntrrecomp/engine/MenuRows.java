@@ -437,6 +437,7 @@ final class MenuRows {
             {"game.mute_background", "a phone game stops when another app is in front"},
             {"controls.mouse", "a phone has a touchscreen, not a mouse"},
             {"display.fullscreen", "a phone game is always full screen"},
+            {"display.fullscreen_type", "a phone game is always full screen, and there are no overlay programs"},
             {"display.minimap_edit", "the phone moves the minimap with a finger, or with Move and resize controls (Touch controls)"},
             {"controls.key_layout", "keyboard keys: the PC launcher sets them for the phone"},
             {"controls.key_page", "keyboard keys: the PC launcher sets them for the phone"},
