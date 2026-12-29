@@ -42,7 +42,9 @@ public:
 // The save slots' lines: a fingerprint and its clues, the newest last.
 class ClueBook {
 public:
-    static constexpr size_t kMost = 64;
+    // Large enough that saving repeatedly on Slot 2 does not evict Slot 1 (copied slots can share a fingerprint,
+    // so we refresh on load instead of dropping the previous settled hash).
+    static constexpr size_t kMost = 512;
 
     static uint64_t fingerprint(const uint8_t* data, size_t size) {
         uint64_t h = 0xCBF29CE484222325u;
@@ -53,6 +55,17 @@ public:
         for (const auto& [k, bits] : lines_)
             if (k == save) return bits;
         return 0;
+    }
+    // Move an existing entry to the newest end (LRU) without changing its bits.
+    void touch(uint64_t save) {
+        for (auto it = lines_.begin(); it != lines_.end(); ++it) {
+            if (it->first == save) {
+                const auto entry = *it;
+                lines_.erase(it);
+                lines_.push_back(entry);
+                return;
+            }
+        }
     }
     // (true: the book changed. A save with no clue seen needs no line.)
     bool put(uint64_t save, uint32_t bits) {
@@ -76,8 +89,11 @@ public:
     }
     void read(const std::string& text) {
         lines_.clear();
-        if (text.rfind("clues 1\n", 0) != 0) return;
-        for (size_t at = 8; at < text.size();) {
+        size_t at = 0;
+        if (text.rfind("clues 1\n", 0) == 0) at = 8;
+        else if (text.rfind("clues 1\r\n", 0) == 0) at = 9;
+        else return;
+        while (at < text.size()) {
             const size_t end = std::min(text.find('\n', at), text.size());
             unsigned long long k = 0;
             unsigned bits = 0;
@@ -115,7 +131,9 @@ public:
         if (!in.playing) return false;
         if (fresh_ && in.slot) {
             fresh_ = false;
-            ClueMemory::set(poke, book.find(ClueBook::fingerprint(in.slot, in.slot_size)));
+            const uint64_t save = ClueBook::fingerprint(in.slot, in.slot_size);
+            book.touch(save);
+            ClueMemory::set(poke, book.find(save));
         }
         if (in.saved) settle_ = kSettle;
         if (settle_ > 0 && in.slot && (in.saved || --settle_ == 0)) {

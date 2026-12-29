@@ -662,11 +662,14 @@ void carried_rows() {
     for (int id : {int(kRowSailSpeed), int(kRowSeaCam), int(kRowFishing), int(kRowAutoHourglass), int(kRowGoron), int(kRowRumble), int(kRowSailingCalls)}) CHECK(!find(s, id));
     CHECK(find(s, kRowAdventureMenu) && find(s, kRowAdventureMenu)->label == "Adventure menu");
     CHECK(find(s, kRowFreeCam) && find(s, kRowFreeCam)->label == "Free camera");
-    // (Auto Puzzle Solve: the symbol doors; the USA release's only)
-    CHECK(find(s, kRowAutoPuzzles) && choose_row(kRowAutoPuzzles, 2, s) == MenuResult::Changed && s.puzzle_solve == 2);
-    s.europe = true;
-    CHECK(find(s, kRowAutoPuzzles) && !find(s, kRowAutoPuzzles)->reason.empty() && choose_row(kRowAutoPuzzles, 1, s) == MenuResult::None);
-    s.europe = false;
+    // (Auto Puzzle Solve: USA release only in both games until Europe symbol/clue addresses are measured)
+    for (MenuGame g : {MenuGame::PhantomHourglass, MenuGame::SpiritTracks}) {
+        MenuState eu;
+        eu.game = g;
+        CHECK(find(eu, kRowAutoPuzzles) && choose_row(kRowAutoPuzzles, 2, eu) == MenuResult::Changed && eu.puzzle_solve == 2);
+        eu.europe = true;
+        CHECK(find(eu, kRowAutoPuzzles) && !find(eu, kRowAutoPuzzles)->reason.empty() && choose_row(kRowAutoPuzzles, 1, eu) == MenuResult::None);
+    }
 
     // Two-screen scenes (Single's boss fights): in Display after Screen, both games.
     for (MenuGame game : {MenuGame::PhantomHourglass, MenuGame::SpiritTracks}) {

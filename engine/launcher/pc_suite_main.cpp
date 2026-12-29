@@ -940,7 +940,7 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
     // Accessibility: the in-game tab's rows and order.
     opts.push_back({"Auto Puzzle Solve", {ntr::kPuzzleSolveNames[0], ntr::kPuzzleSolveNames[1], ntr::kPuzzleSolveNames[2]},
                     std::clamp(std::atoi(get("puzzle_solve", std::to_string(ntr::kPuzzleSolveDefault).c_str()).c_str()), 0, 2),
-                    {}, Kind::Stepper, int(Category::Accessibility), "A solves touch puzzles; off: you draw with the pointer", "puzzle_solve"});
+                    {}, Kind::Stepper, int(Category::Accessibility), "A solves touch puzzles; off: you draw with the pointer (USA)", "puzzle_solve"});
     if (game_id.empty() || game_id == "ph") {
         opts.push_back({"Fishing assist", {"Off", "On"}, is_on(get("fishing_assist", "0")) ? 1 : 0,
                         {}, Kind::Toggle, int(Category::Accessibility), "Hold A to play a hooked fish (PH)", "fishing_assist"});

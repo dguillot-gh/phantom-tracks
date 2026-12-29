@@ -1752,7 +1752,10 @@ public:
             symbol_keys_ = held;
             const bool was = symbol_.drawing;
             const char* name = symbol_.offered ? symbol_.offered->name : "";
-            symbol_ = symbol_draw_.step(page, ntr::puzzles_automatic(ntr::puzzle_solve(s_.puzzle_solve.load()), hand) && !seq_busy, go, dir);
+            // On Oshus's sign, B exits via WallPicture below: cancel an in-progress stroke so the pen lifts and B isn't overwritten.
+            const bool cancel_sign = draw_spot == ph::assist::DrawSpot::Sign && (pressed & ntr::KeyB) != 0;
+            const bool allow_draw = ntr::puzzles_automatic(ntr::puzzle_solve(s_.puzzle_solve.load()), hand) && !seq_busy && !cancel_sign;
+            symbol_ = symbol_draw_.step(page, allow_draw, go, dir);
             if (symbol_.drawing != was)
                 std::fprintf(stderr, "symbol: %s %s (frame %llu)\n", was ? "drawn" : "drawing", name, (unsigned long long)f);
             if (symbol_.drawing || symbol_.offered) held &= ~kKeys, pressed &= ~kKeys;
@@ -5497,7 +5500,11 @@ void note_input(ntr::LastInput& last, const SDL_Event& e) {
                 last.keyboard();
             break;
         case SDL_EVENT_MOUSE_BUTTON_DOWN:
-            if (e.button.which != SDL_TOUCH_MOUSEID) last.mouse();
+            if (e.button.which != SDL_TOUCH_MOUSEID) {
+                // Bindable middle/side mouse buttons (button_map.hpp) act as keys, not stylus touches.
+                if (ntr::mouse_key_of_sdl_button(e.button.button) != 0) last.keyboard();
+                else last.mouse();
+            }
             break;
         case SDL_EVENT_FINGER_DOWN: last.finger(); break;
         default: break;
@@ -6136,6 +6143,7 @@ int main(int argc, char** argv) {
     uint64_t exit_after = 0;
     int pad_mode_arg = -1;  // --pad-mode
     int virtual_stylus_arg = -1;  // --virtual-stylus
+    int puzzle_solve_arg = -1;    // --puzzle-solve
     bool adventure_arg = false;  // --adventure-menu: the Adventure menu setting on (a scripted run's too)
     bool hourglass_arg = false;  // --auto-hourglass: Auto hourglass on (a scripted run's too)
     bool lock_on_arg = false;    // --lock-on: Lock-on on, likewise
@@ -6225,6 +6233,14 @@ int main(int argc, char** argv) {
             virtual_stylus_arg = m == "off" ? 0 : m == "fallback" ? 1 : m == "always" ? 2 : -2;
             if (virtual_stylus_arg == -2) {
                 std::fprintf(stderr, "--virtual-stylus takes off, fallback or always, not %s\n", m.c_str());
+                return 2;
+            }
+        }
+        else if (a == "--puzzle-solve" && has) {
+            const std::string m = argv[++i];
+            puzzle_solve_arg = (m == "off" || m == "0") ? 0 : (m == "clues" || m == "1") ? 1 : (m == "now" || m == "2") ? 2 : -2;
+            if (puzzle_solve_arg == -2) {
+                std::fprintf(stderr, "--puzzle-solve takes off, clues or now (0-2), not %s\n", m.c_str());
                 return 2;
             }
         }
@@ -6392,6 +6408,7 @@ int main(int argc, char** argv) {
     if (goron_direct_arg) settings.goron_direct = true;
     if (pad_mode_arg >= 0) settings.pad_mode = pad_mode_arg;
     if (virtual_stylus_arg >= 0) settings.virtual_stylus = virtual_stylus_arg;
+    if (puzzle_solve_arg >= 0) settings.puzzle_solve = puzzle_solve_arg;
     if (adventure_arg) settings.adventure_menu = true;
     if (wide21_arg) settings.wide_mode = 2;
     if (wide1610_arg) settings.wide_mode = 3;

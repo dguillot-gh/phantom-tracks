@@ -10,12 +10,33 @@
 
 namespace ntr {
 
+// Localise a symbol's display name (digits stay as-is).
+inline std::string symbol_display_name(const char* raw) {
+    const std::string n = raw ? raw : "";
+    if (!ui_spanish()) return n;
+    if (n == "hourglass") return "reloj de arena";
+    if (n == "Triforce") return "Trifuerza";
+    if (n == "crest") return "emblema";
+    if (n == "symbol") return "símbolo";
+    return n;
+}
+
 // A symbol offered: "A: draw the Triforce", or with several "D-pad: < 5 >   A: draw it".
 inline std::string symbol_guide(const SymbolDrawer::Out& o, const std::string& act, const std::string& back) {
     if (!o.offered) return {};
-    const std::string name = o.offered->name;
-    std::string g = o.more ? "D-pad: < " + name + " >   " + act + ": draw it" : act + ": draw the " + name;
-    if (!back.empty()) g += "   " + back + ": back";
+    const std::string name = symbol_display_name(o.offered->name);
+    std::string g;
+    if (ui_spanish()) {
+        if (o.more) g = "Cruceta: < " + name + " >   " + act + ": dibujar";
+        else {
+            const std::string art = (o.offered->name && std::string(o.offered->name) == "Triforce") ? "la " : "el ";
+            g = act + ": dibujar " + art + name;
+        }
+        if (!back.empty()) g += "   " + back + ": volver";
+    } else {
+        g = o.more ? "D-pad: < " + name + " >   " + act + ": draw it" : act + ": draw the " + name;
+        if (!back.empty()) g += "   " + back + ": back";
+    }
     return g;
 }
 

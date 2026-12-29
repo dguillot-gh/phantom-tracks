@@ -3,6 +3,7 @@
 #include <cstdlib>
 
 #include "symbol_draw.hpp"
+#include "symbol_guide.hpp"
 
 static int fails = 0;
 #define CHECK(x) do { if (!(x)) std::printf("FAIL line %d: %s\n", __LINE__, #x), fails++; } while (0)
@@ -121,6 +122,28 @@ int main() {
             while (d.busy()) d.step(p, true, false, 0);
             CHECK(d.step(p, true, false, 0).offered == &ten[3]);  // (the same one again)
         }
+    }
+    {  // Multi-stroke digit interrupted mid-stroke (e.g. B on Oshus's sign or touch): pen lifts immediately.
+        SymbolDrawer d;
+        SymbolPage p = door(&kTwo);
+        p.clear = {true, 233, 175};
+        for (int i = 0; i < 10; i++) d.step(p, true, false, 0);
+        CHECK(d.step(p, true, true, 0).drawing);
+        CHECK(d.step(p, true, false, 0).touch == p.clear);
+        const auto cut = d.step(p, false, false, 0);
+        CHECK(!cut.drawing && !cut.touch.on && !d.busy());
+    }
+    {  // Player-facing guide and clue note localise to Spanish.
+        SymbolDrawer::Out o;
+        static constexpr Symbol kTri{"Triforce", kZAt, 4};
+        o.offered = &kTri, o.more = false;
+        set_ui_spanish(false);
+        CHECK(symbol_guide(o, "A", "B") == "A: draw the Triforce   B: back");
+        CHECK(clue_note(2, 5) == "2 of 5 clues found");
+        set_ui_spanish(true);
+        CHECK(symbol_guide(o, "A", "B") == "A: dibujar la Trifuerza   B: volver");
+        CHECK(clue_note(2, 5) == "2 de 5 pistas encontradas");
+        set_ui_spanish(false);
     }
     if (!fails) std::puts("symbol draw: all checks passed");
     return fails != 0;

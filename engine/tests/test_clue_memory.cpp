@@ -85,16 +85,25 @@ int main() {
         c.restart(), c.ram = state, c.keeper.on_state_loaded(), c.play(); CHECK(c.seen() == 1);
         c.ram[ClueMemory::kAt + 4] = 0xFFFF; CHECK(c.seen() == 0);  // (not ours: nothing seen)
     }
-    {  // The file: read as written, junk left out, and never longer than kMost.
+    {  // The file: read as written, CRLF accepted, junk left out, LRU touch, and never longer than kMost.
         ClueBook b;
         CHECK(!b.put(1, 0) && b.put(1, 3) && !b.put(1, 3) && b.put(1, 7) && b.size() == 1);
-        for (uint64_t i = 2; i < 200; i++) b.put(i, 1);
-        CHECK(b.size() == ClueBook::kMost && b.find(1) == 0 && b.find(199) == 1);
+        for (uint64_t i = 2; i < ClueBook::kMost + 100; i++) b.put(i, 1);
+        CHECK(b.size() == ClueBook::kMost && b.find(1) == 0 && b.find(ClueBook::kMost + 99) == 1);
         ClueBook r;
         r.read(b.text()); CHECK(r.text() == b.text());
+        r.read("clues 1\r\n00000000000000ff 00000005\r\n"); CHECK(r.size() == 1 && r.find(0xFF) == 5);
         r.read("clues 1\nnonsense\n00000000000000ff 00000005"); CHECK(r.size() == 1 && r.find(0xFF) == 5);
         r.read("something else\n00000000000000ff 00000005\n"); CHECK(r.size() == 0);
         r.read(""); CHECK(r.size() == 0);
+    }
+    {  // Two slots: saving 100 times on slot 1 does not evict slot 0.
+        Console c;
+        c.load(0), c.see(0x15), c.save(1);
+        c.load(1), c.see(0x02);
+        for (int s = 2; s <= 102; s++) c.save(uint8_t(s));
+        c.restart(), c.load(0);
+        CHECK(c.seen() == 0x15);
     }
     {  // The texts: in any order, one twice, others beside them.
         static constexpr ClueText::Line kLines[] = {{21, 16, 20, 0}, {13, 43, 43, 6}};

@@ -423,8 +423,8 @@ void accessibility_rows(const MenuState& s, std::vector<MenuRow>& out) {
                                      "Con mando o teclado. Tras las pistas: A dibuja el símbolo de una puerta cuando has encontrado todas las pistas; "
                                      "hasta entonces dice cuántas llevas. Enseguida: en cuanto la historia lo permite. No: dibujas tú, con el puntero."));
     puzzles.section = tr("HELP IN THE GAME", "AYUDA EN EL JUEGO");
-    // (what it does in Spirit Tracks so far is for the USA release: st_symbols.hpp)
-    if (!ph && s.europe) puzzles.reason = tr("USA release only.", "Solo edición EE. UU.");
+    // (symbol doors, Oshus's sign, and clue tracking are USA-only in both games: ph_symbols.hpp, st_symbols.hpp)
+    if (s.europe) puzzles.reason = tr("USA release only.", "Solo edición EE. UU.");
     out.push_back(std::move(puzzles));
     if (ph) {
         out.push_back(toggle(kRowFishing, "ship.fishing_assist", tr("Fishing assist", "Ayuda de pesca"), s.fishing_assist,
@@ -1462,7 +1462,7 @@ MenuResult choose_row(int id, int c, MenuState& s) {
         case kRowFishing: s.fishing_assist = c == 1; break;
         case kRowAutoHourglass: s.auto_hourglass = c == 1; break;
         case kRowAutoPuzzles:
-            if (s.europe && s.game == MenuGame::SpiritTracks) return MenuResult::None;
+            if (s.europe) return MenuResult::None;
             s.puzzle_solve = std::clamp(c, 0, 2);
             break;
         case kRowGoron: s.goron_direct = c == 1; break;

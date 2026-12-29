@@ -1508,7 +1508,8 @@ final class GameMenu {
             NativeInput.nativeSetPuzzleSolve(i);
         });
         final boolean eur = LauncherLook.isEuropeRom(gameFilesDir(), cfg.romRelPath, cfg.europeGameCode);
-        if (st && eur) puzzles.disable("USA release only.");
+        // Symbol doors, Oshus's sign, and clue tracking are USA-only in both games (ph_symbols.hpp, st_symbols.hpp).
+        if (eur) puzzles.disable("USA release only.");
         if (ph) {
             toggleRow(list, "ship.fishing_assist", null, prefs.getBoolean("fishing_assist", false), on -> {
                 prefs.edit().putBoolean("fishing_assist", on).apply();

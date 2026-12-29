@@ -3227,7 +3227,9 @@ private:
         const float ui = std::max(1.0f, SDL_GetWindowDisplayScale(window_));
         if (symbol_.offered) ntr::draw_guide(*gl_, bottom, ui, ntr::symbol_guide(symbol_, named(keys.act, "A"), {}));
         else if (symbol_page_ && s_.pointer_shown.load())
-            ntr::draw_guide(*gl_, bottom, ui, "D-pad / stick: pen   " + named(keys.act, "A") + " (hold): draw");
+            ntr::draw_guide(*gl_, bottom, ui,
+                            ntr::ui_spanish() ? "Cruceta / stick: lápiz   " + named(keys.act, "A") + " (mantener): dibujar"
+                                              : "D-pad / stick: pen   " + named(keys.act, "A") + " (hold): draw");
         if (!clue_note_.empty()) ntr::draw_guide(*gl_, bottom, ui, clue_note_, true);
     }
     // draw_pointer's marks on the picture. False: none, so the action prompt may show.
@@ -5075,8 +5077,13 @@ void note_input(ntr::LastInput& last, const SDL_Event& e) {
                 last.keyboard();
             break;
         case SDL_EVENT_MOUSE_BUTTON_DOWN:
-            if (e.button.which != SDL_TOUCH_MOUSEID) last.keyboard();
+            if (e.button.which != SDL_TOUCH_MOUSEID) {
+                // Bindable middle/side mouse buttons (button_map.hpp) act as keys; left/right are stylus touches.
+                if (ntr::mouse_key_of_sdl_button(e.button.button) != 0) last.keyboard();
+                else last.mouse();
+            }
             break;
+        case SDL_EVENT_FINGER_DOWN: last.finger(); break;
         default: break;
     }
 }
@@ -5702,6 +5709,7 @@ int main(int argc, char** argv) {
     int pad_mode_arg = -1;  // --pad-mode
     int zelda_move_arg = -1;  // --zelda-move
     int virtual_stylus_arg = -1;  // --virtual-stylus
+    int puzzle_solve_arg = -1;    // --puzzle-solve
     bool adventure_menu_arg = false;  // --adventure-menu
     bool fullscreen_arg = false, unpaced = false, dev_arg = false, read_only_save = false, continue_arg = false, wide_arg = false, wide21_arg = false, wide1610_arg = false;
     int window_arg_w = 0, window_arg_h = 0;  // --window WxH: the window's size at the start
@@ -5782,6 +5790,14 @@ int main(int argc, char** argv) {
             virtual_stylus_arg = m == "off" ? 0 : m == "fallback" ? 1 : m == "always" ? 2 : -2;
             if (virtual_stylus_arg == -2) {
                 std::fprintf(stderr, "--virtual-stylus takes off, fallback or always, not %s\n", m.c_str());
+                return 2;
+            }
+        }
+        else if (a == "--puzzle-solve" && has) {
+            const std::string m = argv[++i];
+            puzzle_solve_arg = (m == "off" || m == "0") ? 0 : (m == "clues" || m == "1") ? 1 : (m == "now" || m == "2") ? 2 : -2;
+            if (puzzle_solve_arg == -2) {
+                std::fprintf(stderr, "--puzzle-solve takes off, clues or now (0-2), not %s\n", m.c_str());
                 return 2;
             }
         }
@@ -5969,6 +5985,7 @@ int main(int argc, char** argv) {
     if (pad_mode_arg >= 0) settings.pad_mode = pad_mode_arg;
     if (zelda_move_arg >= 0) settings.zelda_move = zelda_move_arg;
     if (virtual_stylus_arg >= 0) settings.virtual_stylus = virtual_stylus_arg;
+    if (puzzle_solve_arg >= 0) settings.puzzle_solve = puzzle_solve_arg;
     if (adventure_menu_arg) settings.adventure_menu = true;
     if (wide21_arg) settings.wide_mode = 2;
     if (wide1610_arg) settings.wide_mode = 3;
