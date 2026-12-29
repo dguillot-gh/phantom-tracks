@@ -18,8 +18,9 @@ struct PanelRefresh {
 };
 
 // On a 60 Hz panel two of the game's frames are two refreshes, which not every phone keeps to: a Galaxy S10+ showed one
-// picture in eight late. So the wait begins there and grows, by a refresh at a time up to four in all, on a phone whose
-// pictures do come late (second::window_shown). At 120 Hz it is four refreshes already.
+// picture in eight late. At 120 Hz they are four, and a Moto G that wants a picture 12 ms ahead left out one in seven. So
+// the wait begins there and grows, by a refresh at a time and two at the most, on a phone whose pictures do come late
+// (second::window_shown).
 class PanelLead {
 public:
     static constexpr int kMost = 2;
@@ -66,7 +67,7 @@ struct PanelPlan {
 };
 
 // `start`: when the frame began (ns, the panel's clock); `hz`: the pictures a second asked for; `ds_frame`: the DS's
-// frame (s); `extra`: PanelLead's, for a panel with one refresh a frame.
+// frame (s); `extra`: PanelLead's, in refreshes.
 inline PanelPlan plan_panel(const PanelRefresh& panel, int64_t start, double hz, double ds_frame, int extra = 0) {
     PanelPlan r;
     r.frame = ds_frame;
@@ -82,7 +83,7 @@ inline PanelPlan plan_panel(const PanelRefresh& panel, int64_t start, double hz,
     r.phase = (s - at) * panel.every;
     // (A second display of 60 Hz takes a picture for every two refreshes: always beginning at an even one.)
     if (n % 2 == 0 && (int64_t(at) & 1)) at += 1, r.shift = int64_t(panel.every * 1e9);
-    r.first = at + PanelPlan::kLead * n + (n == 1 ? extra : 0);
+    r.first = at + PanelPlan::kLead * n + extra;
     return r;
 }
 

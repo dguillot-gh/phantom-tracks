@@ -4805,11 +4805,13 @@ private:
         if (display_hz_ > 0 && gl_ && !runs_free() && s_.debug_speed.load() == 0 && next_.time_since_epoch().count()) {
             using clock = std::chrono::steady_clock;  // (CLOCK_MONOTONIC, as the panel's)
             const auto ns = [](clock::time_point t) { return int64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(t.time_since_epoch()).count()); };
-            // (one refresh a frame: the wait grows on a phone that shows its pictures late)
-            const ntr::second::Shown shown = ntr::second::window_shown(was_locked && panel_.refreshes == 1 && !lead_.settled());
-            if (!shown.known) lead_.unknown();
-            else if (lead_.shown(shown.pictures, shown.late)) std::fprintf(stderr, "video: pictures come late, they wait %d refreshes now\n", ntr::PanelPlan::kLead + lead_.extra());
-            panel_ = ntr::plan_panel(panel, ns(next_), display_hz_, kFrameSeconds, lead_.extra());
+            // The wait grows on a phone that shows its pictures late. (Not with a second display in use: it takes a picture
+            // for every two refreshes, the even ones.)
+            const bool two = ntr::second::active();
+            const ntr::second::Shown shown = ntr::second::window_shown(was_locked && !two && !lead_.settled());
+            if (!shown.known && panel_.refreshes == 1) lead_.unknown();
+            else if (lead_.shown(shown.pictures, shown.late)) std::fprintf(stderr, "video: pictures come late, they wait %d refreshes now\n", ntr::PanelPlan::kLead * panel_.refreshes + lead_.extra());
+            panel_ = ntr::plan_panel(panel, ns(next_), display_hz_, kFrameSeconds, two && panel_.refreshes > 1 ? 0 : lead_.extra());
             locked_ = panel_.locked;
             if (locked_) {
                 next_ += std::chrono::duration_cast<clock::duration>(std::chrono::nanoseconds(panel_.shift));

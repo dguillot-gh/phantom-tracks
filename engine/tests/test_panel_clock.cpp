@@ -67,7 +67,7 @@ int main() {
         CHECK(lead.settled() && lead.extra() == 2 && !lead.shown(60, 60));
         const ntr::PanelRefresh at60{1000000000, 1.0 / 60}, at120{1000000000, 1.0 / 120};
         CHECK(ntr::plan_panel(at60, 5000000000, 120, kFrame, 2).first - ntr::plan_panel(at60, 5000000000, 120, kFrame).first == 2);
-        CHECK(ntr::plan_panel(at120, 5000000000, 120, kFrame, 2).first == ntr::plan_panel(at120, 5000000000, 120, kFrame).first);
+        CHECK(ntr::plan_panel(at120, 5000000000, 120, kFrame, 1).first - ntr::plan_panel(at120, 5000000000, 120, kFrame).first == 1);
     }
     for (const int64_t offset : {0ll, 1000000ll, 4166000ll, 8000000ll, 12500000ll}) {
         run(120.0, 120, 2, offset), run(119.9, 120, 2, offset), run(120.3, 120, 2, offset);
