@@ -293,6 +293,12 @@ add_test(NAME stroke COMMAND test_stroke)
 add_executable(test_item_aim ${NTR_ENGINE_DIR}/tests/test_item_aim.cpp ${NTR_ENGINE_DIR}/frontend/src/item_aim.cpp ${NTR_ENGINE_DIR}/frontend/src/stroke.cpp ${NTR_ENGINE_DIR}/frontend/src/touch_seq.cpp)
 target_include_directories(test_item_aim PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME item_aim COMMAND test_item_aim)
+add_executable(test_item_targets ${NTR_ENGINE_DIR}/tests/test_item_targets.cpp ${NTR_ENGINE_DIR}/frontend/src/item_targets.cpp ${NTR_ENGINE_DIR}/frontend/src/target_hud.cpp)
+target_include_directories(test_item_targets PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME item_targets COMMAND test_item_targets)
+add_executable(test_ph_targets ${NTR_GAME_DIR}/frontend/tests/test_ph_targets.cpp ${NTR_GAME_DIR}/frontend/src/ph_targets.cpp ${NTR_ENGINE_DIR}/frontend/src/item_targets.cpp)
+target_include_directories(test_ph_targets PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME ph_targets COMMAND test_ph_targets)
 # The ship's controls (frontend/src/ph_boat.cpp): the lever read back and flipped, the jump, the cannon, the view.
 add_executable(test_boat test_boat.cpp ${NTR_GAME_DIR}/frontend/src/ph_boat.cpp ${NTR_ENGINE_DIR}/frontend/src/touch_seq.cpp
                          ${NTR_ENGINE_DIR}/frontend/src/vehicle_input.cpp ${NTR_ENGINE_DIR}/frontend/src/cannon_aim.cpp

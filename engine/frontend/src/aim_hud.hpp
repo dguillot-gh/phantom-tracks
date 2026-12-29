@@ -5,6 +5,7 @@
 #pragma once
 
 #include "layout.hpp"
+#include "target_hud.hpp"
 
 namespace ntr {
 
@@ -43,5 +44,7 @@ void draw_cannon_reticle(GlPresenter& gl, const Rect& bottom, int extra, float x
 void draw_lock_mark(GlPresenter& gl, const Rect& bottom, int extra, float x, float y, float tx, float ty, float beat);
 // The item-aware aiming's marks (above), on the touch screen drawn at `bottom` (`extra` as above).
 void draw_aim_hud(GlPresenter& gl, const Rect& bottom, int extra, const AimHud& hud);
+// Target selection marks (target_hud.hpp), drawn with GlPresenter::fill rectangles.
+void draw_target_hud(GlPresenter& gl, const Rect& bottom, int extra, const TargetHudState& state);
 
 }  // namespace ntr
