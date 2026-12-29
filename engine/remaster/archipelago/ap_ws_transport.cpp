@@ -1,4 +1,5 @@
 #include "ap_ws_transport.hpp"
+#include "ap_async_dns.hpp"
 
 #include <algorithm>
 #include <array>
@@ -824,7 +825,9 @@ public:
 
     bool connect(const WsEndpoint& endpoint, std::string& err_out) override {
         close(1000, "");
-        cancel_requested_.store(false);
+        cancel_requested_.store(false, std::memory_order_release);
+
+        WorkerIoGuard io_guard(this);
 
         if (endpoint.use_tls) {
 #if !defined(NTR_AP_USE_OPENSSL) && !defined(NTR_AP_USE_MBEDTLS)
@@ -837,7 +840,7 @@ public:
         if (fd < 0) return false;
         {
             std::lock_guard<std::mutex> lk(sock_mu_);
-            if (cancel_requested_.load()) {
+            if (cancel_requested_.load(std::memory_order_acquire)) {
                 ::close(fd);
                 err_out = "Connection cancelled";
                 return false;
@@ -847,7 +850,7 @@ public:
 
         use_tls_ = endpoint.use_tls;
         if (use_tls_ && !tls_handshake(fd, endpoint.host, err_out)) {
-            close(1006, "");
+            io_guard.finish_and_cleanup();
             return false;
         }
 
@@ -862,7 +865,7 @@ public:
             "Sec-WebSocket-Version: 13\r\n\r\n";
 
         if (!send_all(reinterpret_cast<const uint8_t*>(req.data()), req.size(), 10000, err_out)) {
-            close(1006, "");
+            io_guard.finish_and_cleanup();
             return false;
         }
 
@@ -872,27 +875,27 @@ public:
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(10000);
         uint8_t tmp[4096];
         while (hdr_end == std::string::npos) {
-            if (cancel_requested_.load()) {
+            if (cancel_requested_.load(std::memory_order_acquire)) {
                 err_out = "Connection cancelled";
-                close(1000, "");
+                io_guard.finish_and_cleanup();
                 return false;
             }
             if (std::chrono::steady_clock::now() >= deadline) {
                 err_out = "WebSocket handshake timed out";
-                close(1006, "");
+                io_guard.finish_and_cleanup();
                 return false;
             }
             ssize_t n = recv_some(tmp, sizeof(tmp), 50);
             if (n < 0) {
                 err_out = "Connection closed during WebSocket handshake";
-                close(1006, "");
+                io_guard.finish_and_cleanup();
                 return false;
             }
             if (n > 0) {
                 resp.append(reinterpret_cast<const char*>(tmp), static_cast<size_t>(n));
                 if (resp.size() > 65536) {
                     err_out = "HTTP upgrade response header too large";
-                    close(1006, "");
+                    io_guard.finish_and_cleanup();
                     return false;
                 }
                 hdr_end = resp.find("\r\n\r\n");
@@ -901,7 +904,7 @@ public:
 
         const std::string header_block = resp.substr(0, hdr_end + 4);
         if (!ws_validate_upgrade_response(header_block, expected_accept, err_out)) {
-            close(1006, "");
+            io_guard.finish_and_cleanup();
             return false;
         }
 
@@ -915,12 +918,24 @@ public:
                            reinterpret_cast<const uint8_t*>(resp.data() + resp.size()));
         }
 
-        open_.store(true);
+        if (cancel_requested_.load(std::memory_order_acquire)) {
+            io_guard.finish_and_cleanup();
+            err_out = "Connection cancelled";
+            return false;
+        }
+        open_.store(true, std::memory_order_release);
         return true;
     }
 
     bool send_text(const std::string& text, std::string& err_out) override {
-        if (!open_.load()) {
+        if (!open_.load(std::memory_order_acquire) ||
+            cancel_requested_.load(std::memory_order_acquire)) {
+            err_out = "WebSocket not connected";
+            return false;
+        }
+        WorkerIoGuard io_guard(this);
+        if (!open_.load(std::memory_order_acquire) ||
+            cancel_requested_.load(std::memory_order_acquire)) {
             err_out = "WebSocket not connected";
             return false;
         }
@@ -933,25 +948,33 @@ public:
     }
 
     bool poll_receive(int timeout_ms) override {
-        if (!open_.load()) return false;
+        if (!open_.load(std::memory_order_acquire) ||
+            cancel_requested_.load(std::memory_order_acquire)) {
+            return false;
+        }
+        WorkerIoGuard io_guard(this);
+        if (!open_.load(std::memory_order_acquire) ||
+            cancel_requested_.load(std::memory_order_acquire)) {
+            return false;
+        }
 
         // First drain any complete frames already buffered (e.g. RoomInfo sent with HTTP 101).
         if (!drain_rx_frames()) return false;
-        if (!open_.load()) return false;
+        if (!open_.load(std::memory_order_acquire)) return false;
 
         uint8_t tmp[4096];
         ssize_t n = recv_some(tmp, sizeof(tmp), timeout_ms);
         if (n < 0) {
-            open_.store(false);
+            open_.store(false, std::memory_order_release);
             CloseCallback cb;
             { std::lock_guard<std::mutex> lk(mu_); cb = on_close_; }
-            if (cb && !cancel_requested_.load()) cb(1006, "Connection dropped");
+            if (cb && !cancel_requested_.load(std::memory_order_acquire)) cb(1006, "Connection dropped");
             return false;
         }
         if (n == 0) return true;
 
         if (rx_buf_.size() + static_cast<size_t>(n) > kMaxWsFrameBytes + 1024) {
-            open_.store(false);
+            open_.store(false, std::memory_order_release);
             ErrorCallback cb;
             { std::lock_guard<std::mutex> lk(mu_); cb = on_error_; }
             if (cb) cb("WebSocket receive buffer exceeded 16 MiB limit");
@@ -962,22 +985,41 @@ public:
     }
 
     void close(int /*code*/, const std::string& /*reason*/) override {
-        cancel_requested_.store(true);
-        open_.store(false);
-        tls_cleanup();
-        int fd = -1;
+        // 1. Signal worker to stop.
+        cancel_requested_.store(true, std::memory_order_release);
+        open_.store(false, std::memory_order_release);
+
+        // 2. Cancel any in-flight async DNS wait (never waits for getaddrinfo).
+        {
+            std::lock_guard<std::mutex> dlk(dns_mu_);
+            if (active_dns_) {
+                active_dns_->cancel();
+            }
+        }
+
+        // 3. Shut down active socket under sock_mu_ to wake connect/SSL_connect/SSL_read/SSL_write.
         {
             std::lock_guard<std::mutex> lk(sock_mu_);
-            fd = sock_;
-            sock_ = -1;
+            if (sock_ >= 0) {
+                ::shutdown(sock_, SHUT_RDWR);
+            }
         }
-        if (fd >= 0) {
-            ::shutdown(fd, SHUT_RDWR);
-            ::close(fd);
+
+        // 4. Wait for any in-flight worker I/O to exit (and never touch TLS/rx_buf_ while active).
+        //    Only clean up TLS/buffers/fd directly when no worker call is active on another thread.
+        bool can_cleanup_here = false;
+        {
+            std::unique_lock<std::mutex> lk(io_mu_);
+            if (io_depth_ > 0 && io_owner_ != std::this_thread::get_id()) {
+                io_cv_.wait(lk, [&] { return io_depth_ == 0; });
+            }
+            if (io_depth_ == 0) {
+                can_cleanup_here = true;
+            }
         }
-        rx_buf_.clear();
-        frag_buf_.clear();
-        frag_active_ = false;
+        if (can_cleanup_here) {
+            cleanup_worker_state();
+        }
     }
 
     bool is_open() const override { return open_.load(); }
@@ -1002,33 +1044,47 @@ private:
 
     int connect_tcp_with_timeout(const std::string& host, uint16_t port,
                                  int timeout_ms, std::string& err_out) {
-        struct addrinfo hints {};
-        hints.ai_family = AF_UNSPEC;
-        hints.ai_socktype = SOCK_STREAM;
-        struct addrinfo* res = nullptr;
-        std::string port_str = std::to_string(port);
-        if (::getaddrinfo(host.c_str(), port_str.c_str(), &hints, &res) != 0 || !res) {
+        // Non-blocking DNS lookup: detached thread owns DnsLookupState so close()
+        // never stalls waiting for getaddrinfo().
+        auto dns = start_async_dns_lookup(host, std::to_string(port), nullptr);
+        {
+            std::lock_guard<std::mutex> dlk(dns_mu_);
+            active_dns_ = dns;
+        }
+        DnsLookupResult dns_res = wait_for_dns_lookup(dns, cancel_requested_);
+        {
+            std::lock_guard<std::mutex> dlk(dns_mu_);
+            if (active_dns_ == dns) {
+                active_dns_.reset();
+            }
+        }
+        if (dns_res.cancelled || cancel_requested_.load(std::memory_order_acquire)) {
+            err_out = "Connection cancelled";
+            return -1;
+        }
+        if (dns_res.gai_error != 0 || dns_res.endpoints.empty()) {
             err_out = "DNS resolution failed for " + host;
             return -1;
         }
 
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
         int connected_fd = -1;
-        for (auto* p = res; p && !cancel_requested_.load(); p = p->ai_next) {
-            int fd = ::socket(p->ai_family, p->ai_socktype, p->ai_protocol);
+        for (const auto& ep : dns_res.endpoints) {
+            if (cancel_requested_.load(std::memory_order_acquire)) break;
+            int fd = ::socket(ep.family, ep.socktype, ep.protocol);
             if (fd < 0) continue;
 #ifdef SO_NOSIGPIPE
             int one = 1;
             ::setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
 #endif
             set_nonblocking(fd);
-            int r = ::connect(fd, p->ai_addr, p->ai_addrlen);
+            int r = ::connect(fd, reinterpret_cast<const struct sockaddr*>(&ep.addr), ep.addr_len);
             if (r == 0) {
                 connected_fd = fd;
                 break;
             }
             if (errno == EINPROGRESS) {
-                while (!cancel_requested_.load()) {
+                while (!cancel_requested_.load(std::memory_order_acquire)) {
                     auto now = std::chrono::steady_clock::now();
                     if (now >= deadline) break;
                     int slice = static_cast<int>(std::min<int64_t>(
@@ -1047,9 +1103,10 @@ private:
             }
             ::close(fd);
         }
-        ::freeaddrinfo(res);
         if (connected_fd < 0) {
-            err_out = cancel_requested_.load() ? "Connection cancelled" : "TCP connect failed or timed out";
+            err_out = cancel_requested_.load(std::memory_order_acquire)
+                          ? "Connection cancelled"
+                          : "TCP connect failed or timed out";
         }
         return connected_fd;
     }
@@ -1223,11 +1280,60 @@ private:
 #endif
     }
 
+    void cleanup_worker_state() {
+        tls_cleanup();
+        rx_buf_.clear();
+        frag_buf_.clear();
+        frag_active_ = false;
+        int fd = -1;
+        {
+            std::lock_guard<std::mutex> lk(sock_mu_);
+            fd = sock_;
+            sock_ = -1;
+        }
+        if (fd >= 0) {
+            ::shutdown(fd, SHUT_RDWR);
+            ::close(fd);
+        }
+    }
+
+    struct WorkerIoGuard {
+        PosixWsTransport* self;
+        bool active = true;
+        explicit WorkerIoGuard(PosixWsTransport* s) : self(s) {
+            std::lock_guard<std::mutex> lk(self->io_mu_);
+            self->io_owner_ = std::this_thread::get_id();
+            ++self->io_depth_;
+        }
+        void finish_and_cleanup() {
+            if (!active) return;
+            self->open_.store(false, std::memory_order_release);
+            self->cleanup_worker_state();
+        }
+        ~WorkerIoGuard() {
+            bool notify = false;
+            {
+                std::lock_guard<std::mutex> lk(self->io_mu_);
+                if (self->io_depth_ == 1 &&
+                    self->cancel_requested_.load(std::memory_order_acquire)) {
+                    self->cleanup_worker_state();
+                }
+                if (--self->io_depth_ == 0) {
+                    self->io_owner_ = std::thread::id{};
+                    notify = true;
+                }
+            }
+            if (notify) {
+                self->io_cv_.notify_all();
+            }
+        }
+    };
+
     bool send_all(const uint8_t* data, size_t len, int timeout_ms, std::string& err_out) {
         size_t sent = 0;
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
         while (sent < len) {
-            if (cancel_requested_.load()) {
+            if (cancel_requested_.load(std::memory_order_acquire)) {
                 err_out = "Send cancelled";
                 return false;
             }
@@ -1242,8 +1348,13 @@ private:
                 return false;
             }
             ssize_t n = 0;
+            // STRICT INVARIANT: when use_tls_ is true, NEVER fall through to plain send().
+            if (use_tls_) {
 #if defined(NTR_AP_USE_OPENSSL)
-            if (use_tls_ && ssl_) {
+                if (!ssl_) {
+                    err_out = "TLS session not active";
+                    return false;
+                }
                 int r = SSL_write(ssl_, data + sent, static_cast<int>(len - sent));
                 if (r > 0) {
                     n = r;
@@ -1254,9 +1365,11 @@ private:
                     err_out = "TLS write failed";
                     return false;
                 }
-            } else
 #elif defined(NTR_AP_USE_MBEDTLS)
-            if (use_tls_ && m_init_) {
+                if (!m_init_) {
+                    err_out = "TLS session not active";
+                    return false;
+                }
                 int r = mbedtls_ssl_write(&m_ssl_, data + sent, len - sent);
                 if (r > 0) {
                     n = r;
@@ -1270,9 +1383,11 @@ private:
                     err_out = "TLS write failed";
                     return false;
                 }
-            } else
+#else
+                err_out = "TLS backend not available; refusing plaintext send";
+                return false;
 #endif
-            {
+            } else {
 #ifdef MSG_NOSIGNAL
                 n = ::send(fd, data + sent, len - sent, MSG_NOSIGNAL);
 #else
@@ -1301,33 +1416,45 @@ private:
     ssize_t recv_some(uint8_t* dst, size_t cap, int timeout_ms) {
         int fd = -1;
         { std::lock_guard<std::mutex> lk(sock_mu_); fd = sock_; }
-        if (fd < 0 || cancel_requested_.load()) return -1;
+        if (fd < 0 || cancel_requested_.load(std::memory_order_acquire)) return -1;
 
+        if (use_tls_) {
 #if defined(NTR_AP_USE_OPENSSL)
-        if (use_tls_ && ssl_ && SSL_pending(ssl_) > 0) {
-            int r = SSL_read(ssl_, dst, static_cast<int>(cap));
-            return r > 0 ? r : -1;
-        }
+            if (!ssl_) return -1;
+            if (SSL_pending(ssl_) > 0) {
+                int r = SSL_read(ssl_, dst, static_cast<int>(cap));
+                return r > 0 ? r : -1;
+            }
+#elif defined(NTR_AP_USE_MBEDTLS)
+            if (!m_init_) return -1;
+#else
+            return -1;
 #endif
-        if (!wait_fd(fd, false, std::max(1, timeout_ms))) {
-            return cancel_requested_.load() ? -1 : 0;
         }
+        if (!wait_fd(fd, false, std::max(1, timeout_ms))) {
+            return cancel_requested_.load(std::memory_order_acquire) ? -1 : 0;
+        }
+        if (cancel_requested_.load(std::memory_order_acquire)) return -1;
+
+        // STRICT INVARIANT: when use_tls_ is true, NEVER fall through to plain recv().
+        if (use_tls_) {
 #if defined(NTR_AP_USE_OPENSSL)
-        if (use_tls_ && ssl_) {
+            if (!ssl_) return -1;
             int r = SSL_read(ssl_, dst, static_cast<int>(cap));
             if (r > 0) return r;
             int err = SSL_get_error(ssl_, r);
             if (err == SSL_ERROR_WANT_READ || err == SSL_ERROR_WANT_WRITE) return 0;
             return -1;
-        }
 #elif defined(NTR_AP_USE_MBEDTLS)
-        if (use_tls_ && m_init_) {
+            if (!m_init_) return -1;
             int r = mbedtls_ssl_read(&m_ssl_, dst, cap);
             if (r > 0) return r;
             if (r == MBEDTLS_ERR_SSL_WANT_READ || r == MBEDTLS_ERR_SSL_WANT_WRITE) return 0;
             return -1;
-        }
+#else
+            return -1;
 #endif
+        }
         ssize_t n = ::recv(fd, dst, cap, 0);
         if (n < 0) {
             if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK) return 0;
@@ -1435,6 +1562,12 @@ private:
     }
 #endif
 
+    std::mutex dns_mu_;
+    std::shared_ptr<DnsLookupState> active_dns_;
+    std::mutex io_mu_;
+    std::condition_variable io_cv_;
+    std::thread::id io_owner_{};
+    int io_depth_ = 0;
     std::mutex sock_mu_;
     int sock_ = -1;
     bool use_tls_ = false;

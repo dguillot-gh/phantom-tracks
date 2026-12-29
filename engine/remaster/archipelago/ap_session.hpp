@@ -75,9 +75,15 @@ public:
     APSaveState export_save_state() const;
     void import_save_state(const APSaveState& state);
 
+    // Versioned binary ("APSV") save-binding helpers (includes deferred_unknown_items & CRC32).
+    std::vector<uint8_t> export_save_blob() const;
+    bool import_save_blob(const std::vector<uint8_t>& bytes);
+    void reset_for_new_save();
+
     // Introspection helpers for UI and tests.
     int32_t last_received_index() const { return sidecar_.last_received_index; }
     size_t pending_item_count() const { return pending_items_.size(); }
+    size_t deferred_unknown_count() const { return deferred_unknown_items_.size(); }
     bool goal_sent() const { return sidecar_.goal_sent; }
     const APSlotData& slot_data() const { return slot_data_; }
     const APSidecarState& sidecar_state() const { return sidecar_; }
@@ -118,6 +124,7 @@ private:
     APSlotData slot_data_;
     APSidecarState sidecar_;
     std::deque<APReceivedItem> pending_items_;
+    std::vector<APReceivedItem> deferred_unknown_items_;
     std::deque<APPrintMessage> message_log_;
     std::unordered_map<std::string, std::string> room_checksums_;
 

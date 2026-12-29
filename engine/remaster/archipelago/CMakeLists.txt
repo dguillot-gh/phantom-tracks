@@ -4,7 +4,11 @@ cmake_minimum_required(VERSION 3.20)
 
 add_library(ntr_archipelago STATIC
   ap_json.cpp
+  ap_async_dns.cpp
+  ap_item_queue_safe.cpp
+  ap_save_binding.cpp
   ap_ws_transport.cpp
+  ap_ws_transport_safe.cpp
   ap_client.cpp
   ap_datapackage_cache.cpp
   ap_world_map.cpp
@@ -51,16 +55,26 @@ if(NOT WIN32)
       target_link_libraries(ntr_archipelago PUBLIC MbedTLS::mbedtls MbedTLS::mbedx509 MbedTLS::mbedcrypto)
       set(_ntr_ap_tls_found ON)
     elseif(ANDROID AND NTR_AP_FETCH_MBEDTLS)
-      include(FetchContent)
+      set(NTR_MBEDTLS_DIR "" CACHE PATH
+          "Optional path to a local mbedTLS source checkout for offline builds")
       set(ENABLE_TESTING OFF CACHE BOOL "" FORCE)
       set(ENABLE_PROGRAMS OFF CACHE BOOL "" FORCE)
+      set(MBEDTLS_FATAL_WARNINGS OFF CACHE BOOL "" FORCE)
       set(USE_SHARED_MBEDTLS_LIBRARY OFF CACHE BOOL "" FORCE)
       set(USE_STATIC_MBEDTLS_LIBRARY ON CACHE BOOL "" FORCE)
+      if(NTR_MBEDTLS_DIR AND EXISTS "${NTR_MBEDTLS_DIR}/CMakeLists.txt")
+        message(STATUS "Using local mbedTLS source from NTR_MBEDTLS_DIR: ${NTR_MBEDTLS_DIR}")
+        set(FETCHCONTENT_SOURCE_DIR_MBEDTLS "${NTR_MBEDTLS_DIR}" CACHE PATH "" FORCE)
+      elseif(EXISTS "${CMAKE_SOURCE_DIR}/third_party/mbedtls/CMakeLists.txt")
+        message(STATUS "Using vendored local mbedTLS source from third_party/mbedtls")
+        set(FETCHCONTENT_SOURCE_DIR_MBEDTLS "${CMAKE_SOURCE_DIR}/third_party/mbedtls" CACHE PATH "" FORCE)
+      endif()
+      include(FetchContent)
       FetchContent_Declare(
         mbedtls
         GIT_REPOSITORY https://github.com/Mbed-TLS/mbedtls.git
-        GIT_TAG v3.6.2
-        GIT_SHALLOW TRUE
+        GIT_TAG        0c7704b4f231fc62ad261e18d32677165a8d14d5  # pinned commit for v3.6.2
+        GIT_SHALLOW    FALSE
       )
       FetchContent_MakeAvailable(mbedtls)
       target_compile_definitions(ntr_archipelago PUBLIC NTR_AP_USE_MBEDTLS=1)

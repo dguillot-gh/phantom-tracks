@@ -482,16 +482,26 @@ void test_faults_9_10_and_deathlink_preference() {
     CHECK(a2.granted[0].second == 1);  // Fault 10: tier 1, NOT tier 3!
     CHECK(s2.last_received_index() == 1);
 
-    // Unknown item (999999) must NOT advance last_received_index (Fault 9).
+    // Unknown item (999999) is deferred without blocking subsequent known items.
     c2.handle_server_json_for_test(
-        R"([{"cmd":"ReceivedItems","index":1,"items":[{"item":999999,"location":600002,"player":2,"flags":0}]}])");
+        R"([{"cmd":"ReceivedItems","index":1,"items":[{"item":999999,"location":600002,"player":2,"flags":0},{"item":700002,"location":600003,"player":2,"flags":1}]}])");
     s2.tick();
-    CHECK(s2.last_received_index() == 1);
-    CHECK(s2.pending_item_count() == 1);
+    CHECK(s2.deferred_unknown_count() == 1);
+    CHECK(s2.pending_item_count() == 0);
+    CHECK(s2.last_received_index() == 3);
+    CHECK(a2.granted.size() == 2);
+    CHECK(a2.granted[1].first == "ph_boomerang");
+
+    // Export/import binary APSV save blob preserves deferred unknowns and rejects corruption.
+    const auto blob = s2.export_save_blob();
+    CHECK(!blob.empty());
+    auto bad_blob = blob;
+    bad_blob.back() ^= 0xFFu;
+    CHECK(!s2.import_save_blob(bad_blob));
 
     // Export/import save state resets index cleanly (older save / save state).
     APSaveState saved = s2.export_save_state();
-    CHECK(saved.last_received_index == 1);
+    CHECK(saved.last_received_index == 3);
     CHECK(saved.progressive_tiers.at("ph_sword_progressive") == 1);
 
     APSaveState older = saved;
@@ -511,7 +521,7 @@ void test_faults_9_10_and_deathlink_preference() {
     APSessionConfig cfg3 = cfg2;
     s3.start(cfg3);
     CHECK(s3.load_sidecar("SEED_B", "Link"));
-    CHECK(s3.last_received_index() == 1);
+    CHECK(s3.last_received_index() == 3);
     CHECK(m3.current_progressive_tier("ph_sword_progressive") == 1);
 
     s2.stop();

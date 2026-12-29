@@ -1,6 +1,7 @@
 #include "ap_session.hpp"
 
 #include "ap_json.hpp"
+#include "ap_save_binding.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -86,6 +87,7 @@ void APSession::start(const APSessionConfig& config) {
     last_stage_sent_.clear();
     warned_unknown_items_.clear();
     pending_items_.clear();
+    deferred_unknown_items_.clear();
     slot_data_ = {};
     sidecar_ = {};
     sidecar_.slot_name = config_.client.slot_name;
@@ -188,6 +190,92 @@ void APSession::import_save_state(const APSaveState& state) {
     if (active_ && client_.is_connected()) {
         client_.send_sync();
     }
+}
+
+std::vector<uint8_t> APSession::export_save_blob() const {
+    ApSaveStateBlob blob{};
+    blob.seed_hash = compute_ap_seed_hash(sidecar_.seed_name, sidecar_.slot_name);
+    blob.received_index = static_cast<uint32_t>(std::max<int32_t>(0, sidecar_.last_received_index));
+    blob.checked_locations.assign(sidecar_.sent_locations.begin(), sidecar_.sent_locations.end());
+    std::sort(blob.checked_locations.begin(), blob.checked_locations.end());
+    for (const auto& item : pending_items_) {
+        PendingApItem p{};
+        p.item_id = item.item.item_id;
+        p.location_id = item.item.location_id;
+        p.sender_player = item.item.player_id;
+        p.flags = static_cast<int32_t>(item.item.flags);
+        p.receive_index = static_cast<uint32_t>(std::max<int32_t>(0, item.index));
+        blob.pending_items.push_back(p);
+    }
+    for (const auto& item : deferred_unknown_items_) {
+        PendingApItem p{};
+        p.item_id = item.item.item_id;
+        p.location_id = item.item.location_id;
+        p.sender_player = item.item.player_id;
+        p.flags = static_cast<int32_t>(item.item.flags);
+        p.receive_index = static_cast<uint32_t>(std::max<int32_t>(0, item.index));
+        blob.deferred_unknown_items.push_back(p);
+    }
+    return serialize_ap_save_state(blob);
+}
+
+bool APSession::import_save_blob(const std::vector<uint8_t>& bytes) {
+    if (bytes.empty()) {
+        reset_for_new_save();
+        return true;
+    }
+    ApSaveStateBlob blob{};
+    if (!deserialize_ap_save_state(bytes, blob)) {
+        return false;
+    }
+    sidecar_.last_received_index = static_cast<int32_t>(blob.received_index);
+    sidecar_.sent_locations.clear();
+    for (int64_t loc : blob.checked_locations) {
+        sidecar_.sent_locations.insert(loc);
+    }
+    pending_items_.clear();
+    for (const auto& p : blob.pending_items) {
+        APReceivedItem r{};
+        r.index = static_cast<int32_t>(p.receive_index);
+        r.item.item_id = p.item_id;
+        r.item.location_id = p.location_id;
+        r.item.player_id = p.sender_player;
+        r.item.flags = static_cast<uint32_t>(p.flags);
+        pending_items_.push_back(r);
+    }
+    // Re-evaluate deferred unknowns on load so a future version with mappings delivers them.
+    deferred_unknown_items_.clear();
+    for (const auto& p : blob.deferred_unknown_items) {
+        APReceivedItem r{};
+        r.index = static_cast<int32_t>(p.receive_index);
+        r.item.item_id = p.item_id;
+        r.item.location_id = p.location_id;
+        r.item.player_id = p.sender_player;
+        r.item.flags = static_cast<uint32_t>(p.flags);
+        if (world_map_.find_item_by_ap_id(p.item_id) != nullptr) {
+            pending_items_.push_back(r);
+        } else {
+            deferred_unknown_items_.push_back(r);
+        }
+    }
+    warned_unknown_items_.clear();
+    client_.reset_last_received_index(sidecar_.last_received_index);
+    if (active_ && client_.is_connected()) {
+        client_.send_sync();
+    }
+    return true;
+}
+
+void APSession::reset_for_new_save() {
+    sidecar_.last_received_index = 0;
+    sidecar_.sent_locations.clear();
+    sidecar_.progressive_tiers.clear();
+    sidecar_.goal_sent = false;
+    pending_items_.clear();
+    deferred_unknown_items_.clear();
+    warned_unknown_items_.clear();
+    world_map_.reset_progressive_tiers();
+    client_.reset_last_received_index(0);
 }
 
 bool APSession::has_pending_index(int32_t index) const {
@@ -299,61 +387,71 @@ void APSession::deliver_one_pending_item() {
     if (!adapter_) return;
     if (!adapter_->is_safe_to_grant_item()) return;
 
-    const APReceivedItem& peek = pending_items_.front();
-    if (peek.index < sidecar_.last_received_index) {
-        pending_items_.pop_front();
-        return;
-    }
-    // If there is a gap before the next queued item, ask the server to Sync.
-    if (peek.index > sidecar_.last_received_index) {
-        client_.send_sync();
-        return;
-    }
-
-    const MappedItem* mapped = world_map_.find_item_by_ap_id(peek.item.item_id);
-    if (!mapped) {
-        // Never discard an unknown item and advance the index. Leave it queued so updating
-        // the mapping table lets it be granted later without data loss.
-        if (warned_unknown_items_.insert(peek.item.item_id).second) {
-            push_toast("Archipelago: unmapped item #" + std::to_string(peek.item.item_id) +
-                       " held in queue");
+    while (!pending_items_.empty()) {
+        const APReceivedItem& peek = pending_items_.front();
+        if (peek.index < sidecar_.last_received_index) {
+            pending_items_.pop_front();
+            continue;
         }
+        // If there is a gap before the next queued item, ask the server to Sync.
+        if (peek.index > sidecar_.last_received_index) {
+            client_.send_sync();
+            return;
+        }
+
+        const MappedItem* mapped = world_map_.find_item_by_ap_id(peek.item.item_id);
+        if (!mapped) {
+            // Set unmapped item aside in deferred_unknown_items_, log once per unique id,
+            // and continue immediately so subsequent known items are never blocked.
+            APReceivedItem deferred = std::move(pending_items_.front());
+            pending_items_.pop_front();
+            deferred_unknown_items_.push_back(deferred);
+            sidecar_.last_received_index = deferred.index + 1;
+            client_.set_last_received_index(sidecar_.last_received_index);
+            if (warned_unknown_items_.insert(deferred.item.item_id).second) {
+                push_toast("Archipelago: unknown item id " +
+                           std::to_string(deferred.item.item_id) +
+                           " set aside for a later version");
+            }
+            save_sidecar();
+            continue;
+        }
+
+        int32_t candidate_tier = 1;
+        if (mapped->kind == "progressive") {
+            const int32_t cur = world_map_.current_progressive_tier(mapped->rando_id);
+            candidate_tier = std::min(cur + 1, std::max(1, mapped->max_tier));
+        }
+
+        if (!adapter_->grant_item(mapped->rando_id, candidate_tier)) {
+            // Game was not ready; keep item at front and DO NOT advance progressive tier or index.
+            return;
+        }
+
+        // Only advance progressive tier AFTER grant_item() succeeds.
+        if (mapped->kind == "progressive") {
+            world_map_.advance_progressive_tier(mapped->rando_id);
+            sidecar_.progressive_tiers = world_map_.progressive_tiers();
+        }
+
+        APReceivedItem delivered = std::move(pending_items_.front());
+        pending_items_.pop_front();
+
+        sidecar_.last_received_index = delivered.index + 1;
+        client_.set_last_received_index(sidecar_.last_received_index);
+        save_sidecar();
+
+        std::string display_name = mapped->name;
+        if (display_name.empty()) {
+            display_name = datapackage_cache_.item_name(config_.client.game_name, delivered.item.item_id);
+        }
+        if (display_name.empty()) {
+            display_name = "Item #" + std::to_string(delivered.item.item_id);
+        }
+        const std::string sender = delivered.sender_name.empty() ? "Multiworld" : delivered.sender_name;
+        push_toast("Received " + display_name + " from " + sender);
         return;
     }
-
-    int32_t candidate_tier = 1;
-    if (mapped->kind == "progressive") {
-        const int32_t cur = world_map_.current_progressive_tier(mapped->rando_id);
-        candidate_tier = std::min(cur + 1, std::max(1, mapped->max_tier));
-    }
-
-    if (!adapter_->grant_item(mapped->rando_id, candidate_tier)) {
-        // Game was not ready; keep item at front and DO NOT advance progressive tier or index.
-        return;
-    }
-
-    // Only advance progressive tier AFTER grant_item() succeeds.
-    if (mapped->kind == "progressive") {
-        world_map_.advance_progressive_tier(mapped->rando_id);
-        sidecar_.progressive_tiers = world_map_.progressive_tiers();
-    }
-
-    APReceivedItem delivered = std::move(pending_items_.front());
-    pending_items_.pop_front();
-
-    sidecar_.last_received_index = delivered.index + 1;
-    client_.set_last_received_index(sidecar_.last_received_index);
-    save_sidecar();
-
-    std::string display_name = mapped->name;
-    if (display_name.empty()) {
-        display_name = datapackage_cache_.item_name(config_.client.game_name, delivered.item.item_id);
-    }
-    if (display_name.empty()) {
-        display_name = "Item #" + std::to_string(delivered.item.item_id);
-    }
-    const std::string sender = delivered.sender_name.empty() ? "Multiworld" : delivered.sender_name;
-    push_toast("Received " + display_name + " from " + sender);
 }
 
 void APSession::push_toast(const std::string& msg) {
