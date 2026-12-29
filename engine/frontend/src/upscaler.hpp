@@ -1,8 +1,9 @@
-// Spatial upscaler (AMD FidelityFX FSR 1.0: EASU + RCAS) for GlPresenter.
+// Spatial upscalers (AMD FidelityFX FSR 1.0: EASU + RCAS; Snapdragon GSR 1: single pass) for GlPresenter.
 // Pure C++ policy, constants, parsing and GLSL assembly live here alongside the GlUpscaler runtime
 // helper (compiled when NTR_UPSCALER_NO_GL is not defined so unit tests need no GL headers).
 #pragma once
 
+#include <array>
 #include <string>
 #include <string_view>
 
@@ -13,6 +14,7 @@ namespace ntr {
 enum class Upscaler {
     Off = 0,
     Fsr = 1,
+    Gsr = 2,
     Count
 };
 
@@ -45,7 +47,7 @@ struct UpscalerInput {
 // Pure rule: true iff the upscaler should run for this draw.
 bool should_run_upscaler(const UpscalerInput& in);
 
-// Constants passed to EASU (Pass 1) and RCAS (Pass 2).
+// Constants passed to FSR (EASU + RCAS) and GSR.
 struct UpscalerConstants {
     // EASU uCon0: (cropW / dstW, cropH / dstH, 0.5 * cropW / dstW - 0.5, 0.5 * cropH / dstH - 0.5)
     float easu_con0[4] = {1.0f, 1.0f, 0.0f, 0.0f};
@@ -56,20 +58,37 @@ struct UpscalerConstants {
     int dst_h = 1;
     // RCAS sharpness constant: 0.0 when sharpness == 0, else exp2(-2 * (1 - sharpness / 100))
     float rcas_sharpness = 0.5f;
+    // GSR edgeSharpness: linear map from 0..100% onto 1.0..2.0 (100% = 2.0)
+    float gsr_sharpness = 1.5f;
 };
 
 UpscalerConstants compute_upscaler_constants(int src_tex_w, int src_tex_h, float u0, float v0, float u1, float v1,
                                              float dst_w, float dst_h, int sharpness_percent);
+
+// Integer texel offset / coordinate helper used by GSR CPU verification tests.
+struct UpscalerOffset {
+    int dx = 0;
+    int dy = 0;
+};
+
+// Returns the 12 texel offsets relative to `base = floor(vUV * cropSize - 0.5)` in GSR's
+// textureGather replacement order: left.xyzw, right.xyzw, upDown.xy, upDown.zw.
+std::array<UpscalerOffset, 12> gsr_gather_offsets();
+
+// Mirrors GLSL `clamp(uCropBounds.xy + local_p, uCropBounds.xy, uCropBounds.zw)`.
+UpscalerOffset clamp_to_crop_bounds(int local_x, int local_y, const int crop_bounds[4]);
 
 // Complete GLSL sources for desktop GL 3.3 core (`es = false`) or GLSL ES 3.00 (`es = true`).
 std::string upscaler_easu_vertex_glsl(bool es);
 std::string upscaler_easu_fragment_glsl(bool es);
 std::string upscaler_rcas_vertex_glsl(bool es);
 std::string upscaler_rcas_fragment_glsl(bool es);
+std::string upscaler_gsr_vertex_glsl(bool es);
+std::string upscaler_gsr_fragment_glsl(bool es);
 
 // OpenGL runtime helper owned by GlPresenter.
-// Manages lazy shader compilation (log once on failure, never black screen), a 2-slot intermediate
-// texture cache so two screens of different sizes never reallocate per frame, and full GL state
+// Manages lazy shader compilation (log once on failure per upscaler, never black screen), a 2-slot
+// intermediate texture cache for FSR (freed when switched Off or to GSR), and full GL state
 // save/restore.
 class GlUpscaler {
 public:
@@ -77,27 +96,28 @@ public:
     Upscaler mode() const { return mode_; }
     int sharpness() const { return sharpness_; }
 
-    // Frees intermediate textures and FBO (called when switched off). Keeps compiled shaders.
+    // Frees FSR's intermediate textures and FBO (called when switched off or to GSR). Keeps compiled shaders.
     void release_textures();
     // Frees all GL resources (shaders, FBO, intermediate textures).
     void shutdown();
 
-    // Runs EASU -> intermediate texture -> RCAS -> current framebuffer at `where`.
-    // Returns true if drawn; returns false if skipped by policy or if shader compile/link failed
-    // (caller then draws as today).
+    // Runs the selected upscaler (FSR two-pass or GSR single-pass) into the current framebuffer at `where`.
+    // Returns true if drawn; returns false if skipped by policy or if the selected shader failed to
+    // compile/link (caller then draws as today; the other upscaler remains usable).
     bool draw(const Rect& where, float u0, float v0, float u1, float v1, int tex_w, int tex_h, int layer, int swap,
               bool software_frame, bool rounded, bool offscreen, bool screen_filter_active, int view_w, int view_h,
               float shift, float fade);
 
 private:
-    bool ensure_programs();
+    bool ensure_fsr_programs();
+    bool ensure_gsr_programs();
     unsigned ensure_intermediate(int slot_hint, int w, int h);
 
     Upscaler mode_ = Upscaler::Off;
     int sharpness_ = kUpscalerSharpnessDefault;
 
-    bool tried_ = false;
-    bool failed_ = false;
+    bool fsr_tried_ = false;
+    bool fsr_failed_ = false;
     unsigned easu_prog_ = 0;
     int easu_u_tex_ = -1;
     int easu_u_layer_ = -1;
@@ -112,6 +132,18 @@ private:
     int rcas_u_dst_size_ = -1;
     int rcas_u_sharpness_ = -1;
     int rcas_u_fade_ = -1;
+
+    bool gsr_tried_ = false;
+    bool gsr_failed_ = false;
+    unsigned gsr_prog_ = 0;
+    int gsr_u_view_ = -1;
+    int gsr_u_shift_ = -1;
+    int gsr_u_tex_ = -1;
+    int gsr_u_layer_ = -1;
+    int gsr_u_swap_ = -1;
+    int gsr_u_crop_ = -1;
+    int gsr_u_sharpness_ = -1;
+    int gsr_u_fade_ = -1;
 
     unsigned fbo_ = 0;
     struct Slot {
