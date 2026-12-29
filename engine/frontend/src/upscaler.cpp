@@ -17,6 +17,7 @@ const char* upscaler_name(Upscaler u) {
     switch (u) {
         case Upscaler::Off: return tr_c("Off", "Apagado");
         case Upscaler::Fsr: return "FSR";
+        case Upscaler::Gsr: return "GSR";
         default: return "?";
     }
 }
@@ -25,22 +26,26 @@ const char* upscaler_key(Upscaler u) {
     switch (u) {
         case Upscaler::Off: return "off";
         case Upscaler::Fsr: return "fsr";
+        case Upscaler::Gsr: return "gsr";
         default: return "off";
     }
 }
 
 const char* upscaler_help(Upscaler u, bool blocked_by_filter) {
     if (blocked_by_filter) {
-        return tr_c("Paused while a Screen filter is active. Set Screen filter to None to use FSR.",
-                    "En pausa mientras haya un filtro de pantalla activo. Pon el filtro en Ninguno para usar FSR.");
+        return tr_c("Paused while a Screen filter is active. Set Screen filter to None to use the upscaler.",
+                    "En pausa mientras haya un filtro de pantalla activo. Pon el filtro en Ninguno para usar el escalador.");
     }
     switch (u) {
         case Upscaler::Off:
-            return tr_c("Enlarge the finished picture with AMD FSR 1 for sharper edges at lower internal resolution.",
-                        "Amplía la imagen final con AMD FSR 1 para bordes más nítidos a menor resolución interna.");
+            return tr_c("Enlarge the finished picture with an upscaler (FSR or GSR) for sharper edges at lower internal resolution.",
+                        "Amplía la imagen final con un escalador (FSR o GSR) para bordes más nítidos a menor resolución interna.");
         case Upscaler::Fsr:
             return tr_c("AMD FSR 1 (EASU + RCAS): sharper enlarging of the finished GPU picture.",
                         "AMD FSR 1 (EASU + RCAS): ampliación más nítida de la imagen final por GPU.");
+        case Upscaler::Gsr:
+            return tr_c("Snapdragon GSR 1: lighter than FSR, a good choice on phones.",
+                        "Snapdragon GSR 1: más ligero que FSR, una buena opción en teléfonos.");
         default: return "";
     }
 }
@@ -54,6 +59,7 @@ Upscaler parse_upscaler(std::string_view s) {
         if (std::isalnum(c)) k += char(std::tolower(c));
     }
     if (k == "fsr" || k == "fsr1" || k == "1") return Upscaler::Fsr;
+    if (k == "gsr" || k == "gsr1" || k == "sgsr" || k == "sgsr1" || k == "2") return Upscaler::Gsr;
     return Upscaler::Off;
 }
 
@@ -116,7 +122,37 @@ UpscalerConstants compute_upscaler_constants(int src_tex_w, int src_tex_h, float
         const float stops = 2.0f * (1.0f - float(s) / 100.0f);
         c.rcas_sharpness = std::exp2(-stops);
     }
+    c.gsr_sharpness = 1.0f + float(s) / 100.0f;
     return c;
+}
+
+std::array<UpscalerOffset, 12> gsr_gather_offsets() {
+    // textureGather returns x = (0,1), y = (1,1), z = (1,0), w = (0,0),
+    // as offsets from the lower left texel of the 2 x 2 block.
+    constexpr auto gather_at = [](int lx, int ly) {
+        return std::array<UpscalerOffset, 4>{{
+            {lx + 0, ly + 1},  // x
+            {lx + 1, ly + 1},  // y
+            {lx + 1, ly + 0},  // z
+            {lx + 0, ly + 0},  // w
+        }};
+    };
+    const auto left = gather_at(-1, 0);
+    const auto right = gather_at(1, 0);
+    const auto up = gather_at(0, -1);    // .wz
+    const auto down = gather_at(0, 1);   // .yx
+    return {{
+        left[0], left[1], left[2], left[3],
+        right[0], right[1], right[2], right[3],
+        up[3], up[2],
+        down[1], down[0],
+    }};
+}
+
+UpscalerOffset clamp_to_crop_bounds(int local_x, int local_y, const int crop_bounds[4]) {
+    const int tx = std::clamp(crop_bounds[0] + local_x, crop_bounds[0], crop_bounds[2]);
+    const int ty = std::clamp(crop_bounds[1] + local_y, crop_bounds[1], crop_bounds[3]);
+    return {tx, ty};
 }
 
 std::string upscaler_easu_vertex_glsl(bool es) {
@@ -135,6 +171,14 @@ std::string upscaler_rcas_fragment_glsl(bool es) {
     return std::string(es ? detail::kUpscalerGlHeaderEs : detail::kUpscalerGlHeaderDesktop) + detail::kUpscalerRcasFrag;
 }
 
+std::string upscaler_gsr_vertex_glsl(bool es) {
+    return std::string(es ? detail::kUpscalerGlHeaderEs : detail::kUpscalerGlHeaderDesktop) + detail::kUpscalerRcasVert;
+}
+
+std::string upscaler_gsr_fragment_glsl(bool es) {
+    return std::string(es ? detail::kUpscalerGlHeaderEs : detail::kUpscalerGlHeaderDesktop) + detail::kUpscalerGsrFrag;
+}
+
 #ifdef NTR_UPSCALER_NO_GL
 
 void GlUpscaler::set(Upscaler mode, int sharpness_percent) {
@@ -143,7 +187,8 @@ void GlUpscaler::set(Upscaler mode, int sharpness_percent) {
 }
 void GlUpscaler::release_textures() {}
 void GlUpscaler::shutdown() {}
-bool GlUpscaler::ensure_programs() { return false; }
+bool GlUpscaler::ensure_fsr_programs() { return false; }
+bool GlUpscaler::ensure_gsr_programs() { return false; }
 unsigned GlUpscaler::ensure_intermediate(int, int, int) { return 0; }
 bool GlUpscaler::draw(const Rect&, float, float, float, float, int, int, int, int, bool, bool, bool, bool, int, int,
                       float, float) {
@@ -208,7 +253,7 @@ unsigned link_upscaler_program(const std::string& vs_src, const std::string& fs_
 void GlUpscaler::set(Upscaler mode, int sharpness_percent) {
     mode_ = mode;
     sharpness_ = clamp_upscaler_sharpness(sharpness_percent);
-    if (mode_ == Upscaler::Off) release_textures();
+    if (mode_ != Upscaler::Fsr) release_textures();
 }
 
 void GlUpscaler::release_textures() {
@@ -226,15 +271,19 @@ void GlUpscaler::shutdown() {
     release_textures();
     if (easu_prog_) glDeleteProgram(easu_prog_);
     if (rcas_prog_) glDeleteProgram(rcas_prog_);
+    if (gsr_prog_) glDeleteProgram(gsr_prog_);
     easu_prog_ = 0;
     rcas_prog_ = 0;
-    tried_ = false;
-    failed_ = false;
+    gsr_prog_ = 0;
+    fsr_tried_ = false;
+    fsr_failed_ = false;
+    gsr_tried_ = false;
+    gsr_failed_ = false;
 }
 
-bool GlUpscaler::ensure_programs() {
-    if (tried_) return !failed_;
-    tried_ = true;
+bool GlUpscaler::ensure_fsr_programs() {
+    if (fsr_tried_) return !fsr_failed_;
+    fsr_tried_ = true;
 
     easu_prog_ = link_upscaler_program(upscaler_easu_vertex_glsl(kUpscalerEs),
                                        upscaler_easu_fragment_glsl(kUpscalerEs), "fsr_easu");
@@ -244,7 +293,7 @@ bool GlUpscaler::ensure_programs() {
     if (!easu_prog_ || !rcas_prog_) {
         if (easu_prog_) glDeleteProgram(easu_prog_), easu_prog_ = 0;
         if (rcas_prog_) glDeleteProgram(rcas_prog_), rcas_prog_ = 0;
-        failed_ = true;
+        fsr_failed_ = true;
         return false;
     }
 
@@ -260,6 +309,28 @@ bool GlUpscaler::ensure_programs() {
     rcas_u_dst_size_ = glGetUniformLocation(rcas_prog_, "uDstSize");
     rcas_u_sharpness_ = glGetUniformLocation(rcas_prog_, "uSharpness");
     rcas_u_fade_ = glGetUniformLocation(rcas_prog_, "uFade");
+    return true;
+}
+
+bool GlUpscaler::ensure_gsr_programs() {
+    if (gsr_tried_) return !gsr_failed_;
+    gsr_tried_ = true;
+
+    gsr_prog_ = link_upscaler_program(upscaler_gsr_vertex_glsl(kUpscalerEs),
+                                      upscaler_gsr_fragment_glsl(kUpscalerEs), "gsr1");
+    if (!gsr_prog_) {
+        gsr_failed_ = true;
+        return false;
+    }
+
+    gsr_u_view_ = glGetUniformLocation(gsr_prog_, "uView");
+    gsr_u_shift_ = glGetUniformLocation(gsr_prog_, "uShift");
+    gsr_u_tex_ = glGetUniformLocation(gsr_prog_, "uTex");
+    gsr_u_layer_ = glGetUniformLocation(gsr_prog_, "uLayer");
+    gsr_u_swap_ = glGetUniformLocation(gsr_prog_, "uSwap");
+    gsr_u_crop_ = glGetUniformLocation(gsr_prog_, "uCropBounds");
+    gsr_u_sharpness_ = glGetUniformLocation(gsr_prog_, "uSharpness");
+    gsr_u_fade_ = glGetUniformLocation(gsr_prog_, "uFade");
     return true;
 }
 
@@ -305,12 +376,51 @@ bool GlUpscaler::draw(const Rect& where, float u0, float v0, float u1, float v1,
     in.screen_filter_active = screen_filter_active;
     if (!should_run_upscaler(in)) return false;
 
-    if (!ensure_programs()) return false;
-
     const UpscalerConstants con =
         compute_upscaler_constants(tex_w, tex_h, u0, v0, u1, v1, where.w, where.h, sharpness_);
 
-    // Save GL state touched by the two-pass pipeline.
+    // Single-pass Snapdragon GSR 1: directly into the current framebuffer at `where`.
+    if (mode_ == Upscaler::Gsr) {
+        if (!ensure_gsr_programs()) return false;
+
+        GLint prev_prog = 0;
+        GLint prev_active_tex = GL_TEXTURE0;
+        GLint prev_tex_arr = 0;
+        glGetIntegerv(GL_CURRENT_PROGRAM, &prev_prog);
+        glGetIntegerv(GL_ACTIVE_TEXTURE, &prev_active_tex);
+        glGetIntegerv(GL_TEXTURE_BINDING_2D_ARRAY, &prev_tex_arr);
+        const GLboolean prev_blend = glIsEnabled(GL_BLEND);
+
+        glDisable(GL_BLEND);
+        glUseProgram(gsr_prog_);
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D_ARRAY, unsigned(prev_tex_arr));
+        glUniform2f(gsr_u_view_, float(view_w), float(view_h));
+        glUniform1f(gsr_u_shift_, shift);
+        glUniform1i(gsr_u_tex_, 0);
+        glUniform1i(gsr_u_layer_, layer);
+        glUniform1i(gsr_u_swap_, swap);
+        glUniform4iv(gsr_u_crop_, 1, con.crop_bounds);
+        glUniform1f(gsr_u_sharpness_, con.gsr_sharpness);
+        glUniform1f(gsr_u_fade_, fade);
+
+        const float x0 = where.x, y0 = where.y, x1 = where.x + where.w, y1 = where.y + where.h;
+        const float v[24] = {x0, y0, 0.0f, 0.0f, x1, y0, 1.0f, 0.0f, x1, y1, 1.0f, 1.0f,
+                             x0, y0, 0.0f, 0.0f, x1, y1, 1.0f, 1.0f, x0, y1, 0.0f, 1.0f};
+        glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof v, v);
+        glDrawArrays(GL_TRIANGLES, 0, 6);
+
+        glBindTexture(GL_TEXTURE_2D_ARRAY, unsigned(prev_tex_arr));
+        glActiveTexture(unsigned(prev_active_tex));
+        glUseProgram(unsigned(prev_prog));
+        if (prev_blend) glEnable(GL_BLEND);
+        else glDisable(GL_BLEND);
+        return true;
+    }
+
+    if (!ensure_fsr_programs()) return false;
+
+    // Save GL state touched by the two-pass FSR pipeline.
     GLint prev_fbo = 0;
     GLint prev_vp[4] = {0, 0, 0, 0};
     GLint prev_prog = 0;

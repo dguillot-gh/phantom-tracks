@@ -23,8 +23,8 @@ final class ScopedPrefs {
             "LCD Grid", "Handheld Color", "LCD + Handheld", "CRT Plus", "Edge Smoothing", "DS Colour"};
     static final String[] SCREEN_FILTER_ARGS = {"none", "sharp", "smooth", "crt", "scanlines", "lcd", "handheld",
             "lcdhandheld", "crtplus", "edgesmoothing", "dscolour"};
-    static final String[] UPSCALER_NAMES = {"Off", "FSR"};
-    static final String[] UPSCALER_ARGS = {"off", "fsr"};
+    static final String[] UPSCALER_NAMES = {"Off", "FSR", "GSR"};
+    static final String[] UPSCALER_ARGS = {"off", "fsr", "gsr"};
     static final String[] PERCENT_NAMES = {"0%", "10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%",
             "100%"};
 

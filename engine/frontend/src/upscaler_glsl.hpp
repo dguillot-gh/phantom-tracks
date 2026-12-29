@@ -1,4 +1,5 @@
-// AMD FidelityFX Super Resolution 1.0 (FSR 1.0) EASU and RCAS fragment/vertex shader bodies.
+// AMD FidelityFX Super Resolution 1.0 (FSR 1.0) EASU/RCAS and Snapdragon Game Super Resolution 1
+// (GSR 1) fragment/vertex shader bodies.
 // Adapted for OpenGL 3.3 Core, OpenGL 4.1 (macOS), and OpenGL ES 3.00+ using texelFetch (no textureGather,
 // no compute shaders, no integer bit-shifts for Adreno 5xx safety), with sub-rectangle clamping on
 // GL_TEXTURE_2D_ARRAY sources, uSwap (BGRA->RGBA on ES), uFade, and uShift support.
@@ -186,7 +187,7 @@ void main() {
 }
 )";
 
-// Pass 2 (RCAS) vertex shader: matches GlPresenter's kVertex (uView + uShift).
+// Pass 2 (RCAS) and single-pass GSR vertex shader: matches GlPresenter's kVertex (uView + uShift).
 inline constexpr const char* kUpscalerRcasVert = R"(
 layout(location = 0) in vec2 aPos;
 layout(location = 1) in vec2 aUV;
@@ -262,6 +263,167 @@ void main() {
     float rcpL = 1.0 / (4.0 * lobe + 1.0);
     vec3 pix = clamp((lobe * (b + d + f + h) + e) * rcpL, 0.0, 1.0);
     oColor = vec4(pix, uFade);
+}
+)";
+
+//============================================================================================================
+// Snapdragon Game Super Resolution 1 (GSR 1) single-pass fragment shader.
+// Adapted from github.com/SnapdragonStudios/snapdragon-gsr
+//   sgsr/v1/include/glsl/sgsr1_shader_mobile.frag (commit d926f074, OperationMode 1: RGBA, green edge check)
+//
+// Copyright (c) 2023-2025, Qualcomm Innovation Center, Inc. All rights reserved.
+// SPDX-License-Identifier: BSD-3-Clause
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are met:
+//
+// 1. Redistributions of source code must retain the above copyright notice,
+//    this list of conditions and the following disclaimer.
+//
+// 2. Redistributions in binary form must reproduce the above copyright notice,
+//    this list of conditions and the following disclaimer in the documentation
+//    and/or other materials provided with the distribution.
+//
+// 3. Neither the name of the copyright holder nor the names of its contributors
+//    may be used to endorse or promote products derived from this software
+//    without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+// AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+// ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+// LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+// CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+// SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+// INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+// CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+// ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+// POSSIBILITY OF SUCH DAMAGE.
+//============================================================================================================
+// Single-pass GSR 1 fragment shader (OperationMode 1, no edge direction).
+// Draws directly to the current framebuffer using texelFetch clamped inside uCropBounds:
+//   - Flat pixels (edgeVote <= 8/255): 4 texelFetch calls (bilinear base sample).
+//   - Edge pixels (edgeVote >  8/255): 12 texelFetch calls total (4 center RGB reused as green + 8 outer green).
+inline constexpr const char* kUpscalerGsrFrag = R"(
+in highp vec2 vUV;
+out mediump vec4 oColor;
+uniform sampler2DArray uTex;
+uniform int uLayer;
+uniform int uSwap;
+uniform ivec4 uCropBounds;   // inclusive texel bounds: (cropX0, cropY0, cropX1, cropY1)
+uniform mediump float uSharpness; // edgeSharpness: 1.0 (0%) .. 2.0 (100%)
+uniform mediump float uFade;
+
+const mediump float kEdgeThreshold = 8.0 / 255.0;
+
+mediump vec3 gsr_fetch(ivec2 local_p) {
+    ivec2 tp = clamp(uCropBounds.xy + local_p, uCropBounds.xy, uCropBounds.zw);
+    mediump vec3 c = texelFetch(uTex, ivec3(tp, uLayer), 0).rgb;
+    return uSwap == 1 ? c.bgr : c;
+}
+
+// Green channel is unchanged by BGRA->RGBA swap (uSwap).
+mediump float gsr_fetch_g(ivec2 local_p) {
+    ivec2 tp = clamp(uCropBounds.xy + local_p, uCropBounds.xy, uCropBounds.zw);
+    return texelFetch(uTex, ivec3(tp, uLayer), 0).g;
+}
+
+mediump float fastLanczos2(mediump float x) {
+    mediump float wA = x - 4.0;
+    mediump float wB = x * wA - wA;
+    wA *= wA;
+    return wB * wA;
+}
+
+mediump vec2 weightY(mediump float dx, mediump float dy, mediump float c, mediump float std) {
+    mediump float x = ((dx * dx) + (dy * dy)) * 0.55 + clamp(abs(c) * std, 0.0, 1.0);
+    mediump float w = fastLanczos2(x);
+    return vec2(w, w * c);
+}
+
+void main() {
+    // Texel positions must stay highp (at 4x internal resolution the source is 1024+ wide).
+    highp vec2 cropSize = vec2(uCropBounds.zw - uCropBounds.xy + ivec2(1));
+    highp vec2 pos = vUV * cropSize - vec2(0.5);
+    highp vec2 baseF = floor(pos);
+    ivec2 base = ivec2(baseF);
+    mediump vec2 pl = vec2(pos - baseF);
+
+    // Bilinear first sample computed from 4 texelFetch calls clamped inside uCropBounds
+    // (reused below as the 4 center taps of the 12-tap GSR cross: left.z, right.w, left.y, right.x).
+    mediump vec3 c00 = gsr_fetch(base + ivec2(0, 0));
+    mediump vec3 c10 = gsr_fetch(base + ivec2(1, 0));
+    mediump vec3 c01 = gsr_fetch(base + ivec2(0, 1));
+    mediump vec3 c11 = gsr_fetch(base + ivec2(1, 1));
+    mediump vec3 color = mix(mix(c00, c10, pl.x), mix(c01, c11, pl.x), pl.y);
+
+    // textureGather returns x = (0,1), y = (1,1), z = (1,0), w = (0,0),
+    // as offsets from the lower left texel of the 2 x 2 block.
+    // For the left 2x2 block (lower left = base + (-1, 0)):
+    //   left.x = (-1, 1), left.y = (0, 1) [c01.g], left.z = (0, 0) [c00.g], left.w = (-1, 0).
+    mediump float left_y = c01.g;
+    mediump float left_z = c00.g;
+    mediump float edgeVote = abs(left_z - left_y) + abs(color.g - left_y) + abs(color.g - left_z);
+
+    if (edgeVote > kEdgeThreshold) {
+        mediump vec4 left = vec4(
+            gsr_fetch_g(base + ivec2(-1, 1)),
+            left_y,
+            left_z,
+            gsr_fetch_g(base + ivec2(-1, 0))
+        );
+        // Right 2x2 block (lower left = base + (1, 0)):
+        //   right.x = (1, 1) [c11.g], right.y = (2, 1), right.z = (2, 0), right.w = (1, 0) [c10.g].
+        mediump vec4 right = vec4(
+            c11.g,
+            gsr_fetch_g(base + ivec2(2, 1)),
+            gsr_fetch_g(base + ivec2(2, 0)),
+            c10.g
+        );
+        // Up 2x2 block (lower left = base + (0, -1)), swizzle .wz -> (0, -1), (1, -1).
+        // Down 2x2 block (lower left = base + (0, 1)), swizzle .yx -> (1, 2), (0, 2).
+        mediump vec4 upDown = vec4(
+            gsr_fetch_g(base + ivec2(0, -1)),
+            gsr_fetch_g(base + ivec2(1, -1)),
+            gsr_fetch_g(base + ivec2(1,  2)),
+            gsr_fetch_g(base + ivec2(0,  2))
+        );
+
+        mediump float mean = (left.y + left.z + right.x + right.w) * 0.25;
+        left -= vec4(mean);
+        right -= vec4(mean);
+        upDown -= vec4(mean);
+        mediump float colorW = color.g - mean;
+
+        mediump float sum = ((((abs(left.x) + abs(left.y)) + abs(left.z)) + abs(left.w)) +
+                             (((abs(right.x) + abs(right.y)) + abs(right.z)) + abs(right.w))) +
+                            (((abs(upDown.x) + abs(upDown.y)) + abs(upDown.z)) + abs(upDown.w));
+        mediump float std = 2.181818 / max(sum, 1e-5);
+
+        mediump vec2 aWY = weightY(pl.x, pl.y + 1.0, upDown.x, std);
+        aWY += weightY(pl.x - 1.0, pl.y + 1.0, upDown.y, std);
+        aWY += weightY(pl.x - 1.0, pl.y - 2.0, upDown.z, std);
+        aWY += weightY(pl.x, pl.y - 2.0, upDown.w, std);
+        aWY += weightY(pl.x + 1.0, pl.y - 1.0, left.x, std);
+        aWY += weightY(pl.x, pl.y - 1.0, left.y, std);
+        aWY += weightY(pl.x, pl.y, left.z, std);
+        aWY += weightY(pl.x + 1.0, pl.y, left.w, std);
+        aWY += weightY(pl.x - 1.0, pl.y - 1.0, right.x, std);
+        aWY += weightY(pl.x - 2.0, pl.y - 1.0, right.y, std);
+        aWY += weightY(pl.x - 2.0, pl.y, right.z, std);
+        aWY += weightY(pl.x - 1.0, pl.y, right.w, std);
+
+        mediump float finalY = aWY.y / aWY.x;
+
+        mediump float maxY = max(max(left.y, left.z), max(right.x, right.w));
+        mediump float minY = min(min(left.y, left.z), min(right.x, right.w));
+        finalY = clamp(uSharpness * finalY, minY, maxY);
+
+        mediump float deltaY = clamp(finalY - colorW, -23.0 / 255.0, 23.0 / 255.0);
+        color = clamp(color + vec3(deltaY), 0.0, 1.0);
+    }
+
+    oColor = vec4(color, uFade);
 }
 )";
 
