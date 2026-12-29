@@ -16,6 +16,7 @@ extern std::atomic<bool> blow_sample; // the Blow button: the microphone hears t
 extern std::atomic<bool> lid;       // the Lid button: the DS is closed
 extern std::atomic<int> show;       // a screen layout asked for (0 touch screen, 1 top screen, 2 both); -1: none
 extern std::atomic<int> smooth;     // the picture filter asked for (0 sharp pixels, 1 smooth); -1: none
+extern std::atomic<int> stretch;    // picture size asked for (0 Fit, 1 Stretch); -1: none
 extern std::atomic<int> screen_filter;    // post-processing ScreenFilter (0 None..10 DsColour); -1: none
 extern std::atomic<int> filter_strength;  // filter strength 0..100%; -1: none
 extern std::atomic<int> mix_volumes;      // music, effects << 8, low health beep << 16, each 0..100%; -1: none

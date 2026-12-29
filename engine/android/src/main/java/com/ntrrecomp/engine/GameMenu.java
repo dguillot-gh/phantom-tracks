@@ -1214,6 +1214,11 @@ final class GameMenu {
                         });
             }
         }
+        choiceRow(list, "display.stretch", null, new String[] {"Fit", "Stretch"}, prefs.getBoolean("stretch", false)
+                ? 1 : 0, null, i -> {
+                    prefs.edit().putBoolean("stretch", i == 1).apply();
+                    NativeInput.nativeSetStretch(i == 1);
+                });
         choiceRow(list, "display.picture", null, new String[] {"Sharp", "Smooth"}, prefs.getBoolean("smooth", false)
                 ? 1 : 0, null, i -> {
                     prefs.edit().putBoolean("smooth", i == 1).apply();

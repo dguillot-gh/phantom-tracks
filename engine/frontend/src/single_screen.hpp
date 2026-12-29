@@ -290,7 +290,8 @@ struct SingleViews {
 // the top-right corner is free and the minimap goes up. `map_left`: Spirit Tracks' train, whose gear lever and whistle
 // own the right edge: the minimap sits on the left, under the hearts.
 inline SingleViews compute_single_views(float win_w, float win_h, SingleScene scene, int wide_extra, int wide_layer,
-                                        bool map_allowed = true, bool at_sea = false, bool map_left = false) {
+                                        bool map_allowed = true, bool at_sea = false, bool map_left = false,
+                                        bool stretch = false) {
     SingleViews s;
     s.scene = scene;
     const float top_w = 256.0f + (wide_layer != 1 ? 2.0f * float(wide_extra) : 0.0f);
@@ -303,7 +304,7 @@ inline SingleViews compute_single_views(float win_w, float win_h, SingleScene sc
             s.picture = s.views.bottom;
             break;
         case SingleScene::Field: {
-            s.views = compute_views(win_w, win_h, Layout::Bottom, false, wide_extra, wide_layer);
+            s.views = compute_views(win_w, win_h, Layout::Bottom, stretch, wide_extra, wide_layer);
             s.picture = s.views.bottom;
             if (s.picture.h > 0) {  // (its place even when it is not shown: the key hints go beside it)
                 const Rect& p = s.picture;
@@ -377,7 +378,7 @@ inline SingleViews compute_single_views(float win_w, float win_h, SingleScene sc
         case SingleScene::Peek: {
             // (his big map, single.c minimap(big): 80% of the height, in the middle, over the darkened scene, which
             // goes on under it)
-            s.views = compute_views(win_w, win_h, Layout::Bottom, false, wide_extra, wide_layer);
+            s.views = compute_views(win_w, win_h, Layout::Bottom, stretch, wide_extra, wide_layer);
             s.picture = s.views.bottom;
             const float h = std::max(0.0f, std::min(win_h * 0.80f, win_w * 0.94f / kSingleMapAspect));
             const float w = h * kSingleMapAspect;

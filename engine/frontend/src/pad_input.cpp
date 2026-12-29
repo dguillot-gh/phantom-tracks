@@ -9,6 +9,7 @@ std::atomic<bool> blow_sample{false};
 std::atomic<bool> lid{false};
 std::atomic<int> show{-1};
 std::atomic<int> smooth{-1};
+std::atomic<int> stretch{-1};
 std::atomic<int> screen_filter{-1};
 std::atomic<int> filter_strength{-1};
 std::atomic<int> master_volume{-1};
