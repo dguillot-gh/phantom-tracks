@@ -313,6 +313,7 @@ add_test(NAME sailing COMMAND test_sailing)
 # The adventure menu (frontend/src/ph_adventure.hpp, ph_adventure_art.hpp): its memory reads, the item put in hand, the
 # tabs, cursor and taps, and the game's font and backgrounds (rom_art.hpp). PH_TEST_ROM: also the ROM's pieces.
 add_executable(test_adventure test_adventure.cpp ${NTR_GAME_DIR}/frontend/src/ph_adventure.cpp
+                              ${NTR_GAME_DIR}/frontend/src/ph_sea_chart.cpp
                               ${NTR_ENGINE_DIR}/frontend/src/fast_travel.cpp
                               ${NTR_GAME_DIR}/frontend/src/ph_adventure_art.cpp
                               ${NTR_ENGINE_DIR}/frontend/src/rom_art.cpp)
