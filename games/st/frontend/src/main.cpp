@@ -1167,6 +1167,7 @@ public:
     void set_resume(bool continue_at_start, bool resume) { continue_ = continue_at_start, resume_ = resume; }
     void set_start_slot(int slot) { start_slot_ = slot; }  // (Migrate: that slot as soon as the game runs)
     void set_gl(ntr::GlPresenter* gl) { gl_ = gl; }
+    void stop_perf_hint() { perf_hint_.close(); }
     ~Host() override {
         if (autosave_writer_.joinable()) autosave_writer_.join();  // (its files whole before the program ends)
     }
@@ -2524,6 +2525,7 @@ public:
             }
             while (s_.paused.load() && !s_.quit.load()) SDL_Delay(50);
             retake_window();
+            frame_work_.skip_next(2);
         }
         if ((showcase_want || bar_open || button_open) && have_last_)
             showcase_run(bar_open ? st::showcase::Tab::Collection : showcase_open_tab, train);
@@ -2667,7 +2669,7 @@ public:
         wheel_stick_rest_ = true;
         showcase_hold_back_.set(last & ~kWalk);  // (what is held now is not the game's until let go; the keys that walk are)
         showcase_touch_eaten_ = true;         // (nor a touch still down)
-        next_ = {}, perf_end_ = {};  // (the time open is not a slow frame)
+        next_ = {}, perf_end_ = {}, frame_work_.skip_next(2);  // (the time open is not a slow frame)
         std::fprintf(stderr, "quick wheel: closed (frame %llu)\n", (unsigned long long)frames_);
         if (out.action == ntr::QuickWheelAction::Equip && out.item_id == adv::kFluteSlot) take_flute(false);
         else if (out.action == ntr::QuickWheelAction::Equip) wheel_equip(inv, out.item_id);
@@ -2785,7 +2787,7 @@ public:
         showcase_.close();
         s_.adventure_open = false;
         ntr::pad::overlay_open = false;
-        next_ = {}, perf_end_ = {};
+        next_ = {}, perf_end_ = {}, frame_work_.skip_next(2);
         showcase_touch_eaten_ = true;  // (a touch still down is not the game's until let go)
         // As in Phantom Hourglass, the game's own screen asked for, by a touch sequence on its Menu bar (the
         // Menu button first unless the bar is up already: the panel was opened from it): Save, Map, Rail Map, or the
@@ -4198,16 +4200,22 @@ private:
         using clock = std::chrono::steady_clock;
         const auto now = clock::now();
         // This frame's work (emulating and drawing) ran from the end of the last wait until now: tell Android, so it
-        // keeps the cores fast enough for the deadline (perf_hint.hpp). Not during fast-forward or a pause.
+        // keeps the cores fast enough for the deadline (perf_hint.hpp). Not during fast-forward, a pause, or a hold.
         perf_hint_.start(int64_t(kFrameSeconds * 1e9));
         fast_cores_.frame();  // (and off the phone's small cores: fast_cores.hpp)
-        if (work_start_.time_since_epoch().count() != 0 && !s_.paused.load() && !s_.fast_forward.load())
-            perf_hint_.report(std::chrono::duration_cast<std::chrono::nanoseconds>(now - work_start_).count());
         if (runs_free()) {
+            frame_work_.skip_next(1);
             next_ = now;
             work_start_ = clock::now();
             perf_end_ = {};
             return;
+        }
+        if (s_.paused.load()) {
+            frame_work_.skip_next(1);
+        } else if (work_start_.time_since_epoch().count() != 0) {
+            const bool vsync = gl_ && gl_->vsync();
+            const int64_t swap_ns = gl_ ? ntr::FrameWork::ms_to_ns(gl_->last_swap_ms()) : 0;
+            frame_work_.begin_frame(std::chrono::duration_cast<std::chrono::nanoseconds>(now - work_start_).count(), vsync, swap_ns);
         }
         const int speed = s_.debug_speed.load() == 2 ? 4 : s_.debug_speed.load() == 1 ? 2 : 1;  // (developer: 2x, 4x)
         const auto period = std::chrono::duration_cast<clock::duration>(std::chrono::duration<double>(kFrameSeconds / speed));
@@ -4216,6 +4224,9 @@ private:
         next_ += period;
         const bool late = next_ <= now;
         if (display_hz_ > 0 && speed == 1 && gl_ && have_last_ && !s_.paused.load()) present_between(frame_start, now);
+        if (!s_.paused.load()) {
+            if (const int64_t work_ns = frame_work_.finish(); work_ns > 0) perf_hint_.report(work_ns);
+        }
         const auto wake = clock::now();
         if (next_ > wake) SDL_DelayPrecise(uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(next_ - wake).count()));
         work_start_ = clock::now();
@@ -4231,7 +4242,7 @@ private:
         // Developer pause (F10) and frame advance (F7): the game thread waits here, between frames.
         if (s_.debug_hold.load()) {
             while (s_.debug_hold.load() && !s_.debug_step.exchange(false) && !s_.quit.load()) SDL_Delay(5);
-            next_ = {}, perf_end_ = {};  // (the time paused is not a slow frame)
+            next_ = {}, perf_end_ = {}, frame_work_.skip_next(1);  // (the time paused is not a slow frame)
         }
         // Pause in this menu: the game waits here while the menu is open, its last picture drawn again with the menu
         // over it (still inside on_frame, so the frame's pictures are the runtime's still).
@@ -4245,7 +4256,7 @@ private:
                 if (gl_) draw(last_, false);
                 SDL_Delay(gl_ ? 1 : 16);
             }
-            next_ = {}, perf_end_ = {};
+            next_ = {}, perf_end_ = {}, frame_work_.skip_next(1);
         }
     }
 
@@ -4298,7 +4309,10 @@ private:
             }
             if (next_sub_ > t) SDL_DelayPrecise(uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(next_sub_ - t).count()));
             const double x = std::chrono::duration<double>(next_sub_ - frame_start).count() / kFrameSeconds;
+            const auto draw_t0 = clock::now();
             present(last_, std::clamp(x, 0.0, 1.0), false);
+            const auto draw_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(clock::now() - draw_t0).count();
+            frame_work_.add_between(draw_ns, gl_->vsync(), ntr::FrameWork::ms_to_ns(gl_->last_swap_ms()));
             next_sub_ += sub;
         }
     }
@@ -4321,6 +4335,7 @@ private:
     std::chrono::steady_clock::time_point perf_end_{};  // when the last frame's wait ended
 
     ntr::PerfHint perf_hint_;
+    ntr::FrameWork frame_work_;
     ntr::FastCores fast_cores_;
     std::chrono::steady_clock::time_point work_start_{};  // when this frame's work began (the end of the last wait)
 
@@ -4858,6 +4873,7 @@ int SDLCALL game_thread(void* p) {
         ntr::second::release();
         gl.shutdown();
     }
+    a->host->stop_perf_hint();
     a->shared->game_done = true;
     return 0;
 }

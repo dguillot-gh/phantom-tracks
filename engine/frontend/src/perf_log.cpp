@@ -40,6 +40,7 @@ struct State {
     double audio_sum = 0, audio_min = 1e9;
     int audio_count = 0, audio_dropped = 0, audio_dry = 0;
     int cutscene_frames = 0;
+    HoldCounter holds;
     std::string renderer = "?";
     bool cutscene = false;
     std::chrono::steady_clock::time_point since{};
@@ -71,7 +72,9 @@ void write_locked(State& s) {
           << "(only with the Performance log on), draw = the final picture, swap = handing it to the GPU (long: the GPU\n"
           << "is behind), wait = time left before the next frame. late = frames that missed their time. audio = sound\n"
           << "queued (ms, its lowest), dropped = sound thrown away (behind), dry = new sound found the queue empty (the\n"
-          << "output may have run out: crackles). cutscene = the game's HUD was gone most of the second.\n\n";
+          << "output may have run out: crackles). cutscene = the game's HUD was gone most of the second.\n"
+          << "holds = (Android, Performance log on, when eglGetFrameTimestampsANDROID is supported) pictures shown\n"
+          << "for 1, 2, or 3+ display refreshes.\n\n";
         for (const std::string& l : s.lines) f << l << "\n";
         if (!f.flush()) return;
     }
@@ -89,6 +92,7 @@ void reset_second(State& s) {
     s.game = s.render = s.draw = s.swap = s.wait = s.total = Part{};
     s.audio_sum = 0, s.audio_min = 1e9, s.audio_count = s.audio_dropped = s.audio_dry = 0;
     s.cutscene_frames = 0;
+    if (!g_enabled.load()) s.holds.reset();
 }
 
 std::string avg_max(const Part& p, int n) {
@@ -99,7 +103,21 @@ std::string avg_max(const Part& p, int n) {
 
 }  // namespace
 
-void set_enabled(bool on) { g_enabled = on; }
+std::string format_holds(const PresentHolds& h) {
+    if (h.total() == 0) return {};
+    char text[48];
+    std::snprintf(text, sizeof text, "holds 1x:%d 2x:%d 3+:%d", h.one, h.two, h.three_plus);
+    return text;
+}
+
+void set_enabled(bool on) {
+    g_enabled = on;
+    if (!on) {
+        State& s = state();
+        std::lock_guard<std::mutex> lock(s.mutex);
+        s.holds.reset();
+    }
+}
 bool enabled() { return g_enabled.load(); }
 
 void start(const fs::path& data_dir, const std::string& about) {
@@ -128,6 +146,20 @@ void audio(double queued_ms, bool dropped) {
     s.audio_sum += queued_ms, s.audio_count++;
     s.audio_min = std::min(s.audio_min, queued_ms);
     if (queued_ms <= 0.0 && s.frame_no > 120) s.audio_dry++;  // (not while the sound starts up)
+}
+
+void present_time(int64_t present_ns, int64_t refresh_ns) {
+    if (!g_enabled.load()) return;
+    State& s = state();
+    std::lock_guard<std::mutex> lock(s.mutex);
+    s.holds.record(present_ns, refresh_ns);
+}
+
+void present_gap() {
+    if (!g_enabled.load()) return;
+    State& s = state();
+    std::lock_guard<std::mutex> lock(s.mutex);
+    s.holds.gap();
 }
 
 void frame(const Frame& f) {
@@ -164,11 +196,13 @@ void frame(const Frame& f) {
     char head[64], worst[80];
     std::snprintf(head, sizeof head, "%s %5.1f fps", clock_text().c_str(), secs > 0 ? n / secs : 0.0);
     std::snprintf(worst, sizeof worst, "worst %.1f ms, late %d, slow %d", s.total.max, s.late, s.slow);
+    const std::string holds_text = g_enabled ? format_holds(s.holds.take()) : std::string();
     const std::string line = std::string(head) + " | game " + avg_max(s.game, n) +
                              " | render " + (g_enabled ? avg_max(s.render, n) : std::string("-")) +
                              " | draw " + avg_max(s.draw, n) + " | swap " + avg_max(s.swap, n) +
                              " | wait " + avg_max(s.wait, n) + " | " + worst + " | " + audio_text + " | " + s.renderer +
-                             (s.cutscene_frames > n / 2 ? " | cutscene" : "");
+                             (s.cutscene_frames > n / 2 ? " | cutscene" : "") +
+                             (holds_text.empty() ? "" : " | " + holds_text);
     if (g_enabled) std::fprintf(stderr, "perf: %s\n", line.c_str());
     s.lines.push_back(line);
     while (s.lines.size() > kLinesKept) s.lines.pop_front();
