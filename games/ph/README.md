@@ -40,7 +40,7 @@ For anyone who wants to join.
 - HD dialogue text (vector font at screen resolution)
 - 67 offline achievements with a Trophies viewer (matching RetroAchievements set #14323)
 - 12 save-state slots, plus Continue from where you quit
-- Language selector: English, French and Spanish, plus German and Italian on Europe dumps
+- Language selector: English, French and Spanish, plus German and Italian on Europe dumps (a Korean ROM is Korean only)
 - Touch, keyboard and gamepad; mic and blow buttons
 - Full controller play **with no ROM patch needed**: the port does what StraDaMa's D-pad patch does in the game's own
   code, on a clean dump of either release. The left stick (or the arrow keys) runs (a light push walks); a controller's D-pad is for menus: on foot Left held opens the Adventure menu and Right held the quick wheel, tapped they change the item, Up opens the Map tab and Down Fast Travel (at sea Up opens the menu), B slashes, Y + B or X spins,
@@ -151,8 +151,8 @@ Everything lives in the data folder (the launcher's Settings, **Game files**, **
 | Folder / file | What it is | Starting over |
 |---|---|---|
 | `game\` | the game built from your ROM (`ph_game.dll`, `ph_game.id`) | delete: it is built again at the next start |
-| `rom\` | the copy of your ROM it was built from (`azee.nds` or `azep.nds`) | delete to be asked for a ROM again |
-| `saves\` | your in-game save (`azee.sav` / `azep.sav`) | **keep** |
+| `rom\` | the copy of your ROM it was built from (`azee.nds`, `azep.nds` or `azek.nds`) | delete to be asked for a ROM again |
+| `saves\` | your in-game save (`azee.sav` / `azep.sav` / `azek.sav`) | **keep** |
 | `states\` | save states and the Continue state | keep (delete only to drop them) |
 | `settings.ini` | settings | delete to go back to the defaults |
 

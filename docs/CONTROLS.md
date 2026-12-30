@@ -341,7 +341,7 @@ moves the crosshair, whatever the Free sailing setting, and so do the arrow keys
 The crosshair appears once the ship has its cannon. A shot with it never presses the lever, Jump, Menu or Route: over
 one of them, or right beside the ship, it goes to the nearest place the game takes. The crosshair
 follows the mouse over them too, and a click there still works the lever, Jump, Menu and Route as the stylus does; a
-click anywhere else fires. On releases other than USA and Europe the mouse and the pointer stay the stylus at sea, and Fire shoots
+click anywhere else fires. Where the ship's lever cannot be read the mouse and the pointer stay the stylus at sea, and Fire shoots
 at the pointer, or straight ahead without one.
 
 On the chart, and on land and dungeon maps, hold A with the pointer or drag the mouse to draw.
@@ -351,7 +351,7 @@ number sign by Oshus's sword door, the doors opened by a symbol drawn "in a sing
 has you sign. Hold A and move the stick or the D-pad to draw, let go to lift the pen; a door judges the drawing as soon
 as you let go. The A that opened the page draws nothing: let it go first. On the slip, OK and Rewrite are pressed with
 the same pointer; on the sign, B goes back. The slip and the doors have no way back, so there the pointer comes up even
-with Virtual stylus Off (USA release).
+with Virtual stylus Off.
 
 The first sea chart, whose corner Oshus asks you to rub before you sail to the Isle of Ember, is rubbed with the pointer,
 which comes up there by itself, whatever Virtual stylus says: move it with the stick, the D-pad or the arrow keys and hold

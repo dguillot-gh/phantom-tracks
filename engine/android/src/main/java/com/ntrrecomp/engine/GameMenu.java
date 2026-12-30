@@ -1016,7 +1016,12 @@ final class GameMenu {
     /** Facts (INFO): the value under the label; the controller passes over it. */
     private Item infoRow(LinearLayout list, String key, String label, String value) {
         final TextView v = text(value, 13, HELP_TEXT);
-        final Item it = row(list, key, label, v, true);
+        MenuRows.Row def = MenuRows.get(key);
+        // (a Korean ROM's language: a fact, not the other releases' choice, its help and its RESTART badge)
+        if (key.equals("game.language"))
+            def = new MenuRows.Row(key, def.tab, def.page, def.section, def.label, MenuRows.INFO_ROW,
+                    "Korean ROM: game text is Korean only", false, MenuRows.PH, "");
+        final Item it = rowOf(list, def, key, label, v, true);
         it.focusable = false;
         it.view.setContentDescription(it.label + ", " + value);
         return it;

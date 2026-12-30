@@ -6612,7 +6612,7 @@ int main(int argc, char** argv) {
     // ---- the game, on its own thread with a large stack (the recompiled code nests deeply) ----
     ph::boat::set_release(release, known->revision);
     ph::sailing::set_release(release);
-    // (the text rules name the USA English pages: no Button names in text row on the phone for a Korean ROM either)
+    // (a Korean ROM has text rules of its own: ph_dialogue_rules.cpp)
     ntr::pad::button_text_rules.store(true);
     // A patched ROM: Button actions take over from the patch's own code where every place it changes has a hook
     // (ph_pad_hooks.hpp, patch_takes_over: the USA D-pad patch). Another patched dump plays Link with its own code:
