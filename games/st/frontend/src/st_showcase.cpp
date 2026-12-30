@@ -80,6 +80,18 @@ int Inventory::track_bits() const {
     return total;
 }
 
+Counts read_counts(const std::function<uint32_t(uint32_t)>& peek32) {
+    Counts c;
+    const auto rd8 = [&](uint32_t a) { return int((peek32(a & ~3u) >> ((a & 3u) * 8)) & 0xFFu); };
+    const uint32_t ps = peek32(kPlayerStatePtr);
+    if (!in_main_ram(ps) || peek32(ps + kPsLand) == 0) return c;
+    const uint32_t im = peek32(ps + kPsItemManager);
+    if (!in_main_ram(im)) return c;
+    c.tears = std::min(rd8(im + kImTears), 3), c.keys = std::min(rd8(im + kImKeys), 8);
+    c.heart_rows = rd8(ps + kPsHealthMax) > 4 * 8 ? 2 : 1;  // (quarters; eight hearts to a row)
+    return c;
+}
+
 Inventory read(const std::function<uint32_t(uint32_t)>& peek32, uint32_t misc_adv_mgr_ptr) {
     Inventory inv;
     const auto rd8 = [&](uint32_t a) { return int((peek32(a & ~3u) >> ((a & 3u) * 8)) & 0xFFu); };

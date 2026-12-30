@@ -158,6 +158,54 @@ ntr::VehicleMode mode(int course, const Readback& rb, int deck) {
     return course == 0 ? ntr::VehicleMode::Boat : ntr::VehicleMode::None;  // (not read: the sea is the ship's)
 }
 
+namespace {
+float q12(uint32_t v) { return float(int32_t(v)) / 4096.0f; }
+}  // namespace
+
+void cannon_targets(const std::function<uint32_t(uint32_t)>& peek, uint32_t cam, bool game_targets, int wide_extra,
+                    std::vector<ntr::CannonTarget>& out) {
+    constexpr float kFar = 30.0f;
+    out.clear();
+    const auto in_ram = [](uint32_t a) { return a >= 0x02000000 && a < 0x02400000; };
+    const auto byte = [&](uint32_t a) { return peek(a & ~3u) >> (8 * (a & 3)) & 0xFF; };
+    const uint32_t manager = peek(prompt::kActorManager);
+    if (!in_ram(manager) || !in_ram(cam)) return;
+    const uint32_t table = peek(manager + 0x10), count = std::min(peek(manager) & 0xFFFF, 512u);
+    const float half = std::tan(float(int16_t(peek(cam + 4) & 0xFFFF)) * (6.2831853f / 65536.0f));
+    const float ex = q12(peek(cam + 0x260)), ey = q12(peek(cam + 0x264)), ez = q12(peek(cam + 0x268));
+    float fx = q12(peek(cam + 0x26C)) - ex, fy = q12(peek(cam + 0x270)) - ey, fz = q12(peek(cam + 0x274)) - ez;
+    const float far = std::sqrt(fx * fx + fy * fy + fz * fz), flat = std::hypot(fx, fz);
+    if (!in_ram(table) || half <= 0.01f || far < 1e-4f || flat < 1e-4f) return;
+    const float rx = -fz / flat, rz = fx / flat;  // (the view's right; its up is right x forward)
+    fx /= far, fy /= far, fz /= far;
+    const float ux = -rz * fy, uy = rz * fx - rx * fz, uz = rx * fy;
+    const auto place = [&](float x, float y, float z, float& sx, float& sy) {
+        const float dx = x - ex, dy = y - ey, dz = z - ez, depth = dx * fx + dy * fy + dz * fz;
+        if (depth < 0.05f) return false;
+        sx = 128.0f + 96.0f * (dx * rx + dz * rz) / depth / half;
+        sy = (1.0f - (dx * ux + dy * uy + dz * uz) / depth / half) * (4096.0f / 42.0f);
+        return true;
+    };
+    const float px = q12(peek(prompt::kPlayerPos)), pz = q12(peek(prompt::kPlayerPos + 8));
+    for (uint32_t i = 0; i < count; i++) {
+        const uint32_t a = peek(table + 4 * i);
+        if (!in_ram(a) || byte(a + 0x12C) != 2 || !byte(a + 0x118) || !byte(a + 0x11A)) continue;
+        const uint32_t type = peek(a + 4);
+        if (game_targets && type >> 8 != 0x534D54u) continue;  // (SMT?)
+        bool skip = false;
+        for (const uint32_t no : {0x4B4D4D45u, 0x47464953u, 0x424A4653u, 0x4C4F4E44u, 0x42554949u, 0x53544E44u, 0x434E424Cu})
+            skip = skip || type == no;  // (KMME, GFIS, BJFS, LOND, BUII, STND, CNBL)
+        if (skip) continue;
+        const float x = q12(peek(a + 0x48)), y = q12(peek(a + 0x4C)), z = q12(peek(a + 0x50));
+        ntr::CannonTarget t;
+        t.id = a;
+        if (std::hypot(x - px, z - pz) > kFar || !place(x, y + 0.45f, z, t.x, t.y) || !place(x, y + 0.1f, z, t.tap_x, t.tap_y)) continue;
+        const float side = 248.0f + float(wide_extra);
+        if (t.tap_x < 256.0f - side || t.tap_x > side || t.tap_y < 8.0f || t.tap_y > 176.0f) continue;
+        out.push_back(t);
+    }
+}
+
 int64_t newest_ball(const std::function<uint32_t(uint32_t)>& peek) {
     if (!release_addresses().usa) return -1;
     const auto in_ram = [](uint32_t a) { return a >= 0x02000000 && a < 0x02400000; };

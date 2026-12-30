@@ -9,6 +9,8 @@ ph GAME main game.language choice Language
 ph GAME main game.autosave choice Autosave
 ph GAME main game.clock stepper DS clock
 ph GAME main game.menu_pause toggle Pause in this menu
+ph GAME main game.text_speed choice Text speed
+ph GAME main game.dizziness toggle Dizziness
 ph GAME main ship.controls toggle Ship controller controls
 ph GAME main ship.sail_speed choice Sailing speed
 ph GAME main ship.sea_camera choice Sea camera
@@ -61,6 +63,7 @@ ph CONTROLS main controls.free_camera toggle Free camera
 ph CONTROLS main controls.rumble toggle Rumble
 ph CONTROLS main controls.aim_mode choice Item aiming
 ph CONTROLS main controls.aim_speed choice Aim speed
+ph CONTROLS main controls.cannon_assist toggle Cannon aim assist
 ph CONTROLS main controls.quick_cycle toggle D-pad quick-cycle
 ph CONTROLS main controls.wheel_cycle choice Mouse wheel picks items
 ph CONTROLS main controls.pad_layout choice Gamepad layout
@@ -150,6 +153,8 @@ st GAME main game.language choice Language
 st GAME main game.autosave choice Autosave
 st GAME main game.clock stepper DS clock
 st GAME main game.menu_pause toggle Pause in this menu
+st GAME main game.text_speed choice Text speed
+st GAME main game.dizziness toggle Dizziness
 st GAME main train.controls toggle Train button controls
 st GAME main train.detent toggle Stop before reverse
 st GAME main train.queue toggle Choose switch ahead
@@ -199,6 +204,7 @@ st CONTROLS main controls.adventure_menu toggle Adventure menu
 st CONTROLS main controls.free_camera toggle Free camera
 st CONTROLS main controls.aim_mode choice Item aiming
 st CONTROLS main controls.aim_speed choice Aim speed
+st CONTROLS main controls.cannon_assist toggle Cannon aim assist
 st CONTROLS main controls.quick_cycle toggle D-pad quick-cycle
 st CONTROLS main controls.wheel_cycle choice Mouse wheel picks items
 st CONTROLS main controls.pad_layout choice Gamepad layout
@@ -244,6 +250,7 @@ st CONTROLS keys bind.cursor capture Show / hide mouse cursor
 st CONTROLS keys bind.key_reset action Reset keyboard keys
 st ACCESSIBILITY main flute.blow toggle Auto Blow
 st ACCESSIBILITY main flute.duet toggle Auto Duet
+st ACCESSIBILITY main flute.buttons toggle Flute buttons
 st ACCESSIBILITY main controls.item_hold choice Item ready (L / R)
 st ACCESSIBILITY main display.hd_text toggle HD text
 st ACCESSIBILITY main display.subtitles toggle Subtitles (top screen text)

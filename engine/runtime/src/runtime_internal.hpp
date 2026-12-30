@@ -169,6 +169,9 @@ public:
     void set_enhanced_audio(const pt::remaster::audio::AudioRemasterConfig& config) override;
     MusicProgress music_progress() const override;
     unsigned render_between(double x) override;
+    unsigned render_dual(double t) override;
+    unsigned render_shown() override;
+    bool owed_3d_ = false;  // the frame being emulated has no 3D of its own (Frame::no_3d)
     void set_layer_jobs(const LayerJob* jobs, int count) override {
         layer_jobs_.set(jobs, count, video_.renderer != Renderer::Software);
     }

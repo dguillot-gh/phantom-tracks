@@ -38,8 +38,10 @@
 #include <functional>
 #include <mutex>
 #include <string>
+#include <vector>
 
 #include "action_prompt.hpp"
+#include "cannon_aim.hpp"
 
 namespace st::prompt {
 
@@ -88,6 +90,11 @@ Camera& camera();
 // A world point on the touch screen (DS pixels; with a wide picture x runs past 0 and 256). False behind the camera
 // or far off the screen.
 bool project(const Matrices& m, float wx, float wy, float wz, float& sx, float& sy);
+
+// What the train's cannon (or the rabbit net) is for, in view and in reach (Cannon aim assist, cannon_aim.hpp): the
+// actors of the enemies' kind (their profile's +0x16 is 2) but the train itself, and rabbits; at the Goron Target Range
+// not what costs points (a Goron's face). From LinkFarore's ST-PC-Recomp (assist_st.c train_target).
+void cannon_targets(const Peek& peek, const Matrices& cam, int wide_extra, std::vector<ntr::CannonTarget>& out);
 
 // The verbs of an actor or a map object (None: nothing to act on), with where the label goes (head: above its
 // position) and where a tap would land (tap_h).

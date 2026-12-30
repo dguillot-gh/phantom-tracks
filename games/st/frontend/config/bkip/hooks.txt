@@ -91,3 +91,6 @@ ov093 0216b060 before  st_zelda_step_pre          # func_ov093_0216b060
 ov093 0216b060 after   st_zelda_step_post         # ...the same function
 ov093 0216b60c instead st_zelda_pathdraw          # func_ov093_0216b60c
 ov093 021691e0 instead st_zelda_pathmark          # func_ov093_021691e0
+
+# Faster text (engine/frontend/src/text_speed.hpp; LinkFarore's PH-PC-Recomp and ST-PC-Recomp): the step that types a message.
+ov000 020686d8 after   st_text_step         =e92d4038   # push {r3-r5, lr}
