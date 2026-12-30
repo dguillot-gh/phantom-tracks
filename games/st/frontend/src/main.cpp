@@ -89,6 +89,7 @@
 #include "last_input.hpp"
 #include "mouse_cursor.hpp"
 #include "minimap.hpp"
+#include "notice.hpp"
 #include "ntr/rom.hpp"
 #include "ntr/runtime.hpp"
 #include "renderer_choice.hpp"
@@ -3986,12 +3987,8 @@ private:
             if (v.top_shown && extra > 0 && frame.wide_layer == 0) outline(v.top, 0xC000C0FFu);
             if (v.bottom_shown && extra > 0 && frame.wide_layer == 1) outline(v.bottom, 0xC000C0FFu);
         }
-        if (const std::string note = s_.current_note(); !note.empty()) {  // "Saved to slot 3"
-            const float size = 12 * ui, tw = size * ntr::icons::cells(note);
-            const float x = std::max(4 * ui, (float(w) - tw) / 2);
-            gl_->fill({x - 8 * ui, float(h) - size - 28 * ui, tw + 16 * ui, size + 16 * ui}, 0xC0000000);
-            gl_->text(x, float(h) - size - 20 * ui, size, note, 0xFFFFFFFF);
-        }
+        if (const std::string note = s_.current_note(); !note.empty())  // "Saved to slot 3"
+            ntr::notice::draw(*gl_, float(w), float(h), ui, note, ntr::notice::kRails);
         if (const float white = travel_.white(); white > 0)  // (fast travel: until the game's own white)
             gl_->fill({0, 0, float(w), float(h)}, uint32_t(white * 255.0f) << 24 | 0xFCFCFCu);  // (as white as the DS gets)
         if (quick_wheel_.is_open()) {
@@ -8092,9 +8089,11 @@ int main(int argc, char** argv) {
             const float tw = 8.0f * float(note.size()), lw = float(win_pw) / k, lh = float(win_ph) / k;
             SDL_SetRenderScale(renderer, k, k);
             SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-            SDL_SetRenderDrawColor(renderer, 0, 0, 0, 192);
+            SDL_SetRenderDrawColor(renderer, 74, 44, 28, 240);
             const SDL_FRect box{(lw - tw) / 2 - 6, lh - 26, tw + 12, 16};
             SDL_RenderFillRect(renderer, &box);
+            SDL_SetRenderDrawColor(renderer, 222, 170, 76, 255);
+            SDL_RenderRect(renderer, &box);
             SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
             SDL_RenderDebugText(renderer, (lw - tw) / 2, lh - 22, note.c_str());
             SDL_SetRenderScale(renderer, 1, 1);

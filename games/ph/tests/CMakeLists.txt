@@ -165,6 +165,12 @@ target_include_directories(test_action_prompt PRIVATE ${NTR_ENGINE_DIR}/frontend
                            ${NTR_ENGINE_DIR}/third_party/stb)
 add_test(NAME action_prompt COMMAND test_action_prompt)
 
+add_executable(test_notice ${NTR_ENGINE_DIR}/tests/test_notice.cpp
+               ${NTR_ENGINE_DIR}/frontend/src/button_map.cpp ${ICONS_TEST_SRC})
+target_include_directories(test_notice PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include
+                           ${NTR_ENGINE_DIR}/third_party/stb)
+add_test(NAME notice COMMAND test_notice)
+
 # Button actions: what the game still sees of the buttons, and the pointer on the game's screens (no game needed).
 add_executable(test_actions test_actions.cpp ${NTR_GAME_DIR}/frontend/src/ph_actions.cpp)
 target_include_directories(test_actions PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
