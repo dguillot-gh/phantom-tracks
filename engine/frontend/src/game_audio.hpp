@@ -120,28 +120,15 @@ private:
             format_ = f;
             settling_ = 8;
         }
-        const int frame_bytes = SDL_AUDIO_FRAMESIZE(f);
-        if (settling_ <= 0 && f.format == SDL_AUDIO_S16 && f.channels == 2 && f.freq == 48000) {
-            // Classic / MusicSwap path: reuse fix/sound-after-hitch queue directly (40 ms reserve on dry, 100 ms cap).
-            ntr::sound_queue::put(stream_, static_cast<const int16_t*>(samples), frames);
-            return;
-        }
-        const int limit = f.freq * frame_bytes / 10;
-        const int reserve_bytes = f.freq * frame_bytes / 25;
-        // Keep at most ~100 ms queued: if the output falls behind (a hitch), drop rather than lag. (Just after a
-        // change of format the queue still holds the old one's bytes, so its size says nothing.)
+        // (Just after a change of format the queue still holds the old one's bytes, so its size says nothing.)
         if (settling_ > 0) {
             settling_--;
+            SDL_PutAudioStreamData(stream_, samples, int(frames) * SDL_AUDIO_FRAMESIZE(f));
+        } else if (f.format == SDL_AUDIO_F32) {
+            sound_queue::put(stream_, static_cast<const float*>(samples), frames, f.channels, f.freq);
         } else {
-            const int queued = SDL_GetAudioStreamQueued(stream_);
-            perf::audio(double(queued) * 1000.0 / (double(f.freq) * frame_bytes), queued > limit);
-            if (queued > limit) return;
-            if (queued <= 0) {
-                static const uint8_t kSilence[96000 * 8 * sizeof(float) / 25] = {};
-                if (reserve_bytes <= int(sizeof(kSilence))) SDL_PutAudioStreamData(stream_, kSilence, reserve_bytes);
-            }
+            sound_queue::put(stream_, static_cast<const int16_t*>(samples), frames, f.channels, f.freq);
         }
-        SDL_PutAudioStreamData(stream_, samples, int(frames) * frame_bytes);
     }
 
     std::mutex mutex_;
