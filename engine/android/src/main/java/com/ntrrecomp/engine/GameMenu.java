@@ -1063,19 +1063,24 @@ final class GameMenu {
             activity.onBackPressed();  // (it asks first)
         });
 
-        final boolean eur = LauncherLook.isEuropeRom(gameFilesDir(), cfg.romRelPath, cfg.europeGameCode);
-        final String[] values = eur ? new String[] {"auto", "en", "fr", "de", "it", "es"}
-                                    : new String[] {"auto", "en", "fr", "es"};
-        final String[] names = eur ? new String[] {"Auto", "English", "French", "German", "Italian", "Spanish"}
-                                   : new String[] {"Auto", "English", "French", "Spanish"};
-        final String now = prefs.getString("language", "auto");
-        int chosen = 0;
-        for (int i = 0; i < values.length; i++) if (values[i].equals(now)) chosen = i;
-        choiceRow(list, "game.language", null, names, chosen, null, i -> {
-            final String v = values[i];
-            prefs.edit().putString("language", v).apply();
-            NativeInput.nativeSetUiSpanish("es".equals(v) || ("auto".equals(v) && "es".equals(Locale.getDefault().getLanguage())));
-        });
+        final RomRegion region = RomRegion.read(new File(gameFilesDir(), cfg.romRelPath), cfg.europeGameCode);
+        final boolean eur = region == RomRegion.EUROPE;
+        if (region != RomRegion.KOREA) {
+            final String[] values = eur ? new String[] {"auto", "en", "fr", "de", "it", "es"}
+                                        : new String[] {"auto", "en", "fr", "es"};
+            final String[] names = eur ? new String[] {"Auto", "English", "French", "German", "Italian", "Spanish"}
+                                       : new String[] {"Auto", "English", "French", "Spanish"};
+            final String now = prefs.getString("language", "auto");
+            int chosen = 0;
+            for (int i = 0; i < values.length; i++) if (values[i].equals(now)) chosen = i;
+            choiceRow(list, "game.language", null, names, chosen, null, i -> {
+                final String v = values[i];
+                prefs.edit().putString("language", v).apply();
+                NativeInput.nativeSetUiSpanish("es".equals(v) || ("auto".equals(v) && "es".equals(Locale.getDefault().getLanguage())));
+            });
+        } else {
+            infoRow(list, "game.language", null, "Korean");
+        }
         int every = 0;
         for (int i = 0; i < AUTOSAVE_MINUTES.length; i++)
             if (prefs.getInt("autosave", 0) >= AUTOSAVE_MINUTES[i]) every = i;
@@ -1104,43 +1109,52 @@ final class GameMenu {
             prefs.edit().putBoolean("menu_pause", on).apply();
             NativeInput.nativeSetMenuHold(on);  // (the menu is open: at once)
         });
-        choiceRow(list, "game.text_speed", null, new String[] {"Normal", "Fast", "Faster"}, prefs.getInt("text_speed", 0),
+        final boolean koreanPh = ph && region == RomRegion.KOREA;
+        final Item speed = choiceRow(list, "game.text_speed", null, new String[] {"Normal", "Fast", "Faster"}, koreanPh ? 0 : prefs.getInt("text_speed", 0),
                 null, i -> {
                     prefs.edit().putInt("text_speed", i).apply();
                     NativeInput.nativeSetTextSpeed(i);
                 });
-        toggleRow(list, "game.dizziness", null, prefs.getBoolean("dizziness", true), on -> {
+        if (koreanPh) speed.disable("Unavailable on this Korean ROM.");
+        final Item dizzy = toggleRow(list, "game.dizziness", null, koreanPh || prefs.getBoolean("dizziness", true), on -> {
             prefs.edit().putBoolean("dizziness", on).apply();
             NativeInput.nativeSetDizziness(on);
         });
+        if (koreanPh) dizzy.disable("Unavailable on this Korean ROM.");
 
         if (ph) {
             toggleRow(list, "ship.controls", null, prefs.getBoolean("ship_controls", true), on -> {
                 prefs.edit().putBoolean("ship_controls", on).apply();
                 sendShipOptions(prefs);
             });
-            final int sail = Math.max(0, Math.min(2, prefs.getInt("sail_speed", 0)));
-            choiceRow(list, "ship.sail_speed", null, new String[] {"Normal", "1.5x", "2x"}, sail,
-                    null, i -> {
-                        prefs.edit().putInt("sail_speed", i).apply();
-                        NativeInput.nativeSetSailSpeed(i);
-                    });
+            if (region != RomRegion.KOREA) {
+                final int sail = Math.max(0, Math.min(2, prefs.getInt("sail_speed", 0)));
+                choiceRow(list, "ship.sail_speed", null, new String[] {"Normal", "1.5x", "2x"}, sail,
+                        null, i -> {
+                            prefs.edit().putInt("sail_speed", i).apply();
+                            NativeInput.nativeSetSailSpeed(i);
+                        });
+            }
             choiceRow(list, "ship.sea_camera", null, new String[] {"Normal", "Inverted"},
                     prefs.getBoolean("sea_cam_invert", false) ? 1 : 0, null, i -> {
                         prefs.edit().putBoolean("sea_cam_invert", i == 1).apply();
                         NativeInput.nativeSetSeaCamInvert(i == 1);
                     });
-            toggleRow(list, "goron.direct", null, prefs.getBoolean("goron_direct", false), on -> {
+            final Item goron = toggleRow(list, "goron.direct", null, region != RomRegion.KOREA && prefs.getBoolean("goron_direct", false), on -> {
                 prefs.edit().putBoolean("goron_direct", on).apply();
                 NativeInput.nativeSetGoronDirect(on);
             });
-            toggleRow(list, "ship.free_sailing", null,
-                    prefs.getBoolean("free_sailing", true), on -> {
+            if (region == RomRegion.KOREA) goron.disable("Unavailable on this Korean ROM.");
+            final Item freeSailRow = toggleRow(list, "ship.free_sailing", null,
+                    region != RomRegion.KOREA && prefs.getBoolean("free_sailing", true), on -> {
                         prefs.edit().putBoolean("free_sailing", on).apply();
                         NativeInput.nativeSetFreeSailing(on);
                     });
+            if (region == RomRegion.KOREA) {
+                freeSailRow.disable("This ROM uses classic route mode.");
+            }
             // (without Free sailing the calls are the game's own, always on: games/ph/frontend/src/ph_sea_calls.hpp)
-            final boolean freeSea = prefs.getBoolean("free_sailing", true);
+            final boolean freeSea = region != RomRegion.KOREA && prefs.getBoolean("free_sailing", true);
             final Item callsRow = toggleRow(list, "ship.sailing_calls", null,
                     !freeSea || prefs.getBoolean("sailing_calls", false), on -> {
                         prefs.edit().putBoolean("sailing_calls", on).apply();
@@ -1462,21 +1476,25 @@ final class GameMenu {
             prefs.edit().putBoolean("start_hold", on).apply();
             NativeInput.nativeSetStartHold(on);
         });
-        final boolean eur = !ph && LauncherLook.isEuropeRom(gameFilesDir(), cfg.romRelPath, cfg.europeGameCode);
+        final RomRegion region = RomRegion.read(new File(gameFilesDir(), cfg.romRelPath), cfg.europeGameCode);
+        final boolean eur = !ph && region == RomRegion.EUROPE;
+        final boolean korea = ph && region == RomRegion.KOREA;
         {
             // (the adventure menu and the free camera: not on ST's Europe release)
             final Item adv = toggleRow(list, "controls.adventure_menu", null,
-                    !eur && prefs.getBoolean("adventure_menu", true), on -> {
+                    !eur && !korea && prefs.getBoolean("adventure_menu", true), on -> {
                         prefs.edit().putBoolean("adventure_menu", on).apply();
                         NativeInput.nativeSetAdventureMenu(on);
                     });
-            if (eur) adv.disable("USA release only: off on this Europe ROM.");
-            final Item cam = toggleRow(list, "controls.free_camera", null, !eur && prefs.getBoolean("free_cam", false),
+            if (korea) adv.disable("Unavailable on this Korean ROM.");
+            else if (eur) adv.disable("USA release only: off on this Europe ROM.");
+            final Item cam = toggleRow(list, "controls.free_camera", null, !eur && !korea && prefs.getBoolean("free_cam", false),
                     on -> {
                         prefs.edit().putBoolean("free_cam", on).apply();
                         NativeInput.nativeSetFreeCam(on);
                     });
-            if (eur) cam.disable("USA release only: off on this Europe ROM.");
+            if (korea) cam.disable("Unavailable on this Korean ROM.");
+            else if (eur) cam.disable("USA release only: off on this Europe ROM.");
         }
         if (ph) {
             toggleRow(list, "controls.rumble", null, prefs.getBoolean("rumble", false), on -> {
@@ -1494,14 +1512,16 @@ final class GameMenu {
                     prefs.edit().putInt("aim_speed", i).apply();
                     NativeInput.nativeSetAimSpeed(i);
                 });
-        toggleRow(list, "controls.cannon_assist", null, prefs.getBoolean("cannon_assist", false), on -> {
+        final Item cannon = toggleRow(list, "controls.cannon_assist", null, !korea && prefs.getBoolean("cannon_assist", false), on -> {
             prefs.edit().putBoolean("cannon_assist", on).apply();
             NativeInput.nativeSetCannonAssist(on);
         });
-        toggleRow(list, "controls.quick_cycle", null, prefs.getBoolean("quick_cycle", true), on -> {
+        if (korea) cannon.disable("Unavailable on this Korean ROM.");
+        final Item quick = toggleRow(list, "controls.quick_cycle", null, !korea && prefs.getBoolean("quick_cycle", true), on -> {
             prefs.edit().putBoolean("quick_cycle", on).apply();
             NativeInput.nativeSetQuickCycle(on);
         });
+        if (korea) quick.disable("Unavailable on this Korean ROM.");
         final PadMap map = PadMap.parse(prefs.getString(PadMap.PREF, null));
         choiceRow(list, "controls.pad_layout", null, new String[] {"Nintendo", "Xbox", "Custom"}, map.layout(),
                 new boolean[] {true, true, false}, i -> {
@@ -1516,6 +1536,7 @@ final class GameMenu {
     // ---- ACCESSIBILITY (gathered from the other tabs: each of these settings is here only) --------------------------
 
     private void accessibilityTab(LinearLayout list) {
+        final boolean korea = ph && RomRegion.read(new File(gameFilesDir(), cfg.romRelPath), cfg.europeGameCode) == RomRegion.KOREA;
         if (ph) {
             toggleRow(list, "puzzle.auto_solve", null, prefs.getBoolean("auto_puzzles", MenuRows.AUTO_PUZZLES_DEFAULT), on -> {
                 prefs.edit().putBoolean("auto_puzzles", on).apply();
@@ -1525,10 +1546,11 @@ final class GameMenu {
                 prefs.edit().putBoolean("fishing_assist", on).apply();
                 NativeInput.nativeSetFishingAssist(on);
             });
-            toggleRow(list, "fight.auto_hourglass", null, prefs.getBoolean("auto_hourglass", false), on -> {
+            final Item hourglass = toggleRow(list, "fight.auto_hourglass", null, !korea && prefs.getBoolean("auto_hourglass", false), on -> {
                 prefs.edit().putBoolean("auto_hourglass", on).apply();
                 NativeInput.nativeSetAutoHourglass(on);
             });
+            if (korea) hourglass.disable("Unavailable on this Korean ROM.");
         }
         if (st) {
             toggleRow(list, "flute.blow", null, pad.autoBlow(), pad::setAutoBlow);
@@ -1572,7 +1594,7 @@ final class GameMenu {
             NativeInput.nativeSetButtonIcons(on);
         });
         {
-            final boolean shown = prefs.getBoolean("action_prompt", false);
+            final boolean shown = !korea && prefs.getBoolean("action_prompt", false);
             final Item prompt = toggleRow(list, "display.action_prompt", null, shown, on -> {
                 prefs.edit().putBoolean("action_prompt", on).apply();
                 NativeInput.nativeSetActionPrompt(on);
@@ -1583,7 +1605,10 @@ final class GameMenu {
                         prefs.edit().putInt("prompt_style", i).apply();
                         NativeInput.nativeSetPromptStyle(i);
                     });
-            if (!shown) style.disable("Turn the Action prompt on first.");
+            if (korea) {
+                prompt.disable("Unavailable on this Korean ROM.");
+                style.disable("Unavailable on this Korean ROM.");
+            } else if (!shown) style.disable("Turn the Action prompt on first.");
         }
     }
 
@@ -1772,7 +1797,7 @@ final class GameMenu {
     // ---- STATES -----------------------------------------------------------------------------------------------------
 
     private File slotFile(int slot, String ext) {
-        return new File(new File(gameFilesDir(), "states"), slot > SLOTS
+        return new File(RegionStates.directory(gameFilesDir(), new File(gameFilesDir(), cfg.romRelPath)), slot > SLOTS
                 ? String.format(Locale.US, "autosave-%d.%s", slot - SLOTS, ext)
                 : String.format(Locale.US, "slot-%02d.%s", slot, ext));
     }
@@ -2071,9 +2096,9 @@ final class GameMenu {
         final String version = cfg.versionName + (cfg.commit != null && !cfg.commit.isEmpty() ? " (" + cfg.commit + ")"
                                                                                                : "");
         infoRow(list, "info.build", null, version);
-        final boolean eur = LauncherLook.isEuropeRom(gameFilesDir(), cfg.romRelPath, cfg.europeGameCode);
+        final RomRegion region = RomRegion.read(new File(gameFilesDir(), cfg.romRelPath), cfg.europeGameCode);
         final String game = cfg.title.substring(cfg.title.lastIndexOf('\n') + 1);
-        infoRow(list, "info.rom", null, game + (eur ? " (Europe)" : ""));
+        infoRow(list, "info.rom", null, game + (region == RomRegion.KOREA ? " (Korea)" : region == RomRegion.EUROPE ? " (Europe)" : ""));
         toggleRow(list, "info.dev", null, prefs.getBoolean("dev", false),
                 on -> prefs.edit().putBoolean("dev", on).apply());
         note(list, "The game's own code runs natively (recompiled for this phone); melonDS provides the DS hardware. "

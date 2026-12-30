@@ -275,6 +275,53 @@ const MenuRow* find(const MenuState& s, int id) {
     return nullptr;
 }
 
+// A Korean ROM (AZEK): the rows the runtime runs for the USA (or Western) releases alone are off and say why, the
+// Language row is this menu's language, what does work stays, and the saved settings are not rewritten.
+void korea_rows() {
+    MenuState s = full_state(MenuGame::PhantomHourglass);
+    s.europe = false, s.korea = true;
+    s.button_text_rules = false;  // (as main.cpp sets it: the rules name the USA English pages)
+    s.sail_speed = 2;
+    s.wheel_cycle = 2;
+    s.free_sailing = s.free_cam = s.adventure_menu = s.action_prompt = s.goron_direct = s.auto_hourglass = s.cannon_assist = s.quick_cycle = true;
+    s.dizziness = false;
+    CHECK(find(s, kRowDizziness) && !find(s, kRowDizziness)->usable() && find(s, kRowDizziness)->chosen == 1);
+    CHECK(choose_row(kRowDizziness, 1, s) == MenuResult::None && !s.dizziness);
+    const int off[] = {kRowSailSpeed,     kRowFreeSailing, kRowFreeCam,      kRowAdventureMenu, kRowActionPrompt,
+                       kRowPromptStyle,   kRowGoron,       kRowAutoHourglass, kRowTextSpeed, kRowCannonAssist, kRowQuickCycle, kRowWheelCycle, kRowSailingCalls};
+    for (int id : off) {
+        const MenuRow* r = find(s, id);
+        CHECK(r && !r->usable() && !r->reason.empty() && r->reason.find("Europe ROM") == std::string::npos);
+    }
+    for (int id : {kRowSailSpeed, kRowFreeSailing, kRowFreeCam, kRowAdventureMenu, kRowActionPrompt, kRowGoron,
+                   kRowAutoHourglass, kRowTextSpeed, kRowCannonAssist, kRowQuickCycle, kRowWheelCycle}) {
+        CHECK(find(s, id)->chosen == 0);
+        CHECK(choose_row(id, 1, s) == MenuResult::None);
+    }
+    CHECK(s.wheel_cycle == 2 && s.sail_speed == 2 && s.free_sailing && s.free_cam && s.adventure_menu && s.action_prompt && s.goron_direct &&
+          s.auto_hourglass && s.cannon_assist && s.quick_cycle);
+    CHECK(!find(s, kRowButtonText));
+    for (int id : {kRowHdText, kRowSubtitles, kRowShip, kRowSeaCam, kRowFishing, kRowAutoPuzzles, kRowRumble,
+                   kRowButtonIcons, kRowLanguage})
+        CHECK(find(s, id) && find(s, id)->usable());
+    CHECK(find(s, kRowAutoPuzzles)->help.find("Korean") != std::string::npos);
+    CHECK(find(s, kRowRumble)->help.find("cannon") != std::string::npos);
+    CHECK(find(s, kRowInfoButtons)->help.find("Adventure") == std::string::npos);
+
+    s.language = 2;  // (French, saved on another ROM: shown as English, which the menu is in)
+    const MenuRow* r = find(s, kRowLanguage);
+    CHECK(r->label == "Menu language" && r->choices.size() == 3 && r->chosen == 1 && r->applies == Applies::AtOnce);
+    CHECK(s.language == 2);
+    CHECK(choose_row(kRowLanguage, 2, s) == MenuResult::Changed && s.language == 5 && find(s, kRowLanguage)->chosen == 2);
+    CHECK(choose_row(kRowLanguage, 0, s) == MenuResult::Changed && s.language == -1);
+    CHECK(choose_row(kRowLanguage, 3, s) == MenuResult::None && s.language == -1);
+
+    // A USA ROM keeps all of it.
+    s.korea = false, s.button_text_rules = true;
+    for (int id : off) CHECK(find(s, id) && (id == kRowPromptStyle || find(s, id)->usable()));
+    CHECK(find(s, kRowLanguage)->label == "Language" && find(s, kRowLanguage)->choices.size() == 4);
+}
+
 // What a row's choice changes (as the old menu did), and the rows that can't be used and why.
 void choices() {
     MenuState s;
@@ -1547,6 +1594,7 @@ int main(int argc, char** argv) {
     rows_complete();
     old_rows_kept();
     choices();
+    korea_rows();
     carried_rows();
     rt_light_row();
     item_key_rows();

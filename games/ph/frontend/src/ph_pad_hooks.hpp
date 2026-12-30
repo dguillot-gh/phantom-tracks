@@ -4,6 +4,8 @@
 // places StraDaMa's D-pad patch showed; our own code (the patch has no licence and none of it is used here).
 #pragma once
 
+#include "ph_release.hpp"
+
 #include <cstdint>
 #include <vector>
 
@@ -15,7 +17,7 @@ class Typer;
 
 namespace ph::padhooks {
 
-void set_release(bool europe);  // AZEP: the Europe release's addresses
+void set_release(Release release);
 // The map objects' types (ph_mapobj.hpp), for A's map-object stage (ph_pad_interact): the frontend's
 // library (main.cpp), noted here each frame. Nothing: that stage finds nothing.
 void set_map_types(const ph::mapobj::Typer* types);

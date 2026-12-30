@@ -33,12 +33,12 @@ int Inventory::max_ammo(int item) const {
     }
 }
 
-Inventory read(const std::function<uint32_t(uint32_t)>& peek32) {
+Inventory read(const std::function<uint32_t(uint32_t)>& peek32, uint32_t game_mode) {
     Inventory inv;
     const auto u8 = [&](uint32_t a) { return int(peek32(a & ~3u) >> ((a & 3u) * 8) & 0xFFu); };
     const auto s8 = [&](uint32_t a) { return int(int8_t(u8(a))); };
     const auto u16 = [&](uint32_t a) { return int(peek32(a & ~3u) >> ((a & 2u) * 8) & 0xFFFFu); };
-    if (peek32(kGameModeId) != 2u) return inv;
+    if (!game_mode || peek32(game_mode) != 2u) return inv;
     const uint32_t im = peek32(kItemManagerPtr), pm = peek32(kPlayerManagerPtr), af = peek32(kAdventureFlagsPtr);
     if (!in_main_ram(im) || !in_main_ram(pm)) return inv;
     inv.im = im;

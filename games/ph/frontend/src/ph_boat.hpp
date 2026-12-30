@@ -19,6 +19,8 @@
 // wheel itself is ph_minigames.hpp's (2026-12-23).
 #pragma once
 
+#include "ph_release.hpp"
+
 #include <cstdint>
 #include <functional>
 #include <string>
@@ -53,11 +55,12 @@ constexpr int kFireGap = 15;         // frames between two shots (the cannon tak
 // The release's sprite buffer (zero: not verified for the release, nothing is read).
 struct Addresses {
     uint32_t oam_lo = 0, oam_hi = 0;  // main RAM: the range scanned for the lever's sprite
-    bool usa = false;                 // the item flags are known here (has_cannon)
+    Release release = Release::Unknown;
     uint32_t hand = 0;                // main RAM: the word with the save's Hand Setting (left_handed)
+    bool known() const { return release == Release::Usa || release == Release::Europe; }
 };
-Addresses addresses_for(const std::string& game_code, int revision);  // "AZEE" USA, "AZEP" Europe (two states)
-void set_release(const std::string& game_code, int revision);
+Addresses addresses_for(Release release, int revision);  // "AZEE" USA, "AZEP" Europe (two states)
+void set_release(Release release, int revision);
 const Addresses& release_addresses();
 
 // What the game shows of the ship this frame.

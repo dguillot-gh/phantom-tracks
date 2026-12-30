@@ -66,12 +66,13 @@ final class Migrate {
         final List<Foreign> out = new ArrayList<>();
         final int id = romId(current);
         if (id == 0) return out;
+        final File states = RegionStates.directory(files, current);
         for (int slot = 1; slot <= SLOTS; slot++) {
-            final File state = new File(files, String.format(Locale.US, "states/slot-%02d.state", slot));
+            final File state = new File(states, String.format(Locale.US, "slot-%02d.state", slot));
             final int s = stateId(state);
             if (s == 0 || s == id || ((s ^ id) & 0xFFFF) != 0) continue;
             String when = "saved";
-            final byte[] t = read(new File(files, String.format(Locale.US, "states/slot-%02d.txt", slot)), -1);
+            final byte[] t = read(new File(states, String.format(Locale.US, "slot-%02d.txt", slot)), -1);
             if (t != null) {
                 final String line = new String(t, java.nio.charset.StandardCharsets.UTF_8).split("\n")[0].trim();
                 if (!line.isEmpty()) when = line;
@@ -90,7 +91,7 @@ final class Migrate {
             if (kids != null) for (File k : kids) if (k.isFile() && !k.equals(current)) candidates.add(k);
         }
         for (File f : candidates)
-            if (f.length() > 0x160 && romId(f) == id) return f;
+            if (f.length() > 0x160 && romId(f) == id && gameCode(f).equals(gameCode(current))) return f;
         return null;
     }
 

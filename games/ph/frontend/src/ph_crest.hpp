@@ -10,11 +10,13 @@
 // chart: the tablet's own Sea Chart button and the menu bar's):
 // - gGame + 0xF0 (0x027E0708): its low half is 6 while playing, 9 with a map on the touch screen (the floor map or the
 //   Sea Chart).
-// - The touch screen's mode (0x027E077C, ph_assist.hpp's kTouchMode): 44 on the four-quadrant overview, 45 while a sea
+// - The touch screen's mode (release-specific): 44 on the four-quadrant overview, 45 while a sea
 //   chart zooms in, 3 as it settles, then 4 with it open. The floor map is 3 and 4 too, but it never comes through 45.
 // (Until 2026-12-24 this read a word of the main binary's bss, 0x020679D8 on the USA release. It stayed 0 in that room by
 // either way when checked, so the lid never closed.)
 #pragma once
+
+#include "ph_game_memory.hpp"
 
 #include <cstdint>
 
@@ -22,9 +24,7 @@ namespace ph::crest {
 
 constexpr int kTempleCourse = 37;  // dngn_main
 constexpr int kCrestMap = 8;       // the crest door's floor
-constexpr uint32_t kGameScreen = 0x027E0708u;
 constexpr uint32_t kMapScreen = 9;
-constexpr uint32_t kTouchMode = 0x027E077Cu;
 constexpr uint32_t kOverview = 44, kZooming = 45, kSettling = 3, kMapOpen = 4;
 constexpr int kSettleFrames = 60;  // the chart open this long before the lid (its zoom in is done well before; seen on a phone)
 constexpr int kLidFrames = 60;     // the lid kept closed (a second; a tap of C or LID is half that)
@@ -63,12 +63,13 @@ private:
 };
 
 template <class Peek32>
-Seen read(Peek32&& peek32, int course, int map) {
+Seen read(Peek32&& peek32, int course, int map, const game_memory::Addresses& addr) {
     Seen s;
     s.course = course, s.map = map;
     if (course != kTempleCourse || map != kCrestMap) return s;  // (nothing else is read anywhere else)
-    s.game_screen = peek32(kGameScreen);
-    s.touch_mode = peek32(kTouchMode) & 0xFFu;
+    if (!addr.game_screen || !addr.touch_mode) return s;
+    s.game_screen = peek32(addr.game_screen);
+    s.touch_mode = peek32(addr.touch_mode) & 0xFFu;
     return s;
 }
 

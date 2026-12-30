@@ -76,16 +76,18 @@ void test_only_the_sea_chart_at_the_door() {
 }
 
 void test_reads_only_at_the_door() {
-    std::map<uint32_t, uint32_t> ram = {{ph::crest::kGameScreen, 0x20009u}, {ph::crest::kTouchMode, 45}};
+    std::map<uint32_t, uint32_t> ram = {{0x027E0708u, 0x20009u}, {0x027E077Cu, 45}};
     int reads = 0;
     auto peek = [&](uint32_t a) {
         reads++;
         return ram[a];
     };
-    Seen s = ph::crest::read(peek, 37, 8);
+    Seen s = ph::crest::read(peek, 37, 8, ph::game_memory::kUsa);
     CHECK(ph::crest::map_at_crest(s) && s.touch_mode == ph::crest::kZooming);
     reads = 0;
-    s = ph::crest::read(peek, 11, 0);  // elsewhere: nothing is read
+    s = ph::crest::read(peek, 37, 8, ph::game_memory::kKorea);
+    CHECK(reads == 0 && !ph::crest::map_at_crest(s));
+    s = ph::crest::read(peek, 11, 0, ph::game_memory::kEurope);  // elsewhere: nothing is read
     CHECK(reads == 0 && !ph::crest::map_at_crest(s));
 }
 

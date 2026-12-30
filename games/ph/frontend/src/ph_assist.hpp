@@ -9,6 +9,8 @@
 // reads no address of its own (main.cpp gives it the conversation and the screens).
 #pragma once
 
+#include "ph_game_memory.hpp"
+
 #include <algorithm>
 #include <cstdint>
 #include <functional>
@@ -22,7 +24,7 @@ using Peek = std::function<uint32_t(uint32_t)>;
 using Poke = std::function<bool(uint32_t, uint32_t)>;
 
 constexpr uint32_t kPlayerPos = 0x027E0F94;  // gPlayerPos: x, y, z (Q12); at sea, the ship's (the ship follows it)
-constexpr uint32_t kGameMode = 0x027E0618;   // 2: in the game (not the title or the file screen)
+constexpr uint32_t kGameMode = game_memory::kUsa.game_mode;   // 2: in the game (not the title or the file screen)
 // Before play: the start-up screens (Game::mModeId 1, zeldaret/ph GameMode.hpp), the title (mode 2 as in the game, but
 // in a course of its own, "demo_title", a scene with Link at first counted as free) and the file select (3).
 constexpr bool main_menu(uint32_t game_mode, bool title_course) {
@@ -127,7 +129,7 @@ public:
         bool engine_a_top = false;  // the 3D on the top screen (the map came down to the touch screen)
         bool map_key = false;     // the player's map key went down this frame (as the game sees it)
         bool busy = false;        // answers to choose from, a shop's wares, or a finger on the touch screen
-        bool map_ready = true;    // the map fully open, taking taps (touch-screen mode 4: kTouchMode)
+        bool map_ready = true;    // the map fully open, taking taps (touch-screen mode 4)
         uint32_t held = 0, pressed = 0;  // the player's DS buttons
     };
     struct Out {
@@ -138,7 +140,6 @@ public:
     static constexpr uint32_t kKeyA = 1u << 0, kKeyB = 1u << 1;  // (DS bits: ntr::KeyA, ntr::KeyB)
     // The touch screen's UI mode (data_027e077c +0, DTCM: the same address on USA and Europe, zeldaret/ph; its low
     // byte): 4 once a map is fully open.
-    static constexpr uint32_t kTouchMode = 0x027E077Cu;
     static constexpr uint32_t kMapOpen = 4;
 
     Out step(const In& in) {
@@ -169,7 +170,7 @@ private:
     uint32_t swallow_ = 0;
 };
 
-// The touch screen's modes (MapInTalk::kTouchMode) with a back arrow at the bottom left: the land map, the sea chart, the
+// The touch screen's modes with a back arrow at the bottom left: the land map, the sea chart, the
 // Collection, the ship looked at up close, the chart of the seas. B taps it at once there, even just after a conversation, when the pointer still waits
 // for the stick.
 // (of those, the Collection's pages, and View Ship, 31)
@@ -243,7 +244,7 @@ bool letter_slip(const Peek32& peek) {
     const uint32_t map = ram(keeper) ? peek(keeper) : 0;
     const uint32_t slip = ram(map) ? peek(map + 0x48) : 0;
     const uint32_t box = ram(slip) ? peek(slip + 0x554) : 0;
-    return ram(box) && box == peek(0x027E0C68u + 0x28) && ((peek(slip + 0x588) >> 16) & 0xFF) == 1;
+    return ram(box) && box == peek(game_memory::kUsa.messages + 0x28) && ((peek(slip + 0x588) >> 16) & 0xFF) == 1;
 }
 
 // What is up to be drawn on by hand in the middle of a scene, where the pointer otherwise stays away:
@@ -304,7 +305,7 @@ constexpr bool draw_page(uint32_t mode) { return mode == 59; }
 // are found by their sprites, else touched where the game has them.
 class WallPicture {
 public:
-    static constexpr uint32_t kUp = 55;        // the touch screen's mode (MapInTalk::kTouchMode): the picture, taking taps
+    static constexpr uint32_t kUp = 55;        // the touch screen's mode: the picture, taking taps
     static constexpr uint32_t kSlate = 59;     // ... the Cyclone Slate at sea, taking taps: the same two buttons (Sea Chart)
     static constexpr uint32_t kChartIn = 40, kChartOpen = 44;  // the chart it opens: sliding in (then as the map), and up
     static constexpr uint32_t kMapFirst = 2;   // the land map: 2 and 3 as it slides in, 4 (MapInTalk::kMapOpen) taking taps

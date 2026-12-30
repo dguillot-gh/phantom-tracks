@@ -71,6 +71,25 @@ class BuildTests(unittest.TestCase):
         self.rom('z.nds',priority=5);expected=self.rom('a.NDS',priority=5);self.rom('b.nds',priority=1)
         self.assertEqual(find_rom(data=self.data,directories=[self.root],env={}).path,expected)
 
+    def test_recognised_unsupported_rom(self):
+        path = self.rom('disabled.nds', priority=100)
+        info = self.data['romMetadata'][hashlib.sha1(path.read_bytes()).hexdigest()]
+        info['supported'] = False
+        args = dict(data=self.data, directories=[self.root], env={})
+        with self.assertRaisesRegex(BuildError, 'Recognised ROM'):
+            find_rom(**args)
+        other = self.rom('other.nds', 'eur')
+        self.assertEqual(find_rom(**args).path, other)
+        with self.assertRaisesRegex(BuildError, 'Recognised ROM'):
+            find_rom(path, **args)
+        with self.assertRaises(BuildError):
+            find_rom(region='usa', **args)
+        info['supported'] = 'false'
+        metadata = self.root / 'game.json'
+        metadata.write_text(json.dumps(self.data))
+        with self.assertRaisesRegex(BuildError, 'boolean'):
+            load_game(metadata)
+
     def test_search_is_bounded(self):
         sub=self.root/'sub';sub.mkdir();(sub/'hidden.nds').write_bytes(b'x')
         with self.assertRaises(BuildError):find_rom(data=self.data,directories=[self.root],env={})

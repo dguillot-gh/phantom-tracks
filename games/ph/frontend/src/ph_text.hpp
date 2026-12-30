@@ -4,6 +4,8 @@
 // at the window's native resolution.
 #pragma once
 
+#include "ph_release.hpp"
+
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -28,7 +30,10 @@ extern const size_t kHdTextFontSize;
 using ntr::HdGlyph;
 
 // Which release the game is (its variables are elsewhere in each): before it runs.
-void set_text_release(bool europe);
+void set_text_release(Release release);
+// Keep the original screen visible when Korean dialogue cannot be mirrored safely.
+bool needs_original_text();
+bool name_entry_visible();
 // HD text itself, and Top text on touch: the second only records the letters the DS drew, for the subtitles, and
 // never takes the DS's own letters away (with HD text off a speech bubble keeps them, subtitles or not).
 void set_hd_text_enabled(bool enabled, bool subtitles = false);

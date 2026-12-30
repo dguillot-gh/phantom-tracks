@@ -20,7 +20,6 @@ namespace {
 
 // ---- Phantom Hourglass (USA / AZEE) verified RAM & DTCM layout ----
 // DTCM singleton pointers (zeldaret/ph config/usa/arm9/dtcm/symbols.txt):
-constexpr uint32_t kGameModeId       = 0x027E0618u;  // Game::mModeId (2 = Adventure)
 constexpr uint32_t kPtrMapManager    = ph::kMapManager;  // MapManager*
 constexpr uint32_t kPtrAdvFlags      = 0x027E0F74u;  // AdventureFlags*
 constexpr uint32_t kPtrPlayer        = 0x027E0F90u;  // PlayerBase*
@@ -432,7 +431,8 @@ void Achievements::set_progress_locked(int idx, int cur) {
     }
 }
 
-void Achievements::tick(const ntr::Runtime& rt, uint64_t now_ms) {
+void Achievements::tick(const ntr::Runtime& rt, uint64_t now_ms, uint32_t mode_addr) {
+    if (!mode_addr) return;
     bool newly_unlocked = false;
     {
         std::lock_guard<std::mutex> lock(mutex_);
@@ -443,7 +443,7 @@ void Achievements::tick(const ntr::Runtime& rt, uint64_t now_ms) {
         }();
 
         // Only evaluate during active Adventure gameplay (GameModeId_Adventure == 2) with valid DTCM singletons.
-        const uint32_t game_mode = rt.peek32(kGameModeId);
+        const uint32_t game_mode = rt.peek32(mode_addr);
         const uint32_t im_ptr = rt.peek32(kPtrItemManager);
         const uint32_t pm_ptr = rt.peek32(kPtrPlayerManager);
         const uint32_t af_ptr = rt.peek32(kPtrAdvFlags);
@@ -698,9 +698,11 @@ void Achievements::tick(const ntr::Runtime& rt, uint64_t now_ms) {
                 }
             }
 
-            // #15 A Vision of Darkness: rescue Astrid on Isle of Ember (0x0D14 basement -> 0x0D0A house, or Blaaz beaten)
+            // #15 A Vision of Darkness. The stairs also lead home while Astrid is still locked in.
+            // The rescue sets both flags in adv[8] (0x19 -> 0x3B on AZEK) before returning upstairs.
             if (scene == 0x0D14u) tr_.visited_astrid_basement = true;
-            if ((tr_.visited_astrid_basement && scene == 0x0D0Au) || has_adv_bit(adv, 3, 0x20u)) {
+            const bool rescued_astrid = tr_.visited_astrid_basement && scene == 0x0D0Au && (adv[8] & 0x22u) == 0x22u;
+            if (rescued_astrid || has_adv_bit(adv, 3, 0x20u)) {
                 unlock_locked(kAVisionOfDarkness, now_ms);
             }
 

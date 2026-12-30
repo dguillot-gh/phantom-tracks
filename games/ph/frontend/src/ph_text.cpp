@@ -2,6 +2,8 @@
 #include "stb_truetype.h"
 
 #include "ph_text.hpp"
+#include "ph_hook_addresses.hpp"
+#include "ph_text_layout.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -11,6 +13,19 @@
 #include <mutex>
 #include <unordered_map>
 #include <vector>
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <filesystem>
+#include <fstream>
+#elif defined(__ANDROID__)
+#include <fstream>
+#include <memory>
+#include <new>
+#endif
+#include <cstdio>
 
 #include "button_icons.hpp"
 #include "hd_cover.hpp"
@@ -19,10 +34,7 @@
 namespace ph {
 namespace {
 
-// (the game's OAM manager of each 2D engine: the second is 0x22D4 after the first)
-constexpr uint32_t kOamMgrUsa = 0x02063DECu, kOamMgrEurope = 0x02063E4Cu, kOamMgrStep = 0x22D4u;
-uint32_t g_oam_mgr = kOamMgrUsa;  // (set before the game runs)
-constexpr uint32_t kSingleEngineFlag = 0x027E0C54u;
+const hook_addresses::Addresses* g_addresses = &hook_addresses::kUsa;
 constexpr uint32_t kDispCntA = 0x04000000u;
 constexpr uint32_t kDispCntB = 0x04001000u;
 constexpr uint32_t kMasterBrightA = 0x0400006Cu;
@@ -52,6 +64,7 @@ struct RecordedGlyph {
 
 struct ObjCanvas {
     std::vector<RecordedGlyph> glyphs;
+    bool needs_original = false;
     int16_t kept_y = -1;  // the row of the last symbol left to the DS (the next letter there is kAfterKept), or -1
 };
 
@@ -103,7 +116,105 @@ stbtt_fontinfo g_font{};
 std::atomic<int> g_font_state{0};  // 0 uninit, 1 ready, -1 failed
 std::mutex g_font_init_mutex;
 
+// Only use the OS installation, never a font supplied by a ROM or working directory.
+// The memory must outlive the atlas: stbtt_fontinfo points into the file.
+const stbtt_fontinfo* korean_font() {
+#ifdef _WIN32
+    static const stbtt_fontinfo* const face = []() -> const stbtt_fontinfo* {
+        wchar_t dir[MAX_PATH];
+        const UINT n = GetSystemWindowsDirectoryW(dir, MAX_PATH);
+        if (!n || n >= MAX_PATH) return nullptr;
+        std::ifstream file(std::filesystem::path(dir) / L"Fonts" / L"malgun.ttf", std::ios::binary | std::ios::ate);
+        const std::streamoff size = file.tellg();
+        if (size < 1024 || size > 64 * 1024 * 1024) return nullptr;
+        static std::vector<unsigned char> bytes(static_cast<size_t>(size));
+        if (!file.seekg(0).read(reinterpret_cast<char*>(bytes.data()), size)) return nullptr;
+        static stbtt_fontinfo info{};
+        if (!stbtt_InitFont(&info, bytes.data(), 0)) return nullptr;
+        // Reject a partial face before any letter in a mixed line is intercepted.
+        for (int cp = 0xAC00; cp <= 0xD7A3; ++cp)
+            if (!stbtt_FindGlyphIndex(&info, cp)) return nullptr;
+        return &info;
+    }();
+    return face;
+#elif defined(__ANDROID__)
+    static const stbtt_fontinfo* const face = []() -> const stbtt_fontinfo* {
+        // System image only. No external storage, ROM paths or bundled font.
+        static std::unique_ptr<unsigned char[]> bytes;
+        static stbtt_fontinfo info{};
+        constexpr const char* paths[] = {
+            "/system/fonts/NotoSansKR-Regular.ttf",
+            "/system/fonts/NotoSansCJKkr-Regular.otf",
+            "/system/fonts/NotoSansCJK-Regular.ttc",
+            // Some Android images ship Sans as CFF2, but Serif still uses CFF.
+            "/system/fonts/NotoSerifCJK-Regular.ttc",
+            "/system/fonts/NanumGothic.ttf",
+        };
+        for (const char* path : paths) {
+            std::ifstream file(path, std::ios::binary | std::ios::ate);
+            const std::streamoff size = file.tellg();
+            if (size < 1024 || size > 64 * 1024 * 1024) continue;
+            bytes.reset(new (std::nothrow) unsigned char[static_cast<size_t>(size)]);
+            if (!bytes || !file.seekg(0).read(reinterpret_cast<char*>(bytes.get()), size)) continue;
+            const int count = stbtt_GetNumberOfFonts(bytes.get());
+            if (count < 1 || count > 32) continue;
+            for (int i = 0; i < count; ++i) {
+                const int offset = stbtt_GetFontOffsetForIndex(bytes.get(), i);
+                stbtt_fontinfo candidate{};
+                if (offset < 0 || offset > size - 12 || !stbtt_InitFont(&candidate, bytes.get(), offset)) continue;
+                // CJK faces can share all Hangul codepoints. Match the KR PostScript name.
+                if (count > 1) {
+                    int length = 0;
+                    const char* name = stbtt_GetFontNameString(&candidate, &length, 3, 1, 0x409, 6);
+                    constexpr char sans[] = "NotoSansCJKkr-Regular";
+                    constexpr char serif[] = "NotoSerifCJKkr-Regular";
+                    if (!name || (!stbtt_CompareUTF8toUTF16_bigendian(sans, sizeof(sans) - 1, name, length) &&
+                                  !stbtt_CompareUTF8toUTF16_bigendian(serif, sizeof(serif) - 1, name, length))) continue;
+                }
+                int cp = 0xAC00;
+                while (cp <= 0xD7A3 && stbtt_FindGlyphIndex(&candidate, cp)) ++cp;
+                if (cp <= 0xD7A3 || !stbtt_FindGlyphIndex(&candidate, ' ')) continue;
+                // Probe cap-height reference, Hangul and the two remapped punctuation marks.
+                const float scale = stbtt_ScaleForPixelHeight(&candidate, 48.0f);
+                bool usable = true;
+                for (int ch : {72, 0xAC00, 0xD55C, 0xD7A3, 0x00B7, 0xFF5E}) {
+                    int w = 0, h = 0;
+                    if (!stbtt_FindGlyphIndex(&candidate, ch)) { usable = false; break; }
+                    auto* bitmap = stbtt_GetCodepointBitmap(&candidate, scale, scale, ch, &w, &h, nullptr, nullptr);
+                    usable = bitmap && w > 0 && h > 0 && std::any_of(bitmap, bitmap + w * h, [](unsigned char v) { return v != 0; });
+                    if (bitmap) stbtt_FreeBitmap(bitmap, nullptr);
+                    if (!usable) break;
+                }
+                if (!usable) continue;
+                info = candidate;
+                std::fprintf(stderr, "text: AZEK Android system font %s face %d\n", path, i);
+                return &info;
+            }
+        }
+        bytes.reset();
+        return nullptr;
+    }();
+    return face;
+#else
+    return nullptr;
+#endif
+}
+
+std::atomic<bool> g_original_text{false};
+
+// Called with g_mutex held. A missing symbol should affect only its dialogue,
+// not force the two-screen layout for the rest of the game.
+void clear_original(ObjCanvas& canvas) {
+    canvas.kept_y = -1;
+    if (!canvas.needs_original) return;
+    canvas.needs_original = false;
+    for (const auto& entry : g_canvases)
+        if (entry.second.needs_original) return;
+    g_original_text.store(g_addresses == &hook_addresses::kKorea && !korean_font());
+}
+
 const stbtt_fontinfo* ensure_font() {
+    if (g_addresses == &hook_addresses::kKorea) return korean_font();
     int st = g_font_state.load(std::memory_order_acquire);
     if (st == 1) return &g_font;
     if (st == -1) return nullptr;
@@ -282,7 +393,20 @@ bool is_whitespace(uint16_t cp) {
 
 }  // namespace
 
-void set_text_release(bool europe) { g_oam_mgr = europe ? kOamMgrEurope : kOamMgrUsa; }
+void set_text_release(Release release) {
+    if (const auto* addresses = hook_addresses::for_runtime(release)) g_addresses = addresses;
+    const bool original = release == Release::Korea && !korean_font();
+    g_original_text.store(original);
+    if (release == Release::Korea)
+        std::fprintf(stderr, "text: AZEK %s\n", original ? "using original DS text (no Korean font)" : "using system Korean font");
+}
+
+bool needs_original_text() { return g_original_text.load(std::memory_order_relaxed); }
+
+bool name_entry_visible() {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    return name_entry(g_visible[0]);
+}
 
 void set_hd_text_enabled(bool enabled, bool subtitles) {
     g_enabled.store(enabled, std::memory_order_relaxed);
@@ -290,11 +414,16 @@ void set_hd_text_enabled(bool enabled, bool subtitles) {
 }
 
 bool subtitles_recorded() {
-    return g_subtitles.load(std::memory_order_relaxed) && !g_paused.load(std::memory_order_relaxed);
+    return g_subtitles.load(std::memory_order_relaxed) && !g_paused.load(std::memory_order_relaxed) && !needs_original_text();
+}
+
+static bool can_present_text() {
+    return !g_paused.load(std::memory_order_relaxed) &&
+           (g_addresses != &hook_addresses::kKorea || korean_font());
 }
 
 bool hd_text_enabled() {
-    return g_enabled.load(std::memory_order_relaxed) && !g_paused.load(std::memory_order_relaxed);
+    return g_enabled.load(std::memory_order_relaxed) && can_present_text();
 }
 
 void set_hd_text_paused(bool paused) { g_paused.store(paused, std::memory_order_relaxed); }
@@ -311,6 +440,7 @@ const stbtt_fontinfo* hd_font_info() {
 
 void hd_text_reset() {
     std::lock_guard<std::mutex> lock(g_mutex);
+    g_original_text.store(g_addresses == &hook_addresses::kKorea && !korean_font());
     g_canvases.clear();
     g_pending[0].clear();
     g_pending[1].clear();
@@ -325,6 +455,7 @@ void hd_text_reset() {
 
 namespace {
 constexpr uint32_t kHdStateMagic = 0x31544850u;  // "PHT1"
+constexpr uint32_t kFallbackMagic = 0x31464850u;  // "PHF1"
 }
 
 std::vector<uint8_t> hd_text_save() {
@@ -336,10 +467,24 @@ std::vector<uint8_t> hd_text_save() {
     };
     const uint32_t head[3] = {kHdStateMagic, uint32_t(sizeof(RecordedGlyph)), uint32_t(g_canvases.size())};
     put(head, sizeof head);
+    uint32_t fallback_count = 0;
     for (const auto& [addr, canvas] : g_canvases) {
         const uint32_t h2[2] = {addr, uint32_t(canvas.glyphs.size())};
         put(h2, sizeof h2);
         if (!canvas.glyphs.empty()) put(canvas.glyphs.data(), canvas.glyphs.size() * sizeof(RecordedGlyph));
+        if (canvas.needs_original || canvas.kept_y != -1) ++fallback_count;
+    }
+    // Old readers stop after the canvas list. Leave ordinary PHT1 files unchanged.
+    if (fallback_count) {
+        const uint32_t extra[2] = {kFallbackMagic, fallback_count};
+        put(extra, sizeof extra);
+        for (const auto& [addr, canvas] : g_canvases) {
+            if (!canvas.needs_original && canvas.kept_y == -1) continue;
+            const uint16_t original = canvas.needs_original;
+            put(&addr, sizeof addr);
+            put(&original, sizeof original);
+            put(&canvas.kept_y, sizeof canvas.kept_y);
+        }
     }
     return out;
 }
@@ -362,8 +507,28 @@ bool hd_text_restore(const std::vector<uint8_t>& data) {
         c.glyphs.resize(h2[1]);
         if (h2[1] && !get(c.glyphs.data(), h2[1] * sizeof(RecordedGlyph))) return false;
     }
+    bool needs_original = false;
+    if (at < data.size()) {
+        uint32_t extra[2];
+        if (!get(extra, sizeof extra) || extra[0] != kFallbackMagic || extra[1] > canvases.size()) return false;
+        for (uint32_t i = 0; i < extra[1]; ++i) {
+            uint32_t addr;
+            uint16_t original;
+            int16_t row;
+            if (!get(&addr, sizeof addr) || !get(&original, sizeof original) || !get(&row, sizeof row)) return false;
+            auto it = canvases.find(addr);
+            if (it == canvases.end() || original > 1 || (!original && row == -1)) return false;
+            auto& canvas = it->second;
+            if (canvas.needs_original || canvas.kept_y != -1) return false;
+            canvas.needs_original = original != 0;
+            canvas.kept_y = row;
+            needs_original |= canvas.needs_original;
+        }
+        if (at != data.size()) return false;
+    }
     std::lock_guard<std::mutex> lock(g_mutex);
     g_canvases = std::move(canvases);
+    g_original_text.store(needs_original || (g_addresses == &hook_addresses::kKorea && !korean_font()));
     g_pending[0].clear();
     g_pending[1].clear();
     for (int e = 0; e < 2; e++) g_flushed[e] = {}, g_next[e].clear();
@@ -446,12 +611,14 @@ namespace ntr::game {
 void hd_text_draw_list(int layer, std::vector<HdGlyph>& out) { ph::hd_text_draw_list(layer, out); }
 void text_boxes(int layer, std::vector<TextBox>& out) {
     std::vector<ph::TextBox> boxes;
+    if (ph::needs_original_text()) { out.clear(); return; }
     ph::text_boxes(layer, boxes);
     out.clear();
     out.reserve(boxes.size());
     for (const auto& b : boxes) out.push_back({b.x0, b.y0, b.x1, b.y1});
 }
 bool top_speech_bubble(TextBox& out) {
+    if (ph::needs_original_text()) return false;
     ph::TextBox b;
     if (!ph::top_speech_bubble(b)) return false;
     out = {b.x0, b.y0, b.x1, b.y1};
@@ -465,19 +632,25 @@ const stbtt_fontinfo* ui_font_info() { return ph::ensure_ui_font(); }
 // Tracks every OBJ text canvas (NPC dialogue boxes, signs, prompts) while leaving BG canvases untouched.
 extern "C" void ph_text_obj_init(NtrCpu* c) {
     std::lock_guard<std::mutex> lock(ph::g_mutex);
-    ph::g_canvases[c->r[0]].glyphs.clear();
+    auto& canvas = ph::g_canvases[c->r[0]];
+    ph::clear_original(canvas);
+    canvas.glyphs.clear();
 }
 
 // Main 0x0203DDB8 (before): UnkStruct_0203dae0::Deinit(this).
 extern "C" void ph_text_obj_deinit(NtrCpu* c) {
     std::lock_guard<std::mutex> lock(ph::g_mutex);
-    ph::g_canvases.erase(c->r[0]);
+    if (auto it = ph::g_canvases.find(c->r[0]); it != ph::g_canvases.end()) {
+        ph::clear_original(it->second);
+        ph::g_canvases.erase(it);
+    }
 }
 
 // Main 0x020331C0 (before): UnkStruct_02032f0c::vfunc_10(this, clear_color, ...) -- clears the entire CharCanvas.
 extern "C" void ph_text_clear(NtrCpu* c) {
     std::lock_guard<std::mutex> lock(ph::g_mutex);
     if (auto it = ph::g_canvases.find(c->r[0]); it != ph::g_canvases.end()) {
+        ph::clear_original(it->second);
         it->second.glyphs.clear();
     }
 }
@@ -548,17 +721,27 @@ extern "C" int ph_text_draw_char(NtrCpu* c) {
         return 1;
     }
 
-    const stbtt_fontinfo* font = hd ? ph::ensure_font() : nullptr;
+    const bool korean = ph::g_addresses == &ph::hook_addresses::kKorea;
+    const stbtt_fontinfo* font = (hd || korean) ? ph::ensure_font() : nullptr;
     if (hd && !font) return 0;
 
-    const uint16_t render_code = ph::remap_codepoint(ccode);
+    const uint16_t render_code = korean ? ph::korean_text_code(ccode) : ph::remap_codepoint(ccode);
     const bool space = ph::is_whitespace(render_code);
     ph::NftrMetrics m;
     if (!ph::lookup_nftr_metrics(c, pFont, ccode, m)) return 0;
     // Left to the DS: a Private Use Area symbol (the game's own button and icon glyphs), a letter the HD font lacks, a
     // rotated or vertical one. With HD text on, its row is noted: the next letter there goes on from its DS place, so
     // the HD layout's narrower words never run under the symbol (hd_layout.hpp).
-    if ((ccode >= 0xE000u && ccode <= 0xF8FFu) || (hd && !space && stbtt_FindGlyphIndex(font, int(render_code)) == 0) ||
+    const bool missing = font && !space && !stbtt_FindGlyphIndex(font, int(render_code));
+    if (missing && korean && !(ccode >= 0xE000u && ccode <= 0xF8FFu)) {
+        std::lock_guard<std::mutex> lock(ph::g_mutex);
+        if (auto it = ph::g_canvases.find(this_obj); it != ph::g_canvases.end()) {
+            it->second.needs_original = true;
+            if (!ph::g_original_text.exchange(true))
+                std::fprintf(stderr, "text: AZEK missing U+%04X, keeping original dialogue visible\n", unsigned(render_code));
+        }
+    }
+    if ((ccode >= 0xE000u && ccode <= 0xF8FFu) || missing ||
         m.flags != 0) {
         if (hd) {
             std::lock_guard<std::mutex> lock(ph::g_mutex);
@@ -606,7 +789,7 @@ extern "C" void ph_text_obj_draw(NtrCpu* c) {
     const int32_t screen_x = static_cast<int32_t>(c->r[1]);
     const int32_t screen_y = static_cast<int32_t>(c->r[2]);
     // Exact 2D engine resolution (matches fn_main_02032fa0 -> fn_main_020353e4).
-    const int engine = (ntr_rd8(c, ph::kSingleEngineFlag) != 0) ? 0 : (ntr_rd8(c, this_obj + 80u) ? 1 : 0);
+    const int engine = (ntr_rd8(c, ph::g_addresses->single_engine_flag) != 0) ? 0 : (ntr_rd8(c, this_obj + ph::text_engine_field(ph::g_addresses)) ? 1 : 0);
     // Exact 4-bit hardware OBJ palette from sprite 0's OAM attr2 at this + 88 (bits 12..15).
     const uint8_t pal_idx = static_cast<uint8_t>((ntr_rd16(c, this_obj + 88u) >> 12) & 0xFu);
     // The box: its CharCanvas (at this + 0x10) is areaWidth x areaHeight characters (after charBase).
@@ -638,7 +821,9 @@ extern "C" void ph_text_obj_draw(NtrCpu* c) {
             if (!found) lines.push_back({x0, y0, x1, y1});
         }
     }
-    const bool hd = ph::hd_text_enabled();  // (off: the DS drew the letters, not the icons)
+    // The setting controls new writes. A restored or still-visible HD glyph
+    // has no DS pixels, so keep drawing it until its canvas is cleared.
+    const bool can_present = ph::can_present_text();
     const bool subtitles = ph::subtitles_recorded();
 
     auto& dst = ph::g_pending[engine];
@@ -647,7 +832,7 @@ extern "C" void ph_text_obj_draw(NtrCpu* c) {
         // The DS's own pixels are there (HD text off when it was written): only the subtitles want the letter.
         const bool ds = (g.color_idx & ph::kDsDrawn) != 0;
         if (ds && !subtitles) continue;
-        if (!hd && !ds && !ntr::icons::is_icon(g.codepoint)) continue;
+        if (!can_present && !ds && !ntr::icons::is_icon(g.codepoint)) continue;
         ph::PendingEntry e;
         e.glyph.codepoint = g.codepoint;
         e.glyph.ds_x = float(screen_x + int32_t(g.x));
@@ -674,6 +859,7 @@ extern "C" void ph_text_obj_draw(NtrCpu* c) {
 // and its words (the canvas it is itself). While its words are shown elsewhere it is only noted (set_message_left_out).
 // Nothing but the picture changes: the message runs on as ever.
 extern "C" int ph_text_sea_draw(NtrCpu* c) {
+    if (ph::needs_original_text()) return 0;
     if (!ph::g_leave_out.load(std::memory_order_relaxed)) return 0;
     if (!ph::hd_text_enabled() && !ph::subtitles_recorded()) return 0;
     const uint32_t self = c->r[0], way = ntr_rd32(c, self + 0x124u);
@@ -681,7 +867,7 @@ extern "C" int ph_text_sea_draw(NtrCpu* c) {
     if (s16(self + 0x15Cu) <= 0 || !ph::valid_main_ram(way)) return 0;  // (not shown)
     const int phase = static_cast<int8_t>(ntr_rd8(c, way + 0x29u));
     if (phase == 4) return 0;  // (a small balloon over the ship, on the touch screen, before the bubble opens)
-    const int engine = (ntr_rd8(c, ph::kSingleEngineFlag) != 0) ? 0 : (ntr_rd8(c, self + 0x50u) ? 1 : 0);
+    const int engine = (ntr_rd8(c, ph::g_addresses->single_engine_flag) != 0) ? 0 : (ntr_rd8(c, self + ph::text_engine_field(ph::g_addresses)) ? 1 : 0);
     const bool swap = ((ntr_rd32(c, ph::kPowCnt1) >> 15) & 1u) != 0;
     if (swap != (engine == 0)) return 0;  // (the touch screen's)
     if (phase == 2 && s16(way + 4u) >= 4) {  // (the bubble is open: the game draws the words from here on)
@@ -702,8 +888,8 @@ extern "C" int ph_text_sea_draw(NtrCpu* c) {
 // Commits each 2D engine's pending HD text list at exact OAM flush time and resolves live OBJ palette & brightness.
 extern "C" void ph_text_oam_flush(NtrCpu* c) {
     int engine = -1;
-    if (c->r[0] == ph::g_oam_mgr) engine = 0;
-    else if (c->r[0] == ph::g_oam_mgr + ph::kOamMgrStep) engine = 1;
+    if (c->r[0] == ph::g_addresses->oam_mgr) engine = 0;
+    else if (c->r[0] == ph::g_addresses->oam_mgr + ph::hook_addresses::kOamMgrStep) engine = 1;
     else return;
 
     const uint32_t dispcnt = ntr_rd32(c, engine == 0 ? ph::kDispCntA : ph::kDispCntB);

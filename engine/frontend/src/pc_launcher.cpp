@@ -3136,6 +3136,8 @@ Action Window::activate(View& view, const std::vector<Stop>& stops, int index) {
     if (s.option >= 0 && size_t(s.option) < view.options.size()) {
         auto& opt = view.options[size_t(s.option)];
         if (opt.kind == Option::Kind::Toggle) {
+            const size_t next = opt.chosen ? 0 : 1;
+            if (next < opt.enabled.size() && !opt.enabled[next]) return Action::None;  // never erase a saved choice
             opt.chosen = opt.chosen ? 0 : 1;
             changed_option = s.option;
             return Action::Changed;

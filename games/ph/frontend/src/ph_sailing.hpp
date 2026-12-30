@@ -22,6 +22,8 @@
 // Plain work, no SDL or OpenGL: tests/test_sailing.cpp.
 #pragma once
 
+#include "ph_release.hpp"
+
 #include <cstdint>
 #include <functional>
 #include <string>
@@ -55,8 +57,8 @@ struct Addresses {
     uint32_t player_angle = 0;  // the ship's heading (16 bits)
     bool known() const { return player_pos && route; }
 };
-Addresses addresses_for(const std::string& game_code);  // ("AZEE" and "AZEP")
-void set_release(const std::string& game_code);
+Addresses addresses_for(Release release);  // (known for "AZEE" and "AZEP")
+void set_release(Release release);
 const Addresses& release_addresses();
 
 struct Route {

@@ -235,10 +235,11 @@ static void test_look() {
 
 // The sprite buffer as measured: the lit half at x 222, palette 8 (Go) or 9 (Stop).
 static void test_read() {
-    const Addresses a = addresses_for("AZEE", 0);
+    const Addresses a = addresses_for(ph::Release::Usa, 0);
     CHECK(a.oam_lo && a.oam_hi > a.oam_lo);
-    CHECK(addresses_for("AZEP", 0).oam_lo == a.oam_lo && addresses_for("AZEP", 0).oam_hi == a.oam_hi);
-    CHECK(!addresses_for("AZEJ", 0).oam_lo);
+    CHECK(addresses_for(ph::Release::Europe, 0).oam_lo == a.oam_lo && addresses_for(ph::Release::Europe, 0).oam_hi == a.oam_hi);
+    CHECK(!addresses_for(ph::Release::Unknown, 0).oam_lo);
+    CHECK(!addresses_for(ph::Release::Korea, 0).oam_lo);
     std::map<uint32_t, uint32_t> mem;
     const auto peek = [&](uint32_t p) { auto it = mem.find(p); return it == mem.end() ? 0u : it->second; };
     // (the unlit buttons, palette 7, as in the states)
@@ -259,7 +260,7 @@ static void test_read() {
 
 // The game's Hand Setting on Left-handed: the lever at the left edge, as read from a state at sea.
 static void test_left_handed() {
-    const Addresses a = addresses_for("AZEE", 0);
+    const Addresses a = addresses_for(ph::Release::Usa, 0);
     std::map<uint32_t, uint32_t> mem;
     const auto peek = [&](uint32_t p) { auto it = mem.find(p); return it == mem.end() ? 0u : it->second; };
     mem[0x02063F5C] = 0x40024067, mem[0x02063F60] = 0x70FA;  // (unlit)
@@ -291,9 +292,9 @@ static void test_left_handed() {
     mem[0x020EC6F4] = 0x00000100, mem[0x020EC6F8] = 1;  // (its neighbours)
     CHECK(!left_handed(a, peek));
     mem[0x020EC6F4] = 0x40010100;
-    CHECK(left_handed(a, peek) && !left_handed(addresses_for("AZEP", 0), peek));
+    CHECK(left_handed(a, peek) && !left_handed(addresses_for(ph::Release::Europe, 0), peek));
     mem[0x020EC754] = 0x40010100;
-    CHECK(left_handed(addresses_for("AZEP", 0), peek) && !left_handed(addresses_for("AZEJ", 0), peek));
+    CHECK(left_handed(addresses_for(ph::Release::Europe, 0), peek) && !left_handed(addresses_for(ph::Release::Unknown, 0), peek));
 }
 
 static ntr::ObjRect obj(float x, float y, float w, float h, int pal, uint16_t a2) {
@@ -510,7 +511,7 @@ static void test_has_cannon() {
     const auto peek = [&](uint32_t a) -> uint32_t {
         return a == 0x027E0618 ? mode : a == 0x027E0FB4 ? im : a == im + 0x12C ? flags : 0;
     };
-    set_release("AZEE", 0);
+    set_release(ph::Release::Usa, 0);
     CHECK(!has_cannon(peek));
     flags = 1u << 9;
     CHECK(has_cannon(peek));
@@ -519,13 +520,16 @@ static void test_has_cannon() {
     mode = 2, im = 0;
     CHECK(has_cannon(peek));
     im = 0x02100000;
-    set_release("AZEJ", 0);  // (not known there)
-    CHECK(has_cannon(peek));
-    set_release("AZEP", 0);  // (Europe: the same place)
+    set_release(ph::Release::Europe, 0);
     flags = 0;
     CHECK(!has_cannon(peek));
     flags = 1u << 9;
     CHECK(has_cannon(peek));
+    flags = 0;
+    for (auto other : {ph::Release::Korea, ph::Release::Unknown}) {
+        set_release(other, 0);
+        CHECK(has_cannon(peek));
+    }
 }
 
 // The view's stick held on while a button is pressed: the tap is one of its own, on a button that is there. The stylus is

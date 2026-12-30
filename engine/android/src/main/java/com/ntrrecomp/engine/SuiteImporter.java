@@ -16,9 +16,11 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.security.MessageDigest;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -36,7 +38,7 @@ final class SuiteImporter {
     private SuiteImporter() {}
 
     static final String MARKER = "imported.marker";
-
+    // Keep legacy flat files alongside PH's region-specific states. Never recurse into arbitrary folders.
     static final class ImportResult {
         final boolean ok;
         final boolean keyMismatch;
@@ -75,8 +77,8 @@ final class SuiteImporter {
         final JSONArray manifestFiles = new JSONArray();
         int count = 0;
         try (ZipOutputStream zos = new ZipOutputStream(out)) {
-            count += addDirToZip(zos, new File(filesDir, "saves"), "saves/", manifestFiles);
-            count += addDirToZip(zos, new File(filesDir, "states"), "states/", manifestFiles);
+            for (String sub : RegionalFiles.get().bundleDirs)
+                count += addDirToZip(zos, new File(filesDir, sub), sub + "/", manifestFiles);
             if (prefsFile != null && prefsFile.isFile()) {
                 addFileToZip(zos, prefsFile, "shared_prefs/prefs.xml", manifestFiles);
                 count++;
@@ -95,13 +97,20 @@ final class SuiteImporter {
         return count;
     }
 
-    /** Imports a SAF .zip bundle atomically into targetFilesDir (saves/, states/) and targetPrefsFile. */
+    /** Verify the SAF bundle and check for conflicting save data before publishing it. */
     static ImportResult importBundle(InputStream in, File targetFilesDir, File targetPrefsFile) throws IOException {
         final File stage = new File(targetFilesDir, "migrate_stage");
         GameBuilder.deleteTree(stage);
-        //noinspection ResultOfMethodCallIgnored
-        stage.mkdirs();
+        Files.createDirectories(stage.toPath());
+        try {
+            return importStagedBundle(in, stage, targetFilesDir, targetPrefsFile);
+        } finally {
+            GameBuilder.deleteTree(stage);
+        }
+    }
 
+    private static ImportResult importStagedBundle(InputStream in, File stage, File targetFilesDir,
+                                                    File targetPrefsFile) throws IOException {
         final Map<String, String> actualHashes = new HashMap<>();
         final Map<String, Long> actualSizes = new HashMap<>();
         String manifestJson = null;
@@ -126,7 +135,6 @@ final class SuiteImporter {
         }
 
         if (manifestJson == null) {
-            GameBuilder.deleteTree(stage);
             return new ImportResult(false, false, 0, false, "Invalid save bundle (missing manifest.json).");
         }
 
@@ -145,24 +153,20 @@ final class SuiteImporter {
                 final Long actualSize = actualSizes.get(path);
                 if (!expectedSha.equals(actualHashes.get(path)) || actualSize == null
                         || expectedSize != actualSize.longValue()) {
-                    GameBuilder.deleteTree(stage);
                     return new ImportResult(false, false, 0, false, "Checksum mismatch for " + path);
                 }
                 verified++;
             }
             for (String stagedPath : actualHashes.keySet()) {
                 if (!manifestPaths.contains(stagedPath)) {
-                    GameBuilder.deleteTree(stage);
                     return new ImportResult(false, false, 0, false, "Unexpected file not in manifest: " + stagedPath);
                 }
             }
         } catch (Exception e) {
-            GameBuilder.deleteTree(stage);
             return new ImportResult(false, false, 0, false, "Corrupt bundle manifest: " + e.getMessage());
         }
 
         commitStage(stage, targetFilesDir, targetPrefsFile);
-        GameBuilder.deleteTree(stage);
         writeMarker(targetFilesDir);
         return new ImportResult(true, false, verified, false, "Imported " + verified + " files.");
     }
@@ -184,7 +188,7 @@ final class SuiteImporter {
             final JSONObject root = new JSONObject(json);
             final JSONArray files = root.getJSONArray("files");
             int copied = 0;
-            boolean romCopied = false;
+            int roms = 0;
             for (int i = 0; i < files.length(); i++) {
                 final JSONObject item = files.getJSONObject(i);
                 final String path = item.getString("path");
@@ -198,13 +202,14 @@ final class SuiteImporter {
                     final String got = copyAndHash(fin, dst);
                     if (!expectedSha.equals(got)) throw new IOException("SHA-256 mismatch for " + path);
                 }
-                if (path.startsWith("rom/")) romCopied = true;
+                if (path.startsWith("rom/")) roms++;
                 copied++;
             }
-            commitStage(stage, targetFilesDir, targetPrefsFile);
+            int skipped = commitStage(stage, targetFilesDir, targetPrefsFile);
+            copied -= skipped;
             GameBuilder.deleteTree(stage);
             writeMarker(targetFilesDir);
-            return new ImportResult(true, false, copied, romCopied, "Imported " + copied + " files from standalone app.");
+            return new ImportResult(true, false, copied, roms > skipped, "Imported " + copied + " files from standalone app.");
         } catch (SecurityException se) {
             GameBuilder.deleteTree(stage);
             return new ImportResult(false, true, 0, false, "Signing keys differ; use Export/Import bundle (.zip).");
@@ -215,25 +220,74 @@ final class SuiteImporter {
     }
 
     private static boolean isAllowedBundlePath(String path) {
-        if (path == null || path.contains("..") || path.startsWith("/")) return false;
-        return path.startsWith("saves/") || path.startsWith("states/") || "shared_prefs/prefs.xml".equals(path);
+        if ("shared_prefs/prefs.xml".equals(path)) return true;
+        return validFilePath(path) && RegionalFiles.get().bundleDirs.contains(path.substring(0, path.lastIndexOf('/')));
     }
 
-    private static boolean isAllowedProviderPath(String path) {
-        return isAllowedBundlePath(path) || (path != null && !path.contains("..") && path.startsWith("rom/"));
+    private static boolean validFilePath(String path) {
+        return path != null && !path.contains("..") && !path.contains("\\") && path.indexOf('/') > 0
+                && !path.endsWith("/") && !path.endsWith("/.");
     }
 
-    private static void commitStage(File stage, File targetFilesDir, File targetPrefsFile) throws IOException {
-        for (String sub : new String[] {"saves", "states", "rom"}) {
-            final File srcDir = new File(stage, sub);
-            if (srcDir.isDirectory()) copyDir(srcDir, new File(targetFilesDir, sub));
+    static boolean isAllowedProviderPath(String path) {
+        return isAllowedBundlePath(path) || (validFilePath(path) && path.startsWith("rom/") && path.lastIndexOf('/') == 3);
+    }
+
+    /** Returns the number of identical ROMs already installed. Only the provider can supply ROMs. */
+    static int commitStage(File stage, File targetFilesDir, File targetPrefsFile) throws IOException {
+        // The existing module was built for the installed ROM. Never replace that ROM during migration.
+        final File rom = new File(stage, "rom");
+        final File installed = new File(targetFilesDir, "rom");
+        final Set<File> pending = new HashSet<>();
+        int skipped = 0;
+        if (rom.isDirectory()) {
+            final File[] entries = rom.listFiles();
+            if (entries == null) throw new IOException("Cannot enumerate ROMs");
+            if (installed.exists() && !installed.isDirectory()) throw new IOException("Expected directory: rom");
+            for (File src : entries) {
+                if (!src.isFile()) continue;
+                File dst = new File(installed, src.getName());
+                if (!dst.exists()) pending.add(src);
+                else if (dst.isFile() && src.length() == dst.length() && Migrate.sha1(src).equals(Migrate.sha1(dst)))
+                    skipped++;
+                else throw new IOException("Different ROM already installed: " + src.getName());
+            }
         }
+        RegionStates.stageImport(stage, targetFilesDir);
+        // Check every state and sidecar before committing even the first cartridge save.
+        for (String sub : RegionalFiles.get().bundleDirs) {
+            final File srcDir = new File(stage, sub);
+            if (!srcDir.isDirectory()) continue;
+            final File dstDir = new File(targetFilesDir, sub);
+            if (dstDir.exists() && !dstDir.isDirectory()) throw new IOException("Expected directory: " + sub);
+            final File[] entries = srcDir.listFiles();
+            if (entries == null) throw new IOException("Cannot enumerate " + sub);
+            for (File entry : entries) {
+                if (entry.isFile() && new File(dstDir, entry.getName()).exists())
+                    throw new IOException("Existing save data: " + sub + "/" + entry.getName());
+            }
+        }
+        RegionSave.commitTransfer(stage, targetFilesDir);
+        for (String sub : RegionalFiles.get().bundleDirs) {
+            final File srcDir = new File(stage, sub);
+            if (!srcDir.isDirectory()) continue;
+            final File dstDir = new File(targetFilesDir, sub);
+            Files.createDirectories(dstDir.toPath());
+            final File[] entries = srcDir.listFiles();
+            if (entries == null) throw new IOException("Cannot enumerate " + sub);
+            for (File entry : entries) {
+                if (entry.isFile()) Files.move(entry.toPath(), new File(dstDir, entry.getName()).toPath());
+            }
+        }
+        if (!pending.isEmpty()) Files.createDirectories(installed.toPath());
+        for (File src : pending) Files.move(src.toPath(), new File(installed, src.getName()).toPath());
         final File srcPrefs = new File(stage, "shared_prefs/prefs.xml");
         if (srcPrefs.isFile() && targetPrefsFile != null) {
             //noinspection ResultOfMethodCallIgnored
             targetPrefsFile.getParentFile().mkdirs();
             copyFile(srcPrefs, targetPrefsFile);
         }
+        return skipped;
     }
 
     private static void writeMarker(File targetFilesDir) throws IOException {
@@ -301,16 +355,6 @@ final class SuiteImporter {
             }
         }
         return toHex(md.digest());
-    }
-
-    private static void copyDir(File src, File dst) throws IOException {
-        //noinspection ResultOfMethodCallIgnored
-        dst.mkdirs();
-        final File[] kids = src.listFiles();
-        if (kids == null) return;
-        for (File k : kids) {
-            if (k.isFile()) copyFile(k, new File(dst, k.getName()));
-        }
     }
 
     private static void copyFile(File src, File dst) throws IOException {

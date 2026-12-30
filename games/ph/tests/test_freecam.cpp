@@ -34,14 +34,19 @@ static void test_active_camera() {
     CHECK(active_camera(peek) == 0);
     // The table per release (the decomp's relocs.txt: USA code loads 0x02056BA0, Europe's 0x02056BE4).
     CHECK(kCameraTableUsa == 0x02056BA0u);
-    CHECK(camera_table(false) == 0x02056BA0u && camera_table(true) == 0x02056BE4u);
+    CHECK(camera_table(ph::Release::Usa) == 0x02056BA0u && camera_table(ph::Release::Europe) == 0x02056BE4u);
     w.clear();
     w[kCameraManager] = 0x02100000;
     w[0x02100004] = 0x02200000, w[0x02100008] = 0x02300000;
     w[kUiMode] = 1;
     w[(kCameraTableEurope + 1) & ~3u] = 1u << (8 * ((kCameraTableEurope + 1) & 3));
     CHECK(active_camera(peek) == 0x02200000);                     // (USA reads its own table, not Europe's)
-    CHECK(active_camera(peek, camera_table(true)) == 0x02300000);  // (and Europe's when asked)
+    CHECK(active_camera(peek, camera_table(ph::Release::Europe)) == 0x02300000);  // (and Europe's when asked)
+    set_release(ph::Release::Europe);
+    CHECK(active_camera(peek) == 0x02300000);
+    set_release(ph::Release::Korea);
+    CHECK(active_camera(peek) == 0);
+    set_release(ph::Release::Usa);
 }
 
 // The matrix's rows (right, up, back by column) and the position row, back in floats.
