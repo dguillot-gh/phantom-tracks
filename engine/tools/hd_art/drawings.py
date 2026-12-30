@@ -4,6 +4,8 @@ import random
 
 HEART = "M.5,1C.32,.82 0,.62 0,.29C0,.1 .13,0 .27,0C.38,0 .47,.06 .5,.17C.53,.06 .62,0 .73,0C.87,0 1,.1 1,.29C1,.62 .68,.82 .5,1Z"
 
+BOLD = .8  # (RocknRoll One has one weight: the letters are thickened by this much)
+
 
 def heart(x, y, w, h, fill, extra=""):
     return f'<path d="{HEART}" transform="translate({x} {y}) scale({w} {h})" fill="{fill}" {extra}/>'
@@ -25,18 +27,19 @@ def circle(x, y, r, fill, extra=""):
     return f'<circle cx="{x}" cy="{y}" r="{r}" fill="{fill}" {extra}/>'
 
 
-def text(s, x0, x1, base, size, fill="#fff", outline="#000", width=2.4, font="Rock"):
+def text(s, x0, x1, base, size, fill="#fff", outline="#000", width=2.4, font="Rock", bold=None):
     """`s` from x0 to x1 on the line `base`, with a round outline."""
+    bold = bold or (BOLD if (x1 - x0) / len(s) > 4.6 else .55)  # (narrow letters fill up sooner)
     a = f'x="{x0}" y="{base}" font-family="{font}" font-size="{size}" textLength="{x1 - x0}" lengthAdjust="spacingAndGlyphs"'
-    return (f'<text {a} fill="{outline}" stroke="{outline}" stroke-width="{width}" stroke-linejoin="round">{s}</text>'
-            f'<text {a} fill="{fill}">{s}</text>')
+    return (f'<text {a} fill="{outline}" stroke="{outline}" stroke-width="{width + bold}" stroke-linejoin="round">{s}</text>'
+            f'<text {a} fill="{fill}" stroke="{fill}" stroke-width="{bold}" stroke-linejoin="round">{s}</text>')
 
 
 def digit(d, fill, outline, base, size):
-    a = f'x="4" y="{base}" text-anchor="middle" font-family="InterB" font-size="{size}"'
+    a = f'x="4" y="{base}" text-anchor="middle" font-family="Rock" font-size="{size * 1.04:.2f}"'
     # (the block: the middle of a 0, which the outline leaves open)
-    return (rect(3, base - size * .56, 2, size * .4, outline) + f'<text {a} fill="{outline}" stroke="{outline}" stroke-width="3" stroke-linejoin="round">{d}</text>'
-            f'<text {a} fill="{fill}">{d}</text>')
+    return (rect(3, base - size * .56, 2, size * .4, outline) + f'<text {a} fill="{outline}" stroke="{outline}" stroke-width="{2.6 + BOLD}" stroke-linejoin="round">{d}</text>'
+            f'<text {a} fill="{fill}" stroke="{fill}" stroke-width="{BOLD}" stroke-linejoin="round">{d}</text>')
 
 
 def edge(width, y, seed, amp=0.45, step=2.6, start=0.0):
@@ -208,11 +211,15 @@ def ph():
         e = 1 + 4.6 * math.sin(math.pi * (y + .5) / 23) ** .8 + (1.6 if y % 2 else 0) * (0 if y in (0, 22) else 1)
         comb += f"L{e + .7:.2f},{y}Q{e:.2f},{y + .1:.2f} {e:.2f},{y + .5:.2f}Q{e:.2f},{y + .9:.2f} {e + .7:.2f},{y + 1}"
     d["card_end"] = f'<clipPath id="comb"><path d="{comb}H40Z"/></clipPath><g clip-path="url(#comb)">{d["card_mid"]}</g>'
-    return d
+    import controls
+    import icons
+    return d | icons.ph() | controls.ph()
 
 
 def st():
     d = {}
+    import controls
+    import icons  # (it uses this file's shapes)
     hi, mid, lo = "#fc3c68", "#e41c50", "#ac0c3c"
 
     def h(x, y, w, hh, c=(lo, mid, hi), glint=True):
@@ -255,8 +262,10 @@ def st():
     d["tray"] = panel(64, gold, 80, rust) + circle(16, 17, 11, "#f88414") + circle(43, 17, 11, "#f88414") + rect(59, -2, 10, 40, "#000", 0, 'data-cut="1"')
     d["tray_end"] = panel(32, gold, 30, rust)
     d["green_end"] = panel(32, ("#308804", "#90e004", "#7ccc04"), 30, "#e07c08")
-    d["bar"] = (rect(-2, -2, 40, 40, "#000") + path("M36,1H8.6C4,1 1,4.4 .6,9L0,10H-2V40H36Z", rust) + path("M36,2H8.8C4.8,2 1.8,5 1.4,9.6L-2,12V40H36Z", wood)
-                + '<g clip-path="inset(0)">' + wave(13, 3.6, vein) + wave(26, 3.6, vein) + "</g>")
+    woods = lambda w: (rect(-2, -2, w + 8, 40, "#000") + path(f"M{w + 4},1H8.6C4,1 1,4.4 .6,9L0,10H-2V40H{w + 4}Z", rust) + path(f"M{w + 4},2H8.8C4.8,2 1.8,5 1.4,9.6L-2,12V40H{w + 4}Z", wood)
+                       + wave(13, 3.6, vein) + wave(26, 3.6, vein))
+    d["bar"] = woods(32)
+    st.parts = {"heart": h, "panel": panel, "wood": woods}
     d["no_bottle"] = (path("M5.4,5.2H9.6C10.2,6.4 10.2,7.4 9.6,8.4C13,9 14.6,11.4 13.6,14C13,15.4 11.6,16 10.6,16.4C14,17.6 15.4,20 15,22.6C14.6,25.2 12.4,26 7.5,26S.4,25.2 0,22.6"
                            "C-.4,20 1,17.6 4.4,16.4C3.4,16 2,15.4 1.4,14C.4,11.4 2,9 5.4,8.4C4.8,7.4 4.8,6.4 5.4,5.2Z", "#f88414")
                       + circle(3.6, 11.8, 1, "#f8a41c") + circle(11.4, 11.8, 1, "#f8a41c") + path("M4.4,16.6L5.1,18.3L6.8,19L5.1,19.7L4.4,21.4L3.7,19.7L2,19L3.7,18.3Z", "#f8c838"))
@@ -328,4 +337,4 @@ def st():
                    + path("M10,4.6H37L33,12L27,17L31,20L24,25H10Z", "#c8b0c0") + "</g>"
                    + brick(6.2, .4, 20.6, 11, 1) + brick(22.2, .4, 36.4, 11, 2) + brick(2, 12.6, 9.8, 19, 3) + brick(11.4, 12.6, 29.6, 19, 4)
                    + brick(31.4, 13.6, 39.4, 18.8, 5) + brick(7.2, 20.6, 23.8, 27.2, 6) + brick(25.4, 21.6, 30.2, 27, 7))
-    return d
+    return d | icons.st() | controls.st()

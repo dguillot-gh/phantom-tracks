@@ -14,7 +14,7 @@ import drawings
 
 HERE = pathlib.Path(__file__).resolve().parent
 RES = HERE.parent.parent / "frontend" / "res"
-UP, PAD, WIDTH = 8, 2, 248  # texels to a DS pixel; the border round a drawing and the sheet's width, in DS pixels
+UP, PAD, WIDTH = 8, 2, 320  # texels to a DS pixel; the border round a drawing and the sheet's width, in DS pixels
 BROWSERS = (r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", r"C:\Program Files\Google\Chrome\Application\chrome.exe", "chromium", "google-chrome")
 
 
@@ -71,7 +71,7 @@ def build(game, browser, out):
             lines.append(f"{pid} {pw} {ph} {(x + PAD + int(px)) * UP} {(y + PAD + int(py)) * UP} {' '.join(mean)}")
         x, row = x + w + 2 * PAD, max(row, h + 2 * PAD)
     size = (WIDTH * UP, (y + row) * UP)
-    fonts = "".join(f"@font-face{{font-family:{n};src:url('{(RES / 'fonts' / f).as_uri()}')}}" for n, f in (("Rock", "RocknRollOne-Regular.ttf"), ("InterB", "Inter-Bold.ttf")))
+    fonts = "".join(f"@font-face{{font-family:{n};src:url('{(RES / 'fonts' / f).as_uri()}')}}" for n, f in (("Rock", "RocknRollOne-Regular.ttf"),))
     html = f"<!doctype html><style>{fonts}body{{margin:0}}svg{{position:absolute;overflow:hidden}}</style>{''.join(page)}"
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         tmp = pathlib.Path(tmp)
@@ -80,6 +80,8 @@ def build(game, browser, out):
                         "--force-device-scale-factor=1", "--default-background-color=00000000", f"--window-size={size[0]},{size[1]}", "--virtual-time-budget=4000",
                         f"--screenshot={tmp / 'a.png'}", (tmp / "a.html").as_uri()], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
         img = Image.open(tmp / "a.png").convert("RGBA").crop((0, 0, *size))
+    # (colours rounded to steps of 4, which no eye sees: a quarter smaller)
+    img = Image.merge("RGBA", [c.point([255 if v == 255 else min(252, (v + 2) // 4 * 4) for v in range(256)]) for c in img.split()])
     img.save(out / f"hd_art_{game}.png", optimize=True)
     (out / f"hd_art_{game}.txt").write_text("\n".join(lines) + "\n", newline="\n")
     print(game, size, (out / f"hd_art_{game}.png").stat().st_size // 1024, "KB,", sum(not l.startswith(("#", "up")) for l in lines), "pieces")
