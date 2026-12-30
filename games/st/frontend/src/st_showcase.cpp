@@ -94,7 +94,7 @@ Counts read_counts(const std::function<uint32_t(uint32_t)>& peek32) {
     const uint32_t im = peek32(ps + kPsItemManager);
     if (!in_main_ram(im)) return c;
     c.tears = std::min(rd8(im + kImTears), 3), c.keys = std::min(rd8(im + kImKeys), 8);
-    c.heart_rows = rd8(ps + kPsHealthMax) > 4 * 10 ? 2 : 1;
+    c.heart_rows = rd8(ps + kPsHealthMax) > 4 * 8 ? 2 : 1;  // (quarters; eight hearts to a row)
     return c;
 }
 

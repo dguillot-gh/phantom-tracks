@@ -71,6 +71,10 @@ void test_counts() {
     ram.wr32(kPs + kPsLand, 0x02105000u);
     const Counts c = read_counts(peek);
     CHECK(c.tears == 2 && c.keys == 1 && c.heart_rows == 1);
+    ram.wr8(kPs + kPsHealthMax, 4 * 8);  // (a row holds eight hearts)
+    CHECK(read_counts(peek).heart_rows == 1);
+    ram.wr8(kPs + kPsHealthMax, 4 * 9);
+    CHECK(read_counts(peek).heart_rows == 2);
     ram.wr8(kPs + kPsHealthMax, 64);
     CHECK(read_counts(peek).heart_rows == 2);
 }
