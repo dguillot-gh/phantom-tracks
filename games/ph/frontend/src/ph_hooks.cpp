@@ -4,6 +4,7 @@
 #include "game.hpp"
 #include "ph_dialogue.hpp"
 #include "ph_fog.hpp"
+#include "ph_hero_mode.hpp"
 #include "ph_pad_hooks.hpp"
 #include "ph_sea_calls.hpp"
 #include "ph_text.hpp"
@@ -120,6 +121,32 @@ extern "C" void ph_camera_test(NtrCpu* c) {
     if (wide_aspect(ntr_rd32(c, field))) ntr_wr32(c, field, 0x1555u);
 }
 
+// Hero Mode (ph_hero_mode.hpp): optional double damage and no recovery-heart world drops.
+namespace {
+std::atomic<bool> g_hero_mode{false};
+}  // namespace
+
+extern "C" void ph_hero_damage(NtrCpu* c) {
+    if (!g_hero_mode.load(std::memory_order_relaxed)) return;
+    if (ntr_rd32(c, ph::hero::kGameModeAddr) != ph::hero::kGameModeAdventure) return;
+    const int16_t delta = static_cast<int16_t>(c->r[1] & 0xFFFFu);
+    const int16_t scaled = ph::hero::scale_delta(delta, true);
+    if (scaled != delta) c->r[1] = static_cast<uint32_t>(static_cast<int32_t>(scaled));
+}
+
+extern "C" int ph_hero_heart_drop(NtrCpu* c) {
+    if (!g_hero_mode.load(std::memory_order_relaxed)) return 0;
+    if (!ph::hero::suppress_spawn(c->r[1], true)) return 0;
+    if (ntr_rd32(c, ph::hero::kGameModeAddr) != ph::hero::kGameModeAdventure) return 0;
+    const uint32_t out = ntr_rd32(c, c->r[13]);
+    if (out != 0u) {
+        ntr_wr32(c, out + 0u, ~0u);
+        ntr_wr32(c, out + 4u, ~0u);
+    }
+    c->r[0] = ~0u;
+    return 1;
+}
+
 // ITCM 0x01FFA48C: OS_IrqHandler.
 extern "C" void ph_os_irq_handler(NtrCpu* c) { ntr::nitro::irq_handler(c, A->os_irq_table, A->os_irq_handler_thread_switch); }
 
@@ -231,6 +258,8 @@ void* find_hook(const char* name) {
         {"ph_keys_screens2_load", reinterpret_cast<void*>(&ph_keys_screens2_load)},
         {"ph_keys_screens2_right", reinterpret_cast<void*>(&ph_keys_screens2_right)},
         {"ph_text_step", reinterpret_cast<void*>(&ph_text_step)},
+        {"ph_hero_damage", reinterpret_cast<void*>(&ph_hero_damage)},
+        {"ph_hero_heart_drop", reinterpret_cast<void*>(&ph_hero_heart_drop)},
         {"ph_bmg_load", reinterpret_cast<void*>(&ph_bmg_load)},
         {"ph_bmg_entry", reinterpret_cast<void*>(&ph_bmg_entry)},
     };
@@ -244,6 +273,8 @@ void shout_frame(bool shout) { g_cry.step(shout); }
 void set_wide_extra(int extra) {
     g_aspect = extra > 0 ? uint32_t(((256 + 2 * extra) * 4096 + 96) / 192) : 0x1555u;
 }
+
+void set_hero_mode(bool on) { g_hero_mode.store(on, std::memory_order_relaxed); }
 
 }  // namespace ph
 

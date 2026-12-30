@@ -485,6 +485,7 @@ struct Settings {
     int item_hold = 0;  // L / R and the item: 0 held while they are held, 1 a press holds it ready until the next (ItemHold)
     int text_speed = 0;     // the game's messages: 0 as on the DS, 1 Fast, 2 Faster (text_speed.hpp)
     bool dizziness = true;  // rolls or spins in a row leave Link dazed, as on the DS
+    bool hero_mode = false;  // Hero Mode (ph_hero_mode.hpp): double damage, no recovery-heart drops
     bool cannon_assist = false;  // Cannon aim assist (cannon_aim.hpp)
     bool lock_on = false;     // LT held keeps Link facing an enemy (ph_lock.hpp)
     bool quick_cycle = true;  // D-pad Left/Right tapped quick-cycle unlocked items on foot (quick_wheel.hpp)
@@ -640,6 +641,7 @@ Settings load_settings(const fs::path& p) {
         else if (k == "item_hold") s.item_hold = std::clamp(std::atoi(v.c_str()), 0, 1);
         else if (k == "text_speed") s.text_speed = std::clamp(std::atoi(v.c_str()), 0, 2);
         else if (k == "dizziness") s.dizziness = v == "1";
+        else if (k == "hero_mode") s.hero_mode = v == "1";
         else if (k == "cannon_assist") s.cannon_assist = v == "1";
         else if (k == "quick_cycle") s.quick_cycle = v != "0";
         else if (k == "wheel_cycle") s.wheel_cycle = std::clamp(std::atoi(v.c_str()), 0, 2);
@@ -745,6 +747,7 @@ bool save_settings(const fs::path& p, const Settings& s) {
     f << "item_hold=" << s.item_hold << "\n";
     f << "text_speed=" << s.text_speed << "\n";
     f << "dizziness=" << (s.dizziness ? 1 : 0) << "\n";
+    f << "hero_mode=" << (s.hero_mode ? 1 : 0) << "\n";
     f << "cannon_assist=" << (s.cannon_assist ? 1 : 0) << "\n";
     f << "quick_cycle=" << (s.quick_cycle ? 1 : 0) << "\n";
     f << "wheel_cycle=" << s.wheel_cycle << "\n";
@@ -4651,6 +4654,7 @@ private:
             ms.item_hold = view.item_hold;
             ms.text_speed = view.text_speed;
             ms.dizziness = view.dizziness;
+            ms.hero_mode = view.hero_mode;
             ms.cannon_assist = view.cannon_assist;
             ms.quick_cycle = view.quick_cycle;
             ms.wheel_cycle = view.wheel_cycle;
@@ -6853,6 +6857,7 @@ int main(int argc, char** argv) {
         ms.item_hold = settings.item_hold;
         ms.text_speed = settings.text_speed;
         ms.dizziness = settings.dizziness;
+        ms.hero_mode = settings.hero_mode;
         ms.cannon_assist = settings.cannon_assist;
         ms.quick_cycle = settings.quick_cycle;
         ms.wheel_cycle = settings.wheel_cycle;
@@ -6929,6 +6934,7 @@ int main(int argc, char** argv) {
         settings.item_hold = ms.item_hold;
         settings.text_speed = ms.text_speed;
         settings.dizziness = ms.dizziness;
+        settings.hero_mode = ms.hero_mode;
         settings.cannon_assist = ms.cannon_assist;
         settings.quick_cycle = ms.quick_cycle;
         settings.wheel_cycle = ms.wheel_cycle;
@@ -8130,6 +8136,7 @@ int main(int argc, char** argv) {
         shared.goron_direct = settings.goron_direct;
         shared.free_sailing = settings.free_sailing;
         ph::seacalls::set_quiet(ph::seacalls::left_out(settings.free_sailing, settings.sailing_calls));
+        ph::set_hero_mode(settings.hero_mode);
         shared.sail_speed = settings.sail_speed;
         shared.free_cam = settings.free_cam;
         shared.adventure_menu = settings.adventure_menu;
@@ -8272,6 +8279,7 @@ int main(int argc, char** argv) {
         if (const int want = ntr::pad::item_hold.exchange(-1); want >= 0 && want <= 1) settings.item_hold = want, changed = true;
         if (const int want = ntr::pad::text_speed.exchange(-1); want >= 0 && want <= 2) settings.text_speed = want, changed = true;
         if (const int want = ntr::pad::dizziness.exchange(-1); want >= 0) settings.dizziness = want != 0, changed = true;
+        if (const int want = ntr::pad::hero_mode.exchange(-1); want >= 0) settings.hero_mode = want != 0, changed = true;
         if (const int want = ntr::pad::cannon_assist.exchange(-1); want >= 0) settings.cannon_assist = want != 0, changed = true;
         if (const int want = ntr::pad::lock_on.exchange(-1); want >= 0) settings.lock_on = want != 0, changed = true;
         if (const int want = ntr::pad::quick_cycle.exchange(-1); want >= 0) settings.quick_cycle = want != 0, changed = true;
