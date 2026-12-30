@@ -64,6 +64,16 @@ public class MenuRowsTest {
         assertEquals(Boolean.parseBoolean(m.group(1)), MenuRows.AUTO_PUZZLES_DEFAULT);
     }
 
+    /** ...and Autosave. */
+    @Test
+    public void autosaveDefaultAsOnThePc() throws IOException {
+        final String src = new String(Files.readAllBytes(repoFile("engine/frontend/src/setting_defaults.hpp").toPath()),
+                StandardCharsets.UTF_8);
+        final Matcher m = Pattern.compile("kAutosaveDefault = (\\d+);").matcher(src);
+        assertTrue("the PC's default", m.find());
+        assertEquals(Integer.parseInt(m.group(1)), MenuRows.AUTOSAVE_DEFAULT);
+    }
+
     private static int tabIndex(String name) {
         for (int i = 0; i < MenuRows.TABS.length; i++)
             if (MenuRows.TABS[i].equals(name)) return i;

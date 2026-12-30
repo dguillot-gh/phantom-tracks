@@ -434,7 +434,7 @@ struct Settings {
     int fixes = 0;        // 3D fixes, bits: 1 fewer seams (GPU renderer's better polygons), 2 stable textures (no warp)
     int language = kLangAuto;  // DS firmware language: -1 auto (system locale), 0-5 explicit DS code
     int clock = -1;            // DS clock (Runtime::set_clock): -1 Real (local time), 0-23 today at that hour
-    int autosave = 0;          // minutes of play between autosaves (autosave.hpp; 0: off)
+    int autosave = ntr::kAutosaveDefault;  // minutes of play between autosaves (autosave.hpp; 0: off)
     int autosave_card = 0;     // States: the autosave chosen in the menu (1-3), not a slot to save to (not kept)
     bool menu_pause = true;    // the game waits while the menu is open (Pause in this menu)
     int mouse_cursor = 0;      // the system's cursor over the game (mouse_cursor.hpp): 0 shown, 1 hidden while playing

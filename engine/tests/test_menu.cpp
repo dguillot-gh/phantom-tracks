@@ -508,10 +508,10 @@ void carried_rows() {
     s.gpu = false, s.compute = false;
     CHECK(choose_row(kRowTextures, 1, s) == MenuResult::None);
 
-    // Autosave: off until it is turned on; minutes.
+    // Autosave: every 5 minutes until the player chooses; minutes.
     {
         const MenuRow* r = find(s, kRowAutosave);
-        CHECK(r && r->chosen == 0 && r->choices.size() == 5 && s.autosave == 0);
+        CHECK(r && r->chosen == 1 && r->choices.size() == 5 && s.autosave == 5);
     }
     CHECK(choose_row(kRowAutosave, 2, s) == MenuResult::Changed && s.autosave == 10 && find(s, kRowAutosave)->chosen == 2);
     CHECK(choose_row(kRowAutosave, 0, s) == MenuResult::Changed && s.autosave == 0);
@@ -757,6 +757,7 @@ void focus_on(Menu& m, MenuState& s, MenuTab tab, int id) {
 
 void input() {
     MenuState s = full_state(MenuGame::PhantomHourglass);
+    s.autosave = 0;  // (its three cards come later on)
     s.dev.on = false;
     Menu m;
     m.open = true;

@@ -16,6 +16,8 @@ final class MenuRows {
 
     /** Auto Puzzle Solve, on or off by default (as engine/frontend/src/setting_defaults.hpp). */
     static final boolean AUTO_PUZZLES_DEFAULT = false;
+    /** Minutes of play between autosaves until the player chooses (setting_defaults.hpp: kAutosaveDefault). */
+    static final int AUTOSAVE_DEFAULT = 5;
 
     // The tabs, in the order shown (L / R), as on PC. DEV only for a developer.
     static final String[] TABS = {"GAME", "DISPLAY", "GRAPHICS", "CONTROLS", "ACCESSIBILITY", "STATES", "TROPHIES", "DEV",
