@@ -263,7 +263,7 @@ final class MenuRows {
         add("controls.free_camera", CONTROLS, MAIN, "", "Free camera", TOGGLE,
                 "On foot, the right stick turns the camera around Link (a little in temples).", false,
                 BOTH_GAMES, "");
-        add("controls.rumble", CONTROLS, MAIN, "", "Rumble", TOGGLE, "The controller rumbles when Link is hurt.",
+        add("controls.rumble", CONTROLS, MAIN, "", "Rumble", TOGGLE, "The controller rumbles when Link is hurt and when the ship's cannon fires.",
                 false, PH, "");
         add("controls.aim_mode", CONTROLS, "ITEMS", "Item aiming", CHOICE,
                 "Item-aware: an item held ready (L or R) is aimed its own way: the right stick aims, RT or A uses it, "

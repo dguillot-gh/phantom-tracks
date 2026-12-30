@@ -18,7 +18,7 @@
 //   PhantomHourglass.exe <rom.nds> [--save-file F] [--data-dir D] [--input-script S] [--exit-after-frames N]
 //                        [--fullscreen] [--unpaced] [--module M] [--read-only-save] [--renderer software|gpu|compute]
 //                        [--scale 2|4|6|8] [--continue] [--wide] [--wide21] [--wide1610] [--textures off|smooth|xbr2|xbr3|xbr4|hq2|hq3|hq4]
-//                        [--fixes 0-3] [--language auto|en|fr|de|it|es] [--hd-text] [--setup] [--no-launcher]
+//                        [--fixes 0-3] [--language auto|en|fr|de|it|es] [--console-name NAME] [--hd-text] [--setup] [--no-launcher]
 //                        [--pad-mode auto|controller|touch] [--virtual-stylus off|fallback|always] [--interpolate] [--frame-rate off|60|120|144|165|240] [--fps-probe] [--gx-probe] [--gx-check] [--gx-dump-at-frame N]
 //                        [--dev] [--load-state FILE] [--warp COURSE [MAP [ENTRANCE]]] [--join-screens] [--goron-direct]
 // --dev (or dev=1 in settings.ini): the developer-only test state library on the menu's Dev category ("Jump to": the
@@ -37,6 +37,7 @@
 // interpolated or cut (--gx-probe), whether replaying a scene gives the real polygon list (--gx-check, which turns
 // interpolation off), and write one scene's commands to gx_scene.txt (game data: keep it local).
 // PC release builds (PH_PC_SETUP) open the launcher first (pc_launcher.cpp), unless a test, --continue or --no-launcher.
+#include <optional>
 #include <SDL3/SDL.h>
 #ifdef __ANDROID__
 #include <SDL3/SDL_main.h>  // (SDL's Android activity calls SDL_main in libmain.so)
@@ -146,6 +147,7 @@
 #include "touch_zones.hpp"
 #include "ui_text.hpp"
 #include "tr.hpp"
+#include "console_name.hpp"
 #include "choice_select.hpp"
 #include "scene_change.hpp"
 #include "scene_skip.hpp"
@@ -451,6 +453,7 @@ struct Settings {
     int tex_filter = 0;   // 3D texture filter (GPU/Compute): 0 Off, 1 Smooth, 2..4 xBR 2x..4x, 5..7 HQ2x..4x
     int fixes = 0;        // 3D fixes, bits: 1 fewer seams (GPU renderer's better polygons), 2 stable textures (no warp)
     int language = kLangAuto;  // DS firmware language: -1 auto (system locale), 0-5 explicit DS code
+    std::string console_name = ntr::console_name::kDefault;  // the DS's own name (console_name.hpp)
     int clock = -1;            // DS clock (Runtime::set_clock): -1 Real (local time), 0-23 today at that hour
     int autosave = 0;          // minutes of play between autosaves (autosave.hpp; 0: off)
     int autosave_card = 0;     // States: the autosave chosen in the menu (1-3), not a slot to save to (not kept)
@@ -574,6 +577,8 @@ Settings load_settings(const fs::path& p) {
         else if (k == "language") {
             const int parsed = parse_language(v);
             if (parsed >= kLangAuto) s.language = parsed;
+        } else if (k == "console_name") {
+            s.console_name = ntr::console_name::clean(v);
         } else if (k == "clock") {
             s.clock = v == "real" ? -1 : std::clamp(std::atoi(v.c_str()), 0, 23);
         }
@@ -704,6 +709,7 @@ bool save_settings(const fs::path& p, const Settings& s) {
     f << "tex_filter=" << s.tex_filter << "\n";
     f << "fixes=" << s.fixes << "\n";
     f << "language=" << language_name(s.language) << "\n";
+    f << "console_name=" << s.console_name << "\n";
     f << "clock=" << (s.clock < 0 ? std::string("real") : std::to_string(s.clock)) << "\n";
     f << "autosave=" << s.autosave << "\n";
     f << "menu_pause=" << (s.menu_pause ? 1 : 0) << "\n";
@@ -1441,7 +1447,6 @@ public:
         {
             const ntr::MapTapPuzzle map = ph::torch_map::read(ph::warp::current_course(), ph::warp::current_map(),
                                                               [this](uint32_t a) { return rt_->peek32(a); }, s_.release);
-            if (!live && (touching || held)) script_stylus_ = touching;
             const bool hand = touching || (live ? s_.stylus_used.load() : script_stylus_);
             const bool allowed = ntr::puzzles_automatic(s_.auto_puzzles.load(), hand) && !seq_busy;
             const ntr::TouchPoint t = torch_run_.step(map, allowed);
@@ -1791,8 +1796,8 @@ public:
         bool screen_b = false, screen_map = false;  // (B or the map key went down: the log's line, below)
         // The number sign or a symbol door taking the pen (ph_assist.hpp; both only up in a scene the game plays).
         const ph::assist::DrawSpot draw_spot =
-            s_.release != ph::Release::Korea && rt_->peek32(mem_.game_mode) == 2 && cutscene && !message
-                ? ph::assist::draw_spot([this](uint32_t a) { return rt_->peek32(a); }) : ph::assist::DrawSpot::None;
+            rt_->peek32(mem_.game_mode) == 2 && cutscene && !message
+                ? ph::assist::draw_spot([this](uint32_t a) { return rt_->peek32(a); }, s_.release) : ph::assist::DrawSpot::None;
         // A picture on a wall, or the slate (ph_assist.hpp, WallPicture): B taps its back arrow, the map key its Map button.
         {
             std::vector<ntr::ObjRect> objs;
@@ -1823,10 +1828,10 @@ public:
         // message's page (a tap on it: the same on every ROM). A finger or the mouse on the touch screen still comes
         // first.
         // The free camera (the Free camera setting, ph_freecam.hpp): in plain play on land the right stick turns the
-        // camera round Link instead of bringing up the pointer. Both releases.
+        // camera round Link instead of bringing up the pointer.
         bool free_cam_steer = false;
         {
-            const bool enabled = (s_.free_cam.load() || script_cam_) && s_.release != ph::Release::Korea;
+            const bool enabled = s_.free_cam.load() || script_cam_;
             const char* course = ph::warp::course_name(ph::warp::current_course());
             const auto is = [course](const char* name) { return course && std::strcmp(course, name) == 0; };
             const bool on = enabled && rt_->peek32(mem_.game_mode) == 2 && !is("sea") && !is("boss_last2") &&
@@ -1870,7 +1875,7 @@ public:
         prompt_ = {};
         draw_panel_ = draw_spot == ph::assist::DrawSpot::Sign ? 2 : draw_spot == ph::assist::DrawSpot::Door ? 1 : 0;
         link_seen_ = false;
-        if (s_.release != ph::Release::Korea) {
+        {
             const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
             types_.frame(peek);
             ph::padhooks::set_map_types(&types_);  // (A's map-object stage reads them from the game's side)
@@ -1891,8 +1896,8 @@ public:
         const float stick_x = live ? float((overlay_input ? 0 : s_.pointer_stick_x.load())) / 1000.0f : 0.0f;
         const float stick_y = live ? float((overlay_input ? 0 : s_.pointer_stick_y.load())) / 1000.0f : 0.0f;
         // The postman's slip (ph_assist.hpp): no page to turn there, a tap would be a dot on it.
-        const bool slip = s_.release != ph::Release::Korea && rt_->peek32(mem_.game_mode) == 2 && message &&
-                          ph::assist::letter_slip([this](uint32_t a) { return rt_->peek32(a); });
+        const bool slip = rt_->peek32(mem_.game_mode) == 2 && message &&
+                          ph::assist::letter_slip([this](uint32_t a) { return rt_->peek32(a); }, mem_.messages);
         {
             std::vector<ntr::ChoiceBox> answers;
             std::vector<ntr::ShopWare> wares;
@@ -1955,8 +1960,8 @@ public:
         // (the Virtual stylus setting, input_mode.hpp: may the right stick bring the pointer up on foot?)
         const ntr::VirtualStylusMode vstylus = ntr::virtual_stylus_mode(s_.virtual_stylus.load());
         const ph::assist::Sphere sphere_state =
-            s_.release != ph::Release::Korea && rt_->peek32(mem_.game_mode) == 2 && link_free
-                ? ph::assist::phantom_sphere([this](uint32_t a) { return rt_->peek32(a); }) : ph::assist::Sphere::None;
+            rt_->peek32(mem_.game_mode) == 2 && link_free
+                ? ph::assist::phantom_sphere([this](uint32_t a) { return rt_->peek32(a); }, ph::sphere::addresses_for(s_.release)) : ph::assist::Sphere::None;
         const bool sphere = sphere_state != ph::assist::Sphere::None && sphere_.by_hand(s_.auto_hourglass.load());
         const bool field_stylus = ntr::field_needs_stylus(pad_play, s_.choice_select.load()) || sphere;
         const bool field_summon = ntr::pointer_policy(ntr::InputMode::Field, vstylus, field_stylus).allow_summon;
@@ -2530,12 +2535,12 @@ public:
         // (developer: where Link is, for the debug overlay and the warp; dev_menu.hpp)
         ntr::game::dev_tools()->frame([this](uint32_t a) { return rt_->peek32(a); });
         // Faster sailing (the Sailing speed setting) and the rumble when Link is hurt (ph_assist.hpp; the
-        // same addresses in the US and European releases). Sailing: the ship's lever on the touch screen.
-        if (s_.release != ph::Release::Korea) {
+        // same addresses in every release). Sailing: the ship's lever on the touch screen.
+        {
             const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
             sail_.step(boat_rb.valid && boat_rb.lever && !reverse_.on(), ph::assist::sail_percent(s_.sail_speed.load()), peek,
                        [this](uint32_t a, uint32_t v) { return rt_->poke32(a, v); });
-            if (const ph::assist::Pulse p = hurt_.step(peek); p.ms) pulse(p);
+            if (const ph::assist::Pulse p = hurt_.step(peek, mem_.game_mode); p.ms) pulse(p);
         }
         // The temple's crest door: the Sea Chart up there takes the crest when the DS is closed (ph_crest.hpp), so the
         // lid is closed and opened for the player once a chart is fully in view.
@@ -2571,7 +2576,7 @@ public:
             wheel_last_dpad_ = pad_dpad;
             const bool key = live && s_.wheel_key.load(), key_down = key && !wheel_last_key_;
             wheel_last_key_ = key;
-            const bool may = s_.release != ph::Release::Korea && gl_ && !save_flow_.active() && !errand_.active() && walking && !minigame && !seq_busy &&
+            const bool may = gl_ && !save_flow_.active() && !errand_.active() && walking && !minigame && !seq_busy &&
                              !choice_.active && !menu_.active && !shop_.active && !ph::padhooks::holding_block() &&
                              !ph::padhooks::holding_lever() && rt_->peek32(mem_.game_mode) == 2;
             wheel_free_ = pad_play && may && !(overlay_held & ntr::KeySelect) && !pointing;
@@ -2655,7 +2660,7 @@ public:
             namespace adv = ph::adventure;
             // (the buttons held as it closed: not the game's until let go - B would swing the sword, Start open it again)
             adv_hold_.step(held, pressed);
-            const bool can = s_.adventure_menu.load() && gl_ && s_.adventure_art.ok() && s_.release != ph::Release::Korea &&
+            const bool can = s_.adventure_menu.load() && gl_ && s_.adventure_art.ok() &&
                              (link_free || boat_on) && !minigame && !cutscene && !message && !item && !aiming &&
                              !seq_busy && !shop_.active && !ph::padhooks::holding_block() && !ph::padhooks::holding_lever() &&
                              rt_->peek32(mem_.game_mode) == 2 && ph::warp::current_course() >= 0;
@@ -2786,7 +2791,7 @@ public:
 
     // The wheel would have something in it now.
     bool wheel_has_any() {
-        const ph::adventure::Inventory inv = ph::adventure::read([this](uint32_t a) { return rt_->peek32(a); });
+        const ph::adventure::Inventory inv = ph::adventure::read([this](uint32_t a) { return rt_->peek32(a); }, mem_.game_mode);
         if (!inv.valid) return false;
         wheel_slots(inv);
         return !quick_wheel_slots_.empty();
@@ -2833,7 +2838,7 @@ public:
         namespace adv = ph::adventure;
         if (slot < 0 || slot >= int(adv::kItemSlots.size())) return;
         const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
-        const adv::Inventory inv = adv::read(peek);
+        const adv::Inventory inv = adv::read(peek, mem_.game_mode);
         if (!inv.valid) return;
         wheel_slots(inv);
         wheel_equip(inv, ntr::QuickWheel::item_key_equip(quick_wheel_slots_, inv.equipped, adv::kItemSlots[size_t(slot)]));
@@ -3560,7 +3565,7 @@ private:
     static_assert(ph::gongoron::kGoronTemple != ph::sphere::kBellum && ph::gongoron::kGoronTemple != ph::sphere::kBellumbeck &&
                   ph::gongoron::kDongorongo != ph::sphere::kBellum && ph::gongoron::kDongorongo != ph::sphere::kBellumbeck);
     void goron_step(bool free, float stick_x, float stick_y, uint32_t pad_dpad, uint32_t& held, uint32_t& pressed) {
-        const bool on = ph::game_memory::has_western_layout(s_.release) && s_.goron_direct.load();
+        const bool on = ph::supports_release(s_.release) && s_.goron_direct.load();
         if (on) {
             ph::gongoron::GongoronAdapter::Frame f;
             f.build_ok = on;
@@ -4703,7 +4708,7 @@ private:
             ms.dev_tab = view.dev;
             ms.europe = s_.release == ph::Release::Europe;
             ms.korea = s_.release == ph::Release::Korea;
-            ms.button_text_rules = !ms.korea;
+            ms.button_text_rules = true;
             ms.layout = saved_layout;
             ms.hd_text = saved_hd_text;
             ms.unpaced = ntr::pad::unpaced.load();
@@ -5481,7 +5486,7 @@ int SDLCALL game_thread(void* p) {
     }
     // The action prompt's map objects (ph_mapobj.hpp): each course's map files' object lists, read from the ROM once
     // (only their types and tiles are kept).
-    if (a->shared->release != ph::Release::Korea && !a->rom.empty()) {
+    if (!a->rom.empty()) {
         try {
             const ntr::Rom r = ntr::Rom::from_bytes(a->rom);
             std::vector<std::string> paths;
@@ -5637,8 +5642,9 @@ struct TextControls {
     bool operator==(const TextControls&) const = default;
 };
 
+// (`korean`: the words are for the Korean release's own text, whatever the menus' language)
 TextControls text_controls(const ntr::ButtonMap& m, bool pad_play, bool stick, int pad_mode, SDL_Gamepad* pad,
-                           bool icons) {
+                           bool icons, bool korean) {
     TextControls t;
     if (!pad_play) return t;
     static constexpr std::pair<const char*, int> kTokens[] = {{"A", ntr::kDsA}, {"B", ntr::kDsB}, {"X", ntr::kDsX}};
@@ -5656,7 +5662,8 @@ TextControls text_controls(const ntr::ButtonMap& m, bool pad_play, bool stick, i
             if (n.empty()) n = ntr::kDsButtonNames[ds];
         }
         const bool by_stick = stick || SDL_GamepadHasAxis(pad, SDL_GAMEPAD_AXIS_LEFTX);  // (its D-pad does not walk him)
-        t.names["MOVE"] = !by_stick ? "the D-pad" : pad ? "the left stick" : "the joystick";
+        t.names["MOVE"] = korean ? (!by_stick ? "방향 패드" : pad ? "왼쪽 스틱" : "조이스틱")
+                                 : !by_stick ? "the D-pad" : pad ? "the left stick" : "the joystick";
         if (icons && (pad || !by_stick))  // (the phone's joystick: a ring, in words)
             t.names["MOVE"] =
                 ntr::icons::pad_icon(pad ? ntr::icons::pad_family(pad) : ntr::icons::Family::Nintendo,
@@ -5671,7 +5678,7 @@ TextControls text_controls(const ntr::ButtonMap& m, bool pad_play, bool stick, i
     for (const auto& [tok, ds] : kTokens) t.names[tok] = key(ds);
     if (!icons && m.key[ntr::kDsUp] == SDL_SCANCODE_UP && m.key[ntr::kDsDown] == SDL_SCANCODE_DOWN &&
         m.key[ntr::kDsLeft] == SDL_SCANCODE_LEFT && m.key[ntr::kDsRight] == SDL_SCANCODE_RIGHT)
-        t.names["MOVE"] = "the arrow keys";
+        t.names["MOVE"] = korean ? "방향키" : "the arrow keys";
     else {  // ("WASD", or the four keys' icons; "I/J/K/Numpad 5" when a name is longer than a letter)
         const std::string k[4] = {key(ntr::kDsUp), key(ntr::kDsLeft), key(ntr::kDsDown), key(ntr::kDsRight)};
         const bool letters = std::all_of(std::begin(k), std::end(k), [](const std::string& s) {
@@ -6260,6 +6267,7 @@ int main(int argc, char** argv) {
     bool lighting_arg = false;
     int ao_arg = -1;
     int glow_arg = -1;
+    std::optional<std::string> console_name_arg;  // --console-name
     int scale_arg = 0, fixes_arg = -1, language_arg = -2, filter_strength_arg = -1, master_volume_arg = -1;
 #if defined(_WIN32) && defined(PH_PC_SETUP)
     auto arguments = ntr::win_utf8_args(argc, argv);
@@ -6345,6 +6353,7 @@ int main(int argc, char** argv) {
             }
         }
         else if (a == "--fixes" && has) fixes_arg = std::atoi(argv[++i]);
+        else if (a == "--console-name" && has) console_name_arg = argv[++i];
         else if (a == "--language" && has) {
             language_arg = parse_language(argv[++i]);
             if (language_arg < kLangAuto) {
@@ -6490,6 +6499,7 @@ int main(int argc, char** argv) {
     if (const char* seam = std::getenv("PT_SEAM"); seam && !ntr::parse_seam_view(seam, ntr::seam_view()))
         std::fprintf(stderr, "PT_SEAM=%s: not s,cy,k (s 1-4, cy 0-2, k 0 or 1); left as it was\n", seam);
     if (testing) settings.language = kLangEn;  // scripted tests stay deterministic unless --language overrides it
+    if (testing) settings.console_name = ntr::console_name::kDefault;  // (and --console-name)
     if (testing) settings.adventure_menu = false;  // (and their Start is the game's own, unless --adventure-menu)
     if (hourglass_arg) settings.auto_hourglass = true;
     if (lock_on_arg) settings.lock_on = true;
@@ -6511,6 +6521,7 @@ int main(int argc, char** argv) {
     else if (textures_arg == "hq4" || textures_arg == "7") settings.tex_filter = 7;
     if (fixes_arg >= 0 && fixes_arg <= 3) settings.fixes = fixes_arg;
     if (language_arg >= kLangAuto) settings.language = language_arg;
+    if (console_name_arg) settings.console_name = ntr::console_name::clean(*console_name_arg);
     if (hd_text_arg) settings.hd_text = true;
     if (join_screens_arg) settings.join_screens = true;
     if (interpolate_arg) settings.frame_rate = 1;
@@ -6593,7 +6604,7 @@ int main(int argc, char** argv) {
     ph::boat::set_release(release, known->revision);
     ph::sailing::set_release(release);
     // (the text rules name the USA English pages: no Button names in text row on the phone for a Korean ROM either)
-    ntr::pad::button_text_rules.store(release != ph::Release::Korea);
+    ntr::pad::button_text_rules.store(true);
     // A patched ROM: Button actions take over from the patch's own code where every place it changes has a hook
     // (ph_pad_hooks.hpp, patch_takes_over: the USA D-pad patch). Another patched dump plays Link with its own code:
     // then no Button actions here (the menu says why). For testing them on such a dump anyway, PC and phone:
@@ -6613,7 +6624,7 @@ int main(int argc, char** argv) {
     // The menu's pictures and the action prompt's bubble, from this ROM (nothing of the game's art is in the program:
     // rom_art.hpp).
     shared.menu_pictures = ntr::menu_pictures(rom, ntr::MenuGame::PhantomHourglass);
-    if (release != ph::Release::Korea) shared.adventure_art.build(rom);
+    shared.adventure_art.build(rom);
 #ifndef __ANDROID__
     shared.rom_name = std::string(known->region ? known->region : "") + " (" + known->game_code + ")";
 #endif
@@ -6683,7 +6694,7 @@ int main(int argc, char** argv) {
     args.keep_rom = dev || !script_path.empty();  // (developers and test scripts: the dev sandbox)
     shared.can_restart = args.keep_rom;
     args.options.save_data = read_file(save_path);
-    args.options.console_name = "Link";
+    args.options.console_name = ntr::console_name::for_game(settings.console_name, release == ph::Release::Korea);
     args.options.language = resolve_language(settings.language, release);
     ntr::set_ui_spanish(args.options.language == kLangEs);
     args.options.clock = testing ? ntr::Runtime::kClockLeft : settings.clock;
@@ -6908,7 +6919,7 @@ int main(int argc, char** argv) {
         ms.mouse_cursor = settings.mouse_cursor;
         ms.europe = release == ph::Release::Europe;
         ms.korea = release == ph::Release::Korea;
-        ms.button_text_rules = !ms.korea;
+        ms.button_text_rules = true;
         ms.hd_text = settings.hd_text;
         ms.unpaced = ntr::pad::unpaced.load();
         ms.subtitles = settings.subtitles;
@@ -8123,7 +8134,7 @@ int main(int argc, char** argv) {
             SDL_Gamepad* hint_pad = pads.empty() || !last_input.pad() ? nullptr : pads.front();
 #endif
             TextControls tc = text_controls(settings.buttons, settings.pad_play && !rom_patched, settings.stick,
-                                            settings.pad_mode, hint_pad, settings.button_icons);
+                                            settings.pad_mode, hint_pad, settings.button_icons, release == ph::Release::Korea);
             if (!(tc == text_shown)) text_shown = tc, ph::dialogue::set_controls(tc.scheme, tc.names);
             {  // (the Single layout's key hints: the controls they name)
                 ntr::HintKeys hk;
@@ -8214,8 +8225,13 @@ int main(int argc, char** argv) {
         shared.action_prompt = settings.action_prompt;
         shared.prompt_style = settings.prompt_style;
         // The Rumble setting: the game thread's pulse, on every controller (PC and Android alike, through SDL).
-        if (const uint64_t r = shared.rumble.exchange(0); r && settings.rumble)
-            for (SDL_Gamepad* p : pads) SDL_RumbleGamepad(p, uint16_t(r), uint16_t(r >> 16), uint32_t(r >> 32));
+        // (The log tells the signal from what the controllers did with it: a pad may have no motors.)
+        if (const uint64_t r = shared.rumble.exchange(0); r && settings.rumble) {
+            int took = 0;
+            for (SDL_Gamepad* p : pads) took += SDL_RumbleGamepad(p, uint16_t(r), uint16_t(r >> 16), uint32_t(r >> 32));
+            std::fprintf(stderr, "rumble: %04x/%04x for %u ms, %d of %zu controllers took it\n", unsigned(r & 0xFFFF),
+                         unsigned(r >> 16 & 0xFFFF), unsigned(r >> 32), took, pads.size());
+        }
         {
             float sx = float(ntr::pad::stick_x.load()) / 1000.0f, sy = float(ntr::pad::stick_y.load()) / 1000.0f;
             if (settings.stick) {

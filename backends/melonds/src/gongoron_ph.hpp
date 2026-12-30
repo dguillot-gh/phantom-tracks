@@ -3,8 +3,8 @@
 // strike is a tap on an enemy in reach, as with the stylus (ph_pad_hooks.hpp, set_strike): he rolls at them and jumps, and
 // with nobody in reach a roll straight on.
 //
-// The data is at the same addresses in the USA and Europe releases (zeldaret/ph; measured on the USA one). No other
-// release is let through.
+// The data is at the same addresses in the USA, Europe and Korea releases (zeldaret/ph; measured on the USA one, and seen
+// in the running Korean one). No other release is let through.
 //   gPlayerLink          -> +0x5D: "swap asked for" (a byte). PlayerLink's update makes its own checks (his health, what
 //                        he is doing, the story's flags), swaps or not, and clears it.
 //   data_027e103c        -> the HUD: +0x26 its kind (1 to 3 have the portrait), +0 its parts, there +0x30 the portrait,
@@ -34,7 +34,7 @@ class GongoronAdapter : public ntr::remaster::ISwapCompanionAdapter {
 public:
     // What the frontend knows this frame.
     struct Frame {
-        bool build_ok = false;  // the USA or Europe release
+        bool build_ok = false;  // a supported release
         bool free = false;      // the player may act: no menu, message, scene, item, pointer or touch of the game's own
         int course = -1;
         int camera = -1;        // the way the camera looks (0x10000 a turn), -1 not known

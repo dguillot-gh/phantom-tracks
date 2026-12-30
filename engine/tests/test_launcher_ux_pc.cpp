@@ -21,19 +21,18 @@ static std::vector<Row> korea_rows_before() {
 }
 
 static void korea_limits() {
-    auto ph = korea_rows_before();
+    const auto same = [](const Row& a, const Row& b) {
+        return a.label == b.label && a.sublabel == b.sublabel && a.chosen == b.chosen && a.enabled == b.enabled;
+    };
+    const auto before = korea_rows_before();
+    auto ph = before;
     ntr::launcher::apply_korean_ph_limits(ph, true);
-    assert(ph[0].chosen == 0 && ph[0].enabled == std::vector<bool>({true, false, false}));
-    assert(ph[1].chosen == 0 && ph[1].enabled == std::vector<bool>({true, false}));
     assert(ph[2].label == "Menu language" && ph[2].chosen == 2 && ph[2].enabled[0] && !ph[2].enabled[1] && ph[2].enabled[6]);
-    assert(ph[3].chosen == 1 && ph[3].enabled.empty() && !ph[3].sublabel.empty());  // the cannon still rumbles
-    assert(ph[4].chosen == 1 && ph[4].enabled.empty() && ph[4].sublabel.empty());
-
-    auto all = korea_rows_before();  // All games: Phantom Hourglass's own rows only; the shared ones are ST's too
+    auto all = before;  // All games: the Language row is Spirit Tracks' too
     ntr::launcher::apply_korean_ph_limits(all, false);
-    assert(all[0].chosen == 0 && !all[0].enabled[2]);
-    assert(all[1].chosen == 1 && all[1].enabled.empty() && !all[1].sublabel.empty());
-    assert(all[2].label == "Firmware language" && all[2].chosen == 1 && all[2].enabled.empty());
+    assert(all[2].label == "Firmware language" && all[2].chosen == 1 && all[2].enabled.empty() && !all[2].sublabel.empty());
+    for (size_t i = 0; i < before.size(); i++)  // the rest works as on the other releases
+        if (i != 2) assert(same(ph[i], before[i]) && same(all[i], before[i]));
 
     const auto path = std::filesystem::temp_directory_path() / "ntr_launcher_korea_test.nds";
     for (const char* code : {"AZEK", "AZEE", "AZEP", "BKIK"}) {

@@ -109,7 +109,7 @@ void Art::build(std::span<const uint8_t> rom) {
     std::map<std::string, std::vector<ra::NarcFile>> files;
     const auto archive = [&](const char* path) -> const std::vector<ra::NarcFile>& {
         auto it = files.find(path);
-        if (it == files.end()) it = files.emplace(path, ra::by_kind(ra::narc(ra::nds_file(rom, path)))).first;
+        if (it == files.end()) it = files.emplace(path, ra::by_kind(ra::narc(ra::menu_file(rom, path)))).first;
         return it->second;
     };
     for (const Recipe& r : recipes()) pics[size_t(r.id)] = ra::cell(archive(r.file), "a", r.cell);

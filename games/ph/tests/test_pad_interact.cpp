@@ -224,12 +224,12 @@ static void test_walking() {
     padhooks::set_release(ph::Release::Europe);
     start(), actor(5, 2.0, 0);
     CHECK(walk_and_press().tap == 9);
-    // The Korean release has no map-object library.
+    // The Korean release: the same.
     padhooks::set_release(ph::Release::Korea);
     start(), actor(5, 2.0, 0);
     CHECK(walk_and_press().tap == 9);
-    start(), put(kPot + 0x18, 1.2, 0);
-    CHECK(walk_and_press().roll == 0);
+    start(), put(kPot + 0x18, 1.5, 0);
+    CHECK(walk_and_press().tap == 9);
     padhooks::set_release(ph::Release::Usa);
     for (int i = 0; i < 100; i++) frame(0, 0, 0, 0);
 }
@@ -672,10 +672,10 @@ int main() {
     padhooks::set_release(ph::Release::Europe);
     start(), put(kPot + 0x18, 1.2, 0);
     CHECK(taps(1.2, 0));
-    // In Korea, fall back to actor targeting.
+    // The Korean release: the same.
     padhooks::set_release(ph::Release::Korea);
-    start(), put(kPot + 0x18, 1.2, 0), actor(5, 2.5, 20);
-    CHECK(taps(2.5, 20));
+    start(), put(kPot + 0x18, 1.2, 0);
+    CHECK(taps(1.2, 0));
     padhooks::set_release(ph::Release::Usa);
     CHECK(taps(1.2, 0));
 

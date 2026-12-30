@@ -706,7 +706,7 @@ extern "C" int ph_pad_interact(NtrCpu* c) {
     }
     if (drop_asked(c)) return 1;
     const auto peek = [c](uint32_t a) { return ntr_rd32(c, a); };
-    const auto* map_types = g_release == ph::Release::Korea ? nullptr : g_map_types;
+    const auto* map_types = g_map_types;
     keep_presses(ph::prompt::link_state(peek) == 4);
     const auto world = [c](uint32_t at) { return float(int32_t(ntr_rd32(c, kPlayerPos + at))) / 4096.0f; };
     // The way A looks for something: the way he faces, or with the stick pushed the way it points.
@@ -1047,7 +1047,7 @@ extern "C" int ph_pad_lever_hold(NtrCpu* c) {
 // the same work as the instruction itself) and the patch's is skipped. With Button actions off, the patch's own code
 // runs: its controls.
 namespace {
-constexpr uint32_t kCollectionBranch = 0x0211B2B8, kCollectionBranchEurope = 0x0211B338;  // ov009: the branch after ph_keys_collection's tst
+constexpr uint32_t kCollectionBranch = 0x0211B2B8, kCollectionBranchEurope = 0x0211B338, kCollectionBranchKorea = 0x0211C330;  // ov009: the branch after ph_keys_collection's tst
 uint32_t keys_pressed(NtrCpu* c) { return ntr_rd16(c, A->keys + 2); }
 // tst rN, #mask (an immediate with no rotation leaves C; a rotated one sets C to its bit 31: 0 here)
 void tst(NtrCpu* c, uint32_t value, uint32_t mask, bool rotated) {
@@ -1090,7 +1090,6 @@ extern "C" int ph_keys_screens_left(NtrCpu* c) {
 
 // ov009: Select pressed - the Collection. The branch after it is the clean ROM's beq or the patch's bne.
 extern "C" int ph_keys_collection_load(NtrCpu* c) {
-    if (g_release == ph::Release::Korea) return 0;
     if (!g_clean_keys) return 0;
     R(0) = keys_pressed(c);
     return 1;
@@ -1098,12 +1097,13 @@ extern "C" int ph_keys_collection_load(NtrCpu* c) {
 // (The adventure menu: on a clean ROM the instruction is this same test of the presses, so it is done here with
 // Button actions off too.)
 extern "C" int ph_keys_collection(NtrCpu* c) {
-    if (g_release == ph::Release::Korea) return 0;
     if (!g_clean_keys && !g_adventure_select) return 0;
     bool open = (R(0) & ntr::KeySelect) != 0;
     if (open && g_adventure_select) g_adventure_selected = true, open = false;
     c->n = 0;
-    c->z = z_for_branch(ntr_rd32(c, g_release == ph::Release::Europe ? kCollectionBranchEurope : kCollectionBranch), !open);
+    c->z = z_for_branch(ntr_rd32(c, g_release == ph::Release::Europe  ? kCollectionBranchEurope
+                                     : g_release == ph::Release::Korea ? kCollectionBranchKorea
+                                                                       : kCollectionBranch), !open);
     return 1;
 }
 

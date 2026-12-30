@@ -10,6 +10,7 @@
 #include <cmath>
 #include <vector>
 
+#include "button_icons.hpp"
 #include "hd_text.hpp"
 
 namespace ntr::hd_layout {
@@ -61,9 +62,15 @@ inline void tighten(const std::vector<HdGlyph>& gl, const std::vector<float>& xs
     for (size_t a = 0; a < n;) {
         size_t z = a + 1;
         while (z < n && same_box(gl[a], gl[z])) ++z;
-        float least = 1e9f;
-        for (size_t i = a + 1; i < z; ++i)
-            if (row_next(gl[i - 1], xs[i - 1], gl[i], xs[i])) least = std::fmin(least, pen_gap(gl, xs, i - 1));
+        // (button pictures touch each other: their gaps tell nothing of the letters', unless they are all there is)
+        float least = 1e9f, any = 1e9f;
+        for (size_t i = a + 1; i < z; ++i) {
+            if (!row_next(gl[i - 1], xs[i - 1], gl[i], xs[i])) continue;
+            const float g = pen_gap(gl, xs, i - 1);
+            any = std::fmin(any, g);
+            if (!icons::is_icon(gl[i - 1].codepoint) && !icons::is_icon(gl[i].codepoint)) least = std::fmin(least, g);
+        }
+        if (least > 1e8f) least = any;
         // (at most kMaxSpacing: a box whose only gap is a space, "a b", has no letter spacing to see)
         const float sp = least < 1e8f ? std::fmin(least, kMaxSpacing) : 0.0f;
         float word = 1e9f;

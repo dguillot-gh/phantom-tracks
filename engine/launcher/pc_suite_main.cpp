@@ -40,6 +40,7 @@
 #include "game_id.hpp"
 #include "launch_options.hpp"
 #include "launcher_cli.hpp"
+#include "console_name.hpp"
 #include "launcher_korea.hpp"
 #include "ntr/game_registry.hpp"
 #include "ntr/rom.hpp"
@@ -780,6 +781,20 @@ void erase_scoped_key(const fs::path& shared_ini, const std::vector<fs::path>& g
     }
 }
 
+// Settings > Gameplay's DS user name (console_name.hpp), for the scope shown.
+ntr::launcher::Option console_name_row(const std::string& name) {
+    ntr::launcher::Option o;
+    o.label = "DS user name";
+    o.choices = {name};
+    o.kind = ntr::launcher::Option::Kind::Text;
+    o.category = int(ntr::launcher::Category::Game);
+    o.sublabel = "The name a new game starts with; saved games keep theirs";
+    o.key = "console_name";
+    o.value = name;
+    o.help = "Up to 8 letters. Empty: Link.\nHangul is for Korean ROMs only: other games leave it out.";
+    return o;
+}
+
 std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std::string>& cfg,
                                                  const std::map<std::string, std::string>& shared_cfg,
                                                  bool unpaced_run, int scope,
@@ -878,6 +893,7 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
 
         // Game
         {"Firmware language", {"Auto", "Japanese", "English", "French", "German", "Italian", "Spanish"}, lang_idx, {}, Kind::Stepper, int(Category::Game), "", "language"},
+        console_name_row(ntr::console_name::clean(get("console_name", ntr::console_name::kDefault))),
         {"Save state slot", slots, slot_idx, {}, Kind::Stepper, int(Category::Game), "", "slot"},
 
         // Launcher updates live on the Launcher options page, once.
@@ -920,9 +936,9 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
     }
     // (both games: the same rows; Phantom Hourglass's prompt on its USA release only)
     opts.push_back({"Adventure menu", {"Off", "On"}, is_on(get("adventure_menu", "1")) ? 1 : 0,
-                    {}, Kind::Toggle, int(Category::Game), "Start opens one menu with tabs (USA)", "adventure_menu"});
+                    {}, Kind::Toggle, int(Category::Game), "Start opens one menu with tabs (ST: USA only)", "adventure_menu"});
     opts.push_back({"Free camera", {"Off", "On"}, is_on(get("free_cam", "0")) ? 1 : 0, {}, Kind::Toggle,
-                    int(Category::Game), "On foot, the right stick turns the camera (USA)", "free_cam"});
+                    int(Category::Game), "On foot, the right stick turns the camera (ST: USA only)", "free_cam"});
     // Audio: the in-game tab's rows and order.
     const auto volume = [&](const char* label, const char* key, const char* what) {
         opts.push_back({label, kPercentSteps, std::clamp((std::atoi(get(key, "100").c_str()) + 5) / 10, 0, 10), {},
@@ -1023,7 +1039,7 @@ std::vector<std::pair<std::string, std::string>> defaults_for_category(int categ
         }
         case Category::Game: {
             std::vector<std::pair<std::string, std::string>> defs = {
-                {"language", "auto"}, {"slot", "1"},
+                {"language", "auto"}, {"console_name", ntr::console_name::kDefault}, {"slot", "1"},
                 {"join_screens", "0"},  // (a test without a row: this turns it off where it was left on)
                 {"adventure_menu", "1"}, {"free_cam", "0"},
             };
@@ -1287,6 +1303,13 @@ int run_screenshots(ntr::launcher::Window& win, const fs::path& dir) {
         shot(v, 1, open ? "launch-options-edit.png" : "launch-options.png", -1, false, int(ntr::launcher::Category::Games), -1,
              open ? int(v.options.size()) - 1 : -1);
     }
+    for (const bool open : {false, true}) {  // the DS user name: Hangul from the system's font, and the text field
+        auto v = make(0);
+        int at = -1;
+        for (size_t i = 0; i < v.options.size(); i++)
+            if (v.options[i].key == "console_name") at = int(i), v.options[i] = console_name_row(open ? "Link쀼똠" : "꿩쀼똠é");
+        shot(v, 1, open ? "ds-name-edit.png" : "ds-name.png", -1, false, int(ntr::launcher::Category::Game), -1, open ? at : -1);
+    }
     shot(make(0), 2, "about.png");
     // The Kenney controller map: both presets on their own pad, a custom map on the pad it is closest to
     // (a letter on the dpad, L unbound and showing its physical fallback), and the two vehicle pages.
@@ -1511,6 +1534,7 @@ int main(int argc, char* argv[]) {
                                                                                                : cli::kCannotStart;
     }
 
+    SDL_SetHint(SDL_HINT_IME_IMPLEMENTED_UI, "composition");  // (the text field draws a syllable as it is put together)
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD | SDL_INIT_AUDIO)) return 1;
 
     // Straight into a game (--game <id> --continue or --start), with the player's settings as Play / Continue passes
@@ -1799,7 +1823,7 @@ int main(int argc, char* argv[]) {
 
         view.options = build_options(scoped_cfg, shared_cfg, unpaced_run, settings_scope, view.launcher_update_status,
                                      settings_scope == 0 ? std::string() : std::string(games[size_t(settings_scope - 1)].id));
-        // (an installed Korean Phantom Hourglass: the rows its game ignores are off, launcher_korea.hpp)
+        // (an installed Korean Phantom Hourglass: its Language row, launcher_korea.hpp)
         for (const auto& g : games) {
             if (std::strcmp(g.id, "ph") != 0) continue;
             const std::string scoped = settings_scope == 0 ? std::string() : std::string(games[size_t(settings_scope - 1)].id);
@@ -2015,6 +2039,9 @@ int main(int argc, char* argv[]) {
                 if (opt.value.empty()) sh.erase(ntr::launch_options::key(active_desc.id));
                 else sh[ntr::launch_options::key(active_desc.id)] = opt.value;
                 ntr::suite_cfg::save_ini(shared_ini_path, sh);
+            } else if (key == "console_name") {
+                ntr::suite_cfg::write_scoped_key(shared_ini_path, game_inis, settings_scope, "console_name",
+                                                 ntr::console_name::clean(opt.value));
             } else if (key == "unpaced") {
                 unpaced_run = (chosen == 1);
             } else if (key == "dev_saves_import") {

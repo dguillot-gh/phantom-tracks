@@ -49,17 +49,22 @@ using Peek = std::function<uint32_t(uint32_t)>;
 
 constexpr uint32_t kCameraManager = 0x027E0F64;  // -> +4 the field's camera, +8 the other one
 constexpr uint32_t kCameraCtrl = 0x160;          // in a camera: the controller working it
-constexpr uint32_t kUiMode = game_memory::kUsa.touch_mode;         // the touch screen's mode: 1 in play
 // Per touch-screen mode, a byte; bit 0: the camera at +8 (decomp `data_02056be4`, byte[64], main RAM, so it moves).
 constexpr uint32_t kCameraTableUsa = 0x02056BA0;     // AZEE
 constexpr uint32_t kCameraTableEurope = 0x02056BE4;  // AZEP
+constexpr uint32_t kCameraTableKorea = 0x02057868;   // AZEK (the same 64 bytes, loaded by the same code)
 inline uint32_t g_camera_table = kCameraTableUsa;  // this release's (set_release, ph_hooks.cpp)
 constexpr uint32_t kItemCtrl = 13;          // the camera's controller (+0x160) while an item is held ready
 
 constexpr uint32_t camera_table(Release release) {
     if (release == Release::Usa) return kCameraTableUsa;
     if (release == Release::Europe) return kCameraTableEurope;
+    if (release == Release::Korea) return kCameraTableKorea;
     return 0;
+}
+// The touch screen's mode (1 in play), in the release whose table that is.
+constexpr uint32_t ui_mode_of(uint32_t table) {
+    return table == kCameraTableKorea ? game_memory::kKorea.touch_mode : game_memory::kUsa.touch_mode;
 }
 inline void set_release(Release release) { g_camera_table = camera_table(release); }
 
@@ -95,7 +100,7 @@ inline uint32_t active_camera(const Peek& peek, uint32_t table) {
     if (!table) return 0;
     const uint32_t m = peek(kCameraManager);
     if (!detail::in_ram(m)) return 0;
-    const uint32_t mode = peek(kUiMode);
+    const uint32_t mode = peek(ui_mode_of(table));
     if (mode >= 64) return 0;  // (the table has 64 modes)
     const uint32_t cam = peek(m + ((detail::byte_at(peek, table + mode) & 1) ? 8 : 4));
     return detail::in_ram(cam) ? cam : 0;

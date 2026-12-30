@@ -35,9 +35,10 @@ struct Addresses {
 constexpr Addresses addresses_for(Release release) {
     if (release == Release::Usa) return {0x0217A40Cu, 0x021797C8u};
     if (release == Release::Europe) return {0x0217A4ACu, 0x02179868u};
+    if (release == Release::Korea) return {0x0217B9ACu, 0x0217AD68u};
     return {};
 }
-constexpr uint32_t kItemManager = 0x027E0FB4u;  // (DTCM, the same in both releases)
+constexpr uint32_t kItemManager = 0x027E0FB4u;  // (DTCM, the same in every release)
 
 struct View {
     bool here = false;     // in one of the two fights, its overlay loaded

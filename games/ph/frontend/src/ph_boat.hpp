@@ -57,9 +57,9 @@ struct Addresses {
     uint32_t oam_lo = 0, oam_hi = 0;  // main RAM: the range scanned for the lever's sprite
     Release release = Release::Unknown;
     uint32_t hand = 0;                // main RAM: the word with the save's Hand Setting (left_handed)
-    bool known() const { return release == Release::Usa || release == Release::Europe; }
+    bool known() const { return supports_release(release); }
 };
-Addresses addresses_for(Release release, int revision);  // "AZEE" USA, "AZEP" Europe (two states)
+Addresses addresses_for(Release release, int revision);  // "AZEE" USA, "AZEP" Europe, "AZEK" Korea
 void set_release(Release release, int revision);
 const Addresses& release_addresses();
 

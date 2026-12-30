@@ -275,38 +275,42 @@ const MenuRow* find(const MenuState& s, int id) {
     return nullptr;
 }
 
-// A Korean ROM (AZEK): the rows the runtime runs for the USA (or Western) releases alone are off and say why, the
-// Language row is this menu's language, what does work stays, and the saved settings are not rewritten.
+// A Korean ROM (AZEK): Free sailing (and the calls it turns on and off) is off and says why, the Language row is this
+// menu's language, everything else works as on a USA ROM, and the saved settings are not rewritten.
 void korea_rows() {
     MenuState s = full_state(MenuGame::PhantomHourglass);
     s.europe = false, s.korea = true;
-    s.button_text_rules = false;  // (as main.cpp sets it: the rules name the USA English pages)
+    s.button_text_rules = true;  // (as main.cpp sets it)
     s.sail_speed = 2;
     s.wheel_cycle = 2;
     s.free_sailing = s.free_cam = s.adventure_menu = s.action_prompt = s.goron_direct = s.auto_hourglass = s.cannon_assist = s.quick_cycle = true;
     s.dizziness = false;
     CHECK(find(s, kRowDizziness) && !find(s, kRowDizziness)->usable() && find(s, kRowDizziness)->chosen == 1);
     CHECK(choose_row(kRowDizziness, 1, s) == MenuResult::None && !s.dizziness);
-    const int off[] = {kRowSailSpeed,     kRowFreeSailing, kRowFreeCam,      kRowAdventureMenu, kRowActionPrompt,
-                       kRowPromptStyle,   kRowGoron,       kRowAutoHourglass, kRowTextSpeed, kRowCannonAssist, kRowQuickCycle, kRowWheelCycle, kRowSailingCalls};
+    const int off[] = {kRowFreeSailing, kRowSailingCalls, kRowTextSpeed, kRowCannonAssist};
     for (int id : off) {
         const MenuRow* r = find(s, id);
         CHECK(r && !r->usable() && !r->reason.empty() && r->reason.find("Europe ROM") == std::string::npos);
     }
-    for (int id : {kRowSailSpeed, kRowFreeSailing, kRowFreeCam, kRowAdventureMenu, kRowActionPrompt, kRowGoron,
-                   kRowAutoHourglass, kRowTextSpeed, kRowCannonAssist, kRowQuickCycle, kRowWheelCycle}) {
+    for (int id : {kRowTextSpeed, kRowCannonAssist}) {
         CHECK(find(s, id)->chosen == 0);
         CHECK(choose_row(id, 1, s) == MenuResult::None);
     }
-    CHECK(s.wheel_cycle == 2 && s.sail_speed == 2 && s.free_sailing && s.free_cam && s.adventure_menu && s.action_prompt && s.goron_direct &&
-          s.auto_hourglass && s.cannon_assist && s.quick_cycle);
-    CHECK(!find(s, kRowButtonText));
-    for (int id : {kRowHdText, kRowSubtitles, kRowShip, kRowSeaCam, kRowFishing, kRowAutoPuzzles, kRowRumble,
-                   kRowButtonIcons, kRowLanguage})
-        CHECK(find(s, id) && find(s, id)->usable());
-    CHECK(find(s, kRowAutoPuzzles)->help.find("Korean") != std::string::npos);
-    CHECK(find(s, kRowRumble)->help.find("cannon") != std::string::npos);
-    CHECK(find(s, kRowInfoButtons)->help.find("Adventure") == std::string::npos);
+    CHECK(find(s, kRowFreeSailing)->chosen == 0 && choose_row(kRowFreeSailing, 1, s) == MenuResult::None && s.free_sailing);
+    for (int id : {kRowSailSpeed, kRowFreeCam, kRowAdventureMenu, kRowActionPrompt, kRowPromptStyle, kRowGoron,
+                   kRowAutoHourglass, kRowQuickCycle, kRowWheelCycle, kRowButtonText, kRowHdText, kRowSubtitles, kRowShip,
+                   kRowSeaCam, kRowFishing, kRowAutoPuzzles, kRowRumble, kRowButtonIcons, kRowLanguage}) {
+        const MenuRow* r = find(s, id);
+        CHECK(r && r->usable() && r->help.find("Korean ROM") == (id == kRowLanguage ? r->help.find("Korean ROM") : std::string::npos));
+    }
+    CHECK(find(s, kRowSailSpeed)->chosen == 2 && find(s, kRowWheelCycle)->chosen == 2);
+    for (int id : {kRowFreeCam, kRowAdventureMenu, kRowActionPrompt, kRowGoron, kRowAutoHourglass, kRowQuickCycle}) {
+        CHECK(find(s, id)->chosen == 1);
+        CHECK(choose_row(id, 0, s) == MenuResult::Changed && find(s, id)->chosen == 0);
+        CHECK(choose_row(id, 1, s) == MenuResult::Changed && find(s, id)->chosen == 1);
+    }
+    CHECK(choose_row(kRowSailSpeed, 1, s) == MenuResult::Changed && s.sail_speed == 1);
+    CHECK(find(s, kRowInfoButtons)->value.find("Adventure") != std::string::npos);
 
     s.language = 2;  // (French, saved on another ROM: shown as English, which the menu is in)
     const MenuRow* r = find(s, kRowLanguage);
@@ -316,9 +320,9 @@ void korea_rows() {
     CHECK(choose_row(kRowLanguage, 0, s) == MenuResult::Changed && s.language == -1);
     CHECK(choose_row(kRowLanguage, 3, s) == MenuResult::None && s.language == -1);
 
-    // A USA ROM keeps all of it.
-    s.korea = false, s.button_text_rules = true;
-    for (int id : off) CHECK(find(s, id) && (id == kRowPromptStyle || find(s, id)->usable()));
+    // A USA ROM has those two as well.
+    s.korea = false;
+    for (int id : off) CHECK(find(s, id) && find(s, id)->usable());
     CHECK(find(s, kRowLanguage)->label == "Language" && find(s, kRowLanguage)->choices.size() == 4);
 }
 

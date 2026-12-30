@@ -346,6 +346,7 @@ private:
     int listening_action_ = -1;  // a vehicle action waiting for its button
     int edit_option_ = -1;       // the option whose text field is open
     ntr::launch_options::LineEdit edit_;
+    std::string composing_;  // an input method's text at the caret, not entered yet
     int edit_hover_ = -1;        // the mouse over 0 Save, 1 Cancel
     std::string listen_note_;    // why the last button pressed for it was not taken
     // A vehicle action takes the DS button a pad button / key is; false (and a note) for one that is no DS button.

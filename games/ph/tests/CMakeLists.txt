@@ -179,6 +179,10 @@ add_test(NAME seam_camera COMMAND test_seam_camera)
 add_executable(test_bmg_text ${NTR_ENGINE_DIR}/tests/test_bmg_text.cpp ${NTR_ENGINE_DIR}/frontend/src/bmg_text.cpp)
 target_include_directories(test_bmg_text PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME bmg_text COMMAND test_bmg_text)
+# Its rules in both releases (frontend/src/ph_dialogue_rules.cpp).
+add_executable(test_ph_dialogue test_ph_dialogue.cpp ${NTR_GAME_DIR}/frontend/src/ph_dialogue_rules.cpp ${NTR_ENGINE_DIR}/frontend/src/bmg_text.cpp)
+target_include_directories(test_ph_dialogue PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME ph_dialogue COMMAND test_ph_dialogue)
 
 # The buttons and keys as icons (frontend/src/button_icons.hpp): each control's icon, the icon font, the label's text.
 include(${NTR_ENGINE_DIR}/cmake/ButtonIcons.cmake)

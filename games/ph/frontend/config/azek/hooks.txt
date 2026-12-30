@@ -38,3 +38,41 @@ main  02029830 instead ph_text_draw_char
 main  0203e59c before  ph_text_obj_draw
 ov000 020d220c instead ph_text_sea_draw =e92d4078
 main  02024b38 before  ph_text_oam_flush
+# The free camera (ph_freecam.hpp), and the adventure menu's Select, item picture and fast travel.
+ov000 02087d24 after   ph_camera_update
+ov000 02087a2c at      ph_freecam_restore =e92d4038
+ov000 02087d24 at      ph_freecam_restore =e92d4008
+ov000 020887fc at      ph_freecam_restore =e92d40f8
+ov000 02088340 at      ph_freecam_restore =e92d47f0
+ov000 020884d4 at      ph_freecam_restore =e92d47f0
+ov000 020b8a90 at      ph_freecam_touch_angle =e1d052f6
+main  0202ba84 at      ph_freecam_point_angle =e1d002f6
+main  0202ba94 at      ph_freecam_point_angle =e1d002f6
+ov000 020b1c6c after   ph_freecam_aim
+ov000 020bb840 at      ph_freecam_angle_1_1 =e1d112f6
+ov000 020cf890 at      ph_freecam_angle_0_0 =e1d002f6
+ov024 02179a2c at      ph_freecam_angle_0_1 =e1d012f6
+ov015 02122ca4 at      ph_freecam_angle_0_0 =e1d002f6
+ov015 02123588 at      ph_freecam_angle_0_0 =e1d002f6
+ov015 02131afc at      ph_freecam_angle_3_5 =e1d352f6
+ov015 02136bb8 at      ph_freecam_angle_0_0 =e1d002f6
+ov015 02137444 at      ph_freecam_angle_0_0 =e1d002f6
+ov015 0214b4cc at      ph_freecam_angle_1_1 =e1d112f6
+ov015 0214b828 at      ph_freecam_angle_1_1 =e1d112f6
+ov015 0214be8c at      ph_freecam_angle_0_0 =e1d002f6
+ov015 0214c36c at      ph_freecam_angle_1_1 =e1d112f6
+ov015 02152ed4 at      ph_freecam_angle_0_0 =e1d002f6
+ov015 0215f458 at      ph_freecam_angle_0_4 =e1d042f6
+ov015 02166874 at      ph_freecam_angle_1_4 =e1d142f6
+ov015 02168084 at      ph_freecam_angle_0_0 =e1d002f6
+ov015 021764e4 at      ph_freecam_angle_1_1 =e1d112f6
+ov015 02186af0 at      ph_freecam_angle_1_1 =e1d112f6
+ov000 020b1b20 at      ph_freecam_screen_angle =e59d1038
+ov000 020b1b68 at      ph_freecam_screen_angle =e1d6e0f0
+ov005 0210ff18 at      ph_freecam_screen_angle =e1a00800
+ov000 020b15fc at      ph_freecam_grab_angle =e92d43f8
+main  0202aed8 instead ph_keys_read
+ov009 0211c328 at      ph_keys_collection_load
+ov009 0211c32c at      ph_keys_collection
+ov015 0217f9fc before  ph_slate_update =e92d4070
+ov015 021800a0 at      ph_slate_frog =e584801c

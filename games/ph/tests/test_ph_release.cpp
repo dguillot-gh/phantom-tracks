@@ -35,6 +35,8 @@ static_assert(korea->oam_mgr + hooks::kOamMgrStep == 0x02066BEC);
 static_assert(hooks::kIrqTable == 0x027E0014 && hooks::kIrqThreadSwitch == 0x01FFA4E4);
 static_assert(ph::sphere::addresses_for(Release::Usa).ui == 0x0217A40Cu);
 static_assert(ph::sphere::addresses_for(Release::Europe).ui == 0x0217A4ACu);
+static_assert(ph::sphere::addresses_for(Release::Korea).ui == 0x0217B9ACu);
+static_assert(ph::freecam::camera_table(Release::Korea) == 0x02057868u);
 
 static bool check_memory() {
     using namespace ph::game_memory;
@@ -59,7 +61,7 @@ static bool check_memory() {
         if (load_record(release) || apply_load_to(release, 5, where, peek, poke)) return false;
         if (release != Release::Europe &&
             (title_up(for_release(release), peek) || ph::shop::refused_for(release, peek) ||
-             ph::freecam::active_camera(peek, ph::freecam::camera_table(release)))) return false;
+             ph::freecam::active_camera(peek, ph::freecam::camera_table(Release::Unknown)))) return false;
         if (accesses) return false;
     }
     std::map<uint32_t, uint32_t> ram{{0x021B2E54, 7}, {0x021B2E60, 0xFFFFFFFE}};
@@ -85,9 +87,8 @@ int main() {
     for (auto release : {Release::Korea, Release::Unknown}) {
         int reads = 0;
         const auto peek = [&](uint32_t) { ++reads; return 0u; };
-        const auto addresses = ph::sphere::addresses_for(release);
-        const auto view = ph::sphere::read(peek, ph::sphere::kBellum, addresses);
-        if (reads || view.here || ph::freecam::camera_table(release) || ph::shop::manager_address(release) ||
+        const auto view = ph::sphere::read(peek, ph::sphere::kBellum, ph::sphere::addresses_for(Release::Unknown));
+        if (reads || view.here || ph::freecam::camera_table(Release::Unknown) || ph::shop::manager_address(release) ||
             ph::seacalls::left_out(true, release, false)) {
             std::fprintf(stderr, "Unexpected use of unverified regional addresses\n");
             return 1;

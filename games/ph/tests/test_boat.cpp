@@ -239,9 +239,16 @@ static void test_read() {
     CHECK(a.oam_lo && a.oam_hi > a.oam_lo);
     CHECK(addresses_for(ph::Release::Europe, 0).oam_lo == a.oam_lo && addresses_for(ph::Release::Europe, 0).oam_hi == a.oam_hi);
     CHECK(!addresses_for(ph::Release::Unknown, 0).oam_lo);
-    CHECK(!addresses_for(ph::Release::Korea, 0).oam_lo);
     std::map<uint32_t, uint32_t> mem;
     const auto peek = [&](uint32_t p) { auto it = mem.find(p); return it == mem.end() ? 0u : it->second; };
+    // (Korea: as read from states at sea, Go and Stop)
+    const Addresses korea = addresses_for(ph::Release::Korea, 0);
+    CHECK(korea.known() && read(korea, peek).valid && !read(korea, peek).lever);
+    mem[0x02064AC8] = 0x40DE4067, mem[0x02064ACC] = 0x80FA;
+    CHECK(read(korea, peek).lever && read(korea, peek).going && !read(a, peek).lever);
+    mem[0x02064AC8] = 0x80DE406F, mem[0x02064ACC] = 0x90FE;
+    CHECK(read(korea, peek).lever && !read(korea, peek).going);
+    mem.clear();
     // (the unlit buttons, palette 7, as in the states)
     mem[0x02063F5C] = 0x40DE4067, mem[0x02063F60] = 0x70FA;
     Readback r = read(a, peek);
@@ -295,6 +302,9 @@ static void test_left_handed() {
     CHECK(left_handed(a, peek) && !left_handed(addresses_for(ph::Release::Europe, 0), peek));
     mem[0x020EC754] = 0x40010100;
     CHECK(left_handed(addresses_for(ph::Release::Europe, 0), peek) && !left_handed(addresses_for(ph::Release::Unknown, 0), peek));
+    CHECK(!left_handed(addresses_for(ph::Release::Korea, 0), peek));
+    mem[0x020ED640] = 0x06010001;
+    CHECK(left_handed(addresses_for(ph::Release::Korea, 0), peek));
 }
 
 static ntr::ObjRect obj(float x, float y, float w, float h, int pal, uint16_t a2) {
@@ -526,10 +536,15 @@ static void test_has_cannon() {
     flags = 1u << 9;
     CHECK(has_cannon(peek));
     flags = 0;
-    for (auto other : {ph::Release::Korea, ph::Release::Unknown}) {
-        set_release(other, 0);
-        CHECK(has_cannon(peek));
-    }
+    set_release(ph::Release::Unknown, 0);
+    CHECK(has_cannon(peek));
+    // (Korea: the game mode is 4 bytes before, the flags where they are)
+    set_release(ph::Release::Korea, 0);
+    CHECK(has_cannon(peek));
+    const auto korea = [&](uint32_t a) -> uint32_t { return a == 0x027E0614 ? 2u : a == 0x027E0618 ? 0u : peek(a); };
+    CHECK(!has_cannon(korea));
+    flags = 1u << 9;
+    CHECK(has_cannon(korea));
 }
 
 // The view's stick held on while a button is pressed: the tap is one of its own, on a button that is there. The stylus is

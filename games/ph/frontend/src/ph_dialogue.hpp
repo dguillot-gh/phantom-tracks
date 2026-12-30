@@ -33,7 +33,8 @@ void set_controls(ntr::bmg::Scheme scheme, const std::map<std::string, std::stri
 void reset();
 
 // The rules (ph_dialogue_rules.cpp).
-extern const char* const kRules;
+extern const char* const kRules;       // USA and Europe's English
+extern const char* const kRulesKorea;  // the Korean release
 
 }  // namespace ph::dialogue
 

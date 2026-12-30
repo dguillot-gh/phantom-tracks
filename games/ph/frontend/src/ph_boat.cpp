@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "ph_adventure.hpp"
+#include "ph_game_memory.hpp"
 
 namespace ph::boat {
 
@@ -18,6 +19,9 @@ Addresses addresses_for(Release release, int revision) {
     // both ways. Europe: from the decompilation's tables, not run.
     if (release == Release::Usa) return {0x02063C00, 0x02064400, release, 0x020EC6F4};
     if (release == Release::Europe) return {0x02063C00, 0x02064400, release, 0x020EC754};
+    // Korea: the same buffer 0xB2C on, 0x02064AC8 and 0x02064AD8 (four states at sea, Go and Stop); the setting from the
+    // same code's references, 0 in every state (right-handed).
+    if (release == Release::Korea) return {0x0206472C, 0x02064F2C, release, 0x020ED640};
     return {};
 }
 
@@ -136,8 +140,8 @@ bool control_at(int x, int y, bool lever, bool left, Bottom bottom) {
 
 bool has_cannon(const std::function<uint32_t(uint32_t)>& peek) {
     namespace adv = ph::adventure;
-    // The item flags are known on USA and Europe.
-    if (!g_addresses.known() || !peek || peek(adv::kGameModeId) != 2u) return true;
+    // (the item flags are at the same addresses on every release, the game mode is not)
+    if (!g_addresses.known() || !peek || peek(game_memory::for_release(g_addresses.release).game_mode) != 2u) return true;
     const uint32_t im = peek(adv::kItemManagerPtr);
     if (im - 0x02000000u >= 0x400000u || (im & 3)) return true;
     return peek(im + adv::kImFlags + uint32_t(adv::kCannon >> 5) * 4) >> (adv::kCannon & 31) & 1;

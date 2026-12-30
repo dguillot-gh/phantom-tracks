@@ -1105,19 +1105,19 @@ final class LauncherLook {
             } else {
                 rows.addView(text("Game language (PH)  Korean", 13, MUTED, false));
             }
+            final String dsName = ConsoleName.clean(sp.getString(ConsoleName.PREF, ConsoleName.DEFAULT));
+            nameRow(rows, dsName, accent, () -> editConsoleName(dsName, host));
             final boolean showPh = shared || target.boatControls;
             if (showPh) {
-                if (shared || region != RomRegion.KOREA) {
-                    final String[] sailNames = {"Normal", "1.5x", "2x"};
-                    final int sailIdx = Math.max(0, Math.min(2, sp.getInt("sail_speed", 0)));
-                    stepperRow(rows, "Sailing speed (PH)", sailNames[sailIdx], accent, () -> {
-                        ScopedPrefs.putInt(a, registry, settingsScope, "sail_speed", (sailIdx + 2) % 3);
-                        host.onRefresh();
-                    }, () -> {
-                        ScopedPrefs.putInt(a, registry, settingsScope, "sail_speed", (sailIdx + 1) % 3);
-                        host.onRefresh();
-                    });
-                }
+                final String[] sailNames = {"Normal", "1.5x", "2x"};
+                final int sailIdx = Math.max(0, Math.min(2, sp.getInt("sail_speed", 0)));
+                stepperRow(rows, "Sailing speed (PH)", sailNames[sailIdx], accent, () -> {
+                    ScopedPrefs.putInt(a, registry, settingsScope, "sail_speed", (sailIdx + 2) % 3);
+                    host.onRefresh();
+                }, () -> {
+                    ScopedPrefs.putInt(a, registry, settingsScope, "sail_speed", (sailIdx + 1) % 3);
+                    host.onRefresh();
+                });
                 final boolean seaInv = sp.getBoolean("sea_cam_invert", false);
                 stepperRow(rows, "Sea camera (PH)", seaInv ? "Inverted" : "Normal", accent, () -> {
                     ScopedPrefs.putBoolean(a, registry, settingsScope, "sea_cam_invert", !seaInv);
@@ -1717,6 +1717,36 @@ final class LauncherLook {
         final TextView btn = chipView(btnText, false, accent, onClick);
         row.addView(btn, new LinearLayout.LayoutParams(dp(96), dp(32)));
         parent.addView(row);
+    }
+
+    /** The DS user name's row: its button shows the name as typed ("Link" is no word to translate there). */
+    private void nameRow(LinearLayout parent, String name, int accent, Runnable onClick) {
+        final int at = parent.getChildCount();
+        actionRow(parent, "DS user name", "The name a new game starts with; saved games keep theirs", "", accent, onClick);
+        final LinearLayout row = (LinearLayout) parent.getChildAt(at);
+        final TextView button = (TextView) row.getChildAt(row.getChildCount() - 1);
+        button.setText(name);
+        button.setSingleLine(true);
+        button.setContentDescription("DS user name" + ", " + name);
+    }
+
+    private void editConsoleName(String now, Host host) {
+        final android.widget.EditText field = new android.widget.EditText(a);
+        field.setSingleLine(true);
+        field.setText(now);
+        field.setSelection(now.length());
+        final LinearLayout box = new LinearLayout(a);
+        box.setPadding(dp(20), dp(8), dp(20), 0);
+        box.addView(field, new LinearLayout.LayoutParams(-1, -2));
+        dialog().setTitle("DS user name")
+                .setMessage("Up to 8 letters. Empty: Link." + "\n"
+                        + "Hangul is for Korean ROMs only: other games leave it out.")
+                .setView(box)
+                .setPositiveButton("Save", (d, w) -> {
+                    ScopedPrefs.putString(a, registry, settingsScope, ConsoleName.PREF, ConsoleName.clean(field.getText().toString()));
+                    host.onRefresh();
+                })
+                .setNegativeButton("Cancel", null).show();
     }
 
     // ---- Controller Mapping Dialog (Single source of truth: SharedPreferences PadMap.PREF) --------------------------

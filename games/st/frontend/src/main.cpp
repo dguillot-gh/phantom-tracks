@@ -18,7 +18,7 @@
 //   SpiritTracks.exe <rom.nds> [--save-file F] [--data-dir D] [--input-script S] [--exit-after-frames N]
 //                        [--fullscreen] [--unpaced] [--module M] [--read-only-save] [--renderer software|compute|opengl]
 //                        [--scale 2|4|6|8] [--continue] [--wide] [--wide21] [--wide1610] [--textures off|smooth|xbr2|xbr3|xbr4|hq2|hq3|hq4]
-//                        [--fixes 0-3] [--hd-text] [--language auto|en|fr|de|it|es] [--setup] [--no-launcher]
+//                        [--fixes 0-3] [--hd-text] [--language auto|en|fr|de|it|es] [--console-name NAME] [--setup] [--no-launcher]
 //                        [--pad-mode auto|controller|touch] [--zelda-move path|free|direct] [--virtual-stylus off|fallback|always] [--interpolate] [--frame-rate off|60|120|144|165|240] [--fps-probe] [--gx-probe] [--gx-check] [--gx-dump-at-frame N]
 //                        [--dev] [--load-state FILE]
 // --dev (or dev=1 in settings.ini, or the launcher's Dev menu option): the developer-only rows on the menu's Dev
@@ -37,6 +37,7 @@
 // interpolated or cut (--gx-probe), whether replaying a scene gives the real polygon list (--gx-check, which turns
 // interpolation off), and write one scene's commands to gx_scene.txt (game data: keep it local).
 // PC release builds (ST_PC_SETUP) open the launcher first (pc_launcher.cpp), unless a test, --continue or --no-launcher.
+#include <optional>
 #include <SDL3/SDL.h>
 #ifdef __ANDROID__
 #include <SDL3/SDL_main.h>  // (SDL's Android activity calls SDL_main in libmain.so)
@@ -145,6 +146,7 @@
 #include "touch_zones.hpp"
 #include "ui_text.hpp"
 #include "tr.hpp"
+#include "console_name.hpp"
 #include "choice_select.hpp"
 #include "scene_change.hpp"
 #include "scene_skip.hpp"
@@ -439,6 +441,7 @@ struct Settings {
     // are the train's, not the DS buttons the On foot map makes them.
     ntr::VehicleBinds train_binds = ntr::default_vehicle_binds(ntr::VehicleSet::Train);
     int language = kLangAuto;  // DS firmware language: -1 auto (system locale), 0-5 explicit DS code
+    std::string console_name = ntr::console_name::kDefault;  // the DS's own name (console_name.hpp)
     int clock = -1;            // DS clock (Runtime::set_clock): -1 Real (local time), 0-23 today at that hour
     int autosave = 0;          // minutes of play between autosaves (autosave.hpp; 0: off)
     int autosave_card = 0;     // States: the autosave chosen in the menu (1-3), not a slot to save to (not kept)
@@ -617,6 +620,8 @@ Settings load_settings(const fs::path& p) {
         } else if (k == "language") {
             const int parsed = parse_language(v);
             if (parsed >= kLangAuto) s.language = parsed;
+        } else if (k == "console_name") {
+            s.console_name = ntr::console_name::clean(v);
         } else if (k == "clock") {
             s.clock = v == "real" ? -1 : std::clamp(std::atoi(v.c_str()), 0, 23);
         }
@@ -708,6 +713,7 @@ bool save_settings(const fs::path& p, const Settings& s) {
     f << "lid_key=" << s.buttons.lid_key << "\n";
     f << "zelda_key=" << s.buttons.zelda_key << "\n";
     f << "language=" << language_name(s.language) << "\n";
+    f << "console_name=" << s.console_name << "\n";
     f << "clock=" << (s.clock < 0 ? std::string("real") : std::to_string(s.clock)) << "\n";
     f << "autosave=" << s.autosave << "\n";
     f << "menu_pause=" << (s.menu_pause ? 1 : 0) << "\n";
@@ -5840,6 +5846,7 @@ int main(int argc, char** argv) {
     int glow_arg = -1;
     std::string warp_arg;          // --warp SCENE
     int warp_map_arg = 0, warp_entrance_arg = 0;
+    std::optional<std::string> console_name_arg;  // --console-name
     int scale_arg = 0, fixes_arg = -1, language_arg = -2, filter_strength_arg = -1, master_volume_arg = -1;
     int music_volume_arg = -1, sfx_volume_arg = -1, beep_volume_arg = -1, mute_background_arg = -1;
     for (int i = 1; i < argc; i++) {
@@ -5925,6 +5932,7 @@ int main(int argc, char** argv) {
         else if (a == "--hd-text") hd_text_arg = true;
         else if (a == "--no-launcher") no_launcher_arg = true;
         else if (a == "--setup") setup_arg = true;  // (PC: build the game again from the kept ROM, or a new one)
+        else if (a == "--console-name" && has) console_name_arg = argv[++i];
         else if (a == "--language" && has) {
             language_arg = parse_language(argv[++i]);
             if (language_arg < kLangAuto) {
@@ -6085,6 +6093,7 @@ int main(int argc, char** argv) {
 #endif  // (the phone sends its own, kept as "auto_duet", before the game starts: DsPad.setAutoDuet)
 #endif
     if (testing) settings.language = kLangEn;  // scripted tests stay deterministic unless --language overrides it
+    if (testing) settings.console_name = ntr::console_name::kDefault;  // (and --console-name)
     if (testing) settings.adventure_menu = false;  // (and their Start is the game's own, unless --adventure-menu)
     if (fullscreen_arg) settings.fullscreen = true;
     if (wide_arg) settings.wide = true;
@@ -6145,6 +6154,7 @@ int main(int argc, char** argv) {
                                       std::to_string(SDL_GetNumLogicalCPUCores()) + " CPU threads");
     }
     if (language_arg >= kLangAuto) settings.language = language_arg;
+    if (console_name_arg) settings.console_name = ntr::console_name::clean(*console_name_arg);
     {  // (--renderer compute: developers only, for this run; renderer_choice.hpp)
         const auto c = ntr::renderer_choice::from_arg(renderer_arg, {settings.gpu, settings.compute});
         settings.gpu = c.gpu, settings.compute = c.compute;
@@ -6264,7 +6274,7 @@ int main(int argc, char** argv) {
     args.keep_rom = dev || !script_path.empty();  // (developers and test scripts: the dev sandbox)
     shared.can_restart = args.keep_rom;
     args.options.save_data = read_file(save_path);
-    args.options.console_name = "Link";
+    args.options.console_name = ntr::console_name::for_game(settings.console_name, false);
     args.options.language = resolve_language(settings.language, is_europe);
     ntr::set_ui_spanish(args.options.language == kLangEs);
     args.options.clock = testing ? ntr::Runtime::kClockLeft : settings.clock;

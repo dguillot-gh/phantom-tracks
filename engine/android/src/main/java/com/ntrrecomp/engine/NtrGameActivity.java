@@ -123,6 +123,8 @@ public class NtrGameActivity extends SDLActivity {
         args.add(String.valueOf(Math.max(0, Math.min(3, prefs.getInt("fixes", 0)))));
         args.add("--language");
         args.add(prefs.getString("language", "auto"));
+        args.add("--console-name");
+        args.add(ConsoleName.clean(prefs.getString(ConsoleName.PREF, ConsoleName.DEFAULT)));
         if (prefs.getBoolean("hd_text", false)) args.add("--hd-text");
         final int frameRate = ScopedPrefs.getFrameRate(prefs);
         if (frameRate > 0) {

@@ -5,11 +5,24 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <vector>
 #include <utility>
 #include <cstdio>
 #include <initializer_list>
 
 #include "stb_truetype.h"
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 // The controller illustrations (cmake/ControllerArt.cmake): Kenney's Input Prompts, CC0.
 namespace ntr_controller_art {
@@ -93,7 +106,7 @@ int glyph_index(int code) {
     if (code >= 32 && code < 127) return code - 32;
     for (int i = 0; i < 4; i++)
         if (kExtra[i] == code) return 95 + i;
-    return '?' - 32;
+    return -1;  // (not in the atlas: Fonts::spare)
 }
 
 SDL_Texture* make_texture(SDL_Renderer* r, int size, bool soft) {
@@ -291,12 +304,80 @@ Diagram controller_diagram(float x, float y, float w, float h) {
 
 }  // namespace
 
+// Hangul (the DS user name of a Korean game), which the launcher's own font has none of: the system's Korean font, as
+// for the Korean game's HD text (ph_text.cpp). Null: there is none.
+static const stbtt_fontinfo* hangul_font() {
+#ifdef _WIN32
+    static const stbtt_fontinfo* const face = []() -> const stbtt_fontinfo* {
+        wchar_t dir[MAX_PATH];
+        const UINT n = GetSystemWindowsDirectoryW(dir, MAX_PATH);
+        if (!n || n >= MAX_PATH) return nullptr;
+        std::ifstream file(std::filesystem::path(dir) / L"Fonts" / L"malgun.ttf", std::ios::binary | std::ios::ate);
+        const std::streamoff size = file.tellg();
+        if (size < 1024 || size > 64 * 1024 * 1024) return nullptr;
+        static std::vector<unsigned char> bytes(static_cast<size_t>(size));
+        if (!file.seekg(0).read(reinterpret_cast<char*>(bytes.data()), size)) return nullptr;
+        static stbtt_fontinfo info{};
+        return stbtt_InitFont(&info, bytes.data(), 0) ? &info : nullptr;
+    }();
+    return face;
+#else
+    return nullptr;
+#endif
+}
+
 struct Window::Fonts {
     SDL_Texture* atlas = nullptr;
     int aw = 2048, ah = 2048;
     float scale = 1.0f;
     std::array<std::array<stbtt_packedchar, kGlyphs>, std::size(kSizes)> chars{};
     std::array<float, std::size(kSizes)> ascent{};
+    // Letters outside the atlas (a player's name, a path), each a texture of its own made when first shown.
+    struct Spare {
+        SDL_Texture* texture = nullptr;
+        stbtt_packedchar at{};
+    };
+    stbtt_fontinfo info{};
+    std::map<std::pair<int, int>, Spare> spares;  // (code, size)
+
+    void drop_spares() {
+        for (auto& [k, s] : spares)
+            if (s.texture) SDL_DestroyTexture(s.texture);
+        spares.clear();
+    }
+    // The letter's place in its texture, and that texture; '?' for one no font has.
+    std::pair<const stbtt_packedchar*, SDL_Texture*> letter(SDL_Renderer* r, int code, int size) {
+        const int g = glyph_index(code);
+        if (g >= 0) return {&chars[size_t(size)][size_t(g)], atlas};
+        const std::pair<const stbtt_packedchar*, SDL_Texture*> unknown{&chars[size_t(size)]['?' - 32], atlas};
+        if (const auto it = spares.find({code, size}); it != spares.end())
+            return it->second.at.xadvance > 0 ? std::pair<const stbtt_packedchar*, SDL_Texture*>{&it->second.at, it->second.texture} : unknown;
+        if (spares.size() >= 512) drop_spares();
+        Spare& s = spares[{code, size}];
+        const stbtt_fontinfo* face = info.data ? &info : nullptr;
+        int glyph = face ? stbtt_FindGlyphIndex(face, code) : 0;
+        if (!glyph && (face = hangul_font())) glyph = stbtt_FindGlyphIndex(face, code);
+        if (!glyph) return unknown;
+        const float k = stbtt_ScaleForPixelHeight(face, kSizes[size] * scale);
+        int w = 0, h = 0, x = 0, y = 0, advance = 0, bearing = 0;
+        unsigned char* a = stbtt_GetGlyphBitmap(face, k, k, glyph, &w, &h, &x, &y);
+        stbtt_GetGlyphHMetrics(face, glyph, &advance, &bearing);
+        s.at.x1 = (unsigned short)w, s.at.y1 = (unsigned short)h;
+        s.at.xoff = float(x), s.at.yoff = float(y), s.at.xoff2 = float(x + w), s.at.yoff2 = float(y + h);
+        s.at.xadvance = float(advance) * k;
+        if (a && w > 0 && h > 0) {
+            std::vector<uint32_t> argb(size_t(w * h));
+            for (size_t i = 0; i < argb.size(); i++) argb[i] = (uint32_t(a[i]) << 24) | 0xFFFFFF;
+            s.texture = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, w, h);
+            if (s.texture) {
+                SDL_UpdateTexture(s.texture, nullptr, argb.data(), w * 4);
+                SDL_SetTextureBlendMode(s.texture, SDL_BLENDMODE_BLEND);
+                SDL_SetTextureScaleMode(s.texture, SDL_SCALEMODE_LINEAR);
+            }
+        }
+        if (a) stbtt_FreeBitmap(a, nullptr);
+        return {&s.at, s.texture};
+    }
 };
 
 Window::Window(const char* title, const unsigned char* font, size_t font_size) : font_(font), font_size_(font_size) {
@@ -345,6 +426,7 @@ Window::~Window() {
     for (SDL_Gamepad* pad : pads_) SDL_CloseGamepad(pad);
     for (auto& c : png_cache_)
         if (c.tex) SDL_DestroyTexture(c.tex);
+    if (fonts_) fonts_->drop_spares();
     if (fonts_ && fonts_->atlas) SDL_DestroyTexture(fonts_->atlas);
     if (disc_) SDL_DestroyTexture(disc_);
     if (soft_) SDL_DestroyTexture(soft_);
@@ -444,6 +526,8 @@ void Window::fit_window() {
 
 void Window::pack_font(float scale) {
     fonts_->scale = scale;
+    fonts_->drop_spares();
+    stbtt_InitFont(&fonts_->info, font_, 0);
     const int aw = int(2048 * std::min(scale, 2.0f));
     const int ah = aw;
     fonts_->aw = aw;
@@ -532,8 +616,7 @@ float Window::text_width(const std::string& s, int size) const {
     const float inv = 1.0f / fonts_->scale;
     float x = 0;
     for (size_t i = 0; i < s.size();) {
-        const int g = glyph_index(next_code(s, i));
-        x += fonts_->chars[size_t(size)][size_t(g)].xadvance * inv;
+        x += fonts_->letter(renderer_, next_code(s, i), size).first->xadvance * inv;
     }
     return x;
 }
@@ -546,11 +629,18 @@ float Window::text(float x, float y, const std::string& s, int size, uint32_t rg
     const float base = y + fonts_->ascent[size_t(size)];
     float cx = x;
     for (size_t i = 0; i < s.size();) {
-        const stbtt_packedchar& pc = fonts_->chars[size_t(size)][size_t(glyph_index(next_code(s, i)))];
+        const auto [at, sheet] = fonts_->letter(renderer_, next_code(s, i), size);
+        const stbtt_packedchar& pc = *at;
         const SDL_FRect src{float(pc.x0), float(pc.y0), float(pc.x1 - pc.x0), float(pc.y1 - pc.y0)};
         const SDL_FRect dst{cx + pc.xoff * inv, base + pc.yoff * inv, (pc.xoff2 - pc.xoff) * inv,
                             (pc.yoff2 - pc.yoff) * inv};
-        if (src.w > 0 && src.h > 0) SDL_RenderTexture(renderer_, fonts_->atlas, &src, &dst);
+        if (src.w > 0 && src.h > 0 && sheet) {
+            if (sheet != fonts_->atlas) {
+                SDL_SetTextureColorMod(sheet, R(rgb), G(rgb), B(rgb));
+                SDL_SetTextureAlphaMod(sheet, Uint8(alpha));
+            }
+            SDL_RenderTexture(renderer_, sheet, &src, &dst);
+        }
         cx += pc.xadvance * inv;
     }
     return cx;
@@ -2427,7 +2517,8 @@ void Window::draw_settings(const View& view, const std::vector<Stop>& stops, uin
                 const bool hot = int(si) == hover_ || (keys_ && int(si) == focus_);
                 round_rect(stops[si].at, 6, hot ? kCardHover : kBg, 255);
                 round_border(stops[si].at, 6, accent, hot ? 255 : 160);
-                const std::string lbl = opt.choices.empty() ? "Run" : opt.choices[0];
+                const std::string lbl = opt.choices.empty() ? "Run"
+                                        : opt.choices[0];
                 const float tw = text_width(lbl, kNote);
                 text(stops[si].at.x + (stops[si].at.w - tw) * 0.5f, stops[si].at.y + 8.0f, lbl, kNote, accent);
             }
@@ -2761,6 +2852,7 @@ void Window::open_edit(const View& view, int option) {
     if (option < 0 || size_t(option) >= view.options.size()) return;
     edit_option_ = option;
     edit_.set(view.options[size_t(option)].value);
+    composing_.clear();
     edit_hover_ = -1;
     drag_on_ = false;
     SDL_StartTextInput(window_);  // (the on-screen keyboard too, where the system has one: a Steam Deck)
@@ -2769,12 +2861,14 @@ void Window::open_edit(const View& view, int option) {
 void Window::close_edit() {
     if (edit_option_ < 0) return;
     edit_option_ = -1;
+    composing_.clear();
     SDL_StopTextInput(window_);
 }
 
 bool Window::edit_event(View& view, const SDL_Event& e, Action& out) {
     const auto finish = [&](bool save) {
         const int option = edit_option_;
+        edit_.insert(composing_);  // (Save with the last syllable still being put together)
         close_edit();
         if (!save || option < 0 || size_t(option) >= view.options.size()) return;
         view.options[size_t(option)].value = ntr::launch_options::clean(edit_.text);
@@ -2790,10 +2884,15 @@ bool Window::edit_event(View& view, const SDL_Event& e, Action& out) {
     };
     switch (e.type) {
         case SDL_EVENT_TEXT_INPUT:
+            composing_.clear();
             if (e.text.text) edit_.insert(e.text.text);
+            return true;
+        case SDL_EVENT_TEXT_EDITING:  // (an input method's syllable, not entered yet: shown at the caret)
+            composing_ = e.edit.text ? e.edit.text : "";
             return true;
         case SDL_EVENT_KEY_DOWN: {
             const bool command = (e.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) != 0;
+            if (!composing_.empty()) return true;  // (the input method's keys)
             switch (e.key.key) {
                 case SDLK_RETURN:
                 case SDLK_KP_ENTER: finish(true); break;
@@ -2853,15 +2952,23 @@ void Window::draw_edit(const View& view) {
     const float room = box.w - 24;
     // Longer than the field: from the first character that leaves the caret in view.
     size_t from = 0;
-    const auto width = [&](size_t a, size_t b) { return text_width(edit_.text.substr(a, b - a), kBody); };
-    while (from < edit_.caret && width(from, edit_.caret) > room) {
+    std::string shown = edit_.text;
+    shown.insert(edit_.caret, composing_);
+    const size_t caret = edit_.caret + composing_.size();
+    const auto width = [&](size_t a, size_t b) { return text_width(shown.substr(a, b - a), kBody); };
+    while (from < caret && width(from, caret) > room) {
         from++;
-        while (from < edit_.caret && (static_cast<unsigned char>(edit_.text[from]) & 0xC0) == 0x80) from++;
+        while (from < caret && (static_cast<unsigned char>(shown[from]) & 0xC0) == 0x80) from++;
     }
     const SDL_Rect clip{int(box.x + 10), int(box.y), int(box.w - 20), int(box.h)};
     SDL_SetRenderClipRect(renderer_, &clip);
-    text(box.x + 12, box.y + 11, edit_.text.substr(from), kBody, kText);
-    round_rect({box.x + 12 + width(from, edit_.caret), box.y + 9, 2, 20}, 0, accent, 255);
+    text(box.x + 12, box.y + 11, shown.substr(from), kBody, kText);
+    const float caret_x = box.x + 12 + width(from, caret);
+    if (!composing_.empty() && from <= edit_.caret) {
+        const float start = box.x + 12 + width(from, edit_.caret);
+        round_rect({start, box.y + 30, caret_x - start, 1.5f}, 0, accent, 255);
+    }
+    round_rect({caret_x, box.y + 9, 2, 20}, 0, accent, 255);
     SDL_SetRenderClipRect(renderer_, nullptr);
 
     float y = box.y + box.h + 12;
