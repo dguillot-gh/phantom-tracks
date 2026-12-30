@@ -138,7 +138,7 @@ inline bool hide_relocated_boxes(GlPresenter& gl, const Frame& frame, const Rect
 // `unit`: the window's height; `alpha`: see MiniMapFade. `left_out`: the game drew that screen without the message in
 // the first place, so there is no box to take out.
 inline void draw_single_minimap(GlPresenter& gl, const Frame& frame, const Rect& r, bool subtitles, float unit,
-                                float alpha, bool left_out = false) {
+                                float alpha, bool left_out = false, float labels = 0.5f) {
     const Rect whole = single_map_screen_rect(r);
     std::vector<DialogueBox> boxes;
     const int index = subtitles && !left_out ? relocated_boxes(frame, boxes) : -1;
@@ -152,7 +152,7 @@ inline void draw_single_minimap(GlPresenter& gl, const Frame& frame, const Rect&
     }
     gl.framed_screen(frame, 0, r, unit, alpha, false, false, kSingleMapV0, kSingleMapV1, kSingleMapU0, kSingleMapU1,
                      index >= 0 ? &inside : nullptr, index);
-    if (alpha < 0.5f) return;  // (its labels are not faded)
+    if (alpha < labels) return;  // (its labels are not faded: fainter than this it has none)
     if (index < 0 && !left_out) gl.draw_hd_text(0, whole, 0, nullptr, 0, &r);
 }
 
