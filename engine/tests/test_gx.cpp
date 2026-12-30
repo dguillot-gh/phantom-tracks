@@ -813,6 +813,36 @@ void test_camera_turn_far_from_origin() {
     CHECK(!ntr::gx::blend(a, b, out, 1, 2).cut);
 }
 
+// The camera loaded again for a piece of the map (Phantom Hourglass loads it for each one), 40 units from the world's
+// origin, turning 6 degrees round what it looks at: halfway, a point there is halfway between where the two scenes show
+// it, for each load alike. (Turned on an arc with its move on a straight line, it was off to a side: #527.) A thing that
+// turns by itself still turns on the arc.
+void test_camera_loaded_again() {
+    const auto make = [](double yaw) {
+        const double r = yaw * 3.14159265358979323846 / 180.0, c = std::cos(r), s = std::sin(r);
+        const auto fx = [](double v) { return uint32_t(int32_t(std::lround(v * 4096.0))); };
+        // p' = p R + t: the point (40, 0, 0) maps to (0, 0, -10).
+        const double t[3] = {-40.0 * c, 0.0, -10.0 + 40.0 * s};
+        std::vector<Entry> e;
+        const auto add = [&](uint8_t op, uint32_t p) { e.push_back({op, p}); };
+        add(0x10, 2);
+        for (int piece = 0; piece < 3; piece++) {
+            for (double v : {c, 0.0, -s, 0.0, 1.0, 0.0, s, 0.0, c, t[0], t[1], t[2]}) add(0x17, fx(v) + (v == c && piece));
+            add(0x29, uint32_t(piece)), add(0x40, 0), add(0x23, 0x00100010), add(0x23, 0x10), add(0x41, 0);
+        }
+        add(0x50, 0);
+        return e;
+    };
+    const auto at = [](const std::vector<Entry>& e, int n, int k) {  // where (40, 0, 0) is by the n-th load
+        return 40.0 * int32_t(param(e, 0x17, n, k)) / 4096.0 + int32_t(param(e, 0x17, n, 9 + k)) / 4096.0;
+    };
+    const auto a = make(30.0), b = make(36.0);
+    auto out = b;
+    CHECK(!ntr::gx::blend(a, b, out, 1, 2).cut);
+    for (int n = 0; n < 3; n++)
+        for (int k = 0; k < 3; k++) CHECK(near(at(out, n, k), (at(a, n, k) + at(b, n, k)) / 2, 0.02));
+}
+
 void test_cut_transition() {
     // A cut from behind the target to 90 degrees round it: halfway through the transition the camera is 45 degrees
     // round, the target still straight ahead 10 units away; the view that makes the game's camera into it does so.
@@ -947,6 +977,7 @@ int main() {
     test_pacer_even_pace();
     test_pacer_restarts();
     test_camera_turn_far_from_origin();
+    test_camera_loaded_again();
     test_cut_transition();
     test_cut_transition_aimed();
     test_row_of_statues_chunk_pairs();

@@ -1333,6 +1333,25 @@ Blend blend(const std::vector<Entry>& a, const std::vector<Entry>& b, std::vecto
         out[jb].param = (uint32_t(uint16_t(int16_t(t))) << 16) | uint16_t(int16_t(s));
         return true;
     };
+    // A matrix turned just as the camera is, in both scenes: the camera loaded again (a game may load it for each piece
+    // of the map), or something that stands in the world unturned. Its vertices or its place are then far from the
+    // origin the matrix turns about: its rotation on an arc with its translation on a straight line do not fit
+    // together, and every blended picture is off to a side while the camera turns (#527). It is blended as the camera.
+    constexpr int64_t kSameTurn = 8;  // in 1/4096: the game rounds each load a little differently
+    const auto turned_as_camera = [&](size_t ja, size_t jb) {
+        if (cam_a == SIZE_MAX || cam_b == SIZE_MAX || b[jb].op != b[cam_b].op || a[cam_a].op != b[cam_b].op) return false;
+        int rows[3];
+        if (!linear_rows(b[jb].op, rows)) return false;
+        const size_t n = size_t(entry_count(b[jb].op));
+        if (cam_a + n > a.size() || cam_b + n > b.size()) return false;
+        const auto same_turn = [&](const std::vector<Entry>& e, size_t i, size_t cam) {
+            for (const int r : rows)
+                for (size_t p = size_t(r); p < size_t(r) + 3; p++)
+                    if (std::abs(int64_t(int32_t(e[i + p].param)) - int32_t(e[cam + p].param)) > kSameTurn) return false;
+            return true;
+        };
+        return same_turn(a, ja, cam_a) && same_turn(b, jb, cam_b);
+    };
     size_t blended = 0, snapped = 0;
     // Blends the matrix commands and texture coordinates of a run of commands that is the same in both scenes.
     const auto blend_range = [&](size_t ia, size_t ib, size_t n) {
@@ -1353,7 +1372,8 @@ Blend blend(const std::vector<Entry>& a, const std::vector<Entry>& b, std::vecto
             // cameras look better that way, and its jumps are what detects cuts.
             int rows[3];
             Linear linear = Linear::Unsupported;
-            if ((mode[jb] == 1 || mode[jb] == 2) && jb != cam_b && linear_rows(op, rows)) {
+            if ((mode[jb] == 1 || mode[jb] == 2) && jb != cam_b && !turned_as_camera(ja, jb) &&
+                linear_rows(op, rows)) {
                 if (jumped(a, ja, out, jb, /*outside_3x3=*/true)) {
                     ++snapped;
                     continue;
