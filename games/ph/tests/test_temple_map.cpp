@@ -48,6 +48,22 @@ int main() {
     CHECK(covers_phantom({{7, 0, -3}}, hints, 0, project) && !covers_phantom({{2, 0, -3}}, hints, 0, project));
     const ntr::Rect r = small_map({900, 100, 300, 200}, picture), l = small_map({20, 100, 300, 200}, picture);
     CHECK(std::fabs(r.x + r.w - 1200) < 0.01f && r.y == 100 && std::fabs(r.w - 195) < 0.01f && std::fabs(r.h - 130) < 0.01f && l.x == 20);
+    {  // a shout's bubble beside the equipped item, as read in the game: x, y, size, palette, tile
+        const auto obj = [](int x, int y, int size, int palette, uint16_t tile) {
+            ntr::ObjRect o;
+            o.x0 = float(x), o.y0 = float(y), o.x1 = float(x + size), o.y1 = float(y + size), o.palette = palette, o.a2 = tile, o.affine = palette == 2;
+            return o;
+        };
+        const std::vector<ntr::ObjRect> item{obj(234, 6, 16, 9, 0x100), obj(241, 13, 16, 8, 0x11A), obj(227, 13, 16, 8, 0x11A),
+                                             obj(241, -1, 16, 8, 0x11A), obj(227, -1, 16, 8, 0x11A), obj(218, 6, 32, 9, 0x120)};
+        auto objs = item;
+        leave_out_shout(objs);
+        CHECK(objs.size() == item.size());
+        for (const auto& o : {obj(164, -15, 32, 2, 0xDD), obj(191, -15, 32, 2, 0xDD), obj(164, 2, 32, 2, 0xDD), obj(191, 2, 32, 2, 0xDD),
+                              obj(186, 27, 16, 2, 0xDC)}) objs.insert(objs.begin(), o);
+        leave_out_shout(objs);
+        CHECK(objs.size() == item.size() && objs[0].a2 == 0x100);
+    }
     if (!failures) std::printf("temple_map: OK\n");
     return failures != 0;
 }

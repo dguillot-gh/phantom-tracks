@@ -4000,6 +4000,7 @@ private:
                 std::vector<ntr::ObjRect> objs;
                 uint32_t objs_seq = 0;
                 ph::touch_objs(1, objs, objs_seq);
+                if (temple_floor()) ph::temple::leave_out_shout(objs);
                 corner_item_.frame(objs);
                 sand_timer_ = ph::map_timer();
             }

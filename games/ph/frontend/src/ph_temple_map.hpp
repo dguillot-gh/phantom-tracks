@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "layout.hpp"
+#include "obj_rect.hpp"
 
 namespace ph::temple {
 
@@ -92,6 +93,21 @@ public:
 private:
     bool near_ = false, covers_ = false;
 };
+
+// The touch screen's sprites without the bubble of a Phantom's shout, which passes by the equipped item and is not of it
+// (single_screen.hpp, corner_item_box: the key hints made way for it): one 32 x 32 sprite four times, mirrored and scaled, and its
+// tail in the same colours. (Phantom Hourglass only: Spirit Tracks frames its item in four such sprites.)
+inline void leave_out_shout(std::vector<ntr::ObjRect>& objs) {
+    const auto big = [](const ntr::ObjRect& o) { return o.mode == 0 && o.w() == 32 && o.h() == 32; };
+    for (const ntr::ObjRect& f : objs) {
+        if (!big(f) || std::count_if(objs.begin(), objs.end(), [&](const ntr::ObjRect& o) { return big(o) && o.a2 == f.a2; }) < 4) continue;
+        const int palette = f.palette, priority = f.priority;
+        objs.erase(std::remove_if(objs.begin(), objs.end(), [&](const ntr::ObjRect& o) {
+                       return o.mode == 0 && o.palette == palette && o.priority == priority;
+                   }), objs.end());
+        return;
+    }
+}
 
 // The Single minimap made small there, kept to the picture's edge it is at.
 inline ntr::Rect small_map(const ntr::Rect& r, const ntr::Rect& picture) {
