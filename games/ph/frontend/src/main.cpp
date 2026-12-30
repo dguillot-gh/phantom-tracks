@@ -437,7 +437,6 @@ struct Settings {
     bool stick = false;   // the analog stick moves Link (a gamepad's left stick, the phone's on-screen stick)
     bool wide = false;    // widescreen, 16:9 (a test; GPU and Compute renderers)
     int wide_mode = 1;    // 1: 16:9, 2: 21:9, 3: 16:10
-    bool hd_icons = false;  // GPU/Compute: hearts, icons, item boxes, menu bars and title cards as smooth shapes
     int tex_filter = 0;   // 3D texture filter (GPU/Compute): 0 Off, 1 Smooth, 2..4 xBR 2x..4x, 5..7 HQ2x..4x
     int fixes = 0;        // 3D fixes, bits: 1 fewer seams (GPU renderer's better polygons), 2 stable textures (no warp)
     int language = kLangAuto;  // DS firmware language: -1 auto (system locale), 0-5 explicit DS code
@@ -447,7 +446,7 @@ struct Settings {
     bool menu_pause = true;    // the game waits while the menu is open (Pause in this menu)
     int mouse_cursor = 0;      // the system's cursor over the game (mouse_cursor.hpp): 0 shown, 1 hidden while playing
     int mouse = 0;             // where the mouse may go during play (MouseFrame): 0 free, 1 drag, 2 always
-    bool hd_text = false; // render OBJ dialogue text with an embedded vector TrueType font
+    bool hd_text = false; // HD text and menus: the dialogue in a vector font; with OpenGL, hearts, icons and menus as smooth shapes
     int frame_rate = 0;   // 3D frame rate: 0 Off, 1 60, 2 120, 3 144, 4 165, 5 240
     bool interp = false;  // 3D at 60 fps: the game's 30 fps 3D blended (synced with frame_rate > 0)
     bool vsync = false;        // the picture waits for the monitor's refresh (vsync.hpp)
@@ -553,7 +552,6 @@ Settings load_settings(const fs::path& p) {
             legacy_textures = std::clamp(std::atoi(v.c_str()), 0, 3);
             has_legacy_textures = true;
         }
-        else if (k == "hd_icons") s.hd_icons = v == "1";
         else if (k == "fixes") s.fixes = std::clamp(std::atoi(v.c_str()), 0, 3);
         else if (k == "autosave") s.autosave = ntr::kAutosaveMinutes[ntr::autosave_choice(std::atoi(v.c_str()))];
         else if (k == "menu_pause") s.menu_pause = v != "0";
@@ -693,7 +691,6 @@ bool save_settings(const fs::path& p, const Settings& s) {
     f << "wide=" << (s.wide ? 1 : 0) << "\n";
     f << "wide_mode=" << s.wide_mode << "\n";
     f << "tex_filter=" << s.tex_filter << "\n";
-    f << "hd_icons=" << (s.hd_icons ? 1 : 0) << "\n";
     f << "fixes=" << s.fixes << "\n";
     f << "language=" << language_name(s.language) << "\n";
     f << "clock=" << (s.clock < 0 ? std::string("real") : std::to_string(s.clock)) << "\n";
@@ -790,7 +787,7 @@ ntr::VideoSettings video_for(const Settings& s) {
     v.hud_sides = v.hud_edges;       // (the rupee count with its icon, the menu bar with the Menu button)
     v.hud_profile.hearts_top_left = true;  // (the Menu button at the left)
     v.tex_filter = ntr::TextureFilter(std::clamp(s.tex_filter, 0, 7));  // (OpenGL only: apply_video)
-    v.hd_sprites = s.hd_icons;
+    v.hd_sprites = s.hd_text;  // (HD text and menus: the 2D sprites with the letters)
     v.better_polygons = (s.fixes & 1) != 0;  // (seams between polygons in upscaled 3D)
     v.stable_textures = (s.fixes & 2) != 0;  // (textures the DS bends with the view, smeared)
     v.interpolate = s.frame_rate > 0;  // (all renderers: the 3D's matrices are blended before it is drawn)
@@ -4604,7 +4601,6 @@ private:
             ms.wide_mode = view.wide_mode;
             ms.textures = view.tex_filter;
             ms.fixes = view.fixes;
-            ms.hd_icons = view.hd_icons;
             ms.frame_rate = view.frame_rate;
             ms.interp = view.frame_rate > 0 || view.interp;
             ms.vsync = view.vsync;
@@ -6101,7 +6097,7 @@ int run_launcher(const fs::path& data_dir, fs::path& rom_path, const fs::path& m
             {"3D frame rate", {"Off", "60", "120", "144", "165", "240"}, std::clamp(s.frame_rate, 0, 5),
              {true, true, true, true, true, true}},
             {"Fullscreen", {"Off", "On"}, s.fullscreen ? 1 : 0, {true, true}},
-            {"HD text", {"Off", "On"}, s.hd_text ? 1 : 0, {true, true}},
+            {"HD text and menus", {"Off", "On"}, s.hd_text ? 1 : 0, {true, true}},
             // Developer option, for testing only (gameplay bugs may happen; not saved): no 60 fps limit, no sound.
             {"Developer (testing only)", {"60 fps", "Unpaced"}, ntr::pad::unpaced.load() ? 1 : 0, {true, true}},
             // Developer option: the frame timing log in log.txt, with each slow frame (for slowdown reports).
@@ -6513,7 +6509,6 @@ int main(int argc, char** argv) {
     ntr::pad::fps = settings.fps;
     ntr::pad::fps_corner = settings.fps_corner;
     ph::set_hd_text_enabled(settings.hd_text, settings.subtitles);
-    ph::set_hd_cards(settings.hd_icons);
     ntr::load_hd_art(data_dir);
 
     // ---- window: the largest whole multiple of the DS screen that fits the desktop with room to spare ----
@@ -6810,7 +6805,6 @@ int main(int argc, char** argv) {
         ms.wide_mode = settings.wide_mode;
         ms.textures = settings.tex_filter;
         ms.fixes = settings.fixes;
-        ms.hd_icons = settings.hd_icons;
         ms.frame_rate = settings.frame_rate;
         ms.interp = settings.frame_rate > 0 || settings.interp;
         ms.vsync = settings.vsync;
@@ -6921,7 +6915,7 @@ int main(int argc, char** argv) {
         const bool video = ms.gpu != settings.gpu || ms.compute != settings.compute || ms.scale != settings.scale ||
                            ms.wide != settings.wide || (ms.wide && ms.wide_mode != settings.wide_mode) ||
                            ((ms.layout == Layout::Both) != (settings.layout == Layout::Both) && (settings.wide || ms.wide)) ||
-                           ms.textures != settings.tex_filter || ms.fixes != settings.fixes || ms.hd_icons != settings.hd_icons ||
+                           ms.textures != settings.tex_filter || ms.fixes != settings.fixes || ms.hd_text != settings.hd_text ||
                            ms.frame_rate != settings.frame_rate || ms.interp != settings.interp ||
                            ms.smooth_cuts != settings.smooth_cuts;
         const bool lang_changed = ms.language != settings.language;
@@ -6956,8 +6950,6 @@ int main(int argc, char** argv) {
         if (ms.wide) settings.wide_mode = ms.wide_mode;
         settings.tex_filter = std::clamp(ms.textures, 0, 7);
         settings.fixes = ms.fixes;
-        settings.hd_icons = ms.hd_icons;
-        ph::set_hd_cards(settings.hd_icons);
         settings.frame_rate = std::clamp(ms.frame_rate, 0, 5);
         settings.interp = settings.frame_rate > 0;
         settings.vsync = ms.vsync;
@@ -8260,6 +8252,7 @@ int main(int argc, char** argv) {
             changed = true;
         }
         if (const int want = ntr::pad::hd_text.exchange(-1); want >= 0) {
+            video |= (want != 0) != settings.hd_text;  // (its hearts, icons and menus)
             settings.hd_text = want != 0;
             ph::set_hd_text_enabled(settings.hd_text, settings.subtitles);
             changed = true;
@@ -8437,8 +8430,6 @@ int main(int argc, char** argv) {
         }
         if (const int want = ntr::pad::textures.exchange(-1); want >= 0 && want <= 7 && want != settings.tex_filter)
             settings.tex_filter = want, changed = video = true;
-        if (const int want = ntr::pad::hd_icons.exchange(-1); want >= 0 && (want != 0) != settings.hd_icons)
-            ph::set_hd_cards(settings.hd_icons = want != 0), changed = video = true;
         if (const int want = ntr::pad::fixes.exchange(-1); want >= 0 && want <= 3 && want != settings.fixes)
             settings.fixes = want, changed = video = true;
         if (const int want = ntr::pad::smooth_cuts.exchange(-1); want >= 0 && (want != 0) != settings.smooth_cuts)

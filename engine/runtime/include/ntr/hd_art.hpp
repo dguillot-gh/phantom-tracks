@@ -1,4 +1,4 @@
-// Our own drawings of the 2D sprites ("HD icons and menus"): one sheet per game, and which sprite each piece stands for.
+// Our own drawings of the 2D sprites ("HD text and menus"): one sheet per game, and which sprite each piece stands for.
 // A sprite is known by its pixels' numbers in its palette, so by the picture and not by the place it has in memory.
 // The sheets are drawn by engine/tools/hd_art (vector drawings of ours, none of the games' pictures).
 #pragma once

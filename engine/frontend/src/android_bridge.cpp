@@ -314,10 +314,6 @@ extern "C" JNIEXPORT jboolean JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeComputeFail
     return ntr::pad::compute_failed.load() ? JNI_TRUE : JNI_FALSE;
 }
 
-extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetHdIcons)(JNIEnv*, jclass, jboolean on) {
-    ntr::pad::hd_icons.store(on != JNI_FALSE ? 1 : 0);
-}
-
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetTextures)(JNIEnv*, jclass, jint mode) {
     ntr::pad::textures.store(std::clamp(int(mode), 0, 7));
 }

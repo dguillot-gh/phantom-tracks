@@ -1202,7 +1202,7 @@ void GlPresenter::draw_hd_text(int layer, const Rect& where, int wide_extra, con
         }
 
         set_color(u_color_, g.argb);
-        if (g.bold) {  // (thicker: the letter again all round its place, as the HD icons' labels are)
+        if (g.bold) {  // (thicker: the letter again all round its place, as the HD menus' labels are)
             static constexpr float kRound[][2] = {{-1.0f, 0.0f},  {1.0f, 0.0f},  {0.0f, -1.0f}, {0.0f, 1.0f},
                                                   {-0.7f, -0.7f}, {0.7f, -0.7f}, {-0.7f, 0.7f}, {0.7f, 0.7f}};
             const float thick = 0.4f * cell_ratio;  // DS pixels

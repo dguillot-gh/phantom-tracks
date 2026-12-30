@@ -72,7 +72,6 @@ struct DrawnText {
 };
 
 std::atomic<bool> g_enabled{false};
-std::atomic<bool> g_cards{false};  // "HD icons and menus": a title card's letters, with HD text off too (set_hd_cards)
 std::atomic<bool> g_subtitles{false};  // Top text on touch: record the DS's letters too (set_hd_text_enabled)
 std::atomic<bool> g_ptbr_remap{false};
 
@@ -315,7 +314,7 @@ bool is_whitespace(uint16_t cp) {
 
 // A title card ("Floor 1", a village), by its size in characters, not the size of a speech or menu box.
 bool hd_card(NtrCpu* c, uint32_t canvas) {
-    return g_cards.load(std::memory_order_relaxed) && ntr_rd32(c, canvas + 4u) == 28u && ntr_rd32(c, canvas + 8u) == 3u;
+    return g_enabled.load(std::memory_order_relaxed) && ntr_rd32(c, canvas + 4u) == 28u && ntr_rd32(c, canvas + 8u) == 3u;
 }
 
 }  // namespace
@@ -325,7 +324,6 @@ void set_hd_text_enabled(bool enabled, bool subtitles) {
     g_subtitles.store(subtitles, std::memory_order_relaxed);
 }
 
-void set_hd_cards(bool on) { g_cards.store(on, std::memory_order_relaxed); }
 
 bool hd_text_enabled() {
     return g_enabled.load(std::memory_order_relaxed);

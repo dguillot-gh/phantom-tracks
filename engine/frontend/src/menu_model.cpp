@@ -460,9 +460,9 @@ void accessibility_rows(const MenuState& s, std::vector<MenuRow>& out) {
                          {tr("Hold", "Mantener"), tr("Toggle", "Alternar")}, s.item_hold,
                          tr("Hold: the item is ready while L or R is held. Toggle: a press makes it ready until the next.",
                             "Mantener: el objeto está listo mientras mantienes L o R. Alternar: un toque lo activa hasta el siguiente.")));
-    MenuRow text = toggle(kRowHdText, "display.hd_text", tr("HD text", "Texto HD"), s.hd_text,
-                         tr("The game's dialogue drawn as sharp, smooth text at your screen's resolution.",
-                            "Los diálogos del juego dibujados como texto nítido a la resolución de tu pantalla."));
+    MenuRow text = toggle(kRowHdText, "display.hd_text", tr("HD text and menus", "Texto y menús HD"), s.hd_text,
+                         tr("The game's dialogue as sharp, smooth text. With the OpenGL renderer, also hearts, icons, the menu bar and title cards.",
+                            "Los diálogos del juego como texto nítido. Con el renderizador OpenGL, también corazones, iconos, la barra del menú y los letreros."));
     text.section = tr("TEXT AND HINTS", "TEXTO Y PISTAS");
     out.push_back(std::move(text));
     out.push_back(toggle(kRowSubtitles, "display.subtitles", tr("Subtitles (top screen text)", "Subtítulos (texto de la pantalla superior)"),
@@ -593,14 +593,6 @@ void graphics_rows(const MenuState& s, std::vector<MenuRow>& out) {
         out.push_back(std::move(r));
     }
 #endif
-    r = toggle(kRowHdIcons, "graphics.hd_icons", tr("HD icons and menus", "Iconos y menús HD"), s.gpu && s.hd_icons,
-               tr("Hearts, item boxes, icons, the menu bar and title cards drawn as smooth shapes instead of large pixels.",
-                  "Corazones, objetos, iconos, la barra del menú y los letreros dibujados con formas suaves en vez de píxeles grandes."));
-    if (!s.gpu) {
-        r.enabled = {true, false};
-        r.reason = tr("Needs the OpenGL renderer.", "Requiere el renderizador OpenGL.");
-    }
-    out.push_back(std::move(r));
     r = choice(kRowFixes, "graphics.fixes", tr("3D fixes", "Correcciones 3D"),
                {tr("Off", "No"), tr("Seams", "Uniones"), tr("Warp", "Distorsión"), tr("Both", "Ambas")},
                s.gpu ? s.fixes : (s.fixes & 2),
@@ -1381,10 +1373,6 @@ MenuResult choose_row(int id, int c, MenuState& s) {
             s.textures = std::clamp(c, 0, 7);
             break;
 #endif
-        case kRowHdIcons:
-            if (c == 1 && !s.gpu) return MenuResult::None;
-            s.hd_icons = c == 1;
-            break;
         case kRowFixes:
             if ((c & 1) && !s.gpu) return MenuResult::None;
             s.fixes = std::clamp(c, 0, 3);

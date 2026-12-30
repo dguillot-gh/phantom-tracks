@@ -35,7 +35,6 @@ extern std::atomic<bool> resume_request;  // write the resume state now (the app
 extern std::atomic<bool> resume_done;     // the resume state asked for is written (or could not be)
 extern std::atomic<int> stick_x, stick_y;  // the on-screen analog stick, -1000..1000 (y down); 0, 0 at rest
 extern std::atomic<int> stick_mode;        // the analog stick moves Link (1) or the D-pad does (0); -1: no change
-extern std::atomic<int> hd_icons;          // hearts, icons and menus in HD (0 off, 1 on); -1: no change
 extern std::atomic<int> textures;          // 3D texture filter (0 off, 1 smooth, 2..4 xBR 2x..4x, 5..7 HQ2x..4x); -1: no change
 extern std::atomic<int> compute;           // the compute renderer asked for (1) or the OpenGL one (0); -1: no change
 extern std::atomic<bool> compute_failed;   // the compute renderer cannot run on this phone (the OpenGL one does)

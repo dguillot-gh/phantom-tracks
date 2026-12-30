@@ -952,7 +952,7 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
         opts.push_back({"Spirit Flute Auto Duet", {"Off", "On"}, is_on(get("auto_duet", "0")) ? 1 : 0, {}, Kind::Toggle,
                         int(Category::Accessibility), "Plays your part of the Lokomo duets", "auto_duet"});
     }
-    opts.push_back({"HD text", {"Off", "On"}, is_on(get("hd_text", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Accessibility), "Render dialogue in the RocknRoll One font", "hd_text"});
+    opts.push_back({"HD text and menus", {"Off", "On"}, is_on(get("hd_text", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Accessibility), "Dialogue in the RocknRoll One font; with OpenGL, also hearts, icons and menus", "hd_text"});
     opts.push_back({"Subtitles", {"Off", "On"}, is_on(get("subtitles", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Accessibility), "Mirror top-screen dialogue on touch screen", "subtitles"});
     opts.push_back({"Ship and train hints", {"Off", "On"}, is_on(get("vehicle_hints", "1")) ? 1 : 0, {}, Kind::Toggle, int(Category::Accessibility), "Your buttons beside the ship's and the train's controls", "vehicle_hints"});
     opts.push_back({"Button names in text", {"Off", "On"}, is_on(get("button_text", "0")) ? 1 : 0, {}, Kind::Toggle,

@@ -1,4 +1,4 @@
-// The sheet of our own drawings that "HD icons and menus" shows in place of some of the game's 2D sprites
+// The sheet of our own drawings that "HD text and menus" shows in place of some of the game's 2D sprites
 // (ntr/hd_art.hpp), built into the program (cmake/HdArt.cmake) from engine/frontend/res/hd_art_<game>.png and .txt.
 #pragma once
 #include <filesystem>

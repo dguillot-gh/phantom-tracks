@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Renders our own drawings (drawings.py) into the sheets "HD icons and menus" shows: engine/frontend/res/hd_art_<game>.png
+"""Renders our own drawings (drawings.py) into the sheets "HD text and menus" shows: engine/frontend/res/hd_art_<game>.png
 and .txt (frontend/src/hd_art.cpp reads them). Needs Pillow and a Chromium browser for the SVG.
   python build.py [--browser <path to msedge or chrome>] [--out <folder>]"""
 import argparse

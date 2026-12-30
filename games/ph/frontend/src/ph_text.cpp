@@ -62,7 +62,6 @@ struct PendingEntry {
 };
 
 std::atomic<bool> g_enabled{false};
-std::atomic<bool> g_cards{false};  // "HD icons and menus": a title card's letters, with HD text off too (set_hd_cards)
 std::atomic<bool> g_subtitles{false};  // Top text on touch: record the DS's letters too (set_hd_text_enabled)
 std::atomic<bool> g_paused{false};       // (set_hd_text_paused)
 std::atomic<bool> g_ptbr_remap{false};
@@ -283,7 +282,7 @@ bool is_whitespace(uint16_t cp) {
 
 // A title card ("Temple of the Ocean King", an island), by its size in characters, not the size of a speech or menu box.
 bool hd_card(NtrCpu* c, uint32_t canvas) {
-    return g_cards.load(std::memory_order_relaxed) && ntr_rd32(c, canvas + 4u) == 32u && ntr_rd32(c, canvas + 8u) == 2u;
+    return g_enabled.load(std::memory_order_relaxed) && ntr_rd32(c, canvas + 4u) == 32u && ntr_rd32(c, canvas + 8u) == 2u;
 }
 
 }  // namespace
@@ -299,7 +298,6 @@ bool subtitles_recorded() {
     return g_subtitles.load(std::memory_order_relaxed) && !g_paused.load(std::memory_order_relaxed);
 }
 
-void set_hd_cards(bool on) { g_cards.store(on, std::memory_order_relaxed); }
 
 bool hd_text_enabled() {
     return g_enabled.load(std::memory_order_relaxed) && !g_paused.load(std::memory_order_relaxed);

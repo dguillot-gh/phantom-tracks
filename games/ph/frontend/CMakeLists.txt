@@ -57,7 +57,7 @@ list(APPEND PH_HD_FONT_SRC ${PH_HD_FONT_SRC_TEXT})
 # The button and key icons (Kenney Input Prompts, CC0).
 include(${NTR_ENGINE_DIR}/cmake/ButtonIcons.cmake)
 ntr_button_icons(PH_BUTTON_ICONS_SRC)
-# Our own drawings of the hearts, item boxes, menu bars and title cards ("HD icons and menus").
+# Our own drawings of the hearts, item boxes, menu bars and title cards ("HD text and menus").
 include(${NTR_ENGINE_DIR}/cmake/HdArt.cmake)
 ntr_hd_art(PH_HD_ART_SRC ph)
 list(APPEND PH_BUTTON_ICONS_SRC ${PH_HD_ART_SRC})

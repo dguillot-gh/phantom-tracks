@@ -190,8 +190,6 @@ final class MenuRows {
         add("graphics.textures", GRAPHICS, "", "Texture filter", CHOICE,
                 "How the 3D's textures are drawn larger (the OpenGL renderer): Smooth blends their texels; xBR and HQ "
                         + "redraw the pixel art 2 to 4 times larger, and are more work.");
-        add("graphics.hd_icons", GRAPHICS, "", "HD icons and menus", TOGGLE,
-                "Hearts, item boxes, icons, the menu bar and title cards drawn as smooth shapes instead of large pixels.");
         add("graphics.fixes", GRAPHICS, "3D", "3D fixes", CHOICE,
                 "Seams: fewer gaps between the 3D's polygons (GPU renderers). Warp: steadier textures on surfaces the "
                         + "camera looks along.");
@@ -373,8 +371,9 @@ final class MenuRows {
                 "Each pipe has its own button, shown on the pipes.", false, ST, "");
         add("controls.item_hold", ACCESSIBILITY, "", "Item ready (L / R)", CHOICE,
                 "Hold: the item is ready while L or R is held. Toggle: a press makes it ready until the next.");
-        add("display.hd_text", ACCESSIBILITY, "TEXT AND HINTS", "HD text", TOGGLE,
-                "The game's dialogue drawn as sharp, smooth text at your screen's resolution.");
+        add("display.hd_text", ACCESSIBILITY, "TEXT AND HINTS", "HD text and menus", TOGGLE,
+                "The game's dialogue as sharp, smooth text. With the OpenGL renderer, also hearts, icons, the menu bar "
+                        + "and title cards.");
         add("display.subtitles", ACCESSIBILITY, "", "Subtitles (top screen text)", TOGGLE,
                 "While the top screen is hidden, its dialogue is shown on the touch screen as subtitles.");
         add("display.minimap_hints", ACCESSIBILITY, "", "Minimap hints", TOGGLE,

@@ -209,7 +209,6 @@ final class ScopedPrefs {
                 putInt(ctx, registry, 0, "screen_filter", 0);
                 putInt(ctx, registry, 0, "filter_strength", 100);
                 putInt(ctx, registry, 0, "fixes", 0);
-                putBoolean(ctx, registry, 0, "hd_icons", false);
                 putBoolean(ctx, registry, 0, "wide", false);
                 putInt(ctx, registry, 0, "wide_mode", 1);
                 putInt(ctx, registry, 0, "frame_rate", 0);
@@ -225,7 +224,6 @@ final class ScopedPrefs {
                 e.putInt("screen_filter", getScreenFilter(sh));
                 e.putInt("filter_strength", getFilterStrength(sh));
                 e.putInt("fixes", sh.getInt("fixes", 0));
-                e.putBoolean("hd_icons", sh.getBoolean("hd_icons", false));
                 e.putBoolean("wide", sh.getBoolean("wide", false));
                 e.putInt("wide_mode", sh.getInt("wide_mode", 1));
                 e.putInt("frame_rate", getFrameRate(sh));
