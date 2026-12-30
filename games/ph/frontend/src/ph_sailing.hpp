@@ -6,7 +6,7 @@
 // meets enemies and cyclones, docks and changes sea.
 //
 // Measured 2026-12-23 on the USA release (AZEE) with the PC build:
-// - The route is an object at the pointer 0x0218EE9C: +4 its first point and +8 the end of its room (257 points of x, y,
+// - The route is an object at the pointer 0x0218EE9C (Europe 0x0218EF1C, Korea 0x02190390): +4 its first point and +8 the end of its room (257 points of x, y,
 //   z, Q12, y 0); +0xC the last point's index (low half) and the next point's (high half; -1: not sailing).
 // - Points rewritten while the ship sails are followed at once. The farther they are off its bow the
 //   faster it turns and the slower it goes: at 55 degrees 24 a second and two thirds of its speed, from about 75 it
@@ -57,7 +57,7 @@ struct Addresses {
     uint32_t player_angle = 0;  // the ship's heading (16 bits)
     bool known() const { return player_pos && route; }
 };
-Addresses addresses_for(Release release);  // (known for "AZEE" and "AZEP")
+Addresses addresses_for(Release release);  // (known for "AZEE", "AZEP" and "AZEK")
 void set_release(Release release);
 const Addresses& release_addresses();
 

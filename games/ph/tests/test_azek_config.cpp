@@ -77,7 +77,7 @@ static void check_config(const std::filesystem::path& dir) {
     check(program.modules.size() == 65, "Unexpected extra code region");
     const Config cfg = load_config(program, dir);
     check(cfg.functions.size() == 24634, "Unexpected AZEK function count");
-    check(cfg.hooks.size() == 76, "Unexpected AZEK hook count");
+    check(cfg.hooks.size() == 79, "Unexpected AZEK hook count");
     check_runtime_addresses(cfg);
 
     // Overlays can share addresses. Check ordering and ownership within each module.
@@ -96,12 +96,12 @@ static void check_config(const std::filesystem::path& dir) {
         {"ph_rub_frozen", 0xe1d602f4}, {"ph_pad_push", 0xebfe9540}, {"ph_pad_push_hold", 0xebfe95a7},
         {"ph_pad_lever", 0xebfe9287}, {"ph_pad_lever_hold", 0xebfe92eb}, {"ph_text_sea_draw", 0xe92d4078},
     };
-    // The routines whose first instruction each guard of the free camera's and the adventure menu's hooks stands on.
+    // The routines whose first instruction each guard of the free camera's, the adventure menu's, the fog's and the sailing calls' hooks stands on.
     const std::map<std::pair<int, uint32_t>, uint32_t> starts = {
         {{0, 0x02087a2c}, 0xe92d4038}, {{0, 0x02087d24}, 0xe92d4008}, {{0, 0x020887fc}, 0xe92d40f8},
         {{0, 0x02088340}, 0xe92d47f0}, {{0, 0x020884d4}, 0xe92d47f0}, {{0, 0x020b15fc}, 0xe92d43f8},
         {{0, 0x020b1b20}, 0xe59d1038}, {{0, 0x020b1b68}, 0xe1d6e0f0}, {{5, 0x0210ff18}, 0xe1a00800},
-        {{15, 0x0217f9fc}, 0xe92d4070}, {{15, 0x021800a0}, 0xe584801c}, {{0, 0x020b8a90}, 0xe1d052f6},
+        {{15, 0x02150c8c}, 0xe92d4ff8}, {{15, 0x02186e64}, 0xe92d4038}, {{15, 0x0217f9fc}, 0xe92d4070}, {{15, 0x021800a0}, 0xe584801c}, {{0, 0x020b8a90}, 0xe1d052f6},
         {{kModMain - kModOverlayBase, 0x0202ba84}, 0xe1d002f6}, {{kModMain - kModOverlayBase, 0x0202ba94}, 0xe1d002f6},
     };
     std::set<std::tuple<int, uint32_t, bool>> sites;  // (one address may have a hook before it and one after)
@@ -143,7 +143,7 @@ static void check_config(const std::filesystem::path& dir) {
     char counts[96];
     std::snprintf(counts, sizeof counts, " (%zu handlers, at %u, before %u, instead %u, after %u, starts %u)",
                   handlers.size(), at, before, instead, after, seen);
-    check(guards.empty() && seen == starts.size() && handlers.size() == 54 && at == 44 && before == 19 && instead == 7 && after == 2, std::string("Unexpected AZEK hook set") + counts);
+    check(guards.empty() && seen == starts.size() && handlers.size() == 57 && at == 44 && before == 20 && instead == 8 && after == 3, std::string("Unexpected AZEK hook set") + counts);
 }
 
 int main(int argc, char** argv) {

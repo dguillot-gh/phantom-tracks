@@ -133,7 +133,7 @@ std::string region_off() {
     return tr("USA release only: off on this Europe ROM.", "Solo edición EE. UU.: apagado en esta ROM europea.");
 }
 
-// ...and why Free sailing, the USA and Europe releases', is off on a Korean ROM.
+// ...and why what still needs the Korean ROM's own addresses is off there (text speed, dizziness, cannon aim assist).
 std::string korea_off() {
     return tr("USA and Europe releases only: off on this Korean ROM.",
               "Solo ediciones EE. UU. y europea: apagado en esta ROM coreana.");
@@ -299,12 +299,11 @@ void game_rows(const MenuState& s, std::vector<MenuRow>& out) {
                       "Donde Gongoron te acompaña: un toque de LT (R en el teclado) cambia con él, y B lo hace rodar contra un enemigo. Sin tocar su retrato."));
         out.push_back(std::move(r));
         r = toggle(kRowFreeSailing, "ship.free_sailing", tr("Free sailing", "Navegación libre"),
-                   !s.korea && s.free_sailing,
+                   s.free_sailing,
                    tr("Steer the ship directly at sea without drawing a route on the Sea Chart; hold Stop to back up (classic route mode when off).",
                                  "Dirige el barco directamente en el mar sin trazar una ruta en la carta náutica; mantén Parar para retroceder (modo ruta clásica si está desactivado)."));
-        if (s.korea) r.reason = korea_off();
         out.push_back(std::move(r));
-        const bool free_sea = !s.korea && s.free_sailing;
+        const bool free_sea = s.free_sailing;
         r = toggle(kRowSailingCalls, "ship.sailing_calls", tr("Linebeck's sailing calls", "Avisos de Linebeck al navegar"),
                    !free_sea || s.sailing_calls,
                    tr("\"Hard turn to port!\" and such while you steer. The story, warnings and hits are always heard. "
@@ -1538,11 +1537,10 @@ MenuResult choose_row(int id, int c, MenuState& s) {
             s.goron_direct = c == 1;
             break;
         case kRowFreeSailing:
-            if (c == 1 && s.korea) return MenuResult::None;
             s.free_sailing = c == 1;
             break;
         case kRowSailingCalls:
-            if (s.korea || !s.free_sailing) return MenuResult::None;
+            if (!s.free_sailing) return MenuResult::None;
             s.sailing_calls = c == 1;
             break;
         case kRowFreeCam:

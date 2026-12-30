@@ -24,6 +24,8 @@ void test_addresses() {
     // (zeldaret/ph data_ov031_02183e80: its name is Europe's address, USA's is 0xA0 lower)
     CHECK(ph::shop::manager_address(ph::Release::Usa) == 0x02183DE0u);
     CHECK(ph::shop::manager_address(ph::Release::Europe) == 0x02183E80u);
+    CHECK(ph::shop::manager_address(ph::Release::Korea) == 0x021853E0u);
+    CHECK(ph::shop::manager_address(ph::Release::Unknown) == 0);
 }
 
 void test_refused_only_in_state_2() {

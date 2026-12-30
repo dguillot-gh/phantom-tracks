@@ -1142,16 +1142,13 @@ final class GameMenu {
                 prefs.edit().putBoolean("goron_direct", on).apply();
                 NativeInput.nativeSetGoronDirect(on);
             });
-            final Item freeSailRow = toggleRow(list, "ship.free_sailing", null,
-                    region != RomRegion.KOREA && prefs.getBoolean("free_sailing", true), on -> {
+            toggleRow(list, "ship.free_sailing", null,
+                    prefs.getBoolean("free_sailing", true), on -> {
                         prefs.edit().putBoolean("free_sailing", on).apply();
                         NativeInput.nativeSetFreeSailing(on);
                     });
-            if (region == RomRegion.KOREA) {
-                freeSailRow.disable("This ROM uses classic route mode.");
-            }
             // (without Free sailing the calls are the game's own, always on: games/ph/frontend/src/ph_sea_calls.hpp)
-            final boolean freeSea = region != RomRegion.KOREA && prefs.getBoolean("free_sailing", true);
+            final boolean freeSea = prefs.getBoolean("free_sailing", true);
             final Item callsRow = toggleRow(list, "ship.sailing_calls", null,
                     !freeSea || prefs.getBoolean("sailing_calls", false), on -> {
                         prefs.edit().putBoolean("sailing_calls", on).apply();

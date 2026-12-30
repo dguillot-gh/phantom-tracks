@@ -85,8 +85,12 @@ void test_reads_only_at_the_door() {
     Seen s = ph::crest::read(peek, 37, 8, ph::game_memory::kUsa);
     CHECK(ph::crest::map_at_crest(s) && s.touch_mode == ph::crest::kZooming);
     reads = 0;
-    s = ph::crest::read(peek, 37, 8, ph::game_memory::kKorea);
+    s = ph::crest::read(peek, 37, 8, ph::game_memory::for_release(ph::Release::Unknown));
     CHECK(reads == 0 && !ph::crest::map_at_crest(s));
+    ram = {{0x027E0704u, 0x20009u}, {0x027E0778u, 45}};  // (the Korean release: 4 lower)
+    s = ph::crest::read(peek, 37, 8, ph::game_memory::kKorea);
+    CHECK(ph::crest::map_at_crest(s) && s.touch_mode == ph::crest::kZooming);
+    reads = 0;
     s = ph::crest::read(peek, 11, 0, ph::game_memory::kEurope);  // elsewhere: nothing is read
     CHECK(reads == 0 && !ph::crest::map_at_crest(s));
 }

@@ -114,8 +114,7 @@ Use the decrypted revision 0 dump listed below. The game stays in Korean. The la
 port's menus. HD text uses a Korean font from the system when available. The original DS text remains available
 if a suitable font cannot be loaded.
 
-Use the original chart to plot a course and draw the hourglass by hand. Free sailing, the free camera,
-the Adventure menu and quick item cycling are unavailable on this release.
+Free sailing, the free camera, the Adventure menu and quick item cycling work as on the other releases.
 
 On Android, export your save before switching regions. Cartridge saves and resume points are kept separately
 by release. On upgrade, the port uses the installed ROM to identify an older shared save. If you changed ROMs

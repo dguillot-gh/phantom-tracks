@@ -319,7 +319,7 @@ While you sail freely, Linebeck keeps his routine calls to himself ("And we're o
 the line!"). The story, "Enemy sighted!", "Hazard ahead!" and what he shouts when the ship is hit are always there.
 Linebeck's sailing calls (Game menu) brings the others back; without Free sailing they are always on.
 
-With Free sailing off, or on other releases, the ship only follows the route you draw on the sea chart, but for
+With Free sailing off, the ship only follows the route you draw on the sea chart, but for
 [the way to the Ghost Ship](#steering-to-the-ghost-ship), where you steer it by its wheel either way.
 
 | Action | Gamepad | Keyboard and mouse |

@@ -42,7 +42,7 @@ static bool check_memory() {
     using namespace ph::game_memory;
     constexpr auto kor = for_release(Release::Korea);
     static_assert(kor.game_mode == 0x027E0614 && kor.touch_mode == 0x027E0778 && kor.messages == 0x027E0C64);
-    static_assert(!kor.room && !kor.game_screen && !kor.title_object && !kor.title_class);
+    static_assert(kor.game_screen == 0x027E0704 && kor.room == 0x027E09A0 && kor.title_object == 0x027E0E20 && kor.title_class == 0x0218AE78);
     static_assert(!has_western_layout(Release::Korea) && !has_western_layout(Release::Unknown));
     for (auto release : {Release::Usa, Release::Europe}) {
         const auto a = for_release(release);
@@ -53,6 +53,14 @@ static bool check_memory() {
         if (!title_up(a, [&](uint32_t p) { return ram[p]; })) return false;
     }
 
+    {
+        std::map<uint32_t, uint32_t> ram{{0x027E0E20, 0x021CB070}, {0x021CB070, 0x0218AE78}, {0x021CB084, 4}};
+        const auto peek = [&](uint32_t p) { return ram[p]; };
+        if (!title_up(kor, peek)) return false;
+        ram[0x021CB084] = 0;  // (the opening still plays)
+        if (title_up(kor, peek)) return false;
+    }
+
     const int where[] = {12, 3, 1};
     for (auto release : {Release::Europe, Release::Korea, Release::Unknown}) {
         int accesses = 0;
@@ -60,7 +68,7 @@ static bool check_memory() {
         auto poke = [&](uint32_t, uint32_t) { ++accesses; };
         if (load_record(release) || apply_load_to(release, 5, where, peek, poke)) return false;
         if (release != Release::Europe &&
-            (title_up(for_release(release), peek) || ph::shop::refused_for(release, peek) ||
+            (title_up(for_release(Release::Unknown), peek) || (release == Release::Unknown && ph::shop::refused_for(release, peek)) ||
              ph::freecam::active_camera(peek, ph::freecam::camera_table(Release::Unknown)))) return false;
         if (accesses) return false;
     }
@@ -88,8 +96,8 @@ int main() {
         int reads = 0;
         const auto peek = [&](uint32_t) { ++reads; return 0u; };
         const auto view = ph::sphere::read(peek, ph::sphere::kBellum, ph::sphere::addresses_for(Release::Unknown));
-        if (reads || view.here || ph::freecam::camera_table(Release::Unknown) || ph::shop::manager_address(release) ||
-            ph::seacalls::left_out(true, release, false)) {
+        if (reads || view.here || ph::freecam::camera_table(Release::Unknown) || ph::shop::manager_address(Release::Unknown) ||
+            ph::seacalls::left_out(true, Release::Unknown, false)) {
             std::fprintf(stderr, "Unexpected use of unverified regional addresses\n");
             return 1;
         }

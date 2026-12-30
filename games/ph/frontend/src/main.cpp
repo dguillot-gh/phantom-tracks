@@ -1583,10 +1583,10 @@ public:
         ship_hints_ = boat_on && !s_.menu_bar_open.load(), ship_lever_ = boat_rb.lever, ship_left_ = left_handed, ship_bottom_ = bottom;
         // Free sailing (ph_sailing.hpp): the left stick steers the ship, so the crosshair is the right stick's.
         // (not where the ship has a wheel to steer it by, the fog before the Ghost Ship)
-        const bool free_sea = at_sea && !wheel_seen && s_.free_sailing.load() && s_.release != ph::Release::Korea && ph::sailing::release_addresses().known();
+        const bool free_sea = at_sea && !wheel_seen && s_.free_sailing.load() && ph::sailing::release_addresses().known();
         // (the fight with the Ghost Ship steers itself; the crosshair is the same stick's as at sea)
         // (the Cannon Game: nothing to steer, so the right stick always, and the left one and the arrow keys as well)
-        const bool right_sight = free_sea || cannon_game || (ship_battle && s_.free_sailing.load() && s_.release != ph::Release::Korea);
+        const bool right_sight = free_sea || cannon_game || (ship_battle && s_.free_sailing.load());
         // (not the game's Collection, whose pages have the screens as the chart has: its Left and Right are the page arrows')
         const bool sea_chart = free_sea && !boat_on && rt_->screen_swap() && (rt_->peek32(mem_.messages + 4) & 0xFF) == 0 &&
                                !ph::assist::collection_screen(rt_->peek32(mem_.touch_mode));
@@ -3974,8 +3974,8 @@ private:
                 title_logo_.reset();
             }
             // The opening at sea before it (his "one view"), and where the game says the title is up, that (the title's
-            // object, gs_title_object: its type's table and a byte that is 0 while the opening plays; the USA and Europe
-            // releases), so it is there before the logo has faded in.
+            // object, gs_title_object: its type's table and a byte that is 0 while the opening
+            // plays), so it is there before the logo has faded in.
             if (title_course && dual_3d_ && frame.gl_texture) {
                 const bool up = ph::game_memory::title_up(mem_, [this](uint32_t addr) { return rt_->peek32(addr); });
                 if (up) sf.title = 1;

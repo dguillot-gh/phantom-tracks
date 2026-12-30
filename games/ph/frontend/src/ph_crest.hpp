@@ -6,7 +6,7 @@
 // to the overview and opening the Southwestern chart closes it again.
 // Header only (tests/test_crest.cpp).
 //
-// What the game shows, from RAM (DTCM, the same addresses on both releases; read in that room in play, by both ways to the
+// What the game shows, from RAM (DTCM, the same addresses on the USA and Europe releases, 4 lower on the Korean one; read in that room in play, by both ways to the
 // chart: the tablet's own Sea Chart button and the menu bar's):
 // - gGame + 0xF0 (0x027E0708): its low half is 6 while playing, 9 with a map on the touch screen (the floor map or the
 //   Sea Chart).

@@ -14,7 +14,7 @@ struct Addresses {
 
 inline constexpr Addresses kUsa = {0x027E0618, 0x027E077C, 0x027E0C68, 0x027E0708, 0x027E09A4, 0x027E0E20, 0x021897D8};
 inline constexpr Addresses kEurope = {0x027E0618, 0x027E077C, 0x027E0C68, 0x027E0708, 0x027E09A4, 0x027E0E20, 0x02189858};
-inline constexpr Addresses kKorea = {0x027E0614, 0x027E0778, 0x027E0C64, 0, 0, 0, 0};
+inline constexpr Addresses kKorea = {0x027E0614, 0x027E0778, 0x027E0C64, 0x027E0704, 0x027E09A0, 0x027E0E20, 0x0218AE78};
 
 constexpr Addresses for_release(Release release) {
     switch (release) {

@@ -33,7 +33,8 @@ struct Memory {
 
 static void test_route() {
     const Addresses usa = addresses_for(ph::Release::Usa);
-    CHECK(!addresses_for(ph::Release::Korea).known());
+    const Addresses kr = addresses_for(ph::Release::Korea);
+    CHECK(kr.known() && kr.route == 0x02190390u && kr.player_pos == usa.player_pos && kr.player_angle == usa.player_angle);
     const Addresses eu = addresses_for(ph::Release::Europe);
     CHECK(usa.known() && eu.known() && eu.route == usa.route + 0x80 && !addresses_for(ph::Release::Unknown).known());
     // As the game has it (a save at sea: 15 points, on the way to the second).
@@ -385,7 +386,8 @@ static void test_calls() {
     CHECK(left_out(true, ph::Release::Usa, false));
     CHECK(left_out(true, ph::Release::Europe, false));
     CHECK(!left_out(false, ph::Release::Usa, false) && !left_out(true, ph::Release::Usa, true));
-    CHECK(!left_out(true, ph::Release::Korea, false) && !left_out(true, ph::Release::Unknown, false));
+    CHECK(left_out(true, ph::Release::Korea, false) && !left_out(true, ph::Release::Korea, true));
+    CHECK(!left_out(true, ph::Release::Unknown, false));
 }
 
 int main() {

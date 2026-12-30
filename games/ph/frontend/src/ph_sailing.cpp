@@ -25,6 +25,8 @@ float wrap_angle(float rad) {
 Addresses addresses_for(Release release) {
     if (release == Release::Usa) return {0x027E0F94u, 0x0218EE9Cu, 0x027E0FACu};
     if (release == Release::Europe) return {0x027E0F94u, 0x0218EF1Cu, 0x027E0FACu};  // (overlay 15: 0x80 further on)
+    // Korea: the same three loads in overlay 15. The ship is in the DTCM the releases share.
+    if (release == Release::Korea) return {0x027E0F94u, 0x02190390u, 0x027E0FACu};
     return {};
 }
 void set_release(Release release) { g_release = addresses_for(release); }
