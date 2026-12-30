@@ -438,7 +438,7 @@ Out Controller::frame(const Mem& m, const In& in, ntr::TouchSeq& seq) {
         s.mode = false, s.push = false, s.drawing = false, s.halt = 0, s.warp = 0;
         return finish();
     }
-    out.active = true;
+    out.active = true, out.aboard = aboard;
     if (cool_ > 0) cool_--;
     if (s.halt > 0) s.halt--;
     const float mag = std::sqrt(in.sx * in.sx + in.sy * in.sy);

@@ -364,7 +364,44 @@ static void test_slow_mouse() {
     }
 }
 
+static void test_assist() {
+    CannonRaw r;
+    r.active = true, r.aim_speed = 2;  // (4 px a frame)
+    r.ahead_x = 100, r.ahead_y = 80;
+    std::vector<CannonTarget> t{{7, 130, 80, 131, 88}};
+    CannonAim off, on;
+    CannonRaw plain = r;
+    plain.lx = 1;
+    CHECK(near(off.step(plain).x, 104) && !off.step(plain).on_target);
+    r.targets = &t;
+    r.lx = 1;
+    CannonOut o;
+    int frames = 0;
+    for (; frames < 40 && !o.on_target; frames++) o = on.step(r);
+    CHECK(o.on_target && o.x >= 112 && o.x <= 118);  // (the target's edge)
+    const float before = o.x;
+    CHECK(near(on.step(r).x, before + 2));  // slower over it
+    r.lx = 0;
+    for (int i = 0; i < 30; i++) o = on.step(r);
+    CHECK(std::fabs(o.x - 130) < 0.5f && std::fabs(o.y - 80) < 0.5f);  // let go: settled on it
+    CHECK(o.tap_x == 131 && o.tap_y == 88);                            // and the shot goes to its own spot
+    t[0].x = 140, t[0].tap_x = 141;
+    for (int i = 0; i < 30; i++) o = on.step(r);
+    CHECK(std::fabs(o.x - 140) < 0.5f && o.tap_x == 141);  // goes along with it
+    t.push_back({9, 146, 80, 146, 88});
+    CHECK(on.step(r).tap_x == 141);  // (another beside it: not taken over)
+    r.lx = 1;
+    for (int i = 0; i < 40; i++) o = on.step(r);
+    CHECK(!o.on_target && o.x > 164);  // and the stick leaves it
+    r.lx = 0, r.mouse_valid = true, r.mouse_x = 141, r.mouse_y = 80;
+    on.step(r);
+    r.mouse_x = 143;
+    o = on.step(r);
+    CHECK(!o.on_target && near(o.x, 143));  // (the mouse is never helped)
+}
+
 int main() {
+    test_assist();
     test_slow_mouse();
     test_change_device();
     test_mouse_over_control();

@@ -268,6 +268,7 @@ int main() {
         in.key = false;
         z::Out o = c.frame(r.mem(), in, seq);
         CHECK(z::steer().mode && o.link_stands && o.steering == 1);
+        CHECK(!o.aboard && z::items_wait(o));  // (Link stands elsewhere)
         int x = 0, y = 0;
         CHECK(first_touch(seq, x, y) && x == 26 && y == 166);  // (the view icon tapped)
         in = field(r, true);
@@ -414,10 +415,12 @@ int main() {
         in.sx = 1, in.action = true;
         z::Out o = c.frame(r.mem(), in, seq);
         CHECK(o.active && !o.link_stands && !seq.busy() && o.steering == 2);
+        CHECK(!z::items_wait(o));
         in.action = false, in.key = true;
         for (int i = 0; i < 40; i++) o = c.frame(r.mem(), in, seq);
         const int n = z::points(r.mem(), kPath);
         CHECK(o.link_stands && o.steering == 3 && z::steer().drawing && n >= 3 && n < 99);
+        CHECK(!o.aboard && z::items_wait(o));
         const uint32_t last = kPath + 0x3D0 + 12u * uint32_t(n - 1);
         CHECK(fq(r.get(last)) > 1.0f && std::fabs(fq(r.get(last + 8))) < 1e-3f);
         in.key = false, in.sx = 0;
@@ -510,6 +513,7 @@ int main() {
         in.sx = 1, in.action = true;
         z::Out o = c.frame(r.mem(), in, seq);
         CHECK(o.active && o.steering == 4 && o.link_stands);
+        CHECK(o.aboard && !z::items_wait(o));  // (his items are his while he rides)
         int x = 0, y = 0;
         CHECK(first_touch(seq, x, y) && x == 184 && y == 96);
         CHECK(seq.busy());  // (the second tap of the two)

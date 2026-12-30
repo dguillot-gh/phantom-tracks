@@ -92,6 +92,15 @@ constexpr FluteSong kFluteSongs[Flute::kSongCount] = {
 };
 }  // namespace
 
+const int* song_notes(int song_index, int& out_len) {
+    if (song_index < 0 || song_index >= Flute::kSongCount) {
+        out_len = 0;
+        return nullptr;
+    }
+    out_len = kFluteSongs[song_index].len;
+    return kFluteSongs[song_index].notes;
+}
+
 void Flute::start_song(int song_index) {
     if (song_index < 0 || song_index >= kSongCount) return;
     song_idx_ = song_index;

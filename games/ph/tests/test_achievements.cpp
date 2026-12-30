@@ -45,6 +45,8 @@ public:
     void set_cpu_speed(int) override {}
     void set_clock(int) override {}
     unsigned render_between(double) override { return 0; }
+    unsigned render_dual(double) override { return 0; }
+    unsigned render_shown() override { return 0; }
     void request_save_state() override {}
     void request_load_state(std::vector<uint8_t>) override {}
     void set_state_flags(uint32_t) override {}

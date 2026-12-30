@@ -30,7 +30,7 @@ enum Id : int {
     kPicSlate, kPicHeart,
     // backgrounds
     kPicSand, kPicPanel, kPicWood, kPicSea,
-    kPicChart0, kPicChart1, kPicChart2, kPicChart3,  // the sea chart's quarters (NW, NE, SW, SE), 256 x 192
+    kPicChart0, kPicChart1, kPicChart2, kPicChart3,  // the seas' charts by the game's number (SW, NW, SE, NE), 256 x 192
     kPics,
     // silhouettes: the same pieces, as a shadow (what is not found yet)
     kSil0 = kPics,

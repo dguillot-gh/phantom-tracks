@@ -15,4 +15,23 @@ void* find_hook(const char* name);
 // VideoSettings::wide_extra (the GPU and Compute renderers).
 void set_wide_extra(int extra);
 
+// Once a frame (the frontend): whether the player shouts. A shout's start is given Link's cry (ShoutCry), played from the
+// camera's hook, in the game's own time.
+void shout_frame(bool shout);
+
+// When Link cries out: as a shout begins, at most once in kApart frames, and only if the game takes it within kWait (a
+// press in a menu or a pause is dropped, not heard later). Pure (tests/test_assist.cpp).
+struct ShoutCry {
+    static constexpr int kWait = 4, kApart = 30;
+    int wait = 0, apart = 0;
+    bool last = false;
+    void step(bool shout) {
+        if (wait > 0) wait--;
+        if (apart > 0) apart--;
+        if (shout && !last && !apart) wait = kWait, apart = kApart;
+        last = shout;
+    }
+    bool take() { return wait > 0 ? (wait = 0, true) : false; }
+};
+
 }  // namespace ph

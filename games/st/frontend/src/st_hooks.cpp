@@ -2,6 +2,7 @@
 #include "st_hooks.hpp"
 #include "game.hpp"
 #include "st_text.hpp"
+#include "text_speed.hpp"
 
 #include <atomic>
 #include <cstdint>
@@ -145,6 +146,30 @@ extern "C" void st_dsprot_detect_not(NtrCpu* c) {
     c->r[0] = 1;
 }
 
+// Faster text (engine text_speed.hpp): the step that types a message, run again in the same frame for its next letters.
+// ov000 0x020686B8 (`after`; Europe 0x020686D8): it writes the character at `this` +0xC and moves on. What it returns
+// goes back to the caller, so the last call's stays in r0.
+extern "C" void st_text_step(NtrCpu* c, const uint32_t* args) {
+    static bool again = false;
+    static ntr::text_speed::FirstLetterGuard guard;
+    const int more = ntr::text_speed::g_setting.load(std::memory_order_relaxed);
+    const uint32_t self = args[0];
+    if (again || more <= 0 || self < 0x02000000u || self >= 0x02400000u) return;
+    const uint32_t step = A == &kUsa ? 0x020686B8u : 0x020686D8u;
+    const auto peek16 = [c](uint32_t a) { return ntr_rd16(c, a); };
+    // (never on a page's first letter, nor on the last before a break or a code)
+    bool go = guard.own_call(ntr_rd32(c, self + 0xCu), peek16);
+    again = true;
+    for (int k = 0; k < more && go; k++) {
+        const uint32_t r14 = c->r[14];
+        for (int i = 0; i < 4; i++) c->r[i] = args[i];
+        ntr_call(c, step);
+        c->r[14] = r14;
+        go = guard.early_call(ntr_rd32(c, self + 0xCu), peek16);
+    }
+    again = false;
+}
+
 namespace {
 std::atomic<int> g_flute_pipe{-1};
 std::atomic<bool> g_flute_blow{false};
@@ -153,6 +178,7 @@ std::atomic<bool> g_flute_auto_blow{true};
 std::atomic<st::Breath> g_flute_breath{st::Breath::None};
 std::atomic<st::Pen> g_flute_pen{st::Pen::Up};
 std::atomic<int> g_mouth_pipe{2};  // the pipe the slide has under the mouth (at first the third, as when it is taken out)
+std::atomic<int> g_flute_slide{0}; // raw slide value at r0 + 0x2B8 in st_flute_screen
 // (the game thread's:)
 int g_breath_pipe = -1;     // the pipe a blow button sounds
 int g_sounded_pipe = -1;    // the pipe a button (or a song played by itself) sounded in the last update
@@ -236,6 +262,7 @@ extern "C" void st_flute_screen(NtrCpu* c) {
         slide = uint16_t(ntr_rd16(c, c->r[0] + kSlide));
         g_mouth_pipe.store(int(c->r[2]), std::memory_order_relaxed);
     }
+    g_flute_slide.store(int(int16_t(slide)), std::memory_order_relaxed);
     if (pipe >= 0) c->r[2] = uint32_t(pipe);
     // A button's note is over once another pipe comes under the mouth: the game would still take the last update's sound
     // for one note more, on that pipe.
@@ -446,6 +473,7 @@ void* find_hook(const char* name) {
         {"st_warp_scene_request", reinterpret_cast<void*>(&st_warp_scene_request)},
         {"st_warp_scene_load", reinterpret_cast<void*>(&st_warp_scene_load)},
         {"st_warp_adv_update", reinterpret_cast<void*>(&st_warp_adv_update)},
+        {"st_text_step", reinterpret_cast<void*>(&st_text_step)},
         {"st_bmg_entry", reinterpret_cast<void*>(&st_bmg_entry)},
         {"ntr_nitro_save_context", reinterpret_cast<void*>(&ntr_nitro_save_context)},
         {"ntr_nitro_load_context", reinterpret_cast<void*>(&ntr_nitro_load_context)},
@@ -487,6 +515,8 @@ void set_flute_breath(Breath breath) { g_flute_breath.store(breath, std::memory_
 
 void set_flute_pen(Pen pen) { g_flute_pen.store(pen, std::memory_order_relaxed); }
 int flute_pipe() { return g_mouth_pipe.load(std::memory_order_relaxed); }
+int flute_slide() { return g_flute_slide.load(std::memory_order_relaxed); }
+bool in_duet() { return g_duet_live.load(std::memory_order_relaxed) > 0; }
 
 void set_flute_auto_blow(bool on) { g_flute_auto_blow.store(on, std::memory_order_relaxed); }
 

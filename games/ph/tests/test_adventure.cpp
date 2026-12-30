@@ -15,6 +15,7 @@
 #include "ph_adventure.hpp"
 #include "ph_adventure_art.hpp"
 #include "ph_menus.hpp"
+#include "ph_sea_chart.hpp"
 #include "rom_art.hpp"
 
 static int failures = 0;
@@ -455,6 +456,21 @@ void test_screen() {
     }
 }
 
+// The Sea Chart tab: each corner shows its own sea, known by an island on it, and asks for that sea's chart.
+void test_sea_page() {
+    struct Corner { const char *name, *island; int chart; };
+    const Corner corners[4] = {{"NW", "Isle of Gust", kChartNW}, {"NE", "Isle of the Dead", kChartNE},
+                               {"SW", "Mercay Island", kChartSW}, {"SE", "Goron Island", kChartSE}};
+    for (size_t q = 0; q < 4; q++) {
+        CHECK(std::string(kSeaPage[q].name) == corners[q].name);
+        CHECK(kSeaPage[q].chart == corners[q].chart);
+        int sea = -1;
+        for (const ph::seachart::Harbour& h : ph::seachart::harbours())
+            if (std::string(h.name) == corners[q].island) sea = h.sea;
+        CHECK(sea >= 0 && kSeaPage[q].sea == sea);
+    }
+}
+
 // With a USA ROM (PH_TEST_ROM): every piece of the menu is in it.
 void test_rom() {
     const char* path = std::getenv("PH_TEST_ROM");
@@ -505,6 +521,7 @@ int main() {
     test_sea_buttons();
     test_taps();
     test_layout();
+    test_sea_page();
     test_font();
     test_screen();
     test_rom();
