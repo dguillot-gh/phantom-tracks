@@ -3,6 +3,9 @@
 
 #include <cstdio>
 
+#define STB_TRUETYPE_IMPLEMENTATION
+#include "stb_truetype.h"  // (button_icons.cpp's font)
+
 using namespace ntr;
 
 static int failures = 0;
