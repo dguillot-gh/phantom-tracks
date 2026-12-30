@@ -1,5 +1,7 @@
 #include "item_targets.hpp"
 
+#include "item_aim.hpp"
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -44,10 +46,10 @@ AimMode parse_aim_mode(std::string_view text) {
 
 const char* aim_mode_to_ini(AimMode mode) {
     switch (mode) {
-        case AimMode::ClassicPointer: return "classic";
-        case AimMode::Targets:        return "targets";
+        case AimMode::ClassicPointer: return "1";
+        case AimMode::Targets:        return "2";
         case AimMode::ItemAware:
-        default:                      return "item_aware";
+        default:                      return "0";
     }
 }
 
@@ -576,6 +578,116 @@ TargetOutput ItemTargetEngine::update(const TargetInput& in, const TargetList& c
     }
 
     return out;
+}
+
+bool TargetAim::step(TargetItemKind item, const TargetList& now, bool touching, bool routing, bool pen_down,
+                     const AimTuning& tune, AimCtx& ctx, AimRaw& raw) {
+    // What is marked stays for a moment when the game does not draw it (an enemy hit blinks).
+    TargetList list = now;
+    if (const uint64_t id = engine_.selected_id()) {
+        bool there = false;
+        for (int i = 0; i < now.count; i++)
+            if (now.items[i].id == id) there = true, last_ = now.items[i], unseen_ = 0;
+        if (!there && last_.id == id && ++unseen_ <= kUnseen) list.push(last_);
+    }
+    // The mouse aims once it moves or is pressed, until the stick or the direction keys do; one only resting there does not.
+    const bool steered = hypot2(raw.rx, raw.ry) > tune.dead_zone || raw.kx != 0 || raw.ky != 0;
+    if (steered) mouse_ = false;
+    if (!raw.mouse_valid) {
+        mouse_ = mouse_seen_ = false;
+    } else {
+        const bool moved = mouse_seen_ && hypot2(raw.mouse_x - mouse_x_, raw.mouse_y - mouse_y_) > 0.5f;
+        if (raw.mouse_left || raw.mouse_right || (moved && !steered)) mouse_ = true;
+        mouse_seen_ = true, mouse_x_ = raw.mouse_x, mouse_y_ = raw.mouse_y;
+    }
+    // Where the pen goes for a target: not always the middle of it, which the mark is on.
+    const auto aim_at = [&](uint64_t id, float& x, float& y) {
+        for (int k = 0; k < list.count; k++)
+            if (const TargetCandidate& c = list.items[k]; c.id == id) {
+                x = c.has_aim ? c.aim_x : c.screen_x, y = c.has_aim ? c.aim_y : c.screen_y;
+                return;
+            }
+    };
+    const auto send = [&] {  // (the input that chose the target is not the aim's too)
+        raw.rx = raw.ry = raw.kx = raw.ky = 0;
+        raw.lx = raw.ly = 0;
+        raw.mouse_valid = raw.mouse_left = raw.mouse_right = false;
+        ctx.target = ctx.lock = true;
+    };
+    const bool trigger = raw.rt >= (use_ ? tune.trigger_off : tune.trigger_on);
+
+    // A boomerang's path on its way: nothing else until it is thrown. Its points follow what they mark.
+    if (points_ > 0) {
+        if (route_on_ && !routing) {
+            points_ = 0, route_on_ = false;
+        } else {
+            route_on_ = true;
+            hud_ = TargetHudState{};
+            hud_.visible = true;
+            for (int i = 0; i < points_; i++) {
+                for (int k = 0; k < list.count; k++)
+                    if (list.items[k].id == route_[i].id) route_[i].x = list.items[k].screen_x, route_[i].y = list.items[k].screen_y;
+                ctx.route_x[i] = route_[i].x, ctx.route_y[i] = route_[i].y;
+                aim_at(route_[i].id, ctx.route_x[i], ctx.route_y[i]);
+                TargetHudMarker& m = hud_.markers[hud_.marker_count++];
+                m.id = route_[i].id, m.x = route_[i].x, m.y = route_[i].y, m.is_selected = true;
+                m.queue_number = points_ > 1 ? i + 1 : 0, m.kind = TargetKind::Enemy;
+            }
+            ctx.route = points_;
+            ctx.lock_x = route_[0].x, ctx.lock_y = route_[0].y;
+            send();
+            raw.rt = 0, raw.a_held = false;
+            use_ = use_blocked_ = trigger;
+            return true;
+        }
+    }
+
+    TargetInput in;
+    in.mode = AimMode::Targets;
+    in.item = item;
+    in.item_ready = ctx.item_out;
+    use_ = trigger || raw.a_held;
+    if (!use_ && !pen_down) use_blocked_ = false;
+    in.use_held = use_ && !use_blocked_;
+    in.cancel_pressed = raw.b_pressed;
+    in.pointer_active = mouse_ || touching;
+    // (with A as the use button the left stick aims too, as in ItemAim)
+    const bool left = raw.a_held && !trigger && hypot2(raw.rx, raw.ry) <= tune.dead_zone;
+    in.stick_x = left ? raw.lx : raw.rx, in.stick_y = left ? raw.ly : raw.ry;
+    in.key_left = raw.kx < 0, in.key_right = raw.kx > 0, in.key_up = raw.ky < 0, in.key_down = raw.ky > 0;
+    in.player_screen_x = ctx.anchor_x, in.player_screen_y = ctx.anchor_y;
+    in.facing_x = list.facing_x, in.facing_z = list.facing_z;
+
+    // An aim begun without a target (nothing in reach, free aim) is played to its end that way.
+    const TargetOutput out = engine_.update(in, list, hud_);
+    if (out.action == TargetActionKind::PassThrough || use_blocked_) {
+        hud_.visible = false;
+        use_blocked_ = use_ || pen_down;
+        keys_ = false;
+        return false;
+    }
+    if (raw.kx != 0 || raw.ky != 0) keys_ = true;
+    else if (hypot2(raw.lx, raw.ly) > tune.dead_zone) keys_ = false;
+    float x = out.x, y = out.y;
+    for (int i = 0; i < hud_.marker_count; i++)
+        if (hud_.markers[i].is_selected) x = hud_.markers[i].x, y = hud_.markers[i].y, aim_at(hud_.markers[i].id, x, y);
+    send();
+    ctx.lock_x = x, ctx.lock_y = y;
+    if (item == TargetItemKind::Boomerang) {
+        // Drawn when the button is let go, through every target chosen: until then ItemAim sees no button.
+        if (out.action == TargetActionKind::PolylineStroke) {
+            points_ = 0, route_on_ = false;
+            for (int i = 1; i < out.point_count; i++) route_[points_++] = out.points[i];
+        }
+        if (in.use_held) ctx.stand = true;
+        raw.rt = 0, raw.a_held = raw.b_pressed = false;
+    } else if (hud_.rope_preview) {
+        // The pen goes down on the first post and is drawn on to the one chosen since.
+        ctx.lock_x = hud_.rope_x0, ctx.lock_y = hud_.rope_y0;
+        if (hypot2(hud_.rope_x1 - hud_.rope_x0, hud_.rope_y1 - hud_.rope_y0) > 1.0f)
+            ctx.route = 1, ctx.route_x[0] = hud_.rope_x1, ctx.route_y[0] = hud_.rope_y1;
+    }
+    return true;
 }
 
 } // namespace ntr

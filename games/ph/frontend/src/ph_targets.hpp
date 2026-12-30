@@ -38,6 +38,8 @@ struct PhWorldEntity {
     float screen_y = 0.0f;
     bool on_screen = false;
     float radius_px = 12.0f;
+    float level_x = 0.0f;           // The same place at the height Link shoots and throws from: the game takes a touch
+    float level_y = 0.0f;           // for a point on that level, so this is where the pen goes for those
 };
 
 // One row of PH's verified Section 4 table (populated from ph_prompt.cpp & decomp functions).

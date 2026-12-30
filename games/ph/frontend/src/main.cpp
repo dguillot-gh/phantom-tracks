@@ -1631,7 +1631,10 @@ public:
                 ar.mouse_left = s_.aim_mouse_l.load(), ar.mouse_right = s_.aim_mouse_r.load();
                 ar.kx = float(s_.aim_key_x.load()), ar.ky = float(s_.aim_key_y.load());
             }
+            if (s_.aim_mode.load() == int(ntr::AimMode::Targets)) aim_targeted_ = aim_at_target(actx, ar, touching);
+            else targets_.reset(), aim_targeted_ = false;
             aim = aim_.step(actx, ar, aim_tuning());
+            if (aim_targeted_ && !targets_.throwing()) aim.hud.shown = false;  // (its own marks instead)
             {  // (widescreen: a HUD piece moved out is pressed where it is drawn, never by aiming where it was)
                 std::lock_guard<std::mutex> lock(s_.hud_mutex);
                 const int mx = int(std::floor(ar.mouse_x)), my = int(std::floor(ar.mouse_y));
@@ -1652,7 +1655,7 @@ public:
             aim_.reset();
         }
         // (the direction keys aim, or the bow is out: they do not walk Link)
-        if (aim_.by_keys() || (aiming && actx.stand)) held &= ~ntr::Pointer::kDpad, pressed &= ~ntr::Pointer::kDpad;
+        if (aim_.by_keys() || targets_.by_keys() || (aiming && actx.stand)) held &= ~ntr::Pointer::kDpad, pressed &= ~ntr::Pointer::kDpad;
         if (ph::padhooks::debug()) {
             // (after the step, so want/pen/on/seeded/am are this frame's: a neutral Path press must show
             // on 0 seeded 1 with the anchor still, and the deflection on 1 seeded 0 down on Link)
@@ -1666,6 +1669,8 @@ public:
             if (line != aim_debug_) std::fprintf(stderr, "aim: %s (frame %llu)\n", line.c_str(), (unsigned long long)f);
             aim_debug_ = line;
         }
+        if (!aiming && aim_.profile() == ntr::AimProfile::None) targets_.reset();
+        if (!aiming) aim_targeted_ = false;
         aim_hud_ = aim.hud, aim_active_ = aiming;
         s_.aim_active = aiming;
         // (Also on the frame the item comes out, shown or not - a pointer already up for another
@@ -4227,6 +4232,7 @@ private:
                                                         button ? hud_moves : nullptr, button ? hud_move_count : 0);
                     draw_choice(rects, n);
                 } else if (aim_active_) {  // the item-aware aiming's marks, else cannon crosshair, else pointer (aim_hud.hpp)
+                    if (aim_targeted_) ntr::draw_target_hud(*gl_, v.bottom, bot_extra, targets_.hud());
                     ntr::draw_aim_hud(*gl_, v.bottom, bot_extra, aim_hud_);
                 } else if (cannon_shown_) {
                     ntr::draw_cannon_reticle(*gl_, v.bottom, bot_extra, cannon_x_, cannon_y_, cannon_on_target_);
@@ -5154,6 +5160,23 @@ private:
     int aim_shift_x_ = 0, aim_shift_y_ = 0;
     ntr::ItemHold hold_;  // (the Item hold setting's Toggle)
     ntr::AimHud aim_hud_;
+    // Item aiming "Targets" (item_targets.hpp): what the item in hand can be aimed at, and the one chosen, given to ItemAim.
+    ntr::TargetAim targets_;
+    bool aim_targeted_ = false;
+    std::vector<ph::PhWorldEntity> target_things_;
+    bool aim_at_target(ntr::AimCtx& ctx, ntr::AimRaw& raw, bool touching) {
+        const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
+        const ntr::TargetItemKind item = ph::ph_item_to_target_kind(ctx.item);
+        ntr::TargetList list;
+        ph::prompt::Here link;
+        ph::prompt::world_entities(peek, types_, ph::freecam::active_camera(peek, ph::freecam::camera_table(s_.europe)),
+                                   s_.wide_layer.load() != 0 ? s_.wide_extra.load() : 0, target_things_, link);
+        const char* course = ph::warp::course_name(ph::warp::current_course());
+        if (!course || std::strncmp(course, "boss", 4) != 0)  // (a boss has its own weak points: aimed at by the player)
+            ph::ph_build_target_list(item, link.x, link.z, lock_.actor(), target_things_.data(), int(target_things_.size()), list);
+        list.facing_x = std::sin(link.facing), list.facing_z = std::cos(link.facing);
+        return targets_.step(item, list, touching, aim_.routing(), aim_.pen_down(), aim_tuning(), ctx, raw);
+    }
     bool aim_active_ = false;
     std::string aim_debug_;  // (the PH_PAD_DEBUG line last written)
     ntr::AimTuning aim_tuning() const {

@@ -42,6 +42,7 @@
 
 #include "action_prompt.hpp"
 #include "cannon_aim.hpp"
+#include "st_targets.hpp"
 
 namespace st::prompt {
 
@@ -74,7 +75,7 @@ bool read_glb(const Peek& peek, Matrices& m);
 class Camera {
 public:
     static constexpr int kNoteFrames = 2;
-    void note(const Peek& peek);  // Link's control ran (the game thread, st_pad_move)
+    void note(const Peek& peek, uint32_t view = 0);  // Link's control ran (the game thread, st_pad_move)
     void tick();                  // a frame went by (the frontend, once a frame)
     bool get(const Peek& peek, Matrices& m);
     void reset();
@@ -86,6 +87,10 @@ private:
     int age_ = 0;
 };
 Camera& camera();
+// The same for the item aiming (the Targets choice): noted on every field update (st_pad.cpp, a_tap), for camera()'s note is
+// Link's walk, which rests while he aims. The Whirlwind's own drawing leaves no camera behind: then the view is `view`'s,
+// the game's camera object's own matrix (+0x58, 4x3 Q12: st_freecam.hpp), with the last projection.
+Camera& aim_camera();
 
 // A world point on the touch screen (DS pixels; with a wide picture x runs past 0 and 256). False behind the camera
 // or far off the screen.
@@ -95,6 +100,14 @@ bool project(const Matrices& m, float wx, float wy, float wz, float& sx, float& 
 // actors of the enemies' kind (their profile's +0x16 is 2) but the train itself, and rabbits; at the Goron Target Range
 // not what costs points (a Goron's face). From LinkFarore's ST-PC-Recomp (assist_st.c train_target).
 void cannon_targets(const Peek& peek, const Matrices& cam, int wide_extra, std::vector<ntr::CannonTarget>& out);
+
+// What an item could be aimed at (the Targets choice of Item aiming, st_targets.hpp): the enemies (as A strikes them) and the
+// map objects st_targets.cpp has a row for, on about Link's level, with where they are on the touch screen (`wide_extra`: its
+// margins). False: Link's place is not known.
+struct Here {
+    float x = 0, y = 0, z = 0, facing = 0;  // (radians, 0 towards +z)
+};
+bool world_entities(const Peek& peek, const Release& rel, const Matrices& cam, int wide_extra, std::vector<StWorldEntity>& out, Here& link);
 
 // The verbs of an actor or a map object (None: nothing to act on), with where the label goes (head: above its
 // position) and where a tap would land (tap_h).
