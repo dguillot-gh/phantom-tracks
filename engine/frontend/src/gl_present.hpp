@@ -221,11 +221,12 @@ private:
         float u0 = 0, v0 = 0, u1 = 0, v1 = 0;
         int w = 0, h = 0, xoff = 0, yoff = 0;
         float advance = 0.0f;
+        float pad = 0.0f;  // the empty edge each side of a thickened letter (atlas pixels)
         bool empty = true;
     };
     void quad(const Rect& r, float u0, float v0, float u1, float v1, float angle = 0);
     void reset_hd_atlas(float px_height);
-    const HdAtlasGlyph* get_hd_glyph(uint16_t codepoint);
+    const HdAtlasGlyph* get_hd_glyph(uint16_t codepoint, bool thin = false);  // (`thin`: the font's own weight)
     const HdAtlasGlyph* ui_glyph(uint32_t codepoint, int px);  // (the menu's atlas: each size its own glyphs)
     static constexpr int kCrisp = 1 << 20;  // (added to `px`, which is then the capitals' height: crisp_bitmap()'s)
     struct LabelGlyph {
@@ -270,7 +271,7 @@ private:
     int kept_w_ = 0, kept_h_ = 0;
     float hd_atlas_px_ = 0.0f;
     int hd_pen_x_ = 1, hd_pen_y_ = 1, hd_row_h_ = 0;
-    std::unordered_map<uint16_t, HdAtlasGlyph> hd_glyphs_;
+    std::unordered_map<uint32_t, HdAtlasGlyph> hd_glyphs_;
     // The menu's text atlas (ui_text): glyphs by (size, codepoint), packed as they are first drawn; full, it starts
     // again. Its pictures: a texture each.
     static constexpr int kUiAtlasSize = 1024, kUiImages = 10;  // (the menu's, the prompt's bubble, the trophy icons, the shop's rupee, PH's adventure menu)
@@ -295,7 +296,7 @@ private:
     float label_scale_ = 0;  // font units to atlas pixels
     std::unordered_map<uint32_t, LabelGlyph> label_glyphs_;
     std::vector<HdGlyph> hd_scratch_;
-    std::vector<float> hd_xs_, hd_adv_, hd_left_;  // (draw_hd_text: each letter laid out again, hd_layout.hpp)
+    std::vector<float> hd_xs_, hd_adv_, hd_left_;  // (each letter's place; the pale box's laid out again: hd_layout.hpp)
     mutable unsigned checked_frame_texture_ = 0;
     mutable bool checked_frame_texture_valid_ = true;
     int u_view_ = -1, u_mode_ = -1, u_layer_ = -1, u_color_ = -1, u_tex_ = -1, u_font_ = -1;

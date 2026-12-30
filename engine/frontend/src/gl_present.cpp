@@ -1024,8 +1024,9 @@ void GlPresenter::image(int slot, const uint32_t* argb, int w, int h, const Rect
 }
 
 // The HD font has one weight and sets its letters close, where the DS's are heavier and further apart: each letter is
-// made this much thicker all round (of a capital's height), and this much is added after it (DS pixels, 16-high cell).
-static constexpr float kHdWeight = 0.009f;
+// made this much thicker all round (of a capital's height), and in a remark's pale box this much is added after it (DS
+// pixels, 16-high cell).
+static constexpr float kHdWeight = 0.013f;
 static constexpr float kHdLoose = 0.35f;
 
 // `bmp` (`w` x `h`) made `reach` pixels thicker all round, with the room for it added on every side (the result: how
@@ -1067,8 +1068,9 @@ void GlPresenter::reset_hd_atlas(float px_height) {
     hd_glyphs_.clear();
 }
 
-const GlPresenter::HdAtlasGlyph* GlPresenter::get_hd_glyph(uint16_t codepoint) {
-    if (auto it = hd_glyphs_.find(codepoint); it != hd_glyphs_.end()) return &it->second;
+const GlPresenter::HdAtlasGlyph* GlPresenter::get_hd_glyph(uint16_t codepoint, bool thin) {
+    const uint32_t key = codepoint | (thin ? 0x10000u : 0u);
+    if (auto it = hd_glyphs_.find(key); it != hd_glyphs_.end()) return &it->second;
     const stbtt_fontinfo* font = game::hd_font_info();
     if (!font || !hd_font_tex_ || hd_atlas_px_ <= 0.0f) return nullptr;
 
@@ -1082,12 +1084,13 @@ const GlPresenter::HdAtlasGlyph* GlPresenter::get_hd_glyph(uint16_t codepoint) {
                              ? icons::bitmap(codepoint, hd_atlas_px_, &w, &h, &xoff, &yoff)
                              : stbtt_GetCodepointBitmap(font, scale, scale, int(codepoint), &w, &h, &xoff, &yoff);
     std::vector<unsigned char> thick;
-    if (bmp && w > 0 && h > 0 && !icons::is_icon(codepoint)) {
-        const int r = thicken(bmp, w, h, kHdWeight * hd_atlas_px_, thick);
-        xoff -= r, yoff -= r;
-    }
-
     HdAtlasGlyph g;
+    if (bmp && w > 0 && h > 0 && !thin && !icons::is_icon(codepoint)) {
+        const float reach = kHdWeight * hd_atlas_px_;
+        const int r = thicken(bmp, w, h, reach, thick);
+        xoff -= r, yoff -= r;
+        g.pad = float(r) - reach;
+    }
     g.w = w;
     g.h = h;
     g.xoff = xoff;
@@ -1124,7 +1127,7 @@ const GlPresenter::HdAtlasGlyph* GlPresenter::get_hd_glyph(uint16_t codepoint) {
         }
     }
     if (bmp) stbtt_FreeBitmap(bmp, nullptr);
-    auto [it, _] = hd_glyphs_.emplace(codepoint, g);
+    auto [it, _] = hd_glyphs_.emplace(key, g);
     return &it->second;
 }
 
@@ -1136,9 +1139,12 @@ void GlPresenter::draw_hd_text(int layer, const Rect& where, int wide_extra, con
 
     const float sx = where.w / (256.0f + 2.0f * float(wide_extra));
     const float sy = where.h / 192.0f;
-    // A capital's height in DS pixels (for a 16-DS-px cell): about the DS letters'.
-    constexpr float kCapDsPx = 10.2f;
-    const float target_cap_px = std::clamp(std::round(kCapDsPx * sy), 16.0f, 96.0f);
+    // A capital's height in DS pixels (for a 16-DS-px cell): the DS letters', less what kHdWeight adds. A button's icon
+    // has its own (button_icons.hpp: it stands beside the DS's letters too, with HD text off).
+    constexpr float kCapDsPx = 10.6f, kIconCapDsPx = 9.2f;
+    const bool letters = std::any_of(hd_scratch_.begin(), hd_scratch_.end(),
+                                     [](const HdGlyph& g) { return !g.ds_drawn && !icons::is_icon(g.codepoint); });
+    const float target_cap_px = std::clamp(std::round((letters ? kCapDsPx : kIconCapDsPx) * sy), 16.0f, 96.0f);
     // The atlas only grows: its glyphs are scaled to the place drawn, so a bigger atlas draws a small place
     // (the Single minimap) well, where shrinking it there and growing it back for the main screen would
     // rebuild it twice a frame.
@@ -1162,17 +1168,10 @@ void GlPresenter::draw_hd_text(int layer, const Rect& where, int wide_extra, con
     glBindTexture(GL_TEXTURE_2D, hd_font_tex_);
     glActiveTexture(GL_TEXTURE0);
 
-    // Each letter's DS x after any HUD move, and its advance in the HD font (DS pixels): each line laid out again at
-    // the HD font's widths (hd_layout.hpp, #271). A button's icon keeps the game's step.
-    const stbtt_fontinfo* font = game::hd_font_info();
-    int hx0 = 0, hy0 = 0, hx1 = 0, hy1 = 0;
-    stbtt_GetCodepointBox(font, 'H', &hx0, &hy0, &hx1, &hy1);
-    const float cap_units = std::max(1.0f, float(hy1 - hy0));
-    int space_units = 0, space_lsb = 0;
-    stbtt_GetCodepointHMetrics(font, ' ', &space_units, &space_lsb);
+    // Each letter's DS x after any HUD move. A letter fills the place the DS gives it (hd_layout::fit), so a line has the
+    // DS's length, gaps and letter widths; a button's icon keeps the game's step.
     const size_t count = hd_scratch_.size();
     hd_xs_.resize(count);
-    hd_adv_.resize(count);
     for (size_t k = 0; k < count; ++k) {
         const HdGlyph& g = hd_scratch_[k];
         float ds_x = g.ds_x;
@@ -1186,17 +1185,7 @@ void GlPresenter::draw_hd_text(int layer, const Rect& where, int wide_extra, con
             }
         }
         hd_xs_[k] = ds_x;
-        const float units_to_ds = kCapDsPx * (g.cell_h / 16.0f) / cap_units;
-        if (icons::is_icon(g.codepoint)) {
-            hd_adv_[k] = std::max(1.0f, g.char_w);
-        } else {
-            int adv = 0, lsb = 0;
-            stbtt_GetCodepointHMetrics(font, int(g.codepoint), &adv, &lsb);
-            if (k + 1 < count) adv += stbtt_GetCodepointKernAdvance(font, int(g.codepoint), int(hd_scratch_[k + 1].codepoint));
-            hd_adv_[k] = float(adv) * units_to_ds + kHdLoose * g.cell_h / 16.0f;
-        }
     }
-    hd_layout::tighten(hd_scratch_, hd_xs_, hd_adv_, float(space_units) * kCapDsPx / cap_units, hd_left_);
 
     for (size_t k = 0; k < count; ++k) {
         const HdGlyph& g = hd_scratch_[k];
@@ -1206,15 +1195,19 @@ void GlPresenter::draw_hd_text(int layer, const Rect& where, int wide_extra, con
         const float ds_y = g.ds_y;
 
         const float cell_ratio = g.cell_h / 16.0f;
-        const float scale_y = (kCapDsPx * cell_ratio * sy) / hd_atlas_px_;
-        const float scale_x = (kCapDsPx * cell_ratio * sx) / hd_atlas_px_;
-        const float left = where.x + (hd_left_[k] + float(wide_extra)) * sx;
+        const bool icon = icons::is_icon(g.codepoint);
+        const float cap = (icon ? kIconCapDsPx : kCapDsPx) * cell_ratio / hd_atlas_px_;
+        const float scale_y = cap * sy;
+        const float left = where.x + (hd_xs_[k] + float(wide_extra)) * sx;
+        const float ink = float(ag->w) - 2.0f * ag->pad;  // (atlas pixels: without the thickening's spare edge)
+        const float fit = icon ? ink * cap : hd_layout::fit(ink * cap, g.slot_w);  // DS pixels
+        const float scale_x = fit * sx / std::max(ink, 1.0f);
         const float draw_w = float(ag->w) * scale_x;
         const float draw_h = float(ag->h) * scale_y;
-        // (a letter where its pen puts it; an icon in the middle of its step)
-        const float draw_x = icons::is_icon(g.codepoint) ? left + (hd_adv_[k] * sx - draw_w) * 0.5f
-                                                        : left + float(ag->xoff) * scale_x;
-        const float base_y = where.y + (ds_y + g.baseline - 1.5f) * sy;
+        // (a letter in the middle of its place, an icon of its step)
+        const float draw_x = left + ((icon ? std::max(1.0f, g.char_w) : g.slot_w) * sx - draw_w) * 0.5f;
+        // (the DS's letters stand on the base line; ours reach a little under it)
+        const float base_y = where.y + (ds_y + g.baseline - (icon ? 1.5f : 0.3f * cell_ratio)) * sy;
         const float draw_y = base_y + float(ag->yoff) * scale_y;
         // (the part of it no sprite covers: hd_cover.hpp)
         const float cut_y0 = std::max(draw_y, where.y + g.clip_y0 * sy), cut_y1 = std::min(draw_y + draw_h, where.y + g.clip_y1 * sy);
@@ -1235,7 +1228,7 @@ void GlPresenter::draw_hd_text(int layer, const Rect& where, int wide_extra, con
         if (g.bold) {  // (thicker: the letter again all round its place, as the HD menus' labels are)
             static constexpr float kRound[][2] = {{-1.0f, 0.0f},  {1.0f, 0.0f},  {0.0f, -1.0f}, {0.0f, 1.0f},
                                                   {-0.7f, -0.7f}, {0.7f, -0.7f}, {-0.7f, 0.7f}, {0.7f, 0.7f}};
-            const float thick = 0.22f * cell_ratio;  // DS pixels
+            const float thick = 0.18f * cell_ratio;  // DS pixels
             for (const auto& [ox, oy] : kRound)
                 quad({draw_x + ox * thick * sx, cut_y0 + oy * thick * sy, draw_w, cut_y1 - cut_y0}, ag->u0, v0, ag->u1, v1);
         }
@@ -1268,9 +1261,10 @@ void GlPresenter::draw_top_subtitles_on_bottom(const Rect& where, int wide_extra
         reset_hd_atlas(target_cap_px);
     }
 
-    // In the pale box each line is laid out again at the HD font's own widths, as in the game's boxes (draw_hd_text): the
-    // DS's slots are for wider letters.
-    if (box != 0) {
+    // In the pale box each line is laid out again at the HD font's own widths (hd_layout::tighten, #271): the
+    // DS's slots are for wider letters. (HD text off, the letters the DS drew: as they ever were.)
+    const bool laid = box != 0 && std::none_of(hd_scratch_.begin(), hd_scratch_.end(), [](const HdGlyph& g) { return g.ds_drawn; });
+    if (laid) {
         const stbtt_fontinfo* font = game::hd_font_info();
         int hx0 = 0, hy0 = 0, hx1 = 0, hy1 = 0, space = 0, lsb = 0;
         stbtt_GetCodepointBox(font, 'H', &hx0, &hy0, &hx1, &hy1);
@@ -1325,10 +1319,10 @@ void GlPresenter::draw_top_subtitles_on_bottom(const Rect& where, int wide_extra
     for (SubLine& line : lines) {
         for (size_t idx : line.indices) {
             const HdGlyph& g = hd_scratch_[idx];
-            const HdAtlasGlyph* ag = get_hd_glyph(g.codepoint);
+            const HdAtlasGlyph* ag = get_hd_glyph(g.codepoint, g.ds_drawn);
             if (!ag || ag->empty) continue;
-            line.min_x = std::min(line.min_x, box != 0 ? hd_left_[idx] : g.ds_x);
-            line.max_x = std::max(line.max_x, box != 0 ? hd_left_[idx] + hd_adv_[idx]
+            line.min_x = std::min(line.min_x, laid ? hd_left_[idx] : g.ds_x);
+            line.max_x = std::max(line.max_x, laid ? hd_left_[idx] + hd_adv_[idx]
                                                        : g.ds_x + std::max(g.slot_w, float(g.char_w)));
         }
         if (line.max_x > line.min_x) {
@@ -1379,7 +1373,7 @@ void GlPresenter::draw_top_subtitles_on_bottom(const Rect& where, int wide_extra
         const float line_ds_y = kBoxY0 + kLineTopPad + float(l) * kLineSpacing;
         for (size_t idx : line.indices) {
             const HdGlyph& g = hd_scratch_[idx];
-            const HdAtlasGlyph* ag = get_hd_glyph(g.codepoint);
+            const HdAtlasGlyph* ag = get_hd_glyph(g.codepoint, g.ds_drawn);
             if (!ag || ag->empty) continue;
 
             const float cell_ratio = g.cell_h / 16.0f;
@@ -1398,6 +1392,10 @@ void GlPresenter::draw_top_subtitles_on_bottom(const Rect& where, int wide_extra
                 const int r = int(g.argb >> 16 & 0xFF), gr = int(g.argb >> 8 & 0xFF), bl = int(g.argb & 0xFF);
                 const bool plain = std::max({r, gr, bl}) - std::min({r, gr, bl}) < 48;
                 set_color(u_color_, plain ? kInk : g.argb);
+                if (!laid) {
+                    quad({draw_x, draw_y, draw_w, draw_h}, ag->u0, ag->v0, ag->u1, ag->v1);
+                    continue;
+                }
                 const float full_w = float(ag->w) * scale_x;
                 const float left = where.x + (hd_left_[idx] + line.shift_x + float(wide_extra)) * sx;
                 const float at = icons::is_icon(g.codepoint) ? left + (hd_adv_[idx] * sx - full_w) * 0.5f
