@@ -20,7 +20,7 @@ using remaster::Unproject;
 #ifdef __ANDROID__
 constexpr const char* kHeader =
     "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\nprecision highp sampler2DShadow;\n"
-    "precision highp usampler2DArray;\n";
+    "precision highp sampler2DArray;\n";
 constexpr int kShadowSize = 1024;
 #else
 constexpr const char* kHeader = "#version 330 core\n";
@@ -89,7 +89,7 @@ void main() {
 )";
 constexpr const char* kShadowFragment = R"(
 in vec2 vTex;
-uniform usampler2DArray uTexture;
+uniform sampler2DArray uTexture;  // (colours times 4, alpha times 8: third_party)
 uniform int uLayer;    // -1: solid
 uniform ivec4 uWrap;   // repeat s, t; mirrored s, t
 float wrap(float v, int repeat, int mirror) {
@@ -100,7 +100,8 @@ float wrap(float v, int repeat, int mirror) {
 void main() {
     if (uLayer >= 0) {
         vec3 at = vec3(wrap(vTex.x, uWrap.x, uWrap.z), wrap(vTex.y, uWrap.y, uWrap.w), float(uLayer));
-        if (texture(uTexture, at).a < 16u) discard;
+        ivec3 size = textureSize(uTexture, 0);
+        if (texelFetch(uTexture, ivec3(min(ivec2(at.xy * vec2(size.xy)), size.xy - 1), uLayer), 0).a * 255.0 < 124.0) discard;
     }
 }
 )";
@@ -124,7 +125,7 @@ constexpr const char* kGlowFragment = R"(
 in vec2 vTex;
 in float vDepth;
 out vec4 color;
-uniform usampler2DArray uTexture;
+uniform sampler2DArray uTexture;  // (colours times 4, alpha times 8: third_party)
 uniform sampler2D uDepth;
 uniform int uLayer;
 uniform int uSolid;
@@ -142,7 +143,9 @@ void main() {
     vec4 t = vec4(1.0);
     if (uLayer >= 0) {
         vec3 at = vec3(wrap(vTex.x, uWrap.x, uWrap.z), wrap(vTex.y, uWrap.y, uWrap.w), float(uLayer));
-        t = vec4(texture(uTexture, at)) / vec4(63.0, 63.0, 63.0, 31.0);
+        ivec3 cells = textureSize(uTexture, 0);
+        t = texelFetch(uTexture, ivec3(min(ivec2(at.xy * vec2(cells.xy)), cells.xy - 1), uLayer), 0) *
+            vec4(255.0 / 252.0, 255.0 / 252.0, 255.0 / 252.0, 255.0 / 248.0);
     }
     t *= uColor;
     if (uSolid == 2) {

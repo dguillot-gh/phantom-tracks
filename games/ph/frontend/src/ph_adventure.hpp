@@ -47,6 +47,16 @@ enum Item : int {
 constexpr int kFrogFlag0 = 0x137, kFrogs = 6;
 const char* frog_place(int frog);  // "Mercay Island" ...
 
+// The Sea Chart tab's four charts as they lie on the page (top left, top right, bottom left, bottom right). `sea` is the
+// game's own number of that sea (Map2D/sea/map00..03.bin: 0 southwest, 1 northwest, 2 southeast, 3 northeast).
+struct SeaQuarter {
+    const char* name;
+    int chart;  // Item
+    int sea;
+};
+constexpr std::array<SeaQuarter, 4> kSeaPage = {
+    {{"NW", kChartNW, 1}, {"NE", kChartNE, 3}, {"SW", kChartSW, 0}, {"SE", kChartSE, 2}}};
+
 // What the menu shows: a copy of the game's state, read once a frame while it is open.
 struct Inventory {
     bool valid = false;

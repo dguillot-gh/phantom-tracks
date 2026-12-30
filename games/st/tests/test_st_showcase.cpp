@@ -54,6 +54,29 @@ void test_read_invalid_when_uninitialized() {
     CHECK(inv.im == 0);
 }
 
+void test_counts() {
+    using namespace st::showcase;
+    FakeRam ram;
+    constexpr uint32_t kPs = 0x02100000u, kIm = 0x02101000u;
+    const auto peek = [&](uint32_t a) { return ram.rd32(a); };
+    CHECK(!read_counts(peek).any());
+    ram.wr32(kPlayerStatePtr, kPs);
+    ram.wr32(kPs + kPsItemManager, kIm);
+    ram.wr8(kPs + kPsHealthMax, 28);
+    ram.wr8(kIm + kImTears, 2);
+    ram.wr8(kIm + kImKeys, 1);
+    CHECK(!read_counts(peek).any());  // (not on land)
+    ram.wr32(kPs + kPsLand, 0x02105000u);
+    const Counts c = read_counts(peek);
+    CHECK(c.tears == 2 && c.keys == 1 && c.heart_rows == 1);
+    ram.wr8(kPs + kPsHealthMax, 4 * 8);  // (a row holds eight hearts)
+    CHECK(read_counts(peek).heart_rows == 1);
+    ram.wr8(kPs + kPsHealthMax, 4 * 9);
+    CHECK(read_counts(peek).heart_rows == 2);
+    ram.wr8(kPs + kPsHealthMax, 64);
+    CHECK(read_counts(peek).heart_rows == 2);
+}
+
 void test_read_valid_gameplay() {
     using namespace st::showcase;
     FakeRam ram;
@@ -437,6 +460,7 @@ void test_potion_drinking() {
 
 int main() {
     test_read_invalid_when_uninitialized();
+    test_counts();
     test_read_valid_gameplay();
     test_equip_writes();
     test_icon_writes();

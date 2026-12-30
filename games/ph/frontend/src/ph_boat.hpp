@@ -24,6 +24,7 @@
 #include <string>
 #include <vector>
 
+#include "cannon_aim.hpp"
 #include "obj_rect.hpp"
 #include "touch_seq.hpp"
 #include "vehicle_input.hpp"
@@ -94,6 +95,12 @@ void sight_tap(float ox, float oy, float sx, float sy, int& tx, int& ty);
 
 // The newest ball from the ship's cannon among the game's actors (its id: they only grow), 0 with none, -1 not known (not
 // the USA release).
+// What the ship's cannon is for, in view and in reach (Cannon aim assist, cannon_aim.hpp): enemies, but not what the game
+// only files with them (seagulls, fishing spots, reefs, buoys, a ball in flight); in the cannon game its targets alone.
+// Placed by the camera's position and the point it looks at: its matrix is not kept up at sea. USA addresses. From
+// LinkFarore's PH-PC-Recomp (assist.c sea_cannon, sea_project).
+void cannon_targets(const std::function<uint32_t(uint32_t)>& peek, uint32_t cam, bool game_targets, int wide_extra,
+                    std::vector<ntr::CannonTarget>& out);
 int64_t newest_ball(const std::function<uint32_t(uint32_t)>& peek);
 
 // The crosshair can rest where the game takes no shot: on the water beside the ship itself (sailing, all of the screen's

@@ -7,6 +7,7 @@
 #include "ph_pad_hooks.hpp"
 #include "ph_sea_calls.hpp"
 #include "ph_text.hpp"
+#include "text_speed.hpp"
 
 extern "C" int ph_find_exit(NtrCpu* c);  // ph_temple.cpp
 extern "C" void ph_camera_update(NtrCpu* c, const uint32_t* args);  // ph_freecam.cpp
@@ -60,12 +61,55 @@ extern "C" void ph_perspective_aspect(NtrCpu* c) {
     if (c->r[2] == 0x1555 && aspect != 0x1555 && ffcc_wide_block == 0) ffcc_wide_scene = 8;
 }
 
+namespace {
+// Link's cry for a shout: the spin attack's (sound 0x115), as the sword's code plays it (ov005 0x02105AC4: r0 the sound
+// object, r1 the sound, r2 where it is, Link's position). From LinkFarore's PH-PC-Recomp (assist.c shout_frame).
+ph::ShoutCry g_cry;  // (the frontend and the hooks run on the game thread both)
+void play_cry(NtrCpu* c) {
+    if (!g_cry.take()) return;
+    const bool eur = A == &kEur;
+    uint32_t saved[16];
+    std::memcpy(saved, c->r, sizeof saved);
+    const uint32_t flags[5] = {c->n, c->z, c->c, c->v, c->q};
+    c->r[13] = (c->r[13] - 0x100u) & ~7u;
+    c->r[0] = eur ? 0x020EEC9Cu : 0x020EEC3Cu, c->r[1] = 0x115u, c->r[2] = 0x027E0F94u;  // (gPlayerPos)
+    ntr_call(c, eur ? 0x020D7B20u : 0x020D7AC0u);
+    std::memcpy(c->r, saved, sizeof saved);
+    c->n = flags[0], c->z = flags[1], c->c = flags[2], c->v = flags[3], c->q = flags[4];
+}
+}  // namespace
+
 // Overlay 0 0x02087070 (Europe 0x020870D0): the camera builds the four side planes of its view (at this + 0x10C) from
 // its field of view (this + 4) and aspect ratio (this + 8, the DS's 4:3), and tests every actor's bounding sphere
 // against them (0x02088014, Europe 0x02088074): NPCs, grass, signs outside the 4:3 view are not drawn. Widescreen
 // gives the camera the wide aspect while it builds its planes, so they take in the whole wide picture; the first test
 // after that gives it back its 4:3 (whatever else the game works out with it is the DS's, and so are its save states).
+// Faster text (engine text_speed.hpp): the step that types a message, run again in the same frame for its next letters.
+// main 0x0203B220 (`after`; Europe 0x0203B264): UnkStruct_020397f8::vfunc_18, `this` typing while +0x122, its next
+// character at +0x12C.
+extern "C" void ph_text_step(NtrCpu* c, const uint32_t* args) {
+    static bool again = false;
+    static ntr::text_speed::PageGuard guard;
+    const int more = ntr::text_speed::g_setting.load(std::memory_order_relaxed);
+    const uint32_t self = args[0];
+    if (again || more <= 0 || self < 0x02000000u || self >= 0x02400000u) return;
+    const uint32_t step = A == &kEur ? 0x0203B264u : 0x0203B220u;
+    const auto peek16 = [c](uint32_t a) { return ntr_rd16(c, a); };
+    bool go = ntr_rd8(c, self + 0x122u) != 0 && guard.own_call(ntr_rd32(c, self + 0x12Cu), peek16);
+    if (!go) return;
+    const uint32_t r0 = c->r[0], r1 = c->r[1], r2 = c->r[2], r3 = c->r[3], r12 = c->r[12], r14 = c->r[14];
+    again = true;
+    for (int k = 0; k < more && go; k++) {
+        for (int i = 0; i < 4; i++) c->r[i] = args[i];
+        ntr_call(c, step);
+        go = ntr_rd8(c, self + 0x122u) != 0 && guard.early_call(ntr_rd32(c, self + 0x12Cu), peek16);
+    }
+    again = false;
+    c->r[0] = r0, c->r[1] = r1, c->r[2] = r2, c->r[3] = r3, c->r[12] = r12, c->r[14] = r14;
+}
+
 extern "C" void ph_camera_planes(NtrCpu* c) {
+    play_cry(c);
     const uint32_t aspect = g_aspect.load(std::memory_order_relaxed);
     const uint32_t field = c->r[0] + 8u;
     const uint32_t cur = ntr_rd32(c, field);
@@ -186,6 +230,7 @@ void* find_hook(const char* name) {
         {"ph_keys_collection", reinterpret_cast<void*>(&ph_keys_collection)},
         {"ph_keys_screens2_load", reinterpret_cast<void*>(&ph_keys_screens2_load)},
         {"ph_keys_screens2_right", reinterpret_cast<void*>(&ph_keys_screens2_right)},
+        {"ph_text_step", reinterpret_cast<void*>(&ph_text_step)},
         {"ph_bmg_load", reinterpret_cast<void*>(&ph_bmg_load)},
         {"ph_bmg_entry", reinterpret_cast<void*>(&ph_bmg_entry)},
     };
@@ -193,6 +238,8 @@ void* find_hook(const char* name) {
         if (std::strcmp(h.name, name) == 0) return h.fn;
     return nullptr;
 }
+
+void shout_frame(bool shout) { g_cry.step(shout); }
 
 void set_wide_extra(int extra) {
     g_aspect = extra > 0 ? uint32_t(((256 + 2 * extra) * 4096 + 96) / 192) : 0x1555u;
