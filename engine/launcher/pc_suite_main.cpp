@@ -2422,6 +2422,7 @@ int main(int argc, char* argv[]) {
         }
     }
 
+    music.stop();  // SDL_Quit also destroys any stream still open.
     SDL_Quit();
     return 0;
 }
