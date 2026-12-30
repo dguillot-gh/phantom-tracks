@@ -8700,7 +8700,14 @@ int main(int argc, char** argv) {
         // buttons the item's - published below - and a finger is still the stylus.)
         float mx = 0, my = 0;
         const SDL_MouseButtonFlags mouse_buttons = SDL_GetMouseState(&mx, &my);
-        const bool mouse_here = !menu_open && !map_capture && !single_map_capture && SDL_GetMouseFocus() == window;
+#ifdef __ANDROID__
+        // (no mouse until one moves: SDL has it at 0,0 on a phone, and the cannon's crosshair went to that corner)
+        static bool mouse_seen = false;
+        mouse_seen = mouse_seen || mx != 0 || my != 0 || mouse_buttons != 0;
+#else
+        constexpr bool mouse_seen = true;
+#endif
+        const bool mouse_here = mouse_seen && !menu_open && !map_capture && !single_map_capture && SDL_GetMouseFocus() == window;
         bool down = mouse_here && (mouse_buttons & SDL_BUTTON_LMASK) && !shared.aim_active.load();
         mx *= density, my *= density;  // (window coordinates to pixels)
         const float hover_x = mx, hover_y = my;
