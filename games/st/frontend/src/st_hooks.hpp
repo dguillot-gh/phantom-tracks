@@ -44,6 +44,8 @@ struct Addresses {
     uint32_t train_event, train_into_gate;
     // ... and what gives a camera shot's settings by its number (r0), its length among them. 0 as above.
     uint32_t camera_shot;
+    // gSaveManager (ov000): the rabbits caught (st_showcase.hpp).
+    uint32_t save_manager;
 };
 
 // The same in every release (DTCM; zeldaret/st include/Unknown): pointers to the game's state, for the inspector.

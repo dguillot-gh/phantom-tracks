@@ -2639,7 +2639,7 @@ public:
         namespace sc = st::showcase;
         const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
         const uint32_t misc_ptr = st::addresses().misc_adv_manager;
-        showcase_inv_ = sc::read(peek, misc_ptr);
+        showcase_inv_ = sc::read(peek, misc_ptr, st::addresses().save_manager);
         if (!showcase_inv_.valid || !have_last_) {
             showcase_from_bar_ = false;
             return;
@@ -2719,7 +2719,7 @@ public:
                     for (int i = 0; i < icons; i++) rt_->poke32(icon[size_t(i)].address, icon[size_t(i)].value);
                 }
                 if (n) std::fprintf(stderr, "showcase: equipped %s\n", sc::item_name(out.item));
-                showcase_inv_ = sc::read(peek, misc_ptr);
+                showcase_inv_ = sc::read(peek, misc_ptr, st::addresses().save_manager);
             } else if (out.action == sc::Action::PlaySong) {
                 pending_song_.queue(out.song);
                 std::fprintf(stderr, "showcase: queued flute song %d (%s)\n", out.song, sc::song_name(out.song));
