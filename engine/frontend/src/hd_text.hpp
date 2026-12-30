@@ -10,6 +10,9 @@ struct stbtt_fontinfo;
 
 namespace ntr {
 
+// The HD font's letter for a game's character: the games write a straight apostrophe, which their own font draws curly.
+constexpr uint16_t hd_letter(uint16_t codepoint) { return codepoint == u'\'' ? uint16_t{0x2019} : codepoint; }
+
 // One glyph queued for HD rendering on a DS screen (coordinates in DS pixels, 256x192).
 struct HdGlyph {
     uint16_t codepoint = 0;  // UTF-16 code unit (BMP)

@@ -655,7 +655,7 @@ extern "C" void ph_text_obj_draw(NtrCpu* c) {
         if (ds && !subtitles) continue;
         if (!hd && !ds && !ntr::icons::is_icon(g.codepoint)) continue;
         ph::PendingEntry e;
-        e.glyph.codepoint = g.codepoint;
+        e.glyph.codepoint = ntr::hd_letter(g.codepoint);
         e.glyph.ds_x = float(screen_x + int32_t(g.x));
         e.glyph.ds_y = float(screen_y + int32_t(g.y));
         e.glyph.cell_h = float(g.cell_h);
