@@ -1104,6 +1104,15 @@ final class GameMenu {
             prefs.edit().putBoolean("menu_pause", on).apply();
             NativeInput.nativeSetMenuHold(on);  // (the menu is open: at once)
         });
+        choiceRow(list, "game.text_speed", null, new String[] {"Normal", "Fast", "Faster"}, prefs.getInt("text_speed", 0),
+                null, i -> {
+                    prefs.edit().putInt("text_speed", i).apply();
+                    NativeInput.nativeSetTextSpeed(i);
+                });
+        toggleRow(list, "game.dizziness", null, prefs.getBoolean("dizziness", true), on -> {
+            prefs.edit().putBoolean("dizziness", on).apply();
+            NativeInput.nativeSetDizziness(on);
+        });
 
         if (ph) {
             toggleRow(list, "ship.controls", null, prefs.getBoolean("ship_controls", true), on -> {
@@ -1485,6 +1494,10 @@ final class GameMenu {
                     prefs.edit().putInt("aim_speed", i).apply();
                     NativeInput.nativeSetAimSpeed(i);
                 });
+        toggleRow(list, "controls.cannon_assist", null, prefs.getBoolean("cannon_assist", false), on -> {
+            prefs.edit().putBoolean("cannon_assist", on).apply();
+            NativeInput.nativeSetCannonAssist(on);
+        });
         toggleRow(list, "controls.quick_cycle", null, prefs.getBoolean("quick_cycle", true), on -> {
             prefs.edit().putBoolean("quick_cycle", on).apply();
             NativeInput.nativeSetQuickCycle(on);

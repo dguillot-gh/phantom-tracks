@@ -49,7 +49,7 @@ Fixed gamepad inputs (the triggers can also be DS buttons, see Remapping):
 | LT / RT | Item actions, vehicle speed steps; LT locks on in Phantom Hourglass (see Lock-on) |
 | L3 (can be changed) | Swap screens (map peek in Single layout); hold to show or hide the minimap |
 | R3 (hold; can be changed) | Blow |
-| L3 + R3 (hold) | Shout (whatever buttons the two are; a button of its own can be set, see Remapping) |
+| L3 + R3 (hold) | Shout (whatever buttons the two are; a button of its own can be set, see Remapping; in Phantom Hourglass Link cries out too) |
 | Select + Start, or Guide | Program menu. Select and Start follow the DS map on a PC; on a phone they are the controller's own two, and Guide stays Android's |
 
 ### Keyboard
@@ -65,7 +65,7 @@ Fixed gamepad inputs (the triggers can also be DS buttons, see Remapping):
 | Enter | Start |
 | Right Shift or Backspace | Select |
 | M (hold) | Blow |
-| N (hold) | Shout |
+| N (hold) | Shout (in Phantom Hourglass Link cries out too) |
 | C | DS lid: tap to close and open, hold to keep it shut. With a controller: Close the DS, on the program menu's Game page, or a button of its own (Remapping) |
 | R | Phantom Zelda (Spirit Tracks); Link and Gongoron (Phantom Hourglass) |
 | V | The Adventure menu, open and close |
@@ -443,6 +443,10 @@ the mouse, click where it should land. The train's other controls do nothing unt
 
 The mouse still works the lever, the whistle's cord, the rail switch, Menu and Route as the stylus does: a press that
 starts on one of them drags it, anywhere else it fires. The crosshair follows the mouse everywhere, over them too.
+
+**Cannon aim assist** (Settings, Controls; off by default) helps the stick's crosshair on the train and, in the USA
+release of Phantom Hourglass, at sea: it slows over an enemy, settles on it once the stick is let go, turns orange and
+goes along with it, and the shot goes to the enemy. The mouse and touch are never helped.
 
 Braking stops at Stop before Reverse (press again after a short pause), and on the USA release
 a track switch can be chosen before the fork; pressing the same direction again cancels it.

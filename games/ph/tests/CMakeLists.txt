@@ -286,6 +286,10 @@ add_test(NAME vehicle_binds COMMAND test_vehicle_binds)
 add_executable(test_cannon_aim ${NTR_ENGINE_DIR}/tests/test_cannon_aim.cpp ${NTR_ENGINE_DIR}/frontend/src/cannon_aim.cpp ${NTR_ENGINE_DIR}/frontend/src/vehicle_input.cpp ${NTR_ENGINE_DIR}/frontend/src/item_aim.cpp ${NTR_ENGINE_DIR}/frontend/src/stroke.cpp ${NTR_ENGINE_DIR}/frontend/src/touch_seq.cpp)
 target_include_directories(test_cannon_aim PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME cannon_aim COMMAND test_cannon_aim)
+# Faster text (frontend/src/text_speed.hpp).
+add_executable(test_text_speed ${NTR_ENGINE_DIR}/tests/test_text_speed.cpp)
+target_include_directories(test_text_speed PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME text_speed COMMAND test_text_speed)
 # Item-aware aiming (frontend/src/stroke.hpp, item_aim.hpp): the pen's timing rules and each profile (no SDL needed).
 add_executable(test_stroke ${NTR_ENGINE_DIR}/tests/test_stroke.cpp ${NTR_ENGINE_DIR}/frontend/src/stroke.cpp ${NTR_ENGINE_DIR}/frontend/src/touch_seq.cpp)
 target_include_directories(test_stroke PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
@@ -322,6 +326,7 @@ add_test(NAME sailing COMMAND test_sailing)
 # The adventure menu (frontend/src/ph_adventure.hpp, ph_adventure_art.hpp): its memory reads, the item put in hand, the
 # tabs, cursor and taps, and the game's font and backgrounds (rom_art.hpp). PH_TEST_ROM: also the ROM's pieces.
 add_executable(test_adventure test_adventure.cpp ${NTR_GAME_DIR}/frontend/src/ph_adventure.cpp
+                              ${NTR_GAME_DIR}/frontend/src/ph_sea_chart.cpp
                               ${NTR_ENGINE_DIR}/frontend/src/fast_travel.cpp
                               ${NTR_GAME_DIR}/frontend/src/ph_adventure_art.cpp
                               ${NTR_ENGINE_DIR}/frontend/src/rom_art.cpp)

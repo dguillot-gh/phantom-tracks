@@ -81,8 +81,9 @@ CannonOut CannonAim::step(const CannonRaw& raw) {
     radial_dead_zone(sx, sy, kDeadZone);
     const bool stick_moved = sx != 0.0f || sy != 0.0f;
     if (stick_moved) {
-        x_ += sx * speed;
-        y_ += sy * speed;
+        const float v = raw.targets && over(raw) ? speed * kOverSpeed : speed;
+        x_ += sx * v;
+        y_ += sy * v;
         source_ = CannonSource::Stick;
     }
 
@@ -106,6 +107,15 @@ CannonOut CannonAim::step(const CannonRaw& raw) {
         source_ = CannonSource::Mouse;
     }
 
+    const CannonTarget* target = raw.targets && source_ == CannonSource::Stick ? over(raw) : nullptr;
+    if (target) {
+        if (const float tilt = std::hypot(sx, sy); tilt < kRestTilt) {
+            const float pull = stick_moved ? kSettleTilt : kSettleRest;
+            x_ += (target->x - x_) * pull;
+            y_ += (target->y - y_) * pull;
+        }
+    }
+    over_id_ = target ? target->id : 0;
     clamp_pos(x_, y_);
 
     if (fire_btn_edge) out.fire_pressed = true;
@@ -118,7 +128,8 @@ CannonOut CannonAim::step(const CannonRaw& raw) {
     out.x = x_;
     out.y = y_;
     out.aim_valid = true;
-    edge_safe_touch(raw.origin_x, raw.origin_y, x_, y_, out.tap_x, out.tap_y);
+    out.on_target = target != nullptr;
+    edge_safe_touch(raw.origin_x, raw.origin_y, target ? target->tap_x : x_, target ? target->tap_y : y_, out.tap_x, out.tap_y);
     out.source = source_;
     out.shown = raw.show_idle || source_ == CannonSource::Stick || source_ == CannonSource::Keyboard ||
                 (source_ == CannonSource::Mouse && raw.mouse_valid);
@@ -132,6 +143,19 @@ CannonOut CannonAim::step(const CannonRaw& raw) {
     last_mouse_left_ = raw.mouse_left;
     last_fire_held_ = raw.fire_held;
     return out;
+}
+
+const CannonTarget* CannonAim::over(const CannonRaw& raw) const {
+    const CannonTarget* best = nullptr;
+    float least = kCatch * kCatch;
+    for (const CannonTarget& t : *raw.targets) {
+        const float dx = t.x - x_, dy = std::min(std::fabs(t.y - y_), std::fabs(t.tap_y - y_));
+        const float d = dx * dx + dy * dy;
+        if (d > kCatch * kCatch) continue;
+        const float s = t.id == over_id_ ? d - 40.0f : d;
+        if (s <= least) least = s, best = &t;
+    }
+    return best;
 }
 
 void shot_clear_of(float ox, float oy, const CannonControls& control, int& tx, int& ty) {

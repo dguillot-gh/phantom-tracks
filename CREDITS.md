@@ -22,7 +22,18 @@ This is an unofficial fan project. It is not made by, affiliated with or endorse
 - [Juevan](https://github.com/Juevan): Brazilian Portuguese release support, subtitles, and HD text fixes.
 - [alvarosanes](https://github.com/alvarosanes): smooth 3D at a real 120 Hz on Android, picture fixes in both games,
   and the European Phantom Hourglass improvements.
+- [LinkFarore](https://github.com/LinkFarore): the controller's shop selector, pushing and pulling blocks, action
+  prompts, and Phantom Zelda's targets.
+- [jeremie84tr](https://github.com/jeremie84tr): smoother 3D motion, cinema bars and depth of field, steadier
+  textures, and Intel Mac support.
 - [Vizpok](https://github.com/Vizpok): a lot of PC improvement work, still being ported over.
+
+## Playtesters
+
+They played test builds and told us what was wrong:
+
+- Crasben
+- Funky Monky
 
 ## Built on earlier work
 
