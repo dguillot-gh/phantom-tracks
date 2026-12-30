@@ -683,8 +683,8 @@ extern "C" void st_text_obj_draw(NtrCpu* c) {
             if (!found) lines.push_back({x0, y0, x1, y1});
         }
     }
-    const bool hd = st::g_enabled.load(std::memory_order_relaxed) ||  // (off: the DS drew the letters, not the icons)
-                    st::hd_card(c, this_obj);
+    const bool card = st::hd_card(c, this_obj);
+    const bool hd = st::g_enabled.load(std::memory_order_relaxed) || card;  // (off: the DS drew the letters, not the icons)
     const bool subtitles = st::g_subtitles.load(std::memory_order_relaxed);
 
     auto& dst = st::g_pending[engine];
@@ -709,6 +709,7 @@ extern "C" void st_text_obj_draw(NtrCpu* c) {
         e.glyph.box_x1 = float(screen_x + std::clamp(box_w, 0, 512));
         e.glyph.box_y1 = float(screen_y + std::clamp(box_h, 0, 384));
         e.glyph.ds_drawn = ds;
+        e.glyph.bold = card;
         e.pal_idx = pal_idx;
         e.prio = prio;
         // 2bpp NFTR: v=1..3 maps to palette cl + v - 1; solid fill (v=3) is (cl + 2) & 0xF.

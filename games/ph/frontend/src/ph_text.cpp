@@ -645,8 +645,8 @@ extern "C" void ph_text_obj_draw(NtrCpu* c) {
             if (!found) lines.push_back({x0, y0, x1, y1});
         }
     }
-    const bool hd = ph::hd_text_enabled() ||  // (off: the DS drew the letters, not the icons)
-                    ph::hd_card(c, this_obj + 0x10u);
+    const bool card = ph::hd_card(c, this_obj + 0x10u);
+    const bool hd = ph::hd_text_enabled() || card;  // (off: the DS drew the letters, not the icons)
     const bool subtitles = ph::subtitles_recorded();
 
     auto& dst = ph::g_pending[engine];
@@ -671,6 +671,7 @@ extern "C" void ph_text_obj_draw(NtrCpu* c) {
         e.glyph.box_x1 = float(screen_x + std::clamp(box_w, 0, 512));
         e.glyph.box_y1 = float(screen_y + std::clamp(box_h, 0, 384));
         e.glyph.ds_drawn = ds;
+        e.glyph.bold = card;
         e.pal_idx = pal_idx;
         // 2bpp NFTR: v=1..3 maps to palette cl + v - 1; solid fill (v=3) is (cl + 2) & 0xF.
         e.solid_color_idx = static_cast<uint8_t>((g.bpp >= 2 ? (g.color_idx + 2u) : g.color_idx) & 0xFu);

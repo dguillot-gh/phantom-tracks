@@ -28,6 +28,8 @@ struct HdGlyph {
     // The DS drew this letter itself (HD text off when it was written), recorded only so Top text on touch can show
     // it as a subtitle: never lettered over the screen it is already in.
     bool ds_drawn = false;
+    // Drawn thicker: a title card's name, while "HD icons and menus" is on (its font comes in one weight).
+    bool bold = false;
     // The rows of the screen (DS pixels) it is drawn in: less than all where a sprite covers it (hd_cover.hpp).
     float clip_y0 = -1000.0f, clip_y1 = 1000.0f;
 };
