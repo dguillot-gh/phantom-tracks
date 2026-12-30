@@ -423,7 +423,33 @@ static void check_no_dizziness(uint32_t mode) {
     const auto peek = [&](uint32_t a) { return m.count(a) ? m[a] : 0u; };
     const auto poke = [&](uint32_t a, uint32_t v) { m[a] = v; return true; };
     no_dizziness(mode, peek, poke);
-    CHECK(m[0x02200020] == 0x000C1234 && m[0x02300010] == 0x00005678);
+    CHECK(m[0x02200020] == 0x000F1234 && m[0x02300010] == 0x00005678);
+    m[0x027E0FD0] = 0x02200000;
+    m[0x02300014] = 0x0001000F;
+    for (uint32_t kind : {5u, 6u}) {
+        m[0x0220001C] = kind;
+        for (uint32_t n : {2u, 3u, 4u, 6u, 7u}) {
+            m[0x02300010] = (n << 16) | 0x5678;
+            no_dizziness(mode, peek, poke);
+            CHECK(m[0x02300010] == ((std::min(n, 4u) << 16) | 0x5678));
+        }
+    }
+    for (uint32_t kind : {7u, 8u}) {
+        m[0x0220001C] = kind;
+        m[0x02200020] = kind == 7 ? 0x000F1234 : 0x00111234;
+        m[0x02300010] = 0x00045678;
+        no_dizziness(mode, peek, poke);
+        CHECK(m[0x02300010] == 0x5678);
+        CHECK(m[0x02200020] == (kind == 7 ? 0x000F1234 : 0x00111234));
+        CHECK(m[0x02300014] == 0x0001000F);
+    }
+    m[0x027E0FD0] = 0x02300000;  // stale great spin in the inactive item state
+    m[0x02300010] = 0x00045678;
+    no_dizziness(mode, peek, poke);
+    CHECK(m[0x02300010] == 0x00045678);
+    m[0x02300014] = 0x0002000F;  // a roll following a spin
+    no_dizziness(mode, peek, poke);
+    CHECK(m[0x02300010] == 0x5678);
     m[0x02300010] = 0xFFFF5678;  // (-1: left alone)
     no_dizziness(mode, peek, poke);
     CHECK(m[0x02300010] == 0xFFFF5678);

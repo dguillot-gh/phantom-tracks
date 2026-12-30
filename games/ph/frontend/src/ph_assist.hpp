@@ -33,23 +33,29 @@ constexpr bool main_menu(uint32_t game_mode, bool title_course) {
 }
 constexpr uint32_t kHearts = 0x027E0FBC;     // -> +0 most, +2 now (quarter hearts, 16 bits each)
 
-// Dizziness off (the "Dizziness" setting; LinkFarore's PH-PC-Recomp, commit 18e9e066, assist.c no_dizzy_frame). Link's
-// roll keeps a meter (LinkStateRoll +0x12: each roll or spin attack adds 2, 7 leaves him dizzy) and a held chain of
-// spins counts its turns (LinkStateItem +0x22, dizzy after 15 or more): the first is kept at 0, the second at 12 at
-// most. Both are found through gLinkStates again each time, as they move from area to area.
-constexpr uint32_t kLinkStates = 0x027E0FDC;  // gLinkStates (DTCM; all three releases): LinkStateBase*[], 1 item, 4 roll
+// Dizziness off (adapted from LinkFarore's PH-PC-Recomp, commit 18e9e066, assist.c no_dizzy_frame).
+// The roll meter also selects the Swordsman's Scroll attack. Two regular spins add 2 each and the third
+// needs at least 3. Keep up to 4 so the next +2 stays below 7. Once the great spin starts, clear the
+// meter before its final +5. Leave the turn count alone so both directions finish normally (15 or 17).
+constexpr uint32_t kLinkStates = 0x027E0FDC;  // LinkStateBase*[], 1 item, 4 roll
 inline void no_dizziness(uint32_t game_mode, const Peek& peek, const Poke& poke) {
-    const auto ram = [](uint32_t a) { return a >= 0x02000000u && a < 0x02400000u && !(a & 3); };
+    constexpr uint32_t current = 0x027E0FD0;  // active LinkStateBase* (DTCM, all three releases)
+    const auto ram = [](uint32_t a, uint32_t last) { return a >= 0x02000000u && a <= 0x023FFFFCu - last && !(a & 3); };
     if (peek(game_mode) != 2) return;
     const uint32_t states = peek(kLinkStates);
-    if (!ram(states)) return;
-    const auto cap = [&](uint32_t state, uint32_t at, int most) {  // (a 16-bit count in a word's upper half)
-        if (!ram(state)) return;
-        const uint32_t w = peek(state + at);
-        if (int16_t(w >> 16) > most) poke(state + at, (w & 0xFFFFu) | uint32_t(most) << 16);
-    };
-    cap(peek(states + 16), 0x10, 0);
-    cap(peek(states + 4), 0x20, 12);
+    if (!ram(states, 16)) return;
+    const uint32_t roll = peek(states + 16);
+    if (!ram(roll, 0x14)) return;
+    const uint32_t word = peek(roll + 0x10);
+    const int meter = int16_t(word >> 16);
+    if (meter <= 0) return;
+    int limit = 0;
+    if ((peek(roll + 0x14) >> 16) == 1) {  // roll + 0x16: 1 for spins, 2 for rolls
+        const uint32_t item = peek(states + 4);
+        const uint32_t kind = ram(item, 0x1C) && peek(current) == item ? peek(item + 0x1C) : 0;
+        if (kind != 7 && kind != 8) limit = 4;
+    }
+    if (meter > limit) poke(roll + 0x10, (word & 0xFFFFu) | (uint32_t(limit) << 16));
 }
 
 // The setting's 0 Normal, 1 1.5x, 2 2x, as percent.
