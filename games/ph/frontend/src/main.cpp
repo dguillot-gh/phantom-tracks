@@ -65,6 +65,8 @@
 #include <vector>
 
 #include "cpu_info.hpp"
+#include "ph_bombchu_drive.hpp"
+#include "ph_bombchu_drive_bridge.hpp"
 #include "achievements.hpp"
 #include "autosave.hpp"
 #include "dev_menu.hpp"
@@ -480,6 +482,7 @@ struct Settings {
     bool choice_select = true;  // a conversation's choices with the D-pad / stick and A (choice_select.hpp)
     bool start_hold = false;    // holding Start for 1.5 s opens the menu; a tap passes Start to the game
     int aim_mode = 0;  // an item held ready (L / R): 0 aimed its own way (item_aim.hpp), 1 the Classic pointer
+    int bombchu_mode = 0;  // Bombchu: 0 Draw a route (default), 1 Drive it (ph_bombchu_drive.hpp)
     int aim_speed = 2;  // the item-aware aiming's speed (drawing a path, moving the reticle): 0..4, 2 the middle
     int item_hold = 0;  // L / R and the item: 0 held while they are held, 1 a press holds it ready until the next (ItemHold)
     bool lock_on = false;     // LT held keeps Link facing an enemy (ph_lock.hpp)
@@ -632,6 +635,8 @@ Settings load_settings(const fs::path& p) {
         else if (k == "choice_select") s.choice_select = v != "0";
         else if (k == "start_hold") s.start_hold = v != "0";
         else if (k == "aim_mode") s.aim_mode = std::clamp(std::atoi(v.c_str()), 0, 1);
+        else if (k == "bombchu_mode")
+            s.bombchu_mode = ph::parse_bombchu_mode(v) == ph::BombchuControlMode::DriveIt ? 1 : 0;
         else if (k == "aim_speed") s.aim_speed = std::clamp(std::atoi(v.c_str()), 0, 4);
         else if (k == "item_hold") s.item_hold = std::clamp(std::atoi(v.c_str()), 0, 1);
         else if (k == "quick_cycle") s.quick_cycle = v != "0";
@@ -734,6 +739,7 @@ bool save_settings(const fs::path& p, const Settings& s) {
     f << "choice_select=" << (s.choice_select ? 1 : 0) << "\n";
     f << "start_hold=" << (s.start_hold ? 1 : 0) << "\n";
     f << "aim_mode=" << s.aim_mode << "\n";
+    f << "bombchu_mode=" << ph::bombchu_mode_to_ini(s.bombchu_mode == 1 ? ph::BombchuControlMode::DriveIt : ph::BombchuControlMode::DrawRoute) << "\n";
     f << "aim_speed=" << s.aim_speed << "\n";
     f << "item_hold=" << s.item_hold << "\n";
     f << "quick_cycle=" << (s.quick_cycle ? 1 : 0) << "\n";
@@ -1018,6 +1024,7 @@ struct Shared {
     std::atomic<bool> choice_select{true};  // the Choices with D-pad setting (choice_select.hpp)
     std::atomic<int> pad_mode{0};  // the Controls setting: 0 Auto, 1 Controller (always the pointer), 2 Touch (never)  // a controller is connected (the pointer is drawn only then, or once used)
     std::atomic<int> aim_mode{0};  // the Item aiming setting: 0 Item-aware, 1 Classic pointer
+    std::atomic<int> bombchu_mode{0};  // 0 Draw a route (default), 1 Drive it
     std::atomic<int> aim_speed{2};  // the Aim speed setting: 0..4 (item_aim.hpp, aim_speed_px)
     std::atomic<int> item_hold{0};  // the Item hold setting: 0 Hold, 1 Toggle (item_aim.hpp, ItemHold)
     std::atomic<bool> lock_on{false};     // LT locks on (Settings::lock_on, and LT is no DS button of the player's)
@@ -4626,6 +4633,9 @@ private:
             ms.choice_select = view.choice_select;
             ms.start_hold = view.start_hold;
             ms.aim_mode = view.aim_mode;
+            ms.remote_bomb_mode = view.bombchu_mode;
+            ms.remote_bomb_ok = ph::is_bombchu_row_enabled(
+                true, ph::get_bombchu_addresses(ms.europe ? ph::BombchuRegion::EUR_AZEP : ph::BombchuRegion::USA_AZEE));
             ms.aim_speed = view.aim_speed;
             ms.item_hold = view.item_hold;
             ms.quick_cycle = view.quick_cycle;
@@ -6824,6 +6834,9 @@ int main(int argc, char** argv) {
         ms.choice_select = settings.choice_select;
         ms.start_hold = settings.start_hold;
         ms.aim_mode = settings.aim_mode;
+        ms.remote_bomb_mode = settings.bombchu_mode;
+        ms.remote_bomb_ok = ph::is_bombchu_row_enabled(
+            true, ph::get_bombchu_addresses(ms.europe ? ph::BombchuRegion::EUR_AZEP : ph::BombchuRegion::USA_AZEE));
         ms.aim_speed = settings.aim_speed;
         ms.item_hold = settings.item_hold;
         ms.quick_cycle = settings.quick_cycle;
@@ -6897,6 +6910,7 @@ int main(int argc, char** argv) {
         settings.choice_select = ms.choice_select;
         settings.start_hold = ms.start_hold;
         settings.aim_mode = ms.aim_mode;
+        settings.bombchu_mode = ms.remote_bomb_mode;
         settings.aim_speed = ms.aim_speed;
         settings.item_hold = ms.item_hold;
         settings.quick_cycle = ms.quick_cycle;
@@ -7949,6 +7963,7 @@ int main(int argc, char** argv) {
         shared.virtual_stylus = settings.virtual_stylus;
         shared.choice_select = settings.choice_select;
         shared.aim_mode = settings.aim_mode;
+        shared.bombchu_mode = settings.bombchu_mode;
         shared.aim_speed = settings.aim_speed;
         shared.item_hold = settings.item_hold;
         shared.quick_cycle = settings.quick_cycle;
@@ -8234,6 +8249,8 @@ int main(int argc, char** argv) {
             changed = true;
         }
         if (const int want = ntr::pad::aim_mode.exchange(-1); want >= 0 && want <= 1) settings.aim_mode = want, changed = true;
+        if (const int want = ntr::pad::remote_bomb_mode.exchange(-1); want >= 0 && want <= 1)
+            settings.bombchu_mode = want, changed = true;
         if (const int want = ntr::pad::aim_speed.exchange(-1); want >= 0 && want <= 4) settings.aim_speed = want, changed = true;
         if (const int want = ntr::pad::item_hold.exchange(-1); want >= 0 && want <= 1) settings.item_hold = want, changed = true;
         if (const int want = ntr::pad::lock_on.exchange(-1); want >= 0) settings.lock_on = want != 0, changed = true;

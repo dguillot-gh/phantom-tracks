@@ -95,6 +95,7 @@ public final class NativeInput {
     public static native void nativeSetPadMode(int mode);
     /** Item aiming: 0 Item-aware (an item held ready aimed its own way), 1 the Classic pointer. */
     public static native void nativeSetAimMode(int v);
+    public static native void nativeSetRemoteBombMode(int v);
     /** Aim speed: 0..4 (the item-aware aiming's stick speed). */
     public static native void nativeSetAimSpeed(int v);
     public static native void nativeSetPointerSpeed(int v);  // 0 Slow, 1 Normal, 2 Fast

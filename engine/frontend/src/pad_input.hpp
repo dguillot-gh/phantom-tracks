@@ -68,6 +68,7 @@ extern std::atomic<int> vehicle_opacity;  // and how solid, percent
 extern std::atomic<int> vehicle_flags;    // bits: 1 the touch zones on, 2 classic stylus, 4 the throttle on the left (3: no drawn train controls)
 extern std::atomic<bool> vehicle_zones_on;  // the zones are actually up (DsPad follows this, not mode alone)
 extern std::atomic<int> aim_mode;  // Item aiming (0 Item-aware, 1 Classic pointer); -1: no change
+extern std::atomic<int> remote_bomb_mode;  // 0 Draw a route, 1 Drive it; -1: no change
 extern std::atomic<int> aim_speed;  // Aim speed (0..4); -1: no change
 extern std::atomic<int> item_hold;  // Item hold (0 Hold, 1 Toggle); -1: no change
 extern std::atomic<int> lock_on;      // Lock-on (Phantom Hourglass; 0 off, 1 on); -1: no change

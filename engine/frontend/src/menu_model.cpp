@@ -837,6 +837,18 @@ void controls_rows(const MenuState& s, std::vector<MenuRow>& out, int capture) {
                   "arco). Puntero clásico: el puntero de siempre."));
     r.section = tr("ITEMS", "OBJETOS");
     out.push_back(std::move(r));
+    if (ph) {
+        r = choice(kRowRemoteBombMode, "controls.bombchu_mode", tr("Bombchu", "Bombchu"),
+                   {tr("Draw a route", "Dibujar ruta"), tr("Drive it", "Conducirlo")}, s.remote_bomb_mode,
+                   tr("Draw a route: opens the touch map as in the original game. Drive it: sends it out from Link's "
+                      "feet and steers with the left stick relative to the camera.",
+                      "Dibujar ruta: abre el mapa táctil como en el juego original. Conducirlo: lo lanza desde los "
+                      "pies de Link y lo guía con la palanca izquierda según la cámara."));
+        if (!s.remote_bomb_ok)
+            r.reason = tr("USA release only: off on this Europe ROM.",
+                          "Solo edición EE. UU.: apagado en esta ROM europea.");
+        out.push_back(std::move(r));
+    }
     out.push_back(choice(kRowAimSpeed, "controls.aim_speed", tr("Aim speed", "Velocidad de apuntado"),
                          {"1", "2", "3", "4", "5"}, s.aim_speed,
                          tr("How fast the stick draws a path or moves the reticle while aiming an item.",
@@ -1418,6 +1430,10 @@ MenuResult choose_row(int id, int c, MenuState& s) {
         case kRowChoiceSelect: s.choice_select = c == 1; break;
         case kRowStartHold: s.start_hold = c == 1; break;
         case kRowAimMode: s.aim_mode = std::clamp(c, 0, 1); break;
+        case kRowRemoteBombMode:
+            if (!s.remote_bomb_ok) return MenuResult::None;
+            s.remote_bomb_mode = std::clamp(c, 0, 1);
+            break;
         case kRowAimSpeed: s.aim_speed = std::clamp(c, 0, 4); break;
         case kRowItemHold: s.item_hold = std::clamp(c, 0, 1); break;
         case kRowQuickCycle: s.quick_cycle = c == 1; break;

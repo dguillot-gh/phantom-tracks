@@ -1480,6 +1480,15 @@ final class GameMenu {
                     prefs.edit().putInt("aim_mode", i).apply();
                     NativeInput.nativeSetAimMode(i);
                 });
+        if (ph) {
+            final Item bombchu = choiceRow(list, "controls.bombchu_mode", null,
+                    new String[] {"Draw a route", "Drive it"},
+                    eur ? 0 : prefs.getInt("bombchu_mode", 0), null, i -> {
+                        prefs.edit().putInt("bombchu_mode", i).apply();
+                        NativeInput.nativeSetRemoteBombMode(i);
+                    });
+            if (eur) bombchu.disable("USA release only: off on this Europe ROM.");
+        }
         choiceRow(list, "controls.aim_speed", null, new String[] {"1", "2", "3", "4", "5"}, prefs.getInt("aim_speed", 2),
                 null, i -> {
                     prefs.edit().putInt("aim_speed", i).apply();

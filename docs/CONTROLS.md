@@ -226,6 +226,16 @@ with the mouse you can click a target anywhere in the picture.
 | Potions | The quick wheel, the Adventure menu, or pointer or mouse |
 | Anything else | Pointer or mouse |
 
+### Bombchu (Phantom Hourglass)
+
+- **Draw a route (default):** Opens the touch map as in the original game. Finger, stylus,
+  and mouse input always open the map.
+- **Drive it (USA release):** Sends the Bombchu out from Link's feet when you press **RT** or **A**
+  (no map). Steer with the **left stick** (or walking keys on keyboard) relative to the
+  camera, press **RT** or **A** again to detonate early, or press **B** before launch to
+  put it away without using one. Touching the screen (or pressing the map button) opens
+  the classic map whenever you need it for blind-hole puzzles.
+
 ### The quick wheel (on foot; Spirit Tracks: the USA release)
 
 A ring of the items and potions Link has, with the game's own pictures. What he does not have yet is not there. The

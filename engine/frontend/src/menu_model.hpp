@@ -138,6 +138,8 @@ struct MenuState {
     std::string build;         // the build's label ("v0.4.2 (abc1234)"; "" unknown)
     std::string rom_name;      // the ROM in use ("USA (AZEE)")
     int latest_slot = 0;       // States: the slot saved last, by its file (1-12, 0: none; slot_time has no year)
+    int remote_bomb_mode = 0;  // 0 Draw a route (default), 1 Drive it
+    bool remote_bomb_ok = false;  // true when the loaded ROM has verified live-route addresses
 };
 
 // The pictures the menu can show from the player's own ROM (rom_art.hpp), as the presenter's UI images (slot = the
@@ -213,6 +215,7 @@ enum MenuRowId {
     kRowMouseCursor, kRowKeyCursor,
     kRowWheelCycle,
     kRowKeyItem0, kRowKeyItemLast = kRowKeyItem0 + kMaxItemKeys - 1,
+    kRowRemoteBombMode,
     kMenuRowCount
 };
 

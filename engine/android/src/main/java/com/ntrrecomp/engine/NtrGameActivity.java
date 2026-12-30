@@ -261,6 +261,7 @@ public class NtrGameActivity extends SDLActivity {
         NativeInput.nativeSetPadMode(prefs.getInt("pad_mode", 0));
         pad.setMode(prefs.getInt("pad_mode", 0));
         NativeInput.nativeSetAimMode(prefs.getInt("aim_mode", 0));
+        NativeInput.nativeSetRemoteBombMode(prefs.getInt("bombchu_mode", 0));
         NativeInput.nativeSetAimSpeed(prefs.getInt("aim_speed", 2));
         NativeInput.nativeSetItemHold(prefs.getInt("item_hold", 0));
         NativeInput.nativeSetLockOn(prefs.getBoolean("lock_on", false));
