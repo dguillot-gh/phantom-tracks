@@ -3983,8 +3983,11 @@ private:
             } else {
                 map_message_.reset();
             }
+            // (What a Phantom shouts on a temple floor is such a message: its words go to the box, but the map one flees by and
+            // the time stay.)
+            const bool over_map = map_message_.on() && !temple_floor();
             const bool hud_ok = !(single_message_ && (ph::hd_text_enabled() || ph::subtitles_recorded())) && !hud_missing(frame) && field_ui &&
-                                !message_.shown && !map_message_.on() && (at_sea || !in_cutscene());
+                                !message_.shown && !over_map && (at_sea || !in_cutscene());
             // (At sea the DS keeps the chart up through talk, his "field": Ciela marks what is found on it.)
             const bool sea_talk = at_sea && (single_message_ || map_message_.on()) && field_ui && !hud_missing(frame) && !message_.shown;
             const bool map_ok = (hud_ok || sea_talk) && view.minimap && !message_.empty;  // (the minimap setting: F6, the "Hide" key hint)
