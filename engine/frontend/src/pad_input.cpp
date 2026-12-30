@@ -1,6 +1,8 @@
 // The on-screen pad's shared state (pad_input.hpp): the Android app writes it, the frontend reads it.
 #include "pad_input.hpp"
 
+#include <cmath>
+
 namespace ntr::pad {
 std::atomic<uint32_t> held{0};
 std::atomic<uint32_t> pressed{0};
@@ -116,6 +118,22 @@ std::atomic<int> flute_song{-1};
 std::atomic<int> flute_single{1};
 std::atomic<bool> flute_auto_duet{false};
 std::atomic<bool> flute_auto_blow{true};
+std::atomic<bool> flute_buttons{false};
+std::atomic<bool> flute_buttons_ok{true};
+std::array<std::atomic<uint32_t>, 6> flute_spots{};
+std::atomic<int> flute_spot_reach{0};
+int flute_pipe_at(float x, float y) {
+    const float reach = float(flute_spot_reach.load());
+    int best = -1;
+    float best_dx = reach;
+    for (int i = 0; i < 6; i++) {
+        const uint32_t s = flute_spots[size_t(i)].load();
+        if (!s) continue;
+        const float dx = std::abs(x - float(s >> 16)), dy = std::abs(y - float(s & 0xFFFFu));
+        if (dy <= reach && dx <= best_dx) best = i, best_dx = dx;
+    }
+    return best;
+}
 
 std::mutex key_map_mutex;
 std::string key_map_text;
