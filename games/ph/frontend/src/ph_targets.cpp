@@ -1,5 +1,6 @@
 #include "ph_targets.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 
@@ -27,18 +28,10 @@ constexpr ReleaseSupport kPhReleases[] = {
 // Living enemies verified via ph_prompt::is_enemy are handled directly in ph_build_target_list
 // (unless flagged is_boss_large without a verified weak-point offset).
 constexpr PhTargetRule kPhRules[] = {
-    // Verified map-object types from games/ph/frontend/src/ph_prompt.cpp (map_verb, kPost, kPullHandle, wide_chest, kObjectTap).
-    {  2, true, ntr::TargetKind::Breakable, kPhItemBomb,                                     0.35f,  7.5f, false, false, "Rock",           "ph_prompt.cpp:map_verb" },
-    {  3, true, ntr::TargetKind::Breakable, kPhItemBoomerang | kPhItemBomb | kPhItemHammer,  0.35f, 13.5f, false, false, "Pot",            "ph_prompt.cpp:map_verb" },
-    {  6, true, ntr::TargetKind::Torch,     kPhItemBoomerang,                                0.70f, 13.5f, false, false, "Torch",          "ph_prompt.cpp:map_verb" },
-    { 10, true, ntr::TargetKind::Chest,     kPhItemHook,                                     0.50f, 12.0f, false, false, "Treasure Chest", "ph_prompt.cpp:map_verb" },
+    // Only what each item was seen to reach and work on in the game. Rocks, torches, chests, barrels, pull handles and the
+    // other kind of pot (3) are not here: Item-aware aims at them.
     { 14, true, ntr::TargetKind::Breakable, kPhItemBoomerang | kPhItemBomb | kPhItemHammer,  0.35f, 13.5f, false, false, "Pot",            "ph_prompt.cpp:map_verb" },
-    { 25, true, ntr::TargetKind::Post,      kPhItemHook | kPhItemHammer,                     0.65f, 12.0f, true,  false, "Grapple Post",   "ph_prompt.cpp:kPost/is_post" },
-    { 53, true, ntr::TargetKind::Breakable, kPhItemBoomerang | kPhItemBomb | kPhItemHammer,  0.35f, 13.5f, false, false, "Barrel",         "ph_prompt.cpp:map_verb" },
-    { 71, true, ntr::TargetKind::Pullable,  kPhItemHook,                                     0.55f, 12.0f, false, false, "Pull Handle",    "ph_prompt.cpp:kPullHandle" },
-    { 90, true, ntr::TargetKind::Chest,     kPhItemHook,                                     0.70f, 12.0f, false, false, "Big Chest",      "ph_prompt.cpp:wide_chest" },
-    { 91, true, ntr::TargetKind::Chest,     kPhItemHook,                                     0.70f, 12.0f, false, false, "Boss Chest",     "ph_prompt.cpp:wide_chest" },
-    {144, true, ntr::TargetKind::Post,      kPhItemHook,                                     0.65f, 12.0f, true,  false, "Boss Post",      "ph_prompt.cpp:kPost" },
+    { 25, true, ntr::TargetKind::Post,      kPhItemHook,                                     0.65f, 12.0f, true,  false, "Grapple Post",   "ph_prompt.cpp:kPost/is_post" },
     {0xFFFFFFFFu, false, ntr::TargetKind::Unknown, kPhItemNone, 0.0f, 0.0f, false, false, "sentinel", ""},
 };
 
@@ -138,6 +131,11 @@ void ph_build_target_list(ntr::TargetItemKind item,
         cand.world_dz = dz;
         cand.dist = dist;
         cand.radius_px = e.radius_px;
+        cand.has_aim = item == ntr::TargetItemKind::Bow || item == ntr::TargetItemKind::Boomerang || item == ntr::TargetItemKind::Bomb;
+        cand.aim_x = e.level_x, cand.aim_y = e.level_y;
+        // These go to the very place the pen is at, so it has to be on the touch screen, not on a wide picture's sides.
+        const float pen_x = cand.has_aim ? cand.aim_x : cand.screen_x;
+        if ((item == ntr::TargetItemKind::Boomerang || item == ntr::TargetItemKind::Bomb || item == ntr::TargetItemKind::Hammer) && (pen_x < 2.0f || pen_x > 253.0f)) continue;
         cand.on_screen = e.on_screen;
         cand.hidden = e.hidden;
         cand.done = e.done;
@@ -146,7 +144,7 @@ void ph_build_target_list(ntr::TargetItemKind item,
         if (const PhTargetRule* rule = ph_find_target_rule(e.type_id, e.is_map_object)) {
             if ((rule->item_mask & mask) == 0) continue;
             if (rule->free_aim_only) continue;
-            const float range = (rule->max_range > 0.0f) ? rule->max_range : default_range;
+            const float range = (rule->max_range > 0.0f) ? std::min(rule->max_range, default_range) : default_range;
             if (dist > range) continue;
 
             cand.kind = rule->kind;

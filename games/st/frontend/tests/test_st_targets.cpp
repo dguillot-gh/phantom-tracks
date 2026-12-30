@@ -34,6 +34,13 @@ int main() {
     st::st_build_target_list(ntr::TargetItemKind::Bomb, 0.0f, 0.0f, ents, 4, out);
     assert(out.count == 0);
 
+    // A bomb goes where the pen is: not on a wide picture's sides, off the touch screen; an arrow only needs the way there.
+    ents[0].world_z = 2.0f, ents[0].screen_x = 270.0f, ents[0].level_x = 268.0f, ents[0].level_y = 80.0f;
+    st::st_build_target_list(ntr::TargetItemKind::Bomb, 0.0f, 0.0f, ents, 1, out);
+    assert(out.count == 0);
+    st::st_build_target_list(ntr::TargetItemKind::Bow, 0.0f, 0.0f, ents, 1, out);
+    assert(out.count == 1 && out.items[0].has_aim && out.items[0].aim_x == 268.0f);
+
     std::puts("test_st_targets: ALL PASSED");
     return 0;
 }

@@ -10,6 +10,7 @@ namespace {
 // Distinct high-contrast colors (also differentiated by shape: brackets vs dot vs badge).
 constexpr TargetHudColor kColorSelectedEnemy  {1.00f, 0.85f, 0.15f, 0.96f}; // Warm gold
 constexpr TargetHudColor kColorSelectedObject {0.25f, 0.92f, 0.88f, 0.96f}; // Bright cyan
+constexpr TargetHudColor kColorSelectedEdge   {0.08f, 0.08f, 0.10f, 0.80f}; // Dark edge, so it shows on sand and snow
 constexpr TargetHudColor kColorCandidateDot   {0.92f, 0.95f, 1.00f, 0.45f}; // Small faint dot
 constexpr TargetHudColor kColorQueueBadgeBg   {0.10f, 0.14f, 0.20f, 0.88f}; // Dark pill backing
 constexpr TargetHudColor kColorQueueDigit     {1.00f, 0.95f, 0.35f, 0.98f}; // Crisp yellow digit
@@ -138,6 +139,8 @@ void build_target_hud(const TargetHudState& state, const TargetHudViewport& vp,
                 const TargetHudColor col = (m.kind == TargetKind::Enemy)
                                                ? kColorSelectedEnemy
                                                : kColorSelectedObject;
+                const float edge = std::max(1.0f, 0.6f * unit);
+                emit_corner_brackets(out, cx, cy, half + edge, arm + 2.0f * edge, thick + 2.0f * edge, kColorSelectedEdge);
                 emit_corner_brackets(out, cx, cy, half, arm, thick, col);
             } else {
                 // Small faint dot (shape-distinct from brackets).

@@ -1450,7 +1450,10 @@ public:
                 ar.mouse_left = s_.aim_mouse_l.load(), ar.mouse_right = s_.aim_mouse_r.load();
                 ar.kx = float(s_.aim_key_x.load()), ar.ky = float(s_.aim_key_y.load());
             }
+            if (s_.aim_mode.load() == int(ntr::AimMode::Targets)) aim_targeted_ = aim_at_target(actx, ar, touching);
+            else targets_.reset(), aim_targeted_ = false;
             aim = aim_.step(actx, ar, aim_tuning());
+            if (aim_targeted_ && !targets_.throwing()) aim.hud.shown = false;  // (its own marks instead)
             {  // (widescreen: a HUD piece moved out is pressed where it is drawn, never by aiming where it was)
                 std::lock_guard<std::mutex> lock(s_.hud_mutex);
                 const int mx = int(std::floor(ar.mouse_x)), my = int(std::floor(ar.mouse_y));
@@ -1487,7 +1490,9 @@ public:
             if (put_away || changed) aim_.reset(), aim_dip_ = 0;
             else if (aim_dip_ > 0) aim_dip_--;  // (a gap inside the window ages: the pen's hold runs out)
         }
-        if (aim_.by_keys()) held &= ~ntr::Pointer::kDpad, pressed &= ~ntr::Pointer::kDpad;  // (they aim: they do not walk Link)
+        if (aim_.by_keys() || targets_.by_keys()) held &= ~ntr::Pointer::kDpad, pressed &= ~ntr::Pointer::kDpad;  // (they aim: they do not walk Link)
+        if (!aiming && aim_.profile() == ntr::AimProfile::None) targets_.reset();
+        if (!aiming) aim_targeted_ = false;
         aim_hud_ = aim.hud, aim_active_ = aiming;
         ntr::set_no_letterbox(one_cam_up_ || single_far_);  // (the one camera fills the window: no cutscene bars, its two screens have one each)
         s_.aim_active = aiming;
@@ -3161,6 +3166,7 @@ private:
             draw_choice(rects, n);
             return true;
         }
+        if (aim_active_ && aim_targeted_) ntr::draw_target_hud(*gl_, bottom, extra, targets_.hud());
         if (aim_active_) return ntr::draw_aim_hud(*gl_, bottom, extra, aim_hud_), true;  // (the item-aware aiming's marks)
         if (cannon_shown_) return ntr::draw_cannon_reticle(*gl_, bottom, extra, cannon_x_, cannon_y_, cannon_on_target_), true;
         if (!s_.pointer_shown.load()) return false;
@@ -4674,6 +4680,26 @@ private:
     int aim_shift_x_ = 0, aim_shift_y_ = 0;
     ntr::ItemHold hold_;  // (the Item hold setting's Toggle)
     ntr::AimHud aim_hud_;
+    // Item aiming "Targets" (item_targets.hpp): what the item in hand can be aimed at, and the one chosen, given to ItemAim.
+    ntr::TargetAim targets_;
+    bool aim_targeted_ = false;
+    std::vector<st::StWorldEntity> target_things_;
+    bool aim_at_target(ntr::AimCtx& ctx, ntr::AimRaw& raw, bool touching) {
+        const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
+        const ntr::TargetItemKind item = st::st_item_to_target_kind(ctx.item);
+        ntr::TargetList list;
+        st::prompt::Matrices cam;
+        st::prompt::Here link;
+        st::prompt::aim_camera().tick();
+        const char* course = st::warp::course_name(st::warp::current_course());
+        const bool boss = course && std::strncmp(course, "b_", 2) == 0;  // (it has its own weak points: aimed at by the player)
+        if (!boss && st::prompt::aim_camera().get(peek, cam) &&
+            st::prompt::world_entities(peek, st::prompt::release(), cam, s_.wide_layer.load() != 0 ? s_.wide_extra.load() : 0, target_things_, link)) {
+            st::st_build_target_list(item, link.x, link.z, target_things_.data(), int(target_things_.size()), list);
+            list.facing_x = std::sin(link.facing), list.facing_z = std::cos(link.facing);
+        }
+        return targets_.step(item, list, touching, aim_.routing(), aim_.pen_down(), aim_tuning(), ctx, raw);
+    }
     bool aim_active_ = false;
     int aim_hold_x_ = 0, aim_hold_y_ = 0;  // the aiming pen's last point, held through a short aiming gap
     int aim_dip_ = 0;                      // frames of that hold left (ItemAim::kDipFrames at most)

@@ -153,8 +153,13 @@ float to_edge(float x, float y, float dx, float dy) {
 // the stick is pushed (the mouse: where it is, up to the reach); LT drops one at Link's feet.
 void ItemAim::radial(const AimCtx& c, const In& in, const AimTuning& t, AimOut& out) {
     const float ox = c.throws ? c.anchor_x : c.origin_x, oy = c.throws ? c.anchor_y : c.origin_y;
-    float mouse_d = 0;
-    if (in.mouse) {
+    float mouse_d = 0, target_d = 0;
+    if (c.target) {  // (the way to it from Link, not from where the stick's directions are measured)
+        const float dx = c.lock_x - c.anchor_x, dy = c.lock_y - c.anchor_y;
+        target_d = std::hypot(dx, dy);
+        if (target_d > 0.5f) dir_x_ = dx / target_d, dir_y_ = dy / target_d;
+        dir_kept_ = dist_kept_ = false;
+    } else if (in.mouse) {
         const float dx = in.mx - ox, dy = in.my - oy;
         mouse_d = std::hypot(dx, dy);
         if (mouse_d > 2.0f) dir_x_ = dx / mouse_d, dir_y_ = dy / mouse_d, dir_kept_ = true;
@@ -187,7 +192,12 @@ void ItemAim::radial(const AimCtx& c, const In& in, const AimTuning& t, AimOut& 
     } else if (dist_kept_) {
         dist = std::min(dist_, reach);
     }
-    const float ax = clamp_x(ox + dir_x_ * dist), ay = clamp_y(oy + dir_y_ * dist);
+    float ax = clamp_x(ox + dir_x_ * dist), ay = clamp_y(oy + dir_y_ * dist);
+    if (c.target) {
+        // On the target itself; one very near for an aim, or beyond the touch screen's edge: further on, or as far as that, that way.
+        const float d = std::min(std::max(target_d, c.throws ? 0.0f : c.needs_mic ? c.radius_px : 24.0f), to_edge(clamp_x(c.anchor_x), clamp_y(c.anchor_y), dir_x_, dir_y_));
+        ax = clamp_x(c.anchor_x + dir_x_ * d), ay = clamp_y(c.anchor_y + dir_y_ * d);
+    }
 
     if (in.cancel && (in.use || !pen_.idle())) {  // B: the pen up where it is, the blow stopped
         pen_.cancel();
@@ -239,6 +249,27 @@ static bool nearest_target(const AimCtx& c, float x, float y, float radius, floa
     return found;
 }
 
+// A stroke by itself (AimCtx::route): the pen down on Link, through each point in turn, resting on it long enough for the
+// game to read it, and lifted at the last. The points are where they are now: the camera moves as the path grows. B: the pen
+// up at once. True: the pen is wanted down at want_.
+bool ItemAim::route_step(const AimCtx& c, const In& in) {
+    if (!routing_) {
+        routing_ = true, route_had_ = true, leg_ = leg_hold_ = 0;
+        drawing_ = walking_back_ = seeded_ = to_lock_ = false, use_drop_ = 0, trail_n_ = 0;
+        want_x_ = clamp_x(c.anchor_x), want_y_ = clamp_y(c.anchor_y);
+        return true;
+    }
+    if (in.cancel) return pen_.cancel(), leg_ = AimCtx::kMaxRoute, false;
+    if (leg_ >= c.route) return false;
+    const float dx = clamp_x(c.route_x[leg_]) - want_x_, dy = clamp_y(c.route_y[leg_]) - want_y_, d = std::hypot(dx, dy);
+    const float v = std::min(d, StrokeEmitter::kDefaultStep);
+    if (d > 0.01f) want_x_ += dx / d * v, want_y_ += dy / d * v;
+    const bool there = d - v < 1.0f && std::hypot(pen_.pen_x() - want_x_, pen_.pen_y() - want_y_) < 1.5f;
+    leg_hold_ = there ? leg_hold_ + 1 : 0;
+    if (leg_hold_ >= StrokeEmitter::kEndHold) leg_++, leg_hold_ = 0;
+    return leg_ < c.route;
+}
+
 // Path (the Boomerang, Bombchus): RT pressed seeds the stroke on Link, but the pen stays UP until the player
 // first draws - the stick deflecting, or the mouse - when it goes down on Link and the right stick draws at the
 // aim speed (as far as it is pushed; LT held, or near a target, slower - and a target near pulls the pen in), or
@@ -246,6 +277,20 @@ static bool nearest_target(const AimCtx& c, float x, float y, float radius, floa
 // nothing was ever drawn and nothing is thrown. B: the pen walks back to Link and lifts (still seeded: no touch).
 void ItemAim::path(const AimCtx& c, const In& in, const AimTuning& t, AimOut& out) {
     bool want = false;
+    if (!c.route) route_had_ = false;
+    if (routing_ || (c.route && !route_had_)) {
+        want = route_step(c, in);
+        out.touch = pen_.step(want, want_x_, want_y_);
+        if (!want && pen_.idle()) routing_ = false;
+        if (out.touch.on) trail_add(float(out.touch.x), float(out.touch.y));
+        AimHud& h = out.hud;
+        h.shown = h.down = out.touch.on;
+        if (h.down) h.x = float(out.touch.x), h.y = float(out.touch.y);
+        h.trail = trail_n_;
+        std::copy(trail_x_, trail_x_ + trail_n_, h.trail_x);
+        std::copy(trail_y_, trail_y_ + trail_n_, h.trail_y);
+        return;
+    }
     // Locked on to something, the use button with the aim stick at rest draws the way there; a quick press is enough.
     if (in.cancel || in.am > 0 || in.mouse || !c.lock) to_lock_ = false;
     const bool lock_start = c.lock && drawing_ && seeded_ && in.use && !in.cancel && !(in.am > 0) && !in.mouse;
@@ -348,10 +393,17 @@ void ItemAim::move_reticle(const AimCtx& c, const In& in, const AimTuning& t, bo
     }
     if (fixed) {
         const float bx = want_x_, by = want_y_;
-        if (in.mouse) want_x_ = in.mx, want_y_ = in.my;
+        if (c.target) {  // (the pen stays where it went down, unless it is drawn on to a second target)
+            if (c.route) want_x_ = c.route_x[0], want_y_ = c.route_y[0];
+        } else if (in.mouse) want_x_ = in.mx, want_y_ = in.my;
         else if (in.am > 0) want_x_ += in.ax * t.reticle_speed * in.am, want_y_ += in.ay * t.reticle_speed * in.am;
         want_x_ = clamp_x(want_x_), want_y_ = clamp_y(want_y_);
         if (std::hypot(want_x_ - bx, want_y_ - by) > 0.25f) held_moved_ = true;
+        return;
+    }
+    if (c.target) {
+        ret_kept_ = false, ret_dx_ = c.lock_x - c.anchor_x, ret_dy_ = c.lock_y - c.anchor_y;
+        want_x_ = clamp_x(c.lock_x), want_y_ = clamp_y(c.lock_y);
         return;
     }
     if (in.mouse || in.am > 0) ret_kept_ = true;

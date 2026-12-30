@@ -1,5 +1,6 @@
 #include "st_targets.hpp"
 
+#include <algorithm>
 #include <cmath>
 
 namespace st {
@@ -24,12 +25,8 @@ constexpr ReleaseSupport kStReleases[] = {
 // IMPORTANT: Never guess numeric Actor/MapObject type IDs.
 // Helium populates exact verified IDs from st_prompt.cpp and zeldaret/st functions.
 constexpr StTargetRule kStRules[] = {
-    // Verified FourCC map-object IDs from games/st/frontend/src/st_prompt.cpp (obj_verb).
-    // Whip posts, whip handles, windmills, switches, torches, and cracked walls are not yet verified here
-    // and are listed under "Needs measuring".
-    { 0x54524553u, true, ntr::TargetKind::Chest,     kStItemWhip,                                 0.50f, 10.5f, false, false, "Treasure Chest", "st_prompt.cpp:obj_verb (TRES)" },
-    { 0x54524C53u, true, ntr::TargetKind::Chest,     kStItemWhip,                                 0.50f, 10.5f, false, false, "Treasure Chest", "st_prompt.cpp:obj_verb (TRLS)" },
-    { 0x53544E45u, true, ntr::TargetKind::Breakable, kStItemBomb,                                 0.40f,  7.5f, false, false, "Rock",           "st_prompt.cpp:obj_verb (STNE)" },
+    // Only what each item was seen to reach and work on in the game. Chests, rocks, switches, torches, windmills and what
+    // the whip holds on to are not here: Item-aware aims at them.
     { 0x54535542u, true, ntr::TargetKind::Breakable, kStItemBoomerang | kStItemBomb | kStItemWhip, 0.40f, 13.5f, false, false, "Pot",            "st_prompt.cpp:obj_verb (TSUB)" },
     {0xFFFFFFFFu, false, ntr::TargetKind::Unknown, kStItemNone, 0.0f, 0.0f, false, false, "sentinel", ""},
 };
@@ -128,6 +125,12 @@ void st_build_target_list(ntr::TargetItemKind item,
         cand.world_dz = dz;
         cand.dist = dist;
         cand.radius_px = e.radius_px;
+        cand.has_aim = item == ntr::TargetItemKind::Bow || item == ntr::TargetItemKind::Boomerang || item == ntr::TargetItemKind::Bomb ||
+                      item == ntr::TargetItemKind::Whirlwind;
+        cand.aim_x = e.level_x, cand.aim_y = e.level_y;
+        // These go to the very place the pen is at, so it has to be on the touch screen, not on a wide picture's sides.
+        const float pen_x = cand.has_aim ? cand.aim_x : cand.screen_x;
+        if ((item == ntr::TargetItemKind::Boomerang || item == ntr::TargetItemKind::Bomb || item == ntr::TargetItemKind::Whip) && (pen_x < 2.0f || pen_x > 253.0f)) continue;
         cand.on_screen = e.on_screen;
         cand.hidden = e.hidden;
         cand.done = e.done;
@@ -135,7 +138,7 @@ void st_build_target_list(ntr::TargetItemKind item,
         if (const StTargetRule* rule = st_find_target_rule(e.type_id, e.is_map_object)) {
             if ((rule->item_mask & mask) == 0) continue;
             if (rule->free_aim_only) continue;
-            const float range = (rule->max_range > 0.0f) ? rule->max_range : default_range;
+            const float range = (rule->max_range > 0.0f) ? std::min(rule->max_range, default_range) : default_range;
             if (dist > range) continue;
 
             cand.kind = rule->kind;

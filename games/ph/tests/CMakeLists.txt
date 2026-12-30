@@ -297,7 +297,7 @@ add_test(NAME stroke COMMAND test_stroke)
 add_executable(test_item_aim ${NTR_ENGINE_DIR}/tests/test_item_aim.cpp ${NTR_ENGINE_DIR}/frontend/src/item_aim.cpp ${NTR_ENGINE_DIR}/frontend/src/stroke.cpp ${NTR_ENGINE_DIR}/frontend/src/touch_seq.cpp)
 target_include_directories(test_item_aim PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME item_aim COMMAND test_item_aim)
-add_executable(test_item_targets ${NTR_ENGINE_DIR}/tests/test_item_targets.cpp ${NTR_ENGINE_DIR}/frontend/src/item_targets.cpp ${NTR_ENGINE_DIR}/frontend/src/target_hud.cpp)
+add_executable(test_item_targets ${NTR_ENGINE_DIR}/tests/test_item_targets.cpp ${NTR_ENGINE_DIR}/frontend/src/item_targets.cpp ${NTR_ENGINE_DIR}/frontend/src/target_hud.cpp ${NTR_ENGINE_DIR}/frontend/src/item_aim.cpp ${NTR_ENGINE_DIR}/frontend/src/stroke.cpp ${NTR_ENGINE_DIR}/frontend/src/touch_seq.cpp)
 target_include_directories(test_item_targets PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME item_targets COMMAND test_item_targets)
 add_executable(test_ph_targets ${NTR_GAME_DIR}/frontend/tests/test_ph_targets.cpp ${NTR_GAME_DIR}/frontend/src/ph_targets.cpp ${NTR_ENGINE_DIR}/frontend/src/item_targets.cpp)
@@ -360,19 +360,19 @@ target_include_directories(test_freecam PRIVATE ${NTR_GAME_DIR}/frontend/src ${N
 add_test(NAME freecam COMMAND test_freecam)
 
 # The action prompt and map objects (frontend/src/ph_prompt.hpp, ph_mapobj.hpp): made-up map files and memory.
-add_executable(test_prompt test_prompt.cpp ${NTR_GAME_DIR}/frontend/src/ph_prompt.cpp ${NTR_GAME_DIR}/frontend/src/ph_mapobj.cpp)
+add_executable(test_prompt test_prompt.cpp ${NTR_GAME_DIR}/frontend/src/ph_prompt.cpp ${NTR_GAME_DIR}/frontend/src/ph_targets.cpp ${NTR_ENGINE_DIR}/frontend/src/item_targets.cpp ${NTR_GAME_DIR}/frontend/src/ph_mapobj.cpp)
 target_include_directories(test_prompt PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME prompt COMMAND test_prompt)
 
 # Lock-on (frontend/src/ph_lock.hpp): which enemy, and when it is let go, on a made-up memory.
-add_executable(test_lock test_lock.cpp ${NTR_GAME_DIR}/frontend/src/ph_lock.cpp ${NTR_GAME_DIR}/frontend/src/ph_prompt.cpp
+add_executable(test_lock test_lock.cpp ${NTR_GAME_DIR}/frontend/src/ph_lock.cpp ${NTR_GAME_DIR}/frontend/src/ph_prompt.cpp ${NTR_GAME_DIR}/frontend/src/ph_targets.cpp ${NTR_ENGINE_DIR}/frontend/src/item_targets.cpp
                ${NTR_GAME_DIR}/frontend/src/ph_mapobj.cpp)
 target_include_directories(test_lock PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME lock COMMAND test_lock)
 
 # A's tap on what the prompt names (frontend/src/ph_pad_hooks.cpp, ph_pad_interact), on a made-up memory.
 add_executable(test_pad_interact test_pad_interact.cpp ${NTR_GAME_DIR}/frontend/src/ph_pad_hooks.cpp
-               ${NTR_GAME_DIR}/frontend/src/ph_prompt.cpp ${NTR_GAME_DIR}/frontend/src/ph_mapobj.cpp)
+               ${NTR_GAME_DIR}/frontend/src/ph_prompt.cpp ${NTR_GAME_DIR}/frontend/src/ph_targets.cpp ${NTR_ENGINE_DIR}/frontend/src/item_targets.cpp ${NTR_GAME_DIR}/frontend/src/ph_mapobj.cpp)
 target_include_directories(test_pad_interact PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src
                            ${NTR_ENGINE_DIR}/runtime/include)
 add_test(NAME pad_interact COMMAND test_pad_interact)

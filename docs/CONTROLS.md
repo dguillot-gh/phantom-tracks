@@ -78,23 +78,6 @@ keys.
 
 ## On foot (both games)
 
-### Item aiming: Targets
-
-In **Controls > Item aiming**, **Targets** (`aim_mode = targets`, optional; default remains
-**Item-aware**) highlights verified targets in reach using corner brackets on the selected target
-and small faint dots on other valid candidates:
-
-- **Switch target:** flick the right stick (or press a direction key) toward another target.
-- **Free aim:** hold the right stick for **0.2 s** to drop temporarily into free aim; release and
-  rest for **0.25 s** to return. Using the mouse or touching the screen also bypasses targeting.
-- **Boomerang:** press and release Use (RT or A) to throw at the marked target. Hold Use and flick
-  to queue **1–5** targets in order; press **B** to pop the last queued target.
-- **Grappling Hook / Whip (posts):** press and release Use on one post to tap it, or hold Use on
-  one post, flick to a second post, and release to drag a rope between them.
-- **Non-targeted items:** Shovel, Sand Wand, and Bombchus always stay in free aim.
-- **Fallback:** if no valid targets are in reach or the ROM revision has no verified target table,
-  Targets falls back cleanly to **Item-aware**.
-
 | Input | Does |
 |---|---|
 | Left stick, or the arrow keys | Run. The further the stick, the faster, from a slow walk to a run, in any direction. In Spirit Tracks that needs Left stick set to Analog; else it is eight-way and runs. A gamepad's D-pad is for menus and does not walk (unless the gamepad has no stick) |
@@ -121,6 +104,22 @@ A sword stroke or a roll pressed just before the last one is over follows it.
 
 Posts (Phantom Hourglass: the Temple of Ice, Gleeok): push the stick against one for a moment, or press A at it, and
 Link hops on. On it, push the stick the way to go for a moment and he hops down there; A hops down the way he faces.
+
+### Item aiming: Targets
+
+**Controls > Item aiming** has three choices: **Item-aware** (the default), **Classic pointer** and **Targets**
+(`aim_mode = 2` in `settings.ini`). With Targets, holding an item ready marks what it can hit: brackets on the one it will
+go to, small dots on the others. Use (RT or A) sends it there.
+
+- **Another target:** flick the right stick, or press a direction key, that way.
+- **Aim freely:** hold the right stick for 0.2 seconds; let it rest for 0.25 seconds to have the targets back. The mouse and
+  a finger aim as they always do.
+- **Boomerang:** let go of Use to throw it. Hold Use and flick to add up to five targets in order; **B** takes the last off.
+- **What is marked:** enemies, for the bow, the boomerang, bombs, the hammer and the Grappling Hook (Phantom Hourglass), the
+  Whip and the Whirlwind (Spirit Tracks); many pots, for the boomerang, bombs, the hammer and the Whip; and the posts the
+  Grappling Hook pulls Link to.
+- **Aimed as in Item-aware:** the Shovel, the Sand Wand and Bombchus; bosses; chests, torches, rocks, switches and whatever
+  else is not marked; and any item when nothing it can hit is on the screen.
 
 ### Lock-on (Phantom Hourglass)
 

@@ -1,9 +1,11 @@
+#include "item_aim.hpp"
 #include "item_targets.hpp"
 #include "target_hud.hpp"
 
 #include <cassert>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <string>
 
 namespace {
@@ -392,6 +394,14 @@ void test_setting_parsing_and_persistence() {
     assert(ntr::parse_aim_mode("TARGETS") == ntr::AimMode::Targets);
     assert(ntr::parse_aim_mode("2") == ntr::AimMode::Targets);
 
+    assert(ntr::parse_aim_mode("0") == ntr::AimMode::ItemAware);
+    assert(ntr::parse_aim_mode("1") == ntr::AimMode::ClassicPointer);
+
+    // Written as its number, as every version before it did.
+    assert(std::string(ntr::aim_mode_to_ini(ntr::AimMode::ItemAware)) == "0");
+    assert(std::string(ntr::aim_mode_to_ini(ntr::AimMode::ClassicPointer)) == "1");
+    assert(std::string(ntr::aim_mode_to_ini(ntr::AimMode::Targets)) == "2");
+
     // Round-trip save and load.
     for (auto mode : {ntr::AimMode::ItemAware, ntr::AimMode::ClassicPointer, ntr::AimMode::Targets}) {
         const std::string saved = ntr::aim_mode_to_ini(mode);
@@ -425,8 +435,8 @@ void test_hud_geometry_and_aspect_ratios() {
 
         ntr::TargetHudDrawList draw;
         ntr::build_target_hud(hud, vp, draw);
-        // 8 quads for 4 corner brackets + 1 quad for faint dot + 1 badge bg + >=1 digit quad.
-        assert(draw.quads.size() >= 11);
+        // 8 quads for 4 corner brackets and 8 for their dark edge + 1 for faint dot + 1 badge bg + >=1 digit quad.
+        assert(draw.quads.size() >= 19);
     }
 
     // Suppressed HUD draws nothing.
@@ -436,9 +446,146 @@ void test_hud_geometry_and_aspect_ratios() {
     assert(empty_draw.empty());
 }
 
+// ItemAim behind TargetAim, as the games run them.
+struct Rig {
+    ntr::ItemAim aim;
+    ntr::TargetAim targets;
+    ntr::AimTuning tune;
+    bool aimed = false;
+
+    ntr::AimOut step(ntr::TargetItemKind item, const ntr::TargetList& list, ntr::AimCtx ctx, ntr::AimRaw raw) {
+        aimed = targets.step(item, list, false, aim.routing(), aim.pen_down(), tune, ctx, raw);
+        return aim.step(ctx, raw, tune);
+    }
+};
+
+struct ItemRow {
+    ntr::TargetItemKind item;
+    ntr::AimProfile profile;
+    bool throws, needs_mic, hold_charges;
+};
+constexpr ItemRow kItems[] = {
+    {ntr::TargetItemKind::Bow, ntr::AimProfile::Radial, false, false, false},
+    {ntr::TargetItemKind::Bomb, ntr::AimProfile::Radial, true, false, false},
+    {ntr::TargetItemKind::Whirlwind, ntr::AimProfile::Radial, false, true, false},
+    {ntr::TargetItemKind::Boomerang, ntr::AimProfile::Path, false, false, false},
+    {ntr::TargetItemKind::Bombchu, ntr::AimProfile::Path, false, false, false},
+    {ntr::TargetItemKind::GrappleHook, ntr::AimProfile::Reticle, false, false, false},
+    {ntr::TargetItemKind::Whip, ntr::AimProfile::Reticle, false, false, false},
+    {ntr::TargetItemKind::Hammer, ntr::AimProfile::Reticle, false, false, true},
+    {ntr::TargetItemKind::Shovel, ntr::AimProfile::Reticle, false, false, false},
+    {ntr::TargetItemKind::Sand, ntr::AimProfile::Brush, false, false, false},
+};
+
+ntr::AimCtx ctx_for(const ItemRow& r) {
+    ntr::AimCtx c;
+    c.profile = r.profile, c.item = 1, c.item_out = true, c.anchor_valid = true;
+    c.throws = r.throws, c.needs_mic = r.needs_mic, c.hold_charges = r.hold_charges;
+    return c;
+}
+
+void assert_same(const ntr::AimOut& a, const ntr::AimOut& b) {
+    assert(a.touch == b.touch && a.blow == b.blow && a.suppress_move == b.suppress_move);
+    assert(a.hud.shown == b.hud.shown && a.hud.down == b.hud.down && a.hud.x == b.hud.x && a.hud.y == b.hud.y);
+    assert(a.hud.trail == b.hud.trail && a.hud.line == b.hud.line && a.hud.ring == b.hud.ring && a.hud.mark == b.hud.mark);
+}
+
+// With no target in reach, and with the items that have none, Targets plays exactly like Item-aware, whatever the input.
+void test_no_target_is_item_aware() {
+    ntr::TargetList none, one;
+    one.push(make_cand(1, 160, 60, 1.0f, 2.0f));
+    for (const ItemRow& r : kItems) {
+        for (unsigned seed = 1; seed <= 20; seed++) {
+            const bool own = ntr::ItemTargetEngine::item_uses_targets(r.item);
+            ntr::ItemAim plain;
+            Rig rig;
+            std::srand(seed);
+            ntr::AimRaw raw;
+            int pressed = 0;
+            for (int f = 0; f < 600; f++) {
+                if (std::rand() % 12 == 0) raw.rx = float(std::rand() % 201 - 100) / 100, raw.ry = float(std::rand() % 201 - 100) / 100;
+                if (std::rand() % 12 == 0) raw.rx = raw.ry = 0;
+                if (std::rand() % 20 == 0) raw.lx = float(std::rand() % 201 - 100) / 100, raw.ly = 0;
+                if (std::rand() % 15 == 0) raw.rt = raw.rt > 0 ? 0.0f : 1.0f;
+                if (std::rand() % 25 == 0) raw.a_held = !raw.a_held;
+                if (std::rand() % 40 == 0) raw.kx = float(std::rand() % 3 - 1), raw.ky = float(std::rand() % 3 - 1);
+                if (std::rand() % 50 == 0) raw.lt = raw.lt > 0 ? 0.0f : 1.0f;
+                if (std::rand() % 60 == 0) raw.mouse_valid = !raw.mouse_valid;
+                raw.b_pressed = std::rand() % 45 == 0;
+                raw.mouse_x = float(std::rand() % 256), raw.mouse_y = float(std::rand() % 192);
+                raw.mouse_left = raw.mouse_valid && std::rand() % 3 == 0;
+                const ntr::AimOut a = plain.step(ctx_for(r), raw, rig.tune);
+                const ntr::AimOut b = rig.step(r.item, own ? none : one, ctx_for(r), raw);
+                assert(!rig.aimed && !rig.targets.hud().visible);
+                assert_same(a, b);
+                pressed += a.touch.on;
+            }
+            assert(pressed > 0);
+        }
+    }
+}
+
+// With one, the pen goes to it: a bow's and a bomb's to the place the game takes for it, not its middle.
+void test_the_pen_goes_to_the_target() {
+    ntr::TargetList list;
+    ntr::TargetCandidate c = make_cand(7, 170, 50, 1.5f, -1.5f);
+    c.has_aim = true, c.aim_x = 172, c.aim_y = 60;
+    list.push(c);
+    for (const ItemRow& r : kItems) {
+        if (!ntr::ItemTargetEngine::item_uses_targets(r.item)) continue;
+        Rig rig;
+        ntr::AimRaw raw;
+        for (int f = 0; f < 10; f++) assert(!rig.step(r.item, list, ctx_for(r), raw).touch.on);
+        assert(rig.aimed && rig.targets.selected() == 7 && rig.targets.hud().visible);
+        raw.a_held = true;
+        bool down = false;
+        int x = 0, y = 0;
+        for (int f = 0; f < 200; f++) {
+            if (f == 30) raw.a_held = false;
+            const ntr::AimOut o = rig.step(r.item, list, ctx_for(r), raw);
+            if (o.touch.on) down = true, x = o.touch.x, y = o.touch.y;
+        }
+        assert(down && std::abs(x - 172) <= 1 && std::abs(y - 60) <= 1);  // (where it was lifted, or last held)
+        assert(!rig.aim.pen_down() && !rig.aim.routing());
+    }
+}
+
+// A boomerang through several: held, flicked to the next, let go; the path begins at Link and passes each in order.
+void test_boomerang_path_through_targets() {
+    ntr::TargetList list;
+    list.push(make_cand(1, 128, 50, 0.0f, 2.0f));
+    list.push(make_cand(2, 200, 50, 3.0f, 2.0f));
+    Rig rig;
+    const ItemRow& r = kItems[3];
+    ntr::AimRaw raw;
+    for (int f = 0; f < 5; f++) rig.step(r.item, list, ctx_for(r), raw);
+    assert(rig.targets.selected() == 1);
+    raw.rt = 1;
+    for (int f = 0; f < 5; f++) rig.step(r.item, list, ctx_for(r), raw);
+    raw.rx = 1;
+    for (int f = 0; f < 4; f++) rig.step(r.item, list, ctx_for(r), raw);
+    raw.rx = 0;
+    for (int f = 0; f < 5; f++) rig.step(r.item, list, ctx_for(r), raw);
+    raw.rt = 0;
+    int order = 0, last_x = -1, last_y = -1;
+    bool first = true;
+    for (int f = 0; f < 300; f++) {
+        const ntr::AimOut o = rig.step(r.item, list, ctx_for(r), raw);
+        if (!o.touch.on) continue;
+        if (first) assert(std::abs(o.touch.x - 128) <= 1 && std::abs(o.touch.y - 96) <= 1), first = false;
+        if (order == 0 && std::abs(o.touch.x - 128) <= 2 && std::abs(o.touch.y - 50) <= 2) order = 1;
+        last_x = o.touch.x, last_y = o.touch.y;
+    }
+    assert(order == 1 && std::abs(last_x - 200) <= 1 && std::abs(last_y - 50) <= 1);
+    assert(!rig.targets.throwing() && !rig.aim.pen_down());
+}
+
 } // namespace
 
 int main() {
+    test_no_target_is_item_aware();
+    test_the_pen_goes_to_the_target();
+    test_boomerang_path_through_targets();
     test_choosing_nearest_and_ahead();
     test_choosing_sticky_and_disappear_and_none();
     test_hidden_done_unknown_boss_and_lockon();

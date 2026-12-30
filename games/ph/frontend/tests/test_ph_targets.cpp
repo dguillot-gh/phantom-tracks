@@ -39,6 +39,25 @@ int main() {
     ph::ph_build_target_list(ntr::TargetItemKind::Bomb, 0.0f, 0.0f, 0, ents, 5, out);
     assert(out.count == 0);
 
+    // Bombs and the hammer go where the pen is: not on a wide picture's sides, off the touch screen; an arrow only needs the way.
+    ents[0].world_z = 2.0f, ents[0].screen_x = 270.0f, ents[0].level_x = 268.0f, ents[0].level_y = 80.0f;
+    ph::ph_build_target_list(ntr::TargetItemKind::Bomb, 0.0f, 0.0f, 0, ents, 1, out);
+    assert(out.count == 0);
+    ph::ph_build_target_list(ntr::TargetItemKind::Hammer, 0.0f, 0.0f, 0, ents, 1, out);
+    assert(out.count == 0);
+    ph::ph_build_target_list(ntr::TargetItemKind::Bow, 0.0f, 0.0f, 0, ents, 1, out);
+    assert(out.count == 1 && out.items[0].has_aim && out.items[0].aim_x == 268.0f);
+
+    // A pot is a target up to the item's own reach, and none of the hook's.
+    ph::PhWorldEntity pot{104, 14, true, false, false, false, false, 0.0f, 0.0f, 3.0f, 128.0f, 80.0f, true, 10.0f, 128.0f, 80.0f};
+    ph::ph_build_target_list(ntr::TargetItemKind::Hammer, 0.0f, 0.0f, 0, &pot, 1, out);
+    assert(out.count == 1);
+    ph::ph_build_target_list(ntr::TargetItemKind::GrappleHook, 0.0f, 0.0f, 0, &pot, 1, out);
+    assert(out.count == 0);
+    pot.world_z = 5.0f;
+    ph::ph_build_target_list(ntr::TargetItemKind::Hammer, 0.0f, 0.0f, 0, &pot, 1, out);
+    assert(out.count == 0);
+
     std::puts("test_ph_targets: ALL PASSED");
     return 0;
 }

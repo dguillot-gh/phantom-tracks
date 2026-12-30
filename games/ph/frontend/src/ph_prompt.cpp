@@ -3,6 +3,7 @@
 // the desk book's place from v0.9.9), runtime/src/assist.c.
 #include "ph_prompt.hpp"
 
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstring>
@@ -269,6 +270,49 @@ uint32_t post_ahead(const Peek& peek, float px, float py, float pz, float facing
 bool on_post(const Peek& peek) { return link_state(peek) == 3 && peek(peek(kLinkState) + 4) == 10; }
 
 bool is_enemy(const Peek& peek, uint32_t actor) { return peek(actor + 0x12C) == 2 && !shot_type(peek(actor + 4)); }
+
+void world_entities(const Peek& peek, const mapobj::Typer& types, uint32_t cam, int wide_extra, std::vector<PhWorldEntity>& out, Here& link) {
+    constexpr float kHigh = 2.5f, kLevel = 0.5f;  // (up or down; an arrow's and the boomerang's height)
+    out.clear();
+    link = {q12(peek(kPlayerPos)), q12(peek(kPlayerPos + 4)), q12(peek(kPlayerPos + 8)),
+            float(half_at(peek, kPlayerAngle)) * (6.2831853f / 65536.0f)};
+    const auto add = [&](PhWorldEntity e, uint32_t ref, uint32_t at, float up, float size) {
+        e.stable_id = ref;
+        e.world_x = q12(peek(at)), e.world_y = q12(peek(at + 4)), e.world_z = q12(peek(at + 8));
+        if (std::fabs(e.world_y - link.y) > kHigh) return;
+        float tx = 0, ty = 0;
+        e.on_screen = project(peek, cam, e.world_x, e.world_y + up, e.world_z, e.screen_x, e.screen_y) &&
+                      project(peek, cam, e.world_x, e.world_y + up + size, e.world_z, tx, ty) &&
+                      project(peek, cam, e.world_x, link.y + kLevel, e.world_z, e.level_x, e.level_y) &&
+                      e.screen_x >= -float(wide_extra) + 4 && e.screen_x < 252.0f + float(wide_extra) && e.screen_y >= 4 && e.screen_y < 188.0f;
+        e.radius_px = std::clamp(std::fabs(e.screen_y - ty) * 1.2f, 8.0f, 26.0f);
+        if (e.on_screen) out.push_back(e);
+    };
+    if (const uint32_t am = peek(kActorManager); in_ram(am)) {
+        const uint32_t n = half_at(peek, am), tab = peek(am + 0x10);
+        for (uint32_t i = 0; in_ram(tab) && i < n && i < 512; i++) {
+            const uint32_t a = peek(tab + 4 * i);
+            if (!in_ram(a) || !byte_at(peek, a + 0x118) || !byte_at(peek, a + 0x11A) || int32_t(peek(a + 0x88)) <= 0 || !is_enemy(peek, a)) continue;
+            PhWorldEntity e;
+            e.is_enemy = true, e.type_id = peek(a + 4);
+            const float middle = std::clamp(q12(peek(a + 0x80)), 0.25f, 2.0f);  // (its hit cylinder's, as A aims at it)
+            add(e, a, a + 0x48, middle, std::max(middle, 0.4f));
+        }
+    }
+    if (const uint32_t mgr = peek(mapobj::kObjManager); in_ram(mgr)) {
+        const uint32_t arr = peek(mgr + 0xC), n = peek(mgr + 0x10);
+        for (uint32_t i = 0; in_ram(arr) && i < n && i < 512; i++) {
+            const uint32_t o = peek(arr + 4 * i);
+            if (!in_ram(o)) continue;
+            const int type = is_post(peek, o) ? kPost : types.type(o, peek);  // (a post by its kind: in Europe too)
+            const PhTargetRule* r = type >= 0 ? ph_find_target_rule(uint32_t(type), true) : nullptr;
+            if (!r) continue;
+            PhWorldEntity e;
+            e.is_map_object = true, e.type_id = uint32_t(type);
+            add(e, o, o + 0x18, r->aim_height, 0.5f);
+        }
+    }
+}
 
 bool enemy_near(const Peek& peek, float px, float py, float pz) {
     const uint32_t am = peek(kActorManager);

@@ -19,7 +19,8 @@ enum class AimMode : int {
 
 constexpr int kAimModeCount = 3;
 
-// Parse/serialize AimMode for settings.ini (handles missing/unknown strings safely).
+// settings.ini: written as its number, so an older version reads it too; read as a number or as one of the words a test
+// build wrote ("item_aware", "classic", "targets"). Anything else is Item-aware.
 AimMode parse_aim_mode(std::string_view text);
 const char* aim_mode_to_ini(AimMode mode);
 AimMode clamp_aim_mode(int raw);
@@ -60,6 +61,9 @@ struct TargetCandidate {
     uint64_t id = 0;            // Stable per-actor / per-object identifier for tracking
     float screen_x = 0.0f;      // DS screen X (may exceed [0,256] when wide_extra > 0)
     float screen_y = 0.0f;      // DS screen Y in [0,192]
+    bool has_aim = false;       // The pen goes to (aim_x, aim_y) for it, not to its middle
+    float aim_x = 0.0f;
+    float aim_y = 0.0f;
     float world_dx = 0.0f;      // World X delta from player (game units)
     float world_dz = 0.0f;      // World Z delta from player (game units)
     float dist = 0.0f;          // Horizontal distance from player (game units)
@@ -81,6 +85,7 @@ constexpr int kMaxBoomerangQueue = 5;
 struct TargetList {
     TargetCandidate items[kMaxTargets]{};
     int count = 0;
+    float facing_x = 0.0f, facing_z = 1.0f;  // the way Link faces in the world
 
     void clear() { count = 0; }
     bool push(const TargetCandidate& c) {
@@ -241,6 +246,40 @@ private:
     uint64_t rope_anchor_id_ = 0;
     float rope_anchor_x_ = 0.0f;
     float rope_anchor_y_ = 0.0f;
+};
+
+struct AimCtx;   // item_aim.hpp
+struct AimRaw;
+struct AimTuning;
+
+// Targets between the player's input and the item-aware aiming (item_aim.hpp): with a target chosen, step() makes the
+// item's own way of aiming go to it (AimCtx::target, route) and takes the input that chose it; with none in reach, in free
+// aim, or with the mouse or a finger, `ctx` and `raw` are left alone, so ItemAim does just what Item-aware does.
+class TargetAim {
+public:
+    // One frame, before ItemAim::step. `routing`, `pen_down`: ItemAim's, after its last step. `touching`: a finger or the
+    // mouse plays the touch screen itself. True: a target is aimed at.
+    bool step(TargetItemKind item, const TargetList& now, bool touching, bool routing, bool pen_down, const AimTuning& tune,
+              AimCtx& ctx, AimRaw& raw);
+    void reset() { *this = TargetAim(); }
+    const TargetHudState& hud() const { return hud_; }
+    bool throwing() const { return points_ > 0; }  // a boomerang's path is being drawn, by itself
+    bool by_keys() const { return keys_; }           // the direction keys choose: they do not walk Link
+    uint64_t selected() const { return engine_.selected_id(); }
+
+private:
+    static constexpr int kUnseen = 12;  // frames
+    TargetCandidate last_;
+    int unseen_ = 0;
+    bool keys_ = false;
+    ItemTargetEngine engine_;
+    TargetHudState hud_;
+    bool use_ = false, use_blocked_ = false;  // the use button held, and since before a target took it (it is ItemAim's)
+    bool mouse_ = false, mouse_seen_ = false;
+    float mouse_x_ = 0, mouse_y_ = 0;
+    TargetPoint route_[kMaxBoomerangQueue]{};
+    int points_ = 0;
+    bool route_on_ = false;
 };
 
 } // namespace ntr
