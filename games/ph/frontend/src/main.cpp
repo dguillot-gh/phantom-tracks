@@ -807,13 +807,15 @@ ntr::VideoSettings video_for(const Settings& s) {
 //   <frame> autosave SECONDS   (an autosave every so many seconds of play from there on; 0: none)
 //   <frame> stick LX,LY,RX,RY,LT,RT [frames]   (the controller's sticks and triggers for the ship: -1..1, y down)
 //   <frame> camera DEGREES HEIGHT   (the free camera on, turned that far and at that height, -1..1: ph_freecam.hpp)
+constexpr int kNoScene = -2;  // the game's own "no story scene" (0 is the opening)
 struct ScriptStep {
     uint64_t frame = 0, frames = 4;
     uint32_t buttons = 0;
     int tx = -1, ty = -1;
     float stick[6] = {};  // left x, y, right x, y, the triggers
     std::string shot;
-    int load_to[3] = {-1, 0, 0};  // loadto COURSE MAP ENTRANCE: the save file loaded next starts there instead
+    // loadto COURSE MAP ENTRANCE [SCENE]: the save file loaded next starts there instead (entrance -1: at sea)
+    int load_to[4] = {-1, 0, 0, kNoScene};
     bool map = false;   // map: the Single layout's map key (the map looked at, and back)
     std::string wshot;  // wshot PATH: the window, as drawn (shot: the two screens)
     bool quit = false;
@@ -917,6 +919,8 @@ bool load_script(const fs::path& p, std::vector<ScriptStep>& out, std::string& e
         } else if (cmd == "loadto") {
             if (!(ss >> s.load_to[0] >> s.load_to[1] >> s.load_to[2]))
                 return error = p.string() + ":" + std::to_string(n) + ": loadto needs a course, a map and an entrance", false;
+            if (s.load_to[2] < 0) s.load_to[3] = -1, s.load_to[2] = 0;  // (at sea: the game's -1)
+            if (int scene; ss >> scene) s.load_to[3] = scene;
         } else if (cmd == "map") {
             s.map = true;
         } else if (cmd == "wshot") {
@@ -3476,16 +3480,21 @@ private:
         w = kW, h = kH * 2;
     }
 
-    // A script's loadto: the game writes where a save file starts (course, map, -, entrance; the entrance -2: "where it
-    // was saved") and reads it a few frames later; it is changed in between (LinkFarore's PH-PC-Recomp, control.c
-    // warp_check, GPL-2.0-or-later). The USA release only.
+    // A script's loadto: the game writes where a save file starts and reads it a few frames later; it is changed in between
+    // (LinkFarore's PH-PC-Recomp, control.c warp_check, GPL-2.0-or-later). The USA release only. It is an Exit record, as
+    // FindExit's (ph_temple.cpp): the course, +0x0C the story scene to play there, +0x12 the map, +0x13 the entrance (the
+    // scene -2, entrance 0xFF: "where it was saved"). The scene stays "none" unless
+    // the script names one: 0 is the opening, whose message window is overlay 40's; made in a boss's room, where the boss's
+    // overlay is loaded over it, it crashed the game when Link left (Eox).
     static constexpr uint32_t kLoadRecord = 0x021B2E54u;
     void script_load_to() {
         const uint32_t course = rt_->peek32(kLoadRecord);
         if (course == load_to_seen_ || course >= 71 || rt_->peek32(kLoadRecord + 12) != 0xFFFFFFFEu) return;
         rt_->poke32(kLoadRecord, uint32_t(load_to_->load_to[0]));
-        rt_->poke32(kLoadRecord + 4, uint32_t(load_to_->load_to[1]));
-        rt_->poke32(kLoadRecord + 12, uint32_t(load_to_->load_to[2]));
+        rt_->poke32(kLoadRecord + 0x0C, uint32_t(load_to_->load_to[3]));
+        const uint32_t place = (rt_->peek32(kLoadRecord + 0x10) & 0xFFFFu) | uint32_t(load_to_->load_to[1] & 0xFF) << 16 |
+                               uint32_t(load_to_->load_to[2] & 0xFF) << 24;
+        rt_->poke32(kLoadRecord + 0x10, place);
         load_to_ = nullptr;
         std::fprintf(stderr, "script: the file starts at course %u\n", rt_->peek32(kLoadRecord));
     }
