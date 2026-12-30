@@ -30,10 +30,10 @@ struct Scene {
 void draw(ntr::GlPresenter& gl, const Art& art, bool& uploaded, const Menu& menu, const Inventory& inv,
           const Scene& scene, int w, int h, const ntr::MenuKeys& keys = {});
 
-// The Tears of Light and small keys in a row under the hearts (Single layout): `picture` the touch screen's, `px` a DS
+// The Tears of Light and small keys in a row under the hearts (Single layout): `picture` the touch screen's, `px` by `py` a DS
 // pixel of it.
 void draw_counts(ntr::GlPresenter& gl, const Art& art, bool& uploaded, const Counts& counts, const ntr::Rect& picture,
-                 float px, float alpha);
+                 float px, float py, float alpha);
 
 // The quick wheel (quick_wheel.hpp) over the window, with the same pictures: the items in a ring in the game's own
 // slots, its selection corners round the chosen one, whose name is in the middle.

@@ -670,18 +670,18 @@ void upload(ntr::GlPresenter& gl, const Art& art, bool& uploaded) {
 }  // namespace
 
 void draw_counts(ntr::GlPresenter& gl, const Art& art, bool& uploaded, const Counts& counts, const ntr::Rect& picture,
-                 float px, float alpha) {
+                 float px, float py, float alpha) {
     if (!counts.any() || !art.ok() || alpha <= 0.0f) return;
     upload(gl, art, uploaded);
     constexpr float kSide = 11.0f, kStep = 11.5f, kGap = 4.0f;  // (DS pixels)
     float x = picture.x + 4.0f * px;
-    const float y = picture.y + (6.0f + 11.0f * float(counts.heart_rows)) * px;
+    const float y = picture.y + (6.0f + 11.0f * float(counts.heart_rows)) * py;
     const auto row = [&](int id, int n) {
         const Art::Piece& p = art.piece(id);
         if (p.empty()) return;
-        const float s = kSide * px / float(std::max(p.w, p.h)), w = float(p.w) * s, h = float(p.h) * s;
+        const float s = kSide / float(std::max(p.w, p.h)), w = float(p.w) * s * px, h = float(p.h) * s * py;
         for (int i = 0; i < n; i++, x += kStep * px)
-            gl.ui_image_part(kAtlasSlot, {x + (kSide * px - w) / 2, y + (kSide * px - h) / 2, w, h}, float(p.x) / float(art.width()),
+            gl.ui_image_part(kAtlasSlot, {x + (kSide * px - w) / 2, y + (kSide * py - h) / 2, w, h}, float(p.x) / float(art.width()),
                              float(p.y) / float(art.height()), float(p.x + p.w) / float(art.width()),
                              float(p.y + p.h) / float(art.height()), alpha);
         if (n > 0) x += kGap * px;
