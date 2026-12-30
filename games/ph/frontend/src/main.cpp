@@ -150,6 +150,7 @@
 #include "shop_select.hpp"
 #include "ph_shop.hpp"
 #include "menu_select.hpp"
+#include "overlay_tap.hpp"
 #include "ph_menus.hpp"
 #include "ph_adventure.hpp"
 #include "ph_adventure_draw.hpp"
@@ -7091,7 +7092,7 @@ int main(int argc, char** argv) {
                 case SDL_EVENT_FINGER_CANCELED: {
                     const float fx = e.tfinger.x * float(win_pw), fy = e.tfinger.y * float(win_ph);
                     touch_seen = true;
-                    if ((shared.adventure_open.load() || shared.save_dialog.load()) && !menu_open) {  // (the adventure menu: a finger is its tap)
+                    if (ntr::panel_takes_tap(shared.adventure_open.load(), shared.save_dialog.load(), menu_open)) {  // (the adventure menu: a finger is its tap)
                         if (e.type == SDL_EVENT_FINGER_DOWN) {
                             shared.adventure_tap_x = int(fx), shared.adventure_tap_y = int(fy);
                             shared.adventure_tap = true;
@@ -7307,7 +7308,8 @@ int main(int argc, char** argv) {
                             break;
                         }
                     }
-                    if (!menu.open && (shared.adventure_open.load() || shared.save_dialog.load()) && e.button.button == SDL_BUTTON_LEFT) {
+                    if (e.button.button == SDL_BUTTON_LEFT &&
+                        ntr::panel_takes_tap(shared.adventure_open.load(), shared.save_dialog.load(), menu_open)) {
                         if (e.button.which != SDL_TOUCH_MOUSEID) {  // (a finger is its own tap, above)
                             shared.adventure_tap_x = int(e.button.x * density), shared.adventure_tap_y = int(e.button.y * density);
                             shared.adventure_tap = true;

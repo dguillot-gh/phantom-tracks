@@ -203,6 +203,11 @@ add_executable(test_menu_select ${NTR_ENGINE_DIR}/tests/test_menu_select.cpp)
 target_include_directories(test_menu_select PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
 add_test(NAME menu_select COMMAND test_menu_select)
 
+# A click or a finger with the in-game menu open over the Adventure menu (frontend/src/overlay_tap.hpp): the menu's.
+add_executable(test_overlay_tap ${NTR_ENGINE_DIR}/tests/test_overlay_tap.cpp)
+target_include_directories(test_overlay_tap PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME overlay_tap COMMAND test_overlay_tap)
+
 # Phantom Hourglass's menu bars (frontend/src/ph_menus.hpp) against the measured sprites of each bar and other screens.
 add_executable(test_menus test_menus.cpp)
 target_include_directories(test_menus PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
