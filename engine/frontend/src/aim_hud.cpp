@@ -47,13 +47,13 @@ void draw_lock_mark(GlPresenter& gl, const Rect& bottom, int extra, float x, flo
     gl.triangle(ax - 4.5f * u, ay - 7.4f * u, ax + 4.5f * u, ay - 7.4f * u, ax, ay - 0.6f * u, fg);
 }
 
-void draw_cannon_reticle(GlPresenter& gl, const Rect& bottom, int extra, float x, float y) {
+void draw_cannon_reticle(GlPresenter& gl, const Rect& bottom, int extra, float x, float y, bool on_target) {
     float cx = 0, cy = 0;
     from_ds(bottom, extra, x, y, cx, cy);
     const float u = std::max(1.0f, bottom.h / 192.0f);  // one DS pixel
     const float inner = 3.5f * u, len = 6.0f * u;
     const float t_bg = 3.0f * u, t_fg = 1.2f * u;
-    const uint32_t bg = 0xC8000000u, fg = 0xFFFFD050u;
+    const uint32_t bg = 0xC8000000u, fg = on_target ? 0xFFFF6A20u : 0xFFFFD050u;  // (orange: on a target)
     // Four outer crosshair ticks (horizontal and vertical), leaving the centre open so targets stay visible.
     gl.fill({cx - inner - len - u, cy - 0.5f * t_bg, len + 2 * u, t_bg}, bg);
     gl.fill({cx + inner - u, cy - 0.5f * t_bg, len + 2 * u, t_bg}, bg);

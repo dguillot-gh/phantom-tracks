@@ -108,6 +108,12 @@ final class MenuRows {
         add("game.menu_pause", GAME, MAIN, "", "Pause in this menu", TOGGLE,
                 "The game waits while this menu is open. Off: it keeps running behind the menu, so a change shows "
                         + "live (the game still gets no buttons).", false, BOTH_GAMES, "");
+        add("game.text_speed", GAME, MAIN, "", "Text speed", CHOICE,
+                "How fast the game types its messages. Normal is as on the DS; pauses and page ends always are.", false,
+                BOTH_GAMES, "");
+        add("game.dizziness", GAME, MAIN, "", "Dizziness", TOGGLE,
+                "As on the DS: many rolls or spin attacks in a row leave Link dazed. Off: he never gets dizzy.", false,
+                BOTH_GAMES, "");
         add("ship.controls", GAME, MAIN, "SHIP", "Ship controller controls", TOGGLE,
                 "At sea the buttons under Ship buttons (Controls, Gamepad buttons) go and stop, jump, fire the cannon "
                         + "and open the sea chart; the triggers go and stop too, the left stick moves the crosshair, the "
@@ -265,6 +271,9 @@ final class MenuRows {
                         + "Targets: highlights valid targets in reach; flick to switch, hold to free aim.");
         add("controls.aim_speed", CONTROLS, "", "Aim speed", CHOICE,
                 "How fast the stick draws a path or moves the reticle while aiming an item.");
+        add("controls.cannon_assist", CONTROLS, "", "Cannon aim assist", TOGGLE,
+                "On the train or at sea, the stick's crosshair slows over an enemy, settles on it and follows it, and the "
+                        + "shot goes to it. (At sea: USA release.)");
         add("controls.quick_cycle", CONTROLS, "", "D-pad quick-cycle", TOGGLE,
                 "On foot, a tap on D-pad Left or Right takes the item before or after. Holding Right (F on a keyboard) opens the item wheel.");
         add("controls.pad_layout", CONTROLS, "BUTTONS", "Gamepad layout", CHOICE,

@@ -285,6 +285,10 @@ add_test(NAME vehicle_binds COMMAND test_vehicle_binds)
 add_executable(test_cannon_aim ${NTR_ENGINE_DIR}/tests/test_cannon_aim.cpp ${NTR_ENGINE_DIR}/frontend/src/cannon_aim.cpp ${NTR_ENGINE_DIR}/frontend/src/vehicle_input.cpp ${NTR_ENGINE_DIR}/frontend/src/item_aim.cpp ${NTR_ENGINE_DIR}/frontend/src/stroke.cpp ${NTR_ENGINE_DIR}/frontend/src/touch_seq.cpp)
 target_include_directories(test_cannon_aim PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME cannon_aim COMMAND test_cannon_aim)
+# Faster text (frontend/src/text_speed.hpp).
+add_executable(test_text_speed ${NTR_ENGINE_DIR}/tests/test_text_speed.cpp)
+target_include_directories(test_text_speed PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME text_speed COMMAND test_text_speed)
 # Item-aware aiming (frontend/src/stroke.hpp, item_aim.hpp): the pen's timing rules and each profile (no SDL needed).
 add_executable(test_stroke ${NTR_ENGINE_DIR}/tests/test_stroke.cpp ${NTR_ENGINE_DIR}/frontend/src/stroke.cpp ${NTR_ENGINE_DIR}/frontend/src/touch_seq.cpp)
 target_include_directories(test_stroke PRIVATE ${NTR_ENGINE_DIR}/frontend/src)

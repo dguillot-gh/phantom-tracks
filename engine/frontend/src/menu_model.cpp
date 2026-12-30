@@ -238,6 +238,14 @@ void game_rows(const MenuState& s, std::vector<MenuRow>& out) {
                             "shows live (the game still gets no buttons).",
                             "El juego espera mientras este menú está abierto. No: sigue corriendo detrás del menú, "
                             "para ver cambios en vivo (el juego no recibe botones).")));
+    out.push_back(choice(kRowTextSpeed, "game.text_speed", tr("Text speed", "Velocidad del texto"),
+                         {tr("Normal", "Normal"), tr("Fast", "Rápida"), tr("Faster", "Más rápida")},
+                         std::clamp(s.text_speed, 0, 2),
+                         tr("How fast the game types its messages. Normal is as on the DS; pauses and page ends always are.",
+                            "Con qué rapidez escribe el juego sus mensajes. Normal es como en la DS; las pausas y los finales de página siempre lo son.")));
+    out.push_back(toggle(kRowDizziness, "game.dizziness", tr("Dizziness", "Mareo"), s.dizziness,
+                         tr("As on the DS: many rolls or spin attacks in a row leave Link dazed. Off: he never gets dizzy.",
+                            "Como en la DS: muchas volteretas o ataques giratorios seguidos marean a Link. No: nunca se marea.")));
     if (ph) {
         MenuRow r = toggle(kRowShip, "ship.controls", tr("Ship controller controls", "Controles del barco con mando"),
                            (s.boat & 1) != 0,
@@ -844,6 +852,12 @@ void controls_rows(const MenuState& s, std::vector<MenuRow>& out, int capture) {
                          {"1", "2", "3", "4", "5"}, s.aim_speed,
                          tr("How fast the stick draws a path or moves the reticle while aiming an item.",
                             "Qué tan rápido traza una ruta o mueve la mira la palanca al apuntar.")));
+    out.push_back(toggle(kRowCannonAssist, "controls.cannon_assist", tr("Cannon aim assist", "Ayuda de puntería del cañón"),
+                         s.cannon_assist,
+                         ph ? tr("At sea, the stick's crosshair slows over an enemy, settles on it and follows it, and the shot goes to it. USA release.",
+                                 "En el mar, la mira de la palanca frena sobre un enemigo, se fija en él y lo sigue, y el disparo va hacia él. Edición EE. UU.")
+                            : tr("On the train, the stick's crosshair slows over an enemy or a rabbit, settles on it and follows it, and the shot goes to it.",
+                                 "En el tren, la mira de la palanca frena sobre un enemigo o un conejo, se fija en él y lo sigue, y el disparo va hacia él.")));
     out.push_back(toggle(kRowQuickCycle, "controls.quick_cycle", tr("D-pad quick-cycle", "Cambio rápido con cruceta"),
                          s.quick_cycle,
                          tr("On foot, a tap on D-pad Left or Right takes the item before or after. Holding Right (F on a keyboard) opens the item wheel.",
@@ -1423,6 +1437,7 @@ MenuResult choose_row(int id, int c, MenuState& s) {
         case kRowAimMode: s.aim_mode = std::clamp(c, 0, 2); break;
         case kRowAimSpeed: s.aim_speed = std::clamp(c, 0, 4); break;
         case kRowItemHold: s.item_hold = std::clamp(c, 0, 1); break;
+        case kRowCannonAssist: s.cannon_assist = c == 1; break;
         case kRowQuickCycle: s.quick_cycle = c == 1; break;
         case kRowWheelCycle: s.wheel_cycle = std::clamp(c, 0, 2); break;
         case kRowLockOn: s.lock_on = c == 1; break;
@@ -1442,6 +1457,8 @@ MenuResult choose_row(int id, int c, MenuState& s) {
         case kRowUnpaced: s.unpaced = c == 1; break;
         case kRowAutosave: s.autosave = kAutosaveMinutes[std::clamp(c, 0, 4)]; break;
         case kRowMenuPause: s.menu_pause = c == 1; break;
+        case kRowTextSpeed: s.text_speed = std::clamp(c, 0, 2); break;
+        case kRowDizziness: s.dizziness = c == 1; break;
         case kRowClock:
             if (c == 0) s.clock = (clock_hour(s) + 23) % 24;
             else if (c == 2) s.clock = (clock_hour(s) + 1) % 24;
