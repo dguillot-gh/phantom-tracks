@@ -452,6 +452,16 @@ void accessibility_rows(const MenuState& s, std::vector<MenuRow>& out) {
         out.push_back(toggle(kRowAutoDuet, "flute.duet", tr("Auto Duet", "Dueto automático"), s.auto_duet,
                              tr("In a duet with a Lokomo, the Spirit Flute plays your part by itself.",
                                 "En un dueto con un Lokomo, la Flauta Terrenal toca tu parte sola.")));
+        MenuRow fb = toggle(kRowFluteButtons, "flute.buttons", tr("Flute buttons", "Botones de la flauta"),
+                            s.flute_buttons_ok ? s.flute_buttons : false,
+                            tr("Each pipe has its own button, shown on the pipes.",
+                               "Cada tubo tiene su botón, mostrado en los tubos."));
+        if (!s.flute_buttons_ok) {
+            fb.enabled = {true, false};
+            fb.reason = tr("USA release only: flute hooks are missing on this Europe ROM.",
+                           "Solo edición EE. UU.: faltan los ganchos de la flauta en esta ROM europea.");
+        }
+        out.push_back(std::move(fb));
     }
     out.push_back(choice(kRowItemHold, "controls.item_hold", tr("Item ready (L / R)", "Objeto listo (L / R)"),
                          {tr("Hold", "Mantener"), tr("Toggle", "Alternar")}, s.item_hold,
@@ -1309,6 +1319,10 @@ MenuResult choose_row(int id, int c, MenuState& s) {
             break;
         case kRowAutoDuet: s.auto_duet = c == 1; break;
         case kRowAutoBlow: s.auto_blow = c == 1; break;
+        case kRowFluteButtons:
+            if (!s.flute_buttons_ok) return MenuResult::None;
+            s.flute_buttons = c == 1;
+            break;
         case kRowFluteSong:
             if (c == 0 || c == 2) {
                 s.flute_song = (std::clamp(s.flute_song, 0, 4) + (c == 0 ? 4 : 1)) % 5;

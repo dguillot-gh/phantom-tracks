@@ -423,3 +423,16 @@ if(TARGET SDL3::Headers)
   target_link_libraries(test_hitch_guard PRIVATE SDL3::Headers)
   add_test(NAME hitch_guard COMMAND test_hitch_guard)
 endif()
+
+# Spirit Flute per-pipe buttons, staff note replacement, song stone tracker and layout mapping (st_flute_buttons.hpp).
+add_executable(test_flute_buttons test_flute_buttons.cpp ${NTR_ENGINE_DIR}/frontend/src/pad_input.cpp
+               ${NTR_GAME_DIR}/frontend/src/st_flute_buttons.cpp
+               ${NTR_GAME_DIR}/frontend/src/st_actions.cpp
+               ${NTR_ENGINE_DIR}/frontend/src/button_map.cpp
+               ${NTR_ENGINE_DIR}/frontend/src/menu_model.cpp
+               ${NTR_ENGINE_DIR}/frontend/src/screen_filter.cpp
+               ${NTR_ENGINE_DIR}/frontend/src/dev_menu.cpp
+               ${ICONS_TEST_SRC})
+target_include_directories(test_flute_buttons PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src
+                           ${NTR_ENGINE_DIR}/runtime/include ${NTR_ENGINE_DIR}/third_party/stb)
+add_test(NAME flute_buttons COMMAND test_flute_buttons)

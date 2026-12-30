@@ -245,6 +245,7 @@ st CONTROLS keys bind.cursor capture Show / hide mouse cursor
 st CONTROLS keys bind.key_reset action Reset keyboard keys
 st ACCESSIBILITY main flute.blow toggle Auto Blow
 st ACCESSIBILITY main flute.duet toggle Auto Duet
+st ACCESSIBILITY main flute.buttons toggle Flute buttons
 st ACCESSIBILITY main controls.item_hold choice Item ready (L / R)
 st ACCESSIBILITY main display.hd_text toggle HD text
 st ACCESSIBILITY main display.subtitles toggle Subtitles (top screen text)

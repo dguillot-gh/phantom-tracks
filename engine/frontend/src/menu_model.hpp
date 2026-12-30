@@ -139,6 +139,8 @@ struct MenuState {
     std::string build;         // the build's label ("v0.4.2 (abc1234)"; "" unknown)
     std::string rom_name;      // the ROM in use ("USA (AZEE)")
     int latest_slot = 0;       // States: the slot saved last, by its file (1-12, 0: none; slot_time has no year)
+    bool flute_buttons = false;    // Per-pipe flute buttons & prompts (Off by default)
+    bool flute_buttons_ok = true;  // False on releases without flute hooks (greys out the row)
     int text_speed = 0;        // Text speed: 0 as on the DS, 1 Fast, 2 Faster (text_speed.hpp)
     bool dizziness = true;     // Dizziness: rolls or spins in a row leave Link dazed, as on the DS
     bool cannon_assist = false;  // Cannon aim assist (cannon_aim.hpp)
@@ -200,7 +202,7 @@ enum class Kept { Settings, Session, Nothing, OwnFile };
 // The stable ids of the rows (never an index: rows come and go with the game and the device).
 enum MenuRowId {
     kRowResume, kRowContinue, kRowReport, kRowQuit, kRowLanguage, kRowMenuPause, kRowClock, kRowShip, kRowTrain, kRowTrainDetent, kRowTrainQueue,
-    kRowAutoDuet, kRowAutoBlow, kRowFluteSong, kRowLid,
+    kRowAutoDuet, kRowAutoBlow, kRowFluteButtons, kRowFluteSong, kRowLid,
     kRowScreen, kRowFullscreen, kRowPicture, kRowHdText, kRowSubtitles, kRowMinimap, kRowMinimapHints, kRowVehicleHints, kRowMinimapEdit, kRowFps, kRowTrophyPopups,
     kRowRenderer, kRowResolution, kRowTextures, kRowFixes, kRowFrameRate, kRowSmoothCuts, kRowWide, kRowCinemaBars, kRowCinemaDof, kRowRtLight, kRowContactShadows, kRowGlow,
     kRowPadMode, kRowPadPlay, kRowStick, kRowPointerSpeed, kRowVirtualStylus, kRowChoiceSelect, kRowStartHold, kRowAimMode, kRowAimSpeed, kRowItemHold, kRowCannonAssist,
