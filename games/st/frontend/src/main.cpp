@@ -3397,11 +3397,11 @@ private:
             return s_.say(std::string(dev_file ? "Dev" : "Test") + " state not loaded: cannot read " + file.filename().string());
         if (!state_fits(data)) return;
         load_slot_ = kTestSlot;
-        test_name_ = file.stem().string();
+        test_name_ = u8_string(file.stem());
         test_is_dev_ = dev_file;
         fs::path hd = file;
         load_hd_text_ = read_file(hd.replace_extension(".hdtext"));
-        std::fprintf(stderr, "state: loading test state %s (%zu KB)\n", file.string().c_str(), data.size() / 1024);
+        std::fprintf(stderr, "state: loading test state %s (%zu KB)\n", u8_string(file).c_str(), data.size() / 1024);
         auto_settle_.loaded();
         rt_->request_load_state(std::move(data));
     }

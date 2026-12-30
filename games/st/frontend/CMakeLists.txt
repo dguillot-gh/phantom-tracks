@@ -239,10 +239,11 @@ if(WIN32)
   enable_language(RC)
   target_sources(SpiritTracks PRIVATE ${NTR_ENGINE_DIR}/frontend/app.rc)
   set_source_files_properties(${NTR_ENGINE_DIR}/frontend/app.rc PROPERTIES
-    OBJECT_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/res/app.ico INCLUDE_DIRECTORIES ${CMAKE_CURRENT_SOURCE_DIR})
+    OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/res/app.ico;${NTR_ENGINE_DIR}/frontend/app.manifest" INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR};${NTR_ENGINE_DIR}/frontend")
   target_link_libraries(SpiritTracks PRIVATE opengl32 user32 advapi32 shell32 ws2_32 iphlpapi)
   # A windowed program (no console window behind it); its output still goes to a redirected stdout/stderr.
   if(MSVC)
+    target_sources(SpiritTracks PRIVATE ${NTR_ENGINE_DIR}/frontend/app.manifest)
     target_link_options(SpiritTracks PRIVATE /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup)
   else()
     target_link_options(SpiritTracks PRIVATE -mwindows)

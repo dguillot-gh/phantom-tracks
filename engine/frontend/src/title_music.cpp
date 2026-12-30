@@ -742,7 +742,8 @@ bool write_wav(const fs::path& path, const Song& song, const std::string& tag, s
 
     std::error_code ec;
     fs::create_directories(path.parent_path(), ec);
-    const fs::path part = path.string() + ".part";
+    fs::path part = path;
+    part += ".part";
     std::FILE* f = std::fopen(part.string().c_str(), "wb");
     if (!f) return error = "cannot write to " + path.parent_path().string(), false;
     bool ok = std::fwrite(h.data(), 1, h.size(), f) == h.size();
