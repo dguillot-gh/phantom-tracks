@@ -44,6 +44,7 @@ struct MenuState {
     bool wide = false;         // widescreen (GPU and Compute renderers)
     int wide_mode = 1;         // with wide: 1 16:9, 2 21:9, 3 16:10
     int textures = 0;          // 3D texture filter (OpenGL renderer): 0 Off, 1 Smooth, 2..4 xBR 2x..4x, 5..7 HQ2x..4x
+    bool hd_icons = false;     // GPU renderers: hearts, icons, item boxes, menu bars and title cards as smooth shapes
     int fixes = 0;             // 3D fixes, bits: 1 fewer seams (GPU renderer), 2 stable textures
     bool interp = false;       // 3D at 60 fps by blending the game's 30 fps 3D (synced with frame_rate > 0)
     int frame_rate = 0;        // 3D frame rate: 0 Off, 1 60, 2 120, 3 144, 4 165, 5 240
@@ -203,7 +204,7 @@ enum MenuRowId {
     kRowResume, kRowContinue, kRowReport, kRowQuit, kRowLanguage, kRowMenuPause, kRowClock, kRowShip, kRowTrain, kRowTrainDetent, kRowTrainQueue,
     kRowAutoDuet, kRowAutoBlow, kRowFluteButtons, kRowFluteSong, kRowLid,
     kRowScreen, kRowFullscreen, kRowPicture, kRowHdText, kRowSubtitles, kRowMinimap, kRowMinimapHints, kRowVehicleHints, kRowMinimapEdit, kRowFps,
-    kRowRenderer, kRowResolution, kRowTextures, kRowFixes, kRowFrameRate, kRowSmoothCuts, kRowWide, kRowCinemaBars, kRowCinemaDof, kRowRtLight, kRowContactShadows, kRowGlow,
+    kRowRenderer, kRowResolution, kRowTextures, kRowHdIcons, kRowFixes, kRowFrameRate, kRowSmoothCuts, kRowWide, kRowCinemaBars, kRowCinemaDof, kRowRtLight, kRowContactShadows, kRowGlow,
     kRowPadMode, kRowPadPlay, kRowStick, kRowPointerSpeed, kRowVirtualStylus, kRowChoiceSelect, kRowStartHold, kRowAimMode, kRowAimSpeed, kRowItemHold, kRowCannonAssist,
     kRowPadLayout, kRowPadPage, kRowKeyLayout, kRowKeyPage, kRowBindReset,
     kRowPadBind0, kRowPadBindLast = kRowPadBind0 + kPadSlots - 1, kRowPadReset,

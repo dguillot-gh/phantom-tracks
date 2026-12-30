@@ -72,6 +72,7 @@ struct DrawnText {
 };
 
 std::atomic<bool> g_enabled{false};
+std::atomic<bool> g_cards{false};  // "HD icons and menus": a title card's letters, with HD text off too (set_hd_cards)
 std::atomic<bool> g_subtitles{false};  // Top text on touch: record the DS's letters too (set_hd_text_enabled)
 std::atomic<bool> g_ptbr_remap{false};
 
@@ -312,12 +313,19 @@ bool is_whitespace(uint16_t cp) {
     return cp == 0x0020u || cp == 0x00A0u || cp == 0x3000u;
 }
 
+// A title card ("Floor 1", a village), by its size in characters, not the size of a speech or menu box.
+bool hd_card(NtrCpu* c, uint32_t canvas) {
+    return g_cards.load(std::memory_order_relaxed) && ntr_rd32(c, canvas + 4u) == 28u && ntr_rd32(c, canvas + 8u) == 3u;
+}
+
 }  // namespace
 
 void set_hd_text_enabled(bool enabled, bool subtitles) {
     g_enabled.store(enabled, std::memory_order_relaxed);
     g_subtitles.store(subtitles, std::memory_order_relaxed);
 }
+
+void set_hd_cards(bool on) { g_cards.store(on, std::memory_order_relaxed); }
 
 bool hd_text_enabled() {
     return g_enabled.load(std::memory_order_relaxed);
@@ -535,13 +543,12 @@ extern "C" void st_text_clear_area(NtrCpu* c) {
 // remain bit-identical to the original game).
 extern "C" int st_text_draw_char(NtrCpu* c) {
     // (HD text off: the glyph is still recorded, for text_lines, and the DS draws it as ever)
-    const bool hd = st::g_enabled.load(std::memory_order_relaxed);
-
     const uint32_t pCC = c->r[0];
     const uint32_t pFont = c->r[1];
     const int32_t x = static_cast<int32_t>(c->r[2]);
     const int32_t y = static_cast<int32_t>(c->r[3]);
     const uint32_t cl = ntr_rd32(c, c->r[13] + 0u);
+    const bool hd = st::g_enabled.load(std::memory_order_relaxed) || st::hd_card(c, pCC);
     const uint16_t ccode = ntr_rd16(c, c->r[13] + 4u);
     const uint32_t this_obj = pCC;
 
@@ -676,7 +683,8 @@ extern "C" void st_text_obj_draw(NtrCpu* c) {
             if (!found) lines.push_back({x0, y0, x1, y1});
         }
     }
-    const bool hd = st::g_enabled.load(std::memory_order_relaxed);  // (off: the DS drew the letters, not the icons)
+    const bool hd = st::g_enabled.load(std::memory_order_relaxed) ||  // (off: the DS drew the letters, not the icons)
+                    st::hd_card(c, this_obj);
     const bool subtitles = st::g_subtitles.load(std::memory_order_relaxed);
 
     auto& dst = st::g_pending[engine];

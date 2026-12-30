@@ -1292,6 +1292,12 @@ final class GameMenu {
         if (!opengl) tex.disable("Needs the OpenGL renderer. " + MenuRows.get("graphics.textures").help
                 + (texFilter > 0 ? " Saved: " + ScopedPrefs.TEX_FILTER_NAMES[texFilter] + "." : ""));
 
+        final Item hdIcons = toggleRow(list, "graphics.hd_icons", null, hardware && prefs.getBoolean("hd_icons", false), on -> {
+            prefs.edit().putBoolean("hd_icons", on).apply();
+            NativeInput.nativeSetHdIcons(on);
+        });
+        if (!hardware) hdIcons.disable("Needs the OpenGL renderer.");
+
         final int fixes = Math.max(0, Math.min(3, prefs.getInt("fixes", 0)));
         choiceRow(list, "graphics.fixes", null, new String[] {"Off", "Seams", "Warp", "Both"},
                 hardware ? fixes : (fixes & 2), new boolean[] {true, hardware, true, hardware}, i -> {

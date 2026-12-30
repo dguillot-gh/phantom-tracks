@@ -593,6 +593,14 @@ void graphics_rows(const MenuState& s, std::vector<MenuRow>& out) {
         out.push_back(std::move(r));
     }
 #endif
+    r = toggle(kRowHdIcons, "graphics.hd_icons", tr("HD icons and menus", "Iconos y menús HD"), s.gpu && s.hd_icons,
+               tr("Hearts, item boxes, icons, the menu bar and title cards drawn as smooth shapes instead of large pixels.",
+                  "Corazones, objetos, iconos, la barra del menú y los letreros dibujados con formas suaves en vez de píxeles grandes."));
+    if (!s.gpu) {
+        r.enabled = {true, false};
+        r.reason = tr("Needs the OpenGL renderer.", "Requiere el renderizador OpenGL.");
+    }
+    out.push_back(std::move(r));
     r = choice(kRowFixes, "graphics.fixes", tr("3D fixes", "Correcciones 3D"),
                {tr("Off", "No"), tr("Seams", "Uniones"), tr("Warp", "Distorsión"), tr("Both", "Ambas")},
                s.gpu ? s.fixes : (s.fixes & 2),
@@ -1373,6 +1381,10 @@ MenuResult choose_row(int id, int c, MenuState& s) {
             s.textures = std::clamp(c, 0, 7);
             break;
 #endif
+        case kRowHdIcons:
+            if (c == 1 && !s.gpu) return MenuResult::None;
+            s.hd_icons = c == 1;
+            break;
         case kRowFixes:
             if ((c & 1) && !s.gpu) return MenuResult::None;
             s.fixes = std::clamp(c, 0, 3);

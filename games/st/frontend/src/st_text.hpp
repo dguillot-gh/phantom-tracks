@@ -32,6 +32,7 @@ using ntr::HdGlyph;
 // HD text itself, and Top text on touch: the second only records the letters the DS drew, for the subtitles, and
 // never takes the DS's own letters away (with HD text off a speech bubble keeps them, subtitles or not).
 void set_hd_text_enabled(bool enabled, bool subtitles = false);
+void set_hd_cards(bool on);  // the title cards' letters in the HD font, whatever HD text says
 bool hd_text_enabled();
 void set_ptbr_glyph_remap(bool enabled);
 

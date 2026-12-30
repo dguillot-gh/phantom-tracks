@@ -190,6 +190,8 @@ final class MenuRows {
         add("graphics.textures", GRAPHICS, "", "Texture filter", CHOICE,
                 "How the 3D's textures are drawn larger (the OpenGL renderer): Smooth blends their texels; xBR and HQ "
                         + "redraw the pixel art 2 to 4 times larger, and are more work.");
+        add("graphics.hd_icons", GRAPHICS, "", "HD icons and menus", TOGGLE,
+                "Hearts, item boxes, icons, the menu bar and title cards drawn as smooth shapes instead of large pixels.");
         add("graphics.fixes", GRAPHICS, "3D", "3D fixes", CHOICE,
                 "Seams: fewer gaps between the 3D's polygons (GPU renderers). Warp: steadier textures on surfaces the "
                         + "camera looks along.");

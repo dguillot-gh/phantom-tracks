@@ -58,6 +58,10 @@ list(APPEND ST_HD_FONT_SRC ${ST_HD_FONT_SRC_TEXT})
 # The button and key icons (Kenney Input Prompts, CC0).
 include(${NTR_ENGINE_DIR}/cmake/ButtonIcons.cmake)
 ntr_button_icons(ST_BUTTON_ICONS_SRC)
+# Our own drawings of the hearts, item boxes, menu bars and title cards ("HD icons and menus").
+include(${NTR_ENGINE_DIR}/cmake/HdArt.cmake)
+ntr_hd_art(ST_HD_ART_SRC st)
+list(APPEND ST_BUTTON_ICONS_SRC ${ST_HD_ART_SRC})
 
 # ---- Android: the game's C comes from a PC build (recomp_generated), compiled here for the phone ----
 if(ANDROID)

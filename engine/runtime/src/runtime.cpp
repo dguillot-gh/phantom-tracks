@@ -21,6 +21,7 @@
 #include "NDSCart.h"
 #include "SPU.h"
 #include "gx_hook.hpp"
+#include "ntr/hd_art.hpp"
 #include "ntr/hash.hpp"
 #include "ntr/log_redaction.hpp"
 #include "ntr/rom.hpp"
@@ -53,6 +54,7 @@ extern void (*FfccAudioKeyOnHook)(void*, int ch, u32 src_addr);
 }
 
 namespace ntr {
+void set_hd_art(const HdArtSheet* sheet) { melonDS::FfccHdArt = sheet; }
 
 using melonDS::CPUExecuteMode;
 
@@ -1442,6 +1444,7 @@ void RuntimeImpl::apply_video(VideoSettings s) {
     melonDS::FfccStableUV = s.stable_textures;
     // (a change empties the texture cache, which decodes and filters each texture again: GPU3D_Texcache.h's patch)
     melonDS::FfccTexFilter = s.renderer == Renderer::OpenGL ? std::clamp(int(s.tex_filter), 0, 7) : 0;
+    melonDS::FfccHdSprites = s.hd_sprites && s.renderer != Renderer::Software;
     s.hud_scale = std::clamp(s.hud_scale, 50, 200);
     melonDS::FfccHudEdges = s.hud_edges && s.wide_extra;
     melonDS::FfccHudScale = s.hud_scale;
