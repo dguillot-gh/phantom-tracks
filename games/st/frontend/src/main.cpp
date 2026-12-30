@@ -6086,7 +6086,7 @@ int main(int argc, char** argv) {
     // The "Show / hide mouse cursor" button or key: the Mouse cursor setting, kept.
     auto flip_mouse_cursor = [&] {
         settings.mouse_cursor = settings.mouse_cursor ? 0 : 1;
-        shared.say(settings.mouse_cursor ? "Mouse cursor hidden while playing" : "Mouse cursor shown");
+        std::fprintf(stderr, "state: mouse cursor %s\n", settings.mouse_cursor ? "hidden while playing" : "shown");
         save_settings(settings_path, settings);
         publish(false);
     };
@@ -7032,8 +7032,7 @@ int main(int argc, char** argv) {
 #ifndef __ANDROID__
                     } else if (k == SDL_SCANCODE_F6) {  // the minimap on / off
                         settings.minimap = !settings.minimap;
-                        shared.say((settings.minimap ? "Minimap on " : "Minimap off ") +
-                                   ntr::icons::key_note(SDL_SCANCODE_F6, "F6", settings.button_icons));
+                        std::fprintf(stderr, "state: minimap %s\n", settings.minimap ? "on" : "off");
                         save_settings(settings_path, settings);
 #endif
                     } else if (k == SDL_SCANCODE_F12) {  // screenshot of both screens
@@ -7084,7 +7083,7 @@ int main(int argc, char** argv) {
             } else if (held && SDL_GetTicks() - l3_down_at >= kL3Hold) {
                 l3_down_at = 0;
                 settings.minimap = !settings.minimap;
-                shared.say(settings.minimap ? "Minimap on" : "Minimap off");
+                std::fprintf(stderr, "state: minimap %s\n", settings.minimap ? "on" : "off");
                 save_settings(settings_path, settings);
                 publish(false);
             } else if (!held) {
@@ -7956,7 +7955,7 @@ int main(int argc, char** argv) {
             } else if (a == ntr::HintAction::Hide) {
                 settings.minimap = !settings.minimap;
                 ntr::pad::minimap_told = settings.minimap ? 1 : 0;  // (the phone's own switch follows)
-                shared.say(settings.minimap ? "Minimap on" : "Minimap off");
+                std::fprintf(stderr, "state: minimap %s\n", settings.minimap ? "on" : "off");
                 save_settings(settings_path, settings);
                 publish(false);
                 hint_press = true;
