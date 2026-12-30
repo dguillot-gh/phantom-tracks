@@ -152,6 +152,9 @@ Verb obj_verb(const Peek& peek, uint32_t o, float& head, float& tap_h) {
     const bool chest = id == fcc('T', 'R', 'E', 'S') || base == fcc('T', 'R', 'E', 'S') || id == fcc('T', 'R', 'L', 'S') ||
                        base == fcc('T', 'R', 'L', 'S');
     if (chest && (st == 2 || st == 3)) return head = 1.15f, tap_h = 0.5f, Verb::Open;
+    // a rail map over its altar, at the top of the Tower's sections (d_main rooms 2, 6, 11 and 15): a chest to the game
+    // (MapObjectUnkGELG, on MapObjectChestBase: 3 there to take, 8 taken), under an ID of its own. Its picture floats a unit up.
+    if (id == fcc('G', 'E', 'L', 'G') && st == 3) return head = 2.2f, tap_h = 0.5f, Verb::Grab;
     return Verb::None;
 }
 
