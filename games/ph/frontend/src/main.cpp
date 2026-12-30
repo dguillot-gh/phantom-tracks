@@ -1053,6 +1053,7 @@ struct Shared {
     std::atomic<int> adventure_tap_x{0}, adventure_tap_y{0};
     std::atomic<bool> floor_picker{false};        // the temple hall's floor picker may be shown (ph_temple.hpp)
     std::atomic<bool> action_prompt{false};       // Settings::action_prompt (ph_prompt.hpp)
+    std::atomic<bool> pause_screen{false};        // the pause screen is up (looked for with HD text or in Single)
     std::atomic<bool> pause_hd{false};            // the pause screen is up and gets HD buttons (ph_pause.hpp)
     std::atomic<int> prompt_style{0};         // Settings::prompt_style
     std::atomic<uint64_t> rumble{0};  // a pulse for the controllers: lo | hi << 16 | ms << 32 (ph_assist.hpp)
@@ -1969,8 +1970,9 @@ public:
         {
             const bool look = buttons_on && s_.choice_select.load();
             // (at sea: the deck is told by its sprites, above; the adventure menu: the Menu bar's Collection)
-            // (the pause screen's HD buttons: HD text on, the US or European release, in play - its stripes are sprites)
-            const bool pause_look = ph::hd_text_enabled() && s_.release != ph::Release::Korea && rt_->peek32(mem_.game_mode) == 2;
+            // (the pause screen's HD buttons: HD text on, in play - its stripes are sprites. In Single whatever the text:
+            // Crayk's view leaves its buttons clear)
+            const bool pause_look = (ph::hd_text_enabled() || s_.single_now.load()) && ph::pause::flag_address(s_.release) && rt_->peek32(mem_.game_mode) == 2;
             ph::set_touch_objs(look || pointer_on || picture || at_sea || ship_battle || cannon_game || fishing_on_ || s_.adventure_ready.load() || wheel_free_ || wheel_button_ || pause_look || cutscene || talk_page || talk_screen_ || (single_hints_ && s_.single_now.load()));
             sea_objs_ = at_sea || ship_battle || cannon_game;
             {
@@ -1983,12 +1985,14 @@ public:
                     const bool title = course && std::strcmp(course, "demo_title") == 0;
                     std::vector<ph::TextBox> boxes;  // ("Save your progress?": the game's message box, kept clear)
                     ph::text_boxes(1, boxes);
-                    paused = boxes.empty() && ph::pause::paused(2, title, rt_->peek32(s_.release == ph::Release::Europe ? ph::pause::kFlagEurope : ph::pause::kFlagUsa), objs);
+                    paused = boxes.empty() && ph::pause::paused(2, title, rt_->peek32(ph::pause::flag_address(s_.release)), objs);
                 }
                 // (on after it has stayed up a few frames: between the game's questions and on the way back to play
                 // the stripes stay a frame or four with no message box, and the buttons would flash)
                 pause_frames_ = paused ? pause_frames_ + 1 : 0;
                 paused = pause_frames_ >= ph::pause::kSettleFrames;
+                s_.pause_screen = paused;
+                paused = paused && ph::hd_text_enabled() && s_.release != ph::Release::Korea;  // (there the game's own buttons stay)
                 if (paused != s_.pause_hd.load())
                     std::fprintf(stderr, "pause screen: HD buttons %s (frame %llu)\n", paused ? "on" : "off",
                                  (unsigned long long)f);
@@ -4073,10 +4077,12 @@ private:
                                      (((bcnt >> 8) & 0x0F) == 0 && (!(bcnt & 0x1000) || frame.obj_count[1] == 0));
                 const auto two_views = [&] {
                     if (!rt_) return false;
-                    if (!ph::game_memory::has_western_layout(s_.release)) return false;
-                    if (s_.release == ph::Release::Europe) return rt_->peek32(mem_.game_mode) == 2 && ntr::boss_course_ph(ph::warp::course_name(ph::warp::current_course()));
-                    const uint32_t mode = rt_->peek32(mem_.game_mode), scene = rt_->peek32(0x027E0F64u);
-                    if ((mode != 1 && mode != 55 && mode != 59) || scene < 0x02000000u || scene >= 0x02400000u) return false;
+                    if (!ph::supports_release(s_.release)) return false;
+                    // (a boss fight in play, Crayk's lair too: two pictures only where the cameras say so)
+                    const char* course = ph::warp::course_name(ph::warp::current_course());
+                    if (rt_->peek32(mem_.game_mode) != 2 || !course || std::strncmp(course, "boss_", 5) != 0) return false;
+                    const uint32_t scene = rt_->peek32(0x027E0F64u);
+                    if (scene < 0x02000000u || scene >= 0x02400000u) return false;
                     ntr::Camera cameras[2];
                     for (uint32_t i = 0; i < 2; i++) {
                         const uint32_t cam = rt_->peek32(scene + 4 + 4 * i);
@@ -4348,7 +4354,7 @@ private:
                 gl_->text(x + 6 * ui, y + 4 * ui, size, guide, 0xFFFFFFFFu);
             }
         }
-        if (single && single_.scene == ntr::SingleScene::Eye)  // (what Crayk sees)
+        if (single && single_.scene == ntr::SingleScene::Eye && !s_.pause_screen.load())  // (what Crayk sees)
             gl_->round_glass(frame, 0, single_.mini, float(h), layer_wide(0), layer_held(0));
         if (single && single_hints_)  // (the key hints beside the minimap: "Map", "Hide")
             ntr::draw_mini_hints(*gl_, single_, view.minimap, hint_keys, hint_hits, single_.mini_shown ? hint_fade_.shown() : 1.0f,

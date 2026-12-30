@@ -50,6 +50,8 @@ void test_stripes() {
 }
 
 void test_paused() {
+    CHECK(ph::pause::flag_address(ph::Release::Usa) == 0x02058EFCu && ph::pause::flag_address(ph::Release::Europe) == 0x02058F5Cu);
+    CHECK(ph::pause::flag_address(ph::Release::Korea) == 0x020599BCu && !ph::pause::flag_address(ph::Release::Unknown));
     const auto s = stripes();
     CHECK(ph::pause::paused(2, false, 0x00000000u, s));
     CHECK(ph::pause::paused(2, false, 0xABCDEF00u, s));   // (only the low byte is the flag)
