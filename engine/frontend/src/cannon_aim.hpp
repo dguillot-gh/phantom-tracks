@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <vector>
 
 #include "vehicle_input.hpp"
 
@@ -16,6 +17,14 @@ enum class CannonSource : uint8_t {
     Mouse,
     Keyboard,
     Touch,
+};
+
+// Something to shoot at (Cannon aim assist): its middle on the screen, where the crosshair settles, and the spot to tap
+// for a hit (DS pixels), low on it: the ball flies to where the tap meets the ground.
+struct CannonTarget {
+    uint32_t id = 0;
+    float x = 0, y = 0;
+    float tap_x = 0, tap_y = 0;
 };
 
 struct CannonRaw {
@@ -38,6 +47,7 @@ struct CannonRaw {
     float ahead_x = 128, ahead_y = 80;    // default straight-ahead shot point (DS pixels)
     int wide_extra = 0;             // widescreen pixels each side of the 256px DS screen
     int aim_speed = 2;              // Aim speed setting (0..4, default 2 -> aim_speed_px)
+    const std::vector<CannonTarget>* targets = nullptr;  // Cannon aim assist: what is in view (null: off)
 };
 
 struct CannonOut {
@@ -51,12 +61,16 @@ struct CannonOut {
     bool mouse_right_drag = false;  // right mouse button held for camera orbit
     float look_dx = 0, look_dy = 0; // camera motion from mouse right-drag (window pixels)
     CannonSource source = CannonSource::None;
+    bool on_target = false;         // Cannon aim assist: the stick's crosshair is on a target, and a shot goes to it
 };
 
 class CannonAim {
 public:
     static constexpr float kDeadZone = 0.20f;
     static constexpr float kMouseMoveEps = 0.25f;
+    // Cannon aim assist (LinkFarore's ST-PC-Recomp, the train's crosshair): a target this near the crosshair is under it;
+    // the stick moves it slower there, and at rest (or only just tilted) it settles on the target and goes along with it.
+    static constexpr float kCatch = 18.0f, kOverSpeed = 0.5f, kRestTilt = 0.5f, kSettleRest = 0.25f, kSettleTilt = 0.10f;
     static constexpr int kRepeat = 15;  // frames between shots while Fire is held (the ship's cannon takes taps this far apart)
 
     CannonOut step(const CannonRaw& raw);
@@ -68,6 +82,9 @@ public:
     CannonSource source() const { return source_; }
 
 private:
+    const CannonTarget* over(const CannonRaw& raw) const;  // the target under the crosshair, or null
+
+    uint32_t over_id_ = 0;       // the one it was on last frame: kept, unless another is clearly nearer
     bool active_ = false;
     float x_ = 128.0f, y_ = 80.0f;
     CannonSource source_ = CannonSource::None;

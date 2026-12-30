@@ -1,6 +1,7 @@
 // Input from an on-screen pad (the Android app's controls, frontend/android): set from any thread, read by the frontend.
 #pragma once
 
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <mutex>
@@ -24,6 +25,9 @@ extern std::atomic<int> master_volume;    // master volume 0..100%; -1: none
 extern std::atomic<bool> fps;       // the FPS counter is shown
 extern std::atomic<int> fps_corner; // where, on the picture: 0 top left, 1 top right, 2 bottom left, 3 bottom right
 extern std::atomic<int> game_fps10; // the game's frames per second over the last second, x10 (for the menu)
+extern std::atomic<int> picture_fps10; // the pictures a second given to the display, x10 (those between frames too)
+extern std::atomic<int64_t> panel_at;    // the panel's refresh, from Java (panel_clock.hpp)
+extern std::atomic<double> panel_every;
 extern std::atomic<int> state_save;  // save a state to this slot (1-12; 0: none)
 extern std::atomic<int> state_load;  // load the state in this slot
 extern std::atomic<int> video;       // a renderer asked for: (GPU ? 1 : 0) << 8 | internal resolution; -1: none
@@ -69,6 +73,9 @@ extern std::atomic<bool> vehicle_zones_on;  // the zones are actually up (DsPad 
 extern std::atomic<int> aim_mode;  // Item aiming (0 Item-aware, 1 Classic pointer); -1: no change
 extern std::atomic<int> aim_speed;  // Aim speed (0..4); -1: no change
 extern std::atomic<int> item_hold;  // Item hold (0 Hold, 1 Toggle); -1: no change
+extern std::atomic<int> text_speed;  // Text speed (0 as on the DS, 1 Fast, 2 Faster); -1: no change
+extern std::atomic<int> dizziness;   // Dizziness (0 off, 1 as on the DS); -1: no change
+extern std::atomic<int> cannon_assist;  // Cannon aim assist (0 / 1); -1: no change
 extern std::atomic<int> lock_on;      // Lock-on (Phantom Hourglass; 0 off, 1 on); -1: no change
 extern std::atomic<int> quick_cycle;  // D-pad quick-cycle (0 off, 1 on); -1: no change
 // Phantom Hourglass Phase 0 enhancement settings (-1: no change):
@@ -139,7 +146,14 @@ extern std::atomic<int> flute_pipe;     // held pipe button 0..5 (-1: none)
 extern std::atomic<int> flute_song;     // one-shot song auto-play request 0..4 (-1: none)
 extern std::atomic<int> flute_single;   // 1: single-screen flute/duet layout on, 0: off
 extern std::atomic<bool> flute_auto_duet;  // optional Lokomo duet auto-pass (default off)
-extern std::atomic<bool> flute_auto_blow;  // holding the flute's pipes blows by itself (default on)
+extern std::atomic<bool> flute_auto_blow;   // holding the flute's pipes blows by itself (default on)
+extern std::atomic<bool> flute_buttons;     // per-pipe flute buttons & visual prompts (default off)
+extern std::atomic<bool> flute_buttons_ok;  // true on releases with flute hooks
+// Where the pipes' buttons are drawn on the touch screen, for a finger on them: x << 16 | y in window pixels, 0 none.
+extern std::array<std::atomic<uint32_t>, 6> flute_spots;
+extern std::atomic<int> flute_spot_reach;  // how far from a button's middle a finger still hits it (window pixels)
+// The pipe whose button is at x, y (the nearest within reach), -1: none.
+int flute_pipe_at(float x, float y);
 
 // Physical keyboard map ("key_map" as in settings.ini), new when key_map_new is set.
 extern std::mutex key_map_mutex;
