@@ -4112,7 +4112,8 @@ private:
         }
         if (single && single_hints_ && !on_train_)  // (the Tears of Light and small keys, which the DS has on the map screen)
             st::showcase::draw_counts(*gl_, s_.adventure_art, showcase_uploaded_,
-                                      st::showcase::read_counts([this](uint32_t a) { return rt_->peek32(a); }), v.bottom, v.bottom.h / 192.0f,
+                                      st::showcase::read_counts([this](uint32_t a) { return rt_->peek32(a); }), v.bottom,
+                                      v.bottom.w / (256.0f + 2.0f * float(extra)), v.bottom.h / 192.0f,
                                       ntr::master_fade(frame, ntr::engine_of_screen(1, frame.wide_layer)));
         if (!single && !flute_single && v.top_shown != v.bottom_shown && !two_displays && ntr::pad::map_w.load() > 0 && ntr::pad::map_h.load() > 0 && !map_off) {
             const int layer = v.top_shown ? 1 : 0;
