@@ -265,6 +265,7 @@ public class NtrGameActivity extends SDLActivity {
         NativeInput.nativeSetItemHold(prefs.getInt("item_hold", 0));
         NativeInput.nativeSetTextSpeed(prefs.getInt("text_speed", 0));
         NativeInput.nativeSetDizziness(prefs.getBoolean("dizziness", true));
+        NativeInput.nativeSetHeroMode(prefs.getBoolean("hero_mode", false));
         NativeInput.nativeSetCannonAssist(prefs.getBoolean("cannon_assist", false));
         NativeInput.nativeSetLockOn(prefs.getBoolean("lock_on", false));
         NativeInput.nativeSetQuickCycle(prefs.getBoolean("quick_cycle", true));

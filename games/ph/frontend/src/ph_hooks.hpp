@@ -15,6 +15,9 @@ void* find_hook(const char* name);
 // VideoSettings::wide_extra (the GPU and Compute renderers).
 void set_wide_extra(int extra);
 
+// Hero Mode (ph_hero_mode.hpp): double damage to Link and suppress recovery-heart world drops.
+void set_hero_mode(bool on);
+
 // Once a frame (the frontend): whether the player shouts. A shout's start is given Link's cry (ShoutCry), played from the
 // camera's hook, in the game's own time.
 void shout_frame(bool shout);
