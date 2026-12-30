@@ -1296,7 +1296,7 @@ public:
 
     bool on_frame(const ntr::Frame& frame) override {
         const uint64_t f = ++frames_;
-        if (rt_ && !s_.sandboxed.load()) s_.achievements.tick(*rt_, SDL_GetTicks(), mem_.game_mode);  // (not on the dev save)
+        if (rt_ && !s_.sandboxed.load()) s_.achievements.tick(*rt_, SDL_GetTicks(), mem_);  // (not on the dev save)
         last_ = frame;
         have_last_ = true;
         if (rt_)  // (the software renderer does not say which screen engine A was drawn on)

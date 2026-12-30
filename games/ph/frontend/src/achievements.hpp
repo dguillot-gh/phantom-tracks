@@ -4,6 +4,7 @@
 #pragma once
 
 #include "ph_game_memory.hpp"
+#include "ph_minigame_records.hpp"
 
 #include <atomic>
 #include <cstdint>
@@ -72,7 +73,7 @@ public:
 
     // Called once per emulated DS frame (~60 Hz) from Host::on_frame().
     // Evaluates DS RAM safely and unlocks newly completed achievements.
-    void tick(const ntr::Runtime& rt, uint64_t now_ms, uint32_t mode_addr = game_memory::kUsa.game_mode);
+    void tick(const ntr::Runtime& rt, uint64_t now_ms, const game_memory::Addresses& mem = game_memory::kUsa);
 
     // Notify when a save state is loaded so in-flight boss/minigame trackers reset cleanly.
     void on_state_loaded();
@@ -170,9 +171,9 @@ private:
         bool eox_active = false;
         uint32_t eox_frames = 0;
 
-        // Salvage (stage 3): salvage treasure without damaging Salvage Arm
+        // Salvage (stage 3): the arm's health going down, against what it is when the treasure is kept
         bool salvage_active = false;
-        bool salvage_damaged = false;
+        uint16_t salvage_arm_start = 0;
 
         // Temple of the Ocean King (stage 37 / 0x25xx):
         // Eroding Will: B1 -> bottom within 5:30 (330*60 = 19800 frames) without replenishing sand
@@ -193,24 +194,7 @@ private:
         int bellum3_damage_taken = 0;
         bool bellum3_spirit_used = false;
 
-        // Minigames
-        // Goron Game (0x1B00): <= 30s (1800 frames)
-        bool goron_active = false;
-        uint32_t goron_frames = 0;
-
-        // Prince of Red Lions Sword Training (0x0700): 90 streak no-hit & >200 hits
-        bool train_active = false;
-        int train_streak = 0;
-        int train_max_streak = 0;
-        int train_total_hits = 0;
-
-        // Cannon Game (stage 1): score >= 2640
-        bool cannon_active = false;
-        uint32_t cannon_frames = 0;
-
-        // Shooting Range (0x0C0B): combo >= 25
-        bool shoot_active = false;
-        int shoot_combo = 0;
+        minigame_records::Tracker minigames;
     };
 
     void unlock_locked(int idx, uint64_t now_ms);

@@ -34,7 +34,7 @@ constexpr int32_t kRelIslandUncharted  = -0x08B0;  // u8 != 0 when Uncharted Isl
 constexpr int32_t kRelIslandHarrow     = -0x0838;  // u8 != 0 when Harrow Island discovered
 constexpr int32_t kRelIslandDeeEss     = -0x0810;  // u8 != 0 when Dee Ess Island discovered
 constexpr int32_t kRelIslandMaze       = -0x0798;  // u8 != 0 when Maze Island discovered
-constexpr int32_t kRelHourglassCurrent = +0x2D4CC; // u32 current remaining sand frames in TotOK (when valid)
+// (the sand left in the temple moves with the release: game_memory::Addresses::temple_sand)
 
 // ItemManager field offsets (zeldaret/ph include/Item/ItemManager.hpp):
 constexpr uint32_t kImHourglassFrames  = 0x00Cu;  // u32 (max 90000 = 25:00)
@@ -58,11 +58,10 @@ constexpr uint32_t kPmShipHealth       = 0x06u;   // s16
 constexpr uint32_t kPmSalvageArmHealth = 0x08u;   // u16 (max 5)
 
 // Stage IDs (MultiworldGG tloz_ph Constants.py):
-constexpr uint32_t kStageCannonGame    = 1u;
+constexpr uint32_t kStageSea           = 0u;
 constexpr uint32_t kStageSalvage       = 3u;
-constexpr uint32_t kStagePrinceRedLion = 7u;
+constexpr uint32_t kStageShip          = 4u;   // S.S. Linebeck, on deck
 constexpr uint32_t kStageGust          = 14u;
-constexpr uint32_t kStageDeeEss        = 27u;
 constexpr uint32_t kStageTotOK         = 37u;
 constexpr uint32_t kStageCyclok        = 42u;
 constexpr uint32_t kStageBlaaz         = 43u;
@@ -75,6 +74,7 @@ constexpr uint32_t kStageBellum1       = 49u;
 constexpr uint32_t kStageBellum2       = 50u;
 constexpr uint32_t kStageBellum3       = 51u;
 constexpr uint32_t kStageCredits       = 54u;
+constexpr uint32_t kStageChase         = 55u;  // the scene before Bellum's second phase
 
 constexpr uint32_t kMaxHourglassFrames = 1500u * 60u;  // 25:00 at 60 Hz
 
@@ -431,8 +431,8 @@ void Achievements::set_progress_locked(int idx, int cur) {
     }
 }
 
-void Achievements::tick(const ntr::Runtime& rt, uint64_t now_ms, uint32_t mode_addr) {
-    if (!mode_addr) return;
+void Achievements::tick(const ntr::Runtime& rt, uint64_t now_ms, const game_memory::Addresses& mem) {
+    if (!mem.game_mode) return;
     bool newly_unlocked = false;
     {
         std::lock_guard<std::mutex> lock(mutex_);
@@ -443,7 +443,7 @@ void Achievements::tick(const ntr::Runtime& rt, uint64_t now_ms, uint32_t mode_a
         }();
 
         // Only evaluate during active Adventure gameplay (GameModeId_Adventure == 2) with valid DTCM singletons.
-        const uint32_t game_mode = rt.peek32(mode_addr);
+        const uint32_t game_mode = rt.peek32(mem.game_mode);
         const uint32_t im_ptr = rt.peek32(kPtrItemManager);
         const uint32_t pm_ptr = rt.peek32(kPtrPlayerManager);
         const uint32_t af_ptr = rt.peek32(kPtrAdvFlags);
@@ -543,7 +543,7 @@ void Achievements::tick(const ntr::Runtime& rt, uint64_t now_ms, uint32_t mode_a
         progress_.in_totok = (stage == kStageTotOK);
         const uint8_t room = peek8(rt, rel_addr(kRelRoom));
         const uint32_t scene = (stage << 8) | uint32_t(room);
-        const uint32_t raw_hg = rt.peek32(rel_addr(kRelHourglassCurrent));
+        const uint32_t raw_hg = rt.peek32(rel_addr(mem.temple_sand));
         const uint32_t hourglass_cur = (raw_hg > 0u && raw_hg <= kMaxHourglassFrames) ? raw_hg : hourglass_max_frames;
         if (stage != kStageTotOK) progress_.sand_left = std::min(hourglass_max_frames, kMaxHourglassFrames);
         else if (raw_hg == 0u && progress_.sand_left < 600u && progress_.sand_frames) progress_.sand_left = 0;
@@ -852,18 +852,15 @@ void Achievements::tick(const ntr::Runtime& rt, uint64_t now_ms, uint32_t mode_a
             if (stage == kStageSalvage) {
                 if (!tr_.salvage_active) {
                     tr_.salvage_active = true;
-                    tr_.salvage_damaged = false;
+                    tr_.salvage_arm_start = salvage_arm_hp;
                 }
-                if (salvage_arm_hp < 5u) tr_.salvage_damaged = true;
-            } else {
-                if (tr_.salvage_active && !tr_.salvage_damaged && (salvage_flags & ~tr_.prev_salvage_flags) != 0) {
-                    unlock_locked(kBeTheCrane, now_ms);
-                }
+            } else if (stage != kStageSea) {
                 tr_.salvage_active = false;
             }
-            // Also handle immediate flag rise while still in stage 3
-            if (tr_.salvage_active && !tr_.salvage_damaged && (salvage_flags & ~tr_.prev_salvage_flags) != 0) {
-                unlock_locked(kBeTheCrane, now_ms);
+            // The arm's damage is written when stage 3 is left, and the flag rises seconds later, back at sea, once the
+            // treasure has been shown.
+            if (tr_.salvage_active && (salvage_flags & ~tr_.prev_salvage_flags) != 0) {
+                if (salvage_arm_hp >= tr_.salvage_arm_start) unlock_locked(kBeTheCrane, now_ms);
                 tr_.salvage_active = false;
             }
 
@@ -912,7 +909,8 @@ void Achievements::tick(const ntr::Runtime& rt, uint64_t now_ms, uint32_t mode_a
                     tr_.bellum1_failed = false;
                 }
                 if (int(max_health) - int(health) >= 12) tr_.bellum1_failed = true;
-            } else if (tr_.bellum1_active) {
+            } else if (tr_.bellum1_active && stage != kStageShip && stage != kStageChase) {
+                // (the ship's deck and a scene come between the two phases)
                 if (stage == kStageBellum2 && !tr_.bellum1_failed) unlock_locked(kLeechKiller, now_ms);
                 tr_.bellum1_active = false;
             }
@@ -947,72 +945,15 @@ void Achievements::tick(const ntr::Runtime& rt, uint64_t now_ms, uint32_t mode_a
                 }
                 tr_.bellum3_active = false;
             }
-
-            // ---- Minigame #49: Rollin', Rollin', Rollin' (Goron Game on Dee Ess 0x1B00, <= 30s) ----
-            if (stage == kStageDeeEss) {
-                if (!tr_.goron_active) {
-                    tr_.goron_active = true;
-                    tr_.goron_frames = 0;
-                }
-                tr_.goron_frames++;
-                if (adv_rose(tr_.prev_adv_flags, adv, 35, 0x20u)) {
-                    if (tr_.goron_frames <= 30u * 60u) unlock_locked(kRollinRollinRollin, now_ms);
-                    tr_.goron_active = false;
-                }
-            } else {
-                tr_.goron_active = false;
-            }
-
-            // ---- Minigame #52 & #56: Prince of Red Lions Sword Training (stage 7, 0x0700) ----
-            if (stage == kStagePrinceRedLion) {
-                if (!tr_.train_active) {
-                    tr_.train_active = true;
-                    tr_.train_streak = 0;
-                    tr_.train_max_streak = 0;
-                    tr_.train_total_hits = 0;
-                }
-                if (health < tr_.prev_health) tr_.train_streak = 0;
-                if (sword_in_use && !tr_.prev_sword_in_use) {
-                    tr_.train_streak++;
-                    tr_.train_total_hits++;
-                    tr_.train_max_streak = std::max(tr_.train_max_streak, tr_.train_streak);
-                }
-                if (tr_.train_max_streak >= 90 && has_adv_bit(adv, 40, 0x40u)) {
-                    unlock_locked(kSecondIntention, now_ms);
-                }
-                if (tr_.train_total_hits > 200 && has_adv_bit(adv, 40, 0x40u)) {
-                    unlock_locked(kDoubleHero, now_ms);
-                }
-            } else {
-                tr_.train_active = false;
-            }
-
-            // ---- Minigame #53: Action Port (Cannon Minigame, stage 1 -> Bannan reward adv_flags[46] & 0x40) ----
-            if (stage == kStageCannonGame) {
-                if (!tr_.cannon_active) {
-                    tr_.cannon_active = true;
-                    tr_.cannon_frames = 0;
-                }
-                tr_.cannon_frames++;
-            } else if (tr_.cannon_active) {
-                if (adv_rose(tr_.prev_adv_flags, adv, 46, 0x40u)) unlock_locked(kActionPort, now_ms);
-                tr_.cannon_active = false;
-            }
-
-            // ---- Minigame #57: Sharpshooter (Shooting Range, Molida 0x0C0B, combo >= 25) ----
-            if (scene == 0x0C0Bu) {
-                if (!tr_.shoot_active) {
-                    tr_.shoot_active = true;
-                    tr_.shoot_combo = 0;
-                }
-                if (arrows < tr_.prev_arrows) tr_.shoot_combo++;
-                if (tr_.shoot_combo >= 25 && has_adv_bit(adv, 42, 0x10u)) {
-                    unlock_locked(kSharpshooter, now_ms);
-                }
-            } else {
-                tr_.shoot_active = false;
-            }
         }
+
+        // ---- Minigames #49, #52, #53, #56, #57: from the games' own records (ph_minigame_records.hpp), which know a first frame themselves ----
+        const auto played = tr_.minigames.step([&rt](uint32_t a) { return rt.peek32(a); }, stage, mem.minigames);
+        if (played.goron_30s) unlock_locked(kRollinRollinRollin, now_ms);
+        if (played.hits_90) unlock_locked(kSecondIntention, now_ms);
+        if (played.cannon_2640) unlock_locked(kActionPort, now_ms);
+        if (played.hits_over_200) unlock_locked(kDoubleHero, now_ms);
+        if (played.combo_25) unlock_locked(kSharpshooter, now_ms);
 
         // Store previous frame snapshot
         tr_.have_prev = true;
