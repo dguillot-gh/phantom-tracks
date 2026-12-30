@@ -550,7 +550,7 @@ controller's buttons only while a controller is what you last used, and the keyb
 click. They, the menu's bottom line on PC and phone, and the texts follow the player's own buttons. In Single, Minimap hints (Accessibility, on PC
 and phone) turns off the Map and Hide buttons; their keys, L3 and the minimap itself still work.
 
-**The temple's timer** (Phantom Hourglass, Single): in the Temple of the Ocean King the hourglass and its time are shown at the
+**The temple's timer** (Phantom Hourglass, Single and Touch): in the Temple of the Ocean King the hourglass and its time are shown at the
 top centre of the picture instead of on the small minimap. **Achievement pop-ups** (Display, Phantom Hourglass, on by default)
 turns the banner at an unlocked achievement off; it is unlocked all the same.
 
