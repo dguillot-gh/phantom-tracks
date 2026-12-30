@@ -75,6 +75,10 @@ final class MenuRows {
         boolean inGame(boolean ph, boolean st) { return game == BOTH_GAMES || (game == PH && ph) || (game == ST && st); }
     }
 
+    static final String CANNON_EUROPE_HELP =
+            "On the train or at sea, the stick's crosshair slows over an enemy, settles on it and follows it, and the "
+                    + "shot goes to it. (At sea: USA release.)";
+
     private static final List<Row> ROWS = new ArrayList<>();
 
     private static void add(String key, int tab, String section, String label, String kind, String help) {
@@ -272,7 +276,7 @@ final class MenuRows {
                 "How fast the stick draws a path or moves the reticle while aiming an item.");
         add("controls.cannon_assist", CONTROLS, "", "Cannon aim assist", TOGGLE,
                 "On the train or at sea, the stick's crosshair slows over an enemy, settles on it and follows it, and the "
-                        + "shot goes to it. (At sea: USA release.)");
+                        + "shot goes to it. (At sea: USA and Korean releases.)");
         add("controls.quick_cycle", CONTROLS, "", "D-pad quick-cycle", TOGGLE,
                 "On foot, a tap on D-pad Left or Right takes the item before or after. Holding Right (F on a keyboard) opens the item wheel.");
         add("controls.pad_layout", CONTROLS, "BUTTONS", "Gamepad layout", CHOICE,

@@ -10,6 +10,7 @@
 #include "cannon_aim.hpp"
 #include "layout.hpp"
 #include "ph_boat.hpp"
+#include "ph_freecam.hpp"
 
 static int failures = 0;
 #define CHECK(cond)                                                                       \
@@ -497,6 +498,39 @@ static void test_shot_again() {
     CHECK(!a.busy());
 }
 
+static void test_cannon_targets() {
+    CHECK(!addresses_for(ph::Release::Europe, 0).cannon_camera);
+    CHECK(!addresses_for(ph::Release::Unknown, 0).cannon_camera);
+    for (auto release : {ph::Release::Usa, ph::Release::Korea}) {
+        const bool korea = release == ph::Release::Korea;
+        const uint32_t table = addresses_for(release, 0).cannon_camera;
+        CHECK(table == (korea ? 0x02057868u : 0x02056BA0u));
+        constexpr uint32_t manager = 0x021BAFA4, list = 0x02200000, actor = 0x0223487C, cam = 0x021B73EC;
+        std::map<uint32_t, uint32_t> mem{
+            {0x027E0FE4, manager}, {manager, 1}, {manager + 16, list}, {list, actor},
+            {actor, korea ? 0x0218F438u : 0x0218DFB8u}, {actor + 0x118, 0x10001}, {actor + 0x12C, 2},
+            {actor + 0x48, 40 * 4096}, {actor + 0x50, 5 * 4096}, {0x027E0F94, 40 * 4096},
+            {0x027E0F64, manager}, {manager + 4, cam}, {korea ? 0x027E0778u : 0x027E077Cu, 1},
+            {table, 1}, {cam + 4, 8192}, {cam + 0x260, 40 * 4096}, {cam + 0x26C, 40 * 4096}, {cam + 0x274, 4096}};
+        auto peek = [&](uint32_t a) { return mem[a]; };
+        std::vector<ntr::CannonTarget> out;
+        auto scan = [&](uint32_t type, bool game) {
+            mem[actor + 4] = type;
+            cannon_targets(peek, ph::freecam::active_camera(peek, table), game, 0, out);
+            return out.size();
+        };
+        CHECK(scan(0x474F3245, false) == 1);  // Ghost Ship eye
+        CHECK(!out.empty() && out[0].id == actor && out[0].x == 128 && out[0].tap_y > out[0].y);
+        CHECK(scan(0x474F3245, true) == 0);
+        for (auto type : {0x534D544E, 0x534D5453, 0x534D544C}) CHECK(scan(type, true) == 1);
+        for (auto type : {0x4B4D4D45, 0x47464953, 0x424A4653, 0x4C4F4E44, 0x42554949, 0x53544E44, 0x434E424C})
+            CHECK(scan(type, false) == 0);
+        CHECK(scan(0x53454B45, false) == 1);  // SEKE
+        mem[actor + 0x118] = 1;
+        CHECK(scan(0x474F3245, false) == 0);
+    }
+}
+
 static void test_control_at() {
     CHECK(control_at(kLeverX, kLeverGoY, true) && control_at(kLeverX, kLeverStopY, true));
     CHECK(!control_at(kLeverX, kLeverGoY, false));
@@ -645,6 +679,7 @@ int main() {
     test_shot_again();
     test_left_handed();
     test_has_cannon();
+    test_cannon_targets();
     test_lever();
     test_lever_gives_up();
     test_no_readback();

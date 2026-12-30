@@ -133,12 +133,6 @@ std::string region_off() {
     return tr("USA release only: off on this Europe ROM.", "Solo edición EE. UU.: apagado en esta ROM europea.");
 }
 
-// ...and why what still needs the Korean ROM's own addresses is off there (text speed, dizziness, cannon aim assist).
-std::string korea_off() {
-    return tr("USA and Europe releases only: off on this Korean ROM.",
-              "Solo ediciones EE. UU. y europea: apagado en esta ROM coreana.");
-}
-
 // A Korean ROM's Language row: the game's text is Korean only, so it is this menu's language (English or Spanish).
 constexpr int kKoreaLanguages[] = {-1, 1, 5};
 
@@ -264,15 +258,13 @@ void game_rows(const MenuState& s, std::vector<MenuRow>& out) {
                             "para ver cambios en vivo (el juego no recibe botones).")));
     MenuRow speed = choice(kRowTextSpeed, "game.text_speed", tr("Text speed", "Velocidad del texto"),
                          {tr("Normal", "Normal"), tr("Fast", "Rápida"), tr("Faster", "Más rápida")},
-                         s.korea ? 0 : std::clamp(s.text_speed, 0, 2),
+                         std::clamp(s.text_speed, 0, 2),
                          tr("How fast the game types its messages. Normal is as on the DS; pauses and page ends always are.",
                             "Con qué rapidez escribe el juego sus mensajes. Normal es como en la DS; las pausas y los finales de página siempre lo son."));
-    if (s.korea) speed.reason = korea_off();
     out.push_back(std::move(speed));
-    MenuRow dizzy = toggle(kRowDizziness, "game.dizziness", tr("Dizziness", "Mareo"), s.korea || s.dizziness,
+    MenuRow dizzy = toggle(kRowDizziness, "game.dizziness", tr("Dizziness", "Mareo"), s.dizziness,
                          tr("As on the DS: many rolls or spin attacks in a row leave Link dazed. Off: he never gets dizzy.",
                             "Como en la DS: muchas volteretas o ataques giratorios seguidos marean a Link. No: nunca se marea."));
-    if (s.korea) dizzy.reason = korea_off();
     out.push_back(std::move(dizzy));
     if (ph) {
         MenuRow r = toggle(kRowShip, "ship.controls", tr("Ship controller controls", "Controles del barco con mando"),
@@ -887,12 +879,13 @@ void controls_rows(const MenuState& s, std::vector<MenuRow>& out, int capture) {
                          tr("How fast the stick draws a path or moves the reticle while aiming an item.",
                             "Qué tan rápido traza una ruta o mueve la mira la palanca al apuntar.")));
     r = toggle(kRowCannonAssist, "controls.cannon_assist", tr("Cannon aim assist", "Ayuda de puntería del cañón"),
-                         s.cannon_assist && !s.korea,
-                         ph ? tr("At sea, the stick's crosshair slows over an enemy, settles on it and follows it, and the shot goes to it. USA release.",
+                         s.cannon_assist,
+                         ph && s.europe ? tr("At sea, the stick's crosshair slows over an enemy, settles on it and follows it, and the shot goes to it. USA release.",
                                  "En el mar, la mira de la palanca frena sobre un enemigo, se fija en él y lo sigue, y el disparo va hacia él. Edición EE. UU.")
+                        : ph ? tr("At sea, the stick's crosshair slows over an enemy, settles on it and follows it, and the shot goes to it. USA and Korean releases.",
+                                 "En el mar, la mira de la palanca frena sobre un enemigo, se fija en él y lo sigue, y el disparo va hacia él. Ediciones de EE. UU. y Corea.")
                             : tr("On the train, the stick's crosshair slows over an enemy or a rabbit, settles on it and follows it, and the shot goes to it.",
                                  "En el tren, la mira de la palanca frena sobre un enemigo o un conejo, se fija en él y lo sigue, y el disparo va hacia él."));
-    if (s.korea) r.reason = korea_off();
     out.push_back(std::move(r));
     r = toggle(kRowQuickCycle, "controls.quick_cycle", tr("D-pad quick-cycle", "Cambio rápido con cruceta"),
                s.quick_cycle,
@@ -1480,7 +1473,6 @@ MenuResult choose_row(int id, int c, MenuState& s) {
         case kRowAimSpeed: s.aim_speed = std::clamp(c, 0, 4); break;
         case kRowItemHold: s.item_hold = std::clamp(c, 0, 1); break;
         case kRowCannonAssist:
-            if (s.korea) return MenuResult::None;
             s.cannon_assist = c == 1;
             break;
         case kRowQuickCycle:
@@ -1507,11 +1499,9 @@ MenuResult choose_row(int id, int c, MenuState& s) {
         case kRowAutosave: s.autosave = kAutosaveMinutes[std::clamp(c, 0, 4)]; break;
         case kRowMenuPause: s.menu_pause = c == 1; break;
         case kRowTextSpeed:
-            if (s.korea) return MenuResult::None;
             s.text_speed = std::clamp(c, 0, 2);
             break;
         case kRowDizziness:
-            if (s.korea) return MenuResult::None;
             s.dizziness = c == 1;
             break;
         case kRowClock:

@@ -37,10 +37,10 @@ constexpr uint32_t kHearts = 0x027E0FBC;     // -> +0 most, +2 now (quarter hear
 // roll keeps a meter (LinkStateRoll +0x12: each roll or spin attack adds 2, 7 leaves him dizzy) and a held chain of
 // spins counts its turns (LinkStateItem +0x22, dizzy after 15 or more): the first is kept at 0, the second at 12 at
 // most. Both are found through gLinkStates again each time, as they move from area to area.
-constexpr uint32_t kLinkStates = 0x027E0FDC;  // gLinkStates (DTCM; both releases): LinkStateBase*[], 1 item, 4 roll
-inline void no_dizziness(const Peek& peek, const Poke& poke) {
+constexpr uint32_t kLinkStates = 0x027E0FDC;  // gLinkStates (DTCM; all three releases): LinkStateBase*[], 1 item, 4 roll
+inline void no_dizziness(uint32_t game_mode, const Peek& peek, const Poke& poke) {
     const auto ram = [](uint32_t a) { return a >= 0x02000000u && a < 0x02400000u && !(a & 3); };
-    if (peek(kGameMode) != 2) return;
+    if (peek(game_mode) != 2) return;
     const uint32_t states = peek(kLinkStates);
     if (!ram(states)) return;
     const auto cap = [&](uint32_t state, uint32_t at, int most) {  // (a 16-bit count in a word's upper half)

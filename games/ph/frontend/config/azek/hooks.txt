@@ -18,6 +18,7 @@ ov000 020b146c instead ph_pad_put
 ov000 020ac824 before  ph_pad_release
 ov000 020b2248 instead ph_pad_post
 main  0203a894 at      ph_pad_dialog
+main  0203b640 after   ph_text_step
 ov039 021838c4 before  ph_rub_clash
 ov027 02171874 before  ph_rub_clash
 ov035 02182c8c before  ph_rub_clash

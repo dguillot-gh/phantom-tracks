@@ -77,7 +77,7 @@ static void check_config(const std::filesystem::path& dir) {
     check(program.modules.size() == 65, "Unexpected extra code region");
     const Config cfg = load_config(program, dir);
     check(cfg.functions.size() == 24634, "Unexpected AZEK function count");
-    check(cfg.hooks.size() == 79, "Unexpected AZEK hook count");
+    check(cfg.hooks.size() == 80, "Unexpected AZEK hook count");
     check_runtime_addresses(cfg);
 
     // Overlays can share addresses. Check ordering and ownership within each module.
@@ -143,7 +143,7 @@ static void check_config(const std::filesystem::path& dir) {
     char counts[96];
     std::snprintf(counts, sizeof counts, " (%zu handlers, at %u, before %u, instead %u, after %u, starts %u)",
                   handlers.size(), at, before, instead, after, seen);
-    check(guards.empty() && seen == starts.size() && handlers.size() == 57 && at == 44 && before == 20 && instead == 8 && after == 3, std::string("Unexpected AZEK hook set") + counts);
+    check(guards.empty() && seen == starts.size() && handlers.size() == 58 && at == 44 && before == 20 && instead == 8 && after == 4, std::string("Unexpected AZEK hook set") + counts);
 }
 
 int main(int argc, char** argv) {

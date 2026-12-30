@@ -275,8 +275,7 @@ const MenuRow* find(const MenuState& s, int id) {
     return nullptr;
 }
 
-// A Korean ROM (AZEK): the Language row is this menu's language, everything else works as on a USA ROM, and the saved
-// settings are not rewritten.
+// AZEK uses the saved assists and has a menu-only language choice.
 void korea_rows() {
     MenuState s = full_state(MenuGame::PhantomHourglass);
     s.europe = false, s.korea = true;
@@ -284,18 +283,19 @@ void korea_rows() {
     s.sail_speed = 2;
     s.wheel_cycle = 2;
     s.free_sailing = s.free_cam = s.adventure_menu = s.action_prompt = s.goron_direct = s.auto_hourglass = s.cannon_assist = s.quick_cycle = true;
+    s.text_speed = 2;
     s.dizziness = false;
-    CHECK(find(s, kRowDizziness) && !find(s, kRowDizziness)->usable() && find(s, kRowDizziness)->chosen == 1);
-    CHECK(choose_row(kRowDizziness, 1, s) == MenuResult::None && !s.dizziness);
-    const int off[] = {kRowTextSpeed, kRowCannonAssist};
-    for (int id : off) {
+    for (int id : {kRowDizziness, kRowTextSpeed, kRowCannonAssist}) {
         const MenuRow* r = find(s, id);
-        CHECK(r && !r->usable() && !r->reason.empty() && r->reason.find("Europe ROM") == std::string::npos);
+        CHECK(r && r->usable() && r->reason.empty());
     }
-    for (int id : {kRowTextSpeed, kRowCannonAssist}) {
-        CHECK(find(s, id)->chosen == 0);
-        CHECK(choose_row(id, 1, s) == MenuResult::None);
-    }
+    CHECK(find(s, kRowDizziness)->chosen == 0 && find(s, kRowTextSpeed)->chosen == 2);
+    CHECK(find(s, kRowCannonAssist)->chosen == 1);
+    CHECK(find(s, kRowCannonAssist)->help.find("USA and Korean releases") != std::string::npos);
+    CHECK(choose_row(kRowDizziness, 1, s) == MenuResult::Changed && s.dizziness);
+    CHECK(choose_row(kRowDizziness, 0, s) == MenuResult::Changed && !s.dizziness);
+    CHECK(choose_row(kRowTextSpeed, 1, s) == MenuResult::Changed && s.text_speed == 1);
+    CHECK(choose_row(kRowCannonAssist, 0, s) == MenuResult::Changed && !s.cannon_assist);
     for (int id : {kRowSailSpeed, kRowFreeSailing, kRowSailingCalls, kRowFreeCam, kRowAdventureMenu, kRowActionPrompt, kRowPromptStyle, kRowGoron,
                    kRowAutoHourglass, kRowQuickCycle, kRowWheelCycle, kRowButtonText, kRowHdText, kRowSubtitles, kRowShip,
                    kRowSeaCam, kRowFishing, kRowAutoPuzzles, kRowRumble, kRowButtonIcons, kRowLanguage}) {
@@ -320,6 +320,9 @@ void korea_rows() {
     CHECK(choose_row(kRowLanguage, 3, s) == MenuResult::None && s.language == -1);
 
     s.korea = false;
+    s.europe = true;
+    CHECK(find(s, kRowCannonAssist)->help.find("USA release.") != std::string::npos);
+    s.europe = false;
     CHECK(find(s, kRowLanguage)->label == "Language" && find(s, kRowLanguage)->choices.size() == 4);
 }
 
@@ -1585,7 +1588,8 @@ int main(int argc, char** argv) {
         std::ofstream f(argv[2]);
         f << "# The PC menu's rows, both games (engine/tests/test_menu.cpp): <game> <tab> <page> <key> <kind> <label>.\n"
              "# A row added, moved or renamed: write this again with `test_menu --write <this file>`, and say why in the "
-             "change.\n";
+             "change.\n"
+             "# PH includes AZEK for game.text_speed, game.dizziness and controls.cannon_assist.\n";
         for (const std::string& l : all_manifest()) f << l << "\n";
         return f.good() ? 0 : 1;
     }

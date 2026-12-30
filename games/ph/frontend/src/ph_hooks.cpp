@@ -77,16 +77,15 @@ void play_cry(NtrCpu* c) {
 // gives the camera the wide aspect while it builds its planes, so they take in the whole wide picture; the first test
 // after that gives it back its 4:3 (whatever else the game works out with it is the DS's, and so are its save states).
 // Faster text (engine text_speed.hpp): the step that types a message, run again in the same frame for its next letters.
-// main 0x0203B220 (`after`; Europe 0x0203B264): UnkStruct_020397f8::vfunc_18, `this` typing while +0x122, its next
-// character at +0x12C.
+// All three releases: +0x122 is the typing flag and +0x12C points to the next character.
 extern "C" void ph_text_step(NtrCpu* c, const uint32_t* args) {
     static bool again = false;
     static ntr::text_speed::PageGuard guard;
     const int more = ntr::text_speed::g_setting.load(std::memory_order_relaxed);
     const uint32_t self = args[0];
     if (again || more <= 0 || self < 0x02000000u || self >= 0x02400000u) return;
-    if (g_hook_release == ph::Release::Korea) return;
-    const uint32_t step = g_hook_release == ph::Release::Europe ? 0x0203B264u : 0x0203B220u;
+    const auto* addresses = ph::hook_addresses::for_runtime(g_hook_release);
+    if (!addresses) return;
     const auto peek16 = [c](uint32_t a) { return ntr_rd16(c, a); };
     bool go = ntr_rd8(c, self + 0x122u) != 0 && guard.own_call(ntr_rd32(c, self + 0x12Cu), peek16);
     if (!go) return;
@@ -94,7 +93,7 @@ extern "C" void ph_text_step(NtrCpu* c, const uint32_t* args) {
     again = true;
     for (int k = 0; k < more && go; k++) {
         for (int i = 0; i < 4; i++) c->r[i] = args[i];
-        ntr_call(c, step);
+        ntr_call(c, addresses->text_step);
         go = ntr_rd8(c, self + 0x122u) != 0 && guard.early_call(ntr_rd32(c, self + 0x12Cu), peek16);
     }
     again = false;

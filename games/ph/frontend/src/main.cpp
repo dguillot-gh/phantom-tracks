@@ -1639,8 +1639,8 @@ public:
         // ph_assist.hpp, WallPicture)
         const bool picture = rt_->peek32(mem_.game_mode) == 2 && ph::assist::WallPicture::up(touch_mode);
         const bool link_free = pc >= 0x02000000 && pc < 0x02400000 && (rt_->peek32(pc + 0x7C) & 0xFF) != 0 && !picture;
-        if (s_.release != ph::Release::Korea && !s_.dizziness.load() && pc >= 0x02000000 && pc < 0x02400000)
-            ph::assist::no_dizziness([this](uint32_t a) { return rt_->peek32(a); }, [this](uint32_t a, uint32_t v) { return rt_->poke32(a, v); });
+        if (!s_.dizziness.load() && pc >= 0x02000000 && pc < 0x02400000)
+            ph::assist::no_dizziness(mem_.game_mode, [this](uint32_t a) { return rt_->peek32(a); }, [this](uint32_t a, uint32_t v) { return rt_->poke32(a, v); });
         if ((touch_mode != last_touch_mode_ || link_free != last_link_free_) && ph::padhooks::debug())
             std::fprintf(stderr, "pad: touch screen %u -> %u (Link free %d, frame %llu)\n", last_touch_mode_, touch_mode,
                          int(link_free), (unsigned long long)f);
@@ -2382,10 +2382,10 @@ public:
             craw.ahead_x = float(ph::boat::kAheadX), craw.ahead_y = float(ph::boat::kAheadY);
             craw.wide_extra = bot_extra;
             craw.aim_speed = s_.aim_speed.load();
-            if (s_.cannon_assist.load() && craw.active && s_.release == ph::Release::Usa) {
+            const uint32_t cannon_camera = ph::boat::release_addresses().cannon_camera;
+            if (s_.cannon_assist.load() && craw.active && cannon_camera) {
                 const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
-                ph::boat::cannon_targets(peek, ph::freecam::active_camera(peek, ph::freecam::camera_table(s_.release)), cannon_game,
-                                         bot_extra, cannon_targets_);
+                ph::boat::cannon_targets(peek, ph::freecam::active_camera(peek, cannon_camera), cannon_game, bot_extra, cannon_targets_);
                 craw.targets = &cannon_targets_;
             }
             ntr::CannonOut cout;

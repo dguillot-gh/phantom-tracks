@@ -30,6 +30,7 @@ struct Addresses {
     uint32_t keys;             // DTCM: u16 held +0, pressed +2, released +4
     uint32_t oam_mgr;          // first 2D engine
     uint32_t single_engine_flag;
+    uint32_t text_step;  // UnkStruct_020397f8::vfunc_18
 };
 
 // AZEE and AZEP from zeldaret/ph. AZEK rev 0 matched against ARM9 and its overlays.
@@ -39,6 +40,7 @@ inline constexpr Addresses kUsa = {
     0x0210B0E4, 0x020B0718, 0x0210B284, 0x020B0A54,
     0x0210BBC8, 0x0210BD74, 0x02153724, 0x020857DC,
     0x01FFE468, 0x027E05F8, 0x02063DEC, 0x027E0C54,
+    0x0203B220,
 };
 inline constexpr Addresses kEur = {
     0x020B7A10, 0x020B78E8, 0x020AEC64, 0x020B12D0,
@@ -46,6 +48,7 @@ inline constexpr Addresses kEur = {
     0x0210B164, 0x020B0778, 0x0210B304, 0x020B0AB4,
     0x0210BC48, 0x0210BDF4, 0x021537C8, 0x0208583C,
     0x01FFE468, 0x027E05F8, 0x02063E4C, 0x027E0C54,
+    0x0203B264,
 };
 inline constexpr Addresses kKorea = {
     0x020B889C, 0x020B8774, 0x020AFAE8, 0x020B2154,
@@ -53,6 +56,7 @@ inline constexpr Addresses kKorea = {
     0x0210C0F4, 0x020B15FC, 0x0210C294, 0x020B1938,
     0x0210CBD8, 0x0210CD84, 0x0215491C, 0x020864C0,
     0x01FFE52C, 0x027E05F4, 0x02064918, 0x027E0C50,
+    0x0203B640,
 };
 
 // Allow configuration checks to inspect a release before the runtime supports it.

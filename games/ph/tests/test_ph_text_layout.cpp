@@ -7,7 +7,7 @@
 namespace hooks = ph::hook_addresses;
 static_assert(ph::korean_text_code(0xFF65) == 0x00B7 && ph::korean_text_code(0x30FB) == 0x00B7);
 static_assert(ph::korean_text_code(0x4E00) == 0xFF5E && ph::korean_text_code(0xAC00) == 0xAC00);
-static_assert(sizeof(hooks::Addresses) == 20 * sizeof(uint32_t));
+static_assert(sizeof(hooks::Addresses) == 21 * sizeof(uint32_t));
 static_assert(ph::text_engine_field(&hooks::kUsa) == 0x50 && ph::text_engine_field(&hooks::kEur) == 0x50);
 static_assert(ph::text_engine_field(&hooks::kKorea) == 0x52);
 

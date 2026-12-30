@@ -29,6 +29,8 @@ static_assert(hooks::kUsa.keys == 0x027E05F8 && hooks::kEur.keys == 0x027E05F8);
 static_assert(hooks::kUsa.single_engine_flag == 0x027E0C54 && hooks::kEur.single_engine_flag == 0x027E0C54);
 static_assert(hooks::kUsa.oam_mgr == 0x02063DEC && hooks::kEur.oam_mgr == 0x02063E4C);
 constexpr auto korea = hooks::for_release(Release::Korea);
+static_assert(hooks::kUsa.text_step == 0x0203B220 && hooks::kEur.text_step == 0x0203B264);
+static_assert(korea->text_step == 0x0203B640);
 static_assert(korea && korea->world_to_screen == 0x01FFE52C && korea->keys == 0x027E05F4);
 static_assert(korea->single_engine_flag == 0x027E0C50 && korea->oam_mgr == 0x02064918);
 static_assert(korea->oam_mgr + hooks::kOamMgrStep == 0x02066BEC);

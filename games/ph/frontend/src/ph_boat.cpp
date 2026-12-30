@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "ph_adventure.hpp"
+#include "ph_freecam.hpp"
 #include "ph_game_memory.hpp"
 
 namespace ph::boat {
@@ -17,11 +18,11 @@ Addresses addresses_for(Release release, int revision) {
     // The Hand Setting: the byte 2 on in overlay 0's data_ov000_020ec754 (its Europe address; zeldaret/ph config/usa, eur),
     // 0 right-handed, 1 left-handed. USA: the only byte of main RAM that was 0 and 1 with the setting in three saves, each loaded
     // both ways. Europe: from the decompilation's tables, not run.
-    if (release == Release::Usa) return {0x02063C00, 0x02064400, release, 0x020EC6F4};
+    if (release == Release::Usa) return {0x02063C00, 0x02064400, release, 0x020EC6F4, freecam::kCameraTableUsa};
     if (release == Release::Europe) return {0x02063C00, 0x02064400, release, 0x020EC754};
     // Korea: the same buffer 0xB2C on, 0x02064AC8 and 0x02064AD8 (four states at sea, Go and Stop); the setting from the
     // same code's references, 0 in every state (right-handed).
-    if (release == Release::Korea) return {0x0206472C, 0x02064F2C, release, 0x020ED640};
+    if (release == Release::Korea) return {0x0206472C, 0x02064F2C, release, 0x020ED640, freecam::kCameraTableKorea};
     return {};
 }
 

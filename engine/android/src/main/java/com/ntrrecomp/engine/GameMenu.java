@@ -1114,18 +1114,15 @@ final class GameMenu {
             prefs.edit().putBoolean("menu_pause", on).apply();
             NativeInput.nativeSetMenuHold(on);  // (the menu is open: at once)
         });
-        final boolean koreanPh = ph && region == RomRegion.KOREA;
-        final Item speed = choiceRow(list, "game.text_speed", null, new String[] {"Normal", "Fast", "Faster"}, koreanPh ? 0 : prefs.getInt("text_speed", 0),
+        choiceRow(list, "game.text_speed", null, new String[] {"Normal", "Fast", "Faster"}, prefs.getInt("text_speed", 0),
                 null, i -> {
                     prefs.edit().putInt("text_speed", i).apply();
                     NativeInput.nativeSetTextSpeed(i);
                 });
-        if (koreanPh) speed.disable("Unavailable on this Korean ROM.");
-        final Item dizzy = toggleRow(list, "game.dizziness", null, koreanPh || prefs.getBoolean("dizziness", true), on -> {
+        toggleRow(list, "game.dizziness", null, prefs.getBoolean("dizziness", true), on -> {
             prefs.edit().putBoolean("dizziness", on).apply();
             NativeInput.nativeSetDizziness(on);
         });
-        if (koreanPh) dizzy.disable("Unavailable on this Korean ROM.");
 
         if (ph) {
             toggleRow(list, "ship.controls", null, prefs.getBoolean("ship_controls", true), on -> {
@@ -1508,12 +1505,11 @@ final class GameMenu {
                     prefs.edit().putInt("aim_speed", i).apply();
                     NativeInput.nativeSetAimSpeed(i);
                 });
-        final boolean korea = region == RomRegion.KOREA;
-        final Item cannon = toggleRow(list, "controls.cannon_assist", null, !korea && prefs.getBoolean("cannon_assist", false), on -> {
+        final Item cannon = toggleRow(list, "controls.cannon_assist", null, prefs.getBoolean("cannon_assist", false), on -> {
             prefs.edit().putBoolean("cannon_assist", on).apply();
             NativeInput.nativeSetCannonAssist(on);
         });
-        if (korea) cannon.disable("Unavailable on this Korean ROM.");
+        if (region == RomRegion.EUROPE) cannon.help(MenuRows.CANNON_EUROPE_HELP);
         toggleRow(list, "controls.quick_cycle", null, prefs.getBoolean("quick_cycle", true), on -> {
             prefs.edit().putBoolean("quick_cycle", on).apply();
             NativeInput.nativeSetQuickCycle(on);
