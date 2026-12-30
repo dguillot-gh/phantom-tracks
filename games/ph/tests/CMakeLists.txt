@@ -79,6 +79,11 @@ add_executable(test_clock test_clock.cpp)
 target_include_directories(test_clock PRIVATE ${NTR_GAME_DIR}/frontend/src)
 add_test(NAME clock COMMAND test_clock)
 
+# The temple's sand and time, from the map screen's sprites (ph_sand_timer.hpp).
+add_executable(test_sand_timer test_sand_timer.cpp)
+target_include_directories(test_sand_timer PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME sand_timer COMMAND test_sand_timer)
+
 # A purchase the shopkeeper turned down: A taps the button that goes on (frontend/src/ph_shop.hpp).
 add_executable(test_shop test_shop.cpp)
 target_include_directories(test_shop PRIVATE ${NTR_GAME_DIR}/frontend/src)

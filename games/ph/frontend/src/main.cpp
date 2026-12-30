@@ -502,6 +502,7 @@ struct Settings {
     bool minimap = true;      // PC: the screen not shown, small in a corner (minimap.hpp; the phone has its own)
     bool minimap_hints = true;  // Single: the hints beside it ("Map", "Hide")
     bool vehicle_hints = true;  // the buttons' names beside the ship's own controls (vehicle_hints.hpp)
+    bool trophy_popups = true;  // the banner as an achievement is unlocked
     bool one_camera = false;  // boss fights as one picture in the Touch and Top layouts ("Two-screen scenes", single_screen.hpp)
     bool single_one_camera = true;  // ...and every two-screen scene in Single (on unless turned off there)
     ntr::MapPlace map_place;  // ...where, and how big (minimap_place=side,mx,my,scale; absent: the default place)
@@ -622,6 +623,7 @@ Settings load_settings(const fs::path& p) {
         else if (k == "minimap") s.minimap = v == "1";
         else if (k == "minimap_hints") s.minimap_hints = v == "1";
         else if (k == "vehicle_hints") s.vehicle_hints = v == "1";
+        else if (k == "trophy_popups") s.trophy_popups = v == "1";
         else if (k == "one_camera") s.one_camera = v == "1";
         else if (k == "single_one_camera") s.single_one_camera = v == "1";
         else if (k == "minimap_place") ntr::minimap::parse(v, s.map_place);
@@ -759,6 +761,7 @@ bool save_settings(const fs::path& p, const Settings& s) {
     f << "minimap=" << (s.minimap ? 1 : 0) << "\n";
     f << "minimap_hints=" << (s.minimap_hints ? 1 : 0) << "\n";
     f << "vehicle_hints=" << (s.vehicle_hints ? 1 : 0) << "\n";
+    f << "trophy_popups=" << (s.trophy_popups ? 1 : 0) << "\n";
     f << "one_camera=" << (s.one_camera ? 1 : 0) << "\n";
     f << "single_one_camera=" << (s.single_one_camera ? 1 : 0) << "\n";
     if (s.map_place.custom) f << "minimap_place=" << ntr::minimap::format(s.map_place) << "\n";
@@ -3986,11 +3989,13 @@ private:
             // (the equipped item, for the hints to keep clear of: on foot, that corner is something else's on a vehicle)
             if (!single_hints_ || at_sea) {
                 corner_item_.reset();
+                sand_timer_ = {};
             } else if (count_game_frame) {
                 std::vector<ntr::ObjRect> objs;
                 uint32_t objs_seq = 0;
                 ph::touch_objs(1, objs, objs_seq);
                 corner_item_.frame(objs);
+                sand_timer_ = ph::map_timer();
             }
             // (Left-handed, the hearts are in that corner at sea: the minimap stays under them, as on land.)
             const bool corner_free = at_sea && !ntr::pad::ship_left.load();
@@ -4276,6 +4281,11 @@ private:
         }
         if (single && single_.scene == ntr::SingleScene::Eye)  // (what Crayk sees)
             gl_->round_glass(frame, 0, single_.mini, float(h), layer_wide(0), layer_held(0));
+        // (the minimap then without them; the map looked at has them)
+        ph::set_map_timer_off(single && single_.scene == ntr::SingleScene::Field && s_.adventure_art.ok());
+        if (single && single_hints_)  // (the temple's sand and time, which the DS has on the map screen)
+            ph::adventure::draw_timer(*gl_, s_.adventure_art, adv_uploaded_, sand_timer_, v.bottom, v.bottom.h / 192.0f,
+                                      ntr::master_fade(frame, ntr::engine_of_screen(1, frame.wide_layer)));
         if (single && single_hints_)  // (the key hints beside the minimap: "Map", "Hide")
             ntr::draw_mini_hints(*gl_, single_, view.minimap, hint_keys, hint_hits, single_.mini_shown ? hint_fade_.shown() : 1.0f,
                                   view.minimap_hints, corner_item_.rect(v.bottom, layer_wide(1) ? text_extra : 0, touch_moves, touch_move_count));
@@ -4633,6 +4643,7 @@ private:
             ms.unpaced = ntr::pad::unpaced.load();
             ms.subtitles = view.subtitles;
             ms.minimap = view.minimap, ms.minimap_hints = view.minimap_hints, ms.vehicle_hints = view.vehicle_hints;
+            ms.trophy_popups = view.trophy_popups;
             ms.one_camera = view.one_camera, ms.single_one_camera = view.single_one_camera;
             ms.buttons = view.buttons;
             ms.pad_face = menu.pad_face, ms.pad_family = menu.pad_family;
@@ -4919,6 +4930,7 @@ private:
     ntr::Recently title_logo_;       // the title's logo seen lately (the Single layout's title view)
     ntr::SingleMessage message_;     // the other screen's message box, over the field (single_draw.hpp)
     ntr::MessageOverMap map_message_;  // a message over the other screen's map: its words as subtitles
+    ph::sand_timer::Timer sand_timer_;  // the temple's sand and time, on the map screen (Single: at the top centre)
     ntr::CornerItem corner_item_;    // the equipped item, on foot: the field's key hints are kept clear of it
     bool single_hints_ = false;      // the field's key hints are shown (with the HUD, no message)
     ntr::SingleBoards boards_;       // the menu board and the file select (single_draw.hpp)
@@ -6835,6 +6847,7 @@ int main(int argc, char** argv) {
         ms.unpaced = ntr::pad::unpaced.load();
         ms.subtitles = settings.subtitles;
         ms.minimap = settings.minimap, ms.minimap_hints = settings.minimap_hints, ms.vehicle_hints = settings.vehicle_hints;
+        ms.trophy_popups = settings.trophy_popups;
         ms.one_camera = settings.one_camera, ms.single_one_camera = settings.single_one_camera;
         ms.buttons = settings.buttons;
         ms.pad_face = menu.pad_face, ms.pad_family = menu.pad_family;
@@ -6983,6 +6996,7 @@ int main(int argc, char** argv) {
         }
         ntr::pad::unpaced = ms.unpaced;  // (not saved: every start is paced again)
         settings.minimap = ms.minimap, settings.minimap_hints = ms.minimap_hints, settings.vehicle_hints = ms.vehicle_hints;
+        settings.trophy_popups = ms.trophy_popups;
         settings.one_camera = ms.one_camera, settings.single_one_camera = ms.single_one_camera;
         if (r == ntr::MenuResult::PulseLid) {  // "Close the DS": back to the game, the DS shut for a moment
             menu.open = false;
@@ -8245,6 +8259,8 @@ int main(int argc, char** argv) {
         if (const int want = ntr::pad::minimap.exchange(-1); want >= 0) settings.minimap = want != 0, changed = true;
         if (const int want = ntr::pad::minimap_hints.exchange(-1); want >= 0) settings.minimap_hints = want != 0, changed = true;
         if (const int want = ntr::pad::vehicle_hints.exchange(-1); want >= 0) settings.vehicle_hints = want != 0, changed = true;
+        if (const int want = ntr::pad::trophy_popups.exchange(-1); want >= 0) settings.trophy_popups = want != 0, changed = true;
+        shared.achievements.set_popups(settings.trophy_popups);
         if (const int want = ntr::pad::one_camera.exchange(-1); want >= 0) settings.one_camera = want != 0, changed = true;
         if (const int want = ntr::pad::single_one_camera.exchange(-1); want >= 0) settings.single_one_camera = want != 0, changed = true;
         if (const int want = ntr::pad::subtitles.exchange(-1); want >= 0) {

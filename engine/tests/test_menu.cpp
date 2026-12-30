@@ -346,6 +346,8 @@ void choices() {
     // The minimap's hints: on unless turned off, a choice of their own.
     CHECK(s.minimap_hints && choose_row(kRowMinimapHints, 0, s) == MenuResult::Changed && !s.minimap_hints);
     CHECK(choose_row(kRowMinimapHints, 1, s) == MenuResult::Changed && s.minimap_hints);
+    CHECK(s.trophy_popups && choose_row(kRowTrophyPopups, 0, s) == MenuResult::Changed && !s.trophy_popups);
+    CHECK(choose_row(kRowTrophyPopups, 1, s) == MenuResult::Changed && s.trophy_popups);
     CHECK(s.vehicle_hints && choose_row(kRowVehicleHints, 0, s) == MenuResult::Changed && !s.vehicle_hints);
 
     // The minimap's edit mode: only with the minimap shown and one screen.

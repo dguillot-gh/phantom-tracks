@@ -412,6 +412,13 @@ void display_rows(const MenuState& s, std::vector<MenuRow>& out) {
                   "Los cuadros por segundo del juego en una esquina de la imagen. F4 lo muestra y oculta."));
     r.section = tr("COUNTER", "CONTADOR");
     out.push_back(std::move(r));
+    if (s.game == MenuGame::PhantomHourglass) {  // (Spirit Tracks has no trophies yet)
+        r = toggle(kRowTrophyPopups, "display.trophy_popups", tr("Achievement pop-ups", "Avisos de logros"), s.trophy_popups,
+                   tr("The banner at the top as you unlock an achievement. Off: no banner; it is unlocked all the same, on the Trophies tab.",
+                      "El aviso arriba al desbloquear un logro. Desactivado: sin aviso; se desbloquea igual, en la pestaña Trofeos."));
+        r.section = tr("TROPHIES", "TROFEOS");
+        out.push_back(std::move(r));
+    }
 }
 
 // What makes the game easier to play or to read, gathered from the other tabs: each of these settings is here only.
@@ -1319,6 +1326,7 @@ MenuResult choose_row(int id, int c, MenuState& s) {
         case kRowMinimap: s.minimap = c == 1; break;
         case kRowMinimapHints: s.minimap_hints = c == 1; break;
         case kRowVehicleHints: s.vehicle_hints = c == 1; break;
+        case kRowTrophyPopups: s.trophy_popups = c == 1; break;
         case kRowLid: return MenuResult::PulseLid;
         case kRowMinimapEdit:
             if (!s.minimap || s.layout == ntr::Layout::Both || s.layout == ntr::Layout::Single ||

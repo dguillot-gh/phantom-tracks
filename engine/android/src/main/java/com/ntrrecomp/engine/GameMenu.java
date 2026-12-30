@@ -1233,6 +1233,11 @@ final class GameMenu {
             prefs.edit().putBoolean("fps", on).apply();
             activity.setFpsShown(on);
         });
+        if (cfg.achievementsHandler != null)  // (Phantom Hourglass)
+            toggleRow(list, "display.trophy_popups", null, prefs.getBoolean("trophy_popups", true), on -> {
+                prefs.edit().putBoolean("trophy_popups", on).apply();
+                NativeInput.nativeSetTrophyPopups(on);
+            });
     }
 
     // ---- GRAPHICS ---------------------------------------------------------------------------------------------------

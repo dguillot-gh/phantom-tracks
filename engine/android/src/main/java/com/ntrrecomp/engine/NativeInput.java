@@ -68,6 +68,9 @@ public final class NativeInput {
     public static native void nativeSetMinimapHints(boolean on);
     public static native void nativeSetVehicleHints(boolean on);
 
+    /** The banner as an achievement is unlocked. */
+    public static native void nativeSetTrophyPopups(boolean on);
+
     /** The Single screen's two-screen scenes (a boss fight on both screens): one picture from one camera (on), or the
      *  two halves one above the other (off). */
     public static native void nativeSetOneCamera(boolean single, boolean on);

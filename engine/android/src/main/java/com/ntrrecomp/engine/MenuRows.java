@@ -177,6 +177,9 @@ final class MenuRows {
                         + "screens.");
         add("display.fps", DISPLAY, "COUNTER", "FPS counter", TOGGLE,
                 "The game's frames a second. Drag it anywhere on the screen.");
+        add("display.trophy_popups", DISPLAY, MAIN, "TROPHIES", "Achievement pop-ups", TOGGLE,
+                "The banner at the top as you unlock an achievement. Off: no banner; it is unlocked all the same, on the "
+                        + "Trophies tab.", false, PH, "");
 
         // ---- GRAPHICS
         add("graphics.renderer", GRAPHICS, "RENDERER", "Renderer", CHOICE,

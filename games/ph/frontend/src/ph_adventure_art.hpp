@@ -28,8 +28,10 @@ enum Id : int {
     kPicTabTeal, kPicTabTealOn, kPicTabBrown,
     kPicTreasure0, kPicPartTile = kPicTreasure0 + 8, kPicPart0, kPicCyclone = kPicPart0 + 8, kPicShip, kPicRupee,
     kPicSlate, kPicHeart,
+    // the temple's sand and time (ph_sand_timer.hpp): four hourglasses, 0-9 and the colon, the same in red
+    kPicTimerGlass0, kPicTimerDigit0 = kPicTimerGlass0 + 4, kPicTimerLow0 = kPicTimerDigit0 + 11, kPicTimerEnd = kPicTimerLow0 + 11,
     // backgrounds
-    kPicSand, kPicPanel, kPicWood, kPicSea,
+    kPicSand = kPicTimerEnd, kPicPanel, kPicWood, kPicSea,
     kPicChart0, kPicChart1, kPicChart2, kPicChart3,  // the seas' charts by the game's number (SW, NW, SE, NE), 256 x 192
     kPics,
     // silhouettes: the same pieces, as a shadow (what is not found yet)

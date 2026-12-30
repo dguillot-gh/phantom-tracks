@@ -588,4 +588,27 @@ void draw_wheel(ntr::GlPresenter& gl, const Art& art, bool& uploaded, const ntr:
     P.text(x, 17, "Close", kCream);
 }
 
+void draw_timer(ntr::GlPresenter& gl, const Art& art, bool& uploaded, const sand_timer::Timer& timer, const ntr::Rect& picture,
+                float px, float alpha) {
+    if (!timer.shown || !art.ok() || alpha <= 0.0f) return;
+    upload(gl, art, uploaded);
+    // (the game's own spacing, DS pixels: a digit every 13, 7 for the colon, the hourglass before them)
+    constexpr float kTop = 3.0f, kHigh = 26.0f, kGlass = 24.0f, kDigit = 13.0f, kColon = 7.0f;
+    const float width = kGlass + 4 * kDigit + kColon;
+    float x = picture.x + (picture.w - width * px) / 2;
+    const auto put = [&](int id, float cell) {
+        const Art::Piece& p = art.piece(id);
+        if (!p.empty())
+            gl.ui_image_part(kAtlasSlot,
+                             {x + (cell - float(p.w)) * px / 2, picture.y + (kTop + (kHigh - float(p.h)) / 2) * px, float(p.w) * px, float(p.h) * px},
+                             float(p.x) / float(art.width()), float(p.y) / float(art.height()), float(p.x + p.w) / float(art.width()),
+                             float(p.y + p.h) / float(art.height()), alpha);
+        x += cell * px;
+    };
+    const int zero = timer.low ? kPicTimerLow0 : kPicTimerDigit0;
+    put(kPicTimerGlass0 + timer.glass, kGlass);
+    put(zero + timer.minutes / 10, kDigit), put(zero + timer.minutes % 10, kDigit), put(zero + 10, kColon);
+    put(zero + timer.seconds / 10, kDigit), put(zero + timer.seconds % 10, kDigit);
+}
+
 }  // namespace ph::adventure

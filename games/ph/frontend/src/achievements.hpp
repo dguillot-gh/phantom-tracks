@@ -95,6 +95,8 @@ public:
         return progress_;
     }
 
+    // The banner as one is unlocked, on or off (it is unlocked and listed all the same).
+    void set_popups(bool on) { popups_.store(on, std::memory_order_relaxed); }
     // Active toast banner (returns false if none is currently displayed).
     bool active_toast(uint64_t now_ms, AchievementToast& out) const;
 
@@ -221,6 +223,7 @@ private:
     std::vector<bool> unlocked_;
     std::vector<int64_t> unlocked_at_;
     std::vector<int> progress_cur_;
+    std::atomic<bool> popups_{true};
     mutable std::vector<AchievementToast> toast_queue_;
     RuntimeTrackers tr_;
     Progress progress_;
