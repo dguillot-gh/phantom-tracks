@@ -43,9 +43,9 @@ int main() {
         v.erase(v.begin() + long(gone));
         CHECK(read(v).shown == (gone == 4));
     }
-    auto low = objs(11, 55, 0, false, 181);  // (the same pictures lower on the map are not the timer)
+    auto low = objs(11, 55, 0, false, 181);  // (on its way up to the corner, as the sand starts: the timer too)
     for (auto& o : low) o.y0 += 60, o.y1 += 60;
-    CHECK(!read(low).shown);
+    CHECK((read(low) == Timer{true, false, 0, 11, 55}));
     {  // (taken off the minimap: hidden, its time still to be read; other sprites are left as they are)
         std::vector<size_t> parts;
         const auto v = objs(11, 55, 2, false, 181);

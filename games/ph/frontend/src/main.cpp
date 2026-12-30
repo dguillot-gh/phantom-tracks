@@ -1222,6 +1222,7 @@ public:
         menu_sel_.reset(), menu_yield_.reset();
         goron_.reset(), goron_game_ = {}, goron_out_ = {};
         s_.achievements.on_state_loaded();
+        ph::temple::state_loaded();
     }
 
     // Android, back from the background: the window has a new surface, and the presenter takes it (its old one is gone:
@@ -2507,7 +2508,7 @@ public:
                 if (adv_key_down || (pad_up_down && !(held & ntr::KeySelect))) step = 1;
                 if (pad_up && !(held & ntr::KeySelect)) held &= ~ntr::KeyUp, pressed &= ~ntr::KeyUp;
             }
-            ph::temple::frame([this](uint32_t a) { return rt_->peek32(a); }, step);
+            ph::temple::frame([this](uint32_t a) { return rt_->peek32(a); }, [this](uint32_t a, uint32_t v) { rt_->poke32(a, v); }, step);
         }
         // The quick wheel (quick_wheel.hpp): on foot, a controller's own D-pad Right held a moment or F on the keyboard opens it
         // (a finger on the game's own button, below, too); Left / Right tapped take the item before or after without it
@@ -3134,7 +3135,7 @@ public:
         }
         if (ok && clock_live_) set_game_clock();  // (the state's own time is that of when it was taken)
         load_hd_text_.clear();
-        if (ok) s_.achievements.on_state_loaded();
+        if (ok) s_.achievements.on_state_loaded(), ph::temple::state_loaded();
         std::string why = error;
 #ifdef PH_PC_SETUP
         if (!ok && why.rfind("made with another ROM", 0) == 0)

@@ -84,6 +84,11 @@ add_executable(test_sand_timer test_sand_timer.cpp)
 target_include_directories(test_sand_timer PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME sand_timer COMMAND test_sand_timer)
 
+# The time a chosen temple floor starts with (frontend/src/ph_temple_time.hpp).
+add_executable(test_temple_time test_temple_time.cpp)
+target_include_directories(test_temple_time PRIVATE ${NTR_GAME_DIR}/frontend/src)
+add_test(NAME temple_time COMMAND test_temple_time)
+
 # A purchase the shopkeeper turned down: A taps the button that goes on (frontend/src/ph_shop.hpp).
 add_executable(test_shop test_shop.cpp)
 target_include_directories(test_shop PRIVATE ${NTR_GAME_DIR}/frontend/src)

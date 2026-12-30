@@ -772,7 +772,6 @@ extern "C" void ph_text_oam_flush(NtrCpu* c) {
         for (uint32_t p = c->r[0]; p + 8 <= c->r[0] + ph::kOamMgrStep; p += 4) {
             ntr::ObjRect o;
             const uint16_t a0 = ntr_rd16(c, p);
-            if ((a0 & 0xFFu) >= 40u && (a0 & 0xFFu) < 192u) continue;  // (not at the top of the screen)
             if (ntr::obj_rect(a0, ntr_rd16(c, p + 2), ntr_rd16(c, p + 4), o)) objs0.push_back(o), at.push_back(p);
         }
         if (ph::sand_timer::read(objs0, &parts).shown)

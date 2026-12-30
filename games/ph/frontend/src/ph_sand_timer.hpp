@@ -1,5 +1,5 @@
 // The Phantom Hourglass's sand and time, which the game shows on the DS's map screen in the Temple of the Ocean King (its
-// top left corner): in the Single layout that screen is only the small minimap, so they are drawn at the top centre of the
+// top left corner, where it slides from the screen's lower edge as the sand starts): in the Single layout that screen is only the small minimap, so they are drawn at the top centre of the
 // picture, with the game's own pictures (ph_adventure_art.hpp, kPicTimer...). Read from the map screen's sprites, so it is
 // there exactly while the game shows it, with its own time, sand and colour, on both releases.
 //
@@ -28,9 +28,8 @@ struct Timer {
 // `parts`, if given: the timer's own sprites among them (their places in `map_objs`).
 inline Timer read(const std::vector<ntr::ObjRect>& map_objs, std::vector<size_t>* parts = nullptr) {
     if (parts) parts->clear();
-    constexpr int kCorner = 40;  // (the timer's row: the top of the screen)
     const auto tile = [](const ntr::ObjRect& o) { return int(o.a2 & 0x3FF); };
-    const auto is = [](const ntr::ObjRect& o, int w, int h) { return !o.affine && o.palette >= 0 && o.w() == w && o.h() == h && o.y0 < kCorner; };
+    const auto is = [](const ntr::ObjRect& o, int w, int h) { return !o.affine && o.palette >= 0 && o.w() == w && o.h() == h; };
     for (const ntr::ObjRect& colon : map_objs) {
         if (!is(colon, 8, 16)) continue;
         const int zero = tile(colon) - 10;
