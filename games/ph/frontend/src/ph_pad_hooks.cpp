@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "act_commit.hpp"
+#include "corner_hop.hpp"
 #include "ntr/runtime.hpp"
 #include "ph_freecam.hpp"
 #include "ph_mapobj.hpp"
@@ -99,6 +100,7 @@ ntr::ActCommit g_act;   // A with the stick pushed, for what the prompt names: t
 uint32_t g_act_ref = 0;  // ... that thing
 double g_act_look = 0;   // ... and the way it was pushed, in the world
 bool g_act_busy = false;  // ... and Link has been on his way to it, or at it
+ntr::CornerHop g_corner;  // the direction keys at the corner of a ledge
 // What Link carries: A throws it, B puts it down, the way the stick points or else he faces. Asked for by the press
 // (ph_pad_interact), given where the game asks what the stylus wants of it (ph_pad_throw, ph_pad_put): the game's throw
 // goes as far as the stylus is from him, so A is a stylus well ahead - as far as LinkFarore's reaches for - and nothing on
@@ -460,7 +462,7 @@ static bool on_button(int x, int y) { return (y >= 164 && x < 64) || (y < 28 && 
 // the screen shows it (the camera's angle added). Select held: the D-pad is the screens'. Gongoron's run also counts how
 // long it is held, which is what makes him roll; Link's touch stays a new one each frame.
 extern "C" int ph_pad_move(NtrCpu* c) {
-    if (!g_active) return 0;
+    if (!g_active) return g_corner.stop(), 0;
     bl(c, A->move_site, A->init_touch_movement);
     // The stick's exact way (0 down the screen, 0x4000 right), else the D-pad's.
     const bool stick = g_stick_x != 0 || g_stick_y != 0, goron = gongoron_played(c), strike = g_strike >= 0 && goron;
@@ -468,7 +470,7 @@ extern "C" int ph_pad_move(NtrCpu* c) {
     // anywhere would call it off)
     if (strike && (g_strike_tap == StrikeTap::Asked || g_strike_tap == StrikeTap::Done)) {
         g_goron_run = -1;
-        return 1;
+        return g_corner.stop(), 1;
     }
     int angle = strike ? g_strike : pad_angle();
     // (A on a post, the stick at rest: he hops off the way he faces, if the game sees a push that way)
@@ -476,10 +478,12 @@ extern "C" int ph_pad_move(NtrCpu* c) {
     if (hop && angle < 0) angle = g_facing;
     if (angle < 0 || (!strike && (g_held & ntr::KeySelect))) {
         g_goron_run = -1;
-        return 1;
+        return g_corner.stop(), 1;
     }
     const uint32_t pc = R(4);
     const bool walk = !hop && !strike && ((g_held & ntr::KeyY) || (stick && std::hypot(g_stick_x, g_stick_y) < kStickWalk));
+    if (stick || walk || hop || strike) g_corner.stop();
+    else angle = g_corner.run(g_frame, angle, int32_t(ntr_rd32(c, kPlayerPos)), int32_t(ntr_rd32(c, kPlayerPos + 8)));
     const bool smooth = stick && !hop && !(g_held & ntr::KeyY) && !goron;
     uint32_t dist = smooth ? stick_distance(std::hypot(g_stick_x, g_stick_y)) : walk ? kWalk : kRun;
     // (locked on: a little slower round it or away from it)

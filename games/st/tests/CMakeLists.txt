@@ -55,6 +55,11 @@ add_executable(test_act_commit ${NTR_ENGINE_DIR}/tests/test_act_commit.cpp)
 target_include_directories(test_act_commit PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME act_commit COMMAND test_act_commit)
 
+# The direction keys at the corner of a ledge (frontend/src/corner_hop.hpp): Link hops off it.
+add_executable(test_corner_hop ${NTR_ENGINE_DIR}/tests/test_corner_hop.cpp)
+target_include_directories(test_corner_hop PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME corner_hop COMMAND test_corner_hop)
+
 add_executable(test_touch_turns ${NTR_ENGINE_DIR}/tests/test_touch_turns.cpp)
 target_include_directories(test_touch_turns PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME touch_turns COMMAND test_touch_turns)
