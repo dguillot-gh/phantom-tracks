@@ -4882,15 +4882,14 @@ private:
         // And in step the sound keeps kSoundQueue waiting, by up to 0.5% (a twelfth of a semitone): frames of uneven length
         // would find it empty, and nothing else would ever fill it again.
         double ratio = 1.0;
-        if (audio_ && locked_) {
+        if (locked_) {
             constexpr double kSoundQueue = 0.060;  // s
-            const double queued = double(SDL_GetAudioStreamQueued(audio_)) / (48000.0 * 4);
-            queued_ += (queued - queued_) * 0.05;
+            if (const double queued = audio_.waiting(); queued >= 0) queued_ += (queued - queued_) * 0.05;
             ratio = kFrameSeconds / panel_.frame * (1.0 + std::round(std::clamp((queued_ - kSoundQueue) * 0.25, -0.005, 0.005) * 2000.0) / 2000.0);
         } else {
             queued_ = 0;
         }
-        if (audio_ && std::fabs(ratio - audio_ratio_) > 1e-4) SDL_SetAudioStreamFrequencyRatio(audio_, float(audio_ratio_ = ratio));
+        if (std::fabs(ratio - audio_ratio_) > 1e-4) audio_.set_speed(audio_ratio_ = ratio);
         return locked_;
     }
 

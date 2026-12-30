@@ -87,10 +87,24 @@ public:
         put({SDL_AUDIO_F32, channels, rate}, samples, frames);
     }
 
+    // How much sound waits to be played, in seconds; under 0 when that is not known (no sound, or the format just changed).
+    double waiting() {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (!stream_ || settling_ > 0) return -1.0;
+        return double(SDL_GetAudioStreamQueued(stream_)) / (double(format_.freq) * SDL_AUDIO_FRAMESIZE(format_));
+    }
+    // The sound a little faster or slower (1 = as made), for a game that keeps in step with the display.
+    void set_speed(double speed) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        speed_ = float(speed);
+        if (stream_) SDL_SetAudioStreamFrequencyRatio(stream_, speed_);
+    }
+
 private:
     void open_with(int channels) {
         format_ = {SDL_AUDIO_S16, channels, 48000};
         stream_ = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &format_, nullptr, nullptr);
+        if (stream_ && speed_ != 1.0f) SDL_SetAudioStreamFrequencyRatio(stream_, speed_);
         if (stream_ && !paused_) SDL_ResumeAudioStreamDevice(stream_);
     }
 
@@ -134,6 +148,7 @@ private:
     SDL_AudioStream* stream_ = nullptr;
     SDL_AudioSpec format_{SDL_AUDIO_S16, 2, 48000};
     int settling_ = 0;
+    float speed_ = 1.0f;
     // NTR_SOUND_FILE=<file> (tests): every sample the game makes, raw, also what a busy PC's output would drop.
     std::FILE* record_ = std::getenv("NTR_SOUND_FILE") ? std::fopen(std::getenv("NTR_SOUND_FILE"), "wb") : nullptr;
     std::string music_folder_, made_folder_;
