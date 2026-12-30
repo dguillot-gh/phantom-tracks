@@ -2286,8 +2286,8 @@ public:
             std::fprintf(stderr, "pad: pointer %s%s (link_free %d needed %d ship mode %d lever %d/%d, frame %llu)\n",
                          pointing ? "on" : "off", pointer_.summoned() ? " (right stick)" : "", int(link_free),
                          int(pin.needed), int(boat_mode), int(boat_rb.valid), int(boat_rb.lever), (unsigned long long)f);
-        // (the Cannon Game: the game counts Link as free to act there, so his A was a second shot, straight ahead)
-        ph::padhooks::set_active(pad_play && !pointing && !(cannon_game && boat_on));
+        // (on deck, Link can count as free to act: his A tap would override the cannon shot)
+        ph::padhooks::set_active(pad_play && !pointing && !boat_on);
         ph::padhooks::set_placing(pad_play);
         ph::padhooks::set_clean_keys(pad_play);  // (Layout below gives the game its buttons: a patch's own checks aside)
         // (aiming: Link walks while the pen is up, stands while it is down; A and B are the item's, not his)
