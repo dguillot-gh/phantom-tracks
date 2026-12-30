@@ -1023,6 +1023,30 @@ void GlPresenter::image(int slot, const uint32_t* argb, int w, int h, const Rect
     glUniform1i(u_swap_, 0);
 }
 
+// The HD font has one weight and sets its letters close, where the DS's are heavier and further apart: each letter is
+// made this much thicker all round (of a capital's height), and this much is added after it (DS pixels, 16-high cell).
+static constexpr float kHdWeight = 0.009f;
+static constexpr float kHdLoose = 0.35f;
+
+// `bmp` (`w` x `h`) made `reach` pixels thicker all round, with the room for it added on every side (the result: how
+// much).
+static int thicken(const unsigned char* bmp, int& w, int& h, float reach, std::vector<unsigned char>& out) {
+    const int r = int(std::ceil(reach)), tw = w + 2 * r, th = h + 2 * r;
+    out.assign(size_t(tw) * size_t(th), 0);
+    for (int dy = -r; dy <= r; ++dy)
+        for (int dx = -r; dx <= r; ++dx) {
+            const float k = std::clamp(reach + 1.0f - std::hypot(float(dx), float(dy)), 0.0f, 1.0f);
+            if (k <= 0.0f) continue;
+            for (int y = 0; y < h; ++y)
+                for (int x = 0; x < w; ++x) {
+                    unsigned char& t = out[size_t(y + r + dy) * size_t(tw) + size_t(x + r + dx)];
+                    t = std::max(t, static_cast<unsigned char>(float(bmp[y * w + x]) * k));
+                }
+        }
+    w = tw, h = th;
+    return r;
+}
+
 void GlPresenter::reset_hd_atlas(float px_height) {
     if (!hd_font_tex_) glGenTextures(1, &hd_font_tex_);
     glActiveTexture(GL_TEXTURE1);
@@ -1057,6 +1081,11 @@ const GlPresenter::HdAtlasGlyph* GlPresenter::get_hd_glyph(uint16_t codepoint) {
     unsigned char* bmp = icons::is_icon(codepoint)  // (a button's icon, button_icons.hpp)
                              ? icons::bitmap(codepoint, hd_atlas_px_, &w, &h, &xoff, &yoff)
                              : stbtt_GetCodepointBitmap(font, scale, scale, int(codepoint), &w, &h, &xoff, &yoff);
+    std::vector<unsigned char> thick;
+    if (bmp && w > 0 && h > 0 && !icons::is_icon(codepoint)) {
+        const int r = thicken(bmp, w, h, kHdWeight * hd_atlas_px_, thick);
+        xoff -= r, yoff -= r;
+    }
 
     HdAtlasGlyph g;
     g.w = w;
@@ -1080,7 +1109,8 @@ const GlPresenter::HdAtlasGlyph* GlPresenter::get_hd_glyph(uint16_t codepoint) {
             glActiveTexture(GL_TEXTURE1);
             glBindTexture(GL_TEXTURE_2D, hd_font_tex_);
             glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-            glTexSubImage2D(GL_TEXTURE_2D, 0, hd_pen_x_, hd_pen_y_, w, h, GL_RED, GL_UNSIGNED_BYTE, bmp);
+            glTexSubImage2D(GL_TEXTURE_2D, 0, hd_pen_x_, hd_pen_y_, w, h, GL_RED, GL_UNSIGNED_BYTE,
+                            thick.empty() ? bmp : thick.data());
             glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
             glActiveTexture(GL_TEXTURE0);
             const float inv = 1.0f / float(kHdAtlasSize);
@@ -1106,8 +1136,8 @@ void GlPresenter::draw_hd_text(int layer, const Rect& where, int wide_extra, con
 
     const float sx = where.w / (256.0f + 2.0f * float(wide_extra));
     const float sy = where.h / 192.0f;
-    // Calibrate capital height to 9.2 DS pixels (for a 16-DS-px cell).
-    constexpr float kCapDsPx = 9.2f;
+    // A capital's height in DS pixels (for a 16-DS-px cell): about the DS letters'.
+    constexpr float kCapDsPx = 10.2f;
     const float target_cap_px = std::clamp(std::round(kCapDsPx * sy), 16.0f, 96.0f);
     // The atlas only grows: its glyphs are scaled to the place drawn, so a bigger atlas draws a small place
     // (the Single minimap) well, where shrinking it there and growing it back for the main screen would
@@ -1163,7 +1193,7 @@ void GlPresenter::draw_hd_text(int layer, const Rect& where, int wide_extra, con
             int adv = 0, lsb = 0;
             stbtt_GetCodepointHMetrics(font, int(g.codepoint), &adv, &lsb);
             if (k + 1 < count) adv += stbtt_GetCodepointKernAdvance(font, int(g.codepoint), int(hd_scratch_[k + 1].codepoint));
-            hd_adv_[k] = float(adv) * units_to_ds;
+            hd_adv_[k] = float(adv) * units_to_ds + kHdLoose * g.cell_h / 16.0f;
         }
     }
     hd_layout::tighten(hd_scratch_, hd_xs_, hd_adv_, float(space_units) * kCapDsPx / cap_units, hd_left_);
@@ -1238,6 +1268,30 @@ void GlPresenter::draw_top_subtitles_on_bottom(const Rect& where, int wide_extra
         reset_hd_atlas(target_cap_px);
     }
 
+    // In the pale box each line is laid out again at the HD font's own widths, as in the game's boxes (draw_hd_text): the
+    // DS's slots are for wider letters.
+    if (box != 0) {
+        const stbtt_fontinfo* font = game::hd_font_info();
+        int hx0 = 0, hy0 = 0, hx1 = 0, hy1 = 0, space = 0, lsb = 0;
+        stbtt_GetCodepointBox(font, 'H', &hx0, &hy0, &hx1, &hy1);
+        const float to_ds = kCapDsPx / std::max(1.0f, float(hy1 - hy0));
+        stbtt_GetCodepointHMetrics(font, ' ', &space, &lsb);
+        const size_t count = hd_scratch_.size();
+        hd_xs_.resize(count);
+        hd_adv_.resize(count);
+        for (size_t k = 0; k < count; ++k) {
+            const HdGlyph& g = hd_scratch_[k];
+            hd_xs_[k] = g.ds_x;
+            hd_adv_[k] = std::max(1.0f, g.char_w);
+            if (icons::is_icon(g.codepoint)) continue;
+            int adv = 0;
+            stbtt_GetCodepointHMetrics(font, int(g.codepoint), &adv, &lsb);
+            if (k + 1 < count) adv += stbtt_GetCodepointKernAdvance(font, int(g.codepoint), int(hd_scratch_[k + 1].codepoint));
+            hd_adv_[k] = (float(adv) * to_ds + kHdLoose) * g.cell_h / 16.0f;
+        }
+        hd_layout::tighten(hd_scratch_, hd_xs_, hd_adv_, float(space) * to_ds, hd_left_);
+    }
+
     // 1. Group glyphs into horizontal lines by ds_y
     struct SubLine {
         float y = 0.0f;
@@ -1273,8 +1327,9 @@ void GlPresenter::draw_top_subtitles_on_bottom(const Rect& where, int wide_extra
             const HdGlyph& g = hd_scratch_[idx];
             const HdAtlasGlyph* ag = get_hd_glyph(g.codepoint);
             if (!ag || ag->empty) continue;
-            line.min_x = std::min(line.min_x, g.ds_x);
-            line.max_x = std::max(line.max_x, g.ds_x + std::max(g.slot_w, float(g.char_w)));
+            line.min_x = std::min(line.min_x, box != 0 ? hd_left_[idx] : g.ds_x);
+            line.max_x = std::max(line.max_x, box != 0 ? hd_left_[idx] + hd_adv_[idx]
+                                                       : g.ds_x + std::max(g.slot_w, float(g.char_w)));
         }
         if (line.max_x > line.min_x) {
             has_visible_text = true;
@@ -1343,7 +1398,11 @@ void GlPresenter::draw_top_subtitles_on_bottom(const Rect& where, int wide_extra
                 const int r = int(g.argb >> 16 & 0xFF), gr = int(g.argb >> 8 & 0xFF), bl = int(g.argb & 0xFF);
                 const bool plain = std::max({r, gr, bl}) - std::min({r, gr, bl}) < 48;
                 set_color(u_color_, plain ? kInk : g.argb);
-                quad({draw_x, draw_y, draw_w, draw_h}, ag->u0, ag->v0, ag->u1, ag->v1);
+                const float full_w = float(ag->w) * scale_x;
+                const float left = where.x + (hd_left_[idx] + line.shift_x + float(wide_extra)) * sx;
+                const float at = icons::is_icon(g.codepoint) ? left + (hd_adv_[idx] * sx - full_w) * 0.5f
+                                                             : left + float(ag->xoff) * scale_x;
+                quad({at, draw_y, full_w, draw_h}, ag->u0, ag->v0, ag->u1, ag->v1);
                 continue;
             }
 

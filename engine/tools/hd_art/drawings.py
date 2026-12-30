@@ -123,8 +123,17 @@ def rupee(x, y, w, h, c, rim, line_):
     return s
 
 
+def speech(r, rim, under, fill, shade="", x=0, h=90):
+    """The left of a message's box, on through its right side (from `x`: -20 for the part after it), `h` high."""
+    return rect(x, 0, 120, h, rim, r) + rect(x + 1, 1, 120, h - 2, under, r - 1) + rect(x + 2, 2, 120, h - 4, fill, r - 2) + shade
+
+
 def ph():
     d = {}
+    d["speech"] = speech(12, "#aaaaaa", "#e3e3e3", "#fbfbfb")
+    d["speech_on"] = speech(12, "#aaaaaa", "#e3e3e3", "#fbfbfb", x=-20)
+    d["answer"] = speech(11, "#aaaaaa", "#e3e3e3", "#fbfbfb", h=24)
+    d["answer_on"] = speech(11, "#aaaaaa", "#e3e3e3", "#fbfbfb", x=-20, h=24)
     rim, body, shine = "#a82828", "#d86c6c", "#e89090"
     under = heart(2, 4, 11, 10.3, "#080404") + heart(2, 3, 11, 10.1, "#fff")
     glint = lambda x, y, r=.62: circle(x, y, r, "#fff")
@@ -218,6 +227,9 @@ def ph():
 
 def st():
     d = {}
+    d["speech"] = speech(12, "#61615a", "#d2d2ca", "#fbfbfb", '<linearGradient id="pearl" gradientUnits="userSpaceOnUse" x1="3.5" y1="3.5" x2="12" y2="12">'
+                         '<stop offset="0" stop-color="#d2d2ba"/><stop offset=".5" stop-color="#efefdc"/><stop offset="1" stop-color="#fbfbfb"/></linearGradient>'
+                         + rect(2, 2, 90, 90, "url(#pearl)", 10))
     import controls
     import icons  # (it uses this file's shapes)
     hi, mid, lo = "#fc3c68", "#e41c50", "#ac0c3c"
