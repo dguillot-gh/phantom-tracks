@@ -4614,6 +4614,7 @@ private:
             ms.interp = view.frame_rate > 0 || view.interp;
             ms.vsync = view.vsync;
             ms.smooth_cuts = view.smooth_cuts;
+            ms.stretch = view.stretch;
             ms.cinema_bars = view.cinema_bars;
             ms.cinema_dof = view.cinema_dof;
             ms.rt_light = view.rt_light;
