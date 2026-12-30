@@ -188,6 +188,9 @@
 #include "bug_report.hpp"
 #include "menu.hpp"
 #include "minimap_draw.hpp"
+#ifdef _WIN32
+#include "win_args.hpp"
+#endif
 #ifdef PH_PC_SETUP
 #include <thread>
 
@@ -196,7 +199,6 @@
 #include "pc_launcher.hpp"
 #include "rom_note.hpp"
 #ifdef _WIN32
-#include "win_args.hpp"
 namespace ntr { std::string win_pick_rom(std::string& error); std::string win_exe_path(); }  // win_pick.cpp
 #else
 #include <unistd.h>
@@ -367,7 +369,8 @@ std::vector<uint8_t> read_file(const fs::path& p) {
 bool write_file_atomic(const fs::path& p, const std::vector<uint8_t>& data) {
     std::error_code ec;
     fs::create_directories(p.parent_path(), ec);
-    const fs::path tmp = p.string() + ".tmp";
+    fs::path tmp = p;
+    tmp += ".tmp";
     {
         std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
         if (!f) return false;
@@ -6275,7 +6278,7 @@ int main(int argc, char** argv) {
     int glow_arg = -1;
     std::optional<std::string> console_name_arg;  // --console-name
     int scale_arg = 0, fixes_arg = -1, language_arg = -2, filter_strength_arg = -1, master_volume_arg = -1;
-#if defined(_WIN32) && defined(PH_PC_SETUP)
+#ifdef _WIN32
     auto arguments = ntr::win_utf8_args(argc, argv);
     std::vector<char*> utf8;
     for (auto& arg : arguments) utf8.push_back(arg.data());

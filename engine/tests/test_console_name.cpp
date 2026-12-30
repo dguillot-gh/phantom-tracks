@@ -23,6 +23,7 @@ int main() {
     CHECK(for_game("Zé日本뷁ㄱ★é", true) == "Zéㄱ★é" && for_game("Zé日本뷁ㄱ★é", false) == "Zé★é");
     CHECK(for_game("링크 A", false) == "A" && for_game("Link", false) == "Link" && for_game("Link", true) == "Link");
     CHECK(for_game("リンク", true) == "リンク" && for_game("リンク", false) == "リンク");
+    CHECK(for_game("Zoë`|~", false) == "Zoë~" && for_game("Éüñç", false) == "Éüñç");
     CHECK(has_letter(0xAC00, true) && has_letter(0xD79D, true) && !has_letter(0xD7A3, true) && !has_letter(0xE000, true));
     int syllables = 0;
     for (unsigned c = 0xAC00; c <= 0xD7A3; c++) syllables += has_letter(c, true);

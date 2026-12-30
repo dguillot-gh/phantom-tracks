@@ -141,7 +141,7 @@ set_target_properties(PhantomTracks PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_
 
 if(WIN32)
   enable_language(RC)
-  target_sources(PhantomTracks PRIVATE ${NTR_ENGINE_SRC}/win_pick.cpp ${NTR_ENGINE_DIR}/frontend/app.rc)
+  target_sources(PhantomTracks PRIVATE ${NTR_ENGINE_SRC}/win_pick.cpp ${NTR_ENGINE_SRC}/win_args.cpp ${NTR_ENGINE_DIR}/frontend/app.rc)
   set_source_files_properties(${NTR_ENGINE_DIR}/frontend/app.rc PROPERTIES
     OBJECT_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/res/app.ico
     INCLUDE_DIRECTORIES ${CMAKE_CURRENT_SOURCE_DIR})

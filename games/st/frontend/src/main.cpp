@@ -169,6 +169,9 @@
 #include "background.hpp"
 #include "bug_report.hpp"
 #include "minimap_draw.hpp"
+#ifdef _WIN32
+#include "win_args.hpp"
+#endif
 #ifdef ST_PC_SETUP
 
 #include "game_builder.hpp"
@@ -293,6 +296,15 @@ struct SlotFiles {
     return f;
 }
 
+fs::path utf8_path(std::string_view text) {
+    return fs::path(std::u8string(text.begin(), text.end()));
+}
+
+std::string u8_string(const fs::path& p) {
+    const auto s = p.u8string();
+    return std::string(s.begin(), s.end());
+}
+
 std::vector<uint8_t> read_file(const fs::path& p) {
     // One sized read in large chunks. (The old istreambuf_iterator copy went byte by byte through the
     // stream's small buffer and grew the vector as it went: on Switch that made the ~64 MB ROM read
@@ -327,7 +339,8 @@ std::vector<uint8_t> read_file(const fs::path& p) {
 bool write_file_atomic(const fs::path& p, const std::vector<uint8_t>& data) {
     std::error_code ec;
     fs::create_directories(p.parent_path(), ec);
-    const fs::path tmp = p.string() + ".tmp";
+    fs::path tmp = p;
+    tmp += ".tmp";
     {
         std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
         if (!f) return false;
@@ -5451,7 +5464,7 @@ bool first_run_setup(const fs::path& base, const fs::path& data_dir, fs::path& r
                 }
                 break;
             }
-            error_box(rom_path.string() + " is not a supported Spirit Tracks dump (USA: clean, D-pad, or D-pad + QoL)."
+            error_box(u8_string(rom_path) + " is not a supported Spirit Tracks dump (USA: clean, D-pad, or D-pad + QoL)."
                       "\nSHA-1 " + ntr::to_hex(ntr::sha1(rom)));
         }
         const SDL_MessageBoxButtonData buttons[] = {
@@ -5558,11 +5571,11 @@ bool build_module(const fs::path& data_dir, const fs::path& rom_path, const fs::
 // Whether `path` is a Spirit Tracks dump this program can build; else `why` says what it is.
 bool supported_rom(const fs::path& path, std::string& why) {
     const std::vector<uint8_t> rom = read_file(path);
-    if (rom.empty()) return why = "Cannot read " + path.string(), false;
+    if (rom.empty()) return why = "Cannot read " + u8_string(path), false;
     const ntr::KnownRom* known = ntr::find_known_rom(ntr::sha1(rom));
     if (!known) known = ntr::find_known_rom(rom);  // (a patched ROM, by CRC-32 and size)
     if (known && known->supported && st::select_release(known->game_code)) return true;
-    why = path.string() + " is not a supported Spirit Tracks dump (USA: clean, D-pad, or D-pad + QoL).\nSHA-1 " +
+    why = u8_string(path) + " is not a supported Spirit Tracks dump (USA: clean, D-pad, or D-pad + QoL).\nSHA-1 " +
           ntr::to_hex(ntr::sha1(rom));
     return false;
 }
@@ -5643,7 +5656,7 @@ bool prepare_migration(const fs::path& data_dir, const fs::path& current_rom, in
         std::string why;
         if (!supported_rom(picked, why)) return error_box(why), false;
         if (rom_state_id(picked) != pick->id)
-            return error_box(picked.string() + " is not the ROM " + slot_name + " was made with."), false;
+            return error_box(u8_string(picked) + " is not the ROM " + slot_name + " was made with."), false;
         keep_previous_rom(data_dir, picked, "");
         rom = previous_rom_for(data_dir, pick->id);
         if (rom.empty()) rom = picked;
@@ -5664,11 +5677,6 @@ bool prepare_migration(const fs::path& data_dir, const fs::path& current_rom, in
 }
 
 std::string mib(uintmax_t bytes) { return std::to_string((bytes + (1u << 19)) >> 20) + " MB"; }
-
-std::string u8_string(const fs::path& p) {
-    const auto s = p.u8string();
-    return std::string(s.begin(), s.end());
-}
 
 // 0: quit, 1: start the game, 2: continue from the resume state, 3: Migrate (`migration`). `rom_path` becomes the ROM the game was built from
 // when the player builds again here; game/st_game.id is written after each build (removed when one fails, so the
@@ -5849,20 +5857,28 @@ int main(int argc, char** argv) {
     std::optional<std::string> console_name_arg;  // --console-name
     int scale_arg = 0, fixes_arg = -1, language_arg = -2, filter_strength_arg = -1, master_volume_arg = -1;
     int music_volume_arg = -1, sfx_volume_arg = -1, beep_volume_arg = -1, mute_background_arg = -1;
+#ifdef _WIN32
+    auto arguments = ntr::win_utf8_args(argc, argv);
+    std::vector<char*> utf8;
+    for (auto& arg : arguments) utf8.push_back(arg.data());
+    argc = int(utf8.size());
+    utf8.push_back(nullptr);
+    argv = utf8.data();
+#endif
     for (int i = 1; i < argc; i++) {
         const std::string a = argv[i];
         const bool has = i + 1 < argc;
-        if (a == "--save-file" && has) save_path = argv[++i];
-        else if (a == "--data-dir" && has) data_dir = argv[++i];
-        else if (a == "--input-script" && has) script_path = argv[++i];
+        if (a == "--save-file" && has) save_path = utf8_path(argv[++i]);
+        else if (a == "--data-dir" && has) data_dir = utf8_path(argv[++i]);
+        else if (a == "--input-script" && has) script_path = utf8_path(argv[++i]);
         else if (a == "--exit-after-frames" && has) exit_after = std::strtoull(argv[++i], nullptr, 10);
-        else if (a == "--module" && has) module_path = argv[++i];
+        else if (a == "--module" && has) module_path = utf8_path(argv[++i]);
         else if (a == "--renderer" && has) renderer_arg = argv[++i];
         else if (a == "--scale" && has) scale_arg = std::atoi(argv[++i]);
         else if (a == "--fullscreen") fullscreen_arg = true;
         else if (a == "--unpaced") unpaced = true;
         else if (a == "--dev") dev_arg = true;
-        else if (a == "--load-state" && has) load_state_arg = argv[++i];
+        else if (a == "--load-state" && has) load_state_arg = utf8_path(argv[++i]);
         else if (a == "--warp" && has) {
             warp_arg = argv[++i];
             const auto number = [&](int& out) {  // (the optional room, then spawn: plain numbers)
@@ -5941,7 +5957,7 @@ int main(int argc, char** argv) {
             }
         }
         else if (a == "--no-settings") {}  // (accepted: tests never write settings anyway, see below)
-        else if (!a.empty() && a[0] != '-' && rom_path.empty()) rom_path = a;
+        else if (!a.empty() && a[0] != '-' && rom_path.empty()) rom_path = utf8_path(a);
         else {
             std::fprintf(stderr, "unknown option %s\n", a.c_str());
             return 2;
@@ -5960,7 +5976,7 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
         return 1;
     }
-    const fs::path base = SDL_GetBasePath() ? fs::path(SDL_GetBasePath()) : fs::path(".");
+    const fs::path base = SDL_GetBasePath() ? utf8_path(SDL_GetBasePath()) : fs::path(".");
 
     // ---- where settings and saves live: --data-dir, else data\ next to the program (portable.txt), else per user ----
     std::error_code ec;
@@ -5968,7 +5984,7 @@ int main(int argc, char** argv) {
         if (fs::exists(base / "portable.txt", ec)) {
             data_dir = base / "data";
         } else if (char* pref = SDL_GetPrefPath("ST-Recomp", ST_DATA_NAME)) {
-            data_dir = pref;
+            data_dir = utf8_path(pref);
             SDL_free(pref);
         }
     }
@@ -6033,13 +6049,13 @@ int main(int argc, char** argv) {
 
     // ---- the ROM and the recompiled game ----
     std::vector<uint8_t> rom = read_file(rom_path);
-    if (rom.empty()) return error_box("Cannot read the game ROM: " + rom_path.string()), 1;
+    if (rom.empty()) return error_box("Cannot read the game ROM: " + u8_string(rom_path)), 1;
     const ntr::Sha1Digest digest = ntr::sha1(rom);
     const std::string rom_sha1 = ntr::to_hex(digest);
     const ntr::KnownRom* known = ntr::find_known_rom(digest);
     if (!known) known = ntr::find_known_rom(rom);  // (a patched ROM, by CRC-32 and size)
     if (!known || !known->supported || !st::select_release(known->game_code, known->revision))
-        return error_box(rom_path.string() + " is not a supported Spirit Tracks dump (USA: clean, D-pad, or D-pad + QoL; "
+        return error_box(u8_string(rom_path) + " is not a supported Spirit Tracks dump (USA: clean, D-pad, or D-pad + QoL; "
                          "Europe: Rev 0 or Rev 1).\nSHA-1 " +
                          rom_sha1), 1;
     st::train::set_release(known->game_code, known->revision);
@@ -6058,7 +6074,7 @@ int main(int argc, char** argv) {
         if (*r.sha1_hex && module_rom == r.sha1_hex) module_known = &r;
     if (!module_known || std::string(module_known->game_code) != known->game_code ||
         module_known->revision != known->revision)
-        return error_box(module_path.string() + " was built from a ROM this program does not know (SHA-1 " + module_rom +
+        return error_box(u8_string(module_path) + " was built from a ROM this program does not know (SHA-1 " + module_rom +
                          "): rebuild it (python scripts/build.py build) from a Spirit Tracks (USA) dump."), 1;
     SDL_Log("ROM: %s (%s); game built from %s", known->region, rom_sha1.c_str(), module_known->region);
     // A game built from a patched ROM: Button actions take over from the patch's own code where every place it
@@ -6249,7 +6265,7 @@ int main(int argc, char** argv) {
 #endif
     if (!load_state_arg.empty()) {
         const fs::path f = ntr::dev::find_test_state(load_state_arg, data_dir);
-        if (f.empty()) return error_box("--load-state: no such state: " + load_state_arg.string()), 2;
+        if (f.empty()) return error_box("--load-state: no such state: " + u8_string(load_state_arg)), 2;
         shared.test_state_load = f;  // (taken by the game thread once it runs)
     }
     if (!warp_arg.empty()) {  // (st_warp.hpp: the first scene change Link makes leads there; no --dev needed)
@@ -6305,7 +6321,7 @@ int main(int argc, char** argv) {
     args.options.sound_rules = st::sound_rules();
     args.options.video = video_for(settings);
     st::set_wide_extra(args.options.video.wide_extra);
-    std::fprintf(stderr, "save: %s (%zu bytes), language: %s\n", save_path.string().c_str(), args.options.save_data.size(),
+    std::fprintf(stderr, "save: %s (%zu bytes), language: %s\n", u8_string(save_path).c_str(), args.options.save_data.size(),
                  language_name(args.options.language));
     SDL_PropertiesID props = SDL_CreateProperties();
     SDL_SetPointerProperty(props, SDL_PROP_THREAD_CREATE_ENTRY_FUNCTION_POINTER, reinterpret_cast<void*>(&game_thread));

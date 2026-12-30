@@ -166,6 +166,9 @@ if(ST_ROM)
   add_dependencies(SpiritTracks st_game)  # (built together, next to the program)
 endif()
 target_link_libraries(SpiritTracks PRIVATE ntr_runtime ntr_common SDL3::SDL3-static)
+if(WIN32)
+  target_sources(SpiritTracks PRIVATE ${NTR_ENGINE_SRC}/win_args.cpp)
+endif()
 
 # ---- first-run setup: the program builds st_game from the player's ROM itself (game_builder.cpp: the recompiler +
 # TinyCC, LGPL), into the data folder. Its headers and config are packed into the program. ----
