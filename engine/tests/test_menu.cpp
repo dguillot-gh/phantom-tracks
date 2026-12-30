@@ -253,7 +253,7 @@ void old_rows_kept() {
     }
     CHECK(has_key(m, "ph", "ship.controls"));  // Ship: controller controls
     CHECK(!has_key(m, "st", "ship.controls"));
-    for (const char* k : {"train.controls", "train.detent", "train.queue", "flute.duet", "flute.blow", "flute.song"}) {
+    for (const char* k : {"train.controls", "train.detent", "train.queue", "flute.duet", "flute.blow", "flute.buttons", "flute.song"}) {
         CHECK(has_key(m, "st", k));  // Train: button controls, stop before reverse, choose switch ahead; the flute
         CHECK(!has_key(m, "ph", k));
     }
@@ -386,6 +386,16 @@ void choices() {
     CHECK(s.auto_blow);  // (Auto Blow: on at first)
     CHECK(choose_row(kRowAutoBlow, 0, s) == MenuResult::Changed && !s.auto_blow);
     CHECK(choose_row(kRowAutoBlow, 1, s) == MenuResult::Changed && s.auto_blow);
+    CHECK(!s.flute_buttons);  // (Flute buttons: off at first)
+    CHECK(choose_row(kRowFluteButtons, 1, s) == MenuResult::Changed && s.flute_buttons);
+    CHECK(choose_row(kRowFluteButtons, 0, s) == MenuResult::Changed && !s.flute_buttons);
+    {
+        MenuState eu = s;
+        eu.flute_buttons_ok = false;
+        const MenuRow* fb = find(eu, kRowFluteButtons);
+        CHECK(fb && !fb->usable());
+        CHECK(choose_row(kRowFluteButtons, 1, eu) == MenuResult::None && !eu.flute_buttons);
+    }
 
     // The ship (Phantom Hourglass).
     s.game = MenuGame::PhantomHourglass;
@@ -635,7 +645,7 @@ void carried_rows() {
         };
         const std::vector<int> text{kRowItemHold, kRowHdText, kRowSubtitles, kRowMinimapHints, kRowVehicleHints, kRowButtonText, kRowButtonIcons,
                                     kRowActionPrompt, kRowPromptStyle};
-        std::vector<int> ph{kRowAutoPuzzles, kRowFishing, kRowAutoHourglass}, st{kRowAutoBlow, kRowAutoDuet};
+        std::vector<int> ph{kRowAutoPuzzles, kRowFishing, kRowAutoHourglass}, st{kRowAutoBlow, kRowAutoDuet, kRowFluteButtons};
         ph.insert(ph.end(), text.begin(), text.end());
         st.insert(st.end(), text.begin(), text.end());
         MenuState other = s;

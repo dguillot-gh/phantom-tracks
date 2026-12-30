@@ -280,6 +280,7 @@ public class NtrGameActivity extends SDLActivity {
         NativeInput.nativeSetClockHour(prefs.getInt("clock", -1));
         if (c.trainControls) NativeInput.nativeSetFluteAutoDuet(pad.autoDuet());
         if (c.trainControls) NativeInput.nativeSetFluteAutoBlow(pad.autoBlow());
+        if (c.trainControls) NativeInput.nativeSetFluteButtons(pad.fluteButtons());
         final InputManager inputs = (InputManager) getSystemService(INPUT_SERVICE);
         if (inputs != null) inputs.registerInputDeviceListener(new InputManager.InputDeviceListener() {
             @Override public void onInputDeviceAdded(int id) { }

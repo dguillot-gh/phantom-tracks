@@ -92,6 +92,9 @@ private:
     int song_pause_frames_ = 0;
 };
 
+// Returns a pointer to the pipe sequence (0..5) of song_index (0..Flute::kSongCount-1) and sets out_len, or nullptr.
+const int* song_notes(int song_index, int& out_len);
+
 // A tap on a blow button or a pipe plays its whole note. The game counts a note only once it has heard some frames of
 // blowing with the pipe under the mouthpiece, so a tap let go sooner was lost: a Lokomo duet played in time failed. A
 // press is kept for kTap frames; held longer, it is as long as it is held. The same note again while the last one is

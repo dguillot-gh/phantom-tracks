@@ -1533,6 +1533,13 @@ final class GameMenu {
         if (st) {
             toggleRow(list, "flute.blow", null, pad.autoBlow(), pad::setAutoBlow);
             toggleRow(list, "flute.duet", null, pad.autoDuet(), pad::setAutoDuet);
+            final boolean eur = LauncherLook.isEuropeRom(gameFilesDir(), cfg.romRelPath, cfg.europeGameCode);
+            final boolean fluteButtonsOk = !eur && NativeInput.nativeFluteButtonsOk();
+            final Item fb = toggleRow(list, "flute.buttons", null, fluteButtonsOk && pad.fluteButtons(), on -> {
+                if (!fluteButtonsOk) return;
+                pad.setFluteButtons(on);
+            });
+            if (!fluteButtonsOk) fb.disable("USA release only: flute hooks are missing on this Europe ROM.");
         }
         choiceRow(list, "controls.item_hold", null, new String[] {"Hold", "Toggle"}, prefs.getInt("item_hold", 0), null,
                 i -> {

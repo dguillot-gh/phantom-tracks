@@ -1,6 +1,7 @@
 // Input from an on-screen pad (the Android app's controls, frontend/android): set from any thread, read by the frontend.
 #pragma once
 
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <mutex>
@@ -143,7 +144,14 @@ extern std::atomic<int> flute_pipe;     // held pipe button 0..5 (-1: none)
 extern std::atomic<int> flute_song;     // one-shot song auto-play request 0..4 (-1: none)
 extern std::atomic<int> flute_single;   // 1: single-screen flute/duet layout on, 0: off
 extern std::atomic<bool> flute_auto_duet;  // optional Lokomo duet auto-pass (default off)
-extern std::atomic<bool> flute_auto_blow;  // holding the flute's pipes blows by itself (default on)
+extern std::atomic<bool> flute_auto_blow;   // holding the flute's pipes blows by itself (default on)
+extern std::atomic<bool> flute_buttons;     // per-pipe flute buttons & visual prompts (default off)
+extern std::atomic<bool> flute_buttons_ok;  // true on releases with flute hooks
+// Where the pipes' buttons are drawn on the touch screen, for a finger on them: x << 16 | y in window pixels, 0 none.
+extern std::array<std::atomic<uint32_t>, 6> flute_spots;
+extern std::atomic<int> flute_spot_reach;  // how far from a button's middle a finger still hits it (window pixels)
+// The pipe whose button is at x, y (the nearest within reach), -1: none.
+int flute_pipe_at(float x, float y);
 
 // Physical keyboard map ("key_map" as in settings.ini), new when key_map_new is set.
 extern std::mutex key_map_mutex;

@@ -148,7 +148,9 @@ void set_flute_auto_duet(bool on);
 // let go and the tap's note plays on, only on the pipe it started on.
 enum class Breath { None, Held, Tail };
 void set_flute_breath(Breath breath);
-int flute_pipe();  // the pipe the slide has under Link's mouth (0..5)
+int flute_pipe();   // the pipe the slide has under Link's mouth (0..5)
+int flute_slide();  // raw slide value at r0 + 0x2B8 in st_flute_screen
+bool in_duet();     // true while a Lokomo duet update is active
 // What touches the flute's screen: the stick's own stylus, or a finger, the mouse or another touch.
 enum class Pen { Up, Stick, Touch };
 void set_flute_pen(Pen pen);
