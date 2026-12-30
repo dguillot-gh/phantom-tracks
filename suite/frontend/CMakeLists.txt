@@ -105,7 +105,7 @@ add_executable(PhantomTracks
   ${NTR_ENGINE_SRC}/vehicle_binds.cpp
   ${NTR_ENGINE_SRC}/bug_report.cpp
   ${NTR_ENGINE_SRC}/cpu_info.cpp
-  ${NTR_ENGINE_SRC}/log_file.cpp
+  ${NTR_ENGINE_SRC}/open_file.hpp ${NTR_ENGINE_SRC}/log_file.cpp
   ${NTR_ENGINE_SRC}/game_builder.cpp ${NTR_ENGINE_SRC}/game_compile.cpp
   ${NTR_ENGINE_SRC}/save_pack.cpp
   ${NTR_ENGINE_SRC}/embedded_toolchain.cpp

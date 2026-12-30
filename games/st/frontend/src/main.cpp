@@ -290,7 +290,7 @@ struct SlotFiles {
     for (int i = 0; i < kCards; i++) {
         std::vector<uint32_t> px;
         int w = 0, h = 0;
-        if (!f.times[size_t(i)].empty() && ntr::read_png(slot_file(dir, card_slot(i), "png").string(), px, w, h) && w == kW && h == kH * 2)
+        if (!f.times[size_t(i)].empty() && ntr::read_png(slot_file(dir, card_slot(i), "png"), px, w, h) && w == kW && h == kH * 2)
             f.pixels[size_t(i)] = std::move(px);
     }
     return f;
@@ -1304,7 +1304,7 @@ public:
                         s_.wheel_cycle_step.store(dir);
                 }
                 if (st.item_key >= 0) s_.item_equip_slot.store(st.item_key);
-                if (!st.shot.empty()) shot(st.shot);
+                if (!st.shot.empty()) shot(utf8_path(st.shot));
                 if (!st.wshot.empty()) window_shot_ = st.wshot;
                 if (st.go_to[0] >= 0) st::warp::go(st.go_to[0], st.go_to[1], st.go_to[2]);
                 if (st.map) s_.single_peek = !s_.single_peek.load();
@@ -2326,7 +2326,7 @@ public:
         if (s_.shot_request.exchange(false)) {
             std::error_code ec;
             fs::create_directories(s_.shot_dir, ec);
-            shot((s_.shot_dir / ("shot-" + std::to_string(SDL_GetTicks()) + ".png")).string());
+            shot(s_.shot_dir / ("shot-" + std::to_string(SDL_GetTicks()) + ".png"));
         }
         if (continue_ && f == 2) continue_ = false, start_load(kResumeSlot);
         if (start_slot_ && f == 2) {
@@ -2794,7 +2794,7 @@ public:
                 for (const ScriptStep& st : script_) {
                     if (st.frame == f) {
                         if (st.quit) quit = true;
-                        if (!st.shot.empty()) shot(st.shot);
+                        if (!st.shot.empty()) shot(utf8_path(st.shot));
                         if (!st.wshot.empty()) window_shot_ = st.wshot;
                         if (st.tx >= 0) in.tap = true, in.tap_x = st.tx, in.tap_y = st.ty;  // (canvas pixels)
                     }
@@ -2970,7 +2970,7 @@ public:
         if (slot == kResumeSlot) ntr::continue_capture::clear(s_.state_dir);
         if (!write_file_atomic(slot_file(s_.state_dir, slot, "state"), state))
             return s_.say("Could not write slot " + std::to_string(slot));
-        if (!thumb_.empty()) ntr::write_png(slot_file(s_.state_dir, slot, "png").string(), thumb_.data(), kW, kH * 2);
+        if (!thumb_.empty()) ntr::write_png(slot_file(s_.state_dir, slot, "png"), thumb_.data(), kW, kH * 2);
         // The HD text shown in its boxes (never drawn into the DS's memory: st_text.hpp), beside the state.
         write_file_atomic(slot_file(s_.state_dir, slot, "hdtext"), st::hd_text_save());
         const std::time_t now = std::time(nullptr);
@@ -3282,7 +3282,7 @@ private:
             } done{autosave_writing_};
             const std::vector<uint8_t> state = pack();
             if (!write_file_atomic(slot_file(dir, slot, "state"), state)) return s_.say("Could not write the autosave");
-            if (!thumb.empty()) ntr::write_png(slot_file(dir, slot, "png").string(), thumb.data(), kW, kH * 2);
+            if (!thumb.empty()) ntr::write_png(slot_file(dir, slot, "png"), thumb.data(), kW, kH * 2);
             write_file_atomic(slot_file(dir, slot, "hdtext"), hd);
             const std::time_t now = std::time(nullptr);
             char when[32] = "saved";
@@ -3370,7 +3370,7 @@ private:
         info.scene = at.scene, info.room = at.room;
         const fs::path file = ntr::dev::new_dev_state(s_.dev_state_dir, std::time(nullptr), info);
         if (file.empty() || !write_file_atomic(file, state)) return s_.say("Could not write the dev state");
-        if (!thumb_.empty()) ntr::write_png(fs::path(file).replace_extension(".png").string(), thumb_.data(), kW, kH * 2);
+        if (!thumb_.empty()) ntr::write_png(fs::path(file).replace_extension(".png"), thumb_.data(), kW, kH * 2);
         write_file_atomic(fs::path(file).replace_extension(".hdtext"), st::hd_text_save());  // (as beside a slot)
         ntr::dev::write_dev_state_info(file, info);
         ntr::dev::prune_quick_states(s_.dev_state_dir);
@@ -3415,11 +3415,11 @@ private:
     }
 
     // Both screens of the frame being shown, stacked, as a PNG (at the renderer's resolution).
-    void shot(const std::string& path) {
+    void shot(const fs::path& path) {
         std::vector<uint32_t> pixels;
         int w = kW, h = kH * 2;
         screens(pixels, w, h);
-        if (!ntr::write_png(path, pixels.data(), w, h)) std::fprintf(stderr, "screenshot: cannot write %s\n", path.c_str());
+        if (!ntr::write_png(path, pixels.data(), w, h)) std::fprintf(stderr, "screenshot: cannot write %s\n", u8_string(path).c_str());
     }
 
     // The settings' video, as wide as the scene wants (boss_cam_extra_); a joined scene's screens are drawn wider by the
@@ -4228,7 +4228,7 @@ private:
             if (!wheel_shot_.empty()) {  // (a scripted run's picture of it: the window)
                 std::vector<uint32_t> px;
                 int sw = 0, sh = 0;
-                if (gl_->read_window(px, sw, sh) && !ntr::write_png(wheel_shot_, px.data(), sw, sh))
+                if (gl_->read_window(px, sw, sh) && !ntr::write_png(utf8_path(wheel_shot_), px.data(), sw, sh))
                     std::fprintf(stderr, "screenshot: cannot write %s\n", wheel_shot_.c_str());
                 wheel_shot_.clear();
             }
@@ -4354,7 +4354,7 @@ private:
         if (!window_shot_.empty()) {  // (a scripted run's picture of the window)
             std::vector<uint32_t> px;
             int sw = 0, sh = 0;
-            if (gl_->read_window(px, sw, sh) && !ntr::write_png(window_shot_, px.data(), sw, sh))
+            if (gl_->read_window(px, sw, sh) && !ntr::write_png(utf8_path(window_shot_), px.data(), sw, sh))
                 std::fprintf(stderr, "screenshot: cannot write %s\n", window_shot_.c_str());
             window_shot_.clear();
         }

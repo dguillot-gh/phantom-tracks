@@ -2,6 +2,7 @@
 // writing each line to <data>/log.txt (with the time), to logcat on the phone, and to the console the output went to
 // before, when there is one (a PC started from a terminal).
 #include "log_file.hpp"
+#include "open_file.hpp"
 #include "ntr/log_redaction.hpp"
 
 #include <SDL3/SDL.h>
@@ -47,17 +48,9 @@ int console = -1;   // where the output went before (a terminal), or -1
 bool piped = false;
 std::atomic<bool> reader_done{false};
 
-std::FILE* open_append(const fs::path& p) {
-#ifdef _WIN32
-    return _wfopen(p.c_str(), L"ab");
-#else
-    return std::fopen(p.c_str(), "ab");
-#endif
-}
-
 void open_file() {  // (under the mutex)
     std::error_code ec;
-    file = open_append(dir / "log.txt");
+    file = ntr::open_file(dir / "log.txt", "ab");
     file_bytes = file ? fs::file_size(dir / "log.txt", ec) : 0;
     if (ec) file_bytes = 0;
 }

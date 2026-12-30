@@ -1,4 +1,5 @@
 #include "title_music.hpp"
+#include "open_file.hpp"
 
 #include <algorithm>
 #include <array>
@@ -36,7 +37,7 @@ uint32_t u32(const Bytes& b, size_t at) { return get(b, at, 4); }
 
 class Rom {
 public:
-    explicit Rom(const fs::path& p) : f_(std::fopen(p.string().c_str(), "rb")) {
+    explicit Rom(const fs::path& p) : f_(ntr::open_file(p, "rb")) {
         if (!f_) throw Bad("the ROM cannot be opened");
         std::fseek(f_, 0, SEEK_END);
         size_ = uint32_t(std::ftell(f_));
@@ -744,7 +745,7 @@ bool write_wav(const fs::path& path, const Song& song, const std::string& tag, s
     fs::create_directories(path.parent_path(), ec);
     fs::path part = path;
     part += ".part";
-    std::FILE* f = std::fopen(part.string().c_str(), "wb");
+    std::FILE* f = ntr::open_file(part, "wb");
     if (!f) return error = "cannot write to " + path.parent_path().string(), false;
     bool ok = std::fwrite(h.data(), 1, h.size(), f) == h.size();
     ok = ok && std::fwrite(song.samples.data(), 2, song.samples.size(), f) == song.samples.size();
@@ -759,7 +760,7 @@ bool write_wav(const fs::path& path, const Song& song, const std::string& tag, s
 }
 
 bool read_wav(const fs::path& path, WavInfo& info) {
-    const std::unique_ptr<std::FILE, int (*)(std::FILE*)> f(std::fopen(path.string().c_str(), "rb"), std::fclose);
+    const std::unique_ptr<std::FILE, int (*)(std::FILE*)> f(ntr::open_file(path, "rb"), std::fclose);
     if (!f) return false;
     Bytes b(12);
     info = {};

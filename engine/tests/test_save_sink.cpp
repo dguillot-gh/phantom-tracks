@@ -59,11 +59,23 @@ void real_by_default() {
     // The first save after a save state was loaded: the file as it was is kept beside it.
     CHECK(sink.write({4, 5}, true));
     CHECK(get(real) == std::vector<uint8_t>({4, 5}));
-    CHECK(get(fs::path(real.string() + ".bak-before-state")) == std::vector<uint8_t>({1, 2, 3}));
+    CHECK(get(dir / "saves" / "game.sav.bak-before-state") == std::vector<uint8_t>({1, 2, 3}));
     CHECK(sink.real_unchanged());  // (the sandbox is off: nothing to compare)
     std::string detail;
     CHECK(sink.exit_sandbox(&detail) && !detail.empty());  // (not on: no effect)
     CHECK(sink.target() == SaveTarget::Real);
+}
+
+void backup_in_unicode_folder() {
+    const fs::path dir = fresh_dir("ntr_save_sink_unicode") / u8"ë 日本";
+    fs::create_directories(dir);
+    const fs::path real = dir / "game.sav";
+    SaveSink sink(real, dir / "sandbox.sav", false, put);
+    CHECK(sink.write({1, 2}, false));
+    CHECK(sink.write({3}, true));
+    CHECK(get(real) == std::vector<uint8_t>({3}));
+    CHECK(get(dir / "game.sav.bak-before-state") == std::vector<uint8_t>({1, 2}));
+    fs::remove_all(dir);
 }
 
 void sandbox_never_writes_the_real_file() {
@@ -82,7 +94,7 @@ void sandbox_never_writes_the_real_file() {
     CHECK(g_written.size() == 3);
     CHECK(get(box) == std::vector<uint8_t>({1, 2, 3}));
     CHECK(get(real) == std::vector<uint8_t>({9, 9, 9, 9}));
-    CHECK(!fs::exists(fs::path(real.string() + ".bak-before-state")));
+    CHECK(!fs::exists(dir / "saves" / "game.sav.bak-before-state"));
     CHECK(sink.real_unchanged());
     std::string detail;
     CHECK(sink.exit_sandbox(&detail));
@@ -131,6 +143,7 @@ void read_only_writes_nothing() {
 
 int main() {
     real_by_default();
+    backup_in_unicode_folder();
     sandbox_never_writes_the_real_file();
     a_change_of_the_real_file_is_noticed();
     read_only_writes_nothing();

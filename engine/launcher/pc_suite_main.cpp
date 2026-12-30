@@ -1173,7 +1173,7 @@ void append_launcher_rows(std::vector<ntr::launcher::Option>& opts,
     std::vector<std::string> music = {"Off", "Title theme"};
     for (size_t i = 1; i < tracks.size(); i++)
         music.push_back("Track " + std::to_string(i + 1) + " of " + std::to_string(tracks.size()));
-    for (auto& f : files) music.push_back(fs::u8path(f).stem().string());
+    for (auto& f : files) music.push_back(u8(fs::u8path(f).stem()));
     std::vector<std::string> volumes;
     for (int i = 0; i <= 10; i++) volumes.push_back(std::to_string(i * 10) + "%");
     const std::string picture = cfg_get(shared, ux::continue_picture_key(game),
