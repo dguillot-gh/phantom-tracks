@@ -658,6 +658,30 @@ ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "    glDisable(GL_SCISSOR_TEST);\n}\n\n
 
 void GLRenderer2D::DrawSprites(u32 line)
 ]=])
+# HD pictures (FfccHdSprites): the 2D sprites enlarged into smooth shapes (ffcc_hd_sprites.inc), read by 2DSpriteFS below.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/ffcc_hd_sprites.inc)
+file(READ ${CMAKE_CURRENT_SOURCE_DIR}/ffcc_hd_sprites.inc ffcc_hd_sprites_body)
+string(REPLACE "\r\n" "\n" ffcc_hd_sprites_body "${ffcc_hd_sprites_body}")
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "#include \"GPU3D.h\"\n" "#include \"GPU3D.h\"\n#include <algorithm>\n#include <cstdlib>\n#include <vector>\n#include \"xxhash/xxhash.h\"\n#include \"ntr/hd_art.hpp\"\n")
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "GLRenderer2D::GLRenderer2D(melonDS::GPU2D& gpu2D, GLRenderer& parent)\n"
+  "${ffcc_hd_sprites_body}\nGLRenderer2D::GLRenderer2D(melonDS::GPU2D& gpu2D, GLRenderer& parent)\n")
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "GLRenderer2D::~GLRenderer2D()\n{\n"
+  "GLRenderer2D::~GLRenderer2D()\n{\n    ffcc_hd::forget(true); // ffcc patch: HD pictures\n")
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "    glBindVertexArray(SpritePreVtxArray);\n    glDrawArrays(GL_TRIANGLES, 0, vtxnum);\n" [=[
+    glBindVertexArray(SpritePreVtxArray);
+    glDrawArrays(GL_TRIANGLES, 0, vtxnum);
+    if (FfccHdSprites) // ffcc patch: HD pictures
+    {
+        u8* vram; u32 mask;
+        GPU2D.GetOBJVRAM(vram, mask);
+        ffcc_hd::sprites(GPU2D.Num, SpriteConfig.uOAM, NumSprites, vram, mask, TempPalBuffer,
+                         GPU2D.OBJMosaicSize[0] > 0 || GPU2D.OBJMosaicSize[1] > 0);
+    }
+]=])
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "void GLRenderer2D::VBlank()\n{\n"
+  "void GLRenderer2D::VBlank()\n{\n    if (ffcc_hd::next_frame(GPU2D.Num)) SpriteDirty = true; // ffcc patch: HD pictures\n")
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "    glUseProgram(SpriteShader);\n    glUniform1i(glGetUniformLocation(SpriteShader, \"uExtra\")"
+  "    glUseProgram(SpriteShader);\n    ffcc_hd::use(SpriteShader, GPU2D.Num); // ffcc patch: HD pictures\n    glUniform1i(glGetUniformLocation(SpriteShader, \"uExtra\")")
 ffcc_write_patched(gpu2d_gl_src ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/GPU2D_OpenGL.cpp)
 
 # NDSCart.cpp: fast cartridge transfers. The game reads the card with the CPU waiting on every word, at the card's
@@ -1421,6 +1445,9 @@ target_link_libraries(melonds_core PUBLIC ntr_texfilter)
 # (the seam camera's clip transform and render choice: runtime/include/ntr/seam_camera.h, in GPU3D.cpp and GPU.cpp)
 target_include_directories(melonds_core PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../runtime/include)  # (engine/third_party/texfilter; its header is in the cache's)
 # (PlatformOGL.h's fallback for MELONDS_GL_HEADER is double-quoted, so define it as melonDS's frontend does.)
+if(NTR_GLES_SHADERS)
+  target_compile_definitions(melonds_core PRIVATE NTR_GLES_SHADERS=1)  # (ffcc_hd_sprites.inc has its own shaders)
+endif()
 target_compile_definitions(melonds_core PUBLIC OGLRENDERER_ENABLED MELONDS_GL_HEADER=\"frontend/glad/glad.h\")
 
 # The GL renderers' GLSL sources, embedded as C string headers (as melonDS's own OpenGL_shaders/CMakeLists.txt does).
@@ -1549,6 +1576,10 @@ ffcc_patch(shader_2DSpriteVS 2DSpriteVS.glsl "    fSpriteIndex = vSpriteIndex;\n
     fRotscale = ivec4(256, 0, 0, 256);
     if (rot != -1) fRotscale = uRotscale[rot];
 ]=])
+# HD pictures (ffcc_hd_sprites.inc): each sprite's place in the atlas, 0 where the DS's pixels are drawn.
+ffcc_patch(shader_2DSpriteVS 2DSpriteVS.glsl "flat out ivec4 fRotscale;\n" "flat out ivec4 fRotscale;\nflat out int fHdAt;\nuniform ivec4 uHdAt[32];\n")
+ffcc_patch(shader_2DSpriteVS 2DSpriteVS.glsl "    if (rot != -1) fRotscale = uRotscale[rot];\n"
+  "    if (rot != -1) fRotscale = uRotscale[rot];\n    fHdAt = uHdAt[vSpriteIndex >> 2][vSpriteIndex & 3];\n")
 ffcc_write_patched(shader_2DSpriteVS ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/OpenGL_shaders/2DSpriteVS.glsl)
 file(READ ${MS}/OpenGL_shaders/2DSpriteFS.glsl shader_2DSpriteFS)
 string(REPLACE "\r\n" "\n" shader_2DSpriteFS "${shader_2DSpriteFS}")
@@ -1563,6 +1594,32 @@ foreach(field "Size|fSprite0.xy" "OBJMode|fSprite0.z" "Type|fSprite0.w" "PalOffs
   list(GET field 1 to)
   ffcc_patch(shader_2DSpriteFS 2DSpriteFS.glsl "uOAM[fSpriteIndex].${from}" "${to}")
 endforeach()
+# HD pictures (ffcc_hd_sprites.inc): the enlarged picture, premultiplied, read between its texels.
+ffcc_patch(shader_2DSpriteFS 2DSpriteFS.glsl "void main()\n{\n    vec4 col, flags = vec4(0);\n" [=[
+flat in int fHdAt;
+uniform sampler2D HdTex, HdArtTex;
+uniform float uHdArtUp;
+
+vec4 HdSpritePixel(vec2 coord)
+{
+    int n = abs(fHdAt) - 1;
+    vec2 at = vec2(float(n & 0xFFFF), float(n >> 16));
+    if (fHdAt < 0) // (our own drawings: the pieces lie on their sheet as they do on the screen)
+    {
+        vec4 a = texture(HdArtTex, (at + coord * uHdArtUp) / vec2(textureSize(HdArtTex, 0)));
+        return a.a < 0.5 ? vec4(0.0) : vec4(a.rgb / a.a, 1.0);
+    }
+    vec2 p = clamp(coord * 4.0, vec2(0.5), vec2(fSprite0.xy) * 4.0 - 0.5);
+    vec4 c = texture(HdTex, (at + p) / vec2(4096.0, 2048.0));
+    return c.a < 0.5 ? vec4(0.0) : vec4(c.rgb / c.a, 1.0);
+}
+
+void main()
+{
+    vec4 col, flags = vec4(0);
+]=])
+ffcc_patch(shader_2DSpriteFS 2DSpriteFS.glsl "        col = GetSpritePixel(fSpriteIndex, coord);\n"
+  "        col = fHdAt != 0 ? HdSpritePixel(coord) : GetSpritePixel(fSpriteIndex, coord);\n")
 ffcc_write_patched(shader_2DSpriteFS ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/OpenGL_shaders/2DSpriteFS.glsl)
 file(READ ${MS}/OpenGL_shaders/FinalPassFS.glsl shader_FinalPassFS)
 string(REPLACE "\r\n" "\n" shader_FinalPassFS "${shader_FinalPassFS}")

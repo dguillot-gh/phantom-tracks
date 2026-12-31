@@ -272,6 +272,7 @@ public final class NativeInput {
     /** True when this ROM release has the flute hooks required for Flute buttons. */
     public static native boolean nativeFluteButtonsOk();
 
+
     /** 3D fixes bitmask (0..3: bit 1 = fewer seams, bit 2 = stable textures). */
     public static native void nativeSetFixes(int fixes);
 

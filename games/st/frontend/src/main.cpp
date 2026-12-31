@@ -76,6 +76,7 @@
 #include "game_info.hpp"  // (NTR_GAME_SHORT)
 #include "game.hpp"
 #include "game_module.hpp"
+#include "hd_art.hpp"
 #include "layout.hpp"
 #include "auto_settle.hpp"
 #include "autosave.hpp"
@@ -410,7 +411,7 @@ struct Settings {
     int wide_mode = 1;    // 1: 16:9, 2: 21:9, 3: 16:10
     int tex_filter = 0;   // 3D texture filter (GPU/Compute): 0 Off, 1 Smooth, 2..4 xBR 2x..4x, 5..7 HQ2x..4x
     int fixes = 0;        // 3D fixes, bits: 1 fewer seams (GPU renderer's better polygons), 2 stable textures (no warp)
-    bool hd_text = false; // render OBJ dialogue text with an embedded vector TrueType font
+    bool hd_text = false; // HD text and menus: the dialogue in a vector font; with OpenGL, hearts, icons and menus as smooth shapes
     bool subtitles = false; // replicate top-screen dialogue as subtitles on touch screen
     bool button_text = false;  // the game's text names the bound keys or buttons (st_dialogue.hpp; shown once it has rules)
     bool button_icons = true;  // the buttons and keys shown as icons, not their names (button_icons.hpp)
@@ -752,6 +753,7 @@ ntr::VideoSettings video_for(const Settings& s) {
     v.hud_profile.hanging_from_top = true;  // (the train's horn cord)
     v.wide_follow_scene = true;  // (the game sets its full-screen viewport once per scene)
     v.tex_filter = ntr::TextureFilter(std::clamp(s.tex_filter, 0, 7));  // (OpenGL only: apply_video)
+    v.hd_sprites = s.hd_text;  // (HD text and menus: the 2D sprites with the letters)
     v.better_polygons = (s.fixes & 1) != 0;  // (seams between polygons in upscaled 3D)
     v.stable_textures = (s.fixes & 2) != 0;  // (textures the DS bends with the view, smeared)
     v.interpolate = s.frame_rate > 0;  // (all renderers: the 3D's matrices are blended before it is drawn)
@@ -5747,7 +5749,7 @@ int run_launcher(const fs::path& base, const fs::path& data_dir, fs::path& rom_p
             {"3D frame rate", {"Off", "60", "120", "144", "165", "240"}, std::clamp(s.frame_rate, 0, 5),
              {true, true, true, true, true, true}},
             {"Fullscreen", {"Off", "On"}, s.fullscreen ? 1 : 0, {true, true}},
-            {"HD text", {"Off", "On"}, s.hd_text ? 1 : 0, {true, true}},
+            {"HD text and menus", {"Off", "On"}, s.hd_text ? 1 : 0, {true, true}},
             // Developer option, for testing only (gameplay bugs may happen; not saved): no 60 fps limit, no sound.
             {"Developer (testing only)", {"60 fps", "Unpaced"}, ntr::pad::unpaced.load() ? 1 : 0, {true, true}},
             // Developer option: the frame timing log in log.txt, with each slow frame (for slowdown reports).
@@ -6165,6 +6167,7 @@ int main(int argc, char** argv) {
     ntr::pad::fps = settings.fps;
     ntr::pad::fps_corner = settings.fps_corner;
     st::set_hd_text_enabled(settings.hd_text, settings.subtitles);
+    ntr::load_hd_art(data_dir);
 
     // ---- window: the largest whole multiple of the DS screen that fits the desktop with room to spare ----
     SDL_Rect usable{0, 0, 1280, 720};
@@ -6564,7 +6567,7 @@ int main(int argc, char** argv) {
         const bool video = ms.gpu != settings.gpu || ms.compute != settings.compute || ms.scale != settings.scale ||
                            ms.wide != settings.wide || (ms.wide && ms.wide_mode != settings.wide_mode) ||
                            ((ms.layout == Layout::Both) != (settings.layout == Layout::Both) && (settings.wide || ms.wide)) ||
-                           ms.textures != settings.tex_filter || ms.fixes != settings.fixes ||
+                           ms.textures != settings.tex_filter || ms.fixes != settings.fixes || ms.hd_text != settings.hd_text ||
                            ms.frame_rate != settings.frame_rate || ms.interp != settings.interp ||
                            ms.smooth_cuts != settings.smooth_cuts;
         const bool lang_changed = ms.language != settings.language;
@@ -7926,6 +7929,7 @@ int main(int argc, char** argv) {
             changed = true;
         }
         if (const int want = ntr::pad::hd_text.exchange(-1); want >= 0) {
+            video |= (want != 0) != settings.hd_text;  // (its hearts, icons and menus)
             settings.hd_text = want != 0;
             st::set_hd_text_enabled(settings.hd_text, settings.subtitles);
             changed = true;

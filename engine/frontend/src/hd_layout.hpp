@@ -1,4 +1,5 @@
-// HD dialogue letters at the HD font's own widths (#271). The game lays each line out for its DS font, whose letters
+// HD dialogue letters in the DS's own places (fit: the game's text boxes), or at the HD font's own widths (tighten: a
+// remark's pale box, #271). There: the game lays each line out for its DS font, whose letters
 // are wide-set; drawn in a narrower TrueType font at those places, the letters stood apart. So each line is laid out
 // again: its letters one after another at the HD font's advances (with kerning), a word gap the HD font's space, and
 // the line kept where the game put it: its start, or its middle (a centred line), or its end (a right-aligned one).
@@ -25,6 +26,14 @@ constexpr float kMaxSpacing = 2.0f;
 // the box to compare, a cell's height. The words after it start at their DS place, as after a symbol the DS draws.
 // (A word gap alone can be 8 DS pixels or more: Phantom Hourglass's is.)
 constexpr float kKeptRoom = 8.0f;
+
+// How wide a letter `ink` DS pixels wide is drawn in the DS letter's place, `slot` wide: as wide as the DS's, but never so
+// far from its own width that its shape looks wrong. One upright stroke (i, l, a full stop) keeps its own: made wider it
+// would only be a thicker stroke than its neighbours'.
+inline float fit(float ink, float slot) {
+    if (ink < 3.2f) return ink;
+    return std::fmin(std::fmax(slot * 0.97f, ink * 0.88f), ink * 1.18f);
+}
 
 inline float pen_gap(const std::vector<HdGlyph>& gl, const std::vector<float>& xs, size_t i) {
     return (xs[i + 1] - gl[i + 1].ds_left) - (xs[i] - gl[i].ds_left + gl[i].char_w);

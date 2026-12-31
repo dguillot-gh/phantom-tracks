@@ -31,6 +31,12 @@ static void line(std::vector<HdGlyph>& gl, std::vector<float>& xs, float x, floa
 
 int main() {
     std::vector<float> out;
+    {  // A letter fills the DS letter's place, within reason: a much narrower or wider place changes it only so far.
+        CHECK(near(ntr::hd_layout::fit(8.0f, 8.0f), 7.76f));
+        CHECK(near(ntr::hd_layout::fit(6.0f, 4.0f), 5.28f));
+        CHECK(near(ntr::hd_layout::fit(4.0f, 8.0f), 4.72f));
+        CHECK(near(ntr::hd_layout::fit(2.2f, 3.0f), 2.2f));  // (an l: no thicker for its wide place)
+    }
     {  // A left-aligned line: from where the game starts it, letters at the HD advances.
         std::vector<HdGlyph> gl; std::vector<float> xs;
         line(gl, xs, 16, 150, 4, 8);

@@ -10,6 +10,9 @@ struct stbtt_fontinfo;
 
 namespace ntr {
 
+// The HD font's letter for a game's character: the games write a straight apostrophe, which their own font draws curly.
+constexpr uint16_t hd_letter(uint16_t codepoint) { return codepoint == u'\'' ? uint16_t{0x2019} : codepoint; }
+
 // One glyph queued for HD rendering on a DS screen (coordinates in DS pixels, 256x192).
 struct HdGlyph {
     uint16_t codepoint = 0;  // UTF-16 code unit (BMP)
@@ -28,6 +31,8 @@ struct HdGlyph {
     // The DS drew this letter itself (HD text off when it was written), recorded only so Top text on touch can show
     // it as a subtitle: never lettered over the screen it is already in.
     bool ds_drawn = false;
+    // Drawn thicker: a title card's name (its font comes in one weight).
+    bool bold = false;
     // The rows of the screen (DS pixels) it is drawn in: less than all where a sprite covers it (hd_cover.hpp).
     float clip_y0 = -1000.0f, clip_y1 = 1000.0f;
 };

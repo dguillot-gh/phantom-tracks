@@ -114,7 +114,7 @@ ph ACCESSIBILITY main puzzle.auto_solve toggle Auto Puzzle Solve
 ph ACCESSIBILITY main ship.fishing_assist toggle Fishing assist
 ph ACCESSIBILITY main fight.auto_hourglass toggle Auto hourglass
 ph ACCESSIBILITY main controls.item_hold choice Item ready (L / R)
-ph ACCESSIBILITY main display.hd_text toggle HD text
+ph ACCESSIBILITY main display.hd_text toggle HD text and menus
 ph ACCESSIBILITY main display.subtitles toggle Subtitles (top screen text)
 ph ACCESSIBILITY main display.minimap_hints toggle Minimap hints
 ph ACCESSIBILITY main display.vehicle_hints toggle Ship and train hints
@@ -246,7 +246,7 @@ st ACCESSIBILITY main flute.blow toggle Auto Blow
 st ACCESSIBILITY main flute.duet toggle Auto Duet
 st ACCESSIBILITY main flute.buttons toggle Flute buttons
 st ACCESSIBILITY main controls.item_hold choice Item ready (L / R)
-st ACCESSIBILITY main display.hd_text toggle HD text
+st ACCESSIBILITY main display.hd_text toggle HD text and menus
 st ACCESSIBILITY main display.subtitles toggle Subtitles (top screen text)
 st ACCESSIBILITY main display.minimap_hints toggle Minimap hints
 st ACCESSIBILITY main display.vehicle_hints toggle Ship and train hints

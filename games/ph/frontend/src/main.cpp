@@ -78,6 +78,7 @@
 #include "game_info.hpp"  // (NTR_GAME_SHORT)
 #include "game.hpp"
 #include "game_module.hpp"
+#include "hd_art.hpp"
 #include "layout.hpp"
 #include "auto_settle.hpp"
 #include "cameras.hpp"
@@ -446,7 +447,7 @@ struct Settings {
     bool menu_pause = true;    // the game waits while the menu is open (Pause in this menu)
     int mouse_cursor = 0;      // the system's cursor over the game (mouse_cursor.hpp): 0 shown, 1 hidden while playing
     int mouse = 0;             // where the mouse may go during play (MouseFrame): 0 free, 1 drag, 2 always
-    bool hd_text = false; // render OBJ dialogue text with an embedded vector TrueType font
+    bool hd_text = false; // HD text and menus: the dialogue in a vector font; with OpenGL, hearts, icons and menus as smooth shapes
     int frame_rate = 0;   // 3D frame rate: 0 Off, 1 60, 2 120, 3 144, 4 165, 5 240
     bool interp = false;  // 3D at 60 fps: the game's 30 fps 3D blended (synced with frame_rate > 0)
     bool vsync = false;        // the picture waits for the monitor's refresh (vsync.hpp)
@@ -787,6 +788,7 @@ ntr::VideoSettings video_for(const Settings& s) {
     v.hud_sides = v.hud_edges;       // (the rupee count with its icon, the menu bar with the Menu button)
     v.hud_profile.hearts_top_left = true;  // (the Menu button at the left)
     v.tex_filter = ntr::TextureFilter(std::clamp(s.tex_filter, 0, 7));  // (OpenGL only: apply_video)
+    v.hd_sprites = s.hd_text;  // (HD text and menus: the 2D sprites with the letters)
     v.better_polygons = (s.fixes & 1) != 0;  // (seams between polygons in upscaled 3D)
     v.stable_textures = (s.fixes & 2) != 0;  // (textures the DS bends with the view, smeared)
     v.interpolate = s.frame_rate > 0;  // (all renderers: the 3D's matrices are blended before it is drawn)
@@ -803,13 +805,15 @@ ntr::VideoSettings video_for(const Settings& s) {
 //   <frame> autosave SECONDS   (an autosave every so many seconds of play from there on; 0: none)
 //   <frame> stick LX,LY,RX,RY,LT,RT [frames]   (the controller's sticks and triggers for the ship: -1..1, y down)
 //   <frame> camera DEGREES HEIGHT   (the free camera on, turned that far and at that height, -1..1: ph_freecam.hpp)
+constexpr int kNoScene = -2;  // the game's own "no story scene" (0 is the opening)
 struct ScriptStep {
     uint64_t frame = 0, frames = 4;
     uint32_t buttons = 0;
     int tx = -1, ty = -1;
     float stick[6] = {};  // left x, y, right x, y, the triggers
     std::string shot;
-    int load_to[3] = {-1, 0, 0};  // loadto COURSE MAP ENTRANCE: the save file loaded next starts there instead
+    // loadto COURSE MAP ENTRANCE [SCENE]: the save file loaded next starts there instead (entrance -1: at sea)
+    int load_to[4] = {-1, 0, 0, kNoScene};
     bool map = false;   // map: the Single layout's map key (the map looked at, and back)
     std::string wshot;  // wshot PATH: the window, as drawn (shot: the two screens)
     bool quit = false;
@@ -913,6 +917,8 @@ bool load_script(const fs::path& p, std::vector<ScriptStep>& out, std::string& e
         } else if (cmd == "loadto") {
             if (!(ss >> s.load_to[0] >> s.load_to[1] >> s.load_to[2]))
                 return error = p.string() + ":" + std::to_string(n) + ": loadto needs a course, a map and an entrance", false;
+            if (s.load_to[2] < 0) s.load_to[3] = -1, s.load_to[2] = 0;  // (at sea: the game's -1)
+            if (int scene; ss >> scene) s.load_to[3] = scene;
         } else if (cmd == "map") {
             s.map = true;
         } else if (cmd == "wshot") {
@@ -3472,16 +3478,21 @@ private:
         w = kW, h = kH * 2;
     }
 
-    // A script's loadto: the game writes where a save file starts (course, map, -, entrance; the entrance -2: "where it
-    // was saved") and reads it a few frames later; it is changed in between (LinkFarore's PH-PC-Recomp, control.c
-    // warp_check, GPL-2.0-or-later). The USA release only.
+    // A script's loadto: the game writes where a save file starts and reads it a few frames later; it is changed in between
+    // (LinkFarore's PH-PC-Recomp, control.c warp_check, GPL-2.0-or-later). The USA release only. It is an Exit record, as
+    // FindExit's (ph_temple.cpp): the course, +0x0C the story scene to play there, +0x12 the map, +0x13 the entrance (the
+    // scene -2, entrance 0xFF: "where it was saved"). The scene stays "none" unless
+    // the script names one: 0 is the opening, whose message window is overlay 40's; made in a boss's room, where the boss's
+    // overlay is loaded over it, it crashed the game when Link left (Eox).
     static constexpr uint32_t kLoadRecord = 0x021B2E54u;
     void script_load_to() {
         const uint32_t course = rt_->peek32(kLoadRecord);
         if (course == load_to_seen_ || course >= 71 || rt_->peek32(kLoadRecord + 12) != 0xFFFFFFFEu) return;
         rt_->poke32(kLoadRecord, uint32_t(load_to_->load_to[0]));
-        rt_->poke32(kLoadRecord + 4, uint32_t(load_to_->load_to[1]));
-        rt_->poke32(kLoadRecord + 12, uint32_t(load_to_->load_to[2]));
+        rt_->poke32(kLoadRecord + 0x0C, uint32_t(load_to_->load_to[3]));
+        const uint32_t place = (rt_->peek32(kLoadRecord + 0x10) & 0xFFFFu) | uint32_t(load_to_->load_to[1] & 0xFF) << 16 |
+                               uint32_t(load_to_->load_to[2] & 0xFF) << 24;
+        rt_->poke32(kLoadRecord + 0x10, place);
         load_to_ = nullptr;
         std::fprintf(stderr, "script: the file starts at course %u\n", rt_->peek32(kLoadRecord));
     }
@@ -6089,7 +6100,7 @@ int run_launcher(const fs::path& data_dir, fs::path& rom_path, const fs::path& m
             {"3D frame rate", {"Off", "60", "120", "144", "165", "240"}, std::clamp(s.frame_rate, 0, 5),
              {true, true, true, true, true, true}},
             {"Fullscreen", {"Off", "On"}, s.fullscreen ? 1 : 0, {true, true}},
-            {"HD text", {"Off", "On"}, s.hd_text ? 1 : 0, {true, true}},
+            {"HD text and menus", {"Off", "On"}, s.hd_text ? 1 : 0, {true, true}},
             // Developer option, for testing only (gameplay bugs may happen; not saved): no 60 fps limit, no sound.
             {"Developer (testing only)", {"60 fps", "Unpaced"}, ntr::pad::unpaced.load() ? 1 : 0, {true, true}},
             // Developer option: the frame timing log in log.txt, with each slow frame (for slowdown reports).
@@ -6501,6 +6512,7 @@ int main(int argc, char** argv) {
     ntr::pad::fps = settings.fps;
     ntr::pad::fps_corner = settings.fps_corner;
     ph::set_hd_text_enabled(settings.hd_text, settings.subtitles);
+    ntr::load_hd_art(data_dir);
 
     // ---- window: the largest whole multiple of the DS screen that fits the desktop with room to spare ----
     SDL_Rect usable{0, 0, 1280, 720};
@@ -6906,7 +6918,7 @@ int main(int argc, char** argv) {
         const bool video = ms.gpu != settings.gpu || ms.compute != settings.compute || ms.scale != settings.scale ||
                            ms.wide != settings.wide || (ms.wide && ms.wide_mode != settings.wide_mode) ||
                            ((ms.layout == Layout::Both) != (settings.layout == Layout::Both) && (settings.wide || ms.wide)) ||
-                           ms.textures != settings.tex_filter || ms.fixes != settings.fixes ||
+                           ms.textures != settings.tex_filter || ms.fixes != settings.fixes || ms.hd_text != settings.hd_text ||
                            ms.frame_rate != settings.frame_rate || ms.interp != settings.interp ||
                            ms.smooth_cuts != settings.smooth_cuts;
         const bool lang_changed = ms.language != settings.language;
@@ -8242,6 +8254,7 @@ int main(int argc, char** argv) {
             changed = true;
         }
         if (const int want = ntr::pad::hd_text.exchange(-1); want >= 0) {
+            video |= (want != 0) != settings.hd_text;  // (its hearts, icons and menus)
             settings.hd_text = want != 0;
             ph::set_hd_text_enabled(settings.hd_text, settings.subtitles);
             changed = true;

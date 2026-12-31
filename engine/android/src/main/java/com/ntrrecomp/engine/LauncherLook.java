@@ -1053,7 +1053,7 @@ final class LauncherLook {
                     host.onRefresh();
                 });
             }
-            toggleRow(rows, "HD dialogue text", sp.getBoolean("hd_text", false), accent, v -> {
+            toggleRow(rows, "HD text and menus", sp.getBoolean("hd_text", false), accent, v -> {
                 ScopedPrefs.putBoolean(a, registry, settingsScope, "hd_text", v);
                 host.onRefresh();
             });

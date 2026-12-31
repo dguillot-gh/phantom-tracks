@@ -63,7 +63,7 @@ struct MenuState {
     int language = -1;         // DS firmware language: -1 auto (system locale), 1 EN, 2 FR, 3 DE, 4 IT, 5 ES
     int clock = -1;            // DS clock (Runtime::set_clock): -1 Real (local time), 0-23 today at that hour
     bool europe = false;       // a Europe ROM (AZEP, BKIP): also carries German and Italian
-    bool hd_text = false;      // HD vector dialogue text (RocknRoll One TrueType font)
+    bool hd_text = false;      // the dialogue in a vector font; GPU renderers: hearts, icons, menu bars and title cards as smooth shapes
     int mouse = 0;             // where the mouse may go during play (MouseFrame): 0 free, 1 while drawing, 2 on screen
     bool unpaced = false;      // developer option (testing only): no frame limit; not saved
     int autosave = kAutosaveDefault;  // minutes of play between autosaves (kAutosaveMinutes; 0: off)

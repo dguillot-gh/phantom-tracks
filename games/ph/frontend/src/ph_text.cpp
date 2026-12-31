@@ -280,6 +280,11 @@ bool is_whitespace(uint16_t cp) {
     return cp == 0x0020u || cp == 0x00A0u || cp == 0x3000u;
 }
 
+// A title card ("Temple of the Ocean King", an island), by its size in characters, not the size of a speech or menu box.
+bool hd_card(NtrCpu* c, uint32_t canvas) {
+    return g_enabled.load(std::memory_order_relaxed) && ntr_rd32(c, canvas + 4u) == 32u && ntr_rd32(c, canvas + 8u) == 2u;
+}
+
 }  // namespace
 
 void set_text_release(bool europe) { g_oam_mgr = europe ? kOamMgrEurope : kOamMgrUsa; }
@@ -292,6 +297,7 @@ void set_hd_text_enabled(bool enabled, bool subtitles) {
 bool subtitles_recorded() {
     return g_subtitles.load(std::memory_order_relaxed) && !g_paused.load(std::memory_order_relaxed);
 }
+
 
 bool hd_text_enabled() {
     return g_enabled.load(std::memory_order_relaxed) && !g_paused.load(std::memory_order_relaxed);
@@ -508,13 +514,12 @@ extern "C" void ph_text_clear_area(NtrCpu* c) {
 // remain bit-identical to the original game).
 extern "C" int ph_text_draw_char(NtrCpu* c) {
     // (HD text off: the glyph is still recorded, for text_lines, and the DS draws it as ever)
-    const bool hd = ph::hd_text_enabled();
-
     const uint32_t pCC = c->r[0];
     const uint32_t pFont = c->r[1];
     const int32_t x = static_cast<int32_t>(c->r[2]);
     const int32_t y = static_cast<int32_t>(c->r[3]);
     const uint32_t cl = ntr_rd32(c, c->r[13] + 0u);
+    const bool hd = ph::hd_text_enabled() || ph::hd_card(c, pCC);
     const uint16_t ccode = ntr_rd16(c, c->r[13] + 4u);
     const uint32_t this_obj = pCC - 0x10u;
 
@@ -638,7 +643,8 @@ extern "C" void ph_text_obj_draw(NtrCpu* c) {
             if (!found) lines.push_back({x0, y0, x1, y1});
         }
     }
-    const bool hd = ph::hd_text_enabled();  // (off: the DS drew the letters, not the icons)
+    const bool card = ph::hd_card(c, this_obj + 0x10u);
+    const bool hd = ph::hd_text_enabled() || card;  // (off: the DS drew the letters, not the icons)
     const bool subtitles = ph::subtitles_recorded();
 
     auto& dst = ph::g_pending[engine];
@@ -649,7 +655,7 @@ extern "C" void ph_text_obj_draw(NtrCpu* c) {
         if (ds && !subtitles) continue;
         if (!hd && !ds && !ntr::icons::is_icon(g.codepoint)) continue;
         ph::PendingEntry e;
-        e.glyph.codepoint = g.codepoint;
+        e.glyph.codepoint = ds ? g.codepoint : ntr::hd_letter(g.codepoint);
         e.glyph.ds_x = float(screen_x + int32_t(g.x));
         e.glyph.ds_y = float(screen_y + int32_t(g.y));
         e.glyph.cell_h = float(g.cell_h);
@@ -663,6 +669,7 @@ extern "C" void ph_text_obj_draw(NtrCpu* c) {
         e.glyph.box_x1 = float(screen_x + std::clamp(box_w, 0, 512));
         e.glyph.box_y1 = float(screen_y + std::clamp(box_h, 0, 384));
         e.glyph.ds_drawn = ds;
+        e.glyph.bold = card;
         e.pal_idx = pal_idx;
         // 2bpp NFTR: v=1..3 maps to palette cl + v - 1; solid fill (v=3) is (cl + 2) & 0xF.
         e.solid_color_idx = static_cast<uint8_t>((g.bpp >= 2 ? (g.color_idx + 2u) : g.color_idx) & 0xFu);
