@@ -6,6 +6,12 @@
 
 #include "boss_manifest.hpp"
 
+#ifdef NTR_EMBEDDED_PH_BOSSES
+namespace ntr::boss_rush_host {
+std::string embedded_ph_bosses_json();  // (cmake/EmbedBossManifest.cmake)
+}
+#endif
+
 namespace ntr::launcher {
 
 void BossRushLauncherModel::load_slot_data(BossRushGameSlot& slot, const std::filesystem::path& data_dir,
@@ -24,6 +30,11 @@ void BossRushLauncherModel::load_slot_data(BossRushGameSlot& slot, const std::fi
             if (remaster::boss_rush::load_boss_manifest_file(p, slot.manifest, err)) break;
         }
     }
+#ifdef NTR_EMBEDDED_PH_BOSSES
+    // The released program is one file, with no data folder beside it: its own list, as the game does.
+    if (slot.manifest.bosses.empty() && slot.game == remaster::boss_rush::BossGame::PhantomHourglass)
+        remaster::boss_rush::parse_boss_manifest_json(boss_rush_host::embedded_ph_bosses_json(), slot.manifest, err);
+#endif
     slot.records.load_from_file(game_data / "boss_rush_records.json", err);
     slot.history.load_from_file(
         remaster::boss_rush::AttemptHistoryStore::history_path(game_data, slot.game), err);

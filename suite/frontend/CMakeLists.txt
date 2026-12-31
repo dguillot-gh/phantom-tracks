@@ -97,10 +97,20 @@ add_custom_command(
           ${NTR_ENGINE_DIR}/tools/ondevice/dllstart.c
   VERBATIM)
 
+# The Boss Rush page's list of bosses, inside the program (nothing is shipped beside it).
+set(SUITE_PH_BOSSES_SRC ${CMAKE_CURRENT_BINARY_DIR}/ph_bosses_embedded.cpp)
+add_custom_command(
+  OUTPUT ${SUITE_PH_BOSSES_SRC}
+  COMMAND ${CMAKE_COMMAND} -D INPUT=${NTR_REPO_DIR}/data/boss_rush/ph_bosses.json
+          -D OUTPUT=${SUITE_PH_BOSSES_SRC} -P ${NTR_ENGINE_DIR}/cmake/EmbedBossManifest.cmake
+  DEPENDS ${NTR_REPO_DIR}/data/boss_rush/ph_bosses.json ${NTR_ENGINE_DIR}/cmake/EmbedBossManifest.cmake
+  VERBATIM)
+
 add_executable(PhantomTracks
   ${NTR_ENGINE_DIR}/launcher/pc_suite_main.cpp
   ${NTR_ENGINE_SRC}/pc_launcher.cpp
   ${NTR_ENGINE_SRC}/boss_rush_launcher.cpp
+  ${SUITE_PH_BOSSES_SRC}
   ${NTR_ENGINE_SRC}/boss_rush_host.cpp
   ${NTR_ENGINE_SRC}/dev_menu.cpp
   ${NTR_ENGINE_SRC}/save_sink.cpp
@@ -138,6 +148,7 @@ add_executable(PhantomTracks
 )
 target_compile_definitions(PhantomTracks PRIVATE
   NTR_SUITE_BUILD=1
+  NTR_EMBEDDED_PH_BOSSES=1
   "NTR_BUILD_LABEL=\"${SUITE_BUILD_LABEL}\""
   "NTR_HD_FONT_NS=suite"
   "NTR_TCC_ID=\"${NTR_TCC_ID}\""

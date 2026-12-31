@@ -58,7 +58,7 @@ enum { kUiSelect = 1, kUiPlay, kUiDetails, kUiOptions, kUiQuit, kUiMusic, kUiBac
        kUiInstall, kUiUpdate, kUiReport, kUiGitHub, kUiFolder, kUiTab, kUiRemap,
        kUiBossRush, kUiBrGame, kUiBrMode, kUiBrPreset, kUiBrOrder, kUiBrBoss, kUiBrLaunch };
 enum { kInLeft, kInRight, kInUp, kInDown, kInConfirm, kInCancel, kInDetails, kInOptions, kInMusic,
-       kInFlip, kInSettings, kInChangeRom, kInQuit, kInContinue, kInUpdate };
+       kInFlip, kInSettings, kInChangeRom, kInQuit, kInContinue, kInUpdate, kInBossRush };
 constexpr int kExtra[] = {0xB7, 0x2013, 0x2014, 0x2026};
 constexpr int kGlyphs = 95 + 4;
 
@@ -1455,8 +1455,11 @@ void Window::draw_picker(const View& view, const std::vector<Stop>& stops) {
     round_rect(keys, 12, kCardBg, 255);
     round_border(keys, 12, kBorder, 255);
     text(954, 606, "KEYBOARD AND PAD", kSmall, kDim);
-    text(954, 630, "Arrows switch   Enter play   R resume", kNote, kMuted);
-    text(954, 654, "D details   O launcher   S settings", kNote, kMuted);
+    text(954, 626, "Arrows switch   Enter play   R resume", kNote, kMuted);
+    text(954, 646, "D details   O launcher   S settings", kNote, kMuted);
+#ifdef NTR_SUITE_BUILD
+    if (view.boss_rush) text(954, 666, "B or right stick press: Boss Rush", kNote, kMuted);
+#endif
     draw_pc_rail(view, stops);
 }
 
@@ -1760,6 +1763,9 @@ Action Window::suite_key(View& view, int code) {
         if (code == kInDetails) { nav_game(); game_row_ = 0; }
         if (code == kInOptions) { nav_options(); }
         if (code == kInSettings) { nav_side(1); }
+#ifdef NTR_SUITE_BUILD
+        if (code == kInBossRush && view.boss_rush) { page_ = 6; scroll_y_ = 0; focus_ = 0; }
+#endif
         if (code == kInQuit) return Action::Quit;
         if (code == kInContinue && g.installed && !g.resume_time.empty()) return Action::Continue;
         if (code == kInChangeRom && g.installed) return Action::ChangeRom;
@@ -3780,6 +3786,7 @@ Action Window::run(View& view) {
                     else if (sc == SDL_SCANCODE_Q) code = kInQuit;
                     else if (sc == SDL_SCANCODE_R) code = kInContinue;
                     else if (sc == SDL_SCANCODE_U) code = kInUpdate;
+                    else if (sc == SDL_SCANCODE_B) code = kInBossRush;
                     if (code >= 0) { const Action a = suite_key(view, code); if (a != Action::None) return a; }
                     continue;
                 }
@@ -3864,6 +3871,7 @@ Action Window::run(View& view) {
                     else if (pad_b == ntr::kPadWest) code = kInDetails;
                     else if (pad_b == ntr::kPadNorth) code = kInMusic;
                     else if (pad_b == ntr::kPadBack) code = kInOptions;
+                    else if (pad_b == ntr::kPadRightStick) code = kInBossRush;
                     else if (pad_b == ntr::kPadStart) code = kInConfirm;  // Start never quits
                     else if (pad_b == ntr::kPadLeftShoulder || pad_b == ntr::kPadRightShoulder) code = kInFlip;
                     if (code >= 0) { const Action a = suite_key(view, code); if (a != Action::None) return a; }

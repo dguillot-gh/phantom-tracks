@@ -240,3 +240,29 @@ add_executable(test_boss_rush_host ${NTR_ENGINE_DIR}/tests/test_boss_rush_host.c
 target_include_directories(test_boss_rush_host PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/remaster/boss_rush)
 add_test(NAME boss_rush_host COMMAND test_boss_rush_host)
 set_tests_properties(boss_rush_host PROPERTIES WORKING_DIRECTORY "${NTR_REPO_DIR}")
+
+# The launcher's Boss Rush page with no data folder beside the program, as released.
+set(SUITE_PH_BOSSES_SRC ${CMAKE_CURRENT_BINARY_DIR}/ph_bosses_embedded.cpp)
+add_custom_command(
+  OUTPUT ${SUITE_PH_BOSSES_SRC}
+  COMMAND ${CMAKE_COMMAND} -D INPUT=${NTR_REPO_DIR}/data/boss_rush/ph_bosses.json
+          -D OUTPUT=${SUITE_PH_BOSSES_SRC} -P ${NTR_ENGINE_DIR}/cmake/EmbedBossManifest.cmake
+  DEPENDS ${NTR_REPO_DIR}/data/boss_rush/ph_bosses.json ${NTR_ENGINE_DIR}/cmake/EmbedBossManifest.cmake
+  VERBATIM)
+add_executable(test_boss_rush_launcher ${NTR_ENGINE_DIR}/tests/test_boss_rush_launcher.cpp
+               ${SUITE_PH_BOSSES_SRC}
+               ${NTR_ENGINE_DIR}/frontend/src/boss_rush_launcher.cpp
+               ${NTR_ENGINE_DIR}/frontend/src/boss_rush_host.cpp
+               ${NTR_ENGINE_DIR}/frontend/src/save_sink.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_manifest.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_loadout_injector.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_detectors.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_session.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_timer.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_hud.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_menu.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_entry.cpp)
+target_compile_definitions(test_boss_rush_launcher PRIVATE NTR_EMBEDDED_PH_BOSSES=1)
+target_include_directories(test_boss_rush_launcher PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/remaster/boss_rush)
+add_test(NAME boss_rush_launcher COMMAND test_boss_rush_launcher)
+set_tests_properties(boss_rush_launcher PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
