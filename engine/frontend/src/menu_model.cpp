@@ -1057,14 +1057,11 @@ void key_page_rows(const MenuState& s, std::vector<MenuRow>& out, int capture) {
         out.push_back(std::move(m));
     }
     if (s.game == MenuGame::PhantomHourglass || !s.europe) {
-        static const char* const kPhItemLabels[] = {"Bow", "Boomerang", "Bombs", "Bombchus",
-                                                    "Grappling Hook", "Hammer", "Shovel"};
-        static const char* const kStItemLabels[] = {"Whirlwind", "Boomerang", "Whip", "Bow", "Bombs", "Sand Wand"};
         static const char* const kItemKeys[kMaxItemKeys] = {"bind.item.0", "bind.item.1", "bind.item.2", "bind.item.3",
                                                             "bind.item.4", "bind.item.5", "bind.item.6"};
         const bool is_ph = s.game == MenuGame::PhantomHourglass;
-        const int count = is_ph ? 7 : 6;
-        const char* const* labels = is_ph ? kPhItemLabels : kStItemLabels;
+        const int count = is_ph ? kPhItemKeys : kStItemKeys;
+        const char* const* labels = is_ph ? kPhItemNames : kStItemNames;
         for (int i = 0; i < count; i++) {
             MenuRow it;
             it.kind = RowKind::Capture;

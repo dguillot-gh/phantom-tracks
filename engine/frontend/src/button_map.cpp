@@ -348,4 +348,20 @@ bool has_item_key(const ButtonMap& m, int scancode) {
     return false;
 }
 
+const char* bind_item_key(ButtonMap& m, int item, int scancode) {
+    if (item < 0 || item >= kMaxItemKeys || !is_valid_key_code(scancode)) return "Not that key";
+    int& mine = m.item_key[size_t(item)];
+    if (mine == scancode) return mine = 0, nullptr;
+    // Escape, Tab, ` and F1 to F12: the menu, the screens, the states and the rest; N shouts
+    if (scancode == 41 || scancode == 43 || scancode == 53 || (scancode >= 58 && scancode <= 69) || scancode == 17)
+        return "The game uses that key";
+    if (key_bits(m, scancode) || m.blow_key == scancode || m.lid_key == scancode || m.zelda_key == scancode ||
+        m.cursor_key == scancode)
+        return "A button has that key";
+    for (int& other : m.item_key)
+        if (other == scancode) other = mine;
+    mine = scancode;
+    return nullptr;
+}
+
 }  // namespace ntr

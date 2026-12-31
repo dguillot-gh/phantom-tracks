@@ -178,7 +178,14 @@ void render_rounded_texture(SDL_Renderer* ren, SDL_Texture* tex, const SDL_FRect
                          {{-0.75f, {1, 1, 1, 0}}, {0.0f, {1, 1, 1, 1}}}, true, &uv);
 }
 
-constexpr int kMapPages = 1 + ntr::kVehicleSets;  // the mapping page's chips: On foot, then the vehicles'
+constexpr int kItemsPage = 1 + ntr::kVehicleSets;
+constexpr int kMapPages = 1 + kItemsPage;  // the mapping page's chips: On foot, the vehicles', then the item keys
+constexpr int kItemRows = ntr::kPhItemKeys + ntr::kStItemKeys;  // (the Items page's: Phantom Hourglass's, then Spirit Tracks's)
+constexpr float kItemHead = 34.0f;  // (the line above Spirit Tracks's)
+float item_row_h(float card_h) { return std::clamp((card_h - 52.0f - kItemHead) / float(kItemRows), 24.0f, 34.0f); }
+float item_row_y(int row, float card_y, float card_h) {
+    return card_y + 42.0f + float(row) * item_row_h(card_h) + (row >= ntr::kPhItemKeys ? kItemHead : 0.0f);
+}
 
 int map_sdl_pad(SDL_GamepadButton b) {
     switch (b) {
@@ -849,8 +856,8 @@ std::vector<Window::Stop> Window::layout(const View& view) const {
         const float px = cx + 24.0f;
         const float pw = w_ - px - 24.0f;
         stops.push_back({{w_ - 136.0f, 28.0f, 112.0f, 36.0f}, Action::CloseControllerMap});
-        if (view.vehicle_pages) {  // On foot / Train / Boat / Salvage, left of Back
-            constexpr const char* names[kMapPages] = {"On foot", "Train", "Boat", "Salvage"};
+        if (view.vehicle_pages) {  // On foot / Train / Boat / Salvage / Items, left of Back
+            constexpr const char* names[kMapPages] = {"On foot", "Train", "Boat", "Salvage", "Items"};
             float mx = w_ - 136.0f - 12.0f - kMapPages * 92.0f;
             for (int m = 0; m < kMapPages; m++) {
                 Stop s;
@@ -876,6 +883,20 @@ std::vector<Window::Stop> Window::layout(const View& view) const {
         const Diagram diag = controller_diagram(diag_x, diag_y, diag_w, diag_h);
         const PadArt& art = pad_art_for(view.buttons);
 
+        if (view.vehicle_pages && controls_mode_ == kItemsPage) {  // the item keys: their reset, both games' items
+            Stop rs;
+            rs.at = {px + 18.0f, card_y + card_h - 46.0f, left_w - 36.0f, 30.0f};
+            rs.control_preset = 4;
+            stops.push_back(rs);
+            const float btn_w = std::min(210.0f, right_w * 0.56f);
+            for (int a = 0; a < kItemRows; a++) {
+                Stop s;
+                s.at = {right_x + right_w - btn_w - 18.0f, item_row_y(a, card_y, card_h) + 2.0f, btn_w, item_row_h(card_h) - 4.0f};
+                s.control_action = a;
+                stops.push_back(s);
+            }
+            return stops;
+        }
         if (view.vehicle_pages && controls_mode_ > 0) {  // a vehicle's page: its reset, its actions down the right
             const ntr::VehicleSet set = ntr::VehicleSet(controls_mode_ - 1);
             Stop rs;
@@ -1993,7 +2014,7 @@ void Window::draw_controls_extra(const View& view, const std::vector<Stop>& stop
     const char* p_str = pl == ntr::PadLayout::Nintendo ? "Nintendo Pad" : (pl == ntr::PadLayout::Xbox ? "Xbox Pad" : "Custom Pad");
     const char* k_str = kl == ntr::KeyLayout::Default ? "Default Keys" : (kl == ntr::KeyLayout::Wasd ? "WASD Keys" : "Custom Keys");
     text(lx, y + 5.0f, "Controller mapping", kBody, kText);
-    text(lx, y + 24.0f, std::string(p_str) + "  ·  " + k_str + (view.vehicle_pages ? "  ·  On foot, train, boat (cannon) and salvage arm" : "  ·  Visual pad & key mapper"), kSmall, kMuted);
+    text(lx, y + 24.0f, std::string(p_str) + "  ·  " + k_str + (view.vehicle_pages ? "  ·  On foot, train, boat (cannon), salvage arm and items" : "  ·  Visual pad & key mapper"), kSmall, kMuted);
     for (size_t i = 0; i < stops.size(); i++) {
         if (stops[i].action != Action::OpenControllerMap) continue;
         const bool hot = int(i) == hover_ || (keys_ && int(i) == focus_);
@@ -2009,21 +2030,25 @@ void Window::draw_controller_map(const View& view, const std::vector<Stop>& stop
     const float pw = w_ - px - 24.0f;
     text(px, 26.0f, "Controller Mapping", kHeading, kText);
 
-    const bool vehicle = view.vehicle_pages && controls_mode_ > 0;
+    const bool items = view.vehicle_pages && controls_mode_ == kItemsPage;
+    const bool vehicle = view.vehicle_pages && controls_mode_ > 0 && !items;
     // (On foot: one map for every game; a vehicle's page: its own game's)
     std::string scope_name = view.suite_settings ? "On foot, both games" : view.title;
     if (vehicle)
         scope_name = std::string(ntr::vehicle_set_game(ntr::VehicleSet(controls_mode_ - 1))) + "'s " +
                      (controls_mode_ == 1 ? "train" : controls_mode_ == 2 ? "ship" : "salvage arm");
     text(px, 62.0f,
-         scope_name + "  ·  Click a button or binding, then press any gamepad button or key (Esc to cancel)",
+         items ? std::string("Items, on foot  ·  Click one, then press a key or a mouse button (Esc to cancel)")
+               : scope_name + "  ·  Click a button or binding, then press any gamepad button or key (Esc to cancel)",
          kNote, kMuted);
-    if (view.vehicle_pages && !vehicle)
+    if (items)
+        text(px, 80.0f, "The key puts the item in Link's hand, if he has it. Its own key again: none.", kNote, kMuted);
+    if (view.vehicle_pages && !vehicle && !items)
         text(px, 80.0f, "The cannon's Fire, the whistle and the rest: the other pages, top right (LB / RB)", kNote, kMuted);
 
-    const ntr::VehicleSet vset = ntr::VehicleSet(std::max(0, controls_mode_ - 1));
+    const ntr::VehicleSet vset = ntr::VehicleSet(vehicle ? controls_mode_ - 1 : 0);
     const ntr::VehicleBinds vbinds = shown_binds(view);
-    // The page chips: On foot, Train, Boat, Salvage
+    // The page chips: On foot, Train, Boat, Salvage, Items
     for (size_t i = 0; i < stops.size(); i++) {
         const auto& s = stops[i];
         if (s.control_mode < 0) continue;
@@ -2175,7 +2200,8 @@ void Window::draw_controller_map(const View& view, const std::vector<Stop>& stop
     }
 
     // Legend & Presets at bottom of left card
-    const char* stick_note = !vehicle ? "Swap screens (hold: minimap)  ·  Swap + Blow together: Shout"
+    const char* stick_note = items ? "With a controller: hold D-pad Right for the item wheel"
+                             : !vehicle ? "Swap screens (hold: minimap)  ·  Swap + Blow together: Shout"
                              : vset == ntr::VehicleSet::Salvage ? "L stick: Left / Right   ·   RT / LT, R stick: Faster / Slower"
                              : vset == ntr::VehicleSet::Train ? "LT / RT: Lever   ·   L stick / Mouse: Aim   ·   R stick / RMB: Look"
                                                               : "LT / RT: Stop / Go   ·   L stick / Mouse: Aim   ·   R stick / RMB: Look";
@@ -2193,7 +2219,7 @@ void Window::draw_controller_map(const View& view, const std::vector<Stop>& stop
         if (s.control_preset < 0) continue;
         const bool hot = int(i) == hover_ || (keys_ && int(i) == focus_);
         if (s.control_preset == 4) {  // (a vehicle's page: its defaults)
-            const char* rl = "Reset buttons and keys";
+            const char* rl = items ? "Clear the item keys" : "Reset buttons and keys";
             round_rect(s.at, 6, hot ? kCardHover : kBg, 255);
             round_border(s.at, 6, hot ? accent : kBorder, 255);
             text(s.at.x + (s.at.w - text_width(rl, kSmall)) * 0.5f, s.at.y + 8.0f, rl, kSmall, hot ? kText : kMuted);
@@ -2205,6 +2231,31 @@ void Window::draw_controller_map(const View& view, const std::vector<Stop>& stop
         const char* lbl = preset_lbls[s.control_preset];
         const float tw = text_width(lbl, kSmall);
         text(s.at.x + (s.at.w - tw) * 0.5f, s.at.y + 8.0f, lbl, kSmall, act ? accent : (hot ? kText : kMuted));
+    }
+
+    if (items) {  // Right card: both games' items, each with its key
+        round_rect({right_x, card_y, right_w, card_h}, 12, kCardBg, 255);
+        round_border({right_x, card_y, right_w, card_h}, 12, kBorder, 255);
+        const float row_h = item_row_h(card_h);
+        text(right_x + 18.0f, card_y + 14.0f, "PHANTOM HOURGLASS", kSmall, kDim);
+        text(right_x + 18.0f, item_row_y(ntr::kPhItemKeys, card_y, card_h) - 24.0f, "SPIRIT TRACKS  ·  USA RELEASE", kSmall, kDim);
+        for (size_t i = 0; i < stops.size(); i++) {
+            const auto& s = stops[i];
+            const int a = s.control_action;
+            if (a < 0 || a >= kItemRows) continue;
+            const bool st = a >= ntr::kPhItemKeys, listening = listening_action_ == a;
+            const int slot = st ? a - ntr::kPhItemKeys : a;
+            text(right_x + 18.0f, item_row_y(a, card_y, card_h) + (row_h - 15.0f) * 0.5f,
+                 st ? ntr::kStItemNames[slot] : ntr::kPhItemNames[slot], kBody, listening ? accent : kText);
+            const bool hot = int(i) == hover_ || (keys_ && int(i) == focus_);
+            round_rect(s.at, 6, listening ? accent : (hot ? kCardHover : kBg), listening ? 40 : 255);
+            round_border(s.at, 6, listening ? accent : kBorder, 255);
+            const std::string lbl = fit(!listening ? key_label(view.item_keys[size_t(st)][size_t(slot)])
+                                        : listen_note_.empty() ? std::string("Press a key...") : listen_note_, kNote, s.at.w - 12.0f);
+            text(s.at.x + (s.at.w - text_width(lbl, kNote)) * 0.5f, s.at.y + (s.at.h - 14.0f) * 0.5f, lbl, kNote,
+                 listening ? accent : kText);
+        }
+        return;
     }
 
     if (vehicle) {  // Right card: the vehicle's actions, each a DS button (its controller button and key)
@@ -3031,13 +3082,18 @@ void Window::render_build_progress(const View& view, const BuildProgress& bp) {
 // ---- Interaction ------------------------------------------------------------------------------------------------
 
 ntr::VehicleBinds Window::shown_binds(const View& view) const {
-    const ntr::VehicleSet set = ntr::VehicleSet(std::max(0, controls_mode_ - 1));
+    const ntr::VehicleSet set = ntr::VehicleSet(controls_mode_ > 0 && controls_mode_ < kItemsPage ? controls_mode_ - 1 : 0);
     const ntr::VehicleBinds& b = view.vehicle_binds[size_t(set)];
     return set == ntr::VehicleSet::Salvage ? ntr::salvage_binds(b, view.buttons) : b;
 }
 
 bool Window::bind_action_pad(View& view, int pad) {
     if (controls_mode_ <= 0) return false;
+    if (controls_mode_ == kItemsPage) {  // (the keyboard's alone: B cancels, as on the other key rows)
+        if (pad == ntr::kPadEast) listening_action_ = -1, listen_note_.clear();
+        else listen_note_ = "Keyboard key only - B cancels";
+        return false;
+    }
     const ntr::VehicleSet set = ntr::VehicleSet(controls_mode_ - 1);
     ntr::VehicleBinds b = shown_binds(view);
     if (ntr::bind_vehicle_pad(b, set, listening_action_, pad)) {
@@ -3050,6 +3106,17 @@ bool Window::bind_action_pad(View& view, int pad) {
 
 bool Window::bind_action_key(View& view, int scancode) {
     if (controls_mode_ <= 0) return false;
+    if (controls_mode_ == kItemsPage) {
+        const bool st = listening_action_ >= ntr::kPhItemKeys;
+        ntr::ButtonMap m = view.buttons;
+        m.item_key = view.item_keys[size_t(st)];
+        if (const char* no = ntr::bind_item_key(m, st ? listening_action_ - ntr::kPhItemKeys : listening_action_, scancode)) {
+            listen_note_ = no;  // (still waiting)
+            return false;
+        }
+        view.item_keys[size_t(st)] = m.item_key;
+        return true;
+    }
     const ntr::VehicleSet set = ntr::VehicleSet(controls_mode_ - 1);
     ntr::VehicleBinds b = shown_binds(view);
     if (!ntr::bind_vehicle_key(b, set, listening_action_, scancode)) return false;
@@ -3169,7 +3236,9 @@ Action Window::activate(View& view, const std::vector<Stop>& stops, int index) {
         return Action::None;
     }
     if (s.control_preset == 4) {
-        if (controls_mode_ > 0)
+        if (controls_mode_ == kItemsPage)
+            view.item_keys = {};
+        else if (controls_mode_ > 0)
             view.vehicle_binds[size_t(controls_mode_ - 1)] = ntr::default_vehicle_binds(ntr::VehicleSet(controls_mode_ - 1));
         listening_action_ = -1;
         return Action::ControlsChanged;
@@ -3669,7 +3738,7 @@ Action Window::run(View& view) {
                 const bool from_mouse = !keys_;
                 keys_ = true;
                 const int pad_b = map_sdl_pad(static_cast<SDL_GamepadButton>(e.gbutton.button));
-                // The mapping page's On foot / Train / Boat / Salvage, round and round (a mouse used before or not).
+                // The mapping page's On foot / Train / Boat / Salvage / Items, round and round (a mouse used before or not).
                 if (page_ == 3 && view.vehicle_pages && listening_ds_ < 0 && listening_extra_ < 0 && listening_action_ < 0 &&
                     (pad_b == ntr::kPadLeftShoulder || pad_b == ntr::kPadRightShoulder)) {
                     turn_map_page(view, pad_b == ntr::kPadRightShoulder ? 1 : -1);

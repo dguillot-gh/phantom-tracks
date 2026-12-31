@@ -311,6 +311,15 @@ static void test_item_keys() {
     CHECK(back.item_key[0] == 0 && back.item_key[1] == 0 && back.item_key[2] == 0);  // 27 used by DS A
     CHECK(back.item_key[3] == kKeyMouseMiddle && back.item_key[4] == kKeyMouseX1 && back.item_key[5] == kKeyMouseX2);
     CHECK(back.item_key[6] == 9);
+    // The launcher's Items page: free keys only, its own key again takes it away, another item's swaps
+    ButtonMap p = default_button_map();
+    CHECK(!bind_item_key(p, 0, 30) && !bind_item_key(p, 1, kKeyMouseX1) && p.item_key[0] == 30 && p.item_key[1] == kKeyMouseX1);
+    CHECK(!bind_item_key(p, 1, 30) && p.item_key[1] == 30 && p.item_key[0] == kKeyMouseX1);
+    CHECK(!bind_item_key(p, 1, 30) && p.item_key[1] == 0);
+    const ButtonMap was = p;
+    for (const int taken : {27, p.select_key2, p.blow_key, p.lid_key, p.zelda_key, 41, 43, 53, 58, 65, 69, 17, 0, 999})
+        CHECK(bind_item_key(p, 2, taken) && p == was);
+    CHECK(bind_item_key(p, -1, 31) && bind_item_key(p, kMaxItemKeys, 31) && p == was);
     // Reset clears item keys
     apply_default_keys(m);
     for (int i = 0; i < kMaxItemKeys; i++) CHECK(m.item_key[size_t(i)] == 0);

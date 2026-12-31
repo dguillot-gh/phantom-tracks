@@ -154,5 +154,12 @@ void parse_cursor_key(const std::string& s, ButtonMap& m);
 std::string item_keys_string(const ButtonMap& m);
 void parse_item_keys(const std::string& s, ButtonMap& m);
 bool has_item_key(const ButtonMap& m, int scancode);
+// The items by their slot in item_key.
+constexpr int kPhItemKeys = 7, kStItemKeys = 6;
+constexpr const char* kPhItemNames[kPhItemKeys] = {"Bow", "Boomerang", "Bombs", "Bombchus", "Grappling Hook", "Hammer", "Shovel"};
+constexpr const char* kStItemNames[kStItemKeys] = {"Whirlwind", "Boomerang", "Whip", "Bow", "Bombs", "Sand Wand"};
+// The launcher's Items page: binds an item's key, its own key again takes it away, another item's swaps places. A key
+// that a button or the game itself uses is refused, so no button is left with none: what to say then (nullptr: bound).
+const char* bind_item_key(ButtonMap& m, int item, int scancode);
 
 }  // namespace ntr
