@@ -678,6 +678,8 @@ ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "    glBindVertexArray(SpritePreVtxArra
                          GPU2D.OBJMosaicSize[0] > 0 || GPU2D.OBJMosaicSize[1] > 0);
     }
 ]=])
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "void GLRenderer2D::VBlank()\n{\n"
+  "void GLRenderer2D::VBlank()\n{\n    if (ffcc_hd::next_frame(GPU2D.Num)) SpriteDirty = true; // ffcc patch: HD pictures\n")
 ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "    glUseProgram(SpriteShader);\n    glUniform1i(glGetUniformLocation(SpriteShader, \"uExtra\")"
   "    glUseProgram(SpriteShader);\n    ffcc_hd::use(SpriteShader, GPU2D.Num); // ffcc patch: HD pictures\n    glUniform1i(glGetUniformLocation(SpriteShader, \"uExtra\")")
 ffcc_write_patched(gpu2d_gl_src ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/GPU2D_OpenGL.cpp)

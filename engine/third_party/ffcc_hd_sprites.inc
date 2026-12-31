@@ -23,6 +23,12 @@ static u32 now = 1, seen[2] = {};       // a count of the sprite tables looked a
 static int slot_of[2][128];             // each engine's sprites: their slot, -1 the DS's pixels
 static GLuint atlas = 0, stage[3] = {}, fbo[4] = {}, vao = 0, grow = 0, settle = 0, ink = 0;
 static bool failed = false;
+// How many of the DS's pixels each engine may still enlarge in this frame. A scene can bring a hundred new pictures at
+// once: all in one frame took a phone two seconds, and Android takes the picture away from a game that takes that long.
+// The rest look as on the DS until their turn, a few frames later.
+constexpr int kPerFrame = 4096; // (one of the largest pictures)
+static int left[2] = {kPerFrame, kPerFrame};
+static bool more[2] = {};
 static GLuint art = 0;
 static const ntr::HdArtSheet* art_of = nullptr;
 static int art_at[2][128];              // each engine's sprites: their piece of FfccHdArt, -1 none
@@ -70,47 +76,39 @@ uniform sampler2D uTex;
 uniform ivec2 uFrom; // the picture's first texel in uTex, less its first in the atlas
 out vec4 oColor;
 float D(vec4 a, vec4 b) { vec4 d = abs(a - b); return dot(d.rgb, vec3(0.30, 0.50, 0.20)) + 1.5 * d.a; }
+// How near a texel this far off is to each half of the middle one (a Gaussian, 1.3 texels wide).
+vec2 Near(int off) { vec2 d = float(off) + vec2(0.25, -0.25); return exp(d * d * -0.295858); }
 void main()
 {
     ivec2 p = ivec2(gl_FragCoord.xy) + uFrom;
-    vec4 S[25];
-    int group[25];
-    bool same = true;
-    for (int i = 0; i < 25; i++)
+    vec4 S[25], W[25]; // the colours round it, each once, and their weight in each quarter of the texel
+    int n = 0;
+    for (int y = -2; y <= 2; y++)
     {
-        S[i] = texelFetch(uTex, p + ivec2(i % 5, i / 5) - 2, 0);
-        same = same && S[i] == S[0];
+        vec2 wy = Near(y);
+        for (int x = -2; x <= 2; x++)
+        {
+            vec4 c = texelFetch(uTex, p + ivec2(x, y), 0), w = Near(x).xyxy * wy.xxyy;
+            int i = 0;
+            while (i < n && S[i] != c) i++;
+            if (i == n) { S[n] = c; W[n] = w; n++; }
+            else W[i] += w;
+        }
     }
-    if (same) { oColor = vec4(S[0].rgb * S[0].a, S[0].a); return; }
-    for (int i = 0; i < 25; i++)
+    if (n == 1) { oColor = vec4(S[0].rgb * S[0].a, S[0].a); return; }
+    vec4 best = vec4(-1.0);
+    mat4 col = mat4(0.0);
+    for (int i = 0; i < n; i++)
     {
-        group[i] = i;
-        for (int j = 0; j < i; j++)
-            if (S[j] == S[i]) { group[i] = -1; break; }
+        vec4 t = vec4(0.0);
+        mat4 c = mat4(0.0);
+        for (int j = 0; j < n; j++)
+            if (D(S[i], S[j]) < 0.05) { t += W[j]; c += outerProduct(S[j], W[j]); }
+        for (int k = 0; k < 4; k++)
+            if (t[k] > best[k]) { best[k] = t[k]; col[k] = c[k] / t[k]; }
     }
     vec4 sum = vec4(0.0);
-    for (int k = 0; k < 4; k++)
-    {
-        vec2 at = vec2(float(k & 1), float(k >> 1)) * 0.5 - 0.25;
-        float W[25];
-        for (int i = 0; i < 25; i++)
-        {
-            vec2 d = vec2(float(i % 5 - 2), float(i / 5 - 2)) - at;
-            W[i] = exp(dot(d, d) * -0.295858); // (a Gaussian, 1.3 texels wide)
-        }
-        float best = -1.0;
-        vec4 col = vec4(0.0);
-        for (int i = 0; i < 25; i++)
-        {
-            if (group[i] < 0) continue;
-            float t = 0.0;
-            vec4 c = vec4(0.0);
-            for (int j = 0; j < 25; j++)
-                if (D(S[i], S[j]) < 0.05) { t += W[j]; c += S[j] * W[j]; }
-            if (t > best) { best = t; col = c / t; }
-        }
-        sum += vec4(col.rgb * col.a, col.a);
-    }
+    for (int k = 0; k < 4; k++) sum += vec4(col[k].rgb * col[k].a, col[k].a);
     oColor = sum * 0.25; // (premultiplied: the sprite shader reads between texels)
 }
 )";
@@ -362,6 +360,7 @@ static void sprites(int engine, const Oam* oam, int count, const u8* vram, u32 m
     load_art();
     now++;
     seen[engine] = now;
+    more[engine] = false;
     static u64 key[128];
     static bool ok[128];
     static int size[128][2];
@@ -445,6 +444,12 @@ static void sprites(int engine, const Oam* oam, int count, const u8* vram, u32 m
             if (best < 0 || slots[s].used < slots[best].used) best = s;
         }
         if (best < 0) continue; // (all in use: this one stays as the DS has it)
+        if (!have)
+        {
+            const int cost = text[i] ? w * h / 4 : w * h; // (letters are simpler)
+            if (cost > left[engine]) { more[engine] = true; continue; }
+            left[engine] -= cost;
+        }
         slots[best].used = now;
         slot[i] = best;
         if (have) continue;
@@ -485,6 +490,15 @@ static void sprites(int engine, const Oam* oam, int count, const u8* vram, u32 m
             }
     }
     if (!jobs.empty()) draw(jobs, cells, size);
+}
+
+// A frame is over. True: pictures are left to enlarge, so the sprites are to be looked at again.
+static bool next_frame(int engine)
+{
+    left[engine] = kPerFrame;
+    const bool again = FfccHdSprites && more[engine];
+    more[engine] = false;
+    return again;
 }
 
 // For the sprite pass: the atlas on unit 3 and each sprite's place in it (its first texel + 1, x and y in one number;
