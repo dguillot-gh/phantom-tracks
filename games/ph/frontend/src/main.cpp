@@ -1482,8 +1482,9 @@ public:
         // (dev_tools()->frame below reads the course; last frame's is used here)
         const auto sea_peek = [this](uint32_t a) { return rt_->peek32(a); };
         const ph::boat::Readback boat_rb =
-            ph::sailing::lever_with_route(ph::boat::read(ph::boat::release_addresses(), sea_peek),
-                                          ph::sailing::read_route(ph::sailing::release_addresses(), sea_peek));
+            ph::boat::lever_at_sea(ph::sailing::lever_with_route(ph::boat::read(ph::boat::release_addresses(), sea_peek),
+                                                                 ph::sailing::read_route(ph::sailing::release_addresses(), sea_peek)),
+                                   ph::warp::current_course());
         // (the deck: the touch screen's own sprites, read at sea - ph_boat.hpp deck_from_screen - and kept while the
         // ship's own touches are down and a moment after, as the game slides the Menu button away meanwhile; never with
         // the 3D up top - the chart from Route - nor with a message box open, Linebeck talking)
