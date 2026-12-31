@@ -2344,6 +2344,7 @@ public:
         // (a rabbit's field: no train controls there, a touch anywhere throws the net - the direction keys and A too)
         const bool rabbit = train_driving && st::ui_mode([this](uint32_t a) { return rt_->peek32(a); }) == st::menus::kUiRabbit;
         s_.rabbit_field = rabbit;
+        if (!rabbit) net_hint_ = false;
         if (train_driving) {
             train_gone_ = 0;
             vraw_.buttons |= train_buttons;
@@ -2413,8 +2414,10 @@ public:
                     train_.options().left_handed = left;
                 }
                 // (the names beside the controls go with them; a frame or two without its sprites is nothing)
-                if (st::train::lever_shown(objs, train_.options().left_handed)) train_lever_frames_ = 8;
+                if (rabbit) train_lever_frames_ = 0;
+                else if (st::train::lever_shown(objs, train_.options().left_handed)) train_lever_frames_ = 4;
                 else if (train_lever_frames_ > 0) train_lever_frames_--;
+                net_hint_ = rabbit && st::train::rabbit_clock_shown(objs);
             }
             ntr::TouchPoint look;
             train_.step(in, rb, seq_, look);
@@ -4181,7 +4184,12 @@ private:
                                                   single && single_.scene == ntr::SingleScene::Field ? -0.035f : 0.0f);
             }
             const int train_extra = layer_wide(1) ? extra : 0;
-            if (view.vehicle_hints && train_hints_ && train_lever_frames_ > 0 && !flute_single) {  // (the buttons' names beside the train's own controls)
+            const bool hints_lit = view.vehicle_hints && ntr::vehicle_hints_lit(ntr::screen_fade(frame, 1));
+            if (hints_lit && net_hint_ && !hint_keys.vehicle.net.empty()) {  // (beside the clock's frame, DS x 80..176 at the bottom)
+                const float s = v.bottom.h / 192.0f, mid = v.bottom.x + v.bottom.w / 2;
+                ntr::draw_aim_hint(*gl_, v.bottom, {{hint_keys.vehicle.net, ntr::tr("Throw", "Lanzar")}}, {mid - 48 * s, v.bottom.y + 150 * s, 96 * s, 42 * s});
+            }
+            if (hints_lit && train_hints_ && train_lever_frames_ > 0 && !flute_single) {  // (the buttons' names beside the train's own controls)
                 const float sx = v.bottom.w / (256.0f + 2.0f * float(train_extra)), sy = v.bottom.h / 192.0f;
                 const ntr::Rect keep[3] = {
                     single ? (single_.mini_shown ? single_.mini : ntr::Rect{})
@@ -4941,6 +4949,7 @@ private:
     bool on_train_ = false;         // the train's controls ran last frame
     bool train_switch_known_ = false, train_switch_shown_ = false;  // the rail switch's handle, as last read
     int train_lever_frames_ = 0;  // above 0 while the lever is on the picture (st_train.hpp, lever_shown)
+    bool net_hint_ = false;     // a rabbit is being caught: the net's button is named (rabbit_clock_shown)
     bool train_hints_ = false;  // the train's controls are up and its own: their buttons' names are drawn
     int train_gone_ = 0;            // frames off the train (a flicker does not reset it)
     uint32_t train_choice_keys_ = 0;  // the lever's Up / Down held for the choice selector last frame (on the train)
@@ -8379,6 +8388,8 @@ int main(int argc, char** argv) {
                     };
                     hk.vehicle.up = of(ntr::kVbGearUp), hk.vehicle.down = of(ntr::kVbGearDown), hk.vehicle.map = of(ntr::kVbMap);
                     hk.vehicle.act = of(ntr::kVbWhistle), hk.vehicle.left = of(ntr::kVbSwitchLeft), hk.vehicle.right = of(ntr::kVbSwitchRight);
+                    // (a rabbit's net: the cannon's button, or the keyboard's A)
+                    hk.vehicle.net = pad_names ? of(ntr::kVbFire) : key_text_name(settings.buttons.key[size_t(ntr::kDsA)], icons_on);
                     hk.vehicle.menu = pad_names ? pad_text_name(pad, settings.buttons.pad[size_t(ntr::kDsStart)], icons_on)
                                                 : key_text_name(settings.buttons.key[size_t(ntr::kDsStart)], icons_on);
                 }

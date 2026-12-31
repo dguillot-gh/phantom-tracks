@@ -9,6 +9,7 @@ static int fails = 0;
 using namespace ntr;
 
 int main() {
+    CHECK(vehicle_hints_lit(1.0f) && vehicle_hints_lit(0.8f) && !vehicle_hints_lit(0.5f) && !vehicle_hints_lit(0.0f));  // (a picture going dark)
     const std::string y = "Y", none;
     VehicleHintSpots s;
     s.add(y, 240, 183, 205, -1), s.add(none, 28, 183, 58, 1), s.add(y, 28, 183, 58, 1);

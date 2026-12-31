@@ -60,9 +60,18 @@ int controls_side(const std::vector<ntr::ObjRect>& objs) {
 }
 
 bool lever_shown(const std::vector<ntr::ObjRect>& objs, bool left_handed) {
-    float left = 0, right = 0;
-    lever_area(objs, left, right);
-    return (left_handed ? left : right) > 400;
+    for (const ntr::ObjRect& o : objs)
+        if (o.w() == 32 && o.h() == 64 && o.y0 == 64 && std::fabs(o.x0 - (left_handed ? -4.0f : 229.0f)) <= 6) return true;
+    return false;
+}
+
+bool rabbit_clock_shown(const std::vector<ntr::ObjRect>& objs) {
+    bool left = false, right = false;
+    for (const ntr::ObjRect& o : objs) {
+        if (o.w() != 32 || o.h() != 32 || o.y0 != 154) continue;
+        left = left || o.x0 == 80, right = right || o.x0 == 144;
+    }
+    return left && right;
 }
 
 namespace {

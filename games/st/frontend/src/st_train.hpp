@@ -98,9 +98,12 @@ struct Options {
 // Which side the game's own train controls are on, from the touch screen's sprites: -1 left, +1 right, 0 not clear.
 // The lever box is the tall sprite cluster in its band at one edge; the switch is central and the timer is above it.
 int controls_side(const std::vector<ntr::ObjRect>& objs);
-// Whether the lever stands on its side of the picture, from the same sprites: gone while the train is destroyed and in
-// scenes that keep the train's mode.
+// Whether the lever stands on its side of the picture, by its own tall sprite there: gone while the train is destroyed and
+// in scenes that keep the train's mode. (Not by how much is drawn there: a rabbit's field has its round frame's corners
+// in that place, the Collection its pictures.)
 bool lever_shown(const std::vector<ntr::ObjRect>& objs, bool left_handed);
+// Whether a rabbit is being caught, by the clock's frame at the bottom of its field: there the net can be thrown.
+bool rabbit_clock_shown(const std::vector<ntr::ObjRect>& objs);
 
 // Whether (x, y) (DS pixels) is on one of the train's own touch controls: the lever, the whistle's cord, Route and Menu,
 // and the rail switch's handle while it is up. The mouse works those as the stylus does; anywhere else it is the
