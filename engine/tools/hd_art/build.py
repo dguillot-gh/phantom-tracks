@@ -14,7 +14,7 @@ import drawings
 
 HERE = pathlib.Path(__file__).resolve().parent
 RES = HERE.parent.parent / "frontend" / "res"
-UP, PAD, WIDTH = 8, 2, 320  # texels to a DS pixel; the border round a drawing and the sheet's width, in DS pixels
+UP, PAD, WIDTH = 8, 2, 480  # texels to a DS pixel; the border round a drawing and the sheet's width, in DS pixels
 BROWSERS = (r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", r"C:\Program Files\Google\Chrome\Application\chrome.exe", "chromium", "google-chrome")
 
 
@@ -30,6 +30,12 @@ def boards(game):
             name = v[0]
             out[name] = (int(v[1]), int(v[2]), [])
     return out
+
+
+def mirrored(game):
+    """Pieces the game only shows mirrored: name -> the drawing it is a part of, the part's x and y, mirrored in x and in y."""
+    rows = (l.split() for l in (HERE / f"pieces_{game}.txt").read_text().splitlines() if l[:1] not in ("", " ", "#"))
+    return {v[0]: v[3:] for v in rows if len(v) > 3}
 
 
 def fits(game):
@@ -56,6 +62,9 @@ def cut(svg):
 
 def build(game, browser, out, fit=True):
     art, bs, moves = getattr(drawings, game)(), boards(game), fits(game) if fit else {}
+    for name, (of, px, py, fx, fy) in mirrored(game).items():
+        w, h, _ = bs[name]
+        art[name] = f'<g transform="translate({w * int(fx)} {h * int(fy)}) scale({1 - 2 * int(fx)} {1 - 2 * int(fy)}) translate({-int(px)} {-int(py)})">{art[of]}</g>'
     missing = sorted(set(bs) - set(art))
     if missing:
         print(f"{game}: not drawn: {', '.join(missing)}")

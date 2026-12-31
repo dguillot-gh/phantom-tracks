@@ -238,7 +238,9 @@ def ph():
     d["items_tab_on"] = f'<g transform="translate(16 8)">{lit(d["items_tab"], 'fill="#fff" stroke="#fff"', 'fill="#f80808" stroke="#f80808"')}</g>'
     d["route_on.0"] = f'<g transform="translate(-14 -8)">{text("Route", 14.8, 44, 18.6, 11.4, "#80c8f0", "#fff", 2.6)}</g>'
     d["bar_end.1"] = paper(32, GREEN, 28.4, 14, (18.4,))
-    return d | icons.ph() | controls.ph() | maps.ph() | landmarks.ph() | timer.ph()
+    import extra
+    d |= icons.ph()
+    return d | controls.ph() | maps.ph() | landmarks.ph() | timer.ph() | extra.ph(d)
 
 
 def st():
@@ -268,8 +270,9 @@ def st():
     for i in range(10):
         d[f"n{i}"] = digit(i, "#fff", "#282828", 12.2, 12)
         d[f"g{i}"] = digit(i, "#94e404", "#000", 12.2, 12)
-    d["ring"] = (circle(23.2, 23.2, 19.2, "#282828") + circle(23.2, 23.2, 18.3, "#fff") + circle(23.2, 23.2, 14.7, "#c8d0d0") + circle(23.2, 23.2, 14.3, "#282828")
-                 + circle(23.2, 23.2, 9.4, "#686868") + rect(24, -2, 12, 40, "#000", 0, 'data-cut="1"') + rect(-2, 24, 40, 12, "#000", 0, 'data-cut="1"'))
+    # (its quarters lie over each other in the middle: round the middle of the whole, 44 wide)
+    d["ring"] = (circle(22, 22, 18, "#282828") + circle(22, 22, 17.1, "#fff") + circle(22, 22, 13.8, "#c8d0d0") + circle(22, 22, 13.4, "#282828")
+                 + circle(22, 22, 8, "#686868") + rect(24, -2, 12, 40, "#000", 0, 'data-cut="1"') + rect(-2, 24, 40, 12, "#000", 0, 'data-cut="1"'))
     d["pick"] = circle(16, 16, 15, "#a8a8a8") + circle(16, 16, 14.3, "#fff") + circle(16, 16, 11.3, "#a84010") + circle(16, 16, 10.7, "#702c18")
     d["menu_label"] = f'<g transform="translate(0 1.2)">{text("Menu", 1.8, 30.4, 11.6, 11.4, "#308804", "#308804", 2.6)}</g>' + text("Menu", 1.8, 30.4, 11.6, 11.4, "#fff", "#000", 2.6)
 
@@ -373,4 +376,6 @@ def st():
     d["route_label_on.1"] = f'<g transform="translate(-16 0)">{d["route_label_on.0"]}</g>'
     d["tab_l"], d["route_l"], d["heart_full"] = d["tab"], it["route"], d["heart_big"]
     d["flask_r.0"] = it["liquid_p"].replace("#3c1870", "#d42858").replace("#a058ff", "#ff7098")
-    return d | it | controls.st() | maps.st(d | it) | landmarks.st()
+    import cargo
+    import extra
+    return d | it | controls.st() | maps.st(d | it) | landmarks.st() | extra.st(d | it, st.parts) | cargo.st()
