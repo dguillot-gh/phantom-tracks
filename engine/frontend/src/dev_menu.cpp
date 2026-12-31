@@ -121,7 +121,7 @@ RowView row(int row, const State& s) {
                                           ? "Boss Rush (running)"
                                           : (!s.boss_rush_supported && !s.boss_rush_reason.empty()
                                                  ? "Boss Rush - " + s.boss_rush_reason
-                                                 : "Boss Rush (BETA)");
+                                                 : "Boss Rush (ALPHA)");
             const bool can_use = s.boss_rush_active || (s.boss_rush_supported && n > 0);
             return {label,
                     {"<", name, ">", s.boss_rush_active ? "Stop" : "Start"},

@@ -47,7 +47,7 @@ void rows_shown() {
     s.boss_rush_reason.clear();
     {
         RowView br = row(kBossRush, s);
-        CHECK(br.label == "Boss Rush (BETA)");
+        CHECK(br.label == "Boss Rush (ALPHA)");
         CHECK(br.choices.size() == 4 && br.choices[1] == "Blaaz" && br.choices[3] == "Start");
         CHECK(br.enabled.size() == 4 && br.enabled[0] && !br.enabled[1] && br.enabled[2] && br.enabled[3]);
         CHECK(choose(kBossRush, 0, s) == Action::Changed && s.boss_rush_pick == 2);

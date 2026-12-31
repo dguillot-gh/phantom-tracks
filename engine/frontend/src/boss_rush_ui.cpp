@@ -399,7 +399,7 @@ void BossRushUi::draw_hub(GlPresenter& gl, const ntr::boss_rush_host::BossRushHo
     const ntr::Rect head{panel.x + 24 * u, panel.y + 18 * u, panel.w - 48 * u, 48 * u};
     const bool is_st = host.game() == remaster::boss_rush::BossGame::SpiritTracks;
     gl.ui_text(head.x, head.y + 16 * u, 24 * u,
-               is_st ? "BOSS RUSH  •  SPIRIT TRACKS  •  BETA" : "BOSS RUSH  •  PHANTOM HOURGLASS  •  BETA", kBrass, 0);
+               is_st ? "BOSS RUSH  •  SPIRIT TRACKS  •  ALPHA" : "BOSS RUSH  •  PHANTOM HOURGLASS  •  ALPHA", kBrass, 0);
     gl.ui_text(head.x, head.y + 38 * u, 13 * u,
                "Sandboxed runs — your main save is never modified. RetroAchievements Hardcore pauses automatically.",
                kMuted, 0);
@@ -556,9 +556,9 @@ void BossRushUi::draw_live_hud(GlPresenter& gl, const ntr::boss_rush_host::BossR
     const std::string banner = host.status_banner();
 
     // Top-center Boss Rush Mode header bar (replaces "DEV SANDBOX SAVE" while Boss Rush is active):
-    // Shows [BOSS RUSH BETA] badge + "Boss Rush - <Boss Name> - <Timer>".
+    // Shows [BOSS RUSH ALPHA] badge + "Boss Rush - <Boss Name> - <Timer>".
     {
-        const std::string mode_tag = "BOSS RUSH BETA";
+        const std::string mode_tag = "BOSS RUSH ALPHA";
         const std::string center_text = host.top_bar_text();
         const float tag_w = ui_text_width(11 * u, mode_tag) + 18 * u;
         const float txt_w = ui_text_width(14 * u, center_text) + 24 * u;
