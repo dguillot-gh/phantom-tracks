@@ -1605,7 +1605,7 @@ final class GameMenu {
                 NativeInput.nativeSetRumble(on);
             });
         }
-        choiceRow(list, "controls.aim_mode", null, new String[] {"Item-aware", "Classic pointer"},
+        choiceRow(list, "controls.aim_mode", null, new String[] {"Item-aware", "Classic pointer", "Targets"},
                 prefs.getInt("aim_mode", 0), null, i -> {
                     prefs.edit().putInt("aim_mode", i).apply();
                     NativeInput.nativeSetAimMode(i);
@@ -1615,6 +1615,13 @@ final class GameMenu {
                     prefs.edit().putInt("aim_speed", i).apply();
                     NativeInput.nativeSetAimSpeed(i);
                 });
+        if (ph) {
+            choiceRow(list, "controls.bombchu_mode", null, new String[] {"Draw a route", "Drive it"},
+                    prefs.getInt("bombchu_mode", 0), null, i -> {
+                        prefs.edit().putInt("bombchu_mode", i).apply();
+                        NativeInput.nativeSetBombchuMode(i);
+                    });
+        }
         toggleRow(list, "controls.cannon_assist", null, prefs.getBoolean("cannon_assist", false), on -> {
             prefs.edit().putBoolean("cannon_assist", on).apply();
             NativeInput.nativeSetCannonAssist(on);

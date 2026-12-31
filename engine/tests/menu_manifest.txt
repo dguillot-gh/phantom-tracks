@@ -70,6 +70,7 @@ ph CONTROLS main controls.free_camera toggle Free camera
 ph CONTROLS main controls.rumble toggle Rumble
 ph CONTROLS main controls.aim_mode choice Item aiming
 ph CONTROLS main controls.aim_speed choice Aim speed
+ph CONTROLS main controls.bombchu_mode choice Bombchu
 ph CONTROLS main controls.cannon_assist toggle Cannon aim assist
 ph CONTROLS main controls.quick_cycle toggle D-pad quick-cycle
 ph CONTROLS main controls.wheel_cycle choice Mouse wheel picks items
