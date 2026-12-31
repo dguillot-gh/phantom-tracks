@@ -35,12 +35,14 @@ bool ItemAim::supports(AimProfile p) {
 void ItemHold::step(bool toggle, bool link_free, uint32_t item_keys, uint32_t& held, uint32_t& pressed) {
     not_free_ = link_free ? 0 : std::min(not_free_ + 1, 1000);
     if (!toggle || not_free_ > kLetGo) {
-        key_ = 0;
+        key_ = 0, letting_ = 0;
         return;
     }
     const bool was = key_ != 0;
+    if (letting_ > 0 && --letting_ == 0) key_ = 0;
     if (const uint32_t p = pressed & item_keys) {
-        if (key_ & p) key_ = 0;                     // pressed again: put away (as it is let go)
+        if (letting_ > 0) letting_ = 0;             // just thrown: ready again
+        else if (key_ & p) key_ = 0;                // pressed again: put away (as it is let go)
         else if (link_free) key_ = p & (~p + 1u);   // (one of them, if both)
     }
     held |= key_;
@@ -394,7 +396,7 @@ void ItemAim::path(const AimCtx& c, const In& in, const AimTuning& t, AimOut& ou
 // moves it at the aim speed; the mouse puts it where it is.
 void ItemAim::move_reticle(const AimCtx& c, const In& in, const AimTuning& t, bool fixed) {
     if (!ret_set_) {
-        const float d = std::min(24.0f, c.range_px);
+        const float d = std::min(c.start_px, c.range_px);
         ret_dx_ = c.facing_x * d, ret_dy_ = c.facing_y * d, ret_set_ = true;
     }
     if (fixed) {

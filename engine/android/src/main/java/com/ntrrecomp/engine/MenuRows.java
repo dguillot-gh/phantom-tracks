@@ -307,12 +307,17 @@ final class MenuRows {
         add("controls.aim_mode", CONTROLS, "ITEMS", "Item aiming", CHOICE,
                 "Item-aware: an item held ready (L or R) is aimed its own way: the right stick aims, RT or A uses it, "
                         + "LT is its quick action, B cancels. Classic pointer: the pointer, as on the game's screens. "
-                        + "Targets: highlights valid targets in reach; flick to switch, hold to free aim.");
+                        + "Targets: highlights valid targets in reach; flick to switch, hold to free aim. "
+                        + "One button: R alone. A tap uses the item at the target in front; held, a stick picks the target, "
+                        + "letting go uses it, B goes back.");
         add("controls.aim_speed", CONTROLS, "", "Aim speed", CHOICE,
                 "How fast the stick draws a path or moves the reticle while aiming an item.");
+        add("controls.item_ready", CONTROLS, "", "Item ready (L / R)", CHOICE,
+                "Toggle: a press of L or R readies the item and the next puts it away, so nothing is held while you aim. "
+                        + "Also under Accessibility.");
         add("controls.bombchu_mode", CONTROLS, MAIN, "", "Bombchu", CHOICE,
                 "Draw a route: its map comes up, as in the original. Drive it: with L or R held, RT or A sends it off, the "
-                        + "left stick steers it, and RT or A explodes it.", false, PH, "");
+                        + "left stick steers it, and RT or A explodes it. With One button, R does both.", false, PH, "");
         add("controls.cannon_assist", CONTROLS, "", "Cannon aim assist", TOGGLE,
                 "On the train or at sea, the stick's crosshair slows over an enemy, settles on it and follows it, and the "
                         + "shot goes to it. (At sea: USA release.)");
@@ -422,7 +427,7 @@ final class MenuRows {
                         + "still works.");
         add("display.vehicle_hints", ACCESSIBILITY, "", "Ship and train hints", TOGGLE,
                 "With a controller, your buttons beside the ship's and the train's own controls: the lever, Jump or the "
-                        + "whistle, Route and Menu.");
+                        + "whistle, Route and Menu. On foot, a line while a boomerang is aimed at targets.");
         add("controls.button_text", ACCESSIBILITY, "", "Button names in text", TOGGLE,
                 "With Button actions, the game's instructions for the stylus name the buttons that do it instead.");
         add("controls.button_icons", ACCESSIBILITY, "", "Button icons", TOGGLE,

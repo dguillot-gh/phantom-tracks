@@ -536,10 +536,10 @@ void accessibility_rows(const MenuState& s, std::vector<MenuRow>& out) {
                          tr("Ship and train hints", "Ayudas del barco y el tren"),
                          s.vehicle_hints,
                          s.game == MenuGame::PhantomHourglass
-                             ? tr("At sea, your buttons beside the ship's own controls: Go, Stop, Menu, Jump and Route.",
-                                  "En el mar, tus botones junto a los controles del barco: avanzar, parar, menú, salto y ruta.")
-                             : tr("On the train, your buttons beside its own controls: the lever, the whistle, Route, Menu and the rail switch.",
-                                  "En el tren, tus botones junto a sus controles: la palanca, el silbato, la ruta, el menú y el cambio de vía.")));
+                             ? tr("At sea, your buttons beside the ship's own controls: Go, Stop, Menu, Jump and Route. On foot, a line while a boomerang is aimed at targets.",
+                                  "En el mar, tus botones junto a los controles del barco: avanzar, parar, menú, salto y ruta. A pie, una línea al apuntar el bumerán a varios objetivos.")
+                             : tr("On the train, your buttons beside its own controls: the lever, the whistle, Route, Menu and the rail switch. On foot, a line while a boomerang is aimed at targets.",
+                                  "En el tren, tus botones junto a sus controles: la palanca, el silbato, la ruta, el menú y el cambio de vía. A pie, una línea al apuntar el bumerán a varios objetivos.")));
     if (s.button_text_rules) {
         MenuRow bt = toggle(kRowButtonText, "controls.button_text", tr("Button names in text", "Botones en textos"),
                             s.button_text,
@@ -1007,27 +1007,36 @@ void controls_rows(const MenuState& s, std::vector<MenuRow>& out, int capture) {
                                 "El mando vibra cuando Link recibe daño.")));
     }
     r = choice(kRowAimMode, "controls.aim_mode", tr("Item aiming", "Apuntado de objetos"),
-               {tr("Item-aware", "Según objeto"), tr("Classic pointer", "Puntero clásico"), tr("Targets", "Objetivos")},
+               {tr("Item-aware", "Según objeto"), tr("Classic pointer", "Puntero clásico"), tr("Targets", "Objetivos"), tr("One button", "Un botón")},
                s.aim_mode,
                tr("Item-aware: an item held ready aims its own way (the stick draws the boomerang's path, moves the "
                   "bow's reticle). Classic: the pointer, as before. Targets: highlights valid targets in reach; flick "
-                  "the stick to switch, hold to free aim.",
+                  "the stick to switch, hold to free aim. One button: R alone. A tap uses the item at the target in front; "
+                  "held, a stick picks the target, letting go uses it, B goes back.",
                   "Según objeto: cada objeto apunta a su manera (la palanca traza el bumerán o mueve la mira del "
                   "arco). Puntero clásico: el puntero de siempre. Objetivos: marca los objetivos válidos al alcance; "
-                  "un toque de palanca cambia, mantener apunta libremente."));
+                  "un toque de palanca cambia, mantener apunta libremente. Un botón: solo R. Un toque usa el objeto en el "
+                  "objetivo de delante; mantenido, la palanca elige, soltar lo usa y B vuelve atrás."));
     r.section = tr("ITEMS", "OBJETOS");
     out.push_back(std::move(r));
     out.push_back(choice(kRowAimSpeed, "controls.aim_speed", tr("Aim speed", "Velocidad de apuntado"),
                          {"1", "2", "3", "4", "5"}, s.aim_speed,
                          tr("How fast the stick draws a path or moves the reticle while aiming an item.",
                             "Qué tan rápido traza una ruta o mueve la mira la palanca al apuntar.")));
+    // (the same setting as Accessibility's row, here too beside the aiming it goes with)
+    out.push_back(choice(kRowItemReady, "controls.item_ready", tr("Item ready (L / R)", "Objeto listo (L / R)"),
+                         {tr("Hold", "Mantener"), tr("Toggle", "Alternar")}, s.item_hold,
+                         tr("Toggle: a press of L or R readies the item and the next puts it away, so nothing is held while you "
+                            "aim. Also under Accessibility.",
+                            "Alternar: un toque de L o R prepara el objeto y el siguiente lo guarda; no hay que mantener nada al "
+                            "apuntar. También en Accesibilidad.")));
     if (ph)
         out.push_back(choice(kRowBombchuMode, "controls.bombchu_mode", tr("Bombchu", "Bombchu"),
                              {tr("Draw a route", "Dibujar ruta"), tr("Drive it", "Conducirlo")}, s.bombchu_mode,
                              tr("Draw a route: its map comes up, as in the original. Drive it: with L or R held, RT or A sends "
-                                "it off, the left stick steers it, and RT or A explodes it.",
+                                "it off, the left stick steers it, and RT or A explodes it. With One button, R does both.",
                                 "Dibujar ruta: sale su mapa, como en el original. Conducirlo: con L o R pulsado, RT o A lo "
-                                "lanza, la palanca izquierda lo guía y RT o A lo hace explotar.")));
+                                "lanza, la palanca izquierda lo guía y RT o A lo hace explotar. Con Un botón, R hace ambas cosas.")));
     out.push_back(toggle(kRowCannonAssist, "controls.cannon_assist", tr("Cannon aim assist", "Ayuda de puntería del cañón"),
                          s.cannon_assist,
                          ph ? tr("At sea, the stick's crosshair slows over an enemy, settles on it and follows it, and the shot goes to it. USA release.",
@@ -1655,9 +1664,10 @@ MenuResult choose_row(int id, int c, MenuState& s) {
         case kRowVirtualStylus: s.virtual_stylus = std::clamp(c, 0, 2); break;
         case kRowChoiceSelect: s.choice_select = c == 1; break;
         case kRowStartHold: s.start_hold = c == 1; break;
-        case kRowAimMode: s.aim_mode = std::clamp(c, 0, 2); break;
+        case kRowAimMode: s.aim_mode = std::clamp(c, 0, 3); break;
         case kRowAimSpeed: s.aim_speed = std::clamp(c, 0, 4); break;
         case kRowBombchuMode: s.bombchu_mode = std::clamp(c, 0, 1); break;
+        case kRowItemReady:
         case kRowItemHold: s.item_hold = std::clamp(c, 0, 1); break;
         case kRowCannonAssist: s.cannon_assist = c == 1; break;
         case kRowQuickCycle: s.quick_cycle = c == 1; break;

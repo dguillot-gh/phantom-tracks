@@ -11,16 +11,20 @@ namespace ntr {
 //   0 = Item-aware (default)
 //   1 = Classic pointer
 //   2 = Targets (added at the end)
+//   3 = One button (the same marks, one button: one_button.hpp)
 enum class AimMode : int {
     ItemAware = 0,
     ClassicPointer = 1,
     Targets = 2,
+    OneButton = 3,
 };
+// The marks and what goes to them (this file) are both modes'.
+constexpr bool aims_at_targets(int mode) { return mode == int(AimMode::Targets) || mode == int(AimMode::OneButton); }
 
-constexpr int kAimModeCount = 3;
+constexpr int kAimModeCount = 4;
 
 // settings.ini: written as its number, so an older version reads it too; read as a number or as one of the words a test
-// build wrote ("item_aware", "classic", "targets"). Anything else is Item-aware.
+// build wrote ("item_aware", "classic", "targets", "one_button"). Anything else is Item-aware.
 AimMode parse_aim_mode(std::string_view text);
 const char* aim_mode_to_ini(AimMode mode);
 AimMode clamp_aim_mode(int raw);
@@ -103,6 +107,8 @@ struct TargetInput {
 
     bool item_ready = false;       // Player is holding/toggling an item ready
     bool use_held = false;         // RT or A currently held
+    bool one_button = false;       // the one button is held (one_button.hpp): free aim stays until B, a stick kept out goes
+                                   // on adding a boomerang's targets, a flick leaves what Link is locked on to
     bool cancel_pressed = false;   // B rising edge (pops boomerang point or cancels)
     bool pointer_active = false;   // Mouse or finger touch active (bypass targeting)
     bool ui_blocked = false;       // Menu, dialogue, or cutscene open (suppress HUD & targeting)
@@ -203,6 +209,7 @@ public:
     // Query helpers for diagnostics/tests.
     uint64_t selected_id() const { return selected_id_; }
     bool is_free_aim() const { return free_aim_; }
+    bool missed() const { return miss_; }
     int boomerang_queue_count() const { return boom_count_; }
     bool has_rope_anchor() const { return rope_active_; }
 
@@ -229,6 +236,10 @@ private:
     bool flick_consumed_ = false;
     float stick_hold_sec_ = 0.0f;
     float stick_rest_sec_ = 0.0f;
+    // One button's:
+    float repeat_at_ = 0.0f;   // the stick kept out this long adds the next target that way
+    bool flicked_ = false;     // the player has chosen for himself during this hold
+    bool miss_ = false;        // this push found nothing that way: kept out, the boomerang's path is drawn freely
     bool key_dir_prev_ = false;
 
     // Use button edge tracking.
@@ -286,8 +297,15 @@ public:
     bool step(TargetItemKind item, const TargetList& now, bool touching, bool routing, bool pen_down, const AimTuning& tune,
               AimCtx& ctx, AimRaw& raw);
     void reset() { *this = TargetAim(); }
+    // Before step(): the one button (one_button.hpp) is what `raw` comes from.
+    void set_one_button(bool on) { one_ = on; }
+    // B takes something back: the last of a boomerang's targets, or the free aim. With nothing, it puts the item away.
+    bool takes_back() const { return one_ && !throwing() && (engine_.is_free_aim() || engine_.boomerang_queue_count() > 0); }
+    bool free_aim() const { return !hud_.visible; }
+    bool by_hand() const { return one_ && engine_.is_free_aim(); }  // the stick has left the marks, until B
     const TargetHudState& hud() const { return hud_; }
     bool throwing() const { return points_ > 0; }  // a boomerang's path is being drawn, by itself
+    bool chaining() const { return hud_.visible && !throwing() && engine_.boomerang_queue_count() > 0; }  // its targets are being chosen
     bool by_keys() const { return keys_; }           // the direction keys choose: they do not walk Link
     uint64_t selected() const { return engine_.selected_id(); }
 
@@ -298,6 +316,7 @@ private:
     bool keys_ = false;
     ItemTargetEngine engine_;
     TargetHudState hud_;
+    bool one_ = false, one_use_ = false;  // the one button; its use, last frame
     bool use_ = false, use_blocked_ = false;  // the use button held, and since before a target took it (it is ItemAim's)
     bool mouse_ = false, mouse_seen_ = false;
     float mouse_x_ = 0, mouse_y_ = 0;

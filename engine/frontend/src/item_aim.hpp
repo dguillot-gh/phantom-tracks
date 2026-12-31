@@ -58,6 +58,7 @@ struct AimCtx {
     bool move_while_down = false;           // Link may walk while the pen is down
     float sight_y = 0;                      // Radial: below 0, the aim is drawn on to this height, over the top screen
                                             // joined above (the mouse: to where it is), the pen still near Link
+    float start_px = 24;           // Reticle, Brush: how far in front of Link it begins (no further than range_px)
     bool stand = false;            // Link stands still with it out (Phantom Hourglass's bow: the game shoots on a walk)
     static constexpr int kMaxTargets = 8;
     int target_count = 0;                   // things to snap to (pegs, switches), DS pixels
@@ -108,10 +109,15 @@ public:
     // latched, L and R's presses are the latch's own, not the game's).
     void step(bool toggle, bool link_free, uint32_t item_keys, uint32_t& held, uint32_t& pressed);
     bool latched() const { return key_ != 0; }
+    // Put away: what was held ready has been drawn its way - once the game has thrown it. (Seen in the game: 10 frames after
+    // the pen is up; let go sooner, the game puts the item away unthrown.) A press meanwhile keeps the item ready.
+    static constexpr int kThrown = 18;
+    void let_go() { if (key_) letting_ = kThrown; }
 
 private:
     uint32_t key_ = 0;  // the button kept held, 0 none
     int not_free_ = 0;
+    int letting_ = 0;  // frames until it lets go by itself, 0: it does not
 };
 
 // Whether the keyboard's direction keys aim the item held ready, or walk Link as they always do. A player with the mouse

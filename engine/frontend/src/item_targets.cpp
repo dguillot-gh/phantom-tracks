@@ -15,7 +15,9 @@ const TargetHudState kNoHud;  // (assigned from, not from a temporary: GCC 12 st
 
 constexpr float kStickEngage = 0.45f;
 constexpr float kStickRelease = 0.25f;
+constexpr float kRepeatFirst = 0.45f, kRepeatNext = 0.30f;  // One button: a stick kept out, seconds
 constexpr float kPathWarnDuration = 0.45f;
+constexpr float kAhead = 80.0f;  // pixels: a boomerang thrown at nothing
 constexpr float kMinFlickDot = 0.25f; // ~75-degree cone around flick direction
 
 std::string to_lower_ascii(std::string_view s) {
@@ -42,6 +44,9 @@ AimMode parse_aim_mode(std::string_view text) {
     if (lower == "2" || lower == "targets" || lower == "target") {
         return AimMode::Targets;
     }
+    if (lower == "3" || lower == "one_button" || lower == "onebutton") {
+        return AimMode::OneButton;
+    }
     // Missing, "0", "item_aware", "smart", or any unknown value falls back safely to default.
     return AimMode::ItemAware;
 }
@@ -50,6 +55,7 @@ const char* aim_mode_to_ini(AimMode mode) {
     switch (mode) {
         case AimMode::ClassicPointer: return "1";
         case AimMode::Targets:        return "2";
+        case AimMode::OneButton:      return "3";
         case AimMode::ItemAware:
         default:                      return "0";
     }
@@ -58,6 +64,7 @@ const char* aim_mode_to_ini(AimMode mode) {
 AimMode clamp_aim_mode(int raw) {
     if (raw == static_cast<int>(AimMode::ClassicPointer)) return AimMode::ClassicPointer;
     if (raw == static_cast<int>(AimMode::Targets)) return AimMode::Targets;
+    if (raw == static_cast<int>(AimMode::OneButton)) return AimMode::OneButton;
     return AimMode::ItemAware;
 }
 
@@ -87,6 +94,8 @@ void ItemTargetEngine::reset() {
     flick_consumed_ = false;
     stick_hold_sec_ = 0.0f;
     stick_rest_sec_ = 0.0f;
+    repeat_at_ = 0.0f;
+    flicked_ = miss_ = false;
     key_dir_prev_ = false;
     use_held_prev_ = false;
     active_item_ = TargetItemKind::None;
@@ -276,7 +285,7 @@ TargetOutput ItemTargetEngine::update(const TargetInput& in, const TargetList& c
             }
         }
         boom_count_ = write_idx;
-        if (boom_count_ == 0) {
+        if (boom_count_ == 0 && !in.one_button) {
             boom_holding_ = false;
         }
     }
@@ -299,7 +308,8 @@ TargetOutput ItemTargetEngine::update(const TargetInput& in, const TargetList& c
         boom_count_ = 0;
         boom_holding_ = false;
         rope_active_ = false;
-        use_held_prev_ = in.use_held;
+        use_held_prev_ = in.use_held && !in.one_button;  // (one button: a target coming in reach is taken up)
+        if (in.one_button) free_aim_ = false;
         out.action = TargetActionKind::PassThrough;
         out.in_free_aim = true;
         return out;
@@ -315,6 +325,11 @@ TargetOutput ItemTargetEngine::update(const TargetInput& in, const TargetList& c
     const bool key_dir_now = (key_dx != 0.0f || key_dy != 0.0f);
     const bool key_flick = key_dir_now && !key_dir_prev_;
 
+    if (in.one_button && free_aim_ && in.cancel_pressed) {  // (back to the marks; the stick still out is no flick)
+        free_aim_ = miss_ = false, repeat_at_ = 1e9f;
+        stick_hold_sec_ = -1e9f, stick_deflected_prev_ = true;
+        use_held_prev_ = false;
+    }
     bool trigger_flick = false;
     float flick_dx = 0.0f;
     float flick_dy = 0.0f;
@@ -328,6 +343,15 @@ TargetOutput ItemTargetEngine::update(const TargetInput& in, const TargetList& c
             flick_dx = in.stick_x;
             flick_dy = in.stick_y;
             flick_consumed_ = true;
+            repeat_at_ = kRepeatFirst, miss_ = false;
+        } else if (in.one_button && boom_holding_ && !free_aim_ && !miss_ && stick_hold_sec_ >= repeat_at_) {
+            trigger_flick = true;  // (kept out: the next one that way)
+            flick_dx = in.stick_x, flick_dy = in.stick_y;
+            repeat_at_ = stick_hold_sec_ + kRepeatNext;
+        }
+        // Nothing that way, and the stick still out: the boomerang's path is drawn by the player from Link on.
+        if (in.one_button && boom_holding_ && miss_ && boom_count_ <= 1 && stick_hold_sec_ >= in.hold_for_free_aim_sec) {
+            free_aim_ = true, boom_holding_ = false, boom_count_ = 0;
         }
         // Holding stick past threshold (~0.2s) enters free aim (unless building a multi-point queue).
         if (!boom_holding_ && !rope_active_ && stick_hold_sec_ >= in.hold_for_free_aim_sec) {
@@ -356,7 +380,7 @@ TargetOutput ItemTargetEngine::update(const TargetInput& in, const TargetList& c
 
     // While in free aim, pass straight through to Item-aware aiming.
     if (free_aim_) {
-        use_held_prev_ = in.use_held;
+        use_held_prev_ = in.use_held && !in.one_button;
         out.action = TargetActionKind::PassThrough;
         out.in_free_aim = true;
         return out;
@@ -368,7 +392,7 @@ TargetOutput ItemTargetEngine::update(const TargetInput& in, const TargetList& c
     //    - When no current mark exists, pick the highest-scoring candidate.
     int sel_idx = -1;
     for (int i = 0; i < valid_count; ++i) {
-        if (valid[i].is_lock_target) {
+        if (valid[i].is_lock_target && !(in.one_button && flicked_ && find_by_id(valid, valid_count, selected_id_) >= 0)) {
             sel_idx = i;
             break;
         }
@@ -386,8 +410,12 @@ TargetOutput ItemTargetEngine::update(const TargetInput& in, const TargetList& c
     // Apply directional flick if triggered.
     if (trigger_flick && sel_idx >= 0) {
         const int next_idx = pick_flick(valid, valid_count, sel_idx, flick_dx, flick_dy);
-        if (next_idx != sel_idx) {
+        // (all taken off again: the one marked can be chosen anew)
+        const bool anew = in.one_button && boom_holding_ && boom_count_ == 0;
+        if (next_idx == sel_idx && repeat_at_ == kRepeatFirst) miss_ = !anew;
+        if (next_idx != sel_idx || anew) {
             sel_idx = next_idx;
+            flicked_ = true;
 
             // If holding use with Boomerang, each flick adds the new target to the queue (up to 5).
             if (in.item == TargetItemKind::Boomerang && boom_holding_) {
@@ -420,7 +448,7 @@ TargetOutput ItemTargetEngine::update(const TargetInput& in, const TargetList& c
             if (boom_count_ > 0) {
                 --boom_count_;
                 if (boom_count_ == 0) {
-                    boom_holding_ = false;
+                    boom_holding_ = in.one_button;
                 } else {
                     const int last_idx = find_by_id(valid, valid_count, boom_ids_[boom_count_ - 1]);
                     if (last_idx >= 0) selected_id_ = valid[last_idx].id;
@@ -442,6 +470,7 @@ TargetOutput ItemTargetEngine::update(const TargetInput& in, const TargetList& c
             out.action = TargetActionKind::None;
         } else if (use_released && boom_holding_) {
             boom_holding_ = false;
+            out.action = TargetActionKind::None;  // (all taken off again: nothing is thrown)
             if (boom_count_ > 0) {
                 out.action = TargetActionKind::PolylineStroke;
                 out.point_count = 0;
@@ -665,6 +694,7 @@ bool TargetAim::step(TargetItemKind item, const TargetList& now, bool touching, 
                     if (list.items[k].id == route_[i].id) route_[i].x = list.items[k].screen_x, route_[i].y = list.items[k].screen_y;
                 ctx.route_x[i] = route_[i].x, ctx.route_y[i] = route_[i].y;
                 aim_at(route_[i].id, ctx.route_x[i], ctx.route_y[i]);
+                if (route_[i].id == 0) continue;  // (straight ahead: nothing there to mark)
                 TargetHudMarker& m = hud_.markers[hud_.marker_count++];
                 m.id = route_[i].id, m.x = route_[i].x, m.y = route_[i].y, m.is_selected = true;
                 m.queue_number = points_ > 1 ? i + 1 : 0, m.kind = TargetKind::Enemy;
@@ -683,7 +713,7 @@ bool TargetAim::step(TargetItemKind item, const TargetList& now, bool touching, 
     in.item = item;
     in.item_ready = ctx.item_out;
     use_ = trigger || raw.a_held;
-    if (!use_ && !pen_down) use_blocked_ = false;
+    if ((!use_ || one_) && !pen_down) use_blocked_ = false;
     in.use_held = use_ && !use_blocked_;
     in.cancel_pressed = raw.b_pressed;
     in.pointer_active = mouse_ || touching;
@@ -693,12 +723,32 @@ bool TargetAim::step(TargetItemKind item, const TargetList& now, bool touching, 
     in.key_left = raw.kx < 0, in.key_right = raw.kx > 0, in.key_up = raw.ky < 0, in.key_down = raw.ky > 0;
     in.player_screen_x = ctx.anchor_x, in.player_screen_y = ctx.anchor_y;
     in.facing_x = list.facing_x, in.facing_z = list.facing_z;
+    if (one_) {
+        in.one_button = true;
+        in.hold_for_free_aim_sec = 0.30f, in.rest_return_sec = 1e9f;  // (a slower thumb; what was aimed by hand stays)
+        // (nothing marked: the reticle begins as far off as the item goes well)
+        if (item == TargetItemKind::GrappleHook) ctx.start_px = 72.0f;
+        else if (item == TargetItemKind::Whip) ctx.start_px = 48.0f;
+        else if (item == TargetItemKind::Bomb) ctx.radius_px = 48.0f;
+    }
+    const bool let_go = one_ && one_use_ && !use_;
+    one_use_ = one_ && use_;
 
     // An aim begun without a target (nothing in reach, free aim) is played to its end that way.
+    const bool by_hand = engine_.is_free_aim();
     const TargetOutput out = engine_.update(in, list, hud_);
+    // (one button, B: a drawn bow turns back to its mark, it is not let go)
+    if (one_ && by_hand && !engine_.is_free_aim() && ctx.profile == AimProfile::Radial) raw.b_pressed = false;
     if (out.action == TargetActionKind::PassThrough || use_blocked_) {
         hud_.visible = false;
-        use_blocked_ = use_ || pen_down;
+        // (one button: what is not being drawn yet may still find a target)
+        use_blocked_ = one_ ? pen_down && ctx.profile == AimProfile::Path : use_ || pen_down;
+        // A boomerang let go with nothing marked and nothing drawn: straight ahead of Link.
+        if (let_go && item == TargetItemKind::Boomerang && !pen_down && !mouse_) {
+            const auto end = [](float from, float way, float most) { return std::clamp(from + way * kAhead, 4.0f, most); };
+            points_ = 1, route_on_ = false;
+            route_[0] = TargetPoint{end(ctx.anchor_x, ctx.facing_x, 251.0f), end(ctx.anchor_y, ctx.facing_y, 187.0f), 0};
+        }
         keys_ = false;
         return false;
     }

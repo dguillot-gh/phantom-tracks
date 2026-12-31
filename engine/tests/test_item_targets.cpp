@@ -1,5 +1,7 @@
+#include "aim_hint.hpp"
 #include "item_aim.hpp"
 #include "item_targets.hpp"
+#include "one_button.hpp"
 #include "target_hud.hpp"
 
 #include <cassert>
@@ -7,6 +9,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <string>
+#include <utility>
 
 namespace {
 
@@ -403,7 +406,7 @@ void test_setting_parsing_and_persistence() {
     assert(std::string(ntr::aim_mode_to_ini(ntr::AimMode::Targets)) == "2");
 
     // Round-trip save and load.
-    for (auto mode : {ntr::AimMode::ItemAware, ntr::AimMode::ClassicPointer, ntr::AimMode::Targets}) {
+    for (auto mode : {ntr::AimMode::ItemAware, ntr::AimMode::ClassicPointer, ntr::AimMode::Targets, ntr::AimMode::OneButton}) {
         const std::string saved = ntr::aim_mode_to_ini(mode);
         assert(ntr::parse_aim_mode(saved) == mode);
         assert(ntr::clamp_aim_mode(static_cast<int>(mode)) == mode);
@@ -580,6 +583,227 @@ void test_boomerang_path_through_targets() {
     assert(!rig.targets.throwing() && !rig.aim.pen_down());
 }
 
+// The one button (one_button.hpp) before Targets and ItemAim, as the games run them.
+struct OneRig {
+    Rig rig;
+    ntr::OneButton one;
+    ntr::OneButton::In in;
+    ntr::AimRaw raw;  // the sticks and keys
+    ItemRow row;
+    ntr::TargetList list;
+    bool was = false, was_b = false, ready = false, b = false;
+    int downs = 0, x = -1, y = -1;  // times the pen went down, and where it was last
+    bool pen = false;
+    int kept = 0;  // frames the item stayed ready since the pen was up: the game throws a boomerang 10 frames after it
+
+    explicit OneRig(const ItemRow& r) : row(r) { in.on = in.free = true, in.way = ntr::OneButton::way_of(r.profile, r.throws), in.path = r.profile == ntr::AimProfile::Path; }
+    void run(bool held, int frames) {
+        for (int f = 0; f < frames; f++) {
+            in.held = held, in.pressed = held && !was, was = held;
+            in.b_held = b, in.b_pressed = b && !was_b, was_b = b;
+            in.busy = rig.aim.pen_down() || rig.aim.routing() || rig.targets.throwing();
+            in.takes_back = rig.targets.takes_back(), in.by_hand = rig.targets.by_hand();
+            ready = one.step(in).ready;
+            if (!ready) {
+                rig.aim.reset(), rig.targets.reset(), pen = false;
+                continue;
+            }
+            ntr::AimRaw r = raw;
+            rig.targets.set_one_button(one.active());
+            one.shape(r);
+            ntr::AimCtx c = ctx_for(row);
+            c.stand = one.stands();
+            const ntr::AimOut o = rig.step(row.item, list, c, r);
+            if (o.touch.on) downs += !pen, x = o.touch.x, y = o.touch.y;
+            pen = o.touch.on, kept = pen ? 0 : kept + 1;
+        }
+    }
+    bool at(int tx, int ty, int off = 1) const { return std::abs(x - tx) <= off && std::abs(y - ty) <= off; }
+};
+
+void test_one_button_tap_hold_and_back() {
+    for (const ItemRow& r : kItems) {
+        if (!ntr::ItemTargetEngine::item_uses_targets(r.item)) continue;
+        ntr::TargetList two;
+        two.push(make_cand(1, 128, 50, 0.0f, 2.0f));
+        two.push(make_cand(2, 200, 50, 3.0f, 2.0f));
+        {  // a tap, Link running (the stick out since before): at the first mark, once, R kept down until then, and it ends
+            OneRig g(r);
+            g.list = two, g.raw.lx = 1.0f;
+            g.run(true, 2);
+            assert(g.ready);
+            g.run(false, 200);
+            assert(g.downs == 1 && g.at(128, 50) && !g.ready && !g.one.active() && g.kept >= 14);
+        }
+        for (const bool left : {true, false}) {  // held, one flick of either stick, let go
+            OneRig g(r);
+            g.list = two;
+            g.run(true, 30);
+            assert(g.ready && g.one.aiming());
+            (left ? g.raw.lx : g.raw.rx) = 1.0f;
+            g.run(true, 5);
+            g.raw.lx = g.raw.rx = 0;
+            g.run(true, 20);
+            assert(g.rig.targets.selected() == 2);
+            g.run(false, 200);
+            assert(g.downs == 1 && g.at(200, 50) && !g.ready);
+        }
+        {  // B: put away unused, whatever is pressed after it until the button is up
+            OneRig g(r);
+            g.list = two;
+            g.run(true, 5);
+            const int before = g.downs;
+            g.b = true;
+            g.run(true, 1), g.b = false, g.run(true, 1), g.b = true;
+            g.run(true, 40);
+            assert(!g.ready && !g.one.active() && g.downs == before);
+            g.run(false, 40);
+            assert(g.downs == before);
+            g.b = false;
+            g.run(false, 2), g.run(true, 2), g.run(false, 200);
+            assert(g.downs == before + 1);
+        }
+        {  // a conversation: away at once, and nothing more
+            OneRig g(r);
+            g.list = two;
+            g.run(true, 5);
+            g.in.stop = true;
+            g.run(true, 1);
+            assert(!g.ready);
+            g.in.stop = false;
+            g.run(true, 30), g.run(false, 60);
+            assert(!g.ready && g.downs == 0);
+        }
+        {  // Item ready: Toggle - nothing held
+            OneRig g(r);
+            g.list = two, g.in.toggle = true;
+            g.run(true, 3), g.run(false, 60);
+            assert(g.ready && g.rig.targets.selected() == 1);
+            g.run(true, 3), g.run(false, 200);
+            assert(g.downs == 1 && g.at(128, 50) && !g.ready);
+        }
+        {  // nothing to hit: used all the same, ahead of Link (he faces up)
+            OneRig g(r);
+            g.run(true, 2), g.run(false, 200);
+            assert(g.downs == 1 && g.y < 96 && std::abs(g.x - 128) <= 1 && !g.ready);
+        }
+    }
+}
+
+void test_one_button_uses_again_with_rt() {
+    for (const ItemRow& r : kItems) {
+        if (!ntr::ItemTargetEngine::item_uses_targets(r.item)) continue;
+        OneRig g(r);
+        g.list.push(make_cand(1, 128, 50, 0.0f, 2.0f));
+        g.run(true, 40);
+        for (int i = 0; i < 3; i++) {
+            g.in.use = true, g.run(true, 20);
+            g.in.use = false, g.run(true, 70);
+        }
+        const int downs = g.downs;
+        assert(downs >= 3 && g.ready);
+        g.run(false, 100);  // (it only puts it away)
+        assert(g.downs == downs && !g.ready);
+    }
+}
+
+void test_one_button_boomerang() {
+    const ItemRow& r = kItems[3];
+    ntr::TargetList three;
+    three.push(make_cand(1, 128, 50, 0.0f, 2.0f));
+    three.push(make_cand(2, 180, 50, 2.0f, 2.0f));
+    three.push(make_cand(3, 230, 50, 4.0f, 2.0f));
+    {  // two flicks, the last one off again with B, let go
+        OneRig g(r);
+        g.list = three;
+        g.run(true, 30);
+        for (int i = 0; i < 2; i++) g.raw.rx = 1, g.run(true, 6), g.raw.rx = 0, g.run(true, 10);
+        assert(g.rig.targets.selected() == 3 && g.rig.targets.chaining());
+        g.b = true, g.run(true, 2), g.b = false, g.run(true, 5);
+        assert(g.ready && g.rig.targets.selected() == 2);
+        g.run(false, 200);
+        assert(g.downs == 1 && g.at(180, 50) && !g.ready && g.kept >= 14);
+    }
+    {  // the stick kept out goes on to the next ones
+        OneRig g(r);
+        g.list = three;
+        g.run(true, 30);
+        g.raw.lx = 1, g.run(true, 60), g.raw.lx = 0, g.run(true, 5);
+        assert(g.rig.targets.selected() == 3);
+        g.run(false, 200);
+        assert(g.downs == 1 && g.at(230, 50) && g.kept >= 14);
+    }
+    {  // all taken off: nothing is thrown, and B again puts it away
+        OneRig g(r);
+        g.list = three;
+        g.run(true, 30);
+        g.b = true, g.run(true, 2), g.b = false, g.run(true, 5);
+        assert(g.ready);
+        OneRig h = g;
+        h.run(false, 100);
+        assert(h.downs == 0 && !h.ready);
+        g.b = true, g.run(true, 2);
+        assert(!g.ready);
+    }
+    {  // nothing that way: the stick kept out draws the path by hand, let go throws it
+        OneRig g(r);
+        g.list = three;
+        g.run(true, 30);
+        g.raw.ry = 1, g.run(true, 40);
+        assert(!g.rig.aimed && g.pen);
+        g.raw.ry = 0, g.run(true, 5), g.run(false, 100);
+        assert(g.downs == 1 && g.y > 110 && !g.ready && g.kept >= 14);
+        OneRig h(r);  // (B takes such a path back: the marks again)
+        h.list = three;
+        h.run(true, 30);
+        h.raw.ry = 1, h.run(true, 40), h.raw.ry = 0, h.run(true, 5);
+        h.b = true, h.run(true, 2), h.b = false, h.run(true, 40);
+        assert(h.ready && !h.pen && h.rig.targets.chaining());
+        h.run(false, 200);
+        assert(h.at(128, 50) && !h.ready);
+    }
+}
+
+// Aimed by hand it stays so, however long the stick rests, until B gives the marks back.
+void test_one_button_free_aim_stays() {
+    for (const int i : {0, 1, 2, 5, 6, 7}) {
+        OneRig g(kItems[i]);
+        g.list.push(make_cand(1, 128, 50, 0.0f, 2.0f));
+        g.run(true, 20);
+        g.raw.rx = 1, g.run(true, 40), g.raw.rx = 0, g.run(true, 120);
+        assert(!g.rig.aimed && g.rig.targets.takes_back());
+        OneRig h = g;
+        h.run(false, 150);
+        assert(h.x > 140);
+        g.b = true, g.run(true, 2), g.b = false, g.run(true, 5);
+        assert(g.ready && g.rig.aimed);
+        const bool drawn = g.in.way == ntr::OneButton::Way::Held;  // (a drawn bow: never let go on the way back, that shoots)
+        assert(!drawn || (g.pen && g.downs == 1));
+        g.run(false, 150);
+        assert(g.at(128, 50) && g.downs == 1);
+    }
+}
+
+// The line of buttons while a boomerang's targets are chosen: what it says, and that it keeps off the minimap.
+void test_hint_line() {
+    const ntr::AimHintKeys keys{"Stick", "RT", "B"};
+    const std::string line = ntr::aim_hint_text(ntr::AimHint::Chain, keys);
+    assert(line.find("Stick") != std::string::npos && line.find("RT") != std::string::npos && line.find("B ") != std::string::npos);
+    assert(ntr::aim_hint_text(ntr::AimHint::Chain, {"Stick", "", "B"}).find("throw") == std::string::npos);
+    assert(ntr::aim_hint_text(ntr::AimHint::None, keys).empty());
+    const auto apart = [](const ntr::Rect& a, const ntr::Rect& b) { return a.x >= b.x + b.w || b.x >= a.x + a.w || a.y >= b.y + b.h || b.y >= a.y + a.h; };
+    for (const auto& [w, h] : {std::pair{640.f, 480.f}, {1280.f, 800.f}, {1280.f, 720.f}, {1680.f, 720.f}, {500.f, 470.f}}) {
+        const ntr::Rect pic{0, 0, w, h};
+        for (const ntr::Rect& map : {ntr::Rect{}, ntr::Rect{0, h * 0.7f, w * 0.25f, h * 0.3f}, ntr::Rect{w * 0.7f, h * 0.7f, w * 0.3f, h * 0.3f}, ntr::Rect{0, h * 0.6f, w * 0.9f, h * 0.4f}}) {
+            const ntr::Rect r = ntr::aim_hint_rect(pic, h * 0.6f, h * 0.05f, map);
+            if (r.w <= 0) continue;  // (no room: left out)
+            assert(r.x >= 0 && r.x + r.w <= w && r.y >= h * 0.8f && r.y + r.h <= h);
+            if (map.w > 0) assert(apart(r, map));
+        }
+        assert(ntr::aim_hint_rect(pic, h * 0.6f, h * 0.05f, {}).w > 0);
+    }
+}
+
 void test_leading_what_walks() {
     ntr::TargetMotion m;
     const ntr::TargetLead lead{2.0f, 3.0f};
@@ -607,6 +831,11 @@ void test_leading_what_walks() {
 } // namespace
 
 int main() {
+    test_one_button_tap_hold_and_back();
+    test_one_button_uses_again_with_rt();
+    test_one_button_boomerang();
+    test_one_button_free_aim_stays();
+    test_hint_line();
     test_leading_what_walks();
     test_no_target_is_item_aware();
     test_the_pen_goes_to_the_target();

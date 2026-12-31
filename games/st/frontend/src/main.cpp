@@ -171,6 +171,7 @@
 #include "st_flute_buttons.hpp"
 #include "item_aim.hpp"
 #include "item_targets.hpp"
+#include "one_button.hpp"
 #include "text_speed.hpp"
 #include "st_aim.hpp"
 #include "menu.hpp"
@@ -436,7 +437,7 @@ struct Settings {
     bool start_hold = false;    // holding Start for 1.5 s opens the menu; a tap passes Start to the game
     bool free_cam = false;      // on foot the right stick turns the camera (st_freecam.hpp)
     bool adventure_menu = true;  // ST Adventure Menu Showcase / Collection panel (st_showcase.hpp)
-    int aim_mode = 0;  // an item held ready (L / R): 0 Item-aware (item_aim.hpp), 1 Classic pointer, 2 Targets (item_targets.hpp)
+    int aim_mode = 0;  // an item held ready (L / R): 0 Item-aware (item_aim.hpp), 1 Classic pointer, 2 Targets (item_targets.hpp), 3 One button (one_button.hpp)
     int aim_speed = 2;  // the item-aware aiming's speed (drawing a path, moving the reticle): 0..4, 2 the middle
     int item_hold = 0;  // L / R and the item: 0 held while they are held, 1 a press holds it ready until the next (ItemHold)
     int text_speed = 0;     // the game's messages: 0 as on the DS, 1 Fast, 2 Faster (text_speed.hpp)
@@ -1103,7 +1104,7 @@ struct Shared {
     std::atomic<bool> choice_select{true};  // the Choices with D-pad setting (choice_select.hpp)
     std::atomic<bool> free_cam{false};      // Settings::free_cam (st_freecam.hpp)
     std::atomic<int> pad_mode{0};  // the Controls setting: 0 Auto, 1 Controller (always the pointer), 2 Touch (never)  // a controller is connected (the pointer is drawn only then, or once used)
-    std::atomic<int> aim_mode{0};  // the Item aiming setting: 0 Item-aware, 1 Classic pointer, 2 Targets
+    std::atomic<int> aim_mode{0};  // the Item aiming setting: 0 Item-aware, 1 Classic pointer, 2 Targets, 3 One button
     std::atomic<int> aim_speed{2};  // the Aim speed setting: 0..4 (item_aim.hpp, aim_speed_px)
     std::atomic<int> item_hold{0};  // the Item hold setting: 0 Hold, 1 Toggle (item_aim.hpp, ItemHold)
     std::atomic<bool> dizziness{true};  // the Dizziness setting
@@ -1524,8 +1525,36 @@ public:
         last_touch_mode_ = touch_mode, last_link_free_ = link_free;
         // (B or the map key went down: the log's line, below)
         const bool screen_b = (pressed & ntr::KeyB) != 0, screen_map = (pressed & ntr::KeyDown) && (held & ntr::KeySelect);
+        // Item aiming "One button" (one_button.hpp): R (the player's own button for it) is the item's alone: it readies it, aims
+        // it and, let go, uses it. L is as ever.
+        {
+            ntr::OneButton::In oi;
+            oi.on = pad_play && s_.pad_mode.load() != 2 && s_.aim_mode.load() == int(ntr::AimMode::OneButton);
+            if (oi.on) {
+                oi.free = link_free, oi.stop = last_cutscene_;
+                oi.held = held & ntr::KeyR, oi.pressed = pressed & ntr::KeyR;
+                oi.b_held = held & ntr::KeyB, oi.b_pressed = pressed & ntr::KeyB;
+                oi.use = (!s_.rt_mapped.load() && vraw_.rt >= 0.5f) || (held & ntr::KeyA) || (live && s_.aim_mouse_valid.load() && s_.aim_mouse_l.load());
+                oi.toggle = s_.item_hold.load() == 1;
+                oi.busy = aim_.pen_down() || aim_.routing() || targets_.throwing();
+                oi.takes_back = targets_.takes_back(), oi.by_hand = targets_.by_hand();
+                const int eq = st::aim::equipped([this](uint32_t a) { return rt_->peek32(a); });
+                oi.path = st::aim::profile_of(eq) == ntr::AimProfile::Path;
+                // (not while Zelda has the stick or her path is being drawn: st::zelda::Out::steering)
+                const bool hers = zelda_out_.steering == 1 || zelda_out_.steering == 3;
+                if (!hers && !s_.flute_active.load()) oi.way = ntr::OneButton::way_of(st::aim::profile_of(eq), eq == st::aim::kBombs);
+            }
+            const bool was = one_.active();
+            const ntr::OneButton::Out oo = one_.step(oi);
+            if (oo.mine) held &= ~ntr::KeyR, pressed &= ~ntr::KeyR;
+            if (oo.ready) held |= ntr::KeyR, pressed |= was ? 0u : uint32_t(ntr::KeyR);
+            if (oo.eat_b) held &= ~ntr::KeyB, pressed &= ~ntr::KeyB;
+            // (nothing of the arrows walks him while he aims; A is a use button then)
+            if (one_.stands()) held &= ~ntr::Pointer::kDpad, pressed &= ~ntr::Pointer::kDpad;
+        }
         // (the Item hold setting's Toggle: a press of L or R keeps it held for the game until pressed again)
-        hold_.step(live && pad_play && s_.item_hold.load() == 1, link_free, ntr::KeyL | ntr::KeyR, held, pressed);
+        hold_.step(pad_play && s_.item_hold.load() == 1, link_free,
+                   one_.active() ? uint32_t(ntr::KeyL) : ntr::KeyL | ntr::KeyR, held, pressed);
         // The controller's pointer (pointer.hpp): a stylus, on any ROM and with or without Button actions. Up by
         // itself where Link cannot move (the game's screens, a conversation, the train), not in a cutscene (nothing
         // to touch); the right stick brings it up anywhere, a cutscene too (not on the train: there it is the
@@ -1599,8 +1628,13 @@ public:
                     if (st.aim_keys) ar.kx = st.aim_x, ar.ky = st.aim_y;
                 }
             }
-            if (s_.aim_mode.load() == int(ntr::AimMode::Targets)) aim_targeted_ = aim_at_target(actx, ar, touching);
+            const bool threw = targets_.throwing();
+            targets_.set_one_button(one_.active());
+            if (one_.active()) one_.shape(ar), actx.stand = one_.stands();
+            if (ntr::aims_at_targets(s_.aim_mode.load())) aim_targeted_ = aim_at_target(actx, ar, touching);
             else targets_.reset(), aim_targeted_ = false;
+            // (Item ready: Toggle - a boomerang thrown at its targets is out of his hands: the next press readies it again)
+            if (threw && !targets_.throwing()) hold_.let_go();
             aim = aim_.step(actx, ar, aim_tuning());
             if (aim_targeted_ && !targets_.throwing()) aim.hud.shown = false;  // (its own marks instead)
             {  // (widescreen: a HUD piece moved out is pressed where it is drawn, never by aiming where it was)
@@ -4129,6 +4163,13 @@ private:
                 ntr::draw_vehicle_hints(*gl_, st::train::hint_spots(hint_keys.vehicle, train_.options().left_handed, train_switch_shown_), v.bottom, train_extra,
                                         hud_moves, hud_move_count, keep, 3);
             }
+            const ntr::AimHint aim_hint = !aim_active_ ? ntr::AimHint::None
+                                          : one_.aiming() ? !aim_targeted_ ? ntr::AimHint::OneFree : targets_.chaining() ? ntr::AimHint::OneChain : ntr::AimHint::OneMark
+                                          : !one_.active() && aim_targeted_ && targets_.chaining() ? ntr::AimHint::Chain : ntr::AimHint::None;
+            if (view.vehicle_hints && aim_hint != ntr::AimHint::None)  // (what the buttons do: a boomerang's targets, the one button)
+                ntr::draw_aim_hint(*gl_, v.bottom, ntr::aim_hint_text(aim_hint, hint_keys.aim, s_.item_hold.load() == 1),
+                                   single ? (single_.mini_shown ? single_.mini : ntr::Rect{})
+                                          : ntr::Rect{float(ntr::pad::map_x.load()), float(ntr::pad::map_y.load()), float(ntr::pad::map_w.load()), float(ntr::pad::map_h.load())});
             if (!flute_single)
                 draw_pointer(v.bottom, layer_wide(1) ? text_extra : 0, hint_keys, hud_moves, hud_move_count);
         }
@@ -5006,6 +5047,7 @@ private:
     bool last_shop_page_ = false, last_shop_on_ = false;
     // The item-aware aiming (item_aim.hpp): on while an item is held ready, its marks drawn instead of the pointer.
     ntr::ItemAim aim_;
+    ntr::OneButton one_;  // Item aiming "One button": R is the item's alone
     bool aim_touched_ = false;  // (its pen was down last frame; how far this touch went to clear a moved HUD piece)
     int aim_shift_x_ = 0, aim_shift_y_ = 0;
     ntr::ItemHold hold_;  // (the Item hold setting's Toggle)
@@ -8303,6 +8345,20 @@ int main(int argc, char** argv) {
                     hk.vehicle.menu = pad_names ? pad_text_name(pad, settings.buttons.pad[size_t(ntr::kDsStart)], icons_on)
                                                 : key_text_name(settings.buttons.key[size_t(ntr::kDsStart)], icons_on);
                 }
+                {  // (a boomerang aimed at several targets: aim_hint.hpp; a phone without a controller: its on-screen buttons)
+                    const bool icons_on = settings.button_icons;
+                    const bool rt_free = pad_button_bit(settings.buttons, ntr::kPadRightTrigger) == 0;
+                    const auto of = [&](int ds) {
+                        return pad_names   ? pad_text_name(pad, settings.buttons.pad[size_t(ds)], icons_on)
+                               : key_names ? key_text_name(settings.buttons.key[size_t(ds)], icons_on)
+                               : icons_on  ? ntr::icons::ds_button_icon(ds)
+                                           : std::string(ntr::kDsButtonNames[ds]);
+                    };
+                    hk.aim.use = pad_names && rt_free ? pad_text_name(pad, ntr::kPadRightTrigger, icons_on) : of(ntr::kDsA);
+                    hk.aim.back = of(ntr::kDsB), hk.aim.item = of(ntr::kDsR);
+                    const std::string stick = icons_on && pad_names ? ntr::icons::pad_icon(ntr::icons::pad_family(pad), ntr::icons::kStick) : "";
+                    hk.aim.pick = !stick.empty() ? stick : key_names ? ntr::tr("Arrows", "Flechas") : ntr::tr("Stick", "Palanca");
+                }
                 if (!(hk == hint_keys_shown)) {
                     hint_keys_shown = hk;
                     std::lock_guard<std::mutex> lock(shared.hint_mutex);
@@ -8504,7 +8560,7 @@ int main(int argc, char** argv) {
             settings.prompt_style = want, changed = true;
         if (const int want = ntr::pad::train_opts.exchange(-1); want >= 0) settings.train = want & 7, changed = true;
         if (const int want = ntr::pad::pad_mode.exchange(-1); want >= 0) settings.pad_mode = want, changed = true;
-        if (const int want = ntr::pad::aim_mode.exchange(-1); want >= 0 && want <= 2) settings.aim_mode = want, changed = true;
+        if (const int want = ntr::pad::aim_mode.exchange(-1); want >= 0 && want < ntr::kAimModeCount) settings.aim_mode = want, changed = true;
         if (const int want = ntr::pad::aim_speed.exchange(-1); want >= 0 && want <= 4) settings.aim_speed = want, changed = true;
         if (const int want = ntr::pad::item_hold.exchange(-1); want >= 0 && want <= 1) settings.item_hold = want, changed = true;
         if (const int want = ntr::pad::text_speed.exchange(-1); want >= 0 && want <= 2) settings.text_speed = want, changed = true;

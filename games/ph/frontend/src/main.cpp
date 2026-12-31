@@ -173,6 +173,7 @@
 #include "ph_chu_map.hpp"
 #include "item_aim.hpp"
 #include "item_targets.hpp"
+#include "one_button.hpp"
 #include "text_speed.hpp"
 #include "ph_aim.hpp"
 #include "ph_boat.hpp"
@@ -501,7 +502,7 @@ struct Settings {
     int virtual_stylus = 1; // when the controller's pointer comes up (input_mode.hpp): 0 Off, 1 Fallback, 2 Always
     bool choice_select = true;  // a conversation's choices with the D-pad / stick and A (choice_select.hpp)
     bool start_hold = false;    // holding Start for 1.5 s opens the menu; a tap passes Start to the game
-    int aim_mode = 0;  // an item held ready (L / R): 0 Item-aware (item_aim.hpp), 1 Classic pointer, 2 Targets (item_targets.hpp)
+    int aim_mode = 0;  // an item held ready (L / R): 0 Item-aware (item_aim.hpp), 1 Classic pointer, 2 Targets (item_targets.hpp), 3 One button (one_button.hpp)
     int aim_speed = 2;  // the item-aware aiming's speed (drawing a path, moving the reticle): 0..4, 2 the middle
     int bombchu_mode = 0;  // Bombchu: 0 its map, a route drawn (as the game), 1 driven with the stick (ph_chu_drive.hpp)
     int item_hold = 0;  // L / R and the item: 0 held while they are held, 1 a press holds it ready until the next (ItemHold)
@@ -1125,7 +1126,7 @@ struct Shared {
     std::atomic<int> virtual_stylus{1}; // the Virtual stylus setting (input_mode.hpp)
     std::atomic<bool> choice_select{true};  // the Choices with D-pad setting (choice_select.hpp)
     std::atomic<int> pad_mode{0};  // the Controls setting: 0 Auto, 1 Controller (always the pointer), 2 Touch (never)  // a controller is connected (the pointer is drawn only then, or once used)
-    std::atomic<int> aim_mode{0};  // the Item aiming setting: 0 Item-aware, 1 Classic pointer, 2 Targets
+    std::atomic<int> aim_mode{0};  // the Item aiming setting: 0 Item-aware, 1 Classic pointer, 2 Targets, 3 One button
     std::atomic<int> aim_speed{2};  // the Aim speed setting: 0..4 (item_aim.hpp, aim_speed_px)
     std::atomic<int> bombchu_mode{0};  // the Bombchu setting: 0 Draw a route, 1 Drive it
     std::atomic<int> item_hold{0};  // the Item hold setting: 0 Hold, 1 Toggle (item_aim.hpp, ItemHold)
@@ -1754,9 +1755,40 @@ public:
             std::fprintf(stderr, "pad: touch screen %u -> %u (Link free %d, frame %llu)\n", last_touch_mode_, touch_mode,
                          int(link_free), (unsigned long long)f);
         last_touch_mode_ = touch_mode, last_link_free_ = link_free;
+        // Item aiming "One button" (one_button.hpp): R (the player's own button for it) is the item's alone: it readies it, aims
+        // it and, let go, uses it. L is as ever.
+        {
+            ntr::OneButton::In oi;
+            oi.on = pad_play && s_.pad_mode.load() != 2 && s_.aim_mode.load() == int(ntr::AimMode::OneButton);
+            if (oi.on) {
+                oi.free = link_free, oi.stop = boat_on || last_cutscene_ || (rt_->peek32(0x027E0C68 + 0x04) & 0xFF) != 0;
+                oi.held = held & ntr::KeyR, oi.pressed = pressed & ntr::KeyR;
+                oi.b_held = held & ntr::KeyB, oi.b_pressed = pressed & ntr::KeyB;
+                oi.use = (!s_.rt_mapped.load() && vraw_.rt >= 0.5f) || (held & ntr::KeyA) || (live && s_.aim_mouse_valid.load() && s_.aim_mouse_l.load());
+                oi.toggle = s_.item_hold.load() == 1;
+                oi.busy = aim_.pen_down() || aim_.routing() || targets_.throwing();
+                oi.takes_back = targets_.takes_back(), oi.by_hand = targets_.by_hand();
+                const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
+                const bool lent = ph::aim::range_bow(ph::warp::current_course(), ph::warp::current_map(), peek);
+                const int eq = lent ? int(ph::aim::kBow) : ph::aim::equipped(peek);
+                // (a Bombchu's route is drawn on the map, which R keeps open: R is as ever for it; driven, it is sent off as R is let go)
+                oi.path = ph::aim::profile_of(eq) == ntr::AimProfile::Path;
+                const bool drawn = eq == ph::aim::kBombchuBag && s_.bombchu_mode.load() != 1;
+                if (!goron_out_.active && !ph::chudrive::running() && !drawn)
+                    oi.way = eq == ph::aim::kBombchuBag ? ntr::OneButton::Way::Press
+                                                        : ntr::OneButton::way_of(ph::aim::profile_of(eq), eq == ph::aim::kBombBag);
+            }
+            const bool was = one_.active();
+            const ntr::OneButton::Out oo = one_.step(oi);
+            if (oo.mine) held &= ~ntr::KeyR, pressed &= ~ntr::KeyR;
+            if (oo.ready) held |= ntr::KeyR, pressed |= was ? 0u : uint32_t(ntr::KeyR);
+            if (oo.eat_b) held &= ~ntr::KeyB, pressed &= ~ntr::KeyB;
+            // (nothing of the arrows walks him while he aims; A is a use button then)
+            if (one_.stands()) held &= ~ntr::Pointer::kDpad, pressed &= ~ntr::Pointer::kDpad;
+        }
         // (the Item hold setting's Toggle: a press of L or R keeps it held for the game until pressed again)
-        hold_.step(live && pad_play && s_.item_hold.load() == 1, link_free,
-                   ntr::KeyL | ntr::KeyR, held, pressed);
+        hold_.step(pad_play && s_.item_hold.load() == 1, link_free,
+                   one_.active() ? uint32_t(ntr::KeyL) : ntr::KeyL | ntr::KeyR, held, pressed);
         const bool cutscene = in_cutscene();
         if (cutscene != last_cutscene_ && ph::padhooks::debug())
             std::fprintf(stderr, "pad: cutscene %s (frame %llu)\n", cutscene ? "on" : "off", (unsigned long long)f);
@@ -1774,8 +1806,11 @@ public:
             const bool drives = ph::chudrive::running() && link_free;
             const bool ready = mine && (held & (ntr::KeyL | ntr::KeyR));
             const bool rt_now = !s_.rt_mapped.load() && vraw_.rt >= 0.5f;
-            const bool use = (rt_now && !chu_rt_) || (pressed & ntr::KeyA);
+            const bool rt_use = (rt_now && !chu_rt_) || (pressed & ntr::KeyA);
             chu_rt_ = rt_now;
+            const bool one_now = one_.use() || (s_.aim_mode.load() == int(ntr::AimMode::OneButton) && drives && (held & ntr::KeyR));  // (One button: let go sends it off, pressed explodes it)
+            const bool use = one_.active() ? one_now && !chu_one_ : rt_use || (one_now && !chu_one_);
+            chu_one_ = one_now;
             const auto axis = [&](uint32_t neg, uint32_t pos) { return (held & pos ? 1.0f : 0.0f) - (held & neg ? 1.0f : 0.0f); };
             const float kx = axis(ntr::KeyLeft, ntr::KeyRight), ky = axis(ntr::KeyUp, ntr::KeyDown);
             const bool keys = kx != 0 || ky != 0;
@@ -1825,8 +1860,13 @@ public:
                     if (st.aim_keys) ar.kx = st.aim_x, ar.ky = st.aim_y;
                 }
             }
-            if (s_.aim_mode.load() == int(ntr::AimMode::Targets)) aim_targeted_ = aim_at_target(actx, ar, touching);
+            const bool threw = targets_.throwing();
+            targets_.set_one_button(one_.active());
+            if (one_.active()) one_.shape(ar), actx.stand = one_.stands();
+            if (ntr::aims_at_targets(s_.aim_mode.load())) aim_targeted_ = aim_at_target(actx, ar, touching);
             else targets_.reset(), aim_targeted_ = false;
+            // (Item ready: Toggle - a boomerang thrown at its targets is out of his hands: the next press readies it again)
+            if (threw && !targets_.throwing()) hold_.let_go();
             aim = aim_.step(actx, ar, aim_tuning());
             if (aim_targeted_ && !targets_.throwing()) aim.hud.shown = false;  // (its own marks instead)
             {  // (widescreen: a HUD piece moved out is pressed where it is drawn, never by aiming where it was)
@@ -4508,6 +4548,13 @@ private:
                 gl_->draw_top_subtitles_on_bottom(v.bottom, bot_extra, ui,
                                                   single && single_.scene == ntr::SingleScene::Field ? 0.86f : 0.0f);
             }
+            const ntr::AimHint aim_hint = !aim_active_ ? ntr::AimHint::None
+                                          : one_.aiming() ? !aim_targeted_ ? ntr::AimHint::OneFree : targets_.chaining() ? ntr::AimHint::OneChain : ntr::AimHint::OneMark
+                                          : !one_.active() && aim_targeted_ && targets_.chaining() ? ntr::AimHint::Chain : ntr::AimHint::None;
+            if (view.vehicle_hints && aim_hint != ntr::AimHint::None)  // (what the buttons do: a boomerang's targets, the one button)
+                ntr::draw_aim_hint(*gl_, v.bottom, ntr::aim_hint_text(aim_hint, hint_keys.aim, s_.item_hold.load() == 1),
+                                   single ? (single_.mini_shown ? single_.mini : ntr::Rect{})
+                                          : ntr::Rect{float(ntr::pad::map_x.load()), float(ntr::pad::map_y.load()), float(ntr::pad::map_w.load()), float(ntr::pad::map_h.load())});
             draw_vehicle_zones();
             {
                 const ntr::GlPresenter::BentOver bent(*gl_, v.bottom);
@@ -5531,8 +5578,10 @@ private:
     bool chu_asks_ = false;
     // The item-aware aiming (item_aim.hpp): on while an item is held ready, its marks drawn instead of the pointer.
     ntr::ItemAim aim_;
+    ntr::OneButton one_;  // Item aiming "One button": R is the item's alone
     bool aim_touched_ = false;  // (its pen was down last frame; how far this touch went to clear a moved HUD piece)
     int aim_shift_x_ = 0, aim_shift_y_ = 0;
+    bool chu_one_ = false;  // (the one button's use of it, last frame)
     bool chu_rt_ = false;  // (RT was down last frame: "Bombchu: Drive it")
     ntr::ItemHold hold_;  // (the Item hold setting's Toggle)
     ntr::AimHud aim_hud_;
@@ -8804,6 +8853,20 @@ int main(int argc, char** argv) {
                     hk.vehicle.menu = pad_names ? pad_text_name(pad, settings.buttons.pad[size_t(ntr::kDsStart)], icons_on)
                                                 : key_text_name(settings.buttons.key[size_t(ntr::kDsStart)], icons_on);
                 }
+                {  // (a boomerang aimed at several targets: aim_hint.hpp; a phone without a controller: its on-screen buttons)
+                    const bool icons_on = settings.button_icons;
+                    const bool rt_free = pad_button_bit(settings.buttons, ntr::kPadRightTrigger) == 0;
+                    const auto of = [&](int ds) {
+                        return pad_names   ? pad_text_name(pad, settings.buttons.pad[size_t(ds)], icons_on)
+                               : key_names ? key_text_name(settings.buttons.key[size_t(ds)], icons_on)
+                               : icons_on  ? ntr::icons::ds_button_icon(ds)
+                                           : std::string(ntr::kDsButtonNames[ds]);
+                    };
+                    hk.aim.use = pad_names && rt_free ? pad_text_name(pad, ntr::kPadRightTrigger, icons_on) : of(ntr::kDsA);
+                    hk.aim.back = of(ntr::kDsB), hk.aim.item = of(ntr::kDsR);
+                    const std::string stick = icons_on && pad_names ? ntr::icons::pad_icon(ntr::icons::pad_family(pad), ntr::icons::kStick) : "";
+                    hk.aim.pick = !stick.empty() ? stick : key_names ? ntr::tr("Arrows", "Flechas") : ntr::tr("Stick", "Palanca");
+                }
                 if (!(hk == hint_keys_shown)) {
                     hint_keys_shown = hk;
                     std::lock_guard<std::mutex> lock(shared.hint_mutex);
@@ -8984,7 +9047,7 @@ int main(int argc, char** argv) {
                                      settings.salvage_binds);
             changed = true;
         }
-        if (const int want = ntr::pad::aim_mode.exchange(-1); want >= 0 && want <= 2) settings.aim_mode = want, changed = true;
+        if (const int want = ntr::pad::aim_mode.exchange(-1); want >= 0 && want < ntr::kAimModeCount) settings.aim_mode = want, changed = true;
         if (const int want = ntr::pad::aim_speed.exchange(-1); want >= 0 && want <= 4) settings.aim_speed = want, changed = true;
         if (const int want = ntr::pad::bombchu_mode.exchange(-1); want >= 0 && want <= 1) settings.bombchu_mode = want, changed = true;
         if (const int want = ntr::pad::item_hold.exchange(-1); want >= 0 && want <= 1) settings.item_hold = want, changed = true;

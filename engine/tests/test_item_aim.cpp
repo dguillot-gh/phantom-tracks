@@ -959,6 +959,18 @@ void test_item_hold_toggle() {
     // (a press while he cannot move latches nothing)
     h.step(true, false, kItem, held = kL, pressed = kL);
     CHECK(!h.latched());
+    // thrown (a boomerang at its targets): kept until the game has thrown it, then let go; a press meanwhile keeps it ready
+    h.step(true, true, kItem, held = kL, pressed = kL);
+    h.let_go();
+    for (int i = 1; i < ntr::ItemHold::kThrown; i++) h.step(true, true, kItem, held = 0, pressed = 0);
+    CHECK(h.latched() && held == kL);
+    h.step(true, true, kItem, held = 0, pressed = 0);
+    CHECK(!h.latched() && held == 0);
+    h.step(true, true, kItem, held = kL, pressed = kL);
+    h.let_go();
+    h.step(true, true, kItem, held = kL, pressed = kL);
+    for (int i = 0; i < 40; i++) h.step(true, true, kItem, held = 0, pressed = 0);
+    CHECK(h.latched() && held == kL);
     // the setting back to Hold: let go at once
     h.step(true, true, kItem, held = kL, pressed = kL);
     h.step(false, true, kItem, held = 0, pressed = 0);

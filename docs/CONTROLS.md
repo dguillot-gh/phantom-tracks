@@ -111,14 +111,16 @@ Link hops on. On it, push the stick the way to go for a moment and he hops down 
 
 ### Item aiming: Targets
 
-**Controls > Item aiming** has three choices: **Item-aware** (the default), **Classic pointer** and **Targets**
-(`aim_mode = 2` in `settings.ini`). With Targets, holding an item ready marks what it can hit: brackets on the one it will
+**Controls > Item aiming** has four choices: **Item-aware** (the default), **Classic pointer**, **Targets**
+(`aim_mode = 2` in `settings.ini`) and **One button** (`aim_mode = 3`, below). With Targets, holding an item ready marks what it can hit: brackets on the one it will
 go to, small dots on the others. Use (RT or A) sends it there.
 
 - **Another target:** flick the right stick, or press a direction key, that way.
 - **Aim freely:** hold the right stick for 0.2 seconds; let it rest for 0.25 seconds to have the targets back. The mouse and
   a finger aim as they always do.
 - **Boomerang:** let go of Use to throw it. Hold Use and flick to add up to five targets in order; **B** takes the last off.
+- **Nothing to hold:** with Item ready set to Toggle (Controls, or Accessibility) a press of L or R readies the item and
+  another puts it away. A boomerang thrown at its targets puts itself away.
 - **What is marked:** enemies, for the bow, the boomerang, bombs, the hammer and the Grappling Hook (Phantom Hourglass), the
   Whip and the Whirlwind (Spirit Tracks); many pots, for the boomerang, bombs, the hammer and the Whip; crystals, for the
   items that light them; torches, for the boomerang to carry their fire; the eyes on the walls and the ghosts of the
@@ -126,6 +128,27 @@ go to, small dots on the others. Use (RT or A) sends it there.
 - **Walking enemies:** the item goes to where the enemy will be when it gets there.
 - **Aimed as in Item-aware:** the Shovel, the Sand Wand and Bombchus; bosses; chests, rocks, Spirit Tracks' eye switches, levers, whip
   posts and whatever else is not marked; and any item when nothing it can hit is on the screen.
+
+### Item aiming: One button
+
+The same marks as Targets, and one button for all of it: the DS's R (RB, or W; E with the WASD keys), as you have mapped it.
+L with RT or A still works as in Targets.
+
+- **Tap:** the item goes at once to the target marked in front of Link. With nothing marked, straight ahead.
+- **Hold:** the item is out and Link stands still. Flick either stick, or press a direction key, for another target. **Let go**
+  to use it.
+- **Boomerang:** the first mark is number 1. Each flick adds one, up to five; a stick kept out goes on adding that way. With
+  nothing that way, a stick kept out draws the path by hand.
+- **B** takes a step back: the last mark off, or from aiming by hand back to the marks. With nothing left to take back it puts
+  the item away unused.
+- **Aim by hand:** keep the stick out for 0.3 seconds, or move the mouse. It stays that way until B.
+- **RT or A** uses the item too, with the button still held: arrow after arrow, or a hammer held for a big blow, or a rope from
+  one post to the next. Letting go then only puts the item away.
+- **Item ready on Toggle:** nothing is held. A press aims, the next uses.
+- **The Whirlwind** turns Link while the button is held and blows as it is let go; blowing yourself (R3, M, the microphone)
+  works while it is held.
+- **Bombchus:** with Drive it, letting go sends one off and the next press explodes it. With Draw a route, the button keeps
+  the map open to draw on, as in the other choices.
 
 ### Lock-on (Phantom Hourglass)
 
