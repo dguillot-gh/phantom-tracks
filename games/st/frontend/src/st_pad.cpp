@@ -72,7 +72,9 @@ bool g_locked = false, g_lock_face = false;
 uint32_t g_lock_angle = 0;
 float g_lock_far = 0;
 int g_walk_angle = -1;
+uint32_t g_touch = 0;                    // the touch movement's object, whose angles a stroke goes by
 constexpr float kLockThrow = 7.0f;       // units: what he carries is thrown at it from this near
+constexpr uint64_t kLockStroke = 12;     // frames of a stroke that go at it
 constexpr uint32_t kLockPace = 0x70000;  // the jog (112 pixels, st_stick.cpp)
 
 ntr::CornerHop g_corner;  // the direction keys at the corner of a ledge
@@ -218,6 +220,9 @@ bool link_free_frame() {
     if (v > 0) g_free = v - 1;
     return v > 0;
 }
+uint32_t lock_way(uint32_t angle) {
+    return g_locked && g_active && g_slash_frame && g_frame - g_slash_frame <= kLockStroke ? g_lock_angle : angle;
+}
 }  // namespace st
 
 // Overlay 17 func_ov017_020be44c (UnkStruct_027e0ce0_40_Base_14: the touch movement; r2 = whether the player controls
@@ -268,6 +273,7 @@ extern "C" int st_pad_move(NtrCpu* c) {
     // (Link's control runs: the camera it sees is the game's own, for the action prompt - st_prompt.hpp. Only looks.)
     st::prompt::camera().note([c](uint32_t a) { return ntr_rd32(c, a); });
     st::freecam::note_play_camera(c->r[8]);  // (the camera Link's movement goes by: the free camera turns this one)
+    g_touch = c->r[4];
     if (st_stick_move(c)) return g_corner.stop(), g_act.walked(g_frame), 1;
     if (!g_active) return g_corner.stop(), 0;
     const uint32_t h = g_held;
@@ -285,7 +291,7 @@ extern "C" int st_pad_move(NtrCpu* c) {
     if (h & kY) g_corner.stop();
     else angle = uint32_t(g_corner.run(g_frame, int(angle), int32_t(ntr_rd32(c, c->r[5])), int32_t(ntr_rd32(c, c->r[5] + 8))));
     const uint32_t obj = c->r[4];  // (= r0)
-    const uint32_t a = (camera_yaw(c, c->r[8]) + angle) & 0xFFFFu;
+    const uint32_t a = st::lock_way((camera_yaw(c, c->r[8]) + angle) & 0xFFFFu);
     ntr_wr32(c, obj + 0x3C, st::lock_pace((h & kY) ? 0x60000u : 0x5F0000u, a));  // the stylus's distance: 96 (walk) or 1520 pixels
     ntr_wr16(c, obj + 0x44, a);
     ntr_wr16(c, obj + 0x40, 0);
@@ -320,7 +326,11 @@ extern "C" int st_pad_action(NtrCpu* c) {
     if (!g_carrying && !early && take(kSlash, kB)) {
         c->r[4] = (g_held & kDirs) ? 3 : 2, g_slash_frame = g_frame, g_kept_b = 0;
         if (g_locked)  // (at it)
-            if (const uint32_t at = link_angle_at(c)) ntr_wr16(c, at, g_lock_angle), g_walk_angle = -1;
+            if (const uint32_t at = link_angle_at(c)) {
+                ntr_wr16(c, at, g_lock_angle), g_walk_angle = -1;
+                ntr_wr16(c, c->r[6], g_lock_angle);  // (func_ov000_02088910's own answer: the stroke's angle)
+                if ((g_held & kDirs) && g_touch) ntr_wr16(c, g_touch + 0x44, g_lock_angle), ntr_wr16(c, g_touch + 0x46, g_lock_angle);
+            }
     }
     c->r[0] = r;
     return 1;

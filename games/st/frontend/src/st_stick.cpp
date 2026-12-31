@@ -82,7 +82,7 @@ extern "C" int st_stick_move(NtrCpu* c) {
     float dist = st::stick_distance(mag);
     if (held & st::kY) dist = std::min(dist, st::kWalkY);
     const int32_t dir = int32_t(std::lround(std::atan2(x, y) * (65536.0 / 6.283185307179586)));
-    const uint32_t angle = (yaw + uint32_t(dir)) & 0xFFFFu;
+    const uint32_t angle = st::lock_way((yaw + uint32_t(dir)) & 0xFFFFu);
     const uint32_t obj = c->r[4];
     ntr_wr32(c, obj + st::kDist, st::lock_pace(uint32_t(std::lround(dist * 4096.0f)), angle));
     ntr_wr16(c, obj + st::kAngle, angle);
