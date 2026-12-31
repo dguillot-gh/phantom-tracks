@@ -33,7 +33,9 @@ header += """    };
 }
 }  // namespace ntr
 """
-(frontend / "src/ko.hpp").write_text(header, encoding="utf8")
+header_path = frontend / "src/ko.hpp"
+if not header_path.exists() or header_path.read_text(encoding="utf8") != header:
+    header_path.write_text(header, encoding="utf8")
 print(len(items), "translations,", len(hangul), "syllables")
 if len(sys.argv) == 1:
     sys.exit()
@@ -45,9 +47,9 @@ from fontTools import subset
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.pens.recordingPen import DecomposingRecordingPen
 
-# The font also has KS X 1001's syllables: a player's name and a file's path are not in the dictionary.
-hangul = sorted(set(hangul) | {ord(bytes((a, b)).decode("euc-kr")) for a in range(0xB0, 0xC9) for b in range(0xA1, 0xFF)}
-                | {ord(c) for c in "뢔쌰쎼쓔쬬"})  # (and the five more of the Korean game's font)
+# User names and paths may contain any modern Hangul syllable, including ones outside KS X 1001.
+# Keep only the translation syllables in ko_codes; the launcher loads other glyphs on demand.
+hangul = range(0xAC00, 0xD7A4)
 fonts = frontend / "res/fonts"
 ui = TTFont(fonts / "Inter-Bold.ttf", recalcTimestamp=False)
 kr = TTFont(sys.argv[1])

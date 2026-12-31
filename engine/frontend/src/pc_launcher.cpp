@@ -343,10 +343,12 @@ struct Window::Fonts {
             if (s.texture) SDL_DestroyTexture(s.texture);
         spares.clear();
     }
+    // Render large Hangul headings on demand to keep all sizes within the atlas.
+    bool pack_hangul(size_t size) const { return korean && kSizes[size] <= 26; }
     // The letter's place in its texture, and that texture; '?' for one the font lacks.
     std::pair<const stbtt_packedchar*, SDL_Texture*> letter(SDL_Renderer* r, int code, int size) {
         int g = glyph_index(code);
-        if (g >= 0 && (g < kLatin || korean)) return {&chars[size_t(size)][size_t(g)], atlas};
+        if (g >= 0 && (g < kLatin || pack_hangul(size_t(size)))) return {&chars[size_t(size)][size_t(g)], atlas};
         const std::pair<const stbtt_packedchar*, SDL_Texture*> unknown{&chars[size_t(size)]['?' - 32], atlas};
         if (const auto it = spares.find({code, size}); it != spares.end())
             return it->second.at.xadvance > 0 ? std::pair<const stbtt_packedchar*, SDL_Texture*>{&it->second.at, it->second.texture} : unknown;
@@ -551,7 +553,7 @@ void Window::pack_font(float scale) {
             stbtt_pack_range range{};
             range.font_size = px;
             range.array_of_unicode_codepoints = codes.data();
-            range.num_chars = fonts_->korean ? kGlyphs : kLatin;
+            range.num_chars = fonts_->pack_hangul(s) ? kGlyphs : kLatin;
             range.chardata_for_range = fonts_->chars[s].data();
             if (!stbtt_PackFontRanges(&pc, font_, 0, &range, 1)) SDL_Log("UI font atlas full at size %zu", s);
             fonts_->ascent[s] = a * stbtt_ScaleForPixelHeight(&info, px) / scale;

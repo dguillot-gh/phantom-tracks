@@ -73,7 +73,7 @@ Tracks layer.
 
 TracksUI-Bold.ttf is a modified OFL 1.1 font for the launcher and port menus.
 It combines the bundled Inter Bold (Copyright 2020 The Inter Project Authors)
-with a selection of Hangul syllables at weight 700 from [Noto Sans KR](https://github.com/google/fonts/tree/main/ofl/notosanskr)
+with all 11,172 modern Hangul syllables at weight 700 from [Noto Sans KR](https://github.com/google/fonts/tree/main/ofl/notosanskr)
 (Copyright 2014-2021 Adobe, Reserved Font Name "Source").
 See [Inter-OFL.txt](engine/frontend/res/fonts/Inter-OFL.txt) and
 [NotoSansKR-OFL.txt](engine/frontend/res/fonts/NotoSansKR-OFL.txt).
