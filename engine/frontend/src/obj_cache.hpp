@@ -23,6 +23,7 @@
 #include <mutex>
 #include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "ntr/rom.hpp"
@@ -30,6 +31,14 @@
 namespace ntr::obj_cache {
 
 namespace fs = std::filesystem;
+
+inline fs::path utf8_path(std::string_view s) {
+#if defined(__cpp_char8_t)
+    return fs::path(std::u8string_view(reinterpret_cast<const char8_t*>(s.data()), s.size()));
+#else
+    return fs::u8path(s);
+#endif
+}
 
 inline std::string file_sha1(const fs::path& p) {
     std::ifstream f(p, std::ios::binary);
@@ -61,7 +70,7 @@ inline std::string context(const fs::path& gen, const std::vector<fs::path>& inc
         if (e.is_regular_file(ec) && e.path().extension() != ".c") headers.push_back(generic(e.path().filename()));
     if (ec) return "";
     std::sort(headers.begin(), headers.end());
-    for (const std::string& h : headers) text += "gen/" + h + " " + file_sha1(gen / fs::u8path(h)) + "\n";
+    for (const std::string& h : headers) text += "gen/" + h + " " + file_sha1(gen / utf8_path(h)) + "\n";
     for (size_t i = 0; i < include_dirs.size(); i++) {
         std::vector<std::string> files;
         for (auto it = fs::recursive_directory_iterator(include_dirs[i], ec); !ec && it != fs::end(it); it.increment(ec))
@@ -69,7 +78,7 @@ inline std::string context(const fs::path& gen, const std::vector<fs::path>& inc
         if (ec) return "";
         std::sort(files.begin(), files.end());
         for (const std::string& f : files)
-            text += "inc" + std::to_string(i) + "/" + f + " " + file_sha1(include_dirs[i] / fs::u8path(f)) + "\n";
+            text += "inc" + std::to_string(i) + "/" + f + " " + file_sha1(include_dirs[i] / utf8_path(f)) + "\n";
     }
     return text_sha1(text);
 }
