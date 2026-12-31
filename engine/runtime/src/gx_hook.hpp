@@ -3,6 +3,7 @@
 #pragma once
 
 #include "types.h"
+#include "ntr/hd_art.hpp"
 
 namespace melonDS {
 // Called for every GX command FIFO entry the geometry engine executes (not while replaying).
@@ -75,6 +76,9 @@ extern int FfccWideFollowScene;
 extern int FfccStableUV;
 // GPU3D_Texcache.h (OpenGL renderer): the texture filter (ntr::TextureFilter: 0 off, 1 smooth, 2-4 xBR, 5-7 HQx).
 extern int FfccTexFilter;
+// GPU2D_OpenGL.cpp: the 2D sprites enlarged into smooth shapes (ntr::VideoSettings::hd_sprites, ffcc_hd_sprites.inc).
+extern int FfccHdSprites;
+extern const ntr::HdArtSheet* FfccHdArt;  // our own drawings of some of them (ntr/hd_art.hpp)
 // NDSCart.cpp: cartridge transfers without gaps, at 4 cycles a word.
 extern bool FfccFastCart;
 // GPU.cpp: the renderers' CPU time (ns) since last taken, measured while FfccRenderTiming is set (frame timing log).

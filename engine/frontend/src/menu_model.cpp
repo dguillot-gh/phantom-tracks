@@ -467,9 +467,9 @@ void accessibility_rows(const MenuState& s, std::vector<MenuRow>& out) {
                          {tr("Hold", "Mantener"), tr("Toggle", "Alternar")}, s.item_hold,
                          tr("Hold: the item is ready while L or R is held. Toggle: a press makes it ready until the next.",
                             "Mantener: el objeto está listo mientras mantienes L o R. Alternar: un toque lo activa hasta el siguiente.")));
-    MenuRow text = toggle(kRowHdText, "display.hd_text", tr("HD text", "Texto HD"), s.hd_text,
-                         tr("The game's dialogue drawn as sharp, smooth text at your screen's resolution.",
-                            "Los diálogos del juego dibujados como texto nítido a la resolución de tu pantalla."));
+    MenuRow text = toggle(kRowHdText, "display.hd_text", tr("HD text and menus", "Texto y menús HD"), s.hd_text,
+                         tr("The game's dialogue as sharp, smooth text. With the OpenGL renderer, also hearts, icons, the menu bar and title cards.",
+                            "Los diálogos del juego como texto nítido. Con el renderizador OpenGL, también corazones, iconos, la barra del menú y los letreros."));
     text.section = tr("TEXT AND HINTS", "TEXTO Y PISTAS");
     out.push_back(std::move(text));
     out.push_back(toggle(kRowSubtitles, "display.subtitles", tr("Subtitles (top screen text)", "Subtítulos (texto de la pantalla superior)"),

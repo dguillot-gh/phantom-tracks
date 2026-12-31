@@ -95,6 +95,9 @@ if(ANDROID)
   list(APPEND PH_HD_FONT_SRC ${PH_HD_FONT_SRC_TEXT})
   include(${NTR_ENGINE_DIR}/cmake/ButtonIcons.cmake)
   ntr_button_icons(PH_BUTTON_ICONS_SRC)
+  include(${NTR_ENGINE_DIR}/cmake/HdArt.cmake)
+  ntr_hd_art(PH_HD_ART_SRC ph)
+  list(APPEND PH_BUTTON_ICONS_SRC ${PH_HD_ART_SRC})
 
   add_library(ph_main SHARED
     ${PH_DIR}/frontend/src/main.cpp ${PH_DIR}/frontend/src/ph_game.cpp ${PH_DIR}/frontend/src/ph_hooks.cpp
@@ -144,6 +147,9 @@ if(ANDROID)
   list(APPEND ST_HD_FONT_SRC ${ST_HD_FONT_SRC_TEXT})
   include(${NTR_ENGINE_DIR}/cmake/ButtonIcons.cmake)
   ntr_button_icons(ST_BUTTON_ICONS_SRC)
+  include(${NTR_ENGINE_DIR}/cmake/HdArt.cmake)
+  ntr_hd_art(ST_HD_ART_SRC st)
+  list(APPEND ST_BUTTON_ICONS_SRC ${ST_HD_ART_SRC})
 
   add_library(st_main SHARED
     ${ST_DIR}/frontend/src/main.cpp ${ST_DIR}/frontend/src/st_game.cpp ${ST_DIR}/frontend/src/st_hooks.cpp ${ST_DIR}/frontend/src/st_warp.cpp
