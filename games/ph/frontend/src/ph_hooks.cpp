@@ -144,7 +144,8 @@ extern "C" void ph_fog_after(NtrCpu* c, const uint32_t* args) {
 }
 
 // Overlay 14 0x021258B0 (USA): a chest answers which item it holds (r0; r4 the chest), ph_rando_chest.hpp. For now only a
-// test's swap: PH_RANDO_CHEST="course,map,mark=item" ("?" only writes the chests opened to the log). Without it, nothing.
+// test's swap: PH_RANDO_CHEST="course,map,mark=item" (a big one's mark with a b before it; "?" only writes the chests
+// opened to the log). Without it, nothing.
 extern "C" int ph_rando_chest(NtrCpu* c) {
     namespace rc = ph::rando_chest;
     static const char* const text = std::getenv("PH_RANDO_CHEST");
@@ -155,8 +156,8 @@ extern "C" int ph_rando_chest(NtrCpu* c) {
                                       [c](uint32_t a) { return uint32_t(ntr_rd32(c, a)); });
     const uint32_t own = c->r[0];
     if (given && at == swap.chest) c->r[0] = uint32_t(swap.item);
-    std::fprintf(stderr, "rando: chest course %d map %d mark %d (at %08X) holds item %u, gives item %u\n", at.course, at.map,
-                 at.mark, unsigned(c->r[4]), unsigned(own), unsigned(c->r[0]));
+    std::fprintf(stderr, "rando: chest course %d map %d mark %s%d (at %08X) holds item %u, gives item %u\n", at.course, at.map,
+                 at.big ? "b" : "", at.mark, unsigned(c->r[4]), unsigned(own), unsigned(c->r[0]));
     return 0;  // (the game's own return follows)
 }
 

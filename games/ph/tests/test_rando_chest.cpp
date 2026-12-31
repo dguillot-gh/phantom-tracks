@@ -23,8 +23,18 @@ int main() {
     CHECK(chest_at(obj, peek8, peek32) == Chest{});  // (no map: the title)
     poke32(kMapManager, mm), poke32(mm, course), poke32(course, 17);
     mem[course + 0x1C] = 1, mem[course + 0x1D] = 6, mem[course + 0x20 + 16] = 11;
+    CHECK(chest_at(obj, peek8, peek32) == Chest{});  // (not a chest)
+    poke32(obj, kSmall);
     poke32(obj + 0x34, 0xFA010000);  // (what follows the number is not part of it)
     CHECK((chest_at(obj, peek8, peek32) == Chest{17, 11, 0}));
+    // The big ones' marks are a list of their own; the third kind's are in either.
+    poke32(obj, kBig);
+    CHECK((chest_at(obj, peek8, peek32) == Chest{17, 11, 0, true}));
+    poke32(obj, kAppears), poke32(obj + 0x6C, 2);
+    CHECK((chest_at(obj, peek8, peek32) == Chest{17, 11, 0, true}));
+    poke32(obj + 0x6C, 1);
+    CHECK((chest_at(obj, peek8, peek32) == Chest{17, 11, 0, false}));
+    poke32(obj, kSmall);
     mem[obj + 0x34] = 0x23, mem[obj + 0x35] = 0x01;
     CHECK((chest_at(obj, peek8, peek32) == Chest{17, 11, 0x123}));
     mem[obj + 0x34] = mem[obj + 0x35] = 0xFF;  // (a chest with no mark)
@@ -35,6 +45,9 @@ int main() {
 
     Swap s;
     CHECK(parse_swap("17,11,0=24", s) && s.chest == (Chest{17, 11, 0}) && s.item == 24);
+    Swap b;
+    CHECK(parse_swap("28,2,b0=25", b) && b.chest == (Chest{28, 2, 0, true}) && b.item == 25);
+    CHECK(!parse_swap("28,2,b-1=25", b) && !parse_swap("28,2,c0=25", b) && b.item == 25);
     for (const char* bad : {"", "17,11,0", "17,11=24", "17,11,0=24x", "17,11,-1=24", "17,11,0=-1", "17,11,0=136", "a"}) CHECK(!parse_swap(bad, s));
     CHECK(!parse_swap(nullptr, s));
     CHECK(s.item == 24);  // (a bad text leaves it alone)
