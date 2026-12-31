@@ -1,6 +1,7 @@
 // The in-game menu's rows (menu_model.hpp).
 #include "menu_model.hpp"
 #include "ntr/clock_date.hpp"
+#include "renderer_choice.hpp"
 #include "screen_filter.hpp"
 #include "upscaler.hpp"
 #include "tr.hpp"
@@ -416,14 +417,24 @@ void display_rows(const MenuState& s, std::vector<MenuRow>& out) {
                          {tr("Two halves", "Dos mitades"), tr("One camera", "Una cámara")},
                          (s.layout == Layout::Single ? s.single_one_camera : s.one_camera) ? 1 : 0,
                          s.layout == Layout::Single
-                             ? tr("A scene on both screens (boss fights, some cutscenes): one wide picture from one camera, "
-                                  "or its two halves joined (needs OpenGL).",
-                                  "Una escena en ambas pantallas (jefes, algunas escenas): una sola imagen amplia con una "
-                                  "cámara, o sus dos mitades unidas (requiere OpenGL).")
-                             : tr("A boss fight on both screens: as the Screen setting shows it, or as one wide picture from "
-                            "one camera, the HUD at its edges, whatever the Screen setting but Both (needs OpenGL).",
-                            "Un jefe en ambas pantallas: como indica Pantalla, o como una sola imagen amplia con "
-                            "una cámara y el HUD en los bordes, salvo en Ambas (requiere OpenGL).")));
+                             ? (renderer_choice::kIsMetal
+                                    ? tr("A scene on both screens (boss fights, some cutscenes): one wide picture from one camera, "
+                                         "or its two halves joined (needs Metal).",
+                                         "Una escena en ambas pantallas (jefes, algunas escenas): una sola imagen amplia con una "
+                                         "cámara, o sus dos mitades unidas (requiere Metal).")
+                                    : tr("A scene on both screens (boss fights, some cutscenes): one wide picture from one camera, "
+                                         "or its two halves joined (needs OpenGL).",
+                                         "Una escena en ambas pantallas (jefes, algunas escenas): una sola imagen amplia con una "
+                                         "cámara, o sus dos mitades unidas (requiere OpenGL)."))
+                             : (renderer_choice::kIsMetal
+                                    ? tr("A boss fight on both screens: as the Screen setting shows it, or as one wide picture from "
+                                         "one camera, the HUD at its edges, whatever the Screen setting but Both (needs Metal).",
+                                         "Un jefe en ambas pantallas: como indica Pantalla, o como una sola imagen amplia con "
+                                         "una cámara y el HUD en los bordes, salvo en Ambas (requiere Metal).")
+                                    : tr("A boss fight on both screens: as the Screen setting shows it, or as one wide picture from "
+                                         "one camera, the HUD at its edges, whatever the Screen setting but Both (needs OpenGL).",
+                                         "Un jefe en ambas pantallas: como indica Pantalla, o como una sola imagen amplia con "
+                                         "una cámara y el HUD en los bordes, salvo en Ambas (requiere OpenGL)."))));
 #ifndef __SWITCH__
     r = toggle(kRowFullscreen, "display.fullscreen", tr("Fullscreen", "Pantalla completa"), s.fullscreen,
                tr("The game fills the whole display. F11 or Alt+Enter does it too.",
@@ -529,8 +540,11 @@ void accessibility_rows(const MenuState& s, std::vector<MenuRow>& out) {
                          tr("Hold: the item is ready while L or R is held. Toggle: a press makes it ready until the next.",
                             "Mantener: el objeto está listo mientras mantienes L o R. Alternar: un toque lo activa hasta el siguiente.")));
     MenuRow text = toggle(kRowHdText, "display.hd_text", tr("HD text and menus", "Texto y menús HD"), s.hd_text,
-                         tr("The game's dialogue as sharp, smooth text. With the OpenGL renderer, also hearts, icons, the menu bar and title cards.",
-                            "Los diálogos del juego como texto nítido. Con el renderizador OpenGL, también corazones, iconos, la barra del menú y los letreros."));
+                         renderer_choice::kIsMetal
+                             ? tr("The game's dialogue as sharp, smooth text. With the Metal renderer, also hearts, icons, the menu bar and title cards.",
+                                  "Los diálogos del juego como texto nítido. Con el renderizador Metal, también corazones, iconos, la barra del menú y los letreros.")
+                             : tr("The game's dialogue as sharp, smooth text. With the OpenGL renderer, also hearts, icons, the menu bar and title cards.",
+                                  "Los diálogos del juego como texto nítido. Con el renderizador OpenGL, también corazones, iconos, la barra del menú y los letreros."));
     text.section = tr("TEXT AND HINTS", "TEXTO Y PISTAS");
     text.badge = "BETA";
     out.push_back(std::move(text));
@@ -616,13 +630,18 @@ void graphics_rows(const MenuState& s, std::vector<MenuRow>& out) {
     if (!deko) r.reason = tr("Needs the GPU renderer.", "Requiere el renderizador GPU.");
     out.push_back(std::move(r));
 #else
-    // (Compute is for developers only, --renderer compute: a run on it shows OpenGL here; renderer_choice.hpp.)
+    // (Compute is for developers only, --renderer compute: a run on it shows the GPU renderer here; renderer_choice.hpp.)
     MenuRow r = choice(kRowRenderer, "graphics.renderer", tr("Renderer", "Renderizador"),
-                       {"Software", "OpenGL"}, s.gpu ? 1 : 0,
-                       tr("Software draws the 3D as the DS does. OpenGL draws it on your graphics card, and can draw it "
-                          "larger and wider.",
-                          "Software dibuja el 3D como la DS. OpenGL lo dibuja en tu tarjeta gráfica y puede dibujarlo "
-                          "más grande y ancho."),
+                       {"Software", renderer_choice::kGpuName}, s.gpu ? 1 : 0,
+                       renderer_choice::kIsMetal
+                           ? tr("Software draws the 3D as the DS does. Metal draws it on your Mac's GPU, and can draw it "
+                                "larger and wider.",
+                                "Software dibuja el 3D como la DS. Metal lo dibuja en la GPU de tu Mac y puede dibujarlo "
+                                "más grande y ancho.")
+                           : tr("Software draws the 3D as the DS does. OpenGL draws it on your graphics card, and can draw it "
+                                "larger and wider.",
+                                "Software dibuja el 3D como la DS. OpenGL lo dibuja en tu tarjeta gráfica y puede dibujarlo "
+                                "más grande y ancho."),
                        {true, !s.gpu_failed});
     r.section = tr("RENDERER", "RENDERIZADOR");
     if (s.gpu_failed)
@@ -640,12 +659,13 @@ void graphics_rows(const MenuState& s, std::vector<MenuRow>& out) {
                       "Qué tan nítido se dibuja el 3D antes de ajustarlo a la ventana. 1x es el tamaño de la DS "
                       "(Software). Más alto es más nítido y exige más a tu gráfica."),
                    {!s.gpu, s.gpu, s.gpu, s.gpu, s.gpu});
-        if (!s.gpu) r.reason = tr("Needs the OpenGL renderer.", "Requiere el renderizador OpenGL.");
+        if (!s.gpu) r.reason = renderer_choice::kIsMetal
+            ? tr("Needs the Metal renderer.", "Requiere el renderizador Metal.")
+            : tr("Needs the OpenGL renderer.", "Requiere el renderizador OpenGL.");
         out.push_back(std::move(r));
     }
     {
-        // (the OpenGL renderer's, the default: with Software, or a developer's Compute run, it is greyed and the
-        // setting is kept for OpenGL)
+        // (the GPU renderer's, the default: with Software, or a developer's Compute run, it is greyed and kept)
         const bool gl = s.gpu && !s.compute;
         r = choice(kRowTextures, "graphics.textures", tr("Texture filter", "Filtro de texturas"),
                    {tr("Off", "No"), tr("Smooth", "Suave"), "xBR 2x", "xBR 3x", "xBR 4x", "HQ2x", "HQ3x", "HQ4x"},
@@ -655,7 +675,9 @@ void graphics_rows(const MenuState& s, std::vector<MenuRow>& out) {
                       "Cómo se amplían las texturas 3D: Suave mezcla sus píxeles; xBR y HQ redibujan el pixel art "
                       "de 2 a 4 veces más grande. Exige más a tu gráfica."),
                    {true, gl, gl, gl, gl, gl, gl, gl});
-        if (!gl) r.reason = tr("Needs the OpenGL renderer.", "Requiere el renderizador OpenGL.");
+        if (!gl) r.reason = renderer_choice::kIsMetal
+            ? tr("Needs the Metal renderer.", "Requiere el renderizador Metal.")
+            : tr("Needs the OpenGL renderer.", "Requiere el renderizador OpenGL.");
         if (!gl && s.textures)
             r.help += tr(" Saved: ", " Guardado: ") + std::string(r.choices[size_t(std::clamp(s.textures, 0, 7))]) +
                       tr(". Off is running now.", ". Ahora está desactivado.");
@@ -679,8 +701,11 @@ void graphics_rows(const MenuState& s, std::vector<MenuRow>& out) {
         if (!s.link_clothes_ok)
             r.reason = tr("Costume textures were not found in this ROM.", "No se encontraron las texturas de traje en esta ROM.");
         else if (!s.gpu)
-            r.reason = tr("Needs the OpenGL or Compute renderer (Software has no texture cache).",
-                          "Requiere el renderizador OpenGL o Compute (Software no tiene caché de texturas).");
+            r.reason = renderer_choice::kIsMetal
+                ? tr("Needs the Metal renderer (Software has no texture cache).",
+                     "Requiere el renderizador Metal (Software no tiene caché de texturas).")
+                : tr("Needs the OpenGL or Compute renderer (Software has no texture cache).",
+                     "Requiere el renderizador OpenGL o Compute (Software no tiene caché de texturas).");
         if (!on && saved)
             r.help += tr(" Saved: ", " Guardado: ") + std::string(r.choices[size_t(saved)]) +
                       tr(". Original is running now.", ". Ahora está en Original.");
@@ -735,7 +760,9 @@ void graphics_rows(const MenuState& s, std::vector<MenuRow>& out) {
                       "Muestra más del mundo a los lados para llenar una ventana ancha. El HUD queda en los bordes."),
                    {true, s.gpu, s.gpu, s.gpu});
         r.section = "SHAPE";
-        if (!s.gpu) r.reason = tr("Needs the OpenGL renderer.", "Requiere el renderizador OpenGL.");
+        if (!s.gpu) r.reason = renderer_choice::kIsMetal
+            ? tr("Needs the Metal renderer.", "Requiere el renderizador Metal.")
+            : tr("Needs the OpenGL renderer.", "Requiere el renderizador OpenGL.");
         out.push_back(std::move(r));
     }
 #endif
@@ -748,31 +775,33 @@ void graphics_rows(const MenuState& s, std::vector<MenuRow>& out) {
         if (!s.gpu) r.reason = "Needs a GPU renderer.";
         out.push_back(std::move(r));
         const bool dof_ok = s.gpu && !s.compute;
+        const char* const gpu_reason = renderer_choice::kIsMetal
+            ? "Needs the Metal renderer." : "Needs the OpenGL renderer.";
         r = choice(kRowCinemaDof, "graphics.cinema_dof", "Depth of field", {"Off", "Cutscenes", "Always"},
                    dof_ok ? std::clamp(s.cinema_dof, 0, 2) : 0,
                    "Blurs the 3D scene away from the middle of the picture, leaving dialogue text and the HUD sharp.",
                    {true, dof_ok, dof_ok});
-        if (!dof_ok) r.reason = "Needs the OpenGL renderer.";
+        if (!dof_ok) r.reason = gpu_reason;
         out.push_back(std::move(r));
         r = toggle(kRowRtLight, "graphics.rt_light", "Real-time lighting", dof_ok && s.rt_light,
                    "Sun shadows and light from flames and magic on the 3D scene, leaving dialogue text and the HUD untouched.");
         r.section = "LIGHTING";
         r.badge = "BETA";
-        if (!dof_ok) r.reason = "Needs the OpenGL renderer.";
+        if (!dof_ok) r.reason = gpu_reason;
         out.push_back(std::move(r));
         r = choice(kRowContactShadows, "graphics.contact_shadows", "Contact shadows", {"Off", "Soft", "Strong"},
                    dof_ok ? std::clamp(s.contact_shadows, 0, 2) : 0,
                    "Soft darkening in corners and under characters, pots and bushes on the 3D scene.",
                    {true, dof_ok, dof_ok});
         r.badge = "BETA";
-        if (!dof_ok) r.reason = "Needs the OpenGL renderer.";
+        if (!dof_ok) r.reason = gpu_reason;
         out.push_back(std::move(r));
         r = choice(kRowGlow, "graphics.glow", "Glow", {"Off", "Soft", "Strong"},
                    dof_ok ? std::clamp(s.glow, 0, 2) : 0,
                    "Soft bloom around flames, lava, lamps, warp pads, bright windows and the sun on the sea.",
                    {true, dof_ok, dof_ok});
         r.badge = "BETA";
-        if (!dof_ok) r.reason = "Needs the OpenGL renderer.";
+        if (!dof_ok) r.reason = gpu_reason;
         out.push_back(std::move(r));
     }
     {

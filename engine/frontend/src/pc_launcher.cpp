@@ -2799,8 +2799,8 @@ void Window::draw_about(const View& view, const std::vector<Stop>& stops, uint32
         text(lx, ly + 34.0f, "Build " + view.version, kNote, accent);
     }
     ly += 74.0f;
-    text(lx, ly, "Native PC and Android port suite for Phantom", kNote, kMuted);
-    text(lx, ly + 20.0f, "Hourglass and Spirit Tracks.", kNote, kMuted);
+    text(lx, ly, "Native Windows, macOS, Linux & Android port", kNote, kMuted);
+    text(lx, ly + 20.0f, "suite for Phantom Hourglass and Spirit Tracks.", kNote, kMuted);
     text(lx, ly + 48.0f, "Includes no original Nintendo game data.", kNote, kText);
     text(lx, ly + 68.0f, "Plays exclusively from your own dumped .nds ROMs.", kNote, kMuted);
     text(lx, ly + 96.0f, "Unofficial fan project, not made by,", kNote, kMuted);
@@ -3686,7 +3686,7 @@ Action Window::run(View& view) {
                 for(int i=0;i<nk;i++) held=held||ks[i];
                 for(SDL_Gamepad* pad:pads_) for(int i=0;i<SDL_GAMEPAD_BUTTON_COUNT;i++) held=held||SDL_GetGamepadButton(pad,SDL_GamepadButton(i));
                 if(!held) splash_swallow_=false; }
-            SDL_Event e; while(SDL_PollEvent(&e)){ if(e.type==SDL_EVENT_QUIT) return Action::Quit; if(e.type==SDL_EVENT_WINDOW_RESIZED) fit_window();
+            SDL_Event e; while(SDL_PollEvent(&e)){ if(e.type==SDL_EVENT_QUIT||e.type==SDL_EVENT_TERMINATING) return Action::Quit; if(e.type==SDL_EVENT_WINDOW_RESIZED) fit_window();
                 if(e.type==SDL_EVENT_GAMEPAD_ADDED) open_pad(e.gdevice.which); }  // (one connected meanwhile)
             if(splash_active_||splash_swallow_){ SDL_Delay(8); continue; } }
 
@@ -3717,7 +3717,7 @@ Action Window::run(View& view) {
                     continue;
                 }
             }
-            if (e.type == SDL_EVENT_QUIT) return Action::Quit;
+            if (e.type == SDL_EVENT_QUIT || e.type == SDL_EVENT_TERMINATING) return Action::Quit;
             if (e.type == SDL_EVENT_WINDOW_RESIZED || e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED ||
                 e.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED) {
                 fit_window();
