@@ -1103,6 +1103,8 @@ struct Shared {
     bool video_dirty = false;
     ph::Achievements achievements;
     std::atomic<bool> gpu_failed{false};  // the GPU renderer could not start
+    uint64_t gpu_reset_at = 0;  // testing (gpu-reset.txt): the frame at which the graphics context is lost; 0: never
+    bool gpu_reset_hang = false;
     // A renderer that could not start at launch, for the main thread to note once and remember (renderer_choice.hpp):
     // 1 OpenGL (or Compute and then OpenGL) -> Software, 2 Compute -> OpenGL.
     std::atomic<int> fallback{0};
@@ -1232,13 +1234,33 @@ public:
         if (!gl_) return;
         ntr::second::release();
         gl_->release();
-        if (gl_->acquire()) return;
+        if (!gl_->acquire()) lose_gpu();  // (gone with the surface: rebuild_display)
+    }
+
+    // The graphics context is lost: Android resets it when the GPU hangs or the driver fails, and takes it in the
+    // background. The software renderer for the rest of this run, whatever the settings say (draw() sees gpu_lost_):
+    // the settings asked for again would bring OpenGL back. They are not changed: the next start tries it again.
+    void lose_gpu() {
+        if (!std::exchange(gpu_lost_, true)) {
+            std::fprintf(stderr, "video: Android renderer resources were lost; using software renderer for this run\n");
+            s_.say("Graphics reset: software renderer until the next start", 6000);
+        }
+        s_.gpu_failed = true;
+        rt_->set_video(ntr::VideoSettings{});
+    }
+
+    // Between two frames: a lost display is made again in a new context. Not before the runtime has the software
+    // renderer: the OpenGL one deletes its objects as it goes, and in the new context their names are the display's own.
+    void rebuild_display(const ntr::Frame& frame) {
+        if (!gpu_lost_ || frame.gl_texture || rt_->video().renderer != ntr::Renderer::Software) return lose_gpu();
+        swap_due_ = false;
+        adv_uploaded_ = false;  // (the presenter's pictures went with its context)
+        ntr::second::release();
         std::string error;
         if (gl_->recover(error)) {
-            std::fprintf(stderr, "video: Android GL context recovered; using software renderer for this run\n");
-            rt_->set_video(ntr::VideoSettings{});
-            s_.gpu_failed = true;
-        } else {
+            rebuild_tries_ = 0;
+            std::fprintf(stderr, "video: Android GL context recovered (frame %llu)\n", (unsigned long long)frames_);
+        } else if (++rebuild_tries_ >= 120) {  // (some two seconds: the driver may still be starting again)
             std::fprintf(stderr, "video: could not recover Android GL context: %s\n", error.c_str());
             s_.quit = true;
         }
@@ -1268,6 +1290,9 @@ public:
             const uint64_t draw_start = SDL_GetTicksNS();
             swap_sum_ = 0;
             hand_over();
+            if (s_.gpu_reset_at && f >= s_.gpu_reset_at)  // (testing: gpu-reset.txt)
+                s_.gpu_reset_at = 0, gl_->lose_for_test(s_.gpu_reset_hang);
+            if (gl_->lost()) rebuild_display(frame);
             if (!panel_present(frame)) present(frame, frame_x(), true);  // (in the background the window may be gone)
             perf_.swap = swap_sum_;
             perf_.draw = std::max(0.0, double(SDL_GetTicksNS() - draw_start) / 1e6 - perf_.swap);
@@ -2810,7 +2835,8 @@ public:
         wheel_input_.begin(last | kWalk);
         std::fprintf(stderr, "quick wheel: open, %d (frame %llu)\n", count, (unsigned long long)frames_);
         const auto busy = [this] {
-            return s_.quit.load() || s_.paused.load() || s_.restart.load() || s_.state_save.load() || s_.state_load.load();
+            return s_.quit.load() || s_.paused.load() || s_.restart.load() || s_.state_save.load() || s_.state_load.load() ||
+                   (gl_ && gl_->lost());  // (made again between two frames of the game)
         };
         const uint64_t began = SDL_GetTicks();
         ntr::QuickWheelOut out;
@@ -2908,7 +2934,8 @@ public:
         adv::Action done = adv::Action::Close;
         std::fprintf(stderr, "adventure menu: open on %s (frame %llu)\n", adv::tab_name(tab), (unsigned long long)frames_);
         const auto busy = [this] {
-            return s_.quit.load() || s_.paused.load() || s_.restart.load() || s_.state_save.load() || s_.state_load.load();
+            return s_.quit.load() || s_.paused.load() || s_.restart.load() || s_.state_save.load() || s_.state_load.load() ||
+                   (gl_ && gl_->lost());  // (made again between two frames of the game)
         };
         const bool scripted = !script_.empty();
         while (!busy()) {
@@ -3576,6 +3603,7 @@ private:
             video_dirty = s_.video_dirty;
             s_.video_dirty = false;
         }
+        if (gpu_lost_) view.gpu = view.compute = false;
         {  // The frame timing log's context: what draws, and whether a cutscene plays (perf_log.hpp).
             std::string r = !frame.gl_texture ? std::string("Software") : std::string(view.compute ? "Compute " : "OpenGL ") +
                             std::to_string(frame.scale) + "x" + (frame.wide_extra ? " wide" : "") + (display_hz_ > 0 ? " " + std::to_string(int(display_hz_)) + "fps-3D" : view.frame_rate > 0 || view.interp ? " 60fps-3D" : "");
@@ -3592,10 +3620,7 @@ private:
             video_asked_ = frames_;
         }
         if (!gl_->can_display(frame)) {
-            if (!s_.gpu_failed.exchange(true)) {
-                std::fprintf(stderr, "video: Android renderer resources were lost; using software renderer for this run\n");
-                rt_->set_video(ntr::VideoSettings{});
-            }
+            if (!gpu_lost_) lose_gpu();
             return;
         }
         // A GPU renderer that could not start falls back to software: say so in the menu. (The runtime switches
@@ -4750,7 +4775,7 @@ private:
         // over it (still inside on_frame, so the frame's pictures are the runtime's still).
         // A state saved or loaded from the menu, or a save under way, lets the game run on to do it.
         const auto hold = [this] {
-            return ntr::pad::menu_hold.load() && !s_.quit.load() && !s_.paused.load() && !save_slot_ && !load_slot_ &&
+            return ntr::pad::menu_hold.load() && !(gl_ && gl_->lost()) && !s_.quit.load() && !s_.paused.load() && !save_slot_ && !load_slot_ &&
                    !s_.state_save.load() && !s_.state_load.load() && !s_.restart.load();
         };
         if (hold() && have_last_) {
@@ -5027,6 +5052,8 @@ private:
     std::vector<uint32_t> thumb_;        // the picture of the state being saved
     ntr::continue_capture::Picture resume_picture_;  // the launcher continue picture, the resume slot only
     uint64_t frames_ = 0;
+    bool gpu_lost_ = false;    // the graphics context was lost: the software renderer for this run (lose_gpu)
+    int rebuild_tries_ = 0;
     uint64_t video_asked_ = 0;  // the frame of the last renderer change asked for
     uint64_t fps_since_ = 0, fps_frames_ = 0, fps_pictures_ = 0;  // (the FPS counter)
     std::chrono::steady_clock::time_point next_{};
@@ -6555,6 +6582,12 @@ int main(int argc, char** argv) {
 #ifdef __ANDROID__
     ntr::publish_menu_pictures(shared.menu_pictures);  // (the phone's menu: GameMenu.java)
 #endif
+    // (testing a graphics reset: gpu-reset.txt holds the frame it comes at, then "hang" for a real one)
+    if (std::ifstream reset(data_dir / "gpu-reset.txt"); reset) {
+        std::string how;
+        reset >> shared.gpu_reset_at >> how;
+        shared.gpu_reset_hang = how == "hang";
+    }
     shared.shot_dir = data_dir / "screenshots";
     shared.state_dir = data_dir / "states";
     shared.dev_state_dir = ntr::dev::dev_states_dir(data_dir);

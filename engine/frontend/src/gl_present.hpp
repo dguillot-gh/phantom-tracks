@@ -35,6 +35,12 @@ public:
     bool acquire();
     // Rebuild the presenter after Android replaces or loses its EGL context.
     bool recover(std::string& error);
+    // The context is gone (a GPU reset, or Android took it): every GL call does nothing and every swap fails, so nothing
+    // is shown until recover(). Noticed by a failed swap, a frame texture that is none, and a look now and then.
+    bool lost() const { return lost_; }
+    // Testing (Android): the context as a GPU reset leaves it, let go behind SDL's back; `hang`: a real reset, by work the
+    // GPU never ends.
+    void lose_for_test(bool hang);
     // The swap waits for the monitor's refresh (vsync.hpp), from the next picture on; a new context starts without. On
     // this thread, with the context current. vsync(): it does wait (the driver took it).
     void set_vsync(bool on);
@@ -236,6 +242,9 @@ private:
 
     SDL_Window* window_ = nullptr;
     SDL_GLContext context_ = nullptr;
+    void check_lost() const;
+    mutable bool lost_ = false;
+    int swaps_ = 0;  // (since the context was last looked at: end)
     std::string version_;
     static constexpr int kThumbLayers = 30;  // (12 slots and 3 autosaves)
     static constexpr int kHdAtlasSize = 1024;
