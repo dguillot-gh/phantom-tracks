@@ -469,7 +469,7 @@ struct Settings {
     bool goron_direct = false;    // Gongoron on buttons: LT or R swaps, B rolls at an enemy (gongoron_ph.hpp)
     bool free_sailing = true;     // PH enhancement: free sailing (ph_sailing.hpp)
     bool sailing_calls = false;   // Linebeck's sailing calls with it on (ph_sea_calls.hpp)
-    bool free_cam = false;        // PH enhancement: free land camera
+    int free_cam = 0;             // PH enhancement: free land camera (0 Off, 1 Right stick, 2 Follow Link)
     bool adventure_menu = true;  // PH enhancement: one menu with tabs (ph_adventure.hpp)
     bool rumble = false;          // PH enhancement: controller rumble
     bool action_prompt = false;   // PH enhancement: action prompt HUD
@@ -610,7 +610,7 @@ Settings load_settings(const fs::path& p) {
         else if (k == "goron_direct") s.goron_direct = v == "1";
         else if (k == "free_sailing") s.free_sailing = v != "0";
         else if (k == "sailing_calls") s.sailing_calls = v == "1";
-        else if (k == "free_cam") s.free_cam = v == "1";
+        else if (k == "free_cam") s.free_cam = ntr::freecam::parse_mode(v);
         else if (k == "adventure_menu") s.adventure_menu = v != "0";
         else if (k == "rumble") s.rumble = v == "1";
         else if (k == "action_prompt") s.action_prompt = v == "1";
@@ -726,7 +726,7 @@ bool save_settings(const fs::path& p, const Settings& s) {
     f << "goron_direct=" << (s.goron_direct ? 1 : 0) << "\n";
     f << "free_sailing=" << (s.free_sailing ? 1 : 0) << "\n";
     f << "sailing_calls=" << (s.sailing_calls ? 1 : 0) << "\n";
-    f << "free_cam=" << (s.free_cam ? 1 : 0) << "\n";
+    f << "free_cam=" << ntr::freecam::clamp_mode(s.free_cam) << "\n";
     f << "adventure_menu=" << (s.adventure_menu ? 1 : 0) << "\n";
     f << "rumble=" << (s.rumble ? 1 : 0) << "\n";
     f << "action_prompt=" << (s.action_prompt ? 1 : 0) << "\n";
@@ -986,7 +986,7 @@ struct Shared {
     std::atomic<bool> goron_key{false}, goron_lt{true};  // R on the keyboard is held; LT is no DS button
     std::atomic<bool> free_sailing{true};         // Settings::free_sailing (ph_sailing.hpp)
     std::atomic<int> sail_speed{0};               // Settings::sail_speed (ph_assist.hpp)
-    std::atomic<bool> free_cam{false};            // Settings::free_cam (ph_freecam.hpp)
+    std::atomic<int> free_cam{0};                   // Settings::free_cam (ph_freecam.hpp: 0 Off, 1 Right stick, 2 Follow Link)
     std::atomic<bool> adventure_menu{false};      // Settings::adventure_menu (ph_adventure.hpp)
     // The adventure menu: it could open now (the game thread says, for the main thread's Start); it is open (the main
     // thread's clicks and fingers are its taps then, in window pixels, and the phone's Back closes it).
@@ -1776,7 +1776,8 @@ public:
         // camera round Link instead of bringing up the pointer. Both releases.
         bool free_cam_steer = false;
         {
-            const bool enabled = s_.free_cam.load() || script_cam_;
+            const int fc_mode = s_.free_cam.load();
+            const bool enabled = fc_mode != ntr::freecam::kOff || script_cam_;
             const char* course = ph::warp::course_name(ph::warp::current_course());
             const auto is = [course](const char* name) { return course && std::strcmp(course, name) == 0; };
             const bool on = enabled && rt_->peek32(ph::freecam::kGameMode) == 2 && !is("sea") && !is("boss_last2") &&
@@ -1786,10 +1787,18 @@ public:
                 free_cam_steer ? ph::freecam::active_camera([this](uint32_t a) { return rt_->peek32(a); },
                                                              ph::freecam::camera_table(s_.europe))
                                : 0;
+            ntr::freecam::FollowIn follow;
+            if (fc_mode == ntr::freecam::kFollowLink && cam != 0) {
+                follow.on = true;
+                follow.moving = (vraw_.lx * vraw_.lx + vraw_.ly * vraw_.ly) > 0.04f;
+                follow.link_yaw = float(rt_->peek32(ph::prompt::kPlayerAngle) & 0xFFFFu) * (6.2831853f / 65536.0f);
+                follow.locked = s_.lock_on.load() && lock_.on();
+                follow.lock_yaw = lock_.angle();
+            }
             ph::freecam::set_enabled(enabled);
             ph::freecam::state().frame(enabled, on, cam != 0, float((right_rests ? 0 : s_.right_x.load())) / 1000.0f,
                                        float((right_rests ? 0 : s_.right_y.load())) / 1000.0f, cam ? rt_->peek32(cam + 0x160) : 0, message || cutscene,
-                                       ph::freecam::limits_for(course));
+                                       ph::freecam::limits_for(course), follow);
         }
         // Lock-on (ph_lock.hpp): a controller's LT, pulled with no item out (then it is the item's quick action), on foot
         // with Button actions. It stays while he takes an item out, and aims it. Link's only: not while Gongoron is played.
@@ -8464,8 +8473,10 @@ int main(int argc, char** argv) {
             settings.free_sailing = want != 0, changed = true;
         if (const int want = ntr::pad::sailing_calls.exchange(-1); want >= 0 && (want != 0) != settings.sailing_calls)
             settings.sailing_calls = want != 0, changed = true;
-        if (const int want = ntr::pad::free_cam.exchange(-1); want >= 0 && (want != 0) != settings.free_cam)
-            settings.free_cam = want != 0, changed = true;
+        if (const int want = ntr::pad::free_cam.exchange(-1); want >= 0) {
+            const int clamped = ntr::freecam::clamp_mode(want);
+            if (clamped != settings.free_cam) settings.free_cam = clamped, changed = true;
+        }
         if (const int want = ntr::pad::adventure_menu.exchange(-1); want >= 0 && (want != 0) != settings.adventure_menu)
             settings.adventure_menu = want != 0, changed = true;
         if (const int want = ntr::pad::rumble.exchange(-1); want >= 0 && (want != 0) != settings.rumble)

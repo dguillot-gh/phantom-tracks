@@ -1132,8 +1132,13 @@ final class LauncherLook {
                 ScopedPrefs.putBoolean(a, registry, settingsScope, "adventure_menu", v);
                 host.onRefresh();
             });
-            toggleRow(rows, "Free camera", sp.getBoolean("free_cam", false), accent, v -> {
-                ScopedPrefs.putBoolean(a, registry, settingsScope, "free_cam", v);
+            final String[] freeCamNames = {"Off", "Right stick", "Follow Link"};
+            final int fci = ScopedPrefs.getFreeCam(sp);
+            stepperRow(rows, "Free camera", freeCamNames[fci], accent, () -> {
+                ScopedPrefs.putInt(a, registry, settingsScope, "free_cam", (fci + 2) % 3);
+                host.onRefresh();
+            }, () -> {
+                ScopedPrefs.putInt(a, registry, settingsScope, "free_cam", (fci + 1) % 3);
                 host.onRefresh();
             });
             // Spirit Tracks: Phantom Zelda (st_zelda.hpp; the PC launcher's "Phantom Zelda"), the USA release's.

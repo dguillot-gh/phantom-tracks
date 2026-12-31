@@ -56,7 +56,7 @@ ph CONTROLS main controls.start_hold toggle Hold Start for menu
 ph CONTROLS main controls.mouse choice Mouse edge
 ph CONTROLS main controls.mouse_cursor choice Mouse cursor
 ph CONTROLS main controls.adventure_menu toggle Adventure menu
-ph CONTROLS main controls.free_camera toggle Free camera
+ph CONTROLS main controls.free_camera choice Free camera
 ph CONTROLS main controls.rumble toggle Rumble
 ph CONTROLS main controls.aim_mode choice Item aiming
 ph CONTROLS main controls.aim_speed choice Aim speed
@@ -195,7 +195,7 @@ st CONTROLS main controls.start_hold toggle Hold Start for menu
 st CONTROLS main controls.mouse choice Mouse edge
 st CONTROLS main controls.mouse_cursor choice Mouse cursor
 st CONTROLS main controls.adventure_menu toggle Adventure menu
-st CONTROLS main controls.free_camera toggle Free camera
+st CONTROLS main controls.free_camera choice Free camera
 st CONTROLS main controls.aim_mode choice Item aiming
 st CONTROLS main controls.aim_speed choice Aim speed
 st CONTROLS main controls.cannon_assist toggle Cannon aim assist

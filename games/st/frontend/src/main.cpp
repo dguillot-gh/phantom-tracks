@@ -421,7 +421,7 @@ struct Settings {
     int virtual_stylus = 1; // when the controller's pointer comes up (input_mode.hpp): 0 Off, 1 Fallback, 2 Always
     bool choice_select = true;  // a conversation's choices with the D-pad / stick and A (choice_select.hpp)
     bool start_hold = false;    // holding Start for 1.5 s opens the menu; a tap passes Start to the game
-    bool free_cam = false;      // on foot the right stick turns the camera (st_freecam.hpp)
+    int free_cam = 0;           // on foot the right stick turns the camera (st_freecam.hpp: 0 Off, 1 Right stick, 2 Follow Link)
     bool adventure_menu = true;  // ST Adventure Menu Showcase / Collection panel (st_showcase.hpp)
     int aim_mode = 0;  // an item held ready (L / R): 0 aimed its own way (item_aim.hpp), 1 the Classic pointer
     int aim_speed = 2;  // the item-aware aiming's speed (drawing a path, moving the reticle): 0..4, 2 the middle
@@ -572,7 +572,7 @@ Settings load_settings(const fs::path& p) {
         else if (k == "virtual_stylus") s.virtual_stylus = std::clamp(std::atoi(v.c_str()), 0, 2);
         else if (k == "choice_select") s.choice_select = v != "0";
         else if (k == "start_hold") s.start_hold = v != "0";
-        else if (k == "free_cam") s.free_cam = v == "1";
+        else if (k == "free_cam") s.free_cam = ntr::freecam::parse_mode(v);
         else if (k == "adventure_menu") s.adventure_menu = v != "0";
         else if (k == "aim_mode") s.aim_mode = std::clamp(std::atoi(v.c_str()), 0, 1);
         else if (k == "aim_speed") s.aim_speed = std::clamp(std::atoi(v.c_str()), 0, 4);
@@ -694,7 +694,7 @@ bool save_settings(const fs::path& p, const Settings& s) {
     f << "virtual_stylus=" << s.virtual_stylus << "\n";
     f << "choice_select=" << (s.choice_select ? 1 : 0) << "\n";
     f << "start_hold=" << (s.start_hold ? 1 : 0) << "\n";
-    f << "free_cam=" << (s.free_cam ? 1 : 0) << "\n";
+    f << "free_cam=" << ntr::freecam::clamp_mode(s.free_cam) << "\n";
     f << "adventure_menu=" << (s.adventure_menu ? 1 : 0) << "\n";
     f << "aim_mode=" << s.aim_mode << "\n";
     f << "aim_speed=" << s.aim_speed << "\n";
@@ -1023,7 +1023,7 @@ struct Shared {
     std::atomic<int> pointer_speed{1};  // the Pointer speed setting (pointer.hpp)
     std::atomic<int> virtual_stylus{1}; // the Virtual stylus setting (input_mode.hpp)
     std::atomic<bool> choice_select{true};  // the Choices with D-pad setting (choice_select.hpp)
-    std::atomic<bool> free_cam{false};      // Settings::free_cam (st_freecam.hpp)
+    std::atomic<int> free_cam{0};             // Settings::free_cam (st_freecam.hpp: 0 Off, 1 Right stick, 2 Follow Link)
     std::atomic<int> pad_mode{0};  // the Controls setting: 0 Auto, 1 Controller (always the pointer), 2 Touch (never)  // a controller is connected (the pointer is drawn only then, or once used)
     std::atomic<int> aim_mode{0};  // the Item aiming setting: 0 Item-aware, 1 Classic pointer
     std::atomic<int> aim_speed{2};  // the Aim speed setting: 0..4 (item_aim.hpp, aim_speed_px)
@@ -1835,7 +1835,8 @@ public:
         // camera round Link instead of bringing up the pointer. The USA release's hooks: off on the Europe ones.
         bool free_cam_steer = false;
         {
-            const bool enabled = (s_.free_cam.load() || script_cam_) && !s_.europe;
+            const int fc_mode = s_.free_cam.load();
+            const bool enabled = (fc_mode != ntr::freecam::kOff || script_cam_) && !s_.europe;
             const bool on = enabled && !train && !flute_active && !cutscene && st::freecam::play_camera() != 0 &&
                             (link_free || st::freecam::following());  // (a caught boomerang has a mode of its own)
             free_cam_steer = on && !dialogue && !talking && link_free && !aiming;
@@ -1844,10 +1845,15 @@ public:
                              st::warp::where_text().c_str(), double(st::freecam::state().yaw()) * 57.29578,
                              double(st::freecam::state().height()), double(st::freecam::state().weight()),
                              int(free_cam_steer), (unsigned long long)f);
+            ntr::freecam::FollowIn follow;
+            if (fc_mode == ntr::freecam::kFollowLink && free_cam_steer) {
+                follow.on = st::prompt::link_heading([this](uint32_t a) { return rt_->peek32(a); }, follow.link_yaw);
+                follow.moving = (vraw_.lx * vraw_.lx + vraw_.ly * vraw_.ly) > 0.04f;
+            }
             st::freecam::set_enabled(enabled);
             st::freecam::state().frame(enabled, on, free_cam_steer, vraw_.rx, vraw_.ry, 0, dialogue || cutscene,
                                        st::freecam::limits_for(st::warp::course_name(st::warp::current_course()),
-                                                               st::warp::current_map()));
+                                                               st::warp::current_map()), follow);
         }
         bool menu_bar = false;       // (a bar is open that the selector may play)
         {
@@ -7967,8 +7973,10 @@ int main(int argc, char** argv) {
         if (const int want = ntr::pad::adventure_menu.exchange(-1); want >= 0 && (want != 0) != settings.adventure_menu)
             settings.adventure_menu = want != 0, changed = true;
         if (const int want = ntr::pad::clock_hour.exchange(-3); want >= -1 && want <= 23) settings.clock = want, changed = true;
-        if (const int want = ntr::pad::free_cam.exchange(-1); want >= 0 && (want != 0) != settings.free_cam)
-            settings.free_cam = want != 0, changed = true;
+        if (const int want = ntr::pad::free_cam.exchange(-1); want >= 0) {
+            const int clamped = ntr::freecam::clamp_mode(want);
+            if (clamped != settings.free_cam) settings.free_cam = clamped, changed = true;
+        }
         if (ntr::pad::pad_map_new.exchange(false)) {
             std::lock_guard<std::mutex> lock(ntr::pad::pad_map_mutex);
             ntr::parse_pad_map(ntr::pad::pad_map_text, settings.buttons);

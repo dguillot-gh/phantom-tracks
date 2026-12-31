@@ -490,7 +490,7 @@ void carried_rows() {
         CHECK(d.button_icons && find(d, kRowButtonIcons) && find(d, kRowButtonIcons)->chosen == 1);
         CHECK(!d.one_camera && find(d, kRowTwoScreen) && find(d, kRowTwoScreen)->chosen == 0);
         CHECK(d.textures == 0 && d.frame_rate == 0 && !d.interp && d.sail_speed == 0 && !d.sea_cam_invert &&
-              !d.free_cam && !d.rumble && !d.action_prompt && !d.button_text && d.zelda_move == 0 && !d.goron_direct);
+              d.free_cam == 0 && !d.rumble && !d.action_prompt && !d.button_text && d.zelda_move == 0 && !d.goron_direct);
     }
 
     MenuState s;
@@ -582,7 +582,7 @@ void carried_rows() {
     CHECK(find(s, kRowAutoPuzzles)->chosen == 0 && choose_row(kRowAutoPuzzles, 1, s) == MenuResult::Changed && s.auto_puzzles);
     CHECK(find(s, kRowAutoPuzzles)->chosen == 1 && choose_row(kRowAutoPuzzles, 0, s) == MenuResult::Changed && !s.auto_puzzles);
     CHECK(find(s, kRowGoron)->chosen == 0 && choose_row(kRowGoron, 1, s) == MenuResult::Changed && s.goron_direct);
-    CHECK(choose_row(kRowFreeCam, 1, s) == MenuResult::Changed && s.free_cam);
+    CHECK(choose_row(kRowFreeCam, 1, s) == MenuResult::Changed && s.free_cam == 1);
     CHECK(choose_row(kRowAdventureMenu, 0, s) == MenuResult::Changed && !s.adventure_menu);
     CHECK(choose_row(kRowAdventureMenu, 1, s) == MenuResult::Changed && s.adventure_menu);
     CHECK(choose_row(kRowRumble, 1, s) == MenuResult::Changed && s.rumble);
@@ -599,10 +599,13 @@ void carried_rows() {
     for (int id : {int(kRowSeaCam), int(kRowRumble), int(kRowButtonText)}) CHECK(find(s, id)->usable());
     CHECK(choose_row(kRowSailSpeed, 1, s) == MenuResult::Changed && s.sail_speed == 1);
     CHECK(choose_row(kRowSailSpeed, 0, s) == MenuResult::Changed && s.sail_speed == 0);
-    CHECK(choose_row(kRowFreeCam, 0, s) == MenuResult::Changed && !s.free_cam);
+    CHECK(choose_row(kRowFreeCam, 2, s) == MenuResult::Changed && s.free_cam == 2);
+    CHECK(find(s, kRowFreeCam)->chosen == 2);
+    CHECK(choose_row(kRowFreeCam, 0, s) == MenuResult::Changed && s.free_cam == 0);
     // (Spirit Tracks' Europe release: neither of the two)
     s.game = MenuGame::SpiritTracks;
     for (int id : {int(kRowFreeCam), int(kRowAdventureMenu)}) CHECK(!find(s, id)->usable());
+    CHECK(choose_row(kRowFreeCam, 2, s) == MenuResult::None && s.free_cam == 0);
     s.game = MenuGame::PhantomHourglass;
     s.europe = false;
 

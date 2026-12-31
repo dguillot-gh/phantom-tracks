@@ -262,8 +262,9 @@ final class MenuRows {
         add("controls.adventure_menu", CONTROLS, MAIN, "", "Adventure menu", TOGGLE,
                 "The Menu button, Start, Select, V or a controller's D-pad Left held a moment (Up on the ship or train) open one menu with tabs: items, collection, map, "
                         + "chart/rail map and save.", false, BOTH_GAMES, "");
-        add("controls.free_camera", CONTROLS, MAIN, "", "Free camera", TOGGLE,
-                "On foot, the right stick turns the camera around Link (a little in temples).", false,
+        add("controls.free_camera", CONTROLS, MAIN, "", "Free camera", CHOICE,
+                "Right stick: turns the camera around Link. Follow Link: also turns behind him while he walks "
+                        + "and faces a locked enemy (a little in temples).", false,
                 BOTH_GAMES, "");
         add("controls.rumble", CONTROLS, MAIN, "", "Rumble", TOGGLE, "The controller rumbles when Link is hurt.",
                 false, PH, "");
