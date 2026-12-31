@@ -1115,6 +1115,10 @@ final class GameMenu {
         });
 
         if (ph) {
+            toggleRow(list, "game.hero_mode", null, prefs.getBoolean("hero_mode", false), on -> {
+                prefs.edit().putBoolean("hero_mode", on).apply();
+                NativeInput.nativeSetHeroMode(on);
+            });
             toggleRow(list, "ship.controls", null, prefs.getBoolean("ship_controls", true), on -> {
                 prefs.edit().putBoolean("ship_controls", on).apply();
                 sendShipOptions(prefs);

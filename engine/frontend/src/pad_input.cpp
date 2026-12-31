@@ -78,6 +78,7 @@ std::atomic<bool> menu_hold{false};
 std::atomic<int> item_hold{-1};
 std::atomic<int> text_speed{-1};
 std::atomic<int> dizziness{-1};
+std::atomic<int> hero_mode{-1};
 std::atomic<int> cannon_assist{-1};
 std::atomic<int> lock_on{-1};
 std::atomic<int> quick_cycle{-1};

@@ -147,6 +147,7 @@ struct MenuState {
     bool flute_buttons_ok = true;  // False on releases without flute hooks (greys out the row)
     int text_speed = 0;        // Text speed: 0 as on the DS, 1 Fast, 2 Faster (text_speed.hpp)
     bool dizziness = true;     // Dizziness: rolls or spins in a row leave Link dazed, as on the DS
+    bool hero_mode = false;    // Hero Mode (PH): double damage to Link, no recovery-heart world drops
     bool cannon_assist = false;  // Cannon aim assist (cannon_aim.hpp)
 };
 
@@ -218,7 +219,7 @@ enum MenuRowId {
     kRowSailSpeed, kRowSeaCam, kRowFreeSailing, kRowFreeCam, kRowRumble, kRowActionPrompt, kRowButtonText, kRowButtonIcons,
     kRowZeldaMove, kRowKeyZelda, kRowTwoScreen, kRowPromptStyle, kRowAdventureMenu,
     kRowVsync, kRowAutosave,
-    kRowMouse, kRowScreenFilter, kRowFilterStrength, kRowMasterVolume, kRowMusicVolume, kRowSfxVolume, kRowBeepVolume, kRowMuteBackground, kRowAudioReset, kRowTextSpeed, kRowDizziness, kRowQuickCycle, kRowFishing, kRowGoron, kRowLockOn, kRowAutoHourglass, kRowAutoPuzzles,
+    kRowMouse, kRowScreenFilter, kRowFilterStrength, kRowMasterVolume, kRowMusicVolume, kRowSfxVolume, kRowBeepVolume, kRowMuteBackground, kRowAudioReset, kRowTextSpeed, kRowDizziness, kRowHeroMode, kRowQuickCycle, kRowFishing, kRowGoron, kRowLockOn, kRowAutoHourglass, kRowAutoPuzzles,
     kRowSailingCalls,
     kRowMouseCursor, kRowKeyCursor, kRowKeyCenter,
     kRowWheelCycle,

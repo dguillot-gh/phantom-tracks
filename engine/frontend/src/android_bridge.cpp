@@ -242,6 +242,9 @@ extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetTextSpeed)(J
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetDizziness)(JNIEnv*, jclass, jboolean on) {
     ntr::pad::dizziness.store(on ? 1 : 0);
 }
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetHeroMode)(JNIEnv*, jclass, jboolean on) {
+    ntr::pad::hero_mode.store(on != JNI_FALSE ? 1 : 0);
+}
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetCannonAssist)(JNIEnv*, jclass, jboolean on) {
     ntr::pad::cannon_assist.store(on ? 1 : 0);
 }

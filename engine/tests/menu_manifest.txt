@@ -11,6 +11,7 @@ ph GAME main game.clock stepper DS clock
 ph GAME main game.menu_pause toggle Pause in this menu
 ph GAME main game.text_speed choice Text speed
 ph GAME main game.dizziness toggle Dizziness
+ph GAME main game.hero_mode toggle Hero Mode
 ph GAME main ship.controls toggle Ship controller controls
 ph GAME main ship.sail_speed choice Sailing speed
 ph GAME main ship.sea_camera choice Sea camera

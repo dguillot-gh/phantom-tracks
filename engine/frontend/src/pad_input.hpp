@@ -78,6 +78,7 @@ extern std::atomic<int> aim_speed;  // Aim speed (0..4); -1: no change
 extern std::atomic<int> item_hold;  // Item hold (0 Hold, 1 Toggle); -1: no change
 extern std::atomic<int> text_speed;  // Text speed (0 as on the DS, 1 Fast, 2 Faster); -1: no change
 extern std::atomic<int> dizziness;   // Dizziness (0 off, 1 as on the DS); -1: no change
+extern std::atomic<int> hero_mode;   // Hero Mode (0 off, 1 on); -1: no change
 extern std::atomic<int> cannon_assist;  // Cannon aim assist (0 / 1); -1: no change
 extern std::atomic<int> lock_on;      // Lock-on (Phantom Hourglass; 0 off, 1 on); -1: no change
 extern std::atomic<int> quick_cycle;  // D-pad quick-cycle (0 off, 1 on); -1: no change

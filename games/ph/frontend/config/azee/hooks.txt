@@ -139,3 +139,7 @@ ov015 021859f0 instead ph_sea_call =e92d4038    # push {r3-r5, lr}
 
 # Faster text (engine/frontend/src/text_speed.hpp; LinkFarore's PH-PC-Recomp and ST-PC-Recomp): the step that types a message.
 main 0203b220 after   ph_text_step             # UnkStruct_020397f8::vfunc_18
+
+# Hero Mode (frontend/src/ph_hero_mode.hpp, ph_hooks.cpp): optional double damage and no recovery-heart world drops.
+ov000 020a7d2c before  ph_hero_damage          # PlayerBase::AddHealth(short)
+ov000 020c3fe8 instead ph_hero_heart_drop      # ActorSpawner::Spawn(uint32_t, Vec3p*, ActorSpawnOptions*, ActorRef*)

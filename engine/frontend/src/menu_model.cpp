@@ -247,6 +247,11 @@ void game_rows(const MenuState& s, std::vector<MenuRow>& out) {
                          tr("As on the DS: many rolls or spin attacks in a row leave Link dazed. Off: he never gets dizzy.",
                             "Como en la DS: muchas volteretas o ataques giratorios seguidos marean a Link. No: nunca se marea.")));
     if (ph) {
+        out.push_back(toggle(kRowHeroMode, "game.hero_mode", tr("Hero Mode", "Modo héroe"), s.hero_mode,
+                             tr("Double damage to Link and no recovery hearts dropped in the world. Off: normal difficulty.",
+                                "Daño doble para Link y sin corazones de recuperación en el mundo. No: dificultad normal.")));
+    }
+    if (ph) {
         MenuRow r = toggle(kRowShip, "ship.controls", tr("Ship controller controls", "Controles del barco con mando"),
                            (s.boat & 1) != 0,
                            tr("At sea, the ship on buttons, keys and the mouse: go and stop, jump, fire the cannon at the "
@@ -1531,6 +1536,7 @@ MenuResult choose_row(int id, int c, MenuState& s) {
         case kRowMenuPause: s.menu_pause = c == 1; break;
         case kRowTextSpeed: s.text_speed = std::clamp(c, 0, 2); break;
         case kRowDizziness: s.dizziness = c == 1; break;
+        case kRowHeroMode: s.hero_mode = c == 1; break;
         case kRowClock:
             if (c == 0) s.clock = (clock_hour(s) + 23) % 24;
             else if (c == 2) s.clock = (clock_hour(s) + 1) % 24;

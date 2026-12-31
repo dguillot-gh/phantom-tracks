@@ -113,6 +113,7 @@ public final class NativeInput {
     public static native void nativeSetItemHold(int v);
     public static native void nativeSetTextSpeed(int v);        // 0 as on the DS, 1 Fast, 2 Faster
     public static native void nativeSetDizziness(boolean on);   // on: as on the DS
+    public static native void nativeSetHeroMode(boolean on);    // on: double damage and no heart drops (PH)
     public static native void nativeSetCannonAssist(boolean on);
     /** D-pad quick-cycle: tap D-pad Left/Right on foot to cycle unlocked items. */
     public static native void nativeSetQuickCycle(boolean on);
