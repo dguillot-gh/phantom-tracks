@@ -12,6 +12,7 @@
 #include "NDS.h"
 #include "SPU.h"
 #include "music/rom_songs.h"
+#include "remaster_audio_mixer.h"
 #include "runtime_internal.hpp"
 
 namespace melonDS {
@@ -210,8 +211,12 @@ void MusicSwap::mix(int16_t* out, uint32_t frames, uint32_t music_gain_q16) {
     if (!on_ || !frames || !player_.playing()) return;
     mixed_.assign(size_t(frames) * 2, 0);
     mix(mixed_.data(), frames, 2, 48000, music_gain_q16);
-    for (size_t i = 0; i < mixed_.size(); i++)
-        out[i] = int16_t(std::lround(std::clamp(float(out[i]) + mixed_[i] * 32768.0f, -32768.0f, 32767.0f)));
+    // (rounded off at the top as in the enhanced output, not cut: the train's song and sounds together go over it)
+    for (size_t i = 0; i < mixed_.size(); i++) {
+        if (mixed_[i] == 0) continue;
+        const float both = audio::RemasterAudioMixer::softLimit(float(out[i]) / 32768.0f + mixed_[i]);
+        out[i] = int16_t(std::lround(std::clamp(both * 32768.0f, -32768.0f, 32767.0f)));
+    }
 }
 
 std::vector<uint32_t> MusicSwap::save() const {
