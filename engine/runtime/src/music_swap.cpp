@@ -120,7 +120,7 @@ void MusicSwap::making() {
     on_ = true;
 }
 
-void MusicSwap::end_frame() {
+void MusicSwap::end_frame(bool mono) {
     std::shared_ptr<const audio::MusicPack> pack;
     bool changed = false;
     auto wanted = audio::MusicChoice::Original;
@@ -158,6 +158,8 @@ void MusicSwap::end_frame() {
     const bool found = driver_.find();
     if (found && !found_) log("music: the sound driver is there\n");
     found_ = found;
+    // The speakers play channels 1 and 3 only, what the console recorded: the driver's surround effect, or its mono mode.
+    const bool wide = !mono && (nds_.SPU.Read16(0x04000500) & 0x3F00) == 0x3900;
     for (uint32_t i = 0; i < SoundDriver::kPlayers && found; i++) {
         const SoundDriver::Player p = driver_.player(i);
         audio::DriverPlayer& to = players[i];
@@ -166,7 +168,7 @@ void MusicSwap::end_frame() {
             const audio::PackSong& song = *player_.pack()->songs.at(to.song);
             // (the game's list has a volume for each song, which the driver counts in: at that one the file is itself)
             to.decibels = float(p.own) / 10 - 20 * std::log10(float(song.volume) / 127);
-            to.live = p.live;
+            to.live = p.live, to.wide = wide;
             for (size_t t = 0; t < to.tracks.size(); t++) to.tracks[t] = float(p.faders[t]) / 10;
             to.paused = p.paused;
             tracks_[i] = p.tracks;

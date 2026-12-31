@@ -41,6 +41,7 @@ public:
     uint32_t rate = 0;
     int64_t frames = 0;
     int64_t loopStart = -1, loopEnd = -1;  // from its "smpl" chunk; -1: none
+    float wider = 0;                       // of a file made here (WavMark)
 
 private:
     void unpack(int64_t at, int16_t* out, size_t count);
@@ -59,6 +60,7 @@ struct PackSong {
     uint32_t number = 0;
     uint8_t volume = 127;  // the song's own in the game: at this one the file is played as it is
     float gain = 1;
+    float wider = 0;       // decibels more while the game's surround effect is on
     uint32_t rate = 48000;
     int64_t frames = 0;
     bool loops = true;

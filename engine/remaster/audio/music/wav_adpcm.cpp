@@ -48,7 +48,7 @@ bool writeAdpcm(const std::filesystem::path& file, const float* left, const floa
     name(b, "fmt ", 20), put(b, 0x11, 2), put(b, 2, 2), put(b, rate), put(b, uint32_t(uint64_t(rate) * kAdpcmBlock / kFrames));
     put(b, kAdpcmBlock, 2), put(b, 4, 2), put(b, 2, 2), put(b, kFrames, 2);
     name(b, "fact", 4), put(b, uint32_t(frames));
-    name(b, "ptmk", 8), put(b, mark.version), put(b, mark.loops);
+    name(b, "ptmk", 12), put(b, mark.version), put(b, mark.loops), put(b, uint32_t(std::lround(mark.wider * 1000)));
     if (mark.loops) {
         name(b, "smpl", 60);
         for (int i = 0; i < 15; i++) put(b, i == 7 ? 1 : i == 11 ? uint32_t(mark.from) : i == 12 ? uint32_t(mark.to - 1) : 0);

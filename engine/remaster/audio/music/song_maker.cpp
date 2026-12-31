@@ -227,7 +227,7 @@ public:
             std::vector<Complex> bright(n), dark(n);
             for (uint32_t i = 0; i < length; i++) {
                 const double t = double(i) / kRate;
-                bright[i] = dark[i] = t > 0.018 ? float(dice.bell(1) * std::pow(10, -3 * t / 2.1)) : 0.0f;
+                bright[i] = dark[i] = t > 0.018 ? float(dice.bell(1) * std::pow(10, -3 * t / 1.0)) : 0.0f;
             }
             shape(bright, [](double f) { return lowPass(f, 7000, 1); });
             shape(dark, [](double f) { return lowPass(f, 2600, 1); });
@@ -239,14 +239,14 @@ public:
             for (const auto& [at, loud] : kEchoes) h[size_t((at + 0.003 * side) * kRate)] += float(loud * 8);
             double power = 0;
             for (const Complex& v : h) power += double(std::norm(v));
-            for (Complex& v : h) v *= float(0.6 / std::sqrt(power));
+            for (Complex& v : h) v *= float(0.19 / std::sqrt(power));
             fft_.run(h, false);
             for (uint32_t i = 0; i < n; i++) h[i] *= float(highPass(double(std::min(i, n - i)) * kRate / n, 160, 2));
         }
         colour_.resize(n);
         for (uint32_t i = 0; i < n; i++) {
             const double f = double(std::min(i, n - i)) * kRate / n;
-            colour_[i] = float(highPass(f, 28, 2) * (1 + 1.5 * highPass(f, 3000, 1)) * (1 + 0.6 * lowPass(f, 120, 2)));
+            colour_[i] = float(highPass(f, 28, 2) * (1 + 0.7 * highPass(f, 3000, 1)) * (1 + 1.0 * lowPass(f, 150, 2)));
         }
     }
     void around(Stereo& dry, const Stereo& wet, const std::atomic<bool>* stop) const {
@@ -288,8 +288,8 @@ private:
 };
 
 // How loud it is to the ear, roughly: less of the bass, more of the treble.
-double loudness(const std::vector<float>& x, size_t from, size_t to) {
-    const double low = 1 - std::exp(-2 * kPi * 100 / kRate), high = 1 - std::exp(-2 * kPi * 1500 / kRate);
+double loudnessOf(const std::vector<float>& x, size_t from, size_t to) {
+    const double low = 1 - std::exp(-2 * kPi * 45 / kRate), high = 1 - std::exp(-2 * kPi * 1500 / kRate);
     double a = 0, b = 0, c = 0, sum = 0;
     for (size_t i = from; i < to; i++) {
         double v = x[i];
@@ -297,6 +297,18 @@ double loudness(const std::vector<float>& x, size_t from, size_t to) {
         c += (v - c) * high, v += 0.58 * (v - c), sum += v * v;
     }
     return to > from ? std::sqrt(sum / double(to - from)) : 0;
+}
+
+double loudness(const Stereo& x, size_t from, size_t to) {
+    const double l = loudnessOf(x[0], from, to), r = loudnessOf(x[1], from, to);
+    return std::sqrt((l * l + r * r) / 2);
+}
+
+// What the sound driver's surround effect (recorded_mix.hpp: Wide) makes of it: each side twice, less the other one.
+Stereo widened(const Stereo& x) {
+    Stereo out = x;
+    for (size_t i = 0; i < x[0].size(); i++) out[0][i] = 2 * x[0][i] - x[1][i], out[1][i] = 2 * x[1][i] - x[0][i];
+    return out;
 }
 
 // ---- the song ------------------------------------------------------------------------------------------------------
@@ -329,12 +341,12 @@ public:
     int64_t loopStart() const { return from_ + settle_; }
     int64_t length() const { return length_; }
 
-    // The tracks of `which` (one bit each). `plain`: how the game itself sounds, about, in one channel, is added to it.
-    bool play(uint32_t which, const Hall& hall, Stereo& out, std::vector<float>& plain) {
+    // The tracks of `which` (one bit each). `plain`: how the game itself sounds, about, is added to it.
+    bool play(uint32_t which, const Hall& hall, Stereo& out, Stereo& plain) {
         const size_t room = size_t(length_) + 1;
         Stereo wet;
         for (uint32_t s = 0; s < 2; s++) out[s].assign(room, 0), wet[s].assign(room, 0);
-        plain.resize(room);
+        for (auto& side : plain) side.resize(room);
         out_ = &out, wet_ = &wet, plain_ = &plain;
         for (const SongNote& n : song_.notes) {
             if (!(which >> n.track & 1)) continue;
@@ -356,11 +368,11 @@ public:
         return !(stop_ && *stop_);
     }
     // (once, when all the tracks are in it)
-    void wholeVolume(std::vector<float>& plain) const {
+    void wholeVolume(Stereo& plain) const {
         size_t c = 0;
         for (int64_t i = 0; i < length_; i++) {
             while (c + 1 < whole_.size() && whole_[c + 1].at <= i) c++;
-            plain[size_t(i)] *= toGain(whole_[c].level);
+            for (auto& side : plain) side[size_t(i)] *= toGain(whole_[c].level);
         }
     }
 
@@ -483,24 +495,22 @@ private:
         note_.resize(count + kStep), more_.resize(count + kStep);
         read(s, note_, count, pitch(0));
         shape(note_, count);
-        for (size_t i = 0; i < count; i++) {
-            const float pan = pan_[i / kStep];
-            (*plain_)[size_t(at) + i] += note_[i] * std::sqrt(((1 - pan) * (1 - pan) + pan * pan) / 2);
-        }
+        addTo(*plain_, note_, count, at, 1, 0);
 
         const bool drum = region->kind == 3 || (s.loop < 0 && natural < 0.45) || program.size() > 6;
         const bool held = s.loop >= 0 && hold > 0.16 && adsr[2] > 40 && !drum;
         if (drum) {
-            addTo(*out_, note_, count, at, 1.15f, 0), addTo(*wet_, note_, count, at, 0.35f, 0);
+            addTo(*out_, note_, count, at, 1.55f, 0), addTo(*wet_, note_, count, at, 0.08f, 0);
             return;
         }
-        addTo(*out_, note_, count, at, 0.5f, 0), addTo(*wet_, note_, count, at, 0.55f, 0);
+        const float room = f0 < 140 ? 0.05f : 1.0f;  // (the bass stays out of the hall, or it loses its punch)
+        addTo(*out_, note_, count, at, 0.75f, 0), addTo(*wet_, note_, count, at, 0.55f * room, 0);
         const float early = level(note_, std::min<size_t>(count, kRate / 2));
         Dice dice(uint64_t(n.tick) << 16 | uint64_t(n.track) << 8 | n.key);
 
         // More players: a little out of tune, a little late, and somewhere else in the room.
         const int players = held ? 5 : 2;
-        const float each = 0.62f / std::sqrt(float(players)) * 1.25f;
+        const float each = 0.66f / std::sqrt(float(players));
         for (int q = 0; q < players; q++) {
             const double off = dice.bell(held ? 7 : 4) / 100;
             const int64_t late = int64_t(dice.even(0.004f, held ? 0.028f : 0.012f) * kRate);
@@ -513,7 +523,7 @@ private:
             });
             shape(more_, count);
             const float aside = (float(q) / float(players - 1) - 0.5f) * (held ? 0.95f : 0.8f);
-            addTo(*out_, more_, count, at + late, each, aside), addTo(*wet_, more_, count, at + late, each * 0.9f, aside);
+            addTo(*out_, more_, count, at + late, each, aside), addTo(*wet_, more_, count, at + late, each * 0.9f * room, aside);
         }
         if (held && f0 > 150 && f0 < 1900) {
             const std::vector<float>& turn = bowed(n.key, f0);
@@ -526,9 +536,9 @@ private:
                     const double now = step * std::exp2((bend_[k] + 0.06 * std::sin(2 * kPi * speed * t + q * 1.7) * std::clamp((t - 0.2) * 3, 0.0, 1.0)) / 12);
                     for (const size_t end = std::min(count, i + kStep); i < end; i++) {
                         phase += now, phase -= double(int64_t(phase));
-                        const float x = float(phase) * 2048;
+                        const double x = phase * 2048;  // (not in floats: just under one turn would round up to a whole one)
                         const uint32_t w = uint32_t(x) & 2047;
-                        more_[i] = (turn[w] + (turn[w + 1] - turn[w]) * (x - float(w))) * std::min(1.0f, float(i) / (0.045f * kRate));
+                        more_[i] = (turn[w] + (turn[w + 1] - turn[w]) * float(x - w)) * std::min(1.0f, float(i) / (0.045f * kRate));
                     }
                 }
                 shape(more_, count);
@@ -578,7 +588,7 @@ private:
     std::vector<Curve> whole_;
     Stereo* out_ = nullptr;
     Stereo* wet_ = nullptr;
-    std::vector<float>* plain_ = nullptr;
+    Stereo* plain_ = nullptr;
     std::vector<float> gain_, pan_, bend_, note_, more_;
     std::map<int, std::vector<float>> strings_;
 };
@@ -644,7 +654,7 @@ bool makeSong(Bytes rom, uint32_t number, const std::filesystem::path& folder, s
     Maker maker(song, instruments, stop);
     const uint32_t apart = tracksApart(rom, number);
     std::array<Stereo, 2> parts;
-    std::vector<float> plain;
+    Stereo plain;
     const size_t files = apart ? 2 : 1;
     for (size_t i = 0; i < files; i++)
         if (!maker.play(i ? apart : 0xFFFF & ~apart, hall, parts[i], plain)) return false;
@@ -657,10 +667,13 @@ bool makeSong(Bytes rom, uint32_t number, const std::filesystem::path& folder, s
         for (uint32_t s = 0; s < 2; s++)
             for (size_t i = 0; i < to; i++) sum[s][i] += parts[1][s][i];
     const Stereo& all = files == 1 ? parts[0] : sum;
-    const double l = loudness(all[0], from, to), r = loudness(all[1], from, to), now = std::sqrt((l * l + r * r) / 2);
+    const double now = loudness(all, from, to);
     const double wanted = loudness(plain, from, to) * kGameLevel * std::max(volume, 1u) / 127;
     if (now < 1e-9 || wanted < 1e-9) return error = "it is silent", false;
     const float gain = float(wanted / now);
+    // At sea and on the train the games play their whole mix through that effect, which makes a song with much on its
+    // sides louder (the train's by 4 dB). The files are wide already: they only get louder by as much.
+    const float wider = float(20 * std::log10(loudness(widened(plain), from, to) / loudness(plain, from, to)));
     std::error_code ec;
     std::filesystem::create_directories(folder, ec);
     const std::vector<std::string> names = songFiles(rom, number);
@@ -671,7 +684,7 @@ bool makeSong(Bytes rom, uint32_t number, const std::filesystem::path& folder, s
                 if (const float a = std::fabs(v); a > 0.7f) v = std::copysign(0.7f + 0.28f * std::tanh((a - 0.7f) / 0.28f), v);
             }
         const std::filesystem::path path = folder / names[i], part = std::filesystem::path(path).replace_extension(".part");
-        const WavMark mark{kSongMakerVersion, song.loops, maker.loopStart(), maker.length()};
+        const WavMark mark{kSongMakerVersion, song.loops, maker.loopStart(), maker.length(), wider};
         if (!writeAdpcm(part, parts[i][0].data(), parts[i][1].data(), maker.length(), kRate, mark)) {
             std::filesystem::remove(part, ec);
             return error = "could not be written", false;
