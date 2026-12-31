@@ -1,10 +1,11 @@
-// One small line at the bottom of the picture while a boomerang is aimed at several targets (Item aiming: Targets,
+// A row of key hints at the bottom of the picture while a boomerang is aimed at several targets (Item aiming: Targets,
 // item_targets.hpp), or any item with the one button (one_button.hpp): which button adds one, takes the last off and throws. With the "Ship and train hints" setting, as the
 // other names of the player's buttons. The words and the place are plain logic (engine/tests/test_item_targets.cpp).
 #pragma once
 
 #include <algorithm>
 #include <string>
+#include <vector>
 
 #include "layout.hpp"
 #include "tr.hpp"
@@ -20,24 +21,27 @@ struct AimHintKeys {
 // Chain: a boomerang's targets being chosen. One button's: Mark, a target marked; Free, aimed by hand.
 enum class AimHint { None, Chain, OneChain, OneMark, OneFree };
 
-inline std::string aim_hint_text(AimHint hint, const AimHintKeys& k, bool toggle = false) {
-    std::string line;
-    const auto add = [&line](const std::string& key, const std::string& word) {
-        if (key.empty()) return;
-        if (!line.empty()) line += "    ";
-        line += key + " " + word;
+// One control and what it does, drawn as one key hint (single_draw.hpp's draw_aim_hint).
+struct AimHintPart {
+    std::string key, word;
+};
+
+inline std::vector<AimHintPart> aim_hint_parts(AimHint hint, const AimHintKeys& k, bool toggle = false) {
+    std::vector<AimHintPart> parts;
+    const auto add = [&parts](const std::string& key, const std::string& word) {
+        if (!key.empty()) parts.push_back({key, word});
     };
-    if (hint == AimHint::None) return line;
+    if (hint == AimHint::None) return parts;
     const bool one = hint != AimHint::Chain, chain = hint == AimHint::Chain || hint == AimHint::OneChain;
-    add(k.pick, chain ? tr("add", "añadir") : hint == AimHint::OneMark ? tr("next target", "otro objetivo") : tr("aim", "apuntar"));
-    add(k.back, chain ? tr("take off", "quitar") : tr("back", "atrás"));
+    add(k.pick, chain ? tr("Add", "Añadir") : hint == AimHint::OneMark ? tr("Next target", "Otro objetivo") : tr("Aim", "Apuntar"));
+    add(k.back, chain ? tr("Take off", "Quitar") : tr("Back", "Atrás"));
     const bool press = one && toggle;
-    add(one ? k.item : k.use, chain ? press ? tr("throw", "lanzar") : tr("let go: throw", "soltar: lanzar")
-                              : press ? tr("use", "usar") : tr("let go: use", "soltar: usar"));
-    return line;
+    add(one ? k.item : k.use, chain ? press ? tr("Throw", "Lanzar") : tr("Let go: Throw", "Soltar: Lanzar")
+                              : press ? tr("Use", "Usar") : tr("Let go: Use", "Soltar: Usar"));
+    return parts;
 }
 
-// Where the line goes, `w` by `h` window pixels: at the bottom of the picture in the middle, beside the minimap
+// Where the row goes, `w` by `h` window pixels: at the bottom of the picture in the middle, beside the minimap
 // (`keep_off`, empty for none) when that is in the way. An empty place: no room, no line.
 inline Rect aim_hint_rect(const Rect& picture, float w, float h, const Rect& keep_off) {
     const float gap = h * 0.4f;
@@ -52,20 +56,6 @@ inline Rect aim_hint_rect(const Rect& picture, float w, float h, const Rect& kee
     }
     if (r.x < picture.x || r.x + r.w > picture.x + picture.w || hits(r)) return {};
     return r;
-}
-
-// (`Gl`: GlPresenter; a template only so that the logic above needs no OpenGL.)
-template <class Gl>
-void draw_aim_hint(Gl& gl, const Rect& picture, const std::string& text, const Rect& keep_off) {
-    if (text.empty()) return;
-    const float base = std::min(picture.h, picture.w * 0.75f);  // (a phone held upright)
-    float h = base * 0.052f, cap = h * 0.42f, tw = gl.label(0, 0, cap, text, 0, 0, 0, 0, 1, false);
-    if (tw <= 0) return;  // (no HD font)
-    if (const float most = picture.w * 0.92f - h; tw > most) h *= most / tw, cap *= most / tw, tw = most;
-    const Rect r = aim_hint_rect(picture, tw + h, h, keep_off);
-    if (r.w <= 0) return;
-    gl.round_box(r, h * 0.3f, 0xB81B1D24u);
-    gl.label(r.x + h / 2, r.y + (h - cap) / 2, cap, text, 0xFFF6F1E4u, 0, 0, 0, 0.92f);
 }
 
 }  // namespace ntr
