@@ -1995,7 +1995,7 @@ public:
                 pause_frames_ = paused ? pause_frames_ + 1 : 0;
                 paused = pause_frames_ >= ph::pause::kSettleFrames;
                 s_.pause_screen = paused;
-                paused = paused && ph::hd_text_enabled() && s_.release != ph::Release::Korea;  // (there the game's own buttons stay)
+                paused = paused && ph::hd_text_enabled();
                 if (paused != s_.pause_hd.load())
                     std::fprintf(stderr, "pause screen: HD buttons %s (frame %llu)\n", paused ? "on" : "off",
                                  (unsigned long long)f);
@@ -5282,6 +5282,7 @@ private:
         namespace pp = ph::pause;
         const float sx = r.w / (256.0f + 2.0f * float(extra)), sy = r.h / 192.0f, u = std::min(sx, sy);
         for (const pp::Button& b : pp::kButtons) {
+            const char* const word = s_.release == ph::Release::Korea ? b.korean : b.word;
             const auto [x, y, w, h] = ntr::unbend_box(r, gl_->screen_bend(), {r.x + float(b.x0 + extra) * sx,
                 r.y + float(b.y0) * sy, float(b.x1 - b.x0) * sx, float(b.y1 - b.y0) * sy});
             // (a dark edge a pixel round and three below: the game's own button's outline and shadow stay under it)
@@ -5289,10 +5290,10 @@ private:
             gl_->round_box({x, y, w, h}, h * 0.18f, pp::kRim);
             gl_->round_box({x + 2 * u, y + 2 * u, w - 4 * u, h - 4 * u}, h * 0.14f, pp::kPlate);
             gl_->round_box({x + 3 * u, y + 3 * u, w - 6 * u, (h - 6 * u) * 0.45f}, h * 0.12f, pp::kPlateTop);
-            const float cap = h * 0.34f, tw = gl_->label(0, 0, cap, b.word, 0, 0, 0, 0, 1, false);
+            const float cap = h * 0.34f, tw = gl_->label(0, 0, cap, word, 0, 0, 0, 0, 1, false);
             const float tx = x + (w - tw) * 0.5f, ty = y + (h - cap) * 0.5f;
-            gl_->label(tx + u, ty + u, cap, b.word, pp::kWordDrop);
-            gl_->label(tx, ty, cap, b.word, pp::kWord);
+            gl_->label(tx + u, ty + u, cap, word, pp::kWordDrop);
+            gl_->label(tx, ty, cap, word, pp::kWord);
         }
     }
     // The debug log (pad-debug.txt): the bar found (or none) each time that changes, and the touch screen's sprites
