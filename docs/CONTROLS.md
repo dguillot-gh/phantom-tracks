@@ -147,7 +147,8 @@ L with RT or A still works as in Targets.
 - **Item ready on Toggle:** nothing is held. A press aims, the next uses.
 - **The Whirlwind** turns Link while the button is held and blows as it is let go; blowing yourself (R3, M, the microphone)
   works while it is held.
-- **Bombchus:** with Drive it, letting go sends one off and the next press explodes it.
+- **Bombchus:** with Drive it, letting go sends one off and the next press explodes it. With Draw a route, the button keeps
+  the map open to draw on, as in the other choices.
 
 ### Lock-on (Phantom Hourglass)
 

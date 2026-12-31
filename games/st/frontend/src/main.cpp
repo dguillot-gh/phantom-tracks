@@ -1523,7 +1523,7 @@ public:
                 oi.busy = aim_.pen_down() || aim_.routing() || targets_.throwing();
                 oi.takes_back = targets_.takes_back();
                 const int eq = st::aim::equipped([this](uint32_t a) { return rt_->peek32(a); });
-                if (!zelda_out_.steering && !s_.flute_active.load()) oi.way = ntr::OneButton::way_of(st::aim::profile_of(eq), eq == st::aim::kBombs);
+                if (zelda_out_.steering <= 0 && !s_.flute_active.load()) oi.way = ntr::OneButton::way_of(st::aim::profile_of(eq), eq == st::aim::kBombs);
             }
             const bool was = one_.active();
             const ntr::OneButton::Out oo = one_.step(oi);
