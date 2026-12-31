@@ -447,10 +447,10 @@ inline PickerRail picker_rail(double canvas_w, bool music) {
     return {r[0], r[1], r[2], r[3], r[4]};
 }
 // Launcher options sections, in row order: both games first (the launcher
-// itself), then this game's music and continue picture, then updates. The
-// last four rows are always those two pairs, with or without a layout row.
+// itself), then this game's music, continue picture and background, then
+// updates. The last five rows are always those, with or without a layout row.
 inline int launcher_section_row(int rows, int section) {
-    return section == 0 ? 0 : section == 1 ? rows - 4 : rows - 2;
+    return section == 0 ? 0 : section == 1 ? rows - 5 : rows - 2;
 }
 // ---- One press, one action, however many controllers report it --------------
 // Windows often shows one PlayStation controller twice (Steam or DS4Windows adds
