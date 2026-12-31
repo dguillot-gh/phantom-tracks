@@ -90,6 +90,11 @@ target_include_directories(test_sand_timer PRIVATE ${NTR_GAME_DIR}/frontend/src 
 target_compile_definitions(test_sand_timer PRIVATE NTR_HD_ART_TXT="${NTR_ENGINE_DIR}/frontend/res/hd_art_ph.txt")
 add_test(NAME sand_timer COMMAND test_sand_timer)
 
+# Its hourglass with running sand (ph_sand_glass.hpp).
+add_executable(test_sand_glass test_sand_glass.cpp)
+target_include_directories(test_sand_glass PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
+add_test(NAME sand_glass COMMAND test_sand_glass)
+
 # The time a chosen temple floor starts with (frontend/src/ph_temple_time.hpp).
 add_executable(test_temple_time test_temple_time.cpp)
 target_include_directories(test_temple_time PRIVATE ${NTR_GAME_DIR}/frontend/src)

@@ -189,7 +189,8 @@ public:
     void ui_image(int slot, const Rect& where, float alpha = 1.0f);
     bool has_ui_image(int slot) const { return slot >= 0 && slot < kUiImages && ui_image_tex_[slot]; }
     // A part of one (u0, v0)-(u1, v1), 0-1 across it: a cell of a picture of many (the trophy icons).
-    void ui_image_part(int slot, const Rect& where, float u0, float v0, float u1, float v1, float alpha = 1.0f);
+    // Turned by `angle` (radians, clockwise) about its middle.
+    void ui_image_part(int slot, const Rect& where, float u0, float v0, float u1, float v1, float alpha = 1.0f, float angle = 0);
     // All that is drawn from here on `alpha` as strong and `dy` pixels lower, until it is called again (1, 0: as it is;
     // begin() sets that). The menu fading in.
     void ui_layer(float alpha, float dy);
@@ -287,7 +288,7 @@ private:
     std::unordered_map<uint32_t, HdAtlasGlyph> hd_glyphs_;
     // The menu's text atlas (ui_text): glyphs by (size, codepoint), packed as they are first drawn; full, it starts
     // again. Its pictures: a texture each.
-    static constexpr int kUiAtlasSize = 1024, kUiImages = 11;  // (the menu's, the prompt's bubble, the trophy icons, the shop's rupee, PH's adventure menu and temple timer)
+    static constexpr int kUiAtlasSize = 1024, kUiImages = 12;  // (the menu's, the prompt's bubble, the trophy icons, the shop's rupee, PH's adventure menu, temple timer and its hourglass)
     unsigned ui_font_tex_ = 0;
     int ui_pen_x_ = 1, ui_pen_y_ = 1, ui_row_h_ = 0;
     std::unordered_map<uint64_t, HdAtlasGlyph> ui_glyphs_;

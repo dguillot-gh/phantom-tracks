@@ -540,6 +540,48 @@ bool timer_art_ready(ntr::GlPresenter& gl) {
     return !none;
 }
 
+// The hourglass with its sand where the time is, in the presenter's kGlassSlot: made again only when it looks different
+// (a stream that falls: some times a second; still sand: not at all). False: it cannot be, one of the game's four is shown.
+constexpr int kGlassSlot = kAtlasSlot + 2;
+bool sand_glass_ready(ntr::GlPresenter& gl, const Art& art, bool hd, const SandMotion::Look& sand, uint64_t frame) {
+    static timer_art::Glass own;
+    static SandGlass game;
+    static bool tried[2] = {};
+    if (!tried[hd]) {
+        tried[hd] = true;
+        if (hd) {
+            own.build(timer_art::build(ntr::hd_art()));
+        } else {
+            const Art::Piece &a = art.piece(kPicTimerGlass0), &b = art.piece(kPicTimerGlass0 + 3);
+            if (!a.empty() && a.w == b.w && a.h == b.h)
+                game.build(art.picture(kPicTimerGlass0), art.picture(kPicTimerGlass0 + 3), a.w, a.h);
+        }
+    }
+    if (hd ? !own.ok() : !game.ok()) return false;
+    struct Shown {
+        bool hd = false;
+        int level = -1, step = 0;
+        bool operator==(const Shown&) const = default;
+    };
+    static Shown shown;
+    const uint64_t step = sand.falls ? frame / (hd ? 4 : 6) % 6000 : 0;
+    const Shown now{hd, hd ? int(std::ceil(sand.above * 512.0f)) : game.grains_above(sand.above) * 1024 + game.grains_below(sand.above),
+                    sand.falls ? int(step) : -1};
+    if (now == shown && gl.has_ui_image(kGlassSlot)) return true;
+    shown = now;
+    if (hd) {
+        gl.set_ui_image(kGlassSlot, own.size(), own.size(), own.picture(float(now.level) / 512.0f, sand.falls, float(step) / 15.0f).data(), true);
+    } else {
+        const std::vector<uint32_t>& px = game.picture(sand.above, int(step), sand.falls);
+        const int k = art.hd_scale();  // (enlarged as the digits beside it are: upload())
+        if (k > 1 && !art.hd_pixels().empty())
+            gl.set_ui_image(kGlassSlot, game.width() * k, game.height() * k, Art::enlarged(px, game.width(), game.height(), k).data(), true);
+        else
+            gl.set_ui_image(kGlassSlot, game.width(), game.height(), px.data());
+    }
+    return true;
+}
+
 }  // namespace
 
 void draw(ntr::GlPresenter& gl, const Art& art, bool& uploaded, const Menu& menu, const Inventory& inv,
@@ -604,7 +646,7 @@ void draw_wheel(ntr::GlPresenter& gl, const Art& art, bool& uploaded, const ntr:
 }
 
 void draw_timer(ntr::GlPresenter& gl, const Art& art, bool& uploaded, const sand_timer::Timer& timer, const ntr::Rect& picture,
-                float px, float alpha, bool hd) {
+                float px, float alpha, bool hd, const SandMotion::Look* sand, uint64_t frame) {
     if (!timer.shown || !art.ok() || alpha <= 0.0f) return;
     upload(gl, art, uploaded);
     // (the game's own spacing, DS pixels: a digit every 13, 7 for the colon, the hourglass before them)
@@ -620,7 +662,10 @@ void draw_timer(ntr::GlPresenter& gl, const Art& art, bool& uploaded, const sand
                              float(p.y + p.h) / float(art.height()), alpha);
         x += cell * px;
     };
-    if (hd && timer_art_ready(gl)) {
+    hd = hd && timer_art_ready(gl);
+    const bool running = sand && sand_glass_ready(gl, art, hd, *sand, frame);
+    const float turn = running ? sand->turn * 3.14159265f : 0.0f;
+    if (hd) {
         // (the sprites whole, where the game's cropped pictures below have their pixels; all digits on one line)
         const auto own = [&](const timer_art::Cell& c, float dx, float dy, float cell) {
             gl.ui_image_part(kTimerSlot, {x + dx * px, picture.y + (kTop + dy) * px, float(c.w) * px, float(c.h) * px},
@@ -629,12 +674,24 @@ void draw_timer(ntr::GlPresenter& gl, const Art& art, bool& uploaded, const sand
             x += cell * px;
         };
         const auto digit = [&](int d) { own(timer_art::digit(d, timer.low), d == 10 ? -0.5f : -1.0f, 5.0f, d == 10 ? kColon : kDigit); };
-        own(timer_art::glass(timer.glass), -4.5f, -3.0f, kGlass);
+        if (running) {
+            gl.ui_image_part(kGlassSlot, {x - 4.5f * px, picture.y + (kTop - 3.0f) * px, 32 * px, 32 * px}, 0, 0, 1, 1, alpha, turn);
+            x += kGlass * px;
+        } else {
+            own(timer_art::glass(timer.glass), -4.5f, -3.0f, kGlass);
+        }
         digit(timer.minutes / 10), digit(timer.minutes % 10), digit(10), digit(timer.seconds / 10), digit(timer.seconds % 10);
         return;
     }
     const int zero = timer.low ? kPicTimerLow0 : kPicTimerDigit0;
-    put(kPicTimerGlass0 + timer.glass, kGlass);
+    if (running) {
+        const Art::Piece& p = art.piece(kPicTimerGlass0);
+        gl.ui_image_part(kGlassSlot, {x + (kGlass - float(p.w)) * px / 2, picture.y + (kTop + (kHigh - float(p.h)) / 2) * px, float(p.w) * px, float(p.h) * px},
+                         0, 0, 1, 1, alpha, turn);
+        x += kGlass * px;
+    } else {
+        put(kPicTimerGlass0 + timer.glass, kGlass);
+    }
     put(zero + timer.minutes / 10, kDigit), put(zero + timer.minutes % 10, kDigit), put(zero + 10, kColon);
     put(zero + timer.seconds / 10, kDigit), put(zero + timer.seconds % 10, kDigit);
 }
