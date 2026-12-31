@@ -3826,7 +3826,8 @@ private:
         }
         if (gpu_lost_) view.gpu = view.compute = false;
         {  // The frame timing log's context: what draws, and whether a cutscene plays (perf_log.hpp).
-            std::string r = !frame.gl_texture ? std::string("Software") : std::string(view.compute ? "Compute " : "OpenGL ") +
+            std::string r = !frame.gl_texture ? std::string("Software")
+                            : std::string(view.compute ? "Compute " : (std::string(ntr::renderer_choice::kGpuName) + " ")) +
                             std::to_string(frame.scale) + "x" + (frame.wide_extra ? " wide" : "") + (display_hz_ > 0 ? " " + std::to_string(int(display_hz_)) + "fps-3D" : view.frame_rate > 0 || view.interp ? " 60fps-3D" : "");
             if (r != perf_renderer_ || perf_cutscene_ != perf_context_cutscene_) {
                 perf_renderer_ = r, perf_context_cutscene_ = perf_cutscene_;
@@ -4592,7 +4593,7 @@ private:
             gl_->text(bx + 6 * ui, by + 4 * ui, size, label, 0xFFFFFFFFu);
         }
         if (s_.debug_overlay.load()) {  // Developer: live info, top left of the window, and the wide screen outlined
-            const char* const renderers[] = {"Software", "Compute", "OpenGL"};
+            const char* const renderers[] = {"Software", "Compute", ntr::renderer_choice::kGpuName};
             const char* const wides[] = {"", "16:9", "21:9", "16:10"};
             const char* const speeds[] = {"1x", "2x", "4x", "max"};
             char line[160];
@@ -5547,8 +5548,13 @@ int SDLCALL game_thread(void* p) {
     std::string error;
     const bool have_gl = gl.init(a->window, error);
     if (have_gl) {
+#ifdef NTR_METAL
+        std::fprintf(stderr, "video: %s%s\n", gl.version().c_str(), gl.gpu_ok() ? "" : " (no GPU renderer)");
+        ntr::log::set_gpu(gl.version() + (gl.gpu_ok() ? "" : " (no GPU renderer)"));
+#else
         std::fprintf(stderr, "video: OpenGL %s%s\n", gl.version().c_str(), gl.gpu_ok() ? "" : " (no GPU renderer)");
         ntr::log::set_gpu("OpenGL " + gl.version() + (gl.gpu_ok() ? "" : " (no GPU renderer)"));
+#endif
         a->host->set_gl(&gl);
         if (!gl.gpu_ok()) {
             if (a->options.video.renderer != ntr::Renderer::Software) a->shared->fallback = 1;
@@ -5565,7 +5571,11 @@ int SDLCALL game_thread(void* p) {
         a->shared->gpu_failed = true;
         a->shared->gl_display = -1;
 #else
+#ifdef NTR_METAL
+        a->shared->start_error = "Cannot start Metal: " + error;
+#else
         a->shared->start_error = "Cannot start OpenGL 3.3: " + error;
+#endif
         a->shared->started = -1;
         a->shared->game_done = true;
         return 0;
@@ -5827,7 +5837,7 @@ void error_box(const std::string& text, SDL_Window* window = nullptr) {
 #ifndef __ANDROID__
 // The renderer chosen, in short, for a bug report ("Compute 4x").
 std::string renderer_text(const Settings& s) {
-    const char* const renderers[] = {"Software", "Compute", "OpenGL"};
+    const char* const renderers[] = {"Software", "Compute", ntr::renderer_choice::kGpuName};
     return std::string(renderers[!s.gpu ? 0 : s.compute ? 1 : 2]) + " " + std::to_string(s.gpu ? s.scale : 1) + "x";
 }
 #endif
@@ -6246,10 +6256,10 @@ int run_launcher(const fs::path& base, const fs::path& data_dir, fs::path& rom_p
         const bool gl = s.gpu && !s.compute;  // (the OpenGL renderer)
         v.options = {
             {"Screen", {"Touch", "Top", "Both", "Single"}, int(s.layout), {true, true, true, true}},
-            {"Renderer", {"Software", "OpenGL"}, s.gpu ? 1 : 0, {true, true}},
+            {"Renderer", {"Software", ntr::renderer_choice::kGpuName}, s.gpu ? 1 : 0, {true, true}},
             {"Resolution", {"2x", "4x", "6x", "8x"}, res, {s.gpu, s.gpu, s.gpu, s.gpu}},
-            // (texture filtering: the OpenGL renderer only; with Compute or Software no xBR / HQ choices are shown)
-            {gl ? "Texture filter" : "Texture filter (OpenGL)",
+            // (texture filtering: the GPU renderer only; with Compute or Software no xBR / HQ choices are shown)
+            {gl ? "Texture filter" : (ntr::renderer_choice::kIsMetal ? "Texture filter (Metal)" : "Texture filter (OpenGL)"),
              gl ? std::vector<std::string>{"Off", "Smooth", "xBR 2x", "xBR 3x", "xBR 4x", "HQ2x", "HQ3x", "HQ4x"}
                 : std::vector<std::string>{"Off", "Smooth"},
              gl ? std::clamp(s.tex_filter, 0, 7) : 0,
@@ -6735,7 +6745,9 @@ int main(int argc, char** argv) {
     SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &usable);
     const int scale = std::max(1, std::min(int(usable.w * 0.9) / kW, int(usable.h * 0.85) / kH));
     ntr::set_gl_attributes();
-#ifdef __ANDROID__
+#ifdef NTR_METAL
+    const SDL_WindowFlags window_flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_METAL;
+#elif defined(__ANDROID__)
     const SDL_WindowFlags window_flags = SDL_WINDOW_FULLSCREEN | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_OPENGL;
 #else
     const SDL_WindowFlags window_flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_OPENGL;
@@ -6743,6 +6755,7 @@ int main(int argc, char** argv) {
     SDL_Window* window = SDL_CreateWindow(kTitle, window_arg_w > 0 ? window_arg_w : kW * scale,
                                           window_arg_h > 0 ? window_arg_h : kH * scale, window_flags);
     if (!window) return error_box(std::string("Cannot open a window: ") + SDL_GetError()), 1;
+    ntr::attach_metal_view(window);
     SDL_SetWindowMinimumSize(window, kW, kH);
     if (settings.fullscreen) SDL_SetWindowFullscreen(window, true);
 
@@ -9550,6 +9563,7 @@ int main(int argc, char** argv) {
     if (texture) SDL_DestroyTexture(texture);
     if (renderer) SDL_DestroyRenderer(renderer);
 #endif
+    ntr::detach_metal_view(window);
     SDL_DestroyWindow(window);
     shared.boss_rush.store(nullptr, std::memory_order_release);
     shared.boss_rush_ui.store(nullptr, std::memory_order_release);

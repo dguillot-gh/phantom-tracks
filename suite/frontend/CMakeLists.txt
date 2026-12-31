@@ -178,6 +178,12 @@ if(WIN32)
   else()
     target_link_options(PhantomTracks PRIVATE -mwindows)
   endif()
+elseif(APPLE)
+  target_sources(PhantomTracks PRIVATE ${NTR_ENGINE_SRC}/mac_platform.mm ${NTR_ENGINE_SRC}/mac_optimizer.cpp)
+  target_compile_definitions(PhantomTracks PRIVATE NTR_PC_CLANG=1)
+  target_include_directories(PhantomTracks PRIVATE ${TCC_DIR}/config/macos)
+  set_source_files_properties(${NTR_ENGINE_SRC}/mac_platform.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+  target_link_libraries(PhantomTracks PRIVATE "-framework Cocoa" "-framework Foundation" "-framework UniformTypeIdentifiers")
 elseif(UNIX AND NOT APPLE)
   target_include_directories(PhantomTracks PRIVATE ${TCC_DIR}/config/linux)
 endif()
@@ -210,7 +216,7 @@ if(SUITE_RUNTIME_EXES)
   string(REPLACE ";" "|" SUITE_RT_FILES "${SUITE_RUNTIME_EXES}")
   add_custom_command(
     OUTPUT ${SUITE_RT_OUT}/runtime_pack_index.cpp ${SUITE_RT_OUT}/runtime_pack.S
-    COMMAND ${CMAKE_COMMAND} "-DFILES=${SUITE_RT_FILES}" -DOUT=${SUITE_RT_OUT} -P ${NTR_ENGINE_DIR}/tools/embed_runtimes.cmake
+    COMMAND ${CMAKE_COMMAND} "-DFILES=${SUITE_RT_FILES}" -DOUT=${SUITE_RT_OUT} -DAPPLE=${APPLE} -P ${NTR_ENGINE_DIR}/tools/embed_runtimes.cmake
     DEPENDS ${NTR_ENGINE_DIR}/tools/embed_runtimes.cmake ${SUITE_RUNTIME_EXES}
     VERBATIM)
   set_source_files_properties(${SUITE_RT_OUT}/runtime_pack.S PROPERTIES OBJECT_DEPENDS "${SUITE_RUNTIME_EXES}")

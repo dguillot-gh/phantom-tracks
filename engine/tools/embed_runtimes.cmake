@@ -2,7 +2,13 @@
 # release (.incbin in runtime_pack.S); the launcher writes each one out on first use (pc_suite_main.cpp). Run with
 # cmake -P:  -DFILES=<exe>|<exe>... -DOUT=<dir>   -> <dir>/runtime_pack.S, runtime_pack_index.cpp
 string(REPLACE "|" ";" files "${FILES}")
-set(asm "    .section .rdata,\"dr\"\n")
+if(APPLE)
+  set(asm "    .section __TEXT,__const\n")
+  set(sym_prefix "_")
+else()
+  set(asm "    .section .rdata,\"dr\"\n")
+  set(sym_prefix "")
+endif()
 set(decls "")
 set(entries "")
 set(i 0)
@@ -11,8 +17,8 @@ foreach(f IN LISTS files)
     message(FATAL_ERROR "embed_runtimes: no such file: ${f}")
   endif()
   get_filename_component(name "${f}" NAME)
-  string(APPEND asm "    .p2align 4\n    .globl ntr_runtime_${i}\nntr_runtime_${i}:\n    .incbin \"${f}\"\n"
-                    "    .globl ntr_runtime_${i}_end\nntr_runtime_${i}_end:\n")
+  string(APPEND asm "    .p2align 4\n    .globl ${sym_prefix}ntr_runtime_${i}\n${sym_prefix}ntr_runtime_${i}:\n    .incbin \"${f}\"\n"
+                    "    .globl ${sym_prefix}ntr_runtime_${i}_end\n${sym_prefix}ntr_runtime_${i}_end:\n")
   string(APPEND decls "extern \"C\" const unsigned char ntr_runtime_${i}[], ntr_runtime_${i}_end[];\n")
   string(APPEND entries "    {\"${name}\", ntr_runtime_${i}, ntr_runtime_${i}_end},\n")
   math(EXPR i "${i} + 1")

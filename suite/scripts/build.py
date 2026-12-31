@@ -76,6 +76,80 @@ def _prepare_device_clang_dir() -> Path:
     return target
 
 
+def _find_pc_binary(build_dir: Path, name: str, config: str) -> Path | None:
+    candidates = [
+        build_dir / "frontend" / name,
+        build_dir / config / name,
+    ]
+    for game in ("ph", "st"):
+        candidates.append(build_dir / f"runtime-{game}" / "frontend" / name)
+        candidates.append(build_dir / f"runtime-{game}" / config / name)
+    for c in candidates:
+        if c.is_file():
+            return c
+    return None
+
+
+def _build_macos_icns(icon_png: Path, out_icns: Path) -> bool:
+    sips = shutil.which("sips")
+    if not sips or not icon_png.is_file():
+        print("Warning: sips or icon.png unavailable; skipping AppIcon.icns generation.",
+              file=sys.stderr, flush=True)
+        return False
+    run([sips, "-s", "format", "icns", str(icon_png), "--out", str(out_icns)])
+    return out_icns.is_file()
+
+
+def _stage_macos_bundle(build_dir: Path, out_dir: Path, config: str) -> None:
+    bundle = out_dir / "PhantomTracks.app"
+    macos_dir = bundle / "Contents" / "MacOS"
+    res_dir = bundle / "Contents" / "Resources"
+    if bundle.exists():
+        shutil.rmtree(bundle)
+    macos_dir.mkdir(parents=True, exist_ok=True)
+    res_dir.mkdir(parents=True, exist_ok=True)
+
+    for name in ("PhantomTracks", "PhantomHourglass", "SpiritTracks"):
+        src = _find_pc_binary(build_dir, name, config)
+        if src is None:
+            if name == "PhantomTracks":
+                raise FileNotFoundError(f"Could not find built binary {name} in {build_dir}")
+            continue
+        dst = macos_dir / name
+        shutil.copy2(src, dst)
+        dst.chmod(0o755)
+
+    plist = """<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key>
+  <string>Phantom Tracks</string>
+  <key>CFBundleDisplayName</key>
+  <string>Phantom Tracks</string>
+  <key>CFBundleExecutable</key>
+  <string>PhantomTracks</string>
+  <key>CFBundleIdentifier</key>
+  <string>com.phantomtracks.app</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleIconFile</key>
+  <string>AppIcon</string>
+  <key>NSHighResolutionCapable</key>
+  <true/>
+  <key>LSMinimumSystemVersion</key>
+  <string>12.0</string>
+</dict>
+</plist>
+"""
+    (bundle / "Contents" / "Info.plist").write_text(plist, encoding="utf-8")
+    _build_macos_icns(SUITE_DIR / "frontend" / "res" / "icon.png", res_dir / "AppIcon.icns")
+    codesign = shutil.which("codesign")
+    if codesign:
+        run([codesign, "--force", "--deep", "--sign", "-", str(bundle)])
+    print(f"Staged macOS app bundle to {bundle}")
+
+
 def cmd_pc(args: argparse.Namespace) -> None:
     build_dir = Path(args.build_dir).resolve()
     out_dir = Path(args.stage_dir).resolve() if args.stage_dir else None
@@ -129,15 +203,28 @@ def cmd_pc(args: argparse.Namespace) -> None:
                 g_cfg.extend(["-G", args.generator])
             if sdl_src:
                 g_cfg.append(f"-DFETCHCONTENT_SOURCE_DIR_SDL3={sdl_src}")
+            elif (build_dir / "_deps" / "sdl3-src").is_dir():
+                g_cfg.append(f"-DFETCHCONTENT_SOURCE_DIR_SDL3={build_dir / '_deps' / 'sdl3-src'}")
             run(g_cfg)
             run(["cmake", "--build", str(g_build), "--config", args.config, "--target", exe_name, "--parallel"])
 
     if out_dir:
         out_dir.mkdir(parents=True, exist_ok=True)
-        for exe in build_dir.rglob("*.exe"):
-            if exe.parent.name in (args.config, "frontend"):
-                shutil.copy2(exe, out_dir / exe.name)
-        print(f"Staged PC binaries to {out_dir}")
+        if sys.platform == "darwin":
+            _stage_macos_bundle(build_dir, out_dir, args.config)
+        elif os.name == "nt":
+            for exe in build_dir.rglob("*.exe"):
+                if exe.parent.name in (args.config, "frontend"):
+                    shutil.copy2(exe, out_dir / exe.name)
+            print(f"Staged PC binaries to {out_dir}")
+        else:
+            for name in ("PhantomTracks", "PhantomHourglass", "SpiritTracks"):
+                src = _find_pc_binary(build_dir, name, args.config)
+                if src is not None:
+                    dst = out_dir / name
+                    shutil.copy2(src, dst)
+                    dst.chmod(0o755)
+            print(f"Staged PC binaries to {out_dir}")
 
 
 def cmd_android(args: argparse.Namespace) -> None:
