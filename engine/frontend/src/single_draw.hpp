@@ -237,7 +237,7 @@ struct HintKeys {
 // added to `hits`, and the minimap's own (a tap on it swaps to the map). `mini_on`: the player's minimap setting.
 // `shown`, 0..1: less while they step aside for the game's words (text_over_map). `pills`: the Minimap hints setting;
 // off, the minimap itself is still tapped. `item`: the equipped item as shown, kept clear (place_mini_hints).
-// `aside`: the minimap is out of the way for the aim (MiniMapFade::aside), so not there to tap; the pills stay.
+// `aside`: the minimap is out of the way (MiniMapFade::aside), so not there to tap, nor are its pills, which go with it.
 inline void draw_mini_hints(GlPresenter& gl, const SingleViews& s, bool mini_on, const HintKeys& keys, HintHits& hits,
                             float shown = 1.0f, bool pills = true, const Rect& item = {}, bool aside = false) {
     const float h = s.picture.h * 0.062f;
@@ -252,6 +252,7 @@ inline void draw_mini_hints(GlPresenter& gl, const SingleViews& s, bool mini_on,
     const float alpha = (mini_on && s.mini_shown ? 0.9f : 0.75f) * shown;
     hint_pill(gl, r.map.x, r.map.y, h, keys.map, "Map", alpha);
     hint_pill(gl, r.hide.x, r.hide.y, h, keys.hide, word, alpha);
+    if (aside && s.mini_shown) return;
     hits.add(r.map, HintAction::Map);
     hits.add(r.hide, HintAction::Hide);
 }

@@ -4706,9 +4706,10 @@ private:
                 if (named) over = ntr::MiniMapFade::Aside;
                 if (temple_floor() && over == ntr::MiniMapFade::Clear) mini_fade_.frame(temple_map_look(single_.mini, v.bottom, extra, float(h)));
                 else mini_fade_.frame(over);
-                if (!named && !choice_.active && temple_floor())
+                // (the hints go and come back with the map)
+                if (over != ntr::MiniMapFade::Aside && temple_floor())
                     hint_fade_.frame(temple_hints_look(ph::temple::beside_map(single_.mini, single_.picture), v.bottom, extra));
-                else hint_fade_.frame(named || choice_.active ? ntr::MiniMapFade::Aside : ntr::MiniMapFade::Clear);
+                else hint_fade_.frame(over == ntr::MiniMapFade::Aside ? over : ntr::MiniMapFade::Clear);
             }
             const int map_engine = ntr::engine_of_screen(0, frame.wide_layer);
             if (single_.mini_shown)

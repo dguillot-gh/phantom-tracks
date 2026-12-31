@@ -4356,7 +4356,8 @@ private:
                 const bool named = ntr::text_over_map(single_, v.bottom, float(extra), words);
                 if (named) over = ntr::MiniMapFade::Aside;
                 mini_fade_.frame(over);
-                hint_fade_.frame(named || choice_.active ? ntr::MiniMapFade::Aside : ntr::MiniMapFade::Clear);
+                // (the hints go and come back with the map)
+                hint_fade_.frame(over == ntr::MiniMapFade::Aside ? over : ntr::MiniMapFade::Clear);
             }
             ntr::draw_single_minimap(*gl_, frame, single_.mini, view.subtitles || map_message_.on(), float(h),
                                      mini_fade_.now() * ntr::master_fade(frame, ntr::engine_of_screen(0, frame.wide_layer)));
