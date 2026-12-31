@@ -367,6 +367,7 @@ uniform vec3 uToSun;
 uniform float uShadowTexel; // in the world
 uniform vec2 uShadowPixel;
 uniform float uShadowSpread;
+uniform float uKeepBlob;  // 1 indoors, 0 outdoors: how much of the game's round shadows stays
 uniform float uShadowStrength;
 uniform int uLights;
 uniform vec4 uLightAt[8];     // place, radius
@@ -435,7 +436,10 @@ void main() {
         if (faces > 0.0) shade = (1.0 - sunlight(at + n * uShadowTexel * 2.0, inside)) * faces;
         vec4 attr = uAttrOn != 0 ? texelFetch(uAttr, p, 0) : vec4(0.0);
         float blob = max(gb.g, attr.a);
-        float remove_blob = inside * faces * (1.0 - own);
+        // Indoors the light comes from above and its shadow is faint: the game's own round shadow stays there (without it
+        // Link seems to float), and ours is not put on top of it.
+        float remove_blob = inside * faces * (1.0 - own) * (1.0 - uKeepBlob);
+        shade *= 1.0 - uKeepBlob * smoothstep(0.0, 0.15, blob);
         if (blob > 0.0 && remove_blob > 0.0) {
             float fg = (uFogOn != 0 && (uAttrOn == 0 || attr.b > 0.5)) ? fog : 0.0;
             vec3 base = max(c.rgb - uFogColor * fg, vec3(0.0));
@@ -465,6 +469,18 @@ void main() {
                 }
                 if (found > 0) lifted = min(lifted, max(c.rgb, ground_max));
             }
+            // At the round shadow's edge the mark (half as fine as the picture) reaches a pixel or two past what the game
+            // darkened: no brighter there than the ground right beside it, or a pale ring is left.
+            vec3 beside = vec3(0.0);
+            bool edge = false;
+            for (int i = 0; i < 8; i++) {
+                ivec2 q = clamp(p + ivec2(i < 3 ? i - 1 : (i < 5 ? i * 2 - 7 : i - 6), i < 3 ? -1 : (i < 5 ? 0 : 1)) * 3, ivec2(0), size - 1);
+                if (abs(depth_at(q) - w) > w * 0.08) continue;
+                float bq = uGlows != 0 ? texture(uGlow, (vec2(q) + 0.5) / vec2(size)).g : 0.0;
+                if (uAttrOn != 0) bq = max(bq, texelFetch(uAttr, q, 0).a);
+                if (bq < 0.05) beside = max(beside, texelFetch(uColor, q, 0).rgb), edge = true;
+            }
+            if (edge) lifted = min(lifted, max(c.rgb, beside));
             c.rgb = lifted;
         }
         shade *= (1.0 - own) * (1.0 - fog);
@@ -1266,6 +1282,7 @@ void GlLighting::post(melonDS::GPU& gpu, unsigned color, unsigned depth, int w, 
         glUniform2f(loc("uShadowPixel"), 1.0f / kShadowSize, 1.0f / kShadowSize);
         glUniform1f(loc("uShadowSpread"), style.softness);
         glUniform1f(loc("uShadowStrength"), style.strength);
+        glUniform1f(loc("uKeepBlob"), indoors);
         float place[32] = {}, tint[32] = {};
         for (size_t i = 0; i < lights.size(); i++) {
             const remaster::PointLight& l = lights[i];
