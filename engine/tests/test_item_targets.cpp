@@ -596,7 +596,7 @@ struct OneRig {
     bool pen = false;
     int kept = 0;  // frames the item stayed ready since the pen was up: the game throws a boomerang 10 frames after it
 
-    explicit OneRig(const ItemRow& r) : row(r) { in.on = in.free = true, in.way = ntr::OneButton::way_of(r.profile, r.throws); }
+    explicit OneRig(const ItemRow& r) : row(r) { in.on = in.free = true, in.way = ntr::OneButton::way_of(r.profile, r.throws), in.path = r.profile == ntr::AimProfile::Path; }
     void run(bool held, int frames) {
         for (int f = 0; f < frames; f++) {
             in.held = held, in.pressed = held && !was, was = held;
@@ -753,6 +753,14 @@ void test_one_button_boomerang() {
         assert(!g.rig.aimed && g.pen);
         g.raw.ry = 0, g.run(true, 5), g.run(false, 100);
         assert(g.downs == 1 && g.y > 110 && !g.ready && g.kept >= 14);
+        OneRig h(r);  // (B takes such a path back: the marks again)
+        h.list = three;
+        h.run(true, 30);
+        h.raw.ry = 1, h.run(true, 40), h.raw.ry = 0, h.run(true, 5);
+        h.b = true, h.run(true, 2), h.b = false, h.run(true, 40);
+        assert(h.ready && !h.pen && h.rig.targets.chaining());
+        h.run(false, 200);
+        assert(h.at(128, 50) && !h.ready);
     }
 }
 
@@ -769,8 +777,10 @@ void test_one_button_free_aim_stays() {
         assert(h.x > 140);
         g.b = true, g.run(true, 2), g.b = false, g.run(true, 5);
         assert(g.ready && g.rig.aimed);
+        const bool drawn = g.in.way == ntr::OneButton::Way::Held;  // (a drawn bow: never let go on the way back, that shoots)
+        assert(!drawn || (g.pen && g.downs == 1));
         g.run(false, 150);
-        assert(g.at(128, 50));
+        assert(g.at(128, 50) && g.downs == 1);
     }
 }
 

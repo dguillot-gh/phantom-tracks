@@ -735,7 +735,10 @@ bool TargetAim::step(TargetItemKind item, const TargetList& now, bool touching, 
     one_use_ = one_ && use_;
 
     // An aim begun without a target (nothing in reach, free aim) is played to its end that way.
+    const bool by_hand = engine_.is_free_aim();
     const TargetOutput out = engine_.update(in, list, hud_);
+    // (one button, B: a drawn bow turns back to its mark, it is not let go)
+    if (one_ && by_hand && !engine_.is_free_aim() && ctx.profile == AimProfile::Radial) raw.b_pressed = false;
     if (out.action == TargetActionKind::PassThrough || use_blocked_) {
         hud_.visible = false;
         // (one button: what is not being drawn yet may still find a target)

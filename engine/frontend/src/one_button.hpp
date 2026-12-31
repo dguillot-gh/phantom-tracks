@@ -45,6 +45,7 @@ public:
         bool busy = false;     // the pen is down or a path is being drawn (ItemAim, after its last step)
         bool takes_back = false;  // B has something to take back (TargetAim::takes_back)
         bool by_hand = false;  // aimed by hand, not at a mark (TargetAim::by_hand)
+        bool path = false;     // ... and what is held is a path being drawn (the boomerang)
         Way way = Way::None;   // the item in hand
     };
     struct Out {
@@ -85,8 +86,9 @@ public:
             eat_b_ = true;
             if (!in.takes_back) return away(in);
             back_ = true;
-            // (from the free aim back to the marks: what was drawn is let go unused, and drawn anew at the mark)
-            if (in.by_hand && way_ == Way::Held) frames_ = kReady - kRedraw, shoot_ = false;
+            // (from the free aim back to the marks: a path drawn is taken back, and begun anew at the mark. A drawn bow only
+            // turns there: its pen lifted would be the shot)
+            if (in.by_hand && in.path && way_ == Way::Held) frames_ = kReady - kRedraw, shoot_ = false;
         }
         by_hand_ = in.by_hand && !back_;
         if (!in.free && state_ != State::After) return out.mine = out.ready = true, out.eat_b = eat_b_, out;  // (a moment: it waits)

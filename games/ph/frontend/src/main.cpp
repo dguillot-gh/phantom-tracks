@@ -1772,6 +1772,7 @@ public:
                 const bool lent = ph::aim::range_bow(ph::warp::current_course(), ph::warp::current_map(), peek);
                 const int eq = lent ? int(ph::aim::kBow) : ph::aim::equipped(peek);
                 // (a Bombchu's route is drawn on the map, which R keeps open: R is as ever for it; driven, it is sent off as R is let go)
+                oi.path = ph::aim::profile_of(eq) == ntr::AimProfile::Path;
                 const bool drawn = eq == ph::aim::kBombchuBag && s_.bombchu_mode.load() != 1;
                 if (!goron_out_.active && !ph::chudrive::running() && !drawn)
                     oi.way = eq == ph::aim::kBombchuBag ? ntr::OneButton::Way::Press
