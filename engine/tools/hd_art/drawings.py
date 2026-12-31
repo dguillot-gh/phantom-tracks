@@ -222,7 +222,8 @@ def ph():
     d["card_end"] = f'<clipPath id="comb"><path d="{comb}H40Z"/></clipPath><g clip-path="url(#comb)">{d["card_mid"]}</g>'
     import controls
     import icons
-    return d | icons.ph() | controls.ph()
+    import timer
+    return d | icons.ph() | controls.ph() | timer.ph()
 
 
 def st():

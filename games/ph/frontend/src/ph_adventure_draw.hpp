@@ -36,7 +36,8 @@ void draw_wheel(ntr::GlPresenter& gl, const Art& art, bool& uploaded, const ntr:
                 const ntr::MenuKeys& keys = {});
 
 // The temple's hourglass and time at the top centre of `picture` (the Single layout's), `px` a DS pixel of it.
+// `hd`: "HD text and menus" is on, so with our own drawings of them (ph_timer_art.hpp).
 void draw_timer(ntr::GlPresenter& gl, const Art& art, bool& uploaded, const sand_timer::Timer& timer, const ntr::Rect& picture,
-                float px, float alpha);
+                float px, float alpha, bool hd = false);
 
 }  // namespace ph::adventure

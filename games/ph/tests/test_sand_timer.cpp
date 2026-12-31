@@ -1,7 +1,12 @@
 // ph_sand_timer.hpp: the temple's time from the map screen's sprites (as read in the game: 11:55 on 1F, USA).
+#include <algorithm>
 #include <cstdio>
+#include <fstream>
+#include <string>
+#include <vector>
 
 #include "ph_sand_timer.hpp"
+#include "ph_timer_art.hpp"
 
 static int failures = 0;
 #define CHECK(x) do { if (!(x)) std::printf("FAILED %s:%d %s\n", __FILE__, __LINE__, #x), failures++; } while (0)
@@ -55,6 +60,32 @@ int main() {
         CHECK(put_back(take_off(0x0007)) == 0x0007 && put_back(take_off(0x8007)) == 0x8007);
         CHECK(!ntr::obj_rect(take_off(0x0007), 0x401B, 0x80C6, r) && ntr::obj_rect(0x0007, 0x401B, 0x80C6, r));
         CHECK(put_back(0x0200) == 0x0200 && put_back(0x02C0) == 0x02C0 && put_back(0x1007) == 0x1007);
+    }
+    {  // (our own drawings of it: every part is on the sheet; taken from there with its colours, the red digits apart)
+        std::vector<ntr::HdArtPiece> pieces;
+        std::ifstream in(NTR_HD_ART_TXT);
+        for (std::string line; std::getline(in, line);) {
+            unsigned id, r, g, b;
+            int w, h, x, y;
+            if (std::sscanf(line.c_str(), "%x %d %d %d %d %u %u %u", &id, &w, &h, &x, &y, &r, &g, &b) == 8)
+                pieces.push_back({id, int16_t(w), int16_t(h), 0, 0, {uint8_t(r), uint8_t(g), uint8_t(b)}});
+        }
+        using namespace ph::timer_art;
+        std::vector<uint32_t> rgba(size_t(40 * int(pieces.size()) * 40));  // (each piece one colour of its own, half clear)
+        for (size_t i = 0; i < pieces.size(); i++) {
+            pieces[i].y = int(i) * 40;
+            for (int k = 0; k < 40 * 40; k++) rgba[i * 1600 + size_t(k)] = 0x80000000u | uint32_t(i / 2);
+        }
+        ntr::HdArtSheet sheet{40, int(pieces.size()) * 40, 1, rgba.data(), pieces.data(), int(pieces.size())};
+        const Picture p = build(&sheet);
+        CHECK(p.ok() && p.w == kW && p.h == kH);
+        const auto at = [&](const Cell& c) { return p.ok() ? p.argb[size_t(c.y) * kW + size_t(c.x)] : 0u; };
+        for (int d = 0; d < 11; d++) CHECK(at(digit(d, false)) != at(digit(d, true)) && at(digit(d, true)) >> 24 == 0x80);
+        for (int i = 0; i < 4; i++) CHECK(at(glass(i)) >> 24 == 0x80);
+        CHECK(p.ok() && p.argb[33] == 0x00F6F6F6u);
+        CHECK(!build(nullptr).ok());
+        sheet.count = 1;
+        CHECK(!build(&sheet).ok());
     }
     std::printf(failures ? "sand timer: %d failed\n" : "sand timer: ok\n", failures);
     return failures != 0;

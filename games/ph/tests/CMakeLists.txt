@@ -86,7 +86,8 @@ add_test(NAME clock COMMAND test_clock)
 
 # The temple's sand and time, from the map screen's sprites (ph_sand_timer.hpp).
 add_executable(test_sand_timer test_sand_timer.cpp)
-target_include_directories(test_sand_timer PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
+target_include_directories(test_sand_timer PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
+target_compile_definitions(test_sand_timer PRIVATE NTR_HD_ART_TXT="${NTR_ENGINE_DIR}/frontend/res/hd_art_ph.txt")
 add_test(NAME sand_timer COMMAND test_sand_timer)
 
 # The time a chosen temple floor starts with (frontend/src/ph_temple_time.hpp).

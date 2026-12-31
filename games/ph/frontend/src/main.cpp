@@ -4436,7 +4436,7 @@ private:
         ph::set_map_timer_off((timer_touch || (single && single_.scene == ntr::SingleScene::Field)) && s_.adventure_art.ok());
         if (timer_hud || (single && single_hints_))  // (the temple's sand and time, which the DS has on the map screen)
             ph::adventure::draw_timer(*gl_, s_.adventure_art, adv_uploaded_, sand_timer_, v.bottom, v.bottom.h / 192.0f,
-                                      ntr::master_fade(frame, ntr::engine_of_screen(1, frame.wide_layer)));
+                                      ntr::master_fade(frame, ntr::engine_of_screen(1, frame.wide_layer)), view.hd_text);
         if (single && single_hints_)  // (the key hints beside the minimap: "Map", "Hide")
             ntr::draw_mini_hints(*gl_, single_, view.minimap, hint_keys, hint_hits, single_.mini_shown ? hint_fade_.shown() : 1.0f,
                                   view.minimap_hints, corner_item_.rect(v.bottom, layer_wide(1) ? text_extra : 0, touch_moves, touch_move_count),

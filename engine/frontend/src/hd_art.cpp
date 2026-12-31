@@ -80,4 +80,6 @@ void load_hd_art(const std::filesystem::path& folder) {
                   std::string(reinterpret_cast<const char*>(ntr_hd_art::kPieces), ntr_hd_art::kPiecesSize));
     if (ok) set_hd_art(&g_sheet);
 }
+
+const HdArtSheet* hd_art() { return g_sheet.rgba ? &g_sheet : nullptr; }
 }  // namespace ntr
