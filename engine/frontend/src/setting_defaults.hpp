@@ -13,10 +13,6 @@ constexpr bool kAutoPuzzlesDefault = false;
 // a few minutes at most.
 constexpr int kAutosaveDefault = 5;
 
-// Real-time lighting, contact shadows and glow are not finished: not in the menus, and what a settings file says of them
-// counts as off. (--lighting, --contact-shadows and --glow still turn them on, to work on them.)
-constexpr bool kLightingReady = false;
-
 // May a puzzle do itself now? Every one of them asks here, each frame, so the setting may change in the middle of one.
 // (The one place to say no: RetroAchievements' Hardcore belongs here, once the games have it.) `hand`: a finger, the
 // mouse or the stylus is on the touch screen, or was used last.

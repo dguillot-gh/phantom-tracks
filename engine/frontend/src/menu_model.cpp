@@ -673,25 +673,23 @@ void graphics_rows(const MenuState& s, std::vector<MenuRow>& out) {
                    {true, dof_ok, dof_ok});
         if (!dof_ok) r.reason = "Needs the OpenGL renderer.";
         out.push_back(std::move(r));
-        if (kLightingReady) {
-            r = toggle(kRowRtLight, "graphics.rt_light", "Real-time lighting", dof_ok && s.rt_light,
-                       "Sun shadows and light from flames and magic on the 3D scene, leaving dialogue text and the HUD untouched.");
-            r.section = "LIGHTING";
-            if (!dof_ok) r.reason = "Needs the OpenGL renderer.";
-            out.push_back(std::move(r));
-            r = choice(kRowContactShadows, "graphics.contact_shadows", "Contact shadows", {"Off", "Soft", "Strong"},
-                       dof_ok ? std::clamp(s.contact_shadows, 0, 2) : 0,
-                       "Soft darkening in corners and under characters, pots and bushes on the 3D scene.",
-                       {true, dof_ok, dof_ok});
-            if (!dof_ok) r.reason = "Needs the OpenGL renderer.";
-            out.push_back(std::move(r));
-            r = choice(kRowGlow, "graphics.glow", "Glow", {"Off", "Soft", "Strong"},
-                       dof_ok ? std::clamp(s.glow, 0, 2) : 0,
-                       "Soft bloom around flames, lava, lamps, warp pads, bright windows and the sun on the sea.",
-                       {true, dof_ok, dof_ok});
-            if (!dof_ok) r.reason = "Needs the OpenGL renderer.";
-            out.push_back(std::move(r));
-        }
+        r = toggle(kRowRtLight, "graphics.rt_light", "Real-time lighting", dof_ok && s.rt_light,
+                   "Sun shadows and light from flames and magic on the 3D scene, leaving dialogue text and the HUD untouched.");
+        r.section = "LIGHTING";
+        if (!dof_ok) r.reason = "Needs the OpenGL renderer.";
+        out.push_back(std::move(r));
+        r = choice(kRowContactShadows, "graphics.contact_shadows", "Contact shadows", {"Off", "Soft", "Strong"},
+                   dof_ok ? std::clamp(s.contact_shadows, 0, 2) : 0,
+                   "Soft darkening in corners and under characters, pots and bushes on the 3D scene.",
+                   {true, dof_ok, dof_ok});
+        if (!dof_ok) r.reason = "Needs the OpenGL renderer.";
+        out.push_back(std::move(r));
+        r = choice(kRowGlow, "graphics.glow", "Glow", {"Off", "Soft", "Strong"},
+                   dof_ok ? std::clamp(s.glow, 0, 2) : 0,
+                   "Soft bloom around flames, lava, lamps, warp pads, bright windows and the sun on the sea.",
+                   {true, dof_ok, dof_ok});
+        if (!dof_ok) r.reason = "Needs the OpenGL renderer.";
+        out.push_back(std::move(r));
     }
     {
         static const std::vector<std::string> kPercentSteps = {"0%",  "10%", "20%", "30%", "40%", "50%",
@@ -1489,15 +1487,15 @@ MenuResult choose_row(int id, int c, MenuState& s) {
             s.cinema_dof = std::clamp(c, 0, 2);
             break;
         case kRowRtLight:
-            if (!kLightingReady || (c == 1 && (!s.gpu || s.compute))) return MenuResult::None;
+            if (c == 1 && (!s.gpu || s.compute)) return MenuResult::None;
             s.rt_light = c == 1;
             break;
         case kRowContactShadows:
-            if (!kLightingReady || (c != 0 && (!s.gpu || s.compute))) return MenuResult::None;
+            if (c != 0 && (!s.gpu || s.compute)) return MenuResult::None;
             s.contact_shadows = std::clamp(c, 0, 2);
             break;
         case kRowGlow:
-            if (!kLightingReady || (c != 0 && (!s.gpu || s.compute))) return MenuResult::None;
+            if (c != 0 && (!s.gpu || s.compute)) return MenuResult::None;
             s.glow = std::clamp(c, 0, 2);
             break;
         case kRowScreenFilter:

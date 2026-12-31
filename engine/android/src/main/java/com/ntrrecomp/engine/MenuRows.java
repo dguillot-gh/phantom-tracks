@@ -18,8 +18,6 @@ final class MenuRows {
     static final boolean AUTO_PUZZLES_DEFAULT = false;
     /** Minutes of play between autosaves until the player chooses (setting_defaults.hpp: kAutosaveDefault). */
     static final int AUTOSAVE_DEFAULT = 5;
-    /** Real-time lighting, contact shadows and glow: not finished, so not in the menu and off (setting_defaults.hpp: kLightingReady). */
-    static final boolean LIGHTING_READY = false;
 
     // The tabs, in the order shown (L / R), as on PC. DEV only for a developer.
     static final String[] TABS = {"GAME", "DISPLAY", "GRAPHICS", "AUDIO", "CONTROLS", "ACCESSIBILITY", "STATES", "TROPHIES",
@@ -217,17 +215,15 @@ final class MenuRows {
         add("graphics.cinema_dof", GRAPHICS, MAIN, "", "Depth of field", CHOICE,
                 "Blurs the 3D scene away from the middle of the picture, leaving dialogue text and the HUD sharp.",
                 false, BOTH_GAMES, "");
-        if (LIGHTING_READY) {
-            add("graphics.rt_light", GRAPHICS, MAIN, "LIGHTING", "Real-time lighting", TOGGLE,
-                    "Sun shadows and light from flames and magic on the 3D scene, leaving dialogue text and the HUD untouched.",
-                    false, BOTH_GAMES, "");
-            add("graphics.contact_shadows", GRAPHICS, MAIN, "", "Contact shadows", CHOICE,
-                    "Soft darkening in corners and under characters, pots and bushes on the 3D scene.",
-                    false, BOTH_GAMES, "");
-            add("graphics.glow", GRAPHICS, MAIN, "", "Glow", CHOICE,
-                    "Soft bloom around flames, lava, lamps, warp pads, bright windows and the sun on the sea.",
-                    false, BOTH_GAMES, "");
-        }
+        add("graphics.rt_light", GRAPHICS, MAIN, "LIGHTING", "Real-time lighting", TOGGLE,
+                "Sun shadows and light from flames and magic on the 3D scene, leaving dialogue text and the HUD untouched.",
+                false, BOTH_GAMES, "");
+        add("graphics.contact_shadows", GRAPHICS, MAIN, "", "Contact shadows", CHOICE,
+                "Soft darkening in corners and under characters, pots and bushes on the 3D scene.",
+                false, BOTH_GAMES, "");
+        add("graphics.glow", GRAPHICS, MAIN, "", "Glow", CHOICE,
+                "Soft bloom around flames, lava, lamps, warp pads, bright windows and the sun on the sea.",
+                false, BOTH_GAMES, "");
         add("graphics.screen_filter", GRAPHICS, MAIN, "SCREEN FILTER", "Screen filter", CHOICE,
                 "Post-processing screen shader on the DS picture: None (default, uses Picture's Sharp/Smooth), "
                         + "Sharp, Smooth, CRT, Scanlines, LCD Grid, Handheld Color, LCD + Handheld, CRT Plus, "

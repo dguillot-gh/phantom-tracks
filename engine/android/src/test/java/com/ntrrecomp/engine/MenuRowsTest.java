@@ -74,16 +74,6 @@ public class MenuRowsTest {
         assertEquals(Integer.parseInt(m.group(1)), MenuRows.AUTOSAVE_DEFAULT);
     }
 
-    /** The unfinished lighting is hidden on both, or on neither. */
-    @Test
-    public void lightingHiddenAsOnThePc() throws IOException {
-        final String src = new String(Files.readAllBytes(repoFile("engine/frontend/src/setting_defaults.hpp").toPath()),
-                StandardCharsets.UTF_8);
-        final Matcher m = Pattern.compile("kLightingReady = (true|false);").matcher(src);
-        assertTrue("the PC's switch", m.find());
-        assertEquals(Boolean.parseBoolean(m.group(1)), MenuRows.LIGHTING_READY);
-    }
-
     private static int tabIndex(String name) {
         for (int i = 0; i < MenuRows.TABS.length; i++)
             if (MenuRows.TABS[i].equals(name)) return i;
@@ -181,8 +171,6 @@ public class MenuRowsTest {
         while (m.find()) {
             found++;
             final String key = m.group(1);
-            if (!MenuRows.LIGHTING_READY && (key.equals("graphics.rt_light") || key.equals("graphics.contact_shadows")
-                    || key.equals("graphics.glow"))) continue;  // (hidden: behind the same switch in GameMenu)
             if (key.endsWith(".")) {  // a family of rows ("bind.pad." + the DS button)
                 boolean any = false;
                 for (MenuRows.Row r : MenuRows.all()) any |= r.key.startsWith(key);

@@ -36,6 +36,9 @@ ph GRAPHICS main graphics.smooth_cuts choice Camera cuts
 ph GRAPHICS main graphics.wide choice Widescreen
 ph GRAPHICS main graphics.cinema_bars choice Cinema bars
 ph GRAPHICS main graphics.cinema_dof choice Depth of field
+ph GRAPHICS main graphics.rt_light toggle Real-time lighting
+ph GRAPHICS main graphics.contact_shadows choice Contact shadows
+ph GRAPHICS main graphics.glow choice Glow
 ph GRAPHICS main graphics.screen_filter choice Screen filter
 ph GRAPHICS main graphics.filter_strength choice Filter strength
 ph GRAPHICS main graphics.upscaler choice Upscaler
@@ -180,6 +183,9 @@ st GRAPHICS main graphics.smooth_cuts choice Camera cuts
 st GRAPHICS main graphics.wide choice Widescreen
 st GRAPHICS main graphics.cinema_bars choice Cinema bars
 st GRAPHICS main graphics.cinema_dof choice Depth of field
+st GRAPHICS main graphics.rt_light toggle Real-time lighting
+st GRAPHICS main graphics.contact_shadows choice Contact shadows
+st GRAPHICS main graphics.glow choice Glow
 st GRAPHICS main graphics.screen_filter choice Screen filter
 st GRAPHICS main graphics.filter_strength choice Filter strength
 st GRAPHICS main graphics.upscaler choice Upscaler
