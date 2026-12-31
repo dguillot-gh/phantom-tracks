@@ -90,6 +90,7 @@
 #include "last_input.hpp"
 #include "mouse_cursor.hpp"
 #include "minimap.hpp"
+#include "notice.hpp"
 #include "ntr/rom.hpp"
 #include "ntr/runtime.hpp"
 #include "renderer_choice.hpp"
@@ -4098,8 +4099,9 @@ private:
         ntr::set_even_veil(single && view.layout == Layout::Single);
         ntr::set_full_bars(single && view.layout == Layout::Single);
         ring_h_ = single && view.layout == Layout::Single ? float(h) : 0.0f;
-        // (Gleeok's heads are placed from what the game reads: without this the two lists have them in two places)
-        ffcc_seam_raw_read = single_seam_ || far_view ? 1 : 0;
+        // (Gleeok's heads are placed from what the game reads: without this the two lists have them in two places; in every
+        // layout with the one camera, not only Single; the Shooting Range has its own framing)
+        ffcc_seam_raw_read = (seam && !range_cam_) || far_view ? 1 : 0;
         // (the union: from the touch screen's list only, k 1; PT_UNION=0 leaves it out, a test)
         static const bool union_test_off = [] { const char* e = std::getenv("PT_UNION"); return e && e[0] == '0'; }();
         ffcc_seam_union = seam && ntr::seam_view().k == 1 && !union_test_off ? (range_cam_ ? 3 : 1) : 0;  // (3: the range's targets, all alike)
@@ -4185,8 +4187,9 @@ private:
             const ntr::Rect whole{v.top.x, v.top.y - float(ntr::kStoryBandY0) * px, v.top.w, 192.0f * px};
             gl_->draw_hd_text(0, whole, 0, nullptr, 0, &v.top);
         }
-        // (Single's one camera: the touch screen's 2D is over the whole window, OneCameraHud, and what goes on it too)
-        const ntr::Rect& flat = single_seam_ ? single_.hud : v.bottom;
+        // (the one camera, in every layout: the touch screen's 2D is over the whole window, OneCameraHud, and what goes on
+        // it too, a boss's name on its banner)
+        const ntr::Rect& flat = seam && !range_cam_ ? single_.hud : v.bottom;
         const int text_extra = single && ntr::plain_screens(single_.scene) ? 0 : extra;
         if (v.top_shown && !story && !single_seam_ && !far_drawn) {
             if (panes) gl_->framed_screen(frame, 0, v.top, float(h), 1.0f, extra > 0 && !map_pane, layer_held(0));
@@ -4299,7 +4302,8 @@ private:
             gl_->round_glass(frame, 0, single_.mini, float(h), layer_wide(0), layer_held(0));
         if (single && single_hints_)  // (the key hints beside the minimap: "Map", "Hide")
             ntr::draw_mini_hints(*gl_, single_, view.minimap, hint_keys, hint_hits, single_.mini_shown ? hint_fade_.shown() : 1.0f,
-                                  view.minimap_hints, corner_item_.rect(v.bottom, layer_wide(1) ? text_extra : 0, touch_moves, touch_move_count));
+                                  view.minimap_hints, corner_item_.rect(v.bottom, layer_wide(1) ? text_extra : 0, touch_moves, touch_move_count),
+                                  mini_fade_.aside());
         if (single && single_.scene == ntr::SingleScene::Peek) {  // (the map peek: the big map over the darkened scene)
             gl_->fill({0, 0, float(w), float(h)}, 0x6E000000u);
             ntr::draw_single_minimap(*gl_, frame, single_.mini, view.subtitles, float(h), 1.0f);
@@ -4312,8 +4316,11 @@ private:
         {
             std::lock_guard<std::mutex> lock(s_.hint_mutex);
             s_.hint_hits = hint_hits;
-            // (not the big map of the peek: a tap on that closes it)
-            s_.single_mini = single && single_.mini_shown && single_.scene != ntr::SingleScene::Peek ? single_.mini : ntr::Rect{};
+            // (not the big map of the peek: a tap on that closes it; nor the map while it is out of the way for the aim or an
+            // answer: the press is theirs)
+            const bool mini_aside = single_.scene == ntr::SingleScene::Field && mini_fade_.aside();
+            s_.single_mini = single && single_.mini_shown && single_.scene != ntr::SingleScene::Peek && !mini_aside
+                                 ? single_.mini : ntr::Rect{};
             s_.single_moved = board_moved;
             s_.single_hud = cam_hud;
         }
@@ -4514,12 +4521,8 @@ private:
             if (v.top_shown && extra > 0 && frame.wide_layer == 0) outline(v.top, 0xC000C0FFu);
             if (v.bottom_shown && extra > 0 && frame.wide_layer == 1) outline(v.bottom, 0xC000C0FFu);
         }
-        if (const std::string note = s_.current_note(); !note.empty()) {  // "Saved to slot 3"
-            const float size = 12 * ui, tw = size * ntr::icons::cells(note);
-            const float x = std::max(4 * ui, (float(w) - tw) / 2);
-            gl_->fill({x - 8 * ui, float(h) - size - 28 * ui, tw + 16 * ui, size + 16 * ui}, 0xC0000000);
-            gl_->text(x, float(h) - size - 20 * ui, size, note, 0xFFFFFFFF);
-        }
+        if (const std::string note = s_.current_note(); !note.empty())  // "Saved to slot 3"
+            ntr::notice::draw(*gl_, float(w), float(h), ui, note, ntr::notice::kSea);
         // The player's trophy icons, if they put some in the data folder (trophy_icons.hpp; on Android the launcher's
         // import puts them there): at first, and again after a download. Read whether or not the menu is open, since
         // the unlock banner below shows them too.
@@ -6801,7 +6804,7 @@ int main(int argc, char** argv) {
     // The "Show / hide mouse cursor" button or key: the Mouse cursor setting, kept.
     auto flip_mouse_cursor = [&] {
         settings.mouse_cursor = settings.mouse_cursor ? 0 : 1;
-        shared.say(settings.mouse_cursor ? "Mouse cursor hidden while playing" : "Mouse cursor shown");
+        std::fprintf(stderr, "state: mouse cursor %s\n", settings.mouse_cursor ? "hidden while playing" : "shown");
         save_settings(settings_path, settings);
         publish(false);
     };
@@ -7827,8 +7830,7 @@ int main(int argc, char** argv) {
 #ifndef __ANDROID__
                     } else if (k == SDL_SCANCODE_F6) {  // the minimap on / off
                         settings.minimap = !settings.minimap;
-                        shared.say((settings.minimap ? "Minimap on " : "Minimap off ") +
-                                   ntr::icons::key_note(SDL_SCANCODE_F6, "F6", settings.button_icons));
+                        std::fprintf(stderr, "state: minimap %s\n", settings.minimap ? "on" : "off");
                         save_settings(settings_path, settings);
 #endif
                     } else if (k == SDL_SCANCODE_F12) {  // screenshot of both screens
@@ -7879,7 +7881,7 @@ int main(int argc, char** argv) {
             } else if (held && SDL_GetTicks() - l3_down_at >= kL3Hold) {
                 l3_down_at = 0;
                 settings.minimap = !settings.minimap;
-                shared.say(settings.minimap ? "Minimap on" : "Minimap off");
+                std::fprintf(stderr, "state: minimap %s\n", settings.minimap ? "on" : "off");
                 save_settings(settings_path, settings);
                 publish(false);
             } else if (!held) {
@@ -8797,7 +8799,7 @@ int main(int argc, char** argv) {
             } else if (a == ntr::HintAction::Hide) {
                 settings.minimap = !settings.minimap;
                 ntr::pad::minimap_told = settings.minimap ? 1 : 0;  // (the phone's own switch follows)
-                shared.say(settings.minimap ? "Minimap on" : "Minimap off");
+                std::fprintf(stderr, "state: minimap %s\n", settings.minimap ? "on" : "off");
                 save_settings(settings_path, settings);
                 publish(false);
                 hint_press = true;
@@ -8930,9 +8932,11 @@ int main(int argc, char** argv) {
             const float tw = 8.0f * float(note.size()), lw = float(win_pw) / k, lh = float(win_ph) / k;
             SDL_SetRenderScale(renderer, k, k);
             SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-            SDL_SetRenderDrawColor(renderer, 0, 0, 0, 192);
+            SDL_SetRenderDrawColor(renderer, 22, 92, 58, 240);
             const SDL_FRect box{(lw - tw) / 2 - 6, lh - 26, tw + 12, 16};
             SDL_RenderFillRect(renderer, &box);
+            SDL_SetRenderDrawColor(renderer, 214, 176, 84, 255);
+            SDL_RenderRect(renderer, &box);
             SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
             SDL_RenderDebugText(renderer, (lw - tw) / 2, lh - 22, note.c_str());
             SDL_SetRenderScale(renderer, 1, 1);

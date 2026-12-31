@@ -2,6 +2,7 @@
 #include "st_showcase_draw.hpp"
 
 #include <algorithm>
+#include <iterator>
 #include <cstdio>
 #include <cmath>
 #include <string>
@@ -201,7 +202,7 @@ void draw_collection(const Painter& p, const Menu& menu, const Inventory& inv, c
     if (!scene.place.empty()) p.text(320, 72, 9, scene.place, kInkDim, 2);
 
     char buf[64];
-    std::snprintf(buf, sizeof buf, "Hearts: %d / %d", inv.hearts / 4, inv.max_hearts / 4);
+    std::snprintf(buf, sizeof buf, "Heart Containers: %d / %d", inv.heart_containers(), kTotalHeartContainers);
     p.text(48, 102, 11, buf, kHeartRed, 0);
 
     std::snprintf(buf, sizeof buf, "Rupees: %d", inv.rupees);
@@ -216,11 +217,14 @@ void draw_collection(const Painter& p, const Menu& menu, const Inventory& inv, c
     std::snprintf(buf, sizeof buf, "Small Keys: %d", inv.small_keys);
     p.text(48, 158, 11, buf, kPlainInk, 0);
 
-    std::snprintf(buf, sizeof buf, "Letters Read: %d", inv.letter_count());
+    std::snprintf(buf, sizeof buf, "Letters: %d", inv.letter_count());
     p.text(200, 158, 11, buf, kPlainInk, 0);
 
-    std::snprintf(buf, sizeof buf, "Track Flags: %d", inv.have_tracks ? inv.track_bits() : 0);
+    std::snprintf(buf, sizeof buf, "Rabbits: %d / %d", inv.rabbit_count(), kTotalRabbits);
     p.text(48, 186, 11, buf, kPlainInk, 0);
+
+    std::snprintf(buf, sizeof buf, "Force Gems: %d / %d", inv.force_gem_count(), kTotalForceGems);
+    p.text(200, 186, 11, buf, kPlainInk, 0);
 
     // Pending verified ST offsets (drop in once confirmed via dev flag diff).
     p.round(46, 210, 276, 74, 4, kRowBg);
@@ -228,12 +232,9 @@ void draw_collection(const Painter& p, const Menu& menu, const Inventory& inv, c
     std::snprintf(buf, sizeof buf, "Treasures:   %s",
                   inv.treasures_verified ? std::to_string(inv.treasures_found).c_str() : "pending offset");
     p.text(58, 228, 10, buf, inv.treasures_verified ? kPlainInk : kInkDim, 0);
-    std::snprintf(buf, sizeof buf, "Force Gems:  %s",
-                  inv.force_gems_verified ? std::to_string(inv.force_gems_found).c_str() : "pending offset");
-    p.text(58, 248, 10, buf, inv.force_gems_verified ? kPlainInk : kInkDim, 0);
     std::snprintf(buf, sizeof buf, "Train Parts: %s",
                   inv.train_parts_verified ? std::to_string(inv.train_parts_found).c_str() : "pending offset");
-    p.text(58, 268, 10, buf, inv.train_parts_verified ? kPlainInk : kInkDim, 0);
+    p.text(58, 248, 10, buf, inv.train_parts_verified ? kPlainInk : kInkDim, 0);
 
     // Right panel: the Spirit Flute and its songs (A / double-tap takes it out, a song queued as PendingSong).
     p.round(344, 54, 262, 244, 5, kParchmentIn);
@@ -572,30 +573,31 @@ void art_collection(const ArtPainter& P, const Menu& m, const Inventory& inv, co
     P.text(42, 64, "Collection", kGold);
     if (!shown_place(sc.place).empty()) P.text(320, 64, shown_place(sc.place), kDim, 2);
     // the Spirit Flute, on its own slot, with the realms' Lokomo marks beneath
-    P.slot(92, 136, 96);
-    P.icon(kPicFlute, 92, 132, inv.has_flute(), 76);
-    P.text(92, 198, list_name(kFluteRow, inv.has_flute()), kCream, 1);
-    for (int r = 0; r < 5; r++) P.fit_in(kPicRealm0 + r, float(52 + r * 20), 226, 18);
+    P.slot(81, 132, 78);
+    P.icon(kPicFlute, 81, 130, inv.has_flute(), 62);
+    P.text(81, 186, list_name(kFluteRow, inv.has_flute()), kCream, 1);
+    for (int r = 0; r < 5; r++) P.fit_in(kPicRealm0 + r, float(49 + r * 16), 210, 14);
     // what Link carries, each with the game's own picture
     struct Row {
         int pic;
         std::string label;
     };
-    char hearts[16];
-    std::snprintf(hearts, sizeof hearts, "%d / %d", inv.hearts / 4, inv.max_hearts / 4);
-    const Row rows[6] = {
-        {kPicHeart, std::string("Hearts  ") + hearts},
+    const auto of = [](int found, int total) { return std::to_string(found) + " / " + std::to_string(total); };
+    const Row rows[] = {
+        {kPicHeart, "Heart Containers  " + of(inv.heart_containers(), kTotalHeartContainers)},
+        {kPicRabbit, "Rabbits  " + of(inv.rabbit_count(), kTotalRabbits)},
+        {kPicStampBook, "Stamps  " + of(inv.stamp_count(), kTotalStamps)},
+        {kPicForceGem, "Force Gems  " + of(inv.force_gem_count(), kTotalForceGems)},
         {kPicRupee, "Rupees  " + std::to_string(inv.rupees)},
-        {kPicStampBook, "Stamps  " + std::to_string(inv.stamp_count()) + " / " + std::to_string(kTotalStamps)},
         {kPicLetter, "Letters  " + std::to_string(inv.letter_count())},
         {kPicTear, "Tears of Light  " + std::to_string(inv.tears)},
         {kPicKey, "Small Keys  " + std::to_string(inv.small_keys)},
     };
-    for (int i = 0; i < 6; i++) {
-        const float y = float(92 + i * 34);
-        P.slot(176, y, 28);
-        P.fit_in(rows[i].pic, 176, y, 22);
-        P.text(198, y, rows[i].label, kCream);
+    for (int i = 0; i < int(std::size(rows)); i++) {
+        const float y = float(90 + i * 29);
+        P.slot(138, y, 26);
+        P.fit_in(rows[i].pic, 138, y, 20);
+        P.text(156, y, rows[i].label, kCream);
     }
     // the Spirit Flute's songs, on the list's parchment
     P.parchment(342, 46, 614, 312);
