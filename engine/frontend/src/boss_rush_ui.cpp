@@ -532,7 +532,7 @@ void BossRushUi::draw_hub(GlPresenter& gl, const ntr::boss_rush_host::BossRushHo
     const bool launch_focused = (hub_focus_ == int(rows.size()));
     const ntr::Rect launch_btn{panel.x + panel.w - 244 * u, foot_y, 220 * u, 40 * u};
     const std::string launch_label =
-        (cfg.mode == remaster::boss_rush::BossRushMode::Practice) ? "START BOSS FIGHT" : "BEGIN GAUNTLET";
+        (cfg.mode == remaster::boss_rush::BossRushMode::Practice) ? "START BOSS FIGHT" : "START BOSS RUSH";
     draw_pill(gl, launch_btn, 9 * u, launch_focused ? kBrass : accent, launch_focused ? kText : kBrass,
               launch_label, 16 * u, kInk);
     hits_.push_back({launch_btn, kHitHubLaunch, 0});

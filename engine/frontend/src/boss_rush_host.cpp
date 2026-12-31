@@ -66,14 +66,14 @@ std::string LastAttemptRecord::summary_line() const {
     const std::string t = remaster::boss_rush::BossRushTimer::format_igt(igt_frames);
     char buf[256];
     if (won) {
-        std::snprintf(buf, sizeof buf, "Last Attempt: CLEARED %d/%d (%s)  •  IGT %s",
+        std::snprintf(buf, sizeof buf, "All beaten: %d/%d (%s)  •  Time %s",
                       total_bosses, total_bosses, preset_label.c_str(), t.c_str());
     } else if (!died_on_boss_name.empty()) {
-        std::snprintf(buf, sizeof buf, "Last Attempt: Reached %d/%d (%s)  •  Died on %s  •  IGT %s",
+        std::snprintf(buf, sizeof buf, "Reached %d/%d (%s)  •  Beaten by %s  •  Time %s",
                       boss_reached_index, total_bosses, reached_boss_name.c_str(),
                       died_on_boss_name.c_str(), t.c_str());
     } else {
-        std::snprintf(buf, sizeof buf, "Last Attempt: Reached %d/%d (%s)  •  Stopped  •  IGT %s",
+        std::snprintf(buf, sizeof buf, "Reached %d/%d (%s)  •  Stopped  •  Time %s",
                       boss_reached_index, total_bosses, reached_boss_name.c_str(), t.c_str());
     }
     return buf;
@@ -1173,7 +1173,7 @@ remaster::boss_rush::SplitHudViewModel BossRushHost::live_hud_view(size_t max_ro
         return vm;
     }
     vm.visible = true;
-    vm.title = (active_cfg_.mode == remaster::boss_rush::BossRushMode::Practice) ? "PRACTICE" : "GAUNTLET";
+    vm.title = (active_cfg_.mode == remaster::boss_rush::BossRushMode::Practice) ? "PRACTICE" : "ALL BOSSES";
     vm.progress_text = std::to_string(std::min(current_idx_ + 1, playlist_.size())) + "/" +
                        std::to_string(playlist_.size());
     vm.igt_text = remaster::boss_rush::BossRushTimer::format_igt(timer_.total_frames());

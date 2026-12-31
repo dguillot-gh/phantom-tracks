@@ -1538,7 +1538,7 @@ void Window::draw_boss_rush_page(const View& view, const std::vector<Stop>& stop
     const uint32_t accent = br->selected_game_index() == 0 ? 0x22B8CF : 0x40C057;
     pc_button(back_rect(), "Back", accent, false, ui_hot(stops, kUiBack));
     text(264, 72, "BOSS RUSH MODE", kHeading, kText);
-    text(530, 82, "Runs in an isolated sandbox save - your real save is untouched", kSmall, kMuted);
+    text(530, 82, "Played on a copy of your save. Your own save is not touched.", kSmall, kMuted);
 
     // Game selector pills
     pc_button(br_game_btn(0), "Phantom Hourglass", 0x22B8CF, br->selected_game_index() == 0,
@@ -1555,7 +1555,7 @@ void Window::draw_boss_rush_page(const View& view, const std::vector<Stop>& stop
     // Personal Best banner
     round_rect({264, 238, 696, 52}, 10, kCardBg, 245);
     round_border({264, 238, 696, 52}, 10, 0xE8B968, 220);
-    text(282, 248, "PERSONAL BEST", kSmall, kDim);
+    text(282, 248, "BEST TIME", kSmall, kDim);
     text(282, 266, fit(br->personal_best_text(), kBody, 660), kBody, 0xE8B968);
 
     // Config selectors from BossRushMenuState

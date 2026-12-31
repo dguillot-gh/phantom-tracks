@@ -36,11 +36,11 @@ const char* difficulty_preset_name(DifficultyPreset preset) {
 
 const char* boss_rush_mode_name(BossRushMode mode) {
     switch (mode) {
-        case BossRushMode::FullPhGauntlet: return "Full PH Gauntlet";
-        case BossRushMode::FullStGauntlet: return "Full ST Gauntlet";
+        case BossRushMode::FullPhGauntlet: return "All bosses";
+        case BossRushMode::FullStGauntlet: return "All bosses";
         case BossRushMode::Practice: return "Practice Mode";
     }
-    return "Full PH Gauntlet";
+    return "All bosses";
 }
 
 const char* heal_policy_name(HealPolicy policy) {
