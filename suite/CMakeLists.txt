@@ -100,7 +100,8 @@ if(ANDROID)
     ${PH_DIR}/frontend/src/ph_stick.cpp ${PH_DIR}/frontend/src/ph_temple.cpp ${PH_DIR}/frontend/src/ph_warp.cpp
     ${PH_DIR}/frontend/src/ph_dev.cpp ${NTR_ENGINE_SRC}/dev_menu.cpp ${NTR_ENGINE_SRC}/save_sink.cpp ${NTR_ENGINE_SRC}/dev_save.cpp ${NTR_ENGINE_SRC}/dev_states.cpp
     ${PH_DIR}/frontend/src/ph_text.cpp ${NTR_ENGINE_SRC}/bmg_text.cpp ${PH_DIR}/frontend/src/ph_dialogue.cpp ${PH_DIR}/frontend/src/ph_dialogue_rules.cpp ${PH_DIR}/frontend/src/achievements.cpp ${PH_DIR}/frontend/src/ph_actions.cpp ${PH_DIR}/frontend/src/ph_aim.cpp ${PH_DIR}/frontend/src/ph_targets.cpp ${PH_DIR}/frontend/src/ph_boat.cpp ${PH_DIR}/frontend/src/ph_sailing.cpp ${PH_DIR}/frontend/src/ph_sea_calls.cpp ${PH_DIR}/frontend/src/ph_sea_chart.cpp ${PH_DIR}/frontend/src/ph_minigames.cpp
-    ${PH_DIR}/frontend/src/ph_pad_hooks.cpp ${NTR_ENGINE_DIR}/remaster/src/companion_control.cpp ${NTR_ENGINE_DIR}/../backends/melonds/src/gongoron_ph.cpp ${PH_DIR}/frontend/src/ph_freecam.cpp
+    ${PH_DIR}/frontend/src/ph_pad_hooks.cpp
+    ${PH_DIR}/frontend/src/ph_chu_drive.cpp ${NTR_ENGINE_DIR}/remaster/src/companion_control.cpp ${NTR_ENGINE_DIR}/../backends/melonds/src/gongoron_ph.cpp ${PH_DIR}/frontend/src/ph_freecam.cpp
     ${PH_DIR}/frontend/src/ph_mapobj.cpp ${PH_DIR}/frontend/src/ph_prompt.cpp ${PH_DIR}/frontend/src/ph_lock.cpp
     ${PH_DIR}/frontend/src/ph_fast_travel.cpp ${PH_DIR}/frontend/src/ph_fast_travel_hooks.cpp ${NTR_ENGINE_SRC}/fast_travel.cpp ${PH_DIR}/frontend/src/ph_adventure.cpp ${PH_DIR}/frontend/src/ph_adventure_art.cpp
     ${PH_DIR}/frontend/src/ph_adventure_draw.cpp

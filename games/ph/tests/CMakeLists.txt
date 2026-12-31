@@ -390,7 +390,7 @@ target_include_directories(test_lock PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_
 add_test(NAME lock COMMAND test_lock)
 
 # A's tap on what the prompt names (frontend/src/ph_pad_hooks.cpp, ph_pad_interact), on a made-up memory.
-add_executable(test_pad_interact test_pad_interact.cpp ${NTR_GAME_DIR}/frontend/src/ph_pad_hooks.cpp
+add_executable(test_pad_interact test_pad_interact.cpp ${NTR_GAME_DIR}/frontend/src/ph_pad_hooks.cpp ${NTR_GAME_DIR}/frontend/src/ph_chu_drive.cpp
                ${NTR_GAME_DIR}/frontend/src/ph_prompt.cpp ${NTR_GAME_DIR}/frontend/src/ph_targets.cpp ${NTR_ENGINE_DIR}/frontend/src/item_targets.cpp ${NTR_GAME_DIR}/frontend/src/ph_mapobj.cpp)
 target_include_directories(test_pad_interact PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src
                            ${NTR_ENGINE_DIR}/runtime/include)
