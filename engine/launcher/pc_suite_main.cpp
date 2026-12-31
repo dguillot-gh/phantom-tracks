@@ -22,6 +22,8 @@
 #include <thread>
 #include <vector>
 
+#include "boss_rush_launcher.hpp"
+
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -1427,6 +1429,13 @@ int run_screenshots(ntr::launcher::Window& win, const fs::path& dir) {
              open ? int(v.options.size()) - 1 : -1);
     }
     shot(make(0), 2, "about.png");
+    {
+        auto v = make(0);
+        ntr::launcher::BossRushLauncherModel br;
+        br.refresh(dir / "_br_shot_empty", dir / "_br_shot_empty", true, true, true, true);
+        v.boss_rush = &br;
+        shot(v, 6, "boss-rush.png");
+    }
     // The Kenney controller map: both presets on their own pad, a custom map on the pad it is closest to
     // (a letter on the dpad, L unbound and showing its physical fallback), and the two vehicle pages.
     { auto v = make(0); v.buttons = ntr::xbox_button_map(); v.vehicle_pages = true;
@@ -1812,6 +1821,8 @@ int main(int argc, char* argv[]) {
     bool replay_intro = false;
     bool splash_shown = false;
 
+    ntr::launcher::BossRushLauncherModel boss_rush_model;
+    const fs::path br_exe_dir = SDL_GetBasePath() ? fs::path(SDL_GetBasePath()) : fs::current_path();
     for (;;) {
         std::error_code ec;
         const auto shared_cfg = ntr::suite_cfg::load_ini(shared_ini_path);
@@ -1925,6 +1936,14 @@ int main(int argc, char* argv[]) {
             ge.can_import_legacy = has_legacy;
             if (has_legacy) ge.legacy_import_line = u8(legacy);
             view.games.push_back(std::move(ge));
+        }
+        {
+            const bool ph_inst = view.games.size() > 0 && view.games[0].installed;
+            const bool ph_play = view.games.size() > 0 && view.games[0].can_play;
+            const bool st_inst = view.games.size() > 1 && view.games[1].installed;
+            const bool st_play = view.games.size() > 1 && view.games[1].can_play;
+            boss_rush_model.refresh(data_root / "games", br_exe_dir, ph_inst, ph_play, st_inst, st_play);
+            view.boss_rush = &boss_rush_model;
         }
 
         const auto& active_desc = games[size_t(selected)];
@@ -2527,6 +2546,49 @@ int main(int argc, char* argv[]) {
                     toast_msg = "Rebuilt " + std::string(active_desc.title);
                 }
             }
+            continue;
+        }
+        if (act == ntr::launcher::Action::LaunchBossRush) {
+            const auto req = boss_rush_model.build_launch_request();
+            if (!req.ok) {
+                toast_msg = req.error;
+                continue;
+            }
+            const int gi = (req.game_id == "st") ? 1 : 0;
+            if (gi >= int(games.size())) continue;
+            const auto& br_desc = games[size_t(gi)];
+            const fs::path br_dir = data_root / "games" / br_desc.id;
+            const fs::path rom = kept_rom(br_dir, br_desc);
+            const fs::path mod = br_dir / "game" / module_filename(br_desc);
+            const fs::path exe = find_runtime_exe(br_desc);
+            if (exe.empty() || rom.empty()) {
+                toast_msg = std::string(br_desc.title) + " is not ready to launch";
+                continue;
+            }
+            if (!ntr::game_is_current(mod, exe_id)) {
+                if (!build_game_with_progress(win, view, br_desc, br_dir, rom, mod, exe_id)) continue;
+            }
+            const auto br_cfg = ntr::suite_cfg::load_ini(br_dir / "settings.ini");
+            std::vector<std::string> args = {
+                u8(rom),
+                "--no-launcher",
+                "--data-dir", u8(br_dir),
+                "--module", u8(mod),
+            };
+            build_launch_args(args, br_cfg, br_desc, unpaced_run, false, "");
+            args.insert(args.end(), req.cli_args.begin(), req.cli_args.end());
+            music.stop();
+            win.hide();
+            const std::string launch_options = cfg_get(shared_cfg, ntr::launch_options::key(br_desc.id));
+            spawn_game(exe, args, launch_options);
+            music.stop();
+            win.show();
+            win.reopen_pads();
+            const bool ph_inst = view.games.size() > 0 && view.games[0].installed;
+            const bool ph_play = view.games.size() > 0 && view.games[0].can_play;
+            const bool st_inst = view.games.size() > 1 && view.games[1].installed;
+            const bool st_play = view.games.size() > 1 && view.games[1].can_play;
+            boss_rush_model.refresh(data_root / "games", br_exe_dir, ph_inst, ph_play, st_inst, st_play);
             continue;
         }
         if (act == ntr::launcher::Action::Play || act == ntr::launcher::Action::Continue ||

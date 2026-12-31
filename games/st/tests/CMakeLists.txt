@@ -505,6 +505,41 @@ if(TARGET SDL3::Headers)
   add_test(NAME hitch_guard COMMAND test_hitch_guard)
 endif()
 
+add_executable(test_boss_rush ${NTR_ENGINE_DIR}/tests/test_boss_rush.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_manifest.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_loadout_injector.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_detectors.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_session.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_timer.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_hud.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_menu.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_entry.cpp)
+target_include_directories(test_boss_rush PRIVATE ${NTR_ENGINE_DIR}/remaster/boss_rush)
+add_test(NAME boss_rush COMMAND test_boss_rush)
+set_tests_properties(boss_rush PROPERTIES WORKING_DIRECTORY "${NTR_REPO_DIR}")
+
+add_executable(test_boss_rush_host ${NTR_ENGINE_DIR}/tests/test_boss_rush_host.cpp
+               ${NTR_ENGINE_DIR}/frontend/src/boss_rush_host.cpp
+               ${NTR_ENGINE_DIR}/frontend/src/save_sink.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_manifest.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_loadout_injector.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_detectors.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_session.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_timer.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_hud.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_menu.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_rush_entry.cpp)
+target_include_directories(test_boss_rush_host PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/remaster/boss_rush)
+add_test(NAME boss_rush_host COMMAND test_boss_rush_host)
+set_tests_properties(boss_rush_host PROPERTIES WORKING_DIRECTORY "${NTR_REPO_DIR}")
+
+add_executable(test_st_boss_rush test_st_boss_rush.cpp
+               ${NTR_GAME_DIR}/frontend/src/st_scenes.cpp
+               ${NTR_ENGINE_DIR}/remaster/boss_rush/boss_manifest.cpp)
+target_include_directories(test_st_boss_rush PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/remaster/boss_rush)
+add_test(NAME st_boss_rush COMMAND test_st_boss_rush)
+set_tests_properties(st_boss_rush PROPERTIES WORKING_DIRECTORY "${NTR_REPO_DIR}")
+
 # Spirit Flute per-pipe buttons, staff note replacement, song stone tracker and layout mapping (st_flute_buttons.hpp).
 add_executable(test_flute_buttons test_flute_buttons.cpp ${NTR_ENGINE_DIR}/frontend/src/pad_input.cpp
                ${NTR_GAME_DIR}/frontend/src/st_flute_buttons.cpp

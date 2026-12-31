@@ -12,6 +12,7 @@ bool row_shown(int row, const State& s) {
     if (!s.on || row < 0 || row >= kRowCount) return false;
     if (row == kWarp || row == kWarpPlace) return !s.warps.empty();  // (a game without warps yet: no warp rows)
     if (row == kFlagDiff) return s.flag_diff;
+    if (row == kBossRush) return s.boss_rush;
     if (row == kStateList) return !s.dev_state_labels.empty();
     if (row == kSandboxSaves) return !s.sandbox_saves.empty();
     if (row == kSandboxFile1 || row == kSandboxFile2) {  // (the chosen story save's two files, a line each)
@@ -112,6 +113,21 @@ RowView row(int row, const State& s) {
                      "Entrance " + std::to_string(s.warp_entrance), "Entr. +"},
                     -1,
                     {true, false, true, true, false, true}};
+        case kBossRush: {
+            const int n = int(s.boss_rush_bosses.size());
+            const int at = n ? std::clamp(s.boss_rush_pick, 0, n - 1) : 0;
+            const std::string name = n ? s.boss_rush_bosses[size_t(at)] : std::string("No bosses");
+            const std::string label = s.boss_rush_active
+                                          ? "Boss Rush (running)"
+                                          : (!s.boss_rush_supported && !s.boss_rush_reason.empty()
+                                                 ? "Boss Rush - " + s.boss_rush_reason
+                                                 : "Boss Rush (ALPHA)");
+            const bool can_use = s.boss_rush_active || (s.boss_rush_supported && n > 0);
+            return {label,
+                    {"<", name, ">", s.boss_rush_active ? "Stop" : "Start"},
+                    s.boss_rush_active ? 3 : -1,
+                    {n > 1 && !s.boss_rush_active, false, n > 1 && !s.boss_rush_active, can_use}};
+        }
         default: return {};
     }
 }
@@ -178,6 +194,20 @@ Action choose(int row, int choice, State& s) {
             if (choice == 3) s.warp_entrance = (s.warp_entrance + 255) % 256;
             if (choice == 5) s.warp_entrance = (s.warp_entrance + 1) % 256;
             break;
+        case kBossRush: {
+            const int n = int(s.boss_rush_bosses.size());
+            if (choice == 0 || choice == 2) {
+                if (n > 1 && !s.boss_rush_active)
+                    s.boss_rush_pick = (std::clamp(s.boss_rush_pick, 0, n - 1) + (choice == 0 ? n - 1 : 1)) % n;
+                else
+                    a = Action::None;
+            } else if (choice == 3) {
+                a = (s.boss_rush_active || (s.boss_rush_supported && n > 0)) ? Action::BossRush : Action::None;
+            } else {
+                a = Action::None;
+            }
+            break;
+        }
         default: a = Action::None; break;
     }
     s.action = a;
@@ -222,13 +252,15 @@ fs::path find_test_state(const fs::path& arg, const fs::path& data_dir) {
     return fs::exists(f, ec) ? f : fs::path();
 }
 
-OverlayLayout overlay_layout(const std::vector<std::string>& lines, float win_w, float win_h, float ui) {
+OverlayLayout overlay_layout(const std::vector<std::string>& lines, float win_w, float win_h, float ui,
+                              float top_offset) {
     OverlayLayout o;
     o.size = 10 * ui;
     const float margin = 4 * ui, inset = 4 * ui, step = o.size + 4 * ui;
+    const float top = margin + std::max(0.0f, top_offset);
     // As many characters as the window has room for (at least a few, in a tiny window), and as many lines.
     const size_t columns = size_t(std::max(8.0f, (win_w - 2 * (margin + inset)) / o.size));
-    const size_t rows = size_t(std::max(1.0f, (win_h - 2 * (margin + inset)) / step));
+    const size_t rows = size_t(std::max(1.0f, (win_h - top - margin - 2 * inset) / step));
     std::vector<std::string> wrapped;
     for (const std::string& line : lines) {
         std::string rest = line;
@@ -243,9 +275,9 @@ OverlayLayout overlay_layout(const std::vector<std::string>& lines, float win_w,
     if (wrapped.size() > rows) wrapped.resize(rows);
     size_t longest = 1;
     for (const std::string& l : wrapped) longest = std::max(longest, l.size());
-    o.box = {margin, margin, o.size * float(longest) + 2 * inset, step * float(wrapped.size()) + 6 * ui};
+    o.box = {margin, top, o.size * float(longest) + 2 * inset, step * float(wrapped.size()) + 6 * ui};
     for (size_t i = 0; i < wrapped.size(); i++)
-        o.lines.push_back({ntr::Rect{margin + inset, margin + inset + float(i) * step, o.size * float(wrapped[i].size()), o.size},
+        o.lines.push_back({ntr::Rect{margin + inset, top + inset + float(i) * step, o.size * float(wrapped[i].size()), o.size},
                            wrapped[i]});
     return o;
 }

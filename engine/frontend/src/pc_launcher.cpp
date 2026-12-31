@@ -10,6 +10,9 @@
 #include <initializer_list>
 
 #include "stb_truetype.h"
+#ifdef NTR_SUITE_BUILD
+#include "boss_rush_launcher.hpp"
+#endif
 
 // The controller illustrations (cmake/ControllerArt.cmake): Kenney's Input Prompts, CC0.
 namespace ntr_controller_art {
@@ -52,9 +55,10 @@ constexpr uint32_t kGameLight[2] = {0x8CDADE, 0xFFC46E};
 constexpr uint32_t kGameGround[2] = {0x051020, 0x140B16};
 enum { kUiSelect = 1, kUiPlay, kUiDetails, kUiOptions, kUiQuit, kUiMusic, kUiBack, kUiRow, kUiFlip,
        kUiSettings, kUiChangeRom, kUiOptRow, kUiOptLess, kUiOptMore, kUiHome, kUiAbout, kUiContinue,
-       kUiInstall, kUiUpdate, kUiReport, kUiGitHub, kUiFolder, kUiTab, kUiRemap };
+       kUiInstall, kUiUpdate, kUiReport, kUiGitHub, kUiFolder, kUiTab, kUiRemap,
+       kUiBossRush, kUiBrGame, kUiBrMode, kUiBrPreset, kUiBrOrder, kUiBrBoss, kUiBrLaunch };
 enum { kInLeft, kInRight, kInUp, kInDown, kInConfirm, kInCancel, kInDetails, kInOptions, kInMusic,
-       kInFlip, kInSettings, kInChangeRom, kInQuit, kInContinue, kInUpdate };
+       kInFlip, kInSettings, kInChangeRom, kInQuit, kInContinue, kInUpdate, kInBossRush };
 constexpr int kExtra[] = {0xB7, 0x2013, 0x2014, 0x2026};
 constexpr int kGlyphs = 95 + 4;
 
@@ -595,7 +599,7 @@ std::vector<Window::Stop> Window::layout(const View& view) const {
     if (suite(view))  // a wider canvas for the slanted home only; 1280 elsewhere
         SDL_SetRenderLogicalPresentation(renderer_, int(std::lround(sbs_width(view))), 720,
                                          SDL_LOGICAL_PRESENTATION_LETTERBOX);
-    if (suite(view) && (page_ == 0 || page_ == 4 || page_ == 5)) return layout_suite(view);
+    if (suite(view) && (page_ == 0 || page_ == 4 || page_ == 5 || page_ == 6)) return layout_suite(view);
     std::vector<Stop> stops;
     const bool has_games = !view.games.empty();
     // Settings, About and the controller map get the same rail as the suite pages. Two different sidebars moved
@@ -1062,6 +1066,11 @@ std::string install_label(const GameEntry& g) {
 SDL_FRect rail_home() { return {14, 108, 192, 38}; }
 SDL_FRect rail_game(int i) { return {14, 154.0f + 58 * i, 192, 52}; }
 SDL_FRect rail_nav(int i) { return {14, 318.0f + 44 * i, 192, 38}; }  // Options, Settings, About, Music
+SDL_FRect rail_boss_rush() { return {14, 534, 192, 38}; }
+SDL_FRect br_game_btn(int i) { return {264.0f + float(i) * 252.0f, 114, 240, 40}; }
+SDL_FRect br_left_btn(float y) { return {460, y + 2, 48, 36}; }
+SDL_FRect br_right_btn(float y) { return {780, y + 2, 180, 36}; }
+SDL_FRect br_launch_btn() { return {264, 560, 340, 48}; }
 SDL_FRect rail_report() { return {14, 606, 120, 32}; }
 SDL_FRect rail_github() { return {140, 606, 66, 32}; }
 SDL_FRect rail_quit() { return {14, 656, 192, 38}; }
@@ -1129,7 +1138,7 @@ Action Window::to_side_page(int page) {
 bool Window::ui_hot(const std::vector<Stop>& stops, int ui, int arg) const {
     for (size_t i = 0; i < stops.size(); i++)
         if (stops[i].ui == ui && stops[i].ui_arg == arg &&
-            (int(i) == hover_ || (keys_ && side_page() && int(i) == focus_)))
+            (int(i) == hover_ || (keys_ && (side_page() || page_ == 6) && int(i) == focus_)))
             return true;
     return false;
 }
@@ -1191,6 +1200,13 @@ void Window::title_fit(const GameEntry& g, const SDL_FRect& box, bool centre) {
     SDL_RenderTexture(renderer_, tex, nullptr, &dst);
 }
 // The sidebar, shared with Settings and About: same rail, same colours.
+float Window::alpha_badge(float x, float cy) {
+    const float w = text_width("ALPHA", kSmall) + 14;
+    round_border({x, cy - 10, w, 20}, 4, kMuted, 255);
+    text(x + 7, bl(cy + kSizes[kSmall] * 0.36f, kSmall), "ALPHA", kSmall, kMuted);
+    return w;
+}
+
 void Window::draw_pc_rail(const View& view, const std::vector<Stop>& stops) {
     const int sel = std::clamp(view.selected_game, 0, 1);
     round_rect({0, 0, kSidebarW, 720}, 0, kRailBg, 255);
@@ -1234,6 +1250,14 @@ void Window::draw_pc_rail(const View& view, const std::vector<Stop>& stops) {
     if (music)
         row(rail_nav(3), music == 2 ? "Unmute music" : music == 3 ? "Making music..." : "Mute music", false,
             ui_hot(stops, kUiMusic), kGameLight[sel]);
+#ifdef NTR_SUITE_BUILD
+    if (view.boss_rush) {
+        text(20, 510, "MODES", kSmall, kDim);
+        const SDL_FRect r = rail_boss_rush();
+        row(r, "Boss Rush", page_ == 6, ui_hot(stops, kUiBossRush), 0xE8B968);
+        alpha_badge(r.x + 14 + text_width("Boss Rush", kBody) + 10, r.y + r.h / 2);
+    }
+#endif
     pc_button(rail_report(), "Report a bug", kGameLight[sel], false, ui_hot(stops, kUiReport));
     pc_button(rail_github(), "GitHub", kGameLight[sel], false, ui_hot(stops, kUiGitHub));
     row(rail_quit(), "Quit", false, ui_hot(stops, kUiQuit), kGameLight[sel]);
@@ -1476,8 +1500,11 @@ void Window::draw_picker(const View& view, const std::vector<Stop>& stops) {
     round_rect(keys, 12, kCardBg, 255);
     round_border(keys, 12, kBorder, 255);
     text(954, 606, "KEYBOARD AND PAD", kSmall, kDim);
-    text(954, 630, "Arrows switch   Enter play   R resume", kNote, kMuted);
-    text(954, 654, "D details   O launcher   S settings", kNote, kMuted);
+    text(954, 626, "Arrows switch   Enter play   R resume", kNote, kMuted);
+    text(954, 646, "D details   O launcher   S settings", kNote, kMuted);
+#ifdef NTR_SUITE_BUILD
+    if (view.boss_rush) text(954, 666, "B or right stick press: Boss Rush", kNote, kMuted);
+#endif
     draw_pc_rail(view, stops);
 }
 
@@ -1548,6 +1575,83 @@ void Window::draw_game_page(const View& view, const std::vector<Stop>& stops) {
     pc_button({700, 634, 352, 40}, "Open data folder", kGameLight[sel], false, ui_hot(stops, kUiFolder));
 
     draw_pc_rail(view, stops);
+}
+
+void Window::draw_boss_rush_page(const View& view, const std::vector<Stop>& stops) {
+    draw_pc_rail(view, stops);
+#ifdef NTR_SUITE_BUILD
+    auto* br = view.boss_rush;
+    if (!br) return;
+    const auto& slot = br->selected_slot();
+    const uint32_t accent = br->selected_game_index() == 0 ? 0x22B8CF : 0x40C057;
+    pc_button(back_rect(), "Back", accent, false, ui_hot(stops, kUiBack));
+    text(264, 72, "BOSS RUSH MODE", kHeading, kText);
+    const float alpha_x = 264 + text_width("BOSS RUSH MODE", kHeading) + 12;
+    text(alpha_x + alpha_badge(alpha_x, 88) + 14, 82, "Played on a copy of your save. Your own save is not touched.", kSmall, kMuted);
+
+    // Game selector pills
+    pc_button(br_game_btn(0), "Phantom Hourglass", 0x22B8CF, br->selected_game_index() == 0,
+              ui_hot(stops, kUiBrGame, 0), true);
+    pc_button(br_game_btn(1), "Spirit Tracks (Coming soon)", 0x40C057, br->selected_game_index() == 1,
+              ui_hot(stops, kUiBrGame, 1), true);
+
+    // Last Attempt banner
+    round_rect({264, 174, 696, 52}, 10, kCardBg, 245);
+    round_border({264, 174, 696, 52}, 10, slot.last_attempt.died_on_boss_name.empty() ? accent : 0xE06C75, 220);
+    text(282, 184, "LAST ATTEMPT", kSmall, kDim);
+    text(282, 202, fit(br->last_attempt_text(), kBody, 660), kBody, kText);
+
+    // Personal Best banner
+    round_rect({264, 238, 696, 52}, 10, kCardBg, 245);
+    round_border({264, 238, 696, 52}, 10, 0xE8B968, 220);
+    text(282, 248, "BEST TIME", kSmall, kDim);
+    text(282, 266, fit(br->personal_best_text(), kBody, 660), kBody, 0xE8B968);
+
+    // Config selectors from BossRushMenuState
+    const auto rows = br->menu().rows();
+    auto find_val = [&](const char* key) -> std::string {
+        for (const auto& r : rows) {
+            if (r.key == key) return r.value_text;
+        }
+        return "-";
+    };
+    auto draw_sel = [&](float y, const char* label, const std::string& val, int ui) {
+        round_rect({264, y, 696, 40}, 8, kCardBg, 220);
+        text(280, y + 11, label, kBody, kMuted);
+        if (keys_ && focus_ >= 0 && size_t(focus_) < stops.size() && stops[size_t(focus_)].ui == ui)
+            round_border({264, y, 696, 40}, 8, accent, 255);  // (the row Left and Right change)
+        pc_button(br_left_btn(y), "<", accent, false, ui_hot(stops, ui, -1));
+        text(520, y + 11, fit(val, kBody, 240), kBody, kText);
+        pc_button(br_right_btn(y), "Next >", accent, false, ui_hot(stops, ui, 1));
+    };
+    draw_sel(314, "Mode", find_val("boss_rush.mode"), kUiBrMode);
+    draw_sel(370, "Difficulty", find_val("boss_rush.preset"), kUiBrPreset);
+    draw_sel(426, "Boss Order", find_val("boss_rush.order"), kUiBrOrder);
+    draw_sel(482, "Practice Boss", find_val("boss_rush.practice_boss"), kUiBrBoss);
+
+    // Recent attempts panel (last 5 attempts)
+    round_rect({976, 174, 276, 348}, 10, kCardBg, 245);
+    round_border({976, 174, 276, 348}, 10, kBorder, 220);
+    text(992, 188, "RECENT ATTEMPTS", kSmall, kDim);
+    const auto recent = br->recent_attempts_lines(5);
+    if (recent.empty()) {
+        text(992, 220, "No attempts yet.", kSmall, kMuted);
+    } else {
+        float ry = 220;
+        for (const auto& line : recent) {
+            text(992, ry, fit(line, kSmall, 244), kSmall, kText);
+            ry += 32;
+        }
+    }
+
+    const char* launch_txt = slot.coming_later ? "Coming soon"
+                                               : (slot.playable ? "Launch Boss Rush" : "Install & Build Game First");
+    pc_button(br_launch_btn(), launch_txt,
+              0xE8B968, slot.playable && !slot.coming_later, ui_hot(stops, kUiBrLaunch, 0),
+              slot.playable && !slot.coming_later);
+#else
+    (void)stops;
+#endif
 }
 
 void Window::draw_launcher_options(const View& view, const std::vector<Stop>& stops) {
@@ -1644,6 +1748,19 @@ std::vector<Window::Stop> Window::layout_suite(const View& view) const {
         if (g.installed) add(SDL_FRect{248, 554, 400, 44}, kUiChangeRom);
         add({700, 634, 352, 40}, kUiFolder);
         add({1082, 144, 170, 36}, kUiRemap);
+    } else if (page_ == 6) {
+        add(back_rect(), kUiBack);
+        add(br_game_btn(0), kUiBrGame, 0);
+        add(br_game_btn(1), kUiBrGame, 1);
+        add(br_left_btn(314), kUiBrMode, -1);
+        add(br_right_btn(314), kUiBrMode, 1);
+        add(br_left_btn(370), kUiBrPreset, -1);
+        add(br_right_btn(370), kUiBrPreset, 1);
+        add(br_left_btn(426), kUiBrOrder, -1);
+        add(br_right_btn(426), kUiBrOrder, 1);
+        add(br_left_btn(482), kUiBrBoss, -1);
+        add(br_right_btn(482), kUiBrBoss, 1);
+        add(br_launch_btn(), kUiBrLaunch, 0);
     } else {
         add(back_rect(), kUiBack);
         for (int i = 0; i < 2; i++) add(opt_tab(i), kUiTab, i);
@@ -1668,6 +1785,9 @@ void Window::rail_stops(const View& view, std::vector<Stop>& stops) const {
     add(rail_nav(1), kUiSettings);
     add(rail_nav(2), kUiAbout);
     if (view.music_hint && view.music_hint()) add(rail_nav(3), kUiMusic);
+#ifdef NTR_SUITE_BUILD
+    if (view.boss_rush) add(rail_boss_rush(), kUiBossRush);
+#endif
     add(rail_report(), kUiReport);
     add(rail_github(), kUiGitHub);
     add(rail_quit(), kUiQuit);
@@ -1691,6 +1811,16 @@ Action Window::suite_key(View& view, int code) {
         if (code == kInDetails) { nav_game(); game_row_ = 0; }
         if (code == kInOptions) { nav_options(); }
         if (code == kInSettings) { nav_side(1); }
+#ifdef NTR_SUITE_BUILD
+        if (code == kInBossRush && view.boss_rush) { 
+            page_ = 6;
+            scroll_y_ = 0;
+            focus_ = 0;
+            const auto on_page = layout(view);
+            for (size_t i = 0; i < on_page.size(); i++)
+                if (on_page[i].ui == kUiBrLaunch) focus_ = int(i);
+        }
+#endif
         if (code == kInQuit) return Action::Quit;
         if (code == kInContinue && g.installed && !g.resume_time.empty()) return Action::Continue;
         if (code == kInChangeRom && g.installed) return Action::ChangeRom;
@@ -2784,12 +2914,13 @@ void Window::draw_about(const View& view, const std::vector<Stop>& stops, uint32
 void Window::draw(const View& view, const std::vector<Stop>& stops, bool present) {
     if (suite(view)) { w_ = float(sbs_width(view)); h_ = 720; }
     const uint32_t accent = active_accent(view);
-    if (suite(view) && (page_ == 0 || page_ == 4 || page_ == 5)) {
+    if (suite(view) && (page_ == 0 || page_ == 4 || page_ == 5 || page_ == 6)) {
         SDL_SetRenderDrawColor(renderer_, R(kMidnight), G(kMidnight), B(kMidnight), 255);
         SDL_RenderClear(renderer_);
         if (page_ == 0 && side_by_side_home(view)) draw_side_by_side(view, stops);
         else if (page_ == 0) draw_picker(view, stops);
         else if (page_ == 4) draw_game_page(view, stops);
+        else if (page_ == 6) draw_boss_rush_page(view, stops);
         else draw_launcher_options(view, stops);
     } else {
         draw_background(view);
@@ -3187,6 +3318,43 @@ Action Window::activate(View& view, const std::vector<Stop>& stops, int index) {
             case kUiOptRow: if (opt_row_ != s.ui_arg) { opt_row_ = s.ui_arg; } return Action::None;
             case kUiOptLess: opt_row_ = s.ui_arg; return suite_key(view, kInLeft);
             case kUiOptMore: opt_row_ = s.ui_arg; return suite_key(view, kInRight);
+            case kUiBossRush:
+#ifdef NTR_SUITE_BUILD
+                if (view.boss_rush) { page_ = 6; scroll_y_ = 0; }
+#endif
+                return Action::None;
+            case kUiBrGame:
+#ifdef NTR_SUITE_BUILD
+                if (view.boss_rush) view.boss_rush->select_game(s.ui_arg);
+#endif
+                return Action::None;
+            case kUiBrMode:
+#ifdef NTR_SUITE_BUILD
+                if (view.boss_rush) view.boss_rush->menu().cycle_mode(s.ui_arg);
+#endif
+                return Action::None;
+            case kUiBrPreset:
+#ifdef NTR_SUITE_BUILD
+                if (view.boss_rush) view.boss_rush->menu().cycle_preset(s.ui_arg);
+#endif
+                return Action::None;
+            case kUiBrOrder:
+#ifdef NTR_SUITE_BUILD
+                if (view.boss_rush) view.boss_rush->menu().cycle_order();
+#endif
+                return Action::None;
+            case kUiBrBoss:
+#ifdef NTR_SUITE_BUILD
+                if (view.boss_rush) view.boss_rush->menu().cycle_practice_boss(s.ui_arg);
+#endif
+                return Action::None;
+            case kUiBrLaunch:
+#ifdef NTR_SUITE_BUILD
+                if (view.boss_rush && view.boss_rush->selected_slot().playable && !view.boss_rush->selected_slot().coming_later) {
+                    return Action::LaunchBossRush;
+                }
+#endif
+                return Action::None;
         }
         return Action::None;
     }
@@ -3360,6 +3528,29 @@ Action Window::move(View& view, const std::vector<Stop>& stops, int dy, int dx) 
                 show_focus(view);  // (the row that came in may still be cut by the card's edge)
                 return Action::None;
             }
+        }
+    }
+    // Boss Rush: Up / Down go from row to row, Left / Right change the row's value (or the game).
+    if (page_ == 6) {
+        auto pair = [](int ui) { return ui == kUiBrMode || ui == kUiBrPreset || ui == kUiBrOrder || ui == kUiBrBoss; };
+        if (dx != 0 && (pair(cur.ui) || cur.ui == kUiBrGame)) {
+            const int want = cur.ui == kUiBrGame ? (dx > 0 ? 1 : 0) : (dx > 0 ? 1 : -1);
+            for (size_t i = 0; i < stops.size(); i++)
+                if (stops[i].ui == cur.ui && stops[i].ui_arg == want) {
+                    focus_ = int(i);
+                    return activate(view, stops, focus_);
+                }
+        }
+        if (dy != 0) {
+            const int n = int(stops.size());
+            int to = focus_;
+            do to = (to + dy + n) % n;
+            while (to != focus_ && stops[size_t(to)].at.y == cur.at.y);
+            // (on a row's "Next", so that Enter goes forward)
+            for (int i = 0; pair(stops[size_t(to)].ui) && i < n; i++)
+                if (stops[size_t(i)].ui == stops[size_t(to)].ui && stops[size_t(i)].ui_arg == 1) { to = i; break; }
+            focus_ = to;
+            return Action::None;
         }
     }
     const int delta = (dy != 0) ? dy : dx;
@@ -3724,6 +3915,7 @@ Action Window::run(View& view) {
                     else if (sc == SDL_SCANCODE_Q) code = kInQuit;
                     else if (sc == SDL_SCANCODE_R) code = kInContinue;
                     else if (sc == SDL_SCANCODE_U) code = kInUpdate;
+                    else if (sc == SDL_SCANCODE_B) code = kInBossRush;
                     if (code >= 0) { const Action a = suite_key(view, code); if (a != Action::None) return a; }
                     continue;
                 }
@@ -3808,6 +4000,7 @@ Action Window::run(View& view) {
                     else if (pad_b == ntr::kPadWest) code = kInDetails;
                     else if (pad_b == ntr::kPadNorth) code = kInMusic;
                     else if (pad_b == ntr::kPadBack) code = kInOptions;
+                    else if (pad_b == ntr::kPadRightStick) code = kInBossRush;
                     else if (pad_b == ntr::kPadStart) code = kInConfirm;  // Start never quits
                     else if (pad_b == ntr::kPadLeftShoulder || pad_b == ntr::kPadRightShoulder) code = kInFlip;
                     if (code >= 0) { const Action a = suite_key(view, code); if (a != Action::None) return a; }
