@@ -4,6 +4,7 @@
 #include <map>
 
 #include "ph_assist.hpp"
+#include "ph_hero_mode.hpp"
 #include "ph_hooks.hpp"
 #include "ph_chu_map.hpp"
 
@@ -509,8 +510,34 @@ static void test_chu_map() {
     CHECK(m.step(in).move);
 }
 
+static void test_hero_mode() {
+    using ph::hero::kHeartActorId;
+    using ph::hero::scale_delta;
+    using ph::hero::suppress_spawn;
+    // Off: damage and healing untouched, heart spawns untouched.
+    CHECK(scale_delta(-2, false) == -2);
+    CHECK(scale_delta(-4, false) == -4);
+    CHECK(scale_delta(4, false) == 4);
+    CHECK(!suppress_spawn(kHeartActorId, false));
+    // On: negative deltas doubled, zero/positive untouched, int16_t min clamped.
+    CHECK(scale_delta(-1, true) == -2);
+    CHECK(scale_delta(-2, true) == -4);
+    CHECK(scale_delta(-6, true) == -12);
+    CHECK(scale_delta(-20000, true) == -32768);
+    CHECK(scale_delta(0, true) == 0);
+    CHECK(scale_delta(4, true) == 4);
+    CHECK(scale_delta(12, true) == 12);
+    // Only recovery-heart ('HART') spawns are suppressed.
+    CHECK(suppress_spawn(kHeartActorId, true));
+    CHECK(kHeartActorId == 0x48415254u);
+    CHECK(!suppress_spawn(0x464C414Cu, true));  // 'FLAL' arrows
+    CHECK(!suppress_spawn(0x464C424Du, true));  // 'FLBM' bombs
+    CHECK(!suppress_spawn(0u, true));
+}
+
 int main() {
     test_no_dizziness();
+    test_hero_mode();
     test_shout_cry();
     test_main_menu();
     test_chu_map();

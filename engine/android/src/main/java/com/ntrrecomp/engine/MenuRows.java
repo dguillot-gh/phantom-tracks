@@ -116,6 +116,9 @@ final class MenuRows {
         add("game.dizziness", GAME, MAIN, "", "Dizziness", TOGGLE,
                 "As on the DS: many rolls or spin attacks in a row leave Link dazed. Off: he never gets dizzy.", false,
                 BOTH_GAMES, "");
+        add("game.hero_mode", GAME, MAIN, "", "Hero Mode", TOGGLE,
+                "Double damage to Link and no recovery hearts dropped in the world. Off: normal difficulty.", false,
+                PH, "");
         add("ship.controls", GAME, MAIN, "SHIP", "Ship controller controls", TOGGLE,
                 "At sea the buttons under Ship buttons (Controls, Gamepad buttons) go and stop, jump, fire the cannon "
                         + "and open the sea chart; the triggers go and stop too, the left stick moves the crosshair, the "
