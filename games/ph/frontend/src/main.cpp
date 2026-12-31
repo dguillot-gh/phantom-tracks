@@ -162,6 +162,7 @@
 #include "settings_file.hpp"
 #include "vehicle_input.hpp"
 #include "ph_actions.hpp"
+#include "ph_chu_drive.hpp"
 #include "ph_chu_map.hpp"
 #include "item_aim.hpp"
 #include "item_targets.hpp"
@@ -485,6 +486,7 @@ struct Settings {
     bool start_hold = false;    // holding Start for 1.5 s opens the menu; a tap passes Start to the game
     int aim_mode = 0;  // an item held ready (L / R): 0 Item-aware (item_aim.hpp), 1 Classic pointer, 2 Targets (item_targets.hpp)
     int aim_speed = 2;  // the item-aware aiming's speed (drawing a path, moving the reticle): 0..4, 2 the middle
+    int bombchu_mode = 0;  // Bombchu: 0 its map, a route drawn (as the game), 1 driven with the stick (ph_chu_drive.hpp)
     int item_hold = 0;  // L / R and the item: 0 held while they are held, 1 a press holds it ready until the next (ItemHold)
     int text_speed = 0;     // the game's messages: 0 as on the DS, 1 Fast, 2 Faster (text_speed.hpp)
     bool dizziness = true;  // rolls or spins in a row leave Link dazed, as on the DS
@@ -640,6 +642,7 @@ Settings load_settings(const fs::path& p) {
         else if (k == "start_hold") s.start_hold = v != "0";
         else if (k == "aim_mode") s.aim_mode = static_cast<int>(ntr::parse_aim_mode(v));
         else if (k == "aim_speed") s.aim_speed = std::clamp(std::atoi(v.c_str()), 0, 4);
+        else if (k == "bombchu_mode") s.bombchu_mode = std::clamp(std::atoi(v.c_str()), 0, 1);
         else if (k == "item_hold") s.item_hold = std::clamp(std::atoi(v.c_str()), 0, 1);
         else if (k == "text_speed") s.text_speed = std::clamp(std::atoi(v.c_str()), 0, 2);
         else if (k == "dizziness") s.dizziness = v == "1";
@@ -745,6 +748,7 @@ bool save_settings(const fs::path& p, const Settings& s) {
     f << "start_hold=" << (s.start_hold ? 1 : 0) << "\n";
     f << "aim_mode=" << ntr::aim_mode_to_ini(ntr::clamp_aim_mode(s.aim_mode)) << "\n";
     f << "aim_speed=" << s.aim_speed << "\n";
+    f << "bombchu_mode=" << s.bombchu_mode << "\n";
     f << "item_hold=" << s.item_hold << "\n";
     f << "text_speed=" << s.text_speed << "\n";
     f << "dizziness=" << (s.dizziness ? 1 : 0) << "\n";
@@ -1045,6 +1049,7 @@ struct Shared {
     std::atomic<int> pad_mode{0};  // the Controls setting: 0 Auto, 1 Controller (always the pointer), 2 Touch (never)  // a controller is connected (the pointer is drawn only then, or once used)
     std::atomic<int> aim_mode{0};  // the Item aiming setting: 0 Item-aware, 1 Classic pointer, 2 Targets
     std::atomic<int> aim_speed{2};  // the Aim speed setting: 0..4 (item_aim.hpp, aim_speed_px)
+    std::atomic<int> bombchu_mode{0};  // the Bombchu setting: 0 Draw a route, 1 Drive it
     std::atomic<int> item_hold{0};  // the Item hold setting: 0 Hold, 1 Toggle (item_aim.hpp, ItemHold)
     std::atomic<bool> dizziness{true};  // the Dizziness setting
     std::atomic<bool> cannon_assist{false};  // the Cannon aim assist setting
@@ -1613,6 +1618,25 @@ public:
         // (the Shooting Range's bow: in his hands without them)
         const bool range_bow = ph::aim::range_bow(ph::warp::current_course(), ph::warp::current_map(),
                                                   [this](uint32_t a) { return rt_->peek32(a); });
+        // "Bombchu: Drive it" (ph_chu_drive.hpp): L or R held, RT or A sends it off - no map, so the game does not see L or R;
+        // then the stick (or the direction keys) is its, and RT or A explodes it. Controls: Touch keeps the map.
+        {
+            const bool mine = s_.bombchu_mode.load() == 1 && pad_play && s_.pad_mode.load() != 2 && link_free && !boat_on && !touching &&
+                              ph::aim::equipped([this](uint32_t a) { return rt_->peek32(a); }) == ph::aim::kBombchuBag;
+            const bool drives = ph::chudrive::running() && link_free;
+            const bool ready = mine && (held & (ntr::KeyL | ntr::KeyR));
+            const bool rt_now = !s_.rt_mapped.load() && vraw_.rt >= 0.5f;
+            const bool use = (rt_now && !chu_rt_) || (pressed & ntr::KeyA);
+            chu_rt_ = rt_now;
+            const auto axis = [&](uint32_t neg, uint32_t pos) { return (held & pos ? 1.0f : 0.0f) - (held & neg ? 1.0f : 0.0f); };
+            const float kx = axis(ntr::KeyLeft, ntr::KeyRight), ky = axis(ntr::KeyUp, ntr::KeyDown);
+            const bool keys = kx != 0 || ky != 0;
+            ph::chudrive::set_input(link_free, ready && use && !drives, drives && use, keys ? kx : vraw_.lx, keys ? ky : vraw_.ly);
+            if (ready || drives) {
+                const uint32_t gone = ntr::KeyL | ntr::KeyR | ntr::KeyA | (drives ? uint32_t(ntr::KeyB) | ntr::Pointer::kDpad : 0u);
+                held &= ~gone, pressed &= ~gone;
+            }
+        }
         const bool item = pad_play && link_free && !boat_on && ((held & (ntr::KeyL | ntr::KeyR)) || range_bow);
         item_ready_ = item;
         // (the Controls setting: Touch never uses the pointer; Controller always shows it)
@@ -2255,7 +2279,7 @@ public:
         ph::padhooks::set_placing(pad_play);
         ph::padhooks::set_clean_keys(pad_play);  // (Layout below gives the game its buttons: a patch's own checks aside)
         // (aiming: Link walks while the pen is up, stands while it is down; A and B are the item's, not his)
-        const bool walk = !choice_.active && !shop_.active && !aim.suppress_move;
+        const bool walk = !choice_.active && !shop_.active && !aim.suppress_move && !ph::chudrive::running();  // (Link stands while he drives a Bombchu)
         ph::padhooks::set_stick(walk ? stick_x : 0.0f, walk ? stick_y : 0.0f);
         // A controller's D-pad is for menus: it does not walk Link (a block or a lever held still takes it, and Select's screens).
         if (link_free && !pointing && !choice_.active && !shop_.active && !at_block && !(held & ntr::KeySelect))
@@ -4679,6 +4703,7 @@ private:
             ms.start_hold = view.start_hold;
             ms.aim_mode = view.aim_mode;
             ms.aim_speed = view.aim_speed;
+            ms.bombchu_mode = view.bombchu_mode;
             ms.item_hold = view.item_hold;
             ms.text_speed = view.text_speed;
             ms.dizziness = view.dizziness;
@@ -5189,6 +5214,7 @@ private:
     ntr::ItemAim aim_;
     bool aim_touched_ = false;  // (its pen was down last frame; how far this touch went to clear a moved HUD piece)
     int aim_shift_x_ = 0, aim_shift_y_ = 0;
+    bool chu_rt_ = false;  // (RT was down last frame: "Bombchu: Drive it")
     ntr::ItemHold hold_;  // (the Item hold setting's Toggle)
     ntr::AimHud aim_hud_;
     // Item aiming "Targets" (item_targets.hpp): what the item in hand can be aimed at, and the one chosen, given to ItemAim.
@@ -6581,6 +6607,7 @@ int main(int argc, char** argv) {
     // ---- the game, on its own thread with a large stack (the recompiled code nests deeply) ----
     const bool is_europe = std::strcmp(known->game_code, "AZEP") == 0;
     ph::boat::set_release(known->game_code, known->revision);
+    ph::chudrive::set_release(is_europe);
     ph::sailing::set_release(known->game_code);
     // A patched ROM: Button actions take over from the patch's own code where every place it changes has a hook
     // (ph_pad_hooks.hpp, patch_takes_over: the USA D-pad patch). Another patched dump plays Link with its own code:
@@ -6907,6 +6934,7 @@ int main(int argc, char** argv) {
         ms.start_hold = settings.start_hold;
         ms.aim_mode = settings.aim_mode;
         ms.aim_speed = settings.aim_speed;
+        ms.bombchu_mode = settings.bombchu_mode;
         ms.item_hold = settings.item_hold;
         ms.text_speed = settings.text_speed;
         ms.dizziness = settings.dizziness;
@@ -6983,6 +7011,7 @@ int main(int argc, char** argv) {
         settings.start_hold = ms.start_hold;
         settings.aim_mode = ms.aim_mode;
         settings.aim_speed = ms.aim_speed;
+        settings.bombchu_mode = ms.bombchu_mode;
         settings.item_hold = ms.item_hold;
         settings.text_speed = ms.text_speed;
         settings.dizziness = ms.dizziness;
@@ -8038,6 +8067,7 @@ int main(int argc, char** argv) {
         shared.choice_select = settings.choice_select;
         shared.aim_mode = settings.aim_mode;
         shared.aim_speed = settings.aim_speed;
+        shared.bombchu_mode = settings.bombchu_mode;
         shared.item_hold = settings.item_hold;
         ntr::text_speed::g_setting = settings.text_speed;
         shared.dizziness = settings.dizziness;
@@ -8326,6 +8356,7 @@ int main(int argc, char** argv) {
         }
         if (const int want = ntr::pad::aim_mode.exchange(-1); want >= 0 && want <= 2) settings.aim_mode = want, changed = true;
         if (const int want = ntr::pad::aim_speed.exchange(-1); want >= 0 && want <= 4) settings.aim_speed = want, changed = true;
+        if (const int want = ntr::pad::bombchu_mode.exchange(-1); want >= 0 && want <= 1) settings.bombchu_mode = want, changed = true;
         if (const int want = ntr::pad::item_hold.exchange(-1); want >= 0 && want <= 1) settings.item_hold = want, changed = true;
         if (const int want = ntr::pad::text_speed.exchange(-1); want >= 0 && want <= 2) settings.text_speed = want, changed = true;
         if (const int want = ntr::pad::dizziness.exchange(-1); want >= 0) settings.dizziness = want != 0, changed = true;

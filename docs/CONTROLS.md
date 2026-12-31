@@ -235,7 +235,7 @@ with the mouse you can click a target anywhere in the picture.
 | Bow | Aim, hold Use, release to shoot |
 | Bombs | Use throws toward the aim, distance from stick push or mouse distance. Quick drops one at Link's feet |
 | Boomerang | Hold Use and draw the path, release to throw. LT slows the pen, B walks it back |
-| Bombchu | Ready opens its map, the pointer on Link. Hold A or RT and draw the path from him, let go, then A or RT on GO!. The D-pad goes between GO! and CANCEL |
+| Bombchu | Ready opens its map, the pointer on Link. Hold A or RT and draw the path from him, let go, then A or RT on GO!. The D-pad goes between GO! and CANCEL With **Controls > Bombchu** set to **Drive it** there is no map: RT or A sends it off the way Link faces, the left stick or the direction keys steer it, and RT or A explodes it. It also explodes where it can go no further, or after 100 squares. A finger or the mouse on the item's button still brings the map |
 | Grappling Hook, Whip | Move the reticle, tap Use, or hold, move and release to drag. Quick taps just in front of Link |
 | Hammer | Reticle, tap Use, or hold to charge |
 | Shovel | Reticle, starting just in front of Link; tap Use to dig |

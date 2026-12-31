@@ -108,6 +108,7 @@ public final class NativeInput {
     public static native int[] nativeMenuPicture(int slot);
     /** Item hold: 0 Hold (L / R held), 1 Toggle (a press holds the item ready until the next). */
     public static native void nativeSetItemHold(int v);
+    public static native void nativeSetBombchuMode(int v);
     public static native void nativeSetTextSpeed(int v);        // 0 as on the DS, 1 Fast, 2 Faster
     public static native void nativeSetDizziness(boolean on);   // on: as on the DS
     public static native void nativeSetCannonAssist(boolean on);

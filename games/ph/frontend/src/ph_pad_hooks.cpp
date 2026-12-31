@@ -1,4 +1,5 @@
 #include "ph_pad_hooks.hpp"
+#include "ph_chu_drive.hpp"
 
 #include <utility>
 
@@ -665,6 +666,7 @@ extern "C" int ph_pad_post(NtrCpu* c) {
 // After Link's update: locked on, he looks at it. The way he walks is kept for the next one (face_back), where the game
 // turns him from it. At rest he stays as he looks.
 extern "C" void ph_pad_face(NtrCpu* c) {
+    ph_chu_send(c);  // ("Bombchu: Drive it")
     g_walk_angle = -1;
     if (!g_active || !g_locked || g_act.on() || g_frame - g_control_frame > 4 || g_frame - g_grab_frame <= 2 || holding_lever() ||
         rub_clash() || frozen()) return;
