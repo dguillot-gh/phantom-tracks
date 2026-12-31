@@ -530,10 +530,10 @@ void accessibility_rows(const MenuState& s, std::vector<MenuRow>& out) {
                          tr("Ship and train hints", "Ayudas del barco y el tren"),
                          s.vehicle_hints,
                          s.game == MenuGame::PhantomHourglass
-                             ? tr("At sea, your buttons beside the ship's own controls: Go, Stop, Menu, Jump and Route.",
-                                  "En el mar, tus botones junto a los controles del barco: avanzar, parar, menú, salto y ruta.")
-                             : tr("On the train, your buttons beside its own controls: the lever, the whistle, Route, Menu and the rail switch.",
-                                  "En el tren, tus botones junto a sus controles: la palanca, el silbato, la ruta, el menú y el cambio de vía.")));
+                             ? tr("At sea, your buttons beside the ship's own controls: Go, Stop, Menu, Jump and Route. On foot, a line while a boomerang is aimed at targets.",
+                                  "En el mar, tus botones junto a los controles del barco: avanzar, parar, menú, salto y ruta. A pie, una línea al apuntar el bumerán a varios objetivos.")
+                             : tr("On the train, your buttons beside its own controls: the lever, the whistle, Route, Menu and the rail switch. On foot, a line while a boomerang is aimed at targets.",
+                                  "En el tren, tus botones junto a sus controles: la palanca, el silbato, la ruta, el menú y el cambio de vía. A pie, una línea al apuntar el bumerán a varios objetivos.")));
     if (s.button_text_rules) {
         MenuRow bt = toggle(kRowButtonText, "controls.button_text", tr("Button names in text", "Botones en textos"),
                             s.button_text,

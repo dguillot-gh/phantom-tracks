@@ -288,6 +288,7 @@ public:
     void reset() { *this = TargetAim(); }
     const TargetHudState& hud() const { return hud_; }
     bool throwing() const { return points_ > 0; }  // a boomerang's path is being drawn, by itself
+    bool chaining() const { return hud_.visible && !throwing() && engine_.boomerang_queue_count() > 0; }  // its targets are being chosen
     bool by_keys() const { return keys_; }           // the direction keys choose: they do not walk Link
     uint64_t selected() const { return engine_.selected_id(); }
 

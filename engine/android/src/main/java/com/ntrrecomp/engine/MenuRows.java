@@ -425,7 +425,7 @@ final class MenuRows {
                         + "still works.");
         add("display.vehicle_hints", ACCESSIBILITY, "", "Ship and train hints", TOGGLE,
                 "With a controller, your buttons beside the ship's and the train's own controls: the lever, Jump or the "
-                        + "whistle, Route and Menu.");
+                        + "whistle, Route and Menu. On foot, a line while a boomerang is aimed at targets.");
         add("controls.button_text", ACCESSIBILITY, "", "Button names in text", TOGGLE,
                 "With Button actions, the game's instructions for the stylus name the buttons that do it instead.");
         add("controls.button_icons", ACCESSIBILITY, "", "Button icons", TOGGLE,

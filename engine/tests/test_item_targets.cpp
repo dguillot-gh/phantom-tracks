@@ -1,3 +1,4 @@
+#include "aim_hint.hpp"
 #include "item_aim.hpp"
 #include "item_targets.hpp"
 #include "target_hud.hpp"
@@ -7,6 +8,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <string>
+#include <utility>
 
 namespace {
 
@@ -580,6 +582,26 @@ void test_boomerang_path_through_targets() {
     assert(!rig.targets.throwing() && !rig.aim.pen_down());
 }
 
+// The line of buttons while a boomerang's targets are chosen: what it says, and that it keeps off the minimap.
+void test_hint_line() {
+    const ntr::AimHintKeys keys{"Stick", "RT", "B"};
+    const std::string line = ntr::aim_hint_text(ntr::AimHint::Chain, keys);
+    assert(line.find("Stick") != std::string::npos && line.find("RT") != std::string::npos && line.find("B ") != std::string::npos);
+    assert(ntr::aim_hint_text(ntr::AimHint::Chain, {"Stick", "", "B"}).find("throw") == std::string::npos);
+    assert(ntr::aim_hint_text(ntr::AimHint::None, keys).empty());
+    const auto apart = [](const ntr::Rect& a, const ntr::Rect& b) { return a.x >= b.x + b.w || b.x >= a.x + a.w || a.y >= b.y + b.h || b.y >= a.y + a.h; };
+    for (const auto& [w, h] : {std::pair{640.f, 480.f}, {1280.f, 800.f}, {1280.f, 720.f}, {1680.f, 720.f}, {500.f, 470.f}}) {
+        const ntr::Rect pic{0, 0, w, h};
+        for (const ntr::Rect& map : {ntr::Rect{}, ntr::Rect{0, h * 0.7f, w * 0.25f, h * 0.3f}, ntr::Rect{w * 0.7f, h * 0.7f, w * 0.3f, h * 0.3f}, ntr::Rect{0, h * 0.6f, w * 0.9f, h * 0.4f}}) {
+            const ntr::Rect r = ntr::aim_hint_rect(pic, h * 0.6f, h * 0.05f, map);
+            if (r.w <= 0) continue;  // (no room: left out)
+            assert(r.x >= 0 && r.x + r.w <= w && r.y >= h * 0.8f && r.y + r.h <= h);
+            if (map.w > 0) assert(apart(r, map));
+        }
+        assert(ntr::aim_hint_rect(pic, h * 0.6f, h * 0.05f, {}).w > 0);
+    }
+}
+
 void test_leading_what_walks() {
     ntr::TargetMotion m;
     const ntr::TargetLead lead{2.0f, 3.0f};
@@ -607,6 +629,7 @@ void test_leading_what_walks() {
 } // namespace
 
 int main() {
+    test_hint_line();
     test_leading_what_walks();
     test_no_target_is_item_aware();
     test_the_pen_goes_to_the_target();

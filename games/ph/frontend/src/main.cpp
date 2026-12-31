@@ -4418,6 +4418,10 @@ private:
                 gl_->draw_top_subtitles_on_bottom(v.bottom, bot_extra, ui,
                                                   single && single_.scene == ntr::SingleScene::Field ? 0.86f : 0.0f);
             }
+            if (view.vehicle_hints && aim_active_ && aim_targeted_ && targets_.chaining())  // (a boomerang's targets being chosen)
+                ntr::draw_aim_hint(*gl_, v.bottom, ntr::aim_hint_text(ntr::AimHint::Chain, hint_keys.aim),
+                                   single ? (single_.mini_shown ? single_.mini : ntr::Rect{})
+                                          : ntr::Rect{float(ntr::pad::map_x.load()), float(ntr::pad::map_y.load()), float(ntr::pad::map_w.load()), float(ntr::pad::map_h.load())});
             draw_vehicle_zones();
             {
                 const ntr::GlPresenter::BentOver bent(*gl_, v.bottom);
@@ -8499,6 +8503,20 @@ int main(int argc, char** argv) {
                     hk.vehicle.act = of(ntr::kVbJump);
                     hk.vehicle.menu = pad_names ? pad_text_name(pad, settings.buttons.pad[size_t(ntr::kDsStart)], icons_on)
                                                 : key_text_name(settings.buttons.key[size_t(ntr::kDsStart)], icons_on);
+                }
+                {  // (a boomerang aimed at several targets: aim_hint.hpp; a phone without a controller: its on-screen buttons)
+                    const bool icons_on = settings.button_icons;
+                    const bool rt_free = pad_button_bit(settings.buttons, ntr::kPadRightTrigger) == 0;
+                    const auto of = [&](int ds) {
+                        return pad_names   ? pad_text_name(pad, settings.buttons.pad[size_t(ds)], icons_on)
+                               : key_names ? key_text_name(settings.buttons.key[size_t(ds)], icons_on)
+                               : icons_on  ? ntr::icons::ds_button_icon(ds)
+                                           : std::string(ntr::kDsButtonNames[ds]);
+                    };
+                    hk.aim.use = pad_names && rt_free ? pad_text_name(pad, ntr::kPadRightTrigger, icons_on) : of(ntr::kDsA);
+                    hk.aim.back = of(ntr::kDsB);
+                    const std::string stick = icons_on && pad_names ? ntr::icons::pad_icon(ntr::icons::pad_family(pad), ntr::icons::kStick) : "";
+                    hk.aim.pick = !stick.empty() ? stick : key_names ? ntr::tr("Arrows", "Flechas") : ntr::tr("Stick", "Palanca");
                 }
                 if (!(hk == hint_keys_shown)) {
                     hint_keys_shown = hk;
