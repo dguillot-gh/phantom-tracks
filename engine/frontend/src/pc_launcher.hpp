@@ -271,6 +271,7 @@ private:
     void draw_launcher_options(const View& view, const std::vector<Stop>& stops);
     void draw_boss_rush_page(const View& view, const std::vector<Stop>& stops);
     void draw_pc_rail(const View& view, const std::vector<Stop>& stops);
+    float beta_badge(float x, float cy);  // the in-game menu's BETA mark; gives its width
     bool ui_hot(const std::vector<Stop>& stops, int ui, int arg = 0) const;
     void pc_button(const SDL_FRect& r, const std::string& label, uint32_t accent, bool primary, bool hot,
                    bool enabled = true);

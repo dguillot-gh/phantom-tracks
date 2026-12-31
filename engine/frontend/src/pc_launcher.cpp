@@ -1170,6 +1170,13 @@ void Window::title_fit(const GameEntry& g, const SDL_FRect& box, bool centre) {
     SDL_RenderTexture(renderer_, tex, nullptr, &dst);
 }
 // The sidebar, shared with Settings and About: same rail, same colours.
+float Window::beta_badge(float x, float cy) {
+    const float w = text_width("BETA", kSmall) + 14;
+    round_border({x, cy - 10, w, 20}, 4, kMuted, 255);
+    text(x + 7, bl(cy + kSizes[kSmall] * 0.36f, kSmall), "BETA", kSmall, kMuted);
+    return w;
+}
+
 void Window::draw_pc_rail(const View& view, const std::vector<Stop>& stops) {
     const int sel = std::clamp(view.selected_game, 0, 1);
     round_rect({0, 0, kSidebarW, 720}, 0, kRailBg, 255);
@@ -1216,7 +1223,9 @@ void Window::draw_pc_rail(const View& view, const std::vector<Stop>& stops) {
 #ifdef NTR_SUITE_BUILD
     if (view.boss_rush) {
         text(20, 510, "MODES", kSmall, kDim);
-        row(rail_boss_rush(), "Boss Rush", page_ == 6, ui_hot(stops, kUiBossRush), 0xE8B968);
+        const SDL_FRect r = rail_boss_rush();
+        row(r, "Boss Rush", page_ == 6, ui_hot(stops, kUiBossRush), 0xE8B968);
+        beta_badge(r.x + 14 + text_width("Boss Rush", kBody) + 10, r.y + r.h / 2);
     }
 #endif
     pc_button(rail_report(), "Report a bug", kGameLight[sel], false, ui_hot(stops, kUiReport));
@@ -1541,7 +1550,8 @@ void Window::draw_boss_rush_page(const View& view, const std::vector<Stop>& stop
     const uint32_t accent = br->selected_game_index() == 0 ? 0x22B8CF : 0x40C057;
     pc_button(back_rect(), "Back", accent, false, ui_hot(stops, kUiBack));
     text(264, 72, "BOSS RUSH MODE", kHeading, kText);
-    text(530, 82, "Played on a copy of your save. Your own save is not touched.", kSmall, kMuted);
+    const float beta_x = 264 + text_width("BOSS RUSH MODE", kHeading) + 12;
+    text(beta_x + beta_badge(beta_x, 88) + 14, 82, "Played on a copy of your save. Your own save is not touched.", kSmall, kMuted);
 
     // Game selector pills
     pc_button(br_game_btn(0), "Phantom Hourglass", 0x22B8CF, br->selected_game_index() == 0,
