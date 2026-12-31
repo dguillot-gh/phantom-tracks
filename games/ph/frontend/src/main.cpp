@@ -6668,7 +6668,10 @@ int main(int argc, char** argv) {
     if (!lifecycle_watch_registered) std::fprintf(stderr, "android: could not register SDL lifecycle event watch: %s\n", SDL_GetError());
 #endif
     GameThreadArgs args{&shared, window, &host, std::move(rom), code, {}};
-    args.keep_rom = dev || !script_path.empty();  // (developers and test scripts: the dev sandbox)
+    const auto br_cli = ntr::boss_rush_host::parse_cli_args(
+        argc, argv, ntr::remaster::boss_rush::BossGame::PhantomHourglass);
+    // (developers and test scripts: the dev sandbox; Boss Rush, which plays on a copy of the save: for every player)
+    args.keep_rom = dev || !script_path.empty() || br_cli.enabled;
     shared.can_restart = args.keep_rom;
     args.options.save_data = read_file(save_path);
     args.options.console_name = "Link";
@@ -6822,8 +6825,6 @@ int main(int argc, char** argv) {
     shared.boss_rush.store(&boss_rush, std::memory_order_release);
     ntr::boss_rush_ui::BossRushUi boss_rush_ui;
     shared.boss_rush_ui.store(&boss_rush_ui, std::memory_order_release);
-    const auto br_cli = ntr::boss_rush_host::parse_cli_args(
-        argc, argv, ntr::remaster::boss_rush::BossGame::PhantomHourglass);
     bool br_cli_started = false;
 #ifdef __ANDROID__
 #endif
