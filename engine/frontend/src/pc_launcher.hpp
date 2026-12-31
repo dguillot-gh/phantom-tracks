@@ -19,6 +19,8 @@
 
 namespace ntr::launcher {
 
+class BossRushLauncherModel;
+
 enum class Action {
     None,
     Play,
@@ -46,6 +48,7 @@ enum class Action {
     CloseControllerMap,
     ToggleMusic,
     MakePortable,
+    LaunchBossRush,
 };
 
 enum class Category {
@@ -182,6 +185,7 @@ struct View {
     std::function<int()> music_hint;
     std::function<void(View&)> refresh_update;  // live updater state, polled in run()
     std::function<void()> on_splash_done;  // optional; the intro plays on every open
+    BossRushLauncherModel* boss_rush = nullptr;
 };
 
 struct BuildProgress {
@@ -270,7 +274,9 @@ private:
     double sbs_width(const View& view) const;  // wider slanted canvas, else 1280
     void draw_game_page(const View& view, const std::vector<Stop>& stops);
     void draw_launcher_options(const View& view, const std::vector<Stop>& stops);
+    void draw_boss_rush_page(const View& view, const std::vector<Stop>& stops);
     void draw_pc_rail(const View& view, const std::vector<Stop>& stops);
+    float alpha_badge(float x, float cy);  // the in-game menu's badge, "ALPHA"; gives its width
     bool ui_hot(const std::vector<Stop>& stops, int ui, int arg = 0) const;
     void pc_button(const SDL_FRect& r, const std::string& label, uint32_t accent, bool primary, bool hot,
                    bool enabled = true);

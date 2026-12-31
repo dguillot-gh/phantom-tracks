@@ -9,6 +9,7 @@
 #include "ph_pad_hooks.hpp"
 #include "ph_sea_calls.hpp"
 #include "ph_text.hpp"
+#include "ph_warp.hpp"
 #include "text_speed.hpp"
 
 extern "C" int ph_find_exit(NtrCpu* c);  // ph_temple.cpp
@@ -42,9 +43,10 @@ namespace {
 struct Addresses {
     uint32_t os_irq_table;                  // OS_IRQTable (DTCM): the literal OS_IrqHandler loads
     uint32_t os_irq_handler_thread_switch;  // OS_IrqHandler_ThreadSwitch (ITCM): the LR OS_IrqHandler sets
+    uint32_t warp_handler;                  // func_ov005_02100ae0: immediate exit handler (US 0x02100A60, EU 0x02100AE0)
 };
-constexpr Addresses kUsa = {0x027E0014, 0x01FFA4E4};
-constexpr Addresses kEur = {0x027E0014, 0x01FFA4E4};
+constexpr Addresses kUsa = {0x027E0014, 0x01FFA4E4, 0x02100A60};
+constexpr Addresses kEur = {0x027E0014, 0x01FFA4E4, 0x02100AE0};
 const Addresses* A = &kUsa;
 }  // namespace
 
@@ -150,6 +152,7 @@ extern "C" void ph_camera_planes(NtrCpu* c) {
     const uint32_t field = c->r[0] + 8u;
     const uint32_t cur = ntr_rd32(c, field);
     if ((cur == 0x1555u || wide_aspect(cur)) && cur != aspect) ntr_wr32(c, field, aspect);
+    if (ph::warp::go_pending()) ph::warp::go_now(c, A->warp_handler);
 }
 extern "C" void ph_camera_test(NtrCpu* c) {
     const uint32_t field = c->r[0] + 8u;

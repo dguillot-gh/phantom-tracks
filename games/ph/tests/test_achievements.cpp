@@ -43,7 +43,7 @@ public:
     ntr::VideoSettings video() const override { return {}; }
     void set_fast_cart(bool) override {}
     void set_cpu_speed(int) override {}
-    void set_clock(int) override {}
+    void set_clock(int, int) override {}
     unsigned render_between(double) override { return 0; }
     unsigned render_dual(double) override { return 0; }
     unsigned render_shown() override { return 0; }

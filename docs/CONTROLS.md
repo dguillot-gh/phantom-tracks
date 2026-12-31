@@ -620,7 +620,7 @@ at once in the game's menu; also in the launcher's settings, on PC and phone.
 
 In the Phantom Tracks suite launcher: arrows or the left stick move, Enter or Space confirms,
 Esc goes back, Tab switches game, D is the game page, O launcher options, S settings, M music,
-C change ROM, R continue, U update, Q quit. Settings and About scroll with the wheel or
+C change ROM, R continue, U update, B (or a press on the right stick) Boss Rush, Q quit. Settings and About scroll with the wheel or
 PageUp and PageDown. Tab and the letters work on Home, a game's page and launcher options (R and U on Home, C not on the
 options). Any key or button skips the intro. Dropping a ROM file on the window
 installs it.
