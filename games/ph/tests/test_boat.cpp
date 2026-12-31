@@ -325,7 +325,13 @@ static void test_deck_from_screen() {
 static void test_mode() {
     Readback r = lever(true);
     CHECK(mode(0, r) == ntr::VehicleMode::Boat);
-    CHECK(mode(51, r) == ntr::VehicleMode::Boat);  // (the lever wherever it is shown)
+    // On land a lever still in the sprite buffer is an old one (issue 568): no ship there, nor Faster sailing.
+    for (const int land : {11, 12, 4, 37, 51}) {
+        CHECK(mode(land, r) == ntr::VehicleMode::None);
+        CHECK(mode(land, r, 1) == ntr::VehicleMode::None);
+        CHECK(lever_at_sea(r, land).valid && !lever_at_sea(r, land).lever && !lever_at_sea(r, land).going);
+    }
+    for (const int sea : {0, kShipBattle, kCannonGame, -1}) CHECK(lever_at_sea(r, sea).lever);
     r.lever = false;
     CHECK(mode(0, r) == ntr::VehicleMode::Map);    // (the chart, a scene, the Ghost Ship's wheel)
     CHECK(mode(0, r, 1) == ntr::VehicleMode::Boat);  // (no lever, no chart: the deck, no route)

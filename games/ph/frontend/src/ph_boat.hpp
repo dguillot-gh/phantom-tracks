@@ -138,6 +138,10 @@ constexpr int kShipBattle = 50;  // the course of the fight with Bellum's Ghost 
 // The fight with the Ghost Ship and the Cannon Game never show a lever (the ship sails itself): there the deck alone
 // tells them from the scenes (in the Cannon Game by jump_shown: it has no Menu button either).
 ntr::VehicleMode mode(int course, const Readback& rb, int deck = -1);
+// The lever as read, but only where there is a ship. The game leaves old sprites in its buffer: after a cyclone took a
+// moving ship, the lever can still be read there on land (issue 568: the ship's controls and Faster sailing on foot).
+// A course not known (-1) keeps the lever.
+Readback lever_at_sea(Readback rb, int course);
 
 // The ship's controls, one frame at a time (pure: tests/test_boat.cpp).
 class Boat {

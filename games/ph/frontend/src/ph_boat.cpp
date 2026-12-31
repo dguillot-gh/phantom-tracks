@@ -147,7 +147,13 @@ void sight_tap(float ox, float oy, float sx, float sy, int& tx, int& ty) {
     ntr::edge_safe_touch(ox, oy, sx, sy, tx, ty);
 }
 
-ntr::VehicleMode mode(int course, const Readback& rb, int deck) {
+Readback lever_at_sea(Readback rb, int course) {
+    if (course > 0 && course != kShipBattle && course != kCannonGame) rb.lever = rb.going = rb.left = false;
+    return rb;
+}
+
+ntr::VehicleMode mode(int course, const Readback& read, int deck) {
+    const Readback rb = lever_at_sea(read, course);
     if (rb.valid) {
         if (course == 0 && deck == 0) return ntr::VehicleMode::Map;  // (the chart, the slate: a lever read is not shown)
         if (rb.lever) return ntr::VehicleMode::Boat;
