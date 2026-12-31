@@ -113,6 +113,7 @@ void log(const char* fmt, ...);
 
 class RuntimeImpl;
 class Arm7Core;
+class RemasterTap;
 
 // Services common to the ARM9 runtime and the recompiled ARM7 core (ntr_* C entry points dispatch through here).
 class GuestCore {
@@ -165,6 +166,8 @@ public:
     }
     void sound_starts(int channel);  // (a note, on one of the sound chip's channels)
     void sort_playing_sounds();      // after a state was loaded: those that play already
+    void set_enhanced_audio(const pt::remaster::audio::AudioRemasterConfig& config) override;
+    MusicProgress music_progress() const override;
     unsigned render_between(double x) override;
     unsigned render_dual(double t) override;
     unsigned render_shown() override;
@@ -338,6 +341,8 @@ private:
     std::unique_ptr<SoundGroups> sound_groups_;
     bool sound_trace_ = false;  // NTR_SOUND_TRACE=1
     std::array<SoundGroups::Sound, 16> sound_traced_{};
+    std::unique_ptr<RemasterTap> remaster_;
+    std::unique_ptr<class MusicSwap> music_;
     uint64_t frames_ = 0;
     uint64_t interp_calls_ = 0, interp_steps_ = 0;
     struct InterpStat { u64 calls = 0, steps = 0; };

@@ -99,6 +99,7 @@
 #include "pad_triggers.hpp"
 #include "input_mode.hpp"
 #include "stylus.hpp"
+#include "game_audio.hpp"
 #include "perf_log.hpp"
 #include "sound_queue.hpp"
 #include "fast_cores.hpp"
@@ -462,6 +463,7 @@ struct Settings {
     int master_volume = 100;   // host master audio volume percent (0..100)
     int music_volume = 100, sfx_volume = 100, beep_volume = 100;  // the same for the songs, the effects, the low health beep
     bool mute_background = false;  // no sound while another program has the keyboard (PC)
+    pt::remaster::audio::AudioRemasterConfig audio;  // enhanced audio (audio_* keys; default off)
     bool perf_log = false;  // developer option: the frame timing log in log.txt too (perf_log.hpp)
     bool minimap = true;      // PC: the screen not shown, small in a corner (minimap.hpp; the phone has its own)
     bool minimap_hints = true;  // Single: the hints beside it ("Map", "Hide")
@@ -548,6 +550,8 @@ Settings load_settings(const fs::path& p) {
             s.beep_volume = std::clamp(std::atoi(v.c_str()), 0, 100);
         } else if (k == "mute_background") {
             s.mute_background = v == "1";
+        } else if (pt::remaster::audio::readAudioSetting(s.audio, k, v)) {
+            // (enhanced audio)
         } else if (k == "interpolate") {
             legacy_interp = v == "1";
             has_legacy_interp = true;
@@ -678,6 +682,7 @@ bool save_settings(const fs::path& p, const Settings& s) {
     f << "sfx_volume=" << s.sfx_volume << "\n";
     f << "beep_volume=" << s.beep_volume << "\n";
     f << "mute_background=" << (s.mute_background ? 1 : 0) << "\n";
+    f << pt::remaster::audio::writeAudioSettings(s.audio);
     f << "perf_log=" << (s.perf_log ? 1 : 0) << "\n";
     f << "subtitles=" << (s.subtitles ? 1 : 0) << "\n";
     f << "button_text=" << (s.button_text ? 1 : 0) << "\n";
@@ -768,7 +773,7 @@ ntr::VideoSettings video_for(const Settings& s) {
 //   <frame> press A+Up [frames]   <frame> touch x,y [frames]   <frame> blow [frames]   <frame> shot file.png
 //   <frame> rclick x,y [frames]   (the right mouse button, over the touch screen)   <frame> rstick x,y [frames]   (-100..100)
 //   <frame> shout [frames]   <frame> lid [frames]   (the lid closed for that many frames, default 30, then open)
-//   <frame> savestate N   <frame> loadstate N   <frame> quit
+//   <frame> savestate N   <frame> loadstate N   <frame> audio N (enhanced audio, 0-4)   <frame> music 0|1|2   <frame> quit
 //   <frame> devstate save|load   (a dev state, dev_states.hpp: a quick save, and the newest one back)
 //   <frame> autosave SECONDS   (an autosave every so many seconds of play from there on; 0: none)
 //   <frame> camera DEGREES HEIGHT   (the free camera on, turned that far and at that height, -1..1: st_freecam.hpp)
@@ -789,6 +794,8 @@ struct ScriptStep {
     bool shout = false;  // ...or a shout
     bool lid = false;  // the lid closed for `frames` frames (ntr::pulse_lid_close)
     int save_slot = 0, load_slot = 0;  // savestate N / loadstate N
+    int audio_mode = -1;  // enhanced audio (0 Off .. 4 7.1)
+    int music = -1;       // the music (0 the game's, 1 enhanced, 2 the player's files)
     int sandbox = 0;  // sandbox on (1) / off (2): the dev sandbox (save_sink.hpp)
     int dev_state = 0;  // devstate save (1) / load (2): a dev state (dev_states.hpp)
     double autosave = -1;  // autosave SECONDS
@@ -849,6 +856,12 @@ bool load_script(const fs::path& p, std::vector<ScriptStep>& out, std::string& e
             (cmd == "blow" ? s.blow : s.shout) = true;
             uint64_t frames;
             if (ss >> frames) s.frames = frames;
+        } else if (cmd == "music") {
+            if (!(ss >> s.music) || s.music < 0 || s.music >= pt::remaster::audio::kMusicChoices)
+                return error = p.string() + ":" + std::to_string(n) + ": music needs 0, 1 or 2", false;
+        } else if (cmd == "audio") {
+            if (!(ss >> s.audio_mode) || s.audio_mode < 0 || s.audio_mode >= pt::remaster::audio::kAudioModes)
+                return error = p.string() + ":" + std::to_string(n) + ": audio needs a mode 0-4", false;
         } else if (cmd == "savestate" || cmd == "loadstate") {
             int slot = 0;
             if (!(ss >> slot) || slot < 1 || slot > kSlots)
@@ -1187,7 +1200,7 @@ bool SDLCALL watch_android_lifecycle(void* userdata, SDL_Event* event) {
 
 class Host final : public ntr::Host {
 public:
-    Host(Shared& s, SDL_Window* window, SDL_AudioStream* audio, std::vector<ScriptStep> script, uint64_t exit_after,
+    Host(Shared& s, SDL_Window* window, ntr::GameAudio& audio, std::vector<ScriptStep> script, uint64_t exit_after,
          bool unpaced)
         : s_(s), window_(window), audio_(audio), script_(std::move(script)), exit_after_(exit_after), unpaced_(unpaced) {}
 
@@ -1299,6 +1312,8 @@ public:
                 if (st.save_slot) s_.state_save = st.save_slot;
                 if (st.lid) ntr::pulse_lid_close(int(std::min<uint64_t>(st.frames, 36000)));
                 if (st.load_slot) s_.state_load = st.load_slot;
+                if (st.audio_mode >= 0) ntr::pad::audio_mode = st.audio_mode;
+                if (st.music >= 0) ntr::pad::music = st.music;
             }
             if (f >= st.frame && f < st.frame + st.frames) {
                 held |= st.buttons, held_buttons |= st.buttons;
@@ -2881,9 +2896,15 @@ public:
         showcase_from_bar_ = false;
     }
 
+    // No sound while the game runs at another speed than its own.
+    bool sound_off() const {
+        return unpaced_ || ntr::pad::unpaced.load() || s_.fast_forward.load() || s_.debug_speed.load() != 0;
+    }
     void on_audio(const int16_t* samples, size_t frames) override {
-        if (!audio_ || unpaced_ || ntr::pad::unpaced.load() || s_.fast_forward.load() || s_.debug_speed.load() != 0) return;
-        ntr::sound_queue::put(audio_, samples, frames);
+        if (!sound_off()) audio_.classic(samples, frames);
+    }
+    void on_audio_enhanced(const float* samples, size_t frames, int rate, int channels) override {
+        if (!sound_off()) audio_.enhanced(samples, frames, rate, channels);
     }
 
     // The answers the game shows on the touch screen now (Yes first), and whether a message box is up.
@@ -3536,6 +3557,14 @@ private:
             if (levels != audio_sent_) {
                 audio_sent_ = levels;
                 rt_->set_audio_gains(levels[0], levels[1], levels[2], levels[3]);
+            }
+            if (view.audio.music == pt::remaster::audio::MusicChoice::Enhanced) {
+                const auto p = rt_->music_progress();
+                ntr::pad::music_made = p.made, ntr::pad::music_all = p.all;
+            }
+            if (view.audio != enhanced_sent_) {
+                enhanced_sent_ = view.audio;
+                rt_->set_enhanced_audio(audio_.fit(view.audio));
             }
         }
         st::set_dual_screen_3d(dual_3d_);
@@ -4279,6 +4308,10 @@ private:
             ms.sfx_volume = view.sfx_volume;
             ms.beep_volume = view.beep_volume;
             ms.mute_background = view.mute_background;
+            ms.audio_mode = pt::remaster::audio::audioMode(view.audio);
+            ms.audio_quality = pt::remaster::audio::audioQuality(view.audio);
+            ms.music = int(view.audio.music);
+            ms.music_made = ntr::pad::music_made, ms.music_all = ntr::pad::music_all;
             ms.compute = view.compute;
             ms.hd_text = view.hd_text;
             ms.subtitles = view.subtitles;
@@ -4515,15 +4548,14 @@ private:
         // And in step the sound keeps kSoundQueue waiting, by up to 0.5% (a twelfth of a semitone): frames of uneven length
         // would find it empty, and nothing else would ever fill it again.
         double ratio = 1.0;
-        if (audio_ && locked_) {
+        if (locked_) {
             constexpr double kSoundQueue = 0.060;  // s
-            const double queued = double(SDL_GetAudioStreamQueued(audio_)) / (48000.0 * 4);
-            queued_ += (queued - queued_) * 0.05;
+            if (const double queued = audio_.waiting(); queued >= 0) queued_ += (queued - queued_) * 0.05;
             ratio = kFrameSeconds / panel_.frame * (1.0 + std::round(std::clamp((queued_ - kSoundQueue) * 0.25, -0.005, 0.005) * 2000.0) / 2000.0);
         } else {
             queued_ = 0;
         }
-        if (audio_ && std::fabs(ratio - audio_ratio_) > 1e-4) SDL_SetAudioStreamFrequencyRatio(audio_, float(audio_ratio_ = ratio));
+        if (std::fabs(ratio - audio_ratio_) > 1e-4) audio_.set_speed(audio_ratio_ = ratio);
         return locked_;
     }
 
@@ -4567,6 +4599,7 @@ private:
     int ao_sent_ = 0;
     int glow_sent_ = 0;
     std::array<int, 4> audio_sent_{100, 100, 100, 100};  // master, music, effects, beep
+    pt::remaster::audio::AudioRemasterConfig enhanced_sent_;
     std::chrono::steady_clock::time_point next_sub_{};  // the next picture between frames (present_between)
 
     ntr::perf::Frame perf_;  // this frame's times so far (the frame timing log)
@@ -4582,7 +4615,7 @@ private:
 
     Shared& s_;
     SDL_Window* window_;  // (the window the game thread draws to)
-    SDL_AudioStream* audio_;
+    ntr::GameAudio& audio_;
     std::vector<ScriptStep> script_;
     uint64_t exit_after_;
     uint64_t bench_start_ns_ = 0;
@@ -5853,8 +5886,11 @@ int main(int argc, char** argv) {
     int glow_arg = -1;
     std::string warp_arg;          // --warp SCENE
     int warp_map_arg = 0, warp_entrance_arg = 0;
-    int scale_arg = 0, fixes_arg = -1, language_arg = -2, filter_strength_arg = -1, master_volume_arg = -1;
     int music_volume_arg = -1, sfx_volume_arg = -1, beep_volume_arg = -1, mute_background_arg = -1;
+    int scale_arg = 0, fixes_arg = -1, language_arg = -2, filter_strength_arg = -1, master_volume_arg = -1, audio_mode_arg = -1, audio_rate_arg = -1;
+    std::string audio_pack_arg;  // --audio-pack <folder> (audio_pack_dir in settings.ini)
+    fs::path music_dir_arg;      // --music-dir <folder>: the player's own music, if not <data dir>/my-music
+    int music_arg = -1;
     for (int i = 1; i < argc; i++) {
         const std::string a = argv[i];
         const bool has = i + 1 < argc;
@@ -5904,6 +5940,11 @@ int main(int argc, char** argv) {
         else if (a == "--sfx-volume" && has) sfx_volume_arg = std::atoi(argv[++i]);
         else if (a == "--beep-volume" && has) beep_volume_arg = std::atoi(argv[++i]);
         else if (a == "--mute-background" && has) mute_background_arg = std::atoi(argv[++i]);
+        else if (a == "--audio-mode" && has) audio_mode_arg = std::atoi(argv[++i]);
+        else if (a == "--audio-rate" && has) audio_rate_arg = std::atoi(argv[++i]);
+        else if (a == "--audio-pack" && has) audio_pack_arg = argv[++i];
+        else if (a == "--music" && has) music_arg = std::atoi(argv[++i]);
+        else if (a == "--music-dir" && has) music_dir_arg = argv[++i];
         else if (a == "--perf-log") perf_log_arg = true;
         else if (a == "--gx-probe") gx_probe_arg = true;
         else if (a == "--gx-check") gx_check_arg = true;
@@ -6143,6 +6184,11 @@ int main(int argc, char** argv) {
     if (sfx_volume_arg >= 0) settings.sfx_volume = std::clamp(sfx_volume_arg, 0, 100);
     if (beep_volume_arg >= 0) settings.beep_volume = std::clamp(beep_volume_arg, 0, 100);
     if (mute_background_arg >= 0) settings.mute_background = mute_background_arg == 1;
+    if (audio_mode_arg >= 0) pt::remaster::audio::setAudioMode(settings.audio, audio_mode_arg);
+    if (audio_rate_arg >= 0) settings.audio.outputSampleRate = audio_rate_arg >= 96000 ? 96000 : 48000;
+    if (!audio_pack_arg.empty()) settings.audio.packDirectory = audio_pack_arg;
+    if (music_arg >= 0 && music_arg < pt::remaster::audio::kMusicChoices)
+        settings.audio.music = pt::remaster::audio::MusicChoice(music_arg);
     // The frame timing log (perf_log.hpp): always the summaries in perf.txt; the developer option (or --perf-log)
     // also writes them to the log, with every slow frame and melonDS's render time.
     // (--perf-log is for this run only, not saved. On Android the launcher's switch passes it: settings.ini's is not used.)
@@ -6187,11 +6233,10 @@ int main(int argc, char** argv) {
     if (settings.fullscreen) SDL_SetWindowFullscreen(window, true);
 
 
-    // ---- sound: 48 kHz stereo, as the runtime makes it ----
-    const SDL_AudioSpec spec{SDL_AUDIO_S16, 2, 48000};
-    SDL_AudioStream* audio = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
-    if (audio) SDL_ResumeAudioStreamDevice(audio);
-    else std::fprintf(stderr, "audio: %s (playing without sound)\n", SDL_GetError());
+    // ---- sound: 48 kHz stereo, as the runtime makes it, or enhanced audio (game_audio.hpp) ----
+    ntr::GameAudio audio;
+    audio.set_music_folders(music_dir_arg.empty() ? data_dir / "my-music" : music_dir_arg, data_dir / "made-music");
+    audio.open();
 
     // ---- the game, on its own thread with a large stack (the recompiled code nests deeply) ----
     const bool is_europe = std::strcmp(known->game_code, "BKIP") == 0;  // (German and Italian too)
@@ -6306,6 +6351,7 @@ int main(int argc, char** argv) {
     args.options.sfx_volume = settings.sfx_volume;
     args.options.beep_volume = settings.beep_volume;
     args.options.sound_rules = st::sound_rules();
+    args.options.audio = audio.fit(settings.audio);
     args.options.video = video_for(settings);
     st::set_wide_extra(args.options.video.wide_extra);
     std::fprintf(stderr, "save: %s (%zu bytes), language: %s\n", save_path.string().c_str(), args.options.save_data.size(),
@@ -6480,6 +6526,9 @@ int main(int argc, char** argv) {
         ms.sfx_volume = settings.sfx_volume;
         ms.beep_volume = settings.beep_volume;
         ms.mute_background = settings.mute_background;
+        ms.audio_mode = pt::remaster::audio::audioMode(settings.audio);
+        ms.audio_quality = pt::remaster::audio::audioQuality(settings.audio);
+        ms.music = int(settings.audio.music);
         ms.compute = settings.compute;
         ms.hd_text = settings.hd_text;
         ms.subtitles = settings.subtitles;
@@ -6639,6 +6688,9 @@ int main(int argc, char** argv) {
         settings.sfx_volume = std::clamp(ms.sfx_volume, 0, 100);
         settings.beep_volume = std::clamp(ms.beep_volume, 0, 100);
         settings.mute_background = ms.mute_background;
+        pt::remaster::audio::setAudioMode(settings.audio, ms.audio_mode);
+        pt::remaster::audio::setAudioQuality(settings.audio, ms.audio_quality);
+        settings.audio.music = pt::remaster::audio::MusicChoice(std::clamp(ms.music, 0, pt::remaster::audio::kMusicChoices - 1));
         settings.compute = ms.compute;
         settings.language = ms.language;
         if (lang_changed) ntr::set_ui_spanish(resolve_language(settings.language, is_europe) == kLangEs);
@@ -6973,11 +7025,11 @@ int main(int argc, char** argv) {
         shared.has_focus = SDL_GetKeyboardFocus() != nullptr;
 #ifdef __ANDROID__
         if (shared.background_event.exchange(false)) {
-            if (audio) SDL_PauseAudioStreamDevice(audio);
+            audio.pause();
             flush_save();
         }
         if (shared.foreground_event.exchange(false)) {
-            if (audio) SDL_ResumeAudioStreamDevice(audio);
+            audio.resume();
         }
 #endif
         SDL_Event e;
@@ -7942,6 +7994,14 @@ int main(int argc, char** argv) {
             settings.beep_volume = std::clamp(want >> 16 & 0xFF, 0, 100);
             changed = true;
         }
+        if (const int want = ntr::pad::audio_mode.exchange(-1);
+            want >= 0 && want != pt::remaster::audio::audioMode(settings.audio))
+            pt::remaster::audio::setAudioMode(settings.audio, want), changed = true;
+        if (const int want = ntr::pad::audio_quality.exchange(-1);
+            want >= 0 && want != pt::remaster::audio::audioQuality(settings.audio))
+            pt::remaster::audio::setAudioQuality(settings.audio, want), changed = true;
+        if (const int want = ntr::pad::music.exchange(-1); want >= 0 && want != int(settings.audio.music))
+            settings.audio.music = pt::remaster::audio::MusicChoice(want), changed = true;
         if (const int want = ntr::pad::hd_text.exchange(-1); want >= 0) {
             settings.hd_text = want != 0;
             st::set_hd_text_enabled(settings.hd_text, settings.subtitles);
@@ -8671,7 +8731,7 @@ int main(int argc, char** argv) {
     const int rc = shared.started == -1 ? 1 : shared.exit_code;
     if (rc != 0 && ntr::last_fatal()[0]) error_box(std::string("The game stopped: ") + ntr::last_fatal(), window);
     for (SDL_Gamepad* p : pads) SDL_CloseGamepad(p);
-    if (audio) SDL_DestroyAudioStream(audio);
+    audio.close();
 #ifdef __ANDROID__
     if (texture) SDL_DestroyTexture(texture);
     if (renderer) SDL_DestroyRenderer(renderer);

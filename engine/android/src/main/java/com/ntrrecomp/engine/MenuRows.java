@@ -238,6 +238,16 @@ final class MenuRows {
                         + "and sea, and the short tunes when you find or solve something.");
         add("game.beep_volume", AUDIO, "", "Low health beep volume", SLIDER,
                 "The beep while you have few hearts left. Sound effects volume does not change it.");
+        add("game.audio_mode", AUDIO, "MUSIC", "Sound output", CHOICE,
+                "The game's own music and sounds, mixed cleaner than the DS could. Pick what you listen on; 5.1 and "
+                        + "7.1 need that many speakers, else stereo plays. Standard is the DS's own sound.");
+        add("game.audio_quality", AUDIO, "", "Audio quality", CHOICE,
+                "How finely that sound is mixed. 96 kHz takes more processor time and battery, and most people "
+                        + "hear no difference.");
+        add("game.music", AUDIO, "", "Music", CHOICE,
+                "Enhanced plays the game's songs with more instruments and a larger hall. They are made on this device "
+                        + "from your own game, in some minutes while you play. My files plays yours from the my-music "
+                        + "folder of this app (Android/data), each named after its song's number.");
         add("game.audio_reset", AUDIO, "", "Restore audio defaults", ACTION, "The four volumes back to 100%.");
 
         // ---- CONTROLS

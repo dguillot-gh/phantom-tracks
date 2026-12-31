@@ -9,6 +9,7 @@
 #include "achievement_view.hpp"
 #include "game.hpp"
 #include "game_info.hpp"
+#include "music/made_music.h"
 #include "ntr/runtime.hpp"
 #include "pad_input.hpp"
 #include "rom_art.hpp"
@@ -92,6 +93,25 @@ extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetMixVolumes)(
                                                                                jint beep) {
     ntr::pad::mix_volumes.store(std::clamp(int(music), 0, 100) | std::clamp(int(effects), 0, 100) << 8 |
                                 std::clamp(int(beep), 0, 100) << 16);
+}
+
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetEnhancedAudio)(JNIEnv*, jclass, jint mode,
+                                                                                  jint quality) {
+    ntr::pad::audio_mode.store(std::clamp(int(mode), 0, 4));
+    ntr::pad::audio_quality.store(std::clamp(int(quality), 0, 1));
+}
+
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetMusic)(JNIEnv*, jclass, jint choice) {
+    ntr::pad::music.store(std::clamp(int(choice), 0, 2));
+}
+
+// How many of the enhanced songs are made, times 65536, plus how many there will be.
+extern "C" JNIEXPORT jint JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeMusicMade)(JNIEnv*, jclass) {
+    return ntr::pad::music_made.load() << 16 | ntr::pad::music_all.load();
+}
+
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeCancelMusicBuild)(JNIEnv*, jclass) {
+    pt::remaster::audio::MadeMusic::cancelAll();
 }
 
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetHdText)(JNIEnv*, jclass, jboolean on) {

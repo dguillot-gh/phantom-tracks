@@ -1421,12 +1421,36 @@ final class GameMenu {
                 NativeInput.nativeSetMixVolumes(mix[0], mix[1], mix[2]);
             }, i -> prefs.edit().putInt(key, i * 10).apply());
         }
+        choiceRow(list, "game.audio_mode", null, ScopedPrefs.AUDIO_MODE_NAMES, ScopedPrefs.getAudioMode(prefs),
+                null, i -> {
+                    prefs.edit().putInt("audio_mode", i).apply();
+                    NativeInput.nativeSetEnhancedAudio(i, ScopedPrefs.getAudioQuality(prefs));
+                    rebuild("game.audio_mode");
+                });
+        final Item audioQuality = choiceRow(list, "game.audio_quality", null, ScopedPrefs.AUDIO_QUALITY_NAMES,
+                ScopedPrefs.getAudioQuality(prefs), null, i -> {
+                    prefs.edit().putInt("audio_quality", i).apply();
+                    NativeInput.nativeSetEnhancedAudio(ScopedPrefs.getAudioMode(prefs), i);
+                });
+        if (ScopedPrefs.getAudioMode(prefs) == 0) audioQuality.disable("Pick another Sound output first.");
+        final Item music = choiceRow(list, "game.music", null, ScopedPrefs.MUSIC_NAMES, ScopedPrefs.getMusic(prefs), null,
+                i -> {
+                    prefs.edit().putInt("music", i).apply();
+                    NativeInput.nativeSetMusic(i);
+                });
+        final int made = NativeInput.nativeMusicMade(), toMake = made & 0xFFFF;
+        if (ScopedPrefs.getMusic(prefs) == 1 && made >> 16 < toMake) {
+            music.help("Ready so far: " + (made >> 16) + " of " + toMake + ". The others are the game's own until then.");
+        }
         actionRow(list, "game.audio_reset", null, null, false, () -> {
-            final SharedPreferences.Editor e = prefs.edit().putInt("master_volume", 100);
+            final SharedPreferences.Editor e = prefs.edit().putInt("master_volume", 100)
+                    .putInt("audio_mode", 0).putInt("audio_quality", 0).putInt("music", 0);
             for (String key : ScopedPrefs.MIX_KEYS) e.putInt(key, 100);
             e.apply();
             NativeInput.nativeSetMasterVolume(100);
             ScopedPrefs.sendMixVolumes(prefs);
+            NativeInput.nativeSetEnhancedAudio(0, 0);
+            NativeInput.nativeSetMusic(0);
             rebuild("game.audio_reset");
         });
     }

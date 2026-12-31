@@ -61,6 +61,37 @@ int main() {
     in.resize(200);  // (too little to change)
     change(in, true), change(in, false);
     assert(in.size() == 200);
+
+    // The enhanced output: floats, at 48 or 96 kHz, in 2, 6 or 8 channels. Longer and shorter as above, a smooth wave,
+    // and every channel keeps its own sound.
+    for (const int scale : {1, 2}) {
+        for (const int channels : {2, 6, 8}) {
+            const size_t frames = size_t(kSound * scale), wide = size_t(channels);
+            const double step = 2 * 3.14159265358979 * 330 / (48000 * scale);
+            std::vector<float> made(frames * wide);
+            for (size_t i = 0; i < frames; i++)
+                for (size_t c = 0; c < wide; c++) made[i * wide + c] = float(0.1 * double(c + 1) * std::sin(double(i) * step));
+            for (const bool make_longer : {true, false}) {
+                std::vector<float> out = made;
+                change(out, make_longer, channels, scale);
+                assert(out.size() % wide == 0);
+                const int by = std::abs(int(out.size() / wide) - int(frames));
+                assert((out.size() > made.size()) == make_longer);
+                assert(by >= kLeastLag * scale && by <= kMostLag * scale);
+                for (size_t c = 0; c < wide; c++) {
+                    assert(out[out.size() - wide + c] == made[made.size() - wide + c]);
+                    const double most = 0.1 * double(c + 1);
+                    for (size_t i = c + wide; i < out.size(); i += wide) {
+                        assert(std::abs(out[i] - out[i - wide]) < most * step * 1.6);
+                        assert(std::abs(double(out[i]) - double(out[i - c]) * double(c + 1)) < 1e-5);
+                    }
+                }
+            }
+        }
+    }
+    std::vector<float> silent(size_t(kSound) * 2);
+    change(silent, true);
+    for (const float v : silent) assert(v == 0.0f);
 #ifndef __APPLE__
     // This program is a module as well: its code is found and read, not its variables.
     assert(ntr::read_module_now(reinterpret_cast<const void*>(&main)) > 4096);

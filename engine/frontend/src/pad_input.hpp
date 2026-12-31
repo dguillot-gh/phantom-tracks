@@ -21,6 +21,10 @@ extern std::atomic<int> screen_filter;    // post-processing ScreenFilter (0 Non
 extern std::atomic<int> filter_strength;  // filter strength 0..100%; -1: none
 extern std::atomic<int> mix_volumes;      // music, effects << 8, low health beep << 16, each 0..100%; -1: none
 extern std::atomic<int> master_volume;    // master volume 0..100%; -1: none
+extern std::atomic<int> audio_mode;       // enhanced audio: 0 Off, 1 Stereo, 2 Headphones, 3 5.1, 4 7.1; -1: none
+extern std::atomic<int> audio_quality;    // ...its rate: 0 48 kHz, 1 96 kHz; -1: none
+extern std::atomic<int> music;            // 0 the game's, 1 enhanced, 2 the player's files; -1: none
+extern std::atomic<int> music_made, music_all;  // how many of the enhanced songs are there
 extern std::atomic<bool> fps;       // the FPS counter is shown
 extern std::atomic<int> fps_corner; // where, on the picture: 0 top left, 1 top right, 2 bottom left, 3 bottom right
 extern std::atomic<int> game_fps10; // the game's frames per second over the last second, x10 (for the menu)

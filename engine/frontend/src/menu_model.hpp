@@ -59,6 +59,10 @@ struct MenuState {
     int master_volume = 100;   // Master audio volume percent: 0..100 (default 100)
     int music_volume = 100, sfx_volume = 100, beep_volume = 100;  // the same for songs, effects, the low health beep
     bool mute_background = false;  // no sound while another program has the keyboard
+    int audio_mode = 0;        // Enhanced audio: 0 Off, 1 Stereo, 2 Headphones, 3 5.1, 4 7.1
+    int audio_quality = 0;     // ...its rate: 0 48 kHz, 1 96 kHz
+    int music = 0;             // 0 the game's, 1 enhanced, 2 the player's own files
+    int music_made = 0, music_all = 0;  // the enhanced songs: how many are there
     bool compute = false;      // with gpu: the compute-shader renderer (texture filtering is unavailable)
     int language = -1;         // DS firmware language: -1 auto (system locale), 1 EN, 2 FR, 3 DE, 4 IT, 5 ES
     int clock = -1;            // DS clock (Runtime::set_clock): -1 Real (local time), 0-23 today at that hour
@@ -219,6 +223,7 @@ enum MenuRowId {
     kRowMouseCursor, kRowKeyCursor, kRowKeyCenter,
     kRowWheelCycle,
     kRowKeyItem0, kRowKeyItemLast = kRowKeyItem0 + kMaxItemKeys - 1,
+    kRowAudioMode, kRowAudioQuality, kRowMusic,
     kMenuRowCount
 };
 

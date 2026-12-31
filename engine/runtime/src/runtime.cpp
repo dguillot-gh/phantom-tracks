@@ -24,6 +24,8 @@
 #include "ntr/hash.hpp"
 #include "ntr/log_redaction.hpp"
 #include "ntr/rom.hpp"
+#include "music_swap.hpp"
+#include "remaster_tap.hpp"
 #include "runtime_internal.hpp"
 #include "sched_owner.hpp"
 #include "sched_shadow.hpp"
@@ -184,7 +186,11 @@ RuntimeImpl::RuntimeImpl(std::vector<uint8_t> rom, const GameCode& code, Host& h
         static_cast<RuntimeImpl*>(self)->audio_gain_.tick(
             melonDS::FfccAudioMasterGainQ16, melonDS::FfccAudioPerChannel, melonDS::FfccAudioChannelGainQ16);
     };
-    melonDS::FfccAudioKeyOnHook = [](void* self, int ch, u32) { static_cast<RuntimeImpl*>(self)->sound_starts(ch); };
+    melonDS::FfccAudioKeyOnHook = [](void* self, int ch, u32) {
+        RuntimeImpl& rt = *static_cast<RuntimeImpl*>(self);
+        rt.sound_starts(ch);
+        if (rt.music_) rt.music_->key_on(uint32_t(ch));
+    };
     melonDS::NDSArgs args;
     args.JIT = std::nullopt;
     args.OutputSampleRate = 48000.0;
@@ -217,6 +223,10 @@ RuntimeImpl::RuntimeImpl(std::vector<uint8_t> rom, const GameCode& code, Host& h
         args.Firmware.UpdateChecksums();
     }
     nds = std::make_unique<RecompNDS>(std::move(args), this);
+    remaster_ = std::make_unique<RemasterTap>(*nds);
+    remaster_->request(options.audio);
+    music_ = std::make_unique<MusicSwap>(*nds);
+    music_->request(options.audio);
 
     melonDS::NDSCart::NDSCartArgs cart_args;
     if (!options.save_data.empty()) {
@@ -305,6 +315,8 @@ RuntimeImpl::RuntimeImpl(std::vector<uint8_t> rom, const GameCode& code, Host& h
         if (arm7_->check_bios(bios7.data(), bios7.size())) {
             arm7_swi_hle_check_bios(bios7.data(), bios7.size());
             log("arm7: recompiled ARM7 enabled (%zu functions)\n", code.arm7_function_count);
+            arm7_->set_sound_tap(remaster_.get());
+            remaster_->set_native(true);
         } else {
             log("arm7: this ARM7 BIOS handles interrupts in a way recompiled code does not know; using melonDS interpreter\n");
             arm7_.reset();
@@ -509,6 +521,7 @@ void RuntimeImpl::advance() {
                 if (arm7_->handed_over()) {  // (melonDS has its state, and runs it from now on)
                     arm7_.reset();
                     arm7_recomp_ = false;
+                    remaster_->set_native(false);
                 }
             } else {
                 n.ARM7.Execute<CPUExecuteMode::Interpreter>();
@@ -627,17 +640,30 @@ void RuntimeImpl::mic_fast_frame() {
             (unsigned long long)mic_fast_frames_);
 }
 
+void RuntimeImpl::set_enhanced_audio(const pt::remaster::audio::AudioRemasterConfig& config) {
+    remaster_->request(config);
+    music_->request(config);
+}
+
+Runtime::MusicProgress RuntimeImpl::music_progress() const { return {music_->made(), music_->to_make()}; }
+
 void RuntimeImpl::end_frame() {
     melonDS::NDS& n = *nds;
     frames_++;
     vblank_gate_.frame_end(vblank_count());
     const auto emulated_until = std::chrono::steady_clock::now();
 
+    music_->end_frame();
+    const uint32_t music_gain_q16 = audio_gain_.gain(SoundGroup::Music);
+    const bool enhanced = remaster_->end_frame(host, music_.get(), music_gain_q16);
     int avail = n.SPU.GetOutputSize();
     if (avail > 0) {
         audio_buf_.resize(size_t(avail) * 2);
         int got = n.SPU.ReadOutput(audio_buf_.data(), avail);
-        if (got > 0) host.on_audio(audio_buf_.data(), size_t(got));
+        if (!enhanced && got > 0) {
+            music_->mix(audio_buf_.data(), uint32_t(got), music_gain_q16);
+            host.on_audio(audio_buf_.data(), size_t(got));
+        }
     }
 
     if (options.sync_after_frame && frames_ == options.sync_after_frame) {
