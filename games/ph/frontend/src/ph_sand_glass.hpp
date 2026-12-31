@@ -130,7 +130,7 @@ public:
             for (; y < h_ && inside_[at(cx_, y)] && !filled_[at(cx_, y)]; y++)
                 out_[at(cx_, y)] = (((y - step) % 4) + 4) % 4 == 0 ? dark_ : bright_;
             // Grains that jump where it lands.
-            static constexpr int kJump[4][2] = {{-2, 1}, {2, 2}, {-1, 2}, {3, 1}};
+            static constexpr int kJump[4][2] = {{-2, 2}, {2, 3}, {-3, 1}, {3, 1}};
             const int jump = ((step % 4) + 4) % 4, jx = cx_ + kJump[jump][0], jy = y - kJump[jump][1];
             if (jy > neck_ + 1 && jx >= 0 && jx < w_ && inside_[at(jx, jy)] && !filled_[at(jx, jy)]) out_[at(jx, jy)] = bright_;
         }
