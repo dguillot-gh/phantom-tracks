@@ -478,7 +478,8 @@ def part_shapes(kind, main, mid, light, glow, dark):
             + soft("!42.8,33 !48,35.6 !46,39.4 !42.6,39.6", mid) + line("M24.2,9.4L25,13M12.6,17.4V24.4M31.6,22.8L30.4,27.4", glow, .9) + line("M29,11.4L31.4,17L30,20.4M37,20.6L38.6,25", mid, .9) + w(11.8, 46, 4.7, 2.7) + w(20, 46, 4.4, 2.6) + w(34.6, 46, 4.7, 2.8) + w(42, 46, 4.4, 2.6))
 
 
-def sign(kind, size, on=""):
+def sign(kind, size, on="", bare=False):
+    """A part's cut-out; bare: the paper under it, which is one and the same for all four."""
     main, mid, light, glow, dark, edge, paper, shade, pale = SIGN[on]
     a, box = SIGN_AT[kind][0], SIGN_AT[kind][1][size]
     sx, sy = (box[2] - box[0]) / (a[2] - a[0]), (box[3] - box[1]) / (a[3] - a[1])
@@ -490,11 +491,12 @@ def sign(kind, size, on=""):
     white = 2.9 / ((sx + sy) / 2) * (1, .88, .72)[size]
     glue = f'stroke-width="{white:.2f}" stroke-linejoin="round" fill-rule="evenodd"'
     fit = f'transform="translate({box[0] - a[0] * sx:.3f} {box[1] - a[1] * sy:.3f}) scale({sx:.4f} {sy:.4f})"'
-    return (path(torn, "#000", f'transform="translate({x + off[0]} {y + off[1]}) scale({w / 46:.4f} {h / 46:.4f})"') + f'<g transform="translate({x} {y}) scale({w / 46:.4f} {h / 46:.4f})"><clipPath id="t-ID"><path d="{torn}"/></clipPath>' + path(torn, paper) + f'<g clip-path="url(#t-ID)">{facets}</g></g>'
-            + f'<g {fit}>' + path(d, "#000", f'transform="translate(1.7 2)" stroke="#000" {glue}') + path(d, edge, f'stroke="{edge}" {glue}') + f'<clipPath id="k-ID"><path d="{d}" clip-rule="evenodd"/></clipPath>' + path(d, main, 'fill-rule="evenodd"') + f'<g clip-path="url(#k-ID)">{inside}</g></g>')
+    paper_ = (path(torn, "#000", f'transform="translate({x + off[0]} {y + off[1]}) scale({w / 46:.4f} {h / 46:.4f})"') + f'<g transform="translate({x} {y}) scale({w / 46:.4f} {h / 46:.4f})"><clipPath id="t-ID"><path d="{torn}"/></clipPath>' + path(torn, paper) + f'<g clip-path="url(#t-ID)">{facets}</g></g>')
+    return paper_ if kind == "engine" and bare else (f'<g {fit}>' + path(d, "#000", f'transform="translate(1.7 2)" stroke="#000" {glue}') + path(d, edge, f'stroke="{edge}" {glue}') + f'<clipPath id="k-ID"><path d="{d}" clip-rule="evenodd"/></clipPath>' + path(d, main, 'fill-rule="evenodd"') + f'<g clip-path="url(#k-ID)">{inside}</g></g>')
 
 
 def st():
     d = {f"pt_{k}{('', '_mid', '_small')[z]}{on}": sign(k, z, on) for k in SIGN_AT for z in range(3) for on in ("", "_on") if z < 2 or not on}
+    d |= {f"pt_paper{('', '_mid', '_small')[z]}{on}": f'<g transform="translate(0 {(-7, -5, -4)[z]})">{sign("engine", z, on, True)}</g>' for z in range(3) for on in ("", "_on") if z < 2 or not on}
     return d | {"mt_fossil": st_fossil(), "mt_skull": st_skull(), "mt_star": st_star(), "mt_larvae": st_larvae(), "mt_heart": st_heart(), "mt_loop_dark": st_loop_dark(), "mt_loop_pearl": st_loop_pearl(), "mt_tiara": st_tiara(), "mt_scale": st_scale(),
             "mt_pirate": st_pirate(), "mt_cup": st_cup(), "mt_amber": st_amber(), "mt_jade": st_jade(), "mt_coin": st_coin(), "mt_alchemy": st_alchemy(), "mt_ring": st_ring()}

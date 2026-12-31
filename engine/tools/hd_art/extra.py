@@ -249,8 +249,9 @@ def st(b, parts):
     a, b, c = "#522000", "#311800", "#8b4100"
     down = lambda y: rect(0, y, 64, 11, a) + "".join(path(f"M{12.2 * k + 1.1:.1f},{y}h12.2l-6.1,11Z", (b, c)[k % 2]) for k in range(6))
     middle = rect(0, 6, 64, 11, b) + "".join(path(f"M{12.2 * k + 7.2:.1f},6l6.1,11h-12.2Z", (c, a)[k % 2]) for k in range(6))
-    d["shop_board"] = ('<clipPath id="sb"><path d="M0,0H56C61,2.6 64,6.6 64,12S61,21.4 56,24H0Z"/></clipPath><g clip-path="url(#sb)">' + down(-5) + middle + down(17) + "</g>"
-                       + f'<g transform="translate(-1.9 -1.7) scale(1.2)">{group(d["gem"], 1, 3)}</g>')
+    d["shop_board"] = ('<clipPath id="sb"><path d="M0,0H56C61,2.6 64,6.6 64,12S61,21.4 56,24H0Z"/></clipPath><g clip-path="url(#sb)">' + down(-5) + middle + down(17) + "</g>")
+    # (its rupee alone: the top screen's own boards use the same one)
+    d["shop_rupee"] = f'<g transform="translate(-2.9 -1.7) scale(1.2)">{group(d["gem"], 1, 3)}</g>'
     return d | grounds()
 
 

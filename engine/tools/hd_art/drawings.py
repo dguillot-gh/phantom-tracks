@@ -377,7 +377,7 @@ def st():
     lit = lambda s: s.replace('fill="#fff" stroke="#fff"', 'fill="#f06400" stroke="#f06400"')
     d["menu_label_on.0"], d["route_label_on.0"] = lit(d["menu_label"]), lit(it["route_label"])
     d["route_label_on.1"] = f'<g transform="translate(-16 0)">{d["route_label_on.0"]}</g>'
-    d["tab_l"], d["route_l"], d["heart_full"] = d["tab"], it["route"], d["heart_big"]
+    d["tab_l"], d["route_l"], d["heart_full"] = d["tab"], it["route_l"], d["heart_big"]
     d["flask_r.0"] = it["liquid_p"].replace("#3c1870", "#d42858").replace("#a058ff", "#ff7098")
     import treasures
     import cargo
