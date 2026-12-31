@@ -32,6 +32,11 @@ std::string sanitize_line(std::string s) {
     return s;
 }
 
+// The hearts the fight is about: Link's, or the ship's or train's.
+int fight_hearts(const remaster::boss_rush::BossFrameTelemetry& tel) {
+    return std::max(0, tel.is_vehicle_battle ? tel.vehicle_hp : tel.player_quarter_hearts);
+}
+
 std::string format_hearts_qh(int quarter_hearts) {
     const int whole = quarter_hearts / 4;
     const int rem = quarter_hearts % 4;
@@ -600,7 +605,7 @@ bool BossRushHost::warp_to_current_boss_locked(bool is_first_boss, bool force_re
     if (!force_reload && !is_first_boss && in_target_scene && pre_tel.in_boss_arena &&
         !pre_tel.is_loading_or_fading && last_boss_scene_ != boss.warp_request.scene) {
         sandbox_.cancel_warp();
-        last_player_qh_ = std::max(0, pre_tel.player_quarter_hearts);
+        last_player_qh_ = fight_hearts(pre_tel);
         fight_arrival_frames_ = 0;
         phase_ = RunPhase::WarpingToBoss;
         emit_log_locked("already in arena for " + boss.name + " (" + boss.warp_request.scene + ")");
@@ -864,7 +869,7 @@ bool BossRushHost::tick_locked() {
                 apply_boss_loadout_locked(boss, current_boss_is_first_);
                 if (hooks_.on_arena_arrive) hooks_.on_arena_arrive();
                 const auto arrived_tel = state_ref_.sample_telemetry(boss);
-                last_player_qh_ = std::max(0, arrived_tel.player_quarter_hearts);
+                last_player_qh_ = fight_hearts(arrived_tel);
                 current_boss_damage_qh_ = 0;
                 fight_arrival_frames_ = 0;
                 boss_intro_seen_ = arrived_tel.is_cutscene_active;
@@ -955,19 +960,22 @@ bool BossRushHost::tick_locked() {
                 return true;
             }
 
-            if (tel.is_cutscene_active) {
+            // The ship sinks in a cutscene of the game's own: see it before the cutscene is waited out.
+            const bool vehicle_lost = tel.is_vehicle_battle && death_.update(tel);
+
+            if (tel.is_cutscene_active && !vehicle_lost) {
                 boss_intro_seen_ = true;
                 timer_.set_running(false);
                 return true;
             }
 
-            if (tel.is_paused || tel.is_loading_or_fading) {
+            if ((tel.is_paused || tel.is_loading_or_fading) && !vehicle_lost) {
                 timer_.set_running(false);
                 return true;
             }
 
             // Track damage taken (total and per-boss).
-            const int cur_qh = std::max(0, tel.player_quarter_hearts);
+            const int cur_qh = fight_hearts(tel);
             if (last_player_qh_ >= 0 && cur_qh < last_player_qh_) {
                 const int lost = last_player_qh_ - cur_qh;
                 damage_taken_qh_ += lost;
@@ -977,7 +985,7 @@ bool BossRushHost::tick_locked() {
 
             // Death detection (both on-foot Link HP AND vehicle HP for Ghost Ship / Demon Train).
             // Reaching 0 hearts always counts as dying, even if a potion/fairy would revive Link.
-            const bool dead = death_.update(tel) || tel.player_quarter_hearts <= 0 ||
+            const bool dead = vehicle_lost || death_.update(tel) || tel.player_quarter_hearts <= 0 ||
                               (tel.is_vehicle_battle && tel.vehicle_hp <= 0);
             if (dead) {
                 timer_.set_running(false);

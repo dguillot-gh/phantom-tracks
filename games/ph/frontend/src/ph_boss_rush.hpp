@@ -147,6 +147,7 @@ private:
     mutable ntr::remaster::boss_rush::BossLoadoutState mirror_;
     mutable int prev_stage_ = -1;
     mutable bool have_prev_ = false;
+    mutable bool ship_seen_ = false;  // the ship of Bellum's sea fight has had hearts since the last reset
     mutable uint8_t prev_adv_[52]{};
     mutable uint32_t prev_item_flags_[4]{};
     int stable_course_ = -1;

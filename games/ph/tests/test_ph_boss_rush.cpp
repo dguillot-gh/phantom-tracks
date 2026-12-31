@@ -162,6 +162,25 @@ void test_ph_adapter_loadout_and_defeat_detection() {
     ram.poke32(kCourse, uint32_t(ph::boss_rush::kStageBellum2));
     CHECK(adapter.sample_telemetry(b1).phase_transition_triggered);
 
+    // Bellum's sea fight: the player's object is the ship. Its hearts are read there, and Link's never written to it.
+    {
+        ntr::remaster::boss_rush::BossManifestEntry sea;
+        sea.boss_id = "ph_bellum_ghost_ship";
+        sea.arena_reset_state.vehicle_mode = "ship_cannon";
+        adapter.reset_trackers();
+        const uint32_t hw = kLink + 8u, before = ram.peek32(hw);
+        ram.poke32(kPm + 4u, (16u << 16) | 16u);
+        ram.poke32(hw, 0u);  // (still loading)
+        CHECK(adapter.sample_telemetry(sea).vehicle_hp == 16);
+        ram.poke32(hw, 12u << 16);
+        adapter.reapply_health();
+        CHECK(ram.peek32(hw) == (12u << 16));
+        CHECK(adapter.sample_telemetry(sea).vehicle_hp == 12);
+        ram.poke32(hw, 0u);
+        CHECK(adapter.sample_telemetry(sea).vehicle_hp == 0);
+        ram.poke32(hw, before);
+    }
+
     // Verify Europe gating safely disables RAM access.
     ph::boss_rush::PhBossStateAdapter eu;
     eu.set_region_supported(false);

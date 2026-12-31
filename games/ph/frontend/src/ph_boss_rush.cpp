@@ -60,6 +60,7 @@ void PhBossStateAdapter::reset_in_game_tracker() {
 void PhBossStateAdapter::reset_trackers() {
     prev_stage_ = -1;
     have_prev_ = false;
+    ship_seen_ = false;
     std::memset(prev_adv_, 0, sizeof(prev_adv_));
     std::memset(prev_item_flags_, 0, sizeof(prev_item_flags_));
     reset_in_game_tracker();
@@ -223,7 +224,7 @@ void PhBossStateAdapter::reapply_health() const {
         write16(pm + kPmHealth, cur_h);
     }
     const uint32_t link = peek32_(kPtrPlayerLink);
-    if (in_main_ram(link)) {
+    if (in_main_ram(link) && read_stage() != kStageBellum2) {  // (at sea it is the ship: not Link's hearts)
         write16(link + kLinkHealth, cur_h);
     }
 }
@@ -241,7 +242,7 @@ void PhBossStateAdapter::write_loadout(const ntr::remaster::boss_rush::BossLoado
         // Leave ship health untouched so the sea fight uses the ship's normal full health.
     }
     const uint32_t link = peek32_(kPtrPlayerLink);
-    if (in_main_ram(link)) {
+    if (in_main_ram(link) && read_stage() != kStageBellum2) {  // (at sea it is the ship: not Link's hearts)
         write16(link + kLinkHealth, cur_h);
     }
 
@@ -314,6 +315,14 @@ ntr::remaster::boss_rush::BossFrameTelemetry PhBossStateAdapter::sample_telemetr
 
     tel.player_quarter_hearts = int(read16(pm + kPmHealth));
     tel.vehicle_hp = int(int16_t(read16(pm + kPmShipHealth)));
+    if (stage == kStageBellum2) {
+        // PlayerManager keeps the ship's hearts as they were before the fight; the ship itself has the live ones.
+        // 0 counts only once the ship has had some (it is still being set up when the fight loads).
+        const uint32_t ship = peek32_(kPtrPlayerLink);
+        const int live = in_main_ram(ship) ? int(int16_t(read16(ship + kLinkHealth))) : 0;
+        if (live > 0) ship_seen_ = true;
+        if (live > 0 || ship_seen_) tel.vehicle_hp = std::max(0, live);
+    }
 
     const int target_stage = stage_for_boss_id(boss.boss_id);
     tel.in_boss_arena = (target_stage >= 0 && stage == target_stage);

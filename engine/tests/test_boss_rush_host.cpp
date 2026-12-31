@@ -447,6 +447,36 @@ void test_vehicle_death_and_last_attempt() {
     std::printf("[PASS] test_vehicle_death_and_last_attempt\n");
 }
 
+// The ship is hit and then sinks in a cutscene: its hearts count as lost, and the defeat is seen at once.
+void test_ship_sinks_in_a_cutscene() {
+    Harness h("ship_sinks");
+    auto cfg = br::BossRushConfig::for_preset(br::BossRushMode::Practice, br::DifficultyPreset::Normal);
+    cfg.practice_boss_id = "ph_cyclok";
+    std::string err;
+    CHECK(h.host.start_run(cfg, err));
+    h.complete_sandbox_entry();
+    h.fake.tel.is_vehicle_battle = true;
+    h.fake.tel.vehicle_hp = 16;
+    h.arrive_at_scene(42);
+    CHECK(h.host.phase() == brh::RunPhase::ActiveFight);
+    h.fake.tel.in_boss_arena = true;
+    h.fake.tel.player_quarter_hearts = 24;
+    h.fake.tel.is_vehicle_battle = true;
+    h.fake.tel.vehicle_hp = 16;
+    h.host.tick_frame();
+    h.fake.tel.vehicle_hp = 12;
+    h.host.tick_frame();
+    CHECK(h.host.damage_taken_quarter_hearts() == 4);
+    h.fake.tel.is_cutscene_active = true;
+    h.host.tick_frame();
+    CHECK(h.host.phase() == brh::RunPhase::ActiveFight);
+    h.fake.tel.vehicle_hp = 0;
+    h.host.tick_frame();
+    CHECK(h.host.phase() == brh::RunPhase::PlayerDeadModal);
+    CHECK(h.host.damage_taken_quarter_hearts() == 16);
+    std::printf("[PASS] test_ship_sinks_in_a_cutscene\n");
+}
+
 void test_region_gate_and_new_rules() {
     // Region gate
     {
@@ -886,6 +916,7 @@ int main() {
     test_st_boss_rush_disabled_cli();
     test_gauntlet_transition_and_win();
     test_vehicle_death_and_last_attempt();
+    test_ship_sinks_in_a_cutscene();
     test_region_gate_and_new_rules();
     test_retry_same_course_bounce_and_wait_leave();
     test_retry_waits_for_the_stop_to_load();

@@ -183,6 +183,12 @@ void game_rows(const MenuState& s, std::vector<MenuRow>& out) {
         r.danger = true;
         r.confirm = tr("Quit the game? Continue brings you back to this moment.",
                        "¿Salir del juego? Seguir te devuelve a este momento.");
+        if (s.dev.boss_rush_active) {  // (a run is not kept: the game was on a copy of the save)
+            r.help = tr("Closes the game and ends this Boss Rush. Your own save is not touched.",
+                        "Cierra el juego y termina este Boss Rush. Tu partida no cambia.");
+            r.confirm = tr("Quit the game? This Boss Rush ends here. Your own save is not touched.",
+                           "¿Salir del juego? Este Boss Rush termina aquí. Tu partida no cambia.");
+        }
         r.confirm_verb = tr("Quit", "Salir");
         out.push_back(std::move(r));
     }

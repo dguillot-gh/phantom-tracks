@@ -6994,6 +6994,7 @@ int main(int argc, char** argv) {
         ms.lock_on = settings.lock_on;
         ms.rom_patched = rom_patched;
         ms.dev.on = dev;
+        ms.dev.boss_rush_active = boss_rush.is_active();  // (Quit says what it does then)
         ms.dev_tab = settings.dev;
         if (dev) {
             // (files added while it runs show up)
@@ -7024,7 +7025,6 @@ int main(int argc, char** argv) {
             ms.dev.boss_rush_pick = dev_pick.boss_rush_pick;
             ms.dev.boss_rush_supported = !is_europe;
             ms.dev.boss_rush_reason = is_europe ? "USA ROM only" : "";
-            ms.dev.boss_rush_active = boss_rush.is_active();
         }
         if (menu.on_tab(ntr::MenuTab::Trophies)) ms.achievements = shared.achievements.snapshot();
         ms.game = ntr::MenuGame::PhantomHourglass;
