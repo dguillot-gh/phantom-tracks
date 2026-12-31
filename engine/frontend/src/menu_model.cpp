@@ -1,5 +1,6 @@
 // The in-game menu's rows (menu_model.hpp).
 #include "menu_model.hpp"
+#include "ntr/clock_date.hpp"
 #include "screen_filter.hpp"
 #include "upscaler.hpp"
 #include "tr.hpp"
@@ -25,6 +26,22 @@ int clock_hour(const MenuState& s) {
     const std::time_t now = std::time(nullptr);
     const std::tm* local = std::localtime(&now);
     return local ? local->tm_hour : 12;
+}
+
+// The days after today that may still be chosen: the DS's clock ends with 2099.
+int clock_last_day() {
+    const std::time_t now = std::time(nullptr);
+    const std::tm* local = std::localtime(&now);
+    return local ? ntr::ds_clock::days_left(*local) : 0;
+}
+
+// The DS clock `hours` on from what the row shows, across midnight into the next day or back into the one before. Never
+// before today at 00:00 or after the last day.
+bool clock_step(MenuState& s, int hours) {
+    const long at = long(s.clock >= 0 ? s.clock_days : 0) * 24 + clock_hour(s) + hours;
+    if (at < 0 || at >= (long(clock_last_day()) + 1) * 24) return false;
+    s.clock = int(at % 24), s.clock_days = int(at / 24);
+    return true;
 }
 
 // The binding rows' and the developer rows' keys (each row's own: the manifest's, and the phone's mirror's).
@@ -218,20 +235,34 @@ void game_rows(const MenuState& s, std::vector<MenuRow>& out) {
         MenuRow r;
         r.id = kRowClock, r.key = "game.clock", r.label = tr("DS clock", "Reloj de la DS");
         r.kind = RowKind::Stepper;
-        char buf[16];
-        std::snprintf(buf, sizeof buf, "%02d:00", clock_hour(s));
+        char buf[48];
+        if (s.clock_days > 0) std::snprintf(buf, sizeof buf, tr_c("Day +%d, %02d:00", "Día +%d, %02d:00"), s.clock_days, clock_hour(s));
+        else std::snprintf(buf, sizeof buf, "%02d:00", clock_hour(s));
         const std::string real = tr("Real", "Real"), fix = tr("Fix", "Fijar");
         const std::string shown = s.clock >= 0 ? std::string(buf) : real;
         r.choices = {"<", shown, ">", s.clock >= 0 ? real : fix};
-        r.enabled = {true, false, true, true};
+        MenuState back = s, on = s;  // (no way before today at 00:00, nor past the DS clock's last day)
+        r.enabled = {clock_step(back, -1), false, clock_step(on, 1), true};
         r.value = shown;
         r.verb = s.clock >= 0 ? real : fix;
-        r.help = tr("The DS's clock (used by time-of-day events): Real follows your system clock, or Left and Right "
-                    "choose an hour (00:00-23:00). A switches between Real and the chosen hour.",
-                    "El reloj de la DS (para eventos según la hora): Real sigue el reloj del sistema, o Izquierda y "
-                    "Derecha eligen una hora (00:00-23:00). A cambia entre Real y la hora elegida.");
+        r.help = tr("The DS's clock: Real follows your system clock, or Left and Right choose an hour, past 23:00 into the "
+                    "next day. Time goes on from there. A switches between Real and the chosen hour. Going back to Real is "
+                    "safe: shops and prices count it as a new day.",
+                    "El reloj de la DS: Real sigue el reloj del sistema, o Izquierda y Derecha eligen una hora, y tras las "
+                    "23:00 el día siguiente. El tiempo sigue desde ahí. A cambia entre Real y la hora elegida. Volver a Real "
+                    "es seguro: para las tiendas y los precios es un día nuevo.");
         r.applies = Applies::AtOnce;
         out.push_back(std::move(r));
+        MenuState next = s;
+        MenuRow day = action(kRowClockNext, "game.clock_next", tr("Next day", "Día siguiente"), tr("Go", "Ir"),
+                             tr("The DS's clock goes on to the next day, at the hour shown above. Shops have new goods and "
+                                "prices the next time you go in; letters that take a day come.",
+                                "El reloj de la DS pasa al día siguiente, a la hora de arriba. Las tiendas tienen género y "
+                                "precios nuevos la próxima vez que entres; llegan las cartas que tardan un día."),
+                             Applies::AtOnce);
+        day.enabled = {clock_step(next, 24)};
+        day.kept = Kept::Settings;
+        out.push_back(std::move(day));
     }
     out.push_back(toggle(kRowMenuPause, "game.menu_pause", tr("Pause in this menu", "Pausar en este menú"),
                          s.menu_pause,
@@ -1635,10 +1666,14 @@ MenuResult choose_row(int id, int c, MenuState& s) {
         case kRowDizziness: s.dizziness = c == 1; break;
         case kRowHeroMode: s.hero_mode = c == 1; break;
         case kRowClock:
-            if (c == 0) s.clock = (clock_hour(s) + 23) % 24;
-            else if (c == 2) s.clock = (clock_hour(s) + 1) % 24;
-            else if (c == 3) s.clock = s.clock >= 0 ? -1 : clock_hour(s);
+            if (c == 0 || c == 2) {
+                if (!clock_step(s, c == 0 ? -1 : 1)) return MenuResult::None;
+            }
+            else if (c == 3) s.clock = s.clock >= 0 ? -1 : clock_hour(s), s.clock_days = 0;
             else return MenuResult::None;
+            break;
+        case kRowClockNext:
+            if (!clock_step(s, 24)) return MenuResult::None;
             break;
         case kRowMouse: s.mouse = std::clamp(c, 0, 2); break;
         case kRowMouseCursor: s.mouse_cursor = std::clamp(c, 0, 1); break;

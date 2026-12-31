@@ -22,6 +22,7 @@
 #include "SPU.h"
 #include "gx_hook.hpp"
 #include "ntr/hd_art.hpp"
+#include "ntr/clock_date.hpp"
 #include "ntr/hash.hpp"
 #include "ntr/log_redaction.hpp"
 #include "ntr/rom.hpp"
@@ -305,7 +306,7 @@ RuntimeImpl::RuntimeImpl(std::vector<uint8_t> rom, const GameCode& code, Host& h
     bank_svc_[2] = bank_irq_[2] = bank_abt_[2] = bank_und_[2] = bank_fiq_[7] = 0x10;
 
     cpu.cycles = int64_t(nds->ARM9Timestamp);
-    apply_clock(options.clock);
+    apply_clock(options.clock, options.clock_days);
     nds->GPU.StartFrame();
     nds->ARM9Target = nds->next_target() << nds->ARM9ClockShift;
     cpu.next_event = int64_t(nds->ARM9Target);
@@ -786,7 +787,7 @@ void RuntimeImpl::end_frame() {
         apply_cpu_speed(pending_cpu_speed_);
         pending_cpu_speed_ = 0;
     }
-    if (const int hour = pending_clock_.exchange(kNoClock); hour != kNoClock) apply_clock(hour);
+    if (const int64_t c = pending_clock_.exchange(kNoClock); c != kNoClock) apply_clock(int(c % 256) + kClockLeft, int(c / 256));
     perf_mark_ = std::chrono::steady_clock::now();  // the frontend's frame pacing is not emulation time
     age_save_request();
     if (load_requested_) {
@@ -1351,7 +1352,7 @@ int RuntimeImpl::run() {
         if (!ok) log("state: not loaded: %s\n", error.c_str());
         if (ok && gx_) gx_->reset();  // (3D interpolation: nothing from before the load is blended or put back)
         if (ok) vblank_gate_.reset();
-        if (ok) apply_clock(clock_);  // (the state's own time is that of when it was taken)
+        if (ok) apply_clock(clock_, clock_days_);  // (the state's own time is that of when it was taken)
         if (ok) sort_playing_sounds();
         host.on_state_loaded(ok, error);
         fiber_switch(root_fiber_, fibers_[current_fiber_].fiber);  // the loaded state's first thread, or the same one
@@ -1402,15 +1403,14 @@ void RuntimeImpl::set_fast_cart(bool on) {
     melonDS::FfccFastCart = on;  // (read when a transfer starts)
 }
 
-void RuntimeImpl::apply_clock(int hour) {
+void RuntimeImpl::apply_clock(int hour, int days) {
     if (hour < kClockLeft || hour > 23) return;
-    clock_ = hour;
+    clock_ = hour, clock_days_ = days;
     if (hour == kClockLeft) return;
     const std::time_t now = std::time(nullptr);
     const std::tm* local = std::localtime(&now);
     if (!local) return;
-    std::tm t = *local;
-    if (hour >= 0) t.tm_hour = hour, t.tm_min = 0, t.tm_sec = 0;
+    const std::tm t = ntr::ds_clock::wanted(hour, days, *local);
     nds->RTC.SetDateTime(t.tm_year + 1900, t.tm_mon + 1, t.tm_mday, t.tm_hour, t.tm_min, t.tm_sec);
     log("clock: %04d-%02d-%02d %02d:%02d\n", t.tm_year + 1900, t.tm_mon + 1, t.tm_mday, t.tm_hour, t.tm_min);
 }

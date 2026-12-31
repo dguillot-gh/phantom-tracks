@@ -3,6 +3,14 @@ add_executable(test_common test_common.cpp)
 target_link_libraries(test_common PRIVATE ntr_common)
 add_test(NAME common COMMAND test_common)
 
+# The DS clock setting in the game's own time (frontend/src/st_clock.hpp), and its date sums.
+add_executable(test_st_clock test_st_clock.cpp)
+target_include_directories(test_st_clock PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
+add_test(NAME st_clock COMMAND test_st_clock)
+add_executable(test_clock_date ${NTR_ENGINE_DIR}/tests/test_clock_date.cpp)
+target_include_directories(test_clock_date PRIVATE ${NTR_ENGINE_DIR}/runtime/include)
+add_test(NAME clock_date COMMAND test_clock_date)
+
 # Frame interpolation's stream matching and blending (no melonDS or game data needed).
 add_executable(test_gx ${NTR_ENGINE_DIR}/tests/test_gx.cpp ${NTR_ENGINE_DIR}/runtime/src/gx_match.cpp)
 target_include_directories(test_gx PRIVATE ${NTR_ENGINE_DIR}/runtime/src)

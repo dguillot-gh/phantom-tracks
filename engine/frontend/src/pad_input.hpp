@@ -118,6 +118,7 @@ extern std::atomic<int> start_hold;     // Hold Start for menu (0 off, 1 on); -1
 extern std::atomic<bool> menu_chord;     // Android's menu took Select + Start: neither is the game's (menu_chord.hpp)
 extern std::atomic<bool> start_menu_request;  // StartHold (start_hold.hpp) asked Android to open the menu
 extern std::atomic<int> clock_hour;     // DS clock (-1 Real, 0..23 hour); -3: no change
+extern std::atomic<int> clock_days;     // and its days after today, set before the hour
 // The game waits between frames while this is set: the menu is open with Pause in this menu on (the phone's menu sets
 // it through android_bridge.cpp; the PC's, the game's main thread).
 extern std::atomic<bool> menu_hold;

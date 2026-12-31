@@ -306,7 +306,7 @@ public class NtrGameActivity extends SDLActivity {
                     || ("auto".equals(lang) && "es".equals(java.util.Locale.getDefault().getLanguage())));
         }
         NativeInput.nativeSetStartHold(prefs.getBoolean("start_hold", false));
-        NativeInput.nativeSetClockHour(prefs.getInt("clock", -1));
+        NativeInput.nativeSetClock(prefs.getInt("clock", -1), prefs.getInt("clock_days", 0));
         if (c.trainControls) NativeInput.nativeSetFluteAutoDuet(pad.autoDuet());
         if (c.trainControls) NativeInput.nativeSetFluteAutoBlow(pad.autoBlow());
         if (c.trainControls) NativeInput.nativeSetFluteButtons(pad.fluteButtons());

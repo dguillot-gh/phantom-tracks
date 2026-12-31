@@ -8,6 +8,7 @@ ph GAME main game.quit action Quit the game
 ph GAME main game.language choice Language
 ph GAME main game.autosave choice Autosave
 ph GAME main game.clock stepper DS clock
+ph GAME main game.clock_next action Next day
 ph GAME main game.menu_pause toggle Pause in this menu
 ph GAME main game.text_speed choice Text speed
 ph GAME main game.dizziness toggle Dizziness
@@ -160,6 +161,7 @@ st GAME main game.quit action Quit the game
 st GAME main game.language choice Language
 st GAME main game.autosave choice Autosave
 st GAME main game.clock stepper DS clock
+st GAME main game.clock_next action Next day
 st GAME main game.menu_pause toggle Pause in this menu
 st GAME main game.text_speed choice Text speed
 st GAME main game.dizziness toggle Dizziness

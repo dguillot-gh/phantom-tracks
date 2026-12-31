@@ -81,7 +81,7 @@ add_test(NAME crest COMMAND test_crest)
 
 # The DS clock setting in the game's own time (frontend/src/ph_clock.hpp).
 add_executable(test_clock test_clock.cpp)
-target_include_directories(test_clock PRIVATE ${NTR_GAME_DIR}/frontend/src)
+target_include_directories(test_clock PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
 add_test(NAME clock COMMAND test_clock)
 
 # The temple's sand and time, from the map screen's sprites (ph_sand_timer.hpp).
@@ -98,6 +98,11 @@ add_test(NAME temple_time COMMAND test_temple_time)
 add_executable(test_temple_map test_temple_map.cpp)
 target_include_directories(test_temple_map PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME temple_map COMMAND test_temple_map)
+
+# Its date sums, days after today (engine/runtime/include/ntr/clock_date.hpp).
+add_executable(test_clock_date ${NTR_ENGINE_DIR}/tests/test_clock_date.cpp)
+target_include_directories(test_clock_date PRIVATE ${NTR_ENGINE_DIR}/runtime/include)
+add_test(NAME clock_date COMMAND test_clock_date)
 
 # A purchase the shopkeeper turned down: A taps the button that goes on (frontend/src/ph_shop.hpp).
 add_executable(test_shop test_shop.cpp)

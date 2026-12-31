@@ -81,7 +81,7 @@ std::atomic<int> choice_select{-1};
 std::atomic<int> start_hold{-1};
 std::atomic<bool> menu_chord{false};
 std::atomic<bool> start_menu_request{false};
-std::atomic<int> clock_hour{-3};
+std::atomic<int> clock_hour{-3}, clock_days{0};
 std::atomic<bool> menu_hold{false};
 std::atomic<int> item_hold{-1};
 std::atomic<int> text_speed{-1};
