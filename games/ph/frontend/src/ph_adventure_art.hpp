@@ -67,6 +67,9 @@ public:
         bool empty() const { return w <= 0 || h <= 0; }
     };
     const Piece& piece(int id) const;
+    // A piece's own pixels; and any picture `k` times larger, as the atlas is (`wrap`: a tile).
+    std::vector<uint32_t> picture(int id) const;
+    static std::vector<uint32_t> enlarged(const std::vector<uint32_t>& px, int w, int h, int k, bool wrap = false);
     struct Glyph {
         Piece at;
         int left = 0, advance = 0;

@@ -10,6 +10,7 @@
 #include "quick_wheel.hpp"
 #include "ph_adventure.hpp"
 #include "ph_adventure_art.hpp"
+#include "ph_sand_glass.hpp"
 #include "ph_sand_timer.hpp"
 #include "layout.hpp"
 
@@ -36,8 +37,9 @@ void draw_wheel(ntr::GlPresenter& gl, const Art& art, bool& uploaded, const ntr:
                 const ntr::MenuKeys& keys = {});
 
 // The temple's hourglass and time at the top centre of `picture` (the Single layout's), `px` a DS pixel of it.
-// `hd`: "HD text and menus" is on, so with our own drawings of them (ph_timer_art.hpp).
+// `hd`: "HD text and menus" is on, so with our own drawings of them (ph_timer_art.hpp). `sand`: how its sand is now
+// (ph_sand_glass.hpp), at the game's frame `frame`; null: the game's picture of the four.
 void draw_timer(ntr::GlPresenter& gl, const Art& art, bool& uploaded, const sand_timer::Timer& timer, const ntr::Rect& picture,
-                float px, float alpha, bool hd = false);
+                float px, float alpha, bool hd, const SandMotion::Look* sand, uint64_t frame);
 
 }  // namespace ph::adventure

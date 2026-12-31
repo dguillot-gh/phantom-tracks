@@ -1884,7 +1884,7 @@ void GlPresenter::ui_image(int slot, const Rect& where, float alpha) {
     quad(where, 0, 0, 1, 1);
 }
 
-void GlPresenter::ui_image_part(int slot, const Rect& where, float u0, float v0, float u1, float v1, float alpha) {
+void GlPresenter::ui_image_part(int slot, const Rect& where, float u0, float v0, float u1, float v1, float alpha, float angle) {
     if (slot < 0 || slot >= kUiImages || !ui_image_tex_[slot]) return;
     glActiveTexture(GL_TEXTURE2);
     glBindTexture(GL_TEXTURE_2D, ui_image_tex_[slot]);
@@ -1898,7 +1898,7 @@ void GlPresenter::ui_image_part(int slot, const Rect& where, float u0, float v0,
     glActiveTexture(GL_TEXTURE0);
     glUniform1i(u_mode_, 4);
     set_color(u_color_, (uint32_t(std::clamp(alpha, 0.0f, 1.0f) * 255.0f) << 24) | 0xFFFFFF);
-    quad(where, u0, v0, u1, v1);
+    quad(where, u0, v0, u1, v1, angle);
 }
 
 void GlPresenter::set_thumbnail(int slot, const uint32_t* pixels) {

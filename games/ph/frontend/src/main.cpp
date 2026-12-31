@@ -3971,7 +3971,28 @@ private:
         // whatever the layout asked for. Drawn first, into its own EGL surface; then SDL's window is current again.
         ntr::Views v;
         bool story = false;  // the story view (story_now)
-        bool timer_touch = false, timer_hud = false;  // the Touch layout in the temple; its timer up
+        bool timer_touch = false, timer_hud = false;  // the touch screen in the temple, outside Single; its timer up
+        // The temple's sand and time at the top centre of the touch screen (as in Single below) in every layout that shows
+        // that screen, and not as the small one beside a large map: the map screen then has none.
+        const auto temple_timer = [&](bool touch_seen) {
+            timer_touch = touch_seen && !story && !dual_3d_ && rt_ && ph::temple::in_temple() && rt_->peek32(0x027E0618u) == 2;
+            timer_hud = timer_touch && rt_->peek32(0x027E077Cu) == 1 && (rt_->peek32(0x027E0C68u + 0x04u) & 0xFFu) == 0 &&
+                        !hud_missing(frame) && !in_cutscene();
+            if (!timer_hud) sand_timer_ = {};
+            else if (count_game_frame) sand_timer_ = ph::map_timer();
+        };
+        const auto draw_temple_timer = [&](const ntr::Rect& picture) {
+            ph::adventure::draw_timer(*gl_, s_.adventure_art, adv_uploaded_, sand_timer_, picture, picture.h / 192.0f,
+                                      ntr::master_fade(frame, ntr::engine_of_screen(1, frame.wide_layer)), view.hd_text,
+                                      sand_known_ ? &sand_look_ : nullptr, frames_);
+        };
+        if (count_game_frame) {  // (how the hourglass's sand is: by the game's frames, so it stands still with the game)
+            ph::temple::Sand sand;
+            if (rt_ && ph::temple::in_temple()) sand = ph::temple::read_sand([this](uint32_t a) { return rt_->peek32(a); });
+            sand_known_ = sand.ok;
+            if (sand.ok) sand_look_ = sand_motion_.frame(sand.left, sand.owned, frames_ * 1000 / 60);
+            else sand_motion_ = {};
+        }
         int second_w = 0, second_h = 0;
         const bool two_displays = ntr::second::begin(second_w, second_h);
         // In a shop (its wares are there, ph_pad_hooks.hpp) the Single layout's page shows the game's own message box, so
@@ -4075,6 +4096,7 @@ private:
                                                            dual_3d_ ? 2 : frame.wide_layer);
             if (split_displays) {
                 v = d.views;
+                temple_timer(true);  // (one of the two shows it)
             } else {
                 single_scene_ = ntr::SingleScene::Stitched;
                 s_.single_scene.store(int(single_scene_));
@@ -4092,6 +4114,7 @@ private:
             gl_->draw_hd_text(sl, d.second, layer_wide(sl) ? extra : 0, hud_here ? frame_hud.data() : nullptr,
                               hud_here ? frame_hud_count : 0);
             draw_pause_buttons(sl, d.second, layer_wide(sl) ? extra : 0);
+            if (sl == 1 && timer_hud) draw_temple_timer(d.second);
             ntr::second::end();
             }
         } else if (view.layout == Layout::Single || boss_cam || fishing_wide_) {
@@ -4344,12 +4367,7 @@ private:
                                                                 dual_3d_ ? 2 : frame.wide_layer)
                                               : ntr::compute_views(float(w), float(h), shown, view.stretch, extra,
                                                                    dual_3d_ ? 2 : frame.wide_layer);
-            // The Touch layout (a phone's own): the temple's sand and time at the top centre too, as in Single below.
-            timer_touch = shown == Layout::Bottom && !story && !dual_3d_ && rt_ && ph::temple::in_temple() && rt_->peek32(0x027E0618u) == 2;
-            timer_hud = timer_touch && rt_->peek32(0x027E077Cu) == 1 && (rt_->peek32(0x027E0C68u + 0x04u) & 0xFFu) == 0 &&
-                        !hud_missing(frame) && !in_cutscene();
-            if (!timer_hud) sand_timer_ = {};
-            else if (count_game_frame) sand_timer_ = ph::map_timer();
+            temple_timer(v.bottom_shown && v.small_layer != 1);
         }
         s_.story_view = story;
         // (fishing's gauge, the salvage arm's marks and back arrow beside the phone's buttons, in every layout: Both joins the two screens by itself)
@@ -4607,9 +4625,8 @@ private:
         // (the minimap then without them; the map looked at has them)
         timer_touch_ = timer_touch;
         ph::set_map_timer_off((timer_touch || (single && single_.scene == ntr::SingleScene::Field)) && s_.adventure_art.ok());
-        if (timer_hud || (single && single_hints_))  // (the temple's sand and time, which the DS has on the map screen)
-            ph::adventure::draw_timer(*gl_, s_.adventure_art, adv_uploaded_, sand_timer_, v.bottom, v.bottom.h / 192.0f,
-                                      ntr::master_fade(frame, ntr::engine_of_screen(1, frame.wide_layer)), view.hd_text);
+        if ((timer_hud && v.bottom_shown) || (single && single_hints_))  // (the temple's sand and time, which the DS has on the map screen)
+            draw_temple_timer(v.bottom);
         if (single && single_hints_)  // (the key hints beside the minimap: "Map", "Hide")
             ntr::draw_mini_hints(*gl_, single_, view.minimap, hint_keys, hint_hits, single_.mini_shown ? hint_fade_.shown() : 1.0f,
                                   view.minimap_hints, corner_item_.rect(v.bottom, layer_wide(1) ? text_extra : 0, touch_moves, touch_move_count),
@@ -5284,7 +5301,7 @@ private:
     ntr::Recently title_logo_;       // the title's logo seen lately (the Single layout's title view)
     ntr::SingleMessage message_;     // the other screen's message box, over the field (single_draw.hpp)
     ntr::MessageOverMap map_message_;  // a message over the other screen's map: its words as subtitles
-    ph::sand_timer::Timer sand_timer_;  // the temple's sand and time, on the map screen (Single, Touch: at the top centre)
+    ph::sand_timer::Timer sand_timer_;  // the temple's sand and time, on the map screen (at the touch screen's top centre)
     // A world point in the window, the touch screen's picture at `p`.
     auto in_window(const ntr::Rect& p, int extra) {
         const uint32_t cam = ph::freecam::active_camera([this](uint32_t a) { return rt_->peek32(a); }, ph::freecam::camera_table(s_.europe));
@@ -5307,7 +5324,10 @@ private:
     }
     ph::temple::MapLook temple_map_;
     ntr::MiniMapFade touch_fade_;          // (the Touch layout's minimap there)
-    bool timer_touch_ = false;             // (the Touch layout, in the temple: its sprites are read)
+    ph::SandMotion sand_motion_;           // the temple's hourglass: its sand and how it falls, once a game frame
+    ph::SandMotion::Look sand_look_;
+    bool sand_known_ = false;
+    bool timer_touch_ = false;             // (the touch screen's timer, in the temple: its sprites are read)
     ntr::CornerItem corner_item_;    // the equipped item, on foot: the field's key hints are kept clear of it
     bool single_hints_ = false;      // the field's key hints are shown (with the HUD, no message)
     ntr::SingleBoards boards_;       // the menu board and the file select (single_draw.hpp)

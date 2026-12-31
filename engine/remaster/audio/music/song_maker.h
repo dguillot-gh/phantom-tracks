@@ -15,7 +15,7 @@
 namespace pt::remaster::audio {
 
 // Counted up when the songs would come out differently: files of another version are made again.
-constexpr uint32_t kSongMakerVersion = 1;
+constexpr uint32_t kSongMakerVersion = 2;
 
 struct SongToMake {
     uint32_t number = 0;

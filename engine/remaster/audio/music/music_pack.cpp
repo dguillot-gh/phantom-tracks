@@ -102,6 +102,8 @@ bool WavReader::open(const std::filesystem::path& path, std::string& error) {
             said = get(b, 4);
         } else if (is("smpl") && chunk >= 60 && std::fread(b, 1, 60, file_) == 60 && get(b + 28, 4)) {
             loopStart = get(b + 44, 4), loopEnd = int64_t(get(b + 48, 4)) + 1;
+        } else if (is("ptmk") && chunk >= 12 && std::fread(b, 1, 12, file_) == 12) {
+            wider = std::clamp(float(int32_t(get(b + 8, 4))) / 1000, -6.0f, 6.0f);
         }
         at += 8 + int64_t(chunk) + (chunk & 1);
     }
@@ -246,6 +248,7 @@ std::shared_ptr<const MusicPack> MusicPack::open(const std::filesystem::path& fo
                     s->tracks = tracks ? tracks : 0xFFFF & ~taken;
                     s->volume = song.volume ? song.volume : 127;
                     s->gain = all * (note == lines.end() ? 1 : note->second.gain);
+                    s->wider = wav.wider;
                     s->loopStart = 0, s->loopEnd = wav.frames;
                     if (note != lines.end() && note->second.hasLoop) {
                         s->loops = note->second.loops;

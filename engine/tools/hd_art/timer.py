@@ -38,8 +38,8 @@ INK, TOP = "#183931", "#c5e6e6"
 UPPER = "M16.5,8.3C15.7,6.5 11,5.9 10.6,8.9C10.3,11.6 13.6,13.2 14.8,15.8V16H18.2V15.8C19.4,13.2 22.7,11.6 22.4,8.9C22,5.9 17.3,6.5 16.5,8.3Z"
 LOWER = "M16.5,23.7C15.7,25.5 11,26.1 10.6,23.1C10.3,20.4 13.6,18.8 14.8,16.2V16H18.2V16.2C19.4,18.8 22.7,20.4 22.4,23.1C22,26.1 17.3,25.5 16.5,23.7Z"
 BODY = "M10,.9H23V4.6L22.6,5.4L23.4,6.6L22.9,10C22.3,12.2 19,13.6 18.8,16C19,18.4 22.3,19.8 22.9,22L23.4,25.4L22.6,26.6L23,27.4V31.1H10V27.4L10.4,26.6L9.6,25.4L10.1,22C10.7,19.8 14,18.4 14.2,16C14,13.6 10.7,12.2 10.1,10L9.6,6.6L10.4,5.4L10,4.6Z"
-# one of the four handles: a ring that goes on into the frame
-HANDLE = "M10.4,6.7C9.4,4.7 6.6,4.9 6.6,7.2S8.8,9.8 10.6,9"
+# one of the four horns: from the middle over the glass, out and down, its end curled up
+HORN = "M16.5,6.9C15.4,5.3 12.6,4.8 11,6.5C10.1,7.5 9.6,8.6 8.1,8.6C6.3,8.6 5.9,6.2 7.4,5.8C8.6,5.5 9,6.9 8,7.1"
 
 FLIP = 'transform="matrix(1 0 0 -1 0 32)"'
 SIDE = 'transform="matrix(-1 0 0 1 33 0)"'
@@ -70,9 +70,8 @@ def cap(y):
 def hourglass(n):
     """n: how far the sand has run, 0 (all above) to 3 (all below)."""
     white = 'stroke="#f6f6f6" stroke-width="1.9" stroke-linejoin="round"'
-    s = path(BODY, "#f6f6f6", white) + path("M9.6,11.6C12.4,13.6 12.4,18.4 9.6,20.4H23.4C20.6,18.4 20.6,13.6 23.4,11.6Z", "#f6f6f6") + four(line(HANDLE, "#f6f6f6", 3.7))
+    s = path(BODY, "#f6f6f6", white) + path("M10.6,11.2C12.6,13.4 12.6,18.6 10.6,20.8H22.4C20.4,18.6 20.4,13.4 22.4,11.2Z", "#f6f6f6") + four(line(HORN, "#f6f6f6", 4.2))
     s += path(BODY, INK)
-    s += four(line(HANDLE, INK, 1.8) + line("M9.6,6.5C8.6,5.6 7.5,6 7.5,7.2S8.6,8.4 9.9,8.1", "#a9c6d2", .85))
     s += frame() + group(frame(), FLIP) + cap(1.5) + cap(27.8)
     clip = f'<clipPath id="up-ID"><path d="{UPPER}"/></clipPath><clipPath id="low-ID"><path d="{LOWER}"/></clipPath>'
     glass = 'fill="url(#glass-ID)"'
@@ -98,6 +97,8 @@ def hourglass(n):
     if n == 3:
         s += path(LOWER, "none", f'stroke="{rim}" stroke-width=".55" transform="translate(16.5 20.4) scale(.92) translate(-16.5 -20.4)"')
     s += path("M15.05,15.3H17.95V16.7H15.05Z", rim) + (path("M15.95,15.3H17.05V17H15.95Z", "#d5ac18") if n in (1, 2) else "")
+    s += four(line(HORN, INK, 2.5))
+    s += four(line(HORN, "#94b4c5", 1.15) + line("M15.9,6.2C14.8,5.4 13,5.3 11.9,6.2M7,7.9C6.4,7.2 6.7,6.3 7.5,6.2", TOP, .5))
     # shine
     s += line("M13.5,9.2V10.4", "#fff", 1.1) + line("M20.3,9.6L19.7,10.8", "#eeff6a" if n == 0 else TOP, .8)
     s += line("M13.6,21.8L14.3,20.4", "#fff", 1.1) + line("M19.6,20.4L20,21.2", "#eeff6a" if n == 3 else TOP, .8)
