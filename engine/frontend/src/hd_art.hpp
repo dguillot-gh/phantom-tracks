@@ -4,7 +4,10 @@
 #include <filesystem>
 
 namespace ntr {
+struct HdArtSheet;
 // Reads the sheet and gives it to the renderer; nothing on a failure (the sprites are smoothed then). `folder`: where a
 // hd_art.png with its hd_art.txt is used instead, if there is one.
 void load_hd_art(const std::filesystem::path& folder);
+// The sheet read, or nullptr.
+const HdArtSheet* hd_art();
 }  // namespace ntr

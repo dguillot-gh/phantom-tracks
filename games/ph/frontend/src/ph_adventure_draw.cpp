@@ -7,7 +7,9 @@
 #include <vector>
 
 #include "gl_present.hpp"
+#include "hd_art.hpp"
 #include "ph_text.hpp"
+#include "ph_timer_art.hpp"
 #include "quick_wheel_draw.hpp"
 
 namespace ph::adventure {
@@ -526,6 +528,18 @@ void upload(ntr::GlPresenter& gl, const Art& art, bool& uploaded) {
     uploaded = true;
 }
 
+// The temple timer's own drawings given to the presenter when they are first shown (and after its context went).
+constexpr int kTimerSlot = kAtlasSlot + 1;
+bool timer_art_ready(ntr::GlPresenter& gl) {
+    if (gl.has_ui_image(kTimerSlot)) return true;
+    static bool none = false;
+    if (none) return false;
+    const timer_art::Picture p = timer_art::build(ntr::hd_art());
+    none = !p.ok() || gl.max_texture() < p.w;
+    if (!none) gl.set_ui_image(kTimerSlot, p.w, p.h, p.argb.data(), true);
+    return !none;
+}
+
 }  // namespace
 
 void draw(ntr::GlPresenter& gl, const Art& art, bool& uploaded, const Menu& menu, const Inventory& inv,
@@ -590,7 +604,7 @@ void draw_wheel(ntr::GlPresenter& gl, const Art& art, bool& uploaded, const ntr:
 }
 
 void draw_timer(ntr::GlPresenter& gl, const Art& art, bool& uploaded, const sand_timer::Timer& timer, const ntr::Rect& picture,
-                float px, float alpha) {
+                float px, float alpha, bool hd) {
     if (!timer.shown || !art.ok() || alpha <= 0.0f) return;
     upload(gl, art, uploaded);
     // (the game's own spacing, DS pixels: a digit every 13, 7 for the colon, the hourglass before them)
@@ -606,6 +620,19 @@ void draw_timer(ntr::GlPresenter& gl, const Art& art, bool& uploaded, const sand
                              float(p.y + p.h) / float(art.height()), alpha);
         x += cell * px;
     };
+    if (hd && timer_art_ready(gl)) {
+        // (the sprites whole, where the game's cropped pictures below have their pixels; all digits on one line)
+        const auto own = [&](const timer_art::Cell& c, float dx, float dy, float cell) {
+            gl.ui_image_part(kTimerSlot, {x + dx * px, picture.y + (kTop + dy) * px, float(c.w) * px, float(c.h) * px},
+                             float(c.x) / float(timer_art::kW), float(c.y) / float(timer_art::kH), float(c.x + c.w) / float(timer_art::kW),
+                             float(c.y + c.h) / float(timer_art::kH), alpha);
+            x += cell * px;
+        };
+        const auto digit = [&](int d) { own(timer_art::digit(d, timer.low), d == 10 ? -0.5f : -1.0f, 5.0f, d == 10 ? kColon : kDigit); };
+        own(timer_art::glass(timer.glass), -4.5f, -3.0f, kGlass);
+        digit(timer.minutes / 10), digit(timer.minutes % 10), digit(10), digit(timer.seconds / 10), digit(timer.seconds % 10);
+        return;
+    }
     const int zero = timer.low ? kPicTimerLow0 : kPicTimerDigit0;
     put(kPicTimerGlass0 + timer.glass, kGlass);
     put(zero + timer.minutes / 10, kDigit), put(zero + timer.minutes % 10, kDigit), put(zero + 10, kColon);
