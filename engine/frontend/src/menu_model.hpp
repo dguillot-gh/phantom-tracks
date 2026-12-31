@@ -215,7 +215,7 @@ enum MenuRowId {
     kRowVsync, kRowAutosave,
     kRowMouse, kRowScreenFilter, kRowFilterStrength, kRowMasterVolume, kRowMusicVolume, kRowSfxVolume, kRowBeepVolume, kRowMuteBackground, kRowAudioReset, kRowTextSpeed, kRowDizziness, kRowQuickCycle, kRowFishing, kRowGoron, kRowLockOn, kRowAutoHourglass, kRowAutoPuzzles,
     kRowSailingCalls,
-    kRowMouseCursor, kRowKeyCursor,
+    kRowMouseCursor, kRowKeyCursor, kRowKeyCenter,
     kRowWheelCycle,
     kRowKeyItem0, kRowKeyItemLast = kRowKeyItem0 + kMaxItemKeys - 1,
     kMenuRowCount
@@ -223,7 +223,8 @@ enum MenuRowId {
 
 // A gamepad binding row's capture number (menu_detail.hpp's capture_of): the DS button, or kCapturePort on for the
 // screen swap and the blow (button_map.hpp's PadSlot; the numbers between are keys of the keyboard page).
-constexpr int kCapturePort = kDsButtons + 4 + kMaxItemKeys;
+constexpr int kCaptureCenter = kDsButtons + 4 + kMaxItemKeys;  // (the keyboard page's Recenter mouse)
+constexpr int kCapturePort = kCaptureCenter + 1;
 constexpr int pad_capture(int slot) { return slot < kDsButtons ? slot : slot - kDsButtons + kCapturePort; }
 
 struct MenuRow {

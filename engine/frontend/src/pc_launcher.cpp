@@ -2124,7 +2124,7 @@ void Window::draw_controller_map(const View& view, const std::vector<Stop>& stop
     }
 
     auto ds_short = [](int ds) -> const char* {
-        static const char* const kShort[ntr::kPadSlots] = {"A", "B", "X", "Y", "L", "R", "St", "Se", "^", "v", "<", ">", "Sw", "Bl", "Mc", "Sv", "Ld", "Lid", "Sh"};
+        static const char* const kShort[ntr::kPadSlots] = {"A", "B", "X", "Y", "L", "R", "St", "Se", "^", "v", "<", ">", "Sw", "Bl", "Mc", "Sv", "Ld", "Lid", "Sh", "Ce"};
         return (ds >= 0 && ds < ntr::kPadSlots) ? kShort[ds] : "";
     };
     // One dark chip with its label centred in it. The highlight is an accent ring grown out of the chip plus
@@ -2323,6 +2323,7 @@ void Window::draw_controller_map(const View& view, const std::vector<Stop>& stop
                                            (ds == ntr::kSlotSwap   ? std::string("Tab")
                                             : ds == ntr::kSlotBlow ? key_label(view.buttons.blow_key)
                                             : ds == ntr::kSlotCursor ? (view.buttons.cursor_key ? key_label(view.buttons.cursor_key) : std::string("-"))
+                                            : ds == ntr::kSlotCenter ? (view.buttons.center_key ? key_label(view.buttons.center_key) : std::string("-"))
                                             : ds == ntr::kSlotSave ? std::string("F5")
                                             : ds == ntr::kSlotLoad ? std::string("F8")
                                             : ds == ntr::kSlotLid ? key_label(view.buttons.lid_key)
@@ -3595,6 +3596,7 @@ Action Window::run(View& view) {
                         } else {
                             if (listening_ds_ == ntr::kSlotBlow) ntr::bind_extra_key(view.buttons.blow_key, view.buttons, mcode);
                             else if (listening_ds_ == ntr::kSlotCursor) ntr::bind_extra_key(view.buttons.cursor_key, view.buttons, mcode);
+                            else if (listening_ds_ == ntr::kSlotCenter) ntr::bind_extra_key(view.buttons.center_key, view.buttons, mcode);
                             else if (listening_ds_ == ntr::kSlotLid) ntr::bind_extra_key(view.buttons.lid_key, view.buttons, mcode);
                             else ntr::bind_key(view.buttons, listening_ds_, mcode);
                             listening_ds_ = -1;
@@ -3670,6 +3672,7 @@ Action Window::run(View& view) {
                     if (sc != SDL_SCANCODE_ESCAPE) {
                         if (listening_ds_ == ntr::kSlotBlow) ntr::bind_extra_key(view.buttons.blow_key, view.buttons, int(sc));
                         else if (listening_ds_ == ntr::kSlotCursor) ntr::bind_extra_key(view.buttons.cursor_key, view.buttons, int(sc));
+                        else if (listening_ds_ == ntr::kSlotCenter) ntr::bind_extra_key(view.buttons.center_key, view.buttons, int(sc));
                         else if (listening_ds_ == ntr::kSlotLid) ntr::bind_extra_key(view.buttons.lid_key, view.buttons, int(sc));
                         else ntr::bind_key(view.buttons, listening_ds_, int(sc));
                         listening_ds_ = -1;

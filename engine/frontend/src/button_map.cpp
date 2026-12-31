@@ -12,7 +12,7 @@ const char* const kDsButtonNames[kDsButtons] = {"A", "B", "X", "Y", "L", "R", "S
                                                 "Right"};
 const char* const kPadSlotNames[kPadSlots] = {"A", "B", "X", "Y", "L", "R", "Start", "Select", "Up", "Down", "Left",
                                               "Right", "Swap screens", "Blow", "Mouse cursor", "Save state",
-                                              "Load state (hold)", "Close the lid", "Shout"};
+                                              "Load state (hold)", "Close the lid", "Shout", "Recenter mouse"};
 
 uint32_t ds_bit(int ds) {
     static const uint32_t kBits[kDsButtons] = {ntr::KeyA, ntr::KeyB, ntr::KeyX, ntr::KeyY, ntr::KeyL, ntr::KeyR,
@@ -66,7 +66,8 @@ bool ds_ok(int ds) { return ds >= 0 && ds < kDsButtons; }
 
 constexpr int ButtonMap::* kPortPads[kPadSlots - kDsButtons] = {
     &ButtonMap::swap_pad, &ButtonMap::blow_pad, &ButtonMap::cursor_pad, &ButtonMap::save_pad,
-    &ButtonMap::load_pad, &ButtonMap::lid_pad,  &ButtonMap::shout_pad};
+    &ButtonMap::load_pad, &ButtonMap::lid_pad,  &ButtonMap::shout_pad,
+    &ButtonMap::center_pad};
 
 int* slot_of(ButtonMap& m, int slot) {
     if (ds_ok(slot)) return &m.pad[size_t(slot)];
@@ -149,6 +150,7 @@ void apply_default_keys(ButtonMap& m) {
     m.lid_key = kKeyC;
     m.zelda_key = kKeyR;
     m.cursor_key = 0;
+    m.center_key = 0;
     m.item_key.fill(0);
 }
 
@@ -159,6 +161,7 @@ void apply_wasd_keys(ButtonMap& m) {
     m.lid_key = kKeyC;
     m.zelda_key = kKeyR;
     m.cursor_key = 0;
+    m.center_key = 0;
     m.item_key.fill(0);
 }
 
@@ -191,6 +194,7 @@ bool bind_key(ButtonMap& m, int ds, int scancode) {
         if (m.lid_key == scancode) m.lid_key = prev;
         if (m.zelda_key == scancode) m.zelda_key = prev;
         if (m.cursor_key == scancode) m.cursor_key = prev;
+        if (m.center_key == scancode) m.center_key = prev;
         for (int& ik : m.item_key)
             if (ik == scancode) ik = prev;
         if (m.select_key2 == scancode) m.select_key2 = 0;
@@ -202,7 +206,7 @@ bool bind_key(ButtonMap& m, int ds, int scancode) {
 
 bool bind_extra_key(int& slot, ButtonMap& m, int scancode) {
     if (scancode != 0 && !is_valid_key_code(scancode)) return false;
-    if (&slot == &m.cursor_key && slot == scancode) return slot = 0, true;
+    if ((&slot == &m.cursor_key || &slot == &m.center_key) && slot == scancode) return slot = 0, true;
     if (scancode != 0) {
         const int prev = slot;
         for (int i = 0; i < kDsButtons; i++)
@@ -211,6 +215,7 @@ bool bind_extra_key(int& slot, ButtonMap& m, int scancode) {
         if (&slot != &m.lid_key && m.lid_key == scancode) m.lid_key = prev;
         if (&slot != &m.zelda_key && m.zelda_key == scancode) m.zelda_key = prev;
         if (&slot != &m.cursor_key && m.cursor_key == scancode) m.cursor_key = prev;
+        if (&slot != &m.center_key && m.center_key == scancode) m.center_key = prev;
         for (int& ik : m.item_key)
             if (&slot != &ik && ik == scancode) ik = prev;
         if (m.select_key2 == scancode) m.select_key2 = 0;
@@ -296,7 +301,7 @@ void parse_key_map(const std::string& s, ButtonMap& m) {
 }
 
 const char* optional_pad_id(int slot) {
-    static const char* const kIds[] = {"cursor_pad", "save_pad", "load_pad", "lid_pad", "shout_pad"};
+    static const char* const kIds[] = {"cursor_pad", "save_pad", "load_pad", "lid_pad", "shout_pad", "center_pad"};
     static_assert(std::size(kIds) == kPadSlots - kSlotCursor);
     return slot_optional(slot) ? kIds[slot - kSlotCursor] : "";
 }
@@ -319,6 +324,11 @@ void parse_cursor_key(const std::string& s, ButtonMap& m) {
     m.cursor_key = is_valid_key_code(sc) && !key_bits(m, sc) ? sc : 0;
 }
 
+void parse_center_key(const std::string& s, ButtonMap& m) {
+    const int sc = std::atoi(s.c_str());
+    m.center_key = is_valid_key_code(sc) && !key_bits(m, sc) && m.cursor_key != sc ? sc : 0;
+}
+
 std::string item_keys_string(const ButtonMap& m) {
     std::string s;
     for (int i = 0; i < kMaxItemKeys; i++) s += std::string(i ? "," : "") + std::to_string(m.item_key[size_t(i)]);
@@ -335,7 +345,7 @@ void parse_item_keys(const std::string& s, ButtonMap& m) {
         if (end != item.c_str() && is_valid_key_code(int(v))) {
             const int code = int(v);
             if (!key_bits(m, code) && m.blow_key != code && m.lid_key != code && m.zelda_key != code &&
-                m.cursor_key != code && !has_item_key(m, code))
+                m.cursor_key != code && m.center_key != code && !has_item_key(m, code))
                 m.item_key[size_t(i)] = code;
         }
     }
@@ -356,7 +366,7 @@ const char* bind_item_key(ButtonMap& m, int item, int scancode) {
     if (scancode == 41 || scancode == 43 || scancode == 53 || (scancode >= 58 && scancode <= 69) || scancode == 17)
         return "The game uses that key";
     if (key_bits(m, scancode) || m.blow_key == scancode || m.lid_key == scancode || m.zelda_key == scancode ||
-        m.cursor_key == scancode)
+        m.cursor_key == scancode || m.center_key == scancode)
         return "A button has that key";
     for (int& other : m.item_key)
         if (other == scancode) other = mine;

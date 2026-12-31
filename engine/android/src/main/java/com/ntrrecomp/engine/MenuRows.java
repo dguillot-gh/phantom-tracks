@@ -458,6 +458,8 @@ final class MenuRows {
             {"controls.wheel_cycle", "PC only: a phone has a touchscreen, not a mouse wheel"},
             {"bind.pad.cursor", "PC only: as the Mouse cursor row"},
             {"bind.cursor", "PC only: as the Mouse cursor row"},
+            {"bind.pad.center", "PC only: as the Mouse cursor row"},
+            {"bind.center", "PC only: as the Mouse cursor row"},
             {"bind.item.", "PC only: keyboard item keys; a phone has no keyboard"},
             {"bind.pad.save", "PC only: the phone saves a state from its menu"},
             {"bind.pad.load", "PC only: the phone loads a state from its menu"},

@@ -70,6 +70,7 @@ Fixed gamepad inputs (the triggers can also be DS buttons, see Remapping):
 | R | Phantom Zelda (Spirit Tracks); Link and Gongoron (Phantom Hourglass) |
 | V | The Adventure menu, open and close |
 | F | The quick wheel, on foot |
+| Recenter mouse (optional) | Puts the mouse pointer back in the middle of the screen, for a gyro used as a mouse: a key or a gamepad button of your own (PC and Linux) |
 | Mouse wheel (optional) | Step through owned items on foot (Controls > Mouse wheel picks items: Off, On, Reversed) |
 
 Each item can have a key or mouse button of its own that puts it in Link's hand on foot: Controls > Keyboard keys in

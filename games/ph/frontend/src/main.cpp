@@ -518,7 +518,7 @@ Settings load_settings(const fs::path& p) {
     int legacy_textures = 0;
     bool has_frame_rate = false, has_legacy_interp = false;
     bool legacy_interp = false;
-    std::string cursor_key;
+    std::string cursor_key, center_key;
     std::string item_keys;
     std::array<std::string, ntr::kPadSlots> optional_pads;  // (cursor_pad, save_pad... by their PadSlot)
     while (std::getline(f, line)) {
@@ -558,6 +558,7 @@ Settings load_settings(const fs::path& p) {
         else if (k == "mouse") s.mouse = v == "lock" ? 2 : v == "drag" ? 1 : 0;  // ("screen": the old default, free now)
         else if (k == "mouse_cursor") s.mouse_cursor = v == "1";
         else if (k == "cursor_key") cursor_key = v;
+        else if (k == "center_key") center_key = v;
         else if (k == "item_keys") item_keys = v;
         else if (const int slot = ntr::optional_slot(k); slot >= 0) optional_pads[size_t(slot)] = v;
         else if (k == "language") {
@@ -659,6 +660,7 @@ Settings load_settings(const fs::path& p) {
         }
     }
     ntr::parse_cursor_key(cursor_key, s.buttons);  // (after the maps)
+    ntr::parse_center_key(center_key, s.buttons);
     ntr::parse_item_keys(item_keys, s.buttons);
     for (int slot = ntr::kSlotCursor; slot < ntr::kPadSlots; slot++) ntr::parse_optional_pad(slot, optional_pads[size_t(slot)], s.buttons);
     if (!has_tex_filter && has_legacy_textures) {
@@ -701,6 +703,7 @@ bool save_settings(const fs::path& p, const Settings& s) {
     for (int slot = ntr::kSlotCursor; slot < ntr::kPadSlots; slot++)
         f << ntr::optional_pad_id(slot) << "=" << ntr::pad_id(ntr::slot_pad(s.buttons, slot)) << "\n";
     f << "cursor_key=" << s.buttons.cursor_key << "\n";
+    f << "center_key=" << s.buttons.center_key << "\n";
     f << "item_keys=" << ntr::item_keys_string(s.buttons) << "\n";
     f << "hd_text=" << (s.hd_text ? 1 : 0) << "\n";
     f << "frame_rate=" << s.frame_rate << "\n";
@@ -6771,6 +6774,7 @@ int main(int argc, char** argv) {
         if (video) shared.video_dirty = true;
     };
 #ifndef __ANDROID__
+    bool center_mouse = false;  // the "Recenter mouse" button or key: done below, where the screens' places are known
     // The "Show / hide mouse cursor" button or key: the Mouse cursor setting, kept.
     auto flip_mouse_cursor = [&] {
         settings.mouse_cursor = settings.mouse_cursor ? 0 : 1;
@@ -7529,6 +7533,10 @@ int main(int argc, char** argv) {
                         flip_mouse_cursor();
                         break;
                     }
+                    if (b == play.center_pad && !testing) {
+                        center_mouse = true;
+                        break;
+                    }
                     // The player's own buttons for a save state, the lid and a shout (none at first; the shout's and the
                     // lid's while held: below, with the keys).
                     if (b == play.save_pad && !testing) {
@@ -7584,6 +7592,10 @@ int main(int argc, char** argv) {
                             g_mouse_keys.set_button(e.button.button, true);
                             if (play.cursor_key > 0 && mcode == play.cursor_key) {
                                 flip_mouse_cursor();
+                                break;
+                            }
+                            if (play.center_key > 0 && mcode == play.center_key) {
+                                center_mouse = true;
                                 break;
                             }
                             if (const uint32_t v = on_boat ? ntr::vehicle_key_bits(settings.boat_binds, ntr::VehicleSet::Boat, mcode) : 0)
@@ -7756,6 +7768,10 @@ int main(int argc, char** argv) {
                     }
                     if (play.cursor_key > 0 && int(k) == play.cursor_key) {
                         flip_mouse_cursor();
+                        break;
+                    }
+                    if (play.center_key > 0 && int(k) == play.center_key) {
+                        center_mouse = true;
                         break;
                     }
 #endif
@@ -7948,15 +7964,15 @@ int main(int argc, char** argv) {
             const ntr::ButtonMap& m = play;
             // (F: the quick wheel, the same way)
             shared.wheel_key = !menu_open && keys[SDL_SCANCODE_F] && key_bit(m, SDL_SCANCODE_F) == 0 && m.blow_key != SDL_SCANCODE_F &&
-                               m.lid_key != SDL_SCANCODE_F && m.zelda_key != SDL_SCANCODE_F && m.cursor_key != SDL_SCANCODE_F &&
+                               m.lid_key != SDL_SCANCODE_F && m.zelda_key != SDL_SCANCODE_F && m.cursor_key != SDL_SCANCODE_F && m.center_key != SDL_SCANCODE_F &&
                                !ntr::has_item_key(m, SDL_SCANCODE_F);
             shared.adventure_key = !menu_open && keys[SDL_SCANCODE_V] && key_bit(m, SDL_SCANCODE_V) == 0 && m.blow_key != SDL_SCANCODE_V &&
-                                   m.lid_key != SDL_SCANCODE_V && m.zelda_key != SDL_SCANCODE_V && m.cursor_key != SDL_SCANCODE_V &&
+                                   m.lid_key != SDL_SCANCODE_V && m.zelda_key != SDL_SCANCODE_V && m.cursor_key != SDL_SCANCODE_V && m.center_key != SDL_SCANCODE_V &&
                                    !ntr::has_item_key(m, SDL_SCANCODE_V) &&
                                    !(on_boat && ntr::vehicle_key_bits(settings.boat_binds, ntr::VehicleSet::Boat, SDL_SCANCODE_V));
             // (R: the Phantom Sphere, Auto hourglass; as in Spirit Tracks, where R and LT are Phantom Zelda's)
             shared.sphere_key = !menu_open && keys[SDL_SCANCODE_R] && key_bit(m, SDL_SCANCODE_R) == 0 && m.blow_key != SDL_SCANCODE_R &&
-                                m.lid_key != SDL_SCANCODE_R && m.cursor_key != SDL_SCANCODE_R &&
+                                m.lid_key != SDL_SCANCODE_R && m.cursor_key != SDL_SCANCODE_R && m.center_key != SDL_SCANCODE_R &&
                                 !ntr::has_item_key(m, SDL_SCANCODE_R);
             shared.sphere_lt = pad_button_bit(m, ntr::kPadLeftTrigger) == 0;
         }
@@ -8179,7 +8195,7 @@ int main(int argc, char** argv) {
                 const ntr::ButtonMap& m = settings.buttons;
                 shared.goron_lt = pad_button_bit(m, ntr::kPadLeftTrigger) == 0;
                 shared.goron_key = !menu_open && keys[SDL_SCANCODE_R] && key_bit(m, SDL_SCANCODE_R) == 0 &&
-                                   m.blow_key != SDL_SCANCODE_R && m.lid_key != SDL_SCANCODE_R && m.cursor_key != SDL_SCANCODE_R;
+                                   m.blow_key != SDL_SCANCODE_R && m.lid_key != SDL_SCANCODE_R && m.cursor_key != SDL_SCANCODE_R && m.center_key != SDL_SCANCODE_R;
             }
             shared.trigger_r = menu_open ? 0 : int(std::clamp(tr, 0.0f, 1.0f) * 1000.0f);
             float mdx = 0, mdy = 0;
@@ -8209,7 +8225,7 @@ int main(int argc, char** argv) {
         // (N shouts unless the player gave N another job)
         const bool key_shout = !menu_open && play.blow_key != SDL_SCANCODE_N &&
                                key_bit(play, SDL_SCANCODE_N) == 0 &&
-                               play.lid_key != SDL_SCANCODE_N && play.cursor_key != SDL_SCANCODE_N && keys[SDL_SCANCODE_N];
+                               play.lid_key != SDL_SCANCODE_N && play.cursor_key != SDL_SCANCODE_N && play.center_key != SDL_SCANCODE_N && keys[SDL_SCANCODE_N];
         shared.blow = key_blow || pad_blow;
         shared.blow_sample = key_blow || pad_blow || ntr::pad::blow_sample.load();
         shared.shout = key_shout || pad_shout || ntr::pad::blow.load();
@@ -8640,6 +8656,15 @@ int main(int argc, char** argv) {
                         ? ntr::auto_views(float(win_pw), float(win_ph), shared.auto_view(), false, wide_extra, wide_layer)
                         : ntr::compute_views(float(win_pw), float(win_ph), shown, false, wide_extra, wide_layer);
         }
+#ifndef __ANDROID__
+        // Recenter mouse: back to the middle of the touch screen's picture (else the window's), from outside the window
+        // too. Not with a mouse button held: the jump would be a stroke of the stylus or a turn of the camera.
+        if (std::exchange(center_mouse, false) && !menu_open && !mouse_buttons && SDL_GetKeyboardFocus() == window && density > 0) {
+            const ntr::MousePoint c = ntr::mouse_middle(views.bottom_shown, views.bottom.x, views.bottom.y, views.bottom.w,
+                                                        views.bottom.h, float(win_pw), float(win_ph));
+            SDL_WarpMouseInWindow(window, c.x / density, c.y / density);
+        }
+#endif
         std::array<ntr::HudMove, 32> hud{};
         int hud_count = 0;
         if (ntr::touch_hud_moved(wide_layer, wide_extra,

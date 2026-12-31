@@ -320,6 +320,15 @@ static void test_item_keys() {
     for (const int taken : {27, p.select_key2, p.blow_key, p.lid_key, p.zelda_key, 41, 43, 53, 58, 65, 69, 17, 0, 999})
         CHECK(bind_item_key(p, 2, taken) && p == was);
     CHECK(bind_item_key(p, -1, 31) && bind_item_key(p, kMaxItemKeys, 31) && p == was);
+    // Recenter mouse: a key of its own, no other's; its own again takes it away
+    ButtonMap r = default_button_map();
+    CHECK(r.center_pad == kPadNone && r.center_key == 0 && ntr::optional_slot("center_pad") == ntr::kSlotCenter);
+    CHECK(bind_extra_key(r.center_key, r, 60) && r.center_key == 60 && bind_item_key(r, 0, 60));
+    CHECK(bind_extra_key(r.cursor_key, r, 60) && r.cursor_key == 60 && r.center_key == 0);
+    parse_center_key("60", r);
+    CHECK(r.center_key == 0);  // (the cursor's)
+    parse_center_key("61", r);
+    CHECK(r.center_key == 61 && bind_extra_key(r.center_key, r, 61) && r.center_key == 0);
     // Reset clears item keys
     apply_default_keys(m);
     for (int i = 0; i < kMaxItemKeys; i++) CHECK(m.item_key[size_t(i)] == 0);

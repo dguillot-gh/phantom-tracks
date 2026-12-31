@@ -1006,7 +1006,7 @@ std::vector<std::pair<std::string, std::string>> defaults_for_category(int categ
                     {"train_controls", "1"}, {"reverse_detent", "1"}, {"queued_switches", "1"}, {"ship_controls", "1"},
                     {"pad_map", ntr::pad_map_string(ntr::default_button_map())},
                     {"key_map", ntr::key_map_string(ntr::default_button_map())},
-                    {"blow_key", "16"}, {"lid_key", "6"}, {"zelda_key", "21"}, {"cursor_key", "0"}, {"item_keys", ntr::item_keys_string(ntr::default_button_map())}, {"cursor_pad", "none"}, {"save_pad", "none"}, {"load_pad", "none"}, {"lid_pad", "none"}, {"shout_pad", "none"}};
+                    {"blow_key", "16"}, {"lid_key", "6"}, {"zelda_key", "21"}, {"cursor_key", "0"}, {"center_key", "0"}, {"item_keys", ntr::item_keys_string(ntr::default_button_map())}, {"cursor_pad", "none"}, {"save_pad", "none"}, {"load_pad", "none"}, {"lid_pad", "none"}, {"shout_pad", "none"}, {"center_pad", "none"}};
         case Category::Accessibility: {
             std::vector<std::pair<std::string, std::string>> defs = {
                 {"hd_text", "0"}, {"subtitles", "0"}, {"vehicle_hints", "1"}, {"button_text", "0"}, {"button_icons", "1"}, {"action_prompt", "0"},
@@ -1825,6 +1825,7 @@ int main(int argc, char* argv[]) {
             if (sc >= 0 && sc < 512) view.buttons.zelda_key = sc;
         }
         if (auto it = foot_cfg.find("cursor_key"); it != foot_cfg.end()) ntr::parse_cursor_key(it->second, view.buttons);
+        if (auto it = foot_cfg.find("center_key"); it != foot_cfg.end()) ntr::parse_center_key(it->second, view.buttons);
         for (int slot = ntr::kSlotCursor; slot < ntr::kPadSlots; slot++)
             if (auto it = foot_cfg.find(ntr::optional_pad_id(slot)); it != foot_cfg.end()) ntr::parse_optional_pad(slot, it->second, view.buttons);
 
@@ -2128,11 +2129,13 @@ int main(int argc, char* argv[]) {
                     {"lid_key", std::to_string(view.buttons.lid_key)},
                     {"zelda_key", std::to_string(view.buttons.zelda_key)},
                     {"cursor_key", std::to_string(view.buttons.cursor_key)},
+                    {"center_key", std::to_string(view.buttons.center_key)},
                     {"cursor_pad", ntr::pad_id(view.buttons.cursor_pad)},
                     {"save_pad", ntr::pad_id(view.buttons.save_pad)},
                     {"load_pad", ntr::pad_id(view.buttons.load_pad)},
                     {"lid_pad", ntr::pad_id(view.buttons.lid_pad)},
-                    {"shout_pad", ntr::pad_id(view.buttons.shout_pad)}};
+                    {"shout_pad", ntr::pad_id(view.buttons.shout_pad)},
+                    {"center_pad", ntr::pad_id(view.buttons.center_pad)}};
                 auto sh = ntr::suite_cfg::load_ini(shared_ini_path);
                 for (const auto& [k, v] : foot) sh[k] = v;
                 ntr::suite_cfg::save_ini(shared_ini_path, sh);

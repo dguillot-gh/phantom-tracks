@@ -109,6 +109,7 @@ inline int capture_of(int id) {
     if (id == kRowKeyLid) return kDsButtons + 1;
     if (id == kRowKeyZelda) return kDsButtons + 2;
     if (id == kRowKeyCursor) return kDsButtons + 3;
+    if (id == kRowKeyCenter) return kCaptureCenter;
     if (id >= kRowKeyItem0 && id <= kRowKeyItemLast) return kDsButtons + 4 + (id - kRowKeyItem0);
     return -1;
 }

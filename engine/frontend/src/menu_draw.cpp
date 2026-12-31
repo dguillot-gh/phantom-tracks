@@ -632,11 +632,12 @@ void Menu::draw(GlPresenter& gl, const MenuState& s, float win_w, float win_h, f
                          : capture == kCapturePort + 4 ? tr("Load state", "Cargar estado")
                          : capture == kCapturePort + 5 ? tr("the lid", "la tapa")
                          : capture == kCapturePort + 6 ? tr("Shout", "Gritar")
+                         : capture == kCaptureCenter || capture == kCapturePort + 7 ? tr("Recenter mouse", "Centrar el ratón")
                          : capture == kDsButtons + 1 ? tr("the lid", "la tapa")
                          : capture == kDsButtons + 2 ? "Phantom Zelda"
                          : capture >= kDsButtons + 4 && capture < kCapturePort ? tr("this item", "este objeto")
                                                      : tr("the DS's ", "el botón ") + std::string(kDsButtonNames[capture]) + tr("", " de la DS")) +
-                        (capture == kDsButtons + 3 || capture >= kCapturePort + 2
+                        (capture == kDsButtons + 3 || capture == kCaptureCenter || capture >= kCapturePort + 2
                              ? tr(". What had it loses it. Its own again: none. Esc cancels.",
                                   ". Lo que lo tenía lo pierde. El mismo otra vez: ninguno. Esc cancela.")
                              : tr(". One already in use swaps places with it. Esc cancels.",

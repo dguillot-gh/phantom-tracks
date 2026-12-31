@@ -31,7 +31,7 @@ const char* const kPadBindKeys[kPadSlots] = {"bind.pad.a", "bind.pad.b", "bind.p
                                               "bind.pad.l", "bind.pad.r", "bind.pad.start", "bind.pad.select",
                                               "bind.pad.up", "bind.pad.down", "bind.pad.left", "bind.pad.right",
                                              "bind.pad.swap", "bind.pad.blow", "bind.pad.cursor", "bind.pad.save",
-                                             "bind.pad.load", "bind.pad.lid", "bind.pad.shout"};
+                                             "bind.pad.load", "bind.pad.lid", "bind.pad.shout", "bind.pad.center"};
 const char* const kKeyBindKeys[kDsButtons] = {"bind.key.a", "bind.key.b", "bind.key.x", "bind.key.y",
                                               "bind.key.l", "bind.key.r", "bind.key.start", "bind.key.select",
                                               "bind.key.up", "bind.key.down", "bind.key.left", "bind.key.right"};
@@ -936,6 +936,7 @@ void pad_page_rows(const MenuState& s, std::vector<MenuRow>& out, int capture) {
                   : ds == int(kSlotSave)   ? tr("Save state", "Guardar estado")
                   : ds == int(kSlotLoad)   ? tr("Load state (hold)", "Cargar estado (mantener)")
                   : ds == int(kSlotLid)    ? tr("Close the lid", "Cerrar la tapa")
+                  : ds == int(kSlotCenter) ? tr("Recenter mouse", "Centrar el ratón")
                                            : tr("Shout (microphone)", "Gritar (micrófono)");
         r.kind = RowKind::Capture;
         r.value = capture >= 0 && capture == pad_capture(ds) ? tr("Press a button...", "Pulsa un botón...")
@@ -970,6 +971,8 @@ void pad_page_rows(const MenuState& s, std::vector<MenuRow>& out, int capture) {
                                                   "Mantenido medio segundo, carga la ranura elegida en Estados, como F8. Se pierde lo hecho desde entonces.")
                       : ds == int(kSlotLid)  ? tr("A tap closes the DS and opens it again; held, it stays closed (the game's lid puzzles).",
                                                   "Un toque cierra la DS y la abre; mantenido, sigue cerrada (acertijos de la tapa).")
+                      : ds == int(kSlotCenter) ? tr("Puts the mouse pointer back in the middle of the screen: for a gyro used as a mouse.",
+                                                    "Devuelve el puntero del ratón al centro de la pantalla: para un giroscopio usado como ratón.")
                                              : tr("Shouts into the microphone while held. Swap screens and Blow together still do too.",
                                                   "Grita al micrófono mientras se mantiene. Cambiar pantallas y Soplar juntos también.")) +
                      tr(" Not A, B, Start, the D-pad, LT or RT. A button in use is taken from what had it; its own again: "
@@ -1054,7 +1057,18 @@ void key_page_rows(const MenuState& s, std::vector<MenuRow>& out, int capture) {
                     "key; its own key again: none.",
                     "Oculta el cursor del ratón al jugar o lo devuelve: el ajuste Cursor del ratón. Pulsa Enter y luego la "
                     "tecla; la misma otra vez: ninguna.");
+        MenuRow c = m;
         out.push_back(std::move(m));
+        c.id = kRowKeyCenter;
+        c.key = "bind.center";
+        c.label = tr("Recenter mouse", "Centrar el ratón");
+        c.value = capture == kCaptureCenter ? tr("Press a key...", "Pulsa una tecla...")
+                  : s.buttons.center_key ? menu_key_name(s.buttons.center_key) : tr("None", "Ninguna");
+        c.help = tr("Puts the mouse pointer back in the middle of the screen: for a gyro used as a mouse. Press Enter, then "
+                    "the key; its own key again: none.",
+                    "Devuelve el puntero del ratón al centro de la pantalla: para un giroscopio usado como ratón. Pulsa Enter "
+                    "y luego la tecla; la misma otra vez: ninguna.");
+        out.push_back(std::move(c));
     }
     if (s.game == MenuGame::PhantomHourglass || !s.europe) {
         static const char* const kItemKeys[kMaxItemKeys] = {"bind.item.0", "bind.item.1", "bind.item.2", "bind.item.3",
