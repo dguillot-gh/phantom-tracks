@@ -798,6 +798,9 @@ struct ScriptStep {
     float wheel_y = 0;
     bool wheel_flipped = false;
     int item_key = -1;    // itemkey SLOT: one item key event (0..kMaxItemKeys-1)
+    bool aim_mouse = false, aim_keys = false;  // aimmouse X,Y[,1 left|2 right|3 both] / aimkeys X,Y: an item's aiming (item_aim.hpp)
+    float aim_x = 0, aim_y = 0;
+    int aim_buttons = 0;
 };
 
 // (a script's "press padup" and so on: a controller's own D-pad, 16 bits up from the DS's; "press lt": its LT; and
@@ -884,6 +887,13 @@ bool load_script(const fs::path& p, std::vector<ScriptStep>& out, std::string& e
             if (std::sscanf(arg.c_str(), "%f,%f", &s.rx, &s.ry) != 2)
                 return error = p.string() + ":" + std::to_string(n) + ": rstick needs x,y", false;
             if (std::hypot(s.rx, s.ry) > 1.5f) s.rx /= 100.0f, s.ry /= 100.0f;  // (or in hundredths)
+            uint64_t frames;
+            if (ss >> frames) s.frames = frames;
+        } else if (cmd == "aimmouse" || cmd == "aimkeys") {
+            ss >> arg;
+            if (std::sscanf(arg.c_str(), "%f,%f,%d", &s.aim_x, &s.aim_y, &s.aim_buttons) < 2)
+                return error = p.string() + ":" + std::to_string(n) + ": " + cmd + " needs x,y", false;
+            (cmd == "aimmouse" ? s.aim_mouse : s.aim_keys) = true;
             uint64_t frames;
             if (ss >> frames) s.frames = frames;
         } else if (cmd == "shot") {
@@ -1463,6 +1473,12 @@ public:
                 ar.mouse_x = float(s_.aim_mouse_x.load()) / 16.0f, ar.mouse_y = float(s_.aim_mouse_y.load()) / 16.0f;
                 ar.mouse_left = s_.aim_mouse_l.load(), ar.mouse_right = s_.aim_mouse_r.load();
                 ar.kx = float(s_.aim_key_x.load()), ar.ky = float(s_.aim_key_y.load());
+            } else {
+                for (const ScriptStep& st : script_) {
+                    if (f < st.frame || f >= st.frame + st.frames) continue;
+                    if (st.aim_mouse) ar.mouse_valid = true, ar.mouse_x = st.aim_x, ar.mouse_y = st.aim_y, ar.mouse_left = st.aim_buttons & 1, ar.mouse_right = st.aim_buttons & 2;
+                    if (st.aim_keys) ar.kx = st.aim_x, ar.ky = st.aim_y;
+                }
             }
             if (s_.aim_mode.load() == int(ntr::AimMode::Targets)) aim_targeted_ = aim_at_target(actx, ar, touching);
             else targets_.reset(), aim_targeted_ = false;
