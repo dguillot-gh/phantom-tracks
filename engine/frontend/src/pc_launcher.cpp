@@ -3168,6 +3168,18 @@ void Window::draw_wizard(const View& view, const std::vector<Stop>& stops, uint3
         const bool hot = int(i) == hover_ || (keys_ && int(i) == focus_);
         pc_button(s.at, s.text, accent, s.primary, hot, s.enabled);
     }
+
+    // Where the keyboard or controller is: one clear outline, around the whole row on the help page.
+    if (keys_ && focus_ >= 0 && size_t(focus_) < stops.size()) {
+        const auto& s = stops[size_t(focus_)];
+        const bool row = s.wiz_act == kWizNoHelpers || !s.wiz_feature.empty();
+        const SDL_FRect at = row ? SDL_FRect{pad_x + 8.0f, s.at.y + s.at.h * 0.5f - 26.0f, cw - 16.0f, 52.0f}
+                                 : SDL_FRect{s.at.x - 4.0f, s.at.y - 4.0f, s.at.w + 8.0f, s.at.h + 8.0f};
+        const SDL_Rect clip{int(pad_x + 1), int(body_top + 2), int(cw - 2), int(body_bot - body_top - 4)};
+        if (row) SDL_SetRenderClipRect(renderer_, &clip);
+        round_border(at, row ? 10.0f : 16.0f, kText, 255);
+        if (row) SDL_SetRenderClipRect(renderer_, nullptr);
+    }
 }
 
 void Window::render_build_progress(const View& view, const BuildProgress& bp) {
