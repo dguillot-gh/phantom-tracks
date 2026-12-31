@@ -229,6 +229,10 @@ add_executable(test_save_sink ${NTR_ENGINE_DIR}/tests/test_save_sink.cpp ${NTR_E
 target_include_directories(test_save_sink PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME save_sink COMMAND test_save_sink)
 
+add_executable(test_png ${NTR_ENGINE_DIR}/tests/test_png.cpp ${NTR_ENGINE_DIR}/frontend/src/png.cpp)
+target_include_directories(test_png PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME png COMMAND test_png)
+
 # The dev sandbox's save (frontend/src/dev_save.cpp): unpacking what tools/embed_dev_save.py packs (no SDL needed).
 add_executable(test_dev_save ${NTR_ENGINE_DIR}/tests/test_dev_save.cpp ${NTR_ENGINE_DIR}/frontend/src/dev_save.cpp)
 target_include_directories(test_dev_save PRIVATE ${NTR_ENGINE_DIR}/frontend/src)

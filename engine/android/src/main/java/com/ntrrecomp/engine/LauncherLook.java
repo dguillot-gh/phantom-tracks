@@ -34,12 +34,10 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -1086,20 +1084,30 @@ final class LauncherLook {
                 host.onRefresh();
             });
         } else if (settingsCategory == CAT_GAME) { // Game
-            final boolean eur = isEuropeRom(filesDir(), cfg.romRelPath, cfg.europeGameCode);
-            final String[] langValues = eur ? EUR_LANG_VALUES : USA_LANG_VALUES;
-            final String[] langLabels = eur ? EUR_LANG_LABELS : USA_LANG_LABELS;
-            final int li = langIndex(langValues, sp.getString("language", "auto"));
-            stepperRow(rows, "Firmware language", langLabels[li], accent, () -> {
-                ScopedPrefs.putString(a, registry, settingsScope, "language", langValues[(li + langValues.length - 1) % langValues.length]);
-                host.onRefresh();
-            }, () -> {
-                ScopedPrefs.putString(a, registry, settingsScope, "language", langValues[(li + 1) % langValues.length]);
-                host.onRefresh();
-            });
-            final boolean showPh = !registry.isSuite() ? cfg.boatControls
-                    : (settingsScope == 0 || registry.games().get(
-                            Math.max(0, Math.min(registry.games().size() - 1, settingsScope - 1))).boatControls);
+            // The suite's settings target may differ from the selected game.
+            final boolean shared = registry.isSuite() && settingsScope == 0;
+            final GameConfig target = registry.isSuite() && !shared
+                    ? registry.games().get(Math.max(0, Math.min(registry.games().size() - 1, settingsScope - 1))) : cfg;
+            final RomRegion region = RomRegion.read(new File(GameRegistry.filesDir(a, target), target.romRelPath),
+                    target.europeGameCode);
+            final boolean eur = region == RomRegion.EUROPE;
+            if (shared || region != RomRegion.KOREA) {
+                final String[] langValues = eur ? EUR_LANG_VALUES : USA_LANG_VALUES;
+                final String[] langLabels = eur ? EUR_LANG_LABELS : USA_LANG_LABELS;
+                final int li = langIndex(langValues, sp.getString("language", "auto"));
+                stepperRow(rows, "Firmware language", langLabels[li], accent, () -> {
+                    ScopedPrefs.putString(a, registry, settingsScope, "language", langValues[(li + langValues.length - 1) % langValues.length]);
+                    host.onRefresh();
+                }, () -> {
+                    ScopedPrefs.putString(a, registry, settingsScope, "language", langValues[(li + 1) % langValues.length]);
+                    host.onRefresh();
+                });
+            } else {
+                rows.addView(text("Game language (PH)  Korean", 13, MUTED, false));
+            }
+            final String dsName = ConsoleName.clean(sp.getString(ConsoleName.PREF, ConsoleName.DEFAULT));
+            nameRow(rows, dsName, accent, () -> editConsoleName(dsName, host));
+            final boolean showPh = shared || target.boatControls;
             if (showPh) {
                 final String[] sailNames = {"Normal", "1.5x", "2x"};
                 final int sailIdx = Math.max(0, Math.min(2, sp.getInt("sail_speed", 0)));
@@ -1711,6 +1719,36 @@ final class LauncherLook {
         parent.addView(row);
     }
 
+    /** The DS user name's row: its button shows the name as typed ("Link" is no word to translate there). */
+    private void nameRow(LinearLayout parent, String name, int accent, Runnable onClick) {
+        final int at = parent.getChildCount();
+        actionRow(parent, "DS user name", "The name a new game starts with; saved games keep theirs", "", accent, onClick);
+        final LinearLayout row = (LinearLayout) parent.getChildAt(at);
+        final TextView button = (TextView) row.getChildAt(row.getChildCount() - 1);
+        button.setText(name);
+        button.setSingleLine(true);
+        button.setContentDescription("DS user name" + ", " + name);
+    }
+
+    private void editConsoleName(String now, Host host) {
+        final android.widget.EditText field = new android.widget.EditText(a);
+        field.setSingleLine(true);
+        field.setText(now);
+        field.setSelection(now.length());
+        final LinearLayout box = new LinearLayout(a);
+        box.setPadding(dp(20), dp(8), dp(20), 0);
+        box.addView(field, new LinearLayout.LayoutParams(-1, -2));
+        dialog().setTitle("DS user name")
+                .setMessage("Up to 8 letters. Empty: Link." + "\n"
+                        + "Hangul is for Korean ROMs only: other games leave it out.")
+                .setView(box)
+                .setPositiveButton("Save", (d, w) -> {
+                    ScopedPrefs.putString(a, registry, settingsScope, ConsoleName.PREF, ConsoleName.clean(field.getText().toString()));
+                    host.onRefresh();
+                })
+                .setNegativeButton("Cancel", null).show();
+    }
+
     // ---- Controller Mapping Dialog (Single source of truth: SharedPreferences PadMap.PREF) --------------------------
 
     void controls(SharedPreferences p, Runnable back) {
@@ -1758,16 +1796,7 @@ final class LauncherLook {
     private static final String[] EUR_LANG_LABELS = {"Auto (system)", "English", "Fran\u00e7ais", "Deutsch", "Italiano", "Espa\u00f1ol"};
 
     static boolean isEuropeRom(File filesDir, String romRelPath, String europeGameCode) {
-        if (europeGameCode == null || europeGameCode.length() < 4) return false;
-        final File rom = new File(filesDir, romRelPath);
-        if (!rom.isFile() || rom.length() < 16) return false;
-        try (FileInputStream in = new FileInputStream(rom)) {
-            final byte[] head = new byte[16];
-            if (in.read(head) < 16) return false;
-            return new String(head, 12, 4, StandardCharsets.US_ASCII).equals(europeGameCode);
-        } catch (IOException e) {
-            return false;
-        }
+        return RomRegion.read(new File(filesDir, romRelPath), europeGameCode) == RomRegion.EUROPE;
     }
 
     private static int langIndex(String[] values, String code) {
@@ -1839,9 +1868,11 @@ final class LauncherLook {
         final String pictureKey = LauncherUx.continuePictureKey(g.gameId);
         final boolean wantPicture = ux.contains(pictureKey) ? ux.getBoolean(pictureKey, false)
                 : ux.getBoolean(LauncherUx.KEY_CONTINUE_PICTURE, false);
-        final File state = new File(GameRegistry.filesDir(a, g), "states/resume.state");
-        final File bottom = new File(GameRegistry.filesDir(a, g), "states/resume_bottom.png");
-        final File both = new File(GameRegistry.filesDir(a, g), "states/resume.png");
+        final File files = GameRegistry.filesDir(a, g);
+        final File states = RegionStates.directory(files, new File(files, g.romRelPath));
+        final File state = new File(states, "resume.state");
+        final File bottom = new File(states, "resume_bottom.png");
+        final File both = new File(states, "resume.png");
         final String key = wantPicture + "|" + stamp(bg) + "|" + stamp(state) + "|" + stamp(bottom)
                 + "|" + stamp(both);
         Art art = artByGame.get(g.gameId);

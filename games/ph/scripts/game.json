@@ -20,7 +20,8 @@
     "8915d99da2dd99bd2c05bc7a79fd2660a5e8ce5e": "USA (Button controls patch)",
     "02be55db55cf254bd064d2b3eb368b92a5b4156d": "Europe (clean)",
     "54741ac9ee867ec5022196d09e21d1ead8ccdadb": "Europe (Wii U)",
-    "8e3bbda6056c47f06fecf1a06d9f144a19283d88": "Europe (D-pad patch)"
+    "8e3bbda6056c47f06fecf1a06d9f144a19283d88": "Europe (D-pad patch)",
+    "e8d88965078b1984ff1d4245639648a8d617b933": "Korea (decrypted, rev 0)"
   },
   "variants": [
     {
@@ -50,6 +51,14 @@
         "eu",
         "europe",
         "azep"
+      ]
+    },
+    "kor": {
+      "gameCode": "AZEK",
+      "aliases": [
+        "kr",
+        "korea",
+        "azek"
       ]
     }
   },
@@ -93,6 +102,12 @@
       "gameCode": "AZEP",
       "region": "eur",
       "priority": 1
+    },
+    "e8d88965078b1984ff1d4245639648a8d617b933": {
+      "gameCode": "AZEK",
+      "region": "kor",
+      "priority": 0,
+      "supported": true
     }
   },
   "build": {

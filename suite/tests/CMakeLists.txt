@@ -73,6 +73,10 @@ add_test(NAME game_id COMMAND test_game_id)
 add_executable(test_launcher_cli ${NTR_ENGINE_DIR}/tests/test_launcher_cli.cpp)
 target_include_directories(test_launcher_cli PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME launcher_cli COMMAND test_launcher_cli)
+if(WIN32 AND TARGET PhantomTracks)
+  add_test(NAME launcher_unicode_rom COMMAND ${CMAKE_COMMAND}
+    "-DLAUNCHER=$<TARGET_FILE:PhantomTracks>" -P "${CMAKE_CURRENT_SOURCE_DIR}/test_unicode_rom.cmake")
+endif()
 
 # The launcher's launch options (frontend/src/launch_options.hpp, header only, GitHub issue #316).
 add_executable(test_launch_options ${NTR_ENGINE_DIR}/tests/test_launch_options.cpp)
@@ -163,9 +167,17 @@ add_test(NAME recomp_hooks COMMAND test_recomp_hooks)
 add_executable(test_launcher_ux_pc ${NTR_ENGINE_DIR}/tests/test_launcher_ux_pc.cpp)
 target_include_directories(test_launcher_ux_pc PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME launcher_ux_pc COMMAND test_launcher_ux_pc)
+# The DS user name setting (frontend/src/console_name.hpp).
+add_executable(test_console_name ${NTR_ENGINE_DIR}/tests/test_console_name.cpp)
+target_include_directories(test_console_name PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME console_name COMMAND test_console_name)
 add_executable(test_continue_capture ${NTR_ENGINE_DIR}/tests/test_continue_capture.cpp)
 target_include_directories(test_continue_capture PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME continue_capture COMMAND test_continue_capture)
+
+add_executable(test_png ${NTR_ENGINE_DIR}/tests/test_png.cpp ${NTR_ENGINE_DIR}/frontend/src/png.cpp)
+target_include_directories(test_png PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME png COMMAND test_png)
 
 add_executable(test_start_hold ${NTR_ENGINE_DIR}/tests/test_start_hold.cpp)
 target_include_directories(test_start_hold PRIVATE ${NTR_ENGINE_DIR}/frontend/src)

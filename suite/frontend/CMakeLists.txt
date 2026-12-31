@@ -105,7 +105,7 @@ add_executable(PhantomTracks
   ${NTR_ENGINE_SRC}/vehicle_binds.cpp
   ${NTR_ENGINE_SRC}/bug_report.cpp
   ${NTR_ENGINE_SRC}/cpu_info.cpp
-  ${NTR_ENGINE_SRC}/log_file.cpp
+  ${NTR_ENGINE_SRC}/open_file.hpp ${NTR_ENGINE_SRC}/log_file.cpp
   ${NTR_ENGINE_SRC}/game_builder.cpp ${NTR_ENGINE_SRC}/game_compile.cpp
   ${NTR_ENGINE_SRC}/save_pack.cpp
   ${NTR_ENGINE_SRC}/embedded_toolchain.cpp
@@ -141,13 +141,14 @@ set_target_properties(PhantomTracks PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_
 
 if(WIN32)
   enable_language(RC)
-  target_sources(PhantomTracks PRIVATE ${NTR_ENGINE_SRC}/win_pick.cpp ${NTR_ENGINE_DIR}/frontend/app.rc)
+  target_sources(PhantomTracks PRIVATE ${NTR_ENGINE_SRC}/win_pick.cpp ${NTR_ENGINE_SRC}/win_args.cpp ${NTR_ENGINE_DIR}/frontend/app.rc)
   set_source_files_properties(${NTR_ENGINE_DIR}/frontend/app.rc PROPERTIES
-    OBJECT_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/res/app.ico
-    INCLUDE_DIRECTORIES ${CMAKE_CURRENT_SOURCE_DIR})
+    OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/res/app.ico;${NTR_ENGINE_DIR}/frontend/app.manifest"
+    INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR};${NTR_ENGINE_DIR}/frontend")
   target_include_directories(PhantomTracks PRIVATE ${TCC_DIR}/config/windows)
   target_link_libraries(PhantomTracks PRIVATE comdlg32 shell32 user32 winhttp)
   if(MSVC)
+    target_sources(PhantomTracks PRIVATE ${NTR_ENGINE_DIR}/frontend/app.manifest)
     target_link_options(PhantomTracks PRIVATE /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup)
   elseif(CMAKE_CXX_SIMULATE_ID STREQUAL "MSVC")
     target_link_options(PhantomTracks PRIVATE -Wl,/SUBSYSTEM:WINDOWS -Wl,/ENTRY:mainCRTStartup)

@@ -26,6 +26,7 @@
 #define NOMINMAX
 #include <windows.h>
 #include <shellapi.h>
+#include "win_args.hpp"
 #else
 #include <sys/wait.h>
 #include <unistd.h>
@@ -39,8 +40,11 @@
 #include "game_id.hpp"
 #include "launch_options.hpp"
 #include "launcher_cli.hpp"
+#include "console_name.hpp"
+#include "launcher_korea.hpp"
 #include "ntr/game_registry.hpp"
 #include "ntr/rom.hpp"
+#include "ntr/rom_files.hpp"
 #include "pc_launcher.hpp"
 #include "launcher_ux_logic.hpp"
 #include "launcher_tracks.hpp"
@@ -214,9 +218,14 @@ fs::path kept_rom(const fs::path& game_dir, const ntr::GameDescriptor& g) {
     const fs::path rom_dir = game_dir / "rom";
     if (!fs::is_directory(rom_dir, ec)) return {};
     const fs::path primary = rom_dir / g.rom_filename;
-    if (fs::is_regular_file(primary, ec)) return primary;
+    if (fs::is_regular_file(primary, ec) && !ntr::rom_files::unsupported_header(primary, g.known_roms)) return primary;
+    if (auto path = ntr::rom_files::discover(g.known_roms, {game_dir}); !path.empty()) return path;
+    const auto disabled = ntr::rom_files::names(g.known_roms, false);
     for (const auto& e : fs::directory_iterator(rom_dir, ec)) {
-        if (e.is_regular_file(ec) && e.path().extension() == ".nds") return e.path();
+        if (e.is_regular_file(ec) && e.path().extension() == ".nds" &&
+            std::find(disabled.begin(), disabled.end(), e.path().filename()) == disabled.end() &&
+            !ntr::rom_files::unsupported_header(e.path(), g.known_roms))
+            return e.path();
     }
     return {};
 }
@@ -517,7 +526,6 @@ bool build_game_in_terminal(const ntr::GameDescriptor& g, const fs::path& game_d
 // the games, then keep a copy in that game's folder. Returns the game, or nullptr with error set.
 const ntr::GameDescriptor* keep_rom_copy(const fs::path& picked, const fs::path& data_root, fs::path& kept,
                                          std::string& error, const char* only_game = nullptr) {
-    std::error_code ec;
     const std::vector<uint8_t> bytes = read_bytes(picked);
     if (bytes.empty()) {
         error = "Cannot read " + u8(picked);
@@ -526,7 +534,10 @@ const ntr::GameDescriptor* keep_rom_copy(const fs::path& picked, const fs::path&
     const auto [matched_game, known] = ntr::game::identify_rom(bytes);
     if (!matched_game || !known || !known->supported) {
         const std::string sha = ntr::to_hex(ntr::sha1(bytes));
-        error = "That file is not a supported Phantom Hourglass or Spirit Tracks ROM.\nSHA-1: " + sha;
+        if (known && !known->supported)
+            error = "That file is recognised but not supported: " + std::string(known->game_code);
+        else
+            error = "That file is not a supported Phantom Hourglass or Spirit Tracks ROM.\nSHA-1: " + sha;
         return nullptr;
     }
     if (only_game && std::strcmp(matched_game->id, only_game) != 0) {  // (Change ROM: checked before anything is copied)
@@ -534,22 +545,10 @@ const ntr::GameDescriptor* keep_rom_copy(const fs::path& picked, const fs::path&
         return nullptr;
     }
     const fs::path target_dir = data_root / "games" / matched_game->id;
-    std::string code = known->game_code ? known->game_code : "";
-    for (char& c : code) c = char(std::tolower(static_cast<unsigned char>(c)));
-    kept = target_dir / "rom" / (code + ".nds");
-    fs::create_directories(kept.parent_path(), ec);
-    // (copied beside it first, so a failed copy leaves the old ROM as it was)
-    const fs::path part = kept.string() + ".part";
-    fs::copy_file(picked, part, fs::copy_options::overwrite_existing, ec);
-    if (ec) {
-        error = "Copy failed: " + ec.message();
-        return nullptr;
-    }
-    for (const auto& e : fs::directory_iterator(kept.parent_path(), ec))
-        if (e.path() != part) fs::remove_all(e.path(), ec);
-    fs::rename(part, kept, ec);
-    if (ec) {
-        error = "Copy failed: " + ec.message();
+    kept = target_dir / "rom" / ntr::rom_files::filename(*known);
+    if (!ntr::rom_files::install(target_dir, matched_game->known_roms, *known, bytes,
+                                 [](const fs::path&) { return true; })) {
+        error = "Could not replace the ROM in " + u8(kept.parent_path());
         return nullptr;
     }
     return matched_game;
@@ -782,6 +781,20 @@ void erase_scoped_key(const fs::path& shared_ini, const std::vector<fs::path>& g
     }
 }
 
+// Settings > Gameplay's DS user name (console_name.hpp), for the scope shown.
+ntr::launcher::Option console_name_row(const std::string& name) {
+    ntr::launcher::Option o;
+    o.label = "DS user name";
+    o.choices = {name};
+    o.kind = ntr::launcher::Option::Kind::Text;
+    o.category = int(ntr::launcher::Category::Game);
+    o.sublabel = "The name a new game starts with; saved games keep theirs";
+    o.key = "console_name";
+    o.value = name;
+    o.help = "Up to 8 letters. Empty: Link.\nHangul is for Korean ROMs only: other games leave it out.";
+    return o;
+}
+
 std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std::string>& cfg,
                                                  const std::map<std::string, std::string>& shared_cfg,
                                                  bool unpaced_run, int scope,
@@ -880,6 +893,7 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
 
         // Game
         {"Firmware language", {"Auto", "Japanese", "English", "French", "German", "Italian", "Spanish"}, lang_idx, {}, Kind::Stepper, int(Category::Game), "", "language"},
+        console_name_row(ntr::console_name::clean(get("console_name", ntr::console_name::kDefault))),
         {"Save state slot", slots, slot_idx, {}, Kind::Stepper, int(Category::Game), "", "slot"},
 
         // Launcher updates live on the Launcher options page, once.
@@ -922,9 +936,9 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
     }
     // (both games: the same rows; Phantom Hourglass's prompt on its USA release only)
     opts.push_back({"Adventure menu", {"Off", "On"}, is_on(get("adventure_menu", "1")) ? 1 : 0,
-                    {}, Kind::Toggle, int(Category::Game), "Start opens one menu with tabs (USA)", "adventure_menu"});
+                    {}, Kind::Toggle, int(Category::Game), "Start opens one menu with tabs (ST: USA only)", "adventure_menu"});
     opts.push_back({"Free camera", {"Off", "On"}, is_on(get("free_cam", "0")) ? 1 : 0, {}, Kind::Toggle,
-                    int(Category::Game), "On foot, the right stick turns the camera (USA)", "free_cam"});
+                    int(Category::Game), "On foot, the right stick turns the camera (ST: USA only)", "free_cam"});
     // Audio: the in-game tab's rows and order.
     const auto volume = [&](const char* label, const char* key, const char* what) {
         opts.push_back({label, kPercentSteps, std::clamp((std::atoi(get(key, "100").c_str()) + 5) / 10, 0, 10), {},
@@ -1025,7 +1039,7 @@ std::vector<std::pair<std::string, std::string>> defaults_for_category(int categ
         }
         case Category::Game: {
             std::vector<std::pair<std::string, std::string>> defs = {
-                {"language", "auto"}, {"slot", "1"},
+                {"language", "auto"}, {"console_name", ntr::console_name::kDefault}, {"slot", "1"},
                 {"join_screens", "0"},  // (a test without a row: this turns it off where it was left on)
                 {"adventure_menu", "1"}, {"free_cam", "0"},
             };
@@ -1159,7 +1173,7 @@ void append_launcher_rows(std::vector<ntr::launcher::Option>& opts,
     std::vector<std::string> music = {"Off", "Title theme"};
     for (size_t i = 1; i < tracks.size(); i++)
         music.push_back("Track " + std::to_string(i + 1) + " of " + std::to_string(tracks.size()));
-    for (auto& f : files) music.push_back(fs::u8path(f).stem().string());
+    for (auto& f : files) music.push_back(u8(fs::u8path(f).stem()));
     std::vector<std::string> volumes;
     for (int i = 0; i <= 10; i++) volumes.push_back(std::to_string(i * 10) + "%");
     const std::string picture = cfg_get(shared, ux::continue_picture_key(game),
@@ -1288,6 +1302,13 @@ int run_screenshots(ntr::launcher::Window& win, const fs::path& dir) {
         v.options.push_back(launch_options_row("obs-gamecapture %command%"));
         shot(v, 1, open ? "launch-options-edit.png" : "launch-options.png", -1, false, int(ntr::launcher::Category::Games), -1,
              open ? int(v.options.size()) - 1 : -1);
+    }
+    for (const bool open : {false, true}) {  // the DS user name: Hangul from the system's font, and the text field
+        auto v = make(0);
+        int at = -1;
+        for (size_t i = 0; i < v.options.size(); i++)
+            if (v.options[i].key == "console_name") at = int(i), v.options[i] = console_name_row(open ? "Link쀼똠" : "꿩쀼똠é");
+        shot(v, 1, open ? "ds-name-edit.png" : "ds-name.png", -1, false, int(ntr::launcher::Category::Game), -1, open ? at : -1);
     }
     shot(make(0), 2, "about.png");
     // The Kenney controller map: both presets on their own pad, a custom map on the pad it is closest to
@@ -1432,7 +1453,12 @@ int main(int argc, char* argv[]) {
 
     std::vector<std::string> ids;
     for (const auto& g : games) ids.push_back(g.id);
+#ifdef _WIN32
+    const auto arguments = ntr::win_utf8_args(argc, argv);
+    const cli::Options opt = cli::parse({arguments.begin() + 1, arguments.end()}, ids);
+#else
     const cli::Options opt = cli::parse(std::vector<std::string>(argv + 1, argv + argc), ids);
+#endif
     const bool terminal_mode = !opt.error.empty() || opt.mode == cli::Mode::Help || opt.mode == cli::Mode::Version ||
                                opt.mode == cli::Mode::List || opt.mode == cli::Mode::Install ||
                                opt.mode == cli::Mode::Rebuild;
@@ -1508,6 +1534,7 @@ int main(int argc, char* argv[]) {
                                                                                                : cli::kCannotStart;
     }
 
+    SDL_SetHint(SDL_HINT_IME_IMPLEMENTED_UI, "composition");  // (the text field draws a syllable as it is put together)
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD | SDL_INIT_AUDIO)) return 1;
 
     // Straight into a game (--game <id> --continue or --start), with the player's settings as Play / Continue passes
@@ -1796,6 +1823,13 @@ int main(int argc, char* argv[]) {
 
         view.options = build_options(scoped_cfg, shared_cfg, unpaced_run, settings_scope, view.launcher_update_status,
                                      settings_scope == 0 ? std::string() : std::string(games[size_t(settings_scope - 1)].id));
+        // (an installed Korean Phantom Hourglass: its Language row, launcher_korea.hpp)
+        for (const auto& g : games) {
+            if (std::strcmp(g.id, "ph") != 0) continue;
+            const std::string scoped = settings_scope == 0 ? std::string() : std::string(games[size_t(settings_scope - 1)].id);
+            if ((scoped.empty() || scoped == "ph") && ntr::launcher::is_korean_ph_rom(kept_rom(data_root / "games" / g.id, g)))
+                ntr::launcher::apply_korean_ph_limits(view.options, scoped == "ph");
+        }
         for (auto& o : view.options)  // Advanced says selected game: show that game
             if (o.key == "dev" || o.key == "perf_log") o.chosen = is_on(cfg_get(active_merged, o.key.c_str(), "0")) ? 1 : 0;
         if (ntr::launch_options::kSupported)
@@ -2005,6 +2039,9 @@ int main(int argc, char* argv[]) {
                 if (opt.value.empty()) sh.erase(ntr::launch_options::key(active_desc.id));
                 else sh[ntr::launch_options::key(active_desc.id)] = opt.value;
                 ntr::suite_cfg::save_ini(shared_ini_path, sh);
+            } else if (key == "console_name") {
+                ntr::suite_cfg::write_scoped_key(shared_ini_path, game_inis, settings_scope, "console_name",
+                                                 ntr::console_name::clean(opt.value));
             } else if (key == "unpaced") {
                 unpaced_run = (chosen == 1);
             } else if (key == "dev_saves_import") {
@@ -2385,6 +2422,7 @@ int main(int argc, char* argv[]) {
         }
     }
 
+    music.stop();  // SDL_Quit also destroys any stream still open.
     SDL_Quit();
     return 0;
 }

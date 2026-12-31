@@ -213,8 +213,8 @@ int main() {
         CHECK(p.step(1, true, false) && !p.step(1, true, true) && !p.step(0, true, true));
     }
     {  // The reads: only in the two courses, the class at its place, both releases.
-        for (const bool europe : {false, true}) {
-            const Release rel = release(europe);
+        for (const auto region : {ph::Release::Usa, ph::Release::Europe}) {
+            const auto rel = addresses_for(region);
             std::map<uint32_t, uint32_t> ram = {{rel.ui, rel.ui_class}, {rel.ui + 0x40, 7}, {rel.ui + 0x54, 0x00010101},
                                                 {kItemManager, 0x02200000}, {0x022000B8, 0x00020000}};
             int reads = 0;

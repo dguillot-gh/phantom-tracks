@@ -132,6 +132,16 @@ int main() {
         ntr::hd_layout::tighten(gl, xs, adv, 4.0f, out);
         CHECK(near(out[1], 24));
     }
+    {  // Button pictures side by side with no gap: the letters after them keep their own spacing (Korean's is 2 pixels).
+        std::vector<HdGlyph> gl; std::vector<float> xs;
+        line(gl, xs, 16, 150, 2, 12);  // two keys, touching
+        line(gl, xs, 40, 150, 4, 12);  // four letters, 10 wide and 2 apart
+        for (size_t i = 0; i < 2; ++i) gl[i].codepoint = uint16_t(ntr::icons::kFirst);
+        for (size_t i = 2; i < 6; ++i) gl[i].codepoint = 0xAC00, gl[i].char_w = 10;
+        const std::vector<float> adv{12, 12, 9, 9, 9, 9};
+        ntr::hd_layout::tighten(gl, xs, adv, 4.0f, out);
+        CHECK(near(out[1], 28) && near(out[2], 40) && near(out[3], 49) && near(out[4], 58) && near(out[5], 67));
+    }
     std::puts("hd_layout: ok");
     return 0;
 }

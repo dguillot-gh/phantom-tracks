@@ -2,3 +2,8 @@
 // found through the RC include path the game's frontend/CMakeLists.txt sets.
 LANGUAGE 0, 0
 1 ICON "res/app.ico"
+// UTF-8 as the program's code page (Windows 10 1903 on; before it nothing changes): narrow paths then hold any letter.
+// (MSVC's linker makes the manifest itself: CMake hands it app.manifest)
+#ifdef __MINGW32__
+1 24 "app.manifest"
+#endif

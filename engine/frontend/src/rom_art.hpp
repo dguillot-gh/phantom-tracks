@@ -42,6 +42,8 @@ namespace rom_art {
 
 // A file of the ROM's file system by its path ("Screen/Layout/FactoryS.bin"); empty if there is none.
 std::span<const uint8_t> nds_file(std::span<const uint8_t> rom, const std::string& path);
+// The same, for a menu file of the English folder ("English/..."): a Korean release has it in its Korean folder.
+std::span<const uint8_t> menu_file(std::span<const uint8_t> rom, const std::string& path);
 // LZ10 / LZ11 data unpacked (anything else: as it is).
 std::vector<uint8_t> unpack(std::span<const uint8_t> data);
 // A NARC archive's files, by name (lower case); none if it is not one.

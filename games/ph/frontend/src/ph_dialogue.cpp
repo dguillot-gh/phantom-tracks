@@ -264,7 +264,7 @@ extern "C" void ph_bmg_load(NtrCpu* c) {
 // The record is pointed at the right copy before the game reads it.
 extern "C" void ph_bmg_entry(NtrCpu* c) {
     pd::check_reset();
-    if (!pd::g_parsed) pd::g_rules = ntr::bmg::parse_rules(pd::kRules), pd::g_parsed = true;
+    if (!pd::g_parsed) pd::g_rules = ntr::bmg::parse_rules(std::string(pd::kRules) + pd::kRulesKorea), pd::g_parsed = true;
     if (!pd::g_pending.empty()) pd::take_pending(c);
     const uint32_t entry = c->r[0];
     for (size_t i = 0; i < pd::g_loaded.size(); i++)

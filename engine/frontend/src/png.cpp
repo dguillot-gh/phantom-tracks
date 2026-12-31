@@ -1,4 +1,5 @@
 #include "png.hpp"
+#include "open_file.hpp"
 
 #include <algorithm>
 #include <array>
@@ -41,7 +42,7 @@ void chunk(std::vector<uint8_t>& out, const char* type, const std::vector<uint8_
 
 }  // namespace
 
-bool write_png(const std::string& path, const uint32_t* pixels, int width, int height) {
+bool write_png(const std::filesystem::path& path, const uint32_t* pixels, int width, int height) {
     // Raw scanlines: filter byte 0, then RGB.
     std::vector<uint8_t> raw;
     raw.reserve(size_t(height) * (1 + size_t(width) * 3));
@@ -84,14 +85,14 @@ bool write_png(const std::string& path, const uint32_t* pixels, int width, int h
     chunk(out, "IDAT", z);
     chunk(out, "IEND", {});
 
-    FILE* f = std::fopen(path.c_str(), "wb");
+    FILE* f = open_file(path, "wb");
     if (!f) return false;
     const bool ok = std::fwrite(out.data(), 1, out.size(), f) == out.size();
     return std::fclose(f) == 0 && ok;
 }
 
-bool read_png(const std::string& path, std::vector<uint32_t>& pixels, int& width, int& height) {
-    FILE* f = std::fopen(path.c_str(), "rb");
+bool read_png(const std::filesystem::path& path, std::vector<uint32_t>& pixels, int& width, int& height) {
+    FILE* f = open_file(path, "rb");
     if (!f) return false;
     std::vector<uint8_t> in;
     uint8_t buf[65536];

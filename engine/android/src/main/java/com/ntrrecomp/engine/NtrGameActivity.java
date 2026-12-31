@@ -28,6 +28,7 @@ import java.io.File;
  */
 public class NtrGameActivity extends SDLActivity {
     private GameConfig cfg;
+    private File cartridgeSave;
     private DsPad pad;
     private GameMenu menu;
     private FpsBadge fps;
@@ -66,7 +67,7 @@ public class NtrGameActivity extends SDLActivity {
         final boolean hardware = prefs.getBoolean("gpu", c.gpuDefault);
         final java.util.ArrayList<String> args = new java.util.ArrayList<>(java.util.Arrays.asList(
                 new File(files, c.romRelPath).getAbsolutePath(),
-                "--save-file", new File(files, c.saveRelPath).getAbsolutePath(),
+                "--save-file", cartridgeSave.getAbsolutePath(),
                 "--data-dir", files.getAbsolutePath(),
                 "--renderer", hardware ? "opengl" : "software",
                 "--scale", String.valueOf(hardware ? Math.min(4, prefs.getInt("scale", 2)) : 1)));
@@ -122,6 +123,8 @@ public class NtrGameActivity extends SDLActivity {
         args.add(String.valueOf(Math.max(0, Math.min(3, prefs.getInt("fixes", 0)))));
         args.add("--language");
         args.add(prefs.getString("language", "auto"));
+        args.add("--console-name");
+        args.add(ConsoleName.clean(prefs.getString(ConsoleName.PREF, ConsoleName.DEFAULT)));
         if (prefs.getBoolean("hd_text", false)) args.add("--hd-text");
         final int frameRate = ScopedPrefs.getFrameRate(prefs);
         if (frameRate > 0) {
@@ -217,6 +220,17 @@ public class NtrGameActivity extends SDLActivity {
     @Override
     protected void onCreate(Bundle state) {
         final GameConfig c = config();
+        final File root = GameRegistry.filesDir(this, c);
+        try {
+            File installed = new File(root, c.romRelPath);
+            RegionStates.prepare(root, installed);
+            cartridgeSave = RegionSave.resolve(root, installed, c.saveRelPath);
+        } catch (java.io.IOException e) {
+            super.onCreate(state);
+            android.widget.Toast.makeText(this, e.getMessage(), android.widget.Toast.LENGTH_LONG).show();
+            finish();
+            return;
+        }
         setRequestedOrientation(portrait() ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
                                            : ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);

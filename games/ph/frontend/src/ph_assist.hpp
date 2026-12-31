@@ -9,12 +9,15 @@
 // reads no address of its own (main.cpp gives it the conversation and the screens).
 #pragma once
 
+#include "ph_game_memory.hpp"
+
 #include <algorithm>
 #include <cstdint>
 #include <functional>
 #include <vector>
 
 #include "obj_rect.hpp"
+#include "ph_sphere.hpp"
 
 namespace ph::assist {
 
@@ -22,7 +25,7 @@ using Peek = std::function<uint32_t(uint32_t)>;
 using Poke = std::function<bool(uint32_t, uint32_t)>;
 
 constexpr uint32_t kPlayerPos = 0x027E0F94;  // gPlayerPos: x, y, z (Q12); at sea, the ship's (the ship follows it)
-constexpr uint32_t kGameMode = 0x027E0618;   // 2: in the game (not the title or the file screen)
+constexpr uint32_t kGameMode = game_memory::kUsa.game_mode;   // 2: in the game (not the title or the file screen)
 // Before play: the start-up screens (Game::mModeId 1, zeldaret/ph GameMode.hpp), the title (mode 2 as in the game, but
 // in a course of its own, "demo_title", a scene with Link at first counted as free) and the file select (3).
 constexpr bool main_menu(uint32_t game_mode, bool title_course) {
@@ -30,23 +33,29 @@ constexpr bool main_menu(uint32_t game_mode, bool title_course) {
 }
 constexpr uint32_t kHearts = 0x027E0FBC;     // -> +0 most, +2 now (quarter hearts, 16 bits each)
 
-// Dizziness off (the "Dizziness" setting; LinkFarore's PH-PC-Recomp, commit 18e9e066, assist.c no_dizzy_frame). Link's
-// roll keeps a meter (LinkStateRoll +0x12: each roll or spin attack adds 2, 7 leaves him dizzy) and a held chain of
-// spins counts its turns (LinkStateItem +0x22, dizzy after 15 or more): the first is kept at 0, the second at 12 at
-// most. Both are found through gLinkStates again each time, as they move from area to area.
-constexpr uint32_t kLinkStates = 0x027E0FDC;  // gLinkStates (DTCM; both releases): LinkStateBase*[], 1 item, 4 roll
-inline void no_dizziness(const Peek& peek, const Poke& poke) {
-    const auto ram = [](uint32_t a) { return a >= 0x02000000u && a < 0x02400000u && !(a & 3); };
-    if (peek(kGameMode) != 2) return;
+// Dizziness off (adapted from LinkFarore's PH-PC-Recomp, commit 18e9e066, assist.c no_dizzy_frame).
+// The roll meter also selects the Swordsman's Scroll attack. Two regular spins add 2 each and the third
+// needs at least 3. Keep up to 4 so the next +2 stays below 7. Once the great spin starts, clear the
+// meter before its final +5. Leave the turn count alone so both directions finish normally (15 or 17).
+constexpr uint32_t kLinkStates = 0x027E0FDC;  // LinkStateBase*[], 1 item, 4 roll
+inline void no_dizziness(uint32_t game_mode, const Peek& peek, const Poke& poke) {
+    constexpr uint32_t current = 0x027E0FD0;  // active LinkStateBase* (DTCM, all three releases)
+    const auto ram = [](uint32_t a, uint32_t last) { return a >= 0x02000000u && a <= 0x023FFFFCu - last && !(a & 3); };
+    if (peek(game_mode) != 2) return;
     const uint32_t states = peek(kLinkStates);
-    if (!ram(states)) return;
-    const auto cap = [&](uint32_t state, uint32_t at, int most) {  // (a 16-bit count in a word's upper half)
-        if (!ram(state)) return;
-        const uint32_t w = peek(state + at);
-        if (int16_t(w >> 16) > most) poke(state + at, (w & 0xFFFFu) | uint32_t(most) << 16);
-    };
-    cap(peek(states + 16), 0x10, 0);
-    cap(peek(states + 4), 0x20, 12);
+    if (!ram(states, 16)) return;
+    const uint32_t roll = peek(states + 16);
+    if (!ram(roll, 0x14)) return;
+    const uint32_t word = peek(roll + 0x10);
+    const int meter = int16_t(word >> 16);
+    if (meter <= 0) return;
+    int limit = 0;
+    if ((peek(roll + 0x14) >> 16) == 1) {  // roll + 0x16: 1 for spins, 2 for rolls
+        const uint32_t item = peek(states + 4);
+        const uint32_t kind = ram(item, 0x1C) && peek(current) == item ? peek(item + 0x1C) : 0;
+        if (kind != 7 && kind != 8) limit = 4;
+    }
+    if (meter > limit) poke(roll + 0x10, (word & 0xFFFFu) | (uint32_t(limit) << 16));
 }
 
 // The setting's 0 Normal, 1 1.5x, 2 2x, as percent.
@@ -86,10 +95,11 @@ constexpr Pulse kCannonPulse{uint16_t(45 * 0xFFFF / 100), uint16_t(45 * 0xFFFF /
 // Link hurt: harder for more hearts lost, long when he falls.
 class HurtRumble {
 public:
-    Pulse step(const Peek& peek) {
+    // `game_mode`: where the release keeps it (ph_game_memory.hpp).
+    Pulse step(const Peek& peek, uint32_t game_mode = kGameMode) {
         Pulse p;
         const uint32_t pm = peek(kHearts);
-        if (peek(kGameMode) != 2 || pm < 0x02000000u || pm >= 0x02400000u) {
+        if (peek(game_mode) != 2 || pm < 0x02000000u || pm >= 0x02400000u) {
             last_ = -1;
             return p;
         }
@@ -127,7 +137,7 @@ public:
         bool engine_a_top = false;  // the 3D on the top screen (the map came down to the touch screen)
         bool map_key = false;     // the player's map key went down this frame (as the game sees it)
         bool busy = false;        // answers to choose from, a shop's wares, or a finger on the touch screen
-        bool map_ready = true;    // the map fully open, taking taps (touch-screen mode 4: kTouchMode)
+        bool map_ready = true;    // the map fully open, taking taps (touch-screen mode 4)
         uint32_t held = 0, pressed = 0;  // the player's DS buttons
     };
     struct Out {
@@ -138,7 +148,6 @@ public:
     static constexpr uint32_t kKeyA = 1u << 0, kKeyB = 1u << 1;  // (DS bits: ntr::KeyA, ntr::KeyB)
     // The touch screen's UI mode (data_027e077c +0, DTCM: the same address on USA and Europe, zeldaret/ph; its low
     // byte): 4 once a map is fully open.
-    static constexpr uint32_t kTouchMode = 0x027E077Cu;
     static constexpr uint32_t kMapOpen = 4;
 
     Out step(const In& in) {
@@ -169,7 +178,7 @@ private:
     uint32_t swallow_ = 0;
 };
 
-// The touch screen's modes (MapInTalk::kTouchMode) with a back arrow at the bottom left: the land map, the sea chart, the
+// The touch screen's modes with a back arrow at the bottom left: the land map, the sea chart, the
 // Collection, the ship looked at up close, the chart of the seas. B taps it at once there, even just after a conversation, when the pointer still waits
 // for the stick.
 // (of those, the Collection's pages, and View Ship, 31)
@@ -237,27 +246,29 @@ inline bool page_exit(uint32_t mode, const std::vector<ntr::ObjRect>& objs, int&
 constexpr int kSlipX = 128, kSlipY = 123;  // the middle of its field (DS pixels)
 constexpr int kSlipOpens = 10;             // frames it takes to come up
 template <class Peek32>
-bool letter_slip(const Peek32& peek) {
+bool letter_slip(const Peek32& peek, uint32_t messages = game_memory::kUsa.messages) {
     const auto ram = [](uint32_t a) { return a >= 0x02000000u && a < 0x02400000u && (a & 3) == 0; };
     const uint32_t keeper = peek(0x027E103Cu);
     const uint32_t map = ram(keeper) ? peek(keeper) : 0;
     const uint32_t slip = ram(map) ? peek(map + 0x48) : 0;
     const uint32_t box = ram(slip) ? peek(slip + 0x554) : 0;
-    return ram(box) && box == peek(0x027E0C68u + 0x28) && ((peek(slip + 0x588) >> 16) & 0xFF) == 1;
+    return ram(box) && box == peek(messages + 0x28) && ((peek(slip + 0x588) >> 16) & 0xFF) == 1;
 }
 
 // What is up to be drawn on by hand in the middle of a scene, where the pointer otherwise stays away:
 // - the number sign by Oshus's sword door (Mercay), its panel up close with the back arrow and Rewrite;
 // - the doors opened by a symbol "in a single stroke" (Temple of the Ocean King, Isle of Ruins): no way out but to draw.
-// Both are map objects (ph_mapobj.hpp), found by their class's own routines (USA), and their state says when they take
+// Both are map objects (ph_mapobj.hpp), found by their class's own routines, and their state says when they take
 // the pen: letting go ends a door's stroke, so a dot left by any A before it already failed it.
 enum class DrawSpot { None, Sign, Door };
 constexpr int kDrawX = 128, kDrawY = 100;  // the middle of either (DS pixels)
 template <class Peek32>
-DrawSpot draw_spot(const Peek32& peek) {
+DrawSpot draw_spot(const Peek32& peek, Release release = Release::Usa) {
     constexpr uint32_t kObjects = 0x027E0F68u;  // -> +0xC the objects, +0x10 how many
-    constexpr uint32_t kDoorUse = 0x02128D20u, kDoorTakesPen = 11;   // class +0x30
-    constexpr uint32_t kSignState = 0x02174C0Cu, kSignTakesPen = 5;  // class +0x80
+    constexpr uint32_t kDoorTakesPen = 11, kSignTakesPen = 5;
+    const bool korea = release == Release::Korea;
+    const uint32_t kDoorUse = korea ? 0x02129DD4u : 0x02128D20u;    // class +0x30
+    const uint32_t kSignState = korea ? 0x02176138u : 0x02174C0Cu;  // class +0x80
     const auto ram = [](uint32_t a) { return a >= 0x02000000u && a < 0x02400000u && (a & 3) == 0; };
     const uint32_t om = peek(kObjects);
     const uint32_t list = ram(om) ? peek(om + 0xC) : 0, count = ram(list) ? peek(om + 0x10) & 0xFFFF : 0;
@@ -274,7 +285,7 @@ DrawSpot draw_spot(const Peek32& peek) {
     return DrawSpot::None;
 }
 
-// The Phantom Sphere (the battles with Bellum, USA): with one charged, a tap on its icon opens the drawing (Open: the
+// The Phantom Sphere (the battles with Bellum): with one charged, a tap on its icon opens the drawing (Open: the
 // corners shown), and an hourglass drawn over the battle stops time. Link is free all the while, and the buttons have no
 // way to do it: the right stick brings the pointer there, on the icon at first. The game's own object for it, in those
 // battles' code only, so its class is checked first: +0x40 how long time still stands, +0x54 the drawing open, +0x55 the
@@ -282,9 +293,10 @@ DrawSpot draw_spot(const Peek32& peek) {
 enum class Sphere { None, Ready, Open };
 constexpr int kSphereX = 128, kSphereY = 176;  // the icon
 template <class Peek32>
-Sphere phantom_sphere(const Peek32& peek) {
-    constexpr uint32_t kSphere = 0x0217A40Cu, kClass = 0x021797C8u, kItems = 0x027E0FB4u;
-    if (peek(kSphere) != kClass || int32_t(peek(kSphere + 0x40)) > 0 || peek(kSphere + 0x38) != 0) return Sphere::None;
+Sphere phantom_sphere(const Peek32& peek, sphere::Addresses at = sphere::addresses_for(Release::Usa)) {
+    const uint32_t kSphere = at.ui, kClass = at.ui_class;
+    constexpr uint32_t kItems = sphere::kItemManager;
+    if (!kSphere || peek(kSphere) != kClass || int32_t(peek(kSphere + 0x40)) > 0 || peek(kSphere + 0x38) != 0) return Sphere::None;
     const uint32_t flags = peek(kSphere + 0x54);
     if (flags & 0xFF0000) return Sphere::None;
     if (flags & 0xFF) return Sphere::Open;
@@ -304,7 +316,7 @@ constexpr bool draw_page(uint32_t mode) { return mode == 59; }
 // are found by their sprites, else touched where the game has them.
 class WallPicture {
 public:
-    static constexpr uint32_t kUp = 55;        // the touch screen's mode (MapInTalk::kTouchMode): the picture, taking taps
+    static constexpr uint32_t kUp = 55;        // the touch screen's mode: the picture, taking taps
     static constexpr uint32_t kSlate = 59;     // ... the Cyclone Slate at sea, taking taps: the same two buttons (Sea Chart)
     static constexpr uint32_t kChartIn = 40, kChartOpen = 44;  // the chart it opens: sliding in (then as the map), and up
     static constexpr uint32_t kMapFirst = 2;   // the land map: 2 and 3 as it slides in, 4 (MapInTalk::kMapOpen) taking taps

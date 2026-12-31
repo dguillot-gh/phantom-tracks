@@ -1016,7 +1016,12 @@ final class GameMenu {
     /** Facts (INFO): the value under the label; the controller passes over it. */
     private Item infoRow(LinearLayout list, String key, String label, String value) {
         final TextView v = text(value, 13, HELP_TEXT);
-        final Item it = row(list, key, label, v, true);
+        MenuRows.Row def = MenuRows.get(key);
+        // (a Korean ROM's language: a fact, not the other releases' choice, its help and its RESTART badge)
+        if (key.equals("game.language"))
+            def = new MenuRows.Row(key, def.tab, def.page, def.section, def.label, MenuRows.INFO_ROW,
+                    "Korean ROM: game text is Korean only", false, MenuRows.PH, "");
+        final Item it = rowOf(list, def, key, label, v, true);
         it.focusable = false;
         it.view.setContentDescription(it.label + ", " + value);
         return it;
@@ -1063,19 +1068,24 @@ final class GameMenu {
             activity.onBackPressed();  // (it asks first)
         });
 
-        final boolean eur = LauncherLook.isEuropeRom(gameFilesDir(), cfg.romRelPath, cfg.europeGameCode);
-        final String[] values = eur ? new String[] {"auto", "en", "fr", "de", "it", "es"}
-                                    : new String[] {"auto", "en", "fr", "es"};
-        final String[] names = eur ? new String[] {"Auto", "English", "French", "German", "Italian", "Spanish"}
-                                   : new String[] {"Auto", "English", "French", "Spanish"};
-        final String now = prefs.getString("language", "auto");
-        int chosen = 0;
-        for (int i = 0; i < values.length; i++) if (values[i].equals(now)) chosen = i;
-        choiceRow(list, "game.language", null, names, chosen, null, i -> {
-            final String v = values[i];
-            prefs.edit().putString("language", v).apply();
-            NativeInput.nativeSetUiSpanish("es".equals(v) || ("auto".equals(v) && "es".equals(Locale.getDefault().getLanguage())));
-        });
+        final RomRegion region = RomRegion.read(new File(gameFilesDir(), cfg.romRelPath), cfg.europeGameCode);
+        final boolean eur = region == RomRegion.EUROPE;
+        if (region != RomRegion.KOREA) {
+            final String[] values = eur ? new String[] {"auto", "en", "fr", "de", "it", "es"}
+                                        : new String[] {"auto", "en", "fr", "es"};
+            final String[] names = eur ? new String[] {"Auto", "English", "French", "German", "Italian", "Spanish"}
+                                       : new String[] {"Auto", "English", "French", "Spanish"};
+            final String now = prefs.getString("language", "auto");
+            int chosen = 0;
+            for (int i = 0; i < values.length; i++) if (values[i].equals(now)) chosen = i;
+            choiceRow(list, "game.language", null, names, chosen, null, i -> {
+                final String v = values[i];
+                prefs.edit().putString("language", v).apply();
+                NativeInput.nativeSetUiSpanish("es".equals(v) || ("auto".equals(v) && "es".equals(Locale.getDefault().getLanguage())));
+            });
+        } else {
+            infoRow(list, "game.language", null, "Korean");
+        }
         int every = 0;
         for (int i = 0; i < AUTOSAVE_MINUTES.length; i++)
             if (prefs.getInt("autosave", MenuRows.AUTOSAVE_DEFAULT) >= AUTOSAVE_MINUTES[i]) every = i;
@@ -1462,7 +1472,8 @@ final class GameMenu {
             prefs.edit().putBoolean("start_hold", on).apply();
             NativeInput.nativeSetStartHold(on);
         });
-        final boolean eur = !ph && LauncherLook.isEuropeRom(gameFilesDir(), cfg.romRelPath, cfg.europeGameCode);
+        final RomRegion region = RomRegion.read(new File(gameFilesDir(), cfg.romRelPath), cfg.europeGameCode);
+        final boolean eur = !ph && region == RomRegion.EUROPE;
         {
             // (the adventure menu and the free camera: not on ST's Europe release)
             final Item adv = toggleRow(list, "controls.adventure_menu", null,
@@ -1494,10 +1505,11 @@ final class GameMenu {
                     prefs.edit().putInt("aim_speed", i).apply();
                     NativeInput.nativeSetAimSpeed(i);
                 });
-        toggleRow(list, "controls.cannon_assist", null, prefs.getBoolean("cannon_assist", false), on -> {
+        final Item cannon = toggleRow(list, "controls.cannon_assist", null, prefs.getBoolean("cannon_assist", false), on -> {
             prefs.edit().putBoolean("cannon_assist", on).apply();
             NativeInput.nativeSetCannonAssist(on);
         });
+        if (region == RomRegion.EUROPE) cannon.help(MenuRows.CANNON_EUROPE_HELP);
         toggleRow(list, "controls.quick_cycle", null, prefs.getBoolean("quick_cycle", true), on -> {
             prefs.edit().putBoolean("quick_cycle", on).apply();
             NativeInput.nativeSetQuickCycle(on);
@@ -1573,7 +1585,7 @@ final class GameMenu {
         });
         {
             final boolean shown = prefs.getBoolean("action_prompt", false);
-            final Item prompt = toggleRow(list, "display.action_prompt", null, shown, on -> {
+            toggleRow(list, "display.action_prompt", null, shown, on -> {
                 prefs.edit().putBoolean("action_prompt", on).apply();
                 NativeInput.nativeSetActionPrompt(on);
                 rebuild("display.action_prompt");  // (the style's row below)
@@ -1772,7 +1784,7 @@ final class GameMenu {
     // ---- STATES -----------------------------------------------------------------------------------------------------
 
     private File slotFile(int slot, String ext) {
-        return new File(new File(gameFilesDir(), "states"), slot > SLOTS
+        return new File(RegionStates.directory(gameFilesDir(), new File(gameFilesDir(), cfg.romRelPath)), slot > SLOTS
                 ? String.format(Locale.US, "autosave-%d.%s", slot - SLOTS, ext)
                 : String.format(Locale.US, "slot-%02d.%s", slot, ext));
     }
@@ -2071,9 +2083,9 @@ final class GameMenu {
         final String version = cfg.versionName + (cfg.commit != null && !cfg.commit.isEmpty() ? " (" + cfg.commit + ")"
                                                                                                : "");
         infoRow(list, "info.build", null, version);
-        final boolean eur = LauncherLook.isEuropeRom(gameFilesDir(), cfg.romRelPath, cfg.europeGameCode);
+        final RomRegion region = RomRegion.read(new File(gameFilesDir(), cfg.romRelPath), cfg.europeGameCode);
         final String game = cfg.title.substring(cfg.title.lastIndexOf('\n') + 1);
-        infoRow(list, "info.rom", null, game + (eur ? " (Europe)" : ""));
+        infoRow(list, "info.rom", null, game + (region == RomRegion.KOREA ? " (Korea)" : region == RomRegion.EUROPE ? " (Europe)" : ""));
         toggleRow(list, "info.dev", null, prefs.getBoolean("dev", false),
                 on -> prefs.edit().putBoolean("dev", on).apply());
         note(list, "The game's own code runs natively (recompiled for this phone); melonDS provides the DS hardware. "

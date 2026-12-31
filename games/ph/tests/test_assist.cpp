@@ -417,21 +417,47 @@ static void test_main_menu() {
     CHECK(!main_menu(0, false) && !main_menu(2, false) && !main_menu(6, false));  // loading, in the game, a battle
 }
 
-static void test_no_dizziness() {
-    std::map<uint32_t, uint32_t> m{{kGameMode, 2}, {kLinkStates, 0x02100000}, {0x02100004, 0x02200000}, {0x02100010, 0x02300000},
+static void check_no_dizziness(uint32_t mode) {
+    std::map<uint32_t, uint32_t> m{{mode, 2}, {kLinkStates, 0x02100000}, {0x02100004, 0x02200000}, {0x02100010, 0x02300000},
                                    {0x02200020, 0x000F1234}, {0x02300010, 0x00065678}};
     const auto peek = [&](uint32_t a) { return m.count(a) ? m[a] : 0u; };
     const auto poke = [&](uint32_t a, uint32_t v) { m[a] = v; return true; };
-    no_dizziness(peek, poke);
-    CHECK(m[0x02200020] == 0x000C1234 && m[0x02300010] == 0x00005678);
+    no_dizziness(mode, peek, poke);
+    CHECK(m[0x02200020] == 0x000F1234 && m[0x02300010] == 0x00005678);
+    m[0x027E0FD0] = 0x02200000;
+    m[0x02300014] = 0x0001000F;
+    for (uint32_t kind : {5u, 6u}) {
+        m[0x0220001C] = kind;
+        for (uint32_t n : {2u, 3u, 4u, 6u, 7u}) {
+            m[0x02300010] = (n << 16) | 0x5678;
+            no_dizziness(mode, peek, poke);
+            CHECK(m[0x02300010] == ((std::min(n, 4u) << 16) | 0x5678));
+        }
+    }
+    for (uint32_t kind : {7u, 8u}) {
+        m[0x0220001C] = kind;
+        m[0x02200020] = kind == 7 ? 0x000F1234 : 0x00111234;
+        m[0x02300010] = 0x00045678;
+        no_dizziness(mode, peek, poke);
+        CHECK(m[0x02300010] == 0x5678);
+        CHECK(m[0x02200020] == (kind == 7 ? 0x000F1234 : 0x00111234));
+        CHECK(m[0x02300014] == 0x0001000F);
+    }
+    m[0x027E0FD0] = 0x02300000;  // stale great spin in the inactive item state
+    m[0x02300010] = 0x00045678;
+    no_dizziness(mode, peek, poke);
+    CHECK(m[0x02300010] == 0x00045678);
+    m[0x02300014] = 0x0002000F;  // a roll following a spin
+    no_dizziness(mode, peek, poke);
+    CHECK(m[0x02300010] == 0x5678);
     m[0x02300010] = 0xFFFF5678;  // (-1: left alone)
-    no_dizziness(peek, poke);
+    no_dizziness(mode, peek, poke);
     CHECK(m[0x02300010] == 0xFFFF5678);
-    m[kGameMode] = 3, m[0x02300010] = 0x00065678;  // (the file select)
-    no_dizziness(peek, poke);
+    m[mode] = 3, m[0x02300010] = 0x00065678;  // (the file select)
+    no_dizziness(mode, peek, poke);
     CHECK(m[0x02300010] == 0x00065678);
-    m[kGameMode] = 2, m[kLinkStates] = 0;
-    no_dizziness(peek, poke);
+    m[mode] = 2, m[kLinkStates] = 0;
+    no_dizziness(mode, peek, poke);
     CHECK(m[0x02300010] == 0x00065678);
 }
 
@@ -510,7 +536,8 @@ static void test_chu_map() {
 }
 
 int main() {
-    test_no_dizziness();
+    for (auto release : {ph::Release::Usa, ph::Release::Europe, ph::Release::Korea})
+        check_no_dizziness(ph::game_memory::for_release(release).game_mode);
     test_shout_cry();
     test_main_menu();
     test_chu_map();

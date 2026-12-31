@@ -1,5 +1,6 @@
 # The PC menu's rows, both games (engine/tests/test_menu.cpp): <game> <tab> <page> <key> <kind> <label>.
 # A row added, moved or renamed: write this again with `test_menu --write <this file>`, and say why in the change.
+# PH includes AZEK for game.text_speed, game.dizziness and controls.cannon_assist.
 ph GAME main game.resume action Resume
 ph GAME main game.lid action Close the DS
 ph GAME main game.continue action Continue

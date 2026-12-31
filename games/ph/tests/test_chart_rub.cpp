@@ -19,6 +19,7 @@ static int failures = 0;
 namespace {
 
 using namespace ph::chart_rub;
+constexpr uint32_t kTouchMode = 0x027E077C, kMessages = 0x027E0C68;
 
 // The scene's RAM, as the game's code reads it.
 struct Ram {
@@ -31,11 +32,11 @@ struct Ram {
         w[kChartObjects] = 0x02140000, w[0x02140010] = 0x02150000;
         w[0x02150004 + 4 * kMark] = 0x02160000, w[0x02160008] = 200, w[0x0216000C] = 150;
     }
-    Seen read() const {
+    Seen read(ph::Release release = ph::Release::Usa) const {
         return ph::chart_rub::read([this](uint32_t a) {
             const auto it = w.find(a);
             return it == w.end() ? 0u : it->second;
-        });
+        }, ph::game_memory::for_release(release));
     }
 };
 
@@ -43,6 +44,15 @@ void test_read() {
     Ram r;
     Seen s = r.read();
     CHECK(s.rubbing && s.x == 200 && s.y == 150);
+    CHECK(r.read(ph::Release::Europe).rubbing);
+    CHECK(!r.read(ph::Release::Korea).rubbing);
+    Ram kor = r;
+    kor.w.erase(kTouchMode + 4);
+    kor.w.erase(kMessages + 0x30);
+    kor.w[0x027E0778] = kRubMode;
+    kor.w[0x027E0C64 + 0x30] = 0x02100000;
+    CHECK(kor.read(ph::Release::Korea).rubbing);
+    CHECK(!kor.read().rubbing);
     const auto off = [](uint32_t a, uint32_t v) {
         Ram q;
         q.w[a] = v;

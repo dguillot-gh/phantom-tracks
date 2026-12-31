@@ -486,6 +486,13 @@ RomPicture outlined(const RomPicture& p, uint32_t argb) {
     return out;
 }
 
+std::span<const uint8_t> menu_file(std::span<const uint8_t> rom, const std::string& path) {
+    std::span<const uint8_t> f = nds_file(rom, path);
+    constexpr std::string_view kEnglish = "English/";
+    if (f.empty() && path.starts_with(kEnglish)) f = nds_file(rom, "Korean/" + path.substr(kEnglish.size()));
+    return f;
+}
+
 }  // namespace rom_art
 
 namespace {
@@ -543,7 +550,7 @@ MenuPictures menu_pictures(std::span<const uint8_t> rom, MenuGame game) {
     for (const Recipe& r : recipes) {
         if (open_file != r.file) {
             open_file = r.file;
-            files = rom_art::narc(rom_art::nds_file(rom, r.file));
+            files = rom_art::narc(rom_art::menu_file(rom, r.file));
         }
         RomPicture p = rom_art::cell(files, r.stem, r.cell, r.pieces);
         if (p.empty()) continue;
@@ -554,7 +561,7 @@ MenuPictures menu_pictures(std::span<const uint8_t> rom, MenuGame game) {
     }
     const bool st = game == MenuGame::SpiritTracks;
     const std::vector<rom_art::NarcFile> ui =
-        rom_art::narc(rom_art::nds_file(rom, st ? "English/Screen/Layout/CmnM.bin" : "English/Menu/UI_main/UIM.bin"));
+        rom_art::narc(rom_art::menu_file(rom, st ? "English/Screen/Layout/CmnM.bin" : "English/Menu/UI_main/UIM.bin"));
     out.bubble = rom_art::cell(ui, st ? "cmnm" : "uim", st ? 39 : 31);
     // Phantom Hourglass's green rupee, from the same pictures as its bubble: the one the game puts beside its money.
     if (!st) {

@@ -15,11 +15,19 @@
 #include <vector>
 
 #include "obj_rect.hpp"
+#include "ph_release.hpp"
 
 namespace ph::pause {
 
-constexpr uint32_t kFlagEurope = 0x02058F40u;
+constexpr uint32_t kFlagEurope = 0x02058F5Cu;
 constexpr uint32_t kFlagUsa = 0x02058EFCu;  // a byte: 0 while paused (not alone: with the stripes)
+constexpr uint32_t kFlagKorea = 0x020599BCu;
+constexpr uint32_t flag_address(Release release) {
+    if (release == Release::Usa) return kFlagUsa;
+    if (release == Release::Europe) return kFlagEurope;
+    if (release == Release::Korea) return kFlagKorea;
+    return 0;
+}
 constexpr int kStripesNeeded = 12;
 constexpr int kSettleFrames = 8;  // seen this many frames in a row before the HD buttons go on
 

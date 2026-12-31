@@ -136,7 +136,7 @@ public final class LegacyExportProvider extends ContentProvider {
     }
 
     private File resolveAllowed(String rel) {
-        if (rel == null || rel.isEmpty() || rel.contains("..") || rel.startsWith("/")) return null;
+        if (!SuiteImporter.isAllowedProviderPath(rel)) return null;
         final File files = getContext().getFilesDir();
         if (rel.startsWith("saves/") || rel.startsWith("states/") || rel.startsWith("rom/")) {
             return new File(files, rel);
@@ -152,8 +152,8 @@ public final class LegacyExportProvider extends ContentProvider {
         final GameConfig cfg = GameConfig.of(getContext());
         final File files = getContext().getFilesDir();
         final List<FileEntry> entries = new ArrayList<>();
-        collectDir(new File(files, "saves"), "saves/", entries);
-        collectDir(new File(files, "states"), "states/", entries);
+        for (String sub : RegionalFiles.get().bundleDirs)
+            collectDir(new File(files, sub), sub + "/", entries);
         collectDir(new File(files, "rom"), "rom/", entries);
         final File prefs = new File(getContext().getApplicationInfo().dataDir + "/shared_prefs", cfg.prefsName + ".xml");
         if (prefs.isFile()) entries.add(new FileEntry("shared_prefs/prefs.xml", prefs));

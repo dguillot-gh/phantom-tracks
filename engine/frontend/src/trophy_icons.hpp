@@ -43,7 +43,7 @@ inline TrophyIcons load_trophy_icons(const std::filesystem::path& dir, int count
         for (const std::string& name : {std::to_string(n), (n < 10 ? "0" : "") + std::to_string(n)}) {
             const std::filesystem::path p = dir / (name + (lock ? "_lock.png" : ".png"));
             if (!std::filesystem::is_regular_file(p, ec)) continue;
-            SDL_Surface* s = SDL_LoadPNG(p.string().c_str());
+            SDL_Surface* s = SDL_LoadPNG(reinterpret_cast<const char*>(p.u8string().c_str()));
             if (!s) continue;
             SDL_Surface* c = SDL_ConvertSurface(s, SDL_PIXELFORMAT_ARGB8888);
             SDL_DestroySurface(s);

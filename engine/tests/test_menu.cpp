@@ -275,6 +275,57 @@ const MenuRow* find(const MenuState& s, int id) {
     return nullptr;
 }
 
+// AZEK uses the saved assists and has a menu-only language choice.
+void korea_rows() {
+    MenuState s = full_state(MenuGame::PhantomHourglass);
+    s.europe = false, s.korea = true;
+    s.button_text_rules = true;  // (as main.cpp sets it)
+    s.sail_speed = 2;
+    s.wheel_cycle = 2;
+    s.free_sailing = s.free_cam = s.adventure_menu = s.action_prompt = s.goron_direct = s.auto_hourglass = s.cannon_assist = s.quick_cycle = true;
+    s.text_speed = 2;
+    s.dizziness = false;
+    for (int id : {kRowDizziness, kRowTextSpeed, kRowCannonAssist}) {
+        const MenuRow* r = find(s, id);
+        CHECK(r && r->usable() && r->reason.empty());
+    }
+    CHECK(find(s, kRowDizziness)->chosen == 0 && find(s, kRowTextSpeed)->chosen == 2);
+    CHECK(find(s, kRowCannonAssist)->chosen == 1);
+    CHECK(find(s, kRowCannonAssist)->help.find("USA and Korean releases") != std::string::npos);
+    CHECK(choose_row(kRowDizziness, 1, s) == MenuResult::Changed && s.dizziness);
+    CHECK(choose_row(kRowDizziness, 0, s) == MenuResult::Changed && !s.dizziness);
+    CHECK(choose_row(kRowTextSpeed, 1, s) == MenuResult::Changed && s.text_speed == 1);
+    CHECK(choose_row(kRowCannonAssist, 0, s) == MenuResult::Changed && !s.cannon_assist);
+    for (int id : {kRowSailSpeed, kRowFreeSailing, kRowSailingCalls, kRowFreeCam, kRowAdventureMenu, kRowActionPrompt, kRowPromptStyle, kRowGoron,
+                   kRowAutoHourglass, kRowQuickCycle, kRowWheelCycle, kRowButtonText, kRowHdText, kRowSubtitles, kRowShip,
+                   kRowSeaCam, kRowFishing, kRowAutoPuzzles, kRowRumble, kRowButtonIcons, kRowLanguage}) {
+        const MenuRow* r = find(s, id);
+        CHECK(r && r->usable() && r->help.find("Korean ROM") == (id == kRowLanguage ? r->help.find("Korean ROM") : std::string::npos));
+    }
+    CHECK(find(s, kRowSailSpeed)->chosen == 2 && find(s, kRowWheelCycle)->chosen == 2);
+    for (int id : {kRowFreeSailing, kRowFreeCam, kRowAdventureMenu, kRowActionPrompt, kRowGoron, kRowAutoHourglass, kRowQuickCycle}) {
+        CHECK(find(s, id)->chosen == 1);
+        CHECK(choose_row(id, 0, s) == MenuResult::Changed && find(s, id)->chosen == 0);
+        CHECK(choose_row(id, 1, s) == MenuResult::Changed && find(s, id)->chosen == 1);
+    }
+    CHECK(choose_row(kRowSailSpeed, 1, s) == MenuResult::Changed && s.sail_speed == 1);
+    CHECK(find(s, kRowInfoButtons)->value.find("Adventure") != std::string::npos);
+
+    s.language = 2;  // (French, saved on another ROM: shown as English, which the menu is in)
+    const MenuRow* r = find(s, kRowLanguage);
+    CHECK(r->label == "Menu language" && r->choices.size() == 3 && r->chosen == 1 && r->applies == Applies::AtOnce);
+    CHECK(s.language == 2);
+    CHECK(choose_row(kRowLanguage, 2, s) == MenuResult::Changed && s.language == 5 && find(s, kRowLanguage)->chosen == 2);
+    CHECK(choose_row(kRowLanguage, 0, s) == MenuResult::Changed && s.language == -1);
+    CHECK(choose_row(kRowLanguage, 3, s) == MenuResult::None && s.language == -1);
+
+    s.korea = false;
+    s.europe = true;
+    CHECK(find(s, kRowCannonAssist)->help.find("USA release.") != std::string::npos);
+    s.europe = false;
+    CHECK(find(s, kRowLanguage)->label == "Language" && find(s, kRowLanguage)->choices.size() == 4);
+}
+
 // What a row's choice changes (as the old menu did), and the rows that can't be used and why.
 void choices() {
     MenuState s;
@@ -1538,7 +1589,8 @@ int main(int argc, char** argv) {
         std::ofstream f(argv[2]);
         f << "# The PC menu's rows, both games (engine/tests/test_menu.cpp): <game> <tab> <page> <key> <kind> <label>.\n"
              "# A row added, moved or renamed: write this again with `test_menu --write <this file>`, and say why in the "
-             "change.\n";
+             "change.\n"
+             "# PH includes AZEK for game.text_speed, game.dizziness and controls.cannon_assist.\n";
         for (const std::string& l : all_manifest()) f << l << "\n";
         return f.good() ? 0 : 1;
     }
@@ -1548,6 +1600,7 @@ int main(int argc, char** argv) {
     rows_complete();
     old_rows_kept();
     choices();
+    korea_rows();
     carried_rows();
     rt_light_row();
     item_key_rows();

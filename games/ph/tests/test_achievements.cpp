@@ -137,6 +137,65 @@ int main() {
     std::filesystem::remove_all(tmp_dir, ec);
     const auto save_file = tmp_dir / "achievements.txt";
 
+    // AZEK: taking the stairs after hearing Astrid is not a rescue. Check the
+    // saved record too, since the next game session shares these achievements.
+    {
+        constexpr uint32_t mode = ph::game_memory::kKorea.game_mode;
+        const auto record = tmp_dir / "astrid.txt";
+        MockRuntime ember;
+        setup_adventure(ember);
+        ember.w32(0x027E0618u, 0u);
+        ember.w32(mode, 2u);
+        ember.w32(kStageAddr, 13u);
+        ph::Achievements local;
+        local.load(record, false);
+        auto visit = [&](uint8_t room, uint8_t flags, uint64_t time) {
+            ember.w8(kRoomAddr, room);
+            ember.w8(kAfBase + 8u, flags);
+            local.tick(ember, time, ph::game_memory::kKorea);
+        };
+        visit(20, 0x11, 84);  // prime the previous-frame tracker
+        visit(20, 0x11, 100);
+        visit(10, 0x11, 116);
+        CHECK(!is_unlocked(local, "a_vision_of_darkness"));
+        local.load(record, false);
+        CHECK(!is_unlocked(local, "a_vision_of_darkness"));
+        visit(20, 0x19, 132);
+        visit(20, 0x3B, 148);
+        visit(10, 0x3B, 164);
+        CHECK(is_unlocked(local, "a_vision_of_darkness"));
+        local.load(record, true);
+        CHECK(is_unlocked(local, "a_vision_of_darkness"));
+
+        // The sand left in the temple is not where the Western releases keep it (196 is what AZEK has there).
+        ph::Achievements temple;
+        constexpr uint32_t sand = kAfBase + uint32_t(ph::game_memory::kKorea.temple_sand);
+        auto enter = [&](uint8_t room, uint32_t left, uint64_t time) {
+            ember.w32(kStageAddr, 37u);
+            ember.w8(kRoomAddr, room);
+            ember.w32(kImBase + 0x00Cu, 90000u);
+            ember.w32(kHgCurAddr, 196u);
+            ember.w32(sand, left);
+            temple.tick(ember, time, ph::game_memory::kKorea);
+        };
+        enter(16, 90000u, 200);
+        enter(17, 80000u, 216);
+        CHECK(!is_unlocked(temple, "pristine_path"));
+        CHECK(temple.progress().sand_left == 80000u);
+        enter(16, 90000u, 232);
+        enter(17, 90000u, 248);
+        CHECK(is_unlocked(temple, "pristine_path"));
+        enter(0, 90000u, 264);
+        enter(1, 60000u, 280);
+        enter(1, 70000u, 296);  // sand picked up
+        enter(17, 70000u, 312);
+        CHECK(!is_unlocked(temple, "eroding_will"));
+        enter(0, 90000u, 328);
+        enter(1, 60000u, 344);
+        enter(17, 50000u, 360);
+        CHECK(is_unlocked(temple, "eroding_will"));
+    }
+
     MockRuntime rt;
     ph::Achievements ach;
     ach.load(save_file, false);
@@ -215,6 +274,7 @@ int main() {
     t += 16; ach.tick(rt, t);
     rt.w8(kAfBase + 3u, 0x20u);    // Blaaz defeated -> healed so Scorching Earth must NOT unlock
     t += 16; ach.tick(rt, t);
+    CHECK(is_unlocked(ach, "a_vision_of_darkness"));  // rescue inferred from Blaaz's defeat
     CHECK(!is_unlocked(ach, "scorching_earth"));
 
     // Retry Blaaz without healing:
@@ -252,10 +312,47 @@ int main() {
     CHECK(is_unlocked(ach, "pristine_path"));
     CHECK(is_unlocked(ach, "eroding_will"));
 
+    // 6b. Be the Crane: the flag rises at sea, after the salvage stage is left
+    auto salvage = [&](uint16_t arm, uint32_t flags) {
+        rt.w32(kStageAddr, 3u);
+        rt.w16(kPmBase + 0x08u, 5u);
+        t += 16; ach.tick(rt, t);
+        rt.w32(kStageAddr, 0u);
+        rt.w16(kPmBase + 0x08u, arm);  // (written on the way out)
+        for (int i = 0; i < 3; i++) t += 16, ach.tick(rt, t);
+        CHECK(!is_unlocked(ach, "be_the_crane"));
+        rt.w32(kImBase + 0x138u, flags);
+        t += 16; ach.tick(rt, t);
+    };
+    salvage(3u, 1u);  // the arm was hit
+    CHECK(!is_unlocked(ach, "be_the_crane"));
+    salvage(5u, 1u);  // came up with nothing, then went ashore: a later flag is not this dive's
+    rt.w32(kStageAddr, 11u);
+    t += 16; ach.tick(rt, t);
+    rt.w32(kImBase + 0x138u, 3u);
+    t += 16; ach.tick(rt, t);
+    CHECK(!is_unlocked(ach, "be_the_crane"));
+    salvage(5u, 7u);
+    CHECK(is_unlocked(ach, "be_the_crane"));
+
     // 7. Bellum 1, 2, 3 + Credits (Leech Killer, Green Baron, Defender of the Seas, A Wish for Freedom)
     rt.w32(kStageAddr, 49u);  // Bellum 1
+    rt.w16(kPmBase + 0x02u, 52u);  // 3 hearts below max: failed
+    t += 16; ach.tick(rt, t);
+    for (uint32_t s : {4u, 55u, 50u}) rt.w32(kStageAddr, s), t += 16, ach.tick(rt, t);
+    CHECK(!is_unlocked(ach, "leech_killer"));
+    rt.w32(kStageAddr, 49u);
     rt.w16(kPmBase + 0x02u, 60u);  // 1 heart below max (< 3 hearts)
     t += 16; ach.tick(rt, t);
+    rt.w32(kStageAddr, 37u);  // turned back up the stairs: not a win
+    t += 16; ach.tick(rt, t);
+    rt.w32(kStageAddr, 50u);
+    t += 16; ach.tick(rt, t);
+    CHECK(!is_unlocked(ach, "leech_killer"));
+    rt.w32(kStageAddr, 49u);
+    t += 16; ach.tick(rt, t);
+    for (uint32_t s : {4u, 55u}) rt.w32(kStageAddr, s), t += 16, ach.tick(rt, t);  // the ship, then a scene
+    CHECK(!is_unlocked(ach, "leech_killer"));
     rt.w32(kStageAddr, 50u);  // Bellum 2
     rt.w16(kPmBase + 0x06u, 8u);
     t += 16; ach.tick(rt, t);
@@ -271,6 +368,195 @@ int main() {
     t += 16; ach.tick(rt, t);
     CHECK(is_unlocked(ach, "defender_of_the_seas"));
     CHECK(is_unlocked(ach, "a_wish_for_freedom"));
+
+    // 7a. The minigames, from the records of their own objects, in each release
+    for (const auto* release : {&ph::game_memory::kUsa, &ph::game_memory::kEurope, &ph::game_memory::kKorea}) {
+        const auto& at = release->minigames;
+        constexpr uint32_t object = 0x02250000u, actors = 0x02240000u, table = 0x02241000u;
+        MockRuntime game;
+        setup_adventure(game);
+        game.w32(release->game_mode, 2u);
+        ph::Achievements mg;
+        uint64_t now = 0;
+        auto tick = [&] { now += 16; mg.tick(game, now, *release); };
+        auto fresh = [&](uint32_t stage) {  // nothing unlocked, nothing remembered
+            mg.load("", true);
+            game.w32(kStageAddr, 11u);
+            tick();
+            game.w32(kStageAddr, stage);
+        };
+
+        // Rollin', Rollin', Rollin': the goal reached with 30.00 s or less on the clock
+        auto goron = [&](uint16_t ticks, uint32_t targets, uint32_t over, uint32_t cls) {
+            fresh(27u);
+            game.w32(at.goron, object);
+            game.w32(object, cls);
+            game.w32(object + 0x10u, 0u);
+            game.w16(at.goron + 4u, ticks);
+            game.w32(at.goron_targets, 1u);
+            tick();
+            CHECK(!is_unlocked(mg, "rollin_rollin_rollin"));
+            game.w32(at.goron_targets, targets);
+            tick();
+            CHECK(!is_unlocked(mg, "rollin_rollin_rollin"));
+            game.w32(object + 0x10u, over);
+            tick();
+            return is_unlocked(mg, "rollin_rollin_rollin");
+        };
+        CHECK(goron(900, 0, 0x000100u, at.goron_class));
+        CHECK(!goron(901, 0, 0x000100u, at.goron_class));
+        CHECK(!goron(900, 1, 0x000100u, at.goron_class));
+        CHECK(!goron(900, 0, 0x000101u, at.goron_class));  // time up
+        CHECK(!goron(900, 0, 0x010100u, at.goron_class));  // given up
+        CHECK(!goron(900, 0, 0x000100u, at.goron_class + 4u));
+        fresh(27u);  // a state loaded after the goal
+        game.w32(object, at.goron_class);
+        for (int i = 0; i < 3; i++) tick();
+        CHECK(!is_unlocked(mg, "rollin_rollin_rollin"));
+
+        fresh(27u);  // a state loaded just before it
+        game.w32(object + 0x10u, 0u);
+        mg.on_state_loaded();
+        tick();
+        game.w32(object + 0x10u, 0x000100u);
+        tick();
+        CHECK(is_unlocked(mg, "rollin_rollin_rollin"));
+
+        // Action Port: the score coming to 2640, not one left from the last game
+        auto cannon = [&](uint16_t before, uint16_t after, uint32_t cls) {
+            fresh(1u);
+            game.w32(at.cannon, 0u);
+            game.w16(at.cannon + 4u, 3000u);
+            tick();
+            game.w32(at.cannon, object);
+            game.w32(object, cls);
+            game.w16(at.cannon + 4u, before);
+            tick();
+            CHECK(!is_unlocked(mg, "action_port"));
+            game.w16(at.cannon + 4u, after);
+            tick();
+            return is_unlocked(mg, "action_port");
+        };
+        CHECK(cannon(2620, 2640, at.cannon_class));
+        CHECK(cannon(2600, 2700, at.cannon_class));
+        CHECK(!cannon(2600, 2630, at.cannon_class));
+        CHECK(!cannon(2700, 2750, at.cannon_class));
+        CHECK(!cannon(0, 12292, at.cannon_class));
+        CHECK(!cannon(2620, 2640, at.cannon_class + 4u));
+
+        // Second Intention, Double Hero: the hits of the training, and those since Link was last hit
+        game.w32(0x027E0FE4u, actors);
+        game.w32(actors, 2u);
+        game.w32(actors + 4u, 1u);
+        game.w32(actors + 0x10u, table);
+        game.w32(table + 4u, object);
+        auto trainer = [&](uint32_t cls) {
+            game.w32(object, cls);
+            game.w32(object + 4u, 0x464C4E4Bu);
+            game.w32(object + 0x474u, at.trainer_states);
+            game.w32(object + 0x480u, 5u);
+            game.w16(object + 0x4DCu, 0u);
+            game.w8(object + 0x4E2u, 0u);
+            game.w8(object + 0x4E3u, 4u);
+            fresh(7u);
+            tick();
+        };
+        auto hits = [&](uint16_t from, uint16_t to) {
+            for (uint32_t n = from; n <= to; n++) game.w16(object + 0x4DCu, uint16_t(n)), tick();
+        };
+        trainer(at.trainer_class);
+        hits(1, 89);
+        CHECK(!is_unlocked(mg, "second_intention"));
+        hits(90, 90);
+        CHECK(is_unlocked(mg, "second_intention"));
+        hits(91, 200);
+        CHECK(!is_unlocked(mg, "double_hero"));
+        hits(201, 201);
+        CHECK(is_unlocked(mg, "double_hero"));
+        trainer(at.trainer_class);
+        hits(1, 50);
+        game.w8(object + 0x4E2u, 1u);  // hit: the row starts over, the total does not
+        tick();
+        hits(51, 139);
+        CHECK(!is_unlocked(mg, "second_intention"));
+        hits(140, 140);
+        CHECK(is_unlocked(mg, "second_intention"));
+        trainer(at.trainer_class);
+        hits(1, 200);
+        mg.load("", true);
+        tick();
+        game.w8(object + 0x4E2u, 1u);  // hit in the frame of the 201st: the total still counts, the row does not
+        hits(201, 201);
+        CHECK(is_unlocked(mg, "double_hero") && !is_unlocked(mg, "second_intention"));
+        trainer(at.trainer_class);
+        game.w8(object + 0x4E3u, 3u);  // a lesson
+        hits(1, 210);
+        CHECK(!is_unlocked(mg, "second_intention") && !is_unlocked(mg, "double_hero"));
+        trainer(at.trainer_class + 4u);
+        hits(1, 210);
+        CHECK(!is_unlocked(mg, "second_intention") && !is_unlocked(mg, "double_hero"));
+
+        // Sharpshooter: 25 in a row
+        uint16_t score = 0, worth = 0;
+        uint32_t left = 0;
+        auto shoot = [&](int count) {
+            for (int i = 0; i < count; i++) {
+                worth = uint16_t(worth < 50 ? worth + 10 : 50);
+                score = uint16_t(score + worth);
+                game.w16(object + 0x58u, score);
+                game.w16(object + 0x5Au, worth);
+                for (int f = 0; f < 3; f++) game.w32(object + 0x5Cu, --left), tick();
+            }
+        };
+        auto range = [&](uint32_t cls) {
+            score = worth = 0;
+            left = 2100;
+            game.w32(at.range, object);
+            game.w32(object, cls);
+            game.w16(object + 0x58u, 0u);
+            game.w16(object + 0x5Au, 0u);
+            game.w32(object + 0x5Cu, left);
+            game.w32(object + 0x64u, 1u);
+            fresh(12u);
+            tick();
+        };
+        range(at.range_class);
+        shoot(24);
+        CHECK(!is_unlocked(mg, "sharpshooter"));
+        shoot(1);
+        CHECK(is_unlocked(mg, "sharpshooter"));
+        range(at.range_class);
+        shoot(24);
+        game.w16(object + 0x5Au, worth = 0);  // missed
+        tick();
+        shoot(24);
+        CHECK(!is_unlocked(mg, "sharpshooter"));
+        shoot(1);
+        CHECK(is_unlocked(mg, "sharpshooter"));
+        range(at.range_class);
+        shoot(24);
+        game.w16(object + 0x58u, score = uint16_t(score - 50));  // a red target
+        game.w16(object + 0x5Au, worth = 0);
+        tick();
+        shoot(1);
+        CHECK(!is_unlocked(mg, "sharpshooter"));
+        range(at.range_class);
+        shoot(1);
+        game.w16(object + 0x58u, score = 20);  // one arrow missed and another hit in the same frame: worth 10 again
+        tick();
+        shoot(23);
+        CHECK(!is_unlocked(mg, "sharpshooter"));
+        shoot(1);
+        CHECK(is_unlocked(mg, "sharpshooter"));
+        range(at.range_class);
+        shoot(23);
+        game.w16(object + 0x58u, score = uint16_t(score + 100));  // two arrows hit in the same frame
+        tick();
+        CHECK(is_unlocked(mg, "sharpshooter"));
+        range(at.range_class + 4u);
+        shoot(30);
+        CHECK(!is_unlocked(mg, "sharpshooter"));
+    }
 
     // 7b. Spanish UI & achievements (English by default, valid Latin-1 UTF-8, distinct titles)
     CHECK(!ntr::ui_spanish());

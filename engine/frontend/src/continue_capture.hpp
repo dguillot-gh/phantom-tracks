@@ -116,7 +116,7 @@ inline void clear(const std::filesystem::path& states) {
     std::filesystem::remove(states / "resume_bottom.png.part", ec);
 }
 
-// writer: bool(const std::string&, const uint32_t*, int, int), ntr::write_png.
+// writer: bool(const std::filesystem::path&, const uint32_t*, int, int), ntr::write_png.
 // Atomic by .part + rename onto the name clear() already vacated (rename
 // over an existing file is not portable). False leaves no picture.
 template <class Writer>
@@ -124,7 +124,7 @@ bool write(const std::filesystem::path& states, const Picture& p, Writer&& write
     if (p.empty()) return false;
     const auto part = states / "resume_bottom.png.part";
     std::error_code ec;
-    if (!writer(part.string(), p.px.data(), p.w, p.h)) {
+    if (!writer(part, p.px.data(), p.w, p.h)) {
         std::filesystem::remove(part, ec);
         return false;
     }

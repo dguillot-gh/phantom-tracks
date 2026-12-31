@@ -118,6 +118,8 @@ public final class GameConfig {
         this.moduleLibName = b.moduleLibName;
         this.builderLibName = b.builderLibName;
         this.europeGameCode = b.europeGameCode;
+        if (b.primaryCode != null)
+            RegionalFiles.configure(romRelPath, saveRelPath, b.primaryCode, europeGameCode, b.koreaCode);
         this.gpuDefault = b.gpuDefault;
 
         this.romGroups = b.romGroups;
@@ -228,6 +230,12 @@ public final class GameConfig {
         private String moduleLibName = "libgame.so";
         private String builderLibName = "ntrbuild";
         private String europeGameCode = "";
+        private String primaryCode, koreaCode;
+        public Builder regionalSaves(String primary, String korea) {
+            primaryCode = primary;
+            koreaCode = korea;
+            return this;
+        }
         private boolean gpuDefault = true;
 
         private RomGroup[] romGroups = new RomGroup[0];

@@ -10,7 +10,7 @@ static const SecureAreaCalls kAzeeCalls = {{0x788, 0x0E4, 0x2C6, 0x330, 0x46A, 0
 static const SecureAreaCalls kAzepCalls = {{0x684, 0x22A, 0x0D8, 0x54C, 0x4DE, 0x5AE, 0x066, 0x74C, 0x316,
                                             0x2AC, 0x610, 0x38C, 0x6F0, 0x402, 0x1B6, 0x79E, 0x146, 0x472}};
 
-// Phantom Hourglass (USA and Europe). Each region's clean and patched dumps share one config
+// For USA and Europe, each region's clean and patched dumps share one config
 // (frontend/config/azee for USA, frontend/config/azep for Europe, from zeldaret/ph): the patches change code
 // inside the game's functions and append their own helpers without moving existing function starts.
 static const KnownRom kKnownRoms[] = {
@@ -30,6 +30,9 @@ static const KnownRom kKnownRoms[] = {
      "The Legend of Zelda - Phantom Hourglass (Europe) (Wii U Virtual Console)", true, 0, &kAzepCalls},
     {"8e3bbda6056c47f06fecf1a06d9f144a19283d88", "fbb3c296", 0, "AZEP", "Europe (D-pad patch)",
      "The Legend of Zelda - Phantom Hourglass (Europe) (D-pad patch)", true, 0, &kAzepCalls},
+    // Only this decrypted Korean revision 0 dump is supported, by exact SHA-1.
+    {"e8d88965078b1984ff1d4245639648a8d617b933", "", 0, "AZEK", "Korea",
+     "The Legend of Zelda - Phantom Hourglass (Korea)", true, 0, nullptr},
 };
 
 namespace ph {

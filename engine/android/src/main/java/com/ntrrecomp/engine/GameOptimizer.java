@@ -177,7 +177,9 @@ final class GameOptimizer {
                 Arrays.sort(rest);
                 for (File o : rest) link.add(o.getPath());
             }
-            link.add("/system/lib64/libc.so");  // memcpy and friends
+            // Match the ARM64 TinyCC link on Android's x86-64 native bridge.
+            final File guestLibc = new File("/system/lib64/arm64/libc.so");
+            link.add(guestLibc.isFile() ? guestLibc.getPath() : "/system/lib64/libc.so");
             final String err = exec(c, link);
             if (err != null && attempt == 0 && cache.hits() > 0) {
                 // A cached object should never break the link, but a damaged cache must not stop the build: drop it

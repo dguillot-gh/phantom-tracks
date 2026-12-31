@@ -6,12 +6,14 @@
 //
 // What the game does (USA ov026 0x02175F18, ov041 0x0218975C), read from RAM. The variables are in DTCM, at the same
 // addresses on both releases, with the same structures behind them:
-// - The touch screen's mode (0x027E077C, the next one at +4) is 56 in this scene and nowhere else. The dusty Northwestern
+// - The touch screen's mode (release-specific, the next one at +4) is 56 in this scene and nowhere else. The dusty Northwestern
 //   chart, blown clean, is 57.
 // - The stylus draws on the chart as it does on any map, but not while a message is up (gMessageManager's own count).
 // - Each frame it counts the pixels drawn in the 30 x 30 square round the mark (the chart's object 2). Above 92% of them
 //   it sets a byte in the scene's object: done. Oshus's scene goes on from there, with its sound and Ciela's words.
 #pragma once
+
+#include "ph_game_memory.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -20,9 +22,7 @@
 
 namespace ph::chart_rub {
 
-constexpr uint32_t kTouchMode = 0x027E077Cu;    // ph_assist.hpp's; the next mode at +4
 constexpr uint32_t kRubMode = 56;
-constexpr uint32_t kMessages = 0x027E0C68u;     // gMessageManager: +0x30 its text, whose s16 at +0x15C counts what is up
 constexpr uint32_t kMapScreens = 0x027E103Cu;   // the map screen: +0 its parts, u8 +0x26 which one, u8 +0x27 no drawing
 constexpr uint32_t kScene = 0x4C;               // in its parts: this scene's object, u8 +0 hidden, u8 +1 done
 constexpr uint32_t kChartObjects = 0x027E0F7Cu; // +0x10 their list, object n at +4 + 4n, its place on the chart at +8, +0xC
@@ -41,11 +41,12 @@ struct Seen {
 };
 
 template <class Peek32>
-Seen read(Peek32&& peek32) {
-    if (peek32(kTouchMode) != kRubMode || peek32(kTouchMode + 4) != kRubMode) return {};  // (nothing else is read elsewhere)
+Seen read(Peek32&& peek32, const game_memory::Addresses& addr) {
+    if (!addr.touch_mode || !addr.messages) return {};
+    if (peek32(addr.touch_mode) != kRubMode || peek32(addr.touch_mode + 4) != kRubMode) return {};  // (nothing else is read elsewhere)
     const auto ram = [](uint32_t p) { return p >= 0x02000000u && p < 0x02800000u; };
     const auto byte = [&](uint32_t a) { return (peek32(a & ~3u) >> (8 * (a & 3u))) & 0xFFu; };
-    const uint32_t text = peek32(kMessages + 0x30);
+    const uint32_t text = peek32(addr.messages + 0x30);
     if (!ram(text) || int16_t(peek32(text + 0x15C) & 0xFFFFu) > 0) return {};
     const uint32_t screens = peek32(kMapScreens);
     if (!ram(screens) || byte(screens + 0x26) != 1 || byte(screens + 0x27) != 0) return {};

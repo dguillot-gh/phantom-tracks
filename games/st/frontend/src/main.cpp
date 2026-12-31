@@ -18,7 +18,7 @@
 //   SpiritTracks.exe <rom.nds> [--save-file F] [--data-dir D] [--input-script S] [--exit-after-frames N]
 //                        [--fullscreen] [--unpaced] [--module M] [--read-only-save] [--renderer software|compute|opengl]
 //                        [--scale 2|4|6|8] [--continue] [--wide] [--wide21] [--wide1610] [--textures off|smooth|xbr2|xbr3|xbr4|hq2|hq3|hq4]
-//                        [--fixes 0-3] [--hd-text] [--language auto|en|fr|de|it|es] [--setup] [--no-launcher]
+//                        [--fixes 0-3] [--hd-text] [--language auto|en|fr|de|it|es] [--console-name NAME] [--setup] [--no-launcher]
 //                        [--pad-mode auto|controller|touch] [--zelda-move path|free|direct] [--virtual-stylus off|fallback|always] [--interpolate] [--frame-rate off|60|120|144|165|240] [--fps-probe] [--gx-probe] [--gx-check] [--gx-dump-at-frame N]
 //                        [--dev] [--load-state FILE]
 // --dev (or dev=1 in settings.ini, or the launcher's Dev menu option): the developer-only rows on the menu's Dev
@@ -37,6 +37,7 @@
 // interpolated or cut (--gx-probe), whether replaying a scene gives the real polygon list (--gx-check, which turns
 // interpolation off), and write one scene's commands to gx_scene.txt (game data: keep it local).
 // PC release builds (ST_PC_SETUP) open the launcher first (pc_launcher.cpp), unless a test, --continue or --no-launcher.
+#include <optional>
 #include <SDL3/SDL.h>
 #ifdef __ANDROID__
 #include <SDL3/SDL_main.h>  // (SDL's Android activity calls SDL_main in libmain.so)
@@ -145,6 +146,7 @@
 #include "touch_zones.hpp"
 #include "ui_text.hpp"
 #include "tr.hpp"
+#include "console_name.hpp"
 #include "choice_select.hpp"
 #include "scene_change.hpp"
 #include "scene_skip.hpp"
@@ -168,6 +170,9 @@
 #include "background.hpp"
 #include "bug_report.hpp"
 #include "minimap_draw.hpp"
+#ifdef _WIN32
+#include "win_args.hpp"
+#endif
 #ifdef ST_PC_SETUP
 
 #include "game_builder.hpp"
@@ -286,10 +291,19 @@ struct SlotFiles {
     for (int i = 0; i < kCards; i++) {
         std::vector<uint32_t> px;
         int w = 0, h = 0;
-        if (!f.times[size_t(i)].empty() && ntr::read_png(slot_file(dir, card_slot(i), "png").string(), px, w, h) && w == kW && h == kH * 2)
+        if (!f.times[size_t(i)].empty() && ntr::read_png(slot_file(dir, card_slot(i), "png"), px, w, h) && w == kW && h == kH * 2)
             f.pixels[size_t(i)] = std::move(px);
     }
     return f;
+}
+
+fs::path utf8_path(std::string_view text) {
+    return fs::path(std::u8string(text.begin(), text.end()));
+}
+
+std::string u8_string(const fs::path& p) {
+    const auto s = p.u8string();
+    return std::string(s.begin(), s.end());
 }
 
 std::vector<uint8_t> read_file(const fs::path& p) {
@@ -326,7 +340,8 @@ std::vector<uint8_t> read_file(const fs::path& p) {
 bool write_file_atomic(const fs::path& p, const std::vector<uint8_t>& data) {
     std::error_code ec;
     fs::create_directories(p.parent_path(), ec);
-    const fs::path tmp = p.string() + ".tmp";
+    fs::path tmp = p;
+    tmp += ".tmp";
     {
         std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
         if (!f) return false;
@@ -440,6 +455,7 @@ struct Settings {
     // are the train's, not the DS buttons the On foot map makes them.
     ntr::VehicleBinds train_binds = ntr::default_vehicle_binds(ntr::VehicleSet::Train);
     int language = kLangAuto;  // DS firmware language: -1 auto (system locale), 0-5 explicit DS code
+    std::string console_name = ntr::console_name::kDefault;  // the DS's own name (console_name.hpp)
     int clock = -1;            // DS clock (Runtime::set_clock): -1 Real (local time), 0-23 today at that hour
     int autosave = ntr::kAutosaveDefault;  // minutes of play between autosaves (autosave.hpp; 0: off)
     int autosave_card = 0;     // States: the autosave chosen in the menu (1-3), not a slot to save to (not kept)
@@ -618,6 +634,8 @@ Settings load_settings(const fs::path& p) {
         } else if (k == "language") {
             const int parsed = parse_language(v);
             if (parsed >= kLangAuto) s.language = parsed;
+        } else if (k == "console_name") {
+            s.console_name = ntr::console_name::clean(v);
         } else if (k == "clock") {
             s.clock = v == "real" ? -1 : std::clamp(std::atoi(v.c_str()), 0, 23);
         }
@@ -709,6 +727,7 @@ bool save_settings(const fs::path& p, const Settings& s) {
     f << "lid_key=" << s.buttons.lid_key << "\n";
     f << "zelda_key=" << s.buttons.zelda_key << "\n";
     f << "language=" << language_name(s.language) << "\n";
+    f << "console_name=" << s.console_name << "\n";
     f << "clock=" << (s.clock < 0 ? std::string("real") : std::to_string(s.clock)) << "\n";
     f << "autosave=" << s.autosave << "\n";
     f << "menu_pause=" << (s.menu_pause ? 1 : 0) << "\n";
@@ -1286,7 +1305,7 @@ public:
                         s_.wheel_cycle_step.store(dir);
                 }
                 if (st.item_key >= 0) s_.item_equip_slot.store(st.item_key);
-                if (!st.shot.empty()) shot(st.shot);
+                if (!st.shot.empty()) shot(utf8_path(st.shot));
                 if (!st.wshot.empty()) window_shot_ = st.wshot;
                 if (st.go_to[0] >= 0) st::warp::go(st.go_to[0], st.go_to[1], st.go_to[2]);
                 if (st.map) s_.single_peek = !s_.single_peek.load();
@@ -2309,7 +2328,7 @@ public:
         if (s_.shot_request.exchange(false)) {
             std::error_code ec;
             fs::create_directories(s_.shot_dir, ec);
-            shot((s_.shot_dir / ("shot-" + std::to_string(SDL_GetTicks()) + ".png")).string());
+            shot(s_.shot_dir / ("shot-" + std::to_string(SDL_GetTicks()) + ".png"));
         }
         if (continue_ && f == 2) continue_ = false, start_load(kResumeSlot);
         if (start_slot_ && f == 2) {
@@ -2778,7 +2797,7 @@ public:
                 for (const ScriptStep& st : script_) {
                     if (st.frame == f) {
                         if (st.quit) quit = true;
-                        if (!st.shot.empty()) shot(st.shot);
+                        if (!st.shot.empty()) shot(utf8_path(st.shot));
                         if (!st.wshot.empty()) window_shot_ = st.wshot;
                         if (st.tx >= 0) in.tap = true, in.tap_x = st.tx, in.tap_y = st.ty;  // (canvas pixels)
                     }
@@ -2955,7 +2974,7 @@ public:
         if (slot == kResumeSlot) ntr::continue_capture::clear(s_.state_dir);
         if (!write_file_atomic(slot_file(s_.state_dir, slot, "state"), state))
             return s_.say("Could not write slot " + std::to_string(slot));
-        if (!thumb_.empty()) ntr::write_png(slot_file(s_.state_dir, slot, "png").string(), thumb_.data(), kW, kH * 2);
+        if (!thumb_.empty()) ntr::write_png(slot_file(s_.state_dir, slot, "png"), thumb_.data(), kW, kH * 2);
         // The HD text shown in its boxes (never drawn into the DS's memory: st_text.hpp), beside the state.
         write_file_atomic(slot_file(s_.state_dir, slot, "hdtext"), st::hd_text_save());
         const std::time_t now = std::time(nullptr);
@@ -3267,7 +3286,7 @@ private:
             } done{autosave_writing_};
             const std::vector<uint8_t> state = pack();
             if (!write_file_atomic(slot_file(dir, slot, "state"), state)) return s_.say("Could not write the autosave");
-            if (!thumb.empty()) ntr::write_png(slot_file(dir, slot, "png").string(), thumb.data(), kW, kH * 2);
+            if (!thumb.empty()) ntr::write_png(slot_file(dir, slot, "png"), thumb.data(), kW, kH * 2);
             write_file_atomic(slot_file(dir, slot, "hdtext"), hd);
             const std::time_t now = std::time(nullptr);
             char when[32] = "saved";
@@ -3355,7 +3374,7 @@ private:
         info.scene = at.scene, info.room = at.room;
         const fs::path file = ntr::dev::new_dev_state(s_.dev_state_dir, std::time(nullptr), info);
         if (file.empty() || !write_file_atomic(file, state)) return s_.say("Could not write the dev state");
-        if (!thumb_.empty()) ntr::write_png(fs::path(file).replace_extension(".png").string(), thumb_.data(), kW, kH * 2);
+        if (!thumb_.empty()) ntr::write_png(fs::path(file).replace_extension(".png"), thumb_.data(), kW, kH * 2);
         write_file_atomic(fs::path(file).replace_extension(".hdtext"), st::hd_text_save());  // (as beside a slot)
         ntr::dev::write_dev_state_info(file, info);
         ntr::dev::prune_quick_states(s_.dev_state_dir);
@@ -3382,11 +3401,11 @@ private:
             return s_.say(std::string(dev_file ? "Dev" : "Test") + " state not loaded: cannot read " + file.filename().string());
         if (!state_fits(data)) return;
         load_slot_ = kTestSlot;
-        test_name_ = file.stem().string();
+        test_name_ = u8_string(file.stem());
         test_is_dev_ = dev_file;
         fs::path hd = file;
         load_hd_text_ = read_file(hd.replace_extension(".hdtext"));
-        std::fprintf(stderr, "state: loading test state %s (%zu KB)\n", file.string().c_str(), data.size() / 1024);
+        std::fprintf(stderr, "state: loading test state %s (%zu KB)\n", u8_string(file).c_str(), data.size() / 1024);
         auto_settle_.loaded();
         rt_->request_load_state(std::move(data));
     }
@@ -3400,11 +3419,11 @@ private:
     }
 
     // Both screens of the frame being shown, stacked, as a PNG (at the renderer's resolution).
-    void shot(const std::string& path) {
+    void shot(const fs::path& path) {
         std::vector<uint32_t> pixels;
         int w = kW, h = kH * 2;
         screens(pixels, w, h);
-        if (!ntr::write_png(path, pixels.data(), w, h)) std::fprintf(stderr, "screenshot: cannot write %s\n", path.c_str());
+        if (!ntr::write_png(path, pixels.data(), w, h)) std::fprintf(stderr, "screenshot: cannot write %s\n", u8_string(path).c_str());
     }
 
     // The settings' video, as wide as the scene wants (boss_cam_extra_); a joined scene's screens are drawn wider by the
@@ -4213,7 +4232,7 @@ private:
             if (!wheel_shot_.empty()) {  // (a scripted run's picture of it: the window)
                 std::vector<uint32_t> px;
                 int sw = 0, sh = 0;
-                if (gl_->read_window(px, sw, sh) && !ntr::write_png(wheel_shot_, px.data(), sw, sh))
+                if (gl_->read_window(px, sw, sh) && !ntr::write_png(utf8_path(wheel_shot_), px.data(), sw, sh))
                     std::fprintf(stderr, "screenshot: cannot write %s\n", wheel_shot_.c_str());
                 wheel_shot_.clear();
             }
@@ -4339,7 +4358,7 @@ private:
         if (!window_shot_.empty()) {  // (a scripted run's picture of the window)
             std::vector<uint32_t> px;
             int sw = 0, sh = 0;
-            if (gl_->read_window(px, sw, sh) && !ntr::write_png(window_shot_, px.data(), sw, sh))
+            if (gl_->read_window(px, sw, sh) && !ntr::write_png(utf8_path(window_shot_), px.data(), sw, sh))
                 std::fprintf(stderr, "screenshot: cannot write %s\n", window_shot_.c_str());
             window_shot_.clear();
         }
@@ -5450,7 +5469,7 @@ bool first_run_setup(const fs::path& base, const fs::path& data_dir, fs::path& r
                 }
                 break;
             }
-            error_box(rom_path.string() + " is not a supported Spirit Tracks dump (USA: clean, D-pad, or D-pad + QoL)."
+            error_box(u8_string(rom_path) + " is not a supported Spirit Tracks dump (USA: clean, D-pad, or D-pad + QoL)."
                       "\nSHA-1 " + ntr::to_hex(ntr::sha1(rom)));
         }
         const SDL_MessageBoxButtonData buttons[] = {
@@ -5557,11 +5576,11 @@ bool build_module(const fs::path& data_dir, const fs::path& rom_path, const fs::
 // Whether `path` is a Spirit Tracks dump this program can build; else `why` says what it is.
 bool supported_rom(const fs::path& path, std::string& why) {
     const std::vector<uint8_t> rom = read_file(path);
-    if (rom.empty()) return why = "Cannot read " + path.string(), false;
+    if (rom.empty()) return why = "Cannot read " + u8_string(path), false;
     const ntr::KnownRom* known = ntr::find_known_rom(ntr::sha1(rom));
     if (!known) known = ntr::find_known_rom(rom);  // (a patched ROM, by CRC-32 and size)
     if (known && known->supported && st::select_release(known->game_code)) return true;
-    why = path.string() + " is not a supported Spirit Tracks dump (USA: clean, D-pad, or D-pad + QoL).\nSHA-1 " +
+    why = u8_string(path) + " is not a supported Spirit Tracks dump (USA: clean, D-pad, or D-pad + QoL).\nSHA-1 " +
           ntr::to_hex(ntr::sha1(rom));
     return false;
 }
@@ -5642,7 +5661,7 @@ bool prepare_migration(const fs::path& data_dir, const fs::path& current_rom, in
         std::string why;
         if (!supported_rom(picked, why)) return error_box(why), false;
         if (rom_state_id(picked) != pick->id)
-            return error_box(picked.string() + " is not the ROM " + slot_name + " was made with."), false;
+            return error_box(u8_string(picked) + " is not the ROM " + slot_name + " was made with."), false;
         keep_previous_rom(data_dir, picked, "");
         rom = previous_rom_for(data_dir, pick->id);
         if (rom.empty()) rom = picked;
@@ -5663,11 +5682,6 @@ bool prepare_migration(const fs::path& data_dir, const fs::path& current_rom, in
 }
 
 std::string mib(uintmax_t bytes) { return std::to_string((bytes + (1u << 19)) >> 20) + " MB"; }
-
-std::string u8_string(const fs::path& p) {
-    const auto s = p.u8string();
-    return std::string(s.begin(), s.end());
-}
 
 // 0: quit, 1: start the game, 2: continue from the resume state, 3: Migrate (`migration`). `rom_path` becomes the ROM the game was built from
 // when the player builds again here; game/st_game.id is written after each build (removed when one fails, so the
@@ -5845,22 +5859,31 @@ int main(int argc, char** argv) {
     int glow_arg = -1;
     std::string warp_arg;          // --warp SCENE
     int warp_map_arg = 0, warp_entrance_arg = 0;
+    std::optional<std::string> console_name_arg;  // --console-name
     int scale_arg = 0, fixes_arg = -1, language_arg = -2, filter_strength_arg = -1, master_volume_arg = -1;
     int music_volume_arg = -1, sfx_volume_arg = -1, beep_volume_arg = -1, mute_background_arg = -1;
+#ifdef _WIN32
+    auto arguments = ntr::win_utf8_args(argc, argv);
+    std::vector<char*> utf8;
+    for (auto& arg : arguments) utf8.push_back(arg.data());
+    argc = int(utf8.size());
+    utf8.push_back(nullptr);
+    argv = utf8.data();
+#endif
     for (int i = 1; i < argc; i++) {
         const std::string a = argv[i];
         const bool has = i + 1 < argc;
-        if (a == "--save-file" && has) save_path = argv[++i];
-        else if (a == "--data-dir" && has) data_dir = argv[++i];
-        else if (a == "--input-script" && has) script_path = argv[++i];
+        if (a == "--save-file" && has) save_path = utf8_path(argv[++i]);
+        else if (a == "--data-dir" && has) data_dir = utf8_path(argv[++i]);
+        else if (a == "--input-script" && has) script_path = utf8_path(argv[++i]);
         else if (a == "--exit-after-frames" && has) exit_after = std::strtoull(argv[++i], nullptr, 10);
-        else if (a == "--module" && has) module_path = argv[++i];
+        else if (a == "--module" && has) module_path = utf8_path(argv[++i]);
         else if (a == "--renderer" && has) renderer_arg = argv[++i];
         else if (a == "--scale" && has) scale_arg = std::atoi(argv[++i]);
         else if (a == "--fullscreen") fullscreen_arg = true;
         else if (a == "--unpaced") unpaced = true;
         else if (a == "--dev") dev_arg = true;
-        else if (a == "--load-state" && has) load_state_arg = argv[++i];
+        else if (a == "--load-state" && has) load_state_arg = utf8_path(argv[++i]);
         else if (a == "--warp" && has) {
             warp_arg = argv[++i];
             const auto number = [&](int& out) {  // (the optional room, then spawn: plain numbers)
@@ -5930,6 +5953,7 @@ int main(int argc, char** argv) {
         else if (a == "--hd-text") hd_text_arg = true;
         else if (a == "--no-launcher") no_launcher_arg = true;
         else if (a == "--setup") setup_arg = true;  // (PC: build the game again from the kept ROM, or a new one)
+        else if (a == "--console-name" && has) console_name_arg = argv[++i];
         else if (a == "--language" && has) {
             language_arg = parse_language(argv[++i]);
             if (language_arg < kLangAuto) {
@@ -5938,7 +5962,7 @@ int main(int argc, char** argv) {
             }
         }
         else if (a == "--no-settings") {}  // (accepted: tests never write settings anyway, see below)
-        else if (!a.empty() && a[0] != '-' && rom_path.empty()) rom_path = a;
+        else if (!a.empty() && a[0] != '-' && rom_path.empty()) rom_path = utf8_path(a);
         else {
             std::fprintf(stderr, "unknown option %s\n", a.c_str());
             return 2;
@@ -5957,7 +5981,7 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
         return 1;
     }
-    const fs::path base = SDL_GetBasePath() ? fs::path(SDL_GetBasePath()) : fs::path(".");
+    const fs::path base = SDL_GetBasePath() ? utf8_path(SDL_GetBasePath()) : fs::path(".");
 
     // ---- where settings and saves live: --data-dir, else data\ next to the program (portable.txt), else per user ----
     std::error_code ec;
@@ -5965,7 +5989,7 @@ int main(int argc, char** argv) {
         if (fs::exists(base / "portable.txt", ec)) {
             data_dir = base / "data";
         } else if (char* pref = SDL_GetPrefPath("ST-Recomp", ST_DATA_NAME)) {
-            data_dir = pref;
+            data_dir = utf8_path(pref);
             SDL_free(pref);
         }
     }
@@ -6030,13 +6054,13 @@ int main(int argc, char** argv) {
 
     // ---- the ROM and the recompiled game ----
     std::vector<uint8_t> rom = read_file(rom_path);
-    if (rom.empty()) return error_box("Cannot read the game ROM: " + rom_path.string()), 1;
+    if (rom.empty()) return error_box("Cannot read the game ROM: " + u8_string(rom_path)), 1;
     const ntr::Sha1Digest digest = ntr::sha1(rom);
     const std::string rom_sha1 = ntr::to_hex(digest);
     const ntr::KnownRom* known = ntr::find_known_rom(digest);
     if (!known) known = ntr::find_known_rom(rom);  // (a patched ROM, by CRC-32 and size)
     if (!known || !known->supported || !st::select_release(known->game_code, known->revision))
-        return error_box(rom_path.string() + " is not a supported Spirit Tracks dump (USA: clean, D-pad, or D-pad + QoL; "
+        return error_box(u8_string(rom_path) + " is not a supported Spirit Tracks dump (USA: clean, D-pad, or D-pad + QoL; "
                          "Europe: Rev 0 or Rev 1).\nSHA-1 " +
                          rom_sha1), 1;
     st::train::set_release(known->game_code, known->revision);
@@ -6055,7 +6079,7 @@ int main(int argc, char** argv) {
         if (*r.sha1_hex && module_rom == r.sha1_hex) module_known = &r;
     if (!module_known || std::string(module_known->game_code) != known->game_code ||
         module_known->revision != known->revision)
-        return error_box(module_path.string() + " was built from a ROM this program does not know (SHA-1 " + module_rom +
+        return error_box(u8_string(module_path) + " was built from a ROM this program does not know (SHA-1 " + module_rom +
                          "): rebuild it (python scripts/build.py build) from a Spirit Tracks (USA) dump."), 1;
     SDL_Log("ROM: %s (%s); game built from %s", known->region, rom_sha1.c_str(), module_known->region);
     // A game built from a patched ROM: Button actions take over from the patch's own code where every place it
@@ -6090,6 +6114,7 @@ int main(int argc, char** argv) {
 #endif  // (the phone sends its own, kept as "auto_duet", before the game starts: DsPad.setAutoDuet)
 #endif
     if (testing) settings.language = kLangEn;  // scripted tests stay deterministic unless --language overrides it
+    if (testing) settings.console_name = ntr::console_name::kDefault;  // (and --console-name)
     if (testing) settings.adventure_menu = false;  // (and their Start is the game's own, unless --adventure-menu)
     if (fullscreen_arg) settings.fullscreen = true;
     if (wide_arg) settings.wide = true;
@@ -6150,6 +6175,7 @@ int main(int argc, char** argv) {
                                       std::to_string(SDL_GetNumLogicalCPUCores()) + " CPU threads");
     }
     if (language_arg >= kLangAuto) settings.language = language_arg;
+    if (console_name_arg) settings.console_name = ntr::console_name::clean(*console_name_arg);
     {  // (--renderer compute: developers only, for this run; renderer_choice.hpp)
         const auto c = ntr::renderer_choice::from_arg(renderer_arg, {settings.gpu, settings.compute});
         settings.gpu = c.gpu, settings.compute = c.compute;
@@ -6244,7 +6270,7 @@ int main(int argc, char** argv) {
 #endif
     if (!load_state_arg.empty()) {
         const fs::path f = ntr::dev::find_test_state(load_state_arg, data_dir);
-        if (f.empty()) return error_box("--load-state: no such state: " + load_state_arg.string()), 2;
+        if (f.empty()) return error_box("--load-state: no such state: " + u8_string(load_state_arg)), 2;
         shared.test_state_load = f;  // (taken by the game thread once it runs)
     }
     if (!warp_arg.empty()) {  // (st_warp.hpp: the first scene change Link makes leads there; no --dev needed)
@@ -6269,7 +6295,7 @@ int main(int argc, char** argv) {
     args.keep_rom = dev || !script_path.empty();  // (developers and test scripts: the dev sandbox)
     shared.can_restart = args.keep_rom;
     args.options.save_data = read_file(save_path);
-    args.options.console_name = "Link";
+    args.options.console_name = ntr::console_name::for_game(settings.console_name, false);
     args.options.language = resolve_language(settings.language, is_europe);
     ntr::set_ui_spanish(args.options.language == kLangEs);
     args.options.clock = testing ? ntr::Runtime::kClockLeft : settings.clock;
@@ -6300,7 +6326,7 @@ int main(int argc, char** argv) {
     args.options.sound_rules = st::sound_rules();
     args.options.video = video_for(settings);
     st::set_wide_extra(args.options.video.wide_extra);
-    std::fprintf(stderr, "save: %s (%zu bytes), language: %s\n", save_path.string().c_str(), args.options.save_data.size(),
+    std::fprintf(stderr, "save: %s (%zu bytes), language: %s\n", u8_string(save_path).c_str(), args.options.save_data.size(),
                  language_name(args.options.language));
     SDL_PropertiesID props = SDL_CreateProperties();
     SDL_SetPointerProperty(props, SDL_PROP_THREAD_CREATE_ENTRY_FUNCTION_POINTER, reinterpret_cast<void*>(&game_thread));
@@ -8254,7 +8280,14 @@ int main(int argc, char** argv) {
         // buttons the item's - published below - and a finger is still the stylus.)
         float mx = 0, my = 0;
         const SDL_MouseButtonFlags mouse_buttons = SDL_GetMouseState(&mx, &my);
-        const bool mouse_here = !menu_open && !map_capture && !single_map_capture && SDL_GetMouseFocus() == window;
+#ifdef __ANDROID__
+        // (no mouse until one moves: SDL has it at 0,0 on a phone, and the cannon's crosshair went to that corner)
+        static bool mouse_seen = false;
+        mouse_seen = mouse_seen || mx != 0 || my != 0 || mouse_buttons != 0;
+#else
+        constexpr bool mouse_seen = true;
+#endif
+        const bool mouse_here = mouse_seen && !menu_open && !map_capture && !single_map_capture && SDL_GetMouseFocus() == window;
         bool down = mouse_here && (mouse_buttons & SDL_BUTTON_LMASK) && !shared.aim_active.load();
         mx *= density, my *= density;  // (window coordinates to pixels)
         const float hover_x = mx, hover_y = my;
