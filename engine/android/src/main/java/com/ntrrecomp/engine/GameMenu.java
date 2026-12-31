@@ -1099,10 +1099,10 @@ final class GameMenu {
                 });
         {
             final int cur = prefs.getInt("clock", -1);
-            final boolean chosen = cur >= 0 && cur <= 23;
-            final int days = chosen ? Math.max(0, prefs.getInt("clock_days", 0)) : 0;
-            final int hour = chosen ? cur : java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
-            final String val = !chosen ? "Real" : days > 0 ? String.format(Locale.US, "Day +%d, %02d:00", days, hour)
+            final boolean fixed = cur >= 0 && cur <= 23;
+            final int days = fixed ? Math.max(0, prefs.getInt("clock_days", 0)) : 0;
+            final int hour = fixed ? cur : java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
+            final String val = !fixed ? "Real" : days > 0 ? String.format(Locale.US, "Day +%d, %02d:00", days, hour)
                     : String.format(Locale.US, "%02d:00", hour);
             final int last = clockLastDay();
             // (as the PC's menu_model.cpp clock_step: across midnight, never before today at 00:00)
@@ -1111,11 +1111,11 @@ final class GameMenu {
                 if (at < 0 || at >= (last + 1) * 24) return;
                 setClock(at % 24, at / 24);
             };
-            stepperRow(list, "game.clock", null, val, chosen ? "Real" : "Fix", true, d -> {
+            stepperRow(list, "game.clock", null, val, fixed ? "Real" : "Fix", true, d -> {
                 on.accept(d < 0 ? -1 : 1);
                 rebuild("game.clock");
             }, () -> {
-                setClock(chosen ? -1 : hour, 0);
+                setClock(fixed ? -1 : hour, 0);
                 rebuild("game.clock");
             });
             actionRow(list, "game.clock_next", null, null, false, () -> {
