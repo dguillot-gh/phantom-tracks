@@ -48,21 +48,19 @@ template <class Open>
 int bends(float ax, float az, float bx, float bz, const WayBlock* blocks, int count, const Open& open, WayPoint* out, int room) {
     struct Near {
         float x, z, passes, round, off;
-    } near[kMostBlocks];
+    } near[kMaxWayPoints];  // (nearest first: the way bends round the first few, and comes near none)
     int n = 0;
     bool straight = true;
-    for (int i = 0; i < count; i++) {
+    for (int i = 0; i < count && n < kMaxWayPoints; i++) {
         const WayBlock& b = blocks[i];
         // (close beside a target, it is passed as far off as the target is)
         const float end = std::min(std::hypot(b.x - ax, b.z - az), std::hypot(b.x - bx, b.z - bz)) * 0.98f;
         if (end < kStrikes) continue;  // (nothing to be done: struck with the target)
         const Near k{b.x, b.z, std::min(kPasses, end), std::min(kRound, end), to_segment(b.x, b.z, ax, az, bx, bz)};
         if (k.off < k.passes) straight = false;
-        int at = n;
-        while (at > 0 && near[at - 1].off > k.off) at--;
-        if (at >= kMostBlocks) continue;
-        for (int j = std::min(n, kMostBlocks - 1); j > at; j--) near[j] = near[j - 1];
-        near[at] = k, n = std::min(n + 1, kMostBlocks);
+        int at = n++;
+        for (; at > 0 && near[at - 1].off > k.off; at--) near[at] = near[at - 1];
+        near[at] = k;
     }
     if (straight) return 0;
 
@@ -77,7 +75,7 @@ int bends(float ax, float az, float bx, float bz, const WayBlock* blocks, int co
     node[0].x = ax, node[0].z = az, node[0].cost = 0;
     node[1].x = bx, node[1].z = bz;
     const float half = 3.14159265f / float(kCorners);
-    for (int i = 0; i < n; i++)
+    for (int i = 0; i < std::min(n, kMostBlocks); i++)
         for (int c = 0; c < kCorners; c++) {
             Node& k = node[nodes++];
             const float a = float(2 * c + 1) * half, r = near[i].round / std::cos(half) + 0.001f;

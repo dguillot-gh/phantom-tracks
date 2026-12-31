@@ -720,10 +720,11 @@ void test_boomerang_way_round_orbs() {
         assert(o.nearest(2) >= kClearOf);
         for (int i = 1; i < o.out.point_count; i++) assert(o.out.points[i].y <= 187 && (o.out.points[i].id || o.out.points[i].y < 170));
     }
-    {  // no way round (a whole ring of them): straight, and shown so
+    for (int turn = 0; turn < 12; turn++) {  // no way round (a whole ring of them, however it lies): straight, and shown so
         Orbs o;
+        const float by = float(turn) * 0.0436f;
         o.orb(1, 0, -4);
-        for (int i = 0; i < 12; i++) o.orb(uint64_t(10 + i), 1.6f * std::cos(float(i) * 0.5236f), -4 + 1.6f * std::sin(float(i) * 0.5236f), false);
+        for (int i = 0; i < 12; i++) o.orb(uint64_t(10 + i), 1.6f * std::cos(float(i) * 0.5236f + by), -4 + 1.6f * std::sin(float(i) * 0.5236f + by), false);
         o.hold();
         assert(o.hud.path_count == 2);
         o.let_go({1});
