@@ -1117,7 +1117,7 @@ Action Window::to_side_page(int page) {
 bool Window::ui_hot(const std::vector<Stop>& stops, int ui, int arg) const {
     for (size_t i = 0; i < stops.size(); i++)
         if (stops[i].ui == ui && stops[i].ui_arg == arg &&
-            (int(i) == hover_ || (keys_ && side_page() && int(i) == focus_)))
+            (int(i) == hover_ || (keys_ && (side_page() || page_ == 6) && int(i) == focus_)))
             return true;
     return false;
 }
@@ -1572,6 +1572,8 @@ void Window::draw_boss_rush_page(const View& view, const std::vector<Stop>& stop
     auto draw_sel = [&](float y, const char* label, const std::string& val, int ui) {
         round_rect({264, y, 696, 40}, 8, kCardBg, 220);
         text(280, y + 11, label, kBody, kMuted);
+        if (keys_ && focus_ >= 0 && size_t(focus_) < stops.size() && stops[size_t(focus_)].ui == ui)
+            round_border({264, y, 696, 40}, 8, accent, 255);  // (the row Left and Right change)
         pc_button(br_left_btn(y), "<", accent, false, ui_hot(stops, ui, -1));
         text(520, y + 11, fit(val, kBody, 240), kBody, kText);
         pc_button(br_right_btn(y), "Next >", accent, false, ui_hot(stops, ui, 1));
@@ -1764,7 +1766,14 @@ Action Window::suite_key(View& view, int code) {
         if (code == kInOptions) { nav_options(); }
         if (code == kInSettings) { nav_side(1); }
 #ifdef NTR_SUITE_BUILD
-        if (code == kInBossRush && view.boss_rush) { page_ = 6; scroll_y_ = 0; focus_ = 0; }
+        if (code == kInBossRush && view.boss_rush) { 
+            page_ = 6;
+            scroll_y_ = 0;
+            focus_ = 0;
+            const auto on_page = layout(view);
+            for (size_t i = 0; i < on_page.size(); i++)
+                if (on_page[i].ui == kUiBrLaunch) focus_ = int(i);
+        }
 #endif
         if (code == kInQuit) return Action::Quit;
         if (code == kInContinue && g.installed && !g.resume_time.empty()) return Action::Continue;
@@ -3424,6 +3433,29 @@ Action Window::move(View& view, const std::vector<Stop>& stops, int dy, int dx) 
                 show_focus(view);  // (the row that came in may still be cut by the card's edge)
                 return Action::None;
             }
+        }
+    }
+    // Boss Rush: Up / Down go from row to row, Left / Right change the row's value (or the game).
+    if (page_ == 6) {
+        auto pair = [](int ui) { return ui == kUiBrMode || ui == kUiBrPreset || ui == kUiBrOrder || ui == kUiBrBoss; };
+        if (dx != 0 && (pair(cur.ui) || cur.ui == kUiBrGame)) {
+            const int want = cur.ui == kUiBrGame ? (dx > 0 ? 1 : 0) : (dx > 0 ? 1 : -1);
+            for (size_t i = 0; i < stops.size(); i++)
+                if (stops[i].ui == cur.ui && stops[i].ui_arg == want) {
+                    focus_ = int(i);
+                    return activate(view, stops, focus_);
+                }
+        }
+        if (dy != 0) {
+            const int n = int(stops.size());
+            int to = focus_;
+            do to = (to + dy + n) % n;
+            while (to != focus_ && stops[size_t(to)].at.y == cur.at.y);
+            // (on a row's "Next", so that Enter goes forward)
+            for (int i = 0; pair(stops[size_t(to)].ui) && i < n; i++)
+                if (stops[size_t(i)].ui == stops[size_t(to)].ui && stops[size_t(i)].ui_arg == 1) { to = i; break; }
+            focus_ = to;
+            return Action::None;
         }
     }
     const int delta = (dy != 0) ? dy : dx;
