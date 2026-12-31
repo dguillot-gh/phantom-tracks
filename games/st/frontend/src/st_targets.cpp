@@ -25,9 +25,11 @@ constexpr ReleaseSupport kStReleases[] = {
 // IMPORTANT: Never guess numeric Actor/MapObject type IDs.
 // Helium populates exact verified IDs from st_prompt.cpp and zeldaret/st functions.
 constexpr StTargetRule kStRules[] = {
-    // Only what each item was seen to reach and work on in the game. Chests, rocks, switches, torches, windmills and what
-    // the whip holds on to are not here: Item-aware aims at them.
+    // Only what each item was seen to reach and work on in the game. Chests, rocks, eye switches, windmills, propellers and
+    // what the whip holds on to are not here: Item-aware aims at them. (No range of their own: the item's.)
     { 0x54535542u, true, ntr::TargetKind::Breakable, kStItemBoomerang | kStItemBomb | kStItemWhip, 0.40f, 13.5f, false, false, "Pot",            "st_prompt.cpp:obj_verb (TSUB)" },
+    { 0x53574854u, true, ntr::TargetKind::Switch,    kStItemBoomerang | kStItemBow | kStItemWhip,  0.50f,  0.0f, false, false, "Crystal switch", "map object SWHT" },
+    { kStTorch,    true, ntr::TargetKind::Torch,     kStItemBoomerang,                             0.50f,  0.0f, false, false, "Torch",          "map object SKDI (the boomerang takes its fire along)" },
     {0xFFFFFFFFu, false, ntr::TargetKind::Unknown, kStItemNone, 0.0f, 0.0f, false, false, "sentinel", ""},
 };
 
@@ -73,6 +75,18 @@ uint16_t st_item_mask(ntr::TargetItemKind kind) {
         case ntr::TargetItemKind::Whip:      return kStItemWhip;
         case ntr::TargetItemKind::Whirlwind: return kStItemWhirlwind;
         default:                             return kStItemNone;
+    }
+}
+
+ntr::TargetLead st_item_lead(ntr::TargetItemKind item) {
+    // An arrow goes three units in eight frames, the boomerang (drawn first) one in four, the Whirlwind's gust one in nine; a
+    // bomb is in the air about as long however far it goes.
+    switch (item) {
+        case ntr::TargetItemKind::Bow:       return {2.0f, 2.7f};
+        case ntr::TargetItemKind::Boomerang: return {12.0f, 4.0f};
+        case ntr::TargetItemKind::Bomb:      return {20.0f, 0.0f};
+        case ntr::TargetItemKind::Whirlwind: return {8.0f, 9.0f};
+        default:                             return {};
     }
 }
 

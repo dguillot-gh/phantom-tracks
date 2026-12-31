@@ -580,9 +580,34 @@ void test_boomerang_path_through_targets() {
     assert(!rig.targets.throwing() && !rig.aim.pen_down());
 }
 
+void test_leading_what_walks() {
+    ntr::TargetMotion m;
+    const ntr::TargetLead lead{2.0f, 3.0f};
+    float x = 0, z = 0;
+    // 0.1 a step, a step every other frame: 0.05 a frame. Four units off it takes 14 frames: 0.7 ahead.
+    for (int f = 0; f < 60; f++) {
+        m.begin();
+        x = 0.1f * float(f / 2), z = 4.0f;
+        m.ahead(7, 4.0f, lead, x, z);
+    }
+    assert(std::fabs(x - 0.1f * 29 - 0.7f) < 0.12f && std::fabs(z - 4.0f) < 0.001f);
+    // Set down elsewhere, it has not run there; one that stands is aimed at where it is; one very fast not far ahead.
+    m.begin();
+    x = 20.0f, z = 4.0f;
+    m.ahead(7, 4.0f, lead, x, z);
+    assert(x == 20.0f && z == 4.0f);
+    for (int f = 0; f < 20; f++) {
+        m.begin();
+        x = 0.9f * float(f), z = 0.0f;
+        m.ahead(8, 4.0f, lead, x, z);
+    }
+    assert(std::fabs(x - 0.9f * 19 - ntr::TargetMotion::kFarthest) < 0.01f);
+}
+
 } // namespace
 
 int main() {
+    test_leading_what_walks();
     test_no_target_is_item_aware();
     test_the_pen_goes_to_the_target();
     test_boomerang_path_through_targets();

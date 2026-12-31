@@ -233,7 +233,8 @@ bool strikeable(const Peek& peek, uint32_t a, const Release& rel, float& size) {
 std::atomic<uint32_t> g_held{0};
 }
 
-bool world_entities(const Peek& peek, const Release& rel, const Matrices& cam, int wide_extra, std::vector<StWorldEntity>& out, Here& link) {
+bool world_entities(const Peek& peek, const Release& rel, const Matrices& cam, int wide_extra, std::vector<StWorldEntity>& out, Here& link,
+                    ntr::TargetMotion* motion, ntr::TargetLead lead) {
     constexpr float kHigh = 2.5f, kLevel = 0.5f;  // (up or down; an arrow's and the boomerang's height)
     out.clear();
     if (!link_world(peek, link.x, link.y, link.z, link.facing)) return false;
@@ -241,14 +242,18 @@ bool world_entities(const Peek& peek, const Release& rel, const Matrices& cam, i
         e.stable_id = at;
         e.world_x = q12(peek(at + 4)), e.world_y = q12(peek(at + 8)), e.world_z = q12(peek(at + 12));
         if (std::fabs(e.world_y - link.y) > kHigh) return;
+        // (an enemy that walks is aimed at where it will be; the mark stays on it)
+        float ax = e.world_x, az = e.world_z;
+        if (motion && !e.is_map_object) motion->ahead(at, std::hypot(ax - link.x, az - link.z), lead, ax, az);
         float tx = 0, ty = 0;
         e.on_screen = project(cam, e.world_x, e.world_y + up, e.world_z, e.screen_x, e.screen_y) &&
                       project(cam, e.world_x, e.world_y + up + size, e.world_z, tx, ty) &&
-                      project(cam, e.world_x, link.y + kLevel, e.world_z, e.level_x, e.level_y) &&
+                      project(cam, ax, link.y + kLevel, az, e.level_x, e.level_y) &&
                       e.screen_x >= -float(wide_extra) + 4 && e.screen_x < 252.0f + float(wide_extra) && e.screen_y >= 4 && e.screen_y < 188.0f;
         e.radius_px = std::clamp(std::fabs(e.screen_y - ty) * 1.2f, 8.0f, 26.0f);
         if (e.on_screen) out.push_back(e);
     };
+    if (motion) motion->begin();
     for (const bool object : {false, true}) {
         const uint32_t m = peek(object ? kMapObjManager : kActorManager);
         if (!in_ram(m)) continue;
@@ -266,7 +271,7 @@ bool world_entities(const Peek& peek, const Release& rel, const Matrices& cam, i
             } else {
                 const uint32_t prof = peek(a + 0x3C);
                 if (!(half_at(peek, a + 0x1C) & 1) || !in_ram(prof)) continue;
-                e.type_id = peek(prof + 0x10), e.done = half_at(peek, a + 0x16) != 0;
+                e.type_id = peek(prof + 0x10), e.done = e.type_id != kStTorch && half_at(peek, a + 0x16) != 0;  // (a torch, lit or not)
                 if (const StTargetRule* r = st_find_target_rule(e.type_id, true)) add(e, a, r->aim_height, 0.5f);
             }
         }

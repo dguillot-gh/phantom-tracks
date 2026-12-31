@@ -28,10 +28,13 @@ constexpr ReleaseSupport kPhReleases[] = {
 // Living enemies verified via ph_prompt::is_enemy are handled directly in ph_build_target_list
 // (unless flagged is_boss_large without a verified weak-point offset).
 constexpr PhTargetRule kPhRules[] = {
-    // Only what each item was seen to reach and work on in the game. Rocks, torches, chests, barrels, pull handles and the
-    // other kind of pot (3) are not here: Item-aware aims at them.
+    // Only what each item was seen to reach and work on in the game. Rocks, chests, barrels, pull handles and the other
+    // kind of pot (3) are not here: Item-aware aims at them. (No range of their own: the item's.)
     { 14, true, ntr::TargetKind::Breakable, kPhItemBoomerang | kPhItemBomb | kPhItemHammer,  0.35f, 13.5f, false, false, "Pot",            "ph_prompt.cpp:map_verb" },
     { 25, true, ntr::TargetKind::Post,      kPhItemHook,                                     0.65f, 12.0f, true,  false, "Grapple Post",   "ph_prompt.cpp:kPost/is_post" },
+    { 16, true, ntr::TargetKind::Switch,    kPhItemBoomerang | kPhItemBow | kPhItemBomb | kPhItemHook | kPhItemHammer, 0.4f, 0.0f, false, false, "Crystal switch", "map type 16" },
+    { 59, true, ntr::TargetKind::Torch,     kPhItemBoomerang,                                0.4f,  0.0f, false, false, "Torch",          "map type 59 (the boomerang takes its fire along)" },
+    { 0x4D544748u, false, ntr::TargetKind::Enemy, kPhItemBow,                                0.5f,  0.0f, false, false, "Shooting range ghost", "actor MTGH" },
     {0xFFFFFFFFu, false, ntr::TargetKind::Unknown, kPhItemNone, 0.0f, 0.0f, false, false, "sentinel", ""},
 };
 
@@ -78,6 +81,18 @@ uint16_t ph_item_mask(ntr::TargetItemKind kind) {
         case ntr::TargetItemKind::GrappleHook: return kPhItemHook;
         case ntr::TargetItemKind::Hammer:      return kPhItemHammer;
         default:                               return kPhItemNone;
+    }
+}
+
+ntr::TargetLead ph_item_lead(ntr::TargetItemKind item) {
+    // An arrow goes three units in eight frames, the boomerang (drawn first) one in four; a bomb is in the air about as long however far
+    // it goes.
+    switch (item) {
+        case ntr::TargetItemKind::Bow:       return {2.0f, 2.7f};
+        case ntr::TargetItemKind::Boomerang: return {12.0f, 4.0f};
+        case ntr::TargetItemKind::Bomb:      return {20.0f, 0.0f};
+        case ntr::TargetItemKind::GrappleHook: return {2.0f, 1.6f};
+        default:                             return {};
     }
 }
 

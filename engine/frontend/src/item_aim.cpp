@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 
 namespace ntr {
 
@@ -260,13 +261,16 @@ bool ItemAim::route_step(const AimCtx& c, const In& in) {
         return true;
     }
     if (in.cancel) return pen_.cancel(), leg_ = AimCtx::kMaxRoute, false;
+    static const float step = std::getenv("TA_STEP") ? float(std::atof(std::getenv("TA_STEP"))) : StrokeEmitter::kDefaultStep;  // TEMPORARY
+    static const int end_hold = std::getenv("TA_HOLD") ? std::atoi(std::getenv("TA_HOLD")) : StrokeEmitter::kEndHold;            // TEMPORARY
+    if (step != StrokeEmitter::kDefaultStep) pen_.set_max_step(step);
     if (leg_ >= c.route) return false;
     const float dx = clamp_x(c.route_x[leg_]) - want_x_, dy = clamp_y(c.route_y[leg_]) - want_y_, d = std::hypot(dx, dy);
-    const float v = std::min(d, StrokeEmitter::kDefaultStep);
+    const float v = std::min(d, pen_.max_step());
     if (d > 0.01f) want_x_ += dx / d * v, want_y_ += dy / d * v;
     const bool there = d - v < 1.0f && std::hypot(pen_.pen_x() - want_x_, pen_.pen_y() - want_y_) < 1.5f;
     leg_hold_ = there ? leg_hold_ + 1 : 0;
-    if (leg_hold_ >= StrokeEmitter::kEndHold) leg_++, leg_hold_ = 0;
+    if (leg_hold_ >= end_hold) leg_++, leg_hold_ = 0;
     return leg_ < c.route;
 }
 

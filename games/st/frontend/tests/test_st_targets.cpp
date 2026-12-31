@@ -41,6 +41,20 @@ int main() {
     st::st_build_target_list(ntr::TargetItemKind::Bow, 0.0f, 0.0f, ents, 1, out);
     assert(out.count == 1 && out.items[0].has_aim && out.items[0].aim_x == 268.0f);
 
+    // A crystal switch, for what was seen to work it; a torch for the boomerang only, which takes its fire along.
+    st::StWorldEntity crystal{204, 0x53574854, true, false, false, false, false, 0.0f, 0.0f, 3.0f, 128.0f, 80.0f, true, 10.0f, 128.0f, 80.0f};
+    for (const auto item : {ntr::TargetItemKind::Bow, ntr::TargetItemKind::Boomerang, ntr::TargetItemKind::Whip}) {
+        st::st_build_target_list(item, 0.0f, 0.0f, &crystal, 1, out);
+        assert(out.count == 1 && out.items[0].kind == ntr::TargetKind::Switch);
+    }
+    st::st_build_target_list(ntr::TargetItemKind::Whirlwind, 0.0f, 0.0f, &crystal, 1, out);
+    assert(out.count == 0);
+    crystal.type_id = st::kStTorch;
+    st::st_build_target_list(ntr::TargetItemKind::Boomerang, 0.0f, 0.0f, &crystal, 1, out);
+    assert(out.count == 1);
+    st::st_build_target_list(ntr::TargetItemKind::Bow, 0.0f, 0.0f, &crystal, 1, out);
+    assert(out.count == 0);
+
     std::puts("test_st_targets: ALL PASSED");
     return 0;
 }

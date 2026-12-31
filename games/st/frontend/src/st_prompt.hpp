@@ -107,7 +107,8 @@ void cannon_targets(const Peek& peek, const Matrices& cam, int wide_extra, std::
 struct Here {
     float x = 0, y = 0, z = 0, facing = 0;  // (radians, 0 towards +z)
 };
-bool world_entities(const Peek& peek, const Release& rel, const Matrices& cam, int wide_extra, std::vector<StWorldEntity>& out, Here& link);
+bool world_entities(const Peek& peek, const Release& rel, const Matrices& cam, int wide_extra, std::vector<StWorldEntity>& out, Here& link,
+                    ntr::TargetMotion* motion = nullptr, ntr::TargetLead lead = {});
 
 // The verbs of an actor or a map object (None: nothing to act on), with where the label goes (head: above its
 // position) and where a tap would land (tap_h).
