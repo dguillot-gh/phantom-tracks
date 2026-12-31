@@ -269,6 +269,8 @@ private:
     uint64_t fight_arrival_frames_ = 0;
     int64_t phase_start_ms_ = 0;
     bool exit_req_sent_ = false;
+    static constexpr int kIntroMinFrames = 60;  // (a walk through a door is shorter, a boss's intro much longer)
+    int arena_scene_frames_ = 0;
     bool boss_intro_seen_ = false;
     bool left_arena_warning_ = false;
     bool intermediate_warp_active_ = false;

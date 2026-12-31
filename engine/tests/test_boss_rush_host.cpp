@@ -260,7 +260,7 @@ struct Harness {
         if (simulate_intro_cutscene) {
             fake.tel.is_cutscene_active = true;
             fake.tel.player_can_move = false;
-            host.tick_frame();
+            for (int i = 0; i < 90; ++i) host.tick_frame();
             fake.tel.is_cutscene_active = false;
             fake.tel.player_can_move = true;
         }
@@ -632,6 +632,36 @@ void test_region_gate_and_new_rules() {
         CHECK(h.fake.loadout.current_quarter_hearts == 17);
     }
 
+    // The short scene of walking through a door, on the way in and on the way out, is not the boss's intro: stepping
+    // back out only warns, and the fight goes on once Link is back.
+    {
+        Harness h("step_back_out");
+        auto cfg = br::BossRushConfig::for_preset(br::BossRushMode::FullPhGauntlet, br::DifficultyPreset::Normal);
+        std::string err;
+        CHECK(h.host.start_run(cfg, err));
+        h.complete_sandbox_entry();
+        h.fake.tel = {};
+        h.fake.tel.in_boss_arena = true;
+        h.fake.tel.player_quarter_hearts = 24;
+        h.fake.tel.boss_hp = 100;
+        h.arrive_at_scene(43);
+        for (int door = 0; door < 4; ++door) {
+            h.fake.tel.in_boss_arena = true;
+            h.fake.tel.is_cutscene_active = true;
+            for (int i = 0; i < 30; ++i) h.host.tick_frame();
+            h.fake.tel.is_cutscene_active = false;
+            h.host.tick_frame();
+            CHECK(h.host.status_banner().empty());
+            h.fake.tel.is_cutscene_active = true;
+            for (int i = 0; i < 40; ++i) h.host.tick_frame();
+            h.fake.tel.is_cutscene_active = false;
+            h.fake.tel.in_boss_arena = false;
+            h.host.tick_frame();
+            CHECK(h.host.phase() == brh::RunPhase::ActiveFight);
+            CHECK(h.host.status_banner() == "Go back to Blaaz");
+        }
+    }
+
     // Leaving boss room during ActiveFight after intro ends the run and records "left".
     {
         Harness h("leave_fight");
@@ -644,6 +674,7 @@ void test_region_gate_and_new_rules() {
         h.fake.tel.player_quarter_hearts = 24;
         h.fake.tel.boss_hp = 100;
         h.arrive_at_scene(43, true);  // intro seen
+        h.host.tick_frame();
         h.fake.tel.in_boss_arena = false;
         h.host.tick_frame();
         CHECK(h.host.phase() == brh::RunPhase::LeavingSandbox);

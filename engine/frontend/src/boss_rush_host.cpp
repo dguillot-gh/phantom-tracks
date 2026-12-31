@@ -523,6 +523,7 @@ bool BossRushHost::start_run(const remaster::boss_rush::BossRushConfig& config, 
     fight_arrival_frames_ = 0;
     exit_req_sent_ = false;
     boss_intro_seen_ = false;
+    arena_scene_frames_ = 0;
     left_arena_warning_ = false;
     intermediate_warp_active_ = false;
     wait_leave_arena_before_arrive_ = false;
@@ -579,6 +580,7 @@ bool BossRushHost::warp_to_current_boss_locked(bool is_first_boss, bool force_re
     current_boss_damage_qh_ = 0;
     fight_arrival_frames_ = 0;
     boss_intro_seen_ = false;
+    arena_scene_frames_ = 0;
     left_arena_warning_ = false;
     intermediate_warp_active_ = false;
     wait_leave_arena_before_arrive_ = false;
@@ -872,7 +874,8 @@ bool BossRushHost::tick_locked() {
                 last_player_qh_ = fight_hearts(arrived_tel);
                 current_boss_damage_qh_ = 0;
                 fight_arrival_frames_ = 0;
-                boss_intro_seen_ = arrived_tel.is_cutscene_active;
+                boss_intro_seen_ = false;
+                arena_scene_frames_ = 0;
                 left_arena_warning_ = false;
                 pending_victory_ = false;
                 last_boss_scene_ = boss.warp_request.scene;
@@ -964,7 +967,7 @@ bool BossRushHost::tick_locked() {
             const bool vehicle_lost = tel.is_vehicle_battle && death_.update(tel);
 
             if (tel.is_cutscene_active && !vehicle_lost) {
-                boss_intro_seen_ = true;
+                if (tel.in_boss_arena) arena_scene_frames_++;
                 timer_.set_running(false);
                 return true;
             }
@@ -973,6 +976,11 @@ bool BossRushHost::tick_locked() {
                 timer_.set_running(false);
                 return true;
             }
+
+            // The boss's intro is a scene that ends with Link still in the arena. The game's own short walk through a
+            // door is a scene too: it must not count, or one step back out of the door ends the whole run.
+            if (tel.in_boss_arena && arena_scene_frames_ >= kIntroMinFrames) boss_intro_seen_ = true;
+            arena_scene_frames_ = 0;
 
             // Track damage taken (total and per-boss).
             const int cur_qh = fight_hearts(tel);
