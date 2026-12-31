@@ -133,6 +133,16 @@ void test_hidden_done_unknown_boss_and_lockon() {
     list.push(locked);
     eng.update(in, list, hud);
     assert(eng.selected_id() == 99);
+
+    // Locked on to one that is not among them: no other in its place. Not locked on, or it is there: they all stay.
+    const int all = list.count;
+    list.only_locked(99);
+    assert(list.count == all);
+    list.count--;  // (the locked one, put in last)
+    list.only_locked(0);
+    assert(list.count == all - 1);
+    list.only_locked(99);
+    assert(list.count == 0);
 }
 
 void test_stick_flicks_all_directions_and_hold_free_aim() {

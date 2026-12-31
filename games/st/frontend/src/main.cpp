@@ -5105,6 +5105,7 @@ private:
             st::prompt::world_entities(peek, st::prompt::release(), cam, s_.wide_layer.load() != 0 ? s_.wide_extra.load() : 0, target_things_, link,
                                        &target_motion_, st::st_item_lead(item))) {
             st::st_build_target_list(item, link.x, link.z, target_things_.data(), int(target_things_.size()), list, lock_.actor());
+            if (!aim_targeted_) list.only_locked(lock_.actor());  // (what is aimed at already stays)
             list.facing_x = std::sin(link.facing), list.facing_z = std::cos(link.facing);
         }
         return targets_.step(item, list, touching, aim_.routing(), aim_.pen_down(), aim_tuning(), ctx, raw);
