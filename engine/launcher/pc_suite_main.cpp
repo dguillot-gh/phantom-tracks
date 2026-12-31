@@ -1996,7 +1996,7 @@ int main(int argc, char* argv[]) {
                                           done ? win.setup().picks() : std::vector<ntr::setup::Write>{});
             toast_msg = !saved ? "A settings file could not be read, so it was left as it is"
                         : done ? "Setup saved" : "Skipped. It is in Settings, Display";
-            if (setup_again && !done) toast_msg = "Nothing was changed";
+            if (saved && setup_again && (!done || win.setup().picks().empty())) toast_msg = "Nothing was changed";
             continue;
         }
         if (act == ntr::launcher::Action::SelectGame) {
