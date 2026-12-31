@@ -1667,7 +1667,7 @@ public:
                 else if (!aim_touched_) {
                     int x = aim.touch.x, y = aim.touch.y;
                     if (on != mx) x = std::clamp(on, 0, 255), y = std::clamp(my, 0, 191);
-                    else ntr::clear_of_moved_hud(x, y, s_.hud.data(), s_.hud_count);
+                    else ntr::clear_of_moved_buttons(x, y, s_.hud.data(), s_.hud_count);
                     aim_shift_x_ = x - aim.touch.x, aim_shift_y_ = y - aim.touch.y;
                 }
                 aim_touched_ = aim.touch.on;
