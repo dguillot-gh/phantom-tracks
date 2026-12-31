@@ -111,6 +111,15 @@ public:
     bool waiting() const { return waiting_; }
     bool changing() const { return changing_; }
     int held_extra() const { return held_extra_; }
+    // Two-screen 3D at the display's rate (Runtime::render_dual): keeps that screen of `frame` for the next frame's
+    // picture `slot`, when the game draws the other one; hold_ahead() makes it the one screen(..., held) shows. False when
+    // there is none (each is shown once).
+    static constexpr int kAhead = 4;
+    void keep_ahead(const ntr::Frame& frame, int slot);
+    bool hold_ahead(int layer, int slot);
+    void forget_ahead(int layer) {
+        for (bool& have : ahead_have_[layer]) have = false;
+    }
     // The GPU renderer: keeps a copy of a screen's DS 256 x 192 (`held` as screen()'s), until the next one; false if it
     // could not. Call before begin(). kept_screen() draws a part of it (0..1); false with none kept.
     bool keep_screen(const ntr::Frame& frame, int layer, bool held);
@@ -177,6 +186,7 @@ public:
     // begin() sets that). The menu fading in.
     void ui_layer(float alpha, float dy);
     void end();
+    void flush();  // (what is drawn, to the GPU: end() comes later)
     // What is drawn so far this picture, the whole window (before end(): a scripted run's picture of a menu drawn
     // over the game). 0xAARRGGBB rows, top to bottom.
     bool read_window(std::vector<uint32_t>& out, int& width, int& height);
@@ -249,6 +259,10 @@ private:
     unsigned next_tex_[2] = {0, 0};
     int next_w_ = 0, next_h_ = 0, next_extra_ = 0, next_run_ = 0;
     bool changing_ = false, next_touch_ = false;
+    unsigned ahead_tex_[2][kAhead] = {};  // (keep_ahead, all of one size)
+    bool ahead_have_[2][kAhead] = {};
+    int ahead_w_ = 0, ahead_h_ = 0;
+    void drop_ahead(bool delete_them);
     static constexpr int kBlurSteps = 4;
     unsigned blur_tex_[kBlurSteps] = {};  // backdrop()'s, each half the one before
     struct {
@@ -301,6 +315,13 @@ private:
     bool gpu_ok_ = false;
     int errors_logged_ = 0;
     bool vsync_asked_ = false, vsync_ = false;
+#ifdef __ANDROID__
+    static constexpr int kVertices = 6;  // (written again for each quad)
+#else
+    static constexpr int kVertices = 6 * 4096;
+#endif
+    int vertex_at_ = 0;  // vertices(): the next free one
+    int vertices(const float* v, int count);
     double swap_ms_ = 0;  // the last SDL_GL_SwapWindow (the frame timing log)
 };
 

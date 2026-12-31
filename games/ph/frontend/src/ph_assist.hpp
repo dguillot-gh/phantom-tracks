@@ -30,6 +30,25 @@ constexpr bool main_menu(uint32_t game_mode, bool title_course) {
 }
 constexpr uint32_t kHearts = 0x027E0FBC;     // -> +0 most, +2 now (quarter hearts, 16 bits each)
 
+// Dizziness off (the "Dizziness" setting; LinkFarore's PH-PC-Recomp, commit 18e9e066, assist.c no_dizzy_frame). Link's
+// roll keeps a meter (LinkStateRoll +0x12: each roll or spin attack adds 2, 7 leaves him dizzy) and a held chain of
+// spins counts its turns (LinkStateItem +0x22, dizzy after 15 or more): the first is kept at 0, the second at 12 at
+// most. Both are found through gLinkStates again each time, as they move from area to area.
+constexpr uint32_t kLinkStates = 0x027E0FDC;  // gLinkStates (DTCM; both releases): LinkStateBase*[], 1 item, 4 roll
+inline void no_dizziness(const Peek& peek, const Poke& poke) {
+    const auto ram = [](uint32_t a) { return a >= 0x02000000u && a < 0x02400000u && !(a & 3); };
+    if (peek(kGameMode) != 2) return;
+    const uint32_t states = peek(kLinkStates);
+    if (!ram(states)) return;
+    const auto cap = [&](uint32_t state, uint32_t at, int most) {  // (a 16-bit count in a word's upper half)
+        if (!ram(state)) return;
+        const uint32_t w = peek(state + at);
+        if (int16_t(w >> 16) > most) poke(state + at, (w & 0xFFFFu) | uint32_t(most) << 16);
+    };
+    cap(peek(states + 16), 0x10, 0);
+    cap(peek(states + 4), 0x20, 12);
+}
+
 // The setting's 0 Normal, 1 1.5x, 2 2x, as percent.
 constexpr int sail_percent(int setting) { return setting == 2 ? 200 : setting == 1 ? 150 : 100; }
 

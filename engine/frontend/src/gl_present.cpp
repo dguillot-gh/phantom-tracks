@@ -283,7 +283,8 @@ bool GlPresenter::init(SDL_Window* window, std::string& error) {
     glGenBuffers(1, &vbo_);
     glBindVertexArray(vao_);
     glBindBuffer(GL_ARRAY_BUFFER, vbo_);
-    glBufferData(GL_ARRAY_BUFFER, sizeof(float) * 24, nullptr, GL_DYNAMIC_DRAW);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(float) * 4 * kVertices, nullptr, GL_STREAM_DRAW);
+    vertex_at_ = 0;
     glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(float) * 4, reinterpret_cast<void*>(0));
     glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(float) * 4, reinterpret_cast<void*>(sizeof(float) * 2));
     glEnableVertexAttribArray(0);
@@ -336,8 +337,9 @@ void GlPresenter::shutdown() {
     if (!context_) return;
     glDeleteFramebuffers(1, &read_fbo_);
     if (held_fbo_) glDeleteFramebuffers(1, &held_fbo_);
-    for (unsigned& t : held_tex_)
-        if (t) glDeleteTextures(1, &t), t = 0;
+    glDeleteTextures(2, held_tex_);  // (0s are left alone)
+    held_tex_[0] = held_tex_[1] = 0, held_w_ = held_h_ = 0;
+    drop_ahead(true);
     held_fbo_ = 0;
     if (wait_tex_) glDeleteTextures(1, &wait_tex_);
     wait_tex_ = 0, waiting_ = false;
@@ -346,7 +348,6 @@ void GlPresenter::shutdown() {
     for (unsigned& t : blur_tex_) t = 0;
     if (kept_tex_) glDeleteTextures(1, &kept_tex_);
     kept_tex_ = 0, kept_w_ = kept_h_ = 0;
-    held_w_ = held_h_ = 0;
     glDeleteTextures(1, &soft_tex_);
     glDeleteTextures(1, &thumb_tex_);
     glDeleteTextures(1, &font_tex_);
@@ -418,6 +419,31 @@ void GlPresenter::ui_layer(float alpha, float dy) {
     glUniform1f(u_shift_, dy);
 }
 
+// Puts `count` vertices (x, y, u, v) where no earlier draw has its own, and returns the first one's number. (One small
+// buffer, written again for each quad, makes a driver wait until the GPU has drawn the one before, or copy it: Apple's.)
+int GlPresenter::vertices(const float* v, int count) {
+    const GLsizeiptr size = sizeof(float) * 4;
+#ifdef __ANDROID__
+    // (An Adreno is the other way round: a map for each quad took 10 ms a frame at sea, and the small buffer nothing.)
+    glBufferSubData(GL_ARRAY_BUFFER, 0, size * count, v);
+    return 0;
+#else
+    if (vertex_at_ + count > kVertices) {
+        glBufferData(GL_ARRAY_BUFFER, size * kVertices, nullptr, GL_STREAM_DRAW);  // (new storage; the old one is the GPU's)
+        vertex_at_ = 0;
+    }
+    const int first = vertex_at_;
+    vertex_at_ += count;
+    if (void* to = glMapBufferRange(GL_ARRAY_BUFFER, size * first, size * count,
+                                    GL_MAP_WRITE_BIT | GL_MAP_UNSYNCHRONIZED_BIT | GL_MAP_INVALIDATE_RANGE_BIT)) {
+        std::memcpy(to, v, size_t(size * count));
+        if (glUnmapBuffer(GL_ARRAY_BUFFER)) return first;
+    }
+    glBufferSubData(GL_ARRAY_BUFFER, size * first, size * count, v);
+    return first;
+#endif
+}
+
 void GlPresenter::quad(const Rect& r, float u0, float v0, float u1, float v1, float angle) {
     const float x0 = r.x, y0 = r.y, x1 = r.x + r.w, y1 = r.y + r.h;
     float v[24] = {x0, y0, u0, v0, x1, y0, u1, v0, x1, y1, u1, v1,
@@ -432,8 +458,59 @@ void GlPresenter::quad(const Rect& r, float u0, float v0, float u1, float v1, fl
     }
     if (over_bend_ > 0.0f)
         for (int i = 0; i < 24; i += 4) unbend_point(over_, over_bend_, v[i], v[i + 1]);
-    glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof v, v);
-    glDrawArrays(GL_TRIANGLES, 0, 6);
+    glDrawArrays(GL_TRIANGLES, vertices(v, 6), 6);
+}
+
+// Two-screen 3D at the display's rate: a screen's picture for a moment of the next frame, kept beside the held one.
+void GlPresenter::keep_ahead(const ntr::Frame& frame, int slot) {
+    if (slot < 0 || slot >= kAhead || (frame.wide_layer != 0 && frame.wide_layer != 1) || !frame.gl_texture) return;
+    int w = 0, h = 0;
+    glBindTexture(GL_TEXTURE_2D_ARRAY, frame.gl_texture);
+    glGetTexLevelParameteriv(GL_TEXTURE_2D_ARRAY, 0, GL_TEXTURE_WIDTH, &w);
+    glGetTexLevelParameteriv(GL_TEXTURE_2D_ARRAY, 0, GL_TEXTURE_HEIGHT, &h);
+    if (w <= 0 || h <= 0) return;
+    if (w != ahead_w_ || h != ahead_h_) drop_ahead(true);
+    ahead_w_ = w, ahead_h_ = h;
+    if (!held_fbo_) glGenFramebuffers(1, &held_fbo_);
+    unsigned& to = ahead_tex_[frame.wide_layer][slot];
+    if (!to) {
+        glGenTextures(1, &to);
+        glBindTexture(GL_TEXTURE_2D_ARRAY, to);
+        glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_RGBA8, w, h, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    }
+    glDisable(GL_SCISSOR_TEST);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, read_fbo_);
+    glFramebufferTextureLayer(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, frame.gl_texture, 0, frame.wide_layer);
+    glReadBuffer(GL_COLOR_ATTACHMENT0);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, held_fbo_);
+    glFramebufferTextureLayer(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, to, 0, 0);
+    const GLenum attachment = GL_COLOR_ATTACHMENT0;
+    glDrawBuffers(1, &attachment);
+    glInvalidateFramebuffer(GL_DRAW_FRAMEBUFFER, 1, &attachment);
+    glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+    ahead_have_[frame.wide_layer][slot] = true;
+}
+
+bool GlPresenter::hold_ahead(int layer, int slot) {
+    if (slot < 0 || slot >= kAhead || layer < 0 || layer > 1 || !ahead_have_[layer][slot]) return false;
+    // (the width is changing, or has just changed: the kept pair is the one to show)
+    if (changing_ || waiting_ || !held_tex_[layer] || ahead_w_ != held_w_ || ahead_h_ != held_h_) return false;
+    std::swap(held_tex_[layer], ahead_tex_[layer][slot]);
+    ahead_have_[layer][slot] = false;
+    return true;
+}
+
+void GlPresenter::drop_ahead(bool delete_them) {
+    if (delete_them) glDeleteTextures(2 * kAhead, ahead_tex_[0]);  // (0s are left alone)
+    for (int i = 0; i < 2; i++) {
+        for (unsigned& t : ahead_tex_[i]) t = 0;
+        forget_ahead(i);
+    }
+    ahead_w_ = ahead_h_ = 0;
 }
 
 void GlPresenter::drop_next() {
@@ -475,6 +552,7 @@ bool GlPresenter::hold_next(const ntr::Frame& frame, int w, int h, uint64_t tick
     glFramebufferTextureLayer(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, next_tex_[layer], 0, 0);
     const GLenum attachment = GL_COLOR_ATTACHMENT0;
     glDrawBuffers(1, &attachment);
+    glInvalidateFramebuffer(GL_DRAW_FRAMEBUFFER, 1, &attachment);
     glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
@@ -488,7 +566,7 @@ bool GlPresenter::hold_next(const ntr::Frame& frame, int w, int h, uint64_t tick
 }
 
 void GlPresenter::hold_wide(const ntr::Frame& frame, bool pair, uint64_t tick) {
-    if (!frame.gl_texture || (frame.wide_extra <= 0 && !tick) || frame.wide_layer < 0 || frame.wide_layer > 1) return;
+    if (!frame.gl_texture || frame.wide_layer < 0 || frame.wide_layer > 1) return;
     int w = 0, h = 0;
     glBindTexture(GL_TEXTURE_2D_ARRAY, frame.gl_texture);
     glGetTexLevelParameteriv(GL_TEXTURE_2D_ARRAY, 0, GL_TEXTURE_WIDTH, &w);
@@ -559,7 +637,7 @@ void GlPresenter::hold_wide(const ntr::Frame& frame, bool pair, uint64_t tick) {
 
 bool GlPresenter::keep_screen(const ntr::Frame& frame, int layer, bool held) {
     if (!frame.gl_texture || layer < 0 || layer > 1) return false;
-    const bool from_held = held && (frame.wide_extra > 0 || changing_) && held_tex_[layer];
+    const bool from_held = held && held_tex_[layer];
     const unsigned from = from_held ? held_tex_[layer] : frame.gl_texture;
     int w = 0, h = 0;
     glActiveTexture(GL_TEXTURE0);
@@ -1557,8 +1635,7 @@ void GlPresenter::triangle(float x0, float y0, float x1, float y1, float x2, flo
     glUniform1i(u_mode_, 1);
     set_color(u_color_, argb);
     const float v[12] = {x0, y0, 0, 0, x1, y1, 0, 0, x2, y2, 0, 0};
-    glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof v, v);
-    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glDrawArrays(GL_TRIANGLES, vertices(v, 3), 3);
 }
 
 void GlPresenter::clip(const Rect* where) {
@@ -1797,6 +1874,8 @@ void GlPresenter::set_vsync(bool on) {
     else std::fprintf(stderr, "video: vsync %s failed: %s\n", on ? "on" : "off", SDL_GetError());
 }
 
+void GlPresenter::flush() { glFlush(); }
+
 void GlPresenter::end() {
 #if defined(NTR_GL_DIAGNOSTICS)
     // OpenGL error polling can force driver work on some phones; enable only for diagnosis.
@@ -1947,6 +2026,7 @@ bool GlPresenter::recover(std::string& error) {
     ui_glyphs_.clear();
     for (unsigned& t : ui_image_tex_) t = 0;
     for (int& w : ui_image_w_) w = 0;
+    drop_ahead(false);
     held_tex_[0] = held_tex_[1] = held_fbo_ = 0;
     wait_tex_ = 0, waiting_ = false;
     next_tex_[0] = next_tex_[1] = 0, changing_ = false;
@@ -1956,7 +2036,6 @@ bool GlPresenter::recover(std::string& error) {
     for (int i = 0; i < kImageSlots; i++) image_tex_[i] = 0, image_w_[i] = image_h_[i] = 0;
     label_glyphs_.clear();
     label_pen_x_ = label_pen_y_ = 1, label_row_h_ = 0;
-    held_w_ = held_h_ = 0;
     hd_atlas_px_ = 0.0f;
     hd_glyphs_.clear();
     checked_frame_texture_ = 0;
