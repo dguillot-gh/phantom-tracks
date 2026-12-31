@@ -239,7 +239,10 @@ void PhBossStateAdapter::write_loadout(const ntr::remaster::boss_rush::BossLoado
     if (in_main_ram(pm)) {
         write16(pm + kPmMaxHealth, max_h);
         write16(pm + kPmHealth, cur_h);
-        // Leave ship health untouched so the sea fight uses the ship's normal full health.
+        // The ship starts whole, with the hearts it has: sunk in the sea fight, the game keeps 0 for it, and the next
+        // try would be over at once. (Not at sea: there the ship itself has them.)
+        const uint16_t ship_max = read16(pm + kPmShipMaxHealth);
+        if (ship_max > 0 && read_stage() != kStageBellum2) write16(pm + kPmShipHealth, ship_max);
     }
     const uint32_t link = peek32_(kPtrPlayerLink);
     if (in_main_ram(link) && read_stage() != kStageBellum2) {  // (at sea it is the ship: not Link's hearts)

@@ -185,6 +185,18 @@ void test_ph_adapter_loadout_and_defeat_detection() {
         CHECK(adapter.sample_telemetry(sea).vehicle_hp == 16);
         ram.poke32(hw, 16u << 16);
         CHECK(adapter.sample_telemetry(sea).vehicle_hp == 16);
+        // The game keeps 0 for a sunk ship. Setting up the next try away from the sea makes it whole; at sea it is left.
+        ram.poke32(kPm + 4u, 16u);
+        adapter.write_loadout(load);
+        CHECK(ram.peek32(kPm + 4u) == 16u);
+        ram.poke32(kCourse, uint32_t(ph::boss_rush::kStageCyclok));
+        adapter.write_loadout(load);
+        CHECK(ram.peek32(kPm + 4u) == ((16u << 16) | 16u));
+        ram.poke32(kPm + 4u, 0u);  // (no maximum known: nothing written)
+        adapter.write_loadout(load);
+        CHECK(ram.peek32(kPm + 4u) == 0u);
+        ram.poke32(kPm + 4u, (16u << 16) | 16u);
+        ram.poke32(kCourse, uint32_t(ph::boss_rush::kStageBellum2));
         ram.poke32(hw, before);
     }
 

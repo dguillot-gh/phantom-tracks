@@ -851,8 +851,10 @@ bool BossRushHost::tick_locked() {
             if (intermediate_warp_active_) {
                 // The stop's room is still loading for some frames after Link has left the arena, and the game
                 // refuses a jump until it is up: ask again each frame, and give up only after the usual limit.
-                if (!tel.is_loading_or_fading && (!tel.in_boss_arena || sandbox_.is_warp_complete()) &&
-                    sandbox_.warp_to(boss.warp_request)) {
+                const bool stop_is_up = !tel.is_loading_or_fading && (!tel.in_boss_arena || sandbox_.is_warp_complete());
+                // (what the arena starts with, once more: leaving it, the game kept the hearts of the fight just lost)
+                if (stop_is_up) apply_boss_loadout_locked(boss, current_boss_is_first_);
+                if (stop_is_up && sandbox_.warp_to(boss.warp_request)) {
                     intermediate_warp_active_ = false;
                     wait_leave_arena_before_arrive_ = false;
                     emit_log_locked("intermediate stop reached, warping to " + boss.name + " (" +

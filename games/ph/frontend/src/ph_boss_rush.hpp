@@ -26,6 +26,7 @@ constexpr uint32_t kPtrPlayerLink    = 0x027E0F90u;
 // PlayerManager offsets.
 constexpr uint32_t kPmMaxHealth  = 0x00u;  // u16 quarter-hearts
 constexpr uint32_t kPmHealth     = 0x02u;  // u16 quarter-hearts
+constexpr uint32_t kPmShipMaxHealth = 0x04u;  // u16 (PlayerManager::UpdateShipMaxHealth writes it)
 constexpr uint32_t kPmShipHealth = 0x06u;  // s16
 
 // Link actor offsets (gPlayerLink).
