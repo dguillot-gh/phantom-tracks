@@ -15,6 +15,7 @@
 #include "button_map.hpp"
 #include "launch_options.hpp"
 #include "launcher_ux_logic.hpp"
+#include "onboarding/first_time_setup.h"
 #include "vehicle_binds.hpp"
 
 namespace ntr::launcher {
@@ -46,6 +47,8 @@ enum class Action {
     CloseControllerMap,
     ToggleMusic,
     MakePortable,
+    SetupDone,     // first-time setup: Start (setup() has what to write)
+    SetupSkipped,
 };
 
 enum class Category {
@@ -177,6 +180,11 @@ struct View {
     std::function<int()> music_hint;
     std::function<void(View&)> refresh_update;  // live updater state, polled in run()
     std::function<void()> on_splash_done;  // optional; the intro plays on every open
+
+    // First-time setup (first_time_setup.h): opens over the page in front when `setup_open` is set.
+    bool setup_open = false;
+    bool setup_again = false;
+    ntr::setup::Now setup_now;
 };
 
 struct BuildProgress {
@@ -212,6 +220,8 @@ public:
     // Headless screenshots (dummy video + software renderer): one composed
     // frame of a synthetic view to a PNG, splash time injected, no GUI.
     bool capture(View& view, int page, const std::string& path, double splash_t = -1, bool fade_only = false, int category = -1, int window_w = 1280, int controls_mode = -1, int edit_option = -1);
+    bool capture_setup(View& view, int step, const std::string& path);
+    const ntr::setup::Wizard& setup() const { return wizard_; }
 
 private:
     struct Fonts;
@@ -241,6 +251,9 @@ private:
         int control_action = -1; // a vehicle action's row (vehicle_binds.hpp)
         int ui = -1;             // suite home / game page / options control
         int ui_arg = 0;
+        int wiz_act = -1;        // first-time setup: what it does (WizardUiAction)
+        int wiz_arg = 0;         // the card or the page
+        std::string wiz_feature; // a helper's switch: its setting
     };
 
     std::vector<Stop> layout(const View& view) const;
@@ -291,6 +304,9 @@ private:
     void draw_controller_map(const View& view, const std::vector<Stop>& stops, uint32_t accent);
     void draw_controls_extra(const View& view, const std::vector<Stop>& stops, const SDL_FRect& card,
                              float y, uint32_t accent);
+    std::vector<Stop> layout_wizard(const View& view) const;
+    void draw_wizard(const View& view, const std::vector<Stop>& stops, uint32_t accent);
+    Action activate_wizard(View& view, const Stop& s);
 
     SDL_Texture* ensure_png_texture(const unsigned char* data, size_t size, int* w_out = nullptr, int* h_out = nullptr);
     void round_rect(const SDL_FRect& r, float radius, uint32_t rgb, int alpha = 255);
@@ -378,6 +394,9 @@ private:
     // causes so it moves from where it actually was (mutable: layout is const).
     mutable double picker_from_ = 0, picker_to_ = -1;
     mutable uint64_t picker_start_ = 0;
+    ntr::setup::Wizard wizard_;
+    float wizard_scroll_y_ = 0.0f;
+    float wizard_max_scroll_ = 0.0f;
 };
 
 }  // namespace ntr::launcher

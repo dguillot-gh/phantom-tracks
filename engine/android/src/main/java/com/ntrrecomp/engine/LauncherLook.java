@@ -69,7 +69,7 @@ final class LauncherLook {
     static final int WARN = 0xFFFBBF24;
     static final int ACCENT_ALL = 0xFF38BDF8;
 
-    static final int PAGE_HERO = 0, PAGE_SETTINGS = 1, PAGE_ABOUT = 2, PAGE_CONTROLLER_MAP = 3;
+    static final int PAGE_HERO = 0, PAGE_SETTINGS = 1, PAGE_ABOUT = 2, PAGE_CONTROLLER_MAP = 3, PAGE_SETUP = 4;
     static final String[] CAT_NAMES = {"Display", "Graphics", "Audio", "Controls", "Accessibility", "Gameplay", "Launcher", "Files",
             "Advanced"};
     static final int CAT_DISPLAY = 0, CAT_GRAPHICS = 1, CAT_AUDIO = 2, CAT_CONTROLS = 3, CAT_ACCESSIBILITY = 4,
@@ -138,6 +138,10 @@ final class LauncherLook {
     private double pickerFrom = -1, pickerTo = -1;
     private long pickerStartMs;
     private boolean focusHomeActive;
+    private final OnboardingModel setup = new OnboardingModel();  // first-time setup
+    private int setupReturnPage = PAGE_HERO;
+    private String setupSwitched;  // the help switch just used: the page is drawn again, and stays where it was
+    private int setupScroll;
 
     LauncherLook(Activity a, GameConfig cfg) {
         this.a = a;
@@ -184,6 +188,20 @@ final class LauncherLook {
             }
             return true;
         }
+        if (page == PAGE_SETUP) {
+            final int k = e.getKeyCode();
+            if (k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_BUTTON_B) {
+                if (e.getAction() == KeyEvent.ACTION_UP) handleBack();
+                return true;
+            }
+            if (k == KeyEvent.KEYCODE_BUTTON_L1 || k == KeyEvent.KEYCODE_BUTTON_R1) {
+                if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0
+                        && (k == KeyEvent.KEYCODE_BUTTON_L1 ? setup.back() : setup.next()) && activeHost != null) {
+                    activeHost.onRefresh();
+                }
+                return true;
+            }
+        }
         if (page == PAGE_CONTROLLER_MAP) {
             if (e.getKeyCode() == KeyEvent.KEYCODE_BACK) {
                 if (e.getAction() == KeyEvent.ACTION_UP) handleBack();
@@ -208,7 +226,28 @@ final class LauncherLook {
         return true;
     }
 
+    /** First-time setup; again: from Settings, with "Keep my settings" picked on each page. */
+    void openSetup(boolean again) {
+        if (page != PAGE_SETUP) setupReturnPage = page;
+        ScopedPrefs.beginSetup(a, registry, setup, again);
+        page = PAGE_SETUP;
+        if (activeHost != null) activeHost.onRefresh();
+    }
+
+    private void closeSetup(boolean save) {
+        if (save) ScopedPrefs.saveSetup(a, registry, setup.picks());
+        else ScopedPrefs.markSetupDone(a);
+        setup.close();
+        page = setupReturnPage;
+        if (activeHost != null) activeHost.onRefresh();
+    }
+
     boolean handleBack() {
+        if (page == PAGE_SETUP) {
+            if (!setup.back()) closeSetup(false);
+            else if (activeHost != null) activeHost.onRefresh();
+            return true;
+        }
         if (page == PAGE_HERO) return false;
         if (page == PAGE_SETTINGS || page == PAGE_ABOUT) {
             page = PAGE_HERO;  // cfg still holds the last selected game
@@ -252,6 +291,11 @@ final class LauncherLook {
                 ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                 : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
         if (a.getRequestedOrientation() != wantOrientation) a.setRequestedOrientation(wantOrientation);
+        if (page == PAGE_SETUP) {
+            root.addView(buildSetup(accent, host, landscape), new FrameLayout.LayoutParams(-1, -1));
+            if (splash != null) root.addView(splash, new FrameLayout.LayoutParams(-1, -1));
+            return;
+        }
         if (focusHomeActive) {
             root.addView(buildFocusHome(hs, accent, host, landscape), new FrameLayout.LayoutParams(-1, -1));
             if (splash != null) root.addView(splash, new FrameLayout.LayoutParams(-1, -1));
@@ -912,6 +956,8 @@ final class LauncherLook {
                 ScopedPrefs.putBoolean(a, registry, settingsScope, "fps", v);
                 host.onRefresh();
             });
+            actionRow(rows, "First-time setup", "Controls, look and help in three short questions", "Run again", accent,
+                    () -> openSetup(true));
         } else if (settingsCategory == CAT_GRAPHICS) { // Graphics
             final boolean gpu = sp.getBoolean("gpu", cfg.gpuDefault);
             // Software or OpenGL (Compute is for developers only: --renderer compute).
@@ -1707,8 +1753,222 @@ final class LauncherLook {
         row.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
 
         final TextView btn = chipView(btnText, false, accent, onClick);
-        row.addView(btn, new LinearLayout.LayoutParams(dp(96), dp(32)));
+        btn.setMinWidth(dp(96));  // (wider when the phone's text is large)
+        row.addView(btn, new LinearLayout.LayoutParams(-2, dp(32)));
         parent.addView(row);
+    }
+
+    // ---- First-time setup ----
+
+    private View buildSetup(int accent, Host host, boolean landscape) {
+        final LinearLayout wrap = new LinearLayout(a);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.setBackgroundColor(BG);
+        wrap.setPadding(dp(landscape ? 24 : 14), dp(12), dp(landscape ? 24 : 14), dp(12));
+
+        final int step = setup.step();
+        final LinearLayout stepRow = new LinearLayout(a);
+        stepRow.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < OnboardingModel.STEP_COUNT; i++) {
+            final int si = i;
+            final boolean active = (si == step);
+            final boolean done = (si < step);
+            final TextView pill = chipView(OnboardingModel.tab(si), active, done ? GOOD : accent, () -> {
+                setup.go(si);
+                host.onRefresh();
+            });
+            pill.setPadding(dp(4), 0, dp(4), 0);
+            pill.setMaxLines(1);
+            if (android.os.Build.VERSION.SDK_INT >= 26) {  // large text: shrink the name rather than cut it
+                pill.setAutoSizeTextTypeUniformWithConfiguration(8, 12, 1, TypedValue.COMPLEX_UNIT_SP);
+            }
+            final LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(0, dp(32), 1);
+            if (i < OnboardingModel.STEP_COUNT - 1) plp.setMargins(0, 0, dp(4), 0);
+            stepRow.addView(pill, plp);
+        }
+        wrap.addView(stepRow, new LinearLayout.LayoutParams(-1, -2));
+
+        final LinearLayout hdr = new LinearLayout(a);
+        hdr.setOrientation(LinearLayout.VERTICAL);
+        hdr.setPadding(0, dp(10), 0, dp(8));
+        hdr.addView(text(OnboardingModel.title(step), landscape ? 20 : 18, TEXT, true));
+        hdr.addView(text(OnboardingModel.line(step), 12, MUTED, false));
+        wrap.addView(hdr, new LinearLayout.LayoutParams(-1, -2));
+
+        final ScrollView sv = new ScrollView(a);
+        final LinearLayout body = new LinearLayout(a);
+        body.setOrientation(LinearLayout.VERTICAL);
+
+        final int nextBtnId = View.generateViewId();
+        View initialFocus = null;
+
+        if (step == OnboardingModel.STEP_CONTROLS || step == OnboardingModel.STEP_LOOK) {
+            final boolean isInput = (step == OnboardingModel.STEP_CONTROLS);
+            final List<OnboardingModel.Card> cards = isInput ? setup.controlsCards() : setup.lookCards();
+            final int selectedIdx = isInput ? setup.controls() : setup.look();
+
+            final LinearLayout cardsWrap = new LinearLayout(a);
+            cardsWrap.setOrientation(landscape ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+            for (int i = 0; i < cards.size(); i++) {
+                final OnboardingModel.Card c = cards.get(i);
+                final boolean sel = (selectedIdx == c.choice);
+                final LinearLayout card = new LinearLayout(a);
+                card.setOrientation(LinearLayout.VERTICAL);
+                card.setPadding(dp(14), dp(12), dp(14), dp(12));
+                card.setBackground(pillDrawable(sel ? CARD_HOVER : CARD, sel ? accent : BORDER, 12));
+                card.setFocusable(true);
+                card.setClickable(true);
+                if (landscape) card.setNextFocusDownId(nextBtnId);  // (stacked: Down goes to the card below)
+                card.setOnClickListener(v -> {
+                    if (isInput) setup.pickControls(c.choice);
+                    else setup.pickLook(c.choice);
+                    host.onRefresh();
+                });
+                if (sel || initialFocus == null) initialFocus = card;
+
+                final LinearLayout top = new LinearLayout(a);
+                top.setOrientation(LinearLayout.HORIZONTAL);
+                top.setGravity(Gravity.CENTER_VERTICAL);
+                top.addView(text(c.title, 15, sel ? accent : TEXT, true), new LinearLayout.LayoutParams(0, -2, 1));
+                if (sel) {
+                    final TextView tag = text("Selected", 10, INK, true);
+                    tag.setPadding(dp(8), dp(3), dp(8), dp(3));
+                    tag.setBackground(pillDrawable(accent, accent, 10));
+                    top.addView(tag);
+                }
+                card.addView(top);
+                final TextView sub = text(c.line, 12, MUTED, false);
+                sub.setPadding(0, dp(4), 0, dp(8));
+                card.addView(sub);
+                for (String b : c.points) {
+                    final TextView bt = text("•  " + b, 11.5f, TEXT, false);
+                    bt.setPadding(0, dp(2), 0, dp(2));
+                    card.addView(bt);
+                }
+
+                final LinearLayout.LayoutParams clp = landscape
+                        ? new LinearLayout.LayoutParams(0, -1, 1)
+                        : new LinearLayout.LayoutParams(-1, -2);
+                if (landscape && i < cards.size() - 1) clp.setMargins(0, 0, dp(10), 0);
+                else if (!landscape) clp.setMargins(0, 0, 0, dp(10));
+                cardsWrap.addView(card, clp);
+            }
+            body.addView(cardsWrap, new LinearLayout.LayoutParams(-1, -2));
+        } else if (step == OnboardingModel.STEP_HELP) {
+            final LinearLayout card = new LinearLayout(a);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setPadding(dp(14), dp(10), dp(14), dp(10));
+            card.setBackground(pillDrawable(CARD, BORDER, 12));
+
+            actionRow(card, "No help", "Everything below off", "Turn all off", accent, () -> {
+                setup.helpersOff();
+                host.onRefresh();
+            });
+            for (OnboardingModel.Helper iv : setup.helpers()) {
+                final int beforeCount = card.getChildCount();
+                final Runnable flip = () -> {
+                    setup.toggle(iv.key);
+                    setupSwitched = iv.key;
+                    setupScroll = sv.getScrollY();
+                    host.onRefresh();
+                };
+                toggleRow(card, iv.label, iv.on, accent, v -> flip.run());
+                if ((initialFocus == null || iv.key.equals(setupSwitched)) && card.getChildCount() > beforeCount) {
+                    final View rowView = card.getChildAt(beforeCount);
+                    if (rowView instanceof LinearLayout && ((LinearLayout) rowView).getChildCount() > 1) {
+                        initialFocus = ((LinearLayout) rowView).getChildAt(1);
+                    }
+                }
+                final TextView dtv = text(iv.line, 11, MUTED, false);
+                dtv.setPadding(0, 0, 0, dp(6));
+                card.addView(dtv);
+                // A tap on the words switches it too; a controller still stops only at the switch.
+                for (View v : new View[] {card.getChildAt(beforeCount), dtv}) {
+                    v.setOnClickListener(x -> flip.run());
+                    v.setFocusable(false);
+                }
+            }
+            if (setupSwitched != null) {
+                final int y = setupScroll;
+                sv.post(() -> sv.scrollTo(0, y));
+                setupSwitched = null;
+            }
+            body.addView(card, new LinearLayout.LayoutParams(-1, -2));
+        } else {
+            final List<OnboardingModel.Change> changes = setup.changes();
+            final LinearLayout card = new LinearLayout(a);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setPadding(dp(16), dp(14), dp(16), dp(14));
+            card.setBackground(pillDrawable(CARD, BORDER, 12));
+
+            card.addView(text("WHAT WILL CHANGE", 10.5f, accent, true));
+            if (changes.isEmpty()) {
+                final TextView none = text(setup.again() ? "Nothing. All your settings stay as they are."
+                        : "Nothing: the usual settings are right for this.", 12, MUTED, false);
+                none.setPadding(0, dp(4), 0, 0);
+                card.addView(none);
+            } else {
+                for (OnboardingModel.Change ch : changes) {
+                    final TextView row = text(ch.label + ":  " + ch.from + "  >  " + ch.to, 12, TEXT, false);
+                    row.setPadding(0, dp(3), 0, dp(3));
+                    card.addView(row);
+                }
+            }
+            final TextView hint = text("You can run this again: Settings, Display, First-time setup.", 11, MUTED, false);
+            hint.setPadding(0, dp(10), 0, 0);
+            card.addView(hint);
+            body.addView(card, new LinearLayout.LayoutParams(-1, -2));
+        }
+
+        sv.addView(body);
+        wrap.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        // Footer: every screen has Skip (leaves all settings as they are)
+        final LinearLayout foot = new LinearLayout(a);
+        foot.setOrientation(LinearLayout.HORIZONTAL);
+        foot.setGravity(Gravity.CENTER_VERTICAL);
+        foot.setPadding(0, dp(10), 0, 0);
+
+        final TextView skip = chipView("Skip", false, accent, () -> closeSetup(false));
+        foot.addView(skip, new LinearLayout.LayoutParams(-2, dp(40)));
+        foot.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1));
+
+        if (step == OnboardingModel.STEP_OVERVIEW) {
+            final TextView change = chipView("Change something", false, accent, () -> {
+                setup.go(0);
+                host.onRefresh();
+            });
+            final LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-2, dp(40));
+            clp.setMargins(0, 0, dp(8), 0);
+            foot.addView(change, clp);
+
+            final TextView start = chipView("Start", true, accent, () -> closeSetup(true));
+            start.setId(nextBtnId);
+            initialFocus = start;
+            foot.addView(start, new LinearLayout.LayoutParams(-2, dp(40)));
+        } else {
+            if (step > OnboardingModel.STEP_CONTROLS) {
+                final TextView back = chipView("Back", false, accent, () -> {
+                    setup.back();
+                    host.onRefresh();
+                });
+                final LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-2, dp(40));
+                blp.setMargins(0, 0, dp(8), 0);
+                foot.addView(back, blp);
+            }
+            final TextView next = chipView("Next", true, accent, () -> {
+                setup.next();
+                host.onRefresh();
+            });
+            next.setId(nextBtnId);
+            foot.addView(next, new LinearLayout.LayoutParams(-2, dp(40)));
+        }
+        wrap.addView(foot, new LinearLayout.LayoutParams(-1, -2));
+        if (initialFocus != null) {
+            final View target = initialFocus;
+            wrap.post(target::requestFocus);
+        }
+        return wrap;
     }
 
     // ---- Controller Mapping Dialog (Single source of truth: SharedPreferences PadMap.PREF) --------------------------

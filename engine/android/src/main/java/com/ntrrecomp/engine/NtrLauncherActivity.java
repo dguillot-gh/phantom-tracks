@@ -184,12 +184,22 @@ public class NtrLauncherActivity extends Activity {
         music = new LauncherMusic(this, () -> look.root.post(this::refresh));
         look.setMusic(music);
         setContentView(look.root);
-        refresh();
         final Intent in = getIntent();
+        final boolean bench = in != null && in.getIntExtra("bench_frames", 0) > 0;
+        final boolean relaunch = in != null && in.getBooleanExtra(EXTRA_RELAUNCH, false);
+        // First-time setup: by itself on a true first start only. Whoever has used the app before is marked at once, so
+        // no later update, and no save deleted later, brings it up.
+        if (!ScopedPrefs.setupDone(this)) {
+            final boolean used = ScopedPrefs.hasPlayerData(this, registry);
+            if (used) ScopedPrefs.markSetupDone(this);
+            final boolean straight = bench || relaunch || (in != null
+                    && (in.getBooleanExtra("continue", false) || in.getBooleanExtra("start", false)));
+            if (OnboardingModel.opensByItself(false, used, straight)) look.openSetup(false);
+        }
+        refresh();
         // Every time the launcher opens: a fresh onCreate only, so rotation, restore and
         // returning from a game never replay it. splash_seen is retired, never read or written.
-        look.maybeShowSplash(in != null && in.getIntExtra("bench_frames", 0) > 0,
-                in != null && in.getBooleanExtra(EXTRA_RELAUNCH, false), false, state == null);
+        look.maybeShowSplash(bench, relaunch, false, state == null);
     }
 
     private void selectGame(GameConfig next) {

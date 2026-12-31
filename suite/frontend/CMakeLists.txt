@@ -122,6 +122,7 @@ add_executable(PhantomTracks
   ${SUITE_CONTROLLER_ART_SRC}
   ${NTR_ENGINE_SRC}/pc_launcher_music.cpp
   ${NTR_ENGINE_SRC}/title_music.cpp
+  ${NTR_ENGINE_DIR}/remaster/onboarding/first_time_setup.cpp
   ${TCC_DIR}/libtcc.c
 )
 target_compile_definitions(PhantomTracks PRIVATE
@@ -132,6 +133,7 @@ target_compile_definitions(PhantomTracks PRIVATE
 )
 target_include_directories(PhantomTracks PRIVATE
   ${NTR_ENGINE_SRC}
+  ${NTR_ENGINE_DIR}/remaster
   ${NTR_ENGINE_DIR}/runtime/include
   ${NTR_ENGINE_DIR}/third_party/stb
   ${TCC_DIR}

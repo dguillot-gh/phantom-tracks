@@ -212,3 +212,13 @@ add_test(NAME vehicle_hints COMMAND test_vehicle_hints)
 add_executable(test_mouse_cursor ${NTR_ENGINE_DIR}/tests/test_mouse_cursor.cpp)
 target_include_directories(test_mouse_cursor PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME mouse_cursor COMMAND test_mouse_cursor)
+
+add_executable(test_onboarding
+  ${NTR_ENGINE_DIR}/tests/test_onboarding.cpp
+  ${NTR_ENGINE_DIR}/remaster/onboarding/first_time_setup.cpp
+)
+target_include_directories(test_onboarding PRIVATE ${NTR_ENGINE_DIR}/remaster ${NTR_ENGINE_DIR}/frontend/src)
+target_compile_definitions(test_onboarding PRIVATE
+  "NTR_ONBOARDING_JAVA_PATH=\"${NTR_ENGINE_DIR}/android/src/main/java/com/ntrrecomp/engine/OnboardingModel.java\""
+  "NTR_ONBOARDING_LAUNCHER_PATH=\"${NTR_ENGINE_DIR}/launcher/pc_suite_main.cpp\"")
+add_test(NAME onboarding COMMAND test_onboarding)

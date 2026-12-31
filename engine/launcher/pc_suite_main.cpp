@@ -56,6 +56,7 @@
 #include "renderer_choice.hpp"
 #include "suite_paths.hpp"
 #include "setting_defaults.hpp"
+#include "onboarding/first_time_setup.h"
 #include "suite_settings.hpp"
 #ifdef NTR_PC_CLANG
 #include "pc_optimizer.hpp"
@@ -764,6 +765,63 @@ int resolve_frame_rate(const std::map<std::string, std::string>& cfg) {
     return 0;
 }
 
+// First-time setup (first_time_setup.h). The settings as it spells them; old spellings are read as everywhere here.
+ntr::setup::Ini setup_spelling(ntr::setup::Ini m) {
+    if (m.count("tex_filter") || m.count("textures")) m["tex_filter"] = std::to_string(resolve_tex_filter(m));
+    if (m.count("frame_rate") || m.count("interpolate")) m["frame_rate"] = std::to_string(resolve_frame_rate(m));
+    if (const auto it = m.find("renderer"); it != m.end() && !it->second.empty())
+        it->second = ntr::renderer_choice::from_setting(it->second).gpu ? "opengl" : "software";
+    if (const auto it = m.find("wide_mode"); it != m.end())
+        it->second = it->second == "16:9" ? "1" : it->second == "21:9" ? "2" : it->second == "16:10" ? "3" : it->second;
+    if (m.count("wide_mode") && !m.count("wide")) m["wide"] = m["wide_mode"] == "off" ? "0" : "1";
+    for (auto& [k, v] : m)
+        if (v == "on" || v == "true") v = "1";
+        else if (v == "off" || v == "false") v = "0";
+    return m;
+}
+
+ntr::setup::Now setup_now(const fs::path& shared_ini, const std::vector<fs::path>& game_inis,
+                          std::span<const ntr::GameDescriptor> games) {
+    ntr::setup::Now now;
+    now.shared = setup_spelling(ntr::suite_cfg::load_ini(shared_ini));
+    for (size_t i = 0; i < games.size() && i < game_inis.size(); i++)
+        now.games.push_back({std::strcmp(games[i].id, "ph") == 0 ? "boat" : "train", games[i].short_name,
+                             setup_spelling(ntr::suite_cfg::load_ini(game_inis[i]))});
+    return now;
+}
+
+// Writes what the player picked, for all games, and nothing else. A file that is there but cannot be read is left alone
+// (written now, it would hold only the picks). False: one of them was.
+bool save_setup(const fs::path& shared_ini, const std::vector<fs::path>& game_inis, const ntr::setup::Now& now,
+                const std::vector<ntr::setup::Write>& picks) {
+    bool ok = true;
+    const auto save = [&](const fs::path& p, const ntr::setup::Ini& has, const std::string& kind, bool shared) {
+        auto m = ntr::suite_cfg::load_ini(p);
+        std::error_code ec;
+        if (m.empty() && fs::exists(p, ec) && fs::file_size(p, ec) > 0) { ok = false; return; }
+        const auto before = m;
+        for (const auto& w : picks) {
+            const auto& t = ntr::setup::setting_table();
+            const auto s = std::find_if(t.begin(), t.end(), [&](const auto& x) { return w.key == x.key; });
+            if (s == t.end() || (!shared && *s->kind && kind != s->kind)) continue;
+            const auto mine = has.find(w.key);
+            if (w.at_least && mine != has.end() && std::atoi(mine->second.c_str()) >= std::atoi(w.value.c_str())) continue;
+            m[w.key] = w.value;
+            if (w.key == "tex_filter") m.erase("textures");
+            if (w.key == "frame_rate") m.erase("interpolate");
+        }
+        if (shared) m[ntr::setup::kDoneKey] = "1";
+        if (m != before) ntr::suite_cfg::save_ini(p, m);
+    };
+    for (size_t i = 0; i < game_inis.size() && i < now.games.size(); i++) {
+        auto has = now.shared;  // (what the game runs with: its own, else the shared one)
+        for (const auto& [k, v] : now.games[i].ini) has[k] = v;
+        save(game_inis[i], has, now.games[i].kind, false);
+    }
+    save(shared_ini, now.shared, "", true);
+    return ok;
+}
+
 void erase_scoped_key(const fs::path& shared_ini, const std::vector<fs::path>& game_inis, int scope,
                       const std::string& key) {
     if (scope <= 0) {
@@ -848,6 +906,7 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
         {"Fullscreen", {"Off", "On"}, is_on(get("fullscreen", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Display), "", "fullscreen"},
         {"FPS counter", {"Off", "On"}, is_on(get("fps", "0")) ? 1 : 0, {}, Kind::Toggle, int(Category::Display), "", "fps"},
         {"FPS corner", {"Top left", "Top right", "Bottom left", "Bottom right"}, fps_corner, {}, Kind::Stepper, int(Category::Display), "", "fps_corner"},
+        {"First-time setup", {"Run again"}, 0, {}, Kind::Action, int(Category::Display), "Controls, look and help in three short questions", "setup_again"},
 
         // Graphics
         {"Renderer", {"Software", "OpenGL"}, ren_idx, {true, true}, Kind::Stepper, int(Category::Graphics), "", "renderer"},
@@ -1283,6 +1342,15 @@ int run_screenshots(ntr::launcher::Window& win, const fs::path& dir) {
     shot(make(0), 1, "settings-gameplay.png", -1, false, int(ntr::launcher::Category::Game));
     shot(make(0), 1, "settings-files.png", -1, false, int(ntr::launcher::Category::Games));
     shot(make(0), 1, "settings-advanced.png", -1, false, int(ntr::launcher::Category::Advanced));
+    for (const bool again : {false, true})  // first-time setup, and run again with settings of one's own
+        for (int step = 0; step < ntr::setup::kSteps; step++) {
+            auto v = make(0);
+            v.setup_again = again;
+            v.setup_now.games = {{"boat", "PH", {}}, {"train", "ST", {}}};
+            if (again) v.setup_now.shared = {{"scale", "8"}, {"wide", "1"}, {"wide_mode", "2"}, {"auto_puzzles", "1"}};
+            n++;
+            ok += win.capture_setup(v, step, u8(dir / ((again ? "setup-again-" : "setup-") + std::to_string(step + 1) + ".png"))) ? 1 : 0;
+        }
     for (const bool open : {false, true}) {  // Linux's Launch options: its row, and its text field
         auto v = make(1);
         v.options.push_back(launch_options_row("obs-gamecapture %command%"));
@@ -1644,6 +1712,19 @@ int main(int argc, char* argv[]) {
         }).detach();
     };
 
+    // First-time setup: by itself on a true first start only. Whoever has used the program before is marked at once, so
+    // no later update, and no save deleted later, brings it up.
+    bool setup_open = false, setup_again = false;
+    if (!ntr::suite_cfg::load_ini(shared_ini_path).count(ntr::setup::kDoneKey)) {
+        std::vector<fs::path> dirs;
+        for (const auto& g : games) {
+            dirs.push_back(data_root / "games" / g.id);
+            dirs.push_back(legacy_pc_data_dir(g));
+        }
+        const bool used = ntr::setup::has_player_data(data_root, dirs);
+        setup_open = ntr::setup::opens_by_itself(ntr::suite_cfg::load_ini(shared_ini_path), used);
+        if (used) save_setup(shared_ini_path, {}, {}, {});
+    }
     start_update_check(false);
     std::string toast_msg;
     ntr::launcher::Music music;
@@ -1901,8 +1982,23 @@ int main(int argc, char* argv[]) {
                 replay_intro = false;
             }
         }
+        if (setup_open) {
+            view.setup_open = true;
+            view.setup_again = setup_again;
+            view.setup_now = setup_now(shared_ini_path, game_inis, games);
+            setup_open = false;
+        }
         const ntr::launcher::Action act = win.run(view);
         if (act == ntr::launcher::Action::Quit) break;
+        if (act == ntr::launcher::Action::SetupDone || act == ntr::launcher::Action::SetupSkipped) {
+            const bool done = act == ntr::launcher::Action::SetupDone;
+            const bool saved = save_setup(shared_ini_path, game_inis, view.setup_now,
+                                          done ? win.setup().picks() : std::vector<ntr::setup::Write>{});
+            toast_msg = !saved ? "A settings file could not be read, so it was left as it is"
+                        : done ? "Setup saved" : "Skipped. It is in Settings, Display";
+            if (saved && setup_again && (!done || win.setup().picks().empty())) toast_msg = "Nothing was changed";
+            continue;
+        }
         if (act == ntr::launcher::Action::SelectGame) {
             selected = std::clamp(view.selected_game, 0, int(games.size()) - 1);
             continue;
@@ -1998,7 +2094,9 @@ int main(int argc, char* argv[]) {
             const int chosen = opt.chosen;
             const std::string& key = opt.key;
 
-            if (key == "dev" || key == "perf_log") {
+            if (key == "setup_again") {
+                setup_open = setup_again = true;
+            } else if (key == "dev" || key == "perf_log") {
                 ntr::suite_cfg::write_scoped_key(shared_ini_path, game_inis, selected + 1, key, std::to_string(chosen));
             } else if (key == "launch_options") {
                 auto sh = ntr::suite_cfg::load_ini(shared_ini_path);

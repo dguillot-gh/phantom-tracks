@@ -3,7 +3,10 @@ package com.ntrrecomp.engine;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import java.io.File;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Scoped settings storage on Android: mirrors PC suite_settings.hpp.
@@ -345,5 +348,98 @@ final class ScopedPrefs {
                 e.apply();
             }
         }
+    }
+
+    // ---- First-time setup (OnboardingModel) ----
+
+    /** A store's settings as the setup spells them ("screen" 3 is layout "single", "gpu" is the renderer). */
+    static Map<String, String> setupSpelling(Map<String, ?> all) {
+        final Map<String, String> m = new HashMap<>();
+        for (Map.Entry<String, ?> e : all.entrySet()) {
+            final Object v = e.getValue();
+            if (v == null) continue;
+            m.put(e.getKey(), v instanceof Boolean ? ((Boolean) v ? "1" : "0") : String.valueOf(v));
+        }
+        if (m.containsKey("screen")) {
+            m.put("layout", SETUP_LAYOUTS[Math.max(0, Math.min(4, OnboardingModel.number(m.get("screen"))))]);
+        }
+        if (m.containsKey("gpu")) m.put("renderer", "1".equals(m.get("gpu")) ? "opengl" : "software");
+        if (!m.containsKey("tex_filter") && m.containsKey("textures")) {
+            final int old = OnboardingModel.number(m.get("textures"));
+            m.put("tex_filter", old == 1 || old == 2 ? "1" : old == 3 ? "2" : "0");
+        }
+        if (!m.containsKey("frame_rate") && m.containsKey("interpolate")) m.put("frame_rate", m.get("interpolate"));
+        return m;
+    }
+
+    private static final String[] SETUP_LAYOUTS = {"bottom", "top", "both", "single", "auto"};
+
+    static SharedPreferences sharedPrefs(Context ctx) {
+        return ctx.getSharedPreferences(SHARED_PREFS, Context.MODE_PRIVATE);
+    }
+
+    static boolean setupDone(Context ctx) { return sharedPrefs(ctx).contains(OnboardingModel.KEY_DONE); }
+
+    static void markSetupDone(Context ctx) {
+        sharedPrefs(ctx).edit().putBoolean(OnboardingModel.KEY_DONE, true).apply();
+    }
+
+    static void beginSetup(Context ctx, GameRegistry registry, OnboardingModel setup, boolean again) {
+        final List<OnboardingModel.Game> games = new java.util.ArrayList<>();
+        for (GameConfig g : registry.games()) {
+            games.add(new OnboardingModel.Game(g.boatControls ? "boat" : g.trainControls ? "train" : "", g.shortTitle,
+                    setupSpelling(ctx.getSharedPreferences(g.prefsName, Context.MODE_PRIVATE).getAll())));
+        }
+        setup.begin(setupSpelling(sharedPrefs(ctx).getAll()), games, again);
+    }
+
+    /** Writes what the player picked, for all games, and nothing else. */
+    static void saveSetup(Context ctx, GameRegistry registry, List<OnboardingModel.Write> picks) {
+        final SharedPreferences sh = sharedPrefs(ctx);
+        final Map<String, String> shared = setupSpelling(sh.getAll());
+        for (GameConfig g : registry.games()) {
+            final SharedPreferences gp = ctx.getSharedPreferences(g.prefsName, Context.MODE_PRIVATE);
+            final Map<String, String> has = new HashMap<>(shared);  // (what the game runs with: its own, else the shared)
+            has.putAll(setupSpelling(gp.getAll()));
+            putSetup(gp.edit(), has, g.boatControls ? "boat" : g.trainControls ? "train" : "", picks);
+        }
+        putSetup(sh.edit().putBoolean(OnboardingModel.KEY_DONE, true), shared, null, picks);
+    }
+
+    private static void putSetup(SharedPreferences.Editor e, Map<String, String> has, String kind,
+                                 List<OnboardingModel.Write> picks) {
+        for (OnboardingModel.Write w : picks) {
+            final String[] s = OnboardingModel.setting(w.key);
+            if (s == null || (kind != null && !s[6].isEmpty() && !s[6].equals(kind))) continue;
+            if (w.atLeast && has.containsKey(w.key)
+                    && OnboardingModel.number(has.get(w.key)) >= OnboardingModel.number(w.value)) continue;
+            if (w.key.equals("layout")) {
+                e.putInt("screen", java.util.Arrays.asList(SETUP_LAYOUTS).indexOf(w.value));
+            } else if (w.key.equals("pad_mode") || w.key.equals("scale") || w.key.equals("wide_mode")
+                    || w.key.equals("tex_filter") || w.key.equals("fixes") || w.key.equals("frame_rate")) {
+                e.putInt(w.key, OnboardingModel.number(w.value));
+                if (w.key.equals("tex_filter")) e.remove("textures");
+                if (w.key.equals("frame_rate")) e.remove("interpolate");
+            } else {
+                e.putBoolean(w.key, "1".equals(w.value));
+            }
+        }
+        e.apply();
+    }
+
+    /** Has somebody used the app before? Any setting, save, state, ROM or built game counts. */
+    static boolean hasPlayerData(Context ctx, GameRegistry registry) {
+        if (OnboardingModel.hasPlayerSettings(sharedPrefs(ctx).getAll())) return true;
+        for (GameConfig g : registry.games()) {
+            if (OnboardingModel.hasPlayerSettings(ctx.getSharedPreferences(g.prefsName, Context.MODE_PRIVATE).getAll())) {
+                return true;
+            }
+            final File dir = GameRegistry.filesDir(ctx, g);
+            for (String sub : new String[] {"saves", "states", "rom", "game"}) {
+                final String[] files = new File(dir, sub).list();
+                if (files != null && files.length > 0) return true;
+            }
+        }
+        return false;
     }
 }
