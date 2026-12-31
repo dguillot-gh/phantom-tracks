@@ -1540,7 +1540,9 @@ public:
                 oi.takes_back = targets_.takes_back(), oi.by_hand = targets_.by_hand();
                 const int eq = st::aim::equipped([this](uint32_t a) { return rt_->peek32(a); });
                 oi.path = st::aim::profile_of(eq) == ntr::AimProfile::Path;
-                if (zelda_out_.steering <= 0 && !s_.flute_active.load()) oi.way = ntr::OneButton::way_of(st::aim::profile_of(eq), eq == st::aim::kBombs);
+                // (not while Zelda has the stick or her path is being drawn: st::zelda::Out::steering)
+                const bool hers = zelda_out_.steering == 1 || zelda_out_.steering == 3;
+                if (!hers && !s_.flute_active.load()) oi.way = ntr::OneButton::way_of(st::aim::profile_of(eq), eq == st::aim::kBombs);
             }
             const bool was = one_.active();
             const ntr::OneButton::Out oo = one_.step(oi);
