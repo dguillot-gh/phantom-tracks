@@ -21,6 +21,8 @@ extern std::atomic<int> screen_filter;    // post-processing ScreenFilter (0 Non
 extern std::atomic<int> filter_strength;  // filter strength 0..100%; -1: none
 extern std::atomic<int> upscaler;         // spatial Upscaler (0 Off, 1 FSR, 2 GSR); -1: none
 extern std::atomic<int> upscaler_sharpness; // upscaler sharpness 0..100%; -1: none
+extern std::atomic<int> link_outfit;      // Spirit Tracks: Link's outfit (0 story, 1 green, 2 uniform); -1: no change
+extern std::atomic<bool> link_outfit_ok;  // Spirit Tracks: release has verified HasRecruitUniform() addresses
 extern std::atomic<int> mix_volumes;      // music, effects << 8, low health beep << 16, each 0..100%; -1: none
 extern std::atomic<int> master_volume;    // master volume 0..100%; -1: none
 extern std::atomic<int> audio_mode;       // enhanced audio: 0 Off, 1 Stereo, 2 Headphones, 3 5.1, 4 7.1; -1: none

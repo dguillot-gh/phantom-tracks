@@ -1450,6 +1450,17 @@ final class GameMenu {
                                               : "Turn on Upscaler first. ")
                     + MenuRows.get("graphics.upscaler_sharpness").help);
         }
+        if (st) {
+            final boolean outfitOk = NativeInput.nativeLinkOutfitUsable();
+            final int lo = outfitOk ? ScopedPrefs.getLinkOutfit(prefs) : 0;
+            final Item outfitItem = choiceRow(list, "graphics.link_outfit", null,
+                    ScopedPrefs.LINK_OUTFIT_NAMES, lo, new boolean[] {true, outfitOk, outfitOk}, i -> {
+                        if (!outfitOk) return;
+                        prefs.edit().putInt("link_outfit", i).apply();
+                        NativeInput.nativeSetLinkOutfit(i);
+                    });
+            if (!outfitOk) outfitItem.disable("Not available for this ROM release yet.");
+        }
     }
 
     // ---- CONTROLS ---------------------------------------------------------------------------------------------------

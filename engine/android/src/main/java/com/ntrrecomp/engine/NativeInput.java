@@ -225,6 +225,9 @@ public final class NativeInput {
     // Spirit Tracks: Phantom Zelda (st_zelda.hpp): the setting (0 Drawn path, 1 Free move, 2 Direct), the ZELDA button
     // held, and what the key does now (0: she is not there; else 1 + the steering, pad_input.hpp).
     public static native void nativeSetZeldaMove(int mode);
+    // Spirit Tracks: Link's outfit (st_outfit.hpp): 0 As in the story, 1 Green clothes, 2 Engineer's uniform.
+    public static native void nativeSetLinkOutfit(int mode);
+    public static native boolean nativeLinkOutfitUsable();
     public static native void nativeSetZeldaKey(boolean held);
     public static native int nativeZeldaHud();
     /** The game's stylus instructions name the player's buttons (Button actions). */

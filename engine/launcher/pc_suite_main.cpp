@@ -882,6 +882,8 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
         : (upscaler_val == "fsr" || upscaler_val == "FSR" || upscaler_val == "fsr1" || upscaler_val == "1") ? 1
                                                                                                              : 0;
     const int upscaler_sharpness_idx = std::clamp((std::atoi(get("upscaler_sharpness", "50").c_str()) + 5) / 10, 0, 10);
+    const std::string outfit_val = get("link_outfit", "story");
+    const int link_outfit_idx = (outfit_val == "green" || outfit_val == "1") ? 1 : (outfit_val == "uniform" || outfit_val == "2") ? 2 : 0;
     static const std::vector<std::string> kPercentSteps = {"0%",  "10%", "20%", "30%", "40%", "50%",
                                                            "60%", "70%", "80%", "90%", "100%"};
     std::vector<std::string> slots;
@@ -963,10 +965,14 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
         opts.push_back({"Train: choose switch ahead", {"Off", "On"}, get("queued_switches", "1") == "0" ? 0 : 1, {},
                         Kind::Toggle, int(Category::Controls), "The switch key picks the next fork's way ahead", "queued_switches"});
     }
-    if (game_id.empty() || game_id == "st")
+    if (game_id.empty() || game_id == "st") {
+        opts.push_back({"Link's outfit", {"As in the story", "Green clothes", "Engineer's uniform"},
+                        link_outfit_idx, {}, Kind::Stepper, int(Category::Graphics),
+                        "Choose what Link wears without changing your save", "link_outfit"});
         opts.push_back({"Phantom Zelda", {"Drawn path (DS)", "Free move", "Direct"},
                         std::clamp(std::atoi(get("zelda_move", "0").c_str()), 0, 2), {}, Kind::Stepper,
                         int(Category::Game), "Draw her path, walk her, or Direct: every order on buttons (USA release)", "zelda_move"});
+    }
     if (game_id.empty() || game_id == "ph") {
         opts.push_back({"Ship controls", {"Off", "On"}, get("ship_controls", "1") == "0" ? 0 : 1, {}, Kind::Toggle,
                         int(Category::Controls), "Go, stop, jump, cannon and view on the controller and keys", "ship_controls"});
@@ -1060,10 +1066,15 @@ std::vector<std::pair<std::string, std::string>> defaults_for_category(int categ
     switch (static_cast<Category>(category)) {
         case Category::Display:
             return {{"layout", "bottom"}, {"fullscreen", "0"}, {"fps", "0"}, {"fps_corner", "1"}};
-        case Category::Graphics:
-            return {{"renderer", "opengl"}, {"scale", "4"}, {"tex_filter", "0"}, {"link_clothes", "original"}, {"smooth", "0"},
-                    {"screen_filter", "0"}, {"filter_strength", "100"}, {"upscaler", "off"}, {"upscaler_sharpness", "50"},
-                    {"fixes", "0"}, {"wide", "0"}, {"wide_mode", "1"}, {"frame_rate", "0"}};
+        case Category::Graphics: {
+            std::vector<std::pair<std::string, std::string>> defs = {
+                {"renderer", "opengl"}, {"scale", "4"}, {"tex_filter", "0"}, {"link_clothes", "original"}, {"smooth", "0"},
+                {"screen_filter", "0"}, {"filter_strength", "100"}, {"upscaler", "off"}, {"upscaler_sharpness", "50"},
+                {"fixes", "0"}, {"wide", "0"}, {"wide_mode", "1"}, {"frame_rate", "0"},
+            };
+            if (game_id.empty() || game_id == "st") defs.push_back({"link_outfit", "story"});
+            return defs;
+        }
         case Category::Audio:
             return {{"master_volume", "100"}, {"music_volume", "100"}, {"sfx_volume", "100"}, {"beep_volume", "100"},
                     {"mute_background", "0"}, {"audio_enhanced", "0"}, {"audio_layout", "stereo"},
@@ -1168,6 +1179,12 @@ void build_launch_args(std::vector<std::string>& args, const std::map<std::strin
     if (auto us = cfg.find("upscaler_sharpness"); us != cfg.end() && !us->second.empty()) {
         args.push_back("--upscaler-sharpness");
         args.push_back(us->second);
+    }
+    if (std::strcmp(g.id, "st") == 0) {
+        if (auto lo = cfg.find("link_outfit"); lo != cfg.end() && !lo->second.empty()) {
+            args.push_back("--link-outfit");
+            args.push_back(lo->second);
+        }
     }
     if (auto mv = cfg.find("master_volume"); mv != cfg.end() && !mv->second.empty()) {
         args.push_back("--volume");
@@ -2266,6 +2283,10 @@ int main(int argc, char* argv[]) {
                 static constexpr const char* kUpscalers[] = {"off", "fsr", "gsr"};
                 ntr::suite_cfg::write_scoped_key(shared_ini_path, game_inis, settings_scope, "upscaler",
                                                  kUpscalers[std::clamp(chosen, 0, 2)]);
+            } else if (key == "link_outfit") {
+                static constexpr const char* kOutfits[] = {"story", "green", "uniform"};
+                ntr::suite_cfg::write_scoped_key(shared_ini_path, game_inis, settings_scope, "link_outfit",
+                                                 kOutfits[std::clamp(chosen, 0, 2)]);
             } else if (key == "filter_strength" || key == "upscaler_sharpness" || key.ends_with("_volume")) {
                 ntr::suite_cfg::write_scoped_key(shared_ini_path, game_inis, settings_scope, key,
                                                  std::to_string(std::clamp(chosen, 0, 10) * 10));

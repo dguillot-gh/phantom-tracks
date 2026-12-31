@@ -400,6 +400,12 @@ target_include_directories(test_st_fast_travel PRIVATE ${NTR_GAME_DIR}/frontend/
                                                        ${NTR_ENGINE_DIR}/runtime/include)
 add_test(NAME st_fast_travel COMMAND test_st_fast_travel)
 
+# Link's outfit override (frontend/src/st_outfit.hpp): pure rule, setting parsing, release caller tables.
+add_executable(test_st_outfit test_st_outfit.cpp ${NTR_GAME_DIR}/frontend/src/st_outfit.cpp)
+target_include_directories(test_st_outfit PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src
+                                                  ${NTR_ENGINE_DIR}/runtime/include)
+add_test(NAME st_outfit COMMAND test_st_outfit)
+
 # The recompiled ARM7's core around code that was not recompiled, and its hand-over to melonDS (runtime/src/arm7core.cpp).
 # Only with melonDS and the runtime: the tooling checks (preset tools-check) build the tests without them.
 if(TARGET ntr_runtime AND TARGET melonds_core)

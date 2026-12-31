@@ -15,6 +15,8 @@ std::atomic<int> screen_filter{-1};
 std::atomic<int> filter_strength{-1};
 std::atomic<int> upscaler{-1};
 std::atomic<int> upscaler_sharpness{-1};
+std::atomic<int> link_outfit{-1};
+std::atomic<bool> link_outfit_ok{false};
 std::atomic<int> master_volume{-1};
 std::atomic<int> mix_volumes{-1};
 std::atomic<int> audio_mode{-1};

@@ -192,6 +192,7 @@ st GRAPHICS main graphics.screen_filter choice Screen filter
 st GRAPHICS main graphics.filter_strength choice Filter strength
 st GRAPHICS main graphics.upscaler choice Upscaler
 st GRAPHICS main graphics.upscaler_sharpness choice Sharpness
+st GRAPHICS main graphics.link_outfit choice Link's outfit
 st AUDIO main game.master_volume slider Master volume
 st AUDIO main game.music_volume slider Music volume
 st AUDIO main game.sfx_volume slider Sound effects volume
