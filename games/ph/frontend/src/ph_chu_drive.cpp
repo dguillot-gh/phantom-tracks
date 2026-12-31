@@ -40,6 +40,7 @@ int g_idle = 0;             // frames of play since it last moved
 uint32_t g_actor = 0;       // the one sent off this way (0: none)
 uint32_t g_count = 0;       // its route's squares as this left them
 int g_way = 0;
+int g_side = 0;              // the side it slides to along a wall (0: none)
 
 bool ram(uint32_t a) { return a >= 0x02000000 && a < 0x02400000 && !(a & 3); }
 
@@ -104,7 +105,7 @@ extern "C" void ph_chu_send(NtrCpu* c) {
     if (!ram(actor)) return;
     ntr_wr16(c, actor + kActorAngle, uint32_t(facing));
     call(c, A->follow, equip);
-    g_actor = actor, g_idle = 0, g_count = ntr_rd32(c, equip + kCount);
+    g_actor = actor, g_idle = 0, g_side = 0, g_count = ntr_rd32(c, equip + kCount);
     if (ph::padhooks::debug()) std::fprintf(stderr, "bombchu: off, way %04x\n", unsigned(g_way));
 }
 
@@ -131,10 +132,11 @@ extern "C" void ph_chu_steer(NtrCpu* c) {
     // That way, or the two beside it; with the stick at rest only straight on (it runs into the wall, as a drawn one does).
     const int turn = ph::chudrive::kEighth;
     const bool pushed = std::hypot(g_x, g_y) >= ph::chudrive::kSteer;
-    for (const int way : {want, want + turn, want - turn}) {
-        if (way != want && !pushed) break;
-        if (!add(c, equip, x, z, way & 0xFFFF)) continue;
-        g_way = way & 0xFFFF;
+    for (const int side : {0, 1, -1}) {
+        if (side && (!pushed || side == -g_side)) continue;  // (along a wall it keeps to one side, not to and fro)
+        const int way = (want + side * turn) & 0xFFFF;
+        if (!add(c, equip, x, z, way)) continue;
+        g_way = way, g_side = side;
         break;
     }
     ntr_wr32(c, equip + kMode, 0);  // (still going: the camera only follows it so)
