@@ -485,6 +485,7 @@ public:
     enum Over { Clear, Under, Aside };
     static constexpr float kFull = 235.0f / 256.0f, kUnder = 0.18f, kEase = 0.18f;
     float frame(Over over) {
+        aside_ = over == Aside;
         const float want = over == Aside ? 0.0f : over == Under ? kUnder : 1.0f;
         now_ += (want - now_) * kEase;
         if (std::abs(want - now_) < 0.01f) now_ = want;
@@ -492,6 +493,7 @@ public:
     }
     float now() const { return now_ * kFull; }
     float shown() const { return now_; }  // (0..1, for what goes with the map: its key hints)
+    bool aside() const { return aside_; }  // out of the way: a press where it was is the aim's or the answer's, not the map's
     // Whether the window point (x, y), a thing on the scene, is hidden by the map at `mini` (`unit` the window's height;
     // `above`, `below`: how far over and under the map it still counts, in its own reach).
     static bool hides(const Rect& mini, float unit, float x, float y, float above, float below) {
@@ -501,6 +503,7 @@ public:
 
 private:
     float now_ = 1.0f;
+    bool aside_ = false;
 };
 
 // Whether a text box the game shows on the touch screen (a place's or a boss's name, an answer; `boxes` in DS pixels,
@@ -683,11 +686,11 @@ inline bool button_over(const Rect& list, float x, float y, float reach) {
 }
 
 // The Single minimap itself is a Map press: tapping the corner map swaps to it (the map peek), as the other layouts'
-// minimap does. Only while it is on and shown this frame (its place is kept in dialogue and cutscenes, but nothing is
-// drawn there to tap). Added before the Map / Hide pills, and HintHits::at takes the last added first, so a pill that
-// overlaps the minimap still wins.
-inline void add_single_map_hit(const SingleViews& s, bool mini_on, HintHits& hits) {
-    if (mini_on && s.mini_shown) hits.add(s.mini, HintAction::Map);
+// minimap does. Only while it is on and shown this frame (its place is kept in dialogue and cutscenes, but nothing
+// is drawn there to tap), nor while it is `aside` (MiniMapFade: the tap is the aim's or the answer's). Added before
+// the Map / Hide pills, and HintHits::at takes the last added first, so a pill that overlaps the minimap still wins.
+inline void add_single_map_hit(const SingleViews& s, bool mini_on, HintHits& hits, bool aside = false) {
+    if (mini_on && s.mini_shown && !aside) hits.add(s.mini, HintAction::Map);
 }
 
 // The big map's "Back" (`bw` x `bh`), in its top right corner; on a phone held upright in its bottom right one: the

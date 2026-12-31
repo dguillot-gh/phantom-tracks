@@ -429,18 +429,18 @@ void draw_sea(const Painter& P, const Menu& m, const Inventory& inv, const Scene
     P.sand_frame(16, 36, 624, 320);
     // the four charts: the game's own chart where Link has it (4:3, as on the DS)
     const float mx = 28, qw = 145, qh = 109, my = 46 + (266 - 2 * qh) / 2;
-    const int charts[4] = {kChartNW, kChartNE, kChartSW, kChartSE};
-    static const char* const kNames[4] = {"NW", "NE", "SW", "SE"};
     for (int q = 0; q < 4; q++) {
+        const SeaQuarter& quarter = kSeaPage[size_t(q)];
+        const bool has = inv.has(quarter.chart);
         const float x = mx + float(q % 2) * qw, y = my + float(q / 2) * qh;
-        if (inv.has(charts[q])) {
-            const Art::Piece& c = P.art.piece(kPicChart0 + q);
+        if (has) {
+            const Art::Piece& c = P.art.piece(kPicChart0 + quarter.sea);
             if (c.empty()) P.tile(kPicSea, x, y, qw, qh);
             else P.part(c, 0, 0, float(c.w), float(c.h), x, y, qw, qh);
         }
         else P.fill(x, y, qw, qh, 0xFFC8B07A);
-        P.text(x + 14, y + 12, kNames[q], inv.has(charts[q]) ? kCream : kDim, 1);
-        if (!inv.has(charts[q])) P.text(x + qw / 2, y + qh / 2, "No chart yet", kDim, 1);
+        P.text(x + 14, y + 12, quarter.name, has ? kCream : kDim, 1);
+        if (!has) P.text(x + qw / 2, y + qh / 2, "No chart yet", kDim, 1);
     }
     P.fill(mx, my + qh - 1, qw * 2, 2, 0xFF60201A);
     P.fill(mx + qw - 1, my, 2, qh * 2, 0xFF60201A);

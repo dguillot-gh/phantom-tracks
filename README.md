@@ -1,5 +1,14 @@
 # Phantom Tracks
 
+[![Release build](https://github.com/dguillot-gh/phantom-tracks/actions/workflows/build-suite.yml/badge.svg?event=push)](https://github.com/dguillot-gh/phantom-tracks/actions/workflows/build-suite.yml)
+[![Tests](https://github.com/dguillot-gh/phantom-tracks/actions/workflows/build-tools.yml/badge.svg?branch=main)](https://github.com/dguillot-gh/phantom-tracks/actions/workflows/build-tools.yml)
+[![Latest release](https://img.shields.io/github/v/release/dguillot-gh/phantom-tracks?label=release)](https://github.com/dguillot-gh/phantom-tracks/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/dguillot-gh/phantom-tracks/total?label=downloads)](https://github.com/dguillot-gh/phantom-tracks/releases)
+[![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20Android-blue)](https://github.com/dguillot-gh/phantom-tracks/releases/latest)
+[![Open issues](https://img.shields.io/github/issues/dguillot-gh/phantom-tracks)](https://github.com/dguillot-gh/phantom-tracks/issues)
+[![License](https://img.shields.io/github/license/dguillot-gh/phantom-tracks)](LICENSE)
+[![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/DAjg98HDd)
+
 Native ports of the two Nintendo DS Zelda games, **The Legend of Zelda: Phantom Hourglass** and **The Legend of
 Zelda: Spirit Tracks**, to Windows and Android (Linux: a test build), on one shared engine. Each game's ARM9 code is
 statically recompiled to C and compiled ahead of time instead of emulated; the rest of the DS comes from

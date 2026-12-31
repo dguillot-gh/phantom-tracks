@@ -34,6 +34,7 @@
 
 #include "act_commit.hpp"
 #include "st_outfit.hpp"
+#include "corner_hop.hpp"
 #include "st_prompt.hpp"
 #include "ntr/runtime.hpp"
 #include "st_actions.hpp"
@@ -65,6 +66,8 @@ float g_act_look = 0;      // ... and the way it was pushed, in the world (radia
 float g_act_way_x = 0, g_act_way_y = 0;  // ... and on the screen, for a throw
 bool g_act_press = false;  // ... and A is still down from it
 uint32_t g_act_drop = 0;   // ... or what he carries: the button that throws it (A) or puts it down (B); 0: neither
+
+ntr::CornerHop g_corner;  // the direction keys at the corner of a ledge
 
 // Where the stick or the D-pad points on the screen (y down), a unit long; false: neither.
 bool pad_way(uint32_t held, float& x, float& y) {
@@ -216,10 +219,10 @@ extern "C" int st_pad_move(NtrCpu* c) {
     // (Link's control runs: the camera it sees is the game's own, for the action prompt - st_prompt.hpp. Only looks.)
     st::prompt::camera().note([c](uint32_t a) { return ntr_rd32(c, a); });
     st::freecam::note_play_camera(c->r[8]);  // (the camera Link's movement goes by: the free camera turns this one)
-    if (st_stick_move(c)) return g_act.walked(g_frame), 1;
-    if (!g_active) return 0;
+    if (st_stick_move(c)) return g_corner.stop(), g_act.walked(g_frame), 1;
+    if (!g_active) return g_corner.stop(), 0;
     const uint32_t h = g_held;
-    if (h & kSelect) return 0;
+    if (h & kSelect) return g_corner.stop(), 0;
     // The patch's table (0x02044BA4): a direction, and its angle from the camera's (0 is towards it, down the screen).
     static const struct {
         uint32_t keys, angle;
@@ -228,7 +231,10 @@ extern "C" int st_pad_move(NtrCpu* c) {
     uint32_t angle = 0x10000;
     for (const auto& d : kDir)
         if ((h & kDirs) == d.keys) angle = d.angle;
-    if (angle > 0xFFFF) return 0;
+    if (angle > 0xFFFF) return g_corner.stop(), 0;
+    // (r5: where Link is, as in st_pad_a_tap)
+    if (h & kY) g_corner.stop();
+    else angle = uint32_t(g_corner.run(g_frame, int(angle), int32_t(ntr_rd32(c, c->r[5])), int32_t(ntr_rd32(c, c->r[5] + 8))));
     const uint32_t obj = c->r[4];  // (= r0)
     ntr_wr32(c, obj + 0x3C, (h & kY) ? 0x60000u : 0x5F0000u);  // the stylus's distance: 96 (walk) or 1520 pixels
     const uint32_t a = (camera_yaw(c, c->r[8]) + angle) & 0xFFFFu;

@@ -1577,7 +1577,12 @@ final class LauncherLook {
                 {"CyrosX", "macOS support and the unified build workflows."},
                 {"Juevan", "Brazilian Portuguese release support, subtitles, and HD text fixes."},
                 {"alvarosanes", "Smooth 3D at a real 120 Hz on Android, picture fixes in both games, and European release improvements."},
+                {"LinkFarore", "The controller's shop selector, pushing and pulling blocks, action prompts, and Phantom Zelda's targets."},
+                {"jeremie84tr", "Smoother 3D motion, cinema bars and depth of field, steadier textures, and Intel Mac support."},
                 {"Vizpok", "A lot of PC improvement work, still being ported over."},
+        }, null);
+        aboutCard(wrap, "Playtesters", new String[][]{
+                {"Crasben and Funky Monky", "Played test builds and told us what was wrong."},
         }, null);
         aboutCard(wrap, "Built on earlier work", new String[][]{
                 {"JonathanDC64", "FFCCEOT-Recomp, whose game-agnostic recompiler and DS runtime this engine grew from."},

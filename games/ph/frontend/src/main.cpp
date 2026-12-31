@@ -90,6 +90,7 @@
 #include "last_input.hpp"
 #include "mouse_cursor.hpp"
 #include "minimap.hpp"
+#include "notice.hpp"
 #include "ntr/rom.hpp"
 #include "ntr/runtime.hpp"
 #include "renderer_choice.hpp"
@@ -153,6 +154,7 @@
 #include "ph_shop.hpp"
 #include "ph_sounds.hpp"
 #include "menu_select.hpp"
+#include "overlay_tap.hpp"
 #include "ph_menus.hpp"
 #include "ph_adventure.hpp"
 #include "ph_adventure_draw.hpp"
@@ -162,6 +164,7 @@
 #include "ph_actions.hpp"
 #include "ph_chu_map.hpp"
 #include "item_aim.hpp"
+#include "text_speed.hpp"
 #include "ph_aim.hpp"
 #include "ph_boat.hpp"
 #include "ph_minigames.hpp"
@@ -438,7 +441,7 @@ struct Settings {
     int fixes = 0;        // 3D fixes, bits: 1 fewer seams (GPU renderer's better polygons), 2 stable textures (no warp)
     int language = kLangAuto;  // DS firmware language: -1 auto (system locale), 0-5 explicit DS code
     int clock = -1;            // DS clock (Runtime::set_clock): -1 Real (local time), 0-23 today at that hour
-    int autosave = 0;          // minutes of play between autosaves (autosave.hpp; 0: off)
+    int autosave = ntr::kAutosaveDefault;  // minutes of play between autosaves (autosave.hpp; 0: off)
     int autosave_card = 0;     // States: the autosave chosen in the menu (1-3), not a slot to save to (not kept)
     bool menu_pause = true;    // the game waits while the menu is open (Pause in this menu)
     int mouse_cursor = 0;      // the system's cursor over the game (mouse_cursor.hpp): 0 shown, 1 hidden while playing
@@ -482,6 +485,9 @@ struct Settings {
     int aim_mode = 0;  // an item held ready (L / R): 0 aimed its own way (item_aim.hpp), 1 the Classic pointer
     int aim_speed = 2;  // the item-aware aiming's speed (drawing a path, moving the reticle): 0..4, 2 the middle
     int item_hold = 0;  // L / R and the item: 0 held while they are held, 1 a press holds it ready until the next (ItemHold)
+    int text_speed = 0;     // the game's messages: 0 as on the DS, 1 Fast, 2 Faster (text_speed.hpp)
+    bool dizziness = true;  // rolls or spins in a row leave Link dazed, as on the DS
+    bool cannon_assist = false;  // Cannon aim assist (cannon_aim.hpp)
     bool lock_on = false;     // LT held keeps Link facing an enemy (ph_lock.hpp)
     bool quick_cycle = true;  // D-pad Left/Right tapped quick-cycle unlocked items on foot (quick_wheel.hpp)
     int wheel_cycle = 0;      // Mouse wheel picks items on foot: 0 Off, 1 On, 2 Reversed (quick_wheel.hpp)
@@ -634,6 +640,9 @@ Settings load_settings(const fs::path& p) {
         else if (k == "aim_mode") s.aim_mode = std::clamp(std::atoi(v.c_str()), 0, 1);
         else if (k == "aim_speed") s.aim_speed = std::clamp(std::atoi(v.c_str()), 0, 4);
         else if (k == "item_hold") s.item_hold = std::clamp(std::atoi(v.c_str()), 0, 1);
+        else if (k == "text_speed") s.text_speed = std::clamp(std::atoi(v.c_str()), 0, 2);
+        else if (k == "dizziness") s.dizziness = v == "1";
+        else if (k == "cannon_assist") s.cannon_assist = v == "1";
         else if (k == "quick_cycle") s.quick_cycle = v != "0";
         else if (k == "wheel_cycle") s.wheel_cycle = std::clamp(std::atoi(v.c_str()), 0, 2);
         else if (k == "lock_on") s.lock_on = v == "1";
@@ -736,6 +745,9 @@ bool save_settings(const fs::path& p, const Settings& s) {
     f << "aim_mode=" << s.aim_mode << "\n";
     f << "aim_speed=" << s.aim_speed << "\n";
     f << "item_hold=" << s.item_hold << "\n";
+    f << "text_speed=" << s.text_speed << "\n";
+    f << "dizziness=" << (s.dizziness ? 1 : 0) << "\n";
+    f << "cannon_assist=" << (s.cannon_assist ? 1 : 0) << "\n";
     f << "quick_cycle=" << (s.quick_cycle ? 1 : 0) << "\n";
     f << "wheel_cycle=" << s.wheel_cycle << "\n";
     f << "lock_on=" << (s.lock_on ? 1 : 0) << "\n";
@@ -1020,6 +1032,8 @@ struct Shared {
     std::atomic<int> aim_mode{0};  // the Item aiming setting: 0 Item-aware, 1 Classic pointer
     std::atomic<int> aim_speed{2};  // the Aim speed setting: 0..4 (item_aim.hpp, aim_speed_px)
     std::atomic<int> item_hold{0};  // the Item hold setting: 0 Hold, 1 Toggle (item_aim.hpp, ItemHold)
+    std::atomic<bool> dizziness{true};  // the Dizziness setting
+    std::atomic<bool> cannon_assist{false};  // the Cannon aim assist setting
     std::atomic<bool> lock_on{false};     // LT locks on (Settings::lock_on, and LT is no DS button of the player's)
     std::atomic<bool> quick_cycle{true};  // D-pad quick-cycle (quick_wheel.hpp)
     std::atomic<int> wheel_cycle{0};      // Mouse wheel item cycling mode (0 Off, 1 On, 2 Reversed)
@@ -1566,6 +1580,8 @@ public:
         // ph_assist.hpp, WallPicture)
         const bool picture = rt_->peek32(ph::freecam::kGameMode) == 2 && ph::assist::WallPicture::up(touch_mode);
         const bool link_free = pc >= 0x02000000 && pc < 0x02400000 && (rt_->peek32(pc + 0x7C) & 0xFF) != 0 && !picture;
+        if (!s_.dizziness.load() && pc >= 0x02000000 && pc < 0x02400000)
+            ph::assist::no_dizziness([this](uint32_t a) { return rt_->peek32(a); }, [this](uint32_t a, uint32_t v) { return rt_->poke32(a, v); });
         if ((touch_mode != last_touch_mode_ || link_free != last_link_free_) && ph::padhooks::debug())
             std::fprintf(stderr, "pad: touch screen %u -> %u (Link free %d, frame %llu)\n", last_touch_mode_, touch_mode,
                          int(link_free), (unsigned long long)f);
@@ -2304,6 +2320,12 @@ public:
             craw.ahead_x = float(ph::boat::kAheadX), craw.ahead_y = float(ph::boat::kAheadY);
             craw.wide_extra = bot_extra;
             craw.aim_speed = s_.aim_speed.load();
+            if (s_.cannon_assist.load() && craw.active && !s_.europe) {
+                const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
+                ph::boat::cannon_targets(peek, ph::freecam::active_camera(peek, ph::freecam::camera_table(false)), cannon_game,
+                                         bot_extra, cannon_targets_);
+                craw.targets = &cannon_targets_;
+            }
             ntr::CannonOut cout;
             {
                 std::lock_guard<std::mutex> lock(s_.hud_mutex);
@@ -2320,7 +2342,7 @@ public:
                     vraw_.aim_valid = true, vraw_.aim_x = float(std::clamp(px, 0, kW - 1)), vraw_.aim_y = float(py);
                 }
             }
-            cannon_shown_ = cout.shown, cannon_x_ = cout.x, cannon_y_ = cout.y;
+            cannon_shown_ = cout.shown, cannon_on_target_ = cout.on_target, cannon_x_ = cout.x, cannon_y_ = cout.y;
             s_.cannon_controls = (boat_rb.lever ? (boat_rb.left ? 3 : 1) : 0) | (int(bottom) << 2);
             s_.cannon_active = cout.active || wheel_on;  // (at the wheel too the mouse's press on the view is not the stylus)
             s_.pointer_shown = pointer_.visible(pointer_on) || aiming || cannon_shown_;
@@ -2451,6 +2473,7 @@ public:
         last_blow_ = any_blow;
         if (shout != last_shout_ && ph::padhooks::debug()) std::fprintf(stderr, "pad: shout %s\n", shout ? "on" : "off");
         last_shout_ = shout;
+        ph::shout_frame(shout);  // (and Link cries out)
         ntr::set_mic_blow(blow);
         ntr::set_mic_sample(blow_sample);
         ntr::set_mic_shout(shout);  // (a shout comes first: the engine plays nothing else with it)
@@ -4056,8 +4079,9 @@ private:
         ntr::set_even_veil(single && view.layout == Layout::Single);
         ntr::set_full_bars(single && view.layout == Layout::Single);
         ring_h_ = single && view.layout == Layout::Single ? float(h) : 0.0f;
-        // (Gleeok's heads are placed from what the game reads: without this the two lists have them in two places)
-        ffcc_seam_raw_read = single_seam_ || far_view ? 1 : 0;
+        // (Gleeok's heads are placed from what the game reads: without this the two lists have them in two places; in every
+        // layout with the one camera, not only Single; the Shooting Range has its own framing)
+        ffcc_seam_raw_read = (seam && !range_cam_) || far_view ? 1 : 0;
         // (the union: from the touch screen's list only, k 1; PT_UNION=0 leaves it out, a test)
         static const bool union_test_off = [] { const char* e = std::getenv("PT_UNION"); return e && e[0] == '0'; }();
         ffcc_seam_union = seam && ntr::seam_view().k == 1 && !union_test_off ? (range_cam_ ? 3 : 1) : 0;  // (3: the range's targets, all alike)
@@ -4143,8 +4167,9 @@ private:
             const ntr::Rect whole{v.top.x, v.top.y - float(ntr::kStoryBandY0) * px, v.top.w, 192.0f * px};
             gl_->draw_hd_text(0, whole, 0, nullptr, 0, &v.top);
         }
-        // (Single's one camera: the touch screen's 2D is over the whole window, OneCameraHud, and what goes on it too)
-        const ntr::Rect& flat = single_seam_ ? single_.hud : v.bottom;
+        // (the one camera, in every layout: the touch screen's 2D is over the whole window, OneCameraHud, and what goes on
+        // it too, a boss's name on its banner)
+        const ntr::Rect& flat = seam && !range_cam_ ? single_.hud : v.bottom;
         const int text_extra = single && ntr::plain_screens(single_.scene) ? 0 : extra;
         if (v.top_shown && !story && !single_seam_ && !far_drawn) {
             if (panes) gl_->framed_screen(frame, 0, v.top, float(h), 1.0f, extra > 0 && !map_pane, layer_held(0));
@@ -4207,7 +4232,7 @@ private:
                 } else if (aim_active_) {  // the item-aware aiming's marks, else cannon crosshair, else pointer (aim_hud.hpp)
                     ntr::draw_aim_hud(*gl_, v.bottom, bot_extra, aim_hud_);
                 } else if (cannon_shown_) {
-                    ntr::draw_cannon_reticle(*gl_, v.bottom, bot_extra, cannon_x_, cannon_y_);
+                    ntr::draw_cannon_reticle(*gl_, v.bottom, bot_extra, cannon_x_, cannon_y_, cannon_on_target_);
                 } else if (s_.pointer_shown.load()) {
                     ntr::draw_reticle(*gl_, v.bottom, bot_extra, pointer_.x(), pointer_.y());
                 }
@@ -4257,7 +4282,8 @@ private:
             gl_->round_glass(frame, 0, single_.mini, float(h), layer_wide(0), layer_held(0));
         if (single && single_hints_)  // (the key hints beside the minimap: "Map", "Hide")
             ntr::draw_mini_hints(*gl_, single_, view.minimap, hint_keys, hint_hits, single_.mini_shown ? hint_fade_.shown() : 1.0f,
-                                  view.minimap_hints, corner_item_.rect(v.bottom, layer_wide(1) ? text_extra : 0, touch_moves, touch_move_count));
+                                  view.minimap_hints, corner_item_.rect(v.bottom, layer_wide(1) ? text_extra : 0, touch_moves, touch_move_count),
+                                  mini_fade_.aside());
         if (single && single_.scene == ntr::SingleScene::Peek) {  // (the map peek: the big map over the darkened scene)
             gl_->fill({0, 0, float(w), float(h)}, 0x6E000000u);
             ntr::draw_single_minimap(*gl_, frame, single_.mini, view.subtitles, float(h), 1.0f);
@@ -4270,8 +4296,11 @@ private:
         {
             std::lock_guard<std::mutex> lock(s_.hint_mutex);
             s_.hint_hits = hint_hits;
-            // (not the big map of the peek: a tap on that closes it)
-            s_.single_mini = single && single_.mini_shown && single_.scene != ntr::SingleScene::Peek ? single_.mini : ntr::Rect{};
+            // (not the big map of the peek: a tap on that closes it; nor the map while it is out of the way for the aim or an
+            // answer: the press is theirs)
+            const bool mini_aside = single_.scene == ntr::SingleScene::Field && mini_fade_.aside();
+            s_.single_mini = single && single_.mini_shown && single_.scene != ntr::SingleScene::Peek && !mini_aside
+                                 ? single_.mini : ntr::Rect{};
             s_.single_moved = board_moved;
             s_.single_hud = cam_hud;
         }
@@ -4472,12 +4501,8 @@ private:
             if (v.top_shown && extra > 0 && frame.wide_layer == 0) outline(v.top, 0xC000C0FFu);
             if (v.bottom_shown && extra > 0 && frame.wide_layer == 1) outline(v.bottom, 0xC000C0FFu);
         }
-        if (const std::string note = s_.current_note(); !note.empty()) {  // "Saved to slot 3"
-            const float size = 12 * ui, tw = size * ntr::icons::cells(note);
-            const float x = std::max(4 * ui, (float(w) - tw) / 2);
-            gl_->fill({x - 8 * ui, float(h) - size - 28 * ui, tw + 16 * ui, size + 16 * ui}, 0xC0000000);
-            gl_->text(x, float(h) - size - 20 * ui, size, note, 0xFFFFFFFF);
-        }
+        if (const std::string note = s_.current_note(); !note.empty())  // "Saved to slot 3"
+            ntr::notice::draw(*gl_, float(w), float(h), ui, note, ntr::notice::kSea);
         // The player's trophy icons, if they put some in the data folder (trophy_icons.hpp; on Android the launcher's
         // import puts them there): at first, and again after a download. Read whether or not the menu is open, since
         // the unlock banner below shows them too.
@@ -4628,6 +4653,9 @@ private:
             ms.aim_mode = view.aim_mode;
             ms.aim_speed = view.aim_speed;
             ms.item_hold = view.item_hold;
+            ms.text_speed = view.text_speed;
+            ms.dizziness = view.dizziness;
+            ms.cannon_assist = view.cannon_assist;
             ms.quick_cycle = view.quick_cycle;
             ms.wheel_cycle = view.wheel_cycle;
             ms.lock_on = view.lock_on;
@@ -5072,7 +5100,8 @@ private:
     bool launch_was_ = false, helm_logged_ = false;  // as the log last had them (free_sail)
     ph::boat::ShotAgain again_;     // a shot the game did not take
     ntr::CannonAim cannon_aim_;     // decoupled cannon crosshair (cannon_aim.hpp)
-    bool cannon_shown_ = false;
+    bool cannon_shown_ = false, cannon_on_target_ = false;
+    std::vector<ntr::CannonTarget> cannon_targets_;  // (Cannon aim assist: this frame's)
     float cannon_x_ = 128.0f, cannon_y_ = 80.0f;
     ph::assist::SailBoost sail_;    // the Sailing speed setting (ph_assist.hpp)
     ph::assist::HurtRumble hurt_;   // the Rumble setting: Link hurt
@@ -6745,7 +6774,7 @@ int main(int argc, char** argv) {
     // The "Show / hide mouse cursor" button or key: the Mouse cursor setting, kept.
     auto flip_mouse_cursor = [&] {
         settings.mouse_cursor = settings.mouse_cursor ? 0 : 1;
-        shared.say(settings.mouse_cursor ? "Mouse cursor hidden while playing" : "Mouse cursor shown");
+        std::fprintf(stderr, "state: mouse cursor %s\n", settings.mouse_cursor ? "hidden while playing" : "shown");
         save_settings(settings_path, settings);
         publish(false);
     };
@@ -6826,6 +6855,9 @@ int main(int argc, char** argv) {
         ms.aim_mode = settings.aim_mode;
         ms.aim_speed = settings.aim_speed;
         ms.item_hold = settings.item_hold;
+        ms.text_speed = settings.text_speed;
+        ms.dizziness = settings.dizziness;
+        ms.cannon_assist = settings.cannon_assist;
         ms.quick_cycle = settings.quick_cycle;
         ms.wheel_cycle = settings.wheel_cycle;
         ms.lock_on = settings.lock_on;
@@ -6899,6 +6931,9 @@ int main(int argc, char** argv) {
         settings.aim_mode = ms.aim_mode;
         settings.aim_speed = ms.aim_speed;
         settings.item_hold = ms.item_hold;
+        settings.text_speed = ms.text_speed;
+        settings.dizziness = ms.dizziness;
+        settings.cannon_assist = ms.cannon_assist;
         settings.quick_cycle = ms.quick_cycle;
         settings.wheel_cycle = ms.wheel_cycle;
         settings.lock_on = ms.lock_on;
@@ -7351,7 +7386,7 @@ int main(int argc, char** argv) {
                 case SDL_EVENT_FINGER_CANCELED: {
                     const float fx = e.tfinger.x * float(win_pw), fy = e.tfinger.y * float(win_ph);
                     touch_seen = true;
-                    if ((shared.adventure_open.load() || shared.save_dialog.load()) && !menu_open) {  // (the adventure menu: a finger is its tap)
+                    if (ntr::panel_takes_tap(shared.adventure_open.load(), shared.save_dialog.load(), menu_open)) {  // (the adventure menu: a finger is its tap)
                         if (e.type == SDL_EVENT_FINGER_DOWN) {
                             shared.adventure_tap_x = int(fx), shared.adventure_tap_y = int(fy);
                             shared.adventure_tap = true;
@@ -7567,7 +7602,8 @@ int main(int argc, char** argv) {
                             break;
                         }
                     }
-                    if (!menu.open && (shared.adventure_open.load() || shared.save_dialog.load()) && e.button.button == SDL_BUTTON_LEFT) {
+                    if (e.button.button == SDL_BUTTON_LEFT &&
+                        ntr::panel_takes_tap(shared.adventure_open.load(), shared.save_dialog.load(), menu_open)) {
                         if (e.button.which != SDL_TOUCH_MOUSEID) {  // (a finger is its own tap, above)
                             shared.adventure_tap_x = int(e.button.x * density), shared.adventure_tap_y = int(e.button.y * density);
                             shared.adventure_tap = true;
@@ -7763,8 +7799,7 @@ int main(int argc, char** argv) {
 #ifndef __ANDROID__
                     } else if (k == SDL_SCANCODE_F6) {  // the minimap on / off
                         settings.minimap = !settings.minimap;
-                        shared.say((settings.minimap ? "Minimap on " : "Minimap off ") +
-                                   ntr::icons::key_note(SDL_SCANCODE_F6, "F6", settings.button_icons));
+                        std::fprintf(stderr, "state: minimap %s\n", settings.minimap ? "on" : "off");
                         save_settings(settings_path, settings);
 #endif
                     } else if (k == SDL_SCANCODE_F12) {  // screenshot of both screens
@@ -7815,7 +7850,7 @@ int main(int argc, char** argv) {
             } else if (held && SDL_GetTicks() - l3_down_at >= kL3Hold) {
                 l3_down_at = 0;
                 settings.minimap = !settings.minimap;
-                shared.say(settings.minimap ? "Minimap on" : "Minimap off");
+                std::fprintf(stderr, "state: minimap %s\n", settings.minimap ? "on" : "off");
                 save_settings(settings_path, settings);
                 publish(false);
             } else if (!held) {
@@ -7951,6 +7986,9 @@ int main(int argc, char** argv) {
         shared.aim_mode = settings.aim_mode;
         shared.aim_speed = settings.aim_speed;
         shared.item_hold = settings.item_hold;
+        ntr::text_speed::g_setting = settings.text_speed;
+        shared.dizziness = settings.dizziness;
+        shared.cannon_assist = settings.cannon_assist;
         shared.quick_cycle = settings.quick_cycle;
         shared.wheel_cycle = settings.wheel_cycle;
         shared.lock_on = settings.lock_on && pad_button_bit(settings.buttons, ntr::kPadLeftTrigger) == 0;
@@ -8236,6 +8274,9 @@ int main(int argc, char** argv) {
         if (const int want = ntr::pad::aim_mode.exchange(-1); want >= 0 && want <= 1) settings.aim_mode = want, changed = true;
         if (const int want = ntr::pad::aim_speed.exchange(-1); want >= 0 && want <= 4) settings.aim_speed = want, changed = true;
         if (const int want = ntr::pad::item_hold.exchange(-1); want >= 0 && want <= 1) settings.item_hold = want, changed = true;
+        if (const int want = ntr::pad::text_speed.exchange(-1); want >= 0 && want <= 2) settings.text_speed = want, changed = true;
+        if (const int want = ntr::pad::dizziness.exchange(-1); want >= 0) settings.dizziness = want != 0, changed = true;
+        if (const int want = ntr::pad::cannon_assist.exchange(-1); want >= 0) settings.cannon_assist = want != 0, changed = true;
         if (const int want = ntr::pad::lock_on.exchange(-1); want >= 0) settings.lock_on = want != 0, changed = true;
         if (const int want = ntr::pad::quick_cycle.exchange(-1); want >= 0) settings.quick_cycle = want != 0, changed = true;
         if (const int want = ntr::pad::pointer_speed.exchange(-1); want >= 0 && want <= 2)
@@ -8719,7 +8760,7 @@ int main(int argc, char** argv) {
             } else if (a == ntr::HintAction::Hide) {
                 settings.minimap = !settings.minimap;
                 ntr::pad::minimap_told = settings.minimap ? 1 : 0;  // (the phone's own switch follows)
-                shared.say(settings.minimap ? "Minimap on" : "Minimap off");
+                std::fprintf(stderr, "state: minimap %s\n", settings.minimap ? "on" : "off");
                 save_settings(settings_path, settings);
                 publish(false);
                 hint_press = true;
@@ -8852,9 +8893,11 @@ int main(int argc, char** argv) {
             const float tw = 8.0f * float(note.size()), lw = float(win_pw) / k, lh = float(win_ph) / k;
             SDL_SetRenderScale(renderer, k, k);
             SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-            SDL_SetRenderDrawColor(renderer, 0, 0, 0, 192);
+            SDL_SetRenderDrawColor(renderer, 22, 92, 58, 240);
             const SDL_FRect box{(lw - tw) / 2 - 6, lh - 26, tw + 12, 16};
             SDL_RenderFillRect(renderer, &box);
+            SDL_SetRenderDrawColor(renderer, 214, 176, 84, 255);
+            SDL_RenderRect(renderer, &box);
             SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
             SDL_RenderDebugText(renderer, (lw - tw) / 2, lh - 22, note.c_str());
             SDL_SetRenderScale(renderer, 1, 1);
