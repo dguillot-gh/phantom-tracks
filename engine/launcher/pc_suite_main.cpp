@@ -873,7 +873,7 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
          "Screen filter effect intensity", "filter_strength"},
         {"Upscaler", {"Off", "FSR", "GSR"}, upscaler_idx, {}, Kind::Stepper, int(Category::Graphics),
          screen_filter_idx != 0 ? "Paused while a Screen filter is active"
-                                : "Sharper enlarging of the finished picture (FSR or GSR)",
+                                : "Makes a low Resolution sharper on a big screen. FSR is the one for a PC",
          "upscaler"},
         {"Sharpness", kPercentSteps, upscaler_sharpness_idx, {}, Kind::Stepper, int(Category::Graphics),
          "Upscaler sharpening strength (default 50%)", "upscaler_sharpness"},

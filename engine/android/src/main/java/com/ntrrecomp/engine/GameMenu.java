@@ -1408,9 +1408,9 @@ final class GameMenu {
         if (upBlockedByFilter) {
             upItem.help("Paused while a Screen filter is active. Set Screen filter to None to use the upscaler.");
         } else if (up == 1) {
-            upItem.help("AMD FSR 1 (EASU + RCAS): sharper enlarging of the finished GPU picture.");
+            upItem.help("AMD FSR 1: the smoothest edges, but it slows a phone down. GSR looks nearly the same.");
         } else if (up == 2) {
-            upItem.help("Snapdragon GSR 1: lighter than FSR, a good choice on phones.");
+            upItem.help("Snapdragon GSR 1: nearly the same picture as FSR for much less work. The one for phones.");
         }
         final boolean upActive = up != 0 && !upBlockedByFilter;
         final Item usItem = choiceRow(list, "graphics.upscaler_sharpness", null, ScopedPrefs.PERCENT_NAMES,

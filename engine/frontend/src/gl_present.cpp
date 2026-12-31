@@ -772,7 +772,8 @@ bool GlPresenter::kept_screen(const Rect& where, bool smooth, float u0, float v0
     glBindTexture(GL_TEXTURE_2D_ARRAY, kept_tex_);
     if (draw_screen_filtered(where, u0, v0, u1, v1, kept_w_, kept_h_, 256, 192, 0.0f, 0)) return true;
     if (upscaler_.draw(where, u0, v0, u1, v1, kept_w_, kept_h_, 0, 0, false, false, offscreen_,
-                       screen_filter_ != ScreenFilter::None, width_, height_, shift_, fade_))
+                       screen_filter_ != ScreenFilter::None, width_, height_, shift_, fade_,
+                       [&] { quad(where, 0, 0, 1, 1); }))
         return true;
     const int f = smooth ? GL_LINEAR : GL_NEAREST;
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, f);
@@ -828,7 +829,8 @@ void GlPresenter::screen(const ntr::Frame& frame, int layer, const Rect& where, 
     if (!rounded && draw_screen_filtered(where, u0, v0, u1, v1, tex_w, tex_h, ds_w, 192, layer_idx, swap)) return;
     if (!rounded &&
         upscaler_.draw(where, u0, v0, u1, v1, tex_w, tex_h, int(layer_idx + 0.5f), swap, frame.top && frame.bottom,
-                       rounded, offscreen_, screen_filter_ != ScreenFilter::None, width_, height_, shift_, fade_))
+                       rounded, offscreen_, screen_filter_ != ScreenFilter::None, width_, height_, shift_, fade_,
+                       [&] { quad(where, 0, 0, 1, 1); }))
         return;
     const int f = smooth ? GL_LINEAR : GL_NEAREST;
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, f);
@@ -2027,6 +2029,7 @@ bool GlPresenter::recover(std::string& error) {
     for (unsigned& t : ui_image_tex_) t = 0;
     for (int& w : ui_image_w_) w = 0;
     drop_ahead(false);
+    upscaler_.abandon();
     held_tex_[0] = held_tex_[1] = held_fbo_ = 0;
     wait_tex_ = 0, waiting_ = false;
     next_tex_[0] = next_tex_[1] = 0, changing_ = false;

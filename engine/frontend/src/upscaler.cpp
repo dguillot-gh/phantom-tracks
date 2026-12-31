@@ -38,14 +38,14 @@ const char* upscaler_help(Upscaler u, bool blocked_by_filter) {
     }
     switch (u) {
         case Upscaler::Off:
-            return tr_c("Enlarge the finished picture with an upscaler (FSR or GSR) for sharper edges at lower internal resolution.",
-                        "Amplía la imagen final con un escalador (FSR o GSR) para bordes más nítidos a menor resolución interna.");
+            return tr_c("Makes a picture drawn at a low Resolution sharper when it fills a big screen. On a phone try GSR, on a PC FSR.",
+                        "Hace más nítida una imagen de baja Resolución al llenar una pantalla grande. En un teléfono prueba GSR, en un PC FSR.");
         case Upscaler::Fsr:
-            return tr_c("AMD FSR 1 (EASU + RCAS): sharper enlarging of the finished GPU picture.",
-                        "AMD FSR 1 (EASU + RCAS): ampliación más nítida de la imagen final por GPU.");
+            return tr_c("AMD FSR 1: the smoothest edges. Costs a PC very little, but slows a phone down: use GSR there.",
+                        "AMD FSR 1: los bordes más suaves. A un PC le cuesta muy poco, pero hace más lento un teléfono: usa GSR ahí.");
         case Upscaler::Gsr:
-            return tr_c("Snapdragon GSR 1: lighter than FSR, a good choice on phones.",
-                        "Snapdragon GSR 1: más ligero que FSR, una buena opción en teléfonos.");
+            return tr_c("Snapdragon GSR 1: nearly the same picture as FSR for much less work. The one for phones.",
+                        "Snapdragon GSR 1: casi la misma imagen que FSR con mucho menos trabajo. La opción para teléfonos.");
         default: return "";
     }
 }
@@ -187,11 +187,12 @@ void GlUpscaler::set(Upscaler mode, int sharpness_percent) {
 }
 void GlUpscaler::release_textures() {}
 void GlUpscaler::shutdown() {}
+void GlUpscaler::abandon() {}
 bool GlUpscaler::ensure_fsr_programs() { return false; }
 bool GlUpscaler::ensure_gsr_programs() { return false; }
-unsigned GlUpscaler::ensure_intermediate(int, int, int) { return 0; }
+unsigned GlUpscaler::ensure_intermediate(int, int) { return 0; }
 bool GlUpscaler::draw(const Rect&, float, float, float, float, int, int, int, int, bool, bool, bool, bool, int, int,
-                      float, float) {
+                      float, float, const std::function<void()>&) {
     return false;
 }
 
@@ -257,10 +258,8 @@ void GlUpscaler::set(Upscaler mode, int sharpness_percent) {
 }
 
 void GlUpscaler::release_textures() {
-    for (Slot& s : slots_) {
-        if (s.tex) glDeleteTextures(1, &s.tex);
-        s = Slot{};
-    }
+    if (inter_tex_) glDeleteTextures(1, &inter_tex_);
+    inter_tex_ = 0, inter_w_ = inter_h_ = 0;
     if (fbo_) {
         glDeleteFramebuffers(1, &fbo_);
         fbo_ = 0;
@@ -279,6 +278,14 @@ void GlUpscaler::shutdown() {
     fsr_failed_ = false;
     gsr_tried_ = false;
     gsr_failed_ = false;
+}
+
+void GlUpscaler::abandon() {
+    inter_tex_ = 0, inter_w_ = inter_h_ = 0;
+    fbo_ = 0;
+    easu_prog_ = rcas_prog_ = gsr_prog_ = 0;
+    fsr_tried_ = fsr_failed_ = false;
+    gsr_tried_ = gsr_failed_ = false;
 }
 
 bool GlUpscaler::ensure_fsr_programs() {
@@ -334,28 +341,34 @@ bool GlUpscaler::ensure_gsr_programs() {
     return true;
 }
 
-unsigned GlUpscaler::ensure_intermediate(int slot_hint, int w, int h) {
-    // Reuse an existing slot that already matches (w, h) so two equal-sized screens share 1 texture.
-    for (const Slot& s : slots_) {
-        if (s.tex && s.w == w && s.h == h) return s.tex;
+unsigned GlUpscaler::ensure_intermediate(int w, int h) {
+    recent_w_ = std::max(recent_w_, w), recent_h_ = std::max(recent_h_, h);
+    if (++recent_ >= kRecentDraws) {
+        const bool smaller = recent_w_ < inter_w_ || recent_h_ < inter_h_;
+        if (smaller) inter_w_ = recent_w_, inter_h_ = recent_h_;  // (this draw's w and h are among them)
+        recent_ = recent_w_ = recent_h_ = 0;
+        if (smaller) return size_intermediate();
     }
-    const int idx = (slot_hint == 1) ? 1 : 0;
-    Slot& s = slots_[idx];
-    if (!s.tex) glGenTextures(1, &s.tex);
-    glBindTexture(GL_TEXTURE_2D, s.tex);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    if (inter_tex_ && w <= inter_w_ && h <= inter_h_) return inter_tex_;
+    inter_w_ = std::max(w, inter_w_), inter_h_ = std::max(h, inter_h_);
+    return size_intermediate();
+}
+
+unsigned GlUpscaler::size_intermediate() {
+    if (!inter_tex_) glGenTextures(1, &inter_tex_);
+    glBindTexture(GL_TEXTURE_2D, inter_tex_);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, inter_w_, inter_h_, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    s.w = w;
-    s.h = h;
-    return s.tex;
+    return inter_tex_;
 }
 
 bool GlUpscaler::draw(const Rect& where, float u0, float v0, float u1, float v1, int tex_w, int tex_h, int layer,
                       int swap, bool software_frame, bool rounded, bool offscreen, bool screen_filter_active,
-                      int view_w, int view_h, float shift, float fade) {
+                      int view_w, int view_h, float shift, float fade,
+                      const std::function<void()>& draw_quad) {
     if (screen_filter_active) {
         release_textures();
         return false;
@@ -404,11 +417,7 @@ bool GlUpscaler::draw(const Rect& where, float u0, float v0, float u1, float v1,
         glUniform1f(gsr_u_sharpness_, con.gsr_sharpness);
         glUniform1f(gsr_u_fade_, fade);
 
-        const float x0 = where.x, y0 = where.y, x1 = where.x + where.w, y1 = where.y + where.h;
-        const float v[24] = {x0, y0, 0.0f, 0.0f, x1, y0, 1.0f, 0.0f, x1, y1, 1.0f, 1.0f,
-                             x0, y0, 0.0f, 0.0f, x1, y1, 1.0f, 1.0f, x0, y1, 0.0f, 1.0f};
-        glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof v, v);
-        glDrawArrays(GL_TRIANGLES, 0, 6);
+        draw_quad();
 
         glBindTexture(GL_TEXTURE_2D_ARRAY, unsigned(prev_tex_arr));
         glActiveTexture(unsigned(prev_active_tex));
@@ -437,7 +446,7 @@ bool GlUpscaler::draw(const Rect& where, float u0, float v0, float u1, float v1,
     const GLboolean prev_scissor = glIsEnabled(GL_SCISSOR_TEST);
 
     glActiveTexture(GL_TEXTURE0);
-    const unsigned inter_tex = ensure_intermediate(layer, con.dst_w, con.dst_h);
+    const unsigned inter_tex = ensure_intermediate(con.dst_w, con.dst_h);
     if (!fbo_) glGenFramebuffers(1, &fbo_);
 
     // Pass 1: EASU into intermediate FBO (target's size).
@@ -486,11 +495,7 @@ bool GlUpscaler::draw(const Rect& where, float u0, float v0, float u1, float v1,
     glUniform1f(rcas_u_sharpness_, con.rcas_sharpness);
     glUniform1f(rcas_u_fade_, fade);
 
-    const float x0 = where.x, y0 = where.y, x1 = where.x + where.w, y1 = where.y + where.h;
-    const float v[24] = {x0, y0, 0.0f, 0.0f, x1, y0, 1.0f, 0.0f, x1, y1, 1.0f, 1.0f,
-                         x0, y0, 0.0f, 0.0f, x1, y1, 1.0f, 1.0f, x0, y1, 0.0f, 1.0f};
-    glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof v, v);
-    glDrawArrays(GL_TRIANGLES, 0, 6);
+    draw_quad();
 
     // Restore all modified GL state (GlPresenter expects blending on and program_ in use).
     glBindTexture(GL_TEXTURE_2D, unsigned(prev_tex_2d));

@@ -4,6 +4,7 @@
 #pragma once
 
 #include <array>
+#include <functional>
 #include <string>
 #include <string_view>
 
@@ -87,31 +88,35 @@ std::string upscaler_gsr_vertex_glsl(bool es);
 std::string upscaler_gsr_fragment_glsl(bool es);
 
 // OpenGL runtime helper owned by GlPresenter.
-// Manages lazy shader compilation (log once on failure per upscaler, never black screen), a 2-slot
-// intermediate texture cache for FSR (freed when switched Off or to GSR), and full GL state
-// save/restore.
+// Manages lazy shader compilation (log once on failure per upscaler, never black screen), FSR's one
+// intermediate texture (freed when switched Off or to GSR), and full GL state save/restore.
 class GlUpscaler {
 public:
     void set(Upscaler mode, int sharpness_percent);
     Upscaler mode() const { return mode_; }
     int sharpness() const { return sharpness_; }
 
-    // Frees FSR's intermediate textures and FBO (called when switched off or to GSR). Keeps compiled shaders.
+    // Frees FSR's intermediate texture and FBO (called when switched off or to GSR). Keeps compiled shaders.
     void release_textures();
     // Frees all GL resources (shaders, FBO, intermediate textures).
     void shutdown();
+    // The context was lost (GlPresenter::recover): forgets every GL name without deleting any, since the new context may
+    // give the same numbers to other objects. All is made again when next needed.
+    void abandon();
 
     // Runs the selected upscaler (FSR two-pass or GSR single-pass) into the current framebuffer at `where`.
     // Returns true if drawn; returns false if skipped by policy or if the selected shader failed to
-    // compile/link (caller then draws as today; the other upscaler remains usable).
+    // compile/link (caller then draws as today; the other upscaler remains usable). `draw_quad` draws `where` with
+    // texture coordinates 0..1 (GlPresenter::quad, which owns the vertex buffer).
     bool draw(const Rect& where, float u0, float v0, float u1, float v1, int tex_w, int tex_h, int layer, int swap,
               bool software_frame, bool rounded, bool offscreen, bool screen_filter_active, int view_w, int view_h,
-              float shift, float fade);
+              float shift, float fade, const std::function<void()>& draw_quad);
 
 private:
     bool ensure_fsr_programs();
     bool ensure_gsr_programs();
-    unsigned ensure_intermediate(int slot_hint, int w, int h);
+    unsigned ensure_intermediate(int w, int h);
+    unsigned size_intermediate();  // (makes the texture inter_w_ x inter_h_)
 
     Upscaler mode_ = Upscaler::Off;
     int sharpness_ = kUpscalerSharpnessDefault;
@@ -146,12 +151,14 @@ private:
     int gsr_u_fade_ = -1;
 
     unsigned fbo_ = 0;
-    struct Slot {
-        unsigned tex = 0;
-        int w = 0;
-        int h = 0;
-    };
-    Slot slots_[2]{};
+    // One texture for all of a frame's draws, as large as the largest of them; each uses its lower left part. (The
+    // screens can have different sizes and the shop's board draws small parts: a texture of each one's own size would
+    // be made again several times a frame.) Every kRecentDraws it shrinks to what those draws needed: a window made
+    // smaller, a phone turned.
+    static constexpr int kRecentDraws = 600;
+    unsigned inter_tex_ = 0;
+    int inter_w_ = 0, inter_h_ = 0;
+    int recent_w_ = 0, recent_h_ = 0, recent_ = 0;
 };
 
 }  // namespace ntr
