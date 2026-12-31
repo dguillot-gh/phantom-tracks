@@ -906,7 +906,7 @@ bool BossRushHost::tick_locked() {
                 if (hooks_.on_arena_arrive) hooks_.on_arena_arrive();
                 if (current_idx_ == 0 && !start_kept_ && hooks_.keep_start &&
                     std::any_of(playlist_.begin(), playlist_.end(), [](const auto& b) {
-                        return b.arena_reset_state.vehicle_mode == "ship_cannon";
+                        return b.arena_reset_state.vehicle_mode != "foot";
                     })) {
                     hooks_.keep_start();
                     start_kept_ = true;

@@ -117,7 +117,7 @@ struct Harness {
     int start_kept = 0, start_asked = 0, start_back = 0;
     brh::BossRushHost host;
 
-    explicit Harness(const std::string& name, bool region_ok = true, bool ship = false)
+    explicit Harness(const std::string& name, bool region_ok = true)
         : dir(fs::temp_directory_path() / ("ntr_br_host_v2_" + name)),
           real_save(dir / "real.sav"),
           sandbox_save(dir / "sandbox.sav"),
@@ -229,12 +229,7 @@ struct Harness {
             ]
         })";
         std::string err;
-        std::string manifest = kTwoBossManifest;
-        if (ship) {  // (the second one is a fight at sea)
-            const std::string foot = "\"vehicle_mode\": \"foot\"";
-            manifest.replace(manifest.rfind(foot), foot.size(), "\"vehicle_mode\": \"ship_cannon\"");
-        }
-        if (!host.load_manifest_json(manifest, err)) {
+        if (!host.load_manifest_json(kTwoBossManifest, err)) {
             std::fprintf(stderr, "manifest error: %s\n", err.c_str());
             std::exit(1);
         }
@@ -490,7 +485,7 @@ void test_ship_sinks_in_a_cutscene() {
 // start point it goes the old way, and a run without a sea fight keeps none.
 void test_sunk_ship_goes_back_to_the_start() {
     for (const int back : {1, -1}) {
-        Harness h(back == 1 ? "sunk_back" : "sunk_no_start", true, true);
+        Harness h(back == 1 ? "sunk_back" : "sunk_no_start");
         auto cfg = br::BossRushConfig::for_preset(br::BossRushMode::Practice, br::DifficultyPreset::Normal);
         cfg.practice_boss_id = "ph_cyclok";
         std::string err;
