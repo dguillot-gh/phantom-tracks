@@ -457,9 +457,10 @@ add_executable(test_flute_buttons test_flute_buttons.cpp ${NTR_ENGINE_DIR}/front
                ${NTR_GAME_DIR}/frontend/src/st_actions.cpp
                ${NTR_ENGINE_DIR}/frontend/src/button_map.cpp
                ${NTR_ENGINE_DIR}/frontend/src/menu_model.cpp
-               ${NTR_ENGINE_DIR}/frontend/src/screen_filter.cpp
+               ${NTR_ENGINE_DIR}/frontend/src/screen_filter.cpp ${NTR_ENGINE_DIR}/frontend/src/upscaler.cpp
                ${NTR_ENGINE_DIR}/frontend/src/dev_menu.cpp
                ${ICONS_TEST_SRC})
+target_compile_definitions(test_flute_buttons PRIVATE NTR_UPSCALER_NO_GL)
 target_include_directories(test_flute_buttons PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src
                            ${NTR_ENGINE_DIR}/runtime/include ${NTR_ENGINE_DIR}/third_party/stb)
 add_test(NAME flute_buttons COMMAND test_flute_buttons)
