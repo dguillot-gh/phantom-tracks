@@ -266,6 +266,9 @@ public class NtrGameActivity extends SDLActivity {
         NativeInput.nativeSetAimMode(prefs.getInt("aim_mode", 0));
         NativeInput.nativeSetAimSpeed(prefs.getInt("aim_speed", 2));
         NativeInput.nativeSetItemHold(prefs.getInt("item_hold", 0));
+        NativeInput.nativeSetTextSpeed(prefs.getInt("text_speed", 0));
+        NativeInput.nativeSetDizziness(prefs.getBoolean("dizziness", true));
+        NativeInput.nativeSetCannonAssist(prefs.getBoolean("cannon_assist", false));
         NativeInput.nativeSetLockOn(prefs.getBoolean("lock_on", false));
         NativeInput.nativeSetQuickCycle(prefs.getBoolean("quick_cycle", true));
         NativeInput.nativeSetPointerSpeed(prefs.getInt("pointer_speed", 1));
@@ -280,6 +283,7 @@ public class NtrGameActivity extends SDLActivity {
         NativeInput.nativeSetClockHour(prefs.getInt("clock", -1));
         if (c.trainControls) NativeInput.nativeSetFluteAutoDuet(pad.autoDuet());
         if (c.trainControls) NativeInput.nativeSetFluteAutoBlow(pad.autoBlow());
+        if (c.trainControls) NativeInput.nativeSetFluteButtons(pad.fluteButtons());
         final InputManager inputs = (InputManager) getSystemService(INPUT_SERVICE);
         if (inputs != null) inputs.registerInputDeviceListener(new InputManager.InputDeviceListener() {
             @Override public void onInputDeviceAdded(int id) { }
@@ -301,7 +305,7 @@ public class NtrGameActivity extends SDLActivity {
         NativeInput.nativeSetMasterVolume(ScopedPrefs.getMasterVolume(prefs));
         ScopedPrefs.sendMixVolumes(prefs);
         NativeInput.nativeSetFrameRate(ScopedPrefs.getFrameRate(prefs));
-        NativeInput.nativeSetAutosave(prefs.getInt("autosave", 0));
+        NativeInput.nativeSetAutosave(prefs.getInt("autosave", MenuRows.AUTOSAVE_DEFAULT));
         NativeInput.nativeSetSmoothCuts(prefs.getBoolean("smooth_cuts", false));
         NativeInput.nativeSetCinema(ScopedPrefs.getCinemaBars(prefs), ScopedPrefs.getCinemaDof(prefs));
         NativeInput.nativeSetLighting(ScopedPrefs.getRtLight(prefs));

@@ -1078,7 +1078,7 @@ final class GameMenu {
         });
         int every = 0;
         for (int i = 0; i < AUTOSAVE_MINUTES.length; i++)
-            if (prefs.getInt("autosave", 0) >= AUTOSAVE_MINUTES[i]) every = i;
+            if (prefs.getInt("autosave", MenuRows.AUTOSAVE_DEFAULT) >= AUTOSAVE_MINUTES[i]) every = i;
         choiceRow(list, "game.autosave", null, new String[] {"Off", "5 min", "10 min", "15 min", "30 min"}, every, null,
                 i -> {
                     prefs.edit().putInt("autosave", AUTOSAVE_MINUTES[i]).apply();
@@ -1103,6 +1103,15 @@ final class GameMenu {
         toggleRow(list, "game.menu_pause", null, menuPause(), on -> {
             prefs.edit().putBoolean("menu_pause", on).apply();
             NativeInput.nativeSetMenuHold(on);  // (the menu is open: at once)
+        });
+        choiceRow(list, "game.text_speed", null, new String[] {"Normal", "Fast", "Faster"}, prefs.getInt("text_speed", 0),
+                null, i -> {
+                    prefs.edit().putInt("text_speed", i).apply();
+                    NativeInput.nativeSetTextSpeed(i);
+                });
+        toggleRow(list, "game.dizziness", null, prefs.getBoolean("dizziness", true), on -> {
+            prefs.edit().putBoolean("dizziness", on).apply();
+            NativeInput.nativeSetDizziness(on);
         });
 
         if (ph) {
@@ -1501,6 +1510,10 @@ final class GameMenu {
                     prefs.edit().putInt("aim_speed", i).apply();
                     NativeInput.nativeSetAimSpeed(i);
                 });
+        toggleRow(list, "controls.cannon_assist", null, prefs.getBoolean("cannon_assist", false), on -> {
+            prefs.edit().putBoolean("cannon_assist", on).apply();
+            NativeInput.nativeSetCannonAssist(on);
+        });
         toggleRow(list, "controls.quick_cycle", null, prefs.getBoolean("quick_cycle", true), on -> {
             prefs.edit().putBoolean("quick_cycle", on).apply();
             NativeInput.nativeSetQuickCycle(on);
@@ -1536,6 +1549,13 @@ final class GameMenu {
         if (st) {
             toggleRow(list, "flute.blow", null, pad.autoBlow(), pad::setAutoBlow);
             toggleRow(list, "flute.duet", null, pad.autoDuet(), pad::setAutoDuet);
+            final boolean eur = LauncherLook.isEuropeRom(gameFilesDir(), cfg.romRelPath, cfg.europeGameCode);
+            final boolean fluteButtonsOk = !eur && NativeInput.nativeFluteButtonsOk();
+            final Item fb = toggleRow(list, "flute.buttons", null, fluteButtonsOk && pad.fluteButtons(), on -> {
+                if (!fluteButtonsOk) return;
+                pad.setFluteButtons(on);
+            });
+            if (!fluteButtonsOk) fb.disable("USA release only: flute hooks are missing on this Europe ROM.");
         }
         choiceRow(list, "controls.item_hold", null, new String[] {"Hold", "Toggle"}, prefs.getInt("item_hold", 0), null,
                 i -> {
@@ -1779,7 +1799,7 @@ final class GameMenu {
 
     /** The cards shown: the slots, and the autosaves once there is one (or Autosave is on). */
     private int cards() {
-        boolean any = prefs.getInt("autosave", 0) > 0;
+        boolean any = prefs.getInt("autosave", MenuRows.AUTOSAVE_DEFAULT) > 0;
         for (int i = SLOTS + 1; i <= SLOTS + AUTOSAVES; i++) any |= slotFile(i, "state").isFile();
         return any ? SLOTS + AUTOSAVES : SLOTS;
     }

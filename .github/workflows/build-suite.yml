@@ -60,7 +60,8 @@ jobs:
             "-DCMAKE_CXX_FLAGS=-include algorithm" "-DCMAKE_EXE_LINKER_FLAGS=-static" \
             -DFFCC_BUILD_TESTS=ON "-DNTR_PC_CLANG_DIR=$NTR_PC_CLANG_DIR"
           for g in ph st; do
-            cmake -S "games/$g" -B "suite/build/ci/runtime-$g" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            gver=""; [[ -n "$ver" ]] && gver="-D${g^^}_VERSION=${GITHUB_REF_NAME#suite-v}"  # (the number each game shows)
+            cmake $gver -S "games/$g" -B "suite/build/ci/runtime-$g" -G Ninja -DCMAKE_BUILD_TYPE=Release \
               -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_RC_COMPILER=windres \
               "-DCMAKE_CXX_FLAGS=-include algorithm" "-DCMAKE_EXE_LINKER_FLAGS=-static" \
               -DFFCC_BUILD_TESTS=OFF -DNTR_RUNTIME_ONLY=ON \
@@ -116,7 +117,8 @@ jobs:
           cmake --build suite/build/linux -j 4
           ctest --test-dir suite/build/linux --output-on-failure
           for g in ph st; do
-            cmake -S "games/$g" -B "suite/build/linux/runtime-$g" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            gver=""; [[ -n "$ver" ]] && gver="-D${g^^}_VERSION=${GITHUB_REF_NAME#suite-v}"  # (the number each game shows)
+            cmake $gver -S "games/$g" -B "suite/build/linux/runtime-$g" -G Ninja -DCMAKE_BUILD_TYPE=Release \
               -DFFCC_BUILD_TESTS=OFF -DNTR_RUNTIME_ONLY=ON \
               "-DFETCHCONTENT_SOURCE_DIR_SDL3=$(pwd)/suite/build/linux/_deps/sdl3-src"
           done

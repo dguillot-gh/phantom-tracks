@@ -2669,10 +2669,21 @@ void Window::draw_about(const View& view, const std::vector<Stop>& stops, uint32
     entry("alvarosanes",
           "Smooth 3D at a real 120 Hz on Android, picture fixes in both games, "
           "and European release improvements.");
+    entry("LinkFarore",
+          "The controller's shop selector, pushing and pulling blocks, action prompts, "
+          "and Phantom Zelda's targets.");
+    entry("jeremie84tr",
+          "Smoother 3D motion, cinema bars and depth of field, steadier textures, "
+          "and Intel Mac support.");
     entry("Vizpok", "A lot of PC improvement work, still being ported over.");
+    heading("Playtesters");
+    entry("Crasben and Funky Monky", "Played test builds and told us what was wrong.");
     heading("Built on earlier work");
     entry("JonathanDC64's FFCCEOT-Recomp",
           "The game-agnostic recompiler and DS runtime this engine grew from.");
+    entry("Shabbypenguin's Four Swords Recomp",
+          "The origin of our recompiled ARM7 (the DS's second processor), and of our own event "
+          "scheduler and SPI bus.");
     entry("LinkFarore's PH-PC-Recomp and ST-PC-Recomp",
           "An inspiration for this project, and the origin of a long list of features and methods, "
           "credited part by part in the NOTICE files.");

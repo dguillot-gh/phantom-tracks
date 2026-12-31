@@ -27,6 +27,7 @@ enum Pic : int {
     kPicRedPotion, kPicPurplePotion, kPicYellowPotion,
     // the collection
     kPicFlute, kPicNote0, kPicLetter = kPicNote0 + 5, kPicStampBook, kPicHeart, kPicRupee, kPicTear, kPicKey,
+    kPicRabbit, kPicForceGem,
     kPicRealm0, kPicTreasure0 = kPicRealm0 + 5, kPicTabCollection = kPicTreasure0 + 16, kPicTabMap, kPicTabRailMap,
     kPicTabSave, kPicCorners, kPicBack, kPicRealms,
     // frames and backgrounds

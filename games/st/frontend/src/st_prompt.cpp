@@ -109,6 +109,40 @@ bool project(const Matrices& m, float wx, float wy, float wz, float& sx, float& 
     return sx > -512 && sx < 768 && sy > -512 && sy < 704;
 }
 
+void cannon_targets(const Peek& peek, const Matrices& cam, int wide_extra, std::vector<ntr::CannonTarget>& out) {
+    constexpr float kFar = 36.0f;  // (the cannon's reach, from the camera, which rides just behind the train)
+    constexpr auto id = [](const char* s) {
+        return uint32_t(uint8_t(s[0])) << 24 | uint32_t(uint8_t(s[1])) << 16 | uint32_t(uint8_t(s[2])) << 8 | uint32_t(uint8_t(s[3]));
+    };
+    out.clear();
+    const uint32_t m = peek(kActorManager);
+    if (!in_ram(m)) return;
+    const uint32_t t0 = peek(m), t1 = peek(m + 4);
+    const float* c = cam.c;
+    const float hx = -(c[9] * c[0] + c[10] * c[1] + c[11] * c[2]), hz = -(c[9] * c[6] + c[10] * c[7] + c[11] * c[8]);
+    for (uint32_t p = t0; in_ram(p) && p < t1 && p < t0 + 4 * kTableMax; p += 4) {
+        const uint32_t a = peek(p);
+        if (!in_ram(a) || (peek(a + 0x58) & 3) != 3) continue;  // (alive and shown)
+        const uint32_t prof = peek(a + 0x90);
+        if (!in_ram(prof)) continue;
+        const uint32_t kind = peek(prof + 0x20), type = half_at(peek, a + 0x6C);
+        const bool rabbit = kind == id("RB1T");
+        if (!rabbit && ((peek(prof + 0x14) >> 16 & 0xFF) != 2 || kind == id("TRSP") || kind == id("SPID") || kind == id("TBRD"))) continue;  // (TBRD: the white birds by the track)
+        if ((kind == id("PCTG") || kind == id("STTG")) && type == 2) continue;  // (a balloon or a sign with a Goron's face)
+        if (kind == id("SPTG") && std::abs(int(int16_t(half_at(peek, a + 0x68)))) > 0x3000) continue;  // (a board, its Goron side)
+        const float x = q12(peek(a + 4)), y = q12(peek(a + 8)), z = q12(peek(a + 12));
+        if (y < -1000.0f || std::hypot(x - hx, z - hz) > kFar) continue;
+        // (the range's targets stand off their spot, and a net is thrown at a rabbit's body; else low, at the ground)
+        const bool high = rabbit || kind == id("STTG") || kind == id("SPTG") || kind == id("PCTG");
+        ntr::CannonTarget t;
+        t.id = a;
+        if (!project(cam, x, y + (rabbit ? 0.2f : 0.45f), z, t.x, t.y) || !project(cam, x, y + (high ? 0.6f : 0.1f), z, t.tap_x, t.tap_y)) continue;
+        const float side = 250.0f + float(wide_extra);
+        if (t.tap_x < 256.0f - side || t.tap_x > side || t.tap_y < 6.0f || t.tap_y > 186.0f) continue;
+        out.push_back(t);
+    }
+}
+
 float reach(Verb v) {
     switch (v) {
     case Verb::Speak: return 3.2f;
@@ -152,6 +186,9 @@ Verb obj_verb(const Peek& peek, uint32_t o, float& head, float& tap_h) {
     const bool chest = id == fcc('T', 'R', 'E', 'S') || base == fcc('T', 'R', 'E', 'S') || id == fcc('T', 'R', 'L', 'S') ||
                        base == fcc('T', 'R', 'L', 'S');
     if (chest && (st == 2 || st == 3)) return head = 1.15f, tap_h = 0.5f, Verb::Open;
+    // a rail map over its altar, at the top of the Tower's sections (d_main rooms 2, 6, 11 and 15): a chest to the game
+    // (MapObjectUnkGELG, on MapObjectChestBase: 3 there to take, 8 taken), under an ID of its own. Its picture floats a unit up.
+    if (id == fcc('G', 'E', 'L', 'G') && st == 3) return head = 2.2f, tap_h = 0.5f, Verb::Grab;
     return Verb::None;
 }
 

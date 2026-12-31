@@ -442,6 +442,44 @@ static void test_union_copies() {
     CHECK((added({target(60, 90, 0, true)}, {target(100, 60, 0, true)}) == V{0}));  // the fairy, always turned to the camera
 }
 
+// Spirit Tracks: the same model under another polygon ID in each list is not added again; others are.
+static void test_union_doubles() {
+    const double ident[4][4] = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}};
+    struct P { double x, y; uint64_t key; };
+    const auto added = [&](const std::vector<P>& touch, const std::vector<P>& top) {
+        std::vector<std::array<int32_t, 4>> store;
+        store.reserve((touch.size() + top.size()) * 4);
+        const auto make = [&](const std::vector<P>& in, std::vector<FfccUPoly>& out, std::vector<uint64_t>& keys) {
+            for (const P& q : in) {
+                FfccUPoly p{};
+                p.key = 1000 + store.size(), p.nv = 4, p.clipped = q.key == 0;
+                for (int k = 0; k < 4; k++) {
+                    const double px = q.x + (k == 1 || k == 2 ? 5 : -5), py = q.y + (k >= 2 ? 5 : -5);
+                    store.push_back({int32_t((px / 128 - 1) * 4096), int32_t((1 - py / 96) * 4096), 0, 4096});
+                    p.pos[k] = store.back().data();
+                }
+                out.push_back(p), keys.push_back(q.key);
+            }
+        };
+        std::vector<FfccUPoly> b, u;
+        std::vector<uint64_t> kb, ku;
+        make(touch, b, kb), make(top, u, ku);
+        std::vector<unsigned char> only(u.size(), 1);
+        ffcc_union_doubles(b.data(), int(b.size()), kb.data(), u.data(), int(u.size()), ku.data(), ident, only.data());
+        return only;
+    };
+    using V = std::vector<unsigned char>;
+    CHECK((added({{60, 90, 7}}, {{60, 90, 7}}) == V{0}));                    // the boss, standing still
+    CHECK((added({{60, 90, 7}}, {{62, 80, 7}}) == V{0}));                    // the spit, a frame on
+    CHECK((added({{60, 90, 7}}, {{60, 50, 7}}) == V{1}));                    // another one, higher up: kept
+    CHECK((added({{60, 90, 7}}, {{60, 90, 9}}) == V{1}));                    // another model there: kept
+    CHECK((added({{60, 90, 7}}, {{60, 90, 7}, {63, 90, 7}}) == V{0, 1}));    // two on one: it stands for one only
+    CHECK((added({{60, 90, 7}, {70, 90, 7}}, {{69, 90, 7}, {61, 90, 7}}) == V{0, 0}));  // each its own
+    CHECK((added({{60, 90, 7}}, {{60, 82, 7}, {60, 90, 7}}) == V{1, 0}));    // a piece above it, looking alike: kept
+    CHECK((added({{60, 90, 0}}, {{60, 90, 7}}) == V{1}));                    // cut by the view: as before
+    CHECK((added({{60, 90, 7}}, {{60, 90, 0}}) == V{1}));
+}
+
 static void test_union_shift() {
     const double b = -0.9;
     const double truth[4][4] = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, b, 0, 1}};
@@ -790,6 +828,7 @@ static void test_latch_stay() {
 
 int main() {
     test_union_copies();
+    test_union_doubles();
     test_fit();
     test_latch_stay();
     test_clip();

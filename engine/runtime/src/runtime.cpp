@@ -1336,10 +1336,7 @@ int RuntimeImpl::run() {
 
 void RuntimeImpl::sound_starts(int channel) {
     if (!sound_groups_) return;
-    // (what the console records of its own mix is no sound of its own: recorded_mix.hpp)
-    const bool own_mix = (channel == 1 || channel == 3) && (nds->SPU.Read8(0x04000508 + u32(channel) / 2) & 0x80) &&
-                         nds->SPU.Read32(0x04000510 + u32(channel) / 2 * 8) == nds->SPU.Read32(0x04000404 + u32(channel) * 16);
-    if (own_mix) return audio_gain_.set_group(channel, SoundGroup::Unknown);
+    // (channels 1 and 3 with the console's own recorded mix: SPU.cpp tells them apart at every sample)
     const SoundGroups::Sound s = sound_trace_ ? sound_groups_->names(uint32_t(channel)) : sound_groups_->of(uint32_t(channel));
     audio_gain_.set_group(channel, s.group);
     if (!sound_trace_ || s == sound_traced_[size_t(channel)]) return;

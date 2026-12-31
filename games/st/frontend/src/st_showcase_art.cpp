@@ -27,6 +27,8 @@ constexpr const char* kCmnM = "English/Screen/Layout/CmnM.bin";
 constexpr const char* kCmnS = "English/Screen/Layout/CmnS.bin";
 constexpr const char* kStamp = "English/Screen/Layout/StampM.bin";
 constexpr const char* kFactory = "Screen/Layout/FactoryM.bin";
+constexpr const char* kMaterial = "Screen/Layout/MaterialM.bin";
+constexpr const char* kTrainMap = "Screen/Layout/TrainMap.bin";
 constexpr const char* kCollectBg = "Screen/Bg/CollectBG.bin";
 
 std::vector<Recipe> recipes() {
@@ -41,6 +43,8 @@ std::vector<Recipe> recipes() {
         {kCollect, "collectm", 17, kPicFlute}, {kCollect, "collectm", 28, kPicLetter},
         {kStamp, "stampm", 0, kPicStampBook},
         {kCmnM, "rupy", 1, kPicRupee}, {kCmnS, "list", 24, kPicTear}, {kCmnS, "key", 0, kPicKey},
+        // (the Rail Map's mark of Rabbit Haven, and a gold triangle, which is what a Force Gem is)
+        {kTrainMap, "area", 31, kPicRabbit}, {kMaterial, "lbsp", 5, kPicForceGem},
         {kCmnM, "menu", 9, kPicTabCollection}, {kCmnM, "menu", 11, kPicTabMap}, {kCmnM, "menu", 7, kPicTabRailMap},
         {kCmnM, "menu", 5, kPicTabSave}, {kCmnS, "attention", 0, kPicCorners}, {kCmnM, "back", 0, kPicBack},
     };

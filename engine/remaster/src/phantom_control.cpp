@@ -353,6 +353,9 @@ void PhantomControlController::zelda_direct(IPhantomControlAdapter& a, const Pha
     }
     if (mag > kDead) {
         steering_ = true;
+        // (She moves: the view is hers, as it is Link's when he does. The game may have taken it back since the swap, and
+        // she walked off the picture. Aboard it stays Link's: they are in one place.)
+        if (!c.view_on_her && !c.link_riding) a.focus(true);
         a.steer(dx, dz, std::min(mag, 1.0f));
     } else if (steering_) {
         steering_ = false;

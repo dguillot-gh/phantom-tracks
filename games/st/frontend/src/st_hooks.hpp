@@ -44,7 +44,20 @@ struct Addresses {
     uint32_t train_event, train_into_gate;
     // ... and what gives a camera shot's settings by its number (r0), its length among them. 0 as above.
     uint32_t camera_shot;
+    // gSaveManager (ov000): the rabbits caught (st_showcase.hpp).
+    uint32_t save_manager;
 };
+
+// Dizziness off (the "Dizziness" setting; LinkFarore's ST-PC-Recomp, commit 039f0f44, assist_st.c st_no_dizzy): Link's
+// meter, +0x30 of the object at *0x027E066C (each roll or spin adds 2, seven rolls daze him), is kept at 0. The object
+// is known by its two pointers, so anything else there (a scene without Link) is left alone.
+constexpr uint32_t kDizzy = 0x027E066C;
+inline void no_dizziness(const std::function<uint32_t(uint32_t)>& peek, const std::function<bool(uint32_t, uint32_t)>& poke) {
+    const uint32_t o = peek(kDizzy);
+    if (o < 0x02000000u || o >= 0x02400000u || (o & 3) || peek(o + 4) != 0x027E0478u || peek(o + 8) != 0x027E05CCu) return;
+    const uint32_t w = peek(o + 0x30);
+    if (int16_t(w & 0xFFFF) > 0) poke(o + 0x30, w & 0xFFFF0000u);
+}
 
 // The same in every release (DTCM; zeldaret/st include/Unknown): pointers to the game's state, for the inspector.
 constexpr uint32_t kSceneState = 0x027E09A4;   // data_027e09a4: the current EntranceInfo at +0 (scene, room, spawn)
@@ -137,7 +150,9 @@ void set_flute_auto_duet(bool on);
 // let go and the tap's note plays on, only on the pipe it started on.
 enum class Breath { None, Held, Tail };
 void set_flute_breath(Breath breath);
-int flute_pipe();  // the pipe the slide has under Link's mouth (0..5)
+int flute_pipe();   // the pipe the slide has under Link's mouth (0..5)
+int flute_slide();  // raw slide value at r0 + 0x2B8 in st_flute_screen
+bool in_duet();     // true while a Lokomo duet update is active
 // What touches the flute's screen: the stick's own stylus, or a finger, the mouse or another touch.
 enum class Pen { Up, Stick, Touch };
 void set_flute_pen(Pen pen);
