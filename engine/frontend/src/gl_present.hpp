@@ -7,6 +7,7 @@
 #include <SDL3/SDL.h>
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -24,6 +25,10 @@ namespace ntr {
 
 class GlPresenter {
 public:
+#ifdef NTR_METAL
+    GlPresenter();
+    ~GlPresenter();
+#endif
     // Creates the window's OpenGL context (4.3 core, else 3.3 core) on the calling thread and loads its functions.
     bool init(SDL_Window* window, std::string& error);
     void shutdown();
@@ -340,9 +345,21 @@ private:
     int vertex_at_ = 0;  // vertices(): the next free one
     int vertices(const float* v, int count);
     double swap_ms_ = 0;  // the last SDL_GL_SwapWindow (the frame timing log)
+#ifdef NTR_METAL
+    struct MetalImpl;
+    std::unique_ptr<MetalImpl> mtl_;
+#endif
 };
 
 // The GL context attributes, set before the window is made (Android picks the surface's format then).
 void set_gl_attributes();
+
+#ifdef NTR_METAL
+void attach_metal_view(SDL_Window* window);
+void detach_metal_view(SDL_Window* window);
+#else
+inline void attach_metal_view(SDL_Window*) {}
+inline void detach_metal_view(SDL_Window*) {}
+#endif
 
 }  // namespace ntr

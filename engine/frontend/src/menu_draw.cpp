@@ -15,6 +15,8 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#elif defined(__APPLE__)
+#include "mac_platform.hpp"
 #endif
 
 #include "gl_present.hpp"
@@ -134,6 +136,8 @@ bool less_motion() {
 #ifdef _WIN32
     BOOL on = TRUE;
     return SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &on, 0) && !on;
+#elif defined(__APPLE__)
+    return ntr::mac_reduce_motion();
 #else
     return false;
 #endif
