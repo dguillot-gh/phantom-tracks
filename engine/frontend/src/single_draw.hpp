@@ -16,6 +16,7 @@
 #include "single_screen.hpp"
 #include "vehicle_hints.hpp"
 #include "aim_hint.hpp"
+#include "notice.hpp"
 
 namespace ntr {
 
@@ -157,7 +158,7 @@ inline void draw_single_minimap(GlPresenter& gl, const Frame& frame, const Rect&
     if (index < 0 && !left_out) gl.draw_hd_text(0, whole, 0, nullptr, 0, &r);
 }
 
-// A key hint (his pill): a dark rounded box `h` high with the control's keycap (`key`; none when empty: a tap on it)
+// A key hint: the small messages' box (notice.hpp) in the game's colours, `h` high, with the control's keycap (`key`; none when empty: a tap on it)
 // and what it does; a button's icon (button_icons.hpp) is drawn as it is, without the keycap. Returns the width (with
 // `draw` false, only that).
 // `key2`: a second keycap after the word.
@@ -174,7 +175,8 @@ inline float hint_pill(GlPresenter& gl, float x, float y, float h, const std::st
     const float w = pad + (kw > 0 ? kw + pad : 0.0f) + ww + pad + (kw2 > 0 ? kw2 + pad : 0.0f);
     if (!draw || ww <= 0) return ww > 0 ? w : 0.0f;
     const auto a = [&](uint32_t argb) { return (uint32_t(float(argb >> 24) * alpha) << 24) | (argb & 0xFFFFFFu); };
-    gl.round_box({x, y, w, h}, h * 0.3f, a(0xC81B1D24u));
+    const notice::Look& look = notice::hint_look();
+    notice::plate(gl, x, y, w, h, look, alpha);
     const auto keycap = [&](float at, float width, const std::string& name) {
         const float ky = y + (h - kh) / 2;
         gl.round_box({at, ky + kh * 0.08f, width, kh}, kh * 0.22f, a(0xBE15130Fu));
@@ -183,13 +185,13 @@ inline float hint_pill(GlPresenter& gl, float x, float y, float h, const std::st
     };
     float cx = x + pad;
     if (kw > 0 && icon) {
-        gl.label(cx, y + (h - icap) / 2, icap, key, 0xFFEDE6D2u, 0, 0, 0, alpha);
+        gl.label(cx, y + (h - icap) / 2, icap, key, look.ink, 0, 0, 0, alpha);
         cx += kw + pad;
     } else if (kw > 0) {
         keycap(cx, kw, key);
         cx += kw + pad;
     }
-    gl.label(cx, y + (h - cap) / 2, cap, word, 0xFFF6F1E4u, 0, 0, 0, alpha);
+    gl.label(cx, y + (h - cap) / 2, cap, word, look.ink, 0, 0, 0, alpha);
     if (kw2 > 0) keycap(cx + ww + pad, kw2, key2);
     return w;
 }

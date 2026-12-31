@@ -3,11 +3,12 @@
 
 #include "button_icons.hpp"
 #include "gl_present.hpp"
+#include "notice.hpp"
 #include "vehicle_hints.hpp"
 
 namespace ntr {
 
-// The name alone in the key hints' dark box (single_draw.hpp's pill, no word): its width; `draw` false: only that.
+// The name alone in the key hints' box (single_draw.hpp's pill, no word): its width; `draw` false: only that.
 inline float vehicle_hint_pill(GlPresenter& gl, float x, float y, float h, const std::string& key, bool draw = true) {
     const bool icon = icons::starts_with_icon(key);
     const float pad = h * 0.16f, cap = icon ? h * 0.76f / icons::kTimesCapital : h * 0.42f;
@@ -15,8 +16,9 @@ inline float vehicle_hint_pill(GlPresenter& gl, float x, float y, float h, const
     if (kw <= 0) return 0;  // (no HD font)
     const float side = icon ? pad : h * 0.3f, w = std::max(h, kw + 2 * side);
     if (!draw) return w;
-    gl.round_box({x, y, w, h}, h * 0.3f, 0xB81B1D24u);
-    gl.label(x + (w - kw) / 2, y + (h - cap) / 2, cap, key, 0xFFF6F1E4u, 0, 0, 0, 0.92f);
+    const notice::Look& look = notice::hint_look();
+    notice::plate(gl, x, y, w, h, look, 0.92f);
+    gl.label(x + (w - kw) / 2, y + (h - cap) / 2, cap, key, look.ink, 0, 0, 0, 0.92f);
     return w;
 }
 
