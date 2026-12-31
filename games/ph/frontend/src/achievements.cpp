@@ -1065,6 +1065,7 @@ AchievementsSnapshot Achievements::snapshot() const {
 
 bool Achievements::active_toast(uint64_t now_ms, AchievementToast& out) const {
     std::lock_guard<std::mutex> lock(mutex_);
+    if (!popups_.load(std::memory_order_relaxed)) toast_queue_.clear();
     while (!toast_queue_.empty()) {
         AchievementToast& front = toast_queue_.front();
         if (front.shown_ms == 0) front.shown_ms = now_ms;

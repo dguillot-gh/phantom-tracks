@@ -216,7 +216,10 @@ floor, its left half to the one before (a phone without a controller shows an ar
 menu switched off, the same button goes to the next floor each time, and from
 the last back to B1. Then go down to 1F as usual, where the sand timer starts, and 1F's stairs down lead to the floor
 picked instead of B1. Link arrives as if he had come down that floor's own stairs: the floor starts fresh, and keys from
-floors above are not carried down. L and R use the items in the hall as everywhere else. The floors are kept for every save file alike.
+floors above are not carried down. It also starts with the time he had when he
+last walked down to it, shown beside each floor (*B7, 9:40*), as the game's own shortcut to the halfway room does: each visit's
+first arrival on a floor is kept, in `temple_times.txt`, and sand won since is added. A floor reached before this was kept has
+all of the time until Link walks down to it again; one minute is the least. L and R use the items in the hall as everywhere else. The floors are kept for every save file alike.
 
 ## Testing and reporting issues
 

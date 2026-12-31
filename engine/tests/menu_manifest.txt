@@ -24,6 +24,7 @@ ph DISPLAY main display.picture choice Pixel scaling
 ph DISPLAY main display.minimap toggle Minimap
 ph DISPLAY main display.minimap_edit action Move and resize minimap
 ph DISPLAY main display.fps choice FPS counter
+ph DISPLAY main display.trophy_popups toggle Achievement pop-ups
 ph GRAPHICS main graphics.renderer choice Renderer
 ph GRAPHICS main graphics.resolution choice Resolution
 ph GRAPHICS main graphics.textures choice Texture filter

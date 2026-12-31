@@ -7,6 +7,7 @@
 #include <fstream>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <system_error>
 #include <vector>
 
@@ -27,6 +28,26 @@ std::map<int, int> g_floors;  // map -> the entrance Link first arrived at (from
 std::filesystem::path g_file;
 int g_selected = -1;           // the map the lobby's stairs lead to; -1: the game's own (the first floor)
 std::atomic<int> g_course{-1};  // the course Link is in (from the last frame)
+ph::temple::FloorTimes g_times;  // the time each floor was reached with
+std::filesystem::path g_times_file;
+uint32_t g_owned = 0;            // the sand Link owns, frames (from the last frame)
+
+void save_times_locked() {
+    if (g_times_file.empty()) return;
+    std::ofstream f(g_times_file, std::ios::trunc);
+    for (const auto& [map, used] : g_times.used) f << map << " " << used << "\n";
+}
+
+// What each floor past B1 starts with, seconds (one without a time kept: all of it).
+std::map<int, int> starts_locked() {
+    std::map<int, int> t;
+    if (g_owned)
+        for (const auto& [map, entrance] : g_floors) {
+            const auto it = g_times.used.find(map);
+            if (map >= 2) t[map] = ph::temple::start_seconds(g_owned, it == g_times.used.end() ? 0 : it->second);
+        }
+    return t;
+}
 
 void save_locked() {
     if (g_file.empty()) return;
@@ -65,9 +86,14 @@ extern "C" int ph_find_exit(NtrCpu* c) {
     for (uint32_t k = 0; k < 0x18u; k += 4) ntr_wr32(c, out + k, ntr_rd32(c, found + k));
     c->r[0] = 1;
     ph::warp::note_exit();
-    if (ph::warp::take(c, out)) return 1;  // (developer: an armed warp takes this exit)
-
     const int32_t from = g_course.load();
+    const int from_map = ph::warp::current_map();
+    if (ph::warp::take(c, out)) {  // (developer: an armed warp takes this exit)
+        std::lock_guard<std::mutex> lock(g_mutex);
+        g_times.exit(-1, 0, int(ntr_rd32(c, out + 0x00u)), ntr_rd8(c, out + 0x12u), false);
+        return 1;
+    }
+
     const int32_t dest = int32_t(ntr_rd32(c, out + 0x00u));
     const int map = ntr_rd8(c, out + 0x12u), entrance = ntr_rd8(c, out + 0x13u);
     // (The game asks again every few frames while Link walks through: logged once per change.)
@@ -78,8 +104,9 @@ extern "C" int ph_find_exit(NtrCpu* c) {
         std::fprintf(stderr, "temple: exit %u from course %d -> course %d map %d entrance %d\n", id, from, dest, map,
                      entrance);
     }
-    if (dest != kTempleCourse) return 1;
     std::lock_guard<std::mutex> lock(g_mutex);
+    g_times.exit(from, from_map, dest, map, false);
+    if (dest != kTempleCourse) return 1;
     if (!g_floors.count(map)) {
         g_floors[map] = entrance;
         save_locked();
@@ -93,6 +120,7 @@ extern "C" int ph_find_exit(NtrCpu* c) {
         if (it != g_floors.end()) {
             ntr_wr8(c, out + 0x12u, uint8_t(it->first));
             ntr_wr8(c, out + 0x13u, uint8_t(it->second));
+            g_times.exit(from, from_map, dest, it->first, true);
             std::fprintf(stderr, "temple: 1F stairs -> map %d entrance %d\n", it->first, it->second);
         }
     }
@@ -112,11 +140,22 @@ void set_dir(const std::filesystem::path& dir, bool all_floors) {
     int map = 0, entrance = 0;
     while (f >> map >> entrance)
         if (map >= 0 && map < 256 && entrance >= 0 && entrance < 256) g_floors[map] = entrance;
+    g_times = {};
+    g_times_file = dir / "temple_times.txt";
+    std::ifstream t(g_times_file);
+    int used = 0;
+    while (t >> map >> used)
+        if (map >= 2 && map <= kLastMap && used >= 0 && used < 6000) g_times.used[map] = used;
     if (all_floors)  // (the dev sandbox: any floor, from any story save; arriving by the stairs from the floor above)
         for (int map = 0; map <= ph::temple::kLastMap; map++) g_floors[map] = kStairsEntrance;
 }
 
-void frame(const std::function<uint32_t(uint32_t)>& peek32, int step) {
+void state_loaded() {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    g_times.forget();
+}
+
+void frame(const std::function<uint32_t(uint32_t)>& peek32, const std::function<void(uint32_t, uint32_t)>& poke32, int step) {
     const uint32_t field0 = peek32(kMapManager);
     int32_t course = -1;
     if (field0 >= 0x02000000u && field0 < 0x02400000u) {
@@ -130,8 +169,22 @@ void frame(const std::function<uint32_t(uint32_t)>& peek32, int step) {
         }
     }
     g_course = course;
-    if (course != kLobbyCourse || !step) return;
     std::lock_guard<std::mutex> lock(g_mutex);
+    const int map = ph::warp::current_map();
+    const Sand sand = course == kTempleCourse || course == kLobbyCourse ? read_sand(peek32) : Sand{};
+    g_owned = sand.owned;
+    std::optional<uint32_t> set;
+    if (g_times.frame(course, map, sand, set)) {
+        save_times_locked();
+        std::fprintf(stderr, "temple: %s reached with %s used, %s left\n", floor_name(map),
+                     clock_text(g_times.used[map]).c_str(), clock_text(int(sand.left / kSecond)).c_str());
+    }
+    if (set) {
+        poke32(sand.at, *set);
+        std::fprintf(stderr, "temple: %s starts with %s (it was %s)\n", floor_name(map),
+                     clock_text(int(*set / kSecond)).c_str(), clock_text(int(sand.left / kSecond)).c_str());
+    }
+    if (course != kLobbyCourse || !step) return;
     if (choosing_locked()) g_selected = next_floor(picker_choices(g_floors), g_selected, step);
 }
 
@@ -142,7 +195,7 @@ bool choosing() {
 
 ntr::travel::View travel_view(uint32_t items) {
     std::lock_guard<std::mutex> lock(g_mutex);
-    ntr::travel::View v = floor_view(picker_choices(g_floors), g_selected, items);
+    ntr::travel::View v = floor_view(picker_choices(g_floors), g_selected, items, starts_locked());
     v.can = choosing_locked();
     if (!v.can) v.why = v.places.size() > 1 ? "Chosen in the Entry Hall." : "No floor below B1 reached yet.";
     return v;
@@ -163,7 +216,10 @@ void choose(int map) {
 std::string picker_text() {
     std::lock_guard<std::mutex> lock(g_mutex);
     if (!choosing_locked()) return {};
-    return std::string("1F stairs lead to ") + floor_name(g_selected < 2 ? 1 : g_selected);
+    const std::map<int, int> starts = starts_locked();
+    const auto t = starts.find(g_selected);
+    return std::string("1F stairs lead to ") + floor_name(g_selected < 2 ? 1 : g_selected) +
+           (t == starts.end() ? "" : ", " + clock_text(t->second));
 }
 
 }  // namespace ph::temple

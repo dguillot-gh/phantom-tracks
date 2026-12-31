@@ -489,7 +489,8 @@ void draw_travel(const Painter& P, const Menu& m) {
         const float y = float(b.y + b.h / 2);
         const bool floors = v.marked >= 0;  // (the temple's, no cyclone's)
         if (!floors) P.icon(kPicCyclone, float(b.x + 12), y, d.unlocked);
-        if (floors && d.id == v.marked) P.text(float(b.x + b.w - 6), y, v.mark, kGold, 2);
+        P.text(float(b.x + b.w - 6), y, d.note.c_str(), tr::usable(v, i) ? kInk : kDim, 2);
+        if (floors && d.id == v.marked) P.text(float(b.x + b.w - (d.note.empty() ? 6 : 44)), y, v.mark, kGold, 2);
         P.text(float(b.x + (floors ? 8 : 24)), y, d.row(), tr::usable(v, i) ? kInk : kDim);
         if (!d.unlocked) P.text(float(b.x + b.w - 6), y, "Not found yet", kDim, 2);
         if (i == m.cursor()) P.corners(Box{b.x, b.y, b.w, b.h}, 1);
@@ -586,6 +587,29 @@ void draw_wheel(ntr::GlPresenter& gl, const Art& art, bool& uploaded, const ntr:
     P.text(x, 17, take, kCream), x += a + 12;
     P.key(x + kb / 2, 18, "B"), x += kb + 4;
     P.text(x, 17, "Close", kCream);
+}
+
+void draw_timer(ntr::GlPresenter& gl, const Art& art, bool& uploaded, const sand_timer::Timer& timer, const ntr::Rect& picture,
+                float px, float alpha) {
+    if (!timer.shown || !art.ok() || alpha <= 0.0f) return;
+    upload(gl, art, uploaded);
+    // (the game's own spacing, DS pixels: a digit every 13, 7 for the colon, the hourglass before them)
+    constexpr float kTop = 3.0f, kHigh = 26.0f, kGlass = 24.0f, kDigit = 13.0f, kColon = 7.0f;
+    const float width = kGlass + 4 * kDigit + kColon;
+    float x = picture.x + (picture.w - width * px) / 2;
+    const auto put = [&](int id, float cell) {
+        const Art::Piece& p = art.piece(id);
+        if (!p.empty())
+            gl.ui_image_part(kAtlasSlot,
+                             {x + (cell - float(p.w)) * px / 2, picture.y + (kTop + (kHigh - float(p.h)) / 2) * px, float(p.w) * px, float(p.h) * px},
+                             float(p.x) / float(art.width()), float(p.y) / float(art.height()), float(p.x + p.w) / float(art.width()),
+                             float(p.y + p.h) / float(art.height()), alpha);
+        x += cell * px;
+    };
+    const int zero = timer.low ? kPicTimerLow0 : kPicTimerDigit0;
+    put(kPicTimerGlass0 + timer.glass, kGlass);
+    put(zero + timer.minutes / 10, kDigit), put(zero + timer.minutes % 10, kDigit), put(zero + 10, kColon);
+    put(zero + timer.seconds / 10, kDigit), put(zero + timer.seconds % 10, kDigit);
 }
 
 }  // namespace ph::adventure

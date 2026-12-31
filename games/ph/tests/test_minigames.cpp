@@ -248,6 +248,10 @@ void test_floors() {
         return s;
     };
     CHECK(labels(0) == "" && labels(1u << 2) == "4 " && labels(1u << 3) == "13 " && labels(0x1E) == "4 13 17 ");
+    // The time each starts with, beside it and on the line.
+    const ntr::travel::View timed = ph::temple::floor_view(every, 10, 0, {{2, 1500}, {10, 580}});
+    CHECK(timed.places[0].note.empty() && timed.places[1].note == "25:00" && v.places[1].note.empty());
+    CHECK(ntr::travel::line(timed, ntr::travel::first_row(timed)) == "1F stairs lead to B7, 9:40");
     CHECK(ntr::travel::line(ph::temple::floor_view(every, 4, 0x1E), 3) == "1F stairs lead to the room below B3");
     const ntr::travel::View few = ph::temple::floor_view({-1, 2}, -1);
     CHECK(few.marked == 1 && few.places.size() == 2 && ntr::travel::first_row(few) == 0);
