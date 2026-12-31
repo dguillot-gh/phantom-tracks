@@ -37,13 +37,15 @@ inline Layout layout(std::span<const uint8_t> f) {
     size_t a = 32;
     for (uint32_t i = 0, n = u32(12); i < n && i < 16; i++) {
         const uint32_t tag = u32(a), size = u32(a + 4);
-        if (size < 8 || size > f.size() - a) return {};
+        // (Most of the game's files leave out the end of the last section's padding, up to 32 bytes.)
+        const size_t left = f.size() - a;
+        if (size < 8 || size > left + (i + 1 == n ? 31 : 0)) return {};
         if (tag == 0x31464E49u && size >= 16) l.at[1] = uint32_t(a), l.group = int(u32(a + 12) & 0xFFFF);  // "INF1"
         else if (tag == 0x31574C46u) l.at[2] = uint32_t(a);                                                // "FLW1"
         else if (tag == 0x31494C46u) l.at[3] = uint32_t(a);                                                // "FLI1"
         else if (tag == 0x31544144u) l.at[4] = uint32_t(a) + 8;                                            // "DAT1"
         a += size;
-        if (a == f.size() && i + 1 < n) return {};
+        if (a >= f.size() && i + 1 < n) return {};
     }
     if (!l.at[1] || !l.at[4]) return {};
     return l;

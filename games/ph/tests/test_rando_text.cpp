@@ -36,7 +36,16 @@ int main() {
     const Layout b = layout(file(13, 7, true));
     CHECK(b.group == 13 && b.at[2] == 72 && b.at[3] == 84);
     std::vector<uint8_t> f = file(13, 7, true);
-    f.resize(f.size() - 4);  // cut off
+    const auto longer = [](uint32_t more) {  // the last section says it is longer than what is there
+        std::vector<uint8_t> v = file(13, 7, true);
+        v[88] = uint8_t(v[88] + more);
+        return layout(v);
+    };
+    CHECK(longer(24).group == 13 && longer(24).at[3] == 84);  // (as the game's own files)
+    CHECK(longer(32).group == -1);
+    f.resize(80);  // cut off in the section before
+    CHECK(layout(f).group == -1);
+    f.resize(84);  // the last section is missing
     CHECK(layout(f).group == -1);
     f.resize(20);
     CHECK(layout(f).group == -1 && layout({}).group == -1);
