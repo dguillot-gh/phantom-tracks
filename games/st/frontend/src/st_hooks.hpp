@@ -48,15 +48,20 @@ struct Addresses {
     uint32_t save_manager;
 };
 
-// Dizziness off (the "Dizziness" setting; LinkFarore's ST-PC-Recomp, commit 039f0f44, assist_st.c st_no_dizzy): Link's
-// meter, +0x30 of the object at *0x027E066C (each roll or spin adds 2, seven rolls daze him), is kept at 0. The object
-// is known by its two pointers, so anything else there (a scene without Link) is left alone.
+// Dizziness off (the "Dizziness" setting; after LinkFarore's ST-PC-Recomp, commit 039f0f44, assist_st.c st_no_dizzy).
+// Link's state object, at *0x027E066C, keeps a meter (+0x30; what filled it at +0x2C: 0 spins, 1 rolls): each roll or
+// spin adds 2, and at 7 he is dizzy. The Swordsman's Scroll reads it too: a spin begun at 3 or more is the great spin
+// (the state, +0x68, 38 or 39), which adds 5 as it ends. So rolls are kept at 0, spins at 4 (the next still makes 6),
+// and a great spin under way at 0 (it ends at 5). The object is known by its two pointers, so anything else there (a
+// scene without Link) is left alone.
 constexpr uint32_t kDizzy = 0x027E066C;
 inline void no_dizziness(const std::function<uint32_t(uint32_t)>& peek, const std::function<bool(uint32_t, uint32_t)>& poke) {
     const uint32_t o = peek(kDizzy);
     if (o < 0x02000000u || o >= 0x02400000u || (o & 3) || peek(o + 4) != 0x027E0478u || peek(o + 8) != 0x027E05CCu) return;
+    const uint32_t state = peek(o + 0x68);
+    const int most = peek(o + 0x2C) == 0 && state != 38 && state != 39 ? 4 : 0;
     const uint32_t w = peek(o + 0x30);
-    if (int16_t(w & 0xFFFF) > 0) poke(o + 0x30, w & 0xFFFF0000u);
+    if (int16_t(w & 0xFFFF) > most) poke(o + 0x30, (w & 0xFFFF0000u) | uint32_t(most));
 }
 
 // The same in every release (DTCM; zeldaret/st include/Unknown): pointers to the game's state, for the inspector.

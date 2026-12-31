@@ -423,7 +423,38 @@ static void test_no_dizziness() {
     const auto peek = [&](uint32_t a) { return m.count(a) ? m[a] : 0u; };
     const auto poke = [&](uint32_t a, uint32_t v) { m[a] = v; return true; };
     no_dizziness(peek, poke);
-    CHECK(m[0x02200020] == 0x000C1234 && m[0x02300010] == 0x00005678);
+    CHECK(m[0x02200020] == 0x000F1234 && m[0x02300010] == 0x00005678);  // (the great spin's turns are its own)
+    // The Swordsman's Scroll, as the game counts: two spins make 4, the third (3 or more) is the great spin, which
+    // turns 15 times and adds 5; never dizzy (7), however many follow.
+    const auto meter = [&] { return int(m[0x02300010] >> 16); };
+    const auto add = [&](uint32_t n) { m[0x02300010] += n << 16; };
+    m[0x02300014] = 0x0001000F;  // (filled by spins)
+    for (int round = 0; round < 3; ++round) {
+        m[0x02300010] = 0x00005678;
+        for (int spin = 0; spin < 2; ++spin) {
+            m[0x0220001C] = 5, add(2);
+            no_dizziness(peek, poke);
+        }
+        CHECK(meter() == 4);
+        m[0x0220001C] = round == 1 ? 8 : 7;
+        for (uint32_t turn = 1; turn <= 15; ++turn) {
+            m[0x02200020] = turn << 16;
+            no_dizziness(peek, poke);
+            CHECK(m[0x02200020] == turn << 16 && meter() == 0);
+        }
+        add(5);
+        CHECK(meter() < 7);
+        no_dizziness(peek, poke);
+    }
+    m[0x0220001C] = 6;  // (without the scroll: spin after spin)
+    for (int spin = 0; spin < 10; ++spin) {
+        add(2);
+        CHECK(meter() < 7);
+        no_dizziness(peek, poke);
+    }
+    m[0x02300014] = 0x0002000F, m[0x02300010] = 0x00025678;  // (rolls)
+    no_dizziness(peek, poke);
+    CHECK(m[0x02300010] == 0x00005678);
     m[0x02300010] = 0xFFFF5678;  // (-1: left alone)
     no_dizziness(peek, poke);
     CHECK(m[0x02300010] == 0xFFFF5678);
