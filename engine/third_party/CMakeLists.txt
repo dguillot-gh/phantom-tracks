@@ -1529,11 +1529,7 @@ add_library(melonds_core STATIC
   ${MS}/NDSCart/CartRetailIR.cpp ${MS}/NDSCart/CartRetailBT.cpp ${MS}/NDSCart/CartSD.cpp
   ${MS}/NDSCart/CartHomebrew.cpp ${MS}/NDSCart/CartR4.cpp
   ${MS}/fatfs/ff.c ${MS}/fatfs/ffsystem.c ${MS}/fatfs/ffunicode.c
-  ${MS}/sha1/sha1.c ${MS}/tiny-AES-c/aes.c ${MS}/xxhash/xxhash.c ${MS}/blip-buf/blip_buf.c
-  # OpenGL renderers (classic and compute-shader 3D, upscaled 2D) and the GL function loader they use.
-  ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/GPU_OpenGL.cpp ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/GPU2D_OpenGL.cpp
-  ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/GPU3D_OpenGL.cpp ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/GPU3D_Compute.cpp
-  ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/GPU3D_TexcacheOpenGL.cpp ${MS}/OpenGLSupport.cpp ${MS}/frontend/glad/glad.c)
+  ${MS}/sha1/sha1.c ${MS}/tiny-AES-c/aes.c ${MS}/xxhash/xxhash.c ${MS}/blip-buf/blip_buf.c)
 set_target_properties(melonds_core PROPERTIES CXX_STANDARD 17)
 target_include_directories(melonds_core SYSTEM PUBLIC ${MS} ${CMAKE_CURRENT_BINARY_DIR}/melonds_gen)
 # (melonds_patched first: its texture cache headers replace melonDS's everywhere, see the texture filters above)
@@ -1541,11 +1537,42 @@ target_include_directories(melonds_core SYSTEM BEFORE PUBLIC ${CMAKE_CURRENT_BIN
 target_link_libraries(melonds_core PUBLIC ntr_texfilter)
 # (the seam camera's clip transform and render choice: runtime/include/ntr/seam_camera.h, in GPU3D.cpp and GPU.cpp)
 target_include_directories(melonds_core PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../runtime/include)  # (engine/third_party/texfilter; its header is in the cache's)
-# (PlatformOGL.h's fallback for MELONDS_GL_HEADER is double-quoted, so define it as melonDS's frontend does.)
-if(NTR_GLES_SHADERS)
-  target_compile_definitions(melonds_core PRIVATE NTR_GLES_SHADERS=1)  # (ffcc_hd_sprites.inc has its own shaders)
+
+if(NTR_METAL)
+  set(NTR_METAL_BACKEND_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../backends/melonds/metal)
+  set(NTR_METAL_BACKEND_MM_SRCS
+    ${NTR_METAL_BACKEND_DIR}/MetalContext.mm
+    ${NTR_METAL_BACKEND_DIR}/GPU3D_TexcacheMetal.mm
+    ${NTR_METAL_BACKEND_DIR}/GPU3D_Metal.mm
+    ${NTR_METAL_BACKEND_DIR}/GPU2D_Metal.mm
+    ${NTR_METAL_BACKEND_DIR}/GPU_Metal.mm)
+  add_library(ntr_metal_backend STATIC
+    ${NTR_METAL_BACKEND_MM_SRCS}
+    ${NTR_METAL_BACKEND_DIR}/MetalHudLayout.cpp)
+  set_target_properties(ntr_metal_backend PROPERTIES CXX_STANDARD 20 OBJCXX_STANDARD 20)
+  set_source_files_properties(${NTR_METAL_BACKEND_MM_SRCS} PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+  target_compile_options(ntr_metal_backend PRIVATE -Wall -Wextra -Wno-unused-parameter -fwrapv)
+  target_include_directories(ntr_metal_backend PUBLIC ${NTR_METAL_BACKEND_DIR}
+    PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../runtime/include)
+  target_include_directories(ntr_metal_backend SYSTEM PRIVATE ${MS} ${CMAKE_CURRENT_BINARY_DIR}/melonds_gen)
+  target_include_directories(ntr_metal_backend SYSTEM BEFORE PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched)
+  target_compile_definitions(ntr_metal_backend PUBLIC NTR_METAL=1)
+  target_link_libraries(ntr_metal_backend PUBLIC "-framework Metal" "-framework QuartzCore" ntr_texfilter)
+  target_link_libraries(melonds_core PUBLIC ntr_metal_backend)
+  target_include_directories(melonds_core PUBLIC ${NTR_METAL_BACKEND_DIR})
+  target_compile_definitions(melonds_core PUBLIC NTR_METAL=1)
+else()
+  # OpenGL renderers (classic and compute-shader 3D, upscaled 2D) and the GL function loader they use.
+  target_sources(melonds_core PRIVATE
+    ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/GPU_OpenGL.cpp ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/GPU2D_OpenGL.cpp
+    ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/GPU3D_OpenGL.cpp ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/GPU3D_Compute.cpp
+    ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/GPU3D_TexcacheOpenGL.cpp ${MS}/OpenGLSupport.cpp ${MS}/frontend/glad/glad.c)
+  # (PlatformOGL.h's fallback for MELONDS_GL_HEADER is double-quoted, so define it as melonDS's frontend does.)
+  if(NTR_GLES_SHADERS)
+    target_compile_definitions(melonds_core PRIVATE NTR_GLES_SHADERS=1)  # (ffcc_hd_sprites.inc has its own shaders)
+  endif()
+  target_compile_definitions(melonds_core PUBLIC OGLRENDERER_ENABLED MELONDS_GL_HEADER=\"frontend/glad/glad.h\")
 endif()
-target_compile_definitions(melonds_core PUBLIC OGLRENDERER_ENABLED MELONDS_GL_HEADER=\"frontend/glad/glad.h\")
 
 # The GL renderers' GLSL sources, embedded as C string headers (as melonDS's own OpenGL_shaders/CMakeLists.txt does).
 set(MELONDS_SHADERS 2DLayerPreVS 2DLayerPreFS 2DSpritePreVS 2DSpritePreFS 2DSpriteVS 2DSpriteFS 2DCompositorVS
@@ -1814,25 +1841,27 @@ if(ANDROID OR NTR_GLES_SHADERS)
                ${CMAKE_CURRENT_SOURCE_DIR}/gles_shader_fixes.cmake)
 endif()
 
-set(melonds_shader_headers)
-foreach(sh ${MELONDS_SHADERS})
-  set(out ${CMAKE_CURRENT_BINARY_DIR}/melonds_gen/OpenGL_shaders/${sh}.h)
-  set(in ${MS}/OpenGL_shaders/${sh}.glsl)
-  if(sh MATCHES "^(2DCompositorVS|2DCompositorFS|2DSpriteVS|2DSpriteFS|FinalPassFS|CaptureFS|3DClearFS|3DClearBitmapFS|3DRenderVS|3DRenderFS)$")
-    set(in ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/OpenGL_shaders/${sh}.glsl)
-  endif()
-  if(ANDROID OR NTR_GLES_SHADERS)
-    set(in ${GLES_OUT_DIR}/${sh}.glsl)
-  endif()
-  add_custom_command(OUTPUT ${out}
-    COMMAND ${CMAKE_COMMAND} -D INPUT_FILE=${in} -D OUTPUT_FILE=${out} -D VAR_NAME=${sh}
-            -P ${MELONDS_DIR}/cmake/MakeEmbed.cmake
-    DEPENDS ${in} ${MELONDS_DIR}/cmake/MakeEmbed.cmake
-    VERBATIM)
-  list(APPEND melonds_shader_headers ${out})
-endforeach()
-add_custom_target(melonds_shaders DEPENDS ${melonds_shader_headers})
-add_dependencies(melonds_core melonds_shaders)
+if(NOT NTR_METAL)
+  set(melonds_shader_headers)
+  foreach(sh ${MELONDS_SHADERS})
+    set(out ${CMAKE_CURRENT_BINARY_DIR}/melonds_gen/OpenGL_shaders/${sh}.h)
+    set(in ${MS}/OpenGL_shaders/${sh}.glsl)
+    if(sh MATCHES "^(2DCompositorVS|2DCompositorFS|2DSpriteVS|2DSpriteFS|FinalPassFS|CaptureFS|3DClearFS|3DClearBitmapFS|3DRenderVS|3DRenderFS)$")
+      set(in ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/OpenGL_shaders/${sh}.glsl)
+    endif()
+    if(ANDROID OR NTR_GLES_SHADERS)
+      set(in ${GLES_OUT_DIR}/${sh}.glsl)
+    endif()
+    add_custom_command(OUTPUT ${out}
+      COMMAND ${CMAKE_COMMAND} -D INPUT_FILE=${in} -D OUTPUT_FILE=${out} -D VAR_NAME=${sh}
+              -P ${MELONDS_DIR}/cmake/MakeEmbed.cmake
+      DEPENDS ${in} ${MELONDS_DIR}/cmake/MakeEmbed.cmake
+      VERBATIM)
+    list(APPEND melonds_shader_headers ${out})
+  endforeach()
+  add_custom_target(melonds_shaders DEPENDS ${melonds_shader_headers})
+  add_dependencies(melonds_core melonds_shaders)
+endif()
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "AMD64|x86_64")
   target_compile_definitions(melonds_core PUBLIC ARCHITECTURE_x86_64=1)
 elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "arm64|aarch64|ARM64")
