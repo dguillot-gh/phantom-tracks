@@ -812,6 +812,79 @@ void test_boomerang_pen_round_orbs() {
     }
 }
 
+// The games' side, as their code does it, on the ground: the pen is read every other frame and the path kept from it, at most
+// 64 points (Spirit Tracks: the way filled in with steps of half a unit; Phantom Hourglass: the pen's own points, none nearer
+// than that to the last); the boomerang flies half a unit a step to each point in turn, and on to the next from 0.3 off.
+struct Flight {
+    std::vector<ntr::WayPoint> path, flown;
+    void pen(float x, float z, bool fills) {
+        if (path.empty()) return path.push_back({x, z});
+        const float dx = x - path.back().x, dz = z - path.back().z, d = std::hypot(dx, dz);
+        if (d < 0.5f) return;
+        if (!fills && path.size() < 64) path.push_back({x, z});
+        const ntr::WayPoint from = path.back();
+        if (fills)
+            for (int i = 1; i <= int(d / 0.5f) && path.size() < 64; i++) path.push_back({from.x + dx / d * 0.5f * float(i), from.z + dz / d * 0.5f * float(i)});
+    }
+    void fly() {
+        ntr::WayPoint at = path[0];
+        flown.push_back(at);
+        for (size_t to = 0; flown.size() < 400;) {
+            const auto off = [&] { return std::hypot(path[to].x - at.x, path[to].z - at.z); };
+            if (off() <= 0.3f && ++to == path.size()) return;
+            const float d = std::max(off(), 0.001f);
+            at.x += (path[to].x - at.x) / d * 0.5f, at.z += (path[to].z - at.z) / d * 0.5f;
+            flown.push_back(at);
+        }
+        assert(false);  // (it never got there)
+    }
+};
+
+// Five orbs in a row, struck in any order that skips some: as shown, so it flies, and nothing but the marks is struck before
+// its turn.
+void test_boomerang_flight_is_the_line() {
+    const float kPx = 27.0f, kLinkX = 128, kLinkY = 160;
+    const std::vector<std::vector<int>> orders = {{0, 2, 4, 1, 3}, {1, 3}, {3, 1}, {0, 4}, {4, 2, 0}, {2, 0, 3}, {1, 2, 3}};
+    for (const auto& order : orders)
+        for (const bool fills : {true, false})
+            for (const int phase : {0, 1}) {
+                ntr::ThrowWay way;
+                ntr::WayPoint to[5];
+                ntr::WayBlock row[5];
+                for (int i = 0; i < 5; i++) row[i] = {float(i - 2) * 2, -4, uint64_t(i + 1)};
+                for (size_t i = 0; i < order.size(); i++) to[i] = {row[order[i]].x, row[order[i]].z, row[order[i]].id};
+                way = ntr::throw_way::plan(to, int(order.size()), row, 5, [](float x, float z) { return std::abs(x) < 4.5f && z < 1; });
+                assert(way.clear && way.length < ntr::kLongestThrow);
+                ntr::ItemAim aim;
+                ntr::AimCtx c = ctx_for(kItems[3]);
+                c.anchor_x = kLinkX, c.anchor_y = kLinkY, c.target = c.lock = true, c.route = way.count;
+                for (int i = 0; i < way.count; i++) c.route_x[i] = kLinkX + way.p[i].x * kPx, c.route_y[i] = kLinkY + way.p[i].z * kPx;
+                Flight f;
+                for (int k = 0; k < 400; k++) {
+                    const ntr::AimOut o = aim.step(c, {}, {});
+                    if (!aim.routing()) c.route = 0;
+                    if (o.touch.on && k % 2 == phase) f.pen((float(o.touch.x) - kLinkX) / kPx, (float(o.touch.y) - kLinkY) / kPx, fills);
+                }
+                assert(f.path.size() > 4 && f.path.size() < 64);
+                f.fly();
+                size_t next = 0;
+                float worst = 0;
+                for (const ntr::WayPoint& p : f.flown) {
+                    float x = 0, z = 0, off = 1e9f;
+                    for (int i = 0; i < way.count; i++) off = std::min(off, ntr::throw_way::to_segment(p.x, p.z, x, z, way.p[i].x, way.p[i].z)), x = way.p[i].x, z = way.p[i].z;
+                    worst = std::max(worst, off);
+                    for (const ntr::WayBlock& b : row) {
+                        if (std::hypot(p.x - b.x, p.z - b.z) > 0.65f) continue;  // (struck)
+                        if (next < order.size() && row[order[next]].id == b.id) next++;
+                        else assert(next > 0 && row[order[next - 1]].id == b.id);  // (the last one, not left yet)
+                    }
+                }
+                assert(next == order.size());
+                if (worst > 0.3f) std::printf("off the line by %.2f (fills %d, phase %d, first %d)\n", worst, fills, phase, order[0]);
+                assert(worst <= 0.3f);
+            }
+}
+
 // The one button (one_button.hpp) before Targets and ItemAim, as the games run them.
 struct OneRig {
     Rig rig;
@@ -1145,6 +1218,7 @@ int main() {
     test_boomerang_path_through_targets();
     test_boomerang_way_round_orbs();
     test_boomerang_pen_round_orbs();
+    test_boomerang_flight_is_the_line();
     test_choosing_nearest_and_ahead();
     test_choosing_sticky_and_disappear_and_none();
     test_hidden_done_unknown_boss_and_lockon();
