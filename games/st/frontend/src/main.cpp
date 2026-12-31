@@ -4282,8 +4282,9 @@ private:
             }
         }
         for (size_t i = 0; i < flute_spots.size(); i++) ntr::pad::flute_spots[i] = flute_spots[i];
-        if (single && single_hints_)  // (the key hints beside the minimap: "Map", "Hide")
-            ntr::draw_mini_hints(*gl_, single_, view.minimap, hint_keys, hint_hits, single_.mini_shown ? hint_fade_.shown() : 1.0f,
+        if (single && single_hints_ && !s_.menu_bar_open.load())  // (the key hints beside the minimap: "Map", "Hide")
+            ntr::draw_mini_hints(*gl_, single_, view.minimap, hint_keys, hint_hits,
+                                  (single_.mini_shown ? hint_fade_.shown() : 1.0f) * ntr::mini_hints_light(frame, single_.mini_shown),
                                   view.minimap_hints, corner_item_.rect(v.bottom, layer_wide(1) ? text_extra : 0, touch_moves, touch_move_count),
                                   mini_fade_.aside());
         if (single && single_.scene == ntr::SingleScene::Peek) {  // (the map peek: the big map over the darkened scene)

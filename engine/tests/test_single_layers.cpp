@@ -138,7 +138,9 @@ static void test_registers() {
     // (engine A faded: that is the touch screen's fade while engine A is on it, the top's while it is there)
     f.wide_layer = 1;
     CHECK(screen_fade(f, 1, &white) == 0.0f && white && screen_fade(f, 0) == 1.0f);
+    CHECK(mini_hints_light(f, true) == 0.0f && mini_hints_light(f, false) == 0.0f);
     f.wide_layer = 0;
+    CHECK(mini_hints_light(f, true) == 0.0f && mini_hints_light(f, false) == 1.0f);  // (the minimap alone dark: only what stands beside it)
     CHECK(screen_fade(f, 0) == 0.0f && screen_fade(f, 1) == 1.0f);
 }
 

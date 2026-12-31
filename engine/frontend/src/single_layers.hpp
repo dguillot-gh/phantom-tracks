@@ -61,6 +61,12 @@ inline float screen_fade(const Frame& f, int screen, bool* white = nullptr) {
     return master_fade(f, engine_of_screen(screen, f.wide_layer), white);
 }
 
+// How light the field's key hints are: they go dark with the picture and with the minimap beside them, on the way to
+// another screen (the Collection).
+inline float mini_hints_light(const Frame& f, bool mini_shown) {
+    return mini_shown ? std::min(screen_fade(f, 1), screen_fade(f, 0)) : screen_fade(f, 1);
+}
+
 // ---- what a picture shows (LayerJob::cpu pixels, 1x, `width` x 192) ----
 
 // The share (0..1) of the DS's 256 columns (the middle of a wide picture) that the picture's not see-through pixels
