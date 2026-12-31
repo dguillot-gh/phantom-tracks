@@ -3951,8 +3951,9 @@ private:
         ntr::set_even_veil(single && view.layout == Layout::Single);
         ntr::set_full_bars(single && view.layout == Layout::Single);
         ring_h_ = single && view.layout == Layout::Single ? float(h) : 0.0f;
-        // (Gleeok's heads are placed from what the game reads: without this the two lists have them in two places)
-        ffcc_seam_raw_read = single_seam_ || far_view ? 1 : 0;
+        // (Gleeok's heads are placed from what the game reads: without this the two lists have them in two places; in every
+        // layout with the one camera, not only Single; the Shooting Range has its own framing)
+        ffcc_seam_raw_read = (seam && !range_cam_) || far_view ? 1 : 0;
         // (the union: from the touch screen's list only, k 1; PT_UNION=0 leaves it out, a test)
         static const bool union_test_off = [] { const char* e = std::getenv("PT_UNION"); return e && e[0] == '0'; }();
         ffcc_seam_union = seam && ntr::seam_view().k == 1 && !union_test_off ? (range_cam_ ? 3 : 1) : 0;  // (3: the range's targets, all alike)
@@ -4038,8 +4039,9 @@ private:
             const ntr::Rect whole{v.top.x, v.top.y - float(ntr::kStoryBandY0) * px, v.top.w, 192.0f * px};
             gl_->draw_hd_text(0, whole, 0, nullptr, 0, &v.top);
         }
-        // (Single's one camera: the touch screen's 2D is over the whole window, OneCameraHud, and what goes on it too)
-        const ntr::Rect& flat = single_seam_ ? single_.hud : v.bottom;
+        // (the one camera, in every layout: the touch screen's 2D is over the whole window, OneCameraHud, and what goes on
+        // it too, a boss's name on its banner)
+        const ntr::Rect& flat = seam && !range_cam_ ? single_.hud : v.bottom;
         const int text_extra = single && ntr::plain_screens(single_.scene) ? 0 : extra;
         if (v.top_shown && !story && !single_seam_ && !far_drawn) {
             if (panes) gl_->framed_screen(frame, 0, v.top, float(h), 1.0f, extra > 0 && !map_pane, layer_held(0));

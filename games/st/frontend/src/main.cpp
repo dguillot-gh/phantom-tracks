@@ -3690,10 +3690,13 @@ private:
         ntr::set_even_veil(single && view.layout == Layout::Single);
         ntr::set_full_bars(single && view.layout == Layout::Single);
         ring_h_ = single && view.layout == Layout::Single ? float(h) : 0.0f;
-        ffcc_seam_raw_read = single_seam_ || far_view ? 1 : 0;
+        // (what hangs on a body - the sword in his hand, a tentacle's thorns - is placed from what the game reads back: in
+        // every layout with the one camera, not only Single, else the whip goes through the thorns: issue 540)
+        ffcc_seam_raw_read = seam || far_view ? 1 : 0;
         // (the union: from the touch screen's list only, k 1; PT_UNION=0 leaves it out, a test)
         static const bool union_test_off = [] { const char* e = std::getenv("PT_UNION"); return e && e[0] == '0'; }();
-        ffcc_seam_union = seam && ntr::seam_view().k == 1 && !union_test_off ? 1 : 0;
+        // (4: its models have another polygon ID in each list, and are not added twice for it)
+        ffcc_seam_union = seam && ntr::seam_view().k == 1 && !union_test_off ? 4 : 0;
         // (when the latch fell back to the halves, keep fitting in the background so a returning single camera re-arms it)
         ffcc_union_probe =
             !ffcc_seam_union && union_off_ && want_boss_cam && ntr::seam_view().k == 1 && !union_test_off ? 1 : 0;
@@ -3743,8 +3746,9 @@ private:
             const int behind = frame.wide_layer == 1 ? 1 : 0;
             gl_->backdrop(frame, behind, {0, 0, float(w), float(h)}, 106.0f / 256.0f, layer_wide(behind), layer_held(behind));
         }
-        // (Single's one camera: the touch screen's 2D is over the whole window, OneCameraHud, and what goes on it too)
-        const ntr::Rect& flat = single_seam_ ? single_.hud : v.bottom;
+        // (the one camera, in every layout: the touch screen's 2D is over the whole window, OneCameraHud, and what goes on
+        // it too, a boss's name on its banner)
+        const ntr::Rect& flat = seam ? single_.hud : v.bottom;
         const int text_extra = single && ntr::plain_screens(single_.scene) ? 0 : extra;
         const float ui = std::max(1.0f, SDL_GetWindowDisplayScale(window_));
         if (v.top_shown && !single_seam_ && !far_drawn) {
