@@ -323,6 +323,16 @@ def ph():
     for n_, (brown, dark, k, c, light, deep) in {"op_prev": ("#7b5220", "#523918", "#000", "#4abd31", "#6ad54a", "#187b00"), "op_prev_off": ("#7b5220", "#523918", "#6a6a6a", "#7bc56a", "#ace694", "#73a46a")}.items():
         d[n_] = path("M22.4,6V26.4L6,17.6Z", dark, f'stroke="{dark}" stroke-width="3" stroke-linejoin="round" transform="translate(.2 .4)"') + path("M21,5V25.6L4,15.3Z", k, f'stroke="{k}" stroke-width="2" stroke-linejoin="round"') + path("M21,5V25.6L4,15.3Z", c) + path("M21,5V9L8,15.6L4,15.3Z", light) + path("M20,15.4V20.4L8.4,15.8Z", deep)
         d[n_.replace("prev", "next")] = f'<g transform="matrix(-1 0 0 1 32 0)">{d[n_]}</g>'
+    # the fishing journal: the sizes in a purer green, the count and its words in ink
+    for n_, t, x0, x1, base, size in (("fy_m", "m", 1, 6.6, 7, 8), ("fy_cm", "cm", 1, 14.6, 7, 8), ("fy_largest", "Largest", 1, 39, 12, 10), ("fy_in", "in.", 1, 10.6, 12, 10), ("fy_ft", "ft.", 1, 15.4, 12, 10)):
+        d[n_] = text(t, x0, x1, base, size, "#fff", "#417b20", 2)
+    d["fy_x"] = line("M1.8,1.8L5.2,5.2M5.2,1.8L1.8,5.2", "#417b20", 3.4) + line("M1.8,1.8L5.2,5.2M5.2,1.8L1.8,5.2", "#fff", 1.5)
+    d["fy_lure"] = text("Big Catch Lure", 1.2, 70.8, 12, 10, "#fff", "#7b5200", 2)
+    for i in range(10):
+        d[f"fy{i}"] = digit(str(i), "#fff", "#417b20", 12, 11)
+        d[f"fj{i}"] = text(str(i), 3.6, 12.4, 14, 15.6, "#5a2900", "#8a5c06", .5)
+    d["fj_total"], d["fj_fish"] = text("Total", 1.4, 37.6, 14, 14.6, "#5a2900", "#7b5200", .4), text("Fish", 1.4, 28.4, 14, 14.6, "#5a2900", "#7b5200", .4)
+    d["fj_colon"] = circle(4, 6.4, 1.5, "#5a2900") + circle(4, 12.4, 1.5, "#5a2900")
     d["fz_x"] = line("M1.8,1.8L5.2,5.2M5.2,1.8L1.8,5.2", g, 3.4) + line("M1.8,1.8L5.2,5.2M5.2,1.8L1.8,5.2", w, 1.5)
     for i in range(10):
         d[f"fz{i}"] = digit(str(i), w, g, 12, 11)

@@ -239,10 +239,11 @@ def ph():
     d["route_on.0"] = f'<g transform="translate(-14 -8)">{text("Route", 14.8, 44, 18.6, 11.4, "#80c8f0", "#fff", 2.6)}</g>'
     d["bar_end.1"] = paper(32, GREEN, 28.4, 14, (18.4,))
     import collection
+    import treasures
     import creatures
     import extra
     d |= icons.ph()
-    return d | controls.ph() | maps.ph() | landmarks.ph() | timer.ph() | extra.ph(d) | creatures.ph() | collection.ph()
+    return d | controls.ph() | maps.ph() | landmarks.ph() | timer.ph() | extra.ph(d) | creatures.ph() | collection.ph() | treasures.ph()
 
 
 def st():
@@ -378,7 +379,8 @@ def st():
     d["route_label_on.1"] = f'<g transform="translate(-16 0)">{d["route_label_on.0"]}</g>'
     d["tab_l"], d["route_l"], d["heart_full"] = d["tab"], it["route"], d["heart_big"]
     d["flask_r.0"] = it["liquid_p"].replace("#3c1870", "#d42858").replace("#a058ff", "#ff7098")
+    import treasures
     import cargo
     import creatures
     import extra
-    return d | it | controls.st() | maps.st(d | it) | landmarks.st() | extra.st(d | it, st.parts) | creatures.st() | cargo.st()
+    return d | it | controls.st() | maps.st(d | it) | landmarks.st() | extra.st(d | it, st.parts) | creatures.st() | cargo.st() | treasures.st()
