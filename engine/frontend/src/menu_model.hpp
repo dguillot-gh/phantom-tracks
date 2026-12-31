@@ -66,7 +66,7 @@ struct MenuState {
     bool hd_text = false;      // HD vector dialogue text (RocknRoll One TrueType font)
     int mouse = 0;             // where the mouse may go during play (MouseFrame): 0 free, 1 while drawing, 2 on screen
     bool unpaced = false;      // developer option (testing only): no frame limit; not saved
-    int autosave = 0;          // minutes of play between autosaves (kAutosaveMinutes; 0: off)
+    int autosave = kAutosaveDefault;  // minutes of play between autosaves (kAutosaveMinutes; 0: off)
     int mouse_cursor = 0;      // the system's cursor over the game (mouse_cursor.hpp): 0 shown, 1 hidden while playing
     bool menu_pause = true;    // the game waits while the menu is open (off: it runs on behind it)
     bool dev_tab = false;      // the DEV tab shown (dev=1 in settings.ini; --dev shows it for one run too)

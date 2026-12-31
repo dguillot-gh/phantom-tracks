@@ -62,17 +62,23 @@ bool Inventory::has_song(int song) const {
 // (a song learned says it as well: they are learned on it)
 bool Inventory::has_flute() const { return ((item_flags[0] >> uint32_t(kFluteFlag)) & 1u) != 0u || song_count() > 0; }
 
-int Inventory::stamp_count() const {
-    constexpr uint32_t kMask = (1u << kTotalStamps) - 1u;
-    return std::popcount(stamps & kMask);
+int Inventory::stamp_count() const { return stamps; }
+
+int Inventory::heart_containers() const { return std::clamp(max_hearts / 4 - kStartHearts, 0, kTotalHeartContainers); }
+
+int Inventory::rabbit_count() const {
+    constexpr uint32_t kRest = (1u << (kTotalRabbits - 32)) - 1u;
+    return std::popcount(rabbits[0]) + std::popcount(rabbits[1] & kRest);
 }
+
+int Inventory::force_gem_count() const { return std::popcount(story[size_t(kGemFlagsWord)] & kGemFlags); }
 
 int Inventory::song_count() const {
     constexpr uint32_t kMask = (1u << kTotalSongs) - 1u;
     return std::popcount(uint32_t(songs) & kMask);
 }
 
-int Inventory::letter_count() const { return std::popcount(letters_read); }
+int Inventory::letter_count() const { return letters; }
 
 int Inventory::track_bits() const {
     int total = 0;
@@ -92,7 +98,7 @@ Counts read_counts(const std::function<uint32_t(uint32_t)>& peek32) {
     return c;
 }
 
-Inventory read(const std::function<uint32_t(uint32_t)>& peek32, uint32_t misc_adv_mgr_ptr) {
+Inventory read(const std::function<uint32_t(uint32_t)>& peek32, uint32_t misc_adv_mgr_ptr, uint32_t save_mgr_ptr) {
     Inventory inv;
     const auto rd8 = [&](uint32_t a) { return int((peek32(a & ~3u) >> ((a & 3u) * 8)) & 0xFFu); };
     const auto rd16 = [&](uint32_t a) { return int((peek32(a & ~3u) >> ((a & 2u) * 8)) & 0xFFFFu); };
@@ -135,9 +141,18 @@ Inventory read(const std::function<uint32_t(uint32_t)>& peek32, uint32_t misc_ad
     if (misc_adv_mgr_ptr != 0) {
         if (const uint32_t misc = peek32(misc_adv_mgr_ptr); in_main_ram(misc)) {
             inv.have_misc = true;
-            inv.letters_read = peek32(misc + kMiscLettersRead);
-            inv.stamps = peek32(misc + kMiscStamps);
+            for (uint32_t i = 0; i < uint32_t(kMiscList); i++) {
+                inv.letters += rd8(misc + kMiscLetters + i) < 0x80;
+                inv.stamps += rd8(misc + kMiscStamps + i) < 0x80;
+            }
             inv.songs = uint16_t(rd16(misc + kMiscSongs));
+        }
+    }
+
+    if (save_mgr_ptr != 0) {
+        if (const uint32_t save = peek32(save_mgr_ptr); in_main_ram(save)) {
+            inv.have_rabbits = true;
+            inv.rabbits = {peek32(save + kSaveRabbits), peek32(save + kSaveRabbits + 4)};
         }
     }
 

@@ -276,9 +276,13 @@ static void test_mini_fade() {
         last = a;
     }
     CHECK(close_to(last, MiniMapFade::kUnder * MiniMapFade::kFull));
+    CHECK(!m.aside());  // (faint over Link: still the map's to tap)
+    m.frame(MiniMapFade::Aside);
+    CHECK(m.aside() && m.now() > 0);  // (from the first frame on, not only once it has faded out)
     for (int i = 0; i < 60; i++) m.frame(MiniMapFade::Aside);
     CHECK(m.now() == 0);
     for (int i = 0; i < 60; i++) m.frame(MiniMapFade::Clear);
+    CHECK(!m.aside());
     CHECK(close_to(m.now(), MiniMapFade::kFull));
     const Rect r{1400, 200, 500, 350};
     CHECK(MiniMapFade::hides(r, 1080, 1600, 300, 1, 1) && MiniMapFade::hides(r, 1080, 1380, 300, 1, 1));
@@ -546,6 +550,7 @@ static void test_hint_tap() {
     const SingleViews unseen = compute_single_views(W, H, SingleScene::Field, k169, 1, false);
     CHECK(unseen.mini.w > 0 && !unseen.mini_shown);
     add_single_map_hit(unseen, true, off);
+    add_single_map_hit(s, true, off, true);  // (out of the way for the aim: the tap is the item's)
     CHECK(off.count == 0);
     // A pill added after it wins where they overlap; the rest of the minimap is still the map's.
     hits.add({s.mini.x, s.mini.y, 80, 40}, HintAction::Hide);

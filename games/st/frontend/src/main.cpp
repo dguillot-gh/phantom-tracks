@@ -82,6 +82,7 @@
 #include "cameras.hpp"
 #include "single_layers.hpp"
 #include "focus_ring.hpp"
+#include "quiet_badge.hpp"
 #include "single_draw.hpp"
 #include "title_words.hpp"
 #include "single_screen.hpp"
@@ -89,6 +90,7 @@
 #include "last_input.hpp"
 #include "mouse_cursor.hpp"
 #include "minimap.hpp"
+#include "notice.hpp"
 #include "ntr/rom.hpp"
 #include "ntr/runtime.hpp"
 #include "renderer_choice.hpp"
@@ -153,6 +155,7 @@
 #include "start_hold.hpp"
 #include "shop_select.hpp"
 #include "menu_select.hpp"
+#include "overlay_tap.hpp"
 #include "st_menus.hpp"
 #include "settings_file.hpp"
 #include "vehicle_input.hpp"
@@ -441,7 +444,7 @@ struct Settings {
     ntr::VehicleBinds train_binds = ntr::default_vehicle_binds(ntr::VehicleSet::Train);
     int language = kLangAuto;  // DS firmware language: -1 auto (system locale), 0-5 explicit DS code
     int clock = -1;            // DS clock (Runtime::set_clock): -1 Real (local time), 0-23 today at that hour
-    int autosave = 0;          // minutes of play between autosaves (autosave.hpp; 0: off)
+    int autosave = ntr::kAutosaveDefault;  // minutes of play between autosaves (autosave.hpp; 0: off)
     int autosave_card = 0;     // States: the autosave chosen in the menu (1-3), not a slot to save to (not kept)
     bool menu_pause = true;    // the game waits while the menu is open (Pause in this menu)
     int mouse_cursor = 0;      // the system's cursor over the game (mouse_cursor.hpp): 0 shown, 1 hidden while playing
@@ -1610,6 +1613,7 @@ public:
         bool zelda_stands = false, zelda_up = false;
         {
             const bool usable = s_.zelda_ok.load();
+            zelda_wait_ &= held, held &= ~zelda_wait_, pressed &= ~zelda_wait_;  // (a menu's A is not hers: he would hop off)
             st::zelda::steer().on = usable;
             const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
             const st::zelda::Mem mem{peek, [this](uint32_t a, uint32_t v) { rt_->poke32(a, v); }};
@@ -2389,7 +2393,7 @@ public:
             wheel_last_key_ = key;
             wheel_free_ = pad_play && gl_ && !s_.europe && !save_flow_.active() && !errand_.active() &&
                           !(overlay_held & ntr::KeySelect) && ((walking && !talking) || listening) && !minigame && !pointing && !seq_busy && !words_up &&
-                          !question_ && !zelda_stands && !choice_.active && !menu_.active && !shop_.active && !last_block_;
+                          !question_ && !st::zelda::items_wait(zelda_out_) && !choice_.active && !menu_.active && !shop_.active && !last_block_;
             // (as the two buttons stand on the touch screen: Left the menu, Right the items; Up the map, Down the travel page)
             dpad_did = dpad_hold_.step(pad_dpad, wheel_free_);
             const int wheel_step = s_.wheel_cycle_step.exchange(0);
@@ -2728,6 +2732,7 @@ public:
         wheel_last_dpad_ = s_.pad_dpad.load(), wheel_last_key_ = s_.wheel_key.load();
         dpad_hold_.seen(scripted ? kWalk : wheel_last_dpad_);
         wheel_stick_rest_ = true;
+        zelda_wait_ = last & (ntr::KeyA | ntr::KeyB | ntr::KeyY);
         showcase_hold_back_.set(last & ~kWalk);  // (what is held now is not the game's until let go; the keys that walk are)
         showcase_touch_eaten_ = true;         // (nor a touch still down)
         next_ = {}, perf_end_ = {};  // (the time open is not a slow frame)
@@ -2743,7 +2748,7 @@ public:
         namespace sc = st::showcase;
         const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
         const uint32_t misc_ptr = st::addresses().misc_adv_manager;
-        showcase_inv_ = sc::read(peek, misc_ptr);
+        showcase_inv_ = sc::read(peek, misc_ptr, st::addresses().save_manager);
         if (!showcase_inv_.valid || !have_last_) {
             showcase_from_bar_ = false;
             return;
@@ -2828,7 +2833,7 @@ public:
                     for (int i = 0; i < icons; i++) rt_->poke32(icon[size_t(i)].address, icon[size_t(i)].value);
                 }
                 if (n) std::fprintf(stderr, "showcase: equipped %s\n", sc::item_name(out.item));
-                showcase_inv_ = sc::read(peek, misc_ptr);
+                showcase_inv_ = sc::read(peek, misc_ptr, st::addresses().save_manager);
             } else if (out.action == sc::Action::PlaySong) {
                 pending_song_.queue(out.song);
                 std::fprintf(stderr, "showcase: queued flute song %d (%s)\n", out.song, sc::song_name(out.song));
@@ -2844,6 +2849,7 @@ public:
         showcase_last_tab_ = showcase_.tab();
         wheel_last_dpad_ = s_.pad_dpad.load();
         dpad_hold_.seen(scripted ? kDirs : wheel_last_dpad_);  // (a direction still down does nothing more)
+        zelda_wait_ = last_held & (ntr::KeyA | ntr::KeyB | ntr::KeyY);
         showcase_hold_back_.set(last_held & (ntr::KeyStart | ntr::KeySelect | ntr::KeyA | ntr::KeyB | ntr::KeyUp));
         showcase_.close();
         s_.adventure_open = false;
@@ -3018,15 +3024,12 @@ private:
     // answer instead (`moves`: the HUD clusters the widescreen moved).
     // Phantom Zelda (st_zelda.hpp): a word above a thing her line can be drawn to ("Warp", "Light"), and on the PC
     // what the Zelda key does now, beside the game's view icon (the phone's ZELDA button says it on itself).
-    void draw_label(const ntr::Rect& bottom, int extra, float x, float y, const std::string& s, bool centred) {
-        const float u = std::max(1.0f, bottom.h / 192.0f), size = 8.0f * u, pad = 2.0f * u;
-        const float w = ntr::icons::cells(s) * size + 2 * pad, h = size + 2 * pad;
-        float px = 0, py = 0;
-        ntr::from_ds(bottom, extra, x, y, px, py);
-        if (centred) px -= w * 0.5f;
-        py -= h * 0.5f;
-        gl_->fill({px, py, w, h}, 0xC0000000u);
-        gl_->text(px + pad, py + pad, size, s, 0xFFFFFFFFu);
+    void draw_label(const ntr::Rect& bottom, int extra, float x, float y, const std::string& s, bool centred,
+                    const std::string& key = {}, ntr::badge::Timer* timer = nullptr) {
+        const float show = timer ? timer->step(key + " " + s, double(SDL_GetTicks()) / 1000.0) : 1.0f;
+        ntr::unbend_ds(bottom, extra, gl_->screen_bend(), x, y);
+        ntr::badge::draw(*gl_, bottom, extra, std::max(1.0f, SDL_GetWindowDisplayScale(window_)), x, y, key, s, centred, show,
+                         ntr::badge::kRails);
     }
     // Zelda's Direct control, one frame: the player's input to the controller, and what it takes out of the game's.
     struct DirectNow {
@@ -3087,7 +3090,7 @@ private:
 
         st::zelda::Out z;
         z.active = o.state != PhantomState::Off;
-        z.link_stands = o.takes_stick;
+        z.link_stands = o.takes_stick, z.aboard = z.active && phantom_game_.context().link_riding;
         z.toast = toast;
         z.icons = zi.icons, z.viewed = zi.icons.on_her;
         z.steering = !z.active ? -1 : o.state == PhantomState::ZeldaTacticalPath ? 3 : o.state == PhantomState::ZeldaDirect ? 1 : 0;
@@ -3120,7 +3123,8 @@ private:
                                : o.marker.kind == Kind::Lock    ? "Place"
                                                                 : "Attack";
             if (seen) {
-                draw_label(bottom, extra, std::clamp(o.marker.sx, left + 26.0f, right - 26.0f), std::clamp(o.marker.sy - 10.0f, 10.0f, 180.0f), verb, true);
+                const float x = std::clamp(o.marker.sx, left + 26.0f, right - 26.0f);  // (clear of the hearts)
+                draw_label(bottom, extra, x, std::clamp(o.marker.sy - 10.0f, x < left + 120.0f ? 44.0f : 10.0f, 180.0f), verb, true);
             } else {  // (an eye off the picture: an arrow at the edge it is past, clear of the hearts, the map and the badge)
                 const float dx = o.marker.sx - 128.0f, dy = o.marker.sy - 96.0f;
                 const bool side = std::fabs(dx) * 0.75f > std::fabs(dy);
@@ -3131,17 +3135,16 @@ private:
             }
         }
         const bool hers = o.state != PhantomState::LinkActive;
-        std::string who = hers ? std::string("Zelda: ") + ntr::remaster::phantom_form_name(o.form) : "Link";
-        if (!key.empty()) who = key + " " + who;
+        const std::string who = hers ? std::string("Zelda: ") + ntr::remaster::phantom_form_name(o.form) : "Link";
         // Where the DS's icons were, or beside them: at the picture's edge, as they are in widescreen. While they slide in
         // or out, beside their last place.
-        if (s_.single_now.load() && !s_.touch_only.load()) return draw_label(bottom, extra, left + 6, 176, who, false);
+        if (s_.single_now.load() && !s_.touch_only.load()) return draw_label(bottom, extra, left + 6, 180, who, false, key, &who_badge_);
         if (zelda_out_.icons.view) {
             direct_icon_ = zelda_out_.icons.view_box;
             const int cx = int(direct_icon_.cx());
             direct_icon_dx_ = ntr::move_hud_x(cx, int(direct_icon_.cy()), moves, count) - cx;
         }
-        draw_label(bottom, extra, direct_icon_.x1 + 2 + float(std::max(direct_icon_dx_, -extra)), direct_icon_.cy(), who, false);
+        draw_label(bottom, extra, direct_icon_.x1 + 2 + float(std::max(direct_icon_dx_, -extra)), direct_icon_.cy(), who, false, key, &who_badge_);
     }
     void draw_zelda(const ntr::Rect& bottom, int extra, const std::string& key, const ntr::HudMove* moves, int count) {
         if (direct_on_) return draw_direct(bottom, extra, key, moves, count);
@@ -3156,9 +3159,9 @@ private:
                          : z.steering == 3 ? "let go: she walks"
                                            : nullptr;
         if (what && z.icons.view)
-            draw_label(bottom, extra, z.icons.view_box.x1 + 2, z.icons.view_box.cy(), key + ": " + what, false);
+            draw_label(bottom, extra, z.icons.view_box.x1 + 2, z.icons.view_box.cy(), what, false, key, &who_badge_);
         if (z.icons.call && !z.viewed && (z.steering == 0 || z.steering == 2))
-            draw_label(bottom, extra, z.icons.call_box.x1 + 2, z.icons.call_box.cy(), "hold " + key + ": call", false);
+            draw_label(bottom, extra, z.icons.call_box.x1 + 2, z.icons.call_box.cy(), "hold: call", false, key, &call_badge_);
 #else
         (void)key;  // (the phone's ZELDA button says it on itself)
 #endif
@@ -3180,8 +3183,8 @@ private:
     }
     // draw_pointer's marks on the picture. False: none, so the action prompt may show.
     bool draw_marks(const ntr::Rect& bottom, int extra, const ntr::HintKeys& keys, const ntr::HudMove* moves, int count) {
+        draw_zelda(bottom, extra, keys.zelda, moves, count);  // (its boxes are not bent: only moved, draw_label)
         const ntr::GlPresenter::BentOver bent(*gl_, bottom);
-        draw_zelda(bottom, extra, keys.zelda, moves, count);
         ntr::ChoiceBox b;
         const bool lit = (choice_.active && choice_sel_.highlighted(b)) || (menu_.active && menu_sel_.highlighted(b));
         if (lit) {
@@ -3837,10 +3840,13 @@ private:
         ntr::set_even_veil(single && view.layout == Layout::Single);
         ntr::set_full_bars(single && view.layout == Layout::Single);
         ring_h_ = single && view.layout == Layout::Single ? float(h) : 0.0f;
-        ffcc_seam_raw_read = single_seam_ || far_view ? 1 : 0;
+        // (what hangs on a body - the sword in his hand, a tentacle's thorns - is placed from what the game reads back: in
+        // every layout with the one camera, not only Single, else the whip goes through the thorns: issue 540)
+        ffcc_seam_raw_read = seam || far_view ? 1 : 0;
         // (the union: from the touch screen's list only, k 1; PT_UNION=0 leaves it out, a test)
         static const bool union_test_off = [] { const char* e = std::getenv("PT_UNION"); return e && e[0] == '0'; }();
-        ffcc_seam_union = seam && ntr::seam_view().k == 1 && !union_test_off ? 1 : 0;
+        // (4: its models have another polygon ID in each list, and are not added twice for it)
+        ffcc_seam_union = seam && ntr::seam_view().k == 1 && !union_test_off ? 4 : 0;
         // (when the latch fell back to the halves, keep fitting in the background so a returning single camera re-arms it)
         ffcc_union_probe =
             !ffcc_seam_union && union_off_ && want_boss_cam && ntr::seam_view().k == 1 && !union_test_off ? 1 : 0;
@@ -3890,8 +3896,9 @@ private:
             const int behind = frame.wide_layer == 1 ? 1 : 0;
             gl_->backdrop(frame, behind, {0, 0, float(w), float(h)}, 106.0f / 256.0f, layer_wide(behind), layer_held(behind));
         }
-        // (Single's one camera: the touch screen's 2D is over the whole window, OneCameraHud, and what goes on it too)
-        const ntr::Rect& flat = single_seam_ ? single_.hud : v.bottom;
+        // (the one camera, in every layout: the touch screen's 2D is over the whole window, OneCameraHud, and what goes on
+        // it too, a boss's name on its banner)
+        const ntr::Rect& flat = seam ? single_.hud : v.bottom;
         const int text_extra = single && ntr::plain_screens(single_.scene) ? 0 : extra;
         const float ui = std::max(1.0f, SDL_GetWindowDisplayScale(window_));
         if (v.top_shown && !single_seam_ && !far_drawn) {
@@ -4012,7 +4019,8 @@ private:
         for (size_t i = 0; i < flute_spots.size(); i++) ntr::pad::flute_spots[i] = flute_spots[i];
         if (single && single_hints_)  // (the key hints beside the minimap: "Map", "Hide")
             ntr::draw_mini_hints(*gl_, single_, view.minimap, hint_keys, hint_hits, single_.mini_shown ? hint_fade_.shown() : 1.0f,
-                                  view.minimap_hints, corner_item_.rect(v.bottom, layer_wide(1) ? text_extra : 0, touch_moves, touch_move_count));
+                                  view.minimap_hints, corner_item_.rect(v.bottom, layer_wide(1) ? text_extra : 0, touch_moves, touch_move_count),
+                                  mini_fade_.aside());
         if (single && single_.scene == ntr::SingleScene::Peek) {  // (the map peek: the big map over the darkened scene)
             gl_->fill({0, 0, float(w), float(h)}, 0x6E000000u);
             ntr::draw_single_minimap(*gl_, frame, single_.mini, view.subtitles, float(h), 1.0f);
@@ -4024,8 +4032,11 @@ private:
         {
             std::lock_guard<std::mutex> lock(s_.hint_mutex);
             s_.hint_hits = hint_hits;
-            // (not the big map of the peek: a tap on that closes it)
-            s_.single_mini = single && single_.mini_shown && single_.scene != ntr::SingleScene::Peek ? single_.mini : ntr::Rect{};
+            // (not the big map of the peek: a tap on that closes it; nor the map while it is out of the way for the aim or an
+            // answer: the press is theirs)
+            const bool mini_aside = single_.scene == ntr::SingleScene::Field && mini_fade_.aside();
+            s_.single_mini = single && single_.mini_shown && single_.scene != ntr::SingleScene::Peek && !mini_aside
+                                 ? single_.mini : ntr::Rect{};
             s_.single_moved = board_moved;
             s_.single_hud = cam_hud;
         }
@@ -4203,12 +4214,8 @@ private:
             if (v.top_shown && extra > 0 && frame.wide_layer == 0) outline(v.top, 0xC000C0FFu);
             if (v.bottom_shown && extra > 0 && frame.wide_layer == 1) outline(v.bottom, 0xC000C0FFu);
         }
-        if (const std::string note = s_.current_note(); !note.empty()) {  // "Saved to slot 3"
-            const float size = 12 * ui, tw = size * ntr::icons::cells(note);
-            const float x = std::max(4 * ui, (float(w) - tw) / 2);
-            gl_->fill({x - 8 * ui, float(h) - size - 28 * ui, tw + 16 * ui, size + 16 * ui}, 0xC0000000);
-            gl_->text(x, float(h) - size - 20 * ui, size, note, 0xFFFFFFFF);
-        }
+        if (const std::string note = s_.current_note(); !note.empty())  // "Saved to slot 3"
+            ntr::notice::draw(*gl_, float(w), float(h), ui, note, ntr::notice::kRails);
         if (const float white = travel_.white(); white > 0)  // (fast travel: until the game's own white)
             gl_->fill({0, 0, float(w), float(h)}, uint32_t(white * 255.0f) << 24 | 0xFCFCFCu);  // (as white as the DS gets)
         if (quick_wheel_.is_open()) {
@@ -4628,6 +4635,7 @@ private:
     bool direct_on_ = false;
     st::zelda::Box direct_icon_{0, 156, 47, 188};  // the DS's view icon, where last seen, and how far widescreen moved it
     int direct_icon_dx_ = 0;
+    ntr::badge::Timer who_badge_, call_badge_;  // what the Zelda key does, for a moment after it changes
     uint32_t direct_drop_ = 0, direct_dpad_ = 0;  // (presses and D-pad ways taken until they are let go)
     int direct_health_ = -1, direct_state_ = -1;
     bool zelda_here_ = false;
@@ -4881,6 +4889,7 @@ private:
     }
     bool last_pad_up_ = false, last_adv_key_ = false;
     bool showcase_uploaded_ = false;  // the atlas given to the presenter (again after its context goes)
+    uint32_t zelda_wait_ = 0;  // the keys down as a panel closed, kept from Phantom Zelda until let go
     ntr::HoldBack showcase_hold_back_;  // the keys down as the panel closed, kept from the game until let go
     st::actions::Layout play_;       // Button actions: what the game still sees of the buttons (st_actions.hpp)
     st::actions::Screen last_screen_ = st::actions::Screen::Other;  // (the debug log's)
@@ -6455,7 +6464,7 @@ int main(int argc, char** argv) {
     // The "Show / hide mouse cursor" button or key: the Mouse cursor setting, kept.
     auto flip_mouse_cursor = [&] {
         settings.mouse_cursor = settings.mouse_cursor ? 0 : 1;
-        shared.say(settings.mouse_cursor ? "Mouse cursor hidden while playing" : "Mouse cursor shown");
+        std::fprintf(stderr, "state: mouse cursor %s\n", settings.mouse_cursor ? "hidden while playing" : "shown");
         save_settings(settings_path, settings);
         publish(false);
     };
@@ -7028,7 +7037,7 @@ int main(int argc, char** argv) {
                 case SDL_EVENT_FINGER_CANCELED: {
                     const float fx = e.tfinger.x * float(win_pw), fy = e.tfinger.y * float(win_ph);
                     touch_seen = true;
-                    if ((shared.adventure_open.load() || shared.save_dialog.load()) && !menu_open) {  // (the adventure menu: a finger is its tap)
+                    if (ntr::panel_takes_tap(shared.adventure_open.load(), shared.save_dialog.load(), menu_open)) {  // (the adventure menu: a finger is its tap)
                         if (e.type == SDL_EVENT_FINGER_DOWN) {
                             shared.adventure_tap_x = int(fx), shared.adventure_tap_y = int(fy);
                             shared.adventure_tap = true;
@@ -7248,7 +7257,8 @@ int main(int argc, char** argv) {
                             break;
                         }
                     }
-                    if ((shared.adventure_open.load() || shared.save_dialog.load()) && e.button.button == SDL_BUTTON_LEFT) {
+                    if (e.button.button == SDL_BUTTON_LEFT &&
+                        ntr::panel_takes_tap(shared.adventure_open.load(), shared.save_dialog.load(), menu_open)) {
                         if (e.button.which == SDL_TOUCH_MOUSEID) break;  // (a finger is its own tap, above)
                         int ww = 0, wh = 0, lw = 0, lh = 0;
                         SDL_GetWindowSizeInPixels(window, &ww, &wh);
@@ -7453,8 +7463,7 @@ int main(int argc, char** argv) {
 #ifndef __ANDROID__
                     } else if (k == SDL_SCANCODE_F6) {  // the minimap on / off
                         settings.minimap = !settings.minimap;
-                        shared.say((settings.minimap ? "Minimap on " : "Minimap off ") +
-                                   ntr::icons::key_note(SDL_SCANCODE_F6, "F6", settings.button_icons));
+                        std::fprintf(stderr, "state: minimap %s\n", settings.minimap ? "on" : "off");
                         save_settings(settings_path, settings);
 #endif
                     } else if (k == SDL_SCANCODE_F12) {  // screenshot of both screens
@@ -7505,7 +7514,7 @@ int main(int argc, char** argv) {
             } else if (held && SDL_GetTicks() - l3_down_at >= kL3Hold) {
                 l3_down_at = 0;
                 settings.minimap = !settings.minimap;
-                shared.say(settings.minimap ? "Minimap on" : "Minimap off");
+                std::fprintf(stderr, "state: minimap %s\n", settings.minimap ? "on" : "off");
                 save_settings(settings_path, settings);
                 publish(false);
             } else if (!held) {
@@ -8437,7 +8446,7 @@ int main(int argc, char** argv) {
             } else if (a == ntr::HintAction::Hide) {
                 settings.minimap = !settings.minimap;
                 ntr::pad::minimap_told = settings.minimap ? 1 : 0;  // (the phone's own switch follows)
-                shared.say(settings.minimap ? "Minimap on" : "Minimap off");
+                std::fprintf(stderr, "state: minimap %s\n", settings.minimap ? "on" : "off");
                 save_settings(settings_path, settings);
                 publish(false);
                 hint_press = true;
@@ -8574,9 +8583,11 @@ int main(int argc, char** argv) {
             const float tw = 8.0f * float(note.size()), lw = float(win_pw) / k, lh = float(win_ph) / k;
             SDL_SetRenderScale(renderer, k, k);
             SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-            SDL_SetRenderDrawColor(renderer, 0, 0, 0, 192);
+            SDL_SetRenderDrawColor(renderer, 74, 44, 28, 240);
             const SDL_FRect box{(lw - tw) / 2 - 6, lh - 26, tw + 12, 16};
             SDL_RenderFillRect(renderer, &box);
+            SDL_SetRenderDrawColor(renderer, 222, 170, 76, 255);
+            SDL_RenderRect(renderer, &box);
             SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
             SDL_RenderDebugText(renderer, (lw - tw) / 2, lh - 22, note.c_str());
             SDL_SetRenderScale(renderer, 1, 1);

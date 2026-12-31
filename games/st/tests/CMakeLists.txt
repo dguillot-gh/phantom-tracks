@@ -55,6 +55,11 @@ add_executable(test_act_commit ${NTR_ENGINE_DIR}/tests/test_act_commit.cpp)
 target_include_directories(test_act_commit PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME act_commit COMMAND test_act_commit)
 
+# The direction keys at the corner of a ledge (frontend/src/corner_hop.hpp): Link hops off it.
+add_executable(test_corner_hop ${NTR_ENGINE_DIR}/tests/test_corner_hop.cpp)
+target_include_directories(test_corner_hop PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME corner_hop COMMAND test_corner_hop)
+
 add_executable(test_touch_turns ${NTR_ENGINE_DIR}/tests/test_touch_turns.cpp)
 target_include_directories(test_touch_turns PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME touch_turns COMMAND test_touch_turns)
@@ -119,6 +124,18 @@ add_executable(test_action_prompt ${NTR_ENGINE_DIR}/tests/test_action_prompt.cpp
 target_include_directories(test_action_prompt PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include
                            ${NTR_ENGINE_DIR}/third_party/stb)
 add_test(NAME action_prompt COMMAND test_action_prompt)
+# The small word that shows for a moment after a change (quiet_badge.hpp).
+add_executable(test_quiet_badge ${NTR_ENGINE_DIR}/tests/test_quiet_badge.cpp
+               ${NTR_ENGINE_DIR}/frontend/src/button_map.cpp ${ICONS_TEST_SRC})
+target_include_directories(test_quiet_badge PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include
+                           ${NTR_ENGINE_DIR}/third_party/stb)
+add_test(NAME quiet_badge COMMAND test_quiet_badge)
+
+add_executable(test_notice ${NTR_ENGINE_DIR}/tests/test_notice.cpp
+               ${NTR_ENGINE_DIR}/frontend/src/button_map.cpp ${ICONS_TEST_SRC})
+target_include_directories(test_notice PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include
+                           ${NTR_ENGINE_DIR}/third_party/stb)
+add_test(NAME notice COMMAND test_notice)
 
 # Button actions: the pointer on the game's screens (no game needed).
 add_executable(test_actions test_actions.cpp ${NTR_GAME_DIR}/frontend/src/st_actions.cpp)
@@ -165,6 +182,11 @@ add_test(NAME panel_clock COMMAND test_panel_clock)
 add_executable(test_menu_select ${NTR_ENGINE_DIR}/tests/test_menu_select.cpp)
 target_include_directories(test_menu_select PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
 add_test(NAME menu_select COMMAND test_menu_select)
+
+# A click or a finger with the in-game menu open over the Adventure menu (frontend/src/overlay_tap.hpp): the menu's.
+add_executable(test_overlay_tap ${NTR_ENGINE_DIR}/tests/test_overlay_tap.cpp)
+target_include_directories(test_overlay_tap PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME overlay_tap COMMAND test_overlay_tap)
 
 # Spirit Tracks's menu bars (frontend/src/st_menus.hpp) and selector wiring / dormant safety.
 add_executable(test_menus test_menus.cpp ${NTR_ENGINE_DIR}/frontend/src/touch_seq.cpp)
