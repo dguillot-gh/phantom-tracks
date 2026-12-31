@@ -470,6 +470,7 @@ TargetOutput ItemTargetEngine::update(const TargetInput& in, const TargetList& c
             out.action = TargetActionKind::None;
         } else if (use_released && boom_holding_) {
             boom_holding_ = false;
+            out.action = TargetActionKind::None;  // (all taken off again: nothing is thrown)
             if (boom_count_ > 0) {
                 out.action = TargetActionKind::PolylineStroke;
                 out.point_count = 0;
