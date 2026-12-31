@@ -43,6 +43,7 @@ enum class Renderer {
 };
 
 const char* renderer_name(Renderer r);
+void set_link_costume_swap(void (*fn)(uint32_t* buf, uint32_t width, uint32_t height, uint32_t fmt, int choice));
 
 // The renderer to try when `r` cannot start (no context of its OpenGL version, or a shader that does not compile or
 // link): Compute, then OpenGL, then Software (which always runs).
@@ -75,6 +76,7 @@ struct VideoSettings {
     bool stable_textures = false;    // all renderers: cut quads whose texture coordinates no perspective transform fits
                                      // into a grid, so the texture stays on the surface (the DS bends it by the view)
     TextureFilter tex_filter = TextureFilter::Off;  // OpenGL: the game's 3D textures smoothed or enlarged
+    int link_clothes = 0;                           // OpenGL/Compute: Link's clothes (0 Original, 1 Red, 2 Blue, 3 Purple)
     bool threaded = true;            // Software: render 3D on a worker thread
     bool interpolate = false;        // 3D at 60 fps: blend the game's 30 Hz scenes (one frame of latency)
     bool display_rate = false;       // with interpolate and a GL renderer: blend for each displayed frame instead,

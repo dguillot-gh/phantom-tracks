@@ -592,6 +592,31 @@ void graphics_rows(const MenuState& s, std::vector<MenuRow>& out) {
                       tr(". Off is running now.", ". Ahora está desactivado.");
         out.push_back(std::move(r));
     }
+    {
+        const bool st = s.game == MenuGame::SpiritTracks;
+        const int max_c = st ? 3 : 2;
+        const int saved = (s.link_clothes >= 0 && s.link_clothes <= max_c) ? s.link_clothes : 0;
+        const bool on = s.gpu && s.link_clothes_ok;
+        std::vector<std::string> choices = {tr("Original", "Original"), tr("Red", "Rojo"), tr("Blue", "Azul")};
+        std::vector<bool> en = {true, on, on};
+        if (st) choices.push_back(tr("Purple", "Morado")), en.push_back(on);
+        std::string help = st
+            ? tr("Swap Link's clothes for a multiplayer colour without changing your save. The engineer's uniform and the train driver keep their colours.",
+                 "Cambia la ropa de Link por un color del multijugador sin modificar tu partida. El uniforme de maquinista y el conductor del tren conservan sus colores.")
+            : tr("Swap Link's clothes for a multiplayer colour without changing your save.",
+                 "Cambia la ropa de Link por un color del multijugador sin modificar tu partida.");
+        r = choice(kRowLinkClothes, "graphics.link_clothes", tr("Link's clothes", "Ropa de Link"),
+                   std::move(choices), on ? saved : 0, std::move(help), std::move(en));
+        if (!s.link_clothes_ok)
+            r.reason = tr("Costume textures were not found in this ROM.", "No se encontraron las texturas de traje en esta ROM.");
+        else if (!s.gpu)
+            r.reason = tr("Needs the OpenGL or Compute renderer (Software has no texture cache).",
+                          "Requiere el renderizador OpenGL o Compute (Software no tiene caché de texturas).");
+        if (!on && saved)
+            r.help += tr(" Saved: ", " Guardado: ") + std::string(r.choices[size_t(saved)]) +
+                      tr(". Original is running now.", ". Ahora está en Original.");
+        out.push_back(std::move(r));
+    }
 #endif
     r = choice(kRowFixes, "graphics.fixes", tr("3D fixes", "Correcciones 3D"),
                {tr("Off", "No"), tr("Seams", "Uniones"), tr("Warp", "Distorsión"), tr("Both", "Ambas")},
@@ -1372,6 +1397,12 @@ MenuResult choose_row(int id, int c, MenuState& s) {
             if (c != 0 && (!s.gpu || s.compute)) return MenuResult::None;  // (the OpenGL renderer only)
             s.textures = std::clamp(c, 0, 7);
             break;
+        case kRowLinkClothes: {
+            const int max_c = s.game == MenuGame::SpiritTracks ? 3 : 2;
+            if (c != 0 && (!s.gpu || !s.link_clothes_ok)) return MenuResult::None;
+            s.link_clothes = std::clamp(c, 0, max_c);
+            break;
+        }
 #endif
         case kRowFixes:
             if ((c & 1) && !s.gpu) return MenuResult::None;

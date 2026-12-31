@@ -36,6 +36,8 @@ extern std::atomic<bool> resume_done;     // the resume state asked for is writt
 extern std::atomic<int> stick_x, stick_y;  // the on-screen analog stick, -1000..1000 (y down); 0, 0 at rest
 extern std::atomic<int> stick_mode;        // the analog stick moves Link (1) or the D-pad does (0); -1: no change
 extern std::atomic<int> textures;          // 3D texture filter (0 off, 1 smooth, 2..4 xBR 2x..4x, 5..7 HQ2x..4x); -1: no change
+extern std::atomic<int> link_clothes;      // Link's clothes (0 original, 1 red, 2 blue, 3 purple); -1: no change
+extern std::atomic<bool> link_clothes_ok;  // the ROM had the costume textures (published at startup for Android menu)
 extern std::atomic<int> compute;           // the compute renderer asked for (1) or the OpenGL one (0); -1: no change
 extern std::atomic<bool> compute_failed;   // the compute renderer cannot run on this phone (the OpenGL one does)
 extern std::atomic<int> interpolate;       // the 3D at 60 fps asked for (1 on, 0 off); -1: no change

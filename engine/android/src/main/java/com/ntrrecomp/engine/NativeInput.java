@@ -155,6 +155,12 @@ public final class NativeInput {
     /** 3D texture filter (OpenGL and Compute): 0 Off, 1 Smooth, 2..4 xBR 2x..4x, 5..7 HQ2x..4x. */
     public static native void nativeSetTextures(int mode);
 
+    /** Link's multiplayer costume (OpenGL and Compute): 0 Original, 1 Red, 2 Blue, 3 Purple. */
+    public static native void nativeSetLinkClothes(int colour);
+
+    /** True when the loaded ROM provided Link's costume textures. */
+    public static native boolean nativeLinkClothesAvailable();
+
     /** The 3D at 60 fps: each new 3D scene of the game's 30 is first shown blended with the one before. */
     public static native void nativeSetInterpolate(boolean on);
 

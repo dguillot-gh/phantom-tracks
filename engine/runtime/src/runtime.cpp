@@ -1442,6 +1442,7 @@ void RuntimeImpl::apply_video(VideoSettings s) {
     melonDS::FfccStableUV = s.stable_textures;
     // (a change empties the texture cache, which decodes and filters each texture again: GPU3D_Texcache.h's patch)
     melonDS::FfccTexFilter = s.renderer == Renderer::OpenGL ? std::clamp(int(s.tex_filter), 0, 7) : 0;
+    melonDS::FfccLinkCostume = s.renderer != Renderer::Software ? std::clamp(s.link_clothes, 0, 3) : 0;
     s.hud_scale = std::clamp(s.hud_scale, 50, 200);
     melonDS::FfccHudEdges = s.hud_edges && s.wide_extra;
     melonDS::FfccHudScale = s.hud_scale;
@@ -1475,6 +1476,7 @@ void RuntimeImpl::apply_video(VideoSettings s) {
             if (s.renderer == Renderer::Software)
                 s.wide_extra = 0, melonDS::FfccWideExtra = 0, melonDS::FfccHudEdges = 0, melonDS::FfccHudSides = 0;
             melonDS::FfccTexFilter = s.renderer == Renderer::OpenGL ? std::clamp(int(s.tex_filter), 0, 7) : 0;
+            melonDS::FfccLinkCostume = s.renderer != Renderer::Software ? std::clamp(s.link_clothes, 0, 3) : 0;
         }
     }
     melonDS::RendererSettings rs{s.scale, s.threaded, s.hires_coordinates, s.better_polygons};
@@ -1588,6 +1590,10 @@ unsigned RuntimeImpl::render_shown() {
     if (!between_) between_ = std::make_unique<GlBetween>();
     if (const unsigned tex = gx_->render_shown([&] { return between_->render(*gl); })) return tex;
     return between_->last();  // (just after a state was loaded: what was shown until now, for this one frame)
+}
+
+void set_link_costume_swap(void (*fn)(uint32_t* buf, uint32_t width, uint32_t height, uint32_t fmt, int choice)) {
+    melonDS::FfccLinkCostumeSwap = fn;
 }
 
 const char* renderer_name(Renderer r) {

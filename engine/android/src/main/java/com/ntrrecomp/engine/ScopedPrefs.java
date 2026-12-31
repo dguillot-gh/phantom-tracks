@@ -15,6 +15,9 @@ final class ScopedPrefs {
     static final String PREF_UPDATE_AUTO = "update_auto";
     static final String[] TEX_FILTER_NAMES = {"Off", "Smooth", "xBR 2x", "xBR 3x", "xBR 4x", "HQ2x", "HQ3x", "HQ4x"};
     static final String[] TEX_FILTER_ARGS = {"off", "smooth", "xbr2", "xbr3", "xbr4", "hq2", "hq3", "hq4"};
+    static final String[] LINK_CLOTHES_NAMES_3 = {"Original", "Red", "Blue"};
+    static final String[] LINK_CLOTHES_NAMES_4 = {"Original", "Red", "Blue", "Purple"};
+    static final String[] LINK_CLOTHES_ARGS = {"original", "red", "blue", "purple"};
     static final String[] FRAME_RATE_NAMES = {"Off", "60", "120", "144", "165", "240"};
     static final String[] FRAME_RATE_ARGS = {"off", "60", "120", "144", "165", "240"};
     static final String[] CINEMA_NAMES = {"Off", "Cutscenes", "Always"};
@@ -97,6 +100,12 @@ final class ScopedPrefs {
             return legacy == 1 ? 1 : legacy == 2 ? 1 : legacy == 3 ? 2 : 0;
         }
         return 0;
+    }
+
+    static int getLinkClothes(SharedPreferences p, boolean allowPurple) {
+        final int v = p.getInt("link_clothes", 0);
+        if (v == 3 && !allowPurple) return 0;
+        return (v >= 0 && v <= 3) ? v : 0;
     }
 
     static int getFrameRate(SharedPreferences p) {
@@ -205,6 +214,7 @@ final class ScopedPrefs {
                 putInt(ctx, registry, 0, "scale", 2);
                 putInt(ctx, registry, 0, "tex_filter", 0);
                 remove(ctx, registry, 0, "textures");
+                putInt(ctx, registry, 0, "link_clothes", 0);
                 putBoolean(ctx, registry, 0, "smooth", false);
                 putInt(ctx, registry, 0, "screen_filter", 0);
                 putInt(ctx, registry, 0, "filter_strength", 100);
@@ -220,6 +230,7 @@ final class ScopedPrefs {
                 e.putInt("scale", sh.getInt("scale", 2));
                 e.putInt("tex_filter", getTexFilter(sh));
                 e.remove("textures");
+                e.putInt("link_clothes", getLinkClothes(sh, true));
                 e.putBoolean("smooth", sh.getBoolean("smooth", false));
                 e.putInt("screen_filter", getScreenFilter(sh));
                 e.putInt("filter_strength", getFilterStrength(sh));

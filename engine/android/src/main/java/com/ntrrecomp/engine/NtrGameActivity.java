@@ -108,6 +108,9 @@ public class NtrGameActivity extends SDLActivity {
         final int texFilter = ScopedPrefs.getTexFilter(prefs);
         args.add("--textures");
         args.add(ScopedPrefs.TEX_FILTER_ARGS[texFilter]);
+        final int linkClothes = ScopedPrefs.getLinkClothes(prefs, c.trainControls);
+        args.add("--link-clothes");
+        args.add(ScopedPrefs.LINK_CLOTHES_ARGS[linkClothes]);
         args.add("--screen-filter");
         args.add(ScopedPrefs.SCREEN_FILTER_ARGS[ScopedPrefs.getScreenFilter(prefs)]);
         args.add("--filter-strength");
@@ -297,6 +300,7 @@ public class NtrGameActivity extends SDLActivity {
             NativeInput.nativeSetKeyMap(prefs.getString("key_map", ""));
         }
         NativeInput.nativeSetTextures(ScopedPrefs.getTexFilter(prefs));
+        NativeInput.nativeSetLinkClothes(ScopedPrefs.getLinkClothes(prefs, c.trainControls));
         NativeInput.nativeSetScreenFilter(ScopedPrefs.getScreenFilter(prefs), ScopedPrefs.getFilterStrength(prefs));
         NativeInput.nativeSetMasterVolume(ScopedPrefs.getMasterVolume(prefs));
         ScopedPrefs.sendMixVolumes(prefs);

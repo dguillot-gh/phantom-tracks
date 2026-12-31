@@ -359,6 +359,14 @@ add_executable(test_texfilter ${NTR_ENGINE_DIR}/tests/test_texfilter.cpp)
 target_link_libraries(test_texfilter PRIVATE ntr_texfilter)
 add_test(NAME texfilter COMMAND test_texfilter)
 
+# Link's multiplayer costumes: format-5 decoder, NSBTX reader, swap matcher, order before texfilter, settings.
+add_executable(test_link_costume ${NTR_ENGINE_DIR}/tests/test_link_costume.cpp
+                                 ${NTR_ENGINE_DIR}/frontend/src/link_costume.cpp
+                                 ${NTR_ENGINE_DIR}/frontend/src/rom_art.cpp)
+target_include_directories(test_link_costume PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+target_link_libraries(test_link_costume PRIVATE ntr_texfilter)
+add_test(NAME link_costume COMMAND test_link_costume)
+
 # Faster sailing, the hurt rumble and the map closed in a conversation (frontend/src/ph_assist.hpp): a made-up memory.
 add_executable(test_assist test_assist.cpp)
 target_include_directories(test_assist PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)

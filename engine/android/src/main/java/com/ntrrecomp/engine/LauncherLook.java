@@ -946,6 +946,20 @@ final class LauncherLook {
                 ScopedPrefs.remove(a, registry, settingsScope, "textures");
                 host.onRefresh();
             });
+            final boolean allowPurple = settingsScope == 0 || cfg.trainControls;
+            final String[] clothesNames = allowPurple ? ScopedPrefs.LINK_CLOTHES_NAMES_4 : ScopedPrefs.LINK_CLOTHES_NAMES_3;
+            final int clothes = ScopedPrefs.getLinkClothes(sp, allowPurple);
+            stepperRow(rows, "Link's clothes", gpu ? clothesNames[clothes] : "Original (GPU only)", accent, () -> {
+                if (!gpu) return;
+                ScopedPrefs.putInt(a, registry, settingsScope, "link_clothes",
+                        (clothes + clothesNames.length - 1) % clothesNames.length);
+                host.onRefresh();
+            }, () -> {
+                if (!gpu) return;
+                ScopedPrefs.putInt(a, registry, settingsScope, "link_clothes",
+                        (clothes + 1) % clothesNames.length);
+                host.onRefresh();
+            });
             toggleRow(rows, "Smooth picture filter", sp.getBoolean("smooth", false), accent, v -> {
                 ScopedPrefs.putBoolean(a, registry, settingsScope, "smooth", v);
                 host.onRefresh();
