@@ -11,6 +11,8 @@ namespace ntr {
 
 namespace {
 
+const TargetHudState kNoHud;  // (assigned from, not from a temporary: GCC 12 stops with an internal error on that)
+
 constexpr float kStickEngage = 0.45f;
 constexpr float kStickRelease = 0.25f;
 constexpr float kPathWarnDuration = 0.45f;
@@ -223,7 +225,7 @@ float ItemTargetEngine::compute_boomerang_length(float player_x, float player_y,
 
 TargetOutput ItemTargetEngine::update(const TargetInput& in, const TargetList& candidates, TargetHudState& hud) {
     TargetOutput out{};
-    hud = TargetHudState{};
+    hud = kNoHud;
 
     const float dt = std::max(0.0f, in.dt);
     if (path_warn_timer_ > 0.0f) {
@@ -622,7 +624,7 @@ bool TargetAim::step(TargetItemKind item, const TargetList& now, bool touching, 
             points_ = 0, route_on_ = false;
         } else {
             route_on_ = true;
-            hud_ = TargetHudState{};
+            hud_ = kNoHud;
             hud_.visible = true;
             for (int i = 0; i < points_; i++) {
                 for (int k = 0; k < list.count; k++)
