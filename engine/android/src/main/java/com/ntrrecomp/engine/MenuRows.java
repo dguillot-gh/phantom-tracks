@@ -16,6 +16,8 @@ final class MenuRows {
 
     /** Auto Puzzle Solve, on or off by default (as engine/frontend/src/setting_defaults.hpp). */
     static final boolean AUTO_PUZZLES_DEFAULT = false;
+    /** Is the randomizer's part of the menu there? (setting_defaults.hpp, kRandomizerShown: not yet) */
+    static final boolean RANDOMIZER_SHOWN = false;
     /** Minutes of play between autosaves until the player chooses (setting_defaults.hpp: kAutosaveDefault). */
     static final int AUTOSAVE_DEFAULT = 5;
 
@@ -152,6 +154,26 @@ final class MenuRows {
                 "The Zelda key (or a controller's LT) with the stick: Drawn path draws her path, Free move hands "
                         + "her the stick with a tap. In Drawn path a tap turns the view; held, it calls her. Direct swaps to her with "
                         + "a tap, with every order on buttons, keys or the mouse.", false, ST, "");
+        if (RANDOMIZER_SHOWN) {
+            add("rando.enabled", GAME, MAIN, "RANDOMIZER", "Randomizer", TOGGLE,
+                    "Offline runtime randomizer on unmodified vanilla ROMs. Off by default; enabling automatically "
+                            + "disables RetroAchievements Hardcore mode.", false, BOTH_GAMES, "");
+            add("rando.preset", GAME, MAIN, "", "Randomizer preset", CHOICE,
+                    "Selects a seed preset: Standard (vanilla dungeon keys), Keysanity (dungeon keys shuffled worldwide), "
+                            + "or Quick Run (fast intro enabled).", false, BOTH_GAMES, "");
+            add("rando.keysanity", GAME, MAIN, "", "Keysanity", TOGGLE,
+                    "Shuffles dungeon Small Keys and Boss Keys into the global item pool.", false, BOTH_GAMES, "");
+            add("rando.fast_intro", GAME, MAIN, "", "Fast intro", TOGGLE,
+                    "Skips slow opening tutorial gates and grants starter readiness.", false, BOTH_GAMES, "");
+            add("rando.anti_softlock", GAME, MAIN, "", "Anti-softlock guards", TOGGLE,
+                    "Keeps the item menu accessible and allows safe return to the current entrance.", false, BOTH_GAMES, "");
+            add("rando.seed", GAME, MAIN, "", "Generate random seed", ACTION,
+                    "Generates a fresh deterministic 8-character seed and updates the active hash badge.", false, BOTH_GAMES, "");
+            add("rando.spoiler", GAME, MAIN, "", "Export spoiler log", ACTION,
+                    "Saves JSON and plain-text spoiler logs for the active seed to your app data folder.", false, BOTH_GAMES, "");
+            add("rando.status", GAME, MAIN, "", "RetroAchievements", INFO_ROW,
+                    "Shows whether RetroAchievements Hardcore mode is eligible or disabled by the Randomizer.", false, BOTH_GAMES, "");
+        }
 
         // ---- DISPLAY
         add("display.screen", DISPLAY, "SCREENS", "Screen", CHOICE,

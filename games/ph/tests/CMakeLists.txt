@@ -364,6 +364,16 @@ add_executable(test_assist test_assist.cpp)
 target_include_directories(test_assist PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME assist COMMAND test_assist)
 
+# The randomizer's chest (frontend/src/ph_rando_chest.hpp): which chest it is, a test's swap.
+add_executable(test_rando_chest test_rando_chest.cpp)
+target_include_directories(test_rando_chest PRIVATE ${NTR_GAME_DIR}/frontend/src)
+add_test(NAME rando_chest COMMAND test_rando_chest)
+
+# The randomizer's item messages (frontend/src/ph_rando_text.hpp): a message file's sections, the language in use.
+add_executable(test_rando_text test_rando_text.cpp)
+target_include_directories(test_rando_text PRIVATE ${NTR_GAME_DIR}/frontend/src)
+add_test(NAME rando_text COMMAND test_rando_text)
+
 # The free camera (frontend/src/ph_freecam.hpp): the camera found, the orbit round the look-at point, the easing.
 add_executable(test_freecam test_freecam.cpp)
 target_include_directories(test_freecam PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
@@ -465,3 +475,44 @@ if(TARGET SDL3::Headers)
   target_link_libraries(test_hitch_guard PRIVATE SDL3::Headers)
   add_test(NAME hitch_guard COMMAND test_hitch_guard)
 endif()
+
+add_executable(test_runtime_hooks
+  ${NTR_ENGINE_DIR}/tests/test_runtime_hooks.cpp
+  ${NTR_ENGINE_DIR}/remaster/hooks/game_state_adapter.cpp
+  ${NTR_ENGINE_DIR}/remaster/hooks/ph_game_state_adapter.cpp
+  ${NTR_ENGINE_DIR}/remaster/hooks/st_game_state_adapter.cpp
+  ${NTR_REPO_DIR}/backends/melonds/src/melon_game_memory_bridge.cpp
+)
+target_include_directories(test_runtime_hooks PRIVATE
+  ${NTR_ENGINE_DIR}/remaster/hooks
+  ${NTR_ENGINE_DIR}/runtime/include
+  ${NTR_REPO_DIR}/backends/melonds/src
+)
+add_test(NAME runtime_hooks COMMAND test_runtime_hooks)
+
+add_executable(test_randomizer
+  ${NTR_ENGINE_DIR}/tests/test_randomizer.cpp
+  ${NTR_ENGINE_DIR}/remaster/hooks/game_state_adapter.cpp
+  ${NTR_ENGINE_DIR}/remaster/hooks/ph_game_state_adapter.cpp
+  ${NTR_ENGINE_DIR}/remaster/hooks/st_game_state_adapter.cpp
+  ${NTR_REPO_DIR}/backends/melonds/src/melon_game_memory_bridge.cpp
+  ${NTR_ENGINE_DIR}/remaster/rando/rando_world.cpp
+  ${NTR_ENGINE_DIR}/remaster/rando/rando_seed_generator.cpp
+  ${NTR_ENGINE_DIR}/remaster/rando/rando_spoiler.cpp
+  ${NTR_ENGINE_DIR}/remaster/rando/rando_runtime_controller.cpp
+  ${NTR_ENGINE_DIR}/frontend/src/menu_model.cpp
+  ${NTR_ENGINE_DIR}/frontend/src/pad_input.cpp
+  ${NTR_ENGINE_DIR}/frontend/src/button_map.cpp
+  ${NTR_ENGINE_DIR}/frontend/src/dev_menu.cpp
+  ${NTR_ENGINE_DIR}/frontend/src/screen_filter.cpp
+)
+target_include_directories(test_randomizer PRIVATE
+  ${NTR_ENGINE_DIR}/remaster/hooks
+  ${NTR_ENGINE_DIR}/remaster/rando
+  ${NTR_ENGINE_DIR}/runtime/include
+  ${NTR_ENGINE_DIR}/frontend/src
+  ${NTR_REPO_DIR}/backends/melonds/src
+)
+target_compile_definitions(test_randomizer PRIVATE "NTR_RANDO_DATA_DIR=\"${NTR_REPO_DIR}/data/rando\"")
+add_test(NAME randomizer COMMAND test_randomizer)
+

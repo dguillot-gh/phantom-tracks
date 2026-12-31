@@ -74,6 +74,19 @@ public class MenuRowsTest {
         assertEquals(Integer.parseInt(m.group(1)), MenuRows.AUTOSAVE_DEFAULT);
     }
 
+    /** ...and the randomizer's rows are shown on both or on neither. */
+    @Test
+    public void randomizerShownAsOnThePc() throws IOException {
+        final String src = new String(Files.readAllBytes(repoFile("engine/frontend/src/setting_defaults.hpp").toPath()),
+                StandardCharsets.UTF_8);
+        final Matcher m = Pattern.compile("kRandomizerShown = (true|false);").matcher(src);
+        assertTrue("the PC's switch", m.find());
+        assertEquals(Boolean.parseBoolean(m.group(1)), MenuRows.RANDOMIZER_SHOWN);
+        boolean any = false;
+        for (MenuRows.Row r : MenuRows.all()) any |= r.key.startsWith("rando.");
+        assertEquals(MenuRows.RANDOMIZER_SHOWN, any);
+    }
+
     private static int tabIndex(String name) {
         for (int i = 0; i < MenuRows.TABS.length; i++)
             if (MenuRows.TABS[i].equals(name)) return i;
@@ -171,6 +184,7 @@ public class MenuRowsTest {
         while (m.find()) {
             found++;
             final String key = m.group(1);
+            if (!MenuRows.RANDOMIZER_SHOWN && key.startsWith("rando.")) continue;  // (GameMenu doesn't build them then)
             if (key.endsWith(".")) {  // a family of rows ("bind.pad." + the DS button)
                 boolean any = false;
                 for (MenuRows.Row r : MenuRows.all()) any |= r.key.startsWith(key);

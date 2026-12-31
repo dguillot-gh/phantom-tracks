@@ -139,3 +139,8 @@ ov015 021859f0 instead ph_sea_call =e92d4038    # push {r3-r5, lr}
 
 # Faster text (engine/frontend/src/text_speed.hpp; LinkFarore's PH-PC-Recomp and ST-PC-Recomp): the step that types a message.
 main 0203b220 after   ph_text_step             # UnkStruct_020397f8::vfunc_18
+
+# The randomizer (frontend/src/ph_rando_chest.hpp): a chest answers which item it holds.
+ov014 021258b0 at     ph_rando_chest =e8bd8010  # end of the chest's item: pop {r4, pc}
+# ... and the words for it, from a message file that is not loaded there (frontend/src/ph_rando_text.hpp).
+ov003 020fc080 before ph_rando_item_text       # an item's "You got ..."

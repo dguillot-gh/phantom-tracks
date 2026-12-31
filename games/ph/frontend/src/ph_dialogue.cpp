@@ -5,12 +5,14 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <mutex>
 #include <vector>
 
 #include "button_icons.hpp"
 #include "ntr/recomp.h"
+#include "ph_rando_text.hpp"
 
 namespace ph::dialogue {
 namespace {
@@ -271,4 +273,76 @@ extern "C" void ph_bmg_entry(NtrCpu* c) {
         if (pd::g_loaded[i].entry == entry) return pd::sync(c, i);
     const uint32_t hdr = ntr_rd32(c, entry);
     if (pd::in_port(hdr) && pd::recover(c, entry, hdr)) pd::sync(c, pd::g_loaded.size() - 1);
+}
+
+// The randomizer's item messages (ph_rando_text.hpp).
+namespace ph::rando_text {
+namespace {
+Texts g_texts;
+constexpr uint32_t kSlotMagic = 0x54585452u;  // "RTXT": 32 bytes before our file: magic, room
+constexpr uint32_t kSlotPrefix = 32;
+}  // namespace
+bool wanted() {
+    static const bool on = std::getenv("PH_RANDO_CHEST") != nullptr;
+    return on;
+}
+void set_texts(Texts texts) { g_texts = std::move(texts); }
+}  // namespace ph::rando_text
+
+// Overlay 3 0x020FC080 (USA): the message of the item r0 is looked up and shown.
+extern "C" void ph_rando_item_text(NtrCpu* c) {
+    namespace rt = ph::rando_text;
+    if (!rt::wanted() || c->r[0] >= rt::kItemCount) return;
+    const uint32_t id = ntr_rd32(c, rt::kItemMessages + 4 * c->r[0]), group = id >> 16;
+    const uint32_t groups = ntr_rd32(c, rt::kMessages + 0x14);
+    if (!pd::in_ram(groups)) return;
+    const uint32_t records = ntr_rd32(c, groups), count = std::min<uint32_t>(ntr_rd32(c, groups + 4), 64);
+    if (!pd::in_ram(records) || group == 0 || group >= count) return;
+    const uint32_t record = records + group * rt::kRecordSize;
+    if (ntr_rd32(c, record) != 0) return;  // (loaded: the game's own, or ours from before)
+
+    const uint32_t system = ntr_rd32(c, records + 0x14);  // (group 0's own file, also when its record points at a copy)
+    const auto* files = !pd::in_ram(system) ? nullptr : rt::g_texts.language_of([&](const std::vector<uint8_t>& f) {
+        for (uint32_t i = 0; i < f.size(); i++)
+            if (ntr_rd8(c, system + i) != f[i]) return false;
+        return true;
+    });
+    const auto it = files ? files->find(int(group)) : decltype(files->find(0)){};
+    if (!files || it == files->end()) {
+        std::fprintf(stderr, "rando: no words for item %u (message %08X)\n", unsigned(c->r[0]), unsigned(id));
+        return;
+    }
+    const std::vector<uint8_t>& f = it->second;
+    // One file of ours at a time: the last one's record is emptied, and its room used again if it is large enough. Found
+    // by the record's kind, so also after a save state is loaded.
+    uint32_t at = 0;
+    for (uint32_t i = 0; i < count; i++) {
+        const uint32_t r = records + i * rt::kRecordSize, file = ntr_rd32(c, r + 0x14);
+        if ((ntr_rd32(c, r + 0x18) & 0xFFFFu) != rt::kKind || !pd::in_port(file)) continue;
+        const uint32_t pre = file - rt::kSlotPrefix;
+        if (pd::in_port(pre) && ntr_rd32(c, pre) == rt::kSlotMagic && ntr_rd32(c, pre + 4) >= f.size()) at = file;
+        for (uint32_t k = 0; k < rt::kRecordSize; k += 4) ntr_wr32(c, r + k, 0);
+    }
+    if (!at) {
+        const uint32_t room = std::max<uint32_t>(uint32_t(f.size()), 0x14000u);  // (the largest, main_isl, is 0x12F00)
+        const uint32_t slot = pd::alloc(c, rt::kSlotPrefix + room);
+        if (!slot) {
+            std::fprintf(stderr, "rando: port memory full, no words for item %u\n", unsigned(c->r[0]));
+            return;
+        }
+        ntr_wr32(c, slot, rt::kSlotMagic), ntr_wr32(c, slot + 4, room);
+        at = slot + rt::kSlotPrefix;
+    }
+    for (uint32_t i = 0; i < f.size(); i += 4) {
+        uint32_t v = 0;
+        std::memcpy(&v, &f[i], std::min<size_t>(4, f.size() - i));
+        ntr_wr32(c, at + i, v);
+    }
+    const rt::Layout l = rt::layout(f);
+    ntr_wr32(c, record, at);
+    for (int k = 1; k < rt::kFields; k++) ntr_wr32(c, record + 4u * uint32_t(k), l.at[k] ? at + l.at[k] : 0);
+    ntr_wr32(c, record + 0x14, at);
+    ntr_wr32(c, record + 0x18, rt::kKind | group << 16);
+    std::fprintf(stderr, "rando: words for item %u from the ROM (group %u, message %u)\n", unsigned(c->r[0]), unsigned(group),
+                 unsigned(id & 0xFFFFu));
 }
