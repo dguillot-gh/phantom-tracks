@@ -246,6 +246,28 @@ def point(c, light, rim, shade):
     return path(d, rim, f'stroke="{rim}" stroke-width="1.9" stroke-linejoin="round"') + path(d, shade) + path("M4,7.4L6,6.2H10V4.6L13,7.3L10,8.4H5.6Z", c) + line("M6.4,6.6H10.2", light, .7)
 
 
+def hourglass(sand):
+    """The Phantom Hourglass; `sand`: where the sand in its lower half ends."""
+    k, w, m, sh, g, dg = "#002041", "#fff", "#cdd5de", "#94b4bd", "#417b62", "#206a4a"
+    up = "M13.4,10H42.6C44.6,14 44.4,21 41,26.4C37.6,30.6 33.6,33 32.4,37V40H23.6V37C22.4,33 18.4,30.6 15,26.4C11.6,21 11.4,14 13.4,10Z"
+    low = "M23.6,38H32.4V40C33.8,43.4 38.8,45.6 41.2,50C44,55.4 43.4,62.6 39,67H17C12.6,62.6 12,55.4 14.8,50C17.2,45.6 22.2,43.4 23.6,40Z"
+    rim = f'stroke="{k}" stroke-width="2" stroke-linejoin="round"'
+    s = path(up, k, rim) + path(low, k, rim) + path(up, g) + path(low, g)
+    s += path("M13.4,10H20C18,15 19,21 22.6,25.4C26,29.6 27,33 27,38H23.6V37C22.4,33 18.4,30.6 15,26.4C11.6,21 11.4,14 13.4,10Z", dg) + line("M36,14C37,18 35.4,21.4 32,24M40,15C41,20 38,25 33.6,28.4", "#5f9a80", 1.1) + path("M23.6,40H26.4C25.4,45 20,46.6 17.6,51.6C16.6,54 16.4,57 16.6,60H13.4C12.6,56 13,53 14.8,50C17.2,45.6 22.2,43.4 23.6,40Z", dg)
+    s += f'<clipPath id="cs-ID"><path d="{low}"/></clipPath><clipPath id="cl-ID"><rect x="8" y="{sand}" width="40" height="30"/></clipPath><g clip-path="url(#cs-ID)">' + rect(8, sand, 40, 40, "#c5ac10") + path(f"M34,{sand}H48V70H36C38.4,65 38,59 34,{sand}Z", "#ac8b08") + rect(8, sand - .2, 40, 2.2, "#9c6a00") + f'<path d="{low}" fill="none" stroke="#9c6a00" stroke-width="1.6" clip-path="url(#cl-ID)"/>' + (line("M17.4,56.6C15.8,59 15.4,61.4 15.8,63.6", "#ecd65c", 1.2) if sand < 56 else "") + "</g>"
+    if sand > 46:  # (the glass over the sand, its own edge)
+        s += line("M37.4,47.6C39.4,49.6 40.6,51.4 41,53.6", "#5f9a80", 1)
+    # the horns, and the gem where they meet; the same below, turned over
+    horn = "M28,14.6C25,10.6 21,8.6 17.4,10.6C14.4,12.2 13.4,16.2 9,16.6C6,16.8 5.6,13.8 8,13.6"
+    def metal(s_, curl):
+        return line(curl, k, 6.2) + circle(7, 14.8, 4.9, k) + line(curl, sh, 4) + circle(7, 14.8, 3.8, m) + line(curl, m, 2.4) + line("M25,11.6C22,9.4 19.4,9.8 17.4,11.2C15,12.8 13.4,15.4 10.6,16", w, 1.1) + circle(6.9, 14.6, 1.6, k) + circle(7.2, 14.2, .8, sh) + line("M4.4,13.4C4.8,12.4 5.8,11.8 6.8,11.8", w, .9)
+    s += both(metal(0, horn), 56) + '<ellipse cx="28" cy="15.4" rx="4.4" ry="5.4" fill="#002041"/><ellipse cx="28" cy="15.4" rx="3.4" ry="4.4" fill="#cdd5de"/><ellipse cx="27.4" cy="14.8" rx="2.3" ry="3.2" fill="#fff"/>'
+    s += '<g transform="matrix(1 0 0 -1 0 80.6)">' + both(line(horn, k, 6.2) + circle(7, 14.8, 4.9, k) + line(horn, sh, 4) + circle(7, 14.8, 3.8, m) + line("M25,12.6C22,10.6 19.4,11 17.4,12.4C15,14 13.4,16.6 10.6,17.2", w, 1.2) + circle(6.9, 15, 1.6, k) + circle(7.2, 15.4, .8, sh), 56) + '</g><ellipse cx="28" cy="65.4" rx="4.4" ry="5.4" fill="#002041"/><ellipse cx="28" cy="65.4" rx="3.4" ry="4.4" fill="#cdd5de"/><ellipse cx="27.4" cy="64.8" rx="2.3" ry="3.2" fill="#fff"/>'
+    s += path("M12,0H44V.4H45.8V5.8L43.8,8.6H12.2L10.2,5.8V0Z", k) + path("M11.4,1H44.6V5.2H11.4Z", m) + path("M11.4,1H33V5.2H11.4Z", w) + path("M37,1H44.6V5.2H38Z", sh) + path("M13,6H43L42.2,7.6H13.8Z", m) + path("M35,6H43L42.2,7.6H36Z", sh)
+    s += path("M14,70.6H42L46.6,73.4V77L41,80H15L9.4,77V73.4Z", k) + path("M14.4,71.8H41.6L45.4,74V76.4L40.6,78.8H15.4L10.6,76.4V74Z", m) + path("M14.4,71.8H31L32,76.6H11.4L10.6,76.4V74Z", w) + path("M37,71.8H41.6L45.4,74V76.4L40.6,78.8H36Z", sh)
+    return s
+
+
 def ph():
     d = {f"fairy{i}": fairy(*c) for i, c in enumerate((("#fff", "#cddef6", "#94cdf6", "#73b4f6"), ("#ffc5c5", "#ffa4a4", "#ff8383", "#ff6262"), ("#83bdf6", "#5aa4ee", "#3994ee", "#1083ee"), ("#e6d58b", "#cdc56a", "#b4ac4a", "#9c9431")))}
     d["fairy4"] = fairy("#fff", "#cddef6", "#94cdf6", "#73b4f6", True)
@@ -295,6 +317,9 @@ def ph():
     g, w = "#528b31", "#ffffe6"
     for n_, t, x0, x1, base, size in (("fz_m", "m", 1, 6.6, 7, 8), ("fz_cm", "cm", 1, 14.6, 7, 8), ("fz_largest", "Largest", 1, 39, 12, 10), ("fz_in", "in.", 1, 10.6, 12, 10), ("fz_ft", "ft.", 1, 15.4, 12, 10)):
         d[n_] = text(t, x0, x1, base, size, w, g, 2)
+    for i, y in enumerate((57.6, 52, 43.4)):
+        d[f"co_glass{i}"] = hourglass(y)
+    d["lv1"] = text("Lv", 1.7, 12.4, 12, 9.4, "#fff", "#6a3918", 1.9)  # (its digit is one of those on the item boxes)
     d["fz_x"] = line("M1.8,1.8L5.2,5.2M5.2,1.8L1.8,5.2", g, 3.4) + line("M1.8,1.8L5.2,5.2M5.2,1.8L1.8,5.2", w, 1.5)
     for i in range(10):
         d[f"fz{i}"] = digit(str(i), w, g, 12, 11)
