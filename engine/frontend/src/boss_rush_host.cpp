@@ -304,6 +304,13 @@ void SaveSinkSandboxSession::cancel_warp() {
     target_scene_id_ = -1;
 }
 
+void SaveSinkSandboxSession::await_scene(const std::string& scene) {
+    cancel_warp();
+    const int idx = dev_adapter_.find_warp(scene);
+    const auto warps = dev_adapter_.warps();
+    if (idx >= 0 && size_t(idx) < warps.size()) target_scene_id_ = warps[size_t(idx)].scene;
+}
+
 bool SaveSinkSandboxSession::is_warp_complete() const {
     if (target_scene_id_ < 0) return false;
     return dev_adapter_.where().scene == target_scene_id_;
@@ -606,7 +613,7 @@ bool BossRushHost::warp_to_current_boss_locked(bool is_first_boss, bool force_re
     // do not issue or wait for another warp.
     if (!force_reload && !is_first_boss && in_target_scene && pre_tel.in_boss_arena &&
         !pre_tel.is_loading_or_fading && last_boss_scene_ != boss.warp_request.scene) {
-        sandbox_.cancel_warp();
+        sandbox_.await_scene(boss.warp_request.scene);
         last_player_qh_ = fight_hearts(pre_tel);
         fight_arrival_frames_ = 0;
         phase_ = RunPhase::WarpingToBoss;

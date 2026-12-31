@@ -477,6 +477,36 @@ void test_ship_sinks_in_a_cutscene() {
     std::printf("[PASS] test_ship_sinks_in_a_cutscene\n");
 }
 
+// Bellum's fights follow one another without a jump: the game has taken Link to the next one by the time "Next boss" is
+// pressed. The run goes on there, and to its end.
+void test_game_goes_to_the_next_boss_itself() {
+    Harness h("next_by_itself");
+    auto cfg = br::BossRushConfig::for_preset(br::BossRushMode::FullPhGauntlet, br::DifficultyPreset::Normal);
+    std::string err;
+    CHECK(h.host.start_run(cfg, err));
+    h.complete_sandbox_entry();
+    h.fake.tel = {};
+    h.fake.tel.in_boss_arena = true;
+    h.fake.tel.player_quarter_hearts = 24;
+    h.fake.tel.boss_hp = 100;
+    h.arrive_at_scene(43);
+    h.dev.at_ = {42, 0};
+    h.fake.tel.death_flag_set = true;
+    h.host.tick_frame();
+    CHECK(h.host.phase() == brh::RunPhase::NextBossModal);
+    h.fake.tel.death_flag_set = false;
+    const int calls = h.dev.warp_calls_;
+    CHECK(h.host.advance_to_next_boss());
+    h.host.tick_frame();
+    CHECK(h.dev.warp_calls_ == calls);
+    CHECK(h.host.phase() == brh::RunPhase::ActiveFight);
+    CHECK(h.host.current_boss_name() == "Cyclok");
+    h.fake.tel.death_flag_set = true;
+    h.host.tick_frame();
+    CHECK(h.host.phase() == brh::RunPhase::SummaryScreen);
+    std::printf("[PASS] test_game_goes_to_the_next_boss_itself\n");
+}
+
 void test_region_gate_and_new_rules() {
     // Region gate
     {
@@ -948,6 +978,7 @@ int main() {
     test_gauntlet_transition_and_win();
     test_vehicle_death_and_last_attempt();
     test_ship_sinks_in_a_cutscene();
+    test_game_goes_to_the_next_boss_itself();
     test_region_gate_and_new_rules();
     test_retry_same_course_bounce_and_wait_leave();
     test_retry_waits_for_the_stop_to_load();

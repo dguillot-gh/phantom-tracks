@@ -322,6 +322,8 @@ ntr::remaster::boss_rush::BossFrameTelemetry PhBossStateAdapter::sample_telemetr
         const int live = in_main_ram(ship) ? int(int16_t(read16(ship + kLinkHealth))) : 0;
         if (live > 0) ship_seen_ = true;
         if (live > 0 || ship_seen_) tel.vehicle_hp = std::max(0, live);
+    } else {
+        ship_seen_ = false;  // (tried again by way of another stop: a new ship)
     }
 
     const int target_stage = stage_for_boss_id(boss.boss_id);

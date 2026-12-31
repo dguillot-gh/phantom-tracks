@@ -178,6 +178,13 @@ void test_ph_adapter_loadout_and_defeat_detection() {
         CHECK(adapter.sample_telemetry(sea).vehicle_hp == 12);
         ram.poke32(hw, 0u);
         CHECK(adapter.sample_telemetry(sea).vehicle_hp == 0);
+        // Sunk, then tried again by way of another stop: the new ship is still being set up, and is not a sunk one.
+        ram.poke32(kCourse, uint32_t(ph::boss_rush::kStageCyclok));
+        adapter.sample_telemetry(sea);
+        ram.poke32(kCourse, uint32_t(ph::boss_rush::kStageBellum2));
+        CHECK(adapter.sample_telemetry(sea).vehicle_hp == 16);
+        ram.poke32(hw, 16u << 16);
+        CHECK(adapter.sample_telemetry(sea).vehicle_hp == 16);
         ram.poke32(hw, before);
     }
 

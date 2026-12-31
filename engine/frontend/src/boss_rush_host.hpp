@@ -125,6 +125,8 @@ public:
 
     bool warp_to(const remaster::boss_rush::WarpRequest& request) override;
     void cancel_warp();
+    // The game goes to this scene by itself (Bellum's three fights): no jump is asked for, only the arrival awaited.
+    void await_scene(const std::string& scene);
     bool is_warp_complete() const override;
     bool has_warp_scene(const std::string& scene) const;
     bool is_in_scene(const std::string& scene) const;
