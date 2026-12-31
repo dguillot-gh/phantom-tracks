@@ -395,6 +395,21 @@ ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "                hud[i][3] = scale;\n"
 # when it now touches something too big to move (the Menu button under a dialogue box).
 ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "                }\n            }\n        }\n        glUniform4fv(glGetUniformLocation(SpriteShader, \"uHud\"), 128, &hud[0][0]);\n"
   "                }\n            }\n            if (FfccHudSides) // ph patch\n            {\n                static int ph_prev_n = 0;\n                static int ph_prev[128][5];  // tile, palette, x, y, offset\n                if (!ph_hud_active) ph_prev_n = 0;\n                else\n                {\n                    for (int i = 0; i < n; i++)\n                    {\n                        if (!ok[i] || hud[i][2] != 0.0f) continue;\n                        const auto& sp = SpriteConfig.uOAM[i];\n                        for (int k = 0; k < ph_prev_n; k++)\n                        {\n                            if (ph_prev[k][0] != (int)sp.TileOffset || ph_prev[k][1] != (int)sp.PalOffset || ph_prev[k][2] != x0[i] || ph_prev[k][3] != y0[i]) continue;\n                            hud[i][0] = 0; hud[i][1] = 0; hud[i][2] = (float)ph_prev[k][4]; hud[i][3] = scale;\n                            if (FfccHudMovedCount < 32)\n                            {\n                                int* m = FfccHudMoved[FfccHudMovedCount++];\n                                m[0] = x0[i]; m[1] = y0[i]; m[2] = x1[i]; m[3] = y1[i]; m[4] = ph_prev[k][4];\n                            }\n                            break;\n                        }\n                    }\n                    ph_prev_n = 0;\n                    for (int i = 0; i < n; i++)\n                    {\n                        if (!ok[i] || hud[i][2] == 0.0f) continue;\n                        const auto& sp = SpriteConfig.uOAM[i];\n                        int* q = ph_prev[ph_prev_n++];\n                        q[0] = (int)sp.TileOffset; q[1] = (int)sp.PalOffset; q[2] = x0[i]; q[3] = y0[i]; q[4] = (int)hud[i][2];\n                    }\n                }\n            }\n        }\n        glUniform4fv(glGetUniformLocation(SpriteShader, \"uHud\"), 128, &hud[0][0]);\n")
+# Spirit Tracks' cargo: the "x 20" stands 3 pixels beside its wagon, not touching it, and starts below the top band, so in
+# widescreen the wagon went to the edge and left it behind. The wagon (one 8x8 sprite and its mirror image side by side)
+# and an "x" (8x8) a little higher at its right are one cluster, digits and all. Nothing else in the game looks like that.
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "            int cx0[128], cy0[128], cx1[128], cy1[128];\n" [=[
+            if (FfccHudSides && FfccHudEdges && (FfccHudProfile & 1)) // ph patch: the wagon's count
+            {
+                auto small = [&](int i) { return ok[i] && x1[i] - x0[i] == 8 && y1[i] - y0[i] == 8; };
+                for (int i = 0; i < n; i++)
+                    for (int j = 0; j < n && small(i) && x0[i] <= 4; j++)
+                        if (small(j) && x0[j] == x0[i] + 8 && y0[j] == y0[i] && SpriteConfig.uOAM[j].TileOffset == SpriteConfig.uOAM[i].TileOffset)
+                            for (int k = 0; k < n; k++)
+                                if (small(k) && x0[k] > x0[j] + 8 && x0[k] <= x0[j] + 24 && y0[k] < y0[i] && y0[k] >= y0[i] - 4) par[find(k)] = find(i);
+            }
+            int cx0[128], cy0[128], cx1[128], cy1[128];
+]=])
 # FfccHudEdgeMid 2 (ntr::set_hud_edge_controls, columns 1): the sprites in the left 48 columns are one HUD group of
 # their own, however tall, hearts or not (Phantom Hourglass's fishing: the strain gauge, "Danger!", the back arrow).
 # 3: those in the right 48 columns too, to the right edge (the gauge in a left-handed save; the back arrow stays left).
