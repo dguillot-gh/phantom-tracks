@@ -1751,7 +1751,8 @@ final class LauncherLook {
         row.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
 
         final TextView btn = chipView(btnText, false, accent, onClick);
-        row.addView(btn, new LinearLayout.LayoutParams(dp(96), dp(32)));
+        btn.setMinWidth(dp(96));  // (wider when the phone's text is large)
+        row.addView(btn, new LinearLayout.LayoutParams(-2, dp(32)));
         parent.addView(row);
     }
 
@@ -1774,6 +1775,11 @@ final class LauncherLook {
                 setup.go(si);
                 host.onRefresh();
             });
+            pill.setPadding(dp(4), 0, dp(4), 0);
+            pill.setMaxLines(1);
+            if (android.os.Build.VERSION.SDK_INT >= 26) {  // large text: shrink the name rather than cut it
+                pill.setAutoSizeTextTypeUniformWithConfiguration(8, 12, 1, TypedValue.COMPLEX_UNIT_SP);
+            }
             final LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(0, dp(32), 1);
             if (i < OnboardingModel.STEP_COUNT - 1) plp.setMargins(0, 0, dp(4), 0);
             stepRow.addView(pill, plp);
@@ -1871,6 +1877,14 @@ final class LauncherLook {
                 final TextView dtv = text(iv.line, 11, MUTED, false);
                 dtv.setPadding(0, 0, 0, dp(6));
                 card.addView(dtv);
+                // A tap on the words switches it too; a controller still stops only at the switch.
+                for (View v : new View[] {card.getChildAt(beforeCount), dtv}) {
+                    v.setOnClickListener(x -> {
+                        setup.toggle(iv.key);
+                        host.onRefresh();
+                    });
+                    v.setFocusable(false);
+                }
             }
             body.addView(card, new LinearLayout.LayoutParams(-1, -2));
         } else {
