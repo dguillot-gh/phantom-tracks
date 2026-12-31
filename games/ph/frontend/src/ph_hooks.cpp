@@ -6,6 +6,7 @@
 #include "ph_fog.hpp"
 #include "ph_pad_hooks.hpp"
 #include "ph_rando_chest.hpp"
+#include "ph_rando_text.hpp"
 #include "ph_sea_calls.hpp"
 #include "ph_text.hpp"
 #include "text_speed.hpp"
@@ -192,6 +193,7 @@ void* find_hook(const char* name) {
         {"ph_fog_before", reinterpret_cast<void*>(&ph_fog_before)},
         {"ph_fog_after", reinterpret_cast<void*>(&ph_fog_after)},
         {"ph_rando_chest", reinterpret_cast<void*>(&ph_rando_chest)},
+        {"ph_rando_item_text", reinterpret_cast<void*>(&ph_rando_item_text)},
         {"ph_slate_update", reinterpret_cast<void*>(&ph_slate_update)},
         {"ph_slate_frog", reinterpret_cast<void*>(&ph_slate_frog)},
         {"ph_freecam_restore", reinterpret_cast<void*>(&ph_freecam_restore)},

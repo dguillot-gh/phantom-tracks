@@ -369,6 +369,11 @@ add_executable(test_rando_chest test_rando_chest.cpp)
 target_include_directories(test_rando_chest PRIVATE ${NTR_GAME_DIR}/frontend/src)
 add_test(NAME rando_chest COMMAND test_rando_chest)
 
+# The randomizer's item messages (frontend/src/ph_rando_text.hpp): a message file's sections, the language in use.
+add_executable(test_rando_text test_rando_text.cpp)
+target_include_directories(test_rando_text PRIVATE ${NTR_GAME_DIR}/frontend/src)
+add_test(NAME rando_text COMMAND test_rando_text)
+
 # The free camera (frontend/src/ph_freecam.hpp): the camera found, the orbit round the look-at point, the easing.
 add_executable(test_freecam test_freecam.cpp)
 target_include_directories(test_freecam PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)

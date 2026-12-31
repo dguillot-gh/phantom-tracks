@@ -126,6 +126,7 @@
 #include "ph_crest.hpp"
 #include "ph_temple.hpp"
 #include "ph_torch_map.hpp"
+#include "ph_rando_text.hpp"
 #include "ph_warp.hpp"
 #include "../../../engine/remaster/realtime_light.hpp"  // (the Android menu's warp rows)
 #include "ph_text.hpp"
@@ -6565,6 +6566,17 @@ int main(int argc, char** argv) {
     // rom_art.hpp).
     shared.menu_pictures = ntr::menu_pictures(rom, ntr::MenuGame::PhantomHourglass);
     shared.adventure_art.build(rom);  // (the same files in both releases)
+    if (ph::rando_text::wanted()) {  // (the randomizer: every message file, for the words of an item far from its place)
+        ph::rando_text::Texts texts;
+        for (const char* lang : {"English", "French", "German", "Italian", "Spanish"})
+            for (const char* file : {"system", "regular", "battle", "sea", "kaitei", "main_isl", "brave", "flame", "wind", "frost",
+                                     "power", "wisdom", "ghost", "hidari", "sennin", "ship", "collect", "field", "wisdom_dngn",
+                                     "demo", "torii", "myou", "kojima1", "kojima2", "kojima3", "kojima5", "kaitei_F"}) {
+                const auto packed = ntr::rom_art::nds_file(rom, std::string(lang) + "/Message/" + file + ".bmg");
+                if (!packed.empty()) texts.add(lang, ntr::rom_art::unpack(packed));
+            }
+        ph::rando_text::set_texts(std::move(texts));
+    }
 #ifndef __ANDROID__
     shared.rom_name = std::string(known->region ? known->region : "") + " (" + known->game_code + ")";
 #endif

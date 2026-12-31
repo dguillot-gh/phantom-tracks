@@ -142,3 +142,5 @@ main 0203b220 after   ph_text_step             # UnkStruct_020397f8::vfunc_18
 
 # The randomizer (frontend/src/ph_rando_chest.hpp): a chest answers which item it holds.
 ov014 021258b0 at     ph_rando_chest =e8bd8010  # end of the chest's item: pop {r4, pc}
+# ... and the words for it, from a message file that is not loaded there (frontend/src/ph_rando_text.hpp).
+ov003 020fc080 before ph_rando_item_text       # an item's "You got ..."
