@@ -80,7 +80,7 @@ const char* pad_label(int pad);
 const char* pad_short(int pad);  // ("Right", "LB", "D-Up": the menu's list of bindings)
 
 // The controller's buttons in the pad editor: the DS's 12, then the port's own.
-enum PadSlot { kSlotSwap = kDsButtons, kSlotBlow, kSlotCursor, kSlotSave, kSlotLoad, kSlotLid, kSlotShout, kPadSlots };
+enum PadSlot { kSlotSwap = kDsButtons, kSlotBlow, kSlotCursor, kSlotSave, kSlotLoad, kSlotLid, kSlotShout, kSlotCenter, kPadSlots };
 // The ones with no button at first, that may be left without: what they take is lost to what had it, a second press of
 // their own button takes it away, and a button the menus need is not taken.
 constexpr bool slot_optional(int slot) { return slot >= kSlotCursor && slot < kPadSlots; }
@@ -95,11 +95,13 @@ struct ButtonMap {
     int load_pad = kPadNone;             // loads it, once held for a moment
     int lid_pad = kPadNone;              // the DS's lid: a tap closes and opens it, held it stays closed
     int shout_pad = kPadNone;            // shouts, while held (else: the swap and the blow together)
+    int center_pad = kPadNone;           // puts the mouse pointer back in the middle (a gyro used as a mouse; PC)
     std::array<int, kDsButtons> key{};   // a scancode, or 0
     int select_key2 = 0;                 // a second key for Select (Backspace by default), dropped when Select is rebound
     int blow_key = 16;                   // mic blow key (SDL_SCANCODE_M by default)
     int lid_key = 6;                     // DS lid close key (SDL_SCANCODE_C by default)
     int cursor_key = 0;                  // shows or hides the mouse cursor (none by default)
+    int center_key = 0;                  // puts the mouse pointer back in the middle (none by default)
     int zelda_key = 21;                  // Spirit Tracks: the Phantom Zelda key (SDL_SCANCODE_R by default; st_zelda.hpp)
     std::array<int, kMaxItemKeys> item_key{};  // per-item equip keys on foot (0: none; no potions)
 
@@ -151,8 +153,16 @@ const char* optional_pad_id(int slot);
 int optional_slot(const std::string& id);  // (-1: not one of them)
 void parse_optional_pad(int slot, const std::string& s, ButtonMap& m);
 void parse_cursor_key(const std::string& s, ButtonMap& m);
+void parse_center_key(const std::string& s, ButtonMap& m);  // "center_key=60", after the one above
 std::string item_keys_string(const ButtonMap& m);
 void parse_item_keys(const std::string& s, ButtonMap& m);
 bool has_item_key(const ButtonMap& m, int scancode);
+// The items by their slot in item_key.
+constexpr int kPhItemKeys = 7, kStItemKeys = 6;
+constexpr const char* kPhItemNames[kPhItemKeys] = {"Bow", "Boomerang", "Bombs", "Bombchus", "Grappling Hook", "Hammer", "Shovel"};
+constexpr const char* kStItemNames[kStItemKeys] = {"Whirlwind", "Boomerang", "Whip", "Bow", "Bombs", "Sand Wand"};
+// The launcher's Items page: binds an item's key, its own key again takes it away, another item's swaps places. A key
+// that a button or the game itself uses is refused, so no button is left with none: what to say then (nullptr: bound).
+const char* bind_item_key(ButtonMap& m, int item, int scancode);
 
 }  // namespace ntr

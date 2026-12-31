@@ -384,6 +384,10 @@ struct HomeActions { bool play, resume, details; };
 inline HomeActions home_actions(bool installed, bool has_resume) {
     return {true, installed && has_resume, true};
 }
+// The main button's words: with an old build it says that the game is updated before it starts.
+inline const char* play_label(bool installed, bool old_build) {
+    return !installed ? "Choose ROM" : old_build ? "Update & Play" : "Play";
+}
 // Side by side chrome. The seam never crosses a control or a line of text:
 // navigation lives in one opaque rail above the scenes (the seam starts
 // under it), and the chosen game's actions and line are centred in that

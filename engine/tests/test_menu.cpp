@@ -439,6 +439,9 @@ void choices() {
         menu.page = MenuPage::KeyboardKeys, menu.capture = ntr::menu_detail::capture_of(kRowKeyCursor);
         CHECK(menu.capture != ntr::menu_detail::capture_of(kRowKeyZelda) && menu.bind_input(ntr::kPadWest, 0, d) == MenuResult::None);
         CHECK(menu.bind_input(-1, SDL_SCANCODE_P, d) == MenuResult::Changed && d.buttons.cursor_key == SDL_SCANCODE_P);
+        menu.capture = ntr::menu_detail::capture_of(kRowKeyCenter);
+        CHECK(menu.capture >= 0 && menu.capture < ntr::kCapturePort && menu.capture != ntr::menu_detail::capture_of(kRowKeyItemLast));
+        CHECK(menu.bind_input(-1, SDL_SCANCODE_O, d) == MenuResult::Changed && d.buttons.center_key == SDL_SCANCODE_O);
     }
     ntr::apply_wasd_keys(s.buttons);
     CHECK(choose_row(kRowKeyReset, 0, s) == MenuResult::Changed);

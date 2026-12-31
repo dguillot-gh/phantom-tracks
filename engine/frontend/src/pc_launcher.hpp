@@ -143,6 +143,10 @@ struct View {
                                                                    ntr::default_vehicle_binds(ntr::VehicleSet::Boat),
                                                                    ntr::default_vehicle_binds(ntr::VehicleSet::Salvage)};
 
+    // Its Items page: the keys that put an item in Link's hand, [0] Phantom Hourglass's and [1] Spirit Tracks's, each
+    // kept in its own game's settings.ini (item_keys).
+    std::array<std::array<int, ntr::kMaxItemKeys>, 2> item_keys{};
+
     // Suite mode fields
     std::vector<GameEntry> games;
     int selected_game = 0;
@@ -237,7 +241,7 @@ private:
         bool enabled = true;
         bool primary = false;
         // (after the rest: some stops are built with the fields in order)
-        int control_mode = -1;   // the mapping page's chips: 0 On foot, 1 Train, 2 Boat, 3 Salvage
+        int control_mode = -1;   // the mapping page's chips: 0 On foot, 1 Train, 2 Boat, 3 Salvage, 4 Items
         int control_action = -1; // a vehicle action's row (vehicle_binds.hpp)
         int ui = -1;             // suite home / game page / options control
         int ui_arg = 0;
@@ -342,8 +346,8 @@ private:
     int listening_ds_ = -1;
     int listening_extra_ = -1;  // 1 = lid_key, 2 = zelda_key
     bool listening_key_ = false;
-    int controls_mode_ = 0;      // the mapping page shown: 0 On foot, 1 Train, 2 Boat, 3 Salvage (vehicle set + 1)
-    int listening_action_ = -1;  // a vehicle action waiting for its button
+    int controls_mode_ = 0;      // the mapping page shown: 0 On foot, 1 Train, 2 Boat, 3 Salvage (vehicle set + 1), 4 Items
+    int listening_action_ = -1;  // a vehicle action (or an item) waiting for its button
     int edit_option_ = -1;       // the option whose text field is open
     ntr::launch_options::LineEdit edit_;
     int edit_hover_ = -1;        // the mouse over 0 Save, 1 Cancel

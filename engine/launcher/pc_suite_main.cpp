@@ -1006,7 +1006,7 @@ std::vector<std::pair<std::string, std::string>> defaults_for_category(int categ
                     {"train_controls", "1"}, {"reverse_detent", "1"}, {"queued_switches", "1"}, {"ship_controls", "1"},
                     {"pad_map", ntr::pad_map_string(ntr::default_button_map())},
                     {"key_map", ntr::key_map_string(ntr::default_button_map())},
-                    {"blow_key", "16"}, {"lid_key", "6"}, {"zelda_key", "21"}, {"cursor_key", "0"}, {"cursor_pad", "none"}, {"save_pad", "none"}, {"load_pad", "none"}, {"lid_pad", "none"}, {"shout_pad", "none"}};
+                    {"blow_key", "16"}, {"lid_key", "6"}, {"zelda_key", "21"}, {"cursor_key", "0"}, {"center_key", "0"}, {"item_keys", ntr::item_keys_string(ntr::default_button_map())}, {"cursor_pad", "none"}, {"save_pad", "none"}, {"load_pad", "none"}, {"lid_pad", "none"}, {"shout_pad", "none"}, {"center_pad", "none"}};
         case Category::Accessibility: {
             std::vector<std::pair<std::string, std::string>> defs = {
                 {"hd_text", "0"}, {"subtitles", "0"}, {"vehicle_hints", "1"}, {"button_text", "0"}, {"button_icons", "1"}, {"action_prompt", "0"},
@@ -1304,6 +1304,8 @@ int run_screenshots(ntr::launcher::Window& win, const fs::path& dir) {
     { auto v = make(1); v.vehicle_pages = true; shot(v, 3, "controller-train.png", -1, false, -1, 1); }
     { auto v = make(0); v.vehicle_pages = true; shot(v, 3, "controller-boat.png", -1, false, -1, 2); }
     { auto v = make(0); v.vehicle_pages = true; shot(v, 3, "controller-salvage.png", -1, false, -1, 3); }
+    { auto v = make(0); v.vehicle_pages = true; v.item_keys[0] = {30, 31, 32, 0, 0, 0, 0}; v.item_keys[1][3] = 30;
+      shot(v, 3, "controller-items.png", -1, false, -1, 4); }
     { auto v = make(0); v.vehicle_pages = true;  // (the arm with its own buttons; the swap and the blow moved)
       v.vehicle_binds[2] = ntr::salvage_binds(v.vehicle_binds[2], v.buttons);
       ntr::bind_vehicle_pad(v.vehicle_binds[2], ntr::VehicleSet::Salvage, 2, ntr::kPadLeftStick);
@@ -1317,6 +1319,8 @@ int run_screenshots(ntr::launcher::Window& win, const fs::path& dir) {
     { auto v = make(1, false); v.launcher_layout = 1; shot(v, 0, "side-by-side-one-rom.png"); }
     { auto v = make(0); v.launcher_layout = 1; v.update_available = true; v.update_banner = "Update available";
       shot(v, 0, "side-by-side-update.png"); }
+    { auto v = make(1); v.games[1].old_build = true; shot(v, 0, "home-old-build.png"); }
+    { auto v = make(0); v.launcher_layout = 1; v.games[0].old_build = true; shot(v, 0, "side-by-side-old-build.png"); }
     { auto v = make(0); v.launcher_layout = 1; shot(v, 0, "side-by-side-splash.png", 2.7); }
     { auto v = make(1); v.launcher_layout = 1; v.games[1].resume_time = "2026-12-13 21:41";
       shot(v, 0, "side-by-side-st-resume.png"); }
@@ -1727,7 +1731,7 @@ int main(int argc, char* argv[]) {
             }
             if (ge.can_play) {
                 const uintmax_t msz = fs::file_size(mod, ec) / (1024 * 1024);
-                ge.game_line = ge.old_build ? "Old build: Play rebuilds it" : "Built (" + std::to_string(msz) + " MB)";
+                ge.game_line = ge.old_build ? "Old build: updated before you play" : "Built (" + std::to_string(msz) + " MB)";
             } else {
                 ge.game_line = ge.installed ? "Ready to build from ROM" : "Not installed";
             }
@@ -1821,16 +1825,23 @@ int main(int argc, char* argv[]) {
             if (sc >= 0 && sc < 512) view.buttons.zelda_key = sc;
         }
         if (auto it = foot_cfg.find("cursor_key"); it != foot_cfg.end()) ntr::parse_cursor_key(it->second, view.buttons);
+        if (auto it = foot_cfg.find("center_key"); it != foot_cfg.end()) ntr::parse_center_key(it->second, view.buttons);
         for (int slot = ntr::kSlotCursor; slot < ntr::kPadSlots; slot++)
             if (auto it = foot_cfg.find(ntr::optional_pad_id(slot)); it != foot_cfg.end()) ntr::parse_optional_pad(slot, it->second, view.buttons);
 
         // The Controller Mapping page's Train / Boat / Salvage: Spirit Tracks's and Phantom Hourglass's own settings.ini.
         view.vehicle_pages = false;
+        view.item_keys = {};
         for (size_t gi = 0; gi < games.size(); gi++) {
             const auto sets = vehicle_sets(games[gi].id);
             if (sets.empty()) continue;
             view.vehicle_pages = true;
             const auto gcfg = ntr::suite_cfg::load_ini(game_inis[gi]);
+            if (auto it = gcfg.find("item_keys"); it != gcfg.end()) {  // (the Items page; one a button has is not taken, as in the game)
+                ntr::ButtonMap m = view.buttons;
+                ntr::parse_item_keys(it->second, m);
+                view.item_keys[std::string(games[gi].id) == "st"] = m.item_key;
+            }
             for (const ntr::VehicleSet vs : sets) {
                 view.vehicle_binds[size_t(vs)] = ntr::default_vehicle_binds(vs);
                 if (auto it = gcfg.find(ntr::vehicle_set_key(vs)); it != gcfg.end() && !it->second.empty())
@@ -2118,11 +2129,13 @@ int main(int argc, char* argv[]) {
                     {"lid_key", std::to_string(view.buttons.lid_key)},
                     {"zelda_key", std::to_string(view.buttons.zelda_key)},
                     {"cursor_key", std::to_string(view.buttons.cursor_key)},
+                    {"center_key", std::to_string(view.buttons.center_key)},
                     {"cursor_pad", ntr::pad_id(view.buttons.cursor_pad)},
                     {"save_pad", ntr::pad_id(view.buttons.save_pad)},
                     {"load_pad", ntr::pad_id(view.buttons.load_pad)},
                     {"lid_pad", ntr::pad_id(view.buttons.lid_pad)},
-                    {"shout_pad", ntr::pad_id(view.buttons.shout_pad)}};
+                    {"shout_pad", ntr::pad_id(view.buttons.shout_pad)},
+                    {"center_pad", ntr::pad_id(view.buttons.center_pad)}};
                 auto sh = ntr::suite_cfg::load_ini(shared_ini_path);
                 for (const auto& [k, v] : foot) sh[k] = v;
                 ntr::suite_cfg::save_ini(shared_ini_path, sh);
@@ -2131,6 +2144,18 @@ int main(int argc, char* argv[]) {
                     for (const auto& [k, v] : foot) gc[k] = v;
                     ntr::suite_cfg::save_ini(gp, gc);
                 }
+            }
+            for (size_t gi = 0; gi < games.size(); gi++) {  // (the item keys: each game's own, without one a button took)
+                const std::string id = games[gi].id;
+                if (id != "ph" && id != "st") continue;
+                ntr::ButtonMap want = view.buttons, m = view.buttons;
+                want.item_key = view.item_keys[id == "st"];
+                ntr::parse_item_keys(ntr::item_keys_string(want), m);
+                auto gcfg = ntr::suite_cfg::load_ini(game_inis[gi]);
+                const std::string keys = ntr::item_keys_string(m);
+                if (gcfg["item_keys"] == keys) continue;
+                gcfg["item_keys"] = keys;
+                ntr::suite_cfg::save_ini(game_inis[gi], gcfg);
             }
             continue;
         }

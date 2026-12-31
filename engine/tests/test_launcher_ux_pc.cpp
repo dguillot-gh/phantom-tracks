@@ -220,6 +220,9 @@ int main() {
     assert(home_actions(true, true).resume && !home_actions(true, false).resume);
     assert(!home_actions(false, true).resume && home_actions(false, false).play);
     assert(home_actions(false, false).details && home_actions(true, true).details);
+    // The main button says so when it updates the game first; without a ROM there is nothing to update.
+    assert(std::string(play_label(true, false)) == "Play" && std::string(play_label(true, true)) == "Update & Play");
+    assert(std::string(play_label(false, false)) == "Choose ROM" && std::string(play_label(false, true)) == "Choose ROM");
     // Chrome: the seam crosses nothing. The rail is one group above the
     // scenes, and the actions sit in the chosen panel at their own y, in
     // both selections, mid-travel, and on a wider canvas.

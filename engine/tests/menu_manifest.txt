@@ -87,6 +87,7 @@ ph CONTROLS pad bind.pad.save capture Save state
 ph CONTROLS pad bind.pad.load capture Load state (hold)
 ph CONTROLS pad bind.pad.lid capture Close the lid
 ph CONTROLS pad bind.pad.shout capture Shout (microphone)
+ph CONTROLS pad bind.pad.center capture Recenter mouse
 ph CONTROLS keys bind.key.a capture DS A
 ph CONTROLS keys bind.key.b capture DS B
 ph CONTROLS keys bind.key.x capture DS X
@@ -102,6 +103,7 @@ ph CONTROLS keys bind.key.right capture DS Right
 ph CONTROLS keys bind.blow capture Blow (microphone)
 ph CONTROLS keys bind.lid capture Close the lid
 ph CONTROLS keys bind.cursor capture Show / hide mouse cursor
+ph CONTROLS keys bind.center capture Recenter mouse
 ph CONTROLS keys bind.item.0 capture Bow
 ph CONTROLS keys bind.item.1 capture Boomerang
 ph CONTROLS keys bind.item.2 capture Bombs
@@ -225,6 +227,7 @@ st CONTROLS pad bind.pad.save capture Save state
 st CONTROLS pad bind.pad.load capture Load state (hold)
 st CONTROLS pad bind.pad.lid capture Close the lid
 st CONTROLS pad bind.pad.shout capture Shout (microphone)
+st CONTROLS pad bind.pad.center capture Recenter mouse
 st CONTROLS keys bind.key.a capture DS A
 st CONTROLS keys bind.key.b capture DS B
 st CONTROLS keys bind.key.x capture DS X
@@ -241,6 +244,7 @@ st CONTROLS keys bind.blow capture Blow (microphone)
 st CONTROLS keys bind.lid capture Close the lid
 st CONTROLS keys bind.zelda capture Phantom Zelda
 st CONTROLS keys bind.cursor capture Show / hide mouse cursor
+st CONTROLS keys bind.center capture Recenter mouse
 st CONTROLS keys bind.key_reset action Reset keyboard keys
 st ACCESSIBILITY main flute.blow toggle Auto Blow
 st ACCESSIBILITY main flute.duet toggle Auto Duet
