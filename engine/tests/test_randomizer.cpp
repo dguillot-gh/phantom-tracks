@@ -264,7 +264,7 @@ void test_menu_and_ra_hardcore_gating() {
         for (const auto& r : rows) {
             if (std::strncmp(r.key, "rando.", 6) == 0) ++found;
         }
-        CHECK(found == 8);
+        CHECK(found == (ntr::kRandomizerShown ? 8 : 0));
 
         CHECK(ntr::choose_row(ntr::kRowRandoEnabled, 1, s) == ntr::MenuResult::Changed);
         CHECK(s.rando_enabled);

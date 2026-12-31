@@ -20,6 +20,9 @@ constexpr bool puzzles_automatic(bool setting, bool hand) { return setting && !h
 
 // RetroAchievements Hardcore mode is automatically disabled whenever a Randomizer session is active.
 constexpr bool kRandomizerDefault = false;
+// Is the randomizer's part of the menu there at all? Not until a whole seed has been played through: nothing is shuffled
+// yet. While false, a rando_enabled=1 in settings.ini counts for nothing. (The phone's: MenuRows.RANDOMIZER_SHOWN.)
+constexpr bool kRandomizerShown = false;
 constexpr bool ra_hardcore_allowed(bool randomizer_enabled) { return !randomizer_enabled; }
 
 }  // namespace ntr

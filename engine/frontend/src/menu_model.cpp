@@ -338,59 +338,61 @@ void game_rows(const MenuState& s, std::vector<MenuRow>& out) {
         out.push_back(std::move(r));
     }
 
-    // ---- RANDOMIZER (shared by both PH and ST; OFF by default) ----
-    {
-        MenuRow r = toggle(kRowRandoEnabled, "rando.enabled", tr("Randomizer", "Aleatorizador"), s.rando_enabled,
-                           tr("Offline runtime randomizer on unmodified vanilla ROMs. Off by default; enabling "
-                              "automatically disables RetroAchievements Hardcore mode.",
-                              "Aleatorizador sin conexión en tiempo de ejecución sobre ROMs originales. Desactivado "
-                              "por defecto; al activarlo se desactiva el modo Hardcore de RetroAchievements."));
-        r.section = tr("RANDOMIZER", "ALEATORIZADOR");
-        out.push_back(std::move(r));
-    }
-    out.push_back(choice(kRowRandoPreset, "rando.preset", tr("Randomizer preset", "Perfil del aleatorizador"),
-                         {tr("Standard", "Estándar"), tr("Keysanity", "Llaves libres"),
-                          tr("Quick Run", "Partida rápida")},
-                         std::clamp(s.rando_preset, 0, 2),
-                         tr("Selects a seed preset: Standard (vanilla dungeon keys), Keysanity (dungeon keys shuffled "
-                            "worldwide), or Quick Run (fast intro enabled).",
-                            "Elige un perfil: Estándar, Llaves libres o Partida rápida (introducción rápida).")));
-    out.push_back(toggle(kRowRandoKeysanity, "rando.keysanity", tr("Keysanity", "Llaves libres"), s.rando_keysanity,
-                         tr("Shuffles dungeon Small Keys and Boss Keys into the global item pool.",
-                            "Mezcla las llaves pequeñas y llaves de jefe en todo el mundo.")));
-    out.push_back(toggle(kRowRandoFastIntro, "rando.fast_intro", tr("Fast intro", "Introducción rápida"),
-                         s.rando_fast_intro,
-                         tr("Skips slow opening tutorial gates and grants starter readiness.",
-                            "Omite bloqueos lentos de introducción y otorga equipo inicial.")));
-    out.push_back(toggle(kRowRandoAntiSoftlock, "rando.anti_softlock",
-                         tr("Anti-softlock guards", "Protección contra bloqueos"), s.rando_anti_softlock,
-                         tr("Keeps the item menu accessible and allows safe return to the current entrance.",
-                            "Mantiene el menú de objetos accesible y permite volver a la entrada.")));
-    {
-        std::string seed_label = s.rando_seed.empty() ? tr("Auto", "Automática") : s.rando_seed;
-        if (!s.rando_hash.empty()) seed_label += " [" + s.rando_hash + "]";
-        MenuRow r = action(kRowRandoSeed, "rando.seed", tr("Generate random seed", "Generar semilla aleatoria"),
-                           tr("Roll", "Generar"),
-                           tr("Generates a fresh deterministic 8-character seed and updates the active hash badge.",
-                              "Genera una nueva semilla determinista de 8 caracteres y actualiza el identificador."));
-        r.value = std::move(seed_label);
-        r.kept = Kept::Settings;
-        out.push_back(std::move(r));
-    }
-    {
-        MenuRow r = action(kRowRandoExportSpoiler, "rando.spoiler", tr("Export spoiler log", "Exportar registro spoiler"),
-                           tr("Export", "Exportar"),
-                           tr("Saves JSON and plain-text spoiler logs for the active seed to your app data folder.",
-                              "Guarda el registro spoiler en JSON y texto en la carpeta de datos."));
-        if (!s.rando_enabled) {
-            r.reason = tr("Enable Randomizer first.", "Activa primero el aleatorizador.");
+    // ---- RANDOMIZER (shared by both PH and ST; OFF by default; setting_defaults.hpp says whether it is shown) ----
+    if constexpr (kRandomizerShown) {
+        {
+            MenuRow r = toggle(kRowRandoEnabled, "rando.enabled", tr("Randomizer", "Aleatorizador"), s.rando_enabled,
+                               tr("Offline runtime randomizer on unmodified vanilla ROMs. Off by default; enabling "
+                                  "automatically disables RetroAchievements Hardcore mode.",
+                                  "Aleatorizador sin conexión en tiempo de ejecución sobre ROMs originales. Desactivado "
+                                  "por defecto; al activarlo se desactiva el modo Hardcore de RetroAchievements."));
+            r.section = tr("RANDOMIZER", "ALEATORIZADOR");
+            out.push_back(std::move(r));
         }
-        out.push_back(std::move(r));
+        out.push_back(choice(kRowRandoPreset, "rando.preset", tr("Randomizer preset", "Perfil del aleatorizador"),
+                             {tr("Standard", "Estándar"), tr("Keysanity", "Llaves libres"),
+                              tr("Quick Run", "Partida rápida")},
+                             std::clamp(s.rando_preset, 0, 2),
+                             tr("Selects a seed preset: Standard (vanilla dungeon keys), Keysanity (dungeon keys shuffled "
+                                "worldwide), or Quick Run (fast intro enabled).",
+                                "Elige un perfil: Estándar, Llaves libres o Partida rápida (introducción rápida).")));
+        out.push_back(toggle(kRowRandoKeysanity, "rando.keysanity", tr("Keysanity", "Llaves libres"), s.rando_keysanity,
+                             tr("Shuffles dungeon Small Keys and Boss Keys into the global item pool.",
+                                "Mezcla las llaves pequeñas y llaves de jefe en todo el mundo.")));
+        out.push_back(toggle(kRowRandoFastIntro, "rando.fast_intro", tr("Fast intro", "Introducción rápida"),
+                             s.rando_fast_intro,
+                             tr("Skips slow opening tutorial gates and grants starter readiness.",
+                                "Omite bloqueos lentos de introducción y otorga equipo inicial.")));
+        out.push_back(toggle(kRowRandoAntiSoftlock, "rando.anti_softlock",
+                             tr("Anti-softlock guards", "Protección contra bloqueos"), s.rando_anti_softlock,
+                             tr("Keeps the item menu accessible and allows safe return to the current entrance.",
+                                "Mantiene el menú de objetos accesible y permite volver a la entrada.")));
+        {
+            std::string seed_label = s.rando_seed.empty() ? tr("Auto", "Automática") : s.rando_seed;
+            if (!s.rando_hash.empty()) seed_label += " [" + s.rando_hash + "]";
+            MenuRow r = action(kRowRandoSeed, "rando.seed", tr("Generate random seed", "Generar semilla aleatoria"),
+                               tr("Roll", "Generar"),
+                               tr("Generates a fresh deterministic 8-character seed and updates the active hash badge.",
+                                  "Genera una nueva semilla determinista de 8 caracteres y actualiza el identificador."));
+            r.value = std::move(seed_label);
+            r.kept = Kept::Settings;
+            out.push_back(std::move(r));
+        }
+        {
+            MenuRow r = action(kRowRandoExportSpoiler, "rando.spoiler", tr("Export spoiler log", "Exportar registro spoiler"),
+                               tr("Export", "Exportar"),
+                               tr("Saves JSON and plain-text spoiler logs for the active seed to your app data folder.",
+                                  "Guarda el registro spoiler en JSON y texto en la carpeta de datos."));
+            if (!s.rando_enabled) {
+                r.reason = tr("Enable Randomizer first.", "Activa primero el aleatorizador.");
+            }
+            out.push_back(std::move(r));
+        }
+        out.push_back(info(kRowRandoStatus, "rando.status", tr("RetroAchievements", "RetroAchievements"),
+                           ntr::ra_hardcore_allowed(s.rando_enabled)
+                               ? tr("Hardcore eligible", "Hardcore disponible")
+                               : tr("Hardcore disabled (Randomizer)", "Hardcore desactivado (Aleatorizador)")));
     }
-    out.push_back(info(kRowRandoStatus, "rando.status", tr("RetroAchievements", "RetroAchievements"),
-                       ntr::ra_hardcore_allowed(s.rando_enabled)
-                           ? tr("Hardcore eligible", "Hardcore disponible")
-                           : tr("Hardcore disabled (Randomizer)", "Hardcore desactivado (Aleatorizador)")));
 }
 
 void display_rows(const MenuState& s, std::vector<MenuRow>& out) {

@@ -610,7 +610,7 @@ Settings load_settings(const fs::path& p) {
         else if (k == "auto_hourglass") s.auto_hourglass = v == "1";
         else if (k == "auto_puzzles") s.auto_puzzles = v == "1";
         else if (k == "goron_direct") s.goron_direct = v == "1";
-        else if (k == "rando_enabled") s.rando.enabled = v == "1";
+        else if (k == "rando_enabled") s.rando.enabled = ntr::kRandomizerShown && v == "1";
         else if (k == "rando_seed") s.rando.seed = v;
         else if (k == "rando_preset") s.rando.preset = std::clamp(std::atoi(v.c_str()), 0, 2);
         else if (k == "rando_keysanity") s.rando.keysanity = v == "1";

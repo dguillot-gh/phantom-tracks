@@ -567,7 +567,7 @@ Settings load_settings(const fs::path& p) {
         else if (k == "auto_blow") s.auto_blow = v == "1";
         else if (k == "flute_buttons") s.flute_buttons = st::flute_buttons::parse_setting(v);
         else if (k == "zelda_move") s.zelda_move = std::clamp(std::atoi(v.c_str()), 0, 2);
-        else if (k == "rando_enabled") s.rando.enabled = v == "1";
+        else if (k == "rando_enabled") s.rando.enabled = ntr::kRandomizerShown && v == "1";
         else if (k == "rando_seed") s.rando.seed = v;
         else if (k == "rando_preset") s.rando.preset = std::clamp(std::atoi(v.c_str()), 0, 2);
         else if (k == "rando_keysanity") s.rando.keysanity = v == "1";

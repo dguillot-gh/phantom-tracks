@@ -1182,7 +1182,11 @@ final class GameMenu {
             if (eur) zelda.disable("USA release only: the DS's stylus on this Europe ROM.");
         }
 
-        // ---- RANDOMIZER (both games; OFF by default) ----
+        if (MenuRows.RANDOMIZER_SHOWN) randomizerRows(list);
+    }
+
+    // ---- RANDOMIZER (both games; OFF by default) ----
+    private void randomizerRows(LinearLayout list) {
         final boolean randoOn = prefs.getBoolean("rando_enabled", false);
         final int randoPreset = Math.max(0, Math.min(2, prefs.getInt("rando_preset", 0)));
         final boolean randoKeysanity = prefs.getBoolean("rando_keysanity", false);
