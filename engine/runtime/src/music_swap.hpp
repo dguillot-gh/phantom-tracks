@@ -38,7 +38,7 @@ public:
     // A sound channel is about to start a note.
     void key_on(uint32_t channel);
     // Once a frame, on the game's thread, before mix().
-    void end_frame();
+    void end_frame(bool mono);  // mono: the game is known to play its mono mode
     // Adds the frame's music to its sound (music_gain_q16: SoundGroup::Music ramp in Q16, 65536 = 100%).
     void mix(float* out, uint32_t frames, uint32_t channels, uint32_t rate, uint32_t music_gain_q16 = 65536u);
     void mix(int16_t* out, uint32_t frames, uint32_t music_gain_q16 = 65536u);

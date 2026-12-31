@@ -24,6 +24,7 @@ struct DriverPlayer {
     uint64_t microseconds = 0;  // where in it the game is, if it does not start now
     uint32_t live = 0xFFFF;           // the song's tracks that still play, one bit each...
     std::array<float, 16> tracks{};  // ...and each one's own volume, in decibels too
+    bool wide = false;               // the game's surround effect is on (PackSong::wider)
 };
 
 class MusicPlayer {

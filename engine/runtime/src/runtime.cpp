@@ -653,7 +653,7 @@ void RuntimeImpl::end_frame() {
     vblank_gate_.frame_end(vblank_count());
     const auto emulated_until = std::chrono::steady_clock::now();
 
-    music_->end_frame();
+    music_->end_frame(remaster_->recorded() == pt::remaster::audio::RemasterAudioMixer::Recorded::Mono);
     const uint32_t music_gain_q16 = audio_gain_.gain(SoundGroup::Music);
     const bool enhanced = remaster_->end_frame(host, music_.get(), music_gain_q16);
     int avail = n.SPU.GetOutputSize();

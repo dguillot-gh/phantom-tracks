@@ -165,11 +165,12 @@ void packed_files(const fs::path& dir) {
     std::vector<float> l(10000), r(10000);
     for (size_t i = 0; i < l.size(); i++) l[i] = 0.6f * float(std::sin(double(i) * 0.03)), r[i] = 0.3f * float(std::cos(double(i) * 0.05));
     const fs::path file = dir / "packed.wav";
-    assert(writeAdpcm(file, l.data(), r.data(), 10000, 48000, {7, true, 3000, 9000}));
+    assert(writeAdpcm(file, l.data(), r.data(), 10000, 48000, {7, true, 3000, 9000, 3.7f}));
     assert(adpcmVersion(file) == 7);
     WavReader wav;
     std::string error;
     assert(wav.open(file, error) && wav.rate == 48000 && wav.frames == 10000 && wav.loopStart == 3000 && wav.loopEnd == 9000);
+    assert(std::fabs(wav.wider - 3.7f) < 0.001f);
     std::vector<int16_t> all(20000), piece(2 * 700);
     wav.read(0, all.data(), 10000);
     for (size_t i = 0; i < 10000; i++)
@@ -310,6 +311,23 @@ int main() {
         assert(early > 0.95f && late < 0.12f);
         p.frames(1), at += 1600;
         assert(std::fabs(p.out[2 * 400] / float(place(at - 400)) - 0.1f) < 0.01f);
+        // the game's surround effect: a song made here gets louder by what its file says, any other stays
+        p.players[5].wide = true;
+        p.frames(2), at += 1600;
+        assert(std::fabs(p.out[2 * 400] / float(place(at - 400)) - 0.1f) < 0.01f);
+        auto louder = std::make_shared<PackSong>(*p.music.pack()->songs.at(first));
+        louder->wider = 6;
+        auto pack = std::make_shared<MusicPack>();
+        pack->songs[first] = louder;
+        Player q;
+        q.music.setPack(pack);
+        q.players[5] = {first, false, false, -20};
+        q.frames(2);
+        assert(std::fabs(q.out[2 * 400] / float(place(1200)) - 0.1f) < 0.01f);
+        q.players[5].wide = true;
+        q.frames(2);
+        assert(std::fabs(q.out[2 * 400] / float(place(2800)) - 0.2f) < 0.01f);
+        p.players[5].wide = false;
         p.players[5].decibels = 0;
         p.frames(2), at += 1600;
 

@@ -36,6 +36,7 @@ struct WavMark {
     uint32_t version = 0;  // of what made the file (a "ptmk" chunk)
     bool loops = false;
     int64_t from = 0, to = 0;  // `to`: the sample after the last
+    float wider = 0;           // decibels the game's surround effect adds to the original
 };
 
 // Two channels of floats, -1..1. False: not all of it could be written.

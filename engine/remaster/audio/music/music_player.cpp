@@ -100,7 +100,7 @@ void MusicPlayer::update(const std::array<DriverPlayer, kPlayers>& players) {
         float own;
         const bool live = loudest(p, song->tracks, own);
         // (its tracks are over: what they left rings on as loud as it was)
-        const float gain = live || !v.stream ? gainOf(p.decibels + (live ? own : 0)) * song->gain : v.target;
+        const float gain = live || !v.stream ? gainOf(p.decibels + (live ? own : 0) + (p.wide ? song->wider : 0)) * song->gain : v.target;
         if (!v.stream) {
             uint64_t from = p.microseconds;
             for (const Place& r : restored_)
