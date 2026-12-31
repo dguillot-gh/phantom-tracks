@@ -58,11 +58,12 @@ uint32_t call(NtrCpu* c, uint32_t target, uint32_t r0, uint32_t r1 = 0, uint32_t
 
 bool code_there(NtrCpu* c) { return ntr_rd32(c, A->send) == kSendCode && ntr_rd32(c, A->add) == kAddCode; }
 
-// One more square of the route, `way` from x, y, z.
-bool add(NtrCpu* c, uint32_t equip, uint32_t x, uint32_t y, uint32_t z, int way) {
+// One more square of the route, `way` from x, z. Its height is 0, as the map gives it: the game finds the ground there
+// itself, and refuses a point that is higher than 1.2.
+bool add(NtrCpu* c, uint32_t equip, uint32_t x, uint32_t z, int way) {
     const uint32_t point = R(13) - 0x20, before = ntr_rd32(c, equip + kCount);
     ntr_wr32(c, point, x + uint32_t(ph::chudrive::step_x(way) * 0x1000));
-    ntr_wr32(c, point + 4, y);
+    ntr_wr32(c, point + 4, 0);
     ntr_wr32(c, point + 8, z + uint32_t(ph::chudrive::step_z(way) * 0x1000));
     call(c, A->add | 1u, equip, point, 0x40);
     return ntr_rd32(c, equip + kCount) > before;
@@ -92,7 +93,7 @@ extern "C" void ph_chu_send(NtrCpu* c) {
     const int facing = int(ntr_rd16(c, kPlayerAngle)) & 0xFFFF;
     g_way = ph::chudrive::eighth(facing);
     call(c, A->clear | 1u, equip);
-    const bool first = add(c, equip, ntr_rd32(c, kPlayerPos), ntr_rd32(c, kPlayerPos + 4), ntr_rd32(c, kPlayerPos + 8), g_way);
+    const bool first = add(c, equip, ntr_rd32(c, kPlayerPos), ntr_rd32(c, kPlayerPos + 8), g_way);
     if (!first) {  // (a wall at his nose: none is used up)
         if (ph::padhooks::debug()) std::fprintf(stderr, "bombchu: no room to go off that way\n");
         call(c, A->clear | 1u, equip);
@@ -126,13 +127,13 @@ extern "C" void ph_chu_steer(NtrCpu* c) {
     const int camera = ph::padhooks::last_camera();
     const int want = ph::chudrive::steer(g_way, g_x, g_y, camera < 0 ? 0 : camera);
     if (index < count || count >= uint32_t(ph::chudrive::kRouteMax)) return;
-    const uint32_t x = ntr_rd32(c, equip + kLast), y = ntr_rd32(c, equip + kLast + 4), z = ntr_rd32(c, equip + kLast + 8);
+    const uint32_t x = ntr_rd32(c, equip + kLast), z = ntr_rd32(c, equip + kLast + 8);
     // That way, or the two beside it; with the stick at rest only straight on (it runs into the wall, as a drawn one does).
     const int turn = ph::chudrive::kEighth;
     const bool pushed = std::hypot(g_x, g_y) >= ph::chudrive::kSteer;
     for (const int way : {want, want + turn, want - turn}) {
         if (way != want && !pushed) break;
-        if (!add(c, equip, x, y, z, way & 0xFFFF)) continue;
+        if (!add(c, equip, x, z, way & 0xFFFF)) continue;
         g_way = way & 0xFFFF;
         break;
     }
