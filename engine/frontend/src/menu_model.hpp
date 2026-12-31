@@ -138,6 +138,10 @@ struct MenuState {
     std::string build;         // the build's label ("v0.4.2 (abc1234)"; "" unknown)
     std::string rom_name;      // the ROM in use ("USA (AZEE)")
     int latest_slot = 0;       // States: the slot saved last, by its file (1-12, 0: none; slot_time has no year)
+    // Spirit Tracks: Link's outfit (st_outfit.hpp): 0 As in the story, 1 Green clothes, 2 Engineer's uniform.
+    // link_outfit_ok: release has verified HasRecruitUniform() addresses (else greyed out).
+    int link_outfit = 0;
+    bool link_outfit_ok = false;
     bool flute_buttons = false;    // Per-pipe flute buttons & prompts (Off by default)
     bool flute_buttons_ok = true;  // False on releases without flute hooks (greys out the row)
     int text_speed = 0;        // Text speed: 0 as on the DS, 1 Fast, 2 Faster (text_speed.hpp)
@@ -213,7 +217,7 @@ enum MenuRowId {
     kRowSailSpeed, kRowSeaCam, kRowFreeSailing, kRowFreeCam, kRowRumble, kRowActionPrompt, kRowButtonText, kRowButtonIcons,
     kRowZeldaMove, kRowKeyZelda, kRowTwoScreen, kRowPromptStyle, kRowAdventureMenu,
     kRowVsync, kRowAutosave,
-    kRowMouse, kRowScreenFilter, kRowFilterStrength, kRowMasterVolume, kRowMusicVolume, kRowSfxVolume, kRowBeepVolume, kRowMuteBackground, kRowAudioReset, kRowTextSpeed, kRowDizziness, kRowQuickCycle, kRowFishing, kRowGoron, kRowLockOn, kRowAutoHourglass, kRowAutoPuzzles,
+    kRowMouse, kRowScreenFilter, kRowFilterStrength, kRowLinkOutfit, kRowMasterVolume, kRowMusicVolume, kRowSfxVolume, kRowBeepVolume, kRowMuteBackground, kRowAudioReset, kRowTextSpeed, kRowDizziness, kRowQuickCycle, kRowFishing, kRowGoron, kRowLockOn, kRowAutoHourglass, kRowAutoPuzzles,
     kRowSailingCalls,
     kRowMouseCursor, kRowKeyCursor,
     kRowWheelCycle,

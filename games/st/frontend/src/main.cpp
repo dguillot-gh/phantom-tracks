@@ -132,6 +132,7 @@
 #include "st_showcase_draw.hpp"
 #include "phantom_zelda_st.hpp"
 #include "st_zelda.hpp"
+#include "st_outfit.hpp"
 #include "continue_capture.hpp"
 #include "png.hpp"
 #include "gl_present.hpp"
@@ -459,6 +460,7 @@ struct Settings {
     int glow = 0;             // glow / bloom (0 Off, 1 Soft, 2 Strong)
     int screen_filter = 0;     // post-processing screen filter (ScreenFilter, screen_filter.hpp)
     int filter_strength = 100; // screen filter intensity percent (0..100)
+    int link_outfit = 0;       // Link's outfit (st_outfit.hpp): 0 As in the story, 1 Green clothes, 2 Engineer's uniform
     int master_volume = 100;   // host master audio volume percent (0..100)
     int music_volume = 100, sfx_volume = 100, beep_volume = 100;  // the same for the songs, the effects, the low health beep
     bool mute_background = false;  // no sound while another program has the keyboard (PC)
@@ -538,6 +540,8 @@ Settings load_settings(const fs::path& p) {
             s.screen_filter = int(ntr::parse_screen_filter(v));
         } else if (k == "filter_strength") {
             s.filter_strength = std::clamp(std::atoi(v.c_str()), 0, 100);
+        } else if (k == "link_outfit") {
+            s.link_outfit = st::outfit::to_index(st::outfit::parse_setting(v));
         } else if (k == "master_volume") {
             s.master_volume = std::clamp(std::atoi(v.c_str()), 0, 100);
         } else if (k == "music_volume") {
@@ -670,6 +674,7 @@ bool save_settings(const fs::path& p, const Settings& s) {
     f << "glow=" << std::clamp(s.glow, 0, 2) << "\n";
     f << "screen_filter=" << s.screen_filter << "\n";
     f << "filter_strength=" << s.filter_strength << "\n";
+    f << "link_outfit=" << st::outfit::setting_name(st::outfit::from_index(s.link_outfit)) << "\n";
     f << "master_volume=" << s.master_volume << "\n";
     f << "music_volume=" << s.music_volume << "\n";
     f << "sfx_volume=" << s.sfx_volume << "\n";
@@ -962,6 +967,7 @@ struct Shared {
     // Phantom Zelda (st_zelda.hpp): the release has her controls, the setting, the Zelda key held (the keyboard's or
     // the phone's), a controller's D-pad Up held (the key while she is there), and the keyboard key (for the hint).
     std::atomic<bool> zelda_ok{false};
+    std::atomic<bool> link_outfit_ok{false};
     std::atomic<bool> shop_ok{false};  // the shop selector's addresses (st_shop.hpp): the USA release's
     std::atomic<bool> rail_ok{false};   // the Rail Map's stations by button (st_rail_route.hpp): the USA release
     std::atomic<bool> menus_ok{false};  // the menu bars' (st_menus.hpp): the USA release's too
@@ -4270,6 +4276,7 @@ private:
             ms.glow = view.glow;
             ms.screen_filter = view.screen_filter;
             ms.filter_strength = view.filter_strength;
+            ms.link_outfit = view.link_outfit, ms.link_outfit_ok = s_.link_outfit_ok.load();
             ms.master_volume = view.master_volume;
             ms.music_volume = view.music_volume;
             ms.sfx_volume = view.sfx_volume;
@@ -5830,6 +5837,7 @@ int main(int argc, char** argv) {
     uint64_t exit_after = 0;
     int pad_mode_arg = -1;  // --pad-mode
     int zelda_move_arg = -1;  // --zelda-move
+    int link_outfit_arg = -1; // --link-outfit
     int virtual_stylus_arg = -1;  // --virtual-stylus
     bool adventure_menu_arg = false;  // --adventure-menu
     bool fullscreen_arg = false, unpaced = false, dev_arg = false, read_only_save = false, continue_arg = false, wide_arg = false, wide21_arg = false, wide1610_arg = false;
@@ -5927,6 +5935,14 @@ int main(int argc, char** argv) {
             zelda_move_arg = m == "path" ? 0 : m == "free" ? 1 : m == "direct" ? 2 : -2;
             if (zelda_move_arg == -2) {
                 std::fprintf(stderr, "--zelda-move takes path, free or direct, not %s\n", m.c_str());
+                return 2;
+            }
+        }
+        else if (a == "--link-outfit" && has) {
+            const std::string m = argv[++i];
+            link_outfit_arg = (m == "story" || m == "0") ? 0 : (m == "green" || m == "1") ? 1 : (m == "uniform" || m == "2") ? 2 : -2;
+            if (link_outfit_arg == -2) {
+                std::fprintf(stderr, "--link-outfit takes story, green or uniform, not %s\n", m.c_str());
                 return 2;
             }
         }
@@ -6046,6 +6062,8 @@ int main(int argc, char** argv) {
     st::train::set_release(known->game_code, known->revision);
     st::prompt::set_release(known->game_code, known->revision);
     const bool zelda_ok = st::zelda::usable(known->game_code, known->revision);  // (Phantom Zelda: the USA release's)
+    const bool link_outfit_ok = st::outfit::set_release(known->game_code, known->revision);
+    ntr::pad::link_outfit_ok.store(link_outfit_ok);
     const bool flute_buttons_ok = st::flute_buttons::flute_hooks_available(known->game_code, known->revision);
     st::set_ptbr_glyph_remap(known->region && std::strstr(known->region, "PT-BR") != nullptr);
     ntr::GameCode code;
@@ -6134,6 +6152,8 @@ int main(int argc, char** argv) {
     }
     if (!screen_filter_arg.empty()) settings.screen_filter = int(ntr::parse_screen_filter(screen_filter_arg));
     if (filter_strength_arg >= 0) settings.filter_strength = std::clamp(filter_strength_arg, 0, 100);
+    if (link_outfit_arg >= 0) settings.link_outfit = link_outfit_arg;
+    st::outfit::set_mode(st::outfit::from_index(settings.link_outfit));
     if (master_volume_arg >= 0) settings.master_volume = std::clamp(master_volume_arg, 0, 100);
     if (music_volume_arg >= 0) settings.music_volume = std::clamp(music_volume_arg, 0, 100);
     if (sfx_volume_arg >= 0) settings.sfx_volume = std::clamp(sfx_volume_arg, 0, 100);
@@ -6193,6 +6213,7 @@ int main(int argc, char** argv) {
     const bool is_europe = std::strcmp(known->game_code, "BKIP") == 0;  // (German and Italian too)
     Shared shared;
     shared.zelda_ok = zelda_ok, shared.zelda_move = settings.zelda_move;
+    shared.link_outfit_ok = link_outfit_ok;
     shared.flute_buttons_ok = flute_buttons_ok;
     shared.flute_buttons = settings.flute_buttons && flute_buttons_ok;
     ntr::pad::flute_buttons_ok.store(flute_buttons_ok);
@@ -6470,6 +6491,8 @@ int main(int argc, char** argv) {
         ms.glow = settings.glow;
         ms.screen_filter = settings.screen_filter;
         ms.filter_strength = settings.filter_strength;
+        ms.link_outfit = settings.link_outfit;
+        ms.link_outfit_ok = link_outfit_ok;
         ms.master_volume = settings.master_volume;
         ms.music_volume = settings.music_volume;
         ms.sfx_volume = settings.sfx_volume;
@@ -6629,6 +6652,8 @@ int main(int argc, char** argv) {
         settings.glow = ms.glow;
         settings.screen_filter = std::clamp(ms.screen_filter, 0, ntr::kScreenFilterCount - 1);
         settings.filter_strength = std::clamp(ms.filter_strength, 0, 100);
+        settings.link_outfit = std::clamp(ms.link_outfit, 0, 2);
+        st::outfit::set_mode(st::outfit::from_index(settings.link_outfit));
         settings.master_volume = std::clamp(ms.master_volume, 0, 100);
         settings.music_volume = std::clamp(ms.music_volume, 0, 100);
         settings.sfx_volume = std::clamp(ms.sfx_volume, 0, 100);
@@ -7916,6 +7941,12 @@ int main(int argc, char** argv) {
         if (const int want = ntr::pad::filter_strength.exchange(-1);
             want >= 0 && want <= 100 && want != settings.filter_strength)
             settings.filter_strength = want, changed = true;
+        if (const int want = ntr::pad::link_outfit.exchange(-1);
+            want >= 0 && want <= 2 && want != settings.link_outfit) {
+            settings.link_outfit = want;
+            st::outfit::set_mode(st::outfit::from_index(settings.link_outfit));
+            changed = true;
+        }
         if (const int want = ntr::pad::master_volume.exchange(-1);
             want >= 0 && want <= 100 && want != settings.master_volume)
             settings.master_volume = want, changed = true;

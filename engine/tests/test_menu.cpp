@@ -471,7 +471,7 @@ void carried_rows() {
     for (const char* k : {"controls.button_text", "controls.button_icons", "controls.adventure_menu", "controls.free_camera",
                           "display.action_prompt", "display.prompt_style", "display.two_screen"})
         CHECK(has_key(m, "ph", k) && has_key(m, "st", k));
-    for (const char* k : {"zelda.move", "bind.zelda"}) CHECK(has_key(m, "st", k) && !has_key(m, "ph", k));
+    for (const char* k : {"zelda.move", "bind.zelda", "graphics.link_outfit"}) CHECK(has_key(m, "st", k) && !has_key(m, "ph", k));
 
     // Every new option starts Off (a player who never opens the menu sees no change), but Button icons: how the names
     // the other options and the hints show are drawn.
@@ -481,7 +481,7 @@ void carried_rows() {
         d.gpu = true;
         for (int id : {int(kRowTextures), int(kRowFrameRate), int(kRowSailSpeed), int(kRowSeaCam), int(kRowFreeCam),
                        int(kRowRumble), int(kRowActionPrompt), int(kRowButtonText),
-                       int(kRowZeldaMove)}) {
+                       int(kRowZeldaMove), int(kRowLinkOutfit)}) {
             const MenuRow* r = find(d, id);
             if (!r) continue;  // (a row the other game has)
             CHECK(r->chosen == 0);
@@ -490,7 +490,7 @@ void carried_rows() {
         CHECK(d.button_icons && find(d, kRowButtonIcons) && find(d, kRowButtonIcons)->chosen == 1);
         CHECK(!d.one_camera && find(d, kRowTwoScreen) && find(d, kRowTwoScreen)->chosen == 0);
         CHECK(d.textures == 0 && d.frame_rate == 0 && !d.interp && d.sail_speed == 0 && !d.sea_cam_invert &&
-              !d.free_cam && !d.rumble && !d.action_prompt && !d.button_text && d.zelda_move == 0 && !d.goron_direct);
+              !d.free_cam && !d.rumble && !d.action_prompt && !d.button_text && d.zelda_move == 0 && !d.goron_direct && d.link_outfit == 0);
     }
 
     MenuState s;
@@ -736,6 +736,32 @@ void carried_rows() {
         const int was_lid = d.buttons.lid_key;
         CHECK(menu.bind_input(-1, was_lid, d) == MenuResult::Changed && menu.capture == -1);
         CHECK(d.buttons.zelda_key == was_lid && d.buttons.lid_key == 21);
+    }
+
+    // Link's outfit (st_outfit.hpp): in Graphics for Spirit Tracks only; greyed out when release has no addresses.
+    {
+        MenuState ph;
+        ph.game = MenuGame::PhantomHourglass;
+        ph.link_outfit_ok = true;
+        CHECK(!find(ph, kRowLinkOutfit));
+
+        MenuState d;
+        d.game = MenuGame::SpiritTracks;
+        d.link_outfit_ok = true;
+        const MenuRow* r = find(d, kRowLinkOutfit);
+        CHECK(r && r->label == "Link's outfit" && r->section == "OUTFIT" && r->usable() && r->chosen == 0);
+        CHECK(r->choices.size() == 3 && r->choices[0] == "As in the story" && r->choices[1] == "Green clothes" &&
+              r->choices[2] == "Engineer's uniform");
+        CHECK(r->help.find("in the next area") != std::string::npos);
+        CHECK(row_of(build_rows(d, MenuTab::Graphics, MenuPage::Main), kRowLinkOutfit));
+        CHECK(choose_row(kRowLinkOutfit, 1, d) == MenuResult::Changed && d.link_outfit == 1);
+        CHECK(find(d, kRowLinkOutfit)->chosen == 1);
+        CHECK(choose_row(kRowLinkOutfit, 2, d) == MenuResult::Changed && d.link_outfit == 2);
+        CHECK(find(d, kRowLinkOutfit)->chosen == 2);
+        d.link_outfit_ok = false;
+        r = find(d, kRowLinkOutfit);
+        CHECK(r && r->chosen == 0 && r->enabled[0] && !r->enabled[1] && !r->enabled[2] && !r->reason.empty());
+        CHECK(choose_row(kRowLinkOutfit, 1, d) == MenuResult::None && d.link_outfit == 2);
     }
 
     // Spirit Tracks' warp: "Go now" beside Arm, the game's own warp at once.

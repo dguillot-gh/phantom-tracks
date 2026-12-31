@@ -704,6 +704,22 @@ void graphics_rows(const MenuState& s, std::vector<MenuRow>& out) {
         }
         out.push_back(std::move(r));
     }
+    if (s.game == MenuGame::SpiritTracks) {
+        r = choice(kRowLinkOutfit, "graphics.link_outfit", tr("Link's outfit", "Traje de Link"),
+                   {tr("As in the story", "Según la historia"),
+                    tr("Green clothes", "Ropa verde"),
+                    tr("Engineer's uniform", "Uniforme de maquinista")},
+                   s.link_outfit_ok ? std::clamp(s.link_outfit, 0, 2) : 0,
+                   tr("Choose what Link wears without changing your save. On the train, it shows in the next area.",
+                      "Elige qué lleva Link sin cambiar tu partida. En el tren se ve en la siguiente zona."));
+        r.section = tr("OUTFIT", "TRAJE");
+        if (!s.link_outfit_ok) {
+            r.enabled = {true, false, false};
+            r.reason = tr("Not available for this ROM release yet.",
+                          "Aún no disponible para esta edición de la ROM.");
+        }
+        out.push_back(std::move(r));
+    }
 }
 
 // The Audio tab: everything about sound.
@@ -1423,6 +1439,10 @@ MenuResult choose_row(int id, int c, MenuState& s) {
             if (!screen_filter_has_strength(ScreenFilter(std::clamp(s.screen_filter, 0, kScreenFilterCount - 1))))
                 return MenuResult::None;
             s.filter_strength = std::clamp(c, 0, 10) * 10;
+            break;
+        case kRowLinkOutfit:
+            if (!s.link_outfit_ok) return MenuResult::None;
+            s.link_outfit = std::clamp(c, 0, 2);
             break;
         case kRowMasterVolume:
             s.master_volume = std::clamp(c, 0, 10) * 10;

@@ -36,6 +36,14 @@ final class ScopedPrefs {
         return Math.max(0, Math.min(100, p.getInt("filter_strength", 100)));
     }
 
+    static final String[] LINK_OUTFIT_NAMES = {
+            "As in the story", "Green clothes", "Engineer's uniform"
+    };
+
+    static int getLinkOutfit(SharedPreferences p) {
+        return Math.max(0, Math.min(2, p.getInt("link_outfit", 0)));
+    }
+
     static int filterStrengthIndex(SharedPreferences p) {
         return Math.max(0, Math.min(10, (getFilterStrength(p) + 5) / 10));
     }
@@ -208,6 +216,7 @@ final class ScopedPrefs {
                 putBoolean(ctx, registry, 0, "smooth", false);
                 putInt(ctx, registry, 0, "screen_filter", 0);
                 putInt(ctx, registry, 0, "filter_strength", 100);
+                putInt(ctx, registry, 0, "link_outfit", 0);
                 putInt(ctx, registry, 0, "fixes", 0);
                 putBoolean(ctx, registry, 0, "wide", false);
                 putInt(ctx, registry, 0, "wide_mode", 1);
@@ -223,6 +232,7 @@ final class ScopedPrefs {
                 e.putBoolean("smooth", sh.getBoolean("smooth", false));
                 e.putInt("screen_filter", getScreenFilter(sh));
                 e.putInt("filter_strength", getFilterStrength(sh));
+                e.putInt("link_outfit", getLinkOutfit(sh));
                 e.putInt("fixes", sh.getInt("fixes", 0));
                 e.putBoolean("wide", sh.getBoolean("wide", false));
                 e.putInt("wide_mode", sh.getInt("wide_mode", 1));
