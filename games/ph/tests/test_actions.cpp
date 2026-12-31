@@ -219,6 +219,14 @@ static void test_unmove_hud_and_touch() {
     CHECK(ntr::clear_of_moved_hud(ax, ay, moves, 2) && ax == 240 && ay == 143);
     ax = 128, ay = 100;
     CHECK(!ntr::clear_of_moved_hud(ax, ay, moves, 2) && ax == 128 && ay == 100);
+    // An item is aimed at the scene under the hearts, which are no button; not under the item button.
+    const ntr::HudMove hud[] = {{4, 2, 74, 20, -42}, {218, 6, 250, 38, 42}};
+    ax = 85, ay = 15;
+    CHECK(ntr::clear_of_moved_hud(ax, ay, hud, 2) && ax != 85);
+    ax = 85, ay = 15;
+    CHECK(!ntr::clear_of_moved_buttons(ax, ay, hud, 2) && ax == 85 && ay == 15);
+    ax = 230, ay = 20;
+    CHECK(ntr::clear_of_moved_buttons(ax, ay, hud, 2) && (ax != 230 || ay != 20));
     CHECK(ntr::moved_hud_was_at(16, 176, moves, 2) && !ntr::moved_hud_was_at(128, 176, moves, 2) && !ntr::moved_hud_was_at(16, 176));
 
     const ntr::Rect r{0.0f, 0.0f, 448.0f, 192.0f};
