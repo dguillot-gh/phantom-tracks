@@ -290,6 +290,38 @@ static void test_follow_and_lock() {
         fc.frame(true, true, true, 0, 0, 7, false, kOutdoors, f);
         CHECK(fc.yaw() == locked_yaw);  // no jump on release
     }
+
+    // Stick held sideways for 2 seconds (120 frames) with Link's angle following the camera:
+    // each frame and total turn stay within kFollowWalkMaxStep.
+    {
+        FreeCam fc;
+        FollowIn f;
+        f.on = true, f.moving = true;
+        float total_turn = 0.0f;
+        for (int i = 0; i < 120; i++) {
+            const float prev = fc.yaw();
+            f.link_yaw = wrap_pi(fc.yaw() + kPi * 0.5f);  // Link faces 90 deg off the camera's look
+            fc.frame(true, true, true, 0, 0, 7, false, kOutdoors, f);
+            const float step = std::fabs(wrap_pi(fc.yaw() - prev));
+            CHECK(step <= kFollowWalkMaxStep + 1e-5f);
+            total_turn += step;
+        }
+        CHECK(total_turn > 0.1f && total_turn <= 120.0f * kFollowWalkMaxStep + 1e-4f);
+    }
+
+    // Edge near 120 degrees fades smoothly to zero with no jump.
+    {
+        constexpr float kDeg = 0.0174533f;
+        FollowIn f;
+        f.on = true, f.moving = true;
+        const auto at = [&](float deg_off) {
+            f.link_yaw = wrap_pi(kPi + deg_off * kDeg);  // target yaw = deg_off * kDeg
+            return std::fabs(follow_delta(0.0f, f, 0));
+        };
+        const float d115 = at(115.0f), d119 = at(119.0f), d119_9 = at(119.9f), d120 = at(120.0f), d120_1 = at(120.1f);
+        CHECK(d115 > d119 && d119 > d119_9 && d119_9 >= d120);
+        CHECK(d119_9 < 0.001f && d120 == 0.0f && d120_1 == 0.0f);
+    }
 }
 
 int main() {

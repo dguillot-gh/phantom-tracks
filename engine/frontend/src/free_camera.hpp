@@ -43,10 +43,12 @@ struct FollowIn {
     float lock_yaw = 0;    // Angle from Link to the locked enemy (radians: 0 = +z, pi/2 = +x)
 };
 
-constexpr int kFollowWaitFrames = 60;         // ~1 s at 60 fps after right stick is let go
-constexpr float kFollowMaxDiff = 2.0943951f;  // ~120 degrees: do not spin when walking toward camera
-constexpr float kFollowWalkRate = 0.04f;      // gentle ease while walking
-constexpr float kFollowLockRate = 0.10f;      // ease to face the locked enemy
+constexpr int kFollowWaitFrames = 60;          // ~1 s at 60 fps after right stick is let go
+constexpr float kFollowMaxDiff = 2.0943951f;   // ~120 degrees: do not spin when walking toward camera
+constexpr float kFollowFadeStart = 1.3962634f; // ~80 degrees: fade out smoothly toward kFollowMaxDiff
+constexpr float kFollowWalkRate = 0.04f;       // gentle ease while walking
+constexpr float kFollowWalkMaxStep = 0.01396263f;  // ~0.8 deg/frame (~48 deg/s at 59.83 Hz) cap while walking
+constexpr float kFollowLockRate = 0.10f;       // ease to face the locked enemy
 
 // Pure rule: yaw step (radians) to apply this frame for Follow Link, taking the short way round.
 inline float follow_delta(float current_yaw, const FollowIn& f, int wait_left) {
@@ -60,8 +62,13 @@ inline float follow_delta(float current_yaw, const FollowIn& f, int wait_left) {
     if (!f.moving || wait_left > 0) return 0.0f;
     const float target = wrap_pi(f.link_yaw - kPi);
     const float diff = wrap_pi(target - current_yaw);
-    if (std::fabs(diff) > kFollowMaxDiff) return 0.0f;
-    return std::fabs(diff) < 0.002f ? diff : diff * kFollowWalkRate;
+    const float adiff = std::fabs(diff);
+    if (adiff >= kFollowMaxDiff) return 0.0f;
+    if (adiff < 0.002f) return diff;
+    const float fade = adiff > kFollowFadeStart ? (kFollowMaxDiff - adiff) / (kFollowMaxDiff - kFollowFadeStart) : 1.0f;
+    const float step = diff * kFollowWalkRate * fade;
+    const float cap = kFollowWalkMaxStep * fade;
+    return std::fmax(-cap, std::fmin(cap, step));
 }
 
 // A camera swung round its look-at point `l` from `p`: by `yaw` radians and, for `h` -1 (lower, closer) .. 1 (higher,
@@ -190,8 +197,8 @@ inline void FreeCam::frame(bool enabled, bool live, bool steer, float stick_x, f
             h_ += stick_y * 0.025f;
             h_ = h_ < -1 ? -1 : h_ > 1 ? 1 : h_;
         } else {
-            if (follow_wait_ > 0) follow_wait_--;
             if (follow.on) yaw_ = wrap_pi(yaw_ + follow_delta(yaw_, follow, follow_wait_));
+            if (follow_wait_ > 0) follow_wait_--;
         }
         // not farther past a limit than it was (the stick stops there; one already past it only comes back)
         if (std::fabs(yaw_) > limits.yaw) yaw_ = std::copysign(std::fmax(limits.yaw, std::fmin(std::fabs(yaw_), std::fabs(yaw0))), yaw_);
