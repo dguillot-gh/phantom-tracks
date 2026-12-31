@@ -606,6 +606,7 @@ struct OneRig {
     int downs = 0, x = -1, y = -1;  // times the pen went down, and where it was last
     bool pen = false, lock = false;  // (locked on to something, its middle at lx, ly)
     float lx = 0, ly = 0;
+    int late = 0, since = 0;  // the item is in his hands this many frames after it is asked for
     int kept = 0;  // frames the item stayed ready since the pen was up: the game throws a boomerang 10 frames after it
 
     explicit OneRig(const ItemRow& r) : row(r) { in.on = in.free = true, in.way = ntr::OneButton::way_of(r.profile, r.throws), in.path = r.profile == ntr::AimProfile::Path; }
@@ -616,6 +617,7 @@ struct OneRig {
             in.busy = rig.aim.pen_down() || rig.aim.routing() || rig.targets.throwing();
             in.takes_back = rig.targets.takes_back(), in.by_hand = rig.targets.by_hand();
             ready = one.step(in).ready;
+            since = ready ? since + 1 : 0;
             if (!ready) {
                 rig.aim.reset(), rig.targets.reset(), pen = false;
                 continue;
@@ -624,7 +626,7 @@ struct OneRig {
             rig.targets.set_one_button(one.active());
             one.shape(r);
             ntr::AimCtx c = ctx_for(row);
-            c.stand = one.stands();
+            c.stand = one.stands(), c.item_out = since > late;
             if (lock) c.lock = true, c.lock_x = lx, c.lock_y = ly;
             const ntr::AimOut o = rig.step(row.item, list, c, r);
             if (o.touch.on) downs += !pen, x = o.touch.x, y = o.touch.y;
@@ -786,14 +788,19 @@ void test_one_button_boomerang_at_lock() {
     tap(ahead);
     assert(ahead.downs == 1 && !ahead.ready);
     for (const auto& [lx, ly] : {std::pair{-60.0f, 170.0f}, {310.0f, 60.0f}, {60.0f, 300.0f}, {40.0f, 150.0f}, {200.0f, -30.0f}}) {
-        OneRig g(r);
-        g.lock = true, g.lx = lx, g.ly = ly;
-        tap(g);
-        assert(g.downs == 1 && !g.ready && g.x >= 0 && g.x <= 255 && g.y >= 0 && g.y <= 191);
-        const float dx = lx - c.anchor_x, dy = ly - c.anchor_y, px = float(g.x) - c.anchor_x, py = float(g.y) - c.anchor_y;
-        const float far = std::hypot(dx, dy), went = std::hypot(px, py);
-        assert(went > 20.0f && (dx * px + dy * py) / (far * went) > 0.999f);  // (the same way)
-        if (lx == 40.0f) assert(g.at(40, 150));                               // (in reach: at it)
+        for (const bool mouse : {false, true}) {  // (a mouse resting over the picture: the pen is not drawn there then)
+            for (const int late : {0, 12}) {
+                OneRig g(r);
+                g.lock = true, g.lx = lx, g.ly = ly, g.late = late;
+                g.raw.mouse_valid = mouse, g.raw.mouse_x = 200, g.raw.mouse_y = 20;
+                tap(g);
+                assert(g.downs == 1 && !g.ready && g.x >= 0 && g.x <= 255 && g.y >= 0 && g.y <= 191);
+                const float dx = lx - c.anchor_x, dy = ly - c.anchor_y, px = float(g.x) - c.anchor_x, py = float(g.y) - c.anchor_y;
+                const float far = std::hypot(dx, dy), went = std::hypot(px, py);
+                assert(went > 20.0f && (dx * px + dy * py) / (far * went) > 0.999f);  // (the same way)
+                if (lx == 40.0f) assert(g.at(40, 150));                               // (in reach: at it)
+            }
+        }
     }
 }
 
