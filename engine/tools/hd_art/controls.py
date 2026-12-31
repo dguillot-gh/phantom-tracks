@@ -186,7 +186,7 @@ def st():
     d["board_end"], d["board_mid"], d["board_8"] = board(32, True, "#6c9830", "#7ca040", rows), board(32, False, "#6c9830", "#7ca040", rows), board(8, False, "#6c9830", "#7ca040", rows)
     mark = lambda xs, c: "".join(line(f"M{x},3.2L{x - .6},5.4", "#fff", 3.6) for x in xs) + "".join(line(f"M{x},3.2L{x - .6},5.4", c, 1.5) for x in xs)
     d["min"], d["sec"], d["min_r"], d["sec_r"] = mark((3.4,), "#203018"), mark((2.6, 5.6), "#203018"), mark((3,), "#cc0404"), mark((2.2, 5.4), "#cc0404")
-    d["up"] = path("M4,2L8,7.6H0Z", "#b4083c") + path("M4,2L7,6H1Z", "#ff3464")
+    d["up"] = path("M2.6,2.1H5.4L8,7.6H0Z", "#b4083c") + path("M2.6,2.1H5.4L7.3,5.9H.7Z", "#ff3464")  # (two of them, two pixels apart)
     for i in range(10):
         d[f"sc{i}"] = number(i, 3.4, 13, 13.4, 14, "#203018", "#fff")
         d[f"sk{i}"] = number(i, 3.4, 13, 13.4, 14, "#000", "#000")

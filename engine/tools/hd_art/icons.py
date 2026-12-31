@@ -217,6 +217,7 @@ def st():
                  + path("M1.8,2H13.8L7.8,13.4Z", "#ff5c04") + path("M1.8,2H13.8L12.4,3.4H3.6Z", "#ffb848") + path("M13.8,2L7.8,13.4L7.6,11.6L12.4,3.4Z", "#e02404"))
     # (only the y has a piece below the line of the others, from x 32 on: the rest ends, outline and all, above it)
     d["put_away"] = text("Put Awa", 1.3, 32.2, 6.8, 7.1, "#fff", "#000", 2.2) + text("y", 33.2, 38.2, 6.8, 7.1, "#fff", "#000", 2.2)
-    d["ring_big"] = circle(24.4, 24.4, 23.8, "#000") + circle(24.4, 24.4, 22.9, "#fff") + circle(24.4, 24.4, 19.6, "#ffff60") + circle(24.4, 24.4, 19, "#ffc404") + circle(24.4, 24.4, 13.4, "#ff7c04")
+    # (its quarters slide over each other by two pixels: round when it is 46 wide, as it mostly is, and nearly so at 48)
+    d["ring_big"] = circle(23, 23, 22.8, "#000") + circle(23, 23, 21.9, "#fff") + circle(23, 23, 18.7, "#ffff60") + circle(23, 23, 18.1, "#ffc404") + circle(23, 23, 12.6, "#ff7c04")
     d["no"] = line("M2.8,2.8L13.8,13.8", "#b4083c", 4.4, 'style="stroke-linecap:butt"')
     return d
