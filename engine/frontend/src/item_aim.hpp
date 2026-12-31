@@ -109,11 +109,15 @@ public:
     // latched, L and R's presses are the latch's own, not the game's).
     void step(bool toggle, bool link_free, uint32_t item_keys, uint32_t& held, uint32_t& pressed);
     bool latched() const { return key_ != 0; }
-    void let_go() { key_ = 0; }  // put away (what was held ready has been thrown)
+    // Put away: what was held ready has been drawn its way - once the game has thrown it. (Seen in the game: 10 frames after
+    // the pen is up; let go sooner, the game puts the item away unthrown.) A press meanwhile keeps the item ready.
+    static constexpr int kThrown = 18;
+    void let_go() { if (key_) letting_ = kThrown; }
 
 private:
     uint32_t key_ = 0;  // the button kept held, 0 none
     int not_free_ = 0;
+    int letting_ = 0;  // frames until it lets go by itself, 0: it does not
 };
 
 // Whether the keyboard's direction keys aim the item held ready, or walk Link as they always do. A player with the mouse

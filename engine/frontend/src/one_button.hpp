@@ -51,8 +51,10 @@ public:
         bool eat_b = false;  // B is not the game's
     };
 
-    // Frames, seen in the game: the item is out and hears the pen; a bow drawn long enough to shoot; a tap; until it has gone.
-    static constexpr int kReady = 6, kDraw = 14, kTap = 5, kAfter = 14, kLongest = 300;
+    // Frames, seen in the game: the item is out and hears the pen; a bow drawn long enough to shoot; a tap; until it has gone,
+    // counted from the pen's last touch (a boomerang leaves his hand 10 frames after its path is drawn: let go sooner, the
+    // game puts it away unthrown).
+    static constexpr int kReady = 6, kDraw = 14, kTap = 5, kAfter = 18, kLongest = 300;
     static constexpr int kGone = 20;   // Link not free this long (as ItemHold::kLetGo): put away
     static constexpr int kShown = 12;  // held this long, it is no tap: the line of buttons shows
 
@@ -91,10 +93,11 @@ public:
         }
         if (state_ == State::After) {
             after_++;
+            quiet_ = in.busy || use_ ? 0 : quiet_ + 1;
             use_ = spent_ && rt && in.busy && after_ < kLongest;  // (RT still down: its own shot ends first)
-            if (use_) after_ = std::min(after_, 1);
+            if (use_) after_ = std::min(after_, 1), quiet_ = 0;
             if (in.pressed && after_ > 1) again_ = true;
-            if ((after_ >= kAfter && !in.busy && !use_) || after_ >= kLongest) {
+            if (quiet_ >= kAfter || after_ >= kLongest) {
                 if (!again_) return away(in);
                 begin(in);  // (pressed again meanwhile: the next one)
             }
@@ -186,7 +189,7 @@ private:
 
     State state_ = State::Idle;
     Way way_ = Way::None;
-    int frames_ = 0, fired_ = 0, after_ = 0, not_free_ = 0;
+    int frames_ = 0, fired_ = 0, after_ = 0, quiet_ = 0, not_free_ = 0;
     bool use_ = false, spent_ = false, shoot_ = false, again_ = false, back_ = false, eat_b_ = false;
     bool rt_wait_ = false;  // RT down since before: not a press until it is up
     bool fresh_ = true, left_wait_ = false, right_wait_ = false, keys_wait_ = false;

@@ -594,6 +594,7 @@ struct OneRig {
     bool was = false, was_b = false, ready = false, b = false;
     int downs = 0, x = -1, y = -1;  // times the pen went down, and where it was last
     bool pen = false;
+    int kept = 0;  // frames the item stayed ready since the pen was up: the game throws a boomerang 10 frames after it
 
     explicit OneRig(const ItemRow& r) : row(r) { in.on = in.free = true, in.way = ntr::OneButton::way_of(r.profile, r.throws); }
     void run(bool held, int frames) {
@@ -614,7 +615,7 @@ struct OneRig {
             c.stand = one.stands();
             const ntr::AimOut o = rig.step(row.item, list, c, r);
             if (o.touch.on) downs += !pen, x = o.touch.x, y = o.touch.y;
-            pen = o.touch.on;
+            pen = o.touch.on, kept = pen ? 0 : kept + 1;
         }
     }
     bool at(int tx, int ty, int off = 1) const { return std::abs(x - tx) <= off && std::abs(y - ty) <= off; }
@@ -632,7 +633,7 @@ void test_one_button_tap_hold_and_back() {
             g.run(true, 2);
             assert(g.ready);
             g.run(false, 200);
-            assert(g.downs == 1 && g.at(128, 50) && !g.ready && !g.one.active());
+            assert(g.downs == 1 && g.at(128, 50) && !g.ready && !g.one.active() && g.kept >= 14);
         }
         for (const bool left : {true, false}) {  // held, one flick of either stick, let go
             OneRig g(r);
@@ -721,7 +722,7 @@ void test_one_button_boomerang() {
         g.b = true, g.run(true, 2), g.b = false, g.run(true, 5);
         assert(g.ready && g.rig.targets.selected() == 2);
         g.run(false, 200);
-        assert(g.downs == 1 && g.at(180, 50) && !g.ready);
+        assert(g.downs == 1 && g.at(180, 50) && !g.ready && g.kept >= 14);
     }
     {  // the stick kept out goes on to the next ones
         OneRig g(r);
@@ -730,7 +731,7 @@ void test_one_button_boomerang() {
         g.raw.lx = 1, g.run(true, 60), g.raw.lx = 0, g.run(true, 5);
         assert(g.rig.targets.selected() == 3);
         g.run(false, 200);
-        assert(g.downs == 1 && g.at(230, 50));
+        assert(g.downs == 1 && g.at(230, 50) && g.kept >= 14);
     }
     {  // all taken off: nothing is thrown, and B again puts it away
         OneRig g(r);
@@ -751,7 +752,7 @@ void test_one_button_boomerang() {
         g.raw.ry = 1, g.run(true, 40);
         assert(!g.rig.aimed && g.pen);
         g.raw.ry = 0, g.run(true, 5), g.run(false, 100);
-        assert(g.downs == 1 && g.y > 110 && !g.ready);
+        assert(g.downs == 1 && g.y > 110 && !g.ready && g.kept >= 14);
     }
 }
 
