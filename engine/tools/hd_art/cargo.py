@@ -1,6 +1,5 @@
-"""Spirit Tracks: the wagon at the edge of the screen, what lies on it, and the "x" before how much it is."""
-from drawings import circle, line, path, rect
-from icons import inked
+"""Spirit Tracks: the "x" before how much the train carries (the wagon and what lies on it stay the game's own sharp pixels)."""
+from drawings import line
 
 
 def st():
@@ -8,32 +7,4 @@ def st():
     # (the strokes and the outline as wide as those of the digits it stands beside)
     x = "M2.15,2.15L4.95,4.95M4.95,2.15L2.15,4.95"
     d["cargo_times"] = line(x, "#282828", 4.1) + line(x, "#fff", 1.9)
-    # the left half, the game mirrors it for the right one: all that meets the middle goes on past it
-    d["wagon"] = (circle(3.7, 4.2, 1.75, "#000") + circle(3.7, 4.2, .85, "#8b4a18")
-                  + rect(0, 0, 12, 4, "#000", .9) + rect(1, .95, 12, 2.1, "#83410a", .35) + rect(1, .95, 12, 1.15, "#e67300", .35))
-    # a fish with its mouth wide open, up to the left
-    body = "M3.7,1L5.5,1.3L6.9,2.6C9.8,2.3 12,4.2 12.7,7.4L15.1,5.2C15.7,7.2 15.2,9.4 14,11C12.4,13.3 10,14.3 7.6,13.9C3.6,13.2 .9,9.6 .9,3.9L2.5,4L3.5,6L4.3,4.8Z"
-    d["c_fish"] = (inked(body, "#4aa4ff", "#292931", 1.5) + path("M3.9,1.3L5.4,1.6L6.6,3L4.6,4.8Z", "#2962c5") + path("M13.9,10.6C14.8,9.3 15.1,7.7 14.9,6L12.6,8.2C12,9.4 11.2,10.2 10.2,10.8C11.6,11.4 12.9,11.4 13.9,10.6Z", "#2962c5")
-                   + path("M1.4,4.4L2.2,4.5C3,7.6 5.2,9.9 8.8,10.9C10.4,11.4 11.8,11.6 13.2,11.3C11.8,13 9.8,13.7 7.7,13.4C4.2,12.7 1.7,9.6 1.4,4.4Z", "#fff")
-                   + path("M6,9.6L8.3,10.7L7.9,13.4L6.2,13Z", "#8bff39") + path("M8.9,3.2C11,4 12.2,6 12.2,9C11,8.6 9.8,7.4 9.3,5.8Z", "#8bff39") + path("M9.3,5.8C9.8,7.4 11,8.6 12.2,9L12,7.8C11,7.2 10,5.8 9.3,3.6L8.9,3.2Z", "#20cd00")
-                   + line("M4.8,7.4C6,8.6 7.4,9.2 9,9.4", "#94e6ff", .9) + circle(7, 5.1, 1.75, "#ff7b08", 'stroke="#292931" stroke-width=".5"') + circle(7, 5.1, .85, "#292931") + circle(6.7, 4.8, .3, "#fff"))
-    # a cucco from the front
-    d["c_hen"] = (inked("M6.4,4C6,2.2 6.8,.9 7.8,1.1C8.4,1.2 8.7,1.7 8.8,2.1C9.4,1.3 10.6,1.5 10.8,2.5C11,3.4 10.6,4.2 10.2,4.8Z", "#e04e00", "#6a2000", .9)
-                  + inked("M7.8,3.4C10.8,3.4 13.3,6.4 13.5,10C13.6,12.8 11.6,14.2 7.5,14.2S1.5,12.8 1.6,10C1.8,6.4 4.6,3.4 7.8,3.4Z", "#fff", "#523900", 1.2)
-                  + path("M11.6,6.2C12.6,7.4 13,8.8 13,10.1C13,12.4 11.2,13.7 7.5,13.7C5.8,13.7 4.4,13.4 3.4,12.8C6.6,12.9 9,12.5 10,11.6C11.4,10.4 11.9,8.6 11.6,6.2Z", "#f6eec5") + line("M9.7,8.6C9.6,10 10.4,11.1 11.9,11.1", "#c5b473", .9)
-                  + path("M5.3,8.4H6.9L6.7,10.6C6.5,11.2 5.6,11.2 5.4,10.6Z", "#d54a00") + path("M4.7,8.3L6.1,5.9L7.5,8.3L6.1,9.5Z", "#ffa400", 'stroke="#a45a00" stroke-width=".4" stroke-linejoin="round"')
-                  + "".join(f'<ellipse cx="{x}" cy="5.6" rx=".85" ry="1.05" fill="#392900"/>' + circle(x - .25, 5.2, .28, "#fff") for x in (4.2, 8.3)))
-    # beams, the cut ends to the front, one with a leaf still on it
-    end = lambda x, y: rect(x, y, 6.7, 5.7, "#523900", 1.1) + rect(x + .8, y + .8, 5.1, 4.1, "#cdbd83", .7) + rect(x + 1.5, y + 1.4, 3.7, 2.9, "#f6eec5", .6) + rect(x + 2.7, y + 2.2, 1.3, 1.3, "#b49c62", .5)
-    d["c_wood"] = (path("M8.4,4.6H10.6L13,8.6L15.7,12.2V15.8H9Z", "#000") + path("M9,5.6H10.2L12.2,9V10.2H9ZM13,10.8L14.8,13V14.8H12.6V10.8Z", "#73624a") + line("M10.2,5.6L11.6,4.2", "#523900", 1)
-                   + inked("M11.2,4.6C11,2.4 12.4,1 14.4,1.1C14.6,3.2 13.4,4.6 11.2,4.6Z", "#318b00", "#000", .9) + line("M11.8,4L13.6,2", "#73c541", .5) + end(.2, 10.2) + end(6.5, 10.2) + end(2.3, 4.9))
-    # dark ore: green crystals and amber in black stone
-    d["c_ore"] = (path("M.5,15.4C.1,12.6 1.4,10.4 3.6,9.4C4.8,6.6 5.6,1.6 8.4,1.3C10.4,1.2 11.4,2.8 12.2,4.6C13.8,7 14.6,10 15.6,12.6C15.9,13.8 15.8,14.8 15.6,15.4Z", "#000")
-                  + path("M5.9,6.4L7.2,2.9L9.6,2.4L9.9,5.4L8.4,8.2L6.4,8.4Z", "#009441") + path("M5.9,6.4L7.2,2.9L9.2,2.5L8.2,5.2Z", "#73ffa4") + path("M8.2,5.2L9.2,2.5L9.9,5.4L8.4,8.2Z", "#20bd6a")
-                  + path("M1.3,11.2L3,9.8L6,9.6L5.6,12.6L2.6,13.8L1.2,13Z", "#009441") + path("M1.3,11.2L3,9.8L4.4,10.4L3,12Z", "#20bd6a") + path("M5.2,10.4L6.8,8.8L8.2,10.4L6.8,12.8L5.2,12.2Z", "#7b948b") + path("M5.8,10.4L6.7,9.6L7.2,10.6L6.4,11.6Z", "#a4ffc5")
-                  + path("M8.6,8.8L10.2,8L11.2,9.6L10,11.2L8.8,10.6Z", "#009441") + path("M9.2,8.9L10.1,8.5L10.5,9.5L9.7,10.1Z", "#73ffa4")
-                  + path("M10.4,3.6L12,5.8L13.4,9.4L14.6,13.4L11.8,13.2L11.6,9.4L10.2,6.8Z", "#6a4100") + path("M10.7,6.4L11.8,5.6L12.8,7L11.8,8.2Z", "#e08000") + path("M11.1,6.4L11.8,6L12.2,6.8L11.6,7.2Z", "#ffc830") + path("M11.7,10.8L12.8,9.8L13.9,11.2L12.8,12.5Z", "#e08000") + path("M12.2,10.8L12.8,10.4L13.2,11.2L12.7,11.7Z", "#ffc830")
-                  + path("M7.8,13L9.8,12.4L10.2,13.8L8.2,14.2Z", "#b45a00"))
-    for n, (x, y, by) in {"c_fish": (.6, .5, .925), "c_wood": (.5, .9, .94)}.items():  # (inside the cell, outline and all)
-        d[n] = f'<g transform="translate({x} {y}) scale({by})">{d[n]}</g>'
     return d
