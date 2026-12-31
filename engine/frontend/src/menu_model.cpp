@@ -1015,6 +1015,13 @@ void controls_rows(const MenuState& s, std::vector<MenuRow>& out, int capture) {
                          {"1", "2", "3", "4", "5"}, s.aim_speed,
                          tr("How fast the stick draws a path or moves the reticle while aiming an item.",
                             "Qué tan rápido traza una ruta o mueve la mira la palanca al apuntar.")));
+    // (the same setting as Accessibility's row, here too beside the aiming it goes with)
+    out.push_back(choice(kRowItemReady, "controls.item_ready", tr("Item ready (L / R)", "Objeto listo (L / R)"),
+                         {tr("Hold", "Mantener"), tr("Toggle", "Alternar")}, s.item_hold,
+                         tr("Toggle: a press of L or R readies the item and the next puts it away, so nothing is held while you "
+                            "aim. Also under Accessibility.",
+                            "Alternar: un toque de L o R prepara el objeto y el siguiente lo guarda; no hay que mantener nada al "
+                            "apuntar. También en Accesibilidad.")));
     if (ph)
         out.push_back(choice(kRowBombchuMode, "controls.bombchu_mode", tr("Bombchu", "Bombchu"),
                              {tr("Draw a route", "Dibujar ruta"), tr("Drive it", "Conducirlo")}, s.bombchu_mode,
@@ -1652,6 +1659,7 @@ MenuResult choose_row(int id, int c, MenuState& s) {
         case kRowAimMode: s.aim_mode = std::clamp(c, 0, 2); break;
         case kRowAimSpeed: s.aim_speed = std::clamp(c, 0, 4); break;
         case kRowBombchuMode: s.bombchu_mode = std::clamp(c, 0, 1); break;
+        case kRowItemReady:
         case kRowItemHold: s.item_hold = std::clamp(c, 0, 1); break;
         case kRowCannonAssist: s.cannon_assist = c == 1; break;
         case kRowQuickCycle: s.quick_cycle = c == 1; break;

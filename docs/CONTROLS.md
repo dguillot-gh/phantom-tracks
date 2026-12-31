@@ -119,6 +119,8 @@ go to, small dots on the others. Use (RT or A) sends it there.
 - **Aim freely:** hold the right stick for 0.2 seconds; let it rest for 0.25 seconds to have the targets back. The mouse and
   a finger aim as they always do.
 - **Boomerang:** let go of Use to throw it. Hold Use and flick to add up to five targets in order; **B** takes the last off.
+- **Nothing to hold:** with Item ready set to Toggle (Controls, or Accessibility) a press of L or R readies the item and
+  another puts it away. A boomerang thrown at its targets puts itself away.
 - **What is marked:** enemies, for the bow, the boomerang, bombs, the hammer and the Grappling Hook (Phantom Hourglass), the
   Whip and the Whirlwind (Spirit Tracks); many pots, for the boomerang, bombs, the hammer and the Whip; crystals, for the
   items that light them; torches, for the boomerang to carry their fire; the eyes on the walls and the ghosts of the

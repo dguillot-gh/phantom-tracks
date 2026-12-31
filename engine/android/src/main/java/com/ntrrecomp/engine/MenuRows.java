@@ -310,6 +310,9 @@ final class MenuRows {
                         + "Targets: highlights valid targets in reach; flick to switch, hold to free aim.");
         add("controls.aim_speed", CONTROLS, "", "Aim speed", CHOICE,
                 "How fast the stick draws a path or moves the reticle while aiming an item.");
+        add("controls.item_ready", CONTROLS, "", "Item ready (L / R)", CHOICE,
+                "Toggle: a press of L or R readies the item and the next puts it away, so nothing is held while you aim. "
+                        + "Also under Accessibility.");
         add("controls.bombchu_mode", CONTROLS, MAIN, "", "Bombchu", CHOICE,
                 "Draw a route: its map comes up, as in the original. Drive it: with L or R held, RT or A sends it off, the "
                         + "left stick steers it, and RT or A explodes it.", false, PH, "");

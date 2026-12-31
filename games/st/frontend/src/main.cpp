@@ -1509,7 +1509,7 @@ public:
         // (B or the map key went down: the log's line, below)
         const bool screen_b = (pressed & ntr::KeyB) != 0, screen_map = (pressed & ntr::KeyDown) && (held & ntr::KeySelect);
         // (the Item hold setting's Toggle: a press of L or R keeps it held for the game until pressed again)
-        hold_.step(live && pad_play && s_.item_hold.load() == 1, link_free, ntr::KeyL | ntr::KeyR, held, pressed);
+        hold_.step(pad_play && s_.item_hold.load() == 1, link_free, ntr::KeyL | ntr::KeyR, held, pressed);
         // The controller's pointer (pointer.hpp): a stylus, on any ROM and with or without Button actions. Up by
         // itself where Link cannot move (the game's screens, a conversation, the train), not in a cutscene (nothing
         // to touch); the right stick brings it up anywhere, a cutscene too (not on the train: there it is the
@@ -1577,8 +1577,11 @@ public:
                     if (st.aim_keys) ar.kx = st.aim_x, ar.ky = st.aim_y;
                 }
             }
+            const bool threw = targets_.throwing();
             if (s_.aim_mode.load() == int(ntr::AimMode::Targets)) aim_targeted_ = aim_at_target(actx, ar, touching);
             else targets_.reset(), aim_targeted_ = false;
+            // (Item ready: Toggle - a boomerang thrown at its targets is out of his hands: the next press readies it again)
+            if (threw && !targets_.throwing()) hold_.let_go();
             aim = aim_.step(actx, ar, aim_tuning());
             if (aim_targeted_ && !targets_.throwing()) aim.hud.shown = false;  // (its own marks instead)
             {  // (widescreen: a HUD piece moved out is pressed where it is drawn, never by aiming where it was)

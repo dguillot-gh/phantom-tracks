@@ -108,6 +108,7 @@ public:
     // latched, L and R's presses are the latch's own, not the game's).
     void step(bool toggle, bool link_free, uint32_t item_keys, uint32_t& held, uint32_t& pressed);
     bool latched() const { return key_ != 0; }
+    void let_go() { key_ = 0; }  // put away (what was held ready has been thrown)
 
 private:
     uint32_t key_ = 0;  // the button kept held, 0 none

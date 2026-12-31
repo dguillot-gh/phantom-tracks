@@ -1615,6 +1615,7 @@ final class GameMenu {
                     prefs.edit().putInt("aim_speed", i).apply();
                     NativeInput.nativeSetAimSpeed(i);
                 });
+        itemReadyRow(list, "controls.item_ready");
         if (ph) {
             choiceRow(list, "controls.bombchu_mode", null, new String[] {"Draw a route", "Drive it"},
                     prefs.getInt("bombchu_mode", 0), null, i -> {
@@ -1641,7 +1642,15 @@ final class GameMenu {
         pageRow(list, "controls.touch_page", null, MenuRows.TOUCH);
     }
 
-    // ---- ACCESSIBILITY (gathered from the other tabs: each of these settings is here only) --------------------------
+    // ---- ACCESSIBILITY (gathered from the other tabs: each of these settings is here only, but Item ready) -------------------
+
+    /** Item ready: one setting with a row in Controls and one in Accessibility. */
+    private void itemReadyRow(LinearLayout list, String key) {
+        choiceRow(list, key, null, new String[] {"Hold", "Toggle"}, prefs.getInt("item_hold", 0), null, i -> {
+            prefs.edit().putInt("item_hold", i).apply();
+            NativeInput.nativeSetItemHold(i);
+        });
+    }
 
     private void accessibilityTab(LinearLayout list) {
         if (ph) {
@@ -1669,11 +1678,7 @@ final class GameMenu {
             });
             if (!fluteButtonsOk) fb.disable("USA release only: flute hooks are missing on this Europe ROM.");
         }
-        choiceRow(list, "controls.item_hold", null, new String[] {"Hold", "Toggle"}, prefs.getInt("item_hold", 0), null,
-                i -> {
-                    prefs.edit().putInt("item_hold", i).apply();
-                    NativeInput.nativeSetItemHold(i);
-                });
+        itemReadyRow(list, "controls.item_hold");
         toggleRow(list, "display.hd_text", null, prefs.getBoolean("hd_text", false), on -> {
             prefs.edit().putBoolean("hd_text", on).apply();
             NativeInput.nativeSetHdText(on);
