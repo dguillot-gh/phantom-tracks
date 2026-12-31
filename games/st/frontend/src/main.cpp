@@ -8306,9 +8306,9 @@ int main(int argc, char** argv) {
                           of(ntr::kDsA), of(ntr::kDsB), of(ntr::kDsY)};
                 }
                 hk.place = ntr::icons::place_hint(pad_used, icons, pi);
-                // (Phantom Zelda's key, beside the game's view icon; with a controller its LT too, or D-pad up: see zelda_lt)
+                // (Phantom Zelda's key, beside the game's view icon; with a controller in use its LT, or D-pad up: see zelda_lt)
                 hk.zelda = key_text_name(settings.buttons.zelda_key, icons);
-                if (pad) hk.zelda += (hk.zelda.empty() ? "" : "/") + pad_text_name(pad, shared.zelda_lt.load() && has_stick(pad) ? ntr::kPadLeftTrigger : ntr::kPadUp, icons);
+                if (pad) hk.zelda = pad_text_name(pad, shared.zelda_lt.load() && has_stick(pad) ? ntr::kPadLeftTrigger : ntr::kPadUp, icons);
 #endif
 #ifdef __ANDROID__
                 const bool pad_names = pad, key_names = false;
