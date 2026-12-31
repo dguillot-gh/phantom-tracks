@@ -3808,8 +3808,11 @@ private:
         {
             std::lock_guard<std::mutex> lock(s_.hint_mutex);
             s_.hint_hits = hint_hits;
-            // (not the big map of the peek: a tap on that closes it)
-            s_.single_mini = single && single_.mini_shown && single_.scene != ntr::SingleScene::Peek ? single_.mini : ntr::Rect{};
+            // (not the big map of the peek: a tap on that closes it; nor the map while it is out of the way for the aim or an
+            // answer: the press is theirs)
+            const bool mini_aside = single_.scene == ntr::SingleScene::Field && mini_fade_.aside();
+            s_.single_mini = single && single_.mini_shown && single_.scene != ntr::SingleScene::Peek && !mini_aside
+                                 ? single_.mini : ntr::Rect{};
             s_.single_moved = board_moved;
             s_.single_hud = cam_hud;
         }

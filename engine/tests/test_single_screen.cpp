@@ -276,9 +276,13 @@ static void test_mini_fade() {
         last = a;
     }
     CHECK(close_to(last, MiniMapFade::kUnder * MiniMapFade::kFull));
+    CHECK(!m.aside());  // (faint over Link: still the map's to tap)
+    m.frame(MiniMapFade::Aside);
+    CHECK(m.aside() && m.now() > 0);  // (from the first frame on, not only once it has faded out)
     for (int i = 0; i < 60; i++) m.frame(MiniMapFade::Aside);
     CHECK(m.now() == 0);
     for (int i = 0; i < 60; i++) m.frame(MiniMapFade::Clear);
+    CHECK(!m.aside());
     CHECK(close_to(m.now(), MiniMapFade::kFull));
     const Rect r{1400, 200, 500, 350};
     CHECK(MiniMapFade::hides(r, 1080, 1600, 300, 1, 1) && MiniMapFade::hides(r, 1080, 1380, 300, 1, 1));

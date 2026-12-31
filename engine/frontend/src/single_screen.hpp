@@ -483,6 +483,7 @@ public:
     enum Over { Clear, Under, Aside };
     static constexpr float kFull = 235.0f / 256.0f, kUnder = 0.18f, kEase = 0.18f;
     float frame(Over over) {
+        aside_ = over == Aside;
         const float want = over == Aside ? 0.0f : over == Under ? kUnder : 1.0f;
         now_ += (want - now_) * kEase;
         if (std::abs(want - now_) < 0.01f) now_ = want;
@@ -490,6 +491,7 @@ public:
     }
     float now() const { return now_ * kFull; }
     float shown() const { return now_; }  // (0..1, for what goes with the map: its key hints)
+    bool aside() const { return aside_; }  // out of the way: a press where it was is the aim's or the answer's, not the map's
     // Whether the window point (x, y), a thing on the scene, is hidden by the map at `mini` (`unit` the window's height;
     // `above`, `below`: how far over and under the map it still counts, in its own reach).
     static bool hides(const Rect& mini, float unit, float x, float y, float above, float below) {
@@ -499,6 +501,7 @@ public:
 
 private:
     float now_ = 1.0f;
+    bool aside_ = false;
 };
 
 // Whether a text box the game shows on the touch screen (a place's or a boss's name, an answer; `boxes` in DS pixels,
