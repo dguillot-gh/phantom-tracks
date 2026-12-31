@@ -6,6 +6,9 @@
 
 #include "quiet_badge.hpp"
 
+#define STB_TRUETYPE_IMPLEMENTATION
+#include "stb_truetype.h"  // (button_icons.cpp's font)
+
 static int failures = 0;
 #define CHECK(cond)                                                                       \
     do {                                                                                  \
