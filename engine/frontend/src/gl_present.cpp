@@ -15,6 +15,9 @@
 #include "ui_text.hpp"
 #if defined(__ANDROID__) || defined(NTR_GLES_TEST)
 #include "gles_compat.hpp"
+#ifdef __ANDROID__
+#include <EGL/egl.h>
+#endif
 #endif
 
 namespace ntr {
@@ -1945,6 +1948,7 @@ void GlPresenter::set_vsync(bool on) {
 void GlPresenter::flush() { glFlush(); }
 
 void GlPresenter::end() {
+    if (!context_) return;  // (recover() has not managed yet)
 #if defined(NTR_GL_DIAGNOSTICS)
     // OpenGL error polling can force driver work on some phones; enable only for diagnosis.
     for (GLenum e; errors_logged_ < 40 && (e = glGetError()) != GL_NO_ERROR;)
@@ -1961,6 +1965,8 @@ void GlPresenter::end() {
             ++errors_logged_;
         }
     }
+    // (now and then on a phone also when the swap says nothing: a driver may take pictures for a context it has lost)
+    if (!swapped || (kEs && ++swaps_ >= 60)) swaps_ = 0, check_lost();
 }
 
 bool GlPresenter::read_screens(const ntr::Frame& frame, std::vector<uint32_t>& out, int& width, int& height) {
@@ -2080,14 +2086,60 @@ void set_gl_attributes() {
 void GlPresenter::release() { SDL_GL_MakeCurrent(window_, nullptr); }
 
 bool GlPresenter::acquire() {
-    if (!SDL_GL_MakeCurrent(window_, context_)) return false;
-    return SDL_GL_GetCurrentContext() == context_ && program_ && glIsProgram(program_) && vao_ && glIsVertexArray(vao_);
+    lost_ = !SDL_GL_MakeCurrent(window_, context_) || SDL_GL_GetCurrentContext() != context_ || !program_ ||
+            !glIsProgram(program_) || !vao_ || !glIsVertexArray(vao_);
+    return !lost_;
+}
+
+// A lost context has no objects: the display's own program is none of its any more. (Asked only of the current context:
+// without one the answer is no as well.)
+void GlPresenter::check_lost() const {
+    if (!lost_ && context_ && SDL_GL_GetCurrentContext() == context_ && !glIsProgram(program_)) lost_ = true;
+}
+
+void GlPresenter::lose_for_test(bool hang) {
+#ifdef __ANDROID__
+    std::fprintf(stderr, "video: test: the graphics context is lost now (%s)\n", hang ? "a GPU hang" : "let go");
+    if (!hang) {
+        eglMakeCurrent(eglGetCurrentDisplay(), EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+        return;
+    }
+    const char* src = "#version 310 es\n"
+                      "layout(local_size_x = 64) in;\n"
+                      "layout(std430, binding = 0) coherent buffer B { uint v[]; };\n"
+                      "void main() { uint i = 1u; while (v[64] == 0u) { v[gl_LocalInvocationIndex] += i; i++; } }\n";
+    const unsigned s = glCreateShader(GL_COMPUTE_SHADER), p = glCreateProgram();
+    glShaderSource(s, 1, &src, nullptr);
+    glCompileShader(s);
+    glAttachShader(p, s);
+    glLinkProgram(p);
+    int ok = 0;
+    glGetProgramiv(p, GL_LINK_STATUS, &ok);
+    if (!ok || !glDispatchCompute) {
+        std::fprintf(stderr, "video: test: no compute shader for the hang here\n");
+        return;
+    }
+    const std::vector<uint32_t> zero(65, 0);
+    unsigned b = 0;
+    glGenBuffers(1, &b);
+    glBindBuffer(GL_SHADER_STORAGE_BUFFER, b);
+    glBufferData(GL_SHADER_STORAGE_BUFFER, GLsizeiptr(zero.size() * 4), zero.data(), GL_DYNAMIC_COPY);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, b);
+    glUseProgram(p);
+    glDispatchCompute(1024, 1, 1);
+    glFlush();
+#else
+    (void)hang;
+    std::fprintf(stderr, "video: test: losing the graphics context is for the phone only\n");
+#endif
 }
 
 bool GlPresenter::recover(std::string& error) {
     // A context lost by Android invalidates all GL names. Abandon those names instead of
     // deleting them in the replacement context, then create a fresh presenter context.
+    lost_ = true;  // (until all of it is made again)
     SDL_GL_MakeCurrent(window_, nullptr);
+    if (context_) SDL_GL_DestroyContext(context_);  // (the lost one keeps its memory until then)
     context_ = nullptr;
     program_ = vao_ = vbo_ = soft_tex_ = font_tex_ = hd_font_tex_ = read_fbo_ = thumb_tex_ = 0;
     ui_font_tex_ = 0;
@@ -2096,8 +2148,11 @@ bool GlPresenter::recover(std::string& error) {
     for (int& w : ui_image_w_) w = 0;
     drop_ahead(false);
     upscaler_.abandon();
-    held_tex_[0] = held_tex_[1] = held_fbo_ = 0;
+    held_tex_[0] = held_tex_[1] = held_fbo_ = 0, held_w_ = held_h_ = 0;
     wait_tex_ = 0, waiting_ = false;
+    sprite_tex_ = 0, sprite_w_ = sprite_h_ = 0;
+    rom_font_tex_ = 0, rom_font_ = RomFont{};
+    for (FilterProgram& fp : filter_programs_) fp = FilterProgram{};
     next_tex_[0] = next_tex_[1] = 0, changing_ = false;
     for (unsigned& t : blur_tex_) t = 0;
     kept_tex_ = 0, kept_w_ = kept_h_ = 0;
@@ -2114,17 +2169,20 @@ bool GlPresenter::recover(std::string& error) {
     gpu_ok_ = false;
     errors_logged_ = 0;
     version_.clear();
-    return init(window_, error);
+    swaps_ = 0;
+    lost_ = !init(window_, error);
+    return !lost_;
 }
 
 bool GlPresenter::can_display(const ntr::Frame& frame) const {
-    if (SDL_GL_GetCurrentContext() != context_ || !program_ || !vao_)
+    if (lost_ || SDL_GL_GetCurrentContext() != context_ || !program_ || !vao_)
         return false;
     // Frame texture names are stable during normal rendering. Checking GL object validity every frame
     // can serialize the CPU with the driver, so only validate when the runtime changes the texture.
     if (frame.gl_texture != checked_frame_texture_) {
         checked_frame_texture_ = frame.gl_texture;
         checked_frame_texture_valid_ = !frame.gl_texture || glIsTexture(frame.gl_texture);
+        if (!checked_frame_texture_valid_) check_lost();
     }
     return checked_frame_texture_valid_;
 }
