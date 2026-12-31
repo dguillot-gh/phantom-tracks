@@ -1,5 +1,7 @@
 #include "ph_chu_drive.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 
@@ -27,11 +29,12 @@ const Addresses* A = &kUsa;
 
 constexpr uint32_t kPlayerPos = 0x027E0F94, kPlayerAngle = 0x027E0FAC;
 constexpr uint32_t kSendCode = 0xB08FB530, kAddCode = 0xB0FFB5F0;  // their first words
-// EquipBombchu: its angle, the squares in the route, where the last one is. The actor: the square it goes to, its angle, its state.
-constexpr uint32_t kAngle = 0x04, kCount = 0x18, kLast = 0x2C;
+// EquipBombchu: its angle, its state (0 going, 1 being drawn: `add` makes it 1), the squares in the route, where the last one is. The actor: the square it goes to, its angle, its state.
+constexpr uint32_t kAngle = 0x04, kMode = 0x14, kCount = 0x18, kLast = 0x2C;
 constexpr uint32_t kIndex = 0x174, kActorAngle = 0x78, kState = 0x130;
 
-bool g_go = false, g_blow = false;
+constexpr int kPress = 4;    // frames a press waits for the game to look (it does so at 30 a second)
+int g_go = 0, g_blow = 0;
 float g_x = 0, g_y = 0;
 int g_idle = 0;             // frames of play since it last moved
 uint32_t g_actor = 0;       // the one sent off this way (0: none)
@@ -72,7 +75,7 @@ namespace ph::chudrive {
 void set_release(bool europe) { A = europe ? &kEur : &kUsa; }
 
 void set_input(bool free, bool go, bool blow, float stick_x, float stick_y) {
-    g_go = go, g_blow = blow, g_x = stick_x, g_y = stick_y;
+    g_go = go ? kPress : std::max(0, g_go - 1), g_blow = blow ? kPress : std::max(0, g_blow - 1), g_x = stick_x, g_y = stick_y;
     if (g_actor && free && ++g_idle > 10) g_actor = 0;  // (gone: exploded, or the room is another)
 }
 
@@ -82,7 +85,7 @@ bool running() { return g_actor != 0; }
 
 extern "C" void ph_chu_send(NtrCpu* c) {
     if (!g_go) return;
-    g_go = false;
+    g_go = 0;
     if (g_actor || !code_there(c)) return;
     const uint32_t equip = call(c, A->item, 0);
     if (!ram(equip) || !(call(c, A->usable, equip, 1) & 0xFF)) return;
@@ -116,7 +119,7 @@ extern "C" void ph_chu_steer(NtrCpu* c) {
     }
     g_idle = 0;
     if (g_blow) {
-        g_blow = false;
+        g_blow = 0;
         call(c, A->state, actor, 2);
         return;
     }
@@ -133,5 +136,6 @@ extern "C" void ph_chu_steer(NtrCpu* c) {
         g_way = way & 0xFFFF;
         break;
     }
+    ntr_wr32(c, equip + kMode, 0);  // (still going: the camera only follows it so)
     g_count = ntr_rd32(c, equip + kCount);
 }
