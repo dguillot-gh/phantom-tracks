@@ -867,6 +867,19 @@ final class GameMenu {
                 .show();
     }
 
+    private void setClock(int hour, int days) {
+        prefs.edit().putInt("clock", hour).putInt("clock_days", days).apply();
+        NativeInput.nativeSetClock(hour, days);
+    }
+
+    /** The days after today that may still be chosen: the DS's clock ends with 2099. */
+    private static int clockLastDay() {
+        final java.util.GregorianCalendar now = new java.util.GregorianCalendar();
+        final long today = java.util.Date.UTC(now.get(java.util.Calendar.YEAR) - 1900, now.get(java.util.Calendar.MONTH),
+                now.get(java.util.Calendar.DAY_OF_MONTH), 0, 0, 0);
+        return (int) Math.max(0, (java.util.Date.UTC(199, 11, 31, 0, 0, 0) - today) / 86400000L);
+    }
+
     /** A row that does something (A, or a tap); `value` at the right (null: an arrow). */
     private Item actionRow(LinearLayout list, String key, String label, String value, boolean danger, Runnable run) {
         final TextView v = value != null ? text(value, 13, MUTED) : arrow("›");
@@ -1086,18 +1099,28 @@ final class GameMenu {
                 });
         {
             final int cur = prefs.getInt("clock", -1);
-            final int shownHour = cur >= 0 && cur <= 23 ? cur : java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
-            final String val = cur >= 0 && cur <= 23 ? String.format(Locale.US, "%02d:00", shownHour) : "Real";
-            stepperRow(list, "game.clock", null, val, cur >= 0 ? "Real" : "Fix", true, d -> {
-                final int next = (shownHour + (d < 0 ? 23 : 1)) % 24;
-                prefs.edit().putInt("clock", next).apply();
-                NativeInput.nativeSetClockHour(next);
+            final boolean fixed = cur >= 0 && cur <= 23;
+            final int days = fixed ? Math.max(0, prefs.getInt("clock_days", 0)) : 0;
+            final int hour = fixed ? cur : java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
+            final String val = !fixed ? "Real" : days > 0 ? String.format(Locale.US, "Day +%d, %02d:00", days, hour)
+                    : String.format(Locale.US, "%02d:00", hour);
+            final int last = clockLastDay();
+            // (as the PC's menu_model.cpp clock_step: across midnight, never before today at 00:00)
+            final IntConsumer on = hours -> {
+                final int at = days * 24 + hour + hours;
+                if (at < 0 || at >= (last + 1) * 24) return;
+                setClock(at % 24, at / 24);
+            };
+            stepperRow(list, "game.clock", null, val, fixed ? "Real" : "Fix", true, d -> {
+                on.accept(d < 0 ? -1 : 1);
                 rebuild("game.clock");
             }, () -> {
-                final int next = cur >= 0 ? -1 : shownHour;
-                prefs.edit().putInt("clock", next).apply();
-                NativeInput.nativeSetClockHour(next);
+                setClock(fixed ? -1 : hour, 0);
                 rebuild("game.clock");
+            });
+            actionRow(list, "game.clock_next", null, null, false, () -> {
+                on.accept(24);
+                rebuild("game.clock_next");
             });
         }
         toggleRow(list, "game.menu_pause", null, menuPause(), on -> {

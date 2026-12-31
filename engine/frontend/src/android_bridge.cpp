@@ -195,7 +195,8 @@ extern "C" JNIEXPORT jboolean JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeTakeStartMe
     return ntr::pad::start_menu_request.exchange(false) ? JNI_TRUE : JNI_FALSE;
 }
 
-extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetClockHour)(JNIEnv*, jclass, jint hour) {
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetClock)(JNIEnv*, jclass, jint hour, jint days) {
+    ntr::pad::clock_days.store(std::max(0, int(days)));
     ntr::pad::clock_hour.store(int(hour));
 }
 

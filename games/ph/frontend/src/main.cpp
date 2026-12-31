@@ -120,6 +120,7 @@
 #include "ph_freecam.hpp"
 #include "ph_mapobj.hpp"
 #include "ph_prompt.hpp"
+#include "ntr/clock_date.hpp"
 #include "ph_clock.hpp"
 #include "ph_chart_rub.hpp"
 #include "ph_crest.hpp"
@@ -440,7 +441,9 @@ struct Settings {
     int tex_filter = 0;   // 3D texture filter (GPU/Compute): 0 Off, 1 Smooth, 2..4 xBR 2x..4x, 5..7 HQ2x..4x
     int fixes = 0;        // 3D fixes, bits: 1 fewer seams (GPU renderer's better polygons), 2 stable textures (no warp)
     int language = kLangAuto;  // DS firmware language: -1 auto (system locale), 0-5 explicit DS code
-    int clock = -1;            // DS clock (Runtime::set_clock): -1 Real (local time), 0-23 today at that hour
+    int clock = -1;            // DS clock (Runtime::set_clock): -1 Real (local time), 0-23 at that hour
+    int clock_days = 0;        // that many days after today (with an hour only)
+    bool clock_moved = false;  // days were ever chosen: the game's dates may be ahead of the real one (kept)
     int autosave = ntr::kAutosaveDefault;  // minutes of play between autosaves (autosave.hpp; 0: off)
     int autosave_card = 0;     // States: the autosave chosen in the menu (1-3), not a slot to save to (not kept)
     bool menu_pause = true;    // the game waits while the menu is open (Pause in this menu)
@@ -565,6 +568,10 @@ Settings load_settings(const fs::path& p) {
             if (parsed >= kLangAuto) s.language = parsed;
         } else if (k == "clock") {
             s.clock = v == "real" ? -1 : std::clamp(std::atoi(v.c_str()), 0, 23);
+        } else if (k == "clock_days") {
+            s.clock_days = std::clamp(std::atoi(v.c_str()), 0, 36524);
+        } else if (k == "clock_moved") {
+            s.clock_moved = v == "1";
         }
         else if (k == "hd_text") s.hd_text = v == "1";
         else if (k == "frame_rate") {
@@ -694,6 +701,8 @@ bool save_settings(const fs::path& p, const Settings& s) {
     f << "fixes=" << s.fixes << "\n";
     f << "language=" << language_name(s.language) << "\n";
     f << "clock=" << (s.clock < 0 ? std::string("real") : std::to_string(s.clock)) << "\n";
+    f << "clock_days=" << (s.clock < 0 ? 0 : s.clock_days) << "\n";
+    f << "clock_moved=" << (s.clock_moved || (s.clock >= 0 && s.clock_days > 0) ? 1 : 0) << "\n";
     f << "autosave=" << s.autosave << "\n";
     f << "menu_pause=" << (s.menu_pause ? 1 : 0) << "\n";
     f << "mouse=" << (s.mouse == 0 ? "free" : s.mouse == 1 ? "drag" : "lock") << "\n";
@@ -800,6 +809,7 @@ ntr::VideoSettings video_for(const Settings& s) {
 //   <frame> shout [frames]   <frame> lid [frames]   (the lid closed for that many frames, default 30, then open)
 //   <frame> savestate N   <frame> loadstate N   <frame> quit
 //   <frame> devstate save|load   (a dev state, dev_states.hpp: a quick save, and the newest one back)
+//   <frame> clock HOUR [DAYS]   (the DS clock setting, as the menu's: -1 Real, or that hour, so many days after today)
 //   <frame> autosave SECONDS   (an autosave every so many seconds of play from there on; 0: none)
 //   <frame> stick LX,LY,RX,RY,LT,RT [frames]   (the controller's sticks and triggers for the ship: -1..1, y down)
 //   <frame> camera DEGREES HEIGHT   (the free camera on, turned that far and at that height, -1..1: ph_freecam.hpp)
@@ -820,6 +830,7 @@ struct ScriptStep {
     int sandbox = 0;  // sandbox on (1) / off (2): the dev sandbox (save_sink.hpp)
     int dev_state = 0;  // devstate save (1) / load (2): a dev state (dev_states.hpp)
     double autosave = -1;  // autosave SECONDS
+    int clock = -2, clock_days = 0;  // clock HOUR [DAYS] (-2: none)
     bool camera = false;  // camera: the free camera's view set (cam_yaw degrees, cam_h -1..1)
     float cam_yaw = 0, cam_h = 0;
     int wheel_mode = -1;  // wheelmode 0|1|2: Mouse wheel picks items (Off, On, Reversed)
@@ -877,6 +888,10 @@ bool load_script(const fs::path& p, std::vector<ScriptStep>& out, std::string& e
             if (!(ss >> slot) || slot < 1 || slot > kSlots)
                 return error = p.string() + ":" + std::to_string(n) + ": " + cmd + " needs a slot 1-12", false;
             (cmd == "savestate" ? s.save_slot : s.load_slot) = slot;
+        } else if (cmd == "clock") {
+            if (!(ss >> s.clock) || s.clock < -1 || s.clock > 23)
+                return error = p.string() + ":" + std::to_string(n) + ": clock needs an hour, or -1", false;
+            if (!(ss >> s.clock_days) || s.clock_days < 0) s.clock_days = 0;
         } else if (cmd == "autosave") {
             if (!(ss >> s.autosave) || s.autosave < 0)
                 return error = p.string() + ":" + std::to_string(n) + ": autosave needs seconds", false;
@@ -1200,7 +1215,11 @@ public:
         : s_(s), window_(window), audio_(audio), script_(std::move(script)), exit_after_(exit_after), unpaced_(unpaced) {}
 
     void attach(ntr::Runtime* rt) { rt_ = rt; }
-    void set_clock(int start, int chosen) { clock_live_ = start != ntr::Runtime::kClockLeft, clock_chosen_ = chosen; }
+    void set_clock(int start, const Settings& s) {
+        clock_live_ = start != ntr::Runtime::kClockLeft, clock_chosen_ = s.clock, clock_days_ = s.clock_days;
+        clock_moved_ = clock_live_ && (s.clock_moved || (s.clock >= 0 && s.clock_days > 0));
+        ph::clock_moved(clock_moved_);
+    }
     // The course's map files' objects (ph_mapobj.hpp), read from the ROM once at start.
     void set_map_library(ph::mapobj::Library lib) { maplib_ = std::move(lib), types_.set_library(&maplib_); }
     // Continue: load the resume state as soon as the game runs. `resume`: write one when the app quits or goes to the
@@ -1293,6 +1312,7 @@ public:
                 if (st.sandbox) s_.sandbox_req = st.sandbox;
                 if (st.dev_state) s_.dev_state_req = st.dev_state;
                 if (st.autosave >= 0) script_autosave_ = st.autosave;
+                if (st.clock >= -1) clock_live_ = script_clock_ = true, choose_clock(st.clock, st.clock_days);
                 if (!st.shot.empty()) shot(st.shot);
                 if (!st.wshot.empty()) window_shot_ = st.wshot;
                 if (st.map) s_.single_peek = !s_.single_peek.load();
@@ -3584,7 +3604,8 @@ private:
                 ntr::perf::set_context(r, perf_cutscene_);
             }
         }
-        if (clock_live_ && view.clock != clock_chosen_) rt_->set_clock(clock_chosen_ = view.clock), set_game_clock();
+        if (clock_live_ && !script_clock_ && (view.clock != clock_chosen_ || (view.clock >= 0 && view.clock_days != clock_days_)))
+            choose_clock(view.clock, view.clock_days);
         if (const bool narrow = in_dream(); narrow != narrow_scene_)
             narrow_scene_ = narrow, video_dirty = true;
         if (video_dirty) {
@@ -4627,6 +4648,7 @@ private:
             ms.compute = view.compute;
             ms.language = view.language;
             ms.clock = view.clock;
+            ms.clock_days = view.clock_days;
             ms.menu_pause = view.menu_pause;
             ms.autosave = view.autosave;
             ms.mouse = view.mouse;
@@ -4999,8 +5021,9 @@ private:
     bool test_is_dev_ = false;  // ...is a dev state (from dev_states/: it is announced as one)
     bool unpaced_;
     ntr::Runtime* rt_ = nullptr;
-    bool clock_live_ = false;
-    int clock_chosen_ = -1;
+    // The DS clock setting: followed (not in a test, unless its script says), as chosen, and whether days ever were.
+    bool clock_live_ = false, script_clock_ = false, clock_moved_ = false;
+    int clock_chosen_ = -1, clock_days_ = 0;
     ntr::Frame last_{};  // (a copy: the runtime's goes when on_frame returns)
     bool have_last_ = false;
     ntr::AutoSave autosave_;
@@ -5012,8 +5035,17 @@ private:
         const std::time_t now = std::time(nullptr);
         const std::tm* local = std::localtime(&now);
         if (!local) return;
-        ph::clock::set(ph::clock::wanted(clock_chosen_, *local), [this](uint32_t a) { return rt_->peek32(a); },
-                       [this](uint32_t a, uint32_t v) { rt_->poke32(a, v); });
+        const std::tm t = ntr::ds_clock::wanted(clock_chosen_, clock_days_, *local);
+        const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
+        const bool other_day = !ph::clock::same_day(t, peek);
+        if (!ph::clock::set(t, peek, [this](uint32_t a, uint32_t v) { rt_->poke32(a, v); })) return;
+        ph::clock_moved(clock_moved_);
+        if (other_day && clock_moved_) ph::clock_new_day();  // (the game itself looks at the day only as a file starts)
+    }
+    void choose_clock(int hour, int days) {
+        clock_chosen_ = hour, clock_days_ = hour < 0 ? 0 : days, clock_moved_ |= clock_days_ > 0;
+        rt_->set_clock(clock_chosen_, clock_days_);
+        set_game_clock();
     }
     int save_next_ = 0;             // a slot the player asked for while an autosave was under way
     std::atomic<bool> autosave_writing_{false};
@@ -6615,7 +6647,8 @@ int main(int argc, char** argv) {
     args.options.language = resolve_language(settings.language, is_europe);
     ntr::set_ui_spanish(args.options.language == kLangEs);
     args.options.clock = testing ? ntr::Runtime::kClockLeft : settings.clock;
-    host.set_clock(args.options.clock, settings.clock);
+    args.options.clock_days = settings.clock_days;
+    host.set_clock(args.options.clock, settings);
     // Elad's performance patches (#138, #139, #140, #141), on by default:
     args.options.spi_instant = true;  // touchscreen/mic SPI transfers complete at once
     args.options.rtc_batch = 32, args.options.spu_batch = 8;  // fewer RTC/SPU scheduler events a frame
@@ -6830,6 +6863,7 @@ int main(int argc, char** argv) {
         ms.compute = settings.compute;
         ms.language = settings.language;
         ms.clock = settings.clock;
+        ms.clock_days = settings.clock_days;
         ms.menu_pause = settings.menu_pause;
         ms.autosave = settings.autosave;
         ms.mouse = settings.mouse;
@@ -6976,6 +7010,8 @@ int main(int argc, char** argv) {
         settings.language = ms.language;
         if (lang_changed) ntr::set_ui_spanish(resolve_language(settings.language, is_europe) == kLangEs);
         settings.clock = ms.clock;
+        settings.clock_days = ms.clock_days;
+        settings.clock_moved |= ms.clock_days > 0;
         settings.menu_pause = ms.menu_pause;
         settings.autosave = ms.autosave;
         settings.mouse = ms.mouse;
@@ -8285,7 +8321,10 @@ int main(int argc, char** argv) {
             settings.virtual_stylus = want, changed = true;
         if (const int want = ntr::pad::choice_select.exchange(-1); want >= 0) settings.choice_select = want != 0, changed = true;
         if (const int want = ntr::pad::start_hold.exchange(-1); want >= 0) settings.start_hold = want != 0, changed = true;
-        if (const int want = ntr::pad::clock_hour.exchange(-3); want >= -1 && want <= 23) settings.clock = want, changed = true;
+        if (const int want = ntr::pad::clock_hour.exchange(-3); want >= -1 && want <= 23) {
+            settings.clock = want, settings.clock_days = want < 0 ? 0 : ntr::pad::clock_days.load();
+            settings.clock_moved |= settings.clock_days > 0, changed = true;
+        }
         if (ntr::pad::pad_map_new.exchange(false)) {
             std::lock_guard<std::mutex> lock(ntr::pad::pad_map_mutex);
             ntr::parse_pad_map(ntr::pad::pad_map_text, settings.buttons);

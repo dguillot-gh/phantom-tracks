@@ -296,7 +296,8 @@ void choices() {
     CHECK(choose_row(kRowLanguage, 3, s) == MenuResult::Changed && s.language == 3);
     CHECK(choose_row(kRowLanguage, 0, s) == MenuResult::Changed && s.language == -1);
 
-    // DS clock: Real (-1) by default; < / > step 0..23 wrapping; Fix/Real toggles between -1 and shown hour.
+    // DS clock: Real (-1) by default; < / > step the hours, past 23:00 into the next day and back, never before today at
+    // 00:00; Fix/Real toggles between -1 and shown hour; Next day.
     {
         CHECK(s.clock == -1);
         const MenuRow* r = find(s, kRowClock);
@@ -304,17 +305,28 @@ void choices() {
         const std::time_t now_t = std::time(nullptr);
         const int now_h = std::localtime(&now_t) ? std::localtime(&now_t)->tm_hour : 12;
         CHECK(choose_row(kRowClock, 2, s) == MenuResult::Changed && s.clock == (now_h + 1) % 24);
-        s.clock = 12;
+        CHECK(s.clock_days == (now_h == 23 ? 1 : 0));
+        s.clock = 12, s.clock_days = 0;
         r = find(s, kRowClock);
         CHECK(r && r->value == "12:00");
         CHECK(choose_row(kRowClock, 2, s) == MenuResult::Changed && s.clock == 13);
         CHECK(choose_row(kRowClock, 0, s) == MenuResult::Changed && s.clock == 12);
         s.clock = 23;
-        CHECK(choose_row(kRowClock, 2, s) == MenuResult::Changed && s.clock == 0);
-        CHECK(choose_row(kRowClock, 0, s) == MenuResult::Changed && s.clock == 23);
-        CHECK(choose_row(kRowClock, 3, s) == MenuResult::Changed && s.clock == -1);
-        CHECK(choose_row(kRowClock, 3, s) == MenuResult::Changed && s.clock == now_h);
+        CHECK(choose_row(kRowClock, 2, s) == MenuResult::Changed && s.clock == 0 && s.clock_days == 1);
+        CHECK(find(s, kRowClock)->value == "Day +1, 00:00");
+        CHECK(choose_row(kRowClockNext, 0, s) == MenuResult::Changed && s.clock == 0 && s.clock_days == 2);
+        CHECK(choose_row(kRowClock, 0, s) == MenuResult::Changed && s.clock == 23 && s.clock_days == 1);
+        s.clock = 0, s.clock_days = 0;
+        CHECK(!find(s, kRowClock)->enabled[0] && choose_row(kRowClock, 0, s) == MenuResult::None && s.clock == 0);
+        s.clock = 23, s.clock_days = 36524;  // (past the DS clock's last day, 31 December 2099)
+        CHECK(!find(s, kRowClock)->enabled[2] && choose_row(kRowClock, 2, s) == MenuResult::None && s.clock_days == 36524);
+        CHECK(!find(s, kRowClockNext)->enabled[0] && choose_row(kRowClockNext, 0, s) == MenuResult::None);
+        s.clock_days = 4;
+        CHECK(choose_row(kRowClock, 3, s) == MenuResult::Changed && s.clock == -1 && s.clock_days == 0);
+        CHECK(choose_row(kRowClock, 3, s) == MenuResult::Changed && s.clock == now_h && s.clock_days == 0);
         s.clock = -1;
+        CHECK(choose_row(kRowClockNext, 0, s) == MenuResult::Changed && s.clock == now_h && s.clock_days == 1);
+        s.clock = -1, s.clock_days = 0;
     }
 
     // The renderers: software has no resolution, textures or widescreen.
