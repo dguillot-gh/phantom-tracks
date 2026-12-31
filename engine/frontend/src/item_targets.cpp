@@ -5,7 +5,6 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
-#include <cstdlib>
 #include <limits>
 
 namespace ntr {
@@ -611,8 +610,7 @@ void TargetMotion::ahead(uint64_t id, float dist, const TargetLead& lead, float&
         t->vx = t->vz = 0, t->frames = 1;
     }
     t->x = x, t->z = z, t->seen = true;
-    static const float scale = std::getenv("TA_LEAD") ? float(std::atof(std::getenv("TA_LEAD"))) : 1.0f;  // TEMPORARY
-    const float frames = (lead.start + lead.per_unit * dist) * scale;
+    const float frames = lead.start + lead.per_unit * dist;
     float ax = t->vx * frames, az = t->vz * frames;
     if (const float d = hypot2(ax, az); d > kFarthest) ax *= kFarthest / d, az *= kFarthest / d;
     x += ax, z += az;

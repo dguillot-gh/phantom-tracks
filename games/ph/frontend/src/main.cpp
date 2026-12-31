@@ -5203,7 +5203,7 @@ private:
         ph::prompt::Here link;
         ph::prompt::world_entities(peek, types_, ph::freecam::active_camera(peek, ph::freecam::camera_table(s_.europe)),
                                    s_.wide_layer.load() != 0 ? s_.wide_extra.load() : 0, target_things_, link,
-                                   &target_motion_, ph::ph_item_lead(item));
+                                   &target_motion_, ph::ph_item_lead(item), ctx.sight_y < 0 ? ctx.sight_y : 4.0f);
         const char* course = ph::warp::course_name(ph::warp::current_course());
         if (!course || std::strncmp(course, "boss", 4) != 0)  // (a boss has its own weak points: aimed at by the player)
             ph::ph_build_target_list(item, link.x, link.z, lock_.actor(), target_things_.data(), int(target_things_.size()), list);
