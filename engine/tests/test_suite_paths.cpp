@@ -58,6 +58,8 @@ static void test_program_folder() {
     // An AppImage: the folder of the .AppImage file, not the read-only mount it runs from.
     CHECK(sp::program_folder("/tmp/.mount_PhantoXYZ/usr/bin", "/media/usb/PhantomTracks-x86_64.AppImage") ==
            fs::path("/media/usb"));
+    // A macOS .app bundle: the folder containing the .app, not Contents/MacOS inside it.
+    CHECK(sp::program_folder("/Volumes/USB/PhantomTracks.app/Contents/MacOS", nullptr) == fs::path("/Volumes/USB"));
 }
 
 static void test_skip() {

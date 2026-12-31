@@ -44,6 +44,22 @@ static void test_updater() {
     assert(r_lin.has_value());
     assert(r_lin->asset_name == "PhantomTracks-x86_64.AppImage");
 
+    // macOS selects .dmg or macos .zip
+    const std::string json_mac = R"([
+      {"tag_name":"suite-v0.1.2","prerelease":false,"draft":false,"html_url":"https://x/m","assets":[{"name":"PhantomTracks-macos.dmg","browser_download_url":"https://x/m.dmg","size":300},{"name":"PhantomTracks.exe","browser_download_url":"https://x/m.exe","size":400}]},
+      {"tag_name":"suite-v0.1.1","prerelease":false,"draft":false,"html_url":"https://x/m1","assets":[{"name":"PhantomTracks-macos-arm64.zip","browser_download_url":"https://x/m1.zip","size":250}]}
+    ])";
+    auto r_mac = find_release(json_mac, "v0.1.0", Platform::MacOS);
+    assert(r_mac.has_value());
+    assert(r_mac->asset_name == "PhantomTracks-macos.dmg");
+    assert(r_mac->version == "0.1.2");
+    const std::string json_mac_zip = R"([
+      {"tag_name":"suite-v0.1.1","prerelease":false,"draft":false,"html_url":"https://x/m1","assets":[{"name":"PhantomTracks-macos-arm64.zip","browser_download_url":"https://x/m1.zip","size":250}]}
+    ])";
+    auto r_mac_z = find_release(json_mac_zip, "v0.1.0", Platform::MacOS);
+    assert(r_mac_z.has_value());
+    assert(r_mac_z->asset_name == "PhantomTracks-macos-arm64.zip");
+
     // The one-file Windows release: PhantomTracks.exe, chosen over a zip in the same release
     const std::string json_exe = R"([
       {"tag_name":"suite-v0.1.1","prerelease":false,"draft":false,"html_url":"https://x/r","assets":[{"name":"PhantomTracks-windows.zip","browser_download_url":"https://x/r.zip","size":100},{"name":"PhantomTracks.exe","browser_download_url":"https://x/r.exe","size":300},{"name":"PhantomTracks.apk","browser_download_url":"https://x/r.apk","size":400}]}
@@ -53,6 +69,8 @@ static void test_updater() {
     assert(r_exe->asset_name == "PhantomTracks.exe");
     auto r_exe_lin = find_release(json_exe, "v0.1.0", Platform::Linux);
     assert(!r_exe_lin.has_value());  // (no AppImage in that release; never the .exe or .apk)
+    auto r_exe_mac = find_release(json_exe, "v0.1.0", Platform::MacOS);
+    assert(!r_exe_mac.has_value());  // (no .dmg or macos .zip in that release; never the .exe or .apk)
 
     assert(sha256_hex("") == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
     assert(sha256_hex("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
@@ -213,14 +231,15 @@ static void test_renderer_choice() {
     assert(from_arg("compute", soft).gpu && from_arg("compute", soft).compute);
     assert(from_arg("gpu", soft).gpu && !from_arg("gpu", soft).compute);
     assert(from_arg("opengl", soft).gpu && !from_arg("opengl", soft).compute);
+    assert(from_arg("metal", soft).gpu && !from_arg("metal", soft).compute);
     assert(!from_arg("software", {true, true}).gpu);
     assert(!from_arg("", soft).gpu && !from_arg("vulkan", soft).gpu);
     // Fallback: Compute -> OpenGL -> Software, which stays.
     static_assert(ntr::fallback_renderer(Renderer::Compute) == Renderer::OpenGL);
     static_assert(ntr::fallback_renderer(Renderer::OpenGL) == Renderer::Software);
     static_assert(ntr::fallback_renderer(Renderer::Software) == Renderer::Software);
-    assert(std::string(fallback_note(false)) == "OpenGL could not start: using Software");
-    assert(std::string(fallback_note(true)) == "Compute could not start: using OpenGL");
+    assert(std::string(fallback_note(false)) == std::string(kGpuName) + " could not start: using Software");
+    assert(std::string(fallback_note(true)) == std::string("Compute could not start: using ") + kGpuName);
 }
 
 int main() {
