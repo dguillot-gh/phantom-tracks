@@ -225,7 +225,7 @@ final class MenuRows {
         add("graphics.filter_strength", GRAPHICS, MAIN, "", "Filter strength", CHOICE,
                 "How strong the screen filter effect is (0% turns the effect off).", false, BOTH_GAMES, "");
         add("graphics.upscaler", GRAPHICS, MAIN, "UPSCALER", "Upscaler", CHOICE,
-                "Makes a picture drawn at a low Resolution sharper when it fills a big screen. On a phone try GSR. "
+                "Smooths the jagged edges of a low Resolution without blurring the picture. On a phone try GSR. "
                         + "Paused while a Screen filter is active.", false, BOTH_GAMES, "");
         add("graphics.upscaler_sharpness", GRAPHICS, MAIN, "", "Sharpness", CHOICE,
                 "How strong upscaler sharpening is (0% is minimum; default 50%).", false, BOTH_GAMES, "");

@@ -38,8 +38,8 @@ const char* upscaler_help(Upscaler u, bool blocked_by_filter) {
     }
     switch (u) {
         case Upscaler::Off:
-            return tr_c("Makes a picture drawn at a low Resolution sharper when it fills a big screen. On a phone try GSR, on a PC FSR.",
-                        "Hace más nítida una imagen de baja Resolución al llenar una pantalla grande. En un teléfono prueba GSR, en un PC FSR.");
+            return tr_c("Smooths the jagged edges of a low Resolution without blurring the picture. On a phone try GSR, on a PC FSR.",
+                        "Suaviza los bordes dentados de una Resolución baja sin emborronar la imagen. En un teléfono prueba GSR, en un PC FSR.");
         case Upscaler::Fsr:
             return tr_c("AMD FSR 1: the smoothest edges. Costs a PC very little, but slows a phone down: use GSR there.",
                         "AMD FSR 1: los bordes más suaves. A un PC le cuesta muy poco, pero hace más lento un teléfono: usa GSR ahí.");
