@@ -1446,6 +1446,15 @@ static void rt_light_row() {
         MenuState s;
         s.game = g;
         CHECK(!s.rt_light);  // off by default
+        if (!kLightingReady) {  // (hidden: no row, and nothing to choose)
+            s.gpu = true, s.compute = false;
+            for (const MenuRow& r : build_rows(s, MenuTab::Graphics, MenuPage::Main, -1))
+                CHECK(r.id != kRowRtLight && r.id != kRowContactShadows && r.id != kRowGlow);
+            CHECK(choose_row(kRowRtLight, 1, s) == MenuResult::None && !s.rt_light);
+            CHECK(choose_row(kRowContactShadows, 1, s) == MenuResult::None && s.contact_shadows == 0);
+            CHECK(choose_row(kRowGlow, 1, s) == MenuResult::None && s.glow == 0);
+            continue;
+        }
         // Disabled on Software and Compute renderers.
         for (bool comp : {false, true}) {
             s.gpu = comp;

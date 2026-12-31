@@ -104,15 +104,15 @@ final class ScopedPrefs {
     static final String[] DEPTH_GLOW_NAMES = {"Off", "Soft", "Strong"};
 
     static boolean getRtLight(SharedPreferences p) {
-        return p.getBoolean("rt_light", false);
+        return MenuRows.LIGHTING_READY && p.getBoolean("rt_light", false);
     }
 
     static int getContactShadows(SharedPreferences p) {
-        return Math.max(0, Math.min(2, p.getInt("contact_shadows", 0)));
+        return MenuRows.LIGHTING_READY ? Math.max(0, Math.min(2, p.getInt("contact_shadows", 0))) : 0;
     }
 
     static int getGlow(SharedPreferences p) {
-        return Math.max(0, Math.min(2, p.getInt("glow", 0)));
+        return MenuRows.LIGHTING_READY ? Math.max(0, Math.min(2, p.getInt("glow", 0))) : 0;
     }
 
     static int getPromptStyle(SharedPreferences p) {

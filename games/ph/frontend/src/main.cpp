@@ -586,11 +586,11 @@ Settings load_settings(const fs::path& p) {
         } else if (k == "cinema_bars") {
             s.cinema_bars = std::clamp(std::atoi(v.c_str()), 0, 2);
         } else if (k == "rt_light") {
-            s.rt_light = v == "1";
+            s.rt_light = ntr::kLightingReady && v == "1";
         } else if (k == "contact_shadows") {
-            s.contact_shadows = std::clamp(std::atoi(v.c_str()), 0, 2);
+            s.contact_shadows = ntr::kLightingReady ? std::clamp(std::atoi(v.c_str()), 0, 2) : 0;
         } else if (k == "glow") {
-            s.glow = std::clamp(std::atoi(v.c_str()), 0, 2);
+            s.glow = ntr::kLightingReady ? std::clamp(std::atoi(v.c_str()), 0, 2) : 0;
         } else if (k == "cinema_dof") {
             s.cinema_dof = std::clamp(std::atoi(v.c_str()), 0, 2);
         } else if (k == "screen_filter") {
