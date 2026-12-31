@@ -676,18 +676,21 @@ void graphics_rows(const MenuState& s, std::vector<MenuRow>& out) {
         r = toggle(kRowRtLight, "graphics.rt_light", "Real-time lighting", dof_ok && s.rt_light,
                    "Sun shadows and light from flames and magic on the 3D scene, leaving dialogue text and the HUD untouched.");
         r.section = "LIGHTING";
+        r.badge = "BETA";
         if (!dof_ok) r.reason = "Needs the OpenGL renderer.";
         out.push_back(std::move(r));
         r = choice(kRowContactShadows, "graphics.contact_shadows", "Contact shadows", {"Off", "Soft", "Strong"},
                    dof_ok ? std::clamp(s.contact_shadows, 0, 2) : 0,
                    "Soft darkening in corners and under characters, pots and bushes on the 3D scene.",
                    {true, dof_ok, dof_ok});
+        r.badge = "BETA";
         if (!dof_ok) r.reason = "Needs the OpenGL renderer.";
         out.push_back(std::move(r));
         r = choice(kRowGlow, "graphics.glow", "Glow", {"Off", "Soft", "Strong"},
                    dof_ok ? std::clamp(s.glow, 0, 2) : 0,
                    "Soft bloom around flames, lava, lamps, warp pads, bright windows and the sun on the sea.",
                    {true, dof_ok, dof_ok});
+        r.badge = "BETA";
         if (!dof_ok) r.reason = "Needs the OpenGL renderer.";
         out.push_back(std::move(r));
     }

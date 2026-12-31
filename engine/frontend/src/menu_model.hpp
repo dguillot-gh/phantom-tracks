@@ -249,7 +249,7 @@ struct MenuRow {
     std::vector<bool> enabled;  // per choice
     std::string value;          // Info: the read-out; Capture: what it is bound to; Stepper: the pick
     std::string verb;           // Action / Stepper / Page: what A does ("Resume", "Load", "Open")
-    std::string badge;          // "RESTART", "TEST", "SESSION", "PC" ("" : none)
+    std::string badge;          // "RESTART", "TEST", "SESSION", "BETA", "PC" ("" : none)
     Applies applies = Applies::AtOnce;
     Kept kept = Kept::Settings;
     bool danger = false;        // drawn in red (and it has a question, below)

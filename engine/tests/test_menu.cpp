@@ -1446,6 +1446,8 @@ static void rt_light_row() {
         MenuState s;
         s.game = g;
         CHECK(!s.rt_light);  // off by default
+        for (const MenuRow& r : build_rows(s, MenuTab::Graphics, MenuPage::Main, -1))  // (marked as not finished)
+            CHECK((r.badge == "BETA") == (r.id == kRowRtLight || r.id == kRowContactShadows || r.id == kRowGlow));
         // Disabled on Software and Compute renderers.
         for (bool comp : {false, true}) {
             s.gpu = comp;
