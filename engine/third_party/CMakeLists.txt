@@ -658,7 +658,7 @@ ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "    glDisable(GL_SCISSOR_TEST);\n}\n\n
 
 void GLRenderer2D::DrawSprites(u32 line)
 ]=])
-# HD pictures (FfccHdSprites): the 2D sprites enlarged into smooth shapes (ffcc_hd_sprites.inc), read by 2DSpriteFS below.
+# HD pictures (FfccHdSprites): the 2D sprites as our own drawings (ffcc_hd_sprites.inc), read by 2DSpriteFS below.
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/ffcc_hd_sprites.inc)
 file(READ ${CMAKE_CURRENT_SOURCE_DIR}/ffcc_hd_sprites.inc ffcc_hd_sprites_body)
 string(REPLACE "\r\n" "\n" ffcc_hd_sprites_body "${ffcc_hd_sprites_body}")
@@ -682,6 +682,10 @@ ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "void GLRenderer2D::VBlank()\n{\n"
   "void GLRenderer2D::VBlank()\n{\n    if (ffcc_hd::next_frame(GPU2D.Num)) SpriteDirty = true; // ffcc patch: HD pictures\n")
 ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "    glUseProgram(SpriteShader);\n    glUniform1i(glGetUniformLocation(SpriteShader, \"uExtra\")"
   "    glUseProgram(SpriteShader);\n    ffcc_hd::use(SpriteShader, GPU2D.Num); // ffcc patch: HD pictures\n    glUniform1i(glGetUniformLocation(SpriteShader, \"uExtra\")")
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "    glBindVertexArray(SpriteVtxArray);\n    glDrawArrays(GL_TRIANGLES, 0, vtxnum);\n"
+  "    glBindVertexArray(SpriteVtxArray);\n    glDrawArrays(GL_TRIANGLES, 0, vtxnum);\n    if (!window) ffcc_hd::vertices = vtxnum; // ffcc patch: HD pictures\n")
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "    glColorMaski(1, GL_TRUE, GL_TRUE, GL_FALSE, GL_TRUE);\n\n    RenderSprites(false, ystart, yend);\n\n    glDisable(GL_SCISSOR_TEST);\n"
+  "    glColorMaski(1, GL_TRUE, GL_TRUE, GL_FALSE, GL_TRUE);\n\n    ffcc_hd::vertices = 0; // ffcc patch: HD pictures\n    RenderSprites(false, ystart, yend);\n    ffcc_hd::soft_edges(SpriteShader, GPU2D.Num);\n\n    glDisable(GL_SCISSOR_TEST);\n")
 ffcc_write_patched(gpu2d_gl_src ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/GPU2D_OpenGL.cpp)
 
 # NDSCart.cpp: fast cartridge transfers. The game reads the card with the CPU waiting on every word, at the card's
@@ -1585,6 +1589,11 @@ ffcc_patch(shader_2DCompositorFS 2DCompositorFS.glsl "    return vec4(vec3(col1.
     if (veil.a > 0.0) return vec4(mix(vec3(col1.rgb << 2) / 255.0, veil.rgb, 0.5), 1); // ph patch
     return vec4(vec3(col1.rgb << 2) / 255.0, 1);
 ]=])
+# HD pictures: a drawing's edge (flag 3, ffcc_hd::soft_edges) is a share of its colour over what is behind the sprite.
+ffcc_patch(shader_2DCompositorFS 2DCompositorFS.glsl "            col1 = ivec4(layercol[4] * 255.0) >> ivec4(2,2,2,3);\n            mask1 = (1 << 4);\n            specialcase = (objflags.r != 0);\n"
+  "            col1 = ivec4(layercol[4] * 255.0) >> ivec4(2,2,2,3);\n            if (objflags.r == 3) // ffcc patch: HD pictures\n                col1 = ivec4(min(ivec3(layercol[4].rgb * 63.0 + vec3(col2.rgb) * (1.0 - layercol[4].a) + 0.5), ivec3(63)), 31);\n            mask1 = (1 << 4);\n            specialcase = (objflags.r == 1 || objflags.r == 2);\n")
+ffcc_patch(shader_2DCompositorFS 2DCompositorFS.glsl "        if (mask2 == 8192 && (effect == 1 || effect == 4))\n"
+  "        if (mask1 == 16 && mask2 == 8192 && objflags.r == 3 && layercol[4].a < 1.0) // (a drawing's edge)\n            return vec4(layercol[4].rgb / layercol[4].a, layercol[4].a);\n        if (mask2 == 8192 && (effect == 1 || effect == 4))\n")
 ffcc_write_patched(shader_2DCompositorFS ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/OpenGL_shaders/2DCompositorFS.glsl)
 file(READ ${MS}/OpenGL_shaders/2DSpriteVS.glsl shader_2DSpriteVS)
 string(REPLACE "\r\n" "\n" shader_2DSpriteVS "${shader_2DSpriteVS}")
@@ -1636,6 +1645,7 @@ ffcc_patch(shader_2DSpriteFS 2DSpriteFS.glsl "void main()\n{\n    vec4 col, flag
 flat in int fHdAt;
 uniform sampler2D HdTex, HdArtTex;
 uniform float uHdArtUp;
+uniform bool uHdSoft; // (the pictures' edges, over what the sprites behind them left: soft_edges())
 
 vec4 HdSpritePixel(vec2 coord)
 {
@@ -1644,19 +1654,35 @@ vec4 HdSpritePixel(vec2 coord)
     if (fHdAt < 0) // (our own drawings: the pieces lie on their sheet as they do on the screen)
     {
         vec4 a = texture(HdArtTex, (at + coord * uHdArtUp) / vec2(textureSize(HdArtTex, 0)));
-        return a.a < 0.5 ? vec4(0.0) : vec4(a.rgb / a.a, 1.0);
+        return a.a == 0.0 ? vec4(0.0) : vec4(a.rgb / a.a, a.a);
     }
     vec2 p = clamp(coord * 4.0, vec2(0.5), vec2(fSprite0.xy) * 4.0 - 0.5);
     vec4 c = texture(HdTex, (at + p) / vec2(4096.0, 2048.0));
-    return c.a < 0.5 ? vec4(0.0) : vec4(c.rgb / c.a, 1.0);
+    return c.a == 0.0 ? vec4(0.0) : vec4(c.rgb / c.a, c.a);
 }
 
 void main()
 {
     vec4 col, flags = vec4(0);
+    if (uHdSoft && (fHdAt == 0 || fSprite0.z != 0)) discard;
 ]=])
 ffcc_patch(shader_2DSpriteFS 2DSpriteFS.glsl "        col = GetSpritePixel(fSpriteIndex, coord);\n"
   "        col = fHdAt != 0 ? HdSpritePixel(coord) : GetSpritePixel(fSpriteIndex, coord);\n")
+ffcc_patch(shader_2DSpriteFS 2DSpriteFS.glsl "    if (col.a == 0) discard;\n" [=[
+    if (fHdAt != 0)
+    {
+        if (uHdSoft)
+        {
+            if (col.a < 0.02 || col.a >= 0.98) discard;
+            oColor = col;
+            oFlags = vec4(3.0 / 255.0, fSprite2.y != 0 ? 1.0 : 0.0, 0.0, float(fSprite2.x) / 255.0);
+            return;
+        }
+        // (a see-through sprite or a window's shape has a hard edge)
+        col.a = col.a >= (fSprite0.z == 0 ? 0.98 : 0.5) ? 1.0 : 0.0;
+    }
+    if (col.a == 0.0) discard;
+]=])
 ffcc_write_patched(shader_2DSpriteFS ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/OpenGL_shaders/2DSpriteFS.glsl)
 file(READ ${MS}/OpenGL_shaders/FinalPassFS.glsl shader_FinalPassFS)
 string(REPLACE "\r\n" "\n" shader_FinalPassFS "${shader_FinalPassFS}")

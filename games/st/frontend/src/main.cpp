@@ -424,7 +424,7 @@ struct Settings {
     int tex_filter = 0;   // 3D texture filter (GPU/Compute): 0 Off, 1 Smooth, 2..4 xBR 2x..4x, 5..7 HQ2x..4x
     int link_clothes = 0; // Link's multiplayer costume (GPU/Compute): 0 Original, 1 Red, 2 Blue, 3 Purple
     int fixes = 0;        // 3D fixes, bits: 1 fewer seams (GPU renderer's better polygons), 2 stable textures (no warp)
-    bool hd_text = false; // HD text and menus: the dialogue in a vector font; with OpenGL, hearts, icons and menus as smooth shapes
+    bool hd_text = false; // HD text and menus: the dialogue in a vector font; with OpenGL, hearts, icons and menus as our own drawings
     bool subtitles = false; // replicate top-screen dialogue as subtitles on touch screen
     bool button_text = false;  // the game's text names the bound keys or buttons (st_dialogue.hpp; shown once it has rules)
     bool button_icons = true;  // the buttons and keys shown as icons, not their names (button_icons.hpp)

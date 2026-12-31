@@ -44,10 +44,10 @@ def hourglass(on):
     return s
 
 
-def button(label, x0, x1, c, base=13.6):
+def button(label, x0, x1, c, base=13.6, size=10.4):
     body, rim, band, ink, letters = c
     return (rect(.2, .8, 31.6, 19.6, "#000", 2.6) + rect(1, 1.6, 30, 18, rim, 2) + rect(1.9, 2.5, 28.2, 16.2, body, 1.4) + rect(1.9, 6, 28.2, 4, band)
-            + text(label, x0, x1, base, 10.4, letters, ink, 2.4))
+            + text(label, x0, x1, base, size, letters, ink, 2.4))
 
 
 BRASS = ("#d4c85c", "#9c8038", "#6c4818")
@@ -110,7 +110,7 @@ def ph():
     d["ship_heart_c"] = ship_heart(2, 3, 11, 9.8, False, ("#00a850", "#28e06c", "#50fc88"))
     d["gem_off"], d["gem_a"], d["gem_b"] = diamond(None), diamond(("#e09c14", "#f0dc38")), diamond(("#f0dc38", "#e09c14"))
     on, off = ("#64e8d0", "#009868", "#c0fffc", "#402804", "#fff"), ("#a85800", "#8c4800", "#d87c3c", "#402804", "#dca080")
-    d["go"], d["go_off"], d["stop_off"] = button("Go", 9.6, 22, on), button("Go", 9.6, 22, off), button("Stop", 5, 27.4, off)
+    d["go"], d["go_off"], d["stop_off"] = button("Go", 9.6, 22, on), button("Go", 9.6, 22, off), button("Stop", 5.4, 27, off, 12.3, 9.2)
     d["horn"] = (rect(6.2, 8, 3.6, 5, "#000") + rect(7.1, 8, 1.8, 5, BRASS[1]) + rect(.8, 5, 14.4, 3, "#000", 1) + rect(1.4, 5.7, 13.2, 1.6, BRASS[1], .7) + rect(4, 4, 8, 6, "#000", 1.2)
                  + rect(4.9, 4.9, 6.2, 4.2, BRASS[1], .7) + rect(4.9, 4.9, 6.2, 1.5, BRASS[0], .7) + line("M5.6,5.5H7", "#fff", .7)
                  + path("M0,18V14.4C0,12.8 1.4,12 3,12H13C14.6,12 16,12.8 16,14.4V18Z", "#000") + path("M1,18V14.6C1,13.4 2,12.8 3.2,12.8H12.8C14,12.8 15,13.4 15,14.6V18Z", BRASS[1]) + line("M2,13.9H11", BRASS[0], 1) + line("M2.2,13.7H4", "#fff", .7))

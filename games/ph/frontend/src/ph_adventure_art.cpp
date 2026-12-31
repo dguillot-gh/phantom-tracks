@@ -172,6 +172,7 @@ void Art::build(std::span<const uint8_t> rom) {
             out.at = {at.first, at.second, font.cell_w, font.cell_h};
             out.left = g->left, out.advance = g->advance;
         }
+    for (int i = 0; i < kPieces; i++) pieces_[size_t(i)].id = i;
     w_ = kW, h_ = y + shelf + kGap;
     px_.assign(size_t(w_) * size_t(h_), 0);
     const auto blit = [&](const ntr::RomPicture& p, const Piece& at, bool sil) {
@@ -196,6 +197,9 @@ void Art::build(std::span<const uint8_t> rom) {
                     if (v) px_[size_t(at.at.y + r) * size_t(w_) + size_t(at.at.x + k)] = kSchemeColors[s][std::min(v, 3) - 1];
                 }
         }
+    for (ntr::RomPicture& p : pics)
+        if (p.parts.empty()) p = {};
+    cells_ = std::move(pics), drawn_made_ = false;
     ok_ = true;
     enlarge(3);  // (3x: the phone's and a 1080p window's own size; mipmaps for smaller, smooth for larger)
     std::fprintf(stderr, "adventure menu: %d of %d pictures from the ROM, atlas %dx%d (xBR %dx)\n", kPics - missing_,
@@ -264,6 +268,13 @@ void Art::enlarge(int k) {
         one(pieces_[size_t(i)], i == kPicSand || i == kPicWood || i == kPicSea);
     for (const Glyph& g : glyphs_) one(g.at, false);
     hd_k_ = k;
+}
+
+const ntr::DrawnAtlas& Art::drawn(const ntr::HdArtSheet& sheet) const {
+    if (!drawn_made_)
+        drawn_.build(cells_, sheet, [&](int i) { return pieces_[size_t(kSil0 + i)].empty() ? -1 : kSil0 + i; }, silhouette_of(0xFFFFFFFFu));
+    drawn_made_ = true;
+    return drawn_;
 }
 
 const Art::Piece& Art::piece(int id) const {

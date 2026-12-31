@@ -70,7 +70,7 @@ struct MenuState {
     int clock = -1;            // DS clock (Runtime::set_clock): -1 Real (local time), 0-23 at that hour
     int clock_days = 0;        // that many days after today (with an hour only; Real: 0)
     bool europe = false;       // a Europe ROM (AZEP, BKIP): also carries German and Italian
-    bool hd_text = false;      // the dialogue in a vector font; GPU renderers: hearts, icons, menu bars and title cards as smooth shapes
+    bool hd_text = false;      // the dialogue in a vector font; GPU renderers: hearts, icons, menu bars and title cards as our own drawings
     int mouse = 0;             // where the mouse may go during play (MouseFrame): 0 free, 1 while drawing, 2 on screen
     bool unpaced = false;      // developer option (testing only): no frame limit; not saved
     int autosave = kAutosaveDefault;  // minutes of play between autosaves (kAutosaveMinutes; 0: off)

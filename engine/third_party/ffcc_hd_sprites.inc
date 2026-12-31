@@ -1,12 +1,9 @@
-// HD pictures: the 2D sprites (hearts, item boxes, the menu bar, title cards) as smooth shapes at four times their size.
-// Spliced into GPU2D_OpenGL.cpp. Each picture is enlarged once, on the GPU, when it is first seen, and kept in an atlas
-// by what it looks like (its pixels in their colours, and those of the sprites that touch it: one picture is often made
-// of several sprites, and the seams must not show). The sprite shader reads the atlas in place of the DS's pixels.
-// Two doublings along the edges (xBR's rules, Hyllian's level 2), then each point takes the colour most of its
-// neighbourhood has, which makes curves of the corners that are left. Off: nothing here runs.
-// Letters (one ink in three strengths on nothing: is_text) are enlarged as ink, not as shapes: those rules make lumps of
-// strokes a pixel or two wide.
-// A picture that our own drawings have (FfccHdArt, by the sprite's pixel numbers) is shown from their sheet instead.
+// HD pictures: the 2D sprites (hearts, item boxes, the menu bar, title cards, map icons) as our own drawings (FfccHdArt,
+// by the sprite's pixel numbers). A picture without a drawing keeps the DS's own pixels, sharp: it is never smoothed.
+// Spliced into GPU2D_OpenGL.cpp. Off: nothing here runs.
+// The games' letters (one ink in three strengths on nothing: is_text) are redrawn as ink at four times their size, on the
+// GPU, once for each picture, and kept in an atlas by what it looks like (its pixels in their colours, and those of the
+// sprites that touch it: a word is often made of several sprites, and the seams must not show).
 int FfccHdSprites = 0; // ntr::VideoSettings::hd_sprites
 const ntr::HdArtSheet* FfccHdArt = nullptr;
 namespace ffcc_hd
@@ -17,11 +14,11 @@ constexpr int kAtlasW = 4096, kAtlasH = 2048, kHalf = kAtlasW / 2;
 constexpr int kSmall = 128, kLarge = 32, kSlots = kSmall + kLarge;
 
 struct Slot { u64 key = 0; u32 used = 0; };
-struct Job { int sprite, slot; bool text; };
+struct Job { int sprite, slot; };
 static Slot slots[kSlots];
 static u32 now = 1, seen[2] = {};       // a count of the sprite tables looked at, and each engine's last
 static int slot_of[2][128];             // each engine's sprites: their slot, -1 the DS's pixels
-static GLuint atlas = 0, stage[3] = {}, fbo[4] = {}, vao = 0, grow = 0, settle = 0, ink = 0;
+static GLuint atlas = 0, stage = 0, fbo = 0, vao = 0, ink = 0;
 static bool failed = false;
 // How many of the DS's pixels each engine may still enlarge in this frame. A scene can bring a hundred new pictures at
 // once: all in one frame took a phone two seconds, and Android takes the picture away from a game that takes that long.
@@ -46,77 +43,10 @@ void main()
     gl_Position = vec4(p, 0.0, 1.0);
 }
 )";
-static const char* const kGrowFS = FFCC_HD_HEAD R"(
-uniform sampler2D uTex;
-uniform int uCell;
-out vec4 oColor;
-ivec2 cell;
-vec4 At(ivec2 p) { return texelFetch(uTex, clamp(p, cell, cell + uCell - 1), 0); }
-float D(vec4 a, vec4 b) { vec4 d = abs(a - b); return dot(d.rgb, vec3(0.30, 0.50, 0.20)) + 1.5 * d.a; }
-bool Eq(vec4 a, vec4 b) { return D(a, b) < 0.06; }
-void main()
-{
-    ivec2 o = ivec2(gl_FragCoord.xy), p = o >> 1;
-    cell = (p / uCell) * uCell;
-    ivec2 x = ivec2((o.x & 1) == 1 ? 1 : -1, 0), y = ivec2(0, (o.y & 1) == 1 ? 1 : -1);
-    vec4 E = At(p), F = At(p + x), H = At(p + y);
-    oColor = E;
-    if (Eq(E, F) || Eq(E, H)) return;
-    vec4 I = At(p + x + y), B = At(p - y), C = At(p + x - y), L = At(p - x), G = At(p - x + y);
-    vec4 F4 = At(p + 2 * x), I4 = At(p + 2 * x + y), H5 = At(p + 2 * y), I5 = At(p + x + 2 * y);
-    float along = D(E, C) + D(E, G) + D(I, H5) + D(I, F4) + 4.0 * D(H, F);
-    float across = D(H, L) + D(H, I5) + D(F, I4) + D(F, B) + 4.0 * D(E, I);
-    if (along >= across) return;
-    if ((!Eq(F, B) && !Eq(F, C)) || (!Eq(H, L) && !Eq(H, G)) || Eq(E, I) || Eq(E, G) || Eq(E, C))
-        oColor = D(E, F) <= D(E, H) ? F : H;
-}
-)";
-static const char* const kSettleFS = FFCC_HD_HEAD R"(
-uniform sampler2D uTex;
-uniform ivec2 uFrom; // the picture's first texel in uTex, less its first in the atlas
-out vec4 oColor;
-float D(vec4 a, vec4 b) { vec4 d = abs(a - b); return dot(d.rgb, vec3(0.30, 0.50, 0.20)) + 1.5 * d.a; }
-// How near a texel this far off is to each half of the middle one (a Gaussian, 1.3 texels wide).
-vec2 Near(int off) { vec2 d = float(off) + vec2(0.25, -0.25); return exp(d * d * -0.295858); }
-void main()
-{
-    ivec2 p = ivec2(gl_FragCoord.xy) + uFrom;
-    vec4 S[25], W[25]; // the colours round it, each once, and their weight in each quarter of the texel
-    int n = 0;
-    for (int y = -2; y <= 2; y++)
-    {
-        vec2 wy = Near(y);
-        for (int x = -2; x <= 2; x++)
-        {
-            vec4 c = texelFetch(uTex, p + ivec2(x, y), 0), w = Near(x).xyxy * wy.xxyy;
-            int i = 0;
-            while (i < n && S[i] != c) i++;
-            if (i == n) { S[n] = c; W[n] = w; n++; }
-            else W[i] += w;
-        }
-    }
-    if (n == 1) { oColor = vec4(S[0].rgb * S[0].a, S[0].a); return; }
-    vec4 best = vec4(-1.0);
-    mat4 col = mat4(0.0);
-    for (int i = 0; i < n; i++)
-    {
-        vec4 t = vec4(0.0);
-        mat4 c = mat4(0.0);
-        for (int j = 0; j < n; j++)
-            if (D(S[i], S[j]) < 0.05) { t += W[j]; c += outerProduct(S[j], W[j]); }
-        for (int k = 0; k < 4; k++)
-            if (t[k] > best[k]) { best[k] = t[k]; col[k] = c[k] / t[k]; }
-    }
-    vec4 sum = vec4(0.0);
-    for (int k = 0; k < 4; k++) sum += vec4(col[k].rgb * col[k].a, col[k].a);
-    oColor = sum * 0.25; // (premultiplied: the sprite shader reads between texels)
-}
-)";
-
 // Letters: how much ink there is at a point, from the DS pixels round it (Catmull-Rom), and a clean edge where it is half.
 static const char* const kInkFS = FFCC_HD_HEAD R"(
 uniform sampler2D uTex; // (the DS pixels: the ink's colour, and in alpha how strong it is)
-uniform ivec2 uFrom;    // (as kSettleFS's, for the enlarged picture)
+uniform ivec2 uFrom;    // (the picture's first texel, enlarged, less its first in the atlas)
 out vec4 oColor;
 vec4 W(float t)
 {
@@ -157,14 +87,12 @@ static void forget(bool names_valid)
     if (names_valid && atlas)
     {
         glDeleteTextures(1, &atlas);
-        glDeleteTextures(3, stage);
-        glDeleteFramebuffers(4, fbo);
+        glDeleteTextures(1, &stage);
+        glDeleteFramebuffers(1, &fbo);
         glDeleteVertexArrays(1, &vao);
-        glDeleteProgram(grow);
-        glDeleteProgram(settle);
         glDeleteProgram(ink);
     }
-    atlas = vao = grow = settle = ink = 0;
+    atlas = stage = fbo = vao = ink = 0;
     failed = false;
     for (auto& s : slots) s = {};
     for (auto& e : slot_of) for (int& s : e) s = -1;
@@ -174,38 +102,31 @@ static bool start()
 {
     if (atlas) return true;
     if (failed) return false;
-    if (!OpenGL::CompileVertexFragmentProgram(grow, kVS, kGrowFS, "HdSpriteGrow", {}, {{"oColor", 0}}) ||
-        !OpenGL::CompileVertexFragmentProgram(settle, kVS, kSettleFS, "HdSpriteSettle", {}, {{"oColor", 0}}) ||
-        !OpenGL::CompileVertexFragmentProgram(ink, kVS, kInkFS, "HdSpriteInk", {}, {{"oColor", 0}}))
+    if (!OpenGL::CompileVertexFragmentProgram(ink, kVS, kInkFS, "HdSpriteInk", {}, {{"oColor", 0}}))
     {
         failed = true; // (the DS's pixels, as without)
         return false;
     }
-    for (const GLuint p : {grow, settle, ink})
-    {
-        glUseProgram(p);
-        glUniform1i(glGetUniformLocation(p, "uTex"), 0);
-    }
+    glUseProgram(ink);
+    glUniform1i(glGetUniformLocation(ink, "uTex"), 0);
     glGenVertexArrays(1, &vao);
     glGenTextures(1, &atlas);
-    glGenTextures(3, stage);
-    glGenFramebuffers(4, fbo);
+    glGenTextures(1, &stage);
+    glGenFramebuffers(1, &fbo);
     glActiveTexture(GL_TEXTURE0);
-    for (int k = 0; k < 4; k++)
+    for (const bool big : {false, true})
     {
-        const int w = k == 3 ? kAtlasW : (kCell * kGridX) << k, h = k == 3 ? kAtlasH : (kCell * kGridY) << k;
-        const GLuint t = k == 3 ? atlas : stage[k];
-        glBindTexture(GL_TEXTURE_2D, t);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+        glBindTexture(GL_TEXTURE_2D, big ? atlas : stage);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, big ? kAtlasW : kCell * kGridX, big ? kAtlasH : kCell * kGridY, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, k == 3 ? GL_LINEAR : GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, k == 3 ? GL_LINEAR : GL_NEAREST);
-        glBindFramebuffer(GL_FRAMEBUFFER, fbo[k]);
-        glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, t, 0);
-        const GLenum att = GL_COLOR_ATTACHMENT0;
-        glDrawBuffers(1, &att);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, big ? GL_LINEAR : GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, big ? GL_LINEAR : GL_NEAREST);
     }
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, atlas, 0);
+    const GLenum att = GL_COLOR_ATTACHMENT0;
+    glDrawBuffers(1, &att);
     return true;
 }
 
@@ -221,40 +142,24 @@ static void draw(const std::vector<Job>& jobs, const std::vector<u32>& cells, co
     glBindVertexArray(vao);
     glActiveTexture(GL_TEXTURE0);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fbo);
+    glUseProgram(ink);
+    const GLint from = glGetUniformLocation(ink, "uFrom");
     for (size_t at = 0; at < jobs.size(); at += kGridX * kGridY)
     {
-        const int n = int(std::min(jobs.size() - at, size_t(kGridX * kGridY))), rows = (n + kGridX - 1) / kGridX;
-        glBindTexture(GL_TEXTURE_2D, stage[0]);
+        const int n = int(std::min(jobs.size() - at, size_t(kGridX * kGridY)));
+        glBindTexture(GL_TEXTURE_2D, stage);
         for (int k = 0; k < n; k++)
             glTexSubImage2D(GL_TEXTURE_2D, 0, (k % kGridX) * kCell, (k / kGridX) * kCell, kCell, kCell, GL_RGBA, GL_UNSIGNED_BYTE,
                             &cells[(at + k) * kCell * kCell]);
-        glUseProgram(grow);
-        const GLint cell = glGetUniformLocation(grow, "uCell");
-        for (int k = 0; k < 2; k++)
+        for (int k = 0; k < n; k++)
         {
-            glBindTexture(GL_TEXTURE_2D, stage[k]);
-            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fbo[k + 1]);
-            glViewport(0, 0, (kCell * kGridX) << (k + 1), (kCell * rows) << (k + 1));
-            glUniform1i(cell, kCell << k);
+            const Job& j = jobs[at + k];
+            int x, y;
+            slot_at(j.slot, x, y);
+            glViewport(x, y, size[j.sprite][0] * kUp, size[j.sprite][1] * kUp);
+            glUniform2i(from, ((k % kGridX) * kCell + kMargin) * kUp - x, ((k / kGridX) * kCell + kMargin) * kUp - y);
             glDrawArrays(GL_TRIANGLES, 0, 3);
-        }
-        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fbo[3]);
-        for (const bool text : {false, true})
-        {
-            const GLuint p = text ? ink : settle;
-            glUseProgram(p);
-            const GLint from = glGetUniformLocation(p, "uFrom");
-            glBindTexture(GL_TEXTURE_2D, stage[text ? 0 : 2]);
-            for (int k = 0; k < n; k++)
-            {
-                const Job& j = jobs[at + k];
-                if (j.text != text) continue;
-                int x, y;
-                slot_at(j.slot, x, y);
-                glViewport(x, y, size[j.sprite][0] * kUp, size[j.sprite][1] * kUp);
-                glUniform2i(from, ((k % kGridX) * kCell + kMargin) * kUp - x, ((k / kGridX) * kCell + kMargin) * kUp - y);
-                glDrawArrays(GL_TRIANGLES, 0, 3);
-            }
         }
     }
 }
@@ -348,9 +253,9 @@ static bool is_text(const u32* p, int count, const u16* pal, u32 to[16])
     return any * 2 < count && solid * 3 < count; // (strokes, not a filled shape)
 }
 
-// The sprites of a new sprite table: each one's slot, and the pictures not seen before enlarged. (Not the ones that are
-// a window's shape, or that the game shows as mosaic: `mosaic`, its blocks are larger than a pixel. ST marks its hearts
-// for a mosaic it does not switch on.)
+// The sprites of a new sprite table: each one's drawing or, for letters, its slot, and those not seen before enlarged.
+// (Not the ones that are a window's shape, or that the game shows as mosaic: `mosaic`, its blocks are larger than a
+// pixel. ST marks its hearts for a mosaic it does not switch on.)
 template <class Oam>
 static void sprites(int engine, const Oam* oam, int count, const u8* vram, u32 mask, const u16* pal, bool mosaic)
 {
@@ -412,6 +317,7 @@ static void sprites(int engine, const Oam* oam, int count, const u8* vram, u32 m
         if (!ok[i]) continue;
         const auto& o = oam[i];
         if ((art_at[engine][i] = art_piece(pixels[i], size[i][0], size[i][1])) >= 0) continue;
+        if (!text[i]) continue; // (no drawing of it: the DS's own pixels)
         const int w = size[i][0], h = size[i][1], x0 = int(o.Position[0]), y0 = int(o.Position[1]);
         const bool turned = int(o.Rotscale) != -1;
         // The sprites that touch it, whose pixels its edges go on in; at the screen's side, its own last ones.
@@ -446,7 +352,7 @@ static void sprites(int engine, const Oam* oam, int count, const u8* vram, u32 m
         if (best < 0) continue; // (all in use: this one stays as the DS has it)
         if (!have)
         {
-            const int cost = text[i] ? w * h / 4 : w * h; // (letters are simpler)
+            const int cost = w * h / 4;
             if (cost > left[engine]) { more[engine] = true; continue; }
             left[engine] -= cost;
         }
@@ -454,7 +360,7 @@ static void sprites(int engine, const Oam* oam, int count, const u8* vram, u32 m
         slot[i] = best;
         if (have) continue;
         slots[best].key = k;
-        jobs.push_back({i, best, text[i]});
+        jobs.push_back({i, best});
 
         const size_t base = cells.size();
         cells.resize(base + kCell * kCell);
@@ -485,8 +391,7 @@ static void sprites(int engine, const Oam* oam, int count, const u8* vram, u32 m
                         c = pixels[i][std::clamp(v, 0, h - 1) * w + std::clamp(u, 0, w - 1)];
                 }
                 u32& cell = cells[base + (v + kMargin) * kCell + u + kMargin];
-                if (!text[i]) cell = rgba(c);
-                else cell = c >> 16 && text[of] ? inks[of][c >> 17 & 15] : 0;
+                cell = c >> 16 && text[of] ? inks[of][c >> 17 & 15] : 0;
             }
     }
     if (!jobs.empty()) draw(jobs, cells, size);
@@ -529,5 +434,28 @@ static void use(GLuint program, int engine)
     glUniform1i(glGetUniformLocation(program, "HdArtTex"), 4);
     glUniform1f(glGetUniformLocation(program, "uHdArtUp"), art_of ? float(art_of->up) : 1.0f);
     glUniform4iv(glGetUniformLocation(program, "uHdAt"), 32, at);
+    glUniform1i(glGetUniformLocation(program, "uHdSoft"), 0);
+}
+
+// After the sprites, which are solid or nothing on the DS: the edges of our pictures, as a share of their colour over the
+// sprites behind them; over the backgrounds the compositor does it (flag 3). The colours are premultiplied from here on.
+static int vertices = 0; // (those of the last sprite pass)
+static void soft_edges(GLuint program, int engine)
+{
+    bool any = false;
+    if (FfccHdSprites && vertices)
+        for (int i = 0; i < 128 && !any; i++) any = slot_of[engine][i] >= 0 || art_at[engine][i] >= 0;
+    if (!any) return;
+    const GLint soft = glGetUniformLocation(program, "uHdSoft");
+    glUniform1i(soft, 1);
+    glDepthMask(GL_FALSE);
+    glEnablei(GL_BLEND, 0);
+    glDisablei(GL_BLEND, 1);
+    glBlendEquationSeparate(GL_FUNC_ADD, GL_FUNC_ADD);
+    glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    glDrawArrays(GL_TRIANGLES, 0, vertices);
+    glDisablei(GL_BLEND, 0);
+    glDepthMask(GL_TRUE);
+    glUniform1i(soft, 0);
 }
 }

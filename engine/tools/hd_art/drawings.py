@@ -36,6 +36,12 @@ def text(s, x0, x1, base, size, fill="#fff", outline="#000", width=2.4, font="Ro
 
 
 def digit(d, fill, outline, base, size):
+    """A digit in its cell, 8 wide, its outline within it: nothing is left for the cell to cut off."""
+    y = base - size * .43
+    return f'<g transform="translate({4 - 4 * .82:.2f} {y - y * .87:.2f}) scale(.82 .87)">' + _digit(d, fill, outline, base, size) + "</g>"
+
+
+def _digit(d, fill, outline, base, size):
     a = f'x="4" y="{base}" text-anchor="middle" font-family="Rock" font-size="{size * 1.04:.2f}"'
     # (the block: the middle of a 0, which the outline leaves open)
     return (rect(3, base - size * .56, 2, size * .4, outline) + f'<text {a} fill="{outline}" stroke="{outline}" stroke-width="{2.6 + BOLD}" stroke-linejoin="round">{d}</text>'
@@ -221,9 +227,18 @@ def ph():
         comb += f"L{e + .7:.2f},{y}Q{e:.2f},{y + .1:.2f} {e:.2f},{y + .5:.2f}Q{e:.2f},{y + .9:.2f} {e + .7:.2f},{y + 1}"
     d["card_end"] = f'<clipPath id="comb"><path d="{comb}H40Z"/></clipPath><g clip-path="url(#comb)">{d["card_mid"]}</g>'
     import controls
+    import landmarks
+    import maps
     import icons
     import timer
-    return d | icons.ph() | controls.ph() | timer.ph()
+    for n in ("heart", "heart_big", "heart_mid", "heart_small"):
+        d[n + "_q"] = d[n]
+    lit = lambda s, a, b: s.replace(a, b)
+    d["menu_tab_on"] = lit(d["menu_tab"], 'fill="#fff" stroke="#fff"', 'fill="#10bc08" stroke="#10bc08"')
+    d["items_tab_on"] = f'<g transform="translate(16 8)">{lit(d["items_tab"], 'fill="#fff" stroke="#fff"', 'fill="#f80808" stroke="#f80808"')}</g>'
+    d["route_on.0"] = f'<g transform="translate(-14 -8)">{text("Route", 14.8, 44, 18.6, 11.4, "#80c8f0", "#fff", 2.6)}</g>'
+    d["bar_end.1"] = paper(32, GREEN, 28.4, 14, (18.4,))
+    return d | icons.ph() | controls.ph() | maps.ph() | landmarks.ph() | timer.ph()
 
 
 def st():
@@ -232,6 +247,8 @@ def st():
                          '<stop offset="0" stop-color="#d2d2ba"/><stop offset=".5" stop-color="#efefdc"/><stop offset="1" stop-color="#fbfbfb"/></linearGradient>'
                          + rect(2, 2, 90, 90, "url(#pearl)", 10))
     import controls
+    import landmarks
+    import maps
     import icons  # (it uses this file's shapes)
     hi, mid, lo = "#fc3c68", "#e41c50", "#ac0c3c"
 
@@ -350,4 +367,10 @@ def st():
                    + path("M10,4.6H37L33,12L27,17L31,20L24,25H10Z", "#c8b0c0") + "</g>"
                    + brick(6.2, .4, 20.6, 11, 1) + brick(22.2, .4, 36.4, 11, 2) + brick(2, 12.6, 9.8, 19, 3) + brick(11.4, 12.6, 29.6, 19, 4)
                    + brick(31.4, 13.6, 39.4, 18.8, 5) + brick(7.2, 20.6, 23.8, 27.2, 6) + brick(25.4, 21.6, 30.2, 27, 7))
-    return d | icons.st() | controls.st()
+    it = icons.st()
+    lit = lambda s: s.replace('fill="#fff" stroke="#fff"', 'fill="#f06400" stroke="#f06400"')
+    d["menu_label_on.0"], d["route_label_on.0"] = lit(d["menu_label"]), lit(it["route_label"])
+    d["route_label_on.1"] = f'<g transform="translate(-16 0)">{d["route_label_on.0"]}</g>'
+    d["tab_l"], d["route_l"], d["heart_full"] = d["tab"], it["route"], d["heart_big"]
+    d["flask_r.0"] = it["liquid_p"].replace("#3c1870", "#d42858").replace("#a058ff", "#ff7098")
+    return d | it | controls.st() | maps.st(d | it) | landmarks.st()

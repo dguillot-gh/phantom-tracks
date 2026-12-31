@@ -32,6 +32,11 @@ def boards(game):
     return out
 
 
+def fits(game):
+    """fit_<game>.txt: what brings a drawing onto the place the game's own picture has in its cell (name, scale x y, move x y)."""
+    return {v[0]: v[1:] for v in (l.split() for l in (HERE / f"fit_{game}.txt").read_text().splitlines()) if v and v[0] != "#"}
+
+
 def cut(svg):
     """Shapes marked data-cut take away what is under them: a mask over all that was drawn before them."""
     n = 0
@@ -49,8 +54,8 @@ def cut(svg):
     return svg
 
 
-def build(game, browser, out):
-    art, bs = getattr(drawings, game)(), boards(game)
+def build(game, browser, out, fit=True):
+    art, bs, moves = getattr(drawings, game)(), boards(game), fits(game) if fit else {}
     missing = sorted(set(bs) - set(art))
     if missing:
         print(f"{game}: not drawn: {', '.join(missing)}")
@@ -62,6 +67,9 @@ def build(game, browser, out):
         if x + w + 2 * PAD > WIDTH:
             x, y, row = 0, y + row, 0
         svg = cut(art[name]).replace("-ID", f"-{i}")
+        if name in moves:
+            sx, sy, mx, my = moves[name]
+            svg = f'<g transform="translate({mx} {my}) scale({sx} {sy})">{svg}</g>'
         svg = re.sub(r'id="(\w+)"', rf'id="\1-{i}"', svg)
         svg = re.sub(r"url\(#(\w+)\)", rf"url(#\1-{i})", svg)
         page.append(f'<svg style="left:{x * UP}px;top:{y * UP}px" width="{(w + 2 * PAD) * UP}" height="{(h + 2 * PAD) * UP}" '

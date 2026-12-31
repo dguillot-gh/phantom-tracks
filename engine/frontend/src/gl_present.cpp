@@ -1063,6 +1063,19 @@ static int thicken(const unsigned char* bmp, int& w, int& h, float reach, std::v
     return r;
 }
 
+// The HD font's e has a gap where its bar meets the bowl, a hair wide: seen as a notch once a letter is large. Filled in
+// (`left`, `base`: the letter's left side and its line in the bitmap; the parts are of a capital's height, `cap`).
+static void join_e(int codepoint, unsigned char* bmp, int w, int h, float left, float base, float cap) {
+    if (codepoint != 'e' && !(codepoint >= 0xE8 && codepoint <= 0xEB)) return;
+    const float x0 = left + 0.10f * cap, x1 = left + 0.23f * cap, y0 = base - 0.405f * cap, y1 = base - 0.33f * cap;
+    const auto share = [](float a, float b, int at) { return std::clamp(std::min(b, float(at + 1)) - std::max(a, float(at)), 0.0f, 1.0f); };
+    for (int y = std::max(0, int(y0)); y < std::min(h, int(std::ceil(y1))); ++y)
+        for (int x = std::max(0, int(x0)); x < std::min(w, int(std::ceil(x1))); ++x) {
+            unsigned char& p = bmp[y * w + x];
+            p = std::max(p, static_cast<unsigned char>(255.0f * share(x0, x1, x) * share(y0, y1, y)));
+        }
+}
+
 void GlPresenter::reset_hd_atlas(float px_height) {
     if (!hd_font_tex_) glGenTextures(1, &hd_font_tex_);
     glActiveTexture(GL_TEXTURE1);
@@ -1098,6 +1111,11 @@ const GlPresenter::HdAtlasGlyph* GlPresenter::get_hd_glyph(uint16_t codepoint, b
     unsigned char* bmp = icons::is_icon(codepoint)  // (a button's icon, button_icons.hpp)
                              ? icons::bitmap(codepoint, hd_atlas_px_, &w, &h, &xoff, &yoff)
                              : stbtt_GetCodepointBitmap(font, scale, scale, int(codepoint), &w, &h, &xoff, &yoff);
+    if (bmp && w > 0 && h > 0 && !icons::is_icon(codepoint)) {
+        int ex0 = 0, ey0 = 0, ex1 = 0, ey1 = 0;
+        stbtt_GetCodepointBox(font, int(codepoint), &ex0, &ey0, &ex1, &ey1);
+        join_e(int(codepoint), bmp, w, h, float(ex0) * scale - float(xoff), float(-yoff), hd_atlas_px_);
+    }
     std::vector<unsigned char> thick;
     HdAtlasGlyph g;
     if (bmp && w > 0 && h > 0 && !thin && !icons::is_icon(codepoint)) {

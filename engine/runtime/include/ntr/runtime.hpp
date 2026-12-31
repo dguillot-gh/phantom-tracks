@@ -77,7 +77,7 @@ struct VideoSettings {
     bool stable_textures = false;    // all renderers: cut quads whose texture coordinates no perspective transform fits
                                      // into a grid, so the texture stays on the surface (the DS bends it by the view)
     TextureFilter tex_filter = TextureFilter::Off;  // OpenGL: the game's 3D textures smoothed or enlarged
-    bool hd_sprites = false;         // OpenGL/Compute: the 2D sprites (hearts, icons, menu bars) enlarged into smooth shapes
+    bool hd_sprites = false;         // OpenGL/Compute: the 2D sprites (hearts, icons, menu bars) as our own drawings
     int link_clothes = 0;                           // OpenGL/Compute: Link's clothes (0 Original, 1 Red, 2 Blue, 3 Purple)
     bool threaded = true;            // Software: render 3D on a worker thread
     bool interpolate = false;        // 3D at 60 fps: blend the game's 30 Hz scenes (one frame of latency)

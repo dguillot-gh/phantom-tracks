@@ -8,6 +8,7 @@
 
 #include "gl_present.hpp"
 #include "hd_art.hpp"
+#include "hd_pieces.hpp"
 #include "ph_text.hpp"
 #include "ph_timer_art.hpp"
 #include "quick_wheel_draw.hpp"
@@ -26,11 +27,18 @@ constexpr uint32_t kHdText[kSchemes][2] = {
     {0xFF644C2E, 0xFFB89662},  // faded
 };
 
+// The menu's pictures given to the presenter. True: our drawings are to be shown (kDrawnSlot).
+constexpr int kDrawnSlot = kAtlasSlot + 3;
+bool upload(ntr::GlPresenter& gl, const Art& art, bool& uploaded) {
+    return ntr::upload_menu_art(gl, art, kAtlasSlot, kDrawnSlot, ph::hd_text_enabled(), uploaded);
+}
+
 struct Painter {
     ntr::GlPresenter& gl;
     const Art& art;
     Fit f;
     const ntr::MenuKeys& keys;
+    bool drawn = false;  // (our drawings where there are some: upload())
     bool hd = ph::hd_font_info() != nullptr;  // (the game's HD text font: letters made at the window's own size)
 
     ntr::Rect win(float x, float y, float w, float h) const {
@@ -38,6 +46,7 @@ struct Painter {
     }
     void part(const Art::Piece& p, float sx, float sy, float sw, float sh, float x, float y, float w, float h) const {
         if (p.empty() || sw <= 0 || sh <= 0) return;
+        if (drawn && ntr::put_drawn(gl, art.drawn(*ntr::hd_art()), kDrawnSlot, p.id, float(p.w), float(p.h), sx, sy, sw, sh, win(x, y, w, h))) return;
         const float aw = float(art.width()), ah = float(art.height());
         // (smooth sampling stays half an enlarged pixel inside the part: no seams between tiles)
         const float in = 0.5f / float(std::max(1, art.hd_scale()));
@@ -516,18 +525,6 @@ void draw_saves(const Painter& P, int chosen) {
     P.hints({{{"A"}, chosen ? "Quit" : "Save"}, {{"L", "R"}, "Tabs"}, {{"B"}, "Close"}});
 }
 
-// The atlas given to the presenter, the first time and again after its context went.
-void upload(ntr::GlPresenter& gl, const Art& art, bool& uploaded) {
-    if (uploaded && gl.has_ui_image(kAtlasSlot)) return;
-    // (the xBR-enlarged atlas, smooth at any size, when the GPU takes a picture that large)
-    const int k = art.hd_scale(), mt = gl.max_texture();
-    if (k > 1 && !art.hd_pixels().empty() && mt >= art.width() * k && mt >= art.height() * k)
-        gl.set_ui_image(kAtlasSlot, art.width() * k, art.height() * k, art.hd_pixels().data(), true);
-    else
-        gl.set_ui_image(kAtlasSlot, art.width(), art.height(), art.pixels().data());
-    uploaded = true;
-}
-
 // The temple timer's own drawings given to the presenter when they are first shown (and after its context went).
 constexpr int kTimerSlot = kAtlasSlot + 1;
 bool timer_art_ready(ntr::GlPresenter& gl) {
@@ -587,9 +584,9 @@ bool sand_glass_ready(ntr::GlPresenter& gl, const Art& art, bool hd, const SandM
 void draw(ntr::GlPresenter& gl, const Art& art, bool& uploaded, const Menu& menu, const Inventory& inv,
           const Scene& scene, int w, int h, const ntr::MenuKeys& keys) {
     if (!art.ok() || !menu.is_open()) return;
-    upload(gl, art, uploaded);
+    const bool drawn = upload(gl, art, uploaded);
     gl.fill({0, 0, float(w), float(h)}, 0xB8140C04);  // (the game behind, darkened)
-    const Painter P{gl, art, fit(w, h), keys};
+    const Painter P{gl, art, fit(w, h), keys, drawn};
     draw_tabs(P, menu);
     switch (menu.tab()) {
         case Tab::Items: draw_items(P, menu, inv, scene.at_sea); break;
@@ -610,12 +607,12 @@ void draw_wheel(ntr::GlPresenter& gl, const Art& art, bool& uploaded, const ntr:
         ntr::draw_quick_wheel_plain(gl, w, h, wheel, slots);
         return;
     }
-    upload(gl, art, uploaded);
+    const bool drawn = upload(gl, art, uploaded);
     gl.fill({0, 0, float(w), float(h)}, 0x90140C04);  // (the game behind, darkened)
     const int n = int(slots.size());
     const ntr::QuickWheelLayout l = ntr::QuickWheelLayout::at(w, h, n);
     // (its canvas has (0, 0) in the ring's middle)
-    const Painter P{gl, art, {l.scale, int(std::lround(l.cx)), int(std::lround(l.cy))}, keys};
+    const Painter P{gl, art, {l.scale, int(std::lround(l.cx)), int(std::lround(l.cy))}, keys, drawn};
     const float side = l.icon / l.scale;
     for (int i = 0; i < n; i++) {
         const ntr::QuickWheelSlot& s = slots[size_t(i)];
