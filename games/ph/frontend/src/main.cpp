@@ -69,6 +69,9 @@
 #include "autosave.hpp"
 #include "dev_menu.hpp"
 #include "hold_back.hpp"
+#include "boss_rush_host.hpp"
+#include "boss_rush_ui.hpp"
+#include "ph_boss_rush.hpp"
 #include "save_sink.hpp"
 #include "dev_save.hpp"
 #include "dev_states.hpp"
@@ -818,6 +821,8 @@ struct ScriptStep {
     bool lid = false;  // the lid closed for `frames` frames (ntr::pulse_lid_close)
     int save_slot = 0, load_slot = 0;  // savestate N / loadstate N
     int sandbox = 0;  // sandbox on (1) / off (2): the dev sandbox (save_sink.hpp)
+    int boss_rush = 0;  // bossrush start [BOSS_ID] (1) / stop (2): defaults to ph_blaaz
+    std::string boss_rush_id;
     int dev_state = 0;  // devstate save (1) / load (2): a dev state (dev_states.hpp)
     double autosave = -1;  // autosave SECONDS
     bool camera = false;  // camera: the free camera's view set (cam_yaw degrees, cam_h -1..1)
@@ -861,6 +866,15 @@ bool load_script(const fs::path& p, std::vector<ScriptStep>& out, std::string& e
             if (arg != "on" && arg != "off")
                 return error = p.string() + ":" + std::to_string(n) + ": sandbox needs on or off", false;
             s.sandbox = arg == "on" ? 1 : 2;
+        } else if (cmd == "bossrush") {
+            ss >> arg;
+            if (arg != "start" && arg != "stop")
+                return error = p.string() + ":" + std::to_string(n) + ": bossrush needs start or stop", false;
+            s.boss_rush = arg == "start" ? 1 : 2;
+            if (s.boss_rush == 1) {
+                ss >> s.boss_rush_id;
+                if (s.boss_rush_id.empty()) s.boss_rush_id = "ph_blaaz";
+            }
         } else if (cmd == "quit") {
             s.quit = true;
         } else if (cmd == "lid") {
@@ -1131,6 +1145,12 @@ struct Shared {
 #endif
     // Developer debug (menu.hpp): the overlay and its fixed lines (ROM, build), the speed, the pause and frame advance.
     std::atomic<bool> debug_overlay{false}, debug_hold{false}, debug_step{false};
+    std::atomic<ntr::boss_rush_host::BossRushHost*> boss_rush{nullptr};
+    std::atomic<ntr::boss_rush_ui::BossRushUi*> boss_rush_ui{nullptr};
+    std::atomic<bool> br_ui_blocks{false};
+    std::atomic<ph::boss_rush::PhBossStateAdapter*> boss_rush_adapter{nullptr};
+    std::mutex boss_rush_sandbox_mutex;
+    fs::path boss_rush_sandbox_file;
     std::atomic<int> debug_speed{0};
     std::string debug_about;  // (set before the game thread starts)
     std::mutex note_mutex;
@@ -1199,7 +1219,21 @@ public:
          bool unpaced)
         : s_(s), window_(window), audio_(audio), script_(std::move(script)), exit_after_(exit_after), unpaced_(unpaced) {}
 
-    void attach(ntr::Runtime* rt) { rt_ = rt; }
+    void attach(ntr::Runtime* rt) {
+        rt_ = rt;
+        if (auto* ad = s_.boss_rush_adapter.load(std::memory_order_acquire)) {
+            ad->set_memory_callbacks(
+                [rt](uint32_t a) { return rt ? rt->peek32(a) : 0u; },
+                [rt](uint32_t a, uint32_t v) { return rt ? rt->poke32(a, v) : false; });
+            ad->set_activity_callbacks(
+                [this] { return in_cutscene(); },
+                [rt] {
+                    if (!rt) return true;
+                    const uint32_t pc = rt->peek32(0x027E0FB8u);
+                    return pc >= 0x02000000u && pc < 0x02400000u && (rt->peek32(pc + 0x7Cu) & 0xFFu) != 0;
+                });
+        }
+    }
     void set_clock(int start, int chosen) { clock_live_ = start != ntr::Runtime::kClockLeft, clock_chosen_ = chosen; }
     // The course's map files' objects (ph_mapobj.hpp), read from the ROM once at start.
     void set_map_library(ph::mapobj::Library lib) { maplib_ = std::move(lib), types_.set_library(&maplib_); }
@@ -1220,6 +1254,9 @@ public:
         ph::hd_text_reset();
         menu_sel_.reset(), menu_yield_.reset();
         goron_.reset(), goron_game_ = {}, goron_out_ = {};
+        if (auto* ad = s_.boss_rush_adapter.load(std::memory_order_acquire)) {
+            ad->reset_in_game_tracker();
+        }
         s_.achievements.on_state_loaded();
     }
 
@@ -1291,6 +1328,16 @@ public:
             if (st.frame == f) {
                 if (st.quit) quit = true;
                 if (st.sandbox) s_.sandbox_req = st.sandbox;
+                if (st.boss_rush) {
+                    if (auto* br = s_.boss_rush.load(std::memory_order_relaxed)) {
+                        if (st.boss_rush == 1) {
+                            std::string br_err;
+                            br->start_boss(st.boss_rush_id.empty() ? "ph_blaaz" : st.boss_rush_id, br_err);
+                        } else {
+                            br->stop_run("input script");
+                        }
+                    }
+                }
                 if (st.dev_state) s_.dev_state_req = st.dev_state;
                 if (st.autosave >= 0) script_autosave_ = st.autosave;
                 if (!st.shot.empty()) shot(st.shot);
@@ -2479,6 +2526,11 @@ public:
         ntr::set_mic_shout(shout);  // (a shout comes first: the engine plays nothing else with it)
         // (developer: where Link is, for the debug overlay and the warp; dev_menu.hpp)
         ntr::game::dev_tools()->frame([this](uint32_t a) { return rt_->peek32(a); });
+        if (auto* br = s_.boss_rush.load(std::memory_order_relaxed); br && br->is_active()) {
+            br->set_host_paused(s_.debug_hold.load() || ntr::pad::menu_hold.load() ||
+                                s_.br_ui_blocks.load(std::memory_order_relaxed));
+            br->tick_frame();
+        }
         // Faster sailing (the Sailing speed setting) and the rumble when Link is hurt (ph_assist.hpp; the
         // same addresses in both releases). Sailing: the ship's lever on the touch screen.
         {
@@ -4466,7 +4518,8 @@ private:
             std::lock_guard<std::mutex> lock(s_.hint_mutex);
             s_.floor_pill = pill;
         }
-        if (s_.sandboxed.load()) {  // Developer: the game is on the sandbox's save, not the player's (always shown)
+        auto* br_ptr = s_.boss_rush.load(std::memory_order_relaxed);
+        if (s_.sandboxed.load() && !(br_ptr && br_ptr->is_active())) {  // Developer: the game is on the sandbox's save, not the player's (hidden during Boss Rush)
             const char* const label = "DEV SANDBOX SAVE";
             const float size = 12 * ui, bw = size * float(std::strlen(label)) + 12 * ui, bh = size + 8 * ui;
             const float bx = (float(w) - bw) / 2, by = 6 * ui;  // (top centre: the phone's buttons are in the corners)
@@ -4500,6 +4553,11 @@ private:
             // (Outline: the wide screen. With ph-title-flicker merged, both while it holds two-screen 3D, orange when held.)
             if (v.top_shown && extra > 0 && frame.wide_layer == 0) outline(v.top, 0xC000C0FFu);
             if (v.bottom_shown && extra > 0 && frame.wide_layer == 1) outline(v.bottom, 0xC000C0FFu);
+        }
+        if (auto* br = s_.boss_rush.load(std::memory_order_relaxed)) {
+            if (auto* brui = s_.boss_rush_ui.load(std::memory_order_relaxed)) {
+                brui->draw(*gl_, *br, float(w), float(h), v.top_shown && v.bottom_shown, SDL_GetTicks());
+            }
         }
         if (const std::string note = s_.current_note(); !note.empty())  // "Saved to slot 3"
             ntr::notice::draw(*gl_, float(w), float(h), ui, note, ntr::notice::kSea);
@@ -4750,7 +4808,8 @@ private:
         // over it (still inside on_frame, so the frame's pictures are the runtime's still).
         // A state saved or loaded from the menu, or a save under way, lets the game run on to do it.
         const auto hold = [this] {
-            return ntr::pad::menu_hold.load() && !s_.quit.load() && !s_.paused.load() && !save_slot_ && !load_slot_ &&
+            return (ntr::pad::menu_hold.load() || s_.br_ui_blocks.load(std::memory_order_relaxed)) &&
+                   !s_.quit.load() && !s_.paused.load() && !save_slot_ && !load_slot_ &&
                    !s_.state_save.load() && !s_.state_load.load() && !s_.restart.load();
         };
         if (hold() && have_last_) {
@@ -6292,6 +6351,7 @@ int main(int argc, char** argv) {
         else if (a == "--setup") setup_arg = true;
         else if (a == "--no-launcher") no_launcher_arg = true;  // (PC: build the game again from the kept ROM, or a new one)
         else if (a == "--no-settings") {}  // (accepted: tests never write settings anyway, see below)
+        else if (ntr::boss_rush_host::is_boss_rush_cli_arg(a)) {}  // parsed by parse_cli_args below
         else if (!a.empty() && a[0] != '-' && rom_path.empty()) rom_path = a;
         else {
             std::fprintf(stderr, "unknown option %s\n", a.c_str());
@@ -6696,6 +6756,77 @@ int main(int argc, char** argv) {
     // Every write of the cartridge's save goes through this: the player's file, or the dev sandbox's (never both).
     ntr::SaveSink save_sink(save_path, data_dir / "dev" / "sandbox.sav", read_only_save,
                             [](const fs::path& file, const std::vector<uint8_t>& bytes) { return write_file_atomic(file, bytes); });
+    // Boss Rush host (OFF by default: zero per-frame work until started).
+    // Sandbox entry/exit routes through the real game-thread restart path (flush_save -> switch SaveSink -> restart).
+    // Real PH USA/AZEE guest-memory adapter (Europe stays disabled until verified).
+    ph::boss_rush::PhBossStateAdapter ph_boss_state;
+    ph_boss_state.set_region_supported(!is_europe);
+    shared.boss_rush_adapter.store(&ph_boss_state, std::memory_order_release);
+    ntr::boss_rush_host::BossRushHost boss_rush(
+        ntr::remaster::boss_rush::BossGame::PhantomHourglass, save_sink, *ntr::game::dev_tools(), data_dir,
+        [&](bool suppressed) { shared.achievements.set_suppressed(suppressed); },
+        [&](bool enter) -> bool {
+            if (!shared.can_restart || shared.restart.load() != 0 || shared.started.load() != 1) return false;
+            shared.sandbox_req.store(enter ? 1 : 2);
+            return true;
+        },
+        &ph_boss_state);
+    {
+        ntr::boss_rush_host::HostHooks br_hooks;
+        br_hooks.region_supported = !is_europe;
+        br_hooks.region_refusal = "USA ROM only";
+        br_hooks.prepare_sandbox_save = [&](fs::path& copy_path_out, std::string& error_out) -> bool {
+            std::error_code ec;
+            if (!fs::exists(save_path, ec) || !fs::is_regular_file(save_path, ec)) {
+                error_out = "player save file not found: " + save_path.string();
+                return false;
+            }
+            const fs::path dev_dir = data_dir / "dev";
+            fs::create_directories(dev_dir, ec);
+            if (ec) {
+                error_out = "cannot create dev directory: " + ec.message();
+                return false;
+            }
+            const fs::path copy_path = dev_dir / "boss_rush_save.sav";
+            fs::copy_file(save_path, copy_path, fs::copy_options::overwrite_existing, ec);
+            if (ec) {
+                error_out = "cannot copy player save: " + ec.message();
+                return false;
+            }
+            {
+                std::lock_guard<std::mutex> lock(shared.boss_rush_sandbox_mutex);
+                shared.boss_rush_sandbox_file = copy_path;
+            }
+            copy_path_out = copy_path;
+            return true;
+        };
+        br_hooks.can_request_restart = [&] {
+            return shared.can_restart && shared.restart.load() == 0 && shared.started.load() == 1;
+        };
+        br_hooks.restart_state = [&] { return shared.restart.load(); };
+        br_hooks.sandbox_req_state = [&] { return shared.sandbox_req.load(); };
+        br_hooks.is_in_game = [&] { return ph_boss_state.is_in_game_for_course(ph::warp::current_course()); };
+        br_hooks.clear_defeated_flag = [&](const std::string& id) {
+            return ph_boss_state.clear_boss_defeated_flag(id);
+        };
+        br_hooks.on_arena_arrive = [&] { ph_boss_state.reapply_health(); };
+        br_hooks.notify = [&](const std::string& msg, int ms) { shared.say(msg, ms); };
+        boss_rush.set_hooks(std::move(br_hooks));
+    }
+    {
+        std::string br_err;
+        if (!boss_rush.load_default_manifest(base, br_err)) {
+            std::fprintf(stderr, "boss_rush: %s\n", br_err.c_str());
+        }
+    }
+    shared.boss_rush.store(&boss_rush, std::memory_order_release);
+    ntr::boss_rush_ui::BossRushUi boss_rush_ui;
+    shared.boss_rush_ui.store(&boss_rush_ui, std::memory_order_release);
+    const auto br_cli = ntr::boss_rush_host::parse_cli_args(
+        argc, argv, ntr::remaster::boss_rush::BossGame::PhantomHourglass);
+    bool br_cli_started = false;
+#ifdef __ANDROID__
+#endif
     auto flush_save = [&] {
         std::vector<uint8_t> data;
         bool backup = false;
@@ -6888,6 +7019,12 @@ int main(int argc, char** argv) {
             ms.dev.warp_armed = dev_tools.warp_armed();
             ms.dev.flag_diff = dev_tools.has_flag_diff();
             ms.dev.flag_changes = dev_pick.flag_changes;
+            ms.dev.boss_rush = true;
+            for (const auto& b : ph::boss_rush::foot_bosses()) ms.dev.boss_rush_bosses.push_back(b.label);
+            ms.dev.boss_rush_pick = dev_pick.boss_rush_pick;
+            ms.dev.boss_rush_supported = !is_europe;
+            ms.dev.boss_rush_reason = is_europe ? "USA ROM only" : "";
+            ms.dev.boss_rush_active = boss_rush.is_active();
         }
         if (menu.on_tab(ntr::MenuTab::Trophies)) ms.achievements = shared.achievements.snapshot();
         ms.game = ntr::MenuGame::PhantomHourglass;
@@ -7043,6 +7180,7 @@ int main(int argc, char** argv) {
             dev_pick.sandbox_pick = ms.dev.sandbox_pick;
             dev_pick.dev_state = ms.dev.dev_state;
             dev_pick.warp = ms.dev.warp, dev_pick.warp_room = ms.dev.warp_room, dev_pick.warp_entrance = ms.dev.warp_entrance;
+            dev_pick.boss_rush_pick = ms.dev.boss_rush_pick;
             shared.debug_overlay = ms.dev.overlay;
             shared.debug_speed = ms.dev.speed;
         }
@@ -7054,6 +7192,21 @@ int main(int argc, char** argv) {
                 shared.say("Warp: " + why);
         }
         if (act == ntr::dev::Action::WarpCancel) dev_tools.cancel_warp();
+        if (act == ntr::dev::Action::BossRush) {
+            if (boss_rush.is_active()) {
+                boss_rush.stop_run("developer menu");
+            } else if (is_europe) {
+                shared.say("Boss Rush: USA ROM only", 4000);
+            } else {
+                const auto bosses = ph::boss_rush::foot_bosses();
+                const int idx = std::clamp(dev_pick.boss_rush_pick, 0, int(bosses.size()) - 1);
+                std::string br_err;
+                if (!boss_rush.start_boss(bosses[size_t(idx)].boss_id, br_err)) {
+                    shared.say("Boss Rush: " + br_err, 5000);
+                }
+            }
+            menu.open = false;
+        }
         if (dev) menu_state();  // (the rows as changed, for the menu drawn next)
         if (act == ntr::dev::Action::LoadSandboxSave && !sandbox_list.empty()) {  // (a story save: the game starts again)
             const ntr::dev::SandboxSave& sv =
@@ -7373,7 +7526,105 @@ int main(int argc, char** argv) {
                                   : on_boat ? ntr::driving_buttons(settings.buttons, settings.boat_binds, ntr::VehicleSet::Boat)
                                             : settings.buttons;  // (the map as it is while playing; the menus' is settings.buttons)
         ntr::pad::swap_taken = play.swap_pad != settings.buttons.swap_pad;  // (the phone's activity: its screen swap)
+        const bool br_was_blocking = boss_rush_ui.blocks_gameplay();
+        boss_rush_ui.sync_with_host(boss_rush);
+        shared.br_ui_blocks.store(boss_rush_ui.blocks_gameplay(), std::memory_order_relaxed);
+        if (br_cli.enabled && !br_cli_started && shared.started.load() == 1) {
+            br_cli_started = true;
+            std::string br_err;
+            if (!boss_rush.start_run(br_cli.config, br_err)) {
+                shared.say("Boss Rush: " + br_err, 5000);
+            }
+        }
         while (SDL_PollEvent(&e)) {
+            if (boss_rush_ui.blocks_gameplay()) {
+                if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) {
+                    boss_rush_ui.handle_key(e.key.scancode, boss_rush);
+                    if (!boss_rush_ui.blocks_gameplay()) {
+                        shared.br_ui_blocks.store(false, std::memory_order_relaxed);
+                    }
+                    continue;
+                }
+                if (e.type == SDL_EVENT_KEY_UP) continue;
+                if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.button == SDL_BUTTON_LEFT) {
+                    boss_rush_ui.handle_click(e.button.x, e.button.y, boss_rush);
+                    if (!boss_rush_ui.blocks_gameplay()) {
+                        shared.br_ui_blocks.store(false, std::memory_order_relaxed);
+                    }
+                    continue;
+                }
+                if (e.type == SDL_EVENT_MOUSE_BUTTON_UP) continue;
+                if (e.type == SDL_EVENT_FINGER_DOWN) {
+                    int ww = 0, wh = 0;
+                    SDL_GetWindowSize(window, &ww, &wh);
+                    if (ww > 0 && wh > 0) {
+                        boss_rush_ui.handle_click(e.tfinger.x * float(ww), e.tfinger.y * float(wh), boss_rush);
+                        if (!boss_rush_ui.blocks_gameplay()) {
+                            shared.br_ui_blocks.store(false, std::memory_order_relaxed);
+                        }
+                    }
+                    continue;
+                }
+                if (e.type == SDL_EVENT_FINGER_MOTION || e.type == SDL_EVENT_FINGER_UP) continue;
+                if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
+                    const auto b = SDL_GamepadButton(e.gbutton.button);
+                    const int pb = ntr::pad_of_sdl(int(b));
+                    int ds = -1;
+                    for (int i = 0; i < ntr::kDsButtons; ++i) {
+                        if (settings.buttons.pad[size_t(i)] == pb) {
+                            ds = i;
+                            break;
+                        }
+                    }
+                    SDL_Scancode sc = SDL_SCANCODE_UNKNOWN;
+                    if (ds == ntr::kDsUp || b == SDL_GAMEPAD_BUTTON_DPAD_UP) sc = SDL_SCANCODE_UP;
+                    else if (ds == ntr::kDsDown || b == SDL_GAMEPAD_BUTTON_DPAD_DOWN) sc = SDL_SCANCODE_DOWN;
+                    else if (ds == ntr::kDsLeft || b == SDL_GAMEPAD_BUTTON_DPAD_LEFT) sc = SDL_SCANCODE_LEFT;
+                    else if (ds == ntr::kDsRight || b == SDL_GAMEPAD_BUTTON_DPAD_RIGHT) sc = SDL_SCANCODE_RIGHT;
+                    else if (ds == ntr::kDsA || b == SDL_GAMEPAD_BUTTON_SOUTH) sc = SDL_SCANCODE_RETURN;
+                    else if (ds == ntr::kDsB || ds == ntr::kDsStart || b == SDL_GAMEPAD_BUTTON_EAST ||
+                             b == SDL_GAMEPAD_BUTTON_START) sc = SDL_SCANCODE_ESCAPE;
+                    if (sc != SDL_SCANCODE_UNKNOWN) {
+                        boss_rush_ui.handle_key(sc, boss_rush);
+                        if (!boss_rush_ui.blocks_gameplay()) {
+                            menu_hold_back |= pad_button_bit(settings.buttons, pb);
+                            shared.br_ui_blocks.store(false, std::memory_order_relaxed);
+                        }
+                    }
+                    continue;
+                }
+                if (e.type == SDL_EVENT_GAMEPAD_BUTTON_UP) continue;
+                if (e.type == SDL_EVENT_GAMEPAD_AXIS_MOTION) {
+                    static int br_stick_dir_x = 0;
+                    static int br_stick_dir_y = 0;
+                    constexpr int kDead = 18000;
+                    constexpr int kRel = 10000;
+                    if (e.gaxis.axis == SDL_GAMEPAD_AXIS_LEFTX) {
+                        const int v = e.gaxis.value;
+                        if (v < -kDead && br_stick_dir_x != -1) {
+                            br_stick_dir_x = -1;
+                            boss_rush_ui.handle_key(SDL_SCANCODE_LEFT, boss_rush);
+                        } else if (v > kDead && br_stick_dir_x != 1) {
+                            br_stick_dir_x = 1;
+                            boss_rush_ui.handle_key(SDL_SCANCODE_RIGHT, boss_rush);
+                        } else if (v > -kRel && v < kRel) {
+                            br_stick_dir_x = 0;
+                        }
+                    } else if (e.gaxis.axis == SDL_GAMEPAD_AXIS_LEFTY) {
+                        const int v = e.gaxis.value;
+                        if (v < -kDead && br_stick_dir_y != -1) {
+                            br_stick_dir_y = -1;
+                            boss_rush_ui.handle_key(SDL_SCANCODE_UP, boss_rush);
+                        } else if (v > kDead && br_stick_dir_y != 1) {
+                            br_stick_dir_y = 1;
+                            boss_rush_ui.handle_key(SDL_SCANCODE_DOWN, boss_rush);
+                        } else if (v > -kRel && v < kRel) {
+                            br_stick_dir_y = 0;
+                        }
+                    }
+                    continue;
+                }
+            }
             note_input(last_input, e);
             trigger_presses.take(e);  // (LT and RT, as buttons)
             switch (e.type) {
@@ -7909,6 +8160,13 @@ int main(int argc, char** argv) {
         // Select and Start: the game's only once they are not the chord that opens the menu (menu_chord.hpp).
         const ntr::MenuChord::Out chord = menu_chord.update(
             pad_held, menu_open ? ntr::MenuChord::kBoth : menu_hold_back, settings.start_hold, SDL_GetTicks());
+        if (boss_rush_ui.blocks_gameplay()) {
+            menu_hold_back |= pad_held;
+            key_taken |= kb_held;
+        } else if (br_was_blocking) {
+            menu_hold_back |= pad_held;
+            key_taken |= kb_held;
+        }
         menu_hold_back &= pad_held;  // (each button the menu took is the game's again once it is let go)
         pad_held = (pad_held & ~ntr::MenuChord::kBoth) | chord.held;
         pad_buttons = (pad_buttons & ~ntr::MenuChord::kBoth) | chord.held;
@@ -8295,6 +8553,15 @@ int main(int argc, char** argv) {
             std::lock_guard<std::mutex> lock(ntr::pad::key_map_mutex);
             ntr::parse_key_map(ntr::pad::key_map_text, settings.buttons);
             changed = true;
+        }
+        // Pick up a sandbox save copy queued by Boss Rush (thread-safe across game/main threads).
+        {
+            std::lock_guard<std::mutex> lock(shared.boss_rush_sandbox_mutex);
+            if (!shared.boss_rush_sandbox_file.empty()) {
+                sandbox_file = std::move(shared.boss_rush_sandbox_file);
+                shared.boss_rush_sandbox_file.clear();
+                sandbox_label = "Boss Rush";
+            }
         }
         // The dev sandbox (save_sink.hpp), asked for by the developer menu or a test script: the game stops, its last
         // save is written where it belongs, saves go to the other file from here, and the game starts again on that
@@ -8963,6 +9230,13 @@ int main(int argc, char** argv) {
     if (renderer) SDL_DestroyRenderer(renderer);
 #endif
     SDL_DestroyWindow(window);
+    shared.boss_rush.store(nullptr, std::memory_order_release);
+    shared.boss_rush_ui.store(nullptr, std::memory_order_release);
+#ifdef __ANDROID__
+#endif
+    shared.boss_rush_adapter.store(nullptr, std::memory_order_release);
+    ph_boss_state.set_memory_callbacks({}, {});
+    boss_rush.abort();
     SDL_Quit();
     return rc;
 }

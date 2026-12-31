@@ -101,6 +101,8 @@ bool g_armed = false;
 bool g_taken = false;
 int g_from_course = -1, g_from_map = -1;
 int g_dest_course = 0, g_dest_map = 0, g_dest_entrance = 0;
+bool g_go = false;
+int g_go_course = 0, g_go_map = 0, g_go_entrance = 0;
 
 bool in_ram(uint32_t a) { return a >= 0x02000000u && a < 0x02400000u; }
 
@@ -168,6 +170,7 @@ void arm(int course, int map, int entrance) {
     std::lock_guard<std::mutex> lock(g_mutex);
     g_armed = true;
     g_taken = false;
+    g_go = false;
     g_dest_course = course;
     g_dest_map = std::clamp(map, 0, 255);
     g_dest_entrance = std::clamp(entrance, 0, 255);
@@ -179,6 +182,7 @@ void disarm() {
     std::lock_guard<std::mutex> lock(g_mutex);
     g_armed = false;
     g_taken = false;
+    g_go = false;
 }
 
 bool armed() {
@@ -218,6 +222,38 @@ bool take(NtrCpu* c, uint32_t out) {
     ntr_wr8(c, out + 0x12u, uint8_t(g_dest_map));
     ntr_wr8(c, out + 0x13u, uint8_t(g_dest_entrance));
     return true;
+}
+
+void go(int course, int map, int entrance) {
+    if (!course_name(course)) return;
+    std::lock_guard<std::mutex> lock(g_mutex);
+    g_armed = false;
+    g_taken = false;
+    g_go = true;
+    g_go_course = course;
+    g_go_map = std::clamp(map, 0, 255);
+    g_go_entrance = std::clamp(entrance, 0, 255);
+    std::fprintf(stderr, "warp: go now to course %d %s map %d entrance %d\n", course, course_name(course), g_go_map,
+                 g_go_entrance);
+}
+
+bool go_pending() {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    return g_go;
+}
+
+bool peek_go(int& course, int& map, int& entrance) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    if (!g_go) return false;
+    course = g_go_course;
+    map = g_go_map;
+    entrance = g_go_entrance;
+    return true;
+}
+
+void complete_go() {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    g_go = false;
 }
 
 }  // namespace ph::warp
