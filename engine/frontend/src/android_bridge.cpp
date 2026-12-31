@@ -115,6 +115,10 @@ extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetMinimapHints
     ntr::pad::minimap_hints.store(on != JNI_FALSE ? 1 : 0);
 }
 
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetTrophyPopups)(JNIEnv*, jclass, jboolean on) {
+    ntr::pad::trophy_popups.store(on != JNI_FALSE ? 1 : 0);
+}
+
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetVehicleHints)(JNIEnv*, jclass, jboolean on) {
     ntr::pad::vehicle_hints.store(on != JNI_FALSE ? 1 : 0);
 }

@@ -95,6 +95,8 @@ std::vector<ntr::ObjRect> g_obj_visible[2];  // the sprites shown, by screen lay
 uint32_t g_obj_seq[2] = {0, 0};              // ... and their snapshot's number
 TextBox g_top_bubble{0, 0, 0, 0};            // the top screen's speech bubble, empty when none (top_speech_bubble)
 std::atomic<bool> g_leave_out{false};        // set_message_left_out
+std::atomic<bool> g_timer_off{false};        // set_map_timer_off
+sand_timer::Timer g_timer;                   // map_timer
 bool g_left_out_pending[2] = {};             // a message not drawn this frame, by 2D engine ...
 bool g_left_out = false;                     // ... and on the top screen as shown (message_left_out)
 
@@ -414,7 +416,15 @@ void set_touch_objs(bool on) {
     if (g_objs_on.exchange(on) == on || on) return;
     std::lock_guard<std::mutex> lock(g_mutex);  // (off: nothing kept that a later look could take as now)
     g_obj_visible[0].clear(), g_obj_visible[1].clear();
+    g_timer = {};
 }
+
+sand_timer::Timer map_timer() {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    return g_timer;
+}
+
+void set_map_timer_off(bool off) { g_timer_off.store(off, std::memory_order_relaxed); }
 
 void touch_objs(int layer, std::vector<ntr::ObjRect>& out, uint32_t& seq) {
     out.clear();
@@ -744,6 +754,28 @@ extern "C" void ph_text_oam_flush(NtrCpu* c) {
         else
             objs.clear();
         ph::g_obj_seq[layer]++;
+        if (layer == 0) {
+            static thread_local std::vector<ntr::ObjRect> objs0;
+            objs0.clear();
+            if (obj_on && !(bright_mode != 0 && bright_factor >= 16))
+                ntr::read_oam([c](uint32_t a) { const uint16_t v = ntr_rd16(c, a); return (a & 7u) ? v : ph::sand_timer::put_back(v); },
+                              engine == 0 ? 0x07000000u : 0x07000400u, objs0);
+            ph::g_timer = ph::sand_timer::read(objs0);
+        }
+    }
+    // The temple's timer taken off the map screen (set_map_timer_off): its sprites, in the manager's list for this flush.
+    if (!unshown && layer == 0 && ph::g_timer_off.load(std::memory_order_relaxed) && ph::g_timer.shown) {
+        static thread_local std::vector<ntr::ObjRect> objs0;
+        static thread_local std::vector<uint32_t> at;
+        static thread_local std::vector<size_t> parts;
+        objs0.clear(), at.clear();
+        for (uint32_t p = c->r[0]; p + 8 <= c->r[0] + ph::kOamMgrStep; p += 4) {
+            ntr::ObjRect o;
+            const uint16_t a0 = ntr_rd16(c, p);
+            if (ntr::obj_rect(a0, ntr_rd16(c, p + 2), ntr_rd16(c, p + 4), o)) objs0.push_back(o), at.push_back(p);
+        }
+        if (ph::sand_timer::read(objs0, &parts).shown)
+            for (const size_t i : parts) ntr_wr16(c, at[i], ph::sand_timer::take_off(objs0[i].a0));
     }
     // The top screen's speech bubble, from the same sprites: on the screen before its text box is known.
     if (!unshown && layer == 0) {

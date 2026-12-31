@@ -16,6 +16,7 @@ struct FastTravelDestination {
     const char* region = "";
     bool unlocked = false;  // opened in the game by the player: only then can it be chosen
     const char* label = nullptr;  // its row's text, where that says more than the name
+    std::string note = {};        // at the end of its row, and after its name on the line below: a temple floor's time
     const char* row() const { return !unlocked ? "???" : label ? label : name; }
 };
 

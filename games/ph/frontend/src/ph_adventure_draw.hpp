@@ -10,6 +10,8 @@
 #include "quick_wheel.hpp"
 #include "ph_adventure.hpp"
 #include "ph_adventure_art.hpp"
+#include "ph_sand_timer.hpp"
+#include "layout.hpp"
 
 namespace ntr {
 class GlPresenter;
@@ -32,5 +34,9 @@ void draw(ntr::GlPresenter& gl, const Art& art, bool& uploaded, const Menu& menu
 void draw_wheel(ntr::GlPresenter& gl, const Art& art, bool& uploaded, const ntr::QuickWheel& wheel,
                 const std::vector<ntr::QuickWheelSlot>& slots, int w, int h,
                 const ntr::MenuKeys& keys = {});
+
+// The temple's hourglass and time at the top centre of `picture` (the Single layout's), `px` a DS pixel of it.
+void draw_timer(ntr::GlPresenter& gl, const Art& art, bool& uploaded, const sand_timer::Timer& timer, const ntr::Rect& picture,
+                float px, float alpha);
 
 }  // namespace ph::adventure

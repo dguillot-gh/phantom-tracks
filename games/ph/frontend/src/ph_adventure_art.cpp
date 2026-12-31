@@ -47,6 +47,9 @@ std::vector<Recipe> recipes() {
         {kField, 27, kPicHeart},
     };
     for (int d = 0; d < 10; d++) r.push_back({kItemU, 4 + d, kPicDigit0 + d});
+    constexpr const char* kDungeon = "English/Menu/UI_sub/mapDungeon.bin";
+    for (int i = 0; i < 4; i++) r.push_back({kDungeon, 11 + i, kPicTimerGlass0 + i});
+    for (int d = 0; d < 11; d++) r.push_back({kDungeon, 15 + d, kPicTimerDigit0 + d}), r.push_back({kDungeon, 29 + d, kPicTimerLow0 + d});
     // (in the order the game keeps their counts: pink coral, white pearl loop, dark pearl loop, Zora scale, Goron
     // amber, Ruto crown, Helmaroc plume, regal ring)
     static const int kTreasureCells[8] = {8, 6, 7, 9, 4, 3, 10, 5};
@@ -151,7 +154,7 @@ void Art::build(std::span<const uint8_t> rom) {
             places[size_t(i)] = place(pics[size_t(i)].w, pics[size_t(i)].h);
             pieces_[size_t(i)] = {places[size_t(i)].first, places[size_t(i)].second, pics[size_t(i)].w, pics[size_t(i)].h};
         }
-    const auto icon = [](int i) { return i < kPicSand && i != kPicSlot && i != kPicSlotWide && i != kPicHourglassPanel &&
+    const auto icon = [](int i) { return i < kPicTimerGlass0 && i != kPicSlot && i != kPicSlotWide && i != kPicHourglassPanel &&
                                          i != kPicMetalsPanel && i != kPicSpiritPanel; };
     for (int i = 0; i < kPics; i++)
         if (icon(i) && !pics[size_t(i)].empty()) {
