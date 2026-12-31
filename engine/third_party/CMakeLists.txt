@@ -1681,7 +1681,7 @@ ffcc_patch(shader_2DSpriteFS 2DSpriteFS.glsl "    if (col.a == 0) discard;\n" [=
         // (a see-through sprite or a window's shape has a hard edge)
         col.a = col.a >= (fSprite0.z == 0 ? 0.98 : 0.5) ? 1.0 : 0.0;
     }
-    if (col.a == 0.0) discard;
+    if (col.a == 0) discard;
 ]=])
 ffcc_write_patched(shader_2DSpriteFS ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/OpenGL_shaders/2DSpriteFS.glsl)
 file(READ ${MS}/OpenGL_shaders/FinalPassFS.glsl shader_FinalPassFS)

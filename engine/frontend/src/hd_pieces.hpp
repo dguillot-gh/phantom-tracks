@@ -127,14 +127,6 @@ struct DrawnAtlas {
     }
 };
 
-// A picture `k` times larger with its pixels as they are.
-inline std::vector<uint32_t> sharp_picture(const std::vector<uint32_t>& px, int w, int h, int k) {
-    std::vector<uint32_t> out(size_t(w * k) * size_t(h * k));
-    for (int y = 0; y < h * k; y++)
-        for (int x = 0; x < w * k; x++) out[size_t(y) * size_t(w * k) + size_t(x)] = px[size_t(y / k) * size_t(w) + size_t(x / k)];
-    return out;
-}
-
 // The adventure menus' pictures in the presenter: `slot` holds the game's (smoothed as ever, or its sharp pixels when `hd`
 // is on), `drawn_slot` our drawings. Given again when the switch changes and after the context went. True: drawings show.
 template <class Presenter, class Art>
@@ -142,8 +134,10 @@ bool upload_menu_art(Presenter& gl, const Art& art, int slot, int drawn_slot, bo
     static int shown = -1;
     if (!uploaded || shown != int(hd) || !gl.has_ui_image(slot)) {
         const int k = art.hd_scale(), mt = gl.max_texture();
-        if (k > 1 && !art.hd_pixels().empty() && mt >= art.width() * k && mt >= art.height() * k)
-            gl.set_ui_image(slot, art.width() * k, art.height() * k, (hd ? sharp_picture(art.pixels(), art.width(), art.height(), k) : art.hd_pixels()).data(), true);
+        if (hd)
+            gl.set_ui_image(slot, art.width(), art.height(), art.pixels().data(), false, Presenter::UiImageLook::kPixels);
+        else if (k > 1 && !art.hd_pixels().empty() && mt >= art.width() * k && mt >= art.height() * k)
+            gl.set_ui_image(slot, art.width() * k, art.height() * k, art.hd_pixels().data(), true);
         else
             gl.set_ui_image(slot, art.width(), art.height(), art.pixels().data());
         uploaded = true, shown = int(hd);
@@ -152,7 +146,7 @@ bool upload_menu_art(Presenter& gl, const Art& art, int slot, int drawn_slot, bo
     if (!sheet) return false;
     const DrawnAtlas& d = art.drawn(*sheet);
     if (d.places.empty() || gl.max_texture() < std::max(DrawnAtlas::kWidth, d.h)) return false;
-    if (!gl.has_ui_image(drawn_slot)) gl.set_ui_image(drawn_slot, DrawnAtlas::kWidth, d.h, d.argb.data(), true);
+    if (!gl.has_ui_image(drawn_slot)) gl.set_ui_image(drawn_slot, DrawnAtlas::kWidth, d.h, d.argb.data(), true, Presenter::UiImageLook::kDrawing);
     return true;
 }
 
