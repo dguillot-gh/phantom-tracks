@@ -95,7 +95,7 @@ def build(game, browser, out, fit=True):
         (tmp / "a.html").write_text(html, encoding="utf-8")
         subprocess.run([browser, "--headless=new", "--disable-gpu", f"--user-data-dir={tmp / 'profile'}", "--allow-file-access-from-files", "--hide-scrollbars",
                         "--force-device-scale-factor=1", "--default-background-color=00000000", f"--window-size={size[0]},{size[1]}", "--virtual-time-budget=4000",
-                        f"--screenshot={tmp / 'a.png'}", (tmp / "a.html").as_uri()], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
+                        f"--screenshot={tmp / 'a.png'}", (tmp / "a.html").as_uri()], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=180)
         img = Image.open(tmp / "a.png").convert("RGBA").crop((0, 0, *size))
     # (colours rounded to steps of 4, which no eye sees: a quarter smaller)
     img = Image.merge("RGBA", [c.point([255 if v == 255 else min(252, (v + 2) // 4 * 4) for v in range(256)]) for c in img.split()])

@@ -245,6 +245,12 @@ def st(b, parts):
     mint3, sun3 = ("#006a73", "#00c59c", "#30ecc4"), ("#ff8b00", "#ffc010", "#ffff73")
     for i, (x, y, r, a, c) in enumerate(((11, 12, 11.4, 8, mint3), (10.5, 10.5, 10.4, 20, mint3), (8, 8, 7.6, 8, mint3), (8, 8, 5.2, 8, mint3), (8, 8, 5, 0, mint3), (11, 12, 11.4, 8, sun3), (10.5, 10.5, 10.4, 20, sun3))):
         d[f"stop_{i}"] = rose(x, y, r, c, a)
+    # the shop's board with the price
+    a, b, c = "#522000", "#311800", "#8b4100"
+    down = lambda y: rect(0, y, 64, 11, a) + "".join(path(f"M{12.2 * k + 1.1:.1f},{y}h12.2l-6.1,11Z", (b, c)[k % 2]) for k in range(6))
+    middle = rect(0, 6, 64, 11, b) + "".join(path(f"M{12.2 * k + 7.2:.1f},6l6.1,11h-12.2Z", (c, a)[k % 2]) for k in range(6))
+    d["shop_board"] = ('<clipPath id="sb"><path d="M0,0H56C61,2.6 64,6.6 64,12S61,21.4 56,24H0Z"/></clipPath><g clip-path="url(#sb)">' + down(-5) + middle + down(17) + "</g>"
+                       + f'<g transform="translate(-1.9 -1.7) scale(1.2)">{group(d["gem"], 1, 3)}</g>')
     return d | grounds()
 
 
