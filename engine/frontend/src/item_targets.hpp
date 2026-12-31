@@ -302,6 +302,7 @@ public:
     // B takes something back: the last of a boomerang's targets, or the free aim. With nothing, it puts the item away.
     bool takes_back() const { return one_ && !throwing() && (engine_.is_free_aim() || engine_.boomerang_queue_count() > 0); }
     bool free_aim() const { return !hud_.visible; }
+    bool by_hand() const { return one_ && engine_.is_free_aim(); }  // the stick has left the marks, until B
     const TargetHudState& hud() const { return hud_; }
     bool throwing() const { return points_ > 0; }  // a boomerang's path is being drawn, by itself
     bool chaining() const { return hud_.visible && !throwing() && engine_.boomerang_queue_count() > 0; }  // its targets are being chosen

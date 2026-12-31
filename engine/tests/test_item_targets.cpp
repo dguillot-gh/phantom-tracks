@@ -602,7 +602,7 @@ struct OneRig {
             in.held = held, in.pressed = held && !was, was = held;
             in.b_held = b, in.b_pressed = b && !was_b, was_b = b;
             in.busy = rig.aim.pen_down() || rig.aim.routing() || rig.targets.throwing();
-            in.takes_back = rig.targets.takes_back();
+            in.takes_back = rig.targets.takes_back(), in.by_hand = rig.targets.by_hand();
             ready = one.step(in).ready;
             if (!ready) {
                 rig.aim.reset(), rig.targets.reset(), pen = false;
@@ -758,7 +758,7 @@ void test_one_button_boomerang() {
 
 // Aimed by hand it stays so, however long the stick rests, until B gives the marks back.
 void test_one_button_free_aim_stays() {
-    for (const int i : {0, 1, 5, 7}) {
+    for (const int i : {0, 1, 2, 5, 6, 7}) {
         OneRig g(kItems[i]);
         g.list.push(make_cand(1, 128, 50, 0.0f, 2.0f));
         g.run(true, 20);

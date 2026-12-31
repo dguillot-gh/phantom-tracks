@@ -1767,7 +1767,7 @@ public:
                 oi.use = (!s_.rt_mapped.load() && vraw_.rt >= 0.5f) || (held & ntr::KeyA) || (live && s_.aim_mouse_valid.load() && s_.aim_mouse_l.load());
                 oi.toggle = s_.item_hold.load() == 1;
                 oi.busy = aim_.pen_down() || aim_.routing() || targets_.throwing();
-                oi.takes_back = targets_.takes_back();
+                oi.takes_back = targets_.takes_back(), oi.by_hand = targets_.by_hand();
                 const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
                 const bool lent = ph::aim::range_bow(ph::warp::current_course(), ph::warp::current_map(), peek);
                 const int eq = lent ? int(ph::aim::kBow) : ph::aim::equipped(peek);

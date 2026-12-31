@@ -20,11 +20,12 @@ namespace ntr {
 class OneButton {
 public:
     // How an item is used: Held - the pen is down while it is aimed and its lifting is the shot (bow, Whirlwind, the
-    // boomerang's path); Press - aimed with the pen up, a tap uses it (bombs, hammer, hook, whip, shovel, sand).
-    enum class Way : uint8_t { None, Held, Press };
+    // boomerang's path); Press - aimed with the pen up, a tap uses it (hammer, hook, whip, shovel, sand);
+    // Throw - the same, but aimed by the way the stick points (bombs).
+    enum class Way : uint8_t { None, Held, Press, Throw };
     static constexpr Way way_of(AimProfile p, bool throws) {
         switch (p) {
-            case AimProfile::Radial: return throws ? Way::Press : Way::Held;
+            case AimProfile::Radial: return throws ? Way::Throw : Way::Held;
             case AimProfile::Path: return Way::Held;
             case AimProfile::Reticle:
             case AimProfile::Brush: return Way::Press;
@@ -43,6 +44,7 @@ public:
         bool toggle = false;   // Item ready: Toggle
         bool busy = false;     // the pen is down or a path is being drawn (ItemAim, after its last step)
         bool takes_back = false;  // B has something to take back (TargetAim::takes_back)
+        bool by_hand = false;  // aimed by hand, not at a mark (TargetAim::by_hand)
         Way way = Way::None;   // the item in hand
     };
     struct Out {
@@ -83,9 +85,12 @@ public:
             eat_b_ = true;
             if (!in.takes_back) return away(in);
             back_ = true;
+            // (from the free aim back to the marks: what was drawn is let go unused, and drawn anew at the mark)
+            if (in.by_hand && way_ == Way::Held) frames_ = kReady - kRedraw, shoot_ = false;
         }
+        by_hand_ = in.by_hand && !back_;
         if (!in.free && state_ != State::After) return out.mine = out.ready = true, out.eat_b = eat_b_, out;  // (a moment: it waits)
-        frames_++;
+        frames_++, shown_++;
         switch (state_) {
             case State::Aim: aim(in, rt); break;
             case State::Fire: fire(); break;
@@ -110,7 +115,7 @@ public:
     bool use() const { return active() && use_; }
     bool stands() const { return active() && (state_ != State::After || use_); }
     // The line of buttons: held to aim, not a tap.
-    bool aiming() const { return state_ == State::Aim && frames_ >= kShown; }
+    bool aiming() const { return state_ == State::Aim && shown_ >= kShown; }
     void reset() { *this = OneButton(); }
 
     // The player's input as Targets and ItemAim are to see it: the use button above, B only when it takes something back,
@@ -129,6 +134,11 @@ public:
         if (m <= kRest) out_ = 0, x = y = 0;
         else if (out_ < kSettle && m < kFull) out_++, x = y = 0;
         else out_ = kSettle;
+        // A throw aimed by hand keeps its way with the stick at rest again, as it was before it sprang back.
+        if (way_ != Way::Throw || !by_hand_) keep_x_ = keep_y_ = 0;
+        if (way_ == Way::Throw && m > kRest && std::fabs(m - last_) < kSteady) keep_x_ = x, keep_y_ = y;
+        else if (way_ == Way::Throw && by_hand_ && m <= kRest) x = keep_x_, y = keep_y_;
+        last_ = m;
         r.rx = x, r.ry = y, r.lx = r.ly = 0;
         if (keys_wait_) r.kx = r.ky = 0;
         r.rt = use() ? 1.0f : 0.0f, r.a_held = false, r.b_pressed = back_;
@@ -138,7 +148,8 @@ public:
 private:
     enum class State : uint8_t { Idle, Aim, Fire, After, LetGo };
     static constexpr float kRest = 0.30f, kFull = 0.80f;
-    static constexpr int kSettle = 4;
+    static constexpr float kSteady = 0.08f;  // a stick held, not on its way back: less than this a frame
+    static constexpr int kSettle = 4, kRedraw = 4;
 
     void begin(const In& in) {
         const bool eat = eat_b_;
@@ -189,10 +200,12 @@ private:
 
     State state_ = State::Idle;
     Way way_ = Way::None;
-    int frames_ = 0, fired_ = 0, after_ = 0, quiet_ = 0, not_free_ = 0;
+    int frames_ = 0, shown_ = 0, fired_ = 0, after_ = 0, quiet_ = 0, not_free_ = 0;
     bool use_ = false, spent_ = false, shoot_ = false, again_ = false, back_ = false, eat_b_ = false;
     bool rt_wait_ = false;  // RT down since before: not a press until it is up
     bool fresh_ = true, left_wait_ = false, right_wait_ = false, keys_wait_ = false;
+    bool by_hand_ = false;
+    float keep_x_ = 0, keep_y_ = 0, last_ = 0;
     int out_ = 0;  // frames the stick has been on its way out
 };
 
