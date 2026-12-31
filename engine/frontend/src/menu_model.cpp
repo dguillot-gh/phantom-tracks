@@ -140,7 +140,8 @@ constexpr int kKoreaLanguages[] = {-1, 1, 5};
 void game_rows(const MenuState& s, std::vector<MenuRow>& out) {
     const bool ph = s.game == MenuGame::PhantomHourglass;
     {
-        MenuRow r = action(kRowResume, "game.resume", tr("Resume", "Continuar"), tr("Resume", "Continuar"),
+        const std::string resume = ui_korean() ? say("Resume game") : tr("Resume", "Continuar");
+        MenuRow r = action(kRowResume, "game.resume", resume, resume,
                            tr("Back to the game. Nothing is changed.", "Vuelve al juego. No cambia nada."),
                            Applies::Nothing);
         r.section = tr("PLAY", "JUGAR");
@@ -200,9 +201,9 @@ void game_rows(const MenuState& s, std::vector<MenuRow>& out) {
         MenuRow r = choice(kRowLanguage, "game.language", tr("Menu language", "Idioma del menú"),
                            {tr("Auto", "Auto"), tr("English", "Inglés"), tr("Spanish", "Español")}, chosen,
                            tr("The language of this menu. The game's own text on this Korean ROM is Korean only. Auto "
-                              "follows your system.",
+                              "follows your system. The launcher's own language, when it is Korean, comes first.",
                               "El idioma de este menú. Los textos del juego en esta ROM coreana están solo en coreano. "
-                              "Auto sigue el del sistema."));
+                              "Auto sigue el del sistema. El idioma del lanzador, si es coreano, va primero."));
         r.section = tr("GAME", "JUEGO");
         out.push_back(std::move(r));
     } else {

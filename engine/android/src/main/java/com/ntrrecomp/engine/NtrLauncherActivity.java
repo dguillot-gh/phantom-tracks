@@ -633,7 +633,7 @@ public class NtrLauncherActivity extends Activity {
         deleteSaves.setChecked(false);
         final int pad = look.dp(16);
         deleteSaves.setPadding(pad, pad / 2, pad, 0);
-        look.dialog().setTitle(UiLanguage.tr("Uninstall ") + UiLanguage.tr(cfg.shortTitle))
+        look.dialog().setTitle(UiLanguage.korean() ? UiLanguage.tr(cfg.shortTitle) + " 삭제" : "Uninstall " + cfg.shortTitle)
                 .setMessage(UiLanguage.tr("Removes the ROM and built game module for ") + UiLanguage.tr(cfg.shortTitle)
                         + UiLanguage.tr(". Saves and save states are kept unless checked below."))
                 .setView(deleteSaves)

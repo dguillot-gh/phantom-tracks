@@ -303,7 +303,7 @@ final class GameMenu {
                 hint(s, printed(PadMap.DS_X), "Save");
                 hint(s, printed(PadMap.DS_Y), "Load");
             }
-            hint(s, "START", "Resume");
+            hint(s, "START", UiLanguage.korean() ? "Resume game" : "Resume");
         } else {
             s.append(page.equals(MenuRows.MAIN) ? UiLanguage.tr("Tap a row to change it. Tap outside the menu to close it.")
                                                 : UiLanguage.tr("Back returns to ") + UiLanguage.tr(MenuRows.TABS[tab]) + ".");
@@ -948,7 +948,7 @@ final class GameMenu {
         });
         left.setVisibility(more ? View.VISIBLE : View.INVISIBLE);
         right.setVisibility(more ? View.VISIBLE : View.INVISIBLE);
-        it.view.setContentDescription(it.label + ", " + value);
+        it.view.setContentDescription(it.label + ", " + UiLanguage.tr(value));
         return it;
     }
 
@@ -1023,7 +1023,7 @@ final class GameMenu {
                     "Korean ROM: game text is Korean only", false, MenuRows.PH, "");
         final Item it = rowOf(list, def, key, label, v, true);
         it.focusable = false;
-        it.view.setContentDescription(it.label + ", " + value);
+        it.view.setContentDescription(it.label + ", " + UiLanguage.tr(value));
         return it;
     }
 
@@ -1036,7 +1036,7 @@ final class GameMenu {
         final Item it = row(list, key, label, v, false);
         it.value = v;
         it.activate = capture;
-        it.view.setContentDescription(it.label + ", " + value);
+        it.view.setContentDescription(it.label + ", " + UiLanguage.tr(value));
         return it;
     }
 
@@ -1057,7 +1057,7 @@ final class GameMenu {
     private int fluteSong;
 
     private void gameTab(LinearLayout list) {
-        actionRow(list, "game.resume", null, null, false, this::close);
+        actionRow(list, "game.resume", UiLanguage.korean() ? "Resume game" : null, null, false, this::close);
         actionRow(list, "game.lid", null, null, false, () -> {
             close();
             NativeInput.nativePulseLid();
@@ -1929,7 +1929,7 @@ final class GameMenu {
     private void askLoad(int slot) {
         final String when = slotTime(slot);
         if (when == null) return;
-        confirm(UiLanguage.korean() ? slotName(slot) + "을 불러올까요?" : "Load " + slotName(slot) + "?", UiLanguage.tr("It was saved ") + when + UiLanguage.tr(". What you did since then is lost."), "Load",
+        confirm(UiLanguage.korean() ? slotName(slot) + " 데이터를 불러올까요?" : "Load " + slotName(slot) + "?", UiLanguage.tr("It was saved ") + when + UiLanguage.tr(". What you did since then is lost."), "Load",
                 () -> load(slot));
     }
 
@@ -1977,7 +1977,7 @@ final class GameMenu {
         final String[] saves = NativeInput.nativeSandboxSaves();
         if (saves != null && saves.length > 0) {
             if (devSaveIdx >= saves.length) devSaveIdx = 0;
-            stepperRow(list, "dev.sandbox_saves", "Story saves (" + (devSaveIdx + 1) + "/" + saves.length + ")",
+            stepperRow(list, "dev.sandbox_saves", UiLanguage.tr("Story saves (") + (devSaveIdx + 1) + "/" + saves.length + ")",
                     saves[devSaveIdx], "Load", saves.length > 1,
                     d -> devSaveIdx = (devSaveIdx + d + saves.length) % saves.length, () -> {
                         final int picked = devSaveIdx;
@@ -2038,7 +2038,7 @@ final class GameMenu {
             final boolean isArmed = armed != null && !armed.isEmpty();
             // A game that can warp at once (Spirit Tracks): "Go now" starts the game's own warp there.
             final boolean canGo = NativeInput.nativeWarpNowSupported();
-            stepperRow(list, "dev.warp", "Warp to (at the next exit)" + (isArmed ? ": " + armed : ""),
+            stepperRow(list, "dev.warp", UiLanguage.tr("Warp to (at the next exit)") + (isArmed ? ": " + armed : ""),
                     devWarpCourse + ": " + courses[devWarpCourse],
                     isArmed ? "Cancel warp" : canGo ? "Arm or go now" : "Arm warp", courses.length > 1,
                     d -> devWarpCourse = (devWarpCourse + d + courses.length) % courses.length, () -> {
@@ -2070,7 +2070,7 @@ final class GameMenu {
 
     private String slotText(int slot) {
         final String b = printed(slot);
-        return b.isEmpty() ? PadMap.SLOT_NAMES[slot] + " (no button)" : b;
+        return b.isEmpty() ? UiLanguage.tr(PadMap.SLOT_NAMES[slot]) + UiLanguage.tr(" (no button)") : b;
     }
 
     // ---- INFO -------------------------------------------------------------------------------------------------------

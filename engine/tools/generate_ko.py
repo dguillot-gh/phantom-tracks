@@ -45,6 +45,9 @@ from fontTools import subset
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.pens.recordingPen import DecomposingRecordingPen
 
+# The font also has KS X 1001's syllables: a player's name and a file's path are not in the dictionary.
+hangul = sorted(set(hangul) | {ord(bytes((a, b)).decode("euc-kr")) for a in range(0xB0, 0xC9) for b in range(0xA1, 0xFF)}
+                | {ord(c) for c in "뢔쌰쎼쓔쬬"})  # (and the five more of the Korean game's font)
 fonts = frontend / "res/fonts"
 ui = TTFont(fonts / "Inter-Bold.ttf", recalcTimestamp=False)
 kr = TTFont(sys.argv[1])

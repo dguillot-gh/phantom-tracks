@@ -1141,12 +1141,12 @@ final class LauncherLook {
                 ScopedPrefs.putBoolean(a, registry, settingsScope, "adventure_menu", v);
                 host.onRefresh();
             });
-            if (UiLanguage.korean()) rows.addView(text("Start opens one menu with tabs (USA)", 12, MUTED, false));
+            if (UiLanguage.korean()) rows.addView(text("Start opens one menu with tabs (ST: USA only)", 12, MUTED, false));
             toggleRow(rows, "Free camera", sp.getBoolean("free_cam", false), accent, v -> {
                 ScopedPrefs.putBoolean(a, registry, settingsScope, "free_cam", v);
                 host.onRefresh();
             });
-            if (UiLanguage.korean()) rows.addView(text("On foot, the right stick turns the camera (USA)", 12, MUTED, false));
+            if (UiLanguage.korean()) rows.addView(text("On foot, the right stick turns the camera (ST: USA only)", 12, MUTED, false));
             // Spirit Tracks: Phantom Zelda (st_zelda.hpp; the PC launcher's "Phantom Zelda"), the USA release's.
             final boolean showSt = !registry.isSuite() ? cfg.trainControls
                     : (settingsScope == 0 || registry.games().get(
@@ -1269,11 +1269,12 @@ final class LauncherLook {
                 });
             }
         } else if (settingsCategory == CAT_FILES) { // Files, for the game chosen on the home screen
-            final TextView filesFor = text(UiLanguage.tr("Files for ") + UiLanguage.tr(cfg.shortTitle), 12, MUTED, true);
+            final String title = UiLanguage.tr(cfg.shortTitle);
+            final TextView filesFor = text(UiLanguage.korean() ? title + " 파일" : "Files for " + title, 12, MUTED, true);
             filesFor.setPadding(0, 0, 0, dp(4));
             rows.addView(filesFor);
-            actionRow(rows, UiLanguage.tr(cfg.shortTitle) + " ROM", hs.romSummary == null ? "Not installed"
-                    : hs.romNote != null && !hs.romNote.isEmpty() ? hs.romSummary + ". " + hs.romNote : hs.romSummary, "Choose", accent,
+            actionRow(rows, title + " ROM", hs.romSummary == null ? "Not installed"
+                    : hs.romNote != null && !hs.romNote.isEmpty() ? hs.romSummary + ". " + UiLanguage.tr(hs.romNote) : hs.romSummary, "Choose", accent,
                     hs.hasRom ? host::onGameRom : host::onPickRom);
             actionRow(rows, "Save file (.sav)", "Import or export battery save", "Manage", accent, host::onSaveFile);
             if (cfg.shell && hs.hasRom && hs.hasModule) {
@@ -1282,8 +1283,8 @@ final class LauncherLook {
                         host::onBuildGame);
             }
             if (registry.isSuite() && hs.hasRom) {
-                actionRow(rows, UiLanguage.tr("Uninstall ") + UiLanguage.tr(cfg.shortTitle), "Keeps saves and save states", "Uninstall", accent,
-                        host::onUninstall);
+                actionRow(rows, UiLanguage.korean() ? title + " 삭제" : "Uninstall " + title,
+                        "Keeps saves and save states", "Uninstall", accent, host::onUninstall);
             }
             if (hs.showMoveFromStandalone) {
                 actionRow(rows, "Import standalone data", "Copy saves & settings from standalone app", "Import", accent,
@@ -1461,14 +1462,14 @@ final class LauncherLook {
             dsBadge.setGravity(Gravity.CENTER);
             dsBadge.setBackground(pillDrawable(sel ? accent : CARD_HOVER, sel ? accent : BORDER, 6));
             dsBadge.setPadding(dp(6), dp(4), dp(6), dp(4));
-            final LinearLayout.LayoutParams dblp = new LinearLayout.LayoutParams(dp(58), -2);
+            final LinearLayout.LayoutParams dblp = new LinearLayout.LayoutParams(dp(UiLanguage.korean() ? 72 : 58), -2);
             dblp.setMargins(0, 0, dp(10), 0);
             row.addView(dsBadge, dblp);
 
             final TextView physTv = text(PadMap.label(pm.pad[i]), 12.5f, sel ? TEXT : MUTED, sel);
             row.addView(physTv, new LinearLayout.LayoutParams(0, -2, 1));
 
-            final TextView stateTv = text(sel ? "Listening\u2026" : "Swap", 11, sel ? accent : DIM, sel);
+            final TextView stateTv = text(sel ? "Listening\u2026" : UiLanguage.korean() ? "Change" : "Swap", 11, sel ? accent : DIM, sel);
             row.addView(stateTv);
 
             final LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
@@ -1530,7 +1531,8 @@ final class LauncherLook {
         final TextView ver = text(UiLanguage.tr("Build ") + cfg.versionLabel(), 12, accent, true);
         ver.setPadding(0, dp(2), 0, dp(10));
         left.addView(ver);
-        left.addView(text(UiLanguage.tr("Native Android & PC port suite for ") + gamesSummary() + ".\n\n"
+        left.addView(text((UiLanguage.korean() ? gamesSummary() + "용 Android 및 PC 네이티브 이식판입니다."
+                : UiLanguage.tr("Native Android & PC port suite for ") + gamesSummary() + ".") + "\n\n"
                 + UiLanguage.tr("Includes no original Nintendo game data. Plays exclusively from your own dumped .nds ROMs."),
                 12, MUTED, false));
         final TextView gh = chipView("Open GitHub Repository", false, accent, host::onOpenGitHub);
@@ -1740,7 +1742,7 @@ final class LauncherLook {
         final TextView button = (TextView) row.getChildAt(row.getChildCount() - 1);
         button.setText(name);
         button.setSingleLine(true);
-        button.setContentDescription("DS user name" + ", " + name);
+        button.setContentDescription(UiLanguage.tr("DS user name") + ", " + name);
     }
 
     private void editConsoleName(String now, Host host) {
@@ -1751,15 +1753,15 @@ final class LauncherLook {
         final LinearLayout box = new LinearLayout(a);
         box.setPadding(dp(20), dp(8), dp(20), 0);
         box.addView(field, new LinearLayout.LayoutParams(-1, -2));
-        dialog().setTitle("DS user name")
-                .setMessage("Up to 8 letters. Empty: Link." + "\n"
-                        + "Hangul is for Korean ROMs only: other games leave it out.")
+        dialog().setTitle(UiLanguage.tr("DS user name"))
+                .setMessage(UiLanguage.tr("Up to 8 letters. Empty: Link.") + "\n"
+                        + UiLanguage.tr("Hangul is for Korean ROMs only: other games leave it out."))
                 .setView(box)
-                .setPositiveButton("Save", (d, w) -> {
+                .setPositiveButton(UiLanguage.tr("Save"), (d, w) -> {
                     ScopedPrefs.putString(a, registry, settingsScope, ConsoleName.PREF, ConsoleName.clean(field.getText().toString()));
                     host.onRefresh();
                 })
-                .setNegativeButton("Cancel", null).show();
+                .setNegativeButton(UiLanguage.tr("Cancel"), null).show();
     }
 
     // ---- Controller Mapping Dialog (Single source of truth: SharedPreferences PadMap.PREF) --------------------------
@@ -1768,10 +1770,10 @@ final class LauncherLook {
         final PadMap pm = PadMap.parse(p.getString(PadMap.PREF, null));
         final String[] names = PadMap.SLOT_NAMES;
         final String[] items = new String[names.length + 2];
-        items[0] = "Preset: Nintendo layout";
-        items[1] = "Preset: Xbox layout";
+        items[0] = UiLanguage.tr("Preset: Nintendo layout");
+        items[1] = UiLanguage.tr("Preset: Xbox layout");
         for (int i = 0; i < names.length; i++) {
-            items[i + 2] = names[i] + ": " + PadMap.label(pm.pad[i]);
+            items[i + 2] = UiLanguage.tr(names[i]) + ": " + UiLanguage.tr(PadMap.label(pm.pad[i]));
         }
         dialog().setTitle(UiLanguage.tr("Controller mapping")).setItems(items, (d, w) -> {
             if (w == 0) {

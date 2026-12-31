@@ -3186,7 +3186,7 @@ private:
             float x = p.x, y = p.y;
             ntr::unbend_ds(bottom, extra, gl_->screen_bend(), x, y);
             ntr::prompt::draw_label(*gl_, bottom, extra, std::max(1.0f, SDL_GetWindowDisplayScale(window_)), x, y,
-                                    ntr::prompt::label_key(s_.pad_play.load(), keys.act), ntr::prompt::verb_name(p.verb),
+                                    ntr::prompt::label_key(s_.pad_play.load(), keys.act), ntr::say(ntr::prompt::verb_name(p.verb)),
                                     s_.prompt_style.load(), s_.menu_pictures.bubble, prompt_bubble_);
         };
         if (!draw_marks(bottom, extra, keys, moves, count)) label();

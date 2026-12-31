@@ -8,6 +8,7 @@
 
 #include "bmg_text.hpp"
 #include "ph_dialogue.hpp"
+#include "tr.hpp"
 
 static int failures = 0;
 #define CHECK(cond)                                                                       \
@@ -77,6 +78,14 @@ int main() {
             bmg::Units out;
             CHECK(!bmg::rewrite_message(both, r.file, r.msg, other, scheme, names, out));
         }
+
+    // The overlays' words (tr.hpp say): in Korean when the menus are, with values, controls and places kept.
+    CHECK(ntr::say("Speak") == "Speak" && ntr::say("Travel to ", "Mercay Island") == "Travel to Mercay Island");
+    ntr::set_ui_language(ntr::UiLanguage::Korean);
+    CHECK(ntr::say("Speak") == "말하기" && ntr::say("Lift") == "들기" && ntr::say("Open") == "열기" && ntr::say("Read") == "읽기");
+    CHECK(ntr::say("no such words") == "no such words" && ntr::say("").empty());
+    CHECK(ntr::say("Speak  3 / 4") == "말하기  3 / 4" && ntr::say("Space: Speak") == "Space: 말하기");
+    ntr::set_ui_language(ntr::UiLanguage::English);
 
     if (failures) return std::fprintf(stderr, "%d failure(s)\n", failures), 1;
     std::printf("ph dialogue: ok (%zu + %zu rules)\n", western.size(), korean.size());

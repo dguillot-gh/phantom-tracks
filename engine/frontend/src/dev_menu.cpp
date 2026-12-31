@@ -1,5 +1,6 @@
 // The developer menu both games share (dev_menu.hpp).
 #include "dev_menu.hpp"
+#include "tr.hpp"
 
 #include <algorithm>
 #include <fstream>
@@ -54,7 +55,7 @@ RowView row(int row, const State& s) {
         // Dev states (dev_states.hpp): a save state of this moment kept apart from the player's slots (the newest few
         // quick saves are kept), and the newest one taken on the save the game is on now.
         case kStates:
-            return {s.dev_states > 0 ? "Dev states (" + std::to_string(s.dev_states) + " in dev_states/)"
+            return {s.dev_states > 0 ? say("Dev states (") + std::to_string(s.dev_states) + say(" in dev_states/)")
                                      : std::string("Dev states (none yet)"),
                     {"Quick save", "Quick load"},
                     -1,
@@ -88,8 +89,8 @@ RowView row(int row, const State& s) {
         // here). For finding the bit an item, an event or a track sets: snapshot, do it in the game, compare.
         case kFlagDiff: {
             const std::string label = s.flag_changes < 0 ? std::string("Flag diff (snapshot, play, compare; see the log)")
-                                                         : "Flag diff: " + std::to_string(s.flag_changes) +
-                                                               " bits changed (see the log)";
+                                                         : say("Flag diff: ") + std::to_string(s.flag_changes) +
+                                                               say(" bits changed (see the log)");
             return {label, {"Snapshot", "Compare"}, -1, {true, true}};
         }
         // Warp: the destination (previous, its name, next), then arm / cancel; the room (map) and entrance in it.
@@ -108,8 +109,8 @@ RowView row(int row, const State& s) {
         }
         case kWarpPlace:
             return {"",
-                    {"Map -", "Map " + std::to_string(s.warp_room), "Map +", "Entr. -",
-                     "Entrance " + std::to_string(s.warp_entrance), "Entr. +"},
+                    {"Map -", say("Map ") + std::to_string(s.warp_room), "Map +", "Entr. -",
+                     say("Entrance ") + std::to_string(s.warp_entrance), "Entr. +"},
                     -1,
                     {true, false, true, true, false, true}};
         default: return {};

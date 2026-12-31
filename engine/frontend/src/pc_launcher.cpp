@@ -6,24 +6,12 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <filesystem>
-#include <fstream>
 #include <map>
-#include <vector>
 #include <utility>
 #include <cstdio>
 #include <initializer_list>
 
 #include "stb_truetype.h"
-#ifdef _WIN32
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#endif
 
 // The controller illustrations (cmake/ControllerArt.cmake): Kenney's Input Prompts, CC0.
 namespace ntr_controller_art {
@@ -73,7 +61,12 @@ constexpr int kExtra[] = {0xB7, 0x2013, 0x2014, 0x2026};
 constexpr int kLatin = 95 + 4;
 constexpr int kGlyphs = kLatin + std::size(ko_codes);
 
+// What the player typed, shown as it is ("Link" is a name there, not a word to translate).
+constexpr char kVerbatim = '\x01';
+std::string verbatim(const std::string& s) { return kVerbatim + s; }
+
 std::string localize(const std::string& s) {
+    if (s.starts_with(kVerbatim)) return s.substr(1);
     if (!ui_korean()) return s;
     // PC lists launcher options separately. Android groups both under Settings.
     if (s == "Settings") return tr_c("Game settings", "Game settings");
@@ -329,28 +322,6 @@ Diagram controller_diagram(float x, float y, float w, float h) {
 
 }  // namespace
 
-// Hangul (the DS user name of a Korean game), which the launcher's own font has none of: the system's Korean font, as
-// for the Korean game's HD text (ph_text.cpp). Null: there is none.
-static const stbtt_fontinfo* hangul_font() {
-#ifdef _WIN32
-    static const stbtt_fontinfo* const face = []() -> const stbtt_fontinfo* {
-        wchar_t dir[MAX_PATH];
-        const UINT n = GetSystemWindowsDirectoryW(dir, MAX_PATH);
-        if (!n || n >= MAX_PATH) return nullptr;
-        std::ifstream file(std::filesystem::path(dir) / L"Fonts" / L"malgun.ttf", std::ios::binary | std::ios::ate);
-        const std::streamoff size = file.tellg();
-        if (size < 1024 || size > 64 * 1024 * 1024) return nullptr;
-        static std::vector<unsigned char> bytes(static_cast<size_t>(size));
-        if (!file.seekg(0).read(reinterpret_cast<char*>(bytes.data()), size)) return nullptr;
-        static stbtt_fontinfo info{};
-        return stbtt_InitFont(&info, bytes.data(), 0) ? &info : nullptr;
-    }();
-    return face;
-#else
-    return nullptr;
-#endif
-}
-
 struct Window::Fonts {
     SDL_Texture* atlas = nullptr;
     int aw = 2048, ah = 2048;
@@ -372,23 +343,21 @@ struct Window::Fonts {
             if (s.texture) SDL_DestroyTexture(s.texture);
         spares.clear();
     }
-    // The letter's place in its texture, and that texture; '?' for one no font has.
+    // The letter's place in its texture, and that texture; '?' for one the font lacks.
     std::pair<const stbtt_packedchar*, SDL_Texture*> letter(SDL_Renderer* r, int code, int size) {
-        const int g = glyph_index(code);
-        if (g >= 0) return {&chars[size_t(size)][size_t(g)], atlas};
+        int g = glyph_index(code);
+        if (g >= 0 && (g < kLatin || korean)) return {&chars[size_t(size)][size_t(g)], atlas};
         const std::pair<const stbtt_packedchar*, SDL_Texture*> unknown{&chars[size_t(size)]['?' - 32], atlas};
         if (const auto it = spares.find({code, size}); it != spares.end())
             return it->second.at.xadvance > 0 ? std::pair<const stbtt_packedchar*, SDL_Texture*>{&it->second.at, it->second.texture} : unknown;
         if (spares.size() >= 512) drop_spares();
         Spare& s = spares[{code, size}];
-        const stbtt_fontinfo* face = info.data ? &info : nullptr;
-        int glyph = face ? stbtt_FindGlyphIndex(face, code) : 0;
-        if (!glyph && (face = hangul_font())) glyph = stbtt_FindGlyphIndex(face, code);
+        const int glyph = info.data ? stbtt_FindGlyphIndex(&info, code) : 0;
         if (!glyph) return unknown;
-        const float k = stbtt_ScaleForPixelHeight(face, kSizes[size] * scale);
+        const float k = stbtt_ScaleForPixelHeight(&info, kSizes[size] * raster_scale);
         int w = 0, h = 0, x = 0, y = 0, advance = 0, bearing = 0;
-        unsigned char* a = stbtt_GetGlyphBitmap(face, k, k, glyph, &w, &h, &x, &y);
-        stbtt_GetGlyphHMetrics(face, glyph, &advance, &bearing);
+        unsigned char* a = stbtt_GetGlyphBitmap(&info, k, k, glyph, &w, &h, &x, &y);
+        stbtt_GetGlyphHMetrics(&info, glyph, &advance, &bearing);
         s.at.x1 = (unsigned short)w, s.at.y1 = (unsigned short)h;
         s.at.xoff = float(x), s.at.yoff = float(y), s.at.xoff2 = float(x + w), s.at.yoff2 = float(y + h);
         s.at.xadvance = float(advance) * k;
@@ -556,10 +525,10 @@ void Window::pack_font(float scale) {
     // Keep the Latin atlas unchanged in other locales. Korean needs one sample per pixel.
     fonts_->korean = ui_korean();
     fonts_->scale = scale;
-    fonts_->drop_spares();
-    stbtt_InitFont(&fonts_->info, font_, 0);
     if (fonts_->korean) scale = std::min(2.0f, scale);
     fonts_->raster_scale = scale;
+    fonts_->drop_spares();
+    stbtt_InitFont(&fonts_->info, font_, 0);
     const int aw = fonts_->korean ? int(2048 * scale) : int(2048 * std::min(scale, 2.0f));
     const int ah = aw;
     fonts_->aw = aw;
@@ -2556,7 +2525,8 @@ void Window::draw_settings(const View& view, const std::vector<Stop>& stops, uin
                 round_rect(stops[si].at, 6, hot ? kCardHover : kBg, 255);
                 round_border(stops[si].at, 6, accent, hot ? 255 : 160);
                 const std::string lbl = opt.choices.empty() ? "Run"
-                                        : opt.choices[0];
+                                        : opt.kind == Option::Kind::Text && opt.choices[0] == opt.value ? verbatim(opt.value)
+                                                                                                         : opt.choices[0];
                 const float tw = text_width(lbl, kNote);
                 text(stops[si].at.x + (stops[si].at.w - tw) * 0.5f, stops[si].at.y + 8.0f, lbl, kNote, accent);
             }
@@ -2993,14 +2963,14 @@ void Window::draw_edit(const View& view) {
     std::string shown = edit_.text;
     shown.insert(edit_.caret, composing_);
     const size_t caret = edit_.caret + composing_.size();
-    const auto width = [&](size_t a, size_t b) { return text_width(shown.substr(a, b - a), kBody); };
+    const auto width = [&](size_t a, size_t b) { return text_width(verbatim(shown.substr(a, b - a)), kBody); };
     while (from < caret && width(from, caret) > room) {
         from++;
         while (from < caret && (static_cast<unsigned char>(shown[from]) & 0xC0) == 0x80) from++;
     }
     const SDL_Rect clip{int(box.x + 10), int(box.y), int(box.w - 20), int(box.h)};
     SDL_SetRenderClipRect(renderer_, &clip);
-    text(box.x + 12, box.y + 11, shown.substr(from), kBody, kText);
+    text(box.x + 12, box.y + 11, verbatim(shown.substr(from)), kBody, kText);
     const float caret_x = box.x + 12 + width(from, caret);
     if (!composing_.empty() && from <= edit_.caret) {
         const float start = box.x + 12 + width(from, edit_.caret);
@@ -3012,7 +2982,7 @@ void Window::draw_edit(const View& view) {
     float y = box.y + box.h + 12;
     for (size_t at = 0; at < opt.help.size();) {
         const size_t nl = std::min(opt.help.find('\n', at), opt.help.size());
-        text(p.x + 24, y, fit(opt.help.substr(at, nl - at), kSmall, p.w - 48), kSmall, kMuted);
+        text(p.x + 24, y, fit(localize(opt.help.substr(at, nl - at)), kSmall, p.w - 48), kSmall, kMuted);
         y += 20, at = nl + 1;
     }
     for (int i = 0; i < 2; i++) {

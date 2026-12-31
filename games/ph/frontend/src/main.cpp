@@ -4329,7 +4329,7 @@ private:
                 ntr::unbend_ds(v.bottom, bot_extra, gl_->screen_bend(), x, y);
                 ntr::prompt::draw_label(*gl_, v.bottom, bot_extra, ui, x, y,
                                         ntr::prompt::label_key(s_.pad_play.load(), hint_keys.act),
-                                        ph::prompt::verb_name(prompt_.verb),
+                                        ntr::say(ph::prompt::verb_name(prompt_.verb)),
                                         s_.prompt_style.load(), s_.menu_pictures.bubble, prompt_bubble_);
             }
             // A page drawn on in a scene (the number sign, a symbol door, the postman's slip) with the controller's pointer up:

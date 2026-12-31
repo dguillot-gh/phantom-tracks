@@ -1481,13 +1481,24 @@ void spanish_ui() {
 
     set_ui_language(UiLanguage::Korean);
     CHECK(ui_korean() && !ui_spanish());
+    CHECK(say("Bellumbeck") == "베라문백" && say("PICTURE") == "화면 표현");
+    CHECK(say("D-pad up") == "십자 버튼 위" && say("Hide / show") == "숨기기 / 표시");
     CHECK(tr("No translation yet", "Sin traducción") == "No translation yet");
     CHECK(std::string(menu_tab_name(MenuTab::Game)) == "게임");
     for (MenuGame game : {MenuGame::PhantomHourglass, MenuGame::SpiritTracks}) {
         MenuState state;
         state.game = game;
+        CHECK(find(state, kRowTextSpeed)->label == "대사 속도");
+        CHECK(find(state, kRowTextSpeed)->choices.at(2) == "더 빠르게");
+        CHECK(find(state, kRowDizziness)->label == "어지럼증");
+        CHECK(find(state, kRowCannonAssist)->label == "대포 조준 보조");
+        if (game == MenuGame::SpiritTracks) CHECK(find(state, kRowFluteButtons)->label == "피리 버튼");
         const auto rows = build_rows(state, MenuTab::Game, MenuPage::Main, -1);
-        CHECK(rows.front().key == std::string("game.resume") && rows.front().label == "이어하기");
+        CHECK(rows.front().key == std::string("game.resume") && rows.front().label == "게임으로 돌아가기");
+        CHECK(find(state, kRowContinue)->label == "이어하기");
+        state.dev.on = true;
+        state.dev.dev_states = 2;
+        CHECK(find(state, kRowDev0 + int(dev::kStates))->label == "개발용 상태 (2개 보관 중)");
         for (int filter = 0; filter <= 10; ++filter) {
             state.screen_filter = filter;
             state.gpu = (filter % 2 != 0);
