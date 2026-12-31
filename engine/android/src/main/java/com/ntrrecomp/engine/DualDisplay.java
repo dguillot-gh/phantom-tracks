@@ -22,7 +22,7 @@ import android.view.WindowManager;
  * (frontend/src/second_display.cpp). The Presentation never takes focus: a gamepad's buttons stay with the game.
  */
 final class DualDisplay implements DisplayManager.DisplayListener {
-    static final String PREF_ON = "dual_screen", PREF_SHOWS = "second_shows";
+    static final String PREF_ON = "dual_screen", PREF_SHOWS = "second_shows", PREF_BOSS = "dual_boss";
     static final int SHOWS_TOUCH = 0, SHOWS_TOP = 1;
 
     private final Activity activity;
@@ -42,6 +42,8 @@ final class DualDisplay implements DisplayManager.DisplayListener {
     static boolean enabled(SharedPreferences prefs) { return prefs.getBoolean(PREF_ON, true); }
 
     static int shows(SharedPreferences prefs) { return prefs.getInt(PREF_SHOWS, SHOWS_TOUCH) == SHOWS_TOP ? SHOWS_TOP : SHOWS_TOUCH; }
+
+    static boolean bossOnePicture(SharedPreferences prefs) { return prefs.getBoolean(PREF_BOSS, false); }
 
     private static int ownDisplayId(Context c) {
         final WindowManager wm = (WindowManager) c.getSystemService(Context.WINDOW_SERVICE);

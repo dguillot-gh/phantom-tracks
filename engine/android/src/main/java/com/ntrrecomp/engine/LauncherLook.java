@@ -908,6 +908,12 @@ final class LauncherLook {
                 ScopedPrefs.putBoolean(a, registry, settingsScope, "portrait", v);
                 host.onRefresh();
             });
+            final boolean st = sp.getBoolean("stretch", false);
+            final Runnable flipStretch = () -> {
+                ScopedPrefs.putBoolean(a, registry, settingsScope, "stretch", !st);
+                host.onRefresh();
+            };
+            stepperRow(rows, "Picture size", st ? "Stretch" : "Fit", accent, flipStretch, flipStretch);
             toggleRow(rows, "FPS counter", sp.getBoolean("fps", false), accent, v -> {
                 ScopedPrefs.putBoolean(a, registry, settingsScope, "fps", v);
                 host.onRefresh();

@@ -290,7 +290,8 @@ struct SingleViews {
 // the top-right corner is free and the minimap goes up. `map_left`: Spirit Tracks' train, whose gear lever and whistle
 // own the right edge: the minimap sits on the left, under the hearts.
 inline SingleViews compute_single_views(float win_w, float win_h, SingleScene scene, int wide_extra, int wide_layer,
-                                        bool map_allowed = true, bool at_sea = false, bool map_left = false) {
+                                        bool map_allowed = true, bool at_sea = false, bool map_left = false,
+                                        bool stretch = false) {
     SingleViews s;
     s.scene = scene;
     const float top_w = 256.0f + (wide_layer != 1 ? 2.0f * float(wide_extra) : 0.0f);
@@ -303,7 +304,7 @@ inline SingleViews compute_single_views(float win_w, float win_h, SingleScene sc
             s.picture = s.views.bottom;
             break;
         case SingleScene::Field: {
-            s.views = compute_views(win_w, win_h, Layout::Bottom, false, wide_extra, wide_layer);
+            s.views = compute_views(win_w, win_h, Layout::Bottom, stretch, wide_extra, wide_layer);
             s.picture = s.views.bottom;
             if (s.picture.h > 0) {  // (its place even when it is not shown: the key hints go beside it)
                 const Rect& p = s.picture;
@@ -377,7 +378,7 @@ inline SingleViews compute_single_views(float win_w, float win_h, SingleScene sc
         case SingleScene::Peek: {
             // (his big map, single.c minimap(big): 80% of the height, in the middle, over the darkened scene, which
             // goes on under it)
-            s.views = compute_views(win_w, win_h, Layout::Bottom, false, wide_extra, wide_layer);
+            s.views = compute_views(win_w, win_h, Layout::Bottom, stretch, wide_extra, wide_layer);
             s.picture = s.views.bottom;
             const float h = std::max(0.0f, std::min(win_h * 0.80f, win_w * 0.94f / kSingleMapAspect));
             const float w = h * kSingleMapAspect;
@@ -882,6 +883,18 @@ private:
 inline bool one_camera_on(bool setting, bool boss_fight, bool dual_3d, bool gpu, bool both, bool two_displays,
                           bool halves, bool wide = true) {
     return setting && boss_fight && dual_3d && gpu && !both && !two_displays && !halves && wide;
+}
+// Two displays, 'Boss fights on two displays' = One picture: when a qualifying two-screen 3D scene is in play,
+// the main display shows both halves joined and wide (SingleScene::Stitched, unchanged halves — never enabling
+// ffcc_seam_k, which skips the other screen's 3D and would lose the touch screen's own picture on the second display)
+// while the second display is natively overridden to the touch screen (layer 1).
+inline bool dual_boss_on(bool setting, bool scene_in_play, bool dual_3d, bool gpu, bool two_displays) {
+    return setting && scene_in_play && dual_3d && gpu && two_displays;
+}
+// Which DS screen (0 top, 1 touch) the second display shows: `setting_layer` normally, overridden to touch (1)
+// during a dual-boss scene without modifying the player's second_shows preference.
+inline int dual_second_layer(int setting_layer, bool dual_boss_active) {
+    return dual_boss_active ? 1 : (setting_layer == 0 ? 0 : 1);
 }
 // Phantom Hourglass's two-screen scenes in play that are one camera's in the Single layout: all but the ones with a view
 // of their own (LinkFarore's single.c: Crayk's lair, whose top screen is Crayk's own eyes; fishing; the salvage arm)
