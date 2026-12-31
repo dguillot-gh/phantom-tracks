@@ -4,6 +4,7 @@
 // time base as melonDS's ARM9Timestamp) and calls ntr_poll() once that passes the next scheduled event. poll()
 // then lets melonDS catch up: timers, the 3D engine, the ARM7 interpreter and every scheduled event up to now.
 // IRQs are delivered by emulating the BIOS IRQ entry at a high level on top of the recompiled game handler.
+#include <atomic>
 #include <algorithm>
 #include <cstdarg>
 #include <cstdio>
@@ -57,7 +58,10 @@ extern void (*FfccAudioKeyOnHook)(void*, int ch, u32 src_addr);
 }
 
 namespace ntr {
-void set_hd_art(const HdArtSheet* sheet) { melonDS::FfccHdArt = sheet; }
+void set_hd_art(const HdArtSheet* sheet) {
+    std::atomic_thread_fence(std::memory_order_release);  // (the sheet before its address: the renderer may be running)
+    melonDS::FfccHdArt = sheet;
+}
 
 using melonDS::CPUExecuteMode;
 

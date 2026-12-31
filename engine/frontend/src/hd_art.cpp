@@ -2,6 +2,7 @@
 
 #include <SDL3/SDL.h>
 
+#include <atomic>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
@@ -22,6 +23,7 @@ extern const size_t kPiecesSize;
 namespace ntr {
 namespace {
 HdArtSheet g_sheet;
+std::atomic<const HdArtSheet*> g_ready{nullptr};  // (the sheet, once it is read)
 std::vector<uint32_t> g_rgba;
 std::vector<HdArtPiece> g_pieces;
 
@@ -68,18 +70,25 @@ bool read(const std::string& png, const std::string& list) {
 }
 }  // namespace
 
-void load_hd_art(const std::filesystem::path& folder) {
+void load_hd_art(const std::filesystem::path& folder, bool wanted) {
+    static std::filesystem::path from;
+    static bool loaded = false;
+    if (!folder.empty()) from = folder;
+    if (!wanted || loaded) return;
+    loaded = true;
     std::error_code ec;
     bool ok = false;
-    if (std::filesystem::exists(folder / "hd_art.png", ec)) {
-        ok = read(file(folder / "hd_art.png"), file(folder / "hd_art.txt"));
+    if (std::filesystem::exists(from / "hd_art.png", ec)) {
+        ok = read(file(from / "hd_art.png"), file(from / "hd_art.txt"));
         if (!ok) std::fprintf(stderr, "hd_art: the folder's drawings could not be read, using our own\n");
     }
     if (!ok)
         ok = read(std::string(reinterpret_cast<const char*>(ntr_hd_art::kSheet), ntr_hd_art::kSheetSize),
                   std::string(reinterpret_cast<const char*>(ntr_hd_art::kPieces), ntr_hd_art::kPiecesSize));
-    if (ok) set_hd_art(&g_sheet);
+    if (!ok) return;
+    g_ready.store(&g_sheet, std::memory_order_release);
+    set_hd_art(&g_sheet);
 }
 
-const HdArtSheet* hd_art() { return g_sheet.rgba ? &g_sheet : nullptr; }
+const HdArtSheet* hd_art() { return g_ready.load(std::memory_order_acquire); }
 }  // namespace ntr

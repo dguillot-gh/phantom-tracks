@@ -6507,7 +6507,7 @@ int main(int argc, char** argv) {
     ntr::pad::fps = settings.fps;
     ntr::pad::fps_corner = settings.fps_corner;
     st::set_hd_text_enabled(settings.hd_text, settings.subtitles);
-    ntr::load_hd_art(data_dir);
+    ntr::load_hd_art(data_dir, settings.hd_text);
 
     // ---- window: the largest whole multiple of the DS screen that fits the desktop with room to spare ----
     SDL_Rect usable{0, 0, 1280, 720};
@@ -7122,6 +7122,7 @@ int main(int argc, char** argv) {
         if (ms.hd_text != settings.hd_text || ms.subtitles != settings.subtitles) {
             settings.hd_text = ms.hd_text;
             settings.subtitles = ms.subtitles;
+            ntr::load_hd_art({}, settings.hd_text);  // (switched on: our drawings, read the first time only)
             st::set_hd_text_enabled(settings.hd_text, settings.subtitles);
         }
         if (ms.fullscreen != settings.fullscreen) set_fullscreen(ms.fullscreen);
@@ -8536,6 +8537,7 @@ int main(int argc, char** argv) {
         if (const int want = ntr::pad::hd_text.exchange(-1); want >= 0) {
             video |= (want != 0) != settings.hd_text;  // (its hearts, icons and menus)
             settings.hd_text = want != 0;
+            ntr::load_hd_art({}, settings.hd_text);  // (switched on: our drawings, read the first time only)
             st::set_hd_text_enabled(settings.hd_text, settings.subtitles);
             changed = true;
         }
@@ -8546,6 +8548,7 @@ int main(int argc, char** argv) {
         if (const int want = ntr::pad::single_one_camera.exchange(-1); want >= 0) settings.single_one_camera = want != 0, changed = true;
         if (const int want = ntr::pad::subtitles.exchange(-1); want >= 0) {
             settings.subtitles = want != 0;
+            ntr::load_hd_art({}, settings.hd_text);  // (switched on: our drawings, read the first time only)
             st::set_hd_text_enabled(settings.hd_text, settings.subtitles);
             changed = true;
         }

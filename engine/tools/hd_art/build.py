@@ -14,7 +14,7 @@ import drawings
 
 HERE = pathlib.Path(__file__).resolve().parent
 RES = HERE.parent.parent / "frontend" / "res"
-UP, PAD, WIDTH = 8, 2, 480  # texels to a DS pixel; the border round a drawing and the sheet's width, in DS pixels
+UP, PAD, WIDTH = 8, 2, 720  # texels to a DS pixel; the border round a drawing and the sheet's width, in DS pixels
 BROWSERS = (r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", r"C:\Program Files\Google\Chrome\Application\chrome.exe", "chromium", "google-chrome")
 
 
