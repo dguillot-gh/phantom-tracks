@@ -105,7 +105,7 @@ std::string BossRushLauncherModel::personal_best_text() const {
     const int furthest_idx = slot.history.furthest_boss_for(cfg, &furthest_total, &furthest_name);
     std::string furthest_part;
     if (furthest_idx > 0 && furthest_total > 0) {
-        furthest_part = "  •  Furthest: " + furthest_name + " (" + std::to_string(furthest_idx) + " of " +
+        furthest_part = ", Furthest: " + furthest_name + " (" + std::to_string(furthest_idx) + " of " +
                         std::to_string(furthest_total) + ")";
     }
 
@@ -120,7 +120,7 @@ std::string BossRushLauncherModel::personal_best_text() const {
         return "No best time yet" + furthest_part;
     }
     char buf[128];
-    std::snprintf(buf, sizeof buf, "Best: %s  •  Damage: %.2f hearts",
+    std::snprintf(buf, sizeof buf, "Best: %s, Damage: %.2f hearts",
                   remaster::boss_rush::BossRushTimer::format_igt(rec->pb_total_frames).c_str(),
                   double(rec->pb_damage_quarter_hearts) / 4.0);
     return std::string(buf) + furthest_part;

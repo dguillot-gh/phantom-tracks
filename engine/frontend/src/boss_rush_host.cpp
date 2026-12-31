@@ -71,14 +71,14 @@ std::string LastAttemptRecord::summary_line() const {
     const std::string t = remaster::boss_rush::BossRushTimer::format_igt(igt_frames);
     char buf[256];
     if (won) {
-        std::snprintf(buf, sizeof buf, "All beaten: %d/%d (%s)  •  Time %s",
+        std::snprintf(buf, sizeof buf, "All beaten: %d/%d (%s), Time %s",
                       total_bosses, total_bosses, preset_label.c_str(), t.c_str());
     } else if (!died_on_boss_name.empty()) {
-        std::snprintf(buf, sizeof buf, "Reached %d/%d (%s)  •  Beaten by %s  •  Time %s",
+        std::snprintf(buf, sizeof buf, "Reached %d/%d (%s), Beaten by %s, Time %s",
                       boss_reached_index, total_bosses, reached_boss_name.c_str(),
                       died_on_boss_name.c_str(), t.c_str());
     } else {
-        std::snprintf(buf, sizeof buf, "Reached %d/%d (%s)  •  Stopped  •  Time %s",
+        std::snprintf(buf, sizeof buf, "Reached %d/%d (%s), Stopped, Time %s",
                       boss_reached_index, total_bosses, reached_boss_name.c_str(), t.c_str());
     }
     return buf;

@@ -52,7 +52,7 @@ public:
     const remaster::boss_rush::BossRushMenuState& menu() const { return menu_; }
 
     // Human-readable Last Attempt line for the currently selected game
-    // (e.g. "Last Attempt: Reached 4/10 (Cubus Sisters) • Died on Cubus Sisters • IGT 04:12.35").
+    // (e.g. "Last Attempt: Reached 4/10 (Cubus Sisters), Died on Cubus Sisters, IGT 04:12.35").
     std::string last_attempt_text() const;
 
     // Human-readable PB and furthest boss line for the currently selected game + settings.
