@@ -128,3 +128,6 @@ ov015 0214f9d4 after  ph_fog_after
 
 # Linebeck's sailing calls (frontend/src/ph_sea_calls.hpp): "Hard turn to port!" and such, by their number.
 ov015 02185a70 instead ph_sea_call =e92d4038    # push {r3-r5, lr}
+
+# Faster text (engine/frontend/src/text_speed.hpp; LinkFarore's PH-PC-Recomp and ST-PC-Recomp): the step that types a message.
+main 0203b264 after   ph_text_step             # UnkStruct_020397f8::vfunc_18

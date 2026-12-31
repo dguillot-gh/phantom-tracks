@@ -7,6 +7,7 @@ import android.content.pm.ActivityInfo;
 import android.hardware.input.InputManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.Choreographer;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -262,6 +263,9 @@ public class NtrGameActivity extends SDLActivity {
         NativeInput.nativeSetAimMode(prefs.getInt("aim_mode", 0));
         NativeInput.nativeSetAimSpeed(prefs.getInt("aim_speed", 2));
         NativeInput.nativeSetItemHold(prefs.getInt("item_hold", 0));
+        NativeInput.nativeSetTextSpeed(prefs.getInt("text_speed", 0));
+        NativeInput.nativeSetDizziness(prefs.getBoolean("dizziness", true));
+        NativeInput.nativeSetCannonAssist(prefs.getBoolean("cannon_assist", false));
         NativeInput.nativeSetLockOn(prefs.getBoolean("lock_on", false));
         NativeInput.nativeSetQuickCycle(prefs.getBoolean("quick_cycle", true));
         NativeInput.nativeSetPointerSpeed(prefs.getInt("pointer_speed", 1));
@@ -276,6 +280,7 @@ public class NtrGameActivity extends SDLActivity {
         NativeInput.nativeSetClockHour(prefs.getInt("clock", -1));
         if (c.trainControls) NativeInput.nativeSetFluteAutoDuet(pad.autoDuet());
         if (c.trainControls) NativeInput.nativeSetFluteAutoBlow(pad.autoBlow());
+        if (c.trainControls) NativeInput.nativeSetFluteButtons(pad.fluteButtons());
         final InputManager inputs = (InputManager) getSystemService(INPUT_SERVICE);
         if (inputs != null) inputs.registerInputDeviceListener(new InputManager.InputDeviceListener() {
             @Override public void onInputDeviceAdded(int id) { }
@@ -296,7 +301,7 @@ public class NtrGameActivity extends SDLActivity {
         NativeInput.nativeSetMasterVolume(ScopedPrefs.getMasterVolume(prefs));
         ScopedPrefs.sendMixVolumes(prefs);
         NativeInput.nativeSetFrameRate(ScopedPrefs.getFrameRate(prefs));
-        NativeInput.nativeSetAutosave(prefs.getInt("autosave", 0));
+        NativeInput.nativeSetAutosave(prefs.getInt("autosave", MenuRows.AUTOSAVE_DEFAULT));
         NativeInput.nativeSetSmoothCuts(prefs.getBoolean("smooth_cuts", false));
         NativeInput.nativeSetCinema(ScopedPrefs.getCinemaBars(prefs), ScopedPrefs.getCinemaDof(prefs));
         NativeInput.nativeSetLighting(ScopedPrefs.getRtLight(prefs));
@@ -410,10 +415,50 @@ public class NtrGameActivity extends SDLActivity {
     protected void onStart() {
         super.onStart();
         if (dual != null) dual.start();
+        Choreographer.getInstance().postFrameCallback(refresh);
     }
+
+    /** The panel's real refresh, measured over half a second at a time: the game keeps in step with it (panel_clock.hpp). */
+    private final Choreographer.FrameCallback refresh = new Choreographer.FrameCallback() {
+        private long first, last, total;
+        private int count;
+        private double period;
+        private float rate;
+
+        @Override
+        public void doFrame(long t) {
+            final float now = getWindowManager().getDefaultDisplay().getRefreshRate();
+            if (Math.abs(now - rate) > 1f) { rate = now; period = 0; last = 0; }  // (another display mode)
+            final long gap = t - last;
+            if (last == 0 || gap > 3_000_000_000L) {
+                first = last = t;
+                count = 0;
+            } else {
+                // (a callback can miss refreshes: count them)
+                final int n = Math.max(1, (int) Math.round(gap / 1e9 / (period > 0 ? period : 1.0 / rate)));
+                count += n;
+                total += n;
+                last = t;
+                if (count >= 60 && total % 2 == 0) {  // (always an even refresh: a 60 Hz second display goes by twos)
+                    final double one = (last - first) / 1e9 / count;
+                    period = period > 0 && Math.abs(one / period - 1) < 0.01 ? period + (one - period) * 0.2 : one;
+                    if (!mBrokenLibraries) NativeInput.nativeRefresh(last, period);
+                    first = last;
+                    count = 0;
+                }
+            }
+            // Once the period is known, a callback every 16 refreshes or so tells as much as one at each: those between
+            // are counted from the time gone by (above). Not further apart: the count must come out right even with a
+            // period 3% off (at 62 refreshes, 0.8% was enough for one too many, and the wrong period then kept itself).
+            // Each callback wakes this thread and asks the system for a vsync: at every one, about 4% of the game's CPU.
+            if (period > 0 && count < 60) Choreographer.getInstance().postFrameCallbackDelayed(this, 125);
+            else Choreographer.getInstance().postFrameCallback(this);
+        }
+    };
 
     @Override
     protected void onStop() {
+        Choreographer.getInstance().removeFrameCallback(refresh);
         if (dual != null) dual.stop();  // (before SDL lets its own surface go)
         super.onStop();
     }

@@ -34,6 +34,7 @@ struct FfccUnion {
     Polygon mapped[2048];               // its polygons the touch screen's list lacks, in that list's view
     Vertex mapped_vert[2048 * 10];
     FfccUPoly b[2048], t[2048];
+    uint64_t kb[2048], kt[2048];        // (their keys without the polygon ID, ffcc_union_doubles)
     unsigned char top_only[2048];
     std::array<Polygon*, 2048> list{};  // the render list with them
     std::array<Polygon*, 2048> saved{};
@@ -112,6 +113,15 @@ inline FfccUPoly ffcc_union_poly(const Polygon& p, uint64_t key, unsigned char c
     return u;
 }
 
+// A polygon's key without its polygon ID (attribute bits 24 to 29); 0 when the view cut it.
+inline uint64_t ffcc_union_key_no_id(const Polygon& p, unsigned char clipped) {
+    if (clipped) return 0;
+    uint64_t h = ffcc_union_key_begin(p.Attr & ~0x3F000000u, p.TexParam, p.TexPalette, (int)p.NumVertices);
+    for (u32 k = 0; k < p.NumVertices; k++)
+        h = ffcc_union_key_mix(h, (u32)(u16)p.Vertices[k]->TexCoords[0] | ((u32)(u16)p.Vertices[k]->TexCoords[1] << 16));
+    return ffcc_union_key_end(h);
+}
+
 // Before the render starting now, for screen `screen` (0 top, 1 touch; -1: the union is off). When `probe_only` is
 // non-zero, only the fit metrics (ffcc_union_good, etc.) are updated so UnionLatch can re-arm without altering the
 // render list.
@@ -181,6 +191,11 @@ inline void ffcc_union_before(GPU3D& g, FfccUnion*& u, int screen, int probe_onl
     ffcc_union_bad = use ? 0 : ffcc_union_bad + 1;
     if (!use) return;
     if (ffcc_seam_union == 3) ffcc_union_copies(u->b, n, u->t, u->top.n, use, u->top_only);
+    if (ffcc_seam_union == 4) {
+        for (int i = 0; i < n; i++) u->kb[i] = ffcc_union_key_no_id(*g.RenderPolygonRAM[i], u->b[i].clipped);
+        for (int i = 0; i < u->top.n; i++) u->kt[i] = ffcc_union_key_no_id(u->top.poly[i], u->t[i].clipped);
+        ffcc_union_doubles(u->b, n, u->kb, u->t, u->top.n, u->kt, use, u->top_only);
+    }
     }
     int nm = 0;
     for (int i = 0; i < u->top.n && n + nm < 2048; i++) {

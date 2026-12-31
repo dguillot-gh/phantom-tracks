@@ -62,7 +62,7 @@ struct Game {
         set(z::kActors, kAM), set(kAM, kAT), set(kAM + 4, kAT);
         set(z::kMapObjs, kOM), set(kOM, kOT), set(kOM + 4, kOT);
         set(0x027E0D8C, kStates), set(kStates + 4, kSm), set(kSm + 0x24, 0x60), set(kSm + 0x30, kData);
-        set(kList + 8, kRefs), set(kList + 0xC, kRefs);
+        set(kList + 8, kRefs), set(kList + 0xC, kRefs), set(kList + 0x2C, kList + 0x24);
         be(0x01);
         const float c[12] = {1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0, -10};
         float pr[16] = {};
@@ -80,6 +80,7 @@ struct Game {
     float px(int i) const { return fq(get(kPath + 0x3D0 + 12 * uint32_t(i))); }
     bool follows() const { return (get(kHer + 0xE8) & 0xFF) == 1; }
     int refs() const { return int(get(kList + 0xC) - kRefs) / 4; }
+    int ref_points() const { return int(get(kList + 0x2C) - (kList + 0x24)) / 2; }  // (the list beside it)
     void ride(bool on) { set(z::kLand + 0x78, on ? kUnder : 0), set(kUnder, on ? 0x00010100 : 0); }
     void begin() { a.begin(mem(), f, seq); }
     void frame() { begin(), a.end(); }
@@ -233,6 +234,7 @@ void uses() {
     if (t.empty()) return;
     g.a.warp_to(t[0]), g.a.end();
     CHECK(g.points() == 2 && std::fabs(g.px(1) - 5) < 0.01f && g.refs() == 1 && g.get(kRefs) == t[0].id);
+    CHECK(g.ref_points() == 1 && (g.get(kList + 0x24) & 0xFFFF) == 1);  // (at the last point)
     Game shut;  // closed between the order and her taking it: she stays
     const uint32_t e2 = actor(shut, 1, fcc('P', 'H', 'E', 'Y'), 5, 0, 3);
     shut.begin(), shut.a.warp_to(t[0]), shut.a.end(), shut.frame();
@@ -251,6 +253,33 @@ void uses() {
     for (int i = 0; i < z::PhantomAdapter::kPatience + 1; i++) l.frame();
     l.be(0x01), l.frame();
     CHECK(l.refs() == 0 && l.points() == 0);
+}
+
+// The game's own check of her path's targets, every frame (func_ov093_0216c030), when the first is gone: out of the list,
+// and its point out of the list beside it, what lies behind moved up until the end is met. False: it never is.
+bool target_gone(Game& g) {
+    g.set(kList + 0xC, g.get(kList + 0xC) - 4);
+    const uint32_t end = g.get(kList + 0x2C) - 2;
+    g.set(kList + 0x2C, end);
+    uint32_t at = kList + 0x24;
+    for (int i = 0; at != end; at += 2)
+        if (++i > 4) return false;  // (room for 4)
+    return true;
+}
+
+void target_lists() {  // as many points as targets, whatever was there before
+    PhantomTarget enemy;
+    enemy.id = 0x00194003, enemy.kind = K::Enemy, enemy.pos = {3, 0, 0};
+    Game g;
+    g.begin(), g.a.act_on(enemy), g.a.end();
+    CHECK(g.refs() == 1 && g.ref_points() == 1 && int(g.get(kList + 0x24) & 0xFFFF) == g.points() - 1);
+    CHECK(target_gone(g) && g.refs() == 0 && g.ref_points() == 0);  // beaten on her way there
+    enemy.pos = {0.1f, 0, 0};  // right beside her
+    g.begin(), g.a.act_on(enemy), g.a.end();
+    CHECK(g.refs() == 1 && g.ref_points() == 1 && target_gone(g));
+    g.begin(), g.a.act_on(enemy), g.a.end();
+    g.begin(), g.a.walk_path({{1, 0, 0}, {2, 0, 0}}), g.a.end();  // a bare path after it: neither
+    CHECK(g.points() == 2 && g.refs() == 0 && g.ref_points() == 0);
 }
 
 void ground() {
@@ -320,6 +349,7 @@ int main() {
     walks();
     acts();
     uses();
+    target_lists();
     big_key();
     ground();
     rides();
