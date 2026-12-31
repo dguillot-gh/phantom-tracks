@@ -55,6 +55,11 @@ add_executable(test_act_commit ${NTR_ENGINE_DIR}/tests/test_act_commit.cpp)
 target_include_directories(test_act_commit PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME act_commit COMMAND test_act_commit)
 
+# The direction keys at the corner of a ledge (frontend/src/corner_hop.hpp): Link hops off it.
+add_executable(test_corner_hop ${NTR_ENGINE_DIR}/tests/test_corner_hop.cpp)
+target_include_directories(test_corner_hop PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME corner_hop COMMAND test_corner_hop)
+
 add_executable(test_touch_turns ${NTR_ENGINE_DIR}/tests/test_touch_turns.cpp)
 target_include_directories(test_touch_turns PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME touch_turns COMMAND test_touch_turns)
@@ -159,6 +164,12 @@ add_executable(test_action_prompt ${NTR_ENGINE_DIR}/tests/test_action_prompt.cpp
 target_include_directories(test_action_prompt PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include
                            ${NTR_ENGINE_DIR}/third_party/stb)
 add_test(NAME action_prompt COMMAND test_action_prompt)
+
+add_executable(test_notice ${NTR_ENGINE_DIR}/tests/test_notice.cpp
+               ${NTR_ENGINE_DIR}/frontend/src/button_map.cpp ${ICONS_TEST_SRC})
+target_include_directories(test_notice PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include
+                           ${NTR_ENGINE_DIR}/third_party/stb)
+add_test(NAME notice COMMAND test_notice)
 
 # Button actions: what the game still sees of the buttons, and the pointer on the game's screens (no game needed).
 add_executable(test_actions test_actions.cpp ${NTR_GAME_DIR}/frontend/src/ph_actions.cpp)

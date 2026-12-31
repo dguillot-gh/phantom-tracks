@@ -1,4 +1,4 @@
-// The union (Phantom Hourglass): the seam camera's picture of a two-screen scene (ntr/seam_camera.h) with what only the
+// The union: the seam camera's picture of a two-screen scene (ntr/seam_camera.h) with what only the
 // top screen's list has added, so that a boss the game draws on the top screen only is in the one picture.
 //
 // The game leaves out of each screen's 3D list what that screen does not show. The seam camera draws the touch screen's
@@ -10,8 +10,8 @@
 // list has them, the two halves are two different shots, not one camera: nothing is added, and the frontend goes back
 // to the two halves (ffcc_union_bad).
 //
-// Not for Spirit Tracks: it stages separate copies of a model per screen, which a merge shows twice (LinkFarore's
-// notes); its seam camera draws the touch screen's list alone.
+// Spirit Tracks gives its models other polygon IDs on each screen, so a plain merge shows what moves twice (LinkFarore's
+// notes: separate copies of a model per screen); there ffcc_union_doubles takes those out (ffcc_seam_union 4).
 //
 // The design is LinkFarore's (PH-PC-Recomp runtime/src/gpu3d.c: `union_add_top`, `map_vtx`, `solve4`, `g_union_good`;
 // single.c's fallback; GPL-2.0-or-later); this is a re-implementation for melonDS (engine/third_party/CMakeLists.txt:
@@ -34,6 +34,8 @@ extern "C" {
 // at two tilts, which no map joins.)
 // (3: copies of one model told apart by where they are, ffcc_union_copies: Phantom Hourglass's Shooting Range, whose
 // targets all look the same.)
+// (4: what both lists have under another polygon ID is not added again, ffcc_union_doubles: Spirit Tracks, which numbers
+// its models anew for each screen.)
 extern int ffcc_seam_union;
 // The last fit: -1 none yet, 1 the halves are one camera, 0 they are not. ffcc_union_bad: fits in a row that were not
 // (the frontend leaves the one camera after a few; it sets it back to 0).
@@ -258,6 +260,42 @@ static inline void ffcc_union_copies(const FfccUPoly* B, int nb, const FfccUPoly
         if (cut) continue;
         if (at >= 0) taken[at] = 1;
         else top_only[i] = 1;
+    }
+}
+
+// Spirit Tracks gives each model a polygon ID as it draws it, counted anew for each screen: the same model has another
+// ID, so another key, in each list, and the merge above adds it a second time. One that stands still is drawn on itself;
+// one that moves fast (Phytops's spit) is a little off, the lists being a frame apart, and is seen twice. Here the keys
+// are without the ID (`kb`, `kt`; 0: cut by the view, not compared): a top polygon marked in `top_only` that `m` puts on
+// one of the touch list's of the same key (its middle at most FFCC_UNION_DOUBLE pixels away), each of those taken once,
+// is that one, and its mark is taken off. The nearest first (within 1 pixel, then 2, 4...), so that of a body's pieces that
+// look alike none takes its neighbour's place. All others stay as they were.
+#define FFCC_UNION_DOUBLE 16.0
+static inline void ffcc_union_doubles(const FfccUPoly* B, int nb, const uint64_t* kb, const FfccUPoly* T, int nt,
+                                      const uint64_t* kt, const double m[4][4], unsigned char* top_only) {
+    static int head[FFCC_UNION_SLOTS], next[FFCC_UNION_SLOTS / 2];
+    static double mx[FFCC_UNION_SLOTS / 2], my[FFCC_UNION_SLOTS / 2];
+    const unsigned mask = FFCC_UNION_SLOTS - 1;
+    if (nb > FFCC_UNION_SLOTS / 2) nb = FFCC_UNION_SLOTS / 2;
+    for (int i = 0; i < FFCC_UNION_SLOTS; i++) head[i] = -1;
+    for (int i = nb - 1; i >= 0; i--) {
+        if (!kb[i] || B[i].nv <= 0) continue;
+        const unsigned j = (unsigned)kb[i] & mask;
+        next[i] = head[j], head[j] = i;
+        ffcc_union_middle(B[i].pos, B[i].nv, NULL, &mx[i], &my[i]);
+    }
+    for (double within = 1.0; within <= FFCC_UNION_DOUBLE; within *= 2.0)
+    for (int i = 0; i < nt; i++) {
+        if (!top_only[i] || !kt[i] || T[i].nv <= 0 || head[(unsigned)kt[i] & mask] < 0) continue;
+        double x, y, best = within;
+        int* at = NULL;
+        ffcc_union_middle(T[i].pos, T[i].nv, m, &x, &y);
+        for (int* j = &head[(unsigned)kt[i] & mask]; *j >= 0; j = &next[*j]) {
+            if (kb[*j] != kt[i] || B[*j].nv != T[i].nv) continue;
+            const double d = fmax(fabs(mx[*j] - x), fabs(my[*j] - y));
+            if (d <= best) best = d, at = j;
+        }
+        if (at) *at = next[*at], top_only[i] = 0;  // (taken: out of its row)
     }
 }
 
