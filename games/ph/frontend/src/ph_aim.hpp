@@ -30,6 +30,9 @@ constexpr ntr::AimProfile profile_of(int item) {
     }
 }
 
+// The item Link has chosen (Item below), out or not; -1: not known.
+int equipped(const std::function<uint32_t(uint32_t)>& peek32);
+
 // One frame (game thread): `peek32` reads the game's memory; `held`: the player's DS buttons; `link_free`: Link can
 // move this frame. The profile is None wherever the pointer stays (no item held ready, the temple's hall).
 ntr::AimCtx context(const std::function<uint32_t(uint32_t)>& peek32, uint32_t held, bool link_free);

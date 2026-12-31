@@ -84,6 +84,7 @@ std::atomic<bool> start_menu_request{false};
 std::atomic<int> clock_hour{-3}, clock_days{0};
 std::atomic<bool> menu_hold{false};
 std::atomic<int> item_hold{-1};
+std::atomic<int> bombchu_mode{-1};
 std::atomic<int> text_speed{-1};
 std::atomic<int> dizziness{-1};
 std::atomic<int> hero_mode{-1};

@@ -109,6 +109,24 @@ A sword stroke or a roll pressed just before the last one is over follows it.
 Posts (Phantom Hourglass: the Temple of Ice, Gleeok): push the stick against one for a moment, or press A at it, and
 Link hops on. On it, push the stick the way to go for a moment and he hops down there; A hops down the way he faces.
 
+### Item aiming: Targets
+
+**Controls > Item aiming** has three choices: **Item-aware** (the default), **Classic pointer** and **Targets**
+(`aim_mode = 2` in `settings.ini`). With Targets, holding an item ready marks what it can hit: brackets on the one it will
+go to, small dots on the others. Use (RT or A) sends it there.
+
+- **Another target:** flick the right stick, or press a direction key, that way.
+- **Aim freely:** hold the right stick for 0.2 seconds; let it rest for 0.25 seconds to have the targets back. The mouse and
+  a finger aim as they always do.
+- **Boomerang:** let go of Use to throw it. Hold Use and flick to add up to five targets in order; **B** takes the last off.
+- **What is marked:** enemies, for the bow, the boomerang, bombs, the hammer and the Grappling Hook (Phantom Hourglass), the
+  Whip and the Whirlwind (Spirit Tracks); many pots, for the boomerang, bombs, the hammer and the Whip; crystals, for the
+  items that light them; torches, for the boomerang to carry their fire; the eyes on the walls and the ghosts of the
+  shooting range in Phantom Hourglass, for the bow; and the posts the Grappling Hook pulls Link to.
+- **Walking enemies:** the item goes to where the enemy will be when it gets there.
+- **Aimed as in Item-aware:** the Shovel, the Sand Wand and Bombchus; bosses; chests, rocks, Spirit Tracks' eye switches, levers, whip
+  posts and whatever else is not marked; and any item when nothing it can hit is on the screen.
+
 ### Lock-on (Phantom Hourglass)
 
 Off by default: Controls > Lock-on, with Button actions on and a gamepad. Hold LT and Link faces the nearest enemy,
@@ -221,7 +239,7 @@ with the mouse you can click a target anywhere in the picture.
 | Bow | Aim, hold Use, release to shoot |
 | Bombs | Use throws toward the aim, distance from stick push or mouse distance. Quick drops one at Link's feet |
 | Boomerang | Hold Use and draw the path, release to throw. LT slows the pen, B walks it back |
-| Bombchu | Ready opens its map, the pointer on Link. Hold A or RT and draw the path from him, let go, then A or RT on GO!. The D-pad goes between GO! and CANCEL |
+| Bombchu | Ready opens its map, the pointer on Link. Hold A or RT and draw the path from him, let go, then A or RT on GO!. The D-pad goes between GO! and CANCEL With **Controls > Bombchu** set to **Drive it** there is no map: RT or A sends it off the way Link faces, the left stick or the direction keys steer it, and RT or A explodes it. It also explodes where it can go no further, or after 100 squares. A finger or the mouse on the item's button still brings the map |
 | Grappling Hook, Whip | Move the reticle, tap Use, or hold, move and release to drag. Quick taps just in front of Link |
 | Hammer | Reticle, tap Use, or hold to charge |
 | Shovel | Reticle, starting just in front of Link; tap Use to dig |

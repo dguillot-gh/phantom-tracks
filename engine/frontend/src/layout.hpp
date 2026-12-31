@@ -182,6 +182,16 @@ inline bool clear_of_moved_hud(int& x, int& y, const HudMove* moves = nullptr, i
     return false;
 }
 
+// For an item's aim: the hearts, in the top left corner, are no button in either game. A touch there goes to the scene, and
+// moved aside it would only miss what it is aimed at.
+inline bool clear_of_moved_buttons(int& x, int& y, const HudMove* moves = nullptr, int count = 0) {
+    HudMove buttons[32];
+    int n = 0;
+    for (int i = 0; i < count && n < 32; i++)
+        if (moves[i].x0 >= 64 || moves[i].y0 >= 40) buttons[n++] = moves[i];
+    return clear_of_moved_hud(x, y, buttons, n);
+}
+
 // Whether (x, y) is where a moved HUD piece would be on the DS (its button a little bigger than its picture, as above):
 // in the widescreen picture there is nothing there but the scene.
 inline bool moved_hud_was_at(int x, int y, const HudMove* moves = nullptr, int count = 0) {

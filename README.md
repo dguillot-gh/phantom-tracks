@@ -18,7 +18,7 @@ statically recompiled to C and compiled ahead of time instead of emulated; the r
 `PhantomTracks.exe` (Windows), `PhantomTracks-x86_64.AppImage` (Linux) or `PhantomTracks.apk` (Android). How to
 install, and how to start a game straight from a shortcut or a frontend: [suite/README.md](suite/README.md).
 
-Phantom Tracks - Discord - https://discord.gg/DAjg98HDd
+Phantom Tracks - Discord - [https://discord.gg/DAjg98HDd](https://discord.gg/q6HpfjTBxN)
 
 > **No game data is included.** Each game is built from your own dump, on your own PC or phone. The downloads contain
 > only the program. If you build a game yourself, please don't share what you make: that game folder and APK contain
