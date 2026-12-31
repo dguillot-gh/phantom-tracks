@@ -220,7 +220,7 @@ void old_rows_kept() {
         for (const char* k : {
                  "game.resume", "game.continue", "game.report", "game.quit",  // (Resume / Continue / Report a bug / Quit)
                  "game.language", "game.lid",                                  // Language (restart), the DS lid
-                 "display.screen", "display.fullscreen", "display.picture",    // Screen, Fullscreen, Picture
+                 "display.screen", "display.fullscreen", "display.stretch", "display.picture",    // Screen, Fullscreen, Picture size, Picture
                  "display.hd_text", "display.subtitles",                       // HD text, Top text on touch
                  "display.minimap", "display.minimap_hints", "display.vehicle_hints", "display.minimap_edit",  // Minimap (F6), its hints, its edit mode
                  "display.fps",                                                // FPS counter (and its corner)
@@ -1595,6 +1595,24 @@ int main(int argc, char** argv) {
     button_words();
     crisp_letters();
     spanish_ui();
+    // Picture size (display.stretch): defaults to Fit (false) and toggles via apply().
+    {
+        MenuState s;
+        CHECK(!s.stretch);
+        const auto rows = build_rows(s, MenuTab::Display, MenuPage::Main);
+        bool found = false;
+        for (const MenuRow& r : rows) {
+            if (r.id == kRowStretch) {
+                found = true;
+                CHECK(std::strcmp(r.key, "display.stretch") == 0);
+                CHECK(r.chosen == 0);
+                CHECK(r.choices.size() == 2 && r.choices[0] == "Fit" && r.choices[1] == "Stretch");
+            }
+        }
+        CHECK(found);
+        CHECK(choose_row(kRowStretch, 1, s) == MenuResult::Changed && s.stretch);
+        CHECK(choose_row(kRowStretch, 0, s) == MenuResult::Changed && !s.stretch);
+    }
     if (failures) {
         std::fprintf(stderr, "%d check(s) failed\n", failures);
         return 1;

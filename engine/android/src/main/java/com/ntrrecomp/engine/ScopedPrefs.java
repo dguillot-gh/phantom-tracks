@@ -235,12 +235,14 @@ final class ScopedPrefs {
                 putInt(ctx, registry, 0, "screen", 0);
                 putBoolean(ctx, registry, 0, "portrait", false);
                 putBoolean(ctx, registry, 0, "stretch", false);
+                putBoolean(ctx, registry, 0, "dual_boss", false);
                 putBoolean(ctx, registry, 0, "fps", false);
             } else {
                 final SharedPreferences.Editor e = prefsForScope(ctx, registry, scope).edit();
                 e.putInt("screen", sh.getInt("screen", 0));
                 e.putBoolean("portrait", sh.getBoolean("portrait", false));
                 e.putBoolean("stretch", sh.getBoolean("stretch", false));
+                e.putBoolean("dual_boss", sh.getBoolean("dual_boss", false));
                 e.putBoolean("fps", sh.getBoolean("fps", false));
                 e.apply();
             }

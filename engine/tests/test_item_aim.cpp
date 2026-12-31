@@ -10,6 +10,7 @@
 
 #include "item_aim.hpp"
 #include "layout.hpp"
+#include "single_screen.hpp"
 
 static int failures = 0;
 #define CHECK(cond)                                                                       \
@@ -1097,6 +1098,86 @@ void test_locked_on() {
     }
 }
 
+void test_stretch_fit_dual_and_touch() {
+    constexpr struct { float w, h; } kWins[] = {
+        {1920, 1080}, {1240, 1080}, {1080, 2280}, {2560, 1080},
+    };
+    auto rect_eq = [](const ntr::Rect& a, const ntr::Rect& b) {
+        return std::abs(a.x - b.x) < 0.01f && std::abs(a.y - b.y) < 0.01f &&
+               std::abs(a.w - b.w) < 0.01f && std::abs(a.h - b.h) < 0.01f;
+    };
+    // Fit: default (false) matches explicit Fit across functions, with and without widescreen.
+    for (const auto& win : kWins) {
+        for (const int extra : {0, 42, 96}) {
+            const ntr::Views def_b = ntr::compute_views(win.w, win.h, ntr::Layout::Bottom, false, extra, 1);
+            const ntr::Views fit_b = ntr::compute_views(win.w, win.h, ntr::Layout::Bottom);
+            if (extra == 0) CHECK(rect_eq(def_b.bottom, fit_b.bottom));
+            const ntr::Views def_f = ntr::compute_flute_views(win.w, win.h, false, extra, 1);
+            CHECK(def_f.bottom_shown && def_f.bottom.w <= win.w + 0.01f && def_f.bottom.h <= win.h + 0.01f);
+            const ntr::SingleViews def_s = ntr::compute_single_views(win.w, win.h, ntr::SingleScene::Field, extra, 1);
+            CHECK(rect_eq(def_s.views.bottom, def_b.bottom));
+            // Auto BigSmall stays Fit even when stretch=true.
+            const ntr::AutoView bs{ntr::AutoView::BigSmall, 1};
+            const ntr::Views bs_fit = ntr::auto_views(win.w, win.h, bs, false, extra, 1);
+            const ntr::Views bs_str = ntr::auto_views(win.w, win.h, bs, true, extra, 1);
+            CHECK(rect_eq(bs_fit.bottom, bs_str.bottom) && rect_eq(bs_fit.top, bs_str.top));
+        }
+    }
+    // Stretch: fills whole window and touch maps corners & center accurately with and without widescreen.
+    for (const auto& win : kWins) {
+        for (const int extra : {0, 42, 96}) {
+            const ntr::Rect full{0, 0, win.w, win.h};
+            const ntr::Views vb = ntr::compute_views(win.w, win.h, ntr::Layout::Bottom, true, extra, 1);
+            CHECK(vb.bottom_shown && rect_eq(vb.bottom, full));
+            const ntr::Views vt = ntr::compute_views(win.w, win.h, ntr::Layout::Top, true, extra, 0);
+            CHECK(vt.top_shown && rect_eq(vt.top, full));
+            const ntr::Views vboth = ntr::compute_views(win.w, win.h, ntr::Layout::Both, true, extra, 1);
+            CHECK(vboth.top_shown && vboth.bottom_shown);
+            CHECK(rect_eq(vboth.top, ntr::Rect{0, 0, win.w, win.h / 2}));
+            CHECK(rect_eq(vboth.bottom, ntr::Rect{0, win.h / 2, win.w, win.h / 2}));
+            const ntr::Views vf = ntr::compute_flute_views(win.w, win.h, true, extra, 1);
+            CHECK(vf.top_shown && vf.bottom_shown &&
+                  std::abs(vf.top.x) < 0.01f && std::abs(vf.top.y) < 0.01f && std::abs(vf.top.w - win.w) < 0.01f &&
+                  std::abs(vf.bottom.x) < 0.01f && std::abs(vf.bottom.w - win.w) < 0.01f &&
+                  std::abs(vf.top.h + vf.bottom.h - win.h) < 0.01f);
+            // Single: Field and Peek stretch; multi-picture scenes stay Fit.
+            const ntr::SingleViews sf = ntr::compute_single_views(win.w, win.h, ntr::SingleScene::Field, extra, 1, true, false, false, true);
+            CHECK(rect_eq(sf.views.bottom, full));
+            const ntr::SingleViews sp = ntr::compute_single_views(win.w, win.h, ntr::SingleScene::Peek, extra, 1, true, false, false, true);
+            CHECK(rect_eq(sp.views.bottom, full));
+            const ntr::SingleViews st_fit = ntr::compute_single_views(win.w, win.h, ntr::SingleScene::Stitched, extra, 2, true, false, false, false);
+            const ntr::SingleViews st_str = ntr::compute_single_views(win.w, win.h, ntr::SingleScene::Stitched, extra, 2, true, false, false, true);
+            CHECK(rect_eq(st_fit.views.bottom, st_str.views.bottom) && rect_eq(st_fit.views.top, st_str.views.top));
+            // Touch corners and center on stretched bottom screen.
+            const float total = 256.0f + 2.0f * float(extra);
+            const float x0 = (float(extra) + 0.5f) / total * win.w;
+            const float x1 = (float(extra) + 255.5f) / total * win.w;
+            const float xm = 0.5f * win.w;
+            const float y0 = 0.5f / 192.0f * win.h, y1 = 191.5f / 192.0f * win.h, ym = 0.5f * win.h;
+            int dx = -1, dy = -1;
+            ntr::to_ds(vb.bottom, extra, x0, y0, dx, dy); CHECK(dx == 0 && dy == 0);
+            ntr::to_ds(vb.bottom, extra, x1, y0, dx, dy); CHECK(dx == 255 && dy == 0);
+            ntr::to_ds(vb.bottom, extra, x0, y1, dx, dy); CHECK(dx == 0 && dy == 191);
+            ntr::to_ds(vb.bottom, extra, x1, y1, dx, dy); CHECK(dx == 255 && dy == 191);
+            ntr::to_ds(vb.bottom, extra, xm, ym, dx, dy); CHECK(dx == 128 && dy == 96);
+        }
+    }
+    // Two displays (e.g. AYN Thor: 1920x1080 main + 1240x1080 second): both filled and second display touch maps.
+    for (const int extra : {0, 42}) {
+        const ntr::DualViews d = ntr::compute_views_dual(1920, 1080, 1240, 1080, 1, true, extra, 1);
+        CHECK(d.views.top_shown && rect_eq(d.views.top, ntr::Rect{0, 0, 1920, 1080}));
+        CHECK(d.second_layer == 1 && rect_eq(d.second, ntr::Rect{0, 0, 1240, 1080}));
+        const float total = 256.0f + 2.0f * float(extra);
+        int dx = -1, dy = -1;
+        ntr::to_ds(d.second, extra, (float(extra) + 0.5f) / total * 1240.0f, 0.5f / 192.0f * 1080.0f, dx, dy);
+        CHECK(dx == 0 && dy == 0);
+        ntr::to_ds(d.second, extra, (float(extra) + 255.5f) / total * 1240.0f, 191.5f / 192.0f * 1080.0f, dx, dy);
+        CHECK(dx == 255 && dy == 191);
+        ntr::to_ds(d.second, extra, 620.0f, 540.0f, dx, dy);
+        CHECK(dx == 128 && dy == 96);
+    }
+}
+
 }  // namespace
 
 int main() {
@@ -1138,6 +1219,7 @@ int main() {
     test_item_hold_toggle();
     test_keys_aim();
     test_keys_or_mouse();
+    test_stretch_fit_dual_and_touch();
     if (failures) {
         std::fprintf(stderr, "%d check(s) failed\n", failures);
         return 1;

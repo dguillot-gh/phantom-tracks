@@ -151,6 +151,7 @@ struct MenuState {
     // link_outfit_ok: release has verified HasRecruitUniform() addresses (else greyed out).
     int link_outfit = 0;
     bool link_outfit_ok = false;
+    bool stretch = false;      // stretch the picture to fill the whole window instead of keeping its shape
     bool flute_buttons = false;    // Per-pipe flute buttons & prompts (Off by default)
     bool flute_buttons_ok = true;  // False on releases without flute hooks (greys out the row)
     int text_speed = 0;        // Text speed: 0 as on the DS, 1 Fast, 2 Faster (text_speed.hpp)
@@ -216,7 +217,7 @@ enum class Kept { Settings, Session, Nothing, OwnFile };
 enum MenuRowId {
     kRowResume, kRowContinue, kRowReport, kRowQuit, kRowLanguage, kRowMenuPause, kRowClock, kRowShip, kRowTrain, kRowTrainDetent, kRowTrainQueue,
     kRowAutoDuet, kRowAutoBlow, kRowFluteButtons, kRowFluteSong, kRowLid,
-    kRowScreen, kRowFullscreen, kRowPicture, kRowHdText, kRowSubtitles, kRowMinimap, kRowMinimapHints, kRowVehicleHints, kRowMinimapEdit, kRowFps, kRowTrophyPopups,
+    kRowScreen, kRowFullscreen, kRowStretch, kRowPicture, kRowHdText, kRowSubtitles, kRowMinimap, kRowMinimapHints, kRowVehicleHints, kRowMinimapEdit, kRowFps, kRowTrophyPopups,
     kRowRenderer, kRowResolution, kRowTextures, kRowFixes, kRowFrameRate, kRowSmoothCuts, kRowWide, kRowCinemaBars, kRowCinemaDof, kRowRtLight, kRowContactShadows, kRowGlow,
     kRowPadMode, kRowPadPlay, kRowStick, kRowPointerSpeed, kRowVirtualStylus, kRowChoiceSelect, kRowStartHold, kRowAimMode, kRowAimSpeed, kRowItemHold, kRowCannonAssist,
     kRowPadLayout, kRowPadPage, kRowKeyLayout, kRowKeyPage, kRowBindReset,

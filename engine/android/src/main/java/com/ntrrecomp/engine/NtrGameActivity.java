@@ -269,6 +269,8 @@ public class NtrGameActivity extends SDLActivity {
         pad.setMenu(menu);
         // The display choices kept from last time.
         NativeInput.nativeSetSmooth(prefs.getBoolean("smooth", false));
+        NativeInput.nativeSetStretch(prefs.getBoolean("stretch", false));
+        NativeInput.nativeSetDualBoss(DualDisplay.bossOnePicture(prefs));
         NativeInput.nativeSetHdText(prefs.getBoolean("hd_text", false));
         NativeInput.nativeSetSubtitles(prefs.getBoolean("subtitles", false));
         NativeInput.nativeSetMinimap(prefs.getBoolean("show_map", true));

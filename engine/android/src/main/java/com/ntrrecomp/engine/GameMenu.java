@@ -1225,8 +1225,18 @@ final class GameMenu {
                             prefs.edit().putInt(DualDisplay.PREF_SHOWS, i).apply();
                             if (dual != null) dual.update();
                         });
+                choiceRow(list, "display.dual_boss", null, new String[] {"Separate", "One picture"},
+                        DualDisplay.bossOnePicture(prefs) ? 1 : 0, null, i -> {
+                            prefs.edit().putBoolean(DualDisplay.PREF_BOSS, i == 1).apply();
+                            NativeInput.nativeSetDualBoss(i == 1);
+                        });
             }
         }
+        choiceRow(list, "display.stretch", null, new String[] {"Fit", "Stretch"}, prefs.getBoolean("stretch", false)
+                ? 1 : 0, null, i -> {
+                    prefs.edit().putBoolean("stretch", i == 1).apply();
+                    NativeInput.nativeSetStretch(i == 1);
+                });
         choiceRow(list, "display.picture", null, new String[] {"Sharp", "Smooth"}, prefs.getBoolean("smooth", false)
                 ? 1 : 0, null, i -> {
                     prefs.edit().putBoolean("smooth", i == 1).apply();

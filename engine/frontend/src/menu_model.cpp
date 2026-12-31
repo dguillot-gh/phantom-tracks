@@ -384,6 +384,14 @@ void display_rows(const MenuState& s, std::vector<MenuRow>& out) {
     r.badge = "PC";
     out.push_back(std::move(r));
 #endif
+    r = choice(kRowStretch, "display.stretch", tr("Picture size", "Tamaño de imagen"),
+               {tr("Fit", "Ajustar"), tr("Stretch", "Estirar")}, s.stretch ? 1 : 0,
+               tr("Fit keeps the picture's shape, with black bars if needed. Stretch fills the whole screen, so things "
+                  "look wider or taller. Auto's big-and-small view and multi-picture Single scenes stay Fit.",
+                  "Ajustar mantiene la forma de la imagen, con barras negras si hace falta. Estirar llena toda la "
+                  "pantalla, haciendo que se vea más ancha o alta. La vista grande y pequeña de Auto y las escenas "
+                  "de varias imágenes en Única siguen en Ajustar."));
+    out.push_back(std::move(r));
     r = choice(kRowPicture, "display.picture", tr("Pixel scaling", "Escalado de píxeles"),
                {tr("Sharp", "Nítida"), tr("Smooth", "Suave")}, s.smooth ? 1 : 0,
                tr("Sharp keeps the DS's pixels square; Smooth blends them as they are scaled up.",
@@ -1452,6 +1460,7 @@ MenuResult choose_row(int id, int c, MenuState& s) {
             s.layout = ntr::Layout(c);
             break;
         case kRowFullscreen: s.fullscreen = c == 1; break;
+        case kRowStretch: s.stretch = c == 1; break;
         case kRowPicture: s.smooth = c == 1; break;
         case kRowHdText: s.hd_text = c == 1; break;
         case kRowSubtitles: s.subtitles = c == 1; break;

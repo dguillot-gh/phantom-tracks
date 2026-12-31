@@ -16,7 +16,7 @@
 // on the main thread (software renderer only).
 //
 //   PhantomHourglass.exe <rom.nds> [--save-file F] [--data-dir D] [--input-script S] [--exit-after-frames N]
-//                        [--fullscreen] [--unpaced] [--module M] [--read-only-save] [--renderer software|gpu|compute]
+//                        [--fullscreen] [--stretch 0|1] [--unpaced] [--module M] [--read-only-save] [--renderer software|gpu|compute]
 //                        [--scale 2|4|6|8] [--continue] [--wide] [--wide21] [--wide1610] [--textures off|smooth|xbr2|xbr3|xbr4|hq2|hq3|hq4]
 //                        [--fixes 0-3] [--language auto|en|fr|de|it|es] [--hd-text] [--setup] [--no-launcher]
 //                        [--pad-mode auto|controller|touch] [--virtual-stylus off|fallback|always] [--interpolate] [--frame-rate off|60|120|144|165|240] [--fps-probe] [--gx-probe] [--gx-check] [--gx-dump-at-frame N]
@@ -430,6 +430,8 @@ extern "C" int ffcc_join_screens;
 struct Settings {
     Layout layout = Layout::Bottom;
     bool fullscreen = false;
+    bool stretch = false;  // fill the whole window instead of keeping the DS's shape
+    bool dual_boss = false;  // two displays: boss fights / two-screen scenes joined on main display
     bool smooth = false;  // linear filtering instead of sharp pixels
     bool fps = false;
     bool gpu = true;       // the GPU (OpenGL) renderer, else the software one
@@ -543,6 +545,7 @@ Settings load_settings(const fs::path& p) {
         v.erase(0, v0 == std::string::npos ? v.size() : v0);
         if (k == "layout") s.layout = v == "top" ? Layout::Top : v == "both" ? Layout::Both : v == "single" ? Layout::Single : v == "auto" ? Layout::Auto : Layout::Bottom;
         else if (k == "fullscreen") s.fullscreen = v == "1";
+        else if (k == "stretch") s.stretch = v == "1";
         else if (k == "smooth") s.smooth = v == "1";
         else if (k == "fps") s.fps = v == "1";
         else if (k == "renderer") {  // ("compute", the old default, is OpenGL now: renderer_choice.hpp)
@@ -702,6 +705,7 @@ bool save_settings(const fs::path& p, const Settings& s) {
     f << "# Phantom Hourglass recomp settings\n";
     f << "layout=" << (s.layout == Layout::Top ? "top" : s.layout == Layout::Both ? "both" : s.layout == Layout::Single ? "single" : s.layout == Layout::Auto ? "auto" : "bottom") << "\n";
     f << "fullscreen=" << (s.fullscreen ? 1 : 0) << "\n";
+    f << "stretch=" << (s.stretch ? 1 : 0) << "\n";
     f << "smooth=" << (s.smooth ? 1 : 0) << "\n";
     f << "fps=" << (s.fps ? 1 : 0) << "\n";
     f << "renderer=" << ntr::renderer_choice::to_setting({s.gpu, s.compute}, "gpu") << "\n";
@@ -1105,6 +1109,7 @@ struct Shared {
     std::atomic<bool> picture_map{false};  // a picture on a wall is up (or the map opened from it): the map key is its own
     std::atomic<float> touch_bend{0.0f};  // how much the screen filter bends the frame shown (GlPresenter::screen_bend)
     std::atomic<bool> single_now{false};  // the frame was laid out as Single (the layout, or a boss fight's one camera)
+    std::atomic<bool> dual_boss_active{false};  // two displays: main display shows joined halves, second display shows touch
     std::atomic<bool> story_view{false};  // the game thread laid out the story view (layout.hpp): touches map to it
     std::atomic<int> auto_mode{int(ntr::AutoView::BigSmall)}, auto_main{1};
     std::atomic<bool> auto_swapped{false};
@@ -3799,7 +3804,7 @@ private:
         // Single layout's one-camera scene then fills the window. With the union (ntr/seam_union.h: what only the top
         // screen's list has, a boss high up, added): halves that are not one camera (the fit says so a few times in a
         // row: a boss's opening cutscene) are the Screen setting's view until play begins again or the course changes.
-        bool boss_cam = false, want_boss_cam = false;
+        bool boss_cam = false, want_boss_cam = false, dual_boss_now = false;
         {
             const char* course = ph::warp::course_name(ph::warp::current_course());
             // (in play: the touch-screen UI, data_027e077c, DTCM 0x027E077C, both releases, is the field's, 1, and no
@@ -3837,12 +3842,16 @@ private:
             s_.range_cam = range_cam_;
             if (range_cam_) boss_cam = true;
             const bool dive = fishing && ph::minigames::wide_view(ph::warp::current_course(), ph::warp::current_map()) == ph::minigames::WideView::Touch;
+            const bool dual_boss_scene = play && (ntr::single_one_camera_ph(course, in_shop) ||
+                                                  ph::minigames::wide_view(ph::warp::current_course(), ph::warp::current_map()) == ph::minigames::WideView::Joined);
+            dual_boss_now = ntr::dual_boss_on(view.dual_boss, dual_boss_scene, dual_3d_, view.gpu && frame.gl_texture != 0, two_displays);
             // (Single: as wide as the window for every scene, SceneWidth; the scene is the last frame's)
             const bool single_width = in_single && view.gpu && frame.gl_texture && !two_displays;
-            if (!single_width) scene_width_.reset();
+            if (!single_width && !dual_boss_now) scene_width_.reset();
             const int want_cam_extra =
                 boss_cam && !single_width ? ntr::one_camera_wide_extra(w, h)
                 : boss_cam                ? scene_width_.frame(ntr::SingleScene::OneCamera, w, h, view.wide)
+                : dual_boss_now           ? scene_width_.frame(ntr::SingleScene::Stitched, w, h, view.wide)
                 : dive                    ? (view.wide ? ntr::touch_wide_extra(w, h) : 0)
                 : fishing                 ? ntr::fishing_wide_extra(w, h, view.wide)
                 : single_width            ? scene_width_.frame(single_scene_, w, h, view.wide)
@@ -3871,11 +3880,22 @@ private:
             }
             one_cam_why_ = boss ? why : 0;
         }
+        const bool split_displays = two_displays && !dual_boss_now;
+        s_.dual_boss_active.store(dual_boss_now);
         if (two_displays) {
+            const int sl_want = ntr::dual_second_layer(ntr::second::layer(), dual_boss_now);
             const ntr::DualViews d = ntr::compute_views_dual(float(w), float(h), float(second_w), float(second_h),
-                                                           ntr::second::layer(), false, extra,
+                                                           sl_want, view.stretch, extra,
                                                            dual_3d_ ? 2 : frame.wide_layer);
-            v = d.views;
+            if (split_displays) {
+                v = d.views;
+            } else {
+                single_scene_ = ntr::SingleScene::Stitched;
+                s_.single_scene.store(int(single_scene_));
+                single_ = ntr::compute_single_views(float(w), float(h), single_scene_, extra, 2, false, false, false,
+                                                    view.stretch);
+                v = single_.views;
+            }
             const int sl = d.second_layer;
             if (!ntr::second::skipped()) {
             gl_->begin(second_w, second_h);
@@ -4096,7 +4116,7 @@ private:
             // (Left-handed, the hearts are in that corner at sea: the minimap stays under them, as on land.)
             const bool corner_free = at_sea && !ntr::pad::ship_left.load();
             single_ = ntr::compute_single_views(float(w), float(h), scene, extra, dual_3d_ ? 2 : frame.wide_layer, map_ok,
-                                                corner_free);
+                                                corner_free, false, view.stretch);
             if (scene == ntr::SingleScene::Field && temple_floor())  // (ph_temple_map.hpp)
                 single_.mini = single_.mini_home = ph::temple::small_map(single_.mini, single_.picture);
             // Dragged before: where the player put it, not the scene corner (minimap.hpp, PlacedMap).
@@ -4134,9 +4154,9 @@ private:
             }
             story = shown != Layout::Both && shown != Layout::Auto && !dual_3d_ && story_now();
             v = story ? ntr::compute_story_views(float(w), float(h))
-                      : shown == Layout::Auto ? ntr::auto_views(float(w), float(h), s_.auto_view(), false, extra,
+                      : shown == Layout::Auto ? ntr::auto_views(float(w), float(h), s_.auto_view(), view.stretch, extra,
                                                                 dual_3d_ ? 2 : frame.wide_layer)
-                                              : ntr::compute_views(float(w), float(h), shown, false, extra,
+                                              : ntr::compute_views(float(w), float(h), shown, view.stretch, extra,
                                                                    dual_3d_ ? 2 : frame.wide_layer);
             // The Touch layout (a phone's own): the temple's sand and time at the top centre too, as in Single below.
             timer_touch = shown == Layout::Bottom && !story && !dual_3d_ && rt_ && ph::temple::in_temple() && rt_->peek32(0x027E0618u) == 2;
@@ -4152,7 +4172,7 @@ private:
                     : v.bottom_shown && ph::warp::current_course() == ph::minigames::kCourseSalvage
                         ? ntr::gauge_inset(std::max(ntr::pad::left_clear.load(), ntr::pad::top_clear.load()), v.bottom, extra)
                         : 0;
-        const bool single = (view.layout == Layout::Single || boss_cam || fishing_wide_) && !two_displays;
+        const bool single = dual_boss_now || ((view.layout == Layout::Single || boss_cam || fishing_wide_) && !two_displays);
         s_.single_now = single;
         {  // (the phone's buttons step aside over the file list, DsPad)
             const ntr::Rect list = single && single_.scene == ntr::SingleScene::FileSelect ? single_.views.bottom : ntr::Rect{};
@@ -4207,7 +4227,7 @@ private:
             if ((single || layer_want_.count() > 0) && frame.gl_texture) layer_req_.send(*rt_, layer_want_);
             else layer_req_.stop(*rt_);
         }
-        halves_joined_ = dual_3d_ && !two_displays && !seam && !far_view && v.top_shown && v.bottom_shown &&
+        halves_joined_ = dual_3d_ && !split_displays && !seam && !far_view && v.top_shown && v.bottom_shown &&
                          (!single || single_.scene == ntr::SingleScene::Stitched) &&
                          ntr::halves_wait_ph(ph::warp::course_name(ph::warp::current_course()));
         gl_->begin(w, h);
@@ -4304,12 +4324,12 @@ private:
             gl_->draw_hd_text(1, flat, bot_extra, hud_moves, hud_move_count);
             draw_pause_buttons(1, flat, bot_extra);
             if (view.vehicle_hints && ship_hints_) {  // (the buttons' names beside the ship's own controls)
-                const float px = v.bottom.h / 192.0f;
+                const float sx = v.bottom.w / (256.0f + 2.0f * float(bot_extra)), sy = v.bottom.h / 192.0f;
                 const ntr::Rect keep[3] = {
                     single ? (single_.mini_shown ? single_.mini : ntr::Rect{})
                            : ntr::Rect{float(ntr::pad::map_x.load()), float(ntr::pad::map_y.load()), float(ntr::pad::map_w.load()), float(ntr::pad::map_h.load())},
-                    cannon_shown_ ? ntr::Rect{v.bottom.x + (cannon_x_ + float(bot_extra) - 9) * px, v.bottom.y + (cannon_y_ - 9) * px, 18 * px, 18 * px} : ntr::Rect{},
-                    s_.pointer_shown.load() && !cannon_shown_ ? ntr::Rect{v.bottom.x + (pointer_.x() + float(bot_extra) - 9) * px, v.bottom.y + (pointer_.y() - 9) * px, 18 * px, 18 * px} : ntr::Rect{}};
+                    cannon_shown_ ? ntr::Rect{v.bottom.x + (cannon_x_ + float(bot_extra)) * sx - 9 * sy, v.bottom.y + (cannon_y_ - 9) * sy, 18 * sy, 18 * sy} : ntr::Rect{},
+                    s_.pointer_shown.load() && !cannon_shown_ ? ntr::Rect{v.bottom.x + (pointer_.x() + float(bot_extra)) * sx - 9 * sy, v.bottom.y + (pointer_.y() - 9) * sy, 18 * sy, 18 * sy} : ntr::Rect{}};
                 ntr::draw_vehicle_hints(*gl_, ph::boat::hint_spots(hint_keys.vehicle, ship_lever_, ship_left_, ship_bottom_), v.bottom, bot_extra,
                                         hud_moves, hud_move_count, keep, 3);
             }
@@ -4725,6 +4745,7 @@ private:
             ms.interp = view.frame_rate > 0 || view.interp;
             ms.vsync = view.vsync;
             ms.smooth_cuts = view.smooth_cuts;
+            ms.stretch = view.stretch;
             ms.cinema_bars = view.cinema_bars;
             ms.cinema_dof = view.cinema_dof;
             ms.rt_light = view.rt_light;
@@ -6255,6 +6276,7 @@ int run_launcher(const fs::path& data_dir, fs::path& rom_path, const fs::path& m
             {"3D frame rate", {"Off", "60", "120", "144", "165", "240"}, std::clamp(s.frame_rate, 0, 5),
              {true, true, true, true, true, true}},
             {"Fullscreen", {"Off", "On"}, s.fullscreen ? 1 : 0, {true, true}},
+            {"Picture size", {"Fit", "Stretch"}, s.stretch ? 1 : 0, {true, true}},
             {"HD text and menus", {"Off", "On"}, s.hd_text ? 1 : 0, {true, true}},
             // Developer option, for testing only (gameplay bugs may happen; not saved): no 60 fps limit, no sound.
             {"Developer (testing only)", {"60 fps", "Unpaced"}, ntr::pad::unpaced.load() ? 1 : 0, {true, true}},
@@ -6320,10 +6342,11 @@ int run_launcher(const fs::path& data_dir, fs::path& rom_path, const fs::path& m
                         s.interp = s.frame_rate > 0;
                         break;
                     case 7: s.fullscreen = c == 1; break;
-                    case 8: s.hd_text = c == 1; break;
-                    case 9: ntr::pad::unpaced = c == 1; break;  // (not saved: the next start is paced)
-                    case 10: s.perf_log = c == 1; break;
-                    case 11: s.dev = c == 1; break;
+                    case 8: s.stretch = c == 1; break;
+                    case 9: s.hd_text = c == 1; break;
+                    case 10: ntr::pad::unpaced = c == 1; break;  // (not saved: the next start is paced)
+                    case 11: s.perf_log = c == 1; break;
+                    case 12: s.dev = c == 1; break;
                     default: break;
                 }
                 stored = save_settings(settings_path, s);
@@ -6356,7 +6379,9 @@ int main(int argc, char** argv) {
     bool goron_direct_arg = false;  // --goron-direct: Gongoron on buttons, for this run (a scripted test starts with it off)
     int warp_map_arg = 0, warp_entrance_arg = 0;
     bool join_screens_arg = false;
-    bool fullscreen_arg = false, unpaced = false, read_only_save = false, continue_arg = false, wide_arg = false, wide21_arg = false, wide1610_arg = false;
+    bool fullscreen_arg = false, unpaced = false;
+    int stretch_arg = -1;
+    bool read_only_save = false, continue_arg = false, wide_arg = false, wide21_arg = false, wide1610_arg = false;
     int window_arg_w = 0, window_arg_h = 0;  // --window WxH: the window's size at the start
     bool test_settings_arg = false;            // --test-settings: a scripted run reads settings.ini (it never writes it)
     bool fps_probe_arg = false, hd_text_arg = false, setup_arg = false, no_launcher_arg = false;
@@ -6387,6 +6412,10 @@ int main(int argc, char** argv) {
         else if (a == "--renderer" && has) renderer_arg = argv[++i];
         else if (a == "--scale" && has) scale_arg = std::atoi(argv[++i]);
         else if (a == "--fullscreen") fullscreen_arg = true;
+        else if (a == "--stretch" && has) {
+            const std::string v = argv[++i];
+            stretch_arg = (v == "1" || v == "on" || v == "true") ? 1 : 0;
+        }
         else if (a == "--unpaced") unpaced = true;
         else if (a == "--goron-direct") goron_direct_arg = true;
         else if (a == "--dev") dev_arg = true;
@@ -6610,6 +6639,7 @@ int main(int argc, char** argv) {
     if (hourglass_arg) settings.auto_hourglass = true;
     if (lock_on_arg) settings.lock_on = true;
     if (fullscreen_arg) settings.fullscreen = true;
+    if (stretch_arg >= 0) settings.stretch = stretch_arg != 0;
     if (wide_arg) settings.wide = true;
     if (goron_direct_arg) settings.goron_direct = true;
     if (pad_mode_arg >= 0) settings.pad_mode = pad_mode_arg;
@@ -6996,6 +7026,7 @@ int main(int argc, char** argv) {
                          settings.fullscreen, shared.gpu_failed.load(),
                          settings.autosave_card ? kSlots + settings.autosave_card : settings.slot, slot_times(shared.state_dir)};
         ms.fps_corner = settings.fps_corner;
+        ms.stretch = settings.stretch;
         ms.resume_time = resume_time(shared.state_dir);
         ms.stick = settings.stick;
         ms.wide = settings.wide;
@@ -7128,7 +7159,7 @@ int main(int argc, char** argv) {
         const bool lang_changed = ms.language != settings.language;
         if (r == ntr::MenuResult::Quit) request_quit();
         settings.layout = ms.layout, settings.gpu = ms.gpu, settings.scale = ms.scale;
-        settings.smooth = ms.smooth, settings.fps = ms.fps;
+        settings.smooth = ms.smooth, settings.stretch = ms.stretch, settings.fps = ms.fps;
         // (an autosave chosen in States is not the slot F5 saves to)
         settings.autosave_card = std::clamp(ms.slot - kSlots, 0, ntr::kAutosaves);
         if (!settings.autosave_card) settings.slot = ms.slot;
@@ -7861,7 +7892,7 @@ int main(int argc, char** argv) {
                             shared.auto_mode.load() == int(ntr::AutoView::BigSmall)) {
                             const int we = settings.wide && !shared.story_view.load() ? shared.wide_extra.load() : 0;
                             const ntr::Views av = ntr::auto_views(float(win_pw), float(win_ph), shared.auto_view(),
-                                                                  false, we, shared.wide_layer.load());
+                                                                  settings.stretch, we, shared.wide_layer.load());
                             const float bx = e.button.x * density, by = e.button.y * density;
                             if ((av.small_layer == 0 && av.top.contains(bx, by)) ||
                                 (av.small_layer == 1 && av.bottom.contains(bx, by))) {
@@ -8463,6 +8494,8 @@ int main(int argc, char** argv) {
             if (settings.wide && was_both != (settings.layout == Layout::Both)) video = true;
         }
         if (const int want = ntr::pad::smooth.exchange(-1); want >= 0) settings.smooth = want != 0, changed = true;
+        if (const int want = ntr::pad::stretch.exchange(-1); want >= 0) settings.stretch = want != 0, changed = true;
+        if (const int want = ntr::pad::dual_boss.exchange(-1); want >= 0) settings.dual_boss = want != 0, changed = true;
         if (const int want = ntr::pad::screen_filter.exchange(-1);
             want >= 0 && want < ntr::kScreenFilterCount && want != settings.screen_filter)
             settings.screen_filter = want, changed = true;
@@ -8785,9 +8818,9 @@ int main(int argc, char** argv) {
             map_aspect = (256.0f + 2.0f * float(extra > 0 && (layer == 2 || layer == hidden) ? extra : 0)) / 192.0f;
             const float W = float(win_pw), H = float(win_ph);
             {  // (its default place is off the game's Menu button, also while the screens are swapped: it does not jump)
-                const ntr::Rect p = ntr::compute_views(W, H, Layout::Bottom, false, extra, layer).bottom;
-                const float px_ds = p.h / 192.0f;
-                const ntr::Rect button{p.x, p.y + p.h - kMenuButtonH * px_ds, kMenuButtonW * px_ds, kMenuButtonH * px_ds};
+                const ntr::Rect p = ntr::compute_views(W, H, Layout::Bottom, settings.stretch, extra, layer).bottom;
+                const float px_ds_x = p.w / (256.0f + 2.0f * float(layer != 0 ? extra : 0)), px_ds_y = p.h / 192.0f;
+                const ntr::Rect button{p.x, p.y + p.h - kMenuButtonH * px_ds_y, kMenuButtonW * px_ds_x, kMenuButtonH * px_ds_y};
                 settings.map_place.lift = ntr::minimap::lift_over(button, W, H, map_aspect);
             }
             if (!map_on && map_capture) map_mouse.cancel(settings.map_place), map_capture = false;
@@ -8874,18 +8907,24 @@ int main(int argc, char** argv) {
             down = true, mx = finger_x, my = finger_y;
         const bool story = shared.story_view.load() && !ntr::second::active();
         // (Single: the layout, or a boss fight's one camera in another layout, as the game thread laid the frame out)
-        const bool single_now = shared.single_now.load() && !ntr::second::active();
+        const bool dual_active = ntr::second::active();
+        const bool dual_boss_now = dual_active && shared.dual_boss_active.load();
+        const bool single_now = shared.single_now.load() && (!dual_active || dual_boss_now);
         const int wide_extra = (settings.wide || single_now) && !story ? shared.wide_extra.load() : 0, wide_layer = shared.wide_layer.load();
         const float bend = shared.touch_bend.load();  // (a touch is on what the bent picture shows: screen_bend.hpp)
         ntr::Views views;
         ntr::Rect touch_rect;  // the touch screen where the stylus is on it
         bool on_touch = false;
-        if (ntr::second::active()) {  // (two displays: as the game thread laid them out)
+        if (dual_active) {  // (two displays: as the game thread laid them out)
             int sw = 0, sh = 0;
             ntr::second::size(sw, sh);
+            const int sl_want = ntr::dual_second_layer(ntr::second::layer(), dual_boss_now);
             const ntr::DualViews d = ntr::compute_views_dual(float(win_pw), float(win_ph), float(sw), float(sh),
-                                                           ntr::second::layer(), false, wide_extra, wide_layer);
-            views = d.views;
+                                                           sl_want, settings.stretch, wide_extra, wide_layer);
+            views = dual_boss_now
+                        ? ntr::compute_single_views(float(win_pw), float(win_ph), ntr::SingleScene::Stitched,
+                                                    wide_extra, wide_layer, false, false, false, settings.stretch).views
+                        : d.views;
             float sx = 0, sy = 0;  // a finger on the second display, when it shows the touch screen (the AYN Thor)
             if (d.second_layer == 1 && !menu_open && ntr::second::finger(sx, sy) && d.second.w > 0 && d.second.contains(sx, sy))
                 on_touch = true, touch_rect = d.second, mx = sx, my = sy;
@@ -8893,12 +8932,12 @@ int main(int argc, char** argv) {
             views = ntr::compute_story_views(float(win_pw), float(win_ph));
         } else if (single_now) {  // (the scene the game thread laid the frame out as)
             views = ntr::compute_single_views(float(win_pw), float(win_ph), ntr::SingleScene(shared.single_scene.load()),
-                                              wide_extra, wide_layer).views;
+                                              wide_extra, wide_layer, true, false, false, settings.stretch).views;
         } else {
             const Layout shown = settings.layout == Layout::Top && shared.pointer_shown ? Layout::Bottom : settings.layout;
             views = shown == Layout::Auto
-                        ? ntr::auto_views(float(win_pw), float(win_ph), shared.auto_view(), false, wide_extra, wide_layer)
-                        : ntr::compute_views(float(win_pw), float(win_ph), shown, false, wide_extra, wide_layer);
+                        ? ntr::auto_views(float(win_pw), float(win_ph), shared.auto_view(), settings.stretch, wide_extra, wide_layer)
+                        : ntr::compute_views(float(win_pw), float(win_ph), shown, settings.stretch, wide_extra, wide_layer);
         }
 #ifndef __ANDROID__
         // Recenter mouse: back to the middle of the touch screen's picture (else the window's), from outside the window

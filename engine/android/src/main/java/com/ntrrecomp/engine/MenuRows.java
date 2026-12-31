@@ -175,6 +175,12 @@ final class MenuRows {
         add("display.second_shows", DISPLAY, MAIN, "", "Second display shows", CHOICE,
                 "AYN Thor: Touch screen (its lower screen is Android's second display; touching it works). Devices "
                         + "whose lower screen is the main one, or a TV: Top screen.", true, BOTH_GAMES, "PHONE");
+        add("display.dual_boss", DISPLAY, MAIN, "", "Boss fights on two displays", CHOICE,
+                "One picture puts both halves of a boss fight or another two-screen scene together on the main display.",
+                true, BOTH_GAMES, "PHONE");
+        add("display.stretch", DISPLAY, "", "Picture size", CHOICE,
+                "Fit keeps the picture's shape, with black bars if needed. Stretch fills the whole screen, so things "
+                        + "look wider or taller. Auto's big-and-small view and multi-picture Single scenes stay Fit.");
         add("display.picture", DISPLAY, "PICTURE", "Pixel scaling", CHOICE,
                 "Sharp keeps the DS's pixels square; Smooth blends them as they are scaled up.");
         add("display.minimap", DISPLAY, "MINIMAP", "Minimap", TOGGLE,

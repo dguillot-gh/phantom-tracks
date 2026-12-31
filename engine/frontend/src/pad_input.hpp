@@ -17,6 +17,7 @@ extern std::atomic<bool> blow_sample; // the Blow button: the microphone hears t
 extern std::atomic<bool> lid;       // the Lid button: the DS is closed
 extern std::atomic<int> show;       // a screen layout asked for (0 touch screen, 1 top screen, 2 both); -1: none
 extern std::atomic<int> smooth;     // the picture filter asked for (0 sharp pixels, 1 smooth); -1: none
+extern std::atomic<int> stretch;    // picture size asked for (0 Fit, 1 Stretch); -1: none
 extern std::atomic<int> screen_filter;    // post-processing ScreenFilter (0 None..10 DsColour); -1: none
 extern std::atomic<int> filter_strength;  // filter strength 0..100%; -1: none
 extern std::atomic<int> upscaler;         // spatial Upscaler (0 Off, 1 FSR, 2 GSR); -1: none
@@ -68,6 +69,7 @@ extern std::atomic<int> vehicle_hints;     // the buttons' names on the ship and
 extern std::atomic<int> trophy_popups;     // the banner as an achievement is unlocked (0 off, 1 on); -1: no change
 extern std::atomic<int> one_camera;        // boss fights over both screens (0 two halves, 1 one camera); -1: no change
 extern std::atomic<int> single_one_camera; // ...every such scene in the Single layout
+extern std::atomic<int> dual_boss;         // two displays: boss fights / two-screen scenes (0 Separate, 1 One picture); -1: no change
 extern std::atomic<int> pad_mode;          // the controls (0 Auto, 1 Controller, 2 Touch); -1: no change
 extern std::atomic<int> train_opts;        // Spirit Tracks' Train controls (bits: 1 on, 2 reverse detent, 4 queued switches), or Phantom Hourglass's Ship controls (bit 1 on); -1: no change
 extern std::atomic<int> pad_play;          // Button actions (0 off, 1 on); -1: no change
