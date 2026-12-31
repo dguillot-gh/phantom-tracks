@@ -4553,7 +4553,7 @@ private:
                                           : one_.aiming() ? !aim_targeted_ ? ntr::AimHint::OneFree : targets_.chaining() ? ntr::AimHint::OneChain : ntr::AimHint::OneMark
                                           : !one_.active() && aim_targeted_ && targets_.chaining() ? ntr::AimHint::Chain : ntr::AimHint::None;
             if (view.vehicle_hints && aim_hint != ntr::AimHint::None)  // (what the buttons do: a boomerang's targets, the one button)
-                ntr::draw_aim_hint(*gl_, v.bottom, ntr::aim_hint_parts(aim_hint, hint_keys.aim, s_.item_hold.load() == 1),
+                ntr::draw_aim_hint(*gl_, v.bottom, ntr::aim_hint_parts(aim_hint, hint_keys.aim, s_.item_hold.load() == 1, targets_.boomerang(), targets_.can_draw()),
                                    single ? (single_.mini_shown ? single_.mini : ntr::Rect{})
                                           : ntr::Rect{float(ntr::pad::map_x.load()), float(ntr::pad::map_y.load()), float(ntr::pad::map_w.load()), float(ntr::pad::map_h.load())});
             draw_vehicle_zones();
@@ -5597,7 +5597,8 @@ private:
         const ntr::TargetItemKind item = ph::ph_item_to_target_kind(ctx.item);
         ntr::TargetList list;
         ph::prompt::Here link;
-        ph::prompt::world_entities(peek, types_, ph::freecam::active_camera(peek, ph::freecam::camera_table(s_.europe)),
+        const uint32_t cam = ph::freecam::active_camera(peek, ph::freecam::camera_table(s_.europe));
+        ph::prompt::world_entities(peek, types_, cam,
                                    s_.wide_layer.load() != 0 ? s_.wide_extra.load() : 0, target_things_, link,
                                    &target_motion_, ph::ph_item_lead(item), ctx.sight_y < 0 ? ctx.sight_y : 4.0f);
         const char* course = ph::warp::course_name(ph::warp::current_course());
@@ -5605,6 +5606,8 @@ private:
             ph::ph_build_target_list(item, link.x, link.z, lock_.actor(), target_things_.data(), int(target_things_.size()), list);
         if (!aim_targeted_) list.only_locked(lock_.actor());  // (what is aimed at already stays)
         list.facing_x = std::sin(link.facing), list.facing_z = std::cos(link.facing);
+        list.link_x = link.x, list.link_z = link.z;
+        list.ground = [peek, cam, y = link.y + ph::prompt::kThrowLevel](float x, float z, float& sx, float& sy) { return ph::prompt::project(peek, cam, x, y, z, sx, sy); };
         return targets_.step(item, list, touching, aim_.routing(), aim_.pen_down(), aim_tuning(), ctx, raw);
     }
     bool aim_active_ = false;

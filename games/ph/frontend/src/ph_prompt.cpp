@@ -275,7 +275,7 @@ bool is_enemy(const Peek& peek, uint32_t actor) { return peek(actor + 0x12C) == 
 
 void world_entities(const Peek& peek, const mapobj::Typer& types, uint32_t cam, int wide_extra, std::vector<PhWorldEntity>& out, Here& link,
                     ntr::TargetMotion* motion, ntr::TargetLead lead, float top) {
-    constexpr float kHigh = 2.5f, kLevel = 0.5f;  // (up or down; an arrow's and the boomerang's height)
+    constexpr float kHigh = 2.5f;  // (up or down)
     out.clear();
     link = {q12(peek(kPlayerPos)), q12(peek(kPlayerPos + 4)), q12(peek(kPlayerPos + 8)),
             float(half_at(peek, kPlayerAngle)) * (6.2831853f / 65536.0f)};
@@ -289,10 +289,10 @@ void world_entities(const Peek& peek, const mapobj::Typer& types, uint32_t cam, 
         float tx = 0, ty = 0;
         e.on_screen = project(peek, cam, e.world_x, e.world_y + up, e.world_z, e.screen_x, e.screen_y) &&
                       project(peek, cam, e.world_x, e.world_y + up + size, e.world_z, tx, ty) &&
-                      project(peek, cam, ax, link.y + kLevel, az, e.level_x, e.level_y) &&
+                      project(peek, cam, ax, link.y + kThrowLevel, az, e.level_x, e.level_y) &&
                       e.screen_x >= -float(wide_extra) + 4 && e.screen_x < 252.0f + float(wide_extra) && e.screen_y >= top - over && e.screen_y < 188.0f;
         e.radius_px = std::clamp(std::fabs(e.screen_y - ty) * 1.2f, 8.0f, 26.0f);
-        if (e.on_screen) out.push_back(e);
+        if (e.on_screen || e.is_map_object) out.push_back(e);  // (an orb off the picture can still be in the boomerang's way)
     };
     if (motion) motion->begin();
     if (const uint32_t am = peek(kActorManager); in_ram(am)) {

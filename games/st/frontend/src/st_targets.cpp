@@ -125,10 +125,14 @@ void st_build_target_list(ntr::TargetItemKind item,
 
     for (int i = 0; i < entity_count; ++i) {
         const StWorldEntity& e = entities[i];
-        if (e.stable_id == 0 || !e.on_screen || e.hidden || e.done) continue;
-
         const float dx = e.world_x - link_x;
         const float dz = e.world_z - link_z;
+        // (the boomerang goes round what it is not thrown at: an orb lit already is struck out again, a torch takes its fire)
+        if (item == ntr::TargetItemKind::Boomerang && e.stable_id != 0 && !e.hidden && e.is_map_object)
+            if (const StTargetRule* rule = st_find_target_rule(e.type_id, true); rule && (rule->kind == ntr::TargetKind::Switch || rule->kind == ntr::TargetKind::Torch))
+                out.push_in_way(e.stable_id, dx, dz);
+        if (e.stable_id == 0 || !e.on_screen || e.hidden || e.done) continue;
+
         const float dist = std::sqrt(dx * dx + dz * dz);
 
         ntr::TargetCandidate cand{};

@@ -49,7 +49,7 @@ struct AimCtx {
     float lock_x = 0, lock_y = 0;
     bool target = false;                    // Targets (item_targets.hpp): a target chosen, at (lock_x, lock_y): the pen goes
                                             // right there, whatever the stick or the mouse did before
-    static constexpr int kMaxRoute = 5;
+    static constexpr int kMaxRoute = 32;  // (kMaxWayPoints, throw_way.hpp)
     int route = 0;                          // ... Path: the stroke to draw now, by itself, from Link through these and lifted
     float route_x[kMaxRoute] = {}, route_y[kMaxRoute] = {};  // at the last; Reticle: the pen, down, is drawn on to the first
     bool needs_mic = false;                 // Radial: blows on release (the Whirlwind)
