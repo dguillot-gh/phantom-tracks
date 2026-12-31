@@ -210,6 +210,7 @@ private:
     bool to_lock_ = false;  // Path: drawn by itself to what Link is locked on to (AimCtx::lock), until the player draws
     bool routing_ = false, route_had_ = false;  // Path: a stroke by itself (AimCtx::route) under way; the last one's asked for still
     int leg_ = 0, leg_hold_ = 0;                // ... the point it goes to, and the frames the pen has been there
+    int leg_near_ = 0;                          // ... or a step behind it (it walks away)
     bool route_step(const AimCtx& c, const In& in);
     float last_am_ = 0;    // the aim stick's magnitude, last frame (the debug line)
     float ret_dx_ = 0, ret_dy_ = -24;  // the reticle, from Link

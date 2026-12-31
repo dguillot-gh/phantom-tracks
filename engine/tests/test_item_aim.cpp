@@ -977,6 +977,24 @@ void test_item_hold_toggle() {
     CHECK(!h.latched() && held == 0);
 }
 
+// A path through targets that walk (AimCtx::route): it goes on to the next and ends, however they move.
+void test_route_walking() {
+    for (const float speed : {0.0f, 0.7f, 1.5f, 2.5f, 4.0f}) {
+        Rig r;
+        r.ctx = path_ctx();
+        r.run(AimRaw{}, 8);
+        r.ctx.route = 3;
+        bool down = false, up = false;
+        for (int f = 0; f < 60 && !up; f++) {
+            for (int i = 0; i < 3; i++) r.ctx.route_x[i] = 60.0f + 50.0f * float(i) + speed * float(f % 40), r.ctx.route_y[i] = 40.0f;
+            const AimOut o = r.run(AimRaw{});
+            if (down && !o.touch.on) up = true;
+            down = down || o.touch.on;
+        }
+        CHECK(down && up);
+    }
+}
+
 // The keyboard's direction keys aim every kind of item, the pen up or down, and do not walk Link while they do.
 void test_keys_aim() {
     for (const auto& ctx : {radial_ctx(), path_ctx(), reticle_ctx(), brush_ctx()}) {
@@ -1229,6 +1247,7 @@ int main() {
     test_brush_paints_and_lifts();
     test_brush_self_lift_and_b();
     test_item_hold_toggle();
+    test_route_walking();
     test_keys_aim();
     test_keys_or_mouse();
     test_stretch_fit_dual_and_touch();

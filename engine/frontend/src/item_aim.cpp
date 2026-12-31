@@ -256,7 +256,7 @@ static bool nearest_target(const AimCtx& c, float x, float y, float radius, floa
 // up at once. True: the pen is wanted down at want_.
 bool ItemAim::route_step(const AimCtx& c, const In& in) {
     if (!routing_) {
-        routing_ = true, route_had_ = true, leg_ = leg_hold_ = 0;
+        routing_ = true, route_had_ = true, leg_ = leg_hold_ = leg_near_ = 0;
         drawing_ = walking_back_ = seeded_ = to_lock_ = false, use_drop_ = 0, trail_n_ = 0;
         want_x_ = clamp_x(c.anchor_x), want_y_ = clamp_y(c.anchor_y);
         return true;
@@ -264,7 +264,7 @@ bool ItemAim::route_step(const AimCtx& c, const In& in) {
     if (in.cancel) return pen_.cancel(), leg_ = AimCtx::kMaxRoute, false;
     // Faster than a hand's stroke, and a frame's rest is enough: the games were seen to take every corner this way.
     constexpr float kRouteStep = 16.0f;
-    constexpr int kRouteHold = 1;
+    constexpr int kRouteHold = 1, kRouteNear = 4;
     pen_.set_max_step(kRouteStep);
     if (leg_ >= c.route) return false;
     const float dx = clamp_x(c.route_x[leg_]) - want_x_, dy = clamp_y(c.route_y[leg_]) - want_y_, d = std::hypot(dx, dy);
@@ -272,7 +272,9 @@ bool ItemAim::route_step(const AimCtx& c, const In& in) {
     if (d > 0.01f) want_x_ += dx / d * v, want_y_ += dy / d * v;
     const bool there = d - v < 1.0f && std::hypot(pen_.pen_x() - want_x_, pen_.pen_y() - want_y_) < 1.5f;
     leg_hold_ = there ? leg_hold_ + 1 : 0;
-    if (leg_hold_ >= kRouteHold) leg_++, leg_hold_ = 0;
+    // (an enemy walking on is never quite reached: the pen stays a pixel or two behind)
+    leg_near_ = d - v < 1.0f ? leg_near_ + 1 : 0;
+    if (leg_hold_ >= kRouteHold || leg_near_ >= kRouteNear) leg_++, leg_hold_ = leg_near_ = 0;
     return leg_ < c.route;
 }
 
