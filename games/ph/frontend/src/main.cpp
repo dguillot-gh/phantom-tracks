@@ -8765,11 +8765,12 @@ int main(int argc, char** argv) {
         {  // "Button names in text": the controls the game's text names (ph_dialogue.hpp)
             ph::dialogue::set_enabled(settings.button_text && !rom_patched);
 #ifdef __ANDROID__
-            SDL_Gamepad* hint_pad = pads.empty() ? nullptr : pads.front();
+            constexpr bool phone = true;
 #else
             // (the hints name the keyboard's keys, a controller plugged in or not, until the player uses it: last_input.hpp)
-            SDL_Gamepad* hint_pad = pads.empty() || !last_input.pad() ? nullptr : pads.front();
+            constexpr bool phone = false;
 #endif
+            SDL_Gamepad* hint_pad = ntr::hint_device(phone, !pads.empty(), last_input.pad()) == ntr::HintDevice::Pad ? pads.front() : nullptr;
             TextControls tc = text_controls(settings.buttons, settings.pad_play && !rom_patched, settings.stick,
                                             settings.pad_mode, hint_pad, settings.button_icons);
             if (!(tc == text_shown)) text_shown = tc, ph::dialogue::set_controls(tc.scheme, tc.names);
@@ -8842,10 +8843,17 @@ int main(int argc, char** argv) {
                                : icons_on  ? ntr::icons::ds_button_icon(ds)
                                            : std::string(ntr::kDsButtonNames[ds]);
                     };
-                    hk.aim.use = pad_names && rt_free ? pad_text_name(pad, ntr::kPadRightTrigger, icons_on) : of(ntr::kDsA);
-                    hk.aim.back = of(ntr::kDsB), hk.aim.item = of(ntr::kDsR);
-                    const std::string stick = icons_on && pad_names ? ntr::icons::pad_icon(ntr::icons::pad_family(pad), ntr::icons::kStick) : "";
-                    hk.aim.pick = !stick.empty() ? stick : key_names ? ntr::tr("Arrows", "Flechas") : ntr::tr("Stick", "Palanca");
+                    ntr::AimHintNames an;
+                    an.a = of(ntr::kDsA), an.b = of(ntr::kDsB), an.r = of(ntr::kDsR), an.rt_free = rt_free;
+                    if (pad_names) an.rt = pad_text_name(pad, ntr::kPadRightTrigger, icons_on);
+                    if (pad_names && icons_on) an.stick = ntr::icons::pad_icon(ntr::icons::pad_family(pad), ntr::icons::kStick);
+                    if (key_names) {
+                        const auto& key = settings.buttons.key;
+                        an.arrows = key[ntr::kDsUp] == SDL_SCANCODE_UP && key[ntr::kDsDown] == SDL_SCANCODE_DOWN &&
+                                    key[ntr::kDsLeft] == SDL_SCANCODE_LEFT && key[ntr::kDsRight] == SDL_SCANCODE_RIGHT;
+                        for (int i = 0; i < 4; i++) an.ways[i] = of(ntr::kDsUp + i);
+                    }
+                    hk.aim = ntr::aim_hint_keys(pad_names ? ntr::HintDevice::Pad : key_names ? ntr::HintDevice::Keys : ntr::HintDevice::Screen, an);
                 }
                 if (!(hk == hint_keys_shown)) {
                     hint_keys_shown = hk;
