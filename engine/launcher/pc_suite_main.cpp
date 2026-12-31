@@ -1317,6 +1317,8 @@ int run_screenshots(ntr::launcher::Window& win, const fs::path& dir) {
     { auto v = make(1, false); v.launcher_layout = 1; shot(v, 0, "side-by-side-one-rom.png"); }
     { auto v = make(0); v.launcher_layout = 1; v.update_available = true; v.update_banner = "Update available";
       shot(v, 0, "side-by-side-update.png"); }
+    { auto v = make(1); v.games[1].old_build = true; shot(v, 0, "home-old-build.png"); }
+    { auto v = make(0); v.launcher_layout = 1; v.games[0].old_build = true; shot(v, 0, "side-by-side-old-build.png"); }
     { auto v = make(0); v.launcher_layout = 1; shot(v, 0, "side-by-side-splash.png", 2.7); }
     { auto v = make(1); v.launcher_layout = 1; v.games[1].resume_time = "2026-12-13 21:41";
       shot(v, 0, "side-by-side-st-resume.png"); }
@@ -1727,7 +1729,7 @@ int main(int argc, char* argv[]) {
             }
             if (ge.can_play) {
                 const uintmax_t msz = fs::file_size(mod, ec) / (1024 * 1024);
-                ge.game_line = ge.old_build ? "Old build: Play rebuilds it" : "Built (" + std::to_string(msz) + " MB)";
+                ge.game_line = ge.old_build ? "Old build: updated before you play" : "Built (" + std::to_string(msz) + " MB)";
             } else {
                 ge.game_line = ge.installed ? "Ready to build from ROM" : "Not installed";
             }

@@ -648,7 +648,7 @@ std::vector<Window::Stop> Window::layout(const View& view) const {
                 s.at = {w_ - 208, btn_y, 176, btn_h};
                 s.action = Action::Play;
                 s.primary = true;
-                s.text = "Play";
+                s.text = launcher_ux::play_label(true, view.old_build);
                 stops.push_back(s);
 
                 Stop s2;
@@ -1339,7 +1339,7 @@ void Window::draw_side_by_side(const View& view, const std::vector<Stop>& stops)
     }
     const auto acts = home_actions(g.installed, !g.resume_time.empty());
     const PickerActions at = picker_actions(sel, raw, acts.resume, W);
-    pc_button(frect(at.play), g.installed ? "Play" : "Choose ROM", kGameLight[sel], true, ui_hot(stops, kUiPlay));
+    pc_button(frect(at.play), play_label(g.installed, g.old_build), kGameLight[sel], true, ui_hot(stops, kUiPlay));
     if (acts.resume)
         pc_button(frect(at.resume), "Resume", kGameLight[sel], false, ui_hot(stops, kUiContinue));
     pc_button(frect(at.details), "Details", kGameLight[sel], false, ui_hot(stops, kUiDetails));
@@ -1410,12 +1410,12 @@ void Window::draw_picker(const View& view, const std::vector<Stop>& stops) {
     round_rect({1092 - pw / 2 + 12, 202, 8, 8}, 4, colour, 255);
     text(1092 - pw / 2 + 26, bl(211, kBody), status, kBody, colour);
     const std::string line = !g.installed ? "Bring your own dump of the game."
-                             : g.old_build ? "Play updates the game build first."
+                             : g.old_build ? "The game build is updated first."
                              : !g.can_play ? "Play builds it from your ROM first."
                              : !g.resume_time.empty() ? "Resume point " + g.resume_time
                              : g.has_save ? "Save found. No resume point yet." : "No save yet.";
     text(1092 - text_width(fit(line, kNote, 276), kNote) / 2, 234, fit(line, kNote, 276), kNote, kMuted);
-    pc_button(home_play(), g.installed ? "Play" : "Choose ROM", kGameLight[sel], true, ui_hot(stops, kUiPlay));
+    pc_button(home_play(), play_label(g.installed, g.old_build), kGameLight[sel], true, ui_hot(stops, kUiPlay));
     if (g.installed) {
         pc_button(home_continue(), g.resume_time.empty() ? "No resume point" : "Resume where you quit", kGameLight[sel],
                   false, ui_hot(stops, kUiContinue), !g.resume_time.empty());
@@ -1454,7 +1454,7 @@ void Window::draw_game_page(const View& view, const std::vector<Stop>& stops) {
     if (view.update_available || view.update_ready)
         pc_button(update_rect(), update_label(view), kGold, false, ui_hot(stops, kUiUpdate), !view.update_downloading);
     scene_card(g, sel, {248, 84, 400, 288}, true);
-    const std::string rows[3] = {g.installed ? "Play" : "Choose ROM",
+    const std::string rows[3] = {play_label(g.installed, g.old_build),
                                  g.resume_time.empty() ? "No resume point" : "Resume where you quit",
                                  install_label(g)};
     for (int i = 0; i < 3; i++)
@@ -1949,7 +1949,7 @@ void Window::draw_hero(const View& view, const std::vector<Stop>& stops, uint32_
     // Bottom-left status pill + title + subtitle
     const float lx = cx + 32.0f;
     const bool old_build = view.can_play && view.old_build;
-    const std::string status_txt = old_build ? "Old build: Play rebuilds it" : view.can_play ? "Ready" : !view.rom_line.empty() ? "Needs build" : "ROM required";
+    const std::string status_txt = old_build ? "Old build: updated before you play" : view.can_play ? "Ready" : !view.rom_line.empty() ? "Needs build" : "ROM required";
     const uint32_t status_c = old_build ? kWarn : view.can_play ? kGood : !view.rom_line.empty() ? kWarn : kMuted;
     const float pill_w = text_width(status_txt, kSmall) + 28.0f;
     const SDL_FRect pill{lx, h_ - 156.0f, pill_w, 24.0f};
