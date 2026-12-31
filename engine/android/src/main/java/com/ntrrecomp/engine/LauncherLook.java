@@ -140,6 +140,8 @@ final class LauncherLook {
     private boolean focusHomeActive;
     private final OnboardingModel setup = new OnboardingModel();  // first-time setup
     private int setupReturnPage = PAGE_HERO;
+    private String setupSwitched;  // the help switch just used: the page is drawn again, and stays where it was
+    private int setupScroll;
 
     LauncherLook(Activity a, GameConfig cfg) {
         this.a = a;
@@ -1864,11 +1866,14 @@ final class LauncherLook {
             });
             for (OnboardingModel.Helper iv : setup.helpers()) {
                 final int beforeCount = card.getChildCount();
-                toggleRow(card, iv.label, iv.on, accent, v -> {
+                final Runnable flip = () -> {
                     setup.toggle(iv.key);
+                    setupSwitched = iv.key;
+                    setupScroll = sv.getScrollY();
                     host.onRefresh();
-                });
-                if (initialFocus == null && card.getChildCount() > beforeCount) {
+                };
+                toggleRow(card, iv.label, iv.on, accent, v -> flip.run());
+                if ((initialFocus == null || iv.key.equals(setupSwitched)) && card.getChildCount() > beforeCount) {
                     final View rowView = card.getChildAt(beforeCount);
                     if (rowView instanceof LinearLayout && ((LinearLayout) rowView).getChildCount() > 1) {
                         initialFocus = ((LinearLayout) rowView).getChildAt(1);
@@ -1879,12 +1884,14 @@ final class LauncherLook {
                 card.addView(dtv);
                 // A tap on the words switches it too; a controller still stops only at the switch.
                 for (View v : new View[] {card.getChildAt(beforeCount), dtv}) {
-                    v.setOnClickListener(x -> {
-                        setup.toggle(iv.key);
-                        host.onRefresh();
-                    });
+                    v.setOnClickListener(x -> flip.run());
                     v.setFocusable(false);
                 }
+            }
+            if (setupSwitched != null) {
+                final int y = setupScroll;
+                sv.post(() -> sv.scrollTo(0, y));
+                setupSwitched = null;
             }
             body.addView(card, new LinearLayout.LayoutParams(-1, -2));
         } else {
