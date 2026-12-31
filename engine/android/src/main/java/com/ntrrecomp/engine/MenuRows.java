@@ -265,6 +265,10 @@ final class MenuRows {
         add("controls.free_camera", CONTROLS, MAIN, "", "Free camera", TOGGLE,
                 "On foot, the right stick turns the camera around Link (a little in temples).", false,
                 BOTH_GAMES, "");
+        add("camera.third_person_mode", CONTROLS, MAIN, "", "Third-person camera", CHOICE,
+                "Classic (Off): the game's camera as ever. Free Orbit: behind-player orbit camera. "
+                        + "Over-Shoulder Lock-On: tighter framing with target lock-on (default Off).", false,
+                BOTH_GAMES, "");
         add("controls.rumble", CONTROLS, MAIN, "", "Rumble", TOGGLE, "The controller rumbles when Link is hurt.",
                 false, PH, "");
         add("controls.aim_mode", CONTROLS, "ITEMS", "Item aiming", CHOICE,

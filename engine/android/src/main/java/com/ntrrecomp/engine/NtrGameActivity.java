@@ -320,6 +320,8 @@ public class NtrGameActivity extends SDLActivity {
         }
         NativeInput.nativeSetAdventureMenu(prefs.getBoolean("adventure_menu", true));  // (both games)
         NativeInput.nativeSetFreeCam(prefs.getBoolean("free_cam", false));  // (both games)
+        NativeInput.nativeSetThirdPersonMode(
+                Math.max(0, Math.min(2, prefs.getInt("camera.third_person_mode", 0))));  // (both games)
         NativeInput.nativeSetActionPrompt(prefs.getBoolean("action_prompt", false));  // (both games)
         NativeInput.nativeSetPromptStyle(ScopedPrefs.getPromptStyle(prefs));  // (both games)
         NativeInput.nativeSetButtonText(prefs.getBoolean("button_text", false));  // (both games)

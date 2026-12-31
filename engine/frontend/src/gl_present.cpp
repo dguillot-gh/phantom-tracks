@@ -1,4 +1,5 @@
 #include "gl_present.hpp"
+#include "../../remaster/camera/third_person_camera_gl_overlay.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -2050,6 +2051,15 @@ bool GlPresenter::can_display(const ntr::Frame& frame) const {
         checked_frame_texture_valid_ = !frame.gl_texture || glIsTexture(frame.gl_texture);
     }
     return checked_frame_texture_valid_;
+}
+
+void GlPresenter::draw_lock_on_letterbox(float letterbox_blend) {
+    const auto bars = remaster::camera::ComputeLockOnLetterbox(letterbox_blend);
+    if (!bars.visible) return;
+    const float bar_h = float(height_) * bars.bar_height_fraction;
+    if (bar_h <= 0.0f) return;
+    fill({0.0f, 0.0f, float(width_), bar_h}, 0xFF000000u);
+    fill({0.0f, float(height_) - bar_h, float(width_), bar_h}, 0xFF000000u);
 }
 
 }  // namespace ntr

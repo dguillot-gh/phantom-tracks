@@ -131,6 +131,8 @@ public:
     // `box` not 0: dark letters in a pale box, its foot at that share of `where`'s height (negative: its top).
     void draw_top_subtitles_on_bottom(const Rect& where, int wide_extra, float ui, float box = 0);
     void fill(const Rect& where, uint32_t argb);
+    // Optional lock-on letterbox bars (third_person_camera_gl_overlay.hpp); no-op when blend <= 0.001f.
+    void draw_lock_on_letterbox(float letterbox_blend);
     // A soft drop shadow around `box`, fading out over `reach` pixels.
     void soft_shadow(const Rect& box, float reach, uint32_t argb);
     // The game's own sprites (rom_sprites.hpp): the atlas uploaded once, then one drawn into `dst` in its colours (at

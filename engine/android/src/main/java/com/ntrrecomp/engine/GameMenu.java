@@ -1478,6 +1478,12 @@ final class GameMenu {
                     });
             if (eur) cam.disable("USA release only: off on this Europe ROM.");
         }
+        choiceRow(list, "camera.third_person_mode", null,
+                new String[] {"Classic (Off)", "Free Orbit", "Over-Shoulder Lock-On"},
+                Math.max(0, Math.min(2, prefs.getInt("camera.third_person_mode", 0))), null, i -> {
+                    prefs.edit().putInt("camera.third_person_mode", i).apply();
+                    NativeInput.nativeSetThirdPersonMode(i);
+                });
         if (ph) {
             toggleRow(list, "controls.rumble", null, prefs.getBoolean("rumble", false), on -> {
                 prefs.edit().putBoolean("rumble", on).apply();

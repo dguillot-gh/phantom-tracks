@@ -42,6 +42,7 @@
 #include <SDL3/SDL_main.h>  // (SDL's Android activity calls SDL_main in libmain.so)
 #endif
 
+#include "third_person_camera_adapter.hpp"
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -470,6 +471,7 @@ struct Settings {
     bool free_sailing = true;     // PH enhancement: free sailing (ph_sailing.hpp)
     bool sailing_calls = false;   // Linebeck's sailing calls with it on (ph_sea_calls.hpp)
     bool free_cam = false;        // PH enhancement: free land camera
+    remaster::camera::ThirdPersonCameraConfig third_person_camera{};  // camera.third_person_* (default Off)
     bool adventure_menu = true;  // PH enhancement: one menu with tabs (ph_adventure.hpp)
     bool rumble = false;          // PH enhancement: controller rumble
     bool action_prompt = false;   // PH enhancement: action prompt HUD
@@ -611,6 +613,7 @@ Settings load_settings(const fs::path& p) {
         else if (k == "free_sailing") s.free_sailing = v != "0";
         else if (k == "sailing_calls") s.sailing_calls = v == "1";
         else if (k == "free_cam") s.free_cam = v == "1";
+        else if (remaster::camera::ApplyConfigKeyValue(s.third_person_camera, k, v)) {}
         else if (k == "adventure_menu") s.adventure_menu = v != "0";
         else if (k == "rumble") s.rumble = v == "1";
         else if (k == "action_prompt") s.action_prompt = v == "1";
@@ -727,6 +730,7 @@ bool save_settings(const fs::path& p, const Settings& s) {
     f << "free_sailing=" << (s.free_sailing ? 1 : 0) << "\n";
     f << "sailing_calls=" << (s.sailing_calls ? 1 : 0) << "\n";
     f << "free_cam=" << (s.free_cam ? 1 : 0) << "\n";
+    f << remaster::camera::SerializeConfigIni(s.third_person_camera);
     f << "adventure_menu=" << (s.adventure_menu ? 1 : 0) << "\n";
     f << "rumble=" << (s.rumble ? 1 : 0) << "\n";
     f << "action_prompt=" << (s.action_prompt ? 1 : 0) << "\n";
@@ -4618,6 +4622,7 @@ private:
             ms.free_sailing = view.free_sailing;
             ms.sailing_calls = view.sailing_calls;
             ms.free_cam = view.free_cam;
+            ms.third_person_mode = remaster::camera::ModeToInt(view.third_person_camera.mode);
             ms.adventure_menu = view.adventure_menu;
             ms.rumble = view.rumble;
             ms.action_prompt = view.action_prompt;
@@ -6821,6 +6826,7 @@ int main(int argc, char** argv) {
         ms.free_sailing = settings.free_sailing;
         ms.sailing_calls = settings.sailing_calls;
         ms.free_cam = settings.free_cam;
+        ms.third_person_mode = remaster::camera::ModeToInt(settings.third_person_camera.mode);
         ms.adventure_menu = settings.adventure_menu;
         ms.rumble = settings.rumble;
         ms.action_prompt = settings.action_prompt;
@@ -6966,6 +6972,7 @@ int main(int argc, char** argv) {
         settings.free_sailing = ms.free_sailing;
         settings.sailing_calls = ms.sailing_calls;
         settings.free_cam = ms.free_cam;
+        settings.third_person_camera.mode = remaster::camera::ModeFromInt(ms.third_person_mode);
         settings.adventure_menu = ms.adventure_menu;
         settings.rumble = ms.rumble;
         settings.action_prompt = ms.action_prompt;
@@ -8466,6 +8473,10 @@ int main(int argc, char** argv) {
             settings.sailing_calls = want != 0, changed = true;
         if (const int want = ntr::pad::free_cam.exchange(-1); want >= 0 && (want != 0) != settings.free_cam)
             settings.free_cam = want != 0, changed = true;
+        if (const int want = ntr::pad::third_person_mode.exchange(-1); want >= 0) {
+            const auto mode = remaster::camera::ModeFromInt(want);
+            if (mode != settings.third_person_camera.mode) settings.third_person_camera.mode = mode, changed = true;
+        }
         if (const int want = ntr::pad::adventure_menu.exchange(-1); want >= 0 && (want != 0) != settings.adventure_menu)
             settings.adventure_menu = want != 0, changed = true;
         if (const int want = ntr::pad::rumble.exchange(-1); want >= 0 && (want != 0) != settings.rumble)

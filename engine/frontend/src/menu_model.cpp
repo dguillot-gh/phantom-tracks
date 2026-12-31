@@ -842,6 +842,16 @@ void controls_rows(const MenuState& s, std::vector<MenuRow>& out, int capture) {
     if (usa_only) r.reason = tr("USA release only: off on this Europe ROM.",
                                 "Solo edición EE. UU.: apagado en esta ROM europea.");
     out.push_back(std::move(r));
+    out.push_back(choice(kRowThirdPersonMode, "camera.third_person_mode",
+                         tr("Third-person camera", "Cámara en tercera persona"),
+                         {tr("Classic (Off)", "Clásica (apagada)"),
+                          tr("Free Orbit", "Órbita libre"),
+                          tr("Over-Shoulder Lock-On", "Sobre el hombro con fijado")},
+                         std::clamp(s.third_person_mode, 0, 2),
+                         tr("Classic (Off): the game's camera as ever. Free Orbit: behind-player orbit camera. "
+                            "Over-Shoulder Lock-On: tighter framing with target lock-on (default Off).",
+                            "Clásica (apagada): la cámara original del juego. Órbita libre: cámara orbital detrás "
+                            "del jugador. Sobre el hombro con fijado: encuadre cerrado con fijado de blanco.")));
     if (ph) {
         out.push_back(toggle(kRowRumble, "controls.rumble", tr("Rumble", "Vibración"), s.rumble,
                              tr("The controller rumbles when Link is hurt.",
@@ -1498,6 +1508,9 @@ MenuResult choose_row(int id, int c, MenuState& s) {
         case kRowFreeCam:
             if (c == 1 && s.europe && s.game == MenuGame::SpiritTracks) return MenuResult::None;
             s.free_cam = c == 1;
+            break;
+        case kRowThirdPersonMode:
+            s.third_person_mode = std::clamp(c, 0, 2);
             break;
         case kRowAdventureMenu:
             if (c == 1 && s.europe && s.game == MenuGame::SpiritTracks) return MenuResult::None;

@@ -10,6 +10,8 @@ add_library(ntr_runtime STATIC
   src/gl_cinema.cpp
   src/gl_lighting.cpp
   ../remaster/realtime_light.cpp
+  ../remaster/camera/third_person_camera.cpp
+  ../remaster/camera/third_person_camera_config_codec.cpp
   src/gx_match.cpp
   src/gx_ahead.cpp
   src/gx_stream.cpp

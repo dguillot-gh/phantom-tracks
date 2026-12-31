@@ -86,6 +86,7 @@ extern std::atomic<int> goron_direct;  // 0 off, 1 on (gongoron_ph.hpp)
 extern std::atomic<int> free_sailing;    // 0 off, 1 on (ph_sailing.hpp; USA only)
 extern std::atomic<int> sailing_calls;   // 0 off, 1 on (ph_sea_calls.hpp)
 extern std::atomic<int> free_cam;        // 0 off, 1 on
+extern std::atomic<int> third_person_mode;  // 0 Classic (Off), 1 Free Orbit, 2 Over-Shoulder Lock-On; -1 no change
 extern std::atomic<int> adventure_menu;  // 0 off, 1 on
 // A menu the game draws over itself is open (Phantom Hourglass's adventure menu): the phone's Back closes it
 // (overlay_back, taken by the game thread) instead of asking to quit.

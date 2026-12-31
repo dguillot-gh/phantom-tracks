@@ -426,6 +426,13 @@ add_executable(test_realtime_light ${NTR_ENGINE_DIR}/tests/test_realtime_light.c
 target_include_directories(test_realtime_light PRIVATE ${NTR_ENGINE_DIR}/remaster)
 add_test(NAME realtime_light COMMAND test_realtime_light)
 
+add_executable(test_third_person_camera
+  ${NTR_REPO_DIR}/tests/test_third_person_camera.cpp
+  ${NTR_ENGINE_DIR}/remaster/camera/third_person_camera.cpp
+  ${NTR_ENGINE_DIR}/remaster/camera/third_person_camera_config_codec.cpp)
+target_include_directories(test_third_person_camera PRIVATE ${NTR_REPO_DIR})
+add_test(NAME test_third_person_camera COMMAND test_third_person_camera)
+
 add_executable(test_input_mode ${NTR_ENGINE_DIR}/tests/test_input_mode.cpp)
 target_include_directories(test_input_mode PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
 add_test(NAME input_mode COMMAND test_input_mode)

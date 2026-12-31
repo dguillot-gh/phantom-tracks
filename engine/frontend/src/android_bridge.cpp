@@ -387,6 +387,10 @@ extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetFreeCam)(JNI
     ntr::pad::free_cam.store(on != JNI_FALSE ? 1 : 0);
 }
 
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetThirdPersonMode)(JNIEnv*, jclass, jint mode) {
+    ntr::pad::third_person_mode.store(mode >= 0 && mode <= 2 ? mode : 0);
+}
+
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetAdventureMenu)(JNIEnv*, jclass, jboolean on) {
     ntr::pad::adventure_menu.store(on != JNI_FALSE ? 1 : 0);
 }
