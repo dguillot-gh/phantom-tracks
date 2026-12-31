@@ -835,6 +835,12 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
     const int slot_idx = std::clamp(std::atoi(get("slot", "1").c_str()) - 1, 0, 11);
     const int screen_filter_idx = std::clamp(std::atoi(get("screen_filter", "0").c_str()), 0, 10);
     const int filter_strength_idx = std::clamp((std::atoi(get("filter_strength", "100").c_str()) + 5) / 10, 0, 10);
+    const std::string upscaler_val = get("upscaler", "off");
+    const int upscaler_idx =
+        (upscaler_val == "gsr" || upscaler_val == "GSR" || upscaler_val == "gsr1" || upscaler_val == "2") ? 2
+        : (upscaler_val == "fsr" || upscaler_val == "FSR" || upscaler_val == "fsr1" || upscaler_val == "1") ? 1
+                                                                                                             : 0;
+    const int upscaler_sharpness_idx = std::clamp((std::atoi(get("upscaler_sharpness", "50").c_str()) + 5) / 10, 0, 10);
     static const std::vector<std::string> kPercentSteps = {"0%",  "10%", "20%", "30%", "40%", "50%",
                                                            "60%", "70%", "80%", "90%", "100%"};
     std::vector<std::string> slots;
@@ -865,6 +871,12 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
          screen_filter_idx, {}, Kind::Stepper, int(Category::Graphics), "Post-process shader on the DS picture", "screen_filter"},
         {"Filter strength", kPercentSteps, filter_strength_idx, {}, Kind::Stepper, int(Category::Graphics),
          "Screen filter effect intensity", "filter_strength"},
+        {"Upscaler", {"Off", "FSR", "GSR"}, upscaler_idx, {}, Kind::Stepper, int(Category::Graphics),
+         screen_filter_idx != 0 ? "Paused while a Screen filter is active"
+                                : "Smooths the jagged edges of a low Resolution. FSR is the one for a PC",
+         "upscaler"},
+        {"Sharpness", kPercentSteps, upscaler_sharpness_idx, {}, Kind::Stepper, int(Category::Graphics),
+         "Upscaler sharpening strength (default 50%)", "upscaler_sharpness"},
         {"3D fixes", {"Off", "Fewer seams", "Stable textures", "Both"}, fixes, {}, Kind::Stepper, int(Category::Graphics), "Reduce polygon seams or texture warp", "fixes"},
         {"Widescreen", {"4:3", "16:10", "16:9", "21:9"}, wide_idx, {true, gpu, gpu, gpu}, Kind::Stepper, int(Category::Graphics), "", "wide"},
         {"3D frame rate", {"Off", "60", "120", "144", "165", "240"}, fr_idx, {}, Kind::Stepper, int(Category::Graphics), "Interpolate 3D motion", "frame_rate"},
@@ -996,7 +1008,7 @@ std::vector<std::pair<std::string, std::string>> defaults_for_category(int categ
             return {{"layout", "bottom"}, {"fullscreen", "0"}, {"fps", "0"}, {"fps_corner", "1"}};
         case Category::Graphics:
             return {{"renderer", "opengl"}, {"scale", "4"}, {"tex_filter", "0"}, {"smooth", "0"},
-                    {"screen_filter", "0"}, {"filter_strength", "100"},
+                    {"screen_filter", "0"}, {"filter_strength", "100"}, {"upscaler", "off"}, {"upscaler_sharpness", "50"},
                     {"fixes", "0"}, {"wide", "0"}, {"wide_mode", "1"}, {"frame_rate", "0"}};
         case Category::Audio:
             return {{"master_volume", "100"}, {"music_volume", "100"}, {"sfx_volume", "100"}, {"beep_volume", "100"},
@@ -1084,6 +1096,17 @@ void build_launch_args(std::vector<std::string>& args, const std::map<std::strin
     if (auto fs = cfg.find("filter_strength"); fs != cfg.end() && !fs->second.empty()) {
         args.push_back("--filter-strength");
         args.push_back(fs->second);
+    }
+    if (auto up = cfg.find("upscaler"); up != cfg.end() && !up->second.empty()) {
+        args.push_back("--upscaler");
+        const std::string& uv = up->second;
+        args.push_back((uv == "2" || uv == "gsr" || uv == "GSR" || uv == "gsr1") ? "gsr"
+                       : (uv == "1" || uv == "fsr" || uv == "FSR" || uv == "fsr1") ? "fsr"
+                                                                                   : "off");
+    }
+    if (auto us = cfg.find("upscaler_sharpness"); us != cfg.end() && !us->second.empty()) {
+        args.push_back("--upscaler-sharpness");
+        args.push_back(us->second);
     }
     if (auto mv = cfg.find("master_volume"); mv != cfg.end() && !mv->second.empty()) {
         args.push_back("--volume");
@@ -2089,7 +2112,11 @@ int main(int argc, char* argv[]) {
             } else if (key == "slot") {
                 ntr::suite_cfg::write_scoped_key(shared_ini_path, game_inis, settings_scope, "slot",
                                                  std::to_string(std::clamp(chosen + 1, 1, 12)));
-            } else if (key == "filter_strength" || key.ends_with("_volume")) {
+            } else if (key == "upscaler") {
+                static constexpr const char* kUpscalers[] = {"off", "fsr", "gsr"};
+                ntr::suite_cfg::write_scoped_key(shared_ini_path, game_inis, settings_scope, "upscaler",
+                                                 kUpscalers[std::clamp(chosen, 0, 2)]);
+            } else if (key == "filter_strength" || key == "upscaler_sharpness" || key.ends_with("_volume")) {
                 ntr::suite_cfg::write_scoped_key(shared_ini_path, game_inis, settings_scope, key,
                                                  std::to_string(std::clamp(chosen, 0, 10) * 10));
             } else if (!key.empty()) {

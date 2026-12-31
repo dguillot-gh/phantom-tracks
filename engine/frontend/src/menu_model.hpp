@@ -56,6 +56,8 @@ struct MenuState {
     int glow = 0;              // Glow / bloom (OpenGL renderer): 0 Off, 1 Soft, 2 Strong
     int screen_filter = 0;     // Post-processing screen filter (ScreenFilter, screen_filter.hpp): 0 None..10 DsColour
     int filter_strength = 100; // Screen filter strength percent: 0..100 (default 100)
+    int upscaler = 0;          // Spatial upscaler (Upscaler, upscaler.hpp): 0 Off, 1 FSR, 2 GSR
+    int upscaler_sharpness = 50; // Upscaler sharpness percent: 0..100 (default 50)
     int master_volume = 100;   // Master audio volume percent: 0..100 (default 100)
     int music_volume = 100, sfx_volume = 100, beep_volume = 100;  // the same for songs, effects, the low health beep
     bool mute_background = false;  // no sound while another program has the keyboard
@@ -213,7 +215,7 @@ enum MenuRowId {
     kRowSailSpeed, kRowSeaCam, kRowFreeSailing, kRowFreeCam, kRowRumble, kRowActionPrompt, kRowButtonText, kRowButtonIcons,
     kRowZeldaMove, kRowKeyZelda, kRowTwoScreen, kRowPromptStyle, kRowAdventureMenu,
     kRowVsync, kRowAutosave,
-    kRowMouse, kRowScreenFilter, kRowFilterStrength, kRowMasterVolume, kRowMusicVolume, kRowSfxVolume, kRowBeepVolume, kRowMuteBackground, kRowAudioReset, kRowTextSpeed, kRowDizziness, kRowQuickCycle, kRowFishing, kRowGoron, kRowLockOn, kRowAutoHourglass, kRowAutoPuzzles,
+    kRowMouse, kRowScreenFilter, kRowFilterStrength, kRowUpscaler, kRowUpscalerSharpness, kRowMasterVolume, kRowMusicVolume, kRowSfxVolume, kRowBeepVolume, kRowMuteBackground, kRowAudioReset, kRowTextSpeed, kRowDizziness, kRowQuickCycle, kRowFishing, kRowGoron, kRowLockOn, kRowAutoHourglass, kRowAutoPuzzles,
     kRowSailingCalls,
     kRowMouseCursor, kRowKeyCursor,
     kRowWheelCycle,

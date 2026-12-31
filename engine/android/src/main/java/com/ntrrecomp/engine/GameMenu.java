@@ -1397,6 +1397,34 @@ final class GameMenu {
                                     : "Sharp pixels has no strength adjustment. ")
                     + MenuRows.get("graphics.filter_strength").help);
         }
+
+        final int up = ScopedPrefs.getUpscaler(prefs);
+        final boolean upBlockedByFilter = sf != 0;
+        final Item upItem = choiceRow(list, "graphics.upscaler", null, ScopedPrefs.UPSCALER_NAMES, up, null, i -> {
+            prefs.edit().putInt("upscaler", i).apply();
+            NativeInput.nativeSetUpscaler(i, ScopedPrefs.getUpscalerSharpness(prefs));
+            rebuild("graphics.upscaler");
+        });
+        if (upBlockedByFilter) {
+            upItem.help("Paused while a Screen filter is active. Set Screen filter to None to use the upscaler.");
+        } else if (up == 1) {
+            upItem.help("AMD FSR 1: the smoothest edges, but it slows a phone down. GSR looks nearly the same.");
+        } else if (up == 2) {
+            upItem.help("Snapdragon GSR 1: nearly the same picture as FSR for much less work. The one for phones.");
+        }
+        final boolean upActive = up != 0 && !upBlockedByFilter;
+        final Item usItem = choiceRow(list, "graphics.upscaler_sharpness", null, ScopedPrefs.PERCENT_NAMES,
+                ScopedPrefs.upscalerSharpnessIndex(prefs), null, i -> {
+                    if (!upActive) return;
+                    final int pct = i * 10;
+                    prefs.edit().putInt("upscaler_sharpness", pct).apply();
+                    NativeInput.nativeSetUpscaler(ScopedPrefs.getUpscaler(prefs), pct);
+                });
+        if (!upActive) {
+            usItem.disable((upBlockedByFilter ? "Paused while a Screen filter is active. "
+                                              : "Turn on Upscaler first. ")
+                    + MenuRows.get("graphics.upscaler_sharpness").help);
+        }
     }
 
     // ---- CONTROLS ---------------------------------------------------------------------------------------------------

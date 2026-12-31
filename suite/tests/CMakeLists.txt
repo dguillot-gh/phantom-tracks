@@ -195,6 +195,11 @@ add_executable(test_screen_filter ${NTR_ENGINE_DIR}/tests/test_screen_filter.cpp
 target_include_directories(test_screen_filter PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME screen_filter COMMAND test_screen_filter)
 
+add_executable(test_upscaler ${NTR_ENGINE_DIR}/tests/test_upscaler.cpp ${NTR_ENGINE_DIR}/frontend/src/upscaler.cpp)
+target_include_directories(test_upscaler PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+target_compile_definitions(test_upscaler PRIVATE NTR_UPSCALER_NO_GL)
+add_test(NAME upscaler COMMAND test_upscaler)
+
 add_executable(test_realtime_light ${NTR_ENGINE_DIR}/tests/test_realtime_light.cpp ${NTR_ENGINE_DIR}/remaster/realtime_light.cpp)
 target_include_directories(test_realtime_light PRIVATE ${NTR_ENGINE_DIR}/remaster)
 add_test(NAME realtime_light COMMAND test_realtime_light)

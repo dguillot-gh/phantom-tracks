@@ -1,6 +1,7 @@
 // The in-game menu's rows (menu_model.hpp).
 #include "menu_model.hpp"
 #include "screen_filter.hpp"
+#include "upscaler.hpp"
 #include "tr.hpp"
 
 #include <algorithm>
@@ -701,6 +702,30 @@ void graphics_rows(const MenuState& s, std::vector<MenuRow>& out) {
                                 "Elige primero un filtro distinto de Ninguno.")
                            : tr("Sharp pixels has no strength adjustment.",
                                 "Píxeles nítidos no tiene ajuste de intensidad.");
+        }
+        out.push_back(std::move(r));
+
+        const Upscaler up = Upscaler(std::clamp(s.upscaler, 0, kUpscalerCount - 1));
+        const bool blocked_by_filter = sf != ScreenFilter::None;
+        std::vector<std::string> upscalers;
+        upscalers.reserve(kUpscalerCount);
+        for (int i = 0; i < kUpscalerCount; i++) upscalers.emplace_back(upscaler_name(Upscaler(i)));
+        r = choice(kRowUpscaler, "graphics.upscaler", tr("Upscaler", "Escalador"),
+                   std::move(upscalers), int(up), upscaler_help(up, blocked_by_filter));
+        r.section = tr("UPSCALER", "ESCALADOR");
+        out.push_back(std::move(r));
+
+        const bool up_active = up != Upscaler::Off && !blocked_by_filter;
+        r = choice(kRowUpscalerSharpness, "graphics.upscaler_sharpness", tr("Sharpness", "Nitidez"),
+                   kPercentSteps, std::clamp((clamp_upscaler_sharpness(s.upscaler_sharpness) + 5) / 10, 0, 10),
+                   tr("How strong upscaler sharpening is (0% is minimum; default 50%).",
+                      "Qué tan fuerte es la nitidez del escalador (0% es el mínimo; por defecto 50%)."));
+        if (!up_active) {
+            r.reason = blocked_by_filter
+                           ? tr("Paused while a Screen filter is active.",
+                                "En pausa mientras haya un filtro de pantalla activo.")
+                           : tr("Turn on Upscaler first.",
+                                "Activa primero el Escalador.");
         }
         out.push_back(std::move(r));
     }
@@ -1423,6 +1448,15 @@ MenuResult choose_row(int id, int c, MenuState& s) {
             if (!screen_filter_has_strength(ScreenFilter(std::clamp(s.screen_filter, 0, kScreenFilterCount - 1))))
                 return MenuResult::None;
             s.filter_strength = std::clamp(c, 0, 10) * 10;
+            break;
+        case kRowUpscaler:
+            s.upscaler = std::clamp(c, 0, kUpscalerCount - 1);
+            break;
+        case kRowUpscalerSharpness:
+            if (Upscaler(std::clamp(s.upscaler, 0, kUpscalerCount - 1)) == Upscaler::Off ||
+                ScreenFilter(std::clamp(s.screen_filter, 0, kScreenFilterCount - 1)) != ScreenFilter::None)
+                return MenuResult::None;
+            s.upscaler_sharpness = std::clamp(c, 0, 10) * 10;
             break;
         case kRowMasterVolume:
             s.master_volume = std::clamp(c, 0, 10) * 10;

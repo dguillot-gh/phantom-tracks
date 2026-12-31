@@ -458,6 +458,8 @@ struct Settings {
     int glow = 0;             // glow / bloom (0 Off, 1 Soft, 2 Strong)
     int screen_filter = 0;     // post-processing screen filter (ScreenFilter, screen_filter.hpp)
     int filter_strength = 100; // screen filter intensity percent (0..100)
+    int upscaler = 0;          // spatial upscaler (Upscaler, upscaler.hpp): 0 Off, 1 FSR, 2 GSR
+    int upscaler_sharpness = 50; // upscaler sharpness percent (0..100)
     int master_volume = 100;   // host master audio volume percent (0..100)
     int music_volume = 100, sfx_volume = 100, beep_volume = 100;  // the same for the songs, the effects, the low health beep
     bool mute_background = false;  // no sound while another program has the keyboard (PC)
@@ -588,6 +590,10 @@ Settings load_settings(const fs::path& p) {
             s.screen_filter = int(ntr::parse_screen_filter(v));
         } else if (k == "filter_strength") {
             s.filter_strength = std::clamp(std::atoi(v.c_str()), 0, 100);
+        } else if (k == "upscaler") {
+            s.upscaler = int(ntr::parse_upscaler(v));
+        } else if (k == "upscaler_sharpness") {
+            s.upscaler_sharpness = ntr::clamp_upscaler_sharpness(std::atoi(v.c_str()));
         } else if (k == "master_volume") {
             s.master_volume = std::clamp(std::atoi(v.c_str()), 0, 100);
         } else if (k == "music_volume") {
@@ -713,6 +719,8 @@ bool save_settings(const fs::path& p, const Settings& s) {
     f << "glow=" << std::clamp(s.glow, 0, 2) << "\n";
     f << "screen_filter=" << s.screen_filter << "\n";
     f << "filter_strength=" << s.filter_strength << "\n";
+    f << "upscaler=" << ntr::upscaler_key(ntr::Upscaler(std::clamp(s.upscaler, 0, ntr::kUpscalerCount - 1))) << "\n";
+    f << "upscaler_sharpness=" << ntr::clamp_upscaler_sharpness(s.upscaler_sharpness) << "\n";
     f << "master_volume=" << s.master_volume << "\n";
     f << "music_volume=" << s.music_volume << "\n";
     f << "sfx_volume=" << s.sfx_volume << "\n";
@@ -4107,6 +4115,9 @@ private:
         gl_->set_screen_filter(
             ntr::ScreenFilter(std::clamp(view.screen_filter, 0, ntr::kScreenFilterCount - 1)),
             float(std::clamp(view.filter_strength, 0, 100)) / 100.0f, single && single_.custom);
+        gl_->set_upscaler(
+            ntr::Upscaler(std::clamp(view.upscaler, 0, ntr::kUpscalerCount - 1)),
+            ntr::clamp_upscaler_sharpness(view.upscaler_sharpness));
         s_.touch_bend = gl_->screen_bend();
         ntr::HintKeys hint_keys;  // (the key hints' controls, from the window's thread)
         ntr::HintHits hint_hits;  // (where this frame's key hints are)
@@ -4604,6 +4615,8 @@ private:
             ms.glow = view.glow;
             ms.screen_filter = view.screen_filter;
             ms.filter_strength = view.filter_strength;
+            ms.upscaler = view.upscaler;
+            ms.upscaler_sharpness = view.upscaler_sharpness;
             ms.master_volume = view.master_volume;
             ms.music_volume = view.music_volume;
             ms.sfx_volume = view.sfx_volume;
@@ -6198,11 +6211,11 @@ int main(int argc, char** argv) {
     int vsync_arg = -1;        // -1 unset, 0 off, 1 on
     int smooth_cuts_arg = -1;  // -1 unset, 0 off, 1 on
     uint64_t gx_dump_arg = 0;
-    std::string renderer_arg, textures_arg, frame_rate_arg, cinema_arg, screen_filter_arg;
+    std::string renderer_arg, textures_arg, frame_rate_arg, cinema_arg, screen_filter_arg, upscaler_arg;
     bool lighting_arg = false;
     int ao_arg = -1;
     int glow_arg = -1;
-    int scale_arg = 0, fixes_arg = -1, language_arg = -2, filter_strength_arg = -1, master_volume_arg = -1;
+    int scale_arg = 0, fixes_arg = -1, language_arg = -2, filter_strength_arg = -1, upscaler_sharpness_arg = -1, master_volume_arg = -1;
     int music_volume_arg = -1, sfx_volume_arg = -1, beep_volume_arg = -1, mute_background_arg = -1;
     for (int i = 1; i < argc; i++) {
         const std::string a = argv[i];
@@ -6249,6 +6262,8 @@ int main(int argc, char** argv) {
         else if (a == "--glow" && i + 1 < argc) glow_arg = std::clamp(std::atoi(argv[++i]), 0, 2);
         else if (a == "--screen-filter" && has) screen_filter_arg = argv[++i];
         else if (a == "--filter-strength" && has) filter_strength_arg = std::atoi(argv[++i]);
+        else if (a == "--upscaler" && has) upscaler_arg = argv[++i];
+        else if (a == "--upscaler-sharpness" && has) upscaler_sharpness_arg = std::atoi(argv[++i]);
         else if (a == "--volume" && has) master_volume_arg = std::atoi(argv[++i]);
         else if (a == "--music-volume" && has) music_volume_arg = std::atoi(argv[++i]);
         else if (a == "--sfx-volume" && has) sfx_volume_arg = std::atoi(argv[++i]);
@@ -6470,6 +6485,9 @@ int main(int argc, char** argv) {
     }
     if (!screen_filter_arg.empty()) settings.screen_filter = int(ntr::parse_screen_filter(screen_filter_arg));
     if (filter_strength_arg >= 0) settings.filter_strength = std::clamp(filter_strength_arg, 0, 100);
+    if (!upscaler_arg.empty()) settings.upscaler = int(ntr::parse_upscaler(upscaler_arg));
+    if (upscaler_sharpness_arg >= 0)
+        settings.upscaler_sharpness = ntr::clamp_upscaler_sharpness(upscaler_sharpness_arg);
     if (master_volume_arg >= 0) settings.master_volume = std::clamp(master_volume_arg, 0, 100);
     if (music_volume_arg >= 0) settings.music_volume = std::clamp(music_volume_arg, 0, 100);
     if (sfx_volume_arg >= 0) settings.sfx_volume = std::clamp(sfx_volume_arg, 0, 100);
@@ -6807,6 +6825,8 @@ int main(int argc, char** argv) {
         ms.glow = settings.glow;
         ms.screen_filter = settings.screen_filter;
         ms.filter_strength = settings.filter_strength;
+        ms.upscaler = settings.upscaler;
+        ms.upscaler_sharpness = settings.upscaler_sharpness;
         ms.master_volume = settings.master_volume;
         ms.music_volume = settings.music_volume;
         ms.sfx_volume = settings.sfx_volume;
@@ -6952,6 +6972,8 @@ int main(int argc, char** argv) {
         settings.glow = ms.glow;
         settings.screen_filter = std::clamp(ms.screen_filter, 0, ntr::kScreenFilterCount - 1);
         settings.filter_strength = std::clamp(ms.filter_strength, 0, 100);
+        settings.upscaler = std::clamp(ms.upscaler, 0, ntr::kUpscalerCount - 1);
+        settings.upscaler_sharpness = ntr::clamp_upscaler_sharpness(ms.upscaler_sharpness);
         settings.master_volume = std::clamp(ms.master_volume, 0, 100);
         settings.music_volume = std::clamp(ms.music_volume, 0, 100);
         settings.sfx_volume = std::clamp(ms.sfx_volume, 0, 100);
@@ -8232,6 +8254,12 @@ int main(int argc, char** argv) {
         if (const int want = ntr::pad::filter_strength.exchange(-1);
             want >= 0 && want <= 100 && want != settings.filter_strength)
             settings.filter_strength = want, changed = true;
+        if (const int want = ntr::pad::upscaler.exchange(-1);
+            want >= 0 && want < ntr::kUpscalerCount && want != settings.upscaler)
+            settings.upscaler = want, changed = true;
+        if (const int want = ntr::pad::upscaler_sharpness.exchange(-1);
+            want >= 0 && want <= 100 && want != settings.upscaler_sharpness)
+            settings.upscaler_sharpness = want, changed = true;
         if (const int want = ntr::pad::master_volume.exchange(-1);
             want >= 0 && want <= 100 && want != settings.master_volume)
             settings.master_volume = want, changed = true;

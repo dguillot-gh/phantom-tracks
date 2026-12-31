@@ -374,6 +374,7 @@ void GlPresenter::shutdown() {
         if (fp.program) glDeleteProgram(fp.program);
         fp = FilterProgram{};
     }
+    upscaler_.shutdown();
     glDeleteProgram(program_);
     SDL_GL_MakeCurrent(window_, nullptr);
     SDL_GL_DestroyContext(context_);
@@ -770,9 +771,14 @@ bool GlPresenter::kept_screen(const Rect& where, bool smooth, float u0, float v0
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D_ARRAY, kept_tex_);
     if (draw_screen_filtered(where, u0, v0, u1, v1, kept_w_, kept_h_, 256, 192, 0.0f, 0)) return true;
+    // (before the upscaler too: a kept picture has no filter of its own yet, and reads as black without one)
     const int f = smooth ? GL_LINEAR : GL_NEAREST;
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, f);
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, f);
+    if (upscaler_.draw(where, u0, v0, u1, v1, kept_w_, kept_h_, 0, 0, false, false, offscreen_,
+                       screen_filter_ != ScreenFilter::None, width_, height_, shift_, fade_,
+                       [&] { quad(where, 0, 0, 1, 1); }))
+        return true;
     glUniform1i(u_mode_, 0);
     glUniform1f(u_layer_, 0.0f);
     glUniform1i(u_swap_, 0);
@@ -822,9 +828,15 @@ void GlPresenter::screen(const ntr::Frame& frame, int layer, const Rect& where, 
     const int swap = kEs && frame.top && frame.bottom ? 1 : 0;
     const bool rounded = round_.alpha > 0.0f;
     if (!rounded && draw_screen_filtered(where, u0, v0, u1, v1, tex_w, tex_h, ds_w, 192, layer_idx, swap)) return;
+    // (before the upscaler too: a kept picture has no filter of its own yet, and reads as black without one)
     const int f = smooth ? GL_LINEAR : GL_NEAREST;
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, f);
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, f);
+    if (!rounded &&
+        upscaler_.draw(where, u0, v0, u1, v1, tex_w, tex_h, int(layer_idx + 0.5f), swap, frame.top && frame.bottom,
+                       rounded, offscreen_, screen_filter_ != ScreenFilter::None, width_, height_, shift_, fade_,
+                       [&] { quad(where, 0, 0, 1, 1); }))
+        return;
     glUniform1i(u_mode_, rounded ? 9 : 0);
     glUniform1f(u_layer_, layer_idx);
     glUniform1i(u_swap_, swap);
@@ -2019,6 +2031,7 @@ bool GlPresenter::recover(std::string& error) {
     for (unsigned& t : ui_image_tex_) t = 0;
     for (int& w : ui_image_w_) w = 0;
     drop_ahead(false);
+    upscaler_.abandon();
     held_tex_[0] = held_tex_[1] = held_fbo_ = 0;
     wait_tex_ = 0, waiting_ = false;
     next_tex_[0] = next_tex_[1] = 0, changing_ = false;
