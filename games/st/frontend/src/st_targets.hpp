@@ -8,6 +8,8 @@
 namespace st {
 
 // ST item bitmask for data-driven actor/map-object targeting rules.
+constexpr uint32_t kStTorch = 0x534B4449u;  // SKDI
+
 enum StItemMask : uint16_t {
     kStItemNone      = 0,
     kStItemBoomerang = 1u << 0,
@@ -55,6 +57,9 @@ struct StTargetRule {
     const char* name = "";
     const char* source_fn = "";
 };
+
+// How far ahead of a moving target each item is aimed, as measured in the game.
+ntr::TargetLead st_item_lead(ntr::TargetItemKind item);
 
 // Release support table for ST ("bkie", "bkip", "bkip1").
 // When false, "Targets" gracefully falls back to "Item-aware".

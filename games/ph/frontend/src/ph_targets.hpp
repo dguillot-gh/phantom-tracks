@@ -63,6 +63,8 @@ bool ph_targets_release_supported(std::string_view release_code);
 
 // Convert a PH equipped item ID (from ph_aim.hpp) to shared TargetItemKind.
 // Shovel and Bombchu return Shovel / Bombchu (no targets).
+// How far ahead of a moving target each item is aimed, as measured in the game.
+ntr::TargetLead ph_item_lead(ntr::TargetItemKind item);
 ntr::TargetItemKind ph_item_to_target_kind(int ph_item_id);
 
 // Convert TargetItemKind to PhItemMask bit.

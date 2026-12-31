@@ -252,6 +252,30 @@ struct AimCtx;   // item_aim.hpp
 struct AimRaw;
 struct AimTuning;
 
+// Aiming ahead of what moves: how long what the item sends takes to get there, `start` frames and `per_unit` more for each
+// unit of the way. All 0: aimed at where the target is.
+struct TargetLead {
+    float start = 0, per_unit = 0;
+};
+// How fast each thing goes, from where it was in the frames before (units a frame, on the ground).
+class TargetMotion {
+public:
+    static constexpr int kMax = 32;
+    static constexpr float kFarthest = 2.0f;  // units ahead at most: it may turn round
+    void begin();  // once a frame, before the things
+    // Where it will be when the item is there: (x, z), moved on.
+    void ahead(uint64_t id, float dist, const TargetLead& lead, float& x, float& z);
+
+private:
+    struct Thing {
+        uint64_t id = 0;
+        float x = 0, z = 0, vx = 0, vz = 0;
+        int frames = 0;
+        bool seen = false;
+    };
+    Thing things_[kMax];
+};
+
 // Targets between the player's input and the item-aware aiming (item_aim.hpp): with a target chosen, step() makes the
 // item's own way of aiming go to it (AimCtx::target, route) and takes the input that chose it; with none in reach, in free
 // aim, or with the mouse or a finger, `ctx` and `raw` are left alone, so ItemAim does just what Item-aware does.

@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdlib>
 #include <limits>
 
 namespace ntr {
@@ -580,6 +581,41 @@ TargetOutput ItemTargetEngine::update(const TargetInput& in, const TargetList& c
     }
 
     return out;
+}
+
+void TargetMotion::begin() {
+    for (Thing& t : things_) {
+        if (!t.seen) t = Thing();
+        t.seen = false;
+    }
+}
+
+void TargetMotion::ahead(uint64_t id, float dist, const TargetLead& lead, float& x, float& z) {
+    Thing* t = nullptr;
+    for (Thing& k : things_)
+        if (k.id == id) t = &k;
+    if (!t)
+        for (Thing& k : things_)
+            if (k.id == 0) {
+                t = &k, k.id = id;
+                break;
+            }
+    if (!t) return;
+    // Both games move things every other frame: the speed is a mean over about eight. A leap is not a speed.
+    const float dx = x - t->x, dz = z - t->z;
+    if (t->frames > 0 && hypot2(dx, dz) < 1.0f) {
+        const float part = std::max(0.12f, 1.0f / float(t->frames + 1));
+        t->vx += (dx - t->vx) * part, t->vz += (dz - t->vz) * part;
+        t->frames++;
+    } else {
+        t->vx = t->vz = 0, t->frames = 1;
+    }
+    t->x = x, t->z = z, t->seen = true;
+    static const float scale = std::getenv("TA_LEAD") ? float(std::atof(std::getenv("TA_LEAD"))) : 1.0f;  // TEMPORARY
+    const float frames = (lead.start + lead.per_unit * dist) * scale;
+    float ax = t->vx * frames, az = t->vz * frames;
+    if (const float d = hypot2(ax, az); d > kFarthest) ax *= kFarthest / d, az *= kFarthest / d;
+    x += ax, z += az;
 }
 
 bool TargetAim::step(TargetItemKind item, const TargetList& now, bool touching, bool routing, bool pen_down,

@@ -4824,6 +4824,7 @@ private:
     ntr::TargetAim targets_;
     bool aim_targeted_ = false;
     std::vector<st::StWorldEntity> target_things_;
+    ntr::TargetMotion target_motion_;
     bool aim_at_target(ntr::AimCtx& ctx, ntr::AimRaw& raw, bool touching) {
         const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
         const ntr::TargetItemKind item = st::st_item_to_target_kind(ctx.item);
@@ -4834,7 +4835,8 @@ private:
         const char* course = st::warp::course_name(st::warp::current_course());
         const bool boss = course && std::strncmp(course, "b_", 2) == 0;  // (it has its own weak points: aimed at by the player)
         if (!boss && st::prompt::aim_camera().get(peek, cam) &&
-            st::prompt::world_entities(peek, st::prompt::release(), cam, s_.wide_layer.load() != 0 ? s_.wide_extra.load() : 0, target_things_, link)) {
+            st::prompt::world_entities(peek, st::prompt::release(), cam, s_.wide_layer.load() != 0 ? s_.wide_extra.load() : 0, target_things_, link,
+                                       &target_motion_, st::st_item_lead(item))) {
             st::st_build_target_list(item, link.x, link.z, target_things_.data(), int(target_things_.size()), list);
             list.facing_x = std::sin(link.facing), list.facing_z = std::cos(link.facing);
         }

@@ -58,6 +58,23 @@ int main() {
     ph::ph_build_target_list(ntr::TargetItemKind::Hammer, 0.0f, 0.0f, 0, &pot, 1, out);
     assert(out.count == 0);
 
+    // A crystal switch, until it is lit; a torch for the boomerang only; the shooting range's ghosts for the bow, though the
+    // game does not count them as enemies.
+    ph::PhWorldEntity thing{105, 16, true, false, false, false, false, 0.0f, 0.0f, 3.0f, 128.0f, 80.0f, true, 10.0f, 128.0f, 80.0f};
+    ph::ph_build_target_list(ntr::TargetItemKind::GrappleHook, 0.0f, 0.0f, 0, &thing, 1, out);
+    assert(out.count == 1 && out.items[0].kind == ntr::TargetKind::Switch);
+    thing.done = true;
+    ph::ph_build_target_list(ntr::TargetItemKind::GrappleHook, 0.0f, 0.0f, 0, &thing, 1, out);
+    assert(out.count == 0);
+    thing.done = false, thing.type_id = 59;
+    ph::ph_build_target_list(ntr::TargetItemKind::Boomerang, 0.0f, 0.0f, 0, &thing, 1, out);
+    assert(out.count == 1);
+    ph::ph_build_target_list(ntr::TargetItemKind::Bow, 0.0f, 0.0f, 0, &thing, 1, out);
+    assert(out.count == 0);
+    thing.type_id = 0x4D544748, thing.is_map_object = false, thing.world_z = -10.0f;
+    ph::ph_build_target_list(ntr::TargetItemKind::Bow, 0.0f, 0.0f, 0, &thing, 1, out);
+    assert(out.count == 1);
+
     std::puts("test_ph_targets: ALL PASSED");
     return 0;
 }

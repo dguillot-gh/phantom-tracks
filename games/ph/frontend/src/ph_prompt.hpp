@@ -58,7 +58,8 @@ bool link_at(const Peek& peek, uint32_t cam, float& sx, float& sy);
 struct Here {
     float x = 0, y = 0, z = 0, facing = 0;  // (radians, 0 towards +z)
 };
-void world_entities(const Peek& peek, const mapobj::Typer& types, uint32_t cam, int wide_extra, std::vector<PhWorldEntity>& out, Here& link);
+void world_entities(const Peek& peek, const mapobj::Typer& types, uint32_t cam, int wide_extra, std::vector<PhWorldEntity>& out, Here& link,
+                    ntr::TargetMotion* motion = nullptr, ntr::TargetLead lead = {});
 
 struct Shown {
     bool on = false;

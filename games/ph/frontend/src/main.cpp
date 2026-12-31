@@ -5195,13 +5195,15 @@ private:
     ntr::TargetAim targets_;
     bool aim_targeted_ = false;
     std::vector<ph::PhWorldEntity> target_things_;
+    ntr::TargetMotion target_motion_;
     bool aim_at_target(ntr::AimCtx& ctx, ntr::AimRaw& raw, bool touching) {
         const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
         const ntr::TargetItemKind item = ph::ph_item_to_target_kind(ctx.item);
         ntr::TargetList list;
         ph::prompt::Here link;
         ph::prompt::world_entities(peek, types_, ph::freecam::active_camera(peek, ph::freecam::camera_table(s_.europe)),
-                                   s_.wide_layer.load() != 0 ? s_.wide_extra.load() : 0, target_things_, link);
+                                   s_.wide_layer.load() != 0 ? s_.wide_extra.load() : 0, target_things_, link,
+                                   &target_motion_, ph::ph_item_lead(item));
         const char* course = ph::warp::course_name(ph::warp::current_course());
         if (!course || std::strncmp(course, "boss", 4) != 0)  // (a boss has its own weak points: aimed at by the player)
             ph::ph_build_target_list(item, link.x, link.z, lock_.actor(), target_things_.data(), int(target_things_.size()), list);
