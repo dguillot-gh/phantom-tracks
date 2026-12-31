@@ -862,6 +862,13 @@ void controls_rows(const MenuState& s, std::vector<MenuRow>& out, int capture) {
                          {"1", "2", "3", "4", "5"}, s.aim_speed,
                          tr("How fast the stick draws a path or moves the reticle while aiming an item.",
                             "Qué tan rápido traza una ruta o mueve la mira la palanca al apuntar.")));
+    if (ph)
+        out.push_back(choice(kRowBombchuMode, "controls.bombchu_mode", tr("Bombchu", "Bombchu"),
+                             {tr("Draw a route", "Dibujar ruta"), tr("Drive it", "Conducirlo")}, s.bombchu_mode,
+                             tr("Draw a route: its map comes up, as in the original. Drive it: with L or R held, RT or A sends "
+                                "it off, the left stick steers it, and RT or A explodes it.",
+                                "Dibujar ruta: sale su mapa, como en el original. Conducirlo: con L o R pulsado, RT o A lo "
+                                "lanza, la palanca izquierda lo guía y RT o A lo hace explotar.")));
     out.push_back(toggle(kRowCannonAssist, "controls.cannon_assist", tr("Cannon aim assist", "Ayuda de puntería del cañón"),
                          s.cannon_assist,
                          ph ? tr("At sea, the stick's crosshair slows over an enemy, settles on it and follows it, and the shot goes to it. USA release.",
@@ -1450,6 +1457,7 @@ MenuResult choose_row(int id, int c, MenuState& s) {
         case kRowStartHold: s.start_hold = c == 1; break;
         case kRowAimMode: s.aim_mode = std::clamp(c, 0, 2); break;
         case kRowAimSpeed: s.aim_speed = std::clamp(c, 0, 4); break;
+        case kRowBombchuMode: s.bombchu_mode = std::clamp(c, 0, 1); break;
         case kRowItemHold: s.item_hold = std::clamp(c, 0, 1); break;
         case kRowCannonAssist: s.cannon_assist = c == 1; break;
         case kRowQuickCycle: s.quick_cycle = c == 1; break;

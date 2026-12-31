@@ -102,6 +102,7 @@ ov035 021816ac before  ph_rub_clash             # RYDM: its RUB! clash, each tic
 ov035 021824c0 before  ph_rub_clash             # RYDM: ...and its other one
 ov031 0217ed3c before  ph_shop_ware             # ActorShopItemBase::vfunc_14: a shop's ware, each frame (shop selector)
 ov014 0213f2d8 before  ph_pad_face              # PlayerLink::func_ov014_0213f37c, after Link's update (locked on: the way he looks)
+ov014 02124364 before  ph_chu_steer             # the Bombchu on its way, each frame (r0: it; "Bombchu: Drive it")
 ov005 0210b0e4 at      ph_pad_push      =ebfe958b  # LinkStateInteract, a block held: bl PlayerControl::func_020b0778 (arrows)
 ov005 0210b284 at      ph_pad_push_hold =ebfe95f2  # LinkStateInteract, a push step: bl PlayerControl::CheckNotTouching
 ov005 0210bbc8 at      ph_pad_lever     =ebfe92d2  # LinkStateFollow, a pull lever held: bl PlayerControl::func_020b0778 (arrows)

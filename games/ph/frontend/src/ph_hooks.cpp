@@ -23,6 +23,7 @@ extern "C" int ph_freecam_angle_1_4(NtrCpu* c);  // ph_freecam.cpp
 extern "C" int ph_freecam_angle_3_5(NtrCpu* c);  // ph_freecam.cpp
 extern "C" int ph_freecam_screen_angle(NtrCpu* c);  // ph_freecam.cpp
 extern "C" int ph_freecam_grab_angle(NtrCpu* c);  // ph_freecam.cpp
+extern "C" void ph_chu_steer(NtrCpu* c);  // ph_chu_drive.cpp
 extern "C" void ph_slate_update(NtrCpu* c);  // ph_fast_travel_hooks.cpp
 extern "C" int ph_slate_frog(NtrCpu* c);  // ph_fast_travel_hooks.cpp
 
@@ -213,6 +214,7 @@ void* find_hook(const char* name) {
         {"ph_pad_put", reinterpret_cast<void*>(&ph_pad_put)},
         {"ph_pad_release", reinterpret_cast<void*>(&ph_pad_release)},
         {"ph_pad_face", reinterpret_cast<void*>(&ph_pad_face)},
+        {"ph_chu_steer", reinterpret_cast<void*>(&ph_chu_steer)},
         {"ph_pad_post", reinterpret_cast<void*>(&ph_pad_post)},
         {"ph_pad_dialog", reinterpret_cast<void*>(&ph_pad_dialog)},
         {"ph_rub_clash", reinterpret_cast<void*>(&ph_rub_clash)},
