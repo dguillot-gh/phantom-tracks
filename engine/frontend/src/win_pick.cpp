@@ -54,6 +54,27 @@ std::string win_pick_zip(std::string& error) {
     return out;
 }
 
+// UTF-8 path of the picked picture (the launcher's background, launcher_background.hpp); "" when cancelled.
+std::string win_pick_picture(std::string& error) {
+    wchar_t file[4096] = L"";
+    OPENFILENAMEW ofn = {};
+    ofn.lStructSize = sizeof(ofn);
+    ofn.lpstrFilter = L"Pictures (*.png, *.jpg)\0*.png;*.jpg;*.jpeg\0All files (*.*)\0*.*\0";
+    ofn.lpstrFile = file;
+    ofn.nMaxFile = DWORD(sizeof(file) / sizeof(file[0]));
+    ofn.lpstrTitle = L"Choose a picture for the launcher background";
+    ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_EXPLORER;
+    if (!GetOpenFileNameW(&ofn)) {
+        const DWORD code = CommDlgExtendedError();
+        if (code) error = "The file dialog failed (code " + std::to_string(code) + ").";
+        return "";
+    }
+    const int n = WideCharToMultiByte(CP_UTF8, 0, file, -1, nullptr, 0, nullptr, nullptr);
+    std::string out(n > 0 ? n - 1 : 0, '\0');
+    if (n > 1) WideCharToMultiByte(CP_UTF8, 0, file, -1, out.data(), n, nullptr, nullptr);
+    return out;
+}
+
 // UTF-8 path of the running exe.
 std::string win_exe_path() {
     wchar_t buf[4096];

@@ -943,7 +943,7 @@ std::vector<Window::Stop> Window::layout(const View& view) const {
 // ---- Drawing ----------------------------------------------------------------------------------------------------
 
 
-SDL_Texture* Window::ensure_file_texture(const std::string& path, int* w, int* h) {
+SDL_Texture* Window::ensure_file_texture(const std::string& path, int* w, int* h, bool chosen) {
     if (path.empty()) return nullptr;
     // Stat on every use and key the cache by path + mtime + size. The games
     // rewrite states/resume.png at the same path on every quit while this
@@ -988,7 +988,7 @@ SDL_Texture* Window::ensure_file_texture(const std::string& path, int* w, int* h
                     sum += v; sum2 += v * v; n++;
                 }
             const double mean = n ? sum / n : 0, var = n ? sum2 / n - mean * mean : 0;
-            if (var >= 64.0) {
+            if (chosen || var >= 64.0) {  // (a picture the player chose is shown whatever is in it)
                 c.tex = SDL_CreateTextureFromSurface(renderer_, surf);
                 c.w = surf->w; c.h = surf->h;
                 if (c.tex) {
@@ -1065,7 +1065,7 @@ OptGeom opt_geom(int rows) {
     for (int i = 0; i < rows; i++) {
         if (i == launcher_section_row(rows, 0) || i == launcher_section_row(rows, 1) ||
             i == launcher_section_row(rows, 2)) { if (i) y += 8; g.section_y.push_back(y); y += 26; }
-        g.row_y.push_back(y); y += 40;
+        g.row_y.push_back(y); y += rows > 10 ? 36 : 40;  // (every row stays inside the card)
     }
     return g;
 }
@@ -1129,6 +1129,15 @@ void Window::pc_button(const SDL_FRect& r, const std::string& label, uint32_t ac
 bool Window::scene_card(const GameEntry& g, int game, const SDL_FRect& r, bool picture) {
     round_rect({r.x - 1, r.y - 1, r.w + 2, r.h + 2}, 12, kBorder, 255);
     round_rect(r, 11, kGameGround[game], 255);  // the designed backdrop behind a contained picture
+    if (!g.background.empty()) {  // the player's own fills the card, its edges cut to fit
+        int bw = 0, bh = 0;
+        if (SDL_Texture* tex = ensure_file_texture(g.background, &bw, &bh, true); tex && bw > 0 && bh > 0) {
+            const float sc = std::max(r.w / bw, r.h / bh);
+            render_rounded_texture(renderer_, tex, {(bw - r.w / sc) / 2, (bh - r.h / sc) / 2, r.w / sc, r.h / sc},
+                                   float(bw), float(bh), r, r.h < 150 ? 7 : 11);
+            return false;
+        }
+    }
     if (picture && g.continue_picture && !g.resume_picture.empty()) {
         int pw = 0, ph = 0;
         if (SDL_Texture* tex = ensure_file_texture(g.resume_picture, &pw, &ph); tex && pw > 0 && ph > 0) {
@@ -1265,12 +1274,18 @@ void Window::draw_side_by_side(const View& view, const std::vector<Stop>& stops)
         const auto& g = view.games[size_t(i)];
         const double on = picker_on(raw, i);
         const float centre = i == 0 ? seam_mid / 2 : (seam_mid + W) / 2;
-        // A current continue picture when opted in, else the scene.
+        // The player's own picture, else a current continue picture when
+        // opted in, else the scene.
         SDL_Texture* tex = nullptr;
         int iw = 0, ih = 0;
         SDL_FRect src{};
         bool picture = false;
-        if (g.continue_picture && !g.resume_picture.empty()) {
+        if (!g.background.empty()) {
+            tex = ensure_file_texture(g.background, &iw, &ih, true);
+            if (iw <= 0 || ih <= 0) tex = nullptr;
+            src = {0, 0, float(iw), float(ih)};
+        }
+        if (!tex && g.continue_picture && !g.resume_picture.empty()) {
             tex = ensure_file_texture(g.resume_picture, &iw, &ih);
             if (tex && iw > 0 && ih > 0) {
                 const double sh = g.resume_bottom_half ? ih / 2.0 : ih;

@@ -89,6 +89,7 @@ struct GameEntry {
     const unsigned char* title_png = nullptr;  // original baked title sprite
     size_t title_png_size = 0;
     bool continue_picture = false;  // this game's own opt-in
+    std::string background;  // the player's own picture (launcher_background.hpp), before every other; "" = none
     bool has_save = false;
     std::string rom_path;    // where the ROM is, or where it goes
     std::string saves_path;
@@ -283,7 +284,7 @@ private:
     void close_edit();
     bool edit_event(View& view, const SDL_Event& e, Action& out);  // true: taken
     void draw_edit(const View& view);
-    SDL_Texture* ensure_file_texture(const std::string& path,int* w,int* h);
+    SDL_Texture* ensure_file_texture(const std::string& path,int* w,int* h, bool chosen = false);
     void draw_sidebar(const View& view, const std::vector<Stop>& stops, uint32_t accent);
     void draw_hero(const View& view, const std::vector<Stop>& stops, uint32_t accent);
     void draw_settings(const View& view, const std::vector<Stop>& stops, uint32_t accent);

@@ -257,8 +257,8 @@ int main() {
     assert(near(picker_canvas_w(1920, 1000), 1382.4) && near(picker_canvas_w(3440, 1000), 1920));
     assert(near(picker_canvas_w(0, 0), 1280) && near(picker_offset(1600), 160));
     // Launcher options: both games, then this game, then updates.
-    assert(launcher_section_row(10, 0) == 0 && launcher_section_row(10, 1) == 6 && launcher_section_row(10, 2) == 8);
-    assert(launcher_section_row(9, 1) == 5 && launcher_section_row(9, 2) == 7);  // no layout row
+    assert(launcher_section_row(11, 0) == 0 && launcher_section_row(11, 1) == 6 && launcher_section_row(11, 2) == 9);
+    assert(launcher_section_row(10, 1) == 5 && launcher_section_row(10, 2) == 8);  // no layout row
     {   // One press, one action: a PlayStation controller seen twice (the reported remap chaos)
         PadEcho e;
         assert(e.accept(0, 7, 1000));    // Cross on the real pad: starts listening

@@ -4,6 +4,7 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cctype>
 #include <chrono>
@@ -42,6 +43,7 @@
 #include "ntr/game_registry.hpp"
 #include "ntr/rom.hpp"
 #include "pc_launcher.hpp"
+#include "launcher_background.hpp"
 #include "launcher_ux_logic.hpp"
 #include "launcher_tracks.hpp"
 #include "pc_launcher_music.hpp"
@@ -91,6 +93,7 @@ namespace fs = std::filesystem;
 namespace ntr {
 std::string win_pick_rom(std::string& error);
 std::string win_pick_zip(std::string& error);
+std::string win_pick_picture(std::string& error);
 std::string win_exe_path();
 }  // namespace ntr
 #endif
@@ -283,6 +286,22 @@ std::string pick_save_pack_dialog(std::string& error) {
     std::string out;
     if (fgets(buf, sizeof(buf), pipe)) out = buf;
     pclose(pipe);
+    while (!out.empty() && (out.back() == '\n' || out.back() == '\r')) out.pop_back();
+    return out;
+#endif
+}
+
+// The player's own launcher background (launcher_background.hpp): a .png or .jpg; "" when cancelled.
+std::string pick_picture_dialog(std::string& error) {
+#ifdef _WIN32
+    return ntr::win_pick_picture(error);
+#else
+    FILE* pipe = popen("zenity --file-selection --title=\"Choose a picture for the launcher background\" --file-filter=\"Pictures (*.png, *.jpg) | *.png *.jpg *.jpeg *.PNG *.JPG *.JPEG\" 2>/dev/null", "r");
+    char buf[4096] = {};
+    std::string out;
+    if (pipe && fgets(buf, sizeof(buf), pipe)) out = buf;
+    const int status = pipe ? pclose(pipe) : -1;
+    if (status == -1 || (WIFEXITED(status) && WEXITSTATUS(status) == 127)) error = "No file picker available (install zenity).";
     while (!out.empty() && (out.back() == '\n' || out.back() == '\r')) out.pop_back();
     return out;
 #endif
@@ -1145,12 +1164,12 @@ std::string cfg_get(const std::map<std::string, std::string>& m, const std::stri
     return it != m.end() && !it->second.empty() ? it->second : d;
 }
 // Category 99: drawn by the launcher options screen, never by Settings.
-// Music and the continue picture are this game's own; volume and mute shared.
+// Music, the continue picture and the background are this game's own; volume and mute shared.
 void append_launcher_rows(std::vector<ntr::launcher::Option>& opts,
                           const std::map<std::string, std::string>& shared,
                           const std::map<std::string, std::string>& cfg, const std::string& game,
                           const std::vector<std::string>& files, const std::string& music_help,
-                          const std::string& update_status = "", bool two_games = true) {
+                          const std::string& update_status = "", bool two_games = true, bool background = false) {
     using Kind = ntr::launcher::Option::Kind;
     namespace ux = ntr::launcher_ux;
     (void)cfg;
@@ -1192,15 +1211,32 @@ void append_launcher_rows(std::vector<ntr::launcher::Option>& opts,
         "Plays every time the launcher opens. Any button skips it.", "splash_fade");
     row("Replay intro", {"Play it"}, 0, Kind::Action,
         "The opening intro again. The music does not restart.", "replay_intro");
-    // This game only: its music and continue picture.
+    // This game only: its music, continue picture and background.
     row("Music", music, ux::music_row_index(choice, tracks, files), Kind::Stepper, music_help, "ov_music");
     row("Continue picture", {"Scene", "Picture"}, picture != "0" ? 1 : 0, Kind::Stepper,
         "For this game: where you left off, or its scene. Anyone who opens this can see it.",
         "ov_continue_picture");
+    row("Background", {"Original scene", "Your picture"}, background ? 1 : 0, Kind::Stepper,
+        "For this game: a PNG or JPG of your own, shown before the scene and the continue picture. Original scene removes it.",
+        "ov_background");
     // Updates.
     row("Check automatically", {"Off", "On"}, cfg_get(shared, "update_auto", "1") != "0" ? 1 : 0, Kind::Toggle,
         "Check GitHub releases every 6 hours.", "update_auto");
     row("Check for updates", {"Check now"}, 0, Kind::Action, update_status, "check_updates");
+}
+
+// The colour in the middle of the home panel of one screenshot.
+std::array<int, 3> centre_of(const fs::path& png) {
+    std::array<int, 3> px{-1, -1, -1};
+    if (SDL_Surface* raw = SDL_LoadPNG(u8(png).c_str())) {
+        if (SDL_Surface* surf = SDL_ConvertSurface(raw, SDL_PIXELFORMAT_RGBA32)) {
+            auto* q = (uint8_t*)surf->pixels + 330 * surf->pitch + 578 * 4;
+            px = {q[0], q[1], q[2]};
+            SDL_DestroySurface(surf);
+        }
+        SDL_DestroySurface(raw);
+    }
+    return px;
 }
 
 // Headless screenshots of synthetic states: no data root, updater, music or
@@ -1348,18 +1384,7 @@ int run_screenshots(ntr::launcher::Window& win, const fs::path& dir) {
             fs::last_write_time(fixture, fs::file_time_type::clock::now() + std::chrono::seconds(stamp_s), e);
             return saved;
         };
-        auto centre = [&](const char* name) {
-            std::array<int, 3> px{-1, -1, -1};
-            if (SDL_Surface* raw = SDL_LoadPNG(u8(dir / name).c_str())) {
-                if (SDL_Surface* surf = SDL_ConvertSurface(raw, SDL_PIXELFORMAT_RGBA32)) {
-                    auto* q = (uint8_t*)surf->pixels + 330 * surf->pitch + 578 * 4;
-                    px = {q[0], q[1], q[2]};
-                    SDL_DestroySurface(surf);
-                }
-                SDL_DestroySurface(raw);
-            }
-            return px;
-        };
+        auto centre = [&](const char* name) { return centre_of(dir / name); };
         auto with_picture = [&] {
             auto v = make(0);
             v.games[0].continue_picture = true;
@@ -1379,6 +1404,38 @@ int run_screenshots(ntr::launcher::Window& win, const fs::path& dir) {
         proof = a && b && p0[0] > p0[2] + 80 && p1[2] > p1[0] + 80 && !(p2[2] > p2[0] + 80);
         std::fprintf(stderr, "continue picture proof: before %d,%d,%d after %d,%d,%d corrupt %d,%d,%d -> %s\n",
                      p0[0], p0[1], p0[2], p1[0], p1[1], p1[2], p2[0], p2[1], p2[2], proof ? "PASS" : "FAIL");
+    }
+    {   // The player's own background: chosen and removed again, in every place that shows a game's picture.
+        const fs::path from = dir / "background-source.png", own = dir / "background-game";
+        SDL_Surface* surf = SDL_CreateSurface(1920, 1080, SDL_PIXELFORMAT_RGBA32);
+        bool made = surf != nullptr;
+        for (int x = 0; surf && x < 1920; x += 120) {
+            const SDL_Rect band{x, 0, 120, 1080};
+            SDL_FillSurfaceRect(surf, &band, SDL_MapSurfaceRGB(surf, 30, Uint8(110 + x / 16), 60));
+        }
+        made = made && SDL_SavePNG(surf, u8(from).c_str());
+        SDL_DestroySurface(surf);
+        made = made && ntr::launcher_background::import_picture(from, own).empty();
+        auto with_background = [&](int sel, int layout) {
+            auto v = make(sel);
+            v.launcher_layout = layout;
+            v.games[0].background = u8(ntr::launcher_background::file(own));
+            for (auto& o : v.options) if (o.key == "ov_background" && sel == 0) o.chosen = 1;
+            return v;
+        };
+        shot(with_background(0, 0), 0, "background-home.png");
+        shot(with_background(1, 0), 0, "background-other-card.png");
+        shot(with_background(0, 0), 4, "background-game.png");
+        shot(with_background(0, 0), 5, "background-options.png");
+        shot(with_background(0, 1), 0, "background-side-by-side.png");
+        const auto on = centre_of(dir / "background-home.png");
+        made = made && ntr::launcher_background::remove(own);
+        shot(with_background(0, 0), 0, "background-gone.png");  // the file is missing: the scene again
+        const auto gone = centre_of(dir / "background-gone.png");
+        const bool good = made && on[1] > on[0] + 50 && on[1] > on[2] + 50 && gone != on;
+        std::fprintf(stderr, "background proof: own %d,%d,%d gone %d,%d,%d -> %s\n", on[0], on[1], on[2], gone[0], gone[1],
+                     gone[2], good ? "PASS" : "FAIL");
+        proof = proof && good;
     }
     std::fprintf(stderr, "screenshots %d/%d\n", ok, n);
     return ok == n && proof ? 0 : 1;
@@ -1753,6 +1810,7 @@ int main(int argc, char* argv[]) {
                     ge.resume_bottom_half = true;
                 }
             }
+            if (fs::is_regular_file(ntr::launcher_background::file(gdir), ec)) ge.background = u8(ntr::launcher_background::file(gdir));
             ge.rom_path = u8(ge.installed ? rom : gdir / "rom" / g.rom_filename);
             ge.saves_path = u8(gdir / "saves") + (u8(gdir).find('\\') != std::string::npos ? "\\" : "/");
             ge.continue_picture = cfg_get(shared_cfg, ntr::launcher_ux::continue_picture_key(g.id),
@@ -1883,7 +1941,8 @@ int main(int argc, char* argv[]) {
                 else if (active_rom.empty()) help = "No ROM to take it from. Your own .wav files in the music folder play too.";
                 else if (music.status() == ntr::launcher::Music::Status::Failed) help = "This one could not be made from your ROM.";
             }
-            append_launcher_rows(view.options, shared_cfg, active_merged, active_desc.id, music_files, help, view.launcher_update_status, games.size() == 2);
+            append_launcher_rows(view.options, shared_cfg, active_merged, active_desc.id, music_files, help, view.launcher_update_status, games.size() == 2,
+                                 !active_ge.background.empty());
         }
         {
             view.splash_fade = cfg_get(shared_cfg, "splash_fade", "0") != "0";
@@ -2031,6 +2090,16 @@ int main(int argc, char* argv[]) {
                 auto sh = ntr::suite_cfg::load_ini(shared_ini_path);
                 sh[ntr::launcher_ux::continue_picture_key(active_desc.id)] = std::to_string(chosen);
                 ntr::suite_cfg::save_ini(shared_ini_path, sh);
+            } else if (key == "ov_background") {
+                // Your picture asks for the file each time (a cancel changes nothing), Original scene removes the copy.
+                const fs::path dir = data_root / "games" / active_desc.id;
+                std::string err;
+                if (chosen == 0) {
+                    if (!ntr::launcher_background::remove(dir)) err = "Could not remove the background.";
+                } else if (const std::string picked = pick_picture_dialog(err); !picked.empty()) {
+                    err = ntr::launcher_background::import_picture(fs::u8path(picked), dir);
+                }
+                if (!err.empty()) toast_msg = err;
             } else if (key.rfind("ov_", 0) == 0) {  // this game's own settings.ini, whatever Settings' scope
                 const int scope = selected + 1;
                 auto write = [&](const std::string& k, const std::string& v) {
