@@ -2,6 +2,7 @@
 #include "st_hooks.hpp"
 #include "game.hpp"
 #include "st_text.hpp"
+#include "text_speed.hpp"
 
 #include <atomic>
 #include <cstdint>
@@ -27,17 +28,18 @@ constexpr Addresses kUsa = {0x027E0198, 0x01FFBDC8, 0x0204AEFC, 0x0204C38C, 0x02
                          0x02043E30, 0x02102904, 0x020D8690, 0x02070A7C,
                          {0x021855E8, 0x02185610, 0x02185638, 0x02185660},  // (player_demo: read in the ROM's ov113)
                          {0x021864E8, 0x02186510},                           // (and ov112)
-                         0x02070FE0, 0x020D8678, 0x021162FC, 0x020DEA58, 0x02138ED4, 0x02077570};
+                         0x02070FE0, 0x020D8678, 0x021162FC, 0x020DEA58, 0x02138ED4, 0x02077570,
+                         0x020B6288};
 constexpr Addresses kEur = {0x027E0198, 0x01FFBDC8, 0x0204AF1C, 0x0204C3AC, 0x0204AEFC, 0x02078698, 0x020764C0,
                          0x020BE574, 0x02088984, 0x020BCF80, 0x0218323C, 0x02070148, 0x01FFD43C, 0x02014230,
                          0x02043E50, 0x02102924, 0x020D86B0, 0x02070A9C,
                          {0x02185608, 0x02185630, 0x02185658, 0x02185680}, {0x02186508, 0x02186530}, 0x02071000,
-                         0x020D8698, 0x0211631C, 0, 0, 0};
+                         0x020D8698, 0x0211631C, 0, 0, 0, 0x020B62A8};
 constexpr Addresses kEur1 = {0x027E0198, 0x01FFBDC8, 0x0204AF1C, 0x0204C3AC, 0x0204AEFC, 0x020786CC, 0x020764F4,
                           0x020BE5B4, 0x020889D0, 0x020BCFC0, 0x0218343C, 0x0207017C, 0x01FFD43C, 0x02014230,
                           0x02043E50, 0x02102A44, 0x020D87D0, 0x02070AD0,
                           {0x02185808, 0x02185830, 0x02185858, 0x02185880}, {0x02186708, 0x02186730}, 0x02071034,
-                          0x020D87B8, 0x0211645C, 0, 0, 0};
+                          0x020D87B8, 0x0211645C, 0, 0, 0, 0x020B62F0};
 const Addresses* A = &kUsa;
 // gGame and the GameMode vtables + 8 (st_hooks.hpp, ModeAddresses).
 constexpr ModeAddresses kModeUsa = {0x02049A0C, 0x020C5A48, 0x020D1D6C, 0x020D7B48, 0x0204A068, 0x0204A0F0};
@@ -147,6 +149,30 @@ extern "C" void st_dsprot_detect_not(NtrCpu* c) {
     c->r[0] = 1;
 }
 
+// Faster text (engine text_speed.hpp): the step that types a message, run again in the same frame for its next letters.
+// ov000 0x020686B8 (`after`; Europe 0x020686D8): it writes the character at `this` +0xC and moves on. What it returns
+// goes back to the caller, so the last call's stays in r0.
+extern "C" void st_text_step(NtrCpu* c, const uint32_t* args) {
+    static bool again = false;
+    static ntr::text_speed::FirstLetterGuard guard;
+    const int more = ntr::text_speed::g_setting.load(std::memory_order_relaxed);
+    const uint32_t self = args[0];
+    if (again || more <= 0 || self < 0x02000000u || self >= 0x02400000u) return;
+    const uint32_t step = A == &kUsa ? 0x020686B8u : 0x020686D8u;
+    const auto peek16 = [c](uint32_t a) { return ntr_rd16(c, a); };
+    // (never on a page's first letter, nor on the last before a break or a code)
+    bool go = guard.own_call(ntr_rd32(c, self + 0xCu), peek16);
+    again = true;
+    for (int k = 0; k < more && go; k++) {
+        const uint32_t r14 = c->r[14];
+        for (int i = 0; i < 4; i++) c->r[i] = args[i];
+        ntr_call(c, step);
+        c->r[14] = r14;
+        go = guard.early_call(ntr_rd32(c, self + 0xCu), peek16);
+    }
+    again = false;
+}
+
 namespace {
 std::atomic<int> g_flute_pipe{-1};
 std::atomic<bool> g_flute_blow{false};
@@ -155,6 +181,7 @@ std::atomic<bool> g_flute_auto_blow{true};
 std::atomic<st::Breath> g_flute_breath{st::Breath::None};
 std::atomic<st::Pen> g_flute_pen{st::Pen::Up};
 std::atomic<int> g_mouth_pipe{2};  // the pipe the slide has under the mouth (at first the third, as when it is taken out)
+std::atomic<int> g_flute_slide{0}; // raw slide value at r0 + 0x2B8 in st_flute_screen
 // (the game thread's:)
 int g_breath_pipe = -1;     // the pipe a blow button sounds
 int g_sounded_pipe = -1;    // the pipe a button (or a song played by itself) sounded in the last update
@@ -238,6 +265,7 @@ extern "C" void st_flute_screen(NtrCpu* c) {
         slide = uint16_t(ntr_rd16(c, c->r[0] + kSlide));
         g_mouth_pipe.store(int(c->r[2]), std::memory_order_relaxed);
     }
+    g_flute_slide.store(int(int16_t(slide)), std::memory_order_relaxed);
     if (pipe >= 0) c->r[2] = uint32_t(pipe);
     // A button's note is over once another pipe comes under the mouth: the game would still take the last update's sound
     // for one note more, on that pipe.
@@ -448,6 +476,7 @@ void* find_hook(const char* name) {
         {"st_warp_scene_request", reinterpret_cast<void*>(&st_warp_scene_request)},
         {"st_warp_scene_load", reinterpret_cast<void*>(&st_warp_scene_load)},
         {"st_warp_adv_update", reinterpret_cast<void*>(&st_warp_adv_update)},
+        {"st_text_step", reinterpret_cast<void*>(&st_text_step)},
         {"st_bmg_entry", reinterpret_cast<void*>(&st_bmg_entry)},
         {"st_outfit_load_slot", reinterpret_cast<void*>(&st_outfit_load_slot)},
         {"st_outfit_has_uniform", reinterpret_cast<void*>(&st_outfit_has_uniform)},
@@ -491,6 +520,8 @@ void set_flute_breath(Breath breath) { g_flute_breath.store(breath, std::memory_
 
 void set_flute_pen(Pen pen) { g_flute_pen.store(pen, std::memory_order_relaxed); }
 int flute_pipe() { return g_mouth_pipe.load(std::memory_order_relaxed); }
+int flute_slide() { return g_flute_slide.load(std::memory_order_relaxed); }
+bool in_duet() { return g_duet_live.load(std::memory_order_relaxed) > 0; }
 
 void set_flute_auto_blow(bool on) { g_flute_auto_blow.store(on, std::memory_order_relaxed); }
 

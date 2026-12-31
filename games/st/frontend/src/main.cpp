@@ -82,6 +82,7 @@
 #include "cameras.hpp"
 #include "single_layers.hpp"
 #include "focus_ring.hpp"
+#include "quiet_badge.hpp"
 #include "single_draw.hpp"
 #include "title_words.hpp"
 #include "single_screen.hpp"
@@ -89,6 +90,7 @@
 #include "last_input.hpp"
 #include "mouse_cursor.hpp"
 #include "minimap.hpp"
+#include "notice.hpp"
 #include "ntr/rom.hpp"
 #include "ntr/runtime.hpp"
 #include "renderer_choice.hpp"
@@ -154,11 +156,14 @@
 #include "start_hold.hpp"
 #include "shop_select.hpp"
 #include "menu_select.hpp"
+#include "overlay_tap.hpp"
 #include "st_menus.hpp"
 #include "settings_file.hpp"
 #include "vehicle_input.hpp"
 #include "st_actions.hpp"
+#include "st_flute_buttons.hpp"
 #include "item_aim.hpp"
+#include "text_speed.hpp"
 #include "st_aim.hpp"
 #include "menu.hpp"
 #include "rom_art.hpp"
@@ -422,12 +427,16 @@ struct Settings {
     int aim_mode = 0;  // an item held ready (L / R): 0 aimed its own way (item_aim.hpp), 1 the Classic pointer
     int aim_speed = 2;  // the item-aware aiming's speed (drawing a path, moving the reticle): 0..4, 2 the middle
     int item_hold = 0;  // L / R and the item: 0 held while they are held, 1 a press holds it ready until the next (ItemHold)
+    int text_speed = 0;     // the game's messages: 0 as on the DS, 1 Fast, 2 Faster (text_speed.hpp)
+    bool dizziness = true;  // rolls or spins in a row leave Link dazed, as on the DS
+    bool cannon_assist = false;  // Cannon aim assist (cannon_aim.hpp)
     bool quick_cycle = true;  // D-pad Left/Right tapped quick-cycle unlocked items on foot (quick_wheel.hpp)
     int wheel_cycle = 0;      // Mouse wheel picks items on foot: 0 Off, 1 On, 2 Reversed (quick_wheel.hpp)
     bool pad_play = true;  // Button actions: the D-pad controls on the field, the pointer elsewhere (st_actions.hpp)
     int train = 7;         // the train's controls (st_train.hpp), bits: 1 on, 2 the reverse detent, 4 queued switches
     bool auto_duet = false;  // the Spirit Flute plays the player's part of a Lokomo duet (st_hooks.hpp)
     bool auto_blow = true;   // holding the flute's pipes blows by itself (st_hooks.hpp): no microphone needed
+    bool flute_buttons = false;  // per-pipe buttons and button prompts on the Spirit Flute (st_flute_buttons.hpp)
     int zelda_move = 0;      // Phantom Zelda (st_zelda.hpp): 0 Drawn path (the DS's), 1 Free move, 2 Direct (phantom_control.hpp)
     ntr::ButtonMap buttons = ntr::default_button_map();  // the pad editor's map (button_map.hpp)
     // The train's own buttons and keys (vehicle_binds.hpp; the launcher's Controller Mapping, Train): while it runs they
@@ -435,7 +444,7 @@ struct Settings {
     ntr::VehicleBinds train_binds = ntr::default_vehicle_binds(ntr::VehicleSet::Train);
     int language = kLangAuto;  // DS firmware language: -1 auto (system locale), 0-5 explicit DS code
     int clock = -1;            // DS clock (Runtime::set_clock): -1 Real (local time), 0-23 today at that hour
-    int autosave = 0;          // minutes of play between autosaves (autosave.hpp; 0: off)
+    int autosave = ntr::kAutosaveDefault;  // minutes of play between autosaves (autosave.hpp; 0: off)
     int autosave_card = 0;     // States: the autosave chosen in the menu (1-3), not a slot to save to (not kept)
     bool menu_pause = true;    // the game waits while the menu is open (Pause in this menu)
     int mouse_cursor = 0;      // the system's cursor over the game (mouse_cursor.hpp): 0 shown, 1 hidden while playing
@@ -558,6 +567,7 @@ Settings load_settings(const fs::path& p) {
         else if (k == "train_controls") s.train = (s.train & ~1) | (v == "1" ? 1 : 0);
         else if (k == "auto_duet") s.auto_duet = v == "1";
         else if (k == "auto_blow") s.auto_blow = v == "1";
+        else if (k == "flute_buttons") s.flute_buttons = st::flute_buttons::parse_setting(v);
         else if (k == "zelda_move") s.zelda_move = std::clamp(std::atoi(v.c_str()), 0, 2);
         else if (k == "reverse_detent") s.train = (s.train & ~2) | (v == "1" ? 2 : 0);
         else if (k == "queued_switches") s.train = (s.train & ~4) | (v == "1" ? 4 : 0);
@@ -571,6 +581,9 @@ Settings load_settings(const fs::path& p) {
         else if (k == "aim_mode") s.aim_mode = std::clamp(std::atoi(v.c_str()), 0, 1);
         else if (k == "aim_speed") s.aim_speed = std::clamp(std::atoi(v.c_str()), 0, 4);
         else if (k == "item_hold") s.item_hold = std::clamp(std::atoi(v.c_str()), 0, 1);
+        else if (k == "text_speed") s.text_speed = std::clamp(std::atoi(v.c_str()), 0, 2);
+        else if (k == "dizziness") s.dizziness = v == "1";
+        else if (k == "cannon_assist") s.cannon_assist = v == "1";
         else if (k == "quick_cycle") s.quick_cycle = v != "0";
         else if (k == "wheel_cycle") s.wheel_cycle = std::clamp(std::atoi(v.c_str()), 0, 2);
         else if (k == "pad_map") ntr::parse_pad_map(v, s.buttons);
@@ -677,6 +690,7 @@ bool save_settings(const fs::path& p, const Settings& s) {
     f << "train_controls=" << (s.train & 1) << "\n";
     f << "auto_duet=" << (s.auto_duet ? 1 : 0) << "\n";
     f << "auto_blow=" << (s.auto_blow ? 1 : 0) << "\n";
+    f << "flute_buttons=" << st::flute_buttons::format_setting(s.flute_buttons) << "\n";
     f << "zelda_move=" << s.zelda_move << "\n";
     f << "reverse_detent=" << ((s.train >> 1) & 1) << "\n";
     f << "queued_switches=" << ((s.train >> 2) & 1) << "\n";
@@ -690,6 +704,9 @@ bool save_settings(const fs::path& p, const Settings& s) {
     f << "aim_mode=" << s.aim_mode << "\n";
     f << "aim_speed=" << s.aim_speed << "\n";
     f << "item_hold=" << s.item_hold << "\n";
+    f << "text_speed=" << s.text_speed << "\n";
+    f << "dizziness=" << (s.dizziness ? 1 : 0) << "\n";
+    f << "cannon_assist=" << (s.cannon_assist ? 1 : 0) << "\n";
     f << "quick_cycle=" << (s.quick_cycle ? 1 : 0) << "\n";
     f << "wheel_cycle=" << s.wheel_cycle << "\n";
     f << "pad_map=" << ntr::pad_map_string(s.buttons) << "\n";
@@ -1001,6 +1018,13 @@ struct Shared {
     std::atomic<int> aim_key_x{0}, aim_key_y{0};  // the keyboard's direction keys, when they aim (item_aim.hpp, KeyAim)
     std::atomic<bool> flute_active{false};
     std::atomic<int> flute_pipe{-1};
+    std::atomic<bool> flute_buttons_ok{false};
+    std::atomic<bool> flute_buttons{false};
+    std::atomic<bool> flute_text_box{false};
+    std::atomic<uint32_t> flute_pad_mask{0};
+    std::atomic<int> flute_input_device{int(st::flute_buttons::InputDevice::Keyboard)};
+    std::atomic<int> flute_pad_family{int(ntr::icons::Family::Nintendo)};
+    std::atomic<uint32_t> flute_pad_face{0};
     std::atomic<bool> pad_connected{false};
     std::atomic<int> pointer_speed{1};  // the Pointer speed setting (pointer.hpp)
     std::atomic<int> virtual_stylus{1}; // the Virtual stylus setting (input_mode.hpp)
@@ -1010,6 +1034,8 @@ struct Shared {
     std::atomic<int> aim_mode{0};  // the Item aiming setting: 0 Item-aware, 1 Classic pointer
     std::atomic<int> aim_speed{2};  // the Aim speed setting: 0..4 (item_aim.hpp, aim_speed_px)
     std::atomic<int> item_hold{0};  // the Item hold setting: 0 Hold, 1 Toggle (item_aim.hpp, ItemHold)
+    std::atomic<bool> dizziness{true};  // the Dizziness setting
+    std::atomic<bool> cannon_assist{false};  // the Cannon aim assist setting
     std::atomic<bool> quick_cycle{true};  // D-pad quick-cycle (quick_wheel.hpp)
     std::atomic<int> wheel_cycle{0};      // Mouse wheel item cycling mode (0 Off, 1 On, 2 Reversed)
     std::atomic<int> wheel_cycle_step{0};  // Mouse wheel item step (-1 / +1; drained every frame, no queue)
@@ -1587,6 +1613,7 @@ public:
         bool zelda_stands = false, zelda_up = false;
         {
             const bool usable = s_.zelda_ok.load();
+            zelda_wait_ &= held, held &= ~zelda_wait_, pressed &= ~zelda_wait_;  // (a menu's A is not hers: he would hop off)
             st::zelda::steer().on = usable;
             const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
             const st::zelda::Mem mem{peek, [this](uint32_t a, uint32_t v) { rt_->poke32(a, v); }};
@@ -1833,7 +1860,8 @@ public:
             const bool look = buttons_on && s_.choice_select.load();
             // (Zelda's icons; the train lever's side; a block's arrows)
             const bool debug = st::pad_debug();
-            st::set_touch_objs((look && debug) || s_.zelda_ok.load() || train_on || (buttons_on && link_free) || cutscene || st::menus::ui_shop_page(touch_mode) || (single_hints_ && s_.single_now.load()));
+            const bool fb_on = ntr::pad::flute_buttons.load() && s_.flute_buttons_ok.load();
+            st::set_touch_objs((look && debug) || s_.zelda_ok.load() || train_on || (buttons_on && link_free) || cutscene || st::menus::ui_shop_page(touch_mode) || (single_hints_ && s_.single_now.load()) || (fb_on && flute_active));
             const bool lr_ready = link_free && !train && (held & (ntr::KeyL | ntr::KeyR));
             const bool can = look && (link_free || game_bar) && !cutscene && !dialogue && !item && !lr_ready && !aiming &&
                              !seq_busy && !shop_.active && !flute_active;
@@ -2039,7 +2067,13 @@ public:
             sp.x = pt.x, sp.y = pt.y;
             std::fprintf(stderr, "%s (frame %llu)\n", ntr::screen_press_line(sp).c_str(), (unsigned long long)f);
         }
-        const st::actions::Pointer::Touch ft = flute ? flute_.step(held, stick_x, touching || pt.on) : st::actions::Pointer::Touch{};
+        const bool flute_text_up = dialogue || words_up;
+        s_.flute_text_box.store(flute_text_up);
+        const bool flute_buttons_on = ntr::pad::flute_buttons.load() && s_.flute_buttons_ok.load();
+        const bool flute_buttons_play = flute_buttons_on && flute_active && !flute_text_up;
+        // With Flute buttons on, D-pad Left/Right play pipes 0 and 2 instead of sliding (the left stick still slides).
+        const uint32_t flute_held = flute_buttons_play ? (held & ~uint32_t(ntr::KeyLeft | ntr::KeyRight)) : held;
+        const st::actions::Pointer::Touch ft = flute ? flute_.step(flute_held, stick_x, touching || pt.on) : st::actions::Pointer::Touch{};
         // (another touch as the flute's rests: the pen goes up in between, or the game takes it for one long slide)
         // (and B's back arrow is off the screen while the pipes are held: it is tapped once it is back)
         const bool back = flute && pt.on && pt.x == st::actions::Pointer::kBackX && pt.y == st::actions::Pointer::kBackY;
@@ -2057,7 +2091,9 @@ public:
             else if (--flute_back_ < 4) touching = true, tx = st::actions::Pointer::kBackX, ty = st::actions::Pointer::kBackY;
         }
         // (also before the stick has woken the pointer; R3 blows anywhere: the main loop)
-        if (flute_active && ((held | pressed) & (ntr::KeyL | ntr::KeyR | ntr::KeyX))) blow = true;
+        // With Flute buttons on, X (top face) plays pipe 4 instead of blowing; L and R still blow.
+        const uint32_t blow_mask = flute_buttons_play ? uint32_t(ntr::KeyL | ntr::KeyR) : uint32_t(ntr::KeyL | ntr::KeyR | ntr::KeyX);
+        if (flute_active && ((held | pressed) & blow_mask)) blow = true;
         if (!flute_active) {
             blow_tap_.reset(), blow_wait_ = true, blow_note_ = false;
             st::set_flute_breath(st::Breath::None);
@@ -2146,10 +2182,17 @@ public:
             craw.aim_speed = s_.aim_speed.load();
             // (a shot is never a press of the lever, the cord, the switch, Route or Menu; the rabbit's field has none)
             const bool switch_up = !train_switch_known_ || train_switch_shown_;
+            if (s_.cannon_assist.load()) {
+                const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
+                cannon_targets_.clear();
+                if (st::prompt::Matrices cam; st::prompt::camera().get(peek, cam))
+                    st::prompt::cannon_targets(peek, cam, bot_extra, cannon_targets_);
+                craw.targets = &cannon_targets_;
+            }
             const ntr::CannonOut cout = ntr::cannon_frame(cannon_aim_, craw, vraw_, [&](int x, int y) {
                 return !rabbit && st::train::control_at(x, y, train_.options().left_handed, switch_up);
             });
-            cannon_shown_ = cout.shown, cannon_x_ = cout.x, cannon_y_ = cout.y;
+            cannon_shown_ = cout.shown, cannon_on_target_ = cout.on_target, cannon_x_ = cout.x, cannon_y_ = cout.y;
             s_.cannon_controls = (train_.options().left_handed ? 1 : 0) |
                                  (switch_up ? 2 : 0);
             s_.cannon_active = cout.active;
@@ -2219,7 +2262,8 @@ public:
             int key = live && !touching ? s_.flute_pipe.load() : -1;
             if (key < 0 && live && !touching) key = pipe_pressed;  // (a tap already over)
             if (s_.flute_pipe.load() < 0) pipe_wait_ = false;  // (let go, not only while the pen is down)
-            const int pipe = pipe_tap_.step(pipe_wait_ ? -1 : key);
+            const int gated = duet_gate_.step(pipe_wait_ ? -1 : key, flute_buttons_on && st::in_duet());
+            const int pipe = pipe_tap_.step(gated);
             if (touching) {
                 pipe_tap_.reset();
                 flute_.stop_song();
@@ -2236,7 +2280,7 @@ public:
             pending_song_.poll(false);
             st::set_flute_override(-1, false);
             st::clear_duet_override();
-            flute_.reset(), pipe_tap_.reset(), pipe_wait_ = true;
+            flute_.reset(), pipe_tap_.reset(), duet_gate_.reset(), pipe_wait_ = true;
         }
         // The analog stick (st_stick.hpp: the game's code reads it this frame); a finger on the touch screen comes first.
         // The hooks get it with the buttons, its direction among them (st::set_buttons, as Phantom Hourglass's
@@ -2298,6 +2342,8 @@ public:
         }
         // (developer: where Link is, for the debug overlay; dev_menu.hpp)
         ntr::game::dev_tools()->frame([this](uint32_t a) { return rt_->peek32(a); });
+        if (!s_.dizziness.load())
+            st::no_dizziness([this](uint32_t a) { return rt_->peek32(a); }, [this](uint32_t a, uint32_t v) { return rt_->poke32(a, v); });
         if (blow != last_blow_ && st::pad_debug()) std::fprintf(stderr, "pad: blow %s\n", blow ? "on" : "off");
         last_blow_ = blow;
         if (shout != last_shout_ && st::pad_debug()) std::fprintf(stderr, "pad: shout %s\n", shout ? "on" : "off");
@@ -2329,6 +2375,16 @@ public:
                                (open_key || pad_up_down || adv_key_down || (overlay_pressed & ntr::KeyB) || (pad_dpad & ~wheel_last_dpad_) || dpad_hold_.pending() ||
                                 (live && s_.wheel_key.load() && !wheel_last_key_)) &&
                                menu_button_up(left_handed);
+        if (flute_buttons_on) {
+            const bool stone_listen = listen_frames_ > 20 && !cutscene && !seq_busy && !game_bar;
+            const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
+            st::prompt::Matrices cam;
+            const bool have_cam = st::prompt::camera().get(peek, cam);
+            stone_tracker_.update(stone_listen, flute_active, rt_->peek32(st::kSceneState), false, peek,
+                                  have_cam ? &cam : nullptr);
+        } else {
+            stone_tracker_.reset();
+        }
         bool wheel_open = false, wheel_tapped = false;
         ntr::DpadHold::Out dpad_did;
         {
@@ -2337,7 +2393,7 @@ public:
             wheel_last_key_ = key;
             wheel_free_ = pad_play && gl_ && !s_.europe && !save_flow_.active() && !errand_.active() &&
                           !(overlay_held & ntr::KeySelect) && ((walking && !talking) || listening) && !minigame && !pointing && !seq_busy && !words_up &&
-                          !question_ && !zelda_stands && !choice_.active && !menu_.active && !shop_.active && !last_block_;
+                          !question_ && !st::zelda::items_wait(zelda_out_) && !choice_.active && !menu_.active && !shop_.active && !last_block_;
             // (as the two buttons stand on the touch screen: Left the menu, Right the items; Up the map, Down the travel page)
             dpad_did = dpad_hold_.step(pad_dpad, wheel_free_);
             const int wheel_step = s_.wheel_cycle_step.exchange(0);
@@ -2676,6 +2732,7 @@ public:
         wheel_last_dpad_ = s_.pad_dpad.load(), wheel_last_key_ = s_.wheel_key.load();
         dpad_hold_.seen(scripted ? kWalk : wheel_last_dpad_);
         wheel_stick_rest_ = true;
+        zelda_wait_ = last & (ntr::KeyA | ntr::KeyB | ntr::KeyY);
         showcase_hold_back_.set(last & ~kWalk);  // (what is held now is not the game's until let go; the keys that walk are)
         showcase_touch_eaten_ = true;         // (nor a touch still down)
         next_ = {}, perf_end_ = {};  // (the time open is not a slow frame)
@@ -2691,7 +2748,7 @@ public:
         namespace sc = st::showcase;
         const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
         const uint32_t misc_ptr = st::addresses().misc_adv_manager;
-        showcase_inv_ = sc::read(peek, misc_ptr);
+        showcase_inv_ = sc::read(peek, misc_ptr, st::addresses().save_manager);
         if (!showcase_inv_.valid || !have_last_) {
             showcase_from_bar_ = false;
             return;
@@ -2776,7 +2833,7 @@ public:
                     for (int i = 0; i < icons; i++) rt_->poke32(icon[size_t(i)].address, icon[size_t(i)].value);
                 }
                 if (n) std::fprintf(stderr, "showcase: equipped %s\n", sc::item_name(out.item));
-                showcase_inv_ = sc::read(peek, misc_ptr);
+                showcase_inv_ = sc::read(peek, misc_ptr, st::addresses().save_manager);
             } else if (out.action == sc::Action::PlaySong) {
                 pending_song_.queue(out.song);
                 std::fprintf(stderr, "showcase: queued flute song %d (%s)\n", out.song, sc::song_name(out.song));
@@ -2792,6 +2849,7 @@ public:
         showcase_last_tab_ = showcase_.tab();
         wheel_last_dpad_ = s_.pad_dpad.load();
         dpad_hold_.seen(scripted ? kDirs : wheel_last_dpad_);  // (a direction still down does nothing more)
+        zelda_wait_ = last_held & (ntr::KeyA | ntr::KeyB | ntr::KeyY);
         showcase_hold_back_.set(last_held & (ntr::KeyStart | ntr::KeySelect | ntr::KeyA | ntr::KeyB | ntr::KeyUp));
         showcase_.close();
         s_.adventure_open = false;
@@ -2966,15 +3024,12 @@ private:
     // answer instead (`moves`: the HUD clusters the widescreen moved).
     // Phantom Zelda (st_zelda.hpp): a word above a thing her line can be drawn to ("Warp", "Light"), and on the PC
     // what the Zelda key does now, beside the game's view icon (the phone's ZELDA button says it on itself).
-    void draw_label(const ntr::Rect& bottom, int extra, float x, float y, const std::string& s, bool centred) {
-        const float u = std::max(1.0f, bottom.h / 192.0f), size = 8.0f * u, pad = 2.0f * u;
-        const float w = ntr::icons::cells(s) * size + 2 * pad, h = size + 2 * pad;
-        float px = 0, py = 0;
-        ntr::from_ds(bottom, extra, x, y, px, py);
-        if (centred) px -= w * 0.5f;
-        py -= h * 0.5f;
-        gl_->fill({px, py, w, h}, 0xC0000000u);
-        gl_->text(px + pad, py + pad, size, s, 0xFFFFFFFFu);
+    void draw_label(const ntr::Rect& bottom, int extra, float x, float y, const std::string& s, bool centred,
+                    const std::string& key = {}, ntr::badge::Timer* timer = nullptr) {
+        const float show = timer ? timer->step(key + " " + s, double(SDL_GetTicks()) / 1000.0) : 1.0f;
+        ntr::unbend_ds(bottom, extra, gl_->screen_bend(), x, y);
+        ntr::badge::draw(*gl_, bottom, extra, std::max(1.0f, SDL_GetWindowDisplayScale(window_)), x, y, key, s, centred, show,
+                         ntr::badge::kRails);
     }
     // Zelda's Direct control, one frame: the player's input to the controller, and what it takes out of the game's.
     struct DirectNow {
@@ -3035,7 +3090,7 @@ private:
 
         st::zelda::Out z;
         z.active = o.state != PhantomState::Off;
-        z.link_stands = o.takes_stick;
+        z.link_stands = o.takes_stick, z.aboard = z.active && phantom_game_.context().link_riding;
         z.toast = toast;
         z.icons = zi.icons, z.viewed = zi.icons.on_her;
         z.steering = !z.active ? -1 : o.state == PhantomState::ZeldaTacticalPath ? 3 : o.state == PhantomState::ZeldaDirect ? 1 : 0;
@@ -3068,7 +3123,8 @@ private:
                                : o.marker.kind == Kind::Lock    ? "Place"
                                                                 : "Attack";
             if (seen) {
-                draw_label(bottom, extra, std::clamp(o.marker.sx, left + 26.0f, right - 26.0f), std::clamp(o.marker.sy - 10.0f, 10.0f, 180.0f), verb, true);
+                const float x = std::clamp(o.marker.sx, left + 26.0f, right - 26.0f);  // (clear of the hearts)
+                draw_label(bottom, extra, x, std::clamp(o.marker.sy - 10.0f, x < left + 120.0f ? 44.0f : 10.0f, 180.0f), verb, true);
             } else {  // (an eye off the picture: an arrow at the edge it is past, clear of the hearts, the map and the badge)
                 const float dx = o.marker.sx - 128.0f, dy = o.marker.sy - 96.0f;
                 const bool side = std::fabs(dx) * 0.75f > std::fabs(dy);
@@ -3079,17 +3135,16 @@ private:
             }
         }
         const bool hers = o.state != PhantomState::LinkActive;
-        std::string who = hers ? std::string("Zelda: ") + ntr::remaster::phantom_form_name(o.form) : "Link";
-        if (!key.empty()) who = key + " " + who;
+        const std::string who = hers ? std::string("Zelda: ") + ntr::remaster::phantom_form_name(o.form) : "Link";
         // Where the DS's icons were, or beside them: at the picture's edge, as they are in widescreen. While they slide in
         // or out, beside their last place.
-        if (s_.single_now.load() && !s_.touch_only.load()) return draw_label(bottom, extra, left + 6, 176, who, false);
+        if (s_.single_now.load() && !s_.touch_only.load()) return draw_label(bottom, extra, left + 6, 180, who, false, key, &who_badge_);
         if (zelda_out_.icons.view) {
             direct_icon_ = zelda_out_.icons.view_box;
             const int cx = int(direct_icon_.cx());
             direct_icon_dx_ = ntr::move_hud_x(cx, int(direct_icon_.cy()), moves, count) - cx;
         }
-        draw_label(bottom, extra, direct_icon_.x1 + 2 + float(std::max(direct_icon_dx_, -extra)), direct_icon_.cy(), who, false);
+        draw_label(bottom, extra, direct_icon_.x1 + 2 + float(std::max(direct_icon_dx_, -extra)), direct_icon_.cy(), who, false, key, &who_badge_);
     }
     void draw_zelda(const ntr::Rect& bottom, int extra, const std::string& key, const ntr::HudMove* moves, int count) {
         if (direct_on_) return draw_direct(bottom, extra, key, moves, count);
@@ -3104,9 +3159,9 @@ private:
                          : z.steering == 3 ? "let go: she walks"
                                            : nullptr;
         if (what && z.icons.view)
-            draw_label(bottom, extra, z.icons.view_box.x1 + 2, z.icons.view_box.cy(), key + ": " + what, false);
+            draw_label(bottom, extra, z.icons.view_box.x1 + 2, z.icons.view_box.cy(), what, false, key, &who_badge_);
         if (z.icons.call && !z.viewed && (z.steering == 0 || z.steering == 2))
-            draw_label(bottom, extra, z.icons.call_box.x1 + 2, z.icons.call_box.cy(), "hold " + key + ": call", false);
+            draw_label(bottom, extra, z.icons.call_box.x1 + 2, z.icons.call_box.cy(), "hold: call", false, key, &call_badge_);
 #else
         (void)key;  // (the phone's ZELDA button says it on itself)
 #endif
@@ -3128,8 +3183,8 @@ private:
     }
     // draw_pointer's marks on the picture. False: none, so the action prompt may show.
     bool draw_marks(const ntr::Rect& bottom, int extra, const ntr::HintKeys& keys, const ntr::HudMove* moves, int count) {
+        draw_zelda(bottom, extra, keys.zelda, moves, count);  // (its boxes are not bent: only moved, draw_label)
         const ntr::GlPresenter::BentOver bent(*gl_, bottom);
-        draw_zelda(bottom, extra, keys.zelda, moves, count);
         ntr::ChoiceBox b;
         const bool lit = (choice_.active && choice_sel_.highlighted(b)) || (menu_.active && menu_sel_.highlighted(b));
         if (lit) {
@@ -3146,7 +3201,7 @@ private:
             return true;
         }
         if (aim_active_) return ntr::draw_aim_hud(*gl_, bottom, extra, aim_hud_), true;  // (the item-aware aiming's marks)
-        if (cannon_shown_) return ntr::draw_cannon_reticle(*gl_, bottom, extra, cannon_x_, cannon_y_), true;
+        if (cannon_shown_) return ntr::draw_cannon_reticle(*gl_, bottom, extra, cannon_x_, cannon_y_, cannon_on_target_), true;
         if (!s_.pointer_shown.load()) return false;
         ntr::draw_reticle(*gl_, bottom, extra, pointer_.x(), pointer_.y());
         return true;
@@ -3784,10 +3839,13 @@ private:
         ntr::set_even_veil(single && view.layout == Layout::Single);
         ntr::set_full_bars(single && view.layout == Layout::Single);
         ring_h_ = single && view.layout == Layout::Single ? float(h) : 0.0f;
-        ffcc_seam_raw_read = single_seam_ || far_view ? 1 : 0;
+        // (what hangs on a body - the sword in his hand, a tentacle's thorns - is placed from what the game reads back: in
+        // every layout with the one camera, not only Single, else the whip goes through the thorns: issue 540)
+        ffcc_seam_raw_read = seam || far_view ? 1 : 0;
         // (the union: from the touch screen's list only, k 1; PT_UNION=0 leaves it out, a test)
         static const bool union_test_off = [] { const char* e = std::getenv("PT_UNION"); return e && e[0] == '0'; }();
-        ffcc_seam_union = seam && ntr::seam_view().k == 1 && !union_test_off ? 1 : 0;
+        // (4: its models have another polygon ID in each list, and are not added twice for it)
+        ffcc_seam_union = seam && ntr::seam_view().k == 1 && !union_test_off ? 4 : 0;
         // (when the latch fell back to the halves, keep fitting in the background so a returning single camera re-arms it)
         ffcc_union_probe =
             !ffcc_seam_union && union_off_ && want_boss_cam && ntr::seam_view().k == 1 && !union_test_off ? 1 : 0;
@@ -3837,8 +3895,9 @@ private:
             const int behind = frame.wide_layer == 1 ? 1 : 0;
             gl_->backdrop(frame, behind, {0, 0, float(w), float(h)}, 106.0f / 256.0f, layer_wide(behind), layer_held(behind));
         }
-        // (Single's one camera: the touch screen's 2D is over the whole window, OneCameraHud, and what goes on it too)
-        const ntr::Rect& flat = single_seam_ ? single_.hud : v.bottom;
+        // (the one camera, in every layout: the touch screen's 2D is over the whole window, OneCameraHud, and what goes on
+        // it too, a boss's name on its banner)
+        const ntr::Rect& flat = seam ? single_.hud : v.bottom;
         const int text_extra = single && ntr::plain_screens(single_.scene) ? 0 : extra;
         const float ui = std::max(1.0f, SDL_GetWindowDisplayScale(window_));
         if (v.top_shown && !single_seam_ && !far_drawn) {
@@ -3885,9 +3944,82 @@ private:
                 draw_pointer(v.bottom, layer_wide(1) ? text_extra : 0, hint_keys, hud_moves, hud_move_count);
         }
         if (!flute_single) draw_vehicle_zones();  // (Top and peek too: controls without a touch picture)
+        std::array<uint32_t, 6> flute_spots{};  // (the pipes' buttons, for a finger: pad_input.hpp)
+        if (ntr::pad::flute_buttons.load() && s_.flute_buttons_ok.load() && !far_drawn) {
+            const auto dev = st::flute_buttons::InputDevice(s_.flute_input_device.load());
+            const auto fam = ntr::icons::Family(s_.flute_pad_family.load());
+            const uint32_t pf = s_.flute_pad_face.load();
+            const std::array<int, 4> pad_face = {int(pf & 0xFFu), int((pf >> 8) & 0xFFu), int((pf >> 16) & 0xFFu), int((pf >> 24) & 0xFFu)};
+            const auto label_for = [&](int pipe) {
+                return st::flute_buttons::pipe_label(pipe, dev, fam, pad_face, view.buttons, view.button_icons);
+            };
+            std::vector<ntr::ObjRect> top_objs, touch_objs;
+            uint32_t oseq = 0;
+            if (v.top_shown) st::touch_objs(0, top_objs, oseq);
+            if (v.bottom_shown) st::touch_objs(1, touch_objs, oseq);
+            // Section 3: replace known staff diamond notes with button badges (unknown notes keep the game's diamond).
+            if (v.top_shown) {
+                for (const st::flute_buttons::StaffNote& n : st::flute_buttons::collect_staff_notes(top_objs, 0)) {
+                    const auto wp = st::flute_buttons::ds_to_window(v, 0, n.ds_x, n.ds_y, extra, frame.wide_layer, false);
+                    if (!wp.visible) continue;
+                    const float r = std::max(7.0f, 0.52f * n.ds_size * std::min(wp.scale_x, wp.scale_y));
+                    st::flute_buttons::draw_badge(*gl_, wp.x, wp.y, r, label_for(n.pipe), n.state, 1.0f, true);
+                }
+            }
+            if (v.bottom_shown) {
+                for (const st::flute_buttons::StaffNote& n : st::flute_buttons::collect_staff_notes(touch_objs, 1)) {
+                    const auto wp = st::flute_buttons::ds_to_window(v, 1, n.ds_x, n.ds_y, extra, frame.wide_layer, flute_single);
+                    if (!wp.visible) continue;
+                    const float r = std::max(7.0f, 0.52f * n.ds_size * std::min(wp.scale_x, wp.scale_y));
+                    st::flute_buttons::draw_badge(*gl_, wp.x, wp.y, r, label_for(n.pipe), n.state, 1.0f, true);
+                }
+            }
+            // Section 5: buttons on the pipes (only while the pipes' sprites are visible and no lesson text box is up).
+            if (s_.flute_active.load() && !s_.flute_text_box.load() && st::flute_buttons::has_pipe_sprites(top_objs, touch_objs)) {
+                // (a pipe hops into the upper screen as it sounds: its button stays on the touch screen)
+                const bool below = v.bottom_shown && st::flute_buttons::any_pipe_visible(st::flute_buttons::find_touch_pipe_spots(touch_objs));
+                if (v.top_shown && !below) {
+                    for (const st::flute_buttons::PipeSpot& sp : st::flute_buttons::find_upper_pipe_spots(top_objs)) {
+                        if (!sp.visible) continue;
+                        const auto wp = st::flute_buttons::ds_to_window(v, 0, sp.ds_x, sp.ds_y, extra, frame.wide_layer, false);
+                        if (!wp.visible) continue;
+                        const float r = std::max(7.0f, 9.0f * std::min(wp.scale_x, wp.scale_y));
+                        st::flute_buttons::draw_badge(*gl_, wp.x, wp.y, r, label_for(sp.pipe));
+                    }
+                }
+                if (v.bottom_shown) {
+                    // (played by touch the buttons are for a finger: larger)
+                    const float ds_r = dev == st::flute_buttons::InputDevice::Touch ? 12.0f : 9.0f;
+                    const auto spots = st::flute_buttons::find_touch_pipe_spots(touch_objs, 24.0f, ds_r);
+                    for (const st::flute_buttons::PipeSpot& sp : spots) {
+                        if (!sp.visible) continue;
+                        const auto wp = st::flute_buttons::ds_to_window(v, 1, sp.ds_x, sp.ds_y, extra, frame.wide_layer, flute_single);
+                        if (!wp.visible) continue;
+                        const float scale = std::min(wp.scale_x, wp.scale_y);
+                        st::flute_buttons::draw_badge(*gl_, wp.x, wp.y, std::max(7.0f, ds_r * scale), label_for(sp.pipe));
+                        flute_spots[size_t(sp.pipe)] = uint32_t(std::max(1.0f, wp.x)) << 16 | (uint32_t(wp.y) & 0xFFFFu);
+                        ntr::pad::flute_spot_reach = int(18.0f * scale);  // (half the way to the next pipe)
+                    }
+                }
+            }
+            // Section 4: song stone bubbles while listening, and the short row above the flute while playing back.
+            if (v.bottom_shown) {
+                for (const st::flute_buttons::StoneBubble& b : stone_tracker_.bubbles()) {
+                    const auto wp = st::flute_buttons::ds_to_window(v, 1, b.ds_x, b.ds_y, extra, frame.wide_layer, flute_single);
+                    if (!wp.visible) continue;
+                    const float r = std::max(7.0f, 0.5f * b.ds_size * std::min(wp.scale_x, wp.scale_y));
+                    st::flute_buttons::draw_badge(*gl_, wp.x, wp.y, r, label_for(b.pipe), st::flute_buttons::NoteState::Normal, b.alpha, false);
+                }
+                if (stone_tracker_.show_row()) {
+                    st::flute_buttons::draw_stone_row(*gl_, v, stone_tracker_.row_notes(), extra, frame.wide_layer, flute_single, label_for);
+                }
+            }
+        }
+        for (size_t i = 0; i < flute_spots.size(); i++) ntr::pad::flute_spots[i] = flute_spots[i];
         if (single && single_hints_)  // (the key hints beside the minimap: "Map", "Hide")
             ntr::draw_mini_hints(*gl_, single_, view.minimap, hint_keys, hint_hits, single_.mini_shown ? hint_fade_.shown() : 1.0f,
-                                  view.minimap_hints, corner_item_.rect(v.bottom, layer_wide(1) ? text_extra : 0, touch_moves, touch_move_count));
+                                  view.minimap_hints, corner_item_.rect(v.bottom, layer_wide(1) ? text_extra : 0, touch_moves, touch_move_count),
+                                  mini_fade_.aside());
         if (single && single_.scene == ntr::SingleScene::Peek) {  // (the map peek: the big map over the darkened scene)
             gl_->fill({0, 0, float(w), float(h)}, 0x6E000000u);
             ntr::draw_single_minimap(*gl_, frame, single_.mini, view.subtitles, float(h), 1.0f);
@@ -3899,8 +4031,11 @@ private:
         {
             std::lock_guard<std::mutex> lock(s_.hint_mutex);
             s_.hint_hits = hint_hits;
-            // (not the big map of the peek: a tap on that closes it)
-            s_.single_mini = single && single_.mini_shown && single_.scene != ntr::SingleScene::Peek ? single_.mini : ntr::Rect{};
+            // (not the big map of the peek: a tap on that closes it; nor the map while it is out of the way for the aim or an
+            // answer: the press is theirs)
+            const bool mini_aside = single_.scene == ntr::SingleScene::Field && mini_fade_.aside();
+            s_.single_mini = single && single_.mini_shown && single_.scene != ntr::SingleScene::Peek && !mini_aside
+                                 ? single_.mini : ntr::Rect{};
             s_.single_moved = board_moved;
             s_.single_hud = cam_hud;
         }
@@ -3968,6 +4103,10 @@ private:
             ntr::draw_single_minimap(*gl_, frame, single_.mini, view.subtitles || map_message_.on(), float(h),
                                      mini_fade_.now() * ntr::master_fade(frame, ntr::engine_of_screen(0, frame.wide_layer)));
         }
+        if (single && single_hints_ && !on_train_)  // (the Tears of Light and small keys, which the DS has on the map screen)
+            st::showcase::draw_counts(*gl_, s_.adventure_art, showcase_uploaded_,
+                                      st::showcase::read_counts([this](uint32_t a) { return rt_->peek32(a); }), v.bottom, v.bottom.h / 192.0f,
+                                      ntr::master_fade(frame, ntr::engine_of_screen(1, frame.wide_layer)));
         if (!single && !flute_single && v.top_shown != v.bottom_shown && !two_displays && ntr::pad::map_w.load() > 0 && ntr::pad::map_h.load() > 0 && !map_off) {
             const int layer = v.top_shown ? 1 : 0;
             const int layer_extra = layer_wide(layer) ? extra : 0;
@@ -4074,12 +4213,8 @@ private:
             if (v.top_shown && extra > 0 && frame.wide_layer == 0) outline(v.top, 0xC000C0FFu);
             if (v.bottom_shown && extra > 0 && frame.wide_layer == 1) outline(v.bottom, 0xC000C0FFu);
         }
-        if (const std::string note = s_.current_note(); !note.empty()) {  // "Saved to slot 3"
-            const float size = 12 * ui, tw = size * ntr::icons::cells(note);
-            const float x = std::max(4 * ui, (float(w) - tw) / 2);
-            gl_->fill({x - 8 * ui, float(h) - size - 28 * ui, tw + 16 * ui, size + 16 * ui}, 0xC0000000);
-            gl_->text(x, float(h) - size - 20 * ui, size, note, 0xFFFFFFFF);
-        }
+        if (const std::string note = s_.current_note(); !note.empty())  // "Saved to slot 3"
+            ntr::notice::draw(*gl_, float(w), float(h), ui, note, ntr::notice::kRails);
         if (const float white = travel_.white(); white > 0)  // (fast travel: until the game's own white)
             gl_->fill({0, 0, float(w), float(h)}, uint32_t(white * 255.0f) << 24 | 0xFCFCFCu);  // (as white as the DS gets)
         if (quick_wheel_.is_open()) {
@@ -4172,10 +4307,15 @@ private:
             ms.aim_mode = view.aim_mode;
             ms.aim_speed = view.aim_speed;
             ms.item_hold = view.item_hold;
+            ms.text_speed = view.text_speed;
+            ms.dizziness = view.dizziness;
+            ms.cannon_assist = view.cannon_assist;
             ms.quick_cycle = view.quick_cycle;
             ms.wheel_cycle = view.wheel_cycle;
             ms.auto_duet = view.auto_duet;
             ms.auto_blow = view.auto_blow;
+            ms.flute_buttons = view.flute_buttons;
+            ms.flute_buttons_ok = s_.flute_buttons_ok.load();
             ms.flute_song = s_.menu_flute_song;
             ms.rom_patched = s_.rom_patched;
             ms.unpaced = ntr::pad::unpaced.load();
@@ -4495,6 +4635,7 @@ private:
     bool direct_on_ = false;
     st::zelda::Box direct_icon_{0, 156, 47, 188};  // the DS's view icon, where last seen, and how far widescreen moved it
     int direct_icon_dx_ = 0;
+    ntr::badge::Timer who_badge_, call_badge_;  // what the Zelda key does, for a moment after it changes
     uint32_t direct_drop_ = 0, direct_dpad_ = 0;  // (presses and D-pad ways taken until they are let go)
     int direct_health_ = -1, direct_state_ = -1;
     bool zelda_here_ = false;
@@ -4502,7 +4643,8 @@ private:
     ntr::VehicleInput vehicle_;     // ...blended into one intent a frame
     st::train::Train train_;        // the train's controls (st_train.hpp)
     ntr::CannonAim cannon_aim_;     // decoupled cannon crosshair (cannon_aim.hpp)
-    bool cannon_shown_ = false;
+    bool cannon_shown_ = false, cannon_on_target_ = false;
+    std::vector<ntr::CannonTarget> cannon_targets_;  // (Cannon aim assist: this frame's)
     float cannon_x_ = 128.0f, cannon_y_ = 80.0f;
     ntr::VehicleHud train_hud_;     // ...what they show (the touch rail lights the gear)
     bool on_train_ = false;         // the train's controls ran last frame
@@ -4662,6 +4804,8 @@ private:
     }
     st::actions::Flute flute_;       // ...the Spirit Flute's drag
     st::actions::NoteTap blow_tap_, pipe_tap_;  // ...and a short tap's whole note
+    st::flute_buttons::DuetNoteGate duet_gate_;  // one short note per button press in a duet
+    st::flute_buttons::SongStoneTracker stone_tracker_;  // song stone bubbles & playback row
     bool blow_note_ = false;                    // ...a blow button's note plays this frame
     bool blow_wait_ = true, pipe_wait_ = true;  // ...and a button held since before the flute was out: not yet a note
     int flute_gap_ = 0;              // ...frames with the pen up after it, before another touch
@@ -4725,6 +4869,7 @@ private:
     }
     bool last_pad_up_ = false, last_adv_key_ = false;
     bool showcase_uploaded_ = false;  // the atlas given to the presenter (again after its context goes)
+    uint32_t zelda_wait_ = 0;  // the keys down as a panel closed, kept from Phantom Zelda until let go
     ntr::HoldBack showcase_hold_back_;  // the keys down as the panel closed, kept from the game until let go
     st::actions::Layout play_;       // Button actions: what the game still sees of the buttons (st_actions.hpp)
     st::actions::Screen last_screen_ = st::actions::Screen::Other;  // (the debug log's)
@@ -5919,6 +6064,7 @@ int main(int argc, char** argv) {
     const bool zelda_ok = st::zelda::usable(known->game_code, known->revision);  // (Phantom Zelda: the USA release's)
     const bool link_outfit_ok = st::outfit::set_release(known->game_code, known->revision);
     ntr::pad::link_outfit_ok.store(link_outfit_ok);
+    const bool flute_buttons_ok = st::flute_buttons::flute_hooks_available(known->game_code, known->revision);
     st::set_ptbr_glyph_remap(known->region && std::strstr(known->region, "PT-BR") != nullptr);
     ntr::GameCode code;
     std::string error, module_rom;
@@ -5961,6 +6107,7 @@ int main(int argc, char** argv) {
 #ifndef __ANDROID__
     ntr::pad::flute_auto_duet.store(settings.auto_duet);  // (the menu's Auto Duet; the phone has its own switch)
     ntr::pad::flute_auto_blow.store(settings.auto_blow);  // (the menu's Auto Blow; the phone sends its own)
+    ntr::pad::flute_buttons.store(settings.flute_buttons && flute_buttons_ok);
     ntr::pad::button_text_rules.store(st::dialogue::has_rules());  // (the phone's Button names in text: none without)
 #endif  // (the phone sends its own, kept as "auto_duet", before the game starts: DsPad.setAutoDuet)
 #endif
@@ -6067,6 +6214,9 @@ int main(int argc, char** argv) {
     Shared shared;
     shared.zelda_ok = zelda_ok, shared.zelda_move = settings.zelda_move;
     shared.link_outfit_ok = link_outfit_ok;
+    shared.flute_buttons_ok = flute_buttons_ok;
+    shared.flute_buttons = settings.flute_buttons && flute_buttons_ok;
+    ntr::pad::flute_buttons_ok.store(flute_buttons_ok);
     shared.shop_ok = st::shop::usable(known->game_code, known->revision);
     shared.rail_ok = st::rail::known_release(known->game_code);
     shared.menus_ok = st::menus::usable(known->game_code, known->revision);
@@ -6308,7 +6458,7 @@ int main(int argc, char** argv) {
     // The "Show / hide mouse cursor" button or key: the Mouse cursor setting, kept.
     auto flip_mouse_cursor = [&] {
         settings.mouse_cursor = settings.mouse_cursor ? 0 : 1;
-        shared.say(settings.mouse_cursor ? "Mouse cursor hidden while playing" : "Mouse cursor shown");
+        std::fprintf(stderr, "state: mouse cursor %s\n", settings.mouse_cursor ? "hidden while playing" : "shown");
         save_settings(settings_path, settings);
         publish(false);
     };
@@ -6364,6 +6514,8 @@ int main(int argc, char** argv) {
         ms.train = settings.train;
         ms.auto_duet = settings.auto_duet;
         ms.auto_blow = settings.auto_blow;
+        ms.flute_buttons = settings.flute_buttons;
+        ms.flute_buttons_ok = flute_buttons_ok;
         ms.zelda_move = settings.zelda_move;
         ms.zelda_ok = zelda_ok;
         ms.flute_song = flute_song_pick;
@@ -6377,6 +6529,9 @@ int main(int argc, char** argv) {
         ms.aim_mode = settings.aim_mode;
         ms.aim_speed = settings.aim_speed;
         ms.item_hold = settings.item_hold;
+        ms.text_speed = settings.text_speed;
+        ms.dizziness = settings.dizziness;
+        ms.cannon_assist = settings.cannon_assist;
         ms.quick_cycle = settings.quick_cycle;
         ms.wheel_cycle = settings.wheel_cycle;
         ms.rom_patched = rom_patched;
@@ -6457,6 +6612,11 @@ int main(int argc, char** argv) {
         if (settings.auto_blow != ms.auto_blow) ntr::pad::flute_auto_blow.store(ms.auto_blow);
 #endif
         settings.auto_blow = ms.auto_blow;
+#ifndef __ANDROID__
+        if (settings.flute_buttons != ms.flute_buttons) ntr::pad::flute_buttons.store(ms.flute_buttons && flute_buttons_ok);
+#endif
+        settings.flute_buttons = ms.flute_buttons;
+        shared.flute_buttons = ntr::pad::flute_buttons.load() && flute_buttons_ok;
         settings.zelda_move = ms.zelda_move;
         if (r == ntr::MenuResult::FluteSong) {  // (played while the flute is out: back to the game to hear it)
             ntr::pad::flute_song.store(std::clamp(flute_song_pick, 0, 4));
@@ -6472,6 +6632,9 @@ int main(int argc, char** argv) {
         settings.aim_mode = ms.aim_mode;
         settings.aim_speed = ms.aim_speed;
         settings.item_hold = ms.item_hold;
+        settings.text_speed = ms.text_speed;
+        settings.dizziness = ms.dizziness;
+        settings.cannon_assist = ms.cannon_assist;
         settings.quick_cycle = ms.quick_cycle;
         settings.wheel_cycle = ms.wheel_cycle;
         settings.wide = ms.wide;
@@ -6872,7 +7035,7 @@ int main(int argc, char** argv) {
                 case SDL_EVENT_FINGER_CANCELED: {
                     const float fx = e.tfinger.x * float(win_pw), fy = e.tfinger.y * float(win_ph);
                     touch_seen = true;
-                    if ((shared.adventure_open.load() || shared.save_dialog.load()) && !menu_open) {  // (the adventure menu: a finger is its tap)
+                    if (ntr::panel_takes_tap(shared.adventure_open.load(), shared.save_dialog.load(), menu_open)) {  // (the adventure menu: a finger is its tap)
                         if (e.type == SDL_EVENT_FINGER_DOWN) {
                             shared.adventure_tap_x = int(fx), shared.adventure_tap_y = int(fy);
                             shared.adventure_tap = true;
@@ -6937,6 +7100,10 @@ int main(int argc, char** argv) {
                         ntr::MenuState ms = menu_state();
                         menu_done(ms, menu.bind_input(b, 0, ms));
                         break;
+                    }
+                    if (!menu.open && shared.flute_active.load() && shared.flute_buttons.load() && !shared.flute_text_box.load() && b >= 0 && b < ntr::kPadCount) {
+                        const int fp = st::flute_buttons::pipe_from_pad_mask(1u << uint32_t(b), settings.buttons, true, true, st::flute_buttons::kDefaultLayout, false);
+                        if (fp >= 0) shared.pipe_pressed = fp;
                     }
                     const int ds = ntr::ds_of_pad(settings.buttons, b);  // (the DS button it is, -1: none)
                     // Select + Start, either one first: opens or closes this menu (issue #24).
@@ -7045,7 +7212,9 @@ int main(int argc, char** argv) {
                     if (const uint32_t v = on_train ? ntr::vehicle_pad_bits(settings.train_binds, ntr::VehicleSet::Train, b) : 0)
                         train_tap |= v, train_tap_until = SDL_GetTicks() + 50;
                     if (!(on_train && ntr::vehicle_pad_bits(settings.train_binds, ntr::VehicleSet::Train, b))) {  // (on the train: the train's)
-                        const uint32_t bits = pad_button_bit(play, b);
+                        uint32_t bits = pad_button_bit(play, b);
+                        if (!menu_open && shared.flute_active.load() && shared.flute_buttons.load() && !shared.flute_text_box.load())
+                            bits = st::flute_buttons::flute_pad_bits(b, bits, settings.buttons);
                         shared.pressed |= bits & ~ntr::MenuChord::kBoth;
                         menu_chord.press(bits);  // (Select and Start: the game's once they are not the menu's)
                     }
@@ -7086,7 +7255,8 @@ int main(int argc, char** argv) {
                             break;
                         }
                     }
-                    if ((shared.adventure_open.load() || shared.save_dialog.load()) && e.button.button == SDL_BUTTON_LEFT) {
+                    if (e.button.button == SDL_BUTTON_LEFT &&
+                        ntr::panel_takes_tap(shared.adventure_open.load(), shared.save_dialog.load(), menu_open)) {
                         if (e.button.which == SDL_TOUCH_MOUSEID) break;  // (a finger is its own tap, above)
                         int ww = 0, wh = 0, lw = 0, lh = 0;
                         SDL_GetWindowSizeInPixels(window, &ww, &wh);
@@ -7261,8 +7431,10 @@ int main(int argc, char** argv) {
                                 shared.item_equip_slot.store(i);
                                 break;
                             }
-                    if (k >= SDL_SCANCODE_1 && k <= SDL_SCANCODE_6 && !menu_open && shared.flute_active.load())
-                        shared.pipe_pressed = int(k) - int(SDL_SCANCODE_1);
+                    if (!menu_open && shared.flute_active.load() && !shared.flute_text_box.load()) {
+                        const int fp = st::flute_buttons::pipe_from_keys([&](int sc) { return sc == int(k); }, settings.buttons, true, st::flute_buttons::kDefaultLayout, false);
+                        if (fp >= 0) shared.pipe_pressed = fp;
+                    }
                     if ((key_bits & ntr::KeyStart) && !menu_open && !settings.start_hold) menu_tap = 6;  // (keyboard Start: Menu too)
                     // The Lid key: a tap closes and opens the DS (a tap shorter than a frame would be lost to the
                     // held-key check below); held longer, it stays shut until let go.
@@ -7289,8 +7461,7 @@ int main(int argc, char** argv) {
 #ifndef __ANDROID__
                     } else if (k == SDL_SCANCODE_F6) {  // the minimap on / off
                         settings.minimap = !settings.minimap;
-                        shared.say((settings.minimap ? "Minimap on " : "Minimap off ") +
-                                   ntr::icons::key_note(SDL_SCANCODE_F6, "F6", settings.button_icons));
+                        std::fprintf(stderr, "state: minimap %s\n", settings.minimap ? "on" : "off");
                         save_settings(settings_path, settings);
 #endif
                     } else if (k == SDL_SCANCODE_F12) {  // screenshot of both screens
@@ -7341,7 +7512,7 @@ int main(int argc, char** argv) {
             } else if (held && SDL_GetTicks() - l3_down_at >= kL3Hold) {
                 l3_down_at = 0;
                 settings.minimap = !settings.minimap;
-                shared.say(settings.minimap ? "Minimap on" : "Minimap off");
+                std::fprintf(stderr, "state: minimap %s\n", settings.minimap ? "on" : "off");
                 save_settings(settings_path, settings);
                 publish(false);
             } else if (!held) {
@@ -7370,6 +7541,15 @@ int main(int argc, char** argv) {
         for (SDL_Gamepad* p : pads) {
             pad_held |= gamepad_buttons(p, settings.stick, play, train_binds);
             pad_buttons |= gamepad_buttons(p, true, play, train_binds);  // (its buttons, never its stick)
+        }
+        if (!menu_open && shared.flute_active.load() && shared.flute_buttons.load() && !shared.flute_text_box.load()) {
+            // (as in the button's event: a pipe's button is no face button, the back button is B)
+            constexpr uint32_t kFace = ntr::KeyA | ntr::KeyB | ntr::KeyX | ntr::KeyY;
+            uint32_t face = 0;
+            for (SDL_Gamepad* p : pads)
+                for (int b = 0; b < ntr::kPadCount; b++)
+                    if (ntr::pad_down(p, b)) face |= st::flute_buttons::flute_pad_bits(b, pad_button_bit(play, b), settings.buttons) & kFace;
+            pad_held = (pad_held & ~kFace) | face, pad_buttons = (pad_buttons & ~kFace) | face;
         }
         {  // the train's actions held: its own buttons and keys (vehicle_binds.hpp)
             uint32_t tb = 0;
@@ -7474,6 +7654,9 @@ int main(int argc, char** argv) {
         shared.aim_mode = settings.aim_mode;
         shared.aim_speed = settings.aim_speed;
         shared.item_hold = settings.item_hold;
+        ntr::text_speed::g_setting = settings.text_speed;
+        shared.dizziness = settings.dizziness;
+        shared.cannon_assist = settings.cannon_assist;
         shared.quick_cycle = settings.quick_cycle;
         shared.wheel_cycle = settings.wheel_cycle;
         shared.held = (menu_open ? 0u : kb_held | pad_held) | ntr::pad::held.load();
@@ -7536,6 +7719,21 @@ int main(int argc, char** argv) {
             // (the hints name the keyboard's keys, a controller plugged in or not, until the player uses it: last_input.hpp)
             SDL_Gamepad* hint_pad = pads.empty() || !last_input.pad() ? nullptr : pads.front();
 #endif
+            {
+#ifdef __ANDROID__
+                const auto fdev = hint_pad ? st::flute_buttons::InputDevice::Pad : st::flute_buttons::InputDevice::Touch;
+                shared.flute_input_device = int(fdev);
+                shared.flute_pad_family = int(hint_pad ? ntr::icons::pad_family(hint_pad) : ntr::icons::Family::Xbox);
+                const auto pf = hint_pad ? ntr::menu_pad_face(hint_pad) : std::array<int, 4>{1, 2, 3, 4};
+#else
+                const auto fdev = hint_pad ? st::flute_buttons::InputDevice::Pad : st::flute_buttons::InputDevice::Keyboard;
+                shared.flute_input_device = int(fdev);
+                shared.flute_pad_family = int(hint_pad ? ntr::icons::pad_family(hint_pad) : menu.pad_family);
+                const auto pf = hint_pad ? ntr::menu_pad_face(hint_pad) : menu.pad_face;
+#endif
+                shared.flute_pad_face = uint32_t(pf[0] & 0xFF) | (uint32_t(pf[1] & 0xFF) << 8) |
+                                        (uint32_t(pf[2] & 0xFF) << 16) | (uint32_t(pf[3] & 0xFF) << 24);
+            }
             TextControls tc = text_controls(settings.buttons, settings.pad_play && !rom_patched, settings.stick,
                                             settings.pad_mode, hint_pad, settings.button_icons);
             if (!(tc == text_shown)) text_shown = tc, st::dialogue::set_controls(tc.scheme, tc.names);
@@ -7680,16 +7878,27 @@ int main(int argc, char** argv) {
         shared.blow = key_blow || pad_blow;
         shared.blow_sample = key_blow || pad_blow || ntr::pad::blow_sample.load();
         shared.shout = key_shout || pad_shout || ntr::pad::blow.load();
-        int pipe = ntr::pad::flute_pipe.load();
-        if (pipe < 0 && shared.flute_active.load() && !menu_open) {
-            constexpr SDL_Scancode kPipeKeys[6] = {SDL_SCANCODE_1, SDL_SCANCODE_2, SDL_SCANCODE_3,
-                                                   SDL_SCANCODE_4, SDL_SCANCODE_5, SDL_SCANCODE_6};
-            for (int i = 0; i < 6; i++) {
-                if (keys[kPipeKeys[i]]) {
-                    pipe = i;
-                    break;
+        uint32_t raw_pad_mask = 0;
+        if (!menu_open) {
+            for (SDL_Gamepad* p : pads) {
+                for (int b = 0; b < ntr::kPadCount; b++) {
+                    if (ntr::pad_down(p, b)) raw_pad_mask |= (1u << uint32_t(b));
                 }
             }
+        }
+        shared.flute_pad_mask = raw_pad_mask;
+        const bool fb_active = ntr::pad::flute_buttons.load() && flute_buttons_ok;
+        shared.flute_buttons = fb_active;
+        const bool fb_text_box = shared.flute_text_box.load();
+        int pipe = ntr::pad::flute_pipe.load();
+        if (pipe < 0 && shared.flute_active.load() && !menu_open) {
+            pipe = st::flute_buttons::pipe_from_pad_mask(raw_pad_mask, settings.buttons, fb_active, true,
+                                                         st::flute_buttons::kDefaultLayout, fb_text_box);
+        }
+        if (pipe < 0 && shared.flute_active.load() && !menu_open) {
+            pipe = st::flute_buttons::pipe_from_keys(
+                [&](int sc) { return sc > 0 && sc < SDL_SCANCODE_COUNT && keys[sc]; }, settings.buttons, true,
+                st::flute_buttons::kDefaultLayout, fb_active && fb_text_box);
         }
         shared.flute_pipe = pipe;
         // The lid: closed while the Lid key is held (or the pad's Lid button is on); a tap's pulse is the runtime's.
@@ -7776,6 +7985,9 @@ int main(int argc, char** argv) {
         if (const int want = ntr::pad::aim_mode.exchange(-1); want >= 0 && want <= 1) settings.aim_mode = want, changed = true;
         if (const int want = ntr::pad::aim_speed.exchange(-1); want >= 0 && want <= 4) settings.aim_speed = want, changed = true;
         if (const int want = ntr::pad::item_hold.exchange(-1); want >= 0 && want <= 1) settings.item_hold = want, changed = true;
+        if (const int want = ntr::pad::text_speed.exchange(-1); want >= 0 && want <= 2) settings.text_speed = want, changed = true;
+        if (const int want = ntr::pad::dizziness.exchange(-1); want >= 0) settings.dizziness = want != 0, changed = true;
+        if (const int want = ntr::pad::cannon_assist.exchange(-1); want >= 0) settings.cannon_assist = want != 0, changed = true;
         if (const int want = ntr::pad::quick_cycle.exchange(-1); want >= 0) settings.quick_cycle = want != 0, changed = true;
         if (const int want = ntr::pad::pointer_speed.exchange(-1); want >= 0 && want <= 2)
             settings.pointer_speed = want, changed = true;
@@ -8238,7 +8450,7 @@ int main(int argc, char** argv) {
             } else if (a == ntr::HintAction::Hide) {
                 settings.minimap = !settings.minimap;
                 ntr::pad::minimap_told = settings.minimap ? 1 : 0;  // (the phone's own switch follows)
-                shared.say(settings.minimap ? "Minimap on" : "Minimap off");
+                std::fprintf(stderr, "state: minimap %s\n", settings.minimap ? "on" : "off");
                 save_settings(settings_path, settings);
                 publish(false);
                 hint_press = true;
@@ -8375,9 +8587,11 @@ int main(int argc, char** argv) {
             const float tw = 8.0f * float(note.size()), lw = float(win_pw) / k, lh = float(win_ph) / k;
             SDL_SetRenderScale(renderer, k, k);
             SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-            SDL_SetRenderDrawColor(renderer, 0, 0, 0, 192);
+            SDL_SetRenderDrawColor(renderer, 74, 44, 28, 240);
             const SDL_FRect box{(lw - tw) / 2 - 6, lh - 26, tw + 12, 16};
             SDL_RenderFillRect(renderer, &box);
+            SDL_SetRenderDrawColor(renderer, 222, 170, 76, 255);
+            SDL_RenderRect(renderer, &box);
             SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
             SDL_RenderDebugText(renderer, (lw - tw) / 2, lh - 22, note.c_str());
             SDL_SetRenderScale(renderer, 1, 1);

@@ -181,6 +181,7 @@ struct In {
 struct Out {
     bool active = false;      // she is there (her icons, or aboard)
     bool link_stands = false;  // the stick and A are hers this frame: Link's are at rest
+    bool aboard = false;       // Link rides on her shield
     bool marker = false;      // a thing her line can be drawn to: its word above it
     const char* verb = nullptr;
     float mx = 0, my = 0;
@@ -189,6 +190,10 @@ struct Out {
     Icons icons;
     const char* toast = nullptr;
 };
+
+// Whether what Link has in hand can't be changed now (the quick wheel, the item keys, the D-pad, the mouse wheel): she has
+// the stick and he stands somewhere else, or her path is being drawn. Riding on her he uses his items as ever.
+constexpr bool items_wait(const Out& o) { return o.link_stands && (!o.aboard || o.steering == 3); }
 
 // A controller's LT as the Zelda key: a pull begun while `free` (she is there, no item held ready or aimed, whose quick
 // action LT is), until it is let go.

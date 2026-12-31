@@ -108,6 +108,9 @@ public final class NativeInput {
     public static native int[] nativeMenuPicture(int slot);
     /** Item hold: 0 Hold (L / R held), 1 Toggle (a press holds the item ready until the next). */
     public static native void nativeSetItemHold(int v);
+    public static native void nativeSetTextSpeed(int v);        // 0 as on the DS, 1 Fast, 2 Faster
+    public static native void nativeSetDizziness(boolean on);   // on: as on the DS
+    public static native void nativeSetCannonAssist(boolean on);
     /** D-pad quick-cycle: tap D-pad Left/Right on foot to cycle unlocked items. */
     public static native void nativeSetQuickCycle(boolean on);
     /** Lock-on (Phantom Hourglass): LT held keeps Link facing the nearest enemy. */
@@ -262,6 +265,15 @@ public final class NativeInput {
 
     /** Holding the flute's pipes blows by itself (Auto Blow, default on). */
     public static native void nativeSetFluteAutoBlow(boolean on);
+
+    /** Per-pipe flute buttons and visual prompts (Flute buttons, default off). */
+    public static native void nativeSetFluteButtons(boolean on);
+
+    /** Flute buttons: the pipe (0..5) whose button is drawn at x, y of the game's window, -1: none. */
+    public static native int nativeFlutePipeAt(float x, float y);
+
+    /** True when this ROM release has the flute hooks required for Flute buttons. */
+    public static native boolean nativeFluteButtonsOk();
 
     /** 3D fixes bitmask (0..3: bit 1 = fewer seams, bit 2 = stable textures). */
     public static native void nativeSetFixes(int fixes);

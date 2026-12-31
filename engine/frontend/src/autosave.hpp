@@ -1,4 +1,4 @@
-// Autosave (Game, off by default): a state by itself every so many minutes of play, at a moment worth coming back to. Only
+// Autosave (Game, every 5 minutes by default): a state by itself every so many minutes of play, at a moment worth coming back to. Only
 // what is played counts -- not a pause, a menu, a cutscene, nor the game left alone, which would fill the few autosaves
 // there are with the same moment. (Ported from Vizpok/phantom-hourglass-recomp pc-improvements.)
 // They have files of their own (autosave-1..3), never a slot of the player's nor the resume state.

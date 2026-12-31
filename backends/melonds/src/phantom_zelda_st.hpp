@@ -6,7 +6,8 @@
 // Measured on the USA release (rev 0), the only one st::zelda::usable() lets through:
 //   data_027e0ce0 +0x40 -> the land player record data_027e0478 while a field on foot runs; +0x3C a cutscene's
 //   the record: +0x78 -> what Link stands on (a reference: 0x00010100 is Zelda, he rides her shield)
-//               +0xE4 -> her path's targets, a list of references (+0x08 begin, +0x0C end)
+//               +0xE4 -> her path's targets, a list of references (+0x08 begin, +0x0C end, room 4), and beside it the
+//               point of the path each is at (s16 from +0x24, +0x2C end): always as many of the one as of the other
 //               +0x104 flags: 0x20 the view is on her, 0x10 she is in a Phantom
 //               +0x328 her actor (+0 her place, +0x30 the way she faces, 0 to +z, +0x80 1 in a Phantom, +0x84 which:
 //               0x70 plain, 0x80 Torch, 0x90 Warp, 0xA0 Wrecker, +0xE8 1: she follows Link, and the swirl under her

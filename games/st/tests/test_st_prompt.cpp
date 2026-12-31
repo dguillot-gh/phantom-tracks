@@ -168,6 +168,11 @@ int main() {
         CHECK(p::obj_verb(m.peek(), object(m, 6, fcc('T', 'R', 'E', 'S'), 0, 0, 1, 8), head, tap) == Verb::None);
         CHECK(p::obj_verb(m.peek(), object(m, 7, fcc('T', 'R', 'B', 'X'), 0, 0, 1, 2, fcc('T', 'R', 'E', 'S')), head,
                           tap) == Verb::Open);
+        // (a rail map on its altar: there to take in state 3; being taken, and taken, not)
+        CHECK(p::obj_verb(m.peek(), object(m, 10, fcc('G', 'E', 'L', 'G'), 0, 0, 1, 3), head, tap) == Verb::Grab);
+        CHECK(std::fabs(tap - 0.5f) < 0.01f);
+        CHECK(p::obj_verb(m.peek(), object(m, 11, fcc('G', 'E', 'L', 'G'), 0, 0, 1, 7), head, tap) == Verb::None);
+        CHECK(p::obj_verb(m.peek(), object(m, 12, fcc('G', 'E', 'L', 'G'), 0, 0, 1, 8), head, tap) == Verb::None);
         const uint32_t door = object(m, 8, fcc('D', 'O', 'P', 'A'), 0, 0, 1);
         CHECK(p::obj_verb(m.peek(), door, head, tap) == Verb::Check);
         m.set(door + 0x50, 1);
@@ -200,6 +205,23 @@ int main() {
         actor(m, 2, fcc('N', 'P', 'C', '0'), 0, 0, -2, 3, 0x021131E4);
         p::Chooser ch;
         CHECK(!run(ch, m, 5).on);
+    }
+    // A rail map: from the top of its altar's stairs, standing or walking at it, with Zelda beside him; not once taken.
+    {
+        Mem m;
+        top_down(m), link(m);
+        const uint32_t map = object(m, 0, fcc('G', 'E', 'L', 'G'), 0, 0, 2, 3);
+        actor(m, 0, fcc('Z', 'L', 'S', 'L'), 0.5f, 0, 0.5f);
+        p::Chooser ch;
+        p::Shown s = run(ch, m, 3);
+        CHECK(s.on && s.ref == map && s.verb == Verb::Grab);
+        s = run(ch, m, 3, 0, 1);
+        CHECK(s.on && s.ref == map);
+        const p::ActTarget t = p::choose(m.peek(), kUsa, 0, 0, 0, 0, 0, true).target;
+        CHECK(t.on && t.object && t.ref == map);
+        CHECK(p::choose(m.peek(), kUsa, 0, 0, 0, 3.1415927f, 0, true).target.ref != map);  // (his back to it)
+        m.half(map + 0x16, 8);
+        CHECK(p::choose(m.peek(), kUsa, 0, 0, 0, 0, 0, true).target.ref != map);
     }
     // The stick picks the way: right, then left.
     {
