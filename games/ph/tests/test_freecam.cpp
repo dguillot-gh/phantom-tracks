@@ -117,6 +117,12 @@ static void test_directions() {
         x = 1, y = 0;  // right: the camera's right
         turn_stick(x, y, yaw);
         CHECK(near(x, r[0]) && near(y, r[2]));
+        x = -1, y = 0;  // left: opposite the camera's right
+        turn_stick(x, y, yaw);
+        CHECK(near(x, -r[0]) && near(y, -r[2]));
+        x = 0, y = 1;  // down: toward the camera
+        turn_stick(x, y, yaw);
+        CHECK(near(x, b[0] / bl) && near(y, b[2] / bl));
         // the same as the game's angles add up (0 down the screen, 0x4000 right)
         const float a = float((0x4000 + game_angle(yaw)) & 0xFFFF) * (6.2831853f / 65536.0f);
         CHECK(near(std::sin(a), r[0]) && near(std::cos(a), r[2]));
@@ -200,6 +206,167 @@ static void test_limits() {
     CHECK(fc.yaw() == kIndoorYaw && fc.height() == 0.0f);
 }
 
+static void test_follow_and_lock() {
+    using namespace ntr::freecam;
+    constexpr float kPi = 3.14159265f;
+
+    // Mode parsing: 0/1 kept, 2 survives, invalid -> 0 (Off).
+    CHECK(parse_mode("0") == kOff && parse_mode("1") == kRightStick && parse_mode("2") == kFollowLink);
+    CHECK(parse_mode("3") == kOff && parse_mode("-1") == kOff && parse_mode("abc") == kOff && parse_mode("") == kOff);
+    CHECK(clamp_mode(0) == kOff && clamp_mode(1) == kRightStick && clamp_mode(2) == kFollowLink && clamp_mode(99) == kOff);
+
+    // free_cam 1 (follow.on == false) ignores link_yaw and lock_yaw completely.
+    {
+        FreeCam fc;
+        FollowIn f;
+        f.on = false, f.moving = true, f.link_yaw = kPi * 0.5f, f.locked = true, f.lock_yaw = kPi * 0.25f;
+        for (int i = 0; i < 60; i++) fc.frame(true, true, true, 0, 0, 7, false, kOutdoors, f);
+        CHECK(fc.yaw() == 0.0f && fc.height() == 0.0f && fc.weight() > 0.99f);
+    }
+
+    // Follow Link turns behind Link while walking (short way round, including across +-pi).
+    {
+        FreeCam fc;
+        fc.set_view(kPi - 0.1f, 0.0f);  // camera looks toward -0.1 rad (+z slightly left)
+        FollowIn f;
+        f.on = true, f.moving = true, f.link_yaw = 0.1f;  // target yaw = wrap_pi(0.1 - pi) = -pi + 0.1
+        fc.frame(true, true, true, 0, 0, 7, false, kOutdoors, f);
+        // Short way from +(pi - 0.1) to -(pi - 0.1) crosses +pi -> yaw wraps negative.
+        CHECK(fc.yaw() < 0.0f || fc.yaw() > kPi - 0.1f);
+        for (int i = 0; i < 120; i++) fc.frame(true, true, true, 0, 0, 7, false, kOutdoors, f);
+        CHECK(near(wrap_pi(fc.yaw() - wrap_pi(f.link_yaw - kPi)), 0.0f, 0.02f));
+    }
+
+    // Stops immediately for the right stick and waits ~1 s (kFollowWaitFrames) after it is let go.
+    {
+        FreeCam fc;
+        FollowIn f;
+        f.on = true, f.moving = true, f.link_yaw = kPi * 0.5f;  // target yaw = -pi/2
+        fc.frame(true, true, true, 1.0f, 0.0f, 7, false, kOutdoors, f);
+        CHECK(fc.follow_wait() == kFollowWaitFrames);
+        const float after_stick = fc.yaw();
+        for (int i = 0; i < kFollowWaitFrames; i++) fc.frame(true, true, true, 0.0f, 0.0f, 7, false, kOutdoors, f);
+        CHECK(near(fc.yaw(), after_stick, 1e-5f));  // still waiting
+        fc.frame(true, true, true, 0.0f, 0.0f, 7, false, kOutdoors, f);
+        CHECK(fc.yaw() < after_stick);  // follow resumed after wait elapsed
+    }
+
+    // Does not spin when Link walks toward the camera (> 120 degrees off).
+    {
+        FreeCam fc;
+        FollowIn f;
+        f.on = true, f.moving = true, f.link_yaw = 0.0f;  // target yaw = -pi (180 deg from 0)
+        for (int i = 0; i < 60; i++) fc.frame(true, true, true, 0, 0, 7, false, kOutdoors, f);
+        CHECK(fc.yaw() == 0.0f);
+    }
+
+    // Stays inside the indoor limit.
+    {
+        FreeCam fc;
+        FollowIn f;
+        f.on = true, f.moving = true, f.link_yaw = kPi * 0.5f;  // wants -pi/2, indoor limit is +-45 deg
+        for (int i = 0; i < 120; i++) fc.frame(true, true, true, 0, 0, 7, false, kIndoors, f);
+        CHECK(near(fc.yaw(), -kIndoorYaw, 1e-4f));
+    }
+
+    // Does nothing in a cutscene (steer = false).
+    {
+        FreeCam fc;
+        FollowIn f;
+        f.on = true, f.moving = true, f.link_yaw = kPi * 0.5f, f.locked = true, f.lock_yaw = kPi * 0.5f;
+        for (int i = 0; i < 30; i++) fc.frame(true, true, false, 0, 0, 7, true, kOutdoors, f);
+        CHECK(fc.yaw() == 0.0f);
+    }
+
+    // Lock-on eases to the enemy's side even when standing still, and lets go without a jump.
+    {
+        FreeCam fc;
+        FollowIn f;
+        f.on = true, f.moving = false, f.locked = true, f.lock_yaw = kPi * 0.5f;  // target yaw = -pi/2
+        for (int i = 0; i < 60; i++) fc.frame(true, true, true, 0, 0, 7, false, kOutdoors, f);
+        const float locked_yaw = fc.yaw();
+        CHECK(near(locked_yaw, -kPi * 0.5f, 0.02f));
+        f.locked = false;
+        fc.frame(true, true, true, 0, 0, 7, false, kOutdoors, f);
+        CHECK(fc.yaw() == locked_yaw);  // no jump on release
+    }
+
+    // Stick held sideways for 2 seconds (120 frames) with Link's angle following the camera:
+    // each frame and total turn stay within kFollowWalkMaxStep.
+    {
+        FreeCam fc;
+        FollowIn f;
+        f.on = true, f.moving = true;
+        float total_turn = 0.0f;
+        for (int i = 0; i < 120; i++) {
+            const float prev = fc.yaw();
+            f.link_yaw = wrap_pi(fc.yaw() + kPi * 0.5f);  // Link faces 90 deg off the camera's look
+            fc.frame(true, true, true, 0, 0, 7, false, kOutdoors, f);
+            const float step = std::fabs(wrap_pi(fc.yaw() - prev));
+            CHECK(step <= kFollowWalkMaxStep + 1e-5f);
+            total_turn += step;
+        }
+        CHECK(total_turn > 0.1f && total_turn <= 120.0f * kFollowWalkMaxStep + 1e-4f);
+    }
+
+    // Edge near 120 degrees fades smoothly to zero with no jump.
+    {
+        constexpr float kDeg = 0.0174533f;
+        FollowIn f;
+        f.on = true, f.moving = true;
+        const auto at = [&](float deg_off) {
+            f.link_yaw = wrap_pi(kPi + deg_off * kDeg);  // target yaw = deg_off * kDeg
+            return std::fabs(follow_delta(0.0f, f, 0));
+        };
+        const float d115 = at(115.0f), d119 = at(119.0f), d119_9 = at(119.9f), d120 = at(120.0f), d120_1 = at(120.1f);
+        CHECK(d115 > d119 && d119 > d119_9 && d119_9 >= d120);
+        CHECK(d119_9 < 0.001f && d120 == 0.0f && d120_1 == 0.0f);
+    }
+
+    // Behind Link also where the game's own camera does not look north: the picture's camera (base + turn) ends up
+    // opposite the way he faces, and with a locked enemy opposite the way to it.
+    for (const float base : {0.0f, 0.7f, -1.4f, 3.0f}) {
+        FreeCam fc;
+        FollowIn f;
+        f.on = true, f.moving = true, f.base_yaw = base, f.link_yaw = wrap_pi(base + kPi + 0.9f);
+        for (int i = 0; i < 400; i++) fc.frame(true, true, true, 0, 0, 7, false, kOutdoors, f);
+        CHECK(near(wrap_pi(base + fc.yaw() - f.link_yaw - kPi), 0.0f, 0.02f));
+        f.locked = true, f.lock_yaw = wrap_pi(f.link_yaw + 2.0f);
+        for (int i = 0; i < 200; i++) fc.frame(true, true, true, 0, 0, 7, false, kOutdoors, f);
+        CHECK(near(wrap_pi(base + fc.yaw() - f.lock_yaw - kPi), 0.0f, 0.02f));
+    }
+
+    // Where the game's camera stands: north of what it looks at is pi, east pi/2.
+    {
+        const float l[3] = {1, 0, 1}, south[3] = {1, 5, 9}, east[3] = {9, 5, 1}, north[3] = {1, 5, -9};
+        CHECK(near(view_yaw(south, l), 0.0f) && near(view_yaw(east, l), kPi * 0.5f));
+        CHECK(near(std::fabs(view_yaw(north, l)), kPi));
+    }
+}
+
+// Follow Link's "he walks": by his place, not by a button.
+static void test_walking() {
+    using ntr::freecam::Walking;
+    constexpr float kPi = 3.14159265f;
+    Walking w;
+    float x = 3, z = -2;
+    CHECK(!w.step(x, z, 0));                                  // the first look says nothing
+    for (int i = 0; i < 10; i++) CHECK(!w.step(x, z, 0));     // standing
+    for (int i = 0; i < 20; i++) {                            // walking south, moved in every other frame
+        if (i % 2 == 0) z += 0.1f;
+        CHECK(w.step(x, z, 0));
+    }
+    int still = 0;
+    while (w.step(x, z, 0) && still < 60) still++;
+    CHECK(still < 8);                                         // he stopped: soon over
+    for (int i = 0; i < 20; i++) CHECK(!w.step(x += 0.1f, z, 0));     // carried sideways
+    for (int i = 0; i < 20; i++) CHECK(!w.step(x, z -= 0.1f, 0));     // knocked back
+    CHECK(!w.step(x, z += 40.0f, 0));                         // set down somewhere else
+    CHECK(w.step(x += 0.02f, z, kPi * 0.5f));                 // slowly, to the east
+    w.reset();
+    CHECK(!w.step(x += 0.1f, z, kPi * 0.5f));                 // after a reset: the first look again
+}
+
 int main() {
     test_active_camera();
     test_orbit();
@@ -208,6 +375,8 @@ int main() {
     test_dead_zone();
     test_controllers();
     test_limits();
+    test_follow_and_lock();
+    test_walking();
     if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);
     else std::printf("freecam: all tests passed\n");
     return failures ? 1 : 0;

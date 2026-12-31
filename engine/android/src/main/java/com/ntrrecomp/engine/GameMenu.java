@@ -1471,10 +1471,11 @@ final class GameMenu {
                         NativeInput.nativeSetAdventureMenu(on);
                     });
             if (eur) adv.disable("USA release only: off on this Europe ROM.");
-            final Item cam = toggleRow(list, "controls.free_camera", null, !eur && prefs.getBoolean("free_cam", false),
-                    on -> {
-                        prefs.edit().putBoolean("free_cam", on).apply();
-                        NativeInput.nativeSetFreeCam(on);
+            final Item cam = choiceRow(list, "controls.free_camera", null,
+                    new String[] {"Off", "Right stick", "Follow Link"},
+                    eur ? 0 : ScopedPrefs.getFreeCam(prefs), null, i -> {
+                        prefs.edit().putInt("free_cam", i).apply();
+                        NativeInput.nativeSetFreeCam(i);
                     });
             if (eur) cam.disable("USA release only: off on this Europe ROM.");
         }

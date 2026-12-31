@@ -100,5 +100,7 @@ void set_enabled(bool on);
 bool enabled();
 // The turn the game's view has now (radians; 0: the game's own view): what the hook last put on the active camera.
 float applied_yaw();
+// Where the game's own camera stands round the point it looks at (free_camera.hpp view_yaw), at its last update.
+float game_view_yaw();
 
 }  // namespace ph::freecam

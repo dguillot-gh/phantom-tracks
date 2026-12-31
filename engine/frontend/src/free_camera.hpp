@@ -9,8 +9,93 @@
 
 #include <cmath>
 #include <cstdint>
+#include <string_view>
 
 namespace ntr::freecam {
+
+// Setting values (free_cam=): 0 Off, 1 Right stick, 2 Follow Link.
+constexpr int kOff = 0;
+constexpr int kRightStick = 1;
+constexpr int kFollowLink = 2;
+
+inline int parse_mode(std::string_view v) {
+    if (v == "1") return kRightStick;
+    if (v == "2") return kFollowLink;
+    return kOff;
+}
+
+inline int clamp_mode(int m) { return (m == kRightStick || m == kFollowLink) ? m : kOff; }
+
+inline float wrap_pi(float a) {
+    constexpr float kPi = 3.14159265f;
+    constexpr float kTwoPi = 6.28318530f;
+    a = std::fmod(a + kPi, kTwoPi);
+    if (a < 0.0f) a += kTwoPi;
+    return a - kPi;
+}
+
+// Inputs for Follow Link mode (free_cam == 2). Pure: no game memory.
+struct FollowIn {
+    bool on = false;       // free_cam == 2
+    bool moving = false;   // Link is walking (Walking, below)
+    float link_yaw = 0;    // Link's world facing angle (radians: 0 = +z, pi/2 = +x)
+    bool locked = false;   // Lock-on setting is on and an enemy is locked
+    float lock_yaw = 0;    // Angle from Link to the locked enemy (radians: 0 = +z, pi/2 = +x)
+    float base_yaw = 0;    // The way from the look-at point back to the game's own camera (view_yaw): the turn starts there
+};
+
+// The way from a camera's look-at point `l` back to the camera `p`, on the ground (radians: 0 = +z, pi/2 = +x).
+inline float view_yaw(const float p[3], const float l[3]) { return std::atan2(p[0] - l[0], p[2] - l[2]); }
+
+// Does Link walk? By his place, so whatever moves him counts alike: the stick, the arrow keys, the D-pad, the stylus.
+// Only the way he faces: a lift, a belt or a blow that carries him is no walk, nor is a jump to another place.
+class Walking {
+public:
+    bool step(float x, float z, float facing) {
+        const float dx = x - x_, dz = z - z_, d = std::sqrt(dx * dx + dz * dz);
+        const bool walked = have_ && d > kLeast && d < kJump && dx * std::sin(facing) + dz * std::cos(facing) > 0.5f * d;
+        if (walked) hold_ = kHold;
+        else if (hold_ > 0) hold_--;
+        x_ = x, z_ = z, have_ = true;
+        return hold_ > 0;
+    }
+    void reset() { *this = Walking(); }
+
+private:
+    static constexpr float kLeast = 0.004f, kJump = 1.5f;
+    static constexpr int kHold = 6;  // (frames: the game does not move him in every one)
+    float x_ = 0, z_ = 0;
+    bool have_ = false;
+    int hold_ = 0;
+};
+
+constexpr int kFollowWaitFrames = 60;          // ~1 s at 60 fps after right stick is let go
+constexpr float kFollowMaxDiff = 2.0943951f;   // ~120 degrees: do not spin when walking toward camera
+constexpr float kFollowFadeStart = 1.3962634f; // ~80 degrees: fade out smoothly toward kFollowMaxDiff
+constexpr float kFollowWalkRate = 0.04f;       // gentle ease while walking
+constexpr float kFollowWalkMaxStep = 0.01396263f;  // ~0.8 deg/frame (~48 deg/s at 59.83 Hz) cap while walking
+constexpr float kFollowLockRate = 0.10f;       // ease to face the locked enemy
+
+// Pure rule: yaw step (radians) to apply this frame for Follow Link, taking the short way round.
+inline float follow_delta(float current_yaw, const FollowIn& f, int wait_left) {
+    if (!f.on) return 0.0f;
+    constexpr float kPi = 3.14159265f;
+    if (f.locked) {
+        const float target = wrap_pi(f.lock_yaw - kPi - f.base_yaw);
+        const float diff = wrap_pi(target - current_yaw);
+        return std::fabs(diff) < 0.002f ? diff : diff * kFollowLockRate;
+    }
+    if (!f.moving || wait_left > 0) return 0.0f;
+    const float target = wrap_pi(f.link_yaw - kPi - f.base_yaw);
+    const float diff = wrap_pi(target - current_yaw);
+    const float adiff = std::fabs(diff);
+    if (adiff >= kFollowMaxDiff) return 0.0f;
+    if (adiff < 0.002f) return diff;
+    const float fade = adiff > kFollowFadeStart ? (kFollowMaxDiff - adiff) / (kFollowMaxDiff - kFollowFadeStart) : 1.0f;
+    const float step = diff * kFollowWalkRate * fade;
+    const float cap = kFollowWalkMaxStep * fade;
+    return std::fmax(-cap, std::fmin(cap, step));
+}
 
 // A camera swung round its look-at point `l` from `p`: by `yaw` radians and, for `h` -1 (lower, closer) .. 1 (higher,
 // farther), lowered or raised. Fills the new position and the camera's 4x3 matrix (Q12, row-major as the game keeps
@@ -51,10 +136,11 @@ public:
     // `limits`: where it may go here (each game says): the stick stops at them, and an angle past them (from outside)
     // eases back inside.
     void frame(bool enabled, bool live, bool steer, float stick_x, float stick_y, uint32_t ctrl, bool scene = false,
-               Limits limits = {});
+               Limits limits = {}, FollowIn follow = {});
     float weight() const { return w_; }
     float yaw() const { return yaw_; }
     float height() const { return h_; }
+    int follow_wait() const { return follow_wait_; }
     // Is `ctrl` one of play's controllers? (Any is until one was noted.)
     bool of_play(uint32_t ctrl) const {
         return !have_ctrl_ || ctrl == ctrl_ || (!scene_ && (ctrl == item_ctrl_ || (ctrl < 32 && (seen_ >> ctrl & 1))));
@@ -75,6 +161,7 @@ public:
 
 private:
     float yaw_ = 0, h_ = 0, w_ = 0;
+    int follow_wait_ = 0;
     bool have_ctrl_ = false, scene_ = false;
     uint32_t ctrl_ = 0, seen_ = 0;  // the last one noted, and every one (a bit each)
     uint32_t item_ctrl_ = ~0u;
@@ -115,7 +202,7 @@ inline bool orbit(const float p_in[3], const float l[3], float yaw, float h, flo
 }
 
 inline void FreeCam::frame(bool enabled, bool live, bool steer, float stick_x, float stick_y, uint32_t ctrl,
-                           bool scene, Limits limits) {
+                           bool scene, Limits limits, FollowIn follow) {
     if (!enabled) {
         reset();
         return;
@@ -127,11 +214,18 @@ inline void FreeCam::frame(bool enabled, bool live, bool steer, float stick_x, f
         if (ctrl < 32) seen_ |= 1u << ctrl;
         stick_dead_zone(stick_x, stick_y);
         const float yaw0 = yaw_, h0 = h_;
-        yaw_ -= stick_x * 0.045f;
-        if (yaw_ > 3.14159265f) yaw_ -= 6.2831853f;
-        else if (yaw_ < -3.14159265f) yaw_ += 6.2831853f;
-        h_ += stick_y * 0.025f;
-        h_ = h_ < -1 ? -1 : h_ > 1 ? 1 : h_;
+        const bool stick_used = stick_x != 0.0f || stick_y != 0.0f;
+        if (stick_used) {
+            follow_wait_ = kFollowWaitFrames;
+            yaw_ -= stick_x * 0.045f;
+            if (yaw_ > 3.14159265f) yaw_ -= 6.2831853f;
+            else if (yaw_ < -3.14159265f) yaw_ += 6.2831853f;
+            h_ += stick_y * 0.025f;
+            h_ = h_ < -1 ? -1 : h_ > 1 ? 1 : h_;
+        } else {
+            if (follow.on) yaw_ = wrap_pi(yaw_ + follow_delta(yaw_, follow, follow_wait_));
+            if (follow_wait_ > 0) follow_wait_--;
+        }
         // not farther past a limit than it was (the stick stops there; one already past it only comes back)
         if (std::fabs(yaw_) > limits.yaw) yaw_ = std::copysign(std::fmax(limits.yaw, std::fmin(std::fabs(yaw_), std::fabs(yaw0))), yaw_);
         if (h_ < limits.h_lo) h_ = std::fmax(h_, std::fmin(h0, limits.h_lo));

@@ -105,6 +105,16 @@ final class ScopedPrefs {
         return 0;
     }
 
+    /** Read free_cam safely: old installs stored a boolean (false=0, true=1); new ones store int 0..2. */
+    static int getFreeCam(SharedPreferences p) {
+        try {
+            final int v = p.getInt("free_cam", 0);
+            return (v == 1 || v == 2) ? v : 0;
+        } catch (ClassCastException e) {
+            return p.getBoolean("free_cam", false) ? 1 : 0;
+        }
+    }
+
     static void remove(Context ctx, GameRegistry registry, int scope, String key) {
         if (scope <= 0) {
             ctx.getSharedPreferences(SHARED_PREFS, Context.MODE_PRIVATE).edit().remove(key).apply();
@@ -293,7 +303,7 @@ final class ScopedPrefs {
                 putInt(ctx, registry, 0, "sail_speed", 0);
                 putBoolean(ctx, registry, 0, "sea_cam_invert", false);
                 putBoolean(ctx, registry, 0, "goron_direct", false);
-                putBoolean(ctx, registry, 0, "free_cam", false);
+                putInt(ctx, registry, 0, "free_cam", 0);
                 putBoolean(ctx, registry, 0, "adventure_menu", true);
                 putBoolean(ctx, registry, 0, "rumble", false);
                 putInt(ctx, registry, 0, "zelda_move", 0);
@@ -304,7 +314,7 @@ final class ScopedPrefs {
                 e.putString("language", sh.getString("language", "auto"));
                 e.putInt("text_speed", sh.getInt("text_speed", 0));  // (both games)
                 e.putBoolean("dizziness", sh.getBoolean("dizziness", true));  // (both games)
-                e.putBoolean("free_cam", sh.getBoolean("free_cam", false));  // (both games)
+                e.putInt("free_cam", getFreeCam(sh));  // (both games)
                 e.putBoolean("adventure_menu", sh.getBoolean("adventure_menu", true));  // (both games)
                 if (games.get(idx).boatControls) {
                     e.putInt("sail_speed", sh.getInt("sail_speed", 0));

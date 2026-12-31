@@ -836,9 +836,13 @@ void controls_rows(const MenuState& s, std::vector<MenuRow>& out, int capture) {
     if (usa_only) r.reason = tr("USA release only: off on this Europe ROM.",
                                 "Solo edición EE. UU.: apagado en esta ROM europea.");
     out.push_back(std::move(r));
-    r = toggle(kRowFreeCam, "controls.free_camera", tr("Free camera", "Cámara libre"), s.free_cam && !usa_only,
-               tr("On foot, the right stick turns the camera around Link (a little in temples).",
-                  "A pie, la palanca derecha gira la cámara alrededor de Link (un poco en los templos)."));
+    r = choice(kRowFreeCam, "controls.free_camera", tr("Free camera", "Cámara libre"),
+               {tr("Off", "Apagada"), tr("Right stick", "Palanca derecha"), tr("Follow Link", "Seguir a Link")},
+               usa_only ? 0 : std::clamp(s.free_cam, 0, 2),
+               tr("Right stick: turns the camera around Link. Follow Link: also turns behind him while he walks "
+                  "and faces a locked enemy (a little in temples).",
+                  "Palanca derecha: gira la cámara alrededor de Link. Seguir a Link: también se coloca detrás de "
+                  "él al caminar y mira al enemigo fijado (un poco en los templos)."));
     if (usa_only) r.reason = tr("USA release only: off on this Europe ROM.",
                                 "Solo edición EE. UU.: apagado en esta ROM europea.");
     out.push_back(std::move(r));
@@ -1496,8 +1500,8 @@ MenuResult choose_row(int id, int c, MenuState& s) {
             s.sailing_calls = c == 1;
             break;
         case kRowFreeCam:
-            if (c == 1 && s.europe && s.game == MenuGame::SpiritTracks) return MenuResult::None;
-            s.free_cam = c == 1;
+            if (c != 0 && s.europe && s.game == MenuGame::SpiritTracks) return MenuResult::None;
+            s.free_cam = std::clamp(c, 0, 2);
             break;
         case kRowAdventureMenu:
             if (c == 1 && s.europe && s.game == MenuGame::SpiritTracks) return MenuResult::None;

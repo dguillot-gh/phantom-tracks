@@ -383,8 +383,8 @@ extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetSailingCalls
     ntr::pad::sailing_calls.store(on != JNI_FALSE ? 1 : 0);
 }
 
-extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetFreeCam)(JNIEnv*, jclass, jboolean on) {
-    ntr::pad::free_cam.store(on != JNI_FALSE ? 1 : 0);
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetFreeCam)(JNIEnv*, jclass, jint mode) {
+    ntr::pad::free_cam.store(mode == 1 || mode == 2 ? mode : 0);
 }
 
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetAdventureMenu)(JNIEnv*, jclass, jboolean on) {

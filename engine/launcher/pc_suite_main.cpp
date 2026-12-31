@@ -923,8 +923,10 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
     // (both games: the same rows; Phantom Hourglass's prompt on its USA release only)
     opts.push_back({"Adventure menu", {"Off", "On"}, is_on(get("adventure_menu", "1")) ? 1 : 0,
                     {}, Kind::Toggle, int(Category::Game), "Start opens one menu with tabs (USA)", "adventure_menu"});
-    opts.push_back({"Free camera", {"Off", "On"}, is_on(get("free_cam", "0")) ? 1 : 0, {}, Kind::Toggle,
-                    int(Category::Game), "On foot, the right stick turns the camera (USA)", "free_cam"});
+    opts.push_back({"Free camera", {"Off", "Right stick", "Follow Link"},
+                    (get("free_cam", "0") == "2" ? 2 : is_on(get("free_cam", "0")) ? 1 : 0),
+                    {}, Kind::Stepper, int(Category::Game),
+                    "On foot: right stick turns the camera; Follow Link also follows behind him (USA)", "free_cam"});
     // Audio: the in-game tab's rows and order.
     const auto volume = [&](const char* label, const char* key, const char* what) {
         opts.push_back({label, kPercentSteps, std::clamp((std::atoi(get(key, "100").c_str()) + 5) / 10, 0, 10), {},

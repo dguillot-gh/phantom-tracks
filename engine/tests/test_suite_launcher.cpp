@@ -156,6 +156,8 @@ static void test_suite_settings() {
     assert(merged_for_game(shared, ph)["frame_rate"] == "3");
     assert(merged_for_game(shared, ph)["sail_speed"] == "2");
     assert(merged_for_game(shared, ph)["free_cam"] == "1");
+    write_scoped_key(shared, games, 1, "free_cam", "2");
+    assert(merged_for_game(shared, ph)["free_cam"] == "2");
     assert(merged_for_game(shared, st)["tex_filter"] == "0");
     assert(merged_for_game(shared, st)["frame_rate"] == "0");
 
