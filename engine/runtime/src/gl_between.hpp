@@ -7,7 +7,11 @@
 #include <cstdint>
 
 namespace melonDS {
+#ifdef NTR_METAL
+class MetalRenderer;
+#else
 class GLRenderer;
+#endif
 }
 
 namespace ntr {
@@ -21,7 +25,11 @@ public:
 
     // Draws a frame from the current render list. Returns the output texture (a 2-layer array: the top and bottom
     // screens, like GLRenderer::GetFramebuffers), valid until the next call.
+#ifdef NTR_METAL
+    uint32_t render(melonDS::MetalRenderer& renderer);
+#else
     uint32_t render(melonDS::GLRenderer& renderer);
+#endif
     uint32_t last() const { return out_tex_; }  // the picture it made last (0: none)
 
 private:
