@@ -238,10 +238,11 @@ def ph():
     d["items_tab_on"] = f'<g transform="translate(16 8)">{lit(d["items_tab"], 'fill="#fff" stroke="#fff"', 'fill="#f80808" stroke="#f80808"')}</g>'
     d["route_on.0"] = f'<g transform="translate(-14 -8)">{text("Route", 14.8, 44, 18.6, 11.4, "#80c8f0", "#fff", 2.6)}</g>'
     d["bar_end.1"] = paper(32, GREEN, 28.4, 14, (18.4,))
+    import collection
     import creatures
     import extra
     d |= icons.ph()
-    return d | controls.ph() | maps.ph() | landmarks.ph() | timer.ph() | extra.ph(d) | creatures.ph()
+    return d | controls.ph() | maps.ph() | landmarks.ph() | timer.ph() | extra.ph(d) | creatures.ph() | collection.ph()
 
 
 def st():
