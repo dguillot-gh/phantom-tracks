@@ -38,8 +38,8 @@ const char* const kKeyBindKeys[kDsButtons] = {"bind.key.a", "bind.key.b", "bind.
 const char* const kDevKeys[ntr::dev::kRowCount] = {
     "dev.sandbox", "dev.sandbox_saves", "dev.sandbox_file1", "dev.sandbox_file2", "dev.states", "dev.state_list",
     "dev.jump",    "dev.overlay",       "dev.speed",         "dev.actions",       "dev.flag_diff", "dev.warp",
-    "dev.warp_place"};
-static_assert(ntr::dev::kRowCount == 13, "a developer row added: give it its key here (dev_menu.hpp's order)");
+    "dev.warp_place", "dev.boss_rush"};
+static_assert(ntr::dev::kRowCount == 14, "a developer row added: give it its key here (dev_menu.hpp's order)");
 
 constexpr int kScales[] = {2, 4, 6, 8};
 constexpr int kWideModes[] = {0, 3, 1, 2};            // the Widescreen row: 4:3 (off), 16:10, 16:9, 21:9
@@ -183,6 +183,12 @@ void game_rows(const MenuState& s, std::vector<MenuRow>& out) {
         r.danger = true;
         r.confirm = tr("Quit the game? Continue brings you back to this moment.",
                        "¿Salir del juego? Seguir te devuelve a este momento.");
+        if (s.dev.boss_rush_active) {  // (a run is not kept: the game was on a copy of the save)
+            r.help = tr("Closes the game and ends this Boss Rush. Your own save is not touched.",
+                        "Cierra el juego y termina este Boss Rush. Tu partida no cambia.");
+            r.confirm = tr("Quit the game? This Boss Rush ends here. Your own save is not touched.",
+                           "¿Salir del juego? Este Boss Rush termina aquí. Tu partida no cambia.");
+        }
         r.confirm_verb = tr("Quit", "Salir");
         out.push_back(std::move(r));
     }
