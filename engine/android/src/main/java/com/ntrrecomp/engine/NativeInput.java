@@ -93,7 +93,7 @@ public final class NativeInput {
     public static native void nativeSetVehicleOverlay(int scalePercent, int opacityPercent, int flags);
     /** The Controls setting: 0 Auto, 1 Controller, 2 Touch (DsPad.setMode). */
     public static native void nativeSetPadMode(int mode);
-    /** Item aiming: 0 Item-aware (an item held ready aimed its own way), 1 the Classic pointer. */
+    /** Item aiming: 0 Item-aware (an item held ready aimed its own way), 1 Classic pointer, 2 Targets. */
     public static native void nativeSetAimMode(int v);
     /** Aim speed: 0..4 (the item-aware aiming's stick speed). */
     public static native void nativeSetAimSpeed(int v);

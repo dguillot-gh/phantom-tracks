@@ -47,6 +47,11 @@ struct AimCtx {
     float max_step = 0;                     // the pen's speed cap for this item (0: StrokeEmitter's)
     bool lock = false;                      // locked on to something, there: aimed at until the player aims
     float lock_x = 0, lock_y = 0;
+    bool target = false;                    // Targets (item_targets.hpp): a target chosen, at (lock_x, lock_y): the pen goes
+                                            // right there, whatever the stick or the mouse did before
+    static constexpr int kMaxRoute = 5;
+    int route = 0;                          // ... Path: the stroke to draw now, by itself, from Link through these and lifted
+    float route_x[kMaxRoute] = {}, route_y[kMaxRoute] = {};  // at the last; Reticle: the pen, down, is drawn on to the first
     bool needs_mic = false;                 // Radial: blows on release (the Whirlwind)
     bool throws = false;                    // Radial: a tap at the aim instead of a hold (bombs; LT drops at Link)
     bool hold_charges = false;              // Reticle: held still is a charge (the Hammer), not a drag
@@ -150,6 +155,7 @@ public:
     bool seeded() const { return seeded_; }
     float stick_am() const { return last_am_; }
     bool by_keys() const { return keys_; }
+    bool routing() const { return routing_; }  // a stroke by itself (AimCtx::route) under way, until the pen is up
     // The mouse aims and no mark shows where: a Path's stroke begins where the mouse is, its mark on Link until then.
     bool mouse_unmarked() const { return profile_ == AimProfile::Path && mouse_src_ && !pen_down(); }
     // Frames a dropped input may last before it counts as a let-go: a Path stroke's end is debounced
@@ -196,6 +202,9 @@ private:
     int use_drop_ = 0;  // frames the use input has been dropped mid-stroke (the dip debounce)
     bool seeded_ = false;  // Path: the stroke is still only its seed - the pen stays up (want_ on the anchor) until drawn
     bool to_lock_ = false;  // Path: drawn by itself to what Link is locked on to (AimCtx::lock), until the player draws
+    bool routing_ = false, route_had_ = false;  // Path: a stroke by itself (AimCtx::route) under way; the last one's asked for still
+    int leg_ = 0, leg_hold_ = 0;                // ... the point it goes to, and the frames the pen has been there
+    bool route_step(const AimCtx& c, const In& in);
     float last_am_ = 0;    // the aim stick's magnitude, last frame (the debug line)
     float ret_dx_ = 0, ret_dy_ = -24;  // the reticle, from Link
     bool ret_kept_ = false;             // the player has moved it since (it leaves what he is locked on to)

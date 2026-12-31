@@ -1,0 +1,63 @@
+#include "ph_targets.hpp"
+
+#include <cassert>
+#include <cstdio>
+
+int main() {
+    // Release support table
+    assert(ph::ph_targets_release_supported("azee"));
+    assert(ph::ph_targets_release_supported("azep"));
+    assert(!ph::ph_targets_release_supported("unknown_rev"));
+
+    // Build target list for PH Bow
+    ph::PhWorldEntity ents[5]{};
+    // 0: living enemy in range
+    ents[0] = {100, 0x10, false, true, false, false, false, 2.0f, 0.0f, 4.0f, 140.0f, 70.0f, true, 12.0f};
+    // 1: dead/done enemy (excluded)
+    ents[1] = {101, 0x10, false, true, false, false, true, 1.0f, 0.0f, 2.0f, 120.0f, 80.0f, true, 12.0f};
+    // 2: hidden enemy (excluded)
+    ents[2] = {102, 0x10, false, true, false, true, false, 1.0f, 0.0f, 2.0f, 120.0f, 80.0f, true, 12.0f};
+    // 3: boss/large enemy without weak-point offset (excluded -> free aim)
+    ents[3] = {103, 0x99, false, true, true, false, false, 0.0f, 0.0f, 5.0f, 128.0f, 60.0f, true, 24.0f};
+    // 4: unknown non-enemy object (excluded)
+    ents[4] = {104, 0xABCD, true, false, false, false, false, 0.0f, 0.0f, 3.0f, 128.0f, 80.0f, true, 10.0f};
+
+    ntr::TargetList out;
+    ph::ph_build_target_list(ntr::TargetItemKind::Bow, 0.0f, 0.0f, 100, ents, 5, out);
+    assert(out.count == 1);
+    assert(out.items[0].id == 100);
+    assert(out.items[0].is_lock_target);
+
+    // Shovel and Bombchu produce zero targets.
+    ph::ph_build_target_list(ntr::TargetItemKind::Shovel, 0.0f, 0.0f, 0, ents, 5, out);
+    assert(out.count == 0);
+    ph::ph_build_target_list(ntr::TargetItemKind::Bombchu, 0.0f, 0.0f, 0, ents, 5, out);
+    assert(out.count == 0);
+
+    // Bomb respects throw reach (7.5f): out-of-range enemy excluded.
+    ents[0].world_z = 12.0f;
+    ph::ph_build_target_list(ntr::TargetItemKind::Bomb, 0.0f, 0.0f, 0, ents, 5, out);
+    assert(out.count == 0);
+
+    // Bombs and the hammer go where the pen is: not on a wide picture's sides, off the touch screen; an arrow only needs the way.
+    ents[0].world_z = 2.0f, ents[0].screen_x = 270.0f, ents[0].level_x = 268.0f, ents[0].level_y = 80.0f;
+    ph::ph_build_target_list(ntr::TargetItemKind::Bomb, 0.0f, 0.0f, 0, ents, 1, out);
+    assert(out.count == 0);
+    ph::ph_build_target_list(ntr::TargetItemKind::Hammer, 0.0f, 0.0f, 0, ents, 1, out);
+    assert(out.count == 0);
+    ph::ph_build_target_list(ntr::TargetItemKind::Bow, 0.0f, 0.0f, 0, ents, 1, out);
+    assert(out.count == 1 && out.items[0].has_aim && out.items[0].aim_x == 268.0f);
+
+    // A pot is a target up to the item's own reach, and none of the hook's.
+    ph::PhWorldEntity pot{104, 14, true, false, false, false, false, 0.0f, 0.0f, 3.0f, 128.0f, 80.0f, true, 10.0f, 128.0f, 80.0f};
+    ph::ph_build_target_list(ntr::TargetItemKind::Hammer, 0.0f, 0.0f, 0, &pot, 1, out);
+    assert(out.count == 1);
+    ph::ph_build_target_list(ntr::TargetItemKind::GrappleHook, 0.0f, 0.0f, 0, &pot, 1, out);
+    assert(out.count == 0);
+    pot.world_z = 5.0f;
+    ph::ph_build_target_list(ntr::TargetItemKind::Hammer, 0.0f, 0.0f, 0, &pot, 1, out);
+    assert(out.count == 0);
+
+    std::puts("test_ph_targets: ALL PASSED");
+    return 0;
+}
