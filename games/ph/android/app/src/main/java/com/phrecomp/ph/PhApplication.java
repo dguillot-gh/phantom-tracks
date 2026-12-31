@@ -20,6 +20,11 @@ public final class PhApplication extends NtrApplication {
                     "54741ac9ee867ec5022196d09e21d1ead8ccdadb",
                     "8e3bbda6056c47f06fecf1a06d9f144a19283d88",
             });
+    private static final GameConfig.RomGroup PH_KOREA = new GameConfig.RomGroup(
+            "Korea (AZEK), clean decrypted rev 0 only",
+            new String[] {
+                    "e8d88965078b1984ff1d4245639648a8d617b933",
+            });
 
     @Override
     protected GameConfig createGameConfig() {
@@ -47,10 +52,11 @@ public final class PhApplication extends NtrApplication {
                 .moduleLibName("libph_game.so")
                 .builderLibName("phbuild")
                 .europeGameCode("AZEP")
+                .regionalSaves("AZEE", "AZEK")
                 .boatControls(true)
                 .gpuDefault(true)
-                .romGroups(KNOWN)
-                .allReleasesLabel("USA or Europe, clean or patched")
+                .romGroups(KNOWN, PH_KOREA)
+                .allReleasesLabel("USA or Europe (clean or patched), or Korea (AZEK, clean decrypted rev 0 only)")
                 .migrateRomExample("your D-pad patched dump")
                 .micSampleLabel("Blow sample button")
                 .buttonActionsHelp("A talks, picks up and attacks what is in front of Link; B swings the sword, "
@@ -65,7 +71,7 @@ public final class PhApplication extends NtrApplication {
                 .achievementsHandler(new GameConfig.AchievementsHandler() {
                     @Override
                     public String menuLabel(File filesDir, boolean useNative) {
-                        return "Achievements (" + PhAchievementsUi.summaryText(filesDir, useNative) + ")";
+                        return com.ntrrecomp.engine.UiLanguage.tr("Achievements") + " (" + PhAchievementsUi.summaryText(filesDir, useNative) + ")";
                     }
 
                     @Override

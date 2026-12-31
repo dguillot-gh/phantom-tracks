@@ -1,5 +1,6 @@
 // Fast travel: the tab's rows, cursor and taps (fast_travel.hpp).
 #include "fast_travel.hpp"
+#include "tr.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -113,7 +114,7 @@ std::string line(const View& v, int row) {
     if (!v.can) return v.why;
     if (row < 0 || row >= int(v.places.size())) return "";
     if (!v.places[size_t(row)].unlocked) return v.locked_hint;
-    return std::string(v.go) + v.places[size_t(row)].name;
+    return say(v.go, v.places[size_t(row)].name);
 }
 
 }  // namespace ntr::travel

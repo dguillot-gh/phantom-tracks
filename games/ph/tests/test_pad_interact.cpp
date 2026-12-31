@@ -51,12 +51,13 @@ void ntr_write8_slow(NtrCpu*, uint32_t a, uint32_t v) { wr(a, v, 1); }
 // World-to-screen (r1 the point, r2 and r3 where x and y go): 16 pixels to a unit from the middle, height not seen.
 static int told_what = 0;
 static double told_x = 0, told_z = 0, seen_up = 0;  // (seen_up: how high the last place put on the screen is)
-static bool told_europe = false, told_takes = true;
+static uint32_t expected_map_act = 0x020857DCu;
+static bool told_takes = true;
 constexpr uint32_t kPutsDown = 0x02077770;  // (the stand-in for Actor::vfunc_2c of what can be put down)
 void ntr_call(NtrCpu* c, uint32_t target) {
     if (target == kPutsDown) return void(c->r[0] = 0xFFFFFFFFu);
-    if (target == 0x020857DC || target == 0x0208583C) {  // (the map object at a point told something)
-        told_what = c->r[0] == 0x02220000 && target == (told_europe ? 0x0208583Cu : 0x020857DCu) ? int(c->r[2]) : -1;
+    if (target == expected_map_act) {  // (the map object at a point told something)
+        told_what = c->r[0] == 0x02220000 ? int(c->r[2]) : -1;
         told_x = int32_t(rd(c->r[1], 4)) / 4096.0, told_z = int32_t(rd(c->r[1] + 8, 4)) / 4096.0;
         return void(c->r[0] = told_takes ? 0 : 0xFFFFFFFFu);
     }
@@ -220,10 +221,16 @@ static void test_walking() {
     frame(0, 0, 0, 1);
     CHECK(frame(0, 0, 0, 1).walks);
     // The Europe release: people and map objects too.
-    padhooks::set_release(true);
+    padhooks::set_release(ph::Release::Europe);
     start(), actor(5, 2.0, 0);
     CHECK(walk_and_press().tap == 9);
-    padhooks::set_release(false);
+    // The Korean release: the same.
+    padhooks::set_release(ph::Release::Korea);
+    start(), actor(5, 2.0, 0);
+    CHECK(walk_and_press().tap == 9);
+    start(), put(kPot + 0x18, 1.5, 0);
+    CHECK(walk_and_press().tap == 9);
+    padhooks::set_release(ph::Release::Usa);
     for (int i = 0; i < 100; i++) frame(0, 0, 0, 0);
 }
 
@@ -335,8 +342,13 @@ static void test_places() {
     padhooks::set_placing(true);
     constexpr uint32_t kGem = 0x464F5243, kKey = 0x424B4559, kTsub = 0x54535542;
     double x = 0, y = 0, z = 0;
-    for (const bool europe : {false, true}) {
-        padhooks::set_release(europe), told_europe = europe;
+    for (const auto& [region, target] : {std::pair{ph::Release::Usa, 0x020857DCu},
+                                         std::pair{ph::Release::Europe, 0x0208583Cu},
+                                         std::pair{ph::Release::Korea, 0x020864C0u}}) {
+        padhooks::set_release(region);
+        expected_map_act = target;
+        // An unsupported selection must leave the previous map_act target in place.
+        padhooks::set_release(ph::Release::Unknown);
         for (const double deg : {0.0, 90.0, 180.0, 270.0}) {  // (whichever side of it he is, looking down the screen)
             carry(kGem, true), place(21, 2.5, deg, 1.2);
             CHECK(dropped(ntr::KeyA, 0, 0, x, z) == 1 && at(x, z, 2.5 * std::sin(deg * 0.0174532925), 2.5 * std::cos(deg * 0.0174532925)));
@@ -394,7 +406,7 @@ static void test_places() {
             CHECK(!goes_in(x, y, z));
         }
     }
-    padhooks::set_release(false), told_europe = false;
+    padhooks::set_release(ph::Release::Usa), expected_map_act = 0x020857DCu;
     // It takes none: a throw.
     carry(kGem, true), place(21, 2, 0), told_takes = false;
     x = 0.5, y = 0, z = 1.5;
@@ -588,7 +600,7 @@ static void test_speed() {
 
 int main() {
     library["isle_main"].push_back({1, {{3, 3, 4}, {6, 5, 6}}});
-    padhooks::set_active(true), padhooks::set_map_types(&types), padhooks::set_release(false);
+    padhooks::set_active(true), padhooks::set_map_types(&types), padhooks::set_release(ph::Release::Usa);
 
     test_walking();
     test_carrying();
@@ -657,10 +669,14 @@ int main() {
         CHECK(taps(1.3, 0));
     }
     // The Europe release: the same.
-    padhooks::set_release(true);
+    padhooks::set_release(ph::Release::Europe);
     start(), put(kPot + 0x18, 1.2, 0);
     CHECK(taps(1.2, 0));
-    padhooks::set_release(false);
+    // The Korean release: the same.
+    padhooks::set_release(ph::Release::Korea);
+    start(), put(kPot + 0x18, 1.2, 0);
+    CHECK(taps(1.2, 0));
+    padhooks::set_release(ph::Release::Usa);
     CHECK(taps(1.2, 0));
 
     // Gongoron's strike (set_strike): one tap on whom it is for, and none off the screen, on a button, or as Link.

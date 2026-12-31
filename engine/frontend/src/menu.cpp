@@ -268,6 +268,9 @@ Menu::Geometry Menu::geometry(const MenuState& s, float win_w, float win_h) cons
                 tr("? The state saved ", "? El estado guardado ") +
                 s.slot_time[size_t(std::clamp(s.slot, 1, kStateSlots) - 1)] +
                 tr(" is replaced.", " se reemplazará.");
+        else if (modal == kAskLoad && ui_korean())
+            q = card_name(state_card(s)) + say(" (saved ") + s.slot_time[size_t(state_card(s))] +
+                say(") Load this state? What you did since then is lost.");
         else if (modal == kAskLoad)
             q = tr("Load ", "¿Cargar ") + card_name(state_card(s)) + tr(" (saved ", " (") +
                 s.slot_time[size_t(state_card(s))] +
@@ -341,7 +344,7 @@ Menu::Geometry Menu::geometry(const MenuState& s, float win_w, float win_h) cons
             h.push_back({{"L", "R"}, tr("Tabs", "Pestañas"), SDL_SCANCODE_PAGEDOWN});
             // (not beside "A Resume": the same thing twice)
             if (page == MenuPage::Main && !(row && std::string_view(row->key) == "game.resume"))
-                h.push_back({{"START"}, tr("Resume", "Continuar"), SDL_SCANCODE_F1});
+                h.push_back({{"START"}, ui_korean() ? say("Resume game") : tr("Resume", "Continuar"), SDL_SCANCODE_F1});
         }
         std::vector<float> widths;
         float total = 0;

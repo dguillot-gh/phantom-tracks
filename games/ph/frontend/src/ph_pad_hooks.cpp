@@ -1,4 +1,5 @@
 #include "ph_pad_hooks.hpp"
+#include "ph_hook_addresses.hpp"
 
 #include <utility>
 
@@ -20,30 +21,7 @@
 namespace ph::padhooks {
 namespace {
 
-// The two releases (zeldaret/ph config/{usa,eur}): code that moves between them; the data below is the same in both.
-struct Addresses {
-    uint32_t move_site, init_touch_movement;  // PlayerControl::func_020b7924's call of InitTouchMovement
-    uint32_t roll_site, roll_check;           // LinkStateRoll::vfunc_20's call of PlayerControl::func_020b12d0
-    uint32_t camera_get;                      // UnkStruct_027e0f64::func_0208b180 (the map's camera)
-    uint32_t seller_get;                      // ActorItemSellerBase::GetCurrentSeller (overlay 31, the shops)
-    uint32_t touch_on_point;                  // func_0202b8f8: a touch on a point of the world (a shop's ware)?
-    uint32_t touch_on_button;                 // func_02034b90: a touch on a 2D button (the shop's Buy / Quit)?
-    // A block held (LinkStateInteract's push hold, ov005): its call of PlayerControl::func_020b0778 (the stylus on
-    // the push/pull arrows), and the push step's call of PlayerControl::CheckNotTouching (let go after the step).
-    uint32_t push_site, push_check, hold_site, not_touching;
-    // The same two calls in LinkStateFollow (ov005): the non-block arrow hold, a wall lever's pull (ph_pad_lever).
-    // The check and CheckNotTouching are the very functions above, so only the sites are their own.
-    uint32_t lever_site, lever_hold_site;
-    uint32_t item_picture;  // func_ov014_021537c8(item): loads the item button's big picture (Thumb)
-    uint32_t map_act;       // MapManager::func_ov00_0208583c(manager, Vec3p*, act): the map object there is told; -1, or its answer
-};
-constexpr Addresses kUsa = {0x020B79B0, 0x020B7888, 0x020AEC04, 0x020B1270, 0x0208B120, 0x0217CE7C,
-                            0x0202B8E0, 0x02034B4C, 0x0210B0E4, 0x020B0718, 0x0210B284, 0x020B0A54, 0x0210BBC8, 0x0210BD74,
-                            0x02153724, 0x020857DC};
-constexpr Addresses kEur = {0x020B7A10, 0x020B78E8, 0x020AEC64, 0x020B12D0, 0x0208B180, 0x0217CF1C,
-                            0x0202B8F8, 0x02034B90, 0x0210B164, 0x020B0778, 0x0210B304, 0x020B0AB4, 0x0210BC48, 0x0210BDF4,
-                            0x021537C8, 0x0208583C};
-const Addresses* A = &kUsa;
+const hook_addresses::Addresses* A = &hook_addresses::kUsa;
 
 constexpr uint32_t kCameraHolder = 0x027E0F64;  // UnkStruct_027e0f64* (DTCM)
 constexpr uint32_t kPlayerAngle = 0x027E0FAC;   // gPlayerAngle (DTCM): the way Link faces, in the world
@@ -65,7 +43,6 @@ constexpr double kAgainst = 1.0 * 4096, kLevel = 1.0 * 4096;
 constexpr uint32_t kActorCategory = 0x12C, kEnemy = 2, kPerson = 5;  // (as ph_prompt's actor_verb reads them)
 // A held thing (over Link, see aim_actor): this near him across the ground, and this far above his feet.
 constexpr double kHeldNear = 1.5 * 4096, kHeldAbove = 0.75 * 4096;
-constexpr uint32_t kWorldToScreen = 0x01FFE468; // ITCM: a point of the world -> touch-screen pixels
 // PlayerControl's fields (include/Player/PlayerControl.hpp, TouchControl.hpp).
 constexpr uint32_t kTouchDist = 0x58, kTouchDuration = 0x60, kTouchFastTime = 0x64, kTouchAngle = 0x6A;
 constexpr uint32_t kRun = 0x5F0000, kWalk = 0x060000;  // the stylus's distance from Link (q12): far = run
@@ -93,7 +70,7 @@ int g_item_picture = -1;            // the item whose big picture is to be loade
 bool g_debug = std::getenv("PH_PAD_DEBUG") != nullptr;  // (A's presses and taps in the log)
 const ph::mapobj::Typer kNoTypes;  // (no library: every map object unknown)
 const ph::mapobj::Typer* g_map_types = nullptr;  // the map objects' types (set_map_types)
-bool g_europe = false;                           // the Europe release (set_release)
+ph::Release g_release = ph::Release::Usa;
 uint32_t g_held = 0;
 uint64_t g_frame = 0;
 ntr::ActCommit g_act;   // A with the stick pushed, for what the prompt names: the stick waits (act_commit.hpp)
@@ -330,9 +307,11 @@ int camera_angle(NtrCpu* c) {
 
 }  // namespace
 
-void set_release(bool europe) {
-    A = europe ? &kEur : &kUsa;
-    g_europe = europe;
+void set_release(Release release) {
+    const auto* addresses = hook_addresses::for_runtime(release);
+    if (!addresses) return;
+    A = addresses;
+    g_release = release;
 }
 
 void set_map_types(const ph::mapobj::Typer* types) { g_map_types = types; }
@@ -687,7 +666,7 @@ extern "C" int ph_pad_interact(NtrCpu* c) {
     // Link on the touch screen, every frame (where an item's pointer starts): the game's own world-to-screen (its
     // arguments as its caller has them here).
     const uint32_t sp = R(13), out = sp - 0x20, point = sp - 0x30, call_sp = sp - 0x50;
-    call_kept(c, kWorldToScreen, R(5), sp + 0x2C, out + 4, out, call_sp);
+    call_kept(c, A->world_to_screen, R(5), sp + 0x2C, out + 4, out, call_sp);
     int y = int(int16_t(ntr_rd16(c, out))), x = int(int16_t(ntr_rd16(c, out + 4)));
     if (x >= 0 && x < 256 && y >= 0 && y < 192) g_link_x = x, g_link_y = y, g_link_frame = g_frame;
     // (his facing as the screen shows it: the world's angle less the camera's, as ph_pad_move adds it - the item-aware
@@ -700,7 +679,7 @@ extern "C" int ph_pad_interact(NtrCpu* c) {
         ntr_wr32(c, point, wx);
         ntr_wr32(c, point + 4, wy);
         ntr_wr32(c, point + 8, wz);
-        call_kept(c, kWorldToScreen, R(5), point, out + 4, out, call_sp);
+        call_kept(c, A->world_to_screen, R(5), point, out + 4, out, call_sp);
         ty = int(int16_t(ntr_rd16(c, out))), tx = int(int16_t(ntr_rd16(c, out + 4)));
         if (tx < 0 || tx >= 256 || ty < 0 || ty >= 192) return false;
         g_tap_x = tx, g_tap_y = ty, g_tap_frames = kTapFrames;
@@ -731,6 +710,7 @@ extern "C" int ph_pad_interact(NtrCpu* c) {
     }
     if (drop_asked(c)) return 1;
     const auto peek = [c](uint32_t a) { return ntr_rd32(c, a); };
+    const auto* map_types = g_map_types;
     keep_presses(ph::prompt::link_state(peek) == 4);
     const auto world = [c](uint32_t at) { return float(int32_t(ntr_rd32(c, kPlayerPos + at))) / 4096.0f; };
     // The way A looks for something: the way he faces, or with the stick pushed the way it points.
@@ -751,7 +731,7 @@ extern "C" int ph_pad_interact(NtrCpu* c) {
         // (A with nothing to act on that way)
         const int way = pad_angle();
         const double to = way >= 0 ? double((way + camera_angle(c)) & 0xFFFF) : look;
-        const auto [t, enemy] = ph::prompt::choose(peek, !g_map_types ? kNoTypes : *g_map_types, world(0), world(4),
+        const auto [t, enemy] = ph::prompt::choose(peek, !map_types ? kNoTypes : *map_types, world(0), world(4),
                                                    world(8), float(to) * (6.283185307179586f / 65536.0f), 0);
         if ((!t.on || t.verb == ph::prompt::Verb::Blow) && !enemy) {
             take(kInteract, ntr::KeyA), take(kRoll, ntr::KeyA);
@@ -763,7 +743,7 @@ extern "C" int ph_pad_interact(NtrCpu* c) {
         if ((!pressed_for(kInteract, ntr::KeyA) && !(g_kept[0] && pressed_for(kRoll, ntr::KeyA))) || (g_held & ntr::KeySelect)) return 1;
         look = double((way + camera_angle(c)) & 0xFFFF);
         if (ph::prompt::enemy_near(peek, world(0), world(4), world(8))) return 1;
-        const auto t = ph::prompt::choose(peek, !g_map_types ? kNoTypes : *g_map_types, world(0), world(4), world(8),
+        const auto t = ph::prompt::choose(peek, !map_types ? kNoTypes : *map_types, world(0), world(4), world(8),
                                           float(look) * (6.283185307179586f / 65536.0f), ph::prompt::held_target()).target;
         if (!t.on || t.verb == ph::prompt::Verb::Blow) return 1;  // (a roll)
         take(kInteract, ntr::KeyA), take(kRoll, ntr::KeyA);
@@ -787,9 +767,9 @@ extern "C" int ph_pad_interact(NtrCpu* c) {
         if (!tap_at(ntr_rd32(c, g_act_ref + 0x18), ntr_rd32(c, g_act_ref + 0x1C) + up, ntr_rd32(c, g_act_ref + 0x20))) g_act.end();
         return 1;
     }
-    if (due || g_map_types) {
+    if (due || map_types) {
         const auto q12 = [](float v) { return uint32_t(int32_t(std::lround(v * 4096.0f))); };
-        const auto [t, enemy] = ph::prompt::choose(peek, !g_map_types ? kNoTypes : *g_map_types, world(0), world(4),
+        const auto [t, enemy] = ph::prompt::choose(peek, !map_types ? kNoTypes : *map_types, world(0), world(4),
                                                    world(8), float(look) * (6.283185307179586f / 65536.0f),
                                                    due ? g_act_ref : ph::prompt::held_target());
         if (due && !t.on) {  // (it is gone)
@@ -880,7 +860,7 @@ extern "C" void ph_shop_ware(NtrCpu* c) {
         if (camera >= 0x02000000 && camera < 0x02800000) {
             for (int k = 0; k < 3; k++) ntr_wr32(c, point + 4 * k, ntr_rd32(c, ware + kActorPos + 4 * k));
             ntr_wr32(c, call_sp, 1);
-            if (call_kept(c, kWorldToScreen, camera, point, out_x, out_y, call_sp))
+            if (call_kept(c, A->world_to_screen, camera, point, out_x, out_y, call_sp))
                 ex = int(int32_t(ntr_rd32(c, out_x))), ey = int(int32_t(ntr_rd32(c, out_y)));
         }
     }
@@ -1071,9 +1051,8 @@ extern "C" int ph_pad_lever_hold(NtrCpu* c) {
 // the same work as the instruction itself) and the patch's is skipped. With Button actions off, the patch's own code
 // runs: its controls.
 namespace {
-constexpr uint32_t kKeys = 0x027E05F8;  // UnkStruct_027e05f8 (DTCM): u16 held +0, pressed +2, released +4
-constexpr uint32_t kCollectionBranch = 0x0211B2B8, kCollectionBranchEurope = 0x0211B338;  // ov009: the branch after ph_keys_collection's tst
-uint32_t keys_pressed(NtrCpu* c) { return ntr_rd16(c, kKeys + 2); }
+constexpr uint32_t kCollectionBranch = 0x0211B2B8, kCollectionBranchEurope = 0x0211B338, kCollectionBranchKorea = 0x0211C330;  // ov009: the branch after ph_keys_collection's tst
+uint32_t keys_pressed(NtrCpu* c) { return ntr_rd16(c, A->keys + 2); }
 // tst rN, #mask (an immediate with no rotation leaves C; a rotated one sets C to its bit 31: 0 here)
 void tst(NtrCpu* c, uint32_t value, uint32_t mask, bool rotated) {
     ntr_nz(c, value & mask);
@@ -1126,7 +1105,9 @@ extern "C" int ph_keys_collection(NtrCpu* c) {
     bool open = (R(0) & ntr::KeySelect) != 0;
     if (open && g_adventure_select) g_adventure_selected = true, open = false;
     c->n = 0;
-    c->z = z_for_branch(ntr_rd32(c, g_europe ? kCollectionBranchEurope : kCollectionBranch), !open);
+    c->z = z_for_branch(ntr_rd32(c, g_release == ph::Release::Europe  ? kCollectionBranchEurope
+                                     : g_release == ph::Release::Korea ? kCollectionBranchKorea
+                                                                       : kCollectionBranch), !open);
     return 1;
 }
 

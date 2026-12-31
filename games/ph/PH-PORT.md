@@ -17,7 +17,16 @@ Build from the repository root with `python3 scripts/build.py build --rom PATH -
 | `frontend/config/azee/` | functions.txt (24,608 functions from the zeldaret/ph decomp, `tools/import_dsd.py`), hooks.txt, regions.txt |
 | `frontend/res/app.ico` | our icon (`tools/gen_icon.py`, drawn from shapes) |
 | `runtime/src/melon_platform.cpp` | engine change: `ntr::set_mic_blow` feeds the mic loud noise while held |
-| `game/known_roms.cpp` | game data: the Phantom Hourglass dumps the engine knows (USA and Europe, clean and patched) |
+| `game/known_roms.cpp` | game data: the Phantom Hourglass dumps the engine knows (USA and Europe, clean and patched, and Korea, decrypted revision 0) |
+
+## Korean revision 0 (AZEK)
+
+The files in `frontend/config/azek/` describe functions, hooks and load regions. They contain no ROM image.
+`frontend/src/ph_hook_addresses.hpp` selects hook addresses by release. Check `ph_game_memory.hpp` before
+adding reads of game state. Keep features that depend on an unknown layout disabled for that release.
+
+The ROM-free tests check the metadata, configuration, release selection and text layout. A passing configuration
+test cannot establish that every hook was reached through normal play.
 
 ## Addresses (AZEE), found by instructions; the decomp leaves them unnamed
 

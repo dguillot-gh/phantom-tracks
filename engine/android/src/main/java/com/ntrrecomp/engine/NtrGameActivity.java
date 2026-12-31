@@ -28,6 +28,7 @@ import java.io.File;
  */
 public class NtrGameActivity extends SDLActivity {
     private GameConfig cfg;
+    private File cartridgeSave;
     private DsPad pad;
     private GameMenu menu;
     private FpsBadge fps;
@@ -66,7 +67,7 @@ public class NtrGameActivity extends SDLActivity {
         final boolean hardware = prefs.getBoolean("gpu", c.gpuDefault);
         final java.util.ArrayList<String> args = new java.util.ArrayList<>(java.util.Arrays.asList(
                 new File(files, c.romRelPath).getAbsolutePath(),
-                "--save-file", new File(files, c.saveRelPath).getAbsolutePath(),
+                "--save-file", cartridgeSave.getAbsolutePath(),
                 "--data-dir", files.getAbsolutePath(),
                 "--renderer", hardware ? "opengl" : "software",
                 "--scale", String.valueOf(hardware ? Math.min(4, prefs.getInt("scale", 2)) : 1)));
@@ -122,6 +123,8 @@ public class NtrGameActivity extends SDLActivity {
         args.add(String.valueOf(Math.max(0, Math.min(3, prefs.getInt("fixes", 0)))));
         args.add("--language");
         args.add(prefs.getString("language", "auto"));
+        args.add("--console-name");
+        args.add(ConsoleName.clean(prefs.getString(ConsoleName.PREF, ConsoleName.DEFAULT)));
         if (prefs.getBoolean("hd_text", false)) args.add("--hd-text");
         final int frameRate = ScopedPrefs.getFrameRate(prefs);
         if (frameRate > 0) {
@@ -216,7 +219,19 @@ public class NtrGameActivity extends SDLActivity {
 
     @Override
     protected void onCreate(Bundle state) {
+        UiLanguage.select(getSharedPreferences(LauncherUx.PREFS, MODE_PRIVATE).getInt(UiLanguage.KEY, 0));
         final GameConfig c = config();
+        final File root = GameRegistry.filesDir(this, c);
+        try {
+            File installed = new File(root, c.romRelPath);
+            RegionStates.prepare(root, installed);
+            cartridgeSave = RegionSave.resolve(root, installed, c.saveRelPath);
+        } catch (java.io.IOException e) {
+            super.onCreate(state);
+            android.widget.Toast.makeText(this, e.getMessage(), android.widget.Toast.LENGTH_LONG).show();
+            finish();
+            return;
+        }
         setRequestedOrientation(portrait() ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
                                            : ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -273,8 +288,7 @@ public class NtrGameActivity extends SDLActivity {
         NativeInput.nativeSetChoiceSelect(prefs.getBoolean("choice_select", true));
         {
             final String lang = prefs.getString("language", "auto");
-            NativeInput.nativeSetUiSpanish("es".equals(lang)
-                    || ("auto".equals(lang) && "es".equals(java.util.Locale.getDefault().getLanguage())));
+            UiLanguage.syncNative(lang);
         }
         NativeInput.nativeSetStartHold(prefs.getBoolean("start_hold", false));
         NativeInput.nativeSetClockHour(prefs.getInt("clock", -1));
@@ -747,15 +761,15 @@ public class NtrGameActivity extends SDLActivity {
         }
         if (pad != null) pad.releaseAll();
         new AlertDialog.Builder(this)
-                .setTitle("Quit " + config().shortTitle + "?")
+                .setTitle(UiLanguage.korean() ? UiLanguage.tr(config().shortTitle) + " 게임을 종료할까요?" : "Quit " + config().shortTitle + "?")
                 // (A migration (Migrate in the launcher) writes no Continue point: only the in-game save carries over.)
                 .setMessage(getIntent() != null && getIntent().getIntExtra(EXTRA_MIGRATE_SLOT, 0) > 0
-                        ? "Did you save in the game (Menu, Save)? That save is what carries over to your current ROM: "
-                          + "Play loads it. (No Resume point is kept from this migration.)"
-                        : "Resume on the start screen picks up from here next time. (The game's own save "
-                          + "holds only what you saved in the game.)")
-                .setPositiveButton("Quit", (d, w) -> quitWithResume())
-                .setNegativeButton("Keep playing", null)
+                        ? UiLanguage.tr("Did you save in the game (Menu, Save)? That save is what carries over to your current ROM: "
+                          + "Play loads it. (No Resume point is kept from this migration.)")
+                        : UiLanguage.tr("Resume on the start screen picks up from here next time. (The game's own save "
+                          + "holds only what you saved in the game.)"))
+                .setPositiveButton(UiLanguage.tr("Quit"), (d, w) -> quitWithResume())
+                .setNegativeButton(UiLanguage.tr("Keep playing"), null)
                 .show();
     }
 

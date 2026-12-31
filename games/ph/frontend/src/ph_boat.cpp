@@ -5,10 +5,12 @@
 #include <cmath>
 
 #include "ph_adventure.hpp"
+#include "ph_freecam.hpp"
+#include "ph_game_memory.hpp"
 
 namespace ph::boat {
 
-Addresses addresses_for(const std::string& game_code, int revision) {
+Addresses addresses_for(Release release, int revision) {
     (void)revision;
     // USA: the sprite buffer the game fills before it goes to the OAM; the lever's lit half was at 0x02063F9C and
     // 0x02063FAC in every state measured (the window scanned is wider: the sprites before it vary). Europe: the same
@@ -16,18 +18,21 @@ Addresses addresses_for(const std::string& game_code, int revision) {
     // The Hand Setting: the byte 2 on in overlay 0's data_ov000_020ec754 (its Europe address; zeldaret/ph config/usa, eur),
     // 0 right-handed, 1 left-handed. USA: the only byte of main RAM that was 0 and 1 with the setting in three saves, each loaded
     // both ways. Europe: from the decompilation's tables, not run.
-    if (game_code == "AZEE") return {0x02063C00, 0x02064400, true, 0x020EC6F4};
-    if (game_code == "AZEP") return {0x02063C00, 0x02064400, true, 0x020EC754};
+    if (release == Release::Usa) return {0x02063C00, 0x02064400, release, 0x020EC6F4, freecam::kCameraTableUsa};
+    if (release == Release::Europe) return {0x02063C00, 0x02064400, release, 0x020EC754};
+    // Korea: the same buffer 0xB2C on, 0x02064AC8 and 0x02064AD8 (four states at sea, Go and Stop); the setting from the
+    // same code's references, 0 in every state (right-handed).
+    if (release == Release::Korea) return {0x0206472C, 0x02064F2C, release, 0x020ED640, freecam::kCameraTableKorea};
     return {};
 }
 
 namespace {
-Addresses g_release;
+Addresses g_addresses;
 constexpr int kLit = 222, kLitLeft = 2;  // the lever's lit half: its x, right- and left-handed
 }  // namespace
 
-void set_release(const std::string& game_code, int revision) { g_release = addresses_for(game_code, revision); }
-const Addresses& release_addresses() { return g_release; }
+void set_release(Release release, int revision) { g_addresses = addresses_for(release, revision); }
+const Addresses& release_addresses() { return g_addresses; }
 
 bool left_handed(const Addresses& a, const std::function<uint32_t(uint32_t)>& peek) {
     return a.hand && peek && ((peek(a.hand) >> 16) & 0xFF) == 1;
@@ -136,8 +141,8 @@ bool control_at(int x, int y, bool lever, bool left, Bottom bottom) {
 
 bool has_cannon(const std::function<uint32_t(uint32_t)>& peek) {
     namespace adv = ph::adventure;
-    // (a release whose item flags are not known: as if he had it)
-    if (!g_release.usa || !peek || peek(adv::kGameModeId) != 2u) return true;
+    // (the item flags are at the same addresses on every release, the game mode is not)
+    if (!g_addresses.known() || !peek || peek(game_memory::for_release(g_addresses.release).game_mode) != 2u) return true;
     const uint32_t im = peek(adv::kItemManagerPtr);
     if (im - 0x02000000u >= 0x400000u || (im & 3)) return true;
     return peek(im + adv::kImFlags + uint32_t(adv::kCannon >> 5) * 4) >> (adv::kCannon & 31) & 1;
@@ -207,7 +212,7 @@ void cannon_targets(const std::function<uint32_t(uint32_t)>& peek, uint32_t cam,
 }
 
 int64_t newest_ball(const std::function<uint32_t(uint32_t)>& peek) {
-    if (!release_addresses().usa) return -1;
+    if (!release_addresses().known()) return -1;
     const auto in_ram = [](uint32_t a) { return a >= 0x02000000 && a < 0x02400000; };
     const uint32_t manager = peek(prompt::kActorManager);
     if (!in_ram(manager)) return -1;

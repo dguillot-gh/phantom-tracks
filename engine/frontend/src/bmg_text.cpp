@@ -235,38 +235,37 @@ bool rewrite_message(const std::vector<Rule>& rules, std::string_view file, int 
         if (emitted++) out.push_back('\n');
     };
     for (int pg = 0; pg < npages;) {
+        // (the rule whose text is there: two releases' rules can stand for one page)
         const Rule* r = nullptr;
-        for (const Rule& x : rules)
-            if (x.msg == msg && x.p0 == pg && x.file == file) {
+        int lb = 0;
+        for (const Rule& x : rules) {
+            if (x.msg != msg || x.p0 != pg || x.file != file || x.p1 >= npages || x.p1 < x.p0) continue;
+            lb = std::min((x.p1 + 1) * 3, nl);
+            if (page_crc(u, st[size_t(pg) * 3], st[size_t(lb)] - 1) == x.crc) {
                 r = &x;
                 break;
             }
-        if (r && r->p1 < npages && r->p1 >= r->p0) {
-            const int a = st[size_t(pg) * 3];
-            int lb = (r->p1 + 1) * 3;
-            if (lb > nl) lb = nl;
-            const int b = st[size_t(lb)] - 1;
-            if (page_crc(u, a, b) == r->crc) {
-                std::string_view t = scheme == kPhone && !r->phone.empty()                    ? r->phone
-                                     : (scheme == kPad || scheme == kPhone) && !r->pad.empty() ? r->pad
-                                                                                               : r->any;
-                int count = 0;
-                while (true) {
-                    const size_t e = t.find('\n');
-                    std::string_view ln = t.substr(0, e);
-                    if (!ln.empty() && ln.back() == '\r') ln.remove_suffix(1);
-                    sep();
-                    put_line(out, ln, names);
-                    count++;
-                    if (e == std::string_view::npos) break;
-                    t.remove_prefix(e + 1);
-                }
-                if (r->p1 < npages - 1)
-                    while (count % 3) sep(), count++;  // (whole pages: the next page starts where the game expects)
-                changed = true;
-                pg = r->p1 + 1, line = lb;
-                continue;
+        }
+        if (r) {
+            std::string_view t = scheme == kPhone && !r->phone.empty()                    ? r->phone
+                                 : (scheme == kPad || scheme == kPhone) && !r->pad.empty() ? r->pad
+                                                                                           : r->any;
+            int count = 0;
+            while (true) {
+                const size_t e = t.find('\n');
+                std::string_view ln = t.substr(0, e);
+                if (!ln.empty() && ln.back() == '\r') ln.remove_suffix(1);
+                sep();
+                put_line(out, ln, names);
+                count++;
+                if (e == std::string_view::npos) break;
+                t.remove_prefix(e + 1);
             }
+            if (r->p1 < npages - 1)
+                while (count % 3) sep(), count++;  // (whole pages: the next page starts where the game expects)
+            changed = true;
+            pg = r->p1 + 1, line = lb;
+            continue;
         }
         for (int k = 0; k < 3 && line < nl; k++, line++) {
             sep();

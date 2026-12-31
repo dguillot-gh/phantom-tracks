@@ -200,7 +200,7 @@ final class BugReport {
             final StringBuilder hex = new StringBuilder();
             for (byte b : sha1.digest()) hex.append(String.format(Locale.US, "%02x", b & 0xFF));
             final String code = new String(head, 12, 4, StandardCharsets.US_ASCII);
-            final String region = code.endsWith("E") ? "USA" : code.endsWith("P") ? "Europe" : code.endsWith("J") ? "Japan" : "?";
+            final String region = RomRegion.label(code);
             return code + " (" + region + "), " + (rom.length() >> 20) + " MB, SHA-1 " + hex;
         } catch (IOException | java.security.NoSuchAlgorithmException e) {
             return "cannot read: " + e.getMessage();

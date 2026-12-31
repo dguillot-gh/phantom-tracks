@@ -15,11 +15,19 @@
 #include <vector>
 
 #include "obj_rect.hpp"
+#include "ph_release.hpp"
 
 namespace ph::pause {
 
-constexpr uint32_t kFlagEurope = 0x02058F40u;
+constexpr uint32_t kFlagEurope = 0x02058F5Cu;
 constexpr uint32_t kFlagUsa = 0x02058EFCu;  // a byte: 0 while paused (not alone: with the stripes)
+constexpr uint32_t kFlagKorea = 0x020599BCu;
+constexpr uint32_t flag_address(Release release) {
+    if (release == Release::Usa) return kFlagUsa;
+    if (release == Release::Europe) return kFlagEurope;
+    if (release == Release::Korea) return kFlagKorea;
+    return 0;
+}
 constexpr int kStripesNeeded = 12;
 constexpr int kSettleFrames = 8;  // seen this many frames in a row before the HD buttons go on
 
@@ -89,8 +97,10 @@ private:
 struct Button {
     int x0, y0, x1, y1;  // DS pixels on the touch screen, x1 / y1 past it
     const char* word;
+    const char* korean;  // the Korean release's own words
 };
-inline constexpr Button kButtons[2] = {{48, 47, 208, 87, "Continue"}, {48, 105, 208, 145, "Save and Quit"}};
+inline constexpr Button kButtons[2] = {{48, 47, 208, 87, "Continue", "계속하기"},
+                                       {48, 105, 208, 145, "Save and Quit", "저장하고 그만두기"}};
 
 // The button's colours (PH-PC-Recomp's, after the game's gold plates).
 constexpr uint32_t kEdge = 0xFF1E140Au, kRim = 0xFF5A4614u, kPlate = 0xFFC9B259u, kPlateTop = 0xFFDCC874u,

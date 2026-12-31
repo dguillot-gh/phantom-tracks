@@ -79,9 +79,9 @@ if(ANDROID)
   set(PH_HD_FONT_SRC ${CMAKE_CURRENT_BINARY_DIR}/ph_hd_font_data.cpp)
   add_custom_command(
     OUTPUT ${PH_HD_FONT_SRC}
-    COMMAND ${CMAKE_COMMAND} -D INPUT=${NTR_ENGINE_DIR}/frontend/res/fonts/Inter-Bold.ttf
+    COMMAND ${CMAKE_COMMAND} -D INPUT=${NTR_ENGINE_DIR}/frontend/res/fonts/TracksUI-Bold.ttf
             -D OUTPUT=${PH_HD_FONT_SRC} -D NS=ph -P ${NTR_ENGINE_DIR}/cmake/EmbedFont.cmake
-    DEPENDS ${NTR_ENGINE_DIR}/frontend/res/fonts/Inter-Bold.ttf ${NTR_ENGINE_DIR}/cmake/EmbedFont.cmake
+    DEPENDS ${NTR_ENGINE_DIR}/frontend/res/fonts/TracksUI-Bold.ttf ${NTR_ENGINE_DIR}/cmake/EmbedFont.cmake
     VERBATIM)
   # The HD dialogue's font (RocknRoll One, SIL OFL 1.1): ph::kHdTextFontData, beside the menu's Inter Bold.
   set(PH_HD_FONT_SRC_TEXT ${CMAKE_CURRENT_BINARY_DIR}/ph_hd_text_font_data.cpp)
@@ -108,7 +108,7 @@ if(ANDROID)
     ${NTR_ENGINE_SRC}/game_module.cpp ${NTR_ENGINE_SRC}/read_ahead.cpp ${NTR_ENGINE_SRC}/png.cpp ${NTR_ENGINE_SRC}/android_bridge.cpp
     ${NTR_ENGINE_SRC}/pad_input.cpp ${NTR_ENGINE_SRC}/second_display.cpp ${NTR_ENGINE_SRC}/gl_present.cpp ${NTR_ENGINE_SRC}/screen_filter.cpp ${NTR_ENGINE_SRC}/rom_sprites.cpp ${NTR_ENGINE_SRC}/ui_text.cpp
     ${NTR_ENGINE_SRC}/rom_art.cpp
-    ${NTR_ENGINE_SRC}/gles_compat.cpp ${NTR_ENGINE_SRC}/log_file.cpp ${NTR_ENGINE_SRC}/perf_log.cpp
+    ${NTR_ENGINE_SRC}/gles_compat.cpp ${NTR_ENGINE_SRC}/open_file.hpp ${NTR_ENGINE_SRC}/log_file.cpp ${NTR_ENGINE_SRC}/perf_log.cpp
     ${NTR_ENGINE_SRC}/cpu_info.cpp ${NTR_ENGINE_SRC}/button_map.cpp ${NTR_ENGINE_SRC}/touch_seq.cpp ${NTR_ENGINE_SRC}/quick_wheel.cpp ${NTR_ENGINE_SRC}/quick_wheel_draw.cpp ${NTR_ENGINE_SRC}/aim_hud.cpp ${NTR_ENGINE_SRC}/cannon_aim.cpp ${NTR_ENGINE_SRC}/stroke.cpp ${NTR_ENGINE_SRC}/item_aim.cpp ${NTR_ENGINE_SRC}/vehicle_input.cpp ${NTR_ENGINE_SRC}/touch_zones.cpp ${NTR_ENGINE_SRC}/vehicle_binds.cpp
   )
   target_include_directories(ph_main PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/ph_gen ${PH_DIR}/frontend/src ${NTR_ENGINE_SRC} ${NTR_ENGINE_DIR}/remaster/src ${NTR_ENGINE_DIR}/../backends/melonds/src ${NTR_ENGINE_DIR}/third_party/stb)
@@ -128,9 +128,9 @@ if(ANDROID)
   set(ST_HD_FONT_SRC ${CMAKE_CURRENT_BINARY_DIR}/st_hd_font_data.cpp)
   add_custom_command(
     OUTPUT ${ST_HD_FONT_SRC}
-    COMMAND ${CMAKE_COMMAND} -D INPUT=${NTR_ENGINE_DIR}/frontend/res/fonts/Inter-Bold.ttf
+    COMMAND ${CMAKE_COMMAND} -D INPUT=${NTR_ENGINE_DIR}/frontend/res/fonts/TracksUI-Bold.ttf
             -D OUTPUT=${ST_HD_FONT_SRC} -D NS=st -P ${NTR_ENGINE_DIR}/cmake/EmbedFont.cmake
-    DEPENDS ${NTR_ENGINE_DIR}/frontend/res/fonts/Inter-Bold.ttf ${NTR_ENGINE_DIR}/cmake/EmbedFont.cmake
+    DEPENDS ${NTR_ENGINE_DIR}/frontend/res/fonts/TracksUI-Bold.ttf ${NTR_ENGINE_DIR}/cmake/EmbedFont.cmake
     VERBATIM)
   # The HD dialogue's font (RocknRoll One, SIL OFL 1.1): st::kHdTextFontData, beside the menu's Inter Bold.
   set(ST_HD_FONT_SRC_TEXT ${CMAKE_CURRENT_BINARY_DIR}/st_hd_text_font_data.cpp)
@@ -154,7 +154,7 @@ if(ANDROID)
     ${NTR_ENGINE_SRC}/game_module.cpp ${NTR_ENGINE_SRC}/read_ahead.cpp ${NTR_ENGINE_SRC}/png.cpp ${NTR_ENGINE_SRC}/android_bridge.cpp
     ${NTR_ENGINE_SRC}/pad_input.cpp ${NTR_ENGINE_SRC}/second_display.cpp ${NTR_ENGINE_SRC}/gl_present.cpp ${NTR_ENGINE_SRC}/screen_filter.cpp ${NTR_ENGINE_SRC}/rom_sprites.cpp ${NTR_ENGINE_SRC}/ui_text.cpp
     ${NTR_ENGINE_SRC}/rom_art.cpp
-    ${NTR_ENGINE_SRC}/gles_compat.cpp ${NTR_ENGINE_SRC}/log_file.cpp ${NTR_ENGINE_SRC}/perf_log.cpp
+    ${NTR_ENGINE_SRC}/gles_compat.cpp ${NTR_ENGINE_SRC}/open_file.hpp ${NTR_ENGINE_SRC}/log_file.cpp ${NTR_ENGINE_SRC}/perf_log.cpp
     ${NTR_ENGINE_SRC}/cpu_info.cpp ${NTR_ENGINE_SRC}/button_map.cpp ${NTR_ENGINE_SRC}/touch_seq.cpp ${NTR_ENGINE_SRC}/quick_wheel.cpp ${NTR_ENGINE_SRC}/quick_wheel_draw.cpp ${NTR_ENGINE_SRC}/aim_hud.cpp ${NTR_ENGINE_SRC}/cannon_aim.cpp ${NTR_ENGINE_SRC}/stroke.cpp ${NTR_ENGINE_SRC}/item_aim.cpp ${NTR_ENGINE_SRC}/vehicle_input.cpp ${NTR_ENGINE_SRC}/touch_zones.cpp ${NTR_ENGINE_SRC}/vehicle_binds.cpp
   )
   target_include_directories(st_main PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/st_gen ${ST_DIR}/frontend/src ${NTR_ENGINE_SRC} ${NTR_ENGINE_DIR}/remaster/src ${NTR_ENGINE_DIR}/../backends/melonds/src ${NTR_ENGINE_DIR}/third_party/stb)

@@ -71,7 +71,7 @@ int main() {
     // Staleness and atomicity in a scratch states folder.
     const fs::path dir = fs::temp_directory_path() / "ntr-continue-capture-test";
     fs::create_directories(dir);
-    auto writer = [](const std::string& path, const uint32_t*, int w, int h) {
+    auto writer = [](const fs::path& path, const uint32_t*, int w, int h) {
         std::ofstream f(path, std::ios::binary);
         f << w << "x" << h;
         return bool(f);
@@ -83,7 +83,7 @@ int main() {
            !fs::exists(dir / "resume_bottom.png.part"));
     clear(dir);  // before a new state: the old picture is gone first
     assert(!fs::exists(dir / "resume_bottom.png"));
-    auto failing = [](const std::string& path, const uint32_t*, int, int) {
+    auto failing = [](const fs::path& path, const uint32_t*, int, int) {
         std::ofstream(path) << "half";
         return false;
     };

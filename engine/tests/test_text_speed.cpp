@@ -67,6 +67,20 @@ int main() {
     frames_for(text, 2, true, &skipped);
     CHECK(slow.size() == 3 && slow == fast && slow == faster && slow == skipped);
     CHECK(b < a * 3 / 4 && c < b);
+    {  // AZEK: Hangul, a colour code and a page turn.
+        const std::u16string kr = u"어서 와!\n여기는 배 부품 공장\x1A에드 스승님의 가게란다\n내 이름은 푸조\n에드 스승님의 제자지";
+        const int normal = frames_for(kr, 0, false, &slow);
+        const int quick = frames_for(kr, 1, false, &fast);
+        const int quickest = frames_for(kr, 2, false, &faster);
+        frames_for(kr, 2, true, &skipped);
+        CHECK(slow.size() == 2 && slow == fast && slow == faster && slow == skipped);
+        CHECK(quickest < quick && quick < normal);
+        const auto hangul = [](uint32_t) { return u'가'; };
+        PageGuard guard;
+        CHECK(!guard.own_call(kBase, hangul));
+        CHECK(guard.own_call(kBase + 12, hangul));   // six letters
+        CHECK(!guard.own_call(kBase + 26, hangul));  // seven: possible skip
+    }
     const auto one = [](uint32_t a) -> uint32_t { return a == kBase + 4 ? 0x1Au : 'x'; };
     CHECK(plain_ahead(kBase, 2, one) && !plain_ahead(kBase, 3, one) && !plain_ahead(0, 1, one));  // (a code)
     {  // Spirit Tracks: the extra calls after each letter, for two messages one after the other in memory

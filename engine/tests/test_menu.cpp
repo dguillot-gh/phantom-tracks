@@ -275,6 +275,57 @@ const MenuRow* find(const MenuState& s, int id) {
     return nullptr;
 }
 
+// AZEK uses the saved assists and has a menu-only language choice.
+void korea_rows() {
+    MenuState s = full_state(MenuGame::PhantomHourglass);
+    s.europe = false, s.korea = true;
+    s.button_text_rules = true;  // (as main.cpp sets it)
+    s.sail_speed = 2;
+    s.wheel_cycle = 2;
+    s.free_sailing = s.free_cam = s.adventure_menu = s.action_prompt = s.goron_direct = s.auto_hourglass = s.cannon_assist = s.quick_cycle = true;
+    s.text_speed = 2;
+    s.dizziness = false;
+    for (int id : {kRowDizziness, kRowTextSpeed, kRowCannonAssist}) {
+        const MenuRow* r = find(s, id);
+        CHECK(r && r->usable() && r->reason.empty());
+    }
+    CHECK(find(s, kRowDizziness)->chosen == 0 && find(s, kRowTextSpeed)->chosen == 2);
+    CHECK(find(s, kRowCannonAssist)->chosen == 1);
+    CHECK(find(s, kRowCannonAssist)->help.find("USA and Korean releases") != std::string::npos);
+    CHECK(choose_row(kRowDizziness, 1, s) == MenuResult::Changed && s.dizziness);
+    CHECK(choose_row(kRowDizziness, 0, s) == MenuResult::Changed && !s.dizziness);
+    CHECK(choose_row(kRowTextSpeed, 1, s) == MenuResult::Changed && s.text_speed == 1);
+    CHECK(choose_row(kRowCannonAssist, 0, s) == MenuResult::Changed && !s.cannon_assist);
+    for (int id : {kRowSailSpeed, kRowFreeSailing, kRowSailingCalls, kRowFreeCam, kRowAdventureMenu, kRowActionPrompt, kRowPromptStyle, kRowGoron,
+                   kRowAutoHourglass, kRowQuickCycle, kRowWheelCycle, kRowButtonText, kRowHdText, kRowSubtitles, kRowShip,
+                   kRowSeaCam, kRowFishing, kRowAutoPuzzles, kRowRumble, kRowButtonIcons, kRowLanguage}) {
+        const MenuRow* r = find(s, id);
+        CHECK(r && r->usable() && r->help.find("Korean ROM") == (id == kRowLanguage ? r->help.find("Korean ROM") : std::string::npos));
+    }
+    CHECK(find(s, kRowSailSpeed)->chosen == 2 && find(s, kRowWheelCycle)->chosen == 2);
+    for (int id : {kRowFreeSailing, kRowFreeCam, kRowAdventureMenu, kRowActionPrompt, kRowGoron, kRowAutoHourglass, kRowQuickCycle}) {
+        CHECK(find(s, id)->chosen == 1);
+        CHECK(choose_row(id, 0, s) == MenuResult::Changed && find(s, id)->chosen == 0);
+        CHECK(choose_row(id, 1, s) == MenuResult::Changed && find(s, id)->chosen == 1);
+    }
+    CHECK(choose_row(kRowSailSpeed, 1, s) == MenuResult::Changed && s.sail_speed == 1);
+    CHECK(find(s, kRowInfoButtons)->value.find("Adventure") != std::string::npos);
+
+    s.language = 2;  // (French, saved on another ROM: shown as English, which the menu is in)
+    const MenuRow* r = find(s, kRowLanguage);
+    CHECK(r->label == "Menu language" && r->choices.size() == 3 && r->chosen == 1 && r->applies == Applies::AtOnce);
+    CHECK(s.language == 2);
+    CHECK(choose_row(kRowLanguage, 2, s) == MenuResult::Changed && s.language == 5 && find(s, kRowLanguage)->chosen == 2);
+    CHECK(choose_row(kRowLanguage, 0, s) == MenuResult::Changed && s.language == -1);
+    CHECK(choose_row(kRowLanguage, 3, s) == MenuResult::None && s.language == -1);
+
+    s.korea = false;
+    s.europe = true;
+    CHECK(find(s, kRowCannonAssist)->help.find("USA release.") != std::string::npos);
+    s.europe = false;
+    CHECK(find(s, kRowLanguage)->label == "Language" && find(s, kRowLanguage)->choices.size() == 4);
+}
+
 // What a row's choice changes (as the old menu did), and the rows that can't be used and why.
 void choices() {
     MenuState s;
@@ -1429,6 +1480,47 @@ void spanish_ui() {
     const auto sw = menu_detail::summary_words(snap);
     CHECK(sw[2] == "15 de 610 puntos");
 
+    set_ui_language(UiLanguage::Korean);
+    CHECK(ui_korean() && !ui_spanish());
+    CHECK(say("Bellumbeck") == "베라문백" && say("PICTURE") == "화면 표현");
+    CHECK(say("D-pad up") == "십자 버튼 위" && say("Hide / show") == "숨기기 / 표시");
+    CHECK(tr("No translation yet", "Sin traducción") == "No translation yet");
+    CHECK(std::string(menu_tab_name(MenuTab::Game)) == "게임");
+    for (MenuGame game : {MenuGame::PhantomHourglass, MenuGame::SpiritTracks}) {
+        MenuState state;
+        state.game = game;
+        CHECK(find(state, kRowTextSpeed)->label == "대사 속도");
+        CHECK(find(state, kRowTextSpeed)->choices.at(2) == "더 빠르게");
+        CHECK(find(state, kRowDizziness)->label == "어지럼증");
+        CHECK(find(state, kRowCannonAssist)->label == "대포 조준 보조");
+        if (game == MenuGame::SpiritTracks) CHECK(find(state, kRowFluteButtons)->label == "피리 버튼");
+        const auto rows = build_rows(state, MenuTab::Game, MenuPage::Main, -1);
+        CHECK(rows.front().key == std::string("game.resume") && rows.front().label == "게임으로 돌아가기");
+        CHECK(find(state, kRowContinue)->label == "이어하기");
+        state.dev.on = true;
+        state.dev.dev_states = 2;
+        CHECK(find(state, kRowDev0 + int(dev::kStates))->label == "개발용 상태 (2개 보관 중)");
+        for (int filter = 0; filter <= 10; ++filter) {
+            state.screen_filter = filter;
+            state.gpu = (filter % 2 != 0);
+            bool cuts = false;
+            for (const auto& row : build_rows(state, MenuTab::Graphics, MenuPage::Main)) {
+                if (row.id == kRowSmoothCuts) {
+                    cuts = true;
+                    CHECK(row.label == "시점 전환 방식");
+                    CHECK(row.choices.size() == 2 && row.choices[0] == "즉시" && row.choices[1] == "부드럽게");
+                    CHECK(row.help == "같은 장소에서 카메라 시점이 바뀌는 방식을 설정합니다.");
+                }
+                for (const auto& text : {row.help, row.reason}) {
+                    if (!text.empty()) CHECK(std::any_of(text.begin(), text.end(), [](unsigned char c) { return c >= 0x80; }));
+                }
+            }
+            CHECK(cuts);
+        }
+    }
+    if (g_font_ok) {
+        for (int cp : ko_codes) CHECK(stbtt_FindGlyphIndex(&g_font, cp) != 0);
+    }
     set_ui_spanish(false);
     CHECK(!ui_spanish());
     CHECK(std::string(menu_tab_name(MenuTab::Game)) == "GAME");
@@ -1538,7 +1630,8 @@ int main(int argc, char** argv) {
         std::ofstream f(argv[2]);
         f << "# The PC menu's rows, both games (engine/tests/test_menu.cpp): <game> <tab> <page> <key> <kind> <label>.\n"
              "# A row added, moved or renamed: write this again with `test_menu --write <this file>`, and say why in the "
-             "change.\n";
+             "change.\n"
+             "# PH includes AZEK for game.text_speed, game.dizziness and controls.cannon_assist.\n";
         for (const std::string& l : all_manifest()) f << l << "\n";
         return f.good() ? 0 : 1;
     }
@@ -1548,6 +1641,7 @@ int main(int argc, char** argv) {
     rows_complete();
     old_rows_kept();
     choices();
+    korea_rows();
     carried_rows();
     rt_light_row();
     item_key_rows();

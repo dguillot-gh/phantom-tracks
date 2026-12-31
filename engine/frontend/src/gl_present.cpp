@@ -1047,6 +1047,8 @@ const GlPresenter::HdAtlasGlyph* GlPresenter::get_hd_glyph(uint16_t codepoint) {
     if (auto it = hd_glyphs_.find(codepoint); it != hd_glyphs_.end()) return &it->second;
     const stbtt_fontinfo* font = game::hd_font_info();
     if (!font || !hd_font_tex_ || hd_atlas_px_ <= 0.0f) return nullptr;
+    // A missing character maps to glyph zero (.notdef), never a subtitle.
+    if (!icons::is_icon(codepoint) && !stbtt_FindGlyphIndex(font, int(codepoint))) return nullptr;
 
     // Calibrate scale on capital 'H' height so the HD font matches the DS dialogue box proportions cleanly.
     int hx0 = 0, hy0 = 0, hx1 = 0, hy1 = 0;
@@ -1071,12 +1073,19 @@ const GlPresenter::HdAtlasGlyph* GlPresenter::get_hd_glyph(uint16_t codepoint) {
         g.advance = float(advance) * scale;
     }
     if (bmp && w > 0 && h > 0) {
+        if (w > kHdAtlasSize - 2 || h > kHdAtlasSize - 2) {
+            stbtt_FreeBitmap(bmp, nullptr);
+            return nullptr;
+        }
         if (hd_pen_x_ + w + 1 > kHdAtlasSize) {
             hd_pen_x_ = 1;
             hd_pen_y_ += hd_row_h_ + 1;
             hd_row_h_ = 0;
         }
-        if (hd_pen_y_ + h + 1 <= kHdAtlasSize) {
+        // Quads are submitted immediately. Recycle the texture before uploading
+        // this glyph so a full atlas never caches new syllables as empty.
+        if (hd_pen_y_ + h + 1 > kHdAtlasSize) reset_hd_atlas(hd_atlas_px_);
+        {
             glActiveTexture(GL_TEXTURE1);
             glBindTexture(GL_TEXTURE_2D, hd_font_tex_);
             glPixelStorei(GL_UNPACK_ALIGNMENT, 1);

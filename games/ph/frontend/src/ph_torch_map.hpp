@@ -3,7 +3,8 @@
 // keyboard they are made for the player (the "Auto Puzzle Solve" setting; map_tap_runner.hpp), or by hand with the pointer.
 // Header only (tests/test_torch_map.cpp).
 //
-// What the game does (USA ov020, a map object's class; Europe's lies 0xA0 further, the same code):
+// What the game does (USA ov020, a map object's class; Europe's lies 0xA0 further, the same code; Korea's has a class of
+// its own address, matched by its routines and seen in the running game):
 // - The object's state (+8): 3 its text is up; 4 it takes taps; 5 it judges them, half a second after the third; 6 and 7
 //   say whether they were right; 8 solved, the door's scene; 0 as before. It leaves 3 for 4 only once the adventure's flag
 //   of its puzzle is set (Kayo has told the secret: 0x43), else it just closes. So nothing can be marked too early, and
@@ -13,6 +14,8 @@
 // - The places are in a table before the class's routines, 32 bytes a puzzle (u32 +0x68: which): their number, then x, y.
 #pragma once
 
+#include "ph_game_memory.hpp"
+
 #include <cstdint>
 
 #include "map_tap_runner.hpp"
@@ -21,15 +24,24 @@ namespace ph::torch_map {
 
 constexpr int kCourse = 13, kMap = 20;         // isle_flame, the basement
 constexpr uint32_t kObjects = 0x027E0F68u;     // -> +0xC the map's objects, u16 +0x10 how many
-constexpr uint32_t kClassLo = 0x02178800u, kClassHi = 0x02179500u;  // the class's routines are listed in here
-constexpr uint32_t kSetState = 0x80, kToSetState = 0x56C4;  // one of them, and how far before the list it is
+constexpr uint32_t kSetState = 0x80;           // one of the class's routines, in their list
+// Where the class's routines are listed (from, to), and how far before the list that one is.
+struct Class {
+    uint32_t lo = 0, hi = 0, to_set_state = 0;
+};
+constexpr Class class_for(Release release) {
+    if (game_memory::has_western_layout(release)) return {0x02178800u, 0x02179500u, 0x56C4};
+    if (release == Release::Korea) return {0x02179DA4u, 0x02179DA8u, 0x5764};
+    return {};
+}
 constexpr uint32_t kToTable = 0x48;            // the table, before the list
 constexpr uint32_t kTakesTaps = 4, kAsks = 3, kRight = 6;  // its states: waiting for the taps; its words before, and after three right ones
 
 template <class Peek32>
-ntr::MapTapPuzzle read(int course, int map, Peek32&& peek32) {
+ntr::MapTapPuzzle read(int course, int map, Peek32&& peek32, Release release) {
     ntr::MapTapPuzzle out;
-    if (course != kCourse || map != kMap) return out;
+    const Class known = class_for(release);
+    if (!known.lo || course != kCourse || map != kMap) return out;
     const auto ram = [](uint32_t a) { return a >= 0x02000000u && a < 0x02400000u && (a & 3) == 0; };
     const uint32_t om = peek32(kObjects);
     const uint32_t list = ram(om) ? peek32(om + 0xC) : 0, count = ram(list) ? peek32(om + 0x10) & 0xFFFFu : 0;
@@ -39,7 +51,7 @@ ntr::MapTapPuzzle read(int course, int map, Peek32&& peek32) {
         const uint32_t state = peek32(obj + 8);
         if (state != kTakesTaps && state != kAsks && state != kRight) continue;
         const uint32_t cls = peek32(obj);
-        if (!ram(cls) || cls < kClassLo || cls >= kClassHi || (peek32(cls + kSetState) & ~1u) != cls - kToSetState) continue;
+        if (!ram(cls) || cls < known.lo || cls >= known.hi || (peek32(cls + kSetState) & ~1u) != cls - known.to_set_state) continue;
         if (state != kTakesTaps) return out.text = true, out;
         const uint32_t puzzle = peek32(obj + 0x68);
         if (puzzle > 1) return out;

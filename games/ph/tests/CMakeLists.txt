@@ -3,6 +3,42 @@ add_executable(test_common test_common.cpp)
 target_link_libraries(test_common PRIVATE ntr_common)
 add_test(NAME common COMMAND test_common)
 
+add_executable(test_ph_release test_ph_release.cpp)
+target_include_directories(test_ph_release PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
+target_link_libraries(test_ph_release PRIVATE ntr_common)
+add_test(NAME ph_release COMMAND test_ph_release)
+
+add_executable(test_ph_text_layout test_ph_text_layout.cpp)
+target_include_directories(test_ph_text_layout PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
+target_link_libraries(test_ph_text_layout PRIVATE ntr_common)
+add_test(NAME ph_text_layout COMMAND test_ph_text_layout)
+
+# HD text over a save state loaded with and without the text recorded beside it (ph_text.cpp itself, no ROM).
+set(PH_TEST_FONT ${CMAKE_CURRENT_BINARY_DIR}/test_hd_text_font_data.cpp)
+add_custom_command(
+  OUTPUT ${PH_TEST_FONT}
+  COMMAND ${CMAKE_COMMAND} -D INPUT=${NTR_ENGINE_DIR}/frontend/res/fonts/RocknRollOne-Regular.ttf
+          -D OUTPUT=${PH_TEST_FONT} -D NS=ph -D NAME=kHdTextFont -P ${NTR_ENGINE_DIR}/cmake/EmbedFont.cmake
+  DEPENDS ${NTR_ENGINE_DIR}/frontend/res/fonts/RocknRollOne-Regular.ttf ${NTR_ENGINE_DIR}/cmake/EmbedFont.cmake
+  VERBATIM)
+add_executable(test_ph_text_state test_ph_text_state.cpp ${NTR_GAME_DIR}/frontend/src/ph_text.cpp ${PH_TEST_FONT})
+target_include_directories(test_ph_text_state PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src
+  ${NTR_ENGINE_DIR}/runtime/include ${NTR_ENGINE_DIR}/third_party/stb)
+target_link_libraries(test_ph_text_state PRIVATE ntr_common)
+add_test(NAME ph_text_state COMMAND test_ph_text_state)
+
+add_executable(test_rom_files test_rom_files.cpp)
+target_link_libraries(test_rom_files PRIVATE ntr_common)
+add_test(NAME ph_rom_files COMMAND test_rom_files)
+add_test(NAME azek_metadata COMMAND ${CMAKE_COMMAND} -P "${CMAKE_CURRENT_SOURCE_DIR}/test_azek_metadata.cmake")
+
+if(TARGET ntr_recomp)
+  add_executable(test_azek_config test_azek_config.cpp)
+  target_include_directories(test_azek_config PRIVATE ${NTR_GAME_DIR}/frontend/src)
+  target_link_libraries(test_azek_config PRIVATE ntr_recomp)
+  add_test(NAME azek_config COMMAND test_azek_config "${NTR_GAME_DIR}/frontend/config/azek")
+endif()
+
 # Frame interpolation's stream matching and blending (no melonDS or game data needed).
 add_executable(test_gx ${NTR_ENGINE_DIR}/tests/test_gx.cpp ${NTR_ENGINE_DIR}/runtime/src/gx_match.cpp)
 target_include_directories(test_gx PRIVATE ${NTR_ENGINE_DIR}/runtime/src)
@@ -148,6 +184,10 @@ add_test(NAME seam_camera COMMAND test_seam_camera)
 add_executable(test_bmg_text ${NTR_ENGINE_DIR}/tests/test_bmg_text.cpp ${NTR_ENGINE_DIR}/frontend/src/bmg_text.cpp)
 target_include_directories(test_bmg_text PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME bmg_text COMMAND test_bmg_text)
+# Its rules in both releases (frontend/src/ph_dialogue_rules.cpp), and the overlays' words (tr.hpp).
+add_executable(test_ph_dialogue test_ph_dialogue.cpp ${NTR_GAME_DIR}/frontend/src/ph_dialogue_rules.cpp ${NTR_ENGINE_DIR}/frontend/src/bmg_text.cpp)
+target_include_directories(test_ph_dialogue PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME ph_dialogue COMMAND test_ph_dialogue)
 
 # The buttons and keys as icons (frontend/src/button_icons.hpp): each control's icon, the icon font, the label's text.
 include(${NTR_ENGINE_DIR}/cmake/ButtonIcons.cmake)
@@ -240,7 +280,7 @@ add_executable(test_menu ${NTR_ENGINE_DIR}/tests/test_menu.cpp ${NTR_ENGINE_DIR}
 target_include_directories(test_menu PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include
                            ${NTR_ENGINE_DIR}/third_party/stb)
 target_compile_definitions(test_menu PRIVATE "MENU_MANIFEST=\"${NTR_ENGINE_DIR}/tests/menu_manifest.txt\""
-                           "MENU_TEST_FONT=\"${NTR_ENGINE_DIR}/frontend/res/fonts/Inter-Bold.ttf\"")
+                           "MENU_TEST_FONT=\"${NTR_ENGINE_DIR}/frontend/res/fonts/TracksUI-Bold.ttf\"")
 target_link_libraries(test_menu PRIVATE SDL3::Headers)
 add_test(NAME menu COMMAND test_menu)
 endif()
@@ -250,6 +290,10 @@ endif()
 add_executable(test_save_sink ${NTR_ENGINE_DIR}/tests/test_save_sink.cpp ${NTR_ENGINE_DIR}/frontend/src/save_sink.cpp)
 target_include_directories(test_save_sink PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME save_sink COMMAND test_save_sink)
+
+add_executable(test_png ${NTR_ENGINE_DIR}/tests/test_png.cpp ${NTR_ENGINE_DIR}/frontend/src/png.cpp)
+target_include_directories(test_png PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME png COMMAND test_png)
 
 # The dev sandbox's save (frontend/src/dev_save.cpp): unpacking what tools/embed_dev_save.py packs (no SDL needed).
 add_executable(test_dev_save ${NTR_ENGINE_DIR}/tests/test_dev_save.cpp ${NTR_ENGINE_DIR}/frontend/src/dev_save.cpp)

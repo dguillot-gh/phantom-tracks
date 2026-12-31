@@ -39,11 +39,11 @@ set(PH_HD_FONT_SRC ${CMAKE_CURRENT_BINARY_DIR}/hd_font_data.cpp)
 add_custom_command(
   OUTPUT ${PH_HD_FONT_SRC}
   COMMAND ${CMAKE_COMMAND}
-          -D INPUT=${NTR_ENGINE_DIR}/frontend/res/fonts/Inter-Bold.ttf
+          -D INPUT=${NTR_ENGINE_DIR}/frontend/res/fonts/TracksUI-Bold.ttf
           -D OUTPUT=${PH_HD_FONT_SRC} -D NS=ph
           -P ${NTR_ENGINE_DIR}/cmake/EmbedFont.cmake
-  DEPENDS ${NTR_ENGINE_DIR}/frontend/res/fonts/Inter-Bold.ttf ${NTR_ENGINE_DIR}/cmake/EmbedFont.cmake
-  COMMENT "Embedding HD font (Inter-Bold.ttf)"
+  DEPENDS ${NTR_ENGINE_DIR}/frontend/res/fonts/TracksUI-Bold.ttf ${NTR_ENGINE_DIR}/cmake/EmbedFont.cmake
+  COMMENT "Embedding HD font (TracksUI-Bold.ttf)"
   VERBATIM)
 # The HD dialogue's font (RocknRoll One, SIL OFL 1.1): ph::kHdTextFontData, beside the menu's Inter Bold.
 set(PH_HD_FONT_SRC_TEXT ${CMAKE_CURRENT_BINARY_DIR}/hd_text_font_data.cpp)
@@ -89,7 +89,7 @@ if(ANDROID)
   # SDL's Android activity loads the program as libmain.so and calls its SDL_main.
   add_library(main SHARED src/main.cpp ${NTR_ENGINE_SRC}/game_module.cpp ${NTR_ENGINE_SRC}/read_ahead.cpp src/ph_game.cpp src/ph_hooks.cpp src/ph_stick.cpp src/ph_temple.cpp src/ph_warp.cpp src/ph_dev.cpp ${NTR_ENGINE_SRC}/dev_menu.cpp ${NTR_ENGINE_SRC}/save_sink.cpp ${NTR_ENGINE_SRC}/dev_save.cpp ${NTR_ENGINE_SRC}/dev_states.cpp src/ph_text.cpp ${NTR_ENGINE_SRC}/bmg_text.cpp src/ph_dialogue.cpp src/ph_dialogue_rules.cpp
               ${PH_HD_FONT_SRC} ${PH_BUTTON_ICONS_SRC} ${NTR_ENGINE_SRC}/png.cpp ${NTR_ENGINE_SRC}/android_bridge.cpp ${NTR_ENGINE_SRC}/pad_input.cpp ${NTR_ENGINE_SRC}/second_display.cpp ${NTR_ENGINE_SRC}/gl_present.cpp ${NTR_ENGINE_SRC}/screen_filter.cpp ${NTR_ENGINE_SRC}/rom_sprites.cpp ${NTR_ENGINE_SRC}/ui_text.cpp ${NTR_ENGINE_SRC}/rom_art.cpp ${NTR_ENGINE_SRC}/gles_compat.cpp
-              src/achievements.cpp ${NTR_ENGINE_SRC}/log_file.cpp ${NTR_ENGINE_SRC}/perf_log.cpp ${NTR_ENGINE_SRC}/cpu_info.cpp ${NTR_ENGINE_SRC}/button_map.cpp ${NTR_ENGINE_SRC}/touch_seq.cpp ${NTR_ENGINE_SRC}/aim_hud.cpp ${NTR_ENGINE_SRC}/cannon_aim.cpp ${NTR_ENGINE_SRC}/stroke.cpp ${NTR_ENGINE_SRC}/item_aim.cpp ${NTR_ENGINE_SRC}/vehicle_input.cpp ${NTR_ENGINE_SRC}/touch_zones.cpp ${NTR_ENGINE_SRC}/vehicle_binds.cpp src/ph_actions.cpp src/ph_aim.cpp src/ph_boat.cpp src/ph_sailing.cpp src/ph_sea_calls.cpp src/ph_sea_chart.cpp src/ph_pad_hooks.cpp ${NTR_ENGINE_DIR}/remaster/src/companion_control.cpp ${NTR_ENGINE_DIR}/../backends/melonds/src/gongoron_ph.cpp src/ph_freecam.cpp src/ph_mapobj.cpp src/ph_prompt.cpp src/ph_lock.cpp src/ph_fast_travel.cpp src/ph_fast_travel_hooks.cpp ${NTR_ENGINE_SRC}/fast_travel.cpp src/ph_adventure.cpp src/ph_adventure_art.cpp src/ph_adventure_draw.cpp src/ph_minigames.cpp ${NTR_ENGINE_SRC}/quick_wheel.cpp ${NTR_ENGINE_SRC}/quick_wheel_draw.cpp)
+              src/achievements.cpp ${NTR_ENGINE_SRC}/open_file.hpp ${NTR_ENGINE_SRC}/log_file.cpp ${NTR_ENGINE_SRC}/perf_log.cpp ${NTR_ENGINE_SRC}/cpu_info.cpp ${NTR_ENGINE_SRC}/button_map.cpp ${NTR_ENGINE_SRC}/touch_seq.cpp ${NTR_ENGINE_SRC}/aim_hud.cpp ${NTR_ENGINE_SRC}/cannon_aim.cpp ${NTR_ENGINE_SRC}/stroke.cpp ${NTR_ENGINE_SRC}/item_aim.cpp ${NTR_ENGINE_SRC}/vehicle_input.cpp ${NTR_ENGINE_SRC}/touch_zones.cpp ${NTR_ENGINE_SRC}/vehicle_binds.cpp src/ph_actions.cpp src/ph_aim.cpp src/ph_boat.cpp src/ph_sailing.cpp src/ph_sea_calls.cpp src/ph_sea_chart.cpp src/ph_pad_hooks.cpp ${NTR_ENGINE_DIR}/remaster/src/companion_control.cpp ${NTR_ENGINE_DIR}/../backends/melonds/src/gongoron_ph.cpp src/ph_freecam.cpp src/ph_mapobj.cpp src/ph_prompt.cpp src/ph_lock.cpp src/ph_fast_travel.cpp src/ph_fast_travel_hooks.cpp ${NTR_ENGINE_SRC}/fast_travel.cpp src/ph_adventure.cpp src/ph_adventure_art.cpp src/ph_adventure_draw.cpp src/ph_minigames.cpp ${NTR_ENGINE_SRC}/quick_wheel.cpp ${NTR_ENGINE_SRC}/quick_wheel_draw.cpp)
   target_include_directories(main PRIVATE src ${NTR_ENGINE_SRC} ${NTR_ENGINE_DIR}/remaster/src ${NTR_ENGINE_DIR}/../backends/melonds/src ${NTR_ENGINE_DIR}/third_party/stb)
   ntr_dev_save(main)  # (developer builds: a save for the dev sandbox, cmake/DevSave.cmake)
   target_compile_options(main PRIVATE -O2)
@@ -149,6 +149,12 @@ if(PH_ROM)
       set(PH_GAME_OPT -O1)
     endif()
     target_compile_options(ph_game PRIVATE -w -ffreestanding -fno-stack-protector ${PH_GAME_OPT})
+    if(MINGW)
+      # No CRT startup in this module. Use the same entry point as the on-device builder.
+      set_target_properties(ph_game PROPERTIES PREFIX "")
+      target_sources(ph_game PRIVATE ${NTR_ENGINE_DIR}/tools/ondevice/dllstart.c)
+      target_link_options(ph_game PRIVATE -Wl,--entry,_dllstart)
+    endif()
     if(NOT APPLE)
       target_link_options(ph_game PRIVATE -nostdlib)
     endif()
@@ -160,7 +166,7 @@ endif()
 # ---- the program ----
 add_executable(PhantomHourglass src/main.cpp ${NTR_ENGINE_SRC}/pad_input.cpp ${NTR_ENGINE_SRC}/game_module.cpp ${NTR_ENGINE_SRC}/read_ahead.cpp src/ph_game.cpp src/ph_hooks.cpp src/ph_stick.cpp src/ph_temple.cpp src/ph_warp.cpp src/ph_dev.cpp ${NTR_ENGINE_SRC}/dev_menu.cpp ${NTR_ENGINE_SRC}/save_sink.cpp ${NTR_ENGINE_SRC}/dev_save.cpp ${NTR_ENGINE_SRC}/dev_states.cpp src/ph_text.cpp ${NTR_ENGINE_SRC}/bmg_text.cpp src/ph_dialogue.cpp src/ph_dialogue_rules.cpp
                ${PH_HD_FONT_SRC} ${PH_BUTTON_ICONS_SRC} ${NTR_ENGINE_SRC}/png.cpp ${NTR_ENGINE_SRC}/gl_present.cpp ${NTR_ENGINE_SRC}/screen_filter.cpp ${NTR_ENGINE_SRC}/rom_sprites.cpp ${NTR_ENGINE_SRC}/ui_text.cpp ${NTR_ENGINE_SRC}/menu.cpp ${NTR_ENGINE_SRC}/menu_draw.cpp ${NTR_ENGINE_SRC}/menu_model.cpp ${NTR_ENGINE_SRC}/rom_art.cpp ${NTR_ENGINE_SRC}/http_get.cpp src/achievements.cpp
-               ${NTR_ENGINE_SRC}/log_file.cpp ${NTR_ENGINE_SRC}/perf_log.cpp ${NTR_ENGINE_SRC}/bug_report.cpp ${NTR_ENGINE_SRC}/cpu_info.cpp ${NTR_ENGINE_SRC}/button_map.cpp ${NTR_ENGINE_SRC}/touch_seq.cpp ${NTR_ENGINE_SRC}/aim_hud.cpp ${NTR_ENGINE_SRC}/cannon_aim.cpp ${NTR_ENGINE_SRC}/stroke.cpp ${NTR_ENGINE_SRC}/item_aim.cpp ${NTR_ENGINE_SRC}/vehicle_input.cpp ${NTR_ENGINE_SRC}/touch_zones.cpp ${NTR_ENGINE_SRC}/vehicle_binds.cpp src/ph_actions.cpp src/ph_aim.cpp src/ph_boat.cpp src/ph_sailing.cpp src/ph_sea_calls.cpp src/ph_sea_chart.cpp src/ph_pad_hooks.cpp ${NTR_ENGINE_DIR}/remaster/src/companion_control.cpp ${NTR_ENGINE_DIR}/../backends/melonds/src/gongoron_ph.cpp src/ph_freecam.cpp src/ph_mapobj.cpp src/ph_prompt.cpp src/ph_lock.cpp src/ph_fast_travel.cpp src/ph_fast_travel_hooks.cpp ${NTR_ENGINE_SRC}/fast_travel.cpp src/ph_adventure.cpp src/ph_adventure_art.cpp src/ph_adventure_draw.cpp src/ph_minigames.cpp ${NTR_ENGINE_SRC}/quick_wheel.cpp ${NTR_ENGINE_SRC}/quick_wheel_draw.cpp)
+               ${NTR_ENGINE_SRC}/open_file.hpp ${NTR_ENGINE_SRC}/log_file.cpp ${NTR_ENGINE_SRC}/perf_log.cpp ${NTR_ENGINE_SRC}/bug_report.cpp ${NTR_ENGINE_SRC}/cpu_info.cpp ${NTR_ENGINE_SRC}/button_map.cpp ${NTR_ENGINE_SRC}/touch_seq.cpp ${NTR_ENGINE_SRC}/aim_hud.cpp ${NTR_ENGINE_SRC}/cannon_aim.cpp ${NTR_ENGINE_SRC}/stroke.cpp ${NTR_ENGINE_SRC}/item_aim.cpp ${NTR_ENGINE_SRC}/vehicle_input.cpp ${NTR_ENGINE_SRC}/touch_zones.cpp ${NTR_ENGINE_SRC}/vehicle_binds.cpp src/ph_actions.cpp src/ph_aim.cpp src/ph_boat.cpp src/ph_sailing.cpp src/ph_sea_calls.cpp src/ph_sea_chart.cpp src/ph_pad_hooks.cpp ${NTR_ENGINE_DIR}/remaster/src/companion_control.cpp ${NTR_ENGINE_DIR}/../backends/melonds/src/gongoron_ph.cpp src/ph_freecam.cpp src/ph_mapobj.cpp src/ph_prompt.cpp src/ph_lock.cpp src/ph_fast_travel.cpp src/ph_fast_travel_hooks.cpp ${NTR_ENGINE_SRC}/fast_travel.cpp src/ph_adventure.cpp src/ph_adventure_art.cpp src/ph_adventure_draw.cpp src/ph_minigames.cpp ${NTR_ENGINE_SRC}/quick_wheel.cpp ${NTR_ENGINE_SRC}/quick_wheel_draw.cpp)
 target_compile_definitions(PhantomHourglass PRIVATE "PH_BUILD_LABEL=\"${PH_BUILD_LABEL}\"" "NTR_BUILD_LABEL=\"${PH_BUILD_LABEL}\"")
 target_include_directories(PhantomHourglass PRIVATE src ${NTR_ENGINE_SRC} ${NTR_ENGINE_DIR}/remaster/src ${NTR_ENGINE_DIR}/../backends/melonds/src ${NTR_ENGINE_DIR}/third_party/stb)
 set_target_properties(PhantomHourglass PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
@@ -169,6 +175,9 @@ if(PH_ROM)
   add_dependencies(PhantomHourglass ph_game)  # (built together, next to the program)
 endif()
 target_link_libraries(PhantomHourglass PRIVATE ntr_runtime ntr_common SDL3::SDL3-static)
+if(WIN32)
+  target_sources(PhantomHourglass PRIVATE ${NTR_ENGINE_SRC}/win_args.cpp)
+endif()
 
 # ---- first-run setup: the program builds ph_game from the player's ROM itself (game_builder.cpp: the recompiler +
 # TinyCC, LGPL), into the data folder. Its headers and the recompiler configs (both releases) are packed into the
@@ -245,10 +254,11 @@ if(WIN32)
   enable_language(RC)
   target_sources(PhantomHourglass PRIVATE ${NTR_ENGINE_DIR}/frontend/app.rc)
   set_source_files_properties(${NTR_ENGINE_DIR}/frontend/app.rc PROPERTIES
-    OBJECT_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/res/app.ico INCLUDE_DIRECTORIES ${CMAKE_CURRENT_SOURCE_DIR})
+    OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/res/app.ico;${NTR_ENGINE_DIR}/frontend/app.manifest" INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR};${NTR_ENGINE_DIR}/frontend")
   target_link_libraries(PhantomHourglass PRIVATE opengl32 user32 advapi32 shell32 ws2_32 iphlpapi winhttp)
   # A windowed program (no console window behind it); its output still goes to a redirected stdout/stderr.
   if(MSVC)
+    target_sources(PhantomHourglass PRIVATE ${NTR_ENGINE_DIR}/frontend/app.manifest)
     target_link_options(PhantomHourglass PRIVATE /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup)
   else()
     target_link_options(PhantomHourglass PRIVATE -mwindows)

@@ -7,6 +7,7 @@
 #include <string>
 
 #include "gl_present.hpp"
+#include "tr.hpp"
 
 namespace ntr {
 
@@ -70,12 +71,12 @@ void draw_quick_wheel_plain(GlPresenter& gl, int win_w, int win_h, const QuickWh
         l.slot_center(i, n, x, y);
         draw_card(gl, x - l.icon * 0.5f, y - l.icon * 0.5f, l.icon, l.icon, 6.0f * l.scale, argb(230, 42, 36, 26),
                   on ? argb(255, 255, 214, 64) : argb(240, 184, 153, 92), (on ? 2.5f : 1.2f) * l.scale);
-        const std::string name = s.name, word = name.substr(0, name.find(' '));
+        const std::string name = say(s.name), word = ui_korean() ? name : name.substr(0, name.find(' '));
         gl.ui_text(x, y, 9.0f * l.scale, word, argb(255, 250, 242, 224), 1);
         if (s.count >= 0) gl.ui_text(x, y + l.icon * 0.32f, 9.0f * l.scale, std::to_string(s.count), argb(255, 209, 235, 255), 1);
     }
     const int sel = wheel.selected();
-    if (sel >= 0 && sel < n) gl.ui_text(l.cx, l.cy, 15.0f * l.scale, slots[size_t(sel)].name, argb(255, 255, 242, 184), 1);
+    if (sel >= 0 && sel < n) gl.ui_text(l.cx, l.cy, 15.0f * l.scale, say(slots[size_t(sel)].name), argb(255, 255, 242, 184), 1);
 }
 
 void draw_save_overlay(GlPresenter& gl, int win_w, int win_h, const SaveFlow& flow) {
@@ -86,8 +87,8 @@ void draw_save_overlay(GlPresenter& gl, int win_w, int win_h, const SaveFlow& fl
         const SaveLayout l = save_layout(win_w, win_h);
         draw_card(gl, l.x, l.y, l.w, l.h, 8.0f * l.scale,
                   argb(246, 36, 28, 20), argb(255, 217, 184, 97), 2.0f * l.scale);
-        const std::string detail = flow.detail();
-        gl.ui_text(l.x + l.w * 0.5f, l.y + (detail.empty() ? 32.0f : 24.0f) * l.scale, 16.0f * l.scale, flow.question(),
+        const std::string detail = say(flow.detail());
+        gl.ui_text(l.x + l.w * 0.5f, l.y + (detail.empty() ? 32.0f : 24.0f) * l.scale, 16.0f * l.scale, say(flow.question()),
                    argb(255, 255, 245, 220), 1);
         if (!detail.empty())
             gl.ui_text(l.x + l.w * 0.5f, l.y + 45.0f * l.scale, 11.0f * l.scale, detail, argb(255, 214, 200, 168), 1);
@@ -97,7 +98,7 @@ void draw_save_overlay(GlPresenter& gl, int win_w, int win_h, const SaveFlow& fl
                   save_sel ? argb(246, 86, 72, 28) : argb(240, 52, 42, 30),
                   save_sel ? argb(255, 255, 220, 76) : argb(255, 166, 148, 97),
                   (save_sel ? 2.2f : 1.0f) * l.scale);
-        gl.ui_text(l.save_x + l.btn_w * 0.5f, l.save_y + l.btn_h * 0.5f, 15.0f * l.scale, flow.yes(),
+        gl.ui_text(l.save_x + l.btn_w * 0.5f, l.save_y + l.btn_h * 0.5f, 15.0f * l.scale, say(flow.yes()),
                    argb(255, 255, 245, 214), 1);
 
         const bool cancel_sel = flow.choice() == 1;
@@ -105,7 +106,7 @@ void draw_save_overlay(GlPresenter& gl, int win_w, int win_h, const SaveFlow& fl
                   cancel_sel ? argb(246, 86, 72, 28) : argb(240, 52, 42, 30),
                   cancel_sel ? argb(255, 255, 220, 76) : argb(255, 166, 148, 97),
                   (cancel_sel ? 2.2f : 1.0f) * l.scale);
-        gl.ui_text(l.cancel_x + l.btn_w * 0.5f, l.cancel_y + l.btn_h * 0.5f, 15.0f * l.scale, "Cancel",
+        gl.ui_text(l.cancel_x + l.btn_w * 0.5f, l.cancel_y + l.btn_h * 0.5f, 15.0f * l.scale, say("Cancel"),
                    argb(255, 255, 245, 214), 1);
         return;
     }
@@ -121,7 +122,7 @@ void draw_save_overlay(GlPresenter& gl, int win_w, int win_h, const SaveFlow& fl
                   ok ? argb(236, 26, 62, 32) : argb(236, 68, 26, 26),
                   ok ? argb(255, 140, 235, 140) : argb(255, 230, 115, 90),
                   std::max(1.0f, scale));
-        gl.ui_text(tx + tw * 0.5f, ty + th * 0.5f, 15.0f * scale, flow.toast_text(),
+        gl.ui_text(tx + tw * 0.5f, ty + th * 0.5f, 15.0f * scale, say(flow.toast_text()),
                    argb(255, 255, 250, 235), 1);
     }
 }

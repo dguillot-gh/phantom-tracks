@@ -73,7 +73,7 @@ std::vector<ntr::TouchPoint> stroke(int frog) {
 
 bool FrogTravel::unlocked(int frog) const {
     namespace adv = ph::adventure;
-    const adv::Inventory inv = adv::read(peek_);
+    const adv::Inventory inv = adv::read(peek_, game_mode_);
     return frog >= 0 && frog < adv::kFrogs && inv.valid && inv.has(adv::kCycloneSlate) &&
            inv.adventure_flag(adv::kFrogFlag0 + frog) && inv.has(kFrog[frog].chart);
 }
@@ -81,7 +81,7 @@ bool FrogTravel::unlocked(int frog) const {
 bool FrogTravel::CanFastTravelNow() const { return !*WhyNot(); }
 
 const char* FrogTravel::WhyNot() const {
-    const ph::adventure::Inventory inv = ph::adventure::read(peek_);
+    const ph::adventure::Inventory inv = ph::adventure::read(peek_, game_mode_);
     if (!inv.valid || !inv.has(ph::adventure::kCycloneSlate)) return "Requires the Cyclone Slate.";
     if (!now_.sailing) return now_.battle ? "Not available during this battle." : "From your ship, out at sea.";
     if (!now_.free || IsWarpInProgress()) return "Not available right now.";

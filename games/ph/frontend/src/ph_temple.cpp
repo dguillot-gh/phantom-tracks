@@ -1,6 +1,8 @@
 // Temple of the Ocean King floor checkpoints (ph_temple.hpp).
 #include "ph_temple.hpp"
 
+#include "tr.hpp"
+
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
@@ -163,7 +165,7 @@ void choose(int map) {
 std::string picker_text() {
     std::lock_guard<std::mutex> lock(g_mutex);
     if (!choosing_locked()) return {};
-    return std::string("1F stairs lead to ") + floor_name(g_selected < 2 ? 1 : g_selected);
+    return ntr::say("1F stairs lead to ", floor_name(g_selected < 2 ? 1 : g_selected));
 }
 
 }  // namespace ph::temple

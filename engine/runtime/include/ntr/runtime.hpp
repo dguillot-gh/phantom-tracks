@@ -221,7 +221,7 @@ struct RuntimeOptions {
     bool fast_cart = true;
     int cpu_speed = 4;
     uint8_t language = 1;      // the firmware's language, which the game plays in: 0 Japanese, 1 English, 2 French, 3 German, 4 Italian, 5 Spanish
-    std::string console_name;  // the console's name (its firmware nickname, up to 10 characters, UTF-8; empty: melonDS's)
+    std::string console_name;  // the console's name (its firmware nickname, up to 10 characters, UTF-8: console_name.hpp; empty: melonDS's)
     // Builds with FFCC_TRACE_ENTRY only: write each function's first/last frame and call count here on exit.
     std::string profile_path;
     uint64_t dump_at_frame = 0;  // print the CPU state and recent function entries at this frame (debugging)

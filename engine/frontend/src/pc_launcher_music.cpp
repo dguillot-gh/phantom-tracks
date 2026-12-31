@@ -1,4 +1,5 @@
 #include "pc_launcher_music.hpp"
+#include "open_file.hpp"
 #include "title_music.hpp"
 #include <algorithm>
 #include <chrono>
@@ -9,7 +10,7 @@ namespace fs = std::filesystem;
 namespace ntr::launcher {
 namespace {
 std::string tag_of(const fs::path& rom, int number) {
-    std::FILE* f = std::fopen(rom.string().c_str(), "rb"); unsigned char h[0x160];
+    std::FILE* f = ntr::open_file(rom, "rb"); unsigned char h[0x160];
     if (!f || std::fread(h, 1, sizeof h, f) != sizeof h) { if (f) std::fclose(f); return {}; } std::fclose(f);
     uint64_t s = 0xCBF29CE484222325ull; for (unsigned char c : h) s = (s ^ c) * 0x100000001B3ull;
     char t[64]; std::snprintf(t, sizeof t, "phantom-tracks %04d %04d %016llx", 1, number, (unsigned long long)s); return t;
@@ -17,7 +18,7 @@ std::string tag_of(const fs::path& rom, int number) {
 // Any 16 bit WAV read_wav accepts, brought to the stream's 32 kHz stereo.
 bool read_samples(const fs::path& path, const gateway::WavInfo& info, std::vector<int16_t>& out, size_t& loop) {
     if (!info.frames || !info.rate || (info.channels != 1 && info.channels != 2)) return false;
-    std::FILE* f = std::fopen(path.string().c_str(), "rb"); if (!f) return false;
+    std::FILE* f = ntr::open_file(path, "rb"); if (!f) return false;
     std::fseek(f, info.data, SEEK_SET);
     std::vector<int16_t> raw(size_t(info.frames) * info.channels);
     const size_t got = std::fread(raw.data(), 2, raw.size(), f); std::fclose(f);
@@ -58,9 +59,10 @@ bool render_launch(const fs::path& rom, const std::string& game, int choice,
 }
 std::string launch_key_of(const fs::path& rom, const std::string& game, int choice) {
     std::error_code ec;
+    const auto name = rom.u8string();
     const auto stamp = fs::last_write_time(rom, ec).time_since_epoch().count();
     return game + "|" + std::to_string(launcher_ux::clamp_launch_sound(choice)) + "|" +
-           rom.string() + "|" + std::to_string((long long)stamp) + "|" +
+           std::string(name.begin(), name.end()) + "|" + std::to_string((long long)stamp) + "|" +
            std::to_string(fs::file_size(rom, ec));
 }
 }  // namespace

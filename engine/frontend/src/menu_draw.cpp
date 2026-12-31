@@ -443,7 +443,7 @@ void Menu::draw(GlPresenter& gl, const MenuState& s, float win_w, float win_h, f
                 const ntr::Rect& b = g.ach_items[k];
                 const AchievementView& av = *items[size_t(g.ach_index[k])];
                 trophy_picture(gl, a, av, {b.x + 12 * u, b.y + (b.h - 48 * u) / 2, 48 * u, 48 * u}, u);
-                const std::string pts = std::to_string(av.points) + (av.points == 1 ? " pt" : " pts");
+                const std::string pts = std::to_string(av.points) + (ui_korean() ? "점" : av.points == 1 ? " pt" : " pts");
                 const float pw = ui_text_width(14 * u, pts) + 18 * u;
                 const ntr::Rect pill{b.x + b.w - 12 * u - pw, b.y + (b.h - 26 * u) / 2, pw, 26 * u};
                 gl.round_rect(pill, pill.h / 2, av.unlocked ? kBrass : kChip);

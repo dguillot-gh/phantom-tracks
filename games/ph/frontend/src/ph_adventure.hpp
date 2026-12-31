@@ -10,6 +10,8 @@
 // whole number of times its size in the middle of the window.
 #pragma once
 
+#include "ph_game_memory.hpp"
+
 #include <array>
 #include <cstdint>
 #include <functional>
@@ -25,7 +27,7 @@ constexpr uint32_t kPlayerManagerPtr = 0x027E0FBC;  // gPlayerManager
 constexpr uint32_t kPlayerLinkPtr = 0x027E0F90;     // gPlayerLink
 constexpr uint32_t kLinkHealth = 0x0A;              // ... his hearts now, in quarters
 constexpr uint32_t kAdventureFlagsPtr = 0x027E0F74; // gAdventureFlags
-constexpr uint32_t kGameModeId = 0x027E0618;        // Game::mModeId (2: Adventure)
+constexpr uint32_t kGameModeId = game_memory::kUsa.game_mode;        // Game::mModeId (2: Adventure)
 
 // ItemManager fields (zeldaret/ph include/Item/ItemManager.hpp)
 constexpr uint32_t kImEquipped = 0x00, kImPrevEquipped = 0x04, kImSand = 0x0C, kImFairy = 0x10, kImEquipTimer = 0x20,
@@ -79,7 +81,7 @@ struct Inventory {
 };
 // Reads it with `peek32` (Runtime::peek32). Not valid outside the adventure (the title, file select) or while the
 // game's pointers are not set up.
-Inventory read(const std::function<uint32_t(uint32_t)>& peek32);
+Inventory read(const std::function<uint32_t(uint32_t)>& peek32, uint32_t game_mode = kGameModeId);
 
 // The writes that put `item` in Link's hand, as ItemManager::SetEquippedItem does (the previous item kept, the item's
 // model loaded in two frames): address, word. Empty if the item is not his or not an item for the hand.

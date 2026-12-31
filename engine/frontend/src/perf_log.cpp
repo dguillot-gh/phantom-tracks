@@ -61,7 +61,8 @@ std::string clock_text() {
 // perf.txt, whole (the caller holds the mutex).
 void write_locked(State& s) {
     if (s.path.empty()) return;
-    const fs::path tmp = s.path.string() + ".tmp";
+    fs::path tmp = s.path;
+    tmp += ".tmp";
     {
         std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
         if (!f) return;

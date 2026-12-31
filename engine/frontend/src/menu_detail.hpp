@@ -40,7 +40,8 @@ inline uint32_t accent(const MenuState& s) { return s.game == MenuGame::SpiritTr
 inline uint32_t dim(uint32_t argb, float a) { return (uint32_t(float(argb >> 24) * a) << 24) | (argb & 0xFFFFFF); }
 
 inline const char* game_title(const MenuState& s) {
-    return s.game == MenuGame::SpiritTracks ? "SPIRIT TRACKS" : "PHANTOM HOURGLASS";
+    const char* title = s.game == MenuGame::SpiritTracks ? "SPIRIT TRACKS" : "PHANTOM HOURGLASS";
+    return tr_c(title, title);
 }
 
 // The design's unit: 1 at 1280 x 720 (the Switch), larger windows larger, within limits.

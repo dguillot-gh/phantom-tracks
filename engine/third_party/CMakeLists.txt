@@ -1393,6 +1393,16 @@ set(melonDS_VERSION "1.1")
 set(MELONDS_VERSION_SUFFIX "-ffcc")
 configure_file(${MS}/version.h.in ${CMAKE_CURRENT_BINARY_DIR}/melonds_gen/version.h)
 
+# FreeBIOS uses std::copy. libc++ does not provide it through FreeBIOS.h.
+file(READ ${MS}/FreeBIOS.cpp freebios)
+ffcc_patch(freebios FreeBIOS.cpp "#include \"FreeBIOS.h\"" "#include \"FreeBIOS.h\"\n#include <algorithm>")
+ffcc_write_patched(freebios ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/FreeBIOS.cpp)
+
+if(ANDROID AND ANDROID_ABI STREQUAL "arm64-v8a" AND CMAKE_C_COMPILER_ID MATCHES "Clang")
+  # The Android 11 native bridge traps on Clang's extra SIMD fcvtzu d1,d0
+  # in blip_set_rates. Strict FP keeps this conversion in a general register.
+  set_property(SOURCE ${MS}/blip-buf/blip_buf.c APPEND PROPERTY COMPILE_OPTIONS -ffp-model=strict)
+endif()
 add_library(melonds_core STATIC
   ${MS}/ARCodeFile.cpp ${MS}/ARDatabaseDAT.cpp ${MS}/AREngine.cpp ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/ARM.cpp ${MS}/ARMInterpreter.cpp
   ${MS}/ARMInterpreter_ALU.cpp ${MS}/ARMInterpreter_Branch.cpp ${MS}/ARMInterpreter_LoadStore.cpp ${MS}/CP15.cpp
@@ -1401,7 +1411,7 @@ add_library(melonds_core STATIC
   ${MS}/DSi_SD.cpp ${MS}/DSi_SPI_TSC.cpp ${MS}/FATIO.cpp ${MS}/FATStorage.cpp ${MS}/GBACart.cpp
   ${MS}/GBACartMotionPak.cpp ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/GPU.cpp ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/GPU_Soft.cpp ${MS}/GPU2D.cpp ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/GPU2D_Soft.cpp ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/GPU3D.cpp
   ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/GPU3D_Soft.cpp ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/GPU3D_Texcache.cpp ${MS}/Mic.cpp ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/NDS.cpp ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/NDSCart.cpp ${MS}/ROMList.cpp
-  ${MS}/FreeBIOS.cpp ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/RTC.cpp ${MS}/Savestate.cpp ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/SPI.cpp ${MS}/SPI_Firmware.cpp ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/SPU.cpp
+  ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/FreeBIOS.cpp ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/RTC.cpp ${MS}/Savestate.cpp ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/SPI.cpp ${MS}/SPI_Firmware.cpp ${CMAKE_CURRENT_BINARY_DIR}/melonds_patched/SPU.cpp
   ${MS}/Utils.cpp ${MS}/Wifi.cpp ${MS}/WifiAP.cpp
   ${MS}/DSP_HLE/UcodeBase.cpp ${MS}/DSP_HLE/AACUcode.cpp ${MS}/DSP_HLE/G711Ucode.cpp ${MS}/DSP_HLE/GraphicsUcode.cpp
   ${MS}/NDSCart/CartCommon.cpp ${MS}/NDSCart/CartRetail.cpp ${MS}/NDSCart/CartRetailNAND.cpp

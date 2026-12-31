@@ -1,9 +1,12 @@
 #pragma once
+
+#include "ph_release.hpp"
+
 // The Phantom Sphere in the last fights (Bellum in the temple, Bellumbeck on the Ghost Ship): with the "Auto hourglass"
 // setting on, one button taps its icon and the hourglass is drawn by itself; so it is when the player taps the icon.
 // Only the stylus: the game judges the drawing, stops time and plays its sounds itself.
 //
-// The game's side (overlay 29, loaded for these two fights only; USA addresses, Europe's are Release's): one object,
+// The game's side (overlay 29, loaded for these two fights only; USA addresses, see addresses_for for Europe): one object,
 // 0x0217A40C, whose class is told by its first word:
 //   +0x40 how long time still stands, in game ticks of 1/30 s (from 180 with Bellumbeck, 210 with Bellum); 0: it runs
 //   +0x54 the drawing is open (its corners shown). The icon's tap turns it on and off, as the pen goes up; the fight goes
@@ -26,13 +29,16 @@ namespace ph::sphere {
 
 constexpr int kBellum = 49, kBellumbeck = 51;  // the courses (ph_warp.hpp)
 
-struct Release {
+struct Addresses {
     uint32_t ui = 0, ui_class = 0;
 };
-constexpr Release release(bool europe) {
-    return europe ? Release{0x0217A4ACu, 0x02179868u} : Release{0x0217A40Cu, 0x021797C8u};
+constexpr Addresses addresses_for(Release release) {
+    if (release == Release::Usa) return {0x0217A40Cu, 0x021797C8u};
+    if (release == Release::Europe) return {0x0217A4ACu, 0x02179868u};
+    if (release == Release::Korea) return {0x0217B9ACu, 0x0217AD68u};
+    return {};
 }
-constexpr uint32_t kItemManager = 0x027E0FB4u;  // (DTCM, the same in both releases)
+constexpr uint32_t kItemManager = 0x027E0FB4u;  // (DTCM, the same in every release)
 
 struct View {
     bool here = false;     // in one of the two fights, its overlay loaded
@@ -44,9 +50,9 @@ struct View {
 };
 
 template <class Peek>
-View read(const Peek& peek, int course, const Release& r) {
+View read(const Peek& peek, int course, const Addresses& r) {
     View v;
-    if ((course != kBellum && course != kBellumbeck) || peek(r.ui) != r.ui_class) return v;
+    if (!r.ui || (course != kBellum && course != kBellumbeck) || peek(r.ui) != r.ui_class) return v;
     v.here = true;
     v.stopped = int(peek(r.ui + 0x40));
     const uint32_t flags = peek(r.ui + 0x54);

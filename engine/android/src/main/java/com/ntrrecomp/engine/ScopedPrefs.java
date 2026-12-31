@@ -290,6 +290,7 @@ final class ScopedPrefs {
                 putString(ctx, registry, 0, "language", "auto");
                 putInt(ctx, registry, 0, "text_speed", 0);
                 putBoolean(ctx, registry, 0, "dizziness", true);
+                putString(ctx, registry, 0, ConsoleName.PREF, ConsoleName.DEFAULT);
                 putInt(ctx, registry, 0, "sail_speed", 0);
                 putBoolean(ctx, registry, 0, "sea_cam_invert", false);
                 putBoolean(ctx, registry, 0, "goron_direct", false);
@@ -304,6 +305,7 @@ final class ScopedPrefs {
                 e.putString("language", sh.getString("language", "auto"));
                 e.putInt("text_speed", sh.getInt("text_speed", 0));  // (both games)
                 e.putBoolean("dizziness", sh.getBoolean("dizziness", true));  // (both games)
+                e.putString(ConsoleName.PREF, sh.getString(ConsoleName.PREF, ConsoleName.DEFAULT));
                 e.putBoolean("free_cam", sh.getBoolean("free_cam", false));  // (both games)
                 e.putBoolean("adventure_menu", sh.getBoolean("adventure_menu", true));  // (both games)
                 if (games.get(idx).boatControls) {

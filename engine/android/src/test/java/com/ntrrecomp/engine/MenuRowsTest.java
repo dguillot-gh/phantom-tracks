@@ -54,6 +54,20 @@ public class MenuRowsTest {
         return out;
     }
 
+    @Test
+    public void koreanPhUsesSavedAssistSettings() throws IOException {
+        final String src = new String(Files.readAllBytes(
+                repoFile("engine/android/src/main/java/com/ntrrecomp/engine/GameMenu.java").toPath()), StandardCharsets.UTF_8);
+        assertTrue(src.contains("prefs.getInt(\"text_speed\", 0)"));
+        assertTrue(src.contains("prefs.getBoolean(\"dizziness\", true)"));
+        assertTrue(src.contains("prefs.getBoolean(\"cannon_assist\", false)"));
+        assertFalse(src.contains("cannon.disable("));
+        assertFalse(src.contains("speed.disable("));
+        assertFalse(src.contains("dizzy.disable("));
+        assertTrue(MenuRows.CANNON_EUROPE_HELP.endsWith("(At sea: USA release.)"));
+        assertTrue(MenuRows.get("controls.cannon_assist").help.contains("USA and Korean releases"));
+    }
+
     /** Auto Puzzle Solve starts the same on the phone as on the PC (setting_defaults.hpp). */
     @Test
     public void autoPuzzlesDefaultAsOnThePc() throws IOException {

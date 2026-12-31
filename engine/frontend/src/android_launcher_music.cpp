@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "launcher_tracks.hpp"
+#include "open_file.hpp"
 #include "launcher_ux_logic.hpp"
 #include "title_music.hpp"
 
@@ -36,7 +37,7 @@ std::string from_java(JNIEnv* env, jstring s) {
 
 // The PC cache tag, byte for byte: a hash of the ROM header, the track, and this code's version.
 std::string tag_of(const fs::path& rom, int number) {
-    std::FILE* f = std::fopen(rom.string().c_str(), "rb");
+    std::FILE* f = ntr::open_file(rom, "rb");
     unsigned char h[0x160];
     if (!f || std::fread(h, 1, sizeof h, f) != sizeof h) {
         if (f) std::fclose(f);

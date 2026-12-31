@@ -22,7 +22,9 @@ bool SaveSink::write(const std::vector<uint8_t>& data, bool keep_previous) {
     }
     if (keep_previous) {
         std::error_code ec;
-        fs::copy_file(real_, fs::path(real_.string() + ".bak-before-state"), fs::copy_options::overwrite_existing, ec);
+        fs::path backup = real_;
+        backup += ".bak-before-state";
+        fs::copy_file(real_, backup, fs::copy_options::overwrite_existing, ec);
     }
     return writer_(real_, data);
 }

@@ -60,10 +60,18 @@ public class NtrLauncherActivity extends Activity {
      *  same check the launcher status shows). */
     private boolean moduleStale() { return GameBuilder.moduleStale(this, cfg); }
 
-    private File save() { return new File(gameFiles(), cfg.saveRelPath); }
+    private File save() throws IOException { return RegionSave.resolve(gameFiles(), rom(), cfg.saveRelPath); }
 
     /** The resume state the game writes when it quits or goes to the background (frontend main.cpp). */
-    private File resume(String ext) { return new File(gameFiles(), "states/resume." + ext); }
+    private File resume(String ext) {
+        File files = gameFiles(), current = rom();
+        try {
+            return new File(RegionStates.prepare(files, current), "resume." + ext);
+        } catch (IOException e) {
+            // A missing preview must not crash the launcher. Game startup retries before loading.
+            return new File(RegionStates.directory(files, current), "resume." + ext);
+        }
+    }
 
     /** Intent extra from the game (NtrGameActivity.restartWithResume): continue it again at once, in a fresh process. */
     static final String EXTRA_RELAUNCH = "relaunch";
@@ -174,6 +182,7 @@ public class NtrLauncherActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle state) {
+        UiLanguage.select(getSharedPreferences(LauncherUx.PREFS, MODE_PRIVATE).getInt(UiLanguage.KEY, 0));
         super.onCreate(state);
         registry = GameRegistry.of(this);
         final String savedId = getSharedPreferences(SUITE_PREFS, MODE_PRIVATE).getString(PREF_SELECTED_GAME, "");
@@ -353,8 +362,8 @@ public class NtrLauncherActivity extends Activity {
     private void showLogDialog() {
         final File logFile = new File(gameFiles(), "log.txt");
         if (!logFile.isFile()) {
-            look.dialog().setTitle("Log").setMessage("No log.txt recorded yet. Run the game first.")
-                    .setPositiveButton("OK", null).show();
+            look.dialog().setTitle(UiLanguage.tr("Log")).setMessage(UiLanguage.tr("No log.txt recorded yet. Run the game first."))
+                    .setPositiveButton(UiLanguage.tr("OK"), null).show();
             return;
         }
         final StringBuilder sb = new StringBuilder();
@@ -366,38 +375,42 @@ public class NtrLauncherActivity extends Activity {
             }
             for (String line : tail) sb.append(line).append('\n');
         } catch (IOException e) {
-            sb.append("Could not read log: ").append(e.getMessage());
+            sb.append(UiLanguage.tr("Could not read log: ")).append(e.getMessage());
         }
         look.dialog().setTitle("log.txt (last 80 lines)")
                 .setMessage(sb.toString())
-                .setPositiveButton("Share bug report", (d, w) -> BugReport.share(this, cfg))
-                .setNegativeButton("Close", null).show();
+                .setPositiveButton(UiLanguage.tr("Share bug report"), (d, w) -> BugReport.share(this, cfg))
+                .setNegativeButton(UiLanguage.tr("Close"), null).show();
     }
 
     private void saveFile() {
-        final String when = save().isFile() ? "Last saved: " + new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
-                .format(new Date(save().lastModified())) : "No save yet (the game makes one when you save in it).";
-        look.dialog().setTitle("Save file").setMessage(when + "\n\nImport a save from melonDS (.sav): the save "
+        final File current;
+        try { current = save(); }
+        catch (IOException e) { look.dialog().setMessage(e.getMessage()).setPositiveButton(UiLanguage.tr("OK"), null).show(); return; }
+        final String when = current.isFile() ? UiLanguage.tr("Last saved: ") + new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
+                .format(new Date(current.lastModified())) : "No save yet (the game makes one when you save in it).";
+        look.dialog().setTitle(UiLanguage.tr("Save file")).setMessage(UiLanguage.korean() ? when + "\n\nmelonDS 저장 파일(.sav)을 가져오면 기존 파일은 날짜별로 백업됩니다. 내보내면 사본이 생성됩니다." : when + "\n\nImport a save from melonDS (.sav): the save "
                         + "already here is kept as a dated backup. Export copies the save out.")
-                .setPositiveButton("Import\u2026", (d, w) -> pick(PICK_SAVE))
-                .setNeutralButton("Export\u2026", (d, w) -> {
+                .setPositiveButton(UiLanguage.tr("Import\u2026"), (d, w) -> pick(PICK_SAVE))
+                .setNeutralButton(UiLanguage.tr("Export\u2026"), (d, w) -> {
                     final Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
                     i.addCategory(Intent.CATEGORY_OPENABLE);
                     i.setType("application/octet-stream");
-                    i.putExtra(Intent.EXTRA_TITLE, cfg.exportSaveName);
+                    i.putExtra(Intent.EXTRA_TITLE, RegionalFiles.get().legacy.equals(cfg.saveRelPath)
+                            ? cfg.exportSaveName.replace(".sav", "-" + RegionSave.gameCode(rom()) + ".sav") : cfg.exportSaveName);
                     startActivityForResult(i, EXPORT_SAVE);
                 })
-                .setNegativeButton("Back", null).show();
+                .setNegativeButton(UiLanguage.tr("Back"), null).show();
     }
 
     private void gameRom() {
-        final AlertDialog.Builder b = look.dialog().setTitle("Game ROM").setMessage("Ready: " + rom().getName() + " ("
-                        + (rom().length() >> 20) + " MB)\n\nChoose the ROM again to replace it. Saves and save "
-                        + "states stay." + (cfg.shell ? "\n\nGame module: " + (module().isFile()
+        final AlertDialog.Builder b = look.dialog().setTitle(UiLanguage.tr("Game ROM")).setMessage(UiLanguage.tr("Ready: ") + rom().getName() + " ("
+                        + (rom().length() >> 20) + UiLanguage.tr(" MB)\n\nChoose the ROM again to replace it. Saves and save "
+                        + "states stay.") + (cfg.shell ? UiLanguage.tr("\n\nGame module: ") + (module().isFile()
                         ? (module().length() >> 20) + " MB, " + new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
-                        .format(new Date(module().lastModified())) : "none") + "." + optimisedText() : ""))
-                .setPositiveButton("Choose ROM\u2026", (d, w) -> pick(PICK_ROM))
-                .setNegativeButton("Back", null);
+                        .format(new Date(module().lastModified())) : UiLanguage.tr("none")) + "." + optimisedText() : ""))
+                .setPositiveButton(UiLanguage.tr("Choose ROM\u2026"), (d, w) -> pick(PICK_ROM))
+                .setNegativeButton(UiLanguage.tr("Back"), null);
         b.show();
     }
 
@@ -455,7 +468,7 @@ public class NtrLauncherActivity extends Activity {
         if (request == LauncherLook.REQUEST_BACKGROUND) {
             final String error = look.importBackground(uri);
             refresh();
-            if (error != null) look.dialog().setMessage(error).setPositiveButton("OK", null).show();
+            if (error != null) look.dialog().setMessage(error).setPositiveButton(UiLanguage.tr("OK"), null).show();
             return;
         }
         // Large copies off the UI thread.
@@ -469,8 +482,9 @@ public class NtrLauncherActivity extends Activity {
                 else if (request == EXPORT_SUITE_BUNDLE) {
                     try (OutputStream out = getContentResolver().openOutputStream(uri)) {
                         if (out == null) throw new IOException("cannot write bundle");
+                        RegionSave.prepare(gameFiles(), rom());
                         final int n = SuiteImporter.exportBundle(gameFiles(), prefsXmlFile(), out);
-                        message = "Exported " + n + " files for Phantom Tracks (ROM excluded).";
+                        message = UiLanguage.tr("Exported ") + n + UiLanguage.tr(" files for Phantom Tracks (ROM excluded).");
                     }
                 } else if (request == IMPORT_SUITE_BUNDLE) {
                     try (InputStream in = getContentResolver().openInputStream(uri)) {
@@ -486,7 +500,7 @@ public class NtrLauncherActivity extends Activity {
                     message = importTrophyIcons(uri);
                 } else message = exportSave(uri);
             } catch (IOException e) {
-                message = "That did not work: " + e.getMessage();
+                message = UiLanguage.tr("That did not work: ") + UiLanguage.tr(e.getMessage());
             }
             if (request == PICK_OLD_ROM && message == null) {  // (that ROM: build it, then open the slot)
                 final Migrate.Foreign f = migrating;
@@ -498,7 +512,7 @@ public class NtrLauncherActivity extends Activity {
             runOnUiThread(() -> {
                 refresh();
                 if (build) buildGame(false);  // (a new ROM needs its own game)
-                else new AlertDialog.Builder(this).setMessage(m).setPositiveButton("OK", null).show();
+                else new AlertDialog.Builder(this).setMessage(UiLanguage.tr(m)).setPositiveButton(UiLanguage.tr("OK"), null).show();
             });
         }).start();
     }
@@ -512,7 +526,7 @@ public class NtrLauncherActivity extends Activity {
         if (building) return;
         building = true;
         final boolean clang = GameOptimizer.available(this);
-        final String title = afterUpdate ? "Updating " + cfg.shortTitle : "Building " + cfg.shortTitle;
+        final String title = afterUpdate ? UiLanguage.tr("Updating ") + UiLanguage.tr(cfg.shortTitle) : UiLanguage.tr("Building ") + UiLanguage.tr(cfg.shortTitle);
         final String tag = clang ? "Clang -O2" : "TinyCC";
         final String footer = clang
                 ? "Built once on this device for best speed. You can leave the app: the notification tracks progress."
@@ -555,7 +569,7 @@ public class NtrLauncherActivity extends Activity {
             final String error = GameBuilder.run(this, cfg, rom(), module(), true);
             if (error == null) GameBuilder.stamp(this, cfg);
             final long ms = System.currentTimeMillis() - start;
-            BugReport.buildLog(this, cfg, "TinyCC build " + (error == null ? "done" : "failed: " + error) + " in " + ms + " ms");
+            BugReport.buildLog(this, cfg, UiLanguage.tr("TinyCC build ") + (error == null ? "done" : "failed: " + error) + " in " + ms + " ms");
             final String cache = error == null ? tccCacheLine() : null;
             if (cache != null) BugReport.buildLog(this, cfg, cache);
             runOnUiThread(() -> finishBuild(bd.dialog, error, ms));
@@ -583,48 +597,50 @@ public class NtrLauncherActivity extends Activity {
                 runOnUiThread(() -> {
                     refresh();
                     if (res.ok) {
-                        look.dialog().setTitle("Migration complete").setMessage(res.message)
-                                .setPositiveButton("OK", null).show();
+                        look.dialog().setTitle(UiLanguage.tr("Migration complete")).setMessage(UiLanguage.tr(res.message))
+                                .setPositiveButton(UiLanguage.tr("OK"), null).show();
                     } else if (res.keyMismatch) {
-                        promptImportBundle("Your standalone " + cfg.shortTitle
+                        promptImportBundle(UiLanguage.korean() ? UiLanguage.tr(cfg.shortTitle) + " 단독판 앱의 서명 키가 다릅니다. 단독판 앱에서 통합판으로 내보내기를 눌러 .zip 파일을 저장한 뒤 여기에서 가져오세요." : "Your standalone " + UiLanguage.tr(cfg.shortTitle)
                                 + " app uses a different signing key. In the standalone app, tap \"Move to suite\" "
                                 + "to save a .zip bundle, then import it here.");
                     } else {
-                        look.dialog().setTitle("Migration").setMessage(res.message)
-                                .setPositiveButton("OK", null).show();
+                        look.dialog().setTitle(UiLanguage.tr("Migration")).setMessage(UiLanguage.tr(res.message))
+                                .setPositiveButton(UiLanguage.tr("OK"), null).show();
                     }
                 });
             }).start();
             return;
         }
-        promptImportBundle("No standalone " + cfg.shortTitle + " app was detected on this device. "
+        promptImportBundle(UiLanguage.korean() ? UiLanguage.tr(cfg.shortTitle) + " 단독판 앱을 찾을 수 없습니다. 내보낸 저장 파일(.zip)이 있으면 여기에서 가져오세요." : "No standalone " + UiLanguage.tr(cfg.shortTitle) + " app was detected on this device. "
                 + "If you exported a save bundle (.zip) from it, you can import it here.");
     }
 
     private void promptImportBundle(String message) {
-        look.dialog().setTitle("Move from standalone app")
+        look.dialog().setTitle(UiLanguage.tr("Move from standalone app"))
                 .setMessage(message)
-                .setPositiveButton("Import .zip bundle\u2026", (d, w) -> {
+                .setPositiveButton(UiLanguage.tr("Import .zip bundle\u2026"), (d, w) -> {
                     final Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
                     i.addCategory(Intent.CATEGORY_OPENABLE);
                     i.setType("*/*");
                     startActivityForResult(i, IMPORT_SUITE_BUNDLE);
                 })
-                .setNegativeButton("Cancel", null).show();
+                .setNegativeButton(UiLanguage.tr("Cancel"), null).show();
     }
 
     private void uninstallGame() {
         final android.widget.CheckBox deleteSaves = new android.widget.CheckBox(this);
-        deleteSaves.setText("Also delete saves and save states");
+        deleteSaves.setText(UiLanguage.tr("Also delete saves and save states"));
         deleteSaves.setChecked(false);
         final int pad = look.dp(16);
         deleteSaves.setPadding(pad, pad / 2, pad, 0);
-        look.dialog().setTitle("Uninstall " + cfg.shortTitle)
-                .setMessage("Removes the ROM and built game module for " + cfg.shortTitle
-                        + ". Saves and save states are kept unless checked below.")
+        look.dialog().setTitle(UiLanguage.korean() ? UiLanguage.tr(cfg.shortTitle) + " 삭제" : "Uninstall " + cfg.shortTitle)
+                .setMessage(UiLanguage.tr("Removes the ROM and built game module for ") + UiLanguage.tr(cfg.shortTitle)
+                        + UiLanguage.tr(". Saves and save states are kept unless checked below."))
                 .setView(deleteSaves)
-                .setPositiveButton("Uninstall", (d, w) -> {
+                .setPositiveButton(UiLanguage.tr("Uninstall"), (d, w) -> {
                     final File gf = gameFiles();
+                    try { RegionSave.prepare(gf, rom()); }
+                    catch (IOException e) { look.dialog().setMessage(e.getMessage()).setPositiveButton(UiLanguage.tr("OK"), null).show(); return; }
                     GameBuilder.deleteTree(new File(gf, "rom"));
                     GameBuilder.deleteTree(new File(gf, "game"));
                     GameBuilder.deleteTree(new File(gf, "opt"));
@@ -635,7 +651,7 @@ public class NtrLauncherActivity extends Activity {
                     }
                     refresh();
                 })
-                .setNegativeButton("Cancel", null).show();
+                .setNegativeButton(UiLanguage.tr("Cancel"), null).show();
     }
 
     // ---- Migrate (Migrate.java): a save state made with another ROM of the game ----
@@ -647,10 +663,10 @@ public class NtrLauncherActivity extends Activity {
         final java.util.List<Migrate.Foreign> states = Migrate.foreign(gameFiles(), rom());
         if (states.isEmpty()) return;
         final String[] items = new String[states.size()];
-        for (int i = 0; i < items.length; i++) items[i] = "Slot " + states.get(i).slot + " (" + states.get(i).when + ")";
-        look.dialog().setTitle("Migrate a save state")
+        for (int i = 0; i < items.length; i++) items[i] = UiLanguage.tr("Slot ") + states.get(i).slot + " (" + states.get(i).when + ")";
+        look.dialog().setTitle(UiLanguage.tr("Migrate a save state"))
                 .setItems(items, (d, which) -> migrateSlot(states.get(which)))
-                .setNegativeButton("Back", null).show();
+                .setNegativeButton(UiLanguage.tr("Back"), null).show();
     }
 
     private void migrateSlot(Migrate.Foreign f) {
@@ -660,11 +676,11 @@ public class NtrLauncherActivity extends Activity {
             return;
         }
         migrating = f;
-        look.dialog().setTitle("Slot " + f.slot)
-                .setMessage("Select the ROM slot " + f.slot + " was made with (for example " + cfg.migrateRomExample
+        look.dialog().setTitle(UiLanguage.tr("Slot ") + f.slot)
+                .setMessage(UiLanguage.korean() ? f.slot + "번 슬롯을 저장할 때 사용한 ROM을 선택하세요. 예: " + cfg.migrateRomExample + ". 다음에 사용할 사본을 보관합니다." : "Select the ROM slot " + f.slot + " was made with (for example " + cfg.migrateRomExample
                         + "). A copy is kept for next time.")
-                .setPositiveButton("Select ROM\u2026", (d, w) -> pick(PICK_OLD_ROM))
-                .setNegativeButton("Back", null).show();
+                .setPositiveButton(UiLanguage.tr("Select ROM\u2026"), (d, w) -> pick(PICK_OLD_ROM))
+                .setNegativeButton(UiLanguage.tr("Back"), null).show();
     }
 
     /** The ROM a migrating state was made with: kept in rom/previous/ when it is that one. Null when done. */
@@ -678,7 +694,7 @@ public class NtrLauncherActivity extends Activity {
         if (Migrate.romId(tmp) != f.id) {
             //noinspection ResultOfMethodCallIgnored
             tmp.delete();
-            return "That is not the ROM slot " + f.slot + " was made with.";
+            return UiLanguage.korean() ? f.slot + "번 슬롯을 저장할 때 사용한 ROM이 아닙니다." : "That is not the ROM slot " + f.slot + " was made with.";
         }
         if (!tmp.renameTo(new File(dir, sha1 + ".nds"))) throw new IOException("cannot keep that ROM");
         return null;
@@ -687,14 +703,14 @@ public class NtrLauncherActivity extends Activity {
     /** Builds `old` beside the game (files/migrate/, the quick build), then opens the slot with it. */
     private void buildMigration(Migrate.Foreign f, File old) {
         if (!Migrate.gameCode(old).equals(Migrate.gameCode(rom()))) {
-            look.dialog().setMessage("Slot " + f.slot + " is from another region (" + Migrate.gameCode(old) + ", your ROM is "
-                    + Migrate.gameCode(rom()) + "): its save would not be yours.").setPositiveButton("OK", null).show();
+            look.dialog().setMessage(UiLanguage.korean() ? f.slot + "번 슬롯의 ROM 지역(" + Migrate.gameCode(old) + ")이 현재 ROM(" + Migrate.gameCode(rom()) + ")과 달라 저장 파일을 사용할 수 없습니다." : "Slot " + f.slot + " is from another region (" + Migrate.gameCode(old) + ", your ROM is "
+                    + Migrate.gameCode(rom()) + "): its save would not be yours.").setPositiveButton(UiLanguage.tr("OK"), null).show();
             return;
         }
         if (building) return;
         building = true;
         final LauncherLook.BuildDialog bd = look.showBuildDialog(
-                "Building slot " + f.slot + " ROM", "TinyCC",
+                UiLanguage.tr("Building slot ") + f.slot + " ROM", "TinyCC",
                 "Temporary quick build for save-state migration.", cfg.accentColor);
         final long start = System.currentTimeMillis();
         final Runnable tick = new Runnable() {
@@ -721,7 +737,7 @@ public class NtrLauncherActivity extends Activity {
                 building = false;
                 bd.dismiss();
                 if (error != null) {
-                    look.dialog().setMessage(error).setPositiveButton("OK", null).show();
+                    look.dialog().setMessage(error).setPositiveButton(UiLanguage.tr("OK"), null).show();
                     return;
                 }
                 // Continue's state carries the save it was made with: set aside, so it can't bring that save back.
@@ -732,15 +748,15 @@ public class NtrLauncherActivity extends Activity {
                     if (r.isFile()) r.renameTo(new File(r.getPath() + ".bak-" + aside));
                 }
                 migrationReady = true;
-                look.dialog().setTitle("Slot " + f.slot)
+                look.dialog().setTitle(UiLanguage.tr("Slot ") + f.slot)
                         .setOnDismissListener(d -> migrationReady = false)
-                        .setMessage("The game now opens at slot " + f.slot + " with that ROM (a quick build: it may run "
+                        .setMessage(UiLanguage.korean() ? "이 ROM의 " + f.slot + "번 슬롯에서 게임을 시작합니다. 임시 빌드로 실행되어 느릴 수 있습니다. 게임에서 메뉴 > 저장을 선택하고 종료한 뒤 현재 ROM에서 게임 시작을 눌러 불러오세요." : "The game now opens at slot " + f.slot + " with that ROM (a quick build: it may run "
                                 + "slower). Save in the game (Menu, Save), then quit. Your save file then has that "
                                 + "progress, for your current ROM: load it with Play.")
-                        .setPositiveButton("Open slot " + f.slot, (d, w) -> launchGame(
+                        .setPositiveButton(UiLanguage.tr("Open slot ") + f.slot, (d, w) -> launchGame(
                                 new Intent(this, cfg.gameActivityClass).putExtra(NtrGameActivity.EXTRA_MIGRATE_SLOT, f.slot)
                                         .putExtra(NtrGameActivity.EXTRA_MIGRATE_ROM, old.getAbsolutePath())))
-                        .setNegativeButton("Back", null).show();
+                        .setNegativeButton(UiLanguage.tr("Back"), null).show();
                 refresh();
             });
         }).start();
@@ -750,12 +766,12 @@ public class NtrLauncherActivity extends Activity {
         building = false;
         dialog.dismiss();
         refresh();
-        final String startAction = resume("state").isFile() ? "Press Resume or New / Start." : "Press Play.";
+        final String startAction = UiLanguage.tr(resume("state").isFile() ? "Press Resume or New / Start." : "Press Play.");
         new AlertDialog.Builder(this).setMessage(error == null
-                        ? "The game is ready (built in " + (ms / 1000) + " s). " + startAction
+                        ? UiLanguage.tr("The game is ready (built in ") + (ms / 1000) + (UiLanguage.korean() ? "초). " : " s). ") + startAction
                         : error.startsWith("Built") ? error + "\n\nThe game is ready. " + startAction : error)
-                .setPositiveButton("OK", null)
-                .setNeutralButton(error != null && !error.startsWith("Built") ? "Report a bug" : null,
+                .setPositiveButton(UiLanguage.tr("OK"), null)
+                .setNeutralButton(error != null && !error.startsWith("Built") ? UiLanguage.tr("Report a bug") : null,
                         (d, w) -> BugReport.share(this, cfg))
                 .show();
     }
@@ -775,13 +791,13 @@ public class NtrLauncherActivity extends Activity {
                 && (h[18] & 0xff) == 183 && h[19] == 0)) {
             //noinspection ResultOfMethodCallIgnored
             tmp.delete();
-            return "That file is not a game module: choose the " + cfg.moduleLibName + " the PC build made for Android (arm64).";
+            return UiLanguage.korean() ? "PC에서 Android(arm64)용으로 빌드한 " + cfg.moduleLibName + " 파일을 선택하세요." : "That file is not a game module: choose the " + cfg.moduleLibName + " the PC build made for Android (arm64).";
         }
         if (dest.exists() && !dest.delete()) throw new IOException("cannot replace the game module");
         if (!tmp.renameTo(dest)) throw new IOException("cannot store the game module");
         GameBuilder.stamp(this, cfg);
-        final String startAction = resume("state").isFile() ? "Press Resume or New / Start." : "Press Play.";
-        return "Game module ready (" + (dest.length() >> 20) + " MB). " + startAction;
+        final String startAction = UiLanguage.tr(resume("state").isFile() ? "Press Resume or New / Start." : "Press Play.");
+        return UiLanguage.tr("Game module ready (") + (dest.length() >> 20) + " MB). " + startAction;
     }
 
     /** Dev saves > Import .zip: copied to the cache, then read by the builder library (save_pack.cpp, as on PC);
@@ -851,7 +867,7 @@ public class NtrLauncherActivity extends Activity {
                 ok++; if (lock) locked++;
             }
         }
-        return "Imported " + ok + " trophy icons (" + locked + " locked), skipped " + skipped + ".";
+        return UiLanguage.korean() ? "트로피 아이콘 " + ok + "개를 가져왔습니다. 미달성 " + locked + "개, 건너뜀 " + skipped + "개입니다." : "Imported " + ok + " trophy icons (" + locked + " locked), skipped " + skipped + ".";
     }
 
     private String importTestState(Uri uri) throws IOException {
@@ -877,7 +893,7 @@ public class NtrLauncherActivity extends Activity {
             int n;
             while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
         }
-        return "Imported test state: " + dst.getName();
+        return UiLanguage.tr("Imported test state: ") + dst.getName();
     }
 
     private String importRom(Uri uri) throws IOException {
@@ -886,9 +902,17 @@ public class NtrLauncherActivity extends Activity {
         dest.getParentFile().mkdirs();
         final String sha1 = copy(uri, tmp);
         if (cfg.isSupportedRom(sha1)) {
+            RegionSave.prepare(gameFiles(), rom());
+            RegionStates.prepare(gameFiles(), rom());
             if (dest.isFile()) Migrate.keepPrevious(gameFiles(), dest, sha1);  // (for Migrate)
-            if (dest.exists() && !dest.delete()) throw new IOException("cannot replace the ROM");
-            if (!tmp.renameTo(dest)) throw new IOException("cannot store the ROM");
+            // Invalidate before publishing the ROM. If the launcher stops before
+            // buildGame runs, it must never offer the previous region's binary.
+            if (cfg.shell) {
+                if (OptimizeService.running()) throw new IOException("Finish the current build before changing ROMs.");
+                java.nio.file.Files.deleteIfExists(module().toPath());
+            }
+            java.nio.file.Files.move(tmp.toPath(), dest.toPath(),
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
             return "Game ROM ready. Press Play.";
         }
         //noinspection ResultOfMethodCallIgnored
@@ -905,26 +929,17 @@ public class NtrLauncherActivity extends Activity {
             final long n = tmp.length();
             //noinspection ResultOfMethodCallIgnored
             tmp.delete();
-            return "That save is " + n + " bytes; a " + cfg.shortTitle + " save is " + cfg.saveSize + " bytes (melonDS's .sav).";
+            return UiLanguage.korean() ? "파일 크기가 " + n + "바이트입니다. " + UiLanguage.tr(cfg.shortTitle) + " 저장 파일(.sav)은 " + cfg.saveSize + "바이트여야 합니다." : "That save is " + n + " bytes; a " + UiLanguage.tr(cfg.shortTitle) + " save is " + cfg.saveSize + " bytes (melonDS's .sav).";
         }
-        if (dest.isFile()) {
-            final String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date());
-            if (!dest.renameTo(new File(dest.getPath() + ".bak-" + stamp))) throw new IOException("cannot back up the old save");
-        }
-        if (!tmp.renameTo(dest)) throw new IOException("cannot store the save");
-        // Continue's state carries the save it was made with: set it aside, or it would bring the old save back.
-        final String aside = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date());
-        for (String ext : new String[] {"state", "png", "txt", "hdtext"}) {
-            final File f = resume(ext);
-            //noinspection ResultOfMethodCallIgnored
-            if (f.isFile()) f.renameTo(new File(f.getPath() + ".bak-" + aside));
-        }
+        String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.US).format(new Date());
+        RegionSave.importFile(tmp, dest, RegionStates.prepare(gameFiles(), rom()), stamp);
         return "Save imported (the previous one, if any, is kept as a backup).";
     }
 
     private String exportSave(Uri uri) throws IOException {
-        if (!save().isFile()) return "There is no save yet.";
-        try (InputStream in = new FileInputStream(save()); OutputStream out = getContentResolver().openOutputStream(uri)) {
+        final File current = save();
+        if (!current.isFile()) return "There is no save yet.";
+        try (InputStream in = new FileInputStream(current); OutputStream out = getContentResolver().openOutputStream(uri)) {
             if (out == null) throw new IOException("cannot write there");
             final byte[] buf = new byte[1 << 16];
             int n;

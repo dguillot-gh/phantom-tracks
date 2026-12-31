@@ -1012,7 +1012,7 @@ public final class DsPad extends View {
                 canvas.drawRoundRect(r, rc, rc, edge);
                 text.setColor(0xFFF9FAFB);
                 text.setTextSize(r.height() * 0.42f);
-                canvas.drawText(SONG_LABELS[i], r.centerX(), r.centerY() + r.height() * 0.14f, text);
+                canvas.drawText(UiLanguage.tr(SONG_LABELS[i]), r.centerX(), r.centerY() + r.height() * 0.14f, text);
             }
             final float ac = fluteAutoDuetBtn.height() * 0.24f;
             fill.setColor(autoDuet ? 0xE8166534 : 0xE81F2937);
@@ -1094,7 +1094,7 @@ public final class DsPad extends View {
         float total = 0;
         final float[] widths = new float[TOOLS.length];
         for (int i = 0; i < TOOLS.length; i++) {
-            widths[i] = text.measureText(TOOLS[i]) + bh * 0.8f;
+            widths[i] = text.measureText(UiLanguage.tr(TOOLS[i])) + bh * 0.8f;
             total += widths[i] + (i > 0 ? gap : 0);
         }
         // In the middle of the screen, a little above centre (clear of the bars' controls).
@@ -1107,7 +1107,7 @@ public final class DsPad extends View {
             fill.setColor(on ? 0xE0303038 : 0x80303038);
             canvas.drawRoundRect(toolRects[i], bh * 0.25f, bh * 0.25f, fill);
             text.setColor(on ? 0xFFFFFFFF : 0x80FFFFFF);
-            canvas.drawText(TOOLS[i], toolRects[i].centerX(), y + bh * 0.64f, text);
+            canvas.drawText(UiLanguage.tr(TOOLS[i]), toolRects[i].centerX(), y + bh * 0.64f, text);
             x += widths[i] + gap;
         }
         text.setTextSize(bh * 0.34f);
@@ -1703,7 +1703,7 @@ public final class DsPad extends View {
             areaToolRects[i].set(x, y, x + bw, y + bh);
             fill.setColor(0xE0303038);
             canvas.drawRoundRect(areaToolRects[i], bh * 0.25f, bh * 0.25f, fill);
-            canvas.drawText(AREA_TOOLS[i], areaToolRects[i].centerX(), y + bh * 0.64f, text);
+            canvas.drawText(UiLanguage.tr(AREA_TOOLS[i]), areaToolRects[i].centerX(), y + bh * 0.64f, text);
         }
     }
 

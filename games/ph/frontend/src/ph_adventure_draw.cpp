@@ -9,6 +9,7 @@
 #include "gl_present.hpp"
 #include "ph_text.hpp"
 #include "quick_wheel_draw.hpp"
+#include "tr.hpp"
 
 namespace ph::adventure {
 
@@ -24,12 +25,15 @@ constexpr uint32_t kHdText[kSchemes][2] = {
     {0xFF644C2E, 0xFFB89662},  // faded
 };
 
+constexpr float kDetailsWidth = 180;  // the Items page's words about an item (canvas pixels, from 416 to 596)
+
 struct Painter {
     ntr::GlPresenter& gl;
     const Art& art;
     Fit f;
     const ntr::MenuKeys& keys;
-    bool hd = ph::hd_font_info() != nullptr;  // (the game's HD text font: letters made at the window's own size)
+    // (the game's HD text font: letters made at the window's own size. In Korean always: the ROM font has no Hangul here)
+    bool hd = ph::hd_font_info() != nullptr || ntr::ui_korean();
 
     ntr::Rect win(float x, float y, float w, float h) const {
         return {float(f.x) + x * f.scale, float(f.y) + y * f.scale, w * f.scale, h * f.scale};
@@ -105,13 +109,19 @@ struct Painter {
     void fill(float x, float y, float w, float h, uint32_t argb) const { gl.fill(win(x, y, w, h), argb); }
     // The HD letters' capital height (window pixels) for `s`: the ROM font's size, smaller when that would be wider
     // than the ROM font's line (the layout is made for its widths).
-    float hd_cap(const std::string& s, float* width) const {
+    // (`s` as written: a translation has the room of the English, and a little more when that is very short.)
+    float hd_cap(const std::string& s, float* width, float korean_width = kDetailsWidth) const {
+        const std::string said = ntr::say(s);
         float cap = 9.0f * f.scale;
-        const float room = float(art.text_width(s)) * 1.06f * f.scale;
-        float w = gl.sharp_label(0, 0, cap, s, 0, 0, 0, false);
+        // (A line that comes in Korean already, an item's words: the ROM font can't measure it, so `korean_width`.)
+        const bool korean = said == s && std::any_of(s.begin(), s.end(), [](char ch) { return uint8_t(ch) >= 0xEA && uint8_t(ch) <= 0xED; });
+        const float room = (korean      ? korean_width
+                            : said == s ? float(art.text_width(s)) * 1.06f
+                                        : std::max(float(art.text_width(s)) * 1.06f, 40.0f)) * f.scale;
+        float w = gl.sharp_label(0, 0, cap, said, 0, 0, 0, false);
         if (w > room && room > 0 && s.size() > 2) {  // (a letter, a key's name, keeps its size: the ROM font's J is narrow)
             cap = std::max(5.0f, cap * room / w);
-            w = gl.sharp_label(0, 0, cap, s, 0, 0, 0, false);
+            w = gl.sharp_label(0, 0, cap, said, 0, 0, 0, false);
         }
         if (width) *width = w / f.scale;
         return cap;
@@ -124,14 +134,14 @@ struct Painter {
         return w;
     }
     // Text: align 0 left, 1 centre, 2 right; y is the middle of the line.
-    float text(float x, float y, const std::string& s, int scheme, int align = 0) const {
+    float text(float x, float y, const std::string& s, int scheme, int align = 0, float korean_width = kDetailsWidth) const {
         if (hd) {
             float w = 0;
-            const float cap = hd_cap(s, &w);
+            const float cap = hd_cap(s, &w, korean_width);
             if (align == 1) x -= w / 2;
             else if (align == 2) x -= w;
             const float edge = std::max(1.0f, std::round(f.scale * 0.75f));
-            gl.sharp_label(float(f.x) + x * f.scale, float(f.y) + y * f.scale, cap, s, kHdText[scheme][0],
+            gl.sharp_label(float(f.x) + x * f.scale, float(f.y) + y * f.scale, cap, ntr::say(s), kHdText[scheme][0],
                            kHdText[scheme][1], edge);
             return w;
         }
@@ -292,7 +302,7 @@ void draw_items(const Painter& P, const Menu& m, const Inventory& inv, bool at_s
         P.icon(item_pic(item), 506, 104, have, 4);
         P.plank(416, 150, 596, 172, have ? item_name(item) : "???");
         if (have) {
-            std::string t = item_text(item);
+            std::string t = ntr::say(item_text(item));
             float y = 194;
             for (size_t p = 0; p <= t.size();) {
                 const size_t e = t.find('\n', p);
@@ -317,7 +327,8 @@ void draw_items(const Painter& P, const Menu& m, const Inventory& inv, bool at_s
         static const char* const kNames[4] = {"", "Red Potion", "Purple Potion", "Yellow Potion"};
         P.plank(416, 150, 596, 172, kNames[std::clamp(inv.potions[size_t(c - 7)], 0, 3)]);
         P.text(416, 194, "Drink it when your hearts", kInk);
-        P.text(416, 210, "run low.", kInk);
+        // (in Korean before it is measured: as large as the line above, not as narrow as "run low.")
+        P.text(416, 210, ntr::say("run low."), kInk);
         P.text(506, 292, at_sea ? "On land only" : P.keys.text("A: drink it"), at_sea ? kDim : kInk, 1);
     } else {
         P.plank(416, 150, 596, 172, "Empty bottle");
@@ -494,7 +505,7 @@ void draw_travel(const Painter& P, const Menu& m) {
         if (!d.unlocked) P.text(float(b.x + b.w - 6), y, "Not found yet", kDim, 2);
         if (i == m.cursor()) P.corners(Box{b.x, b.y, b.w, b.h}, 1);
     }
-    P.text(320, float(tr::kLineY), tr::line(v, m.cursor()), kInk, 1);
+    P.text(320, float(tr::kLineY), tr::line(v, m.cursor()), kInk, 1, 560);
     if (tr::usable(v, m.cursor())) P.hints({{{"A"}, v.verb}, {{"L", "R"}, "Tabs"}, {{"B"}, "Close"}});
     else P.hints({{{"L", "R"}, "Tabs"}, {{"B"}, "Close"}});
 }

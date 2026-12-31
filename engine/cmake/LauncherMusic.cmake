@@ -5,6 +5,7 @@
 if(ANDROID AND NOT TARGET ntrmusic)
   get_filename_component(_ntr_music_engine "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
   add_library(ntrmusic SHARED
+    ${_ntr_music_engine}/frontend/src/open_file.hpp
     ${_ntr_music_engine}/frontend/src/title_music.cpp
     ${_ntr_music_engine}/frontend/src/android_launcher_music.cpp)
   target_include_directories(ntrmusic PRIVATE ${_ntr_music_engine}/frontend/src)

@@ -127,7 +127,13 @@ std::string compile_game_module(const std::string& gen_dir, const std::string& t
         tcc_add_library_path(s, (tcc_dir + "/lib").c_str());
         ok = ok && tcc_add_library(s, "msvcrt") == 0;  // memcpy and friends
 #elif defined(__ANDROID__)
-        ok = ok && tcc_add_file(s, "/system/lib64/libc.so") == 0;  // memcpy and friends
+        // Android's ARM64 native bridge keeps the guest libc next to the x86-64 host libraries.
+        const char* libc = "/system/lib64/libc.so";
+#if defined(__aarch64__)
+        constexpr auto guest = "/system/lib64/arm64/libc.so";
+        if (fs::is_regular_file(guest, ec)) libc = guest;
+#endif
+        ok = ok && tcc_add_file(s, libc) == 0;
 #else
         // Desktop Linux: memcpy and friends from the system's C library (its path differs between distros).
         for (const char* libc : {"/lib/x86_64-linux-gnu/libc.so.6", "/usr/lib/x86_64-linux-gnu/libc.so.6",

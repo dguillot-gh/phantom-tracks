@@ -26,6 +26,7 @@
 #define NOMINMAX
 #include <windows.h>
 #include <shellapi.h>
+#include "win_args.hpp"
 #else
 #include <sys/wait.h>
 #include <unistd.h>
@@ -39,9 +40,15 @@
 #include "game_id.hpp"
 #include "launch_options.hpp"
 #include "launcher_cli.hpp"
+#include "console_name.hpp"
+#include "launcher_korea.hpp"
 #include "ntr/game_registry.hpp"
 #include "ntr/rom.hpp"
+#include "ntr/rom_files.hpp"
 #include "pc_launcher.hpp"
+#include "ui_locale.hpp"
+
+static const char* ui_text(const char* english) { return ntr::tr_c(english, english); }
 #include "launcher_ux_logic.hpp"
 #include "launcher_tracks.hpp"
 #include "pc_launcher_music.hpp"
@@ -214,9 +221,14 @@ fs::path kept_rom(const fs::path& game_dir, const ntr::GameDescriptor& g) {
     const fs::path rom_dir = game_dir / "rom";
     if (!fs::is_directory(rom_dir, ec)) return {};
     const fs::path primary = rom_dir / g.rom_filename;
-    if (fs::is_regular_file(primary, ec)) return primary;
+    if (fs::is_regular_file(primary, ec) && !ntr::rom_files::unsupported_header(primary, g.known_roms)) return primary;
+    if (auto path = ntr::rom_files::discover(g.known_roms, {game_dir}); !path.empty()) return path;
+    const auto disabled = ntr::rom_files::names(g.known_roms, false);
     for (const auto& e : fs::directory_iterator(rom_dir, ec)) {
-        if (e.is_regular_file(ec) && e.path().extension() == ".nds") return e.path();
+        if (e.is_regular_file(ec) && e.path().extension() == ".nds" &&
+            std::find(disabled.begin(), disabled.end(), e.path().filename()) == disabled.end() &&
+            !ntr::rom_files::unsupported_header(e.path(), g.known_roms))
+            return e.path();
     }
     return {};
 }
@@ -467,7 +479,7 @@ bool build_game_with_progress(ntr::launcher::Window& win, const ntr::launcher::V
     worker.join();
 
     if (!build_err.empty()) {
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Build failed", build_err.c_str(), nullptr);
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, ui_text("Build failed"), build_err.c_str(), nullptr);
         return false;
     }
     return true;
@@ -517,7 +529,6 @@ bool build_game_in_terminal(const ntr::GameDescriptor& g, const fs::path& game_d
 // the games, then keep a copy in that game's folder. Returns the game, or nullptr with error set.
 const ntr::GameDescriptor* keep_rom_copy(const fs::path& picked, const fs::path& data_root, fs::path& kept,
                                          std::string& error, const char* only_game = nullptr) {
-    std::error_code ec;
     const std::vector<uint8_t> bytes = read_bytes(picked);
     if (bytes.empty()) {
         error = "Cannot read " + u8(picked);
@@ -526,7 +537,10 @@ const ntr::GameDescriptor* keep_rom_copy(const fs::path& picked, const fs::path&
     const auto [matched_game, known] = ntr::game::identify_rom(bytes);
     if (!matched_game || !known || !known->supported) {
         const std::string sha = ntr::to_hex(ntr::sha1(bytes));
-        error = "That file is not a supported Phantom Hourglass or Spirit Tracks ROM.\nSHA-1: " + sha;
+        if (known && !known->supported)
+            error = "That file is recognised but not supported: " + std::string(known->game_code);
+        else
+            error = "That file is not a supported Phantom Hourglass or Spirit Tracks ROM.\nSHA-1: " + sha;
         return nullptr;
     }
     if (only_game && std::strcmp(matched_game->id, only_game) != 0) {  // (Change ROM: checked before anything is copied)
@@ -534,22 +548,10 @@ const ntr::GameDescriptor* keep_rom_copy(const fs::path& picked, const fs::path&
         return nullptr;
     }
     const fs::path target_dir = data_root / "games" / matched_game->id;
-    std::string code = known->game_code ? known->game_code : "";
-    for (char& c : code) c = char(std::tolower(static_cast<unsigned char>(c)));
-    kept = target_dir / "rom" / (code + ".nds");
-    fs::create_directories(kept.parent_path(), ec);
-    // (copied beside it first, so a failed copy leaves the old ROM as it was)
-    const fs::path part = kept.string() + ".part";
-    fs::copy_file(picked, part, fs::copy_options::overwrite_existing, ec);
-    if (ec) {
-        error = "Copy failed: " + ec.message();
-        return nullptr;
-    }
-    for (const auto& e : fs::directory_iterator(kept.parent_path(), ec))
-        if (e.path() != part) fs::remove_all(e.path(), ec);
-    fs::rename(part, kept, ec);
-    if (ec) {
-        error = "Copy failed: " + ec.message();
+    kept = target_dir / "rom" / ntr::rom_files::filename(*known);
+    if (!ntr::rom_files::install(target_dir, matched_game->known_roms, *known, bytes,
+                                 [](const fs::path&) { return true; })) {
+        error = "Could not replace the ROM in " + u8(kept.parent_path());
         return nullptr;
     }
     return matched_game;
@@ -782,6 +784,20 @@ void erase_scoped_key(const fs::path& shared_ini, const std::vector<fs::path>& g
     }
 }
 
+// Settings > Gameplay's DS user name (console_name.hpp), for the scope shown.
+ntr::launcher::Option console_name_row(const std::string& name) {
+    ntr::launcher::Option o;
+    o.label = "DS user name";
+    o.choices = {name};
+    o.kind = ntr::launcher::Option::Kind::Text;
+    o.category = int(ntr::launcher::Category::Game);
+    o.sublabel = "The name a new game starts with; saved games keep theirs";
+    o.key = "console_name";
+    o.value = name;
+    o.help = "Up to 8 letters. Empty: Link.\nHangul is for Korean ROMs only: other games leave it out.";
+    return o;
+}
+
 std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std::string>& cfg,
                                                  const std::map<std::string, std::string>& shared_cfg,
                                                  bool unpaced_run, int scope,
@@ -865,7 +881,7 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
          screen_filter_idx, {}, Kind::Stepper, int(Category::Graphics), "Post-process shader on the DS picture", "screen_filter"},
         {"Filter strength", kPercentSteps, filter_strength_idx, {}, Kind::Stepper, int(Category::Graphics),
          "Screen filter effect intensity", "filter_strength"},
-        {"3D fixes", {"Off", "Fewer seams", "Stable textures", "Both"}, fixes, {}, Kind::Stepper, int(Category::Graphics), "Reduce polygon seams or texture warp", "fixes"},
+        {"3D fixes", {"Off", "Fewer seams", "Stable textures", ntr::ui_korean() ? "모두" : "Both"}, fixes, {}, Kind::Stepper, int(Category::Graphics), "Reduce polygon seams or texture warp", "fixes"},
         {"Widescreen", {"4:3", "16:10", "16:9", "21:9"}, wide_idx, {true, gpu, gpu, gpu}, Kind::Stepper, int(Category::Graphics), "", "wide"},
         {"3D frame rate", {"Off", "60", "120", "144", "165", "240"}, fr_idx, {}, Kind::Stepper, int(Category::Graphics), "Interpolate 3D motion", "frame_rate"},
 
@@ -879,7 +895,9 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
         {"Mouse cursor", {"Show", "Hide while playing"}, is_on(get("mouse_cursor", "0")) ? 1 : 0, {}, Kind::Stepper, int(Category::Controls), "Hide it for a gyro used as a mouse; it stays where you must point", "mouse_cursor"},
 
         // Game
-        {"Firmware language", {"Auto", "Japanese", "English", "French", "German", "Italian", "Spanish"}, lang_idx, {}, Kind::Stepper, int(Category::Game), "", "language"},
+        {"Firmware language", {"Auto", "Japanese", "English", "French", "German", "Italian", "Spanish"}, lang_idx, {}, Kind::Stepper, int(Category::Game),
+         ntr::ui_korean() ? "Auto follows the system language." : "", "language"},
+        console_name_row(ntr::console_name::clean(get("console_name", ntr::console_name::kDefault))),
         {"Save state slot", slots, slot_idx, {}, Kind::Stepper, int(Category::Game), "", "slot"},
 
         // Launcher updates live on the Launcher options page, once.
@@ -922,9 +940,9 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
     }
     // (both games: the same rows; Phantom Hourglass's prompt on its USA release only)
     opts.push_back({"Adventure menu", {"Off", "On"}, is_on(get("adventure_menu", "1")) ? 1 : 0,
-                    {}, Kind::Toggle, int(Category::Game), "Start opens one menu with tabs (USA)", "adventure_menu"});
+                    {}, Kind::Toggle, int(Category::Game), "Start opens one menu with tabs (ST: USA only)", "adventure_menu"});
     opts.push_back({"Free camera", {"Off", "On"}, is_on(get("free_cam", "0")) ? 1 : 0, {}, Kind::Toggle,
-                    int(Category::Game), "On foot, the right stick turns the camera (USA)", "free_cam"});
+                    int(Category::Game), "On foot, the right stick turns the camera (ST: USA only)", "free_cam"});
     // Audio: the in-game tab's rows and order.
     const auto volume = [&](const char* label, const char* key, const char* what) {
         opts.push_back({label, kPercentSteps, std::clamp((std::atoi(get(key, "100").c_str()) + 5) / 10, 0, 10), {},
@@ -1025,7 +1043,7 @@ std::vector<std::pair<std::string, std::string>> defaults_for_category(int categ
         }
         case Category::Game: {
             std::vector<std::pair<std::string, std::string>> defs = {
-                {"language", "auto"}, {"slot", "1"},
+                {"language", "auto"}, {"console_name", ntr::console_name::kDefault}, {"slot", "1"},
                 {"join_screens", "0"},  // (a test without a row: this turns it off where it was left on)
                 {"adventure_menu", "1"}, {"free_cam", "0"},
             };
@@ -1159,7 +1177,7 @@ void append_launcher_rows(std::vector<ntr::launcher::Option>& opts,
     std::vector<std::string> music = {"Off", "Title theme"};
     for (size_t i = 1; i < tracks.size(); i++)
         music.push_back("Track " + std::to_string(i + 1) + " of " + std::to_string(tracks.size()));
-    for (auto& f : files) music.push_back(fs::u8path(f).stem().string());
+    for (auto& f : files) music.push_back(u8(fs::u8path(f).stem()));
     std::vector<std::string> volumes;
     for (int i = 0; i <= 10; i++) volumes.push_back(std::to_string(i * 10) + "%");
     const std::string picture = cfg_get(shared, ux::continue_picture_key(game),
@@ -1177,6 +1195,9 @@ void append_launcher_rows(std::vector<ntr::launcher::Option>& opts,
             ux::clamp_layout(std::atoi(cfg_get(shared, "launcher_layout", "0").c_str())), Kind::Stepper,
             "Original is the library. Side by side is the two games split by a slanted seam.",
             "launcher_layout");
+    row("UI language", {"System", "English", "Korean"},
+        std::clamp(std::atoi(cfg_get(shared, "ui_language", "0").c_str()), 0, 2), Kind::Stepper,
+        "Launcher and menu language. Game text is unchanged.", "ui_language");
     row("Volume", volumes, std::clamp(std::atoi(cfg_get(shared, "volume", "8").c_str()), 0, 10), Kind::Stepper,
         "Launcher music volume, for both games.", "volume");
     row("Opens on", {"Last played", "Phantom Hourglass", "Spirit Tracks"},
@@ -1242,6 +1263,7 @@ int run_screenshots(ntr::launcher::Window& win, const fs::path& dir) {
         v.game_line = v.games[size_t(sel)].game_line;
         v.data_dir = "C:\\Users\\you\\AppData\\Roaming\\PhantomTracks\\games\\" + v.games[size_t(sel)].id;
         std::map<std::string, std::string> shared, cfg;
+        cfg["fixes"] = "3";  // Exercise the combined 3D fixes label in screenshots.
         v.options = build_options(cfg, shared, false, 0, "");
         append_launcher_rows(v.options, shared, cfg, games[sel].id, {},
                              "From your ROM. For your own, put 16 bit .wav files in the music folder.");
@@ -1288,6 +1310,13 @@ int run_screenshots(ntr::launcher::Window& win, const fs::path& dir) {
         v.options.push_back(launch_options_row("obs-gamecapture %command%"));
         shot(v, 1, open ? "launch-options-edit.png" : "launch-options.png", -1, false, int(ntr::launcher::Category::Games), -1,
              open ? int(v.options.size()) - 1 : -1);
+    }
+    for (const bool open : {false, true}) {  // the DS user name: syllables the dictionary lacks, and the text field
+        auto v = make(0);
+        int at = -1;
+        for (size_t i = 0; i < v.options.size(); i++)
+            if (v.options[i].key == "console_name") at = int(i), v.options[i] = console_name_row(open ? "Link쀼똠" : "꿩쀼똠é");
+        shot(v, 1, open ? "ds-name-edit.png" : "ds-name.png", -1, false, int(ntr::launcher::Category::Game), -1, open ? at : -1);
     }
     shot(make(0), 2, "about.png");
     // The Kenney controller map: both presets on their own pad, a custom map on the pad it is closest to
@@ -1432,7 +1461,12 @@ int main(int argc, char* argv[]) {
 
     std::vector<std::string> ids;
     for (const auto& g : games) ids.push_back(g.id);
+#ifdef _WIN32
+    const auto arguments = ntr::win_utf8_args(argc, argv);
+    const cli::Options opt = cli::parse({arguments.begin() + 1, arguments.end()}, ids);
+#else
     const cli::Options opt = cli::parse(std::vector<std::string>(argv + 1, argv + argc), ids);
+#endif
     const bool terminal_mode = !opt.error.empty() || opt.mode == cli::Mode::Help || opt.mode == cli::Mode::Version ||
                                opt.mode == cli::Mode::List || opt.mode == cli::Mode::Install ||
                                opt.mode == cli::Mode::Rebuild;
@@ -1508,6 +1542,7 @@ int main(int argc, char* argv[]) {
                                                                                                : cli::kCannotStart;
     }
 
+    SDL_SetHint(SDL_HINT_IME_IMPLEMENTED_UI, "composition");  // (the text field draws a syllable as it is put together)
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD | SDL_INIT_AUDIO)) return 1;
 
     // Straight into a game (--game <id> --continue or --start), with the player's settings as Play / Continue passes
@@ -1553,30 +1588,30 @@ int main(int argc, char* argv[]) {
     if (!cli_shots.empty()) { const int rc = run_screenshots(win, fs::u8path(cli_shots)); SDL_Quit(); return rc; }
 
     if (!portable_error.empty())
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "Portable copy", portable_error.c_str(), nullptr);
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, ui_text("Portable copy"), portable_error.c_str(), nullptr);
     // A new portable copy (an empty data folder) on a PC that has the launcher's data: offer to bring it along.
     // A copy that failed partway left its marker behind, so it is offered again even though games/ exists; the
     // files that did arrive are kept and only the missing ones are copied.
     if (portable && ntr::suite_paths::should_offer_copy(data_root, per_user_root)) {
         const bool again = ntr::suite_paths::copy_incomplete(data_root);
         const SDL_MessageBoxButtonData buttons[] = {
-            {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1, again ? "Copy again" : "Copy"},
-            {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, again ? "Not now" : "Start empty"},
+            {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1, again ? ui_text("Copy again") : ui_text("Copy")},
+            {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, again ? ui_text("Not now") : ui_text("Start empty")},
         };
         const std::string msg =
-            (again ? "The copy into this portable folder did not finish. Copy the missing games, saves and "
+            ui_text(again ? "The copy into this portable folder did not finish. Copy the missing games, saves and "
                      "settings from this PC again? The files that did arrive are kept."
                    : "This is a portable copy (portable.txt). Copy your games, saves and settings from this PC into it?") +
-            std::string("\n\nFrom: ") + u8(per_user_root) + "\nTo: " + u8(data_root) +
-            "\n\nThe copy on this PC stays as it is.";
-        const SDL_MessageBoxData box{SDL_MESSAGEBOX_INFORMATION, nullptr, "Portable copy", msg.c_str(), 2, buttons,
+            std::string(ui_text("\n\nFrom: ")) + u8(per_user_root) + ui_text("\nTo: ") + u8(data_root) +
+            ui_text("\n\nThe copy on this PC stays as it is.");
+        const SDL_MessageBoxData box{SDL_MESSAGEBOX_INFORMATION, nullptr, ui_text("Portable copy"), msg.c_str(), 2, buttons,
                                      nullptr};
         int choice = 0;
         if (SDL_ShowMessageBox(&box, &choice) && choice == 1) {
             ntr::launcher::View v;
             v.app_name = "Phantom Tracks";
             const std::string err = copy_data_with_progress(win, v, per_user_root, data_root);
-            if (!err.empty()) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Portable copy", err.c_str(), nullptr);
+            if (!err.empty()) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, ui_text("Portable copy"), err.c_str(), nullptr);
         }
     }
 
@@ -1653,6 +1688,9 @@ int main(int argc, char* argv[]) {
     for (;;) {
         std::error_code ec;
         const auto shared_cfg = ntr::suite_cfg::load_ini(shared_ini_path);
+        const auto lang = cfg_get(shared_cfg, "ui_language", "0");
+        SDL_setenv_unsafe("PHANTOM_TRACKS_UI_LANGUAGE", lang == "2" ? "ko" : lang == "1" ? "en" : "auto", 1);
+        ntr::apply_ui_locale(false);
 
         ntr::launcher::View view;
         view.app_name = "Phantom Tracks";
@@ -1796,6 +1834,13 @@ int main(int argc, char* argv[]) {
 
         view.options = build_options(scoped_cfg, shared_cfg, unpaced_run, settings_scope, view.launcher_update_status,
                                      settings_scope == 0 ? std::string() : std::string(games[size_t(settings_scope - 1)].id));
+        // (an installed Korean Phantom Hourglass: its Language row, launcher_korea.hpp)
+        for (const auto& g : games) {
+            if (std::strcmp(g.id, "ph") != 0) continue;
+            const std::string scoped = settings_scope == 0 ? std::string() : std::string(games[size_t(settings_scope - 1)].id);
+            if ((scoped.empty() || scoped == "ph") && ntr::launcher::is_korean_ph_rom(kept_rom(data_root / "games" / g.id, g)))
+                ntr::launcher::apply_korean_ph_limits(view.options, scoped == "ph");
+        }
         for (auto& o : view.options)  // Advanced says selected game: show that game
             if (o.key == "dev" || o.key == "perf_log") o.chosen = is_on(cfg_get(active_merged, o.key.c_str(), "0")) ? 1 : 0;
         if (ntr::launch_options::kSupported)
@@ -2005,6 +2050,9 @@ int main(int argc, char* argv[]) {
                 if (opt.value.empty()) sh.erase(ntr::launch_options::key(active_desc.id));
                 else sh[ntr::launch_options::key(active_desc.id)] = opt.value;
                 ntr::suite_cfg::save_ini(shared_ini_path, sh);
+            } else if (key == "console_name") {
+                ntr::suite_cfg::write_scoped_key(shared_ini_path, game_inis, settings_scope, "console_name",
+                                                 ntr::console_name::clean(opt.value));
             } else if (key == "unpaced") {
                 unpaced_run = (chosen == 1);
             } else if (key == "dev_saves_import") {
@@ -2055,7 +2103,7 @@ int main(int argc, char* argv[]) {
                 sh["launch_sound"] = std::to_string(c);
                 sh["launcher_sounds"] = c == ntr::launcher_ux::kLaunchOff ? "0" : "1";
                 ntr::suite_cfg::save_ini(shared_ini_path, sh);
-            } else if (key == "volume" || key == "start" || key == "splash_fade" || key == "launcher_layout") {
+            } else if (key == "ui_language" || key == "volume" || key == "start" || key == "splash_fade" || key == "launcher_layout") {
                 auto sh = ntr::suite_cfg::load_ini(shared_ini_path);
                 sh[key] = std::to_string(chosen);
                 ntr::suite_cfg::save_ini(shared_ini_path, sh);
@@ -2141,13 +2189,13 @@ int main(int argc, char* argv[]) {
                                       ? copy_data_with_progress(win, view, per_user_root, data_root)
                                       : "There is no Phantom Tracks data on this PC to copy from (" +
                                             u8(per_user_root) + ").";
-                if (!err.empty()) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Portable copy", err.c_str(), nullptr);
+                if (!err.empty()) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, ui_text("Portable copy"), err.c_str(), nullptr);
                 else toast_msg = "Portable copy finished";
                 continue;
             }
             const fs::path to = program_dir / ntr::suite_paths::kDataFolder;
             if (const std::string refusal = ntr::suite_paths::copy_refusal(data_root, to); !refusal.empty()) {
-                SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Make portable", refusal.c_str(), nullptr);
+                SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, ui_text("Make portable"), refusal.c_str(), nullptr);
                 continue;
             }
             // A data folder with saves in it already (portable.txt was deleted, play went on in the per-user
@@ -2156,11 +2204,13 @@ int main(int argc, char* argv[]) {
             ntr::suite_paths::ExistingFiles existing = ntr::suite_paths::ExistingFiles::Keep;
             if (ntr::suite_paths::has_saves(to)) {
                 const SDL_MessageBoxButtonData buttons[] = {
-                    {0, 1, "Use this PC's"},
-                    {0, 2, "Keep portable"},
-                    {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT | SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, "Cancel"},
+                    {0, 1, ui_text("Use this PC's")},
+                    {0, 2, ui_text("Keep portable")},
+                    {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT | SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, ui_text("Cancel")},
                 };
                 const std::string msg =
+                    ntr::ui_korean() ? "휴대용 폴더에 이미 저장 파일이 있습니다. 사용할 사본을 선택하세요.\n\n이 PC의 데이터 사용: " + u8(data_root) +
+                    "의 파일로 " + u8(to) + "의 파일을 교체합니다. 기존 파일은 portable-backup으로 옮기고 휴대용 폴더에만 있는 파일은 유지합니다.\n\n휴대용 데이터 유지: 기존 파일을 유지하고 누락된 파일만 복사합니다. 어느 쪽을 선택해도 PC의 원본은 유지됩니다." :
                     "The portable folder already has saves in it. Which copy should Phantom Tracks use?\n\n"
                     "Use this PC's: the games, saves and settings in " +
                     u8(data_root) + " replace the matching files in " + u8(to) +
@@ -2169,20 +2219,20 @@ int main(int argc, char* argv[]) {
                     "Keep portable: the saves already in " +
                     u8(to) + " stay, and only missing files are copied over.\n\n"
                              "The copy on this PC stays as it is either way.";
-                const SDL_MessageBoxData box{SDL_MESSAGEBOX_INFORMATION, nullptr, "Make portable", msg.c_str(), 3,
+                const SDL_MessageBoxData box{SDL_MESSAGEBOX_INFORMATION, nullptr, ui_text("Make portable"), msg.c_str(), 3,
                                              buttons, nullptr};
                 int choice = 0;
                 if (!SDL_ShowMessageBox(&box, &choice) || choice == 0) continue;
                 if (choice == 1) existing = ntr::suite_paths::ExistingFiles::ReplaceWithBackup;
             } else {
                 const SDL_MessageBoxButtonData buttons[] = {
-                    {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1, "Make portable"},
-                    {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, "Cancel"},
+                    {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1, ui_text("Make portable")},
+                    {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, ui_text("Cancel")},
                 };
-                const std::string msg = "Keep Phantom Tracks' games, saves and settings beside the program from now on?\n\n"
+                const std::string msg = ntr::ui_korean() ? "게임, 저장 파일과 설정을 실행 파일 옆에 보관할까요?\n\n복사할 위치: " + u8(to) + "\n이 위치에서 런처를 다시 시작합니다. 기존 데이터는 유지됩니다.\n" + u8(data_root) : "Keep Phantom Tracks' games, saves and settings beside the program from now on?\n\n"
                                         "They are copied to " + u8(to) + " and the launcher starts again from there. "
                                         "The copy in " + u8(data_root) + " stays as it is.";
-                const SDL_MessageBoxData box{SDL_MESSAGEBOX_INFORMATION, nullptr, "Make portable", msg.c_str(), 2, buttons,
+                const SDL_MessageBoxData box{SDL_MESSAGEBOX_INFORMATION, nullptr, ui_text("Make portable"), msg.c_str(), 2, buttons,
                                              nullptr};
                 int choice = 0;
                 if (!SDL_ShowMessageBox(&box, &choice) || choice != 1) continue;
@@ -2192,7 +2242,7 @@ int main(int argc, char* argv[]) {
             if (err.empty()) err = copy_data_with_progress(win, view, data_root, to, existing);
             if (err.empty()) err = ntr::suite_paths::write_marker(program_dir);
             if (!err.empty()) {
-                SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Make portable", err.c_str(), nullptr);
+                SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, ui_text("Make portable"), err.c_str(), nullptr);
                 continue;
             }
             if (relaunch_self()) break;
@@ -2230,7 +2280,7 @@ int main(int argc, char* argv[]) {
             const fs::path report = ntr::write_bug_report(info, err);
             if (!report.empty()) ntr::open_bug_report(report, info, err);
             if (!err.empty()) {
-                SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Bug report", err.c_str(), nullptr);
+                SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, ui_text("Bug report"), err.c_str(), nullptr);
             }
             continue;
         }
@@ -2248,14 +2298,14 @@ int main(int argc, char* argv[]) {
         }
         if (act == ntr::launcher::Action::Uninstall) {
             const SDL_MessageBoxButtonData buttons[] = {
-                {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, "Cancel"},
-                {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1, "Uninstall (keep saves)"},
+                {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, ui_text("Cancel")},
+                {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1, ui_text("Uninstall (keep saves)")},
             };
-            const std::string msg = "Remove ROM and built game for " + std::string(active_desc.title) +
+            const std::string msg = ntr::ui_korean() ? std::string(ui_text(active_desc.title)) + "의 ROM과 빌드 파일을 삭제할까요?\n\n게임 내 저장 파일과 언제든지 저장 데이터는 다음 위치에 유지됩니다.\n" + u8(active_dir) : "Remove ROM and built game for " + std::string(active_desc.title) +
                                     "?\n\nYour saves and save states in " + u8(active_dir) + " will be kept.";
             SDL_MessageBoxData mbd{};
             mbd.flags = SDL_MESSAGEBOX_WARNING;
-            mbd.title = "Uninstall game";
+            mbd.title = ui_text("Uninstall game");
             mbd.message = msg.c_str();
             mbd.numbuttons = 2;
             mbd.buttons = buttons;
@@ -2274,7 +2324,7 @@ int main(int argc, char* argv[]) {
             std::string picked = view.dropped_rom_path;
             if (picked.empty()) picked = pick_rom_dialog(err);
             if (picked.empty()) {
-                if (!err.empty()) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "ROM selection", err.c_str(), nullptr);
+                if (!err.empty()) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, ui_text("ROM selection"), err.c_str(), nullptr);
                 continue;
             }
             fs::path dst_rom;
@@ -2318,9 +2368,9 @@ int main(int argc, char* argv[]) {
             const fs::path mod = active_dir / "game" / module_filename(active_desc);
             const fs::path exe = find_runtime_exe(active_desc);
             if (exe.empty()) {
-                const std::string msg = "Missing game runtime executable (" + exe_filename(active_desc.runtime_exe) +
-                                        ") next to PhantomTracks.";
-                SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Launch failed", msg.c_str(), nullptr);
+                const std::string msg = std::string(ui_text("Missing game runtime executable (")) + exe_filename(active_desc.runtime_exe) +
+                                        ui_text(") next to PhantomTracks.");
+                SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, ui_text("Launch failed"), msg.c_str(), nullptr);
                 continue;
             }
             if (rom.empty()) { toast_msg = "Choose a ROM first"; continue; }
@@ -2385,6 +2435,7 @@ int main(int argc, char* argv[]) {
         }
     }
 
+    music.stop();  // SDL_Quit also destroys any stream still open.
     SDL_Quit();
     return 0;
 }
