@@ -485,8 +485,12 @@ public:
     enum Over { Clear, Under, Aside };
     static constexpr float kFull = 235.0f / 256.0f, kUnder = 0.18f, kEase = 0.18f;
     float frame(Over over) {
+        const float k = frame(over == Aside ? 0.0f : over == Under ? kUnder : 1.0f);
         aside_ = over == Aside;
-        const float want = over == Aside ? 0.0f : over == Under ? kUnder : 1.0f;
+        return k;
+    }
+    float frame(float want) {  // (0..1: as strongly as this; a faint map is still the map's to press)
+        aside_ = false;
         now_ += (want - now_) * kEase;
         if (std::abs(want - now_) < 0.01f) now_ = want;
         return now_ * kFull;

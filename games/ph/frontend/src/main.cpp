@@ -124,6 +124,7 @@
 #include "ph_chart_rub.hpp"
 #include "ph_crest.hpp"
 #include "ph_temple.hpp"
+#include "ph_temple_map.hpp"
 #include "ph_torch_map.hpp"
 #include "ph_warp.hpp"
 #include "../../../engine/remaster/realtime_light.hpp"  // (the Android menu's warp rows)
@@ -3987,8 +3988,11 @@ private:
             } else {
                 map_message_.reset();
             }
+            // (What a Phantom shouts on a temple floor is such a message: its words go to the box, but the map one flees by and
+            // the time stay.)
+            const bool over_map = map_message_.on() && !temple_floor();
             const bool hud_ok = !(single_message_ && (ph::hd_text_enabled() || ph::subtitles_recorded())) && !hud_missing(frame) && field_ui &&
-                                !message_.shown && !map_message_.on() && (at_sea || !in_cutscene());
+                                !message_.shown && !over_map && (at_sea || !in_cutscene());
             // (At sea the DS keeps the chart up through talk, his "field": Ciela marks what is found on it.)
             const bool sea_talk = at_sea && (single_message_ || map_message_.on()) && field_ui && !hud_missing(frame) && !message_.shown;
             const bool map_ok = (hud_ok || sea_talk) && view.minimap && !message_.empty;  // (the minimap setting: F6, the "Hide" key hint)
@@ -4001,6 +4005,7 @@ private:
                 std::vector<ntr::ObjRect> objs;
                 uint32_t objs_seq = 0;
                 ph::touch_objs(1, objs, objs_seq);
+                if (temple_floor()) ph::temple::leave_out_shout(objs);
                 corner_item_.frame(objs);
                 sand_timer_ = ph::map_timer();
             }
@@ -4008,6 +4013,8 @@ private:
             const bool corner_free = at_sea && !ntr::pad::ship_left.load();
             single_ = ntr::compute_single_views(float(w), float(h), scene, extra, dual_3d_ ? 2 : frame.wide_layer, map_ok,
                                                 corner_free);
+            if (scene == ntr::SingleScene::Field && temple_floor())  // (ph_temple_map.hpp)
+                single_.mini = single_.mini_home = ph::temple::small_map(single_.mini, single_.picture);
             // Dragged before: where the player put it, not the scene corner (minimap.hpp, PlacedMap).
             ntr::place_single_minimap(single_, view.single_map_place, float(w), float(h));
             v = single_.views;
@@ -4378,13 +4385,17 @@ private:
                 ph::text_boxes(1, words);
                 const bool named = ntr::text_over_map(single_, v.bottom, float(extra), words);
                 if (named) over = ntr::MiniMapFade::Aside;
-                mini_fade_.frame(over);
-                hint_fade_.frame(named || choice_.active ? ntr::MiniMapFade::Aside : ntr::MiniMapFade::Clear);
+                if (temple_floor() && over == ntr::MiniMapFade::Clear) mini_fade_.frame(temple_map_look(single_.mini, v.bottom, extra, float(h)));
+                else mini_fade_.frame(over);
+                if (!named && !choice_.active && temple_floor())
+                    hint_fade_.frame(temple_hints_look(ph::temple::beside_map(single_.mini, single_.picture), v.bottom, extra));
+                else hint_fade_.frame(named || choice_.active ? ntr::MiniMapFade::Aside : ntr::MiniMapFade::Clear);
             }
             const int map_engine = ntr::engine_of_screen(0, frame.wide_layer);
             if (single_.mini_shown)
                 ntr::draw_single_minimap(*gl_, frame, single_.mini, view.subtitles || single_message_ || map_message_.on(), float(h),
-                                         mini_fade_.now() * ntr::master_fade(frame, map_engine), ph::message_left_out());
+                                         mini_fade_.now() * ntr::master_fade(frame, map_engine), ph::message_left_out(),
+                                         temple_floor() ? ph::temple::kMapLabels : 0.5f);
         }
         if (!single && v.top_shown != v.bottom_shown && !two_displays && ntr::pad::map_w.load() > 0 && ntr::pad::map_h.load() > 0 && !hud_gone && !dual_3d_) {
             const int layer = v.top_shown ? 1 : 0;
@@ -4415,7 +4426,13 @@ private:
                 r.y += dy;
                 ntr::pad::map_dy.store(int(std::lround(dy)));
             }
+            // (the Touch layout on a temple floor: as see-through as Single's, ph_temple_map.hpp; not while it is moved)
+            const bool see = temple_floor() && layer == 0 && !map_editing;
+            if (!see) touch_fade_ = {};
+            else if (count_game_frame) touch_fade_.frame(temple_map_look(r, v.bottom, layer_wide(1) ? extra : 0, float(h)));
+            if (see && touch_fade_.shown() < 1.0f) gl_->fade_next(touch_fade_.shown());
             gl_->screen(frame, layer, r, view.smooth, extra > 0, layer_held(layer));
+            if (see) gl_->fade_next(0);
             const bool hud = layer_extra && layer == frame.wide_layer;
             // (Top text on touch, the top screen here: its dialogue box taken out, its words being the subtitles;
             // else its text, so no speech bubble is left empty. The atlas only grows, so two sizes cost no rebuild.
@@ -4947,6 +4964,28 @@ private:
     ntr::SingleMessage message_;     // the other screen's message box, over the field (single_draw.hpp)
     ntr::MessageOverMap map_message_;  // a message over the other screen's map: its words as subtitles
     ph::sand_timer::Timer sand_timer_;  // the temple's sand and time, on the map screen (Single, Touch: at the top centre)
+    // A world point in the window, the touch screen's picture at `p`.
+    auto in_window(const ntr::Rect& p, int extra) {
+        const uint32_t cam = ph::freecam::active_camera([this](uint32_t a) { return rt_->peek32(a); }, ph::freecam::camera_table(s_.europe));
+        return [this, p, extra, cam](float x, float y, float z, float& sx, float& sy) {
+            if (!ph::prompt::project([this](uint32_t a) { return rt_->peek32(a); }, cam, x, y, z, sx, sy)) return false;
+            return sx = p.x + (sx + float(extra)) * p.w / (256.0f + 2.0f * float(extra)), sy = p.y + sy * p.h / 192.0f, true;
+        };
+    }
+    // On a floor of the temple; how its minimap at `map` is to show, of the touch screen's picture `p` (ph_temple_map.hpp).
+    static bool temple_floor() { return ph::warp::current_course() == ph::temple::kFloorsCourse; }
+    float temple_map_look(const ntr::Rect& map, const ntr::Rect& p, int extra, float unit) {
+        const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
+        const auto q12 = [&](uint32_t a) { return float(int32_t(peek(a))) / 4096.0f; };
+        return temple_map_.frame(ph::temple::phantoms(peek), {q12(ph::prompt::kPlayerPos), q12(ph::prompt::kPlayerPos + 4), q12(ph::prompt::kPlayerPos + 8)},
+                                 map, p, unit * 0.012f, in_window(p, extra));
+    }
+    float temple_hints_look(const ntr::Rect& hints, const ntr::Rect& p, int extra) {
+        const auto all = ph::temple::phantoms([this](uint32_t a) { return rt_->peek32(a); });
+        return ph::temple::covers_phantom(all, hints, 0, in_window(p, extra)) ? ph::temple::kHintsCover : 1.0f;
+    }
+    ph::temple::MapLook temple_map_;
+    ntr::MiniMapFade touch_fade_;          // (the Touch layout's minimap there)
     bool timer_touch_ = false;             // (the Touch layout, in the temple: its sprites are read)
     ntr::CornerItem corner_item_;    // the equipped item, on foot: the field's key hints are kept clear of it
     bool single_hints_ = false;      // the field's key hints are shown (with the HUD, no message)

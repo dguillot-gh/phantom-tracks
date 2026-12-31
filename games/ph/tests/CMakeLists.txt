@@ -94,6 +94,11 @@ add_executable(test_temple_time test_temple_time.cpp)
 target_include_directories(test_temple_time PRIVATE ${NTR_GAME_DIR}/frontend/src)
 add_test(NAME temple_time COMMAND test_temple_time)
 
+# The minimap on the temple's floors (frontend/src/ph_temple_map.hpp).
+add_executable(test_temple_map test_temple_map.cpp)
+target_include_directories(test_temple_map PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME temple_map COMMAND test_temple_map)
+
 # A purchase the shopkeeper turned down: A taps the button that goes on (frontend/src/ph_shop.hpp).
 add_executable(test_shop test_shop.cpp)
 target_include_directories(test_shop PRIVATE ${NTR_GAME_DIR}/frontend/src)

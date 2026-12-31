@@ -564,7 +564,10 @@ click. They, the menu's bottom line on PC and phone, and the texts follow the pl
 and phone) turns off the Map and Hide buttons; their keys, L3 and the minimap itself still work.
 
 **The temple's timer** (Phantom Hourglass, Single and Touch): in the Temple of the Ocean King the hourglass and its time are shown at the
-top centre of the picture instead of on the small minimap. **Achievement pop-ups** (Display, Phantom Hourglass, on by default)
+top centre of the picture instead of on the small minimap. On the temple's floors the minimap is small and see-through, solid
+while a Phantom is near, and see-through again where it would cover one (a size and place of your own are kept).
+
+**Achievement pop-ups** (Display, Phantom Hourglass, on by default)
 turns the banner at an unlocked achievement off; it is unlocked all the same.
 
 **Ship and train hints** (Accessibility, both games, on by default): your own buttons or keys beside the game's controls on the

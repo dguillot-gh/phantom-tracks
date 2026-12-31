@@ -69,6 +69,8 @@ public:
     // the wide picture when that is shown whole).
     void screen(const ntr::Frame& frame, int layer, const Rect& where, bool smooth, bool wide = false, bool held = false,
                 float v0 = 0.0f, float v1 = 1.0f, float c0 = 0.0f, float c1 = 1.0f);
+    // The next screen() as see-through as this (0..1, its corners just rounded), until called again with 0.
+    void fade_next(float alpha) { round_ = {alpha > 0.0f ? 1.0f : 0.0f, alpha}; }
     // The same picture as a framed panel (LinkFarore's single.c, framed): rounded corners, a dark rim, a soft shadow, at
     // `alpha`; `unit` the window's height, which the rim and the corners are sized by. No screen filter on it.
     // `inside`: a part of the window (whole pixels) shown from the layer picture `inside_layer` of that screen instead,
