@@ -706,7 +706,7 @@ void BossRushUi::draw_summary(GlPresenter& gl, const ntr::boss_rush_host::BossRu
     gl.fill({0, 0, win_w, win_h}, kScrim);
 
     const float pw = std::min(win_w - 48 * u, 760 * u);
-    const float ph = std::min(win_h - 48 * u, 560 * u);
+    const float ph = std::min(win_h - 48 * u, 590 * u);  // (a whole run's ten rows)
     const ntr::Rect panel{(win_w - pw) * 0.5f, (win_h - ph) * 0.5f, pw, ph};
     gl.soft_shadow(panel, 20 * u, 0xBB000000u);
     gl.round_rect(panel, 14 * u, kPanel);
@@ -764,9 +764,10 @@ void BossRushUi::draw_summary(GlPresenter& gl, const ntr::boss_rush_host::BossRu
     gl.fill({tbl.x + 12 * u, sy, tbl.w - 24 * u, 1 * u}, kEdge);
     sy += 20 * u;
 
-    const int max_rows = std::max(1, int((tbl.h - 48 * u) / (30 * u)));
-    summary_max_rows_ = max_rows;
     const int total_rows = int(last_summary_.splits.size());
+    int max_rows = std::max(1, int((tbl.h - 48 * u) / (30 * u)));
+    if (total_rows > max_rows) max_rows = std::max(1, int((tbl.h - 74 * u) / (30 * u)));  // (Up and Down below them)
+    summary_max_rows_ = max_rows;
     const int max_scroll = std::max(0, total_rows - max_rows);
     summary_scroll_ = std::clamp(summary_scroll_, 0, max_scroll);
     const int start = summary_scroll_;
