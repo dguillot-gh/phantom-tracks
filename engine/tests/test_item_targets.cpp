@@ -784,13 +784,17 @@ void test_one_button_free_aim_stays() {
     }
 }
 
-// The line of buttons while a boomerang's targets are chosen: what it says, and that it keeps off the minimap.
+// The row of key hints while a boomerang's targets are chosen: what it says, and that it keeps off the minimap.
 void test_hint_line() {
     const ntr::AimHintKeys keys{"Stick", "RT", "B"};
-    const std::string line = ntr::aim_hint_text(ntr::AimHint::Chain, keys);
-    assert(line.find("Stick") != std::string::npos && line.find("RT") != std::string::npos && line.find("B ") != std::string::npos);
-    assert(ntr::aim_hint_text(ntr::AimHint::Chain, {"Stick", "", "B"}).find("throw") == std::string::npos);
-    assert(ntr::aim_hint_text(ntr::AimHint::None, keys).empty());
+    const auto parts = ntr::aim_hint_parts(ntr::AimHint::Chain, keys);
+    assert(parts.size() == 3 && parts[0].key == "Stick" && parts[1].key == "B" && parts[2].key == "RT");
+    for (const auto& p : parts) assert(!p.word.empty());
+    assert(ntr::aim_hint_parts(ntr::AimHint::Chain, {"Stick", "", "B"}).size() == 2);  // (a control not known: left out)
+    assert(ntr::aim_hint_parts(ntr::AimHint::None, keys).empty());
+    const ntr::AimHintKeys one{"Stick", "RT", "B", "RB"};  // (the one button throws; on Toggle nothing is let go)
+    assert(ntr::aim_hint_parts(ntr::AimHint::OneMark, one)[2].key == "RB");
+    assert(ntr::aim_hint_parts(ntr::AimHint::OneMark, one)[2].word != ntr::aim_hint_parts(ntr::AimHint::OneMark, one, true)[2].word);
     const auto apart = [](const ntr::Rect& a, const ntr::Rect& b) { return a.x >= b.x + b.w || b.x >= a.x + a.w || a.y >= b.y + b.h || b.y >= a.y + a.h; };
     for (const auto& [w, h] : {std::pair{640.f, 480.f}, {1280.f, 800.f}, {1280.f, 720.f}, {1680.f, 720.f}, {500.f, 470.f}}) {
         const ntr::Rect pic{0, 0, w, h};

@@ -194,6 +194,28 @@ inline float hint_pill(GlPresenter& gl, float x, float y, float h, const std::st
     return w;
 }
 
+// What the buttons do while an item is aimed (aim_hint.hpp): a row of these key hints, as high as the minimap's.
+inline void draw_aim_hint(GlPresenter& gl, const Rect& picture, const std::vector<AimHintPart>& parts, const Rect& keep_off) {
+    if (parts.empty()) return;
+    float h = std::min(picture.h, picture.w * 0.75f) * 0.062f;  // (a phone held upright: by its width)
+    const auto wide = [&](float high) {
+        float w = -high * 0.25f;
+        for (const AimHintPart& p : parts) {
+            const float one = hint_pill(gl, 0, 0, high, p.key, p.word, 1, false);
+            if (one <= 0) return 0.0f;  // (no HD font)
+            w += one + high * 0.25f;
+        }
+        return w;
+    };
+    float w = wide(h);
+    if (w <= 0) return;
+    if (const float most = picture.w * 0.92f; w > most) h *= most / w, w = wide(h);
+    const Rect r = aim_hint_rect(picture, w, h, keep_off);
+    if (r.w <= 0) return;
+    float x = r.x;
+    for (const AimHintPart& p : parts) x += hint_pill(gl, x, r.y, h, p.key, p.word, 0.9f) + h * 0.25f;
+}
+
 // The controls the key hints name (the window's thread works them out, as the title's Start): "" for none (touch:
 // the hint is tapped). `act`: the A button's name with Button actions (the action prompt's "Space Read"). `zelda`:
 // Spirit Tracks' Phantom Zelda key, with a controller its LT too ("R/LT"). With Button icons each is its icon.

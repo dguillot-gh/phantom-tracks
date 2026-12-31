@@ -4534,7 +4534,7 @@ private:
                                           : one_.aiming() ? !aim_targeted_ ? ntr::AimHint::OneFree : targets_.chaining() ? ntr::AimHint::OneChain : ntr::AimHint::OneMark
                                           : !one_.active() && aim_targeted_ && targets_.chaining() ? ntr::AimHint::Chain : ntr::AimHint::None;
             if (view.vehicle_hints && aim_hint != ntr::AimHint::None)  // (what the buttons do: a boomerang's targets, the one button)
-                ntr::draw_aim_hint(*gl_, v.bottom, ntr::aim_hint_text(aim_hint, hint_keys.aim, s_.item_hold.load() == 1),
+                ntr::draw_aim_hint(*gl_, v.bottom, ntr::aim_hint_parts(aim_hint, hint_keys.aim, s_.item_hold.load() == 1),
                                    single ? (single_.mini_shown ? single_.mini : ntr::Rect{})
                                           : ntr::Rect{float(ntr::pad::map_x.load()), float(ntr::pad::map_y.load()), float(ntr::pad::map_w.load()), float(ntr::pad::map_h.load())});
             draw_vehicle_zones();
