@@ -82,6 +82,7 @@
 #include "cameras.hpp"
 #include "single_layers.hpp"
 #include "focus_ring.hpp"
+#include "quiet_badge.hpp"
 #include "single_draw.hpp"
 #include "title_words.hpp"
 #include "single_screen.hpp"
@@ -2912,15 +2913,12 @@ private:
     // answer instead (`moves`: the HUD clusters the widescreen moved).
     // Phantom Zelda (st_zelda.hpp): a word above a thing her line can be drawn to ("Warp", "Light"), and on the PC
     // what the Zelda key does now, beside the game's view icon (the phone's ZELDA button says it on itself).
-    void draw_label(const ntr::Rect& bottom, int extra, float x, float y, const std::string& s, bool centred) {
-        const float u = std::max(1.0f, bottom.h / 192.0f), size = 8.0f * u, pad = 2.0f * u;
-        const float w = ntr::icons::cells(s) * size + 2 * pad, h = size + 2 * pad;
-        float px = 0, py = 0;
-        ntr::from_ds(bottom, extra, x, y, px, py);
-        if (centred) px -= w * 0.5f;
-        py -= h * 0.5f;
-        gl_->fill({px, py, w, h}, 0xC0000000u);
-        gl_->text(px + pad, py + pad, size, s, 0xFFFFFFFFu);
+    void draw_label(const ntr::Rect& bottom, int extra, float x, float y, const std::string& s, bool centred,
+                    const std::string& key = {}, ntr::badge::Timer* timer = nullptr) {
+        const float show = timer ? timer->step(key + " " + s, double(SDL_GetTicks()) / 1000.0) : 1.0f;
+        ntr::unbend_ds(bottom, extra, gl_->screen_bend(), x, y);
+        ntr::badge::draw(*gl_, bottom, extra, std::max(1.0f, SDL_GetWindowDisplayScale(window_)), x, y, key, s, centred, show,
+                         ntr::badge::kRails);
     }
     // Zelda's Direct control, one frame: the player's input to the controller, and what it takes out of the game's.
     struct DirectNow {
@@ -3014,7 +3012,8 @@ private:
                                : o.marker.kind == Kind::Lock    ? "Place"
                                                                 : "Attack";
             if (seen) {
-                draw_label(bottom, extra, std::clamp(o.marker.sx, left + 26.0f, right - 26.0f), std::clamp(o.marker.sy - 10.0f, 10.0f, 180.0f), verb, true);
+                const float x = std::clamp(o.marker.sx, left + 26.0f, right - 26.0f);  // (clear of the hearts)
+                draw_label(bottom, extra, x, std::clamp(o.marker.sy - 10.0f, x < left + 120.0f ? 44.0f : 10.0f, 180.0f), verb, true);
             } else {  // (an eye off the picture: an arrow at the edge it is past, clear of the hearts, the map and the badge)
                 const float dx = o.marker.sx - 128.0f, dy = o.marker.sy - 96.0f;
                 const bool side = std::fabs(dx) * 0.75f > std::fabs(dy);
@@ -3025,17 +3024,16 @@ private:
             }
         }
         const bool hers = o.state != PhantomState::LinkActive;
-        std::string who = hers ? std::string("Zelda: ") + ntr::remaster::phantom_form_name(o.form) : "Link";
-        if (!key.empty()) who = key + " " + who;
+        const std::string who = hers ? std::string("Zelda: ") + ntr::remaster::phantom_form_name(o.form) : "Link";
         // Where the DS's icons were, or beside them: at the picture's edge, as they are in widescreen. While they slide in
         // or out, beside their last place.
-        if (s_.single_now.load() && !s_.touch_only.load()) return draw_label(bottom, extra, left + 6, 176, who, false);
+        if (s_.single_now.load() && !s_.touch_only.load()) return draw_label(bottom, extra, left + 6, 180, who, false, key, &who_badge_);
         if (zelda_out_.icons.view) {
             direct_icon_ = zelda_out_.icons.view_box;
             const int cx = int(direct_icon_.cx());
             direct_icon_dx_ = ntr::move_hud_x(cx, int(direct_icon_.cy()), moves, count) - cx;
         }
-        draw_label(bottom, extra, direct_icon_.x1 + 2 + float(std::max(direct_icon_dx_, -extra)), direct_icon_.cy(), who, false);
+        draw_label(bottom, extra, direct_icon_.x1 + 2 + float(std::max(direct_icon_dx_, -extra)), direct_icon_.cy(), who, false, key, &who_badge_);
     }
     void draw_zelda(const ntr::Rect& bottom, int extra, const std::string& key, const ntr::HudMove* moves, int count) {
         if (direct_on_) return draw_direct(bottom, extra, key, moves, count);
@@ -3050,9 +3048,9 @@ private:
                          : z.steering == 3 ? "let go: she walks"
                                            : nullptr;
         if (what && z.icons.view)
-            draw_label(bottom, extra, z.icons.view_box.x1 + 2, z.icons.view_box.cy(), key + ": " + what, false);
+            draw_label(bottom, extra, z.icons.view_box.x1 + 2, z.icons.view_box.cy(), what, false, key, &who_badge_);
         if (z.icons.call && !z.viewed && (z.steering == 0 || z.steering == 2))
-            draw_label(bottom, extra, z.icons.call_box.x1 + 2, z.icons.call_box.cy(), "hold " + key + ": call", false);
+            draw_label(bottom, extra, z.icons.call_box.x1 + 2, z.icons.call_box.cy(), "hold: call", false, key, &call_badge_);
 #else
         (void)key;  // (the phone's ZELDA button says it on itself)
 #endif
@@ -3074,8 +3072,8 @@ private:
     }
     // draw_pointer's marks on the picture. False: none, so the action prompt may show.
     bool draw_marks(const ntr::Rect& bottom, int extra, const ntr::HintKeys& keys, const ntr::HudMove* moves, int count) {
+        draw_zelda(bottom, extra, keys.zelda, moves, count);  // (its boxes are not bent: only moved, draw_label)
         const ntr::GlPresenter::BentOver bent(*gl_, bottom);
-        draw_zelda(bottom, extra, keys.zelda, moves, count);
         ntr::ChoiceBox b;
         const bool lit = (choice_.active && choice_sel_.highlighted(b)) || (menu_.active && menu_sel_.highlighted(b));
         if (lit) {
@@ -4309,6 +4307,7 @@ private:
     bool direct_on_ = false;
     st::zelda::Box direct_icon_{0, 156, 47, 188};  // the DS's view icon, where last seen, and how far widescreen moved it
     int direct_icon_dx_ = 0;
+    ntr::badge::Timer who_badge_, call_badge_;  // what the Zelda key does, for a moment after it changes
     uint32_t direct_drop_ = 0, direct_dpad_ = 0;  // (presses and D-pad ways taken until they are let go)
     int direct_health_ = -1, direct_state_ = -1;
     bool zelda_here_ = false;

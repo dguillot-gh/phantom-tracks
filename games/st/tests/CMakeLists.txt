@@ -124,6 +124,12 @@ add_executable(test_action_prompt ${NTR_ENGINE_DIR}/tests/test_action_prompt.cpp
 target_include_directories(test_action_prompt PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include
                            ${NTR_ENGINE_DIR}/third_party/stb)
 add_test(NAME action_prompt COMMAND test_action_prompt)
+# The small word that shows for a moment after a change (quiet_badge.hpp).
+add_executable(test_quiet_badge ${NTR_ENGINE_DIR}/tests/test_quiet_badge.cpp
+               ${NTR_ENGINE_DIR}/frontend/src/button_map.cpp ${ICONS_TEST_SRC})
+target_include_directories(test_quiet_badge PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include
+                           ${NTR_ENGINE_DIR}/third_party/stb)
+add_test(NAME quiet_badge COMMAND test_quiet_badge)
 
 add_executable(test_notice ${NTR_ENGINE_DIR}/tests/test_notice.cpp
                ${NTR_ENGINE_DIR}/frontend/src/button_map.cpp ${ICONS_TEST_SRC})
