@@ -1835,7 +1835,7 @@ public:
         ntr::AimCtx actx = ph::aim::context([this](uint32_t a) { return rt_->peek32(a); },
                                                   held | (range_bow ? uint32_t(ntr::KeyR) : 0u), pad_play && link_free);
         if (range_bow && range_cam_) actx.sight_y = ph::minigames::kRangeSight;
-        if (lock_.shown()) actx.lock = true, actx.lock_x = lock_.middle_x(), actx.lock_y = lock_.middle_y();
+        if (lock_.on()) actx.lock = true, actx.lock_x = lock_.middle_x(), actx.lock_y = lock_.middle_y();  // (just off the picture too)
         const bool aiming = item && mode != 2 && s_.aim_mode.load() != 1 && ntr::ItemAim::supports(actx.profile);
         // (The right stick that aimed rests until it is let go: it would turn the free camera as the item is put away.)
         if (item) aim_stick_rest_ = std::hypot(overlay_raw.rx, overlay_raw.ry) >= 0.3f;
@@ -2045,6 +2045,7 @@ public:
             li.held = lock_lt_, li.able = able;
             if (li.held || lock_.on())
                 li.cam = ph::freecam::active_camera(peek, ph::freecam::camera_table(s_.europe)), li.margin = float(bot_extra);
+            li.item = item;
             const uint32_t was = lock_.actor();
             lock_.frame(peek, li, f);
             if (lock_.actor() != was && ph::padhooks::debug())

@@ -303,7 +303,13 @@ void ItemAim::path(const AimCtx& c, const In& in, const AimTuning& t, AimOut& ou
     if (in.cancel || in.am > 0 || in.mouse || !c.lock) to_lock_ = false;
     const bool lock_start = c.lock && drawing_ && seeded_ && in.use && !in.cancel && !(in.am > 0) && !in.mouse;
     if (lock_start) to_lock_ = true, seeded_ = false;
-    const float lock_dx = clamp_x(c.lock_x) - want_x_, lock_dy = clamp_y(c.lock_y) - want_y_, lock_d = std::hypot(lock_dx, lock_dy);
+    float goal_x = clamp_x(c.lock_x), goal_y = clamp_y(c.lock_y);
+    if (goal_x != c.lock_x || goal_y != c.lock_y) {  // (off the touch screen: that way, to the edge)
+        const float ox = clamp_x(c.anchor_x), oy = clamp_y(c.anchor_y), dx = c.lock_x - ox, dy = c.lock_y - oy, d = std::max(1.0f, std::hypot(dx, dy));
+        const float far = std::min(d, to_edge(ox, oy, dx / d, dy / d));
+        goal_x = clamp_x(ox + dx / d * far), goal_y = clamp_y(oy + dy / d * far);
+    }
+    const float lock_dx = goal_x - want_x_, lock_dy = goal_y - want_y_, lock_d = std::hypot(lock_dx, lock_dy);
     const bool on_way = to_lock_ && (lock_d > 1.5f || std::hypot(pen_.pen_x() - want_x_, pen_.pen_y() - want_y_) > 1.5f);
     if (drawing_) {
         if (in.cancel) walking_back_ = true;

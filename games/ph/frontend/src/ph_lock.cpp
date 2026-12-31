@@ -99,7 +99,7 @@ void LockOn::frame(const Peek& peek, const In& in, uint64_t frame) {
     }
     if (!actor_) return;
     if (look(peek, in)) {
-        if (shown_) seen_ = frame;
+        if (shown_ || in.item) seen_ = frame;
         if (frame - seen_ <= kUnseen) return;
     }
     lock(peek, 0);

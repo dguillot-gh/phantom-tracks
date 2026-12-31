@@ -28,6 +28,7 @@ struct In {
     bool held = false;  // LT
     bool able = false;  // the setting on, Link on foot and the player's, Zelda not with him
     float margin = 0;   // the touch screen's wide margins, DS pixels each side
+    bool item = false;  // an item is out: what it is aimed at stays, seen or not, while it lives and is near
 };
 
 class LockOn {
@@ -39,7 +40,7 @@ public:
     uint32_t actor() const { return actor_; }
     float angle() const { return angle_; }        // the way there from Link (radians, 0 towards +z)
     float distance() const { return distance_; }  // ... how far
-    // On the touch screen (DS pixels): its middle, and over its head.
+    // On the touch screen (DS pixels): its middle (off the picture too, while not shown), and over its head.
     bool shown() const { return on() && shown_; }
     float middle_x() const { return mx_; }
     float middle_y() const { return my_; }

@@ -1604,7 +1604,7 @@ public:
             if (st::prompt::link_heading([this](uint32_t at) { return rt_->peek32(at); }, a)) actx.facing_x = std::sin(a), actx.facing_y = std::cos(a);
         }
         actx.range_px = st::aim::reach(st::warp::current_course(), actx.item, actx.range_px);
-        if (lock_.shown()) actx.lock = true, actx.lock_x = lock_.middle_x(), actx.lock_y = lock_.middle_y();
+        if (lock_.on()) actx.lock = true, actx.lock_x = lock_.middle_x(), actx.lock_y = lock_.middle_y();  // (just off the picture too)
         s_.link_x = int(actx.anchor_x), s_.link_y = int(actx.anchor_y);
         const bool aiming = item && mode != 2 && s_.aim_mode.load() != 1 && ntr::ItemAim::supports(actx.profile);
         // (The right stick that aimed rests until it is let go: it would turn the free camera as the item is put away.)
@@ -1993,7 +1993,7 @@ public:
             // (with an item out Link's walk rests, and its camera with it: the aiming's own then)
             const bool have_cam = (lock_held_ || lock_.on()) && (st::prompt::camera().get(peek, cam) || st::prompt::aim_camera().get(peek, cam));
             const uint32_t was = lock_.actor();
-            lock_.frame(peek, st::prompt::release(), have_cam ? &cam : nullptr, {lock_held_, able, float(bot_extra)}, f);
+            lock_.frame(peek, st::prompt::release(), have_cam ? &cam : nullptr, {lock_held_, able, float(bot_extra), item}, f);
             if (lock_.actor() != was && st::pad_debug()) std::fprintf(stderr, "pad: lock %08x (frame %llu)\n", lock_.actor(), (unsigned long long)f);
             const st::Locked to{lock_.angle(), lock_.distance(), !item};
             st::set_lock(lock_.on() ? &to : nullptr);

@@ -47,7 +47,7 @@ bool LockOn::look(const Peek& peek, const prompt::Here& link, const prompt::Matr
     distance_ = std::hypot(e.x - link.x, e.z - link.z);
     if (distance_ > kLost || std::fabs(e.y - link.y) > kLostHigh) return false;
     if (distance_ > 0.05f) angle_ = std::atan2(e.x - link.x, e.z - link.z);
-    shown_ = there && on_screen(cam, in, e.x, e.y + e.up, e.z, mx_, my_) &&
+    shown_ = on_screen(cam, in, e.x, e.y + e.up, e.z, mx_, my_) && there &&
              prompt::project(*cam, e.x, e.y + 2 * e.up + 0.35f, e.z, tx_, ty_);
     return true;
 }
@@ -72,7 +72,7 @@ void LockOn::frame(const Peek& peek, const prompt::Release& rel, const prompt::M
     }
     if (!actor_) return;
     if (look(peek, link, cam, in)) {
-        if (shown_) seen_ = frame;
+        if (shown_ || in.item) seen_ = frame;
         if (frame - seen_ <= kUnseen) return;
     }
     lock(0);

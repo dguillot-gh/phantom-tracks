@@ -29,6 +29,7 @@ struct In {
     bool able = false;   // the setting on, Link on foot and the player's
     uint32_t cam = 0;    // the camera the picture is taken with (ph::freecam::active_camera)
     float margin = 0;    // the touch screen's wide margins, DS pixels each side
+    bool item = false;   // an item is out: what it is aimed at stays, seen or not, while it lives and is near
 };
 
 class LockOn {

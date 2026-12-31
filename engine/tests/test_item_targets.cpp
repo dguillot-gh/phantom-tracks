@@ -604,7 +604,8 @@ struct OneRig {
     ntr::TargetList list;
     bool was = false, was_b = false, ready = false, b = false;
     int downs = 0, x = -1, y = -1;  // times the pen went down, and where it was last
-    bool pen = false;
+    bool pen = false, lock = false;  // (locked on to something, its middle at lx, ly)
+    float lx = 0, ly = 0;
     int kept = 0;  // frames the item stayed ready since the pen was up: the game throws a boomerang 10 frames after it
 
     explicit OneRig(const ItemRow& r) : row(r) { in.on = in.free = true, in.way = ntr::OneButton::way_of(r.profile, r.throws), in.path = r.profile == ntr::AimProfile::Path; }
@@ -624,6 +625,7 @@ struct OneRig {
             one.shape(r);
             ntr::AimCtx c = ctx_for(row);
             c.stand = one.stands();
+            if (lock) c.lock = true, c.lock_x = lx, c.lock_y = ly;
             const ntr::AimOut o = rig.step(row.item, list, c, r);
             if (o.touch.on) downs += !pen, x = o.touch.x, y = o.touch.y;
             pen = o.touch.on, kept = pen ? 0 : kept + 1;
@@ -775,6 +777,26 @@ void test_one_button_boomerang() {
     }
 }
 
+// A tap with nothing marked goes straight ahead of him; locked on to something the pen does not reach, that way to the edge.
+void test_one_button_boomerang_at_lock() {
+    const ItemRow& r = kItems[3];
+    const ntr::AimCtx c = ctx_for(r);
+    const auto tap = [&](OneRig& g) { g.run(true, 2), g.run(false, 200); };
+    OneRig ahead(r);
+    tap(ahead);
+    assert(ahead.downs == 1 && !ahead.ready);
+    for (const auto& [lx, ly] : {std::pair{-60.0f, 170.0f}, {310.0f, 60.0f}, {60.0f, 300.0f}, {40.0f, 150.0f}, {200.0f, -30.0f}}) {
+        OneRig g(r);
+        g.lock = true, g.lx = lx, g.ly = ly;
+        tap(g);
+        assert(g.downs == 1 && !g.ready && g.x >= 0 && g.x <= 255 && g.y >= 0 && g.y <= 191);
+        const float dx = lx - c.anchor_x, dy = ly - c.anchor_y, px = float(g.x) - c.anchor_x, py = float(g.y) - c.anchor_y;
+        const float far = std::hypot(dx, dy), went = std::hypot(px, py);
+        assert(went > 20.0f && (dx * px + dy * py) / (far * went) > 0.999f);  // (the same way)
+        if (lx == 40.0f) assert(g.at(40, 150));                               // (in reach: at it)
+    }
+}
+
 // Aimed by hand it stays so, however long the stick rests, until B gives the marks back.
 void test_one_button_free_aim_stays() {
     for (const int i : {0, 1, 2, 5, 6, 7}) {
@@ -882,6 +904,7 @@ int main() {
     test_one_button_tap_hold_and_back();
     test_one_button_uses_again_with_rt();
     test_one_button_boomerang();
+    test_one_button_boomerang_at_lock();
     test_one_button_free_aim_stays();
     test_hint_line();
     test_hint_controls();
