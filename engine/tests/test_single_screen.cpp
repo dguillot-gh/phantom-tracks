@@ -520,6 +520,7 @@ static void test_hint_tap() {
     const SingleViews unseen = compute_single_views(W, H, SingleScene::Field, k169, 1, false);
     CHECK(unseen.mini.w > 0 && !unseen.mini_shown);
     add_single_map_hit(unseen, true, off);
+    add_single_map_hit(s, true, off, true);  // (out of the way for the aim: the tap is the item's)
     CHECK(off.count == 0);
     // A pill added after it wins where they overlap; the rest of the minimap is still the map's.
     hits.add({s.mini.x, s.mini.y, 80, 40}, HintAction::Hide);

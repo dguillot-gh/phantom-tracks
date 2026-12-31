@@ -682,11 +682,11 @@ inline bool button_over(const Rect& list, float x, float y, float reach) {
 }
 
 // The Single minimap itself is a Map press: tapping the corner map swaps to it (the map peek), as the other layouts'
-// minimap does. Only while it is on and shown this frame (its place is kept in dialogue and cutscenes, but nothing is
-// drawn there to tap). Added before the Map / Hide pills, and HintHits::at takes the last added first, so a pill that
-// overlaps the minimap still wins.
-inline void add_single_map_hit(const SingleViews& s, bool mini_on, HintHits& hits) {
-    if (mini_on && s.mini_shown) hits.add(s.mini, HintAction::Map);
+// minimap does. Only while it is on and shown this frame (its place is kept in dialogue and cutscenes, but nothing
+// is drawn there to tap), nor while it is `aside` (MiniMapFade: the tap is the aim's or the answer's). Added before
+// the Map / Hide pills, and HintHits::at takes the last added first, so a pill that overlaps the minimap still wins.
+inline void add_single_map_hit(const SingleViews& s, bool mini_on, HintHits& hits, bool aside = false) {
+    if (mini_on && s.mini_shown && !aside) hits.add(s.mini, HintAction::Map);
 }
 
 // The big map's "Back" (`bw` x `bh`), in its top right corner; on a phone held upright in its bottom right one: the
