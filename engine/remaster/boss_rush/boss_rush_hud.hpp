@@ -75,6 +75,9 @@ struct RunSummaryCard {
 // Computes a clean corner rectangle that stays safe on single-screen and dual-screen layouts.
 HudRect compute_hud_rect(float viewport_w, float viewport_h, bool dual_screen, HudCorner corner, float ui_scale = 1.0f);
 
+// The panel moved off something else drawn there (the minimap, wherever the player put it): under it, else beside it.
+HudRect keep_hud_clear(HudRect panel, const HudRect& other, float viewport_w, float viewport_h, float margin);
+
 // Builds the live corner split overlay view-model for the current frame.
 SplitHudViewModel build_hud_view_model(const BossRushSession& session, const BossRushTimer& timer,
                                        size_t max_visible_rows = 5);

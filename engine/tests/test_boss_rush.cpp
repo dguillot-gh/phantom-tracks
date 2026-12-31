@@ -419,6 +419,16 @@ void test_hud_panel_five_window_shapes() {
         // Must sit below the top-right DS item button (~29.2% height) in 4:3, 16:10, 16:9, 21:9, and tall windows.
         assert(rect.y >= std::max(74.0f * scale, sh.h * 0.31f) - 0.01f);
     }
+    // The minimap in the same corner: the panel goes under it, beside it where there is no room, and else stays.
+    const HudRect panel{700, 170, 250, 80};
+    const auto under = keep_hud_clear(panel, {680, 100, 270, 180}, 960, 540, 8);
+    assert(under.x == 700 && under.y == 288 && under.w == 250 && under.h == 80);
+    const auto beside = keep_hud_clear(panel, {680, 100, 270, 400}, 960, 540, 8);
+    assert(beside.x == 422 && beside.y == 170);
+    const auto far_off = keep_hud_clear(panel, {10, 340, 160, 120}, 960, 540, 8);
+    assert(far_off.x == 700 && far_off.y == 170);
+    const auto none = keep_hud_clear(panel, {}, 960, 540, 8);
+    assert(none.x == 700 && none.y == 170);
     std::printf("[PASS] test_hud_panel_five_window_shapes\n");
 }
 

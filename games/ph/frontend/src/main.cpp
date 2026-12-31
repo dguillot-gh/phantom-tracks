@@ -4556,6 +4556,7 @@ private:
         }
         if (auto* br = s_.boss_rush.load(std::memory_order_relaxed)) {
             if (auto* brui = s_.boss_rush_ui.load(std::memory_order_relaxed)) {
+                brui->set_minimap(s_.single_mini);  // (written by this thread, above)
                 brui->draw(*gl_, *br, float(w), float(h), v.top_shown && v.bottom_shown, SDL_GetTicks());
             }
         }

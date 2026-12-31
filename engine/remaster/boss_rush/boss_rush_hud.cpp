@@ -62,6 +62,21 @@ HudRect compute_hud_rect(float viewport_w, float viewport_h, bool dual_screen, H
     return {x, y, w, h};
 }
 
+HudRect keep_hud_clear(HudRect panel, const HudRect& other, float viewport_w, float viewport_h, float margin) {
+    const auto meets = [&](const HudRect& r) {
+        return other.w > 0 && other.h > 0 && r.x < other.x + other.w && other.x < r.x + r.w && r.y < other.y + other.h &&
+               other.y < r.y + r.h;
+    };
+    if (!meets(panel)) return panel;
+    HudRect under = panel;
+    under.y = other.y + other.h + margin;
+    if (under.y + under.h <= viewport_h) return under;
+    HudRect beside = panel;
+    beside.x = other.x - margin - panel.w;
+    if (beside.x < 0) beside.x = other.x + other.w + margin;
+    return beside.x >= 0 && beside.x + beside.w <= viewport_w ? beside : panel;
+}
+
 SplitHudViewModel build_hud_view_model(const BossRushSession& session, const BossRushTimer& timer,
                                        size_t max_visible_rows) {
     SplitHudViewModel vm;

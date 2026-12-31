@@ -586,7 +586,9 @@ void BossRushUi::draw_live_hud(GlPresenter& gl, const ntr::boss_rush_host::BossR
     const float row_h = 22 * u;
     const float card_h = 74 * u + float(vm.rows.size()) * row_h + 10 * u;
     const float box_h = std::min(card_h, std::max(1.0f, win_h - hud_rect.y - 8 * u));
-    const ntr::Rect box{hud_rect.x, hud_rect.y, hud_rect.w, box_h};
+    const auto clear = remaster::boss_rush::keep_hud_clear({hud_rect.x, hud_rect.y, hud_rect.w, box_h},
+                                                           {minimap_.x, minimap_.y, minimap_.w, minimap_.h}, win_w, win_h, 8 * u);
+    const ntr::Rect box{clear.x, clear.y, clear.w, clear.h};
     gl.soft_shadow(box, 10 * u, 0x88000000u);
     gl.round_rect(box, 10 * u, kHudBg);
     gl.round_rect(box, 10 * u, vm.paused ? kMuted : accent, 1.5f * u);

@@ -68,10 +68,14 @@ public:
     void draw(GlPresenter& gl, const ntr::boss_rush_host::BossRushHost& host, float win_w, float win_h,
               bool dual_screen, uint64_t now_ms);
 
+    // Where the minimap is drawn (empty: not shown): the panel of times keeps off it. For the thread that draws.
+    void set_minimap(const ntr::Rect& r) { minimap_ = r; }
+
     // Computes a deterministic S / A / B / C rank from damage taken (quarter-hearts) and ranked status.
     static const char* compute_rank(int damage_qh, bool ranked);
 
 private:
+    ntr::Rect minimap_{};
     void draw_hub(GlPresenter& gl, const ntr::boss_rush_host::BossRushHost& host, float win_w, float win_h,
                   float u, uint32_t accent, uint64_t now_ms);
     void draw_live_hud(GlPresenter& gl, const ntr::boss_rush_host::BossRushHost& host, float win_w, float win_h,
