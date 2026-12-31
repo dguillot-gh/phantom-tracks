@@ -212,6 +212,15 @@ extern "C" JNIEXPORT jintArray JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeMenuPictur
     return out;
 }
 
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetTextSpeed)(JNIEnv*, jclass, jint v) {
+    ntr::pad::text_speed.store(v >= 0 && v <= 2 ? v : 0);
+}
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetDizziness)(JNIEnv*, jclass, jboolean on) {
+    ntr::pad::dizziness.store(on ? 1 : 0);
+}
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetCannonAssist)(JNIEnv*, jclass, jboolean on) {
+    ntr::pad::cannon_assist.store(on ? 1 : 0);
+}
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetItemHold)(JNIEnv*, jclass, jint v) {
     ntr::pad::item_hold.store(v >= 0 && v <= 1 ? v : 0);
 }
@@ -256,6 +265,16 @@ extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetFps)(JNIEnv*
 
 extern "C" JNIEXPORT jfloat JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeGameFps)(JNIEnv*, jclass) {
     return jfloat(ntr::pad::game_fps10.load()) / 10.0f;
+}
+
+extern "C" JNIEXPORT jfloat JNICALL NTR_JNI(NTR_INPUT_CLASS, nativePictureFps)(JNIEnv*, jclass) {
+    return jfloat(ntr::pad::picture_fps10.load()) / 10.0f;
+}
+
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeRefresh)(JNIEnv*, jclass, jlong at, jdouble every) {
+    // (two refreshes more or less with the other's value: the next frame has both)
+    ntr::pad::panel_every.store(double(every));
+    ntr::pad::panel_at.store(int64_t(at));
 }
 
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSaveState)(JNIEnv*, jclass, jint slot) {
@@ -449,6 +468,18 @@ extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetFluteAutoDue
 
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetFluteAutoBlow)(JNIEnv*, jclass, jboolean on) {
     ntr::pad::flute_auto_blow.store(on != JNI_FALSE);
+}
+
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetFluteButtons)(JNIEnv*, jclass, jboolean on) {
+    ntr::pad::flute_buttons.store(on != JNI_FALSE);
+}
+
+extern "C" JNIEXPORT jint JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeFlutePipeAt)(JNIEnv*, jclass, jfloat x, jfloat y) {
+    return ntr::pad::flute_pipe_at(x, y);
+}
+
+extern "C" JNIEXPORT jboolean JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeFluteButtonsOk)(JNIEnv*, jclass) {
+    return ntr::pad::flute_buttons_ok.load() ? JNI_TRUE : JNI_FALSE;
 }
 
 extern "C" JNIEXPORT jboolean JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeResumeDone)(JNIEnv*, jclass) {

@@ -6,9 +6,9 @@
 //   Items | Collection | Map | Rail Map | Fast Travel | Save.
 // - Reads ST's verified state from st_hooks.hpp / st_dev.cpp:
 //   hearts, rupees, tears of light, small keys, ammo, potions, equipped item, item flags,
-//   spirit track flags, letters read, stamps (20), and Spirit Flute songs (5).
-// - Fields whose exact ItemManager offsets are not yet verified in ST (treasures, force gems,
-//   train parts) are represented cleanly with explicit `verified` flags so they drop in once
+//   spirit track flags, letters, stamps (20), heart containers (13), rabbits (50), Force Gems (20) and Spirit Flute
+//   songs (5).
+// - Fields whose exact ItemManager offsets are not yet verified in ST (treasures, train parts) are represented cleanly with explicit `verified` flags so they drop in once
 //   confirmed via dev flag diff without breaking layout or tests.
 #pragma once
 
@@ -51,11 +51,25 @@ constexpr uint32_t kTrackMain = 0x30;
 constexpr uint32_t kTrackFlags0 = 0x38;
 
 // MiscAdvManager offsets (addresses().misc_adv_manager; passed into read())
-constexpr uint32_t kMiscLettersRead = 0x84;  // u32 bitmask
-constexpr uint32_t kMiscStamps = 0x88;       // u32 bitmask
+// (lists of kMiscList bytes, -1: none there yet. What the game counts, func_ov024_020d6398 and func_ov024_020d6468. The
+// bits at +0x84 and +0x88 are something else: the letters read, and the stamp book's check marks.)
+constexpr uint32_t kMiscLetters = 0x54;      // the letters received, in the order they came
+constexpr uint32_t kMiscStamps = 0x68;       // the stamp on each page of the book
+constexpr int kMiscList = 20;
 constexpr uint32_t kMiscSongs = 0x8C;        // u16 bitmask
 
+// The rabbits caught: *gSaveManager (addresses().save_manager) + 0xB98, a bit each (func_ov026_0211f374 sets it).
+constexpr uint32_t kSaveRabbits = 0xB98;
+
+// The Force Gems given: 20 adventure flags in a row, one for each person helped (func_ov110_02185d94: the flag an item
+// sets). The gem of the story, which comes from Anjean, has a flag elsewhere and is not one of them.
+constexpr int kGemFlagsWord = 3;
+constexpr uint32_t kGemFlags = 0x0FFFFF00u;  // flags 0x68 to 0x7B
+
 // Totals for progress counters on the Collection showcase panel.
+constexpr int kStartHearts = 3;            // what Link begins with; the most is 16 (func_ov000_0208a2f8: 0x40 quarters)
+constexpr int kTotalHeartContainers = 13;
+constexpr int kTotalRabbits = 50;          // (func_ov069_02158ff4: rabbits 0 to 0x31, ten to a realm)
 constexpr int kTotalStamps = 20;
 constexpr int kTotalSongs = 5;
 constexpr int kTotalTreasures = 16;
@@ -85,6 +99,15 @@ const char* item_name(int item);
 const char* item_text(int item);
 const char* song_name(int song);
 
+// The row under the hearts in the Single layout: the Tears of Light and small keys Link has, which the DS shows on the
+// map screen (LinkFarore's ST-PC-Recomp, assist_st.c st_counters). Read from the item manager; nothing off the land.
+struct Counts {
+    int tears = 0, keys = 0;
+    int heart_rows = 1;
+    bool any() const { return tears > 0 || keys > 0; }
+};
+Counts read_counts(const std::function<uint32_t(uint32_t)>& peek32);
+
 // Snapshot of Spirit Tracks's inventory & showcase state, read once per frame while open.
 struct Inventory {
     bool valid = false;
@@ -108,18 +131,19 @@ struct Inventory {
     std::array<uint32_t, 4> track_flags{};
 
     bool have_misc = false;
-    uint32_t letters_read = 0;
-    uint32_t stamps = 0;
+    int letters = 0;  // received, read or not
+    int stamps = 0;
     uint16_t songs = 0;
 
     bool have_story = false;
     std::array<uint32_t, 32> story{};
 
+    bool have_rabbits = false;
+    std::array<uint32_t, 2> rabbits{};
+
     // Pending exact ST offsets (populated once verified via dev flag diff).
     bool treasures_verified = false;
     int treasures_found = 0;
-    bool force_gems_verified = false;
-    int force_gems_found = 0;
     bool train_parts_verified = false;
     int train_parts_found = 0;
 
@@ -127,14 +151,18 @@ struct Inventory {
     bool has_song(int song) const;
     bool has_flute() const;
     int stamp_count() const;
+    int heart_containers() const;  // found, of kTotalHeartContainers
+    int rabbit_count() const;
+    int force_gem_count() const;
     int song_count() const;
     int letter_count() const;
     int track_bits() const;
 };
 
 // Reads the panel snapshot using `peek32` (Runtime::peek32).
-// `misc_adv_mgr_ptr` is st::addresses().misc_adv_manager (0 skips MiscAdvManager reads).
-Inventory read(const std::function<uint32_t(uint32_t)>& peek32, uint32_t misc_adv_mgr_ptr = 0);
+// `misc_adv_mgr_ptr` is st::addresses().misc_adv_manager (0 skips MiscAdvManager reads), `save_mgr_ptr` its
+// save_manager (0: no rabbits).
+Inventory read(const std::function<uint32_t(uint32_t)>& peek32, uint32_t misc_adv_mgr_ptr = 0, uint32_t save_mgr_ptr = 0);
 
 // Memory write to equip a field item (matches ST ItemManager +0x00).
 struct Write {

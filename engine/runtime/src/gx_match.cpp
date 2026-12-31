@@ -13,9 +13,20 @@ namespace ntr::gx {
 
 namespace {
 
-// Where each chunk's first vertex list stands in the world: the position matrix there, the camera (the first whole load
-// in a position mode) taken out. The matrix stack is followed as the DS does; a chunk drawn with a matrix from before
-// the stream has no place. Nor has any when that first load is not kept (stored or pushed) before something is drawn or
+// Whether the whole matrix load at e[i] is the identity.
+bool loads_identity(const std::vector<Entry>& e, size_t i) {
+    const size_t w = e[i].op == 0x16 ? 4 : 3, n = size_t(entry_count(e[i].op));
+    if (i + n > e.size()) return false;
+    for (size_t k = 0; k < n; k++)
+        if (e[i + k].param != (k / w == k % w ? 0x1000u : 0u)) return false;
+    return true;
+}
+
+size_t camera_load(const std::vector<Entry>& e);
+
+// Where each chunk's first vertex list stands in the world: the position matrix there, the camera (camera_load) taken
+// out. The matrix stack is followed as the DS does; a chunk drawn with a matrix from before
+// the stream has no place. Nor has any when that load is not kept (stored or pushed) before something is drawn or
 // loaded: it is then a thing's own matrix, not a camera (sprites).
 void place(const std::vector<Entry>& e, std::vector<Chunk>& c) {
     struct M {
@@ -25,6 +36,7 @@ void place(const std::vector<Entry>& e, std::vector<Chunk>& c) {
     };
     M pos, inv;  // (inv: the camera's inverse)
     std::array<M, 32> stack;
+    const size_t cam = camera_load(e);
     bool camera = false, kept = false;
     int sp = 0;
     uint32_t mode = 0;
@@ -90,7 +102,7 @@ void place(const std::vector<Entry>& e, std::vector<Chunk>& c) {
                 }
                 std::copy(r, r + 9, pos.r), std::copy(t, t + 3, pos.t);
                 pos.known = true;
-                if (camera) break;
+                if (camera || i != cam) break;
                 const double d = r[0] * (r[4] * r[8] - r[5] * r[7]) - r[1] * (r[3] * r[8] - r[5] * r[6]) +
                                  r[2] * (r[3] * r[7] - r[4] * r[6]);
                 if (std::abs(d) < 1e-9) return;
@@ -193,7 +205,8 @@ std::vector<Chunk> chunks(const std::vector<Entry>& e) {
         } else if (op == 0x2B) {
             pal = e[i].param;
         } else if (op == 0x29) {
-            attr = e[i].param & 0xFFFF;  // without the alpha and polygon ID
+            attr = e[i].param & 0xFF3F;  // without the alpha and polygon ID, nor which sides are drawn: a train's track
+                                         // changes that as it nears, and unpaired it was under the ground for a moment
         } else if (op == 0x40) {
             for (const uint32_t v : {attr, tex, pal}) mix(h, v);
             mix(g, attr);
@@ -465,14 +478,28 @@ bool jumped(const std::vector<Entry>& a, size_t ia, const std::vector<Entry>& b,
 }
 
 // The camera: the first matrix load in position mode (a change of the projection is checked on its own:
-// projection_jumped).
+// projection_jumped). Not an identity, when the next other load is one the scene loads again (as it does the camera, for
+// each layer): Spirit Tracks loads an identity first in the tunnels a boss chases the train through, and with that for
+// the camera nothing had a place in the world there, no cut was seen, and the track, a mesh a length longer or shorter
+// every few scenes, stood still for those while the ground over it moved.
 size_t camera_load(const std::vector<Entry>& e) {
     uint32_t mode = 0;
+    size_t first = SIZE_MAX, next = SIZE_MAX;
     for (size_t i = 0; i < e.size(); i += entry_count(e[i].op)) {
         if (e[i].op == 0x10) mode = e[i].param & 3;
-        if ((e[i].op == 0x16 || e[i].op == 0x17) && (mode == 1 || mode == 2)) return i;
+        if ((e[i].op != 0x16 && e[i].op != 0x17) || (mode != 1 && mode != 2)) continue;
+        if (first == SIZE_MAX) {
+            if (!loads_identity(e, i)) return i;
+            first = i;
+        } else if (next == SIZE_MAX) {
+            if (!loads_identity(e, i)) next = i;
+        } else if (const size_t n = size_t(entry_count(e[i].op)); e[i].op == e[next].op && i + n <= e.size() &&
+                   std::equal(e.begin() + ptrdiff_t(i), e.begin() + ptrdiff_t(i + n), e.begin() + ptrdiff_t(next),
+                              [](const Entry& x, const Entry& y) { return x.param == y.param; })) {
+            return next;
+        }
     }
-    return SIZE_MAX;
+    return first;
 }
 
 // The projection: the first matrix load in projection mode.
@@ -597,7 +624,17 @@ bool camera_jumped(const std::vector<Entry>& a, size_t ia, const std::vector<Ent
     const double limit = kJumpTranslation / 4096.0;
     for (int k = 0; k < 3; k++)
         if (std::abs(moved[k] + mb.t[k]) > limit) return true;
-    return false;
+    // Another shot from close by: the eye itself went further in one step than a moving camera does (up to 4 units; one
+    // that turns on the spot, as in fishing, hardly moves), or as far and turned as well.
+    Affine ib_inv;
+    if (!inverse(mb, ib_inv)) return false;
+    double way = 0, turned = 0;
+    for (int k = 0; k < 3; k++) {
+        way += (ib_inv.t[k] - ia_inv.t[k]) * (ib_inv.t[k] - ia_inv.t[k]);
+        for (int j = 0; j < 3; j++) turned += (mb.r[k][j] - ma.r[k][j]) * (mb.r[k][j] - ma.r[k][j]);
+    }
+    constexpr double kEyeStep = 5.0, kEyeStepTurning = 3.0, kTurn = 0.123;  // (kTurn: 5 degrees)
+    return way > kEyeStep * kEyeStep || (way > kEyeStepTurning * kEyeStepTurning && turned > kTurn * kTurn);
 }
 
 using Mat4 = std::array<std::array<double, 4>, 4>;
@@ -1219,7 +1256,7 @@ void pair_rewritten(const std::vector<Entry>& a, const std::vector<Entry>& b, co
                 if (e[i].op == 0x40)
                     for (const uint8_t op : {uint8_t(0x29), uint8_t(0x2A), uint8_t(0x2B)}) {
                         const size_t at = last_before(e, i, op);
-                        v.push_back(at == SIZE_MAX ? 0 : op == 0x29 ? e[at].param & 0xFFFF : e[at].param);
+                        v.push_back(at == SIZE_MAX ? 0 : op == 0x29 ? e[at].param & 0xFF3F : e[at].param);
                     }
             return v;
         };
@@ -1248,12 +1285,25 @@ void pair_rewritten(const std::vector<Entry>& a, const std::vector<Entry>& b, co
     pairs = std::move(out);
 }
 
+// What switch_halfway() makes of a pair of scenes, the same for every picture before half way: the newer stream in
+// pieces, with the older scene's things between them.
+struct Halfway {
+    struct Piece {
+        size_t first = 0, end = 0;    // of the newer stream
+        std::vector<Entry> insert;    // drawn before it
+        std::vector<size_t> cameras;  // where `insert` loads the older scene's camera
+        std::vector<size_t> alone;    // where it loads a thing's own matrix, seen from that camera
+    };
+    std::vector<Piece> pieces;
+    size_t dropped = 0, restored = 0;
+};
+
 // See blend(): before half way, what the newer scene has alone is left out and what the older one had alone is drawn,
 // gap by gap between the aligned chunks, where that can be done exactly; a gap where it cannot is left as it is (a
 // newer thing whose older one cannot be drawn would vanish for half the time).
 void switch_halfway(const std::vector<Entry>& a, const std::vector<Entry>& b, const std::vector<Chunk>& ca,
                     const std::vector<Chunk>& cb, const std::vector<std::pair<size_t, size_t>>& pairs,
-                    const std::vector<std::pair<size_t, size_t>>& moved, std::vector<Entry>& out, Blend& result) {
+                    const std::vector<std::pair<size_t, size_t>>& moved, Halfway& result) {
     // (Too little in common is another scene, not motion: as PH-PC-Recomp, at least half of the newer one.)
     size_t matched = 0;
     for (const auto& [i, j] : pairs) matched += cb[j].entries;
@@ -1417,17 +1467,48 @@ void switch_halfway(const std::vector<Entry>& a, const std::vector<Entry>& b, co
         }
     }
     if (!dropped && !restored) return;
-    std::vector<Entry> next;
-    next.reserve(out.size() + 64);
     for (size_t j = 0; j < cb.size(); j++) {
-        next.insert(next.end(), insert_before[j].begin(), insert_before[j].end());
-        for (size_t x = cb[j].first; x < cb[j].first + cb[j].entries && x < out.size(); x++)
-            if (!drop[x]) next.push_back(out[x]);
+        if (!insert_before[j].empty()) result.pieces.push_back({cb[j].first, cb[j].first, std::move(insert_before[j]), {}});
+        for (size_t x = cb[j].first; x < cb[j].first + cb[j].entries && x < b.size(); x++) {
+            if (drop[x]) continue;
+            if (result.pieces.empty() || result.pieces.back().end != x) result.pieces.push_back({x, x, {}, {}});
+            result.pieces.back().end = x + 1;
+        }
     }
-    out = std::move(next);
     result.dropped = dropped;
     result.restored = restored;
 }
+
+}  // namespace
+
+// Everything about a pair of scenes that does not depend on the moment between them: made once, for the four pictures
+// or more that show the pair at 120 Hz.
+struct Plan {
+    bool cut = false;
+    size_t cam_a = SIZE_MAX, cam_b = SIZE_MAX;
+    size_t cam_n = 0;  // the entries of the camera's load, where both scenes load it alike
+    // A command that differs: a matrix, or a texture coordinate that slid (by ds, dt).
+    struct Item {
+        size_t ja, jb, len;
+        bool object;  // (a matrix in a position mode, other than the camera and what turns just as it does)
+        int32_t ds = 0, dt = 0;
+    };
+    std::vector<Item> items;
+    // Matrices written another way in each scene (runs_of), each as one 4x3 command; `at` in b, `n` entries there.
+    struct Step {
+        std::vector<Entry> old, now;
+        size_t at, n;
+        bool position;
+    };
+    std::vector<Step> steps;
+    std::vector<size_t> cameras;  // where b loads its camera again
+    std::vector<size_t> alone;    // where b loads the matrix of a thing without a pair, and the same of a
+    std::vector<size_t> alone_a;
+    bool halfway_known = false;
+    Halfway halfway;
+};
+
+namespace {
 
 bool same_load(const std::vector<Entry>& e, size_t i, const std::vector<Entry>& camera, size_t cam, size_t n) {
     return e[i].op == camera[cam].op && i + n <= e.size() &&
@@ -1497,22 +1578,19 @@ void apply_step(std::vector<Entry>& e, size_t i, const Affine& step) {
     }
 }
 
-}  // namespace
-
-Blend blend(const std::vector<Entry>& a, const std::vector<Entry>& b, std::vector<Entry>& out, int num, int den,
-            Pairs* cached) {
+void make_plan(const std::vector<Entry>& a, const std::vector<Entry>& b, Pairs& c, Plan& plan) {
     // A camera cut: show the new scene as it is.
-    const size_t cam_a = camera_load(a), cam_b = camera_load(b);
+    const size_t cam_a = plan.cam_a = camera_load(a), cam_b = plan.cam_b = camera_load(b);
     if (cam_a != SIZE_MAX && cam_b != SIZE_MAX && b[cam_b].op == a[cam_a].op &&
         cam_b + entry_count(b[cam_b].op) <= b.size() &&
         cam_a + entry_count(a[cam_a].op) <= a.size() && camera_jumped(a, cam_a, b, cam_b)) {
-        return {0, 0, true};
+        plan.cut = true;
+        return;
     }
-    if (projection_jumped(a, b)) return {0, 0, true};
-    const auto lerp = [&](uint32_t x, uint32_t y) {
-        const int64_t from = int32_t(y), to = int32_t(x);  // from the new scene back towards the old one
-        return uint32_t(int32_t(from + (to - from) * (den - num) / den));
-    };
+    if (projection_jumped(a, b)) {
+        plan.cut = true;
+        return;
+    }
     // The matrix mode each command of `b` runs in: object matrices are the ones in the position modes.
     std::vector<uint8_t> mode(b.size(), 0);
     // For texture coordinates: the texture (TEXIMAGE_PARAM) each command of `b` is drawn with, and the polygon (vertex
@@ -1546,23 +1624,18 @@ Blend blend(const std::vector<Entry>& a, const std::vector<Entry>& b, std::vecto
             sp.t0 = std::min(sp.t0, t), sp.t1 = std::max(sp.t1, t);
         }
     }
-    const auto lerp_tex = [&](int32_t from, int32_t d) {  // from the new value back by d (the old one's difference)
-        return int32_t(from - int64_t(d) * (den - num) / den);
-    };
     // Texture coordinates that slid between the scenes (scrolling sea, sky and spray) are blended; ones that jumped
     // (an animation swapping pictures in one sheet) are not. A slide is less than half the polygon's own span of the
     // texture, the short way round a repeating texture. From LinkFarore's PH-PC-Recomp (runtime/src/interp3d.c,
-    // render_pair; GPL-2.0-or-later). Returns whether it changed the command.
-    const auto blend_texcoord = [&](size_t ja, size_t jb) {
+    // render_pair; GPL-2.0-or-later).
+    const auto slid = [&](size_t ja, size_t jb, int32_t& ds, int32_t& dt) {
         const uint32_t pa = a[ja].param, pb = b[jb].param;
         if (pa == pb) return false;
         const Span& sp = spans[list[jb]];
         const int32_t span_s = sp.s1 >= sp.s0 ? std::max(16, sp.s1 - sp.s0) : 16;
         const int32_t span_t = sp.t1 >= sp.t0 ? std::max(16, sp.t1 - sp.t0) : 16;
         const uint32_t tp = tex[jb];
-        const int32_t sa = int16_t(pa & 0xFFFF), ta = int16_t(pa >> 16);
-        const int32_t sb = int16_t(pb & 0xFFFF), tb = int16_t(pb >> 16);
-        int32_t ds = sb - sa, dt = tb - ta;
+        ds = int16_t(pb & 0xFFFF) - int16_t(pa & 0xFFFF), dt = int16_t(pb >> 16) - int16_t(pa >> 16);
         const auto short_way = [](int32_t& d, int32_t size) {
             d %= size;
             if (d > size / 2) d -= size;
@@ -1570,79 +1643,58 @@ Blend blend(const std::vector<Entry>& a, const std::vector<Entry>& b, std::vecto
         };
         if (tp & (1u << 16)) short_way(ds, 16 * (8 << ((tp >> 20) & 7)));  // (repeating in s: the width in 12.4)
         if (tp & (1u << 17)) short_way(dt, 16 * (8 << ((tp >> 23) & 7)));
-        if (std::abs(ds) * 2 > span_s || std::abs(dt) * 2 > span_t) return false;
-        const int32_t s = lerp_tex(sb, ds), t = lerp_tex(tb, dt);
-        out[jb].param = (uint32_t(uint16_t(int16_t(t))) << 16) | uint16_t(int16_t(s));
-        return true;
+        return std::abs(ds) * 2 <= span_s && std::abs(dt) * 2 <= span_t;
     };
-    size_t blended = 0, snapped = 0;
-    // Blends the matrix commands and texture coordinates of a run of commands that is the same in both scenes.
-    const auto blend_range = [&](size_t ia, size_t ib, size_t n) {
+    // A matrix turned just as the camera is, in both scenes: the camera loaded again (a game may load it for each piece
+    // of the map), or something that stands in the world unturned. Its vertices or its place are then far from the
+    // origin the matrix turns about: its rotation on an arc with its translation on a straight line do not fit
+    // together, and every blended picture is off to a side while the camera turns (#527). It is blended as the camera.
+    constexpr int64_t kSameTurn = 8;  // in 1/4096: the game rounds each load a little differently
+    const auto turned_as_camera = [&](size_t ja, size_t jb) {
+        if (cam_a == SIZE_MAX || cam_b == SIZE_MAX || b[jb].op != b[cam_b].op || a[cam_a].op != b[cam_b].op) return false;
+        int rows[3];
+        if (!linear_rows(b[jb].op, rows)) return false;
+        const size_t n = size_t(entry_count(b[jb].op));
+        if (cam_a + n > a.size() || cam_b + n > b.size()) return false;
+        const auto same_turn = [&](const std::vector<Entry>& e, size_t i, size_t cam) {
+            for (const int r : rows)
+                for (size_t p = size_t(r); p < size_t(r) + 3; p++)
+                    if (std::abs(int64_t(int32_t(e[i + p].param)) - int32_t(e[cam + p].param)) > kSameTurn) return false;
+            return true;
+        };
+        return same_turn(a, ja, cam_a) && same_turn(b, jb, cam_b);
+    };
+    // What differs in a run of commands that is the same in both scenes: matrix commands and texture coordinates.
+    const auto add_range = [&](size_t ia, size_t ib, size_t n) {
         for (size_t k = 0; k < n;) {
-            const uint8_t op = out[ib + k].op;
+            const uint8_t op = b[ib + k].op;
             const size_t len = std::min<size_t>(entry_count(op), n - k);
             const size_t ja = ia + k, jb = ib + k;
             k += len;
             if (op == 0x22) {
-                blended += blend_texcoord(ja, jb);
+                int32_t ds = 0, dt = 0;
+                if (slid(ja, jb, ds, dt)) plan.items.push_back({ja, jb, 1, false, ds, dt});
                 continue;
             }
             if (!is_matrix_param_op(op) || len != size_t(entry_count(op))) continue;
             bool changed = false;
             for (size_t p = 0; p < len; p++) changed |= a[ja + p].param != b[jb + p].param;
             if (!changed) continue;
-            // Object matrices turn along the shortest arc. The camera stays element-wise: like RT64, which found
-            // cameras look better that way, and its jumps are what detects cuts.
-            int rows[3];
-            Linear linear = Linear::Unsupported;
-            if ((mode[jb] == 1 || mode[jb] == 2) && jb != cam_b && linear_rows(op, rows)) {
-                if (jumped(a, ja, out, jb, /*outside_3x3=*/true)) {
-                    ++snapped;
-                    continue;
-                }
-                linear = blend_linear(a, ja, out, jb, double(num) / den);
-                if (linear == Linear::Jumped) {
-                    ++snapped;
-                    continue;
-                }
-            }
-            if (linear == Linear::Unsupported && jumped(a, ja, out, jb)) {
-                ++snapped;
-                continue;
-            }
-            for (size_t p = 0; p < len; p++) {
-                if (a[ja + p].param == b[jb + p].param) continue;
-                ++blended;
-                const auto in_row = [&](int r) { return p >= size_t(rows[r]) && p < size_t(rows[r]) + 3; };
-                const bool in_3x3 = linear == Linear::Blended && (in_row(0) || in_row(1) || in_row(2));
-                if (!in_3x3) out[jb + p].param = lerp(a[ja + p].param, b[jb + p].param);
-            }
+            const bool object = (mode[jb] == 1 || mode[jb] == 2) && jb != cam_b && !turned_as_camera(ja, jb);
+            plan.items.push_back({ja, jb, len, object});
         }
     };
-    std::vector<Chunk> local_ca, local_cb;
-    std::vector<std::pair<size_t, size_t>> local_pairs, local_moved;
-    if (cached) {
-        if (cached->a != a.data() || cached->na != a.size() || cached->b != b.data() || cached->nb != b.size()) {
-            if (cached->b == a.data() && cached->nb == a.size()) cached->ca = std::move(cached->cb);
-            else cached->ca = chunks(a);
-            cached->cb = chunks(b);
-            cached->pairs = align(cached->ca, cached->cb);
-            pair_rewritten(a, b, cached->ca, cached->cb, cached->pairs);
-            cached->moved = reordered(a, b, cached->ca, cached->cb, cached->pairs);
-            drop_unsure(cached->ca, cached->cb, cached->pairs, cached->moved);
-            cached->a = a.data(), cached->na = a.size(), cached->b = b.data(), cached->nb = b.size();
-        }
-    } else {
-        local_ca = chunks(a), local_cb = chunks(b);
-        local_pairs = align(local_ca, local_cb);
-        pair_rewritten(a, b, local_ca, local_cb, local_pairs);
-        local_moved = reordered(a, b, local_ca, local_cb, local_pairs);
-        drop_unsure(local_ca, local_cb, local_pairs, local_moved);
+    if (c.a != a.data() || c.na != a.size() || c.b != b.data() || c.nb != b.size()) {
+        if (c.b == a.data() && c.nb == a.size()) c.ca = std::move(c.cb);
+        else c.ca = chunks(a);
+        c.cb = chunks(b);
+        c.pairs = align(c.ca, c.cb);
+        pair_rewritten(a, b, c.ca, c.cb, c.pairs);
+        c.moved = reordered(a, b, c.ca, c.cb, c.pairs);
+        drop_unsure(c.ca, c.cb, c.pairs, c.moved);
+        c.a = a.data(), c.na = a.size(), c.b = b.data(), c.nb = b.size();
     }
-    const std::vector<Chunk>& ca = cached ? cached->ca : local_ca;
-    const std::vector<Chunk>& cb = cached ? cached->cb : local_cb;
-    const std::vector<std::pair<size_t, size_t>>& pairs = cached ? cached->pairs : local_pairs;
-    const std::vector<std::pair<size_t, size_t>>& moved = cached ? cached->moved : local_moved;
+    const std::vector<Chunk>&ca = c.ca, &cb = c.cb;
     // (all of a chunk, or up to its last vertex when something else follows that)
     const auto same = [&](size_t i, size_t j) {
         const auto x = a.begin() + ptrdiff_t(ca[i].first), y = b.begin() + ptrdiff_t(cb[j].first);
@@ -1652,68 +1704,151 @@ Blend blend(const std::vector<Entry>& a, const std::vector<Entry>& b, std::vecto
                                       [](const Entry& p, const Entry& q) { return p.op == q.op; });
         return whole ? cb[j].entries : ca[i].head == cb[j].head ? head : 0;
     };
-    for (const auto& [i, j] : moved) blend_range(ca[i].first, cb[j].first, same(i, j));
+    for (const auto& [i, j] : c.moved) add_range(ca[i].first, cb[j].first, same(i, j));
     bool cam_blended = false;
-    for (const auto& [i, j] : pairs) {
+    for (const auto& [i, j] : c.pairs) {
         size_t n = same(i, j);
         Runs runs;
         if (ca[i].key != cb[j].key && runs_of(a, ca[i], b, cb[j], runs)) {
-            for (const auto& [x, y, count] : runs.same) blend_range(x, y, count);
-            for (const auto& [x, nx, y, ny] : runs.steps) {
-                const std::vector<Entry> old = step_matrix(a, x, nx);
-                std::vector<Entry> now = step_matrix(b, y, ny);
-                if ((mode[y] != 1 && mode[y] != 2) || jumped(old, 0, now, 0, /*outside_3x3=*/true) ||
-                    blend_linear(old, 0, now, 0, double(num) / den) != Linear::Blended) {
-                    ++snapped;
-                    continue;
-                }
-                for (size_t p = 9; p < 12; p++) now[p].param = lerp(old[p].param, now[p].param);
-                for (size_t p = 0; p < ny; p++) out[y + p] = p < now.size() ? now[p] : Entry{0x00, 0};
-                ++blended;
-            }
+            for (const auto& [x, y, count] : runs.same) add_range(x, y, count);
+            for (const auto& [x, nx, y, ny] : runs.steps)
+                plan.steps.push_back({step_matrix(a, x, nx), step_matrix(b, y, ny), y, ny, mode[y] == 1 || mode[y] == 2});
             n = cb[j].entries;
         } else {
-            blend_range(ca[i].first, cb[j].first, n);
+            add_range(ca[i].first, cb[j].first, n);
         }
         if (cam_b != SIZE_MAX && cam_b >= cb[j].first && cam_b < cb[j].first + n) cam_blended = true;
     }
-    if (!cam_blended && cam_a != SIZE_MAX && cam_b != SIZE_MAX && a[cam_a].op == b[cam_b].op) {
-        const size_t n = size_t(entry_count(b[cam_b].op));
-        if (cam_a + n <= a.size() && cam_b + n <= b.size()) blend_range(cam_a, cam_b, n);
-    }
+    if (cam_a == SIZE_MAX || cam_b == SIZE_MAX || a[cam_a].op != b[cam_b].op) return;
+    const size_t n = size_t(entry_count(b[cam_b].op));
+    if (cam_a + n > a.size() || cam_b + n > b.size()) return;
+    if (!cam_blended) add_range(cam_a, cam_b, n);
     // The camera is loaded again for each layer (the shadows on the ground, the effects), in one chunk with the layer's
     // first thing. When that thing went out of view the chunk has no pair, and its camera stayed at the newer scene's:
     // every shadow stepped ahead of its tree. Each of those loads is the camera, wherever it is.
-    std::vector<Entry> old;  // (`a` with the blended camera: what is drawn from it before half way stands with the rest)
-    const bool halfway = int64_t(num) * 2 < den;
-    if (cam_a != SIZE_MAX && cam_b != SIZE_MAX && a[cam_a].op == b[cam_b].op) {
-        const size_t n = size_t(entry_count(b[cam_b].op));
-        const std::vector<Entry> camera(out.begin() + ptrdiff_t(cam_b), out.begin() + ptrdiff_t(cam_b + n));
-        for (size_t i = cam_b + n; i < b.size(); i += entry_count(b[i].op))
-            if ((mode[i] == 1 || mode[i] == 2) && same_load(b, i, b, cam_b, n))
-                std::copy(camera.begin(), camera.end(), out.begin() + ptrdiff_t(i));
-        // So does a thing without a pair whose own matrix has the camera in it (a flame, in the frame its picture
-        // changes): left as it was it stood ahead of the room, or behind it, and its depth among what is around it
-        // changed for a moment.
-        std::vector<bool> pa(ca.size(), false), pb(cb.size(), false);
-        for (const auto* v : {&pairs, &moved})
-            for (const auto& [i, j] : *v) pa[i] = pb[j] = true;
-        if (Affine step; camera_step(b, cam_b, camera, step))
-            for (const size_t i : own_loads(b, cam_b, n, cb, pb, a)) apply_step(out, i, step);
-        if (halfway) {
-            old = a;
-            uint32_t m = 0;
-            for (size_t i = 0; i < a.size(); i += entry_count(a[i].op)) {
-                if (a[i].op == 0x10) m = a[i].param & 3;
-                if ((m == 1 || m == 2) && same_load(a, i, a, cam_a, n))
-                    std::copy(camera.begin(), camera.end(), old.begin() + ptrdiff_t(i));
+    plan.cam_n = n;
+    for (size_t i = cam_b + n; i < b.size(); i += entry_count(b[i].op))
+        if ((mode[i] == 1 || mode[i] == 2) && same_load(b, i, b, cam_b, n)) plan.cameras.push_back(i);
+    // So does a thing without a pair whose own matrix has the camera in it (a flame, in the frame its picture changes):
+    // left as it was it stood ahead of the room, or behind it, and its depth among what is around it changed for a moment.
+    std::vector<bool> pa(ca.size(), false), pb(cb.size(), false);
+    for (const auto* v : {&c.pairs, &c.moved})
+        for (const auto& [i, j] : *v) pa[i] = pb[j] = true;
+    plan.alone = own_loads(b, cam_b, n, cb, pb, a);
+    plan.alone_a = own_loads(a, cam_a, n, ca, pa, b);
+}
+
+}  // namespace
+
+Blend blend(const std::vector<Entry>& a, const std::vector<Entry>& b, std::vector<Entry>& out, int num, int den,
+            Pairs* cached) {
+    Pairs local;
+    Pairs& c = cached ? *cached : local;
+    if (!c.plan || c.a != a.data() || c.na != a.size() || c.b != b.data() || c.nb != b.size()) {
+        auto plan = std::make_shared<Plan>();
+        make_plan(a, b, c, *plan);
+        if (plan->cut) return {0, 0, true};
+        c.plan = std::move(plan);
+    }
+    Plan& plan = *c.plan;
+    const auto lerp = [&](uint32_t x, uint32_t y) {
+        const int64_t from = int32_t(y), to = int32_t(x);  // from the new scene back towards the old one
+        return uint32_t(int32_t(from + (to - from) * (den - num) / den));
+    };
+    const auto lerp_tex = [&](int32_t from, int32_t d) {  // from the new value back by d (the old one's difference)
+        return int32_t(from - int64_t(d) * (den - num) / den);
+    };
+    size_t blended = 0, snapped = 0;
+    for (const Plan::Item& item : plan.items) {
+        const size_t ja = item.ja, jb = item.jb;
+        const uint8_t op = b[jb].op;
+        if (op == 0x22) {
+            const uint32_t pb = b[jb].param;
+            const int32_t s = lerp_tex(int16_t(pb & 0xFFFF), item.ds), t = lerp_tex(int16_t(pb >> 16), item.dt);
+            out[jb].param = (uint32_t(uint16_t(int16_t(t))) << 16) | uint16_t(int16_t(s));
+            ++blended;
+            continue;
+        }
+        // Object matrices turn along the shortest arc. The camera stays element-wise: like RT64, which found
+        // cameras look better that way, and its jumps are what detects cuts.
+        int rows[3];
+        Linear linear = Linear::Unsupported;
+        if (item.object && linear_rows(op, rows)) {
+            if (jumped(a, ja, out, jb, /*outside_3x3=*/true)) {
+                ++snapped;
+                continue;
             }
-            if (Affine step; camera_step(a, cam_a, camera, step))
-                for (const size_t i : own_loads(a, cam_a, n, ca, pa, b)) apply_step(old, i, step);
+            linear = blend_linear(a, ja, out, jb, double(num) / den);
+            if (linear == Linear::Jumped) {
+                ++snapped;
+                continue;
+            }
+        }
+        if (linear == Linear::Unsupported && jumped(a, ja, out, jb)) {
+            ++snapped;
+            continue;
+        }
+        for (size_t p = 0; p < item.len; p++) {
+            if (a[ja + p].param == b[jb + p].param) continue;
+            ++blended;
+            const auto in_row = [&](int r) { return p >= size_t(rows[r]) && p < size_t(rows[r]) + 3; };
+            const bool in_3x3 = linear == Linear::Blended && (in_row(0) || in_row(1) || in_row(2));
+            if (!in_3x3) out[jb + p].param = lerp(a[ja + p].param, b[jb + p].param);
         }
     }
+    for (const Plan::Step& step : plan.steps) {
+        std::vector<Entry> now = step.now;
+        if (!step.position || jumped(step.old, 0, now, 0, /*outside_3x3=*/true) ||
+            blend_linear(step.old, 0, now, 0, double(num) / den) != Linear::Blended) {
+            ++snapped;
+            continue;
+        }
+        for (size_t p = 9; p < 12; p++) now[p].param = lerp(step.old[p].param, now[p].param);
+        for (size_t p = 0; p < step.n; p++) out[step.at + p] = p < now.size() ? now[p] : Entry{0x00, 0};
+        ++blended;
+    }
+    std::vector<Entry> camera;
+    if (plan.cam_n) {
+        camera.assign(out.begin() + ptrdiff_t(plan.cam_b), out.begin() + ptrdiff_t(plan.cam_b + plan.cam_n));
+        for (const size_t i : plan.cameras) std::copy(camera.begin(), camera.end(), out.begin() + ptrdiff_t(i));
+        if (Affine step; !plan.alone.empty() && camera_step(b, plan.cam_b, camera, step))
+            for (const size_t i : plan.alone) apply_step(out, i, step);
+    }
     Blend result{blended, snapped, false};
-    if (halfway) switch_halfway(old.empty() ? a : old, b, ca, cb, pairs, moved, out, result);
+    if (int64_t(num) * 2 >= den) return result;
+    if (!plan.halfway_known) {
+        switch_halfway(a, b, c.ca, c.cb, c.pairs, c.moved, plan.halfway);
+        plan.halfway_known = true;
+        if (plan.cam_n)  // (what is drawn from the older scene stands with the rest: its camera is the blended one too)
+            for (Halfway::Piece& piece : plan.halfway.pieces)
+                for (size_t i = 0; i < piece.insert.size(); i += entry_count(piece.insert[i].op)) {
+                    if (same_load(piece.insert, i, a, plan.cam_a, plan.cam_n)) {
+                        piece.cameras.push_back(i);
+                    } else if (piece.insert[i].op == 0x16 || piece.insert[i].op == 0x17) {
+                        const size_t len = size_t(entry_count(piece.insert[i].op));
+                        if (std::any_of(plan.alone_a.begin(), plan.alone_a.end(),
+                                        [&](size_t j) { return same_load(piece.insert, i, a, j, len); }))
+                            piece.alone.push_back(i);
+                    }
+                }
+    }
+    const Halfway& h = plan.halfway;
+    if (!h.dropped && !h.restored) return result;
+    std::vector<Entry> next;
+    next.reserve(out.size() + 1024);
+    Affine step;
+    const bool stepped = plan.cam_n && camera_step(a, plan.cam_a, camera, step);
+    for (const Halfway::Piece& piece : h.pieces) {
+        const size_t at = next.size();
+        next.insert(next.end(), piece.insert.begin(), piece.insert.end());
+        for (const size_t i : piece.cameras) std::copy(camera.begin(), camera.end(), next.begin() + ptrdiff_t(at + i));
+        if (stepped)
+            for (const size_t i : piece.alone) apply_step(next, at + i, step);
+        next.insert(next.end(), out.begin() + ptrdiff_t(piece.first), out.begin() + ptrdiff_t(piece.end));
+    }
+    out = std::move(next);
+    result.dropped = h.dropped;
+    result.restored = h.restored;
     return result;
 }
 
@@ -1747,7 +1882,7 @@ std::vector<std::pair<size_t, size_t>> chunk_pairs(const std::vector<Entry>& a, 
                 }
                 if (op >= 0x20 && op != 0x50) {
                     l ^= op, l *= 1099511628211ull;
-                    l ^= op == 0x29 ? e[i].param & 0xFFFF : e[i].param, l *= 1099511628211ull;
+                    l ^= op == 0x29 ? e[i].param & 0xFF3F : e[i].param, l *= 1099511628211ull;
                 }
             }
             out[k].model = h, out[k].look = l;

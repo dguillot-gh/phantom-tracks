@@ -49,7 +49,7 @@ Fixed gamepad inputs (the triggers can also be DS buttons, see Remapping):
 | LT / RT | Item actions, vehicle speed steps; LT locks on in Phantom Hourglass (see Lock-on) |
 | L3 (can be changed) | Swap screens (map peek in Single layout); hold to show or hide the minimap |
 | R3 (hold; can be changed) | Blow |
-| L3 + R3 (hold) | Shout (whatever buttons the two are; a button of its own can be set, see Remapping) |
+| L3 + R3 (hold) | Shout (whatever buttons the two are; a button of its own can be set, see Remapping; in Phantom Hourglass Link cries out too) |
 | Select + Start, or Guide | Program menu. Select and Start follow the DS map on a PC; on a phone they are the controller's own two, and Guide stays Android's |
 
 ### Keyboard
@@ -65,7 +65,7 @@ Fixed gamepad inputs (the triggers can also be DS buttons, see Remapping):
 | Enter | Start |
 | Right Shift or Backspace | Select |
 | M (hold) | Blow |
-| N (hold) | Shout |
+| N (hold) | Shout (in Phantom Hourglass Link cries out too) |
 | C | DS lid: tap to close and open, hold to keep it shut. With a controller: Close the DS, on the program menu's Game page, or a button of its own (Remapping) |
 | R | Phantom Zelda (Spirit Tracks); Link and Gongoron (Phantom Hourglass) |
 | V | The Adventure menu, open and close |
@@ -427,6 +427,10 @@ the mouse, click where it should land. The train's other controls do nothing unt
 The mouse still works the lever, the whistle's cord, the rail switch, Menu and Route as the stylus does: a press that
 starts on one of them drags it, anywhere else it fires. The crosshair follows the mouse everywhere, over them too.
 
+**Cannon aim assist** (Settings, Controls; off by default) helps the stick's crosshair on the train and, in the USA
+release of Phantom Hourglass, at sea: it slows over an enemy, settles on it once the stick is let go, turns orange and
+goes along with it, and the shot goes to the enemy. The mouse and touch are never helped.
+
 Braking stops at Stop before Reverse (press again after a short pause), and on the USA release
 a track switch can be chosen before the fork; pressing the same direction again cancels it.
 Both behaviours have settings. Other releases keep their own gear count and switch right away.
@@ -459,6 +463,15 @@ Adventure menu off) Start for the game's own Menu bar all work, to take the flut
 | 1 to 6 | That exact pipe, selected and blown: a tap plays its whole note, held it plays on |
 | M | Blow |
 | Menu, Game, Play a song | Pick a song with Left and Right, A plays it, while the flute is out |
+
+**Flute buttons** is a setting (Accessibility, USA release only), off by default. When on, each pipe has its own button, shown on the pipes (no sliding or blowing needed):
+
+| Pipe | 0 (green) | 1 (white) | 2 (teal) | 3 (orange) | 4 (yellow) | 5 (purple) |
+|---|---|---|---|---|---|---|
+| Controller | D-pad Left | D-pad Up | D-pad Right | Left face (Y / X / Square) | Top face (X / Y / Triangle) | Right face (A / B / Circle) |
+| Keyboard | 1 | 2 | 3 | 4 | 5 | 6 |
+
+Bottom face (B / A / Cross) always steps back from the flute. The left stick still slides, L and R still blow, and touch/mouse still work. On a phone the pictures on the pipes are buttons too: a finger on one plays that pipe, anywhere else on the flute works as before. They are the numbers 1 to 6, or a connected controller's own buttons.
 
 Auto Duet is a setting (Accessibility), off by default. With no gamepad and Controls on Auto, 1 to 6, M and
 the mouse are the flute controls.
@@ -506,7 +519,7 @@ as Link, hold it and steer the D-pad to draw her a path. The DS's own icons stay
 
 Left Shift and G do this only if they are not mapped to something else. The stick goes back to Link by himself when
 he is hurt, in a cutscene, in another room, or when she leaves the Phantom. In the Single layout the DS's view and
-Call icons are replaced by a small badge naming who has the stick.
+Call icons are left out, and a small badge names who has the stick for a moment after each change.
 
 ## Program hotkeys
 
