@@ -4,18 +4,18 @@
 [![Tests](https://github.com/dguillot-gh/phantom-tracks/actions/workflows/build-tools.yml/badge.svg?branch=main)](https://github.com/dguillot-gh/phantom-tracks/actions/workflows/build-tools.yml)
 [![Latest release](https://img.shields.io/github/v/release/dguillot-gh/phantom-tracks?label=release)](https://github.com/dguillot-gh/phantom-tracks/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/dguillot-gh/phantom-tracks/total?label=downloads)](https://github.com/dguillot-gh/phantom-tracks/releases)
-[![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20Android-blue)](https://github.com/dguillot-gh/phantom-tracks/releases/latest)
+[![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android-blue)](https://github.com/dguillot-gh/phantom-tracks/releases/latest)
 [![Open issues](https://img.shields.io/github/issues/dguillot-gh/phantom-tracks)](https://github.com/dguillot-gh/phantom-tracks/issues)
 [![License](https://img.shields.io/github/license/dguillot-gh/phantom-tracks)](LICENSE)
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/DAjg98HDd)
 
 Native ports of the two Nintendo DS Zelda games, **The Legend of Zelda: Phantom Hourglass** and **The Legend of
-Zelda: Spirit Tracks**, to Windows and Android (Linux: a test build), on one shared engine. Each game's ARM9 code is
+Zelda: Spirit Tracks**, to Windows, macOS (native Metal), Linux and Android, on one shared engine. Each game's ARM9 code is
 statically recompiled to C and compiled ahead of time instead of emulated; the rest of the DS comes from
 [melonDS](https://github.com/melonDS-emu/melonDS).
 
 **Download:** the latest [release](https://github.com/dguillot-gh/phantom-tracks/releases/latest):
-`PhantomTracks.exe` (Windows), `PhantomTracks-x86_64.AppImage` (Linux) or `PhantomTracks.apk` (Android). How to
+`PhantomTracks.exe` (Windows), `PhantomTracks.app` (macOS, built from source with native Metal), `PhantomTracks-x86_64.AppImage` (Linux) or `PhantomTracks.apk` (Android). How to
 install, and how to start a game straight from a shortcut or a frontend: [suite/README.md](suite/README.md).
 
 Phantom Tracks - Discord - [https://discord.gg/DAjg98HDd](https://discord.gg/q6HpfjTBxN)
@@ -26,7 +26,7 @@ Phantom Tracks - Discord - [https://discord.gg/DAjg98HDd](https://discord.gg/q6H
 
 ## The games
 
-**Phantom Tracks** runs both games from one launcher, on Windows, Linux and Android. Each game is optional, and
+**Phantom Tracks** runs both games from one launcher, on Windows, macOS, Linux and Android. Each game is optional, and
 each keeps its own saves and save states (under `games/ph/` and `games/st/` in the data folder).
 
 | Game | Code | Docs |
