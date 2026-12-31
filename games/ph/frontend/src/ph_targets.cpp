@@ -102,7 +102,7 @@ float ph_item_default_range(ntr::TargetItemKind item) {
         case ntr::TargetItemKind::Boomerang:   return 13.5f;
         case ntr::TargetItemKind::GrappleHook: return 12.0f;
         case ntr::TargetItemKind::Bomb:        return 7.5f;  // Only mark if within throw reach
-        case ntr::TargetItemKind::Hammer:      return 3.5f;  // Melee strike reach
+        case ntr::TargetItemKind::Hammer:      return 8.0f;  // Ciela takes it there: about the screen's half
         default:                               return 0.0f;
     }
 }

@@ -116,10 +116,12 @@ go to, small dots on the others. Use (RT or A) sends it there.
   a finger aim as they always do.
 - **Boomerang:** let go of Use to throw it. Hold Use and flick to add up to five targets in order; **B** takes the last off.
 - **What is marked:** enemies, for the bow, the boomerang, bombs, the hammer and the Grappling Hook (Phantom Hourglass), the
-  Whip and the Whirlwind (Spirit Tracks); many pots, for the boomerang, bombs, the hammer and the Whip; and the posts the
-  Grappling Hook pulls Link to.
-- **Aimed as in Item-aware:** the Shovel, the Sand Wand and Bombchus; bosses; chests, torches, rocks, switches and whatever
-  else is not marked; and any item when nothing it can hit is on the screen.
+  Whip and the Whirlwind (Spirit Tracks); many pots, for the boomerang, bombs, the hammer and the Whip; crystals, for the
+  items that light them; torches, for the boomerang to carry their fire; the ghosts of Phantom Hourglass's shooting range,
+  for the bow; and the posts the Grappling Hook pulls Link to.
+- **Walking enemies:** the item goes to where the enemy will be when it gets there.
+- **Aimed as in Item-aware:** the Shovel, the Sand Wand and Bombchus; bosses; chests, rocks, eye switches, levers, whip
+  posts and whatever else is not marked; and any item when nothing it can hit is on the screen.
 
 ### Lock-on (Phantom Hourglass)
 

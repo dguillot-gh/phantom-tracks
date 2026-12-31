@@ -54,7 +54,7 @@ int main() {
     assert(out.count == 1);
     ph::ph_build_target_list(ntr::TargetItemKind::GrappleHook, 0.0f, 0.0f, 0, &pot, 1, out);
     assert(out.count == 0);
-    pot.world_z = 5.0f;
+    pot.world_z = 9.0f;
     ph::ph_build_target_list(ntr::TargetItemKind::Hammer, 0.0f, 0.0f, 0, &pot, 1, out);
     assert(out.count == 0);
 

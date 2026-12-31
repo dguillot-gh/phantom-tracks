@@ -54,12 +54,13 @@ bool project(const Peek& peek, uint32_t cam, float wx, float wy, float wz, float
 bool link_at(const Peek& peek, uint32_t cam, float& sx, float& sy);
 
 // What an item could be aimed at (the Targets choice of Item aiming, ph_targets.hpp): the enemies and the map objects
-// ph_targets.cpp has a row for, on about Link's level, with where they are on the touch screen (`wide_extra`: its margins).
+// ph_targets.cpp has a row for, on about Link's level, with where they are on the touch screen (`wide_extra`: its margins;
+// `top`: the highest that counts, below 0 with the Shooting Range drawn as one picture, its targets over the counter).
 struct Here {
     float x = 0, y = 0, z = 0, facing = 0;  // (radians, 0 towards +z)
 };
 void world_entities(const Peek& peek, const mapobj::Typer& types, uint32_t cam, int wide_extra, std::vector<PhWorldEntity>& out, Here& link,
-                    ntr::TargetMotion* motion = nullptr, ntr::TargetLead lead = {});
+                    ntr::TargetMotion* motion = nullptr, ntr::TargetLead lead = {}, float top = 4.0f);
 
 struct Shown {
     bool on = false;
