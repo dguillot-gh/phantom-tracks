@@ -114,7 +114,7 @@ const StTargetRule* st_find_target_rule(uint32_t type_id, bool is_map_object) {
 void st_build_target_list(ntr::TargetItemKind item,
                           float link_x, float link_z,
                           const StWorldEntity* entities, int entity_count,
-                          ntr::TargetList& out) {
+                          ntr::TargetList& out, uint64_t lock_on_id) {
     out.clear();
     if (!ntr::ItemTargetEngine::item_uses_targets(item) || !entities || entity_count <= 0) {
         return;
@@ -148,6 +148,7 @@ void st_build_target_list(ntr::TargetItemKind item,
         cand.on_screen = e.on_screen;
         cand.hidden = e.hidden;
         cand.done = e.done;
+        cand.is_lock_target = lock_on_id != 0 && e.stable_id == lock_on_id;
 
         if (const StTargetRule* rule = st_find_target_rule(e.type_id, e.is_map_object)) {
             if ((rule->item_mask & mask) == 0) continue;

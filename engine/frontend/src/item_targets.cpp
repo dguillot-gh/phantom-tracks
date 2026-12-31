@@ -743,11 +743,21 @@ bool TargetAim::step(TargetItemKind item, const TargetList& now, bool touching, 
         hud_.visible = false;
         // (one button: what is not being drawn yet may still find a target)
         use_blocked_ = one_ ? pen_down && ctx.profile == AimProfile::Path : use_ || pen_down;
-        // A boomerang let go with nothing marked and nothing drawn: straight ahead of Link.
+        // A boomerang let go with nothing marked and nothing drawn: straight ahead of Link, or towards what he is locked
+        // on to (it is out of the pen's reach, TargetList::only_locked), as far as the pen goes that way.
         if (let_go && item == TargetItemKind::Boomerang && !pen_down && !mouse_) {
             const auto end = [](float from, float way, float most) { return std::clamp(from + way * kAhead, 4.0f, most); };
             points_ = 1, route_on_ = false;
             route_[0] = TargetPoint{end(ctx.anchor_x, ctx.facing_x, 251.0f), end(ctx.anchor_y, ctx.facing_y, 187.0f), 0};
+            if (const float dx = ctx.lock_x - ctx.anchor_x, dy = ctx.lock_y - ctx.anchor_y; ctx.lock && hypot2(dx, dy) > 2.0f) {
+                float part = 1.0f;  // (of the way there)
+                const auto within = [&part](float from, float way, float most) {
+                    if (from + way > most) part = std::min(part, std::max(0.0f, most - from) / way);
+                    else if (from + way < 4.0f) part = std::min(part, std::max(0.0f, from - 4.0f) / -way);
+                };
+                within(ctx.anchor_x, dx, 251.0f), within(ctx.anchor_y, dy, 187.0f);
+                route_[0].x = ctx.anchor_x + dx * part, route_[0].y = ctx.anchor_y + dy * part;
+            }
         }
         keys_ = false;
         return false;

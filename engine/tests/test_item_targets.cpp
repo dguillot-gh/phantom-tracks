@@ -1,6 +1,7 @@
 #include "aim_hint.hpp"
 #include "item_aim.hpp"
 #include "item_targets.hpp"
+#include "last_input.hpp"
 #include "one_button.hpp"
 #include "target_hud.hpp"
 
@@ -133,6 +134,16 @@ void test_hidden_done_unknown_boss_and_lockon() {
     list.push(locked);
     eng.update(in, list, hud);
     assert(eng.selected_id() == 99);
+
+    // Locked on to one that is not among them: no other in its place. Not locked on, or it is there: they all stay.
+    const int all = list.count;
+    list.only_locked(99);
+    assert(list.count == all);
+    list.count--;  // (the locked one, put in last)
+    list.only_locked(0);
+    assert(list.count == all - 1);
+    list.only_locked(99);
+    assert(list.count == 0);
 }
 
 void test_stick_flicks_all_directions_and_hold_free_aim() {
@@ -593,7 +604,9 @@ struct OneRig {
     ntr::TargetList list;
     bool was = false, was_b = false, ready = false, b = false;
     int downs = 0, x = -1, y = -1;  // times the pen went down, and where it was last
-    bool pen = false;
+    bool pen = false, lock = false;  // (locked on to something, its middle at lx, ly)
+    float lx = 0, ly = 0;
+    int late = 0, since = 0;  // the item is in his hands this many frames after it is asked for
     int kept = 0;  // frames the item stayed ready since the pen was up: the game throws a boomerang 10 frames after it
 
     explicit OneRig(const ItemRow& r) : row(r) { in.on = in.free = true, in.way = ntr::OneButton::way_of(r.profile, r.throws), in.path = r.profile == ntr::AimProfile::Path; }
@@ -604,6 +617,7 @@ struct OneRig {
             in.busy = rig.aim.pen_down() || rig.aim.routing() || rig.targets.throwing();
             in.takes_back = rig.targets.takes_back(), in.by_hand = rig.targets.by_hand();
             ready = one.step(in).ready;
+            since = ready ? since + 1 : 0;
             if (!ready) {
                 rig.aim.reset(), rig.targets.reset(), pen = false;
                 continue;
@@ -612,7 +626,8 @@ struct OneRig {
             rig.targets.set_one_button(one.active());
             one.shape(r);
             ntr::AimCtx c = ctx_for(row);
-            c.stand = one.stands();
+            c.stand = one.stands(), c.item_out = since > late;
+            if (lock) c.lock = true, c.lock_x = lx, c.lock_y = ly;
             const ntr::AimOut o = rig.step(row.item, list, c, r);
             if (o.touch.on) downs += !pen, x = o.touch.x, y = o.touch.y;
             pen = o.touch.on, kept = pen ? 0 : kept + 1;
@@ -764,6 +779,31 @@ void test_one_button_boomerang() {
     }
 }
 
+// A tap with nothing marked goes straight ahead of him; locked on to something the pen does not reach, that way to the edge.
+void test_one_button_boomerang_at_lock() {
+    const ItemRow& r = kItems[3];
+    const ntr::AimCtx c = ctx_for(r);
+    const auto tap = [&](OneRig& g) { g.run(true, 2), g.run(false, 200); };
+    OneRig ahead(r);
+    tap(ahead);
+    assert(ahead.downs == 1 && !ahead.ready);
+    for (const auto& [lx, ly] : {std::pair{-60.0f, 170.0f}, {310.0f, 60.0f}, {60.0f, 300.0f}, {40.0f, 150.0f}, {200.0f, -30.0f}}) {
+        for (const bool mouse : {false, true}) {  // (a mouse resting over the picture: the pen is not drawn there then)
+            for (const int late : {0, 12}) {
+                OneRig g(r);
+                g.lock = true, g.lx = lx, g.ly = ly, g.late = late;
+                g.raw.mouse_valid = mouse, g.raw.mouse_x = 200, g.raw.mouse_y = 20;
+                tap(g);
+                assert(g.downs == 1 && !g.ready && g.x >= 0 && g.x <= 255 && g.y >= 0 && g.y <= 191);
+                const float dx = lx - c.anchor_x, dy = ly - c.anchor_y, px = float(g.x) - c.anchor_x, py = float(g.y) - c.anchor_y;
+                const float far = std::hypot(dx, dy), went = std::hypot(px, py);
+                assert(went > 20.0f && (dx * px + dy * py) / (far * went) > 0.999f);  // (the same way)
+                if (lx == 40.0f) assert(g.at(40, 150));                               // (in reach: at it)
+            }
+        }
+    }
+}
+
 // Aimed by hand it stays so, however long the stick rests, until B gives the marks back.
 void test_one_button_free_aim_stays() {
     for (const int i : {0, 1, 2, 5, 6, 7}) {
@@ -784,13 +824,17 @@ void test_one_button_free_aim_stays() {
     }
 }
 
-// The line of buttons while a boomerang's targets are chosen: what it says, and that it keeps off the minimap.
+// The row of key hints while a boomerang's targets are chosen: what it says, and that it keeps off the minimap.
 void test_hint_line() {
     const ntr::AimHintKeys keys{"Stick", "RT", "B"};
-    const std::string line = ntr::aim_hint_text(ntr::AimHint::Chain, keys);
-    assert(line.find("Stick") != std::string::npos && line.find("RT") != std::string::npos && line.find("B ") != std::string::npos);
-    assert(ntr::aim_hint_text(ntr::AimHint::Chain, {"Stick", "", "B"}).find("throw") == std::string::npos);
-    assert(ntr::aim_hint_text(ntr::AimHint::None, keys).empty());
+    const auto parts = ntr::aim_hint_parts(ntr::AimHint::Chain, keys);
+    assert(parts.size() == 3 && parts[0].key == "Stick" && parts[1].key == "B" && parts[2].key == "RT");
+    for (const auto& p : parts) assert(!p.word.empty());
+    assert(ntr::aim_hint_parts(ntr::AimHint::Chain, {"Stick", "", "B"}).size() == 2);  // (a control not known: left out)
+    assert(ntr::aim_hint_parts(ntr::AimHint::None, keys).empty());
+    const ntr::AimHintKeys one{"Stick", "RT", "B", "RB"};  // (the one button throws; on Toggle nothing is let go)
+    assert(ntr::aim_hint_parts(ntr::AimHint::OneMark, one)[2].key == "RB");
+    assert(ntr::aim_hint_parts(ntr::AimHint::OneMark, one)[2].word != ntr::aim_hint_parts(ntr::AimHint::OneMark, one, true)[2].word);
     const auto apart = [](const ntr::Rect& a, const ntr::Rect& b) { return a.x >= b.x + b.w || b.x >= a.x + a.w || a.y >= b.y + b.h || b.y >= a.y + a.h; };
     for (const auto& [w, h] : {std::pair{640.f, 480.f}, {1280.f, 800.f}, {1280.f, 720.f}, {1680.f, 720.f}, {500.f, 470.f}}) {
         const ntr::Rect pic{0, 0, w, h};
@@ -802,6 +846,39 @@ void test_hint_line() {
         }
         assert(ntr::aim_hint_rect(pic, h * 0.6f, h * 0.05f, {}).w > 0);
     }
+}
+
+// The hints go by what was used last, at once, with the player's own buttons.
+void test_hint_controls() {
+    ntr::LastInput last;
+    ntr::AimHintNames pad{"A", "B", "RB", "RT", "(stick)", {}}, keys{"X", "Z", "W", "", "", {"I", "K", "J", "L"}};
+    const auto now = [&](bool there) {
+        const ntr::HintDevice d = ntr::hint_device(false, there, last.pad());
+        return ntr::aim_hint_parts(ntr::AimHint::OneMark, ntr::aim_hint_keys(d, d == ntr::HintDevice::Pad ? pad : keys));
+    };
+    last.pad_button();
+    assert(now(true)[0].key == "(stick)" && now(true)[1].key == "B" && now(true)[2].key == "RB");
+    last.keyboard();  // (in the middle of aiming)
+    assert(now(true)[1].key == "Z" && now(true)[2].key == "W");
+    const std::string arrows = now(true)[0].key;
+    keys.arrows = false;  // (other direction keys: their names)
+    assert(now(true)[0].key == "I K J L" && arrows != "I K J L");
+    last.pad_axis(1, 2, 30000);
+    assert(now(true)[2].key == "RB" && now(false)[2].key == "W");  // (unplugged: the keyboard's)
+    pad.r = "Y";
+    assert(now(true)[2].key == "Y");  // (R put on another button)
+    pad.r = "";
+    assert(now(true).size() == 2);  // (on none: nothing named)
+    pad.stick = "";
+    assert(!now(true)[0].key.empty());
+    // RT held picks a boomerang's targets with the right stick alone; with A as the use button either does.
+    pad.stick = "(stick)";
+    auto k = ntr::aim_hint_keys(ntr::HintDevice::Pad, pad);
+    assert(ntr::aim_hint_parts(ntr::AimHint::Chain, k)[0].key != "(stick)" && k.use == "RT");
+    pad.rt_free = false, k = ntr::aim_hint_keys(ntr::HintDevice::Pad, pad);
+    assert(ntr::aim_hint_parts(ntr::AimHint::Chain, k)[0].key == "(stick)" && k.use == "A");
+    // A phone: never the keyboard's.
+    assert(ntr::hint_device(true, false, false) == ntr::HintDevice::Screen && ntr::hint_device(true, true, false) == ntr::HintDevice::Pad);
 }
 
 void test_leading_what_walks() {
@@ -834,8 +911,10 @@ int main() {
     test_one_button_tap_hold_and_back();
     test_one_button_uses_again_with_rt();
     test_one_button_boomerang();
+    test_one_button_boomerang_at_lock();
     test_one_button_free_aim_stays();
     test_hint_line();
+    test_hint_controls();
     test_leading_what_walks();
     test_no_target_is_item_aware();
     test_the_pen_goes_to_the_target();

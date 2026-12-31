@@ -16,6 +16,7 @@
 #include "single_screen.hpp"
 #include "vehicle_hints.hpp"
 #include "aim_hint.hpp"
+#include "notice.hpp"
 
 namespace ntr {
 
@@ -157,7 +158,7 @@ inline void draw_single_minimap(GlPresenter& gl, const Frame& frame, const Rect&
     if (index < 0 && !left_out) gl.draw_hd_text(0, whole, 0, nullptr, 0, &r);
 }
 
-// A key hint (his pill): a dark rounded box `h` high with the control's keycap (`key`; none when empty: a tap on it)
+// A key hint: the small messages' box (notice.hpp) in the game's colours, `h` high, with the control's keycap (`key`; none when empty: a tap on it)
 // and what it does; a button's icon (button_icons.hpp) is drawn as it is, without the keycap. Returns the width (with
 // `draw` false, only that).
 // `key2`: a second keycap after the word.
@@ -174,7 +175,8 @@ inline float hint_pill(GlPresenter& gl, float x, float y, float h, const std::st
     const float w = pad + (kw > 0 ? kw + pad : 0.0f) + ww + pad + (kw2 > 0 ? kw2 + pad : 0.0f);
     if (!draw || ww <= 0) return ww > 0 ? w : 0.0f;
     const auto a = [&](uint32_t argb) { return (uint32_t(float(argb >> 24) * alpha) << 24) | (argb & 0xFFFFFFu); };
-    gl.round_box({x, y, w, h}, h * 0.3f, a(0xC81B1D24u));
+    const notice::Look& look = notice::hint_look();
+    notice::plate(gl, x, y, w, h, look, alpha);
     const auto keycap = [&](float at, float width, const std::string& name) {
         const float ky = y + (h - kh) / 2;
         gl.round_box({at, ky + kh * 0.08f, width, kh}, kh * 0.22f, a(0xBE15130Fu));
@@ -183,15 +185,37 @@ inline float hint_pill(GlPresenter& gl, float x, float y, float h, const std::st
     };
     float cx = x + pad;
     if (kw > 0 && icon) {
-        gl.label(cx, y + (h - icap) / 2, icap, key, 0xFFEDE6D2u, 0, 0, 0, alpha);
+        gl.label(cx, y + (h - icap) / 2, icap, key, look.ink, 0, 0, 0, alpha);
         cx += kw + pad;
     } else if (kw > 0) {
         keycap(cx, kw, key);
         cx += kw + pad;
     }
-    gl.label(cx, y + (h - cap) / 2, cap, word, 0xFFF6F1E4u, 0, 0, 0, alpha);
+    gl.label(cx, y + (h - cap) / 2, cap, word, look.ink, 0, 0, 0, alpha);
     if (kw2 > 0) keycap(cx + ww + pad, kw2, key2);
     return w;
+}
+
+// What the buttons do while an item is aimed (aim_hint.hpp): a row of these key hints, as high as the minimap's.
+inline void draw_aim_hint(GlPresenter& gl, const Rect& picture, const std::vector<AimHintPart>& parts, const Rect& keep_off) {
+    if (parts.empty()) return;
+    float h = std::min(picture.h, picture.w * 0.75f) * 0.062f;  // (a phone held upright: by its width)
+    const auto wide = [&](float high) {
+        float w = -high * 0.25f;
+        for (const AimHintPart& p : parts) {
+            const float one = hint_pill(gl, 0, 0, high, p.key, p.word, 1, false);
+            if (one <= 0) return 0.0f;  // (no HD font)
+            w += one + high * 0.25f;
+        }
+        return w;
+    };
+    float w = wide(h);
+    if (w <= 0) return;
+    if (const float most = picture.w * 0.92f; w > most) h *= most / w, w = wide(h);
+    const Rect r = aim_hint_rect(picture, w, h, keep_off);
+    if (r.w <= 0) return;
+    float x = r.x;
+    for (const AimHintPart& p : parts) x += hint_pill(gl, x, r.y, h, p.key, p.word, 0.9f) + h * 0.25f;
 }
 
 // The controls the key hints name (the window's thread works them out, as the title's Start): "" for none (touch:
@@ -213,7 +237,7 @@ struct HintKeys {
 // added to `hits`, and the minimap's own (a tap on it swaps to the map). `mini_on`: the player's minimap setting.
 // `shown`, 0..1: less while they step aside for the game's words (text_over_map). `pills`: the Minimap hints setting;
 // off, the minimap itself is still tapped. `item`: the equipped item as shown, kept clear (place_mini_hints).
-// `aside`: the minimap is out of the way for the aim (MiniMapFade::aside), so not there to tap; the pills stay.
+// `aside`: the minimap is out of the way (MiniMapFade::aside), so not there to tap, nor are its pills, which go with it.
 inline void draw_mini_hints(GlPresenter& gl, const SingleViews& s, bool mini_on, const HintKeys& keys, HintHits& hits,
                             float shown = 1.0f, bool pills = true, const Rect& item = {}, bool aside = false) {
     const float h = s.picture.h * 0.062f;
@@ -228,6 +252,7 @@ inline void draw_mini_hints(GlPresenter& gl, const SingleViews& s, bool mini_on,
     const float alpha = (mini_on && s.mini_shown ? 0.9f : 0.75f) * shown;
     hint_pill(gl, r.map.x, r.map.y, h, keys.map, "Map", alpha);
     hint_pill(gl, r.hide.x, r.hide.y, h, keys.hide, word, alpha);
+    if (aside && s.mini_shown) return;
     hits.add(r.map, HintAction::Map);
     hits.add(r.hide, HintAction::Hide);
 }

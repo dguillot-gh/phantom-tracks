@@ -357,6 +357,11 @@ add_executable(test_st_prompt test_st_prompt.cpp ${NTR_GAME_DIR}/frontend/src/st
 target_include_directories(test_st_prompt PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME st_prompt COMMAND test_st_prompt)
 
+# Lock-on (frontend/src/st_lock.cpp): which enemy, and when it is let go, on a made-up memory.
+add_executable(test_st_lock test_st_lock.cpp ${NTR_GAME_DIR}/frontend/src/st_lock.cpp ${NTR_GAME_DIR}/frontend/src/st_prompt.cpp ${NTR_GAME_DIR}/frontend/src/st_targets.cpp ${NTR_ENGINE_DIR}/frontend/src/item_targets.cpp)
+target_include_directories(test_st_lock PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME st_lock COMMAND test_st_lock)
+
 # Phantom Zelda's controls (frontend/src/st_zelda.cpp): her path record, the walk step's hooks, the icons, the controls.
 add_executable(test_st_zelda test_st_zelda.cpp ${NTR_GAME_DIR}/frontend/src/st_zelda.cpp ${NTR_GAME_DIR}/frontend/src/st_prompt.cpp ${NTR_GAME_DIR}/frontend/src/st_targets.cpp ${NTR_ENGINE_DIR}/frontend/src/item_targets.cpp
                ${NTR_ENGINE_DIR}/frontend/src/touch_seq.cpp)

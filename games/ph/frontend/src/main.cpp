@@ -1335,7 +1335,7 @@ public:
     // background (not in scripted test runs).
     void set_resume(bool continue_at_start, bool resume) { continue_ = continue_at_start, resume_ = resume; }
     void set_start_slot(int slot) { start_slot_ = slot; }  // (Migrate: that slot as soon as the game runs)
-    void set_gl(ntr::GlPresenter* gl) { gl_ = gl; }
+    void set_gl(ntr::GlPresenter* gl) { gl_ = gl, ntr::notice::hint_look() = ntr::notice::kSea; }  // (and its colours)
     ~Host() override {
         if (autosave_writer_.joinable()) autosave_writer_.join();  // (its files whole before the program ends)
     }
@@ -1835,7 +1835,7 @@ public:
         ntr::AimCtx actx = ph::aim::context([this](uint32_t a) { return rt_->peek32(a); },
                                                   held | (range_bow ? uint32_t(ntr::KeyR) : 0u), pad_play && link_free);
         if (range_bow && range_cam_) actx.sight_y = ph::minigames::kRangeSight;
-        if (lock_.shown()) actx.lock = true, actx.lock_x = lock_.middle_x(), actx.lock_y = lock_.middle_y();
+        if (lock_.on()) actx.lock = true, actx.lock_x = lock_.middle_x(), actx.lock_y = lock_.middle_y();  // (just off the picture too)
         const bool aiming = item && mode != 2 && s_.aim_mode.load() != 1 && ntr::ItemAim::supports(actx.profile);
         // (The right stick that aimed rests until it is let go: it would turn the free camera as the item is put away.)
         if (item) aim_stick_rest_ = std::hypot(overlay_raw.rx, overlay_raw.ry) >= 0.3f;
@@ -2045,6 +2045,7 @@ public:
             li.held = lock_lt_, li.able = able;
             if (li.held || lock_.on())
                 li.cam = ph::freecam::active_camera(peek, ph::freecam::camera_table(s_.europe)), li.margin = float(bot_extra);
+            li.item = item;
             const uint32_t was = lock_.actor();
             lock_.frame(peek, li, f);
             if (lock_.actor() != was && ph::padhooks::debug())
@@ -4552,7 +4553,7 @@ private:
                                           : one_.aiming() ? !aim_targeted_ ? ntr::AimHint::OneFree : targets_.chaining() ? ntr::AimHint::OneChain : ntr::AimHint::OneMark
                                           : !one_.active() && aim_targeted_ && targets_.chaining() ? ntr::AimHint::Chain : ntr::AimHint::None;
             if (view.vehicle_hints && aim_hint != ntr::AimHint::None)  // (what the buttons do: a boomerang's targets, the one button)
-                ntr::draw_aim_hint(*gl_, v.bottom, ntr::aim_hint_text(aim_hint, hint_keys.aim, s_.item_hold.load() == 1),
+                ntr::draw_aim_hint(*gl_, v.bottom, ntr::aim_hint_parts(aim_hint, hint_keys.aim, s_.item_hold.load() == 1),
                                    single ? (single_.mini_shown ? single_.mini : ntr::Rect{})
                                           : ntr::Rect{float(ntr::pad::map_x.load()), float(ntr::pad::map_y.load()), float(ntr::pad::map_w.load()), float(ntr::pad::map_h.load())});
             draw_vehicle_zones();
@@ -4705,9 +4706,10 @@ private:
                 if (named) over = ntr::MiniMapFade::Aside;
                 if (temple_floor() && over == ntr::MiniMapFade::Clear) mini_fade_.frame(temple_map_look(single_.mini, v.bottom, extra, float(h)));
                 else mini_fade_.frame(over);
-                if (!named && !choice_.active && temple_floor())
+                // (the hints go and come back with the map)
+                if (over != ntr::MiniMapFade::Aside && temple_floor())
                     hint_fade_.frame(temple_hints_look(ph::temple::beside_map(single_.mini, single_.picture), v.bottom, extra));
-                else hint_fade_.frame(named || choice_.active ? ntr::MiniMapFade::Aside : ntr::MiniMapFade::Clear);
+                else hint_fade_.frame(over == ntr::MiniMapFade::Aside ? over : ntr::MiniMapFade::Clear);
             }
             const int map_engine = ntr::engine_of_screen(0, frame.wide_layer);
             if (single_.mini_shown)
@@ -5601,6 +5603,7 @@ private:
         const char* course = ph::warp::course_name(ph::warp::current_course());
         if (!course || std::strncmp(course, "boss", 4) != 0)  // (a boss has its own weak points: aimed at by the player)
             ph::ph_build_target_list(item, link.x, link.z, lock_.actor(), target_things_.data(), int(target_things_.size()), list);
+        if (!aim_targeted_) list.only_locked(lock_.actor());  // (what is aimed at already stays)
         list.facing_x = std::sin(link.facing), list.facing_z = std::cos(link.facing);
         return targets_.step(item, list, touching, aim_.routing(), aim_.pen_down(), aim_tuning(), ctx, raw);
     }
@@ -8785,11 +8788,12 @@ int main(int argc, char** argv) {
         {  // "Button names in text": the controls the game's text names (ph_dialogue.hpp)
             ph::dialogue::set_enabled(settings.button_text && !rom_patched);
 #ifdef __ANDROID__
-            SDL_Gamepad* hint_pad = pads.empty() ? nullptr : pads.front();
+            constexpr bool phone = true;
 #else
             // (the hints name the keyboard's keys, a controller plugged in or not, until the player uses it: last_input.hpp)
-            SDL_Gamepad* hint_pad = pads.empty() || !last_input.pad() ? nullptr : pads.front();
+            constexpr bool phone = false;
 #endif
+            SDL_Gamepad* hint_pad = ntr::hint_device(phone, !pads.empty(), last_input.pad()) == ntr::HintDevice::Pad ? pads.front() : nullptr;
             TextControls tc = text_controls(settings.buttons, settings.pad_play && !rom_patched, settings.stick,
                                             settings.pad_mode, hint_pad, settings.button_icons);
             if (!(tc == text_shown)) text_shown = tc, ph::dialogue::set_controls(tc.scheme, tc.names);
@@ -8862,10 +8866,17 @@ int main(int argc, char** argv) {
                                : icons_on  ? ntr::icons::ds_button_icon(ds)
                                            : std::string(ntr::kDsButtonNames[ds]);
                     };
-                    hk.aim.use = pad_names && rt_free ? pad_text_name(pad, ntr::kPadRightTrigger, icons_on) : of(ntr::kDsA);
-                    hk.aim.back = of(ntr::kDsB), hk.aim.item = of(ntr::kDsR);
-                    const std::string stick = icons_on && pad_names ? ntr::icons::pad_icon(ntr::icons::pad_family(pad), ntr::icons::kStick) : "";
-                    hk.aim.pick = !stick.empty() ? stick : key_names ? ntr::tr("Arrows", "Flechas") : ntr::tr("Stick", "Palanca");
+                    ntr::AimHintNames an;
+                    an.a = of(ntr::kDsA), an.b = of(ntr::kDsB), an.r = of(ntr::kDsR), an.rt_free = rt_free;
+                    if (pad_names) an.rt = pad_text_name(pad, ntr::kPadRightTrigger, icons_on);
+                    if (pad_names && icons_on) an.stick = ntr::icons::pad_icon(ntr::icons::pad_family(pad), ntr::icons::kStick);
+                    if (key_names) {
+                        const auto& key = settings.buttons.key;
+                        an.arrows = key[ntr::kDsUp] == SDL_SCANCODE_UP && key[ntr::kDsDown] == SDL_SCANCODE_DOWN &&
+                                    key[ntr::kDsLeft] == SDL_SCANCODE_LEFT && key[ntr::kDsRight] == SDL_SCANCODE_RIGHT;
+                        for (int i = 0; i < 4; i++) an.ways[i] = of(ntr::kDsUp + i);
+                    }
+                    hk.aim = ntr::aim_hint_keys(pad_names ? ntr::HintDevice::Pad : key_names ? ntr::HintDevice::Keys : ntr::HintDevice::Screen, an);
                 }
                 if (!(hk == hint_keys_shown)) {
                     hint_keys_shown = hk;
