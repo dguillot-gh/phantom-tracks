@@ -1563,6 +1563,12 @@ public:
             loaded[i] = rt_->peek32(st::addresses().overlay_manager + 4u * uint32_t(i));
         ntr::AimCtx actx = st::aim::context([this](uint32_t a) { return rt_->peek32(a); }, ready,
                                                   pad_play && link_free, loaded, st::actions::kOverlaySlots);
+        // (in the Pirate Hideout he turns with the bow and never walks: the heading of his walk stays where it was, so a tap
+        // goes the way he himself faces)
+        if (s_.aim_mode.load() == 3 && st::warp::current_course() == 59) {
+            float a = 0;
+            if (st::prompt::link_heading([this](uint32_t at) { return rt_->peek32(at); }, a)) actx.facing_x = std::sin(a), actx.facing_y = std::cos(a);
+        }
         actx.range_px = st::aim::reach(st::warp::current_course(), actx.item, actx.range_px);
         s_.link_x = int(actx.anchor_x), s_.link_y = int(actx.anchor_y);
         const bool aiming = item && mode != 2 && s_.aim_mode.load() != 1 && ntr::ItemAim::supports(actx.profile);
@@ -5018,7 +5024,10 @@ private:
         st::prompt::aim_camera().tick();
         const char* course = st::warp::course_name(st::warp::current_course());
         const bool boss = course && std::strncmp(course, "b_", 2) == 0;  // (it has its own weak points: aimed at by the player)
-        if (!boss && st::prompt::aim_camera().get(peek, cam) &&
+        // (the Whip Race and the Pirate Hideout are one view over both screens, and this camera only one half's: a mark would be a
+        // screen too low. There the player aims.)
+        const bool joined = st::warp::joined_minigame(st::warp::current_course());
+        if (!boss && !joined && st::prompt::aim_camera().get(peek, cam) &&
             st::prompt::world_entities(peek, st::prompt::release(), cam, s_.wide_layer.load() != 0 ? s_.wide_extra.load() : 0, target_things_, link,
                                        &target_motion_, st::st_item_lead(item))) {
             st::st_build_target_list(item, link.x, link.z, target_things_.data(), int(target_things_.size()), list);
