@@ -322,6 +322,49 @@ static void test_follow_and_lock() {
         CHECK(d115 > d119 && d119 > d119_9 && d119_9 >= d120);
         CHECK(d119_9 < 0.001f && d120 == 0.0f && d120_1 == 0.0f);
     }
+
+    // Behind Link also where the game's own camera does not look north: the picture's camera (base + turn) ends up
+    // opposite the way he faces, and with a locked enemy opposite the way to it.
+    for (const float base : {0.0f, 0.7f, -1.4f, 3.0f}) {
+        FreeCam fc;
+        FollowIn f;
+        f.on = true, f.moving = true, f.base_yaw = base, f.link_yaw = wrap_pi(base + kPi + 0.9f);
+        for (int i = 0; i < 400; i++) fc.frame(true, true, true, 0, 0, 7, false, kOutdoors, f);
+        CHECK(near(wrap_pi(base + fc.yaw() - f.link_yaw - kPi), 0.0f, 0.02f));
+        f.locked = true, f.lock_yaw = wrap_pi(f.link_yaw + 2.0f);
+        for (int i = 0; i < 200; i++) fc.frame(true, true, true, 0, 0, 7, false, kOutdoors, f);
+        CHECK(near(wrap_pi(base + fc.yaw() - f.lock_yaw - kPi), 0.0f, 0.02f));
+    }
+
+    // Where the game's camera stands: north of what it looks at is pi, east pi/2.
+    {
+        const float l[3] = {1, 0, 1}, south[3] = {1, 5, 9}, east[3] = {9, 5, 1}, north[3] = {1, 5, -9};
+        CHECK(near(view_yaw(south, l), 0.0f) && near(view_yaw(east, l), kPi * 0.5f));
+        CHECK(near(std::fabs(view_yaw(north, l)), kPi));
+    }
+}
+
+// Follow Link's "he walks": by his place, not by a button.
+static void test_walking() {
+    using ntr::freecam::Walking;
+    constexpr float kPi = 3.14159265f;
+    Walking w;
+    float x = 3, z = -2;
+    CHECK(!w.step(x, z, 0));                                  // the first look says nothing
+    for (int i = 0; i < 10; i++) CHECK(!w.step(x, z, 0));     // standing
+    for (int i = 0; i < 20; i++) {                            // walking south, moved in every other frame
+        if (i % 2 == 0) z += 0.1f;
+        CHECK(w.step(x, z, 0));
+    }
+    int still = 0;
+    while (w.step(x, z, 0) && still < 60) still++;
+    CHECK(still < 8);                                         // he stopped: soon over
+    for (int i = 0; i < 20; i++) CHECK(!w.step(x += 0.1f, z, 0));     // carried sideways
+    for (int i = 0; i < 20; i++) CHECK(!w.step(x, z -= 0.1f, 0));     // knocked back
+    CHECK(!w.step(x, z += 40.0f, 0));                         // set down somewhere else
+    CHECK(w.step(x += 0.02f, z, kPi * 0.5f));                 // slowly, to the east
+    w.reset();
+    CHECK(!w.step(x += 0.1f, z, kPi * 0.5f));                 // after a reset: the first look again
 }
 
 int main() {
@@ -333,6 +376,7 @@ int main() {
     test_controllers();
     test_limits();
     test_follow_and_lock();
+    test_walking();
     if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);
     else std::printf("freecam: all tests passed\n");
     return failures ? 1 : 0;

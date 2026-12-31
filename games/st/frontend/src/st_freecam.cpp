@@ -12,6 +12,7 @@ ntr::freecam::FreeCam g_state;
 bool g_enabled = false;
 uint32_t g_play_camera = 0;
 bool g_following = true;
+float g_view = 0;  // the game's own view, before the turn (game_view_yaw)
 float g_last[3] = {};           // where the game had it at its last update
 constexpr float kCut = 3.0f;    // (moved farther than this in one update: the game cut to another view)
 // The camera swung: the position the game gave it, the one put in its place, and the turn.
@@ -29,6 +30,7 @@ bool enabled() { return g_enabled; }
 void note_play_camera(uint32_t camera) { g_play_camera = camera; }
 uint32_t play_camera() { return g_play_camera; }
 bool following() { return g_following; }
+float game_view_yaw() { return g_view; }
 uint32_t turn_of(uint32_t camera) { return camera && camera == g_swung.cam ? g_swung.turn : 0; }
 
 }  // namespace st::freecam
@@ -54,6 +56,7 @@ extern "C" int st_freecam_place(NtrCpu* c) {
     float p[3], l[3], np[3];
     for (int i = 0; i < 3; i++)
         p[i] = detail::q12(ntr_rd32(c, cam + kPos + 4 * i)), l[i] = detail::q12(ntr_rd32(c, cam + kTarget + 4 * i));
+    g_view = ntr::freecam::view_yaw(p, l);
     const bool was = g_following;
     g_following = ntr_rd32(c, cam + kMode) == cam + kPlayMode;
     const float moved = std::hypot(p[0] - g_last[0], p[1] - g_last[1], p[2] - g_last[2]);

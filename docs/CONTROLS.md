@@ -134,6 +134,8 @@ next or the one before. With no Adventure menu (switched off) D-pad Up or V goes
 floor each time, and from the last back to B1. L and R use the items there as everywhere else.
 Free camera (off by default, both games; in Spirit Tracks the USA release only) puts the camera on the right stick on land: all the way round
 outdoors, 45 degrees either way in temples and other rooms built for the DS's own view. It needs a controller.
+Its choice Follow Link also turns the view slowly behind Link while he walks, by stick, keys or stylus; the right stick stops that for a second.
+In Phantom Hourglass, with Lock-on on, it turns to the locked enemy.
 In Spirit Tracks a scene or a conversation shows the game's own view, and the train's camera is not touched.
 The Adventure menu (on by default, in Spirit Tracks on the USA release only; Controls > Adventure menu) replaces the game's Menu: Start (Enter), a
 click or tap on the Menu button, V, or D-pad Left held a quarter of a second on a gamepad (Up on the ship and the train) opens one menu with Items, Collection,

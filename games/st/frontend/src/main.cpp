@@ -1847,8 +1847,13 @@ public:
                              int(free_cam_steer), (unsigned long long)f);
             ntr::freecam::FollowIn follow;
             if (fc_mode == ntr::freecam::kFollowLink && free_cam_steer) {
-                follow.on = st::prompt::link_heading([this](uint32_t a) { return rt_->peek32(a); }, follow.link_yaw);
-                follow.moving = (vraw_.lx * vraw_.lx + vraw_.ly * vraw_.ly) > 0.04f;
+                float x = 0, z = 0;
+                follow.on = st::prompt::link_place([this](uint32_t a) { return rt_->peek32(a); }, x, z, follow.link_yaw);
+                if (follow.on) follow.moving = follow_walk_.step(x, z, follow.link_yaw);
+                else follow_walk_.reset();
+                follow.base_yaw = st::freecam::game_view_yaw();
+            } else {
+                follow_walk_.reset();
             }
             st::freecam::set_enabled(enabled);
             st::freecam::state().frame(enabled, on, free_cam_steer, vraw_.rx, vraw_.ry, 0, dialogue || cutscene,
@@ -4616,6 +4621,7 @@ private:
     uint64_t fps_since_ = 0, fps_frames_ = 0, fps_pictures_ = 0;  // (the FPS counter)
     std::chrono::steady_clock::time_point next_{};
     ntr::GlPresenter* gl_ = nullptr;  // (null: the phone's fallback, the main thread draws)
+    ntr::freecam::Walking follow_walk_;  // the free camera's Follow Link: does he walk?
     ntr::VehicleRaw vraw_;  // the vehicle controls' input this frame (on_frame)
     bool rub_prompt_ = false;  // the game wants the stylus rubbed (st::rub_asked)
     uint32_t rub_keys_ = 0;    // A and B as held last frame, for it

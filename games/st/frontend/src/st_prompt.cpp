@@ -354,4 +354,11 @@ bool link_heading(const Peek& peek, float& facing) {
     return true;
 }
 
+bool link_place(const Peek& peek, float& x, float& z, float& facing) {
+    float px, py, pz, ang;
+    if (!link_world(peek, px, py, pz, ang)) return false;
+    x = px, z = pz, facing = ang;
+    return true;
+}
+
 }  // namespace st::prompt

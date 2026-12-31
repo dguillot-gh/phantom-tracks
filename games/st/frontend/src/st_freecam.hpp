@@ -64,5 +64,7 @@ uint32_t play_camera();
 bool following();
 // The turn `camera`'s angle has been given (game angle units, 0x10000 a turn; 0: it is not the turned one).
 uint32_t turn_of(uint32_t camera);
+// Where the game's own camera stands round the point it looks at (free_camera.hpp view_yaw), at its last update.
+float game_view_yaw();
 
 }  // namespace st::freecam

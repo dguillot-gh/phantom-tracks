@@ -37,10 +37,36 @@ inline float wrap_pi(float a) {
 // Inputs for Follow Link mode (free_cam == 2). Pure: no game memory.
 struct FollowIn {
     bool on = false;       // free_cam == 2
-    bool moving = false;   // Link is walking (left stick pushed)
+    bool moving = false;   // Link is walking (Walking, below)
     float link_yaw = 0;    // Link's world facing angle (radians: 0 = +z, pi/2 = +x)
     bool locked = false;   // Lock-on setting is on and an enemy is locked
     float lock_yaw = 0;    // Angle from Link to the locked enemy (radians: 0 = +z, pi/2 = +x)
+    float base_yaw = 0;    // The way from the look-at point back to the game's own camera (view_yaw): the turn starts there
+};
+
+// The way from a camera's look-at point `l` back to the camera `p`, on the ground (radians: 0 = +z, pi/2 = +x).
+inline float view_yaw(const float p[3], const float l[3]) { return std::atan2(p[0] - l[0], p[2] - l[2]); }
+
+// Does Link walk? By his place, so whatever moves him counts alike: the stick, the arrow keys, the D-pad, the stylus.
+// Only the way he faces: a lift, a belt or a blow that carries him is no walk, nor is a jump to another place.
+class Walking {
+public:
+    bool step(float x, float z, float facing) {
+        const float dx = x - x_, dz = z - z_, d = std::sqrt(dx * dx + dz * dz);
+        const bool walked = have_ && d > kLeast && d < kJump && dx * std::sin(facing) + dz * std::cos(facing) > 0.5f * d;
+        if (walked) hold_ = kHold;
+        else if (hold_ > 0) hold_--;
+        x_ = x, z_ = z, have_ = true;
+        return hold_ > 0;
+    }
+    void reset() { *this = Walking(); }
+
+private:
+    static constexpr float kLeast = 0.004f, kJump = 1.5f;
+    static constexpr int kHold = 6;  // (frames: the game does not move him in every one)
+    float x_ = 0, z_ = 0;
+    bool have_ = false;
+    int hold_ = 0;
 };
 
 constexpr int kFollowWaitFrames = 60;          // ~1 s at 60 fps after right stick is let go
@@ -55,12 +81,12 @@ inline float follow_delta(float current_yaw, const FollowIn& f, int wait_left) {
     if (!f.on) return 0.0f;
     constexpr float kPi = 3.14159265f;
     if (f.locked) {
-        const float target = wrap_pi(f.lock_yaw - kPi);
+        const float target = wrap_pi(f.lock_yaw - kPi - f.base_yaw);
         const float diff = wrap_pi(target - current_yaw);
         return std::fabs(diff) < 0.002f ? diff : diff * kFollowLockRate;
     }
     if (!f.moving || wait_left > 0) return 0.0f;
-    const float target = wrap_pi(f.link_yaw - kPi);
+    const float target = wrap_pi(f.link_yaw - kPi - f.base_yaw);
     const float diff = wrap_pi(target - current_yaw);
     const float adiff = std::fabs(diff);
     if (adiff >= kFollowMaxDiff) return 0.0f;

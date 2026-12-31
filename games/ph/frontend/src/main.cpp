@@ -1790,10 +1790,14 @@ public:
             ntr::freecam::FollowIn follow;
             if (fc_mode == ntr::freecam::kFollowLink && cam != 0) {
                 follow.on = true;
-                follow.moving = (vraw_.lx * vraw_.lx + vraw_.ly * vraw_.ly) > 0.04f;
                 follow.link_yaw = float(rt_->peek32(ph::prompt::kPlayerAngle) & 0xFFFFu) * (6.2831853f / 65536.0f);
+                follow.moving = follow_walk_.step(ntr::freecam::detail::q12(rt_->peek32(ph::prompt::kPlayerPos)),
+                                                  ntr::freecam::detail::q12(rt_->peek32(ph::prompt::kPlayerPos + 8)), follow.link_yaw);
+                follow.base_yaw = ph::freecam::game_view_yaw();
                 follow.locked = s_.lock_on.load() && lock_.on();
                 follow.lock_yaw = lock_.angle();
+            } else {
+                follow_walk_.reset();
             }
             ph::freecam::set_enabled(enabled);
             ph::freecam::state().frame(enabled, on, cam != 0, float((right_rests ? 0 : s_.right_x.load())) / 1000.0f,
@@ -5043,6 +5047,7 @@ private:
     ph::Stick stick_;
     ntr::TouchTurns turns_;
     ph::actions::Layout play_;    // Button actions (ph_actions.hpp)
+    ntr::freecam::Walking follow_walk_;  // the free camera's Follow Link: does he walk?
     ntr::VehicleRaw vraw_;  // the vehicle controls' input this frame (on_frame)
     ntr::TouchSeq seq_;  // the vehicle controls' taps and drags, first in the touch chain (on_frame)
     // The adventure menu (ph_adventure.hpp): its state, what it shows, the atlas taken by the presenter; the buttons

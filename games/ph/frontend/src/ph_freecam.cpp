@@ -15,6 +15,7 @@ FreeCam g_state = [] {
 }();
 bool g_enabled = false;
 float g_applied = 0;  // the turn on the active camera (applied_yaw)
+float g_view = 0;     // the game's own view, before the turn (game_view_yaw)
 // The last camera swung: the position the game gave it, and the one put in its place.
 struct Swung {
     uint32_t cam = 0, game[3] = {}, placed[3] = {};
@@ -25,6 +26,7 @@ FreeCam& state() { return g_state; }
 void set_enabled(bool on) { g_enabled = on; }
 bool enabled() { return g_enabled; }
 float applied_yaw() { return g_enabled ? g_applied : 0.0f; }
+float game_view_yaw() { return g_view; }
 
 }  // namespace ph::freecam
 
@@ -58,6 +60,7 @@ extern "C" void ph_camera_update(NtrCpu* c, const uint32_t* args) {
     float p[3], l[3], np[3];
     for (int i = 0; i < 3; i++)
         p[i] = detail::q12(ntr_rd32(c, cam + 0x260 + 4 * i)), l[i] = detail::q12(ntr_rd32(c, cam + 0x26C + 4 * i));
+    g_view = ntr::freecam::view_yaw(p, l);
     int32_t m[12];
     const float yaw = fc.yaw() * fc.weight();
     if (!orbit(p, l, yaw, fc.height() * fc.weight(), np, m)) return;
