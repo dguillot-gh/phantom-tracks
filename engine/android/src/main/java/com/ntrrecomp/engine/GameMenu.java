@@ -1078,7 +1078,7 @@ final class GameMenu {
         });
         int every = 0;
         for (int i = 0; i < AUTOSAVE_MINUTES.length; i++)
-            if (prefs.getInt("autosave", 0) >= AUTOSAVE_MINUTES[i]) every = i;
+            if (prefs.getInt("autosave", MenuRows.AUTOSAVE_DEFAULT) >= AUTOSAVE_MINUTES[i]) every = i;
         choiceRow(list, "game.autosave", null, new String[] {"Off", "5 min", "10 min", "15 min", "30 min"}, every, null,
                 i -> {
                     prefs.edit().putInt("autosave", AUTOSAVE_MINUTES[i]).apply();
@@ -1783,7 +1783,7 @@ final class GameMenu {
 
     /** The cards shown: the slots, and the autosaves once there is one (or Autosave is on). */
     private int cards() {
-        boolean any = prefs.getInt("autosave", 0) > 0;
+        boolean any = prefs.getInt("autosave", MenuRows.AUTOSAVE_DEFAULT) > 0;
         for (int i = SLOTS + 1; i <= SLOTS + AUTOSAVES; i++) any |= slotFile(i, "state").isFile();
         return any ? SLOTS + AUTOSAVES : SLOTS;
     }

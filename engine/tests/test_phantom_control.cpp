@@ -55,7 +55,10 @@ struct Fake : IPhantomControlAdapter {
     void call() override { log += "call "; }
     void warp_to(const PhantomTarget& t) override { log += "warp ", last = t.id; }
     void hop_off(float, float) override { log += "hop "; }
-    void focus(bool her) override { log += her ? "her " : "him "; }
+    void focus(bool her) override {
+        log += her ? "her " : "him ";
+        if (!c.link_riding) c.view_on_her = her;  // (aboard the view stays Link's)
+    }
     std::string take() { return std::exchange(log, std::string()); }
 };
 
@@ -145,6 +148,11 @@ void swap() {
     r.in = {};
     r.step(3);
     CHECK(r.g.take() == "stop ");  // let go: once
+    r.g.c.view_on_her = false, r.step(3);  // the game gave the view back to Link (#538): her next step has it, once
+    CHECK(r.g.take().empty());
+    r.in.lx = 1, r.step(3);
+    CHECK(r.g.take() == "her steer steer steer " && r.g.c.view_on_her);
+    r.in = {}, r.step(), r.g.take();
     r.tap_swap();
     CHECK(r.out.state == S::LinkActive && r.out.swapped && r.g.take() == "him ");
     r.g.c.view_on_her = true, r.step(2);  // the view turned to her by itself: Link's next step brings it back

@@ -15,6 +15,7 @@ constexpr uint32_t kStates = 0x027E0D8C;
 constexpr uint32_t kRiding = 0x78, kPathTargets = 0xE4, kFlags = 0x104, kHer = 0x328;
 constexpr uint32_t kViewHers = 0x20, kZeldaRef = 0x00010100;
 constexpr uint32_t kHerFacing = 0x30, kHerForm = 0x84, kHerFollows = 0xE8, kPathIndex = 0xAF8;
+constexpr uint32_t kTargetPoints = 0x24, kTargetPointsEnd = 0x2C;  // (in the list of her path's targets)
 constexpr uint32_t kActorRef = 0x8C, kObjectRef = 0x38, kEnemyFlag = 0x40;
 constexpr uint32_t kEyeOpen = 0xB8;  // (an eye: 0x10 while it is open)
 constexpr int kStand = 0x02, kWalk = 0x06, kWalkTo = 0x07, kCome = 0x09, kGhost = 0x0C, kSwing = 0x0E, kGuard = 0x1F, kRollUp = 0x24, kRoll = 0x25,
@@ -209,8 +210,11 @@ bool PhantomAdapter::write_path(const std::vector<Vec3>& points, uint32_t target
     set_points(m_, p, n);
     const uint32_t list = m_.r32(kLand + kPathTargets), data = ram(list) ? m_.r32(list + 8) : 0;
     if (ram(data)) {
-        if (target) m_.w32(data, target);
+        // Two lists side by side: the things, and the path's point each is at (the last one). The game takes a thing that
+        // is gone (an enemy beaten) out of both: with the second left empty it would run on through all of the memory.
+        if (target) m_.w32(data, target), m_.w16(list + kTargetPoints, uint16_t(n - 1));
         m_.w32(list + 0xC, data + (target ? 4 : 0));
+        m_.w32(list + kTargetPointsEnd, list + kTargetPoints + (target ? 2 : 0));
     }
     return true;
 }
