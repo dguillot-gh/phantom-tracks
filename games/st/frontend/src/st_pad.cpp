@@ -75,6 +75,7 @@ int g_walk_angle = -1;
 uint32_t g_touch = 0;                    // the touch movement's object, whose angles a stroke goes by
 constexpr float kLockThrow = 7.0f;       // units: what he carries is thrown at it from this near
 constexpr uint64_t kLockStroke = 12;     // frames of a stroke that go at it
+constexpr uint64_t kLockTurn = 4;        // and that he is turned to it (the field may update every second frame)
 constexpr uint32_t kLockPace = 0x70000;  // the jog (112 pixels, st_stick.cpp)
 
 ntr::CornerHop g_corner;  // the direction keys at the corner of a ledge
@@ -258,9 +259,14 @@ extern "C" void st_pad_face_pre(NtrCpu* c) {
     g_walk_angle = -1;
 }
 extern "C" void st_pad_face_post(NtrCpu* c, const uint32_t*) {
-    if (!g_active || !g_locked || !g_lock_face || g_act.on() || g_free <= 0 || !link_walks(c)) return;
+    if (!g_active || !g_locked || !g_lock_face || g_act.on() || g_free <= 0) return;
     const uint32_t at = link_angle_at(c);
     if (!at) return;
+    if (g_slash_frame && g_frame - g_slash_frame <= kLockTurn) {  // (a stroke to the side turns him 30 degrees past its way: at the enemy)
+        ntr_wr16(c, at, g_lock_angle);
+        return;
+    }
+    if (!link_walks(c)) return;
     g_walk_angle = int(ntr_rd16(c, at));
     ntr_wr16(c, at, g_lock_angle);
 }
@@ -329,7 +335,7 @@ extern "C" int st_pad_action(NtrCpu* c) {
             if (const uint32_t at = link_angle_at(c)) {
                 ntr_wr16(c, at, g_lock_angle), g_walk_angle = -1;
                 ntr_wr16(c, c->r[6], g_lock_angle);  // (func_ov000_02088910's own answer: the stroke's angle)
-                if ((g_held & kDirs) && g_touch) ntr_wr16(c, g_touch + 0x44, g_lock_angle), ntr_wr16(c, g_touch + 0x46, g_lock_angle);
+                if ((g_held & kDirs) && g_touch) ntr_wr16(c, g_touch + 0x42, g_lock_angle), ntr_wr16(c, g_touch + 0x44, g_lock_angle), ntr_wr16(c, g_touch + 0x46, g_lock_angle);
             }
     }
     c->r[0] = r;
