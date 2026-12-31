@@ -35,6 +35,8 @@ std::atomic<bool> resume_request{false};
 std::atomic<int> stick_x{0}, stick_y{0};
 std::atomic<int> stick_mode{-1};
 std::atomic<int> textures{-1};
+std::atomic<int> link_clothes{-1};
+std::atomic<bool> link_clothes_ok{false};
 std::atomic<int> fixes{-1};
 std::atomic<int> interpolate{-1};
 std::atomic<int> frame_rate{-1};

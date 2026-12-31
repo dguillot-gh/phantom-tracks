@@ -747,6 +747,17 @@ bool copy_legacy_install(const fs::path& src, const fs::path& dst) {
 
 bool is_on(const std::string& v) { return v == "1" || v == "on"; }
 
+int resolve_link_clothes(const std::map<std::string, std::string>& cfg, bool allow_purple) {
+    if (auto it = cfg.find("link_clothes"); it != cfg.end() && !it->second.empty()) {
+        std::string v = it->second;
+        for (char& c : v) c = char(std::tolower(static_cast<unsigned char>(c)));
+        if (v == "red" || v == "1") return 1;
+        if (v == "blue" || v == "2") return 2;
+        if (v == "purple" || v == "3") return allow_purple ? 3 : 0;
+    }
+    return 0;
+}
+
 int resolve_tex_filter(const std::map<std::string, std::string>& cfg) {
     if (auto it = cfg.find("tex_filter"); it != cfg.end() && !it->second.empty()) {
         const std::string& v = it->second;
@@ -827,6 +838,8 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
     const int scale_idx = scale == "2" ? 0 : scale == "6" ? 2 : scale == "8" ? 3 : 1;
 
     const int tex_idx = resolve_tex_filter(cfg);
+    const bool clothes_purple = game_id != "ph";
+    const int clothes_idx = resolve_link_clothes(cfg, clothes_purple);
     const int fr_idx = resolve_frame_rate(cfg);
 
     const std::string wide = get("wide", "");
@@ -892,6 +905,12 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
                       : std::vector<std::string>{"Off", "Smooth"},
          ren_idx == 1 ? tex_idx : 0, ren_idx == 1 ? std::vector<bool>(8, true) : std::vector<bool>{true, false},
          Kind::Stepper, int(Category::Graphics), ren_idx == 1 ? "OpenGL renderer" : "OpenGL renderer only", "tex_filter"},
+        {"Link's clothes",
+         clothes_purple ? std::vector<std::string>{"Original", "Red", "Blue", "Purple"}
+                        : std::vector<std::string>{"Original", "Red", "Blue"},
+         gpu ? clothes_idx : 0,
+         clothes_purple ? std::vector<bool>{true, gpu, gpu, gpu} : std::vector<bool>{true, gpu, gpu},
+         Kind::Stepper, int(Category::Graphics), gpu ? "Multiplayer costume colour" : "OpenGL or Compute renderer only", "link_clothes"},
         {"Picture scaling", {"Sharp pixels", "Smooth"}, is_on(get("smooth", "0")) ? 1 : 0, {}, Kind::Stepper, int(Category::Graphics), "", "smooth"},
         {"Screen filter",
          {"None", "Sharp pixels", "Smooth edges", "CRT", "Scanlines", "LCD Grid", "Handheld Color",
@@ -1042,7 +1061,7 @@ std::vector<std::pair<std::string, std::string>> defaults_for_category(int categ
         case Category::Display:
             return {{"layout", "bottom"}, {"fullscreen", "0"}, {"fps", "0"}, {"fps_corner", "1"}};
         case Category::Graphics:
-            return {{"renderer", "opengl"}, {"scale", "4"}, {"tex_filter", "0"}, {"smooth", "0"},
+            return {{"renderer", "opengl"}, {"scale", "4"}, {"tex_filter", "0"}, {"link_clothes", "original"}, {"smooth", "0"},
                     {"screen_filter", "0"}, {"filter_strength", "100"}, {"upscaler", "off"}, {"upscaler_sharpness", "50"},
                     {"fixes", "0"}, {"wide", "0"}, {"wide_mode", "1"}, {"frame_rate", "0"}};
         case Category::Audio:
@@ -1124,6 +1143,12 @@ void build_launch_args(std::vector<std::string>& args, const std::map<std::strin
         const int tf = std::clamp(resolve_tex_filter(cfg), 0, 7);
         args.push_back("--textures");
         args.push_back(kTexArgs[tf]);
+    }
+    if (cfg.count("link_clothes")) {
+        static constexpr const char* kClothesArgs[] = {"original", "red", "blue", "purple"};
+        const int lc = std::clamp(resolve_link_clothes(cfg, true), 0, 3);
+        args.push_back("--link-clothes");
+        args.push_back(kClothesArgs[lc]);
     }
     if (auto sf = cfg.find("screen_filter"); sf != cfg.end() && !sf->second.empty()) {
         args.push_back("--screen-filter");
@@ -2216,6 +2241,10 @@ int main(int argc, char* argv[]) {
                     ntr::suite_cfg::write_scoped_key(shared_ini_path, game_inis, settings_scope, "wide_mode", "1");
                 else if (chosen == 3)
                     ntr::suite_cfg::write_scoped_key(shared_ini_path, game_inis, settings_scope, "wide_mode", "2");
+            } else if (key == "link_clothes") {
+                static constexpr const char* kClothes[] = {"original", "red", "blue", "purple"};
+                ntr::suite_cfg::write_scoped_key(shared_ini_path, game_inis, settings_scope, "link_clothes",
+                                                 kClothes[std::clamp(chosen, 0, 3)]);
             } else if (key == "language") {
                 static constexpr const char* kLangs[] = {"auto", "ja", "en", "fr", "de", "it", "es"};
                 ntr::suite_cfg::write_scoped_key(shared_ini_path, game_inis, settings_scope, "language",
