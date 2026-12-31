@@ -81,8 +81,13 @@ add_test(NAME crest COMMAND test_crest)
 
 # The DS clock setting in the game's own time (frontend/src/ph_clock.hpp).
 add_executable(test_clock test_clock.cpp)
-target_include_directories(test_clock PRIVATE ${NTR_GAME_DIR}/frontend/src)
+target_include_directories(test_clock PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
 add_test(NAME clock COMMAND test_clock)
+
+# Its date sums, days after today (engine/runtime/include/ntr/clock_date.hpp).
+add_executable(test_clock_date ${NTR_ENGINE_DIR}/tests/test_clock_date.cpp)
+target_include_directories(test_clock_date PRIVATE ${NTR_ENGINE_DIR}/runtime/include)
+add_test(NAME clock_date COMMAND test_clock_date)
 
 # A purchase the shopkeeper turned down: A taps the button that goes on (frontend/src/ph_shop.hpp).
 add_executable(test_shop test_shop.cpp)

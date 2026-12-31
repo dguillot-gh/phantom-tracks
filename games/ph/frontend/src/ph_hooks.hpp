@@ -19,6 +19,11 @@ void set_wide_extra(int extra);
 // camera's hook, in the game's own time.
 void shout_frame(bool shout);
 
+// The DS clock setting (ph_clock.hpp). `on`: days were ever chosen, so letters dated ahead are brought back to today.
+void clock_moved(bool on);
+// The date was changed while the game runs: the game's own start of a day, from the camera's hook, in the game's time.
+void clock_new_day();
+
 // When Link cries out: as a shout begins, at most once in kApart frames, and only if the game takes it within kWait (a
 // press in a menu or a pause is dropped, not heard later). Pure (tests/test_assist.cpp).
 struct ShoutCry {

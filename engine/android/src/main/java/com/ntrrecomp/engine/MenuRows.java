@@ -105,8 +105,12 @@ final class MenuRows {
                 "Keeps a state by itself after this much play. The last three are in States, apart from your slots and "
                         + "the game's own saves.", false, BOTH_GAMES, "");
         add("game.clock", GAME, MAIN, "", "DS clock", STEPPER,
-                "The DS's clock (used by time-of-day events): Real follows your phone's clock, or Left and Right "
-                        + "choose an hour (00:00-23:00).", false, BOTH_GAMES, "");
+                "The DS's clock: Real follows your phone's clock, or Left and Right choose an hour, past 23:00 into the "
+                        + "next day. Time goes on from there. Going back to Real is safe: shops and prices count it as "
+                        + "a new day.", false, BOTH_GAMES, "");
+        add("game.clock_next", GAME, MAIN, "", "Next day", ACTION,
+                "The DS's clock goes on to the next day, at the hour shown above. Shops have new goods and prices the "
+                        + "next time you go in; letters that take a day come.", false, BOTH_GAMES, "");
         add("game.menu_pause", GAME, MAIN, "", "Pause in this menu", TOGGLE,
                 "The game waits while this menu is open. Off: it keeps running behind the menu, so a change shows "
                         + "live (the game still gets no buttons).", false, BOTH_GAMES, "");

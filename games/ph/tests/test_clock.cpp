@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <map>
 
+#include "ntr/clock_date.hpp"
 #include "ph_clock.hpp"
 
 static int failures = 0;
@@ -17,6 +18,7 @@ static int failures = 0;
 namespace {
 
 using namespace ph::clock;
+using ntr::ds_clock::wanted;
 
 struct Ram {
     std::map<uint32_t, uint32_t> m;
@@ -39,7 +41,7 @@ std::tm at(int year, int month, int day, int weekday, int hour, int minute, int 
 }
 
 void hour_chosen() {
-    const std::tm t = wanted(22, at(2026, 12, 24, 4, 15, 37, 12));
+    const std::tm t = wanted(22, 0, at(2026, 12, 24, 4, 15, 37, 12));
     Ram r;
     r.is(26, 12, 24, 4, 15, 37, 12);
     CHECK(r.set(t));
@@ -49,12 +51,45 @@ void hour_chosen() {
 }
 
 void real() {
-    const std::tm t = wanted(-1, at(2027, 1, 3, 0, 9, 5, 60));  // (a leap second)
+    const std::tm t = wanted(-1, 0, at(2027, 1, 3, 0, 9, 5, 60));  // (a leap second)
     Ram r;
     r.is(26, 12, 24, 4, 22, 0, 9);  // a state from another day, at the hour chosen then
     CHECK(r.set(t));
     CHECK(r.word(kYear) == 27 && r.word(kMonth) == 1 && r.word(kDay) == 3 && r.word(kWeekday) == 0);
     CHECK(r.word(kHour) == 9 && r.word(kMinute) == 5 && r.word(kSecond) == 59);
+}
+
+void next_day() {
+    const std::tm t = wanted(0, 1, at(2026, 12, 31, 4, 23, 50, 0));
+    Ram r;
+    r.is(26, 12, 31, 4, 23, 50, 0);
+    const auto peek = [&](uint32_t a) { return r.m[a]; };
+    CHECK(!same_day(t, peek));
+    CHECK(r.set(t) && same_day(t, peek));
+    CHECK(r.word(kYear) == 27 && r.word(kMonth) == 1 && r.word(kDay) == 1 && r.word(kWeekday) == 5 && r.word(kHour) == 0);
+}
+
+void letters() {
+    Ram r;
+    r.is(26, 12, 31, 4, 9, 0, 0);
+    const uint32_t things = 0x02300000u;
+    std::map<uint32_t, uint16_t> h;
+    const auto date = [](int y, int m, int d) { return uint16_t(y | m << 7 | d << 11); };
+    const auto slot = [&](int i) -> uint16_t& { return h[things + kDates + uint32_t(i) * 2]; };
+    slot(5) = date(27, 1, 3);            // (not a letter's: the game sees to it)
+    slot(19) = date(26, 12, 30);         // yesterday
+    slot(20) = date(26, 12, 31);         // today
+    slot(21) = date(27, 1, 1);           // ahead, by the year alone
+    slot(22) = 0;                        // none
+    slot(25) = date(99, 12, 31);
+    const auto run = [&] {
+        return letters_not_ahead(things, [&](uint32_t a) { return r.m[a]; }, [&](uint32_t a) { return h[a]; },
+                                 [&](uint32_t a, uint16_t v) { h[a] = v; });
+    };
+    CHECK(run() == 2);
+    CHECK(slot(5) == date(27, 1, 3) && slot(19) == date(26, 12, 30) && slot(20) == date(26, 12, 31) && slot(22) == 0);
+    CHECK(slot(21) == date(26, 12, 31) && slot(25) == date(26, 12, 31));
+    CHECK(run() == 0);
 }
 
 void not_started() {
@@ -71,6 +106,8 @@ void not_started() {
 int main() {
     hour_chosen();
     real();
+    next_day();
+    letters();
     not_started();
     if (failures) return std::fprintf(stderr, "%d checks failed\n", failures), 1;
     std::puts("clock: all checks passed");
