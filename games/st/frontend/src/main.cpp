@@ -162,6 +162,7 @@
 #include "st_actions.hpp"
 #include "st_flute_buttons.hpp"
 #include "item_aim.hpp"
+#include "item_targets.hpp"
 #include "text_speed.hpp"
 #include "st_aim.hpp"
 #include "menu.hpp"
@@ -423,7 +424,7 @@ struct Settings {
     bool start_hold = false;    // holding Start for 1.5 s opens the menu; a tap passes Start to the game
     bool free_cam = false;      // on foot the right stick turns the camera (st_freecam.hpp)
     bool adventure_menu = true;  // ST Adventure Menu Showcase / Collection panel (st_showcase.hpp)
-    int aim_mode = 0;  // an item held ready (L / R): 0 aimed its own way (item_aim.hpp), 1 the Classic pointer
+    int aim_mode = 0;  // an item held ready (L / R): 0 Item-aware (item_aim.hpp), 1 Classic pointer, 2 Targets (item_targets.hpp)
     int aim_speed = 2;  // the item-aware aiming's speed (drawing a path, moving the reticle): 0..4, 2 the middle
     int item_hold = 0;  // L / R and the item: 0 held while they are held, 1 a press holds it ready until the next (ItemHold)
     int text_speed = 0;     // the game's messages: 0 as on the DS, 1 Fast, 2 Faster (text_speed.hpp)
@@ -574,7 +575,7 @@ Settings load_settings(const fs::path& p) {
         else if (k == "start_hold") s.start_hold = v != "0";
         else if (k == "free_cam") s.free_cam = v == "1";
         else if (k == "adventure_menu") s.adventure_menu = v != "0";
-        else if (k == "aim_mode") s.aim_mode = std::clamp(std::atoi(v.c_str()), 0, 1);
+        else if (k == "aim_mode") s.aim_mode = static_cast<int>(ntr::parse_aim_mode(v));
         else if (k == "aim_speed") s.aim_speed = std::clamp(std::atoi(v.c_str()), 0, 4);
         else if (k == "item_hold") s.item_hold = std::clamp(std::atoi(v.c_str()), 0, 1);
         else if (k == "text_speed") s.text_speed = std::clamp(std::atoi(v.c_str()), 0, 2);
@@ -696,7 +697,7 @@ bool save_settings(const fs::path& p, const Settings& s) {
     f << "start_hold=" << (s.start_hold ? 1 : 0) << "\n";
     f << "free_cam=" << (s.free_cam ? 1 : 0) << "\n";
     f << "adventure_menu=" << (s.adventure_menu ? 1 : 0) << "\n";
-    f << "aim_mode=" << s.aim_mode << "\n";
+    f << "aim_mode=" << ntr::aim_mode_to_ini(ntr::clamp_aim_mode(s.aim_mode)) << "\n";
     f << "aim_speed=" << s.aim_speed << "\n";
     f << "item_hold=" << s.item_hold << "\n";
     f << "text_speed=" << s.text_speed << "\n";
@@ -797,6 +798,10 @@ struct ScriptStep {
     float wheel_y = 0;
     bool wheel_flipped = false;
     int item_key = -1;    // itemkey SLOT: one item key event (0..kMaxItemKeys-1)
+    bool aim_mouse = false, aim_keys = false;  // aimmouse X,Y[,1 left|2 right|3 both] / aimkeys X,Y: an item's aiming (item_aim.hpp)
+    float aim_x = 0, aim_y = 0;
+    int aim_buttons = 0;
+    std::string ram;    // ram PATH: the game's memory as it is (4 MB from 0x02000000, then the 16 KB at 0x027E0000)
 };
 
 // (a script's "press padup" and so on: a controller's own D-pad, 16 bits up from the DS's; "press lt": its LT; and
@@ -883,6 +888,15 @@ bool load_script(const fs::path& p, std::vector<ScriptStep>& out, std::string& e
             if (std::sscanf(arg.c_str(), "%f,%f", &s.rx, &s.ry) != 2)
                 return error = p.string() + ":" + std::to_string(n) + ": rstick needs x,y", false;
             if (std::hypot(s.rx, s.ry) > 1.5f) s.rx /= 100.0f, s.ry /= 100.0f;  // (or in hundredths)
+            uint64_t frames;
+            if (ss >> frames) s.frames = frames;
+        } else if (cmd == "ram") {
+            std::getline(ss >> std::ws, s.ram);
+        } else if (cmd == "aimmouse" || cmd == "aimkeys") {
+            ss >> arg;
+            if (std::sscanf(arg.c_str(), "%f,%f,%d", &s.aim_x, &s.aim_y, &s.aim_buttons) < 2)
+                return error = p.string() + ":" + std::to_string(n) + ": " + cmd + " needs x,y", false;
+            (cmd == "aimmouse" ? s.aim_mouse : s.aim_keys) = true;
             uint64_t frames;
             if (ss >> frames) s.frames = frames;
         } else if (cmd == "shot") {
@@ -1025,7 +1039,7 @@ struct Shared {
     std::atomic<bool> choice_select{true};  // the Choices with D-pad setting (choice_select.hpp)
     std::atomic<bool> free_cam{false};      // Settings::free_cam (st_freecam.hpp)
     std::atomic<int> pad_mode{0};  // the Controls setting: 0 Auto, 1 Controller (always the pointer), 2 Touch (never)  // a controller is connected (the pointer is drawn only then, or once used)
-    std::atomic<int> aim_mode{0};  // the Item aiming setting: 0 Item-aware, 1 Classic pointer
+    std::atomic<int> aim_mode{0};  // the Item aiming setting: 0 Item-aware, 1 Classic pointer, 2 Targets
     std::atomic<int> aim_speed{2};  // the Aim speed setting: 0..4 (item_aim.hpp, aim_speed_px)
     std::atomic<int> item_hold{0};  // the Item hold setting: 0 Hold, 1 Toggle (item_aim.hpp, ItemHold)
     std::atomic<bool> dizziness{true};  // the Dizziness setting
@@ -1290,6 +1304,7 @@ public:
                 if (st.item_key >= 0) s_.item_equip_slot.store(st.item_key);
                 if (!st.shot.empty()) shot(st.shot);
                 if (!st.wshot.empty()) window_shot_ = st.wshot;
+                if (!st.ram.empty()) write_ram(st.ram);
                 if (st.go_to[0] >= 0) st::warp::go(st.go_to[0], st.go_to[1], st.go_to[2]);
                 if (st.map) s_.single_peek = !s_.single_peek.load();
                 if (st.save_slot) s_.state_save = st.save_slot;
@@ -1441,7 +1456,7 @@ public:
                                                   pad_play && link_free, loaded, st::actions::kOverlaySlots);
         actx.range_px = st::aim::reach(st::warp::current_course(), actx.item, actx.range_px);
         s_.link_x = int(actx.anchor_x), s_.link_y = int(actx.anchor_y);
-        const bool aiming = item && mode != 2 && s_.aim_mode.load() == 0 && ntr::ItemAim::supports(actx.profile);
+        const bool aiming = item && mode != 2 && s_.aim_mode.load() != 1 && ntr::ItemAim::supports(actx.profile);
         // (The right stick that aimed rests until it is let go: it would turn the free camera as the item is put away.)
         if (item) aim_stick_rest_ = std::hypot(overlay_raw.rx, overlay_raw.ry) >= 0.3f;
         else if (std::hypot(overlay_raw.rx, overlay_raw.ry) < 0.3f) aim_stick_rest_ = false;
@@ -1462,8 +1477,17 @@ public:
                 ar.mouse_x = float(s_.aim_mouse_x.load()) / 16.0f, ar.mouse_y = float(s_.aim_mouse_y.load()) / 16.0f;
                 ar.mouse_left = s_.aim_mouse_l.load(), ar.mouse_right = s_.aim_mouse_r.load();
                 ar.kx = float(s_.aim_key_x.load()), ar.ky = float(s_.aim_key_y.load());
+            } else {
+                for (const ScriptStep& st : script_) {
+                    if (f < st.frame || f >= st.frame + st.frames) continue;
+                    if (st.aim_mouse) ar.mouse_valid = true, ar.mouse_x = st.aim_x, ar.mouse_y = st.aim_y, ar.mouse_left = st.aim_buttons & 1, ar.mouse_right = st.aim_buttons & 2;
+                    if (st.aim_keys) ar.kx = st.aim_x, ar.ky = st.aim_y;
+                }
             }
+            if (s_.aim_mode.load() == int(ntr::AimMode::Targets)) aim_targeted_ = aim_at_target(actx, ar, touching);
+            else targets_.reset(), aim_targeted_ = false;
             aim = aim_.step(actx, ar, aim_tuning());
+            if (aim_targeted_ && !targets_.throwing()) aim.hud.shown = false;  // (its own marks instead)
             {  // (widescreen: a HUD piece moved out is pressed where it is drawn, never by aiming where it was)
                 std::lock_guard<std::mutex> lock(s_.hud_mutex);
                 const int mx = int(std::floor(ar.mouse_x)), my = int(std::floor(ar.mouse_y));
@@ -1474,7 +1498,7 @@ public:
                 else if (!aim_touched_) {
                     int x = aim.touch.x, y = aim.touch.y;
                     if (on != mx) x = std::clamp(on, 0, 255), y = std::clamp(my, 0, 191);
-                    else ntr::clear_of_moved_hud(x, y, s_.hud.data(), s_.hud_count);
+                    else ntr::clear_of_moved_buttons(x, y, s_.hud.data(), s_.hud_count);
                     aim_shift_x_ = x - aim.touch.x, aim_shift_y_ = y - aim.touch.y;
                 }
                 aim_touched_ = aim.touch.on;
@@ -1494,13 +1518,15 @@ public:
             // (Only a supported profile counts as a change: the adapter reads the equipped item from
             // the game every frame, and a flicker of that read to no item must not reset either.)
             const bool put_away = !pad_play || !(ready & (ntr::KeyL | ntr::KeyR)) || mode == 2 ||
-                                  s_.aim_mode.load() != 0;
+                                  s_.aim_mode.load() == 1;
             const bool changed = actx.item_out && ntr::ItemAim::supports(actx.profile) &&
                                  actx.profile != aim_.profile();
             if (put_away || changed) aim_.reset(), aim_dip_ = 0;
             else if (aim_dip_ > 0) aim_dip_--;  // (a gap inside the window ages: the pen's hold runs out)
         }
-        if (aim_.by_keys()) held &= ~ntr::Pointer::kDpad, pressed &= ~ntr::Pointer::kDpad;  // (they aim: they do not walk Link)
+        if (aim_.by_keys() || targets_.by_keys()) held &= ~ntr::Pointer::kDpad, pressed &= ~ntr::Pointer::kDpad;  // (they aim: they do not walk Link)
+        if (!aiming && aim_.profile() == ntr::AimProfile::None) targets_.reset();
+        if (!aiming) aim_targeted_ = false;
         aim_hud_ = aim.hud, aim_active_ = aiming;
         ntr::set_no_letterbox(one_cam_up_ || single_far_);  // (the one camera fills the window: no cutscene bars, its two screens have one each)
         s_.aim_active = aiming;
@@ -3194,6 +3220,7 @@ private:
             draw_choice(rects, n);
             return true;
         }
+        if (aim_active_ && aim_targeted_) ntr::draw_target_hud(*gl_, bottom, extra, targets_.hud());
         if (aim_active_) return ntr::draw_aim_hud(*gl_, bottom, extra, aim_hud_), true;  // (the item-aware aiming's marks)
         if (cannon_shown_) return ntr::draw_cannon_reticle(*gl_, bottom, extra, cannon_x_, cannon_y_, cannon_on_target_), true;
         if (!s_.pointer_shown.load()) return false;
@@ -4580,6 +4607,13 @@ private:
     SDL_Window* window_;  // (the window the game thread draws to)
     SDL_AudioStream* audio_;
     std::vector<ScriptStep> script_;
+    void write_ram(const std::string& path) const {
+        std::vector<uint32_t> w;
+        w.reserve(0x101000);
+        for (uint32_t a = 0x02000000; a < 0x02400000; a += 4) w.push_back(rt_->peek32(a));
+        for (uint32_t a = 0x027E0000; a < 0x027E4000; a += 4) w.push_back(rt_->peek32(a));
+        std::ofstream(path, std::ios::binary).write(reinterpret_cast<const char*>(w.data()), std::streamsize(w.size() * 4));
+    }
     uint64_t exit_after_;
     uint64_t bench_start_ns_ = 0;
     bool unpaced_;
@@ -4786,6 +4820,28 @@ private:
     int aim_shift_x_ = 0, aim_shift_y_ = 0;
     ntr::ItemHold hold_;  // (the Item hold setting's Toggle)
     ntr::AimHud aim_hud_;
+    // Item aiming "Targets" (item_targets.hpp): what the item in hand can be aimed at, and the one chosen, given to ItemAim.
+    ntr::TargetAim targets_;
+    bool aim_targeted_ = false;
+    std::vector<st::StWorldEntity> target_things_;
+    ntr::TargetMotion target_motion_;
+    bool aim_at_target(ntr::AimCtx& ctx, ntr::AimRaw& raw, bool touching) {
+        const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
+        const ntr::TargetItemKind item = st::st_item_to_target_kind(ctx.item);
+        ntr::TargetList list;
+        st::prompt::Matrices cam;
+        st::prompt::Here link;
+        st::prompt::aim_camera().tick();
+        const char* course = st::warp::course_name(st::warp::current_course());
+        const bool boss = course && std::strncmp(course, "b_", 2) == 0;  // (it has its own weak points: aimed at by the player)
+        if (!boss && st::prompt::aim_camera().get(peek, cam) &&
+            st::prompt::world_entities(peek, st::prompt::release(), cam, s_.wide_layer.load() != 0 ? s_.wide_extra.load() : 0, target_things_, link,
+                                       &target_motion_, st::st_item_lead(item))) {
+            st::st_build_target_list(item, link.x, link.z, target_things_.data(), int(target_things_.size()), list);
+            list.facing_x = std::sin(link.facing), list.facing_z = std::cos(link.facing);
+        }
+        return targets_.step(item, list, touching, aim_.routing(), aim_.pen_down(), aim_tuning(), ctx, raw);
+    }
     bool aim_active_ = false;
     int aim_hold_x_ = 0, aim_hold_y_ = 0;  // the aiming pen's last point, held through a short aiming gap
     int aim_dip_ = 0;                      // frames of that hold left (ItemAim::kDipFrames at most)
@@ -7951,7 +8007,7 @@ int main(int argc, char** argv) {
             settings.prompt_style = want, changed = true;
         if (const int want = ntr::pad::train_opts.exchange(-1); want >= 0) settings.train = want & 7, changed = true;
         if (const int want = ntr::pad::pad_mode.exchange(-1); want >= 0) settings.pad_mode = want, changed = true;
-        if (const int want = ntr::pad::aim_mode.exchange(-1); want >= 0 && want <= 1) settings.aim_mode = want, changed = true;
+        if (const int want = ntr::pad::aim_mode.exchange(-1); want >= 0 && want <= 2) settings.aim_mode = want, changed = true;
         if (const int want = ntr::pad::aim_speed.exchange(-1); want >= 0 && want <= 4) settings.aim_speed = want, changed = true;
         if (const int want = ntr::pad::item_hold.exchange(-1); want >= 0 && want <= 1) settings.item_hold = want, changed = true;
         if (const int want = ntr::pad::text_speed.exchange(-1); want >= 0 && want <= 2) settings.text_speed = want, changed = true;

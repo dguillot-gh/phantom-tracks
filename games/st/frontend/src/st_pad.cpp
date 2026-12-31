@@ -425,6 +425,7 @@ int a_tap(NtrCpu* c) {
     if (!g_play) return 0;
     const uint32_t p = kA;  // (the pressed buttons, as the patch passes them on)
     const uint32_t camera = c->r[0], touch = c->r[4];
+    st::prompt::aim_camera().note([c](uint32_t a) { return ntr_rd32(c, a); }, camera);
     uint32_t saved[16];
     std::memcpy(saved, c->r, sizeof saved);
     // Link on the touch screen, every field update (where an item's pointer starts, st::link_on_screen): the game's

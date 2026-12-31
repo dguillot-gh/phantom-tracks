@@ -32,6 +32,11 @@ bool bow_in_hand(const std::function<uint32_t(uint32_t)>& peek32) {
     return guest(im) && peek32(im + kItemOut) == uint32_t(kBow);
 }
 
+int equipped(const std::function<uint32_t(uint32_t)>& peek32) {
+    const uint32_t im = peek32(kItemManager);
+    return guest(im) ? int(int32_t(peek32(im + kEquippedItem))) : -1;
+}
+
 ntr::AimCtx context(const std::function<uint32_t(uint32_t)>& peek32, uint32_t held, bool link_free) {
     ntr::AimCtx c;
     const uint32_t im = peek32(kItemManager);

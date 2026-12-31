@@ -201,7 +201,7 @@ add_test(NAME pad_front COMMAND test_pad_front)
 
 # A's tap itself (frontend/src/st_pad.cpp): its hook run on fake memory, with the game's touch and projection modelled
 # (no game needed): every register put back, where the tap lands, one update long.
-add_executable(test_pad_tap test_pad_tap.cpp ${NTR_GAME_DIR}/frontend/src/st_pad.cpp ${NTR_GAME_DIR}/frontend/src/st_prompt.cpp
+add_executable(test_pad_tap test_pad_tap.cpp ${NTR_GAME_DIR}/frontend/src/st_pad.cpp ${NTR_GAME_DIR}/frontend/src/st_prompt.cpp ${NTR_GAME_DIR}/frontend/src/st_targets.cpp ${NTR_ENGINE_DIR}/frontend/src/item_targets.cpp
                ${NTR_GAME_DIR}/frontend/src/st_freecam.cpp ${NTR_GAME_DIR}/frontend/src/st_stick.cpp ${NTR_GAME_DIR}/frontend/src/st_zelda.cpp
                ${NTR_ENGINE_DIR}/frontend/src/touch_seq.cpp)
 target_include_directories(test_pad_tap PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
@@ -318,6 +318,12 @@ add_test(NAME stroke COMMAND test_stroke)
 add_executable(test_item_aim ${NTR_ENGINE_DIR}/tests/test_item_aim.cpp ${NTR_ENGINE_DIR}/frontend/src/item_aim.cpp ${NTR_ENGINE_DIR}/frontend/src/stroke.cpp ${NTR_ENGINE_DIR}/frontend/src/touch_seq.cpp)
 target_include_directories(test_item_aim PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME item_aim COMMAND test_item_aim)
+add_executable(test_item_targets ${NTR_ENGINE_DIR}/tests/test_item_targets.cpp ${NTR_ENGINE_DIR}/frontend/src/item_targets.cpp ${NTR_ENGINE_DIR}/frontend/src/target_hud.cpp ${NTR_ENGINE_DIR}/frontend/src/item_aim.cpp ${NTR_ENGINE_DIR}/frontend/src/stroke.cpp ${NTR_ENGINE_DIR}/frontend/src/touch_seq.cpp)
+target_include_directories(test_item_targets PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME item_targets COMMAND test_item_targets)
+add_executable(test_st_targets ${NTR_GAME_DIR}/frontend/tests/test_st_targets.cpp ${NTR_GAME_DIR}/frontend/src/st_targets.cpp ${NTR_ENGINE_DIR}/frontend/src/item_targets.cpp)
+target_include_directories(test_st_targets PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME st_targets COMMAND test_st_targets)
 
 # The 3D texture filters (third_party/texfilter): sizes, the RGB6A5 range, on / off transparency, the soft
 # see-through fallback.
@@ -331,12 +337,12 @@ target_include_directories(test_st_dialogue PRIVATE ${NTR_GAME_DIR}/frontend/src
 add_test(NAME st_dialogue COMMAND test_st_dialogue)
 
 # The action prompt (frontend/src/st_prompt.cpp): the releases, the camera, the verbs and the chooser.
-add_executable(test_st_prompt test_st_prompt.cpp ${NTR_GAME_DIR}/frontend/src/st_prompt.cpp)
+add_executable(test_st_prompt test_st_prompt.cpp ${NTR_GAME_DIR}/frontend/src/st_prompt.cpp ${NTR_GAME_DIR}/frontend/src/st_targets.cpp ${NTR_ENGINE_DIR}/frontend/src/item_targets.cpp)
 target_include_directories(test_st_prompt PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME st_prompt COMMAND test_st_prompt)
 
 # Phantom Zelda's controls (frontend/src/st_zelda.cpp): her path record, the walk step's hooks, the icons, the controls.
-add_executable(test_st_zelda test_st_zelda.cpp ${NTR_GAME_DIR}/frontend/src/st_zelda.cpp ${NTR_GAME_DIR}/frontend/src/st_prompt.cpp
+add_executable(test_st_zelda test_st_zelda.cpp ${NTR_GAME_DIR}/frontend/src/st_zelda.cpp ${NTR_GAME_DIR}/frontend/src/st_prompt.cpp ${NTR_GAME_DIR}/frontend/src/st_targets.cpp ${NTR_ENGINE_DIR}/frontend/src/item_targets.cpp
                ${NTR_ENGINE_DIR}/frontend/src/touch_seq.cpp)
 target_include_directories(test_st_zelda PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME st_zelda COMMAND test_st_zelda)
@@ -350,14 +356,14 @@ add_test(NAME phantom_control COMMAND test_phantom_control)
 add_executable(test_phantom_zelda test_phantom_zelda.cpp ${NTR_ENGINE_DIR}/../backends/melonds/src/phantom_zelda_st.cpp
                ${NTR_ENGINE_DIR}/remaster/src/phantom_control.cpp ${NTR_ENGINE_DIR}/remaster/src/companion_control.cpp
                ${NTR_GAME_DIR}/frontend/src/st_zelda.cpp
-               ${NTR_GAME_DIR}/frontend/src/st_prompt.cpp ${NTR_ENGINE_DIR}/frontend/src/touch_seq.cpp)
+               ${NTR_GAME_DIR}/frontend/src/st_prompt.cpp ${NTR_GAME_DIR}/frontend/src/st_targets.cpp ${NTR_ENGINE_DIR}/frontend/src/item_targets.cpp ${NTR_ENGINE_DIR}/frontend/src/touch_seq.cpp)
 target_include_directories(test_phantom_zelda PRIVATE ${NTR_ENGINE_DIR}/../backends/melonds/src ${NTR_ENGINE_DIR}/remaster/src
                            ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME phantom_zelda COMMAND test_phantom_zelda)
 
 # The shops for the controller's shop selector (frontend/src/st_shop.hpp): the wares and their places, the buttons, the
 # page arrow.
-add_executable(test_st_shop test_st_shop.cpp ${NTR_GAME_DIR}/frontend/src/st_prompt.cpp)
+add_executable(test_st_shop test_st_shop.cpp ${NTR_GAME_DIR}/frontend/src/st_prompt.cpp ${NTR_GAME_DIR}/frontend/src/st_targets.cpp ${NTR_ENGINE_DIR}/frontend/src/item_targets.cpp)
 target_include_directories(test_st_shop PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME st_shop COMMAND test_st_shop)
 

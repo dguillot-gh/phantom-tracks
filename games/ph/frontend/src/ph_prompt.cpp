@@ -3,6 +3,7 @@
 // the desk book's place from v0.9.9), runtime/src/assist.c.
 #include "ph_prompt.hpp"
 
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstring>
@@ -45,6 +46,8 @@ Verb actor_verb(uint32_t type, uint32_t category, float& head) {
 
 // The chests two units wide: a dungeon's big one (the Temple of Courage's Bow) and the one a boss leaves.
 constexpr int kBigChest = 90, kBossChest = 91;
+constexpr int kCrystal = 16;  // a crystal switch: hit, it is lit
+constexpr int kWallEye = 62;  // an eye high on a wall: shot, it shuts for good
 bool wide_chest(int map_type) { return map_type == kBigChest || map_type == kBossChest; }
 
 // A pull handle, a unit up its wall: that is where a tap takes hold of it (LinkFarore's kObjectTap and this much more).
@@ -269,6 +272,59 @@ uint32_t post_ahead(const Peek& peek, float px, float py, float pz, float facing
 bool on_post(const Peek& peek) { return link_state(peek) == 3 && peek(peek(kLinkState) + 4) == 10; }
 
 bool is_enemy(const Peek& peek, uint32_t actor) { return peek(actor + 0x12C) == 2 && !shot_type(peek(actor + 4)); }
+
+void world_entities(const Peek& peek, const mapobj::Typer& types, uint32_t cam, int wide_extra, std::vector<PhWorldEntity>& out, Here& link,
+                    ntr::TargetMotion* motion, ntr::TargetLead lead, float top) {
+    constexpr float kHigh = 2.5f, kLevel = 0.5f;  // (up or down; an arrow's and the boomerang's height)
+    out.clear();
+    link = {q12(peek(kPlayerPos)), q12(peek(kPlayerPos + 4)), q12(peek(kPlayerPos + 8)),
+            float(half_at(peek, kPlayerAngle)) * (6.2831853f / 65536.0f)};
+    const auto add = [&](PhWorldEntity e, uint32_t ref, uint32_t at, float up, float size, float over = 0.0f) {
+        e.stable_id = ref;
+        e.world_x = q12(peek(at)), e.world_y = q12(peek(at + 4)), e.world_z = q12(peek(at + 8));
+        if (std::fabs(e.world_y - link.y) > kHigh) return;
+        // (an enemy that walks is aimed at where it will be; the mark stays on it)
+        float ax = e.world_x, az = e.world_z;
+        if (motion && !e.is_map_object) motion->ahead(ref, std::hypot(ax - link.x, az - link.z), lead, ax, az);
+        float tx = 0, ty = 0;
+        e.on_screen = project(peek, cam, e.world_x, e.world_y + up, e.world_z, e.screen_x, e.screen_y) &&
+                      project(peek, cam, e.world_x, e.world_y + up + size, e.world_z, tx, ty) &&
+                      project(peek, cam, ax, link.y + kLevel, az, e.level_x, e.level_y) &&
+                      e.screen_x >= -float(wide_extra) + 4 && e.screen_x < 252.0f + float(wide_extra) && e.screen_y >= top - over && e.screen_y < 188.0f;
+        e.radius_px = std::clamp(std::fabs(e.screen_y - ty) * 1.2f, 8.0f, 26.0f);
+        if (e.on_screen) out.push_back(e);
+    };
+    if (motion) motion->begin();
+    if (const uint32_t am = peek(kActorManager); in_ram(am)) {
+        const uint32_t n = half_at(peek, am), tab = peek(am + 0x10);
+        for (uint32_t i = 0; in_ram(tab) && i < n && i < 512; i++) {
+            const uint32_t a = peek(tab + 4 * i);
+            if (!in_ram(a) || !byte_at(peek, a + 0x118) || !byte_at(peek, a + 0x11A) || int32_t(peek(a + 0x88)) <= 0) continue;
+            const bool enemy = is_enemy(peek, a);
+            if (!enemy && !ph_find_target_rule(peek(a + 4), false)) continue;
+            PhWorldEntity e;
+            e.is_enemy = enemy, e.type_id = peek(a + 4);
+            const float middle = std::clamp(q12(peek(a + 0x80)), 0.25f, 2.0f);  // (its hit cylinder's, as A aims at it)
+            add(e, a, a + 0x48, middle, std::max(middle, 0.4f));
+        }
+    }
+    if (const uint32_t mgr = peek(mapobj::kObjManager); in_ram(mgr)) {
+        const uint32_t arr = peek(mgr + 0xC), n = peek(mgr + 0x10);
+        for (uint32_t i = 0; in_ram(arr) && i < n && i < 512; i++) {
+            const uint32_t o = peek(arr + 4 * i);
+            if (!in_ram(o)) continue;
+            const int type = is_post(peek, o) ? kPost : types.type(o, peek);  // (a post by its kind: in Europe too)
+            const PhTargetRule* r = type >= 0 ? ph_find_target_rule(uint32_t(type), true) : nullptr;
+            if (!r) continue;
+            PhWorldEntity e;
+            e.is_map_object = true, e.type_id = uint32_t(type);
+            if (type == kCrystal) e.done = half_at(peek, o + 0x24) == 2;  // (3 until it is lit)
+            if (type == kWallEye) e.done = peek(o + 8) == 2;              // (0 while it is open)
+            // (under its wall the camera shows only the eye's lower half, its middle above the screen)
+            add(e, o, o + 0x18, r->aim_height, 0.5f, type == kWallEye ? 16.0f : 0.0f);
+        }
+    }
+}
 
 bool enemy_near(const Peek& peek, float px, float py, float pz) {
     const uint32_t am = peek(kActorManager);
