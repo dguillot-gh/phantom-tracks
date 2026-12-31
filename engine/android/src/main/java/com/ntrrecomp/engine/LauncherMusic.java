@@ -73,12 +73,11 @@ final class LauncherMusic {
     private double gain, target;
     private RandomAccessFile source;
     private long dataOffset, frames, loopStart, at;
+    private final byte[] mixBytes = new byte[CHUNK_FRAMES * CHANNELS * 2];  // under the lock
     private short[] shot;
     private int shotAt;
     private double shotGain = 1;
-    private AudioTrack track;
-    private Thread writer;
-    private volatile boolean writerRunning;
+    private AudioFeed feed;  // the writer and its track; the writer alone releases the track
     private volatile boolean launchHandoff;  // a jingle is ringing out over a game start
     private long handoffGeneration = -1;     // which handoff that is, under the lock
     private volatile boolean focusHeld = true;
@@ -211,7 +210,7 @@ final class LauncherMusic {
     }
 
     private synchronized boolean writerAlive() {
-        return writerRunning && writer != null && writer.isAlive();
+        return feed != null && feed.running();
     }
 
     /** The chosen jingle on Play, Start or Resume, from that game's own ROM, in memory only.
@@ -331,7 +330,7 @@ final class LauncherMusic {
     // ---- AudioTrack writer ------------------------------------------------------------------
 
     private synchronized void startWriter() {
-        if (writerRunning) return;
+        if (feed != null) return;
         final int min = AudioTrack.getMinBufferSize(RATE, AudioFormat.CHANNEL_OUT_STEREO,
                 AudioFormat.ENCODING_PCM_16BIT);
         if (min <= 0) return;
@@ -355,23 +354,18 @@ final class LauncherMusic {
         }
         if (tr.getState() != AudioTrack.STATE_INITIALIZED) { tr.release(); return; }
         requestFocus();
-        track = tr;
-        writerRunning = true;
         tr.play();
-        writer = new Thread(this::writeLoop, "launcher-audio");
-        writer.setDaemon(true);
-        writer.start();
+        feed = new AudioFeed(new AudioFeed.Sink() {
+            @Override public int write(short[] samples) { return tr.write(samples, 0, samples.length); }
+            @Override public void silence() { tr.pause(); tr.flush(); }
+            @Override public void release() { tr.release(); }
+        }, this::fill, CHUNK_FRAMES * CHANNELS);
+        feed.start("launcher-audio");
     }
 
     private synchronized void stopWriter() {
-        writerRunning = false;
-        final AudioTrack tr = track;
-        track = null;
-        writer = null;
-        if (tr != null) {
-            try { tr.pause(); tr.flush(); } catch (RuntimeException ignored) {}
-            tr.release();
-        }
+        if (feed != null) feed.stop();  // silent now; its writer releases the track as it ends
+        feed = null;
         abandonFocus();
     }
 
@@ -401,29 +395,20 @@ final class LauncherMusic {
         focusHeld = true;
     }
 
-    private void writeLoop() {
-        final short[] out = new short[CHUNK_FRAMES * CHANNELS];
-        final byte[] bytes = new byte[CHUNK_FRAMES * CHANNELS * 2];
-        while (writerRunning) {
-            final AudioTrack tr = track;
-            if (tr == null) return;
-            final boolean audible;
-            synchronized (lock) {
-                // The music obeys audio focus; a launch jingle does not. The game it
-                // launched takes focus from its own process a moment in, and pausing
-                // the shot there would cut the sound the player asked for. It is this
-                // app's own short jingle over this app's own game, capped under five
-                // seconds, and the music source stays focus-gated inside the mix.
-                audible = (focusHeld && source != null && (gain > 0 || target > 0))
-                        || (shot != null && shotAt + 1 < shot.length);
-                if (audible) mixLocked(out, bytes, focusHeld);
-            }
-            if (!audible) {
-                try { Thread.sleep(25); } catch (InterruptedException e) { return; }
-                continue;
-            }
-            final int n = tr.write(out, 0, out.length);
-            if (n < 0) return;
+    /** The writer's next chunk, or false when there is nothing to hear. */
+    private boolean fill(AudioFeed from, short[] out) {
+        synchronized (lock) {
+            // A stopped writer on its way out must not eat a chunk of the next session's sound.
+            if (!from.running()) return false;
+            // The music obeys audio focus; a launch jingle does not. The game it
+            // launched takes focus from its own process a moment in, and pausing
+            // the shot there would cut the sound the player asked for. It is this
+            // app's own short jingle over this app's own game, capped under five
+            // seconds, and the music source stays focus-gated inside the mix.
+            final boolean audible = (focusHeld && source != null && (gain > 0 || target > 0))
+                    || (shot != null && shotAt + 1 < shot.length);
+            if (audible) mixLocked(out, mixBytes, focusHeld);
+            return audible;
         }
     }
 
