@@ -5,6 +5,7 @@
 #include "ph_dialogue.hpp"
 #include "ph_fog.hpp"
 #include "ph_pad_hooks.hpp"
+#include "ph_rando_chest.hpp"
 #include "ph_sea_calls.hpp"
 #include "ph_text.hpp"
 #include "text_speed.hpp"
@@ -29,6 +30,7 @@ extern "C" int ph_slate_frog(NtrCpu* c);  // ph_fast_travel_hooks.cpp
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 #include "ntr/nitro.h"
@@ -140,6 +142,23 @@ extern "C" void ph_fog_after(NtrCpu* c, const uint32_t* args) {
     if (n >= 0) std::fprintf(stderr, "fog: %d gates crossed in order\n", n);
 }
 
+// Overlay 14 0x021258B0 (USA): a chest answers which item it holds (r0; r4 the chest), ph_rando_chest.hpp. For now only a
+// test's swap: PH_RANDO_CHEST="course,map,mark=item" ("?" only writes the chests opened to the log). Without it, nothing.
+extern "C" int ph_rando_chest(NtrCpu* c) {
+    namespace rc = ph::rando_chest;
+    static const char* const text = std::getenv("PH_RANDO_CHEST");
+    if (!text) return 0;
+    static rc::Swap swap;
+    static const bool given = rc::parse_swap(text, swap);
+    const rc::Chest at = rc::chest_at(c->r[4], [c](uint32_t a) { return uint32_t(ntr_rd8(c, a)); },
+                                      [c](uint32_t a) { return uint32_t(ntr_rd32(c, a)); });
+    const uint32_t own = c->r[0];
+    if (given && at == swap.chest) c->r[0] = uint32_t(swap.item);
+    std::fprintf(stderr, "rando: chest course %d map %d mark %d (at %08X) holds item %u, gives item %u\n", at.course, at.map,
+                 at.mark, unsigned(c->r[4]), unsigned(own), unsigned(c->r[0]));
+    return 0;  // (the game's own return follows)
+}
+
 namespace ph {
 
 bool select_release(const std::string& game_code) {
@@ -172,6 +191,7 @@ void* find_hook(const char* name) {
         {"ph_camera_update", reinterpret_cast<void*>(&ph_camera_update)},
         {"ph_fog_before", reinterpret_cast<void*>(&ph_fog_before)},
         {"ph_fog_after", reinterpret_cast<void*>(&ph_fog_after)},
+        {"ph_rando_chest", reinterpret_cast<void*>(&ph_rando_chest)},
         {"ph_slate_update", reinterpret_cast<void*>(&ph_slate_update)},
         {"ph_slate_frog", reinterpret_cast<void*>(&ph_slate_frog)},
         {"ph_freecam_restore", reinterpret_cast<void*>(&ph_freecam_restore)},

@@ -364,6 +364,11 @@ add_executable(test_assist test_assist.cpp)
 target_include_directories(test_assist PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME assist COMMAND test_assist)
 
+# The randomizer's chest (frontend/src/ph_rando_chest.hpp): which chest it is, a test's swap.
+add_executable(test_rando_chest test_rando_chest.cpp)
+target_include_directories(test_rando_chest PRIVATE ${NTR_GAME_DIR}/frontend/src)
+add_test(NAME rando_chest COMMAND test_rando_chest)
+
 # The free camera (frontend/src/ph_freecam.hpp): the camera found, the orbit round the look-at point, the easing.
 add_executable(test_freecam test_freecam.cpp)
 target_include_directories(test_freecam PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
