@@ -110,6 +110,15 @@ struct Here {
 bool world_entities(const Peek& peek, const Release& rel, const Matrices& cam, int wide_extra, std::vector<StWorldEntity>& out, Here& link,
                     ntr::TargetMotion* motion = nullptr, ntr::TargetLead lead = {});
 
+// The enemies (as A strikes them), for Lock-on (st_lock.hpp): each with its place and how far up its middle is, its hit
+// sphere's as A aims at it. False: Link's place is not known.
+struct Foe {
+    uint32_t ref = 0;
+    float x = 0, y = 0, z = 0, up = 0;
+};
+bool foes(const Peek& peek, const Release& rel, Here& link, std::vector<Foe>& out);
+bool foe_alive(const Peek& peek, uint32_t ref, Foe& out);  // one of them, seen before: still in the table and alive
+
 // The verbs of an actor or a map object (None: nothing to act on), with where the label goes (head: above its
 // position) and where a tap would land (tap_h).
 Verb actor_verb(const Peek& peek, uint32_t a, const Release& rel, float& head, float& tap_h);

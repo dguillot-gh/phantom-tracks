@@ -52,6 +52,9 @@ ov001 020c10cc replace st_dsprot_detect_not    # DSProt_DetectNotDummy
 # Button actions' pointer (frontend/src/st_actions.hpp): whether the player controls Link, told to the touch movement
 # each field update (r2). On every ROM, patched or not (it only reads).
 ov017 020be48c before st_pad_field             # func_ov017_020be44c: the touch movement
+# Lock-on: Link's own update (PlayerLinkActor::func_ov017_020bd788), the way he looks set after it and his walk's before it.
+ov017 020bd7c8 before st_pad_face_pre
+ov017 020bd7c8 after  st_pad_face_post         # ...the same function
 
 # The D-pad controls without the D-pad patch (frontend/src/st_pad.cpp): at each place the patch changes, a hook does
 # what its routine does. Each names the clean code it expects there (=word), so a build from the patched ROM leaves it

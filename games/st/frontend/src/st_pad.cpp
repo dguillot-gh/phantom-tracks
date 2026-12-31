@@ -67,6 +67,14 @@ float g_act_way_x = 0, g_act_way_y = 0;  // ... and on the screen, for a throw
 bool g_act_press = false;  // ... and A is still down from it
 uint32_t g_act_drop = 0;   // ... or what he carries: the button that throws it (A) or puts it down (B); 0: neither
 
+// Lock-on: the way to the enemy (a world angle), how far, whether he looks there; and the way he walks meanwhile (-1: none).
+bool g_locked = false, g_lock_face = false;
+uint32_t g_lock_angle = 0;
+float g_lock_far = 0;
+int g_walk_angle = -1;
+constexpr float kLockThrow = 7.0f;       // units: what he carries is thrown at it from this near
+constexpr uint32_t kLockPace = 0x70000;  // the jog (112 pixels, st_stick.cpp)
+
 ntr::CornerHop g_corner;  // the direction keys at the corner of a ledge
 
 // Where the stick or the D-pad points on the screen (y down), a unit long; false: neither.
@@ -165,6 +173,16 @@ namespace st {
 void set_pad_active(bool on) { g_active = on; }
 void set_pad_play(bool on) { g_play = on; }
 void set_pad_patched(bool on) { g_patched = on; }
+void set_lock(const Locked* to) {
+    g_locked = to != nullptr;
+    if (!to) return;
+    g_lock_angle = uint32_t(int32_t(std::lround(to->angle * (65536.0 / 6.283185307179586)))) & 0xFFFFu;
+    g_lock_far = to->distance, g_lock_face = to->face;
+}
+uint32_t lock_pace(uint32_t distance, uint32_t angle) {
+    if (!g_locked || !g_active) return distance;
+    return std::abs(int(int16_t(uint16_t(angle - g_lock_angle)))) > 0x1800 ? std::min(distance, kLockPace) : distance;
+}
 void set_buttons(uint32_t held, uint32_t pressed) {
     g_frame++;
     g_held = held | stick_held();  // (the stick pushed is a direction held, as the D-pad's nearest of eight ways)
@@ -211,6 +229,37 @@ extern "C" void st_pad_field(NtrCpu* c) {
     if (g_free) st::outfit::update(c);  // (a new outfit goes on here)
 }
 
+// Overlay 17 func_ov017_020bd788 (PlayerLinkActor: Link's own update), before and after it. Locked on, he looks at the enemy
+// once it is done; the way he walks is kept, and his again for the next one, where the game turns him from it. Only in the
+// state he stands and walks in: a roll, a stroke, a blow or a talk has its own way.
+namespace {
+uint32_t link_angle_at(NtrCpu* c) {  // (his world angle, as st_prompt.cpp's link_world finds it; 0: no Link, or a scene has him)
+    const auto ram = [](uint32_t a) { return (a >= 0x02000000 && a < 0x02400000) || (a >= 0x027E0000 && a < 0x027E4000); };
+    const uint32_t m = ntr_rd32(c, 0x027E0CE0);
+    if (!ram(m) || ram(ntr_rd32(c, m + 0x3C))) return 0;
+    const uint32_t l = ntr_rd32(c, m + 0x40), p = ram(l) ? ntr_rd32(c, l + 0x32C) : 0;
+    return ram(p) ? p + 0x30 : 0;
+}
+bool link_walks(NtrCpu* c) {
+    const auto ram = [](uint32_t a) { return (a >= 0x02000000 && a < 0x02400000) || (a >= 0x027E0000 && a < 0x027E4000); };
+    const uint32_t holder = ntr_rd32(c, st::kPlayerLink), a0 = ram(holder) ? ntr_rd32(c, holder + 4) : 0;
+    const uint32_t state = ram(a0) ? ntr_rd32(c, a0 + 0x80) : 0;
+    return ram(state) && ntr_rd32(c, state) == st::addresses().link_walk_state;
+}
+}  // namespace
+extern "C" void st_pad_face_pre(NtrCpu* c) {
+    if (g_walk_angle >= 0 && (g_held & kDirs) && link_walks(c))
+        if (const uint32_t at = link_angle_at(c)) ntr_wr16(c, at, uint32_t(g_walk_angle));
+    g_walk_angle = -1;
+}
+extern "C" void st_pad_face_post(NtrCpu* c, const uint32_t*) {
+    if (!g_active || !g_locked || !g_lock_face || g_act.on() || g_free <= 0 || !link_walks(c)) return;
+    const uint32_t at = link_angle_at(c);
+    if (!at) return;
+    g_walk_angle = int(ntr_rd16(c, at));
+    ntr_wr16(c, at, g_lock_angle);
+}
+
 // Overlay 0 0x02096AD4 (UnkStruct_027e0ce0_40_Base_14::func_ov000_02096af4: Link stops), `instead`. Called by the
 // touch movement (func_ov017_020be44c) when no stylus is down, where the patch calls its 0x02044B28 instead: the stick
 // (st_stick_move) or the D-pad moves Link and he does not stop.
@@ -236,8 +285,8 @@ extern "C" int st_pad_move(NtrCpu* c) {
     if (h & kY) g_corner.stop();
     else angle = uint32_t(g_corner.run(g_frame, int(angle), int32_t(ntr_rd32(c, c->r[5])), int32_t(ntr_rd32(c, c->r[5] + 8))));
     const uint32_t obj = c->r[4];  // (= r0)
-    ntr_wr32(c, obj + 0x3C, (h & kY) ? 0x60000u : 0x5F0000u);  // the stylus's distance: 96 (walk) or 1520 pixels
     const uint32_t a = (camera_yaw(c, c->r[8]) + angle) & 0xFFFFu;
+    ntr_wr32(c, obj + 0x3C, st::lock_pace((h & kY) ? 0x60000u : 0x5F0000u, a));  // the stylus's distance: 96 (walk) or 1520 pixels
     ntr_wr16(c, obj + 0x44, a);
     ntr_wr16(c, obj + 0x40, 0);
     ntr_wr16(c, obj + 0x5C, 0);
@@ -268,7 +317,11 @@ extern "C" int st_pad_action(NtrCpu* c) {
         if (t > 0 && t <= u && u < t + 15) r = 1;
     }
     const bool early = g_kept_b && g_kept_b == g_pressed_at[1] && g_slash_frame && g_frame - g_slash_frame < kChain;
-    if (!g_carrying && !early && take(kSlash, kB)) c->r[4] = (g_held & kDirs) ? 3 : 2, g_slash_frame = g_frame, g_kept_b = 0;
+    if (!g_carrying && !early && take(kSlash, kB)) {
+        c->r[4] = (g_held & kDirs) ? 3 : 2, g_slash_frame = g_frame, g_kept_b = 0;
+        if (g_locked)  // (at it)
+            if (const uint32_t at = link_angle_at(c)) ntr_wr16(c, at, g_lock_angle), g_walk_angle = -1;
+    }
     c->r[0] = r;
     return 1;
 }
@@ -469,7 +522,12 @@ int a_tap(NtrCpu* c) {
         const bool pushed = pad_way(g_held, wx, wy);
         if (!drop) return 0;
         take(drop == kA ? kTap : kSlash, drop);
-        if (!pushed) {
+        // (locked on: at the enemy, whichever way he walks; the Boss Key goes where he points)
+        const uint32_t profile = ntr_rd32(c, held + kActorProfile), kind = guest(profile) ? ntr_rd32(c, profile + 0x20) : 0;
+        if (g_locked && drop == kA && g_lock_far <= kLockThrow && kind != 0x4B455942) {  // ('KEYB')
+            const float a = float(int32_t(screen_heading(c, camera, g_lock_angle))) / kTurn;
+            wx = std::sin(a), wy = std::cos(a);
+        } else if (!pushed) {
             const auto [sx, sy] = facing_way();
             wx = sx, wy = sy;
         }

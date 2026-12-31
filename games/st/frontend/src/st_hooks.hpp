@@ -46,6 +46,8 @@ struct Addresses {
     uint32_t camera_shot;
     // gSaveManager (ov000): the rabbits caught (st_showcase.hpp).
     uint32_t save_manager;
+    // Link's state while he stands or walks, by its vtable (data_ov000_020b2f64): Lock-on turns him then.
+    uint32_t link_walk_state;
 };
 
 // Dizziness off (the "Dizziness" setting; after LinkFarore's ST-PC-Recomp, commit 039f0f44, assist_st.c st_no_dizzy).
@@ -120,6 +122,14 @@ void set_wide_extra(int extra);
 void set_pad_active(bool on);
 // The Button actions setting (the train's overdrive, st_train_speed: on also while the pointer is shown).
 void set_pad_play(bool on);
+// Lock-on (st_lock.hpp), every frame: the way from Link to the enemy (radians, 0 towards +z) and how far; null: none. `face`:
+// he looks at it as he stands and walks (not while an item is held ready: that turns him itself).
+struct Locked {
+    float angle = 0, distance = 0;
+    bool face = true;
+};
+void set_lock(const Locked* to);
+uint32_t lock_pace(uint32_t distance, uint32_t angle);  // a stylus distance (fx32 pixels) this way: locked on, no run round it or away
 // The game was built from a D-pad patched ROM that Button actions take over from (main.cpp: st_actions.hpp's
 // patch_takes_over): while they are on, the clean code runs at the patch's places (st_pad.cpp).
 void set_pad_patched(bool on);

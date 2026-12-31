@@ -89,7 +89,7 @@ extern std::atomic<int> text_speed;  // Text speed (0 as on the DS, 1 Fast, 2 Fa
 extern std::atomic<int> dizziness;   // Dizziness (0 off, 1 as on the DS); -1: no change
 extern std::atomic<int> hero_mode;   // Hero Mode (0 off, 1 on); -1: no change
 extern std::atomic<int> cannon_assist;  // Cannon aim assist (0 / 1); -1: no change
-extern std::atomic<int> lock_on;      // Lock-on (Phantom Hourglass; 0 off, 1 on); -1: no change
+extern std::atomic<int> lock_on;      // Lock-on (0 off, 1 on); -1: no change
 extern std::atomic<int> quick_cycle;  // D-pad quick-cycle (0 off, 1 on); -1: no change
 // Phantom Hourglass Phase 0 enhancement settings (-1: no change):
 extern std::atomic<int> sail_speed;      // 0 Normal, 1 1.5x, 2 2x

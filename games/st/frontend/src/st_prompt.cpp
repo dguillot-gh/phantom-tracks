@@ -278,6 +278,37 @@ bool world_entities(const Peek& peek, const Release& rel, const Matrices& cam, i
     }
     return true;
 }
+namespace {
+Foe foe_at(const Peek& peek, uint32_t a) {
+    const uint32_t sphere = peek(a + 0x30);
+    return {a, q12(peek(a + 4)), q12(peek(a + 8)), q12(peek(a + 12)), in_ram(sphere) ? std::clamp(q12(peek(sphere + 4)), 0.25f, 2.0f) : 0.5f};
+}
+template <class F> void each_actor(const Peek& peek, const F& f) {
+    const uint32_t m = peek(kActorManager);
+    if (!in_ram(m)) return;
+    const uint32_t t0 = peek(m), t1 = peek(m + 4);
+    for (uint32_t p = t0; in_ram(p) && p < t1 && p < t0 + 4 * kTableMax; p += 4)
+        if (const uint32_t a = peek(p); in_ram(a)) f(a);
+}
+}  // namespace
+
+bool foes(const Peek& peek, const Release& rel, Here& link, std::vector<Foe>& out) {
+    out.clear();
+    if (!link_world(peek, link.x, link.y, link.z, link.facing)) return false;
+    each_actor(peek, [&](uint32_t a) {
+        if (float size; strikeable(peek, a, rel, size)) out.push_back(foe_at(peek, a));
+    });
+    return true;
+}
+
+bool foe_alive(const Peek& peek, uint32_t ref, Foe& out) {
+    bool found = false;
+    each_actor(peek, [&](uint32_t a) { found = found || a == ref; });
+    if (!found || !(peek(ref + 0x58) & 1)) return false;
+    out = foe_at(peek, ref);
+    return true;
+}
+
 uint32_t held_target() { return g_held; }
 void Chooser::reset() { g_held = ref_ = 0, frames_ = 0; }
 

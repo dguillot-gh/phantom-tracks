@@ -46,7 +46,7 @@ Fixed gamepad inputs (the triggers can also be DS buttons, see Remapping):
 |---|---|
 | Left stick | Move, pointer, selectors, cannon crosshair |
 | Right stick | Move the pointer (and summon it, see Virtual stylus), aim items, vehicle camera |
-| LT / RT | Item actions, vehicle speed steps; LT locks on in Phantom Hourglass (see Lock-on) |
+| LT / RT | Item actions, vehicle speed steps; LT locks on (see Lock-on) |
 | L3 (can be changed) | Swap screens (map peek in Single layout); hold to show or hide the minimap |
 | R3 (hold; can be changed) | Blow |
 | L3 + R3 (hold) | Shout (whatever buttons the two are; a button of its own can be set, see Remapping; in Phantom Hourglass Link cries out too) |
@@ -150,14 +150,15 @@ L with RT or A still works as in Targets.
 - **Bombchus:** with Drive it, letting go sends one off and the next press explodes it. With Draw a route, the button keeps
   the map open to draw on, as in the other choices.
 
-### Lock-on (Phantom Hourglass)
+### Lock-on
 
 Off by default: Controls > Lock-on, with Button actions on and a gamepad. Hold LT and Link faces the nearest enemy,
 marked with corners and an arrow, and walks round it. Let go and press LT again soon for the next one. The sword, what
 he throws and the items go at it: with an item out, RT with the aim stick at rest uses it on the enemy (the boomerang
 draws its own way there), and the stick aims elsewhere. It lets go with LT, when the enemy is beaten with no other near,
 out of sight or far off, and in a conversation, a scene or a new room. With an item already out LT is still that item's
-quick action, and an LT set as a DS button stays that button.
+quick action, and an LT set as a DS button stays that button. In Spirit Tracks LT is the Zelda key while she is with
+Link, so Lock-on is for the places without her.
 
 Push blocks: in Phantom Hourglass, A on a block holds it, pushing toward it pushes, away pulls, and
 sideways or B lets go; levers that are pulled work the same way. In Spirit Tracks, A on a block (or a tap) grabs it; while its arrows are up the left stick or

@@ -78,10 +78,11 @@ const StTargetRule* st_find_target_rule(uint32_t type_id, bool is_map_object);
 // Return default horizontal reach for an ST item.
 float st_item_default_range(ntr::TargetItemKind item);
 
-// Filter and populate ntr::TargetList from raw ST world entities for the active item.
+// Filter and populate ntr::TargetList from raw ST world entities for the active item. `lock_on_id`: the enemy Lock-on is on
+// (st_lock.hpp), the first mark; 0: none.
 void st_build_target_list(ntr::TargetItemKind item,
                           float link_x, float link_z,
                           const StWorldEntity* entities, int entity_count,
-                          ntr::TargetList& out);
+                          ntr::TargetList& out, uint64_t lock_on_id = 0);
 
 } // namespace st

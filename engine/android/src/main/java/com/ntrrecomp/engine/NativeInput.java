@@ -124,7 +124,7 @@ public final class NativeInput {
     public static native void nativeSetCannonAssist(boolean on);
     /** D-pad quick-cycle: tap D-pad Left/Right on foot to cycle unlocked items. */
     public static native void nativeSetQuickCycle(boolean on);
-    /** Lock-on (Phantom Hourglass): LT held keeps Link facing the nearest enemy. */
+    /** Lock-on: LT held keeps Link facing the nearest enemy. */
     public static native void nativeSetLockOn(boolean on);
 
     /** The FPS counter in the corner of the picture. */

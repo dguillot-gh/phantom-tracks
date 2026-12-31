@@ -131,6 +131,7 @@
 #include "st_warp.hpp"
 #include "../../../engine/remaster/realtime_light.hpp"
 #include "st_dialogue.hpp"
+#include "st_lock.hpp"
 #include "st_prompt.hpp"
 #include "st_showcase.hpp"
 #include "st_showcase_art.hpp"
@@ -428,6 +429,7 @@ struct Settings {
     bool subtitles = false; // replicate top-screen dialogue as subtitles on touch screen
     bool button_text = false;  // the game's text names the bound keys or buttons (st_dialogue.hpp; shown once it has rules)
     bool button_icons = true;  // the buttons and keys shown as icons, not their names (button_icons.hpp)
+    bool lock_on = false;        // LT held keeps Link facing an enemy (st_lock.hpp)
     bool action_prompt = false;  // "Speak", "Read", ... above what Link would act on (st_prompt.hpp)
     int prompt_style = 0;  // ... its look (prompt::Style, action_prompt.hpp)
     int pad_mode = 0;      // the Controls: 0 Auto, 1 Controller, 2 Touch (menu.hpp)
@@ -590,6 +592,7 @@ Settings load_settings(const fs::path& p) {
         else if (k == "action_prompt") s.action_prompt = v == "1";
         else if (k == "prompt_style") s.prompt_style = std::clamp(std::atoi(v.c_str()), 0, ntr::prompt::kStyles - 1);
         else if (k == "pad_play") s.pad_play = v == "1";
+        else if (k == "lock_on") s.lock_on = v == "1";
         else if (k == "train_controls") s.train = (s.train & ~1) | (v == "1" ? 1 : 0);
         else if (k == "auto_duet") s.auto_duet = v == "1";
         else if (k == "auto_blow") s.auto_blow = v == "1";
@@ -725,6 +728,7 @@ bool save_settings(const fs::path& p, const Settings& s) {
     f << "action_prompt=" << (s.action_prompt ? 1 : 0) << "\n";
     f << "prompt_style=" << s.prompt_style << "\n";
     f << "pad_play=" << (s.pad_play ? 1 : 0) << "\n";
+    f << "lock_on=" << (s.lock_on ? 1 : 0) << "\n";
     f << "train_controls=" << (s.train & 1) << "\n";
     f << "auto_duet=" << (s.auto_duet ? 1 : 0) << "\n";
     f << "auto_blow=" << (s.auto_blow ? 1 : 0) << "\n";
@@ -1029,6 +1033,7 @@ struct Shared {
     std::atomic<bool> shout{false};  // the player's "shout into the mic" input is held (not a blow)
     std::atomic<bool> stick_on{false};       // the analog stick moves Link (st_stick.hpp)
     std::atomic<int> stick_x{0}, stick_y{0};  // where it is, -1000..1000 (y down)
+    std::atomic<bool> lock_on{false};        // LT locks on (Settings::lock_on, and LT is no DS button of the player's)
     std::atomic<bool> pad_play{false};       // Button actions (st_actions.hpp): on, and the ROM not patched
     std::atomic<int> pointer_stick_x{0}, pointer_stick_y{0};  // the stick for the pointer (always, -1000..1000)
     // Vehicle controls (vehicle_input.hpp): the pads' other axes and the mouse's motion, read for the vehicle modules.
@@ -1302,7 +1307,7 @@ public:
         resume_pending_ = false;
         have_last_ = false;
         st::hd_text_reset(), st::dialogue::reset(), st::prompt::camera().reset();
-        prompt_chooser_.reset(), prompt_ = {};
+        prompt_chooser_.reset(), prompt_ = {}, lock_.reset(), st::set_lock(nullptr);
         shop_sel_.reset(), shop_reset(), menu_sel_.reset(), menu_yield_.reset();
         direct_reset(), zelda_.reset(), zelda_out_ = {}, zelda_here_ = false;
     }
@@ -1597,6 +1602,7 @@ public:
             if (st::prompt::link_heading([this](uint32_t at) { return rt_->peek32(at); }, a)) actx.facing_x = std::sin(a), actx.facing_y = std::cos(a);
         }
         actx.range_px = st::aim::reach(st::warp::current_course(), actx.item, actx.range_px);
+        if (lock_.shown()) actx.lock = true, actx.lock_x = lock_.middle_x(), actx.lock_y = lock_.middle_y();
         s_.link_x = int(actx.anchor_x), s_.link_y = int(actx.anchor_y);
         const bool aiming = item && mode != 2 && s_.aim_mode.load() != 1 && ntr::ItemAim::supports(actx.profile);
         // (The right stick that aimed rests until it is let go: it would turn the free camera as the item is put away.)
@@ -1612,7 +1618,7 @@ public:
         ntr::AimOut aim;
         if (aiming) {
             ntr::AimRaw ar;
-            ar.lx = vraw_.lx, ar.ly = vraw_.ly, ar.rx = vraw_.rx, ar.ry = vraw_.ry, ar.lt = s_.lt_mapped.load() ? 0.0f : vraw_.lt, ar.rt = s_.rt_mapped.load() ? 0.0f : vraw_.rt;
+            ar.lx = vraw_.lx, ar.ly = vraw_.ly, ar.rx = vraw_.rx, ar.ry = vraw_.ry, ar.lt = lock_held_ || s_.lt_mapped.load() ? 0.0f : vraw_.lt, ar.rt = s_.rt_mapped.load() ? 0.0f : vraw_.rt;
             ar.a_held = held & ntr::KeyA, ar.b_pressed = pressed & ntr::KeyB;
             if (live) {
                 ar.mouse_valid = s_.aim_mouse_valid.load();
@@ -1973,6 +1979,21 @@ public:
                 std::fprintf(stderr, "pad: block %s: tap %.0f,%.0f (frame %llu)\n", bo.letting_go ? "let go" : "move",
                              bo.x, bo.y, (unsigned long long)f);
             last_block_ = bo.active;
+        }
+        // Lock-on (st_lock.hpp): a controller's LT, pulled with no item out (then it is the item's quick action), on foot with
+        // Button actions, and with Zelda not there (then it is her key). It stays while he takes an item out, and aims it.
+        {
+            const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
+            const bool able = s_.lock_on.load() && pad_play && !zelda_here_ && !dialogue && !talking && !cutscene && !train &&
+                              !flute_active && !overlay_input && st::ui_mode(peek) == 1 && !st::warp::joined_minigame(st::warp::current_course());
+            lock_held_ = lock_lt_.step(script_lt_ ? 1.0f : vraw_.lt, able && link_free && !item);
+            st::prompt::Matrices cam;
+            const bool have_cam = (lock_held_ || lock_.on()) && st::prompt::camera().get(peek, cam);
+            const uint32_t was = lock_.actor();
+            lock_.frame(peek, st::prompt::release(), have_cam ? &cam : nullptr, {lock_held_, able, float(bot_extra)}, f);
+            if (lock_.actor() != was && st::pad_debug()) std::fprintf(stderr, "pad: lock %08x (frame %llu)\n", lock_.actor(), (unsigned long long)f);
+            const st::Locked to{lock_.angle(), lock_.distance(), !item};
+            st::set_lock(lock_.on() ? &to : nullptr);
         }
         // The action prompt (st_prompt.hpp): with the setting on, where Link is the player's - not in a conversation,
         // a cutscene, on the train, aiming an item, or with a selector up - the label above what he would act on.
@@ -3174,7 +3195,7 @@ public:
         if (ok) autosave_.restart();
         if (ok) {
             st::hd_text_reset(), st::dialogue::reset(), st::prompt::camera().reset(), door_.reset();
-            prompt_chooser_.reset(), prompt_ = {};
+            prompt_chooser_.reset(), prompt_ = {}, lock_.reset(), st::set_lock(nullptr);
             shop_sel_.reset(), shop_reset(), menu_sel_.reset(), menu_yield_.reset();
             direct_reset(), zelda_.reset(), zelda_out_ = {}, zelda_here_ = false;
             // (the train's controls start afresh, as the ship's: no gear, switch, shot or aim from before the load)
@@ -3361,6 +3382,12 @@ private:
                                     ntr::prompt::label_key(s_.pad_play.load(), keys.act), ntr::prompt::verb_name(p.verb),
                                     s_.prompt_style.load(), s_.menu_pictures.bubble, prompt_bubble_);
         };
+        if (lock_.shown()) {  // (locked on: its mark)
+            float x = lock_.middle_x(), y = lock_.middle_y(), tx = lock_.top_x(), ty = lock_.top_y();
+            ntr::unbend_ds(bottom, extra, gl_->screen_bend(), x, y);
+            ntr::unbend_ds(bottom, extra, gl_->screen_bend(), tx, ty);
+            ntr::draw_lock_mark(*gl_, bottom, extra, x, y, tx, ty, 0.5f + 0.5f * std::sin(float(frames_ % 60) * 0.10472f));
+        }
         if (!draw_marks(bottom, extra, keys, moves, count)) label();
     }
     // draw_pointer's marks on the picture. False: none, so the action prompt may show.
@@ -4540,6 +4567,7 @@ private:
             ms.buttons = view.buttons;
             ms.pad_face = menu.pad_face, ms.pad_family = menu.pad_family;
             ms.pad_play = view.pad_play;
+            ms.lock_on = view.lock_on;
             ms.train = view.train;
             ms.pad_mode = view.pad_mode;
             ms.pointer_speed = view.pointer_speed;
@@ -4878,6 +4906,9 @@ private:
     uint32_t rub_keys_ = 0;    // A and B as held last frame, for it
     ntr::TouchSeq seq_;  // the vehicle controls' taps and drags, first in the touch chain (on_frame)
     st::zelda::Controller zelda_;  // Phantom Zelda's controls (st_zelda.hpp), and what they showed this frame
+    st::lock::LockOn lock_;            // Lock-on (st_lock.hpp)
+    st::zelda::TriggerKey lock_lt_;    // ... its LT
+    bool lock_held_ = false;           // ... held for it
     st::zelda::TriggerKey zelda_lt_;  // a controller's LT as her key
     bool script_lt_ = false, script_zelda_ = false, script_shift_ = false, script_call_ = false, script_mouse_ = false;
     int script_mx_ = 0, script_my_ = 0;
@@ -5070,7 +5101,7 @@ private:
         if (!boss && !joined && st::prompt::aim_camera().get(peek, cam) &&
             st::prompt::world_entities(peek, st::prompt::release(), cam, s_.wide_layer.load() != 0 ? s_.wide_extra.load() : 0, target_things_, link,
                                        &target_motion_, st::st_item_lead(item))) {
-            st::st_build_target_list(item, link.x, link.z, target_things_.data(), int(target_things_.size()), list);
+            st::st_build_target_list(item, link.x, link.z, target_things_.data(), int(target_things_.size()), list, lock_.actor());
             list.facing_x = std::sin(link.facing), list.facing_z = std::cos(link.facing);
         }
         return targets_.step(item, list, touching, aim_.routing(), aim_.pen_down(), aim_tuning(), ctx, raw);
@@ -6929,6 +6960,7 @@ int main(int argc, char** argv) {
         ms.buttons = settings.buttons;
         ms.pad_face = menu.pad_face, ms.pad_family = menu.pad_family;
         ms.pad_play = settings.pad_play;
+        ms.lock_on = settings.lock_on;
         ms.train = settings.train;
         ms.auto_duet = settings.auto_duet;
         ms.auto_blow = settings.auto_blow;
@@ -7022,6 +7054,7 @@ int main(int argc, char** argv) {
         settings.buttons = ms.buttons;
         if (ms.vehicle_reset) settings.train_binds = ntr::default_vehicle_binds(ntr::VehicleSet::Train);
         settings.pad_play = ms.pad_play;
+        settings.lock_on = ms.lock_on;
         settings.train = ms.train;
         flute_song_pick = ms.flute_song;
 #ifndef __ANDROID__  // (the phone's SONGS drawer has its own Auto Duet switch)
@@ -8483,6 +8516,7 @@ int main(int argc, char** argv) {
                 for (SDL_Gamepad* p : pads)
                     up |= !(lt_free && has_stick(p)) && SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_DPAD_UP);
             shared.zelda_pad_up = up, shared.zelda_lt = lt_free;
+            shared.lock_on = settings.lock_on && lt_free;
         }
         // Choices from the Android app's on-screen pad and menu.
         bool changed = false;
@@ -8547,6 +8581,7 @@ int main(int argc, char** argv) {
             st::set_hd_text_enabled(settings.hd_text, settings.subtitles);
             changed = true;
         }
+        if (const int want = ntr::pad::lock_on.exchange(-1); want >= 0) settings.lock_on = want != 0, changed = true;
         if (const int want = ntr::pad::pad_play.exchange(-1); want >= 0) settings.pad_play = want != 0, changed = true;
         if (const int want = ntr::pad::button_text.exchange(-1); want >= 0 && (want != 0) != settings.button_text)
             settings.button_text = want != 0, changed = true;

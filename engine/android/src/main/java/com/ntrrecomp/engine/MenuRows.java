@@ -280,9 +280,9 @@ final class MenuRows {
                         + "touch brings them back. Controller always shows the pointer. Touch turns off the pointer, "
                         + "item aiming, and playing choices, shops, menu bars and blocks with buttons.");
         add("controls.pad_play", CONTROLS, "", "Button actions", TOGGLE, "");
-        add("controls.lock_on", CONTROLS, MAIN, "", "Lock-on", TOGGLE,
+        add("controls.lock_on", CONTROLS, "", "Lock-on", TOGGLE,
                 "LT held: Link faces the nearest enemy and walks round it. LT again: the next one. For a controller, "
-                        + "with Button actions on. LT set as a DS button stays that button.", false, PH, "");
+                        + "with Button actions on. In Spirit Tracks LT is Zelda's while she is with him.");
         add("controls.stick", CONTROLS, "", "Left stick", CHOICE,
                 "Analog: Link walks the way you push it, running at the rim (the on-screen pad too, like the 3DS's "
                         + "circle pad). D-pad: the stick is the D-pad.");
