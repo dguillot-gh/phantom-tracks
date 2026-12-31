@@ -74,7 +74,7 @@ int main() {
         std::vector<uint32_t> rgba(size_t(40 * int(pieces.size()) * 40));  // (each piece one colour of its own, half clear)
         for (size_t i = 0; i < pieces.size(); i++) {
             pieces[i].y = int(i) * 40;
-            for (int k = 0; k < 40 * 40; k++) rgba[i * 1600 + size_t(k)] = 0x80000000u | uint32_t(i / 2);
+            for (int k = 0; k < 40 * 40; k++) rgba[i * 1600 + size_t(k)] = 0x80000000u | uint32_t(i >> 6) << 8 | uint32_t(i & 63);
         }
         ntr::HdArtSheet sheet{40, int(pieces.size()) * 40, 1, rgba.data(), pieces.data(), int(pieces.size())};
         const Picture p = build(&sheet);
