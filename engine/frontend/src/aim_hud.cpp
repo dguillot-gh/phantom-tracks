@@ -125,6 +125,11 @@ void draw_target_hud(GlPresenter& gl, const Rect& bottom, int extra, const Targe
         const auto ch = [](float v) { return uint32_t(std::clamp(int(std::lround(v * 255.0f)), 0, 255)); };
         return (ch(c.a) << 24) | (ch(c.r) << 16) | (ch(c.g) << 8) | ch(c.b);
     };
+    // (only on the picture: a mark at its top or bottom edge would go on into a black bar)
+    const auto fill = [&](float x, float y, float w, float h, uint32_t argb) {
+        const float top = std::max(y, float(bottom.y)), end = std::min(y + h, float(bottom.y + bottom.h));
+        if (end > top) gl.fill({x, top, w, end - top}, argb);
+    };
     for (const auto& l : dl.lines) {
         const float dx = l.x1 - l.x0, dy = l.y1 - l.y0;
         const float len = std::hypot(dx, dy);
@@ -137,11 +142,11 @@ void draw_target_hud(GlPresenter& gl, const Rect& bottom, int extra, const Targe
             const float t = float(i) / float(n);
             const float px = l.x0 + dx * t - sz * 0.5f;
             const float py = l.y0 + dy * t - sz * 0.5f;
-            gl.fill({px, py, sz, sz}, argb);
+            fill(px, py, sz, sz, argb);
         }
     }
     for (const auto& q : dl.quads) {
-        gl.fill({q.x, q.y, q.w, q.h}, pack_argb(q.color));
+        fill(q.x, q.y, q.w, q.h, pack_argb(q.color));
     }
 }
 
