@@ -1,5 +1,5 @@
 // One small line at the bottom of the picture while a boomerang is aimed at several targets (Item aiming: Targets,
-// item_targets.hpp): which button adds one, takes the last off and throws. With the "Ship and train hints" setting, as the
+// item_targets.hpp), or any item with the one button (one_button.hpp): which button adds one, takes the last off and throws. With the "Ship and train hints" setting, as the
 // other names of the player's buttons. The words and the place are plain logic (engine/tests/test_item_targets.cpp).
 #pragma once
 
@@ -13,13 +13,14 @@ namespace ntr {
 
 // The controls as the player has them (their icons with Button icons), "" for one not known: its part is left out.
 struct AimHintKeys {
-    std::string pick, use, back;  // the aim stick or the direction keys; RT or A; B
+    std::string pick, use, back, item;  // the aim stick or the direction keys; RT or A; B; the one button (DS R)
     bool operator==(const AimHintKeys&) const = default;
 };
 
-enum class AimHint { None, Chain };
+// Chain: a boomerang's targets being chosen. One button's: Mark, a target marked; Free, aimed by hand.
+enum class AimHint { None, Chain, OneChain, OneMark, OneFree };
 
-inline std::string aim_hint_text(AimHint hint, const AimHintKeys& k) {
+inline std::string aim_hint_text(AimHint hint, const AimHintKeys& k, bool toggle = false) {
     std::string line;
     const auto add = [&line](const std::string& key, const std::string& word) {
         if (key.empty()) return;
@@ -27,9 +28,12 @@ inline std::string aim_hint_text(AimHint hint, const AimHintKeys& k) {
         line += key + " " + word;
     };
     if (hint == AimHint::None) return line;
-    add(k.pick, tr("add", "añadir"));
-    add(k.back, tr("take off", "quitar"));
-    add(k.use, tr("let go: throw", "soltar: lanzar"));
+    const bool one = hint != AimHint::Chain, chain = hint == AimHint::Chain || hint == AimHint::OneChain;
+    add(k.pick, chain ? tr("add", "añadir") : hint == AimHint::OneMark ? tr("next target", "otro objetivo") : tr("aim", "apuntar"));
+    add(k.back, chain ? tr("take off", "quitar") : tr("back", "atrás"));
+    const bool press = one && toggle;
+    add(one ? k.item : k.use, chain ? press ? tr("throw", "lanzar") : tr("let go: throw", "soltar: lanzar")
+                              : press ? tr("use", "usar") : tr("let go: use", "soltar: usar"));
     return line;
 }
 

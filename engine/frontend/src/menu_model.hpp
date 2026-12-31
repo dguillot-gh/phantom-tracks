@@ -130,7 +130,7 @@ struct MenuState {
     // (phantom_control.hpp); zelda_ok: the USA release (else the row is greyed and stays on Drawn path).
     int zelda_move = 0;
     bool zelda_ok = false;
-    int aim_mode = 0;  // Item aiming: 0 Item-aware (item_aim.hpp), 1 Classic pointer, 2 Targets (item_targets.hpp)
+    int aim_mode = 0;  // Item aiming: 0 Item-aware (item_aim.hpp), 1 Classic pointer, 2 Targets (item_targets.hpp), 3 One button (one_button.hpp)
     int aim_speed = 2;  // Aim speed: 0..4 (the stick drawing a path or moving the reticle; item_aim.hpp)
     int item_hold = 0;  // Item hold: 0 Hold (L / R held), 1 Toggle (a press holds the item ready until the next)
     int bombchu_mode = 0;  // Bombchu (Phantom Hourglass): 0 Draw a route, 1 Drive it

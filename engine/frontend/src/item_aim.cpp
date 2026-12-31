@@ -392,7 +392,7 @@ void ItemAim::path(const AimCtx& c, const In& in, const AimTuning& t, AimOut& ou
 // moves it at the aim speed; the mouse puts it where it is.
 void ItemAim::move_reticle(const AimCtx& c, const In& in, const AimTuning& t, bool fixed) {
     if (!ret_set_) {
-        const float d = std::min(24.0f, c.range_px);
+        const float d = std::min(c.start_px, c.range_px);
         ret_dx_ = c.facing_x * d, ret_dy_ = c.facing_y * d, ret_set_ = true;
     }
     if (fixed) {

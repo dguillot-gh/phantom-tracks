@@ -58,6 +58,7 @@ struct AimCtx {
     bool move_while_down = false;           // Link may walk while the pen is down
     float sight_y = 0;                      // Radial: below 0, the aim is drawn on to this height, over the top screen
                                             // joined above (the mouse: to where it is), the pen still near Link
+    float start_px = 24;           // Reticle, Brush: how far in front of Link it begins (no further than range_px)
     bool stand = false;            // Link stands still with it out (Phantom Hourglass's bow: the game shoots on a walk)
     static constexpr int kMaxTargets = 8;
     int target_count = 0;                   // things to snap to (pegs, switches), DS pixels
