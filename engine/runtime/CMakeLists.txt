@@ -5,6 +5,8 @@ add_library(ntr_runtime STATIC
   src/interp_census.cpp
   src/swi.cpp
   src/nitro.cpp
+  src/remaster_tap.cpp
+  src/music_swap.cpp
   src/fiber.cpp
   src/gl_between.cpp
   src/gl_cinema.cpp
@@ -23,4 +25,4 @@ add_library(ntr_runtime STATIC
   src/spi.cpp
   src/spi_shadow.cpp)
 target_include_directories(ntr_runtime PUBLIC include PRIVATE src ../remaster)
-target_link_libraries(ntr_runtime PUBLIC melonds_core ntr_common)
+target_link_libraries(ntr_runtime PUBLIC melonds_core ntr_common pt_remaster_audio)

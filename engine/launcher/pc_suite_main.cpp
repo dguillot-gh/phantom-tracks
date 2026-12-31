@@ -835,6 +835,15 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
     const int slot_idx = std::clamp(std::atoi(get("slot", "1").c_str()) - 1, 0, 11);
     const int screen_filter_idx = std::clamp(std::atoi(get("screen_filter", "0").c_str()), 0, 10);
     const int filter_strength_idx = std::clamp((std::atoi(get("filter_strength", "100").c_str()) + 5) / 10, 0, 10);
+    static constexpr const char* kAudioLayouts[] = {"classic", "stereo", "hrtf", "5.1", "7.1"};
+    int audio_mode_idx = 0;  // Off, else audio_layout
+    if (get("audio_enhanced", "0") == "1") {
+        const std::string layout = get("audio_layout", "stereo");
+        audio_mode_idx = layout == "classic" ? 0 : 1;
+        for (int i = 1; i < 5; i++)
+            if (layout == kAudioLayouts[i]) audio_mode_idx = i;
+    }
+    const int audio_rate_idx = std::atoi(get("audio_sample_rate", "48000").c_str()) >= 96000 ? 1 : 0;
     static const std::vector<std::string> kPercentSteps = {"0%",  "10%", "20%", "30%", "40%", "50%",
                                                            "60%", "70%", "80%", "90%", "100%"};
     std::vector<std::string> slots;
@@ -937,6 +946,13 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
     volume("Low health beep volume", "beep_volume", "The beep while you have few hearts left");
     opts.push_back({"Mute in the background", {"Off", "On"}, is_on(get("mute_background", "0")) ? 1 : 0, {}, Kind::Toggle,
                     int(Category::Audio), "No sound while you use another program", "mute_background"});
+    opts.push_back({"Sound output", {"Standard", "Stereo", "Headphones", "5.1", "7.1"}, audio_mode_idx, {}, Kind::Stepper,
+                    int(Category::Audio), "Cleaner mixing of the game's own sound; pick what you listen on", "audio_mode"});
+    opts.back().section = "MUSIC";
+    opts.push_back({"Audio quality", {"48 kHz", "96 kHz"}, audio_rate_idx, {}, Kind::Stepper,
+                    int(Category::Audio), "Not with the Standard sound output", "audio_sample_rate"});
+    opts.push_back({"Music", {"Original", "Enhanced", "My files"}, std::clamp(std::atoi(get("audio_music", "0").c_str()), 0, 2), {}, Kind::Stepper,
+                    int(Category::Audio), "Enhanced: richer songs, made here from your own game while you play. My files: yours, from the my-music folder", "audio_music"});
     // Accessibility: the in-game tab's rows and order.
     if (game_id.empty() || game_id == "ph") {
         opts.push_back({"Auto Puzzle Solve", {"Off", "On"}, is_on(get("auto_puzzles", ntr::kAutoPuzzlesDefault ? "1" : "0")) ? 1 : 0,
@@ -1000,7 +1016,8 @@ std::vector<std::pair<std::string, std::string>> defaults_for_category(int categ
                     {"fixes", "0"}, {"wide", "0"}, {"wide_mode", "1"}, {"frame_rate", "0"}};
         case Category::Audio:
             return {{"master_volume", "100"}, {"music_volume", "100"}, {"sfx_volume", "100"}, {"beep_volume", "100"},
-                    {"mute_background", "0"}};
+                    {"mute_background", "0"}, {"audio_enhanced", "0"}, {"audio_layout", "stereo"},
+                    {"audio_sample_rate", "48000"}, {"audio_music", "0"}};
         case Category::Controls:
             return {{"pad_mode", "0"}, {"pad_play", "1"}, {"stick", "0"}, {"pointer_speed", "1"}, {"virtual_stylus", "1"}, {"choice_select", "1"}, {"mouse_cursor", "0"},
                     {"train_controls", "1"}, {"reverse_detent", "1"}, {"queued_switches", "1"}, {"ship_controls", "1"},
@@ -1093,6 +1110,20 @@ void build_launch_args(std::vector<std::string>& args, const std::map<std::strin
                                    std::pair{"beep_volume", "--beep-volume"},
                                    std::pair{"mute_background", "--mute-background"}})
         if (auto v = cfg.find(key); v != cfg.end() && !v->second.empty()) args.push_back(arg), args.push_back(v->second);
+    if (auto on = cfg.find("audio_enhanced"); on != cfg.end()) {
+        const auto layout = cfg.find("audio_layout");
+        const std::string l = layout == cfg.end() ? "stereo" : layout->second;
+        args.push_back("--audio-mode");
+        args.push_back(on->second != "1" || l == "classic" ? "0" : l == "hrtf" ? "2" : l == "5.1" ? "3" : l == "7.1" ? "4" : "1");
+    }
+    if (auto music = cfg.find("audio_music"); music != cfg.end()) {
+        args.push_back("--music");
+        args.push_back(music->second);
+    }
+    if (auto rate = cfg.find("audio_sample_rate"); rate != cfg.end() && !rate->second.empty()) {
+        args.push_back("--audio-rate");
+        args.push_back(rate->second);
+    }
     it = cfg.find("fixes");
     if (it != cfg.end() && !it->second.empty()) {
         args.push_back("--fixes");
@@ -2089,6 +2120,16 @@ int main(int argc, char* argv[]) {
             } else if (key == "slot") {
                 ntr::suite_cfg::write_scoped_key(shared_ini_path, game_inis, settings_scope, "slot",
                                                  std::to_string(std::clamp(chosen + 1, 1, 12)));
+            } else if (key == "audio_mode") {
+                static constexpr const char* kLayouts[] = {"stereo", "stereo", "hrtf", "5.1", "7.1"};
+                ntr::suite_cfg::write_scoped_key(shared_ini_path, game_inis, settings_scope, "audio_enhanced",
+                                                 chosen > 0 ? "1" : "0");
+                if (chosen > 0)
+                    ntr::suite_cfg::write_scoped_key(shared_ini_path, game_inis, settings_scope, "audio_layout",
+                                                     kLayouts[std::clamp(chosen, 0, 4)]);
+            } else if (key == "audio_sample_rate") {
+                ntr::suite_cfg::write_scoped_key(shared_ini_path, game_inis, settings_scope, key,
+                                                 chosen == 1 ? "96000" : "48000");
             } else if (key == "filter_strength" || key.ends_with("_volume")) {
                 ntr::suite_cfg::write_scoped_key(shared_ini_path, game_inis, settings_scope, key,
                                                  std::to_string(std::clamp(chosen, 0, 10) * 10));

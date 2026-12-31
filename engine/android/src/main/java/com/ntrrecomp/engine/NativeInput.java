@@ -171,6 +171,18 @@ public final class NativeInput {
     /** The songs', the sound effects' and the low health beep's own volume (0..100%), under the master volume. */
     public static native void nativeSetMixVolumes(int music, int effects, int beep);
 
+    /** Sound output (0 Standard, 1 Stereo, 2 Headphones, 3 5.1, 4 7.1) and its rate (0 48 kHz, 1 96 kHz). */
+    public static native void nativeSetEnhancedAudio(int mode, int quality);
+
+    /** The player's own music files instead of the game's songs. */
+    public static native void nativeSetMusic(int choice);
+
+    /** How many of the enhanced songs are made, times 65536, plus how many there will be. */
+    public static native int nativeMusicMade();
+
+    /** Stop any background music build cleanly before the app stops or closes. */
+    public static native void nativeCancelMusicBuild();
+
     /** Cinema effects (0 Off, 1 Cutscenes, 2 Always): bars (any GPU renderer) and depth of field (OpenGL only). */
     public static native void nativeSetCinema(int bars, int dof);
     /** Real-time lighting (OpenGL only): sun shadows and light from flames and magic. */

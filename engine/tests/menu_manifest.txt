@@ -44,6 +44,9 @@ ph AUDIO main game.music_volume slider Music volume
 ph AUDIO main game.sfx_volume slider Sound effects volume
 ph AUDIO main game.beep_volume slider Low health beep volume
 ph AUDIO main game.mute_background toggle Mute in the background
+ph AUDIO main game.audio_mode choice Sound output
+ph AUDIO main game.audio_quality choice Audio quality
+ph AUDIO main game.music choice Music
 ph AUDIO main game.audio_reset action Restore audio defaults
 ph CONTROLS main controls.mode choice Input mode
 ph CONTROLS main controls.pad_play toggle Button actions
@@ -184,6 +187,9 @@ st AUDIO main game.music_volume slider Music volume
 st AUDIO main game.sfx_volume slider Sound effects volume
 st AUDIO main game.beep_volume slider Low health beep volume
 st AUDIO main game.mute_background toggle Mute in the background
+st AUDIO main game.audio_mode choice Sound output
+st AUDIO main game.audio_quality choice Audio quality
+st AUDIO main game.music choice Music
 st AUDIO main game.audio_reset action Restore audio defaults
 st CONTROLS main controls.mode choice Input mode
 st CONTROLS main controls.pad_play toggle Button actions

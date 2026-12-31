@@ -7,6 +7,8 @@
 #include <cstring>
 #include <string>
 
+#include "remaster_tap.hpp"
+
 namespace ntr {
 
 namespace {
@@ -391,17 +393,26 @@ u32 Arm7Core::bus_read8(u32 a) {
 }
 void Arm7Core::bus_write32(u32 a, u32 v) {
     nds_.ARM7Timestamp = u64(cpu.cycles);
+    const bool sound = sound_tap_ && a >= 0x04000400u && a < 0x04000520u;
+    if (sound) sound_tap_->write(a, v, 4);
     nds_.ARM7Write32(a, v);
+    if (sound) sound_tap_->written();
     after_io_write(a);
 }
 void Arm7Core::bus_write16(u32 a, u32 v) {
     nds_.ARM7Timestamp = u64(cpu.cycles);
+    const bool sound = sound_tap_ && a >= 0x04000400u && a < 0x04000520u;
+    if (sound) sound_tap_->write(a, v, 2);
     nds_.ARM7Write16(a, u16(v));
+    if (sound) sound_tap_->written();
     after_io_write(a);
 }
 void Arm7Core::bus_write8(u32 a, u32 v) {
     nds_.ARM7Timestamp = u64(cpu.cycles);
+    const bool sound = sound_tap_ && a >= 0x04000400u && a < 0x04000520u;
+    if (sound) sound_tap_->write(a, v, 1);
     nds_.ARM7Write8(a, u8(v));
+    if (sound) sound_tap_->written();
     after_io_write(a);
 }
 

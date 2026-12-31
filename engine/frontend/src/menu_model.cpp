@@ -736,6 +736,39 @@ void audio_rows(const MenuState& s, std::vector<MenuRow>& out) {
     out.push_back(toggle(kRowMuteBackground, "game.mute_background",
                          tr("Mute in the background", "Silenciar en segundo plano"), s.mute_background,
                          tr("No sound while you use another program.", "Sin sonido mientras usas otro programa.")));
+    {
+        const int mode = std::clamp(s.audio_mode, 0, 4);
+        MenuRow out_mode = choice(kRowAudioMode, "game.audio_mode", tr("Sound output", "Salida de sonido"),
+                                  {tr("Standard", "Estándar"), tr("Stereo", "Estéreo"), tr("Headphones", "Auriculares"), "5.1", "7.1"},
+                                  mode,
+                                  tr("The game's own music and sounds, mixed cleaner than the DS could. Pick what you listen "
+                                     "on; 5.1 and 7.1 need that many speakers, else stereo plays. Standard is the DS's own sound.",
+                                     "La música y los sonidos del juego, mezclados con más limpieza que en la DS. Elige con "
+                                     "qué escuchas; 5.1 y 7.1 necesitan esos altavoces, si no suena en estéreo. Estándar es "
+                                     "el sonido propio de la DS."));
+        out_mode.section = tr("MUSIC", "MÚSICA");
+        out.push_back(std::move(out_mode));
+        MenuRow quality = choice(kRowAudioQuality, "game.audio_quality", tr("Audio quality", "Calidad de audio"),
+                                 {"48 kHz", "96 kHz"}, std::clamp(s.audio_quality, 0, 1),
+                                 tr("How finely that sound is mixed. 96 kHz takes more processor time, and most "
+                                    "people hear no difference.",
+                                    "Con qué detalle se mezcla ese sonido. 96 kHz usa más procesador, y casi "
+                                    "nadie nota la diferencia."));
+        if (mode == 0) quality.reason = tr("Pick another Sound output first.", "Primero elige otra Salida de sonido.");
+        out.push_back(std::move(quality));
+        std::string music = tr("Enhanced plays the game's songs with more instruments and a larger hall. They are made on this "
+                               "device from your own game, in a few minutes while you play. My files plays yours from the "
+                               "my-music folder, each named after its song's number.",
+                               "Mejorada toca las canciones del juego con más instrumentos y una sala más grande. Se crean "
+                               "en este aparato a partir de tu propio juego, en unos minutos mientras juegas. Mis archivos "
+                               "pone los tuyos de la carpeta my-music, cada uno con el número de su canción.");
+        if (s.music == 1 && s.music_made < s.music_all)
+            music = tr("Ready so far: ", "Listas por ahora: ") + std::to_string(s.music_made) + tr(" of ", " de ") +
+                    std::to_string(s.music_all) + ". " + music;
+        out.push_back(choice(kRowMusic, "game.music", tr("Music", "Música"),
+                             {tr("Original", "Original"), tr("Enhanced", "Mejorada"), tr("My files", "Mis archivos")},
+                             std::clamp(s.music, 0, 2), music));
+    }
     out.push_back(action(kRowAudioReset, "game.audio_reset", tr("Restore audio defaults", "Restablecer el audio"),
                          tr("Restore", "Restablecer"),
                          tr("The four volumes back to 100%, and sound in the background.",
@@ -1431,9 +1464,18 @@ MenuResult choose_row(int id, int c, MenuState& s) {
         case kRowSfxVolume: s.sfx_volume = std::clamp(c, 0, 10) * 10; break;
         case kRowBeepVolume: s.beep_volume = std::clamp(c, 0, 10) * 10; break;
         case kRowMuteBackground: s.mute_background = c == 1; break;
+        case kRowAudioMode: s.audio_mode = std::clamp(c, 0, 4); break;
+        case kRowMusic: s.music = std::clamp(c, 0, 2); break;
+        case kRowAudioQuality:
+            if (s.audio_mode == 0) return MenuResult::None;
+            s.audio_quality = std::clamp(c, 0, 1);
+            break;
         case kRowAudioReset:
             s.master_volume = s.music_volume = s.sfx_volume = s.beep_volume = 100;
             s.mute_background = false;
+            s.audio_mode = 0;
+            s.audio_quality = 0;
+            s.music = 0;
             break;
         case kRowPadMode: s.pad_mode = std::clamp(c, 0, 2); break;
         case kRowPadPlay:

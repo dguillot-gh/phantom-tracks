@@ -1010,6 +1010,28 @@ final class LauncherLook {
             volumeRow(rows, sp, "Music volume", "music_volume", accent);
             volumeRow(rows, sp, "Sound effects volume", "sfx_volume", accent);
             volumeRow(rows, sp, "Low health beep volume", "beep_volume", accent);
+            final int audioMode = ScopedPrefs.getAudioMode(sp), audioModes = ScopedPrefs.AUDIO_MODE_NAMES.length;
+            stepperRow(rows, "Sound output", ScopedPrefs.AUDIO_MODE_NAMES[audioMode], accent, () -> {
+                ScopedPrefs.putInt(a, registry, settingsScope, "audio_mode", (audioMode + audioModes - 1) % audioModes);
+                host.onRefresh();
+            }, () -> {
+                ScopedPrefs.putInt(a, registry, settingsScope, "audio_mode", (audioMode + 1) % audioModes);
+                host.onRefresh();
+            });
+            final int audioQuality = ScopedPrefs.getAudioQuality(sp);
+            final Runnable otherQuality = () -> {
+                ScopedPrefs.putInt(a, registry, settingsScope, "audio_quality", 1 - audioQuality);
+                host.onRefresh();
+            };
+            stepperRow(rows, "Audio quality", ScopedPrefs.AUDIO_QUALITY_NAMES[audioQuality], accent, otherQuality, otherQuality);
+            final int music = ScopedPrefs.getMusic(sp), musics = ScopedPrefs.MUSIC_NAMES.length;
+            stepperRow(rows, "Music", ScopedPrefs.MUSIC_NAMES[music], accent, () -> {
+                ScopedPrefs.putInt(a, registry, settingsScope, "music", (music + musics - 1) % musics);
+                host.onRefresh();
+            }, () -> {
+                ScopedPrefs.putInt(a, registry, settingsScope, "music", (music + 1) % musics);
+                host.onRefresh();
+            });
         } else if (settingsCategory == CAT_CONTROLS) { // Controls
             final int pm = Math.max(0, Math.min(2, sp.getInt("pad_mode", 0)));
             final String[] pms = {"Auto", "Controller", "Touch"};

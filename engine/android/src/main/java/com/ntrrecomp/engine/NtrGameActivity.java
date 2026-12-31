@@ -50,6 +50,15 @@ public class NtrGameActivity extends SDLActivity {
         return new String[] {config().mainLibName};
     }
 
+    /** Where the player puts music files for a game: Android/data/<app>/files/my-music/<ph or st>, open to a PC over USB. */
+    private File musicFolder(GameConfig c) {
+        final File shared = getExternalFilesDir("my-music");
+        if (shared == null) return null;
+        final File folder = new File(shared, c.boatControls ? "ph" : "st");
+        folder.mkdirs();
+        return folder;
+    }
+
     @Override
     protected String[] getArguments() {
         final GameConfig c = config();
@@ -118,6 +127,14 @@ public class NtrGameActivity extends SDLActivity {
             args.add(ScopedPrefs.MIX_ARGS[i]);
             args.add(String.valueOf(ScopedPrefs.getVolume(prefs, ScopedPrefs.MIX_KEYS[i])));
         }
+        args.add("--audio-mode");
+        args.add(String.valueOf(ScopedPrefs.getAudioMode(prefs)));
+        args.add("--audio-rate");
+        args.add(ScopedPrefs.getAudioQuality(prefs) == 1 ? "96000" : "48000");
+        args.add("--music");
+        args.add(String.valueOf(ScopedPrefs.getMusic(prefs)));
+        final File music = musicFolder(c);
+        if (music != null) args.addAll(java.util.Arrays.asList("--music-dir", music.getAbsolutePath()));
         args.add("--fixes");
         args.add(String.valueOf(Math.max(0, Math.min(3, prefs.getInt("fixes", 0)))));
         args.add("--language");
@@ -300,6 +317,8 @@ public class NtrGameActivity extends SDLActivity {
         NativeInput.nativeSetScreenFilter(ScopedPrefs.getScreenFilter(prefs), ScopedPrefs.getFilterStrength(prefs));
         NativeInput.nativeSetMasterVolume(ScopedPrefs.getMasterVolume(prefs));
         ScopedPrefs.sendMixVolumes(prefs);
+        NativeInput.nativeSetEnhancedAudio(ScopedPrefs.getAudioMode(prefs), ScopedPrefs.getAudioQuality(prefs));
+        NativeInput.nativeSetMusic(ScopedPrefs.getMusic(prefs));
         NativeInput.nativeSetFrameRate(ScopedPrefs.getFrameRate(prefs));
         NativeInput.nativeSetAutosave(prefs.getInt("autosave", MenuRows.AUTOSAVE_DEFAULT));
         NativeInput.nativeSetSmoothCuts(prefs.getBoolean("smooth_cuts", false));
@@ -458,6 +477,7 @@ public class NtrGameActivity extends SDLActivity {
 
     @Override
     protected void onStop() {
+        if (isFinishing()) NativeInput.nativeCancelMusicBuild();
         Choreographer.getInstance().removeFrameCallback(refresh);
         if (dual != null) dual.stop();  // (before SDL lets its own surface go)
         super.onStop();
@@ -761,6 +781,7 @@ public class NtrGameActivity extends SDLActivity {
 
     @Override
     protected void onDestroy() {
+        NativeInput.nativeCancelMusicBuild();
         super.onDestroy();
         if (isFinishing()) System.exit(0);  // a fresh process for the next game
     }
