@@ -5,6 +5,7 @@ plugins {
 android {
     namespace = "com.ntrrecomp.engine"
     compileSdkVersion 35
+    sourceSets.main.resources.srcDir("../i18n")
 
     defaultConfig {
         minSdkVersion 26

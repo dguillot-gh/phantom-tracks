@@ -68,3 +68,13 @@ by both games and came in with the port of features from PH-PC-Recomp.
 GPL-2.0-or-later, LGPL-2.1-or-later and MIT code may be combined in a GPL-3.0 program; each file keeps its own notice.
 [`docs/st_assist_triage.md`](docs/st_assist_triage.md) records what was and was not taken from PH-PC-Recomp's Spirit
 Tracks layer.
+
+## Korean UI typography
+
+TracksUI-Bold.ttf is a modified OFL 1.1 font for the launcher and port menus.
+It combines the bundled Inter Bold (Copyright 2020 The Inter Project Authors)
+with a selection of Hangul syllables at weight 700 from [Noto Sans KR](https://github.com/google/fonts/tree/main/ofl/notosanskr)
+(Copyright 2014-2021 Adobe, Reserved Font Name "Source").
+See [Inter-OFL.txt](engine/frontend/res/fonts/Inter-OFL.txt) and
+[NotoSansKR-OFL.txt](engine/frontend/res/fonts/NotoSansKR-OFL.txt).
+The build tool is engine/tools/generate_ko.py. Game dialogue fonts are unchanged.

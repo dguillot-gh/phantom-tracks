@@ -1,6 +1,7 @@
 // The PC launcher (pc_launcher.hpp): SDL3 2D renderer, embedded Inter font (stb_truetype), embedded PNGs (SDL_LoadPNG_IO).
 // Sidebar rail + Hero view + Unified Settings (7 categories + Game scope stepper) + Two-card About view.
 #include "pc_launcher.hpp"
+#include "ui_locale.hpp"
 
 #include <algorithm>
 #include <array>
@@ -69,7 +70,26 @@ enum { kUiSelect = 1, kUiPlay, kUiDetails, kUiOptions, kUiQuit, kUiMusic, kUiBac
 enum { kInLeft, kInRight, kInUp, kInDown, kInConfirm, kInCancel, kInDetails, kInOptions, kInMusic,
        kInFlip, kInSettings, kInChangeRom, kInQuit, kInContinue, kInUpdate };
 constexpr int kExtra[] = {0xB7, 0x2013, 0x2014, 0x2026};
-constexpr int kGlyphs = 95 + 4;
+constexpr int kLatin = 95 + 4;
+constexpr int kGlyphs = kLatin + std::size(ko_codes);
+
+std::string localize(const std::string& s) {
+    if (!ui_korean()) return s;
+    // PC lists launcher options separately. Android groups both under Settings.
+    if (s == "Settings") return tr_c("Game settings", "Game settings");
+    if (s == "Quit") return tr_c("Quit launcher", "Quit");
+    if (s == "Play") return tr_c("Start game", "Play");
+    if (auto ko = ko_lookup(s)) return ko;
+    for (const std::string_view prefix : {"Resume point ", "Last played ", "THIS GAME: ", "Slot ", "Track ",
+                                          "Built (", "Up to date (", "Settings for ", "Update v", "Building "}) {
+        if (s.starts_with(prefix)) {
+            const auto tail = s.substr(prefix.size());
+            const char* label = ko_lookup(tail);
+            if (const auto translated = ko_lookup(prefix)) return std::string(translated) + (label ? label : tail);
+        }
+    }
+    return s;
+}
 
 const char* const kCatNames[] = {"Display", "Graphics", "Audio", "Controls", "Accessibility", "Gameplay", "Updates", "Files", "Advanced"};
 const char* const kCatDescs[] = {
@@ -103,9 +123,14 @@ int next_code(const std::string& s, size_t& i) {
 }
 
 int glyph_index(int code) {
+    if (code == 0x2018 || code == 0x2019) code = 0x27;  // Use the atlas apostrophe for single quotes.
     if (code >= 32 && code < 127) return code - 32;
     for (int i = 0; i < 4; i++)
         if (kExtra[i] == code) return 95 + i;
+    if (code >= 0xAC00 && code <= 0xD7A3) {
+        auto it = std::lower_bound(std::begin(ko_codes), std::end(ko_codes), code);
+        if (it != std::end(ko_codes) && *it == code) return kLatin + int(it - ko_codes);
+    }
     return -1;  // (not in the atlas: Fonts::spare)
 }
 
@@ -329,6 +354,8 @@ static const stbtt_fontinfo* hangul_font() {
 struct Window::Fonts {
     SDL_Texture* atlas = nullptr;
     int aw = 2048, ah = 2048;
+    bool korean = false;
+    float raster_scale = 1.0f;
     float scale = 1.0f;
     std::array<std::array<stbtt_packedchar, kGlyphs>, std::size(kSizes)> chars{};
     std::array<float, std::size(kSizes)> ascent{};
@@ -381,6 +408,7 @@ struct Window::Fonts {
 };
 
 Window::Window(const char* title, const unsigned char* font, size_t font_size) : font_(font), font_size_(font_size) {
+    apply_ui_locale(false);
     SDL_Rect usable{0, 0, 1280, 720};
     SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &usable);
     float scale = SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay());
@@ -508,7 +536,7 @@ void Window::fit_window() {
         w_ = 1280; h_ = 720;
         SDL_SetRenderLogicalPresentation(renderer_, 1280, 720, SDL_LOGICAL_PRESENTATION_LETTERBOX);
         const float pixel_scale = std::clamp(std::min(pw / 1280.0f, ph / 720.0f), 1.0f, 3.0f);
-        if (!fonts_->atlas || std::abs(pixel_scale - fonts_->scale) > 0.12f) pack_font(pixel_scale);
+        if (!fonts_->atlas || fonts_->korean != ui_korean() || std::abs(pixel_scale - fonts_->scale) > 0.12f) pack_font(pixel_scale);
         return;
     }
     if (float(pw) / float(ph) >= kBaseW / kBaseH) {
@@ -521,22 +549,28 @@ void Window::fit_window() {
     SDL_SetRenderLogicalPresentation(renderer_, int(std::lround(w_)), int(std::lround(h_)),
                                      SDL_LOGICAL_PRESENTATION_STRETCH);
     const float pixel_scale = std::clamp(float(pw) / w_, 1.0f, 3.0f);
-    if (!fonts_->atlas || std::abs(pixel_scale - fonts_->scale) > 0.12f) pack_font(pixel_scale);
+    if (!fonts_->atlas || fonts_->korean != ui_korean() || std::abs(pixel_scale - fonts_->scale) > 0.12f) pack_font(pixel_scale);
 }
 
 void Window::pack_font(float scale) {
+    // Keep the Latin atlas unchanged in other locales. Korean needs one sample per pixel.
+    fonts_->korean = ui_korean();
     fonts_->scale = scale;
     fonts_->drop_spares();
     stbtt_InitFont(&fonts_->info, font_, 0);
-    const int aw = int(2048 * std::min(scale, 2.0f));
+    if (fonts_->korean) scale = std::min(2.0f, scale);
+    fonts_->raster_scale = scale;
+    const int aw = fonts_->korean ? int(2048 * scale) : int(2048 * std::min(scale, 2.0f));
     const int ah = aw;
     fonts_->aw = aw;
     fonts_->ah = ah;
     std::vector<uint8_t> alpha(size_t(aw * ah), 0);
     stbtt_pack_context pc{};
     if (stbtt_PackBegin(&pc, alpha.data(), aw, ah, 0, 2, nullptr)) {
-        stbtt_PackSetOversampling(&pc, 2, 2);
         std::vector<int> codes(kGlyphs);
+        const int sampling = fonts_->korean ? 1 : 2;
+        stbtt_PackSetOversampling(&pc, sampling, sampling);
+        std::copy(std::begin(ko_codes), std::end(ko_codes), codes.begin() + kLatin);
         for (int i = 0; i < 95; i++) codes[size_t(i)] = 32 + i;
         for (int i = 0; i < 4; i++) codes[size_t(95 + i)] = kExtra[i];
         stbtt_fontinfo info{};
@@ -548,9 +582,9 @@ void Window::pack_font(float scale) {
             stbtt_pack_range range{};
             range.font_size = px;
             range.array_of_unicode_codepoints = codes.data();
-            range.num_chars = kGlyphs;
+            range.num_chars = fonts_->korean ? kGlyphs : kLatin;
             range.chardata_for_range = fonts_->chars[s].data();
-            stbtt_PackFontRanges(&pc, font_, 0, &range, 1);
+            if (!stbtt_PackFontRanges(&pc, font_, 0, &range, 1)) SDL_Log("UI font atlas full at size %zu", s);
             fonts_->ascent[s] = a * stbtt_ScaleForPixelHeight(&info, px) / scale;
         }
         stbtt_PackEnd(&pc);
@@ -611,9 +645,10 @@ void Window::glow(float cx, float cy, float radius, uint32_t rgb, int alpha) {
     SDL_RenderTexture(renderer_, soft_, nullptr, &dst);
 }
 
-float Window::text_width(const std::string& s, int size) const {
+float Window::text_width(const std::string& input, int size) const {
+    const auto s = localize(input);
     if (!fonts_) return 0;
-    const float inv = 1.0f / fonts_->scale;
+    const float inv = 1.0f / fonts_->raster_scale;
     float x = 0;
     for (size_t i = 0; i < s.size();) {
         x += fonts_->letter(renderer_, next_code(s, i), size).first->xadvance * inv;
@@ -621,11 +656,12 @@ float Window::text_width(const std::string& s, int size) const {
     return x;
 }
 
-float Window::text(float x, float y, const std::string& s, int size, uint32_t rgb, int alpha) {
+float Window::text(float x, float y, const std::string& input, int size, uint32_t rgb, int alpha) {
+    const auto s = localize(input);
     if (!fonts_ || !fonts_->atlas || s.empty()) return x;
     SDL_SetTextureColorMod(fonts_->atlas, R(rgb), G(rgb), B(rgb));
     SDL_SetTextureAlphaMod(fonts_->atlas, Uint8(alpha));
-    const float inv = 1.0f / fonts_->scale;
+    const float inv = 1.0f / fonts_->raster_scale;
     const float base = y + fonts_->ascent[size_t(size)];
     float cx = x;
     for (size_t i = 0; i < s.size();) {
@@ -646,7 +682,8 @@ float Window::text(float x, float y, const std::string& s, int size, uint32_t rg
     return cx;
 }
 
-std::string Window::fit(const std::string& s, int size, float max_w) const {
+std::string Window::fit(const std::string& input, int size, float max_w) const {
+    const auto s = localize(input);
     if (max_w <= 0 || text_width(s, size) <= max_w) return s;
     auto cut = [](std::string v, bool front) {  // never split a UTF-8 character
         if (v.empty()) return v;
@@ -663,8 +700,9 @@ std::string Window::fit(const std::string& s, int size, float max_w) const {
     return out + "...";
 }
 
-float Window::text_lines(float x, float y, const std::string& s, int size, uint32_t rgb, float max_w, float line_h,
+float Window::text_lines(float x, float y, const std::string& input, int size, uint32_t rgb, float max_w, float line_h,
                          size_t max_lines) {
+    const auto s = localize(input);
     for (const std::string& line : launcher_ux::wrap_lines(s, max_w, max_lines, [&](const std::string& t) { return text_width(t, size); })) {
         text(x, y, fit(line, size, max_w), size, rgb);
         y += line_h;
@@ -1155,7 +1193,7 @@ OptGeom opt_geom(int rows) {
     for (int i = 0; i < rows; i++) {
         if (i == launcher_section_row(rows, 0) || i == launcher_section_row(rows, 1) ||
             i == launcher_section_row(rows, 2)) { if (i) y += 8; g.section_y.push_back(y); y += 26; }
-        g.row_y.push_back(y); y += 40;
+        g.row_y.push_back(y); y += rows > 10 ? 38 : 40;
     }
     return g;
 }
@@ -1241,7 +1279,7 @@ bool Window::scene_card(const GameEntry& g, int game, const SDL_FRect& r, bool p
 }
 void Window::title_fit(const GameEntry& g, const SDL_FRect& box, bool centre) {
     int iw = 0, ih = 0;
-    SDL_Texture* tex = ensure_png_texture(g.title_png, g.title_png_size, &iw, &ih);
+    SDL_Texture* tex = ui_korean() ? nullptr : ensure_png_texture(g.title_png, g.title_png_size, &iw, &ih);
     if (!tex || iw <= 0 || ih <= 0) {
         text(centre ? box.x + (box.w - text_width(g.title, kF32)) / 2 : box.x, box.y + 12, g.title, kF32, kWhite);
         return;
@@ -1554,7 +1592,7 @@ void Window::draw_game_page(const View& view, const std::vector<Stop>& stops) {
     if (g.installed) pc_button({248, 554, 400, 44}, "Change ROM", kGameLight[sel], false, ui_hot(stops, kUiChangeRom));
     text(248, 642, "Saves and settings are kept when a game is rebuilt.", kNote, kDim);
     title_fit(g, {676, 80, 420, 68}, false);
-    text(676, 156, fit(picker_status(g).first + (g.resume_time.empty() ? "" : "  ·  Resume point " + g.resume_time), kBody, 576), kBody, kMuted);
+    text(676, 156, fit(localize(picker_status(g).first) + (g.resume_time.empty() ? "" : "  ·  " + localize("Resume point ") + g.resume_time), kBody, 576), kBody, kMuted);
     pc_button({1082, 144, 170, 36}, "Remap controls", kGameLight[sel], false, ui_hot(stops, kUiRemap));
     const SDL_FRect card{676, 188, 576, 308};
     round_rect(card, 12, kCardBg, 255);
@@ -1567,16 +1605,16 @@ void Window::draw_game_page(const View& view, const std::vector<Stop>& stops) {
         return s;
     };
     const std::pair<std::string, std::string> controls[8] = {
-        {"Move", "Left stick, " + keys({kDsUp, kDsDown, kDsLeft, kDsRight})},
-        {"A / B", keys({kDsA, kDsB}) + "  (face buttons on a pad)"},
+        {"Move", localize("Left stick, ") + keys({kDsUp, kDsDown, kDsLeft, kDsRight})},
+        {"A / B", keys({kDsA, kDsB}) + localize("  (face buttons on a pad)")},
         {"X / Y", keys({kDsX, kDsY})},
-        {"L / R", keys({kDsL, kDsR}) + "  (shoulders on a pad)"},
+        {"L / R", keys({kDsL, kDsR}) + localize("  (shoulders on a pad)")},
         {"Start / Select", keys({kDsStart, kDsSelect})},
         {"Touch screen", "Mouse; a controller gets a pointer where needed"},
         {sel == 0 ? "Blow, swap screen" : "Blow, Zelda, swap",
-         key_label(b.blow_key) + (sel == 0 ? std::string(" key / ") + ntr::pad_short(b.blow_pad) + "; " + ntr::pad_short(b.swap_pad) + " swaps screens"
-                                           : " / " + key_label(b.zelda_key) + " keys; " + ntr::pad_short(b.blow_pad) + " blows, " +
-                                                 ntr::pad_short(b.swap_pad) + " swaps")},
+         key_label(b.blow_key) + (sel == 0 ? localize(" key / ") + ntr::pad_short(b.blow_pad) + "; " + ntr::pad_short(b.swap_pad) + localize(" swaps screens")
+                                           : " / " + key_label(b.zelda_key) + localize(" keys; ") + ntr::pad_short(b.blow_pad) + localize(" blows, ") +
+                                                 ntr::pad_short(b.swap_pad) + localize(" swaps"))},
         {"The port's menu", "F1 or Esc; Select + Start on a pad"},
     };
     for (int i = 0; i < 8; i++) {
@@ -2083,7 +2121,7 @@ void Window::draw_controls_extra(const View& view, const std::vector<Stop>& stop
     const char* p_str = pl == ntr::PadLayout::Nintendo ? "Nintendo Pad" : (pl == ntr::PadLayout::Xbox ? "Xbox Pad" : "Custom Pad");
     const char* k_str = kl == ntr::KeyLayout::Default ? "Default Keys" : (kl == ntr::KeyLayout::Wasd ? "WASD Keys" : "Custom Keys");
     text(lx, y + 5.0f, "Controller mapping", kBody, kText);
-    text(lx, y + 24.0f, std::string(p_str) + "  ·  " + k_str + (view.vehicle_pages ? "  ·  On foot, train, boat (cannon) and salvage arm" : "  ·  Visual pad & key mapper"), kSmall, kMuted);
+    text(lx, y + 24.0f, localize(p_str) + "  ·  " + localize(k_str) + localize(view.vehicle_pages ? "  ·  On foot, train, boat (cannon) and salvage arm" : "  ·  Visual pad & key mapper"), kSmall, kMuted);
     for (size_t i = 0; i < stops.size(); i++) {
         if (stops[i].action != Action::OpenControllerMap) continue;
         const bool hot = int(i) == hover_ || (keys_ && int(i) == focus_);
@@ -2106,7 +2144,7 @@ void Window::draw_controller_map(const View& view, const std::vector<Stop>& stop
         scope_name = std::string(ntr::vehicle_set_game(ntr::VehicleSet(controls_mode_ - 1))) + "'s " +
                      (controls_mode_ == 1 ? "train" : controls_mode_ == 2 ? "ship" : "salvage arm");
     text(px, 62.0f,
-         scope_name + "  ·  Click a button or binding, then press any gamepad button or key (Esc to cancel)",
+         localize(scope_name) + localize("  ·  Click a button or binding, then press any gamepad button or key (Esc to cancel)"),
          kNote, kMuted);
     if (view.vehicle_pages && !vehicle)
         text(px, 80.0f, "The cannon's Fire, the whistle and the rest: the other pages, top right (LB / RB)", kNote, kMuted);
@@ -2413,7 +2451,7 @@ void Window::draw_settings(const View& view, const std::vector<Stop>& stops, uin
                        ? view.title
                        : "All games (shared)";
     }
-    text(cx, 62.0f, "Applies to " + scope_name + ". Changes are saved automatically.", kNote, kMuted);
+    text(cx, 62.0f, localize("Applies to ") + localize(scope_name) + localize(". Changes are saved automatically."), kNote, kMuted);
 
     // Left category rail
     const int num_cats = view.suite_settings ? int(Category::Count) : 2;
@@ -2680,10 +2718,10 @@ void Window::draw_about(const View& view, const std::vector<Stop>& stops, uint32
         const SDL_FRect dst{lx, ly, 48.0f, 48.0f};
         SDL_RenderTexture(renderer_, ico, nullptr, &dst);
         text(lx + 62.0f, ly + 4.0f, "Phantom Tracks", kHeading, kText);
-        text(lx + 62.0f, ly + 32.0f, "Build " + view.version, kNote, accent);
+        text(lx + 62.0f, ly + 32.0f, localize("Build ") + view.version, kNote, accent);
     } else {
         text(lx, ly + 4.0f, "Phantom Tracks", kHeading, kText);
-        text(lx, ly + 34.0f, "Build " + view.version, kNote, accent);
+        text(lx, ly + 34.0f, localize("Build ") + view.version, kNote, accent);
     }
     ly += 74.0f;
     text(lx, ly, "Native PC and Android port suite for Phantom", kNote, kMuted);
@@ -2712,7 +2750,7 @@ void Window::draw_about(const View& view, const std::vector<Stop>& stops, uint32
     float ry = body_top - scroll_y_;
     const float text_w = right.w - 62.0f;  // room for the scrollbar
     auto wrapped = [&](const char* words, int size, uint32_t colour, float line_h) {
-        const std::string all = words;
+        const std::string all = localize(words);
         std::string line;
         size_t at = 0;
         while (at < all.size()) {
@@ -2827,7 +2865,7 @@ void Window::draw(const View& view, const std::vector<Stop>& stops, bool present
 
     if (!view.toast.empty()) {
         const float tw = std::min(w_ - kSidebarW - 80.0f, text_width(view.toast, kNote) + 32.0f);
-        const size_t lines = launcher_ux::wrap_lines(view.toast, tw - 32.0f, 3, [&](const std::string& t) { return text_width(t, kNote); }).size();
+        const size_t lines = launcher_ux::wrap_lines(localize(view.toast), tw - 32.0f, 3, [&](const std::string& t) { return text_width(t, kNote); }).size();
         const SDL_FRect tr{kSidebarW + (w_ - kSidebarW - tw) * 0.5f, 18.0f, tw, 16.0f + 16.0f * float(lines)};
         round_rect(tr, 8, kCardBg, 245);
         round_border(tr, 8, accent, 255);
@@ -2944,7 +2982,7 @@ void Window::draw_edit(const View& view) {
     const SDL_FRect p = edit_panel(w_, h_);
     round_rect(p, 12, kCardBg, 255);
     round_border(p, 12, kBorder, 255);
-    text(p.x + 24, p.y + 18, opt.label + " - " + view.title, kButton, kText);
+    text(p.x + 24, p.y + 18, localize(opt.label) + " - " + localize(view.title), kButton, kText);
 
     const SDL_FRect box{p.x + 24, p.y + 56, p.w - 48, 38};
     round_rect(box, 6, kBg, 255);
@@ -3484,6 +3522,7 @@ Action Window::run(View& view) {
     close_edit();
     changed_option = -1;
     view.dropped_rom_path.clear();
+    if (fonts_->korean != ui_korean()) fit_window();
     if (suite(view) && !suite_canvas_) { suite_canvas_ = true; fit_window(); }
     if(view.splash_pending){ view.splash_pending=false; splash_=launcher_ux::SplashClock{}; splash_.fade_only=view.splash_fade; splash_active_=true; splash_last_=SDL_GetTicks(); }
 

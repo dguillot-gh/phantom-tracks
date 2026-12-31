@@ -79,9 +79,9 @@ if(ANDROID)
   set(PH_HD_FONT_SRC ${CMAKE_CURRENT_BINARY_DIR}/ph_hd_font_data.cpp)
   add_custom_command(
     OUTPUT ${PH_HD_FONT_SRC}
-    COMMAND ${CMAKE_COMMAND} -D INPUT=${NTR_ENGINE_DIR}/frontend/res/fonts/Inter-Bold.ttf
+    COMMAND ${CMAKE_COMMAND} -D INPUT=${NTR_ENGINE_DIR}/frontend/res/fonts/TracksUI-Bold.ttf
             -D OUTPUT=${PH_HD_FONT_SRC} -D NS=ph -P ${NTR_ENGINE_DIR}/cmake/EmbedFont.cmake
-    DEPENDS ${NTR_ENGINE_DIR}/frontend/res/fonts/Inter-Bold.ttf ${NTR_ENGINE_DIR}/cmake/EmbedFont.cmake
+    DEPENDS ${NTR_ENGINE_DIR}/frontend/res/fonts/TracksUI-Bold.ttf ${NTR_ENGINE_DIR}/cmake/EmbedFont.cmake
     VERBATIM)
   # The HD dialogue's font (RocknRoll One, SIL OFL 1.1): ph::kHdTextFontData, beside the menu's Inter Bold.
   set(PH_HD_FONT_SRC_TEXT ${CMAKE_CURRENT_BINARY_DIR}/ph_hd_text_font_data.cpp)
@@ -128,9 +128,9 @@ if(ANDROID)
   set(ST_HD_FONT_SRC ${CMAKE_CURRENT_BINARY_DIR}/st_hd_font_data.cpp)
   add_custom_command(
     OUTPUT ${ST_HD_FONT_SRC}
-    COMMAND ${CMAKE_COMMAND} -D INPUT=${NTR_ENGINE_DIR}/frontend/res/fonts/Inter-Bold.ttf
+    COMMAND ${CMAKE_COMMAND} -D INPUT=${NTR_ENGINE_DIR}/frontend/res/fonts/TracksUI-Bold.ttf
             -D OUTPUT=${ST_HD_FONT_SRC} -D NS=st -P ${NTR_ENGINE_DIR}/cmake/EmbedFont.cmake
-    DEPENDS ${NTR_ENGINE_DIR}/frontend/res/fonts/Inter-Bold.ttf ${NTR_ENGINE_DIR}/cmake/EmbedFont.cmake
+    DEPENDS ${NTR_ENGINE_DIR}/frontend/res/fonts/TracksUI-Bold.ttf ${NTR_ENGINE_DIR}/cmake/EmbedFont.cmake
     VERBATIM)
   # The HD dialogue's font (RocknRoll One, SIL OFL 1.1): st::kHdTextFontData, beside the menu's Inter Bold.
   set(ST_HD_FONT_SRC_TEXT ${CMAKE_CURRENT_BINARY_DIR}/st_hd_text_font_data.cpp)

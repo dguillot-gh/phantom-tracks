@@ -78,7 +78,7 @@ public final class StApplication extends NtrApplication {
                 .achievementsHandler(new GameConfig.AchievementsHandler() {
                     @Override
                     public String menuLabel(File filesDir, boolean useNative) {
-                        return "Achievements (coming soon)";
+                        return com.ntrrecomp.engine.UiLanguage.tr("Achievements (coming soon)");
                     }
 
                     @Override

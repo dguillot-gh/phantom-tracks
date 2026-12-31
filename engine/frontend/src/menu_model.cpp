@@ -115,7 +115,8 @@ std::string binding_text(const ButtonMap& m, int ds, bool keys, const std::array
         if (p >= kPadSouth && p <= kPadNorth && word != pad_short(p)) {
             std::string where = pad_short(p);
             where[0] = char(where[0] - 'A' + 'a');
-            return word + " (" + where + ")";
+            const std::string position = " (" + where + ")";
+            return word + tr_c(position.c_str(), position.c_str());
         }
         return word;
     }
@@ -257,7 +258,7 @@ void game_rows(const MenuState& s, std::vector<MenuRow>& out) {
                             "El juego espera mientras este menú está abierto. No: sigue corriendo detrás del menú, "
                             "para ver cambios en vivo (el juego no recibe botones).")));
     MenuRow speed = choice(kRowTextSpeed, "game.text_speed", tr("Text speed", "Velocidad del texto"),
-                         {tr("Normal", "Normal"), tr("Fast", "Rápida"), tr("Faster", "Más rápida")},
+                         {tr("Normal", "Normal"), tr("Fast", "Rápida"), ui_korean() ? "더 빠르게" : tr("Faster", "Más rápida")},
                          std::clamp(s.text_speed, 0, 2),
                          tr("How fast the game types its messages. Normal is as on the DS; pauses and page ends always are.",
                             "Con qué rapidez escribe el juego sus mensajes. Normal es como en la DS; las pausas y los finales de página siempre lo son."));
@@ -615,7 +616,7 @@ void graphics_rows(const MenuState& s, std::vector<MenuRow>& out) {
     }
 #endif
     r = choice(kRowFixes, "graphics.fixes", tr("3D fixes", "Correcciones 3D"),
-               {tr("Off", "No"), tr("Seams", "Uniones"), tr("Warp", "Distorsión"), tr("Both", "Ambas")},
+               {tr("Off", "No"), tr("Seams", "Uniones"), tr("Warp", "Distorsión"), ui_korean() ? "모두" : tr("Both", "Ambas")},
                s.gpu ? s.fixes : (s.fixes & 2),
                tr("Seams: fewer gaps between the 3D's polygons (GPU renderers). Warp: steadier textures on surfaces the "
                   "camera looks along.",
@@ -969,7 +970,7 @@ void pad_page_rows(const MenuState& s, std::vector<MenuRow>& out, int capture) {
         r.enabled = {true};
         r.help = tr("Press A, then the gamepad button (or key) for the DS's ",
                     "Pulsa A y luego el botón del mando (o tecla) para el botón ") +
-                 std::string(kPadSlotNames[ds]) +
+                 std::string(ui_korean() && ds >= 8 && !port ? tr_c(kPadSlotNames[ds], kPadSlotNames[ds]) : kPadSlotNames[ds]) +
                  tr(". Esc, or the button it has now, leaves it as it was. The Guide button is kept for this menu.",
                     " de la DS. Esc, o el botón que ya tiene, lo deja como estaba. El botón Guía se reserva para este menú.");
         if (port)
@@ -1022,7 +1023,7 @@ void key_page_rows(const MenuState& s, std::vector<MenuRow>& out, int capture) {
         r.choices = {tr("Change", "Cambiar")};
         r.enabled = {true};
         r.help = tr("Press Enter, then the key for the DS's ", "Pulsa Enter y luego la tecla para el botón ") +
-                 std::string(kDsButtonNames[ds]) + tr(". Esc cancels.", " de la DS. Esc cancela.");
+                 std::string(ui_korean() && ds >= 8 ? tr_c(kDsButtonNames[ds], kDsButtonNames[ds]) : kDsButtonNames[ds]) + tr(". Esc cancels.", " de la DS. Esc cancela.");
         if (ds == 0) r.section = tr("DS BUTTONS ON YOUR KEYBOARD", "BOTONES DE LA DS EN TU TECLADO");
         out.push_back(std::move(r));
     }
@@ -1034,7 +1035,7 @@ void key_page_rows(const MenuState& s, std::vector<MenuRow>& out, int capture) {
         if (extra == 2) {
             r.id = kRowKeyZelda;
             r.key = "bind.zelda";
-            r.label = "Phantom Zelda";
+            r.label = ui_korean() ? tr_c("PHANTOM ZELDA", "Phantom Zelda") : "Phantom Zelda";
             r.value = capture == me ? tr("Press a key...", "Pulsa una tecla...") : menu_key_name(s.buttons.zelda_key);
             r.verb = tr("Change", "Cambiar");
             r.choices = {tr("Change", "Cambiar")};
@@ -1240,8 +1241,8 @@ const char* menu_tab_name(MenuTab t) {
         case MenuTab::Accessibility: return tr_c("ACCESSIBILITY", "ACCESIBILIDAD");
         case MenuTab::States: return tr_c("STATES", "GUARDADOS");
         case MenuTab::Trophies: return tr_c("TROPHIES", "TROFEOS");
-        case MenuTab::Dev: return "DEV";
-        case MenuTab::Info: return "INFO";
+        case MenuTab::Dev: return tr_c("DEV", "DEV");
+        case MenuTab::Info: return tr_c("INFO", "INFO");
         default: return "";
     }
 }
@@ -1299,6 +1300,27 @@ std::vector<MenuRow> build_rows(const MenuState& s, MenuTab tab, MenuPage page, 
         case MenuTab::Dev: dev_rows(s, out); break;
         case MenuTab::Info: info_rows(s, out); break;
         default: break;
+    }
+    // Some rows have no Spanish translation and use the English source directly.
+    // Resolve them here as well, before layout measures the label and the help pane.
+    if (ui_korean()) {
+        auto translate = [](std::string& text) {
+            if (!text.empty())
+                if (const char* ko = ko_lookup(text)) text = ko;
+        };
+        for (auto& row : out) {
+            translate(row.section);
+            translate(row.label);
+            translate(row.help);
+            translate(row.reason);
+            translate(row.verb);
+            translate(row.badge);
+            translate(row.confirm);
+            translate(row.confirm_verb);
+            for (auto& option : row.choices) translate(option);
+            // Keep actual key names, paths and user-provided values unchanged.
+            if (row.kind == RowKind::Stepper && tab == MenuTab::Dev) translate(row.value);
+        }
     }
     return out;
 }

@@ -510,8 +510,9 @@ extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetFixes)(JNIEn
     ntr::pad::fixes.store(std::clamp(int(fixes), 0, 3));
 }
 
-extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetUiSpanish)(JNIEnv*, jclass, jboolean on) {
-    ntr::set_ui_spanish(on != JNI_FALSE);
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetUiLanguage)(JNIEnv*, jclass, jboolean korean, jboolean spanish) {
+    if (korean) ntr::set_ui_language(ntr::UiLanguage::Korean);
+    else ntr::set_ui_spanish(spanish != JNI_FALSE);
 }
 
 extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetKeyMap)(JNIEnv* env, jclass, jstring map) {

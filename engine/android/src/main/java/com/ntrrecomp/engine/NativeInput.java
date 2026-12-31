@@ -275,8 +275,8 @@ public final class NativeInput {
     /** 3D fixes bitmask (0..3: bit 1 = fewer seams, bit 2 = stable textures). */
     public static native void nativeSetFixes(int fixes);
 
-    /** Set whether native UI text (achievements, etc.) uses Spanish. */
-    public static native void nativeSetUiSpanish(boolean on);
+    /** Set whether native UI text (achievements, etc.) uses Korean or Spanish. */
+    public static native void nativeSetUiLanguage(boolean korean, boolean spanish);
 
     /** Hold Start for 1.5 s to open this menu; tap passes Start to the game. */
     public static native void nativeSetStartHold(boolean on);

@@ -25,6 +25,7 @@
 // Minimal GlPresenter stubs so achievements.cpp links headlessly without SDL/GL.
 namespace ntr {
 void GlPresenter::fill(const Rect&, uint32_t) {}
+float GlPresenter::ui_text(float, float, float, const std::string&, uint32_t, int) { return 0.0f; }
 float GlPresenter::text(float, float, float, const std::string&, uint32_t) { return 0.0f; }
 }  // namespace ntr
 
@@ -588,6 +589,18 @@ int main() {
         titles.insert(es.title);
     }
     CHECK(titles.size() == spanish.items.size());
+    ntr::set_ui_language(ntr::UiLanguage::Korean);
+    const auto korean = ach.snapshot();
+    CHECK(korean.items.size() == english.items.size());
+    titles.clear();
+    for (size_t i = 0; i < korean.items.size(); ++i) {
+        const auto& ko = korean.items[i];
+        const auto& en = english.items[i];
+        CHECK(!ko.title.empty() && ko.title != en.title);
+        CHECK(!ko.description.empty() && ko.description != en.description);
+        CHECK(ko.points == en.points && ko.unlocked == en.unlocked);
+        CHECK(titles.insert(ko.title).second);
+    }
     ntr::set_ui_spanish(false);
     CHECK(!ntr::ui_spanish());
     CHECK(ach.snapshot().items[0].title == english.items[0].title);

@@ -106,7 +106,7 @@ public final class SuiteApplication extends NtrApplication {
                 .achievementsHandler(new GameConfig.AchievementsHandler() {
                     @Override
                     public String menuLabel(File filesDir, boolean useNative) {
-                        return "Achievements (" + PhAchievementsUi.summaryText(filesDir, useNative) + ")";
+                        return com.ntrrecomp.engine.UiLanguage.tr("Achievements") + " (" + PhAchievementsUi.summaryText(filesDir, useNative) + ")";
                     }
 
                     @Override
@@ -168,7 +168,7 @@ public final class SuiteApplication extends NtrApplication {
                 .achievementsHandler(new GameConfig.AchievementsHandler() {
                     @Override
                     public String menuLabel(File filesDir, boolean useNative) {
-                        return "Achievements (coming soon)";
+                        return com.ntrrecomp.engine.UiLanguage.tr("Achievements (coming soon)");
                     }
 
                     @Override

@@ -480,7 +480,7 @@ final class LauncherLook {
         body.setPadding(dp(22), dp(18), dp(22), dp(20));
 
         if (hs.updateAvailable != null) {
-            final TextView upd = chipView("Update " + hs.updateAvailable + " available — Tap to install", true, accent,
+            final TextView upd = chipView(UiLanguage.tr("Update ") + hs.updateAvailable + UiLanguage.tr(" available — Tap to install"), true, accent,
                     host::onInstallUpdate);
             upd.setPadding(dp(12), dp(8), dp(12), dp(8));
             final LinearLayout.LayoutParams ulp = new LinearLayout.LayoutParams(-2, -2);
@@ -526,7 +526,7 @@ final class LauncherLook {
         final String statusTxt = LauncherUx.gameStatusLabel(status);
         final int statusCol = status == LauncherUx.STATUS_READY ? GOOD
                 : status == LauncherUx.STATUS_ROM_REQUIRED ? MUTED : WARN;
-        final TextView pill = text("  \u2022  " + statusTxt + "  ", 11, statusCol, true);
+        final TextView pill = text("  \u2022  " + UiLanguage.tr(statusTxt) + "  ", 11, statusCol, true);
         pill.setPadding(dp(8), dp(4), dp(8), dp(4));
         pill.setBackground(pillDrawable(CARD, BORDER, 12));
         final LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(-2, -2);
@@ -539,7 +539,7 @@ final class LauncherLook {
             sub.setPadding(0, dp(4), 0, dp(10));
             body.addView(sub);
         }
-        final String foot = hs.hasResume ? ("Resume point " + hs.resumeTime)
+        final String foot = hs.hasResume ? (UiLanguage.tr("Resume point ") + hs.resumeTime)
                 : (hs.romSummary != null ? hs.romSummary : "Choose your own .nds ROM to get started.");
         final boolean hasNote = hs.romNote != null && !hs.romNote.isEmpty();
         final TextView footTv = text(foot, 11.5f, DIM, false);
@@ -567,12 +567,12 @@ final class LauncherLook {
             addCta(actions, "Resume", true, accent, landscape, host::onContinue);
             addCta(actions, "New / Start", false, accent, landscape, host::onStartGame);
         } else {
-            addCta(actions, "Play", true, accent, landscape, host::onStartGame);
+            addCta(actions, UiLanguage.korean() ? UiLanguage.tr("Start game") : "Play", true, accent, landscape, host::onStartGame);
         }
         body.addView(actions);
 
         if (hs.foreignMigrateCount > 0) {
-            final TextView mig = chipView("Migrate " + hs.foreignMigrateCount + " state(s) from another ROM", false,
+            final TextView mig = chipView(UiLanguage.tr("Migrate ") + hs.foreignMigrateCount + UiLanguage.tr(" state(s) from another ROM"), false,
                     accent, host::onMigrate);
             final LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(-1, dp(40));
             mlp.setMargins(0, dp(10), 0, 0);
@@ -627,7 +627,7 @@ final class LauncherLook {
         final LinearLayout bar = new LinearLayout(a);
         bar.setOrientation(LinearLayout.VERTICAL);
         bar.setPadding(dp(16), dp(8), dp(16), dp(12));
-        if (hs.hasResume) bar.addView(text("Resume point " + hs.resumeTime, 12, MUTED, true));
+        if (hs.hasResume) bar.addView(text(UiLanguage.tr("Resume point ") + hs.resumeTime, 12, MUTED, true));
         final LinearLayout actions = new LinearLayout(a);
         actions.setOrientation(LinearLayout.HORIZONTAL); actions.setPadding(0, dp(6), 0, 0);
         if (!hs.hasRom) addCta(actions, "Choose ROM (.nds)\u2026", true, accent, true, host::onPickRom);
@@ -637,7 +637,7 @@ final class LauncherLook {
         } else if (hs.hasResume) {
             addCta(actions, "Resume", true, accent, true, host::onContinue);
             addCta(actions, "New / Start", false, accent, true, host::onStartGame);
-        } else addCta(actions, "Play", true, accent, true, host::onStartGame);
+        } else addCta(actions, UiLanguage.korean() ? UiLanguage.tr("Start game") : "Play", true, accent, true, host::onStartGame);
         bar.addView(actions);
         body.addView(bar);
         return body;
@@ -659,7 +659,7 @@ final class LauncherLook {
             this.host = host;
             this.landscape = landscape;
             this.reduced = reduced;
-            setContentDescription("Choose a game");
+            setContentDescription(UiLanguage.tr("Choose a game"));
             // Art and status once, not file stats on every animation frame.
             for (int i = 0; i < 2 && i < registry.games().size(); i++) {
                 final GameConfig g = registry.games().get(i);
@@ -779,7 +779,7 @@ final class LauncherLook {
                 paint.setTextAlign(Paint.Align.CENTER);
                 float size = (float) ((landscape ? h * .078f : h * .042f) * (.72 + .28 * on));
                 paint.setTextSize(size);
-                final float measured = paint.measureText(g.shortTitle);
+                final float measured = paint.measureText(UiLanguage.tr(g.shortTitle));
                 final float room = sideW - dp(18);
                 if (measured > room && measured > 0) {
                     size *= room / measured;
@@ -789,14 +789,14 @@ final class LauncherLook {
                 paint.setShadowLayer(dp(5), 0, dp(2), Color.argb(220, 2, 6, 16));
                 paint.setColor(0xFFF7F8F6);
                 paint.setAlpha((int) Math.round(255 * (.6 + .4 * on)));
-                c.drawText(g.shortTitle, centre, y, paint);
+                c.drawText(UiLanguage.tr(g.shortTitle), centre, y, paint);
                 paint.clearShadowLayer();
                 if (on > .35 && status[i] != null) {
                     paint.setTypeface(Typeface.DEFAULT_BOLD);
                     paint.setTextSize(dp(12));
                     paint.setColor(statusColour[i]);
                     paint.setAlpha((int) Math.round(255 * LauncherUx.clamp01(on * 3 - 1)));
-                    c.drawText(status[i], centre, y + dp(22), paint);
+                    c.drawText(UiLanguage.tr(status[i]), centre, y + dp(22), paint);
                 }
                 paint.setAlpha(255);
             }
@@ -827,8 +827,8 @@ final class LauncherLook {
 
         wrap.addView(text("Settings", 20, TEXT, true));
         final String scopeName = scopeLabel();
-        final TextView sub = text((settingsCategory <= CAT_GAME ? "Settings for " + scopeName + ". "
-                : settingsCategory == CAT_LAUNCHER ? "The launcher itself, and " + cfg.shortTitle + " where a row says so. "
+        final TextView sub = text(UiLanguage.korean() ? "적용 대상: " + UiLanguage.tr(settingsCategory <= CAT_GAME ? scopeName : settingsCategory == CAT_LAUNCHER ? "Launcher" : cfg.shortTitle) + " · 변경 사항은 자동으로 저장됩니다." : (settingsCategory <= CAT_GAME ? UiLanguage.tr("Settings for ") + scopeName + ". "
+                : settingsCategory == CAT_LAUNCHER ? UiLanguage.tr("The launcher itself, and ") + UiLanguage.tr(cfg.shortTitle) + " where a row says so. "
                 : cfg.shortTitle + ", the game chosen on the home screen. ")
                 + "Changes save automatically.", 12, MUTED, false);
         sub.setPadding(0, dp(2), 0, dp(10));
@@ -967,7 +967,7 @@ final class LauncherLook {
                 host.onRefresh();
             });
             final int fixes = Math.max(0, Math.min(3, sp.getInt("fixes", 0)));
-            final String[] fixNames = {"Off", "Seams", "Warp", "Both"};
+            final String[] fixNames = {"Off", "Seams", "Warp", UiLanguage.korean() ? "모두" : "Both"};
             stepperRow(rows, "3D fixes", fixNames[fixes], accent, () -> {
                 ScopedPrefs.putInt(a, registry, settingsScope, "fixes", (fixes + 3) % 4);
                 host.onRefresh();
@@ -1102,6 +1102,7 @@ final class LauncherLook {
                     ScopedPrefs.putString(a, registry, settingsScope, "language", langValues[(li + 1) % langValues.length]);
                     host.onRefresh();
                 });
+                if (UiLanguage.korean()) rows.addView(text("Auto follows the system language.", 12, MUTED, false));
             } else {
                 rows.addView(text("Game language (PH)  Korean", 13, MUTED, false));
             }
@@ -1140,10 +1141,12 @@ final class LauncherLook {
                 ScopedPrefs.putBoolean(a, registry, settingsScope, "adventure_menu", v);
                 host.onRefresh();
             });
+            if (UiLanguage.korean()) rows.addView(text("Start opens one menu with tabs (USA)", 12, MUTED, false));
             toggleRow(rows, "Free camera", sp.getBoolean("free_cam", false), accent, v -> {
                 ScopedPrefs.putBoolean(a, registry, settingsScope, "free_cam", v);
                 host.onRefresh();
             });
+            if (UiLanguage.korean()) rows.addView(text("On foot, the right stick turns the camera (USA)", 12, MUTED, false));
             // Spirit Tracks: Phantom Zelda (st_zelda.hpp; the PC launcher's "Phantom Zelda"), the USA release's.
             final boolean showSt = !registry.isSuite() ? cfg.trainControls
                     : (settingsScope == 0 || registry.games().get(
@@ -1158,6 +1161,7 @@ final class LauncherLook {
                     ScopedPrefs.putInt(a, registry, settingsScope, "zelda_move", (zi + 1) % 3);
                     host.onRefresh();
                 });
+                if (UiLanguage.korean()) rows.addView(text("Draw her path, walk her, or Direct: every order on buttons (USA release)", 12, MUTED, false));
             }
             if (cfg.achievementsHandler != null) {
                 final File achFile = new File(filesDir(), "saves/achievements.txt");
@@ -1166,6 +1170,9 @@ final class LauncherLook {
             }
         } else if (settingsCategory == CAT_LAUNCHER) { // Launcher: this game's music and picture, then both games
             final SharedPreferences ux = uxPrefs();
+            final int language = UiLanguage.selected();
+            stepperRow(rows, "UI language", UiLanguage.LABELS[language], accent,
+                    () -> changeLanguage(language - 1, host), () -> changeLanguage(language + 1, host));
             if (registry.isSuite() && registry.games().size() == 2) {
                 final int layout = LauncherUx.clampLayout(ux.getInt(LauncherUx.KEY_LAYOUT, 0));
                 final Runnable flipLayout = () -> { ux.edit().putInt(LauncherUx.KEY_LAYOUT, 1 - layout).apply(); host.onRefresh(); };
@@ -1177,7 +1184,7 @@ final class LauncherLook {
             if (music != null && LauncherMusic.available() && music.trackCount(cfg.gameId) > 0) {
                 final int count = music.trackCount(cfg.gameId);
                 final int index = music.trackIndex(cfg.gameId, ux.getString(LauncherUx.musicKey(cfg.gameId), ""));
-                stepperRow(rows, "Music (" + cfg.shortTitle + ")", LauncherUx.musicLabel(index, count), accent, () -> {
+                stepperRow(rows, UiLanguage.tr("Music (") + UiLanguage.tr(cfg.shortTitle) + ")", UiLanguage.korean() && index > 0 ? "곡 " + (index + 1) + " / " + count : LauncherUx.musicLabel(index, count), accent, () -> {
                     ux.edit().putString(LauncherUx.musicKey(cfg.gameId),
                             music.choiceForIndex(cfg.gameId, LauncherUx.stepMusicIndex(index, count, -1))).apply();
                     host.onRefresh();
@@ -1218,15 +1225,15 @@ final class LauncherLook {
                 stepperRow(rows, "Launch sound", launchNames[launchSound], accent,
                         () -> writeLaunchSound.accept((launchSound + 5) % 6),
                         () -> writeLaunchSound.accept((launchSound + 1) % 6));
-                final TextView sh2 = text("On Play, Start and Resume only, from that game's own ROM, "
-                        + "in memory only. The game starts when it ends.", 11, MUTED, false);
+                final TextView sh2 = text(UiLanguage.tr("On Play, Start and Resume only, from that game's own ROM, ")
+                        + UiLanguage.tr("in memory only. The game starts when it ends."), 11, MUTED, false);
                 sh2.setPadding(0, 0, 0, dp(6));
                 rows.addView(sh2);
             }
             final String pictureKey = LauncherUx.continuePictureKey(cfg.gameId);
             final boolean picture = ux.contains(pictureKey) ? ux.getBoolean(pictureKey, false)
                     : ux.getBoolean(LauncherUx.KEY_CONTINUE_PICTURE, false);
-            toggleRow(rows, "Continue picture (" + cfg.shortTitle + ")", picture, accent, v -> {
+            toggleRow(rows, UiLanguage.tr("Continue picture (") + UiLanguage.tr(cfg.shortTitle) + ")", picture, accent, v -> {
                 ux.edit().putBoolean(pictureKey, v).apply();
                 artByGame.remove(cfg.gameId);
                 host.onRefresh();
@@ -1262,10 +1269,10 @@ final class LauncherLook {
                 });
             }
         } else if (settingsCategory == CAT_FILES) { // Files, for the game chosen on the home screen
-            final TextView filesFor = text("Files for " + cfg.shortTitle, 12, MUTED, true);
+            final TextView filesFor = text(UiLanguage.tr("Files for ") + UiLanguage.tr(cfg.shortTitle), 12, MUTED, true);
             filesFor.setPadding(0, 0, 0, dp(4));
             rows.addView(filesFor);
-            actionRow(rows, cfg.shortTitle + " ROM", hs.romSummary == null ? "Not installed"
+            actionRow(rows, UiLanguage.tr(cfg.shortTitle) + " ROM", hs.romSummary == null ? "Not installed"
                     : hs.romNote != null && !hs.romNote.isEmpty() ? hs.romSummary + ". " + hs.romNote : hs.romSummary, "Choose", accent,
                     hs.hasRom ? host::onGameRom : host::onPickRom);
             actionRow(rows, "Save file (.sav)", "Import or export battery save", "Manage", accent, host::onSaveFile);
@@ -1275,7 +1282,7 @@ final class LauncherLook {
                         host::onBuildGame);
             }
             if (registry.isSuite() && hs.hasRom) {
-                actionRow(rows, "Uninstall " + cfg.shortTitle, "Keeps saves and save states", "Uninstall", accent,
+                actionRow(rows, UiLanguage.tr("Uninstall ") + UiLanguage.tr(cfg.shortTitle), "Keeps saves and save states", "Uninstall", accent,
                         host::onUninstall);
             }
             if (hs.showMoveFromStandalone) {
@@ -1372,7 +1379,7 @@ final class LauncherLook {
         titleCol.setOrientation(LinearLayout.VERTICAL);
         titleCol.addView(text("Controller Mapping", 19, TEXT, true));
         final String hintText = selectedDsBtn >= 0
-                ? "Selected " + (selectedDsBtn < PadMap.SWAP ? "DS " : "") + "\"" + PadMap.SLOT_NAMES[selectedDsBtn] + "\" — press a gamepad button or tap a target"
+                ? UiLanguage.tr("Selected ") + (selectedDsBtn < PadMap.SWAP ? "DS " : "") + "\"" + PadMap.SLOT_NAMES[selectedDsBtn] + "\"" + UiLanguage.tr(" — press a gamepad button or tap a target")
                 : "On foot, every game • Tap a button to swap • Train, ship and salvage arm: in the game, Controls, Gamepad buttons";
         titleCol.addView(text(hintText, 11.5f, selectedDsBtn >= 0 ? accent : MUTED, selectedDsBtn >= 0));
         header.addView(titleCol, new LinearLayout.LayoutParams(0, -2, 1));
@@ -1490,11 +1497,11 @@ final class LauncherLook {
     private String gamesSummary() {
         final List<GameConfig> games = registry.games();
         if (games.isEmpty()) return "supported DS titles";
-        if (games.size() == 1) return games.get(0).shortTitle;
+        if (games.size() == 1) return UiLanguage.tr(games.get(0).shortTitle);
         final StringBuilder sb = new StringBuilder();
         for (int i = 0; i < games.size(); i++) {
-            if (i > 0) sb.append(i == games.size() - 1 ? " and " : ", ");
-            sb.append(games.get(i).shortTitle);
+            if (i > 0) sb.append(i == games.size() - 1 ? UiLanguage.tr(" and ") : ", ");
+            sb.append(UiLanguage.tr(games.get(i).shortTitle));
         }
         return sb.toString();
     }
@@ -1520,11 +1527,11 @@ final class LauncherLook {
         left.setBackground(pillDrawable(CARD, BORDER, 12));
         left.setPadding(dp(16), dp(16), dp(16), dp(16));
         left.addView(text("Phantom Tracks", 18, TEXT, true));
-        final TextView ver = text("Build " + cfg.versionLabel(), 12, accent, true);
+        final TextView ver = text(UiLanguage.tr("Build ") + cfg.versionLabel(), 12, accent, true);
         ver.setPadding(0, dp(2), 0, dp(10));
         left.addView(ver);
-        left.addView(text("Native Android & PC port suite for " + gamesSummary() + ".\n\n"
-                + "Includes no original Nintendo game data. Plays exclusively from your own dumped .nds ROMs.",
+        left.addView(text(UiLanguage.tr("Native Android & PC port suite for ") + gamesSummary() + ".\n\n"
+                + UiLanguage.tr("Includes no original Nintendo game data. Plays exclusively from your own dumped .nds ROMs."),
                 12, MUTED, false));
         final TextView gh = chipView("Open GitHub Repository", false, accent, host::onOpenGitHub);
         final LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, dp(38));
@@ -1642,6 +1649,12 @@ final class LauncherLook {
 
     // ---- Settings Row Helpers ---------------------------------------------------------------------------------------
 
+    private void changeLanguage(int index, Host host) {
+        UiLanguage.select(Math.floorMod(index, UiLanguage.LABELS.length));
+        uxPrefs().edit().putInt(UiLanguage.KEY, UiLanguage.selected()).apply();
+        host.onRefresh();
+    }
+
     private String scopeLabel() {
         if (!registry.isSuite() || settingsScope == 0) {
             return registry.isSuite() ? "All games (shared)" : cfg.shortTitle;
@@ -1678,10 +1691,10 @@ final class LauncherLook {
         final LevelBar bar = new LevelBar(a, ScopedPrefs.PERCENT_NAMES.length, level, accent, BORDER, TEXT, dp(1));
         final TextView value = text(ScopedPrefs.PERCENT_NAMES[level], 13, TEXT, true);
         value.setGravity(Gravity.END);
-        bar.setContentDescription(label + ", " + ScopedPrefs.PERCENT_NAMES[level]);
+        bar.setContentDescription(UiLanguage.tr(label) + ", " + ScopedPrefs.PERCENT_NAMES[level]);
         bar.onMove = i -> {
             value.setText(ScopedPrefs.PERCENT_NAMES[i]);
-            bar.setContentDescription(label + ", " + ScopedPrefs.PERCENT_NAMES[i]);
+            bar.setContentDescription(UiLanguage.tr(label) + ", " + ScopedPrefs.PERCENT_NAMES[i]);
         };
         bar.onKeep = i -> ScopedPrefs.putInt(a, registry, settingsScope, key, i * 10);
         row.addView(bar, new LinearLayout.LayoutParams(dp(150), dp(38)));
@@ -1760,7 +1773,7 @@ final class LauncherLook {
         for (int i = 0; i < names.length; i++) {
             items[i + 2] = names[i] + ": " + PadMap.label(pm.pad[i]);
         }
-        dialog().setTitle("Controller mapping").setItems(items, (d, w) -> {
+        dialog().setTitle(UiLanguage.tr("Controller mapping")).setItems(items, (d, w) -> {
             if (w == 0) {
                 ScopedPrefs.putEveryGame(a, registry, PadMap.PREF, PadMap.preset(PadMap.NINTENDO));
                 controls(p, back);
@@ -1769,9 +1782,9 @@ final class LauncherLook {
                 controls(p, back);
             } else {
                 final int ds = w - 2;
-                final AlertDialog wait = dialog().setTitle("Bind " + names[ds])
-                        .setMessage("Press the controller button to bind to " + names[ds] + ".")
-                        .setNegativeButton("Cancel", (dd, ww) -> controls(p, back))
+                final AlertDialog wait = dialog().setTitle(UiLanguage.tr("Bind ") + names[ds])
+                        .setMessage(UiLanguage.tr("Press the controller button to bind to ") + names[ds] + ".")
+                        .setNegativeButton(UiLanguage.tr("Cancel"), (dd, ww) -> controls(p, back))
                         .create();
                 wait.setOnKeyListener((dd, keyCode, ev) -> {
                     if (ev.getAction() != KeyEvent.ACTION_DOWN) return false;
@@ -1785,7 +1798,7 @@ final class LauncherLook {
                 });
                 wait.show();
             }
-        }).setPositiveButton("Done", (d, w) -> back.run()).setOnCancelListener(d -> back.run()).show();
+        }).setPositiveButton(UiLanguage.tr("Done"), (d, w) -> back.run()).setOnCancelListener(d -> back.run()).show();
     }
 
     // ---- Shared Utilities (used by GameMenu & NtrLauncherActivity) --------------------------------------------------
@@ -1847,7 +1860,7 @@ final class LauncherLook {
             return null;
         } catch (IOException e) {
             tmp.delete();
-            return "Could not read that file: " + e.getMessage();
+            return UiLanguage.tr("Could not read that file: ") + e.getMessage();
         }
     }
 
@@ -1919,7 +1932,7 @@ final class LauncherLook {
 
     TextView text(String s, float sp, int color, boolean bold) {
         final TextView t = new TextView(a);
-        t.setText(s);
+        t.setText(UiLanguage.tr(s));
         t.setTextColor(color);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
         if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
@@ -1997,7 +2010,7 @@ final class LauncherLook {
 
         void update(int stageIndex, String stageLabel, int percent, long elapsedSec) {
             final int p = Math.max(0, Math.min(100, percent));
-            stageView.setText(stageLabel);
+            stageView.setText(UiLanguage.tr(stageLabel));
             pctView.setText(p + "%");
             timeView.setText(String.format(Locale.US, "%d:%02d", elapsedSec / 60, elapsedSec % 60));
             bar.setTargetProgress(p);

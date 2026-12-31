@@ -1,6 +1,7 @@
 package com.phrecomp.ph;
 
 import com.ntrrecomp.engine.NativeInput;
+import static com.ntrrecomp.engine.UiLanguage.tr;
 
 import android.app.Activity;
 import android.app.AlertDialog;
@@ -195,7 +196,7 @@ public final class PhAchievementsUi {
     public static String summaryText(File fallbackFile, boolean useNative) {
         final Snapshot s = useNative ? fromNative() : fromFile(fallbackFile);
         final Snapshot snap = s != null ? s : fromFile(fallbackFile);
-        return String.format(Locale.US, "%d / %d  ·  %d / %d pts",
+        return String.format(Locale.US, tr("%d / %d  ·  %d / %d pts"),
                 snap.unlockedCount, snap.totalCount, snap.unlockedPoints, snap.totalPoints);
     }
 
@@ -232,14 +233,14 @@ public final class PhAchievementsUi {
         rebuild[0] = () -> {
             final Snapshot s = snapRef[0];
             final int pct = s.totalCount > 0 ? (s.unlockedCount * 100 / s.totalCount) : 0;
-            summary.setText(String.format(Locale.US, "%d / %d unlocked  ·  %d / %d pts (%d%%)",
+            summary.setText(String.format(Locale.US, tr("%d / %d unlocked  ·  %d / %d pts (%d%%)"),
                     s.unlockedCount, s.totalCount, s.unlockedPoints, s.totalPoints, pct));
 
             filterBar.removeAllViews();
             final String[] labels = {
-                "All (" + s.totalCount + ")",
-                "Unlocked (" + s.unlockedCount + ")",
-                "Locked (" + Math.max(0, s.totalCount - s.unlockedCount) + ")",
+                tr("All") + " (" + s.totalCount + ")",
+                tr("Unlocked") + " (" + s.unlockedCount + ")",
+                tr("Locked") + " (" + Math.max(0, s.totalCount - s.unlockedCount) + ")",
             };
             for (int i = 0; i < 3; i++) {
                 final int idx = i;
@@ -303,15 +304,15 @@ public final class PhAchievementsUi {
                 card.addView(textCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
                 final LinearLayout top = new LinearLayout(activity);
                 top.setGravity(Gravity.CENTER_VERTICAL);
-                final TextView title = makeText(activity, (e.unlocked ? "★ " : "☆ ") + e.title, 14,
+                final TextView title = makeText(activity, (e.unlocked ? "★ " : "☆ ") + tr(e.title), 14,
                         e.unlocked ? GOLD : Color.WHITE, true);
                 top.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-                final TextView pts = makeText(activity, "+" + e.points + " pts", 12,
+                final TextView pts = makeText(activity, "+" + e.points + tr(" pts"), 12,
                         e.unlocked ? GOLD : HINT, true);
                 top.addView(pts);
                 textCol.addView(top);
 
-                String descText = e.desc;
+                String descText = tr(e.desc);
                 if (e.max > 0) descText += "  (" + e.cur + "/" + e.max + ")";
                 final TextView desc = makeText(activity, descText, 12, e.unlocked ? 0xFFE6E6F0 : HINT, false);
                 desc.setPadding(0, px(dp, 2), 0, 0);
@@ -324,7 +325,7 @@ public final class PhAchievementsUi {
             }
             if (shown == 0) {
                 final TextView empty = makeText(activity, filter[0] == 1
-                        ? "No achievements unlocked yet." : "All achievements unlocked!", 14, HINT, false);
+                        ? tr("No achievements unlocked yet.") : tr("All achievements unlocked!"), 14, HINT, false);
                 empty.setPadding(px(dp, 6), px(dp, 12), 0, 0);
                 list.addView(empty);
             }
@@ -332,14 +333,14 @@ public final class PhAchievementsUi {
         rebuild[0].run();
 
         final AlertDialog.Builder b = new AlertDialog.Builder(activity)
-                .setTitle("Achievements")
+                .setTitle(tr("Achievements"))
                 .setView(container)
-                .setPositiveButton("Close", null);
+                .setPositiveButton(tr("Close"), null);
         if (snapRef[0].unlockedCount > 0) {
-            b.setNeutralButton("Reset all", (d, w) -> new AlertDialog.Builder(activity)
-                    .setTitle("Reset achievements?")
-                    .setMessage("This clears all local unlocked achievements. Your game save is untouched.")
-                    .setPositiveButton("Reset", (d2, w2) -> {
+            b.setNeutralButton(tr("Reset all"), (d, w) -> new AlertDialog.Builder(activity)
+                    .setTitle(tr("Reset achievements?"))
+                    .setMessage(tr("This clears all local unlocked achievements. Your game save is untouched."))
+                    .setPositiveButton(tr("Reset"), (d2, w2) -> {
                         if (useNative) NativeInput.nativeResetAchievements();
                         else if (fallbackFile != null && fallbackFile.isFile()) {
                             //noinspection ResultOfMethodCallIgnored
@@ -347,7 +348,7 @@ public final class PhAchievementsUi {
                         }
                         if (onChanged != null) onChanged.run();
                     })
-                    .setNegativeButton("Cancel", null)
+                    .setNegativeButton(tr("Cancel"), null)
                     .show());
         }
         b.show();

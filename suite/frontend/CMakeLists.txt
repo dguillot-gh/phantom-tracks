@@ -42,11 +42,11 @@ set(SUITE_HD_FONT_SRC ${CMAKE_CURRENT_BINARY_DIR}/hd_font_data.cpp)
 add_custom_command(
   OUTPUT ${SUITE_HD_FONT_SRC}
   COMMAND ${CMAKE_COMMAND}
-          -D INPUT=${NTR_ENGINE_DIR}/frontend/res/fonts/Inter-Bold.ttf
+          -D INPUT=${NTR_ENGINE_DIR}/frontend/res/fonts/TracksUI-Bold.ttf
           -D OUTPUT=${SUITE_HD_FONT_SRC} -D NS=suite
           -P ${NTR_ENGINE_DIR}/cmake/EmbedFont.cmake
-  DEPENDS ${NTR_ENGINE_DIR}/frontend/res/fonts/Inter-Bold.ttf ${NTR_ENGINE_DIR}/cmake/EmbedFont.cmake
-  COMMENT "Embedding HD font (Inter-Bold.ttf) for Phantom Tracks"
+  DEPENDS ${NTR_ENGINE_DIR}/frontend/res/fonts/TracksUI-Bold.ttf ${NTR_ENGINE_DIR}/cmake/EmbedFont.cmake
+  COMMENT "Embedding HD font (TracksUI-Bold.ttf) for Phantom Tracks"
   VERBATIM)
 
 # Embedded PNG assets (suite icon + PH/ST cover art)

@@ -1040,7 +1040,7 @@ void Achievements::draw_toast(GlPresenter& gl, int win_w, int win_h, float ui, u
     const float desc_sz = 10.0f * ui;
     const float badge_w = 34.0f * ui;
 
-    const std::string hdr = ntr::tr("ACHIEVEMENT UNLOCKED  +", "LOGRO CONSEGUIDO  +") + std::to_string(t.points) + " PTS";
+    const std::string hdr = ntr::tr("ACHIEVEMENT UNLOCKED  +", "LOGRO CONSEGUIDO  +") + std::to_string(t.points) + ntr::tr(" PTS", " PTS");
     const float max_w = std::min(float(win_w) - 24.0f * ui, 460.0f * ui);
     const float text_max_w = std::max(120.0f * ui, max_w - badge_w - pad * 3.0f);
 
@@ -1094,11 +1094,15 @@ void Achievements::draw_toast(GlPresenter& gl, int win_w, int win_h, float ui, u
 
     const float tx = bx + pad * 2.0f + badge_w;
     float ty = by + pad;
-    gl.text(tx, ty, hdr_draw, hdr, 0xFFF5C542u);
+    const auto draw_line = [&](float size, const std::string& line, uint32_t color) {
+        if (ntr::ui_korean()) gl.ui_text(tx, ty + size * 0.5f, size, line, color);
+        else gl.text(tx, ty, size, line, color);
+    };
+    draw_line(hdr_draw, hdr, 0xFFF5C542u);
     ty += hdr_draw + 5.0f * ui;
-    gl.text(tx, ty, title_draw, t.title, 0xFFFFFFFFu);
+    draw_line(title_draw, t.title, 0xFFFFFFFFu);
     ty += title_draw + 5.0f * ui;
-    gl.text(tx, ty, desc_draw, desc, 0xFFB8C0D0u);
+    draw_line(desc_draw, desc, 0xFFB8C0D0u);
     (void)win_h;
 }
 

@@ -194,10 +194,10 @@ final class GameMenu {
         emblemFrame = 0;
         showEmblem();
         head.addView(emblem, new LinearLayout.LayoutParams(px(40), px(40)));
-        final SpannableStringBuilder t = new SpannableStringBuilder(gameTitle());
+        final SpannableStringBuilder t = new SpannableStringBuilder(UiLanguage.tr(gameTitle()));
         t.append("  ");
         final int at = t.length();
-        t.append("MENU");
+        t.append(UiLanguage.tr("MENU"));
         t.setSpan(new ForegroundColorSpan(accent), at, t.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         final TextView title = text("", 16, TEXT);
         title.setText(t);
@@ -211,7 +211,7 @@ final class GameMenu {
         head.addView(fpsText);
         final TextView x = text("✕", 22, TEXT);
         x.setPadding(px(14), px(4), px(8), px(4));
-        x.setContentDescription("Close the menu");
+        x.setContentDescription(UiLanguage.tr("Close the menu"));
         x.setOnClickListener(v -> close());
         head.addView(x);
         return head;
@@ -305,8 +305,8 @@ final class GameMenu {
             }
             hint(s, "START", "Resume");
         } else {
-            s.append(page.equals(MenuRows.MAIN) ? "Tap a row to change it. Tap outside the menu to close it."
-                                                : "Back returns to " + MenuRows.TABS[tab] + ".");
+            s.append(page.equals(MenuRows.MAIN) ? UiLanguage.tr("Tap a row to change it. Tap outside the menu to close it.")
+                                                : UiLanguage.tr("Back returns to ") + UiLanguage.tr(MenuRows.TABS[tab]) + ".");
         }
         footer.setText(s);
     }
@@ -323,7 +323,7 @@ final class GameMenu {
         s.append(button);
         s.setSpan(new ForegroundColorSpan(BRASS), at, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         s.setSpan(new StyleSpan(Typeface.BOLD), at, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        s.append(" ").append(verb);
+        s.append(" ").append(UiLanguage.tr(verb));
     }
 
     private void switchTab(int by) {
@@ -499,7 +499,7 @@ final class GameMenu {
 
         Item help(String text) {
             if (helpView != null) {
-                helpView.setText(text);
+                helpView.setText(UiLanguage.tr(text));
                 helpView.setVisibility(text == null || text.isEmpty() ? View.GONE : View.VISIBLE);
             }
             return this;
@@ -722,7 +722,7 @@ final class GameMenu {
                 ViewGroup.LayoutParams.WRAP_CONTENT));
 
         final Item it = new Item(key, v);
-        it.label = shown;
+        it.label = UiLanguage.tr(shown);
         it.edge = edge;
         it.pointer = pointer;
         it.name = name;
@@ -755,7 +755,7 @@ final class GameMenu {
             refresh();
         };
         it.step = d -> it.activate.run();
-        it.view.setContentDescription(it.label + ", " + (on ? "on" : "off"));
+        it.view.setContentDescription(it.label + ", " + UiLanguage.tr(on ? "On" : "Off"));
         return it;
     }
 
@@ -809,7 +809,7 @@ final class GameMenu {
         });
         left.setVisibility(nextChoice(sel, -1, names.length, enabled) >= 0 ? View.VISIBLE : View.INVISIBLE);
         right.setVisibility(nextChoice(sel, +1, names.length, enabled) >= 0 ? View.VISIBLE : View.INVISIBLE);
-        it.view.setContentDescription(it.label + ", " + names[sel]);
+        it.view.setContentDescription(it.label + ", " + UiLanguage.tr(names[sel]));
         return it;
     }
 
@@ -858,12 +858,12 @@ final class GameMenu {
             shown.add(names[i]);
         }
         new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle(title)
-                .setSingleChoiceItems(shown.toArray(new String[0]), checked, (d, w) -> {
+                .setTitle(UiLanguage.tr(title))
+                .setSingleChoiceItems(shown.stream().map(UiLanguage::tr).toArray(String[]::new), checked, (d, w) -> {
                     d.dismiss();
                     if (index.get(w) != sel) pick.pick(index.get(w));
                 })
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton(UiLanguage.tr("Cancel"), null)
                 .show();
     }
 
@@ -900,8 +900,8 @@ final class GameMenu {
             a.setPadding(0, 0, 0, px(2));
             a.setBackground(outlined(CHIP, EDGE, 8));
         }
-        left.setContentDescription("Previous");
-        right.setContentDescription("Next");
+        left.setContentDescription(UiLanguage.tr("Previous"));
+        right.setContentDescription(UiLanguage.tr("Next"));
         final TextView v = text(value, 13, TEXT);
         v.setTypeface(Typeface.DEFAULT_BOLD);
         // (no line cap: a story save names the save and both its files, and long lines wrap)
@@ -1043,10 +1043,10 @@ final class GameMenu {
     /** Asks first; Cancel has the focus (a stray A changes nothing). */
     private void confirm(String title, String message, String yes, Runnable run) {
         final AlertDialog d = new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle(title)
-                .setMessage(message)
-                .setPositiveButton(yes, (x, w) -> run.run())
-                .setNegativeButton("Cancel", null)
+                .setTitle(UiLanguage.tr(title))
+                .setMessage(UiLanguage.tr(message))
+                .setPositiveButton(UiLanguage.tr(yes), (x, w) -> run.run())
+                .setNegativeButton(UiLanguage.tr("Cancel"), null)
                 .show();
         final View cancel = d.getButton(AlertDialog.BUTTON_NEGATIVE);
         if (cancel != null) cancel.requestFocus();
@@ -1081,7 +1081,7 @@ final class GameMenu {
             choiceRow(list, "game.language", null, names, chosen, null, i -> {
                 final String v = values[i];
                 prefs.edit().putString("language", v).apply();
-                NativeInput.nativeSetUiSpanish("es".equals(v) || ("auto".equals(v) && "es".equals(Locale.getDefault().getLanguage())));
+                UiLanguage.syncNative(v);
             });
         } else {
             infoRow(list, "game.language", null, "Korean");
@@ -1114,7 +1114,7 @@ final class GameMenu {
             prefs.edit().putBoolean("menu_pause", on).apply();
             NativeInput.nativeSetMenuHold(on);  // (the menu is open: at once)
         });
-        choiceRow(list, "game.text_speed", null, new String[] {"Normal", "Fast", "Faster"}, prefs.getInt("text_speed", 0),
+        choiceRow(list, "game.text_speed", null, new String[] {"Normal", "Fast", UiLanguage.korean() ? "더 빠르게" : "Faster"}, prefs.getInt("text_speed", 0),
                 null, i -> {
                     prefs.edit().putInt("text_speed", i).apply();
                     NativeInput.nativeSetTextSpeed(i);
@@ -1223,8 +1223,7 @@ final class GameMenu {
             toggleRow(list, "display.dual", null, DualDisplay.enabled(prefs), on -> {
                 prefs.edit().putBoolean(DualDisplay.PREF_ON, on).apply();
                 if (dual != null) dual.update();
-            }).help("One DS screen on each display (found: " + found + "). Off leaves the second display to other "
-                    + "apps.");
+            }).help(UiLanguage.tr("One DS screen on each display (found: ") + found + UiLanguage.tr("). Off leaves the second display to other apps."));
             if (DualDisplay.enabled(prefs)) {
                 choiceRow(list, "display.second_shows", null, new String[] {"Touch screen", "Top screen"},
                         DualDisplay.shows(prefs), null, i -> {
@@ -1279,7 +1278,7 @@ final class GameMenu {
         if (graphicsFailed) renderer.help("OpenGL could not start; the DS software renderer is active. OpenGL "
                 + "starts the game again where you are.");
         else if (cfg.openglNote != null && !cfg.openglNote.isEmpty())
-            renderer.help(MenuRows.get("graphics.renderer").help + " " + cfg.openglNote);
+            renderer.help(UiLanguage.tr(MenuRows.get("graphics.renderer").help) + " " + UiLanguage.tr(cfg.openglNote));
 
         final int[] scales = {1, 2, 4};
         int chosen = 0;
@@ -1299,11 +1298,11 @@ final class GameMenu {
                     prefs.edit().putInt("tex_filter", i).remove("textures").apply();
                     NativeInput.nativeSetTextures(i);
                 });
-        if (!opengl) tex.disable("Needs the OpenGL renderer. " + MenuRows.get("graphics.textures").help
-                + (texFilter > 0 ? " Saved: " + ScopedPrefs.TEX_FILTER_NAMES[texFilter] + "." : ""));
+        if (!opengl) tex.disable(UiLanguage.tr("Needs the OpenGL renderer. ") + UiLanguage.tr(MenuRows.get("graphics.textures").help)
+                + (texFilter > 0 ? UiLanguage.tr(" Saved: ") + ScopedPrefs.TEX_FILTER_NAMES[texFilter] + "." : ""));
 
         final int fixes = Math.max(0, Math.min(3, prefs.getInt("fixes", 0)));
-        choiceRow(list, "graphics.fixes", null, new String[] {"Off", "Seams", "Warp", "Both"},
+        choiceRow(list, "graphics.fixes", null, new String[] {"Off", "Seams", "Warp", UiLanguage.korean() ? "모두" : "Both"},
                 hardware ? fixes : (fixes & 2), new boolean[] {true, hardware, true, hardware}, i -> {
                     prefs.edit().putInt("fixes", i).apply();
                     NativeInput.nativeSetFixes(i);
@@ -1346,10 +1345,10 @@ final class GameMenu {
         final android.util.DisplayMetrics screen = activity.getResources().getDisplayMetrics();
         final boolean narrowerThan21x9 = Math.max(screen.widthPixels, screen.heightPixels) * 9
                 < Math.min(screen.widthPixels, screen.heightPixels) * 21;
-        final String wideHelp = (cfg.wideHelp == null ? "" : cfg.wideHelp) + (narrowerThan21x9
-                ? " This screen is narrower than 21:9: at 21:9 the picture fills it and the on-screen buttons sit over "
+        final String wideHelp = (cfg.wideHelp == null ? "" : UiLanguage.tr(cfg.wideHelp)) + (narrowerThan21x9
+                ? UiLanguage.tr(" This screen is narrower than 21:9: at 21:9 the picture fills it and the on-screen buttons sit over "
                 + "its edges, where the game shows its hearts, map and buttons. 16:9 keeps them beside the picture, and "
-                + "a controller hides them."
+                + "a controller hides them.")
                 : "");
         if (!wideHelp.trim().isEmpty()) wide.help(wideHelp.trim());
 
@@ -1360,33 +1359,33 @@ final class GameMenu {
                     prefs.edit().putInt("cinema_bars", i).apply();
                     NativeInput.nativeSetCinema(i, ScopedPrefs.getCinemaDof(prefs));
                 });
-        if (!hardware) barsItem.disable("Needs a GPU renderer. " + MenuRows.get("graphics.cinema_bars").help);
+        if (!hardware) barsItem.disable(UiLanguage.tr("Needs a GPU renderer. ") + UiLanguage.tr(MenuRows.get("graphics.cinema_bars").help));
         final Item dofItem = choiceRow(list, "graphics.cinema_dof", null, ScopedPrefs.CINEMA_NAMES,
                 opengl ? cinemaDof : 0, new boolean[] {true, opengl, opengl}, i -> {
                     prefs.edit().putInt("cinema_dof", i).apply();
                     NativeInput.nativeSetCinema(ScopedPrefs.getCinemaBars(prefs), i);
                 });
-        if (!opengl) dofItem.disable("Needs the OpenGL renderer. " + MenuRows.get("graphics.cinema_dof").help);
+        if (!opengl) dofItem.disable(UiLanguage.tr("Needs the OpenGL renderer. ") + UiLanguage.tr(MenuRows.get("graphics.cinema_dof").help));
         final boolean rtLight = ScopedPrefs.getRtLight(prefs);
         final Item lightItem = toggleRow(list, "graphics.rt_light", null, opengl && rtLight, on -> {
             prefs.edit().putBoolean("rt_light", on).apply();
             NativeInput.nativeSetLighting(on);
         });
-        if (!opengl) lightItem.disable("Needs the OpenGL renderer. " + MenuRows.get("graphics.rt_light").help);
+        if (!opengl) lightItem.disable(UiLanguage.tr("Needs the OpenGL renderer. ") + UiLanguage.tr(MenuRows.get("graphics.rt_light").help));
         final int contactShadows = ScopedPrefs.getContactShadows(prefs);
         final Item aoItem = choiceRow(list, "graphics.contact_shadows", null, ScopedPrefs.DEPTH_GLOW_NAMES,
                 opengl ? contactShadows : 0, new boolean[] {true, opengl, opengl}, i -> {
                     prefs.edit().putInt("contact_shadows", i).apply();
                     NativeInput.nativeSetContactShadows(i);
                 });
-        if (!opengl) aoItem.disable("Needs the OpenGL renderer. " + MenuRows.get("graphics.contact_shadows").help);
+        if (!opengl) aoItem.disable(UiLanguage.tr("Needs the OpenGL renderer. ") + UiLanguage.tr(MenuRows.get("graphics.contact_shadows").help));
         final int glowMode = ScopedPrefs.getGlow(prefs);
         final Item glowItem = choiceRow(list, "graphics.glow", null, ScopedPrefs.DEPTH_GLOW_NAMES,
                 opengl ? glowMode : 0, new boolean[] {true, opengl, opengl}, i -> {
                     prefs.edit().putInt("glow", i).apply();
                     NativeInput.nativeSetGlow(i);
                 });
-        if (!opengl) glowItem.disable("Needs the OpenGL renderer. " + MenuRows.get("graphics.glow").help);
+        if (!opengl) glowItem.disable(UiLanguage.tr("Needs the OpenGL renderer. ") + UiLanguage.tr(MenuRows.get("graphics.glow").help));
 
         final int sf = ScopedPrefs.getScreenFilter(prefs);
         choiceRow(list, "graphics.screen_filter", null, ScopedPrefs.SCREEN_FILTER_NAMES, sf, null, i -> {
@@ -1403,9 +1402,9 @@ final class GameMenu {
                     NativeInput.nativeSetScreenFilter(ScopedPrefs.getScreenFilter(prefs), pct);
                 });
         if (!sfHasStrength) {
-            fsItem.disable((sf == 0 ? "Pick a screen filter other than None first. "
-                                    : "Sharp pixels has no strength adjustment. ")
-                    + MenuRows.get("graphics.filter_strength").help);
+            fsItem.disable((sf == 0 ? UiLanguage.tr("Pick a screen filter other than None first. ")
+                                    : UiLanguage.tr("Sharp pixels has no strength adjustment. "))
+                    + UiLanguage.tr(MenuRows.get("graphics.filter_strength").help));
         }
     }
 
@@ -1628,13 +1627,13 @@ final class GameMenu {
             final VehicleMap arm = armMap(map);
             for (int i = 0; i < arm.count(); i++) {
                 final int action = i;
-                captureRow(list, "bind.vehicle", "Salvage arm: " + arm.label(i), arm.padText(i), () -> captureVehicle(arm, action))
+                captureRow(list, "bind.vehicle", UiLanguage.tr("Salvage arm: ") + UiLanguage.tr(arm.label(i)), arm.padText(i), () -> captureVehicle(arm, action))
                         .id("arm" + i).help(i > 0 ? "" : "The arm's own buttons while it is down. Until you change one they "
                                 + "are the DS buttons' (Left, Right, Down, Up and B). The sticks and the triggers always move it.");
             }
         }
-        actionRow(list, "bind.vehicle_reset", "Reset " + (set == VehicleMap.TRAIN ? "train" : "ship") + " buttons",
-                null, true, () -> confirm("Reset " + (set == VehicleMap.TRAIN ? "train" : "ship") + " buttons",
+        actionRow(list, "bind.vehicle_reset", UiLanguage.tr(set == VehicleMap.TRAIN ? "Reset train buttons" : "Reset ship buttons"),
+                null, true, () -> confirm(UiLanguage.tr(set == VehicleMap.TRAIN ? "Reset train buttons" : "Reset ship buttons"),
                         set == VehicleMap.BOAT ? "Put the ship's buttons and its salvage arm's back as they were at first?"
                                 : "Put the train's buttons back as they were at first?", "Reset", () -> {
                             if (set == VehicleMap.BOAT) resetVehicle(VehicleMap.SALVAGE);
@@ -1721,12 +1720,13 @@ final class GameMenu {
     /** Waits for the controller button the action becomes; Cancel leaves it as it was. */
     private void captureVehicle(VehicleMap vm, int action) {
         final AlertDialog dialog = new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle(vm.label(action))
-                .setMessage("Press the controller button for " + vm.label(action) + ".\n\n"
+                .setTitle(UiLanguage.tr(vm.label(action)))
+                .setMessage(UiLanguage.korean() ? UiLanguage.tr(vm.label(action)) + "에 사용할 컨트롤러 버튼을 누르세요.\n\n이미 지정된 버튼은 서로 바뀝니다. LT와 RT, Home은 기존 기능을 유지합니다."
+                        : UiLanguage.tr("Press the controller button for ") + vm.label(action) + ".\n\n"
                         + "Another action that had it swaps places with this one. LT and RT stay the "
                         + (vm.set == VehicleMap.TRAIN ? "train's lever" : vm.set == VehicleMap.BOAT ? "ship's Go and Stop"
                         : "arm's Faster and Slower") + "; Home keeps its own use.")
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton(UiLanguage.tr("Cancel"), null)
                 .create();
         dialog.setOnKeyListener((d, keyCode, event) -> {
             if (keyCode == KeyEvent.KEYCODE_BACK && !event.isFromSource(android.view.InputDevice.SOURCE_GAMEPAD)) return false;
@@ -1752,10 +1752,12 @@ final class GameMenu {
     /** Waits for the controller button the DS button becomes; Cancel (or the screen's Back) leaves it as it was. */
     private void capturePad(PadMap map, int ds) {
         final AlertDialog dialog = new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle((ds < PadMap.SWAP ? "DS " : "") + PadMap.SLOT_NAMES[ds])
-                .setMessage("Press the controller button for " + (ds < PadMap.SWAP ? "the DS's " : "") + PadMap.SLOT_NAMES[ds]
+                .setTitle(UiLanguage.tr((ds < PadMap.SWAP ? "DS " : "") + PadMap.SLOT_NAMES[ds]))
+                .setMessage(UiLanguage.korean() ? UiLanguage.tr((ds < PadMap.SWAP ? "DS " : "") + PadMap.SLOT_NAMES[ds])
+                        + "에 사용할 컨트롤러 버튼을 누르세요.\n\n이미 지정된 버튼은 서로 바뀝니다. LT와 RT, Home은 기존 기능을 유지합니다."
+                        : UiLanguage.tr("Press the controller button for ") + (ds < PadMap.SWAP ? UiLanguage.tr("the DS's ") : "") + PadMap.SLOT_NAMES[ds]
                         + ".\n\nA button already in use swaps places with this one. LT, RT and Home keep their own uses.")
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton(UiLanguage.tr("Cancel"), null)
                 .create();
         dialog.setOnKeyListener((d, keyCode, event) -> {
             if (keyCode == KeyEvent.KEYCODE_BACK && !event.isFromSource(android.view.InputDevice.SOURCE_GAMEPAD)) return false;
@@ -1790,7 +1792,7 @@ final class GameMenu {
     }
 
     private static String slotName(int slot) {
-        return slot > SLOTS ? "Autosave " + (slot - SLOTS) : "Slot " + slot;
+        return slot > SLOTS ? UiLanguage.tr("Autosave ") + (slot - SLOTS) : UiLanguage.tr("Slot ") + slot;
     }
 
     /** The cards shown: the slots, and the autosaves once there is one (or Autosave is on). */
@@ -1848,15 +1850,15 @@ final class GameMenu {
             if (b != null) pic.setImageBitmap(b);
             card.addView(pic, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                     (cardW - px(6)) * 3 / 4));
-            final TextView name = text((slot > SLOTS ? "Auto " + (slot - SLOTS) : slot) + (when == null ? "  empty" : "  " + when), 11,
+            final TextView name = text((slot > SLOTS ? UiLanguage.tr("Auto ") + (slot - SLOTS) : slot) + (when == null ? UiLanguage.tr("  empty") : "  " + when), 11,
                     when == null ? DISABLED : TEXT);
             name.setSingleLine(true);
             name.setEllipsize(TextUtils.TruncateAt.END);
             name.setPadding(px(3), px(3), 0, px(1));
             if (sel) name.setTypeface(Typeface.DEFAULT_BOLD);
             card.addView(name);
-            card.setContentDescription(slotName(slot) + ", " + (when == null ? "empty" : "saved " + when)
-                    + (sel ? ", chosen" : ""));
+            card.setContentDescription(slotName(slot) + ", " + (when == null ? UiLanguage.tr("empty") : UiLanguage.tr("saved ") + when)
+                    + (sel ? UiLanguage.tr(", chosen") : ""));
             final Item it = new Item("states.slot", card).id(String.valueOf(slot));
             it.grid = slot - 1;
             it.label = slotName(slot);
@@ -1876,7 +1878,7 @@ final class GameMenu {
             line.addView(card, lp);
         }
         final boolean used = slotTime(chosen) != null;
-        buttons(list, null, "states.actions", "Slot " + chosen, new String[] {"Save to " + chosen, "Load " + chosen},
+        buttons(list, null, "states.actions", UiLanguage.tr("Slot ") + chosen, new String[] {UiLanguage.tr("Save to ") + chosen, UiLanguage.tr("Load ") + chosen},
                 new boolean[] {true, used}, i -> {
                     if (i == 0) save(chosen);
                     else askLoad(chosen);
@@ -1900,11 +1902,11 @@ final class GameMenu {
         final String when = slotTime(slot);
         final AlertDialog.Builder b = new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle(slotName(slot))
-                .setMessage((when == null ? "Empty." : "Saved " + when + ".") + (slot > SLOTS
-                        ? " The game keeps these itself: a new one takes the place of the oldest." : ""))
-                .setNegativeButton("Cancel", null);
-        if (slot <= SLOTS) b.setPositiveButton("Save here", (d, w) -> save(slot));
-        if (when != null) b.setNeutralButton("Load", (d, w) -> load(slot));
+                .setMessage((when == null ? UiLanguage.tr("Empty.") : UiLanguage.tr("Saved ") + when + ".") + (slot > SLOTS
+                        ? UiLanguage.tr(" The game keeps these itself: a new one takes the place of the oldest.") : ""))
+                .setNegativeButton(UiLanguage.tr("Cancel"), null);
+        if (slot <= SLOTS) b.setPositiveButton(UiLanguage.tr("Save here"), (d, w) -> save(slot));
+        if (when != null) b.setNeutralButton(UiLanguage.tr("Load"), (d, w) -> load(slot));
         final AlertDialog d = b.show();
         final View cancel = d.getButton(AlertDialog.BUTTON_NEGATIVE);
         if (cancel != null) cancel.requestFocus();
@@ -1919,7 +1921,7 @@ final class GameMenu {
             close();  // (back to the game: "Saved to slot N" shows over it)
         };
         if (when == null) go.run();
-        else confirm("Save over slot " + slot + "?", "It holds the state saved " + when + ". Saving replaces it.",
+        else confirm(UiLanguage.korean() ? slot + "번 슬롯에 덮어쓸까요?" : "Save over slot " + slot + "?", UiLanguage.tr("It holds the state saved ") + when + UiLanguage.tr(". Saving replaces it."),
                 "Save over it", go);
     }
 
@@ -1927,7 +1929,7 @@ final class GameMenu {
     private void askLoad(int slot) {
         final String when = slotTime(slot);
         if (when == null) return;
-        confirm("Load " + slotName(slot) + "?", "It was saved " + when + ". What you did since then is lost.", "Load",
+        confirm(UiLanguage.korean() ? slotName(slot) + "을 불러올까요?" : "Load " + slotName(slot) + "?", UiLanguage.tr("It was saved ") + when + UiLanguage.tr(". What you did since then is lost."), "Load",
                 () -> load(slot));
     }
 
@@ -1980,7 +1982,7 @@ final class GameMenu {
                     d -> devSaveIdx = (devSaveIdx + d + saves.length) % saves.length, () -> {
                         final int picked = devSaveIdx;
                         confirm("Load story save?", saves[picked]
-                                + "\n\nThe game starts again on it in the dev sandbox. Your own save is not touched.",
+                                + UiLanguage.tr("\n\nThe game starts again on it in the dev sandbox. Your own save is not touched."),
                                 "Load", () -> {
                                     NativeInput.nativeLoadSandboxSave(picked);
                                     close();
@@ -1993,7 +1995,7 @@ final class GameMenu {
                 i -> {
                     NativeInput.nativeDevQuickState(i == 1);
                     close();
-                }).help(devStates > 0 ? devStates + " kept in dev_states/ (the newest quick saves stay)."
+                }).help(devStates > 0 ? devStates + UiLanguage.tr(" kept in dev_states/ (the newest quick saves stay).")
                                       : "None yet. A quick save keeps this moment, apart from your slots.");
 
         final String[] states = NativeInput.nativeTestStates();
@@ -2044,7 +2046,7 @@ final class GameMenu {
                             NativeInput.nativeWarpCancel();
                             refresh();
                         } else if (canGo) {  // (a game that can warp at once: Arm, or Go now)
-                            chooseDialog("Warp to " + courses[devWarpCourse],
+                            chooseDialog(UiLanguage.tr("Warp to ") + courses[devWarpCourse],
                                     new String[] {"Arm (at the next exit)", "Go now"}, -1, null, i -> {
                                         if (i == 1) NativeInput.nativeWarpGo(devWarpCourse, devWarpMap << 8);
                                         else NativeInput.nativeWarpArm(devWarpCourse, devWarpMap << 8);
@@ -2054,11 +2056,11 @@ final class GameMenu {
                             NativeInput.nativeWarpArm(devWarpCourse, devWarpMap << 8);
                             close();
                         }
-                    }).help((where != null && !where.isEmpty() ? "Now: " + where + ". " : "")
-                            + (isArmed ? "A cancels the armed warp." : canGo ? "Left and Right pick a place; A arms "
+                    }).help((where != null && !where.isEmpty() ? UiLanguage.tr("Now: ") + where + ". " : "")
+                            + UiLanguage.tr(isArmed ? "A cancels the armed warp." : canGo ? "Left and Right pick a place; A arms "
                             + "the warp (taken at the next exit) or goes there now." : "Left and Right pick a place; A "
                             + "arms the warp, taken at the next exit."));
-            buttonsRow(list, "dev.warp_place", "Warp: map " + devWarpMap, new String[] {"Map -", "Map +"},
+            buttonsRow(list, "dev.warp_place", UiLanguage.tr("Warp: map ") + devWarpMap, new String[] {"Map -", "Map +"},
                     new boolean[] {devWarpMap > 0, devWarpMap < 255}, i -> {
                         devWarpMap = Math.max(0, Math.min(255, devWarpMap + (i == 0 ? -1 : 1)));
                         refresh();
@@ -2074,18 +2076,18 @@ final class GameMenu {
     // ---- INFO -------------------------------------------------------------------------------------------------------
 
     private void infoTab(LinearLayout list) {
-        infoRow(list, "info.buttons", null, "Select + Start, or ≡ on the touch controls: this menu. "
-                + slotText(PadMap.SWAP) + ": the other screen (hold: the minimap). " + slotText(PadMap.BLOW) + ": blow. "
-                + slotText(PadMap.SWAP) + " + " + slotText(PadMap.BLOW) + ": shout. Back: asks before the game closes.");
-        infoRow(list, "info.menu", null, slotText(PadMap.DS_L) + " and " + slotText(PadMap.DS_R) + ": tabs. Up and Down: rows. "
-                + "Left and Right: a row's value. " + slotText(PadMap.DS_A) + ": choose. " + slotText(PadMap.DS_B)
-                + ": back. Start: close.");
+        infoRow(list, "info.buttons", null, UiLanguage.tr("Select + Start, or ≡ on the touch controls: this menu. ")
+                + slotText(PadMap.SWAP) + UiLanguage.tr(": the other screen (hold: the minimap). ") + slotText(PadMap.BLOW) + UiLanguage.tr(": blow. ")
+                + slotText(PadMap.SWAP) + " + " + slotText(PadMap.BLOW) + UiLanguage.tr(": shout. Back: asks before the game closes."));
+        infoRow(list, "info.menu", null, slotText(PadMap.DS_L) + UiLanguage.tr(" and ") + slotText(PadMap.DS_R) + UiLanguage.tr(": tabs. Up and Down: rows. ")
+                + UiLanguage.tr("Left and Right: a row's value. ") + slotText(PadMap.DS_A) + UiLanguage.tr(": choose. ") + slotText(PadMap.DS_B)
+                + UiLanguage.tr(": back. Start: close."));
         final String version = cfg.versionName + (cfg.commit != null && !cfg.commit.isEmpty() ? " (" + cfg.commit + ")"
                                                                                                : "");
         infoRow(list, "info.build", null, version);
         final RomRegion region = RomRegion.read(new File(gameFilesDir(), cfg.romRelPath), cfg.europeGameCode);
         final String game = cfg.title.substring(cfg.title.lastIndexOf('\n') + 1);
-        infoRow(list, "info.rom", null, game + (region == RomRegion.KOREA ? " (Korea)" : region == RomRegion.EUROPE ? " (Europe)" : ""));
+        infoRow(list, "info.rom", null, game + (region == RomRegion.KOREA ? UiLanguage.tr(" (Korea)") : region == RomRegion.EUROPE ? UiLanguage.tr(" (Europe)") : ""));
         toggleRow(list, "info.dev", null, prefs.getBoolean("dev", false),
                 on -> prefs.edit().putBoolean("dev", on).apply());
         note(list, "The game's own code runs natively (recompiled for this phone); melonDS provides the DS hardware. "
@@ -2220,7 +2222,7 @@ final class GameMenu {
 
     private TextView text(String s, float sp, int color) {
         final TextView t = new TextView(activity);
-        t.setText(s);
+        t.setText(UiLanguage.tr(s));
         t.setTextColor(color);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
         return t;

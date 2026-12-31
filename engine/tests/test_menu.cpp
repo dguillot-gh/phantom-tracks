@@ -1479,6 +1479,36 @@ void spanish_ui() {
     const auto sw = menu_detail::summary_words(snap);
     CHECK(sw[2] == "15 de 610 puntos");
 
+    set_ui_language(UiLanguage::Korean);
+    CHECK(ui_korean() && !ui_spanish());
+    CHECK(tr("No translation yet", "Sin traducción") == "No translation yet");
+    CHECK(std::string(menu_tab_name(MenuTab::Game)) == "게임");
+    for (MenuGame game : {MenuGame::PhantomHourglass, MenuGame::SpiritTracks}) {
+        MenuState state;
+        state.game = game;
+        const auto rows = build_rows(state, MenuTab::Game, MenuPage::Main, -1);
+        CHECK(rows.front().key == std::string("game.resume") && rows.front().label == "이어하기");
+        for (int filter = 0; filter <= 10; ++filter) {
+            state.screen_filter = filter;
+            state.gpu = (filter % 2 != 0);
+            bool cuts = false;
+            for (const auto& row : build_rows(state, MenuTab::Graphics, MenuPage::Main)) {
+                if (row.id == kRowSmoothCuts) {
+                    cuts = true;
+                    CHECK(row.label == "시점 전환 방식");
+                    CHECK(row.choices.size() == 2 && row.choices[0] == "즉시" && row.choices[1] == "부드럽게");
+                    CHECK(row.help == "같은 장소에서 카메라 시점이 바뀌는 방식을 설정합니다.");
+                }
+                for (const auto& text : {row.help, row.reason}) {
+                    if (!text.empty()) CHECK(std::any_of(text.begin(), text.end(), [](unsigned char c) { return c >= 0x80; }));
+                }
+            }
+            CHECK(cuts);
+        }
+    }
+    if (g_font_ok) {
+        for (int cp : ko_codes) CHECK(stbtt_FindGlyphIndex(&g_font, cp) != 0);
+    }
     set_ui_spanish(false);
     CHECK(!ui_spanish());
     CHECK(std::string(menu_tab_name(MenuTab::Game)) == "GAME");

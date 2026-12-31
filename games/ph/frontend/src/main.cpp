@@ -146,7 +146,7 @@
 #include "touch_seq.hpp"
 #include "touch_zones.hpp"
 #include "ui_text.hpp"
-#include "tr.hpp"
+#include "ui_locale.hpp"
 #include "console_name.hpp"
 #include "choice_select.hpp"
 #include "scene_change.hpp"
@@ -6705,7 +6705,7 @@ int main(int argc, char** argv) {
     args.options.save_data = read_file(save_path);
     args.options.console_name = ntr::console_name::for_game(settings.console_name, release == ph::Release::Korea);
     args.options.language = resolve_language(settings.language, release);
-    ntr::set_ui_spanish(args.options.language == kLangEs);
+    ntr::apply_ui_locale(args.options.language == kLangEs);
     args.options.clock = testing ? ntr::Runtime::kClockLeft : settings.clock;
     host.set_clock(args.options.clock, settings.clock);
     // Elad's performance patches (#138, #139, #140, #141), on by default:
@@ -7068,7 +7068,7 @@ int main(int argc, char** argv) {
         settings.button_icons = ms.button_icons;
         settings.compute = ms.compute;
         settings.language = ms.language;
-        if (lang_changed) ntr::set_ui_spanish(resolve_language(settings.language, release) == kLangEs);
+        if (lang_changed) ntr::apply_ui_locale(resolve_language(settings.language, release) == kLangEs);
         settings.clock = ms.clock;
         settings.menu_pause = ms.menu_pause;
         settings.autosave = ms.autosave;

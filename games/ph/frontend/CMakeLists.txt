@@ -39,11 +39,11 @@ set(PH_HD_FONT_SRC ${CMAKE_CURRENT_BINARY_DIR}/hd_font_data.cpp)
 add_custom_command(
   OUTPUT ${PH_HD_FONT_SRC}
   COMMAND ${CMAKE_COMMAND}
-          -D INPUT=${NTR_ENGINE_DIR}/frontend/res/fonts/Inter-Bold.ttf
+          -D INPUT=${NTR_ENGINE_DIR}/frontend/res/fonts/TracksUI-Bold.ttf
           -D OUTPUT=${PH_HD_FONT_SRC} -D NS=ph
           -P ${NTR_ENGINE_DIR}/cmake/EmbedFont.cmake
-  DEPENDS ${NTR_ENGINE_DIR}/frontend/res/fonts/Inter-Bold.ttf ${NTR_ENGINE_DIR}/cmake/EmbedFont.cmake
-  COMMENT "Embedding HD font (Inter-Bold.ttf)"
+  DEPENDS ${NTR_ENGINE_DIR}/frontend/res/fonts/TracksUI-Bold.ttf ${NTR_ENGINE_DIR}/cmake/EmbedFont.cmake
+  COMMENT "Embedding HD font (TracksUI-Bold.ttf)"
   VERBATIM)
 # The HD dialogue's font (RocknRoll One, SIL OFL 1.1): ph::kHdTextFontData, beside the menu's Inter Bold.
 set(PH_HD_FONT_SRC_TEXT ${CMAKE_CURRENT_BINARY_DIR}/hd_text_font_data.cpp)

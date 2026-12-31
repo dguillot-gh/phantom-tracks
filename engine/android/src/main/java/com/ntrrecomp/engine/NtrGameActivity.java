@@ -219,6 +219,7 @@ public class NtrGameActivity extends SDLActivity {
 
     @Override
     protected void onCreate(Bundle state) {
+        UiLanguage.select(getSharedPreferences(LauncherUx.PREFS, MODE_PRIVATE).getInt(UiLanguage.KEY, 0));
         final GameConfig c = config();
         final File root = GameRegistry.filesDir(this, c);
         try {
@@ -287,8 +288,7 @@ public class NtrGameActivity extends SDLActivity {
         NativeInput.nativeSetChoiceSelect(prefs.getBoolean("choice_select", true));
         {
             final String lang = prefs.getString("language", "auto");
-            NativeInput.nativeSetUiSpanish("es".equals(lang)
-                    || ("auto".equals(lang) && "es".equals(java.util.Locale.getDefault().getLanguage())));
+            UiLanguage.syncNative(lang);
         }
         NativeInput.nativeSetStartHold(prefs.getBoolean("start_hold", false));
         NativeInput.nativeSetClockHour(prefs.getInt("clock", -1));
@@ -761,15 +761,15 @@ public class NtrGameActivity extends SDLActivity {
         }
         if (pad != null) pad.releaseAll();
         new AlertDialog.Builder(this)
-                .setTitle("Quit " + config().shortTitle + "?")
+                .setTitle(UiLanguage.korean() ? UiLanguage.tr(config().shortTitle) + " 게임을 종료할까요?" : "Quit " + config().shortTitle + "?")
                 // (A migration (Migrate in the launcher) writes no Continue point: only the in-game save carries over.)
                 .setMessage(getIntent() != null && getIntent().getIntExtra(EXTRA_MIGRATE_SLOT, 0) > 0
-                        ? "Did you save in the game (Menu, Save)? That save is what carries over to your current ROM: "
-                          + "Play loads it. (No Resume point is kept from this migration.)"
-                        : "Resume on the start screen picks up from here next time. (The game's own save "
-                          + "holds only what you saved in the game.)")
-                .setPositiveButton("Quit", (d, w) -> quitWithResume())
-                .setNegativeButton("Keep playing", null)
+                        ? UiLanguage.tr("Did you save in the game (Menu, Save)? That save is what carries over to your current ROM: "
+                          + "Play loads it. (No Resume point is kept from this migration.)")
+                        : UiLanguage.tr("Resume on the start screen picks up from here next time. (The game's own save "
+                          + "holds only what you saved in the game.)"))
+                .setPositiveButton(UiLanguage.tr("Quit"), (d, w) -> quitWithResume())
+                .setNegativeButton(UiLanguage.tr("Keep playing"), null)
                 .show();
     }
 
