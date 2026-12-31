@@ -320,6 +320,9 @@ def ph():
     for i, y in enumerate((57.6, 52, 43.4)):
         d[f"co_glass{i}"] = hourglass(y)
     d["lv1"] = text("Lv", 1.7, 12.4, 12, 9.4, "#fff", "#6a3918", 1.9)  # (its digit is one of those on the item boxes)
+    for n_, (brown, dark, k, c, light, deep) in {"op_prev": ("#7b5220", "#523918", "#000", "#4abd31", "#6ad54a", "#187b00"), "op_prev_off": ("#7b5220", "#523918", "#6a6a6a", "#7bc56a", "#ace694", "#73a46a")}.items():
+        d[n_] = path("M22.4,6V26.4L6,17.6Z", dark, f'stroke="{dark}" stroke-width="3" stroke-linejoin="round" transform="translate(.2 .4)"') + path("M21,5V25.6L4,15.3Z", k, f'stroke="{k}" stroke-width="2" stroke-linejoin="round"') + path("M21,5V25.6L4,15.3Z", c) + path("M21,5V9L8,15.6L4,15.3Z", light) + path("M20,15.4V20.4L8.4,15.8Z", deep)
+        d[n_.replace("prev", "next")] = f'<g transform="matrix(-1 0 0 1 32 0)">{d[n_]}</g>'
     d["fz_x"] = line("M1.8,1.8L5.2,5.2M5.2,1.8L1.8,5.2", g, 3.4) + line("M1.8,1.8L5.2,5.2M5.2,1.8L1.8,5.2", w, 1.5)
     for i in range(10):
         d[f"fz{i}"] = digit(str(i), w, g, 12, 11)
