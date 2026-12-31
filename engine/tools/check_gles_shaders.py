@@ -58,7 +58,53 @@ def main():
                 for m in re.finditer(r":(\d+): error: (.*)", c.stderr):
                     n = int(m.group(1))
                     print(f"  {n:4d}: {lines[n - 1].strip()[:70]:<70s} {m.group(2)[:90]}")
-    print(f"{len(names) + 2 - failed:d} of {len(names) + 2:d} shaders compile as GLSL ES 3.20")
+    # Also check the presenter's upscaler shaders (FSR 1.0 + Snapdragon GSR 1) from frontend/src/upscaler_glsl.hpp.
+    upscaler_count = 0
+    upscaler_hpp = os.path.join(ROOT, "frontend", "src", "upscaler_glsl.hpp")
+    if os.path.isfile(upscaler_hpp):
+        with open(upscaler_hpp, encoding="utf-8") as uf:
+            utext = uf.read()
+        es_hdr = (
+            "#version 300 es\n"
+            "precision highp float;\n"
+            "precision highp int;\n"
+            "precision highp sampler2D;\n"
+            "precision highp sampler2DArray;\n"
+        )
+        desktop_hdr = "#version 330 core\n"
+        upscaler_checks = (
+            ("kUpscalerEasuVert", "vert", "es300", es_hdr),
+            ("kUpscalerEasuFrag", "frag", "es300", es_hdr),
+            ("kUpscalerRcasVert", "vert", "es300", es_hdr),
+            ("kUpscalerRcasFrag", "frag", "es300", es_hdr),
+            ("kUpscalerGsrFrag", "frag", "es300", es_hdr),
+            ("kUpscalerRcasVert", "vert", "gl330", desktop_hdr),
+            ("kUpscalerGsrFrag", "frag", "gl330", desktop_hdr),
+        )
+        for sym, stage, tag, hdr in upscaler_checks:
+            m = re.search(rf"{sym}\s*=\s*R\"\((.*?)\)\";", utext, re.DOTALL)
+            if not m:
+                failed += 1
+                print(f"== {sym} ({tag}): not found in upscaler_glsl.hpp")
+                continue
+            upscaler_count += 1
+            src = hdr + m.group(1)
+            path = os.path.join(out, f"{sym}_{tag}.{stage}")
+            with open(path, "w", encoding="utf-8", newline="\n") as f:
+                f.write(src)
+            c = subprocess.run([glslc, "--target-env=opengl", "-fauto-map-locations", "-fauto-bind-uniforms", "-o",
+                                os.devnull, path], capture_output=True, text=True, check=False)
+            if c.returncode:
+                failed += 1
+                lines = src.split("\n")
+                print(f"== {sym} ({tag})")
+                if not re.search(r":(\d+): error: ", c.stderr):
+                    print("  " + c.stderr.strip().replace("\n", "\n  "))
+                for em in re.finditer(r":(\d+): error: (.*)", c.stderr):
+                    n = int(em.group(1))
+                    print(f"  {n:4d}: {lines[n - 1].strip()[:70]:<70s} {em.group(2)[:90]}")
+    total = len(names) + 2 + upscaler_count
+    print(f"{total - failed:d} of {total:d} shaders compile as GLSL ES 3.20/3.00 and GL 3.30")
     return 1 if failed else 0
 
 

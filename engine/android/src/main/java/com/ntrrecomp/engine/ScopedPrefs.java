@@ -26,6 +26,8 @@ final class ScopedPrefs {
     static final String[] AUDIO_MODE_NAMES = {"Standard", "Stereo", "Headphones", "5.1", "7.1"};
     static final String[] AUDIO_QUALITY_NAMES = {"48 kHz", "96 kHz"};
     static final String[] MUSIC_NAMES = {"Original", "Enhanced", "My files"};
+    static final String[] UPSCALER_NAMES = {"Off", "FSR", "GSR"};
+    static final String[] UPSCALER_ARGS = {"off", "fsr", "gsr"};
     static final String[] PERCENT_NAMES = {"0%", "10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%",
             "100%"};
 
@@ -41,6 +43,18 @@ final class ScopedPrefs {
 
     static int filterStrengthIndex(SharedPreferences p) {
         return Math.max(0, Math.min(10, (getFilterStrength(p) + 5) / 10));
+    }
+
+    static int getUpscaler(SharedPreferences p) {
+        return Math.max(0, Math.min(UPSCALER_NAMES.length - 1, p.getInt("upscaler", 0)));
+    }
+
+    static int getUpscalerSharpness(SharedPreferences p) {
+        return Math.max(0, Math.min(100, p.getInt("upscaler_sharpness", 50)));
+    }
+
+    static int upscalerSharpnessIndex(SharedPreferences p) {
+        return Math.max(0, Math.min(10, (getUpscalerSharpness(p) + 5) / 10));
     }
 
     static int getMasterVolume(SharedPreferences p) {
@@ -223,6 +237,8 @@ final class ScopedPrefs {
                 putBoolean(ctx, registry, 0, "smooth", false);
                 putInt(ctx, registry, 0, "screen_filter", 0);
                 putInt(ctx, registry, 0, "filter_strength", 100);
+                putInt(ctx, registry, 0, "upscaler", 0);
+                putInt(ctx, registry, 0, "upscaler_sharpness", 50);
                 putInt(ctx, registry, 0, "fixes", 0);
                 putBoolean(ctx, registry, 0, "wide", false);
                 putInt(ctx, registry, 0, "wide_mode", 1);
@@ -238,6 +254,8 @@ final class ScopedPrefs {
                 e.putBoolean("smooth", sh.getBoolean("smooth", false));
                 e.putInt("screen_filter", getScreenFilter(sh));
                 e.putInt("filter_strength", getFilterStrength(sh));
+                e.putInt("upscaler", getUpscaler(sh));
+                e.putInt("upscaler_sharpness", getUpscalerSharpness(sh));
                 e.putInt("fixes", sh.getInt("fixes", 0));
                 e.putBoolean("wide", sh.getBoolean("wide", false));
                 e.putInt("wide_mode", sh.getInt("wide_mode", 1));

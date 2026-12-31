@@ -229,12 +229,12 @@ if(TARGET SDL3::Headers)
 include(${NTR_ENGINE_DIR}/cmake/ButtonIcons.cmake)
 ntr_button_icons(MENU_ICONS_SRC)
 add_executable(test_menu ${NTR_ENGINE_DIR}/tests/test_menu.cpp ${NTR_ENGINE_DIR}/frontend/src/menu.cpp
-               ${NTR_ENGINE_DIR}/frontend/src/menu_model.cpp ${NTR_ENGINE_DIR}/frontend/src/screen_filter.cpp
+               ${NTR_ENGINE_DIR}/frontend/src/menu_model.cpp ${NTR_ENGINE_DIR}/frontend/src/screen_filter.cpp ${NTR_ENGINE_DIR}/frontend/src/upscaler.cpp
                ${NTR_ENGINE_DIR}/frontend/src/ui_text.cpp
                ${NTR_ENGINE_DIR}/frontend/src/dev_menu.cpp ${NTR_ENGINE_DIR}/frontend/src/button_map.cpp ${MENU_ICONS_SRC})
 target_include_directories(test_menu PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include
                            ${NTR_ENGINE_DIR}/third_party/stb)
-target_compile_definitions(test_menu PRIVATE "MENU_MANIFEST=\"${NTR_ENGINE_DIR}/tests/menu_manifest.txt\""
+target_compile_definitions(test_menu PRIVATE NTR_UPSCALER_NO_GL "MENU_MANIFEST=\"${NTR_ENGINE_DIR}/tests/menu_manifest.txt\""
                            "MENU_TEST_FONT=\"${NTR_ENGINE_DIR}/frontend/res/fonts/Inter-Bold.ttf\"")
 target_link_libraries(test_menu PRIVATE SDL3::Headers)
 add_test(NAME menu COMMAND test_menu)
@@ -448,6 +448,11 @@ add_executable(test_screen_filter ${NTR_ENGINE_DIR}/tests/test_screen_filter.cpp
 target_include_directories(test_screen_filter PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME screen_filter COMMAND test_screen_filter)
 
+add_executable(test_upscaler ${NTR_ENGINE_DIR}/tests/test_upscaler.cpp ${NTR_ENGINE_DIR}/frontend/src/upscaler.cpp)
+target_include_directories(test_upscaler PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+target_compile_definitions(test_upscaler PRIVATE NTR_UPSCALER_NO_GL)
+add_test(NAME upscaler COMMAND test_upscaler)
+
 add_executable(test_realtime_light ${NTR_ENGINE_DIR}/tests/test_realtime_light.cpp ${NTR_ENGINE_DIR}/remaster/realtime_light.cpp)
 target_include_directories(test_realtime_light PRIVATE ${NTR_ENGINE_DIR}/remaster)
 add_test(NAME realtime_light COMMAND test_realtime_light)
@@ -478,9 +483,10 @@ add_executable(test_flute_buttons test_flute_buttons.cpp ${NTR_ENGINE_DIR}/front
                ${NTR_GAME_DIR}/frontend/src/st_actions.cpp
                ${NTR_ENGINE_DIR}/frontend/src/button_map.cpp
                ${NTR_ENGINE_DIR}/frontend/src/menu_model.cpp
-               ${NTR_ENGINE_DIR}/frontend/src/screen_filter.cpp
+               ${NTR_ENGINE_DIR}/frontend/src/screen_filter.cpp ${NTR_ENGINE_DIR}/frontend/src/upscaler.cpp
                ${NTR_ENGINE_DIR}/frontend/src/dev_menu.cpp
                ${ICONS_TEST_SRC})
+target_compile_definitions(test_flute_buttons PRIVATE NTR_UPSCALER_NO_GL)
 target_include_directories(test_flute_buttons PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src
                            ${NTR_ENGINE_DIR}/runtime/include ${NTR_ENGINE_DIR}/third_party/stb)
 add_test(NAME flute_buttons COMMAND test_flute_buttons)

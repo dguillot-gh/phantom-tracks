@@ -168,6 +168,7 @@ public final class NativeInput {
 
     /** Screen post-processing filter (0 None..10 DS Colour) and effect strength (0..100%). */
     public static native void nativeSetScreenFilter(int filter, int strength);
+    public static native void nativeSetUpscaler(int mode, int sharpness);
 
     /** Host master audio volume (0..100%). */
     public static native void nativeSetMasterVolume(int percent);

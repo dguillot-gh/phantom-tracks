@@ -18,6 +18,7 @@
 #include "rom_sprites.hpp"
 #include "screen_bend.hpp"
 #include "screen_filter.hpp"
+#include "upscaler.hpp"
 
 namespace ntr {
 
@@ -49,6 +50,7 @@ public:
         screen_filter_ = filter;
         filter_strength_ = strength < 0.0f ? 0.0f : (strength > 1.0f ? 1.0f : strength);
     }
+    void set_upscaler(Upscaler mode, int sharpness_percent) { upscaler_.set(mode, sharpness_percent); }
     // How much the filter bends the screens (screen_bend.hpp): its strength with CRT Plus, else 0. Touches go through it.
     float screen_bend();
     // While one lives, fill(), text and pictures drawn on the screen shown at `screen` go where the bent screen shows
@@ -312,6 +314,7 @@ private:
     Rect over_;            // (BentOver)
     float over_bend_ = 0;
     FilterProgram filter_programs_[kScreenFilterCount]{};
+    GlUpscaler upscaler_;
     bool gpu_ok_ = false;
     int errors_logged_ = 0;
     bool vsync_asked_ = false, vsync_ = false;
