@@ -521,6 +521,7 @@ bool BossRushHost::start_run(const remaster::boss_rush::BossRushConfig& config, 
     ranked_ = (config.order == remaster::boss_rush::BossOrder::Canonical) &&
               (config.preset != remaster::boss_rush::DifficultyPreset::Custom);
     last_new_pb_ = false;
+    start_kept_ = ship_sunk_ = waiting_for_start_ = false;
     run_won_ = false;
     damage_taken_qh_ = 0;
     current_boss_damage_qh_ = 0;
@@ -601,6 +602,16 @@ bool BossRushHost::warp_to_current_boss_locked(bool is_first_boss, bool force_re
     state_ref_.apply_arena_reset(boss.arena_reset_state);
     if (hooks_.clear_defeated_flag) {
         hooks_.clear_defeated_flag(boss.boss_id);
+    }
+
+    waiting_for_start_ = false;
+    if (force_reload && current_idx_ == 0 && ship_sunk_ && start_kept_ && hooks_.back_to_start && hooks_.start_is_back) {
+        hooks_.back_to_start();
+        waiting_for_start_ = true;
+        phase_start_ms_ = now_ms_locked();
+        phase_ = RunPhase::WarpingToBoss;
+        emit_log_locked("back to the start of the run at " + boss.name);
+        return true;
     }
 
     const auto pre_tel = state_ref_.sample_telemetry(boss);
@@ -846,6 +857,20 @@ bool BossRushHost::tick_locked() {
             const auto& boss = playlist_[current_idx_];
             auto tel = state_ref_.sample_telemetry(boss);
 
+            if (waiting_for_start_) {
+                const int back = hooks_.start_is_back();
+                if (back == 0 && now_ms_locked() - phase_start_ms_ < kSandboxTimeoutMs) return true;
+                waiting_for_start_ = false;
+                ship_sunk_ = false;
+                if (back != 1) {  // (none: by way of another room, as after any other defeat)
+                    start_kept_ = false;
+                    warp_to_current_boss_locked(true, true);
+                    return phase_ != RunPhase::Idle;
+                }
+                sandbox_.await_scene(boss.warp_request.scene);
+                return true;
+            }
+
             // Intermediate bounce stop (same-course reload): ignore clock, damage, and arrival until
             // Link's course has changed away from the target arena, then jump to the real target.
             if (intermediate_warp_active_) {
@@ -879,6 +904,13 @@ bool BossRushHost::tick_locked() {
                 // Write the hearts again on arrival (Link may have been hit just before the jump).
                 apply_boss_loadout_locked(boss, current_boss_is_first_);
                 if (hooks_.on_arena_arrive) hooks_.on_arena_arrive();
+                if (current_idx_ == 0 && !start_kept_ && hooks_.keep_start &&
+                    std::any_of(playlist_.begin(), playlist_.end(), [](const auto& b) {
+                        return b.arena_reset_state.vehicle_mode == "ship_cannon";
+                    })) {
+                    hooks_.keep_start();
+                    start_kept_ = true;
+                }
                 const auto arrived_tel = state_ref_.sample_telemetry(boss);
                 last_player_qh_ = fight_hearts(arrived_tel);
                 current_boss_damage_qh_ = 0;
@@ -1011,6 +1043,7 @@ bool BossRushHost::tick_locked() {
                 left_arena_warning_ = false;
                 record_last_attempt_locked(false, false, boss.boss_id, boss.name, "died");
                 emit_log_locked("player died on " + boss.name);
+                if (tel.is_vehicle_battle) ship_sunk_ = true;
                 phase_ = RunPhase::PlayerDeadModal;
                 return true;
             }

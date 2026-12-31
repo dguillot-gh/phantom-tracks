@@ -114,9 +114,10 @@ struct Harness {
     bool in_game = true;
     bool ra_suppressed = false;
     int on_arena_arrive_calls = 0;
+    int start_kept = 0, start_asked = 0, start_back = 0;
     brh::BossRushHost host;
 
-    explicit Harness(const std::string& name, bool region_ok = true)
+    explicit Harness(const std::string& name, bool region_ok = true, bool ship = false)
         : dir(fs::temp_directory_path() / ("ntr_br_host_v2_" + name)),
           real_save(dir / "real.sav"),
           sandbox_save(dir / "sandbox.sav"),
@@ -156,6 +157,9 @@ struct Harness {
         hooks.is_in_game = [this] { return in_game; };
         hooks.clear_defeated_flag = [](const std::string&) { return true; };
         hooks.on_arena_arrive = [this]() { on_arena_arrive_calls++; };
+        hooks.keep_start = [this] { start_kept++; };
+        hooks.back_to_start = [this] { start_asked++; };
+        hooks.start_is_back = [this] { return start_back; };
         hooks.now_ms = [this] { return clock_ms; };
         host.set_hooks(std::move(hooks));
 
@@ -225,7 +229,12 @@ struct Harness {
             ]
         })";
         std::string err;
-        if (!host.load_manifest_json(kTwoBossManifest, err)) {
+        std::string manifest = kTwoBossManifest;
+        if (ship) {  // (the second one is a fight at sea)
+            const std::string foot = "\"vehicle_mode\": \"foot\"";
+            manifest.replace(manifest.rfind(foot), foot.size(), "\"vehicle_mode\": \"ship_cannon\"");
+        }
+        if (!host.load_manifest_json(manifest, err)) {
             std::fprintf(stderr, "manifest error: %s\n", err.c_str());
             std::exit(1);
         }
@@ -475,6 +484,60 @@ void test_ship_sinks_in_a_cutscene() {
     CHECK(h.host.phase() == brh::RunPhase::PlayerDeadModal);
     CHECK(h.host.damage_taken_quarter_hearts() == 16);
     std::printf("[PASS] test_ship_sinks_in_a_cutscene\n");
+}
+
+// A ship that sank: the retry goes back to the run's start point, not through another room (the sea would be empty). With no
+// start point it goes the old way, and a run without a sea fight keeps none.
+void test_sunk_ship_goes_back_to_the_start() {
+    for (const int back : {1, -1}) {
+        Harness h(back == 1 ? "sunk_back" : "sunk_no_start", true, true);
+        auto cfg = br::BossRushConfig::for_preset(br::BossRushMode::Practice, br::DifficultyPreset::Normal);
+        cfg.practice_boss_id = "ph_cyclok";
+        std::string err;
+        CHECK(h.host.start_run(cfg, err));
+        h.complete_sandbox_entry();
+        h.fake.tel = {};
+        h.fake.tel.player_quarter_hearts = 24;
+        h.fake.tel.boss_hp = 100;
+        h.fake.tel.is_vehicle_battle = true;
+        h.fake.tel.vehicle_hp = 16;
+        h.arrive_at_scene(42);
+        CHECK(h.start_kept == 1);
+        h.fake.tel.vehicle_hp = 0;
+        h.host.tick_frame();
+        CHECK(h.host.phase() == brh::RunPhase::PlayerDeadModal);
+        const int calls = h.dev.warp_calls_;
+        CHECK(h.host.retry_current_boss());
+        CHECK(h.start_asked == 1);
+        CHECK(h.dev.warp_calls_ == calls);
+        h.host.tick_frame();  // (not back yet: the sunk ship is still there, and is no arrival)
+        CHECK(h.host.phase() == brh::RunPhase::WarpingToBoss);
+        h.start_back = back;
+        if (back == 1) h.fake.tel.vehicle_hp = 16;
+        h.host.tick_frame();
+        CHECK(h.host.phase() == brh::RunPhase::WarpingToBoss);
+        if (back == 1) {
+            h.host.tick_frame();
+            CHECK(h.host.phase() == brh::RunPhase::ActiveFight);
+            CHECK(h.dev.warp_calls_ == calls);
+            CHECK(h.start_kept == 1);
+            CHECK(h.host.damage_taken_quarter_hearts() == 0);
+        } else {
+            CHECK(h.dev.warp_calls_ == calls + 1);
+        }
+    }
+    Harness h("no_ship");
+    auto cfg = br::BossRushConfig::for_preset(br::BossRushMode::Practice, br::DifficultyPreset::Normal);
+    cfg.practice_boss_id = "ph_blaaz";
+    std::string err;
+    CHECK(h.host.start_run(cfg, err));
+    h.complete_sandbox_entry();
+    h.fake.tel = {};
+    h.fake.tel.player_quarter_hearts = 24;
+    h.fake.tel.boss_hp = 100;
+    h.arrive_at_scene(43);
+    CHECK(h.start_kept == 0);
+    std::printf("[PASS] test_sunk_ship_goes_back_to_the_start\n");
 }
 
 // Bellum's fights follow one another without a jump: the game has taken Link to the next one by the time "Next boss" is
@@ -978,6 +1041,7 @@ int main() {
     test_gauntlet_transition_and_win();
     test_vehicle_death_and_last_attempt();
     test_ship_sinks_in_a_cutscene();
+    test_sunk_ship_goes_back_to_the_start();
     test_game_goes_to_the_next_boss_itself();
     test_region_gate_and_new_rules();
     test_retry_same_course_bounce_and_wait_leave();

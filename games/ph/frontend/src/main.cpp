@@ -245,6 +245,7 @@ constexpr int kBothWide1610Extra = 179;  // stacked dual-screen 16:10: 256 + 2 x
 // Start taps it, since the game opens its menu only by touch (issue #24).
 constexpr int kMenuButtonX = 20, kMenuButtonY = 182;
 constexpr float kMenuButtonW = 56, kMenuButtonH = 28;  // (its size in the touch screen's bottom-left corner, in DS pixels)
+constexpr int kBossRushSlot = 95;  // (while Boss Rush keeps its run's start point, or goes back to it: in memory, no file)
 constexpr int kDevSlot = 96;  // (save_slot_ while a dev state is taken: dev_states/, not a file slot)
 constexpr int kDebugSlot = 97;  // the developer debug state (debug.state: the menu's Debug save / load)
 constexpr int kTestSlot = 98;  // (load_slot_ while a developer test state loads: not a file slot)
@@ -1133,6 +1134,8 @@ struct Shared {
     // menu or a test script, and how many are kept (for the menu).
     fs::path dev_state_dir;
     std::atomic<int> dev_state_req{0};
+    std::atomic<int> br_start_req{0};   // Boss Rush's start point (HostHooks): keep it (1), back to it (2)
+    std::atomic<int> br_start_back{0};  // ...is it back: 0 not yet, 1 yes, -1 there is none
     std::atomic<int> dev_states{0};
     // A test state to load (developer: the menu's Jump to, or --load-state), by the main thread; empty: none.
     std::mutex test_state_mutex;
@@ -2506,6 +2509,10 @@ public:
             if (want == 1) start_save(kDevSlot);
             else start_load_dev();
         }
+        if (s_.br_start_req.load() && !save_slot_ && !load_slot_) {
+            if (s_.br_start_req.exchange(0) == 1) br_start_.clear(), start_save(kBossRushSlot);
+            else start_load_boss_rush();
+        }
         {
             fs::path test;
             {
@@ -3138,6 +3145,10 @@ public:
         }
         if (resume_pending_) resume_pending_ = false, s_.state_save = kResumeSlot;  // (asked for during this one)
         if (ntr::is_autosave(slot)) return autosave_.failed(autosave_every_);  // (one taken: on_state_taken)
+        if (slot == kBossRushSlot) {  // (none taken: a retry goes by way of another room)
+            br_start_ = std::move(state), br_start_text_ = ph::hd_text_save();
+            return (void)std::fprintf(stderr, "state: Boss Rush start point kept (%zu KB)\n", br_start_.size() / 1024);
+        }
         if (state.empty()) return s_.say("Could not save now: try again in a moment");
         if (slot == kDevSlot) return save_dev_state(state);
         // The old continue picture goes before the new state replaces the old one, so a blank frame or a failed
@@ -3191,6 +3202,10 @@ public:
         if (!ok && why.rfind("made with another ROM", 0) == 0)
             why += ". Migrate in the launcher (Settings, Game files) brings its progress over";
 #endif
+        if (slot == kBossRushSlot) {
+            if (!ok) std::fprintf(stderr, "state: Boss Rush start point not loaded: %s\n", why.c_str());
+            return (void)(s_.br_start_back = ok ? 1 : -1);
+        }
         if (slot == kResumeSlot) return s_.say(ok ? "Continued from where you left off" : "Could not continue: " + why);
         if (ntr::is_autosave(slot)) return s_.say(ok ? "Autosave loaded" : "Autosave not loaded: " + why);
         if (slot == kDebugSlot) return s_.say(ok ? "Debug state loaded" : "Debug state not loaded: " + why);
@@ -3272,7 +3287,7 @@ private:
     }
 
     void start_save(int slot) {
-        if (s_.sandboxed.load() && slot != kDebugSlot && slot != kDevSlot) {  // (a dev state is marked as the sandbox's)
+        if (s_.sandboxed.load() && slot != kDebugSlot && slot != kDevSlot && slot != kBossRushSlot) {  // (a dev state is marked as the sandbox's)
             // The dev sandbox: no resume state and no slot of the player's gets the sandbox's save memory.
             if (slot == kResumeSlot) return (void)(s_.resume_done = true);
             return s_.say("Dev sandbox: the slots are off (the debug state works)");
@@ -3496,6 +3511,14 @@ private:
         for (const ntr::dev::DevState& d : ntr::dev::list_dev_states(s_.dev_state_dir))
             if (d.info.sandbox == boxed) return start_load_test(d.file);
         s_.say(boxed ? "No dev state taken in the dev sandbox yet" : "No dev state taken on your own save yet", 4000);
+    }
+
+    void start_load_boss_rush() {
+        if (br_start_.empty() || !state_fits(br_start_)) return (void)(s_.br_start_back = -1);
+        load_slot_ = kBossRushSlot;
+        load_hd_text_ = br_start_text_;
+        auto_settle_.loaded();
+        rt_->request_load_state(br_start_);
     }
 
     // A developer test state (teststates/, or --load-state): any file, not a slot (with its HD text, if beside it).
@@ -5055,6 +5078,7 @@ private:
     std::vector<ScriptStep> script_;
     uint64_t exit_after_;
     uint64_t bench_start_ns_ = 0;
+    std::vector<uint8_t> br_start_, br_start_text_;  // Boss Rush's start point (kBossRushSlot), and the HD text with it
     std::string test_name_;  // the developer test state loading (kTestSlot)
     bool test_is_dev_ = false;  // ...is a dev state (from dev_states/: it is announced as one)
     bool unpaced_;
@@ -6814,6 +6838,9 @@ int main(int argc, char** argv) {
             return ph_boss_state.clear_boss_defeated_flag(id);
         };
         br_hooks.on_arena_arrive = [&] { ph_boss_state.reapply_health(); };
+        br_hooks.keep_start = [&] { shared.br_start_req = 1; };
+        br_hooks.back_to_start = [&] { shared.br_start_back = 0, shared.br_start_req = 2; };
+        br_hooks.start_is_back = [&] { return shared.br_start_back.load(); };
         br_hooks.notify = [&](const std::string& msg, int ms) { shared.say(msg, ms); };
         boss_rush.set_hooks(std::move(br_hooks));
     }

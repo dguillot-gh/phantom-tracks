@@ -101,6 +101,11 @@ struct HostHooks {
     std::function<bool()> is_in_game;
     std::function<bool(const std::string& boss_id)> clear_defeated_flag;
     std::function<void()> on_arena_arrive;
+    // The run's start point, for a retry after the ship sank (what the game keeps of a sunk ship leaves the sea fight
+    // empty on the next visit): keep it, ask for it back, and whether it is (0 not yet, 1 back, -1 there is none).
+    std::function<void()> keep_start;
+    std::function<void()> back_to_start;
+    std::function<int()> start_is_back;
     std::function<void(const std::string& msg, int duration_ms)> notify;
     std::function<void(const std::string& line)> log;
     std::function<int64_t()> now_ms;
@@ -278,6 +283,9 @@ private:
     bool intermediate_warp_active_ = false;
     bool wait_leave_arena_before_arrive_ = false;
     bool current_boss_is_first_ = true;
+    bool start_kept_ = false;       // hooks_.keep_start was asked for in this run
+    bool ship_sunk_ = false;        // ...and a ship sank since
+    bool waiting_for_start_ = false;  // hooks_.back_to_start is under way
     std::string last_boss_scene_;
     bool pending_victory_ = false;
     bool attempt_recorded_ = false;
