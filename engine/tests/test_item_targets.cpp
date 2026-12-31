@@ -1,6 +1,7 @@
 #include "aim_hint.hpp"
 #include "item_aim.hpp"
 #include "item_targets.hpp"
+#include "last_input.hpp"
 #include "one_button.hpp"
 #include "target_hud.hpp"
 
@@ -818,6 +819,39 @@ void test_hint_line() {
     }
 }
 
+// The hints go by what was used last, at once, with the player's own buttons.
+void test_hint_controls() {
+    ntr::LastInput last;
+    ntr::AimHintNames pad{"A", "B", "RB", "RT", "(stick)", {}}, keys{"X", "Z", "W", "", "", {"I", "K", "J", "L"}};
+    const auto now = [&](bool there) {
+        const ntr::HintDevice d = ntr::hint_device(false, there, last.pad());
+        return ntr::aim_hint_parts(ntr::AimHint::OneMark, ntr::aim_hint_keys(d, d == ntr::HintDevice::Pad ? pad : keys));
+    };
+    last.pad_button();
+    assert(now(true)[0].key == "(stick)" && now(true)[1].key == "B" && now(true)[2].key == "RB");
+    last.keyboard();  // (in the middle of aiming)
+    assert(now(true)[1].key == "Z" && now(true)[2].key == "W");
+    const std::string arrows = now(true)[0].key;
+    keys.arrows = false;  // (other direction keys: their names)
+    assert(now(true)[0].key == "I K J L" && arrows != "I K J L");
+    last.pad_axis(1, 2, 30000);
+    assert(now(true)[2].key == "RB" && now(false)[2].key == "W");  // (unplugged: the keyboard's)
+    pad.r = "Y";
+    assert(now(true)[2].key == "Y");  // (R put on another button)
+    pad.r = "";
+    assert(now(true).size() == 2);  // (on none: nothing named)
+    pad.stick = "";
+    assert(!now(true)[0].key.empty());
+    // RT held picks a boomerang's targets with the right stick alone; with A as the use button either does.
+    pad.stick = "(stick)";
+    auto k = ntr::aim_hint_keys(ntr::HintDevice::Pad, pad);
+    assert(ntr::aim_hint_parts(ntr::AimHint::Chain, k)[0].key != "(stick)" && k.use == "RT");
+    pad.rt_free = false, k = ntr::aim_hint_keys(ntr::HintDevice::Pad, pad);
+    assert(ntr::aim_hint_parts(ntr::AimHint::Chain, k)[0].key == "(stick)" && k.use == "A");
+    // A phone: never the keyboard's.
+    assert(ntr::hint_device(true, false, false) == ntr::HintDevice::Screen && ntr::hint_device(true, true, false) == ntr::HintDevice::Pad);
+}
+
 void test_leading_what_walks() {
     ntr::TargetMotion m;
     const ntr::TargetLead lead{2.0f, 3.0f};
@@ -850,6 +884,7 @@ int main() {
     test_one_button_boomerang();
     test_one_button_free_aim_stays();
     test_hint_line();
+    test_hint_controls();
     test_leading_what_walks();
     test_no_target_is_item_aware();
     test_the_pen_goes_to_the_target();

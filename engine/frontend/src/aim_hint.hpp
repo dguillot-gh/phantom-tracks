@@ -15,8 +15,35 @@ namespace ntr {
 // The controls as the player has them (their icons with Button icons), "" for one not known: its part is left out.
 struct AimHintKeys {
     std::string pick, use, back, item;  // the aim stick or the direction keys; RT or A; B; the one button (DS R)
+    std::string flick;                  // ... the stick that picks while RT is held (never the left one); empty: `pick`
     bool operator==(const AimHintKeys&) const = default;
 };
+
+// Whose controls the hints name: what the player used last (last_input.hpp). A phone has no keyboard: a controller that is
+// there, or its own on-screen buttons.
+enum class HintDevice { Keys, Pad, Screen };
+constexpr HintDevice hint_device(bool phone, bool pad_there, bool pad_last) {
+    if (phone) return pad_there ? HintDevice::Pad : HintDevice::Screen;
+    return pad_there && pad_last ? HintDevice::Pad : HintDevice::Keys;
+}
+
+// That device's names, as the player has mapped it ("" for a control with nothing on it). `ways`: the direction keys, up,
+// down, left, right; `arrows`: they are the arrow keys. `stick`: its icon, "" for none. `rt_free`: RT is no DS button.
+struct AimHintNames {
+    std::string a, b, r, rt, stick, ways[4];
+    bool rt_free = true, arrows = true;
+};
+inline AimHintKeys aim_hint_keys(HintDevice device, const AimHintNames& n) {
+    AimHintKeys k;
+    const bool pad = device == HintDevice::Pad;
+    k.use = pad && n.rt_free ? n.rt : n.a, k.back = n.b, k.item = n.r;
+    if (device != HintDevice::Keys) k.pick = pad && !n.stick.empty() ? n.stick : tr("Stick", "Palanca");
+    else if (n.arrows) k.pick = tr("Arrows", "Flechas");
+    else
+        for (const std::string& way : n.ways) k.pick += (k.pick.empty() || way.empty() ? "" : " ") + way;
+    if (pad && n.rt_free) k.flick = tr("Right stick", "Palanca derecha");
+    return k;
+}
 
 // Chain: a boomerang's targets being chosen. One button's: Mark, a target marked; Free, aimed by hand.
 enum class AimHint { None, Chain, OneChain, OneMark, OneFree };
@@ -33,7 +60,7 @@ inline std::vector<AimHintPart> aim_hint_parts(AimHint hint, const AimHintKeys& 
     };
     if (hint == AimHint::None) return parts;
     const bool one = hint != AimHint::Chain, chain = hint == AimHint::Chain || hint == AimHint::OneChain;
-    add(k.pick, chain ? tr("Add", "Añadir") : hint == AimHint::OneMark ? tr("Next target", "Otro objetivo") : tr("Aim", "Apuntar"));
+    add(hint == AimHint::Chain && !k.flick.empty() ? k.flick : k.pick, chain ? tr("Add", "Añadir") : hint == AimHint::OneMark ? tr("Next target", "Otro objetivo") : tr("Aim", "Apuntar"));
     add(k.back, chain ? tr("Take off", "Quitar") : tr("Back", "Atrás"));
     const bool press = one && toggle;
     add(one ? k.item : k.use, chain ? press ? tr("Throw", "Lanzar") : tr("Let go: Throw", "Soltar: Lanzar")
