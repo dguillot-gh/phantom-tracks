@@ -831,6 +831,7 @@ struct ScriptStep {
     bool aim_mouse = false, aim_keys = false;  // aimmouse X,Y[,1 left|2 right|3 both] / aimkeys X,Y: an item's aiming (item_aim.hpp)
     float aim_x = 0, aim_y = 0;
     int aim_buttons = 0;
+    std::string ram;    // ram PATH: the game's memory as it is (4 MB from 0x02000000, then the 16 KB at 0x027E0000)
 };
 
 // (a script's "press padup" and so on: a controller's own D-pad, 16 bits up from the DS's)
@@ -912,6 +913,8 @@ bool load_script(const fs::path& p, std::vector<ScriptStep>& out, std::string& e
                 return error = p.string() + ":" + std::to_string(n) + ": stick needs x,y", false;
             uint64_t frames;
             if (ss >> frames) s.frames = frames;
+        } else if (cmd == "ram") {
+            std::getline(ss >> std::ws, s.ram);
         } else if (cmd == "aimmouse" || cmd == "aimkeys") {
             ss >> arg;
             if (std::sscanf(arg.c_str(), "%f,%f,%d", &s.aim_x, &s.aim_y, &s.aim_buttons) < 2)
@@ -1306,6 +1309,7 @@ public:
                 if (st.autosave >= 0) script_autosave_ = st.autosave;
                 if (!st.shot.empty()) shot(st.shot);
                 if (!st.wshot.empty()) window_shot_ = st.wshot;
+                if (!st.ram.empty()) write_ram(st.ram);
                 if (st.map) s_.single_peek = !s_.single_peek.load();
                 if (st.load_to[0] >= 0) load_to_ = &st, load_to_seen_ = rt_->peek32(kLoadRecord);
                 if (st.save_slot) s_.state_save = st.save_slot;
@@ -5016,6 +5020,13 @@ private:
     SDL_Window* window_;  // (the window the game thread draws to)
     SDL_AudioStream* audio_;
     std::vector<ScriptStep> script_;
+    void write_ram(const std::string& path) const {
+        std::vector<uint32_t> w;
+        w.reserve(0x101000);
+        for (uint32_t a = 0x02000000; a < 0x02400000; a += 4) w.push_back(rt_->peek32(a));
+        for (uint32_t a = 0x027E0000; a < 0x027E4000; a += 4) w.push_back(rt_->peek32(a));
+        std::ofstream(path, std::ios::binary).write(reinterpret_cast<const char*>(w.data()), std::streamsize(w.size() * 4));
+    }
     uint64_t exit_after_;
     uint64_t bench_start_ns_ = 0;
     std::string test_name_;  // the developer test state loading (kTestSlot)
