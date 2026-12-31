@@ -75,6 +75,16 @@ int main() {
     ph::ph_build_target_list(ntr::TargetItemKind::Bow, 0.0f, 0.0f, 0, &thing, 1, out);
     assert(out.count == 1);
 
+    // An eye on a wall, while it is open: the bow's only.
+    thing.type_id = 62, thing.is_map_object = true;
+    for (const ntr::TargetItemKind k : {ntr::TargetItemKind::Bow, ntr::TargetItemKind::Boomerang, ntr::TargetItemKind::GrappleHook}) {
+        ph::ph_build_target_list(k, 0.0f, 0.0f, 0, &thing, 1, out);
+        assert(out.count == (k == ntr::TargetItemKind::Bow ? 1 : 0));
+    }
+    thing.done = true;
+    ph::ph_build_target_list(ntr::TargetItemKind::Bow, 0.0f, 0.0f, 0, &thing, 1, out);
+    assert(out.count == 0);
+
     std::puts("test_ph_targets: ALL PASSED");
     return 0;
 }

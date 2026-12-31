@@ -34,6 +34,7 @@ constexpr PhTargetRule kPhRules[] = {
     { 25, true, ntr::TargetKind::Post,      kPhItemHook,                                     0.65f, 12.0f, true,  false, "Grapple Post",   "ph_prompt.cpp:kPost/is_post" },
     { 16, true, ntr::TargetKind::Switch,    kPhItemBoomerang | kPhItemBow | kPhItemBomb | kPhItemHook | kPhItemHammer, 0.4f, 0.0f, false, false, "Crystal switch", "map type 16" },
     { 59, true, ntr::TargetKind::Torch,     kPhItemBoomerang,                                0.4f,  0.0f, false, false, "Torch",          "map type 59 (the boomerang takes its fire along)" },
+    { 62, true, ntr::TargetKind::Switch,    kPhItemBow,                                      0.4f,  0.0f, false, false, "Wall eye",       "map type 62 (the boomerang and the hook only bounce off it)" },
     { 0x4D544748u, false, ntr::TargetKind::Enemy, kPhItemBow,                                0.5f,  0.0f, false, false, "Shooting range ghost", "actor MTGH" },
     {0xFFFFFFFFu, false, ntr::TargetKind::Unknown, kPhItemNone, 0.0f, 0.0f, false, false, "sentinel", ""},
 };

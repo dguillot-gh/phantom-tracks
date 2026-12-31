@@ -47,6 +47,7 @@ Verb actor_verb(uint32_t type, uint32_t category, float& head) {
 // The chests two units wide: a dungeon's big one (the Temple of Courage's Bow) and the one a boss leaves.
 constexpr int kBigChest = 90, kBossChest = 91;
 constexpr int kCrystal = 16;  // a crystal switch: hit, it is lit
+constexpr int kWallEye = 62;  // an eye high on a wall: shot, it shuts for good
 bool wide_chest(int map_type) { return map_type == kBigChest || map_type == kBossChest; }
 
 // A pull handle, a unit up its wall: that is where a tap takes hold of it (LinkFarore's kObjectTap and this much more).
@@ -278,7 +279,7 @@ void world_entities(const Peek& peek, const mapobj::Typer& types, uint32_t cam, 
     out.clear();
     link = {q12(peek(kPlayerPos)), q12(peek(kPlayerPos + 4)), q12(peek(kPlayerPos + 8)),
             float(half_at(peek, kPlayerAngle)) * (6.2831853f / 65536.0f)};
-    const auto add = [&](PhWorldEntity e, uint32_t ref, uint32_t at, float up, float size) {
+    const auto add = [&](PhWorldEntity e, uint32_t ref, uint32_t at, float up, float size, float over = 0.0f) {
         e.stable_id = ref;
         e.world_x = q12(peek(at)), e.world_y = q12(peek(at + 4)), e.world_z = q12(peek(at + 8));
         if (std::fabs(e.world_y - link.y) > kHigh) return;
@@ -289,7 +290,7 @@ void world_entities(const Peek& peek, const mapobj::Typer& types, uint32_t cam, 
         e.on_screen = project(peek, cam, e.world_x, e.world_y + up, e.world_z, e.screen_x, e.screen_y) &&
                       project(peek, cam, e.world_x, e.world_y + up + size, e.world_z, tx, ty) &&
                       project(peek, cam, ax, link.y + kLevel, az, e.level_x, e.level_y) &&
-                      e.screen_x >= -float(wide_extra) + 4 && e.screen_x < 252.0f + float(wide_extra) && e.screen_y >= top && e.screen_y < 188.0f;
+                      e.screen_x >= -float(wide_extra) + 4 && e.screen_x < 252.0f + float(wide_extra) && e.screen_y >= top - over && e.screen_y < 188.0f;
         e.radius_px = std::clamp(std::fabs(e.screen_y - ty) * 1.2f, 8.0f, 26.0f);
         if (e.on_screen) out.push_back(e);
     };
@@ -317,8 +318,10 @@ void world_entities(const Peek& peek, const mapobj::Typer& types, uint32_t cam, 
             if (!r) continue;
             PhWorldEntity e;
             e.is_map_object = true, e.type_id = uint32_t(type);
-            e.done = type == kCrystal && half_at(peek, o + 0x24) == 2;  // (3 until it is lit)
-            add(e, o, o + 0x18, r->aim_height, 0.5f);
+            if (type == kCrystal) e.done = half_at(peek, o + 0x24) == 2;  // (3 until it is lit)
+            if (type == kWallEye) e.done = peek(o + 8) == 2;              // (0 while it is open)
+            // (under its wall the camera shows only the eye's lower half, its middle above the screen)
+            add(e, o, o + 0x18, r->aim_height, 0.5f, type == kWallEye ? 16.0f : 0.0f);
         }
     }
 }
