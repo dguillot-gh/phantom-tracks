@@ -120,7 +120,8 @@ go to, small dots on the others. Use (RT or A) sends it there.
   a finger aim as they always do.
 - **Boomerang:** let go of Use to throw it. Hold Use and flick to add up to five targets in order; **B** takes the last off.
   A flick takes the nearest one that way. For the one behind it, take the nearest off with B and flick the same way again:
-  it is passed over, and the boomerang flies round it. The line shown is the way it will fly.
+  it is passed over, and the boomerang flies round it. The line shown is the way it will fly. An orb a little
+  off the picture is marked at the picture's edge, and the picture follows the throw there.
 - **Nothing to hold:** with Item ready set to Toggle (Controls, or Accessibility) a press of L or R readies the item and
   another puts it away. A boomerang thrown at its targets puts itself away.
 - **What is marked:** enemies, for the bow, the boomerang, bombs, the hammer and the Grappling Hook (Phantom Hourglass), the

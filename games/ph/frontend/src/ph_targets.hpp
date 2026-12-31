@@ -37,6 +37,7 @@ struct PhWorldEntity {
     float screen_x = 0.0f;
     float screen_y = 0.0f;
     bool on_screen = false;
+    bool at_edge = false;           // A map object off the picture, but not far: (screen_x, screen_y) is the picture's edge
     float radius_px = 12.0f;
     float level_x = 0.0f;           // The same place at the height Link shoots and throws from: the game takes a touch
     float level_y = 0.0f;           // for a point on that level, so this is where the pen goes for those

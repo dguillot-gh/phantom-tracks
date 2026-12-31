@@ -139,7 +139,8 @@ void ph_build_target_list(ntr::TargetItemKind item,
         if (item == ntr::TargetItemKind::Boomerang && e.stable_id != 0 && !e.hidden && e.is_map_object)
             if (const PhTargetRule* rule = ph_find_target_rule(e.type_id, true); rule && (rule->kind == ntr::TargetKind::Switch || rule->kind == ntr::TargetKind::Torch))
                 out.push_in_way(e.stable_id, dx, dz);
-        if (e.stable_id == 0 || !e.on_screen || e.hidden || e.done) continue;
+        const bool boomerang_object = item == ntr::TargetItemKind::Boomerang && e.is_map_object;
+        if (e.stable_id == 0 || !(e.on_screen || (e.at_edge && boomerang_object)) || e.hidden || e.done) continue;
 
         const float dist = std::sqrt(dx * dx + dz * dz);
 
@@ -155,8 +156,11 @@ void ph_build_target_list(ntr::TargetItemKind item,
         cand.aim_x = e.level_x, cand.aim_y = e.level_y;
         // These go to the very place the pen is at, so it has to be on the touch screen, not on a wide picture's sides.
         const float pen_x = cand.has_aim ? cand.aim_x : cand.screen_x;
-        if ((item == ntr::TargetItemKind::Boomerang || item == ntr::TargetItemKind::Bomb || item == ntr::TargetItemKind::Hammer) && (pen_x < 2.0f || pen_x > 253.0f)) continue;
-        cand.on_screen = e.on_screen;
+        if ((item == ntr::TargetItemKind::Boomerang || item == ntr::TargetItemKind::Bomb || item == ntr::TargetItemKind::Hammer) && (pen_x < 2.0f || pen_x > 253.0f) &&
+            !(boomerang_object && std::fabs(pen_x - 128.0f) < 128.0f + ntr::kOffPicture)) continue;
+        // (but the picture goes along with a boomerang's path: an orb a little off it is marked too, at the edge)
+        cand.at_edge = boomerang_object && (!e.on_screen || pen_x < 2.0f || pen_x > 253.0f);
+        cand.on_screen = true;
         cand.hidden = e.hidden;
         cand.done = e.done;
         cand.is_lock_target = (lock_on_id != 0 && e.stable_id == lock_on_id);

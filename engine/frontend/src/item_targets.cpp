@@ -145,6 +145,9 @@ float ItemTargetEngine::score_candidate(const TargetCandidate& c, const TargetIn
         score += 2.5f;
     }
 
+    // What is in the picture comes before what is only near it.
+    if (c.at_edge) score -= 4.0f;
+
     // Hysteresis prevents jumping between two targets of similar score.
     if (is_current) {
         score += in.hysteresis_bonus;
@@ -237,9 +240,11 @@ int ItemTargetEngine::boomerang_way(const TargetInput& in, const TargetList& lis
     WayPoint targets[kMaxBoomerangQueue + 1];
     for (int i = 0; i < n; ++i) targets[i] = WayPoint{to[i]->world_dx, to[i]->world_dz, to[i]->id};
     const auto place = [&](float dx, float dz, float& x, float& y) { return list.ground(list.link_x + dx, list.link_z + dz, x, y); };
+    const bool past = std::any_of(to, to + n, [](const TargetCandidate* c) { return c->at_edge; });
+    const float over = past ? kOffPicture : 0.0f;  // (the picture goes along)
     const ThrowWay way = throw_way::plan(targets, n, list.in_way, list.in_way_count, [&](float dx, float dz) {
         float x = 0, y = 0;  // (on the touch screen, clear of its edges)
-        return place(dx, dz, x, y) && x >= 4.0f && x <= 251.0f && y >= 4.0f && y <= 187.0f;
+        return place(dx, dz, x, y) && x >= 4.0f - over && x <= 251.0f + over && y >= 4.0f - over && y <= 187.0f + over;
     });
     int target = 0;
     for (int i = 0; i < way.count; ++i) {

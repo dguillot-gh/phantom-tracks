@@ -211,6 +211,8 @@ private:
     bool routing_ = false, route_had_ = false;  // Path: a stroke by itself (AimCtx::route) under way; the last one's asked for still
     int leg_ = 0, leg_hold_ = 0;                // ... the point it goes to, and the frames the pen has been there
     int leg_near_ = 0;                          // ... or a step behind it (it walks away)
+    int leg_still_ = 0;                         // ... or has waited at the picture's edge for it, and it came no nearer
+    float leg_off_ = 0;                         // ... how far off the picture it was at its nearest
     bool route_step(const AimCtx& c, const In& in);
     float last_am_ = 0;    // the aim stick's magnitude, last frame (the debug line)
     float ret_dx_ = 0, ret_dy_ = -24;  // the reticle, from Link

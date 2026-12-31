@@ -83,8 +83,10 @@ struct TargetCandidate {
     bool free_aim_only = false; // True for bosses/large enemies without verified weak-point offset
     bool can_link_pair = false; // True for posts that support two-point rope/swing chaining
     bool is_lock_target = false;// True if externally locked on (e.g. enemy lock-on active)
+    bool at_edge = false;       // An orb a little off the picture: marked at its edge, and the camera goes there with the pen
 };
 
+constexpr float kOffPicture = 44.0f;  // pixels: the camera follows a boomerang's path at least so far (TargetCandidate::at_edge)
 constexpr int kMaxTargets = 32;
 constexpr int kMaxBoomerangQueue = 5;
 

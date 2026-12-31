@@ -813,6 +813,71 @@ void test_boomerang_pen_round_orbs() {
     }
 }
 
+// Orbs above the picture, as from where the player stands in Snowdrift Station: marked all the same, and the pen waits at the
+// edge, on the straight way there, while the camera comes after it. A camera that stays where it is does not hold it for ever.
+void test_boomerang_past_the_edge() {
+    for (const float pan : {1.5f, 0.0f}) {
+        Rig rig;
+        const ItemRow& r = kItems[3];
+        float down = 0;  // (what the picture has moved)
+        const ntr::AimCtx at = ctx_for(r);
+        const float row = (-6 - at.anchor_y) / 25;  // units
+        ntr::TargetList list;
+        const auto see = [&] {
+            const float ox = at.anchor_x, oy = at.anchor_y + down;
+            list.clear();
+            list.ground = [ox, oy](float x, float z, float& sx, float& sy) { return sx = ox + x * 25, sy = oy + z * 25, true; };
+            for (int i = 0; i < 3; i++) {
+                const float dx = float(i - 1) * 2;
+                ntr::TargetCandidate c = make_cand(uint64_t(i + 1), ox + dx * 25, std::max(12.0f, oy + row * 25), dx, row, ntr::TargetKind::Switch);
+                c.has_aim = true, c.aim_x = ox + dx * 25, c.aim_y = oy + row * 25, c.at_edge = c.aim_y < 4;
+                if (i != 1) list.push(c);
+                list.push_in_way(uint64_t(i + 1), dx, row);
+            }
+        };
+        ntr::AimRaw raw;
+        const auto step = [&] {
+            see();
+            ntr::AimCtx c = ctx_for(r);
+            c.anchor_y += down;
+            return rig.step(r.item, list, c, raw);
+        };
+        const auto run = [&](int frames) { for (int f = 0; f < frames; f++) step(); };
+        run(5);
+        const bool left = rig.targets.selected() == 1;
+        raw.rt = 1, run(5), raw.rx = left ? 1.0f : -1.0f, run(4), raw.rx = 0, run(5);
+        const ntr::TargetHudState shown = rig.targets.hud();
+        assert(shown.path_count >= 4 && shown.path_points[1].id && shown.path_points[shown.path_count - 1].id);
+        raw.rt = 0;
+        int corner = 0, frames = 0;
+        float px = at.anchor_x, py = at.anchor_y;
+        for (int f = 0; f < 400; f++) {
+            const ntr::AimOut o = step();
+            if (!o.touch.on) continue;
+            frames++;
+            const float x = float(o.touch.x), y = float(o.touch.y) - down;  // (in the picture as it was)
+            if (pan > 0) {
+                float off = 1e9f;
+                for (int i = 0; i + 1 < shown.path_count; i++)
+                    off = std::min(off, ntr::throw_way::to_segment(x, y, shown.path_points[i].x, shown.path_points[i].y, shown.path_points[i + 1].x, shown.path_points[i + 1].y));
+                assert(off <= 3.0f && std::hypot(x - px, y - py) <= 24);  // (the line shown, and no leaps)
+            }
+            px = x, py = y;
+            if (corner < shown.path_count && std::hypot(x - shown.path_points[corner].x, y - shown.path_points[corner].y) <= 2.5f) corner++;
+            if (o.touch.y < 40) down += pan;
+        }
+        assert(frames > 0 && frames < 200 && !rig.targets.throwing() && !rig.aim.pen_down());
+        if (pan > 0) assert(corner == shown.path_count);
+    }
+    {  // one in the picture is marked before one that is not, whichever way he faces
+        Orbs o;
+        o.orb(1, 0, -7), o.orb(2, 0, 1);
+        o.list.items[0].at_edge = true;
+        o.hold();
+        assert(o.eng.selected_id() == 2);
+    }
+}
+
 // The games' side, as their code does it, on the ground: the pen is read every other frame and the path kept from it, at most
 // 64 points (Spirit Tracks: the way filled in with steps of half a unit; Phantom Hourglass: the pen's own points, none nearer
 // than that to the last); the boomerang flies half a unit a step to each point in turn, and on to the next from 0.3 off.
@@ -1219,6 +1284,7 @@ int main() {
     test_boomerang_path_through_targets();
     test_boomerang_way_round_orbs();
     test_boomerang_pen_round_orbs();
+    test_boomerang_past_the_edge();
     test_boomerang_flight_is_the_line();
     test_choosing_nearest_and_ahead();
     test_choosing_sticky_and_disappear_and_none();
