@@ -180,7 +180,7 @@ if((WIN32 OR (UNIX AND NOT APPLE)) AND NOT NTR_RUNTIME_ONLY)  # (Windows and des
   ntr_tinycc_id(NTR_TCC_ID ${TCC_DIR})
   include(${NTR_ENGINE_DIR}/cmake/ControllerArt.cmake)
   ntr_controller_art(PH_CONTROLLER_ART_SRC)
-  target_sources(PhantomHourglass PRIVATE ${NTR_ENGINE_SRC}/game_builder.cpp ${NTR_ENGINE_SRC}/game_compile.cpp ${NTR_ENGINE_SRC}/pc_launcher.cpp ${NTR_ENGINE_DIR}/remaster/onboarding/OnboardingRegistry.cpp ${NTR_ENGINE_DIR}/remaster/onboarding/PlaystylePresets.cpp ${NTR_ENGINE_DIR}/remaster/onboarding/FirstTimeSetupWizard.cpp ${PH_CONTROLLER_ART_SRC} ${TCC_DIR}/libtcc.c)
+  target_sources(PhantomHourglass PRIVATE ${NTR_ENGINE_SRC}/game_builder.cpp ${NTR_ENGINE_SRC}/game_compile.cpp ${NTR_ENGINE_SRC}/pc_launcher.cpp ${NTR_ENGINE_DIR}/remaster/onboarding/first_time_setup.cpp ${PH_CONTROLLER_ART_SRC} ${TCC_DIR}/libtcc.c)
   target_compile_definitions(PhantomHourglass PRIVATE "NTR_TCC_ID=\"${NTR_TCC_ID}\"")
   if(WIN32)
     target_sources(PhantomHourglass PRIVATE ${NTR_ENGINE_SRC}/win_pick.cpp)

@@ -122,9 +122,7 @@ add_executable(PhantomTracks
   ${SUITE_CONTROLLER_ART_SRC}
   ${NTR_ENGINE_SRC}/pc_launcher_music.cpp
   ${NTR_ENGINE_SRC}/title_music.cpp
-  ${NTR_ENGINE_DIR}/remaster/onboarding/OnboardingRegistry.cpp
-  ${NTR_ENGINE_DIR}/remaster/onboarding/PlaystylePresets.cpp
-  ${NTR_ENGINE_DIR}/remaster/onboarding/FirstTimeSetupWizard.cpp
+  ${NTR_ENGINE_DIR}/remaster/onboarding/first_time_setup.cpp
   ${TCC_DIR}/libtcc.c
 )
 target_compile_definitions(PhantomTracks PRIVATE

@@ -187,13 +187,14 @@ public class NtrLauncherActivity extends Activity {
         final Intent in = getIntent();
         final boolean bench = in != null && in.getIntExtra("bench_frames", 0) > 0;
         final boolean relaunch = in != null && in.getBooleanExtra(EXTRA_RELAUNCH, false);
-        final boolean intentStart = in != null
-                && (in.getBooleanExtra("continue", false) || in.getBooleanExtra("start", false));
-        if (state == null && OnboardingModel.shouldAutoShowWizard(
-                ScopedPrefs.isSetupWizardCompleted(this),
-                ScopedPrefs.hasExistingPlayerData(this, registry),
-                bench, relaunch, intentStart)) {
-            look.openWizard(false);
+        // First-time setup: by itself on a true first start only. Whoever has used the app before is marked at once, so
+        // no later update, and no save deleted later, brings it up.
+        if (!ScopedPrefs.setupDone(this)) {
+            final boolean used = ScopedPrefs.hasPlayerData(this, registry);
+            if (used) ScopedPrefs.markSetupDone(this);
+            final boolean straight = bench || relaunch || (in != null
+                    && (in.getBooleanExtra("continue", false) || in.getBooleanExtra("start", false)));
+            if (OnboardingModel.opensByItself(false, used, straight)) look.openSetup(false);
         }
         refresh();
         // Every time the launcher opens: a fresh onCreate only, so rotation, restore and

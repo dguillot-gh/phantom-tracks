@@ -69,7 +69,7 @@ final class LauncherLook {
     static final int WARN = 0xFFFBBF24;
     static final int ACCENT_ALL = 0xFF38BDF8;
 
-    static final int PAGE_HERO = 0, PAGE_SETTINGS = 1, PAGE_ABOUT = 2, PAGE_CONTROLLER_MAP = 3, PAGE_WIZARD = 4;
+    static final int PAGE_HERO = 0, PAGE_SETTINGS = 1, PAGE_ABOUT = 2, PAGE_CONTROLLER_MAP = 3, PAGE_SETUP = 4;
     static final String[] CAT_NAMES = {"Display", "Graphics", "Audio", "Controls", "Accessibility", "Gameplay", "Launcher", "Files",
             "Advanced"};
     static final int CAT_DISPLAY = 0, CAT_GRAPHICS = 1, CAT_AUDIO = 2, CAT_CONTROLS = 3, CAT_ACCESSIBILITY = 4,
@@ -138,8 +138,8 @@ final class LauncherLook {
     private double pickerFrom = -1, pickerTo = -1;
     private long pickerStartMs;
     private boolean focusHomeActive;
-    private final OnboardingModel.WizardSession wizard = new OnboardingModel.WizardSession();
-    private int wizardReturnPage = PAGE_HERO;
+    private final OnboardingModel setup = new OnboardingModel();  // first-time setup
+    private int setupReturnPage = PAGE_HERO;
 
     LauncherLook(Activity a, GameConfig cfg) {
         this.a = a;
@@ -186,17 +186,15 @@ final class LauncherLook {
             }
             return true;
         }
-        if (page == PAGE_WIZARD && wizard.isActive()) {
-            if (e.getKeyCode() == KeyEvent.KEYCODE_BACK || e.getKeyCode() == KeyEvent.KEYCODE_BUTTON_B) {
+        if (page == PAGE_SETUP) {
+            final int k = e.getKeyCode();
+            if (k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_BUTTON_B) {
                 if (e.getAction() == KeyEvent.ACTION_UP) handleBack();
                 return true;
             }
-            if (e.getKeyCode() == KeyEvent.KEYCODE_BUTTON_L1 && e.getAction() == KeyEvent.ACTION_DOWN) {
-                if (wizard.prevStep() && activeHost != null) activeHost.onRefresh();
-                return true;
-            }
-            if (e.getKeyCode() == KeyEvent.KEYCODE_BUTTON_R1 && e.getAction() == KeyEvent.ACTION_DOWN) {
-                if (wizard.currentStep() < OnboardingModel.STEP_SUMMARY && wizard.nextStep() && activeHost != null) {
+            if (k == KeyEvent.KEYCODE_BUTTON_L1 || k == KeyEvent.KEYCODE_BUTTON_R1) {
+                if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0
+                        && (k == KeyEvent.KEYCODE_BUTTON_L1 ? setup.back() : setup.next()) && activeHost != null) {
                     activeHost.onRefresh();
                 }
                 return true;
@@ -226,41 +224,26 @@ final class LauncherLook {
         return true;
     }
 
-    void openWizard(boolean isRerun) {
-        if (page != PAGE_WIZARD) wizardReturnPage = page;
-        final OnboardingModel.Settings cur = ScopedPrefs.loadOnboardingSettings(a, registry, 0, cfg.gpuDefault);
-        wizard.begin(cur, isRerun);
-        page = PAGE_WIZARD;
+    /** First-time setup; again: from Settings, with "Keep my settings" picked on each page. */
+    void openSetup(boolean again) {
+        if (page != PAGE_SETUP) setupReturnPage = page;
+        ScopedPrefs.beginSetup(a, registry, setup, again);
+        page = PAGE_SETUP;
         if (activeHost != null) activeHost.onRefresh();
     }
 
-    boolean isWizardOpen() { return page == PAGE_WIZARD && wizard.isActive(); }
-
-    private void finishWizardSave(Host host) {
-        wizard.commitAndFinish();
-        ScopedPrefs.saveOnboardingSettings(a, registry, 0, wizard.finalSettings());
-        page = wizardReturnPage == PAGE_WIZARD ? PAGE_HERO : wizardReturnPage;
-        if (host != null) host.onRefresh();
-    }
-
-    private void skipWizard(Host host) {
-        final boolean rerun = wizard.isRerun();
-        wizard.skip();
-        if (!rerun) {
-            // Leave all gameplay/visual/control settings untouched; only mark setup skipped.
-            ScopedPrefs.markSetupWizardCompletedOnly(a);
-        }
-        page = wizardReturnPage == PAGE_WIZARD ? PAGE_HERO : wizardReturnPage;
-        if (host != null) host.onRefresh();
+    private void closeSetup(boolean save) {
+        if (save) ScopedPrefs.saveSetup(a, registry, setup.picks());
+        else ScopedPrefs.markSetupDone(a);
+        setup.close();
+        page = setupReturnPage;
+        if (activeHost != null) activeHost.onRefresh();
     }
 
     boolean handleBack() {
-        if (page == PAGE_WIZARD && wizard.isActive()) {
-            if (wizard.prevStep()) {
-                if (activeHost != null) activeHost.onRefresh();
-            } else {
-                skipWizard(activeHost);
-            }
+        if (page == PAGE_SETUP) {
+            if (!setup.back()) closeSetup(false);
+            else if (activeHost != null) activeHost.onRefresh();
             return true;
         }
         if (page == PAGE_HERO) return false;
@@ -306,8 +289,8 @@ final class LauncherLook {
                 ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                 : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
         if (a.getRequestedOrientation() != wantOrientation) a.setRequestedOrientation(wantOrientation);
-        if (page == PAGE_WIZARD && wizard.isActive()) {
-            root.addView(buildWizard(accent, host, landscape), new FrameLayout.LayoutParams(-1, -1));
+        if (page == PAGE_SETUP) {
+            root.addView(buildSetup(accent, host, landscape), new FrameLayout.LayoutParams(-1, -1));
             if (splash != null) root.addView(splash, new FrameLayout.LayoutParams(-1, -1));
             return;
         }
@@ -887,7 +870,6 @@ final class LauncherLook {
         wrap.setPadding(dp(18), dp(14), dp(18), dp(12));
 
         wrap.addView(text("Settings", 20, TEXT, true));
-
         final String scopeName = scopeLabel();
         final TextView sub = text((settingsCategory <= CAT_GAME ? "Settings for " + scopeName + ". "
                 : settingsCategory == CAT_LAUNCHER ? "The launcher itself, and " + cfg.shortTitle + " where a row says so. "
@@ -903,7 +885,7 @@ final class LauncherLook {
         catRow.setOrientation(LinearLayout.HORIZONTAL);
         for (int i = 0; i < CAT_NAMES.length; i++) {
             final int ci = i;
-            final TextView chip = chipView(CAT_NAMES[ci], settingsCategory == ci, accent, () -> {
+            final TextView chip = chipView(CAT_NAMES[i], settingsCategory == ci, accent, () -> {
                 if (settingsCategory != ci) settingsScrollY = 0;
                 settingsCategory = ci;
                 host.onRefresh();
@@ -964,12 +946,6 @@ final class LauncherLook {
                 ScopedPrefs.putInt(a, registry, settingsScope, "screen", (sIdx + 1) % 5);
                 host.onRefresh();
             });
-            toggleRow(rows, "Connected dual-screen merge",
-                    sp.getBoolean("single_one_camera", true) || sp.getBoolean("one_camera", false), accent, v -> {
-                ScopedPrefs.putBoolean(a, registry, settingsScope, "single_one_camera", v);
-                ScopedPrefs.putBoolean(a, registry, settingsScope, "one_camera", v);
-                host.onRefresh();
-            });
             toggleRow(rows, "Portrait (stacked screens)", sp.getBoolean("portrait", false), accent, v -> {
                 ScopedPrefs.putBoolean(a, registry, settingsScope, "portrait", v);
                 host.onRefresh();
@@ -978,6 +954,8 @@ final class LauncherLook {
                 ScopedPrefs.putBoolean(a, registry, settingsScope, "fps", v);
                 host.onRefresh();
             });
+            actionRow(rows, "First-time setup", "Controls, look and help in three short questions", "Run again", accent,
+                    () -> openSetup(true));
         } else if (settingsCategory == CAT_GRAPHICS) { // Graphics
             final boolean gpu = sp.getBoolean("gpu", cfg.gpuDefault);
             // Software or OpenGL (Compute is for developers only: --renderer compute).
@@ -1071,20 +1049,6 @@ final class LauncherLook {
                 ScopedPrefs.remove(a, registry, settingsScope, "interpolate");
                 host.onRefresh();
             });
-            toggleRow(rows, "Smooth camera cuts", sp.getBoolean("smooth_cuts", false), accent, v -> {
-                ScopedPrefs.putBoolean(a, registry, settingsScope, "smooth_cuts", v);
-                host.onRefresh();
-            });
-            final int dof = ScopedPrefs.getCinemaDof(sp);
-            stepperRow(rows, "Depth of field", gpu ? ScopedPrefs.CINEMA_NAMES[dof] : "Off (OpenGL only)", accent, () -> {
-                if (!gpu) return;
-                ScopedPrefs.putInt(a, registry, settingsScope, "cinema_dof", (dof + 2) % 3);
-                host.onRefresh();
-            }, () -> {
-                if (!gpu) return;
-                ScopedPrefs.putInt(a, registry, settingsScope, "cinema_dof", (dof + 1) % 3);
-                host.onRefresh();
-            });
         } else if (settingsCategory == CAT_AUDIO) { // (the in-game tab's rows and order)
             volumeRow(rows, sp, "Master volume", "master_volume", accent);
             volumeRow(rows, sp, "Music volume", "music_volume", accent);
@@ -1106,22 +1070,6 @@ final class LauncherLook {
             });
             toggleRow(rows, "Analog stick movement", sp.getBoolean("stick", false), accent, v -> {
                 ScopedPrefs.putBoolean(a, registry, settingsScope, "stick", v);
-                host.onRefresh();
-            });
-            final int ih = Math.max(0, Math.min(1, sp.getInt("item_hold", 0)));
-            stepperRow(rows, "Item ready (L / R)", ih == 1 ? "Toggle" : "Hold", accent, () -> {
-                ScopedPrefs.putInt(a, registry, settingsScope, "item_hold", 1 - ih);
-                host.onRefresh();
-            }, () -> {
-                ScopedPrefs.putInt(a, registry, settingsScope, "item_hold", 1 - ih);
-                host.onRefresh();
-            });
-            toggleRow(rows, "D-pad quick-cycle", sp.getBoolean("quick_cycle", true), accent, v -> {
-                ScopedPrefs.putBoolean(a, registry, settingsScope, "quick_cycle", v);
-                host.onRefresh();
-            });
-            toggleRow(rows, "Lock-on (PH)", sp.getBoolean("lock_on", false), accent, v -> {
-                ScopedPrefs.putBoolean(a, registry, settingsScope, "lock_on", v);
                 host.onRefresh();
             });
             final PadMap pmCur = PadMap.parse(sp.getString(PadMap.PREF, null));
@@ -1181,8 +1129,6 @@ final class LauncherLook {
                 ScopedPrefs.putInt(a, registry, settingsScope, "prompt_style", (promptStyle + 1) % styles);
                 host.onRefresh();
             });
-            // Setup Wizard preset, re-run action, and non-duplicate onboarding options (uses main's Accessibility tab).
-            actionRow(rows, "First-Time Setup", "Choose controls, look, and optional helpers", "Run setup", accent, () -> openWizard(true));
         } else if (settingsCategory == CAT_GAME) { // Game
             final boolean eur = isEuropeRom(filesDir(), cfg.romRelPath, cfg.europeGameCode);
             final String[] langValues = eur ? EUR_LANG_VALUES : USA_LANG_VALUES;
@@ -1199,10 +1145,6 @@ final class LauncherLook {
                     : (settingsScope == 0 || registry.games().get(
                             Math.max(0, Math.min(registry.games().size() - 1, settingsScope - 1))).boatControls);
             if (showPh) {
-                toggleRow(rows, "Free sailing (PH)", sp.getBoolean("free_sailing", true), accent, v -> {
-                    ScopedPrefs.putBoolean(a, registry, settingsScope, "free_sailing", v);
-                    host.onRefresh();
-                });
                 final String[] sailNames = {"Normal", "1.5x", "2x"};
                 final int sailIdx = Math.max(0, Math.min(2, sp.getInt("sail_speed", 0)));
                 stepperRow(rows, "Sailing speed (PH)", sailNames[sailIdx], accent, () -> {
@@ -1250,14 +1192,6 @@ final class LauncherLook {
                     host.onRefresh();
                 }, () -> {
                     ScopedPrefs.putInt(a, registry, settingsScope, "zelda_move", (zi + 1) % 3);
-                    host.onRefresh();
-                });
-                toggleRow(rows, "Spirit Flute Auto Blow (ST)", sp.getBoolean("auto_blow", true), accent, v -> {
-                    ScopedPrefs.putBoolean(a, registry, settingsScope, "auto_blow", v);
-                    host.onRefresh();
-                });
-                toggleRow(rows, "Spirit Flute Auto Duet (ST)", sp.getBoolean("auto_duet", false), accent, v -> {
-                    ScopedPrefs.putBoolean(a, registry, settingsScope, "auto_duet", v);
                     host.onRefresh();
                 });
             }
@@ -1821,24 +1755,23 @@ final class LauncherLook {
         parent.addView(row);
     }
 
+    // ---- First-time setup ----
 
-    // ---- First-Time Setup Wizard View ("How Do You Want to Play?") --------------------------------------------------
-
-    private View buildWizard(int accent, Host host, boolean landscape) {
+    private View buildSetup(int accent, Host host, boolean landscape) {
         final LinearLayout wrap = new LinearLayout(a);
         wrap.setOrientation(LinearLayout.VERTICAL);
         wrap.setBackgroundColor(BG);
         wrap.setPadding(dp(landscape ? 24 : 14), dp(12), dp(landscape ? 24 : 14), dp(12));
 
-        final int step = wizard.currentStep();
+        final int step = setup.step();
         final LinearLayout stepRow = new LinearLayout(a);
         stepRow.setOrientation(LinearLayout.HORIZONTAL);
         for (int i = 0; i < OnboardingModel.STEP_COUNT; i++) {
             final int si = i;
             final boolean active = (si == step);
             final boolean done = (si < step);
-            final TextView pill = chipView(OnboardingModel.stepPillLabel(si), active, done ? GOOD : accent, () -> {
-                wizard.goToStep(si);
+            final TextView pill = chipView(OnboardingModel.tab(si), active, done ? GOOD : accent, () -> {
+                setup.go(si);
                 host.onRefresh();
             });
             final LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(0, dp(32), 1);
@@ -1850,8 +1783,8 @@ final class LauncherLook {
         final LinearLayout hdr = new LinearLayout(a);
         hdr.setOrientation(LinearLayout.VERTICAL);
         hdr.setPadding(0, dp(10), 0, dp(8));
-        hdr.addView(text(OnboardingModel.stepTitle(step), landscape ? 20 : 18, TEXT, true));
-        hdr.addView(text(OnboardingModel.stepSubtitle(step), 12, MUTED, false));
+        hdr.addView(text(OnboardingModel.title(step), landscape ? 20 : 18, TEXT, true));
+        hdr.addView(text(OnboardingModel.line(step), 12, MUTED, false));
         wrap.addView(hdr, new LinearLayout.LayoutParams(-1, -2));
 
         final ScrollView sv = new ScrollView(a);
@@ -1861,26 +1794,26 @@ final class LauncherLook {
         final int nextBtnId = View.generateViewId();
         View initialFocus = null;
 
-        if (step == OnboardingModel.STEP_HOW_YOU_PLAY || step == OnboardingModel.STEP_THE_LOOK) {
-            final boolean isInput = (step == OnboardingModel.STEP_HOW_YOU_PLAY);
-            final List<OnboardingModel.ChoiceCard> cards = isInput ? wizard.inputCards() : wizard.lookCards();
-            final int selectedIdx = isInput ? wizard.selectedInput() : wizard.selectedLook();
+        if (step == OnboardingModel.STEP_CONTROLS || step == OnboardingModel.STEP_LOOK) {
+            final boolean isInput = (step == OnboardingModel.STEP_CONTROLS);
+            final List<OnboardingModel.Card> cards = isInput ? setup.controlsCards() : setup.lookCards();
+            final int selectedIdx = isInput ? setup.controls() : setup.look();
 
             final LinearLayout cardsWrap = new LinearLayout(a);
             cardsWrap.setOrientation(landscape ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
             for (int i = 0; i < cards.size(); i++) {
-                final OnboardingModel.ChoiceCard c = cards.get(i);
-                final boolean sel = (selectedIdx == c.choiceIndex);
+                final OnboardingModel.Card c = cards.get(i);
+                final boolean sel = (selectedIdx == c.choice);
                 final LinearLayout card = new LinearLayout(a);
                 card.setOrientation(LinearLayout.VERTICAL);
                 card.setPadding(dp(14), dp(12), dp(14), dp(12));
                 card.setBackground(pillDrawable(sel ? CARD_HOVER : CARD, sel ? accent : BORDER, 12));
                 card.setFocusable(true);
                 card.setClickable(true);
-                card.setNextFocusDownId(nextBtnId);
+                if (landscape) card.setNextFocusDownId(nextBtnId);  // (stacked: Down goes to the card below)
                 card.setOnClickListener(v -> {
-                    if (isInput) wizard.selectInput(c.choiceIndex);
-                    else wizard.selectLook(c.choiceIndex);
+                    if (isInput) setup.pickControls(c.choice);
+                    else setup.pickLook(c.choice);
                     host.onRefresh();
                 });
                 if (sel || initialFocus == null) initialFocus = card;
@@ -1896,10 +1829,10 @@ final class LauncherLook {
                     top.addView(tag);
                 }
                 card.addView(top);
-                final TextView sub = text(c.subtitle, 12, MUTED, false);
+                final TextView sub = text(c.line, 12, MUTED, false);
                 sub.setPadding(0, dp(4), 0, dp(8));
                 card.addView(sub);
-                for (String b : c.bullets) {
+                for (String b : c.points) {
                     final TextView bt = text("•  " + b, 11.5f, TEXT, false);
                     bt.setPadding(0, dp(2), 0, dp(2));
                     card.addView(bt);
@@ -1919,14 +1852,14 @@ final class LauncherLook {
             card.setPadding(dp(14), dp(10), dp(14), dp(10));
             card.setBackground(pillDrawable(CARD, BORDER, 12));
 
-            actionRow(card, "No helpers", "Turn all optional helpers off", "Turn all off", accent, () -> {
-                wizard.selectNoHelpers();
+            actionRow(card, "No help", "Everything below off", "Turn all off", accent, () -> {
+                setup.helpersOff();
                 host.onRefresh();
             });
-            for (OnboardingModel.ItemView iv : wizard.helpItems()) {
+            for (OnboardingModel.Helper iv : setup.helpers()) {
                 final int beforeCount = card.getChildCount();
-                toggleRow(card, iv.desc.label, iv.chosen != 0, accent, v -> {
-                    wizard.adjustFeature(iv.desc.id, 1);
+                toggleRow(card, iv.label, iv.on, accent, v -> {
+                    setup.toggle(iv.key);
                     host.onRefresh();
                 });
                 if (initialFocus == null && card.getChildCount() > beforeCount) {
@@ -1935,42 +1868,34 @@ final class LauncherLook {
                         initialFocus = ((LinearLayout) rowView).getChildAt(1);
                     }
                 }
-                final TextView dtv = text(OnboardingModel.helpDescription(iv.desc, registry), 11, MUTED, false);
+                final TextView dtv = text(iv.line, 11, MUTED, false);
                 dtv.setPadding(0, 0, 0, dp(6));
                 card.addView(dtv);
             }
             body.addView(card, new LinearLayout.LayoutParams(-1, -2));
         } else {
-            final OnboardingModel.SetupSummary sum = wizard.summary();
+            final List<OnboardingModel.Change> changes = setup.changes();
             final LinearLayout card = new LinearLayout(a);
             card.setOrientation(LinearLayout.VERTICAL);
             card.setPadding(dp(16), dp(14), dp(16), dp(14));
             card.setBackground(pillDrawable(CARD, BORDER, 12));
 
-            final String[][] rowsData = {
-                    {"HOW YOU PLAY", sum.inputName},
-                    {"THE LOOK", sum.lookName},
-                    {"HELP", sum.helpSummary},
-            };
-            for (String[] rd : rowsData) {
-                card.addView(text(rd[0], 10.5f, accent, true));
-                final TextView v = text(rd[1], 13, TEXT, false);
-                v.setPadding(0, dp(2), 0, dp(10));
-                card.addView(v);
-            }
-
             card.addView(text("WHAT WILL CHANGE", 10.5f, accent, true));
-            if (sum.changes.isEmpty()) {
-                final TextView none = text("Nothing will change. All settings stay as they are.", 12, MUTED, false);
+            if (changes.isEmpty()) {
+                final TextView none = text(setup.again() ? "Nothing. All your settings stay as they are."
+                        : "Nothing: the usual settings are right for this.", 12, MUTED, false);
                 none.setPadding(0, dp(4), 0, 0);
                 card.addView(none);
             } else {
-                for (OnboardingModel.SettingChange ch : sum.changes) {
-                    final TextView row = text(ch.label + ": " + ch.fromValue + " -> " + ch.toValue, 12, TEXT, false);
+                for (OnboardingModel.Change ch : changes) {
+                    final TextView row = text(ch.label + ":  " + ch.from + "  >  " + ch.to, 12, TEXT, false);
                     row.setPadding(0, dp(3), 0, dp(3));
                     card.addView(row);
                 }
             }
+            final TextView hint = text("You can run this again: Settings, Display, First-time setup.", 11, MUTED, false);
+            hint.setPadding(0, dp(10), 0, 0);
+            card.addView(hint);
             body.addView(card, new LinearLayout.LayoutParams(-1, -2));
         }
 
@@ -1983,27 +1908,27 @@ final class LauncherLook {
         foot.setGravity(Gravity.CENTER_VERTICAL);
         foot.setPadding(0, dp(10), 0, 0);
 
-        final TextView skip = chipView("Skip", false, accent, () -> skipWizard(host));
+        final TextView skip = chipView("Skip", false, accent, () -> closeSetup(false));
         foot.addView(skip, new LinearLayout.LayoutParams(-2, dp(40)));
         foot.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1));
 
-        if (step == OnboardingModel.STEP_SUMMARY) {
+        if (step == OnboardingModel.STEP_OVERVIEW) {
             final TextView change = chipView("Change something", false, accent, () -> {
-                wizard.changeSomething();
+                setup.go(0);
                 host.onRefresh();
             });
             final LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-2, dp(40));
             clp.setMargins(0, 0, dp(8), 0);
             foot.addView(change, clp);
 
-            final TextView start = chipView("Start", true, accent, () -> finishWizardSave(host));
+            final TextView start = chipView("Start", true, accent, () -> closeSetup(true));
             start.setId(nextBtnId);
             initialFocus = start;
             foot.addView(start, new LinearLayout.LayoutParams(-2, dp(40)));
         } else {
-            if (step > OnboardingModel.STEP_HOW_YOU_PLAY) {
+            if (step > OnboardingModel.STEP_CONTROLS) {
                 final TextView back = chipView("Back", false, accent, () -> {
-                    wizard.prevStep();
+                    setup.back();
                     host.onRefresh();
                 });
                 final LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-2, dp(40));
@@ -2011,7 +1936,7 @@ final class LauncherLook {
                 foot.addView(back, blp);
             }
             final TextView next = chipView("Next", true, accent, () -> {
-                wizard.nextStep();
+                setup.next();
                 host.onRefresh();
             });
             next.setId(nextBtnId);

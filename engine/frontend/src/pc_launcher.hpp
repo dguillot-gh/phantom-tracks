@@ -15,7 +15,7 @@
 #include "button_map.hpp"
 #include "launch_options.hpp"
 #include "launcher_ux_logic.hpp"
-#include "onboarding/FirstTimeSetupWizard.h"
+#include "onboarding/first_time_setup.h"
 #include "vehicle_binds.hpp"
 
 namespace ntr::launcher {
@@ -47,9 +47,8 @@ enum class Action {
     CloseControllerMap,
     ToggleMusic,
     MakePortable,
-    OpenSetupWizard,
-    WizardFinished,
-    WizardCancelled,
+    SetupDone,     // first-time setup: Start (setup() has what to write)
+    SetupSkipped,
 };
 
 enum class Category {
@@ -182,10 +181,10 @@ struct View {
     std::function<void(View&)> refresh_update;  // live updater state, polled in run()
     std::function<void()> on_splash_done;  // optional; the intro plays on every open
 
-    // First-Time Setup Wizard & live RetroAchievements status
-    bool wizard_open_request = false;
-    bool wizard_is_rerun = false;
-    ntr::remaster::onboarding::SuiteSettings wizard_initial_settings{};
+    // First-time setup (first_time_setup.h): opens over the page in front when `setup_open` is set.
+    bool setup_open = false;
+    bool setup_again = false;
+    ntr::setup::Now setup_now;
 };
 
 struct BuildProgress {
@@ -221,12 +220,8 @@ public:
     // Headless screenshots (dummy video + software renderer): one composed
     // frame of a synthetic view to a PNG, splash time injected, no GUI.
     bool capture(View& view, int page, const std::string& path, double splash_t = -1, bool fade_only = false, int category = -1, int window_w = 1280, int controls_mode = -1, int edit_option = -1);
-    bool capture_wizard(View& view, int step, const std::string& path, int window_w = 1280, int window_h = 720);
-    const ntr::remaster::onboarding::SuiteSettings& wizard_result() const { return wizard_.FinalSettings(); }
-    bool wizard_was_skipped() const { return wizard_.WasSkipped(); }
-    std::vector<std::pair<std::string, std::string>> wizard_changed_scoped_pairs() const {
-        return wizard_.ChangedScopedPairs();
-    }
+    bool capture_setup(View& view, int step, const std::string& path);
+    const ntr::setup::Wizard& setup() const { return wizard_; }
 
 private:
     struct Fonts;
@@ -256,9 +251,9 @@ private:
         int control_action = -1; // a vehicle action's row (vehicle_binds.hpp)
         int ui = -1;             // suite home / game page / options control
         int ui_arg = 0;
-        int wiz_act = -1;        // setup wizard action kind
-        int wiz_arg = 0;         // preset index, step index, or delta (-1 / +1)
-        std::string wiz_feature; // feature id for wizard option controls
+        int wiz_act = -1;        // first-time setup: what it does (WizardUiAction)
+        int wiz_arg = 0;         // the card or the page
+        std::string wiz_feature; // a helper's switch: its setting
     };
 
     std::vector<Stop> layout(const View& view) const;
@@ -399,7 +394,7 @@ private:
     // causes so it moves from where it actually was (mutable: layout is const).
     mutable double picker_from_ = 0, picker_to_ = -1;
     mutable uint64_t picker_start_ = 0;
-    ntr::remaster::onboarding::FirstTimeSetupWizard wizard_;
+    ntr::setup::Wizard wizard_;
     float wizard_scroll_y_ = 0.0f;
     float wizard_max_scroll_ = 0.0f;
 };

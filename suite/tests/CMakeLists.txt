@@ -215,10 +215,10 @@ add_test(NAME mouse_cursor COMMAND test_mouse_cursor)
 
 add_executable(test_onboarding
   ${NTR_ENGINE_DIR}/tests/test_onboarding.cpp
-  ${NTR_ENGINE_DIR}/remaster/onboarding/OnboardingRegistry.cpp
-  ${NTR_ENGINE_DIR}/remaster/onboarding/PlaystylePresets.cpp
-  ${NTR_ENGINE_DIR}/remaster/onboarding/FirstTimeSetupWizard.cpp
+  ${NTR_ENGINE_DIR}/remaster/onboarding/first_time_setup.cpp
 )
 target_include_directories(test_onboarding PRIVATE ${NTR_ENGINE_DIR}/remaster ${NTR_ENGINE_DIR}/frontend/src)
-target_compile_definitions(test_onboarding PRIVATE "NTR_ONBOARDING_JAVA_PATH=\"${NTR_ENGINE_DIR}/android/src/main/java/com/ntrrecomp/engine/OnboardingModel.java\"")
+target_compile_definitions(test_onboarding PRIVATE
+  "NTR_ONBOARDING_JAVA_PATH=\"${NTR_ENGINE_DIR}/android/src/main/java/com/ntrrecomp/engine/OnboardingModel.java\""
+  "NTR_ONBOARDING_LAUNCHER_PATH=\"${NTR_ENGINE_DIR}/launcher/pc_suite_main.cpp\"")
 add_test(NAME onboarding COMMAND test_onboarding)
