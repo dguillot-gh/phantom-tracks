@@ -84,6 +84,7 @@ struct PageNav {
     void options() {
         if (page == 5) return;
         if (page == 0 || page == 4) options_from = page;
+        else if (page == 6) options_from = 0;  // (Boss Rush, opened from Home)
         else if (page == 3 && (map_return == 0 || map_return == 4)) options_from = map_return;
         else if (!(page == 3 && map_return == 5) && (return_page == 0 || return_page == 4))
             options_from = return_page;
@@ -94,6 +95,7 @@ struct PageNav {
     }
     void side(int target) {  // Settings or About
         if (page == 0 || page == 4 || page == 5) return_page = page;
+        else if (page == 6) return_page = 0;
         else if (page == 3 && (map_return == 0 || map_return == 4 || map_return == 5)) return_page = map_return;
         // Settings, About and a map opened from Settings keep the return page
         // they were first reached from, so hopping in the sidebar adds no step.
@@ -108,7 +110,7 @@ struct PageNav {
         if (page == 3) page = map_return;
         else if (page == 1 || page == 2) page = (return_page == 4 || return_page == 5) ? return_page : 0;
         else if (page == 5) page = options_from == 4 ? 4 : 0;
-        else if (page == 4) page = 0;
+        else if (page == 4 || page == 6) page = 0;
     }
 };
 

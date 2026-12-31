@@ -1861,6 +1861,10 @@ Action Window::suite_key(View& view, int code) {
         else if (code == kInCancel || code == kInOptions) { nav_back(); }
         else if (code == kInSettings) { nav_side(1); }
         else if (code == kInQuit) return Action::Quit;
+    } else if (page_ == 6) {  // (Boss Rush: its Back button and the sidebar; its keys are in move())
+        if (code == kInCancel) { nav_back(); }
+        else if (code == kInOptions) { nav_options(); }
+        else if (code == kInSettings) { nav_side(1); }
     }
     return Action::None;
 }

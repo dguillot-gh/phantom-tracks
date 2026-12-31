@@ -67,6 +67,12 @@ int main() {
         PageNav f; f.side(1); f.map(); f.options(); f.side(1);
         f.back(); assert(f.page == 5);
         f.back(); assert(f.page == 0);
+        // Boss Rush (page 6, opened from Home): Back is Home, and Settings, About and Options reached from it go back to Home.
+        PageNav b; b.page = 6; b.back(); assert(b.page == 0);
+        PageNav g; g.game(); g.side(1); g.home(); g.page = 6; g.side(1); assert(g.page == 1);
+        g.back(); assert(g.page == 0);
+        PageNav h; h.game(); h.options(); h.home(); h.page = 6; h.options(); assert(h.page == 5 && h.options_from == 0);
+        h.back(); assert(h.page == 0);
         // Every sequence of seven moves the launcher allows (Details only from
         // Home, the map only from Settings or a game's page, the sidebar from
         // anywhere): Esc is home within four presses, and Options only ever
