@@ -397,11 +397,14 @@ static void sprites(int engine, const Oam* oam, int count, const u8* vram, u32 m
     if (!jobs.empty()) draw(jobs, cells, size);
 }
 
-// A frame is over. True: pictures are left to enlarge, so the sprites are to be looked at again.
+// A frame is over. True: pictures are left to enlarge, so the sprites are to be looked at again (or the setting was
+// switched: on a still screen nothing else would).
 static bool next_frame(int engine)
 {
     left[engine] = kPerFrame;
-    const bool again = FfccHdSprites && more[engine];
+    static int was[2] = {};
+    const bool again = (FfccHdSprites && more[engine]) || was[engine] != FfccHdSprites;
+    was[engine] = FfccHdSprites;
     more[engine] = false;
     return again;
 }
