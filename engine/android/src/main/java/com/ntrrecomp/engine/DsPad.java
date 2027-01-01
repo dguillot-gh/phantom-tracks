@@ -419,6 +419,11 @@ public final class DsPad extends View {
         return wideMode == 2 ? 448f : wideMode == 1 ? 342f : wideMode == 3 ? 308f : 256f;
     }
 
+    // ...and what the window really shows of one screen: Single with Widescreen on fills it, whichever shape is picked.
+    private float shownAcross() {
+        return singleShown && wideMode != 0 ? CornerTools.singleAcross(getWidth(), getHeight()) : pictureAcross();
+    }
+
     private float pictureScale() { return Math.min(getWidth() / pictureAcross(), getHeight() / (bothShown ? 384f : 192f)); }
 
     private float portraitTop() {
@@ -488,7 +493,7 @@ public final class DsPad extends View {
             end = Math.max(end, (c.x + c.r) * unit());
             bottom = Math.max(bottom, cy(c) + c.r * unit());
         }
-        final float across = singleShown && wideMode != 0 ? CornerTools.singleAcross(getWidth(), getHeight()) : pictureAcross();
+        final float across = shownAcross();
         final float scale = Math.min(getWidth() / across, getHeight() / 192f);
         return CornerTools.shift(start, end, bottom, (getWidth() - across * scale) / 2f,
                 (getHeight() - 192f * scale) / 2f, scale, atSea && singleShown);
@@ -793,7 +798,7 @@ public final class DsPad extends View {
     private boolean atSea, shipLeft;
 
     private boolean coversShip(String group) {
-        final float ds = pictureScale(), wide = pictureWidth();
+        final float across = shownAcross(), ds = Math.min(getWidth() / across, getHeight() / 192f), wide = across * ds;
         for (Control c : controls)
             if (group.equals(c.group) && visible(c) && ShipButtons.covers(cx(c), cy(c), radius(c) * HIT_GROW,
                     (getWidth() - wide) / 2f, (getHeight() - 192f * ds) / 2f, wide, ds, shipLeft)) return true;
