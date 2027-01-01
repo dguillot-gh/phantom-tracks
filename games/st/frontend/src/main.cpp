@@ -3411,7 +3411,7 @@ private:
         draw_zelda(bottom, extra, keys.zelda, moves, count);  // (its boxes are not bent: only moved, draw_label)
         const ntr::GlPresenter::BentOver bent(*gl_, bottom);
         ntr::ChoiceBox b;
-        const bool lit = (choice_.active && choice_sel_.highlighted(b)) || (menu_.active && menu_sel_.highlighted(b));
+        const bool lit = (choice_.active && choice_sel_.highlighted_bubble(b)) || (menu_.active && menu_sel_.highlighted(b));
         if (lit) {
             draw_choice(ntr::choice_place(b, bottom, extra, moves, count), bottom);
             return true;

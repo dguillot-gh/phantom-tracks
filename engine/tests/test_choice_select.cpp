@@ -362,6 +362,15 @@ void ring() {
         CHECK(most == 128);
         ntr::focus_ring(at, sh, 0, 0.0f, [&](const ntr::Rect&, float, uint32_t, float) { CHECK(false); });
     }
+    // The whole bubble: round the text on every side, clear of the next answer's words, on the screen.
+    for (const std::vector<ChoiceBox>& two : {answers(), ntr::find_answers({{16, 127, 240, 167}, {166, 29, 246, 125}},
+                                                                          {{190, 81, 221, 97}, {170, 107, 241, 123}}, 0, true)}) {
+        CHECK(two.size() == 2);
+        if (two.size() != 2) continue;
+        const ChoiceBox a = ntr::answer_bubble(two[0]), z = ntr::answer_bubble(two[1]);
+        CHECK(a.x0 < two[0].x0 && a.x1 > two[0].x1 && a.y0 < two[0].y0 && a.y1 > two[0].y1);
+        CHECK(a.y1 < two[1].cy() - 8 + 0.1f && z.y0 > two[0].cy() + 8 - 0.1f && z.x1 < 256);
+    }
     // A piece the widescreen moved takes its answer along.
     ntr::HudMove m;
     m.x0 = 128, m.y0 = 0, m.x1 = 256, m.y1 = 192, m.dx = 40;

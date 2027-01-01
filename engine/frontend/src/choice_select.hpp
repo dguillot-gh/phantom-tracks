@@ -157,6 +157,12 @@ inline bool answers_a_message(const std::vector<ChoiceBox>& boxes, const std::ve
     return false;
 }
 
+// The speech bubble round an answer's text, its little arrow on the left included, which the ring goes round: the same
+// size in both games (Phantom Hourglass's "Sure", Spirit Tracks's "Yeah!", measured), whatever the word.
+inline ChoiceBox answer_bubble(const ChoiceBox& b) {
+    return {b.x0 - 11.0f, b.cy() - 11.0f, b.x1 + 7.0f, b.cy() + 12.5f};
+}
+
 // Where answer `b` (DS pixels) is drawn on the touch screen shown at `screen` (`extra`: its wide pixels each side;
 // `moves`: the HUD clusters the widescreen moved, the answer going with its cluster): window pixels, for the ring round
 // it (focus_ring.hpp).
@@ -310,6 +316,12 @@ public:
     bool highlighted(ChoiceBox& out) const {
         if (answers_.empty()) return false;
         out = answers_[size_t(std::clamp(index_, 0, int(answers_.size()) - 1))];
+        return true;
+    }
+    // ... and its whole bubble, for the ring.
+    bool highlighted_bubble(ChoiceBox& out) const {
+        if (!highlighted(out)) return false;
+        out = answer_bubble(out);
         return true;
     }
     int index() const { return index_; }

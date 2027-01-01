@@ -4571,7 +4571,7 @@ private:
             {
                 const ntr::GlPresenter::BentOver bent(*gl_, v.bottom);
                 ntr::ChoiceBox b;
-                const bool lit = (choice_.active && choice_sel_.highlighted(b)) || (menu_.active && menu_sel_.highlighted(b));
+                const bool lit = (choice_.active && choice_sel_.highlighted_bubble(b)) || (menu_.active && menu_sel_.highlighted(b));
                 if (lit) {  // the choice selector's highlight, or the menu selector's
                     draw_choice(ntr::choice_place(b, flat, bot_extra, hud_moves, hud_move_count), flat);
                 } else if (ntr::ChoiceBox w; shop_.active && shop_sel_.highlighted(w)) {  // the shop selector's highlight
