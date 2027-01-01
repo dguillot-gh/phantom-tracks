@@ -2177,6 +2177,7 @@ public:
                                                          st::menus::ui_back_arrow(touch_mode) || train_map,  // (the Rail Map while driving: 3)
                                                          st::menus::ui_collection(touch_mode) || plates);
         pin.needed = want.needed, pin.can_summon = want.can_summon && (!door || msig.main_menu), pin.back_only = want.back_only;
+        pin.unseen = st::game_mode_title(mode_peek);  // (not over the opening film: A there is its tap with no pointer drawn)
         // (Link's stick puts a pointer brought up on demand away)
         pin.walks = link_free && !cutscene && !train && !flute_active && !block_.active();
         if (st::menus::ui_shop_page(touch_mode)) {

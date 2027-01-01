@@ -259,7 +259,42 @@ static void test_back_only() {
     CHECK(!p.step(in).on);  // (in play)
 }
 
+// Over the title's film it is not drawn until a direction is pushed, but A touches; the next screen has it at once.
+void test_unseen() {
+    const auto push = [](Pointer::Input in, int way) {
+        if (way == 0) in.held = in.pressed = ntr::KeyLeft;
+        if (way == 1) in.stick_x = 0.8f;
+        if (way == 2) in.right_x = 0.8f;
+        return in;
+    };
+    for (int way = 0; way < 3; way++) {
+        Pointer p;
+        Pointer::Input in = idle(true);
+        in.unseen = true;
+        for (int i = 0; i < 30; i++) p.step(in);
+        CHECK(p.shown() && !p.visible(true));
+        Pointer::Input a = in;
+        a.held = a.pressed = ntr::KeyA;
+        CHECK(p.step(a).on);
+        CHECK(!p.visible(true));
+        p.step(push(in, way));
+        CHECK(p.visible(true));
+        p.step(in);
+        CHECK(p.visible(true));  // (and it stays)
+        in.unseen = false;
+        p.step(in);
+        CHECK(p.visible(true));
+        in.unseen = true;
+        p.step(in);
+        CHECK(!p.visible(true));  // (the title again)
+        in.unseen = false;
+        p.step(in);
+        CHECK(p.visible(true));  // (the file select: at once)
+    }
+}
+
 int main() {
+    test_unseen();
     test_back_only();
     test_draw();
     test_place_while_shown();
