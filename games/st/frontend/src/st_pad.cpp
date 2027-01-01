@@ -136,10 +136,11 @@ uint32_t camera_yaw(NtrCpu* c, uint32_t camera) {
 }
 
 bool g_carrying = false;  // Link carries something (A and B are then a_tap's)
-// A heading in the world as the screen shows it, as the patch's offsets read it (the camera's yaw added); the free
-// camera's turn, which that yaw has in it (st_freecam_angle), comes off instead.
+// A heading in the world as the screen shows it: less the camera's yaw, which has the free camera's turn in it
+// (st_freecam_angle); st_pad_move below goes the other way. (The patch's offsets add the yaw: wrong wherever the game turns
+// the camera itself, as in Stagnox's room.)
 uint32_t screen_heading(NtrCpu* c, uint32_t camera, uint32_t heading) {
-    return camera_yaw(c, camera) - 2 * st::freecam::turn_of(camera) + heading;
+    return heading - camera_yaw(c, camera);
 }
 
 // The microphone `mic` (byte +4: marked running; +0x1C: it loops) sampled again, as the game itself starts it: the function
