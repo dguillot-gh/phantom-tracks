@@ -113,6 +113,7 @@ extern "C" int st_freecam_place(NtrCpu* c) {
             std::fprintf(stderr, "low camera: %.1f degrees, %.2f away, weight %.2f, %d triangles, Link %.1f %.1f %.1f\n",
                          double(g_low.view().pitch / ntr::lowcam::kDeg), double(g_low.view().dist), double(low),
                          int(g_map.walls(peek).size()), double(link.x), double(link.y), double(link.z));
+        if (eye.on && eye.sky >= 0) ntr_wr32(c, 0x04000350, uint32_t(eye.sky & 0x7FFF) | 0x3F1F0000u);
         g_swung.low = true, g_swung.lens = ntr_rd32(c, cam + st::lowcam::kHalfLens - 2) >> 16, g_lens_of = cam;
         for (int i = 0; i < 3; i++) {
             g_swung.look[i] = ntr_rd32(c, cam + kTarget + 4 * i), g_swung.looked[i] = uint32_t(detail::to_q12(look[i]));

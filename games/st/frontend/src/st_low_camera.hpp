@@ -21,7 +21,7 @@ constexpr uint32_t kWish = 0x25C, kDone = 0x260;  // the camera's: while these d
 // only stop Link (seen in four outdoor maps, drawn by class).
 constexpr bool visible_class(uint32_t c) {
     if ((c & 0xF) == 6 && c > 0xFFFF) return false;
-    return c != 0xFC07002 && c != 0xF807080 && c != 0xD80F002 && c != 0xDC07002 && c != 0x2007000;
+    return c != 0xFC07002 && c != 0xFC07000 && c != 0xF807080 && c != 0xD80F002 && c != 0xDC07002 && c != 0x2007000;
 }
 
 template <class Peek>
