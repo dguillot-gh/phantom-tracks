@@ -65,7 +65,7 @@ public:
 
     Out step(const In& in) {
         Out out;
-        back_ = false;
+        back_ = drop_ = false;
         if (!in.b_held) eat_b_ = false;
         if (!in.on) {
             *this = OneButton();
@@ -84,7 +84,7 @@ public:
         const bool rt = in.use && !rt_wait_;
         if (!in.use) rt_wait_ = false;
         if (!in.touch) touch_wait_ = false;
-        else if (!touch_wait_ && state_ == State::Aim) spent_ = by_finger_ = true, shoot_ = false;  // (drawn or tapped by hand: used)
+        else if (!touch_wait_ && state_ == State::Aim) drop_ = !by_finger_, spent_ = by_finger_ = true, shoot_ = false;  // (drawn or tapped by hand: used)
         if (in.stop || not_free_ > kGone || way_ == Way::None) return away(in);
         if (in.b_pressed && state_ != State::After) {
             eat_b_ = true;
@@ -120,6 +120,9 @@ public:
     bool active() const { return state_ != State::Idle && state_ != State::LetGo; }
     bool busy() const { return state_ != State::Idle; }  // (or put away, its button not up yet)
     bool use() const { return active() && use_; }
+    // This frame a finger took the item over: what the button was aiming is to be forgotten (ItemAim's and TargetAim's reset),
+    // or the button's own use ending here would be read as a throw.
+    bool drop() const { return drop_; }
     bool stands() const { return active() && (state_ != State::After || use_); }
     // The line of buttons: held to aim, not a tap.
     bool aiming() const { return state_ == State::Aim && shown_ >= kShown && !by_finger_; }
@@ -210,7 +213,7 @@ private:
     int frames_ = 0, shown_ = 0, fired_ = 0, after_ = 0, quiet_ = 0, not_free_ = 0;
     bool use_ = false, spent_ = false, shoot_ = false, again_ = false, back_ = false, eat_b_ = false;
     bool rt_wait_ = false;  // RT down since before: not a press until it is up
-    bool touch_wait_ = false, by_finger_ = false;  // (the same of a finger; one has used the item)
+    bool touch_wait_ = false, by_finger_ = false, drop_ = false;  // (the same of a finger; one has used the item)
     bool fresh_ = true, left_wait_ = false, right_wait_ = false, keys_wait_ = false;
     bool by_hand_ = false;
     float keep_x_ = 0, keep_y_ = 0, last_ = 0;

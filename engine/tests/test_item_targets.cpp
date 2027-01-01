@@ -1128,6 +1128,7 @@ struct OneRig {
                 continue;
             }
             ntr::AimRaw r = raw;
+            if (one.drop()) rig.aim.reset(), rig.targets.reset(), pen = false;
             rig.targets.set_one_button(one.active());
             one.shape(r);
             ntr::AimCtx c = ctx_for(row);

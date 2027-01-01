@@ -1865,6 +1865,7 @@ public:
                 }
             }
             const bool threw = targets_.throwing();
+            if (one_.drop()) aim_.reset(), targets_.reset();
             targets_.set_one_button(one_.active());
             if (one_.active()) one_.shape(ar), actx.stand = one_.stands();
             if (ntr::aims_at_targets(s_.aim_mode.load())) aim_targeted_ = aim_at_target(actx, ar, touching);
