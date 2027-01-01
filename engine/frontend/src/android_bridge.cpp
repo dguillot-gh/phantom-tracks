@@ -5,6 +5,8 @@
 #include <jni.h>
 
 #include <algorithm>
+#include <utility>
+#include <vector>
 
 #include "achievement_view.hpp"
 #include "game.hpp"
@@ -57,6 +59,15 @@ extern "C" JNIEXPORT jboolean JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeOverFileLis
     const ntr::Rect list{float(ntr::pad::list_x.load()), float(ntr::pad::list_y.load()), float(ntr::pad::list_w.load()),
                          float(ntr::pad::list_h.load())};
     return ntr::button_over(list, x, y, reach) ? JNI_TRUE : JNI_FALSE;
+}
+
+// The buttons shown: x, y, w, h of each (DsPad).
+extern "C" JNIEXPORT void JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeSetButtonBoxes)(JNIEnv* env, jclass, jintArray xywh) {
+    std::vector<jint> v(xywh ? size_t(env->GetArrayLength(xywh)) : 0);
+    if (!v.empty()) env->GetIntArrayRegion(xywh, 0, jsize(v.size()), v.data());
+    std::vector<ntr::Rect> boxes;
+    for (size_t i = 0; i + 3 < v.size(); i += 4) boxes.push_back({float(v[i]), float(v[i + 1]), float(v[i + 2]), float(v[i + 3])});
+    ntr::pad::set_shown_boxes(std::move(boxes));
 }
 
 extern "C" JNIEXPORT jboolean JNICALL NTR_JNI(NTR_INPUT_CLASS, nativeWalking)(JNIEnv*, jclass) {

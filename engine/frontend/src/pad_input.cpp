@@ -2,6 +2,7 @@
 #include "pad_input.hpp"
 
 #include <cmath>
+#include <utility>
 
 namespace ntr::pad {
 std::atomic<uint32_t> held{0};
@@ -121,6 +122,16 @@ std::atomic<bool> vehicle_map_new[3] = {false, false, false};
 std::atomic<bool> unpaced{false};  // developer option (testing only): no frame limit
 std::atomic<int> map_x{0}, map_y{0}, map_w{0}, map_h{0};
 std::atomic<int> list_x{0}, list_y{0}, list_w{0}, list_h{0};
+static std::mutex boxes_mutex;
+static std::vector<Rect> boxes;
+void set_shown_boxes(std::vector<Rect> b) {
+    std::lock_guard<std::mutex> lock(boxes_mutex);
+    boxes = std::move(b);
+}
+std::vector<Rect> shown_boxes() {
+    std::lock_guard<std::mutex> lock(boxes_mutex);
+    return boxes;
+}
 std::atomic<bool> map_hidden{false};
 std::atomic<int> left_clear{0}, top_clear{0};
 std::atomic<int> map_dy{0};

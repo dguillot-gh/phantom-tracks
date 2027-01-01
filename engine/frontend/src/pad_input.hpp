@@ -8,6 +8,8 @@
 #include <string>
 #include <vector>
 
+#include "layout.hpp"
+
 namespace ntr::pad {
 
 extern std::atomic<uint32_t> held;  // DS buttons held on the pad (ntr::Key bits)
@@ -148,6 +150,9 @@ extern std::atomic<int> top_clear;   // ...and those of the row along the top, a
 extern std::atomic<int> map_dy;      // the minimap is drawn this far up from its place (pixels): a text box is under it
 // The game's own file list as drawn in the Single layout (window pixels; w 0: not up): DsPad's buttons over it step aside.
 extern std::atomic<int> list_x, list_y, list_w, list_h;
+// The phone's own buttons as shown over the picture (DsPad; window pixels): the Single minimap keeps off them.
+void set_shown_boxes(std::vector<Rect> boxes);
+std::vector<Rect> shown_boxes();
 extern std::atomic<bool> map_hidden;  // the game shows no HUD now (a cutscene): the minimap is not drawn
 extern std::atomic<bool> stylus_screen;  // a menu, a map or a conversation: the stylus does everything there (DsPad, Hide in menus)
 extern std::atomic<bool> walking;    // Link walks (no scene, conversation, map, vehicle, or item held ready): the phone's

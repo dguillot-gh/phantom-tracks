@@ -508,6 +508,93 @@ static void test_hints_under_item() {
     CHECK(close_to(place_mini_hints(t, false, 200, 150, 67, Rect{}).map.y, t.mini.y));
 }
 
+// Spirit Tracks' minimap under the equipped item: the item's picture, its count and "Put Away" are whole, in every shape of
+// window, the item put away or out; the map, its hints and the item are clear of one another, of the Items and Menu buttons
+// at the bottom, and of a phone's buttons.
+static void test_minimap_under_item() {
+    const auto away = sprites({{237, 24, 8, 16}, {244, 24, 8, 16}, {223, 8, 16, 16}, {226, 11, 32, 32}, {226, -3, 32, 32},
+                               {212, 11, 32, 32}, {212, -3, 32, 32}});
+    const auto out = sprites({{213, 9, 32, 32}, {212, 57, 32, 8}, {244, 65, 8, 8}, {244, 57, 8, 8}, {227, 47, 8, 8},
+                              {238, 33, 16, 16}, {206, 33, 16, 16}, {238, 1, 16, 16}, {206, 1, 16, 16}, {238, 17, 16, 8}});
+    struct Shape { float w, h; int extra; };
+    const Shape shapes[] = {{960, 720, 0}, {1280, 800, 26}, {1920, 1080, k169}, {1680, 720, 96}, {2560, 1080, 96}, {900, 900, k169},
+                            {1111, 733, k169}, {3840, 2160, k169}, {640, 360, k169}, {1080, 2400, 0}, {2400, 1080, 0}, {2400, 1080, 96}};
+    for (const Shape& w : shapes) {
+        const HudMove move{200, 0, 256, 80, w.extra};
+        const auto views = [&](bool shown) { return compute_single_views(w.w, w.h, SingleScene::Field, w.extra, 1, shown); };
+        const SingleViews own = views(true);
+        const float ph = own.picture.h, gap = ph * 0.015f;
+        const auto box = [&](const std::vector<ObjRect>& objs) {
+            CornerItem item;
+            item.frame(objs);
+            return item.rect(own.views.bottom, w.extra, &move, 1);
+        };
+        const Rect r_away = box(away), r_out = box(out);
+        // No item: its own place, untouched.
+        UnderItem u;
+        SingleViews s = own;
+        u.place(s, {}, {}, true);
+        CHECK(s.mini.x == own.mini.x && s.mini.y == own.mini.y && !s.mini_under_item);
+        float y_away = 0;
+        for (const Rect* r : {&r_away, &r_out}) {
+            float last = s.mini.y;
+            for (int i = 0; i < 40; i++) {  // (it slides down, never back up on the way)
+                s = own, u.place(s, *r, {}, true);
+                CHECK(s.mini.y >= last - 0.01f);
+                last = s.mini.y;
+            }
+            CHECK(close_to(s.mini.x, own.mini.x) && close_to(s.mini.h, own.mini.h) && !overlap(s.mini, *r));
+            CHECK(close_to(s.mini.y, r->y + r->h + gap));  // (just enough)
+            CHECK(s.mini.y + s.mini.h < s.picture.y + ph * 160 / 192);  // (above the buttons at the bottom)
+            (r == &r_away ? y_away : last) = s.mini.y;
+            const float h = ph * 0.062f, wm = ph * 0.13f, wh = ph * 0.2f;
+            const MiniHintRects m = place_mini_hints(s, true, wm, wh, h, *r);
+            for (const Rect& hint : {m.map, m.hide}) {
+                CHECK(!overlap(hint, *r) && !overlap(hint, s.mini) && hint.y >= own.mini.y - 0.01f && hint.x > s.picture.x);
+                // (not on Link, in the middle)
+                CHECK(hint.x > s.picture.x + s.picture.w / 2 + ph * 0.1f || hint.y + h < s.picture.y + ph * 0.33f);
+            }
+            CHECK(!overlap(m.map, m.hide));
+            // Hidden: the hints where they were before.
+            SingleViews off = views(false), plain = off;
+            UnderItem().place(off, *r, {}, true);
+            const MiniHintRects a = place_mini_hints(off, false, wm, wh, h, *r), b = place_mini_hints(plain, false, wm, wh, h, *r);
+            CHECK(a.map.x == b.map.x && a.map.y == b.map.y && a.hide.x == b.hide.x && a.hide.y == b.hide.y);
+        }
+        CHECK(s.mini.y > y_away);
+        // Put away again: back up; a picture drawn twice does not move it; and there at once when it was not shown.
+        const float low = s.mini.y;
+        s = own, u.place(s, r_away, {}, false);
+        CHECK(close_to(s.mini.y, low));
+        for (int i = 0; i < 40; i++) s = own, u.place(s, r_away, {}, true);
+        CHECK(close_to(s.mini.y, y_away));
+        s = views(false), u.place(s, {}, {}, true);
+        s = own, u.place(s, r_out, {}, true);
+        CHECK(close_to(s.mini.y, r_out.y + r_out.h + gap));
+    }
+    // A phone's A B X Y (DsPad's places; `cross`: the D-pad there, for the left hand): beside the item, off all of them.
+    for (const float W1 : {2400.0f, 2280.0f, 1920.0f})
+        for (const bool cross : {false, true}) {
+            const float H1 = 1080;
+            std::vector<Rect> pads;
+            const auto pad = [&](float x, float y, float r) { pads.push_back({W1 - (x + r) * H1, (y - r) * H1, 2 * r * H1, 2 * r * H1}); };
+            if (cross) pad(0.24f, 0.62f, 0.17f);
+            else pad(0.10f, 0.62f, 0.065f), pad(0.24f, 0.76f, 0.065f), pad(0.24f, 0.48f, 0.065f), pad(0.38f, 0.62f, 0.065f);
+            pad(0.24f, 0.92f, 0.045f);
+            const int extra = std::min(96, int((W1 / H1 * 192 - 256) / 2));
+            for (const auto* objs : {&away, &out}) {
+                SingleViews s = compute_single_views(W1, H1, SingleScene::Field, extra, 1);
+                CornerItem item;
+                item.frame(*objs);
+                const HudMove move{200, 0, 256, 80, extra};
+                const Rect r = item.rect(s.views.bottom, extra, &move, 1);
+                UnderItem().place(s, r, pads, true);
+                CHECK(!overlap(s.mini, r) && !s.mini_under_item && s.mini.x + s.mini.w / 2 > W1 / 2);
+                for (const Rect& b : pads) CHECK(!overlap(s.mini, b));
+            }
+        }
+}
+
 // The minimap dragged anywhere and then hidden, on the ship and the train: its hints stay in the corner of its own place,
 // never on the lever, Route or Menu (their places on the touch screen, moved out to the picture's edges).
 static void test_hidden_hints_on_vehicles() {
@@ -751,6 +838,7 @@ int main() {
     test_width();
     test_hints();
     test_hints_under_item();
+    test_minimap_under_item();
     test_hidden_hints_on_vehicles();
     test_hint_tap();
     test_message_place();
