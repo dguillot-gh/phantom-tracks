@@ -230,7 +230,7 @@ private:
     int find_by_id(const TargetCandidate* valid, int count, uint64_t id) const;
     int pick_best(const TargetCandidate* valid, int count, const TargetInput& in) const;
     int pick_flick(const TargetCandidate* valid, int count, int current_idx,
-                   float dir_x, float dir_y) const;
+                   float dir_x, float dir_y, bool skip_queued = false) const;
 
     float compute_boomerang_length(float player_x, float player_y,
                                    const TargetCandidate* valid, int valid_count,

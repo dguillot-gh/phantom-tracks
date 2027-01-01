@@ -310,6 +310,32 @@ void test_boomerang_multi_target_and_edge_cases() {
     assert(eng.boomerang_queue_count() == 1);
 }
 
+// The way back over a target in the path goes on to the next one: 1 in the middle, 2 on its left, then 3 on its right.
+void test_boomerang_flick_passes_what_is_chosen() {
+    ntr::ItemTargetEngine eng;
+    ntr::TargetHudState hud;
+    ntr::TargetList list;
+    list.push(make_cand(1, 110, 70, 0.0f, 3.0f, ntr::TargetKind::Enemy));
+    list.push(make_cand(2, 60, 75, -2.0f, 4.0f, ntr::TargetKind::Enemy));
+    list.push(make_cand(3, 200, 65, 5.0f, 5.0f, ntr::TargetKind::Enemy));
+    auto in = base_input(ntr::TargetItemKind::Boomerang);
+    in.max_boomerang_path_px = 500.0f;
+    eng.update(in, list, hud);
+    assert(eng.selected_id() == 1);
+    in.use_held = true;
+    eng.update(in, list, hud);
+    for (const float way : {-1.0f, 1.0f}) {
+        in.stick_x = way;
+        eng.update(in, list, hud);
+        in.stick_x = 0.0f;
+        eng.update(in, list, hud);
+    }
+    in.use_held = false;
+    const auto out = eng.update(in, list, hud);
+    assert(out.point_count == 4);
+    assert(out.points[1].id == 1 && out.points[2].id == 2 && out.points[3].id == 3);
+}
+
 void test_hook_two_posts_and_single_tap() {
     ntr::ItemTargetEngine eng;
     ntr::TargetHudState hud;
@@ -924,6 +950,7 @@ int main() {
     test_hidden_done_unknown_boss_and_lockon();
     test_stick_flicks_all_directions_and_hold_free_aim();
     test_boomerang_multi_target_and_edge_cases();
+    test_boomerang_flick_passes_what_is_chosen();
     test_hook_two_posts_and_single_tap();
     test_passthrough_modes_pointer_and_non_target_items();
     test_setting_parsing_and_persistence();

@@ -174,7 +174,7 @@ int ItemTargetEngine::pick_best(const TargetCandidate* valid, int count, const T
 }
 
 int ItemTargetEngine::pick_flick(const TargetCandidate* valid, int count, int current_idx,
-                                 float dir_x, float dir_y) const {
+                                 float dir_x, float dir_y, bool skip_queued) const {
     if (count <= 1 || current_idx < 0 || current_idx >= count) return current_idx;
 
     const float dlen = hypot2(dir_x, dir_y);
@@ -190,6 +190,11 @@ int ItemTargetEngine::pick_flick(const TargetCandidate* valid, int count, int cu
 
     for (int i = 0; i < count; ++i) {
         if (i == current_idx) continue;
+        if (skip_queued) {
+            bool queued = false;
+            for (int k = 0; k < boom_count_; ++k) queued |= boom_ids_[k] == valid[i].id;
+            if (queued) continue;
+        }
         const float dx = valid[i].screen_x - ox;
         const float dy = valid[i].screen_y - oy;
         const float dist = hypot2(dx, dy);
@@ -409,7 +414,11 @@ TargetOutput ItemTargetEngine::update(const TargetInput& in, const TargetList& c
 
     // Apply directional flick if triggered.
     if (trigger_flick && sel_idx >= 0) {
-        const int next_idx = pick_flick(valid, valid_count, sel_idx, flick_dx, flick_dy);
+        // (a boomerang's next target: one it does not go through yet, though one that it does be nearer that way)
+        int next_idx = sel_idx;
+        if (in.item == TargetItemKind::Boomerang && boom_holding_)
+            next_idx = pick_flick(valid, valid_count, sel_idx, flick_dx, flick_dy, true);
+        if (next_idx == sel_idx) next_idx = pick_flick(valid, valid_count, sel_idx, flick_dx, flick_dy);
         // (all taken off again: the one marked can be chosen anew)
         const bool anew = in.one_button && boom_holding_ && boom_count_ == 0;
         if (next_idx == sel_idx && repeat_at_ == kRepeatFirst) miss_ = !anew;
