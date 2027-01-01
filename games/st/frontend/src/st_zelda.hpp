@@ -15,6 +15,9 @@
 //   Hit, Talk). Held while "Call" shows, it calls her.
 // - Riding her shield: A with the stick pushed hops off that way (the DS's double tap).
 //
+// As herself (Hyrule Castle, before she is a spirit; herself()) she only walks: her line has no things to end on. There the
+// pen goes past the picture with the view after it, and keeps to the floor on stairs, as the stylus does (reach).
+//
 // How: her path record (P) holds her points (VecFx32, +0x880 begin, end, room 100; storage at +0x3D0), an offset for
 // each (s16 x3, +0xAE8; storage +0x890) and the point she walks to (+0xAF8). Her standing state walks any path it
 // finds; her walk's step (ov093 func_ov093_0216b060, hooked before and after) heads for the current point. Free move
@@ -89,7 +92,10 @@ uint32_t kind(const Mem& m);
 // She is in a Phantom, whatever its kind: her actor's +0x80 is 1. After a stair or a save state's load the floor can
 // have no actor for the Phantom she is in, so kind() is 0 while she still is in one.
 bool in_phantom(const Mem& m);
-// What her line can be drawn to, each with its word (as on the DS, where a line ended on it does the same):
+// She walks as herself, in no Phantom (Hyrule Castle, the last battle): by her actor's size there (+0x78, +0x7C). Its +0x80 is 1
+// as in a Phantom (asleep, far from the view: 0).
+bool herself(const Mem& m);
+// What her line can be drawn to (nothing as herself), each with its word (as on the DS, where a line ended on it does the same):
 // - "Warp": a Warp Phantom's eyes (in a Warp Phantom);
 // - "Light": a Torch Phantom's unlit torches (in a Torch Phantom);
 // - "Grab": a free ring of the Tower's two-ringed doors (map object DRTW, +0x16 0), when there is no Warp or Light;
@@ -151,8 +157,22 @@ struct Steer {
     bool drawing = false;  // a path is being drawn: she waits
     uint32_t path = 0;
     int steps = 0;
+    // The pen as herself (reach): the floor under it, asked of the game at her next step (st_pad.cpp)...
+    struct Floor {
+        bool ask = false, got = false, inside = true;  // (inside: the spot is in the room)
+        float x = 0, y = 0, z = 0, at = 0;
+    } floor;
+    float good_x = 0, good_z = 0;  // the last spot of it in the room
+    // ...and how far the view is moved on the ground to keep it in the picture (st_freecam.hpp's set_shift).
+    float view_x = 0, view_z = 0;
+    bool looking = false;  // (this frame)
 };
 Steer& steer();
+// The pen of her path as herself, once a frame (`start`: it goes down): put on the floor and back into the room, by the
+// game's answer about where it was, and the view moved after it where it nears the picture's edge.
+void reach(Steer& s, const Camera& cam, bool start, float& x, float& y, float& z);
+bool far_pen(const Steer& s);  // the view has been moved after the pen: on the DS it stays with her then, as she walks the path
+void settle(Steer& s);  // once a frame, after the controls: with no pen the view goes back
 
 // The walk step's hooks: before it (r3 her speed, maybe changed) and after it (the facing put back while drawing).
 struct StepHold {
@@ -232,7 +252,7 @@ private:
     float link_wx_ = 0, link_wz_ = 0;
     float hop_x_ = 0, hop_z_ = 0;
     struct Pen {
-        bool on = false, back = false;
+        bool on = false, back = false, self = false, reached = false;
         int n = 0, target = -1;
         float cx = 0, cy = 0, cz = 0, lx = 0, lz = 0, tx = 0, ty = 0;
     } pen_;

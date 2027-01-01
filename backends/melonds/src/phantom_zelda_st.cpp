@@ -45,6 +45,7 @@ PhantomForm form_of(uint32_t id) {
 
 // The Phantom she is in, from her own record: it holds on a floor without that Phantom's actor too (kind() does not).
 PhantomForm her_form(const Mem& m) {
+    if (herself(m)) return PhantomForm::Herself;
     const uint32_t a = m.r32(kLand + kHer);
     switch (ram(a) ? (m.r32(a + kHerForm) >> 4) & 0xF : 0) {
         case 7: return PhantomForm::Normal;
@@ -106,7 +107,8 @@ PhantomAdapter::Context PhantomAdapter::context() {
     // (Far from the view she is put to sleep, and the flag in_phantom reads is clear: her states on her feet and behind
     // the shield are only ever a Phantom's.)
     c.possessing = c.zelda && s >= 0 && s != kGhost && !(s >= 0x2C && s <= 0x30) &&
-                   (in_phantom(m_) || on_her_feet(s) || s == kGuard);
+                   (in_phantom(m_) || herself(m_) || on_her_feet(s) || s == kGuard);
+    if (c.form == PhantomForm::Herself && !on_her_feet(s)) c.possessing = false;  // (the last battle has her in states of its own)
     const uint32_t on = m_.r32(kLand + kRiding);
     c.link_riding = c.possessing && ram(on) && m_.r32(on) == kZeldaRef;
     c.busy = taken(s);
@@ -132,6 +134,7 @@ void PhantomAdapter::targets(const Context& c, std::vector<Target>& out) {
         }
         out.push_back(t);
     };
+    if (c.form == PhantomForm::Herself) return;
     if (carries_key(m_)) {  // (...and takes it to its door: nothing else is of use with it in her hands)
         each(m_, kMapObjs, 0x3C, 0x10, [&](uint32_t a, uint32_t id) {
             if (id == fcc('D', 'R', 'T', 'K') && int16_t(m_.r16(a + 0x16)) == 0 && (m_.r16(a + 0x1C) & 1))
@@ -168,6 +171,7 @@ void PhantomAdapter::targets(const Context& c, std::vector<Target>& out) {
 bool PhantomAdapter::ground_at(float px, float py, Vec3& out) {
     float hx, hy, hz;
     if (!f_.cam.ok || !her_world(m_, hx, hy, hz)) return false;
+    if (pen_) hy = pen_y_;
     const prompt::Matrices& k = f_.cam.m;
     // clip = x * a + z * b + c
     float a[4], b[4], c[4];
@@ -262,7 +266,15 @@ void PhantomAdapter::draw_path(const std::vector<Vec3>& points) {
     else if (st == kCome) ask(kStand);
 }
 
-void PhantomAdapter::walk_path(const std::vector<Vec3>& points) { follow(false), order_ = {kPatience, points, 0, false}; }
+void PhantomAdapter::follow_pen(Vec3& pen, bool start) {
+    reach(zelda::steer(), f_.cam, start, pen.x, pen.y, pen.z);
+    pen_ = true, pen_y_ = pen.y;
+}
+
+void PhantomAdapter::walk_path(const std::vector<Vec3>& points) {
+    follow(false), order_ = {kPatience, points, 0, false};
+    if (pen_ && far_pen(zelda::steer())) focus(true);  // (past the picture: the view goes with her, till Link moves)
+}
 
 void PhantomAdapter::act_on(const Target& t) {
     float x, y, z;
@@ -330,6 +342,7 @@ void PhantomAdapter::focus(bool hers) {
 
 void PhantomAdapter::end() {
     Steer& s = zelda::steer();
+    pen_ = pen_ && s.looking;
     if (s.halt > 0) s.halt--;
     toast_ = nullptr;
     if (hop_ > 0) {  // (the game lets him jump only right at a ledge)

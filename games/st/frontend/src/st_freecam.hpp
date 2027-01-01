@@ -62,6 +62,9 @@ void note_play_camera(uint32_t camera);
 uint32_t play_camera();
 // Did the play camera follow Link when it was last updated? (Not in a scene's or a conversation's own view.)
 bool following();
+// The play camera moved over the ground, with what it looks at (0, 0: not): the view follows the pen of Zelda's path
+// (st_zelda.hpp). With the setting off too.
+void set_shift(float x, float z);
 // The turn `camera`'s angle has been given (game angle units, 0x10000 a turn; 0: it is not the turned one).
 uint32_t turn_of(uint32_t camera);
 

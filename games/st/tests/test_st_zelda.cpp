@@ -340,6 +340,67 @@ int main() {
         r.set(kHer + 0x80, 1);
         CHECK(z::in_phantom(r.mem()) && words(r, 0) == "Hit");
     }
+    // As herself (Hyrule Castle): in no Phantom, and her line has nothing to end on. Her pen goes past the picture with the
+    // view after it, and up and down with the floor; a Phantom's stays in the picture, at her height, the view at rest.
+    for (const bool self : {true, false}) {
+        Ram r;
+        world(r);
+        mapobj(r, 0, fcc('S', 'W', 'H', 'T'), 2, 0, 1, 0);
+        mapobj(r, 1, fcc('D', 'R', 'T', 'W'), 2, 0, 3, 0);
+        r.set(kHer + 0x80, 1), r.set(kHer + 0x78, self ? 0x1666 : 0x1800), r.set(kHer + 0x7C, self ? 0xC00 : 0x1000);
+        CHECK(z::herself(r.mem()) == self && z::in_phantom(r.mem()) == !self);
+        CHECK(words(r, 0) == (self ? "" : "Grab Hit"));
+        z::Steer& s = z::steer();
+        s = {}, s.on = true;
+        z::Controller c;
+        ntr::TouchSeq seq;
+        z::In in = field(r, false);
+        in.key = true, in.sx = 1;
+        const auto x = [&](int i) { return fq(r.get(kPath + 0x3D0 + 12 * uint32_t(i))); };
+        const auto y = [&](int i) { return fq(r.get(kPath + 0x3D0 + 12 * uint32_t(i) + 4)); };
+        const auto run = [&](int frames, bool inside) {
+            for (int i = 0; i < frames; i++) {
+                c.frame(r.mem(), in, seq), z::settle(s);
+                CHECK(s.floor.ask == self);
+                s.floor.got = self, s.floor.inside = inside, s.floor.at = s.floor.x > 4 ? 1.0f : 0.0f;  // (a step up)
+                in.cam.m.c[9] = -s.view_x, in.cam.m.c[10] = s.view_z;  // (the camera moved)
+            }
+        };
+        run(200, true);
+        int n = z::points(r.mem(), kPath);
+        CHECK(s.drawing && x(n - 1) > (self ? 20.0f : 8.0f) && (self || x(n - 1) < 10.0f));
+        CHECK(self ? s.view_x > 14 && std::fabs(s.view_z) < 0.1f : s.view_x == 0 && s.view_z == 0);
+        CHECK(std::fabs(y(4)) < 1e-3f && std::fabs(y(n - 1) - (self ? 1.0f : 0.0f)) < 1e-3f);
+        for (int i = 1; i < n; i++) CHECK(std::fabs(y(i) - y(i - 1)) < 0.6f);
+        if (self) {  // (the room's end stops the pen)
+            run(60, false);
+            const int m = z::points(r.mem(), kPath);
+            CHECK(x(m - 1) < x(n - 1) + 1.0f);
+            n = m;
+        }
+        in.key = false, in.sx = 0;
+        c.frame(r.mem(), in, seq), z::settle(s);
+        int tx = 0, ty = 0;
+        CHECK(first_touch(seq, tx, ty) == self);  // (the view goes to her, as she walks out of the picture)
+        for (int i = 0; i < 90; i++) c.frame(r.mem(), in, seq), z::settle(s);  // let go: she walks it, and the view goes back
+        CHECK(!s.drawing && z::points(r.mem(), kPath) == n && s.view_x == 0 && s.view_z == 0);
+    }
+    // A path ends at 99 points, and so does her pen.
+    {
+        Ram r;
+        world(r);
+        r.set(kHer + 0x80, 1), r.set(kHer + 0x78, 0x1666), r.set(kHer + 0x7C, 0xC00);
+        z::steer() = {}, z::steer().on = true;
+        z::Controller c;
+        ntr::TouchSeq seq;
+        z::In in = field(r, false);
+        in.key = true, in.sx = 1;
+        for (int i = 0; i < 900; i++) {
+            c.frame(r.mem(), in, seq), z::settle(z::steer()), z::steer().floor.got = true;
+            in.cam.m.c[9] = -z::steer().view_x;
+        }
+        CHECK(z::points(r.mem(), kPath) == 99 && z::steer().floor.x < 52);
+    }
     // The other Phantoms: "Talk" over each one shown (1.0 up), not the one she is in (alive, not shown); in any Phantom
     // but a Wrecker. A switch and a Phantom in one room: each keeps its own word.
     {

@@ -133,6 +133,54 @@ void reads() {
     CHECK(g.writes == 0);
 }
 
+void herself() {  // in Hyrule Castle: she walks, draws, comes and stays, and there is nothing for her to use
+    Game g;
+    g.set(kHer + 0x84, 0x022BE6F0), g.set(kHer + 0x78, 0x1666), g.set(kHer + 0x7C, 0xC00);
+    actor(g, 0, fcc('P', 'H', 'T', 'M'), 2, 0, 3);
+    PhantomControlController p;
+    PhantomInput in;
+    const auto step = [&] {
+        g.begin();
+        const PhantomOutput o = p.step(g.a, in, true);
+        g.a.end(), z::settle(z::steer());
+        if (g.pending() != 0x60) g.took();
+        return o;
+    };
+    PhantomOutput o = step();
+    CHECK(o.state == PhantomState::LinkActive && o.form == PhantomForm::Herself && !o.has_marker);
+    CHECK(g.a.companion().kind == CompanionKind::StZelda);
+    in.swap = true, step(), in.swap = false, o = step();
+    CHECK(o.state == PhantomState::ZeldaDirect && (g.get(z::kLand + 0x104) & 0x20));
+    in.ly = 1, o = step();
+    CHECK(o.takes_stick && !o.has_marker && g.points() == 3 && z::steer().push && z::steer().dz > 0.9f);
+    in.ly = 0, step();
+    for (const bool shield : {true, false}) {  // no sword, no shield
+        in.shield = shield, in.attack = !shield, in.action = true;
+        for (int i = 0; i < 12; i++) step();
+        CHECK(int(g.get(kSm + 0x20)) <= 0x05);
+    }
+    in = {}, step();
+    in.swap = true, step(), in.swap = false, step();
+    CHECK(p.state() == PhantomState::LinkActive);
+    in.swap = true, in.lx = 1;  // the path: its pen asks for the floor, and the view goes after it
+    for (int i = 0; i < 200; i++) {
+        o = step();
+        z::steer().floor.got = true, z::steer().floor.at = 0.5f;
+        g.f.cam.m.c[9] = -z::steer().view_x;
+    }
+    CHECK(o.state == PhantomState::ZeldaTacticalPath && g.px(g.points() - 1) > 20 && z::steer().view_x > 14);
+    CHECK(std::fabs(fq(g.get(kPath + 0x3D0 + 12 * 20 + 4)) - 0.5f) < 1e-3f);
+    in = {}, step();
+    CHECK(g.get(z::kLand + 0x104) & 0x20);  // (walking out of the picture: the view goes with her, till Link moves)
+    in.lx = 1, step();
+    CHECK(!(g.get(z::kLand + 0x104) & 0x20));
+    in = {}, in.call = true, step();
+    for (const int s : {0x0C, 0x51, 0x5A}) {  // (a spirit; the last battle)
+        g.be(s);
+        CHECK(!can_control_phantom_now(g.a.context()));
+    }
+}
+
 void other_release() {
     Game g;
     g.f.build_ok = false;
@@ -345,6 +393,7 @@ void together() {
 
 int main() {
     reads();
+    herself();
     other_release();
     walks();
     acts();

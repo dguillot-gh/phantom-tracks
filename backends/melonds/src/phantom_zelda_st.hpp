@@ -10,7 +10,7 @@
 //               point of the path each is at (s16 from +0x24, +0x2C end): always as many of the one as of the other
 //               +0x104 flags: 0x20 the view is on her, 0x10 she is in a Phantom
 //               +0x328 her actor (+0 her place, +0x30 the way she faces, 0 to +z, +0x80 1 in a Phantom, +0x84 which:
-//               0x70 plain, 0x80 Torch, 0x90 Warp, 0xA0 Wrecker, +0xE8 1: she follows Link, and the swirl under her
+//               0x70 plain, 0x80 Torch, 0x90 Warp, 0xA0 Wrecker; as herself see herself(), +0xE8 1: she follows Link, and the swirl under her
 //               is green)
 //   data_027e0d8c +0x04 -> her states: +0x20 the state, +0x24 the state to take when her update ends (0x60: none; she
 //               takes it with her own setter, func_ov093_02171004), +0x30 -> the state's own data
@@ -60,6 +60,7 @@ public:
     void steer(float dx, float dz, float tilt) override;
     void stop() override;
     void draw_path(const std::vector<Vec3>& points) override;
+    void follow_pen(Vec3& pen, bool start) override;
     void walk_path(const std::vector<Vec3>& points) override;
     void act_on(const Target& t) override;
     void attack() override;
@@ -85,6 +86,8 @@ private:
     Mem m_;
     Frame f_;
     ntr::TouchSeq* seq_ = nullptr;
+    bool pen_ = false;       // (a path is drawn as herself: ground_at is at its pen's height)
+    float pen_y_ = 0;
     bool steered_ = false, rolling_ = false, shield_ = false;
     bool was_rolling_ = false;  // (the player's roll, not the game's own)
     int want_ = 0, want_wait_ = 0;
