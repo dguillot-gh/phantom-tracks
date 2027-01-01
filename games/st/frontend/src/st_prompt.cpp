@@ -484,6 +484,11 @@ Choice choose(const Peek& peek, const Release& rel, float lx, float ly, float lz
     return out;
 }
 
+uint32_t link_heading_at(const Peek& peek) {
+    float x, y, z, ang;
+    return link_world(peek, x, y, z, ang) ? peek(peek(peek(kPlayers) + 0x40) + 0x32C) + 0x30 : 0;
+}
+
 bool link_heading(const Peek& peek, float& facing) {
     float x, y, z, ang;
     if (!link_world(peek, x, y, z, ang)) return false;

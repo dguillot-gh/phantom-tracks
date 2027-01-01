@@ -5217,6 +5217,14 @@ private:
         if (!lock_.on()) shoulder_by_hand_ = false;
         else if (x != 0 || y != 0) shoulder_by_hand_ = true;
         sh.push(x, y, keys);
+        // He turns with the aim as he stands there. (The game turns him only once the bow is drawn.)
+        const bool walks = !raw.a_held && past(raw.lx, raw.ly);
+        if (const uint32_t at = st::prompt::link_heading_at(peek); at && !walks && !aim_.pen_down()) {
+            constexpr float kMost = 0.14f;  // (radians a frame: 8 degrees)
+            const float to = face + std::clamp(ntr::shoulder::wrap(sh.way() - face), -kMost, kMost);
+            const uint32_t word = rt_->peek32(at & ~3u), half = uint32_t(std::lround(to * (65536.0f / 6.2831853f))) & 0xFFFF;
+            rt_->poke32(at & ~3u, (at & 2) ? (word & 0xFFFFu) | half << 16 : (word & 0xFFFF0000u) | half);
+        }
         if (!have_cam) return;
         for (const float far : {4.0f, 3.0f, 2.0f, 1.2f}) {  // (the farthest of these on the touch screen)
             float sx = 0, sy = 0;
