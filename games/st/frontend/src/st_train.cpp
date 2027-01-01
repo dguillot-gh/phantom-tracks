@@ -22,6 +22,17 @@ Addresses g_release;
 void set_release(const std::string& game_code, int revision) { g_release = addresses_for(game_code, revision); }
 const Addresses& release_addresses() { return g_release; }
 
+Speeds speeds(bool play, Boost boost, int setting) {
+    constexpr Speeds kTuned = {-215, 72, 115, 50, 289, 30, 18};         // without a boost
+    constexpr Speeds kBoost = {-572, 100, 772, 80, 772, 80, 18};        // 4 times the game's 2nd gear and reverse
+    constexpr Speeds kBoost8 = {-572, 100, 772, 80, 1544, 160, 18};     // 8 times
+    if (play && boost != Boost::None) return boost == Boost::Both ? kBoost8 : kBoost;
+    Speeds v = play ? kTuned : kGameSpeeds;
+    const int half = setting == 2 ? 4 : setting == 1 ? 3 : 2;  // (in halves)
+    for (int32_t* x : {&v.reverse, &v.reverse_acc, &v.fast, &v.fast_acc, &v.decel}) *x = *x * half / 2;
+    return v;
+}
+
 Readback read(const Addresses& a, const std::function<uint32_t(uint32_t)>& peek) {
     Readback r;
     if (!a.train_ptr || !peek) return r;

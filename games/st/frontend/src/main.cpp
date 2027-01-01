@@ -448,6 +448,7 @@ struct Settings {
     bool quick_cycle = true;  // D-pad Left/Right tapped quick-cycle unlocked items on foot (quick_wheel.hpp)
     int wheel_cycle = 0;      // Mouse wheel picks items on foot: 0 Off, 1 On, 2 Reversed (quick_wheel.hpp)
     bool pad_play = true;  // Button actions: the D-pad controls on the field, the pointer elsewhere (st_actions.hpp)
+    int train_speed = 0;   // Train speed: 0 Normal, 1 1.5x, 2 2x (st_train.hpp, speeds)
     int train = 7;         // the train's controls (st_train.hpp), bits: 1 on, 2 the reverse detent, 4 queued switches
     bool auto_duet = false;  // the Spirit Flute plays the player's part of a Lokomo duet (st_hooks.hpp)
     bool auto_blow = true;   // holding the flute's pipes blows by itself (st_hooks.hpp): no microphone needed
@@ -598,6 +599,7 @@ Settings load_settings(const fs::path& p) {
         else if (k == "auto_blow") s.auto_blow = v == "1";
         else if (k == "flute_buttons") s.flute_buttons = st::flute_buttons::parse_setting(v);
         else if (k == "zelda_move") s.zelda_move = std::clamp(std::atoi(v.c_str()), 0, 2);
+        else if (k == "train_speed") s.train_speed = std::clamp(std::atoi(v.c_str()), 0, 2);
         else if (k == "reverse_detent") s.train = (s.train & ~2) | (v == "1" ? 2 : 0);
         else if (k == "queued_switches") s.train = (s.train & ~4) | (v == "1" ? 4 : 0);
         else if (k == "pad_mode") s.pad_mode = std::clamp(std::atoi(v.c_str()), 0, 2);
@@ -734,6 +736,7 @@ bool save_settings(const fs::path& p, const Settings& s) {
     f << "auto_blow=" << (s.auto_blow ? 1 : 0) << "\n";
     f << "flute_buttons=" << st::flute_buttons::format_setting(s.flute_buttons) << "\n";
     f << "zelda_move=" << s.zelda_move << "\n";
+    f << "train_speed=" << s.train_speed << "\n";
     f << "reverse_detent=" << ((s.train >> 1) & 1) << "\n";
     f << "queued_switches=" << ((s.train >> 2) & 1) << "\n";
     f << "pad_mode=" << s.pad_mode << "\n";
@@ -1041,6 +1044,7 @@ struct Shared {
     std::atomic<int> trigger_l{0}, trigger_r{0};  // 0..1000, the farthest pulled
     std::atomic<int> mouse_dx{0}, mouse_dy{0};    // relative mouse motion not yet taken by the game thread, 1/256 px
     std::atomic<bool> mouse_right{false};         // the right mouse button held (the mouse turns the train's view then)
+    std::atomic<int> train_speed{0};              // Settings::train_speed (-1: a patched ROM, its own)
     std::atomic<int> train{7};                    // the Train controls settings (Settings::train)
     // Phantom Zelda (st_zelda.hpp): the release has her controls, the setting, the Zelda key held (the keyboard's or
     // the phone's), a controller's D-pad Up held (the key while she is there), and the keyboard key (for the hint).
@@ -2310,6 +2314,7 @@ public:
         }
         st::set_pad_active(pad_play && !pointing);
         st::set_pad_play(pad_play);
+        st::set_train_speed(s_.train_speed.load());
         s_.pointer_shown = pointer_.visible(pointer_on) || aiming;
         if (ft.on && !touching) touching = true, tx = ft.x, ty = ft.y;
         if (choice_.touch && !touching) touching = true, tx = choice_.x, ty = choice_.y;  // (DS pixels already)
@@ -4212,7 +4217,7 @@ private:
                            : ntr::Rect{float(ntr::pad::map_x.load()), float(ntr::pad::map_y.load()), float(ntr::pad::map_w.load()), float(ntr::pad::map_h.load())},
                     cannon_shown_ ? ntr::Rect{v.bottom.x + (cannon_x_ + float(train_extra)) * sx - 9 * sy, v.bottom.y + (cannon_y_ - 9) * sy, 18 * sy, 18 * sy} : ntr::Rect{},
                     s_.pointer_shown.load() && !cannon_shown_ ? ntr::Rect{v.bottom.x + (pointer_.x() + float(train_extra)) * sx - 9 * sy, v.bottom.y + (pointer_.y() - 9) * sy, 18 * sy, 18 * sy} : ntr::Rect{}};
-                ntr::draw_vehicle_hints(*gl_, st::train::hint_spots(hint_keys.vehicle, train_.options().left_handed, train_switch_shown_), v.bottom, train_extra,
+                ntr::draw_vehicle_hints(*gl_, st::train::hint_spots(hint_keys.vehicle, train_.options().left_handed, train_switch_shown_, train_hud_.gear != st::train::kStop), v.bottom, train_extra,
                                         hud_moves, hud_move_count, keep, 3);
             }
             const ntr::AimHint aim_hint = !aim_active_ ? ntr::AimHint::None
@@ -4598,6 +4603,7 @@ private:
             ms.pad_play = view.pad_play;
             ms.lock_on = view.lock_on;
             ms.train = view.train;
+            ms.train_speed = view.train_speed;
             ms.pad_mode = view.pad_mode;
             ms.pointer_speed = view.pointer_speed;
             ms.virtual_stylus = view.virtual_stylus;
@@ -6997,6 +7003,7 @@ int main(int argc, char** argv) {
         ms.pad_play = settings.pad_play;
         ms.lock_on = settings.lock_on;
         ms.train = settings.train;
+        ms.train_speed = settings.train_speed;
         ms.auto_duet = settings.auto_duet;
         ms.auto_blow = settings.auto_blow;
         ms.flute_buttons = settings.flute_buttons;
@@ -7091,6 +7098,7 @@ int main(int argc, char** argv) {
         settings.pad_play = ms.pad_play;
         settings.lock_on = ms.lock_on;
         settings.train = ms.train;
+        settings.train_speed = std::clamp(ms.train_speed, 0, 2);
         flute_song_pick = ms.flute_song;
 #ifndef __ANDROID__  // (the phone's SONGS drawer has its own Auto Duet switch)
         if (settings.auto_duet != ms.auto_duet) ntr::pad::flute_auto_duet.store(ms.auto_duet);
@@ -8321,6 +8329,7 @@ int main(int argc, char** argv) {
         shared.stick_on = settings.stick && !menu_open;
         shared.pad_play = settings.pad_play && !rom_patched && !menu_open;
         shared.train = settings.train;
+        shared.train_speed = rom_patched ? -1 : settings.train_speed;
         shared.action_prompt = settings.action_prompt;
         shared.adventure_menu = settings.adventure_menu;
         shared.europe = is_europe;
@@ -8412,6 +8421,17 @@ int main(int argc, char** argv) {
                     hk.vehicle.act = of(ntr::kVbWhistle), hk.vehicle.left = of(ntr::kVbSwitchLeft), hk.vehicle.right = of(ntr::kVbSwitchRight);
                     // (a rabbit's net: the cannon's button, or the keyboard's A)
                     hk.vehicle.net = pad_names ? of(ntr::kVbFire) : key_text_name(settings.buttons.key[size_t(ntr::kDsA)], icons_on);
+                    // (the boost is the DS's L or R held, the first of them that is no train action)
+                    if (settings.pad_play && !rom_patched)
+                        for (const int ds : {int(ntr::kDsL), int(ntr::kDsR)}) {
+                            const int b = settings.buttons.pad[size_t(ds)], k = settings.buttons.key[size_t(ds)];
+                            if (pad_names ? b == ntr::kPadNone || ntr::vehicle_pad_bits(settings.train_binds, ntr::VehicleSet::Train, b)
+                                          : !k || ntr::vehicle_key_bits(settings.train_binds, ntr::VehicleSet::Train, k))
+                                continue;
+                            hk.vehicle.boost = pad_names ? pad_text_name(pad, b, icons_on) : key_text_name(k, icons_on);
+                            hk.vehicle.boost_word = ntr::tr("Boost", "Turbo");
+                            break;
+                        }
                     hk.vehicle.menu = pad_names ? pad_text_name(pad, settings.buttons.pad[size_t(ntr::kDsStart)], icons_on)
                                                 : key_text_name(settings.buttons.key[size_t(ntr::kDsStart)], icons_on);
                 }
@@ -8639,6 +8659,8 @@ int main(int argc, char** argv) {
             settings.action_prompt = want != 0, changed = true;
         if (const int want = ntr::pad::prompt_style.exchange(-1); want >= 0 && want != settings.prompt_style)
             settings.prompt_style = want, changed = true;
+        if (const int want = ntr::pad::train_speed.exchange(-1); want >= 0 && want <= 2 && want != settings.train_speed)
+            settings.train_speed = want, changed = true;
         if (const int want = ntr::pad::train_opts.exchange(-1); want >= 0) settings.train = want & 7, changed = true;
         if (const int want = ntr::pad::pad_mode.exchange(-1); want >= 0) settings.pad_mode = want, changed = true;
         if (const int want = ntr::pad::aim_mode.exchange(-1); want >= 0 && want < ntr::kAimModeCount) settings.aim_mode = want, changed = true;

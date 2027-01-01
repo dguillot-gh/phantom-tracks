@@ -336,6 +336,16 @@ void game_rows(const MenuState& s, std::vector<MenuRow>& out) {
                               "el cañón y el mapa de vías tienen los botones y teclas de Controller Mapping del lanzador."));
         r.section = tr("TRAIN", "TREN");
         out.push_back(std::move(r));
+        // (a patched ROM: the patch has its own speeds)
+        r = choice(kRowTrainSpeed, "train.speed", tr("Train speed", "Velocidad del tren"), {tr("Normal", "Normal"), "1.5x", "2x"},
+                   s.rom_patched ? 0 : std::clamp(s.train_speed, 0, 2),
+                   tr("How fast the train goes in 2nd gear and in reverse. 1st gear stays slow, for the speed limits. With Button "
+                      "actions on, holding L or R (Q or E on the keyboard) is a boost at any setting, both for more.",
+                      "Qué tan rápido va el tren en 2.ª marcha y marcha atrás. La 1.ª sigue lenta, para los límites de velocidad. Con "
+                      "Acciones con botones, mantener L o R (Q o E en el teclado) es un turbo con cualquier ajuste; los dos, más."),
+                   {true, !s.rom_patched, !s.rom_patched});
+        if (s.rom_patched) r.reason = tr("The patched game has its own train speeds.", "El juego parcheado tiene sus propias velocidades.");
+        out.push_back(std::move(r));
         r = toggle(kRowTrainDetent, "train.detent", tr("Stop before reverse", "Parar antes de retroceder"),
                    (s.train & 2) != 0,
                    tr("Pulling the lever back stops the train at Stop first; pull again to go into reverse.",
@@ -1494,6 +1504,10 @@ MenuResult choose_row(int id, int c, MenuState& s) {
         }
         case kRowShip: s.boat = (s.boat & ~1) | (c == 1 ? 1 : 0); break;
         case kRowTrain: s.train = (s.train & ~1) | (c == 1 ? 1 : 0); break;
+        case kRowTrainSpeed:
+            if (s.rom_patched || c < 0 || c > 2) return MenuResult::None;
+            s.train_speed = c;
+            break;
         case kRowTrainDetent:
             if (!(s.train & 1)) return MenuResult::None;
             s.train = (s.train & ~2) | (c == 1 ? 2 : 0);
