@@ -1,19 +1,24 @@
-// The selector's highlight in the Single layout: a gold line with a dark edge and a soft warm glow, and corner brackets
-// that breathe outward (LinkFarore's PH-PC-Recomp, runtime/src/single.c `focus_ring`, GPL-2.0-or-later), its lines a
-// share of the window's height, not of a DS pixel. The other layouts keep choice_highlight's plain frame.
+// The one highlight of every selector - a question's answers (choice_select.hpp), a shop's wares and buttons
+// (shop_select.hpp), the menu bars (menu_select.hpp) - in both games and every layout: a gold line with a dark edge and
+// a soft warm glow, and corner brackets that breathe outward (LinkFarore's PH-PC-Recomp, runtime/src/single.c
+// `focus_ring`, GPL-2.0-or-later), its lines a share of the picture's height, not of a DS pixel. Plain geometry, no GL
+// (engine/tests/test_choice_select.cpp).
 #pragma once
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 
-#include "gl_present.hpp"
+#include "layout.hpp"
 
 namespace ntr {
 
-// `box`: the thing chosen, window pixels; `window_h`: the window's height; `seconds`: a clock; `alpha` 0..1.
-inline void focus_ring(GlPresenter& gl, Rect box, float window_h, double seconds, float alpha = 1.0f) {
+// `box`: the thing chosen, window pixels; `picture_h`: the height of the picture it is in (the window's in Single, else
+// the touch screen's as shown); `seconds`: a clock; `alpha` 0..1 (the game's own fade: the ring goes dark with it).
+// `draw(rect, radius, argb, border)`: a rounded rectangle, filled (border 0) or a line that wide inside its edge.
+template <class Draw>
+void focus_ring(Rect box, float picture_h, double seconds, float alpha, const Draw& draw) {
     if (box.w <= 0 || box.h <= 0 || alpha <= 0) return;
-    const float T = std::max(1.5f, window_h * 0.008f), pad = window_h * 0.006f;
+    const float T = std::max(1.5f, picture_h * 0.008f), pad = picture_h * 0.006f;
     box = {box.x - pad, box.y - pad, box.w + 2 * pad, box.h + 2 * pad};
     const float breath = 0.5f + 0.5f * float(std::sin(std::fmod(seconds, 1000.0) * 3.2));
     const float r = std::min(std::min(box.w, box.h) * 0.22f, T * 6.0f);
@@ -22,10 +27,9 @@ inline void focus_ring(GlPresenter& gl, Rect box, float window_h, double seconds
     };
     // A band `from`..`to` outside the box's edge (negative: inside it).
     const auto band = [&](float from, float to, uint32_t argb) {
-        const Rect q{box.x - to, box.y - to, box.w + 2 * to, box.h + 2 * to};
-        gl.round_rect(q, std::max(1.0f, r + to), argb, to - from);
+        draw(Rect{box.x - to, box.y - to, box.w + 2 * to, box.h + 2 * to}, std::max(1.0f, r + to), argb, to - from);
     };
-    gl.round_rect(box, r, color(0xFFF2C8, (22 + 18 * breath) / 256.0f));  // the warm tint
+    draw(box, r, color(0xFFF2C8, (22 + 18 * breath) / 256.0f), 0.0f);  // the warm tint
     constexpr int kGlow = 6;
     const float soft = T * (3.0f + 2.0f * breath), step = soft / kGlow;
     for (int i = 0; i < kGlow; i++) {
@@ -42,8 +46,8 @@ inline void focus_ring(GlPresenter& gl, Rect box, float window_h, double seconds
         for (int k = 0; k < 4; k++) {
             const bool right = k & 1, low = k & 2;
             const float x = (right ? box.x + box.w + out : box.x - out) + o, y = (low ? box.y + box.h + out : box.y - out) + o;
-            gl.round_rect({right ? x - len : x, low ? y - thick : y, len, thick}, thick * 0.5f, c);
-            gl.round_rect({right ? x - thick : x, low ? y - len : y, thick, len}, thick * 0.5f, c);
+            draw(Rect{right ? x - len : x, low ? y - thick : y, len, thick}, thick * 0.5f, c, 0.0f);
+            draw(Rect{right ? x - thick : x, low ? y - len : y, thick, len}, thick * 0.5f, c, 0.0f);
         }
     }
 }

@@ -143,6 +143,7 @@ void buttons() {
     const std::vector<ShopWare> b{quit, buy};
     ShopSelect::Out o = s.step(b, ntr::KeyA, ntr::KeyA);
     CHECK(highlighted(s) == 0x90 && s.highlighted_flat() && !o.touch);
+    for (int i = 0; i < 120; i++) CHECK(!s.step(b, i % 8 ? 0u : ntr::KeyA, i % 8 ? 0u : ntr::KeyA).touch);  // (mashed: never Buy)
     arm(s, b);
     s.step(b, ntr::KeyRight, ntr::KeyRight);
     CHECK(highlighted(s) == 0x91);

@@ -2111,7 +2111,8 @@ public:
             // layout's shop page names its keys, so they work on it with no controller too, whatever the settings)
             if (((buttons_on && s_.choice_select.load()) || shop_page_) && answers.empty()) wares = shop_wares(f);
             if (!wares.empty()) turn_page = false;
-            choice_ = choice_sel_.step(answers, held, pressed, stick_x, stick_y, turn_page ? &page : nullptr);
+            choice_ = choice_sel_.step(answers, held, pressed, stick_x, stick_y, turn_page ? &page : nullptr, false,
+                                        !pointer_.shown());
             held &= ~choice_.keys, pressed &= ~choice_.keys;
             // The shop's selector (shop_select.hpp): in a shop, the D-pad or the stick moves a highlight between the
             // wares and A picks the highlighted one up (a tap on it); the shop's question after it is the choice
@@ -4420,6 +4421,7 @@ private:
         ntr::set_even_veil(single && view.layout == Layout::Single);
         ntr::set_full_bars(single && view.layout == Layout::Single);
         ring_h_ = single && view.layout == Layout::Single ? float(h) : 0.0f;
+        ring_light_ = ntr::screen_fade(frame, 1);
         // (Gleeok's heads are placed from what the game reads: without this the two lists have them in two places; in every
         // layout with the one camera, not only Single; the Shooting Range has its own framing)
         ffcc_seam_raw_read = (seam && !range_cam_) || far_view ? 1 : 0;
@@ -4571,15 +4573,11 @@ private:
                 ntr::ChoiceBox b;
                 const bool lit = (choice_.active && choice_sel_.highlighted(b)) || (menu_.active && menu_sel_.highlighted(b));
                 if (lit) {  // the choice selector's highlight, or the menu selector's
-                    ntr::HighlightRect rects[ntr::kHighlightRects];
-                    const int n = ntr::choice_highlight(b, flat, bot_extra, rects, hud_moves, hud_move_count);
-                    draw_choice(rects, n);
+                    draw_choice(ntr::choice_place(b, flat, bot_extra, hud_moves, hud_move_count), flat);
                 } else if (ntr::ChoiceBox w; shop_.active && shop_sel_.highlighted(w)) {  // the shop selector's highlight
-                    ntr::HighlightRect rects[ntr::kHighlightRects];
                     const bool button = shop_sel_.highlighted_flat();  // (a 2D button: goes with the wide HUD's moves)
-                    const int n = ntr::choice_highlight(w, v.bottom, bot_extra, rects,
-                                                        button ? hud_moves : nullptr, button ? hud_move_count : 0);
-                    draw_choice(rects, n);
+                    draw_choice(ntr::choice_place(w, v.bottom, bot_extra, button ? hud_moves : nullptr,
+                                                  button ? hud_move_count : 0), v.bottom);
                 } else if (aim_active_) {  // the item-aware aiming's marks, else cannon crosshair, else pointer (aim_hud.hpp)
                     if (aim_targeted_) ntr::draw_target_hud(*gl_, v.bottom, bot_extra, targets_.hud());
                     ntr::draw_aim_hud(*gl_, v.bottom, bot_extra, aim_hud_);
@@ -5351,12 +5349,14 @@ private:
     ntr::SingleBoards boards_;       // the menu board and the file select (single_draw.hpp)
     ntr::FishView fish_view_;        // fishing in Single: the catch (single_screen.hpp)
     bool range_cam_ = false;         // the Shooting Range drawn as one picture
-    // A selector's highlight: the gold ring in Single (focus_ring.hpp; `rects[0]` is the thing itself), else its frame.
-    void draw_choice(const ntr::HighlightRect* rects, int n) {
-        if (ring_h_ > 0 && n > 0) return ntr::focus_ring(*gl_, rects[0].r, ring_h_, double(SDL_GetTicks()) / 1000.0);
-        for (int i = 0; i < n; i++) gl_->fill(rects[i].r, rects[i].argb);
+    // A selector's highlight, the same for all of them and in every layout (focus_ring.hpp). `place`: the thing chosen,
+    // `screen`: the touch screen, as shown.
+    void draw_choice(const ntr::Rect& place, const ntr::Rect& screen) {
+        ntr::focus_ring(place, ring_h_ > 0 ? ring_h_ : screen.h, double(SDL_GetTicks()) / 1000.0, ring_light_,
+                        [this](const ntr::Rect& r, float radius, uint32_t argb, float border) { gl_->round_rect(r, radius, argb, border); });
     }
     float ring_h_ = 0;  // (the window's height in Single, else 0)
+    float ring_light_ = 1;  // (the touch screen's own fade: 1 lit, 0 dark)
     ntr::SingleOneCamera one_cam_;   // two-screen 3D as one picture (single_draw.hpp, ntr/seam_camera.h)
     int gauge_in_ = 0;                // fishing's gauge this far in, clear of the phone's buttons (DS pixels)
     bool fishing_wide_ = false;       // (boss_cam_extra_ is fishing's: the two screens joined)

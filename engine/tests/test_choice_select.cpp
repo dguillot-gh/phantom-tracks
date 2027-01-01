@@ -1,10 +1,12 @@
 // The dialogue choice selector (frontend/src/choice_select.hpp): finding the answers among the text boxes, Up / Down,
-// A's tap, and the keys kept from the game.
+// A's tap, B's, and the keys kept from the game; the ring round the chosen one
+// (frontend/src/focus_ring.hpp).
 #include <cstdint>
 #include <cstdio>
 #include <vector>
 
 #include "choice_select.hpp"
+#include "focus_ring.hpp"
 
 static int failures = 0;
 #define CHECK(cond)                                                                       \
@@ -135,8 +137,8 @@ void lost() {
     ChoiceSelect::Out p = d.step(answers(), ntr::KeyDown, 0);
     CHECK(d.index() == 0 && (p.keys & ntr::KeyDown));
     // Not the selector's keys: the game's.
-    p = d.step(answers(), ntr::KeyB | ntr::KeyL, ntr::KeyB);
-    CHECK((p.keys & (ntr::KeyB | ntr::KeyL)) == 0);
+    p = d.step(answers(), ntr::KeyL | ntr::KeyX, ntr::KeyX);
+    CHECK((p.keys & (ntr::KeyL | ntr::KeyX)) == 0);
 }
 // Phantom Hourglass's Yes / No (as logged in game: "Eh? You want to leave this island?"): the question's box and one
 // box beside it with an answer on each line.
@@ -271,6 +273,100 @@ void starts_on_the_last() {
     c.step(answers(), 0, 0, 0, 0, nullptr, true);
     CHECK(c.index() == last - 1);
 }
+// B chooses the last answer ("No"), wherever the highlight is; not while the pointer is up (its B puts it away).
+void b_is_the_last() {
+    ChoiceSelect c;
+    idle(c, ChoiceSelect::kArmFrames);
+    ChoiceSelect::Out o = c.step(answers(), ntr::KeyB, ntr::KeyB);
+    CHECK(o.touch && o.x == 200 && o.y == 112 && (o.keys & ntr::KeyB) && c.index() == 1);
+    for (int i = 0; i < 12; i++) CHECK(c.step({}, ntr::KeyB, 0).keys & ntr::KeyB);  // (held: no roll after it)
+    c.step({}, 0, 0);
+    CHECK(c.step({}, ntr::KeyB, ntr::KeyB).keys == 0);  // (a new press: the game's)
+    ChoiceSelect p;
+    for (int i = 0; i < 40; i++) p.step(answers(), 0, 0, 0, 0, nullptr, false, false);
+    o = p.step(answers(), ntr::KeyB, ntr::KeyB, 0, 0, nullptr, false, false);
+    CHECK(!o.touch && !(o.keys & ntr::KeyB) && p.index() == 0);
+}
+
+// The text before the answers skipped with A or B, held or pressed again and again: never an answer. Left alone for a
+// moment, the next press is one.
+void never_from_the_text() {
+    for (const uint32_t key : {uint32_t(ntr::KeyA), uint32_t(ntr::KeyB)}) {
+        for (const int every : {2, 4, 8, 12, 15}) {  // (frames from press to press)
+            ChoiceSelect c;
+            const ChoiceBox page = ntr::message_box({kQuestion});
+            for (int i = 0; i < 60; i++) c.step({}, i % every ? 0u : key, i % every ? 0u : key, 0, 0, &page);
+            for (int i = 0; i < 8; i++) c.step({}, 0, 0);  // (the page's own tap over)
+            for (int i = 0; i < 300; i++) {
+                const ChoiceSelect::Out o = c.step(answers(), i % every ? 0u : key, i % every ? 0u : key);
+                CHECK(!o.touch);
+                CHECK(i % every || (o.keys & key));  // (nor does the game see it)
+            }
+            idle(c, ntr::PressGuard::kQuietFrames);
+            CHECK(c.step(answers(), key, key).touch);
+        }
+        ChoiceSelect h;  // (held all through)
+        for (int i = 0; i < 100; i++) CHECK(!h.step(answers(), key, i == 0 ? key : 0u).touch);
+        idle(h, ntr::PressGuard::kQuietFrames);
+        CHECK(h.step(answers(), key, key).touch);
+    }
+}
+
+// The bubbles still up a while after one is chosen: the highlight does not jump back to the first. The next question,
+// as many answers, starts on its first again.
+void stays_on_the_chosen() {
+    ChoiceSelect c;
+    idle(c, ChoiceSelect::kArmFrames);
+    c.step(answers(), ntr::KeyDown, ntr::KeyDown);
+    CHECK(c.step(answers(), ntr::KeyA, ntr::KeyA).touch);
+    int down = 1;
+    for (int i = 0; i < 15; i++) down += c.step(answers(), 0, 0).touch;
+    CHECK(down == ChoiceSelect::kTapFrames && c.index() == 1);
+    // (not taken by the game: a press counts again)
+    idle(c, ChoiceSelect::kArmFrames);
+    CHECK(c.step(answers(), ntr::KeyA, ntr::KeyA).touch);
+    for (int i = 0; i < 6; i++) c.step(answers(), 0, 0);
+    ChoiceBox h;
+    for (int i = 0; i <= ChoiceSelect::kPickedLost; i++) c.step({}, 0, 0);
+    CHECK(!c.highlighted(h));  // (gone with its bubble)
+    c.step(answers(), 0, 0);
+    CHECK(c.index() == 0);
+}
+
+// The ring: round the answer as shown, in any window; its lines a share of the picture's height; dark with the game's
+// fade, and nothing at all once that is black.
+void ring() {
+    struct Shape {
+        float w, h;
+        int extra;
+    };
+    for (const Shape& s : {Shape{1024, 768, 0}, Shape{1280, 800, 26}, Shape{1920, 1080, 43}, Shape{2560, 1080, 100}, Shape{700, 900, 0}}) {
+        const float sh = std::min(s.h, s.w * 192.0f / (256.0f + 2.0f * float(s.extra)));
+        const ntr::Rect screen{0, s.h - sh, s.w, sh};
+        const ntr::Rect at = ntr::choice_place(kYeah, screen, s.extra);
+        const float px = s.w / (256.0f + 2.0f * float(s.extra));
+        CHECK(std::fabs(at.x - (152.0f + float(s.extra)) * px) < 0.1f && std::fabs(at.w - 96.0f * px) < 0.1f);
+        CHECK(std::fabs(at.y - (screen.y + 104.0f * sh / 192.0f)) < 0.1f && std::fabs(at.h - 16.0f * sh / 192.0f) < 0.1f);
+        for (const double t : {0.0, 0.5, 1.5}) {
+            int n = 0, gold = 0;
+            const float reach = sh * 0.06f;
+            ntr::focus_ring(at, sh, t, 1.0f, [&](const ntr::Rect& r, float radius, uint32_t argb, float border) {
+                n++, gold += argb == 0xFFFFDF78u;
+                CHECK(r.w > 0 && r.h > 0 && radius >= 0 && border >= 0);
+                CHECK(r.x > at.x - reach && r.y > at.y - reach && r.x + r.w < at.x + at.w + reach && r.y + r.h < at.y + at.h + reach);
+            });
+            CHECK(n == 26 && gold == 1);
+        }
+        uint32_t most = 0;
+        ntr::focus_ring(at, sh, 0, 0.5f, [&](const ntr::Rect&, float, uint32_t argb, float) { most = std::max(most, argb >> 24); });
+        CHECK(most == 128);
+        ntr::focus_ring(at, sh, 0, 0.0f, [&](const ntr::Rect&, float, uint32_t, float) { CHECK(false); });
+    }
+    // A piece the widescreen moved takes its answer along.
+    ntr::HudMove m;
+    m.x0 = 128, m.y0 = 0, m.x1 = 256, m.y1 = 192, m.dx = 40;
+    CHECK(ntr::choice_place(kYeah, {0, 0, 336, 192}, 40, &m, 1).x == 152 + 40 + 40);
+}
 }  // namespace
 
 // A direction held while A turns the last page is the game's again once the tap is over; the A still held is not.
@@ -290,6 +386,10 @@ static void test_direction_held_through_talk() {
 int main() {
     test_direction_held_through_talk();
     starts_on_the_last();
+    b_is_the_last();
+    never_from_the_text();
+    stays_on_the_chosen();
+    ring();
     message();
     item_message();
     pointer_in_conversation();
