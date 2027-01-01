@@ -110,6 +110,10 @@ int main() {
         Shot s;
         for (int i = 0; i < 200; i++) a.step(true, 0), s = a.shot(game(), link, w);
         CHECK(s.pos.z < 0);
+        // right at his back: from high up, and never so near that he is out of the picture
+        const Vec close{5, 0, -0.6f};
+        for (int i = 0; i < 200; i++) a.step(true, 0), s = a.shot(game(), close, w);
+        CHECK(len(s.pos - s.look) > 4 && std::asin((s.pos.y - s.look.y) / len(s.pos - s.look)) > 60 * kDeg);
     }
     {  // another map, a state loaded: nothing left of it
         Aim a;

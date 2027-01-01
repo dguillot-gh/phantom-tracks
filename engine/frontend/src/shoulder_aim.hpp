@@ -25,7 +25,9 @@ constexpr float kFrame = 1.0f / 60.0f;
 constexpr float kHalfLens = 16 * kDeg;  // wider than the game's 6: nearer to Link, and the land ahead in the picture
 constexpr float kPitch = 25 * kDeg;     // (the top of the picture stays below the horizon: there is no sky there)
 constexpr float kSize = 1.5f;           // Link this much taller in the picture than in the game's own view
-constexpr float kUp = 1.1f, kAhead = 1.3f, kRight = 0.7f;  // it looks past him: above his feet, ahead, to his right
+constexpr float kUp = 1.1f, kAhead = 1.3f, kRight = 0.9f;  // it looks past him: above his feet, ahead, to his right
+constexpr float kSteep = 75 * kDeg;     // a wall right behind him: it looks over it from as high as this...
+constexpr float kNear = 0.65f;          // ...rather than come nearer than this part of the way (he would leave the picture)
 constexpr float kSpeed = 200 * kDeg;      // the most it turns in a second...
 constexpr float kBackSpeed = 300 * kDeg;  // ...and on the way back to the player's view
 constexpr float kPick = 900 * kDeg;       // how fast it gets to that speed (a second, a second)
@@ -37,6 +39,13 @@ inline float wrap(float a) { return std::remainder(a, 2 * kPi); }
 
 // A push on the screen (x right, y down) in a view that stands at `view` round Link, as a way in the world.
 inline float way_of(float x, float y, float view) { return wrap(view + std::atan2(x, y)); }
+
+// The lowest view from kPitch up that no wall cuts short; with none, the steepest, nearly from above.
+inline lowcam::View over_walls(const lowcam::Walls& w, Vec focus, Vec head, float yaw, float want) {
+    for (float p = kPitch; p < kSteep; p += 5 * kDeg)
+        if (const float d = lowcam::room(w, focus, head, p, yaw, want); d >= kNear * want) return {p, d};
+    return {kSteep, std::max(kNear * want, lowcam::room(w, focus, head, kSteep, yaw, want))};
+}
 
 class Aim {
 public:
@@ -105,11 +114,11 @@ public:
         const Vec right{std::cos(yaw), 0, -std::sin(yaw)}, ahead{-std::sin(yaw), 0, -std::cos(yaw)};
         const Vec focus = foot_ + Vec{0, kUp, 0} + right * kRight + ahead * kAhead, head = foot_ + Vec{0, lowcam::kHeadUp, 0};
         const float want = 29.0f * std::tan(6 * kDeg) / std::tan(kHalfLens) / kSize;
-        const lowcam::View v = lowcam::clear_view(walls, focus, head, kPitch, yaw, want);
+        const lowcam::View v = over_walls(walls, focus, head, yaw, want);
         if (!settled_) now_ = v, settled_ = true;
         now_.pitch += (v.pitch - now_.pitch) * 0.10f;
         now_.dist += (v.dist - now_.dist) * (v.dist < now_.dist ? 0.30f : 0.06f);
-        now_.dist = std::min(now_.dist, std::max(lowcam::kNearest, lowcam::room(walls, focus, head, now_.pitch, yaw, want)));
+        now_.dist = std::min(now_.dist, std::max(kNear * want, lowcam::room(walls, focus, head, now_.pitch, yaw, want)));
         Shot out;
         const float t0 = std::tan(own.half_lens);
         out.look = own.look + (focus - own.look) * w;
