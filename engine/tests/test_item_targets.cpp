@@ -590,6 +590,42 @@ void test_the_pen_goes_to_the_target() {
     }
 }
 
+// One of a boomerang's path that leaves the picture for a moment is still in it; gone for long, it is not. Each is in it once.
+void test_boomerang_path_keeps_what_hides() {
+    for (const int hidden : {25, 80}) {
+        ntr::TargetList all, less;
+        all.push(make_cand(1, 128, 50, 0.0f, 2.0f));
+        all.push(make_cand(2, 200, 50, 3.0f, 2.0f));
+        less.push(make_cand(2, 200, 50, 3.0f, 2.0f));
+        Rig rig;
+        const ItemRow& r = kItems[3];
+        ntr::AimRaw raw;
+        for (int f = 0; f < 5; f++) rig.step(r.item, all, ctx_for(r), raw);
+        assert(rig.targets.selected() == 1);
+        raw.rt = 1;
+        for (int f = 0; f < 5; f++) rig.step(r.item, all, ctx_for(r), raw);
+        for (const float way : {1.0f, -1.0f, 1.0f}) {
+            raw.rx = way;
+            for (int f = 0; f < 4; f++) rig.step(r.item, all, ctx_for(r), raw);
+            raw.rx = 0;
+            for (int f = 0; f < 5; f++) rig.step(r.item, all, ctx_for(r), raw);
+        }
+        for (int f = 0; f < hidden; f++) rig.step(r.item, less, ctx_for(r), raw);
+        int marks = 0;
+        for (int i = 0; i < rig.targets.hud().marker_count; i++) marks += rig.targets.hud().markers[i].queue_number > 0;
+        assert(marks == (hidden < 40 ? 2 : 1));
+        raw.rt = 0;
+        bool past_first = false, at_second = false;
+        for (int f = 0; f < 300; f++) {
+            const ntr::AimOut o = rig.step(r.item, less, ctx_for(r), raw);
+            if (!o.touch.on) continue;
+            past_first |= std::abs(o.touch.x - 128) <= 2 && std::abs(o.touch.y - 50) <= 2;
+            at_second |= std::abs(o.touch.x - 200) <= 2 && std::abs(o.touch.y - 50) <= 2;
+        }
+        assert(at_second && past_first == (hidden < 40));
+    }
+}
+
 // A boomerang through several: held, flicked to the next, let go; the path begins at Link and passes each in order.
 void test_boomerang_path_through_targets() {
     ntr::TargetList list;
@@ -945,6 +981,7 @@ int main() {
     test_no_target_is_item_aware();
     test_the_pen_goes_to_the_target();
     test_boomerang_path_through_targets();
+    test_boomerang_path_keeps_what_hides();
     test_choosing_nearest_and_ahead();
     test_choosing_sticky_and_disappear_and_none();
     test_hidden_done_unknown_boss_and_lockon();

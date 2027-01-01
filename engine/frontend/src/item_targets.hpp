@@ -219,6 +219,7 @@ public:
     bool is_free_aim() const { return free_aim_; }
     bool missed() const { return miss_; }
     int boomerang_queue_count() const { return boom_count_; }
+    uint64_t boomerang_queue_id(int i) const { return i >= 0 && i < boom_count_ ? boom_ids_[i] : 0; }
     bool has_rope_anchor() const { return rope_active_; }
 
     // Pure helper: returns true if this item kind participates in targeting at all.
@@ -321,6 +322,12 @@ private:
     static constexpr int kUnseen = 12;  // frames
     TargetCandidate last_;
     int unseen_ = 0;
+    static constexpr int kUnseenInPath = 40;  // (of a boomerang's path)
+    struct Kept {
+        TargetCandidate target;
+        int unseen = 0;
+    };
+    Kept kept_[kMaxBoomerangQueue];
     bool keys_ = false;
     ItemTargetEngine engine_;
     TargetHudState hud_;
