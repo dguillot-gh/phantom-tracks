@@ -256,7 +256,7 @@ static bool nearest_target(const AimCtx& c, float x, float y, float radius, floa
 // up at once. True: the pen is wanted down at want_.
 bool ItemAim::route_step(const AimCtx& c, const In& in) {
     if (!routing_) {
-        routing_ = true, route_had_ = true, leg_ = leg_hold_ = leg_near_ = 0;
+        routing_ = true, route_had_ = true, leg_ = leg_hold_ = leg_near_ = leg_still_ = 0, leg_off_ = 1e9f;
         drawing_ = walking_back_ = seeded_ = to_lock_ = false, use_drop_ = 0, trail_n_ = 0;
         want_x_ = clamp_x(c.anchor_x), want_y_ = clamp_y(c.anchor_y);
         return true;
@@ -267,14 +267,34 @@ bool ItemAim::route_step(const AimCtx& c, const In& in) {
     constexpr int kRouteHold = 1, kRouteNear = 4;
     pen_.set_max_step(kRouteStep);
     if (leg_ >= c.route) return false;
-    const float dx = clamp_x(c.route_x[leg_]) - want_x_, dy = clamp_y(c.route_y[leg_]) - want_y_, d = std::hypot(dx, dy);
+    // A point off the picture: the pen goes as far as the picture does on the straight way there and waits, for the camera
+    // follows it, unless that brings the point no nearer.
+    constexpr int kRouteStill = 16;
+    float to_x = c.route_x[leg_], to_y = c.route_y[leg_];
+    const float off = c.route_waits ? std::max({2.0f - to_x, to_x - 253.0f, 2.0f - to_y, to_y - 189.0f, 0.0f}) : 0.0f;
+    if (off > 0) {
+        const float from_x = leg_ > 0 ? c.route_x[leg_ - 1] : c.anchor_x, from_y = leg_ > 0 ? c.route_y[leg_ - 1] : c.anchor_y;
+        float part = 1.0f;
+        const auto within = [&part](float from, float way, float least, float most) {
+            if (from + way > most) part = std::min(part, std::max(0.0f, most - from) / way);
+            else if (from + way < least) part = std::min(part, std::max(0.0f, from - least) / -way);
+        };
+        within(from_x, to_x - from_x, 4.0f, 251.0f), within(from_y, to_y - from_y, 4.0f, 187.0f);
+        to_x = from_x + (to_x - from_x) * part, to_y = from_y + (to_y - from_y) * part;
+    }
+    const float dx = clamp_x(to_x) - want_x_, dy = clamp_y(to_y) - want_y_, d = std::hypot(dx, dy);
     const float v = std::min(d, pen_.max_step());
     if (d > 0.01f) want_x_ += dx / d * v, want_y_ += dy / d * v;
     const bool there = d - v < 1.0f && std::hypot(pen_.pen_x() - want_x_, pen_.pen_y() - want_y_) < 1.5f;
     leg_hold_ = there ? leg_hold_ + 1 : 0;
     // (an enemy walking on is never quite reached: the pen stays a pixel or two behind)
     leg_near_ = d - v < 1.0f ? leg_near_ + 1 : 0;
-    if (leg_hold_ >= kRouteHold || leg_near_ >= kRouteNear) leg_++, leg_hold_ = leg_near_ = 0;
+    if (off > 0) {
+        leg_still_ = off < leg_off_ - 0.25f || !leg_near_ ? 0 : leg_still_ + 1;
+        leg_off_ = std::min(leg_off_, off);
+        if (leg_still_ < kRouteStill) return true;
+    }
+    if (leg_hold_ >= kRouteHold || leg_near_ >= kRouteNear) leg_++, leg_hold_ = leg_near_ = leg_still_ = 0, leg_off_ = 1e9f;
     return leg_ < c.route;
 }
 

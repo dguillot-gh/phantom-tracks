@@ -119,6 +119,9 @@ go to, small dots on the others. Use (RT or A) sends it there.
 - **Aim freely:** hold the right stick for 0.2 seconds; let it rest for 0.25 seconds to have the targets back. The mouse and
   a finger aim as they always do.
 - **Boomerang:** let go of Use to throw it. Hold Use and flick to add up to five targets in order; **B** takes the last off.
+  Of round crystals in a row, one can be left out: take it off with B and flick the same way again. It is passed over, and
+  the boomerang flies round it. The line shown is the way it will fly. A crystal a little off the picture is marked at the
+  picture's edge, and the picture follows the throw there.
 - **Nothing to hold:** with Item ready set to Toggle (Controls, or Accessibility) a press of L or R readies the item and
   another puts it away. A boomerang thrown at its targets puts itself away.
 - **What is marked:** enemies, for the bow, the boomerang, bombs, the hammer and the Grappling Hook (Phantom Hourglass), the
@@ -138,7 +141,7 @@ L with RT or A still works as in Targets.
 - **Hold:** the item is out and Link stands still. Flick either stick, or press a direction key, for another target. **Let go**
   to use it.
 - **Boomerang:** the first mark is number 1. Each flick adds one, up to five; a stick kept out goes on adding that way. With
-  nothing that way, a stick kept out draws the path by hand.
+  nothing that way, a stick kept out draws the path by hand. B and the same flick again leave a crystal out, as in Targets.
 - **B** takes a step back: the last mark off, or from aiming by hand back to the marks. With nothing left to take back it puts
   the item away unused.
 - **Aim by hand:** keep the stick out for 0.3 seconds, or move the mouse. It stays that way until B.

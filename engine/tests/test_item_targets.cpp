@@ -5,12 +5,15 @@
 #include "one_button.hpp"
 #include "target_hud.hpp"
 
+#include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <initializer_list>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace {
 
@@ -707,6 +710,395 @@ void test_boomerang_path_through_targets() {
     assert(!rig.targets.throwing() && !rig.aim.pen_down());
 }
 
+// Orbs on the ground, seen from above: 25 pixels to a unit, Link in the middle of the picture. The boomerang's way goes round
+// those that are not its next mark, the line shown is the way the pen draws, and no part of it comes near them.
+struct Orbs {
+    static constexpr float kPx = 25.0f, kLinkX = 40.0f, kLinkZ = -7.0f;  // (where he stands in the world)
+    ntr::TargetList list;
+    ntr::ItemTargetEngine eng;
+    ntr::TargetHudState hud;
+    ntr::TargetInput in = base_input(ntr::TargetItemKind::Boomerang);
+    ntr::TargetOutput out;
+    float link_y;  // on the screen
+
+    explicit Orbs(float at = 150.0f) : link_y(at) {
+        in.player_screen_x = 128, in.player_screen_y = link_y, in.facing_z = -1;
+        list.link_x = kLinkX, list.link_z = kLinkZ;
+        list.ground = [at](float x, float z, float& sx, float& sy) { return sx = 128 + (x - kLinkX) * kPx, sy = at + (z - kLinkZ) * kPx, true; };
+    }
+    void orb(uint64_t id, float dx, float dz, bool marked = true) {
+        ntr::TargetCandidate c = make_cand(id, 128 + dx * kPx, link_y + dz * kPx - 6, dx, dz, ntr::TargetKind::Switch);
+        c.has_aim = true, c.aim_x = 128 + dx * kPx, c.aim_y = link_y + dz * kPx;  // (its mark sits higher than the pen goes)
+        if (marked) list.push(c);
+        list.push_in_way(id, dx, dz);
+    }
+    void step() { out = eng.update(in, list, hud); }
+    void hold() { step(), in.use_held = true, step(); }
+    void flick(float x, float y = 0) { in.stick_x = x, in.stick_y = y, step(), in.stick_x = in.stick_y = 0, step(); }
+    void back() { in.cancel_pressed = true, step(), in.cancel_pressed = false, step(); }
+    // The line shown, then let go: the pen's way is the very same.
+    void let_go(std::initializer_list<uint64_t> marks) {
+        const ntr::TargetHudState shown = hud;
+        in.use_held = false, step();
+        assert(out.action == ntr::TargetActionKind::PolylineStroke && out.point_count == shown.path_count);
+        std::vector<uint64_t> met;
+        for (int i = 0; i < out.point_count; i++) {
+            const ntr::TargetPoint &a = out.points[i], &b = shown.path_points[i];
+            assert(a.x == b.x && a.y == b.y && a.id == b.id && a.x >= 2 && a.x <= 253 && a.y >= 2 && a.y <= 189);
+            if (a.id) met.push_back(a.id);
+        }
+        assert(met == std::vector<uint64_t>(marks));
+    }
+    float nearest(uint64_t id) const {  // (units) to any part of the way that does not end there
+        float x = 0, y = 0, best = 1e9f;
+        for (int i = 0; i < list.in_way_count; i++)
+            if (list.in_way[i].id == id) x = 128 + list.in_way[i].x * kPx, y = link_y + list.in_way[i].z * kPx;
+        for (int i = 0; i + 1 < out.point_count; i++)
+            if (out.points[i].id != id && out.points[i + 1].id != id)
+                best = std::min(best, ntr::throw_way::to_segment(x, y, out.points[i].x, out.points[i].y, out.points[i + 1].x, out.points[i + 1].y) / kPx);
+        return best;
+    }
+};
+constexpr float kClearOf = 0.84f;  // units: the boomerang and an orb strike each other at 0.65
+
+void test_boomerang_way_round_orbs() {
+    const auto row = [](Orbs& o) { for (int i = 0; i < 5; i++) o.orb(uint64_t(i + 1), float(i - 2) * 2, -4); };
+    {  // the row as in the game: the 2nd, the 4th, the 1st, the 3rd and the 5th
+        Orbs o;
+        row(o);
+        o.hold();  // (the one in front of him)
+        assert(o.eng.selected_id() == 3);
+        o.eng.reset(), o.in.use_held = false;
+        o.step(), o.flick(-1), o.in.use_held = true, o.step();
+        assert(o.eng.selected_id() == 2);
+        o.flick(1);
+        assert(o.eng.selected_id() == 3 && o.eng.boomerang_queue_count() == 2 && o.hud.path_count == 3);
+        o.back();
+        assert(o.eng.selected_id() == 2 && o.eng.boomerang_queue_count() == 1);
+        o.flick(1);  // (past the one taken off, and round it)
+        assert(o.eng.selected_id() == 4 && o.eng.boomerang_queue_count() == 2 && o.hud.path_count > 3);
+        o.flick(-1);
+        assert(o.eng.selected_id() == 3);
+        o.back(), o.flick(-1);  // (past the 2nd as well: it is marked already)
+        assert(o.eng.selected_id() == 1 && o.eng.boomerang_queue_count() == 3);
+        o.flick(1);
+        assert(o.eng.selected_id() == 3 && o.eng.boomerang_queue_count() == 4);
+        o.flick(1);
+        assert(o.eng.selected_id() == 5 && o.eng.boomerang_queue_count() == 5 && !o.hud.path_too_long_flash);
+        o.let_go({2, 4, 1, 3, 5});
+        for (uint64_t id = 1; id <= 5; id++) assert(o.nearest(id) >= kClearOf);
+        for (int i = 1; i < o.out.point_count; i++) assert(o.out.points[i].y > o.link_y - 4 * Orbs::kPx - 1);  // (on his side)
+    }
+    {  // nothing in between: straight, as ever
+        Orbs o;
+        row(o);
+        o.hold(), o.flick(1), o.flick(1);
+        assert(o.hud.path_count == 4);
+        o.let_go({3, 4, 5});
+    }
+    {  // two in between; one of them off the picture or lit already, no mark on it
+        Orbs o;
+        for (const float x : {-3.0f, 3.0f}) o.orb(x < 0 ? 1 : 4, x, -4);
+        o.orb(2, -1, -4, false), o.orb(3, 1, -4, false);
+        o.step(), o.flick(-1), o.in.use_held = true, o.step(), o.flick(1);
+        assert(o.eng.boomerang_queue_count() == 2 && o.hud.path_count > 3);
+        o.let_go({o.hud.path_points[1].id, o.hud.path_points[o.hud.path_count - 1].id});
+        assert(o.nearest(2) >= kClearOf && o.nearest(3) >= kClearOf);
+    }
+    {  // close together, side by side: passed as far off as its neighbour, the mark itself, allows
+        Orbs o;
+        o.orb(1, -1, -4), o.orb(2, 0, -4), o.orb(3, 1, -4);
+        o.hold();
+        assert(o.eng.selected_id() == 2);
+        o.flick(-1), o.back(), o.back();
+        o.eng.reset(), o.in.use_held = false, o.step(), o.flick(-1), o.in.use_held = true, o.step(), o.flick(1), o.back(), o.flick(1);
+        assert(o.hud.path_count > 3);
+        o.let_go({1, 3});
+        assert(o.nearest(2) >= kClearOf);
+    }
+    {  // one between Link and the mark
+        Orbs o;
+        o.orb(1, 0, -2, false), o.orb(2, 0, -4);
+        o.hold();
+        assert(o.hud.path_count > 2);
+        o.let_go({2});
+        assert(o.nearest(1) >= kClearOf);
+    }
+    {  // a row at the picture's lower edge, no room on that side: round the other one, and never off the picture
+        Orbs o(180);
+        o.orb(1, -4, 0), o.orb(2, -2, 0, false), o.orb(3, 2, 0);
+        o.in.player_screen_y = 180;
+        o.step(), o.flick(-1), o.in.use_held = true, o.step();
+        o.let_go({1});
+        assert(o.nearest(2) >= kClearOf);
+        for (int i = 1; i < o.out.point_count; i++) assert(o.out.points[i].y <= 187 && (o.out.points[i].id || o.out.points[i].y < 170));
+    }
+    for (int turn = 0; turn < 12; turn++) {  // no way round (a whole ring of them, however it lies): straight, and shown so
+        Orbs o;
+        const float by = float(turn) * 0.0436f;
+        o.orb(1, 0, -4);
+        for (int i = 0; i < 12; i++) o.orb(uint64_t(10 + i), 1.6f * std::cos(float(i) * 0.5236f + by), -4 + 1.6f * std::sin(float(i) * 0.5236f + by), false);
+        o.hold();
+        assert(o.hud.path_count == 2);
+        o.let_go({1});
+    }
+    {  // longer than the game keeps: the next mark is not taken, and the line says so
+        Orbs o;
+        for (int i = 0; i < 2; i++) o.orb(uint64_t(i + 1), i ? 4.8f : -4.8f, -5);
+        o.step(), o.flick(-1), o.in.use_held = true, o.step();
+        o.flick(1), o.flick(-1);
+        assert(o.eng.boomerang_queue_count() == 3 && !o.hud.path_too_long_flash);  // (26 units, 650 pixels)
+        o.flick(1);
+        assert(o.eng.boomerang_queue_count() == 3 && o.hud.path_too_long_flash);
+        o.let_go({o.hud.path_points[1].id, o.hud.path_points[2].id, o.hud.path_points[3].id});
+    }
+    {  // any row of orbs, any two of them: never near another, or straight
+        for (int gap = 4; gap <= 12; gap++)
+            for (int a = 0; a < 5; a++)
+                for (int b = 0; b < 5; b++) {
+                    ntr::WayBlock w[5];
+                    for (int i = 0; i < 5; i++) w[i] = {float(i - 2) * float(gap) * 0.25f, -4, uint64_t(i + 1)};
+                    const ntr::WayPoint t[2] = {{w[a].x, w[a].z, w[a].id}, {w[b].x, w[b].z, w[b].id}};
+                    if (a == b) continue;
+                    const ntr::ThrowWay way = ntr::throw_way::plan(t, 2, w, 5, [](float, float) { return true; });
+                    assert(way.clear && way.count >= 2 && way.count < 10 && way.p[way.count - 1].id == t[1].id);
+                    float x = 0, z = 0;
+                    uint64_t from = 0, leg = t[0].id;
+                    for (int i = 0; i < way.count; i++) {
+                        for (const ntr::WayBlock& k : w)
+                            if (k.id != from && k.id != leg) assert(ntr::throw_way::to_segment(k.x, k.z, x, z, way.p[i].x, way.p[i].z) >= 0.84f);
+                        x = way.p[i].x, z = way.p[i].z;
+                        if (way.p[i].id) from = way.p[i].id, leg = t[1].id;
+                    }
+                }
+    }
+}
+
+// A throw with no orb in it, meant or in the way, is what it was: the same points, no longer than before, and B takes a mark off
+// without the next flick going past it. Orbs elsewhere in the room change nothing.
+void test_boomerang_without_orbs_as_ever() {
+    for (const bool room_has_orbs : {false, true}) {
+        Orbs a, b;
+        b.list.ground = nullptr;  // (the way as it was: straight, measured on the screen)
+        for (Orbs* o : {&a, &b}) {
+            for (int i = 0; i < 4; i++) {
+                const float dx = float(i) * 1.2f - 1.8f;
+                ntr::TargetCandidate c = make_cand(uint64_t(i + 1), 128 + dx * Orbs::kPx, o->link_y - 4 * Orbs::kPx - 6, dx, -4, ntr::TargetKind::Enemy);
+                c.has_aim = true, c.aim_x = c.screen_x, c.aim_y = c.screen_y + 6;
+                o->list.push(c);
+            }
+            if (room_has_orbs && o == &a) o->orb(50, -4, 1, false), o->orb(51, 4, 1, false);
+            o->hold();
+            for (int k = 0; k < 12; k++) {
+                if (k % 5 == 3) o->back();
+                o->flick(k % 4 < 2 ? 1.0f : -1.0f);
+            }
+        }
+        assert(a.hud.path_count == b.hud.path_count && a.eng.selected_id() == b.eng.selected_id() && a.eng.boomerang_queue_count() == b.eng.boomerang_queue_count());
+        a.in.use_held = b.in.use_held = false, a.step(), b.step();
+        assert(a.out.point_count == b.out.point_count && a.out.point_count > 1);
+        for (int i = 0; i < a.out.point_count; i++)
+            assert(a.out.points[i].x == b.out.points[i].x && a.out.points[i].y == b.out.points[i].y && a.out.points[i].id == b.out.points[i].id && !a.out.points[i].bend);
+    }
+    Orbs o;  // (taken off and the same flick again: the same one)
+    for (int i = 0; i < 3; i++) o.list.push(make_cand(uint64_t(i + 1), 78 + float(i) * 50, 50, float(i - 1) * 2, -4, ntr::TargetKind::Enemy));
+    o.orb(50, -4, 1, false);
+    o.step(), o.flick(-1), o.in.use_held = true, o.step(), o.flick(1);
+    assert(o.eng.selected_id() == 2);
+    o.back(), o.flick(1);
+    assert(o.eng.selected_id() == 2);
+}
+
+// The pen, frame by frame: it goes through every corner of the way, and the bends stay where they are in the world while the
+// picture moves under them.
+void test_boomerang_pen_round_orbs() {
+    for (const float pan : {0.0f, 0.6f}) {
+        Rig rig;
+        const ItemRow& r = kItems[3];
+        float shift = 0;
+        const ntr::AimCtx at = ctx_for(r);
+        ntr::TargetList list;
+        const auto see = [&] {
+            const float ox = at.anchor_x - shift, oy = at.anchor_y;
+            list.clear();
+            list.ground = [ox, oy](float x, float z, float& sx, float& sy) { return sx = ox + x * 25, sy = oy + z * 25, true; };
+            for (int i = 0; i < 3; i++) {
+                const float dx = float(i - 1) * 2;
+                if (i != 1) list.push(make_cand(uint64_t(i + 1), ox + dx * 25, oy - 50, dx, -2, ntr::TargetKind::Switch));
+                list.push_in_way(uint64_t(i + 1), dx, -2);
+            }
+        };
+        ntr::AimRaw raw;
+        const auto run = [&](int frames) {
+            for (int f = 0; f < frames; f++) {
+                see();
+                ntr::AimCtx c = ctx_for(r);
+                c.anchor_x -= shift;
+                rig.step(r.item, list, c, raw);
+            }
+        };
+        run(5);
+        const bool left = rig.targets.selected() == 1;
+        raw.rt = 1, run(5), raw.rx = left ? 1.0f : -1.0f, run(4), raw.rx = 0, run(5);
+        const ntr::TargetHudState shown = rig.targets.hud();
+        assert(shown.path_count >= 4 && shown.path_points[2].bend);
+        raw.rt = 0;
+        int corner = 0;
+        bool drawn = false;
+        for (int f = 0; f < 300; f++) {
+            see();
+            ntr::AimCtx c = ctx_for(r);
+            c.anchor_x -= shift;
+            const ntr::AimOut o = rig.step(r.item, list, c, raw);
+            if (!o.touch.on) continue;
+            drawn = true;
+            const float x = float(o.touch.x) + shift, y = float(o.touch.y);  // (in the picture as it was)
+            if (corner < shown.path_count && std::hypot(x - shown.path_points[corner].x, y - shown.path_points[corner].y) <= 2.5f) corner++;
+            assert(std::hypot(x - at.anchor_x, y - (at.anchor_y - 50)) >= 0.75f * 25);  // (the orb in the middle)
+            shift += pan;
+        }
+        assert(drawn && corner == shown.path_count && !rig.targets.throwing() && !rig.aim.pen_down());
+    }
+}
+
+// Orbs above the picture, as from where the player stands in Snowdrift Station: marked all the same, and the pen waits at the
+// edge, on the straight way there, while the camera comes after it. A camera that stays where it is does not hold it for ever.
+void test_boomerang_past_the_edge() {
+    for (const float pan : {1.5f, 0.0f}) {
+        Rig rig;
+        const ItemRow& r = kItems[3];
+        float down = 0;  // (what the picture has moved)
+        const ntr::AimCtx at = ctx_for(r);
+        const float row = (-6 - at.anchor_y) / 25;  // units
+        ntr::TargetList list;
+        const auto see = [&] {
+            const float ox = at.anchor_x, oy = at.anchor_y + down;
+            list.clear();
+            list.ground = [ox, oy](float x, float z, float& sx, float& sy) { return sx = ox + x * 25, sy = oy + z * 25, true; };
+            for (int i = 0; i < 3; i++) {
+                const float dx = float(i - 1) * 2;
+                ntr::TargetCandidate c = make_cand(uint64_t(i + 1), ox + dx * 25, std::max(12.0f, oy + row * 25), dx, row, ntr::TargetKind::Switch);
+                c.has_aim = true, c.aim_x = ox + dx * 25, c.aim_y = oy + row * 25, c.at_edge = c.aim_y < 4;
+                if (i != 1) list.push(c);
+                list.push_in_way(uint64_t(i + 1), dx, row);
+            }
+        };
+        ntr::AimRaw raw;
+        const auto step = [&] {
+            see();
+            ntr::AimCtx c = ctx_for(r);
+            c.anchor_y += down;
+            return rig.step(r.item, list, c, raw);
+        };
+        const auto run = [&](int frames) { for (int f = 0; f < frames; f++) step(); };
+        run(5);
+        const bool left = rig.targets.selected() == 1;
+        raw.rt = 1, run(5), raw.rx = left ? 1.0f : -1.0f, run(4), raw.rx = 0, run(5);
+        const ntr::TargetHudState shown = rig.targets.hud();
+        assert(shown.path_count >= 4 && shown.path_points[1].id && shown.path_points[shown.path_count - 1].id);
+        raw.rt = 0;
+        int corner = 0, frames = 0;
+        float px = at.anchor_x, py = at.anchor_y;
+        for (int f = 0; f < 400; f++) {
+            const ntr::AimOut o = step();
+            if (!o.touch.on) continue;
+            frames++;
+            const float x = float(o.touch.x), y = float(o.touch.y) - down;  // (in the picture as it was)
+            if (pan > 0) {
+                float off = 1e9f;
+                for (int i = 0; i + 1 < shown.path_count; i++)
+                    off = std::min(off, ntr::throw_way::to_segment(x, y, shown.path_points[i].x, shown.path_points[i].y, shown.path_points[i + 1].x, shown.path_points[i + 1].y));
+                assert(off <= 3.0f && std::hypot(x - px, y - py) <= 24);  // (the line shown, and no leaps)
+            }
+            px = x, py = y;
+            if (corner < shown.path_count && std::hypot(x - shown.path_points[corner].x, y - shown.path_points[corner].y) <= 2.5f) corner++;
+            if (o.touch.y < 40) down += pan;
+        }
+        assert(frames > 0 && frames < 200 && !rig.targets.throwing() && !rig.aim.pen_down());
+        if (pan > 0) assert(corner == shown.path_count);
+    }
+    {  // one in the picture is marked before one that is not, whichever way he faces
+        Orbs o;
+        o.orb(1, 0, -7), o.orb(2, 0, 1);
+        o.list.items[0].at_edge = true;
+        o.hold();
+        assert(o.eng.selected_id() == 2);
+    }
+}
+
+// The games' side, as their code does it, on the ground: the pen is read every other frame and the path kept from it, at most
+// 64 points (Spirit Tracks: the way filled in with steps of half a unit; Phantom Hourglass: the pen's own points, none nearer
+// than that to the last); the boomerang flies half a unit a step to each point in turn, and on to the next from 0.3 off.
+struct Flight {
+    std::vector<ntr::WayPoint> path, flown;
+    void pen(float x, float z, bool fills) {
+        if (path.empty()) return path.push_back({x, z});
+        const float dx = x - path.back().x, dz = z - path.back().z, d = std::hypot(dx, dz);
+        if (d < 0.5f) return;
+        if (!fills && path.size() < 64) path.push_back({x, z});
+        const ntr::WayPoint from = path.back();
+        if (fills)
+            for (int i = 1; i <= int(d / 0.5f) && path.size() < 64; i++) path.push_back({from.x + dx / d * 0.5f * float(i), from.z + dz / d * 0.5f * float(i)});
+    }
+    void fly() {
+        ntr::WayPoint at = path[0];
+        flown.push_back(at);
+        for (size_t to = 0; flown.size() < 400;) {
+            const auto off = [&] { return std::hypot(path[to].x - at.x, path[to].z - at.z); };
+            if (off() <= 0.3f && ++to == path.size()) return;
+            const float d = std::max(off(), 0.001f);
+            at.x += (path[to].x - at.x) / d * 0.5f, at.z += (path[to].z - at.z) / d * 0.5f;
+            flown.push_back(at);
+        }
+        assert(false);  // (it never got there)
+    }
+};
+
+// Five orbs in a row, struck in any order that skips some: as shown, so it flies, and nothing but the marks is struck before
+// its turn.
+void test_boomerang_flight_is_the_line() {
+    const float kPx = 27.0f, kLinkX = 128, kLinkY = 160;
+    const std::vector<std::vector<int>> orders = {{0, 2, 4, 1, 3}, {1, 3}, {3, 1}, {0, 4}, {4, 2, 0}, {2, 0, 3}, {1, 2, 3}};
+    for (const auto& order : orders)
+        for (const bool fills : {true, false})
+            for (const int phase : {0, 1}) {
+                ntr::ThrowWay way;
+                ntr::WayPoint to[5];
+                ntr::WayBlock row[5];
+                for (int i = 0; i < 5; i++) row[i] = {float(i - 2) * 2, -4, uint64_t(i + 1)};
+                for (size_t i = 0; i < order.size(); i++) to[i] = {row[order[i]].x, row[order[i]].z, row[order[i]].id};
+                way = ntr::throw_way::plan(to, int(order.size()), row, 5, [](float x, float z) { return std::abs(x) < 4.5f && z < 1; });
+                assert(way.clear && way.length < ntr::kLongestThrow);
+                ntr::ItemAim aim;
+                ntr::AimCtx c = ctx_for(kItems[3]);
+                c.anchor_x = kLinkX, c.anchor_y = kLinkY, c.target = c.lock = true, c.route = way.count;
+                for (int i = 0; i < way.count; i++) c.route_x[i] = kLinkX + way.p[i].x * kPx, c.route_y[i] = kLinkY + way.p[i].z * kPx;
+                Flight f;
+                for (int k = 0; k < 400; k++) {
+                    const ntr::AimOut o = aim.step(c, {}, {});
+                    if (!aim.routing()) c.route = 0;
+                    if (o.touch.on && k % 2 == phase) f.pen((float(o.touch.x) - kLinkX) / kPx, (float(o.touch.y) - kLinkY) / kPx, fills);
+                }
+                assert(f.path.size() > 4 && f.path.size() < 64);
+                f.fly();
+                size_t next = 0;
+                float worst = 0;
+                for (const ntr::WayPoint& p : f.flown) {
+                    float x = 0, z = 0, off = 1e9f;
+                    for (int i = 0; i < way.count; i++) off = std::min(off, ntr::throw_way::to_segment(p.x, p.z, x, z, way.p[i].x, way.p[i].z)), x = way.p[i].x, z = way.p[i].z;
+                    worst = std::max(worst, off);
+                    for (const ntr::WayBlock& b : row) {
+                        if (std::hypot(p.x - b.x, p.z - b.z) > 0.65f) continue;  // (struck)
+                        if (next < order.size() && row[order[next]].id == b.id) next++;
+                        else assert(next > 0 && row[order[next - 1]].id == b.id);  // (the last one, not left yet)
+                    }
+                }
+                assert(next == order.size());
+                if (worst > 0.3f) std::printf("off the line by %.2f (fills %d, phase %d, first %d)\n", worst, fills, phase, order[0]);
+                assert(worst <= 0.3f);
+            }
+}
+
 // The one button (one_button.hpp) before Targets and ItemAim, as the games run them.
 struct OneRig {
     Rig rig;
@@ -1033,6 +1425,11 @@ int main() {
     test_the_pen_goes_to_the_target();
     test_boomerang_path_through_targets();
     test_boomerang_path_keeps_what_hides();
+    test_boomerang_way_round_orbs();
+    test_boomerang_without_orbs_as_ever();
+    test_boomerang_pen_round_orbs();
+    test_boomerang_past_the_edge();
+    test_boomerang_flight_is_the_line();
     test_choosing_nearest_and_ahead();
     test_choosing_sticky_and_disappear_and_none();
     test_hidden_done_unknown_boss_and_lockon();
