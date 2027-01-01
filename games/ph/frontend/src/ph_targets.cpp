@@ -31,7 +31,7 @@ constexpr PhTargetRule kPhRules[] = {
     // Only what each item was seen to reach and work on in the game. Rocks, chests, barrels, pull handles and the other
     // kind of pot (3) are not here: Item-aware aims at them. (No range of their own: the item's.)
     { 14, true, ntr::TargetKind::Breakable, kPhItemBoomerang | kPhItemBomb | kPhItemHammer,  0.35f, 13.5f, false, false, "Pot",            "ph_prompt.cpp:map_verb" },
-    { 25, true, ntr::TargetKind::Post,      kPhItemHook,                                     0.65f, 12.0f, true,  false, "Grapple Post",   "ph_prompt.cpp:kPost/is_post" },
+    { 25, true, ntr::TargetKind::Post,      kPhItemHook,                                     0.65f, 12.0f, true,  false, "Grapple Post",   "ph_prompt.cpp:kPost/is_post", true },  // (Gleeok: the rope between two of his sends his balls back)
     { 16, true, ntr::TargetKind::Switch,    kPhItemBoomerang | kPhItemBow | kPhItemBomb | kPhItemHook | kPhItemHammer, 0.4f, 0.0f, false, false, "Crystal switch", "map type 16" },
     { 59, true, ntr::TargetKind::Torch,     kPhItemBoomerang,                                0.4f,  0.0f, false, false, "Torch",          "map type 59 (the boomerang takes its fire along)" },
     { 62, true, ntr::TargetKind::Switch,    kPhItemBow,                                      0.4f,  0.0f, false, false, "Wall eye",       "map type 62 (the boomerang and the hook only bounce off it)" },

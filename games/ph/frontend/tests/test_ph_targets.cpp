@@ -98,6 +98,11 @@ int main() {
     ph::ph_build_target_list(ntr::TargetItemKind::Bow, 0.0f, 0.0f, 0, room, 5, out);
     assert(out.count == 1 && out.items[0].id == 203);
 
+    // Gleeok's posts are there for the hook's rope, and only for the hook.
+    room[4] = {204, 25, true, false, false, false, false, 0.0f, 0.0f, 3.0f, 128.0f, 80.0f, true, 10.0f, 128.0f, 80.0f};
+    ph::ph_build_target_list(ntr::TargetItemKind::GrappleHook, 0.0f, 0.0f, 0, room, 5, out, true);
+    assert(out.count == 1 && out.items[0].id == 204 && out.items[0].can_link_pair);
+
     std::puts("test_ph_targets: ALL PASSED");
     return 0;
 }
