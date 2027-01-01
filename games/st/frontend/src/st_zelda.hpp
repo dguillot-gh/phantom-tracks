@@ -184,6 +184,7 @@ struct Steer {
     // ...and how far the view is moved on the ground to keep it in the picture (st_freecam.hpp's set_shift).
     float view_x = 0, view_z = 0;
     bool looking = false;  // (this frame)
+    bool still = false;    // one view over both screens: it is not moved, and the pen stays in the picture
 };
 Steer& steer();
 // The pen of her path as herself, once a frame (`start`: it goes down): put on the floor and back into the room, by the
