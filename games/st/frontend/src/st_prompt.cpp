@@ -76,6 +76,20 @@ void Camera::note(const Peek& peek, uint32_t view) {
         if (!in_ram(view)) return;
         std::lock_guard<std::mutex> lock(mutex_);
         if (!have_) return;
+        // In a boss's room that is one view over both screens (Stagnox's) it is the upper half's. The two lie side by side: then
+        // the one that looks the way the last camera did.
+        constexpr uint32_t kCameraSize = 0x5BC;
+        const auto turned = [&](uint32_t v) {
+            float d = 0;
+            for (uint32_t i = 0; i < 9; i++) d += std::fabs(q12(peek(v + 0x58 + 4 * i)) - kept_.c[i]);
+            return d;
+        };
+        if (const float d = turned(view); d > 0.3f)
+            for (const uint32_t v : {view - kCameraSize, view + kCameraSize})
+                if (in_ram(v) && peek(v) == peek(view) && turned(v) < std::min(d, 0.3f)) {
+                    view = v;
+                    break;
+                }
         for (uint32_t i = 0; i < 12; i++) kept_.c[i] = q12(peek(view + 0x58 + 4 * i));
         age_ = 0;
         return;
