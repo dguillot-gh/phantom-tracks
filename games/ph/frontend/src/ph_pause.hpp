@@ -90,24 +90,50 @@ struct Button {
     int x0, y0, x1, y1;  // DS pixels on the touch screen, x1 / y1 past it
     const char* word;
 };
-inline constexpr Button kButtons[2] = {{48, 47, 208, 87, "Continue"}, {48, 105, 208, 145, "Save and Quit"}};
 
-// Where the game does not let the player save (the fight with Jolene), its pause screen has Continue alone, in the middle.
-inline constexpr Button kOneButton = {48, 77, 208, 117, "Continue"};
+// The words on the game's buttons, by the tile of their first sprite (32x16, 16 right of the plate's left end and 12 under
+// its top).
+struct Word {
+    int tile;
+    const char* word;
+};
+inline constexpr Word kWords[3] = {{0x000, "Continue"}, {0x06C, "Save and Quit"}, {0x0DC, "Quit Minigame"}};
+constexpr int kUnderPlate = 3;  // the button's top under its plate's sprites
 
-// That one button is up: the two ends of a plate, as Game Over's (a 16x32 sprite, the same at x 48 and 192), at its height
-// (a pixel or two lower while it is pressed), and no other plate. On the usual screen they are higher and lower than that.
-inline bool one_button(const std::vector<ntr::ObjRect>& objs) {
-    bool middle = false;
+// The buttons on the screen now, from its sprites, top to bottom: Continue and Save and Quit; Continue alone, in the
+// middle, where the game does not let the player save (the fight with Jolene, the salvage arm); Continue and Quit
+// Minigame (the Cannon Game). A plate is told by its two ends, as Game Over's. Packed for the drawing, 16 bits each:
+// its word (1 and up) << 8 | its top, DS pixels. 0, and the game's own buttons stay as they are, with any other word on
+// one of them, or other than one or two of them.
+inline uint32_t shown_buttons(const std::vector<ntr::ObjRect>& objs) {
+    std::map<int, int> found;  // (its top -> its word)
     for (const ntr::ObjRect& a : objs) {
-        if (a.w() != 16.0f || a.h() != 32.0f || a.x0 != 48.0f) continue;
-        for (const ntr::ObjRect& b : objs) {
-            if (b.x0 != 192.0f || b.y0 != a.y0 || b.w() != 16.0f || b.h() != 32.0f || b.a2 != a.a2) continue;
-            if (a.y0 < 68.0f || a.y0 > 80.0f) return false;
-            middle = true;
+        if (a.w() != 16.0f || a.h() != 32.0f || a.x0 != 48.0f || a.y0 < 0.0f || a.y0 > 149.0f) continue;
+        bool plate = false;
+        int word = 0;
+        for (const ntr::ObjRect& o : objs) {
+            plate |= o.x0 == 192.0f && o.y0 == a.y0 && o.w() == 16.0f && o.h() == 32.0f && o.a2 == a.a2;
+            if (o.x0 == 64.0f && o.y0 == a.y0 + 12.0f && o.w() == 32.0f && o.h() == 16.0f)
+                for (int i = 0; i < 3; i++)
+                    if ((o.a2 & 0x3FF) == kWords[i].tile) word = i + 1;
         }
+        if (!plate) continue;
+        if (!word) return 0;
+        found[int(a.y0) + kUnderPlate] = word;
     }
-    return middle;
+    if (found.empty() || found.size() > 2) return 0;
+    uint32_t packed = 0;
+    int shift = 0;
+    for (const auto& [top, word] : found) packed |= uint32_t(word << 8 | top) << shift, shift += 16;
+    return packed;
+}
+
+// Button `i` (0, 1) of `packed`. False: none.
+inline bool button_of(uint32_t packed, int i, Button& b) {
+    const int v = int(packed >> (16 * i) & 0xFFFF), word = v >> 8;
+    if (word < 1 || word > 3) return false;
+    b = {48, v & 0xFF, 208, (v & 0xFF) + 40, kWords[word - 1].word};
+    return true;
 }
 
 // The button's colours (PH-PC-Recomp's, after the game's gold plates).
