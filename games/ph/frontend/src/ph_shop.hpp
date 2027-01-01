@@ -13,6 +13,8 @@
 // Overlay 31 is loaded only in a shop: read it only while the shop's wares are seen (ph_pad_hooks.hpp shop_wares).
 #pragma once
 
+#include "ph_release.hpp"
+
 #include <cstdint>
 #include <vector>
 
@@ -21,7 +23,11 @@ namespace ph::shop {
 constexpr uint32_t kManagerUsa = 0x02183DE0u, kManagerEur = 0x02183E80u;
 constexpr uint32_t kRefused = 2;
 
-inline uint32_t manager_address(bool europe) { return europe ? kManagerEur : kManagerUsa; }
+inline uint32_t manager_address(Release release) {
+    if (release == Release::Usa) return kManagerUsa;
+    if (release == Release::Europe) return kManagerEur;
+    return 0;
+}
 
 // The shop's page after a refused purchase is up: the manager (`manager`: the word at manager_address) in RAM and in
 // state 2. `peek32` reads the game's RAM.
@@ -29,6 +35,12 @@ template <class Peek>
 bool refused(uint32_t manager, Peek&& peek32) {
     if (manager < 0x02000000u || manager >= 0x02400000u) return false;
     return peek32(manager) == kRefused;
+}
+
+template <class Peek>
+bool refused_for(Release release, Peek&& peek32) {
+    const uint32_t addr = manager_address(release);
+    return addr && refused(peek32(addr), peek32);
 }
 
 // A button's box on the touch screen (DS pixels, x1 y1 past it).

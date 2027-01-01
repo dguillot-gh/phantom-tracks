@@ -60,10 +60,18 @@ public class NtrLauncherActivity extends Activity {
      *  same check the launcher status shows). */
     private boolean moduleStale() { return GameBuilder.moduleStale(this, cfg); }
 
-    private File save() { return new File(gameFiles(), cfg.saveRelPath); }
+    private File save() throws IOException { return RegionSave.resolve(gameFiles(), rom(), cfg.saveRelPath); }
 
     /** The resume state the game writes when it quits or goes to the background (frontend main.cpp). */
-    private File resume(String ext) { return new File(gameFiles(), "states/resume." + ext); }
+    private File resume(String ext) {
+        File files = gameFiles(), current = rom();
+        try {
+            return new File(RegionStates.prepare(files, current), "resume." + ext);
+        } catch (IOException e) {
+            // A missing preview must not crash the launcher. Game startup retries before loading.
+            return new File(RegionStates.directory(files, current), "resume." + ext);
+        }
+    }
 
     /** Intent extra from the game (NtrGameActivity.restartWithResume): continue it again at once, in a fresh process. */
     static final String EXTRA_RELAUNCH = "relaunch";
@@ -375,8 +383,11 @@ public class NtrLauncherActivity extends Activity {
     }
 
     private void saveFile() {
-        final String when = save().isFile() ? "Last saved: " + new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
-                .format(new Date(save().lastModified())) : "No save yet (the game makes one when you save in it).";
+        final File current;
+        try { current = save(); }
+        catch (IOException e) { look.dialog().setMessage(e.getMessage()).setPositiveButton("OK", null).show(); return; }
+        final String when = current.isFile() ? "Last saved: " + new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
+                .format(new Date(current.lastModified())) : "No save yet (the game makes one when you save in it).";
         look.dialog().setTitle("Save file").setMessage(when + "\n\nImport a save from melonDS (.sav): the save "
                         + "already here is kept as a dated backup. Export copies the save out.")
                 .setPositiveButton("Import\u2026", (d, w) -> pick(PICK_SAVE))
@@ -384,7 +395,8 @@ public class NtrLauncherActivity extends Activity {
                     final Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
                     i.addCategory(Intent.CATEGORY_OPENABLE);
                     i.setType("application/octet-stream");
-                    i.putExtra(Intent.EXTRA_TITLE, cfg.exportSaveName);
+                    i.putExtra(Intent.EXTRA_TITLE, RegionalFiles.get().legacy.equals(cfg.saveRelPath)
+                            ? cfg.exportSaveName.replace(".sav", "-" + RegionSave.gameCode(rom()) + ".sav") : cfg.exportSaveName);
                     startActivityForResult(i, EXPORT_SAVE);
                 })
                 .setNegativeButton("Back", null).show();
@@ -469,6 +481,7 @@ public class NtrLauncherActivity extends Activity {
                 else if (request == EXPORT_SUITE_BUNDLE) {
                     try (OutputStream out = getContentResolver().openOutputStream(uri)) {
                         if (out == null) throw new IOException("cannot write bundle");
+                        RegionSave.prepare(gameFiles(), rom());
                         final int n = SuiteImporter.exportBundle(gameFiles(), prefsXmlFile(), out);
                         message = "Exported " + n + " files for Phantom Tracks (ROM excluded).";
                     }
@@ -625,6 +638,8 @@ public class NtrLauncherActivity extends Activity {
                 .setView(deleteSaves)
                 .setPositiveButton("Uninstall", (d, w) -> {
                     final File gf = gameFiles();
+                    try { RegionSave.prepare(gf, rom()); }
+                    catch (IOException e) { look.dialog().setMessage(e.getMessage()).setPositiveButton("OK", null).show(); return; }
                     GameBuilder.deleteTree(new File(gf, "rom"));
                     GameBuilder.deleteTree(new File(gf, "game"));
                     GameBuilder.deleteTree(new File(gf, "opt"));
@@ -886,9 +901,17 @@ public class NtrLauncherActivity extends Activity {
         dest.getParentFile().mkdirs();
         final String sha1 = copy(uri, tmp);
         if (cfg.isSupportedRom(sha1)) {
+            RegionSave.prepare(gameFiles(), rom());
+            RegionStates.prepare(gameFiles(), rom());
             if (dest.isFile()) Migrate.keepPrevious(gameFiles(), dest, sha1);  // (for Migrate)
-            if (dest.exists() && !dest.delete()) throw new IOException("cannot replace the ROM");
-            if (!tmp.renameTo(dest)) throw new IOException("cannot store the ROM");
+            // Invalidate before publishing the ROM. If the launcher stops before
+            // buildGame runs, it must never offer the previous region's binary.
+            if (cfg.shell) {
+                if (OptimizeService.running()) throw new IOException("Finish the current build before changing ROMs.");
+                java.nio.file.Files.deleteIfExists(module().toPath());
+            }
+            java.nio.file.Files.move(tmp.toPath(), dest.toPath(),
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
             return "Game ROM ready. Press Play.";
         }
         //noinspection ResultOfMethodCallIgnored
@@ -907,24 +930,15 @@ public class NtrLauncherActivity extends Activity {
             tmp.delete();
             return "That save is " + n + " bytes; a " + cfg.shortTitle + " save is " + cfg.saveSize + " bytes (melonDS's .sav).";
         }
-        if (dest.isFile()) {
-            final String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date());
-            if (!dest.renameTo(new File(dest.getPath() + ".bak-" + stamp))) throw new IOException("cannot back up the old save");
-        }
-        if (!tmp.renameTo(dest)) throw new IOException("cannot store the save");
-        // Continue's state carries the save it was made with: set it aside, or it would bring the old save back.
-        final String aside = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date());
-        for (String ext : new String[] {"state", "png", "txt", "hdtext"}) {
-            final File f = resume(ext);
-            //noinspection ResultOfMethodCallIgnored
-            if (f.isFile()) f.renameTo(new File(f.getPath() + ".bak-" + aside));
-        }
+        String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.US).format(new Date());
+        RegionSave.importFile(tmp, dest, RegionStates.prepare(gameFiles(), rom()), stamp);
         return "Save imported (the previous one, if any, is kept as a backup).";
     }
 
     private String exportSave(Uri uri) throws IOException {
-        if (!save().isFile()) return "There is no save yet.";
-        try (InputStream in = new FileInputStream(save()); OutputStream out = getContentResolver().openOutputStream(uri)) {
+        final File current = save();
+        if (!current.isFile()) return "There is no save yet.";
+        try (InputStream in = new FileInputStream(current); OutputStream out = getContentResolver().openOutputStream(uri)) {
             if (out == null) throw new IOException("cannot write there");
             final byte[] buf = new byte[1 << 16];
             int n;

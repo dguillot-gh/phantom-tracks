@@ -13,6 +13,8 @@
 // - The places are in a table before the class's routines, 32 bytes a puzzle (u32 +0x68: which): their number, then x, y.
 #pragma once
 
+#include "ph_game_memory.hpp"
+
 #include <cstdint>
 
 #include "map_tap_runner.hpp"
@@ -27,9 +29,9 @@ constexpr uint32_t kToTable = 0x48;            // the table, before the list
 constexpr uint32_t kTakesTaps = 4, kAsks = 3, kRight = 6;  // its states: waiting for the taps; its words before, and after three right ones
 
 template <class Peek32>
-ntr::MapTapPuzzle read(int course, int map, Peek32&& peek32) {
+ntr::MapTapPuzzle read(int course, int map, Peek32&& peek32, Release release) {
     ntr::MapTapPuzzle out;
-    if (course != kCourse || map != kMap) return out;
+    if (!game_memory::has_western_layout(release) || course != kCourse || map != kMap) return out;
     const auto ram = [](uint32_t a) { return a >= 0x02000000u && a < 0x02400000u && (a & 3) == 0; };
     const uint32_t om = peek32(kObjects);
     const uint32_t list = ram(om) ? peek32(om + 0xC) : 0, count = ram(list) ? peek32(om + 0x10) & 0xFFFFu : 0;

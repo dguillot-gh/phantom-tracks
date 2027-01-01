@@ -108,6 +108,19 @@ Tested devices and fps measurements: [docs/TESTED.md](docs/TESTED.md).
 
 Ideas and features being considered next: [docs/WISHLIST.md](docs/WISHLIST.md).
 
+## Korean release
+
+Use the decrypted revision 0 dump listed below. The game stays in Korean. The language setting changes the
+port's menus. HD text uses a Korean font from the system when available. The original DS text remains available
+if a suitable font cannot be loaded.
+
+Use the original chart to plot a course and draw the hourglass by hand. Free sailing, the free camera,
+the Adventure menu and quick item cycling are unavailable on this release.
+
+On Android, export your save before switching regions. Cartridge saves and resume points are kept separately
+by release. On upgrade, the port uses the installed ROM to identify an older shared save. If you changed ROMs
+before upgrading, check the slot and progress before saving again. Keep the original backup.
+
 ## Download and play
 
 No building needed: download the program from the [Releases](../../releases) page and bring your own dump (any one
@@ -165,6 +178,7 @@ Save states and the in-game save: a save state holds the game's save as it was w
   | Europe | `02be55db55cf254bd064d2b3eb368b92a5b4156d` |
   | Europe (Wii U) | `54741ac9ee867ec5022196d09e21d1ead8ccdadb` |
   | Europe, D-pad patch | `8e3bbda6056c47f06fecf1a06d9f144a19283d88` |
+  | Korea (AZEK, decrypted revision 0) | `e8d88965078b1984ff1d4245639648a8d617b933` |
 
   A clean dump is the one to use: the D-pad patch's controls are built in. The USA D-pad patch plays as a clean dump
   (Button actions take over from the patch's code); the other patched dumps still work, with the patch's own controls. Controller play is tested on the USA release; Europe uses the same code at its own addresses
@@ -244,7 +258,7 @@ Or [open an issue](../../issues) yourself and include:
 
 - **Where:** PC (Windows or Linux) or phone, with the phone model
 - **Settings:** renderer (Software, OpenGL or Compute), resolution, widescreen on or off
-- **Dump:** USA or Europe, clean or D-pad patch
+- **Dump:** Region, revision and any patches applied
 - **Controls:** touch, keyboard, or which controller (and the Controls setting)
 - **What happened:** the steps to get there, plus a screenshot or a save state if you can
 - **Logs:** `log.txt` in the data folder (above), or for build problems the log in the workspace's `logs/` folder.

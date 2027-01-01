@@ -41,6 +41,8 @@ def load_game(path=None):
                 raise ValueError('invalid ROM digest/description')
             if item['region'] not in regions or item['gameCode'] != regions[item['region']]['gameCode']:
                 raise ValueError('inconsistent ROM gameCode/region')
+            if not isinstance(item.get('supported', True), bool):
+                raise ValueError('supported must be a boolean')
             if type(item['priority']) is not int or item['priority'] < 0:
                 raise ValueError('priority must be a nonnegative integer')
         if not re.fullmatch(r'[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+', data['package']):
@@ -147,6 +149,8 @@ def inspect_rom(path, data, region=None, allowed=None):
     if allowed is not None and digest not in allowed:
         raise BuildError(f'{path} is {data["roms"][digest]}, not one this build takes')
     info = data['romMetadata'][digest]
+    if not info.get('supported', True):
+        raise BuildError(f'Recognised ROM {info["gameCode"]} is not supported: {path} (SHA-1 {digest})')
     if region and info['region'] != region:
         raise BuildError(f'Explicit ROM region {info["region"]} differs from requested {region}: {path}')
     with path.open('rb') as source:

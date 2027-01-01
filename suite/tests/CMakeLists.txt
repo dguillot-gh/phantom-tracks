@@ -73,6 +73,10 @@ add_test(NAME game_id COMMAND test_game_id)
 add_executable(test_launcher_cli ${NTR_ENGINE_DIR}/tests/test_launcher_cli.cpp)
 target_include_directories(test_launcher_cli PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME launcher_cli COMMAND test_launcher_cli)
+if(WIN32 AND TARGET PhantomTracks)
+  add_test(NAME launcher_unicode_rom COMMAND ${CMAKE_COMMAND}
+    "-DLAUNCHER=$<TARGET_FILE:PhantomTracks>" -P "${CMAKE_CURRENT_SOURCE_DIR}/test_unicode_rom.cmake")
+endif()
 
 # The launcher's launch options (frontend/src/launch_options.hpp, header only, GitHub issue #316).
 add_executable(test_launch_options ${NTR_ENGINE_DIR}/tests/test_launch_options.cpp)

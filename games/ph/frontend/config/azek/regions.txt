@@ -1,0 +1,4 @@
+# Phantom Hourglass AZEK revision 0
+# <name> <source_module> <source_addr> <size> <run_addr> [interpret]
+# No additional runtime-copied code regions confirmed for AZEK.
+# ARM9 autoloads and ordinary overlays are already loaded by load_program.

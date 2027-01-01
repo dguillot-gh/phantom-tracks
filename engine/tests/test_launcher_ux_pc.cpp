@@ -1,9 +1,53 @@
+#include "launcher_korea.hpp"
 #include "launcher_ux_logic.hpp"
 #undef NDEBUG  // a Release ctest must still run the assertions
 #include <cassert>
 #include <cmath>
 #include <cstdio>
+// An installed Korean Phantom Hourglass (launcher_korea.hpp). A stand-in row: the real one needs SDL's headers.
+struct Row {
+    std::string label, key, sublabel;
+    std::vector<std::string> choices;
+    int chosen;
+    std::vector<bool> enabled;
+};
+
+static std::vector<Row> korea_rows_before() {
+    return {{"Sailing speed", "sail_speed", "", {"Normal", "1.5x", "2x"}, 2, {}},
+            {"Adventure menu", "adventure_menu", "", {"Off", "On"}, 1, {}},
+            {"Firmware language", "language", "", {"Auto", "ja", "en", "fr", "de", "it", "es"}, 1, {}},
+            {"Rumble", "rumble", "", {"Off", "On"}, 1, {}},
+            {"Sea camera", "sea_cam_invert", "", {"Normal", "Inverted"}, 1, {}}};
+}
+
+static void korea_limits() {
+    auto ph = korea_rows_before();
+    ntr::launcher::apply_korean_ph_limits(ph, true);
+    assert(ph[0].chosen == 0 && ph[0].enabled == std::vector<bool>({true, false, false}));
+    assert(ph[1].chosen == 0 && ph[1].enabled == std::vector<bool>({true, false}));
+    assert(ph[2].label == "Menu language" && ph[2].chosen == 2 && ph[2].enabled[0] && !ph[2].enabled[1] && ph[2].enabled[6]);
+    assert(ph[3].chosen == 1 && ph[3].enabled.empty() && !ph[3].sublabel.empty());  // the cannon still rumbles
+    assert(ph[4].chosen == 1 && ph[4].enabled.empty() && ph[4].sublabel.empty());
+
+    auto all = korea_rows_before();  // All games: Phantom Hourglass's own rows only; the shared ones are ST's too
+    ntr::launcher::apply_korean_ph_limits(all, false);
+    assert(all[0].chosen == 0 && !all[0].enabled[2]);
+    assert(all[1].chosen == 1 && all[1].enabled.empty() && !all[1].sublabel.empty());
+    assert(all[2].label == "Firmware language" && all[2].chosen == 1 && all[2].enabled.empty());
+
+    const auto path = std::filesystem::temp_directory_path() / "ntr_launcher_korea_test.nds";
+    for (const char* code : {"AZEK", "AZEE", "AZEP", "BKIK"}) {
+        std::ofstream(path, std::ios::binary) << std::string(12, '\0') << code;
+        assert(ntr::launcher::is_korean_ph_rom(path) == (std::string(code) == "AZEK"));
+    }
+    std::ofstream(path, std::ios::binary) << "short";
+    assert(!ntr::launcher::is_korean_ph_rom(path));
+    std::filesystem::remove(path);
+    assert(!ntr::launcher::is_korean_ph_rom(path) && !ntr::launcher::is_korean_ph_rom({}));
+}
+
 int main() {
+    korea_limits();
     using namespace ntr::launcher_ux;
     auto near = [](double a, double b) { return std::abs(a - b) < 1e-6; };
     // PC layout: the sidebar, and the scene whole in its own aspect.

@@ -92,6 +92,7 @@
 #include "minimap.hpp"
 #include "notice.hpp"
 #include "ntr/rom.hpp"
+#include "ntr/rom_files.hpp"
 #include "ntr/runtime.hpp"
 #include "renderer_choice.hpp"
 #include "pad_icons.hpp"
@@ -116,6 +117,7 @@
 #define PH_DATA_NAME "PhantomHourglass"
 #endif
 #include "ph_hooks.hpp"
+#include "ph_game_memory.hpp"
 #include "ph_fog.hpp"
 #include "ph_freecam.hpp"
 #include "ph_mapobj.hpp"
@@ -128,6 +130,7 @@
 #include "ph_warp.hpp"
 #include "../../../engine/remaster/realtime_light.hpp"  // (the Android menu's warp rows)
 #include "ph_text.hpp"
+#include "ph_text_layout.hpp"
 #include "ph_dialogue.hpp"
 #include "continue_capture.hpp"
 #include "png.hpp"
@@ -193,6 +196,7 @@
 #include "pc_launcher.hpp"
 #include "rom_note.hpp"
 #ifdef _WIN32
+#include "win_args.hpp"
 namespace ntr { std::string win_pick_rom(std::string& error); std::string win_exe_path(); }  // win_pick.cpp
 #else
 #include <unistd.h>
@@ -320,6 +324,15 @@ struct SlotFiles {
     return f;
 }
 
+fs::path utf8_path(std::string_view text) {
+    return fs::path(std::u8string(text.begin(), text.end()));
+}
+
+std::string u8_string(const fs::path& p) {
+    const auto s = p.u8string();
+    return std::string(s.begin(), s.end());
+}
+
 std::vector<uint8_t> read_file(const fs::path& p) {
     // One sized read in large chunks. (The old istreambuf_iterator copy went byte by byte through the
     // stream's small buffer and grew the vector as it went: on Switch that made the ~64 MB ROM read
@@ -399,7 +412,7 @@ const char* language_name(int lang) {
     }
 }
 
-uint8_t resolve_language(int lang, bool europe) {
+uint8_t resolve_language(int lang, ph::Release release) {
     if (lang >= 0 && lang <= 5) return uint8_t(lang);
     int count = 0;
     if (SDL_Locale** locales = SDL_GetPreferredLocales(&count)) {
@@ -408,7 +421,7 @@ uint8_t resolve_language(int lang, bool europe) {
             if (!locales[i]->language) continue;
             const int code = parse_language(locales[i]->language);
             // Pick the first preferred locale carried by this release: AZEE (USA) has EN/FR/ES; AZEP (Europe) adds DE/IT.
-            if (code == kLangEn || code == kLangFr || code == kLangEs || (europe && (code == kLangDe || code == kLangIt)))
+            if (code == kLangEn || code == kLangFr || code == kLangEs || (release == ph::Release::Europe && (code == kLangDe || code == kLangIt)))
                 picked = code;
         }
         SDL_free(locales);
@@ -771,6 +784,38 @@ bool save_settings(const fs::path& p, const Settings& s) {
     return ntr::write_if_changed(p, f.str()) != ntr::FileWrite::Failed;
 }
 
+// AZEK when the original dialogue must stay visible (ph_text.hpp: no Korean font): HD text and Top text on touch would
+// lose letters, so both screens are shown with the game's own. For what is drawn and touched alone: the player's saved
+// settings are kept.
+ph::TextView text_view_in_use(const Settings& s) {
+    return ph::text_view(s.layout, s.hd_text, s.subtitles, ph::needs_original_text());
+}
+Layout layout_in_use(const Settings& s) { return text_view_in_use(s).layout; }
+
+// Where Top text on touch's subtitles stand over the bottom screen (`where`), so the minimap can stand above them:
+// GlPresenter::draw_top_subtitles_on_bottom's layout (lines from DS y 139, each centred). False: there are none.
+bool subtitle_area(const ntr::Rect& where, int wide_extra, ntr::Rect& out) {
+    std::vector<ntr::HdGlyph> glyphs;
+    ph::hd_text_draw_list(0, glyphs);
+    std::vector<std::array<float, 3>> lines;  // each: its DS y on the top screen, first and last x
+    float widest = 0.0f;
+    for (const ntr::HdGlyph& g : glyphs) {
+        if (g.codepoint == ' ' || g.codepoint == 0x3000) continue;
+        auto it = std::find_if(lines.begin(), lines.end(),
+                               [&](const auto& l) { return std::fabs(g.ds_y - l[0]) <= 3.5f; });
+        if (it == lines.end()) it = lines.insert(lines.end(), {g.ds_y, 9999.0f, -9999.0f});
+        (*it)[1] = std::min((*it)[1], g.ds_x);
+        (*it)[2] = std::max((*it)[2], g.ds_x + std::max(g.slot_w, float(g.char_w)));
+        widest = std::max(widest, (*it)[2] - (*it)[1]);
+    }
+    if (widest <= 0.0f) return false;
+    const float sx = where.w / (256.0f + 2.0f * float(wide_extra)), sy = where.h / 192.0f;
+    constexpr float kTop = 142.0f;  // (the first line's letters, their outline with them)
+    out = {where.x + ((256.0f - widest) * 0.5f + float(wide_extra)) * sx, where.y + kTop * sy, widest * sx,
+           (192.0f - kTop) * sy};
+    return true;
+}
+
 ntr::VideoSettings video_for(const Settings& s) {
     ntr::VideoSettings v;
     v.renderer = !s.gpu ? ntr::Renderer::Software : s.compute ? ntr::Renderer::Compute : ntr::Renderer::OpenGL;
@@ -1090,7 +1135,7 @@ struct Shared {
     std::mutex view_mutex;
     Settings view;
     bool menu_open = false;
-    bool europe = false;
+    ph::Release release = ph::Release::Unknown;
     bool rom_patched = false;  // (the menu says why Button actions are off)
     // The pictures from the player's ROM (rom_art.hpp): the menu's (PC), the action prompt's bubble. Read once at start;
     // the game thread uploads them.
@@ -1114,7 +1159,7 @@ struct Shared {
     // Save states: a slot to save to or load (1-12, 0 none), asked for by the main thread or the phone's menu; a line
     // of text shown over the game for a moment ("Saved to slot 3"); a count of changes to the slots' files.
     std::atomic<int> state_save{0}, state_load{0};
-    fs::path state_dir;
+    fs::path state_dir, trophy_icon_dir;
     // Dev states (developer: dev_states.hpp): the folder, a quick save (1) or the newest one back (2) asked for by the
     // menu or a test script, and how many are kept (for the menu).
     fs::path dev_state_dir;
@@ -1246,7 +1291,7 @@ public:
 
     bool on_frame(const ntr::Frame& frame) override {
         const uint64_t f = ++frames_;
-        if (rt_ && !s_.sandboxed.load()) s_.achievements.tick(*rt_, SDL_GetTicks());  // (not on the dev save)
+        if (rt_ && !s_.sandboxed.load()) s_.achievements.tick(*rt_, SDL_GetTicks(), mem_.game_mode);  // (not on the dev save)
         last_ = frame;
         have_last_ = true;
         if (rt_)  // (the software renderer does not say which screen engine A was drawn on)
@@ -1296,7 +1341,14 @@ public:
                 if (!st.shot.empty()) shot(st.shot);
                 if (!st.wshot.empty()) window_shot_ = st.wshot;
                 if (st.map) s_.single_peek = !s_.single_peek.load();
-                if (st.load_to[0] >= 0) load_to_ = &st, load_to_seen_ = rt_->peek32(kLoadRecord);
+                if (st.load_to[0] >= 0) {
+                    if (const uint32_t record = ph::game_memory::load_record(s_.release)) {
+                        load_to_ = &st;
+                        load_to_seen_ = rt_->peek32(record);
+                    } else {
+                        std::fprintf(stderr, "script: loadto is only available on AZEE\n");
+                    }
+                }
                 if (st.save_slot) s_.state_save = st.save_slot;
                 if (st.lid) ntr::pulse_lid_close(int(std::min<uint64_t>(st.frames, 36000)));
                 if (st.load_slot) s_.state_load = st.load_slot;
@@ -1372,7 +1424,7 @@ public:
         // mouse does it (ph_chart_rub.hpp), or, with Auto Puzzle Solve off, by the pointer, which comes up by itself (below).
         bool chart_rubbing = false, chart_by_hand = false, puzzle_hand = false;
         {
-            const ph::chart_rub::Seen chart = ph::chart_rub::read([this](uint32_t a) { return rt_->peek32(a); });
+            const ph::chart_rub::Seen chart = ph::chart_rub::read([this](uint32_t a) { return rt_->peek32(a); }, mem_);
             // (a scripted run: its last touch or button)
             if (!live && (touching || held)) script_stylus_ = touching;
             const bool hand = touching || (live ? s_.stylus_used.load() : script_stylus_);
@@ -1390,7 +1442,7 @@ public:
         bool torch_map = false, torch_marking = false;
         {
             const ntr::MapTapPuzzle map = ph::torch_map::read(ph::warp::current_course(), ph::warp::current_map(),
-                                                              [this](uint32_t a) { return rt_->peek32(a); });
+                                                              [this](uint32_t a) { return rt_->peek32(a); }, s_.release);
             if (!live && (touching || held)) script_stylus_ = touching;
             const bool hand = touching || (live ? s_.stylus_used.load() : script_stylus_);
             const bool allowed = ntr::puzzles_automatic(s_.auto_puzzles.load(), hand) && !seq_busy;
@@ -1442,12 +1494,12 @@ public:
             ph::sphere::AutoDraw::In in;
             in.on = true;
             in.view = ph::sphere::read([this](uint32_t a) { return rt_->peek32(a); }, ph::warp::current_course(),
-                                       ph::sphere::release(s_.europe));
+                                       ph::sphere::addresses_for(s_.release));
             in.press = lt || (key && !sphere_last_key_);
             // (nor while the player holds the controller's pointer down on the touch screen: that pen is theirs)
             in.busy = seq_busy || overlay_input || (pointer_.shown() && (held & ntr::KeyA));
             if (in.view.here && (in.view.open || in.press || sphere_.busy())) {
-                in.paused = (rt_->peek32(0x027E0C68 + 0x04) & 0xFF) != 0;  // (gMessageManager: a message)
+                in.paused = (rt_->peek32(mem_.messages + 4) & 0xFF) != 0;  // (gMessageManager: a message)
                 std::vector<ntr::ObjRect> objs;
                 uint32_t objs_seq = 0;
                 ph::touch_objs(1, objs, objs_seq);
@@ -1494,7 +1546,7 @@ public:
         int deck = -1;
         bool wheel_seen = false;
         ph::boat::Bottom bottom = ph::boat::Bottom::Bar;  // (what stands along the bottom of the deck's screen)
-        if (rt_->screen_swap() || (rt_->peek32(0x027E0C68 + 0x04) & 0xFF) != 0) {
+        if (rt_->screen_swap() || (rt_->peek32(mem_.messages + 4) & 0xFF) != 0) {
             deck = 0;
         } else if (sea_objs_) {
             std::vector<ntr::ObjRect> objs;
@@ -1528,13 +1580,13 @@ public:
         ship_hints_ = boat_on && !s_.menu_bar_open.load(), ship_lever_ = boat_rb.lever, ship_left_ = left_handed, ship_bottom_ = bottom;
         // Free sailing (ph_sailing.hpp): the left stick steers the ship, so the crosshair is the right stick's.
         // (not where the ship has a wheel to steer it by, the fog before the Ghost Ship)
-        const bool free_sea = at_sea && !wheel_seen && s_.free_sailing.load() && ph::sailing::release_addresses().known();
+        const bool free_sea = at_sea && !wheel_seen && s_.free_sailing.load() && s_.release != ph::Release::Korea && ph::sailing::release_addresses().known();
         // (the fight with the Ghost Ship steers itself; the crosshair is the same stick's as at sea)
         // (the Cannon Game: nothing to steer, so the right stick always, and the left one and the arrow keys as well)
-        const bool right_sight = free_sea || cannon_game || (ship_battle && s_.free_sailing.load());
+        const bool right_sight = free_sea || cannon_game || (ship_battle && s_.free_sailing.load() && s_.release != ph::Release::Korea);
         // (not the game's Collection, whose pages have the screens as the chart has: its Left and Right are the page arrows')
-        const bool sea_chart = free_sea && !boat_on && rt_->screen_swap() && (rt_->peek32(0x027E0C68 + 0x04) & 0xFF) == 0 &&
-                               !ph::assist::collection_screen(rt_->peek32(ph::freecam::kUiMode));
+        const bool sea_chart = free_sea && !boat_on && rt_->screen_swap() && (rt_->peek32(mem_.messages + 4) & 0xFF) == 0 &&
+                               !ph::assist::collection_screen(rt_->peek32(mem_.touch_mode));
         float sight_x = 0.0f, sight_y = 0.0f;
         if (cannon_game && boat_on) {
             const uint32_t keys = (held & ~pad_dpad) | (live ? s_.key_dirs.load() : 0u);  // (the arrows are the ship's keys, too)
@@ -1546,7 +1598,7 @@ public:
         if (boat_on && !s_.menu_bar_open.load()) held &= ~pad_dpad, pressed &= ~pad_dpad;
         // (the salvage arm: its lever is the stick's and the keys' - ph_boat.hpp - and no pointer meanwhile)
         ph::boat::Crane::In crane_in =
-            (s_.boat.load() & 1) ? ph::boat::read_crane(rt_->peek32(0x027E077Cu), (rt_->peek32(0x027E0C68u + 0x04u) & 0xFFu) != 0,
+            (s_.boat.load() & 1) ? ph::boat::read_crane(rt_->peek32(mem_.touch_mode), (rt_->peek32(mem_.messages + 4) & 0xFFu) != 0,
                                                         [this](uint32_t a) { return rt_->peek32(a); })
                                  : ph::boat::Crane::In{};
         const uint32_t crane_held = held, crane_pressed = pressed;
@@ -1564,7 +1616,7 @@ public:
         s_.salvage_arm = crane_in.active;  // (its own buttons: the main loop)
         // (widescreen: the lever goes to the edge with the HUD; so do fishing's gauge and back arrow, not a message's box)
         // (Left-handed the gauge is at the right: to that edge, but not under the phone's buttons there.)
-        const bool gauge = ph::warp::current_course() == ph::minigames::kCourseFishing && (rt_->peek32(0x027E0C68u + 0x04u) & 0xFFu) == 0;
+        const bool gauge = ph::warp::current_course() == ph::minigames::kCourseFishing && (rt_->peek32(mem_.messages + 4) & 0xFFu) == 0;
         const bool phone_buttons = ntr::pad::left_clear.load() > 0 || ntr::pad::top_clear.load() > 0;
         ntr::set_hud_edge_controls(boat_on, !gauge ? 0 : left_handed && !phone_buttons ? 2 : 1, gauge_in_);
         ntr::set_no_letterbox(fishing_wide_ || one_cam_up_ || single_far_);  // (the catch fills the window; so does the one camera, whose two screens have a bar each)
@@ -1575,12 +1627,12 @@ public:
         // itself where Link cannot move (the game's screens, a conversation), not in a cutscene (nothing to touch);
         // the right stick brings it up anywhere, a cutscene too.
         const uint32_t pc = rt_->peek32(0x027E0FB8);  // gPlayerControl; +0x7C: Link moves this frame
-        const uint32_t touch_mode = rt_->peek32(ph::freecam::kUiMode);
+        const uint32_t touch_mode = rt_->peek32(mem_.touch_mode);
         // (a picture on a wall up close, or the Cyclone Slate, fills the touch screen, and the game still says he moves:
         // ph_assist.hpp, WallPicture)
-        const bool picture = rt_->peek32(ph::freecam::kGameMode) == 2 && ph::assist::WallPicture::up(touch_mode);
+        const bool picture = rt_->peek32(mem_.game_mode) == 2 && ph::assist::WallPicture::up(touch_mode);
         const bool link_free = pc >= 0x02000000 && pc < 0x02400000 && (rt_->peek32(pc + 0x7C) & 0xFF) != 0 && !picture;
-        if (!s_.dizziness.load() && pc >= 0x02000000 && pc < 0x02400000)
+        if (s_.release != ph::Release::Korea && !s_.dizziness.load() && pc >= 0x02000000 && pc < 0x02400000)
             ph::assist::no_dizziness([this](uint32_t a) { return rt_->peek32(a); }, [this](uint32_t a, uint32_t v) { return rt_->poke32(a, v); });
         if ((touch_mode != last_touch_mode_ || link_free != last_link_free_) && ph::padhooks::debug())
             std::fprintf(stderr, "pad: touch screen %u -> %u (Link free %d, frame %llu)\n", last_touch_mode_, touch_mode,
@@ -1680,13 +1732,13 @@ public:
         const int bot_extra = wide_layer != 0 ? wide_extra : 0;
         // A conversation: a message box open (gMessageManager +0x04). The pointer stays away then, as in a cutscene;
         // the choice selector has its messages and choices.
-        const bool message = (rt_->peek32(0x027E0C68 + 0x04) & 0xFF) != 0;
+        const bool message = (rt_->peek32(mem_.messages + 4) & 0xFF) != 0;
         const bool dialogue = message;
         // A page of things to tap that a conversation holds up (ph_assist.hpp): the shipyard's, the Treasure Teller's.
         // (not a shop's screen, the same number: there the choices are the selectors')
         bool talk_page = false;
         {
-            const bool talk = dialogue && !cutscene && rt_->peek32(ph::freecam::kGameMode) == 2;
+            const bool talk = dialogue && !cutscene && rt_->peek32(mem_.game_mode) == 2;
             std::vector<ntr::ObjRect> objs;
             std::vector<ph::padhooks::ShopWareSpot> spots;
             uint32_t seq = 0;
@@ -1719,7 +1771,7 @@ public:
             mi.map_key = ((pressed & ntr::KeyDown) && (!pad_play || (held & ntr::KeySelect))) ||
                          (!pad_play && (pressed & ntr::KeyB));
             mi.busy = touching || choice_.active || shop_.active;  // (the selectors as of last frame)
-            mi.map_ready = (rt_->peek32(ph::assist::MapInTalk::kTouchMode) & 0xFF) == ph::assist::MapInTalk::kMapOpen;
+            mi.map_ready = (rt_->peek32(mem_.touch_mode) & 0xFF) == ph::assist::MapInTalk::kMapOpen;
             mi.held = held, mi.pressed = pressed;
             const bool was_open = map_talk_.opened();
             map_talk_out_ = map_talk_.step(mi);
@@ -1741,7 +1793,7 @@ public:
         bool screen_b = false, screen_map = false;  // (B or the map key went down: the log's line, below)
         // The number sign or a symbol door taking the pen (ph_assist.hpp; both only up in a scene the game plays).
         const ph::assist::DrawSpot draw_spot =
-            !s_.europe && rt_->peek32(ph::freecam::kGameMode) == 2 && cutscene && !message
+            s_.release != ph::Release::Korea && rt_->peek32(mem_.game_mode) == 2 && cutscene && !message
                 ? ph::assist::draw_spot([this](uint32_t a) { return rt_->peek32(a); }) : ph::assist::DrawSpot::None;
         // A picture on a wall, or the slate (ph_assist.hpp, WallPicture): B taps its back arrow, the map key its Map button.
         {
@@ -1749,7 +1801,7 @@ public:
             uint32_t objs_seq = 0;
             if (picture) ph::touch_objs(1, objs, objs_seq);
             ph::assist::WallPicture::In wi;
-            wi.mode = rt_->peek32(ph::freecam::kGameMode) == 2 ? touch_mode : 0u;
+            wi.mode = rt_->peek32(mem_.game_mode) == 2 ? touch_mode : 0u;
             wi.objs = &objs;
             // (Select + Down, or Down without Button actions; and L3 or Tab, the Single layout's "Map")
             wi.map_key = (pressed & ntr::KeyDown) && ((held & ntr::KeySelect) || (!pad_play && picture));
@@ -1776,15 +1828,15 @@ public:
         // camera round Link instead of bringing up the pointer. Both releases.
         bool free_cam_steer = false;
         {
-            const bool enabled = s_.free_cam.load() || script_cam_;
+            const bool enabled = (s_.free_cam.load() || script_cam_) && s_.release != ph::Release::Korea;
             const char* course = ph::warp::course_name(ph::warp::current_course());
             const auto is = [course](const char* name) { return course && std::strcmp(course, name) == 0; };
-            const bool on = enabled && rt_->peek32(ph::freecam::kGameMode) == 2 && !is("sea") && !is("boss_last2") &&
-                            !is("demo_title") && !boat_on && rt_->peek32(ph::freecam::kUiMode) == 1;
+            const bool on = enabled && rt_->peek32(mem_.game_mode) == 2 && !is("sea") && !is("boss_last2") &&
+                            !is("demo_title") && !boat_on && rt_->peek32(mem_.touch_mode) == 1;
             free_cam_steer = on && live && !message && !cutscene && link_free && !aiming;
             const uint32_t cam =
                 free_cam_steer ? ph::freecam::active_camera([this](uint32_t a) { return rt_->peek32(a); },
-                                                             ph::freecam::camera_table(s_.europe))
+                                                             ph::freecam::camera_table(s_.release))
                                : 0;
             ph::freecam::set_enabled(enabled);
             ph::freecam::state().frame(enabled, on, cam != 0, float((right_rests ? 0 : s_.right_x.load())) / 1000.0f,
@@ -1796,7 +1848,7 @@ public:
         {
             const bool lt = vraw_.lt >= (lock_lt_was_ ? 0.3f : 0.5f);
             const bool able = s_.lock_on.load() && !goron_out_.active && pad_play && !message && !cutscene && !overlay_input &&
-                              boat_mode == ntr::VehicleMode::None && rt_->peek32(ph::freecam::kGameMode) == 2 &&
+                              boat_mode == ntr::VehicleMode::None && rt_->peek32(mem_.game_mode) == 2 &&
                               !ph::minigames::menus_closed(ph::warp::current_course(), ph::warp::current_map(),
                                                            ph::aim::bow_in_hand([this](uint32_t a) { return rt_->peek32(a); }));
             if (!lt) lock_lt_ = false;
@@ -1806,7 +1858,7 @@ public:
             ph::lock::In li;
             li.held = lock_lt_, li.able = able;
             if (li.held || lock_.on())
-                li.cam = ph::freecam::active_camera(peek, ph::freecam::camera_table(s_.europe)), li.margin = float(bot_extra);
+                li.cam = ph::freecam::active_camera(peek, ph::freecam::camera_table(s_.release)), li.margin = float(bot_extra);
             const uint32_t was = lock_.actor();
             lock_.frame(peek, li, f);
             if (lock_.actor() != was && ph::padhooks::debug())
@@ -1820,17 +1872,17 @@ public:
         prompt_ = {};
         draw_panel_ = draw_spot == ph::assist::DrawSpot::Sign ? 2 : draw_spot == ph::assist::DrawSpot::Door ? 1 : 0;
         link_seen_ = false;
-        {
+        if (s_.release != ph::Release::Korea) {
             const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
             types_.frame(peek);
             ph::padhooks::set_map_types(&types_);  // (A's map-object stage reads them from the game's side)
-            const bool plain = rt_->peek32(ph::freecam::kGameMode) == 2 && !message && !cutscene && link_free &&
+            const bool plain = rt_->peek32(mem_.game_mode) == 2 && !message && !cutscene && link_free &&
                                !boat_on && !aiming;
             if (plain) {
                 // (the way the stick steers Link in the world: the free camera's turn in it)
                 float way_x = float((overlay_input ? 0 : s_.pointer_stick_x.load())) / 1000.0f, way_z = float((overlay_input ? 0 : s_.pointer_stick_y.load())) / 1000.0f;
                 ph::freecam::turn_stick(way_x, way_z, ph::freecam::applied_yaw());
-                const uint32_t scene_cam = ph::freecam::active_camera(peek, ph::freecam::camera_table(s_.europe));
+                const uint32_t scene_cam = ph::freecam::active_camera(peek, ph::freecam::camera_table(s_.release));
                 const ph::prompt::Shown sh = chooser_.frame(peek, types_, way_x, way_z, scene_cam, s_.pad_play.load());
                 link_seen_ = ph::prompt::link_at(peek, scene_cam, link_at_[0], link_at_[1]);
                 if (sh.on && (s_.action_prompt.load() || sh.map_type == ph::prompt::kNumberSign)) prompt_ = sh;
@@ -1841,7 +1893,7 @@ public:
         const float stick_x = live ? float((overlay_input ? 0 : s_.pointer_stick_x.load())) / 1000.0f : 0.0f;
         const float stick_y = live ? float((overlay_input ? 0 : s_.pointer_stick_y.load())) / 1000.0f : 0.0f;
         // The postman's slip (ph_assist.hpp): no page to turn there, a tap would be a dot on it.
-        const bool slip = !s_.europe && rt_->peek32(ph::freecam::kGameMode) == 2 && message &&
+        const bool slip = s_.release != ph::Release::Korea && rt_->peek32(mem_.game_mode) == 2 && message &&
                           ph::assist::letter_slip([this](uint32_t a) { return rt_->peek32(a); });
         {
             std::vector<ntr::ChoiceBox> answers;
@@ -1888,8 +1940,8 @@ public:
         // rests - the pointer it brings up is a touch, and would end the roll - but for the free camera, which is none.
         goron_step(pad_play && link_free && !message && !cutscene && !item && !aiming && !boat_on && !seq_busy &&
                        !overlay_input && !choice_.active && !shop_.active && !menu_.active && !pointer_.shown() &&
-                       !s_.adventure_open.load() && rt_->peek32(ph::freecam::kGameMode) == 2 &&
-                       rt_->peek32(ph::freecam::kUiMode) == 1,
+                       !s_.adventure_open.load() && rt_->peek32(mem_.game_mode) == 2 &&
+                       rt_->peek32(mem_.touch_mode) == 1,
                    stick_x, stick_y, pad_dpad, held, pressed);
         const bool no_summon = right_rests || goron_out_.takes_camera;
         // The selector for the touch screen's menu bars (menu_select.hpp, ph_menus.hpp): with a controller and Choices
@@ -1905,7 +1957,7 @@ public:
         // (the Virtual stylus setting, input_mode.hpp: may the right stick bring the pointer up on foot?)
         const ntr::VirtualStylusMode vstylus = ntr::virtual_stylus_mode(s_.virtual_stylus.load());
         const ph::assist::Sphere sphere_state =
-            !s_.europe && rt_->peek32(ph::freecam::kGameMode) == 2 && link_free
+            s_.release != ph::Release::Korea && rt_->peek32(mem_.game_mode) == 2 && link_free
                 ? ph::assist::phantom_sphere([this](uint32_t a) { return rt_->peek32(a); }) : ph::assist::Sphere::None;
         const bool sphere = sphere_state != ph::assist::Sphere::None && sphere_.by_hand(s_.auto_hourglass.load());
         const bool field_stylus = ntr::field_needs_stylus(pad_play, s_.choice_select.load()) || sphere;
@@ -1914,8 +1966,8 @@ public:
         {
             const bool look = buttons_on && s_.choice_select.load();
             // (at sea: the deck is told by its sprites, above; the adventure menu: the Menu bar's Collection)
-            // (the pause screen's HD buttons: HD text on, in play - its stripes are sprites)
-            const bool pause_look = ph::hd_text_enabled() && rt_->peek32(ph::freecam::kGameMode) == 2;
+            // (the pause screen's HD buttons: HD text on, the US or European release, in play - its stripes are sprites)
+            const bool pause_look = ph::hd_text_enabled() && s_.release != ph::Release::Korea && rt_->peek32(mem_.game_mode) == 2;
             ph::set_touch_objs(look || pointer_on || picture || at_sea || ship_battle || cannon_game || fishing_on_ || s_.adventure_ready.load() || wheel_free_ || wheel_button_ || pause_look || cutscene || talk_page || talk_screen_ || (single_hints_ && s_.single_now.load()));
             sea_objs_ = at_sea || ship_battle || cannon_game;
             {
@@ -1928,7 +1980,7 @@ public:
                     const bool title = course && std::strcmp(course, "demo_title") == 0;
                     std::vector<ph::TextBox> boxes;  // ("Save your progress?": the game's message box, kept clear)
                     ph::text_boxes(1, boxes);
-                    paused = boxes.empty() && ph::pause::paused(2, title, rt_->peek32(s_.europe ? ph::pause::kFlagEurope : ph::pause::kFlagUsa), objs);
+                    paused = boxes.empty() && ph::pause::paused(2, title, rt_->peek32(s_.release == ph::Release::Europe ? ph::pause::kFlagEurope : ph::pause::kFlagUsa), objs);
                 }
                 // (on after it has stayed up a few frames: between the game's questions and on the way back to play
                 // the stripes stay a frame or four with no message box, and the buttons would flash)
@@ -2055,11 +2107,11 @@ public:
         if (scene && s_.choice_select.load()) scene_wait_ = true;
         else if ((pressed & ntr::Pointer::kDpad) || std::hypot(stick_x, stick_y) > 0.5f || link_free || item || talk_page)
             scene_wait_ = false;
-        else if ((pressed & ntr::KeyB) && rt_->peek32(ph::freecam::kGameMode) == 2 && ph::assist::back_arrow(touch_mode))
+        else if ((pressed & ntr::KeyB) && rt_->peek32(mem_.game_mode) == 2 && ph::assist::back_arrow(touch_mode))
             scene_wait_ = false;  // (B is the back arrow's: a controller leaves a screen with no stick pushed first)
         // (Through a door the pointer stays away, a stick held or not, until he is the player's again there.)
         const uint32_t exits = ph::warp::exits_asked();
-        const bool door = door_.step(exits != door_asked_, link_free, boat_on || talk_page || (rt_->peek32(ph::freecam::kGameMode) == 2 && ph::assist::back_arrow(touch_mode)));
+        const bool door = door_.step(exits != door_asked_, link_free, boat_on || talk_page || (rt_->peek32(mem_.game_mode) == 2 && ph::assist::back_arrow(touch_mode)));
         door_asked_ = exits;
         if (door) scene_quiet_ = 0;
         const bool settled = !s_.choice_select.load() || (scene_quiet_ >= kSceneSettle && !scene_wait_);
@@ -2067,7 +2119,7 @@ public:
         // (at sea, CannonAim owns the cannon reticle; pointer_ stays off while boat_rb.valid tells deck from chart)
         ntr::InputModeSignals msig;
         const char* course_now = ph::warp::course_name(ph::warp::current_course());
-        msig.main_menu = ph::assist::main_menu(rt_->peek32(ph::assist::kGameMode),
+        msig.main_menu = ph::assist::main_menu(rt_->peek32(mem_.game_mode),
                                                course_now && std::strcmp(course_now, "demo_title") == 0);
         msig.overlay_menu = s_.adventure_open.load();  // (the quick wheel too)
         if (pointer_on || cutscene || !game_over_.ended()) {  // (the pause screen and Game Over: played as the title is)
@@ -2077,7 +2129,7 @@ public:
             // (followed with no controller too: one may be connected at its questions)
             msig.main_menu |= game_over_.step(cutscene, ph::warp::current_course(), objs) ||
                               (pointer_on && !cutscene &&
-                               ph::pause::needs_pointer(rt_->peek32(ph::assist::kGameMode), msig.main_menu, message, objs));
+                               ph::pause::needs_pointer(rt_->peek32(mem_.game_mode), msig.main_menu, message, objs));
         }
         msig.save_screen = save_flow_.active();
         msig.cutscene = cutscene;
@@ -2097,7 +2149,7 @@ public:
         gate.field_needs_stylus = field_stylus;
         const ntr::PointerWant want = ntr::keyboard_want(ntr::pointer_want(msig, gate, vstylus), pointer_on, buttons_on, vstylus,
                                                          talk_page || ph::assist::back_arrow(touch_mode),
-                                                         talk_page || game_over_.up || (rt_->peek32(ph::freecam::kGameMode) == 2 && ph::assist::collection_screen(touch_mode)));
+                                                         talk_page || game_over_.up || (rt_->peek32(mem_.game_mode) == 2 && ph::assist::collection_screen(touch_mode)));
         pin.needed = want.needed, pin.can_summon = want.can_summon && (!door || msig.main_menu), pin.back_only = want.back_only;
         // (Link's stick puts a pointer brought up on demand away; not from the hourglass drawn over a battle, or at the wheel)
         pin.walks = link_free && !cutscene && !at_block && !boat_on && sphere_state != ph::assist::Sphere::Open;
@@ -2130,7 +2182,7 @@ public:
             draw_panel_ = 7;
         } else if (ph::assist::draw_page(touch_mode)) {
             pin.draw = true;
-        } else if (talk_page || (rt_->peek32(ph::freecam::kGameMode) == 2 && ph::assist::collection_screen(touch_mode))) {
+        } else if (talk_page || (rt_->peek32(mem_.game_mode) == 2 && ph::assist::collection_screen(touch_mode))) {
             std::vector<ntr::ObjRect> objs;
             uint32_t objs_seq = 0;
             ph::touch_objs(1, objs, objs_seq);
@@ -2241,7 +2293,7 @@ public:
         // (the pointer up: the game does not also see its buttons - Button actions' Layout already takes them away)
         if (pointing && !pad_play) held &= ~ntr::Pointer::kKeys, pressed &= ~ntr::Pointer::kKeys;
         s_.pointer_shown = pointer_.visible(pointer_on) || aiming;
-        if ((screen_b || screen_map) && rt_->peek32(ph::freecam::kGameMode) == 2 && touch_mode != 1) {  // (for a player's log: input_mode.hpp)
+        if ((screen_b || screen_map) && rt_->peek32(mem_.game_mode) == 2 && touch_mode != 1) {  // (for a player's log: input_mode.hpp)
             ntr::ScreenPress sp;
             sp.b = screen_b, sp.map = screen_map, sp.screen = int(touch_mode), sp.link_free = link_free;
             sp.pad = s_.pad_connected.load(), sp.pointer = pointing, sp.controls = mode, sp.stylus = int(vstylus), sp.finger = touching;
@@ -2320,9 +2372,9 @@ public:
             craw.ahead_x = float(ph::boat::kAheadX), craw.ahead_y = float(ph::boat::kAheadY);
             craw.wide_extra = bot_extra;
             craw.aim_speed = s_.aim_speed.load();
-            if (s_.cannon_assist.load() && craw.active && !s_.europe) {
+            if (s_.cannon_assist.load() && craw.active && s_.release == ph::Release::Usa) {
                 const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
-                ph::boat::cannon_targets(peek, ph::freecam::active_camera(peek, ph::freecam::camera_table(false)), cannon_game,
+                ph::boat::cannon_targets(peek, ph::freecam::active_camera(peek, ph::freecam::camera_table(s_.release)), cannon_game,
                                          bot_extra, cannon_targets_);
                 craw.targets = &cannon_targets_;
             }
@@ -2480,8 +2532,8 @@ public:
         // (developer: where Link is, for the debug overlay and the warp; dev_menu.hpp)
         ntr::game::dev_tools()->frame([this](uint32_t a) { return rt_->peek32(a); });
         // Faster sailing (the Sailing speed setting) and the rumble when Link is hurt (ph_assist.hpp; the
-        // same addresses in both releases). Sailing: the ship's lever on the touch screen.
-        {
+        // same addresses in the US and European releases). Sailing: the ship's lever on the touch screen.
+        if (s_.release != ph::Release::Korea) {
             const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
             sail_.step(boat_rb.valid && boat_rb.lever && !reverse_.on(), ph::assist::sail_percent(s_.sail_speed.load()), peek,
                        [this](uint32_t a, uint32_t v) { return rt_->poke32(a, v); });
@@ -2490,7 +2542,7 @@ public:
         // The temple's crest door: the Sea Chart up there takes the crest when the DS is closed (ph_crest.hpp), so the
         // lid is closed and opened for the player once a chart is fully in view.
         if (crest_.step(ph::crest::read([this](uint32_t a) { return rt_->peek32(a); }, ph::warp::current_course(),
-                                        ph::warp::current_map()))) {
+                                        ph::warp::current_map(), mem_))) {
             std::fprintf(stderr, "crest: a sea chart is open at the crest door: closing the lid (frame %llu)\n",
                          (unsigned long long)f);
             ntr::pulse_lid_close(ph::crest::kLidFrames);
@@ -2521,9 +2573,9 @@ public:
             wheel_last_dpad_ = pad_dpad;
             const bool key = live && s_.wheel_key.load(), key_down = key && !wheel_last_key_;
             wheel_last_key_ = key;
-            const bool may = gl_ && !save_flow_.active() && !errand_.active() && walking && !minigame && !seq_busy &&
+            const bool may = s_.release != ph::Release::Korea && gl_ && !save_flow_.active() && !errand_.active() && walking && !minigame && !seq_busy &&
                              !choice_.active && !menu_.active && !shop_.active && !ph::padhooks::holding_block() &&
-                             !ph::padhooks::holding_lever() && rt_->peek32(ph::adventure::kGameModeId) == 2;
+                             !ph::padhooks::holding_lever() && rt_->peek32(mem_.game_mode) == 2;
             wheel_free_ = pad_play && may && !(overlay_held & ntr::KeySelect) && !pointing;
             // With the Adventure menu on, the game's Items button is the wheel's: one tap, whatever Button actions is set
             // to, and by the pointer too.
@@ -2605,10 +2657,10 @@ public:
             namespace adv = ph::adventure;
             // (the buttons held as it closed: not the game's until let go - B would swing the sword, Start open it again)
             adv_hold_.step(held, pressed);
-            const bool can = s_.adventure_menu.load() && gl_ && s_.adventure_art.ok() &&
+            const bool can = s_.adventure_menu.load() && gl_ && s_.adventure_art.ok() && s_.release != ph::Release::Korea &&
                              (link_free || boat_on) && !minigame && !cutscene && !message && !item && !aiming &&
                              !seq_busy && !shop_.active && !ph::padhooks::holding_block() && !ph::padhooks::holding_lever() &&
-                             rt_->peek32(adv::kGameModeId) == 2 && ph::warp::current_course() >= 0;
+                             rt_->peek32(mem_.game_mode) == 2 && ph::warp::current_course() >= 0;
             s_.adventure_ready = can;
             travel_.set_now({boat_on && at_sea,
                              (link_free || boat_on) && !cutscene && !message && !item && !aiming && !shop_.active && !save_flow_.active(),
@@ -2635,7 +2687,7 @@ public:
                 std::fprintf(stderr, "adventure menu: not now (art %d free %d boat %d cutscene %d message %d item %d "
                              "aim %d seq %d shop %d mode %u course %d) (frame %llu)\n", int(s_.adventure_art.ok()),
                              int(link_free), int(boat_on), int(cutscene), int(message), int(item), int(aiming),
-                             int(seq_busy), int(shop_.active), rt_->peek32(ph::adventure::kGameModeId),
+                             int(seq_busy), int(shop_.active), rt_->peek32(mem_.game_mode),
                              ph::warp::current_course(), (unsigned long long)f);
             if (can) held &= ~ntr::KeyStart, pressed &= ~ntr::KeyStart;
         }
@@ -2772,7 +2824,7 @@ public:
     void quick_cycle(int dir) {
         namespace adv = ph::adventure;
         const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
-        const adv::Inventory inv = adv::read(peek);
+        const adv::Inventory inv = adv::read(peek, mem_.game_mode);
         if (!inv.valid) return;
         wheel_slots(inv);
         wheel_equip(inv, ntr::QuickWheel::quick_cycle(quick_wheel_slots_, inv.equipped, dir));
@@ -2794,7 +2846,7 @@ public:
     void wheel_run(bool tapped) {
         namespace adv = ph::adventure;
         const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
-        const adv::Inventory inv = adv::read(peek);
+        const adv::Inventory inv = adv::read(peek, mem_.game_mode);
         if (!inv.valid || !have_last_) return;
         wheel_slots(inv);
         quick_wheel_.open(quick_wheel_slots_, tapped);
@@ -2885,7 +2937,7 @@ public:
     void adventure_run(ph::adventure::Tab tab, bool at_sea) {
         namespace adv = ph::adventure;
         const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
-        adv_inv_ = adv::read(peek);
+        adv_inv_ = adv::read(peek, mem_.game_mode);
         if (!adv_inv_.valid || !have_last_) {
             adv_from_bar_ = false;
             return;
@@ -2953,7 +3005,7 @@ public:
                 for (int i = 0; i < n; i++) rt_->poke32(writes[size_t(i)].address, writes[size_t(i)].value);
                 if (n) ph::padhooks::load_item_picture(out.item);
                 if (n) std::fprintf(stderr, "adventure menu: %s in hand\n", adv::item_name(out.item));
-                adv_inv_ = adv::read(peek);
+                adv_inv_ = adv::read(peek, mem_.game_mode);
             } else if (out.action != adv::Action::None) {
                 done = out.action, potion_slot = out.potion_slot, destination = out.destination;
                 break;
@@ -3475,15 +3527,13 @@ private:
     // A script's loadto: the game writes where a save file starts (course, map, -, entrance; the entrance -2: "where it
     // was saved") and reads it a few frames later; it is changed in between (LinkFarore's PH-PC-Recomp, control.c
     // warp_check, GPL-2.0-or-later). The USA release only.
-    static constexpr uint32_t kLoadRecord = 0x021B2E54u;
     void script_load_to() {
-        const uint32_t course = rt_->peek32(kLoadRecord);
-        if (course == load_to_seen_ || course >= 71 || rt_->peek32(kLoadRecord + 12) != 0xFFFFFFFEu) return;
-        rt_->poke32(kLoadRecord, uint32_t(load_to_->load_to[0]));
-        rt_->poke32(kLoadRecord + 4, uint32_t(load_to_->load_to[1]));
-        rt_->poke32(kLoadRecord + 12, uint32_t(load_to_->load_to[2]));
+        if (!ph::game_memory::apply_load_to(s_.release, load_to_seen_, load_to_->load_to,
+                                      [this](uint32_t a) { return rt_->peek32(a); },
+                                      [this](uint32_t a, uint32_t v) { rt_->poke32(a, v); }))
+            return;
         load_to_ = nullptr;
-        std::fprintf(stderr, "script: the file starts at course %u\n", rt_->peek32(kLoadRecord));
+        std::fprintf(stderr, "script: the file starts at course %u\n", rt_->peek32(ph::game_memory::load_record(s_.release)));
     }
 
     // Both screens of the frame being shown, stacked, as a PNG (at the renderer's resolution).
@@ -3512,10 +3562,10 @@ private:
     static_assert(ph::gongoron::kGoronTemple != ph::sphere::kBellum && ph::gongoron::kGoronTemple != ph::sphere::kBellumbeck &&
                   ph::gongoron::kDongorongo != ph::sphere::kBellum && ph::gongoron::kDongorongo != ph::sphere::kBellumbeck);
     void goron_step(bool free, float stick_x, float stick_y, uint32_t pad_dpad, uint32_t& held, uint32_t& pressed) {
-        const bool on = s_.goron_direct.load();
+        const bool on = ph::game_memory::has_western_layout(s_.release) && s_.goron_direct.load();
         if (on) {
             ph::gongoron::GongoronAdapter::Frame f;
-            f.build_ok = true;  // (the USA and Europe releases, the only ones started: ph_game.cpp)
+            f.build_ok = on;
             f.free = free, f.course = ph::warp::current_course(), f.camera = ph::padhooks::last_camera(), f.refused = ph::padhooks::strike_refused();
             goron_game_.begin({[this](uint32_t a) { return rt_->peek32(a); }, [this](uint32_t a, uint32_t v) { rt_->poke32(a, v); }}, f);
         }
@@ -3576,6 +3626,17 @@ private:
             video_dirty = s_.video_dirty;
             s_.video_dirty = false;
         }
+        // (the menu still shows what is saved; the picture follows layout_in_use)
+#ifndef __ANDROID__
+        const Layout saved_layout = view.layout;
+        const bool saved_hd_text = view.hd_text, saved_subtitles = view.subtitles;
+#endif
+        const auto text_view = text_view_in_use(view);
+        view.layout = text_view.layout;
+        view.hd_text = text_view.hd_text;
+        view.subtitles = text_view.subtitles;
+        const bool original_only = text_view.original_only;
+        if (original_only != original_only_) original_only_ = original_only, video_dirty = true;
         {  // The frame timing log's context: what draws, and whether a cutscene plays (perf_log.hpp).
             std::string r = !frame.gl_texture ? std::string("Software") : std::string(view.compute ? "Compute " : "OpenGL ") +
                             std::to_string(frame.scale) + "x" + (frame.wide_extra ? " wide" : "") + (display_hz_ > 0 ? " " + std::to_string(int(display_hz_)) + "fps-3D" : view.frame_rate > 0 || view.interp ? " 60fps-3D" : "");
@@ -3696,13 +3757,13 @@ private:
         if (count_game_frame) {
             std::vector<ph::padhooks::ShopWareSpot> spots;
             int seller = -1;
-            in_shop_.frame(rt_->peek32(0x027E0618u) == 2 && ph::padhooks::shop_wares(spots, seller));
+            in_shop_.frame(rt_->peek32(mem_.game_mode) == 2 && ph::padhooks::shop_wares(spots, seller));
         }
         const bool in_shop = in_shop_.on(30);
         ph::set_hd_text_paused(in_shop && ((view.layout == Layout::Single && !two_displays) || !view.hd_text));
         // Two-screen 3D as one picture (the "Two-screen scenes" setting: One camera; LinkFarore's seam camera,
-        // ntr/seam_camera.h): in a boss fight (ntr::boss_course_ph: not Crayk's lair) in play (gGame.mModeId 2, DTCM
-        // 0x027E0618, both releases), with a GPU renderer (layer renders), whatever the Screen setting but Both: the
+        // ntr/seam_camera.h): in a boss fight (ntr::boss_course_ph: not Crayk's lair) in play (gGame.mModeId 2),
+        // with a GPU renderer (layer renders), whatever the Screen setting but Both: the
         // Single layout's one-camera scene then fills the window. With the union (ntr/seam_union.h: what only the top
         // screen's list has, a boss high up, added): halves that are not one camera (the fit says so a few times in a
         // row: a boss's opening cutscene) are the Screen setting's view until play begins again or the course changes.
@@ -3711,12 +3772,12 @@ private:
             const char* course = ph::warp::course_name(ph::warp::current_course());
             // (in play: the touch-screen UI, data_027e077c, DTCM 0x027E077C, both releases, is the field's, 1, and no
             // cutscene plays: in_cutscene)
-            const bool play = rt_->peek32(0x027E0618u) == 2 && rt_->peek32(0x027E077Cu) == 1 && !in_cutscene();
-            const bool boss = rt_->peek32(0x027E0618u) == 2 && ntr::boss_course_ph(course);
+            const bool play = rt_->peek32(mem_.game_mode) == 2 && rt_->peek32(mem_.touch_mode) == 1 && !in_cutscene();
+            const bool boss = rt_->peek32(mem_.game_mode) == 2 && ntr::boss_course_ph(course);
             if (union_latch_.course != (course ? course : "")) ffcc_union_have_good = 0;  // (a new course: a new fit)
             // (a boss fight in play: both lists are the one camera, a weak fit keeps the last good map: seam_union.h)
             // (Single: every two-screen scene in play, not a boss fight alone)
-            const bool single_cam = view.layout == Layout::Single && dual_3d_ && rt_->peek32(0x027E0618u) == 2 &&
+            const bool single_cam = view.layout == Layout::Single && dual_3d_ && rt_->peek32(mem_.game_mode) == 2 &&
                                     ntr::single_one_camera_ph(course, in_shop) &&
                                     ph::minigames::wide_view(ph::warp::current_course(), ph::warp::current_map()) == ph::minigames::WideView::None;
             // (LinkFarore's: a scene that fitted once stays one camera through frames that do not, a cut or fast parts)
@@ -3797,14 +3858,14 @@ private:
             }
         } else if (view.layout == Layout::Single || boss_cam || fishing_wide_) {
             // The Single screen layout (single_screen.hpp; LinkFarore's single-screen design): the scene from the
-            // frame and the game's mode (gGame.mModeId 2: Adventure; DTCM 0x027E0618, the same in USA and Europe).
+            // frame and the game's mode (gGame.mModeId 2: Adventure).
             layer_want_.clear();
             ntr::SingleFrame sf;
             sf.dual_3d = dual_3d_;
             // (the story view, SingleScene::Story, only without layer renders: with them the picture fills the window and
             // the narration is in a box over it, MessageBox; a page's end, with no words, must not change the view)
             sf.story = !dual_3d_ && !frame.gl_texture && story_now();
-            const uint32_t mode = rt_->peek32(0x027E0618u);
+            const uint32_t mode = rt_->peek32(mem_.game_mode);
             sf.playing = mode == 2 ? 1 : 0;
             sf.wide_layer = frame.wide_layer;
             // A two-screen menu in play (engine A's 2D over the top screen, both screens' backdrops whole) and the file
@@ -3848,7 +3909,7 @@ private:
                     if (st.picked && buttons.size() >= 2) st.buy_x = buttons.front().first, st.buy_y = buttons.front().second;
                     if (const uint32_t im = rt_->peek32(0x027E0FB4u); im >= 0x02000000u && im < 0x02400000u)
                         st.rupees = int(rt_->peek32(im + 0x20u) >> 16);
-                    st.talking = (rt_->peek32(0x027E0C68u + 0x04u) & 0xFFu) != 0;
+                    st.talking = (rt_->peek32(mem_.messages + 4) & 0xFFu) != 0;
                 }
                 const bool shop_now = !st.wares.empty();
                 // The wares' pictures: from one of the counter at rest (the player choosing, none held up).
@@ -3913,18 +3974,16 @@ private:
             // object, gs_title_object: its type's table and a byte that is 0 while the opening plays; the USA and Europe
             // releases), so it is there before the logo has faded in.
             if (title_course && dual_3d_ && frame.gl_texture) {
-                const uint32_t t = rt_->peek32(0x027E0E20u);
-                const bool up = t >= 0x02000000u && t < 0x02400000u &&
-                                rt_->peek32(t) == (s_.europe ? 0x02189858u : 0x021897D8u) && (rt_->peek32(t + 0x14) & 0xFFu) != 0;
+                const bool up = ph::game_memory::title_up(mem_, [this](uint32_t addr) { return rt_->peek32(addr); });
                 if (up) sf.title = 1;
                 sf.opening = !sf.title;
             }
             // Crayk's lair: gPlayerControl (0x027E0FB8) +0x7C, the room (0x027E09A4 +0x0A), the camera manager's top
             // camera (0x027E0F64 +8; its height, +0x264).
             {
-                if (mode == 2 && dual_3d_ && course_here && std::strcmp(course_here, "boss_pluck") == 0) {
+                if (mem_.room && mode == 2 && dual_3d_ && course_here && std::strcmp(course_here, "boss_pluck") == 0) {
                     const auto in_ram = [](uint32_t a) { return a >= 0x02000000u && a < 0x02400000u; };
-                    const uint32_t pc = rt_->peek32(0x027E0FB8u), at = rt_->peek32(0x027E09A4u), cams = rt_->peek32(0x027E0F64u);
+                    const uint32_t pc = rt_->peek32(0x027E0FB8u), at = rt_->peek32(mem_.room), cams = rt_->peek32(0x027E0F64u);
                     const uint32_t cam = in_ram(cams) ? rt_->peek32(cams + 8) : 0;
                     const int room = in_ram(at) ? int(rt_->peek32(at + 8) >> 16 & 0xFFu) : 0;
                     const bool control = in_ram(pc) && (rt_->peek32(pc + 0x7C) & 0xFFu) != 0;
@@ -3938,7 +3997,7 @@ private:
             // Two-screen 3D as one picture: boss_cam (above).
             // Fishing: the two screens joined (the stitched scene, widened above), the touch screen alone at the catch.
             if (mode == 2 && dual_3d_ && ph::warp::current_course() == ph::minigames::kCourseFishing)
-                sf.fish_catch = fish_view_.frame((rt_->peek32(0x027E0C68u + 0x04u) & 0xFFu) != 0 || in_cutscene(), count_game_frame);
+                sf.fish_catch = fish_view_.frame((rt_->peek32(mem_.messages + 4) & 0xFFu) != 0 || in_cutscene(), count_game_frame);
             else fish_view_.reset();
             // (the salvage dive: the arm's view alone; the ship above it is another view, not more of the same)
             if (mode == 2 && dual_3d_ && ph::minigames::wide_view(ph::warp::current_course(), ph::warp::current_map()) == ph::minigames::WideView::Touch)
@@ -3954,16 +4013,16 @@ private:
                 std::fprintf(stderr, "single: %s (frame %llu)\n", ntr::single_scene_name(scene), (unsigned long long)frames_);
             single_scene_ = scene;
             s_.single_scene = int(scene);
-            // The minimap: not while a message halts the game (gMessageManager +4, DTCM 0x027E0C68, both releases)
+            // The minimap: not while a message halts the game (gMessageManager +4)
             // when its words can be shown as subtitles (HD text: GPU renderers, HD text or Top text on touch on;
             // without them the minimap stays, as it is the top screen and its words), nor without the HUD (a cutscene). At sea (course 0, gMapManager
             // 0x027E0E60 -> Course +0, both releases) the top-right corner is free and it goes up.
-            single_message_ = (rt_->peek32(0x027E0C68u + 0x04u) & 0xFFu) != 0;
+            single_message_ = (rt_->peek32(mem_.messages + 4) & 0xFFu) != 0;
             const bool at_sea = course_at_sea();
-            // Only in play itself: the touch-screen UI (data_027e077c, DTCM 0x027E077C, both releases) is the field's,
+            // Only in play itself: the touch-screen UI is the field's,
             // 1, not a panel over it (the Collection, the pause screen) - PH-PC-Recomp single.c's "play".
             single_at_sea_ = at_sea;
-            const bool field_ui = rt_->peek32(0x027E077Cu) == 1;
+            const bool field_ui = rt_->peek32(mem_.touch_mode) == 1;
             // A message on the other screen (single_draw.hpp, his message_box): its box over the field, the minimap away.
             message_.update(layer_want_, frame, scene == ntr::SingleScene::Field, count_game_frame);
             // A message over the map without halting the game (single_layers.hpp, MessageOverMap): HD text only, whose
@@ -4011,8 +4070,9 @@ private:
                                      (((bcnt >> 8) & 0x0F) == 0 && (!(bcnt & 0x1000) || frame.obj_count[1] == 0));
                 const auto two_views = [&] {
                     if (!rt_) return false;
-                    if (s_.europe) return rt_->peek32(0x027E0618u) == 2 && ntr::boss_course_ph(ph::warp::course_name(ph::warp::current_course()));
-                    const uint32_t mode = rt_->peek32(0x027E0618u), scene = rt_->peek32(0x027E0F64u);
+                    if (!ph::game_memory::has_western_layout(s_.release)) return false;
+                    if (s_.release == ph::Release::Europe) return rt_->peek32(mem_.game_mode) == 2 && ntr::boss_course_ph(ph::warp::course_name(ph::warp::current_course()));
+                    const uint32_t mode = rt_->peek32(mem_.game_mode), scene = rt_->peek32(0x027E0F64u);
                     if ((mode != 1 && mode != 55 && mode != 59) || scene < 0x02000000u || scene >= 0x02400000u) return false;
                     ntr::Camera cameras[2];
                     for (uint32_t i = 0; i < 2; i++) {
@@ -4094,7 +4154,12 @@ private:
         // so a minimap there can leave out a dialogue box whose words are the subtitles.
         // (Single: also for a talk over the minimap, only while it lasts: that picture is a whole screen more to draw)
         if (!single) layer_want_.clear();
-        if ((view.subtitles || (single && (single_message_ || map_message_.on()))) && view.layout != Layout::Both && frame.gl_texture && !two_displays && !ph::message_left_out())
+        // The name prompt stays on top while the confirmation already occupies the subtitle band.
+        const bool entering_name = s_.release == ph::Release::Korea && !v.top_shown && ph::name_entry_visible();
+        if (entering_name) view.subtitles = false;  // frame-local, including minimap placement
+        const bool top_subtitles = !entering_name && (view.subtitles || (single && (single_message_ || map_message_.on()))) &&
+                                   (ph::hd_text_enabled() || ph::subtitles_recorded());
+        if (top_subtitles && view.layout != Layout::Both && frame.gl_texture && !two_displays && !ph::message_left_out())
             layer_want_.add(ntr::top_without_sprites(frame));
         if (count_game_frame) {
             if ((single || layer_want_.count() > 0) && frame.gl_texture) layer_req_.send(*rt_, layer_want_);
@@ -4182,6 +4247,7 @@ private:
                 gl_->draw_hd_text(1, v.bottom, layer_wide(1) ? extra : 0);
             }
         }
+        bool single_words_moved = false;
         if (v.bottom_shown && !story && !(single && single_.touch_unseen) && !far_drawn) {
             if (!(single && single_.custom)) gl_->screen(frame, 1, v.bottom, view.smooth, extra > 0, layer_held(1));
             // (the salvage dive: its sea ends within the wide picture. In every layout, not Single's view of it alone)
@@ -4208,11 +4274,14 @@ private:
             const bool fs_words = single && single_.scene == ntr::SingleScene::FileSelect && boards_.top_screen(fs_top, fs_shown);
             if (fs_words) gl_->draw_hd_text(0, fs_top, 0, nullptr, 0, &fs_shown);
             // (Single: the top screen's words while the minimap is away for a message; HD text, GPU renderers.)
-            if (!v.top_shown && !fs_words && !(single && message_.shown) && !in_shop &&
-                (view.subtitles || (single && (single_message_ || map_message_.on())))) {
+            if (!v.top_shown && !fs_words && !(single && message_.shown) && !in_shop && top_subtitles) {
                 // (Single: a remark over the scene - Linebeck's at sea - in a box of its own, above the compass)
                 gl_->draw_top_subtitles_on_bottom(v.bottom, bot_extra, ui,
                                                   single && single_.scene == ntr::SingleScene::Field ? 0.86f : 0.0f);
+                // A message can halt play without any recorded letters. Keep its original on the map in that case.
+                ntr::Rect area;
+                single_words_moved = single && ph::hd_font_info() && subtitle_area(v.bottom, bot_extra, area) &&
+                                     area.w > 0 && area.h > 0;
             }
             draw_vehicle_zones();
             {
@@ -4361,7 +4430,7 @@ private:
             }
             const int map_engine = ntr::engine_of_screen(0, frame.wide_layer);
             if (single_.mini_shown)
-                ntr::draw_single_minimap(*gl_, frame, single_.mini, view.subtitles || single_message_ || map_message_.on(), float(h),
+                ntr::draw_single_minimap(*gl_, frame, single_.mini, single_words_moved, float(h),
                                          mini_fade_.now() * ntr::master_fade(frame, map_engine), ph::message_left_out());
         }
         if (!single && v.top_shown != v.bottom_shown && !two_displays && ntr::pad::map_w.load() > 0 && ntr::pad::map_h.load() > 0 && !hud_gone && !dual_3d_) {
@@ -4384,6 +4453,10 @@ private:
                 std::vector<ph::TextBox> boxes;
                 ph::text_boxes(main_layer, boxes);
                 float bottom = r.y + r.h;
+                // (the top screen's words moved down as subtitles, above: they have no box among these)
+                if (ntr::Rect sub; !v.top_shown && view.subtitles && !in_shop && subtitle_area(main_r, main_extra, sub) &&
+                                   sub.x < r.x + r.w && sub.x + sub.w > r.x && sub.y < bottom && sub.y + sub.h > r.y)
+                    bottom = sub.y - 6.0f;
                 for (const ph::TextBox& b : boxes) {
                     const float x0 = main_r.x + (b.x0 + float(main_extra)) * mx, x1 = main_r.x + (b.x1 + float(main_extra)) * mx;
                     const float y0 = main_r.y + b.y0 * my, y1 = main_r.y + b.y1 * my;
@@ -4513,7 +4586,7 @@ private:
 #endif
         if (trophy_icons_gen_ != icons_gen && !icons_read_.busy()) {
             trophy_icons_gen_ = icons_gen;
-            icons_read_.start([dir = s_.state_dir.parent_path() / "trophy-icons", n = s_.achievements.snapshot().total_count] {
+            icons_read_.start([dir = s_.trophy_icon_dir, n = s_.achievements.snapshot().total_count] {
                 return ntr::load_trophy_icons(dir, n);
             });
         }
@@ -4525,7 +4598,7 @@ private:
             menu_art_.trophy_cols = icons.cols, menu_art_.trophy_rows = icons.rows;
             menu_art_.trophy_cell = icons.cell, menu_art_.trophy_lock_cell = icons.lock_cell;
 #endif
-            std::fprintf(stderr, "trophy icons from %s\n", (s_.state_dir.parent_path() / "trophy-icons").string().c_str());
+            std::fprintf(stderr, "trophy icons from %s\n", s_.trophy_icon_dir.string().c_str());
         }
         s_.achievements.draw_toast(*gl_, w, h, ui, SDL_GetTicks(), [this](int number, float x, float y, float size) {
             const int cell = number >= 0 && size_t(number) < toast_icon_cell_.size() ? toast_icon_cell_[size_t(number)] : -1;
@@ -4632,10 +4705,13 @@ private:
             ms.mouse = view.mouse;
             ms.mouse_cursor = view.mouse_cursor;
             ms.dev_tab = view.dev;
-            ms.europe = s_.europe;
-            ms.hd_text = view.hd_text;
+            ms.europe = s_.release == ph::Release::Europe;
+            ms.korea = s_.release == ph::Release::Korea;
+            ms.button_text_rules = !ms.korea;
+            ms.layout = saved_layout;
+            ms.hd_text = saved_hd_text;
             ms.unpaced = ntr::pad::unpaced.load();
-            ms.subtitles = view.subtitles;
+            ms.subtitles = saved_subtitles;
             ms.minimap = view.minimap, ms.minimap_hints = view.minimap_hints, ms.vehicle_hints = view.vehicle_hints;
             ms.one_camera = view.one_camera, ms.single_one_camera = view.single_one_camera;
             ms.buttons = view.buttons;
@@ -4958,6 +5034,7 @@ private:
     bool narrow_scene_ = false;       // (4:3 with Widescreen on: ph_minigames.hpp's kCourseDream)
     bool single_width_ = false;       // (boss_cam_extra_ is Single's, 0 too)
     int boss_cam_extra_ = 0;         // (exact wide_extra requested for OneCamera's or fishing's window aspect ratio)
+    bool original_only_ = false;     // (the video was last set for the original dialogue's two screens)
     int one_cam_why_ = 0;             // (the one camera's log: what it was last decided from)
     uint64_t one_cam_logged_ = 0;     // (... and when it last said so)
     // The shop monitor (single_draw.hpp): what the shop shows, its message box cut out of the top screen.
@@ -4990,6 +5067,7 @@ private:
     std::chrono::steady_clock::time_point work_start_{};  // when this frame's work began (the end of the last wait)
 
     Shared& s_;
+    const ph::game_memory::Addresses mem_ = ph::game_memory::for_release(s_.release);
     SDL_Window* window_;  // (the window the game thread draws to)
     SDL_AudioStream* audio_;
     std::vector<ScriptStep> script_;
@@ -5041,7 +5119,7 @@ private:
     ph::adventure::Menu adv_;
     ph::adventure::Inventory adv_inv_;
     ph::adventure::Scene adv_scene_;
-    ph::travel::FrogTravel travel_{[this](uint32_t a) { return rt_->peek32(a); }};  // fast travel, by the Cyclone Slate
+    ph::travel::FrogTravel travel_{[this](uint32_t a) { return rt_->peek32(a); }, mem_.game_mode};  // fast travel, by the Cyclone Slate
     ph::adventure::Tab adv_last_tab_ = ph::adventure::Tab::Items;
     bool was_travelling_ = false;  // (a trip was under way last frame)
     bool adv_uploaded_ = false, adv_from_bar_ = false, adv_touch_eaten_ = false, adv_last_touch_ = false;
@@ -5290,7 +5368,7 @@ private:
         // offered, whatever the shopkeeper's own state.
         const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
         const bool refused =
-            !raised && ph::shop::refused(rt_->peek32(ph::shop::manager_address(s_.europe)), peek);
+            !raised && ph::shop::refused_for(s_.release, peek);
         if (refused) {
             std::vector<ph::shop::Button> buttons;
             std::vector<const ph::padhooks::ShopWareSpot*> from;
@@ -5407,7 +5485,7 @@ int SDLCALL game_thread(void* p) {
     }
     // The action prompt's map objects (ph_mapobj.hpp): each course's map files' object lists, read from the ROM once
     // (only their types and tiles are kept).
-    if (!a->rom.empty()) {
+    if (a->shared->release != ph::Release::Korea && !a->rom.empty()) {
         try {
             const ntr::Rom r = ntr::Rom::from_bytes(a->rom);
             std::vector<std::string> paths;
@@ -5665,7 +5743,7 @@ fs::path pick_rom_file() {
     std::string error;
     const std::string picked = ntr::win_pick_rom(error);
     if (!error.empty()) error_box(error);
-    return picked.empty() ? fs::path() : fs::u8path(picked);
+    return picked.empty() ? fs::path() : utf8_path(picked);
 #else
     struct Pick {
         std::atomic<int> done{0};
@@ -5684,16 +5762,12 @@ fs::path pick_rom_file() {
         while (SDL_PollEvent(&e)) {}
         SDL_Delay(15);
     }
-    return pick.path.empty() ? fs::path() : fs::u8path(pick.path);
+    return pick.path.empty() ? fs::path() : utf8_path(pick.path);
 #endif
 }
 
-// The ROM kept in the data folder after setup: rom/azee.nds (USA) or rom/azep.nds (Europe); "" when none.
 fs::path kept_rom(const fs::path& data_dir) {
-    std::error_code ec;
-    for (const char* name : {"azee.nds", "azep.nds"})
-        if (fs::exists(data_dir / "rom" / name, ec)) return data_dir / "rom" / name;
-    return {};
+    return ntr::rom_files::discover(ntr::known_roms(), {data_dir});
 }
 
 bool build_module(const fs::path& data_dir, const fs::path& rom_path, const fs::path& module);
@@ -5758,23 +5832,13 @@ std::vector<ForeignState> foreign_states(const fs::path& data_dir, uint32_t curr
 }
 
 // Keeps a copy of `rom` in rom\previous\ (unless its SHA-1 is `skip_sha1`: the ROM replacing it).
-void keep_previous_rom(const fs::path& data_dir, const fs::path& rom, const std::string& skip_sha1) {
-    std::error_code ec;
-    const std::vector<uint8_t> bytes = read_file(rom);
-    if (bytes.empty()) return;
-    const std::string sha = ntr::to_hex(ntr::sha1(bytes));
-    if (sha == skip_sha1) return;
-    const fs::path dir = data_dir / "rom" / "previous";
-    fs::create_directories(dir, ec);
-    if (!fs::exists(dir / (sha + ".nds"), ec)) fs::copy_file(rom, dir / (sha + ".nds"), ec);
+bool keep_previous_rom(const fs::path& data_dir, const fs::path& rom, const std::string& skip_sha1) {
+    return ntr::rom_files::keep_previous(data_dir, rom, skip_sha1);
 }
 
 // The kept previous ROM whose save states carry `id`, or none.
 fs::path previous_rom_for(const fs::path& data_dir, uint32_t id) {
-    std::error_code ec;
-    for (const auto& e : fs::directory_iterator(data_dir / "rom" / "previous", ec))
-        if (e.path().extension() == ".nds" && rom_state_id(e.path()) == id) return e.path();
-    return {};
+    return ntr::rom_files::find_previous(data_dir, [&](const fs::path& p) { return rom_state_id(p) == id; });
 }
 
 // Asks for the ROM (until a supported one or Quit), keeps a copy in the data folder, builds the game with a progress
@@ -5785,33 +5849,29 @@ bool first_run_setup(const fs::path& data_dir, fs::path& rom_path, const fs::pat
         if (!rom_path.empty() && fs::exists(rom_path, ec)) {
             const std::vector<uint8_t> rom = read_file(rom_path);
             const ntr::KnownRom* known = ntr::find_known_rom(ntr::sha1(rom));
-            if (known && known->supported && ph::select_release(known->game_code)) {
-                std::string lower_code = known->game_code;
-                for (char& ch : lower_code)
-                    if (ch >= 'A' && ch <= 'Z') ch = char(ch - 'A' + 'a');
-                const fs::path kept = data_dir / "rom" / (lower_code + ".nds");
+            if (known && known->supported && ph::supports_release(ph::release_for(known->game_code))) {
+                const fs::path kept = data_dir / "rom" / ntr::rom_files::filename(*known);
                 if (rom_path != kept) {
-                    fs::create_directories(kept.parent_path(), ec);
-                    // (the ROM it replaces: kept in rom\previous\, so states made with it can be migrated)
-                    const std::string new_sha1 = ntr::to_hex(ntr::sha1(rom));
-                    if (const fs::path old = kept_rom(data_dir); !old.empty()) keep_previous_rom(data_dir, old, new_sha1);
-                    for (const char* name : {"azee.nds", "azep.nds"})  // (one kept ROM: a new region replaces the old)
-                        fs::remove(data_dir / "rom" / name, ec);
-                    std::ofstream(kept, std::ios::binary).write(reinterpret_cast<const char*>(rom.data()),
-                                                                std::streamsize(rom.size()));
+                    const auto sha = ntr::to_hex(ntr::sha1(rom));
+                    const auto archive = [&](const fs::path& old) { return keep_previous_rom(data_dir, old, sha); };
+                    if (!ntr::rom_files::install(data_dir, ntr::known_roms(), *known, rom, archive))
+                        return error_box("Could not save the ROM or archive the previous dump."), false;
                     rom_path = kept;
                 }
                 break;
             }
-            error_box(rom_path.string() + " is not a supported Phantom Hourglass dump (USA or Europe, clean or "
-                      "patched).\nSHA-1 " + ntr::to_hex(ntr::sha1(rom)));
+            if (known && !known->supported)
+                error_box(std::string(known->description) + " is recognised but not supported.");
+            else
+                error_box(u8_string(rom_path) + " is not a supported Phantom Hourglass dump (USA or Europe, clean or "
+                          "patched; or Korea, clean).\nSHA-1 " + ntr::to_hex(ntr::sha1(rom)));
         }
         const SDL_MessageBoxButtonData buttons[] = {
             {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1, "Select ROM..."},
             {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, "Quit"}};
         const SDL_MessageBoxData box = {SDL_MESSAGEBOX_INFORMATION, nullptr, kTitle,
-            "Welcome! Select your own Phantom Hourglass dump: USA or Europe, the clean ROM or the D-pad / button "
-            "controls patch.\n\nThe game is then built on this PC from it, once (about a minute). Nothing is downloaded.",
+            "Welcome! Select your own Phantom Hourglass dump: USA or Europe (the clean ROM or the D-pad / button "
+            "controls patch), or Korea (the clean ROM).\n\nThe game is then built on this PC from it, once (about a minute). Nothing is downloaded.",
             2, buttons, nullptr};
         int choice = 0;
         if (!SDL_ShowMessageBox(&box, &choice) || choice != 1) return false;
@@ -5910,10 +5970,12 @@ bool build_module(const fs::path& data_dir, const fs::path& rom_path, const fs::
 // Whether `path` is a Phantom Hourglass dump this program can build; else `why` says what it is.
 bool supported_rom(const fs::path& path, std::string& why) {
     const std::vector<uint8_t> rom = read_file(path);
-    if (rom.empty()) return why = "Cannot read " + path.string(), false;
+    if (rom.empty()) return why = "Cannot read " + u8_string(path), false;
     const ntr::KnownRom* known = ntr::find_known_rom(ntr::sha1(rom));
-    if (known && known->supported && ph::select_release(known->game_code)) return true;
-    why = path.string() + " is not a supported Phantom Hourglass dump (USA or Europe, clean or patched).\nSHA-1 " +
+    if (known && known->supported && ph::supports_release(ph::release_for(known->game_code))) return true;
+    if (known && !known->supported)
+        return why = std::string(known->description) + " is recognised but not supported.", false;
+    why = u8_string(path) + " is not a supported Phantom Hourglass dump (USA or Europe, clean or patched; or Korea, clean).\nSHA-1 " +
           ntr::to_hex(ntr::sha1(rom));
     return false;
 }
@@ -6009,16 +6071,11 @@ bool prepare_migration(const fs::path& data_dir, const fs::path& current_rom, in
 
 std::string mib(uintmax_t bytes) { return std::to_string((bytes + (1u << 19)) >> 20) + " MB"; }
 
-std::string u8_string(const fs::path& p) {
-    const auto s = p.u8string();
-    return std::string(s.begin(), s.end());
-}
-
 // 0: quit, 1: start the game, 2: continue from the resume state, 3: Migrate (`migration`). `rom_path` becomes the ROM the game was built from
 // when the player builds again here; game/ph_game.id is written after each build (removed when one fails, so the
 // next start builds again). Saves, save states and settings stay.
-int run_launcher(const fs::path& data_dir, fs::path& rom_path, const fs::path& module, const fs::path& id_path,
-                 const std::string& exe_id, Migration& migration) {
+int run_launcher(const fs::path& base, const fs::path& data_dir, fs::path& rom_path, const fs::path& module,
+                 const fs::path& id_path, const std::string& exe_id, Migration& migration) {
     const fs::path settings_path = data_dir / "settings.ini";
     Settings s = load_settings(settings_path);
     bool stored = true;  // (a change that could not be written is tried once more on the way out: the game reads the file)
@@ -6048,20 +6105,23 @@ int run_launcher(const fs::path& data_dir, fs::path& rom_path, const fs::path& m
         v.art = 0;  // (the sea)
         v.accent = 0xF5A524;
         const fs::path rom = rom_path.empty() ? kept_rom(data_dir) : rom_path;
+        const bool unsupported = !rom.empty() && ntr::rom_files::unsupported_header(rom, ntr::known_roms());
         const std::string name = u8_string(rom.filename());
         if (!rom.empty()) {
-            v.rom_line = name + (name == "azep.nds" ? " (Europe), " : name == "azee.nds" ? " (USA), " : ", ") +
+            v.rom_line = name + (name == "azep.nds" ? " (Europe), " : name == "azee.nds" ? " (USA), " :
+                                 name == "azek.nds" ? " (Korea), " : ", ") +
                          mib(fs::file_size(rom, ec));
             v.rom_note = ntr::rom_note(rom, [](std::span<const uint8_t> b) { return ntr::find_known_rom(b); });
         }
         std::string built_id;
         if (std::ifstream f(id_path); f) std::getline(f, built_id);
-        v.can_play = fs::exists(module, ec) && (exe_id.empty() || built_id == exe_id);
+        v.can_play = !unsupported && fs::exists(module, ec) && (exe_id.empty() || built_id == exe_id);
         v.game_line = v.can_play ? "Built for this version, " + mib(fs::file_size(module, ec))
                                  : "Not built for this version yet: Rebuild game";
+        if (unsupported) v.game_line = "Unsupported ROM: use Change ROM to select a supported dump";
         v.data_dir = u8_string(data_dir);
         v.resume_time = resume_time(data_dir / "states");
-        if (const size_t n = rom.empty() ? 0 : foreign_states(data_dir, rom_state_id(rom)).size(); n) {
+        if (const size_t n = (unsupported || rom.empty()) ? 0 : foreign_states(data_dir, rom_state_id(rom)).size(); n) {
             v.can_migrate = true;
             v.migrate_line = std::to_string(n) + (n == 1 ? " state" : " states") +
                              " made with another ROM (for example a patched one): open one with it, save in the game";
@@ -6105,7 +6165,9 @@ int run_launcher(const fs::path& data_dir, fs::path& rom_path, const fs::path& m
             case ntr::launcher::Action::Play: return 1;
             case ntr::launcher::Action::Continue: return 2;
             case ntr::launcher::Action::Rebuild: {
-                const fs::path from = kept_rom(data_dir);
+                fs::path from = kept_rom(data_dir);
+                if (from.empty() && (unsupported || rom_path.empty() || !fs::is_regular_file(rom_path, ec)))
+                    from = ntr::rom_files::discover(ntr::known_roms(), {base, data_dir}, true);
                 build(from.empty() ? rom_path : from);  // (none at all: the setup asks for one)
                 break;
             }
@@ -6203,22 +6265,30 @@ int main(int argc, char** argv) {
     int ao_arg = -1;
     int glow_arg = -1;
     int scale_arg = 0, fixes_arg = -1, language_arg = -2, filter_strength_arg = -1, master_volume_arg = -1;
+#if defined(_WIN32) && defined(PH_PC_SETUP)
+    auto arguments = ntr::win_utf8_args(argc, argv);
+    std::vector<char*> utf8;
+    for (auto& arg : arguments) utf8.push_back(arg.data());
+    argc = int(utf8.size());
+    utf8.push_back(nullptr);
+    argv = utf8.data();
+#endif
     int music_volume_arg = -1, sfx_volume_arg = -1, beep_volume_arg = -1, mute_background_arg = -1;
     for (int i = 1; i < argc; i++) {
         const std::string a = argv[i];
         const bool has = i + 1 < argc;
-        if (a == "--save-file" && has) save_path = argv[++i];
-        else if (a == "--data-dir" && has) data_dir = argv[++i];
-        else if (a == "--input-script" && has) script_path = argv[++i];
+        if (a == "--save-file" && has) save_path = utf8_path(argv[++i]);
+        else if (a == "--data-dir" && has) data_dir = utf8_path(argv[++i]);
+        else if (a == "--input-script" && has) script_path = utf8_path(argv[++i]);
         else if (a == "--exit-after-frames" && has) exit_after = std::strtoull(argv[++i], nullptr, 10);
-        else if (a == "--module" && has) module_path = argv[++i];
+        else if (a == "--module" && has) module_path = utf8_path(argv[++i]);
         else if (a == "--renderer" && has) renderer_arg = argv[++i];
         else if (a == "--scale" && has) scale_arg = std::atoi(argv[++i]);
         else if (a == "--fullscreen") fullscreen_arg = true;
         else if (a == "--unpaced") unpaced = true;
         else if (a == "--goron-direct") goron_direct_arg = true;
         else if (a == "--dev") dev_arg = true;
-        else if (a == "--load-state" && has) load_state_arg = argv[++i];
+        else if (a == "--load-state" && has) load_state_arg = utf8_path(argv[++i]);
         else if (a == "--warp" && has) {
             warp_arg = argv[++i];
             const auto number = [&](int& out) {  // (the optional map, then entrance: plain numbers)
@@ -6292,7 +6362,7 @@ int main(int argc, char** argv) {
         else if (a == "--setup") setup_arg = true;
         else if (a == "--no-launcher") no_launcher_arg = true;  // (PC: build the game again from the kept ROM, or a new one)
         else if (a == "--no-settings") {}  // (accepted: tests never write settings anyway, see below)
-        else if (!a.empty() && a[0] != '-' && rom_path.empty()) rom_path = a;
+        else if (!a.empty() && a[0] != '-' && rom_path.empty()) rom_path = utf8_path(a);
         else {
             std::fprintf(stderr, "unknown option %s\n", a.c_str());
             return 2;
@@ -6311,7 +6381,7 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
         return 1;
     }
-    const fs::path base = SDL_GetBasePath() ? fs::path(SDL_GetBasePath()) : fs::path(".");
+    const fs::path base = SDL_GetBasePath() ? utf8_path(SDL_GetBasePath()) : fs::path(".");
 
     // ---- where settings and saves live: --data-dir, else data\ next to the program (portable.txt), else per user ----
     std::error_code ec;
@@ -6319,7 +6389,7 @@ int main(int argc, char** argv) {
         if (fs::exists(base / "portable.txt", ec)) {
             data_dir = base / "data";
         } else if (char* pref = SDL_GetPrefPath("PH-Recomp", PH_DATA_NAME)) {
-            data_dir = pref;
+            data_dir = utf8_path(pref);
             SDL_free(pref);
         }
     }
@@ -6347,27 +6417,24 @@ int main(int argc, char** argv) {
         // (a migration's build of another ROM, left by the last run: Windows keeps the module it loaded until the
         // program ends, so it is removed here, the next time)
         if (!migrate_arg) fs::remove_all(data_dir / "migrate", ec);
-        const bool rom_beside = fs::exists(base / "rom" / "azee.nds", ec) || fs::exists(base / "rom" / "azep.nds", ec);
-        if (rom_path.empty() && !rom_beside) rom_path = kept_rom(data_dir);
+        if (rom_path.empty()) rom_path = ntr::rom_files::discover(ntr::known_roms(), {base, data_dir}, true);
         // The built game belongs to the exe that built it (its runtime, recompiler and hook lists): a new exe (an
         // update) rebuilds it from the kept ROM, without asking. game/ph_game.id holds the builder exe's SHA-1.
         const fs::path id_path = data_dir / "game" / "ph_game.id";
         std::string exe_id;
         if (const std::string exe = ntr::win_exe_path(); !exe.empty())
-            if (const std::vector<uint8_t> bytes = read_file(fs::u8path(exe)); !bytes.empty())
+            if (const std::vector<uint8_t> bytes = read_file(utf8_path(exe)); !bytes.empty())
                 exe_id = ntr::to_hex(ntr::sha1(bytes));
         std::string built_id;
         if (std::ifstream f(id_path); f) std::getline(f, built_id);
         const bool stale = !exe_id.empty() && built_id != exe_id;
         if (setup_arg || stale || !fs::exists(module_path, ec)) {
-            if (rom_path.empty() && rom_beside)
-                rom_path = fs::exists(base / "rom" / "azee.nds", ec) ? base / "rom" / "azee.nds" : base / "rom" / "azep.nds";
             if (!first_run_setup(data_dir, rom_path, module_path)) return 0;
             if (!exe_id.empty()) std::ofstream(id_path) << exe_id << '\n';
         }
         // The launcher (Change ROM, Rebuild game, settings) before the game; scripted tests and --continue skip it.
         if (!testing && !continue_arg && !no_launcher_arg) {
-            const int chosen = run_launcher(data_dir, rom_path, module_path, id_path, exe_id, migration);
+            const int chosen = run_launcher(base, data_dir, rom_path, module_path, id_path, exe_id, migration);
             if (chosen == 0) return 0;
             continue_arg = chosen == 2;
         }
@@ -6380,10 +6447,8 @@ int main(int argc, char** argv) {
     }
 #endif
     if (rom_path.empty()) {
-        if (fs::exists(base / "rom" / "azep.nds", ec) && !fs::exists(base / "rom" / "azee.nds", ec))
-            rom_path = base / "rom" / "azep.nds";
-        else
-            rom_path = base / "rom" / "azee.nds";
+        rom_path = ntr::rom_files::discover(ntr::known_roms(), {base}, true);
+        if (rom_path.empty()) rom_path = base / "rom" / "azee.nds";
     }
     const fs::path settings_path = data_dir / "settings.ini";
     ph::temple::set_dir(data_dir);
@@ -6399,11 +6464,14 @@ int main(int argc, char** argv) {
 
     // ---- the ROM and the recompiled game ----
     std::vector<uint8_t> rom = read_file(rom_path);
-    if (rom.empty()) return error_box("Cannot read the game ROM: " + rom_path.string()), 1;
+    if (rom.empty()) return error_box("Cannot read the game ROM: " + u8_string(rom_path)), 1;
     const ntr::Sha1Digest rom_digest = ntr::sha1(rom);
     const ntr::KnownRom* known = ntr::find_known_rom(rom_digest);
-    if (!known || !known->supported || !ph::select_release(known->game_code))
-        return error_box(rom_path.string() + " is not a supported Phantom Hourglass dump (USA or Europe, clean or patched)."), 1;
+    const auto release = known ? ph::release_for(known->game_code) : ph::Release::Unknown;
+    if (known && !known->supported)
+        return error_box(std::string(known->description) + " is recognised but not supported."), 1;
+    if (!known || !ph::select_release(release))
+        return error_box(u8_string(rom_path) + " is not a supported Phantom Hourglass dump (USA or Europe, clean or patched; or Korea, clean)."), 1;
     ph::set_ptbr_glyph_remap(known->region && std::strstr(known->region, "PT-BR") != nullptr);
     if (save_path.empty()) {
         std::string lower_code = known->game_code;
@@ -6415,7 +6483,7 @@ int main(int argc, char** argv) {
     std::string error, module_rom;  // (module_rom: the module's ROM SHA-1; PH checks the game code, below)
     if (!ntr::load_game_module(module_path, code, module_rom, error)) return error_box(error), 1;
     if (!code.game_code.empty() && code.game_code != known->game_code)
-        return error_box("The recompiled game module (" + module_path.string() + ") was built for " + code.game_code +
+        return error_box("The recompiled game module (" + u8_string(module_path) + ") was built for " + code.game_code +
                          ", not " + known->game_code + ": rebuild it (python scripts/build.py build) with the matching ROM."),
                1;
     std::vector<ScriptStep> script;
@@ -6526,9 +6594,10 @@ int main(int argc, char** argv) {
     else std::fprintf(stderr, "audio: %s (playing without sound)\n", SDL_GetError());
 
     // ---- the game, on its own thread with a large stack (the recompiled code nests deeply) ----
-    const bool is_europe = std::strcmp(known->game_code, "AZEP") == 0;
-    ph::boat::set_release(known->game_code, known->revision);
-    ph::sailing::set_release(known->game_code);
+    ph::boat::set_release(release, known->revision);
+    ph::sailing::set_release(release);
+    // (the text rules name the USA English pages: no Button names in text row on the phone for a Korean ROM either)
+    ntr::pad::button_text_rules.store(release != ph::Release::Korea);
     // A patched ROM: Button actions take over from the patch's own code where every place it changes has a hook
     // (ph_pad_hooks.hpp, patch_takes_over: the USA D-pad patch). Another patched dump plays Link with its own code:
     // then no Button actions here (the menu says why). For testing them on such a dump anyway, PC and phone:
@@ -6543,12 +6612,12 @@ int main(int argc, char** argv) {
                      rom_patched ? "off (its own controls)" : force_hooks ? "on (testing)" : "on (they take over)");
     Shared shared;
     shared.view = settings;
-    shared.europe = is_europe;
+    shared.release = release;
     shared.rom_patched = rom_patched;
     // The menu's pictures and the action prompt's bubble, from this ROM (nothing of the game's art is in the program:
     // rom_art.hpp).
     shared.menu_pictures = ntr::menu_pictures(rom, ntr::MenuGame::PhantomHourglass);
-    shared.adventure_art.build(rom);  // (the same files in both releases)
+    if (release != ph::Release::Korea) shared.adventure_art.build(rom);
 #ifndef __ANDROID__
     shared.rom_name = std::string(known->region ? known->region : "") + " (" + known->game_code + ")";
 #endif
@@ -6557,6 +6626,13 @@ int main(int argc, char** argv) {
 #endif
     shared.shot_dir = data_dir / "screenshots";
     shared.state_dir = data_dir / "states";
+    shared.trophy_icon_dir = data_dir / "trophy-icons";
+#ifdef __ANDROID__
+    // Match RegionStates.directory even when the ROM has the legacy azee.nds filename.
+    std::string region_dir = known->game_code;
+    for (char& c : region_dir) if (c >= 'A' && c <= 'Z') c = char(c - 'A' + 'a');
+    shared.state_dir /= region_dir;
+#endif
     shared.dev_state_dir = ntr::dev::dev_states_dir(data_dir);
     shared.dev_states = int(ntr::dev::list_dev_states(shared.dev_state_dir).size());
     // Developer: the test state library on the menu (--dev, or dev=1 by hand), and a state to start from.
@@ -6612,7 +6688,7 @@ int main(int argc, char** argv) {
     shared.can_restart = args.keep_rom;
     args.options.save_data = read_file(save_path);
     args.options.console_name = "Link";
-    args.options.language = resolve_language(settings.language, is_europe);
+    args.options.language = resolve_language(settings.language, release);
     ntr::set_ui_spanish(args.options.language == kLangEs);
     args.options.clock = testing ? ntr::Runtime::kClockLeft : settings.clock;
     host.set_clock(args.options.clock, settings.clock);
@@ -6642,7 +6718,7 @@ int main(int argc, char** argv) {
     args.options.sound_rules = ph::sound_rules();
     args.options.video = video_for(settings);
     ph::set_wide_extra(args.options.video.wide_extra);
-    std::fprintf(stderr, "save: %s (%zu bytes), language: %s\n", save_path.string().c_str(), args.options.save_data.size(),
+    std::fprintf(stderr, "save: %s (%zu bytes), language: %s\n", u8_string(save_path).c_str(), args.options.save_data.size(),
                  language_name(args.options.language));
     SDL_PropertiesID props = SDL_CreateProperties();
     SDL_SetPointerProperty(props, SDL_PROP_THREAD_CREATE_ENTRY_FUNCTION_POINTER, reinterpret_cast<void*>(&game_thread));
@@ -6834,7 +6910,9 @@ int main(int argc, char** argv) {
         ms.autosave = settings.autosave;
         ms.mouse = settings.mouse;
         ms.mouse_cursor = settings.mouse_cursor;
-        ms.europe = is_europe;
+        ms.europe = release == ph::Release::Europe;
+        ms.korea = release == ph::Release::Korea;
+        ms.button_text_rules = !ms.korea;
         ms.hd_text = settings.hd_text;
         ms.unpaced = ntr::pad::unpaced.load();
         ms.subtitles = settings.subtitles;
@@ -6974,7 +7052,7 @@ int main(int argc, char** argv) {
         settings.button_icons = ms.button_icons;
         settings.compute = ms.compute;
         settings.language = ms.language;
-        if (lang_changed) ntr::set_ui_spanish(resolve_language(settings.language, is_europe) == kLangEs);
+        if (lang_changed) ntr::set_ui_spanish(resolve_language(settings.language, release) == kLangEs);
         settings.clock = ms.clock;
         settings.menu_pause = ms.menu_pause;
         settings.autosave = ms.autosave;
@@ -8133,7 +8211,7 @@ int main(int argc, char** argv) {
         shared.auto_puzzles = settings.auto_puzzles;
         shared.goron_direct = settings.goron_direct;
         shared.free_sailing = settings.free_sailing;
-        ph::seacalls::set_quiet(ph::seacalls::left_out(settings.free_sailing, settings.sailing_calls));
+        ph::seacalls::set_quiet(ph::seacalls::left_out(settings.free_sailing, release, settings.sailing_calls));
         shared.sail_speed = settings.sail_speed;
         shared.free_cam = settings.free_cam;
         shared.adventure_menu = settings.adventure_menu;
@@ -8517,7 +8595,8 @@ int main(int argc, char** argv) {
         // game thread, which draws it (ntr::pad::map_*, as the phone's pad does). The mouse moves it (a drag), sizes it
         // (a corner, the wheel) and swaps the screens (a click); the edit mode moves it with a controller or the keys.
         {
-            const Layout shown = settings.layout == Layout::Top && shared.pointer_shown ? Layout::Bottom : settings.layout;
+            const Layout in_use = layout_in_use(settings);
+            const Layout shown = in_use == Layout::Top && shared.pointer_shown ? Layout::Bottom : in_use;
             const bool map_on = settings.minimap && shown != Layout::Both && shown != Layout::Single &&
                                 shown != Layout::Auto && !ntr::second::active();
             const int hidden = shown == Layout::Top ? 1 : 0;
@@ -8635,7 +8714,8 @@ int main(int argc, char** argv) {
             views = ntr::compute_single_views(float(win_pw), float(win_ph), ntr::SingleScene(shared.single_scene.load()),
                                               wide_extra, wide_layer).views;
         } else {
-            const Layout shown = settings.layout == Layout::Top && shared.pointer_shown ? Layout::Bottom : settings.layout;
+            const Layout in_use = layout_in_use(settings);
+            const Layout shown = in_use == Layout::Top && shared.pointer_shown ? Layout::Bottom : in_use;
             views = shown == Layout::Auto
                         ? ntr::auto_views(float(win_pw), float(win_ph), shared.auto_view(), false, wide_extra, wide_layer)
                         : ntr::compute_views(float(win_pw), float(win_ph), shown, false, wide_extra, wide_layer);

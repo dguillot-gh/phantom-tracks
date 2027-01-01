@@ -22,12 +22,12 @@ float wrap_angle(float rad) {
     return (rad < 0 ? rad + 2 * kPi : rad) - kPi;
 }
 
-Addresses addresses_for(const std::string& code) {
-    if (code == "AZEE") return {0x027E0F94u, 0x0218EE9Cu, 0x027E0FACu};
-    if (code == "AZEP") return {0x027E0F94u, 0x0218EF1Cu, 0x027E0FACu};  // (overlay 15: 0x80 further on)
+Addresses addresses_for(Release release) {
+    if (release == Release::Usa) return {0x027E0F94u, 0x0218EE9Cu, 0x027E0FACu};
+    if (release == Release::Europe) return {0x027E0F94u, 0x0218EF1Cu, 0x027E0FACu};  // (overlay 15: 0x80 further on)
     return {};
 }
-void set_release(const std::string& code) { g_release = addresses_for(code); }
+void set_release(Release release) { g_release = addresses_for(release); }
 const Addresses& release_addresses() { return g_release; }
 
 Route read_route(const Addresses& a, const Peek& peek) {

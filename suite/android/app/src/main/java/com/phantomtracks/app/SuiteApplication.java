@@ -25,6 +25,11 @@ public final class SuiteApplication extends NtrApplication {
                     "54741ac9ee867ec5022196d09e21d1ead8ccdadb",
                     "8e3bbda6056c47f06fecf1a06d9f144a19283d88",
             });
+    private static final GameConfig.RomGroup PH_KOREA = new GameConfig.RomGroup(
+            "Korea (AZEK), clean decrypted rev 0 only",
+            new String[] {
+                    "e8d88965078b1984ff1d4245639648a8d617b933",
+            });
 
     private static final GameConfig.RomGroup ST_USA = new GameConfig.RomGroup(
             "USA: clean, D-pad patch, or D-pad + QoL patch v0.9c",
@@ -81,9 +86,10 @@ public final class SuiteApplication extends NtrApplication {
                 .saveSize(512 * 1024)
                 .moduleLibName("libph_game.so")
                 .europeGameCode("AZEP")
+                .regionalSaves("AZEE", "AZEK")
                 .gpuDefault(true)
-                .romGroups(PH_KNOWN)
-                .allReleasesLabel("USA or Europe, clean or patched")
+                .romGroups(PH_KNOWN, PH_KOREA)
+                .allReleasesLabel("USA or Europe (clean or patched), or Korea (AZEK, clean decrypted rev 0 only)")
                 .migrateRomExample("your D-pad patched dump")
                 .legacyPackages("com.phrecomp.ph", "com.phrecomp.ph.test")
                 .micSampleLabel("Blow sample button")

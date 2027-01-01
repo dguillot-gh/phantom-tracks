@@ -118,6 +118,9 @@ void test_read() {
     Memory title = m;
     title.words[kGameModeId] = 1;
     CHECK(!read_of(title).valid);
+    title.words[0x027E0614] = 2;
+    CHECK(read([&](uint32_t a) { return title.peek(a); }, ph::game_memory::kKorea.game_mode).valid);
+    CHECK(!read_of(title).valid);
     Memory empty = m;
     empty.words[kItemManagerPtr] = 0;
     CHECK(!read_of(empty).valid);

@@ -1,0 +1,40 @@
+# AZEK revision 0. Verify the addresses against this release before changing the hook list.
+main  0200d290 replace ntr_nitro_save_context
+main  0200d2dc replace ntr_nitro_load_context
+main  0200d224 replace ntr_nitro_init_context
+main  020036e0 before  ph_perspective_aspect
+ov000 02087d54 before  ph_camera_planes
+ov000 02088cf8 before  ph_camera_test
+ov000 02081020 instead ph_find_exit
+itcm  01ffa48c replace ph_os_irq_handler
+ov000 020b889c at      ph_pad_move
+ov000 020b1c58 at      ph_pad_slash
+ov000 020aa300 at      ph_pad_spin
+ov000 020afae8 at      ph_pad_roll
+ov005 0210fe6c at      ph_rub_frozen =e1d602f4
+ov000 020b8824 at      ph_pad_interact
+ov000 020b1320 instead ph_pad_throw
+ov000 020b146c instead ph_pad_put
+ov000 020ac824 before  ph_pad_release
+ov000 020b2248 instead ph_pad_post
+main  0203a894 at      ph_pad_dialog
+ov039 021838c4 before  ph_rub_clash
+ov027 02171874 before  ph_rub_clash
+ov035 02182c8c before  ph_rub_clash
+ov035 02183aa0 before  ph_rub_clash
+ov031 02180330 before  ph_shop_ware
+ov014 02140470 before  ph_pad_face
+ov005 0210c0f4 at      ph_pad_push =ebfe9540
+ov005 0210c294 at      ph_pad_push_hold =ebfe95a7
+ov005 0210cbd8 at      ph_pad_lever =ebfe9287
+ov005 0210cd84 at      ph_pad_lever_hold =ebfe92eb
+main  020376d4 before  ph_bmg_load
+main  0203763c before  ph_bmg_entry
+main  0203e0e8 before  ph_text_obj_init
+main  0203e1e8 before  ph_text_obj_deinit
+main  02033320 before  ph_text_clear
+main  02029614 before  ph_text_clear_area
+main  02029830 instead ph_text_draw_char
+main  0203e59c before  ph_text_obj_draw
+ov000 020d220c instead ph_text_sea_draw =e92d4078
+main  02024b38 before  ph_text_oam_flush

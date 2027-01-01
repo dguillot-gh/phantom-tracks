@@ -137,6 +137,37 @@ int main() {
     std::filesystem::remove_all(tmp_dir, ec);
     const auto save_file = tmp_dir / "achievements.txt";
 
+    // AZEK: taking the stairs after hearing Astrid is not a rescue. Check the
+    // saved record too, since the next game session shares these achievements.
+    {
+        constexpr uint32_t mode = ph::game_memory::kKorea.game_mode;
+        const auto record = tmp_dir / "astrid.txt";
+        MockRuntime ember;
+        setup_adventure(ember);
+        ember.w32(0x027E0618u, 0u);
+        ember.w32(mode, 2u);
+        ember.w32(kStageAddr, 13u);
+        ph::Achievements local;
+        local.load(record, false);
+        auto visit = [&](uint8_t room, uint8_t flags, uint64_t time) {
+            ember.w8(kRoomAddr, room);
+            ember.w8(kAfBase + 8u, flags);
+            local.tick(ember, time, mode);
+        };
+        visit(20, 0x11, 84);  // prime the previous-frame tracker
+        visit(20, 0x11, 100);
+        visit(10, 0x11, 116);
+        CHECK(!is_unlocked(local, "a_vision_of_darkness"));
+        local.load(record, false);
+        CHECK(!is_unlocked(local, "a_vision_of_darkness"));
+        visit(20, 0x19, 132);
+        visit(20, 0x3B, 148);
+        visit(10, 0x3B, 164);
+        CHECK(is_unlocked(local, "a_vision_of_darkness"));
+        local.load(record, true);
+        CHECK(is_unlocked(local, "a_vision_of_darkness"));
+    }
+
     MockRuntime rt;
     ph::Achievements ach;
     ach.load(save_file, false);
@@ -215,6 +246,7 @@ int main() {
     t += 16; ach.tick(rt, t);
     rt.w8(kAfBase + 3u, 0x20u);    // Blaaz defeated -> healed so Scorching Earth must NOT unlock
     t += 16; ach.tick(rt, t);
+    CHECK(is_unlocked(ach, "a_vision_of_darkness"));  // rescue inferred from Blaaz's defeat
     CHECK(!is_unlocked(ach, "scorching_earth"));
 
     // Retry Blaaz without healing:

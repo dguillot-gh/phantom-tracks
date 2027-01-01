@@ -3,6 +3,8 @@
 // persists unlocks locally in <data-dir>/saves/achievements.txt, and renders unlock toasts.
 #pragma once
 
+#include "ph_game_memory.hpp"
+
 #include <atomic>
 #include <cstdint>
 #include <filesystem>
@@ -70,7 +72,7 @@ public:
 
     // Called once per emulated DS frame (~60 Hz) from Host::on_frame().
     // Evaluates DS RAM safely and unlocks newly completed achievements.
-    void tick(const ntr::Runtime& rt, uint64_t now_ms);
+    void tick(const ntr::Runtime& rt, uint64_t now_ms, uint32_t mode_addr = game_memory::kUsa.game_mode);
 
     // Notify when a save state is loaded so in-flight boss/minigame trackers reset cleanly.
     void on_state_loaded();

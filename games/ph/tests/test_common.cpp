@@ -59,6 +59,20 @@ static ntr::Sha1Digest digest_of(const std::string& hex) {
 }
 
 static void test_known_roms() {
+    const auto korea = digest_of("e8d88965078b1984ff1d4245639648a8d617b933");
+    const auto* kor = ntr::find_known_rom(korea);
+    CHECK(kor && std::string(kor->game_code) == "AZEK" && std::string(kor->region) == "Korea");
+    CHECK(kor && kor->supported && !kor->secure_calls && kor->revision == 0);
+    for (const auto& r : ntr::known_roms()) {
+        if (r.supported && std::string(r.game_code) == "AZEK") CHECK(&r == kor && !*r.crc32_hex);
+    }
+    std::vector<uint8_t> other(0x200);
+    std::memcpy(other.data() + 12, "AZEK", 4);
+    CHECK(!ntr::find_known_rom(std::span<const uint8_t>(other)));
+    auto unknown = korea;
+    unknown[0] ^= 1;
+    CHECK(!ntr::find_known_rom(unknown));
+
     const ntr::KnownRom* clean = ntr::find_known_rom(digest_of("4c8f52dd719918bbcd46e73a8bae8628139c1b85"));
     const ntr::KnownRom* ptbr = ntr::find_known_rom(digest_of("106ea240a9247d36dda67336439667898abbb98e"));
     CHECK(ptbr && std::string(ptbr->game_code) == "AZEE" && ptbr->supported);
@@ -99,7 +113,7 @@ static void test_known_roms() {
 // An encrypted secure area is written anew from the table: the same BIOS calls, at the same places, as the config's.
 static void test_secure_area() {
     for (const ntr::KnownRom& r : ntr::known_roms()) {
-        CHECK(r.secure_calls);
+        if (r.supported && std::strcmp(r.game_code, "AZEK") != 0) CHECK(r.secure_calls);
         if (!r.secure_calls) continue;
         std::vector<uint8_t> area(ntr::kSecureAreaSize, 0x5A);
         ntr::write_secure_area(area, *r.secure_calls);

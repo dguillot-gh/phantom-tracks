@@ -5,12 +5,34 @@
 #define NOMINMAX
 #include <windows.h>
 #include <commdlg.h>
+#include <shellapi.h>
+
+#include "win_args.hpp"
 
 #include <string>
 
 #include "game_info.hpp"
 
 namespace ntr {
+
+std::vector<std::string> win_utf8_args(int argc, char** argv) {
+    int count = 0;
+    wchar_t** wide = CommandLineToArgvW(GetCommandLineW(), &count);
+    if (!wide) return {argv, argv + argc};
+    std::vector<std::string> args;
+    for (int i = 0; i < count; ++i) {
+        const int size = WideCharToMultiByte(CP_UTF8, 0, wide[i], -1, nullptr, 0, nullptr, nullptr);
+        std::string arg(size, '\0');
+        if (size) {
+            WideCharToMultiByte(CP_UTF8, 0, wide[i], -1, arg.data(), size, nullptr, nullptr);
+            arg.pop_back();
+        }
+        args.push_back(std::move(arg));
+    }
+    LocalFree(wide);
+    return args;
+}
+
 
 // UTF-8 path of the picked file; "" when cancelled. On a dialog failure, error gets a message.
 std::string win_pick_rom(std::string& error) {

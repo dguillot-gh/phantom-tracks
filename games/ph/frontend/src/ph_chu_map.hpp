@@ -16,7 +16,7 @@ namespace ph::chumap {
 constexpr uint32_t kKeyA = 1u << 0, kDpad = 0xF0u;  // (DS bits: ntr::KeyA; Right, Left, Up, Down)
 constexpr uint32_t kKeyRight = 1u << 4, kKeyLeft = 1u << 5;
 constexpr int kGoX = 92, kGoY = 159, kCancelX = 164, kCancelY = 159;
-// The touch screen's modes (MapInTalk::kTouchMode) of this map, its own: it comes up (11, 12), it takes the pen (13),
+// The touch screen's modes of this map, its own: it comes up (11, 12), it takes the pen (13),
 // it goes (14, 15).
 constexpr uint32_t kComing = 11, kOpen = 13;
 constexpr bool up(uint32_t mode) { return mode >= kComing && mode <= kOpen; }

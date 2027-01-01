@@ -26,6 +26,7 @@
 #define NOMINMAX
 #include <windows.h>
 #include <shellapi.h>
+#include "win_args.hpp"
 #else
 #include <sys/wait.h>
 #include <unistd.h>
@@ -39,8 +40,10 @@
 #include "game_id.hpp"
 #include "launch_options.hpp"
 #include "launcher_cli.hpp"
+#include "launcher_korea.hpp"
 #include "ntr/game_registry.hpp"
 #include "ntr/rom.hpp"
+#include "ntr/rom_files.hpp"
 #include "pc_launcher.hpp"
 #include "launcher_ux_logic.hpp"
 #include "launcher_tracks.hpp"
@@ -214,9 +217,14 @@ fs::path kept_rom(const fs::path& game_dir, const ntr::GameDescriptor& g) {
     const fs::path rom_dir = game_dir / "rom";
     if (!fs::is_directory(rom_dir, ec)) return {};
     const fs::path primary = rom_dir / g.rom_filename;
-    if (fs::is_regular_file(primary, ec)) return primary;
+    if (fs::is_regular_file(primary, ec) && !ntr::rom_files::unsupported_header(primary, g.known_roms)) return primary;
+    if (auto path = ntr::rom_files::discover(g.known_roms, {game_dir}); !path.empty()) return path;
+    const auto disabled = ntr::rom_files::names(g.known_roms, false);
     for (const auto& e : fs::directory_iterator(rom_dir, ec)) {
-        if (e.is_regular_file(ec) && e.path().extension() == ".nds") return e.path();
+        if (e.is_regular_file(ec) && e.path().extension() == ".nds" &&
+            std::find(disabled.begin(), disabled.end(), e.path().filename()) == disabled.end() &&
+            !ntr::rom_files::unsupported_header(e.path(), g.known_roms))
+            return e.path();
     }
     return {};
 }
@@ -517,7 +525,6 @@ bool build_game_in_terminal(const ntr::GameDescriptor& g, const fs::path& game_d
 // the games, then keep a copy in that game's folder. Returns the game, or nullptr with error set.
 const ntr::GameDescriptor* keep_rom_copy(const fs::path& picked, const fs::path& data_root, fs::path& kept,
                                          std::string& error, const char* only_game = nullptr) {
-    std::error_code ec;
     const std::vector<uint8_t> bytes = read_bytes(picked);
     if (bytes.empty()) {
         error = "Cannot read " + u8(picked);
@@ -526,7 +533,10 @@ const ntr::GameDescriptor* keep_rom_copy(const fs::path& picked, const fs::path&
     const auto [matched_game, known] = ntr::game::identify_rom(bytes);
     if (!matched_game || !known || !known->supported) {
         const std::string sha = ntr::to_hex(ntr::sha1(bytes));
-        error = "That file is not a supported Phantom Hourglass or Spirit Tracks ROM.\nSHA-1: " + sha;
+        if (known && !known->supported)
+            error = "That file is recognised but not supported: " + std::string(known->game_code);
+        else
+            error = "That file is not a supported Phantom Hourglass or Spirit Tracks ROM.\nSHA-1: " + sha;
         return nullptr;
     }
     if (only_game && std::strcmp(matched_game->id, only_game) != 0) {  // (Change ROM: checked before anything is copied)
@@ -534,22 +544,10 @@ const ntr::GameDescriptor* keep_rom_copy(const fs::path& picked, const fs::path&
         return nullptr;
     }
     const fs::path target_dir = data_root / "games" / matched_game->id;
-    std::string code = known->game_code ? known->game_code : "";
-    for (char& c : code) c = char(std::tolower(static_cast<unsigned char>(c)));
-    kept = target_dir / "rom" / (code + ".nds");
-    fs::create_directories(kept.parent_path(), ec);
-    // (copied beside it first, so a failed copy leaves the old ROM as it was)
-    const fs::path part = kept.string() + ".part";
-    fs::copy_file(picked, part, fs::copy_options::overwrite_existing, ec);
-    if (ec) {
-        error = "Copy failed: " + ec.message();
-        return nullptr;
-    }
-    for (const auto& e : fs::directory_iterator(kept.parent_path(), ec))
-        if (e.path() != part) fs::remove_all(e.path(), ec);
-    fs::rename(part, kept, ec);
-    if (ec) {
-        error = "Copy failed: " + ec.message();
+    kept = target_dir / "rom" / ntr::rom_files::filename(*known);
+    if (!ntr::rom_files::install(target_dir, matched_game->known_roms, *known, bytes,
+                                 [](const fs::path&) { return true; })) {
+        error = "Could not replace the ROM in " + u8(kept.parent_path());
         return nullptr;
     }
     return matched_game;
@@ -1432,7 +1430,12 @@ int main(int argc, char* argv[]) {
 
     std::vector<std::string> ids;
     for (const auto& g : games) ids.push_back(g.id);
+#ifdef _WIN32
+    const auto arguments = ntr::win_utf8_args(argc, argv);
+    const cli::Options opt = cli::parse({arguments.begin() + 1, arguments.end()}, ids);
+#else
     const cli::Options opt = cli::parse(std::vector<std::string>(argv + 1, argv + argc), ids);
+#endif
     const bool terminal_mode = !opt.error.empty() || opt.mode == cli::Mode::Help || opt.mode == cli::Mode::Version ||
                                opt.mode == cli::Mode::List || opt.mode == cli::Mode::Install ||
                                opt.mode == cli::Mode::Rebuild;
@@ -1796,6 +1799,13 @@ int main(int argc, char* argv[]) {
 
         view.options = build_options(scoped_cfg, shared_cfg, unpaced_run, settings_scope, view.launcher_update_status,
                                      settings_scope == 0 ? std::string() : std::string(games[size_t(settings_scope - 1)].id));
+        // (an installed Korean Phantom Hourglass: the rows its game ignores are off, launcher_korea.hpp)
+        for (const auto& g : games) {
+            if (std::strcmp(g.id, "ph") != 0) continue;
+            const std::string scoped = settings_scope == 0 ? std::string() : std::string(games[size_t(settings_scope - 1)].id);
+            if ((scoped.empty() || scoped == "ph") && ntr::launcher::is_korean_ph_rom(kept_rom(data_root / "games" / g.id, g)))
+                ntr::launcher::apply_korean_ph_limits(view.options, scoped == "ph");
+        }
         for (auto& o : view.options)  // Advanced says selected game: show that game
             if (o.key == "dev" || o.key == "perf_log") o.chosen = is_on(cfg_get(active_merged, o.key.c_str(), "0")) ? 1 : 0;
         if (ntr::launch_options::kSupported)

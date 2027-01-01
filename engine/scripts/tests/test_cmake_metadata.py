@@ -52,6 +52,16 @@ class MetadataTests(unittest.TestCase):
                           'message(STATUS "RESULT:${code}:${digest}:${NTR_SDL_VERSION}")\n')
         return subprocess.run(['cmake', '-P', str(script)], capture_output=True, text=True, check=False)
 
+    def test_rom_support_flag(self):
+        info = self.data['romMetadata'][self.digest]
+        for value, reason in [(False, 'Recognised ROM'), ('false', 'boolean')]:
+            info['supported'] = value
+            result = self.validate()
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(reason, result.stderr)
+        info['supported'] = True
+        self.assertEqual(self.validate().returncode, 0)
+
     def test_cmake_uses_json_rom_and_sdl(self):
         self.data['build']['sdlVersion'] = 'release-1.2.3'
         result = self.validate()

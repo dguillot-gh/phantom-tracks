@@ -10,6 +10,8 @@
 // port!", 31 "Course set! Let's go!".
 #pragma once
 
+#include "ph_release.hpp"
+
 #include <cstdint>
 
 struct NtrCpu;
@@ -21,7 +23,9 @@ constexpr bool routine(uint32_t call) { return call == 24 || (call >= 28 && call
 
 // Whether they are left out: Free sailing is on, and the setting is off. (Without it the
 // player waits for the ship to follow the line, and his calls are the game's own word on that.)
-constexpr bool left_out(bool free_sailing, bool calls) { return free_sailing && !calls; }
+constexpr bool left_out(bool free_sailing, Release release, bool calls) {
+    return free_sailing && (release == Release::Usa || release == Release::Europe) && !calls;
+}
 
 void set_quiet(bool quiet);
 

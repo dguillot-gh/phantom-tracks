@@ -11,6 +11,8 @@
 //   0x0218E658  the frogs' table, 40 bytes each: +0x18 the AdventureFlag
 #pragma once
 
+#include "ph_game_memory.hpp"
+
 #include <cstdint>
 #include <functional>
 #include <vector>
@@ -49,7 +51,8 @@ public:
         bool bar_up = false;   // (the ship's Menu bar is open)
         bool battle = false;   // the ship's fight with Bellum's Ghost Ship, not at sea (for WhyNot's words only)
     };
-    explicit FrogTravel(Peek peek) : peek_(std::move(peek)) {}
+    explicit FrogTravel(Peek peek, uint32_t game_mode = game_memory::kUsa.game_mode)
+        : peek_(std::move(peek)), game_mode_(game_mode) {}
     void set_now(const Now& n) { now_ = n; }
     const Now& now() const { return now_; }
 
@@ -73,6 +76,7 @@ private:
     void fail(const char* why);
     bool unlocked(int frog) const;
     Peek peek_;
+    uint32_t game_mode_;
     Now now_;
     Step step_ = Step::Idle;
     int frog_ = -1, frames_ = 0, tries_ = 0;

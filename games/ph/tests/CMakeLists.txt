@@ -3,6 +3,42 @@ add_executable(test_common test_common.cpp)
 target_link_libraries(test_common PRIVATE ntr_common)
 add_test(NAME common COMMAND test_common)
 
+add_executable(test_ph_release test_ph_release.cpp)
+target_include_directories(test_ph_release PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
+target_link_libraries(test_ph_release PRIVATE ntr_common)
+add_test(NAME ph_release COMMAND test_ph_release)
+
+add_executable(test_ph_text_layout test_ph_text_layout.cpp)
+target_include_directories(test_ph_text_layout PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
+target_link_libraries(test_ph_text_layout PRIVATE ntr_common)
+add_test(NAME ph_text_layout COMMAND test_ph_text_layout)
+
+# HD text over a save state loaded with and without the text recorded beside it (ph_text.cpp itself, no ROM).
+set(PH_TEST_FONT ${CMAKE_CURRENT_BINARY_DIR}/test_hd_text_font_data.cpp)
+add_custom_command(
+  OUTPUT ${PH_TEST_FONT}
+  COMMAND ${CMAKE_COMMAND} -D INPUT=${NTR_ENGINE_DIR}/frontend/res/fonts/RocknRollOne-Regular.ttf
+          -D OUTPUT=${PH_TEST_FONT} -D NS=ph -D NAME=kHdTextFont -P ${NTR_ENGINE_DIR}/cmake/EmbedFont.cmake
+  DEPENDS ${NTR_ENGINE_DIR}/frontend/res/fonts/RocknRollOne-Regular.ttf ${NTR_ENGINE_DIR}/cmake/EmbedFont.cmake
+  VERBATIM)
+add_executable(test_ph_text_state test_ph_text_state.cpp ${NTR_GAME_DIR}/frontend/src/ph_text.cpp ${PH_TEST_FONT})
+target_include_directories(test_ph_text_state PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src
+  ${NTR_ENGINE_DIR}/runtime/include ${NTR_ENGINE_DIR}/third_party/stb)
+target_link_libraries(test_ph_text_state PRIVATE ntr_common)
+add_test(NAME ph_text_state COMMAND test_ph_text_state)
+
+add_executable(test_rom_files test_rom_files.cpp)
+target_link_libraries(test_rom_files PRIVATE ntr_common)
+add_test(NAME ph_rom_files COMMAND test_rom_files)
+add_test(NAME azek_metadata COMMAND ${CMAKE_COMMAND} -P "${CMAKE_CURRENT_SOURCE_DIR}/test_azek_metadata.cmake")
+
+if(TARGET ntr_recomp)
+  add_executable(test_azek_config test_azek_config.cpp)
+  target_include_directories(test_azek_config PRIVATE ${NTR_GAME_DIR}/frontend/src)
+  target_link_libraries(test_azek_config PRIVATE ntr_recomp)
+  add_test(NAME azek_config COMMAND test_azek_config "${NTR_GAME_DIR}/frontend/config/azek")
+endif()
+
 # Frame interpolation's stream matching and blending (no melonDS or game data needed).
 add_executable(test_gx ${NTR_ENGINE_DIR}/tests/test_gx.cpp ${NTR_ENGINE_DIR}/runtime/src/gx_match.cpp)
 target_include_directories(test_gx PRIVATE ${NTR_ENGINE_DIR}/runtime/src)

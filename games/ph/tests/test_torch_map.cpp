@@ -32,7 +32,7 @@ struct Game {
     uint32_t& state() { return ram[kObj + 8]; }
     uint32_t& taken() { return ram[kObj + 0x64]; }
     ntr::MapTapPuzzle see(int course = 13, int map = 20) {
-        return read(course, map, [this](uint32_t a) { const auto i = ram.find(a); return i == ram.end() ? 0u : i->second; });
+        return read(course, map, [this](uint32_t a) { const auto i = ram.find(a); return i == ram.end() ? 0u : i->second; }, ph::Release::Usa);
     }
     // One of the game's frames (30 a second): the stylus going down is a tap, half a second after the third it judges.
     void logic(const ntr::TouchPoint& t) {
@@ -56,6 +56,9 @@ struct Game {
 };
 
 int main() {
+    int reads = 0;
+    const auto off = ph::torch_map::read(13, 20, [&](uint32_t) { ++reads; return 0u; }, ph::Release::Korea);
+    CHECK(!off.open && reads == 0);
     {  // What is read: the game's own places; nowhere else, in no other state, for no other class.
         Game g;
         const ntr::MapTapPuzzle p = g.see();
