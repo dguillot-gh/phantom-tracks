@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <utility>
 
@@ -244,6 +245,8 @@ void Streams::on_vblank(bool flushed) {
     if (pairs_.b && !(have_prev_ && cached(*prev_)) && !(display_rate && have_older_ && cached(*older_))) pairs_ = {};
     if (have_prev_) {
         if (probe) add_probe(*prev_, scene);
+        static const bool camera_log = std::getenv("NTR_CAMERA_LOG") != nullptr;
+        if (camera_log) log_camera(*prev_, scene);
         if (dump_at_vblank && scene.vblank >= dump_at_vblank) {
             dump(*prev_, scene);
             dump_at_vblank = 0;
@@ -647,6 +650,20 @@ int fade_of(const melonDS::GPU& gpu) {
 double Streams::cut_progress() const {
     const double at = display_rate ? double(vblanks_) + between_x_ : double(vblanks_);
     return std::clamp((at - double(cut_.start)) / double(kCutFrames), 0.0, 1.0);
+}
+
+void Streams::log_camera(const Scene& prev, const Scene& scene) const {
+    Camera a, b;
+    if (!scene_camera(scene.entries, b)) return;
+    const bool had = scene_camera(prev.entries, a);
+    double turn = 0, moved = 0;
+    if (had) camera_change(a, b, turn, moved);
+    log("gx-cam: %llu gap %d swap %d fade %d lens %.4f m %.5f %.5f %.5f %.5f %.5f %.5f %.5f %.5f %.5f t %.4f %.4f %.4f "
+        "moved %.3f turn %.2f same %.2f%s%s\n",
+        (unsigned long long)scene.vblank, int(scene.vblank - prev.vblank), int(scene.swap), scene.fade,
+        lens_height(scene.entries), b.r[0][0], b.r[0][1], b.r[0][2], b.r[1][0], b.r[1][1], b.r[1][2], b.r[2][0], b.r[2][1],
+        b.r[2][2], b.t[0], b.t[1], b.t[2], moved, turn, had ? same_place(prev.entries, scene.entries) : 0.0,
+        had && camera_cut(prev.entries, scene.entries) ? " CUT" : "", lens_cut(prev.entries, scene.entries) ? " LENS" : "");
 }
 
 void Streams::check_cut(const Scene& prev, const Scene& scene) {

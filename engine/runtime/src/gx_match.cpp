@@ -2000,6 +2000,15 @@ bool camera_cut(const std::vector<Entry>& a, const std::vector<Entry>& b) {
            camera_jumped(a, cam_a, b, cam_b);
 }
 
+bool lens_cut(const std::vector<Entry>& a, const std::vector<Entry>& b) { return projection_jumped(a, b); }
+
+double lens_height(const std::vector<Entry>& e) {
+    const size_t p = projection_load(e);
+    if (p == SIZE_MAX || p + size_t(entry_count(e[p].op)) > e.size()) return 0;
+    const int32_t yy = int32_t(e[p + (e[p].op == 0x16 ? 5 : 4)].param);
+    return yy ? 2 * 4096.0 / std::abs(yy) : 0;
+}
+
 double same_place(const std::vector<Entry>& a, const std::vector<Entry>& b) {
     const std::vector<Chunk> ca = chunks(a), cb = chunks(b);
     size_t found = 0, placed = 0;

@@ -95,6 +95,9 @@ bool scene_camera(const std::vector<Entry>& e, Camera& c);
 // (as `b` sees it), or an element of its 3x3 part more than 0.5 (a turn of some 30 degrees). (Not its translation as
 // loaded, which moves by the eye's distance from the world's origin times the turn.)
 bool camera_cut(const std::vector<Entry>& a, const std::vector<Entry>& b);
+// For a log: whether the lens jumped, and how tall the picture is a unit away (0: no perspective).
+bool lens_cut(const std::vector<Entry>& a, const std::vector<Entry>& b);
+double lens_height(const std::vector<Entry>& e);
 // The share of b's objects (chunks with a place) found again where they were in `a`, in the world (0 to 1): high when
 // a cut stays in the same place, about 0 across a fade to somewhere else.
 double same_place(const std::vector<Entry>& a, const std::vector<Entry>& b);

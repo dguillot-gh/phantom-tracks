@@ -130,6 +130,7 @@ private:
     uint64_t drawn_at_ = 0;   // the last of them
     void restore_real();
     std::vector<Entry> viewed(const std::vector<Entry>& e);  // `e` with an active smooth-cut transition applied
+    void log_camera(const Scene& prev, const Scene& scene) const;  // NTR_CAMERA_LOG: each scene's camera and what it was taken for
     void check_cut(const Scene& prev, const Scene& scene);   // at a new scene: start a smooth-cut transition?
     double cut_progress() const;                             // 0 to 1 of the transition at the frame being drawn
 
