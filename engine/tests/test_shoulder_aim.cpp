@@ -19,6 +19,10 @@ static bool near(float a, float b, float e = 0.02f) { return std::fabs(a - b) <=
 static bool same_way(float a, float b, float e = 0.02f) { return std::fabs(wrap(a - b)) <= e; }
 static const Vec link{5, 0, -3};
 static const ntr::lowcam::Walls open_land;
+static void test_next() {  // a push to where nobody is in the picture: the nearest one that way, whoever is not that way left out
+    CHECK(suits(0, -3, kPi) > 0 && suits(0, -3, kPi) < suits(0, -6, kPi) && suits(0, -3, kPi) < suits(2, -3, kPi));
+    CHECK(suits(0, 3, kPi) < 0 && suits(5, 0, kPi) < 0 && suits(-5, 0, -kPi / 2) > 0);
+}
 // Spirit Tracks's own view: 43 degrees down, 29 away, half the lens 6 degrees.
 static Shot game() {
     const Vec look = link + Vec{0, 0.3f, 0};
@@ -41,6 +45,7 @@ static float behind(Aim& a, Shot s) {
 }
 
 int main() {
+    test_next();
     for (int deg = 0; deg < 360; deg += 15) {  // whichever way he faces: behind him, calmly, and there it stays
         Aim a;
         a.start(float(deg) * kDeg);

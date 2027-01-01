@@ -1653,12 +1653,16 @@ public:
             const bool threw = targets_.throwing();
             targets_.set_one_button(one_.active());
             if (one_.active()) one_.shape(ar), actx.stand = one_.stands();
+            const bool shoulder = shoulder_allowed() && actx.item == st::aim::kBow;
             const bool eyes = eyes_allowed() && actx.item == st::aim::kBow;
+            const uint64_t had = targets_.selected();
+            const float push_x = ar.rx != 0 || ar.ry != 0 ? ar.rx : ar.kx, push_y = ar.rx != 0 || ar.ry != 0 ? ar.ry : ar.ky;
+            if (!shoulder) shoulder_next_ = 0, shoulder_push_ = 0;
             if (ntr::aims_at_targets(s_.aim_mode.load()) && !eyes) aim_targeted_ = aim_at_target(actx, ar, touching);
             else targets_.reset(), aim_targeted_ = false;
             // (Item ready: Toggle - a boomerang thrown at its targets is out of his hands: the next press readies it again)
             if (threw && !targets_.throwing()) hold_.let_go();
-            if (shoulder_allowed() && actx.item == st::aim::kBow) shoulder_aim(actx, ar);
+            if (shoulder) shoulder_choose(push_x, push_y, had), shoulder_aim(actx, ar);
             if (eyes) eye_aim(actx, ar);
             aim = aim_.step(actx, ar, aim_tuning());
             if (eyes && st::freecam::eyes().busy()) {  // (he stands; the mark in the middle, once the view is there)
@@ -5186,6 +5190,8 @@ private:
             st::prompt::world_entities(peek, st::prompt::release(), cam, s_.wide_layer.load() != 0 ? s_.wide_extra.load() : 0, target_things_, link,
                                        &target_motion_, st::st_item_lead(item))) {
             st::st_build_target_list(item, link.x, link.z, target_things_.data(), int(target_things_.size()), list, lock_.actor(), boss);
+            if (shoulder_next_) list.only(shoulder_next_);
+            shoulder_list_ = list;
             if (!aim_targeted_) list.only_locked(lock_.actor());  // (what is aimed at already stays)
             list.facing_x = std::sin(link.facing), list.facing_z = std::cos(link.facing);
             list.link_x = link.x, list.link_z = link.z;
@@ -5209,6 +5215,40 @@ private:
                (arena(course) ||
                 st::freecam::limits_for(course, st::warp::current_map()).yaw >= 3.0f);
     }
+    // Targets: a push that finds nobody that way in the picture turns the view to the nearest enemy out of it there (behind
+    // Link, say), and that one is marked as it comes in. `had`: the marked one before this frame.
+    void shoulder_choose(float x, float y, uint64_t had) {
+        const bool pushed = std::hypot(x, y) > 0.5f;
+        if (!pushed) {
+            shoulder_push_ = shoulder_push_ > 0 && shoulder_push_ < 5 ? shoulder_push_ : 0;
+        } else if (shoulder_push_ == 0) {
+            shoulder_push_ = 1, shoulder_had_ = had, shoulder_x_ = x, shoulder_y_ = y;
+        }
+        const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
+        if (shoulder_next_) {
+            st::prompt::Foe e;
+            const bool there = !pushed && aim_targeted_ && targets_.selected() == shoulder_next_;
+            if (there || --shoulder_turn_ <= 0 || lock_.on() || !st::prompt::foe_alive(peek, uint32_t(shoulder_next_), e)) shoulder_next_ = 0;
+            return;
+        }
+        // (some frames on: has the push marked another?)
+        if (shoulder_push_ == 0 || shoulder_push_ > 4 || ++shoulder_push_ != 5) return;
+        if (lock_.on() || !shoulder_had_ || targets_.selected() != shoulder_had_) return;
+        st::prompt::Here link;
+        if (!st::prompt::foes(peek, st::prompt::release(), link, shoulder_foes_)) return;
+        const float to = st::freecam::shoulder().push_way(shoulder_x_, shoulder_y_);
+        float best = 1e9f;
+        for (const st::prompt::Foe& e : shoulder_foes_) {
+            const float s = ntr::shoulder::suits(e.x - link.x, e.z - link.z, to);
+            if (s < 0 || s >= best || s > 20 || std::fabs(e.y - link.y) > st::lock::kHigh || shoulder_list_.has(e.ref)) continue;
+            best = s, shoulder_next_ = e.ref, shoulder_turn_ = 150;
+        }
+    }
+    uint64_t shoulder_next_ = 0, shoulder_had_ = 0;  // the one it turns to; the one marked as the push began
+    int shoulder_turn_ = 0, shoulder_push_ = 0;      // frames left for that; frames since the push began (5: looked at)
+    float shoulder_x_ = 0, shoulder_y_ = 0;
+    ntr::TargetList shoulder_list_;
+    std::vector<st::prompt::Foe> shoulder_foes_;
     // The bow's aim as a way in the world, and the pen put there: the camera turning does not move it.
     void shoulder_aim(ntr::AimCtx& ctx, const ntr::AimRaw& raw) {
         const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
@@ -5231,6 +5271,12 @@ private:
         const auto past = [](float x, float y) { return std::hypot(x, y) > 0.20f; };
         float x = raw.rx, y = raw.ry;
         bool keys = false;
+        if (st::prompt::Foe e; shoulder_next_ && st::prompt::foe_alive(peek, uint32_t(shoulder_next_), e)) {
+            sh.at(std::atan2(e.x - link.x, e.z - link.z));
+            shoulder_put(ctx, sh, cam, have_cam, link.x, level, link.z);
+            if (!aim_.pen_down()) st::set_aim_face(sh.way());
+            return;
+        }
         if (!past(x, y) && raw.a_held) x = raw.lx, y = raw.ly;
         if (!past(x, y)) x = raw.kx, y = raw.ky, keys = true;
         if (!past(x, y)) x = y = 0;
@@ -5250,10 +5296,14 @@ private:
         // He turns with the aim as he stands there. (The game turns him only once the bow is drawn.)
         const bool walks = !raw.a_held && past(raw.lx, raw.ly);
         if (!walks && !aim_.pen_down()) st::set_aim_face(sh.way());
+        shoulder_put(ctx, sh, cam, have_cam, link.x, level, link.z);
+    }
+    // (the pen: as far that way as the touch screen goes)
+    static void shoulder_put(ntr::AimCtx& ctx, const ntr::shoulder::Aim& sh, const st::prompt::Matrices& cam, bool have_cam, float x, float level, float z) {
         if (!have_cam) return;
         for (const float far : {4.0f, 3.0f, 2.0f, 1.2f}) {  // (the farthest of these on the touch screen)
             float sx = 0, sy = 0;
-            if (!st::prompt::project(cam, link.x + std::sin(sh.way()) * far, level, link.z + std::cos(sh.way()) * far, sx, sy)) continue;
+            if (!st::prompt::project(cam, x + std::sin(sh.way()) * far, level, z + std::cos(sh.way()) * far, sx, sy)) continue;
             ctx.target = true, ctx.lock_x = sx, ctx.lock_y = sy;
             if (sx >= 4 && sx <= 251 && sy >= 4 && sy <= 187) break;
         }

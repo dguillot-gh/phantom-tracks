@@ -42,6 +42,12 @@ inline float wrap(float a) { return std::remainder(a, 2 * kPi); }
 // A push on the screen (x right, y down) in a view that stands at `view` round Link, as a way in the world.
 inline float way_of(float x, float y, float view) { return wrap(view + std::atan2(x, y)); }
 
+// How well something `dx`, `dz` from him suits a push that means the way `to` (less is better; below 0: not that way).
+inline float suits(float dx, float dz, float to) {
+    const float off = std::fabs(wrap(std::atan2(dx, dz) - to));
+    return off > 67 * kDeg ? -1.0f : std::sqrt(dx * dx + dz * dz) * (1 + off);
+}
+
 // What it looks at, `near` (1: as far as it likes) of the way from it: less past him the nearer and the steeper it is, so he
 // keeps his place and his size in the picture's corner and does not sink out of it.
 inline Vec focus_of(Vec foot, float yaw, float pitch, float near) {
@@ -89,6 +95,8 @@ public:
         have_way_ = true;
     }
     bool pushed() const { return pushed_; }
+    // What a push means now.
+    float push_way(float x, float y) const { return way_of(x, y, view() - kSide * weight()); }
     // Aimed at something (a chosen target, the lock-on).
     void at(float way) { way_ = look_ = wrap(way), have_way_ = true; }
     // Aimed by the mouse, in the picture: the camera stays, or the aim would run away from under it.
