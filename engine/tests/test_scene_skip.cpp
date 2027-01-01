@@ -26,16 +26,30 @@ std::vector<ObjRect> spirit() {
     return {obj(0x0000, 0x40db, 0xc250), obj(0x4000, 0x80bb, 0xc248), obj(0x4000, 0x809b, 0xc240),
             obj(0x5001, 0x80a5, 0xc000), obj(0x9001, 0x00f5, 0xc008), obj(0x9001, 0x00ed, 0xc008), obj(0x5001, 0x80de, 0xc00a)};
 }
+// ...and at the bottom edge: a scene over both screens, or a speech bubble at the top (Spirit Tracks' tower splitting).
+std::vector<ObjRect> spirit_low() {
+    return {obj(0x50ad, 0x80a6, 0xc000), obj(0x50ad, 0x80de, 0xc00a), obj(0x90ad, 0x00ed, 0xc008), obj(0x90ad, 0x00f5, 0xc008),
+            obj(0x50ad, 0x80be, 0xc000), obj(0x50ad, 0x80a5, 0xc000), obj(0x40ac, 0x809b, 0xc254), obj(0x40ac, 0x80bb, 0xc25c),
+            obj(0x00ac, 0x40db, 0xc264)};
+}
 
 void find() {
     int x = 0, y = 0;
     CHECK(find_skip(phantom(), x, y) && x >= 230 && x < 253 && y >= 2 && y < 18);
     CHECK(find_skip(spirit(), x, y) && x >= 219 && x < 253 && y >= 0 && y < 16);
+    CHECK(find_skip(spirit_low(), x, y) && x >= 219 && x < 253 && y >= 172 && y < 188);
     CHECK(!find_skip({}, x, y));
+    // (other things along the top edge do not hide the word at the bottom)
+    auto both = spirit_low();
+    both.push_back(phantom()[0]);
+    CHECK(find_skip(both, x, y) && y >= 172);
+    both.push_back(obj(0x4002, 0x8070, 0xa0ec));
+    CHECK(find_skip(both, x, y) && y >= 172);
     CHECK(!find_skip({phantom()[0]}, x, y));  // (one piece is something else)
     auto low = phantom();
     for (ObjRect& o : low) o.y0 += 150, o.y1 += 150;
-    CHECK(!find_skip(low, x, y));  // (a button at the bottom)
+    CHECK(!find_skip(low, x, y));  // (a button near the bottom)
+    CHECK(!find_skip({spirit_low()[1]}, x, y));  // (one piece at the bottom edge)
     auto left = phantom();
     for (ObjRect& o : left) o.x0 -= 60, o.x1 -= 60;
     CHECK(!find_skip(left, x, y));  // (not at the right edge)
@@ -61,6 +75,12 @@ void up() {
     CHECK(!find_skip(high, x, y));
     s.step(true, high, 0, 0);
     CHECK(s.up());
+    auto deep = spirit_low();
+    for (ObjRect& o : deep) o.y0 += 12, o.y1 += 12;
+    CHECK(!find_skip(deep, x, y));
+    SceneSkip d;
+    d.step(true, deep, 0, 0);
+    CHECK(d.up());
     SceneSkip b;
     b.step(false, {}, KeyStart, KeyStart);
     CHECK(!b.up());
@@ -102,6 +122,16 @@ void start() {
     CHECK(frames == SceneSkip::kTapFrames);
 }
 
+// A scene over both screens: the same two presses, and the tap is at the bottom.
+void both_screens() {
+    const auto up = spirit_low();
+    SceneSkip s;
+    CHECK(!s.step(true, {}, KeyStart, KeyStart).touch);
+    for (int i = 0; i < SceneSkip::kSettleFrames; i++) CHECK(!s.step(true, up, 0, 0).touch);
+    const auto o = s.step(true, up, KeyStart, KeyStart);
+    CHECK(o.touch && o.x > 230 && o.y >= 172 && o.y < 188 && (o.keys & KeyStart));
+}
+
 // The first press only brings "Skip" up, however it is pressed.
 void by_accident() {
     const auto up = phantom();
@@ -137,6 +167,7 @@ int main() {
     find();
     up();
     start();
+    both_screens();
     by_accident();
     if (failures) return std::fprintf(stderr, "%d check(s) failed\n", failures), 1;
     std::printf("scene_skip: all passed\n");

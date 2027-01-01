@@ -230,7 +230,7 @@ The setting is only about the controller's pointer: a finger and the mouse are a
   Hourglass's fishing: those are touched or clicked. (Phantom Hourglass's blocks and levers, and the Single layout's
   shop page, keep their buttons.)
 
-To skip a scene in either game, press Start: "Skip" comes up in the corner for a moment. Press Start again
+To skip a scene in either game, press Start: "Skip" comes up at the right edge (top or bottom) for a moment. Press Start again
 while it is there (a second press within half a second does not count). In Spirit Tracks' file select, the
 questions about erasing a file or copying over one start on "No".
 
