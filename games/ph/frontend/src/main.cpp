@@ -1102,7 +1102,7 @@ struct Shared {
     std::atomic<bool> floor_picker{false};        // the temple hall's floor picker may be shown (ph_temple.hpp)
     std::atomic<bool> action_prompt{false};       // Settings::action_prompt (ph_prompt.hpp)
     std::atomic<bool> pause_screen{false};        // the pause screen or one of its questions is up (Boss Rush looks for it)
-    std::atomic<bool> pause_hd{false};            // the pause screen is up and gets HD buttons (ph_pause.hpp)
+    std::atomic<uint32_t> pause_hd{0};            // the pause screen is up and gets these HD buttons (ph_pause.hpp)
     std::atomic<int> prompt_style{0};         // Settings::prompt_style
     std::atomic<uint64_t> rumble{0};  // a pulse for the controllers: lo | hi << 16 | ms << 32 (ph_assist.hpp)
     std::atomic<uint32_t> boat_buttons{0};        // the ship's actions held (VehicleButton bits; the main loop, by boat_map)
@@ -2164,6 +2164,7 @@ public:
             sea_objs_ = at_sea || ship_battle || cannon_game;
             {
                 bool paused = false, pause_up = false;
+                uint32_t buttons = 0;
                 if (pause_look) {
                     std::vector<ntr::ObjRect> objs;
                     uint32_t pseq = 0;
@@ -2174,16 +2175,17 @@ public:
                     ph::text_boxes(1, boxes);
                     pause_up = ph::pause::paused(2, title, rt_->peek32(s_.europe ? ph::pause::kFlagEurope : ph::pause::kFlagUsa), objs);
                     paused = pause_up && boxes.empty() && ph::hd_text_enabled();
+                    if (paused) buttons = ph::pause::shown_buttons(objs);
                 }
                 s_.pause_screen = pause_up;
                 // (on after it has stayed up a few frames: between the game's questions and on the way back to play
                 // the stripes stay a frame or four with no message box, and the buttons would flash)
                 pause_frames_ = paused ? pause_frames_ + 1 : 0;
-                paused = pause_frames_ >= ph::pause::kSettleFrames;
-                if (paused != s_.pause_hd.load())
-                    std::fprintf(stderr, "pause screen: HD buttons %s (frame %llu)\n", paused ? "on" : "off",
+                if (pause_frames_ < ph::pause::kSettleFrames) buttons = 0;
+                if ((buttons != 0) != (s_.pause_hd.load() != 0))
+                    std::fprintf(stderr, "pause screen: HD buttons %s (frame %llu)\n", buttons ? "on" : "off",
                                  (unsigned long long)f);
-                s_.pause_hd = paused;
+                s_.pause_hd = buttons;
             }
             // (a shop's wares are the shop selector's; a block held: the D-pad pushes and pulls it. L or R held is
             // an item held ready with Button actions off too - the selector's own gate, not `item`: that one also
@@ -5615,8 +5617,9 @@ private:
                                    s_.wide_layer.load() != 0 ? s_.wide_extra.load() : 0, target_things_, link,
                                    &target_motion_, ph::ph_item_lead(item), ctx.sight_y < 0 ? ctx.sight_y : 4.0f);
         const char* course = ph::warp::course_name(ph::warp::current_course());
-        if (!course || std::strncmp(course, "boss", 4) != 0)  // (a boss has its own weak points: aimed at by the player)
-            ph::ph_build_target_list(item, link.x, link.z, lock_.actor(), target_things_.data(), int(target_things_.size()), list);
+        // (a boss has its own weak points: only the parts ph_targets.cpp knows, the rest is aimed at by the player)
+        ph::ph_build_target_list(item, link.x, link.z, lock_.actor(), target_things_.data(), int(target_things_.size()), list,
+                                 course && std::strncmp(course, "boss", 4) == 0);
         if (!aim_targeted_) list.only_locked(lock_.actor());  // (what is aimed at already stays)
         list.facing_x = std::sin(link.facing), list.facing_z = std::cos(link.facing);
         return targets_.step(item, list, touching, aim_.routing(), aim_.pen_down(), aim_tuning(), ctx, raw);
@@ -5654,10 +5657,13 @@ private:
     // widescreen pixels each side; the buttons are centred in the wide picture), after its HD text.
     int pause_frames_ = 0;  // frames the pause screen has been seen up in a row
     void draw_pause_buttons(int layer, const ntr::Rect& r, int extra) {
-        if (layer != 1 || !s_.pause_hd.load() || r.w <= 0.0f || r.h <= 0.0f) return;
+        const uint32_t buttons = s_.pause_hd.load();
+        if (layer != 1 || !buttons || r.w <= 0.0f || r.h <= 0.0f) return;
         namespace pp = ph::pause;
         const float sx = r.w / (256.0f + 2.0f * float(extra)), sy = r.h / 192.0f, u = std::min(sx, sy);
-        for (const pp::Button& b : pp::kButtons) {
+        for (int i = 0; i < 2; i++) {
+            pp::Button b;
+            if (!pp::button_of(buttons, i, b)) continue;
             const auto [x, y, w, h] = ntr::unbend_box(r, gl_->screen_bend(), {r.x + float(b.x0 + extra) * sx,
                 r.y + float(b.y0) * sy, float(b.x1 - b.x0) * sx, float(b.y1 - b.y0) * sy});
             // (a dark edge a pixel round and three below: the game's own button's outline and shadow stay under it)

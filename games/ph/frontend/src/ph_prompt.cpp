@@ -301,11 +301,12 @@ void world_entities(const Peek& peek, const mapobj::Typer& types, uint32_t cam, 
             const uint32_t a = peek(tab + 4 * i);
             if (!in_ram(a) || !byte_at(peek, a + 0x118) || !byte_at(peek, a + 0x11A) || int32_t(peek(a + 0x88)) <= 0) continue;
             const bool enemy = is_enemy(peek, a);
-            if (!enemy && !ph_find_target_rule(peek(a + 4), false)) continue;
+            const PhTargetRule* r = ph_find_target_rule(peek(a + 4), false);
+            if (!enemy && !r) continue;
             PhWorldEntity e;
             e.is_enemy = enemy, e.type_id = peek(a + 4);
             const float middle = std::clamp(q12(peek(a + 0x80)), 0.25f, 2.0f);  // (its hit cylinder's, as A aims at it)
-            add(e, a, a + 0x48, middle, std::max(middle, 0.4f));
+            add(e, a, a + 0x48, middle, std::max(middle, 0.4f), r && r->boss_part ? 20.0f : 0.0f);  // (a boss's part rises over the edge)
         }
     }
     if (const uint32_t mgr = peek(mapobj::kObjManager); in_ram(mgr)) {

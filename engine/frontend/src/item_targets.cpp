@@ -18,6 +18,7 @@ constexpr float kStickRelease = 0.25f;
 constexpr float kRepeatFirst = 0.45f, kRepeatNext = 0.30f;  // One button: a stick kept out, seconds
 constexpr float kPathWarnDuration = 0.45f;
 constexpr float kAhead = 80.0f;  // pixels: a boomerang thrown at nothing
+constexpr float kKeyEighthDot = 0.924f;  // within 22.5 degrees: the eighth of the circle that is a direction key's own
 constexpr float kMinFlickDot = 0.25f; // ~75-degree cone around flick direction
 
 std::string to_lower_ascii(std::string_view s) {
@@ -174,7 +175,7 @@ int ItemTargetEngine::pick_best(const TargetCandidate* valid, int count, const T
 }
 
 int ItemTargetEngine::pick_flick(const TargetCandidate* valid, int count, int current_idx,
-                                 float dir_x, float dir_y) const {
+                                 float dir_x, float dir_y, bool skip_queued, bool keys) const {
     if (count <= 1 || current_idx < 0 || current_idx >= count) return current_idx;
 
     const float dlen = hypot2(dir_x, dir_y);
@@ -190,6 +191,11 @@ int ItemTargetEngine::pick_flick(const TargetCandidate* valid, int count, int cu
 
     for (int i = 0; i < count; ++i) {
         if (i == current_idx) continue;
+        if (skip_queued) {
+            bool queued = false;
+            for (int k = 0; k < boom_count_; ++k) queued |= boom_ids_[k] == valid[i].id;
+            if (queued) continue;
+        }
         const float dx = valid[i].screen_x - ox;
         const float dy = valid[i].screen_y - oy;
         const float dist = hypot2(dx, dy);
@@ -201,7 +207,10 @@ int ItemTargetEngine::pick_flick(const TargetCandidate* valid, int count, int cu
         // Favor candidates closer along the flick ray with small perpendicular deviation.
         const float along = dx * ux + dy * uy;
         const float perp = std::fabs(dx * (-uy) + dy * ux);
-        const float cost = along + perp * 2.2f;
+        float cost = along + perp * 2.2f;
+        // Keys have eight directions only: a boss's part in another eighth has a key of its own, one in this eighth does
+        // not. Nearness alone would leave the far one out of reach.
+        if (keys && valid[i].boss_part && dot < kKeyEighthDot) cost += 1000.0f;
         if (cost < best_cost) {
             best_cost = cost;
             best_idx = i;
@@ -409,7 +418,11 @@ TargetOutput ItemTargetEngine::update(const TargetInput& in, const TargetList& c
 
     // Apply directional flick if triggered.
     if (trigger_flick && sel_idx >= 0) {
-        const int next_idx = pick_flick(valid, valid_count, sel_idx, flick_dx, flick_dy);
+        // (a boomerang's next target: one it does not go through yet, though one that it does be nearer that way; with none
+        // left that way, back to one of those, but never to a boss's part, which a second visit only takes time from)
+        const bool path = in.item == TargetItemKind::Boomerang && boom_holding_;
+        int next_idx = pick_flick(valid, valid_count, sel_idx, flick_dx, flick_dy, path, key_flick);
+        if (path && next_idx == sel_idx && !valid[sel_idx].boss_part) next_idx = pick_flick(valid, valid_count, sel_idx, flick_dx, flick_dy, false, key_flick);
         // (all taken off again: the one marked can be chosen anew)
         const bool anew = in.one_button && boom_holding_ && boom_count_ == 0;
         if (next_idx == sel_idx && repeat_at_ == kRepeatFirst) miss_ = !anew;
@@ -654,6 +667,33 @@ bool TargetAim::step(TargetItemKind item, const TargetList& now, bool touching, 
         for (int i = 0; i < now.count; i++)
             if (now.items[i].id == id) there = true, last_ = now.items[i], unseen_ = 0;
         if (!there && last_.id == id && ++unseen_ <= kUnseen) list.push(last_);
+    }
+    // So does each of a boomerang's path, longer: one that leaves the picture for a moment is not lost from it.
+    for (int q = 0; q < engine_.boomerang_queue_count(); q++) {
+        const uint64_t id = engine_.boomerang_queue_id(q);
+        bool again = false;  // (gone through twice: its time out of the picture counts once)
+        for (int j = 0; j < q; j++) again |= engine_.boomerang_queue_id(j) == id;
+        if (again) continue;
+        const TargetCandidate* seen = nullptr;
+        for (int i = 0; i < now.count; i++)
+            if (now.items[i].id == id) seen = &now.items[i];
+        Kept* k = nullptr;
+        for (Kept& e : kept_)
+            if (e.target.id == id) k = &e;
+        if (seen) {
+            if (!k) {  // (in the place of one that is not in the path any more)
+                for (Kept& e : kept_) {
+                    bool used = false;
+                    for (int j = 0; j < engine_.boomerang_queue_count(); j++) used |= engine_.boomerang_queue_id(j) == e.target.id;
+                    if (!used) k = &e;
+                }
+            }
+            if (k) k->target = *seen, k->unseen = 0;
+        } else if (k && ++k->unseen <= kUnseenInPath) {
+            bool there = false;
+            for (int i = 0; i < list.count; i++) there |= list.items[i].id == id;
+            if (!there) list.push(k->target);
+        }
     }
     // The mouse aims once it moves or is pressed, until the stick or the direction keys do; one only resting there does not.
     const bool steered = hypot2(raw.rx, raw.ry) > tune.dead_zone || raw.kx != 0 || raw.ky != 0;

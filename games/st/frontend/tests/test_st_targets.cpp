@@ -55,6 +55,36 @@ int main() {
     st::st_build_target_list(ntr::TargetItemKind::Bow, 0.0f, 0.0f, &crystal, 1, out);
     assert(out.count == 0);
 
+    // In a boss's room only the boss's known parts: a torch and Fraaz for the boomerang, not the enemies or the pots about.
+    st::StWorldEntity room[4]{};
+    const uint32_t types[4] = {0x534B4449u, 0x49434253u, 0x10u, 0x54535542u};
+    for (int i = 0; i < 4; i++) {
+        room[i].stable_id = uint64_t(200 + i), room[i].type_id = types[i], room[i].is_map_object = i == 0 || i == 3, room[i].is_enemy = i == 1 || i == 2;
+        room[i].world_x = float(i), room[i].world_z = 3.0f, room[i].on_screen = true;
+        room[i].screen_x = room[i].level_x = 100.0f + 20.0f * i, room[i].screen_y = room[i].level_y = 70.0f;
+    }
+    st::st_build_target_list(ntr::TargetItemKind::Boomerang, 0.0f, 0.0f, room, 4, out, 0, true);
+    assert(out.count == 2 && out.items[0].id == 200 && out.items[1].id == 201);
+    st::st_build_target_list(ntr::TargetItemKind::Bow, 0.0f, 0.0f, room, 4, out, 0, true);
+    assert(out.count == 0);
+    st::st_build_target_list(ntr::TargetItemKind::Boomerang, 0.0f, 0.0f, room, 4, out);
+    assert(out.count == 4);
+
+    // Stagnox has no mark: the player aims the whirlwind at him.
+    room[1].type_id = 0x46524253u;
+    st::st_build_target_list(ntr::TargetItemKind::Whirlwind, 0.0f, 0.0f, room, 4, out, 0, true);
+    assert(out.count == 0);
+    st::st_build_target_list(ntr::TargetItemKind::Boomerang, 0.0f, 0.0f, room, 4, out, 0, true);
+    assert(out.count == 1 && out.items[0].id == 200);
+
+    // One that runs out of the touch screen is thrown at by its edge while it is still there itself, and let go after that.
+    room[0].screen_x = 243.0f, room[0].level_x = 262.0f;
+    st::st_build_target_list(ntr::TargetItemKind::Boomerang, 0.0f, 0.0f, room, 1, out, 0, true);
+    assert(out.count == 1 && out.items[0].aim_x == 253.0f);
+    room[0].screen_x = 290.0f, room[0].level_x = 300.0f;
+    st::st_build_target_list(ntr::TargetItemKind::Boomerang, 0.0f, 0.0f, room, 1, out, 0, true);
+    assert(out.count == 0);
+
     std::puts("test_st_targets: ALL PASSED");
     return 0;
 }

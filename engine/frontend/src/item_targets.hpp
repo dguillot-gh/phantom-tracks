@@ -79,6 +79,7 @@ struct TargetCandidate {
     bool done = false;          // True if already completed (pressed switch, opened chest, etc.)
     bool free_aim_only = false; // True for bosses/large enemies without verified weak-point offset
     bool can_link_pair = false; // True for posts that support two-point rope/swing chaining
+    bool boss_part = false;     // One of a boss's parts: a direction key takes the one most nearly that way
     bool is_lock_target = false;// True if externally locked on (e.g. enemy lock-on active)
 };
 
@@ -219,6 +220,7 @@ public:
     bool is_free_aim() const { return free_aim_; }
     bool missed() const { return miss_; }
     int boomerang_queue_count() const { return boom_count_; }
+    uint64_t boomerang_queue_id(int i) const { return i >= 0 && i < boom_count_ ? boom_ids_[i] : 0; }
     bool has_rope_anchor() const { return rope_active_; }
 
     // Pure helper: returns true if this item kind participates in targeting at all.
@@ -230,7 +232,7 @@ private:
     int find_by_id(const TargetCandidate* valid, int count, uint64_t id) const;
     int pick_best(const TargetCandidate* valid, int count, const TargetInput& in) const;
     int pick_flick(const TargetCandidate* valid, int count, int current_idx,
-                   float dir_x, float dir_y) const;
+                   float dir_x, float dir_y, bool skip_queued = false, bool keys = false) const;
 
     float compute_boomerang_length(float player_x, float player_y,
                                    const TargetCandidate* valid, int valid_count,
@@ -321,6 +323,12 @@ private:
     static constexpr int kUnseen = 12;  // frames
     TargetCandidate last_;
     int unseen_ = 0;
+    static constexpr int kUnseenInPath = 40;  // (of a boomerang's path)
+    struct Kept {
+        TargetCandidate target;
+        int unseen = 0;
+    };
+    Kept kept_[kMaxBoomerangQueue];
     bool keys_ = false;
     ItemTargetEngine engine_;
     TargetHudState hud_;
