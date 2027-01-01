@@ -37,9 +37,8 @@ constexpr PhTargetRule kPhRules[] = {
     { 62, true, ntr::TargetKind::Switch,    kPhItemBow,                                      0.4f,  0.0f, false, false, "Wall eye",       "map type 62 (the boomerang and the hook only bounce off it)" },
     { 0x4D544748u, false, ntr::TargetKind::Enemy, kPhItemBow,                                0.5f,  0.0f, false, false, "Shooting range ghost", "actor MTGH" },
     // The bosses' parts (the game does not count them as enemies). Blaaz in three: a throw through all of them in their order
-    // joins him, any other only knocks them about. Cyclok: a bomb in one of the whirlwinds is carried up to him.
+    // joins him, any other only knocks them about.
     { 0x46425331u, false, ntr::TargetKind::Enemy, kPhItemBoomerang,                          0.5f,  0.0f, false, false, "Blaaz's part",  "actor FBS1", true },
-    { 0x57425354u, false, ntr::TargetKind::Enemy, kPhItemBomb,                               0.5f,  0.0f, false, false, "Cyclok's whirlwind", "actor WBST", true },
     {0xFFFFFFFFu, false, ntr::TargetKind::Unknown, kPhItemNone, 0.0f, 0.0f, false, false, "sentinel", ""},
 };
 
