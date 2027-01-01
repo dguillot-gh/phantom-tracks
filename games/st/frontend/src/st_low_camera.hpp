@@ -21,12 +21,12 @@ constexpr uint32_t kWish = 0x25C, kDone = 0x260;  // the camera's: while these d
 // only stop Link (seen in four outdoor maps, drawn by class).
 constexpr bool visible_class(uint32_t c) {
     if ((c & 0xF) == 6 && c > 0xFFFF) return false;
-    return c != 0xFC07002 && c != 0xFC07000 && c != 0xF807080 && c != 0xD80F002 && c != 0xDC07002 && c != 0x2007000;
+    return c != 0xFC07002 && c != 0xFC07000 && c != 0xD807002 && c != 0xF807080 &&
+           c != 0xD80F002 && c != 0xDC07002 && c != 0x2007000;
 }
 
-// In the rooms of "Take 'Em All On" (tekiya00 to 09) two more: one stands on the low wall all round, to far above it, and
-// one is a box round the whole. (Outdoors 0xD807002 may be a cliff.)
-constexpr bool arena_class(uint32_t c) { return c == 0xD807002 || c == 0x7804001; }
+// In the rooms of "Take 'Em All On" (tekiya00 to 09) one more: a box round the whole room.
+constexpr bool arena_class(uint32_t c) { return c == 0x7804001; }
 
 template <class Peek>
 bool link_place(const Peek& peek, ntr::lowcam::Vec& at) {
