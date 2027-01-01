@@ -343,7 +343,7 @@ add_test(NAME texfilter COMMAND test_texfilter)
 add_executable(test_link_costume ${NTR_ENGINE_DIR}/tests/test_link_costume.cpp
                                  ${NTR_ENGINE_DIR}/frontend/src/link_costume.cpp
                                  ${NTR_ENGINE_DIR}/frontend/src/rom_art.cpp)
-target_include_directories(test_link_costume PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+target_include_directories(test_link_costume PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
 target_link_libraries(test_link_costume PRIVATE ntr_texfilter)
 add_test(NAME link_costume COMMAND test_link_costume)
 

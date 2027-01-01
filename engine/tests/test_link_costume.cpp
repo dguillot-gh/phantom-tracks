@@ -319,7 +319,7 @@ void test_swap_and_filter_order() {
         CHECK(buf == before);
     }
 
-    // Another size (e.g. 32x16 train driver) or another format is NOT replaced
+    // Another size (32x16, no train driver given) or another format is NOT replaced
     {
         std::vector<uint32_t> buf = normal;
         CHECK(!bank.maybe_swap(buf.data(), 32, 16, 5, int(ntr::LinkClothes::Red)));
@@ -352,6 +352,55 @@ void test_swap_and_filter_order() {
     }
 }
 
+// Link in the train's cab and his head on the maps: the costume's colours for his greens, and nothing else.
+void test_train_and_maps() {
+    const auto px6 = [](uint32_t r, uint32_t g, uint32_t b) { return 0x1F000000u | r | g << 8 | b << 16; };
+    const uint32_t green = px6(25, 43, 19), dark = px6(12, 24, 8), hair = px6(63, 59, 3), skin = px6(63, 53, 39);
+    std::vector<uint32_t> normal(64 * 64, green), red(64 * 64, px6(57, 7, 0)), blue(64 * 64, px6(5, 25, 51)),
+        purple(64 * 64, px6(35, 7, 51));
+    for (size_t i = 0; i < 1000; i++) normal[i] = red[i] = blue[i] = purple[i] = i < 500 ? hair : skin;
+    for (size_t i = 1000; i < 1500; i++) {
+        normal[i] = dark;
+        red[i] = px6(30, 3, 0), blue[i] = px6(2, 12, 25), purple[i] = px6(17, 3, 25);
+    }
+    ntr::LinkCostumeBank bank;
+    CHECK(bank.load_decoded(normal, red, blue, purple));
+
+    // The train's driver
+    std::vector<uint32_t> driver(32 * 16, green);
+    driver[0] = hair, driver[1] = skin, driver[2] = 0, driver[3] = dark;
+    std::vector<uint32_t> buf = driver;
+    CHECK(!bank.maybe_swap(buf.data(), 32, 16, 5, 3));  // (not known yet)
+    CHECK(bank.load_driver(driver));
+    CHECK(!bank.maybe_swap(buf.data(), 32, 16, 5, 0) && buf == driver);
+    CHECK(!bank.maybe_swap(buf.data(), 16, 32, 5, 3) && buf == driver);
+    CHECK(bank.maybe_swap(buf.data(), 32, 16, 5, 3));
+    CHECK(buf[0] == hair && buf[1] == skin && buf[2] == 0);
+    CHECK(buf[3] == px6(17, 3, 25) && buf[4] == px6(35, 7, 51));
+    std::vector<uint32_t> uniform = driver;  // (the engineer's: another picture)
+    uniform[10] = px6(8, 8, 14);
+    buf = uniform;
+    CHECK(!bank.maybe_swap(buf.data(), 32, 16, 5, 3) && buf == uniform);
+
+    // A sprite that is not Link stays, green or not; one of another size too
+    std::vector<uint32_t> tree(16 * 16, 0x10000u | 1u << 17 | 7u | 16u << 5 | 2u << 10);
+    const std::vector<uint32_t> tree_was = tree;
+    CHECK(!bank.recolour_sprite(tree.data(), 16, 16, 3) && tree == tree_was);
+    CHECK(!bank.recolour_sprite(tree.data(), 8, 32, 3) && tree == tree_was);
+    CHECK(ntr::is_link_sprite(0x4cd3f8ebu) && ntr::is_link_sprite(0xfccacef8u));
+    CHECK(!ntr::is_link_sprite(0xbc4a5d2cu) && !ntr::is_link_sprite(0xa206eacbu));  // (the engineer's cap, Zelda)
+
+    // Our own drawing of him: greens change, black, white, yellow and nothing stay, as does all of it with Original
+    const auto px8 = [](uint32_t r, uint32_t g, uint32_t b, uint32_t a) { return r | g << 8 | b << 16 | a << 24; };
+    for (const uint32_t c : {px8(0, 0, 0, 255), px8(255, 255, 255, 255), px8(250, 220, 20, 255), px8(0, 0, 0, 0), px8(205, 255, 25, 255)})
+        CHECK(bank.recolour_texel(c, 3) == c);
+    const uint32_t cap = px8(60, 130, 20, 255), edge = px8(30, 65, 10, 128);
+    CHECK(bank.recolour_texel(cap, 0) == cap);
+    const uint32_t to = bank.recolour_texel(cap, 3), half = bank.recolour_texel(edge, 3);
+    CHECK((to >> 24) == 255 && (to >> 16 & 255) > (to >> 8 & 255) && (to & 255) > (to >> 8 & 255));
+    CHECK((half >> 24) == 128 && (half >> 16 & 255) <= 128 && (half >> 16 & 255) > (half >> 8 & 255));
+}
+
 void test_settings_parsing() {
     // Missing / empty / unknown word -> Original (0)
     CHECK(ntr::parse_link_clothes("", false) == 0);
@@ -382,6 +431,7 @@ int main() {
     test_decoder_all_four_modes();
     test_nsbtx_reader();
     test_swap_and_filter_order();
+    test_train_and_maps();
     test_settings_parsing();
     if (failures) {
         std::fprintf(stderr, "link_costume: %d failure(s)\n", failures);
