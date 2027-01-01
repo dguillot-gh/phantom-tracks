@@ -115,6 +115,10 @@ extern "C" int st_freecam_place(NtrCpu* c) {
     return 0;
 }
 
+// Overlay 31 0x020EC1B4 (ActorUnkZLSL::vfunc_2C: draws Zelda's spirit beside Link), `instead`: not drawn while the
+// over-shoulder aim has the view, where she floats between it and Link. Only her picture: she herself goes on as ever.
+extern "C" int st_companion_draw(NtrCpu*) { return st::freecam::shoulder().weight() > 0.3f; }
+
 // Overlay 0 0x02078678 (BKIE), `after` (args[0]: the camera; r0: its angle, 16 bits signed).
 extern "C" void st_freecam_angle(NtrCpu* c, const uint32_t* args) {
     if (const uint32_t turn = turn_of(args[0])) c->r[0] = uint32_t(int32_t(int16_t((c->r[0] + turn) & 0xFFFF)));
