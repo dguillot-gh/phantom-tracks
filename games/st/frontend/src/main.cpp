@@ -1143,7 +1143,7 @@ struct Shared {
         ntr::AutoView v;
         v.mode = ntr::AutoView::Mode(auto_mode.load());
         v.main = auto_main.load();
-        if (v.mode == ntr::AutoView::BigSmall && auto_swapped.load()) v.main = 1 - v.main;
+        if (v.mode == ntr::AutoView::BigSmall && auto_swapped.load() && !aim_active.load()) v.main = 1 - v.main;  // (an item aimed: the game stays big)
         return v;
     }
     std::mutex hud_mutex;  // the HUD clusters moved to the edges in the frame shown (ntr::to_ds)
@@ -1685,6 +1685,9 @@ public:
         aim_hud_ = aim.hud, aim_active_ = aiming;
         ntr::set_no_letterbox(one_cam_up_ || single_far_);  // (the one camera fills the window: no cutscene bars, its two screens have one each)
         s_.aim_active = aiming;
+        // (An item taken out closes Single's big map: it would hide what is aimed at. The map's key opens it again.)
+        if (item && !item_was_) s_.single_peek = false;
+        item_was_ = item;
         if (item && !pointer_.shown())
             if (int lx = 0, ly = 0; st::link_on_screen(lx, ly)) pointer_.place(float(lx), float(ly));
         // The screen (st_actions.hpp, screen_of): on the train B touches nothing (the corner is "Route" there); on
@@ -5294,6 +5297,7 @@ private:
     bool last_blow_ = false;         // (the debug log's blow on / off)
     bool last_shout_ = false;
     bool last_cutscene_ = false;  // (the debug log's cutscene on / off: in_cutscene)
+    bool item_was_ = false;       // an item was out the frame before
     bool train_screen_ = false;  // on the train, the map or the Collection fills the touch screen
     int last_touch_mode_ = 0;  // (the debug log's touch screen: the game's own number for what it shows)
     bool last_link_free_ = false;
@@ -7886,7 +7890,7 @@ int main(int argc, char** argv) {
                     } else if (!menu.open && e.button.button == SDL_BUTTON_LEFT && !map_capture && !map_fingers.active()) {  // on the minimap?
                         map_capture = map_mouse.down(e.button.x * density, e.button.y * density, map_hit,
                                                      settings.map_place, float(win_pw), float(win_ph), map_aspect);
-                        if (!map_capture && settings.layout == Layout::Auto &&
+                        if (!map_capture && settings.layout == Layout::Auto && !shared.aim_active.load() &&
                             shared.auto_mode.load() == int(ntr::AutoView::BigSmall)) {
                             const int we = settings.wide ? shared.wide_extra.load() : 0;
                             const ntr::Views av = ntr::auto_views(float(win_pw), float(win_ph), shared.auto_view(),
@@ -8936,6 +8940,8 @@ int main(int argc, char** argv) {
             map_hit = r;
             map_hit.y += float(ntr::pad::map_dy.load());  // (drawn higher: a text box under it)
             if (!map_on || ntr::pad::map_hidden.load()) map_hit = ntr::Rect{};  // (a cutscene: not drawn, not there)
+            // (an item aimed: a press there is the aim's, as in Single - the screens changed places under it)
+            if (shared.aim_active.load() && !map_edit) map_hit = ntr::Rect{};
             const bool over = !menu.open && SDL_GetMouseFocus() == window && map_hit.contains(px, py);
             ntr::pad::map_hot = map_edit ? 2 : (map_capture || map_fingers.active() || over) ? 1 : 0;
         }
@@ -9073,10 +9079,11 @@ int main(int argc, char** argv) {
             const bool joined = single_now && wide_layer == 2 && views.top_shown &&
                                 ntr::SingleScene(shared.single_scene.load()) == ntr::SingleScene::Stitched;
             float ax = 0, ay = 0;
-            // An item or the cannon aimed: beside the picture is its nearest edge, but for the other screen and what is
-            // drawn over the bars (a hint, the small screen, a HUD piece), which keep their own clicks.
+            // An item or the cannon aimed: beside the picture is its nearest edge, but for what is drawn over the bars (a
+            // hint, a HUD piece), which keeps its own clicks. So does the other screen for the cannon; an item is aimed
+            // over it too: the map there takes no clicks meanwhile, and the aim stopped dead on it.
             bool bars = (shared.aim_active.load() || shared.cannon_active.load()) && !hint_press &&
-                        !(views.top_shown && views.top.contains(hover_x, hover_y));
+                        (shared.aim_active.load() || !(views.top_shown && views.top.contains(hover_x, hover_y)));
             if (bars && single_now) {
                 int x = 0, y = 0;
                 std::lock_guard<std::mutex> lock(shared.hint_mutex);
