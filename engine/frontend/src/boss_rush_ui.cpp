@@ -581,7 +581,7 @@ void BossRushUi::draw_live_hud(GlPresenter& gl, const ntr::boss_rush_host::BossR
         draw_pill(gl, b, 7 * u, kHudBg, accent, banner, 14 * u, kText);
     }
 
-    if (!vm.visible) return;
+    if (!vm.visible || times_hidden_) return;
 
     const float row_h = 22 * u;
     const float card_h = 74 * u + float(vm.rows.size()) * row_h + 10 * u;
