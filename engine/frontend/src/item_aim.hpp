@@ -123,10 +123,13 @@ private:
 
 // Whether the keyboard's direction keys aim the item held ready, or walk Link as they always do. A player with the mouse
 // aims with it and walks with the keys, so the keys aim only once the mouse has rested for a while, and go back to
-// walking the moment it moves or a button of it is pressed.
+// walking the moment it moves or its left or right button is pressed.
 class KeyAim {
 public:
     static constexpr uint64_t kMouseRestMs = 1500;
+    // Is the mouse in use for aiming: moved, or its left or right button down (SDL's masks: bit 0 left, bit 2 right). The
+    // middle and side buttons never aim; they can be DS buttons (button_map.hpp), held while the direction keys aim.
+    static constexpr bool mouse_aims(uint32_t buttons, float moved) { return (buttons & 0x5u) != 0 || moved > 0.5f; }
     // One look: an item is out and aimed; the direction keys held (-1..1); the mouse moved or is pressed; the time.
     void step(bool aiming, int x, int y, bool mouse_used, uint64_t now_ms) {
         if (mouse_used) mouse_ms_ = now_ms, mouse_seen_ = true, on_ = false;
