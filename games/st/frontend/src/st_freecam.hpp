@@ -57,6 +57,9 @@ ntr::freecam::FreeCam& state();
 // The setting, for the hooks (main.cpp, each frame); on a release with the hooks only.
 void set_enabled(bool on);
 bool enabled();
+// The low camera with its wider lens, outdoors (low_camera.hpp; a trial, off by default), each frame. `cut`: another map, so at
+// once and not eased.
+void set_low(bool on, bool cut);
 // The camera Link's movement saw (st_pad.cpp, each field update).
 void note_play_camera(uint32_t camera);
 uint32_t play_camera();

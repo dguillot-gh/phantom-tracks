@@ -8,6 +8,7 @@
 
 #include "ntr/recomp.h"
 #include "st_freecam.hpp"
+#include "st_low_camera.hpp"
 
 extern "C" void st_freecam_restore(NtrCpu* c);
 extern "C" int st_freecam_place(NtrCpu* c);
@@ -140,6 +141,51 @@ int main() {
     CHECK(open("f_htown", 255) && open("f_snow", 255) && open("f_flame", 255));  // (reached by train)
     CHECK(!open("f_kakushi4", 255) && !open("f_passenger", 255) && !open("d_main", 255));
     CHECK(!open("d_main", 0) && !open(nullptr, 0) && !open("", 0));
+
+    // The low camera: Link's place and the map from the game's own records; look-at and lens come back before the next
+    // update, and the projection is made anew once more when it ends.
+    {
+        namespace lc = st::lowcam;
+        const auto fx = [](double v) { return uint32_t(int32_t(std::lround(v * 4096))); };
+        const auto look = [&](int i) { return int32_t(memory[kCam + fc::kTarget + 4u * uint32_t(i)]) / 4096.0; };
+        const auto lens = [&] { return memory[kCam + lc::kHalfLens - 2] >> 16; };
+        constexpr uint32_t kM = 0x02310000, kL = 0x027E0478, kP = 0x02312000, kTri = 0x02313000, kCls = 0x02314000, kVtx = 0x02315000;
+        memory[lc::kPlayers] = kM, memory[kM + 0x3C] = 0, memory[kM + 0x40] = kL, memory[kL + 0x32C] = kP;
+        memory[kP] = fx(1), memory[kP + 4] = 0, memory[kP + 8] = fx(2);
+        // one tall triangle behind him (+z), of a class to be seen, and the same one as the map's edge
+        const double v[3][3] = {{-50, -50, 5}, {50, -50, 5}, {0, 100, 5}};
+        for (uint32_t i = 0; i < 9; i++) memory[kVtx + 4 * i] = fx(v[i / 3][i % 3]);
+        memory[kTri] = 0x00010000, memory[kTri + 4] = 0x00000002;
+        memory[kCls] = 0x0D80F002;
+        memory[lc::kCollision + 0x18] = kTri, memory[lc::kCollision + 0x20] = 1, memory[lc::kCollision + 0x24] = kCls;
+        memory[lc::kCollision + 0x2C] = 1, memory[lc::kCollision + 0x30] = kVtx, memory[lc::kCollision + 0x38] = 3;
+        const auto set = [&] {
+            put(kCam, 0, 20, 21);
+            for (uint32_t i = 0; i < 3; i++) memory[kCam + fc::kTarget + 4 * i] = 0;
+        };
+        set(), memory[kCam + lc::kHalfLens - 2] = 0x04441234, memory[kCam + lc::kWish] = memory[kCam + lc::kDone] = 7;
+        memory[kCam + fc::kMode] = kCam + fc::kPlayMode;
+        fc::set_enabled(true), fc::note_play_camera(kCam), fc::state().reset(), fc::set_low(true, true);
+        for (int i = 0; i < 200; i++) {
+            fc::state().frame(true, true, true, 0, 0, 0);
+            restore(c, kCam);
+            CHECK(is(kCam, 0, 20, 21) && look(0) == 0 && look(1) == 0 && look(2) == 0 && memory[kCam + lc::kHalfLens - 2] == 0x04441234);
+            place(c, kCam);
+        }
+        CHECK(std::fabs(look(0) - 1) < 0.01 && std::fabs(look(1) - 1.1) < 0.01 && std::fabs(look(2) - 2) < 0.01);
+        CHECK(lens() > 0x0E00 && lens() < 0x0F80 && (memory[kCam + lc::kHalfLens - 2] & 0xFFFF) == 0x1234);
+        CHECK(at(kCam, 2) > 7 && at(kCam, 1) < 6);  // (the edge is no wall)
+        memory[kCls] = 0x7007, memory[kTri + 8] = 1;
+        memory[lc::kCollision + 0x18] = kTri + 0x100, memory[kTri + 0x100] = 0x00010000, memory[kTri + 0x104] = 0x00000002;  // (another map)
+        for (int i = 0; i < 200; i++) fc::state().frame(true, true, true, 0, 0, 0), restore(c, kCam), place(c, kCam);
+        CHECK(at(kCam, 2) < 5);  // (before the wall)
+        fc::set_low(false, true);
+        restore(c, kCam), memory[kCam + lc::kDone] = 7, place(c, kCam);
+        CHECK(memory[kCam + lc::kDone] != 7 && lens() == 0x0444 && is(kCam, 0, 20, 21));
+        restore(c, kCam), memory[kCam + lc::kDone] = 7, place(c, kCam);
+        CHECK(memory[kCam + lc::kDone] == 7);
+        fc::set_enabled(false), fc::state().reset(), restore(c, kCam);
+    }
 
     if (failures) return std::fprintf(stderr, "%d failed\n", failures), 1;
     std::puts("st freecam: ok");

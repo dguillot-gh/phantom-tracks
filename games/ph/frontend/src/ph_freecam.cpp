@@ -3,6 +3,7 @@
 
 #include <cmath>
 
+#include "low_camera.hpp"
 #include "ntr/recomp.h"
 
 namespace ph::freecam {
@@ -63,7 +64,15 @@ extern "C" void ph_camera_update(NtrCpu* c, const uint32_t* args) {
     g_view = ntr::freecam::view_yaw(p, l);
     int32_t m[12];
     const float yaw = fc.yaw() * fc.weight();
-    if (!orbit(p, l, yaw, fc.height() * fc.weight(), np, m)) return;
+    const ntr::lowcam::EyeTest& eye = ntr::lowcam::eye_test();  // (TRIAL ONLY: test pictures; nothing without PT_EYE_VIEW)
+    ntr::lowcam::Shot shot;
+    const auto at = [&](uint32_t a) { return detail::q12(ntr_rd32(c, a)); };
+    if (eye.shot({at(0x027E0F94), at(0x027E0F98), at(0x027E0F9C)}, shot) && ntr::lowcam::matrix(shot, m)) {
+        np[0] = shot.pos.x, np[1] = shot.pos.y, np[2] = shot.pos.z;
+        ntr_wr32(c, cam + 4, uint32_t(std::lround(shot.half_lens * 65536.0f / 6.2831853f)));  // (stays: the pictures end there)
+        ntr_wr32(c, cam + 0x26C, uint32_t(detail::to_q12(shot.look.x))), ntr_wr32(c, cam + 0x270, uint32_t(detail::to_q12(shot.look.y)));
+        ntr_wr32(c, cam + 0x274, uint32_t(detail::to_q12(shot.look.z)));
+    } else if (!orbit(p, l, yaw, fc.height() * fc.weight(), np, m)) return;
     g_applied = yaw;
     for (int k = 0; k < 12; k++) ntr_wr32(c, cam + 0x1C + 4 * k, uint32_t(m[k]));
     g_swung.cam = cam;

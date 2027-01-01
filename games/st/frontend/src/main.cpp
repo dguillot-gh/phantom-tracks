@@ -422,6 +422,7 @@ struct Settings {
     bool choice_select = true;  // a conversation's choices with the D-pad / stick and A (choice_select.hpp)
     bool start_hold = false;    // holding Start for 1.5 s opens the menu; a tap passes Start to the game
     int free_cam = 0;           // on foot the right stick turns the camera (st_freecam.hpp: 0 Off, 1 Right stick, 2 Follow Link)
+    bool low_view = false;      // (a trial) outdoors on foot the camera is low, with a wider lens (low_camera.hpp)
     bool adventure_menu = true;  // ST Adventure Menu Showcase / Collection panel (st_showcase.hpp)
     int aim_mode = 0;  // an item held ready (L / R): 0 aimed its own way (item_aim.hpp), 1 the Classic pointer
     int aim_speed = 2;  // the item-aware aiming's speed (drawing a path, moving the reticle): 0..4, 2 the middle
@@ -573,6 +574,7 @@ Settings load_settings(const fs::path& p) {
         else if (k == "choice_select") s.choice_select = v != "0";
         else if (k == "start_hold") s.start_hold = v != "0";
         else if (k == "free_cam") s.free_cam = ntr::freecam::parse_mode(v);
+        else if (k == "camera.low_view") s.low_view = v == "1";
         else if (k == "adventure_menu") s.adventure_menu = v != "0";
         else if (k == "aim_mode") s.aim_mode = std::clamp(std::atoi(v.c_str()), 0, 1);
         else if (k == "aim_speed") s.aim_speed = std::clamp(std::atoi(v.c_str()), 0, 4);
@@ -695,6 +697,7 @@ bool save_settings(const fs::path& p, const Settings& s) {
     f << "choice_select=" << (s.choice_select ? 1 : 0) << "\n";
     f << "start_hold=" << (s.start_hold ? 1 : 0) << "\n";
     f << "free_cam=" << ntr::freecam::clamp_mode(s.free_cam) << "\n";
+    f << "camera.low_view=" << (s.low_view ? 1 : 0) << "\n";
     f << "adventure_menu=" << (s.adventure_menu ? 1 : 0) << "\n";
     f << "aim_mode=" << s.aim_mode << "\n";
     f << "aim_speed=" << s.aim_speed << "\n";
@@ -1024,6 +1027,7 @@ struct Shared {
     std::atomic<int> virtual_stylus{1}; // the Virtual stylus setting (input_mode.hpp)
     std::atomic<bool> choice_select{true};  // the Choices with D-pad setting (choice_select.hpp)
     std::atomic<int> free_cam{0};             // Settings::free_cam (st_freecam.hpp: 0 Off, 1 Right stick, 2 Follow Link)
+    std::atomic<bool> low_view{false};        // Settings::low_view
     std::atomic<int> pad_mode{0};  // the Controls setting: 0 Auto, 1 Controller (always the pointer), 2 Touch (never)  // a controller is connected (the pointer is drawn only then, or once used)
     std::atomic<int> aim_mode{0};  // the Item aiming setting: 0 Item-aware, 1 Classic pointer
     std::atomic<int> aim_speed{2};  // the Aim speed setting: 0..4 (item_aim.hpp, aim_speed_px)
@@ -1836,7 +1840,7 @@ public:
         bool free_cam_steer = false;
         {
             const int fc_mode = s_.free_cam.load();
-            const bool enabled = (fc_mode != ntr::freecam::kOff || script_cam_) && !s_.europe;
+            const bool enabled = (fc_mode != ntr::freecam::kOff || script_cam_ || s_.low_view.load()) && !s_.europe;
             const bool on = enabled && !train && !flute_active && !cutscene && st::freecam::play_camera() != 0 &&
                             (link_free || st::freecam::following());  // (a caught boomerang has a mode of its own)
             free_cam_steer = on && !dialogue && !talking && link_free && !aiming;
@@ -1856,9 +1860,12 @@ public:
                 follow_walk_.reset();
             }
             st::freecam::set_enabled(enabled);
-            st::freecam::state().frame(enabled, on, free_cam_steer, vraw_.rx, vraw_.ry, 0, dialogue || cutscene,
-                                       st::freecam::limits_for(st::warp::course_name(st::warp::current_course()),
-                                                               st::warp::current_map()), follow);
+            const int course = st::warp::current_course(), map = st::warp::current_map();
+            const ntr::freecam::Limits limits = st::freecam::limits_for(st::warp::course_name(course), map);
+            st::freecam::set_low(s_.low_view.load() && !s_.europe && limits.h_lo < 0, course != low_course_ || map != low_map_);
+            low_course_ = course, low_map_ = map;
+            st::freecam::state().frame(enabled, on, free_cam_steer, vraw_.rx, vraw_.ry, 0, dialogue || cutscene, limits,
+                                       follow);
         }
         bool menu_bar = false;       // (a bar is open that the selector may play)
         {
@@ -4622,6 +4629,7 @@ private:
     std::chrono::steady_clock::time_point next_{};
     ntr::GlPresenter* gl_ = nullptr;  // (null: the phone's fallback, the main thread draws)
     ntr::freecam::Walking follow_walk_;  // the free camera's Follow Link: does he walk?
+    int low_course_ = -1, low_map_ = -1;  // where the low camera was last asked for
     ntr::VehicleRaw vraw_;  // the vehicle controls' input this frame (on_frame)
     bool rub_prompt_ = false;  // the game wants the stylus rubbed (st::rub_asked)
     uint32_t rub_keys_ = 0;    // A and B as held last frame, for it
@@ -7638,6 +7646,7 @@ int main(int argc, char** argv) {
         shared.virtual_stylus = settings.virtual_stylus;
         shared.choice_select = settings.choice_select;
         shared.free_cam = settings.free_cam;
+        shared.low_view = settings.low_view;
         shared.aim_mode = settings.aim_mode;
         shared.aim_speed = settings.aim_speed;
         shared.item_hold = settings.item_hold;
