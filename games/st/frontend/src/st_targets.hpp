@@ -56,6 +56,7 @@ struct StTargetRule {
     bool free_aim_only = false;     // True for bosses/large enemies lacking weak-point offset
     const char* name = "";
     const char* source_fn = "";
+    bool boss_part = false;         // What its item was seen to work on in a boss's room: all there is to mark there
 };
 
 // How far ahead of a moving target each item is aimed, as measured in the game.
@@ -83,6 +84,6 @@ float st_item_default_range(ntr::TargetItemKind item);
 void st_build_target_list(ntr::TargetItemKind item,
                           float link_x, float link_z,
                           const StWorldEntity* entities, int entity_count,
-                          ntr::TargetList& out, uint64_t lock_on_id = 0);
+                          ntr::TargetList& out, uint64_t lock_on_id = 0, bool boss_room = false);
 
 } // namespace st

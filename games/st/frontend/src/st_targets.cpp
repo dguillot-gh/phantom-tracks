@@ -29,7 +29,9 @@ constexpr StTargetRule kStRules[] = {
     // what the whip holds on to are not here: Item-aware aims at them. (No range of their own: the item's.)
     { 0x54535542u, true, ntr::TargetKind::Breakable, kStItemBoomerang | kStItemBomb | kStItemWhip, 0.40f, 13.5f, false, false, "Pot",            "st_prompt.cpp:obj_verb (TSUB)" },
     { 0x53574854u, true, ntr::TargetKind::Switch,    kStItemBoomerang | kStItemBow | kStItemWhip,  0.50f,  0.0f, false, false, "Crystal switch", "map object SWHT" },
-    { kStTorch,    true, ntr::TargetKind::Torch,     kStItemBoomerang,                             0.50f,  0.0f, false, false, "Torch",          "map object SKDI (the boomerang takes its fire along)" },
+    { kStTorch,    true, ntr::TargetKind::Torch,     kStItemBoomerang,                             0.50f,  0.0f, false, false, "Torch",          "map object SKDI (the boomerang takes its fire along)", true },
+    // Fraaz: a throw through a torch and on to him takes its fire, or ice, along.
+    { 0x49434253u, false, ntr::TargetKind::Enemy,    kStItemBoomerang,                             1.00f,  0.0f, false, false, "Fraaz",          "actor ICBS", true },
     {0xFFFFFFFFu, false, ntr::TargetKind::Unknown, kStItemNone, 0.0f, 0.0f, false, false, "sentinel", ""},
 };
 
@@ -114,7 +116,7 @@ const StTargetRule* st_find_target_rule(uint32_t type_id, bool is_map_object) {
 void st_build_target_list(ntr::TargetItemKind item,
                           float link_x, float link_z,
                           const StWorldEntity* entities, int entity_count,
-                          ntr::TargetList& out, uint64_t lock_on_id) {
+                          ntr::TargetList& out, uint64_t lock_on_id, bool boss_room) {
     out.clear();
     if (!ntr::ItemTargetEngine::item_uses_targets(item) || !entities || entity_count <= 0) {
         return;
@@ -152,7 +154,7 @@ void st_build_target_list(ntr::TargetItemKind item,
 
         if (const StTargetRule* rule = st_find_target_rule(e.type_id, e.is_map_object)) {
             if ((rule->item_mask & mask) == 0) continue;
-            if (rule->free_aim_only) continue;
+            if (rule->free_aim_only || (boss_room && !rule->boss_part)) continue;
             const float range = (rule->max_range > 0.0f) ? std::min(rule->max_range, default_range) : default_range;
             if (dist > range) continue;
 
@@ -161,7 +163,7 @@ void st_build_target_list(ntr::TargetItemKind item,
             cand.can_link_pair = rule->can_link_pair && (item == ntr::TargetItemKind::Whip);
             out.push(cand);
         } else if (e.is_enemy && enemy_valid_for_item(item)) {
-            if (e.is_boss_large) continue;
+            if (e.is_boss_large || boss_room) continue;
             if (dist > default_range) continue;
 
             cand.kind = ntr::TargetKind::Enemy;
