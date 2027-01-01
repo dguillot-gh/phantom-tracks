@@ -169,7 +169,8 @@ bool PhBossStateAdapter::clear_boss_defeated_flag(const std::string& boss_id) {
     }
     ok = poke32_(kCourseProgress + uint32_t(spec->course) * kCourseProgressSize, 0u) && ok;
     if (spec->course >= kFirstBossCourse && spec->course <= kLastBossCourse) {
-        ok = poke32_(kBossMapProgress + uint32_t(spec->course - kFirstBossCourse) * kMapProgressSize, 0u) && ok;
+        const uint32_t map = kBossMapProgress + uint32_t(spec->course - kFirstBossCourse) * kMapProgressSize;
+        for (uint32_t at = 0; at < kMapProgressSize; at += 4u) ok = poke32_(map + at, 0u) && ok;
     }
     reset_trackers();
     return ok;

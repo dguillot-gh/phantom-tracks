@@ -28,8 +28,9 @@ constexpr uint32_t kPtrPlayerLink    = 0x027E0F90u;
 // chest, the blue light. The course takes them when it is loaded, and gives them back when it is left.
 constexpr uint32_t kCourseProgress = 0x020E9EB0u;
 constexpr uint32_t kCourseProgressSize = 8u;
-// ...and of every map, 12 bytes each: the first word has its opened chests (Gleeok's and Dongorongo's: 2). The boss rooms, one
-// map each, are one after the other from Cyclok's (course 42) to the Cubus Sisters' (48).
+// ...and of every map, 12 bytes each (MapData's flags): all 0 before Link was ever there. After a win 0, 0, 0x80000001, with a 2
+// first for Gleeok's and Dongorongo's, and the chest stands there open. The boss rooms, one map each, are one after the other
+// from Cyclok's (course 42) to the Cubus Sisters' (48).
 constexpr uint32_t kBossMapProgress = 0x020EA8FCu;
 constexpr uint32_t kMapProgressSize = 12u;
 constexpr int kFirstBossCourse = 42, kLastBossCourse = 48;
