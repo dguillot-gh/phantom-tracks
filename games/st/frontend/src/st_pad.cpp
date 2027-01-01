@@ -729,6 +729,7 @@ extern "C" int st_train_speed(NtrCpu* c) {
     ntr_wr32(c, p + 0x18, uint32_t(v.fast));
     ntr_wr32(c, p + 0x1C, uint32_t(v.fast_acc));
     ntr_wr32(c, p + 0x24, uint32_t(v.decel));
+    ntr_wr32(c, p + 0x2C, uint32_t(v.emergency));
     return 1;
 }
 

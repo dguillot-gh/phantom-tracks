@@ -29,7 +29,8 @@ Speeds speeds(bool play, Boost boost, int setting) {
     if (play && boost != Boost::None) return boost == Boost::Both ? kBoost8 : kBoost;
     Speeds v = play ? kTuned : kGameSpeeds;
     const int half = setting == 2 ? 4 : setting == 1 ? 3 : 2;  // (in halves)
-    for (int32_t* x : {&v.reverse, &v.reverse_acc, &v.fast, &v.fast_acc, &v.decel}) *x = *x * half / 2;
+    for (int32_t* x : {&v.reverse, &v.reverse_acc, &v.fast, &v.fast_acc}) *x = *x * half / 2;
+    for (int32_t* x : {&v.decel, &v.emergency}) *x = *x * half * half / 4;
     v.slow = std::min(v.slow * half / 2, kSignLimit);
     return v;
 }

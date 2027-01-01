@@ -646,7 +646,8 @@ static void test_speeds() {
     CHECK(speeds(false, Boost::One, 0) == st::train::kGameSpeeds);  // (no boost without Button actions)
     CHECK(speeds(true, Boost::None, 1).fast == 433 && speeds(true, Boost::None, 2).fast == 578);
     CHECK(speeds(false, Boost::None, 1).fast == 289 && speeds(false, Boost::None, 2).fast == 386);
-    CHECK(speeds(true, Boost::None, 2).reverse == -430 && speeds(true, Boost::None, 2).decel == 36);
+    CHECK(speeds(true, Boost::None, 2).reverse == -430 && speeds(true, Boost::None, 2).decel == 72);
+    CHECK(speeds(true, Boost::None, 0).emergency == 50 && speeds(true, Boost::None, 2).emergency == 200);
     for (const bool play : {false, true})
         for (int s = 0; s < 3; s++) {
             const Speeds v = speeds(play, Boost::None, s), b = speeds(true, Boost::One, s);
@@ -656,8 +657,9 @@ static void test_speeds() {
                 CHECK(v.fast > under.fast && v.reverse < under.reverse && v.slow >= under.slow);
             }
             CHECK(v.fast < b.fast && v.slow < b.slow && v.reverse > b.reverse && b == speeds(true, Boost::One, 0));
-            const int at_normal = speeds(play, Boost::None, 0).fast / speeds(play, Boost::None, 0).decel;
-            CHECK(v.fast / v.decel <= at_normal + 1);  // (game updates to stop)
+            const Speeds n = speeds(play, Boost::None, 0);  // (the way to a stop, speed squared over twice the brake: never much longer)
+            CHECK(v.fast * v.fast / v.decel <= n.fast * n.fast / n.decel * 102 / 100);
+            CHECK(v.fast * v.fast / v.emergency <= n.fast * n.fast / n.emergency * 102 / 100);
         }
 }
 

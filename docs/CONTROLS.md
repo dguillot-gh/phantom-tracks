@@ -471,7 +471,7 @@ In the fog before the Ghost Ship, and nowhere else, the ship has a wheel to stee
 | Route map | Top face button (Y) | R, or click Route |
 
 **Train speed** (Settings, Game; Normal by default) makes the train 1.5 or 2 times as fast, forward and in reverse, with nothing
-held, and its brake as much stronger. 1st gear goes only as fast as the speed limit signs allow with a passenger on board. The
+held, and its brakes stronger, so that it stops in the same distance. 1st gear goes only as fast as the speed limit signs allow with a passenger on board. The
 boost is the same at every setting and always faster, and its button stands beside the lever while the train moves (Ship and train hints). It needs Button actions;
 Train speed does not. Stages with their own speeds, as the Dark Realm, keep them.
 
