@@ -1718,13 +1718,18 @@ public:
         bool wordless = false;                   // (PlayerDemo 3 with no words up)
         if (!link_free) {
             bool text = false, message = false;
-            int wide = 0;
+            int wide = 0, names = 0;  // (names: of those, a boss's name as he comes in, nothing to tap)
             for (int layer = 0; layer < 2; layer++) {
                 std::vector<st::TextBox> shown;
                 st::text_boxes(layer, shown);
                 for (const st::TextBox& b : shown) {
                     if (train && layer == 1 && st::menus::place_banner(b.x0, b.y0, b.x1, b.y1)) continue;  // (the train is driven under it)
                     text = true, wide += layer == 1 && b.x1 - b.x0 >= 160.0f;
+                    const bool name = layer == 1 && st::menus::name_plate(b.x0, b.y0, b.x1, b.y1);
+                    names += name;
+                    if (layer == 1 && b.x1 - b.x0 >= 160.0f && !last_wide_ && st::pad_debug())
+                        std::fprintf(stderr, "pad: wide box (%.0f,%.0f)-(%.0f,%.0f)%s (frame %llu)\n", b.x0, b.y0, b.x1, b.y1,
+                                     name ? ", a name" : "", (unsigned long long)f);
                 }
             }
             message = wide > 0, plates = game_over && wide >= 2;
@@ -1733,9 +1738,11 @@ public:
             talking = (state == kDemo3 || state == kDemo4) && !map_open();
             // (the Collection's letters are text boxes too)
             dialogue = text && (talking || (train && message)) && !map_open() && !st::menus::ui_back_arrow(touch_mode) && !game_over;
-            message_box = message && !map_open();
+            message_box = wide > names && !map_open();
+            last_wide_ = message;
             wordless = state == kDemo3 && !text && !train && !map_open();
         }
+        if (link_free) last_wide_ = false;
         listen_frames_ = wordless ? listen_frames_ + 1 : 0;
         if (dialogue != last_dialogue_ && st::pad_debug())
             std::fprintf(stderr, "pad: dialogue %s (frame %llu)\n", dialogue ? "on" : "off", (unsigned long long)f);
@@ -5284,6 +5291,7 @@ private:
     static constexpr int kSceneSettle = 20;  // frames Link is held with no scene before the pointer comes up by itself
     int scene_quiet_ = 0;                    // ... so far
     bool scene_wait_ = false;                // a scene ended: the pointer waits for the D-pad or the stick
+    bool last_wide_ = false;                 // a wide text box was up (the debug log)
     bool scene_box_ = false;                 // ... and its last message box has not gone yet
     ntr::InputMode last_input_mode_ = ntr::InputMode::Unmapped;
     // The debug log (pad-debug.txt): the touch screen's text boxes in a conversation and the answers found among
