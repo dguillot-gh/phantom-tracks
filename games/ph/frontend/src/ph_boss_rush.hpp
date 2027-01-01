@@ -89,6 +89,10 @@ struct BossDefeatSpec {
 std::span<const BossDefeatSpec> foot_bosses();
 std::span<const BossDefeatSpec> all_ph_bosses();
 const BossDefeatSpec* find_boss_defeat_spec(const std::string& boss_id);
+// The other AdventureFlags that come with the win and that his room or his own code asks for. Left set in a finished save:
+// Blaaz, Cyclok, Crayk (195..197: the spirit is free) have the words after the win at once, which say that he is beaten;
+// the Cubus Sisters (53) and Gleeok (125) are not there; Dongorongo's fight (126, 235..237, 286, 287) is past its start.
+std::span<const int> after_win_flags(const std::string& boss_id);
 
 class PhBossStateAdapter final : public ntr::remaster::boss_rush::IGameStateAdapter {
 public:

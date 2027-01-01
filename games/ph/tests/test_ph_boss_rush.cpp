@@ -320,6 +320,11 @@ void test_all_seven_foot_bosses() {
         ram.set_adv_bit(kAdv, 3, 0x01u);
         ram.set_adv_bit(kAdv, 31, 0x01u);
         ram.set_adv_bit(kAdv, 47, 0x01u);
+        for (const auto& other : bosses) {
+            for (const int f : ph::boss_rush::after_win_flags(other.boss_id)) {
+                ram.set_adv_bit(kAdv, uint32_t(f) >> 3, uint8_t(1u << (f & 7)));
+            }
+        }
         // A finished save: every boss room still says that its boss was beaten.
         const auto room = [](int course) {
             return ph::boss_rush::kCourseProgress + uint32_t(course) * ph::boss_rush::kCourseProgressSize;
@@ -343,7 +348,10 @@ void test_all_seven_foot_bosses() {
         for (uint32_t byte_idx = 0; byte_idx < 52u; ++byte_idx) {
             const uint8_t was = read_u8(before, kAdv + byte_idx);
             const uint8_t now = read_u8(ram, kAdv + byte_idx);
-            const uint8_t expect = (int(byte_idx) == spec.adv_byte) ? uint8_t(was & ~spec.adv_mask) : was;
+            uint8_t expect = (int(byte_idx) == spec.adv_byte) ? uint8_t(was & ~spec.adv_mask) : was;
+            for (const int f : ph::boss_rush::after_win_flags(spec.boss_id)) {
+                if (uint32_t(f) >> 3 == byte_idx) expect = uint8_t(expect & ~(1u << (f & 7)));
+            }
             CHECK(now == expect);
         }
         for (int w = 0; w < 4; ++w) {

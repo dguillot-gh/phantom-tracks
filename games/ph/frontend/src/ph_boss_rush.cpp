@@ -52,6 +52,18 @@ const BossDefeatSpec* find_boss_defeat_spec(const std::string& boss_id) {
     return nullptr;
 }
 
+std::span<const int> after_win_flags(const std::string& boss_id) {
+    static constexpr int kBlaaz[] = {195}, kCyclok[] = {196}, kCrayk[] = {197}, kCubus[] = {53}, kGleeok[] = {125},
+                         kDongorongo[] = {126, 235, 236, 237, 286, 287};
+    if (boss_id == "ph_blaaz") return kBlaaz;
+    if (boss_id == "ph_cyclok") return kCyclok;
+    if (boss_id == "ph_crayk") return kCrayk;
+    if (boss_id == "ph_cubus_sisters") return kCubus;
+    if (boss_id == "ph_gleeok") return kGleeok;
+    if (boss_id == "ph_dongorongo") return kDongorongo;
+    return {};
+}
+
 void PhBossStateAdapter::reset_in_game_tracker() {
     stable_course_ = -1;
     stable_course_frames_ = 0;
@@ -146,6 +158,9 @@ bool PhBossStateAdapter::clear_boss_defeated_flag(const std::string& boss_id) {
         const uint32_t adv_ptr = peek32_(kPtrAdvFlags);
         if (!in_main_ram(adv_ptr)) return false;
         ok = write_adv_bit(adv_ptr, uint32_t(spec->adv_byte), spec->adv_mask, false) && ok;
+        for (const int f : after_win_flags(boss_id)) {
+            ok = write_adv_bit(adv_ptr, uint32_t(f) >> 3, uint8_t(1u << (f & 7)), false) && ok;
+        }
     }
     if (spec->item_word >= 0 && spec->item_bit >= 0) {
         const uint32_t im_ptr = peek32_(kPtrItemManager);
