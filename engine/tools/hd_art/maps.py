@@ -435,6 +435,9 @@ def ph():
     d["erase"] = group(rubber(("#68b0ff", "#1868a8", "#b0d8ff", "#fff", "#b8c0c8"), "#3c1c08", "#8c5008"), 5.2, 14) + label("Erase", 4.6, 27.8, 9.6, 9.6, "#fff", "#3c1c08")
     d["memo_off"] = pen(("#988050", "#b4a060", "#d0c484", "#d4cc80", "#ece498"), "#484c20", "#988050") + label("Memo", 6.4, 28.6, 9.6, 9.6, "#d8d090", "#484c20")
     d["erase_off"] = group(rubber(("#a0a060", "#988050", "#bcbc78", "#e4dc98", "#b4a868"), "#484c20", "#988050"), 5.2, 14) + label("Erase", 4.6, 27.8, 9.6, 9.6, "#d8d090", "#484c20")
+    # (the pen and the rubber without their word: French and Spanish have another word over the same picture)
+    for n in ("memo", "erase", "memo_off", "erase_off"):
+        d[n + "_bare"] = '<g transform="translate(0 -4)">' + d[n][: d[n].rindex("<g>" if "<g>" in d[n] else "<text", 0, d[n].rindex("<text"))] + "</g>"
     d["eraser"] = group(rubber(("#68b0ff", "#1868a8", "#b0d8ff", "#fff", "#b8c0c8"), INK, "#606870"), .2, .6, .68)
     d["no_memo"] = circle(16, 16, 13, "#fff090") + group(pen(red, INK, "#b0900c"), 2, .8, .8) + circle(16, 16, 11.6, "none", 'stroke="#b80828" stroke-width="3.2"') + line("M8,8L24,24", "#b80828", 3.2)
     blue = "#1870b4"
@@ -502,6 +505,9 @@ def ph():
     bag, bag_off = ("#390852", "#624173", "#9473ac", "#390852", "#fff"), ("#8b739c", "#a494ac", "#c5accd", "#8b739c", "#fff")
     for w, x0, x1 in (("Quit", 21.4, 58.6), ("Buy", 25, 55)):
         d["shop_" + w], d["shop_off_" + w] = banner(w, x0, x1, shop), banner(w, x0, x1, shop_off)
+    # (Spanish has the right end of some in its own colours)
+    d["shop_es"], d["shop_off_es"] = banner("Quit", 21.4, 58.6, ("#ac6200", "#d57b08", "#f69c18", "#7b2900", "#fff")), banner("Quit", 21.4, 58.6, ("#cda46a", "#e6ac73", "#ffc57b", "#b4836a", "#fff"))
+    d["bag_es"], d["bag_off_es"] = banner("Quit", 21.4, 58.6, ("#41085a", "#7b4a7b", "#a473ac", "#41085a", "#fff"), 15, 22.2), banner("Quit", 21.4, 58.6, ("#9473a4", "#b494b4", "#cdaccd", "#9473a4", "#fff"), 15, 22.2)
     for w, x0, x1 in (("Explanation", 6.4, 73.6), ("Sell", 25, 54), ("Quit", 21.4, 58.6), ("Stow", 20, 60), ("Attach", 11, 69)):
         k = 13 if w == "Explanation" else 15
         d["bag_" + w], d["bag_off_" + w] = banner(w, x0, x1, bag, k, 22.2), banner(w, x0, x1, bag_off, k, 22.2)

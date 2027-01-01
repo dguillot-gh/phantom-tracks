@@ -155,12 +155,12 @@ def ph():
         d[f"n{i}"] = digit(i, "#fff", "#402810", 12.1, 11)
         d[f"g{i}"] = digit(i, "#1cf808", "#084008", 12.1, 11)
     d["box"] = rect(1, 1, 28, 28, "#000", 3.4) + rect(2, 2, 26, 26, "#f8f8f8", 2.6) + rect(4, 4, 22, 22, "#282828", 1.3) + rect(4.6, 4.6, 20.8, 20.8, "#000", 1)
-    d["menu_tab"] = ('<g clip-path="inset(0 0 0 0)">' + f'<g transform="translate(0 6)">{paper(47, GREEN, 44.4, 3, (5.2, 34.5), 2, 26)}</g></g>'
+    d["menu_tab"] = ('<g clip-path="inset(0 0 0 0)">' + f'<g transform="translate(0 6)">{paper(47, GREEN, 44.4, 3, (5.2, 34.5), 4, 26)}</g></g>'
                      + rect(47, 0, 12, 34, "#000", 0, 'data-cut="1"')
                      + f'<g transform="translate(40 0)">{roll(GREEN)}</g>'
                      + text("Menu", 5.4, 36.4, 25.4, 12.4, "#fff", "#123214", 2.6))
-    d["items_tab"] = f'<g transform="translate(0 -2)">{paper(40, ORANGE, None, 5, (4.4, 34.5), 2, 26)}</g>' + text("Items", 1, 32.6, 16.6, 12.4, "#fff", "#541404", 2.6)
-    d["items_roll"] = (f'<g transform="translate(-40 6)">{paper(47, ORANGE, 44.4, 3, (), 2, 26)}</g>'
+    d["items_tab"] = f'<g transform="translate(0 -2)">{paper(40, ORANGE, None, 5, (4.4, 34.5), 4, 26)}</g>' + text("Items", 1, 32.6, 16.6, 12.4, "#fff", "#541404", 2.6)
+    d["items_roll"] = (f'<g transform="translate(-40 6)">{paper(47, ORANGE, 44.4, 3, (), 4, 26)}</g>'
                        + rect(7, 0, 12, 34, "#000", 0, 'data-cut="1"') + roll(ORANGE))
 
     r = random.Random(4)
@@ -234,6 +234,8 @@ def ph():
     for n in ("heart", "heart_big", "heart_mid", "heart_small"):
         d[n + "_q"] = d[n]
     lit = lambda s, a, b: s.replace(a, b)
+    d["menu_tab_es"] = d["menu_tab"].replace(">Menu<", ">Menú<")
+    d["menu_tab_on_es"] = lit(d["menu_tab_es"], 'fill="#fff" stroke="#fff"', 'fill="#10bc08" stroke="#10bc08"')
     d["menu_tab_on"] = lit(d["menu_tab"], 'fill="#fff" stroke="#fff"', 'fill="#10bc08" stroke="#10bc08"')
     d["items_tab_on"] = f'<g transform="translate(16 8)">{lit(d["items_tab"], 'fill="#fff" stroke="#fff"', 'fill="#f80808" stroke="#f80808"')}</g>'
     d["route_on.0"] = f'<g transform="translate(-14 -8)">{text("Route", 14.8, 44, 18.6, 11.4, "#80c8f0", "#fff", 2.6)}</g>'
