@@ -57,6 +57,8 @@ inline ntr::freecam::Limits limits_for(const char* scene, int room) {
 ntr::freecam::FreeCam& state();
 // The over-shoulder bow aim on the same camera (shoulder_aim.hpp; off by default).
 ntr::shoulder::Aim& shoulder();
+// This is a room of "Take 'Em All On" (its invisible walls are left out of the way, st_low_camera.hpp).
+void set_arena(bool on);
 // The setting, for the hooks (main.cpp, each frame); on a release with the hooks only.
 void set_enabled(bool on);
 bool enabled();

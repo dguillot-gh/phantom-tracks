@@ -2068,6 +2068,7 @@ public:
                 const int course = st::warp::current_course(), map = st::warp::current_map();
                 const bool moved = course != shoulder_course_ || map != shoulder_map_;
                 shoulder_course_ = course, shoulder_map_ = map;
+                st::freecam::set_arena(arena(st::warp::course_name(course)));
                 const bool bow = actx.item == st::aim::kBow && (ready & (ntr::KeyL | ntr::KeyR));
                 if (aiming && bow) shoulder_wait_ = kShoulderWait;
                 else if (!bow) shoulder_wait_ = 0;
@@ -5177,10 +5178,11 @@ private:
     float shoulder_mouse_x_ = 0, shoulder_mouse_y_ = 0;
     bool shoulder_mouse_ = false, shoulder_mouse_seen_ = false;
     // Outdoors, and in the big rooms of "Take 'Em All On" (tekiya00 to 09).
+    static bool arena(const char* course) { return course && std::strncmp(course, "tekiya", 6) == 0; }
     bool shoulder_allowed() const {
         const char* course = st::warp::course_name(st::warp::current_course());
         return s_.first_person_aim.load() == 1 && !s_.europe && !s_.two_displays.load() &&
-               ((course && std::strncmp(course, "tekiya", 6) == 0) ||
+               (arena(course) ||
                 st::freecam::limits_for(course, st::warp::current_map()).yaw >= 3.0f);
     }
     // The bow's aim as a way in the world, and the pen put there: the camera turning does not move it.

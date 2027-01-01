@@ -23,6 +23,7 @@ struct Swung {
     uint32_t look[3] = {}, looked[3] = {}, lens = 0;
 } g_swung;
 st::lowcam::Map g_map;
+bool g_arena = false;  // (set_arena)
 uint32_t g_lens_of = 0;  // the camera whose projection is ours
 constexpr float kLensUnit = 6.2831853f / 65536.0f;
 
@@ -33,6 +34,7 @@ uint32_t lens_word(NtrCpu* c, uint32_t cam, uint32_t lens) {  // (the halfword a
 
 ntr::freecam::FreeCam& state() { return g_state; }
 ntr::shoulder::Aim& shoulder() { return g_shoulder; }
+void set_arena(bool on) { g_arena = on; }
 void set_enabled(bool on) {
     g_enabled = on;
     if (!on) g_following = true;
@@ -92,7 +94,7 @@ extern "C" int st_freecam_place(NtrCpu* c) {
         const uint32_t lens = ntr_rd32(c, cam + st::lowcam::kHalfLens - 2) >> 16;
         ntr::lowcam::Shot own{{p[0], p[1], p[2]}, {l[0], l[1], l[2]}, float(lens) * kLensUnit};
         if (ntr::freecam::orbit(p, l, 0, fc.height() * fc.weight(), np, m)) own.pos = {np[0], np[1], np[2]};
-        const ntr::lowcam::Shot shot = g_shoulder.shot(own, link, g_map.walls(peek));
+        const ntr::lowcam::Shot shot = g_shoulder.shot(own, link, g_map.walls(peek, g_arena));
         yaw = g_shoulder.turn();
         np[0] = shot.pos.x, np[1] = shot.pos.y, np[2] = shot.pos.z;
         const float look[3] = {shot.look.x, shot.look.y, shot.look.z};

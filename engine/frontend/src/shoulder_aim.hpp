@@ -28,7 +28,8 @@ constexpr float kSize = 1.5f;           // Link this much taller in the picture 
 constexpr float kUp = 1.1f, kAhead = 1.3f, kRight = 1.2f;  // it looks past him: above his feet, ahead, to his right
 constexpr float kSide = 14 * kDeg;      // and stands a little to his right: what is close before him is beside his head, not behind it
 constexpr float kSteep = 75 * kDeg;     // a wall right behind him: it looks over it from as high as this...
-constexpr float kNear = 0.65f;          // ...rather than come nearer than this part of the way (he would leave the picture)
+constexpr float kNear = 0.65f;          // ...rather than come nearer than this part of the way
+constexpr float kFlat = 50 * kDeg, kNearer = 0.5f;  // steeper than this he no longer sees who is before him: nearer still, first
 constexpr float kSpeed = 200 * kDeg;      // the most it turns in a second...
 constexpr float kBackSpeed = 300 * kDeg;  // ...and on the way back to the player's view
 constexpr float kPick = 900 * kDeg;       // how fast it gets to that speed (a second, a second)
@@ -45,18 +46,21 @@ inline float way_of(float x, float y, float view) { return wrap(view + std::atan
 // keeps his place and his size in the picture's corner and does not sink out of it.
 inline Vec focus_of(Vec foot, float yaw, float pitch, float near) {
     const Vec right{std::cos(yaw), 0, -std::sin(yaw)}, ahead{-std::sin(yaw), 0, -std::cos(yaw)};
-    const float k = std::clamp(near, kNear, 1.0f), steep = std::min(1.0f, std::sin(kPitch) / std::max(0.1f, std::sin(pitch)));
+    const float k = std::clamp(near, kNearer, 1.0f), steep = std::min(1.0f, std::sin(kPitch) / std::max(0.1f, std::sin(pitch)));
     return foot + Vec{0, kUp * k, 0} + right * (kRight * k) + ahead * (kAhead * k * steep);
 }
 
-// The lowest view from kPitch up that no wall cuts short; with none, the steepest, nearly from above.
+// The lowest view from kPitch up that no wall cuts short: up to kFlat, then the same from nearer, then steeper; with none,
+// the steepest, nearly from above.
 inline lowcam::View over_walls(const lowcam::Walls& w, Vec foot, float yaw, float want) {
     const Vec head = foot + Vec{0, lowcam::kHeadUp, 0};
-    float d = want;
+    lowcam::View near;
     for (float p = kPitch;; p = std::min(kSteep, p + 5 * kDeg)) {
-        d = lowcam::room(w, focus_of(foot, yaw, p, 1), head, p, yaw, want);
+        if (p > kFlat + 0.01f && near.dist > 0) return near;
+        float d = lowcam::room(w, focus_of(foot, yaw, p, 1), head, p, yaw, want);
         if (d < want) d = std::min(d, lowcam::room(w, focus_of(foot, yaw, p, d / want), head, p, yaw, want));
         if (d >= kNear * want) return {p, d};
+        if (d >= kNearer * want && d > near.dist + 0.1f) near = {p, d};
         if (p >= kSteep) return {kSteep, kNear * want};
     }
 }

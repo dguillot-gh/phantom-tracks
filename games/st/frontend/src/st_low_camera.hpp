@@ -24,6 +24,10 @@ constexpr bool visible_class(uint32_t c) {
     return c != 0xFC07002 && c != 0xFC07000 && c != 0xF807080 && c != 0xD80F002 && c != 0xDC07002 && c != 0x2007000;
 }
 
+// In the rooms of "Take 'Em All On" (tekiya00 to 09) two more: one stands on the low wall all round, to far above it, and
+// one is a box round the whole. (Outdoors 0xD807002 may be a cliff.)
+constexpr bool arena_class(uint32_t c) { return c == 0xD807002 || c == 0x7804001; }
+
 template <class Peek>
 bool link_place(const Peek& peek, ntr::lowcam::Vec& at) {
     // (main RAM or the DTCM: the record at +0x40 is in the latter in play)
@@ -44,7 +48,7 @@ bool link_place(const Peek& peek, ntr::lowcam::Vec& at) {
 class Map {
 public:
     template <class Peek>
-    const ntr::lowcam::Walls& walls(const Peek& peek) {
+    const ntr::lowcam::Walls& walls(const Peek& peek, bool arena = false) {
         const auto ram = [](uint32_t a, uint32_t n) { return a >= 0x02000000u && a < 0x02400000u && n < 0x02400000u - a; };
         const uint32_t tri = peek(kCollision + 0x18), tris = peek(kCollision + 0x20), cls = peek(kCollision + 0x24),
                        classes = peek(kCollision + 0x2C), vtx = peek(kCollision + 0x30), verts = peek(kCollision + 0x38);
@@ -55,6 +59,7 @@ public:
         }
         uint64_t key = 1469598103934665603ull;
         const auto mix = [&](uint32_t v) { key = (key ^ v) * 1099511628211ull; };
+        mix(arena);
         for (const uint32_t v : {tri, tris, cls, classes, vtx, verts}) mix(v);
         for (uint32_t i = 0; i < 16; i++) mix(peek(vtx + 12 * (verts * i / 16))), mix(peek(vtx + 12 * (verts * i / 16) + 8)), mix(peek(tri + 16 * (tris * i / 16)));
         if (key == key_) return walls_;
@@ -68,6 +73,7 @@ public:
         for (uint32_t i = 0; i < tris; i++) {
             const uint32_t t = tri + 16 * i, a = half(t), b = half(t + 2), c = half(t + 4), k = half(t + 6);
             if (a >= verts || b >= verts || c >= verts || k >= classes || !visible_class(peek(cls + 4 * k))) continue;
+            if (arena && arena_class(peek(cls + 4 * k))) continue;
             walls_.add(at(a), at(b), at(c));
         }
         return walls_;
