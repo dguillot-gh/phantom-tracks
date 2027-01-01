@@ -14,7 +14,7 @@ import drawings
 
 HERE = pathlib.Path(__file__).resolve().parent
 RES = HERE.parent.parent / "frontend" / "res"
-UP, PAD, WIDTH = 8, 2, 320  # texels to a DS pixel; the border round a drawing and the sheet's width, in DS pixels
+UP, PAD, WIDTH = 8, 2, 720  # texels to a DS pixel; the border round a drawing and the sheet's width, in DS pixels
 BROWSERS = (r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", r"C:\Program Files\Google\Chrome\Application\chrome.exe", "chromium", "google-chrome")
 
 
@@ -30,6 +30,17 @@ def boards(game):
             name = v[0]
             out[name] = (int(v[1]), int(v[2]), [])
     return out
+
+
+def mirrored(game):
+    """Pieces the game only shows mirrored: name -> the drawing it is a part of, the part's x and y, mirrored in x and in y."""
+    rows = (l.split() for l in (HERE / f"pieces_{game}.txt").read_text().splitlines() if l[:1] not in ("", " ", "#"))
+    return {v[0]: v[3:] for v in rows if len(v) > 3}
+
+
+def fits(game):
+    """fit_<game>.txt: what brings a drawing onto the place the game's own picture has in its cell (name, scale x y, move x y)."""
+    return {v[0]: v[1:] for v in (l.split() for l in (HERE / f"fit_{game}.txt").read_text().splitlines()) if v and v[0] != "#"}
 
 
 def cut(svg):
@@ -49,8 +60,11 @@ def cut(svg):
     return svg
 
 
-def build(game, browser, out):
-    art, bs = getattr(drawings, game)(), boards(game)
+def build(game, browser, out, fit=True):
+    art, bs, moves = getattr(drawings, game)(), boards(game), fits(game) if fit else {}
+    for name, (of, px, py, fx, fy) in mirrored(game).items():
+        w, h, _ = bs[name]
+        art[name] = art.get(name) or f'<g transform="translate({w * int(fx)} {h * int(fy)}) scale({1 - 2 * int(fx)} {1 - 2 * int(fy)}) translate({-int(px)} {-int(py)})">{art[of]}</g>'
     missing = sorted(set(bs) - set(art))
     if missing:
         print(f"{game}: not drawn: {', '.join(missing)}")
@@ -62,6 +76,9 @@ def build(game, browser, out):
         if x + w + 2 * PAD > WIDTH:
             x, y, row = 0, y + row, 0
         svg = cut(art[name]).replace("-ID", f"-{i}")
+        if name in moves:
+            sx, sy, mx, my = moves[name]
+            svg = f'<g transform="translate({mx} {my}) scale({sx} {sy})">{svg}</g>'
         svg = re.sub(r'id="(\w+)"', rf'id="\1-{i}"', svg)
         svg = re.sub(r"url\(#(\w+)\)", rf"url(#\1-{i})", svg)
         page.append(f'<svg style="left:{x * UP}px;top:{y * UP}px" width="{(w + 2 * PAD) * UP}" height="{(h + 2 * PAD) * UP}" '
@@ -78,7 +95,7 @@ def build(game, browser, out):
         (tmp / "a.html").write_text(html, encoding="utf-8")
         subprocess.run([browser, "--headless=new", "--disable-gpu", f"--user-data-dir={tmp / 'profile'}", "--allow-file-access-from-files", "--hide-scrollbars",
                         "--force-device-scale-factor=1", "--default-background-color=00000000", f"--window-size={size[0]},{size[1]}", "--virtual-time-budget=4000",
-                        f"--screenshot={tmp / 'a.png'}", (tmp / "a.html").as_uri()], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
+                        f"--screenshot={tmp / 'a.png'}", (tmp / "a.html").as_uri()], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=180)
         img = Image.open(tmp / "a.png").convert("RGBA").crop((0, 0, *size))
     # (colours rounded to steps of 4, which no eye sees: a quarter smaller)
     img = Image.merge("RGBA", [c.point([255 if v == 255 else min(252, (v + 2) // 4 * 4) for v in range(256)]) for c in img.split()])

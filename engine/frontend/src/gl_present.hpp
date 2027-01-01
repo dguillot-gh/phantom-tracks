@@ -184,7 +184,10 @@ public:
     // pixels, `alpha` over the picture's own.
     // `smooth`: an already enlarged picture (the adventure menu's xBR atlas), drawn smooth at any size (with smaller
     // copies for drawing it smaller). max_texture(): the largest picture the GPU takes (0 before begin()).
-    void set_ui_image(int slot, int w, int h, const uint32_t* argb, bool smooth = false);
+    // `look`: kPixels, its own pixels sharp at any size, a whole number of times larger or not; kDrawing, a smooth one
+    // whose edges keep their colour (one of our drawings).
+    enum class UiImageLook { kPlain, kPixels, kDrawing };
+    void set_ui_image(int slot, int w, int h, const uint32_t* argb, bool smooth = false, UiImageLook look = UiImageLook::kPlain);
     int max_texture() const { return max_texture_; }
     void ui_image(int slot, const Rect& where, float alpha = 1.0f);
     bool has_ui_image(int slot) const { return slot >= 0 && slot < kUiImages && ui_image_tex_[slot]; }
@@ -288,13 +291,14 @@ private:
     std::unordered_map<uint32_t, HdAtlasGlyph> hd_glyphs_;
     // The menu's text atlas (ui_text): glyphs by (size, codepoint), packed as they are first drawn; full, it starts
     // again. Its pictures: a texture each.
-    static constexpr int kUiAtlasSize = 1024, kUiImages = 12;  // (the menu's, the prompt's bubble, the trophy icons, the shop's rupee, PH's adventure menu, temple timer and its hourglass)
+    static constexpr int kUiAtlasSize = 1024, kUiImages = 13;  // (the menu's, the prompt's bubble, the trophy icons, the shop's rupee, PH's adventure menu, temple timer and its hourglass, the adventure menus' drawings)
     unsigned ui_font_tex_ = 0;
     int ui_pen_x_ = 1, ui_pen_y_ = 1, ui_row_h_ = 0;
     std::unordered_map<uint64_t, HdAtlasGlyph> ui_glyphs_;
     unsigned ui_image_tex_[kUiImages] = {};
     int ui_image_w_[kUiImages] = {};
     bool ui_image_smooth_[kUiImages] = {};
+    UiImageLook ui_image_look_[kUiImages] = {};
     int max_texture_ = 0;
     int u_rect_ = -1, u_radius_ = -1, u_border_ = -1, u_image_ = -1;
     // label(): its own atlas, capitals kLabelPx high, drawn scaled

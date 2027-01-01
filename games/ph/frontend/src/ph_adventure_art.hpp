@@ -12,6 +12,8 @@
 #include <string>
 #include <vector>
 
+#include "hd_pieces.hpp"
+
 namespace ph::adventure {
 
 // The pieces, by id.
@@ -64,9 +66,12 @@ public:
 
     struct Piece {
         int x = 0, y = 0, w = 0, h = 0;
+        int id = -1;
         bool empty() const { return w <= 0 || h <= 0; }
     };
     const Piece& piece(int id) const;
+    // The pictures (and silhouettes) our own drawings show with "HD text and menus" on; made when first asked for.
+    const ntr::DrawnAtlas& drawn(const ntr::HdArtSheet& sheet) const;
     // A piece's own pixels; and any picture `k` times larger, as the atlas is (`wrap`: a tile).
     std::vector<uint32_t> picture(int id) const;
     static std::vector<uint32_t> enlarged(const std::vector<uint32_t>& px, int w, int h, int k, bool wrap = false);
@@ -87,6 +92,9 @@ private:
     std::vector<uint32_t> hd_px_;
     void enlarge(int k);
     std::vector<Piece> pieces_;
+    std::vector<ntr::RomPicture> cells_;  // (those made of sprites, by id)
+    mutable ntr::DrawnAtlas drawn_;
+    mutable bool drawn_made_ = false;
     std::vector<Glyph> glyphs_;  // scheme * 96 + (c - 32)
     int font_h_ = 16;
 };

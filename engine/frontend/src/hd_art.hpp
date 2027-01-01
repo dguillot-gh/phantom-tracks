@@ -5,9 +5,10 @@
 
 namespace ntr {
 struct HdArtSheet;
-// Reads the sheet and gives it to the renderer; nothing on a failure (the sprites are smoothed then). `folder`: where a
-// hd_art.png with its hd_art.txt is used instead, if there is one.
-void load_hd_art(const std::filesystem::path& folder);
+// Reads the sheet and gives it to the renderer; nothing on a failure (the sprites keep the DS's pixels then). `folder`: where a
+// hd_art.png with its hd_art.txt is used instead, if there is one; kept from the first call. `wanted`: "HD text and menus" is
+// on. Until then nothing is read (the sheet takes over 100 MB), and it is read once.
+void load_hd_art(const std::filesystem::path& folder, bool wanted);
 // The sheet read, or nullptr.
 const HdArtSheet* hd_art();
 }  // namespace ntr

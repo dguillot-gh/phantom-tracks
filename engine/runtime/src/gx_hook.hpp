@@ -76,7 +76,7 @@ extern int FfccWideFollowScene;
 extern int FfccStableUV;
 // GPU3D_Texcache.h (OpenGL renderer): the texture filter (ntr::TextureFilter: 0 off, 1 smooth, 2-4 xBR, 5-7 HQx).
 extern int FfccTexFilter;
-// GPU2D_OpenGL.cpp: the 2D sprites enlarged into smooth shapes (ntr::VideoSettings::hd_sprites, ffcc_hd_sprites.inc).
+// GPU2D_OpenGL.cpp: the 2D sprites as our own drawings (ntr::VideoSettings::hd_sprites, ffcc_hd_sprites.inc).
 extern int FfccHdSprites;
 extern const ntr::HdArtSheet* FfccHdArt;  // our own drawings of some of them (ntr/hd_art.hpp)
 // GPU3D_Texcache.h (OpenGL and Compute): Link's clothes (0 original, 1 red, 2 blue, 3 purple).

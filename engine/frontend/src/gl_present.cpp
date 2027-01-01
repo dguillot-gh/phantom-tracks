@@ -187,6 +187,23 @@ void main() {
         vec3 c = texture(uTex, vec3(vUV, uLayer)).rgb;
         oColor = vec4(uSwap == 1 ? c.bgr : c, uColor.a * clamp(0.5 - d, 0.0, 1.0));
     }
+    else if (uMode == 10) {
+        // A picture's own pixels, sharp at any size: only the one screen pixel that a border runs through mixes the two.
+        ivec2 size = textureSize(uImage, 0);
+        vec2 at = vUV * vec2(size) - 0.5, base = floor(at);
+        vec2 f = clamp((at - base - 0.5) / clamp(fwidth(at), 0.0001, 1.0) + 0.5, 0.0, 1.0);
+        vec4 c = vec4(0.0);
+        for (int i = 0; i < 4; i++) {
+            ivec2 d = ivec2(i & 1, i >> 1);
+            vec4 t = texelFetch(uImage, clamp(ivec2(base) + d, ivec2(0), size - 1), 0);
+            c += vec4(t.rgb * t.a, t.a) * (d.x == 1 ? f.x : 1.0 - f.x) * (d.y == 1 ? f.y : 1.0 - f.y);
+        }
+        oColor = vec4(c.rgb / max(c.a, 0.0001), c.a * uColor.a);
+    }
+    else if (uMode == 11) {  // (a drawing, premultiplied: its edges keep their colour)
+        vec4 c = texture(uImage, vUV);
+        oColor = vec4(c.rgb / max(c.a, 0.0001), c.a * uColor.a);
+    }
     else oColor = vec4(uColor.rgb, uColor.a * texture(uFont, vUV).r);
     oColor.a *= uFade;
 }
@@ -1063,6 +1080,22 @@ static int thicken(const unsigned char* bmp, int& w, int& h, float reach, std::v
     return r;
 }
 
+// The HD font's e has a gap where its bar meets the bowl, a hair wide: seen as a notch once a letter is large. Filled in as
+// the bar goes on, its top rising to the right (`left`, `base`: the letter's left side and its line in the bitmap; the
+// parts are of a capital's height, `cap`).
+static void join_e(int codepoint, unsigned char* bmp, int w, int h, float left, float base, float cap) {
+    if (codepoint != 'e' && !(codepoint >= 0xE8 && codepoint <= 0xEB)) return;
+    const float x0 = left + 0.15f * cap, x1 = left + 0.26f * cap, y1 = base - 0.3227f * cap;
+    const auto share = [](float a, float b, int at) { return std::clamp(std::min(b, float(at + 1)) - std::max(a, float(at)), 0.0f, 1.0f); };
+    for (int x = std::max(0, int(x0)); x < std::min(w, int(std::ceil(x1))); ++x) {
+        const float y0 = base - (0.4135f + ((float(x) + 0.5f - left) / cap - 0.17f) * 0.0825f) * cap;
+        for (int y = std::max(0, int(y0)); y < std::min(h, int(std::ceil(y1))); ++y) {
+            unsigned char& p = bmp[y * w + x];
+            p = std::max(p, static_cast<unsigned char>(255.0f * share(x0, x1, x) * share(y0, y1, y)));
+        }
+    }
+}
+
 void GlPresenter::reset_hd_atlas(float px_height) {
     if (!hd_font_tex_) glGenTextures(1, &hd_font_tex_);
     glActiveTexture(GL_TEXTURE1);
@@ -1098,6 +1131,11 @@ const GlPresenter::HdAtlasGlyph* GlPresenter::get_hd_glyph(uint16_t codepoint, b
     unsigned char* bmp = icons::is_icon(codepoint)  // (a button's icon, button_icons.hpp)
                              ? icons::bitmap(codepoint, hd_atlas_px_, &w, &h, &xoff, &yoff)
                              : stbtt_GetCodepointBitmap(font, scale, scale, int(codepoint), &w, &h, &xoff, &yoff);
+    if (bmp && w > 0 && h > 0 && !icons::is_icon(codepoint)) {
+        int ex0 = 0, ey0 = 0, ex1 = 0, ey1 = 0;
+        stbtt_GetCodepointBox(font, int(codepoint), &ex0, &ey0, &ex1, &ey1);
+        join_e(int(codepoint), bmp, w, h, float(ex0) * scale - float(xoff), float(-yoff), hd_atlas_px_);
+    }
     std::vector<unsigned char> thick;
     HdAtlasGlyph g;
     if (bmp && w > 0 && h > 0 && !thin && !icons::is_icon(codepoint)) {
@@ -1839,11 +1877,12 @@ float GlPresenter::ui_text(float x, float cy, float px, const std::string& s, ui
     return width;
 }
 
-void GlPresenter::set_ui_image(int slot, int w, int h, const uint32_t* argb, bool smooth) {
+void GlPresenter::set_ui_image(int slot, int w, int h, const uint32_t* argb, bool smooth, UiImageLook look) {
     if (slot < 0 || slot >= kUiImages) return;
     unsigned& t = ui_image_tex_[slot];
     ui_image_w_[slot] = w > 0 && h > 0 && argb ? w : 0;
     ui_image_smooth_[slot] = smooth;
+    ui_image_look_[slot] = look;
     if (w <= 0 || h <= 0 || !argb) {
         if (t) glDeleteTextures(1, &t), t = 0;
         return;
@@ -1853,6 +1892,8 @@ void GlPresenter::set_ui_image(int slot, int w, int h, const uint32_t* argb, boo
         const uint32_t p = argb[i];
         rgba[i * 4 + 0] = uint8_t(p >> 16), rgba[i * 4 + 1] = uint8_t(p >> 8), rgba[i * 4 + 2] = uint8_t(p);
         rgba[i * 4 + 3] = uint8_t(p >> 24);
+        if (look == UiImageLook::kDrawing)
+            for (size_t c = 0; c < 3; c++) rgba[i * 4 + c] = uint8_t((rgba[i * 4 + c] * (p >> 24) + 127) / 255);
     }
     if (!t) glGenTextures(1, &t);
     glActiveTexture(GL_TEXTURE2);
@@ -1879,7 +1920,7 @@ void GlPresenter::ui_image(int slot, const Rect& where, float alpha) {
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
     }
     glActiveTexture(GL_TEXTURE0);
-    glUniform1i(u_mode_, 4);
+    glUniform1i(u_mode_, ui_image_look_[slot] == UiImageLook::kPixels ? 10 : ui_image_look_[slot] == UiImageLook::kDrawing ? 11 : 4);
     set_color(u_color_, (uint32_t(std::clamp(alpha, 0.0f, 1.0f) * 255.0f) << 24) | 0xFFFFFF);
     quad(where, 0, 0, 1, 1);
 }
@@ -1896,7 +1937,7 @@ void GlPresenter::ui_image_part(int slot, const Rect& where, float u0, float v0,
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
     }
     glActiveTexture(GL_TEXTURE0);
-    glUniform1i(u_mode_, 4);
+    glUniform1i(u_mode_, ui_image_look_[slot] == UiImageLook::kPixels ? 10 : ui_image_look_[slot] == UiImageLook::kDrawing ? 11 : 4);
     set_color(u_color_, (uint32_t(std::clamp(alpha, 0.0f, 1.0f) * 255.0f) << 24) | 0xFFFFFF);
     quad(where, u0, v0, u1, v1, angle);
 }
