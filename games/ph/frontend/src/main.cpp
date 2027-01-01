@@ -1102,6 +1102,7 @@ struct Shared {
     std::atomic<bool> floor_picker{false};        // the temple hall's floor picker may be shown (ph_temple.hpp)
     std::atomic<bool> action_prompt{false};       // Settings::action_prompt (ph_prompt.hpp)
     std::atomic<bool> pause_hd{false};            // the pause screen is up and gets HD buttons (ph_pause.hpp)
+    std::atomic<bool> pause_one{false};           // ... and has Continue alone
     std::atomic<int> prompt_style{0};         // Settings::prompt_style
     std::atomic<uint64_t> rumble{0};  // a pulse for the controllers: lo | hi << 16 | ms << 32 (ph_assist.hpp)
     std::atomic<uint32_t> boat_buttons{0};        // the ship's actions held (VehicleButton bits; the main loop, by boat_map)
@@ -2159,7 +2160,7 @@ public:
             ph::set_touch_objs(look || pointer_on || picture || at_sea || ship_battle || cannon_game || fishing_on_ || s_.adventure_ready.load() || wheel_free_ || wheel_button_ || pause_look || cutscene || talk_page || talk_screen_ || (single_hints_ && s_.single_now.load()) || timer_touch_);
             sea_objs_ = at_sea || ship_battle || cannon_game;
             {
-                bool paused = false;
+                bool paused = false, one = false;
                 if (pause_look) {
                     std::vector<ntr::ObjRect> objs;
                     uint32_t pseq = 0;
@@ -2169,10 +2170,12 @@ public:
                     std::vector<ph::TextBox> boxes;  // ("Save your progress?": the game's message box, kept clear)
                     ph::text_boxes(1, boxes);
                     paused = boxes.empty() && ph::pause::paused(2, title, rt_->peek32(s_.europe ? ph::pause::kFlagEurope : ph::pause::kFlagUsa), objs);
+                    one = ph::pause::one_button(objs);
                 }
                 // (on after it has stayed up a few frames: between the game's questions and on the way back to play
                 // the stripes stay a frame or four with no message box, and the buttons would flash)
                 pause_frames_ = paused ? pause_frames_ + 1 : 0;
+                s_.pause_one = paused && (one || s_.pause_one.load());  // (to the end: the button goes before the stripes)
                 paused = pause_frames_ >= ph::pause::kSettleFrames;
                 if (paused != s_.pause_hd.load())
                     std::fprintf(stderr, "pause screen: HD buttons %s (frame %llu)\n", paused ? "on" : "off",
@@ -5650,7 +5653,9 @@ private:
         if (layer != 1 || !s_.pause_hd.load() || r.w <= 0.0f || r.h <= 0.0f) return;
         namespace pp = ph::pause;
         const float sx = r.w / (256.0f + 2.0f * float(extra)), sy = r.h / 192.0f, u = std::min(sx, sy);
-        for (const pp::Button& b : pp::kButtons) {
+        const bool one = s_.pause_one.load();
+        for (int i = 0; i < (one ? 1 : 2); i++) {
+            const pp::Button& b = one ? pp::kOneButton : pp::kButtons[i];
             const auto [x, y, w, h] = ntr::unbend_box(r, gl_->screen_bend(), {r.x + float(b.x0 + extra) * sx,
                 r.y + float(b.y0) * sy, float(b.x1 - b.x0) * sx, float(b.y1 - b.y0) * sy});
             // (a dark edge a pixel round and three below: the game's own button's outline and shadow stay under it)

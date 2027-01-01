@@ -117,6 +117,26 @@ void test_game_over_continue() {
     CHECK(!g.step(true, 29, {}));
 }
 
+// The fight with Jolene: Continue alone (its sprites from the pad log, over the stripes).
+void test_one_button() {
+    const auto one = [](float y) {
+        auto v = stripes();
+        for (const ntr::ObjRect& o : {obj(64, y + 12, 32, 16, 0), obj(192, y, 16, 32, 0x30), obj(192, y + 32, 16, 16, 0x38),
+                                      obj(128, y, 64, 32, 0x3c), obj(48, y, 16, 32, 0x30), obj(48, y + 32, 16, 16, 0x38)})
+            v.push_back(o);
+        return v;
+    };
+    CHECK(ph::pause::one_button(one(74)) && ph::pause::one_button(one(76)));  // (76: pressed)
+    CHECK(ph::pause::paused(2, false, 0, one(74)) && !ph::pause::game_over(one(74)));
+    CHECK(!ph::pause::one_button({}) && !ph::pause::one_button(stripes()));
+    auto two = stripes();
+    for (const ntr::ObjRect& o : plates()) two.push_back(o);
+    CHECK(!ph::pause::one_button(two));         // (the usual screen)
+    CHECK(!ph::pause::one_button(one(47)) && !ph::pause::one_button(one(102)));  // (one of its two)
+    const auto& b = ph::pause::kOneButton;
+    CHECK(b.x0 + b.x1 == 256 && b.y1 - b.y0 == 40 && b.y0 > 74 && b.y1 < 74 + 48);
+}
+
 void test_buttons() {
     // (PH-PC-Recomp's: the gold plates, 160 x 40, one above the other in the middle of the touch screen)
     const auto& b = ph::pause::kButtons;
@@ -135,6 +155,7 @@ int main() {
     test_game_over_questions();
     test_game_over_continue();
     test_buttons();
+    test_one_button();
     if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);
     else std::printf("pause: all checks passed\n");
     return failures ? 1 : 0;

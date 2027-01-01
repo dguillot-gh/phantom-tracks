@@ -92,6 +92,24 @@ struct Button {
 };
 inline constexpr Button kButtons[2] = {{48, 47, 208, 87, "Continue"}, {48, 105, 208, 145, "Save and Quit"}};
 
+// Where the game does not let the player save (the fight with Jolene), its pause screen has Continue alone, in the middle.
+inline constexpr Button kOneButton = {48, 77, 208, 117, "Continue"};
+
+// That one button is up: the two ends of a plate, as Game Over's (a 16x32 sprite, the same at x 48 and 192), at its height
+// (a pixel or two lower while it is pressed), and no other plate. On the usual screen they are higher and lower than that.
+inline bool one_button(const std::vector<ntr::ObjRect>& objs) {
+    bool middle = false;
+    for (const ntr::ObjRect& a : objs) {
+        if (a.w() != 16.0f || a.h() != 32.0f || a.x0 != 48.0f) continue;
+        for (const ntr::ObjRect& b : objs) {
+            if (b.x0 != 192.0f || b.y0 != a.y0 || b.w() != 16.0f || b.h() != 32.0f || b.a2 != a.a2) continue;
+            if (a.y0 < 68.0f || a.y0 > 80.0f) return false;
+            middle = true;
+        }
+    }
+    return middle;
+}
+
 // The button's colours (PH-PC-Recomp's, after the game's gold plates).
 constexpr uint32_t kEdge = 0xFF1E140Au, kRim = 0xFF5A4614u, kPlate = 0xFFC9B259u, kPlateTop = 0xFFDCC874u,
                    kWord = 0xFF3A2A0Au, kWordDrop = 0x782E2208u;
