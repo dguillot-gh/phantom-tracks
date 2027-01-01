@@ -84,6 +84,7 @@ private:
     std::mutex mutex_;
     Matrices kept_;
     bool have_ = false;
+    bool pair_ = false;  // (the last noted camera is one of two, a half each: note)
     int age_ = 0;
 };
 Camera& camera();

@@ -159,6 +159,7 @@ int main() {
             const float want = std::sin(other_eye == 0 || !step ? 0.62f : 0.16f);
             top_down(m, 0.16f);  // (the upper half drawn last)
             c.note(m.peek(), noted);
+            if (other_eye == 0) CHECK(c.get(m.peek(), out) && std::fabs(out.c[5] - std::sin(0.62f)) < 0.01f);  // (the upper one is still the drawn one)
             identity_camera(m);
             if (other_eye == 0) CHECK(c.get(m.peek(), out) && std::fabs(out.c[5] - std::sin(0.62f)) < 0.01f);
             c.note(m.peek(), noted);

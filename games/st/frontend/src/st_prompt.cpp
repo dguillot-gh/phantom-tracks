@@ -93,6 +93,7 @@ void Camera::note(const Peek& peek, uint32_t view) {
     const uint32_t lower = in_ram(view) ? lower_half(peek, view) : 0;
     if (!drawn && !in_ram(view)) return;
     std::lock_guard<std::mutex> lock(mutex_);
+    pair_ = lower != 0;
     if (drawn) kept_ = m, have_ = true;
     if (!have_) return;
     if (!drawn || lower) {
@@ -108,6 +109,8 @@ void Camera::tick() {
 bool Camera::get(const Peek& peek, Matrices& m) {
     if (read_glb(peek, m)) {
         std::lock_guard<std::mutex> lock(mutex_);
+        // (two halves: what was drawn last may be the upper one's, and Link's control saw the lower one's)
+        if (pair_ && have_ && age_ <= kNoteFrames + 1) return m = kept_, true;
         kept_ = m, have_ = true, age_ = 0;
         return true;
     }
@@ -118,7 +121,7 @@ bool Camera::get(const Peek& peek, Matrices& m) {
 }
 void Camera::reset() {
     std::lock_guard<std::mutex> lock(mutex_);
-    have_ = false, age_ = 0;
+    have_ = pair_ = false, age_ = 0;
 }
 Camera& camera() {
     static Camera c;
