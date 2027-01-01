@@ -310,6 +310,83 @@ void test_boomerang_multi_target_and_edge_cases() {
     assert(eng.boomerang_queue_count() == 1);
 }
 
+// The way back over a target in the path goes on to the next one: 1 in the middle, 2 on its left, then 3 on its right.
+void test_boomerang_flick_passes_what_is_chosen() {
+    ntr::ItemTargetEngine eng;
+    ntr::TargetHudState hud;
+    ntr::TargetList list;
+    list.push(make_cand(1, 110, 70, 0.0f, 3.0f, ntr::TargetKind::Enemy));
+    list.push(make_cand(2, 60, 75, -2.0f, 4.0f, ntr::TargetKind::Enemy));
+    list.push(make_cand(3, 200, 65, 5.0f, 5.0f, ntr::TargetKind::Enemy));
+    auto in = base_input(ntr::TargetItemKind::Boomerang);
+    in.max_boomerang_path_px = 500.0f;
+    eng.update(in, list, hud);
+    assert(eng.selected_id() == 1);
+    in.use_held = true;
+    eng.update(in, list, hud);
+    for (const float way : {-1.0f, 1.0f}) {
+        in.stick_x = way;
+        eng.update(in, list, hud);
+        in.stick_x = 0.0f;
+        eng.update(in, list, hud);
+    }
+    in.use_held = false;
+    const auto out = eng.update(in, list, hud);
+    assert(out.point_count == 4);
+    assert(out.points[1].id == 1 && out.points[2].id == 2 && out.points[3].id == 3);
+}
+
+// Three parts of a boss by direction key: left takes the one most nearly left though another is nearer, left and up the
+// other. The stick, and targets that are no boss's, keep the plain rule.
+void test_keys_reach_each_boss_part() {
+    for (const bool boss : {true, false})
+        for (const bool keys : {true, false})
+            for (const bool up : {false, true}) {
+                ntr::ItemTargetEngine eng;
+                ntr::TargetHudState hud;
+                ntr::TargetList list;
+                list.push(make_cand(1, 199, 103, 0.0f, 3.0f));
+                list.push(make_cand(2, 69, 60, -6.0f, 6.0f));
+                list.push(make_cand(3, 125, 44, -3.0f, 8.0f));
+                for (int i = 0; i < list.count; i++) list.items[i].boss_part = boss;
+                auto in = base_input(ntr::TargetItemKind::Boomerang);
+                in.max_boomerang_path_px = 500.0f;
+                eng.update(in, list, hud);
+                assert(eng.selected_id() == 1);
+                in.use_held = true;
+                eng.update(in, list, hud);
+                if (keys) in.key_left = true, in.key_up = up;
+                else in.stick_x = -1.0f, in.stick_y = up ? -1.0f : 0.0f;
+                eng.update(in, list, hud);
+                assert(eng.selected_id() == (boss && keys && !up ? 2u : 3u));
+            }
+}
+
+// With nothing left that way a flick goes back to one already in the path, as a third visit; a boss's part is in it once.
+void test_boomerang_back_to_one_in_the_path() {
+    for (const bool boss : {false, true}) {
+        ntr::ItemTargetEngine eng;
+        ntr::TargetHudState hud;
+        ntr::TargetList list;
+        list.push(make_cand(1, 110, 70, 0.0f, 3.0f));
+        list.push(make_cand(2, 160, 75, 2.0f, 4.0f));
+        for (int i = 0; i < list.count; i++) list.items[i].boss_part = boss;
+        auto in = base_input(ntr::TargetItemKind::Boomerang);
+        in.max_boomerang_path_px = 500.0f;
+        eng.update(in, list, hud);
+        assert(eng.selected_id() == 1);
+        in.use_held = true;
+        eng.update(in, list, hud);
+        for (const float way : {1.0f, -1.0f}) {
+            in.stick_x = way;
+            eng.update(in, list, hud);
+            in.stick_x = 0.0f;
+            eng.update(in, list, hud);
+        }
+        assert(eng.boomerang_queue_count() == (boss ? 2 : 3));
+    }
+}
+
 void test_hook_two_posts_and_single_tap() {
     ntr::ItemTargetEngine eng;
     ntr::TargetHudState hud;
@@ -561,6 +638,42 @@ void test_the_pen_goes_to_the_target() {
         }
         assert(down && std::abs(x - 172) <= 1 && std::abs(y - 60) <= 1);  // (where it was lifted, or last held)
         assert(!rig.aim.pen_down() && !rig.aim.routing());
+    }
+}
+
+// One of a boomerang's path that leaves the picture for a moment is still in it; gone for long, it is not.
+void test_boomerang_path_keeps_what_hides() {
+    for (const int hidden : {25, 80}) {
+        ntr::TargetList all, less;
+        all.push(make_cand(1, 128, 50, 0.0f, 2.0f));
+        all.push(make_cand(2, 200, 50, 3.0f, 2.0f));
+        less.push(make_cand(2, 200, 50, 3.0f, 2.0f));
+        Rig rig;
+        const ItemRow& r = kItems[3];
+        ntr::AimRaw raw;
+        for (int f = 0; f < 5; f++) rig.step(r.item, all, ctx_for(r), raw);
+        assert(rig.targets.selected() == 1);
+        raw.rt = 1;
+        for (int f = 0; f < 5; f++) rig.step(r.item, all, ctx_for(r), raw);
+        for (const float way : {1.0f, -1.0f, 1.0f}) {
+            raw.rx = way;
+            for (int f = 0; f < 4; f++) rig.step(r.item, all, ctx_for(r), raw);
+            raw.rx = 0;
+            for (int f = 0; f < 5; f++) rig.step(r.item, all, ctx_for(r), raw);
+        }
+        for (int f = 0; f < hidden; f++) rig.step(r.item, less, ctx_for(r), raw);
+        int marks = 0;
+        for (int i = 0; i < rig.targets.hud().marker_count; i++) marks += rig.targets.hud().markers[i].queue_number > 0;
+        assert(marks == (hidden < 40 ? 2 : 1));
+        raw.rt = 0;
+        bool past_first = false, at_second = false;
+        for (int f = 0; f < 300; f++) {
+            const ntr::AimOut o = rig.step(r.item, less, ctx_for(r), raw);
+            if (!o.touch.on) continue;
+            past_first |= std::abs(o.touch.x - 128) <= 2 && std::abs(o.touch.y - 50) <= 2;
+            at_second |= std::abs(o.touch.x - 200) <= 2 && std::abs(o.touch.y - 50) <= 2;
+        }
+        assert(at_second && past_first == (hidden < 40));
     }
 }
 
@@ -919,11 +1032,15 @@ int main() {
     test_no_target_is_item_aware();
     test_the_pen_goes_to_the_target();
     test_boomerang_path_through_targets();
+    test_boomerang_path_keeps_what_hides();
     test_choosing_nearest_and_ahead();
     test_choosing_sticky_and_disappear_and_none();
     test_hidden_done_unknown_boss_and_lockon();
     test_stick_flicks_all_directions_and_hold_free_aim();
     test_boomerang_multi_target_and_edge_cases();
+    test_boomerang_flick_passes_what_is_chosen();
+    test_keys_reach_each_boss_part();
+    test_boomerang_back_to_one_in_the_path();
     test_hook_two_posts_and_single_tap();
     test_passthrough_modes_pointer_and_non_target_items();
     test_setting_parsing_and_persistence();

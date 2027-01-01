@@ -5123,14 +5123,14 @@ private:
         st::prompt::Here link;
         st::prompt::aim_camera().tick();
         const char* course = st::warp::course_name(st::warp::current_course());
-        const bool boss = course && std::strncmp(course, "b_", 2) == 0;  // (it has its own weak points: aimed at by the player)
+        const bool boss = course && std::strncmp(course, "b_", 2) == 0;  // (it has its own weak points: only what st_targets.cpp knows, the rest is aimed at by the player)
         // (the Whip Race and the Pirate Hideout are one view over both screens, and this camera only one half's: a mark would be a
         // screen too low. There the player aims.)
         const bool joined = st::warp::joined_minigame(st::warp::current_course());
-        if (!boss && !joined && st::prompt::aim_camera().get(peek, cam) &&
+        if (!joined && st::prompt::aim_camera().get(peek, cam) &&
             st::prompt::world_entities(peek, st::prompt::release(), cam, s_.wide_layer.load() != 0 ? s_.wide_extra.load() : 0, target_things_, link,
                                        &target_motion_, st::st_item_lead(item))) {
-            st::st_build_target_list(item, link.x, link.z, target_things_.data(), int(target_things_.size()), list, lock_.actor());
+            st::st_build_target_list(item, link.x, link.z, target_things_.data(), int(target_things_.size()), list, lock_.actor(), boss);
             if (!aim_targeted_) list.only_locked(lock_.actor());  // (what is aimed at already stays)
             list.facing_x = std::sin(link.facing), list.facing_z = std::cos(link.facing);
         }

@@ -85,6 +85,32 @@ int main() {
     ph::ph_build_target_list(ntr::TargetItemKind::Bow, 0.0f, 0.0f, 0, &thing, 1, out);
     assert(out.count == 0);
 
+    // In a boss's room only the boss's known parts: Blaaz's three for the boomerang, not the enemies or the pots about.
+    ph::PhWorldEntity room[5]{};
+    for (int i = 0; i < 3; i++)
+        room[i] = {uint64_t(200 + i), 0x46425331u, false, false, false, false, false, float(i), 0.0f, 3.0f, 100.0f + 20.0f * i, 70.0f, true, 12.0f, 100.0f + 20.0f * i, 72.0f};
+    room[3] = {203, 0x10, false, true, false, false, false, 1.0f, 0.0f, 2.0f, 120.0f, 80.0f, true, 12.0f, 120.0f, 80.0f};
+    room[4] = {204, 14, true, false, false, false, false, 0.0f, 0.0f, 3.0f, 128.0f, 80.0f, true, 10.0f, 128.0f, 80.0f};
+    ph::ph_build_target_list(ntr::TargetItemKind::Boomerang, 0.0f, 0.0f, 0, room, 5, out, true);
+    assert(out.count == 3 && out.items[0].id == 200 && out.items[2].id == 202 && out.items[0].kind == ntr::TargetKind::Enemy);
+    ph::ph_build_target_list(ntr::TargetItemKind::Bow, 0.0f, 0.0f, 0, room, 5, out, true);
+    assert(out.count == 0);
+    ph::ph_build_target_list(ntr::TargetItemKind::Bow, 0.0f, 0.0f, 0, room, 5, out);
+    assert(out.count == 1 && out.items[0].id == 203);
+
+    // Gleeok's posts are there for the hook's rope, and only for the hook.
+    room[4] = {204, 25, true, false, false, false, false, 0.0f, 0.0f, 3.0f, 128.0f, 80.0f, true, 10.0f, 128.0f, 80.0f};
+    ph::ph_build_target_list(ntr::TargetItemKind::GrappleHook, 0.0f, 0.0f, 0, room, 5, out, true);
+    assert(out.count == 1 && out.items[0].id == 204 && out.items[0].can_link_pair);
+
+    // One that runs out of the touch screen is thrown at by its edge while it is still there itself, and let go after that.
+    room[0].screen_x = 243.0f, room[0].level_x = 262.0f;
+    ph::ph_build_target_list(ntr::TargetItemKind::Boomerang, 0.0f, 0.0f, 0, room, 1, out, true);
+    assert(out.count == 1 && out.items[0].aim_x == 253.0f);
+    room[0].screen_x = 290.0f, room[0].level_x = 300.0f;
+    ph::ph_build_target_list(ntr::TargetItemKind::Boomerang, 0.0f, 0.0f, 0, room, 1, out, true);
+    assert(out.count == 0);
+
     std::puts("test_ph_targets: ALL PASSED");
     return 0;
 }

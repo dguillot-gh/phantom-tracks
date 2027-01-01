@@ -54,6 +54,7 @@ struct PhTargetRule {
     bool free_aim_only = false;     // True for bosses/large enemies lacking weak-point offset
     const char* name = "";
     const char* source_fn = "";     // Function in functions.txt / decomp proving this row
+    bool boss_part = false;         // A boss's part the item was seen to work on: all there is to mark in a boss's room
 };
 
 // Release support table for PH ("azee", "azep").
@@ -79,10 +80,11 @@ float ph_item_default_range(ntr::TargetItemKind item);
 
 // Filter and populate ntr::TargetList from raw PH world entities for the active item.
 // If lock_on_id != 0 (PH Lock-on active), that enemy is marked is_lock_target = true.
+// boss_room: only the boss's own parts that are in the table (the rest of a boss is aimed at by the player).
 void ph_build_target_list(ntr::TargetItemKind item,
                           float link_x, float link_z,
                           uint64_t lock_on_id,
                           const PhWorldEntity* entities, int entity_count,
-                          ntr::TargetList& out);
+                          ntr::TargetList& out, bool boss_room = false);
 
 } // namespace ph
