@@ -45,10 +45,14 @@ int main() {
         Aim a;
         a.start(float(deg) * kDeg);
         CHECK(run(a, true, 0, 150) <= kSpeed * kFrame + 1e-4f);
-        CHECK(same_way(a.view(), float(deg) * kDeg + kPi));
+        CHECK(same_way(a.view(), float(deg) * kDeg + kPi + kSide));
         Shot s;
         for (int i = 0; i < 90; i++) s = a.shot(game(), link, open_land);
-        CHECK(behind(a, s) > 0.98f);
+        CHECK(behind(a, s) > 0.88f);
+        {  // an enemy close before him is to the right of his head in the picture
+            const Vec r{std::cos(a.view()), 0, -std::sin(a.view())}, foe{std::sin(a.way()) * 2, 0, std::cos(a.way()) * 2};
+            CHECK(dot(r, foe) > 0.45f && dot(r, link - s.look) < -0.7f);
+        }
         CHECK(s.pos.y > link.y + 2 && near(s.half_lens, kHalfLens));
         CHECK(run(a, true, 0, 60) < 0.001f);
     }
@@ -69,9 +73,9 @@ int main() {
         Aim a;
         a.start(kPi);  // (up the screen: the camera is behind him already)
         run(a, true, 0, 90);
-        CHECK(same_way(a.view(), 0));
+        CHECK(same_way(a.view(), kSide));
         for (int i = 0; i < 300; i++) a.push(1, 0, false), a.step(true, 0);
-        CHECK(same_way(a.way(), 90 * kDeg) && same_way(a.view(), -90 * kDeg));
+        CHECK(same_way(a.way(), 90 * kDeg) && same_way(a.view(), -90 * kDeg + kSide));
         a.push(0, 0, false);
         run(a, true, 0, 60);
         CHECK(same_way(a.way(), 90 * kDeg));
@@ -99,7 +103,7 @@ int main() {
         Aim a;
         a.start(0);
         for (int i = 0; i < 300; i++) a.at(float(i) * 0.5f * kDeg), a.step(true, 0);
-        CHECK(std::fabs(wrap(a.view() - a.way() - kPi)) < 6 * kDeg);
+        CHECK(std::fabs(wrap(a.view() - a.way() - kPi - kSide)) < 6 * kDeg);
     }
     {  // a cliff behind him: in front of it
         ntr::lowcam::Walls w;

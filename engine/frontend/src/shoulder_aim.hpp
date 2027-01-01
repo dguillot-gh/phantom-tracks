@@ -6,7 +6,7 @@
 // from the view it began in, so the camera coming round does not turn the push with it (that would never end). With the
 // stick at rest the aim stays. The camera comes round behind the aim no faster than kSpeed.
 //
-// Angles are the world's (radians, 0 = +z, pi/2 = +x). A camera behind an aim `a` stands at a + pi round Link.
+// Angles are the world's (radians, 0 = +z, pi/2 = +x). A camera behind an aim `a` stands at a + pi round Link, and kSide more.
 #pragma once
 
 #include <algorithm>
@@ -25,7 +25,8 @@ constexpr float kFrame = 1.0f / 60.0f;
 constexpr float kHalfLens = 16 * kDeg;  // wider than the game's 6: nearer to Link, and the land ahead in the picture
 constexpr float kPitch = 25 * kDeg;     // (the top of the picture stays below the horizon: there is no sky there)
 constexpr float kSize = 1.5f;           // Link this much taller in the picture than in the game's own view
-constexpr float kUp = 1.1f, kAhead = 1.3f, kRight = 0.9f;  // it looks past him: above his feet, ahead, to his right
+constexpr float kUp = 1.1f, kAhead = 1.3f, kRight = 1.2f;  // it looks past him: above his feet, ahead, to his right
+constexpr float kSide = 14 * kDeg;      // and stands a little to his right: what is close before him is beside his head, not behind it
 constexpr float kSteep = 75 * kDeg;     // a wall right behind him: it looks over it from as high as this...
 constexpr float kNear = 0.65f;          // ...rather than come nearer than this part of the way (he would leave the picture)
 constexpr float kSpeed = 200 * kDeg;      // the most it turns in a second...
@@ -65,7 +66,7 @@ public:
             pushed_ = false;
             return;
         }
-        if (!pushed_) pushed_ = true, push_view_ = view();
+        if (!pushed_) pushed_ = true, push_view_ = wrap(view() - kSide * weight());  // (up is the way he aims)
         const float to = way_of(x, y, push_view_);
         way_ = look_ = keys ? wrap(way_ + std::clamp(wrap(to - way_), -kKeyTurn, kKeyTurn)) : to;
         have_way_ = true;
@@ -83,7 +84,7 @@ public:
         if (!on) have_way_ = pushed_ = false;
         on_ = on;
         in_ = std::clamp(in_ + (on ? kFrame / kIn : -kFrame / kOut), 0.0f, 1.0f);
-        const float want = on && have_way_ ? wrap(look_ + kPi - base_) : free_turn;
+        const float want = on && have_way_ ? wrap(look_ + kPi + kSide - base_) : free_turn;
         float left = wrap(want - turn_);
         if (std::fabs(left) > 150 * kDeg && left * speed_ < 0) left += std::copysign(2 * kPi, speed_);  // (half round: on, not back)
         const float most = on ? kSpeed : kBackSpeed;
