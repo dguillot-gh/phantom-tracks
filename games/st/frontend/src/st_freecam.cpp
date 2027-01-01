@@ -4,12 +4,13 @@
 #include <cmath>
 
 #include "ntr/recomp.h"
+#include "st_low_camera.hpp"
 
 namespace st::freecam {
 
 namespace {
 ntr::freecam::FreeCam g_state;
-ntr::freecam::ShoulderAim g_shoulder;
+ntr::shoulder::Aim g_shoulder;
 bool g_enabled = false;
 uint32_t g_play_camera = 0;
 bool g_following = true;
@@ -18,11 +19,20 @@ constexpr float kCut = 3.0f;    // (moved farther than this in one update: the g
 // The camera swung: the position the game gave it, the one put in its place, and the turn.
 struct Swung {
     uint32_t cam = 0, game[3] = {}, placed[3] = {}, turn = 0;  // (cam 0: none)
+    bool low = false;                          // ...and for the shoulder view where it looks, and its lens
+    uint32_t look[3] = {}, looked[3] = {}, lens = 0;
 } g_swung;
+st::lowcam::Map g_map;
+uint32_t g_lens_of = 0;  // the camera whose projection is ours
+constexpr float kLensUnit = 6.2831853f / 65536.0f;
+
+uint32_t lens_word(NtrCpu* c, uint32_t cam, uint32_t lens) {  // (the halfword at +0xCA, in its word)
+    return (ntr_rd32(c, cam + st::lowcam::kHalfLens - 2) & 0xFFFFu) | lens << 16;
+}
 }  // namespace
 
 ntr::freecam::FreeCam& state() { return g_state; }
-ntr::freecam::ShoulderAim& shoulder() { return g_shoulder; }
+ntr::shoulder::Aim& shoulder() { return g_shoulder; }
 void set_enabled(bool on) {
     g_enabled = on;
     if (!on) g_following = true;
@@ -45,13 +55,22 @@ extern "C" void st_freecam_restore(NtrCpu* c) {
     bool ours = true;  // (not when the game, or a loaded state, has moved it since)
     for (int i = 0; i < 3; i++) ours = ours && ntr_rd32(c, cam + kPos + 4 * i) == g_swung.placed[i];
     for (int i = 0; ours && i < 3; i++) ntr_wr32(c, cam + kPos + 4 * i, g_swung.game[i]);
-    g_swung.cam = 0;
+    if (ours && g_swung.low) {
+        for (int i = 0; i < 3; i++)
+            if (ntr_rd32(c, cam + kTarget + 4 * i) == g_swung.looked[i]) ntr_wr32(c, cam + kTarget + 4 * i, g_swung.look[i]);
+        ntr_wr32(c, cam + st::lowcam::kHalfLens - 2, lens_word(c, cam, g_swung.lens));
+    }
+    g_swung.cam = 0, g_swung.low = false;
 }
 
 // Overlay 0 0x02077E7C (BKIE) in the same function, `at`: the camera (r10) has its position for this frame.
 extern "C" int st_freecam_place(NtrCpu* c) {
     const uint32_t cam = c->r[10];
     ntr::freecam::FreeCam& fc = g_state;
+    if (g_lens_of == cam && detail::in_ram(cam)) {  // (the lens it has now is the game's again: the projection too)
+        ntr_wr32(c, cam + st::lowcam::kDone, ~ntr_rd32(c, cam + st::lowcam::kWish));
+        g_lens_of = 0;
+    }
     if (!g_enabled || cam != g_play_camera || !detail::in_ram(cam)) return 0;
     float p[3], l[3], np[3];
     for (int i = 0; i < 3; i++)
@@ -62,12 +81,27 @@ extern "C" int st_freecam_place(NtrCpu* c) {
     for (int i = 0; i < 3; i++) g_last[i] = p[i];
     if (was != g_following && moved > kCut) {
         fc.cut(g_following);
-        if (!g_following) g_shoulder.reset();
+        g_shoulder.reset();
     }
     int32_t m[12];  // (the game makes its own from the position)
     float yaw = 0.0f;
-    if (g_shoulder.active_blend() && g_following) {
-        if (!g_shoulder.apply(p, l, np, m, yaw)) return 0;
+    g_shoulder.set_base(std::atan2(p[0] - l[0], p[2] - l[2]));
+    const auto peek = [c](uint32_t a) { return ntr_rd32(c, a); };
+    ntr::lowcam::Vec link;
+    if (g_shoulder.busy() && st::lowcam::link_place(peek, link)) {
+        const uint32_t lens = ntr_rd32(c, cam + st::lowcam::kHalfLens - 2) >> 16;
+        ntr::lowcam::Shot own{{p[0], p[1], p[2]}, {l[0], l[1], l[2]}, float(lens) * kLensUnit};
+        if (ntr::freecam::orbit(p, l, 0, fc.height() * fc.weight(), np, m)) own.pos = {np[0], np[1], np[2]};
+        const ntr::lowcam::Shot shot = g_shoulder.shot(own, link, g_map.walls(peek));
+        yaw = g_shoulder.turn();
+        np[0] = shot.pos.x, np[1] = shot.pos.y, np[2] = shot.pos.z;
+        const float look[3] = {shot.look.x, shot.look.y, shot.look.z};
+        g_swung.low = true, g_swung.lens = lens, g_lens_of = cam;
+        for (int i = 0; i < 3; i++) {
+            g_swung.look[i] = ntr_rd32(c, cam + kTarget + 4 * i), g_swung.looked[i] = uint32_t(detail::to_q12(look[i]));
+            ntr_wr32(c, cam + kTarget + 4 * i, g_swung.looked[i]);
+        }
+        ntr_wr32(c, cam + st::lowcam::kHalfLens - 2, lens_word(c, cam, uint32_t(std::lround(shot.half_lens / kLensUnit)) & 0xFFFF));
     } else {
         if (fc.weight() < 0.002f) return 0;
         yaw = fc.yaw() * fc.weight();

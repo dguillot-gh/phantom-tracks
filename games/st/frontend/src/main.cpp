@@ -121,6 +121,7 @@
 #include "st_tower.hpp"
 #include "st_stick.hpp"
 #include "st_freecam.hpp"
+#include "st_low_camera.hpp"
 #include "st_hooks.hpp"
 #include "st_text.hpp"
 #include "st_rail_route.hpp"
@@ -1313,9 +1314,7 @@ public:
         have_last_ = false;
         st::hd_text_reset(), st::dialogue::reset(), st::prompt::camera().reset();
         st::freecam::shoulder().reset();
-        shoulder_prev_course_ = shoulder_prev_room_ = -1;
-        shoulder_prev_hp_ = -1;
-        shoulder_have_time_ = false;
+        shoulder_wait_ = 0;
         prompt_chooser_.reset(), prompt_ = {}, lock_.reset(), st::set_lock(nullptr);
         shop_sel_.reset(), shop_reset(), menu_sel_.reset(), menu_yield_.reset();
         direct_reset(), zelda_.reset(), zelda_out_ = {}, zelda_here_ = false;
@@ -1650,6 +1649,7 @@ public:
             else targets_.reset(), aim_targeted_ = false;
             // (Item ready: Toggle - a boomerang thrown at its targets is out of his hands: the next press readies it again)
             if (threw && !targets_.throwing()) hold_.let_go();
+            if (shoulder_allowed() && actx.item == st::aim::kBow) shoulder_aim(actx, ar);
             aim = aim_.step(actx, ar, aim_tuning());
             if (aim_targeted_ && !targets_.throwing()) aim.hud.shown = false;  // (its own marks instead)
             {  // (widescreen: a HUD piece moved out is pressed where it is drawn, never by aiming where it was)
@@ -2061,57 +2061,23 @@ public:
                              double(st::freecam::state().height()), double(st::freecam::state().weight()),
                              int(free_cam_steer), (unsigned long long)f);
 
-            // Over-shoulder bow aim (ST USA outdoors, bow held, off by default): extends the same play camera.
-            const bool shoulder_enabled = s_.first_person_aim.load() == 1 && !s_.europe;
-            if (!shoulder_enabled) {
-                st::freecam::shoulder().reset();
-                shoulder_prev_course_ = shoulder_prev_room_ = -1;
-                shoulder_prev_hp_ = -1;
-                shoulder_have_time_ = false;
-            } else {
-                const int cur_course = st::warp::current_course();
-                const int cur_room = st::warp::current_map();
-                const bool map_changed = shoulder_prev_course_ >= 0 &&
-                                         (cur_course != shoulder_prev_course_ || cur_room != shoulder_prev_room_);
-                shoulder_prev_course_ = cur_course;
-                shoulder_prev_room_ = cur_room;
-
-                // Verified DTCM player state (st_boss_rush.hpp / st_showcase.hpp): +0x00 quarter-hearts (u8).
-                const uint32_t ps = rt_->peek32(0x027E0CE0u);
-                const int hp = (ps - 0x02000000u < 0x400000u) ? int(rt_->peek32(ps) & 0xFFu) : -1;
-                const bool damaged = shoulder_prev_hp_ >= 0 && hp >= 0 && hp < shoulder_prev_hp_;
-                if (hp >= 0) shoulder_prev_hp_ = hp;
-
-                const auto now = std::chrono::steady_clock::now();
-                const float dt = shoulder_have_time_
-                                     ? std::clamp(std::chrono::duration<float>(now - shoulder_last_time_).count(), 0.0f, 0.1f)
-                                     : (1.0f / 60.0f);
-                shoulder_last_time_ = now;
-                shoulder_have_time_ = true;
-
-                const bool outdoors = limits.yaw >= 3.0f;
-                const bool bow_held = aiming && actx.item == st::aim::kBow;
-                const bool instant_exit = !live || cutscene || dialogue || talking || overlay_input || train ||
-                                          flute_active || damaged || map_changed || s_.two_displays.load();
-                ntr::freecam::ShoulderIn si;
-                si.enabled = true;
-                si.active = !instant_exit && outdoors && bow_held && st::freecam::play_camera() != 0 &&
-                            (link_free || st::freecam::following());
-                si.instant_exit = instant_exit;
-                si.dt_seconds = dt;
-                if (si.active) {
-                    if (lock_.on()) {
-                        si.has_aim_yaw = true;
-                        si.aim_yaw_rad = lock_.angle();
-                    } else if (std::hypot(actx.facing_x, actx.facing_y) > 0.01f) {
-                        si.has_aim_yaw = true;
-                        si.aim_yaw_rad = std::atan2(actx.facing_x, actx.facing_y);
-                    }
-                }
-                st::freecam::shoulder().step(si);
+            // The over-shoulder bow aim (shoulder_aim.hpp; off by default): the same camera, behind Link while he holds the bow.
+            // Hit by an enemy he has it in hand again in a moment: the view waits for that.
+            {
+                ntr::shoulder::Aim& sh = st::freecam::shoulder();
+                const int course = st::warp::current_course(), map = st::warp::current_map();
+                const bool moved = course != shoulder_course_ || map != shoulder_map_;
+                shoulder_course_ = course, shoulder_map_ = map;
+                const bool bow = actx.item == st::aim::kBow && (ready & (ntr::KeyL | ntr::KeyR));
+                if (aiming && bow) shoulder_wait_ = kShoulderWait;
+                else if (!bow) shoulder_wait_ = 0;
+                else if (shoulder_wait_ > 0) shoulder_wait_--;
+                const bool play = st::freecam::play_camera() != 0 && !overlay_input && !dialogue && !talking;
+                if (!shoulder_allowed() || moved || cutscene || train || flute_active) sh.reset(), shoulder_wait_ = 0;
+                else sh.step(play && shoulder_wait_ > 0 && sh.has_way(), st::freecam::state().yaw() * st::freecam::state().weight());
             }
 
-            st::freecam::set_enabled(enabled || (shoulder_enabled && st::freecam::shoulder().active_blend()));
+            st::freecam::set_enabled(enabled || st::freecam::shoulder().busy());
             st::freecam::state().frame(enabled, on, free_cam_steer, vraw_.rx, vraw_.ry, 0, dialogue || cutscene,
                                        limits);
         }
@@ -5205,9 +5171,61 @@ private:
     bool aim_active_ = false;
     int aim_hold_x_ = 0, aim_hold_y_ = 0;  // the aiming pen's last point, held through a short aiming gap
     int aim_dip_ = 0;                      // frames of that hold left (ItemAim::kDipFrames at most)
-    int shoulder_prev_course_ = -1, shoulder_prev_room_ = -1, shoulder_prev_hp_ = -1;
-    bool shoulder_have_time_ = false;
-    std::chrono::steady_clock::time_point shoulder_last_time_{};
+    // The over-shoulder bow aim (shoulder_aim.hpp).
+    static constexpr int kShoulderWait = 60;  // frames the view waits for the bow in his hand again (he was hit)
+    int shoulder_wait_ = 0, shoulder_course_ = -1, shoulder_map_ = -1;
+    float shoulder_mouse_x_ = 0, shoulder_mouse_y_ = 0;
+    bool shoulder_mouse_ = false, shoulder_mouse_seen_ = false;
+    bool shoulder_allowed() const {
+        return s_.first_person_aim.load() == 1 && !s_.europe && !s_.two_displays.load() &&
+               st::freecam::limits_for(st::warp::course_name(st::warp::current_course()), st::warp::current_map()).yaw >= 3.0f;
+    }
+    // The bow's aim as a way in the world, and the pen put there: the camera turning does not move it.
+    void shoulder_aim(ntr::AimCtx& ctx, const ntr::AimRaw& raw) {
+        const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
+        ntr::shoulder::Aim& sh = st::freecam::shoulder();
+        ntr::lowcam::Vec link;
+        float face = 0;
+        if (!st::lowcam::link_place(peek, link) || !st::prompt::link_heading(peek, face)) return;
+        st::prompt::Matrices cam;
+        const bool have_cam = st::prompt::aim_camera().get(peek, cam);
+        const float level = link.y + st::prompt::kThrowLevel;
+        if (!sh.has_way()) shoulder_mouse_ = shoulder_mouse_seen_ = false;
+        sh.start(lock_.on() ? lock_.angle() : face);
+        float way = 0;
+        if (ctx.target) {  // (a chosen target: the pen goes there by itself)
+            if (have_cam && st::prompt::way_to(cam, link.x, level, link.z, ctx.lock_x, ctx.lock_y, way)) sh.at(way);
+            sh.push(0, 0, false);
+            return;
+        }
+        const auto past = [](float x, float y) { return std::hypot(x, y) > 0.20f; };
+        float x = raw.rx, y = raw.ry;
+        bool keys = false;
+        if (!past(x, y) && raw.a_held) x = raw.lx, y = raw.ly;
+        if (!past(x, y)) x = raw.kx, y = raw.ky, keys = true;
+        if (!past(x, y)) x = y = 0;
+        const bool mouse_moved = raw.mouse_valid && shoulder_mouse_seen_ &&
+                                 std::hypot(raw.mouse_x - shoulder_mouse_x_, raw.mouse_y - shoulder_mouse_y_) > 0.5f;
+        shoulder_mouse_seen_ = raw.mouse_valid, shoulder_mouse_x_ = raw.mouse_x, shoulder_mouse_y_ = raw.mouse_y;
+        if (x != 0 || y != 0 || !raw.mouse_valid) shoulder_mouse_ = false;
+        else if (mouse_moved || raw.mouse_left || raw.mouse_right) shoulder_mouse_ = true;
+        if (shoulder_mouse_) {
+            if (have_cam && st::prompt::way_to(cam, link.x, level, link.z, raw.mouse_x, raw.mouse_y, way)) sh.mouse(way);
+        } else if (lock_.on() && x == 0 && y == 0 && !shoulder_by_hand_) {
+            sh.at(lock_.angle());
+        }
+        if (!lock_.on()) shoulder_by_hand_ = false;
+        else if (x != 0 || y != 0) shoulder_by_hand_ = true;
+        sh.push(x, y, keys);
+        if (!have_cam) return;
+        for (const float far : {4.0f, 3.0f, 2.0f, 1.2f}) {  // (the farthest of these on the touch screen)
+            float sx = 0, sy = 0;
+            if (!st::prompt::project(cam, link.x + std::sin(sh.way()) * far, level, link.z + std::cos(sh.way()) * far, sx, sy)) continue;
+            ctx.target = true, ctx.lock_x = sx, ctx.lock_y = sy;
+            if (sx >= 4 && sx <= 251 && sy >= 4 && sy <= 187) break;
+        }
+    }
+    bool shoulder_by_hand_ = false;  // (locked on, and the player aims elsewhere)
     std::string aim_debug_;  // (the ST_PAD_DEBUG line last written)
     ntr::AimTuning aim_tuning() const {
         ntr::AimTuning t;

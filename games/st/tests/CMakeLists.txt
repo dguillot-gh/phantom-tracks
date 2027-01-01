@@ -494,6 +494,10 @@ add_executable(test_shoulder_aim ${NTR_ENGINE_DIR}/tests/test_shoulder_aim.cpp)
 target_include_directories(test_shoulder_aim PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME shoulder_aim COMMAND test_shoulder_aim)
 
+add_executable(test_low_camera ${NTR_ENGINE_DIR}/tests/test_low_camera.cpp)
+target_include_directories(test_low_camera PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME low_camera COMMAND test_low_camera)
+
 add_executable(test_input_mode ${NTR_ENGINE_DIR}/tests/test_input_mode.cpp)
 target_include_directories(test_input_mode PRIVATE ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
 add_test(NAME input_mode COMMAND test_input_mode)

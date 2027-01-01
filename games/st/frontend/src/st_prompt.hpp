@@ -96,6 +96,8 @@ Camera& aim_camera();
 // A world point on the touch screen (DS pixels; with a wide picture x runs past 0 and 256). False behind the camera
 // or far off the screen.
 bool project(const Matrices& m, float wx, float wy, float wz, float& sx, float& sy);
+// The other way, on the level `y`: which way (radians, 0 towards +z) a point of the touch screen is from (x, z). False: none.
+bool way_to(const Matrices& m, float x, float y, float z, float sx, float sy, float& way);
 
 // What the train's cannon (or the rabbit net) is for, in view and in reach (Cannon aim assist, cannon_aim.hpp): the
 // actors of the enemies' kind (their profile's +0x16 is 2) but the train itself, and rabbits; at the Goron Target Range
