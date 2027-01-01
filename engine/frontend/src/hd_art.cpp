@@ -25,7 +25,7 @@ namespace {
 HdArtSheet g_sheet;
 std::atomic<const HdArtSheet*> g_ready{nullptr};  // (the sheet, once it is read)
 std::vector<uint32_t> g_rgba;
-std::vector<HdArtPiece> g_pieces;
+std::vector<HdArtPiece> g_pieces, g_maps;
 
 std::string file(const std::filesystem::path& p) {
     std::ifstream f(p, std::ios::binary);
@@ -33,6 +33,7 @@ std::string file(const std::filesystem::path& p) {
 }
 
 // `list`: "up <texels to a DS pixel>", then a line per piece: id (hex), w, h, x, y, mean r, g, b; # starts a comment.
+// "map", id, w, h, mean: a picture that is on a map only, by which the renderer knows one (HdArtSheet::maps).
 bool read(const std::string& png, const std::string& list) {
     SDL_IOStream* io = SDL_IOFromConstMem(png.data(), png.size());
     SDL_Surface* raw = io ? SDL_LoadPNG_IO(io, true) : nullptr;
@@ -52,12 +53,16 @@ bool read(const std::string& png, const std::string& list) {
     SDL_DestroySurface(s);
 
     int up = 0;
-    std::vector<HdArtPiece> pieces;
+    std::vector<HdArtPiece> pieces, maps;
     std::istringstream in(list);
     for (std::string line; std::getline(in, line);) {
         unsigned id, r, g, b;
         int w, h, x, y;
         if (std::sscanf(line.c_str(), "up %d", &up) == 1) continue;
+        if (std::sscanf(line.c_str(), "map %x %d %d %u %u %u", &id, &w, &h, &r, &g, &b) == 6) {
+            maps.push_back({id, int16_t(w), int16_t(h), 0, 0, {uint8_t(r), uint8_t(g), uint8_t(b)}});
+            continue;
+        }
         if (std::sscanf(line.c_str(), "%x %d %d %d %d %u %u %u", &id, &w, &h, &x, &y, &r, &g, &b) != 8) continue;
         if (up < 1 || w < 8 || h < 8 || w > 64 || h > 64 || x < 0 || y < 0 || x + w * up > width || y + h * up > height) return false;
         pieces.push_back({id, int16_t(w), int16_t(h), x, y, {uint8_t(r), uint8_t(g), uint8_t(b)}});
@@ -65,7 +70,8 @@ bool read(const std::string& png, const std::string& list) {
     if (pieces.empty()) return false;
     g_rgba = std::move(rgba);
     g_pieces = std::move(pieces);
-    g_sheet = {width, height, up, g_rgba.data(), g_pieces.data(), int(g_pieces.size())};
+    g_maps = std::move(maps);
+    g_sheet = {width, height, up, g_rgba.data(), g_pieces.data(), int(g_pieces.size()), g_maps.data(), int(g_maps.size())};
     return true;
 }
 }  // namespace

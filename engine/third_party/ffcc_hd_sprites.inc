@@ -1,5 +1,6 @@
 // HD pictures: the 2D sprites (hearts, item boxes, the menu bar, title cards, map icons) as our own drawings (FfccHdArt,
 // by the sprite's pixel numbers). A picture without a drawing keeps the DS's own pixels, sharp: it is never smoothed.
+// On a map every one of them, and the map itself, has twice as many pixels each way ("Finer maps" below).
 // Spliced into GPU2D_OpenGL.cpp. Off: nothing here runs.
 // The games' letters (one ink in three strengths on nothing: is_text) are redrawn as ink at four times their size, on the
 // GPU, once for each picture, and kept in an atlas by what it looks like (its pixels in their colours, and those of the
@@ -28,6 +29,19 @@ static int left[2] = {kPerFrame, kPerFrame};
 static bool more[2] = {};
 static GLuint art = 0;
 static const ntr::HdArtSheet* art_of = nullptr;
+// Finer maps: on a screen that shows a map, the pictures without a drawing of ours and the backgrounds (the map, a route,
+// what the player drew) get twice as many pixels each way, by one rule and so on one grid (ntr/fine_pixels.hpp). A map is
+// known by the pictures on it (HdArtSheet::maps: heads, trains, ships, places). They blink, so it stays one for a while.
+// The pictures are made on the CPU, once each, and kept in an atlas by what they look like; a background on the GPU, when
+// the DS changed it. The left half of the atlas is for pictures of up to 32 x 32 pixels, its right half for larger ones.
+constexpr int kFineW = 2048, kFineH = 1024, kFineSmall = 256, kFineSlots = kFineSmall + 64, kFineAt = 1 << 30, kMapStays = 45;
+static Slot fine_slots[kFineSlots];
+static int fine_of[2][128];             // each engine's sprites: their slot there, -1 none
+static int map_left[2] = {};            // the frames each engine's screen still counts as a map
+static GLuint fine_atlas = 0, fine_fbo = 0, fine_vao = 0, fine_rule = 0;
+static bool fine_failed = false;
+struct FineLayer { GLuint tex = 0, of = 0; int w = 0, h = 0; bool old = true, shown = false; };
+static FineLayer fine_layers[2][4];
 static int art_at[2][128];              // each engine's sprites: their piece of FfccHdArt, -1 none
 static u32 pixels[128][64 * 64];        // each sprite's colours (bit 16: solid, 17-24: its number in the palette)
 
@@ -72,6 +86,31 @@ void main()
 }
 )";
 
+// A background's pixels, four for each of the DS's (mmpx_rules.inc, spliced in by CMakeLists.txt).
+static const char* const kFineFS = FFCC_HD_HEAD R"(
+uniform sampler2D uTex;
+uniform ivec2 uSize;
+uniform bool uClamp; // (else the background goes on from its other side)
+out vec4 oColor;
+ivec2 here;
+int P(int x, int y)
+{
+    ivec2 p = here + ivec2(x, y);
+    p = uClamp ? clamp(p, ivec2(0), uSize - 1) : (p + uSize) % uSize;
+    ivec4 c = ivec4(texelFetch(uTex, p, 0) * 255.0 + 0.5);
+    return c.a == 0 ? -1 : (c.r << 16) | (c.g << 8) | c.b;
+}
+int light(int c) { return c < 0 ? 1048576 : (c >> 16) + ((c >> 8) & 255) + (c & 255); }
+void main()
+{
+    ivec2 at = ivec2(gl_FragCoord.xy);
+    here = at / 2;
+@MMPX_RULES@
+    int c = (at.y & 1) == 0 ? ((at.x & 1) == 0 ? J : K) : ((at.x & 1) == 0 ? L : M);
+    oColor = c < 0 ? vec4(0.0) : vec4(float(c >> 16), float((c >> 8) & 255), float(c & 255), 255.0) / 255.0;
+}
+)";
+
 static void slot_at(int s, int& x, int& y)
 {
     if (s < kSmall) x = (s % 16) * 128, y = (s / 16) * 128;
@@ -94,6 +133,20 @@ static void forget(bool names_valid)
     }
     atlas = stage = fbo = vao = ink = 0;
     failed = false;
+    if (names_valid)
+    {
+        if (fine_atlas) glDeleteTextures(1, &fine_atlas);
+        if (fine_fbo) glDeleteFramebuffers(1, &fine_fbo);
+        if (fine_vao) glDeleteVertexArrays(1, &fine_vao);
+        if (fine_rule) glDeleteProgram(fine_rule);
+        for (auto& e : fine_layers) for (auto& l : e) if (l.tex) glDeleteTextures(1, &l.tex);
+    }
+    fine_atlas = fine_fbo = fine_vao = fine_rule = 0;
+    fine_failed = false;
+    for (auto& e : fine_layers) for (auto& l : e) l = {};
+    for (auto& s : fine_slots) s = {};
+    for (auto& e : fine_of) for (int& s : e) s = -1;
+    map_left[0] = map_left[1] = 0;
     for (auto& s : slots) s = {};
     for (auto& e : slot_of) for (int& s : e) s = -1;
 }
@@ -184,9 +237,12 @@ static void load_art()
 }
 
 // The piece drawn for these pixels: the same numbers, in about the same colours (some pictures differ by those alone).
-static int art_piece(const u32* p, int w, int h)
+// `maps`: looked for among the pictures that are on maps instead.
+static int art_piece(const u32* p, int w, int h, bool maps = false)
 {
     if (!art) return -1;
+    const ntr::HdArtPiece* const all = maps ? art_of->maps : art_of->pieces;
+    const int count = maps ? art_of->map_count : art_of->count;
     u32 f = 2166136261u, n = 0;
     s32 mean[3] = {};
     for (int i = 0; i < w * h; i++)
@@ -198,9 +254,9 @@ static int art_piece(const u32* p, int w, int h)
     }
     f = ((f ^ u32(w)) * 16777619u ^ u32(h)) * 16777619u;
     int best = -1, off = 40;
-    for (int i = 0; i < art_of->count && n; i++)
+    for (int i = 0; i < count && n; i++)
     {
-        const ntr::HdArtPiece& a = art_of->pieces[i];
+        const ntr::HdArtPiece& a = all[i];
         if (a.id != f || a.w != w || a.h != h) continue;
         int d = 0;
         for (int k = 0; k < 3; k++) d += std::abs(mean[k] / s32(n) - a.mean[k]);
@@ -253,14 +309,61 @@ static bool is_text(const u32* p, int count, const u16* pal, u32 to[16])
     return any * 2 < count && solid * 3 < count; // (strokes, not a filled shape)
 }
 
+static void fine_slot_at(int s, int& x, int& y)
+{
+    if (s < kFineSmall) x = (s % 16) * 64, y = (s / 16) * 64;
+    else s -= kFineSmall, x = kFineW / 2 + (s % 8) * 128, y = (s / 8) * 128;
+}
+
+// The slot of a picture with what is round it (`in`, as ntr::fine::twice takes it), made if it is a new one; -1: no room.
+static int fine_picture(const std::vector<int>& in, int w, int h)
+{
+    const u64 k = XXH3_64bits_withSeed(in.data(), in.size() * sizeof(int), u64(w) << 8 | u64(h));
+    const bool large = w > 32 || h > 32;
+    int best = -1;
+    for (int s = large ? kFineSmall : 0; s < (large ? kFineSlots : kFineSmall); s++)
+    {
+        Slot& f = fine_slots[s];
+        if (f.used && f.key == k) { f.used = now; return s; }
+        if (f.used && (f.used == seen[0] || f.used == seen[1])) continue; // (a sprite on either screen shows it)
+        if (best < 0 || f.used < fine_slots[best].used) best = s;
+    }
+    if (best < 0) return -1;
+    if (!fine_atlas)
+    {
+        glGenTextures(1, &fine_atlas);
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, fine_atlas);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, kFineW, kFineH, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    }
+    static std::vector<int> out;
+    static std::vector<u32> texels;
+    out.resize(size_t(w) * h * 4);
+    texels.resize(out.size());
+    ntr::fine::twice(in.data(), w, h, out.data());
+    for (size_t i = 0; i < out.size(); i++) texels[i] = out[i] < 0 ? 0 : rgba(u32(out[i]) | 0x10000u);
+    int x, y;
+    fine_slot_at(best, x, y);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, fine_atlas);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, x, y, w * 2, h * 2, GL_RGBA, GL_UNSIGNED_BYTE, texels.data());
+    fine_slots[best] = {k, now};
+    return best;
+}
+
 // The sprites of a new sprite table: each one's drawing or, for letters, its slot, and those not seen before enlarged.
+// `scene`: the 3D is on this screen, so it is no map.
 // (Not the ones that are a window's shape, or that the game shows as mosaic: `mosaic`, its blocks are larger than a
 // pixel. ST marks its hearts for a mosaic it does not switch on.)
 template <class Oam>
-static void sprites(int engine, const Oam* oam, int count, const u8* vram, u32 mask, const u16* pal, bool mosaic)
+static void sprites(int engine, const Oam* oam, int count, const u8* vram, u32 mask, const u16* pal, bool mosaic, bool scene)
 {
     int* const slot = slot_of[engine];
-    for (int i = 0; i < 128; i++) slot[i] = art_at[engine][i] = -1;
+    for (int i = 0; i < 128; i++) slot[i] = art_at[engine][i] = fine_of[engine][i] = -1;
     if (!start()) return;
     load_art();
     now++;
@@ -308,6 +411,18 @@ static void sprites(int engine, const Oam* oam, int count, const u8* vram, u32 m
         if (ok[i]) key[i] = XXH3_64bits_withSeed(out, size_t(w * h) * 4, u64(w) << 8 | u64(h));
     }
 
+    for (int i = 0; i < count; i++)
+        if (ok[i]) art_at[engine][i] = art_piece(pixels[i], size[i][0], size[i][1]);
+    if (scene) map_left[engine] = 0;
+    else
+        for (int i = 0; i < count; i++)
+            if (ok[i] && art_piece(pixels[i], size[i][0], size[i][1], true) >= 0)
+            {
+                if (!map_left[engine]) std::fprintf(stderr, "hd: screen %c is a map\n", engine ? 'B' : 'A');
+                map_left[engine] = kMapStays;
+                break;
+            }
+
     static std::vector<Job> jobs;
     static std::vector<u32> cells;
     jobs.clear();
@@ -316,10 +431,39 @@ static void sprites(int engine, const Oam* oam, int count, const u8* vram, u32 m
     {
         if (!ok[i]) continue;
         const auto& o = oam[i];
-        if ((art_at[engine][i] = art_piece(pixels[i], size[i][0], size[i][1])) >= 0) continue;
-        if (!text[i]) continue; // (no drawing of it: the DS's own pixels)
+        if (art_at[engine][i] >= 0) continue;
+        if (!text[i] && !map_left[engine]) continue; // (no drawing of it: the DS's own pixels)
         const int w = size[i][0], h = size[i][1], x0 = int(o.Position[0]), y0 = int(o.Position[1]);
         const bool turned = int(o.Rotscale) != -1;
+        if (!text[i])
+        {
+            // A map's picture, with the pixels of the sprites that touch it: a place or a train is often made of several.
+            constexpr int r = ntr::fine::kReach;
+            static std::vector<int> in;
+            const int row = w + 2 * r;
+            in.assign(size_t(row) * (h + 2 * r), ntr::fine::kNothing);
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                    if (const u32 c = pixels[i][y * w + x]; c >> 16) in[(y + r) * row + x + r] = int(c & 0x7FFF);
+            for (int j = 0; j < count && !turned; j++)
+            {
+                const auto& q = oam[j];
+                if (j == i || !ok[j] || text[j] || art_at[engine][j] >= 0 || int(q.Rotscale) != -1 || q.BGPrio != o.BGPrio || q.OBJMode != o.OBJMode) continue;
+                const int qw = size[j][0], qh = size[j][1], dx = int(q.Position[0]) - x0, dy = int(q.Position[1]) - y0;
+                if (dx > w || dy > h || dx + qw < 0 || dy + qh < 0) continue;     // (apart)
+                if (dx < w && dy < h && dx + qw > 0 && dy + qh > 0) continue;     // (one over the other)
+                for (int y = std::max(dy, -r); y < std::min(dy + qh, h + r); y++)
+                    for (int x = std::max(dx, -r); x < std::min(dx + qw, w + r); x++)
+                    {
+                        const u32 c = pixels[j][(q.Flip[1] ? qh - 1 - (y - dy) : y - dy) * qw + (q.Flip[0] ? qw - 1 - (x - dx) : x - dx)];
+                        // (this picture may be turned over on the screen, its pixels here are not)
+                        int& to = in[((o.Flip[1] ? h - 1 - y : y) + r) * row + (o.Flip[0] ? w - 1 - x : x) + r];
+                        if (c >> 16 && to < 0) to = int(c & 0x7FFF);
+                    }
+            }
+            fine_of[engine][i] = fine_picture(in, w, h);
+            continue;
+        }
         // The sprites that touch it, whose pixels its edges go on in; at the screen's side, its own last ones.
         int near[8], nears = 0;
         u64 k = key[i];
@@ -402,6 +546,8 @@ static void sprites(int engine, const Oam* oam, int count, const u8* vram, u32 m
 static bool next_frame(int engine)
 {
     left[engine] = kPerFrame;
+    if (!FfccHdSprites) map_left[engine] = 0;
+    if (map_left[engine] > 0 && --map_left[engine] == 0) std::fprintf(stderr, "hd: screen %c is no map any more\n", engine ? 'B' : 'A');
     static int was[2] = {};
     const bool again = (FfccHdSprites && more[engine]) || was[engine] != FfccHdSprites;
     was[engine] = FfccHdSprites;
@@ -423,8 +569,13 @@ static void use(GLuint program, int engine)
                 const ntr::HdArtPiece& a = art_of->pieces[art_at[engine][i]];
                 at[i] = -((a.y << 16 | a.x) + 1);
             }
-            if (slot_of[engine][i] < 0) continue;
             int x, y;
+            if (fine_of[engine][i] >= 0)
+            {
+                fine_slot_at(fine_of[engine][i], x, y);
+                at[i] = kFineAt | (y << 16 | x);
+            }
+            if (slot_of[engine][i] < 0) continue;
             slot_at(slot_of[engine][i], x, y);
             at[i] = (y << 16 | x) + 1;
         }
@@ -432,9 +583,12 @@ static void use(GLuint program, int engine)
         glBindTexture(GL_TEXTURE_2D, atlas);
         glActiveTexture(GL_TEXTURE4);
         glBindTexture(GL_TEXTURE_2D, art);
+        glActiveTexture(GL_TEXTURE5);
+        glBindTexture(GL_TEXTURE_2D, fine_atlas);
     }
     glUniform1i(glGetUniformLocation(program, "HdTex"), 3);
     glUniform1i(glGetUniformLocation(program, "HdArtTex"), 4);
+    glUniform1i(glGetUniformLocation(program, "HdFineTex"), 5);
     glUniform1f(glGetUniformLocation(program, "uHdArtUp"), art_of ? float(art_of->up) : 1.0f);
     glUniform4iv(glGetUniformLocation(program, "uHdAt"), 32, at);
     glUniform1i(glGetUniformLocation(program, "uHdSoft"), 0);
@@ -460,5 +614,67 @@ static void soft_edges(GLuint program, int engine)
     glDisablei(GL_BLEND, 0);
     glDepthMask(GL_TRUE);
     glUniform1i(soft, 0);
+}
+
+// The DS changed a background (its tiles, colours or settings).
+static void layer_changed(int engine, int layer) { fine_layers[engine][layer].old = true; }
+
+// Before a screen is put together: this background finer, if it is on and the screen is a map. `tex`: the DS's pixels.
+static void fine_layer(int engine, int layer, GLuint tex, int w, int h, bool clamp, bool on)
+{
+    FineLayer& f = fine_layers[engine][layer];
+    f.shown = false;
+    if (!on || !FfccHdSprites || !map_left[engine] || !tex || fine_failed) return;
+    if (!fine_rule)
+    {
+        if (!OpenGL::CompileVertexFragmentProgram(fine_rule, kVS, kFineFS, "HdFineLayer", {}, {{"oColor", 0}}))
+        {
+            fine_failed = true; // (the DS's pixels, as without)
+            return;
+        }
+        glUseProgram(fine_rule);
+        glUniform1i(glGetUniformLocation(fine_rule, "uTex"), 0);
+        glGenVertexArrays(1, &fine_vao);
+        glGenFramebuffers(1, &fine_fbo);
+    }
+    glActiveTexture(GL_TEXTURE0);
+    if (!f.tex || f.w != w || f.h != h)
+    {
+        if (!f.tex) glGenTextures(1, &f.tex);
+        glBindTexture(GL_TEXTURE_2D, f.tex);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w * 2, h * 2, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        f.w = w, f.h = h, f.old = true;
+    }
+    f.shown = true;
+    if (!f.old && f.of == tex) return;
+    f.old = false;
+    f.of = tex;
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_STENCIL_TEST);
+    glDisable(GL_BLEND);
+    glDisable(GL_SCISSOR_TEST);
+    glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    glDepthMask(GL_FALSE);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fine_fbo);
+    glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, f.tex, 0);
+    const GLenum att = GL_COLOR_ATTACHMENT0;
+    glDrawBuffers(1, &att);
+    glUseProgram(fine_rule);
+    glUniform2i(glGetUniformLocation(fine_rule, "uSize"), w, h);
+    glUniform1i(glGetUniformLocation(fine_rule, "uClamp"), clamp);
+    glBindTexture(GL_TEXTURE_2D, tex);
+    glBindVertexArray(fine_vao);
+    glViewport(0, 0, w * 2, h * 2);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+}
+
+// The background to show: the finer one, or the DS's own pixels.
+static GLuint layer_shown(int engine, int layer, GLuint tex)
+{
+    const FineLayer& f = fine_layers[engine][layer];
+    return f.shown ? f.tex : tex;
 }
 }

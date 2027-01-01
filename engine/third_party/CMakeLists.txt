@@ -677,7 +677,13 @@ void GLRenderer2D::DrawSprites(u32 line)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/ffcc_hd_sprites.inc)
 file(READ ${CMAKE_CURRENT_SOURCE_DIR}/ffcc_hd_sprites.inc ffcc_hd_sprites_body)
 string(REPLACE "\r\n" "\n" ffcc_hd_sprites_body "${ffcc_hd_sprites_body}")
-ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "#include \"GPU3D.h\"\n" "#include \"GPU3D.h\"\n#include <algorithm>\n#include <cstdlib>\n#include <vector>\n#include \"xxhash/xxhash.h\"\n#include \"ntr/hd_art.hpp\"\n")
+# (finer maps: the rule the C++ side has too, into the backgrounds' shader)
+set(ffcc_mmpx_rules_file ${CMAKE_CURRENT_SOURCE_DIR}/../runtime/include/ntr/mmpx_rules.inc)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${ffcc_mmpx_rules_file})
+file(READ ${ffcc_mmpx_rules_file} ffcc_mmpx_rules)
+string(REPLACE "\r\n" "\n" ffcc_mmpx_rules "${ffcc_mmpx_rules}")
+string(REPLACE "@MMPX_RULES@" "${ffcc_mmpx_rules}" ffcc_hd_sprites_body "${ffcc_hd_sprites_body}")
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "#include \"GPU3D.h\"\n" "#include \"GPU3D.h\"\n#include <algorithm>\n#include <cstdlib>\n#include <vector>\n#include \"xxhash/xxhash.h\"\n#include \"ntr/fine_pixels.hpp\"\n#include \"ntr/hd_art.hpp\"\n")
 ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "GLRenderer2D::GLRenderer2D(melonDS::GPU2D& gpu2D, GLRenderer& parent)\n"
   "${ffcc_hd_sprites_body}\nGLRenderer2D::GLRenderer2D(melonDS::GPU2D& gpu2D, GLRenderer& parent)\n")
 ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "GLRenderer2D::~GLRenderer2D()\n{\n"
@@ -690,9 +696,24 @@ ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "    glBindVertexArray(SpritePreVtxArra
         u8* vram; u32 mask;
         GPU2D.GetOBJVRAM(vram, mask);
         ffcc_hd::sprites(GPU2D.Num, SpriteConfig.uOAM, NumSprites, vram, mask, TempPalBuffer,
-                         GPU2D.OBJMosaicSize[0] > 0 || GPU2D.OBJMosaicSize[1] > 0);
+                         GPU2D.OBJMosaicSize[0] > 0 || GPU2D.OBJMosaicSize[1] > 0, (GPU2D.DispCnt & (1<<3)) && (GPU2D.LayerEnable & 1));
     }
 ]=])
+# (finer maps: a background is made again when the DS changed it, before the screen it is on is put together)
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "void GLRenderer2D::PrerenderLayer(int layer)\n{\n"
+  "void GLRenderer2D::PrerenderLayer(int layer)\n{\n    ffcc_hd::layer_changed(GPU2D.Num, layer); // ffcc patch: HD pictures\n")
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "void GLRenderer2D::RenderScreen(int ystart, int yend)\n{\n" [=[
+void GLRenderer2D::RenderScreen(int ystart, int yend)
+{
+    for (int i = 0; i < 4; i++) // ffcc patch: HD pictures
+    {
+        const auto& cfg = LayerConfig.uBGConfig[i];
+        ffcc_hd::fine_layer(GPU2D.Num, i, BGLayerTex[i], cfg.Size[0], cfg.Size[1], cfg.Clamp != 0,
+                            UnitEnabled && !ForcedBlank && cfg.Type < 6 && (LayerEnable & (1<<i)));
+    }
+]=])
+ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "            glBindTexture(GL_TEXTURE_2D, BGLayerTex[i]);\n"
+  "            glBindTexture(GL_TEXTURE_2D, ffcc_hd::layer_shown(GPU2D.Num, i, BGLayerTex[i])); // ffcc patch: HD pictures\n")
 ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "void GLRenderer2D::VBlank()\n{\n"
   "void GLRenderer2D::VBlank()\n{\n    if (ffcc_hd::next_frame(GPU2D.Num)) SpriteDirty = true; // ffcc patch: HD pictures\n")
 ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "    glUseProgram(SpriteShader);\n    glUniform1i(glGetUniformLocation(SpriteShader, \"uExtra\")"
@@ -1658,12 +1679,17 @@ endforeach()
 # HD pictures (ffcc_hd_sprites.inc): the enlarged picture, premultiplied, read between its texels.
 ffcc_patch(shader_2DSpriteFS 2DSpriteFS.glsl "void main()\n{\n    vec4 col, flags = vec4(0);\n" [=[
 flat in int fHdAt;
-uniform sampler2D HdTex, HdArtTex;
+uniform sampler2D HdTex, HdArtTex, HdFineTex;
 uniform float uHdArtUp;
 uniform bool uHdSoft; // (the pictures' edges, over what the sprites behind them left: soft_edges())
 
 vec4 HdSpritePixel(vec2 coord)
 {
+    if (fHdAt >= 0x40000000) // (a map's picture with twice the pixels, each one whole)
+    {
+        ivec2 from = ivec2(fHdAt & 0xFFFF, (fHdAt >> 16) & 0x3FFF);
+        return texelFetch(HdFineTex, from + clamp(ivec2(floor(coord * 2.0)), ivec2(0), fSprite0.xy * 2 - 1), 0);
+    }
     int n = abs(fHdAt) - 1;
     vec2 at = vec2(float(n & 0xFFFF), float(n >> 16));
     if (fHdAt < 0) // (our own drawings: the pieces lie on their sheet as they do on the screen)
