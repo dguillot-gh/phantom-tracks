@@ -1665,6 +1665,8 @@ uint32_t RuntimeImpl::peek32(uint32_t a) const {
     return v;
 }
 
+uint32_t RuntimeImpl::back_color() const { return nds ? nds->GPU.GPU3D.RenderClearAttr1 : 0; }
+
 bool RuntimeImpl::poke32(uint32_t a, uint32_t v) {
     if (a - 0x02000000u >= 0x400000u && a - 0x027E0000u >= 0x4000u) return false;  // (main RAM and DTCM)
     const size_t page = a >> 12;

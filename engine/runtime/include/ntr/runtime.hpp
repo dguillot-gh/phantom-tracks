@@ -337,6 +337,8 @@ public:
     // Reads the ARM9's view of main RAM, DTCM or ITCM (a game hook in the frontend looking at the game's state),
     // without touching the bus: 0 elsewhere. From Host::on_frame.
     virtual uint32_t peek32(uint32_t address) const = 0;
+    // What the last 3D picture had behind everything, as the game wrote it (CLEAR_COLOR, 0x04000350: not to be read back).
+    virtual uint32_t back_color() const { return 0; }
     // A halfword of the picture's own memory as the frame that ended had it: the 2D engines' registers that can be read and
     // their layers' scroll, the palettes, video memory and the sprites (OAM). 0 elsewhere. From Host::on_frame.
     virtual uint16_t video16(uint32_t address) const {

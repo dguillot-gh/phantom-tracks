@@ -37,6 +37,9 @@ ov000 02077e7c at     st_freecam_place =e59a212c  # ...ldr r2, [r10, #0x12c]
 ov000 02078678 after  st_freecam_angle           # UnkStruct_027e09bc_0C::func_ov000_02078698: the angle for a way on the screen
 # The over-shoulder aim (frontend/src/shoulder_aim.hpp): Zelda's spirit beside Link is not drawn while that view is in.
 ov031 020ec1b4 instead st_companion_draw        # ActorUnkZLSL::vfunc_2C: her model, drawn (it changes nothing else)
+# Aiming through Link's eyes (frontend/src/eye_aim.hpp, a trial): he is not drawn then, and the arrow goes where he looks.
+ov017 020bdd64 instead st_link_draw             # PlayerLinkActor::func_ov017_020bdd84: him and what he holds, drawn
+ov031 020f1a44 after  st_arrow_shot             # ActorShotArrow::func_ov031_020f1a64: an arrow let go has its speed
 
 # IRQ dispatch: enters OS_IrqHandler_ThreadSwitch explicitly (frontend/src/st_hooks.cpp).
 itcm 01ffbd70 replace st_os_irq_handler        # OS_IrqHandler

@@ -28,6 +28,7 @@
 #include <cstring>
 #include <initializer_list>
 
+#include "eye_aim.hpp"
 #include "free_camera.hpp"
 #include "shoulder_aim.hpp"
 
@@ -57,6 +58,11 @@ inline ntr::freecam::Limits limits_for(const char* scene, int room) {
 ntr::freecam::FreeCam& state();
 // The over-shoulder bow aim on the same camera (shoulder_aim.hpp; off by default).
 ntr::shoulder::Aim& shoulder();
+// (A trial) The bow aimed through Link's eyes on the same camera (eye_aim.hpp; off by default): never with the one above.
+ntr::eyes::Aim& eyes();
+// Outdoors the eye view needs something above the land, where the game has black. Each frame: whether it may have a sky, and
+// what the last picture had behind everything (Runtime::back_color). Any other colour stays the game's; its own comes back.
+void set_sky(bool may, uint32_t back);
 // This is a room of "Take 'Em All On" (its invisible walls are left out of the way, st_low_camera.hpp).
 void set_arena(bool on);
 // The setting, for the hooks (main.cpp, each frame); on a release with the hooks only.
