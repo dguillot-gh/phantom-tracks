@@ -128,10 +128,15 @@ void st_build_target_list(ntr::TargetItemKind item,
 
     for (int i = 0; i < entity_count; ++i) {
         const StWorldEntity& e = entities[i];
-        if (e.stable_id == 0 || !e.on_screen || e.hidden || e.done) continue;
-
         const float dx = e.world_x - link_x;
         const float dz = e.world_z - link_z;
+        // (the boomerang goes round what it is not thrown at: an orb lit already is struck out again, a torch takes its fire)
+        if (item == ntr::TargetItemKind::Boomerang && e.stable_id != 0 && !e.hidden && e.is_map_object)
+            if (const StTargetRule* rule = st_find_target_rule(e.type_id, true); rule && (rule->kind == ntr::TargetKind::Switch || rule->kind == ntr::TargetKind::Torch))
+                out.push_in_way(e.stable_id, dx, dz);
+        const bool boomerang_object = item == ntr::TargetItemKind::Boomerang && e.is_map_object;
+        if (e.stable_id == 0 || !(e.on_screen || (e.at_edge && boomerang_object)) || e.hidden || e.done) continue;
+
         const float dist = std::sqrt(dx * dx + dz * dz);
 
         ntr::TargetCandidate cand{};
@@ -149,10 +154,13 @@ void st_build_target_list(ntr::TargetItemKind item,
         // (one on the move by the edge is aimed at ahead of itself, past it: then at the edge, as long as it is there itself; the
         // boomerang's reach is some pixels more)
         const float over = item == ntr::TargetItemKind::Boomerang ? 12.0f : 0.0f;
-        if ((item == ntr::TargetItemKind::Boomerang || item == ntr::TargetItemKind::Bomb) && cand.screen_x >= 2.0f - over && cand.screen_x <= 253.0f + over) cand.aim_x = std::clamp(cand.aim_x, 2.0f, 253.0f);
+        if (!boomerang_object && (item == ntr::TargetItemKind::Boomerang || item == ntr::TargetItemKind::Bomb) && cand.screen_x >= 2.0f - over && cand.screen_x <= 253.0f + over) cand.aim_x = std::clamp(cand.aim_x, 2.0f, 253.0f);
         const float pen_x = cand.has_aim ? cand.aim_x : cand.screen_x;
-        if ((item == ntr::TargetItemKind::Boomerang || item == ntr::TargetItemKind::Bomb || item == ntr::TargetItemKind::Whip) && (pen_x < 2.0f || pen_x > 253.0f)) continue;
-        cand.on_screen = e.on_screen;
+        if ((item == ntr::TargetItemKind::Boomerang || item == ntr::TargetItemKind::Bomb || item == ntr::TargetItemKind::Whip) && (pen_x < 2.0f || pen_x > 253.0f) &&
+            !(boomerang_object && std::fabs(pen_x - 128.0f) < 128.0f + ntr::kOffPicture)) continue;
+        // (but the picture goes along with a boomerang's path: an orb a little off it is marked too, at the edge)
+        cand.at_edge = boomerang_object && (!e.on_screen || pen_x < 2.0f || pen_x > 253.0f);
+        cand.on_screen = true;
         cand.hidden = e.hidden;
         cand.done = e.done;
         cand.is_lock_target = lock_on_id != 0 && e.stable_id == lock_on_id;
@@ -160,6 +168,7 @@ void st_build_target_list(ntr::TargetItemKind item,
         if (const StTargetRule* rule = st_find_target_rule(e.type_id, e.is_map_object)) {
             if ((rule->item_mask & mask) == 0) continue;
             if (rule->free_aim_only || (boss_room && !rule->boss_part)) continue;
+            if (cand.at_edge && rule->kind != ntr::TargetKind::Switch && rule->kind != ntr::TargetKind::Torch) continue;
             const float range = (rule->max_range > 0.0f) ? std::min(rule->max_range, default_range) : default_range;
             if (dist > range) continue;
 

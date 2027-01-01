@@ -16,6 +16,7 @@ namespace ntr {
 struct AimHintKeys {
     std::string pick, use, back, item;  // the aim stick or the direction keys; RT or A; B; the one button (DS R)
     std::string flick;                  // ... the stick that picks while RT is held (never the left one); empty: `pick`
+    std::string draw;                   // ... the stick that draws a boomerang's path by hand; empty with the direction keys, which cannot
     bool operator==(const AimHintKeys&) const = default;
 };
 
@@ -41,6 +42,7 @@ inline AimHintKeys aim_hint_keys(HintDevice device, const AimHintNames& n) {
     else if (n.arrows) k.pick = tr("Arrows", "Flechas");
     else
         for (const std::string& way : n.ways) k.pick += (k.pick.empty() || way.empty() ? "" : " ") + way;
+    if (device != HintDevice::Keys) k.draw = k.pick;
     if (pad && n.rt_free) k.flick = tr("Right stick", "Palanca derecha");
     return k;
 }
@@ -51,19 +53,23 @@ enum class AimHint { None, Chain, OneChain, OneMark, OneFree };
 // One control and what it does, drawn as one key hint (single_draw.hpp's draw_aim_hint).
 struct AimHintPart {
     std::string key, word;
+    bool extra = false;  // left out where the row has no room for it
 };
 
-inline std::vector<AimHintPart> aim_hint_parts(AimHint hint, const AimHintKeys& k, bool toggle = false) {
+// `path`: the item is thrown along a path (the boomerang); `can_draw`: it may still be drawn by hand (TargetAim::can_draw).
+inline std::vector<AimHintPart> aim_hint_parts(AimHint hint, const AimHintKeys& k, bool toggle = false, bool path = false, bool can_draw = false) {
     std::vector<AimHintPart> parts;
     const auto add = [&parts](const std::string& key, const std::string& word) {
         if (!key.empty()) parts.push_back({key, word});
     };
     if (hint == AimHint::None) return parts;
     const bool one = hint != AimHint::Chain, chain = hint == AimHint::Chain || hint == AimHint::OneChain;
-    add(hint == AimHint::Chain && !k.flick.empty() ? k.flick : k.pick, chain ? tr("Add", "Añadir") : hint == AimHint::OneMark ? tr("Next target", "Otro objetivo") : tr("Aim", "Apuntar"));
+    add(hint == AimHint::Chain && !k.flick.empty() ? k.flick : k.pick, chain ? tr("Add", "Añadir") : hint == AimHint::OneMark ? tr("Next target", "Otro objetivo")
+                                                                                              : path ? tr("Draw", "Dibujar") : tr("Aim", "Apuntar"));
+    if (hint == AimHint::OneChain && can_draw && !k.draw.empty()) parts.push_back({k.draw, tr("Hold to an empty side: Draw", "Mantener hacia un lado vacío: Dibujar"), true});
     add(k.back, chain ? tr("Take off", "Quitar") : tr("Back", "Atrás"));
     const bool press = one && toggle;
-    add(one ? k.item : k.use, chain ? press ? tr("Throw", "Lanzar") : tr("Let go: Throw", "Soltar: Lanzar")
+    add(one ? k.item : k.use, chain || path ? press ? tr("Throw", "Lanzar") : tr("Let go: Throw", "Soltar: Lanzar")
                               : press ? tr("Use", "Usar") : tr("Let go: Use", "Soltar: Usar"));
     return parts;
 }

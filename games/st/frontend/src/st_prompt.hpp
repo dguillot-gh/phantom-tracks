@@ -104,6 +104,7 @@ void cannon_targets(const Peek& peek, const Matrices& cam, int wide_extra, std::
 // What an item could be aimed at (the Targets choice of Item aiming, st_targets.hpp): the enemies (as A strikes them) and the
 // map objects st_targets.cpp has a row for, on about Link's level, with where they are on the touch screen (`wide_extra`: its
 // margins). False: Link's place is not known.
+constexpr float kThrowLevel = 0.5f;  // above the ground he stands on: an arrow's and the boomerang's height, where the game takes a touch to be
 struct Here {
     float x = 0, y = 0, z = 0, facing = 0;  // (radians, 0 towards +z)
 };

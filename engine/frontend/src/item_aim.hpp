@@ -49,7 +49,7 @@ struct AimCtx {
     float lock_x = 0, lock_y = 0;
     bool target = false;                    // Targets (item_targets.hpp): a target chosen, at (lock_x, lock_y): the pen goes
                                             // right there, whatever the stick or the mouse did before
-    static constexpr int kMaxRoute = 5;
+    static constexpr int kMaxRoute = 32;  // (kMaxWayPoints, throw_way.hpp)
     int route = 0;                          // ... Path: the stroke to draw now, by itself, from Link through these and lifted
     float route_x[kMaxRoute] = {}, route_y[kMaxRoute] = {};  // at the last; Reticle: the pen, down, is drawn on to the first
     bool needs_mic = false;                 // Radial: blows on release (the Whirlwind)
@@ -211,6 +211,8 @@ private:
     bool routing_ = false, route_had_ = false;  // Path: a stroke by itself (AimCtx::route) under way; the last one's asked for still
     int leg_ = 0, leg_hold_ = 0;                // ... the point it goes to, and the frames the pen has been there
     int leg_near_ = 0;                          // ... or a step behind it (it walks away)
+    int leg_still_ = 0;                         // ... or has waited at the picture's edge for it, and it came no nearer
+    float leg_off_ = 0;                         // ... how far off the picture it was at its nearest
     bool route_step(const AimCtx& c, const In& in);
     float last_am_ = 0;    // the aim stick's magnitude, last frame (the debug line)
     float ret_dx_ = 0, ret_dy_ = -24;  // the reticle, from Link

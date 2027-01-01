@@ -78,11 +78,36 @@ int main() {
     assert(out.count == 1 && out.items[0].id == 200);
 
     // One that runs out of the touch screen is thrown at by its edge while it is still there itself, and let go after that.
+    room[0] = room[1], room[0].type_id = 0x49434253u;
     room[0].screen_x = 243.0f, room[0].level_x = 262.0f;
     st::st_build_target_list(ntr::TargetItemKind::Boomerang, 0.0f, 0.0f, room, 1, out, 0, true);
     assert(out.count == 1 && out.items[0].aim_x == 253.0f);
     room[0].screen_x = 290.0f, room[0].level_x = 300.0f;
     st::st_build_target_list(ntr::TargetItemKind::Boomerang, 0.0f, 0.0f, room, 1, out, 0, true);
+    assert(out.count == 0);
+
+    // An orb a little off the picture: for the boomerang only, whose path takes the picture along. Farther off it is only in
+    // the way, and so is one that is lit.
+    st::StWorldEntity orb{205, 0x53574854, true, false, false, false, false, 0.0f, 0.0f, -5.0f, 128.0f, 12.0f, false, 10.0f, 128.0f, -20.0f, true};
+    st::st_build_target_list(ntr::TargetItemKind::Boomerang, 0.0f, 0.0f, &orb, 1, out);
+    assert(out.count == 1 && out.items[0].at_edge && out.items[0].aim_y == -20.0f && out.in_way_count == 1);
+    st::st_build_target_list(ntr::TargetItemKind::Bow, 0.0f, 0.0f, &orb, 1, out);
+    assert(out.count == 0);
+    orb.done = true;
+    st::st_build_target_list(ntr::TargetItemKind::Boomerang, 0.0f, 0.0f, &orb, 1, out);
+    assert(out.count == 0 && out.in_way_count == 1);
+    orb.done = false, orb.at_edge = false;
+    st::st_build_target_list(ntr::TargetItemKind::Boomerang, 0.0f, 0.0f, &orb, 1, out);
+    assert(out.count == 0 && out.in_way_count == 1);
+    // In a wide picture's side, off the touch screen: the same.
+    orb.on_screen = true, orb.screen_x = 272.0f, orb.level_x = 270.0f, orb.level_y = 80.0f;
+    st::st_build_target_list(ntr::TargetItemKind::Boomerang, 0.0f, 0.0f, &orb, 1, out);
+    assert(out.count == 1 && out.items[0].at_edge);
+    orb.type_id = 0x54535542u;  // (not a pot or the like: there are too many, and walls before them)
+    st::st_build_target_list(ntr::TargetItemKind::Boomerang, 0.0f, 0.0f, &orb, 1, out);
+    assert(out.count == 0);
+    orb.on_screen = false, orb.at_edge = true;
+    st::st_build_target_list(ntr::TargetItemKind::Boomerang, 0.0f, 0.0f, &orb, 1, out);
     assert(out.count == 0);
 
     std::puts("test_st_targets: ALL PASSED");

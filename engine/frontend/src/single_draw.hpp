@@ -197,7 +197,7 @@ inline float hint_pill(GlPresenter& gl, float x, float y, float h, const std::st
 }
 
 // What the buttons do while an item is aimed (aim_hint.hpp): a row of these key hints, as high as the minimap's.
-inline void draw_aim_hint(GlPresenter& gl, const Rect& picture, const std::vector<AimHintPart>& parts, const Rect& keep_off) {
+inline void draw_aim_hint(GlPresenter& gl, const Rect& picture, std::vector<AimHintPart> parts, const Rect& keep_off) {
     if (parts.empty()) return;
     float h = std::min(picture.h, picture.w * 0.75f) * 0.062f;  // (a phone held upright: by its width)
     const auto wide = [&](float high) {
@@ -211,7 +211,13 @@ inline void draw_aim_hint(GlPresenter& gl, const Rect& picture, const std::vecto
     };
     float w = wide(h);
     if (w <= 0) return;
-    if (const float most = picture.w * 0.92f; w > most) h *= most / w, w = wide(h);
+    const float most = picture.w * 0.92f;
+    // (what can be spared goes first, before the row is made smaller or has no place beside the minimap)
+    if (w > most || aim_hint_rect(picture, w, h, keep_off).w <= 0) {
+        std::erase_if(parts, [](const AimHintPart& p) { return p.extra; });
+        w = wide(h);
+    }
+    if (w > most) h *= most / w, w = wide(h);
     const Rect r = aim_hint_rect(picture, w, h, keep_off);
     if (r.w <= 0) return;
     float x = r.x;
