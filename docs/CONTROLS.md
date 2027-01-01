@@ -134,8 +134,9 @@ go to, small dots on the others. Use (RT or A) sends it there.
 
 ### Item aiming: One button
 
-The same marks as Targets, and one button for all of it: the DS's R (RB, or W; E with the WASD keys), as you have mapped it.
-L with RT or A still works as in Targets.
+The same marks as Targets, and one button for all of it: L or R, whichever you like (LB or RB; Q or W, or Q or E with
+the WASD keys), as you have mapped them. The one pressed first has the item until you let it go; the other does nothing then.
+Letting go uses the item, with L too; B puts it away unused.
 
 - **Tap:** the item goes at once to the target marked in front of Link. With nothing marked, straight ahead.
 - **Hold:** the item is out and Link stands still. Flick either stick, or press a direction key, for another target. **Let go**
@@ -145,6 +146,7 @@ L with RT or A still works as in Targets.
 - **B** takes a step back: the last mark off, or from aiming by hand back to the marks. With nothing left to take back it puts
   the item away unused.
 - **Aim by hand:** keep the stick out for 0.3 seconds, or move the mouse. It stays that way until B.
+- **A finger or the stylus** still draws the path or taps the target itself. Letting go then only puts the item away.
 - **RT or A** uses the item too, with the button still held: arrow after arrow, or a hammer held for a big blow, or a rope from
   one post to the next. Letting go then only puts the item away.
 - **Item ready on Toggle:** nothing is held. A press aims, the next uses.

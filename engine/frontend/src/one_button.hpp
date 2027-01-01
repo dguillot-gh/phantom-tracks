@@ -1,11 +1,12 @@
-// Item aiming "One button" (both games): the DS's R alone readies the item, aims it and uses it, as the 3D Zeldas' own
+// Item aiming "One button" (both games): one of the DS's L and R, either, readies the item, aims it and uses it, as the 3D Zeldas' own
 // item buttons do. Tapped: used at once at the target marked in front. Held: the item is out, Link stands, either stick (or
 // the direction keys) picks a target or aims, and letting go uses it. RT (or A) uses it too and leaves the button held, so it
 // can be used again. B takes a step back, and with none left puts the item away unused. With Item ready on Toggle nothing is
 // held: a press aims, the next one uses.
 //
 // This is what happens before Targets (item_targets.hpp) and ItemAim (item_aim.hpp): it gives them a use button and an aim
-// stick made from the one button and both sticks, and keeps R down for the game until the item has gone. L stays as it was.
+// stick made from the one button and both sticks, and keeps R down for the game until the item has gone. L and R are the same
+// button here (ItemButtons, below). A finger or the stylus may use the item too: letting go then only puts it away, as after RT.
 // The one item button is LinkFarore's idea (NOTICE.md); written anew here. Plain logic (engine/tests/test_item_targets.cpp).
 #pragma once
 
@@ -38,7 +39,8 @@ public:
         bool on = false;       // the setting, with Button actions
         bool free = false;     // Link can move
         bool stop = false;     // a conversation, a scene, a vehicle: put away at once
-        bool held = false, pressed = false;      // the item button (the DS's R, as the player has it)
+        bool held = false, pressed = false;      // the item button (the DS's L or R, as the player has them)
+        bool touch = false;    // a finger or the stylus on the picture
         bool b_held = false, b_pressed = false;
         bool use = false;      // RT, A or the mouse's left button
         bool toggle = false;   // Item ready: Toggle
@@ -81,6 +83,8 @@ public:
         way_ = in.way;
         const bool rt = in.use && !rt_wait_;
         if (!in.use) rt_wait_ = false;
+        if (!in.touch) touch_wait_ = false;
+        else if (!touch_wait_ && state_ == State::Aim) spent_ = by_finger_ = true, shoot_ = false;  // (drawn or tapped by hand: used)
         if (in.stop || not_free_ > kGone || way_ == Way::None) return away(in);
         if (in.b_pressed && state_ != State::After) {
             eat_b_ = true;
@@ -114,10 +118,11 @@ public:
     }
 
     bool active() const { return state_ != State::Idle && state_ != State::LetGo; }
+    bool busy() const { return state_ != State::Idle; }  // (or put away, its button not up yet)
     bool use() const { return active() && use_; }
     bool stands() const { return active() && (state_ != State::After || use_); }
     // The line of buttons: held to aim, not a tap.
-    bool aiming() const { return state_ == State::Aim && shown_ >= kShown; }
+    bool aiming() const { return state_ == State::Aim && shown_ >= kShown && !by_finger_; }
     void reset() { *this = OneButton(); }
 
     // The player's input as Targets and ItemAim are to see it: the use button above, B only when it takes something back,
@@ -156,7 +161,7 @@ private:
     void begin(const In& in) {
         const bool eat = eat_b_;
         *this = OneButton();
-        state_ = State::Aim, eat_b_ = eat, rt_wait_ = in.use;
+        state_ = State::Aim, eat_b_ = eat, rt_wait_ = in.use, touch_wait_ = in.touch;
     }
     Out away(const In& in) {
         const bool eat = eat_b_;
@@ -205,10 +210,38 @@ private:
     int frames_ = 0, shown_ = 0, fired_ = 0, after_ = 0, quiet_ = 0, not_free_ = 0;
     bool use_ = false, spent_ = false, shoot_ = false, again_ = false, back_ = false, eat_b_ = false;
     bool rt_wait_ = false;  // RT down since before: not a press until it is up
+    bool touch_wait_ = false, by_finger_ = false;  // (the same of a finger; one has used the item)
     bool fresh_ = true, left_wait_ = false, right_wait_ = false, keys_wait_ = false;
     bool by_hand_ = false;
     float keep_x_ = 0, keep_y_ = 0, last_ = 0;
     int out_ = 0;  // frames the stick has been on its way out
+};
+
+// L and R as the one button. The one pressed first owns the throw until it is up again; the other does nothing meanwhile, and
+// nothing after it either until it has been let go. With no item to aim (a flute, a menu, a vehicle) neither is touched.
+class ItemButtons {
+public:
+    explicit ItemButtons(uint32_t left, uint32_t right) : left_(left), right_(right) {}
+    // Before OneButton::step: the button's state for it. `busy`: OneButton::busy, after its last step.
+    void take(uint32_t held, uint32_t pressed, bool busy, bool& down, bool& press) {
+        const uint32_t p = pressed & (left_ | right_) & ~hushed_;
+        if (p && !(busy && (last_ & owner_))) owner_ = p & right_ ? right_ : left_;
+        last_ = held;
+        down = (held & owner_) != 0, press = (p & owner_) != 0;
+    }
+    // After it: what the game is not to see of them.
+    void hide(bool mine, bool busy, uint32_t& held, uint32_t& pressed) {
+        const uint32_t both = left_ | right_;
+        hushed_ = mine || busy ? held & both : hushed_ & held;
+        const uint32_t gone = mine ? both : hushed_;
+        held &= ~gone, pressed &= ~gone;
+    }
+    bool left() const { return owner_ == left_; }
+    void reset() { owner_ = last_ = hushed_ = 0; }
+
+private:
+    uint32_t left_, right_, owner_ = 0, last_ = 0;
+    uint32_t hushed_ = 0;  // down since an item was aimed: not the game's until up
 };
 
 }  // namespace ntr
