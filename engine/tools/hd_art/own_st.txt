@@ -1,0 +1,20 @@
+# Map pictures that stay the game's own, also with "HD text and menus": drawings.py has a drawing for each, but build.py
+# leaves their pieces out of the list. Take a name away here to show its drawing again.
+# the Rail Map: places, the ground they stand on, caves, gates
+lm_tower ground_8 lm_ice lm_forest lm_fire lm_dark lm_castle lm_snow p_arch.0 ground_10 p_tent.0 ground_12 ground_18
+lm_water lm_rock lm_fort lm_wheel lm_barrel ground_17 lm_beach lm_woods ground_25 cave_a cave_b cave_c cave_d gate_a
+gate_b gate_c gate_d padlock lm_sand lm_aboda.0 lm_aboda lm_owl lm_cottage lm_igloo lm_lodge lm_hill lm_dune lm_mesa
+lm_hare lm_cave lm_flower cave_a.0 hole ground_7.m1 p_arch.1 p_tent.1 p_cat.0 p_cot.0 ground_28 lm_stand
+# the Rail Map: trains, arrows, the route's feather
+ahead_0 ahead_2 turn_0 turn_2 turn_4 pen_0.0 pen_0.2 bones car car_up train_side_0 train_side_1 train_side_2
+train_side_3 train_up_0 train_up_1 train_up_2 train_up_3 way_n way_e medal_a medal_b medal_c ahead_0.1 ahead_2.1
+turn_0.1 turn_2.1 turn_4.1 turn_5.1 beedle pen_0.1 pen_0.3 pen_1.3 pen_2.3
+# heads and signs, the same on all maps
+who who_two l_cone skull_head_0 mark_1 mark_2 who_a who_b link_there cap_there link link_cap jar0 jar1 jar2 link_pin
+link_pin_up cap_pin cap_pin_up zelda engineer elder skull skull_pirate l_skull sad sad_b old_engine old_engine_up
+jar0_up jar1_up jar2_up tear_small key mark_0 say.0 say ask.0 skull_say.0 skull_head_1.0 blast l_statue cap_there.0
+mark_1.0 mark_1.1 mark_1.2 mark_3.2 mark_4.0 ladder_a ladder_b stairs_a stairs_d l_gem l_box l_door fire fire_blue orb
+chest chest_gold
+# temple maps
+phantom_a phantom_b phantom_c fire_skull fire_skull_red phantom_seen_a phantom_seen_b phantom_seen_c eye eye_a eye_b
+eye_c
