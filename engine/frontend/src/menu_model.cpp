@@ -765,6 +765,14 @@ void controls_rows(const MenuState& s, std::vector<MenuRow>& out, int capture) {
     if (s.rom_patched)
         r.reason = tr("Your patched ROM has its own controls.", "Tu ROM parcheada tiene sus propios controles.");
     out.push_back(std::move(r));
+    out.push_back(choice(kRowFirstPersonAim, "controls.first_person_aim",
+                         tr("First-Person Gadget Aim", "Apuntado en primera persona"),
+                         {tr("Classic (Off)", "Clásico (Apagado)"),
+                          tr("Eye-Level (First-Person)", "Primera persona (ojos)"),
+                          tr("Over-Shoulder Aim", "Sobre el hombro")},
+                         std::clamp(s.first_person_aim, 0, 2),
+                         tr("Optional eye-level or over-shoulder camera mode when aiming compatible gadgets.",
+                            "Modo opcional de cámara en primera persona o sobre el hombro al apuntar objetos compatibles.")));
     if (ph) {
         r = toggle(kRowLockOn, "controls.lock_on", tr("Lock-on", "Fijar objetivo"), s.lock_on && s.pad_play,
                    tr("LT held: Link faces the nearest enemy and walks round it. LT again: the next one. For a "
@@ -842,6 +850,14 @@ void controls_rows(const MenuState& s, std::vector<MenuRow>& out, int capture) {
     if (usa_only) r.reason = tr("USA release only: off on this Europe ROM.",
                                 "Solo edición EE. UU.: apagado en esta ROM europea.");
     out.push_back(std::move(r));
+    out.push_back(choice(kRowFirstPersonAim, "controls.first_person_aim",
+                         tr("First-Person Gadget Aim", "Apuntado en primera persona"),
+                         {tr("Classic (Off)", "Clásico (Apagado)"),
+                          tr("Eye-Level (First-Person)", "Primera persona (ojos)"),
+                          tr("Over-Shoulder Aim", "Sobre el hombro")},
+                         std::clamp(s.first_person_aim, 0, 2),
+                         tr("Optional eye-level or over-shoulder camera mode when aiming compatible gadgets.",
+                            "Modo opcional de cámara en primera persona o sobre el hombro al apuntar objetos compatibles.")));
     if (ph) {
         out.push_back(toggle(kRowRumble, "controls.rumble", tr("Rumble", "Vibración"), s.rumble,
                              tr("The controller rumbles when Link is hurt.",
@@ -1498,6 +1514,9 @@ MenuResult choose_row(int id, int c, MenuState& s) {
         case kRowFreeCam:
             if (c == 1 && s.europe && s.game == MenuGame::SpiritTracks) return MenuResult::None;
             s.free_cam = c == 1;
+            break;
+        case kRowFirstPersonAim:
+            s.first_person_aim = std::clamp(c, 0, 2);
             break;
         case kRowAdventureMenu:
             if (c == 1 && s.europe && s.game == MenuGame::SpiritTracks) return MenuResult::None;

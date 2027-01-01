@@ -265,6 +265,9 @@ final class MenuRows {
         add("controls.free_camera", CONTROLS, MAIN, "", "Free camera", TOGGLE,
                 "On foot, the right stick turns the camera around Link (a little in temples).", false,
                 BOTH_GAMES, "");
+        add("controls.first_person_aim", CONTROLS, MAIN, "", "First-Person Gadget Aim", CHOICE,
+                "Optional eye-level or over-shoulder camera mode when aiming compatible gadgets.", false,
+                BOTH_GAMES, "");
         add("controls.rumble", CONTROLS, MAIN, "", "Rumble", TOGGLE, "The controller rumbles when Link is hurt.",
                 false, PH, "");
         add("controls.aim_mode", CONTROLS, "ITEMS", "Item aiming", CHOICE,

@@ -85,6 +85,7 @@ std::atomic<int> goron_direct{-1};
 std::atomic<int> free_sailing{-1};
 std::atomic<int> sailing_calls{-1};
 std::atomic<int> free_cam{-1};
+std::atomic<int> first_person_aim{-1};
 std::atomic<int> adventure_menu{-1};
 std::atomic<bool> overlay_open{false};
 std::atomic<bool> overlay_back{false};
