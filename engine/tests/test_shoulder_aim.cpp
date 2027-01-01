@@ -118,6 +118,11 @@ int main() {
         const Vec close{5, 0, -0.6f};
         for (int i = 0; i < 200; i++) a.step(true, 0), s = a.shot(game(), close, w);
         CHECK(len(s.pos - s.look) > 4 && std::asin((s.pos.y - s.look.y) / len(s.pos - s.look)) > 60 * kDeg);
+        {  // his feet are still inside the lower edge
+            const Vec f = (s.look - s.pos) * (1 / len(s.look - s.pos)), up{0, 1, 0};
+            const Vec u = (up - f * dot(up, f)) * (1 / len(up - f * dot(up, f))), to = close - s.pos;
+            CHECK(-dot(to, u) < dot(to, f) * std::tan(s.half_lens));
+        }
     }
     {  // another map, a state loaded: nothing left of it
         Aim a;
