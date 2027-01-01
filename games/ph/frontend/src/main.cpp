@@ -1910,8 +1910,8 @@ public:
         aim_hud_ = aim.hud, aim_active_ = aiming;
         s_.aim_active = aiming;
         // (An item taken out closes Single's big map: it would hide what is aimed at. The map's key opens it again.)
-        if (item && !item_was_) s_.single_peek = false;
-        item_was_ = item;
+        if (item && !item_out_was_) s_.single_peek = false;
+        item_out_was_ = item;
         // (Also on the frame the item comes out, shown or not - a pointer already up for another
         // errand (the map, a menu) otherwise keeps the place it rested at, and a draw from there runs off
         // across the screen. On Link is where an item's pointer starts.)
@@ -5733,7 +5733,7 @@ private:
     int map_touch_frames_ = 0;    // frames a touch has been held while Link can walk
     int map_walk_frames_ = 0;     // frames left in which a missing HUD is no cutscene
     bool last_cutscene_ = false;  // (the debug log's cutscene on / off: in_cutscene)
-    bool item_was_ = false;       // an item was out the frame before
+    bool item_out_was_ = false;   // an item was out the frame before (Single's big map closes as it comes out)
     bool last_dialogue_ = false;  // (the debug log's conversation on / off)
     ph::assist::TalkPage talk_page_;  // the shipyard's or the Treasure Teller's page in a talk (ph_assist.hpp)
     bool talk_screen_ = false;        // ...or a shop: the touch screen they share

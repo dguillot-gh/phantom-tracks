@@ -1686,8 +1686,8 @@ public:
         ntr::set_no_letterbox(one_cam_up_ || single_far_);  // (the one camera fills the window: no cutscene bars, its two screens have one each)
         s_.aim_active = aiming;
         // (An item taken out closes Single's big map: it would hide what is aimed at. The map's key opens it again.)
-        if (item && !item_was_) s_.single_peek = false;
-        item_was_ = item;
+        if (item && !item_out_was_) s_.single_peek = false;
+        item_out_was_ = item;
         if (item && !pointer_.shown())
             if (int lx = 0, ly = 0; st::link_on_screen(lx, ly)) pointer_.place(float(lx), float(ly));
         // The screen (st_actions.hpp, screen_of): on the train B touches nothing (the corner is "Route" there); on
@@ -5297,7 +5297,7 @@ private:
     bool last_blow_ = false;         // (the debug log's blow on / off)
     bool last_shout_ = false;
     bool last_cutscene_ = false;  // (the debug log's cutscene on / off: in_cutscene)
-    bool item_was_ = false;       // an item was out the frame before
+    bool item_out_was_ = false;   // an item was out the frame before (Single's big map closes as it comes out)
     bool train_screen_ = false;  // on the train, the map or the Collection fills the touch screen
     int last_touch_mode_ = 0;  // (the debug log's touch screen: the game's own number for what it shows)
     bool last_link_free_ = false;
