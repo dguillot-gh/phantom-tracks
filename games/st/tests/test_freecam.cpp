@@ -149,7 +149,7 @@ int main() {
         const auto fx = [](double v) { return uint32_t(int32_t(std::lround(v * 4096))); };
         const auto look = [&](int i) { return int32_t(memory[kCam + fc::kTarget + 4u * uint32_t(i)]) / 4096.0; };
         const auto lens = [&] { return memory[kCam + lc::kHalfLens - 2] >> 16; };
-        constexpr uint32_t kM = 0x02310000, kL = 0x02311000, kP = 0x02312000, kTri = 0x02313000, kCls = 0x02314000, kVtx = 0x02315000;
+        constexpr uint32_t kM = 0x02310000, kL = 0x027E0478, kP = 0x02312000, kTri = 0x02313000, kCls = 0x02314000, kVtx = 0x02315000;
         memory[lc::kPlayers] = kM, memory[kM + 0x3C] = 0, memory[kM + 0x40] = kL, memory[kL + 0x32C] = kP;
         memory[kP] = fx(1), memory[kP + 4] = 0, memory[kP + 8] = fx(2);
         // one tall triangle behind him (+z), of a class to be seen, and the same one as the map's edge

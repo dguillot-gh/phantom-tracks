@@ -2,6 +2,8 @@
 #include "st_freecam.hpp"
 
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 
 #include "ntr/recomp.h"
 #include "st_low_camera.hpp"
@@ -105,6 +107,12 @@ extern "C" int st_freecam_place(NtrCpu* c) {
         (eye.shot(link, shot) || g_low.step(shot, link, yaw, fc.height(), low, g_map.walls(peek), shot))) {
         const float look[3] = {shot.look.x, shot.look.y, shot.look.z};
         np[0] = shot.pos.x, np[1] = shot.pos.y, np[2] = shot.pos.z;
+        static const bool debug = std::getenv("ST_PAD_DEBUG") != nullptr;
+        static int count = 0;
+        if (debug && count++ % 15 == 0)
+            std::fprintf(stderr, "low camera: %.1f degrees, %.2f away, weight %.2f, %d triangles, Link %.1f %.1f %.1f\n",
+                         double(g_low.view().pitch / ntr::lowcam::kDeg), double(g_low.view().dist), double(low),
+                         int(g_map.walls(peek).size()), double(link.x), double(link.y), double(link.z));
         g_swung.low = true, g_swung.lens = ntr_rd32(c, cam + st::lowcam::kHalfLens - 2) >> 16, g_lens_of = cam;
         for (int i = 0; i < 3; i++) {
             g_swung.look[i] = ntr_rd32(c, cam + kTarget + 4 * i), g_swung.looked[i] = uint32_t(detail::to_q12(look[i]));
