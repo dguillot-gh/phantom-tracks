@@ -93,6 +93,21 @@ int main() {
     enemy(2, 0, 2);
     CHECK(frame(true, true, 5) == 0);
 
+    // The over-shoulder aim's view shows one side of him: with none left in it, the next one is out of it, but one in it goes first.
+    for (const bool around : {false, true}) {
+        const auto go = [&] {
+            on.frame([](uint32_t a) { return rd(a); }, prompt::Release{}, &cam, {true, true, 0, true, around}, ++now);
+            return on.actor();
+        };
+        start(), enemy(0, 0, 2), enemy(1, 0, 8), enemy(2, -5, -5);  // (the second one: past the lower edge)
+        CHECK(go() == actor_at(0));
+        memory[actor_at(0) + 0x58] = 0;
+        CHECK(go() == actor_at(2));
+        memory[actor_at(2) + 0x58] = 0;
+        CHECK(go() == (around ? actor_at(1) : 0));
+        CHECK(!around || std::fabs(on.distance() - 8) < 0.01f);
+    }
+
     // Unseen for a moment (a blow's blink) it stays, its mark away; for long it is let go. Too far: let go.
     start(), enemy(0, 0, 2);
     CHECK(frame(true) == actor_at(0));

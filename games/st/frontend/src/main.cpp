@@ -2010,7 +2010,7 @@ public:
             // (with an item out Link's walk rests, and its camera with it: the aiming's own then)
             const bool have_cam = (lock_held_ || lock_.on()) && (st::prompt::camera().get(peek, cam) || st::prompt::aim_camera().get(peek, cam));
             const uint32_t was = lock_.actor();
-            lock_.frame(peek, st::prompt::release(), have_cam ? &cam : nullptr, {lock_held_, able, float(bot_extra), item}, f);
+            lock_.frame(peek, st::prompt::release(), have_cam ? &cam : nullptr, {lock_held_, able, float(bot_extra), item, item && st::freecam::shoulder().busy()}, f);
             if (lock_.actor() != was && st::pad_debug()) std::fprintf(stderr, "pad: lock %08x (frame %llu)\n", lock_.actor(), (unsigned long long)f);
             const st::Locked to{lock_.angle(), lock_.distance(), !item};
             st::set_lock(lock_.on() ? &to : nullptr);
