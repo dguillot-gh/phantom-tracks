@@ -418,8 +418,11 @@ TargetOutput ItemTargetEngine::update(const TargetInput& in, const TargetList& c
 
     // Apply directional flick if triggered.
     if (trigger_flick && sel_idx >= 0) {
-        // (a boomerang's next target: one it does not go through yet, each only once)
-        const int next_idx = pick_flick(valid, valid_count, sel_idx, flick_dx, flick_dy, in.item == TargetItemKind::Boomerang && boom_holding_, key_flick);
+        // (a boomerang's next target: one it does not go through yet, though one that it does be nearer that way; with none
+        // left that way, back to one of those, but never to a boss's part, which a second visit only takes time from)
+        const bool path = in.item == TargetItemKind::Boomerang && boom_holding_;
+        int next_idx = pick_flick(valid, valid_count, sel_idx, flick_dx, flick_dy, path, key_flick);
+        if (path && next_idx == sel_idx && !valid[sel_idx].boss_part) next_idx = pick_flick(valid, valid_count, sel_idx, flick_dx, flick_dy, false, key_flick);
         // (all taken off again: the one marked can be chosen anew)
         const bool anew = in.one_button && boom_holding_ && boom_count_ == 0;
         if (next_idx == sel_idx && repeat_at_ == kRepeatFirst) miss_ = !anew;
