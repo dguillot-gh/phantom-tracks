@@ -552,7 +552,7 @@ static void test_minimap_under_item() {
             for (const Rect& hint : {m.map, m.hide}) {
                 CHECK(!overlap(hint, *r) && !overlap(hint, s.mini) && hint.y >= own.mini.y - 0.01f && hint.x > s.picture.x);
                 // (not on Link, in the middle)
-                if (r == &r_out) CHECK(hint.x > s.picture.x + s.picture.w / 2 + ph * 0.1f);
+                CHECK(hint.x > s.picture.x + s.picture.w / 2 + ph * 0.1f || hint.y + h < s.picture.y + ph * 0.33f);
             }
             CHECK(!overlap(m.map, m.hide));
             // Hidden: the hints where they were before.

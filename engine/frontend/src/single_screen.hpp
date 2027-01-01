@@ -700,9 +700,9 @@ inline MiniHintRects place_mini_hints(const SingleViews& s, bool mini_on, float 
     float x;  // (the column's left edge, wmax wide)
     if (left) x = mini_on ? m.x + m.w + gap : p.x + corner;
     else x = mini_on ? m.x - gap - wmax : p.x + p.w - corner - wmax;
-    float y = m.y;
-    // (Moved down under the item: over the minimap, beside the item, once there is room. Left of it they are on Link in a
-    // 4:3 window.)
+    // (Moved down under the item: over the minimap, beside the item, once there is room; before that left of it, as high as
+    // without an item. Lower they are on Link in a 4:3 window.)
+    float y = mini_on && !left && s.mini_under_item ? s.mini_home.y : m.y;
     const float over = m.y - 2 * (h + gap);
     const bool beside_item = mini_on && !left && s.mini_under_item && item.w > 0 && over >= s.mini_home.y;
     if (beside_item) x = item.x - gap - wmax, y = over;
