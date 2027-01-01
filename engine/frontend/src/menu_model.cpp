@@ -522,6 +522,7 @@ void accessibility_rows(const MenuState& s, std::vector<MenuRow>& out) {
                          tr("The game's dialogue as sharp, smooth text. With the OpenGL renderer, also hearts, icons, the menu bar and title cards.",
                             "Los diálogos del juego como texto nítido. Con el renderizador OpenGL, también corazones, iconos, la barra del menú y los letreros."));
     text.section = tr("TEXT AND HINTS", "TEXTO Y PISTAS");
+    text.badge = "BETA";
     out.push_back(std::move(text));
     out.push_back(toggle(kRowSubtitles, "display.subtitles", tr("Subtitles (top screen text)", "Subtítulos (texto de la pantalla superior)"),
                          s.subtitles,

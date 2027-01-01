@@ -6567,7 +6567,7 @@ int run_launcher(const fs::path& data_dir, fs::path& rom_path, const fs::path& m
              {true, true, true, true, true, true}},
             {"Fullscreen", {"Off", "On"}, s.fullscreen ? 1 : 0, {true, true}},
             {"Picture size", {"Fit", "Stretch"}, s.stretch ? 1 : 0, {true, true}},
-            {"HD text and menus", {"Off", "On"}, s.hd_text ? 1 : 0, {true, true}},
+            ntr::launcher::with_badge({"HD text and menus", {"Off", "On"}, s.hd_text ? 1 : 0, {true, true}}, "BETA"),
             // Developer option, for testing only (gameplay bugs may happen; not saved): no 60 fps limit, no sound.
             {"Developer (testing only)", {"60 fps", "Unpaced"}, ntr::pad::unpaced.load() ? 1 : 0, {true, true}},
             // Developer option: the frame timing log in log.txt, with each slow frame (for slowdown reports).
