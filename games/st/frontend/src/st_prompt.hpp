@@ -72,7 +72,9 @@ bool read_glb(const Peek& peek, Matrices& m);
 class Camera {
 public:
     static constexpr int kNoteFrames = 2;
-    void note(const Peek& peek);  // Link's control ran (the game thread, st_pad_move)
+    // Link's control ran (the game thread, st_pad_move). No camera left in NNS_G3dGlb: `view`'s, the game's camera object's
+    // own matrix (+0x58, 4x3 Q12: st_freecam.hpp), with the last projection.
+    void note(const Peek& peek, uint32_t view = 0);
     void tick();                  // a frame went by (the frontend, once a frame)
     bool get(const Peek& peek, Matrices& m);
     void reset();

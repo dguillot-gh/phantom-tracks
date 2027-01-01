@@ -69,11 +69,16 @@ bool read_glb(const Peek& peek, Matrices& m) {
     return !identity;
 }
 
-void Camera::note(const Peek& peek) {
+void Camera::note(const Peek& peek, uint32_t view) {
     Matrices m;
-    if (!read_glb(peek, m)) return;
+    const bool drawn = read_glb(peek, m);
+    if (!drawn && !in_ram(view)) return;
     std::lock_guard<std::mutex> lock(mutex_);
-    kept_ = m, have_ = true, age_ = 0;
+    if (drawn) kept_ = m, have_ = true;
+    if (!have_) return;
+    if (!drawn)
+        for (uint32_t i = 0; i < 12; i++) kept_.c[i] = q12(peek(view + 0x58 + 4 * i));
+    age_ = 0;
 }
 void Camera::tick() {
     std::lock_guard<std::mutex> lock(mutex_);

@@ -207,13 +207,23 @@ bool link_free_frame() {
 // every second frame.
 extern "C" void st_pad_field(NtrCpu* c) { g_free = (c->r[2] & 0xFF) != 0 ? 3 : 0; }
 
+namespace {
+// The camera for the action prompt and Zelda's path. While she has a path on the floor none is left in NNS_G3dGlb in the
+// castle's halls and much of the Tower: then the view is the one of `view`, the game's camera object.
+void note_camera(NtrCpu* c, uint32_t view) {
+    const auto peek = [c](uint32_t a) { return ntr_rd32(c, a); };
+    st::prompt::Matrices drawn;
+    st::prompt::camera().note(peek, st::prompt::read_glb(peek, drawn) ? 0 : view);
+}
+}  // namespace
+
 // Overlay 0 0x02096AD4 (UnkStruct_027e0ce0_40_Base_14::func_ov000_02096af4: Link stops), `instead`. Called by the
 // touch movement (func_ov017_020be44c) when no stylus is down, where the patch calls its 0x02044B28 instead: the stick
 // (st_stick_move) or the D-pad moves Link and he does not stop.
 extern "C" int st_pad_move(NtrCpu* c) {
     if (c->r[14] != st::addresses().pad_move_ret) return 0;
     // (Link's control runs: the camera it sees is the game's own, for the action prompt - st_prompt.hpp. Only looks.)
-    st::prompt::camera().note([c](uint32_t a) { return ntr_rd32(c, a); });
+    note_camera(c, c->r[8]);
     st::freecam::note_play_camera(c->r[8]);  // (the camera Link's movement goes by: the free camera turns this one)
     if (st_stick_move(c)) return g_corner.stop(), g_act.walked(g_frame), 1;
     if (!g_active) return g_corner.stop(), 0;
@@ -422,9 +432,11 @@ bool project_point(NtrCpu* c, uint32_t camera, const uint32_t (&saved)[16], uint
 }
 
 int a_tap(NtrCpu* c) {
-    if (!g_play) return 0;
-    const uint32_t p = kA;  // (the pressed buttons, as the patch passes them on)
     const uint32_t camera = c->r[0], touch = c->r[4];
+    st::prompt::Matrices drawn;  // (the camera, where Link's walk may rest: every field update, if none was left)
+    if (!st::prompt::read_glb([c](uint32_t a) { return ntr_rd32(c, a); }, drawn)) note_camera(c, camera);
+    if (!g_play) return 0;  // (the camera: with Button actions off too)
+    const uint32_t p = kA;  // (the pressed buttons, as the patch passes them on)
     uint32_t saved[16];
     std::memcpy(saved, c->r, sizeof saved);
     // Link on the touch screen, every field update (where an item's pointer starts, st::link_on_screen): the game's
