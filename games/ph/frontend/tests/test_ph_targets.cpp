@@ -102,6 +102,12 @@ int main() {
     orb.on_screen = true, orb.screen_x = 272.0f, orb.level_x = 270.0f, orb.level_y = 80.0f;
     ph::ph_build_target_list(ntr::TargetItemKind::Boomerang, 0.0f, 0.0f, 0, &orb, 1, out);
     assert(out.count == 1 && out.items[0].at_edge);
+    orb.type_id = 14;  // (not a pot or the like: there are too many, and walls before them)
+    ph::ph_build_target_list(ntr::TargetItemKind::Boomerang, 0.0f, 0.0f, 0, &orb, 1, out);
+    assert(out.count == 0);
+    orb.on_screen = false, orb.at_edge = true;
+    ph::ph_build_target_list(ntr::TargetItemKind::Boomerang, 0.0f, 0.0f, 0, &orb, 1, out);
+    assert(out.count == 0);
 
     std::puts("test_ph_targets: ALL PASSED");
     return 0;

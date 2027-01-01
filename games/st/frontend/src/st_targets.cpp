@@ -161,6 +161,7 @@ void st_build_target_list(ntr::TargetItemKind item,
         if (const StTargetRule* rule = st_find_target_rule(e.type_id, e.is_map_object)) {
             if ((rule->item_mask & mask) == 0) continue;
             if (rule->free_aim_only) continue;
+            if (cand.at_edge && rule->kind != ntr::TargetKind::Switch && rule->kind != ntr::TargetKind::Torch) continue;
             const float range = (rule->max_range > 0.0f) ? std::min(rule->max_range, default_range) : default_range;
             if (dist > range) continue;
 
