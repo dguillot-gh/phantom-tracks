@@ -26,7 +26,7 @@ constexpr bool visible_class(uint32_t c) {
 
 template <class Peek>
 bool link_place(const Peek& peek, ntr::lowcam::Vec& at) {
-    const auto ram = [](uint32_t a) { return a >= 0x02000000u && a < 0x02400000u; };
+    const auto ram = [](uint32_t a) { return (a >= 0x02000000u && a < 0x02400000u) || (a >= 0x027E0000u && a < 0x027E4000u); };  // (or the DTCM)
     const uint32_t m = peek(kPlayers);
     if (!ram(m) || ram(peek(m + 0x3C))) return false;
     const uint32_t l = peek(m + 0x40);
