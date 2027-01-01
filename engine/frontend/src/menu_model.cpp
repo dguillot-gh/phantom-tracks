@@ -1008,8 +1008,8 @@ void controls_rows(const MenuState& s, std::vector<MenuRow>& out, int capture) {
         out.push_back(choice(kRowFirstPersonAim, "controls.first_person_aim",
                              tr("Over-shoulder bow aim", "Apuntado sobre el hombro (arco)"),
                              {tr("Classic (Off)", "Clásico (Apagado)"),
-                              tr("Over-Shoulder Aim", "Sobre el hombro")},
-                             std::clamp(s.first_person_aim, 0, 1),
+                              tr("Over-Shoulder Aim", "Sobre el hombro"), tr("Link's Eyes (trial)", "Ojos de Link (prueba)")},
+                             std::clamp(s.first_person_aim, 0, 2),
                              tr("Outdoors with the bow held, eases the free camera behind Link's shoulder at about 25 degrees down. Off by default.",
                                 "Al aire libre con el arco listo, acerca la cámara libre sobre el hombro de Link unos 25 grados hacia abajo. Apagado por defecto.")));
     }
@@ -1739,7 +1739,7 @@ MenuResult choose_row(int id, int c, MenuState& s) {
             break;
         case kRowFirstPersonAim:
             if (s.game != MenuGame::SpiritTracks || s.europe) return MenuResult::None;
-            s.first_person_aim = std::clamp(c, 0, 1);
+            s.first_person_aim = std::clamp(c, 0, 2);
             break;
         case kRowAdventureMenu:
             if (c == 1 && s.europe && s.game == MenuGame::SpiritTracks) return MenuResult::None;

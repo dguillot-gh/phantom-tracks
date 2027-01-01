@@ -439,7 +439,7 @@ struct Settings {
     bool choice_select = true;  // a conversation's choices with the D-pad / stick and A (choice_select.hpp)
     bool start_hold = false;    // holding Start for 1.5 s opens the menu; a tap passes Start to the game
     bool free_cam = false;      // on foot the right stick turns the camera (st_freecam.hpp)
-    int first_person_aim = 0;   // ST USA outdoors bow only: 0 Classic (Off), 1 Over-Shoulder Aim
+    int first_person_aim = 0;   // ST USA bow only: 0 Classic (Off), 1 Over-Shoulder Aim (outdoors), 2 through Link's eyes (a trial)
     bool adventure_menu = true;  // ST Adventure Menu Showcase / Collection panel (st_showcase.hpp)
     int aim_mode = 0;  // an item held ready (L / R): 0 Item-aware (item_aim.hpp), 1 Classic pointer, 2 Targets (item_targets.hpp), 3 One button (one_button.hpp)
     int aim_speed = 2;  // the item-aware aiming's speed (drawing a path, moving the reticle): 0..4, 2 the middle
@@ -608,7 +608,7 @@ Settings load_settings(const fs::path& p) {
         else if (k == "choice_select") s.choice_select = v != "0";
         else if (k == "start_hold") s.start_hold = v != "0";
         else if (k == "free_cam") s.free_cam = v == "1";
-        else if (k == "camera.first_person_aim") s.first_person_aim = (v == "shoulder" || v == "1") ? 1 : 0;
+        else if (k == "camera.first_person_aim") s.first_person_aim = v == "eyes" || v == "2" ? 2 : v == "shoulder" || v == "1" ? 1 : 0;
         else if (k == "adventure_menu") s.adventure_menu = v != "0";
         else if (k == "aim_mode") s.aim_mode = static_cast<int>(ntr::parse_aim_mode(v));
         else if (k == "aim_speed") s.aim_speed = std::clamp(std::atoi(v.c_str()), 0, 4);
@@ -745,7 +745,7 @@ bool save_settings(const fs::path& p, const Settings& s) {
     f << "choice_select=" << (s.choice_select ? 1 : 0) << "\n";
     f << "start_hold=" << (s.start_hold ? 1 : 0) << "\n";
     f << "free_cam=" << (s.free_cam ? 1 : 0) << "\n";
-    f << "camera.first_person_aim=" << (s.first_person_aim == 1 ? "shoulder" : "off") << "\n";
+    f << "camera.first_person_aim=" << (s.first_person_aim == 2 ? "eyes" : s.first_person_aim == 1 ? "shoulder" : "off") << "\n";
     f << "adventure_menu=" << (s.adventure_menu ? 1 : 0) << "\n";
     f << "aim_mode=" << ntr::aim_mode_to_ini(ntr::clamp_aim_mode(s.aim_mode)) << "\n";
     f << "aim_speed=" << s.aim_speed << "\n";
@@ -859,6 +859,7 @@ struct ScriptStep {
     float wheel_y = 0;
     bool wheel_flipped = false;
     int item_key = -1;    // itemkey SLOT: one item key event (0..kMaxItemKeys-1)
+    float mouse_dx = 0, mouse_dy = 0;  // mousemove DX,DY [frames]: the mouse moved this much (window pixels) each frame
     bool aim_mouse = false, aim_keys = false;  // aimmouse X,Y[,1 left|2 right|3 both] / aimkeys X,Y: an item's aiming (item_aim.hpp)
     float aim_x = 0, aim_y = 0;
     int aim_buttons = 0;
@@ -963,6 +964,12 @@ bool load_script(const fs::path& p, std::vector<ScriptStep>& out, std::string& e
             if (ss >> frames) s.frames = frames;
         } else if (cmd == "ram") {
             std::getline(ss >> std::ws, s.ram);
+        } else if (cmd == "mousemove") {
+            ss >> arg;
+            if (std::sscanf(arg.c_str(), "%f,%f", &s.mouse_dx, &s.mouse_dy) != 2)
+                return error = p.string() + ":" + std::to_string(n) + ": mousemove needs dx,dy", false;
+            uint64_t frames;
+            if (ss >> frames) s.frames = frames;
         } else if (cmd == "aimmouse" || cmd == "aimkeys") {
             ss >> arg;
             if (std::sscanf(arg.c_str(), "%f,%f,%d", &s.aim_x, &s.aim_y, &s.aim_buttons) < 2)
@@ -1095,6 +1102,7 @@ struct Shared {
     std::atomic<bool> cursor_not_needed{false};  // the mouse need not point now (mouse_cursor.hpp)...
     std::atomic<uint64_t> cursor_ms{0};          // ...as of this tick
     std::atomic<bool> aim_mouse_valid{false}, aim_mouse_l{false}, aim_mouse_r{false};
+    std::atomic<bool> eyes_on{false};  // aiming through Link's eyes: the mouse turns the view, without an edge (eye_aim.hpp)
     std::atomic<int> link_x{128}, link_y{100};  // Link on the touch screen (st_warp.hpp joined_touch)
     std::atomic<bool> rabbit_field{false}, aim_key_a{false};  // catching a rabbit from the train; the keyboard's A held
     std::atomic<int> aim_key_x{0}, aim_key_y{0};  // the keyboard's direction keys, when they aim (item_aim.hpp, KeyAim)
@@ -1313,7 +1321,7 @@ public:
         resume_pending_ = false;
         have_last_ = false;
         st::hd_text_reset(), st::dialogue::reset(), st::prompt::camera().reset();
-        st::freecam::shoulder().reset();
+        st::freecam::shoulder().reset(), st::freecam::eyes().reset();
         shoulder_wait_ = 0;
         prompt_chooser_.reset(), prompt_ = {}, lock_.reset(), st::set_lock(nullptr);
         shop_sel_.reset(), shop_reset(), menu_sel_.reset(), menu_yield_.reset();
@@ -1509,7 +1517,7 @@ public:
                 vraw_.mouse_right = s_.mouse_right.load();
             }
             for (const ScriptStep& st : script_)
-                if (f >= st.frame && f < st.frame + st.frames) vraw_.rx += st.rx, vraw_.ry += st.ry;
+                if (f >= st.frame && f < st.frame + st.frames) vraw_.rx += st.rx, vraw_.ry += st.ry, vraw_.mouse_dx += st.mouse_dx, vraw_.mouse_dy += st.mouse_dy;
         }
         if (travelling) vraw_ = {};
         // The Save question and the taps on the game's bar (save_flow.hpp): while one is up the sticks and the buttons are
@@ -1646,16 +1654,23 @@ public:
             targets_.set_one_button(one_.active());
             if (one_.active()) one_.shape(ar), actx.stand = one_.stands();
             const bool shoulder = shoulder_allowed() && actx.item == st::aim::kBow;
+            const bool eyes = eyes_allowed() && actx.item == st::aim::kBow;
             const uint64_t had = targets_.selected();
             const bool push_keys = ar.rx == 0 && ar.ry == 0;
             const float push_x = push_keys ? ar.kx : ar.rx, push_y = push_keys ? ar.ky : ar.ry;
             if (!shoulder) shoulder_next_ = 0, shoulder_push_ = 0;
-            if (ntr::aims_at_targets(s_.aim_mode.load())) aim_targeted_ = aim_at_target(actx, ar, touching);
+            if (ntr::aims_at_targets(s_.aim_mode.load()) && !eyes) aim_targeted_ = aim_at_target(actx, ar, touching);
             else targets_.reset(), aim_targeted_ = false;
             // (Item ready: Toggle - a boomerang thrown at its targets is out of his hands: the next press readies it again)
             if (threw && !targets_.throwing()) hold_.let_go();
             if (shoulder) shoulder_choose(push_x, push_y, push_keys, had), shoulder_aim(actx, ar);
+            if (eyes) eye_aim(actx, ar);
             aim = aim_.step(actx, ar, aim_tuning());
+            if (eyes) {  // (he stands; the mark in the middle, once the view is there: not in a scene the game shows meanwhile)
+                if (st::freecam::eyes().busy()) aim.suppress_move = true;
+                aim.hud.shown = aim.hud.shown && st::freecam::eyes().weight() > 0.9f;
+                aim.hud.x = 127.5f, aim.hud.y = 95.5f, aim.hud.line = aim.hud.far_on = aim.hud.lag = aim.hud.mark = false, aim.hud.trail = 0;
+            }
             if (aim_targeted_ && !targets_.throwing()) aim.hud.shown = false;  // (its own marks instead)
             {  // (widescreen: a HUD piece moved out is pressed where it is drawn, never by aiming where it was)
                 std::lock_guard<std::mutex> lock(s_.hud_mutex);
@@ -1693,7 +1708,7 @@ public:
             if (put_away || changed) aim_.reset(), aim_dip_ = 0;
             else if (aim_dip_ > 0) aim_dip_--;  // (a gap inside the window ages: the pen's hold runs out)
         }
-        if (aim_.by_keys() || targets_.by_keys()) held &= ~ntr::Pointer::kDpad, pressed &= ~ntr::Pointer::kDpad;  // (they aim: they do not walk Link)
+        if (aim_.by_keys() || targets_.by_keys() || (aiming && st::freecam::eyes().on())) held &= ~ntr::Pointer::kDpad, pressed &= ~ntr::Pointer::kDpad;  // (they aim: they do not walk Link)
         if (!aiming && aim_.profile() == ntr::AimProfile::None) targets_.reset();
         if (!aiming) aim_targeted_ = false;
         aim_hud_ = aim.hud, aim_active_ = aiming;
@@ -2015,7 +2030,7 @@ public:
             // (with an item out Link's walk rests, and its camera with it: the aiming's own then)
             const bool have_cam = (lock_held_ || lock_.on()) && (st::prompt::camera().get(peek, cam) || st::prompt::aim_camera().get(peek, cam));
             const uint32_t was = lock_.actor();
-            lock_.frame(peek, st::prompt::release(), have_cam ? &cam : nullptr, {lock_held_, able, float(bot_extra), item, item && st::freecam::shoulder().busy()}, f);
+            lock_.frame(peek, st::prompt::release(), have_cam ? &cam : nullptr, {lock_held_, able, float(bot_extra), item, item && (st::freecam::shoulder().busy() || st::freecam::eyes().busy())}, f);
             if (lock_.actor() != was && st::pad_debug()) std::fprintf(stderr, "pad: lock %08x (frame %llu)\n", lock_.actor(), (unsigned long long)f);
             const st::Locked to{lock_.angle(), lock_.distance(), !item};
             st::set_lock(lock_.on() ? &to : nullptr);
@@ -2081,9 +2096,18 @@ public:
                 const bool play = st::freecam::play_camera() != 0 && !overlay_input && !dialogue && !talking;
                 if (!shoulder_allowed() || moved || cutscene || train || flute_active) sh.reset(), shoulder_wait_ = 0;
                 else sh.step(play && shoulder_wait_ > 0 && sh.has_way(), st::freecam::state().yaw() * st::freecam::state().weight());
+                // ...and the one through his eyes (eye_aim.hpp), which is let in indoors too: no wall is behind it.
+                ntr::eyes::Aim& ey = st::freecam::eyes();
+                if (!eyes_allowed() || moved || cutscene || train || flute_active) ey.reset();
+                else {
+                    ey.step(play && st::freecam::following() && (bow && (aiming || eyes_wait_ > 0)));
+                }
+                eyes_wait_ = aiming && bow ? kShoulderWait : std::max(0, eyes_wait_ - 1);
+                st::freecam::set_sky(eyes_allowed() && st::freecam::limits_for(st::warp::course_name(course), map).yaw >= 3.0f, rt_->back_color());
+                s_.eyes_on = ey.on() && live;
             }
 
-            st::freecam::set_enabled(enabled || st::freecam::shoulder().busy());
+            st::freecam::set_enabled(enabled || st::freecam::shoulder().busy() || st::freecam::eyes().busy() || eyes_allowed());
             st::freecam::state().frame(enabled, on, free_cam_steer, vraw_.rx, vraw_.ry, 0, dialogue || cutscene,
                                        limits);
         }
@@ -5285,6 +5309,41 @@ private:
         }
     }
     bool shoulder_by_hand_ = false;  // (locked on, and the player aims elsewhere)
+    // Aiming through Link's eyes (eye_aim.hpp, a trial): either stick, the direction keys or the mouse turns the view.
+    int eyes_wait_ = 0;  // (as shoulder_wait_)
+    bool eyes_allowed() const {
+        const int mode = s_.aim_mode.load();
+        return s_.first_person_aim.load() == 2 && !s_.europe && !s_.two_displays.load() && (mode == 0 || mode == 2);
+    }
+    void eye_aim(ntr::AimCtx& ctx, const ntr::AimRaw& raw) {
+        const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
+        ntr::eyes::Aim& ey = st::freecam::eyes();
+        ntr::lowcam::Vec link;
+        float face = 0;
+        if (!st::lowcam::link_place(peek, link) || !st::prompt::link_heading(peek, face)) return;
+        ey.start(lock_.on() ? lock_.angle() : face);
+        float x = raw.rx, y = raw.ry;
+        if (std::hypot(x, y) <= ntr::eyes::kDead) x = raw.lx, y = raw.ly;
+        if (std::hypot(x, y) <= ntr::eyes::kDead) x = raw.kx, y = raw.ky;
+        ey.push(x, y);
+        constexpr float kMouse = 0.0022f;  // (radians a pixel)
+        if (ey.on()) ey.look(vraw_.mouse_dx * kMouse, vraw_.mouse_dy * kMouse);
+        if (!aim_.pen_down()) st::set_aim_face(ey.way());
+        // The game draws the bow by the stylus: held before him, the way he looks (st_arrow_shot has the rest). Looking up,
+        // that place on the ground is out of the picture: then the nearest there is to it, at its lower edge.
+        ctx.stand = true, ctx.lock = false;
+        ctx.target = true, ctx.lock_x = 128, ctx.lock_y = 180;
+        st::prompt::Matrices cam;
+        if (!st::prompt::aim_camera().get(peek, cam)) return;
+        const float level = link.y + st::prompt::kThrowLevel;
+        for (const float far : {4.0f, 3.0f, 2.0f, 1.2f}) {
+            float sx = 0, sy = 0;
+            if (!st::prompt::project(cam, link.x + std::sin(ey.way()) * far, level, link.z + std::cos(ey.way()) * far, sx, sy)) continue;
+            if (sx < 4 || sx > 251 || sy < 4 || sy > 187) continue;
+            ctx.lock_x = sx, ctx.lock_y = sy;
+            break;
+        }
+    }
     std::string aim_debug_;  // (the ST_PAD_DEBUG line last written)
     ntr::AimTuning aim_tuning() const {
         ntr::AimTuning t;
@@ -6385,7 +6444,7 @@ int main(int argc, char** argv) {
         else if (a == "--dev") dev_arg = true;
         else if (a.rfind("--first-person-aim=", 0) == 0) {
             const std::string val = a.substr(19);
-            first_person_aim_arg = (val == "shoulder" || val == "1") ? 1 : 0;
+            first_person_aim_arg = val == "eyes" || val == "2" ? 2 : val == "shoulder" || val == "1" ? 1 : 0;
             first_person_aim_arg_set = true;
         }
         else if (a == "--load-state" && has) load_state_arg = argv[++i];
@@ -7268,7 +7327,7 @@ int main(int argc, char** argv) {
         settings.choice_select = ms.choice_select;
         settings.start_hold = ms.start_hold;
         settings.free_cam = ms.free_cam;
-        settings.first_person_aim = std::clamp(ms.first_person_aim, 0, 1);
+        settings.first_person_aim = std::clamp(ms.first_person_aim, 0, 2);
         settings.adventure_menu = ms.adventure_menu;
         settings.aim_mode = ms.aim_mode;
         settings.aim_speed = ms.aim_speed;
@@ -8817,7 +8876,7 @@ int main(int argc, char** argv) {
         if (const int want = ntr::pad::free_cam.exchange(-1); want >= 0 && (want != 0) != settings.free_cam)
             settings.free_cam = want != 0, changed = true;
         if (const int want = ntr::pad::first_person_aim.exchange(-1);
-            want >= 0 && want <= 1 && want != settings.first_person_aim)
+            want >= 0 && want <= 2 && want != settings.first_person_aim)
             settings.first_person_aim = want, changed = true;
         if (ntr::pad::pad_map_new.exchange(false)) {
             std::lock_guard<std::mutex> lock(ntr::pad::pad_map_mutex);
@@ -9338,6 +9397,11 @@ int main(int argc, char** argv) {
                 const SDL_Rect r{want.x, want.y, want.w, want.h};
                 SDL_SetWindowMouseRect(window, want.w > 0 ? &r : nullptr);
             }
+        }
+        {  // (aiming through Link's eyes: the mouse is taken, and let go with the bow, the menu or the window)
+            static bool taken = false;
+            const bool take = shared.eyes_on.load() && !menu_open && SDL_GetKeyboardFocus() == window;
+            if (take != taken) SDL_SetWindowRelativeMouseMode(window, taken = take);
         }
         {  // (the Mouse cursor setting)
             const bool focused = SDL_GetKeyboardFocus() == window && SDL_GetMouseFocus() == window;
