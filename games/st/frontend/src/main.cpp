@@ -438,6 +438,7 @@ struct Settings {
     bool choice_select = true;  // a conversation's choices with the D-pad / stick and A (choice_select.hpp)
     bool start_hold = false;    // holding Start for 1.5 s opens the menu; a tap passes Start to the game
     bool free_cam = false;      // on foot the right stick turns the camera (st_freecam.hpp)
+    int first_person_aim = 0;   // ST USA outdoors bow only: 0 Classic (Off), 1 Over-Shoulder Aim
     bool adventure_menu = true;  // ST Adventure Menu Showcase / Collection panel (st_showcase.hpp)
     int aim_mode = 0;  // an item held ready (L / R): 0 Item-aware (item_aim.hpp), 1 Classic pointer, 2 Targets (item_targets.hpp), 3 One button (one_button.hpp)
     int aim_speed = 2;  // the item-aware aiming's speed (drawing a path, moving the reticle): 0..4, 2 the middle
@@ -606,6 +607,7 @@ Settings load_settings(const fs::path& p) {
         else if (k == "choice_select") s.choice_select = v != "0";
         else if (k == "start_hold") s.start_hold = v != "0";
         else if (k == "free_cam") s.free_cam = v == "1";
+        else if (k == "camera.first_person_aim") s.first_person_aim = (v == "shoulder" || v == "1") ? 1 : 0;
         else if (k == "adventure_menu") s.adventure_menu = v != "0";
         else if (k == "aim_mode") s.aim_mode = static_cast<int>(ntr::parse_aim_mode(v));
         else if (k == "aim_speed") s.aim_speed = std::clamp(std::atoi(v.c_str()), 0, 4);
@@ -742,6 +744,7 @@ bool save_settings(const fs::path& p, const Settings& s) {
     f << "choice_select=" << (s.choice_select ? 1 : 0) << "\n";
     f << "start_hold=" << (s.start_hold ? 1 : 0) << "\n";
     f << "free_cam=" << (s.free_cam ? 1 : 0) << "\n";
+    f << "camera.first_person_aim=" << (s.first_person_aim == 1 ? "shoulder" : "off") << "\n";
     f << "adventure_menu=" << (s.adventure_menu ? 1 : 0) << "\n";
     f << "aim_mode=" << ntr::aim_mode_to_ini(ntr::clamp_aim_mode(s.aim_mode)) << "\n";
     f << "aim_speed=" << s.aim_speed << "\n";
@@ -1108,6 +1111,8 @@ struct Shared {
     std::atomic<int> virtual_stylus{1}; // the Virtual stylus setting (input_mode.hpp)
     std::atomic<bool> choice_select{true};  // the Choices with D-pad setting (choice_select.hpp)
     std::atomic<bool> free_cam{false};      // Settings::free_cam (st_freecam.hpp)
+    std::atomic<int> first_person_aim{0};   // Settings::first_person_aim (0 off, 1 over-shoulder bow aim)
+    std::atomic<bool> two_displays{false};  // dual-screen output active this frame
     std::atomic<int> pad_mode{0};  // the Controls setting: 0 Auto, 1 Controller (always the pointer), 2 Touch (never)  // a controller is connected (the pointer is drawn only then, or once used)
     std::atomic<int> aim_mode{0};  // the Item aiming setting: 0 Item-aware, 1 Classic pointer, 2 Targets, 3 One button
     std::atomic<int> aim_speed{2};  // the Aim speed setting: 0..4 (item_aim.hpp, aim_speed_px)
@@ -1307,6 +1312,10 @@ public:
         resume_pending_ = false;
         have_last_ = false;
         st::hd_text_reset(), st::dialogue::reset(), st::prompt::camera().reset();
+        st::freecam::shoulder().reset();
+        shoulder_prev_course_ = shoulder_prev_room_ = -1;
+        shoulder_prev_hp_ = -1;
+        shoulder_have_time_ = false;
         prompt_chooser_.reset(), prompt_ = {}, lock_.reset(), st::set_lock(nullptr);
         shop_sel_.reset(), shop_reset(), menu_sel_.reset(), menu_yield_.reset();
         direct_reset(), zelda_.reset(), zelda_out_ = {}, zelda_here_ = false;
@@ -2041,6 +2050,8 @@ public:
         bool free_cam_steer = false;
         {
             const bool enabled = (s_.free_cam.load() || script_cam_) && !s_.europe;
+            const auto limits = st::freecam::limits_for(st::warp::course_name(st::warp::current_course()),
+                                                        st::warp::current_map());
             const bool on = enabled && !train && !flute_active && !cutscene && st::freecam::play_camera() != 0 &&
                             (link_free || st::freecam::following());  // (a caught boomerang has a mode of its own)
             free_cam_steer = on && !dialogue && !talking && link_free && !aiming;
@@ -2049,10 +2060,60 @@ public:
                              st::warp::where_text().c_str(), double(st::freecam::state().yaw()) * 57.29578,
                              double(st::freecam::state().height()), double(st::freecam::state().weight()),
                              int(free_cam_steer), (unsigned long long)f);
-            st::freecam::set_enabled(enabled);
+
+            // Over-shoulder bow aim (ST USA outdoors, bow held, off by default): extends the same play camera.
+            const bool shoulder_enabled = s_.first_person_aim.load() == 1 && !s_.europe;
+            if (!shoulder_enabled) {
+                st::freecam::shoulder().reset();
+                shoulder_prev_course_ = shoulder_prev_room_ = -1;
+                shoulder_prev_hp_ = -1;
+                shoulder_have_time_ = false;
+            } else {
+                const int cur_course = st::warp::current_course();
+                const int cur_room = st::warp::current_map();
+                const bool map_changed = shoulder_prev_course_ >= 0 &&
+                                         (cur_course != shoulder_prev_course_ || cur_room != shoulder_prev_room_);
+                shoulder_prev_course_ = cur_course;
+                shoulder_prev_room_ = cur_room;
+
+                // Verified DTCM player state (st_boss_rush.hpp / st_showcase.hpp): +0x00 quarter-hearts (u8).
+                const uint32_t ps = rt_->peek32(0x027E0CE0u);
+                const int hp = (ps - 0x02000000u < 0x400000u) ? int(rt_->peek32(ps) & 0xFFu) : -1;
+                const bool damaged = shoulder_prev_hp_ >= 0 && hp >= 0 && hp < shoulder_prev_hp_;
+                if (hp >= 0) shoulder_prev_hp_ = hp;
+
+                const auto now = std::chrono::steady_clock::now();
+                const float dt = shoulder_have_time_
+                                     ? std::clamp(std::chrono::duration<float>(now - shoulder_last_time_).count(), 0.0f, 0.1f)
+                                     : (1.0f / 60.0f);
+                shoulder_last_time_ = now;
+                shoulder_have_time_ = true;
+
+                const bool outdoors = limits.yaw >= 3.0f;
+                const bool bow_held = aiming && actx.item == st::aim::kBow;
+                const bool instant_exit = !live || cutscene || dialogue || talking || overlay_input || train ||
+                                          flute_active || damaged || map_changed || s_.two_displays.load();
+                ntr::freecam::ShoulderIn si;
+                si.enabled = true;
+                si.active = !instant_exit && outdoors && bow_held && st::freecam::play_camera() != 0 &&
+                            (link_free || st::freecam::following());
+                si.instant_exit = instant_exit;
+                si.dt_seconds = dt;
+                if (si.active) {
+                    if (lock_.on()) {
+                        si.has_aim_yaw = true;
+                        si.aim_yaw_rad = lock_.angle();
+                    } else if (std::hypot(actx.facing_x, actx.facing_y) > 0.01f) {
+                        si.has_aim_yaw = true;
+                        si.aim_yaw_rad = std::atan2(actx.facing_x, actx.facing_y);
+                    }
+                }
+                st::freecam::shoulder().step(si);
+            }
+
+            st::freecam::set_enabled(enabled || (shoulder_enabled && st::freecam::shoulder().active_blend()));
             st::freecam::state().frame(enabled, on, free_cam_steer, vraw_.rx, vraw_.ry, 0, dialogue || cutscene,
-                                       st::freecam::limits_for(st::warp::course_name(st::warp::current_course()),
-                                                               st::warp::current_map()));
+                                       limits);
         }
         bool menu_bar = false;       // (a bar is open that the selector may play)
         {
@@ -3827,6 +3888,7 @@ private:
         ntr::Views v;
         int second_w = 0, second_h = 0;
         const bool two_displays = ntr::second::begin(second_w, second_h);
+        s_.two_displays.store(two_displays);
         bool flute_single = false;
         // Two-screen 3D as one picture (the "Two-screen scenes" setting: One camera; LinkFarore's seam camera,
         // ntr/seam_camera.h): in a boss fight (ntr::boss_course_st, the b_ scenes) in play, with a GPU renderer (layer
@@ -4604,6 +4666,7 @@ private:
             ms.choice_select = view.choice_select;
             ms.start_hold = view.start_hold;
             ms.free_cam = view.free_cam;
+            ms.first_person_aim = s_.first_person_aim.load();
             ms.adventure_menu = view.adventure_menu;
             ms.aim_mode = view.aim_mode;
             ms.aim_speed = view.aim_speed;
@@ -5142,6 +5205,9 @@ private:
     bool aim_active_ = false;
     int aim_hold_x_ = 0, aim_hold_y_ = 0;  // the aiming pen's last point, held through a short aiming gap
     int aim_dip_ = 0;                      // frames of that hold left (ItemAim::kDipFrames at most)
+    int shoulder_prev_course_ = -1, shoulder_prev_room_ = -1, shoulder_prev_hp_ = -1;
+    bool shoulder_have_time_ = false;
+    std::chrono::steady_clock::time_point shoulder_last_time_{};
     std::string aim_debug_;  // (the ST_PAD_DEBUG line last written)
     ntr::AimTuning aim_tuning() const {
         ntr::AimTuning t;
@@ -6211,6 +6277,8 @@ int main(int argc, char** argv) {
     int smooth_cuts_arg = -1;  // -1 unset, 0 off, 1 on
     uint64_t gx_dump_arg = 0;
     std::string renderer_arg, textures_arg, link_clothes_arg, frame_rate_arg, cinema_arg, screen_filter_arg, upscaler_arg;
+    bool first_person_aim_arg_set = false;
+    int first_person_aim_arg = 0;
     bool lighting_arg = false;
     int ao_arg = -1;
     int glow_arg = -1;
@@ -6238,6 +6306,11 @@ int main(int argc, char** argv) {
         }
         else if (a == "--unpaced") unpaced = true;
         else if (a == "--dev") dev_arg = true;
+        else if (a.rfind("--first-person-aim=", 0) == 0) {
+            const std::string val = a.substr(19);
+            first_person_aim_arg = (val == "shoulder" || val == "1") ? 1 : 0;
+            first_person_aim_arg_set = true;
+        }
         else if (a == "--load-state" && has) load_state_arg = argv[++i];
         else if (a == "--warp" && has) {
             warp_arg = argv[++i];
@@ -6565,6 +6638,7 @@ int main(int argc, char** argv) {
         settings.gpu = c.gpu, settings.compute = c.compute;
     }
     if (std::find(std::begin(kScales), std::end(kScales), scale_arg) != std::end(kScales)) settings.scale = scale_arg;
+    if (first_person_aim_arg_set) settings.first_person_aim = first_person_aim_arg;
 #ifdef __ANDROID__
     settings.layout = Layout::Bottom;  // (on the phone the on-screen pad chooses the screens: it starts on the touch screen)
 #endif
@@ -7010,6 +7084,7 @@ int main(int argc, char** argv) {
         ms.choice_select = settings.choice_select;
         ms.start_hold = settings.start_hold;
         ms.free_cam = settings.free_cam;
+        ms.first_person_aim = settings.first_person_aim;
         ms.adventure_menu = settings.adventure_menu;
         ms.aim_mode = settings.aim_mode;
         ms.aim_speed = settings.aim_speed;
@@ -7116,6 +7191,7 @@ int main(int argc, char** argv) {
         settings.choice_select = ms.choice_select;
         settings.start_hold = ms.start_hold;
         settings.free_cam = ms.free_cam;
+        settings.first_person_aim = std::clamp(ms.first_person_aim, 0, 1);
         settings.adventure_menu = ms.adventure_menu;
         settings.aim_mode = ms.aim_mode;
         settings.aim_speed = ms.aim_speed;
@@ -8265,6 +8341,7 @@ int main(int argc, char** argv) {
         shared.virtual_stylus = settings.virtual_stylus;
         shared.choice_select = settings.choice_select;
         shared.free_cam = settings.free_cam;
+        shared.first_person_aim = settings.first_person_aim;
         shared.aim_mode = settings.aim_mode;
         shared.aim_speed = settings.aim_speed;
         shared.item_hold = settings.item_hold;
@@ -8662,6 +8739,9 @@ int main(int argc, char** argv) {
         }
         if (const int want = ntr::pad::free_cam.exchange(-1); want >= 0 && (want != 0) != settings.free_cam)
             settings.free_cam = want != 0, changed = true;
+        if (const int want = ntr::pad::first_person_aim.exchange(-1);
+            want >= 0 && want <= 1 && want != settings.first_person_aim)
+            settings.first_person_aim = want, changed = true;
         if (ntr::pad::pad_map_new.exchange(false)) {
             std::lock_guard<std::mutex> lock(ntr::pad::pad_map_mutex);
             ntr::parse_pad_map(ntr::pad::pad_map_text, settings.buttons);

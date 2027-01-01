@@ -9,6 +9,7 @@ namespace st::freecam {
 
 namespace {
 ntr::freecam::FreeCam g_state;
+ntr::freecam::ShoulderAim g_shoulder;
 bool g_enabled = false;
 uint32_t g_play_camera = 0;
 bool g_following = true;
@@ -21,6 +22,7 @@ struct Swung {
 }  // namespace
 
 ntr::freecam::FreeCam& state() { return g_state; }
+ntr::freecam::ShoulderAim& shoulder() { return g_shoulder; }
 void set_enabled(bool on) {
     g_enabled = on;
     if (!on) g_following = true;
@@ -58,11 +60,19 @@ extern "C" int st_freecam_place(NtrCpu* c) {
     g_following = ntr_rd32(c, cam + kMode) == cam + kPlayMode;
     const float moved = std::hypot(p[0] - g_last[0], p[1] - g_last[1], p[2] - g_last[2]);
     for (int i = 0; i < 3; i++) g_last[i] = p[i];
-    if (was != g_following && moved > kCut) fc.cut(g_following);
-    if (fc.weight() < 0.002f) return 0;
+    if (was != g_following && moved > kCut) {
+        fc.cut(g_following);
+        if (!g_following) g_shoulder.reset();
+    }
     int32_t m[12];  // (the game makes its own from the position)
-    const float yaw = fc.yaw() * fc.weight();
-    if (!ntr::freecam::orbit(p, l, yaw, fc.height() * fc.weight(), np, m)) return 0;
+    float yaw = 0.0f;
+    if (g_shoulder.active_blend() && g_following) {
+        if (!g_shoulder.apply(p, l, np, m, yaw)) return 0;
+    } else {
+        if (fc.weight() < 0.002f) return 0;
+        yaw = fc.yaw() * fc.weight();
+        if (!ntr::freecam::orbit(p, l, yaw, fc.height() * fc.weight(), np, m)) return 0;
+    }
     g_swung.cam = cam, g_swung.turn = uint32_t(ntr::freecam::game_angle(yaw));
     for (int i = 0; i < 3; i++) {
         g_swung.game[i] = ntr_rd32(c, cam + kPos + 4 * i), g_swung.placed[i] = uint32_t(detail::to_q12(np[i]));

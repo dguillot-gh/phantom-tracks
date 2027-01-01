@@ -54,6 +54,8 @@ inline ntr::freecam::Limits limits_for(const char* scene, int room) {
 
 // The one the hooks apply (game thread).
 ntr::freecam::FreeCam& state();
+// Over-shoulder bow aim blend layered on the same play camera (off by default, USA outdoors).
+ntr::freecam::ShoulderAim& shoulder();
 // The setting, for the hooks (main.cpp, each frame); on a release with the hooks only.
 void set_enabled(bool on);
 bool enabled();
