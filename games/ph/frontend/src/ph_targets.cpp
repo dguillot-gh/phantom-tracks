@@ -167,6 +167,7 @@ void ph_build_target_list(ntr::TargetItemKind item,
         if (const PhTargetRule* rule = ph_find_target_rule(e.type_id, e.is_map_object)) {
             if ((rule->item_mask & mask) == 0) continue;
             if (rule->free_aim_only || (boss_room && !rule->boss_part)) continue;
+            cand.boss_part = rule->boss_part;
             const float range = (rule->max_range > 0.0f) ? std::min(rule->max_range, default_range) : default_range;
             if (dist > range) continue;
 

@@ -79,6 +79,7 @@ struct TargetCandidate {
     bool done = false;          // True if already completed (pressed switch, opened chest, etc.)
     bool free_aim_only = false; // True for bosses/large enemies without verified weak-point offset
     bool can_link_pair = false; // True for posts that support two-point rope/swing chaining
+    bool boss_part = false;     // One of a boss's parts: a direction key takes the one most nearly that way
     bool is_lock_target = false;// True if externally locked on (e.g. enemy lock-on active)
 };
 
@@ -231,7 +232,7 @@ private:
     int find_by_id(const TargetCandidate* valid, int count, uint64_t id) const;
     int pick_best(const TargetCandidate* valid, int count, const TargetInput& in) const;
     int pick_flick(const TargetCandidate* valid, int count, int current_idx,
-                   float dir_x, float dir_y, bool skip_queued = false) const;
+                   float dir_x, float dir_y, bool skip_queued = false, bool keys = false) const;
 
     float compute_boomerang_length(float player_x, float player_y,
                                    const TargetCandidate* valid, int valid_count,
