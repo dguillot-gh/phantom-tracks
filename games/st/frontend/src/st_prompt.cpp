@@ -329,7 +329,7 @@ bool foes(const Peek& peek, const Release& rel, Here& link, std::vector<Foe>& ou
     return true;
 }
 
-bool held_ring(const Peek& peek) {
+bool held_ring(const Peek& peek, Ring& out) {
     float x, y, z, a;
     const uint32_t m = peek(kMapObjManager);
     if (!in_ram(m) || !link_world(peek, x, y, z, a)) return false;
@@ -337,7 +337,8 @@ bool held_ring(const Peek& peek) {
     for (uint32_t p = t0; in_ram(p) && p < t1 && p < t0 + 4 * kTableMax; p += 4) {
         const uint32_t o = peek(p), prof = in_ram(o) ? peek(o + 0x3C) : 0;
         if (!in_ram(prof) || peek(prof + 0x10) != fcc('D', 'R', 'T', 'W') || half_at(peek, o + 0x16) != 1) continue;
-        if (std::hypot(q12(peek(o + 4)) - x, q12(peek(o + 12)) - z) < 1.1f && std::fabs(q12(peek(o + 8)) - y) < 1.0f) return true;
+        const float rx = q12(peek(o + 4)), rz = q12(peek(o + 12));
+        if (std::hypot(rx - x, rz - z) < 1.1f && std::fabs(q12(peek(o + 8)) - y) < 1.0f) return out = {x, y, z, rx, rz}, true;
     }
     return false;
 }

@@ -1996,9 +1996,10 @@ public:
         {
             const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
             st::door::Hold::In di;
+            st::prompt::Ring at;
             std::vector<ntr::ObjRect> objs;
             std::vector<st::door::Box> avoid;
-            di.held = buttons_on && link_free && !cutscene && !train && st::prompt::held_ring(peek);
+            di.held = buttons_on && link_free && !cutscene && !train && st::prompt::held_ring(peek, at);
             if (di.held) {
                 di.link = !zelda_stands && !zelda_up && !(live && s_.zelda_key.load()) && !script_zelda_ && !dialogue && !talking && !item &&
                           !aiming && !flute_active && !choice_.active && !shop_.active && !pointer_.shown() && !question_ && !overlay_input;
@@ -2014,6 +2015,10 @@ public:
                 uint32_t oseq = 0;
                 st::touch_objs(1, objs, oseq);
                 if (st::prompt::Matrices cam; st::prompt::aim_camera().get(peek, cam) || st::prompt::camera().get(peek, cam)) {
+                    // (the way to the door: to the ring. Link's own heading follows the stick, though he stays as he is)
+                    float x0, y0, x1, y1;
+                    if (st::prompt::project(cam, at.lx, at.ly, at.lz, x0, y0) && st::prompt::project(cam, at.x, at.ly, at.z, x1, y1))
+                        if (const float d = std::hypot(x1 - x0, y1 - y0); d > 1) di.fx = (x1 - x0) / d, di.fy = (y1 - y0) / d;
                     const auto keep_off = [&](float x, float y, float z, float high, float half) {
                         float bx, by, tx, ty;
                         if (st::prompt::project(cam, x, y, z, bx, by) && st::prompt::project(cam, x, y + high, z, tx, ty))
