@@ -60,11 +60,14 @@ if(ANDROID)
     ${NTR_ENGINE_SRC}/android_build.cpp
     ${NTR_ENGINE_SRC}/game_builder.cpp ${NTR_ENGINE_SRC}/game_compile.cpp
     ${NTR_ENGINE_SRC}/save_pack.cpp
+    ${NTR_ENGINE_DIR}/remaster/onboarding/OnboardingRegistry.cpp
+    ${NTR_ENGINE_DIR}/remaster/onboarding/PlaystylePresets.cpp
+    ${NTR_ENGINE_DIR}/remaster/onboarding/FirstTimeSetupWizard.cpp
     ${TCC_DIR}/libtcc.c
   )
   set_source_files_properties(${TCC_DIR}/libtcc.c PROPERTIES COMPILE_OPTIONS "-w" COMPILE_DEFINITIONS "ONE_SOURCE=1")
   target_compile_definitions(ntrbuild PRIVATE NTR_SUITE_BUILD=1 "NTR_TCC_ID=\"${NTR_TCC_ID}\"")
-  target_include_directories(ntrbuild PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/suite_gen ${NTR_ENGINE_SRC} ${TCC_DIR}/config/android ${TCC_DIR})
+  target_include_directories(ntrbuild PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/suite_gen ${NTR_ENGINE_SRC} ${NTR_ENGINE_DIR}/remaster ${TCC_DIR}/config/android ${TCC_DIR})
   target_compile_options(ntrbuild PRIVATE -O2)
   target_link_libraries(ntrbuild PRIVATE ntr_recomp ntr_common log)
 

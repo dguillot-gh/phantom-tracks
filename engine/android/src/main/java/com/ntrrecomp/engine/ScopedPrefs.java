@@ -3,7 +3,9 @@ package com.ntrrecomp.engine;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import java.io.File;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Scoped settings storage on Android: mirrors PC suite_settings.hpp.
@@ -345,5 +347,168 @@ final class ScopedPrefs {
                 e.apply();
             }
         }
+    }
+
+    static boolean isSetupWizardCompleted(Context ctx) {
+        return ctx.getSharedPreferences(SHARED_PREFS, Context.MODE_PRIVATE)
+                .getBoolean(OnboardingModel.KEY_WIZARD_COMPLETED, false);
+    }
+
+    static void markSetupWizardCompletedOnly(Context ctx) {
+        ctx.getSharedPreferences(SHARED_PREFS, Context.MODE_PRIVATE).edit()
+                .putBoolean(OnboardingModel.KEY_WIZARD_COMPLETED, true)
+                .putInt(OnboardingModel.KEY_WIZARD_VERSION, OnboardingModel.CURRENT_WIZARD_VERSION)
+                .apply();
+    }
+
+    private static boolean dirHasFiles(File dir) {
+        if (!dir.isDirectory()) return false;
+        final File[] files = dir.listFiles();
+        if (files == null) return false;
+        for (File f : files) {
+            if (f.isFile()) return true;
+        }
+        return false;
+    }
+
+    static boolean isHousekeepingPrefKey(String key) {
+        return "update_last".equals(key)
+                || "update_code".equals(key)
+                || "update_tag".equals(key)
+                || "update_url".equals(key)
+                || "update_last_check".equals(key);
+    }
+
+    static boolean hasPlayerSettings(Map<String, ?> entries) {
+        if (entries == null || entries.isEmpty()) return false;
+        for (String key : entries.keySet()) {
+            if (key != null && !key.isEmpty() && !isHousekeepingPrefKey(key)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Returns true if any player settings, save file, or save state already exists on this device. */
+    static boolean hasExistingPlayerData(Context ctx, GameRegistry registry) {
+        if (hasPlayerSettings(ctx.getSharedPreferences(SHARED_PREFS, Context.MODE_PRIVATE).getAll())) {
+            return true;
+        }
+        final File root = ctx.getFilesDir();
+        for (GameConfig g : registry.games()) {
+            if (hasPlayerSettings(ctx.getSharedPreferences(g.prefsName, Context.MODE_PRIVATE).getAll())) {
+                return true;
+            }
+            final File gameDir = g.gameId.isEmpty() ? root : new File(new File(root, "games"), g.gameId);
+            if (dirHasFiles(new File(gameDir, "saves")) || dirHasFiles(new File(gameDir, "states"))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static OnboardingModel.Settings loadOnboardingSettings(Context ctx, GameRegistry registry, int scope,
+                                                           boolean gpuDefault) {
+        final SharedPreferences sp = prefsForScope(ctx, registry, scope);
+        final SharedPreferences sh = ctx.getSharedPreferences(SHARED_PREFS, Context.MODE_PRIVATE);
+        final OnboardingModel.Settings s = new OnboardingModel.Settings();
+        s.setupWizardCompleted = sh.getBoolean(OnboardingModel.KEY_WIZARD_COMPLETED, false);
+        s.setupWizardVersion = sh.getInt(OnboardingModel.KEY_WIZARD_VERSION, 0);
+        s.playstylePreset = OnboardingModel.parsePreset(sh.getString(OnboardingModel.KEY_PLAYSTYLE_PRESET, "classic"));
+
+        final int screenIdx = Math.max(0, Math.min(4, sp.getInt("screen", 0)));
+        final String[] layouts = {"bottom", "top", "both", "single", "auto"};
+        s.layout = layouts[screenIdx];
+        s.oneCamera = sp.getBoolean("one_camera", false);
+        s.singleOneCamera = sp.getBoolean("single_one_camera", true);
+        s.renderer = sp.getBoolean("gpu", gpuDefault) ? "opengl" : "software";
+        s.scale = sp.getInt("scale", 2) >= 4 ? 4 : 2;
+        s.wide = sp.getBoolean("wide", false);
+        s.wideMode = Math.max(1, Math.min(3, sp.getInt("wide_mode", 1)));
+        s.texFilter = getTexFilter(sp);
+        s.smooth = sp.getBoolean("smooth", false);
+        s.hdText = sp.getBoolean("hd_text", false);
+        s.fixes = Math.max(0, Math.min(3, sp.getInt("fixes", 0)));
+        s.frameRate = getFrameRate(sp);
+        s.smoothCuts = sp.getBoolean("smooth_cuts", false);
+        s.cinemaBars = getCinemaBars(sp);
+        s.cinemaDof = getCinemaDof(sp);
+
+        s.padMode = Math.max(0, Math.min(2, sp.getInt("pad_mode", 0)));
+        s.padPlay = sp.getBoolean("pad_play", true);
+        s.stick = sp.getBoolean("stick", false);
+        s.virtualStylus = Math.max(0, Math.min(2, sp.getInt("virtual_stylus", 1)));
+        s.choiceSelect = sp.getBoolean("choice_select", true);
+        s.quickCycle = sp.getBoolean("quick_cycle", true);
+        s.lockOn = sp.getBoolean("lock_on", false);
+        s.shipControls = sp.getBoolean("ship_controls", true);
+        s.trainControls = sp.getBoolean("train_controls", true);
+        s.freeSailing = sp.getBoolean("free_sailing", true);
+        s.freeCam = sp.getBoolean("free_cam", false);
+        s.goronDirect = sp.getBoolean("goron_direct", false);
+        s.zeldaMove = Math.max(0, Math.min(2, sp.getInt("zelda_move", 0)));
+        s.autoPuzzles = sp.getBoolean("auto_puzzles", MenuRows.AUTO_PUZZLES_DEFAULT);
+        s.autoHourglass = sp.getBoolean("auto_hourglass", false);
+        s.autoDuet = sp.getBoolean("auto_duet", false);
+        s.fishingAssist = sp.getBoolean("fishing_assist", false);
+        s.autoBlow = sp.getBoolean("auto_blow", true);
+        s.itemHold = Math.max(0, Math.min(1, sp.getInt("item_hold", 0)));
+        s.subtitles = sp.getBoolean("subtitles", false);
+        s.actionPrompt = sp.getBoolean("action_prompt", false);
+        s.buttonText = sp.getBoolean("button_text", false);
+        s.buttonIcons = sp.getBoolean("button_icons", true);
+        s.masterVolume = getMasterVolume(sp);
+        s.adventureMenu = sp.getBoolean("adventure_menu", true);
+        s.sailSpeed = Math.max(0, Math.min(2, sp.getInt("sail_speed", 0)));
+        return s;
+    }
+
+    static void saveOnboardingSettings(Context ctx, GameRegistry registry, int scope,
+                                       OnboardingModel.Settings s) {
+        final int screenIdx;
+        if ("top".equals(s.layout)) screenIdx = 1;
+        else if ("both".equals(s.layout)) screenIdx = 2;
+        else if ("single".equals(s.layout)) screenIdx = 3;
+        else if ("auto".equals(s.layout)) screenIdx = 4;
+        else screenIdx = 0;
+
+        putInt(ctx, registry, scope, "screen", screenIdx);
+        putBoolean(ctx, registry, scope, "one_camera", s.oneCamera);
+        putBoolean(ctx, registry, scope, "single_one_camera", s.singleOneCamera);
+        putBoolean(ctx, registry, scope, "gpu", !"software".equals(s.renderer));
+        putInt(ctx, registry, scope, "scale", s.scale >= 4 ? 4 : 2);
+        putBoolean(ctx, registry, scope, "wide", s.wide);
+        putInt(ctx, registry, scope, "wide_mode", s.wideMode);
+        putInt(ctx, registry, scope, "tex_filter", s.texFilter);
+        putBoolean(ctx, registry, scope, "smooth", s.smooth);
+        putBoolean(ctx, registry, scope, "hd_text", s.hdText);
+        putInt(ctx, registry, scope, "fixes", s.fixes);
+        putInt(ctx, registry, scope, "frame_rate", s.frameRate);
+        putBoolean(ctx, registry, scope, "smooth_cuts", s.smoothCuts);
+        putInt(ctx, registry, scope, "cinema_bars", s.cinemaBars);
+        putInt(ctx, registry, scope, "cinema_dof", s.cinemaDof);
+
+        putInt(ctx, registry, scope, "pad_mode", s.padMode);
+        putBoolean(ctx, registry, scope, "pad_play", s.padPlay);
+        putBoolean(ctx, registry, scope, "stick", s.stick);
+        putInt(ctx, registry, scope, "virtual_stylus", s.virtualStylus);
+        putBoolean(ctx, registry, scope, "choice_select", s.choiceSelect);
+        putBoolean(ctx, registry, scope, "quick_cycle", s.quickCycle);
+        putBoolean(ctx, registry, scope, "lock_on", s.lockOn);
+        putBoolean(ctx, registry, scope, "ship_controls", s.shipControls);
+        putBoolean(ctx, registry, scope, "train_controls", s.trainControls);
+        putBoolean(ctx, registry, scope, "auto_puzzles", s.autoPuzzles);
+        putBoolean(ctx, registry, scope, "auto_hourglass", s.autoHourglass);
+        putBoolean(ctx, registry, scope, "auto_duet", s.autoDuet);
+        putBoolean(ctx, registry, scope, "fishing_assist", s.fishingAssist);
+        putBoolean(ctx, registry, scope, "subtitles", s.subtitles);
+        putBoolean(ctx, registry, scope, "action_prompt", s.actionPrompt);
+        putBoolean(ctx, registry, scope, "button_text", s.buttonText);
+
+        ctx.getSharedPreferences(SHARED_PREFS, Context.MODE_PRIVATE).edit()
+                .putBoolean(OnboardingModel.KEY_WIZARD_COMPLETED, s.setupWizardCompleted)
+                .putInt(OnboardingModel.KEY_WIZARD_VERSION, s.setupWizardVersion)
+                .putString(OnboardingModel.KEY_PLAYSTYLE_PRESET, OnboardingModel.presetKey(s.playstylePreset))
+                .apply();
     }
 }
