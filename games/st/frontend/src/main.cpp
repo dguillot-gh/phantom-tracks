@@ -5176,9 +5176,12 @@ private:
     int shoulder_wait_ = 0, shoulder_course_ = -1, shoulder_map_ = -1;
     float shoulder_mouse_x_ = 0, shoulder_mouse_y_ = 0;
     bool shoulder_mouse_ = false, shoulder_mouse_seen_ = false;
+    // Outdoors, and in the big rooms of "Take 'Em All On" (tekiya00 to 09).
     bool shoulder_allowed() const {
+        const char* course = st::warp::course_name(st::warp::current_course());
         return s_.first_person_aim.load() == 1 && !s_.europe && !s_.two_displays.load() &&
-               st::freecam::limits_for(st::warp::course_name(st::warp::current_course()), st::warp::current_map()).yaw >= 3.0f;
+               ((course && std::strncmp(course, "tekiya", 6) == 0) ||
+                st::freecam::limits_for(course, st::warp::current_map()).yaw >= 3.0f);
     }
     // The bow's aim as a way in the world, and the pen put there: the camera turning does not move it.
     void shoulder_aim(ntr::AimCtx& ctx, const ntr::AimRaw& raw) {
