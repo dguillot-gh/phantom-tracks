@@ -3899,6 +3899,7 @@ private:
         }
         const bool split_displays = two_displays && !dual_boss_now;
         s_.dual_boss_active.store(dual_boss_now);
+        ring_light_ = ntr::screen_fade(frame, 1);
         if (two_displays) {
             const int sl_want = ntr::dual_second_layer(ntr::second::layer(), dual_boss_now);
             const ntr::DualViews d = ntr::compute_views_dual(float(w), float(h), float(second_w), float(second_h),
@@ -4103,7 +4104,6 @@ private:
         ntr::set_even_veil(single && view.layout == Layout::Single);
         ntr::set_full_bars(single && view.layout == Layout::Single);
         ring_h_ = single && view.layout == Layout::Single ? float(h) : 0.0f;
-        ring_light_ = ntr::screen_fade(frame, 1);
         // (what hangs on a body - the sword in his hand, a tentacle's thorns - is placed from what the game reads back: in
         // every layout with the one camera, not only Single, else the whip goes through the thorns: issue 540)
         ffcc_seam_raw_read = seam || far_view ? 1 : 0;

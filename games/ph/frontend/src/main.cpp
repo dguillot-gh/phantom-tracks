@@ -4100,6 +4100,7 @@ private:
         }
         const bool split_displays = two_displays && !dual_boss_now;
         s_.dual_boss_active.store(dual_boss_now);
+        ring_light_ = ntr::screen_fade(frame, 1);
         if (two_displays) {
             const int sl_want = ntr::dual_second_layer(ntr::second::layer(), dual_boss_now);
             const ntr::DualViews d = ntr::compute_views_dual(float(w), float(h), float(second_w), float(second_h),
@@ -4126,6 +4127,10 @@ private:
                               hud_here ? frame_hud_count : 0);
             draw_pause_buttons(sl, d.second, layer_wide(sl) ? extra : 0);
             if (sl == 1 && timer_hud) draw_temple_timer(d.second);
+            if (sl == 1) {
+                const ntr::GlPresenter::BentOver bent(*gl_, d.second);
+                draw_chosen(d.second, d.second, layer_wide(1) ? extra : 0, touch_moves, touch_move_count);
+            }
             ntr::second::end();
             }
         } else if (view.layout == Layout::Single || boss_cam || fishing_wide_) {
@@ -4421,7 +4426,6 @@ private:
         ntr::set_even_veil(single && view.layout == Layout::Single);
         ntr::set_full_bars(single && view.layout == Layout::Single);
         ring_h_ = single && view.layout == Layout::Single ? float(h) : 0.0f;
-        ring_light_ = ntr::screen_fade(frame, 1);
         // (Gleeok's heads are placed from what the game reads: without this the two lists have them in two places; in every
         // layout with the one camera, not only Single; the Shooting Range has its own framing)
         ffcc_seam_raw_read = (seam && !range_cam_) || far_view ? 1 : 0;
@@ -4570,14 +4574,7 @@ private:
             draw_vehicle_zones();
             {
                 const ntr::GlPresenter::BentOver bent(*gl_, v.bottom);
-                ntr::ChoiceBox b;
-                const bool lit = (choice_.active && choice_sel_.highlighted_bubble(b)) || (menu_.active && menu_sel_.highlighted(b));
-                if (lit) {  // the choice selector's highlight, or the menu selector's
-                    draw_choice(ntr::choice_place(b, flat, bot_extra, hud_moves, hud_move_count), flat);
-                } else if (ntr::ChoiceBox w; shop_.active && shop_sel_.highlighted(w)) {  // the shop selector's highlight
-                    const bool button = shop_sel_.highlighted_flat();  // (a 2D button: goes with the wide HUD's moves)
-                    draw_choice(ntr::choice_place(w, v.bottom, bot_extra, button ? hud_moves : nullptr,
-                                                  button ? hud_move_count : 0), v.bottom);
+                if (draw_chosen(flat, v.bottom, bot_extra, hud_moves, hud_move_count)) {  // a selector's highlight
                 } else if (aim_active_) {  // the item-aware aiming's marks, else cannon crosshair, else pointer (aim_hud.hpp)
                     if (aim_targeted_) ntr::draw_target_hud(*gl_, v.bottom, bot_extra, targets_.hud());
                     ntr::draw_aim_hud(*gl_, v.bottom, bot_extra, aim_hud_);
@@ -5354,6 +5351,19 @@ private:
     void draw_choice(const ntr::Rect& place, const ntr::Rect& screen) {
         ntr::focus_ring(place, ring_h_ > 0 ? ring_h_ : screen.h, double(SDL_GetTicks()) / 1000.0, ring_light_,
                         [this](const ntr::Rect& r, float radius, uint32_t argb, float border) { gl_->round_rect(r, radius, argb, border); });
+    }
+    // The highlight of the selector that is up: a question's answer or a menu bar's button (on `flat`, the 2D picture), or
+    // a shop's ware (on `bottom`, the touch screen's picture). False: none is up.
+    bool draw_chosen(const ntr::Rect& flat, const ntr::Rect& bottom, int extra, const ntr::HudMove* moves, int count) {
+        ntr::ChoiceBox b;
+        if ((choice_.active && choice_sel_.highlighted_bubble(b)) || (menu_.active && menu_sel_.highlighted(b))) {
+            draw_choice(ntr::choice_place(b, flat, extra, moves, count), flat);
+            return true;
+        }
+        if (!shop_.active || !shop_sel_.highlighted(b)) return false;
+        const bool button = shop_sel_.highlighted_flat();  // (a 2D button: goes with the wide HUD's moves)
+        draw_choice(ntr::choice_place(b, bottom, extra, button ? moves : nullptr, button ? count : 0), bottom);
+        return true;
     }
     float ring_h_ = 0;  // (the window's height in Single, else 0)
     float ring_light_ = 1;  // (the touch screen's own fade: 1 lit, 0 dark)
