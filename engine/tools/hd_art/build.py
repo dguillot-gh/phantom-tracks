@@ -3,6 +3,7 @@
 and .txt (frontend/src/hd_art.cpp reads them). Needs Pillow and a Chromium browser for the SVG.
   python build.py [--browser <path to msedge or chrome>] [--out <folder>]"""
 import argparse
+import importlib
 import pathlib
 import re
 import subprocess
@@ -62,6 +63,12 @@ def cut(svg):
 
 def build(game, browser, out, fit=True):
     art, bs, moves = getattr(drawings, game)(), boards(game), fits(game) if fit else {}
+    try:  # (items_<game>.py: the second pass of the items, drawn on their places already)
+        items = getattr(importlib.import_module(f"items_{game}"), game)()
+    except ModuleNotFoundError:
+        items = {}
+    art.update(items)
+    moves = {n: m for n, m in moves.items() if n not in items}
     for name, (of, px, py, fx, fy) in mirrored(game).items():
         w, h, _ = bs[name]
         art[name] = art.get(name) or f'<g transform="translate({w * int(fx)} {h * int(fy)}) scale({1 - 2 * int(fx)} {1 - 2 * int(fy)}) translate({-int(px)} {-int(py)})">{art[of]}</g>'
