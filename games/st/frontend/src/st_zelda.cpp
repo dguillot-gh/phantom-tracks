@@ -68,6 +68,12 @@ bool her_world(const Mem& m, float& x, float& y, float& z) {
     return true;
 }
 
+// She is Link's to lead: called, she keeps to him till she is told to stay or has a path.
+bool her_follows(const Mem& m) {
+    const uint32_t a = m.r32(kLand + kHer);
+    return main_ram(a) && (m.r32(a + 0xE8) & 0xFF) == 1;
+}
+
 bool link_world(const Mem& m, float& x, float& y, float& z) {
     const uint32_t r = m.r32(kPlayers);
     if (!in_ram(r) || in_ram(m.r32(r + 0x3C))) return false;
@@ -457,7 +463,7 @@ bool Controller::drawn(const Mem& m, const In& in, ntr::TouchSeq& seq, float mag
 }
 
 // Call and stay, while the stick is Link's: each once a press.
-void Controller::orders(const In& in, ntr::TouchSeq& seq, bool aboard, Out& out) {
+void Controller::orders(const Mem& m, const In& in, ntr::TouchSeq& seq, bool aboard, Out& out) {
     if (in.key && (in.call || in.stay)) used_ = true;
     const bool call = in.call && !prev_call_, stay = in.stay && !prev_stay_;
     if (aboard || pen_.on || (in.free_move && steer().mode)) {
@@ -465,17 +471,26 @@ void Controller::orders(const In& in, ntr::TouchSeq& seq, bool aboard, Out& out)
         return;
     }
     if (stay) call_ = 0, out.stay = true;
-    else if (call) call_ = kCall;
+    else if (call) call_ = kCall, call_back_ = call_wait_ = 0;
     if (call_ == 0) return;
     call_--;
-    if (cool_ || seq.busy() || in.touching) return;
+    if (call_wait_ > 0) call_wait_--;
+    if (cool_ || call_wait_ || seq.busy() || in.touching) return;
+    if (call_back_ == 2 && (icons_.on_her || !icons_.call || her_follows(m))) {  // (she comes, or the view went on)
+        call_ = 0;
+        return;
+    }
     if (icons_.on_her) {  // (the view is hers, where "Call" is not shown: it comes back to Link first)
         view_ours_ = pen_.back = false;
-        tap_view(seq);
+        tap_view(seq), call_back_ = 1;
         return;
     }
     if (icons_.call) seq.tap(int(std::lround(icons_.call_box.cx())), int(std::lround(icons_.call_box.cy())));
-    else out.call = true;  // (she is at his side, or comes already)
+    if (icons_.call && call_back_) {  // (the game does not take it while its camera is still on the way: again, if so)
+        call_back_ = 2, call_wait_ = kCallAgain;
+        return;
+    }
+    if (!icons_.call) out.call = true;  // (she is at his side, or comes already)
     call_ = 0;
 }
 
@@ -541,7 +556,7 @@ Out Controller::frame(const Mem& m, const In& in, ntr::TouchSeq& seq) {
             return finish();
         }
     }
-    orders(in, seq, aboard, out);
+    orders(m, in, seq, aboard, out);
     if (!in.free_move) {
         out.link_stands = drawn(m, in, seq, mag, wx, wy, wz, out);
         out.steering = aboard && !icons_.view ? 4 : pen_.on ? 3 : 2;
