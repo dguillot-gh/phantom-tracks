@@ -390,11 +390,10 @@ bool LinkColours::learn(const uint32_t* green, const uint32_t* other, size_t cou
 void LinkColours::apply(float& r, float& g, float& b, float from, float full) const {
     if (!ready_ || !is_green(r, g, b) || g <= r * from) return;
     const float much = std::clamp((g / std::max(r, 0.001f) - from) / (full - from), 0.0f, 1.0f);
-    const float at = std::clamp(brightness(r, g, b), 0.0f, 1.0f) * float(kSteps - 1);
-    const size_t lo = size_t(at), hi = std::min(lo + 1, size_t(kSteps - 1));
-    const float t = at - float(lo);
+    // (the step learn() put this brightness in, so a green of `main` gets just the costume's colour)
+    const auto& to = step_[size_t(std::clamp(brightness(r, g, b), 0.0f, 1.0f) * float(kSteps - 1) + 0.5f)];
     float* const c[3] = {&r, &g, &b};
-    for (size_t k = 0; k < 3; k++) *c[k] += (step_[lo][k] * (1.0f - t) + step_[hi][k] * t - *c[k]) * much;
+    for (size_t k = 0; k < 3; k++) *c[k] += (to[k] - *c[k]) * much;
 }
 
 void LinkCostumeBank::clear() {
