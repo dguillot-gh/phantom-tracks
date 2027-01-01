@@ -82,6 +82,7 @@ struct TargetCandidate {
     bool done = false;          // True if already completed (pressed switch, opened chest, etc.)
     bool free_aim_only = false; // True for bosses/large enemies without verified weak-point offset
     bool can_link_pair = false; // True for posts that support two-point rope/swing chaining
+    bool boss_part = false;     // One of a boss's parts: a direction key takes the one most nearly that way
     bool is_lock_target = false;// True if externally locked on (e.g. enemy lock-on active)
     bool at_edge = false;       // An orb a little off the picture: marked at its edge, and the camera goes there with the pen
 };
@@ -250,7 +251,7 @@ private:
     int find_by_id(const TargetCandidate* valid, int count, uint64_t id) const;
     int pick_best(const TargetCandidate* valid, int count, const TargetInput& in) const;
     int pick_flick(const TargetCandidate* valid, int count, int current_idx,
-                   float dir_x, float dir_y, const uint64_t* skip = nullptr, int skips = 0) const;
+                   float dir_x, float dir_y, const uint64_t* skip = nullptr, int skips = 0, bool keys = false) const;
 
     // The boomerang's way through its targets, and `extra` after them: its points on the touch screen into `out` (kMaxWayPoints
     // of them at most), their number. `fits`: it is no longer than the game allows.

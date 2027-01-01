@@ -70,10 +70,10 @@ int main() {
     st::st_build_target_list(ntr::TargetItemKind::Boomerang, 0.0f, 0.0f, room, 4, out);
     assert(out.count == 4);
 
-    // Stagnox for the whirlwind alone.
+    // Stagnox has no mark: the player aims the whirlwind at him.
     room[1].type_id = 0x46524253u;
     st::st_build_target_list(ntr::TargetItemKind::Whirlwind, 0.0f, 0.0f, room, 4, out, 0, true);
-    assert(out.count == 1 && out.items[0].id == 201);
+    assert(out.count == 0);
     st::st_build_target_list(ntr::TargetItemKind::Boomerang, 0.0f, 0.0f, room, 4, out, 0, true);
     assert(out.count == 1 && out.items[0].id == 200);
 

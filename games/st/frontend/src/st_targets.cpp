@@ -32,7 +32,6 @@ constexpr StTargetRule kStRules[] = {
     { kStTorch,    true, ntr::TargetKind::Torch,     kStItemBoomerang,                             0.50f,  0.0f, false, false, "Torch",          "map object SKDI (the boomerang takes its fire along)", true },
     // Fraaz: a throw through a torch and on to him takes its fire, or ice, along.
     { 0x49434253u, false, ntr::TargetKind::Enemy,    kStItemBoomerang,                             1.00f,  0.0f, false, false, "Fraaz",          "actor ICBS", true },
-    { 0x46524253u, false, ntr::TargetKind::Enemy,    kStItemWhirlwind,                             1.00f,  0.0f, false, false, "Stagnox",        "actor FRBS (the whirlwind blows the cloud off him)", true },
     {0xFFFFFFFFu, false, ntr::TargetKind::Unknown, kStItemNone, 0.0f, 0.0f, false, false, "sentinel", ""},
 };
 
@@ -169,6 +168,7 @@ void st_build_target_list(ntr::TargetItemKind item,
             if ((rule->item_mask & mask) == 0) continue;
             if (rule->free_aim_only || (boss_room && !rule->boss_part)) continue;
             if (cand.at_edge && rule->kind != ntr::TargetKind::Switch && rule->kind != ntr::TargetKind::Torch) continue;
+            cand.boss_part = rule->boss_part;
             const float range = (rule->max_range > 0.0f) ? std::min(rule->max_range, default_range) : default_range;
             if (dist > range) continue;
 

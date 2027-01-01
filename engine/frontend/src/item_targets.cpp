@@ -20,6 +20,7 @@ constexpr float kStickRelease = 0.25f;
 constexpr float kRepeatFirst = 0.45f, kRepeatNext = 0.30f;  // One button: a stick kept out, seconds
 constexpr float kPathWarnDuration = 0.45f;
 constexpr float kAhead = 80.0f;  // pixels: a boomerang thrown at nothing
+constexpr float kKeyEighthDot = 0.924f;  // within 22.5 degrees: the eighth of the circle that is a direction key's own
 constexpr float kMinFlickDot = 0.25f; // ~75-degree cone around flick direction
 
 std::string to_lower_ascii(std::string_view s) {
@@ -180,7 +181,7 @@ int ItemTargetEngine::pick_best(const TargetCandidate* valid, int count, const T
 }
 
 int ItemTargetEngine::pick_flick(const TargetCandidate* valid, int count, int current_idx,
-                                 float dir_x, float dir_y, const uint64_t* skip, int skips) const {
+                                 float dir_x, float dir_y, const uint64_t* skip, int skips, bool keys) const {
     if (count <= 1 || current_idx < 0 || current_idx >= count) return current_idx;
 
     const float dlen = hypot2(dir_x, dir_y);
@@ -207,7 +208,10 @@ int ItemTargetEngine::pick_flick(const TargetCandidate* valid, int count, int cu
         // Favor candidates closer along the flick ray with small perpendicular deviation.
         const float along = dx * ux + dy * uy;
         const float perp = std::fabs(dx * (-uy) + dy * ux);
-        const float cost = along + perp * 2.2f;
+        float cost = along + perp * 2.2f;
+        // Keys have eight directions only: a boss's part in another eighth has a key of its own, one in this eighth does
+        // not. Nearness alone would leave the far one out of reach.
+        if (keys && valid[i].boss_part && dot < kKeyEighthDot) cost += 1000.0f;
         if (cost < best_cost) {
             best_cost = cost;
             best_idx = i;
@@ -454,9 +458,13 @@ TargetOutput ItemTargetEngine::update(const TargetInput& in, const TargetList& c
         const int queued = skips;
         if (past)
             for (int k = 0; k < offs; ++k) skip[skips++] = off_ids_[boom_count_][k];
-        int next_idx = pick_flick(valid, valid_count, sel_idx, flick_dx, flick_dy, skip, skips);
+        int next_idx = pick_flick(valid, valid_count, sel_idx, flick_dx, flick_dy, skip, skips, key_flick);
         if (past && next_idx == sel_idx)  // (nothing behind those taken off: they are there to be chosen again)
-            offs = 0, next_idx = pick_flick(valid, valid_count, sel_idx, flick_dx, flick_dy, skip, queued);
+            offs = 0, next_idx = pick_flick(valid, valid_count, sel_idx, flick_dx, flick_dy, skip, queued, key_flick);
+        // (none left that way: back to one it goes through already, but never to a boss's part, which a second visit only takes
+        // time from)
+        if (queued && next_idx == sel_idx && !valid[sel_idx].boss_part)
+            next_idx = pick_flick(valid, valid_count, sel_idx, flick_dx, flick_dy, nullptr, 0, key_flick);
         // (all taken off again: the one marked can be chosen anew)
         const bool anew = in.one_button && boom_holding_ && boom_count_ == 0;
         if (next_idx == sel_idx && repeat_at_ == kRepeatFirst) miss_ = !anew;
