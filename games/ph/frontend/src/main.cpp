@@ -4627,8 +4627,11 @@ private:
         // (the minimap then without them; the map looked at has them)
         timer_touch_ = timer_touch;
         ph::set_map_timer_off((timer_touch || (single && single_.scene == ntr::SingleScene::Field)) && s_.adventure_art.ok());
-        if ((timer_hud && v.bottom_shown) || (single && single_hints_))  // (the temple's sand and time, which the DS has on the map screen)
+        ntr::Rect timer_at;  // (where it is on the window, for the achievement banner)
+        if ((timer_hud && v.bottom_shown) || (single && single_hints_)) {  // (the temple's sand and time, which the DS has on the map screen)
             draw_temple_timer(v.bottom);
+            if (sand_timer_.shown) timer_at = ph::adventure::timer_rect(v.bottom, v.bottom.h / 192.0f);
+        }
         // (the key hints beside the minimap: "Map", "Hide"; not where its screen shows nothing: the pause screen as it opens,
         // a boss's lair before the fight)
         if (single && single_hints_ && !message_.empty && !s_.menu_bar_open.load())
@@ -4897,7 +4900,7 @@ private:
 #endif
             std::fprintf(stderr, "trophy icons from %s\n", (s_.state_dir.parent_path() / "trophy-icons").string().c_str());
         }
-        s_.achievements.draw_toast(*gl_, w, h, ui, SDL_GetTicks(), [this](int number, float x, float y, float size) {
+        s_.achievements.draw_toast(*gl_, w, h, ui, SDL_GetTicks(), timer_at, [this](int number, float x, float y, float size) {
             const int cell = number >= 0 && size_t(number) < toast_icon_cell_.size() ? toast_icon_cell_[size_t(number)] : -1;
             if (cell < 0 || toast_icon_cols_ <= 0 || toast_icon_rows_ <= 0) return false;
             // (half a pixel in from the cell's edges, so the next cell's never show when it is scaled)

@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "achievement_view.hpp"
+#include "layout.hpp"
 
 namespace ntr {
 class Runtime;
@@ -106,9 +107,17 @@ public:
 
     // Draw the active golden trophy toast banner at the top of the window (OpenGL / GLES). `icon`, if given, draws the
     // player's own icon for trophy `number` in the square at (x, y) and returns false when it has none, so the banner
-    // falls back to its drawn trophy.
+    // falls back to its drawn trophy. `timer`: where the temple's time is on the window, if it is up: the banner is below
+    // it rather than over it. None in a Boss Rush, whose own bar is there.
     using ToastIcon = std::function<bool(int number, float x, float y, float size)>;
-    void draw_toast(GlPresenter& gl, int win_w, int win_h, float ui, uint64_t now_ms, const ToastIcon& icon = {}) const;
+    void draw_toast(GlPresenter& gl, int win_w, int win_h, float ui, uint64_t now_ms, const ntr::Rect& timer,
+                    const ToastIcon& icon = {}) const;
+    // The banner's top: where `banner` has it, or `gap` below `timer` if it would touch that (empty: no timer).
+    static float toast_top(const ntr::Rect& banner, const ntr::Rect& timer, float gap) {
+        const bool touch = timer.w > 0 && timer.h > 0 && banner.x < timer.x + timer.w && timer.x < banner.x + banner.w &&
+                           banner.y < timer.y + timer.h + gap && timer.y < banner.y + banner.h + gap;
+        return touch ? timer.y + timer.h + gap : banner.y;
+    }
 
     // Static catalog of all 67 achievements.
     static const std::vector<AchievementDef>& catalog();

@@ -1080,7 +1080,9 @@ bool Achievements::active_toast(uint64_t now_ms, AchievementToast& out) const {
     return false;
 }
 
-void Achievements::draw_toast(GlPresenter& gl, int win_w, int win_h, float ui, uint64_t now_ms, const ToastIcon& icon) const {
+void Achievements::draw_toast(GlPresenter& gl, int win_w, int win_h, float ui, uint64_t now_ms, const ntr::Rect& timer,
+                              const ToastIcon& icon) const {
+    if (is_suppressed()) return;
     AchievementToast t;
     if (!active_toast(now_ms, t)) return;
 
@@ -1132,7 +1134,9 @@ void Achievements::draw_toast(GlPresenter& gl, int win_w, int win_h, float ui, u
     const float bw = std::min(max_w, badge_w + pad * 3.0f + content_w);
     const float bh = pad * 2.0f + hdr_draw + title_draw + desc_draw + 10.0f * ui;
     const float bx = (float(win_w) - bw) * 0.5f;
-    const float by = -bh + (bh + 14.0f * ui) * slide;
+    // (below the temple's timer it is there at once: sliding in, it would pass over the time)
+    const float rest = 14.0f * ui, top = toast_top({bx, rest, bw, bh}, timer, 6.0f * ui);
+    const float by = top == rest ? -bh + (bh + rest) * slide : top;
 
     // Golden-framed dark trophy card
     gl.fill({bx - 2.0f * ui, by - 2.0f * ui, bw + 4.0f * ui, bh + 4.0f * ui}, 0xF0F5C542u);

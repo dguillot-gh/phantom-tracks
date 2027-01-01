@@ -41,5 +41,10 @@ void draw_wheel(ntr::GlPresenter& gl, const Art& art, bool& uploaded, const ntr:
 // (ph_sand_glass.hpp), at the game's frame `frame`; null: the game's picture of the four.
 void draw_timer(ntr::GlPresenter& gl, const Art& art, bool& uploaded, const sand_timer::Timer& timer, const ntr::Rect& picture,
                 float px, float alpha, bool hd, const SandMotion::Look* sand, uint64_t frame);
+// Where draw_timer draws it, the turning hourglass included.
+inline ntr::Rect timer_rect(const ntr::Rect& picture, float px) {
+    constexpr float kWide = 24.0f + 4 * 13.0f + 7.0f, kGlassOut = 4.5f;  // (draw_timer's spacing)
+    return {picture.x + (picture.w - kWide * px) / 2 - kGlassOut * px, picture.y, (kWide + kGlassOut) * px, 32.0f * px};
+}
 
 }  // namespace ph::adventure
