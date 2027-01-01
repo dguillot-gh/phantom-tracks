@@ -22,7 +22,8 @@ final class MapPlace {
      * @param barWidth  the bar's width: the picture starts there
      * @param buttons   the controls on the left but the D-pad
      * @param dpad      the D-pad's (or stick's) box, or null: the corner may reach over its lower edge, no other place
-     * @param gameButton the game's button in the picture's bottom-left corner (Phantom Hourglass's Menu), or null
+     * @param gameButton the game's button in the picture's bottom-left corner (Phantom Hourglass's Menu,
+     *                   the train's Route), or null
      */
     static float[] place(float screenHeight, float mapHeight, float margin, float barWidth, List<float[]> buttons,
                          float[] dpad, float[] gameButton) {
@@ -60,6 +61,12 @@ final class MapPlace {
         if (dpad != null) all.add(dpad);
         rightOf(above, all, margin);
         return above;
+    }
+
+    /** The train's button in the picture's bottom-left corner (Spirit Tracks): Route, or Menu for a left-handed save.
+     *  `ds`: how many pixels one of the DS's is. */
+    static float[] trainButton(boolean leftHanded, float pictureLeft, float pictureBottom, float ds) {
+        return new float[] {pictureLeft, pictureBottom - 29f * ds, pictureLeft + (leftHanded ? 58f : 38f) * ds, pictureBottom};
     }
 
     // Moved right until it is on none of them (each step passes one, so as many rounds as there are do).

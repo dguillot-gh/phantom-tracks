@@ -527,8 +527,10 @@ public final class DsPad extends View {
             if (c.kind == KIND_DPAD) dpad = box;
             else buttons.add(box);
         }
+        // (a left-handed train has its lever above Menu there: the map goes beside the button, not over it)
+        if (onTrain && trainLeft) buttons.add(trainButton());
         final float[] r = MapPlace.place(getHeight(), defaultMapHeight(), mapMargin(),
-                (getWidth() - pictureWidth()) / 2f, buttons, dpad, gameButton());
+                (getWidth() - pictureWidth()) / 2f, buttons, dpad, onTrain ? (trainLeft ? null : trainButton()) : gameButton());
         return new RectF(r[0], r[1], r[2], r[3]);
     }
 
@@ -538,6 +540,15 @@ public final class DsPad extends View {
         if (!menuBottomLeft) return null;
         final float ds = pictureScale(), left = (getWidth() - pictureWidth()) / 2f, bottom = (getHeight() + 192f * ds) / 2f;
         return new float[] {left, bottom - 28f * ds, left + 56f * ds, bottom};
+    }
+
+    // Spirit Tracks' train has Route or Menu there, and its route map and talks come and go: the whole ride, so that the
+    // map does not jump.
+    private boolean onTrain, trainLeft;
+
+    private float[] trainButton() {
+        final float ds = pictureScale();
+        return MapPlace.trainButton(trainLeft, (getWidth() - pictureWidth()) / 2f, (getHeight() + 192f * ds) / 2f, ds);
     }
 
     private RectF mapRect(Control c) {
@@ -643,6 +654,13 @@ public final class DsPad extends View {
             }
             final boolean f = NativeInput.nativeFluteActive();
             final boolean v = vehicleTouch(NativeInput.nativeVehicleMode());
+            final boolean train = !menuBottomLeft && NativeInput.nativeVehicleMode() != 0;
+            final boolean trainHand = train && NativeInput.nativeShipLeft();
+            if (train != onTrain || trainHand != trainLeft) {
+                onTrain = train;
+                trainLeft = trainHand;
+                invalidate();
+            }
             final int z = NativeInput.nativeZeldaHud();
             if (z != zeldaHud) {
                 zeldaHud = z;

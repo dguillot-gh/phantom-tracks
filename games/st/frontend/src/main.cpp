@@ -1753,6 +1753,7 @@ public:
         const bool game_bar = bar.panel != nullptr;
         const bool left_handed = st::left_handed([this](uint32_t a) { return rt_->peek32(a); });
         s_.left_handed = left_handed;
+        ntr::pad::ship_left.store(left_handed);  // (the phone's minimap keeps off the train's button in the corner: DsPad)
         if (const auto did = bar_press_.step(seq_, bar); did != st::menus::BarPress::Did::Nothing) {
             using Did = st::menus::BarPress::Did;
             std::fprintf(stderr, "showcase: %s (frame %llu)\n", did == Did::Tapped ? "the Menu bar's button tapped"

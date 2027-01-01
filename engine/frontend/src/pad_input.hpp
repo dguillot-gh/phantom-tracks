@@ -76,7 +76,7 @@ extern std::atomic<int> pad_play;          // Button actions (0 off, 1 on); -1: 
 // The vehicle controls on the touch screen (touch_zones.hpp). The game sets the mode (ntr::VehicleMode, 0 none) every
 // frame; DsPad.java asks for it (nativeVehicleMode) and steps aside while it is set, so every finger is the game's.
 extern std::atomic<int> vehicle_mode;
-extern std::atomic<bool> ship_left;       // Phantom Hourglass's lever is at the left edge (its Hand Setting: Left-handed)
+extern std::atomic<bool> ship_left;       // Phantom Hourglass's lever is at the left edge (its Hand Setting: Left-handed); Spirit Tracks' too
 extern std::atomic<int> vehicle_scale;    // the drawn controls' size, percent (100 normal)
 extern std::atomic<int> vehicle_opacity;  // and how solid, percent
 extern std::atomic<int> vehicle_flags;    // bits: 1 the touch zones on, 2 classic stylus, 4 the throttle on the left (3: no drawn train controls)
