@@ -3,7 +3,7 @@
 // RGB6A5 format, and swaps DecodingBuffer in GPU3D_Texcache::GetTexture when normal Link's 64x64 format-5 `main`
 // texture is decoded (before the 3D texture filter, so xBR/HQx also upscale costumes).
 // The games have such a costume for that one texture only. Link in the train's cab (ST, a small model of his own) and
-// his head on the maps get the same colours by LinkColours: what the costume made of each green of `main`.
+// his head on the maps and the clothes' pictures get the same colours by LinkColours: what the costume made of each green of `main`.
 #pragma once
 
 #include <array>
@@ -99,8 +99,9 @@ public:
     // When choice == 0 (Original), returns false immediately without hashing or comparing.
     bool maybe_swap(uint32_t* buf, uint32_t width, uint32_t height, uint32_t fmt, int choice) const;
 
-    // Link in the train's cab (ST): his texture, 32x16 RGB6A5. After load_decoded(); load_from_rom() does it itself.
-    bool load_driver(std::span<const uint32_t> green);
+    // A texture of Link's green clothes that has no costume of its own (RGB6A5): it gets the costumes' colours. After
+    // load_decoded(); load_from_rom() does it itself (ST: Link in the train's cab, the clothes as he is given them).
+    bool add_texture(std::span<const uint32_t> green, uint32_t width, uint32_t height);
 
     // ntr::LinkSprites (ntr/link_sprites.hpp).
     bool recolour_sprite(uint32_t* pixels, int w, int h, int choice) const;
@@ -111,13 +112,16 @@ private:
     uint64_t normal_hash_ = 0;
     std::array<std::vector<uint32_t>, 3> costumes_;  // 0: Red, 1: Blue, 2: Purple
     std::array<LinkColours, 3> colours_;
-    std::vector<uint32_t> driver_;
-    std::array<std::vector<uint32_t>, 3> driver_costumes_;
+    struct Texture {
+        uint32_t width = 0, height = 0;
+        std::array<std::vector<uint32_t>, 4> look;  // as LinkClothes
+    };
+    std::vector<Texture> more_;
     bool ready_ = false;
     bool allow_purple_ = false;
 };
 
-// Whether a 2D sprite (HdArtPiece::id) is a picture of Link in his green clothes, in either game.
+// Whether a 2D sprite (HdArtPiece::id) is a picture of Link in his green clothes, or of the clothes, in either game.
 bool is_link_sprite(uint32_t id);
 
 // Process-wide bank populated once at startup and used by link_costume_swap_callback.

@@ -103,13 +103,12 @@ bool decode_from_nsbtx(std::span<const uint8_t> file, std::string_view tex_name,
     return decode_tex5_rgb6a5(tex.texels, tex.blocks, tex.palette, tex.width, tex.height, out, error);
 }
 
-constexpr uint32_t kDriverWidth = 32, kDriverHeight = 16;
-
-// The pictures of Link's head, 16x16 (HdArtPiece::id, as in tools/hd_art/pieces_*.txt). His head with
+// The pictures of Link's head, 16x16, and one of his clothes (HdArtPiece::id, as in tools/hd_art/pieces_*.txt). His head with
 // the engineer's cap, Zelda's, and the multiplayer game's own are other pictures.
 constexpr uint32_t kLinkPictures[] = {
     // Spirit Tracks: on a map, on another floor or off its edge, two pins; the small map's
     0x4cd3f8ebu, 0xf6058fecu, 0xaab1d435u, 0xd348202eu, 0x60fdf4e8u,
+    0xf7d9a6f3u,  // the clothes in the Collection, 64x64
     // Phantom Hourglass: on a map, a pin, on another floor or off its edge; aboard another ship; a switch
     0xfccacef8u, 0xb2f7d2e5u, 0xdb030c0bu, 0xa9e47388u, 0xd1498c21u,
 };
@@ -400,8 +399,7 @@ void LinkColours::apply(float& r, float& g, float& b, float from, float full) co
 
 void LinkCostumeBank::clear() {
     for (auto& c : colours_) c = {};
-    driver_.clear();
-    for (auto& c : driver_costumes_) c.clear();
+    more_.clear();
     normal_.clear();
     normal_hash_ = 0;
     for (auto& c : costumes_) c.clear();
@@ -434,11 +432,14 @@ bool LinkCostumeBank::load_from_rom(std::span<const uint8_t> rom, bool spirit_tr
     }
 
     if (!load_decoded(normal, red, blue, purple)) return false;
-    if (spirit_tracks) {  // (without it he stays green on the train, no more)
-        std::vector<uint32_t> driver;
-        const std::span<const uint8_t> file = rom_art::nds_file(rom, "Train/driver/green.nsbtx");
-        if (!file.empty() && decode_from_nsbtx(file, "main", "main_pl", driver, nullptr, kDriverWidth, kDriverHeight))
-            load_driver(driver);
+    if (spirit_tracks) {  // (without one of them it stays green, no more)
+        const auto add = [&](const char* path, const char* tex, const char* pal, uint32_t w, uint32_t h) {
+            std::vector<uint32_t> px;
+            const std::span<const uint8_t> file = rom_art::nds_file(rom, path);
+            if (!file.empty() && decode_from_nsbtx(file, tex, pal, px, nullptr, w, h)) add_texture(px, w, h);
+        };
+        add("Train/driver/green.nsbtx", "main", "main_pl", 32, 16);
+        add("Player/get/cloA.nsbtx", "gd_cloA", "gd_cloA_pl", 64, 64);
     }
     return true;
 }
@@ -463,14 +464,16 @@ bool LinkCostumeBank::load_decoded(std::span<const uint32_t> normal, std::span<c
     return true;
 }
 
-bool LinkCostumeBank::load_driver(std::span<const uint32_t> green) {
-    if (!ready_ || green.size() != size_t(kDriverWidth) * kDriverHeight) return false;
-    driver_.assign(green.begin(), green.end());
-    for (size_t i = 0; i < colours_.size(); i++) {
-        driver_costumes_[i] = driver_;
+bool LinkCostumeBank::add_texture(std::span<const uint32_t> green, uint32_t width, uint32_t height) {
+    if (!ready_ || green.empty() || green.size() != size_t(width) * height) return false;
+    Texture t;
+    t.width = width;
+    t.height = height;
+    for (auto& look : t.look) look.assign(green.begin(), green.end());
+    for (size_t i = 0; i < colours_.size(); i++)
         if (colours_[i].ready())
-            for (uint32_t& px : driver_costumes_[i]) px = recolour_rgb6a5(colours_[i], px);
-    }
+            for (uint32_t& px : t.look[i + 1]) px = recolour_rgb6a5(colours_[i], px);
+    more_.push_back(std::move(t));
     return true;
 }
 
@@ -479,7 +482,7 @@ bool is_link_sprite(uint32_t id) {
 }
 
 bool LinkCostumeBank::recolour_sprite(uint32_t* pixels, int w, int h, int choice) const {
-    if (choice <= 0 || choice > 3 || w != 16 || h != 16 || !colours_[size_t(choice - 1)].ready()) return false;
+    if (choice <= 0 || choice > 3 || w <= 0 || h <= 0 || !colours_[size_t(choice - 1)].ready()) return false;
     uint32_t id = 2166136261u;
     for (int i = 0; i < w * h; i++) id = (id ^ (pixels[i] >> 17)) * 16777619u;
     id = ((id ^ uint32_t(w)) * 16777619u ^ uint32_t(h)) * 16777619u;
@@ -512,16 +515,20 @@ uint32_t LinkCostumeBank::recolour_texel(uint32_t rgba, int choice) const {
 size_t LinkCostumeBank::memory_bytes() const {
     size_t total = normal_.size() * sizeof(uint32_t);
     for (const auto& c : costumes_) total += c.size() * sizeof(uint32_t);
+    for (const auto& t : more_)
+        for (const auto& look : t.look) total += look.size() * sizeof(uint32_t);
     return total;
 }
 
 bool LinkCostumeBank::maybe_swap(uint32_t* buf, uint32_t width, uint32_t height, uint32_t fmt, int choice) const {
     if (choice <= 0) return false;
-    if (ready_ && buf && fmt == kFormat5 && width == kDriverWidth && height == kDriverHeight && choice <= 3) {
-        const auto& to = driver_costumes_[size_t(choice - 1)];
-        if (to.empty() || std::memcmp(buf, driver_.data(), driver_.size() * sizeof(uint32_t)) != 0) return false;
-        std::memcpy(buf, to.data(), to.size() * sizeof(uint32_t));
-        return true;
+    if (ready_ && buf && fmt == kFormat5 && choice <= (allow_purple_ ? 3 : 2)) {
+        for (const Texture& t : more_) {
+            const size_t bytes = t.look[0].size() * sizeof(uint32_t);
+            if (width != t.width || height != t.height || std::memcmp(buf, t.look[0].data(), bytes) != 0) continue;
+            std::memcpy(buf, t.look[size_t(choice)].data(), bytes);
+            return true;
+        }
     }
     if (!ready_ || !buf || fmt != kFormat5 || width != kWidth || height != kHeight) return false;
     const int max_choice = allow_purple_ ? 3 : 2;

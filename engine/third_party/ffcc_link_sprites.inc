@@ -1,4 +1,4 @@
-// Link's clothes on the 2D sprites that show him (his head on the maps): their greens in the chosen colour, in the
+// Link's clothes on the 2D sprites that show him (his head on the maps, his clothes in ST's Collection): their greens in the chosen colour, in the
 // picture the DS's pixels are drawn from and in our own drawings of him (ffcc_hd_sprites.inc). Which sprites, and the
 // colours: ntr/link_sprites.hpp. Spliced into GPU2D_OpenGL.cpp. Original (0): nothing here runs.
 extern int FfccLinkCostume;
@@ -32,34 +32,37 @@ static void sprites(const Oam* oam, int count, const u8* vram, u32 mask, const u
     for (int i = 0; i < count; i++)
     {
         const auto& o = oam[i];
-        if (o.Type > 1 || int(o.Size[0]) != 16 || int(o.Size[1]) != 16) continue;
-        u32 px[16 * 16];
-        for (int y = 0; y < 16; y++)
-            for (int x = 0; x < 16; x++)
+        if (o.Type > 1) continue;
+        const int w = int(o.Size[0]), h = int(o.Size[1]);
+        if (w != h || (w != 16 && w != 64)) continue; // (the sizes there are)
+        static u32 px[64 * 64];
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
             {
                 u32 id;
                 if (o.Type == 0)
                 {
                     const u32 b = vram[(o.TileOffset + (x >> 3) * 32 + (y >> 3) * o.TileStride + ((x & 7) >> 1) + ((y & 7) << 2)) & mask];
                     id = (x & 1) ? b >> 4 : b & 15;
-                    px[y * 16 + x] = id ? pal[(o.PalOffset + id) & 255] | 0x10000u | id << 17 : 0;
+                    px[y * w + x] = id ? pal[(o.PalOffset + id) & 255] | 0x10000u | id << 17 : 0;
                 }
                 else
                 {
                     id = vram[(o.TileOffset + (x >> 3) * 64 + (y >> 3) * o.TileStride + (x & 7) + ((y & 7) << 3)) & mask];
-                    px[y * 16 + x] = id ? pal[o.PalOffset * 256 + id] | 0x10000u | id << 17 : 0;
+                    px[y * w + x] = id ? pal[o.PalOffset * 256 + id] | 0x10000u | id << 17 : 0;
                 }
             }
-        if (!FfccLinkSprites->recolour(px, 16, 16, choice())) continue;
-        for (u32& c : px)
+        if (!FfccLinkSprites->recolour(px, w, h, choice())) continue;
+        for (int p = 0; p < w * h; p++)
         {
+            u32& c = px[p];
             // (as 2DSpritePreFS gives them: two steps of 63 for each of 31, the green's half step from bit 15)
             const auto v = [](u32 six) { return (six * 255 + 31) / 63; };
             c = (c >> 16) ? v((c & 31) * 2) | v((c >> 5 & 31) * 2 + (c >> 15 & 1)) << 8 | v((c >> 10 & 31) * 2) << 16 | 0xFF000000u : 0;
         }
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, tex);
-        glTexSubImage2D(GL_TEXTURE_2D, 0, (i & 15) * 64, (i >> 4) * 64, 16, 16, GL_RGBA, GL_UNSIGNED_BYTE, px);
+        glTexSubImage2D(GL_TEXTURE_2D, 0, (i & 15) * 64, (i >> 4) * 64, w, h, GL_RGBA, GL_UNSIGNED_BYTE, px);
     }
 }
 

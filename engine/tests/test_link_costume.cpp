@@ -371,7 +371,8 @@ void test_train_and_maps() {
     driver[0] = hair, driver[1] = skin, driver[2] = 0, driver[3] = dark;
     std::vector<uint32_t> buf = driver;
     CHECK(!bank.maybe_swap(buf.data(), 32, 16, 5, 3));  // (not known yet)
-    CHECK(bank.load_driver(driver));
+    CHECK(!bank.add_texture(driver, 64, 64));
+    CHECK(bank.add_texture(driver, 32, 16));
     CHECK(!bank.maybe_swap(buf.data(), 32, 16, 5, 0) && buf == driver);
     CHECK(!bank.maybe_swap(buf.data(), 16, 32, 5, 3) && buf == driver);
     CHECK(bank.maybe_swap(buf.data(), 32, 16, 5, 3));
@@ -387,7 +388,7 @@ void test_train_and_maps() {
     const std::vector<uint32_t> tree_was = tree;
     CHECK(!bank.recolour_sprite(tree.data(), 16, 16, 3) && tree == tree_was);
     CHECK(!bank.recolour_sprite(tree.data(), 8, 32, 3) && tree == tree_was);
-    CHECK(ntr::is_link_sprite(0x4cd3f8ebu) && ntr::is_link_sprite(0xfccacef8u));
+    CHECK(ntr::is_link_sprite(0x4cd3f8ebu) && ntr::is_link_sprite(0xfccacef8u) && ntr::is_link_sprite(0xf7d9a6f3u));
     CHECK(!ntr::is_link_sprite(0xbc4a5d2cu) && !ntr::is_link_sprite(0xa206eacbu));  // (the engineer's cap, Zelda)
 
     // Our own drawing of him: greens change, black, white, yellow and nothing stay, as does all of it with Original
