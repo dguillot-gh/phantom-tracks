@@ -320,6 +320,13 @@ void test_all_seven_foot_bosses() {
         ram.set_adv_bit(kAdv, 3, 0x01u);
         ram.set_adv_bit(kAdv, 31, 0x01u);
         ram.set_adv_bit(kAdv, 47, 0x01u);
+        // A finished save: every boss room still says that its boss was beaten.
+        const auto room = [](int course) {
+            return ph::boss_rush::kCourseProgress + uint32_t(course) * ph::boss_rush::kCourseProgressSize;
+        };
+        for (const auto& other : bosses) ram.poke32(room(other.course), 0x36u);
+        ram.poke32(kIm + ph::boss_rush::kImEquipped, 0xFFFFFFFFu);  // (and nothing in Link's hand)
+        ram.poke32(kIm + ph::boss_rush::kImEquipTimer, 77u << 16);  // (beside the timer: the rupees)
         const FakeRam before = ram;
 
         ph::boss_rush::PhBossStateAdapter adapter;
@@ -330,6 +337,9 @@ void test_all_seven_foot_bosses() {
 
         // Clear ONLY this boss's defeat flag(s).
         CHECK(adapter.clear_boss_defeated_flag(spec.boss_id));
+        for (const auto& other : bosses) {
+            CHECK(ram.peek32(room(other.course)) == (other.course == spec.course ? 0u : 0x36u));
+        }
         for (uint32_t byte_idx = 0; byte_idx < 52u; ++byte_idx) {
             const uint8_t was = read_u8(before, kAdv + byte_idx);
             const uint8_t now = read_u8(ram, kAdv + byte_idx);
@@ -379,6 +389,22 @@ void test_all_seven_foot_bosses() {
             CHECK(adapter.read_loadout().ammo["bombchus"] == int(ph::boss_rush::kFullBombchus));
         }
         if (has_req("hammer")) CHECK((item0 & (1u << 8)) != 0u);
+
+        // An item without ammo of its own works only once the game counts one of it; one not Link's stays at none.
+        for (const int tool : {2, 3, 6, 8}) {
+            CHECK(read_u16(ram, kAmmo + 2u * uint32_t(tool)) == ((item0 >> tool & 1u) ? 1u : 0u));
+        }
+        // With nothing in Link's hand he gets one of his items, as the game does it; the rupees stay.
+        const uint32_t in_hand = ram.peek32(kIm + ph::boss_rush::kImEquipped);
+        if (item0 & 0x1FCu) {
+            CHECK(in_hand >= 2u && in_hand <= 8u && (item0 >> in_hand & 1u));
+            CHECK(ram.peek32(kIm + ph::boss_rush::kImEquipTimer) == (77u << 16 | 2u));
+            ram.poke32(kIm + ph::boss_rush::kImEquipped, 1u);  // (something in hand: left alone)
+            adapter.write_loadout(adapter.read_loadout());
+            CHECK(ram.peek32(kIm + ph::boss_rush::kImEquipped) == 1u);
+        } else {
+            CHECK(in_hand == 0xFFFFFFFFu);
+        }
 
         // Win seen from adventure flag rising.
         const auto t0 = adapter.sample_telemetry(*entry);

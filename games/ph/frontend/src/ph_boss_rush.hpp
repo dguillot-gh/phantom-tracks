@@ -23,6 +23,12 @@ constexpr uint32_t kPtrItemManager   = 0x027E0FB4u;
 constexpr uint32_t kPtrPlayerManager = 0x027E0FBCu;
 constexpr uint32_t kPtrPlayerLink    = 0x027E0F90u;
 
+// What the game keeps of every course while another is loaded (and saves): CourseProgress[course] (zeldaret/ph Map/Course.hpp),
+// 8 bytes each, the first word its flags (Course::mFlags1). A boss room's say that he was beaten: Gleeok's ice bridge, the
+// chest, the blue light. The course takes them when it is loaded, and gives them back when it is left.
+constexpr uint32_t kCourseProgress = 0x020E9EB0u;
+constexpr uint32_t kCourseProgressSize = 8u;
+
 // PlayerManager offsets.
 constexpr uint32_t kPmMaxHealth  = 0x00u;  // u16 quarter-hearts
 constexpr uint32_t kPmHealth     = 0x02u;  // u16 quarter-hearts
@@ -33,6 +39,8 @@ constexpr uint32_t kPmShipHealth = 0x06u;  // s16
 constexpr uint32_t kLinkHealth   = 0x0Au;  // u16 quarter-hearts
 
 // ItemManager offsets (matches achievements.cpp & ph_adventure.hpp / zeldaret/ph ItemManager.hpp).
+constexpr uint32_t kImEquipped        = 0x000u;  // s32 item in Link's hand (-1 none)
+constexpr uint32_t kImEquipTimer      = 0x020u;  // u16 frames until its model is loaded
 constexpr uint32_t kImHourglassFrames = 0x00Cu;  // u32 (90000 = 25:00)
 constexpr uint32_t kImAmmoPtr         = 0x0B0u;  // u16 (*)[11]
 constexpr uint32_t kImQuiverSize      = 0x0B4u;  // u16 (0..2 -> max 20, 30, 50)
@@ -108,7 +116,8 @@ public:
     // course in [0, 70] excluding demo courses [52, 55], and same course for 60 frames in a row.
     bool is_in_game_for_course(int current_course);
     bool is_in_game() { return is_in_game_for_course(read_stage()); }
-    // Clears the defeat flag(s) of the chosen boss only and resets defeat trackers.
+    // Clears the defeat flag(s) of the chosen boss only, with what the game keeps of his room, and resets defeat trackers.
+    // To be called before the jump to his room, away from it.
     bool clear_boss_defeated_flag(const std::string& boss_id);
     // Clears Blaaz's defeated flag (AdventureFlags byte 3, bit 0x20) and resets defeat trackers.
     bool clear_blaaz_defeated_flag() { return clear_boss_defeated_flag("ph_blaaz"); }
@@ -137,6 +146,7 @@ private:
     bool write_adv_bit(uint32_t adv_ptr, uint32_t byte_idx, uint8_t mask, bool value) const;
     bool read_item_bit(uint32_t im_ptr, int word, int bit) const;
     void set_item_bit(uint32_t im_ptr, int word, int bit) const;
+    void give_tool(uint32_t im_ptr, int item) const;
     bool clear_item_bit(uint32_t im_ptr, int word, int bit) const;
 
     bool usa_supported_ = false;
