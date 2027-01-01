@@ -183,7 +183,5 @@ bool place_by(const Peek& peek, uint32_t held, float facing, Place& out);
 bool enemy_near(const Peek& peek, const Release& rel, float lx, float ly, float lz);
 // The way Link faces (his world angle, radians), as the prompt reads it; false (and `facing` left) when not known.
 bool link_heading(const Peek& peek, float& facing);
-// Where that angle is: its address (a halfword, 0x10000 a turn), or 0.
-uint32_t link_heading_at(const Peek& peek);
 
 }  // namespace st::prompt

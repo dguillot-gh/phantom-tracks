@@ -70,6 +70,8 @@ uint32_t g_act_drop = 0;   // ... or what he carries: the button that throws it 
 // Lock-on: the way to the enemy (a world angle), how far, whether he looks there; and the way he walks meanwhile (-1: none).
 bool g_locked = false, g_lock_face = false;
 uint32_t g_lock_angle = 0;
+int g_aim_face = -1, g_aim_shown = 0;  // (set_aim_face: where to, and as he stands by now)
+uint64_t g_aim_frame = 0;
 float g_lock_far = 0;
 int g_walk_angle = -1;
 uint32_t g_touch = 0;                    // the touch movement's object, whose angles a stroke goes by
@@ -182,6 +184,7 @@ void set_lock(const Locked* to) {
     g_lock_angle = uint32_t(int32_t(std::lround(to->angle * (65536.0 / 6.283185307179586)))) & 0xFFFFu;
     g_lock_far = to->distance, g_lock_face = to->face;
 }
+void set_aim_face(float angle) { g_aim_face = int(std::lround(angle * (65536.0 / 6.283185307179586))) & 0xFFFF; }
 uint32_t lock_pace(uint32_t distance, uint32_t angle) {
     if (!g_locked || !g_active) return distance;
     return std::abs(int(int16_t(uint16_t(angle - g_lock_angle)))) > 0x1800 ? std::min(distance, kLockPace) : distance;
@@ -259,6 +262,16 @@ extern "C" void st_pad_face_pre(NtrCpu* c) {
     g_walk_angle = -1;
 }
 extern "C" void st_pad_face_post(NtrCpu* c, const uint32_t*) {
+    if (const int to = std::exchange(g_aim_face, -1); to >= 0) {
+        const uint32_t at = link_angle_at(c);
+        if (!at) return;
+        constexpr int kMost = 0x5B0;  // (8 degrees a frame)
+        if (g_frame - g_aim_frame > 2) g_aim_shown = int(ntr_rd16(c, at));
+        g_aim_shown = (g_aim_shown + std::clamp(int(int16_t(uint16_t(to - g_aim_shown))), -kMost, kMost)) & 0xFFFF;
+        g_aim_frame = g_frame;
+        ntr_wr16(c, at, uint32_t(g_aim_shown));
+        return;
+    }
     if (!g_active || !g_locked || !g_lock_face || g_act.on() || g_free <= 0) return;
     const uint32_t at = link_angle_at(c);
     if (!at) return;

@@ -129,6 +129,9 @@ struct Locked {
     bool face = true;
 };
 void set_lock(const Locked* to);
+// This frame Link, aiming by hand with the bow not drawn yet, turns towards `angle` (radians, 0 towards +z): the
+// over-shoulder aim's (shoulder_aim.hpp). The game itself turns him only once it is drawn.
+void set_aim_face(float angle);
 uint32_t lock_pace(uint32_t distance, uint32_t angle);  // a stylus distance (fx32 pixels) this way: locked on, no run round it or away
 uint32_t lock_way(uint32_t angle);                      // the way he walks: a stroke begun locked on goes at the enemy, whatever the stick says
 // The game was built from a D-pad patched ROM that Button actions take over from (main.cpp: st_actions.hpp's
