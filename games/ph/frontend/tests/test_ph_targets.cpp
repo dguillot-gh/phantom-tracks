@@ -103,6 +103,14 @@ int main() {
     ph::ph_build_target_list(ntr::TargetItemKind::GrappleHook, 0.0f, 0.0f, 0, room, 5, out, true);
     assert(out.count == 1 && out.items[0].id == 204 && out.items[0].can_link_pair);
 
+    // One that runs out of the touch screen is thrown at by its edge while it is still there itself, and let go after that.
+    room[0].screen_x = 243.0f, room[0].level_x = 262.0f;
+    ph::ph_build_target_list(ntr::TargetItemKind::Boomerang, 0.0f, 0.0f, 0, room, 1, out, true);
+    assert(out.count == 1 && out.items[0].aim_x == 253.0f);
+    room[0].screen_x = 290.0f, room[0].level_x = 300.0f;
+    ph::ph_build_target_list(ntr::TargetItemKind::Boomerang, 0.0f, 0.0f, 0, room, 1, out, true);
+    assert(out.count == 0);
+
     std::puts("test_ph_targets: ALL PASSED");
     return 0;
 }

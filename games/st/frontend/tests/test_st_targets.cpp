@@ -77,6 +77,14 @@ int main() {
     st::st_build_target_list(ntr::TargetItemKind::Boomerang, 0.0f, 0.0f, room, 4, out, 0, true);
     assert(out.count == 1 && out.items[0].id == 200);
 
+    // One that runs out of the touch screen is thrown at by its edge while it is still there itself, and let go after that.
+    room[0].screen_x = 243.0f, room[0].level_x = 262.0f;
+    st::st_build_target_list(ntr::TargetItemKind::Boomerang, 0.0f, 0.0f, room, 1, out, 0, true);
+    assert(out.count == 1 && out.items[0].aim_x == 253.0f);
+    room[0].screen_x = 290.0f, room[0].level_x = 300.0f;
+    st::st_build_target_list(ntr::TargetItemKind::Boomerang, 0.0f, 0.0f, room, 1, out, 0, true);
+    assert(out.count == 0);
+
     std::puts("test_st_targets: ALL PASSED");
     return 0;
 }

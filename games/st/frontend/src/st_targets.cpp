@@ -146,6 +146,10 @@ void st_build_target_list(ntr::TargetItemKind item,
                       item == ntr::TargetItemKind::Whirlwind;
         cand.aim_x = e.level_x, cand.aim_y = e.level_y;
         // These go to the very place the pen is at, so it has to be on the touch screen, not on a wide picture's sides.
+        // (one on the move by the edge is aimed at ahead of itself, past it: then at the edge, as long as it is there itself; the
+        // boomerang's reach is some pixels more)
+        const float over = item == ntr::TargetItemKind::Boomerang ? 12.0f : 0.0f;
+        if ((item == ntr::TargetItemKind::Boomerang || item == ntr::TargetItemKind::Bomb) && cand.screen_x >= 2.0f - over && cand.screen_x <= 253.0f + over) cand.aim_x = std::clamp(cand.aim_x, 2.0f, 253.0f);
         const float pen_x = cand.has_aim ? cand.aim_x : cand.screen_x;
         if ((item == ntr::TargetItemKind::Boomerang || item == ntr::TargetItemKind::Bomb || item == ntr::TargetItemKind::Whip) && (pen_x < 2.0f || pen_x > 253.0f)) continue;
         cand.on_screen = e.on_screen;
