@@ -15,6 +15,7 @@
 //   data_027e0d8c +0x04 -> her states: +0x20 the state, +0x24 the state to take when her update ends (0x60: none; she
 //               takes it with her own setter, func_ov093_02171004), +0x30 -> the state's own data
 // Her states come in groups (the table at ov093 02177d1c). The ones used here:
+//   56 / 57 standing and walking as herself in the last battle
 //   00-05 standing (00 and 01 where she follows Link, else 02-05), 06 / 07 walking her path (07: it ends on a target), 09 coming to Link ("Call")
 //   0C not in a Phantom; 0D-11 swings (0E ends by itself after 42 frames); 12-1E hit, stunned, falling
 //   1F behind her shield, for as long as its data's +0x50 counts down from (the game puts 30 there at every hit)

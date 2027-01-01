@@ -295,10 +295,12 @@ void reach(Steer& s, const Camera& cam, bool start, float& x, float& y, float& z
         if (f.inside) s.good_x = f.x, s.good_z = f.z;
         else x = s.good_x, z = s.good_z;
     }
+    float sx = 0, sy = 0;
+    const bool seen = project(cam, x, y, z, sx, sy);
+    if (s.still && !start && !(seen && sx >= 10 && sx <= 246 && sy >= 10 && sy <= 182)) x = s.good_x, z = s.good_z;
     f.got = false, f.ask = true, f.x = x, f.y = y, f.z = z;
     s.looking = true;
-    float sx, sy;
-    if (!project(cam, x, y, z, sx, sy)) return;
+    if (!seen || s.still) return;
     const float over[2] = {sx - std::clamp(sx, kZoneX0, kZoneX1), sy - std::clamp(sy, kZoneY0, kZoneY1)};
     for (int i = 0; i < 2; i++) {
         float dx, dz;

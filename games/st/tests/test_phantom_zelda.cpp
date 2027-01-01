@@ -175,6 +175,8 @@ void herself() {  // in Hyrule Castle: she walks, draws, comes and stays, and th
     in.lx = 1, step();
     CHECK(!(g.get(z::kLand + 0x104) & 0x20));
     in = {}, in.call = true, step();
+    g.be(0x56);  // (free in the last battle)
+    CHECK(can_control_phantom_now(g.a.context()) && !g.a.context().busy);
     for (const int s : {0x0C, 0x51, 0x5A}) {  // (a spirit; the last battle)
         g.be(s);
         CHECK(!can_control_phantom_now(g.a.context()));

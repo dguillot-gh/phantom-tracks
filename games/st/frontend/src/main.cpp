@@ -1817,7 +1817,8 @@ public:
             if (zi.on) {
                 std::vector<ntr::ObjRect> objs;
                 uint32_t oseq = 0;
-                st::touch_objs(1, objs, oseq);
+                st::zelda::steer().still = st::touch_objs_3d(objs);  // (two-screen 3D: the last battle)
+                if (!st::zelda::steer().still) st::touch_objs(1, objs, oseq);
                 zi.icons = st::zelda::find_icons(objs);
                 zi.cam.ok = st::prompt::camera().get(peek, zi.cam.m);  // (the action prompt's camera: st_prompt.hpp)
             }
