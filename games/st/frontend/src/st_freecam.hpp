@@ -29,6 +29,7 @@
 #include <initializer_list>
 
 #include "free_camera.hpp"
+#include "shoulder_aim.hpp"
 
 namespace st::freecam {
 
@@ -54,8 +55,10 @@ inline ntr::freecam::Limits limits_for(const char* scene, int room) {
 
 // The one the hooks apply (game thread).
 ntr::freecam::FreeCam& state();
-// Over-shoulder bow aim blend layered on the same play camera (off by default, USA outdoors).
-ntr::freecam::ShoulderAim& shoulder();
+// The over-shoulder bow aim on the same camera (shoulder_aim.hpp; off by default).
+ntr::shoulder::Aim& shoulder();
+// This is a room of "Take 'Em All On" (its invisible walls are left out of the way, st_low_camera.hpp).
+void set_arena(bool on);
 // The setting, for the hooks (main.cpp, each frame); on a release with the hooks only.
 void set_enabled(bool on);
 bool enabled();

@@ -12,8 +12,8 @@ bool on_screen(const prompt::Matrices* cam, const In& in, float x, float y, floa
 
 uint32_t LockOn::pick(const prompt::Here& link, const prompt::Matrices* cam, const In& in, int but) const {
     const float fx = std::sin(link.facing), fz = std::cos(link.facing);
-    uint32_t found = 0;
-    float best = 1e9f;
+    uint32_t found = 0, unseen = 0;
+    float best = 1e9f, best_unseen = 1e9f;
     for (const prompt::Foe& e : foes_) {
         const float d = std::hypot(e.x - link.x, e.z - link.z);
         if (d > kFar || std::fabs(e.y - link.y) > kHigh) continue;
@@ -24,11 +24,13 @@ uint32_t LockOn::pick(const prompt::Here& link, const prompt::Matrices* cam, con
         }
         if (had) continue;
         float sx, sy;
-        if (!on_screen(cam, in, e.x, e.y + e.up, e.z, sx, sy)) continue;
+        const bool seen = on_screen(cam, in, e.x, e.y + e.up, e.z, sx, sy);
+        if (!seen && !in.around) continue;
         const float s = score(d, d > 0.05f ? ((e.x - link.x) * fx + (e.z - link.z) * fz) / d : 1.0f);
-        if (s < best) best = s, found = e.ref;
+        if (seen && s < best) best = s, found = e.ref;
+        if (!seen && s < best_unseen) best_unseen = s, unseen = e.ref;
     }
-    return found;
+    return found ? found : unseen;
 }
 
 void LockOn::lock(uint32_t actor) {

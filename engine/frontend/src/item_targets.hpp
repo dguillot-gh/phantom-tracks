@@ -119,6 +119,18 @@ struct TargetList {
         items[count++] = c;
         return true;
     }
+    // This one alone (the view is on its way to it).
+    void only(uint64_t id) {
+        int n = 0;
+        for (int i = 0; i < count; i++)
+            if (items[i].id == id) items[n++] = items[i];
+        count = n;
+    }
+    bool has(uint64_t id) const {
+        for (int i = 0; i < count; i++)
+            if (items[i].id == id) return true;
+        return false;
+    }
     // Locked on to an enemy that cannot be marked (too far, or on a wide picture's side, where the pen does not reach):
     // no other is taken for it. Without a target the item goes towards the enemy (AimCtx::lock).
     void only_locked(uint64_t lock) {

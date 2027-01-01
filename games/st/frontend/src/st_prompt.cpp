@@ -143,6 +143,25 @@ bool project(const Matrices& m, float wx, float wy, float wz, float& sx, float& 
     return sx > -512 && sx < 768 && sy > -512 && sy < 704;
 }
 
+bool way_to(const Matrices& m, float x, float y, float z, float sx, float sy, float& way) {
+    // clip = A (x, z, 1) on that level; the point's own two equations, for x and z
+    const auto clip = [&](float wx, float wz, int j) {
+        float v[3];
+        for (int i = 0; i < 3; i++) v[i] = wx * m.c[i] + y * m.c[3 + i] + wz * m.c[6 + i] + m.c[9 + i];
+        return v[0] * m.p[j] + v[1] * m.p[4 + j] + v[2] * m.p[8 + j] + m.p[12 + j];
+    };
+    const float nx = sx / 128.0f - 1.0f, ny = 1.0f - sy / 96.0f;
+    const auto e = [&](float wx, float wz, int j, float n) { return clip(wx, wz, j) - n * clip(wx, wz, 3); };
+    const float a0 = e(x, z, 0, nx), b0 = e(x, z, 1, ny);
+    const float ax = e(x + 1, z, 0, nx) - a0, az = e(x, z + 1, 0, nx) - a0, bx = e(x + 1, z, 1, ny) - b0, bz = e(x, z + 1, 1, ny) - b0;
+    const float det = ax * bz - az * bx;
+    if (std::fabs(det) < 1e-9f) return false;
+    const float dx = (az * b0 - bz * a0) / det, dz = (bx * a0 - ax * b0) / det;
+    if (std::hypot(dx, dz) < 0.05f || clip(x + dx, z + dz, 3) < 0.01f) return false;  // (on him; or above the horizon)
+    way = std::atan2(dx, dz);
+    return true;
+}
+
 void cannon_targets(const Peek& peek, const Matrices& cam, int wide_extra, std::vector<ntr::CannonTarget>& out) {
     constexpr float kFar = 36.0f;  // (the cannon's reach, from the camera, which rides just behind the train)
     constexpr auto id = [](const char* s) {

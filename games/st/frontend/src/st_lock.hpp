@@ -29,6 +29,7 @@ struct In {
     bool able = false;  // the setting on, Link on foot and the player's, Zelda not with him
     float margin = 0;   // the touch screen's wide margins, DS pixels each side
     bool item = false;  // an item is out: what it is aimed at stays, seen or not, while it lives and is near
+    bool around = false;  // the view shows one side of him only (the over-shoulder aim): with none in it, one out of it will do
 };
 
 class LockOn {

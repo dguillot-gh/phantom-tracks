@@ -116,6 +116,7 @@ extern "C" void st_pad_face_post(NtrCpu* c, const uint32_t* args);
 extern "C" void st_freecam_restore(NtrCpu* c);  // (st_freecam.cpp)
 extern "C" int st_freecam_place(NtrCpu* c);
 extern "C" void st_freecam_angle(NtrCpu* c, const uint32_t* args);
+extern "C" int st_companion_draw(NtrCpu* c);
 extern "C" int st_pad_move(NtrCpu* c);
 extern "C" int st_pad_action(NtrCpu* c);
 extern "C" int st_pad_a_hold(NtrCpu* c);
@@ -456,6 +457,7 @@ void* find_hook(const char* name) {
         {"st_freecam_restore", reinterpret_cast<void*>(&st_freecam_restore)},
         {"st_freecam_place", reinterpret_cast<void*>(&st_freecam_place)},
         {"st_freecam_angle", reinterpret_cast<void*>(&st_freecam_angle)},
+        {"st_companion_draw", reinterpret_cast<void*>(&st_companion_draw)},
         {"st_pad_move", reinterpret_cast<void*>(&st_pad_move)},
         {"st_pad_action", reinterpret_cast<void*>(&st_pad_action)},
         {"st_pad_a_hold", reinterpret_cast<void*>(&st_pad_a_hold)},

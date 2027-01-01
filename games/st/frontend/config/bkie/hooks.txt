@@ -35,6 +35,8 @@ ov000 020764a0 before st_camera_planes           # func_ov000_020764c0: the came
 ov000 02077c24 before st_freecam_restore         # func_ov000_02077c44
 ov000 02077e7c at     st_freecam_place =e59a212c  # ...ldr r2, [r10, #0x12c]
 ov000 02078678 after  st_freecam_angle           # UnkStruct_027e09bc_0C::func_ov000_02078698: the angle for a way on the screen
+# The over-shoulder aim (frontend/src/shoulder_aim.hpp): Zelda's spirit beside Link is not drawn while that view is in.
+ov031 020ec1b4 instead st_companion_draw        # ActorUnkZLSL::vfunc_2C: her model, drawn (it changes nothing else)
 
 # IRQ dispatch: enters OS_IrqHandler_ThreadSwitch explicitly (frontend/src/st_hooks.cpp).
 itcm 01ffbd70 replace st_os_irq_handler        # OS_IrqHandler
