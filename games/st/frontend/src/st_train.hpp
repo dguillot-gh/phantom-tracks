@@ -89,8 +89,9 @@ enum class Boost { None, One, Both };                          // L or R held; b
 constexpr Speeds kGameSpeeds = {-143, 50, 115, 50, 193, 20, 12};  // the game's own
 // The speeds to drive at. `play`: Button actions, with d0k3's QoL patch's train overdrive (2nd gear and reverse 1.5 times the
 // game's, and the boosts). `setting`, "Train speed" (0 Normal, 1 1.5x, 2 2x): 2nd gear, reverse and the brake that many
-// times those, so a stop takes as long as before. Never 1st gear: above 143 for 3 seconds past a speed limit sign a
-// passenger minds (measured in the USA release's code), and 1st gear is the way to keep to one. The boost is its own.
+// times those, so a stop takes as long as before; 1st gear too, but never above kSignLimit, as it is the way to keep to a
+// speed limit sign. The boost is its own, and faster than any of them.
+constexpr int32_t kSignLimit = 143;  // faster than this for 3 seconds past the sign, a passenger minds (USA 0x021048F4)
 Speeds speeds(bool play, Boost boost, int setting);
 
 // What the game shows of the train this frame.

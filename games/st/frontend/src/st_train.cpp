@@ -30,6 +30,7 @@ Speeds speeds(bool play, Boost boost, int setting) {
     Speeds v = play ? kTuned : kGameSpeeds;
     const int half = setting == 2 ? 4 : setting == 1 ? 3 : 2;  // (in halves)
     for (int32_t* x : {&v.reverse, &v.reverse_acc, &v.fast, &v.fast_acc, &v.decel}) *x = *x * half / 2;
+    v.slow = std::min(v.slow * half / 2, kSignLimit);
     return v;
 }
 

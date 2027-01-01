@@ -636,7 +636,7 @@ static void test_mouse_grid() {
 }
 
 // The speeds (the "Train speed" setting, the boosts): Normal is what v0.2.9 drove at, 1st gear never goes past the speed
-// limit signs' 143, a boost is the same at every setting and always the fastest.
+// limit signs' 143, each setting is faster than the one before, a boost is the same at every setting and always the fastest.
 static void test_speeds() {
     using st::train::Boost, st::train::Speeds, st::train::speeds;
     CHECK(speeds(false, Boost::None, 0) == st::train::kGameSpeeds);
@@ -650,8 +650,12 @@ static void test_speeds() {
     for (const bool play : {false, true})
         for (int s = 0; s < 3; s++) {
             const Speeds v = speeds(play, Boost::None, s), b = speeds(true, Boost::One, s);
-            CHECK(v.slow == 115 && v.slow_acc == 50);
-            CHECK(v.fast < b.fast && v.reverse > b.reverse && b == speeds(true, Boost::One, 0));
+            CHECK(v.slow == (s ? st::train::kSignLimit : 115) && v.slow < v.fast);
+            if (s) {
+                const Speeds under = speeds(play, Boost::None, s - 1);
+                CHECK(v.fast > under.fast && v.reverse < under.reverse && v.slow >= under.slow);
+            }
+            CHECK(v.fast < b.fast && v.slow < b.slow && v.reverse > b.reverse && b == speeds(true, Boost::One, 0));
             const int at_normal = speeds(play, Boost::None, 0).fast / speeds(play, Boost::None, 0).decel;
             CHECK(v.fast / v.decel <= at_normal + 1);  // (game updates to stop)
         }

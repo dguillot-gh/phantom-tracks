@@ -470,9 +470,9 @@ In the fog before the Ghost Ship, and nowhere else, the ship has a wheel to stee
 | Boost (with Button actions on) | Hold L or R, both for more | Hold Q or E, both for more |
 | Route map | Top face button (Y) | R, or click Route |
 
-**Train speed** (Settings, Game; Normal by default) makes 2nd gear and reverse 1.5 or 2 times as fast, and the brake as much
-stronger. 1st gear stays slow: use it where a sign gives a speed limit and a passenger is on board. The boost is the same at
-every setting, and its button stands beside the lever while the train moves (Ship and train hints). It needs Button actions;
+**Train speed** (Settings, Game; Normal by default) makes the train 1.5 or 2 times as fast, forward and in reverse, with nothing
+held, and its brake as much stronger. 1st gear goes only as fast as the speed limit signs allow with a passenger on board. The
+boost is the same at every setting and always faster, and its button stands beside the lever while the train moves (Ship and train hints). It needs Button actions;
 Train speed does not. Stages with their own speeds, as the Dark Realm, keep them.
 
 Catching a rabbit: either stick or the arrow keys move the crosshair, and the Fire button (the bottom face button), X or F throws the net; with

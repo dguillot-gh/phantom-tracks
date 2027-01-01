@@ -339,10 +339,10 @@ void game_rows(const MenuState& s, std::vector<MenuRow>& out) {
         // (a patched ROM: the patch has its own speeds)
         r = choice(kRowTrainSpeed, "train.speed", tr("Train speed", "Velocidad del tren"), {tr("Normal", "Normal"), "1.5x", "2x"},
                    s.rom_patched ? 0 : std::clamp(s.train_speed, 0, 2),
-                   tr("How fast the train goes in 2nd gear and in reverse. 1st gear stays slow, for the speed limits. With Button "
-                      "actions on, holding L or R (Q or E on the keyboard) is a boost at any setting, both for more.",
-                      "Qué tan rápido va el tren en 2.ª marcha y marcha atrás. La 1.ª sigue lenta, para los límites de velocidad. Con "
-                      "Acciones con botones, mantener L o R (Q o E en el teclado) es un turbo con cualquier ajuste; los dos, más."),
+                   tr("How fast the train goes: 1.5 or 2 times its own speed. 1st gear keeps to the speed limit signs. Holding L or R "
+                      "still boosts it, with Button actions on.",
+                      "Qué tan rápido va el tren: 1.5 o 2 veces su velocidad. La 1.ª marcha respeta las señales de límite. Mantener L o R "
+                      "sigue dando un turbo, con Acciones con botones."),
                    {true, !s.rom_patched, !s.rom_patched});
         if (s.rom_patched) r.reason = tr("The patched game has its own train speeds.", "El juego parcheado tiene sus propias velocidades.");
         out.push_back(std::move(r));

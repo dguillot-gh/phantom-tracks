@@ -976,7 +976,7 @@ std::vector<ntr::launcher::Option> build_options(const std::map<std::string, std
                         std::clamp(std::atoi(get("zelda_move", "0").c_str()), 0, 2), {}, Kind::Stepper,
                         int(Category::Game), "Draw her path, walk her, or Direct: every order on buttons (USA release)", "zelda_move"});
         opts.push_back({"Train speed", {"Normal", "1.5x", "2x"}, std::clamp(std::atoi(get("train_speed", "0").c_str()), 0, 2),
-                        {}, Kind::Stepper, int(Category::Game), "2nd gear and reverse (ST). Hold L or R to boost", "train_speed"});
+                        {}, Kind::Stepper, int(Category::Game), "Train speed multiplier while driving (ST)", "train_speed"});
     }
     if (game_id.empty() || game_id == "ph") {
         opts.push_back({"Ship controls", {"Off", "On"}, get("ship_controls", "1") == "0" ? 0 : 1, {}, Kind::Toggle,
