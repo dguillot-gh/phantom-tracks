@@ -104,6 +104,12 @@ void reads() {
         g.set(kHer + 0x84, 0x70 + 0x10 * i);
         CHECK(g.a.context().form == forms[i]);
     }
+    actor(g, 0, z::fcc('P', 'H', 'E', 'Y'), 1, 1, 3);
+    g.set(kHer + 0x84, 0xF0);  // herself, in the castle: the stick can be hers, and there is nothing to send her to
+    CHECK(can_control_phantom_now(g.a.context()) && g.a.context().form == PhantomForm::Herself && z::herself(g.mem()));
+    std::vector<PhantomTarget> none;
+    g.a.targets(g.a.context(), none);
+    CHECK(none.empty());
     g.set(kHer + 0x84, 0xB0);
     CHECK(phantom_gate(g.a.context()) == PhantomGate::NotInPhantom);
     g.set(kHer + 0x84, 0x70);

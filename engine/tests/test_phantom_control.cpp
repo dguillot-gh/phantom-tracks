@@ -399,8 +399,28 @@ void companion() {  // the answers both games' companions share (companion_contr
 }
 }  // namespace
 
+void herself() {  // not in a Phantom: she walks, waits and comes, and no more
+    Rig r;
+    r.g.c.form = PhantomForm::Herself, r.hers();
+    CHECK(r.out.state == S::ZeldaDirect);
+    r.in.attack = r.in.action = r.in.eyes = r.in.shield = true, r.step(3);
+    CHECK(r.g.take().empty() && !r.out.takes_eyes && !r.out.takes_camera && r.out.takes_stick && r.out.takes_attack);
+    r.in = {}, r.step(), r.in.swap = r.in.swap_is_shield = true, r.step(30);
+    CHECK(r.g.take().empty());  // (LT held: no shield)
+    r.in = {}, r.step(), r.in.lx = 1, r.step();
+    CHECK(r.g.take() == "steer ");
+    r.in = {}, r.step(), r.tap_swap(), r.g.take();
+    CHECK(r.out.state == S::LinkActive);
+    r.in.call = true, r.step(), r.in.call = false, r.step();
+    CHECK(r.g.take() == "call ");
+    r.in.stay = true, r.step(), r.in.stay = false, r.step();
+    CHECK(r.g.take() == "stop ");
+    r.in.swap = true, r.in.lx = 1, r.step(30), r.in = {}, r.step();
+    CHECK(r.g.take().find("walk ") != std::string::npos && r.g.path_n > 4);
+}
+
 int main() {
-    companion(), gate(), off(), swap(), gives_her_up(), riding(), orders(), drawn_path(), mouse(), fights(), wrecker(), eyes(), things();
+    companion(), gate(), off(), swap(), gives_her_up(), riding(), orders(), drawn_path(), herself(), mouse(), fights(), wrecker(), eyes(), things();
     if (failures) return std::fprintf(stderr, "%d failure(s)\n", failures), 1;
     std::puts("phantom control: ok");
     return 0;

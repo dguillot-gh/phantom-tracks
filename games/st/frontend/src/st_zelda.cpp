@@ -18,6 +18,7 @@ constexpr uint32_t kTableMax = 1024;  // (entries walked at most in a manager's 
 constexpr uint32_t kBack = 0x10, kPts = 0x880, kPtsEnd = 0x884, kPtsRoom = 0x888, kPtsStore = 0x3D0;
 constexpr uint32_t kOffs = 0xAE8, kOffsEnd = 0xAEC, kOffsRoom = 0xAF0, kOffsStore = 0x890, kIndex = 0xAF8;
 constexpr uint32_t kHer = 0x328;   // (land record: her actor)
+constexpr uint32_t kHerKind = 0x84;  // (her actor: bits 4-7, what she is: 7-10 a Phantom's kind, 15 herself)
 constexpr uint32_t kFace = 0x24;   // (her actor: the facing, u16)
 }  // namespace
 
@@ -101,6 +102,11 @@ bool in_phantom(const Mem& m) {
     return main_ram(a) && (m.r32(a + 0x80) & 0xFF) == 1;
 }
 
+bool herself(const Mem& m) {
+    const uint32_t a = m.r32(kLand + kHer);
+    return main_ram(a) && ((m.r32(a + kHerKind) >> 4) & 0xF) == 15;
+}
+
 namespace {
 // The map objects of one kind (its ID, the object's +0x3C -> +0x10), each with `pick` saying whether it counts.
 template <class Pick>
@@ -145,6 +151,7 @@ bool carries_key(const Mem& m) {
 int line_targets(const Mem& m, uint32_t k, Target* out, const char** verb) {
     int n = 0;
     *verb = nullptr;
+    if (herself(m)) return 0;  // (what her line can go to, a Phantom does)
     const bool in = k != 0 || in_phantom(m);
     if (in && carries_key(m)) {  // (the big key in her hands: its door, and nothing else)
         map_targets(m, fcc('D', 'R', 'T', 'K'), 0.4f, "Place", out, n, [&m](uint32_t a) {

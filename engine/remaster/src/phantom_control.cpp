@@ -287,8 +287,10 @@ const PhantomTarget* PhantomControlController::beside(IPhantomControlAdapter& a,
     return best;
 }
 
-void PhantomControlController::zelda_direct(IPhantomControlAdapter& a, const PhantomInput& in, const PhantomContext& c,
+void PhantomControlController::zelda_direct(IPhantomControlAdapter& a, const PhantomInput& given, const PhantomContext& c,
                                             PhantomOutput& out) {
+    PhantomInput in = given;
+    if (c.form == PhantomForm::Herself) in.attack = in.action = in.eyes = in.shield = in.swap_is_shield = false;
     out.takes_stick = out.takes_attack = true;
     out.takes_eyes = c.form == PhantomForm::Warp;
     const float mag = std::hypot(in.lx, in.ly);

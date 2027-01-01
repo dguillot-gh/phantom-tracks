@@ -89,6 +89,8 @@ uint32_t kind(const Mem& m);
 // She is in a Phantom, whatever its kind: her actor's +0x80 is 1. After a stair or a save state's load the floor can
 // have no actor for the Phantom she is in, so kind() is 0 while she still is in one.
 bool in_phantom(const Mem& m);
+// She is there as herself, not her spirit in a Phantom: in the castle before the Tower, and at the end of the last battle.
+bool herself(const Mem& m);
 // What her line can be drawn to, each with its word (as on the DS, where a line ended on it does the same):
 // - "Warp": a Warp Phantom's eyes (in a Warp Phantom);
 // - "Light": a Torch Phantom's unlit torches (in a Torch Phantom);

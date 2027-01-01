@@ -51,6 +51,7 @@ PhantomForm her_form(const Mem& m) {
         case 8: return PhantomForm::Torch;
         case 9: return PhantomForm::Warp;
         case 10: return PhantomForm::Wrecker;
+        case 15: return PhantomForm::Herself;
         default: return PhantomForm::None;
     }
 }
@@ -119,6 +120,7 @@ PhantomAdapter::Context PhantomAdapter::context() {
 }
 
 void PhantomAdapter::targets(const Context& c, std::vector<Target>& out) {
+    if (c.form == PhantomForm::Herself) return;  // (a Phantom's work)
     const auto add = [&](uint32_t a, uint32_t ref, PhantomTargetKind k, float up) {
         Target t;
         t.id = m_.r32(a + ref), t.kind = k;

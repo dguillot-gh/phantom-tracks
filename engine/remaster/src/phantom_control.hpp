@@ -23,7 +23,8 @@ struct Vec3 {
     float x = 0, y = 0, z = 0;
 };
 
-enum class PhantomForm : uint8_t { None, Normal, Torch, Warp, Wrecker };
+// (Herself: no Phantom at all. She walks, waits and comes, and has no sword, shield or strength.)
+enum class PhantomForm : uint8_t { None, Normal, Torch, Warp, Wrecker, Herself };
 const char* phantom_form_name(PhantomForm f);
 
 // What the game says this frame.

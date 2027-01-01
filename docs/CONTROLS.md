@@ -566,6 +566,10 @@ Direct, while Zelda is in a Phantom:
 On a phone without a controller, the ZELDA button on the screen is LT: tap it to swap, hold it for Zelda's shield, or,
 as Link, hold it and steer the D-pad to draw her a path. The DS's own icons stay on the screen for touch.
 
+Where Zelda walks as herself, not in a Phantom (Hyrule Castle, before the Tower), the three choices work too. In
+Direct she can be swapped to, walked, called, told to stay, sent ahead and given a path; the sword, the shield, the eyes
+and lifting are a Phantom's.
+
 Left Shift and G do this only if they are not mapped to something else. The stick goes back to Link by himself when
 he is hurt, in a cutscene, in another room, or when she leaves the Phantom. In the Single layout the DS's view and
 Call icons are left out, and a small badge names who has the stick for a moment after each change.

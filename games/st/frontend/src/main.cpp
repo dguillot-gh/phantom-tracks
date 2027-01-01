@@ -1819,7 +1819,9 @@ public:
                 uint32_t oseq = 0;
                 st::touch_objs(1, objs, oseq);
                 zi.icons = st::zelda::find_icons(objs);
-                zi.cam.ok = st::prompt::camera().get(peek, zi.cam.m);  // (the action prompt's camera: st_prompt.hpp)
+                // (the action prompt's camera, st_prompt.hpp; while Link stands for her his walk rests, and its camera with
+                // it, and a room that leaves none drawn has no other: then the field's own)
+                zi.cam.ok = st::prompt::camera().get(peek, zi.cam.m) || st::prompt::aim_camera().get(peek, zi.cam.m);
             }
             // (the way the player steers: the analog stick, else the arrow keys or the phone's D-pad)
             float sx = live && s_.stick_on.load() ? float(s_.stick_x.load()) / 1000.0f : 0.0f;
@@ -3353,7 +3355,10 @@ private:
             }
         }
         const bool hers = o.state != PhantomState::LinkActive;
-        const std::string who = hers ? std::string("Zelda: ") + ntr::remaster::phantom_form_name(o.form) : "Link";
+        const std::string who = !hers ? std::string("Link")
+                                : o.form == ntr::remaster::PhantomForm::Herself
+                                    ? std::string("Zelda")
+                                    : std::string("Zelda: ") + ntr::remaster::phantom_form_name(o.form);
         // Where the DS's icons were, or beside them: at the picture's edge, as they are in widescreen. While they slide in
         // or out, beside their last place.
         if (s_.single_now.load() && !s_.touch_only.load()) return draw_label(bottom, extra, left + 6, 180, who, false, key, &who_badge_);
