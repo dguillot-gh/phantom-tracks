@@ -64,7 +64,7 @@ def build(game, browser, out, fit=True):
     art, bs, moves = getattr(drawings, game)(), boards(game), fits(game) if fit else {}
     for name, (of, px, py, fx, fy) in mirrored(game).items():
         w, h, _ = bs[name]
-        art[name] = f'<g transform="translate({w * int(fx)} {h * int(fy)}) scale({1 - 2 * int(fx)} {1 - 2 * int(fy)}) translate({-int(px)} {-int(py)})">{art[of]}</g>'
+        art[name] = art.get(name) or f'<g transform="translate({w * int(fx)} {h * int(fy)}) scale({1 - 2 * int(fx)} {1 - 2 * int(fy)}) translate({-int(px)} {-int(py)})">{art[of]}</g>'
     missing = sorted(set(bs) - set(art))
     if missing:
         print(f"{game}: not drawn: {', '.join(missing)}")

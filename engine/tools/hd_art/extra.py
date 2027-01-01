@@ -92,7 +92,7 @@ def ph(b):
     d["sea_on"] = recolour(icon, green + chart) + label("SeaChart", 2.8, 36.6, 26.6, 10, "#08bd00", "#186a18", "#089400")
     red = lambda rim, base, y, light="#fff": fitted(back((rim, light, base, "#b4b4b4"), ("#840c10", "#f80404", "#ff5040"), False), (1.9, 2.3, 29.3, 29.9), (3, y, 29, y + 26))
     d["back_uim"], d["back_file"], d["back_opt"], d["back_view"] = red("#100808", "#948b8b", 3), red("#000", "#626262", 5), red("#000", "#948b8b", 5), red("#100808", "#948b8b", 3, "#deeef6")
-    d["stow"] = path("M16,.9L20.6,6.2H11.4Z", "#412910", 'stroke="#412910" stroke-width="1.6" stroke-linejoin="round"') + path("M16,2.4L18.6,5.4H13.4Z", "#fff") + text("Put Away", 1.4, 30.6, 17.8, 9, "#fff", "#412910", 2.4)
+    d["stow"] = path("M16,1.2L20.4,6.4H11.6Z", "#412910", 'stroke="#412910" stroke-width="2.4" stroke-linejoin="round"') + path("M16,1.2L20.4,6.4H11.6Z", "#412910", 'stroke="#fff" stroke-width=".9" stroke-linejoin="round"') + text("Put Away", 1.4, 30.6, 17.8, 9, "#fff", "#412910", 2.4)
     d["ring_lit"] = disc(24, 24, (22, "#000"), (21, "#fff"), (18, "#ffb420"), (17.2, "#ee8b00"), (12, "#ffb420"))
     d["ring_dark"] = disc(24, 24, (22, "#000"), (21, "#fff"), (18, "#292929"), (17.2, "#000"), (12, "#292929"))
     d["box_lit"] = rect(1, 1, 28, 28, "#000", 2.4) + rect(2, 2, 26, 26, "#fff", 1.6) + rect(4, 4, 22, 22, "#ffb420", 1) + rect(5, 5, 20, 20, "#ee8b00", .6)
@@ -109,6 +109,8 @@ def ph(b):
     plate = ("#100808", "#9ca49c", "#dee6de", "#62625a", "#dee6de", "#fff")
     for n, a in (("l", 270), ("r", 90), ("u", 0), ("d", 180)):
         d["pad_" + n], d["pad_off_" + n] = pad(a, plate, ("#100808",), "#392931"), pad(a, plate, ("#9ca49c",), "#392931")
+    # (their shadow: one corner, which the game shows turned to three sides; nothing of the button in it)
+    d["pad_l.m6"] = rect(3.2, 3.2, 26, 26, "#392931", 2) + circle(4.8, 4.8, 3.6, "#392931")
     for i in range(10):
         d[f"go{i}"], d[f"rd{i}"] = digit(i, "#d5ac18", "#412910", 12.1, 11), digit(i, "#ff1010", "#5a0000", 12.1, 11)
         d[f"su{i}"], d[f"id{i}"] = digit(i, "#fff", "#4a3918", 12.1, 11), digit(i, "#fff", "#6a3918", 12.1, 11)
