@@ -4,12 +4,14 @@
 #include <cstdio>
 #include <cstdlib>
 #include <map>
+#include <string>
 #include <utility>
 #include <vector>
 
 #include "cannon_aim.hpp"
 #include "layout.hpp"
 #include "ph_boat.hpp"
+#include "ph_boat_hints.hpp"
 
 static int failures = 0;
 #define CHECK(cond)                                                                       \
@@ -510,6 +512,22 @@ static void test_control_at() {
     CHECK(!control_at(kAheadX, kAheadY, true) && !control_at(280, 100, true) && !control_at(-10, 180, true));
 }
 
+// The buttons' names: each only beside a control that is there (ph_boat_hints.hpp).
+static void test_hints() {
+    const ntr::VehicleHintKeys k{"up", "down", "act", "map", "menu", "", ""};
+    const auto named = [&](bool lever, Bottom bottom, bool wheel = false) {
+        const ntr::VehicleHintSpots s = hint_spots(k, lever, false, bottom, wheel);
+        std::string all;
+        for (int i = 0; i < s.count; i++) all += *s.at[i].key + " ";
+        return all;
+    };
+    CHECK(named(true, Bottom::Buttons) == "up down menu act map ");
+    CHECK(named(false, Bottom::Bar).empty());                  // (the Menu bar over them, a slide)
+    CHECK(named(false, Bottom::Jump) == "act ");               // (the Cannon Game)
+    CHECK(named(true, Bottom::NoRoute) == "up down menu act ");  // (the Ghost Ship's fight)
+    CHECK(named(true, Bottom::NoRoute, true) == "up down menu ");  // (the wheel stands where Jump does)
+}
+
 // The cannon: the item flag, in the game; true where it cannot be read.
 static void test_has_cannon() {
     uint32_t mode = 2, im = 0x02100000, flags = 0;
@@ -631,6 +649,7 @@ int main() {
     test_shot_off_controls();
     test_shot_again();
     test_left_handed();
+    test_hints();
     test_has_cannon();
     test_lever();
     test_lever_gives_up();

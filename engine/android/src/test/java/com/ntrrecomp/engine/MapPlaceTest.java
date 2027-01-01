@@ -32,6 +32,22 @@ public class MapPlaceTest {
     }
 
     @Test
+    public void offTheTrainsButtonInTheCorner() {  // (the phone's own buttons are away on the train)
+        final float ds = H / 192f;
+        final float[] route = MapPlace.trainButton(false, 0, H, ds);
+        final float[] r = MapPlace.place(H, MAP, M, 0, of(MENU), null, route);
+        assertEquals("just above Route", route[1] - M, r[3], 0.1f);
+        assertEquals(M, r[0], 0.1f);
+        final float[] menu = MapPlace.trainButton(true, 0, H, ds);
+        final float[] l = MapPlace.place(H, MAP, M, 0, of(MENU, menu), null, null);
+        assertEquals("left-handed: beside Menu, not over the lever", menu[2] + M, l[0], 0.1f);
+        assertEquals(H - M, l[3], 0.1f);
+        assertTrue("clear of the rail switch", l[2] < 2280 / 2f - 44 * ds);
+        assertEquals("a bar as wide as the map: its corner", H - M,
+                MapPlace.place(H, MAP, M, BAR, of(MENU), null, MapPlace.trainButton(false, BAR, H, ds))[3], 0.1f);
+    }
+
+    @Test
     public void overTheDpadWhenSelectHasTheCorner() {
         final float[] r = place(BAR, MENU, MAP_BUTTON, SELECT);
         assertEquals(DPAD[1] - M, r[3], 0.1f);

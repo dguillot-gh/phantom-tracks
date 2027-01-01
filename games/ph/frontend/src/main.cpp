@@ -4529,14 +4529,14 @@ private:
             const int bot_extra = layer_wide(1) ? text_extra : 0;
             gl_->draw_hd_text(1, flat, bot_extra, hud_moves, hud_move_count);
             draw_pause_buttons(1, flat, bot_extra);
-            if (view.vehicle_hints && ship_hints_) {  // (the buttons' names beside the ship's own controls)
+            if (view.vehicle_hints && ship_hints_ && ntr::vehicle_hints_lit(ntr::screen_fade(frame, 1))) {  // (the buttons' names beside the ship's own controls)
                 const float sx = v.bottom.w / (256.0f + 2.0f * float(bot_extra)), sy = v.bottom.h / 192.0f;
                 const ntr::Rect keep[3] = {
                     single ? (single_.mini_shown ? single_.mini : ntr::Rect{})
                            : ntr::Rect{float(ntr::pad::map_x.load()), float(ntr::pad::map_y.load()), float(ntr::pad::map_w.load()), float(ntr::pad::map_h.load())},
                     cannon_shown_ ? ntr::Rect{v.bottom.x + (cannon_x_ + float(bot_extra)) * sx - 9 * sy, v.bottom.y + (cannon_y_ - 9) * sy, 18 * sy, 18 * sy} : ntr::Rect{},
                     s_.pointer_shown.load() && !cannon_shown_ ? ntr::Rect{v.bottom.x + (pointer_.x() + float(bot_extra)) * sx - 9 * sy, v.bottom.y + (pointer_.y() - 9) * sy, 18 * sy, 18 * sy} : ntr::Rect{}};
-                ntr::draw_vehicle_hints(*gl_, ph::boat::hint_spots(hint_keys.vehicle, ship_lever_, ship_left_, ship_bottom_), v.bottom, bot_extra,
+                ntr::draw_vehicle_hints(*gl_, ph::boat::hint_spots(hint_keys.vehicle, ship_lever_, ship_left_, ship_bottom_, wheel_on_), v.bottom, bot_extra,
                                         hud_moves, hud_move_count, keep, 3);
             }
             // (Single's file select: the top screen's words in the part of it drawn beside the list, not over the list)
@@ -4629,8 +4629,11 @@ private:
         ph::set_map_timer_off((timer_touch || (single && single_.scene == ntr::SingleScene::Field)) && s_.adventure_art.ok());
         if ((timer_hud && v.bottom_shown) || (single && single_hints_))  // (the temple's sand and time, which the DS has on the map screen)
             draw_temple_timer(v.bottom);
-        if (single && single_hints_)  // (the key hints beside the minimap: "Map", "Hide")
-            ntr::draw_mini_hints(*gl_, single_, view.minimap, hint_keys, hint_hits, single_.mini_shown ? hint_fade_.shown() : 1.0f,
+        // (the key hints beside the minimap: "Map", "Hide"; not where its screen shows nothing: the pause screen as it opens,
+        // a boss's lair before the fight)
+        if (single && single_hints_ && !message_.empty && !s_.menu_bar_open.load())
+            ntr::draw_mini_hints(*gl_, single_, view.minimap, hint_keys, hint_hits,
+                                  (single_.mini_shown ? hint_fade_.shown() : 1.0f) * ntr::mini_hints_light(frame, single_.mini_shown),
                                   view.minimap_hints, corner_item_.rect(v.bottom, layer_wide(1) ? text_extra : 0, touch_moves, touch_move_count),
                                   mini_fade_.aside());
         if (single && single_.scene == ntr::SingleScene::Peek) {  // (the map peek: the big map over the darkened scene)

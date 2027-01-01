@@ -14,6 +14,7 @@ namespace ntr {
 // The controls as the player has them (their icons with Button icons), "" for none: with touch alone, all of them.
 struct VehicleHintKeys {
     std::string up, down, act, map, menu, left, right;  // the lever; jump or whistle; Route; Menu; the rail switch
+    std::string net;  // Spirit Tracks, catching a rabbit from the train: what throws the net
     bool operator==(const VehicleHintKeys&) const = default;
 };
 
@@ -33,6 +34,10 @@ struct VehicleHintSpots {
 };
 
 constexpr float kVehicleHintHeight = 11.0f;  // DS pixels
+
+// Whether the names show with the touch screen faded to `fade` (1 none, 0 black or white; single_layers.hpp): a control
+// on its way out to another screen does nothing any more.
+constexpr bool vehicle_hints_lit(float fade) { return fade >= 0.75f; }
 
 // Where a name `w` window pixels wide goes on the touch screen shown in `screen` (`extra` wide pixels each side).
 inline Rect vehicle_hint_rect(const VehicleHintSpot& s, float w, const Rect& screen, int extra, const HudMove* moves, int moves_count) {

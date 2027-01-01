@@ -491,8 +491,15 @@ static void test_left_handed() {
     CHECK(controls_side({obj(224,72,256,156),obj(208,104,256,128),obj(0,4,80,36)})==1);
     CHECK(controls_side({})==0);
     CHECK(controls_side({obj(96,156,160,180)})==0);
-    CHECK(lever_shown({obj(0,72,32,156),obj(176,4,256,36)},true) && lever_shown({obj(224,72,256,156)},false));
-    CHECK(!lever_shown({},false) && !lever_shown({obj(96,156,160,180)},false) && !lever_shown({obj(224,72,256,156)},true));
+    // (the lever's own sprites as the game places them, either hand)
+    const std::vector<ntr::ObjRect> right{obj(229,64,261,128),obj(229,128,261,160),obj(210,86,242,118)}, left{obj(-4,64,28,128),obj(-4,128,28,160)};
+    CHECK(lever_shown(right,false) && lever_shown(left,true) && !lever_shown(right,true) && !lever_shown(left,false));
+    CHECK(!lever_shown({},false) && !lever_shown({obj(96,156,160,180)},false));
+    // (a rabbit's field: the round frame's corners, the clock's frame - no lever; the Collection's pictures - neither)
+    const std::vector<ntr::ObjRect> rabbit{obj(144,154,176,186),obj(80,154,112,186),obj(194,130,258,194),obj(194,-2,258,62),obj(-2,130,62,194),obj(-2,-2,62,62)};
+    const std::vector<ntr::ObjRect> pages{obj(203,63,235,95),obj(235,63,251,95),obj(203,95,235,103),obj(212,63,276,95),obj(229,43,245,59)};
+    CHECK(!lever_shown(rabbit,false) && !lever_shown(rabbit,true) && rabbit_clock_shown(rabbit));
+    CHECK(!lever_shown(pages,false) && !rabbit_clock_shown(pages) && !rabbit_clock_shown(right) && !rabbit_clock_shown({}));
     Train t; t.options().left_handed=true; ntr::TouchSeq seq; ntr::TouchPoint look; const Readback rb;
     ntr::VehicleIntent th; th.throttle=kFast; t.step(th,rb,seq,look); Played p=play(seq);
     CHECK(p.first.x==255-kLeverX && p.first.y==kNotchY[kStop] && p.last.y==kNotchDragY[kFast]);
