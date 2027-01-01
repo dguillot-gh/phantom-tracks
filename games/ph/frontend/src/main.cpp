@@ -1101,6 +1101,7 @@ struct Shared {
     std::atomic<int> adventure_tap_x{0}, adventure_tap_y{0};
     std::atomic<bool> floor_picker{false};        // the temple hall's floor picker may be shown (ph_temple.hpp)
     std::atomic<bool> action_prompt{false};       // Settings::action_prompt (ph_prompt.hpp)
+    std::atomic<bool> pause_screen{false};        // the pause screen or one of its questions is up (Boss Rush looks for it)
     std::atomic<uint32_t> pause_hd{0};            // the pause screen is up and gets these HD buttons (ph_pause.hpp)
     std::atomic<int> prompt_style{0};         // Settings::prompt_style
     std::atomic<uint64_t> rumble{0};  // a pulse for the controllers: lo | hi << 16 | ms << 32 (ph_assist.hpp)
@@ -2155,11 +2156,14 @@ public:
             const bool look = buttons_on && s_.choice_select.load();
             // (at sea: the deck is told by its sprites, above; the adventure menu: the Menu bar's Collection)
             // (the pause screen's HD buttons: HD text on, in play - its stripes are sprites)
-            const bool pause_look = ph::hd_text_enabled() && rt_->peek32(ph::freecam::kGameMode) == 2;
+            // (and Boss Rush's panel of times goes while it is up, HD text or not)
+            const auto* rush = s_.boss_rush.load(std::memory_order_relaxed);
+            const bool pause_look = (ph::hd_text_enabled() || (rush && rush->is_active())) &&
+                                    rt_->peek32(ph::freecam::kGameMode) == 2;
             ph::set_touch_objs(look || pointer_on || picture || at_sea || ship_battle || cannon_game || fishing_on_ || s_.adventure_ready.load() || wheel_free_ || wheel_button_ || pause_look || cutscene || talk_page || talk_screen_ || (single_hints_ && s_.single_now.load()) || timer_touch_);
             sea_objs_ = at_sea || ship_battle || cannon_game;
             {
-                bool paused = false;
+                bool paused = false, pause_up = false;
                 uint32_t buttons = 0;
                 if (pause_look) {
                     std::vector<ntr::ObjRect> objs;
@@ -2169,9 +2173,11 @@ public:
                     const bool title = course && std::strcmp(course, "demo_title") == 0;
                     std::vector<ph::TextBox> boxes;  // ("Save your progress?": the game's message box, kept clear)
                     ph::text_boxes(1, boxes);
-                    paused = boxes.empty() && ph::pause::paused(2, title, rt_->peek32(s_.europe ? ph::pause::kFlagEurope : ph::pause::kFlagUsa), objs);
+                    pause_up = ph::pause::paused(2, title, rt_->peek32(s_.europe ? ph::pause::kFlagEurope : ph::pause::kFlagUsa), objs);
+                    paused = pause_up && boxes.empty() && ph::hd_text_enabled();
                     if (paused) buttons = ph::pause::shown_buttons(objs);
                 }
+                s_.pause_screen = pause_up;
                 // (on after it has stayed up a few frames: between the game's questions and on the way back to play
                 // the stripes stay a frame or four with no message box, and the buttons would flash)
                 pause_frames_ = paused ? pause_frames_ + 1 : 0;
@@ -4873,6 +4879,7 @@ private:
         if (auto* br = s_.boss_rush.load(std::memory_order_relaxed)) {
             if (auto* brui = s_.boss_rush_ui.load(std::memory_order_relaxed)) {
                 brui->set_minimap(s_.single_mini);  // (written by this thread, above)
+                brui->set_times_hidden(s_.pause_screen.load());
                 brui->draw(*gl_, *br, float(w), float(h), v.top_shown && v.bottom_shown, SDL_GetTicks());
             }
         }

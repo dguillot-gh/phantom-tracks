@@ -19,6 +19,7 @@ using Poke32 = std::function<bool(uint32_t, uint32_t)>;
 constexpr uint32_t kGameModeId       = 0x027E0618u;
 constexpr uint32_t kPtrMapManager    = 0x027E0E60u;
 constexpr uint32_t kPtrAdvFlags      = 0x027E0F74u;
+constexpr int      kFlagCannon       = 48;  // AdventureFlag_Cannon (zeldaret/ph): without it the ship is built with none
 constexpr uint32_t kPtrItemManager   = 0x027E0FB4u;
 constexpr uint32_t kPtrPlayerManager = 0x027E0FBCu;
 constexpr uint32_t kPtrPlayerLink    = 0x027E0F90u;
@@ -48,6 +49,8 @@ constexpr uint32_t kLinkHealth   = 0x0Au;  // u16 quarter-hearts
 constexpr uint32_t kImEquipped        = 0x000u;  // s32 item in Link's hand (-1 none)
 constexpr uint32_t kImEquipTimer      = 0x020u;  // u16 frames until its model is loaded
 constexpr uint32_t kImHourglassFrames = 0x00Cu;  // u32 (90000 = 25:00)
+constexpr uint32_t kImFittedCannon   = 0x034u;  // s32 the kind of cannon on the ship (-1 none)
+constexpr uint32_t kImShipCannons    = 0x063u;  // s8[9]: of the ship's cannons, how many of each kind (-1: never had)
 constexpr uint32_t kImAmmoPtr         = 0x0B0u;  // u16 (*)[11]
 constexpr uint32_t kImQuiverSize      = 0x0B4u;  // u16 (0..2 -> max 20, 30, 50)
 constexpr uint32_t kImBombBagSize     = 0x0B6u;  // u16 (0..2 -> max 10, 20, 30)

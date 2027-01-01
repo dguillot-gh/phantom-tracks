@@ -316,7 +316,17 @@ void PhBossStateAdapter::write_loadout(const ntr::remaster::boss_rush::BossLoado
             poke32_(im + kImHourglassFrames, kMaxHourglassFrames);
         }
         if (loadout.items.count("phantom_sword")) set_item_bit(im, 1, 5);
-        if (loadout.items.count("ship_cannon")) set_item_bit(im, 1, 9);
+        if (loadout.items.count("ship_cannon")) {
+            set_item_bit(im, 1, 9);
+            // All that the game does when Link is given it (ItemManager::GiveItem), or from a save before that the ship
+            // sails without one and cannot shoot: the story's flag, a cannon to fit, and that one fitted.
+            const uint32_t adv_ptr = peek32_(kPtrAdvFlags);
+            if (in_main_ram(adv_ptr)) write_adv_bit(adv_ptr, uint32_t(kFlagCannon) >> 3, uint8_t(1u << (kFlagCannon & 7)), true);
+            bool has_one = false;
+            for (uint32_t kind = 0; kind < 9u; ++kind) has_one |= int8_t(read8(im + kImShipCannons + kind)) > 0;
+            if (!has_one) write8(im + kImShipCannons, 1u);
+            if (int32_t(peek32_(im + kImFittedCannon)) < 0) poke32_(im + kImFittedCannon, 0u);
+        }
         write8(im + kImPotions, loadout.red_potions >= 1 ? 1u : 0u);
         write8(im + kImPotions + 1u, loadout.red_potions >= 2 ? 1u : 0u);
     }

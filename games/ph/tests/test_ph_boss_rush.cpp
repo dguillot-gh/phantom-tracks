@@ -192,6 +192,37 @@ void test_ph_adapter_loadout_and_defeat_detection() {
         ram.poke32(kCourse, uint32_t(ph::boss_rush::kStageCyclok));
         adapter.write_loadout(load);
         CHECK(ram.peek32(kPm + 4u) == ((16u << 16) | 16u));
+        // A save from before the ship has a cannon: it gets one to fit. One it has is left as it is, other kinds too.
+        {
+            const uint32_t cannons = kIm + ph::boss_rush::kImShipCannons;
+            const auto set = [&](uint32_t a, uint8_t v) {
+                const uint32_t sh = (a & 3u) * 8u;
+                ram.poke32(a & ~3u, (ram.peek32(a & ~3u) & ~(0xFFu << sh)) | (uint32_t(v) << sh));
+            };
+            const auto get = [&](uint32_t a) { return uint8_t(ram.peek32(a & ~3u) >> ((a & 3u) * 8u)); };
+            auto with = load, without = load;
+            with.items.insert("ship_cannon");
+            without.items.erase("ship_cannon");
+            for (uint32_t k = 0; k < 9u; ++k) set(cannons + k, 0xFFu);
+            set(cannons - 1u, 0xFFu), set(cannons + 9u, 0xFFu);
+            const uint32_t flag_at = kAdv + 4u, flag = 1u << 16;  // (story flag 48)
+            const uint32_t fitted = kIm + ph::boss_rush::kImFittedCannon;
+            ram.poke32(ph::boss_rush::kPtrAdvFlags, kAdv);
+            ram.poke32(flag_at, 0x00020001u);
+            ram.poke32(fitted, 0xFFFFFFFFu);
+            adapter.write_loadout(without);
+            CHECK(get(cannons) == 0xFFu);
+            CHECK(ram.peek32(flag_at) == 0x00020001u && ram.peek32(fitted) == 0xFFFFFFFFu);
+            adapter.write_loadout(with);
+            CHECK(get(cannons) == 1u);
+            CHECK(ram.peek32(flag_at) == (0x00020001u | flag) && ram.peek32(fitted) == 0u);
+            ram.poke32(fitted, 4u);
+            for (uint32_t k = 1; k < 9u; ++k) CHECK(get(cannons + k) == 0xFFu);
+            CHECK(get(cannons - 1u) == 0xFFu && get(cannons + 9u) == 0xFFu);
+            set(cannons, 0xFFu), set(cannons + 4u, 2u);
+            adapter.write_loadout(with);
+            CHECK(get(cannons) == 0xFFu && get(cannons + 4u) == 2u && ram.peek32(fitted) == 4u);
+        }
         ram.poke32(kPm + 4u, 0u);  // (no maximum known: nothing written)
         adapter.write_loadout(load);
         CHECK(ram.peek32(kPm + 4u) == 0u);
