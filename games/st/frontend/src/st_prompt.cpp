@@ -70,18 +70,37 @@ bool read_glb(const Peek& peek, Matrices& m) {
     return !identity;
 }
 
+namespace {
+// A boss's room that is one view over both screens (Stagnox's) has a camera for each half, side by side in memory: the same eye,
+// the lower one turned further down. The touch screen's is the lower one, whichever was noted. 0: no such pair.
+uint32_t lower_half(const Peek& peek, uint32_t view) {
+    constexpr uint32_t kCameraSize = 0x5BC;
+    const auto c = [&](uint32_t v, uint32_t i) { return q12(peek(v + 0x58 + 4 * i)); };
+    const auto eye = [&](uint32_t v, uint32_t j) { return -(c(v, 9) * c(v, 3 * j) + c(v, 10) * c(v, 3 * j + 1) + c(v, 11) * c(v, 3 * j + 2)); };
+    for (const uint32_t v : {view - kCameraSize, view + kCameraSize}) {
+        if (!in_ram(v) || peek(v) != peek(view)) continue;
+        if (std::fabs(eye(v, 0) - eye(view, 0)) + std::fabs(eye(v, 1) - eye(view, 1)) + std::fabs(eye(v, 2) - eye(view, 2)) > 0.5f) continue;
+        const float down = c(v, 5) - c(view, 5);
+        if (std::fabs(down) > 0.2f) return down > 0 ? v : view;
+    }
+    return 0;
+}
+}  // namespace
+
 void Camera::note(const Peek& peek, uint32_t view) {
     Matrices m;
-    if (!read_glb(peek, m)) {
-        if (!in_ram(view)) return;
-        std::lock_guard<std::mutex> lock(mutex_);
-        if (!have_) return;
-        for (uint32_t i = 0; i < 12; i++) kept_.c[i] = q12(peek(view + 0x58 + 4 * i));
-        age_ = 0;
-        return;
-    }
+    const bool drawn = read_glb(peek, m);
+    const uint32_t lower = in_ram(view) ? lower_half(peek, view) : 0;
+    if (!drawn && !in_ram(view)) return;
     std::lock_guard<std::mutex> lock(mutex_);
-    kept_ = m, have_ = true, age_ = 0;
+    pair_ = lower != 0;
+    if (drawn) kept_ = m, have_ = true;
+    if (!have_) return;
+    if (!drawn || lower) {
+        const uint32_t from = lower ? lower : view;
+        for (uint32_t i = 0; i < 12; i++) kept_.c[i] = q12(peek(from + 0x58 + 4 * i));
+    }
+    age_ = 0;
 }
 void Camera::tick() {
     std::lock_guard<std::mutex> lock(mutex_);
@@ -90,6 +109,8 @@ void Camera::tick() {
 bool Camera::get(const Peek& peek, Matrices& m) {
     if (read_glb(peek, m)) {
         std::lock_guard<std::mutex> lock(mutex_);
+        // (two halves: what was drawn last may be the upper one's, and Link's control saw the lower one's)
+        if (pair_ && have_ && age_ <= kNoteFrames + 1) return m = kept_, true;
         kept_ = m, have_ = true, age_ = 0;
         return true;
     }
@@ -100,7 +121,7 @@ bool Camera::get(const Peek& peek, Matrices& m) {
 }
 void Camera::reset() {
     std::lock_guard<std::mutex> lock(mutex_);
-    have_ = false, age_ = 0;
+    have_ = pair_ = false, age_ = 0;
 }
 Camera& camera() {
     static Camera c;
