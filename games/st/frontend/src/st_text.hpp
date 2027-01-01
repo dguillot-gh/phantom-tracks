@@ -65,6 +65,9 @@ void set_touch_objs(bool on);
 // Phantom Zelda's view and Call icons on the touch screen are not drawn (her Direct control on one screen).
 void hide_zelda_icons(bool hide);
 void touch_objs(int layer, std::vector<ntr::ObjRect>& out, uint32_t& seq);
+// The touch screen's in two-screen 3D (the last battle): the screens take turns on engine A there, and its OAM at the flush is the
+// other screen's, so these are the sprites on their way to it. False: not two-screen 3D (touch_objs holds).
+bool touch_objs_3d(std::vector<ntr::ObjRect>& out);
 
 // Two-screen 3D (main.cpp): while the game draws its 3D on the top and bottom screens on alternate frames, each screen
 // shows engine A's picture from the frame it was last there (engine B's copy of it is only 256 pixels wide), and so the

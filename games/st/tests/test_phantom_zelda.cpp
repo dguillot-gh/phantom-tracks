@@ -110,6 +110,11 @@ void reads() {
     std::vector<PhantomTarget> none;
     g.a.targets(g.a.context(), none);
     CHECK(none.empty());
+    g.be(0x56);  // in the last battle: on her feet, free
+    CHECK(can_control_phantom_now(g.a.context()) && !g.a.context().busy);
+    g.be(0x54);  // (struck down there)
+    CHECK(g.a.context().busy);
+    g.be(0x01);
     g.set(kHer + 0x84, 0xB0);
     CHECK(phantom_gate(g.a.context()) == PhantomGate::NotInPhantom);
     g.set(kHer + 0x84, 0x70);

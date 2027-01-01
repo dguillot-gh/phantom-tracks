@@ -19,14 +19,14 @@ constexpr uint32_t kTargetPoints = 0x24, kTargetPointsEnd = 0x2C;  // (in the li
 constexpr uint32_t kActorRef = 0x8C, kObjectRef = 0x38, kEnemyFlag = 0x40;
 constexpr uint32_t kEyeOpen = 0xB8;  // (an eye: 0x10 while it is open)
 constexpr int kStand = 0x02, kWalk = 0x06, kWalkTo = 0x07, kCome = 0x09, kGhost = 0x0C, kSwing = 0x0E, kGuard = 0x1F, kRollUp = 0x24, kRoll = 0x25,
-              kUnroll = 0x28, kCarry = 0x3C, kCarryWalk = 0x3D;
+              kUnroll = 0x28, kCarry = 0x3C, kCarryWalk = 0x3D, kLastStand = 0x56, kLastWalk = 0x57;  // (the last two: herself, in the last battle)
 constexpr uint32_t kTableMax = 1024;
 
 bool ram(uint32_t a) { return (a >= 0x02000000u && a < 0x02400000u) || (a >= 0x027E0000u && a < 0x027E4000u); }
 float q12(uint32_t v) { return float(int32_t(v)) / 4096.0f; }
 
-bool stands(int s) { return s >= 0x00 && s <= 0x05; }
-bool on_her_feet(int s) { return s >= 0x00 && s <= 0x0B; }
+bool stands(int s) { return (s >= 0x00 && s <= 0x05) || s == kLastStand; }
+bool on_her_feet(int s) { return (s >= 0x00 && s <= 0x0B) || s == kLastStand || s == kLastWalk; }
 bool rolls(int s) { return s >= 0x24 && s <= 0x28; }
 bool warps(int s) { return s >= 0x20 && s <= 0x23; }
 bool carries(int s) { return s >= 0x3C && s <= 0x41; }
@@ -238,7 +238,7 @@ void PhantomAdapter::steer(float dx, float dz, float tilt) {
     if (st == kWalk && rolling_) return ask(kRollUp);
     if (points(m_, p) > 0) return;  // walking: the step's hook keeps the point ahead of her
     if (wrecker && !rolling_ && stands(st)) return ask(kWalk);  // (with a path already there she would roll)
-    if (!(stands(st) || st == kWalk || st == kCarry || st == kCarryWalk)) return;
+    if (!(stands(st) || st == kWalk || st == kLastWalk || st == kCarry || st == kCarryWalk)) return;
     float x, y, z;
     if (!her_world(m_, x, y, z)) return;
     std::vector<Vec3> ahead;
@@ -303,7 +303,7 @@ void PhantomAdapter::shield(bool on) {
 
 void PhantomAdapter::call() {
     order_.wait = 0;
-    if (!on_her_feet(state())) return;
+    if (const int st = state(); !on_her_feet(st) || st == kLastStand || st == kLastWalk) return;  // (no coming to him in the last battle)
     Steer& s = zelda::steer();
     s.mode = s.push = s.drawing = false, s.halt = 0;
     follow(true), want(kCome);
@@ -375,7 +375,7 @@ void PhantomAdapter::end() {
         s.mode = s.push = s.drawing = false, s.halt = 0;
         order_.wait--;
         // A bare path replaces the one she walks; a thing to use is taken up from standing only.
-        if (stands(st) || (!order_.target && (st == kWalk || carries(st)))) {
+        if (stands(st) || (!order_.target && (st == kWalk || st == kLastWalk || carries(st)))) {
             write_path(order_.path, order_.target);
             order_.wait = 0;
         } else if (on_her_feet(st)) {

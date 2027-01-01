@@ -1817,11 +1817,12 @@ public:
             if (zi.on) {
                 std::vector<ntr::ObjRect> objs;
                 uint32_t oseq = 0;
-                st::touch_objs(1, objs, oseq);
+                if (!st::touch_objs_3d(objs)) st::touch_objs(1, objs, oseq);
                 zi.icons = st::zelda::find_icons(objs);
-                // (the action prompt's camera, st_prompt.hpp; while Link stands for her his walk rests, and its camera with
-                // it, and a room that leaves none drawn has no other: then the field's own)
-                zi.cam.ok = st::prompt::camera().get(peek, zi.cam.m) || st::prompt::aim_camera().get(peek, zi.cam.m);
+                // (the field's own camera, noted on every update, and the touch screen's half of a view over both screens. The
+                // action prompt's is Link's walk's: it rests while he stands for her, and a room that leaves none drawn has
+                // no other)
+                zi.cam.ok = st::prompt::aim_camera().get(peek, zi.cam.m) || st::prompt::camera().get(peek, zi.cam.m);
             }
             // (the way the player steers: the analog stick, else the arrow keys or the phone's D-pad)
             float sx = live && s_.stick_on.load() ? float(s_.stick_x.load()) / 1000.0f : 0.0f;
