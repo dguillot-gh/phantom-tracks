@@ -14,7 +14,7 @@
 //   the way it walks Link and A draws the line to one of those things in view (its word over it: Warp, Light, Grab,
 //   Hit, Talk).
 // - Both, while the stick is Link's: the key held and a controller's D-pad Down (or G) calls her, by a tap on the game's
-//   own "Call"; D-pad Up (or Shift + G) has her stay where she is. The key held alone calls her only for a player who has
+//   own "Call" (at his side, where it is not shown, she is only told to follow); D-pad Up (or Shift + G) has her stay where she is. The key held alone calls her only for a player who has
 //   no such D-pad (In::hold_calls).
 // - Riding her shield: A with the stick pushed hops off that way (the DS's double tap).
 //
@@ -216,6 +216,7 @@ struct Out {
     Icons icons;
     const char* toast = nullptr;
     bool stay = false;  // she is told to stay, this once (PhantomAdapter::order_stay)
+    bool call = false;  // ...to come, where the game shows no "Call" to tap: at Link's side (order_call)
 };
 
 // Whether what Link has in hand can't be changed now (the quick wheel, the item keys, the D-pad, the mouse wheel): she has

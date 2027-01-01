@@ -243,6 +243,21 @@ void acts() {
     CHECK(c.pending() == 0x09 && c.follows() && c.get(kHer + 0xE8) == 0xABCD01);
     c.took(), c.begin(), c.a.stop(), c.a.end();  // stay
     CHECK(c.pending() == 0x02 && !c.follows());
+    // (Drawn path's and Free move's, without the controller)
+    Game d;
+    d.set(kHer + 0xE8, 0xABCD00);
+    CHECK(!z::PhantomAdapter::order_call(d.mem(), true) && d.pending() == 0x09 && d.follows());
+    d.took();
+    CHECK(z::PhantomAdapter::order_call(d.mem(), false));
+    z::PhantomAdapter::order_stay(d.mem());
+    CHECK(d.pending() == 0x02 && !d.follows());
+    Game e;  // she follows him already, or nothing can reach her
+    e.writes = 0;
+    CHECK(z::PhantomAdapter::order_call(e.mem(), true) && e.writes == 0);
+    e.be(0x14), e.writes = 0;
+    CHECK(z::PhantomAdapter::order_call(e.mem(), true));
+    z::PhantomAdapter::order_stay(e.mem());
+    CHECK(e.writes == 0);
     Game b;  // stunned: nothing reaches her
     b.be(0x14), b.writes = 0, b.begin(), b.a.attack(), b.a.call(), b.a.end();
     CHECK(b.writes == 0);

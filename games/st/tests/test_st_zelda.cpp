@@ -315,8 +315,9 @@ int main() {
         CHECK(c.frame(r.mem(), in, seq).stay && !seq.busy());
         CHECK(!c.frame(r.mem(), in, seq).stay);
         in.stay = false;
-        in.icons = icons(false, false), in.call = true;  // (at his side: nothing to call)
-        c.frame(r.mem(), in, seq);
+        in.icons = icons(false, false), in.call = true;  // (at his side: no "Call" to tap, she is told)
+        CHECK(c.frame(r.mem(), in, seq).call);
+        CHECK(!c.frame(r.mem(), in, seq).call);
         in.call = false, in.icons = icons(false, true);
         c.frame(r.mem(), in, seq);
         CHECK(!seq.busy());

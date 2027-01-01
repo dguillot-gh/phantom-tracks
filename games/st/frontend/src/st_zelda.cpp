@@ -475,7 +475,8 @@ void Controller::orders(const In& in, ntr::TouchSeq& seq, bool aboard, Out& out)
         return;
     }
     if (icons_.call) seq.tap(int(std::lround(icons_.call_box.cx())), int(std::lround(icons_.call_box.cy())));
-    call_ = 0;  // (no "Call": she is at his side, or comes already)
+    else out.call = true;  // (she is at his side, or comes already)
+    call_ = 0;
 }
 
 Out Controller::frame(const Mem& m, const In& in, ntr::TouchSeq& seq) {

@@ -1310,7 +1310,7 @@ public:
         st::hd_text_reset(), st::dialogue::reset(), st::prompt::camera().reset();
         prompt_chooser_.reset(), prompt_ = {}, lock_.reset(), st::set_lock(nullptr);
         shop_sel_.reset(), shop_reset(), menu_sel_.reset(), menu_yield_.reset();
-        direct_reset(), zelda_.reset(), zelda_out_ = {}, zelda_here_ = false;
+        direct_reset(), zelda_.reset(), zelda_out_ = {}, zelda_here_ = false, zelda_call_wait_ = 0;
     }
 
     // Android, back from the background: the window has a new surface, and the presenter takes it (its old one is gone:
@@ -1857,6 +1857,11 @@ public:
             else {
                 direct_reset(), zelda_out_ = zelda_.frame(mem, zi, seq_);
                 if (zelda_out_.stay) st::zelda::PhantomAdapter::order_stay(mem);
+                // (asked for until she takes it, as Direct does; any order of the player's ends it)
+                if (zelda_out_.call) zelda_call_wait_ = st::zelda::PhantomAdapter::kWant;
+                else if (!zelda_out_.active || zelda_out_.stay || zelda_out_.steering == 1 || zelda_out_.steering == 3) zelda_call_wait_ = 0;
+                if (zelda_call_wait_ > 0 && st::zelda::PhantomAdapter::order_call(mem, zelda_out_.call)) zelda_call_wait_ = 0;
+                else if (zelda_call_wait_ > 0) zelda_call_wait_--;
                 // (the D-pad with her key held is hers, until it is let go: no menu opens, and nobody walks by it)
                 zelda_dpad_ = (zelda_dpad_ | (zi.key && zelda_out_.active && !(held & ntr::KeySelect) ? pad_dpad : 0u)) & pad_dpad;
                 if (zelda_dpad_ & ntr::KeyUp) pad_up_down = false;
@@ -3233,7 +3238,7 @@ public:
             st::hd_text_reset(), st::dialogue::reset(), st::prompt::camera().reset(), door_.reset();
             prompt_chooser_.reset(), prompt_ = {}, lock_.reset(), st::set_lock(nullptr);
             shop_sel_.reset(), shop_reset(), menu_sel_.reset(), menu_yield_.reset();
-            direct_reset(), zelda_.reset(), zelda_out_ = {}, zelda_here_ = false;
+            direct_reset(), zelda_.reset(), zelda_out_ = {}, zelda_here_ = false, zelda_call_wait_ = 0;
             // (the train's controls start afresh, as the ship's: no gear, switch, shot or aim from before the load)
             train_.reset(), cannon_aim_.reset(), vehicle_.reset(), seq_.cancel(), travel_.cancel();
             cannon_shown_ = false, s_.cannon_active = false;
@@ -4987,6 +4992,7 @@ private:
     bool zelda_here_ = false;
     bool last_zelda_g_ = false, zelda_g_stays_ = false;  // G held, and its press was with Shift (stay)
     uint32_t zelda_dpad_ = 0;   // the D-pad's directions pressed with her key held, till they are let go
+    int zelda_call_wait_ = 0;   // frames left that she is asked to come (Out::call)
     bool direct_call_ = false;  // Direct: the game offers its Call, shown or hidden
     int last_zelda_steering_ = -1;
     ntr::VehicleInput vehicle_;     // ...blended into one intent a frame
