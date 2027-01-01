@@ -31,13 +31,16 @@ static GLuint art = 0;
 static const ntr::HdArtSheet* art_of = nullptr;
 // Finer maps: on a screen that shows a map, the pictures without a drawing of ours and the backgrounds (the map, a route,
 // what the player drew) get twice as many pixels each way, by one rule and so on one grid (ntr/fine_pixels.hpp). A map is
-// known by the pictures on it (HdArtSheet::maps: heads, trains, ships, places). They blink, so it stays one for a while.
+// known by how the game sets its backgrounds up (kMaps), with or without a picture of Link on it.
 // The pictures are made on the CPU, once each, and kept in an atlas by what they look like; a background on the GPU, when
 // the DS changed it. The left half of the atlas is for pictures of up to 32 x 32 pixels, its right half for larger ones.
-constexpr int kFineW = 2048, kFineH = 1024, kFineSmall = 256, kFineSlots = kFineSmall + 64, kFineAt = 1 << 30, kMapStays = 45;
+constexpr int kFineW = 2048, kFineH = 1024, kFineSmall = 256, kFineSlots = kFineSmall + 64, kFineAt = 1 << 30;
 static Slot fine_slots[kFineSlots];
 static int fine_of[2][128];             // each engine's sprites: their slot there, -1 none
-static int map_left[2] = {};            // the frames each engine's screen still counts as a map
+static bool on_map[2] = {}, made_on_map[2] = {}; // each engine's screen is a map now; it was when its sprites were made
+// BG2CNT and BG3CNT of the maps, without the priority and the wrap bit: both games' island, village and temple maps and
+// the sea chart; the Rail Map. No other screen of the games has one of these pairs with both backgrounds on.
+constexpr u16 kMaps[][2] = {{0x4F08, 0x4E14}, {0x4D08, 0x4E14}, {0x1A0C, 0x5B14}, {0x0D08, 0x4E14}};
 static GLuint fine_atlas = 0, fine_fbo = 0, fine_vao = 0, fine_rule = 0;
 static bool fine_failed = false;
 struct FineLayer { GLuint tex = 0, of = 0; int w = 0, h = 0; bool old = true, shown = false; };
@@ -146,7 +149,7 @@ static void forget(bool names_valid)
     for (auto& e : fine_layers) for (auto& l : e) l = {};
     for (auto& s : fine_slots) s = {};
     for (auto& e : fine_of) for (int& s : e) s = -1;
-    map_left[0] = map_left[1] = 0;
+    for (int e = 0; e < 2; e++) on_map[e] = made_on_map[e] = false;
     for (auto& s : slots) s = {};
     for (auto& e : slot_of) for (int& s : e) s = -1;
 }
@@ -237,12 +240,9 @@ static void load_art()
 }
 
 // The piece drawn for these pixels: the same numbers, in about the same colours (some pictures differ by those alone).
-// `maps`: looked for among the pictures that are on maps instead.
-static int art_piece(const u32* p, int w, int h, bool maps = false)
+static int art_piece(const u32* p, int w, int h)
 {
     if (!art) return -1;
-    const ntr::HdArtPiece* const all = maps ? art_of->maps : art_of->pieces;
-    const int count = maps ? art_of->map_count : art_of->count;
     u32 f = 2166136261u, n = 0;
     s32 mean[3] = {};
     for (int i = 0; i < w * h; i++)
@@ -254,9 +254,9 @@ static int art_piece(const u32* p, int w, int h, bool maps = false)
     }
     f = ((f ^ u32(w)) * 16777619u ^ u32(h)) * 16777619u;
     int best = -1, off = 40;
-    for (int i = 0; i < count && n; i++)
+    for (int i = 0; i < art_of->count && n; i++)
     {
-        const ntr::HdArtPiece& a = all[i];
+        const ntr::HdArtPiece& a = art_of->pieces[i];
         if (a.id != f || a.w != w || a.h != h) continue;
         int d = 0;
         for (int k = 0; k < 3; k++) d += std::abs(mean[k] / s32(n) - a.mean[k]);
@@ -309,6 +309,15 @@ static bool is_text(const u32* p, int count, const u16* pal, u32 to[16])
     return any * 2 < count && solid * 3 < count; // (strokes, not a filled shape)
 }
 
+// Whether this engine's screen is a map, from its registers.
+static void look(int engine, u32 dispcnt, u32 layers, const u16* bgcnt)
+{
+    bool now = false;
+    if (FfccHdSprites && (dispcnt & 0xC00) == 0xC00 && !((dispcnt & 8) && (layers & 1))) // (not with the 3D on it)
+        for (const auto& m : kMaps) now = now || ((bgcnt[2] & 0xDFFC) == m[0] && (bgcnt[3] & 0xDFFC) == m[1]);
+    on_map[engine] = now;
+}
+
 static void fine_slot_at(int s, int& x, int& y)
 {
     if (s < kFineSmall) x = (s % 16) * 64, y = (s / 16) * 64;
@@ -356,13 +365,13 @@ static int fine_picture(const std::vector<int>& in, int w, int h)
 }
 
 // The sprites of a new sprite table: each one's drawing or, for letters, its slot, and those not seen before enlarged.
-// `scene`: the 3D is on this screen, so it is no map.
 // (Not the ones that are a window's shape, or that the game shows as mosaic: `mosaic`, its blocks are larger than a
 // pixel. ST marks its hearts for a mosaic it does not switch on.)
 template <class Oam>
-static void sprites(int engine, const Oam* oam, int count, const u8* vram, u32 mask, const u16* pal, bool mosaic, bool scene)
+static void sprites(int engine, const Oam* oam, int count, const u8* vram, u32 mask, const u16* pal, bool mosaic)
 {
     int* const slot = slot_of[engine];
+    made_on_map[engine] = on_map[engine];
     for (int i = 0; i < 128; i++) slot[i] = art_at[engine][i] = fine_of[engine][i] = -1;
     if (!start()) return;
     load_art();
@@ -413,15 +422,6 @@ static void sprites(int engine, const Oam* oam, int count, const u8* vram, u32 m
 
     for (int i = 0; i < count; i++)
         if (ok[i]) art_at[engine][i] = art_piece(pixels[i], size[i][0], size[i][1]);
-    if (scene) map_left[engine] = 0;
-    else
-        for (int i = 0; i < count; i++)
-            if (ok[i] && art_piece(pixels[i], size[i][0], size[i][1], true) >= 0)
-            {
-                if (!map_left[engine]) std::fprintf(stderr, "hd: screen %c is a map\n", engine ? 'B' : 'A');
-                map_left[engine] = kMapStays;
-                break;
-            }
 
     static std::vector<Job> jobs;
     static std::vector<u32> cells;
@@ -432,7 +432,7 @@ static void sprites(int engine, const Oam* oam, int count, const u8* vram, u32 m
         if (!ok[i]) continue;
         const auto& o = oam[i];
         if (art_at[engine][i] >= 0) continue;
-        if (!text[i] && !map_left[engine]) continue; // (no drawing of it: the DS's own pixels)
+        if (!text[i] && !on_map[engine]) continue; // (no drawing of it: the DS's own pixels)
         const int w = size[i][0], h = size[i][1], x0 = int(o.Position[0]), y0 = int(o.Position[1]);
         const bool turned = int(o.Rotscale) != -1;
         if (!text[i])
@@ -546,10 +546,9 @@ static void sprites(int engine, const Oam* oam, int count, const u8* vram, u32 m
 static bool next_frame(int engine)
 {
     left[engine] = kPerFrame;
-    if (!FfccHdSprites) map_left[engine] = 0;
-    if (map_left[engine] > 0 && --map_left[engine] == 0) std::fprintf(stderr, "hd: screen %c is no map any more\n", engine ? 'B' : 'A');
     static int was[2] = {};
-    const bool again = (FfccHdSprites && more[engine]) || was[engine] != FfccHdSprites;
+    const bool again = (FfccHdSprites && more[engine]) || was[engine] != FfccHdSprites ||
+                       (FfccHdSprites && on_map[engine] != made_on_map[engine]);
     was[engine] = FfccHdSprites;
     more[engine] = false;
     return again;
@@ -624,7 +623,7 @@ static void fine_layer(int engine, int layer, GLuint tex, int w, int h, bool cla
 {
     FineLayer& f = fine_layers[engine][layer];
     f.shown = false;
-    if (!on || !FfccHdSprites || !map_left[engine] || !tex || fine_failed) return;
+    if (!on || !on_map[engine] || !tex || fine_failed) return;
     if (!fine_rule)
     {
         if (!OpenGL::CompileVertexFragmentProgram(fine_rule, kVS, kFineFS, "HdFineLayer", {}, {{"oColor", 0}}))

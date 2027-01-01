@@ -17,8 +17,6 @@ struct HdArtSheet {
     const uint32_t* rgba = nullptr;  // premultiplied
     const HdArtPiece* pieces = nullptr;
     int count = 0;
-    const HdArtPiece* maps = nullptr;  // pictures that are on a map only (no drawing, x and y unused): a screen with one is a map
-    int map_count = 0;
 };
 // Kept by the caller for as long as the program runs; set before the first frame.
 void set_hd_art(const HdArtSheet* sheet);

@@ -44,13 +44,8 @@ def fits(game):
     return {v[0]: v[1:] for v in (l.split() for l in (HERE / f"fit_{game}.txt").read_text().splitlines()) if v and v[0] != "#"}
 
 
-MAP_PIECE = 16  # a map's picture this large, in DS pixels, is known for sure; smaller pieces may be on other screens too
-NOT_ONLY_MAPS = {"key", "tear_small"}
-
-
 def own(game):
-    """own_<game>.txt: the pictures that stay the game's own. They are on the sheet, but not in the list of pieces: it has
-    their larger pieces as "map" lines instead, by which the renderer knows a screen with a map."""
+    """own_<game>.txt: the pictures that stay the game's own. They are on the sheet, but not in the list of pieces."""
     return {n for l in (HERE / f"own_{game}.txt").read_text().splitlines() if l[:1] != "#" for n in l.split()}
 
 
@@ -108,9 +103,6 @@ def build(game, browser, out, fit=True):
             for px, py, pw, ph, pid, *mean in pieces:
                 lines.append(f"{pid} {pw} {ph} {(x + PAD + int(px)) * UP} {(y + PAD + int(py)) * UP} {' '.join(mean)}")
         x, row = x + w + 2 * PAD, max(row, h + 2 * PAD)
-    lines += ["# on maps only", *dict.fromkeys(
-        f"map {p[4]} {p[2]} {p[3]} {' '.join(p[5:8])}" for name in sorted(stay - NOT_ONLY_MAPS) if name in bs
-        for p in bs[name][2] if min(int(p[2]), int(p[3])) >= MAP_PIECE)]
     size = (WIDTH * UP, (y + row) * UP)
     fonts = "".join(f"@font-face{{font-family:{n};src:url('{(RES / 'fonts' / f).as_uri()}')}}" for n, f in (("Rock", "RocknRollOne-Regular.ttf"),))
     html = f"<!doctype html><style>{fonts}body{{margin:0}}svg{{position:absolute;overflow:hidden}}</style>{''.join(page)}"

@@ -695,8 +695,9 @@ ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "    glBindVertexArray(SpritePreVtxArra
     {
         u8* vram; u32 mask;
         GPU2D.GetOBJVRAM(vram, mask);
+        ffcc_hd::look(GPU2D.Num, GPU2D.DispCnt, GPU2D.LayerEnable, GPU2D.BGCnt);
         ffcc_hd::sprites(GPU2D.Num, SpriteConfig.uOAM, NumSprites, vram, mask, TempPalBuffer,
-                         GPU2D.OBJMosaicSize[0] > 0 || GPU2D.OBJMosaicSize[1] > 0, (GPU2D.DispCnt & (1<<3)) && (GPU2D.LayerEnable & 1));
+                         GPU2D.OBJMosaicSize[0] > 0 || GPU2D.OBJMosaicSize[1] > 0);
     }
 ]=])
 # (finer maps: a background is made again when the DS changed it, before the screen it is on is put together)
@@ -705,7 +706,8 @@ ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "void GLRenderer2D::PrerenderLayer(int 
 ffcc_patch(gpu2d_gl_src GPU2D_OpenGL.cpp "void GLRenderer2D::RenderScreen(int ystart, int yend)\n{\n" [=[
 void GLRenderer2D::RenderScreen(int ystart, int yend)
 {
-    for (int i = 0; i < 4; i++) // ffcc patch: HD pictures
+    ffcc_hd::look(GPU2D.Num, DispCnt, LayerEnable, BGCnt); // ffcc patch: HD pictures
+    for (int i = 0; i < 4; i++)
     {
         const auto& cfg = LayerConfig.uBGConfig[i];
         ffcc_hd::fine_layer(GPU2D.Num, i, BGLayerTex[i], cfg.Size[0], cfg.Size[1], cfg.Clamp != 0,
