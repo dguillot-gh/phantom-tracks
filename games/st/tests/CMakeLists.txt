@@ -212,6 +212,11 @@ add_executable(test_freecam test_freecam.cpp ${NTR_GAME_DIR}/frontend/src/st_fre
 target_include_directories(test_freecam PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
 add_test(NAME freecam COMMAND test_freecam)
 
+# The low camera (frontend/src/low_camera.hpp; a trial).
+add_executable(test_low_camera ${NTR_ENGINE_DIR}/tests/test_low_camera.cpp)
+target_include_directories(test_low_camera PRIVATE ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME low_camera COMMAND test_low_camera)
+
 # The developer warp (frontend/src/st_warp.cpp): the scene lookup, the EntranceInfo rewrite, nothing unless armed.
 add_executable(test_warp test_warp.cpp ${NTR_GAME_DIR}/frontend/src/st_warp.cpp ${NTR_GAME_DIR}/frontend/src/st_scenes.cpp)
 target_include_directories(test_warp PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/runtime/include)
