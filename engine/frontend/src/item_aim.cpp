@@ -213,10 +213,11 @@ void ItemAim::radial(const AimCtx& c, const In& in, const AimTuning& t, AimOut& 
             pen_.tap(int(std::lround(c.anchor_x)), int(std::lround(clamp_y(c.anchor_y + 4.0f))));
     } else {
         if (c.needs_mic && in.use_released && pen_.pen_down() && !hold_cancelled_) blow_left_ = t.blow_frames, turn_left_ = t.turn_frames;
-        // (within about 14 degrees; where he does not face it at once, not right behind the player's own blow either)
+        // (within about 14 degrees; where the game turned the camera, not right behind the player's own blow either, even if he
+        // faces it at once: the two would be one blow, and no gust)
         quiet_left_ = c.blowing ? t.blow_gap : std::max(quiet_left_ - 1, 0);
-        const bool waited = turn_left_ > 0 && turn_left_ < t.turn_frames;
-        if (in.use || (dir_x_ * c.facing_x + dir_y_ * c.facing_y > 0.97f && (!waited || quiet_left_ == 0))) turn_left_ = 0;
+        turned_ = c.camera_turned || (turned_ && !in.use_pressed);
+        if (in.use || (dir_x_ * c.facing_x + dir_y_ * c.facing_y > 0.97f && (!turned_ || quiet_left_ == 0))) turn_left_ = 0;
         want = (in.use && !hold_cancelled_) || blow_left_ > 0 || (c.needs_mic && in.keys);
     }
     out.touch = pen_.step(want, ax, ay);

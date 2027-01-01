@@ -348,14 +348,15 @@ void test_radial_whirlwind_turns_first() {
     }
 }
 
-// The player's own blow, still going on as the button is let go: where Link does not face the aim at once, the gust's comes
-// some time after it and not joined to it; the longest wait is as ever. Where he faces it, at once.
+// The player's own blow, still going on as the button is let go: where the game turned the camera, the gust's comes some time
+// after it and not joined to it, also if Link faces the aim at once; the longest wait is as ever. Elsewhere as without it.
 void test_radial_whirlwind_after_own_blow() {
-    for (const bool faces : {false, true})
+    for (const int way : {0, 1, 2, 3})
         for (const int own : {0, 5, 100}) {
+            const bool faces = way & 1, turned = way & 2;
             Rig r;
             r.ctx = radial_ctx();
-            r.ctx.needs_mic = true;
+            r.ctx.needs_mic = true, r.ctx.camera_turned = turned;
             r.ctx.facing_x = faces ? 1.0f : 0.0f, r.ctx.facing_y = faces ? 0.0f : -1.0f;
             AimRaw raw;
             raw.rx = 1, raw.rt = 1.0f;
@@ -370,7 +371,7 @@ void test_radial_whirlwind_after_own_blow() {
                 if (o.blow && first < 0) first = i;
                 blows += o.blow;
             }
-            const int want = faces ? 0 : own == 0 ? 3 : std::min(own - 1 + r.tune.blow_gap, r.tune.turn_frames);
+            const int want = !turned || own == 0 ? (faces ? 0 : 3) : std::min(own - 1 + r.tune.blow_gap, r.tune.turn_frames);
             CHECK(first == want && blows == r.tune.blow_frames);
         }
 }
