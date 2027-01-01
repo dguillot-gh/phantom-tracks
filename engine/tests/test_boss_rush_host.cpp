@@ -113,7 +113,7 @@ struct Harness {
     int sandbox_req = 0;
     bool in_game = true;
     bool ra_suppressed = false;
-    int on_arena_arrive_calls = 0;
+    int on_arena_arrive_calls = 0, flags_cleared = 0;
     int start_kept = 0, start_asked = 0, start_back = 0;
     brh::BossRushHost host;
 
@@ -155,7 +155,7 @@ struct Harness {
         hooks.restart_state = [this] { return restart_state; };
         hooks.sandbox_req_state = [this] { return sandbox_req; };
         hooks.is_in_game = [this] { return in_game; };
-        hooks.clear_defeated_flag = [](const std::string&) { return true; };
+        hooks.clear_defeated_flag = [this](const std::string&) { return ++flags_cleared > 0; };
         hooks.on_arena_arrive = [this]() { on_arena_arrive_calls++; };
         hooks.keep_start = [this] { start_kept++; };
         hooks.back_to_start = [this] { start_asked++; };
@@ -815,7 +815,9 @@ void test_retry_same_course_bounce_and_wait_leave() {
     h.dev.at_ = {42, 0};
     h.dev.armed_ = false;
     h.fake.tel.player_quarter_hearts = 0;  // even 0 HP at intermediate stop must not kill
+    const int cleared = h.flags_cleared;
     h.host.tick_frame();
+    CHECK(h.flags_cleared == cleared + 1);  // (the arena gave its flags back to the game as it was left)
     CHECK(h.host.phase() == brh::RunPhase::WarpingToBoss);
     CHECK(h.dev.last_scene_ == 43);  // now warping to real target
     CHECK(h.host.live_igt_text() == "00:00.00");

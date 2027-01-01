@@ -52,6 +52,18 @@ const BossDefeatSpec* find_boss_defeat_spec(const std::string& boss_id) {
     return nullptr;
 }
 
+std::span<const int> after_win_flags(const std::string& boss_id) {
+    static constexpr int kBlaaz[] = {195}, kCyclok[] = {196}, kCrayk[] = {197}, kCubus[] = {53}, kGleeok[] = {125},
+                         kDongorongo[] = {126, 235, 236, 237, 286, 287};
+    if (boss_id == "ph_blaaz") return kBlaaz;
+    if (boss_id == "ph_cyclok") return kCyclok;
+    if (boss_id == "ph_crayk") return kCrayk;
+    if (boss_id == "ph_cubus_sisters") return kCubus;
+    if (boss_id == "ph_gleeok") return kGleeok;
+    if (boss_id == "ph_dongorongo") return kDongorongo;
+    return {};
+}
+
 void PhBossStateAdapter::reset_in_game_tracker() {
     stable_course_ = -1;
     stable_course_frames_ = 0;
@@ -146,11 +158,19 @@ bool PhBossStateAdapter::clear_boss_defeated_flag(const std::string& boss_id) {
         const uint32_t adv_ptr = peek32_(kPtrAdvFlags);
         if (!in_main_ram(adv_ptr)) return false;
         ok = write_adv_bit(adv_ptr, uint32_t(spec->adv_byte), spec->adv_mask, false) && ok;
+        for (const int f : after_win_flags(boss_id)) {
+            ok = write_adv_bit(adv_ptr, uint32_t(f) >> 3, uint8_t(1u << (f & 7)), false) && ok;
+        }
     }
     if (spec->item_word >= 0 && spec->item_bit >= 0) {
         const uint32_t im_ptr = peek32_(kPtrItemManager);
         if (!in_main_ram(im_ptr)) return false;
         ok = clear_item_bit(im_ptr, spec->item_word, spec->item_bit) && ok;
+    }
+    ok = poke32_(kCourseProgress + uint32_t(spec->course) * kCourseProgressSize, 0u) && ok;
+    if (spec->course >= kFirstBossCourse && spec->course <= kLastBossCourse) {
+        const uint32_t map = kBossMapProgress + uint32_t(spec->course - kFirstBossCourse) * kMapProgressSize;
+        for (uint32_t at = 0; at < kMapProgressSize; at += 4u) ok = poke32_(map + at, 0u) && ok;
     }
     reset_trackers();
     return ok;
@@ -164,6 +184,14 @@ void PhBossStateAdapter::set_item_bit(uint32_t im_ptr, int word, int bit) const 
     if (!poke32_) return;
     const uint32_t addr = im_ptr + kImItemFlags + uint32_t(word) * 4u;
     poke32_(addr, peek32_(addr) | (1u << bit));
+}
+
+// An item without ammo of its own (boomerang, shovel, hook, hammer): the game counts one of it once it is Link's
+// (ItemManager::Load), and with none it stays in his hand, its icon crossed out.
+void PhBossStateAdapter::give_tool(uint32_t im_ptr, int item) const {
+    set_item_bit(im_ptr, 0, item);
+    const uint32_t ammo = peek32_(im_ptr + kImAmmoPtr);
+    if (in_main_ram(ammo) && read16(ammo + 2u * uint32_t(item)) == 0) write16(ammo + 2u * uint32_t(item), 1u);
 }
 
 bool PhBossStateAdapter::clear_item_bit(uint32_t im_ptr, int word, int bit) const {
@@ -253,9 +281,9 @@ void PhBossStateAdapter::write_loadout(const ntr::remaster::boss_rush::BossLoado
     if (in_main_ram(im)) {
         const uint32_t ammo_ptr = peek32_(im + kImAmmoPtr);
         const bool have_ammo_ptr = in_main_ram(ammo_ptr);
-        if (loadout.items.count("sword")) set_item_bit(im, 0, 0);
-        if (loadout.items.count("boomerang")) set_item_bit(im, 0, 2);
-        if (loadout.items.count("shovel")) set_item_bit(im, 0, 3);
+        if (loadout.items.count("sword")) give_tool(im, 0);
+        if (loadout.items.count("boomerang")) give_tool(im, 2);
+        if (loadout.items.count("shovel")) give_tool(im, 3);
         if (loadout.items.count("bombs")) {
             set_item_bit(im, 0, 4);
             write16(im + kImBombBagSize, kFullBagSize);
@@ -266,13 +294,23 @@ void PhBossStateAdapter::write_loadout(const ntr::remaster::boss_rush::BossLoado
             write16(im + kImQuiverSize, kFullBagSize);
             if (have_ammo_ptr) write16(ammo_ptr + 2u * kAmmoBow, kFullArrows);
         }
-        if (loadout.items.count("grappling_hook")) set_item_bit(im, 0, 6);
+        if (loadout.items.count("grappling_hook")) give_tool(im, 6);
         if (loadout.items.count("bombchus")) {
             set_item_bit(im, 0, 7);
             write16(im + kImBombchuBagSize, kFullBagSize);
             if (have_ammo_ptr) write16(ammo_ptr + 2u * kAmmoBombchus, kFullBombchus);
         }
-        if (loadout.items.count("hammer")) set_item_bit(im, 0, 8);
+        if (loadout.items.count("hammer")) give_tool(im, 8);
+        // A file from before the first item has nothing in Link's hand: the first he has now, as
+        // ItemManager::SetEquippedItem does it.
+        if (peek32_(im + kImEquipped) == 0xFFFFFFFFu) {
+            for (const int item : {2, 5, 4, 7, 6, 8, 3}) {
+                if (!read_item_bit(im, 0, item)) continue;
+                poke32_(im + kImEquipped, uint32_t(item));
+                write16(im + kImEquipTimer, 2u);
+                break;
+            }
+        }
         if (loadout.items.count("phantom_hourglass")) {
             set_item_bit(im, 1, 0);
             poke32_(im + kImHourglassFrames, kMaxHourglassFrames);
