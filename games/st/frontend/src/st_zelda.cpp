@@ -19,6 +19,10 @@ constexpr uint32_t kBack = 0x10, kPts = 0x880, kPtsEnd = 0x884, kPtsRoom = 0x888
 constexpr uint32_t kOffs = 0xAE8, kOffsEnd = 0xAEC, kOffsRoom = 0xAF0, kOffsStore = 0x890, kIndex = 0xAF8;
 constexpr uint32_t kHer = 0x328;   // (land record: her actor)
 constexpr uint32_t kFace = 0x24;   // (her actor: the facing, u16)
+constexpr uint32_t kTall = 0x78, kWide = 0x7C, kTallHerself = 0x1666, kWideHerself = 0xC00;  // (her size; a Phantom's: 0x1800, 0x1000)
+constexpr float kRise = 0.1f;  // (the height a line may gain or lose in a frame, as the DS's: stairs, not walls)
+// The part of the touch screen the pen moves in with the view at rest, and how fast the view follows it out of there.
+constexpr float kZoneX0 = 64, kZoneX1 = 192, kZoneY0 = 56, kZoneY1 = 136, kFollow = 0.01f, kFollowMax = 0.2f;
 }  // namespace
 
 void Mem::w16(uint32_t a, uint16_t v) const {
@@ -98,7 +102,16 @@ uint32_t kind(const Mem& m) {
 
 bool in_phantom(const Mem& m) {
     const uint32_t a = m.r32(kLand + kHer);
-    return main_ram(a) && (m.r32(a + 0x80) & 0xFF) == 1;
+    return main_ram(a) && (m.r32(a + 0x80) & 0xFF) == 1 && !herself(m);
+}
+
+bool herself(const Mem& m) {
+    const uint32_t a = m.r32(kLand + kHer);
+    if (!main_ram(a) || m.r32(a + kTall) != kTallHerself || m.r32(a + kWide) != kWideHerself) return false;
+    if ((m.r32(a + 0x80) & 0xFF) == 1) return true;
+    // (far from the view she is put to sleep and +0x80 is 0, as a spirit's: then her state says it, on her feet)
+    const uint32_t h = m.r32(0x027E0D8C), s = in_ram(h) ? m.r32(h + 4) : 0;
+    return in_ram(s) && m.r32(s + 0x20) <= 0x0B;
 }
 
 namespace {
@@ -162,6 +175,7 @@ uint32_t stuck_claw(const Mem& m) {
 int line_targets(const Mem& m, uint32_t k, Target* out, const char** verb) {
     int n = 0;
     *verb = nullptr;
+    if (herself(m)) return 0;
     const bool in = k != 0 || in_phantom(m);
     if (in && carries_key(m)) {  // (the big key in her hands: its door, and nothing else)
         map_targets(m, fcc('D', 'R', 'T', 'K'), 0.4f, "Place", out, n, [&m](uint32_t a) {
@@ -306,6 +320,38 @@ void step_post(const Mem& m, const StepHold& h) {
 
 bool skip_path_line(const Steer& s) { return s.on && s.mode; }
 
+void reach(Steer& s, const Camera& cam, bool start, float& x, float& y, float& z) {
+    Steer::Floor& f = s.floor;
+    if (start) f = {}, s.good_x = x, s.good_z = z;
+    if (f.got) {
+        y += std::clamp(f.at - y, -kRise, kRise);
+        if (f.inside) s.good_x = f.x, s.good_z = f.z;
+        else x = s.good_x, z = s.good_z;
+    }
+    f.got = false, f.ask = true, f.x = x, f.y = y, f.z = z;
+    s.looking = true;
+    float sx, sy;
+    if (!project(cam, x, y, z, sx, sy)) return;
+    const float over[2] = {sx - std::clamp(sx, kZoneX0, kZoneX1), sy - std::clamp(sy, kZoneY0, kZoneY1)};
+    for (int i = 0; i < 2; i++) {
+        float dx, dz;
+        stick_dir(cam, i ? 0.0f : 1.0f, i ? 1.0f : 0.0f, dx, dz);
+        const float by = std::clamp(over[i] * kFollow, -kFollowMax, kFollowMax);
+        s.view_x += dx * by, s.view_z += dz * by;
+    }
+}
+
+bool far_pen(const Steer& s) { return std::hypot(s.view_x, s.view_z) > 1.0f; }
+
+void settle(Steer& s) {
+    if (!s.looking) {
+        s.floor = {};
+        s.view_x *= 0.88f, s.view_z *= 0.88f;
+        if (std::fabs(s.view_x) + std::fabs(s.view_z) < 0.02f) s.view_x = s.view_z = 0;
+    }
+    s.looking = false;
+}
+
 void Controller::reset() {
     *this = Controller{};
     steer() = Steer{};
@@ -345,7 +391,7 @@ bool Controller::drawn(const Mem& m, const In& in, ntr::TouchSeq& seq, float mag
     if (in.key) {
         hold_++;
         if (!pen_.on && mag > 0.3f && p && !called_ && !seq.busy()) {  // the pen goes down on her swirl
-            pen_.on = true, pen_.n = 1, pen_.target = -1;
+            pen_.on = true, pen_.n = 1, pen_.target = -1, pen_.self = herself(m), pen_.reached = false;
             pen_.cx = pen_.lx = wx, pen_.cy = wy, pen_.cz = pen_.lz = wz;
             set_point(m, p, 0, wx, wy, wz);
             m.w16(p + kIndex, 0);
@@ -359,13 +405,17 @@ bool Controller::drawn(const Mem& m, const In& in, ntr::TouchSeq& seq, float mag
                 stick_dir(in.cam, in.sx / mag, in.sy / mag, dx, dz);
                 const float t = (mag - 0.3f) / 0.7f, step = 0.03f + 0.09f * t * t;  // (about 7 units a second)
                 // (the pen stays on the screen, as the stylus does: a way off it is kept only along the edge)
-                for (int k = 0; k < 3; k++) {
+                if (pen_.self && pen_.n < 99) pen_.cx += dx * step, pen_.cz += dz * step;  // (as herself: reach)
+                for (int k = 0; k < 3 && !pen_.self; k++) {
                     const float nx = pen_.cx + (k != 2 ? dx * step : 0), nz = pen_.cz + (k != 1 ? dz * step : 0);
                     if (pen_seen(in, nx, pen_.cy, nz, wx, wz)) {
                         pen_.cx = nx, pen_.cz = nz;
                         break;
                     }
                 }
+            }
+            if (pen_.self && !cool_) reach(s, in.cam, !pen_.reached, pen_.cx, pen_.cy, pen_.cz), pen_.reached = true;
+            if (mag > 0.3f) {
                 const float ex = pen_.cx - pen_.lx, ez = pen_.cz - pen_.lz;
                 if (ex * ex + ez * ez >= 0.25f && pen_.n < 99) {  // (a point every half unit, as the DS lays them)
                     set_point(m, p, pen_.n, pen_.cx, pen_.cy, pen_.cz);
@@ -402,6 +452,10 @@ bool Controller::drawn(const Mem& m, const In& in, ntr::TouchSeq& seq, float mag
     if (prev_key_) {
         const bool drew = pen_.on;
         pen_.on = false;  // let go: she walks what was drawn
+        if (drew && pen_.self && far_pen(s)) {  // (past the picture: the view is hers, till Link moves)
+            pen_.back = false, view_ours_ = true;
+            if (!icons_.on_her && !cool_ && !seq.busy()) tap_view(seq);
+        }
         float zx, zy;
         if (drew && pen_.target >= 0 && project(in.cam, wx, wy, wz, zx, zy)) {  // (ended on a thing: the line to it)
             if (const uint32_t p0 = find_path(m, s.path)) set_points(m, p0, 0);

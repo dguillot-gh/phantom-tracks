@@ -724,10 +724,41 @@ extern "C" int st_pad_keys_left(NtrCpu* c) { return keys_test(c, 0x21, false, 0x
 // path is drawn (and her facing put back after).
 namespace {
 st::zelda::StepHold g_zelda_hold;
+
+// The floor under the pen of her path (Steer::floor), asked the way the DS's line asks for it (func_ov093_0216a184, which
+// draws it: BKIE addresses). Not below -2.4: 0 there, as it does.
+void zelda_floor(NtrCpu* c, st::zelda::Steer& s) {
+    auto& f = s.floor;
+    if (!s.on || !s.drawing || !f.ask) return;
+    constexpr uint32_t kRoom = 0x027E0C90, kInRoom = 0x01FFD118, kGround = 0x027E0CD8, kQuery = 0x021787AC;
+    const uint32_t g = ntr_rd32(c, kGround), map = g ? ntr_rd32(c, g + 0xC) : 0;
+    if (!map) return;
+    uint32_t saved[16];
+    std::memcpy(saved, c->r, sizeof saved);
+    c->r[13] -= 32;  // (the spot, a VecFx32, at sp; the question at sp + 16)
+    const uint32_t at = c->r[13], ask = at + 16;
+    const auto fx = [](float v) { return uint32_t(int32_t(std::lround(v * 4096.0f))); };
+    ntr_wr32(c, at, fx(f.x)), ntr_wr32(c, at + 4, fx(f.y)), ntr_wr32(c, at + 8, fx(f.z));
+    c->r[0] = kRoom, c->r[1] = at;
+    ntr_call(c, kInRoom);
+    f.inside = c->r[0] != 0;
+    if (f.inside) {
+        ntr_wr32(c, ask, kQuery), ntr_wr32(c, ask + 4, 1);
+        c->r[0] = map, c->r[1] = at, c->r[2] = 1, c->r[3] = ask;
+        ntr_call(c, ntr_rd32(c, ntr_rd32(c, map) + 0x28));
+        const int32_t h = int32_t(c->r[0]);
+        f.at = h < -0x2666 ? 0.0f : float(h) / 4096.0f;
+    } else {
+        f.at = f.y;
+    }
+    std::memcpy(c->r, saved, sizeof saved);
+    f.ask = false, f.got = true;
+}
 }
 extern "C" void st_zelda_step_pre(NtrCpu* c) {
     uint32_t r3 = c->r[3];
     g_zelda_hold = st::zelda::step_pre(guest_mem(c), st::zelda::steer(), c->r[1], c->r[2], r3);
+    zelda_floor(c, st::zelda::steer());
     c->r[3] = r3;
 }
 extern "C" void st_zelda_step_post(NtrCpu* c, const uint32_t*) {

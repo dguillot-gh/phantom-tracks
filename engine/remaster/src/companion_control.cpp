@@ -11,6 +11,7 @@ const char* companion_kind_name(CompanionKind k) {
         case CompanionKind::StPhantomTorch: return "Torch Phantom";
         case CompanionKind::StPhantomWarp: return "Warp Phantom";
         case CompanionKind::StPhantomWrecker: return "Wrecker Phantom";
+        case CompanionKind::StZelda: return "Zelda";
         default: return "none";
     }
 }
