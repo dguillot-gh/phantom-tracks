@@ -93,6 +93,10 @@ Camera& camera();
 // the game's camera object's own matrix (+0x58, 4x3 Q12: st_freecam.hpp), with the last projection.
 Camera& aim_camera();
 
+// Link holds a ring of a two-ringed door (a map object DRTW in state 1, right before him: Zelda holds the other one a door's half
+// away).
+bool held_ring(const Peek& peek);
+
 // A world point on the touch screen (DS pixels; with a wide picture x runs past 0 and 256). False behind the camera
 // or far off the screen.
 bool project(const Matrices& m, float wx, float wy, float wz, float& sx, float& sy);

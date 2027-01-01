@@ -126,6 +126,7 @@
 #include "st_rail_route.hpp"
 #include "st_train.hpp"
 #include "st_block.hpp"
+#include "st_door.hpp"
 #include "st_shop.hpp"
 #include "st_sounds.hpp"
 #include "st_warp.hpp"
@@ -1990,6 +1991,53 @@ public:
                              bo.x, bo.y, (unsigned long long)f);
             last_block_ = bo.active;
         }
+        // A two-ringed door's ring (st_door.hpp): while Link holds one, B or A, or the stick held away from it, lets go by a tap on
+        // the floor behind him, the DS's only way. Not while Zelda is steered: those are hers then.
+        {
+            const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
+            st::door::Hold::In di;
+            std::vector<ntr::ObjRect> objs;
+            std::vector<st::door::Box> avoid;
+            di.held = buttons_on && link_free && !cutscene && !train && st::prompt::held_ring(peek);
+            if (di.held) {
+                di.link = !zelda_stands && !zelda_up && !(live && s_.zelda_key.load()) && !script_zelda_ && !dialogue && !talking && !item &&
+                          !aiming && !flute_active && !choice_.active && !shop_.active && !pointer_.shown() && !question_ && !overlay_input;
+                int lx = 0, ly = 0;
+                di.place = st::link_on_screen(lx, ly) && st::link_facing(di.fx, di.fy), di.lx = float(lx), di.ly = float(ly);
+                di.sx = live && s_.stick_on.load() ? float(s_.stick_x.load()) / 1000.0f : 0.0f;
+                di.sy = live && s_.stick_on.load() ? float(s_.stick_y.load()) / 1000.0f : 0.0f;
+                if (std::hypot(di.sx, di.sy) <= 0.3f) {
+                    di.sx = float(((held & ntr::KeyRight) ? 1 : 0) - ((held & ntr::KeyLeft) ? 1 : 0));
+                    di.sy = float(((held & ntr::KeyDown) ? 1 : 0) - ((held & ntr::KeyUp) ? 1 : 0));
+                }
+                di.a = (pressed & ntr::KeyA) != 0, di.b = (pressed & ntr::KeyB) != 0, di.busy = seq_busy;
+                uint32_t oseq = 0;
+                st::touch_objs(1, objs, oseq);
+                if (st::prompt::Matrices cam; st::prompt::aim_camera().get(peek, cam) || st::prompt::camera().get(peek, cam)) {
+                    const auto keep_off = [&](float x, float y, float z, float high, float half) {
+                        float bx, by, tx, ty;
+                        if (st::prompt::project(cam, x, y, z, bx, by) && st::prompt::project(cam, x, y + high, z, tx, ty))
+                            avoid.push_back({bx - half, std::min(ty, by) - 4, bx + half, std::max(ty, by) + 14});
+                    };
+                    const auto q = [&](uint32_t a) { return float(int32_t(peek(a))) / 4096.0f; };
+                    if (const uint32_t z = peek(st::zelda::kLand + 0x328); s_.zelda_ok.load() && in_ram(z))
+                        keep_off(q(z), q(z + 4), q(z + 8), 2.4f, 18.0f);
+                    st::prompt::Here here;
+                    std::vector<st::prompt::Foe> foes;
+                    if (st::prompt::foes(peek, st::prompt::release(), here, foes))
+                        for (const st::prompt::Foe& e : foes) keep_off(e.x, e.y, e.z, 1.5f, 16.0f);
+                }
+                di.objs = &objs, di.avoid = &avoid;
+            }
+            const st::door::Hold::Out ring = ring_.frame(di);
+            ring_hint_ = ring.hint, ring_x_ = di.lx, ring_y_ = di.ly;
+            if (ring.active) held &= ~(ntr::KeyA | ntr::KeyB), pressed &= ~(ntr::KeyA | ntr::KeyB);
+            if (ring.touch) {
+                seq_.tap(int(std::lround(ring.x)), int(std::lround(ring.y)), st::door::Hold::kTap);
+                if (st::pad_debug())
+                    std::fprintf(stderr, "pad: door ring let go: tap %.0f,%.0f (frame %llu)\n", ring.x, ring.y, (unsigned long long)f);
+            }
+        }
         // Lock-on (st_lock.hpp): a controller's LT, pulled with no item out (then it is the item's quick action), on foot with
         // Button actions, and with Zelda not there (then it is her key). It stays while he takes an item out, and aims it.
         {
@@ -2011,7 +2059,7 @@ public:
         {
             st::prompt::Shown shown;
             if (s_.action_prompt.load() && link_free && !cutscene && !train && !dialogue && !talking && !aiming &&
-                !choice_.active && !shop_.active && !last_block_) {
+                !choice_.active && !shop_.active && !last_block_ && !ring_hint_) {
                 const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
                 if (st::prompt::Matrices cam; st::prompt::camera().get(peek, cam))
                     shown = prompt_chooser_.frame(peek, st::prompt::release(), cam,
@@ -3407,6 +3455,8 @@ private:
     }
     // draw_pointer's marks on the picture. False: none, so the action prompt may show.
     bool draw_marks(const ntr::Rect& bottom, int extra, const ntr::HintKeys& keys, const ntr::HudMove* moves, int count) {
+        if (ring_hint_ && !keys.back.empty())
+            draw_label(bottom, extra, ring_x_, std::max(12.0f, ring_y_ - 40.0f), "Let go", true, keys.back, &ring_badge_);
         draw_zelda(bottom, extra, keys.zelda, moves, count);  // (its boxes are not bent: only moved, draw_label)
         const ntr::GlPresenter::BentOver bent(*gl_, bottom);
         ntr::ChoiceBox b;
@@ -4985,6 +5035,10 @@ private:
     bool last_shop_ = false;
     st::block::Hold block_;    // holding a push block (st_block.hpp)
     bool last_block_ = false;  // ... this frame
+    st::door::Hold ring_;      // holding a two-ringed door's ring (st_door.hpp)
+    bool ring_hint_ = false;   // ... its hint, above Link (on the touch screen)
+    float ring_x_ = 0, ring_y_ = 0;
+    ntr::badge::Timer ring_badge_;
     const char* last_stick_by_ = "";  // (the log: what kept the stick from Link)
     size_t last_choice_boxes_ = 0, last_choice_lines_ = 0, last_choice_answers_ = 0;  // (the debug log's: log_choices)
     ntr::MenuSelect menu_sel_;   // the selector for the touch screen's menu bars (menu_select.hpp, st_menus.hpp)

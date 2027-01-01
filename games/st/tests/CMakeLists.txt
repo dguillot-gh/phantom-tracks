@@ -399,6 +399,11 @@ add_executable(test_st_block test_st_block.cpp)
 target_include_directories(test_st_block PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
 add_test(NAME st_block COMMAND test_st_block)
 
+# Letting go of a two-ringed door's ring (frontend/src/st_door.hpp): B, A, the stick held away, and whose they are.
+add_executable(test_st_door test_st_door.cpp)
+target_include_directories(test_st_door PRIVATE ${NTR_GAME_DIR}/frontend/src ${NTR_ENGINE_DIR}/frontend/src)
+add_test(NAME st_door COMMAND test_st_door)
+
 # Layout::Auto (auto_settle.hpp, cameras.hpp, layout.hpp).
 add_executable(test_auto_layout ${NTR_ENGINE_DIR}/tests/test_auto_layout.cpp)
 target_include_directories(test_auto_layout PRIVATE ${NTR_ENGINE_DIR}/frontend/src)

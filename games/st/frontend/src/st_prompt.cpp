@@ -329,6 +329,19 @@ bool foes(const Peek& peek, const Release& rel, Here& link, std::vector<Foe>& ou
     return true;
 }
 
+bool held_ring(const Peek& peek) {
+    float x, y, z, a;
+    const uint32_t m = peek(kMapObjManager);
+    if (!in_ram(m) || !link_world(peek, x, y, z, a)) return false;
+    const uint32_t t0 = peek(m), t1 = peek(m + 4);
+    for (uint32_t p = t0; in_ram(p) && p < t1 && p < t0 + 4 * kTableMax; p += 4) {
+        const uint32_t o = peek(p), prof = in_ram(o) ? peek(o + 0x3C) : 0;
+        if (!in_ram(prof) || peek(prof + 0x10) != fcc('D', 'R', 'T', 'W') || half_at(peek, o + 0x16) != 1) continue;
+        if (std::hypot(q12(peek(o + 4)) - x, q12(peek(o + 12)) - z) < 1.1f && std::fabs(q12(peek(o + 8)) - y) < 1.0f) return true;
+    }
+    return false;
+}
+
 bool foe_alive(const Peek& peek, uint32_t ref, Foe& out) {
     bool found = false;
     each_actor(peek, [&](uint32_t a) { found = found || a == ref; });
