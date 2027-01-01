@@ -234,7 +234,7 @@ def ph():
     for n in ("heart", "heart_big", "heart_mid", "heart_small"):
         d[n + "_q"] = d[n]
     lit = lambda s, a, b: s.replace(a, b)
-    d["menu_tab_es"] = d["menu_tab"].replace(">Menu<", ">Menú<")
+    d["menu_tab_es"] = d["menu_tab"].replace(">Menu<", ">Men&#250;<")
     d["menu_tab_on_es"] = lit(d["menu_tab_es"], 'fill="#fff" stroke="#fff"', 'fill="#10bc08" stroke="#10bc08"')
     d["menu_tab_on"] = lit(d["menu_tab"], 'fill="#fff" stroke="#fff"', 'fill="#10bc08" stroke="#10bc08"')
     d["items_tab_on"] = f'<g transform="translate(16 8)">{lit(d["items_tab"], 'fill="#fff" stroke="#fff"', 'fill="#f80808" stroke="#f80808"')}</g>'
