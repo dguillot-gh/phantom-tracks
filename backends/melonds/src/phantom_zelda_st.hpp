@@ -53,6 +53,8 @@ public:
     void end();  // after the controller's step: carries out what has to wait or be kept up
     const char* toast() const { return toast_; }  // (something to tell the player, once)
     void reset() { *this = PhantomAdapter{}; }
+    // The stay of Drawn path and Free move, which run without the controller: stop(), unless no order can reach her now.
+    static void order_stay(const Mem& m);
 
     Context context() override;
     void targets(const Context& c, std::vector<Target>& out) override;

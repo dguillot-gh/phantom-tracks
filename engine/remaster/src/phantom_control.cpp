@@ -223,7 +223,9 @@ void PhantomControlController::link_active(IPhantomControlAdapter& a, const Phan
         path_.assign(1, c.her);
         return;
     }
-    const bool call = in.call && !prev_.call, stay = in.stay && !prev_.stay, go = in.go && !prev_.go;
+    const bool held = in.hold_call && in.swap && !used_ && held_ == kTap;
+    if (held) used_ = true;
+    const bool call = (in.call && !prev_.call) || held, stay = in.stay && !prev_.stay, go = in.go && !prev_.go;
     if (in.call || in.stay || in.go) used_ = used_ || in.swap;
     out.takes_dpad = in.swap;
     if (c.busy) return;

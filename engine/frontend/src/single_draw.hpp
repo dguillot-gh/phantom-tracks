@@ -223,6 +223,7 @@ inline void draw_aim_hint(GlPresenter& gl, const Rect& picture, const std::vecto
 // Spirit Tracks' Phantom Zelda key, with a controller its LT too ("R/LT"). With Button icons each is its icon.
 struct HintKeys {
     std::string map, hide, act, back, zelda;
+    std::string call, call_word;  // Spirit Tracks: how Zelda is called, "LT" and "+ Down: call" ("" when it cannot be)
     std::string place;  // (not the Single layout's: the minimap's edit mode, its whole line, minimap_draw.hpp)
     std::string floors;  // Phantom Hourglass: what opens the temple hall's floors ("" on a phone without a controller:
                          // arrows to tap)

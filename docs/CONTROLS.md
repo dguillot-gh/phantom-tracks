@@ -540,12 +540,16 @@ Zelda key is R on the keyboard and LT on a gamepad while she is with you and no
 item is held ready (D-pad Up if LT is mapped to a DS button, or the gamepad has no stick).
 
 - **Drawn path (default):** hold the Zelda key and steer with the stick or arrows to draw her
-  path, release and she walks it. A quick tap turns the view to her or back. Holding it while
-  Call shows calls her.
-- **Free move:** a tap hands movement to Zelda or back to Link. A draws the line to a Warp eye
-  or torch in view.
+  path, release and she walks it. A quick tap turns the view to her or back.
+- **Free move:** a tap hands movement to Zelda or back to Link. While you have Zelda, A uses the thing the label names:
+  Warp (an eye), Light (a torch), Hit (a crystal switch), Talk (another Phantom), Grab (a ring of a two-ringed door),
+  Lift and Place (the Tower's big key and its door).
 - **Direct:** every order has a button, key or mouse action, and nothing needs the stylus. A tap swaps Link
   and Zelda; the one you are not steering stands still.
+- **Call and stay are the same in all three**, while you have Link: hold LT and press D-pad Down, or press G, to call her;
+  hold LT and press D-pad Up, or press Shift + G, to have her stay where she is. Holding the Zelda key alone never calls.
+  On a phone without a controller, tap the game's Call picture. If D-pad Up is the Zelda key, or D-pad Down has another
+  job, holding the Zelda key calls her while Call shows, and there is no button for stay.
 - Riding her shield, a direction plus A hops off that way (in Direct, the stick is hers as soon as Link is aboard).
 
 In Hyrule Castle, where Zelda walks as herself, all three work the same way: she walks, follows a path, comes and stays. She
@@ -570,7 +574,7 @@ Direct, while Zelda is in a Phantom:
 On a phone without a controller, the ZELDA button on the screen is LT: tap it to swap, hold it for Zelda's shield, or,
 as Link, hold it and steer the D-pad to draw her a path. The DS's own icons stay on the screen for touch.
 
-Left Shift and G do this only if they are not mapped to something else. The stick goes back to Link by himself when
+Left Shift and G do this only if they are not mapped to something else. While an item is held ready Direct rests, G too. The stick goes back to Link by himself when
 he is hurt, in a cutscene, in another room, or when she leaves the Phantom. In the Single layout the DS's view and
 Call icons are left out, and a small badge names who has the stick for a moment after each change.
 

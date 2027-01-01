@@ -283,7 +283,85 @@ int main() {
         o = c.frame(r.mem(), in, seq);
         CHECK(!z::steer().mode && z::steer().halt == z::Controller::kHalt && o.steering == 0);
     }
-    // Free move: the key held while "Call" shows calls her (no hand over).
+    // Call and stay, in Drawn path and Free move: by their own buttons, once a press; the key with them is no tap, and alone
+    // it never calls.
+    for (const bool free_move : {false, true}) {
+        Ram r;
+        world(r);
+        z::steer() = {}, z::steer().on = true;
+        z::Controller c;
+        ntr::TouchSeq seq;
+        z::In in = field(r, false, true);
+        in.free_move = free_move, in.key = true;
+        for (int i = 0; i < 3 * z::Controller::kHold; i++) c.frame(r.mem(), in, seq);
+        int x = 0, y = 0;
+        CHECK(!seq.busy());
+        in.call = true;
+        CHECK(!c.frame(r.mem(), in, seq).stay);
+        CHECK(first_touch(seq, x, y) && x == 26 && y == 128);
+        seq.cancel();
+        c.frame(r.mem(), in, seq);
+        CHECK(!seq.busy());  // (held: once)
+        in.call = false, in.key = false;
+        c.frame(r.mem(), in, seq);
+        CHECK(!seq.busy() && !z::steer().mode);
+        in.key = true, in.call = true;  // (a short press with the D-pad: no swap, no view)
+        c.frame(r.mem(), in, seq);
+        seq.cancel();
+        in.key = in.call = false;
+        c.frame(r.mem(), in, seq);
+        CHECK(!seq.busy() && !z::steer().mode);
+        in.stay = true;  // (Shift + G: no key)
+        CHECK(c.frame(r.mem(), in, seq).stay && !seq.busy());
+        CHECK(!c.frame(r.mem(), in, seq).stay);
+        in.stay = false;
+        in.icons = icons(false, false), in.call = true;  // (at his side: nothing to call)
+        c.frame(r.mem(), in, seq);
+        in.call = false, in.icons = icons(false, true);
+        c.frame(r.mem(), in, seq);
+        CHECK(!seq.busy());
+        in.on = false, in.call = true;  // (pressed in a message: not taken up after it)
+        c.frame(r.mem(), in, seq);
+        in.on = true;
+        c.frame(r.mem(), in, seq);
+        CHECK(!seq.busy());
+    }
+    // ...with the view on her: it comes back to Link, then the call.
+    {
+        Ram r;
+        world(r);
+        z::steer() = {}, z::steer().on = true;
+        z::Controller c;
+        ntr::TouchSeq seq;
+        z::In in = field(r, true);
+        in.call = true;
+        c.frame(r.mem(), in, seq);
+        int x = 0, y = 0;
+        CHECK(first_touch(seq, x, y) && x == 26 && y == 166);
+        seq.cancel();
+        in.icons = icons(false, true), in.call = false;
+        for (int i = 0; i <= z::Controller::kCool && !seq.busy(); i++) c.frame(r.mem(), in, seq);
+        CHECK(first_touch(seq, x, y) && x == 26 && y == 128);
+    }
+    // ...and not while the stick is hers, nor while her path is drawn.
+    for (const bool free_move : {false, true}) {
+        Ram r;
+        world(r);
+        z::steer() = {}, z::steer().on = true;
+        z::Controller c;
+        ntr::TouchSeq seq;
+        z::In in = field(r, free_move, !free_move);
+        in.free_move = free_move, in.key = true;
+        if (free_move) c.frame(r.mem(), in, seq), in.key = false, c.frame(r.mem(), in, seq);
+        else in.sx = 1, c.frame(r.mem(), in, seq);
+        seq.cancel();
+        in.call = true;
+        c.frame(r.mem(), in, seq);
+        in.call = false, in.stay = true;
+        CHECK(!c.frame(r.mem(), in, seq).stay && !seq.busy());
+        CHECK(free_move ? z::steer().mode : z::steer().drawing);
+    }
+    // Where the D-pad cannot call (it is the key): the key held while "Call" shows does (no hand over).
     {
         Ram r;
         world(r);
@@ -291,7 +369,7 @@ int main() {
         z::Controller c;
         ntr::TouchSeq seq;
         z::In in = field(r, false, true);
-        in.free_move = true, in.key = true;
+        in.free_move = true, in.key = in.hold_calls = true;
         for (int i = 0; i < z::Controller::kHold; i++) c.frame(r.mem(), in, seq);
         int x = 0, y = 0;
         CHECK(first_touch(seq, x, y) && x == 26 && y == 128);

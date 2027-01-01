@@ -411,7 +411,7 @@ bool Controller::drawn(const Mem& m, const In& in, ntr::TouchSeq& seq, float mag
             s.drawing = true;
             return true;  // (the stick is the pen: Link stands)
         }
-        if (hold_ == kHold && icons_.call && !icons_.on_her && !seq.busy()) {
+        if (in.hold_calls && hold_ == kHold && !used_ && icons_.call && !icons_.on_her && !seq.busy()) {
             seq.tap(int(std::lround(icons_.call_box.cx())), int(std::lround(icons_.call_box.cy())));
             called_ = true;
         }
@@ -431,11 +431,11 @@ bool Controller::drawn(const Mem& m, const In& in, ntr::TouchSeq& seq, float mag
             line_to(seq, zx, zy, pen_.tx, pen_.ty);
             pen_.target = -1;
         }
-        if (!drew && !called_ && hold_ < kHold && !seq.busy()) {  // a press: the view to her and back
+        if (!drew && !called_ && !used_ && hold_ < kHold && !seq.busy()) {  // a press: the view to her and back
             view_ours_ = !icons_.on_her;
             tap_view(seq);
         }
-        hold_ = 0, called_ = false;
+        hold_ = 0, called_ = used_ = false;
         if (!drew) return true;
     }
     if (pen_.back && icons_.on_her && !cool_ && !seq.busy() && !in.touching) {  // (then back to Link)
@@ -456,17 +456,40 @@ bool Controller::drawn(const Mem& m, const In& in, ntr::TouchSeq& seq, float mag
     return false;
 }
 
+// Call and stay, while the stick is Link's: each once a press.
+void Controller::orders(const In& in, ntr::TouchSeq& seq, bool aboard, Out& out) {
+    if (in.key && (in.call || in.stay)) used_ = true;
+    const bool call = in.call && !prev_call_, stay = in.stay && !prev_stay_;
+    if (aboard || pen_.on || (in.free_move && steer().mode)) {
+        call_ = 0;
+        return;
+    }
+    if (stay) call_ = 0, out.stay = true;
+    else if (call) call_ = kCall;
+    if (call_ == 0) return;
+    call_--;
+    if (cool_ || seq.busy() || in.touching) return;
+    if (icons_.on_her) {  // (the view is hers, where "Call" is not shown: it comes back to Link first)
+        view_ours_ = pen_.back = false;
+        tap_view(seq);
+        return;
+    }
+    if (icons_.call) seq.tap(int(std::lround(icons_.call_box.cx())), int(std::lround(icons_.call_box.cy())));
+    call_ = 0;  // (no "Call": she is at his side, or comes already)
+}
+
 Out Controller::frame(const Mem& m, const In& in, ntr::TouchSeq& seq) {
     Out out;
     Steer& s = steer();
     const bool key_up = !in.key && prev_key_;
     auto finish = [&]() {
         prev_key_ = in.key, prev_action_ = in.action, prev_slash_ = in.slash;
+        prev_call_ = in.call, prev_stay_ = in.stay;
         return out;
     };
     if (!in.on) {  // (not a field now: her mode is kept through a message or a menu)
-        icons_ = {}, s.push = false, s.drawing = false, pen_.on = false;
-        if (!in.key) hold_ = 0, called_ = false;  // (a press let go meanwhile is over: the next one starts afresh)
+        icons_ = {}, s.push = false, s.drawing = false, pen_.on = false, call_ = 0;
+        if (!in.key) hold_ = 0, called_ = used_ = false;  // (a press let go meanwhile is over: the next one starts afresh)
         return finish();
     }
     if (in.icons.view) icons_ = in.icons;
@@ -488,9 +511,7 @@ Out Controller::frame(const Mem& m, const In& in, ntr::TouchSeq& seq) {
     if (!up && her && link && riding(lx, ly, lz, wx, wy, wz)) up = aboard = true;  // (aboard: no icons, she still moves)
     else if (up) aboard = link && riding(lx, ly, lz, wx, wy, wz);
     if (!up) {
-        const bool pk = prev_key_, pa = prev_action_, ps = prev_slash_;
-        *this = Controller{};
-        prev_key_ = pk, prev_action_ = pa, prev_slash_ = ps;
+        *this = Controller{};  // (finish keeps what is held)
         s.mode = false, s.push = false, s.drawing = false, s.halt = 0, s.warp = 0;
         return finish();
     }
@@ -519,24 +540,25 @@ Out Controller::frame(const Mem& m, const In& in, ntr::TouchSeq& seq) {
             return finish();
         }
     }
+    orders(in, seq, aboard, out);
     if (!in.free_move) {
         out.link_stands = drawn(m, in, seq, mag, wx, wy, wz, out);
         out.steering = aboard && !icons_.view ? 4 : pen_.on ? 3 : 2;
         return finish();
     }
-    // Free move: a press hands the stick over (Zelda <-> Link); held while "Call" shows, it calls her.
+    // Free move: a press hands the stick over (Zelda <-> Link).
     if (in.key) {
         hold_++;
-        if (hold_ == kHold && !s.mode && icons_.call && !icons_.on_her && !seq.busy()) {
+        if (in.hold_calls && hold_ == kHold && !used_ && !s.mode && icons_.call && !icons_.on_her && !seq.busy()) {
             seq.tap(int(std::lround(icons_.call_box.cx())), int(std::lround(icons_.call_box.cy())));
             called_ = true;
         }
     } else if (key_up) {
-        if (!called_ && hold_ < kHold) {
+        if (!called_ && !used_ && hold_ < kHold) {
             s.mode = !s.mode, s.push = false, s.halt = s.mode ? 0 : kHalt;  // (handed back: she stops at her next step)
             if (s.mode != icons_.on_her && !seq.busy()) tap_view(seq);  // the view goes with the stick
         }
-        hold_ = 0, called_ = false;
+        hold_ = 0, called_ = used_ = false;
     }
     const bool act = (in.action && !prev_action_) || (in.slash && !prev_slash_);
     if (!s.mode) {

@@ -367,11 +367,11 @@ void game_rows(const MenuState& s, std::vector<MenuRow>& out) {
                    {tr("Drawn path (DS)", "Ruta trazada (DS)"), tr("Free move", "Movimiento libre"), tr("Direct", "Directo")},
                    s.zelda_ok ? std::clamp(s.zelda_move, 0, 2) : 0,
                    tr("The Zelda key (or a controller's LT) with the stick: Drawn path draws her path, Free move "
-                      "hands her the stick with a tap. In Drawn path a tap turns the view; held, it calls her. Direct swaps to her with a "
-                      "tap, with every order on buttons, keys or the mouse.",
+                      "hands her the stick with a tap. In Drawn path a tap turns the view. LT + D-pad Down or G calls her, LT + D-pad "
+                      "Up or Shift + G has her stay. Direct swaps to her with a tap, with every order on buttons, keys or the mouse.",
                       "La tecla Zelda (o LT en el mando) con la palanca: Ruta trazada dibuja su camino, "
-                      "Movimiento libre le pasa la palanca con un toque. En Ruta trazada un toque gira la cámara; mantenida, la llama. Directo cambia "
-                      "a ella con un toque, con todas las órdenes en botones, teclas o ratón."));
+                      "Movimiento libre le pasa la palanca con un toque. En Ruta trazada un toque gira la cámara. LT + Abajo en la cruceta o G la llama; LT + Arriba o "
+                      "Mayús + G hace que se quede. Directo cambia a ella con un toque, con todas las órdenes en botones, teclas o ratón."));
         r.section = "PHANTOM ZELDA";
         if (!s.zelda_ok) {
             r.enabled = {true, false, false};

@@ -258,6 +258,12 @@ void PhantomAdapter::stop() {
     else if (stands(st) || (carries(st) && st != kCarryWalk)) clear_path();
 }
 
+void PhantomAdapter::order_stay(const Mem& m) {
+    PhantomAdapter a;
+    a.m_ = m;
+    if (const int st = a.state(); st >= 0 && !taken(st)) a.stop();
+}
+
 void PhantomAdapter::draw_path(const std::vector<Vec3>& points) {
     Steer& s = zelda::steer();
     order_.wait = 0;

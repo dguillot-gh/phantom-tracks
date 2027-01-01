@@ -8,11 +8,14 @@
 //   points, written into her own path list as it grows, so the game draws its line; let go and she walks it while
 //   the stick is Link's again. Ended on one of the things her line can go to (line_targets: a Warp Phantom's eyes, a
 //   Torch Phantom's unlit torch, a free ring of a two-ringed door, a crystal switch, another Phantom), the line to it
-//   is drawn instead (as the stylus would). A quick press turns the view to her and back; held while "Call" shows, it
-//   calls her. With the key unused nothing changes.
+//   is drawn instead (as the stylus would). A quick press turns the view to her and back. With the key unused nothing
+//   changes.
 // - Free move: a press hands the stick to her and back (the view goes with it). While she has it, the stick walks her
 //   the way it walks Link and A draws the line to one of those things in view (its word over it: Warp, Light, Grab,
-//   Hit, Talk). Held while "Call" shows, it calls her.
+//   Hit, Talk).
+// - Both, while the stick is Link's: the key held and a controller's D-pad Down (or G) calls her, by a tap on the game's
+//   own "Call"; D-pad Up (or Shift + G) has her stay where she is. The key held alone calls her only for a player who has
+//   no such D-pad (In::hold_calls).
 // - Riding her shield: A with the stick pushed hops off that way (the DS's double tap).
 //
 // As herself (Hyrule Castle, before she is a spirit; herself()) she only walks: her line has no things to end on. There the
@@ -198,6 +201,8 @@ struct In {
     bool action = false;   // A held
     bool slash = false;    // B held
     bool touching = false;  // the player touches the screen (a finger, the mouse)
+    bool call = false, stay = false;  // those orders held (D-pad Down / Up with the key, G / Shift + G)
+    bool hold_calls = false;  // the key held still calls her: D-pad Up is the key, or D-pad Down has another job
 };
 struct Out {
     bool active = false;      // she is there (her icons, or aboard)
@@ -210,6 +215,7 @@ struct Out {
     bool viewed = false;  // the view is on her
     Icons icons;
     const char* toast = nullptr;
+    bool stay = false;  // she is told to stay, this once (PhantomAdapter::order_stay)
 };
 
 // Whether what Link has in hand can't be changed now (the quick wheel, the item keys, the D-pad, the mouse wheel): she has
@@ -238,17 +244,20 @@ public:
     Out frame(const Mem& m, const In& in, ntr::TouchSeq& seq);
     void reset();  // (a state loaded, the game restarted)
 
-    static constexpr int kHold = 20, kCool = 40, kHalt = 8, kWarp = 90, kGone = 90, kHopWait = 90, kHopStill = 40;
+    static constexpr int kHold = 20, kCool = 40, kHalt = 8, kWarp = 90, kGone = 90, kCall = 90, kHopWait = 90, kHopStill = 40;
 
 private:
     void tap_view(ntr::TouchSeq& seq);
     void line_to(ntr::TouchSeq& seq, float zx, float zy, float bx, float by);
     bool pen_seen(const In& in, float x, float y, float z, float hx, float hz) const;
+    void orders(const In& in, ntr::TouchSeq& seq, bool aboard, Out& out);
     bool drawn(const Mem& m, const In& in, ntr::TouchSeq& seq, float mag, float wx, float wy, float wz, Out& out);
 
     Icons icons_;
     int hold_ = 0, cool_ = 0, gone_ = 0, lwait_ = 0, hop_wait_ = 0, hop_still_ = 0;
     bool called_ = false, view_ours_ = false;
+    bool used_ = false;  // the key was held for an order: letting go is no press
+    int call_ = 0;       // frames a call waits for the view to be Link's and "Call" to show
     bool link_ok_ = false;  // (Link's place this frame, for pen_seen)
     float link_wx_ = 0, link_wz_ = 0;
     float hop_x_ = 0, hop_z_ = 0;
@@ -257,7 +266,7 @@ private:
         int n = 0, target = -1;
         float cx = 0, cy = 0, cz = 0, lx = 0, lz = 0, tx = 0, ty = 0;
     } pen_;
-    bool prev_key_ = false, prev_action_ = false, prev_slash_ = false;
+    bool prev_key_ = false, prev_action_ = false, prev_slash_ = false, prev_call_ = false, prev_stay_ = false;
 };
 
 }  // namespace st::zelda

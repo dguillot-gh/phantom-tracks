@@ -102,6 +102,7 @@ struct PhantomInput {
     bool action = false;      // A
     bool eyes = false;        // Y
     bool call = false, stay = false, go = false;
+    bool hold_call = false;   // the swap key held alone calls her (a controller whose D-pad cannot), and she is away
     bool mouse = false;       // the mouse is over the picture, at (mx, my) in touch-screen pixels
     float mx = 0, my = 0;
     bool right_button = false;
