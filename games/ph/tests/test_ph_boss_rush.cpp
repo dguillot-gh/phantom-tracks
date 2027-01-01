@@ -330,6 +330,8 @@ void test_all_seven_foot_bosses() {
             return ph::boss_rush::kCourseProgress + uint32_t(course) * ph::boss_rush::kCourseProgressSize;
         };
         for (const auto& other : bosses) ram.poke32(room(other.course), 0x36u);
+        // ...and every boss room's map that its chest is open (the word beside it: seen before, which stays).
+        for (uint32_t a = 0; a < 7u * 12u; a += 4u) ram.poke32(0x020EA8FCu + a, 2u + a);
         ram.poke32(kIm + ph::boss_rush::kImEquipped, 0xFFFFFFFFu);  // (and nothing in Link's hand)
         ram.poke32(kIm + ph::boss_rush::kImEquipTimer, 77u << 16);  // (beside the timer: the rupees)
         const FakeRam before = ram;
@@ -344,6 +346,9 @@ void test_all_seven_foot_bosses() {
         CHECK(adapter.clear_boss_defeated_flag(spec.boss_id));
         for (const auto& other : bosses) {
             CHECK(ram.peek32(room(other.course)) == (other.course == spec.course ? 0u : 0x36u));
+        }
+        for (uint32_t a = 0; a < 7u * 12u; a += 4u) {
+            CHECK(ram.peek32(0x020EA8FCu + a) == (a == uint32_t(spec.course - 42) * 12u ? 0u : 2u + a));
         }
         for (uint32_t byte_idx = 0; byte_idx < 52u; ++byte_idx) {
             const uint8_t was = read_u8(before, kAdv + byte_idx);
