@@ -779,12 +779,12 @@ void test_boomerang_way_round_orbs() {
         assert(o.eng.selected_id() == 4 && o.eng.boomerang_queue_count() == 2 && o.hud.path_count > 3);
         o.flick(-1);
         assert(o.eng.selected_id() == 3);
-        o.back(), o.flick(-1);
-        assert(o.eng.selected_id() == 2);
-        o.back(), o.flick(-1);
+        o.back(), o.flick(-1);  // (past the 2nd as well: it is marked already)
         assert(o.eng.selected_id() == 1 && o.eng.boomerang_queue_count() == 3);
-        o.flick(1), o.back(), o.flick(1), o.flick(1), o.back(), o.flick(1);
-        assert(o.eng.boomerang_queue_count() == 5 && !o.hud.path_too_long_flash);
+        o.flick(1);
+        assert(o.eng.selected_id() == 3 && o.eng.boomerang_queue_count() == 4);
+        o.flick(1);
+        assert(o.eng.selected_id() == 5 && o.eng.boomerang_queue_count() == 5 && !o.hud.path_too_long_flash);
         o.let_go({2, 4, 1, 3, 5});
         for (uint64_t id = 1; id <= 5; id++) assert(o.nearest(id) >= kClearOf);
         for (int i = 1; i < o.out.point_count; i++) assert(o.out.points[i].y > o.link_y - 4 * Orbs::kPx - 1);  // (on his side)
