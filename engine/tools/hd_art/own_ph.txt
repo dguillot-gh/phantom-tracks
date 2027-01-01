@@ -1,0 +1,15 @@
+# Map pictures that stay the game's own, also with "HD text and menus": drawings.py has a drawing for each, but build.py
+# leaves their pieces out of the list. Take a name away here to show its drawing again.
+# the sea chart
+quill emblem whirl go_n go_s ghost_ship ghost_ship_b ghost_ship_c boat_small cyclone emblem_s knight knight_on anchor
+anchor_on way_n way_e lady_pin go_e go_w ship beedle lady pebble fish m_ruin whirl_small ship_on beedle_on m_frog
+quill1.1 quill2.1 quill3.1 sea_ring
+# heads and signs, the same on all maps
+who who_two point_a point_b m_cone mark_c who_a who_b mark_b link link_pin m_skull skull m_helm key key_white link_there
+mark_a.0 mark_a say cross gem_tri gem_square gem_round ask skull_pin blast m_goron skull_pirate chu0.0 jelly0 jelly1
+jelly2 m_orb ladder_a ladder_b stairs_a stairs_d.m0 fire m_drop m_ice chu0.1 chu1.1 chu2.1 chu3.1 chest chest_gold orb
+# temple maps and island maps
+boat_up dg_dome force_gem dg_eye lock dg_skull_a dg_skull_b dg_skull_c dg_bolt eye eye_seen dg_red dg_gold leaf_gem
+boat_left m_stone dg_gate dg_sun
+# the Ghost Ship's map
+m_poe hood_0 hood_1 hood_2 hood_3 m_owl
