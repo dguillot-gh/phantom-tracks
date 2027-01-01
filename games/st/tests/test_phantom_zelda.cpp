@@ -31,6 +31,7 @@ constexpr uint32_t kHer = 0x02150000, kPath = kHer + 0x1000, kM = 0x02100000, kL
 constexpr uint32_t kAM = 0x02110000, kAT = 0x02110100, kOM = 0x02111000, kOT = 0x02111100;
 constexpr uint32_t kStates = 0x02160000, kSm = 0x02160100, kData = 0x02160200, kList = 0x02160300, kRefs = 0x02160400;
 constexpr uint32_t kUnder = 0x02160500;
+constexpr uint32_t kTower = 0x022B3740, kTrain = 0x022C0D00;  // (the table of her forms: in the Tower, in the Demon Train's fight)
 
 struct Game {
     std::map<uint32_t, uint32_t> w;
@@ -49,11 +50,16 @@ struct Game {
         return {[this](uint32_t at) { return get(at); }, [this](uint32_t at, uint32_t v) { writes++, set(at, v); }};
     }
 
+    // The Phantom she is in, 0 to 3: plain, Torch, Warp, Wrecker (an entry of the game's table, after three others).
+    void in(uint32_t i, uint32_t table = kTower) {
+        for (uint32_t k = 0; k < 10; k++) set(table + 0x10 * k + 8, k ? 0x00080008 : 0x00040004);
+        set(kHer + 0x84, table + 0x10 * (3 + i));
+    }
     // Zelda at the origin in a plain Phantom, standing; Link 4 units to the right; a camera looking straight down.
     Game() {
         z::steer() = {};
         set(z::kLand + 0x328, kHer), set(z::kLand + 0x104, 0x10), set(z::kLand + 0xE4, kList), set(z::kLand + 0x32C, kLinkPos);
-        pos(kHer, 0, 0, 0), set(kHer + 0x80, 1), set(kHer + 0x84, 0x70), set(kHer + 0xE8, 1), set(kHer + 0x90, 0);
+        pos(kHer, 0, 0, 0), set(kHer + 0x80, 1), in(0), set(kHer + 0xE8, 1), set(kHer + 0x90, 0);
         set(kPath + 0x10, z::kLand), set(kPath + 0x888, 100), set(kPath + 0xAF0, 100);
         set(kPath + 0x880, kPath + 0x3D0), set(kPath + 0x884, kPath + 0x3D0);
         set(kPath + 0xAE8, kPath + 0x890), set(kPath + 0xAEC, kPath + 0x890);
@@ -100,13 +106,16 @@ void reads() {
     CHECK(can_control_phantom_now(c) && c.form == PhantomForm::Normal && !c.link_riding && !c.busy && !c.view_on_her);
     CHECK(std::fabs(c.link.x - 4) < 0.01f && c.scene == 19 && c.room == 1);
     const PhantomForm forms[] = {PhantomForm::Normal, PhantomForm::Torch, PhantomForm::Warp, PhantomForm::Wrecker};
-    for (uint32_t i = 0; i < 4; i++) {
-        g.set(kHer + 0x84, 0x70 + 0x10 * i);
-        CHECK(g.a.context().form == forms[i]);
+    for (const uint32_t table : {kTower, kTrain})
+        for (uint32_t i = 0; i < 4; i++) {
+            g.in(i, table);
+            CHECK(g.a.context().form == forms[i] && phantom_gate(g.a.context()) == PhantomGate::Open);
+        }
+    for (const uint32_t other : {kTower + 0x20, kTower + 0x70, 0xB0u}) {  // (an entry that is no Phantom's; no entry)
+        g.set(kHer + 0x84, other);
+        CHECK(phantom_gate(g.a.context()) == PhantomGate::NotInPhantom);
     }
-    g.set(kHer + 0x84, 0xB0);
-    CHECK(phantom_gate(g.a.context()) == PhantomGate::NotInPhantom);
-    g.set(kHer + 0x84, 0x70);
+    g.in(0);
     g.ride(true);
     CHECK(g.a.context().link_riding); g.ride(false);
     g.set(z::kLand + 0x104, 0x30);
@@ -206,7 +215,7 @@ void walks() {
     g.begin(), g.a.stop(), g.a.end();
     CHECK(g.points() == 0 && !z::steer().push);
     Game w;  // a Wrecker walks: the state first, then the path (the path alone would roll it)
-    w.set(kHer + 0x84, 0xA0);
+    w.in(3);
     w.begin(), w.a.steer(1, 0, 1), w.a.end();
     CHECK(w.pending() == 0x06 && w.points() == 0);
     w.took(), w.begin(), w.a.steer(1, 0, 1), w.a.end();
@@ -216,7 +225,7 @@ void walks() {
     w.took(), w.frame(), w.be(0x25), w.begin(), w.a.roll(false), w.a.end();
     CHECK(w.pending() == 0x28);
     Game own;  // a roll of the game's own is left alone
-    own.set(kHer + 0x84, 0xA0), own.be(0x25), own.frame();
+    own.in(3), own.be(0x25), own.frame();
     CHECK(own.pending() == 0x60);
 }
 
@@ -290,7 +299,7 @@ void uses() {
     std::vector<PhantomTarget> t;
     g.begin(), g.a.targets(g.a.context(), t);
     CHECK(t.size() == 1 && t[0].kind == K::Enemy);  // (an eye is a Warp Phantom's)
-    t.clear(), g.set(kHer + 0x84, 0x90), g.a.targets(g.a.context(), t);
+    t.clear(), g.in(2), g.a.targets(g.a.context(), t);
     CHECK(t.size() == 2 && t[0].kind == K::Eye && t[0].id == g.get(eye + 0x8C));
     const uint32_t ex = g.get(eye + 4);
     g.pos(eye + 4, -90, 0, 0), t.clear(), g.a.targets(g.a.context(), t);

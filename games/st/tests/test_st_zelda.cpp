@@ -470,7 +470,7 @@ int main() {
         for (int i = 0; i < 90; i++) c.frame(r.mem(), in, seq), z::settle(s);  // let go: she walks it, and the view goes back
         CHECK(!s.drawing && z::points(r.mem(), kPath) == n && s.view_x == 0 && s.view_z == 0);
     }
-    // A path ends at 99 points, and so does her pen.
+    // A path ends at 99 points, and so does her pen (at full tilt they are 0.6 apart: 98 of them to the last).
     {
         Ram r;
         world(r);
@@ -484,7 +484,7 @@ int main() {
             c.frame(r.mem(), in, seq), z::settle(z::steer()), z::steer().floor.got = true;
             in.cam.m.c[9] = -z::steer().view_x;
         }
-        CHECK(z::points(r.mem(), kPath) == 99 && z::steer().floor.x < 52);
+        CHECK(z::points(r.mem(), kPath) == 99 && z::steer().floor.x > 58 && z::steer().floor.x < 60);
     }
     // The other Phantoms: "Talk" over each one shown (1.0 up), not the one she is in (alive, not shown); in any Phantom
     // but a Wrecker. A switch and a Phantom in one room: each keeps its own word.
