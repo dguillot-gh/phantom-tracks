@@ -671,6 +671,9 @@ bool TargetAim::step(TargetItemKind item, const TargetList& now, bool touching, 
     // So does each of a boomerang's path, longer: one that leaves the picture for a moment is not lost from it.
     for (int q = 0; q < engine_.boomerang_queue_count(); q++) {
         const uint64_t id = engine_.boomerang_queue_id(q);
+        bool again = false;  // (gone through twice: its time out of the picture counts once)
+        for (int j = 0; j < q; j++) again |= engine_.boomerang_queue_id(j) == id;
+        if (again) continue;
         const TargetCandidate* seen = nullptr;
         for (int i = 0; i < now.count; i++)
             if (now.items[i].id == id) seen = &now.items[i];
