@@ -193,7 +193,11 @@ public class NtrGameActivity extends SDLActivity {
     void setPortrait(boolean on) {
         getSharedPreferences(config().prefsName, MODE_PRIVATE).edit().putBoolean("portrait", on).apply();
         applyOrientation();
-        if (pad != null) pad.setScreen(on ? NativeInput.SCREEN_BOTH : NativeInput.SCREEN_TOUCH);
+        if (pad == null) return;
+        // (and back: the layout picked in the menu, not the plain touch screen)
+        final int picked = getSharedPreferences(config().prefsName, MODE_PRIVATE).getInt("screen", NativeInput.SCREEN_TOUCH);
+        pad.setScreen(on ? NativeInput.SCREEN_BOTH
+                         : Math.max(NativeInput.SCREEN_TOUCH, Math.min(NativeInput.SCREEN_AUTO, picked)));
     }
 
     private void applyOrientation() {

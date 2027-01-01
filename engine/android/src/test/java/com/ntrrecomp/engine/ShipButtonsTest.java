@@ -53,4 +53,21 @@ public class ShipButtonsTest {
             assertEquals("Select on Menu", true, covers(across, false, 0.24f, 0.92f, SMALL, true));
         }
     }
+
+    /** Single fills the window, whichever wide shape is picked: Start and Select out in a 20:9 phone's bars at 16:9. */
+    @Test
+    public void singleFillsALongPhone() {
+        final float w = 2712, h = 1220, y = 1123, r = 26 * 1.2f;
+        for (float x : new float[] {2566, 146}) {
+            assertEquals("beside a 16:9 picture", false, overShip(w, h, 342, x, y, r));
+            assertEquals("Single", true, overShip(w, h, CornerTools.singleAcross(w, h), x, y, r));
+        }
+    }
+
+    private static boolean overShip(float w, float h, float across, float x, float y, float reach) {
+        final float scale = Math.min(w / across, h / 192), width = across * scale;
+        for (boolean leverLeft : new boolean[] {false, true})
+            if (!ShipButtons.covers(x, y, reach, (w - width) / 2, (h - 192 * scale) / 2, width, scale, leverLeft)) return false;
+        return true;
+    }
 }
