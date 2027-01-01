@@ -136,10 +136,14 @@ void ph_build_target_list(ntr::TargetItemKind item,
 
     for (int i = 0; i < entity_count; ++i) {
         const PhWorldEntity& e = entities[i];
-        if (e.stable_id == 0 || !e.on_screen || e.hidden || e.done) continue;
-
         const float dx = e.world_x - link_x;
         const float dz = e.world_z - link_z;
+        // (the boomerang goes round an orb it is not thrown at: one lit already is struck out again)
+        const PhTargetRule* const object = item == ntr::TargetItemKind::Boomerang && e.is_map_object ? ph_find_target_rule(e.type_id, true) : nullptr;
+        const bool orb = object && object->kind == ntr::TargetKind::Switch && (object->item_mask & kPhItemBoomerang) != 0;
+        if (orb && e.stable_id != 0 && !e.hidden) out.push_in_way(e.stable_id, dx, dz);
+        if (e.stable_id == 0 || !(e.on_screen || (e.at_edge && orb)) || e.hidden || e.done) continue;
+
         const float dist = std::sqrt(dx * dx + dz * dz);
 
         ntr::TargetCandidate cand{};
@@ -156,10 +160,13 @@ void ph_build_target_list(ntr::TargetItemKind item,
         // (one on the move by the edge is aimed at ahead of itself, past it: then at the edge, as long as it is there itself; the
         // boomerang's reach is some pixels more)
         const float over = item == ntr::TargetItemKind::Boomerang ? 12.0f : 0.0f;
-        if ((item == ntr::TargetItemKind::Boomerang || item == ntr::TargetItemKind::Bomb) && cand.screen_x >= 2.0f - over && cand.screen_x <= 253.0f + over) cand.aim_x = std::clamp(cand.aim_x, 2.0f, 253.0f);
+        if (!orb && (item == ntr::TargetItemKind::Boomerang || item == ntr::TargetItemKind::Bomb) && cand.screen_x >= 2.0f - over && cand.screen_x <= 253.0f + over) cand.aim_x = std::clamp(cand.aim_x, 2.0f, 253.0f);
         const float pen_x = cand.has_aim ? cand.aim_x : cand.screen_x;
-        if ((item == ntr::TargetItemKind::Boomerang || item == ntr::TargetItemKind::Bomb || item == ntr::TargetItemKind::Hammer) && (pen_x < 2.0f || pen_x > 253.0f)) continue;
-        cand.on_screen = e.on_screen;
+        if ((item == ntr::TargetItemKind::Boomerang || item == ntr::TargetItemKind::Bomb || item == ntr::TargetItemKind::Hammer) && (pen_x < 2.0f || pen_x > 253.0f) &&
+            !(orb && std::fabs(pen_x - 128.0f) < 128.0f + ntr::kOffPicture)) continue;
+        // (but the picture goes along with a boomerang's path: an orb a little off it is marked too, at the edge)
+        cand.at_edge = orb && (!e.on_screen || pen_x < 2.0f || pen_x > 253.0f);
+        cand.on_screen = true;
         cand.hidden = e.hidden;
         cand.done = e.done;
         cand.is_lock_target = (lock_on_id != 0 && e.stable_id == lock_on_id);

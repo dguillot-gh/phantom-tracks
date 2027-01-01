@@ -111,6 +111,39 @@ int main() {
     ph::ph_build_target_list(ntr::TargetItemKind::Boomerang, 0.0f, 0.0f, 0, room, 1, out, true);
     assert(out.count == 0);
 
+    // An orb a little off the picture: for the boomerang only, whose path takes the picture along. Farther off it is only in
+    // the way, and so is one that is lit.
+    ph::PhWorldEntity orb{205, 16, true, false, false, false, false, 0.0f, 0.0f, -5.0f, 128.0f, 12.0f, false, 10.0f, 128.0f, -20.0f, true};
+    ph::ph_build_target_list(ntr::TargetItemKind::Boomerang, 0.0f, 0.0f, 0, &orb, 1, out);
+    assert(out.count == 1 && out.items[0].at_edge && out.items[0].aim_y == -20.0f && out.in_way_count == 1);
+    ph::ph_build_target_list(ntr::TargetItemKind::Bow, 0.0f, 0.0f, 0, &orb, 1, out);
+    assert(out.count == 0);
+    orb.done = true;
+    ph::ph_build_target_list(ntr::TargetItemKind::Boomerang, 0.0f, 0.0f, 0, &orb, 1, out);
+    assert(out.count == 0 && out.in_way_count == 1);
+    orb.done = false, orb.at_edge = false;
+    ph::ph_build_target_list(ntr::TargetItemKind::Boomerang, 0.0f, 0.0f, 0, &orb, 1, out);
+    assert(out.count == 0 && out.in_way_count == 1);
+    // In a wide picture's side, off the touch screen: the same.
+    orb.on_screen = true, orb.screen_x = 272.0f, orb.level_x = 270.0f, orb.level_y = 80.0f;
+    ph::ph_build_target_list(ntr::TargetItemKind::Boomerang, 0.0f, 0.0f, 0, &orb, 1, out);
+    assert(out.count == 1 && out.items[0].at_edge);
+    orb.type_id = 14;  // (not a pot or the like: there are too many, and walls before them)
+    ph::ph_build_target_list(ntr::TargetItemKind::Boomerang, 0.0f, 0.0f, 0, &orb, 1, out);
+    assert(out.count == 0);
+    orb.on_screen = false, orb.at_edge = true;
+    ph::ph_build_target_list(ntr::TargetItemKind::Boomerang, 0.0f, 0.0f, 0, &orb, 1, out);
+    assert(out.count == 0);
+
+    // A torch is not passed by, nor marked off the picture: only the orbs are.
+    orb.type_id = 59;
+    ph::ph_build_target_list(ntr::TargetItemKind::Boomerang, 0.0f, 0.0f, 0, &orb, 1, out);
+    assert(out.count == 0 && out.in_way_count == 0);
+    // Nor is a part of Blaaz.
+    orb.type_id = 0x46425331u, orb.is_map_object = false, orb.on_screen = true, orb.at_edge = false, orb.screen_x = orb.level_x = 128.0f;
+    ph::ph_build_target_list(ntr::TargetItemKind::Boomerang, 0.0f, 0.0f, 0, &orb, 1, out, true);
+    assert(out.count == 1 && out.in_way_count == 0);
+
     std::puts("test_ph_targets: ALL PASSED");
     return 0;
 }

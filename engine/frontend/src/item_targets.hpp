@@ -1,8 +1,11 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <string_view>
+
+#include "throw_way.hpp"
 
 namespace ntr {
 
@@ -81,8 +84,10 @@ struct TargetCandidate {
     bool can_link_pair = false; // True for posts that support two-point rope/swing chaining
     bool boss_part = false;     // One of a boss's parts: a direction key takes the one most nearly that way
     bool is_lock_target = false;// True if externally locked on (e.g. enemy lock-on active)
+    bool at_edge = false;       // An orb a little off the picture: marked at its edge, and the camera goes there with the pen
 };
 
+constexpr float kOffPicture = 44.0f;  // pixels: the camera follows a boomerang's path at least so far (TargetCandidate::at_edge)
 constexpr int kMaxTargets = 32;
 constexpr int kMaxBoomerangQueue = 5;
 
@@ -92,7 +97,23 @@ struct TargetList {
     int count = 0;
     float facing_x = 0.0f, facing_z = 1.0f;  // the way Link faces in the world
 
-    void clear() { count = 0; }
+    // The ground at the height Link throws from, for the boomerang's way: where a place in the world is on the touch screen
+    // (false: nowhere), and where Link stands. Not set: its way is straight and measured on the screen.
+    std::function<bool(float x, float z, float& sx, float& sy)> ground;
+    float link_x = 0.0f, link_z = 0.0f;
+    // The orbs, which the boomerang would strike on its way, meant or not, marked or not: from Link on.
+    WayBlock in_way[kMaxTargets]{};
+    int in_way_count = 0;
+    void push_in_way(uint64_t id, float dx, float dz) {
+        if (in_way_count < kMaxTargets) in_way[in_way_count++] = WayBlock{dx, dz, id};
+    }
+    bool is_orb(uint64_t id) const {
+        for (int i = 0; i < in_way_count; i++)
+            if (in_way[i].id == id) return true;
+        return false;
+    }
+
+    void clear() { count = in_way_count = 0; }
     bool push(const TargetCandidate& c) {
         if (count >= kMaxTargets) return false;
         items[count++] = c;
@@ -144,7 +165,8 @@ struct TargetInput {
     float hysteresis_bonus = 0.22f;        // Prevents oscillation between similar-score targets
     float hold_for_free_aim_sec = 0.20f;   // Holding stick longer than this enters free aim
     float rest_return_sec = 0.25f;         // Stick at rest this long returns from free aim
-    float max_boomerang_path_px = 420.0f;  // Max total screen-space path length for multi-point throw
+    float max_boomerang_path_px = 420.0f;  // Max total screen-space path length for multi-point throw, without the ground
+    float max_boomerang_way = kLongestThrow;  // ... with it (TargetList::ground), along the ground
 };
 
 // Action emitted by ItemTargetEngine for the aiming / StrokeEmitter layer.
@@ -162,6 +184,8 @@ struct TargetPoint {
     float x = 0.0f;
     float y = 0.0f;
     uint64_t id = 0;
+    bool bend = false;              // no target: the boomerang's way turns there, at this place in the world
+    float world_x = 0.0f, world_z = 0.0f;
 };
 
 struct TargetOutput {
@@ -170,7 +194,7 @@ struct TargetOutput {
     float y = 96.0f;
 
     // Used for DragTwoPoints (start -> end) and PolylineStroke (player -> points[0..point_count-1]).
-    TargetPoint points[kMaxBoomerangQueue + 1]{};
+    TargetPoint points[kMaxWayPoints + 1]{};
     int point_count = 0;
 
     bool in_free_aim = false;       // True when stick-hold free aim or no valid targets
@@ -193,8 +217,8 @@ struct TargetHudState {
     TargetHudMarker markers[kMaxTargets]{};
     int marker_count = 0;
 
-    // Boomerang path preview (player -> queued targets).
-    TargetPoint path_points[kMaxBoomerangQueue + 1]{};
+    // Boomerang path preview (player -> queued targets, and the bends between them): the very way the pen will draw.
+    TargetPoint path_points[kMaxWayPoints + 1]{};
     int path_count = 0;
     bool path_too_long_flash = false;
 
@@ -232,11 +256,14 @@ private:
     int find_by_id(const TargetCandidate* valid, int count, uint64_t id) const;
     int pick_best(const TargetCandidate* valid, int count, const TargetInput& in) const;
     int pick_flick(const TargetCandidate* valid, int count, int current_idx,
-                   float dir_x, float dir_y, bool skip_queued = false, bool keys = false) const;
+                   float dir_x, float dir_y, const uint64_t* skip = nullptr, int skips = 0, bool keys = false) const;
 
-    float compute_boomerang_length(float player_x, float player_y,
-                                   const TargetCandidate* valid, int valid_count,
-                                   const TargetCandidate* extra) const;
+    // The boomerang's way through its targets, and `extra` after them: its points on the touch screen into `out` (kMaxWayPoints
+    // of them at most), their number. `fits`: it is no longer than the game allows.
+    int boomerang_way(const TargetInput& in, const TargetList& list, const TargetCandidate* valid, int valid_count,
+                      const TargetCandidate* extra, TargetPoint* out, bool& fits) const;
+    // B takes the last target off the way; was it an orb, the next flick from the one before goes past it, to the one behind.
+    void take_off(const TargetList& list);
 
     uint64_t selected_id_ = 0;
     bool free_aim_ = false;
@@ -259,6 +286,9 @@ private:
     // Boomerang multi-target queue (1..5 target IDs).
     uint64_t boom_ids_[kMaxBoomerangQueue]{};
     int boom_count_ = 0;
+    static constexpr int kMaxTakenOff = 8;
+    uint64_t off_ids_[kMaxBoomerangQueue + 1][kMaxTakenOff]{};  // taken off again behind so many targets
+    int off_count_[kMaxBoomerangQueue + 1]{};
     bool boom_holding_ = false;
     float path_warn_timer_ = 0.0f;
 
@@ -336,9 +366,10 @@ private:
     bool use_ = false, use_blocked_ = false;  // the use button held, and since before a target took it (it is ItemAim's)
     bool mouse_ = false, mouse_seen_ = false;
     float mouse_x_ = 0, mouse_y_ = 0;
-    TargetPoint route_[kMaxBoomerangQueue]{};
+    TargetPoint route_[kMaxWayPoints]{};
     int points_ = 0;
     bool route_on_ = false;
+    bool route_orbs_ = false;  // ... it goes to an orb or round one
 };
 
 } // namespace ntr

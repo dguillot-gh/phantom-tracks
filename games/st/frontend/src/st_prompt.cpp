@@ -256,7 +256,7 @@ std::atomic<uint32_t> g_held{0};
 
 bool world_entities(const Peek& peek, const Release& rel, const Matrices& cam, int wide_extra, std::vector<StWorldEntity>& out, Here& link,
                     ntr::TargetMotion* motion, ntr::TargetLead lead) {
-    constexpr float kHigh = 2.5f, kLevel = 0.5f;  // (up or down; an arrow's and the boomerang's height)
+    constexpr float kHigh = 2.5f;  // (up or down)
     out.clear();
     if (!link_world(peek, link.x, link.y, link.z, link.facing)) return false;
     const auto add = [&](StWorldEntity e, uint32_t at, float up, float size, float over = 0.0f) {
@@ -269,10 +269,16 @@ bool world_entities(const Peek& peek, const Release& rel, const Matrices& cam, i
         float tx = 0, ty = 0;
         e.on_screen = project(cam, e.world_x, e.world_y + up, e.world_z, e.screen_x, e.screen_y) &&
                       project(cam, e.world_x, e.world_y + up + size, e.world_z, tx, ty) &&
-                      project(cam, ax, link.y + kLevel, az, e.level_x, e.level_y) &&
+                      project(cam, ax, link.y + kThrowLevel, az, e.level_x, e.level_y) &&
                       e.screen_x >= -float(wide_extra) + 4 && e.screen_x < 252.0f + float(wide_extra) && e.screen_y >= 4 - over && e.screen_y < 188.0f;
         e.radius_px = std::clamp(std::fabs(e.screen_y - ty) * 1.2f, 8.0f, 26.0f);
-        if (e.on_screen) out.push_back(e);
+        if (!e.on_screen && e.is_map_object && project(cam, e.world_x, e.world_y + up, e.world_z, e.screen_x, e.screen_y) &&
+            project(cam, e.world_x, link.y + kThrowLevel, e.world_z, e.level_x, e.level_y)) {
+            const float x = std::clamp(e.screen_x, 10.0f - float(wide_extra), 246.0f + float(wide_extra)), y = std::clamp(e.screen_y, 12.0f, 180.0f);
+            e.at_edge = std::fabs(e.level_x - 128) < 128 + ntr::kOffPicture && std::fabs(e.level_y - 96) < 96 + ntr::kOffPicture;
+            e.screen_x = x, e.screen_y = y, e.radius_px = 10.0f;
+        }
+        if (e.on_screen || e.is_map_object) out.push_back(e);  // (an orb off the picture can still be in the boomerang's way)
     };
     if (motion) motion->begin();
     for (const bool object : {false, true}) {

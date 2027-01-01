@@ -11,6 +11,8 @@ namespace ntr {
 
 namespace {
 
+static_assert(AimCtx::kMaxRoute >= kMaxWayPoints);
+
 const TargetHudState kNoHud;  // (assigned from, not from a temporary: GCC 12 stops with an internal error on that)
 
 constexpr float kStickEngage = 0.45f;
@@ -101,6 +103,7 @@ void ItemTargetEngine::reset() {
     use_held_prev_ = false;
     active_item_ = TargetItemKind::None;
     boom_count_ = 0;
+    std::fill(std::begin(off_count_), std::end(off_count_), 0);
     boom_holding_ = false;
     path_warn_timer_ = 0.0f;
     rope_active_ = false;
@@ -143,6 +146,9 @@ float ItemTargetEngine::score_candidate(const TargetCandidate& c, const TargetIn
         score += 2.5f;
     }
 
+    // What is in the picture comes before what is only near it.
+    if (c.at_edge) score -= 4.0f;
+
     // Hysteresis prevents jumping between two targets of similar score.
     if (is_current) {
         score += in.hysteresis_bonus;
@@ -175,7 +181,7 @@ int ItemTargetEngine::pick_best(const TargetCandidate* valid, int count, const T
 }
 
 int ItemTargetEngine::pick_flick(const TargetCandidate* valid, int count, int current_idx,
-                                 float dir_x, float dir_y, bool skip_queued, bool keys) const {
+                                 float dir_x, float dir_y, const uint64_t* skip, int skips, bool keys) const {
     if (count <= 1 || current_idx < 0 || current_idx >= count) return current_idx;
 
     const float dlen = hypot2(dir_x, dir_y);
@@ -190,12 +196,7 @@ int ItemTargetEngine::pick_flick(const TargetCandidate* valid, int count, int cu
     float best_cost = std::numeric_limits<float>::infinity();
 
     for (int i = 0; i < count; ++i) {
-        if (i == current_idx) continue;
-        if (skip_queued) {
-            bool queued = false;
-            for (int k = 0; k < boom_count_; ++k) queued |= boom_ids_[k] == valid[i].id;
-            if (queued) continue;
-        }
+        if (i == current_idx || std::find(skip, skip + skips, valid[i].id) != skip + skips) continue;
         const float dx = valid[i].screen_x - ox;
         const float dy = valid[i].screen_y - oy;
         const float dist = hypot2(dx, dy);
@@ -220,25 +221,57 @@ int ItemTargetEngine::pick_flick(const TargetCandidate* valid, int count, int cu
     return (best_idx >= 0) ? best_idx : current_idx;
 }
 
-float ItemTargetEngine::compute_boomerang_length(float player_x, float player_y,
-                                                 const TargetCandidate* valid, int valid_count,
-                                                 const TargetCandidate* extra) const {
-    float total = 0.0f;
-    float px = player_x;
-    float py = player_y;
-
-    for (int i = 0; i < boom_count_; ++i) {
-        const int idx = find_by_id(valid, valid_count, boom_ids_[i]);
-        if (idx < 0) continue;
-        total += hypot2(valid[idx].screen_x - px, valid[idx].screen_y - py);
-        px = valid[idx].screen_x;
-        py = valid[idx].screen_y;
+int ItemTargetEngine::boomerang_way(const TargetInput& in, const TargetList& list, const TargetCandidate* valid, int valid_count,
+                                    const TargetCandidate* extra, TargetPoint* out, bool& fits) const {
+    const TargetCandidate* to[kMaxBoomerangQueue + 1];
+    int n = 0;
+    for (int i = 0; i < boom_count_; ++i)
+        if (const int idx = find_by_id(valid, valid_count, boom_ids_[i]); idx >= 0) to[n++] = &valid[idx];
+    if (extra != nullptr) to[n++] = extra;
+    const auto at = [](const TargetCandidate& c) {  // (where the pen goes for it)
+        return TargetPoint{c.has_aim ? c.aim_x : c.screen_x, c.has_aim ? c.aim_y : c.screen_y, c.id};
+    };
+    const auto straight = [&] {
+        float length = 0.0f, px = in.player_screen_x, py = in.player_screen_y;
+        for (int i = 0; i < n; ++i) {
+            length += hypot2(to[i]->screen_x - px, to[i]->screen_y - py);
+            px = to[i]->screen_x, py = to[i]->screen_y;
+            out[i] = TargetPoint{px, py, to[i]->id};
+        }
+        fits = length <= in.max_boomerang_path_px;
+        return n;
+    };
+    if (!list.ground || list.in_way_count == 0) return straight();
+    WayPoint targets[kMaxBoomerangQueue + 1];
+    for (int i = 0; i < n; ++i) targets[i] = WayPoint{to[i]->world_dx, to[i]->world_dz, to[i]->id};
+    const auto place = [&](float dx, float dz, float& x, float& y) { return list.ground(list.link_x + dx, list.link_z + dz, x, y); };
+    const bool past = std::any_of(to, to + n, [](const TargetCandidate* c) { return c->at_edge; });
+    const float over = past ? kOffPicture : 0.0f;  // (the picture goes along)
+    const ThrowWay way = throw_way::plan(targets, n, list.in_way, list.in_way_count, [&](float dx, float dz) {
+        float x = 0, y = 0;  // (on the touch screen, clear of its edges)
+        return place(dx, dz, x, y) && x >= 4.0f - over && x <= 251.0f + over && y >= 4.0f - over && y <= 187.0f + over;
+    });
+    // (no orb in it, neither meant nor in the way: as ever)
+    if (way.count == n && std::none_of(to, to + n, [&](const TargetCandidate* c) { return list.is_orb(c->id); })) return straight();
+    int target = 0;
+    for (int i = 0; i < way.count; ++i) {
+        const WayPoint& p = way.p[i];
+        if (p.id != 0) {
+            out[i] = at(*to[target++]);
+            continue;
+        }
+        out[i] = TargetPoint{};
+        place(p.x, p.z, out[i].x, out[i].y);
+        out[i].bend = true, out[i].world_x = list.link_x + p.x, out[i].world_z = list.link_z + p.z;
     }
+    fits = way.length <= in.max_boomerang_way;
+    return way.count;
+}
 
-    if (extra != nullptr) {
-        total += hypot2(extra->screen_x - px, extra->screen_y - py);
-    }
-    return total;
+void ItemTargetEngine::take_off(const TargetList& list) {
+    const uint64_t id = boom_ids_[--boom_count_];
+    for (int i = boom_count_ + 1; i <= kMaxBoomerangQueue; ++i) off_count_[i] = 0;
+    if (list.is_orb(id) && off_count_[boom_count_] < kMaxTakenOff) off_ids_[boom_count_][off_count_[boom_count_]++] = id;
 }
 
 TargetOutput ItemTargetEngine::update(const TargetInput& in, const TargetList& candidates, TargetHudState& hud) {
@@ -418,11 +451,23 @@ TargetOutput ItemTargetEngine::update(const TargetInput& in, const TargetList& c
 
     // Apply directional flick if triggered.
     if (trigger_flick && sel_idx >= 0) {
-        // (a boomerang's next target: one it does not go through yet, though one that it does be nearer that way; with none
-        // left that way, back to one of those, but never to a boss's part, which a second visit only takes time from)
-        const bool path = in.item == TargetItemKind::Boomerang && boom_holding_;
-        int next_idx = pick_flick(valid, valid_count, sel_idx, flick_dx, flick_dy, path, key_flick);
-        if (path && next_idx == sel_idx && !valid[sel_idx].boss_part) next_idx = pick_flick(valid, valid_count, sel_idx, flick_dx, flick_dy, false, key_flick);
+        int& offs = off_count_[boom_count_];
+        const bool past = boom_holding_ && boom_count_ > 0 && offs > 0;
+        // (a boomerang's next target: one it does not go through yet, each only once)
+        uint64_t skip[kMaxBoomerangQueue + kMaxTakenOff];
+        int skips = 0;
+        if (in.item == TargetItemKind::Boomerang && boom_holding_)
+            for (int k = 0; k < boom_count_; ++k) skip[skips++] = boom_ids_[k];
+        const int queued = skips;
+        if (past)
+            for (int k = 0; k < offs; ++k) skip[skips++] = off_ids_[boom_count_][k];
+        int next_idx = pick_flick(valid, valid_count, sel_idx, flick_dx, flick_dy, skip, skips, key_flick);
+        if (past && next_idx == sel_idx)  // (nothing behind those taken off: they are there to be chosen again)
+            offs = 0, next_idx = pick_flick(valid, valid_count, sel_idx, flick_dx, flick_dy, skip, queued, key_flick);
+        // (none left that way: back to one it goes through already, but never to a boss's part, which a second visit only takes
+        // time from)
+        if (queued && next_idx == sel_idx && !valid[sel_idx].boss_part)
+            next_idx = pick_flick(valid, valid_count, sel_idx, flick_dx, flick_dy, nullptr, 0, key_flick);
         // (all taken off again: the one marked can be chosen anew)
         const bool anew = in.one_button && boom_holding_ && boom_count_ == 0;
         if (next_idx == sel_idx && repeat_at_ == kRepeatFirst) miss_ = !anew;
@@ -435,10 +480,12 @@ TargetOutput ItemTargetEngine::update(const TargetInput& in, const TargetList& c
                 const uint64_t next_id = valid[sel_idx].id;
                 const bool same_as_last = (boom_count_ > 0 && boom_ids_[boom_count_ - 1] == next_id);
                 if (!same_as_last && boom_count_ < kMaxBoomerangQueue) {
-                    const float new_len = compute_boomerang_length(
-                        in.player_screen_x, in.player_screen_y, valid, valid_count, &valid[sel_idx]);
-                    if (new_len <= in.max_boomerang_path_px) {
+                    TargetPoint way[kMaxWayPoints];
+                    bool fits = false;
+                    boomerang_way(in, candidates, valid, valid_count, &valid[sel_idx], way, fits);
+                    if (fits) {
                         boom_ids_[boom_count_++] = next_id;
+                        off_count_[boom_count_] = 0;
                     } else {
                         out.path_too_long = true;
                         path_warn_timer_ = kPathWarnDuration;
@@ -459,7 +506,7 @@ TargetOutput ItemTargetEngine::update(const TargetInput& in, const TargetList& c
     if (in.item == TargetItemKind::Boomerang) {
         if (in.cancel_pressed && boom_holding_) {
             if (boom_count_ > 0) {
-                --boom_count_;
+                take_off(candidates);
                 if (boom_count_ == 0) {
                     boom_holding_ = in.one_button;
                 } else {
@@ -471,9 +518,11 @@ TargetOutput ItemTargetEngine::update(const TargetInput& in, const TargetList& c
         } else if (use_pressed) {
             boom_holding_ = true;
             boom_count_ = 0;
-            const float first_len = hypot2(cur.screen_x - in.player_screen_x,
-                                           cur.screen_y - in.player_screen_y);
-            if (first_len <= in.max_boomerang_path_px) {
+            std::fill(std::begin(off_count_), std::end(off_count_), 0);
+            TargetPoint way[kMaxWayPoints];
+            bool fits = false;
+            boomerang_way(in, candidates, valid, valid_count, &cur, way, fits);
+            if (fits) {
                 boom_ids_[boom_count_++] = cur.id;
             } else {
                 boom_holding_ = false;
@@ -488,13 +537,8 @@ TargetOutput ItemTargetEngine::update(const TargetInput& in, const TargetList& c
                 out.action = TargetActionKind::PolylineStroke;
                 out.point_count = 0;
                 out.points[out.point_count++] = TargetPoint{in.player_screen_x, in.player_screen_y, 0};
-                for (int i = 0; i < boom_count_; ++i) {
-                    const int idx = find_by_id(valid, valid_count, boom_ids_[i]);
-                    if (idx >= 0) {
-                        out.points[out.point_count++] = TargetPoint{
-                            valid[idx].screen_x, valid[idx].screen_y, valid[idx].id};
-                    }
-                }
+                bool fits = false;
+                out.point_count += boomerang_way(in, candidates, valid, valid_count, nullptr, out.points + 1, fits);
                 if (out.point_count <= 1) {
                     out.action = TargetActionKind::None;
                     out.point_count = 0;
@@ -603,13 +647,8 @@ TargetOutput ItemTargetEngine::update(const TargetInput& in, const TargetList& c
     if (boom_holding_ && boom_count_ > 0) {
         hud.path_count = 0;
         hud.path_points[hud.path_count++] = TargetPoint{in.player_screen_x, in.player_screen_y, 0};
-        for (int q = 0; q < boom_count_; ++q) {
-            const int idx = find_by_id(valid, valid_count, boom_ids_[q]);
-            if (idx >= 0) {
-                hud.path_points[hud.path_count++] = TargetPoint{
-                    valid[idx].screen_x, valid[idx].screen_y, valid[idx].id};
-            }
-        }
+        bool fits = false;
+        hud.path_count += boomerang_way(in, candidates, valid, valid_count, nullptr, hud.path_points + 1, fits);
     }
     hud.path_too_long_flash = (path_warn_timer_ > 0.0f) || out.path_too_long;
 
@@ -729,17 +768,21 @@ bool TargetAim::step(TargetItemKind item, const TargetList& now, bool touching, 
             route_on_ = true;
             hud_ = kNoHud;
             hud_.visible = true;
+            int number = 0, marks = 0;
+            for (int i = 0; i < points_; i++) marks += route_[i].id != 0;
             for (int i = 0; i < points_; i++) {
+                // (a bend stays where it is in the world: the picture moves as the path grows)
+                if (float x = 0, y = 0; route_[i].bend && list.ground && list.ground(route_[i].world_x, route_[i].world_z, x, y)) route_[i].x = x, route_[i].y = y;
                 for (int k = 0; k < list.count; k++)
-                    if (list.items[k].id == route_[i].id) route_[i].x = list.items[k].screen_x, route_[i].y = list.items[k].screen_y;
+                    if (route_[i].id != 0 && list.items[k].id == route_[i].id) route_[i].x = list.items[k].screen_x, route_[i].y = list.items[k].screen_y;
                 ctx.route_x[i] = route_[i].x, ctx.route_y[i] = route_[i].y;
                 aim_at(route_[i].id, ctx.route_x[i], ctx.route_y[i]);
-                if (route_[i].id == 0) continue;  // (straight ahead: nothing there to mark)
+                if (route_[i].id == 0) continue;  // (a bend, or straight ahead: nothing there to mark)
                 TargetHudMarker& m = hud_.markers[hud_.marker_count++];
                 m.id = route_[i].id, m.x = route_[i].x, m.y = route_[i].y, m.is_selected = true;
-                m.queue_number = points_ > 1 ? i + 1 : 0, m.kind = TargetKind::Enemy;
+                m.queue_number = marks > 1 ? ++number : 0, m.kind = TargetKind::Enemy;
             }
-            ctx.route = points_;
+            ctx.route = points_, ctx.route_waits = route_orbs_;
             ctx.lock_x = route_[0].x, ctx.lock_y = route_[0].y;
             send();
             raw.rt = 0, raw.a_held = false;
@@ -812,8 +855,11 @@ bool TargetAim::step(TargetItemKind item, const TargetList& now, bool touching, 
     if (item == TargetItemKind::Boomerang) {
         // Drawn when the button is let go, through every target chosen: until then ItemAim sees no button.
         if (out.action == TargetActionKind::PolylineStroke) {
-            points_ = 0, route_on_ = false;
-            for (int i = 1; i < out.point_count; i++) route_[points_++] = out.points[i];
+            points_ = 0, route_on_ = route_orbs_ = false;
+            for (int i = 1; i < out.point_count; i++) {
+                route_[points_++] = out.points[i];
+                route_orbs_ |= out.points[i].bend || list.is_orb(out.points[i].id);
+            }
         }
         if (in.use_held) ctx.stand = true;
         raw.rt = 0, raw.a_held = raw.b_pressed = false;
