@@ -1656,13 +1656,14 @@ public:
             const bool shoulder = shoulder_allowed() && actx.item == st::aim::kBow;
             const bool eyes = eyes_allowed() && actx.item == st::aim::kBow;
             const uint64_t had = targets_.selected();
-            const float push_x = ar.rx != 0 || ar.ry != 0 ? ar.rx : ar.kx, push_y = ar.rx != 0 || ar.ry != 0 ? ar.ry : ar.ky;
+            const bool push_keys = ar.rx == 0 && ar.ry == 0;
+            const float push_x = push_keys ? ar.kx : ar.rx, push_y = push_keys ? ar.ky : ar.ry;
             if (!shoulder) shoulder_next_ = 0, shoulder_push_ = 0;
             if (ntr::aims_at_targets(s_.aim_mode.load()) && !eyes) aim_targeted_ = aim_at_target(actx, ar, touching);
             else targets_.reset(), aim_targeted_ = false;
             // (Item ready: Toggle - a boomerang thrown at its targets is out of his hands: the next press readies it again)
             if (threw && !targets_.throwing()) hold_.let_go();
-            if (shoulder) shoulder_choose(push_x, push_y, had), shoulder_aim(actx, ar);
+            if (shoulder) shoulder_choose(push_x, push_y, push_keys, had), shoulder_aim(actx, ar);
             if (eyes) eye_aim(actx, ar);
             aim = aim_.step(actx, ar, aim_tuning());
             if (eyes) {  // (he stands; the mark in the middle, once the view is there: not in a scene the game shows meanwhile)
@@ -5215,15 +5216,14 @@ private:
                (arena(course) ||
                 st::freecam::limits_for(course, st::warp::current_map()).yaw >= 3.0f);
     }
-    // Targets: a push that finds nobody that way in the picture turns the view to the nearest enemy out of it there (behind
-    // Link, say), and that one is marked as it comes in. `had`: the marked one before this frame.
-    void shoulder_choose(float x, float y, uint64_t had) {
+    // Targets: a short push that finds nobody that way in the picture turns the view to the nearest enemy out of it there
+    // (behind Link, say), and that one is marked as it comes in. (A long one aims by hand; not so the keys' past a marked
+    // one, so theirs may be long too.) `had`: the marked one before this frame.
+    void shoulder_choose(float x, float y, bool keys, uint64_t had) {
         const bool pushed = std::hypot(x, y) > 0.5f;
-        if (!pushed) {
-            shoulder_push_ = shoulder_push_ > 0 && shoulder_push_ < 5 ? shoulder_push_ : 0;
-        } else if (shoulder_push_ == 0) {
-            shoulder_push_ = 1, shoulder_had_ = had, shoulder_x_ = x, shoulder_y_ = y;
-        }
+        if (pushed && shoulder_push_ == 0) shoulder_had_ = had, shoulder_x_ = x, shoulder_y_ = y;
+        const int frames = pushed ? std::min(++shoulder_push_, kShortPush + 1) : std::exchange(shoulder_push_, 0);
+        if (pushed) shoulder_push_ = frames;
         const auto peek = [this](uint32_t a) { return rt_->peek32(a); };
         if (shoulder_next_) {
             st::prompt::Foe e;
@@ -5231,9 +5231,8 @@ private:
             if (there || --shoulder_turn_ <= 0 || lock_.on() || !st::prompt::foe_alive(peek, uint32_t(shoulder_next_), e)) shoulder_next_ = 0;
             return;
         }
-        // (some frames on: has the push marked another?)
-        if (shoulder_push_ == 0 || shoulder_push_ > 4 || ++shoulder_push_ != 5) return;
-        if (lock_.on() || !shoulder_had_ || targets_.selected() != shoulder_had_) return;
+        if (pushed ? frames != kShortPush || !keys || !shoulder_had_ : frames == 0 || frames > kShortPush) return;
+        if (lock_.on() || (targets_.selected() && targets_.selected() != shoulder_had_)) return;  // (it marked another)
         st::prompt::Here link;
         if (!st::prompt::foes(peek, st::prompt::release(), link, shoulder_foes_)) return;
         const float to = st::freecam::shoulder().push_way(shoulder_x_, shoulder_y_);
@@ -5244,8 +5243,9 @@ private:
             best = s, shoulder_next_ = e.ref, shoulder_turn_ = 150;
         }
     }
+    static constexpr int kShortPush = 12;
     uint64_t shoulder_next_ = 0, shoulder_had_ = 0;  // the one it turns to; the one marked as the push began
-    int shoulder_turn_ = 0, shoulder_push_ = 0;      // frames left for that; frames since the push began (5: looked at)
+    int shoulder_turn_ = 0, shoulder_push_ = 0;      // frames left for that; frames the push is old
     float shoulder_x_ = 0, shoulder_y_ = 0;
     ntr::TargetList shoulder_list_;
     std::vector<st::prompt::Foe> shoulder_foes_;
