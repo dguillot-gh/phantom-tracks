@@ -1665,8 +1665,8 @@ public:
             if (shoulder) shoulder_choose(push_x, push_y, had), shoulder_aim(actx, ar);
             if (eyes) eye_aim(actx, ar);
             aim = aim_.step(actx, ar, aim_tuning());
-            if (eyes && st::freecam::eyes().busy()) {  // (he stands; the mark in the middle, once the view is there)
-                aim.suppress_move = true;
+            if (eyes) {  // (he stands; the mark in the middle, once the view is there: not in a scene the game shows meanwhile)
+                if (st::freecam::eyes().busy()) aim.suppress_move = true;
                 aim.hud.shown = aim.hud.shown && st::freecam::eyes().weight() > 0.9f;
                 aim.hud.x = 127.5f, aim.hud.y = 95.5f, aim.hud.line = aim.hud.far_on = aim.hud.lag = aim.hud.mark = false, aim.hud.trail = 0;
             }
