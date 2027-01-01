@@ -3404,9 +3404,13 @@ private:
         const st::zelda::Out& z = zelda_out_;
         if (!z.active) return;
         if (z.marker && z.verb) draw_label(bottom, extra, z.mx, z.my, z.verb, true);
+        // (beside the icons where widescreen has them, as draw_direct)
+        const auto beside = [&](const st::zelda::Box& b) {
+            return b.x1 + 2 + float(std::max(ntr::move_hud_x(int(b.cx()), int(b.cy()), moves, count) - int(b.cx()), -extra));
+        };
         // (on a phone only a controller's: without one the game's Call is tapped)
         if (z.icons.call && !z.viewed && (z.steering == 0 || z.steering == 2) && !keys.call_word.empty())
-            draw_label(bottom, extra, z.icons.call_box.x1 + 2, z.icons.call_box.cy(), keys.call_word, false, keys.call, &call_badge_);
+            draw_label(bottom, extra, beside(z.icons.call_box), z.icons.call_box.cy(), keys.call_word, false, keys.call, &call_badge_);
 #ifndef __ANDROID__
         const std::string& key = keys.zelda;
         if (key.empty()) return;
@@ -3416,7 +3420,7 @@ private:
                          : z.steering == 3 ? ntr::tr_c("let go: she walks", "suelta: camina")
                                            : nullptr;
         if (what && z.icons.view)
-            draw_label(bottom, extra, z.icons.view_box.x1 + 2, z.icons.view_box.cy(), what, false, key, &who_badge_);
+            draw_label(bottom, extra, beside(z.icons.view_box), z.icons.view_box.cy(), what, false, key, &who_badge_);
 #endif  // (the phone's ZELDA button says it on itself)
     }
 
