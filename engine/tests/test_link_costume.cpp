@@ -398,6 +398,8 @@ void test_train_and_maps() {
     const uint32_t cap = px8(60, 130, 20, 255), edge = px8(30, 65, 10, 128);
     CHECK(bank.recolour_texel(cap, 0) == cap);
     const uint32_t to = bank.recolour_texel(cap, 3), half = bank.recolour_texel(edge, 3);
+    // (a cap of a brighter green than the texture: the clothes' colour, not a paler one)
+    CHECK(bank.recolour_texel(px8(110, 200, 0, 255), 3) == px8(142, 28, 206, 255));
     CHECK((to >> 24) == 255 && (to >> 16 & 255) > (to >> 8 & 255) && (to & 255) > (to >> 8 & 255));
     CHECK((half >> 24) == 128 && (half >> 16 & 255) <= 128 && (half >> 16 & 255) > (half >> 8 & 255));
 }

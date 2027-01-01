@@ -65,11 +65,14 @@ public:
     bool ready() const { return ready_; }
     // r, g, b: 0 to 1. `from`: how much greener than red (g / r) a colour must be to change, `full`: to change wholly
     // (Link's hair is yellow, some of it slightly green; the edges of a drawing are in between).
-    void apply(float& r, float& g, float& b, float from, float full) const;
+    // `calm`: no lighter than the clothes mostly are (the heads' small caps are of a brighter green than the texture,
+    // and would come out in the pale colour of its collar).
+    void apply(float& r, float& g, float& b, float from, float full, bool calm = false) const;
 
 private:
     static constexpr int kSteps = 64;  // (of brightness)
     std::array<std::array<float, 3>, kSteps> step_{};
+    int usual_ = 0;  // (the step most of the clothes are in)
     bool ready_ = false;
 };
 

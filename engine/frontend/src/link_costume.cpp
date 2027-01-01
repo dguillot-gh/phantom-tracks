@@ -105,10 +105,11 @@ bool decode_from_nsbtx(std::span<const uint8_t> file, std::string_view tex_name,
 
 // The pictures of Link's head, 16x16, and one of his clothes (HdArtPiece::id, as in tools/hd_art/pieces_*.txt). His head with
 // the engineer's cap, Zelda's, and the multiplayer game's own are other pictures.
+constexpr uint32_t kClothesPicture = 0xf7d9a6f3u;  // the clothes in ST's Collection, 64x64
 constexpr uint32_t kLinkPictures[] = {
     // Spirit Tracks: on a map, on another floor or off its edge, two pins; the small map's
     0x4cd3f8ebu, 0xf6058fecu, 0xaab1d435u, 0xd348202eu, 0x60fdf4e8u,
-    0xf7d9a6f3u,  // the clothes in the Collection, 64x64
+    kClothesPicture,
     // Phantom Hourglass: on a map, a pin, on another floor or off its edge; aboard another ship; a switch
     0xfccacef8u, 0xb2f7d2e5u, 0xdb030c0bu, 0xa9e47388u, 0xd1498c21u,
 };
@@ -372,7 +373,8 @@ bool LinkColours::learn(const uint32_t* green, const uint32_t* other, size_t cou
     for (int i = 0; i < kSteps; i++) {
         if (sum[size_t(i)][3] == 0.0f) continue;
         for (size_t k = 0; k < 3; k++) step_[size_t(i)][k] = sum[size_t(i)][k] / sum[size_t(i)][3];
-        if (first < 0) first = i;
+        if (first < 0) first = usual_ = i;
+        if (sum[size_t(i)][3] > sum[size_t(usual_)][3]) usual_ = i;
         for (int j = last + 1; last >= 0 && j < i; j++)  // (between two known ones: on the way from one to the other)
             for (size_t k = 0; k < 3; k++) {
                 const float t = float(j - last) / float(i - last);
@@ -387,11 +389,12 @@ bool LinkColours::learn(const uint32_t* green, const uint32_t* other, size_t cou
     return ready_ = true;
 }
 
-void LinkColours::apply(float& r, float& g, float& b, float from, float full) const {
+void LinkColours::apply(float& r, float& g, float& b, float from, float full, bool calm) const {
     if (!ready_ || !is_green(r, g, b) || g <= r * from) return;
     const float much = std::clamp((g / std::max(r, 0.001f) - from) / (full - from), 0.0f, 1.0f);
     // (the step learn() put this brightness in, so a green of `main` gets just the costume's colour)
-    const auto& to = step_[size_t(std::clamp(brightness(r, g, b), 0.0f, 1.0f) * float(kSteps - 1) + 0.5f)];
+    const int step = int(std::clamp(brightness(r, g, b), 0.0f, 1.0f) * float(kSteps - 1) + 0.5f);
+    const auto& to = step_[size_t(calm ? std::min(step, usual_) : step)];
     float* const c[3] = {&r, &g, &b};
     for (size_t k = 0; k < 3; k++) *c[k] += (to[k] - *c[k]) * much;
 }
@@ -486,12 +489,13 @@ bool LinkCostumeBank::recolour_sprite(uint32_t* pixels, int w, int h, int choice
     for (int i = 0; i < w * h; i++) id = (id ^ (pixels[i] >> 17)) * 16777619u;
     id = ((id ^ uint32_t(w)) * 16777619u ^ uint32_t(h)) * 16777619u;
     if (!is_link_sprite(id)) return false;
+    const bool clothes = id == kClothesPicture;  // (no hair in it: its yellowish greens are the clothes' too)
     for (int i = 0; i < w * h; i++) {
         if (!(pixels[i] >> 16)) continue;
         float r = float(pixels[i] & 31u) / 31.0f, g = float(pixels[i] >> 5 & 31u) / 31.0f,
               b = float(pixels[i] >> 10 & 31u) / 31.0f;
         const float was[3] = {r, g, b};
-        colours_[size_t(choice - 1)].apply(r, g, b, 1.4f, 1.5f);
+        colours_[size_t(choice - 1)].apply(r, g, b, clothes ? 1.15f : 1.4f, clothes ? 1.2f : 1.5f, !clothes);
         if (r == was[0] && g == was[1] && b == was[2]) continue;
         const auto five = [](float v) { return uint32_t(v * 31.0f + 0.5f); };
         pixels[i] = (pixels[i] & 0xFFFF0000u) | five(r) | five(g) << 5 | five(b) << 10;
@@ -505,7 +509,7 @@ uint32_t LinkCostumeBank::recolour_texel(uint32_t rgba, int choice) const {
     const float a = float(alpha);
     float r = float(rgba & 255u) / a, g = float(rgba >> 8 & 255u) / a, b = float(rgba >> 16 & 255u) / a;
     const float was[3] = {r, g, b};
-    colours_[size_t(choice - 1)].apply(r, g, b, 1.3f, 1.5f);
+    colours_[size_t(choice - 1)].apply(r, g, b, 1.3f, 1.5f, true);
     if (r == was[0] && g == was[1] && b == was[2]) return rgba;
     const auto byte = [a](float v) { return uint32_t(std::clamp(v, 0.0f, 1.0f) * a + 0.5f); };
     return alpha << 24 | byte(b) << 16 | byte(g) << 8 | byte(r);
