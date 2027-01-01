@@ -5608,8 +5608,9 @@ private:
                                    s_.wide_layer.load() != 0 ? s_.wide_extra.load() : 0, target_things_, link,
                                    &target_motion_, ph::ph_item_lead(item), ctx.sight_y < 0 ? ctx.sight_y : 4.0f);
         const char* course = ph::warp::course_name(ph::warp::current_course());
-        if (!course || std::strncmp(course, "boss", 4) != 0)  // (a boss has its own weak points: aimed at by the player)
-            ph::ph_build_target_list(item, link.x, link.z, lock_.actor(), target_things_.data(), int(target_things_.size()), list);
+        // (a boss has its own weak points: only the parts ph_targets.cpp knows, the rest is aimed at by the player)
+        ph::ph_build_target_list(item, link.x, link.z, lock_.actor(), target_things_.data(), int(target_things_.size()), list,
+                                 course && std::strncmp(course, "boss", 4) == 0);
         if (!aim_targeted_) list.only_locked(lock_.actor());  // (what is aimed at already stays)
         list.facing_x = std::sin(link.facing), list.facing_z = std::cos(link.facing);
         return targets_.step(item, list, touching, aim_.routing(), aim_.pen_down(), aim_tuning(), ctx, raw);

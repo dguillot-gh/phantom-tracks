@@ -36,6 +36,10 @@ constexpr PhTargetRule kPhRules[] = {
     { 59, true, ntr::TargetKind::Torch,     kPhItemBoomerang,                                0.4f,  0.0f, false, false, "Torch",          "map type 59 (the boomerang takes its fire along)" },
     { 62, true, ntr::TargetKind::Switch,    kPhItemBow,                                      0.4f,  0.0f, false, false, "Wall eye",       "map type 62 (the boomerang and the hook only bounce off it)" },
     { 0x4D544748u, false, ntr::TargetKind::Enemy, kPhItemBow,                                0.5f,  0.0f, false, false, "Shooting range ghost", "actor MTGH" },
+    // The bosses' parts (the game does not count them as enemies). Blaaz in three: a throw through all of them in their order
+    // joins him, any other only knocks them about. Cyclok: a bomb in one of the whirlwinds is carried up to him.
+    { 0x46425331u, false, ntr::TargetKind::Enemy, kPhItemBoomerang,                          0.5f,  0.0f, false, false, "Blaaz's part",  "actor FBS1", true },
+    { 0x57425354u, false, ntr::TargetKind::Enemy, kPhItemBomb,                               0.5f,  0.0f, false, false, "Cyclok's whirlwind", "actor WBST", true },
     {0xFFFFFFFFu, false, ntr::TargetKind::Unknown, kPhItemNone, 0.0f, 0.0f, false, false, "sentinel", ""},
 };
 
@@ -122,7 +126,7 @@ void ph_build_target_list(ntr::TargetItemKind item,
                           float link_x, float link_z,
                           uint64_t lock_on_id,
                           const PhWorldEntity* entities, int entity_count,
-                          ntr::TargetList& out) {
+                          ntr::TargetList& out, bool boss_room) {
     out.clear();
     if (!ntr::ItemTargetEngine::item_uses_targets(item) || !entities || entity_count <= 0) {
         return;
@@ -159,7 +163,7 @@ void ph_build_target_list(ntr::TargetItemKind item,
 
         if (const PhTargetRule* rule = ph_find_target_rule(e.type_id, e.is_map_object)) {
             if ((rule->item_mask & mask) == 0) continue;
-            if (rule->free_aim_only) continue;
+            if (rule->free_aim_only || (boss_room && !rule->boss_part)) continue;
             const float range = (rule->max_range > 0.0f) ? std::min(rule->max_range, default_range) : default_range;
             if (dist > range) continue;
 
@@ -169,7 +173,7 @@ void ph_build_target_list(ntr::TargetItemKind item,
             out.push(cand);
         } else if (e.is_enemy && enemy_valid_for_item(item)) {
             // Bosses / large enemies without a verified weak-point offset stay in free aim.
-            if (e.is_boss_large) continue;
+            if (e.is_boss_large || boss_room) continue;
             if (dist > default_range && !cand.is_lock_target) continue;
 
             cand.kind = ntr::TargetKind::Enemy;
