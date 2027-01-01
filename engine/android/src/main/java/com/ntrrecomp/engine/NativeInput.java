@@ -49,6 +49,9 @@ public final class NativeInput {
     /** How far up (pixels, negative) the minimap is drawn this frame: a text box is under its place. */
     public static native int nativeMapOffset();
 
+    /** The phone's own buttons as shown (x, y, w, h of each, window pixels): the Single minimap keeps off them. */
+    public static native void nativeSetButtonBoxes(int[] xywh);
+
     /** The picture filter: smooth (on) or sharp pixels (off). */
     public static native void nativeSetSmooth(boolean on);
 

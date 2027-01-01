@@ -4047,6 +4047,13 @@ private:
                         }
                     }
                 }
+                // On foot: down under the equipped item's picture, its count and "Put Away", clear of a phone's buttons.
+                if (train || view.single_map_place.custom) {
+                    under_item_.reset();
+                } else {
+                    under_item_.place(single_, corner_item_.rect(single_.views.bottom, layer_wide(1) ? extra : 0, touch_moves, touch_move_count),
+                                      ntr::pad::shown_boxes(), count_game_frame);
+                }
                 // Dragged before: where the player put it, not the scene corner (minimap.hpp, PlacedMap).
                 ntr::place_single_minimap(single_, view.single_map_place, float(w), float(h));
                 v = single_.views;
@@ -5321,6 +5328,7 @@ private:
     ntr::SingleMessage message_;     // the other screen's message box, over the field (single_draw.hpp)
     ntr::MessageOverMap map_message_;  // a message over the other screen's map: its words as subtitles
     ntr::CornerItem corner_item_;    // the equipped item, on foot: the field's key hints are kept clear of it
+    ntr::UnderItem under_item_;      // ... and the minimap
     bool single_hints_ = false;      // the field's key hints are shown (with the HUD, no message)
     ntr::SingleBoards boards_;       // the menu board and the file select (single_draw.hpp)
     // A selector's highlight: the gold ring in Single (focus_ring.hpp; `rects[0]` is the thing itself), else its frame.

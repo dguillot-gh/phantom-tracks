@@ -650,6 +650,7 @@ public final class DsPad extends View {
         @Override
         public void run() {
             pollScreen();
+            sendButtons();
             final boolean h = NativeInput.nativeMapHidden();
             final int dy = NativeInput.nativeMapOffset();
             final int told = NativeInput.nativeTakeMinimap();
@@ -831,6 +832,26 @@ public final class DsPad extends View {
         if (atSea && !portrait() && !bothShown && ("face".equals(c.group) || "startselect".equals(c.group))
                 && coversShip(c.group)) return true;
         return away && (c.kind == KIND_DPAD || "face".equals(c.group) || "shoulders".equals(c.group));
+    }
+
+    // The buttons shown, told to the game when they change. (One that is away for a menu keeps its place.)
+    private int[] sentBoxes = new int[0];
+
+    private void sendButtons() {
+        final int[] all = new int[4 * controls.size()];
+        int n = 0;
+        for (Control c : controls) {
+            if (c.kind == KIND_MAP || !visible(c)) continue;
+            final float ry = radius(c), rx = ry * (c.kind == KIND_SHOULDER ? 1.8f : 1f);
+            all[n++] = (int) (cx(c) - rx);
+            all[n++] = (int) (cy(c) - ry);
+            all[n++] = (int) (2 * rx);
+            all[n++] = (int) (2 * ry);
+        }
+        final int[] boxes = java.util.Arrays.copyOf(all, n);
+        if (java.util.Arrays.equals(boxes, sentBoxes)) return;
+        sentBoxes = boxes;
+        NativeInput.nativeSetButtonBoxes(boxes);
     }
 
     private void pollScreen() {
