@@ -1004,6 +1004,15 @@ void controls_rows(const MenuState& s, std::vector<MenuRow>& out, int capture) {
     if (usa_only) r.reason = tr("USA release only: off on this Europe ROM.",
                                 "Solo edición EE. UU.: apagado en esta ROM europea.");
     out.push_back(std::move(r));
+    if (!ph && !s.europe) {
+        out.push_back(choice(kRowFirstPersonAim, "controls.first_person_aim",
+                             tr("Over-shoulder bow aim", "Apuntado sobre el hombro (arco)"),
+                             {tr("Classic (Off)", "Clásico (Apagado)"),
+                              tr("Over-Shoulder Aim", "Sobre el hombro")},
+                             std::clamp(s.first_person_aim, 0, 1),
+                             tr("Outdoors with the bow held, eases the free camera behind Link's shoulder at about 25 degrees down. Off by default.",
+                                "Al aire libre con el arco listo, acerca la cámara libre sobre el hombro de Link unos 25 grados hacia abajo. Apagado por defecto.")));
+    }
     if (ph) {
         out.push_back(toggle(kRowRumble, "controls.rumble", tr("Rumble", "Vibración"), s.rumble,
                              tr("The controller rumbles when Link is hurt.",
@@ -1727,6 +1736,10 @@ MenuResult choose_row(int id, int c, MenuState& s) {
         case kRowFreeCam:
             if (c == 1 && s.europe && s.game == MenuGame::SpiritTracks) return MenuResult::None;
             s.free_cam = c == 1;
+            break;
+        case kRowFirstPersonAim:
+            if (s.game != MenuGame::SpiritTracks || s.europe) return MenuResult::None;
+            s.first_person_aim = std::clamp(c, 0, 1);
             break;
         case kRowAdventureMenu:
             if (c == 1 && s.europe && s.game == MenuGame::SpiritTracks) return MenuResult::None;

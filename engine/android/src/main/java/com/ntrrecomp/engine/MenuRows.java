@@ -302,6 +302,9 @@ final class MenuRows {
         add("controls.free_camera", CONTROLS, MAIN, "", "Free camera", TOGGLE,
                 "On foot, the right stick turns the camera around Link (a little in temples).", false,
                 BOTH_GAMES, "");
+        add("controls.first_person_aim", CONTROLS, MAIN, "", "Over-shoulder bow aim", CHOICE,
+                "Outdoors with the bow held, eases the free camera behind Link's shoulder at about 25 degrees down. Off by default.",
+                false, ST, "");
         add("controls.rumble", CONTROLS, MAIN, "", "Rumble", TOGGLE, "The controller rumbles when Link is hurt.",
                 false, PH, "");
         add("controls.aim_mode", CONTROLS, "ITEMS", "Item aiming", CHOICE,
