@@ -1477,6 +1477,12 @@ final class GameMenu {
                         NativeInput.nativeSetFreeCam(on);
                     });
             if (eur) cam.disable("USA release only: off on this Europe ROM.");
+            choiceRow(list, "controls.first_person_aim", null,
+                    new String[] {"Classic (Off)", "Eye-Level (First-Person)", "Over-Shoulder Aim"},
+                    prefs.getInt("first_person_aim", 0), null, i -> {
+                        prefs.edit().putInt("first_person_aim", i).apply();
+                        NativeInput.nativeSetFirstPersonAim(i);
+                    });
         }
         if (ph) {
             toggleRow(list, "controls.rumble", null, prefs.getBoolean("rumble", false), on -> {

@@ -117,6 +117,7 @@
 #endif
 #include "ph_hooks.hpp"
 #include "ph_fog.hpp"
+#include "first_person_aim_settings.hpp"
 #include "ph_freecam.hpp"
 #include "ph_mapobj.hpp"
 #include "ph_prompt.hpp"
@@ -470,6 +471,11 @@ struct Settings {
     bool free_sailing = true;     // PH enhancement: free sailing (ph_sailing.hpp)
     bool sailing_calls = false;   // Linebeck's sailing calls with it on (ph_sea_calls.hpp)
     bool free_cam = false;        // PH enhancement: free land camera
+    remaster::camera::FirstPersonAimMode first_person_aim = remaster::camera::FirstPersonAimMode::Off;
+    bool fp_multi_lock = true;
+    bool fp_reticle_magnetism = true;
+    bool fp_hide_player_mesh = true;
+    bool fp_invert_y = false;
     bool adventure_menu = true;  // PH enhancement: one menu with tabs (ph_adventure.hpp)
     bool rumble = false;          // PH enhancement: controller rumble
     bool action_prompt = false;   // PH enhancement: action prompt HUD
@@ -611,6 +617,16 @@ Settings load_settings(const fs::path& p) {
         else if (k == "free_sailing") s.free_sailing = v != "0";
         else if (k == "sailing_calls") s.sailing_calls = v == "1";
         else if (k == "free_cam") s.free_cam = v == "1";
+        else if (k == remaster::camera::FirstPersonAimIniKeys::kMode)
+            s.first_person_aim = remaster::camera::ParseFirstPersonAimMode(v);
+        else if (k == remaster::camera::FirstPersonAimIniKeys::kMultiLock)
+            s.fp_multi_lock = v != "0" && v != "false";
+        else if (k == remaster::camera::FirstPersonAimIniKeys::kMagnetism)
+            s.fp_reticle_magnetism = v != "0" && v != "false";
+        else if (k == remaster::camera::FirstPersonAimIniKeys::kHidePlayerMesh)
+            s.fp_hide_player_mesh = v != "0" && v != "false";
+        else if (k == remaster::camera::FirstPersonAimIniKeys::kInvertY)
+            s.fp_invert_y = v == "1" || v == "true";
         else if (k == "adventure_menu") s.adventure_menu = v != "0";
         else if (k == "rumble") s.rumble = v == "1";
         else if (k == "action_prompt") s.action_prompt = v == "1";
@@ -727,6 +743,12 @@ bool save_settings(const fs::path& p, const Settings& s) {
     f << "free_sailing=" << (s.free_sailing ? 1 : 0) << "\n";
     f << "sailing_calls=" << (s.sailing_calls ? 1 : 0) << "\n";
     f << "free_cam=" << (s.free_cam ? 1 : 0) << "\n";
+    f << remaster::camera::FirstPersonAimIniKeys::kMode << "="
+      << remaster::camera::FirstPersonAimModeToIniValue(s.first_person_aim) << "\n";
+    f << remaster::camera::FirstPersonAimIniKeys::kMultiLock << "=" << (s.fp_multi_lock ? "true" : "false") << "\n";
+    f << remaster::camera::FirstPersonAimIniKeys::kMagnetism << "=" << (s.fp_reticle_magnetism ? "true" : "false") << "\n";
+    f << remaster::camera::FirstPersonAimIniKeys::kHidePlayerMesh << "=" << (s.fp_hide_player_mesh ? "true" : "false") << "\n";
+    f << remaster::camera::FirstPersonAimIniKeys::kInvertY << "=" << (s.fp_invert_y ? "true" : "false") << "\n";
     f << "adventure_menu=" << (s.adventure_menu ? 1 : 0) << "\n";
     f << "rumble=" << (s.rumble ? 1 : 0) << "\n";
     f << "action_prompt=" << (s.action_prompt ? 1 : 0) << "\n";
@@ -6199,6 +6221,8 @@ int main(int argc, char** argv) {
     int smooth_cuts_arg = -1;  // -1 unset, 0 off, 1 on
     uint64_t gx_dump_arg = 0;
     std::string renderer_arg, textures_arg, frame_rate_arg, cinema_arg, screen_filter_arg;
+    bool first_person_aim_arg_set = false;
+    remaster::camera::FirstPersonAimMode first_person_aim_arg = remaster::camera::FirstPersonAimMode::Off;
     bool lighting_arg = false;
     int ao_arg = -1;
     int glow_arg = -1;
@@ -6218,6 +6242,8 @@ int main(int argc, char** argv) {
         else if (a == "--unpaced") unpaced = true;
         else if (a == "--goron-direct") goron_direct_arg = true;
         else if (a == "--dev") dev_arg = true;
+        else if (remaster::camera::TryParseFirstPersonAimCliArg(a, first_person_aim_arg))
+            first_person_aim_arg_set = true;
         else if (a == "--load-state" && has) load_state_arg = argv[++i];
         else if (a == "--warp" && has) {
             warp_arg = argv[++i];
@@ -6495,6 +6521,7 @@ int main(int argc, char** argv) {
         settings.gpu = c.gpu, settings.compute = c.compute;
     }
     if (std::find(std::begin(kScales), std::end(kScales), scale_arg) != std::end(kScales)) settings.scale = scale_arg;
+    if (first_person_aim_arg_set) settings.first_person_aim = first_person_aim_arg;
 #ifdef __ANDROID__
     settings.layout = Layout::Bottom;  // (on the phone the on-screen pad chooses the screens: it starts on the touch screen)
 #endif
@@ -6821,6 +6848,7 @@ int main(int argc, char** argv) {
         ms.free_sailing = settings.free_sailing;
         ms.sailing_calls = settings.sailing_calls;
         ms.free_cam = settings.free_cam;
+        ms.first_person_aim = int(settings.first_person_aim);
         ms.adventure_menu = settings.adventure_menu;
         ms.rumble = settings.rumble;
         ms.action_prompt = settings.action_prompt;
@@ -6966,6 +6994,7 @@ int main(int argc, char** argv) {
         settings.free_sailing = ms.free_sailing;
         settings.sailing_calls = ms.sailing_calls;
         settings.free_cam = ms.free_cam;
+        settings.first_person_aim = static_cast<remaster::camera::FirstPersonAimMode>(std::clamp(ms.first_person_aim, 0, 2));
         settings.adventure_menu = ms.adventure_menu;
         settings.rumble = ms.rumble;
         settings.action_prompt = ms.action_prompt;
@@ -8466,6 +8495,9 @@ int main(int argc, char** argv) {
             settings.sailing_calls = want != 0, changed = true;
         if (const int want = ntr::pad::free_cam.exchange(-1); want >= 0 && (want != 0) != settings.free_cam)
             settings.free_cam = want != 0, changed = true;
+        if (const int want = ntr::pad::first_person_aim.exchange(-1);
+            want >= 0 && want <= 2 && want != int(settings.first_person_aim))
+            settings.first_person_aim = static_cast<remaster::camera::FirstPersonAimMode>(want), changed = true;
         if (const int want = ntr::pad::adventure_menu.exchange(-1); want >= 0 && (want != 0) != settings.adventure_menu)
             settings.adventure_menu = want != 0, changed = true;
         if (const int want = ntr::pad::rumble.exchange(-1); want >= 0 && (want != 0) != settings.rumble)

@@ -1360,6 +1360,33 @@ void GlPresenter::fill(const Rect& where, uint32_t argb) {
     quad(where, 0, 0, 0, 0);
 }
 
+void GlPresenter::first_person_aim_hud(const remaster::camera::FirstPersonAimHudGeometry& hud, const Rect& viewport) {
+    if (!hud.visible || viewport.w <= 0.0f || viewport.h <= 0.0f) return;
+    auto ndc_x = [&](float x) { return viewport.x + (x * 0.5f + 0.5f) * viewport.w; };
+    auto ndc_y = [&](float y) { return viewport.y + (0.5f - y * 0.5f) * viewport.h; };
+    const uint32_t rgb = hud.locked_highlight ? 0x00FFCC33u : 0x00FFFFFFu;
+    for (const auto& q : hud.reticle_quads) {
+        const uint32_t a = uint32_t(std::clamp(q.alpha, 0.0f, 1.0f) * 255.0f + 0.5f);
+        if (a == 0) continue;
+        const float x0 = ndc_x(q.x);
+        const float x1 = ndc_x(q.x + q.width);
+        const float y0 = ndc_y(q.y + q.height);
+        const float y1 = ndc_y(q.y);
+        fill({x0, y0, x1 - x0, y1 - y0}, (a << 24) | rgb);
+    }
+    for (const auto& pip : hud.lock_pips) {
+        const uint32_t a = uint32_t(std::clamp(pip.alpha, 0.0f, 1.0f) * 255.0f + 0.5f);
+        if (a == 0) continue;
+        const float cx = ndc_x(pip.ndc_x);
+        const float cy = ndc_y(pip.ndc_y);
+        const float rw = std::max(2.0f, pip.radius_x * 0.5f * viewport.w);
+        const float rh = std::max(2.0f, pip.radius_y * 0.5f * viewport.h);
+        const Rect box{cx - rw, cy - rh, rw * 2.0f, rh * 2.0f};
+        round_rect(box, std::min(rw, rh), (a << 24) | 0x00FFAA22u, 2.0f);
+        ui_text(cx, cy, std::max(10.0f, rh * 1.1f), std::to_string(pip.sequence_index), (a << 24) | 0x00FFFFFFu, 1);
+    }
+}
+
 void GlPresenter::soft_shadow(const Rect& box, float reach, uint32_t argb) {
     glUniform1i(u_mode_, 6);
     set_color(u_color_, argb);

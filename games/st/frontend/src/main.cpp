@@ -115,6 +115,7 @@
 #include "st_fast_travel.hpp"
 #include "st_tower.hpp"
 #include "st_stick.hpp"
+#include "first_person_aim_settings.hpp"
 #include "st_freecam.hpp"
 #include "st_hooks.hpp"
 #include "st_text.hpp"
@@ -422,6 +423,11 @@ struct Settings {
     bool choice_select = true;  // a conversation's choices with the D-pad / stick and A (choice_select.hpp)
     bool start_hold = false;    // holding Start for 1.5 s opens the menu; a tap passes Start to the game
     bool free_cam = false;      // on foot the right stick turns the camera (st_freecam.hpp)
+    remaster::camera::FirstPersonAimMode first_person_aim = remaster::camera::FirstPersonAimMode::Off;
+    bool fp_multi_lock = true;
+    bool fp_reticle_magnetism = true;
+    bool fp_hide_player_mesh = true;
+    bool fp_invert_y = false;
     bool adventure_menu = true;  // ST Adventure Menu Showcase / Collection panel (st_showcase.hpp)
     int aim_mode = 0;  // an item held ready (L / R): 0 aimed its own way (item_aim.hpp), 1 the Classic pointer
     int aim_speed = 2;  // the item-aware aiming's speed (drawing a path, moving the reticle): 0..4, 2 the middle
@@ -573,6 +579,16 @@ Settings load_settings(const fs::path& p) {
         else if (k == "choice_select") s.choice_select = v != "0";
         else if (k == "start_hold") s.start_hold = v != "0";
         else if (k == "free_cam") s.free_cam = v == "1";
+        else if (k == remaster::camera::FirstPersonAimIniKeys::kMode)
+            s.first_person_aim = remaster::camera::ParseFirstPersonAimMode(v);
+        else if (k == remaster::camera::FirstPersonAimIniKeys::kMultiLock)
+            s.fp_multi_lock = v != "0" && v != "false";
+        else if (k == remaster::camera::FirstPersonAimIniKeys::kMagnetism)
+            s.fp_reticle_magnetism = v != "0" && v != "false";
+        else if (k == remaster::camera::FirstPersonAimIniKeys::kHidePlayerMesh)
+            s.fp_hide_player_mesh = v != "0" && v != "false";
+        else if (k == remaster::camera::FirstPersonAimIniKeys::kInvertY)
+            s.fp_invert_y = v == "1" || v == "true";
         else if (k == "adventure_menu") s.adventure_menu = v != "0";
         else if (k == "aim_mode") s.aim_mode = std::clamp(std::atoi(v.c_str()), 0, 1);
         else if (k == "aim_speed") s.aim_speed = std::clamp(std::atoi(v.c_str()), 0, 4);
@@ -695,6 +711,12 @@ bool save_settings(const fs::path& p, const Settings& s) {
     f << "choice_select=" << (s.choice_select ? 1 : 0) << "\n";
     f << "start_hold=" << (s.start_hold ? 1 : 0) << "\n";
     f << "free_cam=" << (s.free_cam ? 1 : 0) << "\n";
+    f << remaster::camera::FirstPersonAimIniKeys::kMode << "="
+      << remaster::camera::FirstPersonAimModeToIniValue(s.first_person_aim) << "\n";
+    f << remaster::camera::FirstPersonAimIniKeys::kMultiLock << "=" << (s.fp_multi_lock ? "true" : "false") << "\n";
+    f << remaster::camera::FirstPersonAimIniKeys::kMagnetism << "=" << (s.fp_reticle_magnetism ? "true" : "false") << "\n";
+    f << remaster::camera::FirstPersonAimIniKeys::kHidePlayerMesh << "=" << (s.fp_hide_player_mesh ? "true" : "false") << "\n";
+    f << remaster::camera::FirstPersonAimIniKeys::kInvertY << "=" << (s.fp_invert_y ? "true" : "false") << "\n";
     f << "adventure_menu=" << (s.adventure_menu ? 1 : 0) << "\n";
     f << "aim_mode=" << s.aim_mode << "\n";
     f << "aim_speed=" << s.aim_speed << "\n";
@@ -5844,6 +5866,8 @@ int main(int argc, char** argv) {
     int smooth_cuts_arg = -1;  // -1 unset, 0 off, 1 on
     uint64_t gx_dump_arg = 0;
     std::string renderer_arg, textures_arg, frame_rate_arg, cinema_arg, screen_filter_arg;
+    bool first_person_aim_arg_set = false;
+    remaster::camera::FirstPersonAimMode first_person_aim_arg = remaster::camera::FirstPersonAimMode::Off;
     bool lighting_arg = false;
     int ao_arg = -1;
     int glow_arg = -1;
@@ -5864,6 +5888,8 @@ int main(int argc, char** argv) {
         else if (a == "--fullscreen") fullscreen_arg = true;
         else if (a == "--unpaced") unpaced = true;
         else if (a == "--dev") dev_arg = true;
+        else if (remaster::camera::TryParseFirstPersonAimCliArg(a, first_person_aim_arg))
+            first_person_aim_arg_set = true;
         else if (a == "--load-state" && has) load_state_arg = argv[++i];
         else if (a == "--warp" && has) {
             warp_arg = argv[++i];
@@ -6159,6 +6185,7 @@ int main(int argc, char** argv) {
         settings.gpu = c.gpu, settings.compute = c.compute;
     }
     if (std::find(std::begin(kScales), std::end(kScales), scale_arg) != std::end(kScales)) settings.scale = scale_arg;
+    if (first_person_aim_arg_set) settings.first_person_aim = first_person_aim_arg;
 #ifdef __ANDROID__
     settings.layout = Layout::Bottom;  // (on the phone the on-screen pad chooses the screens: it starts on the touch screen)
 #endif
@@ -6502,6 +6529,7 @@ int main(int argc, char** argv) {
         ms.choice_select = settings.choice_select;
         ms.start_hold = settings.start_hold;
         ms.free_cam = settings.free_cam;
+        ms.first_person_aim = int(settings.first_person_aim);
         ms.adventure_menu = settings.adventure_menu;
         ms.aim_mode = settings.aim_mode;
         ms.aim_speed = settings.aim_speed;
@@ -6605,6 +6633,7 @@ int main(int argc, char** argv) {
         settings.choice_select = ms.choice_select;
         settings.start_hold = ms.start_hold;
         settings.free_cam = ms.free_cam;
+        settings.first_person_aim = static_cast<remaster::camera::FirstPersonAimMode>(std::clamp(ms.first_person_aim, 0, 2));
         settings.adventure_menu = ms.adventure_menu;
         settings.aim_mode = ms.aim_mode;
         settings.aim_speed = ms.aim_speed;
@@ -7969,6 +7998,9 @@ int main(int argc, char** argv) {
         if (const int want = ntr::pad::clock_hour.exchange(-3); want >= -1 && want <= 23) settings.clock = want, changed = true;
         if (const int want = ntr::pad::free_cam.exchange(-1); want >= 0 && (want != 0) != settings.free_cam)
             settings.free_cam = want != 0, changed = true;
+        if (const int want = ntr::pad::first_person_aim.exchange(-1);
+            want >= 0 && want <= 2 && want != int(settings.first_person_aim))
+            settings.first_person_aim = static_cast<remaster::camera::FirstPersonAimMode>(want), changed = true;
         if (ntr::pad::pad_map_new.exchange(false)) {
             std::lock_guard<std::mutex> lock(ntr::pad::pad_map_mutex);
             ntr::parse_pad_map(ntr::pad::pad_map_text, settings.buttons);
