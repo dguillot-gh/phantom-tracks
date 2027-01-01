@@ -21,11 +21,11 @@ constexpr float kDeg = 0.0174533f;
 constexpr float kHalfLens = 21 * kDeg;   // half of the lens, top to bottom
 constexpr float kPitch = 25 * kDeg;      // how steep it looks down with the right stick at rest...
 constexpr float kPitchLow = 20 * kDeg;   // ...and all the way down
-constexpr float kPitchHigh = 50 * kDeg;  // ...and up
+constexpr float kPitchHigh = 58 * kDeg;  // ...and up
 constexpr float kFocusUp = 1.1f;         // it looks at this much above Link's feet
 constexpr float kHeadUp = 1.3f;          // what has to stay in sight: his head
 constexpr float kGap = 0.35f;            // kept between the camera and what it stopped at
-constexpr float kNearest = 2.2f;         // never nearer to Link than this
+constexpr float kNearest = 3.2f;         // never nearer to Link than this
 
 struct Vec {
     float x = 0, y = 0, z = 0;
@@ -97,7 +97,7 @@ inline View clear_view(const Walls& w, Vec focus, Vec head, float pitch, float y
     for (float p = pitch;; p += 7 * kDeg) {
         p = std::min(p, std::max(pitch, kPitchHigh));
         const float d = room(w, focus, head, p, yaw, want);
-        if (d >= 0.75f * want) return {p, d};
+        if (d >= 0.6f * want) return {p, d};
         if (d > best.dist + 0.1f) best = {p, d};
         if (p >= kPitchHigh) break;
     }
@@ -139,10 +139,9 @@ public:
         const float want = n * std::tan(game.half_lens) / std::tan(kHalfLens);
         const View v = clear_view(walls, focus, head, pitch_of(height), yaw, want);
         if (!settled_) now_ = v, settled_ = true;
-        now_.pitch += (v.pitch - now_.pitch) * 0.10f;
-        now_.dist += (v.dist - now_.dist) * (v.dist < now_.dist ? 0.30f : 0.06f);  // (in quickly, out slowly)
-        // on the way there it is not yet where it was measured: never behind what is in the way now
-        now_.dist = std::min(now_.dist, std::max(std::min(want, kNearest), room(walls, focus, head, now_.pitch, yaw, want)));
+        now_.pitch += (v.pitch - now_.pitch) * (v.pitch > now_.pitch ? 0.16f : 0.05f);  // (up quickly, down slowly)
+        now_.dist += (v.dist - now_.dist) * (v.dist < now_.dist ? 0.18f : 0.05f);  // (in quickly, out slowly)
+        // (On the way up over a low wall it may cover him for a moment: better than a jump in to him and out again.)
         have_ = true;
         const float w = std::min(1.0f, weight);
         const float pitch = pitch0 + (now_.pitch - pitch0) * w;
@@ -162,11 +161,13 @@ private:
 };
 
 // TRIAL ONLY, for test pictures: a fixed view from Link's eyes, from the file the PT_EYE_VIEW variable names: "UP AHEAD PITCH
-// YAW HALF": how far above his feet and before him, degrees down and round (0 = +z), half the lens in degrees. Read again
+// YAW HALF [SKY]": how far above his feet and before him, degrees down and round (0 = +z), half the lens in degrees, the
+// colour behind everything (15 bits, as the DS has it). Read again
 // twice a second. Without the variable nothing happens.
 struct EyeTest {
     bool on = false;
     float up = 0, ahead = 0, pitch = 0, yaw = 0, half = 0;
+    int sky = -1;
     bool shot(Vec link, Shot& out) const {
         if (!on) return false;
         const Vec b = back(pitch * kDeg, yaw * kDeg + 3.14159265f);
@@ -183,7 +184,7 @@ inline const EyeTest& eye_test() {
     wait = 30;
     EyeTest n;
     if (std::FILE* f = std::fopen(path, "r")) {
-        n.on = std::fscanf(f, "%f %f %f %f %f", &n.up, &n.ahead, &n.pitch, &n.yaw, &n.half) == 5 && n.half > 2 &&
+        n.on = std::fscanf(f, "%f %f %f %f %f %d", &n.up, &n.ahead, &n.pitch, &n.yaw, &n.half, &n.sky) >= 5 && n.half > 2 &&
                n.half < 60 && std::fabs(n.pitch) < 80;
         std::fclose(f);
     }

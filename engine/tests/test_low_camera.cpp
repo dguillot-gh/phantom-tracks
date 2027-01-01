@@ -48,7 +48,7 @@ int main() {
         CHECK(near(len(s.pos - s.look) * std::tan(s.half_lens), 28.9f * std::tan(6 * kDeg), 0.02f));
         CHECK(near(s.look.x, link.x) && near(s.look.y, link.y + kFocusUp) && near(s.look.z, link.z));
         const Shot low = settle(cam, open, link, 0, -1, 1);
-        CHECK(near(pitch(low), 20 * kDeg) && near(pitch(settle(cam, open, link, 0, 1, 1)), 50 * kDeg));
+        CHECK(near(pitch(low), 20 * kDeg) && near(pitch(settle(cam, open, link, 0, 1, 1)), kPitchHigh));
         CHECK(kPitchLow >= kHalfLens - 1.01f * kDeg);
     }
     {  // on the way in it starts from the game's own shot
@@ -81,8 +81,10 @@ int main() {
         const float before = len(s.pos - s.look);
         CHECK(cam.step(game(link), link, 0, 0, 1, open, out) && len(out.pos - out.look) < before + 0.5f);
         CHECK(len(settle(cam, open, link, 0, 0, 1).pos - s.look) > 7);
-        // and a wall come between: at once in front of it
-        CHECK(cam.step(game(link), link, 0, 0, 1, w, out) && out.pos.z < 1);
+        // and a wall come between: soon in front of it, without a jump
+        const float far_off = len(out.pos - out.look);
+        CHECK(cam.step(game(link), link, 0, 0, 1, w, out) && len(out.pos - out.look) > 0.7f * far_off);
+        CHECK(settle(cam, w, link, 0, 0, 1, 60).pos.z < 1);
     }
     {  // seen from either side alike, and a wall in front of him is no matter
         Walls w;

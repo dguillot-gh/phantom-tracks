@@ -119,7 +119,6 @@ public:
         if (!settled_) now_ = v, settled_ = true;
         now_.pitch += (v.pitch - now_.pitch) * 0.10f;
         now_.dist += (v.dist - now_.dist) * (v.dist < now_.dist ? 0.30f : 0.06f);
-        now_.dist = std::min(now_.dist, std::max(kNear * want, lowcam::room(walls, focus, head, now_.pitch, yaw, want)));
         Shot out;
         const float t0 = std::tan(own.half_lens);
         out.look = own.look + (focus - own.look) * w;

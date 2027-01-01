@@ -21,12 +21,15 @@ constexpr uint32_t kWish = 0x25C, kDone = 0x260;  // the camera's: while these d
 // only stop Link (seen in four outdoor maps, drawn by class).
 constexpr bool visible_class(uint32_t c) {
     if ((c & 0xF) == 6 && c > 0xFFFF) return false;
-    return c != 0xFC07002 && c != 0xF807080 && c != 0xD80F002 && c != 0xDC07002 && c != 0x2007000;
+    return c != 0xFC07002 && c != 0xFC07000 && c != 0xF807080 && c != 0xD80F002 && c != 0xDC07002 && c != 0x2007000;
 }
 
 template <class Peek>
 bool link_place(const Peek& peek, ntr::lowcam::Vec& at) {
-    const auto ram = [](uint32_t a) { return (a >= 0x02000000u && a < 0x02400000u) || (a >= 0x027E0000u && a < 0x027E4000u); };  // (or the DTCM)
+    // (main RAM or the DTCM: the record at +0x40 is in the latter in play)
+    const auto ram = [](uint32_t a) {
+        return (a >= 0x02000000u && a < 0x02400000u) || (a >= 0x027E0000u && a < 0x027E4000u);
+    };
     const uint32_t m = peek(kPlayers);
     if (!ram(m) || ram(peek(m + 0x3C))) return false;
     const uint32_t l = peek(m + 0x40);
