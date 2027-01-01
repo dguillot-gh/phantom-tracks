@@ -177,7 +177,9 @@ extern "C" void st_arrow_shot(NtrCpu* c, const uint32_t* args) {
         ntr_wr32(c, a + 0x10 + 4 * i, uint32_t(detail::to_q12(from[i])));  // (where it was before)
         ntr_wr32(c, a + 0x1C + 4 * i, uint32_t(detail::to_q12(v[i])));
     }
-    ntr_wr16(c, a + 0x28, uint32_t(ntr::freecam::game_angle(eyes.way())) & 0xFFFFu);
+    // (drawn along its flight: round, and tipped; a tip above 0 is nose down, as the game has it in the ground)
+    ntr_wr16(c, a + 0x28, uint32_t(ntr::freecam::game_angle(std::atan2(v[0], v[2]))) & 0xFFFFu);
+    ntr_wr16(c, a + 0x174, uint32_t(ntr::freecam::game_angle(-std::atan2(v[1], std::hypot(v[0], v[2])))) & 0xFFFFu);
     static const bool debug = std::getenv("ST_PAD_DEBUG") != nullptr;
     if (debug)
         std::fprintf(stderr, "eyes: arrow %08x from %.2f %.2f %.2f, speed %.3f %.3f %.3f, looking %.0f round and %.0f up\n", a,
