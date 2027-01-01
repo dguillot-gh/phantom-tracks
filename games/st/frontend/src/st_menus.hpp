@@ -84,6 +84,11 @@ constexpr bool train_destroyed(uint32_t now, uint32_t most) { return now == 0 &&
 constexpr bool place_banner(float x0, float y0, float x1, float y1) {
     return x0 <= 20 && x1 >= 236 && y0 >= 22 && y0 <= 30 && y1 > y0 && y1 - y0 <= 26;
 }
+// A name across the top of the touch screen, one line high: a place's (above) or a boss's as he comes in ("Fraaz, Master of
+// Icy Fire"). It goes by itself: no message to close, whoever has the controller. (A message's box is two lines high.)
+constexpr bool name_plate(float x0, float y0, float x1, float y1) {
+    return x1 - x0 >= 160 && y0 >= 16 && y1 <= 64 && y1 > y0 && y1 - y0 <= 26;
+}
 constexpr int kUiMenuBar = 6;  // the touch-screen UI (st::ui_mode) while a bar is open and at rest (-1: it slides)
 
 // A bar is on its way in: no UI is shown, and the next one is the bar (+ 8 of the UI's state; `state` is where the
