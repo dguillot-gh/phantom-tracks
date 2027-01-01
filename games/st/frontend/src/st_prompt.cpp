@@ -70,36 +70,32 @@ bool read_glb(const Peek& peek, Matrices& m) {
     return !identity;
 }
 
-namespace {
-// A boss's room that is one view over both screens (Stagnox's) has a camera for each half, side by side in memory: the same eye,
-// the lower one turned further down. The touch screen's is the lower one, whichever was noted. 0: no such pair.
-uint32_t lower_half(const Peek& peek, uint32_t view) {
-    constexpr uint32_t kCameraSize = 0x5BC;
-    const auto c = [&](uint32_t v, uint32_t i) { return q12(peek(v + 0x58 + 4 * i)); };
-    const auto eye = [&](uint32_t v, uint32_t j) { return -(c(v, 9) * c(v, 3 * j) + c(v, 10) * c(v, 3 * j + 1) + c(v, 11) * c(v, 3 * j + 2)); };
-    for (const uint32_t v : {view - kCameraSize, view + kCameraSize}) {
-        if (!in_ram(v) || peek(v) != peek(view)) continue;
-        if (std::fabs(eye(v, 0) - eye(view, 0)) + std::fabs(eye(v, 1) - eye(view, 1)) + std::fabs(eye(v, 2) - eye(view, 2)) > 0.5f) continue;
-        const float down = c(v, 5) - c(view, 5);
-        if (std::fabs(down) > 0.2f) return down > 0 ? v : view;
-    }
-    return 0;
-}
-}  // namespace
-
 void Camera::note(const Peek& peek, uint32_t view) {
     Matrices m;
-    const bool drawn = read_glb(peek, m);
-    const uint32_t lower = in_ram(view) ? lower_half(peek, view) : 0;
-    if (!drawn && !in_ram(view)) return;
-    std::lock_guard<std::mutex> lock(mutex_);
-    if (drawn) kept_ = m, have_ = true;
-    if (!have_) return;
-    if (!drawn || lower) {
-        const uint32_t from = lower ? lower : view;
-        for (uint32_t i = 0; i < 12; i++) kept_.c[i] = q12(peek(from + 0x58 + 4 * i));
+    if (!read_glb(peek, m)) {
+        if (!in_ram(view)) return;
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (!have_) return;
+        // In a boss's room that is one view over both screens (Stagnox's) it is the upper half's. The two lie side by side: then
+        // the one that looks the way the last camera did.
+        constexpr uint32_t kCameraSize = 0x5BC;
+        const auto turned = [&](uint32_t v) {
+            float d = 0;
+            for (uint32_t i = 0; i < 9; i++) d += std::fabs(q12(peek(v + 0x58 + 4 * i)) - kept_.c[i]);
+            return d;
+        };
+        if (const float d = turned(view); d > 0.3f)
+            for (const uint32_t v : {view - kCameraSize, view + kCameraSize})
+                if (in_ram(v) && peek(v) == peek(view) && turned(v) < std::min(d, 0.3f)) {
+                    view = v;
+                    break;
+                }
+        for (uint32_t i = 0; i < 12; i++) kept_.c[i] = q12(peek(view + 0x58 + 4 * i));
+        age_ = 0;
+        return;
     }
-    age_ = 0;
+    std::lock_guard<std::mutex> lock(mutex_);
+    kept_ = m, have_ = true, age_ = 0;
 }
 void Camera::tick() {
     std::lock_guard<std::mutex> lock(mutex_);
