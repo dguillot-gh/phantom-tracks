@@ -8,6 +8,7 @@
 #include <tuple>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 
 namespace ntr::gx {
 
@@ -2129,6 +2130,21 @@ bool camera_change(const Camera& a, const Camera& b, double& turn, double& moved
     moved = std::sqrt((ea[0] - eb[0]) * (ea[0] - eb[0]) + (ea[1] - eb[1]) * (ea[1] - eb[1]) +
                       (ea[2] - eb[2]) * (ea[2] - eb[2]));
     return true;
+}
+
+bool CameraSteps::jumped(const Camera& now, uint64_t vblank, bool cut, bool by_hand) {
+    constexpr double kStill = 0.5, kStillTurn = 2.0;  // a frame: a camera that stood may start this quickly
+    constexpr double kFaster = 2.5;                   // ...and one that moves go this much faster
+    constexpr uint64_t kGap = 4;                      // (further apart nothing is blended)
+    const Camera before = std::exchange(last_, now);
+    const uint64_t gap = vblank - std::exchange(at_, vblank);
+    const bool had = std::exchange(have_, true), known = std::exchange(known_, false);
+    double turn = 0, moved = 0;
+    if (!had || cut || gap == 0 || gap > kGap || !camera_change(before, now, turn, moved)) return false;
+    moved /= double(gap), turn /= double(gap);
+    if (known && !by_hand && (moved > kStill + kFaster * moved_ || turn > kStillTurn + kFaster * turn_)) return true;
+    known_ = true, moved_ = moved, turn_ = turn;
+    return false;
 }
 
 void view_from(const Camera& game, const Camera& want, double rot[3][3], double move[3]) {

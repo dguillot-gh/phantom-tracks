@@ -1254,11 +1254,83 @@ void test_pieces_of_another_mine() {
     }
 }
 
+// Cuts to a shot from close by, as measured in the games (CameraSteps): told from a camera that moves by the step before.
+void test_cut_close_by() {
+    using ntr::gx::Camera;
+    using ntr::gx::CameraSteps;
+    // The story's first talk in Spirit Tracks, in Link's house: two shots, each standing still, 3.84 units and 4.2 degrees
+    // apart. Not far enough to be a cut by itself.
+    const Camera first{{{1, 0, 0}, {0, 1, -0.00024}, {0, 0.00024, 1}}, {0.1211, -1.1367, 0.3542}},
+        second{{{0.99976, 0.00146, -0.02148}, {0, 0.99756, 0.07056}, {0.02148, -0.07056, 0.99731}}, {0.1748, -1.3103, -3.5652}};
+    {
+        CameraSteps s;
+        CHECK(!s.jumped(first, 100, false, false));  // (nothing before it)
+        CHECK(!s.jumped(first, 102, false, false));
+        CHECK(s.jumped(second, 104, false, false));
+        CHECK(!s.jumped(second, 106, false, false));
+        CHECK(!s.jumped(second, 108, false, false));
+        CHECK(s.jumped(first, 110, false, false));  // and back
+        CHECK(!s.jumped(second, 112, false, false));  // (right after a cut there is no step to go by)
+        CHECK(!s.jumped(second, 114, false, false));
+        CHECK(!s.jumped(first, 120, false, false));  // (after a wait: nothing is blended there)
+    }
+    // A path of steps {units, degrees}, a scene every `gap` frames: how many are taken for cuts.
+    using Steps = std::vector<std::pair<double, double>>;
+    const auto jumps = [](const Steps& steps, uint64_t gap, bool by_hand) {
+        CameraSteps s;
+        double eye = 0, way = 0;
+        uint64_t at = 10;
+        int n = 0;
+        const auto next = [&] {
+            const double r = way * 3.14159265358979323846 / 180, c = std::cos(r), q = std::sin(r);
+            // (row vectors: a point p is drawn at p r + t, so t = -eye r)
+            const Camera cam{{{c, 0, -q}, {0, 1, 0}, {q, 0, c}}, {-eye * c, 0, eye * q}};
+            n += s.jumped(cam, at += gap, false, by_hand);
+        };
+        next(), next(), next();
+        for (const auto& [units, degrees] : steps) eye += units, way += degrees, next();
+        return n;
+    };
+    // The game's own moves, as quick as they get: none.
+    // A character speaks in Phantom Hourglass, and the camera glides over to her.
+    CHECK(jumps({{0, 0}, {0, 0}, {0.039, 0.08}, {0.256, 0.49}, {0.705, 1.3}, {1.306, 2.21}, {1.837, 2.72},
+                 {2.193, 2.78}, {2.439, 2.59}, {2.503, 2.23}, {2.444, 1.86}, {2.212, 1.45}, {1.857, 1.08},
+                 {1.335, 0.71}, {0.734, 0.38}, {0.276, 0.14}}, 2, false) == 0);
+    // Astrid, the quickest start.
+    CHECK(jumps({{0, 0}, {0.048, 0.02}, {0.376, 0.15}, {0.941, 0.41}, {1.463, 0.65}, {1.877, 0.95}, {2.158,
+                 1.24}, {2.352, 1.58}, {2.394, 1.93}, {2.358, 2.31}, {2.169, 2.59}}, 2, false) == 0);
+    // A shot that pans in Spirit Tracks.
+    CHECK(jumps({{0, 0.84}, {0, 0.98}, {0, 1.13}, {0, 1.32}, {0, 1.49}, {0, 1.77}, {0, 2}, {0, 2.38}, {0, 2.74},
+                 {0, 3.14}, {0, 3.73}, {0, 4.26}, {0, 4.99}, {0, 5.67}, {0, 6.43}, {0, 7.14}, {0, 7.6}, {0,
+                 7.77}, {0, 7.78}, {0, 7.24}, {0, 6.8}, {0, 5.93}, {0, 5.24}, {0, 4.44}, {0, 3.66}, {0, 3.08},
+                 {0, 2.49}, {0, 1.98}, {0, 1.49}}, 2, false) == 0);
+    // Fraaz, closing in.
+    CHECK(jumps({{0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0.069, 0.44}, {0.208, 1.31},
+                 {0.338, 2.05}, {0.457, 2.65}, {0.568, 3.1}, {0.664, 3.34}, {0.75, 3.44}, {0.835, 3.44}, {0.897,
+                 3.29}, {0.951, 3.07}, {1.013, 2.86}, {1.069, 2.64}, {1.116, 2.37}, {1.154, 2.14}, {1.182,
+                 1.89}, {1.212, 1.71}, {1.214, 1.47}, {1.216, 1.32}, {1.208, 1.15}, {1.192, 1}, {1.164, 0.88},
+                 {1.124, 0.75}, {1.075, 0.65}}, 2, false) == 0);
+    // The stick looks round from the train.
+    CHECK(jumps({{0.028, 0}, {0.028, 0}, {0.028, 0}, {0.028, 0}, {0.059, 1.97}, {0.08, 2.94}, {0.09, 3.4},
+                 {0.097, 3.68}, {0.1, 3.79}, {0.101, 3.79}, {0.093, 3.42}}, 2, false) == 0);
+    // The free camera is at full speed at once. By the player's hand that is a move; the game's own would be a cut.
+    const Steps free = {{1.91, 5.2}, {1.91, 5.2}, {1.91, 5.2}, {0, 0}, {1.91, 5.2}};
+    CHECK(jumps(free, 2, true) == 0);
+    CHECK(jumps(free, 2, false) == 2);
+    // A camera that moves, and then is somewhere else.
+    CHECK(jumps({{0.3, 0}, {0.35, 0}, {0.4, 0}, {3.5, 2}, {0, 0}}, 2, false) == 1);
+    // A scene a frame: half the step, the same speed.
+    CHECK(jumps({{0.4, 1}, {0.9, 2}, {1.2, 2.5}, {1.2, 2.5}}, 1, false) == 0);
+    CHECK(jumps({{2.0, 1}}, 1, false) == 1);
+    CHECK(jumps({{0, 12}}, 2, false) == 1);  // turned on the spot
+}
+
 int main() {
     test_param_counts();
     test_same_opcodes_blend();
     test_blend_fraction();
     test_camera_cut();
+    test_cut_close_by();
     test_teleport();
     test_chunk_alignment();
     test_chunk_alignment_sprites();

@@ -1673,6 +1673,10 @@ bool RuntimeImpl::poke32(uint32_t a, uint32_t v) {
     return true;
 }
 
+void RuntimeImpl::camera_by_hand() {
+    if (gx_) gx_->camera_by_hand();
+}
+
 bool RuntimeImpl::engine_a_on_top() const { return nds && nds->GPU.ScreenSwap; }
 
 // ---------------------------------------------------------------------------------------------------------------

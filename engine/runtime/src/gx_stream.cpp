@@ -189,6 +189,8 @@ void Streams::reset() {
     done_.clear();
     have_prev_ = prev_flushed_ = have_older_ = have_oldest_ = have_before_ = false;
     capture_seen_ = false;
+    for (CameraSteps& s : steps_) s.reset();
+    by_hand_ = 0;
     restore_pending_ = false;  // (not restore_real(): the loaded state has its own vertex and polygon RAM)
     real_vertices_.clear();
     real_polygons_.clear();
@@ -243,6 +245,13 @@ void Streams::on_vblank(bool flushed) {
     // shown is a scene behind, and is still shown after this one arrived.)
     const auto cached = [&](const Scene& s) { return pairs_.b == s.entries.data() && pairs_.nb == s.entries.size(); };
     if (pairs_.b && !(have_prev_ && cached(*prev_)) && !(display_rate && have_older_ && cached(*older_))) pairs_ = {};
+    // (Smooth has its own way with cuts: only those it glides over, and the rest as before.)
+    if (Camera cam; flushed && scene_camera(scene.entries, cam)) {
+        const Scene* before = have_prev_ && prev_->swap == scene.swap ? &*prev_ : nullptr;
+        const bool by_hand = by_hand_ && vblanks_ <= by_hand_ + 6;  // (drawn a scene or two after)
+        scene.cut = steps_[scene.swap].jumped(cam, vblanks_, before && camera_cut(before->entries, scene.entries), by_hand) &&
+                    !smooth_cuts;
+    }
     if (have_prev_) {
         if (probe) add_probe(*prev_, scene);
         static const bool camera_log = std::getenv("NTR_CAMERA_LOG") != nullptr;
@@ -397,6 +406,11 @@ void Streams::interpolate_scene(const Scene& prev, const Scene& scene) {
     }
     const int first = fill ? 1 : gap - 1;
     later_blends_.clear();
+    if (scene.cut) {
+        ++cuts_;
+        ++not_interpolated_;
+        return;
+    }
     std::vector<Entry> entries = scene.entries;
     const Blend b = blend(prev.entries, scene.entries, entries, first, gap, &pairs_);
     cuts_ += b.cut;
@@ -449,6 +463,7 @@ uint32_t Streams::render_whole(const Kept& scene, const Scene& real, const std::
 
 uint32_t Streams::render_pair(const Kept& from, const Kept& to, double t, const Scene& real,
                               const std::function<uint32_t()>& render) {
+    if (to->cut) return 0;
     if (own_engine()) {
         const Ahead::Want want = picture(from, to, t);
         const Ahead::Picture* p = planned_at_ == vblanks_ ? ahead_.find(want, kNear) : nullptr;
@@ -659,11 +674,12 @@ void Streams::log_camera(const Scene& prev, const Scene& scene) const {
     double turn = 0, moved = 0;
     if (had) camera_change(a, b, turn, moved);
     log("gx-cam: %llu gap %d swap %d fade %d lens %.4f m %.5f %.5f %.5f %.5f %.5f %.5f %.5f %.5f %.5f t %.4f %.4f %.4f "
-        "moved %.3f turn %.2f same %.2f%s%s\n",
+        "moved %.3f turn %.2f same %.2f%s%s%s\n",
         (unsigned long long)scene.vblank, int(scene.vblank - prev.vblank), int(scene.swap), scene.fade,
         lens_height(scene.entries), b.r[0][0], b.r[0][1], b.r[0][2], b.r[1][0], b.r[1][1], b.r[1][2], b.r[2][0], b.r[2][1],
         b.r[2][2], b.t[0], b.t[1], b.t[2], moved, turn, had ? same_place(prev.entries, scene.entries) : 0.0,
-        had && camera_cut(prev.entries, scene.entries) ? " CUT" : "", lens_cut(prev.entries, scene.entries) ? " LENS" : "");
+        had && camera_cut(prev.entries, scene.entries) ? " CUT" : "", lens_cut(prev.entries, scene.entries) ? " LENS" : "",
+        scene.cut ? " JUMP" : "");
 }
 
 void Streams::check_cut(const Scene& prev, const Scene& scene) {
