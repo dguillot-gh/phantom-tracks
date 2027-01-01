@@ -426,7 +426,7 @@ the picture or the slate. This works with every Controls and Virtual stylus sett
 log.txt has a line starting "screen:" for each B or map press there, saying what it was taken for.
 
 The salvage arm: the left stick, the D-pad or Left and Right move it along, and it stays where you leave it. The right
-stick, the left one's up and down, or Up and Down set its speed (up slower, down faster), as do LT (slower) and RT (faster). B is the Back button, and
+stick, the left one's up and down, or Up and Down set its speed (up slower, down faster), as do LT (slower) and RT (faster), going down and coming back up with a treasure alike. B is the Back button, and
 the mouse can drag the lever. The arm's view under water fills the window. The five on buttons and keys (left, right, slower, faster,
 back) can be the arm's own: Remapping.
 
