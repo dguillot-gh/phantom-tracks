@@ -316,7 +316,13 @@ void PhBossStateAdapter::write_loadout(const ntr::remaster::boss_rush::BossLoado
             poke32_(im + kImHourglassFrames, kMaxHourglassFrames);
         }
         if (loadout.items.count("phantom_sword")) set_item_bit(im, 1, 5);
-        if (loadout.items.count("ship_cannon")) set_item_bit(im, 1, 9);
+        if (loadout.items.count("ship_cannon")) {
+            set_item_bit(im, 1, 9);
+            // (and a cannon to fit: from a save before the ship has one, it sailed without and could not shoot)
+            bool has_one = false;
+            for (uint32_t kind = 0; kind < 9u; ++kind) has_one |= int8_t(read8(im + kImShipCannons + kind)) > 0;
+            if (!has_one) write8(im + kImShipCannons, 1u);
+        }
         write8(im + kImPotions, loadout.red_potions >= 1 ? 1u : 0u);
         write8(im + kImPotions + 1u, loadout.red_potions >= 2 ? 1u : 0u);
     }
